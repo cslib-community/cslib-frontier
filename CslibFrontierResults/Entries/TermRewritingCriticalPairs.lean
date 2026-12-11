@@ -32,12 +32,15 @@ register_result "jantzen-term-rewriting-critical-pairs" where
   reviewNote := "Recorded from Handbook of Formal Languages Vol. 3 Ch. 5 §3 (Jantzen 1997, \
     Definition 3.2 and Theorem 3.1, p. 280); independent source check pending."
   scope := "First-order terms over an arbitrary signature L (Mathlib's FirstOrder.Language.Term). \
-    Every rewrite rule r ∈ R satisfies termVars r.rhs ⊆ termVars r.lhs (non-variable LHS is not \
-    required because variable overlaps join unconditionally). Critical pairs rename rules apart \
-    canonically into α ⊕ α via Sum.inl and Sum.inr, unify non-variable subterms using arbitrary \
-    most general unifiers, and exclude trivial self-root overlaps (r₁ = r₂ ∧ p = []). The \
-    sufficient direction holds on L.Term β for every variable type β (including ground terms); the \
-    full equivalence holds on L.Term (α ⊕ α) unconditionally and on L.Term α for any [Infinite α]. \
-    Confluence for terminating systems follows via CSLib's Newman's lemma \
-    (Relation.LocallyConfluent.terminating_toConfluent). Originally Knuth–Bendix (1970) and \
+    The local-confluence theorems assume every rewrite rule r ∈ R satisfies \
+    termVars r.rhs ⊆ termVars r.lhs (non-variable LHS is not required because variable overlaps \
+    join unconditionally); the terminating confluence theorems drop this condition since \
+    termination implies termVars r.rhs ⊆ termVars r.lhs on any nonempty term algebra \
+    (termVars_rhs_subset_of_terminating) and confluence holds vacuously otherwise. Critical pairs \
+    rename rules apart canonically into α ⊕ α via Sum.inl and Sum.inr, unify non-variable \
+    subterms using arbitrary most general unifiers, and exclude trivial self-root overlaps \
+    (r₁ = r₂ ∧ p = []). The sufficient direction holds on L.Term β for every variable type β \
+    (including ground terms); the full equivalence holds on L.Term (α ⊕ α) unconditionally and on \
+    L.Term α for any [Infinite α]. Confluence for terminating systems follows via CSLib's Newman's \
+    lemma (Relation.LocallyConfluent.terminating_toConfluent). Originally Knuth–Bendix (1970) and \
     Huet (1980); also in Baader & Nipkow (1998), Theorem 6.2.4."

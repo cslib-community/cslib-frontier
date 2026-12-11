@@ -39,8 +39,8 @@ Mathlib's `FirstOrder.Language.Term` for term rewriting and unification [Jantzen
   replacements at disjoint positions.
 * `Cslib.TermRewriting.exists_var_prefix_of_atPos?_subst_not_isNonVarPos`: any position of
   `t.subst σ` that is not a non-variable position of `t` enters a variable occurrence of `t`.
-* `Cslib.TermRewriting.size_lt_size_subst_of_mem_vars_of_not_isVar`: strict size growth under
-  substitution for non-variable terms containing a variable (the occurs-check obstruction).
+* `Cslib.TermRewriting.termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar`: strict size growth
+  under substitution for non-variable terms containing a variable (the occurs-check obstruction).
 * `Cslib.TermRewriting.exists_context_of_atPos?`: correspondence between positions and single-hole
   contexts.
 
@@ -311,6 +311,18 @@ theorem replaceAt?_func_cons {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Ter
       else
         none := rfl
 
+/-- Every variable in `termVars t` occurs at some position of `t`. -/
+theorem exists_atPos?_of_mem_termVars {t : L.Term α} {x : α} (hx : x ∈ termVars t) :
+    ∃ p, atPos? t p = some (.var x) := by
+  induction t with
+  | var y =>
+    cases hx
+    exact ⟨[], rfl⟩
+  | func f ts ih =>
+    obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hx
+    obtain ⟨p, hp⟩ := ih i hi
+    exact ⟨i.val :: p, by simp [atPos?_func_cons, i.isLt, hp]⟩
+
 /-- Concatenating positions composes subterm extraction. -/
 theorem atPos?_append (t : L.Term α) (p q : Position) :
     atPos? t (p ++ q) = (atPos? t p).bind (atPos? · q) := by
@@ -505,7 +517,8 @@ theorem replaceAt?_subst {t u t' : L.Term α} {p : Position} (σ : α → L.Term
       congr 1
       funext j
       by_cases hji : j = ⟨i, hi⟩
-      · subst hji; simp
+      · subst hji
+        simp
       · simp [Function.update_of_ne hji]
 
 /-- Relabelling commutes with valid subterm extraction. -/

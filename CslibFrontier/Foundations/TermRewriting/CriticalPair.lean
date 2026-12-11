@@ -44,9 +44,11 @@ terminating term rewriting systems.
 * `Cslib.TermRewriting.locallyConfluent_sum_iff_criticalPairs_joinable`,
   `Cslib.TermRewriting.locallyConfluent_iff_criticalPairs_joinable`: critical-pair theorem
   characterizing local confluence by joinability of all critical pairs [Jantzen1997, Theorem 3.1].
+* `Cslib.TermRewriting.termVars_rhs_subset_of_terminating`: termination over a nonempty term
+  algebra automatically implies `termVars r.rhs ⊆ termVars r.lhs` for every rule `r ∈ R`.
 * `Cslib.TermRewriting.confluent_of_terminating_of_criticalPairs_joinable`,
   `Cslib.TermRewriting.confluent_iff_criticalPairs_joinable`: Knuth–Bendix confluence theorem for
-  terminating TRSs via CSLib's Newman's lemma.
+  terminating TRSs via CSLib's Newman's lemma (without an extra variable-inclusion hypothesis).
 * `Cslib.TermRewriting.criticalPairs_joinable_of_criticalPairsOfList`: for a finite TRS,
   joinability of the computed `criticalPairsOfList` suffices for joinability of all critical pairs.
 
@@ -168,12 +170,10 @@ theorem join_reflTransGen_step_relabel {R : Set (Rule L α)} (f : β → γ) {s 
 
 /-- Equational closure of single-step rewriting is preserved by single-hole contexts. -/
 theorem eqvGen_step_context {R : Set (Rule L α)} (c : Context L β) {u v : L.Term β}
-    (h : EqvGen (Step R) u v) : EqvGen (Step R) (c.fill u) (c.fill v) := by
-  induction h with
-  | rel _ _ hr => exact .rel _ _ (hr.context c)
-  | refl _ => exact .refl _
-  | symm _ _ _ ih => exact .symm _ _ ih
-  | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
+    (h : EqvGen (Step R) u v) : EqvGen (Step R) (c.fill u) (c.fill v) :=
+  Quot.eqvGen_exact <|
+    congrArg (Quot.lift (fun t => Quot.mk (Step R) (c.fill t))
+      fun _ _ hr => Quot.sound (hr.context c)) (Quot.eqvGen_sound h)
 
 /-- Register equational closure `EqvGen (Step R)` as a congruence relation for `≡[·]` notation. -/
 scoped instance instCongruenceEqvGenStep (R : Set (Rule L α)) :
@@ -245,29 +245,22 @@ private theorem reflTransGen_step_replaceAt?_var_subst {R : Set (Rule L α)} {σ
     (hvar : atPos? t q₁ = some (.var x))
     (hrep : replaceAt? (t.subst σ₁) q₁ (σ₂ x) = some u) :
     ReflTransGen (Step R) u (t.subst σ₂) := by
-  induction t generalizing q₁ u with
-  | var y =>
-    cases q₁ with
-    | nil =>
-      cases hvar
-      cases hrep
-      exact .refl
-    | cons _ _ => cases hvar
-  | func f ts ih =>
-    cases q₁ with
-    | nil => cases hvar
-    | cons i q₁ =>
-      simp only [atPos?_func_cons] at hvar
+  induction q₁ generalizing t u with
+  | nil =>
+    cases t <;> cases hvar
+    exact Option.some.inj hrep ▸ .refl
+  | cons i q₁ ih =>
+    rcases t with _ | ⟨f, ts⟩
+    · cases hvar
+    · simp only [atPos?_func_cons] at hvar
       split_ifs at hvar with hi
       simp only [Term.subst, replaceAt?_func_cons, hi, ↓reduceDIte] at hrep
       obtain ⟨s', hs', rfl⟩ := Option.map_eq_some_iff.mp hrep
-      refine reflTransGen_step_func f fun j => ?_
-      by_cases hji : j = ⟨i, hi⟩
-      · subst hji
-        rw [Function.update_self]
-        exact ih ⟨i, hi⟩ hvar hs'
-      · rw [Function.update_of_ne hji]
-        exact reflTransGen_step_subst_of_forall hσ (ts j)
+      refine reflTransGen_step_func f fun j => if hji : j = ⟨i, hi⟩ then ?_ else ?_
+      · exact hji.symm ▸ (Function.update_self (f := fun k => (ts k).subst σ₁) ⟨i, hi⟩ s').symm ▸
+          ih hvar hs'
+      · exact (Function.update_of_ne (f := fun k => (ts k).subst σ₁) hji s').symm ▸
+          reflTransGen_step_subst_of_forall hσ (ts j)
 
 /-! ### Critical Pairs and the Critical-Pair Theorem -/
 
@@ -308,87 +301,54 @@ theorem IsCriticalPair.exists_peak {R : Set (Rule L α)} {t₁ t₂ : L.Term (α
 private theorem join_nested_peak {R : Set (Rule L α)}
     (hvars : ∀ r ∈ R, termVars r.rhs ⊆ termVars r.lhs)
     (hcp : ∀ t₁ t₂, IsCriticalPair R t₁ t₂ → Join (ReflTransGen (Step R)) t₁ t₂)
-    {r₁ r₂ : Rule L α} (hr₁ : r₁ ∈ R) (hr₂ : r₂ ∈ R)
-    {q : Position} {σ₁ σ₂ : α → L.Term β} {w : L.Term β}
-    (hq : atPos? (r₁.lhs.subst σ₁) q = some (r₂.lhs.subst σ₂))
-    (hw : replaceAt? (r₁.lhs.subst σ₁) q (r₂.rhs.subst σ₂) = some w) :
-    Join (ReflTransGen (Step R)) (r₁.rhs.subst σ₁) w := by
+    {s t₁ t₂ : L.Term β} {r₁ r₂ : Rule L α} (hr₁ : r₁ ∈ R) (hr₂ : r₂ ∈ R)
+    {p q : Position} {σ₁ σ₂ : α → L.Term β}
+    (hp₁ : atPos? s p = some (r₁.lhs.subst σ₁))
+    (hrep₁ : replaceAt? s p (r₁.rhs.subst σ₁) = some t₁)
+    (hp₂ : atPos? s (p ++ q) = some (r₂.lhs.subst σ₂))
+    (hrep₂ : replaceAt? s (p ++ q) (r₂.rhs.subst σ₂) = some t₂) :
+    Join (ReflTransGen (Step R)) t₁ t₂ := by
+  obtain ⟨c, _, _, hcrep⟩ := exists_context_of_atPos? hp₁
+  rw [atPos?_append, hp₁] at hp₂
+  obtain ⟨w, hw⟩ := (exists_replaceAt?_iff (r₁.lhs.subst σ₁) (r₂.rhs.subst σ₂) q).mpr ⟨_, hp₂⟩
+  rw [Option.some.inj (hrep₁.symm.trans (hcrep _)),
+    Option.some.inj (hrep₂.symm.trans ((replaceAt?_append hp₁ hw).trans (hcrep w)))]
+  refine join_reflTransGen_step_context c ?_
   by_cases hnv : IsNonVarPos r₁.lhs q
   · by_cases hself : r₁ = r₂ ∧ q = []
     · obtain ⟨rfl, rfl⟩ := hself
-      simp only [atPos?_nil, Option.some.injEq] at hq
-      simp only [replaceAt?_nil, Option.some.injEq] at hw
-      subst hw
-      have heq : r₁.rhs.subst σ₁ = r₁.rhs.subst σ₂ :=
-        subst_eq_of_eq_on_termVars fun x hx =>
-          eq_on_termVars_of_subst_eq hq x (hvars r₁ hr₁ hx)
-      rw [heq]
-      exact ⟨_, .refl, .refl⟩
-    · have hne : r₁ ≠ r₂ ∨ q ≠ [] := by
-        by_contra hcon
-        push Not at hcon
-        exact hself hcon
-      obtain ⟨u₀, hu₀, hnv₀⟩ := (isNonVarPos_iff_atPos? r₁.lhs q).mp hnv
-      have hpos : atPos? (r₁.lhs.relabel (Sum.inl : α → α ⊕ α)) q =
-          some (u₀.relabel (Sum.inl : α → α ⊕ α)) :=
-        atPos?_relabel_of_atPos? (Sum.inl : α → α ⊕ α) hu₀
-      have hnv_inl : IsNonVarPos (r₁.lhs.relabel (Sum.inl : α → α ⊕ α)) q := by
-        rw [isNonVarPos_iff_atPos?]
-        refine ⟨u₀.relabel (Sum.inl : α → α ⊕ α), hpos, ?_⟩
-        cases u₀ with
-        | var _ => simp at hnv₀
-        | func _ _ => rfl
-      let σ : α ⊕ α → L.Term β := Sum.elim σ₁ σ₂
-      have hunif : IsUnifier σ (u₀.relabel (Sum.inl : α → α ⊕ α))
-          (r₂.lhs.relabel (Sum.inr : α → α ⊕ α)) := by
-        simp only [IsUnifier, subst_relabel, σ]
-        have hcomp₁ : Sum.elim σ₁ σ₂ ∘ Sum.inl = σ₁ := funext fun _ => rfl
-        have hcomp₂ : Sum.elim σ₁ σ₂ ∘ Sum.inr = σ₂ := funext fun _ => rfl
-        rw [hcomp₁, hcomp₂]
-        exact Option.some.inj ((atPos?_subst_of_atPos? σ₁ hu₀).symm.trans hq)
+      rw [subst_eq_of_eq_on_termVars fun x hx =>
+        eq_on_termVars_of_subst_eq (Option.some.inj hp₂) x (hvars r₁ hr₁ hx)]
+      exact Option.some.inj hw ▸ ⟨_, .refl, .refl⟩
+    · obtain ⟨n, f, ts, hu₀⟩ := hnv
+      have hpos := atPos?_relabel_of_atPos? (Sum.inl : α → α ⊕ α) hu₀
+      let σ := Sum.elim σ₁ σ₂
+      have hunif : IsUnifier σ ((Term.func f ts).relabel Sum.inl) (r₂.lhs.relabel Sum.inr) := by
+        simpa only [IsUnifier, subst_relabel, σ, Sum.elim_comp_inl, Sum.elim_comp_inr] using
+          Option.some.inj ((atPos?_subst_of_atPos? σ₁ hu₀).symm.trans hp₂)
       obtain ⟨μ, hμ, habsorb⟩ := exists_isMGU_of_isUnifier hunif
-      obtain ⟨t₂', ht₂'⟩ := (exists_replaceAt?_iff (r₁.lhs.relabel (Sum.inl : α → α ⊕ α))
-        (r₂.rhs.relabel (Sum.inr : α → α ⊕ α)) q).mpr ⟨_, hpos⟩
-      have hjoin := join_reflTransGen_step_subst σ
-        (hcp _ _ ⟨r₁, hr₁, r₂, hr₂, q, u₀.relabel Sum.inl, μ, t₂', hne, hnv_inl, hpos, hμ, ht₂',
-          rfl, rfl⟩)
-      have hcomp_eq : substComp σ μ = σ := funext habsorb
-      have hleft : ((r₁.rhs.relabel (Sum.inl : α → α ⊕ α)).subst μ).subst σ =
-          r₁.rhs.subst σ₁ := by
-        rw [subst_subst, hcomp_eq, subst_relabel]
-        rfl
-      have hright : (t₂'.subst μ).subst σ = w := by
-        rw [subst_subst, hcomp_eq]
-        have hrepσ := replaceAt?_subst σ ht₂'
-        have h1 : (r₁.lhs.relabel (Sum.inl : α → α ⊕ α)).subst σ = r₁.lhs.subst σ₁ := by
-          rw [subst_relabel]; rfl
-        have h2 : (r₂.rhs.relabel (Sum.inr : α → α ⊕ α)).subst σ = r₂.rhs.subst σ₂ := by
-          rw [subst_relabel]; rfl
-        rw [h1, h2] at hrepσ
-        exact Option.some.inj (hrepσ.symm.trans hw)
-      rwa [hleft, hright] at hjoin
+      obtain ⟨t₂', ht₂'⟩ := (exists_replaceAt?_iff _ (r₂.rhs.relabel Sum.inr) q).mpr ⟨_, hpos⟩
+      have hjoin := join_reflTransGen_step_subst σ (hcp _ _ ⟨r₁, hr₁, r₂, hr₂, q, _, μ, t₂',
+        not_and_or.mp hself, ⟨n, f, _, hpos⟩, hpos, hμ, ht₂', rfl, rfl⟩)
+      have hrepσ := replaceAt?_subst σ ht₂'
+      simp only [subst_relabel, σ, Sum.elim_comp_inl, Sum.elim_comp_inr] at hrepσ
+      rw [subst_subst, subst_subst, show substComp σ μ = σ from funext habsorb] at hjoin
+      simpa only [subst_relabel, σ, Sum.elim_comp_inl, Option.some.inj (hrepσ.symm.trans hw)]
+        using hjoin
   · classical
     obtain ⟨q₁, q₂, x, rfl, hvar, hσx⟩ :=
-      exists_var_prefix_of_atPos?_subst_not_isNonVarPos hq hnv
+      exists_var_prefix_of_atPos?_subst_not_isNonVarPos hp₂ hnv
     obtain ⟨v, hv⟩ := (exists_replaceAt?_iff (σ₁ x) (r₂.rhs.subst σ₂) q₂).mpr ⟨_, hσx⟩
-    have hstep_x : Step R (σ₁ x) v := ⟨r₂, hr₂, q₂, σ₂, hσx, hv⟩
-    have hrep_w : replaceAt? (r₁.lhs.subst σ₁) q₁ v = some w := by
-      have hpos_x : atPos? (r₁.lhs.subst σ₁) q₁ = some (σ₁ x) :=
-        atPos?_subst_of_atPos? σ₁ hvar
-      rw [← replaceAt?_append hpos_x hv]
-      exact hw
-    let σ₁' : α → L.Term β := Function.update σ₁ x v
-    have hσstep : ∀ y, ReflTransGen (Step R) (σ₁ y) (σ₁' y) := by
-      intro y
-      by_cases hyx : y = x
-      · subst hyx
-        simpa [σ₁'] using ReflTransGen.single hstep_x
-      · simp only [σ₁', Function.update_of_ne hyx]
-        exact .refl
-    have hrep_w' : replaceAt? (r₁.lhs.subst σ₁) q₁ (σ₁' x) = some w := by
-      simpa [σ₁'] using hrep_w
-    refine ⟨r₁.rhs.subst σ₁', reflTransGen_step_subst_of_forall hσstep r₁.rhs, ?_⟩
-    exact (reflTransGen_step_replaceAt?_var_subst hσstep hvar hrep_w').tail (step_root hr₁ σ₁')
+    rw [replaceAt?_append (atPos?_subst_of_atPos? σ₁ hvar) hv] at hw
+    have hσstep : ∀ y, ReflTransGen (Step R) (σ₁ y) (Function.update σ₁ x v y) := fun y =>
+      if hyx : y = x then
+        hyx.symm ▸ (Function.update_self x v σ₁).symm ▸ .single ⟨r₂, hr₂, q₂, σ₂, hσx, hv⟩
+      else
+        (Function.update_of_ne hyx v σ₁).symm ▸ .refl
+    exact ⟨r₁.rhs.subst (Function.update σ₁ x v),
+      reflTransGen_step_subst_of_forall hσstep r₁.rhs,
+      (reflTransGen_step_replaceAt?_var_subst hσstep hvar
+        ((Function.update_self x v σ₁).symm ▸ hw)).tail (step_root hr₁ _)⟩
 
 /-- **Critical-pair lemma (sufficient direction of Jantzen [Jantzen1997], Theorem 3.1, p. 280):**
 if every rule satisfies `termVars r.rhs ⊆ termVars r.lhs` and all critical pairs of `R` are
@@ -398,36 +358,10 @@ theorem locallyConfluent_of_criticalPairs_joinable {R : Set (Rule L α)}
     (hvars : ∀ r ∈ R, termVars r.rhs ⊆ termVars r.lhs)
     (hcp : ∀ t₁ t₂, IsCriticalPair R t₁ t₂ → Join (ReflTransGen (Step R)) t₁ t₂) :
     LocallyConfluent (Step (β := β) R) := by
-  intro s t₁ t₂ h₁ h₂
-  obtain ⟨r₁, hr₁, p₁, σ₁, hp₁, hrep₁⟩ := h₁
-  obtain ⟨r₂, hr₂, p₂, σ₂, hp₂, hrep₂⟩ := h₂
+  intro s t₁ t₂ ⟨r₁, hr₁, p₁, σ₁, hp₁, hrep₁⟩ ⟨r₂, hr₂, p₂, σ₂, hp₂, hrep₂⟩
   rcases prefix_or_prefix_or_disjointPos p₁ p₂ with ⟨q, rfl⟩ | ⟨q, rfl⟩ | hdisj
-  · obtain ⟨c, _, _, hcrep⟩ := exists_context_of_atPos? hp₁
-    have ht₁ : t₁ = c.fill (r₁.rhs.subst σ₁) := Option.some.inj (hrep₁.symm.trans (hcrep _))
-    have hq : atPos? (r₁.lhs.subst σ₁) q = some (r₂.lhs.subst σ₂) := by
-      rw [atPos?_append, hp₁] at hp₂
-      exact hp₂
-    obtain ⟨w, hw⟩ := (exists_replaceAt?_iff (r₁.lhs.subst σ₁) (r₂.rhs.subst σ₂) q).mpr ⟨_, hq⟩
-    have ht₂ : t₂ = c.fill w := by
-      have hrep_eq := replaceAt?_append hp₁ hw
-      rw [hrep₂] at hrep_eq
-      exact Option.some.inj (hrep_eq.trans (hcrep w))
-    rw [ht₁, ht₂]
-    exact join_reflTransGen_step_context c (join_nested_peak hvars hcp hr₁ hr₂ hq hw)
-  · obtain ⟨c, _, _, hcrep⟩ := exists_context_of_atPos? hp₂
-    have ht₂ : t₂ = c.fill (r₂.rhs.subst σ₂) := Option.some.inj (hrep₂.symm.trans (hcrep _))
-    have hq : atPos? (r₂.lhs.subst σ₂) q = some (r₁.lhs.subst σ₁) := by
-      rw [atPos?_append, hp₂] at hp₁
-      exact hp₁
-    obtain ⟨w, hw⟩ := (exists_replaceAt?_iff (r₂.lhs.subst σ₂) (r₁.rhs.subst σ₁) q).mpr ⟨_, hq⟩
-    have ht₁ : t₁ = c.fill w := by
-      have hrep_eq := replaceAt?_append hp₂ hw
-      rw [hrep₁] at hrep_eq
-      exact Option.some.inj (hrep_eq.trans (hcrep w))
-    rw [ht₁, ht₂]
-    obtain ⟨m, hm1, hm2⟩ :=
-      join_reflTransGen_step_context c (join_nested_peak hvars hcp hr₂ hr₁ hq hw)
-    exact ⟨m, hm2, hm1⟩
+  · exact join_nested_peak hvars hcp hr₁ hr₂ hp₁ hrep₁ hp₂ hrep₂
+  · exact Join₂.swap_iff.mp (join_nested_peak hvars hcp hr₂ hr₁ hp₂ hrep₂ hp₁ hrep₁)
   · obtain ⟨t₃, h13, h23⟩ := replaceAt?_comm_of_disjointPos hdisj hrep₁ hrep₂
     have hp₂' : atPos? t₁ p₂ = some (r₂.lhs.subst σ₂) :=
       (atPos?_replaceAt?_of_disjointPos hdisj hrep₁).trans hp₂
@@ -488,28 +422,62 @@ theorem locallyConfluent_iff_criticalPairs_joinable [Infinite α] {R : Set (Rule
     exact hgh x (Finset.mem_union_right _ ((mem_termVars_iff_mem_varFinset t₂ x).mp hx))
   rwa [ht₁, ht₂] at hjoin
 
+/-- In a terminating term rewriting system over a nonempty term algebra, every rule satisfies
+`termVars r.rhs ⊆ termVars r.lhs`. -/
+theorem termVars_rhs_subset_of_terminating {R : Set (Rule L α)} (hne : Nonempty (L.Term β))
+    (hterm : Terminating (Step (β := β) R)) :
+    ∀ r ∈ R, termVars r.rhs ⊆ termVars r.lhs := by
+  classical
+  obtain ⟨t₀⟩ := hne
+  intro r hr x hx
+  by_contra hnot
+  let σ₀ : α → L.Term β := fun _ => t₀
+  let s : L.Term β := r.lhs.subst σ₀
+  let σ : α → L.Term β := Function.update σ₀ x s
+  have hlhs : r.lhs.subst σ = s :=
+    subst_eq_of_eq_on_termVars fun y hy =>
+      Function.update_of_ne (fun h : y = x => hnot (h ▸ hy)) s σ₀
+  obtain ⟨p, hp⟩ := exists_atPos?_of_mem_termVars hx
+  have hpos : atPos? (r.rhs.subst σ) p = some s := by
+    simpa only [Term.subst, σ, Function.update_self] using atPos?_subst_of_atPos? σ hp
+  obtain ⟨c, _, hcfill, _⟩ := exists_context_of_atPos? hpos
+  have hstep : Step R s (c.fill s) := by
+    simpa only [hlhs, ← hcfill] using step_root hr σ
+  have hchain : ∀ n, Step R (c.fill^[n] s) (c.fill^[n + 1] s) := by
+    intro n
+    induction n with
+    | zero => exact hstep
+    | succ n ih =>
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
+      exact ih.context c
+  exact (Terminating.iff_isEmpty_chain.mp hterm).false ⟨fun n => c.fill^[n] s, hchain⟩
+
 /-- **Knuth–Bendix confluence theorem (sufficient direction, via CSLib's Newman's lemma):** a
-terminating term rewriting system whose rules satisfy `termVars r.rhs ⊆ termVars r.lhs` and whose
-critical pairs are all joinable is confluent on `L.Term β` for every variable type `β`. -/
+terminating term rewriting system whose critical pairs are all joinable is confluent on `L.Term β`
+for every variable type `β` (the variable condition `termVars r.rhs ⊆ termVars r.lhs` follows
+automatically from termination on any nonempty term algebra). -/
 theorem confluent_of_terminating_of_criticalPairs_joinable {R : Set (Rule L α)}
-    (hvars : ∀ r ∈ R, termVars r.rhs ⊆ termVars r.lhs)
     (hterm : Terminating (Step (β := β) R))
     (hcp : ∀ t₁ t₂, IsCriticalPair R t₁ t₂ → Join (ReflTransGen (Step R)) t₁ t₂) :
     Confluent (Step (β := β) R) :=
-  LocallyConfluent.terminating_toConfluent (locallyConfluent_of_criticalPairs_joinable hvars hcp)
-    hterm
+  fun {s _ _} =>
+    LocallyConfluent.terminating_toConfluent
+      (locallyConfluent_of_criticalPairs_joinable
+        (termVars_rhs_subset_of_terminating ⟨s⟩ hterm) hcp)
+      hterm
 
 /-- **Knuth–Bendix confluence characterization (Jantzen [Jantzen1997], Ch. 5, §3; [Baader1998],
-Corollary 6.2.5):** over an infinite variable type `α`, a terminating term rewriting system with
-`termVars r.rhs ⊆ termVars r.lhs` is confluent if and only if all its critical pairs are joinable.
--/
+Corollary 6.2.5):** over an infinite variable type `α`, a terminating term rewriting system is
+confluent if and only if all its critical pairs are joinable. -/
 theorem confluent_iff_criticalPairs_joinable [Infinite α] {R : Set (Rule L α)}
-    (hvars : ∀ r ∈ R, termVars r.rhs ⊆ termVars r.lhs)
     (hterm : Terminating (Step (β := α) R)) :
     Confluent (Step (β := α) R) ↔
-      ∀ t₁ t₂, IsCriticalPair R t₁ t₂ → Join (ReflTransGen (Step R)) t₁ t₂ :=
-  ⟨fun hc => (locallyConfluent_iff_criticalPairs_joinable hvars).mp hc.to_locallyConfluent,
-    confluent_of_terminating_of_criticalPairs_joinable hvars hterm⟩
+      ∀ t₁ t₂, IsCriticalPair R t₁ t₂ → Join (ReflTransGen (Step R)) t₁ t₂ := by
+  obtain ⟨a⟩ := Infinite.nonempty (α := α)
+  exact ⟨fun hc =>
+      (locallyConfluent_iff_criticalPairs_joinable
+        (termVars_rhs_subset_of_terminating ⟨.var a⟩ hterm)).mp hc.to_locallyConfluent,
+    confluent_of_terminating_of_criticalPairs_joinable hterm⟩
 
 /-! ### Computable Critical-Pair Enumeration for Finite TRSs -/
 
@@ -566,6 +534,10 @@ private abbrev assocLang : FirstOrder.Language.{0, 0} where
     | _ => Empty
   Relations _ := Empty
 
+private noncomputable def assocLangDecEq : ∀ n, DecidableEq (assocLang.Functions n)
+  | 2 => inferInstanceAs (DecidableEq Unit)
+  | 0 | 1 | _ + 3 => inferInstanceAs (DecidableEq Empty)
+
 private def mulTerm (s t : assocLang.Term β) : assocLang.Term β :=
   Term.func (l := 2) () ![s, t]
 
@@ -582,10 +554,11 @@ private theorem relabel_mulTerm (s t : assocLang.Term α) (f : α → β) :
     (mulTerm s t).relabel f = mulTerm (s.relabel f) (t.relabel f) := by
   simpa only [relabel_eq_subst] using subst_mulTerm s t (fun x => .var (f x))
 
-private theorem termVars_mulTerm (s t : assocLang.Term β) :
-    termVars (mulTerm s t) = termVars s ∪ termVars t := by
+private theorem varFinset_mulTerm [DecidableEq β] (s t : assocLang.Term β) :
+    (mulTerm s t).varFinset = s.varFinset ∪ t.varFinset := by
   ext x
-  simp only [mulTerm, termVars_func, Set.mem_iUnion, Set.mem_union]
+  simp only [mulTerm, Term.varFinset, Finset.mem_biUnion, Finset.mem_univ, true_and,
+    Finset.mem_union]
   constructor
   · rintro ⟨⟨k, hk⟩, h⟩
     match k, hk with
@@ -595,16 +568,31 @@ private theorem termVars_mulTerm (s t : assocLang.Term β) :
     · exact ⟨0, h⟩
     · exact ⟨1, h⟩
 
+private theorem unifyList_mulTerm [DecidableEq β] (s₁ t₁ s₂ t₂ : assocLang.Term β)
+    (rest : List (assocLang.Term β × assocLang.Term β)) :
+    letI := assocLangDecEq
+    unifyList ((mulTerm s₁ t₁, mulTerm s₂ t₂) :: rest) =
+      unifyList ((s₁, s₂) :: (t₁, t₂) :: rest) := by
+  let _ := assocLangDecEq
+  rw [mulTerm, mulTerm, unifyList_func_func]
+  simp [List.ofFn_succ]
+
+private theorem unifyList_var_mulTerm [DecidableEq β] (x : β) (s t : assocLang.Term β)
+    (rest : List (assocLang.Term β × assocLang.Term β)) :
+    letI := assocLangDecEq
+    unifyList ((.var x, mulTerm s t) :: rest) =
+      if x ∈ s.varFinset ∪ t.varFinset then
+        none
+      else
+        (unifyList (rest.map fun p =>
+            (p.1.subst (singleSubst x (mulTerm s t)),
+              p.2.subst (singleSubst x (mulTerm s t))))).map
+          (substComp · (singleSubst x (mulTerm s t))) := by
+  let _ := assocLangDecEq
+  rw [mulTerm, unifyList_var_func, ← mulTerm, varFinset_mulTerm]
+
 private theorem atPos?_mulTerm_zero (s t : assocLang.Term β) (p : Position) :
     atPos? (mulTerm s t) (0 :: p) = atPos? s p := rfl
-
-private theorem atPos?_mulTerm_one (s t : assocLang.Term β) (p : Position) :
-    atPos? (mulTerm s t) (1 :: p) = atPos? t p := rfl
-
-private theorem atPos?_mulTerm_ge (s t : assocLang.Term β) (i : ℕ) (p : Position) :
-    atPos? (mulTerm s t) ((i + 2) :: p) = none := by
-  have hnot : ¬ i + 2 < 2 := by omega
-  simp only [mulTerm, atPos?_func_cons, hnot, ↓reduceDIte]
 
 private theorem replaceAt?_mulTerm_zero_nil (s t u : assocLang.Term β) :
     replaceAt? (mulTerm s t) [0] u = some (mulTerm u t) := by
@@ -615,11 +603,6 @@ private theorem replaceAt?_mulTerm_zero_nil (s t u : assocLang.Term β) :
   match j with
   | ⟨0, _⟩ => rfl
   | ⟨1, _⟩ => rfl
-
-private theorem mulTerm_inj {s₁ t₁ s₂ t₂ : assocLang.Term β}
-    (h : mulTerm s₁ t₁ = mulTerm s₂ t₂) : s₁ = s₂ ∧ t₁ = t₂ := by
-  simp only [mulTerm, Term.func.injEq, heq_eq_eq, true_and] at h
-  exact ⟨congrFun h 0, congrFun h 1⟩
 
 private def assocRule : Rule assocLang ℕ :=
   ⟨mulTerm (mulTerm (.var 0) (.var 1)) (.var 2),
@@ -683,10 +666,6 @@ private theorem assoc_terminating : Terminating (Step (β := β) ({assocRule} : 
     Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
   omega
 
-private theorem assocRule_vars : termVars assocRule.rhs ⊆ termVars assocRule.lhs := by
-  simp only [assocRule, termVars_mulTerm, Set.union_assoc]
-  exact subset_rfl
-
 private theorem assoc_step_mul (a b c : assocLang.Term β) :
     Step ({assocRule} : Set _) (mulTerm (mulTerm a b) c) (mulTerm a (mulTerm b c)) := by
   let σ : ℕ → assocLang.Term β
@@ -700,81 +679,74 @@ private theorem assoc_pentagon_join (a b c d : assocLang.Term β) :
     Join (ReflTransGen (Step ({assocRule} : Set _)))
       (mulTerm (mulTerm a b) (mulTerm c d))
       (mulTerm (mulTerm a (mulTerm b c)) d) := by
-  have hstep_l := assoc_step_mul a b (mulTerm c d)
-  have hstep_r1 := assoc_step_mul a (mulTerm b c) d
+  let ctx : Context assocLang β := .func (n := 2) () 1 .hole ![a, a]
+  have hfill (u : assocLang.Term β) : ctx.fill u = mulTerm a u := by
+    simp only [ctx, Context.fill_func, Context.fill_hole, mulTerm]
+    congr 1
+    funext ⟨j, hj⟩
+    match j, hj with
+    | 0, _ => rfl
+    | 1, _ => rfl
   have hstep_r2 : Step ({assocRule} : Set _)
       (mulTerm a (mulTerm (mulTerm b c) d)) (mulTerm a (mulTerm b (mulTerm c d))) := by
-    let ctx : Context assocLang β :=
-      .func (n := 2) () 1 .hole ![a, mulTerm (mulTerm b c) d]
-    have hctx := (assoc_step_mul b c d).context ctx
-    have h1 : ctx.fill (mulTerm (mulTerm b c) d) = mulTerm a (mulTerm (mulTerm b c) d) := by
-      simp only [ctx, Context.fill_func, Context.fill_hole, mulTerm]
-      congr 1
-      funext j
-      match j with
-      | ⟨0, _⟩ => rfl
-      | ⟨1, _⟩ => rfl
-    have h2 : ctx.fill (mulTerm b (mulTerm c d)) = mulTerm a (mulTerm b (mulTerm c d)) := by
-      simp only [ctx, Context.fill_func, Context.fill_hole, mulTerm]
-      congr 1
-      funext j
-      match j with
-      | ⟨0, _⟩ => rfl
-      | ⟨1, _⟩ => rfl
-    rwa [h1, h2] at hctx
-  exact ⟨mulTerm a (mulTerm b (mulTerm c d)), .single hstep_l, .head hstep_r1 (.single hstep_r2)⟩
+    simpa only [hfill] using (assoc_step_mul b c d).context ctx
+  exact ⟨mulTerm a (mulTerm b (mulTerm c d)), .single (assoc_step_mul a b (mulTerm c d)),
+    .head (assoc_step_mul a (mulTerm b c) d) (.single hstep_r2)⟩
 
 private theorem assoc_criticalPairs_joinable :
     ∀ t₁ t₂, IsCriticalPair ({assocRule} : Set _) t₁ t₂ →
       Join (ReflTransGen (Step ({assocRule} : Set _))) t₁ t₂ := by
-  intro t₁ t₂ ⟨r₁, hr₁, r₂, hr₂, p, u, μ, t₂', hne, hnv, hpos, hμ, hrep, ht₁, ht₂⟩
-  subst ht₁
-  subst ht₂
-  cases hr₁
-  cases hr₂
-  have hpne : p ≠ [] := hne.resolve_left (fun h => h rfl)
-  simp only [assocRule, relabel_mulTerm, Term.relabel] at hnv hpos hμ hrep ⊢
-  match p with
-  | [] => exact (hpne rfl).elim
-  | 0 :: [] =>
-    rw [atPos?_mulTerm_zero, atPos?_nil, Option.some.injEq] at hpos
-    subst hpos
-    rw [replaceAt?_mulTerm_zero_nil, Option.some.injEq] at hrep
-    subst hrep
-    have hunif := hμ.1
-    rw [IsUnifier, subst_mulTerm, subst_mulTerm, subst_mulTerm] at hunif
-    obtain ⟨h0, h1⟩ := mulTerm_inj hunif
-    simp only [Term.subst] at h0 h1
-    simp only [subst_mulTerm, Term.subst, h0, h1]
-    exact assoc_pentagon_join (μ (.inr 0)) (μ (.inr 1)) (μ (.inr 2)) (μ (.inl 2))
-  | 0 :: 0 :: q =>
-    obtain ⟨_, _, _, h⟩ := hnv
-    rw [atPos?_mulTerm_zero, atPos?_mulTerm_zero] at h
-    cases q <;> cases h
-  | 0 :: 1 :: q =>
-    obtain ⟨_, _, _, h⟩ := hnv
-    rw [atPos?_mulTerm_zero, atPos?_mulTerm_one] at h
-    cases q <;> cases h
-  | 0 :: (j + 2) :: q =>
-    obtain ⟨_, _, _, h⟩ := hnv
-    rw [atPos?_mulTerm_zero, atPos?_mulTerm_ge] at h
-    cases h
-  | 1 :: q =>
-    obtain ⟨_, _, _, h⟩ := hnv
-    rw [atPos?_mulTerm_one] at h
-    cases q <;> cases h
-  | (i + 2) :: q =>
-    obtain ⟨_, _, _, h⟩ := hnv
-    rw [atPos?_mulTerm_ge] at h
-    cases h
+  let _ := assocLangDecEq
+  have hset : ({r | r ∈ [assocRule]} : Set _) = {assocRule} := Set.ext fun _ => List.mem_singleton
+  rw [← hset]
+  refine criticalPairs_joinable_of_criticalPairsOfList (R := [assocRule]) fun p hp => ?_
+  have hnv : nonVarPositions
+      (mulTerm (mulTerm (.var (.inl 0 : ℕ ⊕ ℕ)) (.var (.inl 1))) (.var (.inl 2))) =
+        [ [], [0] ] := by
+    simp [nonVarPositions, mulTerm, List.finRange_succ]
+  simp only [criticalPairsOfList, assocRule, relabel_mulTerm, Term.relabel, hnv, List.flatMap_cons,
+    List.flatMap_nil, List.append_nil, List.nil_append, List.filterMap_cons, List.filterMap_nil,
+    true_and, ↓reduceIte, List.cons_ne_nil, atPos?_mulTerm_zero, atPos?_nil,
+    replaceAt?_mulTerm_zero_nil, unify, unifyList_mulTerm, unifyList_var_mulTerm, unifyList_var_var,
+    unifyList_nil, Term.varFinset, Finset.mem_union, Finset.mem_singleton, reduceCtorEq, or_self,
+    List.map_cons, List.map_nil, Term.subst, singleSubst, Function.update_of_ne, ne_eq,
+    Sum.inl.injEq, Nat.one_ne_zero, not_false_eq_true, Option.map_some, List.mem_singleton] at hp
+  subst hp
+  rw [hset]
+  simpa only [subst_mulTerm, Term.subst, substComp_apply, singleSubst, Function.update_self,
+    Function.update_of_ne, ne_eq, Sum.inl.injEq, reduceCtorEq, OfNat.ofNat_ne_zero,
+    OfNat.ofNat_ne_one, Nat.one_ne_zero, not_false_eq_true] using
+    assoc_pentagon_join (.var (Sum.inr 0)) (.var (Sum.inr 1)) (.var (Sum.inr 2))
+      (.var (Sum.inl 2))
 
 /-- Positive finite TRS demonstration: the single associativity rule `(x · y) · z → x · (y · z)`
-has a non-trivial self-overlap yielding the Mac Lane pentagon critical pair, which joins in 1 vs 2
-steps; combined with termination via Newman's lemma, right-association is confluent on `Term β`
-for every variable type `β`. -/
+has its sole critical pair computed via `criticalPairsOfList` (the Mac Lane pentagon, joining in 1
+vs 2 steps); combined with termination via Newman's lemma, right-association is confluent on
+`Term β` for every variable type `β`. -/
 private example : Confluent (Step (β := β) ({assocRule} : Set _)) :=
-  confluent_of_terminating_of_criticalPairs_joinable (by rintro _ rfl; exact assocRule_vars)
-    assoc_terminating assoc_criticalPairs_joinable
+  confluent_of_terminating_of_criticalPairs_joinable assoc_terminating assoc_criticalPairs_joinable
+
+/-- External `module`-boundary check of `unify` with non-trivial substitution propagation across
+equations: unifying `x · y` with `(u · v) · x` propagates `x ↦ u · v` into `y =? x`, yielding an
+MGU mapping both `x` and `y` to `u · v`. -/
+private example :
+    letI := assocLangDecEq
+    ∃ μ, unify (mulTerm (.var 0) (.var 1)) (mulTerm (mulTerm (.var 2) (.var 3)) (.var 0)) =
+        some μ ∧
+      μ 0 = mulTerm (.var 2) (.var 3) ∧ μ 1 = mulTerm (.var 2) (.var 3) := by
+  let _ := assocLangDecEq
+  let μ : ℕ → assocLang.Term ℕ :=
+    substComp (substComp Term.var (singleSubst 1 (mulTerm (.var 2) (.var 3))))
+      (singleSubst 0 (mulTerm (.var 2) (.var 3)))
+  refine ⟨μ, ?_, ?_, ?_⟩
+  · rw [unify, unifyList_mulTerm, unifyList_var_mulTerm]
+    simp only [Term.varFinset, Finset.mem_union, Finset.mem_singleton, OfNat.zero_ne_ofNat,
+      or_self, ↓reduceIte, List.map_cons, List.map_nil, Term.subst, singleSubst,
+      Function.update_of_ne, Function.update_self, ne_eq, Nat.one_ne_zero, not_false_eq_true]
+    rw [unifyList_var_mulTerm]
+    simp [μ, Term.varFinset, singleSubst]
+  · simp [μ, substComp_apply, singleSubst, subst_mulTerm]
+  · simp [μ, substComp_apply, singleSubst]
 
 private abbrev testLang : FirstOrder.Language.{0, 0} where
   Functions
@@ -782,6 +754,11 @@ private abbrev testLang : FirstOrder.Language.{0, 0} where
     | 1 => Unit
     | _ => Empty
   Relations _ := Empty
+
+private noncomputable def testLangDecEq : ∀ n, DecidableEq (testLang.Functions n)
+  | 0 => inferInstanceAs (DecidableEq (Fin 3))
+  | 1 => inferInstanceAs (DecidableEq Unit)
+  | _ + 2 => inferInstanceAs (DecidableEq Empty)
 
 private def constTerm (i : Fin 3) : testLang.Term β :=
   Term.func (l := 0) i Fin.elim0
@@ -807,6 +784,23 @@ private theorem subst_unaryTerm (t : testLang.Term ℕ) (σ : ℕ → testLang.T
 private theorem atPos?_constTerm_cons (i : Fin 3) (j : ℕ) (p : Position) :
     atPos? (constTerm (β := β) i) (j :: p) = none := by
   simp only [constTerm, atPos?_func_cons, Nat.not_lt_zero, ↓reduceDIte]
+
+/-- External `module`-boundary failure checks for `unify`: occurs check (`x =? f(x)`),
+same-arity symbol clash (`a =? b`), and arity mismatch (`a =? f(x)`) all return `none`. -/
+private example :
+    letI := testLangDecEq
+    unify (.var 0) (unaryTerm (.var 0)) = none ∧
+    unify (constTerm (β := ℕ) 0) (constTerm 1) = none ∧
+    unify (constTerm (β := ℕ) 0) (unaryTerm (.var 0)) = none := by
+  let _ := testLangDecEq
+  refine ⟨?_, ?_, ?_⟩
+  · rw [unify, unaryTerm, unifyList_var_func]
+    simp [Term.varFinset]
+  · rw [unify, constTerm, constTerm, unifyList_func_func]
+    simp only [↓reduceDIte]
+    decide
+  · rw [unify, constTerm, unaryTerm, unifyList_func_func]
+    simp
 
 /-- Negative witness: `{ f(a) → b, f(x) → c }` has a non-joinable critical pair `(b, c)` and is
 not locally confluent. -/

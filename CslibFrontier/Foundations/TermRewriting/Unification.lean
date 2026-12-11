@@ -185,39 +185,18 @@ private theorem eqVars_substEqs_singleSubst_subset [DecidableEq α] {x : α} {t 
       · exact Or.inl ht
       · exact Or.inr (Finset.mem_union_right _ hr)
 
-private theorem eqVars_singleSubst_card_lt_left [DecidableEq α] {x : α} {t : L.Term α}
+private theorem eqVars_singleSubst_card_lt [DecidableEq α] {x : α} {t : L.Term α}
     (hx : x ∉ t.varFinset) (rest : List (L.Term α × L.Term α)) :
     (eqVars (substEqs (singleSubst x t) rest)).card <
       (eqVars ((.var x, t) :: rest)).card := by
   have hsub : eqVars (substEqs (singleSubst x t) rest) ⊆
-      (eqVars ((.var x, t) :: rest)).erase x := by
-    intro z hz
-    have hm := eqVars_substEqs_singleSubst_subset hx rest hz
-    rw [Finset.mem_erase, Finset.mem_union] at hm
-    refine Finset.mem_erase.mpr ⟨hm.1, ?_⟩
-    simp only [eqVars, Finset.mem_union]
-    rcases hm.2 with ht | hr
-    · exact Or.inl (Or.inr ht)
-    · exact Or.inr hr
-  have hmem : x ∈ eqVars ((.var x, t) :: rest) := by simp [eqVars]
-  exact (Finset.card_le_card hsub).trans_lt (Finset.card_erase_lt_of_mem hmem)
-
-private theorem eqVars_singleSubst_card_lt_right [DecidableEq α] {x : α} {t : L.Term α}
-    (hx : x ∉ t.varFinset) (rest : List (L.Term α × L.Term α)) :
-    (eqVars (substEqs (singleSubst x t) rest)).card <
-      (eqVars ((t, .var x) :: rest)).card := by
-  have hsub : eqVars (substEqs (singleSubst x t) rest) ⊆
-      (eqVars ((t, .var x) :: rest)).erase x := by
-    intro z hz
-    have hm := eqVars_substEqs_singleSubst_subset hx rest hz
-    rw [Finset.mem_erase, Finset.mem_union] at hm
-    refine Finset.mem_erase.mpr ⟨hm.1, ?_⟩
-    simp only [eqVars, Finset.mem_union]
-    rcases hm.2 with ht | hr
-    · exact Or.inl (Or.inl ht)
-    · exact Or.inr hr
-  have hmem : x ∈ eqVars ((t, .var x) :: rest) := by simp [eqVars]
-  exact (Finset.card_le_card hsub).trans_lt (Finset.card_erase_lt_of_mem hmem)
+      (eqVars ((.var x, t) :: rest)).erase x :=
+    (eqVars_substEqs_singleSubst_subset hx rest).trans <|
+      Finset.erase_subset_erase x <| by
+        simp only [eqVars]
+        exact Finset.union_subset (Finset.subset_union_right.trans Finset.subset_union_left)
+          Finset.subset_union_right
+  exact (Finset.card_le_card hsub).trans_lt (Finset.card_erase_lt_of_mem (by simp [eqVars]))
 
 private theorem eqSize_ofFn {m : ℕ} (ts us : Fin m → L.Term α) :
     eqSize (List.ofFn fun i : Fin m => (ts i, us i)) =
@@ -248,12 +227,6 @@ private theorem eqVars_ofFn_subset [DecidableEq α] {m n : ℕ} (hmn : m = n)
     · exact Or.inl (Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ i, hts⟩)
     · exact Or.inr (Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ i, hus⟩)
   · exact Or.inr h2
-
-private theorem prod_lex_of_le_of_lt {a₁ a₂ b₁ b₂ : ℕ} (ha : a₁ ≤ a₂) (hb : b₁ < b₂) :
-    Prod.Lex (· < ·) (· < ·) (a₁, b₁) (a₂, b₂) := by
-  rcases lt_or_eq_of_le ha with h | rfl
-  · exact Prod.Lex.left _ _ h
-  · exact Prod.Lex.right _ hb
 
 /-! ### Martelli–Montanari Unification Algorithm -/
 
@@ -291,16 +264,82 @@ def unifyList [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
       none
 termination_by ((eqVars eqs).card, eqSize eqs)
 decreasing_by
-  · exact prod_lex_of_le_of_lt (Finset.card_le_card Finset.subset_union_right)
-      (by simp [eqSize])
-  · exact Prod.Lex.left _ _ (eqVars_singleSubst_card_lt_left (by simp [‹x ≠ y›]) rest)
-  · exact Prod.Lex.left _ _ (eqVars_singleSubst_card_lt_left ‹_› rest)
-  · exact Prod.Lex.left _ _ (eqVars_singleSubst_card_lt_right ‹_› rest)
-  · refine prod_lex_of_le_of_lt
-      (Finset.card_le_card (eqVars_ofFn_subset hmn f g ts us rest)) ?_
+  · exact Prod.lex_def.mpr
+      ((lt_or_eq_of_le (Finset.card_le_card Finset.subset_union_right)).imp_right fun h =>
+        ⟨h, by simp [eqSize]⟩)
+  · exact Prod.Lex.left _ _ (eqVars_singleSubst_card_lt (by simp [‹x ≠ y›]) rest)
+  · exact Prod.Lex.left _ _ (eqVars_singleSubst_card_lt ‹_› rest)
+  · refine Prod.Lex.left _ _ ?_
+    simpa only [eqVars, Finset.union_comm (Term.varFinset (.func f ts))] using
+      eqVars_singleSubst_card_lt ‹_› rest
+  · refine Prod.lex_def.mpr
+      ((lt_or_eq_of_le (Finset.card_le_card (eqVars_ofFn_subset hmn f g ts us rest))).imp_right
+        fun h => ⟨h, ?_⟩)
     subst hmn
     simp only [Fin.cast_refl, id_eq, eqSize_append, eqSize_ofFn, eqSize, termSize_func]
     omega
+
+/-- Unifying an empty list of equations succeeds with the identity substitution. -/
+@[simp] theorem unifyList_nil [DecidableEq α] [∀ n, DecidableEq (L.Functions n)] :
+    unifyList (L := L) (α := α) [] = some Term.var := by
+  rw [unifyList]
+
+/-- Step equation of `unifyList` on a variable–variable equation. -/
+theorem unifyList_var_var [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (x y : α) (rest : List (L.Term α × L.Term α)) :
+    unifyList (L := L) ((.var x, .var y) :: rest) =
+      if x = y then
+        unifyList rest
+      else
+        (unifyList (rest.map fun p =>
+            (p.1.subst (singleSubst x (.var y)), p.2.subst (singleSubst x (.var y))))).map
+          (substComp · (singleSubst x (.var y))) := by
+  conv_lhs => rw [unifyList]
+  rfl
+
+/-- Step equation of `unifyList` on a variable–application equation (with occurs check). -/
+theorem unifyList_var_func [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (x : α) {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α)
+    (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.var x, .func f ts) :: rest) =
+      if x ∈ (Term.func f ts).varFinset then
+        none
+      else
+        (unifyList (rest.map fun p =>
+            (p.1.subst (singleSubst x (.func f ts)), p.2.subst (singleSubst x (.func f ts))))).map
+          (substComp · (singleSubst x (.func f ts))) := by
+  conv_lhs => rw [unifyList]
+  rfl
+
+/-- Step equation of `unifyList` on an application–variable equation (with occurs check). -/
+theorem unifyList_func_var [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α) (x : α)
+    (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.func f ts, .var x) :: rest) =
+      if x ∈ (Term.func f ts).varFinset then
+        none
+      else
+        (unifyList (rest.map fun p =>
+            (p.1.subst (singleSubst x (.func f ts)), p.2.subst (singleSubst x (.func f ts))))).map
+          (substComp · (singleSubst x (.func f ts))) := by
+  conv_lhs => rw [unifyList]
+  rfl
+
+/-- Step equation of `unifyList` on two function applications (arity/symbol check and
+decomposition). -/
+theorem unifyList_func_func [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    {m n : ℕ} (f : L.Functions m) (ts : Fin m → L.Term α)
+    (g : L.Functions n) (us : Fin n → L.Term α)
+    (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.func f ts, .func g us) :: rest) =
+      if hmn : m = n then
+        if f = hmn ▸ g then
+          unifyList ((List.ofFn fun i : Fin m => (ts i, us (Fin.cast hmn i))) ++ rest)
+        else
+          none
+      else
+        none := by
+  conv_lhs => rw [unifyList]
 
 /-- Computable unification of two first-order terms. -/
 @[expose] def unify [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
