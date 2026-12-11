@@ -174,7 +174,7 @@ example : ScheduleCounter.valid 0 (0, 0) = true := by decide
 example : ScheduleCounter.valid 0 (1, 0) = false := by decide
 
 private def returned (first second : ℕ) : InitializedEvaluator.State 0 (Fin 1) :=
-  .inr (.inl ((1, 1, 0, 1, 3, 8, 64), (17, 1, 2), [first, second, 17, 17], [], none))
+  .inr (.inl ⟨(1, 1, 0, 1, 3, 8, 64), ⟨17, 1, 2⟩, ⟨[first, second, 17, 17], [], none⟩⟩)
 
 example : InitializedEvaluator.outcome code (⟨1, 1, 1⟩, returned 18 17) = some false := by
   decide
