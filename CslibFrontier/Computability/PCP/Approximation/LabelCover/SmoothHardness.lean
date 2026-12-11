@@ -9,15 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Smooth
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
-import CslibFrontier.Computability.PCP.Encoded.Deloop
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time hardness of smooth, large-image Label Cover
@@ -28,16 +21,15 @@ and composes it with loop removal (`Cslib.PCP.Encoded.Graph.deloop`), parallel r
 NP-hardness of smooth, large-image Label Cover (`Cslib.Complexity.GapSmoothLabelCover`) for every
 soundness `s ∈ (0, 1)`, smoothness `ζ > 0`, and minimum projection image cardinality `minImg`.
 
-1. **Polynomial-time certification**: for each fixed `k`, listing all `k`-tuples of a framed list
-   as finite tables (`encPi`) is polynomial-time (`LabelCoverSmooth.isPolyTime_tuples`). For each
-   fixed finite alphabet `α`, pair list `pairs`, symbols `a, b`, and smoothness parameter `t`,
-   `LabelCoverSmooth.reduce pairs a b t` is polynomial-time from `Graph.encoding encConstraintTable`
-   to `Graph.encoding (encPi (encSmoothRight t encA))` (`LabelCoverSmooth.isPolyTime_reduce`),
+1. **Polynomial-time certification**: for each fixed finite alphabet `α`, pair list `pairs`,
+   symbols `a, b`, and smoothness parameter `t`, `LabelCoverSmooth.reduce pairs a b t` is
+   polynomial-time from `Graph.encoding encConstraintTable` to
+   `Graph.encoding (encPi (encSmoothRight t encA))` (`LabelCoverSmooth.isPolyTime_reduce`),
    matching the input encoding of `LabelCoverRepetition.isPolyTime_pow`.
 2. **Smooth, large-image Label Cover hardness**: `GapSmoothLabelCover β γ s ζ minImg` restricts
    `GapLabelCover β γ 1 s` to `ζ`-smooth instances whose edge projections all have image size at
    least `minImg`. Composing `Graph.deloop`, `LabelCoverSmooth.reduce`, and
-   `LabelCoverRepetition.pow k` reduces `GapTwoCSP α (1 - ε)` (`0 < ε ≤ 1 / 2`) to
+   `LabelCoverRepetition.pow k` reduces `GapTwoCSP α (1 - ε)` (`ε ≤ 1 / 2`) to
    `GapSmoothLabelCover` with smoothness `1 / (t + 1)`, image size `((|α| ^ 2) ^ t) ^ k`, and
    Holenstein's explicit soundness bound (`polyTimeReducible_GapTwoCSP_GapSmoothLabelCover_pow`).
    Instantiating with `GapTwoCSP_npHard` gives explicit parameter hardness
@@ -57,7 +49,6 @@ MAX-E3SAT reduction is not proved here.
 
 ## Main results
 
-* `Cslib.PCP.Encoded.LabelCoverSmooth.isPolyTime_tuples`: polynomial-time `k`-tuple enumeration.
 * `Cslib.PCP.Encoded.LabelCoverSmooth.isPolyTime_reduce`: polynomial-time smooth incidence
   reduction.
 * `Cslib.Complexity.polyTimeReducible_GapTwoCSP_GapSmoothLabelCover_pow`: binary CSP reduces to
@@ -92,28 +83,25 @@ private theorem isPolyTime_tupleCode {ι : Type} {encIn : ι ↪ List Bool} :
     ∀ (k : ℕ) {f : ι → Fin k → ℕ},
       (∀ i, ComputableInPolyTime (fun x => f x i) encIn encUnary) →
       ComputableInPolyTime (fun x => LabelCoverRepetition.tupleCode k (f x)) encIn encUnary
-  | 0, _, _ => const 0
-  | k + 1, _, hf =>
-    unary_pair.comp ((hf 0).prod (isPolyTime_tupleCode k fun j => hf j.succ))
+  | 0, _, _ => by polytime [LabelCoverRepetition.tupleCode]
+  | k + 1, _, hf => by
+    have h0 := hf 0
+    have htail := isPolyTime_tupleCode k fun j => hf j.succ
+    polytime [LabelCoverRepetition.tupleCode]
 
-/-- For each fixed `k`, enumerating all `k`-tuples of entries of a framed list as fixed-length
-finite tables (`encPi`) is polynomial-time. -/
-@[fun_prop]
-theorem isPolyTime_tuples {α : Type} (encA : α ↪ List Bool) :
+private theorem isPolyTime_tuples {α : Type} (encA : α ↪ List Bool) :
     ∀ k : ℕ, ComputableInPolyTime (LabelCoverRepetition.tuples (α := α) k)
       (encList encA) (encList (encPi encA))
   | 0 => const [Fin.elim0]
   | k + 1 => by
     have hcons : ComputableInPolyTime (fun p : α × (Fin k → α) => Fin.cons p.1 p.2)
         (encProd encA (encPi encA)) (encPi encA) :=
-      pi fun i => Fin.cases (fst encA (encPi encA))
-        (fun j => (pi_apply encA j).comp (snd encA (encPi encA))) i
+      pi fun i => Fin.cases (by polytime) (fun j => by polytime) i
     have ih := isPolyTime_tuples encA k
     change ComputableInPolyTime
       (fun l : List α => l.flatMap fun a => (LabelCoverRepetition.tuples k l).map (Fin.cons a))
       (encList encA) (encList (encPi encA))
-    refine flatMapWithInput id' (mapWithInput (ih.comp (fst (encList encA) encA)) ?_)
-    exact hcons.comp (((snd (encList encA) encA).comp (fst _ _)).prod (snd _ _))
+    polytime
 
 private theorem isPolyTime_smoothEdge {α : Type} [Fintype α] (pairs : List (α × α))
     (fallback : α × α) (t : ℕ) (encA : α ↪ List Bool) (j : Fin (t + 1)) (s : Bool) :
@@ -122,30 +110,23 @@ private theorem isPolyTime_smoothEdge {α : Type} [Fintype α] (pairs : List (α
       (encPi (encProd (Edge.encoding encConstraintTable) encUnary))
       (Edge.encoding (encPi (encSmoothRight t encA))) := by
   let encE := encProd (Edge.encoding (encConstraintTable (α := α))) encUnary
-  have hsrc := isPolyTime_tupleCode (t + 1)
-    (f := fun e : Fin (t + 1) → Edge (α → α → Bool) × ℕ => fun i => (e i).2)
-    fun i => (snd _ _).comp (pi_apply encE i)
-  have hsub := isPolyTime_tupleCode t
-    (f := fun e : Fin (t + 1) → Edge (α → α → Bool) × ℕ => fun r => (e (j.succAbove r)).2)
-    fun r => (snd _ _).comp (pi_apply encE (j.succAbove r))
-  have hej : ComputableInPolyTime
-      (fun e : Fin (t + 1) → Edge (α → α → Bool) × ℕ => (e j).1)
-      (encPi encE) (Edge.encoding encConstraintTable) := (fst _ _).comp (pi_apply encE j)
-  have hend : ComputableInPolyTime
-      (fun e : Fin (t + 1) → Edge (α → α → Bool) × ℕ => if s then (e j).1.dst else (e j).1.src)
-      (encPi encE) encUnary := by
-    cases s
-    · exact Edge.encoding_src_polyTime _ hej
-    · exact Edge.encoding_dst_polyTime _ hej
-  have hdst := unary_pair.comp ((const j.val).prod (unary_pair.comp (hsub.prod hend)))
+  have hsrc : ComputableInPolyTime
+      (fun e : Fin (t + 1) → Edge (α → α → Bool) × ℕ =>
+        LabelCoverRepetition.tupleCode (t + 1) fun i => (e i).2)
+      (encPi encE) encUnary :=
+    isPolyTime_tupleCode (t + 1) fun i => by polytime
+  have hsub : ComputableInPolyTime
+      (fun e : Fin (t + 1) → Edge (α → α → Bool) × ℕ =>
+        LabelCoverRepetition.tupleCode t fun r => (e (j.succAbove r)).2)
+      (encPi encE) encUnary :=
+    isPolyTime_tupleCode t fun r => by polytime
   have hcon : ComputableInPolyTime
       (fun R : α → α → Bool => fun y : Fin (t + 1) → α × α =>
         (fun r : Fin t => y (j.succAbove r),
           if s then (LabelCoverIncidence.repair pairs fallback R (y j)).2
           else (LabelCoverIncidence.repair pairs fallback R (y j)).1))
       encConstraintTable (encPi (encSmoothRight t encA)) := of_finite _
-  exact Edge.encoding_mk_polyTime _ hsrc hdst
-    (hcon.comp (Edge.encoding_constraint_polyTime _ hej))
+  exact Edge.encoding_mk_polyTime _ hsrc (by cases s <;> polytime) (hcon.comp (by polytime))
 
 private theorem isPolyTime_smoothIncidence {α : Type} [Fintype α] (pairs : List (α × α))
     (fallback : α × α) (t : ℕ) (encA : α ↪ List Bool) :
@@ -153,23 +134,17 @@ private theorem isPolyTime_smoothIncidence {α : Type} [Fintype α] (pairs : Lis
       (Graph.encoding encConstraintTable) (Graph.encoding (encPi (encSmoothRight t encA))) := by
   let encG := Graph.encoding (encConstraintTable (α := α))
   let encE := encProd (Edge.encoding (encConstraintTable (α := α))) encUnary
-  have hedges := Graph.encoding_edges_polyTime (encConstraintTable (α := α)) id'
-  have hlen : ComputableInPolyTime (fun G : Graph (α → α → Bool) => G.edges.length)
-      encG encUnary := (length_list _).comp hedges
-  have hc1 := isPolyTime_tupleCode (t + 1)
-    (f := fun G : Graph (α → α → Bool) => fun _ => G.edges.length) fun _ => hlen
-  have hc2 := isPolyTime_tupleCode t
-    (f := fun G : Graph (α → α → Bool) => fun _ => G.edges.length) fun _ => hlen
-  have hverts := unary_add.comp
-    ((unary_max.comp (hc1.prod (unary_pair.comp
-      ((const t).prod (unary_pair.comp (hc2.prod (Graph.encoding_vertices_polyTime _ id'))))))).prod
-      (const 1))
-  have htuples := (isPolyTime_tuples encE (t + 1)).comp ((zipIdx _).comp hedges)
-  have hblock := flatMapConst (List.finRange (t + 1)) fun j _ =>
-    (isPolyTime_smoothEdge pairs fallback t encA j false).cons'
-      ((isPolyTime_smoothEdge pairs fallback t encA j true).cons' (const []))
-  exact Graph.encoding_mk_polyTime _ hverts
-    (flatMapWithInput htuples (hblock.comp (snd encG (encPi encE))))
+  have hc1 : ComputableInPolyTime
+      (fun G : Graph (α → α → Bool) =>
+        LabelCoverRepetition.tupleCode (t + 1) fun _ => G.edges.length)
+      encG encUnary := isPolyTime_tupleCode (t + 1) fun _ => by polytime
+  have hc2 : ComputableInPolyTime
+      (fun G : Graph (α → α → Bool) => LabelCoverRepetition.tupleCode t fun _ => G.edges.length)
+      encG encUnary := isPolyTime_tupleCode t fun _ => by polytime
+  have htuples := (isPolyTime_tuples encE (t + 1)).comp (by polytime : ComputableInPolyTime
+    (fun G : Graph (α → α → Bool) => G.edges.zipIdx) encG (encList encE))
+  have hedge (j : Fin (t + 1)) (s : Bool) := isPolyTime_smoothEdge pairs fallback t encA j s
+  polytime [smoothIncidence]
 
 /-- **The smooth, large-image incidence reduction is polynomial-time** for every fixed finite
 alphabet `α`, pair list `pairs`, fallback symbols `a, b`, and smoothness parameter `t`, under the
@@ -180,14 +155,12 @@ theorem isPolyTime_reduce {α : Type} [Fintype α] [DecidableEq α] (pairs : Lis
     ComputableInPolyTime (reduce pairs a b t)
       (Graph.encoding encConstraintTable) (Graph.encoding (encPi (encSmoothRight t encA))) := by
   have htest : ComputableInPolyTime (fun R : α → α → Bool => !(pairs.any fun p => R p.1 p.2))
-      encConstraintTable encBool := of_finite _
+      (encPi (encPi encBool)) encBool := of_finite _
   have hcond : ComputableInPolyTime
       (fun G : Graph (α → α → Bool) =>
         G.edges.any fun d => !(pairs.any fun p => d.constraint p.1 p.2))
-      (Graph.encoding encConstraintTable) encBool :=
-    anyWithInput (Graph.encoding_edges_polyTime encConstraintTable id')
-      (htest.comp (Edge.encoding_constraint_polyTime encConstraintTable
-        (snd (Graph.encoding encConstraintTable) (Edge.encoding encConstraintTable))))
+      (Graph.encoding encConstraintTable) encBool := by
+    polytime [encConstraintTable]
   exact hcond.ite (const _) (isPolyTime_smoothIncidence pairs (a, a) t encA)
 
 end Cslib.PCP.Encoded.LabelCoverSmooth
@@ -229,14 +202,14 @@ theorem mem_no_GapSmoothLabelCover {β γ : Type} [Fintype β] [DecidableEq γ] 
     Set.mem_ofPred_eq]
 
 /-- **Binary CSP reduces to repeated smooth, large-image Label Cover.** For a finite alphabet `α`
-with two distinct symbols, `0 < ε ≤ 1 / 2`, smoothness parameter `t`, and `k ≥ 1` parallel
+with two distinct symbols, `ε ≤ 1 / 2`, smoothness parameter `t`, and `k ≥ 1` parallel
 repetition rounds, composing loop removal (`Graph.deloop`), smooth incidence
 (`LabelCoverSmooth.reduce`), and `k`-fold repetition (`LabelCoverRepetition.pow k`) reduces
 `GapTwoCSP α (1 - ε)` to `GapSmoothLabelCover` with smoothness `1 / (t + 1)`, projection image
 cardinality at least `((|α| ^ 2) ^ t) ^ k`, and Holenstein soundness
 `(1 - (ε / 2)³ / 6000) ^ (k / log₂ (|β₀| · |γ₀|))`. -/
 theorem polyTimeReducible_GapTwoCSP_GapSmoothLabelCover_pow {α : Type} [Fintype α] [DecidableEq α]
-    (a b : α) (hab : a ≠ b) (encA : α ↪ List Bool) {ε : ℝ} (hε : 0 < ε) (hε2 : ε ≤ 1 / 2)
+    (a b : α) (hab : a ≠ b) (encA : α ↪ List Bool) {ε : ℝ} (hε2 : ε ≤ 1 / 2)
     (t : ℕ) {k : ℕ} (hk : 0 < k) :
     PromiseProblem.PolyTimeReducible (Graph.encoding encConstraintTable)
       (Graph.encoding (encPi (encPi (LabelCoverSmooth.encSmoothRight t encA))))
@@ -259,17 +232,6 @@ theorem polyTimeReducible_GapTwoCSP_GapSmoothLabelCover_pow {α : Type} [Fintype
     have hpos₂ : 0 < Fintype.card (Fin t → α × α) := Fintype.card_pos
     rw [Fintype.card_prod, ← mul_assoc]
     exact h2.trans (Nat.le_mul_of_pos_left _ (Nat.mul_pos hpos₁ hpos₂))
-  set s := (1 - (ε / 2) ^ 3 / 6000) ^
-    ((k : ℝ) / Real.logb 2
-      (Fintype.card (Fin (t + 1) → α × α) * Fintype.card ((Fin t → α × α) × α))) with hs
-  have hs1 : s < 1 := by
-    have hlog : 0 < Real.logb 2
-        (Fintype.card (Fin (t + 1) → α × α) * Fintype.card ((Fin t → α × α) × α)) :=
-      Real.logb_pos one_lt_two (by exact_mod_cast Nat.lt_of_lt_of_le one_lt_two hcard)
-    have he0 : 0 < (ε / 2) ^ 3 := by positivity
-    have he1 : (ε / 2) ^ 3 ≤ 1 := pow_le_one₀ (by linarith) (by linarith)
-    rw [hs]
-    exact Real.rpow_lt_one (by linarith) (by linarith) (div_pos (by exact_mod_cast hk) hlog)
   refine ⟨fun g => LabelCoverRepetition.pow k
       (LabelCoverSmooth.reduce pairs a b t (Graph.deloop g)),
     (LabelCoverRepetition.isPolyTime_pow (LabelCoverSmooth.encSmoothRight t encA) k).comp
@@ -283,13 +245,23 @@ theorem polyTimeReducible_GapTwoCSP_GapSmoothLabelCover_pow {α : Type} [Fintype
         (LabelCoverSmooth.isSmooth_reduce pairs a b t (Graph.deloop g)),
        LabelCoverRepetition.card_image_pow_ge k
         (LabelCoverSmooth.card_image_reduce_ge pairs a b t (Graph.deloop g))⟩
-  · have hno := (mem_no_GapTwoCSP (by linarith)).mp hg
+  · rw [GapTwoCSP, PromiseProblem.mem_no_gapMax] at hg
+    have hε : 0 < ε := by linarith [hg.2]
+    have hs1 : (1 - (ε / 2) ^ 3 / 6000) ^
+        ((k : ℝ) / Real.logb 2
+          (Fintype.card (Fin (t + 1) → α × α) * Fintype.card ((Fin t → α × α) × α))) < 1 := by
+      have hlog : 0 < Real.logb 2
+          (Fintype.card (Fin (t + 1) → α × α) * Fintype.card ((Fin t → α × α) × α)) :=
+        Real.logb_pos one_lt_two (by exact_mod_cast Nat.lt_of_lt_of_le one_lt_two hcard)
+      have he0 : 0 < (ε / 2) ^ 3 := by positivity
+      have he1 : (ε / 2) ^ 3 ≤ 1 := pow_le_one₀ (by linarith) (by linarith)
+      exact Real.rpow_lt_one (by linarith) (by linarith) (div_pos (by exact_mod_cast hk) hlog)
     have hgap := LabelCoverSmooth.min_half_unsatVal_le_reduce pairs a b (hpairs (b, b)) hab t
       (Graph.deloop g)
     rw [Graph.unsatVal_deloop] at hgap
     have hε_le : ε / 2 ≤
         ((LabelCoverSmooth.reduce pairs a b t (Graph.deloop g)).toGraph projectionEval).unsatVal :=
-      (le_min (by linarith) (by linarith)).trans hgap
+      (le_min (by linarith [hg.1]) (by linarith)).trans hgap
     exact (mem_no_GapSmoothLabelCover hs1).mpr
       ⟨LabelCoverRepetition.one_sub_unsatVal_pow_le
         (LabelCoverSmooth.noParallelEdges_reduce pairs a b t (Graph.isLoopless_deloop g))
@@ -319,7 +291,7 @@ theorem GapSmoothLabelCover_npHard_pow (t : ℕ) {k : ℕ} (hk : 0 < k) :
   have hred := polyTimeReducible_GapTwoCSP_GapSmoothLabelCover_pow
     (false, fun _ : Fin 6 => false) (true, fun _ : Fin 6 => false)
     (fun h => Bool.noConfusion (congrArg Prod.fst h))
-    (encProd encBool (encPi encBool)) (ε := 1 / 2 ^ 61) (by positivity) (by norm_num) t hk
+    (encProd encBool (encPi encBool)) (ε := 1 / 2 ^ 61) (by norm_num) t hk
   have hc : Fintype.card A = 2 ^ 7 := by
     simp only [A, Fintype.card_prod, Fintype.card_bool, Fintype.card_fun, Fintype.card_fin]
     norm_num
