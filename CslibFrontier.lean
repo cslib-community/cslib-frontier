@@ -2462,6 +2462,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCode
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash.Games
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Step
 public import CslibFrontier.Crypto.Protocols.Threshold.Signature
+public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildNumbering
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Trees
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.HeapStatement
@@ -9652,6 +9653,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
 public import CslibFrontier.Computability.LocallyDecodable.LinearTwoQuery
 public import CslibFrontier.Foundations.Quantum.Algebra.Braiding
+public import CslibFrontier.Foundations.Combinatorics.Design.BruckRyserChowlaAndDeBruijnErdos
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 public import CslibFrontier.GameTheory.Polymatrix.Basic
 public import CslibFrontier.Languages.SQL.Query
