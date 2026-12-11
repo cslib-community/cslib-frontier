@@ -77,7 +77,8 @@ for each source, a floor and a lower squared gain bound. The row's **certified u
 `Cslib.Electrical.BudgetVerdict.HoldsWhere` states what each outcome asserts, and
 `Cslib.Electrical.rowVerdict_holds` proves it for every parameter value of the interval, every
 family of densities admitted by the sources (`ShapedSource.Admits`), and every family of
-transfer functions that agree with the sources' `ParamTF`s on the band. `budgetCheck` accepts a
+transfer functions that agree with the sources' `ParamTF`s on the band where their
+denominators do not vanish (as the netlist responses of `NoiseFloor` do). `budgetCheck` accepts a
 list of rows when every row is `proved` (`Cslib.Electrical.portPSD_le_of_budgetCheck`); a row
 that is not proved keeps its band and verdict.
 
@@ -267,10 +268,11 @@ structure BudgetRow (m : ℕ) where
   ((src.upper.pieces[t.idx]?).map EnvPiece.coeffs).getD []
 
 /-- The upper check of one source on the band `B`: the piece `t.idx` exists, contains `B`, and
-decreases on it, `0 ≤ γ²`, and `gainLeBox` accepts `γ²` on `B.ofHertz` and `[k₁, k₂]`. -/
+decreases on its own band (`envOk`, so that its bound never uses the value `0⁻¹ = 0` at `f = 0`),
+`0 ≤ γ²`, and `gainLeBox` accepts `γ²` on `B.ofHertz` and `[k₁, k₂]`. -/
 @[expose] def ShapedSource.upperOk (src : ShapedSource) (B : FreqBand) (k₁ k₂ : ℚ)
     (t : BudgetTerm) : Bool :=
-  (src.upper.pieces[t.idx]?).any (fun p => B.within p.band && envOk p.coeffs B) &&
+  (src.upper.pieces[t.idx]?).any (fun p => B.within p.band && envOk p.coeffs p.band) &&
     decide (0 ≤ t.gainSq) && src.tf.gainLeBox B.ofHertz k₁ k₂ t.gainSq t.tD t.tP
 
 /-- The **certified upper envelope** of the upper data `u`, `Σ_k γ_k² E_k (|f|)`. -/
@@ -353,8 +355,11 @@ theorem ShapedSource.upperOk_spec {s : ShapedSource} {B : FreqBand} {t : BudgetT
   simp only [ShapedSource.upperOk, Bool.and_eq_true, Option.any_eq_true,
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨p, hp, hB, he⟩, h0⟩, hg⟩ := h
-  exact ⟨by exact_mod_cast h0, p, List.mem_of_getElem? hp, by simp [ShapedSource.coeffs, hp],
-    hB, he, hg⟩
+  refine ⟨by exact_mod_cast h0, p, List.mem_of_getElem? hp, by simp [ShapedSource.coeffs, hp],
+    hB, ?_, hg⟩
+  simp only [envOk, FreqBand.within, Bool.and_eq_true, Bool.or_eq_true,
+    decide_eq_true_eq] at he hB ⊢
+  exact ⟨he.1, he.2.imp_left fun h => h.trans_le hB.1⟩
 
 /-- **The port density is below the certified envelope**: if every source passes `upperOk` with
 the upper data `u` on the band `B`, then at every frequency of `B`,
@@ -362,12 +367,14 @@ the upper data `u` on the band `B`, then at every frequency of `B`,
 theorem portPSD_le_shapedEnvelope {B : FreqBand} {u : Fin m → BudgetTerm}
     (hup : ∀ k, (src k).upperOk B k₁ k₂ (u k) = true) {S : Fin m → ℝ → ℝ}
     (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂) {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, B.Mem f → H k (((2 * Real.pi * f : ℝ) : ℂ) * I) =
-      (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) {f : ℝ} (hf : B.Mem f) :
+    (hH : ∀ k f, B.Mem f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * I) = (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I))
+    {f : ℝ} (hf : B.Mem f) :
     portPSD H S f ≤ shapedEnvelope src u f := by
   refine Finset.sum_le_sum fun k _ => ?_
   obtain ⟨-, p, hp, hc, hB, -, hg⟩ := ShapedSource.upperOk_spec (hup k)
-  rw [hH k f hf, hc]
+  rw [hH k f hf (ParamTF.den_ne_zero_of_gainLeBox hg hκ (FreqBand.mem_ofHertz hf)), hc]
   exact mul_sq_norm_le_of_gainLeBox hg hκ hf ((hS k).1 f)
     ((hS k).2.1 p hp f (FreqBand.Mem.of_within hB hf))
 
@@ -394,8 +401,10 @@ private theorem shapedEnvelope_lo {B : FreqBand} {u : Fin m → BudgetTerm}
 private theorem lt_portPSD_of_refutes {lw : Fin m → BudgetTerm} (h : refutes src k₁ k₂ r lw = true)
     {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
     {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, r.band.Mem f → H k (((2 * Real.pi * f : ℝ) : ℂ) * I) =
-      (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) {f : ℝ} (hf : r.band.Mem f) :
+    (hH : ∀ k f, r.band.Mem f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * I) = (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I))
+    {f : ℝ} (hf : r.band.Mem f) :
     (r.limit : ℝ) < portPSD H S f := by
   simp only [refutes, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies,
     Option.any_eq_true, decide_eq_true_eq] at h
@@ -405,17 +414,21 @@ private theorem lt_portPSD_of_refutes {lw : Fin m → BudgetTerm} (h : refutes s
     obtain ⟨F, hF', hB⟩ := hF k
     simp only [ShapedSource.lowerTerm, hF', Option.map_some, Option.getD_some]
     exact (hS k).2.2 F (List.mem_of_getElem? hF') f (FreqBand.Mem.of_within hB hf)
-  have := PsdFloor.holds_of_floorCheck hc hS' hκ (H := H) (fun k f hf _ => hH k f hf) f hf
+  have := PsdFloor.holds_of_floorCheck hc hS' hκ (H := H) (fun k f hf hne =>
+    hH k f hf fun h0 => hne (by
+      simp only [ShapedSource.lowerTerm, ParamTF.eval]; rw [h0, div_zero])) f hf
   exact (by exact_mod_cast hlt : (r.limit : ℝ) < lowerLevel src lw).trans_le this
 
 /-- **Soundness of the row verdict.** For every parameter value `κ ∈ [k₁, k₂]`, every family of
 densities admitted by the sources, and every family of transfer functions that agree with the
-sources' `ParamTF`s at `κ` on the band, the verdict of the row holds for the port density
+sources' `ParamTF`s at `κ` on the band wherever their denominators do not vanish, the verdict of
+the row holds for the port density
 `portPSD H S` and the certified envelope `shapedEnvelope` (`BudgetVerdict.HoldsWhere`). -/
 theorem rowVerdict_holds (r : BudgetRow m) {S : Fin m → ℝ → ℝ}
     (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂) {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, r.band.Mem f → H k (((2 * Real.pi * f : ℝ) : ℂ) * I) =
-      (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) :
+    (hH : ∀ k f, r.band.Mem f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * I) = (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) :
     (rowVerdict src k₁ k₂ r).HoldsWhere r.band r.limit (portPSD H S)
       (shapedEnvelope src r.upper) := by
   unfold rowVerdict
@@ -446,13 +459,14 @@ theorem rowVerdict_holds (r : BudgetRow m) {S : Fin m → ℝ → ℝ}
 
 /-- **Soundness of the budget check.** If `budgetCheck` accepts, then for every parameter value
 `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources, and every family of transfer
-functions that agree with the sources' `ParamTF`s at `κ` on the bands, the port density is at
-most each row's limit on its band. -/
+functions that agree with the sources' `ParamTF`s at `κ` on the bands wherever their
+denominators do not vanish, the port density is at most each row's limit on its band. -/
 theorem portPSD_le_of_budgetCheck {rows : List (BudgetRow m)}
     (h : budgetCheck src k₁ k₂ rows = true) {S : Fin m → ℝ → ℝ}
     (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂) {H : Fin m → ℂ → ℂ}
-    (hH : ∀ r ∈ rows, ∀ k f, r.band.Mem f → H k (((2 * Real.pi * f : ℝ) : ℂ) * I) =
-      (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) :
+    (hH : ∀ r ∈ rows, ∀ k f, r.band.Mem f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * I) = (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) :
     ∀ r ∈ rows, ∀ f, r.band.Mem f → portPSD H S f ≤ r.limit := by
   intro r hr
   have hv := rowVerdict_holds r hS hκ (hH r hr)
@@ -460,5 +474,44 @@ theorem portPSD_le_of_budgetCheck {rows : List (BudgetRow m)}
     simpa using List.all_eq_true.1 h r hr
   rw [hp] at hv
   exact hv
+
+/-! ### The outcomes on the example of #11254's review
+
+`H = 1`, the envelope `S ≤ 1` and the band `1 ≤ |f| ≤ 10`. Against the limit `1/2` the certified
+envelope exceeds the limit (`exceeds 1`), and that is not a violation: the density `0` is admitted
+and meets the limit. With the floor `S ≥ 1` on the band and the lower gain bound `‖H‖² ≥ 1/2`, the
+limit `1/4` is refuted (`violated 1`), and the density `1` is admitted by that source. The limit
+`2` is proved. -/
+
+/-- The source of the examples: `H = 1`, the envelope `S ≤ 1`, and the given floors. -/
+private def unitSource (floors : List PsdFloor) : ShapedSource :=
+  ⟨⟨[[1]], [[1]]⟩, ⟨[⟨⟨0, none⟩, [1]⟩]⟩, floors⟩
+
+/-- The row of the examples on `1 ≤ |f| ≤ 10`, with `‖H‖² ≤ 2`. -/
+private def unitRow (limit : ℚ) (lower : Option (Fin 1 → BudgetTerm)) : BudgetRow 1 :=
+  ⟨⟨1, some 10⟩, limit, fun _ => ⟨0, 2, .leaf, .leaf⟩, lower⟩
+
+example : rowVerdict (fun _ => unitSource []) 0 1 (unitRow (1 / 2) none) = .exceeds 1 ∧
+    rowVerdict (fun _ => unitSource []) 0 1 (unitRow 2 none) = .proved ∧
+    rowVerdict (fun _ => unitSource [⟨⟨1, some 10⟩, 1⟩]) 0 1
+      (unitRow (1 / 4) (some fun _ => ⟨0, 1 / 2, .leaf, .leaf⟩)) = .violated 1 := by
+  decide +kernel
+
+example : (unitSource []).Admits (fun _ => 0) ∧
+    ∀ f, portPSD (fun _ : Fin 1 => (unitSource []).tf.eval 0) (fun _ _ => 0) f ≤ 1 / 2 := by
+  refine ⟨⟨fun _ => le_rfl, fun p hp f _ => ?_, by simp [unitSource]⟩, fun f => ?_⟩
+  · simp only [unitSource, List.mem_singleton] at hp
+    subst hp
+    simp [envVal, ofCoeffList_cons]
+  · norm_num [portPSD]
+
+example : (unitSource [⟨⟨1, some 10⟩, 1⟩]).Admits (fun _ => 1) := by
+  refine ⟨fun _ => zero_le_one, fun p hp f _ => ?_, fun F hF f _ => ?_⟩
+  · simp only [unitSource, List.mem_singleton] at hp
+    subst hp
+    simp [envVal, ofCoeffList_cons]
+  · simp only [unitSource, List.mem_singleton] at hF
+    subst hF
+    simp
 
 end Cslib.Electrical
