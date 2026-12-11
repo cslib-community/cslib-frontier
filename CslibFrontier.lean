@@ -9877,6 +9877,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Defs
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelCorrect
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Repetition
 public import CslibFrontier.Logics.FirstOrder.KPTWitnessing
+public import CslibFrontier.Foundations.Analysis.Fourier.ZModPeriodic
 public import CslibFrontier.Logics.FirstOrder.Locality.Gaifman
 public import CslibFrontier.Computability.DecisionTree.SimplicialTopologyAndSwitching
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Exec
@@ -10436,6 +10437,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Extension
 public import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Computability.Communication.OnePartitionBound
+public import CslibFrontier.Languages.Electrical.DeltaSigmaSpur
 public import CslibFrontier.Probability.Quantile
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingPolyTime
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplCSR
