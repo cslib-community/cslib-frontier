@@ -11,10 +11,9 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Simulation
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Concrete Step-Budget Security, Burst Transfers, and Sharpness for `UC.TypedPush`
+# Concrete Step-Budget Security and Burst Transfers for `UC.TypedPush`
 
 This module equips the statically typed single-token push runtime (`UC.TypedPush`) with concrete,
 non-asymptotic `Game.IndistinguishableWithin` and `Game.SuccWithin` characterizations over
@@ -25,6 +24,8 @@ call-bounded, single-token push runtime (`CslibFrontier.Crypto.Protocols.UC.Type
 `CslibFrontier.Crypto.Protocols.UC.TypedPush.Simulation`,
 `CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge`,
 `CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete`; no cited quantitative theorem).
+Concrete sharpness and boundary witnesses (sub-`k` burst scaling and exact `m / (d + 1)`
+non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 
 ## Main definitions
 
@@ -35,10 +36,6 @@ call-bounded, single-token push runtime (`CslibFrontier.Crypto.Protocols.UC.Type
 * `Cslib.Crypto.Protocols.UC.TypedPush.ucTypedPushGame`: `Game` adapter for `ucTypedPushSystem`
   embedded from pull-based `UC.exec` via
   `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.burstFastSystem`, `burstSlowSystem`: concrete minimal
-  `1`-step vs `k`-step (`k ≥ 3`) stuttering-burst witness systems.
-* `Cslib.Crypto.Protocols.UC.TypedPush.tailSharpSystem`: concrete probabilistic witness system
-  achieving exact non-halting tail loss `m / (d + 1)` across both fuel truncation and `BurstSim`.
 
 ## Main results
 
@@ -54,24 +51,16 @@ call-bounded, single-token push runtime (`CslibFrontier.Crypto.Protocols.UC.Type
   `ucTypedPushGame_indistinguishableWithin`,
   `ucTypedPushGame_compSim_indistinguishableWithin`: concrete pull-to-push step transfers lifting
   `ucGame` and `compSim` realizations over
-  `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.burstFastSlowSim`,
-  `advantage_burstFast_burstSlow_of_lt`: exact advantage `1` separation refuting sub-`k` step
-  scaling via `Game.IndistinguishableWithin.not_of_lt`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.succProbability_tailSharpTimeout_one`,
-  `advantage_tailSharp_eq`, `tailSharpSelfBurstSim`: exact tail equality `= m / (d + 1)`
-  in both fuel truncation and `BurstSim`.
+  `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean` using `ucPullBridgeFuel`.
 
 ## Interface lemmas
 
-`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `burstFastSlow_coupledInit`,
-`eval_run_burstFast`, `eval_run_burstSlow_lt`, `eval_run_burstSlow_ge`,
-`tailSharp_eq_pure_false_one`, `succProbability_tailSharp_three`, `tailSharp_coupledInit`.
+`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`.
 
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], §3.1.2 (single-token activation).
-* Original concrete `Game.IndistinguishableWithin` and sharpness infrastructure over `UC.TypedPush`.
+* Original concrete `Game.IndistinguishableWithin` infrastructure over `UC.TypedPush`.
 -/
 
 public section
@@ -316,411 +305,5 @@ theorem ucTypedPushGame_compSim_indistinguishableWithin {m : ℕ}
     exact ((hcomp.1 κ C).2 q s).of_le fun q' => by cases q' <;> simp
 
 end PullToPushConcrete
-
-section BurstSharpness
-
-/-- Minimal environment port signature for the concrete sharpness systems. -/
-abbrev burstEnvSig : PortSig where
-  InPort := Unit
-  inMsg _ := Unit
-  OutPort := Unit
-  outMsg _ := Unit
-
-/-- Minimal node port signature: port `false` loops back to the node, `true` replies to `Z`. -/
-abbrev burstNodeSig : PortSig where
-  InPort := Unit
-  inMsg _ := Unit
-  OutPort := Bool
-  outMsg _ := Unit
-
-/-- Single-node wiring routing environment emissions to node `0` and node emissions back. -/
-@[expose, reducible] def burstWiring :
-    Wiring burstEnvSig (fun _ : Fin 1 => burstNodeSig) where
-  fromEnv _ := .toNode 0 ()
-  fromNode _ b := if b then .toEnv () else .toNode 0 ()
-
-/-- Fast `1`-step witness system whose environment decides `true` on its very first step. -/
-@[expose, reducible] def burstFastSystem :
-    TypedSystem burstEnvSig (fun _ : Fin 1 => burstNodeSig) where
-  env := EnvComponent.stateless fun _ => .decide true
-  comp _ := PushComponent.stateless fun _ => .emit true ()
-  wiring := burstWiring
-
-/-- Slow `k`-step witness system: `Z` delegates to node `0`, which loops `k - 3` times before
-returning to `Z` for `.decide true`. -/
-@[expose, reducible] def burstSlowSystem (k : ℕ) :
-    TypedSystem burstEnvSig (fun _ : Fin 1 => burstNodeSig) where
-  env := EnvComponent.stateless fun
-    | .start _ => .emit () ()
-    | .deliver _ => .decide true
-    | .resume => .decide true
-  comp _ :=
-    { State := ℕ
-      init := pure 0
-      handle := fun _ c =>
-        if c + 3 < k then pure (.emit false (), c + 1) else pure (.emit true (), c) }
-  wiring := burstWiring
-
-private theorem runFrom_burstSlow_node {k : ℕ} :
-    ∀ (r m : ℕ) (ts : SchedulerState burstEnvSig (fun _ : Fin 1 => burstNodeSig))
-      (st : SystemState (burstSlowSystem k)) (c : ℕ),
-      ts.output = none → ts.token = .node 0 ⟨(), ()⟩ → (0 : Fin 1) ∉ ts.halted →
-      c + r + 3 = k → st.node 0 = c →
-      ((runFrom (burstSlowSystem k) m ts st).eval.map (·.1.output)) =
-        PMF.pure (if r + 2 ≤ m then some true else none) := by
-  intro r
-  induction r with
-  | zero =>
-    intro m ts st c ho ht hh hsum hc
-    rcases m with _ | m
-    · simp [ho]
-    · have hnot : ¬ c + 3 < k := by omega
-      have hstep : ((burstSlowSystem k).comp 0).handle ⟨(), ()⟩ (st.node 0) =
-          pure (.emit true (), st.node 0) := by
-        simp only [burstSlowSystem, hc, hnot, ↓reduceIte]
-      rw [runFrom_succ_node_of_pure (burstSlowSystem k) m ho ht hh hstep]
-      rcases m with _ | m
-      · rw [runFrom_zero]
-        simp [SchedulerState.stepNode_emit, ho]
-      · have hstepE : (burstSlowSystem k).env.handle (.deliver ⟨(), ()⟩) () =
-            pure (.decide true, ()) := rfl
-        rw [runFrom_succ_env_of_pure (burstSlowSystem k) m
-          (by simp [SchedulerState.stepNode_emit, ho]) (by rfl) hstepE,
-          runFrom_of_output_isSome (burstSlowSystem k) m (by simp [SchedulerState.stepEnv_decide])]
-        simp [SchedulerState.stepEnv_decide]
-  | succ r ih =>
-    intro m ts st c ho ht hh hsum hc
-    rcases m with _ | m
-    · simp [ho]
-    · have hlt : c + 3 < k := by omega
-      have hstep : ((burstSlowSystem k).comp 0).handle ⟨(), ()⟩ (st.node 0) =
-          pure (.emit false (), c + 1) := by
-        simp only [burstSlowSystem, hc, hlt, ↓reduceIte]
-      rw [runFrom_succ_node_of_pure (burstSlowSystem k) m ho ht hh hstep,
-        ih m _ _ (c + 1) (by simp [SchedulerState.stepNode_emit, ho]) (by rfl)
-          (by simp [SchedulerState.stepNode_emit, hh]) (by omega)
-          (by simp [SystemState.updateNode])]
-      simp only [show (r + 2 ≤ m) ↔ (r + 1 + 2 ≤ m + 1) by omega]
-
-private theorem runFrom_burstSlow_start {k m : ℕ} (hk : 3 ≤ k) (aux : List Bool)
-    (ts : SchedulerState burstEnvSig (fun _ : Fin 1 => burstNodeSig))
-    (ho : ts.output = none) (ht : ts.token = .env (.start aux)) (hh : (0 : Fin 1) ∉ ts.halted)
-    (st : SystemState (burstSlowSystem k)) (hc : st.node 0 = 0) :
-    ((runFrom (burstSlowSystem k) m ts st).eval.map (·.1.output)) =
-      PMF.pure (if k ≤ m then some true else none) := by
-  rcases m with _ | m
-  · have hnot : ¬ k ≤ 0 := by omega
-    simp [ho, hnot]
-  · have hstepE : (burstSlowSystem k).env.handle (.start aux) st.env =
-        pure (.emit () (), st.env) := rfl
-    rw [runFrom_succ_env_of_pure (burstSlowSystem k) m ho ht hstepE]
-    simpa only [show (k - 3 + 2 ≤ m) ↔ (k ≤ m + 1) by omega] using
-      runFrom_burstSlow_node (k - 3) m _ _ 0 (by simp [SchedulerState.stepEnv_emit, ho]) rfl
-        (by simp [SchedulerState.stepEnv_emit, hh]) (by omega) hc
-
-/-- For `n ≥ 1`, `burstFastSystem` always outputs `some true`. -/
-theorem eval_run_burstFast (aux : List Bool) {n : ℕ} (hn : 1 ≤ n) :
-    (run burstFastSystem aux n).eval = PMF.pure (some true) := by
-  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-  have hinit : (initSystem burstFastSystem).eval = PMF.pure ⟨(), fun _ => ()⟩ :=
-    eval_initSystem_of_pure burstFastSystem ⟨(), fun _ => ()⟩ rfl fun _ => rfl
-  rw [eval_run, hinit, PMF.pure_bind]
-  have hstep : burstFastSystem.env.handle (.start aux) () = pure (.decide true, ()) := rfl
-  rw [runFrom_succ_env_of_pure burstFastSystem n' rfl rfl hstep,
-    runFrom_of_output_isSome burstFastSystem n' (by simp [SchedulerState.stepEnv_decide])]
-  simp [SchedulerState.stepEnv_decide]
-
-private theorem eval_run_burstSlow {k m : ℕ} (hk : 3 ≤ k) (aux : List Bool) :
-    (run (burstSlowSystem k) aux m).eval = PMF.pure (if k ≤ m then some true else none) := by
-  have hinit : (initSystem (burstSlowSystem k)).eval = PMF.pure ⟨(), fun _ => 0⟩ :=
-    eval_initSystem_of_pure (burstSlowSystem k) ⟨(), fun _ => 0⟩ rfl fun _ => rfl
-  rw [eval_run, hinit, PMF.pure_bind]
-  exact runFrom_burstSlow_start hk aux (SchedulerState.initial aux) rfl rfl
-    (Finset.notMem_empty _) _ rfl
-
-/-- For `m < k` (with `k ≥ 3`), `burstSlowSystem k` always times out (`none`). -/
-theorem eval_run_burstSlow_lt {k m : ℕ} (hk : 3 ≤ k) (hm : m < k) (aux : List Bool) :
-    (run (burstSlowSystem k) aux m).eval = PMF.pure none := by
-  rw [eval_run_burstSlow (m := m) hk aux]
-  simp [Nat.not_le.mpr hm]
-
-/-- For `m ≥ k` (with `k ≥ 3`), `burstSlowSystem k` always decides `some true`. -/
-theorem eval_run_burstSlow_ge {k m : ℕ} (hk : 3 ≤ k) (hm : k ≤ m) (aux : List Bool) :
-    (run (burstSlowSystem k) aux m).eval = PMF.pure (some true) := by
-  rw [eval_run_burstSlow (m := m) hk aux]
-  simp [hm]
-
-private def BurstFastSlowRel (k : ℕ)
-    (x₁ : SysCfg burstFastSystem) (x₂ : SysCfg (burstSlowSystem k)) : Prop :=
-  (x₁.1.output = none ∧ x₂.1.output = none ∧
-    (∃ d, x₁.1.token = .env d) ∧
-    (∃ aux, x₂.1.token = .env (.start aux)) ∧
-    (0 : Fin 1) ∉ x₂.1.halted ∧ x₂.2.node 0 = 0) ∨
-    (x₁.1.output = some true ∧ x₂.1.output = some true)
-
-private theorem burstFastSlow_step_match {k : ℕ} (hk : 3 ≤ k) :
-    ∀ {x₁ : SysCfg burstFastSystem} {x₂ : SysCfg (burstSlowSystem k)},
-      BurstFastSlowRel k x₁ x₂ → x₁.1.output = none →
-      BurstStepMatch k (BurstFastSlowRel k) x₁ x₂ := by
-  rintro ⟨ts₁, st₁⟩ ⟨ts₂, st₂⟩
-    (⟨ho1, ho2, ⟨d, ht1⟩, ⟨aux, ht2⟩, hh2, hc2⟩ | ⟨ho1, _⟩) hnone
-  · have hst1 : step burstFastSystem ts₁ st₁ =
-        pure (ts₁.stepEnv burstWiring (.decide true), st₁) := by
-      rw [step_env burstFastSystem ho1 ht1 st₁]
-      have hhd : burstFastSystem.env.handle d st₁.env = pure (.decide true, st₁.env) := rfl
-      rw [hhd, pure_bind]
-    let x₁' : SysCfg burstFastSystem := (ts₁.stepEnv burstWiring (.decide true), st₁)
-    let x₂' : SysCfg (burstSlowSystem k) := ({ ts₂ with output := some true }, st₂)
-    have hx2 (r' : ℕ) : ((runFrom (burstSlowSystem k) r' x₂'.1 x₂'.2).eval.map (·.1.output)) =
-        PMF.pure (some true) := by
-      rw [runFrom_of_output_isSome (burstSlowSystem k) _ (by simp [x₂'])]
-      simp [x₂']
-    have hts (r' : ℕ) (hge : k ≤ r') :
-        ((runFrom (burstSlowSystem k) r' ts₂ st₂).eval.map (·.1.output)) =
-          PMF.pure (some true) := by
-      rw [runFrom_burstSlow_start hk aux ts₂ ho2 ht2 hh2 st₂ hc2]
-      simp [hge]
-    refine ⟨PMF.pure (x₁', x₂'), ?_, ?_, ?_, ?_⟩
-    · intro y hy
-      simp only [PMF.mem_support_pure_iff] at hy
-      subst hy
-      exact Or.inr ⟨rfl, rfl⟩
-    · simp [hst1, x₁']
-    · intro m hm b
-      rw [PMF.pure_map]
-      dsimp only
-      rw [PMF.pure_bind, hx2 (m - k), hts m hm]
-    · intro m _ b
-      by_cases hmk : m < k
-      · rw [runFrom_burstSlow_start hk aux ts₂ ho2 ht2 hh2 st₂ hc2]
-        simp [Nat.not_le.mpr hmk, PMF.pure_apply]
-      · rw [PMF.pure_map]
-        dsimp only
-        rw [PMF.pure_bind, hts m (Nat.le_of_not_lt hmk), hx2 (m - 1)]
-  · exact absurd (ho1.symm.trans hnone) (by decide)
-
-/-- Explicit `BurstSim burstFastSystem (burstSlowSystem k) k` for every `k ≥ 3`. -/
-def burstFastSlowSim {k : ℕ} (hk : 3 ≤ k) :
-    BurstSim burstFastSystem (burstSlowSystem k) k where
-  Rel := BurstFastSlowRel k
-  output_eq := by
-    rintro x₁ x₂ (⟨h1, h2, -⟩ | ⟨h1, h2⟩) <;> rw [h1, h2]
-  step_match := burstFastSlow_step_match hk
-
-/-- Coupled initializers for `burstFastSystem` and `burstSlowSystem k`. -/
-theorem burstFastSlow_coupledInit {k : ℕ} (hk : 3 ≤ k) (aux : List Bool) :
-    ∃ μ₀ : PMF (SystemState burstFastSystem × SystemState (burstSlowSystem k)),
-      (∀ st ∈ μ₀.support,
-        (burstFastSlowSim hk).Rel (SchedulerState.initial aux, st.1)
-          (SchedulerState.initial aux, st.2)) ∧
-      μ₀.map Prod.fst = (initSystem burstFastSystem).eval ∧
-      μ₀.map Prod.snd = (initSystem (burstSlowSystem k)).eval := by
-  let s₁ : SystemState burstFastSystem := ⟨(), fun _ => ()⟩
-  let s₂ : SystemState (burstSlowSystem k) := ⟨(), fun _ => 0⟩
-  refine ⟨PMF.pure (s₁, s₂), ?_, ?_, ?_⟩
-  · intro st hst
-    simp only [PMF.mem_support_pure_iff] at hst
-    subst hst
-    exact Or.inl ⟨rfl, rfl, ⟨.start aux, rfl⟩, ⟨aux, rfl⟩, Finset.notMem_empty _, rfl⟩
-  · rw [PMF.pure_map]
-    exact (eval_initSystem_of_pure burstFastSystem s₁ rfl fun _ => rfl).symm
-  · rw [PMF.pure_map]
-    exact (eval_initSystem_of_pure (burstSlowSystem k) s₂ rfl fun _ => rfl).symm
-
-/-- **Burst-factor `k` sharpness**: at step budget `1` on `burstFastSystem` vs any sub-`k` step
-budget `m < k` on `burstSlowSystem k` (`k ≥ 3`), the distinguishing advantage is `1`. -/
-theorem advantage_burstFast_burstSlow_of_lt {k m : ℕ} (hk : 3 ≤ k) (hm : m < k)
-    (aux : List Bool) :
-    Game.advantage (typedPushGame burstFastSystem aux 1)
-      (typedPushGame (burstSlowSystem k) aux m) = 1 := by
-  have h1 : typedPushGame burstFastSystem aux 1 = PMF.pure true := by
-    simp [typedPushGame, eval_exec, eval_run_burstFast aux (le_refl 1)]
-  have h2 : typedPushGame (burstSlowSystem k) aux m = PMF.pure false := by
-    simp [typedPushGame, eval_exec, eval_run_burstSlow_lt hk hm aux]
-  rw [h1, h2, Game.advantage_pure_false, Game.succProbability]
-  simp
-
-end BurstSharpness
-
-section TailSharpness
-
-/-- Minimal probabilistic witness system where with probability `m / (d + 1)` the environment
-delegates to node `0` (requiring `3` steps to decide `true`), and otherwise decides `false` on its
-first step. -/
-@[expose, reducible] def tailSharpSystem (m d : ℕ) :
-    TypedSystem burstEnvSig (fun _ : Fin 1 => burstNodeSig) where
-  env :=
-    { State := Unit
-      init := pure ()
-      handle := fun
-        | .start _, () => do
-          let r ← ProbComp.unifFin d
-          if r.val < m then return (.emit () (), ())
-          else return (.decide false, ())
-        | _, () => return (.decide true, ()) }
-  comp _ := PushComponent.stateless fun _ => .emit true ()
-  wiring := burstWiring
-
-private theorem tailSharp_handle_start (m d : ℕ) (aux : List Bool) :
-    (tailSharpSystem m d).env.handle (.start aux) () =
-      (ProbComp.unifFin d >>= fun r : Fin (d + 1) =>
-        if r.val < m then pure (EnvOutcome.emit () (), ()) else pure (.decide false, ())) :=
-  rfl
-
-private theorem eval_run_tailSharp_succ (m d n : ℕ) (aux : List Bool)
-    (f : Bool → PMF (Option Bool))
-    (htrue : ((runFrom (tailSharpSystem m d) n
-        ((SchedulerState.initial aux).stepEnv burstWiring (.emit () ()))
-        ⟨(), fun _ => ()⟩).eval.map (·.1.output)) = f true)
-    (hfalse : ((runFrom (tailSharpSystem m d) n
-        ((SchedulerState.initial aux).stepEnv burstWiring (.decide false))
-        ⟨(), fun _ => ()⟩).eval.map (·.1.output)) = f false) :
-    (run (tailSharpSystem m d) aux (n + 1)).eval =
-      (ProbComp.unifFin d).eval.bind fun r => f (decide (r.val < m)) := by
-  let st₀ : SystemState (tailSharpSystem m d) := ⟨(), fun _ => ()⟩
-  have hinit : (initSystem (tailSharpSystem m d)).eval = PMF.pure st₀ :=
-    eval_initSystem_of_pure (tailSharpSystem m d) st₀ rfl fun _ => rfl
-  rw [eval_run, hinit, PMF.pure_bind, runFrom_succ_env (tailSharpSystem m d) n rfl rfl,
-    tailSharp_handle_start, bind_assoc, ProbComp.eval_bind, PMF.map_bind]
-  refine congrArg (ProbComp.unifFin d).eval.bind (funext fun r => ?_)
-  by_cases hr : r.val < m
-  · simp only [hr, ↓reduceIte, decide_true, pure_bind]
-    exact htrue
-  · simp only [hr, ↓reduceIte, decide_false, pure_bind]
-    exact hfalse
-
-private theorem eval_run_tailSharp_one (m d : ℕ) (aux : List Bool) :
-    (run (tailSharpSystem m d) aux 1).eval =
-      (ProbComp.unifFin d).eval.bind fun r =>
-        PMF.pure (if r.val < m then none else some false) := by
-  refine (eval_run_tailSharp_succ m d 0 aux
-    (fun b => PMF.pure (if b then none else some false)) ?_ ?_).trans ?_
-  · simp [runFrom_zero, SchedulerState.stepEnv_emit, SchedulerState.initial]
-  · simp [runFrom_zero, SchedulerState.stepEnv_decide]
-  · simp
-
-private theorem eval_run_tailSharp_three (m d : ℕ) (aux : List Bool) :
-    (run (tailSharpSystem m d) aux 3).eval =
-      (ProbComp.unifFin d).eval.bind fun r =>
-        PMF.pure (some (decide (r.val < m))) := by
-  refine eval_run_tailSharp_succ m d 2 aux (fun b => PMF.pure (some b)) ?_ ?_
-  · have hstepN : ((tailSharpSystem m d).comp 0).handle ⟨(), ()⟩ () =
-        pure (.emit true (), ()) := rfl
-    rw [runFrom_succ_node_of_pure (tailSharpSystem m d) 1
-      (by simp [SchedulerState.stepEnv_emit, SchedulerState.initial]) rfl
-      (by simp [SchedulerState.stepEnv_emit, SchedulerState.initial]) hstepN]
-    have hstepE : (tailSharpSystem m d).env.handle (.deliver ⟨(), ()⟩) () =
-        pure (.decide true, ()) := rfl
-    rw [runFrom_succ_env_of_pure (tailSharpSystem m d) 0
-      (by simp [SchedulerState.stepNode_emit, SchedulerState.stepEnv_emit,
-        SchedulerState.initial]) rfl hstepE,
-      runFrom_zero]
-    simp [SchedulerState.stepEnv_decide]
-  · rw [runFrom_of_output_isSome (tailSharpSystem m d) 2 (by simp [SchedulerState.stepEnv_decide])]
-    simp [SchedulerState.stepEnv_decide]
-
-private theorem card_fin_val_lt (m d : ℕ) (hm : m ≤ d + 1) :
-    (Finset.univ.filter fun r : Fin (d + 1) => r.val < m).card = m := by
-  have heq : (Finset.univ.filter fun r : Fin (d + 1) => r.val < m) =
-      Finset.image (Fin.castLE hm) Finset.univ := by
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-    constructor
-    · intro hr
-      exact ⟨⟨r.val, hr⟩, Fin.ext rfl⟩
-    · rintro ⟨a, rfl⟩
-      exact a.isLt
-  rw [heq, Finset.card_image_of_injective _ (Fin.castLE_injective hm), Finset.card_fin]
-
-private theorem unifFin_lt_prob (m d : ℕ) (hm : m ≤ d + 1) :
-    ((ProbComp.unifFin d).eval.bind fun r =>
-      PMF.pure (decide (r.val < m))) true =
-      (((m : ℝ≥0) / (d + 1 : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  classical
-  rw [ProbComp.eval_unifFin, PMF.bind_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.pure_apply,
-    eq_comm (a := true), decide_eq_true_eq, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-    Finset.sum_const, nsmul_eq_mul, card_fin_val_lt m d hm, Nat.cast_add, Nat.cast_one]
-  rw [ENNReal.coe_div (by positivity : (d + 1 : ℝ≥0) ≠ 0), ENNReal.coe_natCast,
-    ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_one, div_eq_mul_inv]
-
-/-- At `fuel = 1`, `tailSharpSystem m d` always returns `false` under `typedPushGame`. -/
-theorem tailSharp_eq_pure_false_one (m d : ℕ) (aux : List Bool) :
-    typedPushGame (tailSharpSystem m d) aux 1 = PMF.pure false := by
-  rw [typedPushGame, eval_exec, eval_run_tailSharp_one, PMF.map_bind]
-  drop_uniform with r
-  by_cases hr : r.val < m <;> simp [hr]
-
-/-- Exact timeout probability of `tailSharpSystem m d` at `fuel = 1` when `m ≤ d + 1`. -/
-theorem succProbability_tailSharpTimeout_one (m d : ℕ) (hm : m ≤ d + 1) (aux : List Bool) :
-    Game.succProbability (typedPushTimeoutGame (tailSharpSystem m d) aux 1) =
-      (m : ℝ≥0) / (d + 1 : ℝ≥0) := by
-  rw [Game.succProbability, eval_typedPushTimeoutGame_true, eval_run_tailSharp_one]
-  have hnone : ((ProbComp.unifFin d).eval.bind fun r =>
-        PMF.pure (if r.val < m then none else some false)) none =
-      ((ProbComp.unifFin d).eval.bind fun r => PMF.pure (decide (r.val < m))) true := by
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun r => congrArg _ ?_
-    by_cases hr : r.val < m <;> simp [hr]
-  rw [hnone, unifFin_lt_prob m d hm, ENNReal.toNNReal_coe]
-
-/-- Exact `true`-probability of `tailSharpSystem m d` at `fuel = 3` when `m ≤ d + 1`. -/
-theorem succProbability_tailSharp_three (m d : ℕ) (hm : m ≤ d + 1) (aux : List Bool) :
-    Game.succProbability (typedPushGame (tailSharpSystem m d) aux 3) =
-      (m : ℝ≥0) / (d + 1 : ℝ≥0) := by
-  rw [Game.succProbability, typedPushGame, eval_exec, eval_run_tailSharp_three, PMF.map_bind]
-  simp only [PMF.pure_map, Option.getD_some]
-  rw [unifFin_lt_prob m d hm, ENNReal.toNNReal_coe]
-
-/-- **Non-halting tail sharpness**: between `fuel = 1` and `fuel = 3`, `tailSharpSystem m d`
-achieves the exact timeout bound `m / (d + 1)` with equality. -/
-theorem advantage_tailSharp_eq (m d : ℕ) (hm : m ≤ d + 1) (aux : List Bool) :
-    Game.advantage (typedPushGame (tailSharpSystem m d) aux 1)
-      (typedPushGame (tailSharpSystem m d) aux 3) =
-      Game.succProbability (typedPushTimeoutGame (tailSharpSystem m d) aux 1) := by
-  rw [tailSharp_eq_pure_false_one, Game.advantage_pure_false_left,
-    succProbability_tailSharp_three m d hm aux, succProbability_tailSharpTimeout_one m d hm aux]
-
-private theorem tailSharp_step_match (m d : ℕ) {k : ℕ} (hk : 1 ≤ k) :
-    ∀ {x₁ x₂ : SysCfg (tailSharpSystem m d)},
-      x₁ = x₂ → x₁.1.output = none →
-      BurstStepMatch k (Eq : SysCfg (tailSharpSystem m d) → _ → Prop) x₁ x₂ := by
-  intro x₁ x₂ hrel _
-  subst hrel
-  exact BurstSim.step_of_eq hk Eq
-    ((step (tailSharpSystem m d) x₁.1 x₁.2).eval.map fun x => (x, x))
-    (fun y hy => by
-      simp only [PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨z, _, rfl⟩
-      rfl)
-    (by rw [PMF.map_comp]; exact PMF.map_id _)
-    (by rw [PMF.map_comp]; exact PMF.map_id _)
-
-/-- Identity `BurstSim` self-coupling of `tailSharpSystem m d` at any burst factor `k ≥ 1`,
-allowing `advantage_tailSharp_eq` to witness tightness of
-`typedPush_burstSim_indistinguishableWithin` at `k = 3`. -/
-def tailSharpSelfBurstSim (m d : ℕ) {k : ℕ} (hk : 1 ≤ k) :
-    BurstSim (tailSharpSystem m d) (tailSharpSystem m d) k where
-  Rel := Eq
-  output_eq h := h ▸ rfl
-  step_match := tailSharp_step_match m d hk
-
-/-- Coupled initializers for self-coupled `tailSharpSystem m d`. -/
-theorem tailSharp_coupledInit (m d : ℕ) {k : ℕ} (hk : 1 ≤ k) (aux : List Bool) :
-    ∃ μ₀ : PMF (SystemState (tailSharpSystem m d) × SystemState (tailSharpSystem m d)),
-      (∀ st ∈ μ₀.support,
-        (tailSharpSelfBurstSim m d hk).Rel (SchedulerState.initial aux, st.1)
-          (SchedulerState.initial aux, st.2)) ∧
-      μ₀.map Prod.fst = (initSystem (tailSharpSystem m d)).eval ∧
-      μ₀.map Prod.snd = (initSystem (tailSharpSystem m d)).eval := by
-  refine ⟨(initSystem (tailSharpSystem m d)).eval.map fun s => (s, s), ?_, ?_, ?_⟩
-  · intro st hst
-    simp only [PMF.mem_support_map_iff] at hst
-    rcases hst with ⟨s, _, rfl⟩
-    rfl
-  · rw [PMF.map_comp]; exact PMF.map_id _
-  · rw [PMF.map_comp]; exact PMF.map_id _
-
-end TailSharpness
 
 end Cslib.Crypto.Protocols.UC.TypedPush
