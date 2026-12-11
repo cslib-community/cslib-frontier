@@ -9,15 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Matrix.Block
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Mul
-import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -42,12 +43,16 @@ without Lieb's concavity theorem, Golden–Thompson, or symmetrization:
    `8 ≤ card ιL + card ιR` and mutually independent finite-support complex random variables
    `ζ_1, ..., ζ_k` with zero mean and modulus at most `1`,
    `𝔼[‖∑ i, ζ_i • X_i‖] ≤ √2 * e * √(log (|ιL| + |ιR|)) * (∑ i, ‖X_i‖ ^ 2) ^ (1 / 2)`.
+   Note that this Schatten-`2^m` smoothness bound uses the scalar sum-of-squared-operator-norms
+   proxy `√(∑ i, ‖X_i‖ ^ 2)` rather than the tighter matrix-variance proxy
+   `max(‖∑ X_i X_iᴴ‖, ‖∑ X_iᴴ X_i‖) ^ (1 / 2)` (cf. `matrix_khintchine_expect_l2OpNorm`).
 
 ## Main definitions
 
 * `Cslib.Probability.MatrixConcentration.schattenPow`: the `2t`-th power of the
   Schatten-`2t` norm, `((Mᴴ * M) ^ t).trace.re`.
-* `Cslib.Probability.MatrixConcentration.schattenNorm`: the Schatten-`p` norm for even `p`.
+* `Cslib.Probability.MatrixConcentration.schattenNorm`: the Schatten-`p` norm
+  `(∑ i, (λ_i(Mᴴ * M)) ^ (p / 2)) ^ (1 / p)` for real `p > 0`.
 * `Cslib.Probability.MatrixConcentration.hermitianDilation`: Hermitian block dilation
   `fromBlocks 0 M Mᴴ 0` of a rectangular complex matrix `M`.
 
@@ -76,10 +81,13 @@ open scoped BigOperators ComplexOrder Matrix Matrix.Norms.L2Operator
     (t : ℕ) (M : Matrix ι ι ℂ) : ℝ :=
   ((Mᴴ * M) ^ t).trace.re
 
-/-- The Schatten-`p` norm of a square complex matrix `M` (used for even `p = 2t ≥ 2`). -/
+/-- The Schatten-`p` norm of a square complex matrix `M`, defined for `p > 0` via the
+eigenvalues of `Mᴴ * M`: `(∑ i, (λ_i(Mᴴ * M)) ^ (p / 2)) ^ (1 / p)`.
+For even integer orders `p = 2 * t`, this agrees with `(schattenPow t M) ^ (1 / (2 * t))`. -/
 @[expose] noncomputable def schattenNorm {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (p : ℕ) (M : Matrix ι ι ℂ) : ℝ :=
-  (schattenPow (p / 2) M) ^ ((1 : ℝ) / (p : ℝ))
+    (p : ℝ) (M : Matrix ι ι ℂ) : ℝ :=
+  (∑ i : ι,
+    ((Matrix.posSemidef_conjTranspose_mul_self M).isHermitian.eigenvalues i) ^ (p / 2)) ^ (1 / p)
 
 private lemma two_pow_eq_two_mul_pred {m : ℕ} (hm : 1 ≤ m) :
     2 ^ m = 2 * 2 ^ (m - 1) := by
@@ -90,190 +98,109 @@ section SpectralHelpers
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-private lemma isHermitian_pow_eq_conj_diagonal {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (t : ℕ) :
-    H ^ t = (hH.eigenvectorUnitary : Matrix ι ι ℂ) *
-      Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ) ^ t) *
-      (hH.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ := by
-  let U : Matrix ι ι ℂ := (hH.eigenvectorUnitary : Matrix ι ι ℂ)
-  have hU_mul : U * Uᴴ = 1 := by
-    simpa only [U, Unitary.coe_star, Matrix.star_eq_conjTranspose] using
-      Unitary.coe_mul_star_self hH.eigenvectorUnitary
-  have hU_star : Uᴴ * U = 1 := by
-    simpa only [U, Unitary.coe_star, Matrix.star_eq_conjTranspose] using
-      Unitary.coe_star_mul_self hH.eigenvectorUnitary
-  have hspec : H = U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ)) * Uᴴ := by
-    simpa [U, Unitary.conjStarAlgAut_apply, Function.comp_def,
-      Matrix.star_eq_conjTranspose] using hH.spectral_theorem
-  induction t with
-  | zero =>
-    simp only [pow_zero]
-    have hdiag1 : Matrix.diagonal (fun _ : ι => (1 : ℂ)) = (1 : Matrix ι ι ℂ) :=
-      Matrix.diagonal_one
-    rw [hdiag1, Matrix.mul_one, hU_mul]
-  | succ t ih =>
-    rw [pow_succ, ih]
-    calc (U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ) ^ t) * Uᴴ) * H
-        = (U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ) ^ t) * Uᴴ) *
-          (U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ)) * Uᴴ) :=
-          congrArg (fun X => (U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ) ^ t) * Uᴴ) * X)
-            hspec
-      _ = U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ) ^ t) *
-            ((Uᴴ * U) * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ))) * Uᴴ := by
-          simp only [Matrix.mul_assoc]
-      _ = U * (Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ) ^ t) *
-            Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ))) * Uᴴ := by
-          rw [hU_star, Matrix.one_mul]
-          simp only [Matrix.mul_assoc]
-      _ = U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ) ^ (t + 1)) * Uᴴ := by
-          rw [Matrix.diagonal_mul_diagonal]
-          rfl
-
-private lemma isHermitian_trace_pow {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (t : ℕ) :
-    (H ^ t).trace = ∑ i : ι, (hH.eigenvalues i : ℂ) ^ t := by
-  let U : Matrix ι ι ℂ := (hH.eigenvectorUnitary : Matrix ι ι ℂ)
-  have hU_star : Uᴴ * U = 1 := by
-    simpa only [U, Unitary.coe_star, Matrix.star_eq_conjTranspose] using
-      Unitary.coe_star_mul_self hH.eigenvectorUnitary
-  rw [isHermitian_pow_eq_conj_diagonal hH t, Matrix.trace_mul_cycle, hU_star, Matrix.one_mul,
-    Matrix.trace_diagonal]
-
-private lemma isHermitian_trace_pow_re {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (t : ℕ) :
-    (H ^ t).trace.re = ∑ i : ι, (hH.eigenvalues i) ^ t := by
-  rw [isHermitian_trace_pow hH t, Complex.re_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [← Complex.ofReal_pow, Complex.ofReal_re]
-
-private lemma isHermitian_trace_pow_eq_ofReal {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (t : ℕ) :
-    (H ^ t).trace = ((H ^ t).trace.re : ℂ) := by
-  rw [isHermitian_trace_pow_re hH t, isHermitian_trace_pow hH t, Complex.ofReal_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Complex.ofReal_pow]
-
-private lemma isHermitian_l2OpNorm_le_of_eigenvalues_le {H : Matrix ι ι ℂ} (hH : H.IsHermitian)
-    {R : ℝ} (hR : 0 ≤ R) (heig : ∀ i : ι, |hH.eigenvalues i| ≤ R) :
-    ‖H‖ ≤ R := by
-  let U : Matrix ι ι ℂ := hH.eigenvectorUnitary
-  have hU_le : ‖U‖ ≤ 1 := by
-    have hU_mul : Uᴴ * U = 1 := by
-      simpa only [U, Unitary.coe_star, Matrix.star_eq_conjTranspose] using
-        Unitary.coe_star_mul_self hH.eigenvectorUnitary
-    have h1 : ‖(1 : Matrix ι ι ℂ)‖ ≤ 1 := by
-      rw [← Matrix.diagonal_one, Matrix.l2_opNorm_diagonal, pi_norm_le_iff_of_nonneg zero_le_one]
-      simp
-    have hsq : ‖U‖ * ‖U‖ ≤ 1 := by
-      rwa [← Matrix.l2_opNorm_conjTranspose_mul_self, hU_mul]
-    nlinarith [norm_nonneg U]
-  have hspec : H = U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ)) * Uᴴ := by
-    simpa [U, Unitary.conjStarAlgAut_apply, Function.comp_def, Matrix.star_eq_conjTranspose] using
-      hH.spectral_theorem
-  have hD : ‖Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ))‖ ≤ R := by
-    rw [Matrix.l2_opNorm_diagonal, pi_norm_le_iff_of_nonneg hR]
-    intro i
-    simpa [Complex.norm_real, Real.norm_eq_abs] using heig i
-  calc ‖H‖ = ‖U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ)) * Uᴴ‖ := congrArg norm hspec
-    _ ≤ ‖U * Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ))‖ * ‖Uᴴ‖ :=
-        Matrix.l2_opNorm_mul _ _
-    _ ≤ (‖U‖ * ‖Matrix.diagonal (fun i => (hH.eigenvalues i : ℂ))‖) * ‖U‖ := by
-        rw [Matrix.l2_opNorm_conjTranspose]
-        exact mul_le_mul_of_nonneg_right (Matrix.l2_opNorm_mul _ _) (norm_nonneg U)
-    _ ≤ (1 * R) * 1 := by gcongr
-    _ = R := by ring
-
-private lemma abs_eigenvalue_le_l2OpNorm {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (i : ι) :
-    |hH.eigenvalues i| ≤ ‖H‖ := by
-  let u := hH.eigenvectorBasis i
-  have hu : ‖u‖ = 1 := hH.eigenvectorBasis.orthonormal.1 i
-  have hHu : Matrix.toEuclideanLin H u = (hH.eigenvalues i : ℂ) • u := by
-    ext r
-    have hv := congrFun (hH.mulVec_eigenvectorBasis i) r
-    simpa only [u, Matrix.toEuclideanLin, Matrix.toLpLin_apply, Pi.smul_apply,
-      WithLp.ofLp_smul, Complex.real_smul, smul_eq_mul] using hv
-  have hle : ‖Matrix.toEuclideanLin H u‖ ≤ ‖H‖ * ‖u‖ :=
-    ContinuousLinearMap.le_opNorm
-      ((Matrix.toEuclideanLin (𝕜 := ℂ) (m := ι) (n := ι)).trans LinearMap.toContinuousLinearMap H) u
-  rw [hHu, norm_smul, hu, mul_one, mul_one, Complex.norm_real, Real.norm_eq_abs] at hle
-  exact hle
+private lemma schattenPow_eq_sum_eigenvalues (t : ℕ) (M : Matrix ι ι ℂ) :
+    schattenPow t M =
+      ∑ i : ι, ((Matrix.posSemidef_conjTranspose_mul_self M).isHermitian.eigenvalues i) ^ t := by
+  have hH := (Matrix.posSemidef_conjTranspose_mul_self M).isHermitian
+  rw [schattenPow, ← cfc_pow_id (R := ℝ) (Mᴴ * M) t hH.isSelfAdjoint,
+    ← RCLike.re_to_complex, hH.re_trace_cfc]
 
 theorem schattenPow_nonneg (t : ℕ) (M : Matrix ι ι ℂ) : 0 ≤ schattenPow t M := by
-  have hPSD := Matrix.posSemidef_conjTranspose_mul_self M
-  rw [schattenPow, isHermitian_trace_pow_re hPSD.isHermitian t]
-  exact Finset.sum_nonneg fun i _ => pow_nonneg (hPSD.eigenvalues_nonneg i) t
+  rw [schattenPow_eq_sum_eigenvalues]
+  exact Finset.sum_nonneg fun i _ =>
+    pow_nonneg ((Matrix.posSemidef_conjTranspose_mul_self M).eigenvalues_nonneg i) t
 
-theorem schattenNorm_nonneg (p : ℕ) (M : Matrix ι ι ℂ) : 0 ≤ schattenNorm p M :=
-  Real.rpow_nonneg (schattenPow_nonneg (p / 2) M) _
+theorem schattenNorm_nonneg (p : ℝ) (M : Matrix ι ι ℂ) : 0 ≤ schattenNorm p M :=
+  Real.rpow_nonneg
+    (Finset.sum_nonneg fun i _ =>
+      Real.rpow_nonneg ((Matrix.posSemidef_conjTranspose_mul_self M).eigenvalues_nonneg i) _) _
+
+/-- At even integer orders `2 * t`, `schattenNorm` coincides with
+`(schattenPow t M) ^ (1 / (2 * t))`. -/
+theorem schattenNorm_two_mul_eq (t : ℕ) (M : Matrix ι ι ℂ) :
+    schattenNorm (2 * (t : ℝ)) M = (schattenPow t M) ^ ((1 : ℝ) / (2 * (t : ℝ))) := by
+  rw [schattenNorm, schattenPow_eq_sum_eigenvalues]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [mul_div_cancel_left₀ _ two_ne_zero, Real.rpow_natCast]
 
 theorem schattenNorm_pow_two_mul {t : ℕ} (ht : 1 ≤ t) (M : Matrix ι ι ℂ) :
-    schattenNorm (2 * t) M ^ (2 * t) = schattenPow t M := by
-  have hdiv : (2 * t) / 2 = t := Nat.mul_div_right t two_pos
-  have h2t : (2 * t : ℝ) ≠ 0 := by positivity
-  rw [schattenNorm, hdiv, ← Real.rpow_natCast, ← Real.rpow_mul (schattenPow_nonneg t M)]
-  have hmul : (1 : ℝ) / ((2 * t : ℕ) : ℝ) * ((2 * t : ℕ) : ℝ) = 1 := by
+    schattenNorm (2 * (t : ℝ)) M ^ (2 * t) = schattenPow t M := by
+  have h2t : (2 * (t : ℝ)) ≠ 0 := by positivity
+  rw [schattenNorm_two_mul_eq, ← Real.rpow_natCast, ← Real.rpow_mul (schattenPow_nonneg t M)]
+  have hmul : (1 : ℝ) / (2 * (t : ℝ)) * ((2 * t : ℕ) : ℝ) = 1 := by
     push_cast
     field_simp [h2t]
   rw [hmul, Real.rpow_one]
 
-theorem l2OpNorm_pow_le_schattenPow {t : ℕ} (ht : 1 ≤ t) (M : Matrix ι ι ℂ) :
-    ‖M‖ ^ (2 * t) ≤ schattenPow t M := by
+/-- Operator norm is bounded by the Schatten-`p` norm for every `p > 0`. -/
+theorem l2OpNorm_le_schattenNorm {p : ℝ} (hp : 0 < p) (M : Matrix ι ι ℂ) :
+    ‖M‖ ≤ schattenNorm p M := by
   have hPSD := Matrix.posSemidef_conjTranspose_mul_self M
   have hH := hPSD.isHermitian
-  have hR_nn : 0 ≤ (schattenPow t M) ^ ((1 : ℝ) / (t : ℝ)) :=
-    Real.rpow_nonneg (schattenPow_nonneg t M) _
-  have heig : ∀ i : ι, |hH.eigenvalues i| ≤ (schattenPow t M) ^ ((1 : ℝ) / (t : ℝ)) := by
-    intro i
+  set S : ℝ := ∑ i : ι, (hH.eigenvalues i) ^ (p / 2)
+  have hS_nn : 0 ≤ S :=
+    Finset.sum_nonneg fun i _ => Real.rpow_nonneg (hPSD.eigenvalues_nonneg i) _
+  have hMsq : ‖M‖ ^ 2 ≤ S ^ (2 / p) := by
+    rw [sq, ← Matrix.l2_opNorm_conjTranspose_mul_self, ← cfc_id ℝ (Mᴴ * M) hH.isSelfAdjoint]
+    refine norm_cfc_le (Real.rpow_nonneg hS_nn _) fun x hx => ?_
+    obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
     have hnn : 0 ≤ hH.eigenvalues i := hPSD.eigenvalues_nonneg i
-    rw [abs_of_nonneg hnn]
-    have hsingle : (hH.eigenvalues i) ^ t ≤ schattenPow t M := by
-      rw [schattenPow, isHermitian_trace_pow_re hH t]
-      exact Finset.single_le_sum (f := fun j => (hH.eigenvalues j) ^ t)
-        (fun j _ => pow_nonneg (hPSD.eigenvalues_nonneg j) t) (Finset.mem_univ i)
-    have ht_pos : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.mpr ht
-    have hpow := Real.rpow_le_rpow (pow_nonneg hnn t) hsingle (by positivity : (0 : ℝ) ≤ 1 / t)
-    rwa [← Real.rpow_natCast, ← Real.rpow_mul hnn, mul_one_div_cancel ht_pos.ne',
-      Real.rpow_one] at hpow
-  have hMsq : ‖M‖ ^ 2 ≤ (schattenPow t M) ^ ((1 : ℝ) / (t : ℝ)) := by
-    rw [sq, ← Matrix.l2_opNorm_conjTranspose_mul_self]
-    exact isHermitian_l2OpNorm_le_of_eigenvalues_le hH hR_nn heig
-  have ht_pos : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.mpr ht
-  calc ‖M‖ ^ (2 * t) = (‖M‖ ^ 2) ^ t := by rw [pow_mul]
-    _ ≤ ((schattenPow t M) ^ ((1 : ℝ) / (t : ℝ))) ^ t :=
-        pow_le_pow_left₀ (sq_nonneg _) hMsq t
-    _ = schattenPow t M := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul (schattenPow_nonneg t M),
-          one_div_mul_cancel ht_pos.ne', Real.rpow_one]
+    rw [id_eq, Real.norm_of_nonneg hnn]
+    have hsingle : (hH.eigenvalues i) ^ (p / 2) ≤ S :=
+      Finset.single_le_sum (f := fun j => (hH.eigenvalues j) ^ (p / 2))
+        (fun j _ => Real.rpow_nonneg (hPSD.eigenvalues_nonneg j) _) (Finset.mem_univ i)
+    have hpow :=
+      Real.rpow_le_rpow (Real.rpow_nonneg hnn _) hsingle (by positivity : (0 : ℝ) ≤ 2 / p)
+    have hmul : (p / 2) * (2 / p) = 1 := by field_simp [hp.ne']
+    rwa [← Real.rpow_mul hnn, hmul, Real.rpow_one] at hpow
+  have hsq_eq : S ^ (2 / p) = schattenNorm p M ^ 2 := by
+    rw [schattenNorm, ← Real.rpow_natCast, ← Real.rpow_mul hS_nn]
+    congr 1
+    push_cast
+    ring
+  rw [hsq_eq] at hMsq
+  exact (sq_le_sq₀ (norm_nonneg M) (schattenNorm_nonneg p M)).mp hMsq
 
-/-- Operator norm is bounded by the Schatten-`2t` norm (`t ≥ 1`). -/
-theorem l2OpNorm_le_schattenNorm {t : ℕ} (ht : 1 ≤ t) (M : Matrix ι ι ℂ) :
-    ‖M‖ ≤ schattenNorm (2 * t) M := by
-  have h2t : 2 * t ≠ 0 := by omega
-  refine le_of_pow_le_pow_left₀ h2t (schattenNorm_nonneg (2 * t) M) ?_
-  rw [schattenNorm_pow_two_mul ht]
-  exact l2OpNorm_pow_le_schattenPow ht M
+theorem l2OpNorm_pow_le_schattenPow {t : ℕ} (ht : 1 ≤ t) (M : Matrix ι ι ℂ) :
+    ‖M‖ ^ (2 * t) ≤ schattenPow t M := by
+  rw [← schattenNorm_pow_two_mul ht]
+  exact pow_le_pow_left₀ (norm_nonneg M) (l2OpNorm_le_schattenNorm (by positivity) M) (2 * t)
 
-/-- For a Hermitian matrix `H`, `‖H‖_{S_{2t}} ≤ d^{1/(2t)} ‖H‖`. -/
-theorem schattenNorm_le_of_isHermitian {t : ℕ} (ht : 1 ≤ t) {H : Matrix ι ι ℂ}
-    (hH : H.IsHermitian) :
-    schattenNorm (2 * t) H ≤ (Fintype.card ι : ℝ) ^ ((1 : ℝ) / ((2 * t : ℕ) : ℝ)) * ‖H‖ := by
-  have h2t_ne : 2 * t ≠ 0 := by omega
-  have h2t_pos : (0 : ℝ) < ((2 * t : ℕ) : ℝ) := by positivity
-  refine le_of_pow_le_pow_left₀ h2t_ne (by positivity) ?_
-  rw [schattenNorm_pow_two_mul ht, mul_pow]
-  have hcard_pow : ((Fintype.card ι : ℝ) ^ ((1 : ℝ) / ((2 * t : ℕ) : ℝ))) ^ (2 * t) =
-      (Fintype.card ι : ℝ) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _),
-      one_div_mul_cancel h2t_pos.ne', Real.rpow_one]
-  rw [hcard_pow]
-  have hHsq : (Hᴴ * H) ^ t = H ^ (2 * t) := by
-    rw [hH.eq, ← sq, ← pow_mul]
-  rw [schattenPow, hHsq, isHermitian_trace_pow_re hH (2 * t)]
-  calc ∑ i : ι, (hH.eigenvalues i) ^ (2 * t)
-      ≤ ∑ _i : ι, ‖H‖ ^ (2 * t) := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        have habs : (hH.eigenvalues i) ^ (2 * t) = |hH.eigenvalues i| ^ (2 * t) := by
-          rw [pow_mul, pow_mul, sq_abs]
-        rw [habs]
-        exact pow_le_pow_left₀ (abs_nonneg _) (abs_eigenvalue_le_l2OpNorm hH i) (2 * t)
-    _ = (Fintype.card ι : ℝ) * ‖H‖ ^ (2 * t) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+/-- For any square complex matrix `M` and `p > 0`, `‖M‖_{S_p} ≤ d^{1/p} ‖M‖`. -/
+theorem schattenNorm_le {p : ℝ} (hp : 0 < p) (M : Matrix ι ι ℂ) :
+    schattenNorm p M ≤ (Fintype.card ι : ℝ) ^ (1 / p) * ‖M‖ := by
+  have hPSD := Matrix.posSemidef_conjTranspose_mul_self M
+  have hH := hPSD.isHermitian
+  have hsum : ∑ i : ι, (hH.eigenvalues i) ^ (p / 2) ≤ (Fintype.card ι : ℝ) * ‖M‖ ^ p := by
+    calc ∑ i : ι, (hH.eigenvalues i) ^ (p / 2)
+        ≤ ∑ _i : ι, ‖M‖ ^ p := by
+          refine Finset.sum_le_sum fun i _ => ?_
+          have hnn : 0 ≤ hH.eigenvalues i := hPSD.eigenvalues_nonneg i
+          have heig : hH.eigenvalues i ≤ ‖M‖ ^ 2 := by
+            have h1 : |hH.eigenvalues i| ≤ ‖Mᴴ * M‖ :=
+              Real.norm_eq_abs _ ▸
+                spectrum.norm_le_norm_of_mem (hH.eigenvalues_mem_spectrum_real i)
+            rw [abs_of_nonneg hnn, Matrix.l2_opNorm_conjTranspose_mul_self, ← sq] at h1
+            exact h1
+          calc (hH.eigenvalues i) ^ (p / 2)
+              ≤ (‖M‖ ^ 2) ^ (p / 2) := Real.rpow_le_rpow hnn heig (by positivity)
+            _ = ‖M‖ ^ p := by
+                rw [← Real.rpow_natCast, ← Real.rpow_mul (norm_nonneg M)]
+                congr 1
+                push_cast
+                ring
+      _ = (Fintype.card ι : ℝ) * ‖M‖ ^ p := by
+          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hS_nn : 0 ≤ ∑ i : ι, (hH.eigenvalues i) ^ (p / 2) :=
+    Finset.sum_nonneg fun i _ => Real.rpow_nonneg (hPSD.eigenvalues_nonneg i) _
+  calc schattenNorm p M
+      ≤ ((Fintype.card ι : ℝ) * ‖M‖ ^ p) ^ (1 / p) :=
+        Real.rpow_le_rpow hS_nn hsum (by positivity)
+    _ = (Fintype.card ι : ℝ) ^ (1 / p) * (‖M‖ ^ p) ^ (1 / p) :=
+        Real.mul_rpow (Nat.cast_nonneg _) (Real.rpow_nonneg (norm_nonneg M) p)
+    _ = (Fintype.card ι : ℝ) ^ (1 / p) * ‖M‖ := by
+        rw [← Real.rpow_mul (norm_nonneg M), mul_one_div_cancel hp.ne', Real.rpow_one]
 
 private lemma mul_conjTranspose_pow {t : ℕ} (M : Matrix ι ι ℂ) :
     (M * Mᴴ) ^ (t + 1) = M * (Mᴴ * M) ^ t * Mᴴ := by
@@ -283,18 +210,19 @@ private lemma mul_conjTranspose_pow {t : ℕ} (M : Matrix ι ι ℂ) :
     rw [pow_succ, ih, pow_succ]
     simp only [Matrix.mul_assoc]
 
-/-- Adjoint invariance of `schattenPow` for `t ≥ 1`. -/
-theorem schattenPow_conjTranspose {t : ℕ} (ht : 1 ≤ t) (M : Matrix ι ι ℂ) :
+/-- Adjoint invariance of `schattenPow`. -/
+theorem schattenPow_conjTranspose (t : ℕ) (M : Matrix ι ι ℂ) :
     schattenPow t Mᴴ = schattenPow t M := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' ht
-  simp only [schattenPow, Matrix.conjTranspose_conjTranspose]
-  rw [mul_conjTranspose_pow M, Matrix.trace_mul_cycle, ← pow_succ']
+  cases t with
+  | zero => simp [schattenPow]
+  | succ k =>
+    simp only [schattenPow, Matrix.conjTranspose_conjTranspose]
+    rw [mul_conjTranspose_pow M, Matrix.trace_mul_cycle, ← pow_succ']
 
-/-- Adjoint invariance of `schattenNorm` for even `p = 2t ≥ 2`. -/
-theorem schattenNorm_conjTranspose {t : ℕ} (ht : 1 ≤ t) (M : Matrix ι ι ℂ) :
-    schattenNorm (2 * t) Mᴴ = schattenNorm (2 * t) M := by
-  have hdiv : (2 * t) / 2 = t := Nat.mul_div_right t two_pos
-  simp only [schattenNorm, hdiv, schattenPow_conjTranspose ht]
+/-- Adjoint invariance of `schattenNorm` for even integer orders `2 * t`. -/
+theorem schattenNorm_two_mul_conjTranspose (t : ℕ) (M : Matrix ι ι ℂ) :
+    schattenNorm (2 * (t : ℝ)) Mᴴ = schattenNorm (2 * (t : ℝ)) M := by
+  simp only [schattenNorm_two_mul_eq, schattenPow_conjTranspose]
 
 /-- Homogeneity of `schattenPow` under real scalar multiplication. -/
 theorem schattenPow_smul_real (t : ℕ) (c : ℝ) (M : Matrix ι ι ℂ) :
@@ -305,20 +233,18 @@ theorem schattenPow_smul_real (t : ℕ) (c : ℝ) (M : Matrix ι ι ℂ) :
   rw [schattenPow, hmul, smul_pow, Matrix.trace_smul, smul_eq_mul, ← Complex.ofReal_pow,
     Complex.re_ofReal_mul, ← pow_mul, schattenPow]
 
-theorem schattenNorm_eq_zero_iff {t : ℕ} (ht : 1 ≤ t) (M : Matrix ι ι ℂ) :
-    schattenNorm (2 * t) M = 0 ↔ M = 0 := by
+theorem schattenNorm_eq_zero_iff {p : ℝ} (hp : 0 < p) (M : Matrix ι ι ℂ) :
+    schattenNorm p M = 0 ↔ M = 0 := by
   constructor
   · intro h
     have hnorm : ‖M‖ ≤ 0 := by
       rw [← h]
-      exact l2OpNorm_le_schattenNorm ht M
+      exact l2OpNorm_le_schattenNorm hp M
     exact norm_eq_zero.mp (le_antisymm hnorm (norm_nonneg M))
   · rintro rfl
-    have h2t_pos : (0 : ℝ) < (1 : ℝ) / ((2 * t : ℕ) : ℝ) := by positivity
-    have hdiv : (2 * t) / 2 = t := Nat.mul_div_right t two_pos
-    have ht_ne : t ≠ 0 := by omega
-    rw [schattenNorm, hdiv, schattenPow, Matrix.conjTranspose_zero, Matrix.zero_mul,
-      zero_pow ht_ne, Matrix.trace_zero, Complex.zero_re, Real.zero_rpow h2t_pos.ne']
+    refine le_antisymm ?_ (schattenNorm_nonneg p 0)
+    have h := schattenNorm_le hp (0 : Matrix ι ι ℂ)
+    simpa only [norm_zero, mul_zero] using h
 
 omit [DecidableEq ι] in
 /-- Trace Cauchy–Schwarz inequality via Frobenius inner product:
@@ -451,13 +377,13 @@ private lemma isCompact_schattenUnitBall {t : ℕ} (ht : 1 ≤ t) :
       (by simpa only [one_pow] using hpow)
   exact (isCompact_closedBall (0 : Matrix ι ι ℂ) 1).of_isClosed_subset hclosed hsub
 
-private lemma schattenUnitBall_mem_ref {t : ℕ} (ht : 1 ≤ t) {K : List (Matrix ι ι ℂ)}
+private lemma schattenUnitBall_mem_ref {t : ℕ} {K : List (Matrix ι ι ℂ)}
     (hK : ∀ A ∈ K, schattenPow t A ≤ 1) :
     ∀ A ∈ K.reverse.map Matrix.conjTranspose ++ K, schattenPow t A ≤ 1 := by
   intro A hA
   rcases List.mem_append.mp hA with hA1 | hA2
   · obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hA1
-    rw [schattenPow_conjTranspose ht]
+    rw [schattenPow_conjTranspose]
     exact hK X (List.mem_reverse.mp hX)
   · exact hK A hA2
 
@@ -486,9 +412,9 @@ private lemma schattenUnitBall_reflect_max {m : ℕ} (hm : 1 ≤ m) {C : ℝ}
     simp only [LrefR, List.length_append, List.length_map, List.length_reverse, hL₂_len, hp_eq]
     omega
   have hmemL : ∀ A ∈ LrefL, schattenPow t A ≤ 1 :=
-    schattenUnitBall_mem_ref ht_pos fun A hA => hmem A (List.mem_of_mem_take hA)
+    schattenUnitBall_mem_ref fun A hA => hmem A (List.mem_of_mem_take hA)
   have hmemR : ∀ A ∈ LrefR, schattenPow t A ≤ 1 :=
-    schattenUnitBall_mem_ref ht_pos fun A hA => hmem A (List.mem_of_mem_drop hA)
+    schattenUnitBall_mem_ref fun A hA => hmem A (List.mem_of_mem_drop hA)
   have hcs : C ^ 2 ≤ ‖LrefL.prod.trace‖ * ‖LrefR.prod.trace‖ := by
     have hsplit : L'.prod = L₁.prod * L₂.prod := by
       rw [← List.prod_append, List.take_append_drop]
@@ -544,27 +470,27 @@ private lemma schattenUnitBall_double_altPairs {m : ℕ} (hm : 1 ≤ m) {C : ℝ
     by_cases hk0 : k = 0
     · subst hk0
       have hL0_mem : ∀ X ∈ List.ofFn M₀, schattenPow t X ≤ 1 := fun X hX => by
-        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hX; exact hM₀_mem j
+        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hX
+        exact hM₀_mem j
       obtain ⟨href_len, href_mem, href_C⟩ :=
         schattenUnitBall_reflect_max hm hmax List.length_ofFn hL0_mem hM₀_C
       set T := (List.ofFn M₀).take t
-      have hT_ne : T ≠ [] := by
-        intro hnil
-        have hlenT : T.length = t := by
-          simp only [T, List.length_take, List.length_ofFn, hp_eq]; omega
-        rw [hnil, List.length_nil] at hlenT; omega
-      obtain ⟨hd, R, hT_eq⟩ := List.exists_cons_of_ne_nil hT_ne
-      have hhd_eq : hd = A := by
-        have h0 : T[0]'(by rw [hT_eq]; simp) = hd := by simp [hT_eq]
-        exact h0.symm.trans (by simp [T, A])
-      rw [hhd_eq] at hT_eq
+      have hT_len : T.length = t := by
+        simp only [T, List.length_take, List.length_ofFn, hp_eq]
+        omega
+      have hT_eq : T = A :: T.drop 1 := by
+        have h0 : T[0]'(by omega) = A := by simp [T, A]
+        rw [← h0, ← List.drop_eq_getElem_cons (by omega), List.drop_zero]
+      set R := T.drop 1
       have href_eq : T.reverse.map Matrix.conjTranspose ++ T =
           R.reverse.map Matrix.conjTranspose ++ (altPairs A 1 ++ R) := by
-        rw [hT_eq]; simp [altPairs, List.append_assoc]
+        rw [hT_eq]
+        simp [altPairs, List.append_assoc]
       rw [href_eq] at href_len href_mem href_C
       obtain ⟨h1, h2, h3⟩ := cyclic_swap_preserves href_len href_mem href_C
-      exact ⟨(altPairs A 1 ++ R) ++ R.reverse.map Matrix.conjTranspose, h1, h2, h3,
-        by simp [altPairs]; rfl⟩
+      exact ⟨(altPairs A 1 ++ R) ++ R.reverse.map Matrix.conjTranspose, h1, h2, h3, by
+        simp only [altPairs, List.cons_append, List.nil_append]
+        rfl⟩
     · obtain ⟨Lk, hlen, hmem, hC_eq, htake⟩ := ih (by omega) (by omega)
       obtain ⟨href_len, href_mem, href_C⟩ :=
         schattenUnitBall_reflect_max hm hmax hlen hmem hC_eq
@@ -572,9 +498,9 @@ private lemma schattenUnitBall_double_altPairs {m : ℕ} (hm : 1 ≤ m) {C : ℝ
       have hpow_le : 2 ^ k ≤ t := Nat.pow_le_pow_right two_pos (by omega)
       have hT_take : T.take (2 ^ k) = altPairs A (2 ^ (k - 1)) := by
         rw [List.take_take, Nat.min_eq_left hpow_le, htake]
-      set R := T.drop (2 ^ k)
-      have hT_split : T = altPairs A (2 ^ (k - 1)) ++ R := by
+      have hT_split : T = altPairs A (2 ^ (k - 1)) ++ T.drop (2 ^ k) := by
         rw [← hT_take, List.take_append_drop]
+      set R := T.drop (2 ^ k)
       have hpow_add : 2 ^ (k - 1) + 2 ^ (k - 1) = 2 ^ k := by
         have : k = (k - 1) + 1 := by omega
         conv_rhs => rw [this, pow_succ, mul_two]
@@ -586,9 +512,8 @@ private lemma schattenUnitBall_double_altPairs {m : ℕ} (hm : 1 ≤ m) {C : ℝ
       rw [href_eq] at href_len href_mem href_C
       obtain ⟨h1, h2, h3⟩ := cyclic_swap_preserves href_len href_mem href_C
       refine ⟨(altPairs A (2 ^ k) ++ R) ++ R.reverse.map Matrix.conjTranspose, h1, h2, h3, ?_⟩
-      have hlen_alt : (altPairs A (2 ^ k)).length = 2 ^ (k + 1) := by
-        rw [altPairs_length, pow_succ']
-      rw [Nat.add_sub_cancel, List.append_assoc, List.take_left' hlen_alt]
+      rw [Nat.add_sub_cancel, List.append_assoc,
+        List.take_left' (by rw [altPairs_length, pow_succ'])]
 
 private lemma schatten_trace_holder_unitBall {m : ℕ} (hm : 1 ≤ m)
     {L : List (Matrix ι ι ℂ)} (hlen : L.length = 2 ^ m)
@@ -626,7 +551,7 @@ private lemma schatten_trace_holder_unitBall {m : ℕ} (hm : 1 ≤ m)
   have hC_le_one : C ≤ 1 := by
     rw [← hLm_C, hLm_eq, altPairs_prod]
     have hPSD := Matrix.posSemidef_conjTranspose_mul_self (M₀ ⟨0, Nat.two_pow_pos m⟩)
-    rw [isHermitian_trace_pow_eq_ofReal hPSD.isHermitian t, Complex.norm_real]
+    rw [← (hPSD.isHermitian.pow t).ofReal_re_trace, RCLike.norm_ofReal, RCLike.re_to_complex]
     change ‖schattenPow t (M₀ ⟨0, Nat.two_pow_pos m⟩)‖ ≤ 1
     rw [Real.norm_of_nonneg (schattenPow_nonneg t _)]
     exact hM₀_mem _ (Set.mem_univ _)
@@ -645,35 +570,37 @@ private lemma listProd_ofFn_smul : ∀ (n : ℕ) (c : Fin n → ℂ) (F : Fin n 
 For every `m ≥ 1` (`p = 2 ^ m`) and every `p`-tuple of square complex matrices `M`,
 `‖(M_0 * ... * M_{p-1}).trace‖ ≤ ∏ k, schattenNorm p (M k)`. -/
 theorem schatten_trace_holder {m : ℕ} (hm : 1 ≤ m) (M : Fin (2 ^ m) → Matrix ι ι ℂ) :
-    ‖(List.ofFn M).prod.trace‖ ≤ ∏ k : Fin (2 ^ m), schattenNorm (2 ^ m) (M k) := by
+    ‖(List.ofFn M).prod.trace‖ ≤ ∏ k : Fin (2 ^ m), schattenNorm (2 ^ m : ℝ) (M k) := by
   by_cases hne : IsEmpty ι
   · simp only [trace_eq_zero_of_isEmpty, norm_zero]
     exact Finset.prod_nonneg fun k _ => schattenNorm_nonneg _ _
   set t : ℕ := 2 ^ (m - 1)
   have ht_pos : 1 ≤ t := Nat.one_le_pow _ _ two_pos
   have hp_eq : 2 ^ m = 2 * t := two_pow_eq_two_mul_pred hm
-  by_cases hzero : ∃ k : Fin (2 ^ m), schattenNorm (2 ^ m) (M k) = 0
+  have hp_real : (2 ^ m : ℝ) = 2 * (t : ℝ) := by exact_mod_cast hp_eq
+  by_cases hzero : ∃ k : Fin (2 ^ m), schattenNorm (2 ^ m : ℝ) (M k) = 0
   · obtain ⟨k₀, hk₀⟩ := hzero
-    have hMk0 : M k₀ = 0 := (schattenNorm_eq_zero_iff ht_pos (M k₀)).mp (hp_eq ▸ hk₀)
+    have hMk0 : M k₀ = 0 := (schattenNorm_eq_zero_iff (by positivity) (M k₀)).mp hk₀
     have hmem0 : (0 : Matrix ι ι ℂ) ∈ List.ofFn M := hMk0 ▸ List.mem_ofFn.mpr ⟨k₀, rfl⟩
     obtain ⟨l₁, l₂, hl⟩ := List.append_of_mem hmem0
     rw [hl, List.prod_append, List.prod_cons, zero_mul, mul_zero, Matrix.trace_zero, norm_zero]
     exact Finset.prod_nonneg fun k _ => schattenNorm_nonneg _ _
   push Not at hzero
-  have hpos : ∀ k : Fin (2 ^ m), 0 < schattenNorm (2 ^ m) (M k) := fun k =>
+  have hpos : ∀ k : Fin (2 ^ m), 0 < schattenNorm (2 ^ m : ℝ) (M k) := fun k =>
     lt_of_le_of_ne (schattenNorm_nonneg _ _) (Ne.symm (hzero k))
   let N : Fin (2 ^ m) → Matrix ι ι ℂ :=
-    fun k => (((schattenNorm (2 ^ m) (M k))⁻¹ : ℝ) : ℂ) • M k
+    fun k => (((schattenNorm (2 ^ m : ℝ) (M k))⁻¹ : ℝ) : ℂ) • M k
   have hN_mem : ∀ X ∈ List.ofFn N, schattenPow t X ≤ 1 := by
     intro X hX
     obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hX
     rw [schattenPow_smul_real, inv_pow, ← hp_eq]
-    have hpow : schattenNorm (2 ^ m) (M k) ^ (2 ^ m) = schattenPow t (M k) := by
-      rw [hp_eq, schattenNorm_pow_two_mul ht_pos]
+    have hpow : schattenNorm (2 ^ m : ℝ) (M k) ^ (2 ^ m) = schattenPow t (M k) := by
+      rw [hp_eq, hp_real, schattenNorm_pow_two_mul ht_pos]
     rw [hpow, inv_mul_cancel₀ (hpow ▸ pow_pos (hpos k) _).ne']
   have hscale : (List.ofFn N).prod =
-      (((∏ k : Fin (2 ^ m), (schattenNorm (2 ^ m) (M k))⁻¹ : ℝ) : ℂ)) • (List.ofFn M).prod := by
-    have h1 := listProd_ofFn_smul (2 ^ m) (fun k => (((schattenNorm (2 ^ m) (M k))⁻¹ : ℝ) : ℂ)) M
+      (((∏ k : Fin (2 ^ m), (schattenNorm (2 ^ m : ℝ) (M k))⁻¹ : ℝ) : ℂ)) • (List.ofFn M).prod := by
+    have h1 := listProd_ofFn_smul (2 ^ m)
+      (fun k => (((schattenNorm (2 ^ m : ℝ) (M k))⁻¹ : ℝ) : ℂ)) M
     rwa [← Complex.ofReal_prod] at h1
   have hbound := schatten_trace_holder_unitBall hm (L := List.ofFn N) List.length_ofFn hN_mem
   rw [hscale, Matrix.trace_smul, smul_eq_mul, norm_mul, Complex.norm_real,
@@ -880,23 +807,34 @@ private lemma even_term_multiplicity_sum {t : ℕ} (ht2 : 2 ≤ t) (E : ℕ → 
       (if m = 0 then (1 : ℝ) else if m = 1 then 2 else if m = t then 2 else 3) * E m := by
   have hshift : ∑ m ∈ Finset.Ico 1 t, E (m + 1) = ∑ m ∈ Finset.Ico 2 (t + 1), E m := by
     refine Finset.sum_bij (fun m _ => m + 1) ?_ ?_ ?_ (fun _ _ => rfl)
-    · intro m hm; simp only [Finset.mem_Ico] at hm ⊢; omega
-    · intro _ _ _ _ h; omega
-    · intro m hm; simp only [Finset.mem_Ico] at hm
+    · intro m hm
+      simp only [Finset.mem_Ico] at hm ⊢
+      omega
+    · intro _ _ _ _ h
+      omega
+    · intro m hm
+      simp only [Finset.mem_Ico] at hm
       exact ⟨m - 1, Finset.mem_Ico.mpr ⟨by omega, by omega⟩, by omega⟩
   have hI1 : ∑ m ∈ Finset.Ico 1 t, E m =
       ∑ m ∈ Finset.range (t + 1), if 1 ≤ m ∧ m < t then E m else 0 := by
     rw [← Finset.sum_filter]
-    congr 1; ext x; simp only [Finset.mem_Ico, Finset.mem_filter, Finset.mem_range]; omega
+    congr 1
+    ext x
+    simp only [Finset.mem_Ico, Finset.mem_filter, Finset.mem_range]
+    omega
   have hI2 : ∑ m ∈ Finset.Ico 2 (t + 1), E m =
       ∑ m ∈ Finset.range (t + 1), if 2 ≤ m then E m else 0 := by
     rw [← Finset.sum_filter]
-    congr 1; ext x; simp only [Finset.mem_Ico, Finset.mem_filter, Finset.mem_range]; omega
+    congr 1
+    ext x
+    simp only [Finset.mem_Ico, Finset.mem_filter, Finset.mem_range]
+    omega
   rw [hshift, hI1, hI2, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun m hm => ?_
   have hm_le : m ≤ t := Nat.lt_succ_iff.mp (Finset.mem_range.mp hm)
   by_cases h0 : m = 0
-  · subst h0; simp
+  · subst h0
+    simp
   · by_cases h1 : m = 1
     · subst h1
       simp only [h0, ↓reduceIte, le_refl, show 1 < t by omega, and_self, show ¬(2 ≤ 1) by omega]
@@ -916,7 +854,9 @@ theorem scalar_binomial_smoothness {t : ℕ} (ht : 1 ≤ t) {a b : ℝ} (ha : 0 
     (a + b) ^ (2 * t) - 2 * (t : ℝ) * a ^ (2 * t - 1) * b ≤
       (a ^ 2 + 2 * (2 * (t : ℝ) - 1) * b ^ 2) ^ t := by
   by_cases ht1 : t = 1
-  · subst ht1; norm_num; nlinarith
+  · subst ht1
+    norm_num
+    nlinarith
   have ht2 : 2 ≤ t := by omega
   rw [binomial_even_odd_split ht a b]
   let E : ℕ → ℝ := fun m =>
@@ -953,22 +893,24 @@ theorem scalar_binomial_smoothness {t : ℕ} (ht : 1 ≤ t) {a b : ℝ} (ha : 0 
         have hmult_le : mult m ≤ (2 : ℝ) ^ m := by
           dsimp only [mult]
           split_ifs with h0 h1 hmt
-          · subst h0; norm_num
-          · subst h1; norm_num
-          · have : (4 : ℝ) ≤ (2 : ℝ) ^ m := by
-              exact_mod_cast Nat.pow_le_pow_right two_pos (by omega : 2 ≤ m)
-            linarith
-          · have : (4 : ℝ) ≤ (2 : ℝ) ^ m := by
-              exact_mod_cast Nat.pow_le_pow_right two_pos (by omega : 2 ≤ m)
-            linarith
+          · subst h0
+            norm_num
+          · subst h1
+            norm_num
+          · cast_linarith [Nat.pow_le_pow_right two_pos (by omega : 2 ≤ m)]
+          · cast_linarith [Nat.pow_le_pow_right two_pos (by omega : 2 ≤ m)]
         have hch := choose_two_mul_le_choose_mul_pow t m ht hm_le
         have hE_eq : mult m * E m =
             (mult m * (Nat.choose (2 * t) (2 * m) : ℝ)) *
-              (a ^ (2 * t - 2 * m) * b ^ (2 * m)) := by simp only [E]; ring
+              (a ^ (2 * t - 2 * m) * b ^ (2 * m)) := by
+          simp only [E]
+          ring
         have hR_eq : (Nat.choose t m : ℝ) * (2 * (2 * (t : ℝ) - 1)) ^ m *
               a ^ (2 * t - 2 * m) * b ^ (2 * m) =
             ((2 : ℝ) ^ m * ((Nat.choose t m : ℝ) * (2 * (t : ℝ) - 1) ^ m)) *
-              (a ^ (2 * t - 2 * m) * b ^ (2 * m)) := by rw [mul_pow]; ring
+              (a ^ (2 * t - 2 * m) * b ^ (2 * m)) := by
+          rw [mul_pow]
+          ring
         rw [hE_eq, hR_eq]
         exact mul_le_mul_of_nonneg_right
           (mul_le_mul hmult_le hch (Nat.cast_nonneg _) (by positivity)) (by positivity)
@@ -1273,18 +1215,19 @@ private lemma schatten_pow_expect_step {m : ℕ} (hm : 1 ≤ m) {α : Type*} [Fi
     (A : Matrix ι ι ℂ) (hA : A.IsHermitian)
     (B : α → Matrix ι ι ℂ) (hB : ∀ a, (B a).IsHermitian)
     (hmean : ∑ a : α, w a • B a = 0)
-    (M : ℝ) (hM_nn : 0 ≤ M) (hB_bound : ∀ a, schattenNorm (2 ^ m) (B a) ≤ M) :
-    ∑ a : α, w a * schattenNorm (2 ^ m) (A + B a) ^ (2 ^ m) ≤
-      (schattenNorm (2 ^ m) A ^ 2 + 2 * (((2 ^ m : ℕ) : ℝ) - 1) * M ^ 2) ^ (2 ^ (m - 1)) := by
+    (M : ℝ) (hM_nn : 0 ≤ M) (hB_bound : ∀ a, schattenNorm (2 ^ m : ℝ) (B a) ≤ M) :
+    ∑ a : α, w a * schattenNorm (2 ^ m : ℝ) (A + B a) ^ (2 ^ m) ≤
+      (schattenNorm (2 ^ m : ℝ) A ^ 2 + 2 * (((2 ^ m : ℕ) : ℝ) - 1) * M ^ 2) ^ (2 ^ (m - 1)) := by
   set p : ℕ := 2 ^ m
   set t : ℕ := 2 ^ (m - 1)
   have ht_pos : 1 ≤ t := Nat.one_le_pow _ _ two_pos
   have hp_eq : p = 2 * t := two_pow_eq_two_mul_pred hm
-  have hterm : ∀ a : α, schattenNorm p (A + B a) ^ p =
+  have hp_real : (2 ^ m : ℝ) = 2 * (t : ℝ) := by exact_mod_cast hp_eq
+  have hterm : ∀ a : α, schattenNorm (2 ^ m : ℝ) (A + B a) ^ p =
       ∑ f : Fin p → Bool,
         ((List.ofFn fun j : Fin p => if f j then B a else A).prod.trace).re := fun a => by
     have hAB : (A + B a).IsHermitian := hA.add (hB a)
-    rw [hp_eq, schattenNorm_pow_two_mul ht_pos, schattenPow,
+    rw [hp_eq, hp_real, schattenNorm_pow_two_mul ht_pos, schattenPow,
       show ((A + B a)ᴴ * (A + B a)) ^ t = (A + B a) ^ (2 * t) by rw [hAB.eq, ← sq, ← pow_mul],
       ← hp_eq, add_pow_eq_sum_words, Matrix.trace_sum, Complex.re_sum]
   simp_rw [hterm, Finset.mul_sum]
@@ -1296,7 +1239,7 @@ private lemma schatten_pow_expect_step {m : ℕ} (hm : 1 ≤ m) {α : Type*} [Fi
   have hterm_le : ∀ r ∈ Finset.range (p + 1),
       ∑ f ∈ Finset.univ.filter (fun f : Fin p → Bool => cnt f = r),
         ∑ a : α, w a * ((List.ofFn fun j : Fin p => if f j then B a else A).prod.trace).re ≤
-      if r = 1 then 0 else (Nat.choose p r : ℝ) * schattenNorm p A ^ (p - r) * M ^ r := by
+      if r = 1 then 0 else (Nat.choose p r : ℝ) * schattenNorm (2 ^ m : ℝ) A ^ (p - r) * M ^ r := by
     intro r _
     by_cases hr1 : r = 1
     · subst hr1
@@ -1307,18 +1250,22 @@ private lemma schatten_pow_expect_step {m : ℕ} (hm : 1 ≤ m) {α : Type*} [Fi
       calc ∑ f ∈ Finset.univ.filter (fun f : Fin p → Bool => cnt f = r),
             ∑ a : α, w a * ((List.ofFn fun j : Fin p => if f j then B a else A).prod.trace).re
           ≤ ∑ _f ∈ Finset.univ.filter (fun f : Fin p → Bool => cnt f = r),
-              schattenNorm p A ^ (p - r) * M ^ r :=
+              schattenNorm (2 ^ m : ℝ) A ^ (p - r) * M ^ r :=
             Finset.sum_le_sum fun f hf =>
               word_trace_expect_le hm w hw_nn hw_sum A B M hB_bound f (Finset.mem_filter.mp hf).2
-        _ = (Nat.choose p r : ℝ) * schattenNorm p A ^ (p - r) * M ^ r := by
+        _ = (Nat.choose p r : ℝ) * schattenNorm (2 ^ m : ℝ) A ^ (p - r) * M ^ r := by
             rw [Finset.sum_const, nsmul_eq_mul, card_boolFun_count_eq p r, mul_assoc]
-  have hsmooth : (schattenNorm p A + M) ^ p - (p : ℝ) * schattenNorm p A ^ (p - 1) * M ≤
-      (schattenNorm p A ^ 2 + 2 * ((p : ℝ) - 1) * M ^ 2) ^ t := by
-    have h2t_cast : ((2 * t : ℕ) : ℝ) = 2 * (t : ℝ) := by push_cast; rfl
+  have hsmooth :
+      (schattenNorm (2 ^ m : ℝ) A + M) ^ p -
+          (p : ℝ) * schattenNorm (2 ^ m : ℝ) A ^ (p - 1) * M ≤
+      (schattenNorm (2 ^ m : ℝ) A ^ 2 + 2 * ((p : ℝ) - 1) * M ^ 2) ^ t := by
+    have h2t_cast : ((2 * t : ℕ) : ℝ) = 2 * (t : ℝ) := by
+      push_cast
+      rfl
     rw [hp_eq, h2t_cast]
-    exact scalar_binomial_smoothness ht_pos (schattenNorm_nonneg (2 * t) A) hM_nn
+    exact scalar_binomial_smoothness ht_pos (schattenNorm_nonneg _ A) hM_nn
   exact (Finset.sum_le_sum hterm_le).trans
-    ((sum_choose_omit_one (by omega : 1 ≤ p) (schattenNorm p A) M).le.trans hsmooth)
+    ((sum_choose_omit_one (by omega : 1 ≤ p) (schattenNorm (2 ^ m : ℝ) A) M).le.trans hsmooth)
 
 /-- Single-step Schatten-`2^m` smoothness increment for an independent centered Hermitian
 summand. -/
@@ -1362,12 +1309,8 @@ private lemma schatten_sq_expect_sum {m : ℕ} (hm : 1 ≤ m) :
   induction k with
   | zero =>
     intro α _ w _ _ H _ _ M _ _
-    have ht_pos : 1 ≤ 2 ^ (m - 1) := Nat.one_le_pow _ _ two_pos
-    have hp_eq : 2 ^ m = 2 * 2 ^ (m - 1) := by
-      have : m = (m - 1) + 1 := by omega
-      conv_lhs => rw [this, pow_succ']
-    have h0 : schattenNorm (2 ^ m) (0 : Matrix ι ι ℂ) = 0 := by
-      rw [hp_eq]; exact (schattenNorm_eq_zero_iff ht_pos 0).mpr rfl
+    have h0 : schattenNorm (2 ^ m : ℝ) (0 : Matrix ι ι ℂ) = 0 :=
+      (schattenNorm_eq_zero_iff (by positivity) 0).mpr rfl
     simp [h0]
   | succ k ih =>
     intro α _ w hw_nn hw_sum H hH hmean M hM_nn hbound
@@ -1541,7 +1484,10 @@ private lemma exists_pow_two_khintchine_factor {d : ℕ} (hd : 8 ≤ d) :
 /-- **Non-Symmetrized Complex Rectangular Matrix Khintchine:**
 Let `X_1, ..., X_k ∈ ℂ^{N_L × N_R}` with `8 ≤ N_L + N_R`, and let `ζ_1, ..., ζ_k` be mutually
 independent finite-support complex random variables with `𝔼[ζ_i] = 0` and `‖ζ_i‖ ≤ 1`. Then
-`𝔼[‖∑ i, ζ_i • X_i‖] ≤ √2 * e * √(ln (N_L + N_R)) * (∑ i, ‖X_i‖^2)^(1/2)`. -/
+`𝔼[‖∑ i, ζ_i • X_i‖] ≤ √2 * e * √(ln (N_L + N_R)) * (∑ i, ‖X_i‖^2)^(1/2)`.
+This elementary Schatten-`2^m` smoothness bound uses the scalar sum-of-squared-operator-norms proxy
+`√(∑ i, ‖X_i‖^2)` rather than the tighter matrix-variance proxy
+`max(‖∑ X_i X_iᴴ‖, ‖∑ X_iᴴ X_i‖)^(1/2)`. -/
 theorem complex_rectangular_matrix_khintchine
     {ιL ιR : Type*} [Fintype ιL] [Fintype ιR] [DecidableEq ιR]
     (hd : 8 ≤ Fintype.card ιL + Fintype.card ιR)
@@ -1560,8 +1506,6 @@ theorem complex_rectangular_matrix_khintchine
   let d : ℕ := Fintype.card ιL + Fintype.card ιR
   have hd_card : Fintype.card (ιL ⊕ ιR) = d := Fintype.card_sum
   obtain ⟨m, hm1, hfac⟩ := exists_pow_two_khintchine_factor hd
-  have ht_pos : 1 ≤ 2 ^ (m - 1) := Nat.one_le_pow _ _ two_pos
-  have hp_eq : 2 ^ m = 2 * 2 ^ (m - 1) := two_pow_eq_two_mul_pred hm1
   let H : ∀ i : Fin k, α i → Matrix (ιL ⊕ ιR) (ιL ⊕ ιR) ℂ :=
     fun i a => hermitianDilation (ζ i a • X i)
   have hH_herm : ∀ i a, (H i a).IsHermitian := fun i a => isHermitian_hermitianDilation _
@@ -1576,10 +1520,12 @@ theorem complex_rectangular_matrix_khintchine
     rw [hrewrite, hmean i, zero_smul, hermitianDilation_zero]
   let M : Fin k → ℝ := fun i => (d : ℝ) ^ ((1 : ℝ) / ((2 ^ m : ℕ) : ℝ)) * ‖X i‖
   have hM_nn : ∀ i, 0 ≤ M i := fun i => by positivity
-  have hH_bound : ∀ i a, schattenNorm (2 ^ m) (H i a) ≤ M i := by
+  have hH_bound : ∀ i a, schattenNorm (2 ^ m : ℝ) (H i a) ≤ M i := by
     intro i a
-    have h1 := schattenNorm_le_of_isHermitian ht_pos (hH_herm i a)
-    rw [← hp_eq, hd_card] at h1
+    have h1 : schattenNorm (2 ^ m : ℝ) (H i a) ≤
+        (d : ℝ) ^ ((1 : ℝ) / ((2 ^ m : ℕ) : ℝ)) * ‖H i a‖ := by
+      simpa only [hd_card, Nat.cast_pow, Nat.cast_ofNat] using
+        schattenNorm_le (p := (2 ^ m : ℝ)) (by positivity) (H i a)
     have h2 : ‖H i a‖ ≤ ‖X i‖ := by
       rw [l2OpNorm_hermitianDilation, norm_smul]
       calc ‖ζ i a‖ * ‖X i‖ ≤ 1 * ‖X i‖ := mul_le_mul_of_nonneg_right (hbound i a) (norm_nonneg _)
@@ -1588,10 +1534,10 @@ theorem complex_rectangular_matrix_khintchine
   have hsum_sq := schatten_sq_expect_sum hm1 k w hw_nn hw_sum H hH_herm hH_mean M hM_nn hH_bound
   -- Compare `‖∑ ζ_i X_i‖` with `schattenNorm (2^m) (∑ H_i)` and apply Jensen (Cauchy–Schwarz).
   have hnorm_le : ∀ ω : ∀ i : Fin k, α i,
-      ‖∑ i : Fin k, ζ i (ω i) • X i‖ ≤ schattenNorm (2 ^ m) (∑ i : Fin k, H i (ω i)) := by
+      ‖∑ i : Fin k, ζ i (ω i) • X i‖ ≤ schattenNorm (2 ^ m : ℝ) (∑ i : Fin k, H i (ω i)) := by
     intro ω
-    rw [← l2OpNorm_hermitianDilation, hermitianDilation_sum, hp_eq]
-    exact l2OpNorm_le_schattenNorm ht_pos _
+    rw [← l2OpNorm_hermitianDilation, hermitianDilation_sum]
+    exact l2OpNorm_le_schattenNorm (by positivity) _
   have hprod_nn : ∀ ω : ∀ i : Fin k, α i, 0 ≤ ∏ i : Fin k, w i (ω i) := fun ω =>
     Finset.prod_nonneg fun i _ => hw_nn i (ω i)
   have hprod_sum : ∑ ω : ∀ i : Fin k, α i, ∏ i : Fin k, w i (ω i) = 1 := by
