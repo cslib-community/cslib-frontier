@@ -12,12 +12,18 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.FanInTwo
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Sweep
 public import CslibFrontier.Computability.Communication.QuadFormSignRank
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
+import CslibFrontier.Computability.Circuit.Frontier.PolynomialWitness
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
+import CslibFrontier.Foundations.Data.Finset.Quantile
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Order.Interval.Finset.Nat
@@ -69,11 +75,16 @@ linear threshold units reading all inputs and internal gates):
    bilinear form `hardForm n`, every `THR ∘ B₂` circuit (including direct input skip-wires)
    computing `hardForm n` needs more than `(1 + π / (6 arccos (5/6)) - ε) n ≈ 1.893993 n` inner
    gates.
+5. **Quartic witnesses against linearly many thresholds**. A median comparison resolves the
+   first outstanding threshold on at least half the rows in each column. Iteration transfers
+   ordinary rectangle bias to halfspace combinations, with a Gaussian tail for unfinished
+   comparisons and a perimeter bound for small sides. The matched-pair layout then gives a
+   single nonuniform quartic family for all `0 < ε ≤ 1`, up to `(1277773 / 277773 - ε) n`
+   inner gates and `ε n / 37` real threshold units.
 
-The frontier lower-bound extensions to arbitrary-real-weight threshold tops developed here —
-combining order-rank compression on realized state rectangles with componentwise edge peeling, and
-combining cut-wise shifted order-rank factorizations with Forster's theorem on graphs — are
-original to this library.
+The original extensions to arbitrary-real-weight threshold tops developed in this library
+combine order-rank compression with componentwise edge peeling, cut-wise shifted order ranks
+with Forster's theorem on graphs, and the median comparison transfer with quartic witnesses.
 
 ## Main definitions
 
@@ -92,6 +103,10 @@ original to this library.
 * `Cslib.Circuits.Frontier.eventually_agreement_thresholdTop_le_of_layoutBound`,
   `Cslib.Circuits.Frontier.eventually_agreement_thresholdTop_le_switched`: average-case `4.575972 n`
   lower bound for `ThresholdTop` circuits.
+* `Cslib.Circuits.Frontier.RectangleBias.halfspaceCombBias` transfers ordinary rectangle bias
+  to a quantitative bound for combinations of halfspaces.
+* `Cslib.Circuits.Frontier.exists_quartic_agreement_thresholdTop_le` gives a single family of
+  quartics for linearly many thresholds at the matched-pair coefficient.
 * `Cslib.Circuits.Frontier.signRank_le_two_of_isHalfspaceComb_one`,
   `Cslib.Circuits.Frontier.signRank_thresholdTop_le`,
   `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTop_hardForm`: single-cut sign-rank
@@ -286,6 +301,222 @@ private theorem signedCount_congr {ι U : Type*} {D D' R : Set (ι → U)}
   have h₁ : R ∩ D = R ∩ D' := Set.ext fun x => and_congr_right (h x)
   have h₂ : R \ D = R \ D' := Set.ext fun x => and_congr_right fun hx => not_congr (h x hx)
   rw [signedCount, signedCount, h₁, h₂]
+
+/-! ### From ordinary rectangle bias to combinations of real halfspaces -/
+
+section Median
+
+variable {ι U : Type*} [Finite ι] [Finite U] {b : ℝ} {K : ℕ} {S D : Set (ι → U)}
+
+/-- The median score allows ties. In each column at least half the rows have the same
+comparison outcome as the median. -/
+private theorem exists_score_median {α : Type*} [Finite α] (A : Set α) (φ : α → ℝ) :
+    ∃ m : ℝ, A.ncard ≤ 2 * (A ∩ {a | φ a ≤ m}).ncard ∧
+      A.ncard ≤ 2 * (A ∩ {a | m ≤ φ a}).ncard := by
+  classical
+  letI := Fintype.ofFinite α
+  have hcard (P : α → Prop) [DecidablePred P] :
+      (A ∩ {a | P a}).ncard = (A.toFinset.filter P).card := by
+    rw [ncard_eq_toFinset_card']
+    congr 1
+    ext a
+    simp
+  by_cases ha : A.toFinset.Nonempty
+  · obtain ⟨a, -, hl, hr⟩ := A.toFinset.exists_median ha φ
+    refine ⟨φ a, ?_, ?_⟩
+    · rw [hcard, ncard_eq_toFinset_card']
+      exact hl
+    · rw [hcard, ncard_eq_toFinset_card']
+      exact hr
+  · refine ⟨0, ?_, ?_⟩ <;>
+      simp [ncard_eq_toFinset_card' A, Finset.not_nonempty_iff_eq_empty.mp ha]
+
+/-- Charge short sides to the perimeter once no comparison remains. -/
+private theorem abs_signedCount_of_constant (hS : RectangleBias S K b) (hb : 0 ≤ b)
+    (X : Set ι) (A : Set (X → U)) (B : Set (↥Xᶜ → U)) (P : Prop)
+    (h : ∀ x ∈ rectangle X A B, x ∈ D ↔ (x ∈ S ↔ P)) :
+    |signedCount D (rectangle X A B)| ≤
+      2 * b * A.ncard * B.ncard + K * ((A.ncard : ℝ) + B.ncard) := by
+  set R := rectangle X A B
+  have heq : |signedCount D R| = |signedCount S R| := by
+    by_cases hp : P
+    · rw [signedCount_congr (D := D) (D' := S) (R := R) (fun x hx => by
+        simpa only [hp, iff_true] using h x hx)]
+    · have h₁ : R ∩ D = R \ S :=
+        Set.ext fun x => and_congr_right fun hx => by simpa only [hp, iff_false] using h x hx
+      have h₂ : R \ D = R ∩ S :=
+        Set.ext fun x => and_congr_right fun hx => by
+          simpa only [hp, iff_false, not_not] using not_congr (h x hx)
+      rw [signedCount, signedCount, h₁, h₂, abs_sub_comm]
+  rw [heq]
+  unfold R
+  by_cases hbig : K ≤ A.ncard ∧ K ≤ B.ncard
+  · have h' := hS.abs_signedCount_rectangle_le (X := X) hbig.1 hbig.2
+    rw [ncard_rectangle, Nat.cast_mul, ← mul_assoc] at h'
+    exact h'.trans (le_add_of_nonneg_right (by positivity))
+  refine (abs_signedCount_le S (rectangle X A B)).trans ?_
+  rw [ncard_rectangle, Nat.cast_mul]
+  refine le_add_of_nonneg_of_le (by positivity) ?_
+  rw [mul_add]
+  rcases not_and_or.mp hbig with ha | hb'
+  · exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (le_of_not_ge ha))
+      (Nat.cast_nonneg _)).trans (le_add_of_nonneg_left (by positivity))
+  · rw [mul_comm (A.ncard : ℝ)]
+    exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (le_of_not_ge hb'))
+      (Nat.cast_nonneg _)).trans (le_add_of_nonneg_right (by positivity))
+
+/-- The unresolved mass is at most half in each strip. Resolving a comparison saves
+a factor `exp (-a)`, which pays for another round at rate `c`. -/
+private theorem comparison_step {a c : ℝ} (ha : 0 ≤ a) (hgain : exp (-a) + 1 ≤ 2 * exp (-c))
+    (t d : ℕ) {x y z : ℝ} (hxy : y ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z) :
+    exp (a * t - c * d) * x * z + exp (a * ((t : ℝ) + 1) - c * d) * y * z ≤
+      exp (a * ((t : ℝ) + 1) - c * ((d : ℝ) + 1)) * (x + y) * z := by
+  set w := a * ((t : ℝ) + 1) - c * d
+  rw [show a * t - c * d = w + -a by unfold w; ring,
+    show a * ((t : ℝ) + 1) - c * ((d : ℝ) + 1) = w + -c by unfold w; ring,
+    exp_add, exp_add]
+  have hm : exp (-a) ≤ 1 := exp_le_one_iff.mpr (neg_nonpos.mpr ha)
+  have hnn : 0 ≤ exp w * z := mul_nonneg (exp_pos _).le hz
+  linarith only [mul_le_mul_of_nonneg_right hgain (mul_nonneg hnn (add_nonneg (hy.trans hxy) hy)),
+    mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg hnn (sub_nonneg.mpr hxy))]
+
+/-- A split into two column strips, each split into resolved and unresolved rows, doubles
+the total perimeter at most. Induction stops after `d` rounds or the last comparison. -/
+private theorem abs_signedCount_median (hS : RectangleBias S K b) (hb : 0 ≤ b)
+    {a c : ℝ} (ha : 0 ≤ a) (hgain : exp (-a) + 1 ≤ 2 * exp (-c))
+    (X : Set ι) (d t : ℕ) (A : Set (X → U)) (B : Set (↥Xᶜ → U))
+    (G : (Fin t → Bool) → Bool) (φ : Fin t → (X → U) → ℝ) (ψ : Fin t → (↥Xᶜ → U) → ℝ)
+    (h : ∀ x ∈ rectangle X A B, x ∈ D ↔ (x ∈ S ↔
+      G (fun i => decide (φ i (X.domRestrict x) + ψ i (Xᶜ.domRestrict x) < 0)) = true)) :
+    |signedCount D (rectangle X A B)| ≤
+      (2 * b + exp (a * t - c * d)) * A.ncard * B.ncard +
+        2 ^ d * K * ((A.ncard : ℝ) + B.ncard) := by
+  classical
+  induction d generalizing t A B with
+  | zero =>
+    refine (abs_signedCount_le D _).trans ?_
+    rw [ncard_rectangle, Nat.cast_mul]
+    refine le_add_of_le_of_nonneg ?_ (by positivity)
+    have hw : 1 ≤ 2 * b + exp (a * t - c * ((0 : ℕ) : ℝ)) :=
+      le_add_of_nonneg_of_le (by positivity) (one_le_exp_iff.mpr (by
+        simp only [Nat.cast_zero, mul_zero, sub_zero]
+        positivity))
+    rw [mul_assoc]
+    exact le_mul_of_one_le_left (by positivity) hw
+  | succ d ih =>
+    cases t with
+    | zero =>
+      have hc := abs_signedCount_of_constant (D := D) hS hb X A B (G default = true)
+        (fun x hx => by
+          rw [h x hx]
+          have he : (fun i => decide (φ i (X.domRestrict x) +
+              ψ i (Xᶜ.domRestrict x) < 0)) = default := Subsingleton.elim _
+            (default : Fin 0 → Bool)
+          rw [he])
+      refine hc.trans (add_le_add ?_ ?_)
+      · exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+          (le_add_of_nonneg_right (exp_pos _).le) (by positivity)) (by positivity)
+      · exact mul_le_mul_of_nonneg_right (le_mul_of_one_le_left
+          (by positivity) (one_le_pow₀ one_le_two)) (by positivity)
+    | succ t =>
+      obtain ⟨m, hm₁, hm₂⟩ := exists_score_median A (φ 0)
+      have hstrip (C : Set (↥Xᶜ → U)) (hC : C ⊆ B) (P : Set (X → U)) (z : Bool)
+          (hsize : A.ncard ≤ 2 * (A ∩ P).ncard)
+          (hfix : ∀ a ∈ P, ∀ c ∈ C, decide (φ 0 a + ψ 0 c < 0) = z) :
+          |signedCount D (rectangle X A C)| ≤
+            (2 * b + exp (a * ((t : ℝ) + 1) - c * ((d : ℝ) + 1))) * A.ncard * C.ncard +
+              2 ^ d * K * ((A.ncard : ℝ) + 2 * C.ncard) := by
+        have heq : rectangle X A C \ rectangle X (A ∩ P) C = rectangle X (A \ P) C := by
+          ext x
+          simp only [mem_rectangle, mem_sdiff, mem_inter_iff]
+          tauto
+        rw [signedCount_eq_add_sdiff D (show rectangle X (A ∩ P) C ⊆ rectangle X A C from
+          fun _ hx => ⟨hx.1.1, hx.2⟩), heq]
+        have hres := ih t (A ∩ P) C (fun v => G (Fin.cons (α := fun _ => Bool) z v))
+          (fun i => φ i.succ) (fun i => ψ i.succ) fun x hx => by
+            rw [h x ⟨hx.1.1, hC hx.2⟩]
+            have he : (fun i => decide (φ i (X.domRestrict x) + ψ i (Xᶜ.domRestrict x) < 0)) =
+                Fin.cons (α := fun _ => Bool) z
+                  (fun i => decide (φ i.succ (X.domRestrict x) +
+                    ψ i.succ (Xᶜ.domRestrict x) < 0)) := by
+              funext i
+              cases i using Fin.cases with
+              | zero => simpa only [Fin.cons_zero] using hfix _ hx.1.2 _ hx.2
+              | succ i => rw [Fin.cons_succ]
+            rw [he]
+        have hrem := ih (t + 1) (A \ P) C G φ ψ
+          (fun x hx => h x ⟨hx.1.1, hC hx.2⟩)
+        have hcount : ((A ∩ P).ncard : ℝ) + (A \ P).ncard = A.ncard := by
+          exact_mod_cast ncard_inter_add_ncard_sdiff_eq_ncard A P
+        have hhalf : ((A \ P).ncard : ℝ) ≤ (A ∩ P).ncard := by
+          cast_linarith only [hsize, hcount]
+        have hw := comparison_step ha hgain t d hhalf (Nat.cast_nonneg _)
+          (Nat.cast_nonneg (α := ℝ) C.ncard)
+        refine (abs_add_le _ _).trans ((add_le_add hres hrem).trans ?_)
+        rw [← hcount, Nat.cast_add, Nat.cast_one]
+        linarith only [hw]
+      let Q : Set (↥Xᶜ → U) := {c | m + ψ 0 c < 0}
+      have hleft := hstrip (B ∩ Q) inter_subset_left {a | φ 0 a ≤ m} true hm₁
+        (fun a ha c hc => decide_eq_true (lt_of_le_of_lt (add_le_add ha le_rfl) hc.2))
+      have hright := hstrip (B \ Q) sdiff_subset {a | m ≤ φ 0 a} false hm₂
+        (fun a ha c hc => decide_eq_false (not_lt.mpr
+          ((le_of_not_gt hc.2).trans (add_le_add ha le_rfl))))
+      have heq : rectangle X A B \ rectangle X A (B ∩ Q) = rectangle X A (B \ Q) := by
+        ext x
+        simp only [mem_rectangle, mem_sdiff, mem_inter_iff]
+        tauto
+      have hc : ((B ∩ Q).ncard : ℝ) + (B \ Q).ncard = B.ncard := by
+        exact_mod_cast ncard_inter_add_ncard_sdiff_eq_ncard B Q
+      rw [signedCount_eq_add_sdiff D (show rectangle X A (B ∩ Q) ⊆ rectangle X A B from
+        fun _ hx => ⟨hx.1, hx.2.1⟩), heq]
+      refine (abs_add_le _ _).trans ((add_le_add hleft hright).trans ?_)
+      rw [← hc, pow_succ]
+      push_cast
+      exact le_of_eq (by ring)
+
+/-- The exponential-moment estimate with a free tilt `s`. Each round tests a column
+against the median row score, resolving the first comparison on at least half its rows.
+Short sides cost at most `2^d K / K'` in agreement bias. -/
+private theorem RectangleBias.halfspaceCombBias_of_tilt (hS : RectangleBias S K b)
+    (hb : 0 ≤ b) {K' : ℕ} (hK' : 0 < K') (t d : ℕ) {s : ℝ} (hs : 0 ≤ s) :
+    HalfspaceCombBias t S K'
+      (b + exp (2 * s * t - (s - s ^ 2 / 2) * d) / 2 + 2 ^ d * K / K') := by
+  have hgain : exp (-(2 * s)) + 1 ≤ 2 * exp (-(s - s ^ 2 / 2)) := by
+    have h := mul_le_mul_of_nonneg_left (cosh_le_exp_half_sq s) (exp_pos (-s)).le
+    rw [cosh_eq, mul_div_assoc', mul_add, ← exp_add, ← exp_add, ← exp_add,
+      neg_add_cancel, exp_zero, show -s + -s = -(2 * s) by ring,
+      show -s + s ^ 2 / 2 = -(s - s ^ 2 / 2) by ring] at h
+    linarith only [h]
+  intro X A B hA hB f hf
+  obtain ⟨G, φ, ψ, he⟩ := hf
+  let D : Set (ι → U) := {x | x ∈ S ↔ f (X.domRestrict x) (Xᶜ.domRestrict x) = true}
+  have hmain := abs_signedCount_median (D := D) hS hb (mul_nonneg two_pos.le hs) hgain
+    X d t A B G φ ψ (fun x _ => by simp only [D, mem_ofPred_eq, he])
+  have hsmall {u v : ℕ} (hv : K' ≤ v) :
+      (2 : ℝ) ^ d * K * u ≤ 2 ^ d * K / K' * (u * (v : ℝ)) := by
+    rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+    have hv' : (K' : ℝ) ≤ v := by exact_mod_cast hv
+    linarith only [mul_le_mul_of_nonneg_left hv' (show 0 ≤ (2 : ℝ) ^ d * K * u by positivity)]
+  refine hmain.trans ?_
+  rw [ncard_rectangle, Nat.cast_mul]
+  linarith only [hsmall (u := A.ncard) hB, hsmall (u := B.ncard) hA]
+
+/-- **Median comparison transfer.** Ordinary rectangle bias at side `K` controls agreement
+with arbitrary Boolean combinations of `t` real halfspaces at side `K'`. For `d ≥ 2 t` rounds,
+the excess consists of a Gaussian tail for unfinished comparisons and a short-side term.
+The bound is uniform in the scores, allowing arbitrary ties. -/
+theorem RectangleBias.halfspaceCombBias (hS : RectangleBias S K b) (hb : 0 ≤ b)
+    {K' t d : ℕ} (hK' : 0 < K') (hd : 0 < d) (ht : 2 * t ≤ d) :
+    HalfspaceCombBias t S K'
+      (b + exp (-(((d : ℝ) - 2 * t) ^ 2 / (2 * d))) / 2 + 2 ^ d * K / K') := by
+  have hd' : (0 : ℝ) < d := by exact_mod_cast hd
+  let s := ((d : ℝ) - 2 * t) / d
+  have hs : 0 ≤ s := div_nonneg (sub_nonneg.mpr (by exact_mod_cast ht)) hd'.le
+  have h := hS.halfspaceCombBias_of_tilt hb hK' t d hs
+  rwa [show 2 * s * t - (s - s ^ 2 / 2) * d =
+    -(((d : ℝ) - 2 * t) ^ 2 / (2 * d)) by unfold s; field_simp; ring] at h
+
+end Median
 
 section Witness
 
@@ -823,6 +1054,23 @@ private theorem abs_signedCount_le_of_root_peers {ι U M : Type*} [Finite ι] [F
       exact hpeer s hs0 x (hsub x hx).1 A₁ C₁ hA₁ hC₁ hsub₁
     exact htr (congrFun hRev s) _ _ hA hC hpeers_sub
 
+/-- With no special gates, the chosen accepting path records the original trace. This
+identification is shared by the realized-edge bound and the halfspace reduction on peers. -/
+private theorem unitLedger_path_eq_trace {σ : Signature.{v}} {U : Type u} {n g : ℕ}
+    (p : Program σ n g) (I : Interpretation σ U)
+    (lay : Layout (Compiler.Vertex (liveCircuit p (fun _ => False))))
+    (x : Fin n → U) (hx : x ∈ (((unitLedger p I).network ()).branchingProgram lay).accepted)
+    (s : ℕ) (hs : s ≤ Nat.card (Compiler.Vertex (liveCircuit p (fun _ => False)))) :
+    (((unitLedger p I).network ()).branchingProgram lay).path x s =
+      ((unitLedger p I).network ()).frontierValues lay s (fun e => p.trace I x e.signal.val) := by
+  set L := unitLedger p I
+  obtain ⟨α, hα, hfv⟩ := (L.network ()).exists_satisfies_of_isAcceptingPath lay
+    (((L.network ()).branchingProgram lay).isAcceptingPath_path hx)
+  rw [hfv s (Nat.le_succ_of_le hs), Network.frontierValues_eq_iff]
+  intro e _
+  have h : α e = L.run () x e.signal.val := Compiler.eq_trace hα e
+  rwa [unitLedger_run_eq_trace] at h
+
 /-- At step `s < |V|` of a componentwise layout of `liveNetwork p (fun _ => False) U`, the number
 of realized edges is bounded both by `|U| ^ (|frontier s| + 4)` (for fan-in `≤ 2`) and by
 `|U| ^ |readIn W|`, where `W` is the component of the vertex processed at step `s`. -/
@@ -862,16 +1110,7 @@ private theorem ncard_realizedEdge_le_min {σ : Signature.{v}} {U : Type u} [Fin
       intro i hi
       have hi' : i ∈ (L.network ()).readAt (lay.symm ⟨s, hs⟩) := h1 hi
       exact ⟨lay.symm ⟨s, hs⟩, (liveNetwork p (fun _ => False) U).mem_component_self _, hi'⟩
-    have hpath_eq (x : Fin n → U) (hx : x ∈ B₀.accepted) (hr : ℕ)
-        (hhr : hr ≤ Nat.card (Compiler.Vertex (liveCircuit p (fun _ => False)))) :
-        B₀.path x hr =
-            (L.network ()).frontierValues lay hr (fun e => p.trace I x e.signal.val) := by
-      obtain ⟨α, hα, hfv⟩ := (L.network ()).exists_satisfies_of_isAcceptingPath lay
-        (B₀.isAcceptingPath_path hx)
-      rw [hfv hr (Nat.le_succ_of_le hhr), Network.frontierValues_eq_iff]
-      intro e _
-      have h : α e = L.run () x e.signal.val := Compiler.eq_trace hα e
-      rwa [unitLedger_run_eq_trace] at h
+    have hpath_eq := unitLedger_path_eq_trace p I lay
     calc (B₀.edgeOf s '' B₀.accepted).ncard
         ≤ (((liveNetwork p (fun _ => False) U).readIn W).domRestrict '' B₀.accepted).ncard := by
           refine ncard_image_le_ncard_image_of_factorsThrough (toFinite _) fun x hx y hy hxy => ?_
@@ -918,23 +1157,19 @@ private theorem step_exponent_le {A ε₀ η μ C : ℝ} (hA : 0 < A) (hε₀ : 
     mul_nonneg (mul_nonneg hA.le hε₀) hn, le_abs_self C,
     mul_nonneg hA.le (by positivity : (0 : ℝ) ≤ |C| + A + η + 4)]
 
-/-- **Average-case lower bound for `ThresholdTop` under `LayoutBound 3 A`.** Fix `A > 0` with
-`LayoutBound 3 A`. For every `ε > 0` there is `γ > 0` such that for every finite nontrivial
-alphabet `U`, every `t : ℕ → ℕ`, `K : ℕ → ℕ` with `log K_n = o(n)`, `b : ℕ → ℝ`, and `S_n ⊆ U^n`
-eventually satisfying `HalfspaceCombBias (t n) (S n) (K n) (b n)`, for all large `n`, every
-program `p : Program σ n g` of fan-in at most `2` with `(p.innerGates.card : ℝ) ≤ (1 + 1/A - ε) n`
-and every `T : ThresholdTop U n g (t n)` (with arbitrary unbounded real weights!) has
-`agreement (S n) {x | T.eval p I x = true} ≤ 1 / 2 + b n + exp (-γ n)`. -/
-theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < A)
-    (hlayout : LayoutBound 3 A) {ε : ℝ} (hε : 0 < ε) :
-    ∃ γ > 0, ∀ (U : Type u) [Finite U] [Nontrivial U] (t K : ℕ → ℕ) (b : ℕ → ℝ)
+/-- Expose a linear budget for the logarithm of the side threshold. The uniformity in `t`
+allows the number of tests to depend on the circuit at each input size. -/
+private theorem eventually_agreement_thresholdTop_le_of_rate {A : ℝ} (hA : 0 < A)
+    (hlayout : LayoutBound 3 A) {ε r : ℝ} (hε : 0 < ε)
+    (hr : r < A * min ε 1 / (4 * (1 + A))) :
+    ∃ γ > 0, ∀ (U : Type u) [Finite U] [Nontrivial U] (K : ℕ → ℕ)
       (S : ∀ n, Set (Fin n → U)),
-      (∀ᶠ n in atTop, HalfspaceCombBias (t n) (S n) (K n) (b n)) →
-      (fun n => Real.log (K n)) =o[atTop] (fun n => (n : ℝ)) →
-      ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ U) (g : ℕ)
-        (p : Program σ n g) (T : ThresholdTop U n g (t n)),
-        p.FanInAtMost 2 → (p.innerGates.card : ℝ) ≤ (1 + 1 / A - ε) * n →
-          agreement (S n) {x | T.eval p I x = true} ≤ 1 / 2 + b n + Real.exp (-(γ * n)) := by
+      (∀ᶠ n in atTop, Real.logb (Nat.card U) (max (K n) 2 : ℕ) ≤ r * n) →
+      ∀ᶠ n in atTop, ∀ (t : ℕ) (b : ℝ), HalfspaceCombBias t (S n) (K n) b →
+        ∀ (σ : Signature.{v}) (I : Interpretation σ U) (g : ℕ)
+          (p : Program σ n g) (T : ThresholdTop U n g t),
+          p.FanInAtMost 2 → (p.innerGates.card : ℝ) ≤ (1 + 1 / A - ε) * n →
+            agreement (S n) {x | T.eval p I x = true} ≤ 1 / 2 + b + Real.exp (-(γ * n)) := by
   set ε₀ := min ε 1
   have hε₀ : 0 < ε₀ := lt_min hε one_pos
   set μ := A * ε₀ / (4 * (1 + A))
@@ -943,7 +1178,7 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
   have hμ_le : μ ≤ 1 / 4 := by
     rw [div_le_iff₀ (by positivity)]
     linarith [mul_le_mul_of_nonneg_left (min_le_right ε 1) hA.le]
-  refine ⟨μ * Real.log 2, by positivity, fun U _ _ t K b S hbias hK => ?_⟩
+  refine ⟨μ * Real.log 2, by positivity, fun U _ _ K S hK => ?_⟩
   set q := Nat.card U
   have hq1 : 1 < q := Finite.one_lt_card
   have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast hq1
@@ -956,17 +1191,19 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
   have hηB : η * B = A * ε₀ / 8 := div_mul_cancel₀ _ (by positivity)
   obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
   set c := |C| + A + η + 4
-  -- The lower-order exponents `2 log_q K'`, `log_q (B n + 1)` (bounding `log_q (|V| + 1)`) and
-  -- `c` are `o(n)`.
-  have herr : (fun n : ℕ => 2 * Real.logb q (K' n) + (Real.log q)⁻¹ * Real.log (B * n + 1) + c)
+  -- Spend at most `2 r n` on the side threshold, leaving `2 (μ - r) n` for overhead.
+  have herr : (fun n : ℕ => (Real.log q)⁻¹ * Real.log (B * n + 1) + c)
       =o[atTop] fun n => (n : ℝ) :=
-    (((isLittleO_logb_max_two hK q).const_mul_left 2).add
-      ((isLittleO_log_affine (by positivity) le_rfl).const_mul_left _)).add
+    ((isLittleO_log_affine (by positivity) le_rfl).const_mul_left _).add
       (isLittleO_const_id_atTop _).natCast_atTop
-  filter_upwards [hbias, herr.bound (by positivity : 0 < 2 * μ)] with n hbiasn herrn
+  have hbudget : 0 < 2 * (μ - r) := mul_pos two_pos (sub_pos.mpr hr)
+  filter_upwards [hK, herr.bound hbudget] with n hKn herrn
   rw [Real.norm_natCast] at herrn
-  replace herrn := (le_norm_self _).trans herrn
-  intro σ I g p T hfan hsize
+  have htotal : 2 * Real.logb q (K' n) + (Real.log q)⁻¹ * Real.log (B * n + 1) + c ≤
+      2 * μ * n := by
+    change Real.logb q (K' n) ≤ r * n at hKn
+    linarith only [hKn, (le_norm_self _).trans herrn]
+  intro t b hbiasn σ I g p T hfan hsize
   replace hsize : (p.innerGates.card : ℝ) ≤ (1 + 1 / A - ε₀) * n :=
     hsize.trans (by gcongr; exact min_le_left _ _)
   have hn := Nat.cast_nonneg (α := ℝ) n
@@ -974,8 +1211,8 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
   have hlogB : 0 ≤ (Real.log q)⁻¹ * Real.log (B * n + 1) :=
     mul_nonneg (inv_nonneg.2 hlogq.le)
       (Real.log_nonneg (by linarith [(by positivity : (0 : ℝ) ≤ B * n)]))
-  have hS : HalfspaceCombBias (t n) (S n) (K' n) (b n) := hbiasn.mono (le_max_left _ _)
-  have hb : 0 ≤ b n := hS.nonneg (by positivity) <| by
+  have hS : HalfspaceCombBias t (S n) (K' n) b := hbiasn.mono (le_max_left _ _)
+  have hb : 0 ≤ b := hS.nonneg (by positivity) <| by
     rw [Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin]
     exact le_pow_half_of_logb hq1 (by positivity) (by
       linarith [mul_le_mul_of_nonneg_right hμ_le hn, abs_nonneg C])
@@ -999,20 +1236,13 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
         K' n ≤ Aset.ncard → K' n ≤ Cset.ncard →
         rectangle (B₀.revealed s) Aset Cset ⊆ B₀.sweep.peers s x →
           |signedCount D (rectangle (B₀.revealed s) Aset Cset)| ≤
-            2 * b n * (rectangle (B₀.revealed s) Aset Cset).ncard := by
+            2 * b * (rectangle (B₀.revealed s) Aset Cset).ncard := by
     intro s hs x hx Aset Cset hAset hCset hrect_sub
     by_cases hsV : s ≤ V
     · have hrev_eq : B₀.revealed s = Nnet.readIn (lay.initial s) := ite_eq_left hsV
-      have hpath_eq (y : Fin n → U) :
-          B₀.path y s =
-              (L.network ()).frontierValues lay s (fun e => p.trace I y e.signal.val) := by
-        have hy : y ∈ B₀.accepted := hB₀_acc.symm ▸ mem_univ y
-        obtain ⟨α, hα, hfv⟩ := (L.network ()).exists_satisfies_of_isAcceptingPath lay
-          (B₀.isAcceptingPath_path hy)
-        rw [hfv s hs, Network.frontierValues_eq_iff]
-        intro e _
-        have h : α e = L.run () y e.signal.val := Compiler.eq_trace hα e
-        rwa [unitLedger_run_eq_trace] at h
+      have hpath_eq (y : Fin n → U) :=
+        unitLedger_path_eq_trace p I lay y
+          (show y ∈ B₀.accepted from hB₀_acc.symm ▸ mem_univ y) s hsV
       obtain ⟨fcomb, hfcomb, hfeval⟩ := exists_isHalfspaceComb_on_cut T p I (lay.initial s)
         (B₀.path x s)
       -- Transport across `hrev_eq : B₀.revealed s = Nnet.readIn (lay.initial s)`.
@@ -1079,7 +1309,7 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
     have h := div_pow_le_exp (n := n) hq2 hR hμ.le (by
       rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity)
         (by positivity), Real.logb_pow, Real.logb_rpow (by positivity) (by linarith)]
-      cast_linarith only [hlogV, herrn])
+      cast_linarith only [hlogV, htotal])
     rw [div_le_iff₀ (by positivity)] at h
     rw [Nat.card_fun, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin, Nat.cast_pow,
       Nat.cast_mul]
@@ -1094,7 +1324,127 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
   change (D.ncard : ℝ) ≤ _
   linarith [le_abs_self (signedCount D univ), mul_pos (Real.exp_pos (-(μ * Real.log 2 * n))) hN_pos]
 
+/-- **Average-case lower bound for `ThresholdTop` under `LayoutBound 3 A`.** Fix `A > 0` with
+`LayoutBound 3 A`. For every `ε > 0` there is `γ > 0` such that for every finite nontrivial
+alphabet `U`, every `t : ℕ → ℕ`, `K : ℕ → ℕ` with `log K_n = o(n)`, `b : ℕ → ℝ`, and `S_n ⊆ U^n`
+eventually satisfying `HalfspaceCombBias (t n) (S n) (K n) (b n)`, for all large `n`, every
+program `p : Program σ n g` of fan-in at most `2` with `(p.innerGates.card : ℝ) ≤ (1 + 1/A - ε) n`
+and every `T : ThresholdTop U n g (t n)` (with arbitrary unbounded real weights!) has
+`agreement (S n) {x | T.eval p I x = true} ≤ 1 / 2 + b n + exp (-γ n)`. -/
+theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < A)
+    (hlayout : LayoutBound 3 A) {ε : ℝ} (hε : 0 < ε) :
+    ∃ γ > 0, ∀ (U : Type u) [Finite U] [Nontrivial U] (t K : ℕ → ℕ) (b : ℕ → ℝ)
+      (S : ∀ n, Set (Fin n → U)),
+      (∀ᶠ n in atTop, HalfspaceCombBias (t n) (S n) (K n) (b n)) →
+      (fun n => Real.log (K n)) =o[atTop] (fun n => (n : ℝ)) →
+      ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ U) (g : ℕ)
+        (p : Program σ n g) (T : ThresholdTop U n g (t n)),
+        p.FanInAtMost 2 → (p.innerGates.card : ℝ) ≤ (1 + 1 / A - ε) * n →
+          agreement (S n) {x | T.eval p I x = true} ≤ 1 / 2 + b n + Real.exp (-(γ * n)) := by
+  let r := A * min ε 1 / (4 * (1 + A)) / 2
+  have hr : 0 < r := by
+    dsimp only [r]
+    positivity
+  obtain ⟨γ, hγ, H⟩ := eventually_agreement_thresholdTop_le_of_rate.{u, v} hA hlayout hε
+    (r := r) (half_lt_self (by positivity))
+  refine ⟨γ, hγ, fun U _ _ t K b S hbias hK => ?_⟩
+  have hrate : ∀ᶠ n in atTop, Real.logb (Nat.card U) (max (K n) 2 : ℕ) ≤ r * n := by
+    filter_upwards [(isLittleO_logb_max_two hK (Nat.card U)).bound hr] with n hn
+    rw [Real.norm_natCast] at hn
+    exact (le_norm_self _).trans hn
+  filter_upwards [H U K S hrate, hbias] with n hn hb
+  exact hn (t n) (b n) hb
+
 end LivePeeling
+
+/-! ### Quartic witnesses at the matched-pair coefficient -/
+
+/-- The budget `0.05432 ε n` covers both `⌈0.0543 ε n⌉` median rounds and an extra
+`⌈0.00001 ε n⌉` bits for short sides. -/
+private theorem eventually_logb_comparison_threshold {K : ℕ → ℕ}
+    (hK : (fun n => Real.log (K n)) =o[atTop] (fun n => (n : ℝ)))
+    {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ n in atTop,
+      logb (Nat.card Bool) (max (2 ^ (⌈543 / 10000 * ε * n⌉₊ + ⌈ε / 100000 * n⌉₊) *
+        max (K n) 2) 2 : ℕ) ≤ 5432 / 100000 * ε * n := by
+  have haux : (fun n : ℕ => logb 2 (max (K n) 2 : ℕ) + 2) =o[atTop] (fun n => (n : ℝ)) :=
+    (isLittleO_logb_max_two hK 2).add (isLittleO_const_id_atTop _).natCast_atTop
+  filter_upwards [haux.bound (by positivity : 0 < ε / 100000)] with n hn
+  rw [Real.norm_natCast] at hn
+  replace hn := (le_norm_self _).trans hn
+  have h2 (k : ℕ) : 2 ≤ 2 ^ k * max (K n) 2 :=
+    (le_max_right _ _).trans (Nat.le_mul_of_pos_left _ (by positivity))
+  rw [max_eq_left (h2 _), Nat.card_eq_fintype_card, Fintype.card_bool,
+    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+    logb_mul (by positivity) (by positivity), logb_pow, logb_self_eq_one one_lt_two, mul_one,
+    Nat.cast_add]
+  have hd := (Nat.ceil_lt_add_one (by positivity : 0 ≤ 543 / 10000 * ε * n)).le
+  have he := (Nat.ceil_lt_add_one (by positivity : 0 ≤ ε / 100000 * n)).le
+  linarith only [hd, he, hn]
+
+/-- **Quartic witnesses against linearly many real thresholds.** For each fixed
+`0 < β < 1/2`, a single nonuniform family of degree-at-most-four polynomials over the binary
+field has agreement at most `1/2 + (n+1)^(-β) + 3 exp (-γ n)` with every Boolean combination
+of up to `ε n / 37` threshold units reading the wires of a fan-in-two program with at most
+`(1277773 / 277773 - ε) n` inner gates. The family is independent of `ε` and of the number
+of threshold units. -/
+theorem exists_quartic_agreement_thresholdTop_le {β : ℝ} (hβ0 : 0 < β) (hβ_half : β < 1 / 2) :
+    ∃ f : ∀ n, (Fin n → Bool) → ZMod 2,
+      (∀ n, f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4) ∧
+      ∀ {ε : ℝ}, 0 < ε → ε ≤ 1 → ∃ γ > 0, ∀ᶠ n in atTop, ∀ (t : ℕ), (t : ℝ) ≤ ε * n / 37 →
+        ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (g : ℕ)
+          (p : Program σ n g) (T : ThresholdTop Bool n g t),
+          p.FanInAtMost 2 → (p.innerGates.card : ℝ) ≤ (1277773 / 277773 - ε) * n →
+            agreement {x | f n x = 1} {x | T.eval p I x = true} ≤
+              1 / 2 + ((n : ℝ) + 1) ^ (-β) + 3 * exp (-(γ * n)) := by
+  have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by cast_linarith
+  obtain ⟨f, K, hf_deg, hbias, hlogK⟩ :=
+    exists_lowDegree_rectangleBias_family (p := 2) le_rfl hβ0 hβ2
+  refine ⟨f, by simpa using hf_deg, fun {ε} hε hε' => ?_⟩
+  let d (n : ℕ) := ⌈543 / 10000 * ε * n⌉₊
+  let e (n : ℕ) := ⌈ε / 100000 * n⌉₊
+  let K' (n : ℕ) := 2 ^ (d n + e n) * max (K n) 2
+  have hr : 5432 / 100000 * ε < 2 * Gaussian.PairBound.pairBoundCoefficient * min ε 1 /
+      (4 * (1 + 2 * Gaussian.PairBound.pairBoundCoefficient)) := by
+    rw [min_eq_left hε']
+    norm_num [Gaussian.PairBound.pairBoundCoefficient]
+    linarith
+  obtain ⟨δ, hδ, H⟩ := eventually_agreement_thresholdTop_le_of_rate.{0, v}
+    (mul_pos two_pos Gaussian.PairBound.pairBoundCoefficient_pos) layoutBound_pairBound hε hr
+  rw [Gaussian.PairBound.one_add_inv_two_mul_pairBoundCoefficient] at H
+  let γ := min δ (min (ε / 2000000) (Real.log 2 * (ε / 100000)))
+  have hγ : 0 < γ := by unfold γ; positivity
+  refine ⟨γ, hγ, ?_⟩
+  filter_upwards [H Bool K' (fun n => {x | f n x = 1})
+    (eventually_logb_comparison_threshold hlogK hε)] with n hn
+  intro t ht σ I g p T hfan hsize
+  have hK' : 0 < K' n := by unfold K'; positivity
+  have hB := ((hbias n).mono (le_max_left (K n) 2)).halfspaceCombBias_of_tilt
+    (by positivity) hK' t (d n) (show (0 : ℝ) ≤ 1 / 200 by norm_num)
+  have h := hn t _ hB σ I g p T hfan hsize
+  have hn₀ := Nat.cast_nonneg (α := ℝ) n
+  have hδ' : exp (-(δ * n)) ≤ exp (-(γ * n)) :=
+    exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_left _ _) hn₀))
+  have hd : 543 / 10000 * ε * n ≤ (d n : ℝ) := Nat.le_ceil _
+  have htail : exp (2 * (1 / 200) * t - (1 / 200 - (1 / 200) ^ 2 / 2) * d n) ≤
+      exp (-(γ * n)) := by
+    rw [exp_le_exp]
+    have hγ' : γ ≤ ε / 2000000 := (min_le_right _ _).trans (min_le_left _ _)
+    linarith only [hd, ht, mul_nonneg hε.le hn₀, mul_le_mul_of_nonneg_right hγ' hn₀]
+  have hshort : (2 : ℝ) ^ d n * (max (K n) 2 : ℕ) / K' n ≤ exp (-(γ * n)) := by
+    have he : ε / 100000 * n ≤ (e n : ℝ) := Nat.le_ceil _
+    have hγ' : γ ≤ Real.log 2 * (ε / 100000) := (min_le_right _ _).trans (min_le_right _ _)
+    calc
+      _ = exp (-(Real.log 2 * e n)) := by
+        unfold K'
+        rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, pow_add, exp_neg,
+          Real.exp_mul_natCast, exp_log (by norm_num), mul_right_comm _ ((2 : ℝ) ^ e n) _,
+          ← div_div, div_self (by positivity), one_div]
+      _ ≤ exp (-(γ * n)) := by
+        rw [exp_le_exp, neg_le_neg_iff]
+        exact (mul_le_mul_of_nonneg_right hγ' hn₀).trans
+          (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left he (by positivity))
+  linarith only [h, htail, hshort, hδ', exp_pos (-(γ * n))]
 
 /-! ### Unconditional median-switched average-case bounds (`4.575972 n`) -/
 
