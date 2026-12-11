@@ -311,8 +311,8 @@ theorem powWinProb_eq_sum_tensorBias [Fintype P] [DecidableEq P] [∀ i, Fintype
         (∏ i : P, ∏ r : Fin n, ZMod.stdAddChar (a r * f i (fun s => (q s).fst i) r)) := by
     rw [Finset.prod_comm, ← Finset.prod_mul_distrib]
     refine Finset.prod_congr rfl fun r _ => ?_
-    rw [mul_sub, sub_eq_add_neg, AddChar.map_add_eq_mul, Finset.mul_sum, AddChar.map_sum_eq_prod,
-      mul_comm]
+    rw [mul_sub, sub_eq_add_neg, AddChar.map_add_eq_mul, Finset.mul_sum,
+      Cslib.ForMathlib.AddChar.map_sum_eq_prod, mul_comm]
   rw [hchar]
   ring
 

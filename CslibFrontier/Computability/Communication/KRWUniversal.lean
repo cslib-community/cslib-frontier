@@ -713,7 +713,7 @@ theorem two_pow_sum_sub_length_le_size_directSumUniversalRel {ns : List ℕ}
         _ ≤ ∑ r : Fin P.size, (U r * V r).rank :=
             Finset.le_sum_of_subadditive
               (Matrix.rank (R := ℚ) (m := DirectSumInput ns) (n := DirectSumInput ns))
-              Matrix.rank_zero.le Matrix.rank_add_le Finset.univ fun r => U r * V r
+              Matrix.rank_zero.le Cslib.ForMathlib.Matrix.rank_add_le Finset.univ fun r => U r * V r
         _ ≤ ∑ _ : Fin P.size, 2 ^ ns.length := Finset.sum_le_sum fun r _ => by
             calc (U r * V r).rank ≤ (U r).rank := Matrix.rank_mul_le_left _ _
               _ ≤ Fintype.card (BitTuple ns) := Matrix.rank_le_card_width _

@@ -870,7 +870,8 @@ theorem card_components_mvPolyZero_le {n d k : ℕ}
           ≤ (h r).totalDegree + (pderiv j (h r)).totalDegree := totalDegree_mul _ _
         _ ≤ d + d :=
             Nat.add_le_add (hd r)
-              ((totalDegree_pderiv_le (h r) j).trans ((Nat.sub_le _ _).trans (hd r)))
+              ((Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le (h r) j).trans
+                ((Nat.sub_le _ _).trans (hd r)))
         _ = 2 * d := by omega
     have hle : (rPen j).totalDegree ≤ 2 * d := by
       simp only [rPen, totalDegree_neg]

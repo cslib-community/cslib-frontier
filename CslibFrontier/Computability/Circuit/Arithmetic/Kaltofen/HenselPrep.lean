@@ -299,7 +299,7 @@ private noncomputable def shearRingEquiv {F : Type*} [CommRing F] {m : ℕ}
 private lemma totalDegree_shearRingEquiv_le {F : Type*} [CommRing F] {m : ℕ}
     (α : Fin m → F) (p : MvPolynomial (Fin (m + 1)) F) :
     (shearRingEquiv α p).totalDegree ≤ p.totalDegree :=
-  MvPolynomial.totalDegree_aeval_le
+  Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
     (Fin.cases (by simp only [Fin.cases_zero]; total_degree) fun _ ↦ by
       simp only [Fin.cases_succ]; total_degree) p
 

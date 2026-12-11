@@ -38,7 +38,7 @@ open scoped BigOperators ENNReal
 
 /-- Concrete all-zero single-seed element at universe `U`. -/
 @[expose] def zeroSeedAt (U : ℕ) : SingleKickSeed 0 U testN :=
-  (0, (fun _ => 0, fun _ => 0))
+  ⟨0, fun _ => 0, fun _ => 0⟩
 
 /-- Concrete all-zero 32-seed prefix at universe `U`. -/
 @[expose] def zeroTheta (U : ℕ) : KickSeedPrefix 0 U testN 32 :=
