@@ -19,17 +19,17 @@ register_result "gurvits-capacity-and-schrijver-permanent-bound" where
   topic := "combinatorics"
   sources := [
     { paper := Gurvits2008,
-      theorem := "Theorem 2.4, Corollary 2.5, Corollary 2.7, and Theorem 4.10",
+      theorem := "Theorem 2.4, Corollary 2.7, and Theorem 4.10",
       locator := "Electronic Journal of Combinatorics 15(1) #R66 (2008), §2 pp. 7–8 and \
         §4 p. 16 (SHA-256 67d3cd18)" },
     { paper := LaurentSchrijver2010,
-      theorem := "Proposition 1, Theorem 1, and Corollaries 1a–1c",
+      theorem := "Theorem 1, Corollary 1a, and Corollary 1c",
       locator := "CWI author PDF perma5.pdf, §2 p. 4 and §4 pp. 7–8 (SHA-256 1b28b1c3; \
         published Amer. Math. Monthly 117(10):903–911, 2010)" },
     { paper := Schrijver1998,
       theorem := "Corollaries 1a and 1b",
-      locator := "CWI author preprint countpms2.ps, §3 p. 7 and §4 p. 8 (SHA-256 df6b52af; \
-        published J. Combin. Theory Ser. B 72(1):122–135, 1998)" }
+      locator := "CWI author preprint countpms2.ps, §3 pp. 7–8 (statement p. 7) and §4 p. 8 \
+        (SHA-256 df6b52af; published J. Combin. Theory Ser. B 72(1):122–135, 1998)" }
   ]
   theorems := [
     Cslib.VanDerWaerden.gurvits_capacity_lower_bound,
@@ -41,7 +41,13 @@ register_result "gurvits-capacity-and-schrijver-permanent-bound" where
     Cslib.VanDerWaerden.gurvits_step,
     Cslib.VanDerWaerden.sliceDeriv_isHStable
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 5196a940a3 (post-#14049, dropping derived hcard in schrijver_card_filter_forall_rel_ge) \
+    against Gurvits2008 EJC PDF (SHA-256 67d3cd18, §2 pp. 7–8, §4 p. 16), \
+    LaurentSchrijver2010 perma5.pdf (SHA-256 1b28b1c3, §2 p. 4, §4 pp. 7–8), and \
+    Schrijver1998 countpms2.ps (SHA-256 df6b52af, §3 pp. 7–8, §4 p. 8). Opened IsNonnegPoly, \
+    IsHStable, gurvitsFactor, MvPolynomial.capacity, and all 4 primary + 2 corollary theorems."
   scope := "Proves Gurvits's degree-refined capacity lower bound p.capacity * ∏ i, gurvitsFactor \
     (min (D i) (n - i)) ≤ p.coeff (1, …, 1) for every homogeneous degree-n H-stable polynomial p \
     with nonnegative real coefficients and coordinate degrees at most D i (with gurvits_step \
@@ -55,18 +61,19 @@ register_result "gurvits-bapat-mixed-discriminant-and-alexandrov-fenchel" where
   topic := "matrix analysis"
   sources := [
     { paper := Gurvits2006,
-      theorem := "Section 2 Facts 1–5 and Section 4 Theorem 4.1",
-      locator := "arXiv:math/0406420v1, §2 pp. 3–4 and §4 pp. 9–10 (SHA-256 583042de; \
-        published Adv. Math. 200(2):435–454, 2006)" },
+      theorem := "Section 2 Fact 5 and Section 4 Theorem 4.1(1) (with Alexandrov–Fenchel \
+        inequality)",
+      locator := "arXiv:math/0406420v1, §2 pp. 3–4 and §4 pp. 9–11 (SHA-256 583042de; full proof \
+        ends p. 12; published Adv. Math. 200(2):435–454, 2006)" },
     { paper := Gurvits2008,
-      theorem := "Remark 1.1 eq. (5), Example 2.3(3), Example 2.6(2), Corollary 2.7, and \
-        Section 6 Comment 2",
-      locator := "Electronic Journal of Combinatorics 15(1) #R66 (2008), §1 p. 3, §2 pp. 6–8, \
-        and §6 p. 22 (SHA-256 67d3cd18)" },
+      theorem := "Remark 1.1 eq. (5), Example 2.3(3), Theorem 2.4, Example 2.6(2), \
+        Corollary 2.7, and Section 6 Comment 2",
+      locator := "Electronic Journal of Combinatorics 15(1) #R66 (2008), §1 pp. 3–4 (eq. (5) \
+        p. 3), §2 pp. 6–8, and §6 p. 22 (SHA-256 67d3cd18)" },
     { paper := BorceaBranden2008,
       theorem := "Proposition 2.4",
-      locator := "arXiv:math/0607755v5, §2 p. 4 (SHA-256 f8806277; published Duke Math. J. \
-        143(2):205–223, 2008)" }
+      locator := "arXiv:math/0607755v5, §2 p. 4, display (2.1) (SHA-256 f8806277; published \
+        Duke Math. J. 143(2):205–223, 2008)" }
   ]
   theorems := [
     Matrix.factorial_div_pow_le_mixedDiscriminant,
@@ -88,16 +95,23 @@ register_result "gurvits-bapat-mixed-discriminant-and-alexandrov-fenchel" where
     Matrix.cubic_bipartite_permanent_pincer,
     Matrix.mixedDiscriminant_pair_logConcave
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against Gurvits2006 (arXiv:math/0406420v1, SHA-256 583042de, §2 Fact 5 \
+    pp. 3–4 & §4 Thm 4.1(1) / Alexandrov–Fenchel pp. 9–11), Gurvits2008 EJC PDF (SHA-256 \
+    67d3cd18, §1 pp. 3–4, §2 pp. 6–8, §6 p. 22), and BorceaBranden2008 (arXiv:math/0607755v5, \
+    SHA-256 f8806277, §2 Prop. 2.4 p. 4). Opened detLinearForm, mixedDiscriminant, \
+    IsDoublyStochasticPSD, and all 6 primary + 10 corollary theorems."
   scope := "Real symmetric positive semidefinite formalization of Bapat's conjecture \
     n! / n^n ≤ mixedDiscriminant Q (with exact attainment at n⁻¹ • 1; uniqueness of the \
-    minimizer and complex Hermitian matrices are outside this entry), the Panov–Bapat linear \
-    independence positivity criterion, determinantal H-stability, Friedland's strict exp (-n) \
-    lower bounds (1 ≤ n), operator and real-sparse Schrijver bounds with K_{k, k}-exact tail \
-    refinements, the division-free Voorhoeve–Gurvits cubic bound 9 * 4^(n-2) ≤ 2 * 3^(n-2) * \
-    A.permanent (2 ≤ n), Schrijver–Brégman two-sided pincers, Alexandrov's mixed discriminant \
-    inequality for arbitrary real symmetric A and PSD B, Q_r, Egorychev's signed permanent \
-    Alexandrov–Fenchel inequality, and two-matrix mixed discriminant log-concavity. Paywalled \
-    or Russian originals Bapat1989, Panov1985, Friedland1979, Voorhoeve1979, Alexandrov1938, \
-    Egorychev1981, and Bregman1973 (as well as BorceaBranden2009 on stability preservers) are \
-    credited historically here."
+    minimizer, Gurvits2006 Theorem 4.1(2) pp. 11–12, and complex Hermitian matrices are outside \
+    this entry), the Panov–Bapat linear independence positivity criterion (equivalent via Rado's \
+    theorem to Gurvits2006 §2 Fact 5's rank condition), determinantal H-stability, Friedland's \
+    strict exp (-n) lower bounds (1 ≤ n), operator and real-sparse Schrijver bounds with \
+    K_{k, k}-exact tail refinements, the division-free Voorhoeve–Gurvits cubic bound \
+    9 * 4^(n-2) ≤ 2 * 3^(n-2) * A.permanent (2 ≤ n), Schrijver–Brégman two-sided pincers, \
+    Alexandrov's mixed discriminant inequality for arbitrary real symmetric A and PSD B, Q_r, \
+    Egorychev's signed permanent Alexandrov–Fenchel inequality, and two-matrix mixed discriminant \
+    log-concavity. Paywalled or Russian originals Bapat1989, Panov1985, Friedland1979, \
+    Voorhoeve1979, Alexandrov1938, Egorychev1981, and Bregman1973 (as well as BorceaBranden2009 \
+    on stability preservers) are credited historically here."
