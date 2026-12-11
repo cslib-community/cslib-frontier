@@ -6612,6 +6612,7 @@ public import CslibFrontier.Computability.Circuit.Linear.FourierBlock
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
 public import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 public import CslibFrontier.Computability.Communication.DistinctRows
+public import CslibFrontier.Computability.Languages.BracketedLSystem
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.Computability.Automata.MPDA.EmptinessComplete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge
