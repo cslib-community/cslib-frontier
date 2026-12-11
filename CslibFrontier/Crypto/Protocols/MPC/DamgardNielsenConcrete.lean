@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 
@@ -93,71 +94,22 @@ open scoped ENNReal NNReal
 
 /-! ### Shared uniform-product guessing probability helper -/
 
-private theorem eval_bind_uniform_decide_eq_inv {F V : Type} [Fintype F] [Nonempty F]
-    [DecidableEq F] (μ : PMF V) (f : V → PMF F) :
-    (μ.bind fun v => (PMF.uniformOfFintype F).bind fun s =>
-      (f v).map fun guess => decide (guess = s)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  have hinner : ∀ v : V, ((PMF.uniformOfFintype F).bind fun s =>
-      (f v).map fun guess => decide (guess = s)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    intro v
-    have hswap : ((PMF.uniformOfFintype F).bind fun s =>
-        (f v).map fun guess => decide (guess = s)) =
-        ((f v).bind fun guess =>
-          (PMF.uniformOfFintype F).bind fun s => PMF.pure (decide (guess = s))) := by
-      rw [PMF.bind_comm]
-      rfl
-    have hguess : ∀ guess : F, ((PMF.uniformOfFintype F).bind fun s =>
-        PMF.pure (decide (guess = s))) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-      intro guess
-      rw [PMF.bind_apply]
-      have hsingle : (∑' s : F, (PMF.uniformOfFintype F) s * PMF.pure (decide (guess = s)) true) =
-          (PMF.uniformOfFintype F) guess := by
-        refine (tsum_eq_single guess ?_).trans (by simp)
-        intro s hs
-        have hf : decide (guess = s) = false := decide_eq_false (Ne.symm hs)
-        simp [hf]
-      rw [hsingle, PMF.uniformOfFintype_apply]
-    rw [hswap, PMF.bind_apply]
-    have htsum : (∑' guess : F, (f v) guess *
-        ((PMF.uniformOfFintype F).bind fun s => PMF.pure (decide (guess = s))) true) =
-        ∑' guess : F, (f v) guess * (Fintype.card F : ℝ≥0∞)⁻¹ :=
-      tsum_congr fun guess => congrArg ((f v) guess * ·) (hguess guess)
-    rw [htsum, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [PMF.bind_apply]
-  have houter : (∑' v : V, μ v *
-      ((PMF.uniformOfFintype F).bind fun s =>
-        (f v).map fun guess => decide (guess = s)) true) =
-      ∑' v : V, μ v * (Fintype.card F : ℝ≥0∞)⁻¹ :=
-    tsum_congr fun v => congrArg (μ v * ·) (hinner v)
-  rw [houter, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
-private theorem uniformProd_guess_true {F V : Type} [Fintype F] [Nonempty F] [DecidableEq F]
-    [Fintype V] [Nonempty V] (D : V → ProbComp F) :
-    ((PMF.uniformOfFintype (F × V)).bind fun p =>
-      (D p.2).eval.map fun guess => decide (guess = p.1)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  rw [← PMF.uniformOfFintype_prod F V, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  exact eval_bind_uniform_decide_eq_inv (PMF.uniformOfFintype V) (fun v => (D v).eval)
-
 private theorem eval_bind_uniformProd_guess_eq_inv {α F V : Type} [Fintype F] [Nonempty F]
     [DecidableEq F] [Fintype V] [Nonempty V] (μ : PMF α) (extract : α → F × V)
     (hunif : μ.map extract = PMF.uniformOfFintype (F × V)) (D : V → ProbComp F) :
     Game.succProbability
       (μ.bind fun a => (D (extract a).2).eval.map fun guess => decide (guess = (extract a).1)) =
       (Fintype.card F : ℝ≥0)⁻¹ := by
-  have hprob : (μ.bind fun a =>
-      (D (extract a).2).eval.map fun guess => decide (guess = (extract a).1)) true =
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    have hmap : (μ.bind fun a =>
-        (D (extract a).2).eval.map fun guess => decide (guess = (extract a).1)) =
-        ((μ.map extract).bind fun p =>
-          (D p.2).eval.map fun guess => decide (guess = p.1)) := by
-      rw [PMF.bind_map]
-      rfl
-    rw [hmap, hunif]
-    exact uniformProd_guess_true D
-  rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  have hmap : (μ.bind fun a =>
+      (D (extract a).2).eval.map fun guess => decide (guess = (extract a).1)) =
+      ((μ.map extract).bind fun p =>
+        (D p.2).eval.map fun guess => decide (guess = p.1)) := by
+    rw [PMF.bind_map]
+    rfl
+  rw [hmap, hunif, ← PMF.uniformOfFintype_prod F V, PMF.bind_bind]
+  simp only [PMF.bind_map, Function.comp_def]
+  rw [PMF.bind_comm]
+  exact Game.succProbability_bind_uniformOfFintype_decide_eq _ fun v => (D v).eval
 
 /-! ### 1. Single double-sharing (`sampleDoubleShare`) concrete security -/
 
@@ -796,16 +748,12 @@ theorem advantage_doubleShareJoint_reconstruct_of_authorized
       Game.succProbability (doubleShareIdealJointGame I S
         (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) =
         (Fintype.card (F κ) : ℝ≥0)⁻¹ := by
-    have heval :
-        (doubleShareIdealJointGame I S
-          (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) true =
-          (Fintype.card (F κ) : ℝ≥0∞)⁻¹ := by
-      simp only [doubleShareIdealJointGame, ProbComp.eval_uniform, doubleShareJointReconstructTest,
-        pmf_norm]
-      rw [PMF.bind_comm]
-      simpa only [PMF.pure_map] using eval_bind_uniform_decide_eq_inv (ProbComp.eval (S κ))
-        (fun v => PMF.pure (Shamir.reconstruct (params κ) (I κ) fun i => (v i).degT))
-    rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    simp only [doubleShareIdealJointGame, ProbComp.eval_uniform, doubleShareJointReconstructTest,
+      pmf_norm]
+    rw [PMF.bind_comm]
+    simpa only [PMF.pure_map] using Game.succProbability_bind_uniformOfFintype_decide_eq
+      (ProbComp.eval (S κ))
+      (fun v => PMF.pure (Shamir.reconstruct (params κ) (I κ) fun i => (v i).degT))
   have hle : (Fintype.card (F κ) : ℝ≥0)⁻¹ ≤ 1 :=
     inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr Fintype.card_pos)
   refine NNReal.coe_injective ?_
