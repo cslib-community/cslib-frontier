@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
-public import CslibFrontier.DataStructure.WordRAM.RegisterReduce
 
-import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -47,36 +46,39 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
    `detStepFactor C w₁ w₂ (maxConstBits P.code)` (constant for fixed `C` and `maxConstBits P.code`)
    plus per-call dispatch and lane-conversion overhead `detBodyOverhead r C w₁ w₂ +
    ioOverhead (3 * C) inRegs.length outRegs.length`.
-3. **Fixed-memory deterministic `SubroutineCode` and `StateTransitionImpl` (`adjustSubroutineCode`,
+3. **Fixed-parameter deterministic `SubroutineCode` and `StateTransitionImpl`
+   (`wrapBidirBodyWith`, `fixedInitSetupWith`, `adjustSubroutineCodeWith`, `adjustSubroutineCode`,
    `adjustStateTransition`):** Reports tight capacity `packedWords (cert.space + srcBase) w₁ w₂`
    (definitionally `packedWords cert.space w₁ w₂` when `srcBase = 0`, zero trailing slack words
    beyond ceiling division) given `Fits w₂ w₁`, caller-supplied `ExecBoundedExact w₁ (cert.space +
    srcBase)` access bounds `hsetup_acc` and `hstep_acc`, and `Fits w₂` lane input/output bounds.
-   Initializes `w₁` once inside `initSetup` so the runtime calling convention adds no
-   width-parameter register, and keeps `code` independent of `w₁`, `w₂`, `srcBase`, `base`, and
-   `space`.
-4. **Combined word-size and register-count reduction (`liftSubroutineLayout`, `fixedAllocSpanPhys`,
-   `adjustAndReduceDynamicCertificate`, `adjustAndReduceStateTransition`):** Composes directly with
-   `Cslib.DataStructure.WordRAM.RegisterReduce.reduceDynamicCertificate` (yielding
-   `physRegs inRegs.length outRegs.length = max 3 (1 + max k_in k_out)` physical registers with one
-   persistent register `physBase`) and `RegisterReduce.reduceStateTransitionBlock` (collapsing
-   persistent register state to `L.pBase` at capacity
-   `packedWords (cert.space + srcBase) w₁ w₂ + (bidirRegs r_ds C + 1)`).
+   These are **fixed-parameter `(w₁, w₂, srcBase, space)` wrappers**: their operation `code` is
+   uniform (independent of `(w₁, w₂, srcBase, base, space)`), whereas `allocSpan` and `initSetup`
+   take `(w₁, w₂, srcBase, space)` at compile time, ignore `P.allocSpan`, and materialize
+   `packedWords (space + srcBase) w₁ w₂`, `w₁`, `srcBase`, and `srcBase + space` via
+   `loadWordConstCode` (so `allocSpan` and `initSetup` AST sizes and `spanTime`/`setupTime` scale
+   as `Θ(log(space + srcBase) + log w₁)`). Uniform runtime `allocSpan`/`initSetup` lifting is
+   tracked on `#13297`.
+4. **Combined word-size and register-count reduction:** Lives in the companion module
+   `CslibFrontier.DataStructure.WordRAM.WordSizeRegisterReduce` so deterministic callers of this
+   module do not import `RegisterReduce`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.WordRAM.WordSize.lane`, `packSelectedRegs`, `unpackSelectedRegs`,
   `fixedDecode`, `fixedRep`, `initBidirData`, `laneInput`, `laneEncode`, `laneArgMatch`,
   `laneDecode`: shared bidirectional multi-limb/lane representation and register-only I/O bridge.
-* `Cslib.DataStructure.WordRAM.WordSize.fixedAllocSpan`, `fixedInitPrefix`,
-  `setFrontierFromBase`, `fixedAllocSpanPhys`, `liftSubroutineLayout`: shared fixed-memory
-  subroutine initialization and layout-lifting helpers.
+* `Cslib.DataStructure.WordRAM.WordSize.allocSpanCore`, `fixedAllocSpan`, `fixedInitPrefix`,
+  `setFrontierFromBase`: shared fixed-parameter subroutine initialization gadgets.
+* `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBodyWith`, `fixedInitSetupWith`,
+  `adjustSubroutineCodeWith`: shared deterministic/randomized code and subroutine builders
+  parameterized by limb count `d` and body compiler `compile`.
 * `Cslib.DataStructure.WordRAM.WordSize.adjustDynamicProgram`, `dynamicProgramToStandard`,
-  `bidirDynamicRep`, `adjustDynamicCertificate`, `adjustAndReduceDynamicCertificate`: fixed-memory
-  `DynamicProgram` and `DynamicCertificate` wrappers and register-reduction composition.
-* `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCode`, `adjustStateTransition`,
-  `adjustAndReduceStateTransition`: fixed-memory deterministic `SubroutineCode` and
-  `StateTransitionImpl` wrappers and register-reduction composition.
+  `bidirDynamicRep`, `adjustDynamicCertificate`: fixed-memory `DynamicProgram` and
+  `DynamicCertificate` wrappers.
+* `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCode`, `adjustStateTransition`:
+  fixed-parameter `(w₁, w₂, srcBase, space)` deterministic `SubroutineCode` and
+  `StateTransitionImpl` wrappers.
 
 ## Main results
 
@@ -95,15 +97,12 @@ public section
 
 namespace Cslib.DataStructure.WordRAM.WordSize
 
-open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.RegisterReduce
+open Cslib.WordRAM Cslib.WordRAM.WordSize
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr value_eq_zero_of_forall one_lt_radix
   radix_fits)
 open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode)
 open Cslib.WordRAM.Multiword.Schoolbook (registers)
 open Cslib.DataStructure Cslib.DataStructure.WordRAM
-open Cslib.DataStructure.WordRAM.RegisterReduce (InitParamsCompat SubroutineLayout
-  base_ne_frontier_of_clear_nodup physRegs reduceDynamicProgram reduceDynamicCertificate
-  reduceSubroutineCode reduceStateTransitionBlock)
 
 attribute [local wram_arith] multiScratchCount multiRegs bidirRegs multiStepFactor
   Cslib.WordRAM.Multiword.Exact.divModSteps
@@ -494,6 +493,40 @@ theorem laneDecode_eq {O : Type*} {Result : O → Type*} {r d w₂ : ℕ} {outRe
   hout_cov o _ _ fun i hi => by
     simp [hi, hmatch i hi, Nat.min_eq_left (Nat.le_sub_one_of_lt (hfit i hi))]
 
+/-- Preparing caller-facing lanes preserves `Bounded w₂` and `MultiRel`, and packing `inRegs`
+afterwards matches `src.prepare input (encode o)`. -/
+theorem prepare_lane_spec {O : Type*} {r d base S w₁ w₂ : ℕ} {input : Fin r → Bool}
+    {encode : O → Fin r → ℕ} {inRegs : List (Fin r)} (hin_cov : ∀ i, input i = true → i ∈ inRegs)
+    (hin_only : ∀ i ∈ inRegs, input i = true) {src : Data r} {z : Data (multiRegs r d + r)}
+    (o : O) (hzb : z.Bounded w₂) (hrel : MultiRel r d base S w₁ w₂ src (z.comap (Fin.castAdd r)))
+    (hfit : ∀ i, input i = true → Fits w₂ (encode o i)) :
+    let z' := z.prepare (laneInput r d input) (laneEncode r d encode o)
+    z'.Bounded w₂ ∧ MultiRel r d base S w₁ w₂ src (z'.comap (Fin.castAdd r)) ∧
+      updateFromLanes r d inRegs z'.regs src = src.prepare input (encode o) := by
+  have hpb : (z.prepare (laneInput r d input) (laneEncode r d encode o)).Bounded w₂ :=
+    ⟨fun q => by
+      dsimp only [Data.prepare]
+      split_ifs with hq
+      · exact laneEncode_fit hfit hq
+      · exact hzb.1 q, hzb.2⟩
+  refine ⟨hpb, multiRel_frame_ge hrel (hpb.comap _) (fun j _ => by
+    simp [Data.prepare, laneInput_castAdd]) rfl, ?_⟩
+  rw [updateFromLanes_eq_prepare hin_cov hin_only]
+  ext j
+  · cases hj : input j <;> simp [Data.prepare, laneInput_lane, laneEncode_lane, hj]
+  · rfl
+
+/-- Updating only `inRegs ⊆ {i | input i = true}` with `w₁`-fitting lane values leaves non-input
+registers untouched and preserves `Data.Bounded w₁`. -/
+theorem updateFromLanes_frame_bounded {r d w₁ : ℕ} {input : Fin r → Bool} {inRegs : List (Fin r)}
+    (hin_only : ∀ i ∈ inRegs, input i = true) {phys : Fin (multiRegs r d + r) → ℕ} {src : Data r}
+    (hfit_in : ∀ i ∈ inRegs, Fits w₁ (phys (lane r d i))) (hsrc : src.Bounded w₁) :
+    (∀ i, input i = false → (updateFromLanes r d inRegs phys src).regs i = src.regs i) ∧
+      (updateFromLanes r d inRegs phys src).Bounded w₁ :=
+  ⟨fun _ hi => updateFromLanes_of_not_mem fun hm => by simpa [hi] using hin_only _ hm,
+    ⟨fun i => by dsimp only [updateFromLanes]; split_ifs with hi; exacts [hfit_in i hi, hsrc.1 i],
+      hsrc.2⟩⟩
+
 /-! ### Shared fixed-memory representation and subroutine initialization gadgets -/
 
 /-- Fixed-memory representation invariant induced on `Data (multiRegs r d + r)` by `MultiRel` and
@@ -571,28 +604,18 @@ theorem subParams_not_clear {r d k_init : ℕ} (initParams : Fin k_init → Fin 
   refine ⟨?_, ?_, ?_⟩ <;>
     fin_index [lane, subCurReg, subZeroReg, subOneReg, multiScratch, multiRegs, multiScratchCount]
 
-theorem subInitParamsCompat {B : Basis} {r d k_init srcBase space base packedSpace : ℕ}
-    {P : SubroutineCode B r k_init} {params : Fin k_init → ℕ}
-    (hcompat : InitParamsCompat P srcBase space params)
-    {P' : SubroutineCode .exact (multiRegs r d + r) k_init}
-    (hb : P'.baseReg = subBaseReg r d) (hf : P'.frontierReg = subFrontierReg r d)
-    (hp : P'.initParams = fun j => lane r d (P.initParams j)) :
-    InitParamsCompat P' base packedSpace params := by
-  refine ⟨fun j₁ j₂ h => hcompat.1 j₁ j₂ ?_, fun j h => ?_, fun j h => ?_⟩
-  · rw [hp] at h
-    exact Fin.natAdd_injective r (multiRegs r d) h
-  · rw [hp, hb] at h
-    fin_index [lane, subBaseReg, multiBaseReg, multiRegs, multiScratchCount]
-  · rw [hp, hf] at h
-    fin_index [lane, subFrontierReg, multiScratch, multiRegs, multiScratchCount]
+private theorem eval_exactAdd {n w₂ : ℕ} {d i j : Fin n} {x : Data n}
+    (hfit : Fits w₂ (x.regs i + x.regs j)) :
+    (Op.exactBin .add d i j).eval w₂ x = some (x.set d (x.regs i + x.regs j)) := by
+  simp only [Op.eval_exactBin, BinOp.evalExact, Option.bind_some]
+  exact Data.put_of_fits hfit
 
 theorem subIncCur_eval {r d w₂ : ℕ} {x : Data (multiRegs r d + r)}
     (h1 : x.regs (subOneReg r d) = 1) (hfit : Fits w₂ (x.regs (subCurReg r d) + 1)) :
-    (addOp exactAdditiveSimExact (subCurReg r d) (subCurReg r d) (subOneReg r d)).eval w₂ x =
+    (Op.exactBin .add (subCurReg r d) (subCurReg r d) (subOneReg r d)).eval w₂ x =
       some (x.set (subCurReg r d) (x.regs (subCurReg r d) + 1)) := by
-  rw [← h1] at hfit
-  have h := eval_addOp exactAdditiveSimExact (subCurReg r d) (subCurReg r d) (subOneReg r d) x hfit
-  rwa [h1] at h
+  simpa only [h1] using eval_exactAdd (d := subCurReg r d) (i := subCurReg r d) (j := subOneReg r d)
+    (x := x) (by rwa [h1])
 
 /-- Instruction bound for `setFrontierFromBase`. -/
 abbrev setFrontierSteps (packedSpace : ℕ) : ℕ := 3 * (Nat.log 2 packedSpace + 1) + 1
@@ -642,7 +665,7 @@ private theorem loadConstToLimb_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤
   · rwa [Data.comap_extend hinj]
 
 private def addConstFrom {n : ℕ} (dst src tmp scratch : Fin n) (c : ℕ) : Code .exact n :=
-  .seq (loadWordConstCode tmp scratch c) (.op (addOp exactAdditiveSimExact dst src tmp))
+  .seq (loadWordConstCode tmp scratch c) (.op (.exactBin .add dst src tmp))
 
 private theorem addConstFrom_exec {n w₂ base c : ℕ} {dst src tmp scratch : Fin n}
     (hnd : [dst, src, tmp, scratch].Nodup) (hfit : Fits w₂ (base + c)) {x : Data n}
@@ -654,19 +677,24 @@ private theorem addConstFrom_exec {n w₂ base c : ℕ} {dst src tmp scratch : F
   obtain ⟨u, hu, hutmp, hum, hufr⟩ := loadWordConstCode_exec (w := w₂) hnd.2.2.1 c (by fits) x
   have husrc : u.regs src = base := (hufr src hnd.2.1.1 hnd.2.1.2).trans hsrc
   let y := u.set dst (base + c)
-  have hev := eval_addOp exactAdditiveSimExact dst src tmp u (by rw [husrc, hutmp]; exact hfit)
+  have hev := eval_exactAdd (d := dst) (i := src) (j := tmp) (x := u)
+    (by rw [husrc, hutmp]; exact hfit)
   rw [husrc, hutmp] at hev
-  have hadd : ExecWithin w₂ (.op (addOp exactAdditiveSimExact dst src tmp)) u y 1 :=
-    (Exec.op hev).within
+  have hadd : ExecWithin w₂ (.op (.exactBin .add dst src tmp)) u y 1 := (Exec.op hev).within
   refine ⟨y, hu.seq hadd, hum, by simp [y], fun q hq => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
   exact (Function.update_of_ne hq.1 _ _).trans (hufr q hq.2.1 hq.2.2)
 
-private def allocSpanCore {n : ℕ} (pBase pFrontier pTmp pScratch : Fin n) (packedSpace : ℕ) :
+/-- Write-free fixed-parameter `allocSpan` core materializing the compile-time constant
+`packedSpace` via `loadWordConstCode` (AST size and step bound `spanSteps packedSpace` grow as
+`Θ(log packedSpace)`). -/
+def allocSpanCore {n : ℕ} (pBase pFrontier pTmp pScratch : Fin n) (packedSpace : ℕ) :
     Code .exact n :=
   .seq (.op (.copy pBase pFrontier)) (addConstFrom pFrontier pBase pTmp pScratch packedSpace)
 
-private theorem allocSpanCore_exec {n w₂ base packedSpace : ℕ}
+/-- Execute `allocSpanCore`, setting `pBase = base` and `pFrontier = base + packedSpace` while
+preserving memory and all registers outside `[pBase, pFrontier, pTmp, pScratch]`. -/
+theorem allocSpanCore_exec {n w₂ base packedSpace : ℕ}
     {pBase pFrontier pTmp pScratch : Fin n} (hnd : [pBase, pFrontier, pTmp, pScratch].Nodup)
     (hfit : Fits w₂ (base + packedSpace)) {x : Data n} (hfr : x.regs pFrontier = base) :
     ∃ y, ExecWithin w₂ (allocSpanCore pBase pFrontier pTmp pScratch packedSpace) x y
@@ -689,14 +717,10 @@ private theorem allocSpanCore_exec {n w₂ base packedSpace : ℕ}
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
   exact (hrest q (by simp [hq.2.1, hq.2.2.1, hq.2.2.2])).trans (Function.update_of_ne hq.1 _ _)
 
-/-- Write-free `allocSpan` reserving `packedSpace` contiguous `w₂`-bit words. -/
+/-- Write-free fixed-parameter `allocSpan` reserving the compile-time constant `packedSpace` via
+`loadWordConstCode` (AST size and `spanSteps packedSpace` scale as `Θ(log packedSpace)`). -/
 def fixedAllocSpan (r d packedSpace : ℕ) : Code .exact (multiRegs r d + r) :=
   allocSpanCore (subBaseReg r d) (subFrontierReg r d) (subSpanTmp r d) (subCurReg r d) packedSpace
-
-/-- Write-free `allocSpan` for a `SubroutineLayout` when chaining register reduction. -/
-def fixedAllocSpanPhys {r_virt k_init r_phys : ℕ} (L : SubroutineLayout r_virt k_init r_phys)
-    (packedSpace : ℕ) : Code .exact r_phys :=
-  allocSpanCore L.pBase L.pFrontier L.p0 L.p1 packedSpace
 
 /-- Execute `fixedAllocSpan`, preserving memory and all caller-facing parameter lanes. -/
 theorem fixedAllocSpan_exec {r d k_init w₂ base packedSpace : ℕ}
@@ -720,34 +744,8 @@ theorem fixedAllocSpan_exec {r d k_init w₂ base packedSpace : ℕ}
     fin_index [lane, subBaseReg, subFrontierReg, subSpanTmp, subCurReg, multiBaseReg, multiScratch,
       multiRegs, multiScratchCount]
 
-/-- Execute `fixedAllocSpanPhys` on any `SubroutineLayout` whose `initPhys` agrees with `base` if it
-aliases `L.pBase`. -/
-theorem fixedAllocSpanPhys_exec {r_virt k_init r_phys w₂ base packedSpace : ℕ}
-    (L : SubroutineLayout r_virt k_init r_phys) {params : Fin k_init → ℕ}
-    (hfit : Fits w₂ (base + packedSpace))
-    (hpar_base : ∀ j, L.initPhys j = L.pBase → params j = base)
-    {x : Data r_phys} (hfr : x.regs L.pFrontier = base)
-    (hpar : ∀ j, x.regs (L.initPhys j) = params j) :
-    ∃ x₁, ExecWithin w₂ (fixedAllocSpanPhys L packedSpace) x x₁ (spanSteps packedSpace) ∧
-      x₁.mem = x.mem ∧ x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = base + packedSpace ∧
-      ∀ j, x₁.regs (L.initPhys j) = params j := by
-  have hcl := L.clear_nodup
-  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl
-  have hnd : [L.pBase, L.pFrontier, L.p0, L.p1].Nodup := by
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or,
-      not_false_eq_true, List.nodup_nil, and_true]
-    exact ⟨⟨hcl.2.2.2.1, Ne.symm hcl.2.1.2.1, Ne.symm hcl.2.2.1.1⟩,
-      ⟨Ne.symm hcl.2.1.2.2, Ne.symm hcl.2.2.1.2⟩, hcl.2.1.1⟩
-  obtain ⟨y, hy, hm, hb, hf, hrest⟩ := allocSpanCore_exec hnd hfit hfr
-  refine ⟨y, hy, hm, hb, hf, fun j => ?_⟩
-  by_cases hjb : L.initPhys j = L.pBase
-  · rw [hjb, hb, hpar_base j hjb]
-  · refine (hrest _ ?_).trans (hpar j)
-    have hnc := L.params_not_clear j
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnc ⊢
-    exact ⟨hjb, L.params_not_frontier j, hnc.2.1, hnc.2.2⟩
-
-/-- Compute `subFrontierReg ← subBaseReg + packedSpace` without disturbing `MultiRel` or memory. -/
+/-- Compute `subFrontierReg ← subBaseReg + packedSpace` for the compile-time constant `packedSpace`
+via `loadWordConstCode` without disturbing `MultiRel` or memory. -/
 def setFrontierFromBase (r d packedSpace : ℕ) : Code .exact (multiRegs r d + r) :=
   addConstFrom (subFrontierReg r d) (subBaseReg r d) (subSpanTmp r d) (subCurReg r d) packedSpace
 
@@ -775,8 +773,9 @@ theorem setFrontierFromBase_exec {r d base S w₁ w₂ packedSpace : ℕ}
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
   refine ⟨?_, ?_, ?_⟩ <;> fin_index [subFrontierReg, subSpanTmp, subCurReg, multiScratch]
 
-/-- Register-only prefix initializing `multiWidthReg := w₁`, zeroing all logical limbs, loading
-`srcBase` and `srcBase + space` into `baseReg` and `frontierReg`, and packing `initParams`. -/
+/-- Fixed-parameter register-only prefix materializing the compile-time constants `w₁`, `srcBase`,
+and `srcBase + space` via `loadWordConstCode` (AST size and step bound scale as
+`Θ(log(space + srcBase) + log w₁)`), zeroing all logical limbs, and packing `initParams`. -/
 def fixedInitPrefix (r d k_init w₁ srcBase space : ℕ) (baseReg frontierReg : Fin r)
     (initParams : Fin k_init → Fin r) : Code .exact (multiRegs r d + r) :=
   .seq (clearCode (List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega)))) <|
@@ -801,7 +800,9 @@ theorem fixedInitPrefix_exec {B : Basis} {r d k_init base srcBase space w₁ w�
     (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) (hw₁_fit : Fits w₂ w₁) (hS_fit_w₁ : Fits w₁ (space + srcBase))
     (hfit_end : Fits w₂ (base + packedWords (space + srcBase) w₁ w₂))
     (hbf : P.baseReg ≠ P.frontierReg) (hparams_w₁ : ∀ j, Fits w₁ (params j))
-    (hcompat : InitParamsCompat P srcBase space params) {x₂ : Data (multiRegs r d + r)}
+    (hpar_base : ∀ j, P.initParams j = P.baseReg → params j = srcBase)
+    (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = srcBase + space)
+    {x₂ : Data (multiRegs r d + r)}
     (hx₂ : x₂.Bounded w₂) (hb₂ : x₂.regs (subBaseReg r d) = base)
     (hpar₂ : ∀ j, x₂.regs (lane r d (P.initParams j)) = params j)
     (hz₂ : ∀ a ∈ (Block.mk base (packedWords (space + srcBase) w₁ w₂)).footprint, x₂.mem a = 0) :
@@ -882,57 +883,15 @@ theorem fixedInitPrefix_exec {B : Basis} {r d k_init base srcBase space w₁ w�
     split_ifs with hi
     · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hi
       rw [← hj, hl₄_par j]
-      exact hcompat.2.1 j hj
+      exact hpar_base j hj
     · simp [Data.set, hbf]
   · dsimp only [updateFromLanes]
     split_ifs with hi
     · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hi
       rw [← hj, hl₄_par j]
-      exact hcompat.2.2 j hj
+      exact hpar_frontier j hj
     · simp [Data.set]
   · simp [updateFromLanes, hl₄_par j]
-
-/-- Lift a source-indexed `SubroutineLayout r_ds k_init r_phys` to the upper single-word lanes of
-`multiRegs r_ds d + r_ds`. -/
-@[expose] def liftSubroutineLayout {r_ds k_init r_phys : ℕ} (d : ℕ)
-    (L : SubroutineLayout r_ds k_init r_phys) :
-    SubroutineLayout (multiRegs r_ds d + r_ds) k_init r_phys where
-  p0 := L.p0
-  p1 := L.p1
-  pBase := L.pBase
-  pFrontier := L.pFrontier
-  pCur := L.pCur
-  initPhys := L.initPhys
-  inPairs := L.inPairs.map fun p => (p.1, lane r_ds d p.2)
-  outPairs := L.outPairs.map fun p => (lane r_ds d p.1, p.2)
-  output := L.output
-  clear_nodup := L.clear_nodup
-  params_not_clear := L.params_not_clear
-  params_not_frontier := L.params_not_frontier
-  in_src_nodup := by simpa only [List.map_map, Function.comp_def] using L.in_src_nodup
-  in_dst_nodup := by
-    simpa only [List.map_map, Function.comp_def] using
-      L.in_dst_nodup.map (Fin.natAdd_injective r_ds (multiRegs r_ds d))
-  in_ne_base p hp := by
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-    exact L.in_ne_base q hq
-  out_nodup := by simpa only [List.map_map, Function.comp_def] using L.out_nodup
-  out_ne_base p hp := by
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-    exact L.out_ne_base q hq
-
-/-- Every active source input covered by `inPairs` lies in `inPairs.map Prod.snd`. -/
-theorem laneInput_cov_map {r_ds r_phys : ℕ} {input : Fin r_ds → Bool}
-    {inPairs : List (Fin r_phys × Fin r_ds)}
-    (hin_cov : ∀ i, input i = true → ∃ p ∈ inPairs, p.2 = i) :
-    ∀ i, input i = true → i ∈ inPairs.map Prod.snd := fun i hi =>
-  let ⟨_, hp, hpe⟩ := hin_cov i hi; hpe ▸ List.mem_map_of_mem hp
-
-/-- Every source register appearing in `inPairs.map Prod.snd` is flagged as an input. -/
-theorem laneInput_only_map {r_ds r_phys : ℕ} {input : Fin r_ds → Bool}
-    {inPairs : List (Fin r_phys × Fin r_ds)} (hin_only : ∀ p ∈ inPairs, input p.2 = true) :
-    ∀ i ∈ inPairs.map Prod.snd, input i = true := fun _ hi =>
-  let ⟨p, hp, hpe⟩ := List.mem_map.mp hi; hpe ▸ hin_only p hp
 
 /-- Recover `laneArgMatch` once every lane listed in `inRegs` carries `laneEncode`. -/
 theorem laneArgMatch_of_inRegs {O : Type*} {r_ds d w₁ : ℕ} {input : Fin r_ds → Bool}
@@ -948,51 +907,61 @@ theorem laneArgMatch_of_inRegs {O : Type*} {r_ds d w₁ : ℕ} {input : Fin r_ds
   exact (show r' = fun i => if input i then encode o i else r' i from
     funext fun i => by cases hi : input i <;> simp [hi, hr', hi_eq]) ▸ henc o r'
 
-/-- Recover `laneArgMatch` when the lifted input pairs of a `SubroutineLayout` carry `laneEncode`.
+/-! ### Shared parameterized body and subroutine builders -/
+
+/-- Pack `inRegs` from caller-facing lanes, run `compile c` on `multiRegs r d + r` registers, and
+unpack `outRegs` back into caller-facing lanes. Uniform in `(w₁, w₂, srcBase, base, space)` when
+`compile` is uniform. -/
+@[expose] def wrapBidirBodyWith {B : Basis} {r : ℕ} (d : ℕ)
+    (compile : Code B r → Code .exact (multiRegs r d + r))
+    (inRegs outRegs : List (Fin r)) (c : Code B r) : Code .exact (multiRegs r d + r) :=
+  .seq (packSelectedRegs r d inRegs) (.seq (compile c) (unpackSelectedRegs r d outRegs))
+
+/-- Build the fixed-parameter `(w₁, w₂, srcBase, space)` `initSetup` body modulo `(d, compile)`.
+Materializes `w₁`, `srcBase`, `srcBase + space`, and `packedWords (space + srcBase) w₁ w₂` at
+compile time via `loadWordConstCode` (so AST size and runtime overhead scale as
+`Θ(log(space + srcBase) + log w₁)`). Uniform runtime `initSetup` lifting is tracked on `#13297`.
 -/
-theorem laneArgMatch_of_inPairs {O : Type*} {r_ds d r_phys w₁ : ℕ} {input : Fin r_ds → Bool}
-    {encode : O → Fin r_ds → ℕ} {argMatch : O → (Fin r_ds → ℕ) → Prop}
-    (henc : ∀ o (regs : Fin r_ds → ℕ), argMatch o (fun i => if input i then encode o i else regs i))
-    {inPairs : List (Fin r_phys × Fin r_ds)}
-    (hin_cov : ∀ i, input i = true → ∃ p ∈ inPairs, p.2 = i)
-    (o : O) (rv : Fin (multiRegs r_ds d + r_ds) → ℕ)
-    (hrv : ∀ p ∈ inPairs.map (fun p => (p.1, lane r_ds d p.2)),
-      rv p.2 = laneEncode r_ds d encode o p.2) :
-    laneArgMatch r_ds d w₁ input encode argMatch o rv :=
-  laneArgMatch_of_inRegs henc (laneInput_cov_map hin_cov) o rv fun _ hi =>
-    let ⟨p, hp, hpe⟩ := List.mem_map.mp hi
-    hpe ▸ hrv (p.1, lane r_ds d p.2) (List.mem_map_of_mem hp)
+@[expose] def fixedInitSetupWith {B : Basis} {r_ds k_init : ℕ} (d w₁ w₂ srcBase space : ℕ)
+    (compile : Code B r_ds → Code .exact (multiRegs r_ds d + r_ds))
+    (baseReg frontierReg : Fin r_ds) (initParams : Fin k_init → Fin r_ds)
+    (initSetup : Code B r_ds) : Code .exact (multiRegs r_ds d + r_ds) :=
+  .seq (fixedInitPrefix r_ds d k_init w₁ srcBase space baseReg frontierReg initParams)
+    (.seq (compile initSetup)
+      (setFrontierFromBase r_ds d (packedWords (space + srcBase) w₁ w₂)))
 
-/-- Lifted input pairs of a `SubroutineLayout` target only `laneInput`-enabled registers. -/
-theorem laneInput_lift_only {r_ds d r_phys : ℕ} {input : Fin r_ds → Bool}
-    {inPairs : List (Fin r_phys × Fin r_ds)} (hin_only : ∀ p ∈ inPairs, input p.2 = true) :
-    ∀ p ∈ inPairs.map (fun p => (p.1, lane r_ds d p.2)), laneInput r_ds d input p.2 = true := by
-  intro _ hp
-  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-  simpa only [laneInput_lane] using hin_only q hq
-
-/-- `laneDecode` indexed by `outPairs.map Prod.fst` depends only on the lifted output lanes. -/
-theorem laneDecode_congr_outPairs {O : Type*} {Result : O → Type*} {r_ds d r_phys : ℕ}
-    {outPairs : List (Fin r_ds × Fin r_phys)}
-    (decode : (o : O) → (Fin r_ds → ℕ) → Option (Result o)) (o : O)
-    {r₁ r₂ : Fin (multiRegs r_ds d + r_ds) → ℕ}
-    (h : ∀ p ∈ outPairs.map (fun p => (lane r_ds d p.1, p.2)), r₁ p.1 = r₂ p.1) :
-    laneDecode r_ds d (outPairs.map Prod.fst) decode o r₁ =
-      laneDecode r_ds d (outPairs.map Prod.fst) decode o r₂ := by
-  refine congrArg (decode o) (funext fun i => ?_)
-  split_ifs with hi
-  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hi
-    exact h (lane r_ds d p.1, p.2) (List.mem_map_of_mem hp)
-  · rfl
+/-- Build a fixed-parameter `(w₁, w₂, srcBase, space)` adjusted `SubroutineCode` modulo
+`(d, compile)`. Its operation `code` is uniform whenever `compile` is independent of
+`(w₁, w₂, srcBase, base, space)`, whereas `allocSpan` and `initSetup` specialize to
+`(w₁, w₂, srcBase, space)` at compile time, ignore `P.allocSpan`, and materialize
+`packedWords (space + srcBase) w₁ w₂`, `w₁`, `srcBase`, and `srcBase + space` via
+`loadWordConstCode` (AST sizes scaling as `Θ(log(space + srcBase) + log w₁)`). Uniform runtime
+`allocSpan`/`initSetup` lifting is tracked on `#13297`. -/
+@[expose] def adjustSubroutineCodeWith {B : Basis} {r_ds k_init : ℕ} (d w₁ w₂ srcBase space : ℕ)
+    (compile : Code B r_ds → Code .exact (multiRegs r_ds d + r_ds))
+    (P : SubroutineCode B r_ds k_init) (inRegs outRegs : List (Fin r_ds)) :
+    SubroutineCode .exact (multiRegs r_ds d + r_ds) k_init where
+  allocSpan := fixedAllocSpan r_ds d (packedWords (space + srcBase) w₁ w₂)
+  initSetup := fixedInitSetupWith d w₁ w₂ srcBase space compile P.baseReg P.frontierReg
+    P.initParams P.initSetup
+  code := wrapBidirBodyWith d compile inRegs outRegs P.code
+  frontierReg := subFrontierReg r_ds d
+  baseReg := subBaseReg r_ds d
+  initParams j := lane r_ds d (P.initParams j)
+  curReg := subCurReg r_ds d
+  zeroReg := subZeroReg r_ds d
+  oneReg := subOneReg r_ds d
+  incCur := .exactBin .add (subCurReg r_ds d) (subCurReg r_ds d) (subOneReg r_ds d)
+  input := laneInput r_ds d P.input
+  output := lane r_ds d P.output
 
 /-! ## §2. Deterministic body wrapper, `DynamicProgram`, and `DynamicCertificate` -/
 
 /-- Pack `inRegs` from caller-facing lanes, run `compileCode isExact C c`, and unpack `outRegs`
-back into caller-facing lanes. -/
-def wrapBidirBody (isExact : Bool) (C : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
+back into caller-facing lanes (uniform in `(w₁, w₂, srcBase, base, space)`). -/
+@[expose] def wrapBidirBody (isExact : Bool) (C : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
     (c : Code (wordBasis isExact) r) : Code .exact (bidirRegs r C) :=
-  .seq (packSelectedRegs r (3 * C) inRegs)
-    (.seq (compileCode isExact C c) (unpackSelectedRegs r (3 * C) outRegs))
+  wrapBidirBodyWith (3 * C) (compileCode isExact C) inRegs outRegs c
 
 /-- Frontier-bounded deterministic simulation of `wrapBidirBody` across both `w₁ ≤ w₂` and
 `w₂ < w₁ ≤ C * w₂` under tight frontier `base + packedWords S w₁ w₂`. -/
@@ -1079,7 +1048,7 @@ theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem b
         fun i => if i < k + 1 then srcMem i else 0 := funext fun i => by
       by_cases hik : i = k
       · subst hik; simp
-      · rw [Function.update_of_ne hik]; split_ifs <;> first | rfl | omega
+      · update_simp; split_ifs <;> first | rfl | omega
     exact ⟨hupd ▸ hp.write hw₂ hk (hsrc k hk),
       fun a => writeWord_lt_two_pow hw₂ k (srcMem k) (hb a),
       fun a ha => (writeWord_outside hw₂ _ hk _ ha).trans (hout a ha)⟩
@@ -1087,7 +1056,7 @@ theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem b
 /-- Build a canonical initial `Data (multiRegs r d + r)` representing `x₀ : Data r` on active
 prefix `[0, S)` at target base `base` and logical width `w₁`, preserving `bgMem` outside
 `[base, base + packedWords S w₁ w₂)`. -/
-@[expose] def initBidirData (r d base S w₁ w₂ : ℕ) (x₀ : Data r) (bgMem : ℕ → ℕ := fun _ => 0) :
+def initBidirData (r d base S w₁ w₂ : ℕ) (x₀ : Data r) (bgMem : ℕ → ℕ := fun _ => 0) :
     Data (multiRegs r d + r) where
   regs q :=
     if h : q.val < r * d then
@@ -1149,24 +1118,6 @@ theorem initBidirData_rep {D : StateTransitionSpec.{u, 0, 0}} {r C base S w₁ w
     hbase hw₁_fit hx₀ hbg
   ⟨h.1, x₀, hr, h.2.1⟩
 
-private theorem resultType_decode_congr {f : ResultType} {b₁ b₂ : ℕ → ℕ} {start : ℕ}
-    (h : ∀ t, start ≤ t → t < start + f.words → b₁ t = b₂ t) :
-    f.decode b₁ start = f.decode b₂ start := by
-  induction f generalizing start with
-  | nat | bool | fin _ => simp only [ResultType.decode, h start le_rfl (by simp [ResultType.words])]
-  | unit => rfl
-  | option a ih =>
-    have h0 : b₁ start = b₂ start := h start le_rfl (by simp [ResultType.words])
-    have ha := ih (start := start + 1) fun t h1 h2 =>
-      h t (by omega) (by simp only [ResultType.words]; omega)
-    simp only [ResultType.decode, h0, ha]
-  | prod a b iha ihb =>
-    have ha := iha (start := start) fun t h1 h2 =>
-      h t h1 (by simp only [ResultType.words]; omega)
-    have hb := ihb (start := start + a.words) fun t h1 h2 =>
-      h t (by omega) (by simp only [ResultType.words]; omega)
-    simp only [ResultType.decode, ha, hb]
-
 section DynamicCert
 
 variable {D : StateTransitionSpec.{u, 0, 0}} {r C base S w₁ w₂ : ℕ} {P : DynamicProgram D r}
@@ -1183,7 +1134,8 @@ variable {D : StateTransitionSpec.{u, 0, 0}} {r C base S w₁ w₂ : ℕ} {P : D
 
 include cert inRegs outRegs hw₂ hC hfit hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂ haccess
 
-private theorem dynamicStep_exec
+/-- Tight frontier-bounded single-step execution theorem backing `adjustDynamicCertificate`. -/
+theorem adjustDynamicCertificate_step_execBounded
     {s : D.State} {z : Data (bidirRegs r C)} {x y : Data r} {n : ℕ} (o : D.Op)
     (hzb : z.Bounded w₂) (hx : cert.rep s x)
     (hrel : MultiRel r (3 * C) base S w₁ w₂ x (z.comap (Fin.castAdd r))) (hv : D.valid s o)
@@ -1196,29 +1148,19 @@ private theorem dynamicStep_exec
       P'.decode o z'.regs = some a ∧ z'.Bounded w₂ ∧
       MultiRel r (3 * C) base S w₁ w₂ y (z'.comap (Fin.castAdd r)) := by
   let P' := dynamicProgramToStandard (adjustDynamicProgram false C P inRegs outRegs)
-  have hpb : (P'.prepare o z).Bounded w₂ := P'.prepare_bounded hzb fun _ hq =>
-    laneEncode_fit (hin_fit_w₂ o hv) hq
-  have hprel : MultiRel r (3 * C) base S w₁ w₂ x ((P'.prepare o z).comap (Fin.castAdd r)) :=
-    multiRel_frame_ge hrel (hpb.comap _)
-      (fun j _ => P'.prepare_regs_of_not_input (laneInput_castAdd r (3 * C) P.input j) o z) rfl
-  have hprep_eq : updateFromLanes r (3 * C) inRegs (P'.prepare o z).regs x = P.prepare o x := by
-    rw [updateFromLanes_eq_prepare hin_cov hin_only]
-    ext j
-    · cases hj : P.input j <;>
-        simp [DynamicProgram.prepare, P', dynamicProgramToStandard, adjustDynamicProgram, hj]
-    · rfl
+  obtain ⟨hpb, hprel, hprep_eq⟩ := prepare_lane_spec hin_cov hin_only o hzb hrel (hin_fit_w₂ o hv)
   obtain ⟨z', ⟨n', hn', hrun⟩, hz'b, hz'rel, hz'out, _⟩ :=
     wrapBidirBody_execBounded (isExact := false)
     hw₂ hC hfit inRegs outRegs hpb hprel
     (fun i hi => by
       have hp := hin_only i hi
-      simpa [DynamicProgram.prepare, P', dynamicProgramToStandard, adjustDynamicProgram, hp] using
-        cert.arguments_fit o hv i hp)
-    (hprep_eq ▸ haccess o hx hv hex)
+      simpa [DynamicProgram.prepare, Data.prepare, P', dynamicProgramToStandard,
+        adjustDynamicProgram, hp] using cert.arguments_fit o hv i hp)
+    (by rw [hprep_eq]; exact haccess o hx hv hex)
   have hfit_y := hout_fit_w₂ o hx hv hex
   refine ⟨z', n', hn', hrun.mapSimulates .exactStandard, ?_, hz'b, hz'rel⟩
   have hcongr : (P.resultType o).decode (z'.regs ∘ P'.resultBank) 0 =
-      (P.resultType o).decode (y.regs ∘ P.resultBank) 0 := resultType_decode_congr fun t _ ht => by
+      (P.resultType o).decode (y.regs ∘ P.resultBank) 0 := ResultType.decode_congr fun t _ ht => by
     have hm := hout_cov o t (by omega)
     simpa [P', dynamicProgramToStandard, adjustDynamicProgram, hz'out _ hm] using
       Nat.min_eq_left (Nat.le_sub_one_of_lt (hfit_y _ hm))
@@ -1238,8 +1180,9 @@ bound `haccess` and `Fits w₂` bounds on single-word lane inputs and outputs. -
   execute o hr hv := by
     obtain ⟨hzb, x, hx, hrel⟩ := hr
     obtain ⟨y, s', a, n, hex, hstep, hdec, hrep'⟩ := cert.execute o hx hv
-    obtain ⟨z', n', _, hrun, hdec', hz'b, hz'rel⟩ := dynamicStep_exec cert inRegs outRegs hw₂ hC
-      hfit hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂ haccess o hzb hx hrel hv hex hdec
+    obtain ⟨z', n', _, hrun, hdec', hz'b, hz'rel⟩ :=
+      adjustDynamicCertificate_step_execBounded cert inRegs outRegs hw₂ hC hfit hin_cov hin_only
+        hin_fit_w₂ hout_cov hout_fit_w₂ haccess o hzb hx hrel hv hex hdec
     exact ⟨z', s', a, n', hrun.toExec, hstep, hdec', hz'b, y, hrep', hz'rel⟩
 
 section Bounds
@@ -1268,8 +1211,9 @@ theorem adjustDynamicCertificate_amortized
     obtain ⟨ts, hts⟩ := hex.exists_trace
     obtain ⟨s', hstep, hrep', hpot⟩ := A.step hx hv (trace := ⟨n + 1, ts⟩)
       ⟨P.prepare_bounded (cert.bounded hx) (cert.arguments_fit o hv), n, hts, hdec, rfl⟩
-    obtain ⟨z₀, n', hn', hrun, hdec', hz'b, hz'rel⟩ := dynamicStep_exec cert inRegs outRegs hw₂ hC
-      hfit hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂ haccess o hzb hx hrel hv hex hdec
+    obtain ⟨z₀, n', hn', hrun, hdec', hz'b, hz'rel⟩ :=
+      adjustDynamicCertificate_step_execBounded cert inRegs outRegs hw₂ hC hfit hin_cov hin_only
+        hin_fit_w₂ hout_cov hout_fit_w₂ haccess o hzb hx hrel hv hex hdec
     obtain ⟨rfl, hinst⟩ := he.eq_of_exec hrun.toExec
     obtain ⟨_, _, _, ha_tr, _⟩ := he
     obtain rfl : a = a₀ := Option.some.inj (ha_tr.symm.trans hdec')
@@ -1306,78 +1250,36 @@ theorem adjustDynamicCertificate_bound
 
 end Bounds
 
-/-- Compose bidirectional word-size adjustment with `RegisterReduce.reduceDynamicCertificate`,
-requiring the same `ExecBoundedExact w₁ S` access bound `haccess` and `Fits w₂` lane bounds
-(`2 ≤ w₂`, `w₁ ≤ C * w₂`, with `Fits w₂ w₁` needed to initialize `bidirDynamicRep`), yielding
-`physRegs inRegs.length outRegs.length = max 3 (1 + max k_in k_out)` physical registers with a
-single persistent register `physBase`. -/
-abbrev adjustAndReduceDynamicCertificate (subWidth : Bool)
-    (hlay : FitsLayout (bidirRegs r C) (targetWidth subWidth w₂) base 1 (bidirRegs r C + 1)
-      (base + packedWords S w₁ w₂)) :=
-  reduceDynamicCertificate
-    (adjustDynamicCertificate cert inRegs outRegs hw₂ hC hfit hin_cov hin_only hin_fit_w₂
-      hout_cov hout_fit_w₂ haccess)
-    subWidth (inRegs.map (lane r (3 * C))) (outRegs.map (lane r (3 * C)))
-    (fun q hq => by
-      dsimp only [adjustDynamicCertificate, dynamicProgramToStandard, adjustDynamicProgram,
-        laneInput] at hq
-      split_ifs at hq with h
-      · exact List.mem_map.mpr ⟨⟨q.val - multiRegs r (3 * C), by omega⟩, hin_cov _ hq,
-          Fin.ext (by dsimp [lane]; omega)⟩)
-    (fun q hq => by
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hq
-      simpa [dynamicProgramToStandard, adjustDynamicProgram] using hin_only i hi)
-    (fun o t ht => List.mem_map.mpr ⟨P.resultBank t, hout_cov o t ht, rfl⟩)
-    hlay
-    (fun {s z} o {z' n'} hr hv hex' => by
-      obtain ⟨hzb, x, hx, hrel⟩ := hr
-      obtain ⟨y, _, _, n, hex, _, hdec, _⟩ := cert.execute o hx hv
-      obtain ⟨z₀, n₀, _, hrun, _, _, _⟩ := dynamicStep_exec cert inRegs outRegs hw₂ hC hfit hin_cov
-        hin_only hin_fit_w₂ hout_cov hout_fit_w₂ haccess o hzb hx hrel hv hex hdec
-      obtain ⟨rfl, rfl⟩ := hex'.unique hrun.toExec
-      exact hrun)
-
 end DynamicCert
 
-/-! ## §3. Fixed-memory deterministic `SubroutineCode` and `StateTransitionImpl` -/
+/-! ## §3. Fixed-parameter deterministic `SubroutineCode` and `StateTransitionImpl` -/
 
-/-- Build the compiled `initSetup` body for a fixed-memory deterministic adjusted subroutine. -/
-def fixedInitSetup (isExact : Bool) (C w₁ w₂ srcBase space : ℕ) {r_ds k_init : ℕ}
-    (baseReg frontierReg : Fin r_ds) (initParams : Fin k_init → Fin r_ds)
-    (initSetup : Code (wordBasis isExact) r_ds) : Code .exact (bidirRegs r_ds C) :=
-  .seq (fixedInitPrefix r_ds (3 * C) k_init w₁ srcBase space baseReg frontierReg initParams)
-    (.seq (compileCode isExact C initSetup)
-      (setFrontierFromBase r_ds (3 * C) (packedWords (space + srcBase) w₁ w₂)))
-
-/-- Compile a fixed-memory `SubroutineCode (wordBasis isExact) r_ds k_init` onto `bidirRegs r_ds C`
-registers over `Basis.exact`, packing `[0, space + srcBase)` tightly into
-`packedWords (space + srcBase) w₁ w₂` words and initializing `w₁` once inside `initSetup`. -/
+/-- Fixed-parameter `(w₁, w₂, srcBase, space)` deterministic wrapper compiling
+`P : SubroutineCode (wordBasis isExact) r_ds k_init` onto `bidirRegs r_ds C` registers over
+`Basis.exact`, packing `[0, space + srcBase)` tightly into `packedWords (space + srcBase) w₁ w₂`
+words. Its operation `code` is uniform (independent of `(w₁, w₂, srcBase, base, space)`), whereas
+`allocSpan` and `initSetup` take `(w₁, w₂, srcBase, space)` at compile time, ignore `P.allocSpan`,
+and materialize `packedWords (space + srcBase) w₁ w₂`, `w₁`, `srcBase`, and `srcBase + space` via
+`loadWordConstCode` (so `allocSpan` and `initSetup` AST sizes and `spanTime`/`setupTime` scale as
+`Θ(log(space + srcBase) + log w₁)`). Uniform runtime `allocSpan`/`initSetup` lifting is tracked on
+`#13297`. -/
 @[expose] def adjustSubroutineCode (isExact : Bool) (C w₁ w₂ srcBase space : ℕ) {r_ds k_init : ℕ}
     (P : SubroutineCode (wordBasis isExact) r_ds k_init) (inRegs outRegs : List (Fin r_ds)) :
-    SubroutineCode .exact (bidirRegs r_ds C) k_init where
-  allocSpan := fixedAllocSpan r_ds (3 * C) (packedWords (space + srcBase) w₁ w₂)
-  initSetup := fixedInitSetup isExact C w₁ w₂ srcBase space P.baseReg P.frontierReg P.initParams
-    P.initSetup
-  code := wrapBidirBody isExact C inRegs outRegs P.code
-  frontierReg := subFrontierReg r_ds (3 * C)
-  baseReg := subBaseReg r_ds (3 * C)
-  initParams j := lane r_ds (3 * C) (P.initParams j)
-  curReg := subCurReg r_ds (3 * C)
-  zeroReg := subZeroReg r_ds (3 * C)
-  oneReg := subOneReg r_ds (3 * C)
-  incCur := addOp exactAdditiveSimExact (subCurReg r_ds (3 * C)) (subCurReg r_ds (3 * C))
-    (subOneReg r_ds (3 * C))
-  input := laneInput r_ds (3 * C) P.input
-  output := lane r_ds (3 * C) P.output
+    SubroutineCode .exact (bidirRegs r_ds C) k_init :=
+  adjustSubroutineCodeWith (3 * C) w₁ w₂ srcBase space (compileCode isExact C) P inRegs outRegs
 
-private theorem detSub_setup_execBounded {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
+/-- Tight frontier-bounded setup execution theorem backing `adjustStateTransition`. -/
+theorem adjustStateTransition_setup_execBounded {isExact : Bool}
+    {C r_ds k_init base srcBase w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : StateTransitionImpl P D w₁ srcBase params s₀)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁)
     (hS_fit_w₁ : Fits w₁ (cert.space + srcBase))
     (hfit_end : Fits w₂ (base + packedWords (cert.space + srcBase) w₁ w₂))
-    (hparams_w₁ : ∀ j, Fits w₁ (params j)) (hcompat : InitParamsCompat P srcBase cert.space params)
+    (hparams_w₁ : ∀ j, Fits w₁ (params j))
+    (hpar_base : ∀ j, P.initParams j = P.baseReg → params j = srcBase)
+    (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = srcBase + cert.space)
     (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w₁ → x₁.regs P.baseReg = srcBase →
       x₁.regs P.frontierReg = srcBase + cert.space → (∀ j, x₁.regs (P.initParams j) = params j) →
       (∀ a ∈ (Block.mk srcBase cert.space).footprint, x₁.mem a = 0) →
@@ -1400,9 +1302,13 @@ private theorem detSub_setup_execBounded {isExact : Bool} {C r_ds k_init base sr
   let S := cert.space + srcBase
   let L := base + packedWords S w₁ w₂
   have hcap := two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)
+  have hbf : P.baseReg ≠ P.frontierReg := by
+    have hcl := cert.clear_nodup
+    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl
+    exact hcl.2.2.2.1
   obtain ⟨u, xV, hpre, hub, hum, hru, hxVb, hxVb_r, hxVf_r, hxVp_r, hxVm⟩ :=
-    fixedInitPrefix_exec P hw₂ hcap hw₁_fit hS_fit_w₁ hfit_end
-      (base_ne_frontier_of_clear_nodup cert.clear_nodup) hparams_w₁ hcompat hx₂ hb₂ hpar₂ hz₂
+    fixedInitPrefix_exec P hw₂ hcap hw₁_fit hS_fit_w₁ hfit_end hbf hparams_w₁ hpar_base
+      hpar_frontier hx₂ hb₂ hpar₂ hz₂
   have hxVz : ∀ a ∈ (Block.mk srcBase cert.space).footprint, xV.mem a = 0 :=
     fun _ _ => congrFun hxVm _
   obtain ⟨y, ⟨ns, hns, hse⟩, _, hy_rep, hy_pot, hmod_s⟩ :=
@@ -1429,7 +1335,9 @@ private theorem detSub_setup_execBounded {isExact : Bool} {C r_ds k_init base sr
       (fun a ha => (congrFun hzm a).trans ((hmv a ha).trans (congrFun hum a)))
       (fun a ha => hex.mem_eq_of_ge ha)⟩
 
-private theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
+/-- Tight frontier-bounded single-step execution theorem backing `adjustStateTransition`. -/
+theorem adjustStateTransition_step_execBounded {isExact : Bool}
+    {C r_ds k_init base srcBase w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : StateTransitionImpl P D w₁ srcBase params s₀)
@@ -1462,13 +1370,8 @@ private theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base src
   let src := fixedDecode r_ds (3 * C) base S w₁ w₂ z
   let xIn := updateFromLanes r_ds (3 * C) inRegs z.regs src
   have hfit_in := laneArgMatch_fits harg (cert.arguments_fit o hv) hin_only
-  have hxIn_reg : ∀ i, P.input i = false → xIn.regs i = src.regs i := fun i hi =>
-    updateFromLanes_of_not_mem fun hm => by simpa [hi] using hin_only i hm
-  have hxIn_bdd : xIn.Bounded w₁ := ⟨fun i => by
-    dsimp only [xIn, updateFromLanes]
-    split_ifs with hi
-    · exact hfit_in i hi
-    · exact (cert.bounded hr.2.2).1 i, (cert.bounded hr.2.2).2⟩
+  obtain ⟨hxIn_reg, hxIn_bdd⟩ :=
+    updateFromLanes_frame_bounded hin_only hfit_in (cert.bounded hr.2.2)
   have hxIn_rep := cert.rep_supported hxIn_reg (fun _ _ => rfl) hxIn_bdd hr.2.2
   have hxIn_pot := cert.potential_supported hxIn_reg (fun _ _ => rfl) hr.2.2
   have hxIn_arg := laneArgMatch_update harg hin_cov src
@@ -1477,19 +1380,25 @@ private theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base src
     hfit_end inRegs outRegs hr.1 hr.2.1 hfit_in (hstep_acc o hxIn_rep hv hxIn_arg hex)
   have hdec_y : fixedDecode r_ds (3 * C) base S w₁ w₂ z' = y := fixedDecode_eq hz'rel fun k hk =>
     (hmod k (by simp only [Block.mem_footprint, Block.Owns]; omega)).trans
-      (by simp [xIn, updateFromLanes, src, fixedDecode, show ¬k < S by omega])
+      (by simp [updateFromLanes, fixedDecode, show ¬k < cert.space + srcBase by omega])
   refine ⟨z', s', a, n', hrun, hstep,
     (laneDecode_eq hout_cov hz'out (hout_fit_w₂ o hxIn_rep hv hxIn_arg hex)).trans hdec,
     ⟨hz'b, hdec_y ▸ hz'rel, hdec_y ▸ hrep'⟩, hmod', ?_⟩
   rw [hdec_y, ← hxIn_pot]
   nlinarith [one_le_detStepFactor C w₁ w₂ (maxConstBits P.code)]
 
-/-- Lift a fixed-memory deterministic `StateTransitionImpl` bidirectionally from `w₁` to `w₂`
-(`2 ≤ w₂`, `w₁ ≤ C * w₂`, `Fits w₂ w₁`) over `Basis.exact`, with tight packed capacity
-`packedWords (cert.space + srcBase) w₁ w₂` (definitionally `packedWords cert.space w₁ w₂` when
-`srcBase = 0`), given caller-supplied `ExecBoundedExact w₁ (cert.space + srcBase)` access bounds
-`hsetup_acc` and `hstep_acc` and `Fits w₂` bounds on single-word lane inputs and outputs. Use
-`.toStandard` to lift to `Basis.standard`. -/
+/-- Fixed-parameter `(w₁, w₂, srcBase, cert.space)` deterministic wrapper lifting a
+`StateTransitionImpl` bidirectionally from `w₁` to `w₂` (`2 ≤ w₂`, `w₁ ≤ C * w₂`, `Fits w₂ w₁`)
+over `Basis.exact`, with tight packed capacity `packedWords (cert.space + srcBase) w₁ w₂`
+(definitionally `packedWords cert.space w₁ w₂` when `srcBase = 0`), given caller-supplied
+`ExecBoundedExact w₁ (cert.space + srcBase)` access bounds `hsetup_acc` and `hstep_acc` and
+`Fits w₂` bounds on single-word lane inputs and outputs. Its operation `code` is uniform
+(independent of `(w₁, w₂, srcBase, base, cert.space)`), whereas `allocSpan` and `initSetup` take
+`(w₁, w₂, srcBase, cert.space)` at compile time, ignore `P.allocSpan`, and materialize
+`packedWords (cert.space + srcBase) w₁ w₂`, `w₁`, `srcBase`, and `srcBase + cert.space` via
+`loadWordConstCode` (so their AST sizes and `spanTime`/`setupTime` scale as
+`Θ(log(cert.space + srcBase) + log w₁)`). Uniform runtime `allocSpan`/`initSetup` lifting is
+tracked on `#13297`. Use `.toStandard` to lift to `Basis.standard`. -/
 @[expose] def adjustStateTransition {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -1497,7 +1406,9 @@ private theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base src
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁)
     (hS_fit_w₁ : Fits w₁ (cert.space + srcBase))
     (hfit_end : Fits w₂ (base + packedWords (cert.space + srcBase) w₁ w₂))
-    (hparams_w₁ : ∀ j, Fits w₁ (params j)) (hcompat : InitParamsCompat P srcBase cert.space params)
+    (hparams_w₁ : ∀ j, Fits w₁ (params j))
+    (hpar_base : ∀ j, P.initParams j = P.baseReg → params j = srcBase)
+    (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = srcBase + cert.space)
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ i ∈ inRegs, P.input i = true)
     (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (cert.encode o i))
@@ -1539,80 +1450,15 @@ private theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base src
   incCur_eval := subIncCur_eval
   span_exec _ hfr hpar := fixedAllocSpan_exec P.initParams hfit_end hfr hpar
   setup_exec hx₂ hb₂ _ hpar₂ hz₂ := by
-    obtain ⟨zOut, he, hfr, hrep, hpot, hmod⟩ := detSub_setup_execBounded cert inRegs outRegs hw₂ hC
-      hw₁_fit hS_fit_w₁ hfit_end hparams_w₁ hcompat hsetup_acc hx₂ hb₂ hpar₂ hz₂
+    obtain ⟨zOut, he, hfr, hrep, hpot, hmod⟩ := adjustStateTransition_setup_execBounded cert inRegs
+      outRegs hw₂ hC hw₁_fit hS_fit_w₁ hfit_end hparams_w₁ hpar_base hpar_frontier hsetup_acc hx₂
+      hb₂ hpar₂ hz₂
     exact ⟨zOut, he.toExecWithin, hfr, hrep, hpot, hmod⟩
   step_exec o hr hv harg := by
-    obtain ⟨z', s', a, n', he, hstep, hdec, hrep, hmod, hpot⟩ := detSub_step_execBounded cert inRegs
-      outRegs hw₂ hC hfit_end.le hin_cov hin_only hout_cov hout_fit_w₂ hstep_acc o hr hv harg
+    obtain ⟨z', s', a, n', he, hstep, hdec, hrep, hmod, hpot⟩ :=
+      adjustStateTransition_step_execBounded cert inRegs outRegs hw₂ hC hfit_end.le hin_cov hin_only
+        hout_cov hout_fit_w₂ hstep_acc o hr hv harg
     exact ⟨z', s', a, n', he.toExec, hstep, hdec, hrep, hmod, hpot⟩
-
-/-- Compose bidirectional word-size adjustment with `RegisterReduce.reduceStateTransitionBlock` on a
-source-indexed `SubroutineLayout r_ds k_init r_phys` (`2 ≤ w₂`, `w₁ ≤ C * w₂`, `Fits w₂ w₁`,
-requiring the same `ExecBoundedExact w₁ (cert.space + srcBase)` access bounds and `Fits w₂` lane
-bounds as `adjustStateTransition`), collapsing persistent register state to the single register
-`L.pBase` at target capacity
-`packedWords (cert.space + srcBase) w₁ w₂ + (bidirRegs r_ds C + 1)`. -/
-abbrev adjustAndReduceStateTransition {isExact : Bool}
-    {C r_ds k_init r_phys base srcBase w₁ w₂ : ℕ}
-    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    (cert : StateTransitionImpl P D w₁ srcBase params s₀)
-    (L : SubroutineLayout r_ds k_init r_phys) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hw₁_fit : Fits w₂ w₁) (hS_fit_w₁ : Fits w₁ (cert.space + srcBase))
-    (hfit_total : Fits w₂ (base + (packedWords (cert.space + srcBase) w₁ w₂ +
-      (bidirRegs r_ds C + 1))))
-    (hparams_w₁ : ∀ j, Fits w₁ (params j))
-    (hpar_base : ∀ j, L.initPhys j = L.pBase → params j = base)
-    (hcompat : InitParamsCompat P srcBase cert.space params)
-    (hin_cov : ∀ i, P.input i = true → ∃ p ∈ L.inPairs, p.2 = i)
-    (hin_only : ∀ p ∈ L.inPairs, P.input p.2 = true)
-    (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (cert.encode o i))
-    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ p ∈ L.outPairs, r₁ p.1 = r₂ p.1) →
-      cert.decode o r₁ = cert.decode o r₂)
-    (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o → cert.argMatch o x.regs →
-      Exec w₁ P.code x y n → ∀ p ∈ L.outPairs, Fits w₂ (y.regs p.1))
-    (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w₁ → x₁.regs P.baseReg = srcBase →
-      x₁.regs P.frontierReg = srcBase + cert.space → (∀ j, x₁.regs (P.initParams j) = params j) →
-      (∀ a ∈ (Block.mk srcBase cert.space).footprint, x₁.mem a = 0) →
-      Exec w₁ P.initSetup x₁ y n → ExecBoundedExact w₁ (cert.space + srcBase) P.initSetup x₁ y n)
-    (hstep_acc : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o → cert.argMatch o x.regs →
-      Exec w₁ P.code x y n → ExecBoundedExact w₁ (cert.space + srcBase) P.code x y n) :=
-  let inRegs := L.inPairs.map Prod.snd
-  let outRegs := L.outPairs.map Prod.fst
-  let packed := packedWords (cert.space + srcBase) w₁ w₂
-  let hfit_end : Fits w₂ (base + packed) := by fits
-  let hin_cov' := laneInput_cov_map hin_cov
-  let hin_only' := laneInput_only_map hin_only
-  let hout_cov' : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
-      cert.decode o r₁ = cert.decode o r₂ := fun o _ _ h =>
-    hout_cov o _ _ fun p hp => h p.1 (List.mem_map_of_mem hp)
-  let hout_fit' : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o → cert.argMatch o x.regs →
-      Exec w₁ P.code x y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i) :=
-    fun {_ _} o {_ _} hr hv ha he _ hi =>
-      let ⟨p, hp, hpe⟩ := List.mem_map.mp hi
-      hpe ▸ hout_fit_w₂ o hr hv ha he p hp
-  reduceStateTransitionBlock exactAdditiveSimExact arity_le_two_exact
-    (adjustStateTransition cert inRegs outRegs hw₂ hC hw₁_fit hS_fit_w₁ hfit_end hparams_w₁ hcompat
-      hin_cov' hin_only' hin_fit_w₂ hout_cov' hout_fit' hsetup_acc hstep_acc)
-    (liftSubroutineLayout (3 * C) L) (fixedAllocSpanPhys (liftSubroutineLayout (3 * C) L) packed)
-    (laneArgMatch_of_inPairs cert.encode_matches hin_cov)
-    (laneInput_lift_only hin_only)
-    (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
-    (subInitParamsCompat hcompat rfl rfl rfl)
-    hfit_total
-    (fun _ hfr hpar => fixedAllocSpanPhys_exec (liftSubroutineLayout (3 * C) L) hfit_end hpar_base
-      hfr hpar)
-    (fun hx₂ hb₂ _ hpar₂ hz₂ hex => by
-      obtain ⟨_, ⟨_, _, hrun⟩, _, _, _, _⟩ := detSub_setup_execBounded cert inRegs outRegs hw₂ hC
-        hw₁_fit hS_fit_w₁ hfit_end hparams_w₁ hcompat hsetup_acc hx₂ hb₂ hpar₂ hz₂
-      obtain ⟨rfl, rfl⟩ := hex.unique hrun.toExec
-      exact hrun)
-    (fun {_ _} o {_ _} hr hv harg hex => by
-      obtain ⟨_, _, _, _, hrun, _, _, _, _, _⟩ := detSub_step_execBounded cert inRegs outRegs hw₂ hC
-        hfit_end.le hin_cov' hin_only' hout_cov' hout_fit' hstep_acc o hr hv harg
-      obtain ⟨rfl, rfl⟩ := hex.unique hrun.toExec
-      exact hrun)
 
 end Cslib.DataStructure.WordRAM.WordSize
 

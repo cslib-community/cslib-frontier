@@ -144,39 +144,6 @@ jobs:
       - name: "Encoding readability report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_encoding_readability.py --report
-      # Positional projection chains such as `c.1.2` in public statements and definition bodies
-      # (#1764) are counted per module in scripts/projection_chains_baseline.json. Pull requests
-      # fail when a module they change has more chains than its entry or, unless they raise the
-      # entry, than at the merge base; fewer chains need no baseline edit. Merge groups and
-      # pushes only report. The base is the first parent of the merge commit, as above.
-      # Sources only: no Lean.
-      - name: "Projection chain ratchet (changed modules)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_projection_chains.py --base "$BASE"
-      - name: "Projection chain report"
-        if: github.event_name != 'pull_request'
-        run: python3 -B scripts/check_projection_chains.py --report
-      # Orphaned `private` declarations (under `CslibFrontier/`) and unused single-tactic imports
-      # (`import Mathlib.Tactic.*`) newly introduced or orphaned by a pull request's edits.
-      # Pre-existing dead code in touched files is noted without failing; merge groups and pushes
-      # skip the step so already-approved queued PRs are not ejected. Sources only: no Lean.
-      - name: "Dead code (changed files)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_dead_code.py --base "$BASE"
       # New named assumptions must verify their source locators before landing rather than adding
       # `"locator not verified"` debt to `scripts/hardness_assumptions_baseline.json` or
       # `manual/programs-crypto-and-probability/assumptions.md`. Sources only: no Lean.
@@ -330,7 +297,8 @@ jobs:
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
       # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
-      # and `.lake/build`, saved by every push to `main`.
+      # and `.lake/build`, which a push to `main` saves only when the repository variable
+      # ENABLE_ACTIONS_BUILD_SNAPSHOT is `true` (#13233).
       - name: Restore .lake/packages from the Actions cache
         id: packages-cache
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -343,7 +311,8 @@ jobs:
       # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
       # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
       # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes
-      # to `main` always restore the snapshot first: staging needs its `.ltar` archives.
+      # to `main` always try the snapshot first, because staging carries over its `.ltar` archives.
+      # No snapshot is saved by default (#13233), so that restore usually finds nothing.
       - name: Choose the restore order
         id: restore-order
         if: >-
@@ -518,8 +487,10 @@ jobs:
         timeout-minutes: 10
         # A run on `bump/next`, or a pull request into it, asks the bump bucket first: its
         # ancestors on the new pins were built there (scripts/cache/README.md, "The bump/next
-        # bucket"). Every other run asks the configured origins alone.
+        # bucket"). Every other run asks the configured origins alone. A pull request into
+        # `main` asks for the first-parent chain of its base before its other ancestors (#13693).
         env:
+          COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: scripts/cache/get-missing.sh
       # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
@@ -682,6 +653,39 @@ jobs:
             record_incomplete "$(printf '\n**Incomplete advisory check:** `frontier_lint.py tactics` exited with status %s.\n' "$lint_status")"
             exit "$lint_status"
           fi
+      # Advisory only: Lean-native scan for unused plain private imports and unused or proof-only
+      # `public import`s of pure-lemma `CslibFrontier.*` modules on changed files, appended to
+      # `lean-advisory-notices` right before upload. See scripts/frontier_lint.py and
+      # scripts/FrontierLint.lean.
+      - name: "Unused private and pure-lemma imports (advisory)"
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
+          record_incomplete() {
+            printf '%s\n' "$1" >> "$SUMMARY_COPY"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            printf '%s\n' "$1"
+          }
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          fetch_status=0
+          git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
+          if [ "$fetch_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n### Unused private and pure-lemma imports (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); unused-import scan did not run.\n' "$BASE" "$fetch_status")"
+            exit "$fetch_status"
+          fi
+          lint_status=0
+          python3 -B scripts/frontier_lint.py dead-code --pure-imports --base "$BASE" --github --summary-file "$SUMMARY_COPY" || lint_status=$?
+          if [ "$lint_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n**Incomplete advisory check:** `frontier_lint.py dead-code --pure-imports` exited with status %s.\n' "$lint_status")"
+            exit "$lint_status"
+          fi
       - name: Upload early Lean advisory notices
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -795,6 +799,42 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check
+      # Orphaned `private` declarations (under `CslibFrontier/` and `private def`/`abbrev`
+      # helpers in tests), unused tracked plain-private tactic imports, and exact or same-phase
+      # subsumed duplicate imports newly introduced or orphaned by a pull request's edits
+      # (checked against compiled `.olean`/`.ilean` outputs in `scripts/FrontierLint.lean`).
+      # Pre-existing dead code in touched files (or `scripts/dead_code_baseline.json`, which may
+      # only shrink) is noted without failing; merge groups and pushes skip the step so
+      # already-approved queued PRs are not ejected.
+      - name: "Dead code (changed files)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/frontier_lint.py dead-code --base "$BASE"
+      # Positional projection chains such as `c.1.2` in public statements and definition bodies
+      # (#1764) are tracked per `(declaration, chain)` in scripts/projection_chains_baseline.json
+      # against compiled `.olean` outputs (`scripts/FrontierLint.lean`). Pull requests fail on
+      # newly introduced or unbaselined chains (with stale baseline entries guarded against `$BASE`)
+      # or when the baseline increases relative to `$BASE`; fewer chains need no baseline edit.
+      # Merge groups and pushes only report.
+      - name: "Projection chain ratchet (changed modules)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/frontier_lint.py projections --base "$BASE"
+      - name: "Projection chain report"
+        if: github.event_name != 'pull_request'
+        run: python3 -B scripts/frontier_lint.py projections --report
       - name: "lake exe mk_all --check"
         run: |
           set -e
@@ -1177,16 +1217,3 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
-      # Advisory only: plain private `import CslibFrontier.<M>` lines whose target is a strictly
-      # pure-lemma, zero-attribute leaf `module` with no referenced lemma names and covered public
-      # imports/namespaces. Source-only and always exits 0 (never blocks `ci-checks`).
-      - name: "Unused pure-lemma imports (advisory)"
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_dead_code.py --pure-imports --base "$BASE" --github

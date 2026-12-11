@@ -24,7 +24,8 @@ Kernel-checked (zero `native_decide`) witnesses and counterexamples:
    (`δFive`), plus empty/singleton terminal edge cases.
 3. Graph KMB on `K_{1,3}` and heavy-edge triangle detour; non-terminal leaf pruning (`4 → 2`) and
    tight `2 (1 - 1/ℓ)` leaf bound on a 3-terminal path.
-4. Vertex Cover → Unit-Weight Steiner Tree reduction on `K₃` (`OPT = 5`, YES `k = 2`, NO `k = 1`).
+4. Vertex Cover → Unit-Weight Steiner Tree reduction on `K₃` (`OPT = 5`, YES `k = 2`, NO `k = 1`),
+   plus disconnected-graph `ℕ∞` boundary witnesses (`metricCompletion` and `graphSteinerOpt`).
 -/
 
 set_option linter.privateModule false
@@ -306,15 +307,25 @@ example {R : List (VCVertex (⊤ : SimpleGraph (Fin 3)))}
   exact le_antisymm hle5 (hsum ▸ by exact_mod_cast hge5)
 
 /-- Disconnected-graph boundary witnesses (#12393): on an isolated vertex `2` in a 3-vertex graph
-with a single weight-`5` edge `0 - 1`, `metricCompletion` evaluates to `⊤` for unreachable pairs
-(preserving the triangle inequality `5 ≤ ⊤ + ⊤`) and `graphSteinerOpt` evaluates to `⊤` on an
-infeasible disconnected terminal pair rather than returning `0`. -/
+with a single weight-`5` edge `0 - 1`, `metricCompletion` evaluates to `5` on `(0, 1)` and `⊤` for
+unreachable pairs (preserving the triangle inequality `5 ≤ ⊤ + ⊤`) and `graphSteinerOpt` evaluates
+to `⊤` on an infeasible disconnected terminal pair rather than returning `0`. -/
 example :
     let G : SimpleGraph (Fin 3) := fromEdgeSet {s((0 : Fin 3), (1 : Fin 3))}
+    metricCompletion (fun _ => 5) G 0 1 = 5 ∧
     metricCompletion (fun _ => 5) G 0 2 = ⊤ ∧
     metricCompletion (fun _ => 5) G 2 1 = ⊤ ∧
     graphSteinerOpt (fun _ => 1) (⊥ : SimpleGraph (Fin 2)) [0, 1] = ⊤ := by
   intro G
+  have h01 : metricCompletion (fun _ => 5) G 0 1 = 5 := by
+    have hadj : G.Adj 0 1 := (fromEdgeSet_adj _).mpr (by decide)
+    refine le_antisymm
+      ((metricCompletion_le (Walk.cons hadj Walk.nil)).trans_eq (by simp [walkWeight_cons_nil]))
+      (le_metricCompletion_iff.mpr fun p => ?_)
+    cases p with
+    | cons h q =>
+      have hge : 5 ≤ walkWeight (fun _ => 5) (Walk.cons h q) := by simp [walkWeight]
+      exact_mod_cast hge
   have hisol : ∀ {u v : Fin 3}, G.Walk u v → (u = 2 ↔ v = 2) := by
     intro u v p
     induction p with
@@ -341,7 +352,7 @@ example :
     | cons hadj _ =>
       rw [hFempty, Finset.coe_empty, fromEdgeSet_adj] at hadj
       exact hadj.1
-  exact ⟨metricCompletion_eq_top_iff.mpr hno02, metricCompletion_eq_top_iff.mpr hno21,
+  exact ⟨h01, metricCompletion_eq_top_iff.mpr hno02, metricCompletion_eq_top_iff.mpr hno21,
     graphSteinerOpt_eq_top_iff.mpr hnoSteiner⟩
 
 end CslibFrontierTests.SteinerTree

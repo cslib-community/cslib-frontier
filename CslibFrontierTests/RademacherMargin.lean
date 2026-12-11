@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Margin
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
-import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Checks for Talagrand contraction and margin generalization bounds
@@ -201,8 +199,10 @@ example (D : PMF (Bool × Bool)) :
         (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}).toReal ≤ 1 / 20 := by
   have hR (S : Fin 10000 → Bool × Bool) :
       empiricalRademacherComplexity (twoScorers : Set (Bool → ℝ)) (fun i => (S i).1) ≤ 2 / 100 := by
-    refine (empiricalRademacherComplexity_le_of_finset (B := 1) zero_le_one
-      (fun h hh => abs_le_one_of_mem_twoScorers hh) (fun i => (S i).1)).trans ?_
+    refine (empiricalRademacherComplexity_le_of_finset (B := 1)
+      (Finset.card_pos.1 (card_twoScorers ▸ by decide))
+      zero_le_one (fun h hh => abs_le_one_of_mem_twoScorers hh) (by decide)
+      (fun i => (S i).1)).trans ?_
     rw [one_mul, card_twoScorers]
     refine sqrt_div_le (by norm_num) (by norm_num) ?_
     have := Real.log_two_lt_one

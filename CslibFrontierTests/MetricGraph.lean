@@ -251,12 +251,12 @@ example :
       (halfPt : ℝ) * dist (vertex 0 : MetricGraph constTri) (vertex 2) = 2 := by
   intro d12
   have h01 : dist (vertex 0 : MetricGraph constTri) (vertex 1) = 2 := by
-    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (by norm_num) (fun _ _ => rfl)]
+    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (fun _ _ => rfl)]
     change (2 : ℝ) * ((⊤ : SimpleGraph (Fin 3)).dist 0 1 : ℕ) = 2
     rw [top_fin3_dist_01]
     norm_num
   have h02 : dist (vertex 0 : MetricGraph constTri) (vertex 2) = 2 := by
-    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (by norm_num) (fun _ _ => rfl)]
+    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (fun _ _ => rfl)]
     change (2 : ℝ) * ((⊤ : SimpleGraph (Fin 3)).dist 0 2 : ℕ) = 2
     rw [top_fin3_dist_02]
     norm_num
@@ -336,14 +336,14 @@ example :
     dist (vertex 0 : MetricGraph W) (edgePoint d23 halfPt) = 9 / 2 := by
   intro W d23
   have hadj : W.graph.Adj 2 3 := Or.inl rfl
-  refine ⟨bipartite_dist_vertex_adj_diff c4Graph_isBipartite (by norm_num)
+  refine ⟨bipartite_dist_vertex_adj_diff c4Graph_isBipartite
       (fun _ _ => rfl) 0 hadj,
     bipartite_equalLength_dist_edgePoint_affine c4Graph_isBipartite c4Graph_connected
       (by norm_num) 0 d23 halfPt, ?_⟩
   rw [bipartite_equalLength_dist_edgePoint_affine c4Graph_isBipartite c4Graph_connected
     (by norm_num) 0 d23 halfPt,
-    dist_vertex_eq_of_const_weight (ℓ := 3) (by norm_num) (fun _ _ => rfl),
-    dist_vertex_eq_of_const_weight (ℓ := 3) (by norm_num) (fun _ _ => rfl)]
+    dist_vertex_eq_of_const_weight (ℓ := 3) (fun _ _ => rfl),
+    dist_vertex_eq_of_const_weight (ℓ := 3) (fun _ _ => rfl)]
   change (1 - (halfPt : ℝ)) * (3 * (c4Graph.dist 0 2 : ℕ)) +
     (halfPt : ℝ) * (3 * (c4Graph.dist 0 3 : ℕ)) = 9 / 2
   rw [c4Graph_dist_02, c4Graph_dist_03]
@@ -363,7 +363,7 @@ example (t₀ : { z : MetricGraph constTri // z ∈ midpointPoints constTri })
         (s : ℝ) *
           dist (vertex t₀ : MetricGraph (midpointSubdivision constTri)) (vertex d'.snd) := by
   refine ⟨midpointSubdivision_isBipartite constTri, ?_,
-    midpointSubdivision_dist_edgePoint_affine (ℓ := 2) (by norm_num) (fun _ _ => rfl) t₀ d' s⟩
+    midpointSubdivision_dist_edgePoint_affine (ℓ := 2) (fun _ _ => rfl) t₀ d' s⟩
   have hw := midpointSubdivision_weight_eq (W := constTri) (ℓ := 2) (fun _ _ => rfl) d'.edge_mem
   linarith
 
