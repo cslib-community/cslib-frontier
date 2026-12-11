@@ -23,7 +23,6 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -95,9 +94,8 @@ theorem one_sub_two_pow_le_tangent (k₀ : ℕ) {k : ℕ} (hk : 1 ≤ k) :
   have hpos : (0 : ℝ) < (2 : ℝ) ^ k₀ := by positivity
   have hcore : (k₀ + 2 : ℝ) ≤ (2 : ℝ) ^ k₀ * (1 / 2 : ℝ) ^ (k - 1) + k := by
     rcases lt_or_ge (k₀ + 1) k with hbig | hsmall
-    · have hk' : (k₀ + 2 : ℝ) ≤ k := by exact_mod_cast (show k₀ + 2 ≤ k by omega)
-      have hnn : (0 : ℝ) ≤ (2 : ℝ) ^ k₀ * (1 / 2 : ℝ) ^ (k - 1) := by positivity
-      linarith
+    · have hnn : (0 : ℝ) ≤ (2 : ℝ) ^ k₀ * (1 / 2 : ℝ) ^ (k - 1) := by positivity
+      cast_linarith
     · set d := k₀ + 1 - k
       have hk₀_eq : k₀ = d + (k - 1) := by omega
       have hprod : (2 : ℝ) ^ k₀ * (1 / 2 : ℝ) ^ (k - 1) = (2 : ℝ) ^ d := by
@@ -105,7 +103,6 @@ theorem one_sub_two_pow_le_tangent (k₀ : ℕ) {k : ℕ} (hk : 1 ≤ k) :
         norm_num
       have hd : d + 1 ≤ 2 ^ d := Nat.succ_le_of_lt d.lt_two_pow_self
       have hnat : k₀ + 2 ≤ 2 ^ d + k := by omega
-      have hreal : (k₀ + 2 : ℝ) ≤ ((2 ^ d + k : ℕ) : ℝ) := by exact_mod_cast hnat
       cast_linarith
   have hdiv : ((k₀ : ℝ) + 2) / (2 : ℝ) ^ k₀ ≤ (1 / 2 : ℝ) ^ (k - 1) + (k : ℝ) / (2 : ℝ) ^ k₀ := by
     rw [← mul_div_cancel_left₀ ((1 / 2 : ℝ) ^ (k - 1)) hpos.ne', ← add_div]
@@ -153,9 +150,8 @@ theorem four_mul_one_sub_two_pow_le : ∀ k : ℕ, 4 * ((1 : ℝ) - (1 / 2 : ℝ
   | 3 => by norm_num
   | m + 4 => by
     have hnn : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ (m + 3) := by positivity
-    have hm : (4 : ℝ) ≤ (m + 4 : ℕ) := by exact_mod_cast Nat.le_add_left 4 m
     change 4 * ((1 : ℝ) - (1 / 2 : ℝ) ^ (m + 3)) ≤ (m + 4 : ℕ)
-    linarith
+    cast_linarith
 
 /-! ### Product indicator expectations on finite buckets -/
 
@@ -835,9 +831,6 @@ theorem exists_layout_signalWidth_reuse_le (c : Circuit σ n m) (hfan : c.FanInA
         obtain ⟨_, g₂, _, rfl, _, _⟩ := (Finset.mem_filter.mp hb).2
         cases Node.gate.inj (Option.some.inj h)
         rfl
-    have hsevR : ((B + 1 : ℝ)) * sevSet.card ≤ Nat.card (Node c) := by
-      rw [Nat.card_eq_fintype_card]
-      exact_mod_cast (Nat.mul_le_mul_left (B + 1) hsev_card).trans hsev
     have hBpos : (0 : ℝ) < 2 * (B + 1) := by positivity
     calc ∑ w : ActiveSignal c with IsUnitGateSignal c w, (1 - (1 / 2 : ℝ) ^ ((P w).card - 1))
         ≤ ∑ w ∈ Finset.univ.filter (IsUnitGateSignal c),
@@ -848,8 +841,8 @@ theorem exists_layout_signalWidth_reuse_le (c : Circuit σ n m) (hfan : c.FanInA
           rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
           ring
       _ ≤ (Nat.card (Node c) : ℝ) / (2 * (B + 1)) := by
-          rw [div_le_div_iff₀ two_pos hBpos]
-          linarith
+          rw [Nat.card_eq_fintype_card, div_le_div_iff₀ two_pos hBpos]
+          cast_linarith [(Nat.mul_le_mul_left (B + 1) hsev_card).trans hsev]
   have h21 : ((2 : ℕ) : ℝ) + 1 = 3 := by norm_num
   have h2B1 : ((2 * B + 1 : ℕ) : ℝ) = 2 * (B : ℝ) + 1 := by push_cast; ring
   rw [h21, h2B1]

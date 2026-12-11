@@ -8,11 +8,17 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveChild
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
+meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveChild
 
-/-! Flat recursive-stream splitting, including higher arities and native certificates. -/
+/-! Flat recursive-stream splitting and child selection, including higher arities and native
+certificates. -/
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.RecursiveEncoding
+
+namespace CslibFrontierTests.RecursiveStream
 
 example : splitTree id ([] : List ℕ) = none := rfl
 
@@ -47,3 +53,29 @@ example : ComputableInPolyTime
 set_option linter.hashCommand false in
 #guard splitTree id (List.replicate 256 1 ++ [0, 3, 0, 0, 0]) ==
   some (List.replicate 256 1 ++ [0], [3, 0, 0, 0])
+
+-- Unary, empty, and binary children retain their exact flat streams.
+set_option linter.hashCommand false in
+#guard child? id 0 [3, 1, 0, 0, 2, 0, 0] == some [1, 0]
+set_option linter.hashCommand false in
+#guard child? id 1 [3, 1, 0, 0, 2, 0, 0] == some [0]
+set_option linter.hashCommand false in
+#guard child? id 2 [3, 1, 0, 0, 2, 0, 0] == some [2, 0, 0]
+set_option linter.hashCommand false in
+#guard child? id 3 [3, 1, 0, 0, 2, 0, 0] == none
+set_option linter.hashCommand false in
+#guard child? id 2 [3, 1, 0, 0, 2, 0] == none
+set_option linter.hashCommand false in
+#guard child? id 0 ([] : List ℕ) == none
+
+-- A following value does not alter a selected child.
+set_option linter.hashCommand false in
+#guard child? id 2 [3, 1, 0, 0, 2, 0, 0, 1, 0] == some [2, 0, 0]
+
+-- The native certificate needs no token decoder or default token.
+example : ComputableInPolyTime (child? Fin.val 2) (encList (encFinEnum (Fin 4)))
+    (encSilentOption (encList (encFinEnum (Fin 4)))) :=
+  child?_polyTime (ComputableInPolyTime.of_finite _) (maximum := 3)
+    (fun token => by have := token.isLt; omega) 2
+
+end CslibFrontierTests.RecursiveStream

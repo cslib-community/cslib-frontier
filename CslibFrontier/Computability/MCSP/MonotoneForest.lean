@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.MonotoneForest.Segments
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Monotone forests for sparse two-corner circuits
@@ -530,16 +531,9 @@ private theorem card_segment_graph {p : Program signature n g} {root : Wire n g}
       exact segment_wire_mem_union
         (requested_segment_wire hb hT.2.1 (dualChild_req_at hb hT.1) fun hAlt =>
           (altNeed_avoids_chain h0 h1 hAlt (BelowDualChain.direct htStart)).elim)
-  have hSum := Finset.card_le_card hCover
-  rw [Finset.card_union_of_disjoint hDisjoint, Finset.card_image_of_injOn hEdgeInj,
-    hEdgesCard, hHitCard] at hSum
-  have hTarget : target.card ≤ A.card + O.card + leaves.card :=
-    (Finset.card_union_le ..).trans
-      (add_le_add (Finset.card_image_le.trans (Finset.card_union_le ..)) le_rfl)
-  have hBound := hSum.trans hTarget
-  rw [Nat.two_mul, Nat.add_right_comm A.card A.card O.card,
-    Nat.add_assoc (A.card + O.card) A.card hits.card] at hBound
-  exact Nat.le_of_add_le_add_left hBound
+  change A.card + hits.card ≤ leaves.card
+  finset_card [edges.image (fun e => e.2), hitWires, (A ∪ O).image Wire.gate, leaves,
+    A, O, Finset.card_image_of_injOn hEdgeInj]
 
 open scoped Classical in
 private theorem exists_segment_bottom {p : Program signature n g} {root : Wire n g}
@@ -783,15 +777,14 @@ theorem card_stopInputs_and_roots_le_ports {f : BooleanFunction n} {B : ℕ}
     · obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hg
       exact (Finset.mem_union.mp hk).elim (fun h => (Finset.mem_filter.mp h).2.2)
         (fun h => (Finset.mem_filter.mp h).2.2)
-  have hJoint := Finset.card_le_card hTargets
-  rw [Finset.card_union_of_disjoint hDisjWires] at hJoint
-  have hInjI : Function.Injective (Wire.input : Fin n → Wire n c.size) :=
-    fun _ _ h => Wire.input.inj h
-  have hInjG : Function.Injective (Wire.gate : Fin c.size → Wire n c.size) :=
-    fun _ _ h => Wire.gate.inj h
-  dsimp only [inputWires, rootWires] at hJoint
-  rw [Finset.card_image_of_injective _ hInjI, Finset.card_image_of_injective _ hInjG,
-    Finset.card_union_of_disjoint hStopDisjoint] at hJoint
+  have hJoint : (stopInputs p root).card + (stopRoots p root false).card +
+      (stopRoots p root true).card ≤ (stopTargets p root).card := by
+    finset_card [inputWires, rootWires, stopTargets p root,
+      stopRoots p root false, stopRoots p root true,
+      show Function.Injective (Wire.input : Fin n → Wire n c.size) from
+        fun _ _ h => Wire.input.inj h,
+      show Function.Injective (Wire.gate : Fin c.size → Wire n c.size) from
+        fun _ _ h => Wire.gate.inj h]
   have hRoot (b : Bool) : (forestRoots p root b).card ≤
       (topsAt p root (!b)).card + (enteredRoots p root b).card + (stopRoots p root b).card :=
     (Finset.card_union_le ..).trans (Nat.add_le_add_right (Finset.card_union_le ..) _)

@@ -93,20 +93,18 @@ variable {α : Type} (D : Decoder α) (encC : Claim α ↪ List Bool)
   | .const b => if b == c.value then [true] else []
   | _ => player D c :: false :: encC c
 
-open scoped Classical in
 /-- Decode the current claim and follow the selected child; malformed words reject. -/
 noncomputable def update (w : List Bool) : List Bool :=
   match w with
   | _ :: b :: r =>
-    if h : ∃ c, encC c = r then position D encC (next D h.choose b) else []
+    Function.extend encC (fun c => position D encC (next D c b)) (fun _ => []) r
   | _ => []
 
-open scoped Classical in
 /-- Decode a proof-only potential from a nonterminal query; terminal and malformed words have
 potential zero. Computing this function is not part of the value evaluator. -/
 noncomputable def potential (rank : α → ℕ) (w : List Bool) : ℕ :=
   match w with
-  | _ :: _ :: r => if h : ∃ c, encC c = r then rank h.choose.wire else 0
+  | _ :: _ :: r => Function.extend encC (fun c => rank c.wire) (fun _ => 0) r
   | _ => 0
 
 variable {D encC}
@@ -114,16 +112,12 @@ variable {D encC}
 /-- On an encoded claim the update performs precisely one local move. -/
 theorem update_cons (c : Claim α) (u b : Bool) :
     update D encC (u :: b :: encC c) = position D encC (next D c b) := by
-  have h : ∃ c', encC c' = encC c := ⟨c, rfl⟩
-  simp only [update, h, ↓reduceDIte]
-  rw [encC.injective h.choose_spec]
+  simp only [update, encC.injective.extend_apply]
 
 /-- The proof-only potential of an encoded nonterminal query is its address rank. -/
 theorem potential_cons (rank : α → ℕ) (c : Claim α) (u b : Bool) :
     potential encC rank (u :: b :: encC c) = rank c.wire := by
-  have h : ∃ c', encC c' = encC c := ⟨c, rfl⟩
-  simp only [potential, h, ↓reduceDIte]
-  rw [encC.injective h.choose_spec]
+  simp only [potential, encC.injective.extend_apply]
 
 /-- Terminal queries cost no remaining moves; other positions keep the address potential. -/
 theorem potential_position_le (rank : α → ℕ) (c : Claim α) :

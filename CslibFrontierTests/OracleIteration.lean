@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.MassProduction.OracleIteration
+import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Adaptive
 
 /-!
 # Actual adaptive oracle iteration

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
 public import CslibFrontier.Computability.WordRAM.ListOutput
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Aho–Corasick Word-RAM Input/Output Encodings and Bounds
@@ -186,9 +187,9 @@ private theorem mem_encodePatterns_fits {P : List (List ℕ)} {σ w B : ℕ}
     intro x hx
     simp only [encodePatterns, List.mem_cons, List.mem_append] at hx
     rcases hx with rfl | hxp | hxps
-    · exact hw.of_le (by simp only [totalPatternLen_cons] at hM; omega)
-    · have := hP p List.mem_cons_self x hxp
-      exact hw.of_le (by omega)
+    · simp only [totalPatternLen_cons] at hM
+      fits
+    · fits [hP p List.mem_cons_self x hxp]
     · exact ih (fun q hq => hP q (List.mem_cons_of_mem p hq))
         (by simp only [totalPatternLen_cons] at hM; omega) x hxps
 
@@ -200,16 +201,13 @@ theorem Input.Valid.inputFits {inp : Input} {w : ℕ} (hv : inp.Valid)
   have hsig_le : inp.alphabetSize ≤ 2 * (totalPatternLen inp.patterns + 1) * inp.alphabetSize := by
     simpa [Nat.one_mul] using Nat.mul_le_mul_right inp.alphabetSize
       (show 1 ≤ 2 * (totalPatternLen inp.patterns + 1) by omega)
-  refine ⟨hw.of_le (by rw [length_encode]; omega), fun x hx => ?_⟩
+  refine ⟨by rw [length_encode]; fits, fun x hx => ?_⟩
   simp only [Input.encode, List.mem_cons, List.mem_append] at hx
-  rcases hx with rfl | rfl | rfl | rfl | hx_pat | hx_txt
-  · exact hw.of_le (by omega)
-  · exact hw.of_le (by omega)
-  · exact hw.of_le (by omega)
-  · exact hw.of_le (by omega)
-  · exact mem_encodePatterns_fits hv.1 hw (by omega) (by omega) x hx_pat
-  · have := hv.2 x hx_txt
-    exact hw.of_le (by omega)
+  rcases hx with rfl | rfl | rfl | rfl | hx_pat | hx_txt <;>
+    first
+    | fits
+    | fits [hv.2 x hx_txt]
+    | exact mem_encodePatterns_fits hv.1 hw (by omega) (by omega) x hx_pat
 
 namespace Reg
 

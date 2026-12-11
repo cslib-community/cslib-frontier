@@ -7,6 +7,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LinearHash
+import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LowerBound
 
 public section
 
@@ -42,5 +43,22 @@ example : 0 < #(perfectHashFamily 5 2) ∧ #(perfectHashFamily 5 2) ≤ 5 * 2 ^ 
 /-- The family is empty when there are no points to hash. -/
 example (r : ℕ) : perfectHashFamily 0 r = ∅ :=
   card_eq_zero.1 (Nat.le_zero.1 ((card_perfectHashFamily_le 0 r).trans_eq (zero_mul _)))
+
+/-- Defined boundary witness (`|α| = k - 1 = 1`): `descFactorial_div_pow_le_of_isPerfectHashFamily`
+and `fredman_komlos_separating_lower_bound` hold at `Fin 1` without invoking `0 / 0` or
+`log₂ 0`. -/
+example :
+    ((Fintype.card (Fin 1)).descFactorial 2 : ℝ) / (Fintype.card (Fin 1) : ℝ) ^ 2 ≤
+      ((∅ : Finset (Fin 1 → Fin 2)).card : ℝ) *
+        (((Fintype.card (Fin 2)).descFactorial 2 : ℝ) / (Fintype.card (Fin 2) : ℝ) ^ 2) ∧
+    Real.logb 2 (Fintype.card (Fin 1) : ℝ) / Real.logb 2 (Fintype.card (Fin 2) : ℝ) ≤
+      ((∅ : Finset (Fin 1 → Fin 2)).card : ℝ) := by
+  have hP : IsPerfectHashFamily (∅ : Finset (Fin 1 → Fin 2)) 2 := by
+    intro S hS
+    have hle := Finset.card_le_univ S
+    simp only [Fintype.card_fin] at hle
+    omega
+  exact ⟨descFactorial_div_pow_le_of_isPerfectHashFamily (by decide) hP,
+    fredman_komlos_separating_lower_bound (by decide) hP⟩
 
 end Cslib.Tests.PerfectHashFamily

@@ -14,7 +14,9 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Replicable bounded-mean and coin bias estimation
@@ -104,21 +106,21 @@ theorem boundedMean_concentrates {X : Type*} (D : PMF X) (f : X → ℝ) {a b : 
     simp only [Xproc, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last]
   have hazuma := Probability.PMF.seqProcess_abs_sub_ge_le (fun _ _ => D) Xproc (fun _ => bound) m
     (fun k _ S _ => by
-      have heq (x : X) : (D x).toReal * Xproc (k + 1) (Fin.snoc S x) =
-          (D x).toReal * (Xproc k S - distExpectation D f) + (D x).toReal * f x := by
-        rw [hsnoc]
-        ring
+      have heq (x : X) : Xproc (k + 1) (Fin.snoc S x) =
+          (Xproc k S - distExpectation D f) + 1 * f x := by rw [hsnoc]; ring
       simp_rw [heq]
-      rw [((Probability.PMF.summable_toReal D).mul_right _).tsum_add hsumm, tsum_mul_right,
-        Probability.PMF.tsum_toReal D, one_mul]
-      unfold distExpectation
-      ring)
+      rw [Probability.PMF.tsum_toReal_mul_affine D _ 1 hsumm, one_mul]
+      unfold distExpectation; ring)
     (fun k _ S _ =>
       ⟨Xproc k S + (a - distExpectation D f), Xproc k S + (b - distExpectation D f),
         by dsimp only [bound]; linarith [le_max_left (b - a) 1], fun x hx => by
           obtain ⟨hlo, hhi⟩ := hf x hx
           rw [hsnoc]
           exact ⟨by linarith, by linarith⟩⟩)
+    (by
+      have hbound : 0 < bound := lt_of_lt_of_le zero_lt_one (le_max_right _ _)
+      simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+      exact mul_pos hm (sq_pos_of_pos hbound))
     (mul_nonneg hm.le hδ)
   have hsub : {S : Fin m → X | δ < |empiricalMean f S - distExpectation D f|} ⊆
       {S : Fin m → X | (m : ℝ) * δ ≤ |Xproc m S - Xproc 0 Fin.elim0|} := by
@@ -187,11 +189,7 @@ theorem exists_replicableMeanProg (f : X → ℝ) {a b ε ρ β : ℝ}
     have harg : Real.log (2 / errTarget) < 2 * (m : ℝ) * δ ^ 2 / width ^ 2 := by
       rw [lt_div_iff₀ (by positivity)]
       linarith [(div_lt_iff₀ (by positivity : (0 : ℝ) < 2 * δ ^ 2)).1 hmt]
-    have := Real.exp_le_exp.2 (show -2 * (m : ℝ) * δ ^ 2 / width ^ 2 ≤ Real.log (errTarget / 2) by
-      rw [neg_mul, neg_mul, neg_div, ← inv_div 2 errTarget, Real.log_inv, neg_le_neg_iff]
-      exact harg.le)
-    rw [Real.exp_log (by positivity)] at this
-    linarith
+    real_log [harg]
   refine ⟨ε, N, m, hN_inst, hm_inst, hε, ?_, ?_⟩
   · refine (isReplicable_replicableMeanProg f hf hε hδ.le N m).mono ?_
     have hle : δ ≤ ρ / 8 * ε := min_le_right _ _

@@ -9,7 +9,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
 import CslibFrontier.Probability.PMF.UniformSubset
 import Mathlib.Data.Finset.Basic
@@ -65,7 +66,8 @@ relocation graph ([WangRen2025], Definition 3.6, p. 15) supporting:
 
 Together, Lemmas 3.13–3.16 above are the correctness and perfect-security part of [WangRen2025]
 Theorem 3.3 (p. 13) for Construction 3.5 with an ideal uniformly random permutation and fixed
-relocation positions. This is not Theorem 3.3 in full: its efficiency bullets are not formalized.
+relocation positions. This is not Theorem 3.3 in full: its efficiency bullets are not formalized
+(tracked under #6041 and #12909).
 
 ## Modelling notes
 
@@ -108,9 +110,10 @@ relocation positions. This is not Theorem 3.3 in full: its efficiency bullets ar
   no computational assumption and no advantage bound.
 * **Scope:** This module covers Section 3's correctness and perfect security for an ideal
   uniformly random permutation and fixed relocation positions (Theorem 3.3 without its
-  expected/amortized running-time bounds). Not formalized: the efficiency analysis (Theorem 3.3's
-  bullets, Appendix A), the small-domain PRP instantiation (Section 2.2), the PIR scheme of
-  Section 4 (Construction 4.2, Theorem 4.1) and the `ST = Ω(nw)` lower bounds (Appendix B).
+  expected/amortized running-time bounds). Not formalized (tracked under #6041 and #12909): the
+  efficiency analysis (Theorem 3.3's bullets, Appendix A), the small-domain PRP instantiation
+  (Section 2.2), the PIR scheme of Section 4 (Construction 4.2, Theorem 4.1), and the
+  `ST = Ω(nw)` lower bounds (Appendix B).
 -/
 
 public section
@@ -856,8 +859,7 @@ private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k
     (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π j.val)) =
       (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π ⟨k, hk⟩)) := by
   let τ : Equiv.Perm (Fin m') := Equiv.swap ⟨k, hk⟩ j.val
-  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulRight τ)]
-  congr 1; ext π
+  relabel_uniform ← (fun π => π * τ) with π
   have hpre : ∀ i : Fin m', i.val < k → (π * τ) i = π i := by
     intro i hi
     have hik : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt hi
@@ -865,7 +867,6 @@ private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k
       have := j.property
       exact Fin.ne_of_lt (by omega : i < j.val)
     simp [τ, Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hik hij]
-  change (f (π * τ) ((π * τ) j.val)) _ = _
   rw [hf (π * τ) π hpre]
   simp [τ, Equiv.Perm.mul_apply]
 
@@ -1149,11 +1150,10 @@ private theorem eval_idealRunSteps_append {m m' : ℕ} (A : Fin m' → IdealCell
         (idealRunSteps A₁ cs₂).eval.map fun (A₂, outs₂) => (A₂, outs₁ ++ outs₂) := by
   induction cs₁ generalizing A with
   | nil =>
-    simp only [idealRunSteps, List.nil_append, ProbComp.eval_pure, PMF.pure_bind, Prod.mk.eta]
+    simp only [idealRunSteps, List.nil_append, pmf_norm, Prod.mk.eta]
     exact (PMF.map_id _).symm
   | cons c cs₁ ih =>
-    simp [idealRunSteps, ih, PMF.bind_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def]
+    simp [idealRunSteps, ih, pmf_norm]
 
 private theorem eval_idealRunSteps_snoc {m m' : ℕ} (A : Fin m' → IdealCell m) (cs : List (Fin m'))
     (c : Fin m') :
@@ -1230,10 +1230,9 @@ private theorem realJointPMF_eq_idealJointPMF {m m' : ℕ} (cs : List (Fin m')) 
     have hideal : idealJointPMF m m' (cs ++ [c]) hm =
         (idealJointPMF m m' cs hm).bind fun (A, initPos, outs) =>
           (idealStep A c).eval.map fun (A', out) => (A', initPos, outs ++ [out]) := by
-      simp only [idealJointPMF, eval_idealRunSteps_snoc, PMF.bind_bind, PMF.map_bind,
-        PMF.bind_map, PMF.map_comp, Function.comp_def]
+      simp only [idealJointPMF, eval_idealRunSteps_snoc, pmf_norm]
     rw [hideal, ← ih hnd_cs (Nat.le_of_lt hlt)]
-    simp only [realJointPMF, PMF.bind_map, Function.comp_def]
+    simp only [realJointPMF, pmf_norm]
     rw [← PMF.bind_pure_comp]
     simp only [Function.comp_def, realRunSteps_snoc_stateToIdealArray _ hnd_cs hc hlt hm]
     let f : Equiv.Perm (Fin m') → Fin m' →
@@ -1277,7 +1276,7 @@ theorem eval_realExperiment_eq_idealExperiment {m m' Q : ℕ} {c : Fin Q → Fin
   have hlen : m + (List.ofFn c).length ≤ m' := by
     simp only [List.length_ofFn]; omega
   simpa [realJointPMF, idealJointPMF, realExperiment, idealExperiment,
-    PMF.map_comp, PMF.map_bind, Function.comp_def, PMF.bind_pure_comp] using
+    pmf_norm, PMF.bind_pure_comp] using
     congrArg (PMF.map fun (_, initPos, outs) => RelocationOutput.mk initPos outs)
       (realJointPMF_eq_idealJointPMF (List.ofFn c) hm hnd hlen)
 

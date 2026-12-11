@@ -42,7 +42,7 @@ namespace Cslib.PartyTensor
 
 open Finset Filter MeasureTheory
 
-variable {K : Type} [Field K]
+variable {K : Type*} [Field K]
 
 section Spectral
 

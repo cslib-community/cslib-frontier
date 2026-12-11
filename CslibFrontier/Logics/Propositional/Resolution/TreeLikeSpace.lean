@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Clause space of tree-like refutations
@@ -169,16 +170,15 @@ theorem exists_configLTS_mTr : {c : Clause V} → (d : φ.Derivation c) → (K :
         exact exists_mTr_pair ih₂ ih₁ (by split_ifs at hr <;> omega)
           (by split_ifs at hr <;> omega) K
     have hr1 : 1 ≤ r := by split_ifs at hr <;> omega
-    have hK : #(insert c₂ (insert c₁ K)) ≤ #K + 2 :=
-      (Finset.card_insert_le _ _).trans (by have := Finset.card_insert_le c₁ K; omega)
     have hinf : (φ.configLTS (#K + r + 2)).Tr (insert c₂ (insert c₁ K)) (.infer c₁ c₂ v)
         (insert (c₁.resolvent c₂ v) (insert c₂ (insert c₁ K))) :=
-      ⟨.infer v (by simp) (by simp) hv₁ hv₂, (Finset.card_insert_le _ _).trans (by omega)⟩
+      ⟨.infer v (by simp) (by simp) hv₁ hv₂, by finset_card⟩
     obtain ⟨ms', hms'⟩ := exists_configLTS_mTr_of_subset (φ := φ) (s := #K + r + 2)
+      (M := insert (c₁.resolvent c₂ v) (insert c₂ (insert c₁ K)))
       (N := insert (c₁.resolvent c₂ v) K)
       (Finset.insert_subset_insert _ fun _ hx =>
         Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hx))
-      ((Finset.card_insert_le _ (insert c₂ (insert c₁ K))).trans (by omega))
+      (by finset_card)
     exact ⟨ms ++ .infer c₁ c₂ v :: ms', LTS.MTr.comp _ hms (.stepL hinf hms')⟩
 
 /-- **A tree-like refutation of Strahler number `r` gives clause space `r + 2`.** -/

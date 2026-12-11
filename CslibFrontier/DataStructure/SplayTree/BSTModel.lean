@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.SplayTree.AccessLemma
+public import CslibFrontier.DataStructure.SplayTree.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.Fintype.Fin
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Tactic.Tauto
 
 /-!
 # Pointer-and-Rotation BST Access Model, Touched Subtrees, and Dynamic Optimality

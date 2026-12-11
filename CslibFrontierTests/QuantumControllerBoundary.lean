@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Boun
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.RandomOracle
 public import CslibFrontierTests.QuantumControllerFixture
 public import CslibFrontierTests.QuantumOracleInteraction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontierTests.QuantumCircuitFixture
 
 /-!
