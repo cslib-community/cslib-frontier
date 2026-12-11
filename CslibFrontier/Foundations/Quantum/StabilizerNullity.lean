@@ -19,10 +19,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
@@ -249,7 +245,8 @@ private lemma yCount_eq_zero {N : ℕ} {p : PauliVec N} (h : ∀ i, p.1 i = 0 �
   · simp only [h1, zero_ne_one, false_and, not_false_eq_true]
   · simp only [h2, zero_ne_one, and_false, not_false_eq_true]
 
-private lemma hermPauliOp_zero {N : ℕ} : hermPauliOp (0 : PauliVec N) = 1 := by
+/-- The Hermitian Pauli operator for the zero symplectic vector is the identity matrix. -/
+@[simp] theorem hermPauliOp_zero {N : ℕ} : hermPauliOp (0 : PauliVec N) = 1 := by
   rw [hermPauliOp, yCount_eq_zero (fun _ => Or.inl rfl), pow_zero, one_smul, Prod.fst_zero,
     Prod.snd_zero, map_zero, pauliXPow_zero, pauliZPow_zero, Matrix.mul_one]
 
@@ -349,7 +346,8 @@ theorem hermPauliOp_mul_comm_iff {N : ℕ} (p q : PauliVec N) :
         signVal_true]; norm_num
   rw [hsign]; ring
 
-private lemma hermPauliOp_ne_zero {N : ℕ} (p : PauliVec N) : hermPauliOp p ≠ 0 := by
+/-- Every Hermitian `N`-qubit Pauli operator is nonzero. -/
+theorem hermPauliOp_ne_zero {N : ℕ} (p : PauliVec N) : hermPauliOp p ≠ 0 := by
   intro h0
   have h1 := hermPauliOp_mul_self p
   rw [h0, Matrix.zero_mul] at h1

@@ -5396,6 +5396,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Low
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Completeness
 public import CslibFrontier.Crypto.Game.TwoStageControl
+public import CslibFrontier.Foundations.Quantum.SymplecticCliffordNormalForm
 public import CslibFrontier.Computability.Communication.HiddenMatching.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData2
 public import CslibFrontier.Foundations.BooleanAnalysis.BucketWeight
@@ -8689,6 +8690,7 @@ public import CslibFrontier.Computability.Communication.Lifting.GeneralParameter
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
+public import CslibFrontier.Foundations.Quantum.StabilizerProjective3Design
 public import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
@@ -10288,6 +10290,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
 public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SimonSearch
+public import CslibFrontier.Foundations.Quantum.AGSPEntanglement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
 public import CslibFrontier.Crypto.Game.Forgery.MultiKey
 public import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
