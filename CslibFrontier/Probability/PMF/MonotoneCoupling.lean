@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.StochasticDomination.Basic
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Analysis.Convex.Combination
@@ -100,7 +101,7 @@ private theorem mem_convexHull_ordered [Finite α] [DecidableEq α] (μ ν : PMF
 with the prescribed marginals and almost-sure order, with the dominating law second. -/
 theorem exists_monotone_coupling [Finite α] {μ ν : PMF α}
     (hdom : StochasticallyDominates ν μ) :
-    ∃ γ : PMF (α × α), γ.map Prod.fst = μ ∧ γ.map Prod.snd = ν ∧
+    ∃ γ : PMF (α × α), IsCoupling γ μ ν ∧
       ∀ z ∈ γ.support, z.1 ≤ z.2 := by
   classical
   let := Fintype.ofFinite α
@@ -124,7 +125,7 @@ theorem exists_monotone_coupling [Finite α] {μ ν : PMF α}
     apply sum_congr rfl
     intro i _
     split_ifs <;> simp
-  refine ⟨γ, hmarg Prod.fst μ ?_, hmarg Prod.snd ν ?_, ?_⟩
+  refine ⟨γ, ⟨hmarg Prod.fst μ ?_, hmarg Prod.snd ν ?_⟩, ?_⟩
   · intro x
     have hh := congrArg (fun p : (α → ℝ) × (α → ℝ) => p.1 x) heq
     simp only [← hpair, Prod.fst_sum, Prod.smul_fst] at hh
@@ -142,10 +143,10 @@ theorem exists_monotone_coupling [Finite α] {μ ν : PMF α}
 /-- The second marginal of a joint PMF supported on ordered pairs stochastically
 dominates the first. -/
 theorem stochasticallyDominates_of_monotone_coupling {μ ν : PMF α} (γ : PMF (α × α))
-    (hleft : γ.map Prod.fst = μ) (hright : γ.map Prod.snd = ν)
+    (hc : IsCoupling γ μ ν)
     (horder : ∀ z ∈ γ.support, z.1 ≤ z.2) : StochasticallyDominates ν μ := by
   intro U hU
-  rw [← hleft, ← hright, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
+  rw [← hc.1, ← hc.2, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
   exact γ.toOuterMeasure_mono fun z ⟨hx, hz⟩ => hU (horder z hz) hx
 
 end Cslib.Probability.PMF

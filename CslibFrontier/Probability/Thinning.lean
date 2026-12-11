@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
+public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.Spread.Talagrand
 public import Mathlib.Order.UpperLower.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
@@ -455,8 +456,8 @@ theorem exists_thinning_coupling {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
     (hcond : t * q * (1 - p) ≤ p * (1 - t))
     (μ : PMF (Finset ι)) (hspread : Spread.IsSpreadLaw q μ) :
     ∃ γ : PMF (Finset ι × Finset ι),
-      γ.map Prod.fst = thin μ t ht ht'.le ∧
-      γ.map Prod.snd = bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩ ∧
+      PMF.IsCoupling γ (thin μ t ht ht'.le)
+        (bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩) ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   classical
   apply PMF.exists_monotone_coupling
@@ -474,8 +475,8 @@ theorem exists_thinning_coupling_explicit_density {t q : ℝ} (ht : 0 < t) (ht' 
     (hq : 0 < q) (μ : PMF (Finset ι)) (hspread : Spread.IsSpreadLaw q μ) :
     ∃ (hp : 0 ≤ t * q / (1 - t + t * q)) (hp' : t * q / (1 - t + t * q) ≤ 1)
       (γ : PMF (Finset ι × Finset ι)),
-      γ.map Prod.fst = thin μ t ht.le ht'.le ∧
-      γ.map Prod.snd = bernoulliSubsetPMF ⟨t * q / (1 - t + t * q), hp, hp'⟩ ∧
+      PMF.IsCoupling γ (thin μ t ht.le ht'.le)
+        (bernoulliSubsetPMF ⟨t * q / (1 - t + t * q), hp, hp'⟩) ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   have hd : 0 < 1 - t + t * q := by positivity
   have hp := div_pos (mul_pos ht hq) hd
@@ -492,8 +493,8 @@ theorem exists_thinning_coupling_of_alpha {α p : ℝ} (hα : 0 ≤ α)
     (hαsq : α ^ 2 ≤ 1 - α) (hp : 0 < p) (hp' : p < 1)
     (μ : PMF (Finset ι)) (hspread : Spread.IsSpreadLaw (α * p) μ) :
     ∃ γ : PMF (Finset ι × Finset ι),
-      γ.map Prod.fst = thin μ α hα (by linarith [sq_nonneg α]) ∧
-      γ.map Prod.snd = bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩ ∧
+      PMF.IsCoupling γ (thin μ α hα (by linarith [sq_nonneg α]))
+        (bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩) ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   have hα' : α < 1 := by nlinarith [sq_nonneg (α - 1)]
   exact exists_thinning_coupling hα hα' hp hp' (mul_nonneg hα hp.le)

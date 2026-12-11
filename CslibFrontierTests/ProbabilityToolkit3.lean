@@ -259,10 +259,10 @@ namespace Cslib.Probability.PMF
 
 /-- A joint law with reversed deterministic marginals cannot be supported on ordered pairs. -/
 example : ¬ ∃ γ : PMF (Fin 2 × Fin 2),
-    γ.map Prod.fst = PMF.pure 1 ∧ γ.map Prod.snd = PMF.pure 0 ∧
+    IsCoupling γ (PMF.pure 1) (PMF.pure 0) ∧
       ∀ z ∈ γ.support, z.1 ≤ z.2 := by
-  rintro ⟨γ, hl, hr, ho⟩
-  have hdom := stochasticallyDominates_of_monotone_coupling γ hl hr ho
+  rintro ⟨γ, hc, ho⟩
+  have hdom := stochasticallyDominates_of_monotone_coupling γ hc ho
   have hh := hdom.toOuterMeasure_le (U := Set.Ici 1) (IsUpperSet.Ici 1)
   have he : Set.Ici (1 : Fin 2) = {1} := by
     ext x
@@ -357,19 +357,19 @@ example : ∃ γ : PMF (Finset Bool × Finset Bool),
     γ.map Prod.fst = thin singletonPMF (1 / 2) (by norm_num) (by norm_num) ∧
     γ.map Prod.snd = bernoulliSubsetPMF ⟨(1 / 3), by norm_num, by norm_num⟩ ∧
     γ ({false}, ∅) = 0 := by
-  obtain ⟨γ, hl, hr, hs⟩ := exists_thinning_coupling
+  obtain ⟨γ, hc, hs⟩ := exists_thinning_coupling
     (t := 1 / 2) (p := 1 / 3) (q := 1 / 2)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) singletonPMF singletonPMF_spread
-  refine ⟨γ, hl, hr, ?_⟩
+  refine ⟨γ, hc.1, hc.2, ?_⟩
   by_contra hn
   have hh := hs ({false}, ∅) hn
   simp at hh
 
 /-- Empty ground sets and zero retention are included in the actual coupling theorem. -/
 example : ∃ γ : PMF (Finset (Fin 0) × Finset (Fin 0)),
-    γ.map Prod.fst = thin (PMF.pure ∅) 0 (by norm_num) (by norm_num) ∧
-    γ.map Prod.snd = bernoulliSubsetPMF ⟨(1 / 2), by norm_num, by norm_num⟩ ∧
+    PMF.IsCoupling γ (thin (PMF.pure ∅) 0 (by norm_num) (by norm_num))
+      (bernoulliSubsetPMF ⟨(1 / 2), by norm_num, by norm_num⟩) ∧
     ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   apply exists_thinning_coupling (q := 0) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)
@@ -378,8 +378,8 @@ example : ∃ γ : PMF (Finset (Fin 0) × Finset (Fin 0)),
 /-- At alpha zero the right marginal still gives a nontrivial Bernoulli set on a nonempty
 ground type. The two alpha hypotheses suffice to construct the coupling. -/
 example : ∃ γ : PMF (Finset Bool × Finset Bool),
-    γ.map Prod.fst = thin (PMF.pure ∅) 0 (by norm_num) (by norm_num) ∧
-    γ.map Prod.snd = bernoulliSubsetPMF ⟨(1 / 2), by norm_num, by norm_num⟩ ∧
+    PMF.IsCoupling γ (thin (PMF.pure ∅) 0 (by norm_num) (by norm_num))
+      (bernoulliSubsetPMF ⟨(1 / 2), by norm_num, by norm_num⟩) ∧
     ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   apply exists_thinning_coupling_of_alpha (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   exact Spread.isSpreadLaw_pure_empty (by norm_num)
