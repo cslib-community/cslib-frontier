@@ -61,9 +61,10 @@ word-model certificates of `crsCommitSim` are in
 
 ## Main definitions
 
-* Reused shared CRS primitives from
-  `CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS`: `CRSTriple`, `clampCRS`,
-  `crsOfExponents`, `clampCRS_crsOfExponents`.
+* `Cslib.Crypto.Protocols.UC.CRSTriple`, `Cslib.Crypto.Protocols.UC.clampCRS`,
+  `Cslib.Crypto.Protocols.UC.crsOfExponents`: shared dual-mode CRS primitives re-exported from
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS` (with
+  `Cslib.Crypto.Protocols.UC.clampCRS_crsOfExponents`).
 * `Cslib.Crypto.Protocols.UC.CRSCommitMsg`, `Cslib.Crypto.Protocols.UC.CRSOpenMsg`,
   `Cslib.Crypto.Protocols.UC.CRSReceiverState`,
   `Cslib.Crypto.Protocols.UC.crsSample`, `Cslib.Crypto.Protocols.UC.dualModeCommit`,
