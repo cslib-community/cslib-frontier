@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Call Budgets, Latch Soundness, Non-Interference, and Sharpness for `SubmitLatch`
@@ -284,10 +287,18 @@ theorem fsubmitLatch_rel_of_mem_support_execMachine {n : ℕ} {M AdvQ AdvR α : 
   refine execMachine_invariant_of_mem_support_runFrom (fsubmitLatch n submitter M).toProtocol
     A κ C LatchStepRel latchStepRel_refl latchStepRel_trans (fun q s r hr => ?_) prog st₀ hx
   rcases q with ⟨i, x⟩ | bq
-  · erw [closeEval_toProtocol_inl, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    exact hr ▸ latchStepRel_onInput submitter i x s
-  · erw [closeEval_toProtocol_inr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    exact hr ▸ latchStepRel_onBackdoor bq s
+  · have hr1 := (PMF.mem_support_pure_iff _ _).mp
+      ((congrArg (fun p : PMF (Option (SubmitLatchOutput M) × SubmitLatchState M) =>
+          (r.1, r.2) ∈ p.support)
+        ((closeEval_toProtocol_inl (F := fsubmitLatch n submitter M) κ C i x s).trans
+          (ProbComp.eval_pure _))).mp hr)
+    exact (Prod.mk.inj hr1).2 ▸ latchStepRel_onInput submitter i x s
+  · have hr1 := (PMF.mem_support_pure_iff _ _).mp
+      ((congrArg (fun p : PMF (SubmitLatchBackR M × SubmitLatchState M) =>
+          (r.1, r.2) ∈ p.support)
+        ((closeEval_toProtocol_inr (F := fsubmitLatch n submitter M) κ C bq s).trans
+          (ProbComp.eval_pure _))).mp hr)
+    exact (Prod.mk.inj hr1).2 ▸ latchStepRel_onBackdoor bq s
 
 /-- **Honest-submitter validity of `fsubmitLatch`:** when `submitter ∉ C`, if any party `i` receives
 `some (.latched v)` on `read` at a state reached from initialization by an arbitrary adversary `A`
@@ -308,8 +319,7 @@ theorem fsubmitLatch_honest_read_eq_submitted {n : ℕ} {M AdvQ AdvR α : Type}
     st₁.2.released = true ∧ ∃ m, st₁.2.submitted = some m ∧ v = some m := by
   have hinit : st₀.2 = { submitterCorrupt := decide (submitter ∈ C) } := by
     have hP := (mem_support_execMachine_init hst₀).2
-    dsimp only [IdealFunctionality.toProtocol, fsubmitLatch] at hP
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+    supp_cases hP [IdealFunctionality.toProtocol, fsubmitLatch]
     exact hP
   have hrel := (fsubmitLatch_rel_of_mem_support_execMachine submitter A κ C prog st₀ hx).1
   dsimp only [SubmitLatchState.onInput] at hread
@@ -467,8 +477,7 @@ theorem submitLatchSoundnessGame_eq_pure_false (n : ℕ) (submitter : Fin n) (M 
   refine PMF.map_eq_pure_iff.2 fun res hres => ?_
   have hinit : GuardSafe st₀.2 := by
     have hP := (mem_support_execMachine_init hst₀).2
-    dsimp only [IdealFunctionality.toProtocol, fsubmitLatchGuard] at hP
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+    supp_cases hP [IdealFunctionality.toProtocol, fsubmitLatchGuard]
     rw [hP]
     exact ⟨rfl, (fun _ _ h => by cases h), (fun h => by cases h)⟩
   refine (execMachine_invariant_of_mem_support_runFrom
@@ -476,10 +485,18 @@ theorem submitLatchSoundnessGame_eq_pure_false (n : ℕ) (submitter : Fin n) (M 
     (fun a b => GuardSafe a → GuardSafe b) (fun _ h => h) (fun hab hbc h => hbc (hab h))
     (fun q s r hr hs => ?_) (test.env κ test.aux) st₀ hres hinit).1
   rcases q with ⟨i, x⟩ | bq
-  · erw [closeEval_toProtocol_inl, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    exact hr ▸ guardSafe_step hs (latchStepRel_onInput submitter i x s.latch)
-  · erw [closeEval_toProtocol_inr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    exact hr ▸ guardSafe_step hs (latchStepRel_onBackdoor bq s.latch)
+  · have hr1 := (PMF.mem_support_pure_iff _ _).mp
+      ((congrArg (fun p : PMF (Option (SubmitLatchOutput M) × SubmitLatchGuardState M) =>
+          (r.1, r.2) ∈ p.support)
+        ((closeEval_toProtocol_inl (F := fsubmitLatchGuard n submitter M false)
+          κ test.corrupted i x s).trans (ProbComp.eval_pure _))).mp hr)
+    exact (Prod.mk.inj hr1).2 ▸ guardSafe_step hs (latchStepRel_onInput submitter i x s.latch)
+  · have hr1 := (PMF.mem_support_pure_iff _ _).mp
+      ((congrArg (fun p : PMF (SubmitLatchBackR M × SubmitLatchGuardState M) =>
+          (r.1, r.2) ∈ p.support)
+        ((closeEval_toProtocol_inr (F := fsubmitLatchGuard n submitter M false)
+          κ test.corrupted bq s).trans (ProbComp.eval_pure _))).mp hr)
+    exact (Prod.mk.inj hr1).2 ▸ guardSafe_step hs (latchStepRel_onBackdoor bq s.latch)
 
 /-- **Concrete `0`-error latch soundness (`Game.SuccWithin`):** over arbitrary `{Resource : Type*}`
 and `Within`, `submitLatchSoundnessGame n submitter M false A` achieves `Game.SuccWithin` error `0`
@@ -517,13 +534,6 @@ theorem submitLatchOverwriteEnv_isQueryBounded {n : ℕ} {M AdvQ AdvR : Type} (s
     OracleComp.IsCostBounded.query _
   exact (h₁.bind fun _ => h₂.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
 
-private theorem closeEval_runFrom_query_of_pure {ι α : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) {q : ι} {s : M.State} {v : E q × M.State}
-    (h : (M.handle q).run s = pure v) (cont : E q → ProbOracleComp E α) :
-    Machine.closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
-      Machine.closeEval (M.runFrom (cont v.1) v.2) :=
-  Machine.closeEval_runFrom_query_pure M q s v.1 v.2 cont (congrArg Machine.closeEval h)
-
 /-- **Non-vacuity sharpness of `submitLatchSoundnessGame`:** once write-once submission protection
 is removed (`allowOverwrite = true`), `submitLatchOverwriteEnv submitter m₀ m₁` raises `violated`
 with exact probability `1` for **every adversary `A`** whenever `submitter ∉ C` and `m₀ ≠ m₁`. -/
@@ -534,37 +544,52 @@ theorem succProbability_submitLatchOverwrite_eq_one {n : ℕ} {M AdvQ AdvR : Typ
     (κ : ℕ) (z : List Bool) :
     Game.succProbability (submitLatchSoundnessGame n submitter M true A
       ⟨C, submitLatchOverwriteEnv submitter m₀ m₁, z⟩ κ) = 1 := by
-  let F := fsubmitLatchGuard n submitter M true
-  let MExec := execMachine F.toProtocol A κ C
-  have hstep : ∀ (m : M) (sA : (liftAdversary (A κ C)).State) (sF : SubmitLatchGuardState M),
-      (MExec.handle (.inl (submitter, .submit m))).run (sA, sF) =
+  rw [Game.succProbability_eq_one_iff]
+  dsimp only [submitLatchSoundnessGame]
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => ?_
+  rcases st₀ with ⟨sA, sF⟩
+  have hP := (mem_support_execMachine_init hst₀).2
+  supp_cases hP [IdealFunctionality.toProtocol, fsubmitLatchGuard]
+  have hhandle : ∀ (m : M) (sF : SubmitLatchGuardState M),
+      ((execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C).handle
+        (Sum.inl (submitter, .submit m))).run (sA, sF) =
         pure ((sF.onInput true submitter submitter (.submit m)).1,
           (sA, (sF.onInput true submitter submitter (.submit m)).2)) := by
-    intro m sA sF
-    rw [execMachine_handle_inl_of_notMem F.toProtocol A κ C hs (.submit m) (sA, sF)]
-    change _ <$> ProbOracleComp.sample ((F.onInput submitter (.submit m)).run sF) = _
-    dsimp only [F, fsubmitLatchGuard, StateT.run]
-    erw [ProbOracleComp.sample_pure, map_pure]
-    rfl
-  have hgame : submitLatchSoundnessGame n submitter M true A
-      ⟨C, submitLatchOverwriteEnv submitter m₀ m₁, z⟩ κ = PMF.pure true := by
-    dsimp only [submitLatchSoundnessGame]
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => ?_
-    rcases st₀ with ⟨sA, sF⟩
-    have hP := (mem_support_execMachine_init hst₀).2
-    dsimp only [IdealFunctionality.toProtocol, fsubmitLatchGuard] at hP
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
-    subst hP
-    dsimp only [submitLatchOverwriteEnv, queryParty]
-    erw [closeEval_runFrom_query_of_pure MExec (hstep m₀ sA _),
-      closeEval_runFrom_query_of_pure MExec (hstep m₁ sA _),
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp only [SubmitLatchGuardState.onInput, SubmitLatchGuardState.badTransition,
-      Option.isNone_none, and_self, ↓reduceIte, Bool.false_or, Option.any_none, Option.any_some,
-      Bool.or_false, Bool.and_false, Bool.false_and]
-    congr 1
-    simp [bne_iff_ne, hne.symm]
-  simp [hgame, Game.succProbability]
+    intro m sF
+    rw [execMachine_handle_inl_of_notMem (fsubmitLatchGuard n submitter M true).toProtocol A κ C hs
+      (.submit m) (sA, sF)]
+    change _ <$> ProbOracleComp.sample
+        (((fsubmitLatchGuard n submitter M true).onInput submitter (.submit m)).run sF) = _
+    dsimp only [fsubmitLatchGuard, StateT.run]
+    rw [ProbOracleComp.sample_pure]
+    exact (map_pure _ _).trans rfl
+  have hstep : ∀ (m : M) (sF : SubmitLatchGuardState M)
+      (cont : (execSpec n (SubmitLatchInput M) (SubmitLatchOutput M) AdvQ AdvR)
+          (Sum.inl (submitter, .submit m)) →
+        ProbOracleComp (execSpec n (SubmitLatchInput M) (SubmitLatchOutput M) AdvQ AdvR) Bool),
+      Machine.closeEval
+          ((execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C).runFrom
+            (queryParty (AdvQ := AdvQ) (AdvR := AdvR) submitter (.submit m) >>= cont) (sA, sF)) =
+        Machine.closeEval
+          ((execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C).runFrom
+            (cont (sF.onInput true submitter submitter (.submit m)).1)
+            (sA, (sF.onInput true submitter submitter (.submit m)).2)) :=
+    fun m sF cont => Machine.closeEval_runFrom_query_pure
+      (execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C)
+      (Sum.inl (submitter, .submit m)) (sA, sF) _ _ cont (congrArg Machine.closeEval (hhandle m sF))
+  have hpure_end : ∀ (a : Bool) (sF : SubmitLatchGuardState M),
+      Machine.closeEval
+          ((execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C).runFrom
+            (pure a) (sA, sF)) =
+        PMF.pure (a, (sA, sF)) :=
+    fun a sF => (congrArg Machine.closeEval (Machine.runFrom_pure
+      (execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C) a (sA, sF))).trans
+      (Machine.closeEval_pure _)
+  dsimp only [submitLatchOverwriteEnv]
+  simp only [decide_eq_false hs]
+  rw [hstep m₀, hstep m₁, hpure_end]
+  refine (PMF.pure_map _ _).trans (congrArg PMF.pure ?_)
+  simp [SubmitLatchGuardState.onInput, SubmitLatchGuardState.badTransition, bne_iff_ne, hne.symm]
 
 /-! ### Pre-finalization non-interference and post-finalize sharpness -/
 
@@ -687,20 +712,18 @@ theorem exec_fsubmitLatchChallenge_preFinalize_eq (n : ℕ) (submitter : Fin n) 
   · refine step _ _ _ _ (hl false i x s₀) (hl true i x s₁) ?_
     by_cases hi : i ∈ C
     · simp [hi, hrel]
-    · simp only [hi, ↓reduceIte]
-      exact latchPreFinalizeRel_input submitter i x hrel
-  · refine step _ _ _ _ (hr false (.inl (i, x)) s₀) (hr true (.inl (i, x)) s₁) ?_
-    erw [routedPure_inl, routedPure_inl]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      have h' := latchPreFinalizeRel_input submitter i x hrel
-      exact ⟨congrArg Sum.inl h'.1, h'.2⟩
-    · simp only [hi, ↓reduceIte]
-      exact ⟨trivial, hrel⟩
-  · refine step _ _ _ _ (hr false (.inr bq) s₀) (hr true (.inr bq) s₁) ?_
-    erw [routedPure_inr, routedPure_inr]
+    · simp [hi, latchPreFinalizeRel_input submitter i x hrel]
+  · have hinl := fun (b : Bool) (s : SubmitLatchState M) => (hr b (.inl (i, x)) s).trans
+      (congrArg pure (routedPure_inl C
+        (fun i x s' => SubmitLatchState.challengeInput submitter i b x s') onB i x s))
+    have h' := latchPreFinalizeRel_input submitter i x hrel
+    refine step _ _ _ _ (hinl false s₀) (hinl true s₁) ?_
+    by_cases hi : i ∈ C <;> simp [hi, h', hrel]
+  · have hinr := fun (b : Bool) (s : SubmitLatchState M) => (hr b (.inr bq) s).trans
+      (congrArg pure (routedPure_inr C
+        (fun i x s' => SubmitLatchState.challengeInput submitter i b x s') onB bq s))
     have h' := latchPreFinalizeRel_backdoor bq hrel
-    exact ⟨congrArg Sum.inr h'.1, h'.2⟩
+    exact step _ _ _ _ (hinr false s₀) (hinr true s₁) ⟨congrArg Sum.inr h'.1, h'.2⟩
 
 /-- **Concrete `0`-error pre-finalization non-interference:** over arbitrary `{Resource : Type*}`
 and `Within`, `ucGame` executions of `fsubmitLatchChallenge n submitter M false false` and
@@ -745,6 +768,55 @@ theorem submitLatchFinalizeDist_isQueryBounded {n : ℕ} {M : Type} [DecidableEq
       (OracleComp.IsCostBounded.query _).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by decide)
 
+private theorem closeEval_corruptRouter_queryParty_pure {n : ℕ} {In Out BackQ BackR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    {onIn : Fin n → In → F.State → Option Out × F.State}
+    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
+    (i : Fin n) (x : In) (s : F.State)
+    (cont : (protocolSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR))
+      (Sum.inl (i, x)) → ProbOracleComp (protocolSpec n In Out (RoutedNetQ n In BackQ)
+      (RoutedNetR Out BackR)) α) :
+    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+      (queryParty i x >>= cont) s) =
+      Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+        (cont (if i ∈ C then (none, s) else onIn i x s).1)
+        (if i ∈ C then (none, s) else onIn i x s).2) :=
+  Machine.closeEval_runFrom_query_pure (corruptRouter C (F.toProtocol κ C))
+    (Sum.inl (i, x)) s _ _ cont
+    (congrArg Machine.closeEval (F.corruptRouter_handle_inl_run_pure κ C hIn i x s))
+
+private theorem closeEval_corruptRouter_queryAdv_inr_pure {n : ℕ} {In Out BackQ BackR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    {onIn : Fin n → In → F.State → Option Out × F.State}
+    {onBack : BackQ → F.State → BackR × F.State}
+    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
+    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
+    (bq : BackQ) (s : F.State)
+    (cont : (protocolSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR))
+      (Sum.inr (Sum.inr bq)) → ProbOracleComp (protocolSpec n In Out (RoutedNetQ n In BackQ)
+      (RoutedNetR Out BackR)) α) :
+    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+      (queryAdv (Sum.inr bq) >>= cont) s) =
+      Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+        (cont (.inr (onBack bq s).1)) (onBack bq s).2) := by
+  refine Machine.closeEval_runFrom_query_pure (corruptRouter C (F.toProtocol κ C))
+    (Sum.inr (Sum.inr bq)) s _ _ cont ?_
+  rw [F.corruptRouter_handle_inr_run_pure κ C hIn hBack (Sum.inr bq) s]
+  exact congrArg (fun p => Machine.closeEval (pure p)) (routedPure_inr C onIn onBack bq s)
+
+private theorem map_fst_closeEval_corruptRouter_pure {n : ℕ} {In Out BackQ BackR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    (a : α) (s : F.State) :
+    PMF.map Prod.fst
+        (Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom (pure a) s)) =
+      PMF.pure a := by
+  have h1 : Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom (pure a) s) =
+      PMF.pure (a, s) :=
+    (congrArg Machine.closeEval
+      (Machine.runFrom_pure (corruptRouter C (F.toProtocol κ C)) a s)).trans
+      (Machine.closeEval_pure _)
+  exact (congrArg (PMF.map Prod.fst) h1).trans (PMF.pure_map _ _)
+
 /-- Exact evaluation of `submitLatchFinalizeDist` against `fsubmitLatchChallenge n submitter M true
 b` and `dummyAdversary` for arbitrary corruption set `C`. When `submitter ∈ C`, `finalize` is a
 no-op and both worlds output `PMF.pure false`; when `submitter ∉ C`, world `false` outputs `true`
@@ -757,21 +829,17 @@ theorem eval_exec_submitLatchFinalizeDist {n : ℕ} {M : Type} [DecidableEq M]
   let F := fsubmitLatchChallenge n submitter M true b
   let onIn := fun i x (s : SubmitLatchState M) => s.challengeInput submitter i b x
   let onBack := fun q (s : SubmitLatchState M) => s.onBackdoor q
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [submitLatchFinalizeDist, queryParty, queryAdv]
-  erw [ProbComp.eval_pure, PMF.pure_bind,
-    closeEval_runFrom_query_of_pure _
-      (F.corruptRouter_handle_inl_run_pure κ C (onIn := onIn) (fun _ _ _ => rfl) _ _ _),
-    closeEval_runFrom_query_of_pure _
-      (F.corruptRouter_handle_inr_run_pure κ C (onIn := onIn) (onBack := onBack)
-        (fun _ _ _ => rfl) (fun _ _ => rfl) _ _),
-    closeEval_runFrom_query_of_pure _
-      (F.corruptRouter_handle_inr_run_pure κ C (onIn := onIn) (onBack := onBack)
-        (fun _ _ _ => rfl) (fun _ _ => rfl) _ _),
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-    routedPure_inr, routedPure_inr]
+  let s₀ : F.State := ({ submitterCorrupt := decide (submitter ∈ C) } : SubmitLatchState M)
+  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ (ProbComp.eval_pure s₀)]
+  dsimp only [submitLatchFinalizeDist]
+  rw [closeEval_corruptRouter_queryParty_pure F κ C (onIn := onIn) (fun _ _ _ => rfl),
+    closeEval_corruptRouter_queryAdv_inr_pure F κ C (onIn := onIn) (onBack := onBack)
+      (fun _ _ _ => rfl) (fun _ _ => rfl),
+    closeEval_corruptRouter_queryAdv_inr_pure F κ C (onIn := onIn) (onBack := onBack)
+      (fun _ _ _ => rfl) (fun _ _ => rfl)]
+  refine (map_fst_closeEval_corruptRouter_pure F κ C _ _).trans ?_
   by_cases hs : submitter ∈ C <;> cases b <;> by_cases hm : m₀ = m₁ <;>
-    simp [onIn, onBack, SubmitLatchState.challengeInput, SubmitLatchState.onInput,
+    simp [s₀, onIn, onBack, SubmitLatchState.challengeInput, SubmitLatchState.onInput,
       SubmitLatchState.onBackdoor, hs, hm, Ne.symm]
 
 /-- **Post-finalize sharpness (`= 1`):** once `.finalize` is enabled (`finalizeEnabled = true`),
@@ -785,7 +853,9 @@ theorem advantage_fsubmitLatchChallenge_eq_one {n : ℕ} {M : Type} [DecidableEq
       (dummyAdversary n _ _) (dummyAdversary n _ _) C
       (submitLatchFinalizeDist submitter m₀ m₁) κ z = 1 := by
   rw [advantage, eval_exec_submitLatchFinalizeDist, eval_exec_submitLatchFinalizeDist]
-  simp [Game.advantage, Game.succProbability, hs, hne]
+  simp only [hs, not_false_eq_true, decide_true, Bool.true_and,
+    Bool.not_false, Bool.true_or, Bool.not_true, hne, decide_false, Bool.false_or]
+  exact Game.advantage_pure_of_ne (by decide)
 
 /-! ### Exact `= 1` sharpness separations: re-submission overwrite & release-before-submit -/
 
@@ -845,16 +915,14 @@ private theorem eval_exec_resubmitDist_pure {n : ℕ} {M : Type} [DecidableEq M]
       let s₂ := if submitter ∈ C then s₁ else (onIn submitter (.submit m₁) s₁).2
       let s₃ := (onBack .finalize s₂).2
       PMF.pure (decide ((onBack .poll s₃).1 = .status true (some (some m₀)) false)) := by
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [submitLatchResubmitDist, queryParty, queryAdv, IdealFunctionality.toProtocol,
-    corruptRouter]
-  rw [hInit, ProbComp.eval_pure, PMF.pure_bind]
-  erw [closeEval_runFrom_query_of_pure _ (F.corruptRouter_handle_inl_run_pure κ C hIn _ _ _),
-    closeEval_runFrom_query_of_pure _ (F.corruptRouter_handle_inl_run_pure κ C hIn _ _ _),
-    closeEval_runFrom_query_of_pure _ (F.corruptRouter_handle_inr_run_pure κ C hIn hBack _ _),
-    closeEval_runFrom_query_of_pure _ (F.corruptRouter_handle_inr_run_pure κ C hIn hBack _ _),
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-    routedPure_inr, routedPure_inr]
+  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _
+    (ProbComp.eval_pure s₀ ▸ congrArg ProbComp.eval hInit)]
+  dsimp only [submitLatchResubmitDist]
+  rw [closeEval_corruptRouter_queryParty_pure F κ C hIn,
+    closeEval_corruptRouter_queryParty_pure F κ C hIn,
+    closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack,
+    closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack]
+  refine (map_fst_closeEval_corruptRouter_pure F κ C _ _).trans ?_
   by_cases hs : submitter ∈ C <;> simp [hs]
 
 /-- Exact evaluation of `submitLatchResubmitDist` against `fsubmitLatch` and `dummyAdversary`:
@@ -900,7 +968,8 @@ theorem advantage_fsubmitLatch_vs_overwritable_eq_one {n : ℕ} {M : Type} [Deci
       (submitLatchResubmitDist submitter m₀ m₁) κ z = 1 := by
   rw [advantage, eval_exec_fsubmitLatch_resubmitDist,
     eval_exec_fsubmitLatchOverwritable_resubmitDist]
-  simp [Game.advantage, Game.succProbability, hs, hne.symm]
+  simp only [hs, not_false_eq_true, decide_true, Bool.true_and, hne.symm, decide_false]
+  exact Game.advantage_pure_of_ne (by decide)
 
 /-- Broken variant of `fsubmitLatch` that omits the `s.outcome.isSome` guard on `.release`,
 allowing `released := true` before any outcome is latched. -/
@@ -946,13 +1015,12 @@ private theorem eval_exec_earlyReleaseDist_pure {n : ℕ} {M : Type} [DecidableE
     (exec F.toProtocol (dummyAdversary n _ _) C
       (submitLatchEarlyReleaseDist n M) κ z).eval =
       PMF.pure (decide ((onBack .poll (onBack .release s₀).2).1 = .status false none true)) := by
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [submitLatchEarlyReleaseDist, queryAdv, IdealFunctionality.toProtocol, corruptRouter]
-  rw [hInit, ProbComp.eval_pure, PMF.pure_bind]
-  erw [closeEval_runFrom_query_of_pure _ (F.corruptRouter_handle_inr_run_pure κ C hIn hBack _ _),
-    closeEval_runFrom_query_of_pure _ (F.corruptRouter_handle_inr_run_pure κ C hIn hBack _ _),
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-    routedPure_inr, routedPure_inr]
+  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _
+    (ProbComp.eval_pure s₀ ▸ congrArg ProbComp.eval hInit)]
+  dsimp only [submitLatchEarlyReleaseDist]
+  rw [closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack,
+    closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack]
+  refine (map_fst_closeEval_corruptRouter_pure F κ C _ _).trans ?_
   simp
 
 /-- **Release-before-submit sharpness (`= 1`):** for **every** corruption set `C : Finset (Fin n)`,
@@ -976,6 +1044,8 @@ theorem advantage_fsubmitLatch_vs_earlyRelease_eq_one {n : ℕ} {M : Type} [Deci
         | .release => (.ack, { s with released := true })
         | q => s.onBackdoor q)
       rfl (fun _ _ _ => rfl) (fun _ _ => rfl)]
-  simp [SubmitLatchState.onBackdoor, Game.advantage, Game.succProbability]
+  simp only [SubmitLatchState.onBackdoor, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    decide_true]
+  exact Game.advantage_pure_of_ne (by simp)
 
 end Cslib.Crypto.Protocols.UC
