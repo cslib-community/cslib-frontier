@@ -585,14 +585,16 @@ example :
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
 -- Both versions of the threshold go through the same group-rank route, with the
--- full-size rank rather than the rank of the first signals.
+-- full-size rank. Check both directions of the offset from the caller.
 example (buffered : Bool) :
     let program := RowExprProgram.threshold buffered
     let node : program.expr.ScheduledNode := ⟨.main (.leaf RetentionCutoffInput.rank), by
       cases buffered <;> simp [program, RowExprProgram.expr, retentionCutoffExpr,
         retentionThresholdExpr, NumExpr.nodes]⟩
     expressionAsk (K := 1) program 8 (some ⟨node, true, 6⟩) =
-      .inr (.inr (.inl (.groupRank true), ⟨0, 6⟩)) := rfl
+      .inr (.inr (.inl (.relativeGroupRank true false), ⟨0, 2⟩)) ∧
+    expressionAsk (K := 1) program 8 (some ⟨node, true, 10⟩) =
+      .inr (.inr (.inl (.relativeGroupRank true true), ⟨0, 2⟩)) := ⟨rfl, rfl⟩
 
 open ForwardTerminal.ContributionStack in
 -- With one unit of slack, the latest legal threshold-rank request can use all four
