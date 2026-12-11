@@ -13779,7 +13779,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpPr
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.MemLayout
 public import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OddCycle
-public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.CanonicalForms
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContraction
 public import CslibFrontier.Computability.Distributed.SetAgreement.ImmediateSnapshot
 public import CslibFrontier.Computability.Circuit.Approximation.Hamming
