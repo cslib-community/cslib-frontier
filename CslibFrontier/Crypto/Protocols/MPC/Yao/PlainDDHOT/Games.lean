@@ -115,8 +115,6 @@ noncomputable abbrev kdfDDHProbFamily (Gs : Scheme Fn) (F : PrimeOrderGroupFamil
     (seqBatchOT (c n).evaluatorLen (List Bool)).compose fun _ =>
       (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)).compose fun _ =>
         F.ddhOTProbProtocol n d
-  world _ _ := noOracleWorld
-  functionality n _ := functionality Gs (c n)
 
 /-- **The composed simulator family** of `Yao.kdfDDHProbFamily` for the coalition `I`:
 `composeSim` of the simulators `T₁ n` of Yao's protocol, `seqBatchOTSim`, the simulators `Sm n d`
@@ -235,8 +233,9 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_garbler_le
     (hH : ∀ d ∈ (setup n).support, ∀ r : F.Carrier d, (H (d, F.encode d r)).length = msgLen n)
     (hlabel : Gs.HasTokenLength n (c n).fn (msgLen n)) :
     Game.advantage
-        ((kdfDDHProbFamily Gs F H c).idealGame setup {0} (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n)
-        ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n) ≤
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0}
+          (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n)
+        ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n) ≤
       (c n).evaluatorLen * (2 / 2 ^ n) := by
   simp only [ProtocolFamily.idealGame, ProtocolFamily.realGame, PMF.monad_bind_eq_bind]
   refine Game.advantage_bind_le_of_support _ _ _ fun d hd =>
