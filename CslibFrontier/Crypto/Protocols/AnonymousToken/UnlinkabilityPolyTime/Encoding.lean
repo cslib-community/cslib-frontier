@@ -623,7 +623,7 @@ end WordProverSystem
 
 /-- Word-level real/simulated proof oracle answering encoded `ProofQuery` requests with encoded
 `Option Proof` replies. -/
-def proofWordOracle (Com : WordOpeningCommitment)
+def proofFunctionOracle (Com : WordOpeningCommitment)
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (sys : WordProverSystem) (isReal : Bool) (n : ℕ) (ck : List Bool)
     (req : Unit × List Bool) : ProbComp (List Bool) :=
@@ -640,10 +640,10 @@ def proofWordOracle (Com : WordOpeningCommitment)
 noncomputable def multiProofZKWordGame (Com : WordOpeningCommitment)
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (dist : ℕ → List Bool → WordOracleComp Unit Bool) (isReal : Bool) (n : ℕ) : Game :=
+    (dist : ℕ → List Bool → FunctionOracleComp Unit Bool) (isReal : Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let ck ← Com.keyGen n
-    (dist n ck).run (proofWordOracle Com tag S bound sys isReal n ck)
+    (dist n ck).run (proofFunctionOracle Com tag S bound sys isReal n ck)
 
 /-- **Word-level multi-instance computational zero knowledge** (`WordMultiProofZK`), **novel to
 this library**: every uniform strict oracle-PPT distinguisher `dist` (`IsOraclePPT encBool dist`)
@@ -658,7 +658,7 @@ stating a zero-knowledge definition or multi-instance assumption and without giv
 programming argument. The adaptive, multi-instance, common-`ck` form here is novel to this library
 and specializes the distinguisher class to uniform strict oracle-PPT Turing machines
 `IsOraclePPT encBool` over total decoded `ProofQuery` words, checking validity against
-`Com`, `tag`, `S`, and `bound` inside `proofWordOracle` rather than restricting distinguishers
+`Com`, `tag`, `S`, and `bound` inside `proofFunctionOracle` rather than restricting distinguishers
 syntactically to valid queries.
 
 *Relation to standard assumptions.* Neither follows from nor implies auxiliary-input zero knowledge
@@ -793,7 +793,8 @@ theorem length_encCommitMsg_le (nf ctx : List Bool) (bal : ℕ) :
       2 * nf.length + 2 * ctx.length + (encNat bal).length + 3 := by
   enc_len [encCommitMsg_apply]
 
-private theorem length_encProofQuery_le (pk ctx nf : List Bool)
+/-- Encoded bit-length bound for a spend `ProofQuery` under `encProofQuery`. -/
+theorem length_encProofQuery_le (pk ctx nf : List Bool)
     (d : ℕ) (cPrime : List Bool) (bal : ℕ) (r : List Bool) (ref : ℕ)
     (sig nfPrime : List Bool) (tPrime : ℕ) (rPrime : List Bool) :
     (encProofQuery ⟨.spend ⟨pk, ctx, nf, d, cPrime⟩,
@@ -821,17 +822,18 @@ theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ List Boo
   exact h1.of_enc_eq fun g => by
     simp only [spendAdmissible, Bool.decide_and]
 
-/-- Prefix-truncated `ProofQuery` word oracle query returning decoded `Option Proof`. -/
+/-- Prefix-truncated `ProofQuery` function oracle query returning decoded `Option Proof`. -/
 noncomputable def queryProofWord (proofBound : ℕ → ℕ → ℕ) (n : ℕ) (ck : List Bool)
     (stmt : ProofStatement (List Bool) (List Bool) (List Bool) (List Bool))
     (wit : ProofWitness (List Bool) (List Bool) (List Bool)) :
-    WordOracleComp Unit (Option (List Bool)) := do
+    FunctionOracleComp Unit (Option (List Bool)) := do
   let qWord := encProofQuery ⟨stmt, wit⟩
   let raw ← List.take (1 + proofBound n (ck.length + qWord.length)) <$>
     ProbOracleComp.query ((), qWord)
   return (Decoder.option Decoder.bits).decode raw
 
-private theorem mem_support_queryProofWord_length_le (proofBound : ℕ → ℕ → ℕ) (n : ℕ)
+/-- Every proof returned by `queryProofWord` satisfies the truncation length bound. -/
+theorem mem_support_queryProofWord_length_le (proofBound : ℕ → ℕ → ℕ) (n : ℕ)
     (ck : List Bool)
     (stmt : ProofStatement (List Bool) (List Bool) (List Bool) (List Bool))
     (wit : ProofWitness (List Bool) (List Bool) (List Bool)) (pi : List Bool)
@@ -843,7 +845,8 @@ private theorem mem_support_queryProofWord_length_le (proofBound : ℕ → ℕ �
   obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hraw
   exact (length_decode_option_bits_le hdec.symm).trans (List.length_take_le _ _)
 
-private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪ List Bool}
+/-- `queryProofWord` is uniform strict oracle PPT in its caller input. -/
+theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪ List Bool}
     {proofBound : ℕ → ℕ → ℕ}
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
@@ -882,7 +885,9 @@ private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
   rw [htake]
   exact (Decoder.option Decoder.bits).decode_enc (some pi)
 
-private theorem run_queryProofWord_proofWordOracle
+/-- Running `queryProofWord` against `proofFunctionOracle` matches `realProofOracle` /
+`simProofOracle` whenever `proofBound` bounds supported proofs. -/
+theorem run_queryProofWord_proofFunctionOracle
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
     (proofBound : ℕ → ℕ → ℕ)
@@ -897,7 +902,7 @@ private theorem run_queryProofWord_proofWordOracle
     (stmt : ProofStatement (List Bool) (List Bool) (List Bool) (List Bool))
     (wit : ProofWitness (List Bool) (List Bool) (List Bool)) :
     ProbComp.eval ((queryProofWord proofBound n ck stmt wit).run
-        (proofWordOracle Com tag S bound sys isReal n ck)) =
+        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
       ProbComp.eval ((if isReal then
         realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
           (sys.prover n) ck
@@ -906,7 +911,7 @@ private theorem run_queryProofWord_proofWordOracle
           (sys.prover n) ck) ⟨stmt, wit⟩) := by
   simp only [queryProofWord, ProbOracleComp.run_bind, ProbOracleComp.run_map,
     ProbOracleComp.run_query, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.bind_map, Function.comp_def, proofWordOracle,
+    ProbComp.eval_pure, PMF.bind_map, Function.comp_def, proofFunctionOracle,
     proofQueryDecoder.decode_enc]
   by_cases hval :
       validStatement (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n) ck stmt wit

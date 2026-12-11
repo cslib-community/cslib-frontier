@@ -311,7 +311,7 @@ private theorem computableInPolyTime_nonceCTRValid {nonceLen : ℕ → ℕ}
 
 private def nonceCTRHandler (nonceLen : ℕ → ℕ) (n : ℕ) (b : Bool)
     (request : Unit × List Bool) :
-    StateT (Bool × List (List Bool)) (WordOracleComp Unit) (List Bool)
+    StateT (Bool × List (List Bool)) (FunctionOracleComp Unit) (List Bool)
   | (ok, seen) =>
     match NonceCipher.unitCPACodec.decodeQuery request with
     | none => pure ([], (ok, seen))
@@ -551,7 +551,7 @@ private theorem eval_prfRealGame_nonceCTRSimView {family : List Bool → List Bo
   dsimp only [StateT.run]
   erw [← ProbOracleComp.eval_run_eq_evalWith
     (oracle := fun req : Unit × List Bool => pure (prfOracle family n k req.2))]
-  unfold nonceCTRHandler OracleCodec.wordOracle NonceCipher.cpaOracle
+  unfold nonceCTRHandler OracleCodec.functionOracle NonceCipher.cpaOracle
   cases hdec : NonceCipher.unitCPACodec.decodeQuery request with
   | none =>
     rw [ProbOracleComp.run_pure, ProbComp.eval_pure]; rfl
@@ -952,13 +952,13 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
     have hwordCall (m₀ m₁ nonce : List Bool) (seen : List (List Bool))
         (hv : blockPairValid n m₀ m₁ = true) (hvn' : nonceCTRValidNonce id n nonce = true)
         (hfresh : nonce ∉ seen) :
-        NonceCipher.unitCPACodec.wordOracle (m := StateT (Bool × List (List Bool)) PMF)
+        NonceCipher.unitCPACodec.functionOracle (m := StateT (Bool × List (List Bool)) PMF)
           (fun q state => ProbComp.eval ((unscaledNonceCTRCipher family n).cpaOracle
             (blockPairValid n) (nonceCTRValidNonce id n) k b q state))
           ((), delimit m₀ ++ delimit m₁ ++ nonce) (true, seen) =
           PMF.pure (true :: (unscaledNonceCTRCipher family n).encrypt k
             ((MessagePair.mk m₀ m₁).select b) () nonce, (true, nonce :: seen)) := by
-      erw [NonceCipher.unitCPACodec.wordOracle_encodeQuery _ (⟨m₀, m₁⟩, (), nonce)]
+      erw [NonceCipher.unitCPACodec.functionOracle_encodeQuery _ (⟨m₀, m₁⟩, (), nonce)]
       dsimp only [Functor.map, StateT.map]
       simp [NonceCipher.cpaOracle, NonceCipher.unitCPACodec, hv, hvn', hfresh, ProbComp.eval_pure]
     have hsel0 : (MessagePair.mk z2 z2).select b = z2 := by cases b <;> rfl

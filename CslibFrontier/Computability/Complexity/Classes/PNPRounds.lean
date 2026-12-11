@@ -259,7 +259,7 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
         enc_len [encList_append, List.append_nil, List.length_map]
   have hprog_ppt : IsOraclePPTOn enc encBool
       (fun a => OracleComp.interpret ProbOracleComp.query (program a)) := by
-    have hhom : IsMonadHom (WordQueryComp Unit) (WordOracleComp Unit)
+    have hhom : IsMonadHom (WordQueryComp Unit) (FunctionOracleComp Unit)
         (OracleComp.interpret ProbOracleComp.query) :=
       PFunctor.FreeM.isMonadHom_liftM ProbOracleComp.query
     convert hiter_ppt.map_with (f := fun a hist => dec (a, hist)) hdec using 1

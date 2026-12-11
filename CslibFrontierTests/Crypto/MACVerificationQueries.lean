@@ -327,7 +327,7 @@ example :
   · rw [show chooseReplay coin = ⟨1, replayAtKey 1⟩ by simp [chooseReplay, h]]
     exact replayAtKey_weightedBudget (1 : Fin 2)
 
-private def wordReplayAtKey (slot : Fin 2) : WordOracleComp Bool Unit := do
+private def wordReplayAtKey (slot : Fin 2) : FunctionOracleComp Bool Unit := do
   let missing ← ProbOracleComp.query
     (true, encProd encUnary encBits (2, encProd encBits encBits ([], [])))
   let wrongLength ← ProbOracleComp.query
