@@ -4734,6 +4734,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjecti
 public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Computability.Circuit.WireNumber
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.WordOps
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DeutschJozsa
 public import CslibFrontier.Logics.Propositional.CNF.Compact
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Member
@@ -5204,6 +5205,7 @@ public import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
 public import CslibFrontier.Probability.BitString.List.All
 public import CslibFrontier.Foundations.Analysis.CoerciveMinimum
 public import CslibFrontier.Computability.Distributed.AsyncNet
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.CollisionReduction
 public import CslibFrontier.Computability.Streaming.Basic
 public import CslibFrontier.Computability.PropertyTesting.BoundedDegree.BogdanovObataTrevisan
 public import CslibFrontier.Foundations.NumberTheory.Primality.StrongLiars
@@ -6593,6 +6595,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
 public import CslibFrontier.Computability.Circuit.Bird
 public import CslibFrontier.Computability.Communication.OneOut
 public import CslibFrontier.Computability.PCP.Encoded.Count
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.ClawReduction
 public import CslibFrontier.Computability.Complexity.Classes.Measure.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.InputTable
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleSuccessor
@@ -6712,6 +6715,7 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergSplit
 public import CslibFrontier.Computability.Circuit.StraightLine
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.GeneralABP
 public import CslibFrontier.Foundations.Data.BitString.Block
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
 public import CslibFrontier.Computability.Circuit.CutProgram
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
