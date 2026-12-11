@@ -208,6 +208,7 @@ public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.HenselModEval
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalRootLabelEvaluation
+public import CslibFrontier.Computability.Automata.Weighted.Transducer
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Labeling
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
@@ -6990,6 +6991,7 @@ public import CslibFrontier.Computability.Streaming.FkEstimator
 public import CslibFrontier.Probability.PlantedClique.CommonNeighborSize
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.LowerBounds
+public import CslibFrontier.Computability.Automata.Weighted.DigitalImage
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearch
 public import CslibFrontier.Foundations.Analysis.ENNRealFraction
 public import CslibFrontier.MachineLearning.Replicable.MoserTardos
