@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 
-/-! # Typed views of word oracles -/
+/-! # Typed views of function oracles -/
 
 namespace CslibFrontierTests.OracleCodec
 
@@ -28,7 +28,7 @@ example (calls : ℕ) :
       PMF.pure (([], [true, false]), calls + 1) := by
   rw [OracleCodec.runWith_adapt]
   simp only [wordAdversary, runWith_norm, pmf_norm]
-  simp only [OracleCodec.wordOracle, OracleCodec.bitString]
+  simp only [OracleCodec.functionOracle, OracleCodec.bitString]
   simp only [List.length_cons, List.length_nil, Nat.reduceAdd, OfNat.one_ne_ofNat, ↓reduceIte]
   change (PMF.pure ([], calls)).bind (fun x =>
     (PMF.map (Prod.map List.ofFn id) (echo (BitString.ofList 2 [true, false]) x.2)).bind
@@ -40,7 +40,7 @@ example : (OracleCodec.bitString 2).adapt wordAdversary = (do
     let reply ← ProbOracleComp.query (spec := fun _ : BitString 2 => BitString 2)
       (BitString.ofList 2 [true, false])
     return ([], List.ofFn reply)) := by
-  simp [wordAdversary, OracleCodec.wordOracle, OracleCodec.bitString]
+  simp [wordAdversary, OracleCodec.functionOracle, OracleCodec.bitString]
 
 -- The word program's query budget carries over to the adapted program.
 example : ((OracleCodec.bitString 2).adapt wordAdversary).IsQueryBounded 2 :=

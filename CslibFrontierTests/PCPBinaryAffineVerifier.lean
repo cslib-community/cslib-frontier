@@ -18,7 +18,7 @@ import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
-import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+import all CslibFrontier.Computability.PCP.ReedSolomonFunctionOracle
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import all CslibFrontier.Languages.Probabilistic.BitString -- Reduce the empty tape sampler.
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
@@ -75,7 +75,7 @@ private def reedSolomonReply {LabelProof QuotientProof : Type} (corrupt : Bool)
   | _ => []
 
 private noncomputable def runReedSolomonFixture {LabelProof QuotientProof : Type}
-    (check : WordOracleComp (AffineProximityWordOp LabelProof QuotientProof) Bool)
+    (check : FunctionOracleComp (AffineProximityWordOp LabelProof QuotientProof) Bool)
     (corrupt : Bool) :=
   OracleComp.interpret (m := Id) (fun n => (⟨0, Nat.zero_lt_succ n⟩ : Fin (n + 1)))
     (check.runLog (fun q => pure (reedSolomonReply corrupt q)))

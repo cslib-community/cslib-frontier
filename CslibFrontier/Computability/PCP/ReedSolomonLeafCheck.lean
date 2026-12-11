@@ -119,7 +119,7 @@ theorem computableInPolyTime_reedSolomonLeafCheck {γ : Type} {input : γ ↪ Li
 
 /-- Read the supplied plan's oracle replies and check the assembled Reed–Solomon leaf word. -/
 def reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
-    (plan : ReedSolomonLeafRequestPlan) : WordOracleComp Bool Bool :=
+    (plan : ReedSolomonLeafRequestPlan) : FunctionOracleComp Bool Bool :=
   reedSolomonLeafCheck tab plan.width <$> plan.read
 
 /-- A fixed reply function determines the leaf decision without any random choices. -/

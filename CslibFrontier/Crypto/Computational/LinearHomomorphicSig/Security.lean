@@ -96,7 +96,7 @@ open scoped BigOperators ENNReal NNReal
 
 /-- Word-level adaptive chosen-ID adversary with access to a shared random oracle (channel
 `true`) and basis signing oracle (channel `false`). -/
-abbrev LHSAdversary := ℕ → List Bool → WordOracleComp Bool LHSWordForgery
+abbrev LHSAdversary := ℕ → List Bool → FunctionOracleComp Bool LHSWordForgery
 
 /-- Real-game hash table entry recording whether `(fid, idx)` came from a direct `Hash` query
 (`fromHash = true`) or a `Sign` query (`fromHash = false`). -/
@@ -2104,7 +2104,7 @@ private theorem lhsSimGenStep_toObs (tagDim : ℕ → ℕ) (P : DecodablePairing
 
 private theorem runWith_lhsSimGenExact_obs (tagDim idLen : ℕ → ℕ)
     (P : DecodablePairingGroupFamily) (c : LHSSimCaller P) (rev : Bool)
-    (prog : WordOracleComp Bool LHSWordForgery) :
+    (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (fun req st => (lhsSimExactSample tagDim idLen P c).map fun r =>
         lhsSimGenStep tagDim P c rev req st r.1 r.2.1 r.2.2.1 r.2.2.2)
         prog ⟨[], [], [], false⟩).map (fun x => (x.1, lhsSimToObs x.2)) =
@@ -2136,7 +2136,7 @@ private theorem runWith_lhsSimGenExact_obs (tagDim idLen : ℕ → ℕ)
 
 private theorem runWith_lhsSimRevExact_obs_eq (tagDim idLen : ℕ → ℕ)
     (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
-    (prog : WordOracleComp Bool LHSWordForgery) :
+    (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (lhsSimRevExactOracle tagDim idLen P c) prog ⟨[], [], [], false⟩).map
         (fun x => (x.1, lhsSimToObs x.2)) =
       (ProbOracleComp.runWith (lhsSimExactOracle tagDim idLen P c) prog ⟨[], [], [], false⟩).map
@@ -3151,7 +3151,7 @@ private theorem lhsNoColl_simRev_step (tagDim idLen : ℕ → ℕ) (P : Decodabl
 private theorem runWith_lhsNoColl_simRev (tagDim idLen : ℕ → ℕ)
     (P : DecodablePairingGroupFamily) (d m : ℕ) (c : LHSSimCaller P)
     (α β : ZMod (P.G₀.order c.desc)) (gs : Fin d → P.G₀.Carrier c.desc)
-    (hcSpec : LHSCallerSpec P d m tagDim c α β gs) (prog : WordOracleComp Bool LHSWordForgery) :
+    (hcSpec : LHSCallerSpec P d m tagDim c α β gs) (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (lhsNoCollOracle P c.desc d m (idLen c.secParam) gs α)
         prog (lhsRealInit P c.desc)).bind (fun (a, st') =>
           (lhsRealRelate P c.desc d m gs α β st').map (a, ·)) =

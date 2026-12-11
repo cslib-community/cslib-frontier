@@ -16,7 +16,7 @@ namespace CslibFrontierTests.OracleRunStatePPT
 open Cslib Cslib.Probability Turing.MultiTapeTM
 
 /-- Request the empty word once and return at most the first reply bit. -/
-noncomputable def requestHead (_ : List Bool) : WordOracleComp Unit (List Bool) :=
+noncomputable def requestHead (_ : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), [])
 
 theorem requestHead_isOraclePPTOn : IsOraclePPTOn encBits encBits requestHead := by

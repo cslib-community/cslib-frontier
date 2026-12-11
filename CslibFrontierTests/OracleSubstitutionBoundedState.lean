@@ -20,7 +20,8 @@ namespace CslibFrontierTests.OracleSubstitutionBoundedState
 
 open Cslib Cslib.Probability Turing.MultiTapeTM
 
-private noncomputable def twoQueries : ℕ → List Bool → WordOracleComp Unit Bool := fun n aux => do
+private noncomputable def twoQueries : ℕ → List Bool → FunctionOracleComp Unit Bool := fun n
+    aux => do
   let a ← List.take n <$> ProbOracleComp.query ((), aux)
   let b ← List.take n <$> ProbOracleComp.query ((), a)
   return (a == b)

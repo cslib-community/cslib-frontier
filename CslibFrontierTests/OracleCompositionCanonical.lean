@@ -34,7 +34,7 @@ assert_not_exists Cslib.Probability.IsTidyOraclePPTOn
 assert_not_exists Turing.MultiTapePTM.Internal.Oracle.IsTidyOraclePPTOn
 
 /-- A computed callback retains the entire caller beside the sampled bit. -/
-noncomputable def retainedBit (word : List Bool) : WordOracleComp Unit (List Bool × Bool) :=
+noncomputable def retainedBit (word : List Bool) : FunctionOracleComp Unit (List Bool × Bool) :=
   (fun bit => (word, bit)) <$> ProbOracleComp.sample (ProbComp.uniform Bool)
 
 example : IsOraclePPTOn encBits (encProd encBits encBool) retainedBit :=
@@ -42,7 +42,7 @@ example : IsOraclePPTOn encBits (encProd encBits encBool) retainedBit :=
     (f := fun word bit => (word, bit)) ComputableInPolyTime.id'
 
 /-- The first caller bit selects one external query or a pure empty result. -/
-noncomputable def selectedRequest (word : List Bool) : WordOracleComp Unit (List Bool) :=
+noncomputable def selectedRequest (word : List Bool) : FunctionOracleComp Unit (List Bool) :=
   if word.headD false then List.take 1 <$> ProbOracleComp.query ((), word) else pure []
 
 example : IsOraclePPTOn encBits encBits selectedRequest :=
@@ -64,7 +64,7 @@ example : ProbOracleComp.runWith echoCount (selectedRequest [true, false]) 0 =
   simp [selectedRequest, echoCount]
 
 /-- A captured caller selects sampling or retention of the current loop state. -/
-noncomputable def sampledStep (word : List Bool) (state : Bool) : WordOracleComp Unit Bool :=
+noncomputable def sampledStep (word : List Bool) (state : Bool) : FunctionOracleComp Unit Bool :=
   if word.headD false then ProbOracleComp.sample (ProbComp.uniform Bool) else pure state
 
 theorem sampledStep_isOraclePPTOn : IsOraclePPTOn (encProd encBits encBool) encBool
@@ -74,7 +74,7 @@ theorem sampledStep_isOraclePPTOn : IsOraclePPTOn (encProd encBits encBool) encB
     (ComputableInPolyTime.snd encBits encBool).isOraclePPTOn
 
 /-- Counted iteration keeps every state at the fixed one-bit encoding size. -/
-noncomputable def sampledLoop (word : List Bool) : WordOracleComp Unit Bool :=
+noncomputable def sampledLoop (word : List Bool) : FunctionOracleComp Unit Bool :=
   OracleComp.iterate word.length (sampledStep word) false
 
 example : IsOraclePPTOn encBits encBool sampledLoop := by

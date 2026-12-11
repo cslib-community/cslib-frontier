@@ -41,7 +41,7 @@ samples a private coin `b`, queries the external oracle on `request.2` (reading 
 `request.2.length` bits), appends `b :: ext` to its private state, and replies with twice its prior
 state (`state ++ state`). -/
 private noncomputable def echoHandler (_ : ℕ) (request : Unit × List Bool) (state : List Bool) :
-    WordOracleComp Unit (List Bool × List Bool) := do
+    FunctionOracleComp Unit (List Bool × List Bool) := do
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let ext ← List.take request.2.length <$> ProbOracleComp.query ((), request.2)
   return (state ++ state, state ++ (b :: ext))
@@ -112,7 +112,7 @@ private theorem echoHandler_preserve {k n : ℕ} (request : Unit × List Bool) (
 /-! ### Multi-call client with non-identity preparation and growing initial state -/
 
 /-- Run `m` sequential queries on `[true]`, keeping one bit of each reply as the loop state. -/
-private noncomputable def echoClient (m : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def echoClient (m : ℕ) : FunctionOracleComp Unit (List Bool) :=
   OracleComp.iterate m (fun _ => List.take 1 <$> ProbOracleComp.query ((), [true])) []
 
 private theorem echoClient_isOraclePPTOn : IsOraclePPTOn encUnary encBits echoClient := by
@@ -124,7 +124,7 @@ private theorem echoClient_isOraclePPTOn : IsOraclePPTOn encUnary encBits echoCl
   exact (List.length_take_le _ _).trans (Nat.le_add_left _ _)
 
 /-- Run `echoClient (n + 1)` against `echoHandler n` starting from `List.replicate n false`. -/
-private noncomputable def echoRun (n : ℕ) : WordOracleComp Unit (List Bool × List Bool) :=
+private noncomputable def echoRun (n : ℕ) : FunctionOracleComp Unit (List Bool × List Bool) :=
   (OracleComp.interpret
     (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
@@ -177,7 +177,7 @@ example :
 /-! ### Variable-length request growth -/
 
 /-- Run `n` sequential queries, each passing an `n`-bit word so the handler's growth is `n + 1`. -/
-private noncomputable def varEchoClient (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def varEchoClient (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   OracleComp.iterate n (fun _ => List.take 1 <$> ProbOracleComp.query ((), List.replicate n true))
     []
 
@@ -195,7 +195,7 @@ private theorem varEchoClient_isOraclePPTOn :
     exact (List.length_take_le _ _).trans (Nat.le_add_left _ _)
 
 /-- Run `varEchoClient n` against `echoHandler n` starting from `[]`. -/
-private noncomputable def varEchoRun (n : ℕ) : WordOracleComp Unit (List Bool × List Bool) :=
+private noncomputable def varEchoRun (n : ℕ) : FunctionOracleComp Unit (List Bool × List Bool) :=
   (OracleComp.interpret
     (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))

@@ -12,7 +12,7 @@ import all CslibFrontier.Computability.PCP.AffineLabelReads
 import all CslibFrontier.Computability.PCP.AffineWordComparison
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 
-/-! A checked accepting and rejecting affine comparison on word oracles. -/
+/-! A checked accepting and rejecting affine comparison on function oracles. -/
 
 -- This module only supplies regression tests.
 set_option linter.privateModule false

@@ -591,7 +591,7 @@ private noncomputable def ddhResources (F : PrimeOrderGroupFamily) (x : F.DDHInp
   6 * F.elemLenBound x.groupParameters +
     2 * (encNat (F.order x.groupParameters)).length + 2 * req.length + 10
 
-/-- Stateful word oracle answering `crsExecWire` queries for `fixedCRSMachine` on `FixedCRSFlat`
+/-- Stateful function oracle answering `crsExecWire` queries for `fixedCRSMachine` on `FixedCRSFlat`
 directly from the DDH input `a.1`. -/
 private noncomputable def fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (a : F.DDHInput × List Bool) (req : crsExecWire.Channel × List Bool) :
@@ -695,8 +695,9 @@ private theorem runWith_fixedCRSOracle_lowerQuery (F : PrimeOrderGroupFamily)
     crsExecWire.decodeReply_reply]
   rfl
 
-/-- Running a lowered program against a word oracle on `σ` agrees with running it against a closed
-machine `M`, mapped through `toState : M.State → σ`, once every single lowered query agrees. -/
+/-- Running a lowered program against a function oracle on `σ` agrees with running it against a
+closed machine `M`, mapped through `toState : M.State → σ`, once every single lowered query
+agrees. -/
 private theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (limit : ℕ)
     (oracle : I.Channel × List Bool → StateT σ PMF (List Bool))

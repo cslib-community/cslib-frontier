@@ -25,7 +25,7 @@ import Mathlib.Tactic.Linarith
 
 Pair preparation, a virtual-input boundary marker, and the two-phase controller implement replay
 from an ordinary input encoding of saved coins and source input. All preparation instructions are
-charged. The compiler retains the original word-oracle channels, so it does not copy arbitrarily
+charged. The compiler retains the original function-oracle channels, so it does not copy arbitrarily
 long replies into an encoded machine configuration.
 
 ## Main results

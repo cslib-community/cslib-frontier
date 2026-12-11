@@ -31,7 +31,7 @@ namespace CslibFrontierTests.OraclePlainSubstitution
 
 open Cslib Cslib.Probability Turing Turing.MultiTapeTM
 
-noncomputable def requestHead (_ : List Bool) : WordOracleComp Unit (List Bool) :=
+noncomputable def requestHead (_ : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), [])
 
 theorem requestHead_isOraclePPTOn : IsOraclePPTOn encBits encBits requestHead :=
@@ -71,7 +71,7 @@ example (word : List Bool) :
   simp only [requestHead, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
   simp [respond, PMF.map_comp, Function.comp_def]
 
-noncomputable def client (n : ℕ) : WordOracleComp Unit (List Bool) := do
+noncomputable def client (n : ℕ) : FunctionOracleComp Unit (List Bool) := do
   let first ← List.take n <$> ProbOracleComp.query ((), [])
   let second ← List.take n <$> ProbOracleComp.query ((), first)
   let third ← List.take n <$> ProbOracleComp.query ((), [])
@@ -83,7 +83,7 @@ theorem client_isOraclePPTOn : IsOraclePPTOn encUnary encBits client := by
 
 noncomputable def cached (n : ℕ) (request : Unit × List Bool)
     (cache : List (List Bool × List Bool)) :
-    WordOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
   memoize (fun key => List.take n <$> ProbOracleComp.query ((), key)) request.2 cache
 
 theorem cached_isOraclePPTOn : IsOraclePPTOn
@@ -95,7 +95,7 @@ theorem cached_isOraclePPTOn : IsOraclePPTOn
   fun_prop
 
 noncomputable def twoLevel (n : ℕ) :
-    WordOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
       (cached n)) (client n)).run []
@@ -135,9 +135,9 @@ example : IsPPTOn encBits (encProd encBits encBits) (fun word =>
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
         (fun (_ : Unit × List Bool) (state : List Bool) =>
           (pure ([], state) : ProbComp (List Bool × List Bool))))
-        (pure word : WordOracleComp Unit (List Bool))).run word) := by
+        (pure word : FunctionOracleComp Unit (List Bool))).run word) := by
   have hp : IsOraclePPTOn encBits encBits
-      (fun word => (pure word : WordOracleComp Unit (List Bool))) := by fun_prop
+      (fun word => (pure word : FunctionOracleComp Unit (List Bool))) := by fun_prop
   apply hp.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (resources := fun _ _ => 0) (by fun_prop) (by fun_prop)
     (by fun_prop) (fun _ _ => True) (fun _ => trivial) (.const 0)

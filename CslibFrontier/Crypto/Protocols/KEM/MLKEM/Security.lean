@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Asymptotic
-public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.WordOracle
+public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.FunctionOracle
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordSecurity
 import CslibFrontier.Crypto.Protocols.KEM.MLKEM.FOTransform
@@ -34,7 +34,7 @@ intermediate classical-ROM step to the idealized K-PKE family `kpke P` under `De
 (`mlkemTransform_kpkeIdealCoins_romINDCCA_of_decisionModuleLWEWith`), combining:
 
 1. Word-level `MLKEMTransform` oracle simulation and saved-coin replay
-   (`CslibFrontier.Crypto.Protocols.KEM.MLKEM.WordOracle`),
+   (`CslibFrontier.Crypto.Protocols.KEM.MLKEM.FunctionOracle`),
 2. Concrete `MLKEMTransform` ROM IND-CCA2 reduction to `FujisakiOkamoto.NotBot`
    (`CslibFrontier.Crypto.Protocols.KEM.MLKEM.FOTransform`),
 3. Analytic Hoeffding K-PKE `δ`-correctness and negligibility
@@ -48,7 +48,7 @@ intermediate classical-ROM step to the idealized K-PKE family `kpke P` under `De
 This module establishes classical-ROM IND-CCA2 security for the idealized transform over `kpke P`,
 not full `[NISTFIPS203]` ML-KEM security. Specifically, inherited from
 `CslibFrontier.Crypto.Computational.SIS.MLKEM.{KPKE,Family,Asymptotic}` and
-`CslibFrontier.Crypto.Protocols.KEM.MLKEM.{Failure,FOTransform,WordOracle}`:
+`CslibFrontier.Crypto.Protocols.KEM.MLKEM.{Failure,FOTransform,FunctionOracle}`:
 
 * `kpke P` samples CBD errors from fair coins rather than seeded `PRF` expansion (#5293) and puts
   the full public matrix `A` in `pk` instead of a seed `ρ` expanded by `XOF` (#5293);
@@ -177,7 +177,7 @@ private noncomputable def mlkemToFoWordStep (P : WordPKE) (H : ℕ → List Bool
     (fun st => do
       let ((out, s1'), s2') ← (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (P.ccaWordOracle keyLen n (P.decapsNotBot keyLen n dkWord) cStar.val))
+          (P.ccaFunctionOracle keyLen n (P.decapsNotBot keyLen n dkWord) cStar.val))
         (mlkemToFoWordHandler P H hkLen seedLen keyLen (n, ch) (op, w) st.1)).run st.2
       return (out, (s1', s2')))
 
@@ -236,14 +236,14 @@ private theorem represents_mlkem_liftRo {P : WordPKE} {hkLen seedLen keyLen : �
       (fun st => do
         let ((out, s1'), s2') ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (P.ccaWordOracle keyLen n (P.decapsNotBot keyLen n
+            (P.ccaFunctionOracle keyLen n (P.decapsNotBot keyLen n
               ⟨dk.sk, dk.pk, List.ofFn dk.fallback⟩) cStar.val))
           (mlkemToFoWordHandler P H hkLen seedLen keyLen (n, ch) wq st.1)).run st.2
         return (out, (s1', s2'))) := by
   simp only [OracleComp.interpret_query]
   refine Represents.map_left ?_
   have hl := liftMLKEM_represents P hkLen seedLen keyLen n
-    (P.ccaWordOracle keyLen n (P.decapsNotBot keyLen n ⟨dk.sk, dk.pk, List.ofFn dk.fallback⟩)
+    (P.ccaFunctionOracle keyLen n (P.decapsNotBot keyLen n ⟨dk.sk, dk.pk, List.ofFn dk.fallback⟩)
       cStar.val) _ _ h_ro
   rw [funext hlazy]
   simpa only [funext hw, id_eq] using hl
@@ -265,11 +265,12 @@ private theorem represents_mlkemToFoWord_G_hit (P : WordPKE) (H : ℕ → List B
       rw [hQueryDecoder.decode_enc]
       simp [hm, hfit m (List.ofFn r) hm (by simp)]
     simpa only [WordPKE.typedQuery, WordPKE.typedHQuery, hqH, ↓reduceIte, hQueryDecoder.decode_enc,
-      interpret_map, interpret_query] using WordPKE.represents_ccaWordOracle_notBot
+      interpret_map, interpret_query] using WordPKE.represents_ccaFunctionOracle_notBot
         (keyLen := keyLen) dk (hdk ▸ hfit) cStar .H (encHQuery (false, m, P.encDet n pk m
         (List.ofFn r)))
   intro ⟨s1, s2⟩
-  have hG := WordPKE.represents_ccaWordOracle_notBot (keyLen := keyLen) dk (hdk ▸ hfit) cStar .G m
+  have hG := WordPKE.represents_ccaFunctionOracle_notBot (keyLen := keyLen) dk (hdk ▸ hfit) cStar
+      .G m
     s2
   simp only [WordPKE.typedQuery, hm, ↓reduceIte, interpret_map, interpret_query, StateT.run_map,
     eval_map, _root_.PMF.map_comp, Function.comp_def, id_eq] at hG
@@ -357,7 +358,7 @@ private theorem represents_mlkemToFoWord_decaps (P : WordPKE) (H : ℕ → List 
   dsimp only [mlkemToFoWordStep]
   by_cases hw : w.length ≤ P.ctLen n
   · intro ⟨s1, s2⟩
-    have h := WordPKE.represents_ccaWordOracle_notBot (keyLen := keyLen) dk (hdk ▸ hfit) cStar
+    have h := WordPKE.represents_ccaFunctionOracle_notBot (keyLen := keyLen) dk (hdk ▸ hfit) cStar
       .decaps w
     simp only [WordPKE.typedQuery, hw, ↓reduceIte, interpret_map, interpret_query] at h
     simp only [Prod.map, mlkemTypedQuery, hw, ↓reduceIte, interpret_bind, interpret_map,
@@ -374,7 +375,8 @@ private theorem represents_mlkemToFoWord_decaps (P : WordPKE) (H : ℕ → List 
   · have hc : w ≠ cStar.val := fun h => hw (h ▸ cStar.property)
     intro ⟨s1, s2⟩
     simp only [Prod.map, mlkemTypedQuery, hw, hc, ↓reduceIte, interpret_bind, interpret_map,
-      interpret_pure, mlkemToFoWordHandler, ProbOracleComp.interpret_query, WordPKE.ccaWordOracle,
+      interpret_pure, mlkemToFoWordHandler, ProbOracleComp.interpret_query,
+          WordPKE.ccaFunctionOracle,
       WordPKE.withRO, WordPKE.decapsNotBot, StateT.run_bind, StateT.run_map, StateT.run_pure]
     dsimp only [StateT.run]
     simp only [eval_bind, eval_map, eval_pure, _root_.PMF.map, _root_.PMF.pure_bind,
@@ -607,7 +609,7 @@ private theorem eval_play_mlkemToFo_eq_eager {P : WordPKE} {H : ℕ → List Boo
   rw [← pi_map_comp_equiv _ (Fintype.equivFin _), ← ProbComp.eval_replicateFin, _root_.PMF.bind_map]
   rfl
 
-private noncomputable def mlkemWordOracleComposed (P : WordPKE) (H : ℕ → List Bool → List Bool)
+private noncomputable def mlkemFunctionOracleComposed (P : WordPKE) (H : ℕ → List Bool → List Bool)
     (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ)
     (dkWord : ImplicitSK (List Bool) (List Bool) (List Bool)) (cStar : P.Ciphertext n)
     (ch : List Bool) (q : MLKEMWordOp × List Bool)
@@ -618,33 +620,33 @@ private noncomputable def mlkemWordOracleComposed (P : WordPKE) (H : ℕ → Lis
         ROCache (List Bool) (List Bool) (List Bool) (List Bool))) := do
   let ((out, s1'), s2') ← (OracleComp.interpret (OracleComp.sumHandler
     (fun k => StateT.lift (ProbComp.unifFin k))
-    (P.ccaWordOracle keyLen n (P.decapsNotBot keyLen n dkWord) cStar.val))
+    (P.ccaFunctionOracle keyLen n (P.decapsNotBot keyLen n dkWord) cStar.val))
     (mlkemToFoWordHandler P H hkLen seedLen keyLen (n, ch) q st.1)).run st.2
   return (out, (s1', s2'))
 
 private theorem eval_mlkemToFoWordAdversary_eq_runWith {P : WordPKE}
     {H : ℕ → List Bool → List Bool} {hkLen seedLen keyLen : ℕ → ℕ} {n : ℕ}
-    {A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool}
+    {A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool}
     (dkWord : ImplicitSK (List Bool) (List Bool) (List Bool)) (cStar : P.Ciphertext n)
     (ch : List Bool) (roInit : ROCache (List Bool) (List Bool) (List Bool) (List Bool)) :
     (ProbComp.eval ((OracleComp.interpret (OracleComp.sumHandler
         (fun k => StateT.lift (ProbComp.unifFin k))
-        (P.ccaWordOracle keyLen n (P.decapsNotBot keyLen n dkWord) cStar.val))
+        (P.ccaFunctionOracle keyLen n (P.decapsNotBot keyLen n dkWord) cStar.val))
         (mlkemToFoWordAdversary P H hkLen seedLen keyLen A n ch)).run roInit)).map Prod.fst =
       (ProbOracleComp.runWith
-        (fun q st => ProbComp.eval (mlkemWordOracleComposed P H hkLen seedLen keyLen n dkWord
+        (fun q st => ProbComp.eval (mlkemFunctionOracleComposed P H hkLen seedLen keyLen n dkWord
           cStar ch q st))
         (A n ch) ({}, roInit)).map Prod.fst := by
   rw [ProbOracleComp.eval_run_interpret_eq_runWith]
   simp only [mlkemToFoWordAdversary, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
   rw [ProbOracleComp.runWith_run_interpret]
-  simp only [mlkemWordOracleComposed, ProbComp.eval_bind, ProbComp.eval_pure,
+  simp only [mlkemFunctionOracleComposed, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbOracleComp.eval_run_interpret_eq_runWith, pmf_norm, _root_.PMF.map, Function.comp_def]
   rfl
 
 private theorem eval_run_mlkemToFoWord_eq {P : WordPKE} {H : ℕ → List Bool → List Bool}
     {hkLen seedLen keyLen : ℕ → ℕ} (hHlen : ∀ n pk, (H n pk).length = hkLen n) {n : ℕ}
-    [Fintype (P.Ciphertext n)] {A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool}
+    [Fintype (P.Ciphertext n)] {A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control MLKEMWordOp)
     (c d keyC keyD : ℕ)
     (hreplay : MLKEMReplays P hkLen seedLen keyLen n A machine c d keyC keyD) (b : Bool)
@@ -658,7 +660,7 @@ private theorem eval_run_mlkemToFoWord_eq {P : WordPKE} {H : ℕ → List Bool �
     let A_t := mlkemSavedCoinAdversary P hkLen seedLen keyLen machine c d keyC keyD n
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (P.ccaWordOracle keyLen n (P.decapsNotBot keyLen n ⟨sk, pk, List.ofFn fallback⟩)
+        (P.ccaFunctionOracle keyLen n (P.decapsNotBot keyLen n ⟨sk, pk, List.ofFn fallback⟩)
           ((P.finitePKE n).encDet pk mStar rStar).val))
       (mlkemToFoWordAdversary P H hkLen seedLen keyLen A n
         (Encryption.encKEMChallenge (pk, if b = true then List.ofFn kRand else List.ofFn kReal,
@@ -691,7 +693,7 @@ private theorem eval_run_mlkemToFoWord_eq {P : WordPKE} {H : ℕ → List Bool �
     exact WordPKE.mem_support_challengeWords hkeys mStar rStar _
   have hrep := hreplay pk cStar kCh hmem (Prod.map (mlkemCacheRep P hkLen seedLen keyLen n)
     (WordPKE.cacheRep P keyLen n)) (mlkemToFoLazyHandler P hkLen seedLen keyLen n H_typed pk
-    ⟨sk, pk, fallback⟩ cStar) (mlkemWordOracleComposed P H hkLen seedLen keyLen n
+    ⟨sk, pk, fallback⟩ cStar) (mlkemFunctionOracleComposed P H hkLen seedLen keyLen n
     ⟨sk, pk, List.ofFn fallback⟩ cStar ch) (represents_mlkemToFoWordComposed P H hkLen seedLen
     keyLen n pk ⟨sk, pk, fallback⟩ hfit' rfl (hHlen n pk) cStar kCh)
     ({ gCache := [], jCache := [] }, ⟨[(mStar, rStar)], [((false, mStar, cStar), kReal)]⟩)
@@ -707,7 +709,7 @@ open WordPKE ProbComp Scheme in
 private theorem eval_romIndCcaGameWord_mlkemToFo_eq {P : WordPKE} {H : ℕ → List Bool → List Bool}
     {hkLen seedLen keyLen : ℕ → ℕ} (hfit : P.CiphertextFits)
     (hHlen : ∀ n pk, (H n pk).length = hkLen n) {n : ℕ} [Fintype (P.Ciphertext n)]
-    {A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool} {k : ℕ} {Control : Type}
+    {A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool} {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control MLKEMWordOp) (c d keyC keyD : ℕ)
     (hreplay : MLKEMReplays P hkLen seedLen keyLen n A machine c d keyC keyD) (b : Bool) :
     ProbComp.eval (P.romIndCcaGameWord keyLen (mlkemToFoWordAdversary P H hkLen seedLen keyLen A)
@@ -749,7 +751,7 @@ private theorem eval_romIndCcaGameWord_mlkemToFo_eq {P : WordPKE} {H : ℕ → L
 private theorem mlkem_advantage_word_le {P : WordPKE} {H : ℕ → List Bool → List Bool}
     {hkLen seedLen keyLen : ℕ → ℕ} (hfit : P.CiphertextFits)
     (hHlen : ∀ n pk, (H n pk).length = hkLen n) (n : ℕ) [Finite (P.Ciphertext n)]
-    {A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool} {k : ℕ} {Control : Type}
+    {A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool} {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control MLKEMWordOp) (c d keyC keyD : ℕ)
     (hreplay : MLKEMReplays P hkLen seedLen keyLen n A machine c d keyC keyD) :
     ((Game.advantage

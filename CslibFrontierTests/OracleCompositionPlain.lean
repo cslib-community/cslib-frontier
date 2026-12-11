@@ -15,7 +15,7 @@ namespace CslibFrontierTests.OracleCompositionPlain
 open Cslib Cslib.Probability Turing Turing.MultiTapeTM
 
 /-- On a nonzero unary input `n`, ask the empty request and keep `n` reply bits. -/
-private noncomputable def askUnlessZero (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def askUnlessZero (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   if n = 0 then pure [] else List.take n <$> ProbOracleComp.query ((), [])
 
 private theorem isOraclePPTOn_ask :
@@ -46,7 +46,7 @@ example : (OracleComp.interpret
   simp [askUnlessZero, run_constant]
 
 /-- The branch selected by a Boolean tag: answer `[]` directly, or ask the oracle. -/
-private noncomputable def branch (tag : Bool) (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def branch (tag : Bool) (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   if tag then pure [] else List.take n <$> ProbOracleComp.query ((), [])
 
 -- `finite_cases`: a plain Boolean tag selects one of two certified branches.
@@ -59,7 +59,7 @@ example : IsOraclePPTOn encUnary encBits (fun n : ℕ => branch (decide (n = 0))
   · exact (ComputableInPolyTime.const []).isOraclePPTOn
 
 /-- Each round appends one reply bit to the bits collected so far. -/
-private noncomputable def collectStep (bits : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def collectStep (bits : List Bool) : FunctionOracleComp Unit (List Bool) :=
   (bits ++ ·) <$> (List.take 1 <$> ProbOracleComp.query ((), bits))
 
 private theorem collectStep_isOraclePPTOn : IsOraclePPTOn encBits encBits collectStep :=

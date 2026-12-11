@@ -67,8 +67,8 @@ open scoped BinaryAffineVerifierInput
 private def reedSolomonSubcheck {α Op : Type}
     (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
     (check : α → ℕ → List (List (List Bool)) → List (List Bool) → List Bool →
-      WordOracleComp Op Bool)
-    (p : α × List Bool) : WordOracleComp Op Bool :=
+      FunctionOracleComp Op Bool)
+    (p : α × List Bool) : FunctionOracleComp Op Bool :=
   let tail := (prepare p.1).modulusTail
   check p.1 tail.length (BinaryField.powerMulTable (tail ++ [true])) (basisWords p.1) p.2
 
@@ -77,7 +77,7 @@ The affine preparation supplies the shared-tape prefix lengths. The supplied bas
 are used for both checks, with distinct auxiliary proof channels. -/
 noncomputable def binaryAffineReedSolomonRandomCheck {α : Type}
     (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
-    (a : α) : WordOracleComp (AffineProximityWordOp Unit Unit) Bool :=
+    (a : α) : FunctionOracleComp (AffineProximityWordOp Unit Unit) Bool :=
   binaryAffineRandomCheck (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) prepare
     (reedSolomonSubcheck prepare basisWords (fun _ =>
       reedSolomonEncodedOracleCheckOnTapeWithChannels (.inl (.inl ())) (.inl (.inr ()))))
@@ -110,7 +110,7 @@ theorem isOraclePPTOn_binaryAffineReedSolomonRandomCheck {α : Type} {input : α
 private def pairedReedSolomonSubcheck {α : Type}
     (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
     (data original shifted : PairedChannel) (exponent : α → ℕ) :
-    α × List Bool → WordOracleComp PairedChannel Bool :=
+    α × List Bool → FunctionOracleComp PairedChannel Bool :=
   reedSolomonSubcheck prepare basisWords fun x w table basis tape =>
     reedSolomonEncodedOracleCheckOnTapePaired data original shifted w table basis tape (exponent x)
 
@@ -120,7 +120,7 @@ proof channel, `false` selects the original proof and `true` selects the shifted
 private noncomputable def binaryAffinePairedReedSolomonRandomCheck {α : Type}
     (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
     (labelingExponent quotientExponent : α → ℕ) (a : α) :
-    WordOracleComp (AffineProximityWordOp Bool Bool) Bool :=
+    FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
   binaryAffineRandomCheck (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) prepare
     (pairedReedSolomonSubcheck prepare basisWords (.inl (.inl ())) (.inl (.inr false))
       (.inl (.inr true)) labelingExponent)
@@ -167,7 +167,7 @@ native cutoff minus its target cutoff, with natural subtraction giving zero if t
 exceeds the native cutoff. -/
 noncomputable def binaryAffineCanonicalPairedReedSolomonRandomCheck {α : Type}
     (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α) :
-    WordOracleComp (AffineProximityWordOp Bool Bool) Bool :=
+    FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
   binaryAffinePairedReedSolomonRandomCheck (canonicalPreparation ∘ prepare)
     (fun x => BitString.listSingles (prepare x).modulusTail.length)
     (fun x => nativeCutoff (prepare x) - (prepare x).roots.length)
@@ -219,7 +219,7 @@ private theorem listSingles_eq_basisWords {F : Type*} [AddCommMonoid F] [Module 
 
 private noncomputable def canonicalPairedSubcheck (p : BinaryAffineVerifierInput)
     (data original shifted : PairedChannel) (cutoff : ℕ) :
-    Unit × List Bool → WordOracleComp PairedChannel Bool :=
+    Unit × List Bool → FunctionOracleComp PairedChannel Bool :=
   let B := BinaryField.modulusBasis p.modulusTail
   let n := Nat.card (AdjoinRoot (polyOfBits (p.modulusTail ++ [true])))
   pairedReedSolomonSubcheck (fun _ : Unit => canonicalPreparation p)

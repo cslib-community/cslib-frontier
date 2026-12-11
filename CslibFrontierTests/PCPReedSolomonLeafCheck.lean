@@ -11,7 +11,8 @@ import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier -- Unfold 
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 -- Reduce ofPathFrames, ofSourceRows and sourceRequests to the compiled plan.
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
-import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle -- Reduce reedSolomonPathRequest.
+import all
+    CslibFrontier.Computability.PCP.ReedSolomonFunctionOracle -- Reduce reedSolomonPathRequest.
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 

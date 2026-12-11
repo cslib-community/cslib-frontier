@@ -17,7 +17,7 @@ namespace CslibFrontierTests.OraclePPTTactic
 open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 
 /-- On a nonzero unary input `n`, ask the empty request and keep `n` reply bits. -/
-private noncomputable def askUnlessZero (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def askUnlessZero (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   if n = 0 then pure [] else List.take n <$> ProbOracleComp.query ((), [])
 
 -- An oracle goal: the hint unfolds the program, then the bounded-prefix query and the
@@ -34,7 +34,8 @@ example : True := by
   trivial
 
 /-- Ask about a sampled word, keeping as many reply bits as the input has. -/
-private noncomputable def askAboutSample (word : List Bool) : WordOracleComp Bool (List Bool) := do
+private noncomputable def askAboutSample (word : List Bool) : FunctionOracleComp Bool
+    (List Bool) := do
   let sample ← ProbOracleComp.sample (BitString.sampleList word.length)
   List.take word.length <$> ProbOracleComp.query (true, sample ++ word)
 
@@ -89,7 +90,7 @@ example (S : Sampler) :
 after shared certificate preparation. -/
 private structure OracleSubroutine where
   /-- Parameterized oracle routine returning a bit. -/
-  run : ℕ → List Bool → WordOracleComp Unit Bool
+  run : ℕ → List Bool → FunctionOracleComp Unit Bool
   /-- Uniform strict oracle-PPT certificate for `run`. -/
   run_ppt : IsOraclePPT encBool run
 
@@ -114,7 +115,7 @@ example (A : OracleSubroutine) (S : Sampler) :
 -- Local `IsOraclePPT` certificates over an abstract operation type expose `Finite Op` from the
 -- certificate itself and prepare curried arguments.
 example {Op : Type} [DecidableEq Op]
-    (routine : ℕ → List Bool → WordOracleComp Op Bool)
+    (routine : ℕ → List Bool → FunctionOracleComp Op Bool)
     (hroutine : IsOraclePPT encBool routine) :
     IsOraclePPT encBool (fun n word => do
       let flag ← routine (n + word.length) (word ++ word)
@@ -127,8 +128,8 @@ example {Op : Type} [DecidableEq Op]
 -- Multi-component tuple arguments and competing local intermediate encodings resolve jointly
 -- across oracle binds.
 example (shared firstOnly secondOnly : ℕ ↪ List Bool)
-    (first : (List Bool × ℕ) × List Bool → WordOracleComp Unit ℕ)
-    (second : List Bool → ℕ → WordOracleComp Unit Bool)
+    (first : (List Bool × ℕ) × List Bool → FunctionOracleComp Unit ℕ)
+    (second : List Bool → ℕ → FunctionOracleComp Unit Bool)
     (hfShared : IsOraclePPTOn (encProd (encProd encBits encUnary) encBits) shared first)
     (_hfOther : IsOraclePPTOn (encProd (encProd encBits encUnary) encBits) firstOnly first)
     (hsShared : IsOraclePPTOn (encProd encBits shared) encBool (fun p => second p.1 p.2))
@@ -155,20 +156,20 @@ example (test : ℕ → List Bool → ProbComp Bool)
 
 /-- A reducible wrapper around `OracleComp.iterate` keeps oracle loop dispatch active. -/
 private abbrev wrappedOracleIterate {Op State : Type}
-    (count : ℕ) (step : State → WordOracleComp Op State) (initial : State) :
-    WordOracleComp Op State :=
+    (count : ℕ) (step : State → FunctionOracleComp Op State) (initial : State) :
+    FunctionOracleComp Op State :=
   OracleComp.iterate count step initial
 
 -- Bounded-growth oracle iteration supports nonincreasing state, constant additive growth, and
 -- captured input-dependent polynomial growth.
-example (step : List Bool → WordOracleComp Unit (List Bool))
+example (step : List Bool → FunctionOracleComp Unit (List Bool))
     (hstep : IsOraclePPTOn encBits encBits step)
     (hshrink : ∀ state, ∀ next ∈ OracleComp.support (step state),
       next.length ≤ state.length)
     (growth : ℕ)
     (hgrowth : ∀ state, ∀ next ∈ OracleComp.support (step state),
       next.length ≤ state.length + growth)
-    (step2 : List Bool → List Bool → WordOracleComp Unit (List Bool))
+    (step2 : List Bool → List Bool → FunctionOracleComp Unit (List Bool))
     (hstep2 : IsOraclePPTOn (encProd encBits encBits) encBits (fun pair => step2 pair.1 pair.2))
     (growth2 : List Bool → ℕ) (hpoly2 : PolyBounded List.length growth2)
     (hgrowth2 : ∀ word state, ∀ next ∈ OracleComp.support (step2 word state),

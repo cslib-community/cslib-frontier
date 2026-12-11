@@ -64,7 +64,7 @@ private abbrev ProbeEnv :=
 
 private noncomputable def envStep
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (e : EnvParam) :
-    WordOracleComp pkeExecWire.Channel (PKEExecSpec q) :=
+    FunctionOracleComp pkeExecWire.Channel (PKEExecSpec q) :=
   ProbOracleComp.lowerWith pkeExecWire e.replyBound
     (ProbOracleComp.query (spec := PKEExecSpec) q)
 
@@ -75,8 +75,8 @@ private theorem isOraclePPTOn_envStep (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 
     (limit := EnvParam.replyBound) (.const _) (.const _) (by fun_prop)
 
 private theorem isOraclePPTOn_envSeq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
-    {f : EnvParam → WordOracleComp pkeExecWire.Channel α}
-    {g : EnvParam → WordOracleComp pkeExecWire.Channel β}
+    {f : EnvParam → FunctionOracleComp pkeExecWire.Channel α}
+    {g : EnvParam → FunctionOracleComp pkeExecWire.Channel β}
     (hf : IsOraclePPTOn encEnvParam eA f) (hg : IsOraclePPTOn encEnvParam eB g) :
     IsOraclePPTOn encEnvParam eB (fun e => f e >>= fun _ => g e) :=
   hf.bind_with (hg.preprocess (ComputableInPolyTime.fst encEnvParam eA))
@@ -269,7 +269,7 @@ private def wordDistBody (b : Bool) : ProbOracleComp PKEExecSpec Bool := do
 private def wordDistEnv : ProbeEnv := fun _ z => wordDistBody z.isEmpty
 
 private theorem wordDistEnv_isPPT : wordDistEnv.IsPPT pkePartyPort pkeRealNetPort := by
-  let tail (b : Bool) (e : EnvParam) : WordOracleComp pkeExecWire.Channel Bool := do
+  let tail (b : Bool) (e : EnvParam) : FunctionOracleComp pkeExecWire.Channel Bool := do
     let _ ← envStep (.inl (1, .encrypt [true] [b, true])) e
     let _ ← envStep (.inr (.inr .deliver1)) e
     let ctOut ← envStep (.inl (1, .poll)) e
@@ -285,7 +285,7 @@ private theorem wordDistEnv_isPPT : wordDistEnv.IsPPT pkePartyPort pkeRealNetPor
   have hPick : IsOraclePPTOn encEnvParam encBool (fun e => if e.aux.isEmpty then tail true e
       else tail false e) :=
     IsOraclePPTOn.cond (by polytime) (hTail true) (hTail false)
-  let branch : EnvParam → Option PKEOutput → WordOracleComp pkeExecWire.Channel Bool :=
+  let branch : EnvParam → Option PKEOutput → FunctionOracleComp pkeExecWire.Channel Bool :=
     fun e pkOut =>
       if decide (pkOut = some (.publicKey [true])) then
         (if e.aux.isEmpty then tail true e else tail false e)
