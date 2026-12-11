@@ -15,11 +15,10 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.RingTheory.Coprime.Basic
 
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Funext
-import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import Mathlib.RingTheory.Polynomial.Resultant.Basic
 import Mathlib.Tactic.Ring
 
@@ -27,11 +26,11 @@ import Mathlib.Tactic.Ring
 # Affine Monicization, Coprime Specialization, and Homogenization for Hensel Lifting
 
 This module prepares a multivariate polynomial factorization $f = g^e h$ in $F[X_0, \dots, X_m]$
-over an infinite field $F$ (with $\mathrm{IsRelPrime}\ g\ h$ and $\deg g \ge 1$) for
+over an infinite field $F$ (with $\mathrm{IsRelPrime}\ g\ h$ and $g \ne 0$) for
 single-factor bivariate Hensel lifting:
 
 1. A linear shear $X_{i+1} \mapsto X_{i+1} + \alpha_i X_0$ monicizes $g$ in $Y = X_0$ to degree
-   $d = \deg g$ while giving $h$ a nonzero constant leading coefficient in $Y$.
+   $d = \deg g$.
 2. Gauss's lemma over the UFD $F[X_1, \dots, X_m]$ and nonvanishing of the Sylvester resultant
    produce a translation point $\beta \in F^m$ where the specialized univariate factors
    $g_0(Y), h_0(Y) \in F[Y]$ remain coprime.
@@ -193,72 +192,27 @@ private lemma exists_eval_ne_zero {F : Type*} [CommRing F] [IsDomain F] [Infinit
   by_contra! h
   exact hp (MvPolynomial.funext fun x ↦ (h x).trans (map_zero _).symm)
 
-private lemma exists_shear_top_ne_zero {F : Type*} [Field F] {m : ℕ}
+private lemma exists_shear_top_ne_zero {F : Type*} [Field F] [Infinite F] {m : ℕ}
     {p : MvPolynomial (Fin (m + 1)) F} (hp : p ≠ 0) :
-    MvPolynomial.aeval (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-      (MvPolynomial.homogeneousComponent p.totalDegree p) ≠ 0 := by
+    ∃ α : Fin m → F,
+      MvPolynomial.eval (Fin.cons 1 α)
+        (MvPolynomial.homogeneousComponent p.totalDegree p) ≠ 0 := by
   classical
-  set d := p.totalDegree
-  have hmem : ∃ s ∈ p.support, s.sum (fun _ k ↦ k) = d := by
-    have hne : p.support.Nonempty := MvPolynomial.support_nonempty.mpr hp
-    obtain ⟨s, hs, hmax⟩ := Finset.exists_max_image p.support (fun s ↦ s.sum fun _ k ↦ k) hne
-    refine ⟨s, hs, le_antisymm ?_ ?_⟩
-    · exact Finset.le_sup (f := fun s : Fin (m + 1) →₀ ℕ ↦ s.sum fun _ k ↦ k) hs
-    · exact Finset.sup_le fun t ht ↦ hmax t ht
-  obtain ⟨s, hs, hsd⟩ := hmem
-  let tail : (Fin (m + 1) →₀ ℕ) → (Fin m →₀ ℕ) :=
-    fun t ↦ Finsupp.equivFunOnFinite.symm (fun i ↦ t i.succ)
-  have htail_apply (t : Fin (m + 1) →₀ ℕ) (i : Fin m) : tail t i = t i.succ := by
-    simp [tail]
-  have hsum_split (t : Fin (m + 1) →₀ ℕ) :
-      t.sum (fun _ k ↦ k) = t 0 + (tail t).sum (fun _ k ↦ k) := by
-    rw [Finsupp.sum_fintype _ _ (fun _ ↦ rfl), Finsupp.sum_fintype _ _ (fun _ ↦ rfl),
-      Fin.sum_univ_succ]
-    simp [htail_apply]
-  have hev_mon (t : Fin (m + 1) →₀ ℕ) (a : F) :
-      MvPolynomial.aeval (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-        (MvPolynomial.monomial t a) = MvPolynomial.monomial (tail t) a := by
-    rw [MvPolynomial.aeval_monomial, MvPolynomial.monomial_eq,
-      Finsupp.prod_fintype _ _ (fun _ ↦ pow_zero _),
-      Finsupp.prod_fintype _ _ (fun _ ↦ pow_zero _), Fin.prod_univ_succ]
-    simp [htail_apply]
-  set q := MvPolynomial.homogeneousComponent d p
-  intro hzero
-  have hcoeff := congrArg (fun r : MvPolynomial (Fin m) F ↦ r.coeff (tail s)) hzero
-  rw [AddMonoidAlgebra.coeff_zero] at hcoeff
-  rw [q.as_sum, map_sum, MvPolynomial.coeff_sum] at hcoeff
-  have hsd' : Finsupp.degree s = d := hsd
-  have hsingle : (∑ t ∈ q.support,
-      (MvPolynomial.aeval (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-        (MvPolynomial.monomial t (q.coeff t))).coeff (tail s)) = p.coeff s := by
-    have hsq : s ∈ q.support := by
-      rw [MvPolynomial.mem_support_iff, MvPolynomial.coeff_homogeneousComponent,
-        ite_eq_left hsd']
-      exact MvPolynomial.mem_support_iff.mp hs
-    rw [Finset.sum_eq_single s]
-    · rw [hev_mon, MvPolynomial.coeff_monomial, ite_eq_left rfl,
-        MvPolynomial.coeff_homogeneousComponent, ite_eq_left hsd']
-    · intro t ht hts
-      rw [hev_mon, MvPolynomial.coeff_monomial]
-      have htd : t.sum (fun _ k ↦ k) = d := by
-        have hnz := MvPolynomial.mem_support_iff.mp ht
-        rw [MvPolynomial.coeff_homogeneousComponent] at hnz
-        by_contra hne
-        exact hnz (ite_eq_right hne)
-      have hne_tail : tail t ≠ tail s := by
-        intro heq
-        apply hts
-        ext j
-        refine Fin.cases ?_ ?_ j
-        · have h1 := hsum_split t; have h2 := hsum_split s
-          rw [heq] at h1; omega
-        · intro i
-          have := congrArg (fun f : Fin m →₀ ℕ ↦ f i) heq
-          simpa [htail_apply] using this
-      simp [hne_tail]
-    · intro hnot; exact absurd hsq hnot
-  rw [hsingle] at hcoeff
-  exact MvPolynomial.mem_support_iff.mp hs hcoeff
+  obtain ⟨s, hs, hmax⟩ := Finset.exists_max_image p.support (fun s ↦ s.sum fun _ k ↦ k)
+    (MvPolynomial.support_nonempty.mpr hp)
+  have hsd : Finsupp.degree s = p.totalDegree := le_antisymm
+    (Finset.le_sup (f := fun t : Fin (m + 1) →₀ ℕ ↦ t.sum fun _ k ↦ k) hs) (Finset.sup_le hmax)
+  obtain ⟨v, hv⟩ := exists_eval_ne_zero (mul_ne_zero (MvPolynomial.X_ne_zero 0)
+    fun (h0 : MvPolynomial.homogeneousComponent p.totalDegree p = 0) ↦
+      MvPolynomial.mem_support_iff.mp hs <| by
+        simpa [MvPolynomial.coeff_homogeneousComponent, hsd] using congrArg (fun r ↦ r.coeff s) h0)
+  rw [map_mul, MvPolynomial.eval_X] at hv
+  refine ⟨fun i ↦ (v 0)⁻¹ * v i.succ, ?_⟩
+  rw [show Fin.cons (1 : F) (fun i ↦ (v 0)⁻¹ * v i.succ) = (v 0)⁻¹ • v from
+      funext (Fin.cases (by simp [inv_mul_cancel₀ (left_ne_zero_of_mul hv)]) fun _ ↦ rfl),
+    (MvPolynomial.homogeneousComponent_isHomogeneous p.totalDegree p).eval_smul]
+  exact mul_ne_zero (pow_ne_zero _ (inv_ne_zero (left_ne_zero_of_mul hv)))
+    (right_ne_zero_of_mul hv)
 
 /-- Sylvester resultant coprime specialization over an infinite field: given relatively prime
 polynomials `G₁, H₁ ∈ F[X₁, …, Xₘ][Y]`, there exists a specialization point `β : Fin m → F`
@@ -403,88 +357,30 @@ private lemma coeff_homShiftR_eq_zero_of_lt {F : Type*} [CommRing F] {m : ℕ} (
 private lemma coeff_top_shear {F : Type*} [Field F] {m : ℕ}
     (α : Fin m → F) (p : MvPolynomial (Fin (m + 1)) F) :
     (MvPolynomial.finSuccEquiv F m (shearRingEquiv α p)).coeff p.totalDegree =
-      MvPolynomial.C (MvPolynomial.eval α
-        (MvPolynomial.aeval (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-          (MvPolynomial.homogeneousComponent p.totalDegree p))) := by
-  classical
-  set d := p.totalDegree
-  have hdeg_shear : (shearRingEquiv α p).totalDegree ≤ d := totalDegree_shearRingEquiv_le α p
-  set Q := MvPolynomial.finSuccEquiv F m (shearRingEquiv α p)
-  have hQ_const : (Q.coeff d).totalDegree = 0 := by
-    by_cases h0 : Q.coeff d = 0
+      MvPolynomial.C (MvPolynomial.eval (Fin.cons 1 α)
+        (MvPolynomial.homogeneousComponent p.totalDegree p)) := by
+  have hQ_const :
+      ((MvPolynomial.finSuccEquiv F m (shearRingEquiv α p)).coeff p.totalDegree).totalDegree =
+        0 := by
+    by_cases h0 : (MvPolynomial.finSuccEquiv F m (shearRingEquiv α p)).coeff p.totalDegree = 0
     · simp [h0]
-    · have hle := MvPolynomial.totalDegree_coeff_finSuccEquiv_add_le (shearRingEquiv α p) d h0
-      change (Q.coeff d).totalDegree + d ≤ (shearRingEquiv α p).totalDegree at hle
+    · have := MvPolynomial.totalDegree_coeff_finSuccEquiv_add_le
+        (shearRingEquiv α p) p.totalDegree h0
+      have := totalDegree_shearRingEquiv_le α p
       omega
   rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hQ_const]
   congr 1
-  -- Evaluate `X_i = 0` to extract the constant coefficient of `Q.coeff d`
-  have h0_eq : (Q.coeff d).coeff 0 =
-      ((Q.map (MvPolynomial.eval (0 : Fin m → F))).coeff d) := by
-    rw [Polynomial.coeff_map, MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq]
-  rw [h0_eq]
-  have hmap_eq : Q.map (MvPolynomial.eval (0 : Fin m → F)) =
-      MvPolynomial.aeval (Fin.cases (Polynomial.X : Polynomial F)
-        fun i ↦ Polynomial.C (α i) * Polynomial.X) p := by
-    have hfinC (a : F) : MvPolynomial.finSuccEquiv F m (MvPolynomial.C a) =
-        Polynomial.C (MvPolynomial.C a) := by
-      simp [MvPolynomial.finSuccEquiv_apply]
-    have hcomp :
-        (Polynomial.mapRingHom (MvPolynomial.eval (0 : Fin m → F))).comp
-          ((MvPolynomial.finSuccEquiv F m).toRingHom.comp (shearRingEquiv α).toRingHom) =
-        (MvPolynomial.aeval (R := F) (Fin.cases (Polynomial.X : Polynomial F)
-          fun i ↦ Polynomial.C (α i) * Polynomial.X)).toRingHom := by
-      apply MvPolynomial.ringHom_ext
-      · intro a
-        simp [shearRingEquiv, hfinC, Polynomial.map_C]
-      · intro i
-        refine Fin.cases ?_ ?_ i
-        · simp [shearRingEquiv, MvPolynomial.finSuccEquiv_X_zero]
-        · intro j
-          simp [shearRingEquiv, hfinC, MvPolynomial.finSuccEquiv_X_succ,
-            MvPolynomial.finSuccEquiv_X_zero, Polynomial.map_C]
-    exact RingHom.congr_fun hcomp p
-  rw [hmap_eq]
-  -- Expand `p = ∑ s ∈ p.support, monomial s (coeff s p)`
-  have hev_mon (s : Fin (m + 1) →₀ ℕ) (a : F) :
-      MvPolynomial.aeval (Fin.cases (Polynomial.X : Polynomial F)
-          fun i ↦ Polynomial.C (α i) * Polynomial.X)
-        (MvPolynomial.monomial s a) =
-      Polynomial.monomial (s.sum fun _ k ↦ k)
-        (a * ∏ i : Fin m, α i ^ s i.succ) := by
-    rw [MvPolynomial.aeval_monomial, Finsupp.prod_fintype _ _ (fun _ ↦ pow_zero _),
-      Finsupp.sum_fintype _ _ (fun _ ↦ rfl), Fin.prod_univ_succ, Fin.sum_univ_succ]
-    simp only [Fin.cases_zero, Fin.cases_succ, mul_pow, Finset.prod_mul_distrib,
-      ← Polynomial.C_pow]
-    have hprodC : (∏ i : Fin m, Polynomial.C (α i ^ s i.succ)) =
-        Polynomial.C (∏ i : Fin m, α i ^ s i.succ) := by
-      rw [map_prod]
-    have hprodX : (∏ i : Fin m, (Polynomial.X : Polynomial F) ^ s i.succ) =
-        Polynomial.X ^ (∑ i : Fin m, s i.succ) := by
-      rw [Finset.prod_pow_eq_pow_sum]
-    rw [hprodC, hprodX, ← Polynomial.C_mul_X_pow_eq_monomial, pow_add, Polynomial.C_mul]
-    change Polynomial.C a * (Polynomial.X ^ s 0 * (Polynomial.C (∏ i : Fin m, α i ^ s i.succ) *
-      Polynomial.X ^ ∑ i : Fin m, s i.succ)) = _
-    ring
-  conv_lhs => rw [p.as_sum, map_sum, Polynomial.finsetSum_coeff]
-  have hrhs : MvPolynomial.eval α
-      (MvPolynomial.aeval (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-        (MvPolynomial.homogeneousComponent d p)) =
-      ∑ s ∈ p.support, if Finsupp.degree s = d then
-        p.coeff s * ∏ i : Fin m, α i ^ s i.succ else 0 := by
-    rw [MvPolynomial.homogeneousComponent_apply, map_sum, map_sum, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun s _ ↦ ?_
-    split_ifs with hsd
-    · rw [MvPolynomial.aeval_monomial, map_mul,
-        show algebraMap F (MvPolynomial (Fin m) F) (p.coeff s) =
-          MvPolynomial.C (p.coeff s) from rfl,
-        MvPolynomial.eval_C, Finsupp.prod_fintype _ _ (fun _ ↦ pow_zero _), map_prod,
-        Fin.prod_univ_succ]
-      simp [map_pow]
-    · rfl
-  rw [hrhs]
-  refine Finset.sum_congr rfl fun s _ ↦ ?_
-  rw [hev_mon, Polynomial.coeff_monomial, Finsupp.single_apply]; rfl
+  have hcomp :
+      (Polynomial.mapRingHom (MvPolynomial.eval (0 : Fin m → F))).comp
+        ((MvPolynomial.finSuccEquiv F m).toRingHom.comp (shearRingEquiv α).toRingHom) =
+      (MvPolynomial.line (Fin.cons (1 : F) α)).toRingHom :=
+    MvPolynomial.ringHom_ext
+      (fun _ ↦ by simp [shearRingEquiv, MvPolynomial.finSuccEquiv_apply, Polynomial.map_C])
+      (Fin.cases (by simp [shearRingEquiv, MvPolynomial.finSuccEquiv_X_zero]) fun _ ↦ by
+        simp [shearRingEquiv, MvPolynomial.finSuccEquiv_apply, Polynomial.map_C])
+  simpa [Polynomial.coeff_map, MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq,
+    MvPolynomial.coeff_line] using
+    congrArg (fun q : Polynomial F ↦ q.coeff p.totalDegree) (RingHom.congr_fun hcomp p)
 
 /-! ### Main preparation theorem for single-factor bivariate Hensel lifting -/
 
@@ -508,40 +404,8 @@ theorem coeff_bivarHomLift_eq_zero {F : Type*} [CommRing F] {m : ℕ} (α β : F
     · have := MvPolynomial.totalDegree_coeff_finSuccEquiv_add_le (shearRingEquiv α p) j h0
       exact coeff_homShiftR_eq_zero_of_lt β _ (by omega)
 
-private lemma finSuccEquiv_scaled_shear_props {F : Type*} [Field F] {m : ℕ}
-    (α : Fin m → F) {a : F} {p : MvPolynomial (Fin (m + 1)) F}
-    (hab : a * MvPolynomial.eval α (MvPolynomial.aeval
-      (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-      (MvPolynomial.homogeneousComponent p.totalDegree p)) ≠ 0) :
-    let P := MvPolynomial.finSuccEquiv F m (MvPolynomial.C a * shearRingEquiv α p)
-    P.coeff p.totalDegree = MvPolynomial.C (a * MvPolynomial.eval α (MvPolynomial.aeval
-      (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-      (MvPolynomial.homogeneousComponent p.totalDegree p))) ∧
-    P.natDegree = p.totalDegree ∧
-    P.leadingCoeff = MvPolynomial.C (a * MvPolynomial.eval α (MvPolynomial.aeval
-      (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-      (MvPolynomial.homogeneousComponent p.totalDegree p))) := by
-  intro P
-  have hP_eq : P = Polynomial.C (MvPolynomial.C a) *
-      MvPolynomial.finSuccEquiv F m (shearRingEquiv α p) := by
-    simp [P, MvPolynomial.finSuccEquiv_apply]
-  have htop : P.coeff p.totalDegree = MvPolynomial.C (a * MvPolynomial.eval α (MvPolynomial.aeval
-      (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-      (MvPolynomial.homogeneousComponent p.totalDegree p))) := by
-    rw [hP_eq, Polynomial.coeff_C_mul, coeff_top_shear α p, map_mul]
-  have hdeg : P.natDegree = p.totalDegree := by
-    refine le_antisymm (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun j hj ↦ ?_)
-      (Polynomial.le_natDegree_of_ne_zero (htop ▸ MvPolynomial.C_ne_zero.mpr hab))
-    rw [hP_eq, Polynomial.coeff_C_mul]
-    have h0 : (MvPolynomial.finSuccEquiv F m (shearRingEquiv α p)).coeff j = 0 := by
-      by_contra hnz
-      have := MvPolynomial.totalDegree_coeff_finSuccEquiv_add_le (shearRingEquiv α p) j hnz
-      have := totalDegree_shearRingEquiv_le α p; omega
-    rw [h0, mul_zero]
-  exact ⟨htop, hdeg, by rw [Polynomial.leadingCoeff, hdeg, htop]⟩
-
 /-- **Bivariate Hensel-lifting preparation**: over an infinite field `F`, given
-`f = g ^ e * h` in `MvPolynomial (Fin (m + 1)) F` with `1 ≤ g.totalDegree` and
+`f = g ^ e * h` in `MvPolynomial (Fin (m + 1)) F` with `g ≠ 0` and
 `IsRelPrime g h`, there exist affine parameters `α β : Fin m → F`, a nonzero scalar `c : F`,
 bivariate lifts `G H : Polynomial (Polynomial (MvPolynomial (Fin m) F))`, and a univariate
 Bézout inverse `u₀ : Polynomial F` such that:
@@ -553,8 +417,7 @@ Bézout inverse `u₀ : Polynomial F` such that:
    evaluating in `Y = X 0`. -/
 theorem exists_bivar_hensel_prep {F : Type*} [Field F] [Infinite F] {m : ℕ}
     {f g h : MvPolynomial (Fin (m + 1)) F} {e : ℕ}
-    (hg_deg : 1 ≤ g.totalDegree)
-    (hrel : IsRelPrime g h) (hfe : f = g ^ e * h) :
+    (hg0 : g ≠ 0) (hrel : IsRelPrime g h) (hfe : f = g ^ e * h) :
     let d := g.totalDegree
     ∃ (α β : Fin m → F) (c : F)
       (G H : Polynomial (Polynomial (MvPolynomial (Fin m) F)))
@@ -578,53 +441,52 @@ theorem exists_bivar_hensel_prep {F : Type*} [Field F] [Infinite F] {m : ℕ}
             (MvPolynomial.X 0) ^ j := by
   classical
   intro d
-  have hg0 : g ≠ 0 := fun h0 ↦ by simp [h0] at hg_deg
-  let evS : MvPolynomial (Fin (m + 1)) F →ₐ[F] MvPolynomial (Fin m) F :=
-    MvPolynomial.aeval (Fin.cases (1 : MvPolynomial (Fin m) F) MvPolynomial.X)
-  obtain ⟨α, hc_ne⟩ := exists_eval_ne_zero (exists_shear_top_ne_zero hg0)
-  set c := MvPolynomial.eval α (evS (MvPolynomial.homogeneousComponent g.totalDegree g))
-  let g₁ : MvPolynomial (Fin (m + 1)) F := MvPolynomial.C c⁻¹ * shearRingEquiv α g
-  let h₁ : MvPolynomial (Fin (m + 1)) F := MvPolynomial.C (c ^ e) * shearRingEquiv α h
-  let G₁ := MvPolynomial.finSuccEquiv F m g₁
-  let H₁ := MvPolynomial.finSuccEquiv F m h₁
-  have hG₁_top_ne : c⁻¹ * c ≠ 0 := by rw [inv_mul_cancel₀ hc_ne]; exact one_ne_zero
-  obtain ⟨hG₁_top', hG₁_natDeg, hG₁_lc'⟩ := finSuccEquiv_scaled_shear_props α (a := c⁻¹) hG₁_top_ne
+  obtain ⟨α, hc_ne⟩ := exists_shear_top_ne_zero hg0
+  set c := MvPolynomial.eval (Fin.cons 1 α) (MvPolynomial.homogeneousComponent d g)
+  let G₁ := MvPolynomial.finSuccEquiv F m (MvPolynomial.C c⁻¹ * shearRingEquiv α g)
+  let H₁ := MvPolynomial.finSuccEquiv F m (MvPolynomial.C (c ^ e) * shearRingEquiv α h)
+  have hG₁_eq : G₁ = Polynomial.C (MvPolynomial.C c⁻¹) *
+      MvPolynomial.finSuccEquiv F m (shearRingEquiv α g) := by
+    simp [G₁, MvPolynomial.finSuccEquiv_apply]
   have hG₁_top : G₁.coeff d = 1 := by
-    rw [show G₁.coeff d = MvPolynomial.C (c⁻¹ * c) from hG₁_top', inv_mul_cancel₀ hc_ne, map_one]
-  have hG₁_lc : G₁.leadingCoeff = MvPolynomial.C 1 := by
-    rw [show G₁.leadingCoeff = MvPolynomial.C (c⁻¹ * c) from hG₁_lc', inv_mul_cancel₀ hc_ne]
-  have hG₁_monic : G₁.Monic := Polynomial.Monic.def.mpr (by simpa using hG₁_lc)
+    rw [hG₁_eq, Polynomial.coeff_C_mul, coeff_top_shear α g, ← map_mul, inv_mul_cancel₀ hc_ne,
+      map_one]
+  have hG₁_natDeg : G₁.natDegree = d :=
+    le_antisymm (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun j hj ↦ by
+      have h0 : (MvPolynomial.finSuccEquiv F m (shearRingEquiv α g)).coeff j = 0 := by
+        by_contra hnz
+        have := MvPolynomial.totalDegree_coeff_finSuccEquiv_add_le (shearRingEquiv α g) j hnz
+        have := totalDegree_shearRingEquiv_le α g
+        omega
+      rw [hG₁_eq, Polynomial.coeff_C_mul, h0, mul_zero])
+      (Polynomial.le_natDegree_of_ne_zero (hG₁_top ▸ one_ne_zero))
   have hrel₁ : IsRelPrime G₁ H₁ := fun x hxG hxH ↦ by
     let efs := (MvPolynomial.finSuccEquiv F m).toRingEquiv
-    have hxG' : efs.symm x ∣ shearRingEquiv α g :=
-      ((isUnit_iff_ne_zero.mpr (inv_ne_zero hc_ne)).map MvPolynomial.C).dvd_mul_left.mp
-        (show efs.symm x ∣ g₁ from efs.symm_apply_apply g₁ ▸ map_dvd efs.symm hxG)
-    have hxH' : efs.symm x ∣ shearRingEquiv α h :=
-      ((isUnit_iff_ne_zero.mpr (pow_ne_zero e hc_ne)).map MvPolynomial.C).dvd_mul_left.mp
-        (show efs.symm x ∣ h₁ from efs.symm_apply_apply h₁ ▸ map_dvd efs.symm hxH)
-    have hu := hrel (by simpa using map_dvd (shearRingEquiv α).symm hxG')
-      (by simpa using map_dvd (shearRingEquiv α).symm hxH')
-    simpa using (hu.map (shearRingEquiv α)).map efs
+    have hdvd {a : F} {p : MvPolynomial (Fin (m + 1)) F} (ha : a ≠ 0)
+        (hx : x ∣ efs (MvPolynomial.C a * shearRingEquiv α p)) :
+        (shearRingEquiv α).symm (efs.symm x) ∣ p := by
+      have h1 : efs.symm x ∣ shearRingEquiv α p :=
+        ((isUnit_iff_ne_zero.mpr ha).map MvPolynomial.C).dvd_mul_left.mp
+          (by simpa [efs] using map_dvd efs.symm hx)
+      simpa using map_dvd (shearRingEquiv α).symm h1
+    simpa using ((hrel (hdvd (inv_ne_zero hc_ne) hxG)
+      (hdvd (pow_ne_zero e hc_ne) hxH)).map (shearRingEquiv α)).map efs
   obtain ⟨β, hGβ_deg, _, vRaw, uRaw, huv⟩ := exists_eval_isCoprime_of_isRelPrime hrel₁
   let G := Polynomial.C (Polynomial.C (MvPolynomial.C c⁻¹)) * bivarHomLift α β g
   let H := Polynomial.C (Polynomial.C (MvPolynomial.C (c ^ e))) * bivarHomLift α β h
-  have hmap_scaled (a : F) (p : MvPolynomial (Fin (m + 1)) F) :
-      (MvPolynomial.finSuccEquiv F m (MvPolynomial.C a * shearRingEquiv α p)).map (homShiftR β) =
-        Polynomial.C (Polynomial.C (MvPolynomial.C a)) * bivarHomLift α β p := by
-    rw [map_mul, show MvPolynomial.finSuccEquiv F m (MvPolynomial.C a) =
-        Polynomial.C (MvPolynomial.C a) by simp [MvPolynomial.finSuccEquiv_apply],
-      Polynomial.map_mul, Polynomial.map_C,
-      show homShiftR β (MvPolynomial.C a) = Polynomial.C (MvPolynomial.C a) from
-        (MvPolynomial.aeval_C _ a).trans rfl, ← bivarHomLift_eq_map_finSuccEquiv]
-  have hG_map : G = G₁.map (homShiftR β) := (hmap_scaled c⁻¹ g).symm
-  have hH_map : H = H₁.map (homShiftR β) := (hmap_scaled (c ^ e) h).symm
+  have hG_map : G = G₁.map (homShiftR β) := by
+    simp [G, G₁, MvPolynomial.finSuccEquiv_apply, bivarHomLift_eq_map_finSuccEquiv, homShiftR]
+  have hH_map : H = H₁.map (homShiftR β) := by
+    simp [H, H₁, MvPolynomial.finSuccEquiv_apply, bivarHomLift_eq_map_finSuccEquiv, homShiftR]
   let G₀ : Polynomial F := G₁.map (MvPolynomial.eval β)
   let H₀ : Polynomial F := H₁.map (MvPolynomial.eval β)
-  have hu₀_deg : ∀ j ≥ d, (uRaw %ₘ G₀).coeff j = 0 := fun j hj ↦ by
-    have hlt := Polynomial.degree_modByMonic_lt uRaw (hG₁_monic.map (MvPolynomial.eval β))
-    rw [Polynomial.degree_eq_natDegree (hG₁_monic.map (MvPolynomial.eval β)).ne_zero,
-      hGβ_deg, hG₁_natDeg] at hlt
-    exact Polynomial.coeff_eq_zero_of_degree_lt (lt_of_lt_of_le hlt (by exact_mod_cast hj))
+  have hG₀_monic : G₀.Monic :=
+    (Polynomial.Monic.def.mpr (by rw [Polynomial.leadingCoeff, hG₁_natDeg, hG₁_top])).map _
+  have hu₀_deg : ∀ j ≥ d, (uRaw %ₘ G₀).coeff j = 0 := fun j hj ↦
+    Polynomial.coeff_eq_zero_of_degree_lt <|
+      (Polynomial.degree_modByMonic_lt uRaw hG₀_monic).trans_le <| by
+        rw [Polynomial.degree_eq_natDegree hG₀_monic.ne_zero, hGβ_deg, hG₁_natDeg]
+        exact_mod_cast hj
   have hGY_deg : ∀ j > d, G.coeff j = 0 := fun j hj ↦ by
     simp [G, Polynomial.coeff_C_mul, (coeff_bivarHomLift_eq_zero α β g).1 j hj]
   have hGt_deg : ∀ j i, d < i → (G.coeff j).coeff i = 0 := fun j i hi ↦ by
@@ -635,29 +497,22 @@ theorem exists_bivar_hensel_prep {F : Type*} [Field F] [Infinite F] {m : ℕ}
     fun j ↦ hH_map ▸ coeff_zero_map_homShiftR_eq_C β H₁ j, hu₀_deg,
     ⟨vRaw + (uRaw /ₘ G₀) * H₀, ?_⟩, ?_⟩
   · rw [hfe, map_mul, map_pow]
-    dsimp only [G, H]
+    have hinv : (Polynomial.C (Polynomial.C (MvPolynomial.C c⁻¹)) :
+        Polynomial (Polynomial (MvPolynomial (Fin m) F))) ^ e *
+        Polynomial.C (Polynomial.C (MvPolynomial.C (c ^ e))) = 1 := by
+      simp only [← map_pow, ← map_mul, inv_pow, inv_mul_cancel₀ (pow_ne_zero e hc_ne), map_one]
     calc bivarHomLift α β g ^ e * bivarHomLift α β h
-        = ((Polynomial.C (Polynomial.C (MvPolynomial.C c⁻¹)) :
-            Polynomial (Polynomial (MvPolynomial (Fin m) F))) ^ e *
-            Polynomial.C (Polynomial.C (MvPolynomial.C (c ^ e)))) *
-            (bivarHomLift α β g ^ e * bivarHomLift α β h) := by
-          simp only [← map_pow, ← map_mul, inv_pow, inv_mul_cancel₀ (pow_ne_zero e hc_ne),
-            map_one, one_mul]
-      _ = _ := by ring
+        = 1 * (bivarHomLift α β g ^ e * bivarHomLift α β h) := (one_mul _).symm
+      _ = G ^ e * H := by rw [← hinv]; dsimp only [G, H]; ring
   · rw [hG_map, hH_map, Polynomial.map_map, Polynomial.map_map, RingHom.comp_assoc,
       eval_zero_comp_homShiftR, ← RingHom.comp_assoc,
       show (MvPolynomial.eval (0 : Fin m → F)).comp MvPolynomial.C = RingHom.id F from
-        RingHom.ext fun a ↦ MvPolynomial.eval_C a, RingHom.id_comp]
-    have hdiv := Polynomial.modByMonic_add_div uRaw G₀
+        RingHom.ext MvPolynomial.eval_C, RingHom.id_comp]
     calc (uRaw %ₘ G₀) * H₀ + (vRaw + (uRaw /ₘ G₀) * H₀) * G₀
         = (uRaw %ₘ G₀ + G₀ * (uRaw /ₘ G₀)) * H₀ + vRaw * G₀ := by ring
-      _ = 1 := by rwa [hdiv, add_comm]
+      _ = 1 := by rw [Polynomial.modByMonic_add_div uRaw G₀, add_comm]; exact huv
   · rw [← eval₂_one_bivarHomLift α β g, ← eval₂_one_eq_double_sum hGY_deg hGt_deg]
-    dsimp only [G]
-    rw [map_mul, show Polynomial.eval₂RingHom
-        ((MvPolynomial.rename Fin.succ).toRingHom.comp (Polynomial.evalRingHom 1))
-        (MvPolynomial.X 0) (Polynomial.C (Polynomial.C (MvPolynomial.C c⁻¹))) =
-      MvPolynomial.C c⁻¹ by simp, ← mul_assoc, ← map_mul, mul_inv_cancel₀ hc_ne, map_one, one_mul]
+    simp [G, ← mul_assoc, ← map_mul, mul_inv_cancel₀ hc_ne]
 
 /-- Non-degenerate concrete check for `exists_bivar_hensel_prep`:
 `g = X₁^2 - X₀` (total degree `2`, not already monic in `X₀`), `h = X₁^2 - X₀ + 1` (non-constant,
@@ -680,9 +535,25 @@ private example :
     have hmem : Finsupp.single 1 2 ∈ g.support :=
       MvPolynomial.mem_support_iff.mpr (hcoeff ▸ one_ne_zero)
     simpa [Finsupp.sum_single_index] using MvPolynomial.le_totalDegree hmem
+  have hg0 : g ≠ 0 := fun h0 ↦ by simp [h0] at hg_deg
   have hrel : IsRelPrime g h := IsCoprime.isRelPrime ⟨-1, 1, by dsimp only [g, h]; ring⟩
   obtain ⟨α, β, c, G, H, u₀, hc, hfac, hgt, htop, _, _, _, _, ⟨v₀, hbez⟩, _⟩ :=
-    exists_bivar_hensel_prep (f := g ^ 2 * h) (e := 2) (by omega : 1 ≤ g.totalDegree) hrel rfl
+    exists_bivar_hensel_prep (f := g ^ 2 * h) (e := 2) hg0 hrel rfl
   exact ⟨α, β, c, G, H, u₀, v₀, hc, hfac, hg_deg ▸ htop, hg_deg ▸ hgt, hbez⟩
+
+/-- Boundary check for `exists_bivar_hensel_prep` at degree `0` (`g = C 2`, `h = 0`). -/
+private example :
+    ∃ (α β : Fin 1 → ℚ) (c : ℚ)
+      (G H : Polynomial (Polynomial (MvPolynomial (Fin 1) ℚ))) (u₀ : Polynomial ℚ),
+      c ≠ 0 ∧ bivarHomLift α β (0 : MvPolynomial (Fin 2) ℚ) = G * H ∧
+      G.coeff 0 = 1 ∧ (∀ j > 0, G.coeff j = 0) ∧ ∀ j, u₀.coeff j = 0 := by
+  let g : MvPolynomial (Fin 2) ℚ := MvPolynomial.C 2
+  have hrel : IsRelPrime g 0 := IsCoprime.isRelPrime
+    ⟨MvPolynomial.C (2 : ℚ)⁻¹, 0, by simp [g, ← map_mul]⟩
+  obtain ⟨α, β, c, G, H, u₀, hc, hfac, hgt, htop, _, _, _, hu0, _, _⟩ :=
+    exists_bivar_hensel_prep (f := 0) (g := g) (h := 0) (e := 1) (by simp [g]) hrel (by simp)
+  have hd : g.totalDegree = 0 := MvPolynomial.totalDegree_C 2
+  exact ⟨α, β, c, G, H, u₀, hc, by simpa using hfac, hd ▸ htop, hd ▸ hgt,
+    fun j ↦ hu0 j (by omega)⟩
 
 end Cslib.Circuits.Arithmetic

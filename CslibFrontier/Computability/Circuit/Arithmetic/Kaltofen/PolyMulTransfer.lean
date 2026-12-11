@@ -579,6 +579,20 @@ theorem IsArithSLPFrom.extend_aeval_computedWithin {F : Type*} [CommSemiring F] 
 
 /-! ### Monotonicity and doubling bounds for `polyMulComplexity` -/
 
+/-- Coefficient extraction for a `Fin N`-indexed sum of monomials. -/
+theorem coeff_sum_monomial_fin {A : Type*} [Semiring A] {N : ℕ} (f : Fin N → A) (d : ℕ) :
+    (∑ i : Fin N, Polynomial.monomial i.val (f i)).coeff d =
+      if hd : d < N then f ⟨d, hd⟩ else 0 := by
+  rw [Polynomial.finsetSum_coeff]
+  split_ifs with hd
+  · rw [Finset.sum_eq_single ⟨d, hd⟩]
+    · simp
+    · exact fun i _ hi ↦ by
+        simp [Polynomial.coeff_monomial, show i.val ≠ d from fun h ↦ hi (Fin.ext h)]
+    · exact fun h ↦ (h (Finset.mem_univ _)).elim
+  · refine Finset.sum_eq_zero fun i _ ↦ ?_
+    simp [Polynomial.coeff_monomial, show i.val ≠ d by omega]
+
 /-- Monotonicity of `polyMulComplexity` up to one constant-zero gate:
 `polyMulComplexity F m₁ ≤ polyMulComplexity F m₂ + 1` whenever `m₁ ≤ m₂`. -/
 theorem polyMulComplexity_le_add_one (F : Type*) [CommSemiring F] {m₁ m₂ : ℕ} (h : m₁ ≤ m₂) :
@@ -614,150 +628,107 @@ theorem polyMulComplexity_le_add_one (F : Type*) [CommSemiring F] {m₁ m₂ : �
     intro ab
     funext k
     simp only [c₁, Circuit.eval_comp, proj, Circuit.eval_wiring, Function.comp_apply]
-    rw [hc]
-    rw [polyMulTarget_eq_coeff_mul, polyMulTarget_eq_coeff_mul]
+    rw [hc, polyMulTarget_eq_coeff_mul, polyMulTarget_eq_coeff_mul]
     have hsum (f₂ : Fin (m₂ + 1) → F) (f₁ : Fin (m₁ + 1) → F)
         (heq : ∀ i : Fin (m₂ + 1), f₂ i = if hi : i.val < m₁ + 1 then f₁ ⟨i.val, hi⟩ else 0) :
         (∑ i : Fin (m₂ + 1), Polynomial.monomial i.val (f₂ i)) =
           ∑ i : Fin (m₁ + 1), Polynomial.monomial i.val (f₁ i) := by
       ext d
-      simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_monomial, heq]
-      by_cases hd : d < m₁ + 1
-      · rw [Finset.sum_eq_single ⟨d, by omega⟩, Finset.sum_eq_single ⟨d, hd⟩]
-        · simp [hd]
-        · exact fun b _ hb ↦ by simp [show b.val ≠ d from fun he ↦ hb (Fin.ext he)]
-        · exact fun hn ↦ absurd (Finset.mem_univ _) hn
-        · exact fun b _ hb ↦ by simp [show b.val ≠ d from fun he ↦ hb (Fin.ext he)]
-        · exact fun hn ↦ absurd (Finset.mem_univ _) hn
-      · rw [Finset.sum_eq_zero fun b _ ↦ by
-            by_cases hbd : b.val = d
-            · simp [hbd, hd]
-            · simp [hbd],
-          Finset.sum_eq_zero fun b _ ↦ by simp [show b.val ≠ d by omega]]
+      rw [coeff_sum_monomial_fin, coeff_sum_monomial_fin]
+      split_ifs with h2 h1
+      · simp [heq, h1]
+      · simp [heq, h1]
+      · exact absurd (lt_of_lt_of_le ‹d < m₁ + 1› (Nat.add_le_add_right h 1)) h2
+      · rfl
     rw [hsum _ (fun i ↦ ab ⟨i.val, by omega⟩) fun i ↦ by
+          have := i.isLt
           rw [hpad]
-          by_cases hi : i.val < m₁ + 1
-          · simp [hi]
-          · simp [hi, show ¬ m₂ + 1 ≤ i.val by omega],
+          dsimp only
+          split_ifs <;> first | rfl | omega,
         hsum _ (fun j ↦ ab ⟨m₁ + 1 + j.val, by omega⟩) fun j ↦ by
+          have := j.isLt
           rw [hpad]
-          by_cases hj : j.val < m₁ + 1
-          · simp [hj, show ¬ m₂ + 1 + j.val < m₁ + 1 by omega,
-              show m₂ + 1 ≤ m₂ + 1 + j.val ∧ m₂ + 1 + j.val < m₂ + 1 + (m₁ + 1) by omega]
-          · simp [hj, show ¬ m₂ + 1 + j.val < m₁ + 1 by omega]]
+          dsimp only
+          split_ifs <;> first | rfl | omega | (congr 1; exact Fin.ext (by dsimp; omega))]
   refine Nat.sInf_le ⟨c₁, hcomp, ?_⟩
   simp only [c₁, Circuit.size_comp, proj, Circuit.size_wiring, hsize, pad, g0, Circuit.size_oneGate]
   omega
 
-private lemma polyMulTarget_split_coeff {F : Type*} [CommSemiring F] (m : ℕ)
-    (ab : Fin (2 * (2 * m + 2)) → F) (k : Fin (2 * (2 * m + 1) + 1)) :
-    let mkInp (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
-        (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) : Fin (2 * (m + 1)) → F := fun i ↦
-      if hi : i.val < m + 1 then ab ⟨aOff + i.val, by omega⟩
-      else ab ⟨bOff + (i.val - (m + 1)), by omega⟩
-    let P00 := polyMulTarget F m (mkInp 0 (2 * m + 2) (by omega) (by omega))
-    let P01 := polyMulTarget F m (mkInp 0 (3 * m + 3) (by omega) (by omega))
-    let P10 := polyMulTarget F m (mkInp (m + 1) (2 * m + 2) (by omega) (by omega))
-    let P11 := polyMulTarget F m (mkInp (m + 1) (3 * m + 3) (by omega) (by omega))
-    polyMulTarget F (2 * m + 1) ab k =
+private def splitArg {F : Type*} (m aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
+    (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) (i : Fin (2 * (m + 1)))
+    (ab : Fin (2 * (2 * m + 2)) → F) : F :=
+  if hi : i.val < m + 1 then ab ⟨aOff + i.val, by omega⟩
+  else ab ⟨bOff + (i.val - (m + 1)), by omega⟩
+
+private lemma polyMulTarget_split_eq {F : Type*} [CommSemiring F] (m : ℕ)
+    (k : Fin (2 * (2 * m + 1) + 1)) :
+    let P (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
+        (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) (j : Fin (2 * m + 1))
+        (ab : Fin (2 * (2 * m + 2)) → F) : F :=
+      polyMulTarget F m (fun i ↦ splitArg m aOff bOff ha hb i ab) j
+    let P00 := P 0 (2 * m + 2) (by omega) (by omega)
+    let P01 := P 0 (3 * m + 3) (by omega) (by omega)
+    let P10 := P (m + 1) (2 * m + 2) (by omega) (by omega)
+    let P11 := P (m + 1) (3 * m + 3) (by omega) (by omega)
+    (fun ab ↦ polyMulTarget F (2 * m + 1) ab k) =
       if h1 : k.val ≤ m then P00 ⟨k.val, by omega⟩
       else if h2 : k.val ≤ 2 * m then
-        P00 ⟨k.val, by omega⟩ + (P01 ⟨k.val - (m + 1), by omega⟩ + P10 ⟨k.val - (m + 1), by omega⟩)
-      else if h3 : k.val = 2 * m + 1 then P01 ⟨m, by omega⟩ + P10 ⟨m, by omega⟩
+        fun ab ↦ P00 ⟨k.val, by omega⟩ ab +
+          (P01 ⟨k.val - (m + 1), by omega⟩ ab + P10 ⟨k.val - (m + 1), by omega⟩ ab)
+      else if h3 : k.val = 2 * m + 1 then fun ab ↦ P01 ⟨m, by omega⟩ ab + P10 ⟨m, by omega⟩ ab
       else if h4 : k.val ≤ 3 * m + 1 then
-        (P01 ⟨k.val - (m + 1), by omega⟩ + P10 ⟨k.val - (m + 1), by omega⟩) +
-          P11 ⟨k.val - (2 * m + 2), by omega⟩
+        fun ab ↦ (P01 ⟨k.val - (m + 1), by omega⟩ ab + P10 ⟨k.val - (m + 1), by omega⟩ ab) +
+          P11 ⟨k.val - (2 * m + 2), by omega⟩ ab
       else P11 ⟨k.val - (2 * m + 2), by omega⟩ := by
   classical
-  intro mkInp P00 P01 P10 P11
+  intro P P00 P01 P10 P11
+  funext ab
   let slice (off : ℕ) (h : off + m + 1 ≤ 2 * (2 * m + 2)) : Polynomial F :=
     ∑ i : Fin (m + 1), Polynomial.monomial i.val (ab ⟨off + i.val, by omega⟩)
-  have hslice_coeff (off : ℕ) (h : off + m + 1 ≤ 2 * (2 * m + 2)) (d : ℕ) :
-      (slice off h).coeff d = if hd : d < m + 1 then ab ⟨off + d, by omega⟩ else 0 := by
-    simp only [slice, Polynomial.finsetSum_coeff, Polynomial.coeff_monomial]
-    by_cases hd : d < m + 1
-    · rw [Finset.sum_eq_single ⟨d, hd⟩]
-      · simp [hd]
-      · exact fun b _ hbd ↦ by simp [show b.val ≠ d from fun he ↦ hbd (Fin.ext he)]
-      · exact fun hnot ↦ absurd (Finset.mem_univ _) hnot
-    · simp only [hd, ↓reduceDIte]
-      exact Finset.sum_eq_zero fun b _ ↦ by simp [show b.val ≠ d by omega]
   have hsplit (off : ℕ) (h : off + 2 * m + 2 ≤ 2 * (2 * m + 2)) :
       (∑ i : Fin (2 * m + 2), Polynomial.monomial i.val (ab ⟨off + i.val, by omega⟩)) =
       slice off (by omega) + Polynomial.X ^ (m + 1) * slice (off + m + 1) (by omega) := by
     ext d
-    simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_add, Polynomial.coeff_X_pow_mul',
-      Polynomial.coeff_monomial, hslice_coeff]
-    by_cases hd : d < 2 * m + 2
-    · rw [Finset.sum_eq_single ⟨d, hd⟩]
-      · by_cases hdm : d < m + 1
-        · simp [hdm, show ¬ m + 1 ≤ d by omega]
-        · simp [hdm, show m + 1 ≤ d by omega, show d - (m + 1) < m + 1 by omega,
-            show off + m + 1 + (d - (m + 1)) = off + d by omega]
-      · exact fun b _ hbd ↦ by simp [show b.val ≠ d from fun he ↦ hbd (Fin.ext he)]
-      · exact fun hnot ↦ absurd (Finset.mem_univ _) hnot
-    · rw [Finset.sum_eq_zero fun b _ ↦ by simp [show b.val ≠ d by omega]]
-      simp [show ¬ d < m + 1 by omega, show ¬ d - (m + 1) < m + 1 by omega]
-  have hcoeff_mk (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
-      (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) (j : Fin (2 * m + 1)) :
-      polyMulTarget F m (mkInp aOff bOff ha hb) j =
-        (slice aOff ha * slice bOff hb).coeff j.val := by
-    rw [polyMulTarget_eq_coeff_mul]
-    refine congrArg (fun p : Polynomial F ↦ p.coeff j.val) (congrArg₂ (· * ·)
-      (Finset.sum_congr rfl fun i _ ↦ by dsimp only [mkInp]; rw [dite_eq_left i.isLt])
-      (Finset.sum_congr rfl fun i _ ↦ by
-        dsimp only [mkInp]
-        rw [dite_eq_right (show ¬ m + 1 + i.val < m + 1 by omega)]
-        exact congrArg (Polynomial.monomial i.val) (congrArg ab (Fin.ext (by dsimp; omega)))))
-  have hmul_zero (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
-      (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) (d : ℕ) (hd : 2 * m < d) :
-      (slice aOff ha * slice bOff hb).coeff d = 0 := by
-    rw [Polynomial.coeff_mul]
-    refine Finset.sum_eq_zero fun p hp ↦ ?_
-    have hs := Finset.mem_antidiagonal.mp hp
-    by_cases h1 : m < p.1
-    · rw [hslice_coeff aOff ha, dite_eq_right (by omega), zero_mul]
-    · rw [hslice_coeff bOff hb, dite_eq_right (by omega), mul_zero]
-  let Alo := slice 0 (by omega)
-  let Ahi := slice (m + 1) (by omega)
-  let Blo := slice (2 * m + 2) (by omega)
-  let Bhi := slice (3 * m + 3) (by omega)
-  have hexp :
-      (Alo + Polynomial.X ^ (m + 1) * Ahi) * (Blo + Polynomial.X ^ (m + 1) * Bhi) =
-      Alo * Blo + Polynomial.X ^ (m + 1) * (Alo * Bhi + Ahi * Blo) +
-        Polynomial.X ^ (2 * m + 2) * (Ahi * Bhi) := by
-    rw [show 2 * m + 2 = (m + 1) + (m + 1) by omega, pow_add]
-    ring
+    simp only [slice, Polynomial.coeff_add, Polynomial.coeff_X_pow_mul', coeff_sum_monomial_fin]
+    split_ifs <;> try simp only [add_zero, zero_add]
+    all_goals first | omega | (congr 1; ext; dsimp; omega)
+  have hmul {aOff bOff : ℕ} {ha : aOff + m + 1 ≤ 2 * (2 * m + 2)}
+      {hb : bOff + m + 1 ≤ 2 * (2 * m + 2)} (d : ℕ) :
+      (slice aOff ha * slice bOff hb).coeff d =
+        if hd : d < 2 * m + 1 then P aOff bOff ha hb ⟨d, hd⟩ ab else 0 := by
+    split_ifs with hd
+    · rw [show P aOff bOff ha hb ⟨d, hd⟩ ab = _ from polyMulTarget_eq_coeff_mul _ _ _]
+      refine congrArg (fun p : Polynomial F ↦ p.coeff d) (congrArg₂ (· * ·)
+        (Finset.sum_congr rfl fun i _ ↦ by simp only [splitArg, i.isLt, ↓reduceDIte])
+        (Finset.sum_congr rfl fun i _ ↦ by
+          simp only [splitArg, show ¬ m + 1 + i.val < m + 1 by omega, ↓reduceDIte]
+          exact congrArg (Polynomial.monomial i.val)
+            (congrArg ab (Fin.ext (by dsimp; omega))))).symm
+    · have hdeg (off : ℕ) (h : off + m + 1 ≤ 2 * (2 * m + 2)) : (slice off h).natDegree ≤ m :=
+        Polynomial.natDegree_le_iff_degree_le.mpr <|
+          (Polynomial.degree_le_iff_coeff_zero _ _).mpr fun j hj ↦ by
+            have : m < j := by exact_mod_cast hj
+            rw [show (slice off h).coeff j = _ from coeff_sum_monomial_fin _ _]
+            simp [show ¬ j < m + 1 by omega]
+      exact Polynomial.coeff_eq_zero_of_natDegree_lt
+        (lt_of_le_of_lt (Polynomial.natDegree_mul_le.trans (add_le_add (hdeg _ ha) (hdeg _ hb)))
+          (by omega))
   rw [polyMulTarget_eq_coeff_mul,
     show (∑ i : Fin (2 * m + 2), Polynomial.monomial i.val (ab ⟨i.val, by omega⟩)) =
-        Alo + Polynomial.X ^ (m + 1) * Ahi by
+        slice 0 (by omega) + Polynomial.X ^ (m + 1) * slice (m + 1) (by omega) by
       simpa only [Nat.zero_add] using hsplit 0 (by omega),
     show (∑ j : Fin (2 * m + 2), Polynomial.monomial j.val (ab ⟨2 * m + 2 + j.val, by omega⟩)) =
-        Blo + Polynomial.X ^ (m + 1) * Bhi by
+        slice (2 * m + 2) (by omega) + Polynomial.X ^ (m + 1) * slice (3 * m + 3) (by omega) by
       simpa only [show 2 * m + 2 + m + 1 = 3 * m + 3 by omega] using hsplit (2 * m + 2) (by omega),
-    hexp]
-  simp only [Polynomial.coeff_add, Polynomial.coeff_X_pow_mul']
-  by_cases h1 : k.val ≤ m
-  · simp [h1, P00, Alo, Blo, hcoeff_mk, show ¬ m + 1 ≤ k.val by omega,
-      show ¬ 2 * m + 2 ≤ k.val by omega]
-  · by_cases h2 : k.val ≤ 2 * m
-    · simp [h1, h2, P00, P01, P10, Alo, Ahi, Blo, Bhi, hcoeff_mk, show m + 1 ≤ k.val by omega,
-        show ¬ 2 * m + 2 ≤ k.val by omega]
-    · by_cases h3 : k.val = 2 * m + 1
-      · rw [dite_eq_right h1, dite_eq_right h2, dite_eq_left h3]
-        simp [P01, P10, Alo, Ahi, Blo, Bhi, hcoeff_mk,
-          hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
-          show m + 1 ≤ k.val by omega, show ¬ 2 * m + 2 ≤ k.val by omega,
-          show k.val - (m + 1) = m by omega]
-      · by_cases h4 : k.val ≤ 3 * m + 1
-        · simp [h1, h2, h3, h4, P01, P10, P11, Alo, Ahi, Blo, Bhi, hcoeff_mk,
-            hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
-            show m + 1 ≤ k.val by omega, show 2 * m + 2 ≤ k.val by omega]
-        · simp [h1, h2, h3, h4, P11, Alo, Ahi, Blo, Bhi, hcoeff_mk,
-            hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
-            hmul_zero 0 (3 * m + 3) _ _ (k.val - (m + 1)) (by omega),
-            hmul_zero (m + 1) (2 * m + 2) _ _ (k.val - (m + 1)) (by omega),
-            show m + 1 ≤ k.val by omega, show 2 * m + 2 ≤ k.val by omega]
+    show ∀ a0 a1 b0 b1 : Polynomial F,
+        (a0 + Polynomial.X ^ (m + 1) * a1) * (b0 + Polynomial.X ^ (m + 1) * b1) =
+        a0 * b0 + Polynomial.X ^ (m + 1) * (a0 * b1 + a1 * b0) +
+          Polynomial.X ^ (2 * m + 2) * (a1 * b1) from fun _ _ _ _ ↦ by
+      rw [show 2 * m + 2 = (m + 1) + (m + 1) by omega, pow_add]
+      ring]
+  simp only [Polynomial.coeff_add, Polynomial.coeff_X_pow_mul', hmul]
+  split_ifs <;> simp only [add_zero, zero_add, P00, P01, P10, P11]
+  all_goals first | omega | simp only [show k.val - (m + 1) = m by omega]
 
 private lemma polyMulComplexity_two_mul_add_one_tight (F : Type*) [CommSemiring F] (m : ℕ) :
     polyMulComplexity F (2 * m + 1) ≤ 4 * polyMulComplexity F m + 4 * m + 1 := by
@@ -765,94 +736,65 @@ private lemma polyMulComplexity_two_mul_add_one_tight (F : Type*) [CommSemiring 
   obtain ⟨c, hc, hc_sz⟩ := exists_polyMulTarget_min F m
   let N := 2 * (2 * m + 2)
   let I := arithInterpretation F
-  let mkArgs (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N) :
-      Fin (2 * (m + 1)) → (Fin N → F) → F := fun i ab ↦
-    if hi : i.val < m + 1 then ab ⟨aOff + i.val, by omega⟩
-    else ab ⟨bOff + (i.val - (m + 1)), by omega⟩
-  have hmkArgs {aOff bOff : ℕ} {ha : aOff + m + 1 ≤ N} {hb : bOff + m + 1 ≤ N} (i) :
-      mkArgs aOff bOff ha hb i ∈ inputs N := by
-    dsimp only [mkArgs]
-    split_ifs <;> exact ⟨_, rfl⟩
   let P (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N)
       (j : Fin (2 * m + 1)) (ab : Fin N → F) : F :=
-    polyMulTarget F m (fun i ↦ mkArgs aOff bOff ha hb i ab) j
-  have hblock {aOff bOff : ℕ} (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N) :
-      Synthesis I (inputs N) (Set.range (P aOff bOff ha hb)) c.size := by
-    have hfun : (fun j x ↦ c.eval I (fun i ↦ mkArgs aOff bOff ha hb i x) j) = P aOff bOff ha hb :=
-      funext fun j ↦ funext fun x ↦ congrFun (hc (fun i ↦ mkArgs aOff bOff ha hb i x)) j
-    exact hfun ▸ Synthesis.circuit (I := I) c (mkArgs aOff bOff ha hb)
-      (hmkArgs (ha := ha) (hb := hb))
+    polyMulTarget F m (fun i ↦ splitArg m aOff bOff ha hb i ab) j
+  have hblock {s : Set ((Fin N → F) → F)} (hs : inputs N ⊆ s)
+      {aOff bOff : ℕ} (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N) :
+      Synthesis I s (Set.range (P aOff bOff ha hb)) c.size :=
+    (show (fun j x ↦ c.eval I (fun i ↦ splitArg m aOff bOff ha hb i x) j) = P aOff bOff ha hb from
+      funext fun j ↦ funext fun x ↦ congrFun (hc (fun i ↦ splitArg m aOff bOff ha hb i x)) j) ▸
+      Synthesis.circuit (I := I) c (splitArg m aOff bOff ha hb) fun i ↦ hs (by
+        unfold splitArg
+        split_ifs <;> exact ⟨_, rfl⟩)
+  have hadd {s : Set ((Fin N → F) → F)} {k : ℕ} (f g : Fin k → (Fin N → F) → F)
+      (hf : ∀ j, f j ∈ s) (hg : ∀ j, g j ∈ s) :
+      Synthesis I s (Set.range fun j ab ↦ f j ab + g j ab) k := by
+    simpa [Finset.sum_const, Fintype.card_fin] using
+      Synthesis.family (I := I) (fun j ab ↦ f j ab + g j ab) (fun _ ↦ 1) fun j ↦
+        Synthesis.arith_add (hf j) (hg j)
   let P00 := P 0 (2 * m + 2) (by omega) (by omega)
   let P01 := P 0 (3 * m + 3) (by omega) (by omega)
   let P10 := P (m + 1) (2 * m + 2) (by omega) (by omega)
   let P11 := P (m + 1) (3 * m + 3) (by omega) (by omega)
-  have h4 : Synthesis I (inputs N)
-      ((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) (4 * c.size) := by
-    simpa [show c.size + c.size + (c.size + c.size) = 4 * c.size by omega] using
-      ((hblock (aOff := 0) (bOff := 2 * m + 2) (by omega) (by omega)).union
-        (hblock (aOff := 0) (bOff := 3 * m + 3) (by omega) (by omega))).union
-        ((hblock (aOff := m + 1) (bOff := 2 * m + 2) (by omega) (by omega)).union
-          (hblock (aOff := m + 1) (bOff := 3 * m + 3) (by omega) (by omega)))
   let mid (j : Fin (2 * m + 1)) (ab : Fin N → F) : F := P01 j ab + P10 j ab
-  let lo (j : Fin m) (ab : Fin N → F) : F :=
-    P00 ⟨m + 1 + j.val, by omega⟩ ab + mid ⟨j.val, by omega⟩ ab
-  let hi (j : Fin m) (ab : Fin N → F) : F :=
-    mid ⟨m + 1 + j.val, by omega⟩ ab + P11 ⟨j.val, by omega⟩ ab
-  have hmid : Synthesis I (inputs N ∪
-      ((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)))
-      (Set.range mid) (2 * m + 1) := by
-    simpa [Finset.sum_const, Fintype.card_fin] using
-      Synthesis.family (I := I) mid (fun _ ↦ 1) fun j ↦
-        Synthesis.arith_add (Set.mem_union_right _ (Or.inl (Or.inr ⟨j, rfl⟩)))
-          (Set.mem_union_right _ (Or.inr (Or.inl ⟨j, rfl⟩)))
-  have h4mid := h4.comp hmid
-  have hlo : Synthesis I (inputs N ∪
-      (((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) ∪ Set.range mid))
-      (Set.range lo) m := by
-    simpa [Finset.sum_const, Fintype.card_fin] using
-      Synthesis.family (I := I) lo (fun _ ↦ 1) fun j ↦
-        Synthesis.arith_add
-          (Set.mem_union_right _ (Or.inl (Or.inl (Or.inl ⟨⟨m + 1 + j.val, by omega⟩, rfl⟩))))
-          (Set.mem_union_right _ (Or.inr ⟨⟨j.val, by omega⟩, rfl⟩))
-  have hhi : Synthesis I (inputs N ∪
-      (((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) ∪ Set.range mid))
-      (Set.range hi) m := by
-    simpa [Finset.sum_const, Fintype.card_fin] using
-      Synthesis.family (I := I) hi (fun _ ↦ 1) fun j ↦
-        Synthesis.arith_add
-          (Set.mem_union_right _ (Or.inr ⟨⟨m + 1 + j.val, by omega⟩, rfl⟩))
-          (Set.mem_union_right _ (Or.inl (Or.inr (Or.inr ⟨⟨j.val, by omega⟩, rfl⟩))))
-  have hall := h4mid.comp (hlo.union hhi)
-  have hsub : Set.range (fun k ab ↦ polyMulTarget F (2 * m + 1) ab k) ⊆
-      ((((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) ∪ Set.range mid) ∪
-        (Set.range lo ∪ Set.range hi)) := by
+  let b1 := (Synthesis.Builder.start I (inputs N)).add
+    (hblock Set.Subset.rfl (aOff := 0) (bOff := 2 * m + 2) (by omega) (by omega))
+  let b2 := b1.add (hblock Set.subset_union_left
+    (aOff := 0) (bOff := 3 * m + 3) (by omega) (by omega))
+  let b3 := b2.add (hblock (Set.subset_union_left.trans Set.subset_union_left)
+    (aOff := m + 1) (bOff := 2 * m + 2) (by omega) (by omega))
+  let b4 := b3.add (hblock ((Set.subset_union_left.trans Set.subset_union_left).trans
+    Set.subset_union_left) (aOff := m + 1) (bOff := 3 * m + 3) (by omega) (by omega))
+  let b5 := b4.add (show Synthesis I b4.wires (Set.range mid) (2 * m + 1) from
+    hadd P01 P10 (fun _ ↦ by simp [b4, b3, b2, Synthesis.Builder.add, P01])
+      (fun _ ↦ by simp [b4, b3, Synthesis.Builder.add, P10]))
+  let b6 := b5.add (hadd (fun j : Fin m ↦ P00 ⟨m + 1 + j.val, by omega⟩)
+    (fun j : Fin m ↦ mid ⟨j.val, by omega⟩)
+    (fun _ ↦ by simp [b5, b4, b3, b2, b1, Synthesis.Builder.add, P00])
+    (fun _ ↦ by simp [b5, Synthesis.Builder.add]))
+  let b7 := b6.add (hadd (fun j : Fin m ↦ mid ⟨m + 1 + j.val, by omega⟩)
+    (fun j : Fin m ↦ P11 ⟨j.val, by omega⟩)
+    (fun _ ↦ by simp [b6, b5, Synthesis.Builder.add])
+    (fun _ ↦ by simp [b6, b5, b4, Synthesis.Builder.add, P11]))
+  have hsub : Set.range (fun k ab ↦ polyMulTarget F (2 * m + 1) ab k) ⊆ b7.wires := by
     rintro _ ⟨k, rfl⟩
-    by_cases h1 : k.val ≤ m
-    · refine Or.inl (Or.inl (Or.inl (Or.inl ⟨⟨k.val, by omega⟩, funext fun ab ↦ ?_⟩)))
-      dsimp only
-      rw [polyMulTarget_split_coeff m ab k, dite_eq_left h1]
-    · by_cases h2 : k.val ≤ 2 * m
-      · refine Or.inr (Or.inl ⟨⟨k.val - (m + 1), by omega⟩, funext fun ab ↦ ?_⟩)
-        dsimp only
-        rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_left h2]
-        simp [lo, mid, P00, P01, P10, P, mkArgs, show m + 1 + (k.val - (m + 1)) = k.val by omega]
-      · by_cases h3 : k.val = 2 * m + 1
-        · refine Or.inl (Or.inr ⟨⟨m, by omega⟩, funext fun ab ↦ ?_⟩)
-          dsimp only
-          rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_right h2, dite_eq_left h3]
-        · by_cases h4' : k.val ≤ 3 * m + 1
-          · refine Or.inr (Or.inr ⟨⟨k.val - (2 * m + 2), by omega⟩, funext fun ab ↦ ?_⟩)
-            dsimp only
-            rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_right h2,
-              dite_eq_right h3, dite_eq_left h4']
-            simp [hi, mid, P01, P10, P11, P, mkArgs,
-              show m + 1 + (k.val - (2 * m + 2)) = k.val - (m + 1) by omega]
-          · refine Or.inl (Or.inl (Or.inr (Or.inr ⟨⟨k.val - (2 * m + 2), by omega⟩,
-              funext fun ab ↦ ?_⟩)))
-            dsimp only
-            rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_right h2,
-              dite_eq_right h3, dite_eq_right h4']
-  obtain ⟨cBig, hcBig, hszBig⟩ := (hall.mono Set.Subset.rfl hsub le_rfl).exists_circuit_outputs
+    dsimp only
+    rw [polyMulTarget_split_eq m k]
+    split_ifs with h1 h2 h3 h4
+    · exact show P00 ⟨k.val, by omega⟩ ∈ b7.wires by
+        simp [b7, b6, b5, b4, b3, b2, b1, Synthesis.Builder.add, P00]
+    · exact Or.inl (Or.inr ⟨⟨k.val - (m + 1), by omega⟩, funext fun ab ↦ by
+        simp [mid, P00, P01, P10, P, show m + 1 + (k.val - (m + 1)) = k.val by omega]⟩)
+    · exact show mid ⟨m, by omega⟩ ∈ b7.wires by simp [b7, b6, b5, Synthesis.Builder.add]
+    · exact Or.inr ⟨⟨k.val - (2 * m + 2), by omega⟩, funext fun ab ↦ by
+        simp [mid, P01, P10, P11, P,
+          show m + 1 + (k.val - (2 * m + 2)) = k.val - (m + 1) by omega]⟩
+    · exact show P11 ⟨k.val - (2 * m + 2), by omega⟩ ∈ b7.wires by
+        simp [b7, b6, b5, b4, Synthesis.Builder.add, P11]
+  obtain ⟨cBig, hcBig, hszBig⟩ := (b7.finish (k := 4 * polyMulComplexity F m + 4 * m + 1) hsub
+    (by simp only [b7, b6, b5, b4, b3, b2, b1, Synthesis.Builder.add, Synthesis.Builder.start]
+        omega)).exists_circuit_outputs
   exact (Nat.sInf_le (s := {s | ∃ c : Circuit (arithSignature F) (2 * (2 * m + 1 + 1))
       (2 * (2 * m + 1) + 1), c.Computes (arithInterpretation F) (polyMulTarget F (2 * m + 1)) ∧
       c.size = s}) ⟨cBig, hcBig, rfl⟩).trans (by omega)
