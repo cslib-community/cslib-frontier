@@ -163,8 +163,7 @@ private theorem query_flip (B : CNF V) (P : Fin (r + 1) → DNF V)
     rintro rfl
     simp [hj] at he
   have hs : (j.val < e.castSucc.val) ↔ (j.val < e.succ.val) := by
-    have : e.val ≠ j.val := fun hv => hne (Fin.ext hv)
-    simp only [Fin.val_castSucc, Fin.val_succ]
+    change (j.val < e.val) ↔ (j.val < e.val + 1)
     omega
   by_cases hleft : j.val < e.castSucc.val
   · simp only [port_flip, ite_eq_left hleft, ite_eq_left (hs.mp hleft), Bool.not_inj_iff]
