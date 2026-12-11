@@ -24,16 +24,77 @@ open Cslib.Logic.PL CNF
 /-! ## Small exact clause-count and threshold checks -/
 
 example : (kneserColoringCNF 3 1 2).length = 9 := by
-  rw [kneserColoringCNF_length]
+  rw [kneserColoringCNF_length _ _ _ (by omega)]
   decide
 
 example : (kneserColoringCNF 5 2 2).length = 40 := by
-  rw [kneserColoringCNF_length]
+  rw [kneserColoringCNF_length _ _ _ (by omega)]
   decide
 
 example : (kneserColoringCNF 5 2 3).length = 55 := by
-  rw [kneserColoringCNF_length]
+  rw [kneserColoringCNF_length _ _ _ (by omega)]
   decide
+
+example : (kneserColoringCNF 0 0 2).length = 1 := by
+  classical
+  let _ := kSubsetLinearOrder 0 0
+  rw [kneserColoringCNF_eq_graphColoringCNF, graphColoringCNF_length]
+  have hempty : (SimpleGraph.kneserGraph 0 0).edgeFinset = ∅ := by
+    ext e
+    induction e using Sym2.ind with
+    | _ S T =>
+      simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, SimpleGraph.kneserGraph_adj,
+        Finset.notMem_empty, iff_false, not_and]
+      intro hne
+      exact absurd (Subtype.ext (by rw [Finset.card_eq_zero.1 S.property,
+        Finset.card_eq_zero.1 T.property])) hne
+  simp [hempty]
+
+/-! ## External-module `@[expose]`, order, `graphColoringCNF_length`, and `Nodup` witnesses -/
+
+example : (singletonEquiv 2 0).val = {0} := rfl
+
+example : subsetMask ({0} : Finset (Fin 2)) = ∑ i ∈ ({0} : Finset (Fin 2)), 2 ^ i.val := rfl
+
+example : subsetMask ({0} : Finset (Fin 2)) = 1 := by simp
+
+example :
+    (kSubsetLinearOrder 2 1).le (singletonEquiv 2 0) (singletonEquiv 2 1) =
+      (subsetMask (singletonEquiv 2 0).val ≤ subsetMask (singletonEquiv 2 1).val) := rfl
+
+example : (kSubsetLinearOrder 2 1).lt (singletonEquiv 2 0) (singletonEquiv 2 1) := by
+  simp [kSubsetLinearOrder_lt_iff]
+
+example : (graphColoringCNF (⊥ : SimpleGraph (Fin 2)) 1).length = 2 := by
+  rw [graphColoringCNF_length]
+  simp
+
+example : (graphColoringCNF (⊥ : SimpleGraph (Fin 2)) 1).Nodup :=
+  (nodup_graphColoringCNF_iff _ _).2 (Or.inl le_rfl)
+
+example : ¬ (graphColoringCNF (⊥ : SimpleGraph (Fin 2)) 0).Nodup := by
+  rw [nodup_graphColoringCNF_iff]
+  simp
+
+example : (graphColoringCNF (⊥ : SimpleGraph (Fin 1)) 0).Nodup := by
+  rw [nodup_graphColoringCNF_iff]
+  simp
+
+example {V : Type*} [Fintype V] [LinearOrder V] (G : SimpleGraph V) [DecidableRel G.Adj] (c : ℕ) :
+    graphColoringCNF G c =
+      let verts := (Finset.univ : Finset V).sort (· ≤ ·)
+      verts.map (graphVertexClause c) ++
+        (List.finRange c).flatMap fun j =>
+          verts.flatMap fun u =>
+            (verts.filter fun v => decide (u < v ∧ G.Adj u v)).map fun v =>
+              graphEdgeClause u v j := rfl
+
+example (n k c : ℕ) :
+    kneserColoringCNF n k c =
+      (letI := kSubsetLinearOrder n k
+       letI : DecidableRel (SimpleGraph.kneserGraph n k).Adj := fun S T =>
+         decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (SimpleGraph.kneserGraph_adj S T).symm
+       graphColoringCNF (SimpleGraph.kneserGraph n k) c) := rfl
 
 example : ∀ cl ∈ kneserColoringCNF 5 2 3, cl.length ≤ 3 := fun _ h =>
   (length_le_of_mem_kneserColoringCNF h).trans (by decide)
@@ -102,7 +163,7 @@ example : (kneserColoringCNF 4 2 2).Satisfiable :=
 
 example :
     ((pigeonhole 3 2).relabel (Prod.map (singletonEquiv 3) id)).length = 9 := by
-  rw [relabel_pigeonhole_eq, kneserColoringCNF_length]
+  rw [relabel_pigeonhole_eq, kneserColoringCNF_length _ _ _ (by omega)]
   decide
 
 end Cslib.Logic.PL.Tests.KneserColoring

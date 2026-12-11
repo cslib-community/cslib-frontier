@@ -216,7 +216,7 @@ theorem scheduleEvaluator_correct [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q �
     (hsize t ht).trans (allowance_schedule_mono k s Q w.length b q σ _ hσ.le)⟩
   change outcome e (⟨w.length, b, q⟩, (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) U) = _
   rw [hrun]
-  change RootDecision.classify k e (b, _) = _
+  change RootDecision.classify k e ⟨b, _⟩ = _
   rw [hdecode, RootDecision.classify_ofFn_eq_decision_decode]
   exact RootDecision.decision_eval_eq_boundary M e w b σ
 

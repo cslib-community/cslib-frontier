@@ -46,7 +46,7 @@ open Cslib.Interactive.Sumcheck
 open scoped ENNReal
 
 private noncomputable def verifyChallenges (x : Succinct3CNFInstance) (p precision : ℕ)
-    (r z : List ℕ) : WordOracleComp Unit Bool := do
+    (r z : List ℕ) : FunctionOracleComp Unit Bool := do
   let t ← SumcheckProof.verifyRounds p r x.sumcheckDegree p.size z
   if t.ok then checkTerminal x p precision r z t.claim else pure false
 
@@ -70,7 +70,7 @@ private theorem isOraclePPTOn_verifyChallenges {α : Type} {e : α ↪ List Bool
 /-- The arithmetic phase samples both vectors before running the static prefix-indexed
 sumcheck verifier. The last comparison uses three independently corrected literal values. -/
 noncomputable def arithmeticRound (x : Succinct3CNFInstance) (p precision : ℕ) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let ⟨r, z⟩ ← ProbOracleComp.sample (sampleTableauChallenges x.sumcheckVars p precision)
   verifyChallenges x p precision r z
 
