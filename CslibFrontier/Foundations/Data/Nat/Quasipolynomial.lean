@@ -14,7 +14,6 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Nat.Power
-import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

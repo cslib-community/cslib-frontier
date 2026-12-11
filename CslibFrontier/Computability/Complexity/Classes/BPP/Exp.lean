@@ -554,16 +554,14 @@ theorem mem_BPQP_of_computableInPolyTimeWithOracle {A : Set (List Bool)}
   classical
   obtain ⟨K, hAK⟩ := mem_BPQP_iff.mp hA
   obtain ⟨VA, cA, hVA_O, hVA_dec⟩ := exists_verifier_of_mem_BPTIME hAK
-  have hlin : PolyBounded (fun p : List Bool × List Bool => (encProd encBits encBits p).length)
-      (fun p => (encProd encBits encBits p).length) :=
-    PolyBounded.of_forall_le 1 1 fun _ => by simp
   obtain ⟨program, hcert, hprogram⟩ := hf
   obtain ⟨k, m, machine, c, d, hrun⟩ := hcert.exists_fin_run_pure_false
   let Tpoly : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
   have hTpoly_eval (n : ℕ) : Tpoly.eval n = c * (n + 1) ^ d := by simp [Tpoly]
   obtain ⟨TW, SW, hTW, -, hWsim_O⟩ :=
     (computableInPolyTime_simVerifierBPQP machine Tpoly
-      (hVA_O.computableInPolyTime hlin hlin)).exists_computableInO
+      (hVA_O.computableInPolyTime (PolyBounded.of_forall_le 1 1 fun _ => by simp)
+        (PolyBounded.of_forall_le 1 1 fun _ => by simp))).exists_computableInO
   obtain ⟨cW, dW, hTW_le⟩ := hTW.exists_le
   let ν : List Bool → ℕ := fun x => K * (Nat.log 2 (Tpoly.eval x.length + 2) + 1) ^ K
   have hν_poly : ComputableInPolyTime ν encBits encUnary := by
@@ -577,8 +575,8 @@ theorem mem_BPQP_of_computableInPolyTimeWithOracle {A : Set (List Bool)}
     (encProd encBits encUnary) encUnary).exists_computableInO_pad hν_poly
   obtain ⟨Kout, hKout⟩ := exists_bpqp_sim_clock K cA c d Cℓ Dℓ cW dW
   have hmatch (x : List Bool) :
-      15 * 2 ^ ℓ x ≤ 16 * (univ.filter fun s : BitString (ℓ x) =>
-        simVerifierBPQP machine Tpoly VA (x, List.ofFn s) = f x).card := by
+      15 * 2 ^ ℓ x ≤
+        16 * acceptCount (fun p => simVerifierBPQP machine Tpoly VA p == f x) x (ℓ x) := by
     have htrue_out :
         ((machine.answerStep fun q => [decide (q.2 ∈ A)])^[Tpoly.eval x.length]
           (FiniteConfig.init machine.initial x)).tapes.output.headD false = f x := by
@@ -588,7 +586,7 @@ theorem mem_BPQP_of_computableInPolyTimeWithOracle {A : Set (List Bool)}
         show languageOracle A = fun q : Unit × List Bool => [decide (q.2 ∈ A)] from
           funext fun ⟨_, _⟩ => rfl] at hr
       simpa only [encBool_apply, List.headD_cons] using congrArg (fun l => l.headD false) hr
-    convert BPP.Internal.answerStep_sim_match_bound machine x (fun w => decide (w ∈ A))
+    refine (BPP.Internal.answerStep_sim_match_bound machine x (fun w => decide (w ∈ A))
       (fun s q => simOracleBPQP VA ((6 * (Tpoly.eval x.length + 4), cA * 2 ^ ν x + cA),
         List.ofFn s) q)
       (fun s => simVerifierBPQP machine Tpoly VA (x, List.ofFn s))
@@ -596,31 +594,21 @@ theorem mem_BPQP_of_computableInPolyTimeWithOracle {A : Set (List Bool)}
         simp only [simVerifierBPQP, List.length_ofFn,
           Nat.mul_div_cancel_left (cA * 2 ^ ν x + cA)
             (show 0 < 2 * (6 * (Tpoly.eval x.length + 4)) by omega)])
-      htrue_out (simOracleBPQP_err_bound hVA_dec le_rfl) using 2
+      htrue_out (simOracleBPQP_err_bound hVA_dec le_rfl)).trans_eq ?_
+    exact congrArg (16 * Finset.card ·) (Finset.filter_congr fun _ _ => by simp)
   refine mem_BPQP_iff.mpr ⟨Kout, mem_BPTIME_of_verifier (ℓ := ℓ) (C := 1) hℓO hWsim_O
     (fun x w hw => ?_) (fun x hx => ?_) (fun x hx => ?_)⟩
   · have hTWx := hTW_le (x, w)
     have hlen : (encProd encBits encBits (x, w)).length + 1 = 2 * x.length + 1 + ℓ x + 1 := by
       enc_len [hw]
     have hb := hKout x.length
-    rw [hlen] at hTWx
-    simp only [← hTpoly_eval x.length] at hb
-    dsimp only [ν, ℓ] at hTWx ⊢
-    simp only [encBits_apply]
+    simp only [hlen, ← hTpoly_eval x.length, ν, ℓ, encBits_apply] at hTWx hb ⊢
+    omega
+  · have hm : 15 * 2 ^ ℓ x ≤ 16 * acceptCount (simVerifierBPQP machine Tpoly VA) x (ℓ x) := by
+      simpa only [Set.mem_ofPred_eq.mp hx, beq_true] using hmatch x
     omega
   · have hm := hmatch x
-    rw [Set.mem_ofPred_eq.mp hx] at hm
-    have hcard : acceptCount (simVerifierBPQP machine Tpoly VA) x (ℓ x) =
-        (univ.filter fun s : BitString (ℓ x) =>
-          simVerifierBPQP machine Tpoly VA (x, List.ofFn s) = true).card :=
-      congrArg Finset.card (Finset.filter_congr fun _ _ => Iff.rfl)
-    omega
-  · have hm := hmatch x
-    rw [Bool.eq_false_iff.mpr hx] at hm
-    have hcard : acceptCount (fun p => !simVerifierBPQP machine Tpoly VA p) x (ℓ x) =
-        (univ.filter fun s : BitString (ℓ x) =>
-          simVerifierBPQP machine Tpoly VA (x, List.ofFn s) = false).card :=
-      congrArg Finset.card (Finset.filter_congr fun _ _ => by simp)
+    simp only [Bool.eq_false_iff.mpr hx, beq_false] at hm
     omega
 
 end BPQPSim

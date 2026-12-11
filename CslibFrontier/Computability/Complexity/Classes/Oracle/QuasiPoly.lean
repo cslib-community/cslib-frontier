@@ -14,7 +14,6 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
-import CslibFrontier.Computability.Probabilistic.Internal.Oracle.Exponential
 import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 
 /-!
@@ -36,7 +35,7 @@ classes on `Turing.MultiTapePTM.runOracle`, mirroring
   `P_subset_SubexpNP` carry the sharp guard `1 ≤ t`).
 
 Both classes share the clock-parametric preprocessing theorem
-`Cslib.Probability.IsOraclePPTOn.exists_computesTidily_preprocess_two_pow` in
+`Cslib.Probability.IsOraclePPTOn.exists_runOracle_preprocess_two_pow` in
 `CslibFrontier.Computability.Probabilistic.Internal.Oracle.Exponential`, yielding
 `P_subset_QPNP`, `P_subset_SubexpNP`, `preimage_mem_QPWithOracle`,
 `preimage_mem_SubexpWithOracle`, `preimage_witnessBit_mem_QPNP`, and
@@ -135,10 +134,11 @@ theorem IsOraclePPTOn.preprocess_quasipoly {Operation α β γ : Type} [Decidabl
     (hprepare : ComputableInO prepare input middle
       (fun a => 2 ^ (d * (Nat.log 2 ((input a).length + 2)) ^ k)) S) :
     IsOracleQuasiPolyTimeOn input output (fun a => program (prepare a)) := by
-  obtain ⟨hops, nt, Control, hfin, machine, C_out, D_out, htidy⟩ :=
-    hprogram.exists_computesTidily_preprocess_two_pow hprepare
-  refine ⟨hops, nt, Control, hfin, machine, C_out, D_out * d, k, fun a _ oracle s => ?_⟩
-  exact (((htidy a).mono (le_of_eq (by rw [mul_assoc]))).runOracle oracle s).symm
+  obtain ⟨hops, nt, Control, hfin, machine, C_out, D_out, hrun⟩ :=
+    hprogram.exists_runOracle_preprocess_two_pow hprepare
+  exact ⟨hops, nt, Control, hfin, machine, C_out, D_out * d, k, fun a _ oracle s => by
+    rw [mul_assoc]
+    exact hrun a _ oracle s⟩
 
 /-- Subexponential `2 ^ O(n^{1/t})` preparation followed by a strict oracle PPT program runs in
 `2 ^ O(n^{1/t})` oracle time. -/
@@ -149,10 +149,11 @@ theorem IsOraclePPTOn.preprocess_subexp {t : ℕ} {Operation α β γ : Type} [D
     (hprepare : ComputableInO prepare input middle
       (fun a => 2 ^ (d * Nat.nthRoot t (input a).length)) S) :
     IsOracleSubexpTimeOn t input output (fun a => program (prepare a)) := by
-  obtain ⟨hops, nt, Control, hfin, machine, C_out, D_out, htidy⟩ :=
-    hprogram.exists_computesTidily_preprocess_two_pow hprepare
-  refine ⟨hops, nt, Control, hfin, machine, C_out, D_out * d, fun a _ oracle s => ?_⟩
-  exact (((htidy a).mono (le_of_eq (by rw [mul_assoc]))).runOracle oracle s).symm
+  obtain ⟨hops, nt, Control, hfin, machine, C_out, D_out, hrun⟩ :=
+    hprogram.exists_runOracle_preprocess_two_pow hprepare
+  exact ⟨hops, nt, Control, hfin, machine, C_out, D_out * d, fun a _ oracle s => by
+    rw [mul_assoc]
+    exact hrun a _ oracle s⟩
 
 end Probability
 
