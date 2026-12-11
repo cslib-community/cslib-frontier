@@ -12126,6 +12126,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.ReedMullerBias
 public import CslibFrontier.Computability.Circuit.Boolean.BitBlast
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRouteMoves
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.HofmeisterCompiler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
 public import CslibFrontier.DataStructure.Memory.Spec
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama
