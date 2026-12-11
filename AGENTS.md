@@ -201,8 +201,9 @@ objective visible when narrowing: **completed**, **milestone completed** (link r
 
 ### Durable records
 
-Issues own scope, ownership, and remaining work; PRs own change, validation, and review. Link
-instead of mirroring, record revisions once, and never use a local path as a handoff.
+Search for the existing issue and state what would close it. At landing, close completed
+issues with the merged PR and link the tracker for any remaining objective. Use one issue per
+scope. Link evidence in the PR and avoid local-only handoffs.
 
 ### Workers
 
