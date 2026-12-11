@@ -40,7 +40,8 @@ the static-corruption, call-bounded pull-port model of
   tracks words submitted on honest sender `0` and raises `forged` if receiver `1` ever outputs an
   unsubmitted word. Via one shared slot-preservation invariant (`channelForgeGame_eq_pure_false`),
   both `fauth dom` and `fsmt dom` achieve `0`-error `Game.SuccWithin` for every adversary `A` and
-  environment predicate `Within` whenever `0 ∉ C`.
+  environment predicate `Within` whenever both sender `0` and receiver `1` are honest
+  (`0 ∉ C ∧ 1 ∉ C`).
 * **Sharp `q = 1` vs. `q = 2` separations:**
   * *Confidentiality (`fauth` leak):* Any `1`-query environment against `fauth dom` at `C = ∅`
     cannot distinguish `mapAuthEnv f g Z` from `Z` (`advantage = 0`), whereas `2`-query
@@ -60,8 +61,9 @@ leaving local computation unbounded, #6043).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.mapSmtEnv`, `Cslib.Crypto.Protocols.UC.mapAuthEnv`: sender/receiver
-  message transforms for `fsmt` and `fauth` environments.
+* `Cslib.Crypto.Protocols.UC.mapChannelQuery`, `Cslib.Crypto.Protocols.UC.mapChannelEnv`,
+  `Cslib.Crypto.Protocols.UC.mapSmtEnv`, `Cslib.Crypto.Protocols.UC.mapAuthEnv`: shared query/env
+  transforms and sender/receiver message transforms for `fsmt` and `fauth` environments.
 * `Cslib.Crypto.Protocols.UC.ChannelForgeState`, `Cslib.Crypto.Protocols.UC.channelForgeMonitor`,
   `Cslib.Crypto.Protocols.UC.channelForgeGame`: instrumented authenticity/forgery monitor for
   `2`-party channel functionalities.
@@ -98,7 +100,9 @@ open scoped NNReal
 
 /-! ### Shared environment message transforms and `0`-error confidentiality of `fsmt` -/
 
-private def mapChannelQuery {In Out AdvQ AdvR : Type} (onSend0 : In → In)
+/-- Rewrite queries issued to an ideal channel execution oracle by mapping honest sender `0` inputs
+with `onSend0` and mapping honest receiver `1` outputs with `onRecv1`. -/
+@[expose] def mapChannelQuery {In Out AdvQ AdvR : Type} (onSend0 : In → In)
     (onRecv1 : Option Out → Option Out) :
     (q : (Fin 2 × In) ⊕ AdvQ) →
       ProbOracleComp (execSpec 2 In Out AdvQ AdvR) (execSpec 2 In Out AdvQ AdvR q)
@@ -107,7 +111,8 @@ private def mapChannelQuery {In Out AdvQ AdvR : Type} (onSend0 : In → In)
     else onRecv1 <$> ProbOracleComp.query (spec := execSpec 2 In Out AdvQ AdvR) (.inl (i, x))
   | .inr a => ProbOracleComp.query (spec := execSpec 2 In Out AdvQ AdvR) (.inr a)
 
-private def mapChannelEnv {In Out AdvQ AdvR : Type} (onSend0 : In → In)
+/-- Lift `mapChannelQuery` over an entire UC channel environment `Z`. -/
+@[expose] def mapChannelEnv {In Out AdvQ AdvR : Type} (onSend0 : In → In)
     (onRecv1 : Option Out → Option Out) (Z : Environment 2 In Out AdvQ AdvR) :
     Environment 2 In Out AdvQ AdvR :=
   fun κ z => OracleComp.interpret
@@ -144,14 +149,14 @@ private theorem exec_mapChannelEnv_of_pure_init {In BackQ BackR AdvQ AdvR : Type
 
 /-- Transform an `fsmt` environment by mapping sender `0`'s `.send w` inputs through `f` and
 mapping receiver `1`'s `Option (List Bool)` outputs through `g`. -/
-def mapSmtEnv {AdvQ AdvR : Type} (f g : List Bool → List Bool)
+@[expose] def mapSmtEnv {AdvQ AdvR : Type} (f g : List Bool → List Bool)
     (Z : Environment 2 SmtInput (List Bool) AdvQ AdvR) :
     Environment 2 SmtInput (List Bool) AdvQ AdvR :=
   mapChannelEnv (fun | .send w => .send (f w) | .recv => .recv) (Option.map g) Z
 
 /-- Transform an `fauth` environment by mapping sender `0`'s `.send w` inputs through `f` and
 mapping receiver `1`'s `Option (List Bool)` outputs through `g`. -/
-def mapAuthEnv {AdvQ AdvR : Type} (f g : List Bool → List Bool)
+@[expose] def mapAuthEnv {AdvQ AdvR : Type} (f g : List Bool → List Bool)
     (Z : Environment 2 AuthInput (List Bool) AdvQ AdvR) :
     Environment 2 AuthInput (List Bool) AdvQ AdvR :=
   mapChannelEnv (fun | .send w => .send (f w) | .recv => .recv) (Option.map g) Z
@@ -433,7 +438,7 @@ private theorem channelForgeMonitor_step_inv {In BackQ BackR AdvQ AdvR : Type}
     (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
     (isSend : In → Option (List Bool)) (slotMsg : F.State → Option (List Bool))
     (A : ExecAdversary 2 In (List Bool) BackQ BackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin 2)) (h0 : 0 ∉ C)
+    (κ : ℕ) (C : Finset (Fin 2)) (h0 : 0 ∉ C) (h1 : 1 ∉ C)
     (hIn0 : ∀ x s r, r ∈ ((F.onInput 0 x).run s).eval.support →
       ∀ w, slotMsg r.2 = some w → isSend x = some w ∨ slotMsg s = some w)
     (hIn1 : ∀ x s r, r ∈ ((F.onInput 1 x).run s).eval.support →
@@ -461,17 +466,13 @@ private theorem channelForgeMonitor_step_inv {In BackQ BackR AdvQ AdvR : Type}
       rcases hIn0 x st.mach.2 res hr w hw with hsend | hold
       · simp [hsend]
       · cases isSend x <;> [exact hsent w hold; exact List.mem_cons_of_mem _ (hsent w hold)]
-    · by_cases h1 : (1 : Fin 2) ∈ C
-      · supp_cases hmach' [execMachine_handle_inl_of_mem F.toProtocol A κ C h1,
-          StateT.run_pure, closeEval_pure]
-        exact ⟨by simp [hforged], hsent⟩
-      · erw [execMachine_handle_inl_of_notMem F.toProtocol A κ C h1, closeEval_map] at hmach'
-        supp_cases hmach' with ⟨res, hr, hmk⟩
-        cases hmk
-        erw [closeEval_sample] at hr
-        obtain ⟨h1a, h1b⟩ := hIn1 x st.mach.2 res hr
-        exact ⟨by cases hout : res.1 <;> [simp [hforged]; simp [hforged, hsent _ (h1a _ hout)]],
-          fun w hw => hsent w (h1b w hw)⟩
+    · erw [execMachine_handle_inl_of_notMem F.toProtocol A κ C h1, closeEval_map] at hmach'
+      supp_cases hmach' with ⟨res, hr, hmk⟩
+      cases hmk
+      erw [closeEval_sample] at hr
+      obtain ⟨h1a, h1b⟩ := hIn1 x st.mach.2 res hr
+      exact ⟨by cases hout : res.1 <;> [simp [hforged]; simp [hforged, hsent _ (h1a _ hout)]],
+        fun w hw => hsent w (h1b w hw)⟩
   · erw [execMachine_handle_inr, closeEval_map] at hmach'
     supp_cases hmach' with ⟨⟨⟨_, _⟩, sF'⟩, hz, hmk⟩
     cases hmk
@@ -480,12 +481,12 @@ private theorem channelForgeMonitor_step_inv {In BackQ BackR AdvQ AdvR : Type}
 
 /-- Shared single-slot invariant theorem: any `2`-party functionality whose initial slot is empty
 and whose honest sender `0` input, honest receiver `1` output/state, and backdoor steps respect
-`slotMsg` achieves `channelForgeGame = PMF.pure false` whenever `0 ∉ C`. -/
+`slotMsg` achieves `channelForgeGame = PMF.pure false` whenever `0 ∉ C ∧ 1 ∉ C`. -/
 theorem channelForgeGame_eq_pure_false {In BackQ BackR AdvQ AdvR : Type}
     (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
     (isSend : In → Option (List Bool)) (slotMsg : F.State → Option (List Bool))
     (A : ExecAdversary 2 In (List Bool) BackQ BackR AdvQ AdvR)
-    (C : Finset (Fin 2)) (h0 : 0 ∉ C)
+    (C : Finset (Fin 2)) (h0 : 0 ∉ C) (h1 : 1 ∉ C)
     (Z : Environment 2 In (List Bool) AdvQ AdvR) (κ : ℕ) (z : List Bool)
     (hinit : ∀ s, s ∈ (F.init κ C).eval.support → slotMsg s = none)
     (hIn0 : ∀ x s r, r ∈ ((F.onInput 0 x).run s).eval.support →
@@ -506,14 +507,15 @@ theorem channelForgeGame_eq_pure_false {In BackQ BackR AdvQ AdvR : Type}
     (fun st₁ st₂ => Inv st₁ → Inv st₂) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (Z κ z)
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
     { mach := mach₀ } hrun (fun q st y _ hy hst => channelForgeMonitor_step_inv F isSend slotMsg A
-      κ C h0 hIn0 hIn1 hBack q st y hy hst.1 hst.2)
+      κ C h0 h1 hIn0 hIn1 hBack q st y hy hst.1 hst.2)
     ⟨rfl, fun w hw => absurd hw (by simp [hinit _ (mem_support_execMachine_init hmach₀).2])⟩).1
 
-/-- Unconditional `0`-error authenticity / sender-integrity of `fauth` when sender `0 ∉ C`. -/
+/-- Unconditional `0`-error authenticity / sender-integrity of `fauth` when sender `0 ∉ C` and
+receiver `1 ∉ C`. -/
 theorem fauth_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (dom : ℕ → List Bool → Bool)
     (A : ExecAdversary 2 AuthInput (List Bool) AuthBackdoor (Option (List Bool)) AdvQ AdvR)
-    (C : Finset (Fin 2)) (h0 : 0 ∉ C)
+    (C : Finset (Fin 2)) (h0 : 0 ∉ C) (h1 : 1 ∉ C)
     (Within : ℕ → Resource → Environment 2 AuthInput (List Bool) AdvQ AdvR → Prop)
     (z : List Bool) :
     Game.SuccWithin
@@ -522,7 +524,7 @@ theorem fauth_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       Within (fun _ _ => 0) := by
   intro κ _ Z _
   refine (Game.succProbability_eq_zero_iff.mpr ?_).le
-  refine channelForgeGame_eq_pure_false (fauth dom) _ (fun s => s.slot.msg) A C h0 Z κ z
+  refine channelForgeGame_eq_pure_false (fauth dom) _ (fun s => s.slot.msg) A C h0 h1 Z κ z
     (fun s hs => by supp_cases hs [fauth]; rfl) ?_ ?_ ?_
   · intro x s r hr w hw
     supp_cases hr [fauth, StateT.run]
@@ -557,11 +559,12 @@ private theorem fsmt_in0_inv (dom : ℕ → List Bool → Bool) (x : SmtInput) (
     · simp only [hv, Bool.false_eq_true, ↓reduceIte] at hw
       split_ifs at hw <;> exact Or.inr hw
 
-/-- Unconditional `0`-error authenticity / sender-integrity of `fsmt` when sender `0 ∉ C`. -/
+/-- Unconditional `0`-error authenticity / sender-integrity of `fsmt` when sender `0 ∉ C` and
+receiver `1 ∉ C`. -/
 theorem fsmt_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (dom : ℕ → List Bool → Bool)
     (A : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus AdvQ AdvR)
-    (C : Finset (Fin 2)) (h0 : 0 ∉ C)
+    (C : Finset (Fin 2)) (h0 : 0 ∉ C) (h1 : 1 ∉ C)
     (Within : ℕ → Resource → Environment 2 SmtInput (List Bool) AdvQ AdvR → Prop)
     (z : List Bool) :
     Game.SuccWithin
@@ -570,7 +573,7 @@ theorem fsmt_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       Within (fun _ _ => 0) := by
   intro κ _ Z _
   refine (Game.succProbability_eq_zero_iff.mpr ?_).le
-  refine channelForgeGame_eq_pure_false (fsmt dom) _ (fun s => s.msg) A C h0 Z κ z
+  refine channelForgeGame_eq_pure_false (fsmt dom) _ (fun s => s.msg) A C h0 h1 Z κ z
     (fun s hs => by supp_cases hs [fsmt]; rfl) (fsmt_in0_inv dom) ?_ ?_
   · intro x s r hr
     supp_cases hr [fsmt, SmtState.input, StateT.run]
