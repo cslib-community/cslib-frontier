@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.EncLen
@@ -21,7 +22,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPri
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 
 /-!
@@ -80,7 +80,8 @@ structure AbortCheckInput where
   /-- The tolerance is `1 / (4 d)`. -/
   d : ℕ
 
-/-- The abort check's input as the framed tuple `(bits, claim, N, r, d)`. -/
+/-- The abort check's input as the framed tuple `(bits, claim, N, r, d)`, with the four numbers in
+binary. -/
 enc_structure encAbortCheckInput : AbortCheckInput where
   bits : encBits,
   claim : encNat,
@@ -261,8 +262,8 @@ private theorem cube_le_of_le {x n : ℕ} (h : x ≤ 8 * (n + 1)) : x ^ 3 ≤ 51
   calc x ^ 3 ≤ (8 * (n + 1)) ^ 3 := Nat.pow_le_pow_left h 3
     _ = 512 * (n + 1) ^ 3 := by ring
 
-private theorem length_encNat_four_le : (encNat 4).length ≤ 3 :=
-  Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (by norm_num : 4 < 2 ^ 3)
+private theorem length_encNat_four_le : (encNat 4).length ≤ 3 := by
+  rw [Turing.MultiTapeTM.length_encNat_eq_size]; decide
 
 open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
 /-- The initial state within the input's length plus the cube of the numbers' length. -/
@@ -346,9 +347,9 @@ private theorem abortPost_inO :
   have h1 := hlt.comp (ComputableInO.prod hX (hadd.comp (ComputableInO.prod hacc hZ)))
   have h2 := hlt.comp (ComputableInO.prod hacc (hadd.comp (ComputableInO.prod hX hZ)))
   have h := (ComputableInO.ite h1 h2 (ComputableInO.const (encMid := encBool) false)).of_enc_eq
-    (encC := encBool) (g := abortPost) fun p => by
+    (encC := encBool) (g := abortPost) fun ⟨⟨X, Z⟩, z⟩ => by
       simp only [abortPost, Function.comp_apply]
-      by_cases a : p.1.1 < p.2.acc + p.1.2 <;> simp [a]
+      by_cases a : X < z.acc + Z <;> simp [a]
   refine h.mono 100 (fun p => ?_) (fun p => ?_)
   all_goals
     obtain ⟨⟨X, Z⟩, z⟩ := p
