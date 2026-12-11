@@ -13292,6 +13292,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeS
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.JustesenBit
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Program
+public import CslibFrontier.Crypto.Computational.StatisticalIndistinguishabilityConcrete
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTConcrete
 public import CslibFrontier.Crypto.Computational.NaorReingold.PRF
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Membership
