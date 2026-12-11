@@ -13961,6 +13961,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyRes
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ClockedTable
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.WPP.Robustness
+public import CslibFrontier.Crypto.Computational.MAC.EncryptedBirthdayWord
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyNoiseRigidityAndApproxDepthTwo
 public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
