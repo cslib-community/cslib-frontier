@@ -169,6 +169,54 @@ theorem strictDominantGame_mem_extremePoints :
     · simp [hs, hzero s hs]
   exact huniq w₁ hw₁
 
+/-- Direct downstream evaluation of `irrationalThreePlayerGame.cost` under an ordinary `module`
+import (without `import all`). -/
+example : irrationalThreePlayerGame.cost 0 (fun _ => false) = 0 := rfl
+
+example : irrationalThreePlayerGame.cost 0 (fun _ => false) = 0 := by simp
+
+/-- Every cost entry of `irrationalThreePlayerGame` lies in `{-2, -1, 0, 1, 2}`. -/
+theorem irrationalThreePlayerGame_cost_mem_range (i : Fin 3) (s : Fin 3 → Bool) :
+    irrationalThreePlayerGame.cost i s ∈ ({-2, -1, 0, 1, 2} : Set ℝ) := by
+  obtain ⟨z, hz, hlo, hhi⟩ := irrationalThreePlayerGame_cost_int i s
+  have hz5 : z = -2 ∨ z = -1 ∨ z = 0 ∨ z = 1 ∨ z = 2 := by omega
+  rcases hz5 with rfl | rfl | rfl | rfl | rfl <;> simp [hz]
+
+/-- All five values `{-2, -1, 0, 1, 2}` are attained as costs of `irrationalThreePlayerGame`. -/
+theorem irrationalThreePlayerGame_cost_attains_all :
+    irrationalThreePlayerGame.cost 1 (fun _ => true) = -2 ∧
+    irrationalThreePlayerGame.cost 0 (fun | 0 => true | 1 => false | 2 => false) = -1 ∧
+    irrationalThreePlayerGame.cost 0 (fun _ => false) = 0 ∧
+    irrationalThreePlayerGame.cost 0 (fun | 0 => true | 1 => true | 2 => false) = 1 ∧
+    irrationalThreePlayerGame.cost 0 (fun _ => true) = 2 := by
+  let s₁₀₀ : Fin 3 → Bool := fun | 0 => true | 1 => false | 2 => false
+  let s₁₁₀ : Fin 3 → Bool := fun | 0 => true | 1 => true | 2 => false
+  have h₁₀₀ : s₁₀₀ 0 = true ∧ s₁₀₀ 1 = false ∧ s₁₀₀ 2 = false := ⟨rfl, rfl, rfl⟩
+  have h₁₁₀ : s₁₁₀ 0 = true ∧ s₁₁₀ 1 = true ∧ s₁₁₀ 2 = false := ⟨rfl, rfl, rfl⟩
+  refine ⟨?_, ?_, rfl, ?_, ?_⟩
+  · simp only [irrationalThreePlayerGame_cost_one, eq_self, ↓reduceIte]
+    norm_num
+  · change irrationalThreePlayerGame.cost 0 s₁₀₀ = -1
+    simp only [irrationalThreePlayerGame_cost_zero, h₁₀₀.1, h₁₀₀.2.1, h₁₀₀.2.2, eq_self,
+      ↓reduceIte, Bool.false_eq_true]
+    norm_num
+  · change irrationalThreePlayerGame.cost 0 s₁₁₀ = 1
+    simp only [irrationalThreePlayerGame_cost_zero, h₁₁₀.1, h₁₁₀.2.1, h₁₁₀.2.2, eq_self,
+      ↓reduceIte, Bool.false_eq_true]
+    norm_num
+  · simp only [irrationalThreePlayerGame_cost_zero, eq_self, ↓reduceIte]
+    norm_num
+
+/-- Downstream evaluation of `irrationalThreePlayerGame.deviationCost` at `irrationalThreePlayerEq`. -/
+example : irrationalThreePlayerGame.deviationCost irrationalThreePlayerEq 0 false = 0 := by
+  simp
+
+example : irrationalThreePlayerGame.deviationCost irrationalThreePlayerEq 0 true = 0 := by
+  rw [irrationalThreePlayerGame_deviationCost_true
+    (fun i => (isMixedNash_irrationalThreePlayerGame_iff.2 rfl).1 i)]
+  simp only [irrationalThreePlayerEq_true, if_pos rfl, one_mul]
+  nlinarith only [Real.mul_self_sqrt zero_le_two]
+
 end CslibFrontierTests.GameTheory.IrrationalNash
 
 /-! ### Matching pennies totally mixed Nash uniqueness -/
