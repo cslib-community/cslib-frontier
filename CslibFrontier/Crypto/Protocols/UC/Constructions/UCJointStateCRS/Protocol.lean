@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
-import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -199,17 +197,6 @@ private theorem closeEval_jucCRSReal_inl_of_mem (F : PrimeOrderGroupFamily) (d :
         (.inl (i, req))).run (st, crs)) = PMF.pure (none, (st, crs)) := by
   uc_norm [corruptRouter_handle_inl_of_mem _ _ hi]
 
-private theorem closeEval_jucCRSReal_inl_of_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (m κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C)
-    (req : SubSessionInput (Fin m) CommitmentInput) (st : JucCRSState m) (crs : CRSTriple) :
-    Machine.closeEval (((corruptRouter C (jucCRSProtocol F d m κ C)).handle
-        (.inl (i, req))).run (st, crs)) =
-      (evalFcrsProg F d κ C (((jucCRSHybridAt F (d κ) m κ C).handle (.inl (i, req))).run st)
-        crs).map fun ((reply, st'), crs') => (reply, (st', crs')) := by
-  rw [corruptRouter_handle_inl_of_notMem _ _ hi]
-  exact Machine.closeEval_comp_handle (hybridWrap (jucCRSHybridAt F (d κ) m κ C))
-    (corruptRouter C ((fcrs 2 (crsSample F d)).toProtocol κ C)) (.inl (i, req)) st crs
-
 private theorem closeEval_jucCRSReal_inr_inl (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
     (req : SubSessionInput (Fin m) CommitmentInput) (st : JucCRSState m) (crs : CRSTriple) :
@@ -221,33 +208,6 @@ private theorem closeEval_jucCRSReal_inr_inl (F : PrimeOrderGroupFamily) (d : �
       crsCommitHybridAt, JucCRSSlot.toPair, JucCRSSlot.ofPair, hi, ↓reduceIte, StateT.run,
       Function.update_eq_self]
   · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-
-private theorem closeEval_jucCRSReal_inr_inr_inl (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (m κ : ℕ) (C : Finset (Fin 2)) (nq : JucCRSNetQ m) (st : JucCRSState m) (crs : CRSTriple) :
-    Machine.closeEval (((corruptRouter C (jucCRSProtocol F d m κ C)).handle
-        (.inr (.inr (.inl nq)))).run (st, crs)) =
-      (evalFcrsProg F d κ C (((jucCRSHybridAt F (d κ) m κ C).handle (.inr nq)).run st) crs).map
-        fun ((reply, st'), crs') => (.inr (.inl reply), (st', crs')) := by
-  uc_norm [corruptRouter_handle_inr_inr]
-  uc_norm [jucCRSProtocol, compose, Machine.comp, hybridWrap, jucCRSHybrid, evalFcrsProg]
-  uc_norm [StateT.run]
-
-private theorem closeEval_jucCRSReal_inr_inr_inr (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (m κ : ℕ) (C : Finset (Fin 2)) (cq : RoutedNetQ 2 Unit Unit)
-    (st : JucCRSState m) (crs : CRSTriple) :
-    Machine.closeEval (((corruptRouter C (jucCRSProtocol F d m κ C)).handle
-        (.inr (.inr (.inr cq)))).run (st, crs)) =
-      PMF.pure (.inr (.inr (match cq with
-        | .inl (i, ()) => .inl (if i ∈ C then some crs else none)
-        | .inr () => .inr crs)), (st, crs)) := by
-  uc_norm [corruptRouter_handle_inr_inr]
-  uc_norm [jucCRSProtocol, compose, Machine.comp, hybridWrap]
-  rcases cq with ⟨i, ⟨⟩⟩ | ⟨⟩
-  · by_cases hi : i ∈ C <;>
-      · uc_norm [corruptRouter, routeNet, fcrs, IdealFunctionality.toProtocol, hi, ↓reduceIte]
-        uc_norm [StateT.run]
-  · uc_norm [corruptRouter, routeNet, fcrs, IdealFunctionality.toProtocol]
-    uc_norm [StateT.run]
 
 private theorem jucCRSProtocol_init_eval (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) :
@@ -265,21 +225,21 @@ private theorem jucFixedCRS_lift_step {α β : Type} {F : PrimeOrderGroupFamily}
       (α × (CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState))}
     {q : ProbOracleComp OracleSpec.empty
       (β × (CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState))}
-    (h : (∀ reply s' crs', ((reply, s'), crs') ∈ (evalFcrsProg F d κ C p crs₀).support →
+    (h : (∀ reply s' crs', ((reply, s'), crs') ∈ (evalFcrs (crsSample F d) κ C p crs₀).support →
         fixedCRSInv F (d κ) crs₀ (s', crs')) ∧
-      (evalFcrsProg F d κ C p crs₀).map (fun x => (fOut x.1.1, x.1.2)) =
+      (evalFcrs (crsSample F d) κ C p crs₀).map (fun x => (fOut x.1.1, x.1.2)) =
         Machine.closeEval q) :
-    (∀ a st', (a, st') ∈ ((evalFcrsProg F d κ C
+    (∀ a st', (a, st') ∈ ((evalFcrs (crsSample F d) κ C
         ((fun x => (x.1, Function.update st j (JucCRSSlot.ofPair x.2))) <$> p) crs₀).map
           fun ((reply, s'), crs') => (fOut reply, (s', crs'))).support →
       jucFixedCRSInv F (d κ) crs₀ st') ∧
-    (((evalFcrsProg F d κ C
+    (((evalFcrs (crsSample F d) κ C
         ((fun x => (x.1, Function.update st j (JucCRSSlot.ofPair x.2))) <$> p) crs₀).map
           fun ((reply, s'), crs') => (fOut reply, (s', crs'))).map
             fun (a, s') => (a, s'.1)) =
       Machine.closeEval
         ((fun x => (x.1, Function.update st j (JucCRSSlot.ofPair x.2))) <$> q) := by
-  rw [evalFcrsProg_map]
+  rw [evalFcrs_map]
   refine ⟨fun _ _ hp => ?_, ?_⟩
   · rw [PMF.map_comp, PMF.mem_support_map_iff] at hp
     rcases hp with ⟨⟨⟨reply, s'⟩, crs'⟩, hs, hEq⟩
@@ -312,7 +272,8 @@ private theorem fixedCRS_step_party (F : PrimeOrderGroupFamily) (d : ℕ → F.D
     simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, hi, ↓reduceIte,
       StateT.run, map_pure, JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_eq_self]
     exact Machine.closeEval_pure_step hinv rfl
-  · erw [closeEval_jucCRSReal_inl_of_notMem F d m κ hi]
+  · erw [closeEval_corruptRouter_compose_fcrs_inl_of_notMem (jucCRSHybrid F d m)
+      (crsSample F d) κ hi]
     have h := fixedCRS_step_party_notMem F d κ C x s t hi req.input (st req.ssid).toPair
       (hinv.2 req.ssid)
     dsimp only [jucCRSHybridAt, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachine,
@@ -334,7 +295,7 @@ private theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F
         (.inr (.inr (.inl nq)))).run st) := by
   intro MReal
   rcases nq with ⟨j, cq⟩
-  erw [closeEval_jucCRSReal_inr_inr_inl]
+  erw [closeEval_corruptRouter_compose_fcrs_net (jucCRSHybrid F d m) (crsSample F d) κ C]
   have h := CRSCommitmentInternal.fixedCRS_step_channel F d κ C crs₀ hclamp cq (st j).toPair
     (hinv.2 j)
   dsimp only [jucCRSHybridAt, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachine,
@@ -375,7 +336,7 @@ theorem eval_exec_jucCRSProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroupFam
   · exact fixedCRS_step_party F d m κ C x s t i req st ⟨rfl, hst⟩
   · erw [closeEval_jucCRSReal_inr_inl]; exact Machine.closeEval_pure_step ⟨rfl, hst⟩ rfl
   · exact fixedCRS_step_channel F d m κ C crs₀ hclamp nq st ⟨rfl, hst⟩
-  · erw [closeEval_jucCRSReal_inr_inr_inr]
+  · erw [closeEval_corruptRouter_compose_fcrs_sub (jucCRSHybrid F d m) (crsSample F d) κ C]
     rcases cq with ⟨i, ⟨⟩⟩ | ⟨⟩
     · by_cases hi : i ∈ C <;>
         (simp only [hi, ↓reduceIte, jucFixedCRSMachine, jucFixedCRSMachineWith, hclamp, StateT.run]
