@@ -687,12 +687,44 @@ open ForwardTerminal.ContributionStack in
 -- With one unit of slack, the latest legal threshold-rank request can use all four
 -- extra places. Asking one place later would intrude on the size arithmetic's reserve.
 example :
-    let rate := 10 + 4 + rankSizeReserve true + (descriptorSumWidth 3 1 1 1 + 8)
-    rankReadBound 3 1 1 rate true 4 10 1 ∧
-      ¬rankReadBound 3 1 1 rate true 4 11 1 ∧
-      rankReadBound 3 1 1 rate true 0 14 1 ∧
-      ¬rankReadBound 3 1 1 rate true 0 15 1 := by
-  simp only [rankReadBound, Nat.mul_one, Nat.add_zero]
+    let budget := 10 + 4 + rankSizeReserve true + (descriptorSumWidth 3 1 1 1 + 8)
+    rankReadBound 3 1 1 budget true 4 10 1 ∧
+      ¬rankReadBound 3 1 1 budget true 4 11 1 ∧
+      rankReadBound 3 1 1 budget true 0 14 1 ∧
+      ¬rankReadBound 3 1 1 budget true 0 15 1 := by
+  simp only [rankReadBound, Nat.add_zero]
+  omega
+
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- The inherited rank scan can use the full ceiling. A later or unowned read is rejected.
+example :
+    let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
+    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
+    let reserve := rankSizeReserve true + (descriptorSumWidth 3 1 1 row.slack + 8)
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], 103 + reserve⟩
+    let route : Route 1 := .inr (.inr (.inl (.relativeGroupRank true true), ⟨0, 0⟩))
+    let arg (place : ℕ) (valid : Bool) : Parameters 3 1 :=
+      ⟨inv, route, none, some ⟨place, valid⟩⟩
+    (arg 100 true).rankReadReady 1 1 1 true 4 = true ∧
+      (arg 101 true).rankReadReady 1 1 1 true 4 = false ∧
+      (arg 100 false).rankReadReady 1 1 1 true 4 = false := by
+  intro task row reserve inv route arg
+  have hroom (place : ℕ) : (arg place true).rankReadReady 1 1 1 true 4 = true ↔
+      place + 4 ≤ 104 := by
+    rw [(arg place true).rankReadReady_iff (r := row) rfl 1 1 1 true 4]
+    change (true = true ∧ place + 4 + rankSizeReserve true +
+      (descriptorSumWidth 3 1 1 row.slack + 8) ≤ 1 * (103 + reserve + 1)) ↔ _
+    dsimp only [reserve]
+    constructor
+    · intro h
+      have hb := h.2
+      omega
+    · intro h
+      exact ⟨rfl, by omega⟩
+  refine ⟨(hroom 100).mpr (by decide), Bool.eq_false_iff.mpr ?_, rfl⟩
+  intro h
+  have hb := (hroom 101).mp h
   omega
 
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic Turing.MultiTapeTM in
