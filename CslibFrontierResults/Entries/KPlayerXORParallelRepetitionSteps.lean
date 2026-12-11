@@ -26,8 +26,10 @@ register_result "kplayer-xor-commuting-embedding-step" where
         §4 p. 14" }
   ]
   theorems := [
+    Cslib.PCP.GeneralizedXORGame.no_commutingEmbedding_blr_of_value_lt_one
+  ]
+  corollaries := [
     Cslib.PCP.GeneralizedXORGame.powValue_le_powValue_blr,
-    Cslib.PCP.GeneralizedXORGame.no_commutingEmbedding_blr_of_value_lt_one,
     Cslib.PCP.GeneralizedXORGame.exists_orderedContradiction_of_no_commutingEmbedding
   ]
   review := .agentReviewed
@@ -58,10 +60,10 @@ register_result "kplayer-xor-gluing-decay-step" where
       locator := "arXiv:2610.30455v1 (2026-10-21), §3.1 pp. 10–11 (Lem. 3.1 p. 11), §3.3 p. 13" }
   ]
   theorems := [
-    Cslib.PCP.GeneralizedXORGame.norm_tensorBias_sq_le_glue,
     Cslib.PCP.GeneralizedXORGame.exists_tensorBias_decay_of_orderedContradiction
   ]
   corollaries := [
+    Cslib.PCP.GeneralizedXORGame.norm_tensorBias_sq_le_glue,
     Cslib.PCP.GeneralizedXORGame.mem_support_glue_iff,
     Cslib.PCP.GeneralizedXORGame.norm_tensorBias_le_of_isEmpty
   ]

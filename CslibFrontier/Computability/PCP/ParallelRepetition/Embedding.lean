@@ -13,8 +13,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.ProductConditioning
 
 /-!
 # The first stage of Holenstein's embedding lemma
@@ -182,7 +180,7 @@ theorem dist_map_condLaw_of_bit_eq {Obs σ : Type*} [Fintype Obs] [Fintype σ]
       rw [PMF.map_comp]
       refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ω hω => ?_
       rw [PMF.support_filter] at hω
-      have hWω : ω ∈ winsOnSample G C ha hb := (PMF.support_filter _ ▸ hω.2).1
+      have hWω : ω ∈ winsOnSample G C ha hb := (support_condLaw G C ha hb hC ▸ hω.2).1
       simp only [Function.comp_apply, Φ, hagree ω hWω]
     rw [hL_supp]
     exact map_filter_condLaw_bit hC j b (fun ω => (ω.2 j, S ω))
@@ -195,7 +193,7 @@ theorem dist_map_condLaw_of_bit_eq {Obs σ : Type*} [Fintype Obs] [Fintype σ]
         (P.filter ES hES).bind fun ω => (pairGiven G (reveal b (ω.2 j))).map (·, S ω) := by
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ω hω => ?_
       rw [PMF.support_filter] at hω
-      have hWω : ω ∈ winsOnSample G C ha hb := (PMF.support_filter _ ▸ hω.2).1
+      have hWω : ω ∈ winsOnSample G C ha hb := (support_condLaw G C ha hb hC ▸ hω.2).1
       simp only [κ, PMF.map_comp, Function.comp_def, Φ, hagree ω hWω, hkern ω hω.1]
     rw [hcongr]
     have hmap : (P.filter ES hES).bind (fun ω => (pairGiven G (reveal b (ω.2 j))).map (·, S ω)) =
@@ -220,12 +218,13 @@ private theorem dist_condLaw_withKernel_condY_le {σ : Type*} [Fintype σ]
         dist ((condLaw G C ha hb hC).map fun ω => ω.2 j) G.questions := by
   set J := (condLaw G C ha hb hC).map fun ω => (ω.2 j, S ω)
   have h := dist_withKernel_condY_le J G.questions
-    (fun y => conditionalSnd (G.questions.map Prod.swap) y) (bind_pairGiven_inr G)
+    (fun y => conditionalSnd (G.questions.map Prod.swap) y)
+    (by simpa only [pairGiven_inr] using bind_pairGiven_inr G)
   have hR : ((J.map (Prod.map Prod.snd id)).bind fun (y, s) =>
         (conditionalSnd (G.questions.map Prod.swap) y).map fun x => ((x, y), s)) =
       ((condLaw G C ha hb hC).map fun ω => (reveal false (ω.2 j), S ω)).bind
         fun (r, s) => (pairGiven G r).map (·, s) := by
-    simp only [J, PMF.map_comp, PMF.bind_map, Function.comp_def, reveal_false, pairGiven]
+    simp only [J, PMF.map_comp, PMF.bind_map, Function.comp_def, reveal_false, pairGiven_inr]
     rfl
   have hJ : J.map Prod.fst = (condLaw G C ha hb hC).map fun ω => ω.2 j := PMF.map_comp _ _ _
   rw [hR, hJ] at h
@@ -245,12 +244,13 @@ private theorem dist_condLaw_withKernel_condX_le {σ : Type*} [Fintype σ]
         dist ((condLaw G C ha hb hC).map fun ω => ω.2 j) G.questions := by
   set J := (condLaw G C ha hb hC).map fun ω => (ω.2 j, S ω)
   have h := dist_withKernel_condX_le J G.questions
-    (fun x => conditionalSnd G.questions x) (bind_pairGiven_inl G)
+    (fun x => conditionalSnd G.questions x)
+    (by simpa only [pairGiven_inl] using bind_pairGiven_inl G)
   have hR : ((J.map (Prod.map Prod.fst id)).bind fun (x, s) =>
         (conditionalSnd G.questions x).map fun y => ((x, y), s)) =
       ((condLaw G C ha hb hC).map fun ω => (reveal true (ω.2 j), S ω)).bind
         fun (r, s) => (pairGiven G r).map (·, s) := by
-    simp only [J, PMF.map_comp, PMF.bind_map, Function.comp_def, reveal_true, pairGiven]
+    simp only [J, PMF.map_comp, PMF.bind_map, Function.comp_def, reveal_true, pairGiven_inl]
     rfl
   have hJ : J.map Prod.fst = (condLaw G C ha hb hC).map fun ω => ω.2 j := PMF.map_comp _ _ _
   rw [hR, hJ] at h
