@@ -311,15 +311,7 @@ private theorem whiteheadCollapsible_map {ι' : Type*} [DecidableEq ι']
               fun h => hpair.ssubset.ne (Finset.map_injective f h)⟩
           card_sdiff := ?_
           unique_coface := ?_ }
-      · have hsdiff : τ.map f \ σ.map f = (τ \ σ).map f := by
-          ext x
-          simp only [Finset.mem_sdiff, Finset.mem_map]
-          constructor
-          · rintro ⟨⟨u, hu, rfl⟩, hnot⟩
-            exact ⟨u, ⟨hu, fun hus => hnot ⟨u, hus, rfl⟩⟩, rfl⟩
-          · rintro ⟨u, ⟨hu, hnus⟩, rfl⟩
-            exact ⟨⟨u, hu, rfl⟩, fun ⟨v, hv, hfv⟩ => hnus (f.injective hfv ▸ hv)⟩
-        rw [hsdiff, Finset.card_map, hpair.card_sdiff]
+      · rw [← Finset.map_sdiff, Finset.card_map, hpair.card_sdiff]
       · intro η hη hση
         obtain ⟨η', hη', rfl⟩ := mem_map_faces.1 hη
         have hση' : σ ⊂ η' := Finset.ssubset_iff_subset_ne.2
@@ -353,11 +345,7 @@ private theorem whiteheadCollapsible_of_cone (v : ι) :
       have hτmem : τ ∈ Δ.faces := hcone σ hσmem
       have hστ : σ ⊂ τ := Finset.ssubset_insert hvσ
       have hdiff1 : (τ \ σ).card = 1 := by
-        have hsdiff : τ \ σ = {v} := by
-          ext u
-          simp only [τ, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton]
-          exact ⟨fun ⟨h1, h2⟩ => h1.resolve_right h2, fun h => ⟨Or.inl h, h ▸ hvσ⟩⟩
-        rw [hsdiff, Finset.card_singleton]
+        simp [τ, Finset.insert_sdiff_of_notMem _ hvσ]
       have huniq : ∀ η ∈ Δ.faces, σ ⊂ η → η = τ := by
         intro η hη hση
         by_cases hvη : v ∈ η
@@ -465,15 +453,10 @@ private theorem whiteheadCollapsible_union_cone_of_collapsible
           ssubset := ?_
           card_sdiff := ?_
           unique_coface := ?_ }
-      · refine Finset.ssubset_iff_subset_ne.2 ⟨by simp, fun heq => ?_⟩
-        have hwmem : w.val ∈ ({v} : Finset ι) :=
-          heq ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self w.val)
-        exact w.property (Finset.mem_singleton.1 hwmem)
-      · have hsdiff : ({v, w.val} : Finset ι) \ {v} = {w.val} := by
-          ext u
-          simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton]
-          exact ⟨fun ⟨h1, h2⟩ => h1.resolve_left h2, fun h => ⟨Or.inr h, h ▸ w.property⟩⟩
-        rw [hsdiff, Finset.card_singleton]
+      · rw [Finset.pair_comm]
+        exact Finset.ssubset_insert (Finset.notMem_singleton.2 w.property)
+      · simp [Finset.pair_comm,
+          Finset.insert_sdiff_of_notMem _ (Finset.notMem_singleton.2 w.property)]
       · intro η hη hvη
         rw [hΔfaces'] at hη
         rcases Finset.mem_union.1 hη with hDη | hCη
@@ -516,19 +499,9 @@ private theorem whiteheadCollapsible_union_cone_of_collapsible
               fun heq => hpairL.ssubset.ne (hcone_inj heq)⟩
           card_sdiff := ?_
           unique_coface := ?_ }
-      · have hsdiff : τ' \ σ' = (τ \ σ).map emb := by
-          ext x
-          simp only [τ', σ', Finset.mem_sdiff, Finset.mem_insert, Finset.mem_map]
-          constructor
-          · rintro ⟨rfl | ⟨u, hu, rfl⟩, hnot⟩
-            · exact absurd (Or.inl rfl) hnot
-            · exact ⟨u, ⟨hu, fun hus => hnot (Or.inr ⟨u, hus, rfl⟩)⟩, rfl⟩
-          · rintro ⟨u, ⟨hu, hnus⟩, rfl⟩
-            refine ⟨Or.inr ⟨u, hu, rfl⟩, ?_⟩
-            rintro (heq | ⟨w, hw, hfw⟩)
-            · exact u.property heq
-            · exact hnus (emb.injective hfw ▸ hw)
-        rw [hsdiff, Finset.card_map, hpairL.card_sdiff]
+      · rw [Finset.insert_sdiff_of_mem _ (Finset.mem_insert_self v _), Finset.sdiff_insert,
+          ← Finset.map_sdiff, Finset.erase_eq_of_notMem (hv_not_map _), Finset.card_map,
+          hpairL.card_sdiff]
       · intro η hη hσ'η
         rw [hΔfaces] at hη
         rcases Finset.mem_union.1 hη with hDη | hCη
@@ -680,17 +653,15 @@ private theorem supportEquiv_extendBit [Fintype ι] (v : ι) (b : Bool)
         false_iff, not_exists, not_and]
       exact fun x _ => x.property
     · simp [extendBit, vertexFaceMap]
-  · cases b
-    · rw [BitString.mem_supportEquiv, vertexFaceMap_false]
-      simp only [extendBit, h, ↓reduceDIte, mem_map, BitString.mem_supportEquiv,
-        Function.Embedding.coeFn_mk]
-      exact ⟨fun hy => ⟨⟨i, h⟩, hy, rfl⟩,
-        fun ⟨a, ha, hai⟩ => by rwa [show (⟨i, h⟩ : {i : ι // i ≠ v}) = a from Subtype.ext hai.symm]⟩
-    · rw [BitString.mem_supportEquiv, vertexFaceMap_true]
-      simp only [extendBit, h, ↓reduceDIte, mem_insert, false_or, mem_map,
-        BitString.mem_supportEquiv, Function.Embedding.coeFn_mk]
-      exact ⟨fun hy => ⟨⟨i, h⟩, hy, rfl⟩,
-        fun ⟨a, ha, hai⟩ => by rwa [show (⟨i, h⟩ : {i : ι // i ≠ v}) = a from Subtype.ext hai.symm]⟩
+  · have hmem : i ∈ vertexFaceMap v b (BitString.supportEquiv y) ↔
+        i ∈ (BitString.supportEquiv y).map ⟨Subtype.val, Subtype.val_injective⟩ := by
+      cases b <;> simp [vertexFaceMap, h]
+    rw [BitString.mem_supportEquiv, hmem]
+    simp only [extendBit, h, ↓reduceDIte, mem_map, BitString.mem_supportEquiv,
+      Function.Embedding.coeFn_mk]
+    refine ⟨fun hy => ⟨⟨i, h⟩, hy, rfl⟩, ?_⟩
+    rintro ⟨⟨j, hj⟩, ha, rfl⟩
+    exact ha
 
 private theorem map_filter_val_mem_of_notMem [Fintype ι] {v : ι} {σ : Finset ι} (hvσ : v ∉ σ) :
     (Finset.univ.filter fun u : {i : ι // i ≠ v} => u.val ∈ σ).map
@@ -702,16 +673,11 @@ private theorem map_filter_val_mem_of_notMem [Fintype ι] {v : ι} {σ : Finset 
 private theorem insert_map_filter_val_mem_of_mem [Fintype ι] {v : ι} {σ : Finset ι} (hvσ : v ∈ σ) :
     insert v ((Finset.univ.filter fun u : {i : ι // i ≠ v} => u.val ∈ σ).map
       ⟨Subtype.val, Subtype.val_injective⟩) = σ := by
-  ext x
-  simp only [mem_insert, mem_map, mem_filter, mem_univ, true_and, Function.Embedding.coeFn_mk]
-  constructor
-  · rintro (rfl | ⟨_, hu, rfl⟩)
-    · exact hvσ
-    · exact hu
-  · intro hx
-    by_cases hxv : x = v
-    · exact Or.inl hxv
-    · exact Or.inr ⟨⟨x, hxv⟩, hx, rfl⟩
+  have hfilt : (Finset.univ.filter fun u : {i : ι // i ≠ v} => u.val ∈ σ) =
+      Finset.univ.filter fun u : {i : ι // i ≠ v} => u.val ∈ σ.erase v := by
+    ext u
+    simp [Finset.mem_erase, u.property]
+  rw [hfilt, map_filter_val_mem_of_notMem (Finset.notMem_erase v σ), Finset.insert_erase hvσ]
 
 private theorem whiteheadCollapsible_of_forall_queries_ne_univ :
     ∀ n : ℕ, ∀ {ι : Type*} [DecidableEq ι] [Fintype ι] [Nonempty ι]

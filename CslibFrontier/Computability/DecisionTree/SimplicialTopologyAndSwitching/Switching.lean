@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Hastad
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.DecisionTree.SimplicialTopologyAndSwitching.Evasiveness
+import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.FinIndex

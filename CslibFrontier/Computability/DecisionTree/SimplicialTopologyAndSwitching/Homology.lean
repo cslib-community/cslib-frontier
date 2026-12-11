@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import Mathlib.GroupTheory.PGroup
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -249,13 +248,7 @@ theorem fourierCoeff_univ_outsideIndicator [Fintype ι] [Nonempty ι]
   rw [BitString.fourierCoeff_eq_sum]
   -- Top character sums to zero over the cube.
   have hchi0 : ∑ x : ι → Bool, BitString.chi ℝ Finset.univ x = 0 := by
-    have hne : (Finset.univ : Finset ι) ≠ ∅ := Finset.univ_nonempty.ne_empty
-    have h0 := BitString.expect_chi_mul_chi (ι := ι) (S := Finset.univ) (T := ∅)
-    simp only [hne, ↓reduceIte, BitString.chi_empty, mul_one] at h0
-    rw [Finset.expect_univ, Fintype.card_fun, Fintype.card_bool] at h0
-    have hpos : ((2 ^ Fintype.card ι : ℕ) : ℝ) ≠ 0 := by positivity
-    rw [NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast] at h0
-    exact (mul_eq_zero.1 h0).resolve_left (inv_ne_zero hpos)
+    simp [BitString.sum_chi, Finset.univ_nonempty.ne_empty]
   -- Rewrite the signed indicator as `2 * 1_{x ∈ Δ} - 1`.
   have hterm (x : ι → Bool) :
       BitString.signVal (Δ.outsideIndicator x) * BitString.chi ℝ Finset.univ x =
@@ -338,37 +331,20 @@ private theorem exists_eq_insert_of_sdiff_card_one {τ σ : Finset ι}
   obtain ⟨v, hv⟩ := Finset.card_eq_one.1 hcard
   have hvmem : v ∈ σ \ τ := hv ▸ Finset.mem_singleton_self v
   refine ⟨v, (Finset.mem_sdiff.1 hvmem).1, (Finset.mem_sdiff.1 hvmem).2, ?_⟩
-  ext u
-  simp only [Finset.mem_insert]
-  constructor
-  · intro hu
-    by_cases hut : u ∈ τ
-    · exact Or.inr hut
-    · have : u ∈ σ \ τ := Finset.mem_sdiff.2 ⟨hu, hut⟩
-      rw [hv, Finset.mem_singleton] at this
-      exact Or.inl this
-  · rintro (rfl | hu)
-    · exact (Finset.mem_sdiff.1 hvmem).1
-    · exact hsub hu
+  rw [← Finset.sdiff_union_of_subset hsub, hv, Finset.singleton_union]
 
 /-- Incidence sign when `σ = insert v τ` with `v ∉ τ`. -/
 theorem boundarySign_insert {K : Type*} [Ring K] [LinearOrder ι]
     {τ : Finset ι} {v : ι} (hv : v ∉ τ) :
     boundarySign K τ (insert v τ) = (-1 : K) ^ (τ.filter fun u => u < v).card := by
   have hsdiff : insert v τ \ τ = {v} := by
-    ext u
-    simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton]
-    exact ⟨fun ⟨h1, h2⟩ => h1.resolve_right h2, fun h => ⟨Or.inl h, h ▸ hv⟩⟩
+    rw [Finset.insert_sdiff_of_notMem _ hv, Finset.sdiff_self]
+    rfl
   unfold boundarySign
   have hcond : τ ⊆ insert v τ ∧ (insert v τ \ τ).card = 1 :=
     ⟨Finset.subset_insert v τ, by rw [hsdiff, Finset.card_singleton]⟩
   rw [ite_eq_left_iff.2 (fun hn => absurd hcond hn), hsdiff, Finset.sum_singleton]
-  have hfilt : (insert v τ).filter (fun u => u < v) = τ.filter (fun u => u < v) := by
-    ext u
-    simp only [Finset.mem_filter, Finset.mem_insert]
-    exact ⟨fun ⟨h1, hlt⟩ => ⟨h1.resolve_left (ne_of_lt hlt), hlt⟩,
-      fun ⟨hu, hlt⟩ => ⟨Or.inr hu, hlt⟩⟩
-  rw [hfilt]
+  simp only [Finset.filter_insert, lt_self_iff_false, ↓reduceIte]
 
 private theorem boundarySign_of_eq_insert {K : Type*} [Ring K] [LinearOrder ι]
     {τ σ : Finset ι} {v : ι} (hσ : σ = insert v τ) (hv : v ∉ τ) :
@@ -387,16 +363,6 @@ theorem boundarySign_ne_zero_of_sdiff_card_one {K : Type*} [Field K] [LinearOrde
   obtain ⟨v, _, hvn, rfl⟩ := exists_eq_insert_of_sdiff_card_one hsub hcard
   rw [boundarySign_insert hvn]
   exact pow_ne_zero _ (neg_ne_zero.2 one_ne_zero)
-
-private theorem map_sdiff_map {ι' : Type*} [DecidableEq ι'] (f : ι' ↪ ι) (σ τ : Finset ι') :
-    σ.map f \ τ.map f = (σ \ τ).map f := by
-  ext x
-  simp only [Finset.mem_sdiff, Finset.mem_map]
-  constructor
-  · rintro ⟨⟨u, hu, rfl⟩, hnot⟩
-    exact ⟨u, ⟨hu, fun hut => hnot ⟨u, hut, rfl⟩⟩, rfl⟩
-  · rintro ⟨u, ⟨hu, hnut⟩, rfl⟩
-    exact ⟨⟨u, hu, rfl⟩, fun ⟨v, hv, hfv⟩ => hnut (f.injective hfv ▸ hv)⟩
 
 /-- Augmented chain-complex nilpotence: `∂_k * ∂_{k+1} = 0` for all `k : ℕ`. -/
 theorem boundaryMatrix_mul_succ_eq_zero (K : Type*) [Field K] [LinearOrder ι]
@@ -438,21 +404,8 @@ theorem boundaryMatrix_mul_succ_eq_zero (K : Type*) [Field K] [LinearOrder ι]
       · exact ne_of_lt hxy hxeq
       · exact hxρ hx'
     have hσ_eq1 : σ.val = insert y τ₁ := by
-      ext u
-      simp only [τ₁, Finset.mem_insert]
-      constructor
-      · intro hu
-        by_cases huρ : u ∈ ρ.val
-        · exact Or.inr (Or.inr huρ)
-        · have hud : u ∈ σ.val \ ρ.val := Finset.mem_sdiff.2 ⟨hu, huρ⟩
-          rw [hdiffxy, Finset.mem_insert, Finset.mem_singleton] at hud
-          rcases hud with rfl | rfl
-          · exact Or.inr (Or.inl rfl)
-          · exact Or.inl rfl
-      · rintro (rfl | rfl | hu)
-        · exact hyσ
-        · exact hxσ
-        · exact hsub hu
+      rw [← Finset.sdiff_union_of_subset hsub, hdiffxy, Finset.insert_union,
+        Finset.singleton_union, Finset.insert_comm]
     have hσ_eq2 : σ.val = insert x τ₂ := hσ_eq1.trans (Finset.insert_comm y x ρ.val)
     -- Every intermediate face other than `t₁` and `t₂` contributes `0`.
     have hzero_other : ∀ t : Δ.kFaces (k + 1), t ∉ ({t₁, t₂} : Finset (Δ.kFaces (k + 1))) →
@@ -479,16 +432,9 @@ theorem boundaryMatrix_mul_succ_eq_zero (K : Type*) [Field K] [LinearOrder ι]
     have hyτ₁ : y ∉ τ₁ := by simp [τ₁, ne_of_gt hxy, hyρ]
     have hxτ₂ : x ∉ τ₂ := by simp [τ₂, ne_of_lt hxy, hxρ]
     have hfilt1 : (τ₁.filter fun u => u < y) = insert x (ρ.val.filter fun u => u < y) := by
-      ext u
-      simp only [τ₁, Finset.mem_filter, Finset.mem_insert]
-      exact ⟨fun ⟨h1, hlt⟩ => h1.elim (fun h => Or.inl h) (fun hu => Or.inr ⟨hu, hlt⟩),
-        fun h => h.elim (fun h => ⟨Or.inl h, h ▸ hxy⟩) (fun ⟨hu, hlt⟩ => ⟨Or.inr hu, hlt⟩)⟩
+      simp only [τ₁, Finset.filter_insert, hxy, ↓reduceIte]
     have hfilt2 : (τ₂.filter fun u => u < x) = ρ.val.filter fun u => u < x := by
-      ext u
-      simp only [τ₂, Finset.mem_filter, Finset.mem_insert]
-      exact ⟨fun ⟨h1, hlt⟩ =>
-          ⟨h1.resolve_left (fun h => lt_irrefl x (lt_trans hxy (h ▸ hlt))), hlt⟩,
-        fun ⟨hu, hlt⟩ => ⟨Or.inr hu, hlt⟩⟩
+      simp only [τ₂, Finset.filter_insert, not_lt.2 hxy.le, ↓reduceIte]
     have hxnotfilt : x ∉ ρ.val.filter (fun u => u < y) := fun h => hxρ (Finset.mem_filter.1 h).1
     calc boundarySign K ρ.val τ₁ * boundarySign K τ₁ σ.val +
           boundarySign K ρ.val τ₂ * boundarySign K τ₂ σ.val
@@ -975,22 +921,15 @@ theorem reducedBetti_map {ι' : Type*} [DecidableEq ι'] [LinearOrder ι'] [Line
       simp only [Matrix.submatrix_apply, boundaryMatrix, Matrix.of_apply, em,
         Equiv.ofBijective_apply, toMap]
       unfold boundarySign
-      have hsdiff_eq := map_sdiff_map f.toEmbedding σ.val τ.val
       have hcond : (τ.val.map f.toEmbedding ⊆ σ.val.map f.toEmbedding ∧
           (σ.val.map f.toEmbedding \ τ.val.map f.toEmbedding).card = 1) ↔
           (τ.val ⊆ σ.val ∧ (σ.val \ τ.val).card = 1) := by
-        rw [Finset.map_subset_map, hsdiff_eq, Finset.card_map]
+        rw [Finset.map_subset_map, ← Finset.map_sdiff, Finset.card_map]
       by_cases h : τ.val ⊆ σ.val ∧ (σ.val \ τ.val).card = 1
       · rw [ite_eq_left_iff.2 (fun hn => absurd (hcond.2 h) hn),
-          ite_eq_left_iff.2 (fun hn => absurd h hn), hsdiff_eq, Finset.sum_map]
+          ite_eq_left_iff.2 (fun hn => absurd h hn), ← Finset.map_sdiff, Finset.sum_map]
         refine Finset.sum_congr rfl fun v _ => ?_
-        have hfilt : (σ.val.map f.toEmbedding).filter (fun u => u < f.toEmbedding v) =
-            (σ.val.filter (fun u => u < v)).map f.toEmbedding := by
-          ext x
-          simp only [Finset.mem_filter, Finset.mem_map]
-          exact ⟨fun ⟨⟨u, hu, hux⟩, hlt⟩ => ⟨u, ⟨hu, f.lt_iff_lt.1 (hux ▸ hlt)⟩, hux⟩,
-            fun ⟨u, ⟨hu, hlt⟩, hux⟩ => ⟨⟨u, hu, hux⟩, hux ▸ f.lt_iff_lt.2 hlt⟩⟩
-        rw [hfilt, Finset.card_map]
+        simp [Finset.filter_map]
       · rw [ite_eq_right_iff.2 (fun hp => absurd (hcond.1 hp) h),
           ite_eq_right_iff.2 (fun hp => absurd hp h)]
     rw [← hsub, Matrix.rank_submatrix]

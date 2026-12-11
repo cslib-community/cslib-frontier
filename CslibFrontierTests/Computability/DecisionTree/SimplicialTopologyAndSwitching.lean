@@ -151,7 +151,9 @@ theorem wedgeCircleSphereComplex_witness :
     wedgeCircleSphereComplex_reducedBetti_two ℚ,
     not_whiteheadCollapsible_wedgeCircleSphereComplex,
     decisionTree_complexity_eq_card_of_reducedBetti_pos (ZMod 2)
-      (by rw [wedgeCircleSphereComplex_reducedBetti_one (ZMod 2)]; norm_num)⟩
+      (by
+        rw [wedgeCircleSphereComplex_reducedBetti_one (ZMod 2)]
+        norm_num)⟩
 
 /-- Per-input evasiveness on a concrete decision tree computing
 `wedgeCircleSphereComplex.outsideIndicator`. -/
