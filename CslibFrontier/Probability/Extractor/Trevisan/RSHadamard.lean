@@ -19,7 +19,6 @@ import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
