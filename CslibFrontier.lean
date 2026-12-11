@@ -5320,6 +5320,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
+public import CslibFrontier.Crypto.Protocols.LSHFilterFPSI
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.OrdinaryRing
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.BenesButterflyLinearB2
 public import CslibFrontier.Foundations.GroupTheory.SymplecticGroupsIwasawaPSLAndBruhatBNPair
