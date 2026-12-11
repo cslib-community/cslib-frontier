@@ -71,14 +71,14 @@ section Multigraph
 variable {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
   {ends : E → Sym2 V} {χ : V → Bool}
 
-/-- **The clause-space lower bound for Tseitin formulas**: on a connected multigraph whose vertices
-have at most `k` edges other than self-loops, every resolution refutation of a Tseitin formula in
-clause space `s` has `e(G) ≤ s + k - 3`. -/
+/-- **The clause-space lower bound for Tseitin formulas**: on a connected multigraph with at least
+two vertices whose vertices have at most `k` edges other than self-loops, every resolution
+refutation of a Tseitin formula in clause space `s` has `e(G) ≤ s + k - 3`. -/
 theorem minBalancedCut_le_of_refutableInSpace (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
+    (hV : 2 ≤ Fintype.card V) {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
     (h : (CNF.tseitinFormula ends χ).RefutableInSpace s) :
-    Multigraph.minBalancedCut ends ≤ s + k - 3 :=
-  minBalancedCut_le_of_refutableInWidth hG <| h.refutableInWidth fun _ hc =>
+    Multigraph.minBalancedCut ends ≤ ↑(s + k - 3) :=
+  minBalancedCut_le_of_refutableInWidth hG hV <| h.refutableInWidth fun _ hc =>
     (List.toFinset_card_le _).trans (CNF.length_le_of_mem_tseitinFormula hk hc)
 
 end Multigraph
@@ -95,16 +95,18 @@ theorem edgeExpansion_mul_card_div_three_add_three_le_of_refutableInSpace
     G.edgeExpansion * Fintype.card V / 3 + 3 ≤ s + Fintype.card D := by
   have hc : (Multigraph.toSimpleGraph G.edgeEnds).Connected :=
     G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hG
-  have he := G.edgeExpansion_mul_card_div_three_le_minBalancedCut
-  have hle := minBalancedCut_le_of_refutableInSpace hc G.card_incidence_edgeEnds_le h
+  have hV2 := G.two_le_card_of_edgeExpansion_pos hG
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut G.edgeEnds hV2
+  have he := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le hS.ge
+  have hle : #(Multigraph.edgeCut G.edgeEnds S) ≤ s + Fintype.card D - 3 :=
+    ENat.natCast_le_natCast.mp
+      (hS.trans_le (minBalancedCut_le_of_refutableInSpace hc hV2 G.card_incidence_edgeEnds_le h))
   -- the expansion is positive, so the truncated subtraction is exact
-  have hV : Nontrivial V := by_contra fun hV => by
-    have := not_nontrivial_iff_subsingleton.mp hV
-    exact hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
-  have hpos : (0 : ℝ) < Multigraph.minBalancedCut G.edgeEnds :=
-    lt_of_lt_of_le (by have := Fintype.one_lt_card (α := V); positivity) he
-  have hpos' : 0 < Multigraph.minBalancedCut G.edgeEnds := by exact_mod_cast hpos
-  cast_linarith [show Multigraph.minBalancedCut G.edgeEnds + 3 ≤ s + Fintype.card D by omega]
+  have hVpos : 0 < Fintype.card V := by omega
+  have hpos : (0 : ℝ) < #(Multigraph.edgeCut G.edgeEnds S) :=
+    lt_of_lt_of_le (by positivity) he
+  have hpos' : 0 < #(Multigraph.edgeCut G.edgeEnds S) := by exact_mod_cast hpos
+  cast_linarith [show #(Multigraph.edgeCut G.edgeEnds S) + 3 ≤ s + Fintype.card D by omega]
 
 end Tseitin
 
@@ -129,9 +131,11 @@ theorem exists_forall_refutableInSpace_le :
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun s hs => ?_⟩
-  have he' : n ≤ 18000 * Multigraph.minBalancedCut ends := by
-    exact_mod_cast (show (n : ℝ) ≤ 18000 * Multigraph.minBalancedCut ends by linarith)
-  have := Tseitin.minBalancedCut_le_of_refutableInSpace hG hdeg hs
+  have hV : 2 ≤ Fintype.card (Fin n) := by simpa using (by omega : 2 ≤ n)
+  have hcut := Tseitin.minBalancedCut_le_of_refutableInSpace hG hV hdeg hs
+  have hle : n ≤ 18000 * (s + 120 - 3) := by
+    have := he.trans (mul_le_mul_right hcut 18000)
+    exact_mod_cast this
   omega
 
 end CNF

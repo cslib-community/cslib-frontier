@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Ring
 
@@ -208,16 +207,16 @@ private theorem nodup_of_mem_tseitinFormula {V E : Type*} [Fintype V] [Decidable
 namespace Tseitin
 
 /-- Over any field with `2 ≠ 0`, a degree-`d` `PCR` refutation of the Tseitin formula of a connected
-multigraph satisfies `minBalancedCut ends ≤ 2 * d` (combining the Ben-Sasson–Wigderson expansion
-form of `minBalancedCut_le_two_mul_of_pc_refutableInDegree` [BenSassonWigderson2001]
-[BussGrigorievImpagliazzoPitassi2001] with exact-degree `PCR → PC` projection
-[AlekhnovichBenSassonRazborovWigderson2002] [BussNordstrom2021]). -/
+multigraph with at least two vertices satisfies `minBalancedCut ends ≤ 2 * d` (combining the
+Ben-Sasson–Wigderson expansion form of `minBalancedCut_le_two_mul_of_pc_refutableInDegree`
+[BenSassonWigderson2001] [BussGrigorievImpagliazzoPitassi2001] with exact-degree `PCR → PC`
+projection [AlekhnovichBenSassonRazborovWigderson2002] [BussNordstrom2021]). -/
 theorem minBalancedCut_le_two_mul_of_pcr_refutableInDegree {V E K : Type*} [Fintype V]
     [DecidableEq V] [Fintype E] [DecidableEq E] [Field K] (h2 : (2 : K) ≠ 0) {ends : E → Sym2 V}
-    (hG : (Multigraph.toSimpleGraph ends).Connected) {χ : V → Bool} {d : ℕ}
-    (hd : PC.RefutableInDegree ((CNF.tseitinFormula ends χ).toPCRPolys K) d) :
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) {χ : V → Bool}
+    {d : ℕ} (hd : PC.RefutableInDegree ((CNF.tseitinFormula ends χ).toPCRPolys K) d) :
     Multigraph.minBalancedCut ends ≤ 2 * d :=
-  minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG
+  minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hV
     (hd.of_pcr fun _ hc => nodup_of_mem_tseitinFormula hc)
 
 end Tseitin
@@ -245,9 +244,11 @@ theorem exists_forall_pcr_refutableInDegree_le :
   · simpa [mul_comm] using length_tseitinFormula_le (χ := χ) hdeg
   · exact length_le_of_mem_tseitinFormula hdeg hc
   · simp [χ, parityOn, filter_eq']
-  have : (n : ℝ) ≤ 36000 * d := by
-    cast_linarith [Tseitin.minBalancedCut_le_two_mul_of_pcr_refutableInDegree h2 hG hd]
-  exact_mod_cast this
+  have hcut := Tseitin.minBalancedCut_le_two_mul_of_pcr_refutableInDegree h2 hG
+    (by simpa using hn) hd
+  have hmul : (n : ℕ∞) ≤ 18000 * (2 * (d : ℕ∞)) := he.trans (by gcongr)
+  have hnat : n ≤ 18000 * (2 * d) := by exact_mod_cast hmul
+  omega
 
 end CNF
 
