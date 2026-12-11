@@ -144,25 +144,6 @@ jobs:
       - name: "Encoding readability report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_encoding_readability.py --report
-      # Positional projection chains such as `c.1.2` in public statements and definition bodies
-      # (#1764) are counted per module in scripts/projection_chains_baseline.json. Pull requests
-      # fail when a module they change has more chains than its entry or, unless they raise the
-      # entry, than at the merge base; fewer chains need no baseline edit. Merge groups and
-      # pushes only report. The base is the first parent of the merge commit, as above.
-      # Sources only: no Lean.
-      - name: "Projection chain ratchet (changed modules)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_projection_chains.py --base "$BASE"
-      - name: "Projection chain report"
-        if: github.event_name != 'pull_request'
-        run: python3 -B scripts/check_projection_chains.py --report
       # New named assumptions must verify their source locators before landing rather than adding
       # `"locator not verified"` debt to `scripts/hardness_assumptions_baseline.json` or
       # `manual/programs-crypto-and-probability/assumptions.md`. Sources only: no Lean.
@@ -835,6 +816,25 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/frontier_lint.py dead-code --base "$BASE"
+      # Positional projection chains such as `c.1.2` in public statements and definition bodies
+      # (#1764) are tracked per `(declaration, chain)` in scripts/projection_chains_baseline.json
+      # against compiled `.olean` outputs (`scripts/FrontierLint.lean`). Pull requests fail on
+      # newly introduced or unbaselined chains (with stale baseline entries guarded against `$BASE`)
+      # or when the baseline increases relative to `$BASE`; fewer chains need no baseline edit.
+      # Merge groups and pushes only report.
+      - name: "Projection chain ratchet (changed modules)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/frontier_lint.py projections --base "$BASE"
+      - name: "Projection chain report"
+        if: github.event_name != 'pull_request'
+        run: python3 -B scripts/frontier_lint.py projections --report
       - name: "lake exe mk_all --check"
         run: |
           set -e
