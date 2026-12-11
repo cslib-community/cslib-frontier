@@ -520,11 +520,11 @@ theorem path3ChickenLocalQ_restrictMarginal_eval :
 /-- Unnormalized local Markov network characterizations hold on `IsEmpty` player sets (`Empty`). -/
 theorem empty_player_markov_iff_exists_prod (σ : Convexity.StdSimplex ℝ (Empty → Bool)) :
     (IsLocalMarkovNetwork (⊥ : SimpleGraph Empty) σ ↔
-      ∃ ψ : ∀ i : Empty, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph Empty) i, Bool) → ℝ,
+      ∃ ψ : ∀ i : Empty, (ClosedNeighborhood (⊥ : SimpleGraph Empty) i → Bool) → ℝ,
         (∀ i u, 0 ≤ ψ i u) ∧
         ∀ s : Empty → Bool, σ.weights s = ∏ i : Empty, ψ i (fun j => s j.val)) ∧
     (IsPositiveLocalMarkovNetwork (⊥ : SimpleGraph Empty) σ ↔
-      ∃ ψ : ∀ i : Empty, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph Empty) i, Bool) → ℝ,
+      ∃ ψ : ∀ i : Empty, (ClosedNeighborhood (⊥ : SimpleGraph Empty) i → Bool) → ℝ,
         (∀ i u, 0 < ψ i u) ∧
         ∀ s : Empty → Bool, σ.weights s = ∏ i : Empty, ψ i (fun j => s j.val)) ∧
     IsPositiveLocalMarkovNetwork (⊥ : SimpleGraph Empty) σ := by
@@ -535,10 +535,10 @@ theorem empty_player_markov_iff_exists_prod (σ : Convexity.StdSimplex ℝ (Empt
 
 /-- `partition_eq_of_weights_eq_prod_div` holds for negative `Z < 0` and signed potentials `ψ`. -/
 theorem partition_eq_negative_Z :
-    ∃ (ψ : ∀ i : Fin 1, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i, Bool) → ℝ)
+    ∃ (ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Bool) → ℝ)
       (Z : ℝ),
       Z < 0 ∧ Z = ∑ s : Fin 1 → Bool, ∏ i : Fin 1, ψ i (fun j => s j.val) := by
-  let ψ : ∀ i : Fin 1, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i, Bool) → ℝ :=
+  let ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Bool) → ℝ :=
     fun _ _ => -1
   refine ⟨ψ, -2, by norm_num, ?_⟩
   refine partition_eq_of_weights_eq_prod_div (G := (⊥ : SimpleGraph (Fin 1)))
@@ -551,7 +551,9 @@ theorem partition_eq_negative_Z :
   rw [Fin.prod_univ_one]
   norm_num
 
-private def signedQInt (i : Fin 3) (u : ClosedNeighborhood path3Graph i → Bool) : ℤ :=
+/-- Integer-valued signed local family on `P₃` violating `IsLocalDistribution` while remaining
+edge-consistent. -/
+def signedQInt (i : Fin 3) (u : ClosedNeighborhood path3Graph i → Bool) : ℤ :=
   match i with
   | 0 => if u ⟨0, Or.inl rfl⟩ == u ⟨1, Or.inr path3_adj_01⟩ then 1 else -3
   | 1 =>
@@ -561,7 +563,8 @@ private def signedQInt (i : Fin 3) (u : ClosedNeighborhood path3Graph i → Bool
     if a0 == a2 then (if a0 == a1 then 1 else -3) else 0
   | 2 => if u ⟨1, Or.inr path3_adj_21⟩ == u ⟨2, Or.inl rfl⟩ then 1 else -3
 
-private noncomputable def path3SignedQ (i : Fin 3)
+/-- Real-valued signed local family on `P₃` induced by `signedQInt`. -/
+noncomputable def path3SignedQ (i : Fin 3)
     (u : ClosedNeighborhood path3Graph i → Bool) : ℝ :=
   (signedQInt i u : ℝ)
 
@@ -602,6 +605,7 @@ theorem path3SignedQ_intersectionConsistent_of_not_localDistribution :
       refine sum_congr rfl fun u _ => ?_
       split_ifs <;> simp
     rw [hrew i j hadj a b, hrew j i hadj.symm b a, signedQInt_edge i j hadj a b]
-  exact ⟨hnot, hedge, (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree).mpr hedge⟩
+  exact ⟨hnot, hedge,
+    (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree).mpr hedge⟩
 
 end CslibFrontierTests.GameTheory.GraphicalMarkovCE

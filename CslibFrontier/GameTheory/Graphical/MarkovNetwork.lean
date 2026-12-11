@@ -1643,7 +1643,8 @@ private theorem isIntersectionConsistent_of_isEdgeConsistent_of_isTree {G : Simp
         (SimpleGraph.Walk.IsPath.nil.cons (by simp [hjk.ne'])).cons (by simp [hik.ne, hij])
       have hp₀ : p₀.IsPath :=
         (SimpleGraph.Walk.IsPath.nil.cons (by simp [hjk₀.ne'])).cons (by simp [hik₀.ne, hij])
-      have heq := congrArg SimpleGraph.Walk.snd ((hT.eq_pathTo j hp).trans (hT.eq_pathTo j hp₀).symm)
+      have heq := congrArg SimpleGraph.Walk.snd
+        ((hT.eq_pathTo j hp).trans (hT.eq_pathTo j hp₀).symm)
       rw [SimpleGraph.Walk.snd_cons, SimpleGraph.Walk.snd_cons] at heq
       exact heq
     let c : S k₀ := y ⟨k₀, hk₀⟩
