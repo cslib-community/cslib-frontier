@@ -2313,8 +2313,8 @@ theorem length_descriptorKeptBitProc_le (m l K N : ℕ) :
 abbrev encDescriptorGroupRank := encPair encKeptVisitInput encNat
 
 /-- Select the threshold's group capacity, or the fixed rank for a first-coordinate scan. -/
-def descriptorGroupRankParams (m l K N : ℕ) (threshold : Bool) (q : KeptVisitInput) (t : ℕ) :
-    RankPar :=
+@[expose] def descriptorGroupRankParams (m l K N : ℕ) (threshold : Bool)
+    (q : KeptVisitInput) (t : ℕ) : RankPar :=
   let g := groups q.budget
   ⟨t, descriptorCandidateCount m l K N g q.producingGroup,
     if threshold then compatibleCapacity K g q.producingGroup else K⟩
