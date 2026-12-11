@@ -157,10 +157,37 @@ private theorem prodIndep_dvd_iff {s : Finset α} (hs : (s : Set α).Pairwise I.
       refine ⟨t'', ?_⟩
       rw [prodIndep_insert ha hs, mul_assoc, ← ht'', ht']
 
+/-- A singleton step containing letter `a`. -/
+@[expose] def singleton (I : SimpleGraph α) (a : α) : Step I where
+  letters := {a}
+  nonempty := Finset.singleton_nonempty a
+  indep := by
+    simp only [Finset.coe_singleton]
+    exact Set.pairwise_singleton _ _
+
+@[simp] theorem letters_singleton (a : α) : (Step.singleton I a).letters = {a} := rfl
+
 /-- The trace denoted by a step `s`, formed as the noncommutative product of its pairwise
 commuting letters. -/
 def toTrace (s : Step I) : Trace I :=
   prodIndep s.letters s.indep
+
+/-- Evaluate a step trace via `Finset.noncommProd`. -/
+theorem toTrace_eq_noncommProd (s : Step I) :
+    s.toTrace = s.letters.noncommProd (Trace.of I)
+      (fun _ ha _ hb h => Trace.commute_of I (s.indep ha hb h)) := by rfl
+
+@[simp] theorem toTrace_singleton (a : α) : (Step.singleton I a).toTrace = Trace.of I a := by
+  exact Finset.noncommProd_singleton a (Trace.of I)
+
+/-- Inserting a fresh letter into a step multiplies its trace on the left by `Trace.of I a`. -/
+theorem toTrace_insert [DecidableEq α] {a : α} {s₁ s₂ : Step I}
+    (ha : a ∉ s₂.letters) (h : s₁.letters = insert a s₂.letters) :
+    s₁.toTrace = Trace.of I a * s₂.toTrace := by
+  have hs₁ : s₁ = ⟨insert a s₂.letters, Finset.insert_nonempty a s₂.letters, h ▸ s₁.indep⟩ :=
+    Step.ext h
+  rw [hs₁, toTrace_eq_noncommProd, toTrace_eq_noncommProd]
+  exact Finset.noncommProd_insert_of_notMem s₂.letters a (Trace.of I) _ ha
 
 @[simp] theorem length_toTrace (s : Step I) : s.toTrace.length = s.letters.card :=
   length_prodIndep s.letters s.indep
@@ -348,36 +375,20 @@ private theorem foataNormalForm_unique {steps₁ steps₂ : List (Step I)}
     cases steps₂ with
     | nil => rfl
     | cons s₂ r₂ =>
-      exfalso
       simp only [List.map_nil, List.prod_nil, List.map_cons, List.prod_cons] at heq
-      have hlen := congrArg Trace.length heq
-      rw [length_one, length_mul, Step.length_toTrace] at hlen
-      have hpos : 0 < s₂.letters.card := Finset.card_pos.mpr s₂.nonempty
-      omega
+      exact (s₂.toTrace_ne_one (mul_eq_one_iff.mp heq.symm).1).elim
   | cons s₁ r₁ ih =>
     cases steps₂ with
     | nil =>
-      exfalso
       simp only [List.map_nil, List.prod_nil, List.map_cons, List.prod_cons] at heq
-      have hlen := congrArg Trace.length heq
-      rw [length_one, length_mul, Step.length_toTrace] at hlen
-      have hpos : 0 < s₁.letters.card := Finset.card_pos.mpr s₁.nonempty
-      omega
+      exact (s₁.toTrace_ne_one (mul_eq_one_iff.mp heq).1).elim
     | cons s₂ r₂ =>
       have hs : s₁ = s₂ := by
         ext a
         rw [h₁.mem_head_iff_of_dvd a, heq, ← h₂.mem_head_iff_of_dvd a]
       subst hs
-      have htail₁ : IsFoataNormalForm r₁ := by
-        cases r₁ with
-        | nil => exact isFoataNormalForm_nil
-        | cons _ _ => exact (isFoataNormalForm_cons_cons.mp h₁).2
-      have htail₂ : IsFoataNormalForm r₂ := by
-        cases r₂ with
-        | nil => exact isFoataNormalForm_nil
-        | cons _ _ => exact (isFoataNormalForm_cons_cons.mp h₂).2
       simp only [List.map_cons, List.prod_cons] at heq
-      exact congrArg (s₁ :: ·) (ih htail₁ htail₂ (Trace.mul_left_cancel heq))
+      exact congrArg (s₁ :: ·) (ih h₁.tail h₂.tail (_root_.mul_left_cancel heq))
 
 /-- **Cartier–Foata normal form** (Diekert and Métivier, *Handbook of Formal Languages*,
 Vol. 3, Ch. 8 [DiekertMetivier1997]): every trace `t : Trace I` admits a unique representation as
@@ -399,6 +410,13 @@ structure FoataNormalForm (I : SimpleGraph α) where
 /-- Evaluate a Cartier–Foata normal form to its trace. -/
 def FoataNormalForm.toTrace (nf : FoataNormalForm I) : Trace I :=
   (nf.steps.map Step.toTrace).prod
+
+/-- Express `FoataNormalForm.toTrace` as the product of step traces. -/
+theorem FoataNormalForm.toTrace_eq (nf : FoataNormalForm I) :
+    nf.toTrace = (nf.steps.map Step.toTrace).prod := by rfl
+
+@[simp] theorem FoataNormalForm.toTrace_mk (steps : List (Step I)) (h : IsFoataNormalForm steps) :
+    (FoataNormalForm.mk steps h).toTrace = (steps.map Step.toTrace).prod := by rfl
 
 /-- The canonical Cartier–Foata normal form of a trace `t`. -/
 noncomputable def foataNormalForm (t : Trace I) : FoataNormalForm I :=
@@ -423,6 +441,11 @@ noncomputable def foataEquiv (I : SimpleGraph α) : Trace I ≃ FoataNormalForm 
   left_inv := toTrace_foataNormalForm
   right_inv := foataNormalForm_toTrace
 
+@[simp] theorem foataEquiv_apply (t : Trace I) : foataEquiv I t = t.foataNormalForm := by rfl
+
+@[simp] theorem foataEquiv_symm_apply (nf : FoataNormalForm I) :
+    (foataEquiv I).symm nf = nf.toTrace := by rfl
+
 @[simp] theorem foataNormalForm_one_steps : (1 : Trace I).foataNormalForm.steps = [] := by
   have h : (FoataNormalForm.mk ([] : List (Step I)) isFoataNormalForm_nil).toTrace = 1 := rfl
   simp only [← h, foataNormalForm_toTrace]
@@ -431,23 +454,17 @@ theorem foataNormalForm_steps_eq_nil_iff {t : Trace I} :
     t.foataNormalForm.steps = [] ↔ t = 1 := by
   constructor
   · intro h
-    rw [← toTrace_foataNormalForm t, FoataNormalForm.toTrace, h, List.map_nil, List.prod_nil]
+    rw [← toTrace_foataNormalForm t, FoataNormalForm.toTrace_eq, h, List.map_nil, List.prod_nil]
   · rintro rfl
     exact foataNormalForm_one_steps
 
 theorem foataNormalForm_of_steps (a : α) :
-    (Trace.of I a).foataNormalForm.steps =
-      [⟨{a}, Finset.singleton_nonempty a, by
-        simp only [Finset.coe_singleton]
-        exact Set.pairwise_singleton _ _⟩] := by
-  let s : Step I := ⟨{a}, Finset.singleton_nonempty a, by
-    simp only [Finset.coe_singleton]
-    exact Set.pairwise_singleton _ _⟩
-  let nf : FoataNormalForm I := ⟨[s], isFoataNormalForm_singleton s⟩
+    (Trace.of I a).foataNormalForm.steps = [Step.singleton I a] := by
+  let nf : FoataNormalForm I := ⟨[Step.singleton I a], isFoataNormalForm_singleton _⟩
   have hto : nf.toTrace = Trace.of I a := by
-    simp only [nf, FoataNormalForm.toTrace, List.map_cons, List.map_nil, List.prod_cons,
-      List.prod_nil, mul_one, Step.toTrace, Step.prodIndep, s, Finset.noncommProd_singleton]
-  simp only [← hto, foataNormalForm_toTrace, nf, s]
+    simp only [nf, FoataNormalForm.toTrace_mk, List.map_cons, List.map_nil, List.prod_cons,
+      List.prod_nil, mul_one, Step.toTrace_singleton]
+  simp only [← hto, foataNormalForm_toTrace, nf]
 
 /-! ### Correspondence between Foata layers and the dependence order -/
 
@@ -499,20 +516,23 @@ private theorem exists_shiftOcc_of_not_isMin {s : Step I} {rest : List (Step I)}
     · rfl
     · simp only [shiftOcc, hs, ↓reduceIte, Nat.add_zero]
 
-/-- Occurrence of a right-hand position in `w_s ++ w'` where `w_s` is a nodup word for step `s`. -/
-private theorem wordOcc_step_append_right {s : Step I} {w_s w' : List α}
-    (hnodup : w_s.Nodup) (hw_mem : ∀ a, a ∈ w_s ↔ a ∈ s.letters) (j : Fin w'.length) :
-    wordOcc (w_s ++ w') ⟨w_s.length + j.val, by
-      rw [List.length_append]
-      exact Nat.add_lt_add_left j.isLt _⟩ =
-      ⟨w'[j.val], (w'.take j.val).count w'[j.val] + if w'[j.val] ∈ s.letters then 1 else 0⟩ := by
+/-- Occurrence of a shifted right-hand position in `w_s ++ w'` where `w_s` is a nodup word for
+step `s`. -/
+private theorem wordOcc_step_append_right {s : Step I} {t' : Trace I} {w_s w' : List α}
+    (hnodup : w_s.Nodup) (hw_mem : ∀ a, a ∈ w_s ↔ a ∈ s.letters)
+    (e' : Occ t') (j : Fin w'.length) (hj : wordOcc w' j = e'.toOccurrence) :
+    wordOcc (w_s ++ w') ⟨w_s.length + j.val, List.length_append ▸ Nat.add_lt_add_left j.isLt _⟩ =
+      (shiftOcc s e').toOccurrence := by
   rw [wordOcc_append_right w_s w' j]
-  have hcnt : w_s.count w'[j.val] = if w'[j.val] ∈ s.letters then 1 else 0 := by
-    by_cases ha : w'[j.val] ∈ s.letters
+  have hl : w'[j.val] = e'.letter := congrArg Occurrence.letter hj
+  have hk : (w'.take j.val).count e'.letter = e'.index := by
+    simpa only [wordOcc, Occ.toOccurrence, hl] using congrArg Occurrence.index hj
+  have hcnt : w_s.count e'.letter = if e'.letter ∈ s.letters then 1 else 0 := by
+    by_cases ha : e'.letter ∈ s.letters
     · simp only [ha, ↓reduceIte]
       exact List.count_eq_one_of_mem hnodup ((hw_mem _).mpr ha)
     · simp only [ha, ↓reduceIte, List.count_eq_zero.mpr (fun h => ha ((hw_mem _).mp h))]
-  rw [hcnt, Nat.add_comm]
+  simp only [hl, hk, hcnt, Nat.add_comm, shiftOcc, Occ.toOccurrence]
 
 /-- Direct dependence edges in `t'` correspond bijectively via `shiftOcc s` to direct dependence
 edges in `s.toTrace * t'`. -/
@@ -523,18 +543,6 @@ private theorem shiftOcc_edge_iff (s : Step I) {t' : Trace I} (e₁' e₂' : Occ
   | h w' =>
     have hprod : s.toTrace * Trace.ofList I w' = Trace.ofList I (w_s ++ w') := by
       rw [ofList_append, hw_eq]
-    have hocc_of : ∀ (e' : Occ (Trace.ofList I w')) (j : Fin w'.length),
-        wordOcc w' j = e'.toOccurrence →
-        wordOcc (w_s ++ w') ⟨w_s.length + j.val, by
-          rw [List.length_append]
-          exact Nat.add_lt_add_left j.isLt _⟩ = (shiftOcc s e').toOccurrence := by
-      intro e' j hj
-      rw [wordOcc_step_append_right hnodup hw_mem j]
-      have hl : w'[j.val] = e'.letter := congrArg Occurrence.letter hj
-      have hk : (w'.take j.val).count e'.letter = e'.index := by
-        have h := congrArg Occurrence.index hj
-        simpa only [wordOcc, Occ.toOccurrence, hl] using h
-      simp only [hl, hk, shiftOcc, Occ.toOccurrence]
     have hdep_eq := congrFun (congrFun (congrArg Trace.depEdge hprod)
       (shiftOcc s e₁').toOccurrence) (shiftOcc s e₂').toOccurrence
     change (s.toTrace * Trace.ofList I w').depEdge (shiftOcc s e₁').toOccurrence
@@ -546,27 +554,21 @@ private theorem shiftOcc_edge_iff (s : Step I) {t' : Trace I} (e₁' e₂' : Occ
       refine ⟨hdep, ?_⟩
       obtain ⟨j₁, hj₁⟩ := exists_wordOcc_eq (by simpa only [count_ofList] using e₁'.index_lt)
       obtain ⟨j₂, hj₂⟩ := exists_wordOcc_eq (by simpa only [count_ofList] using e₂'.index_lt)
-      have ei₁ : i₁ = ⟨w_s.length + j₁.val, by
-          rw [List.length_append]
-          exact Nat.add_lt_add_left j₁.isLt _⟩ :=
-        wordOcc_injective (w_s ++ w') (hi₁.trans (hocc_of e₁' j₁ hj₁).symm)
-      have ei₂ : i₂ = ⟨w_s.length + j₂.val, by
-          rw [List.length_append]
-          exact Nat.add_lt_add_left j₂.isLt _⟩ :=
-        wordOcc_injective (w_s ++ w') (hi₂.trans (hocc_of e₂' j₂ hj₂).symm)
+      have ei₁ := wordOcc_injective (w_s ++ w')
+        (hi₁.trans (wordOcc_step_append_right hnodup hw_mem e₁' j₁ hj₁).symm)
+      have ei₂ := wordOcc_injective (w_s ++ w')
+        (hi₂.trans (wordOcc_step_append_right hnodup hw_mem e₂' j₂ hj₂).symm)
       refine ⟨j₁, j₂, ?_, hj₁, hj₂⟩
       have hval : i₁.val < i₂.val := hlt
       rw [ei₁, ei₂] at hval
       exact Nat.lt_of_add_lt_add_left hval
     · rintro ⟨hdep, j₁, j₂, hlt, hj₁, hj₂⟩
-      refine ⟨hdep,
-        ⟨w_s.length + j₁.val, by
-          rw [List.length_append]
-          exact Nat.add_lt_add_left j₁.isLt _⟩,
-        ⟨w_s.length + j₂.val, by
-          rw [List.length_append]
-          exact Nat.add_lt_add_left j₂.isLt _⟩,
-        Nat.add_lt_add_left hlt _, hocc_of e₁' j₁ hj₁, hocc_of e₂' j₂ hj₂⟩
+      exact ⟨hdep,
+        ⟨w_s.length + j₁.val, List.length_append ▸ Nat.add_lt_add_left j₁.isLt _⟩,
+        ⟨w_s.length + j₂.val, List.length_append ▸ Nat.add_lt_add_left j₂.isLt _⟩,
+        Nat.add_lt_add_left hlt _,
+        wordOcc_step_append_right hnodup hw_mem e₁' j₁ hj₁,
+        wordOcc_step_append_right hnodup hw_mem e₂' j₂ hj₂⟩
 
 /-- `shiftOcc s` is an order embedding of `Occ t'` into `Occ (s.toTrace * t')`. -/
 private theorem shiftOcc_lt_iff {s : Step I} {rest : List (Step I)}
@@ -619,41 +621,21 @@ private theorem exists_min_pred_of_shiftOcc {s : Step I} {rest : List (Step I)}
     refine ⟨e₀, Occ.lt_of_edge ?_⟩
     obtain ⟨w_s, hnodup, hw_mem, hw_eq⟩ := s.exists_nodup_word
     let t' := ((s₂ :: rest').map Step.toTrace).prod
-    have ht'_rep : ∃ w', Trace.ofList I w' = t' := by
-      induction t' using Trace.induction_on with
-      | h w' => exact ⟨w', rfl⟩
-    rcases ht'_rep with ⟨w', hw'⟩
+    obtain ⟨w', hw'⟩ : ∃ w', Trace.ofList I w' = t' := t'.induction_on fun w' => ⟨w', rfl⟩
     have hprod : s.toTrace * t' = Trace.ofList I (w_s ++ w') := by rw [ofList_append, hw_eq, hw']
     have hdep_eq := congrFun (congrFun (congrArg Trace.depEdge hprod)
       e₀.toOccurrence) (shiftOcc s e').toOccurrence
     change (s.toTrace * t').depEdge e₀.toOccurrence (shiftOcc s e').toOccurrence
     rw [hdep_eq, depEdge_ofList, wordDepEdge]
-    refine ⟨hdep, ?_⟩
-    have ha_cnt : 0 < w_s.count a := List.count_pos_iff.mpr ((hw_mem a).mpr ha_s)
-    obtain ⟨k, hk⟩ := exists_wordOcc_eq ha_cnt
+    obtain ⟨k, hk⟩ := exists_wordOcc_eq (List.count_pos_iff.mpr ((hw_mem a).mpr ha_s))
+    obtain ⟨j, hj⟩ := exists_wordOcc_eq (by rw [← count_ofList (I := I), hw']; exact e'.index_lt)
     have hk_app : k.val < (w_s ++ w').length :=
       Nat.lt_of_lt_of_le k.isLt (List.length_append ▸ Nat.le_add_right _ _)
-    have hi₀ : wordOcc (w_s ++ w') ⟨k.val, hk_app⟩ = e₀.toOccurrence :=
-      (wordOcc_append_left w_s w' k).trans hk
-    have he'_lt_w' : e'.index < w'.count e'.letter := by
-      have hidx : e'.index < t'.count e'.letter := e'.index_lt
-      rw [← hw', count_ofList] at hidx
-      exact hidx
-    obtain ⟨j, hj⟩ := exists_wordOcc_eq he'_lt_w'
-    have hj_occ : wordOcc (w_s ++ w') ⟨w_s.length + j.val, by
-        rw [List.length_append]
-        exact Nat.add_lt_add_left j.isLt _⟩ = (shiftOcc s e').toOccurrence := by
-      rw [wordOcc_step_append_right hnodup hw_mem j]
-      have hl : w'[j.val] = e'.letter := congrArg Occurrence.letter hj
-      have hidx : (w'.take j.val).count e'.letter = e'.index := by
-        have h := congrArg Occurrence.index hj
-        simpa only [wordOcc, hl] using h
-      simp only [hl, hidx, shiftOcc, Occ.toOccurrence]
-    exact ⟨⟨k.val, hk_app⟩,
-      ⟨w_s.length + j.val, by
-        rw [List.length_append]
-        exact Nat.add_lt_add_left j.isLt _⟩,
-      Nat.lt_of_lt_of_le k.isLt (Nat.le_add_right _ _), hi₀, hj_occ⟩
+    exact ⟨hdep, ⟨k.val, hk_app⟩,
+      ⟨w_s.length + j.val, List.length_append ▸ Nat.add_lt_add_left j.isLt _⟩,
+      Nat.lt_of_lt_of_le k.isLt (Nat.le_add_right _ _),
+      (wordOcc_append_left w_s w' k).trans hk,
+      wordOcc_step_append_right hnodup hw_mem e' j hj⟩
 
 /-- Shifting occurrences past the first Foata step increases dependence height by exactly `1`. -/
 private theorem depHeight_shiftOcc {s : Step I} {rest : List (Step I)}
@@ -671,11 +653,10 @@ private theorem depHeight_shiftOcc {s : Step I} {rest : List (Step I)}
       by_cases hmin : IsMin x
       · obtain ⟨e₀, hlt⟩ := exists_min_pred_of_shiftOcc hfoata hmin
         exact (HasDepChain.zero e₀).succ hlt
-      · have hpos : 0 < depHeight x := Nat.pos_of_ne_zero (mt depHeight_eq_zero_iff_isMin.mp hmin)
-        obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hpos)
-        obtain ⟨y, hedge, _⟩ := exists_depEdge_depHeight_eq hk
+      · simp only [IsMin, not_forall] at hmin
+        obtain ⟨y, hy_le, hnot_le⟩ := hmin
         exact (HasDepChain.zero (shiftOcc s y)).succ
-          ((shiftOcc_lt_iff hfoata y x).mpr (Occ.lt_of_edge hedge))
+          ((shiftOcc_lt_iff hfoata y x).mpr (lt_of_le_not_ge hy_le hnot_le))
     | succ _ hlt ih =>
       exact ih.succ ((shiftOcc_lt_iff hfoata _ _).mpr hlt)
   · intro n hn
@@ -713,14 +694,10 @@ private theorem depHeight_lt_steps_length (steps : List (Step I))
     by_cases hmin : IsMin e
     · rw [depHeight_eq_zero_iff_isMin.mpr hmin]
       exact Nat.zero_lt_succ _
-    · have htail : IsFoataNormalForm rest := by
-        cases rest with
-        | nil => exact isFoataNormalForm_nil
-        | cons _ _ => exact (isFoataNormalForm_cons_cons.mp hfoata).2
-      change depHeight (t := s.toTrace * (rest.map Step.toTrace).prod) e < rest.length + 1
+    · change depHeight (t := s.toTrace * (rest.map Step.toTrace).prod) e < rest.length + 1
       obtain ⟨e', rfl⟩ := exists_shiftOcc_of_not_isMin hfoata hmin
       rw [depHeight_shiftOcc hfoata e']
-      exact Nat.succ_lt_succ (ih htail e')
+      exact Nat.succ_lt_succ (ih hfoata.tail e')
 
 /-- Transport an occurrence across trace equality without dependent rewriting. -/
 private def occCast {t₁ t₂ : Trace I} (h : t₁ = t₂) (e : Occ t₁) : Occ t₂ :=
@@ -762,12 +739,8 @@ private theorem mem_step_iff_exists_depHeight (steps : List (Step I))
           (depHeight_eq_zero_iff_isMin.mp h0)).2
         exact (hfoata.mem_head_iff_of_dvd e.letter).mpr hdvd
     | succ k' =>
-      have htail : IsFoataNormalForm rest := by
-        cases rest with
-        | nil => exact isFoataNormalForm_nil
-        | cons _ _ => exact (isFoataNormalForm_cons_cons.mp hfoata).2
       simp only [Fin.val_succ, List.getElem_cons_succ]
-      rw [ih htail k']
+      rw [ih hfoata.tail k']
       change (∃ e' : Occ ((rest.map Step.toTrace).prod), e'.letter = a ∧ depHeight e' = k'.val) ↔
         ∃ e : Occ (s.toTrace * (rest.map Step.toTrace).prod),
           e.letter = a ∧ depHeight e = k'.val + 1
@@ -806,27 +779,6 @@ theorem mem_foataStep_zero_iff_exists_isMin (t : Trace I)
     a ∈ t.foataNormalForm.steps[0].letters ↔ ∃ e : Occ t, e.letter = a ∧ IsMin e := by
   have h := mem_foataStep_iff_exists_depHeight t ⟨0, hk⟩ a
   simpa only [depHeight_eq_zero_iff_isMin] using h
-
-/-- Distinct occurrences of the same letter have distinct dependence heights, so each letter in a
-Foata layer corresponds to a unique occurrence at that height. -/
-theorem eq_of_letter_eq_of_depHeight_eq {t : Trace I} {e₁ e₂ : Occ t}
-    (hl : e₁.letter = e₂.letter) (hh : depHeight e₁ = depHeight e₂) : e₁ = e₂ := by
-  induction t using Trace.induction_on with
-  | h w =>
-    obtain ⟨i₁, hi₁⟩ := exists_wordOcc_eq (by simpa only [count_ofList] using e₁.index_lt)
-    obtain ⟨i₂, hi₂⟩ := exists_wordOcc_eq (by simpa only [count_ofList] using e₂.index_lt)
-    have hdep12 : ¬ I.Adj e₁.toOccurrence.letter e₂.toOccurrence.letter := by
-      simpa only [Occ.toOccurrence, hl] using I.loopless.irrefl e₂.letter
-    have hdep21 : ¬ I.Adj e₂.toOccurrence.letter e₁.toOccurrence.letter := by
-      simpa only [Occ.toOccurrence, hl] using I.loopless.irrefl e₂.letter
-    rcases lt_trichotomy i₁ i₂ with hij | rfl | hji
-    · have hedge : Occ.Edge e₁ e₂ :=
-        (depEdge_ofList w _ _).mpr ⟨hdep12, i₁, i₂, hij, hi₁, hi₂⟩
-      exact (Nat.ne_of_lt (depHeight_lt_of_lt (Occ.lt_of_edge hedge)) hh).elim
-    · exact Occ.toOccurrence_injective (hi₁.symm.trans hi₂)
-    · have hedge : Occ.Edge e₂ e₁ :=
-        (depEdge_ofList w _ _).mpr ⟨hdep21, i₂, i₁, hji, hi₂, hi₁⟩
-      exact (Nat.ne_of_gt (depHeight_lt_of_lt (Occ.lt_of_edge hedge)) hh).elim
 
 /-- Every height strictly below the number of Foata layers is realized by some occurrence. -/
 theorem exists_depHeight_eq_of_lt_foataLength (t : Trace I) {k : ℕ}
@@ -884,24 +836,9 @@ private example :
           · exact Or.inl ⟨rfl, rfl⟩
           · exact Or.inr ⟨rfl, rfl⟩
           · exact (hne rfl).elim }
-    let s0 : Step I :=
-      { letters := {0}
-        nonempty := Finset.singleton_nonempty 0
-        indep := by
-          simp only [Finset.coe_singleton]
-          exact Set.pairwise_singleton _ _ }
-    let s1 : Step I :=
-      { letters := {1}
-        nonempty := Finset.singleton_nonempty 1
-        indep := by
-          simp only [Finset.coe_singleton]
-          exact Set.pairwise_singleton _ _ }
-    let s2 : Step I :=
-      { letters := {2}
-        nonempty := Finset.singleton_nonempty 2
-        indep := by
-          simp only [Finset.coe_singleton]
-          exact Set.pairwise_singleton _ _ }
+    let s0 : Step I := Step.singleton I 0
+    let s1 : Step I := Step.singleton I 1
+    let s2 : Step I := Step.singleton I 2
     IsFoataNormalForm [s01, s2, s0] ∧ ¬ IsFoataNormalForm [s0, s1] ∧
       (Trace.ofList I [0, 1, 2, 0]).foataNormalForm.steps = [s01, s2, s0] := by
   intro I s01 s0 s1 s2
@@ -909,37 +846,28 @@ private example :
     rw [isFoataNormalForm_cons_cons, isFoataNormalForm_cons_cons]
     refine ⟨?_, ?_, isFoataNormalForm_singleton s0⟩
     · intro b hb
-      simp only [s2, Finset.mem_singleton] at hb
+      rw [Step.letters_singleton, Finset.mem_singleton] at hb
       subst hb
-      refine ⟨0, by simp [s01], ?_⟩
-      rintro (⟨_, h2⟩ | ⟨h1, _⟩) <;> omega
+      exact ⟨0, by simp [s01], by rintro (⟨_, h2⟩ | ⟨h1, _⟩) <;> omega⟩
     · intro b hb
-      simp only [s0, Finset.mem_singleton] at hb
+      rw [Step.letters_singleton, Finset.mem_singleton] at hb
       subst hb
-      refine ⟨2, by simp [s2], ?_⟩
-      rintro (⟨h1, _⟩ | ⟨_, h2⟩) <;> omega
+      exact ⟨2, by simp [s2], by rintro (⟨h1, _⟩ | ⟨_, h2⟩) <;> omega⟩
   have hfail : ¬ IsFoataNormalForm [s0, s1] := by
     rw [isFoataNormalForm_cons_cons]
     rintro ⟨hlink, _⟩
     obtain ⟨a, ha, hdep⟩ := hlink 1 (by simp [s1])
-    simp only [s0, Finset.mem_singleton] at ha
+    rw [Step.letters_singleton, Finset.mem_singleton] at ha
     subst ha
     exact hdep (Or.inl ⟨rfl, rfl⟩)
-  have hprod : ([s01, s2, s0].map Step.toTrace).prod = Trace.ofList I [0, 1, 2, 0] := by
-    have hs01 : s01.toTrace = Trace.of I 0 * Trace.of I 1 := by
-      rw [Step.toTrace]
-      have hne : (0 : Fin 3) ∉ ({1} : Finset (Fin 3)) := by decide
-      rw [Step.prodIndep_insert hne s01.indep]
-      simp only [Step.prodIndep, Finset.noncommProd_singleton]
-    have hs2 : s2.toTrace = Trace.of I 2 := by
-      simp only [Step.toTrace, Step.prodIndep, s2, Finset.noncommProd_singleton]
-    have hs0 : s0.toTrace = Trace.of I 0 := by
-      simp only [Step.toTrace, Step.prodIndep, s0, Finset.noncommProd_singleton]
-    simp only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one,
-      ofList_cons, ofList_nil, hs01, hs2, hs0, mul_assoc]
-  refine ⟨hvalid, hfail, ?_⟩
-  let nf : FoataNormalForm I := ⟨[s01, s2, s0], hvalid⟩
-  have hto : nf.toTrace = Trace.ofList I [0, 1, 2, 0] := hprod
-  simp only [← hto, foataNormalForm_toTrace, nf]
+  have hs01 : s01.toTrace = Trace.of I 0 * Trace.of I 1 := by
+    rw [Step.toTrace_insert (s₂ := s1) (by decide) rfl, Step.toTrace_singleton]
+  have hto : (FoataNormalForm.mk [s01, s2, s0] hvalid).toTrace = Trace.ofList I [0, 1, 2, 0] := by
+    simp only [FoataNormalForm.toTrace_mk, List.map_cons, List.map_nil, List.prod_cons,
+      List.prod_nil, mul_one, hs01, s2, s0, Step.toTrace_singleton, ofList_cons, ofList_nil,
+      mul_assoc]
+  exact ⟨hvalid, hfail, by
+    simpa only [← hto] using congrArg FoataNormalForm.steps
+      (foataNormalForm_toTrace ⟨[s01, s2, s0], hvalid⟩)⟩
 
 end Cslib.Language.Trace

@@ -277,57 +277,43 @@ private theorem wordOcc_swap [DecidableEq α] {p s : List α} {x y : α} (hxy : 
     (hj_lt : swapIdx p.length i.val < (p ++ y :: x :: s).length) :
     wordOcc (p ++ y :: x :: s) ⟨swapIdx p.length i.val, hj_lt⟩ =
       wordOcc (p ++ x :: y :: s) i := by
-  by_cases h1 : i.val = p.length
-  · have hj : swapIdx p.length i.val = p.length + 1 := by simp only [swapIdx, h1, ↓reduceIte]
-    have hL := wordOcc_append_right p (y :: x :: s) ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ _)⟩
-    have hR := wordOcc_append_right p (x :: y :: s) ⟨0, Nat.zero_lt_succ _⟩
+  by_cases hlt : i.val < p.length
+  · have hj : swapIdx p.length i.val = i.val := by
+      unfold swapIdx
+      split_ifs <;> omega
     have eL : (⟨swapIdx p.length i.val, hj_lt⟩ : Fin (p ++ y :: x :: s).length) =
-        ⟨p.length + 1, List.length_append ▸
-          Nat.add_lt_add_left (Nat.succ_lt_succ (Nat.zero_lt_succ _)) _⟩ := Fin.ext hj
-    have eR : i = ⟨p.length + 0, List.length_append ▸
-        Nat.add_lt_add_left (Nat.zero_lt_succ _) _⟩ := Fin.ext h1
-    rw [eL, eR, hL, hR]
-    simp only [List.getElem_cons_succ, List.getElem_cons_zero, List.take_succ_cons, List.take_zero,
-      List.count_cons_of_ne hxy.symm, List.count_nil, Nat.add_zero]
-  · by_cases h2 : i.val = p.length + 1
-    · have hj : swapIdx p.length i.val = p.length := by
-        simp only [swapIdx, h2, Nat.add_eq_left, Nat.one_ne_zero, ↓reduceIte]
-      have hL := wordOcc_append_right p (y :: x :: s) ⟨0, Nat.zero_lt_succ _⟩
-      have hR := wordOcc_append_right p (x :: y :: s) ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ _)⟩
-      have eL : (⟨swapIdx p.length i.val, hj_lt⟩ : Fin (p ++ y :: x :: s).length) =
-          ⟨p.length + 0, List.length_append ▸
-            Nat.add_lt_add_left (Nat.zero_lt_succ _) _⟩ := Fin.ext hj
-      have eR : i = ⟨p.length + 1, List.length_append ▸
-          Nat.add_lt_add_left (Nat.succ_lt_succ (Nat.zero_lt_succ _)) _⟩ := Fin.ext h2
-      rw [eL, eR, hL, hR]
-      simp only [List.getElem_cons_succ, List.getElem_cons_zero, List.take_succ_cons,
-        List.take_zero, List.count_cons_of_ne hxy, List.count_nil, Nat.add_zero]
-    · have hj : swapIdx p.length i.val = i.val := by simp only [swapIdx, h1, h2, ↓reduceIte]
-      by_cases hlt : i.val < p.length
-      · have eL : (⟨swapIdx p.length i.val, hj_lt⟩ : Fin (p ++ y :: x :: s).length) =
-            ⟨i.val, Nat.lt_of_lt_of_le hlt (List.length_append ▸ Nat.le_add_right _ _)⟩ :=
-          Fin.ext hj
-        rw [eL, wordOcc_append_left p (y :: x :: s) ⟨i.val, hlt⟩]
-        exact (wordOcc_append_left p (x :: y :: s) ⟨i.val, hlt⟩).symm
-      · set k := i.val - p.length - 2
-        have hk_s : k < s.length := by
-          have hi := i.isLt
-          simp only [List.length_append, List.length_cons] at hi
-          omega
-        have hk : p.length + (k + 2) = i.val := by omega
-        have hk2 : k + 2 < (y :: x :: s).length := Nat.succ_lt_succ (Nat.succ_lt_succ hk_s)
-        have hL := wordOcc_append_right p (y :: x :: s) ⟨k + 2, hk2⟩
-        have hR := wordOcc_append_right p (x :: y :: s) ⟨k + 2, hk2⟩
-        have eL : (⟨swapIdx p.length i.val, hj_lt⟩ : Fin (p ++ y :: x :: s).length) =
-            ⟨p.length + (k + 2), List.length_append ▸ Nat.add_lt_add_left hk2 _⟩ :=
-          Fin.ext (hj.trans hk.symm)
-        have eR : i =
-            ⟨p.length + (k + 2), List.length_append ▸ Nat.add_lt_add_left hk2 _⟩ :=
-          Fin.ext hk.symm
-        rw [eL, eR, hL, hR]
-        simp only [List.getElem_cons_succ, List.take_succ_cons]
-        congr 2
-        exact (List.Perm.swap x y (s.take k)).count_eq _
+        ⟨i.val, Nat.lt_of_lt_of_le hlt (List.length_append ▸ Nat.le_add_right _ _)⟩ :=
+      Fin.ext hj
+    rw [eL, wordOcc_append_left p (y :: x :: s) ⟨i.val, hlt⟩]
+    exact (wordOcc_append_left p (x :: y :: s) ⟨i.val, hlt⟩).symm
+  · set m := i.val - p.length
+    have hm_lt : m < (x :: y :: s).length := by
+      have hi := i.isLt
+      simp only [List.length_append, List.length_cons] at hi ⊢
+      omega
+    have hm'_lt : swapIdx 0 m < (y :: x :: s).length :=
+      swapIdx_lt (by simp only [List.length_cons]; omega)
+        (by simpa only [List.length_cons] using hm_lt)
+    have eL : (⟨swapIdx p.length i.val, hj_lt⟩ : Fin (p ++ y :: x :: s).length) =
+        ⟨p.length + swapIdx 0 m, List.length_append ▸ Nat.add_lt_add_left hm'_lt _⟩ :=
+      Fin.ext (by dsimp only; unfold swapIdx; split_ifs <;> omega)
+    have eR : i = ⟨p.length + m, List.length_append ▸ Nat.add_lt_add_left hm_lt _⟩ :=
+      Fin.ext (by dsimp only; omega)
+    rw [eL, eR, wordOcc_append_right p (y :: x :: s) ⟨swapIdx 0 m, hm'_lt⟩,
+      wordOcc_append_right p (x :: y :: s) ⟨m, hm_lt⟩]
+    rcases m with _ | _ | k
+    · simp only [show swapIdx 0 0 = 1 from rfl, List.getElem_cons_succ, List.getElem_cons_zero,
+        List.take_succ_cons, List.take_zero, List.count_cons_of_ne hxy.symm, List.count_nil,
+        Nat.add_zero]
+    · simp only [show swapIdx 0 1 = 0 from rfl, List.getElem_cons_succ, List.getElem_cons_zero,
+        List.take_succ_cons, List.take_zero, List.count_cons_of_ne hxy, List.count_nil,
+        Nat.add_zero]
+    · have hs : swapIdx 0 (k + 1 + 1) = k + 1 + 1 := by
+        simp only [swapIdx, show k + 1 + 1 ≠ 0 by omega, show k + 1 + 1 ≠ 0 + 1 by omega,
+          ↓reduceIte]
+      simp only [hs, List.getElem_cons_succ, List.take_succ_cons]
+      congr 2
+      exact (List.Perm.swap x y (s.take k)).count_eq _
 
 private theorem wordDepEdge_imp_of_adjSwap [DecidableEq α] {u v : List α}
     (hswap : AdjSwap I u v) {e₁ e₂ : Occurrence α} (h : wordDepEdge I u e₁ e₂) :
@@ -358,18 +344,16 @@ private theorem wordDepEdge_imp_of_adjSwap [DecidableEq α] {u v : List α}
   by_cases hpair : i₁.val = p.length ∧ i₂.val = p.length + 1
   · exfalso
     rcases hpair with ⟨h1, h2⟩
-    have hgu1 : (p ++ x :: y :: s)[i₁.val] = x := by
-      rw [List.getElem_append_right (by omega)]
-      simp only [h1, Nat.sub_self, List.getElem_cons_zero]
-    have hgu2 : (p ++ x :: y :: s)[i₂.val] = y := by
-      rw [List.getElem_append_right (by omega)]
-      simp only [h2, Nat.add_sub_cancel_left, List.getElem_cons_succ, List.getElem_cons_zero]
     have hl1 : e₁.letter = x := by
       rw [← he₁]
-      exact hgu1
+      change (p ++ x :: y :: s)[i₁.val] = x
+      rw [List.getElem_append_right (by omega)]
+      simp only [h1, Nat.sub_self, List.getElem_cons_zero]
     have hl2 : e₂.letter = y := by
       rw [← he₂]
-      exact hgu2
+      change (p ++ x :: y :: s)[i₂.val] = y
+      rw [List.getElem_append_right (by omega)]
+      simp only [h2, Nat.add_sub_cancel_left, List.getElem_cons_succ, List.getElem_cons_zero]
     exact hdep (hl1 ▸ hl2 ▸ hxy)
   · unfold swapIdx
     split_ifs <;> omega
@@ -485,16 +469,10 @@ private theorem binary_list_eq_of_precedes [DecidableEq α] {a b : α} (hab : a 
     apply binary_list_eq_of_precedes hab
       (fun z hz => hx z (List.mem_cons_of_mem _ hz))
       (fun z hz => hy z (List.mem_cons_of_mem _ hz))
-    · by_cases hxa : x = a
-      · subst hxa
-        simp only [List.count_cons_self] at hca
-        omega
-      · simpa only [List.count_cons_of_ne hxa] using hca
-    · by_cases hxb : x = b
-      · subst hxb
-        simp only [List.count_cons_self] at hcb
-        omega
-      · simpa only [List.count_cons_of_ne hxb] using hcb
+    · simp only [List.count_cons] at hca
+      omega
+    · simp only [List.count_cons] at hcb
+      omega
     · intro j k
       rcases hx x List.mem_cons_self with rfl | rfl
       · have h1 : shiftCons x ⟨x, j⟩ = ⟨x, j + 1⟩ := by simp only [shiftCons, ↓reduceIte]
@@ -522,21 +500,16 @@ theorem eq_iff_depEdge [DecidableEq α] {t₁ t₂ : Trace I} :
       · subst heq
         have hc : u.count a = v.count a := by simpa only [count_ofList] using hcount a
         have hrep : ∀ w : List α,
-            w.filter (fun x => decide (x = a ∨ x = a)) = List.replicate (w.count a) a := by
-          intro w
-          induction w with
-          | nil => rfl
-          | cons c cs ih =>
-            rw [List.filter_cons]
-            by_cases hca : c = a
-            · subst hca
-              have hdec : decide (c = c ∨ c = c) = true := decide_eq_true (Or.inl rfl)
-              rw [hdec]
-              simp only [↓reduceIte, List.count_cons_self, List.replicate_succ, ih]
-            · have hdec : decide (c = a ∨ c = a) = false :=
-                decide_eq_false (not_or.mpr ⟨hca, hca⟩)
-              rw [hdec]
-              simp only [Bool.false_eq_true, ↓reduceIte, List.count_cons_of_ne hca, ih]
+            w.filter (fun x => decide (x = a ∨ x = a)) = List.replicate (w.count a) a := fun w =>
+          List.eq_replicate_iff.mpr
+            ⟨by
+              rw [List.count_eq_length_filter]
+              congr 2
+              funext x
+              rw [Bool.eq_iff_iff]
+              simp only [decide_eq_true_eq, or_self, beq_iff_eq],
+             fun x hx => by
+              simpa only [or_self, decide_eq_true_eq] using (List.mem_filter.mp hx).2⟩
         rw [hrep u, hrep v, hc]
       · apply binary_list_eq_of_precedes heq
         · intro x hx
@@ -558,11 +531,8 @@ theorem eq_iff_depEdge [DecidableEq α] {t₁ t₂ : Trace I} :
             wordPrecedes_filter_iff (fun x => x = a ∨ x = b) (Or.inl rfl) (Or.inr rfl)]
           have he := congrFun (congrFun hedge ⟨a, j⟩) ⟨b, k⟩
           simp only [depEdge_ofList, wordDepEdge] at he
-          constructor
-          · intro hp
-            exact ((eq_iff_iff.mp he).mp ⟨hab, hp⟩).2
-          · intro hp
-            exact ((eq_iff_iff.mp he).mpr ⟨hab, hp⟩).2
+          exact ⟨fun hp => ((eq_iff_iff.mp he).mp ⟨hab, hp⟩).2,
+            fun hp => ((eq_iff_iff.mp he).mpr ⟨hab, hp⟩).2⟩
 
 /-! ### The dependence poset `Occ t` -/
 
