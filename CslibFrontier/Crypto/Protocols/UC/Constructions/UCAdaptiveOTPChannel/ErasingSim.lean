@@ -428,17 +428,15 @@ private theorem fsmtRun_pure {α : Type} (F : DecodablePrimeOrderGroupFamily) (d
     fsmtRun F d κ (pure a) s tr = pure (a, { inner := s, corrupted := ∅, trace := tr }) :=
   Machine.runFrom_pure _ a _
 
-local macro "fsmt_step" : tactic =>
-  `(tactic| uc_norm [SmtState.input, SmtState.backdoor, Finset.notMem_empty,
-    not_false_eq_true, decide_true, Option.isNone_some, Option.isNone_none, Option.isSome_some,
-    Option.bind_some, Bool.not_false, Bool.not_true, Bool.true_or, Bool.true_and, Bool.and_true,
-    Bool.and_false, Bool.false_and, Bool.and_self, Bool.false_eq_true, ↓reduceIte, queryNet])
-
-local macro "fsmt_step" "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| uc_norm [$xs,*, SmtState.input, SmtState.backdoor, Finset.notMem_empty,
-    not_false_eq_true, decide_true, Option.isNone_some, Option.isNone_none, Option.isSome_some,
-    Option.bind_some, Bool.not_false, Bool.not_true, Bool.true_or, Bool.true_and, Bool.and_true,
-    Bool.and_false, Bool.false_and, Bool.and_self, Bool.false_eq_true, ↓reduceIte, queryNet])
+local syntax "fsmt_step" ("[" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+local macro_rules
+  | `(tactic| fsmt_step) => `(tactic| fsmt_step [])
+  | `(tactic| fsmt_step [$xs,*]) =>
+    `(tactic| uc_norm [SmtState.input, SmtState.backdoor, Finset.notMem_empty,
+      not_false_eq_true, decide_true, Option.isNone_some, Option.isNone_none, Option.isSome_some,
+      Option.bind_some, Bool.not_false, Bool.not_true, Bool.true_or, Bool.true_and, Bool.and_true,
+      Bool.and_false, Bool.false_and, Bool.and_self, Bool.false_eq_true, ↓reduceIte, queryNet,
+      $xs,*])
 
 /-- Honest-run completeness of `bhOTPSim` against `fsmtGroupAdaptive`: when both parties are honest
 (`C₀ = ∅`) and `bhHonestEnv` relays `A`, `B`, and `c` through `bhOTPSim`, receiver `1` recovers
