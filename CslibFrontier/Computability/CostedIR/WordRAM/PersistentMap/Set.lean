@@ -660,12 +660,13 @@ private theorem mSetPhase1_push_alloc (key : k.denote S) (dirBit : Bool)
     simpa only [hym, hy0', hx₂0] using hext₂
   refine ⟨y, by simpa only [ExecWithin.seq_assoc] using (hx₂.within.seq hy).mono (by omega),
     hextFin, hy0', hz', ?_, hnext, fun j hj => ?_⟩
-  · rw [hyk 9 (by fin_set) (by fin_set), hym, hy0, ← hx₂0]
+  · rw [hyk 9 (by fin_set) (by fin_set), hym, hy0]
     exact hstk'
   · have hj' : j ≠ 7 ∧ j ≠ 8 ∧ j ≠ 0 ∧ j ≠ 9 ∧ j ≠ 15 := by
       rcases hj with rfl | rfl | rfl | rfl | rfl | rfl <;>
         exact ⟨(by fin_set), (by fin_set), (by fin_set), (by fin_set), (by fin_set)⟩
-    exact (hyk j hj'.2.1 hj'.1).trans (hx₂k j hj'.2.2.1 hj'.1 hj'.2.2.2.1 hj'.2.2.2.2)
+    exact (hyk j (by rw [mSetCurPtr_eq]; exact hj'.2.1) (by rw [mSetCur_eq]; exact hj'.1)).trans
+      (hx₂k j hj'.2.2.1 hj'.1 hj'.2.2.2.1 hj'.2.2.2.2)
 
 private theorem mSetPhase1_dir_branch {rOrd w : ℕ} (hltBool : Bool) (x₃ : Data (42 + rOrd))
     (hzero : x₃.regs 5 = 0) (hone : x₃.regs 6 = 1)
@@ -764,7 +765,7 @@ private theorem mSetPhase1_step_ne (R : OrdRealization OI BRep eqE ltE rOrd)
   have hx₄0 : x₄.regs 0 = x₃.regs 0 := hx₄r 0 (by fin_set)
   obtain ⟨y, hy, hext₄, hy0, hz', hstk', hnext, hykeep⟩ := mSetPhase1_push_alloc key dirBit x₄
     (hx₄0 ▸ hext₃.le.trans' hpos) ((hx₄r 5 (by fin_set)).trans hx₃5)
-    ((hx₄r 6 (by fin_set)).trans hx₃6) (hx₄0 ▸ hSpace.of_le (by omega))
+    ((hx₄r 6 (by fin_set)).trans hx₃6) (by rw [hx₄0]; exact hSpace.of_le (by omega))
     (by simp [x₄, mSetDir_eq]) hdirCond hz hcurV
     (by simpa only [hx₄0, show x₄.mem = x₃.mem from rfl, hx₄r 8 (by fin_set)] using hcur₃)
     (by

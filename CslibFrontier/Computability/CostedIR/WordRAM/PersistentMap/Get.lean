@@ -173,7 +173,7 @@ theorem mGet_not_readsWidth {rOrd : ℕ} (C : OrdCode rOrd)
   simp only [mGetCode, mGetLoopBody, Code.ReadsWidth, Op.ReadsWidth, false_or]
   refine Code.not_readsWidth_appendCode heqB
     (not_or.mpr ⟨not_or.mpr ⟨?_, not_or.mpr ⟨?_, not_false⟩⟩,
-      Code.not_readsWidth_appendCode hltB (branchReadChild_not_readsWidth ..)⟩)
+      Code.not_readsWidth_appendCode hltB (branchReadChild_not_readsWidth _ _ _)⟩)
   · exact readField_not_readsWidth _ _ _ _
   · exact allocWords_not_readsWidth _ _ _ _ _
 
@@ -181,11 +181,11 @@ theorem mGet_not_readsWidth {rOrd : ℕ} (C : OrdCode rOrd)
 theorem mGet_isRandFree {rOrd : ℕ} (C : OrdCode rOrd)
     (heq : C.eqCode.IsRandFree) (hlt : C.ltCode.IsRandFree) :
     (mGetCode C).IsRandFree :=
-  ⟨trivial, trivial, trivial,
+  ⟨trivial, trivial,
     Code.isRandFree_appendCode (descendEqCheck_isRandFree C _ _ _ _ _ _ (base := 11) heq)
       ⟨⟨readField_isRandFree .., allocWords_isRandFree .., trivial⟩,
        Code.isRandFree_appendCode (C.callBank_isRandFree false _ _ _ _ _ (base := 11) hlt)
-         (branchReadChild_isRandFree ..)⟩⟩
+         (branchReadChild_isRandFree _ _ _)⟩⟩
 
 private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     {BRep : BaseRepr S w} {k v : Ty B}
