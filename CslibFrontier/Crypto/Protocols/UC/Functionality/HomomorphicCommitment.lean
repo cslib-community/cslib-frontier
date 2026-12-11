@@ -16,7 +16,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 Deterministic zero-call two-party ideal functionalities in this library's call-bounded,
 static-corruption, pull-based UC execution model
 (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting [Canetti2020], Section 4, and
-[CanettiFischlin2001], Figure 2):
+[CanettiFischlin2001], Figure 2; budgets bound oracle call counts only with unbounded local
+computation, while computational polynomial-time execution is open in #6043):
 
 * `fHCom sender cap`: unidirectional XOR-homomorphic bit commitment with dynamic slot capacity
   `cap κ`; `sender` commits bits at unused slots `id < cap κ` and opens XOR linear combinations
@@ -26,8 +27,9 @@ static-corruption, pull-based UC execution model
   `CslibFrontier/Crypto/Protocols/UC/Functionality/DuplexChannel.lean`) for single-subroutine
   `UC.compose`.
 * `fHComAnd cap`: extends `fHCom2 cap` with committed-AND verification (`proveAnd` / `queryAnd`)
-  checking `b_{idD} = (b_{idA} && b_{idB})` on three committed slots of `sender`, outputting
-  `.andVerified sender idA idB idD` to `1 - sender` (or `.aborted` on abort).
+  checking `b_{idD} = (b_{idA} && b_{idB})` on three committed slots of `sender`, admitting at most
+  one committed-AND proof per target slot `idD`, and outputting `.andVerified sender idA idB idD`
+  to `1 - sender` (or `.aborted` on abort).
 
 All port types are `κ`-independent (slot indices in `ℕ`, dynamically checked against `cap κ`), so
 every functionality composes under `UC.compose`, `UC.composeMulti`, `UC.composeHetFamily`, and
@@ -110,6 +112,7 @@ inductive HComBackdoor : Type
   deriving DecidableEq, Repr
 
 /-- Internal state of one directional XOR-homomorphic bit-commitment bank (`fHCom`). -/
+@[ext]
 structure HComState : Type where
   /-- Dynamic slot capacity `cap κ` fixed at initialization. -/
   cap : ℕ
@@ -291,13 +294,17 @@ structure HComAndState : Type where
 @[expose] def HComAndState.init (c : ℕ) : HComAndState :=
   { hcom := HCom2State.init c }
 
+/-- Whether slots `idA`, `idB`, `idD` are all committed in bit table `bits` and satisfy
+`b_{idD} = (b_{idA} && b_{idB})`. -/
+@[expose] def bitsAndHolds (bits : ℕ → Option Bool) (idA idB idD : ℕ) : Bool :=
+  match bits idA, bits idB, bits idD with
+  | some a, some b, some d => decide (d = (a && b))
+  | _, _, _ => false
+
 /-- Whether slots `idA`, `idB`, `idD` are all committed in bank `sender` and satisfy
 `b_{idD} = (b_{idA} && b_{idB})`. -/
 @[expose] def HComAndState.andHolds (s : HComAndState) (sender : Fin 2) (idA idB idD : ℕ) : Bool :=
-  match (s.hcom.bank sender).bits idA, (s.hcom.bank sender).bits idB,
-      (s.hcom.bank sender).bits idD with
-  | some a, some b, some d => decide (d = (a && b))
-  | _, _, _ => false
+  bitsAndHolds (s.hcom.bank sender).bits idA idB idD
 
 /-- Update `andSlots sender idD` to `st` in `HComAndState`. -/
 @[expose] def HComAndState.setAnd (s : HComAndState) (sender : Fin 2) (idD : ℕ)
@@ -355,7 +362,10 @@ structure HComAndState : Type where
     | _ => (none, s.setAnd sender idD .aborted)
 
 /-- Ideal bidirectional XOR-homomorphic bit-commitment functionality extended with committed-AND
-verification (`proveAnd` / `queryAnd`), with dynamic capacity `cap κ`. -/
+verification (`proveAnd` / `queryAnd`), with dynamic capacity `cap κ`. Each target slot `idD`
+admits at most one committed-AND proof per committer (subsequent `proveAnd _ _ idD` calls once
+`andSlots sender idD` leaves `.idle` are ignored). Operates in this library's call-bounded,
+static-corruption, pull-based UC model (oracle call counts only; #6043). -/
 @[expose] def fHComAnd (cap : ℕ → ℕ) :
     IdealFunctionality 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput) where
   State := HComAndState
