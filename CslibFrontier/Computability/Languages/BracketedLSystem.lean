@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.Tree.Basic
 public import Cslib.Computability.Languages.LanguageHom
-public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Computability.Automata.Tree.Ogden
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
@@ -26,7 +25,8 @@ and Frontier's ranked trees and bottom-up tree automata (`Cslib.Automata.Tree`):
 
 * **Bracketed strings and parallel rewriting** (`BracketSymbol`, `WellBracketed`, `bracketDepth`,
   `bracketHom`): well-bracketed strings over an arbitrary module alphabet `α`, their pushdown
-  stack-depth characterization and decidability (`wellBracketed_iff_bracketDepth`), and
+  stack-depth characterization, decidability, and bracket balance
+  (`wellBracketed_iff_bracketDepth`, `WellBracketed.count_openBranch_eq_count_closeBranch`), and
   bracket-preserving word homomorphisms via `Language.Hom.lift` that preserve well-bracketedness
   under iteration (`WellBracketed.map_bracketHom`, `WellBracketed.iterate_bracketHom`).
 * **Axial trees as ranked trees** (`AxialOp`, `axialAlphabet`, `toBracketWord`, `parseAxial`,
@@ -39,8 +39,9 @@ and Frontier's ranked trees and bottom-up tree automata (`Cslib.Automata.Tree`):
 * **Axial-tree rewriting and growth recurrences** (`appendAxis`, `rewriteTree`): parallel rewriting
   directly on `RTree (axialAlphabet α)` commutes with iterated `bracketHom`
   (`toBracketWord_rewriteTree`, `toBracketWord_iterate_rewriteTree`,
-  `parseAxial_iterate_bracketHom`) and satisfies exact linear module-count and lateral-branch-count
-  recurrences (`countSym_step_rewriteTree`, `countSym_branch_rewriteTree`).
+  `parseAxial_iterate_bracketHom`) and satisfies exact symbol-count, linear module-count, and
+  lateral-branch-count recurrences (`countSym_rewriteTree`, `countSym_step_rewriteTree`,
+  `countSym_branch_rewriteTree`).
 * **Stack-based turtle interpretation** (`TurtleResult`, `turtleTrace`, `evalMainAxis`,
   `evalTreeTrace`): for an arbitrary turtle state transition `step : State → α → State`, linear
   push/pop execution on a bracketed string never underflows on well-bracketed input, restores the
@@ -56,8 +57,9 @@ and Frontier's ranked trees and bottom-up tree automata (`Cslib.Automata.Tree`):
   (`not_isRegular_range_binaryPlantTree`).
 
 Scope note: this module covers the symbolic bracketed D0L, axial-tree, and abstract turtle-stack
-aspects of [PrusinkiewiczHammelHananMech1997] (Sections 3–4); continuous 3D geometric turtle
-coordinates, context-sensitive/parametric/stochastic L-systems, and rendering are outside scope.
+aspects of [PrusinkiewiczHammelHananMech1997] (Vol. 3, Ch. 9, pp. 535–597); continuous 3D
+geometric turtle coordinates, context-sensitive/parametric/stochastic L-systems, and rendering are
+outside scope.
 
 ## Main definitions
 
@@ -79,8 +81,9 @@ coordinates, context-sensitive/parametric/stochastic L-systems, and rendering ar
 
 ## Main results
 
-* `Cslib.Language.wellBracketed_iff_bracketDepth`: well-bracketedness is equivalent to zero
-  terminal stack depth with no underflow.
+* `Cslib.Language.wellBracketed_iff_bracketDepth`,
+  `Cslib.Language.WellBracketed.count_openBranch_eq_count_closeBranch`: well-bracketedness is
+  equivalent to zero terminal stack depth with no underflow and implies equal `[` and `]` counts.
 * `Cslib.Language.WellBracketed.iterate_bracketHom`: bracket-preserving D0L iteration preserves
   well-bracketedness.
 * `Cslib.Language.parseAxial_toBracketWord`, `Cslib.Language.toBracketWord_of_parseAxial`,
@@ -88,10 +91,12 @@ coordinates, context-sensitive/parametric/stochastic L-systems, and rendering ar
 * `Cslib.Language.toBracketWord_iterate_rewriteTree`,
   `Cslib.Language.parseAxial_iterate_bracketHom`: iterated axial-tree rewriting commutes with
   iterated bracketed string rewriting.
-* `Cslib.Language.countSym_step_rewriteTree`, `Cslib.Language.countSym_branch_rewriteTree`: exact
-  module-count and branch-count recurrences under parallel axial-tree rewriting.
-* `Cslib.Language.turtleTrace_toBracketWord`: stack-based turtle execution matches direct recursive
-  axial-tree interpretation and preserves the stack.
+* `Cslib.Language.countSym_rewriteTree`, `Cslib.Language.countSym_step_rewriteTree`,
+  `Cslib.Language.countSym_branch_rewriteTree`: exact symbol-count, module-count, and branch-count
+  recurrences under parallel axial-tree rewriting.
+* `Cslib.Language.turtleTrace_toBracketWord`, `Cslib.Language.turtleTrace_binaryPlantWord`:
+  stack-based turtle execution matches direct recursive axial-tree interpretation and preserves the
+  stack.
 * `Cslib.Language.binaryPlantTree_succ`, `Cslib.Language.binaryPlant_apexCount`,
   `Cslib.Language.binaryPlant_branchCount`, `Cslib.Language.binaryPlant_internodeCount`,
   `Cslib.Language.binaryPlant_size`, `Cslib.Language.binaryPlant_mainAxis_length`: structural
@@ -103,7 +108,7 @@ coordinates, context-sensitive/parametric/stochastic L-systems, and rendering ar
 ## References
 
 * [P. Prusinkiewicz, M. Hammel, J. Hanan, R. Měch, *Visual Models of Plant Development*]
-  [PrusinkiewiczHammelHananMech1997]
+  [PrusinkiewiczHammelHananMech1997] (Handbook of Formal Languages, Vol. 3, Ch. 9, pp. 535–597)
 -/
 
 public section
@@ -736,80 +741,51 @@ theorem parseAxial_iterate_bracketHom (r : α → RTree (axialAlphabet α))
       some ((rewriteTree r)^[n] t) := by
   rw [← toBracketWord_iterate_rewriteTree, parseAxial_toBracketWord]
 
+/-- General symbol-count recurrence under parallel axial-tree rewriting: for any symbol predicate
+`p` ignoring `.tip`, each existing `.branch` contributes `1` iff `p .branch = true`, and each
+module occurrence `a` introduces `(r a).countSym p`. -/
+theorem countSym_rewriteTree (r : α → RTree (axialAlphabet β)) (p : AxialOp β → Bool)
+    (hp : p .tip = false) (t : RTree (axialAlphabet α)) :
+    (rewriteTree r t).countSym p =
+      (if p .branch then t.countSym (fun s => decide (s = AxialOp.branch)) else 0) +
+        ∑ a : α, t.countSym (fun s => decide (s = AxialOp.step a)) * (r a).countSym p := by
+  induction t with
+  | node f ch ih =>
+    cases f with
+    | tip => simp [rewriteTree, hp]
+    | step a₀ =>
+      rw [rewriteTree, countSym_appendAxis p hp, ih 0]
+      simp only [RTree.countSym_node, Fin.sum_univ_one, reduceCtorEq, decide_false,
+        Bool.false_eq_true, ↓reduceIte, zero_add, AxialOp.step.injEq, decide_eq_true_eq, add_mul,
+        Finset.sum_add_distrib, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ]
+      omega
+    | branch =>
+      simp only [rewriteTree, RTree.countSym_node, Fin.sum_univ_two, Fin.val_zero, Fin.val_one,
+        ↓reduceIte, one_ne_zero, decide_true, reduceCtorEq, decide_false, Bool.false_eq_true,
+        zero_add, ih 0, ih 1, add_mul, Finset.sum_add_distrib]
+      cases p .branch
+      · simp
+      · simp
+        omega
+
 /-- Linear Parikh-matrix recurrence for module counts under parallel axial-tree rewriting. -/
 theorem countSym_step_rewriteTree (r : α → RTree (axialAlphabet β))
     (t : RTree (axialAlphabet α)) (b : β) :
     (rewriteTree r t).countSym (fun s => decide (s = AxialOp.step b)) =
       ∑ a : α, t.countSym (fun s => decide (s = AxialOp.step a)) *
         (r a).countSym (fun s => decide (s = AxialOp.step b)) := by
-  induction t with
-  | node f ch ih =>
-    cases f with
-    | tip => simp [rewriteTree]
-    | step a₀ =>
-      rw [rewriteTree, countSym_appendAxis _ rfl, ih 0]
-      have hstep : ∀ a : α,
-          (RTree.node (A := axialAlphabet α) (.step a₀) ch).countSym
-            (fun s => decide (s = AxialOp.step a)) =
-          (if a₀ = a then 1 else 0) +
-            (ch 0).countSym (fun s => decide (s = AxialOp.step a)) := by
-        intro a
-        simp
-      simp_rw [hstep, add_mul, Finset.sum_add_distrib]
-      congr 1
-      rw [Finset.sum_eq_single a₀]
-      · simp
-      · intro a _ hne
-        simp [Ne.symm hne]
-      · intro h
-        exact absurd (Finset.mem_univ a₀) h
-    | branch =>
-      simp only [rewriteTree, RTree.countSym_node, Fin.sum_univ_two, Fin.val_zero, Fin.val_one,
-        ↓reduceIte, one_ne_zero, reduceCtorEq, decide_false, zero_add, ih 0, ih 1, add_mul,
-        Finset.sum_add_distrib]
+  simpa using countSym_rewriteTree r (fun s => decide (s = AxialOp.step b)) rfl t
 
 /-- Exact lateral-branch count recurrence under parallel axial-tree rewriting: existing branches
-are preserved and each occurrence of module `a` introduces `(r a).countSym (· == .branch)` new
-branches. -/
+are preserved and each occurrence of module `a` introduces
+`(r a).countSym (fun s => decide (s = AxialOp.branch))` new branches. -/
 theorem countSym_branch_rewriteTree (r : α → RTree (axialAlphabet β))
     (t : RTree (axialAlphabet α)) :
     (rewriteTree r t).countSym (fun s => decide (s = AxialOp.branch)) =
       t.countSym (fun s => decide (s = AxialOp.branch)) +
         ∑ a : α, t.countSym (fun s => decide (s = AxialOp.step a)) *
           (r a).countSym (fun s => decide (s = AxialOp.branch)) := by
-  induction t with
-  | node f ch ih =>
-    cases f with
-    | tip => simp [rewriteTree]
-    | step a₀ =>
-      rw [rewriteTree, countSym_appendAxis _ rfl, ih 0]
-      have hstep : ∀ a : α,
-          (RTree.node (A := axialAlphabet α) (.step a₀) ch).countSym
-            (fun s => decide (s = AxialOp.step a)) =
-          (if a₀ = a then 1 else 0) +
-            (ch 0).countSym (fun s => decide (s = AxialOp.step a)) := by
-        intro a
-        simp
-      simp_rw [hstep, add_mul, Finset.sum_add_distrib]
-      have hsingle :
-          ∑ a : α, (if a₀ = a then 1 else 0) *
-              (r a).countSym (fun s => decide (s = AxialOp.branch)) =
-            (r a₀).countSym (fun s => decide (s = AxialOp.branch)) := by
-        rw [Finset.sum_eq_single a₀]
-        · simp
-        · intro a _ hne
-          simp [Ne.symm hne]
-        · intro h
-          exact absurd (Finset.mem_univ a₀) h
-      rw [hsingle]
-      simp only [RTree.countSym_node, reduceCtorEq, decide_false, ite_false, zero_add,
-        Fin.sum_univ_one]
-      omega
-    | branch =>
-      simp only [rewriteTree, RTree.countSym_node, Fin.sum_univ_two, Fin.val_zero, Fin.val_one,
-        ↓reduceIte, one_ne_zero, decide_true, reduceCtorEq, decide_false, zero_add, ih 0, ih 1,
-        add_mul, Finset.sum_add_distrib]
-      omega
+  simpa using countSym_rewriteTree r (fun s => decide (s = AxialOp.branch)) rfl t
 
 end AxialTrees
 
@@ -817,7 +793,7 @@ end AxialTrees
 
 /-- Outcome of executing a stack-based turtle interpreter on a bracketed string: the recorded
 state-tagged module trace, the final turtle state, and the remaining pushdown stack
-[PrusinkiewiczHammelHananMech1997]. -/
+[PrusinkiewiczHammelHananMech1997] (Vol. 3, Ch. 9, pp. 535–597). -/
 structure TurtleResult (State : Type*) (α : Type u) where
   /-- Sequence of `(state, module)` pairs visited in execution order. -/
   trace : List (State × α)
@@ -829,7 +805,7 @@ structure TurtleResult (State : Type*) (α : Type u) where
 
 /-- Execute a stack-based turtle with transition `step : State → α → State` on a bracketed string
 from initial state `s` and stack `st`, returning `none` on stack underflow
-[PrusinkiewiczHammelHananMech1997]. -/
+[PrusinkiewiczHammelHananMech1997] (Vol. 3, Ch. 9, pp. 535–597). -/
 @[expose] def turtleTrace {State : Type*} {α : Type u} (step : State → α → State) :
     List (BracketSymbol α) → State → List State → Option (TurtleResult State α)
   | [], s, st => some ⟨[], s, st⟩
@@ -886,7 +862,8 @@ an axial tree. -/
 
 /-- Stack-based turtle execution on the bracketed string of an axial tree never underflows,
 restores the initial stack, and produces the exact preorder trace and main-axis final state of
-recursive axial-tree interpretation [PrusinkiewiczHammelHananMech1997]. -/
+recursive axial-tree interpretation [PrusinkiewiczHammelHananMech1997]
+(Vol. 3, Ch. 9, pp. 535–597). -/
 theorem turtleTrace_toBracketWord (step : State → α → State) (t : RTree (axialAlphabet α))
     (s : State) (st : List State) :
     turtleTrace step (toBracketWord t) s st =
@@ -909,7 +886,7 @@ end TurtleAxial
 /-! ### Canonical branching plant development example -/
 
 /-- Module alphabet for a dichotomous branching plant model: stem internodes `I` and growing
-apices `A` [PrusinkiewiczHammelHananMech1997]. -/
+apices `A` [PrusinkiewiczHammelHananMech1997] (Vol. 3, Ch. 9, pp. 535–597). -/
 inductive BinaryPlantSym : Type
   /-- An elongated stem segment (internode `I`). -/
   | internode : BinaryPlantSym
@@ -950,6 +927,19 @@ theorem parseAxial_binaryPlantWord (n : ℕ) :
     parseAxial (binaryPlantWord n) = some (binaryPlantTree n) :=
   parseAxial_iterate_bracketHom binaryPlantTreeRule (axialStep .apex axialTip) n
 
+/-- Executing a stack-based turtle on `binaryPlantWord n` never underflows, preserves the stack,
+and matches recursive traversal of `binaryPlantTree n`. -/
+theorem turtleTrace_binaryPlantWord {State : Type*} (step : State → BinaryPlantSym → State)
+    (n : ℕ) (s : State) (st : List State) :
+    turtleTrace step (binaryPlantWord n) s st =
+      some ⟨evalTreeTrace step (binaryPlantTree n) s,
+        evalMainAxis step (binaryPlantTree n) s, st⟩ := by
+  rw [binaryPlantWord_eq_toBracketWord, turtleTrace_toBracketWord]
+
+private theorem binaryPlantTree_step (n : ℕ) :
+    binaryPlantTree (n + 1) = rewriteTree binaryPlantTreeRule (binaryPlantTree n) :=
+  Function.iterate_succ_apply' (rewriteTree binaryPlantTreeRule) n (axialStep .apex axialTip)
+
 private theorem rewriteTree_iterate_internode (k : ℕ) (t : RTree (axialAlphabet BinaryPlantSym)) :
     rewriteTree binaryPlantTreeRule ((axialStep .internode)^[k] t) =
       (axialStep .internode)^[2 * k] (rewriteTree binaryPlantTreeRule t) := by
@@ -970,12 +960,9 @@ theorem binaryPlantTree_succ (n : ℕ) :
   | zero =>
     simp [binaryPlantTree, binaryPlantTreeRule]
   | succ n ih =>
-    rw [binaryPlantTree, Function.iterate_succ_apply', ← binaryPlantTree, ih,
-      rewriteTree_iterate_internode, rewriteTree_branch]
+    rw [binaryPlantTree_step, ih, rewriteTree_iterate_internode, rewriteTree_branch]
     have hpow : 2 * 2 ^ n = 2 ^ (n + 1) := by ring
-    have hstep : rewriteTree binaryPlantTreeRule (binaryPlantTree n) = binaryPlantTree (n + 1) := by
-      simp [binaryPlantTree, Function.iterate_succ_apply']
-    rw [hpow, hstep, ← ih]
+    rw [hpow, ← binaryPlantTree_step, ← ih]
 
 private theorem sum_binaryPlantSym (f : BinaryPlantSym → ℕ) :
     ∑ a : BinaryPlantSym, f a = f .internode + f .apex := by
@@ -988,8 +975,7 @@ theorem binaryPlant_apexCount (n : ℕ) :
   induction n with
   | zero => decide
   | succ n ih =>
-    rw [binaryPlantTree, Function.iterate_succ_apply', ← binaryPlantTree,
-      countSym_step_rewriteTree, sum_binaryPlantSym]
+    rw [binaryPlantTree_step, countSym_step_rewriteTree, sum_binaryPlantSym]
     have hI :
         (binaryPlantTreeRule .internode).countSym (fun s => decide (s = AxialOp.step .apex)) = 0 :=
       by decide
@@ -1005,8 +991,7 @@ theorem binaryPlant_branchCount (n : ℕ) :
   induction n with
   | zero => decide
   | succ n ih =>
-    rw [binaryPlantTree, Function.iterate_succ_apply', ← binaryPlantTree,
-      countSym_branch_rewriteTree, sum_binaryPlantSym]
+    rw [binaryPlantTree_step, countSym_branch_rewriteTree, sum_binaryPlantSym]
     have hI :
         (binaryPlantTreeRule .internode).countSym (fun s => decide (s = AxialOp.branch)) = 0 := by
       decide
@@ -1026,8 +1011,7 @@ theorem binaryPlant_internodeCount (n : ℕ) :
   induction n with
   | zero => decide
   | succ n ih =>
-    rw [binaryPlantTree, Function.iterate_succ_apply', ← binaryPlantTree,
-      countSym_step_rewriteTree, sum_binaryPlantSym]
+    rw [binaryPlantTree_step, countSym_step_rewriteTree, sum_binaryPlantSym]
     have hI :
         (binaryPlantTreeRule .internode).countSym
           (fun s => decide (s = AxialOp.step .internode)) = 2 := by decide
@@ -1043,7 +1027,7 @@ theorem binaryPlant_internodeCount (n : ℕ) :
     rw [hmul, ih]
     ring
 
-private theorem countSym_iterate_internode_size (k : ℕ) (t : RTree (axialAlphabet BinaryPlantSym)) :
+private theorem size_iterate_internode (k : ℕ) (t : RTree (axialAlphabet BinaryPlantSym)) :
     ((axialStep .internode)^[k] t).size = k + t.size := by
   induction k with
   | zero => simp
@@ -1059,7 +1043,7 @@ theorem binaryPlant_size (n : ℕ) :
   induction n with
   | zero => decide
   | succ n ih =>
-    rw [binaryPlantTree_succ, countSym_iterate_internode_size]
+    rw [binaryPlantTree_succ, size_iterate_internode]
     simp only [axialBranch, RTree.size_node, Fin.sum_univ_two, Fin.val_zero, Fin.val_one,
       ↓reduceIte, one_ne_zero]
     have hlin :
@@ -1079,8 +1063,8 @@ private theorem evalMainAxis_iterate_internode (k m : ℕ)
     congr 1
     omega
 
-/-- Along the main axis of generation `n`, the turtle traverses exactly `2 ^ n` modules before
-reaching the terminal apex. -/
+/-- Along the main axis of generation `n`, the turtle traverses exactly `2 ^ n` modules, including
+the terminal apex. -/
 theorem binaryPlant_mainAxis_length (n : ℕ) :
     evalMainAxis (fun c _ => c + 1) (binaryPlantTree n) 0 = 2 ^ n := by
   have hshift : ∀ m, evalMainAxis (fun c _ => c + 1) (binaryPlantTree n) m = m + 2 ^ n := by
@@ -1214,6 +1198,14 @@ theorem not_isRegular_range_binaryPlantTree :
 private example :
     binaryPlantWord 1 = [.sym .internode, .openBranch, .sym .apex, .closeBranch, .sym .apex] :=
   rfl
+
+private example (n : ℕ) :
+    (binaryPlantWord n).count .openBranch = (binaryPlantWord n).count .closeBranch := by
+  have hw : WellBracketed (binaryPlantWord n) := by
+    rw [binaryPlantWord, binaryPlantHom]
+    exact WellBracketed.iterate_bracketHom (fun a => wellBracketed_toBracketWord _)
+      (.sym BinaryPlantSym.apex .nil) n
+  exact hw.count_openBranch_eq_count_closeBranch
 
 private example : ¬ WellBracketed ([.openBranch] : List (BracketSymbol BinaryPlantSym)) := by
   decide
