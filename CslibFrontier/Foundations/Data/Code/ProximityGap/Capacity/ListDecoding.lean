@@ -401,13 +401,6 @@ private theorem eval_descPoly_natCast (j n : ℕ) :
     · rw [Nat.cast_mul, Nat.cast_sub hjn]; ring
     · simp [Nat.descFactorial_eq_zero_iff_lt.2 (by omega : n < j)]
 
-/-- Injectivity of `Nat.cast : Fin k → F` when `ringChar F = 0 ∨ k ≤ ringChar F`. -/
-private theorem natCast_fin_injective {k : ℕ} (hchar : ringChar F = 0 ∨ k ≤ ringChar F) :
-    Function.Injective fun a : Fin k => ((a : ℕ) : F) := by
-  cases k with
-  | zero => exact fun a => a.elim0
-  | succ r => exact (CharZeroOrGt.natNodes (hchar.imp id fun h => by omega) le_rfl).injective
-
 /-- Helper: extracting the top coefficient of `∑ j, A j * v^{[j]}` for monic `v` of degree `d`. -/
 private theorem hasse_op_top_coeff {r D_X d : ℕ} (A : Fin r → degreeLT F D_X)
     {M : ℤ} (hM : ∀ j : Fin r, (A j).val ≠ 0 → ((A j).val.natDegree : ℤ) - (j : ℕ) ≤ M)
@@ -470,12 +463,6 @@ private theorem descPoly_comb_ne_zero {r : ℕ} (lam : Fin r → F)
       simp [hl0]
   · intro h; exact absurd (mem_univ _) h
 
-/-- Factorial nonvanishing in `F` for `j < k` when `ringChar F = 0 ∨ k ≤ ringChar F`. -/
-private theorem factorial_cast_ne_zero_of_char {k j : ℕ}
-    (hchar : ringChar F = 0 ∨ k ≤ ringChar F) (hjk : j < k) :
-    ((j.factorial : ℕ) : F) ≠ 0 :=
-  CharZeroOrGt.factorial_ne_zero (N := k - 1) (hchar.imp id fun h => by omega) (by omega)
-
 /-- Kernel dimension bound `≤ r - 1` for `multHasseOp A` when `char = 0 ∨ k ≤ char`. -/
 private theorem mult_hasse_op_finrank_ker_le {k D_X r : ℕ}
     (hchar : ringChar F = 0 ∨ k ≤ ringChar F)
@@ -486,8 +473,9 @@ private theorem mult_hasse_op_finrank_ker_le {k D_X r : ℕ}
   by_cases hkr : k ≤ r - 1
   · exact (Submodule.finrank_le _).trans <| by
       rw [(degreeLTEquiv F k).finrank_eq, Module.finrank_fin_fun]; exact hkr
+  have hchar' : CharZeroOrGt F (k - 1) := hchar.imp id fun h => by omega
   have hfac_ne : ∀ j : Fin r, (((j : ℕ).factorial : ℕ) : F) ≠ 0 :=
-    fun j => factorial_cast_ne_zero_of_char hchar (by have := j.isLt; omega)
+    fun j => hchar'.factorial_ne_zero (by have := j.isLt; omega)
   let Wp : Submodule F F[X] := (LinearMap.ker (multHasseOp (k := k) A)).map (degreeLT F k).subtype
   have hWp : Wp ≤ degreeLT F k := by rintro _ ⟨x, _, rfl⟩; exact x.property
   rw [← Submodule.finrank_map_subtype_eq (degreeLT F k) (LinearMap.ker (multHasseOp (k := k) A))]
@@ -518,8 +506,9 @@ private theorem mult_hasse_op_finrank_ker_le {k D_X r : ℕ}
     simp only [lam, ite_eq_left hMj, hto, Polynomial.coeff_natDegree]
     exact Polynomial.leadingCoeff_ne_zero.2 (mem_filter.1 hjM_mem).2⟩
   refine fin_card_le_of_forall_eval_zero (pt := fun i : Fin m => (d i : F))
-    (fun i₁ i₂ heq => hd_mono.injective (congrArg Fin.val
-      (natCast_fin_injective hchar (a₁ := ⟨d i₁, hd_lt i₁⟩) (a₂ := ⟨d i₂, hd_lt i₂⟩) heq)))
+    (fun i₁ i₂ heq => hd_mono.injective
+      (hchar'.natCast_eq_imp_eq (Nat.le_pred_of_lt (hd_lt i₁))
+        (Nat.le_pred_of_lt (hd_lt i₂)) heq))
     hR_ne hR_deg fun i => ?_
   obtain ⟨gi, hgi_ker, hgi_eq⟩ := Submodule.mem_map.1 (hvW i)
   have hkerv : ∑ j : Fin r, (A j).val * Polynomial.hasseDeriv (j : ℕ) (v i) = 0 := by

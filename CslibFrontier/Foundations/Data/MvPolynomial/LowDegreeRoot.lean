@@ -59,7 +59,10 @@ small formula of constant depth has a small formula of constant depth.
 * `MvPolynomial.totalDegree_root_le`: a polynomial root in the last variable of a nonzero
   polynomial has total degree at most that of the polynomial.
 * `MvPolynomial.sum_homogeneousComponent_eq_sum_lagrange_scale`,
+  `MvPolynomial.subsetLowPart_eq_sum_lagrange_scale`,
   `MvPolynomial.lastVariableEquiv_shift`,
+  `MvPolynomial.lastVariableEquiv_coeff_of_addLast`,
+  `MvPolynomial.degreeOf_last_aeval_addLast_le`,
   `MvPolynomial.lastVariableEquiv_factorial_smul_coeff_of_addLast`: algebraic identities shared by
   formula and circuit root interpolation.
 

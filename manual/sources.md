@@ -2749,7 +2749,7 @@ Chi-Ning Chou, Mrinal Kumar and Noam Solomon.
 "Closure Results for Polynomial Factorization."
 *Theory of Computing* 15(13), 1–34, 2019; preliminary version arXiv:1803.05933 (bibliography key `ChouKumarSolomon2019`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
-Cited in [SigmaPiCombinators.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Factorization/SigmaPiCombinators.lean) as background for constant-depth `ΣΠ` interpolation, homogenization, and Hasse-derivative combinators supporting polynomial factorization closure.
+Cited in [SPCircuitOps.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SPCircuitOps.lean) and [FormulaInterpolation.lean](../CslibFrontier/Computability/Circuit/Arithmetic/FormulaInterpolation.lean) as background for constant-depth `ΣΠ` interpolation, homogenization, and Hasse-derivative combinators supporting polynomial factorization closure.
 
 <a id="christensensinclair1987"></a>
 ## christensensinclair1987
