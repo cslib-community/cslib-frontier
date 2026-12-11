@@ -1520,7 +1520,7 @@ theorem eval_run_macToPrfOnDistinguisher
       (fun req => pure (if valid n req.2 then tag req.2 else []))) =
       (ProbComp.eval (((adversary n []).runState
         (macChannelSigningOracleOn valid (fun req => tag req.2) Prod.snd n)).run [])).map
-        (fun out => valid n out.1.1 && !out.2.contains out.1.1 && (tag out.1.1 == out.1.2)) := by
+        (fun ((msg, reply), log) => valid n msg && !log.contains msg && (tag msg == reply)) := by
   simp only [macToPrfOnDistinguisher, ProbOracleComp.run_bind, ProbComp.eval_bind]
   let oracle (req : Unit × List Bool) := if valid n req.2 then tag req.2 else []
   have hOracleLength (req : Unit × List Bool) (hv : valid n req.2 = true) :

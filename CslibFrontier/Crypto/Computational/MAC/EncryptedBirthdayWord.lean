@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -60,7 +61,7 @@ private def guardedSigner {K : Type} (valid : Word → Bool) (tag : K → Word �
   (Signer.ofSign (fun key req => pure (tag key req.2))).restrict (fun req => valid req.2)
 
 private def reverseMessages (log : List ((Unit × Word) × Word)) : List Word :=
-  (log.map (fun entry => entry.1.2)).reverse
+  (log.map (fun ((_, msg), _) => msg)).reverse
 
 private theorem eval_runLogWith_guardedSigner {K α : Type} (valid : Word → Bool)
     (tag : K → Word → Word) (key : K) (program : WordOracleComp Unit α) :
@@ -104,8 +105,8 @@ private theorem eval_guardedForgeGame {K : Type} (valid : Word → Bool) (setup 
     ProbComp.eval (guardedForgeGame valid setup tag forger) =
       (ProbComp.eval setup).bind fun key =>
         (ProbComp.eval ((forger.runState (macChannelSigningOracleOn (fun _ => valid)
-          (fun req => tag key req.2) Prod.snd 0)).run [])).map fun out =>
-            valid out.1.1 && !(out.2.contains out.1.1) && (tag key out.1.1 == out.1.2) := by
+          (fun req => tag key req.2) Prod.snd 0)).run [])).map fun ((msg, reply), log) =>
+            valid msg && !log.contains msg && (tag key msg == reply) := by
   simp only [guardedForgeGame, eval_forgeExperiment_eq, ProbComp.eval_map, PMF.bind_map,
     Function.comp_def]
   congr 1
@@ -144,8 +145,8 @@ private theorem eval_macEufCmaGameOn_eq_guardedForgeGame
   let next (left right : Word) :=
     (ProbComp.eval (((adversary (n + n) []).runState
       (macChannelSigningOracleOn (fun _ => valid n) (fun req => tag (left, right) req.2)
-        Prod.snd 0)).run [])).map fun out =>
-          valid n out.1.1 && !(out.2.contains out.1.1) && (tag (left, right) out.1.1 == out.1.2)
+        Prod.snd 0)).run [])).map fun ((msg, reply), log) =>
+          valid n msg && !log.contains msg && (tag (left, right) msg == reply)
   have hReal : ProbComp.eval (macEufCmaGameOn (fun k => valid (k / 2))
       (fun key => tag (key.take (key.length / 2), key.drop (key.length / 2))) adversary (n + n)) =
       (BitString.uniformList n).bind (fun left => (BitString.uniformList n).bind (next left)) := by
@@ -298,32 +299,13 @@ open scoped NNReal in
 private theorem choose_div_eight_le_advantage_margin {q D T : ℕ}
     (hD : 0 < D) (hSpace : 8 * D ≤ q.choose 2 * T) :
     (q.choose 2 : ℝ≥0) / (8 * D) ≤ (q.choose 2 : ℝ≥0) / (4 * D) - 1 / T := by
-  have hDenom : (0 : ℝ≥0) < 8 * D := by positivity
-  have hT : 0 < T := by
-    apply Nat.pos_of_ne_zero
-    intro hZero
-    simp [hZero, hD.ne'] at hSpace
-  have hT' : (0 : ℝ≥0) < T := by exact_mod_cast hT
-  have hSize : (8 : ℝ≥0) * D ≤ (q.choose 2 : ℝ≥0) * T := by exact_mod_cast hSpace
+  have hT : (0 : ℝ≥0) < T := by
+    exact_mod_cast (Nat.pos_of_ne_zero fun h => by simp [h, hD.ne'] at hSpace)
   have hGuess : (1 : ℝ≥0) / T ≤ (q.choose 2 : ℝ≥0) / (8 * D) := by
-    rw [div_le_div_iff₀ hT' hDenom, one_mul]
-    exact hSize
-  let x : ℝ≥0 := (q.choose 2 : ℝ≥0) / (8 * D)
-  have hDouble : x + x = (q.choose 2 : ℝ≥0) / (4 * D) := by
-    dsimp only [x]
-    ring
-  calc
-    _ = (x + x) - x := (add_tsub_cancel_right x x).symm
-    _ ≤ (x + x) - 1 / T := tsub_le_tsub_left hGuess _
-    _ = _ := by rw [hDouble]
-
-open scoped NNReal in
-private theorem succProbability_le_advantage_add (real ideal : PMF Bool) {error : ℝ≥0}
-    (h : Game.succProbability ideal ≤ error) :
-    Game.succProbability real ≤ Game.advantage real ideal + error := by
-  rw [← Game.advantage_pure_false real]
-  refine (Game.advantage_triangle real ideal (PMF.pure false)).trans (add_le_add le_rfl ?_)
-  rwa [Game.advantage_pure_false]
+    rw [div_le_div_iff₀ hT (by positivity), one_mul]
+    exact_mod_cast hSpace
+  refine le_tsub_of_add_le_right ((add_le_add le_rfl hGuess).trans_eq ?_)
+  ring
 
 open scoped NNReal in
 /-- A finite guarded word-game lower bound by fresh-message forgery, a step toward the
@@ -389,18 +371,16 @@ theorem choose_div_eight_le_advantage_encryptedMACBirthdayForger
       (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) - 1 / 2 ^ outLen n := by
     simpa only [Nat.cast_pow, Nat.cast_ofNat] using
       choose_div_eight_le_advantage_margin (by positivity) hReplySpace
-  have hSuccess : (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) ≤
-      Experiment.succProbability
-        (guardedForgeGame (valid n) (birthdayBitKeySetup n) tag (A n [])) := hMac.2
   let real := ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n)
   let ideal := ProbComp.eval (prfIdealGameOn valid outLen D n)
+  have hSuccess : (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) ≤ Game.succProbability real := by
+    dsimp only [real]
+    rw [hReal]
+    exact hMac.2
   have hGuess : Game.succProbability ideal ≤ (1 : ℝ≥0) / 2 ^ outLen n :=
     succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid outLen A n
-  have hGame := succProbability_le_advantage_add real ideal hGuess
   rw [hIdeal]
-  refine hMargin.trans ((tsub_le_tsub_right hSuccess _).trans (tsub_le_iff_right.mpr ?_))
-  rw [Experiment.succProbability]
-  exact (congrArg Game.succProbability hReal).symm.le.trans hGame
+  exact hMargin.trans (Game.tsub_le_advantage_of_le hSuccess hGuess)
 
 open scoped NNReal in
 private example (q : ℕ) (hq : q = 5) :
