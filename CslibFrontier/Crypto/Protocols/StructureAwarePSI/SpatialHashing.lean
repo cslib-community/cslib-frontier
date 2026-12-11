@@ -13,26 +13,42 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Integer-Lattice `L_∞`/`L_1` Balls and Spatial Hashing
 
 Lattice balls, strict `2δ`-separation, and spatial hashing of width `w = 2 * δ + 1` on
-`Fin d → ℤ` from Garimella–Rosulek–Singh ([GarimellaRosulekSingh2022]):
+`Fin d → ℤ` from Garimella–Rosulek–Singh ([GarimellaRosulekSingh2022]).
 
-1. **Integer `L_∞`/`L_1` balls and `2δ`-separation.** Metric balls `ballLinf δ c`, `ballL1 δ c` on
-   `Fin d → ℤ`, disjointness under strict `2δ`-separation `IsSeparated δ X`
-   (`disjoint_balls_of_separated`, `disjoint_ballL1_of_separated`), and midpoint overlap at exact
-   distance `2δ` (`exists_overlap_of_dist_eq_two_mul`).
-2. **Spatial hashing with grid width `w = 2δ + 1`.** Zero bucket overflows on `2δ`-separated
-   centers (`gridCell_injective_of_separated`) and `≤ 2 ^ d` query-cell cover completeness for
-   both `L_∞` and `L_1` (`mem_cellCoverLinf_of_distLinf_le`, `mem_cellCoverLinf_of_distL1_le`,
-   `card_cellCoverLinf_le`, `card_queryCells_le`).
+## Main definitions
+
+* `Cslib.Crypto.Protocols.StructureAwarePSI.distLinf`: `L_∞` (Chebyshev) distance on `Fin d → ℤ`.
+* `Cslib.Crypto.Protocols.StructureAwarePSI.distL1`: `L_1` (Manhattan) distance on `Fin d → ℤ`.
+* `Cslib.Crypto.Protocols.StructureAwarePSI.ballLinf`: closed `L_∞` ball of radius `δ`.
+* `Cslib.Crypto.Protocols.StructureAwarePSI.ballL1`: closed `L_1` ball of radius `δ`.
+* `Cslib.Crypto.Protocols.StructureAwarePSI.IsSeparated`: strict `2δ`-separation in `L_∞`.
+* `Cslib.Crypto.Protocols.StructureAwarePSI.gridCell`: Euclidean spatial hash cell of width
+  `2 * δ + 1`.
+* `Cslib.Crypto.Protocols.StructureAwarePSI.cellCoverLinf`: `≤ 2 ^ d` spatial cell cover of a
+  query point.
+* `Cslib.Crypto.Protocols.StructureAwarePSI.queryCells`: union of `cellCoverLinf` over receiver
+  queries.
+
+## Main results
+
+* `distLinf_le_iff`, `distLinf_comm`, `distLinf_triangle`, `distL1_comm`, `distL1_triangle`,
+  `distLinf_le_distL1`: basic lattice metric inequalities and ball characterizations
+  (`mem_ballLinf_iff`, `mem_ballL1_iff`, `card_ballLinf`).
+* `disjoint_balls_of_separated`, `disjoint_ballL1_of_separated`,
+  `exists_overlap_of_dist_eq_two_mul`: disjointness of `δ`-balls under strict `2δ`-separation (in
+  `L_∞` and `L_1` respectively) and exact sharpness at `L_∞` distance `2 * δ` (`0 < d`).
+* `distLinf_le_of_gridCell_eq`, `gridCell_injective_of_separated`: zero-overflow spatial hashing on
+  `IsSeparated` centers.
+* `mem_cellCoverLinf_of_distLinf_le`, `mem_cellCoverLinf_of_distL1_le`, `cellCoverLinf_zero`,
+  `card_cellCoverLinf_le`, `card_queryCells_le`: `L_∞` and `L_1` cover completeness, `δ = 0`
+  singleton collapse, and the `2 ^ d` / `nY * 2 ^ d` query-cover bounds.
 
 ## References
 
@@ -64,11 +80,12 @@ theorem distLinf_le_iff {x y : Fin d → ℤ} {r : ℕ} :
   simp [distLinf, Finset.sup_le_iff]
 
 /-- Every coordinate difference is bounded by `distLinf`. -/
-theorem natAbs_sub_le_distLinf (x y : Fin d → ℤ) (i : Fin d) :
+private theorem natAbs_sub_le_distLinf (x y : Fin d → ℤ) (i : Fin d) :
     (x i - y i).natAbs ≤ distLinf x y := distLinf_le_iff.mp le_rfl i
 
 /-- The `L_∞` distance from a point to itself is zero. -/
-@[simp] theorem distLinf_self (x : Fin d → ℤ) : distLinf x x = 0 := by simp [distLinf]
+@[simp] theorem distLinf_self (x : Fin d → ℤ) : distLinf x x = 0 :=
+  Nat.le_zero.mp (Finset.sup_le fun _ _ ↦ by simp)
 
 /-- Symmetry of `distLinf`. -/
 theorem distLinf_comm (x y : Fin d → ℤ) : distLinf x y = distLinf y x :=
@@ -79,9 +96,22 @@ theorem distLinf_triangle (x y z : Fin d → ℤ) :
     distLinf x z ≤ distLinf x y + distLinf y z := distLinf_le_iff.mpr fun i ↦
   calc (x i - z i).natAbs
       ≤ (x i - y i).natAbs + (y i - z i).natAbs := by
-        rw [show x i - z i = (x i - y i) + (y i - z i) by ring]; exact Int.natAbs_add_le _ _
+        rw [← sub_add_sub_cancel (x i) (y i) (z i)]; exact Int.natAbs_add_le _ _
     _ ≤ distLinf x y + distLinf y z :=
-        add_le_add (natAbs_sub_le_distLinf x y i) (natAbs_sub_le_distLinf y z i)
+        Nat.add_le_add (natAbs_sub_le_distLinf x y i) (natAbs_sub_le_distLinf y z i)
+
+/-- Symmetry of `distL1`. -/
+theorem distL1_comm (x y : Fin d → ℤ) : distL1 x y = distL1 y x :=
+  Finset.sum_congr rfl fun i _ ↦ by rw [← Int.natAbs_neg, neg_sub]
+
+/-- Triangle inequality for `distL1`. -/
+theorem distL1_triangle (x y z : Fin d → ℤ) :
+    distL1 x z ≤ distL1 x y + distL1 y z := by
+  unfold distL1
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun i _ ↦ ?_
+  rw [← sub_add_sub_cancel (x i) (y i) (z i)]
+  exact Int.natAbs_add_le _ _
 
 /-- `distLinf` is always bounded above by `distL1`. -/
 theorem distLinf_le_distL1 (x y : Fin d → ℤ) : distLinf x y ≤ distL1 x y :=
@@ -89,7 +119,7 @@ theorem distLinf_le_distL1 (x y : Fin d → ℤ) : distLinf x y ≤ distL1 x y :
     (fun _ _ ↦ Nat.zero_le _) (Finset.mem_univ i)
 
 /-- The closed `L_∞` ball of radius `δ` centered at `c` in `Fin d → ℤ`. -/
-@[expose] def ballLinf (δ : ℕ) (c : Fin d → ℤ) : Finset (Fin d → ℤ) :=
+def ballLinf (δ : ℕ) (c : Fin d → ℤ) : Finset (Fin d → ℤ) :=
   Fintype.piFinset fun i ↦ Finset.Icc (c i - (δ : ℤ)) (c i + (δ : ℤ))
 
 /-- Membership in `ballLinf δ c` is equivalent to `distLinf x c ≤ δ`. -/
@@ -98,10 +128,6 @@ theorem mem_ballLinf_iff {δ : ℕ} {c x : Fin d → ℤ} :
   rw [ballLinf, Fintype.mem_piFinset, distLinf_le_iff]
   refine forall_congr' fun i ↦ ?_
   rw [Finset.mem_Icc]; omega
-
-/-- Every center belongs to its own `L_∞` ball. -/
-theorem self_mem_ballLinf (δ : ℕ) (c : Fin d → ℤ) : c ∈ ballLinf δ c :=
-  mem_ballLinf_iff.mpr (by simp)
 
 /-- The exact cardinality of an `L_∞` ball of radius `δ` in `ℤ^d` is `(2 * δ + 1) ^ d`. -/
 theorem card_ballLinf (δ : ℕ) (c : Fin d → ℤ) :
@@ -112,12 +138,8 @@ theorem card_ballLinf (δ : ℕ) (c : Fin d → ℤ) :
   simp [hcoord]
 
 /-- The closed `L_1` ball of radius `δ` centered at `c` in `Fin d → ℤ`. -/
-@[expose] def ballL1 (δ : ℕ) (c : Fin d → ℤ) : Finset (Fin d → ℤ) :=
+def ballL1 (δ : ℕ) (c : Fin d → ℤ) : Finset (Fin d → ℤ) :=
   (ballLinf δ c).filter fun x ↦ distL1 x c ≤ δ
-
-/-- The `L_1` ball is contained in the `L_∞` ball of the same radius. -/
-theorem ballL1_subset_ballLinf (δ : ℕ) (c : Fin d → ℤ) : ballL1 δ c ⊆ ballLinf δ c :=
-  Finset.filter_subset _ _
 
 /-- Membership in `ballL1 δ c` is equivalent to `distL1 x c ≤ δ`. -/
 theorem mem_ballL1_iff {δ : ℕ} {c x : Fin d → ℤ} :
@@ -142,29 +164,35 @@ theorem disjoint_balls_of_separated {δ : ℕ} {X : Fin n → Fin d → ℤ} (hX
     have := distLinf_triangle (X i) z (X j); omega
   exact absurd (hX i j hij) (not_lt.mpr htri)
 
-/-- Corollary: `L_1` balls around `2δ`-separated centers are also pairwise disjoint. -/
-theorem disjoint_ballL1_of_separated {δ : ℕ} {X : Fin n → Fin d → ℤ} (hX : IsSeparated δ X) :
-    Pairwise fun i j ↦ Disjoint (ballL1 δ (X i)) (ballL1 δ (X j)) :=
-  fun i j hij ↦ (disjoint_balls_of_separated hX hij).mono
-    (ballL1_subset_ballLinf δ (X i)) (ballL1_subset_ballLinf δ (X j))
+/-- **`L_1` ball disjointness under strict `2δ`-separation in `L_1`**: if distinct centers have
+`2 * δ < distL1 (X i) (X j)` (which is strictly weaker than `IsSeparated δ X` for `d ≥ 2`), then
+their closed `L_1` balls `ballL1 δ (X i)` are pairwise disjoint. -/
+theorem disjoint_ballL1_of_separated {δ : ℕ} {X : Fin n → Fin d → ℤ}
+    (hX : ∀ i j, i ≠ j → 2 * δ < distL1 (X i) (X j)) :
+    Pairwise fun i j ↦ Disjoint (ballL1 δ (X i)) (ballL1 δ (X j)) := by
+  intro i j hij
+  rw [Finset.disjoint_left]
+  intro z hzi hzj
+  have hi : distL1 (X i) z ≤ δ := by rw [distL1_comm]; exact mem_ballL1_iff.mp hzi
+  have hj : distL1 z (X j) ≤ δ := mem_ballL1_iff.mp hzj
+  have htri : distL1 (X i) (X j) ≤ 2 * δ := by
+    have := distL1_triangle (X i) z (X j); omega
+  exact absurd (hX i j hij) (not_lt.mpr htri)
 
 /-- **Sharpness of strict `2δ`-separation**: in any positive dimension `d > 0` and for every radius
-`δ : ℕ`, there exist centers `x, y` at exact `L_∞` distance `2 * δ` whose `δ`-balls overlap at the
-midpoint `z` (and hence are not disjoint). -/
+`δ : ℕ`, there exist centers `x, y` at exact `L_∞` distance `2 * δ` whose `δ`-balls share a
+midpoint `z`. -/
 theorem exists_overlap_of_dist_eq_two_mul (hd : 0 < d) (δ : ℕ) :
     ∃ x y z : Fin d → ℤ,
-      distLinf x y = 2 * δ ∧ z ∈ ballLinf δ x ∧ z ∈ ballLinf δ y ∧
-        ¬ Disjoint (ballLinf δ x) (ballLinf δ y) := by
-  refine ⟨fun _ ↦ 0, fun _ ↦ (2 * δ : ℤ), fun _ ↦ (δ : ℤ), ?_, ?_, ?_, ?_⟩
-  · refine le_antisymm (distLinf_le_iff.mpr fun _ ↦ by omega) ?_
-    have h0 := natAbs_sub_le_distLinf (fun _ : Fin d ↦ (0 : ℤ)) (fun _ ↦ (2 * δ : ℤ)) ⟨0, hd⟩
-    omega
-  · rw [mem_ballLinf_iff, distLinf_le_iff]; intro _; omega
-  · rw [mem_ballLinf_iff, distLinf_le_iff]; intro _; omega
-  · intro hdisj
-    refine Finset.disjoint_left.mp hdisj (?_ : (fun _ ↦ (δ : ℤ)) ∈ ballLinf δ (fun _ ↦ 0)) ?_
-    · rw [mem_ballLinf_iff, distLinf_le_iff]; intro _; omega
-    · rw [mem_ballLinf_iff, distLinf_le_iff]; intro _; omega
+      distLinf x y = 2 * δ ∧ z ∈ ballLinf δ x ∧ z ∈ ballLinf δ y := by
+  have hmid (a : ℤ) (ha : ((δ : ℤ) - a).natAbs ≤ δ) :
+      (fun _ : Fin d ↦ (δ : ℤ)) ∈ ballLinf δ (fun _ ↦ a) :=
+    mem_ballLinf_iff.mpr (distLinf_le_iff.mpr fun _ ↦ ha)
+  refine ⟨fun _ ↦ 0, fun _ ↦ (2 * δ : ℤ), fun _ ↦ (δ : ℤ), ?_,
+    hmid 0 (by omega), hmid (2 * δ) (by omega)⟩
+  refine le_antisymm (distLinf_le_iff.mpr fun _ ↦ by omega) ?_
+  have h0 := natAbs_sub_le_distLinf (fun _ : Fin d ↦ (0 : ℤ)) (fun _ ↦ (2 * δ : ℤ)) ⟨0, hd⟩
+  omega
 
 end MetricBalls
 
@@ -174,24 +202,25 @@ section SpatialHashing
 
 variable {d nX nY : ℕ}
 
-/-- Spatial hashing grid cell of width `w`: divides each integer coordinate by `w` using Euclidean
-division (`Int.ediv`), so for `w = 2 * δ + 1` every cell has `L_∞` diameter `2 * δ`. -/
-@[expose] def gridCell (w : ℕ) (x : Fin d → ℤ) : Fin d → ℤ :=
-  fun i ↦ x i / (w : ℤ)
+/-- Spatial hashing grid cell of width `2 * δ + 1`: divides each integer coordinate by
+`(2 * δ + 1 : ℤ)` using Euclidean division (`Int.ediv`), so every cell has `L_∞` diameter
+`2 * δ` and avoids any `w = 0` division boundary. -/
+@[expose] def gridCell (δ : ℕ) (x : Fin d → ℤ) : Fin d → ℤ :=
+  fun i ↦ x i / ((2 * δ + 1 : ℕ) : ℤ)
 
-/-- Two points mapped to the same cell of width `2 * δ + 1` have `L_∞` distance at most `2 * δ`. -/
+/-- Two points mapped to the same cell `gridCell δ` have `L_∞` distance at most `2 * δ`. -/
 theorem distLinf_le_of_gridCell_eq {δ : ℕ} {x y : Fin d → ℤ}
-    (h : gridCell (2 * δ + 1) x = gridCell (2 * δ + 1) y) :
+    (h : gridCell δ x = gridCell δ y) :
     distLinf x y ≤ 2 * δ := by
   rw [distLinf_le_iff]
   intro i
   set w : ℤ := ((2 * δ + 1 : ℕ) : ℤ)
   have hi : x i / w = y i / w := congrFun h i
-  have hw : 0 < w := by positivity
+  have hw : 0 < w := Int.natCast_pos.mpr (Nat.succ_pos _)
   have hw_eq : w = 2 * (δ : ℤ) + 1 := by omega
   have hxm := Int.mul_ediv_add_emod (x i) w
   have hym := Int.mul_ediv_add_emod (y i) w
-  have hdiff : x i - y i = x i % w - y i % w := by linear_combination -hxm + hym + w * hi
+  have hmul : w * (x i / w) = w * (y i / w) := congrArg (w * ·) hi
   have hx0 := Int.emod_nonneg (x i) hw.ne'
   have hy0 := Int.emod_nonneg (y i) hw.ne'
   have hxw := Int.emod_lt_of_pos (x i) hw
@@ -199,68 +228,60 @@ theorem distLinf_le_of_gridCell_eq {δ : ℕ} {x y : Fin d → ℤ}
   omega
 
 /-- **Zero-overflow spatial hashing**: on any `2δ`-separated set of centers `X`, the grid cell map
-`gridCell (2 * δ + 1)` is injective — every cell contains at most one sender center. -/
+`gridCell δ` is injective — every cell contains at most one sender center. -/
 theorem gridCell_injective_of_separated {δ : ℕ} {X : Fin nX → Fin d → ℤ} (hX : IsSeparated δ X) :
-    Function.Injective fun i ↦ gridCell (2 * δ + 1) (X i) := by
+    Function.Injective fun i ↦ gridCell δ (X i) := by
   intro i j hij
   by_contra hne
   exact absurd (hX i j hne) (not_lt.mpr (distLinf_le_of_gridCell_eq hij))
 
 /-- The at most two 1D grid cells of width `2 * δ + 1` spanned by `[a - δ, a + δ]`. -/
-@[expose] def coordCells (δ : ℕ) (a : ℤ) : Finset ℤ :=
+private def coordCells (δ : ℕ) (a : ℤ) : Finset ℤ :=
   {(a - (δ : ℤ)) / ((2 * δ + 1 : ℕ) : ℤ), (a + (δ : ℤ)) / ((2 * δ + 1 : ℕ) : ℤ)}
 
-/-- Every coordinate interval `[a - δ, a + δ]` intersects at most `2` cells of width `2 * δ + 1`. -/
-theorem card_coordCells_le (δ : ℕ) (a : ℤ) : (coordCells δ a).card ≤ 2 :=
-  Finset.card_le_two
-
 /-- Any integer `x` within `δ` of `a` falls in one of the two endpoint cells `coordCells δ a`. -/
-theorem mem_coordCells_of_natAbs_sub_le {δ : ℕ} {x a : ℤ} (h : (x - a).natAbs ≤ δ) :
+private theorem mem_coordCells_of_natAbs_sub_le {δ : ℕ} {x a : ℤ} (h : (x - a).natAbs ≤ δ) :
     x / ((2 * δ + 1 : ℕ) : ℤ) ∈ coordCells δ a := by
   set w : ℤ := ((2 * δ + 1 : ℕ) : ℤ)
-  have hw : 0 < w := by positivity
+  have hw : 0 < w := Int.natCast_pos.mpr (Nat.succ_pos _)
   have hlo : (a - (δ : ℤ)) / w ≤ x / w := Int.ediv_le_ediv hw (by omega)
   have hhi : x / w ≤ (a + (δ : ℤ)) / w := Int.ediv_le_ediv hw (by omega)
   have hgap : (a + (δ : ℤ)) / w ≤ (a - (δ : ℤ)) / w + 1 := by
     have hw_eq : w = 2 * (δ : ℤ) + 1 := by omega
     have hmod := Int.mul_ediv_add_emod (a - (δ : ℤ)) w
     have hlt := Int.emod_lt_of_pos (a - (δ : ℤ)) hw
-    have hmod2 := Int.mul_ediv_add_emod (a + (δ : ℤ)) w
-    have hnn2 := Int.emod_nonneg (a + (δ : ℤ)) hw.ne'
-    nlinarith
+    have hlt_mul : a + (δ : ℤ) < ((a - (δ : ℤ)) / w + 1 + 1) * w := by
+      rw [add_mul, add_mul, one_mul, mul_comm ((a - (δ : ℤ)) / w) w]
+      omega
+    exact Int.lt_add_one_iff.mp (Int.ediv_lt_of_lt_mul hw hlt_mul)
   have hcases : x / w = (a - (δ : ℤ)) / w ∨ x / w = (a + (δ : ℤ)) / w := by omega
   simp only [coordCells, Finset.mem_insert, Finset.mem_singleton]
   exact hcases
 
 /-- The GRS '22 spatial cell cover of a query point `y`: Cartesian product of `coordCells δ (y i)`.
 -/
-@[expose] def cellCoverLinf (δ : ℕ) (y : Fin d → ℤ) : Finset (Fin d → ℤ) :=
+def cellCoverLinf (δ : ℕ) (y : Fin d → ℤ) : Finset (Fin d → ℤ) :=
   Fintype.piFinset fun i ↦ coordCells δ (y i)
 
 /-- **Spatial cover completeness (`L_∞`)**: whenever `distLinf x y ≤ δ`, the grid cell of `x` lies
 in the cell cover `cellCoverLinf δ y`. -/
 theorem mem_cellCoverLinf_of_distLinf_le {δ : ℕ} {x y : Fin d → ℤ} (h : distLinf x y ≤ δ) :
-    gridCell (2 * δ + 1) x ∈ cellCoverLinf δ y := by
+    gridCell δ x ∈ cellCoverLinf δ y := by
   rw [cellCoverLinf, Fintype.mem_piFinset]
   exact fun i ↦ mem_coordCells_of_natAbs_sub_le (distLinf_le_iff.mp h i)
 
 /-- **Spatial cover completeness (`L_1`)**: whenever `distL1 x y ≤ δ`, the grid cell of `x` lies in
 `cellCoverLinf δ y`. -/
 theorem mem_cellCoverLinf_of_distL1_le {δ : ℕ} {x y : Fin d → ℤ} (h : distL1 x y ≤ δ) :
-    gridCell (2 * δ + 1) x ∈ cellCoverLinf δ y :=
+    gridCell δ x ∈ cellCoverLinf δ y :=
   mem_cellCoverLinf_of_distLinf_le ((distLinf_le_distL1 x y).trans h)
-
-/-- Every point's own grid cell belongs to its cell cover. -/
-theorem gridCell_mem_cellCoverLinf (δ : ℕ) (y : Fin d → ℤ) :
-    gridCell (2 * δ + 1) y ∈ cellCoverLinf δ y :=
-  mem_cellCoverLinf_of_distLinf_le (by simp)
 
 /-- **Spatial cover size bound**: `cellCoverLinf δ y` contains at most `2 ^ d` grid cells. -/
 theorem card_cellCoverLinf_le (δ : ℕ) (y : Fin d → ℤ) :
     (cellCoverLinf δ y).card ≤ 2 ^ d := by
   rw [cellCoverLinf, Fintype.card_piFinset]
   calc ∏ i : Fin d, (coordCells δ (y i)).card
-      ≤ ∏ _i : Fin d, 2 := Finset.prod_le_prod fun i _ ↦ card_coordCells_le δ (y i)
+      ≤ ∏ _i : Fin d, 2 := Finset.prod_le_prod fun i _ ↦ Finset.card_le_two
     _ = 2 ^ d := by simp
 
 /-- At radius `δ = 0`, `cellCoverLinf 0 y` reduces to the singleton `{y}`. -/
@@ -271,7 +292,7 @@ theorem cellCoverLinf_zero (y : Fin d → ℤ) : cellCoverLinf 0 y = {y} := by
     Int.ediv_one, or_self, funext_iff]
 
 /-- The union of spatial cell covers across all receiver query points `Y : Fin nY → Fin d → ℤ`. -/
-@[expose] def queryCells (δ : ℕ) (Y : Fin nY → Fin d → ℤ) : Finset (Fin d → ℤ) :=
+def queryCells (δ : ℕ) (Y : Fin nY → Fin d → ℤ) : Finset (Fin d → ℤ) :=
   Finset.univ.biUnion fun b ↦ cellCoverLinf δ (Y b)
 
 /-- The total number of distinct receiver cell queries is at most `n_Y * 2 ^ d`. -/
@@ -283,5 +304,33 @@ theorem card_queryCells_le (δ : ℕ) (Y : Fin nY → Fin d → ℤ) :
     _ = nY * 2 ^ d := by simp
 
 end SpatialHashing
+
+/-- Concrete non-vacuity and boundary witnesses:
+1. `L_1`-separated centers `(0, 0)` and `(2, 1)` (`distL1 = 3 > 2`, `distLinf = 2 ≤ 2`) have
+   disjoint closed `ballL1 1` balls (strictly weaker hypothesis than `IsSeparated`).
+2. `2δ`-separated centers `(0, 0)` and `(3, 0)` (`δ = 1`) map injectively under `gridCell 1`, with
+   `card_ballLinf 1 = 9`, `cellCoverLinf 0 = {·}`, `mem_cellCoverLinf_of_distL1_le`, and
+   `queryCells 1` of size `≤ 8`. -/
+private example :
+    let ptsL1 : Fin 2 → Fin 2 → ℤ := fun i j ↦ if i = 0 then 0 else if j = 0 then 2 else 1
+    let ptsLinf : Fin 2 → Fin 2 → ℤ := fun i j ↦ if i = 0 then 0 else if j = 0 then 3 else 0
+    distLinf (ptsL1 0) (ptsL1 1) = 2 ∧
+    2 < distL1 (ptsL1 0) (ptsL1 1) ∧
+    Disjoint (ballL1 1 (ptsL1 0)) (ballL1 1 (ptsL1 1)) ∧
+    ptsL1 0 ∈ ballLinf 1 (ptsL1 0) ∧
+    (ballLinf 1 (ptsL1 0)).card = 9 ∧
+    IsSeparated 1 ptsLinf ∧
+    Function.Injective (fun i ↦ gridCell 1 (ptsLinf i)) ∧
+    gridCell 1 (fun _ : Fin 2 ↦ (0 : ℤ)) ∈
+      cellCoverLinf 1 (fun j : Fin 2 ↦ if j = 0 then 1 else 0) ∧
+    cellCoverLinf 0 (ptsLinf 1) = {ptsLinf 1} ∧
+    (queryCells 1 ptsLinf).card ≤ 2 * 2 ^ 2 := by
+  intro ptsL1 ptsLinf
+  have hl1 : ∀ i j : Fin 2, i ≠ j → 2 * 1 < distL1 (ptsL1 i) (ptsL1 j) := by decide
+  have hsep : IsSeparated 1 ptsLinf := fun i j hij ↦ by revert i j hij; decide
+  refine ⟨by decide, by decide, disjoint_ballL1_of_separated hl1 (by decide),
+    mem_ballLinf_iff.mpr (by decide), card_ballLinf 1 _, hsep,
+    gridCell_injective_of_separated hsep, mem_cellCoverLinf_of_distL1_le (by decide),
+    cellCoverLinf_zero _, card_queryCells_le 1 ptsLinf⟩
 
 end Cslib.Crypto.Protocols.StructureAwarePSI
