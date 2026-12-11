@@ -35,9 +35,11 @@ uniformly for every `n ≥ 1`: every nontrivial eigenvalue has absolute value at
 (`spectralExpansion_gabberGalil_le`, spectral gap at least `1 / 24`).
 
 The explicit `23 / 24` bound and its five-value continuous torus edge-weight proof below are
-original to this module (distinct from the sharper `(5 √2) / 8` and `5 / 8` constants of
-[GabberGalil1981] and [JimboMaruoka1987] and from Section 8.2 / Theorem 8.2 of
-[HooryLinialWigderson2006]):
+original to this module (distinct from the sharper `(5 √2) / 8` bound in Theorem 8.2 and
+Section 8.2 of [Hoory, Linial, and Wigderson][HooryLinialWigderson2006]—citing
+[Gabber and Galil][GabberGalil1981] and [Jimbo and Maruoka][JimboMaruoka1987]—which applies to the
+factor-`2` shear variant, while [Gabber and Galil][GabberGalil1981] analyzed unit-shear bipartite
+expanders):
 
 1. For each frequency `ξ`, pairing `(x + y, y)` with `(x + y + 1, y)` multiplies `dftProd f` at the
    dual-sheared frequency `(ξ.1, ξ.2 - ξ.1)` by `1 + stdAddChar ξ.1`, of modulus
@@ -81,8 +83,8 @@ original to this module (distinct from the sharper `(5 √2) / 8` and `5 / 8` co
   superconcentrators*][GabberGalil1981]
 * [S. Jimbo, A. Maruoka, *Expanders obtained from affine transformations*][JimboMaruoka1987]
 * [S. Hoory, N. Linial, A. Wigderson, *Expander graphs and their
-  applications*][HooryLinialWigderson2006], Section 8, Construction 8.1, p. 503 (factor-`2` shear
-  variant)
+  applications*][HooryLinialWigderson2006], Section 8, Construction 8.1 & Theorem 8.2, pp. 503–508
+  (factor-`2` shear variant)
 -/
 
 public section
@@ -120,35 +122,20 @@ private theorem torusDist_nonneg (t : ℝ) : 0 ≤ torusDist t := abs_nonneg _
 
 private theorem torusDist_le_half (t : ℝ) : torusDist t ≤ 1 / 2 := abs_sub_round t
 
-private theorem torusDist_le_abs_sub_int (t : ℝ) (k : ℤ) : torusDist t ≤ |t - k| := by
-  unfold torusDist
-  rcases eq_or_ne k (round t) with rfl | h
-  · exact le_rfl
-  · have h1 : (1 : ℝ) ≤ |(k : ℝ) - round t| := by exact_mod_cast Int.one_le_abs (sub_ne_zero.mpr h)
-    have h2 : |(k : ℝ) - round t| ≤ |t - round t| + |t - k| := by
-      simpa only [show (k : ℝ) - round t = (t - round t) - (t - k) by ring] using
-        abs_sub (t - round t) (t - k)
-    linarith [abs_sub_round t]
-
 private theorem torusDist_add_int (t : ℝ) (k : ℤ) : torusDist (t + k) = torusDist t := by
   simp only [torusDist, round_add_intCast, Int.cast_add]
   ring_nf
 
 private theorem torusDist_neg (t : ℝ) : torusDist (-t) = torusDist t := by
   have hle (s : ℝ) : torusDist (-s) ≤ torusDist s :=
-    (torusDist_le_abs_sub_int (-s) (-round s)).trans_eq <| by
+    (round_le (-s) (-round s)).trans_eq <| by
       rw [Int.cast_neg, show -s - -(round s : ℝ) = -(s - round s) by ring, abs_neg, torusDist]
   exact le_antisymm (hle t) (by simpa only [neg_neg] using hle (-t))
 
 private theorem torusDist_eq_self {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1 / 2) : torusDist t = t := by
-  refine le_antisymm (by simpa [abs_of_nonneg ht0] using torusDist_le_abs_sub_int t 0) ?_
-  unfold torusDist
-  rcases lt_trichotomy (round t) 0 with hlt | h0 | hgt
-  · have hle : (round t : ℝ) ≤ -1 := by exact_mod_cast (show round t ≤ -1 by omega)
-    exact (show t ≤ t - round t by linarith).trans (le_abs_self _)
-  · simp [h0, abs_of_nonneg ht0]
-  · have hge : (1 : ℝ) ≤ round t := by exact_mod_cast (show (1 : ℤ) ≤ round t by omega)
-    exact (show t ≤ round t - t by linarith).trans (abs_sub_comm t _ ▸ le_abs_self _)
+  rcases ht1.eq_or_lt with rfl | ht1
+  · norm_num [torusDist]
+  · simp [torusDist, round_eq_zero_iff.mpr ⟨by linarith, ht1⟩, abs_of_nonneg ht0]
 
 private theorem torusDist_eq_one_sub {t : ℝ} (ht0 : 1 / 2 ≤ t) (ht1 : t ≤ 1) :
     torusDist t = 1 - t := by
@@ -159,35 +146,22 @@ private theorem torusDist_eq_one_sub {t : ℝ} (ht0 : 1 / 2 ≤ t) (ht1 : t ≤ 
 private theorem norm_one_add_exp_two_pi_I (t : ℝ) :
     ‖(1 : ℂ) + Complex.exp (2 * Real.pi * Complex.I * t)‖ =
       2 * Real.cos (Real.pi * torusDist t) := by
-  set s : ℝ := t - round t
-  set θ : ℝ := Real.pi * s
-  have hexp : Complex.exp (2 * Real.pi * Complex.I * t) =
-      Complex.exp (2 * Real.pi * Complex.I * s) := by
-    rw [show (t : ℂ) = s + (round t : ℤ) by simp [s], mul_add, Complex.exp_add,
-      show 2 * ↑Real.pi * Complex.I * ((round t : ℤ) : ℂ) =
-        ((round t : ℤ) : ℂ) * (2 * ↑Real.pi * Complex.I) by ring,
-      Complex.exp_int_mul_two_pi_mul_I, mul_one]
-  have hfac : (1 : ℂ) + Complex.exp (2 * Real.pi * Complex.I * s) =
-      Complex.exp (↑θ * Complex.I) * ((2 * Real.cos θ : ℝ) : ℂ) := by
-    push_cast
-    rw [Complex.cos]
-    have hmul : Complex.exp (↑θ * Complex.I) *
-        (Complex.exp (↑θ * Complex.I) + Complex.exp (-(↑θ * Complex.I))) =
-        Complex.exp (2 * Real.pi * Complex.I * s) + 1 := by
-      rw [mul_add, ← Complex.exp_add, ← Complex.exp_add, add_neg_cancel, Complex.exp_zero,
-        show (θ : ℂ) * Complex.I + ↑θ * Complex.I = 2 * ↑Real.pi * Complex.I * ↑s by
-          simp only [θ, Complex.ofReal_mul]; ring]
-    rw [← neg_mul] at hmul
-    linear_combination hmul.symm
-  have hcos_eq : Real.cos θ = Real.cos (Real.pi * torusDist t) := by
-    rw [← Real.cos_abs θ]
-    simp only [θ, torusDist, s, abs_mul, abs_of_pos Real.pi_pos]
-  have hcos0 : 0 ≤ Real.cos (Real.pi * torusDist t) :=
-    Real.cos_nonneg_of_mem_Icc
-      ⟨by nlinarith [torusDist_nonneg t, Real.pi_pos],
-       by nlinarith [torusDist_le_half t, Real.pi_pos]⟩
-  rw [hexp, hfac, norm_mul, Complex.norm_exp_ofReal_mul_I, one_mul, Complex.norm_real,
-    Real.norm_eq_abs, hcos_eq, abs_of_nonneg (by linarith)]
+  have hneg : (1 : ℂ) + Complex.exp (2 * Real.pi * Complex.I * t) =
+      -(Complex.exp (Complex.I * ((2 * Real.pi * t + Real.pi : ℝ) : ℂ)) - 1) := by
+    rw [show Complex.I * ((2 * Real.pi * t + Real.pi : ℝ) : ℂ) =
+        2 * Real.pi * Complex.I * t + Real.pi * Complex.I by push_cast; ring,
+      Complex.exp_add, Complex.exp_pi_mul_I]
+    ring
+  have hcos : |Real.cos (Real.pi * t)| = Real.cos (Real.pi * torusDist t) := by
+    rw [show Real.pi * t = Real.pi * (t - round t) + (round t : ℤ) * Real.pi by ring,
+      Real.cos_add_int_mul_pi, abs_mul, abs_zpow, abs_neg, abs_one, one_zpow, one_mul,
+      ← Real.cos_abs, abs_mul, abs_of_pos Real.pi_pos, ← torusDist,
+      abs_of_nonneg (Real.cos_nonneg_of_mem_Icc
+        ⟨by nlinarith [torusDist_nonneg t, Real.pi_pos],
+         by nlinarith [torusDist_le_half t, Real.pi_pos]⟩)]
+  rw [hneg, norm_neg, Complex.norm_exp_I_mul_ofReal_sub_one,
+    show (2 * Real.pi * t + Real.pi) / 2 = Real.pi * t + Real.pi / 2 by ring,
+    Real.sin_add_pi_div_two, Real.norm_eq_abs, abs_mul, abs_two, hcos]
 
 /-- Reciprocal-symmetric rational edge weight for weighted AM–GM on Fourier shear edges. -/
 private noncomputable def edgeWeight (x₁ y₁ x₂ y₂ : ℝ) : ℝ :=
@@ -298,80 +272,58 @@ private theorem torusWeight_le_twenty_three_thirds {x y : ℝ}
   set b := torusDist y
   have ha1 : a ≤ 1 / 2 := torusDist_le_half x
   have hb0 : 0 ≤ b := torusDist_nonneg y
-  have ha0 : 0 < a := by_contra fun h => by
-    have ha : a = 0 := le_antisymm (le_of_not_gt h) (hb0.trans hyx)
-    exact hne.elim (· ha) (· (le_antisymm (hyx.trans ha.le) hb0))
+  have ha0 : 0 < a := (hb0.trans hyx).lt_of_ne' fun h =>
+    hne.elim (· h) (· (le_antisymm (hyx.trans h.le) hb0))
   have hda : torusDist a = a := torusDist_eq_self ha0.le ha1
   have hdb : torusDist b = b := torusDist_eq_self hb0 (hyx.trans ha1)
   rcases le_or_gt 1 (2 * a + b) with hlarge | hsmall
   · -- Wrap-around region `2 a + b ≥ 1`: `cos (π a) + cos (π b) ≤ 9 / 8` and each weight `≤ 3 / 2`.
-    have hcos_le : Real.cos (Real.pi * b) ≤ Real.cos (Real.pi * (1 - 2 * a)) :=
-      Real.cos_le_cos_of_nonneg_of_le_pi (by nlinarith [Real.pi_pos]) (by nlinarith [Real.pi_pos])
-        (by nlinarith [Real.pi_pos])
-    have hcos_eq : Real.cos (Real.pi * (1 - 2 * a)) = 1 - 2 * Real.cos (Real.pi * a) ^ 2 := by
-      rw [show Real.pi * (1 - 2 * a) = Real.pi - 2 * (Real.pi * a) by ring, Real.cos_pi_sub,
-        Real.cos_two_mul]
-      ring
+    have hcos_le : Real.cos (Real.pi * b) ≤ 1 - 2 * Real.cos (Real.pi * a) ^ 2 := by
+      calc Real.cos (Real.pi * b)
+          ≤ Real.cos (Real.pi - 2 * (Real.pi * a)) :=
+            Real.cos_le_cos_of_nonneg_of_le_pi (by nlinarith [Real.pi_pos])
+              (by nlinarith [Real.pi_pos]) (by nlinarith [Real.pi_pos])
+        _ = 1 - 2 * Real.cos (Real.pi * a) ^ 2 := by rw [Real.cos_pi_sub, Real.cos_two_mul]; ring
     have hsum : Real.cos (Real.pi * a) + Real.cos (Real.pi * b) ≤ 9 / 8 := by
       nlinarith [sq_nonneg (Real.cos (Real.pi * a) - 1 / 4)]
     have hca : 0 ≤ Real.cos (Real.pi * a) :=
       Real.cos_nonneg_of_mem_Icc ⟨by nlinarith [Real.pi_pos], by nlinarith [Real.pi_pos]⟩
     have hcb : 0 ≤ Real.cos (Real.pi * b) :=
       Real.cos_nonneg_of_mem_Icc ⟨by nlinarith [Real.pi_pos], by nlinarith [Real.pi_pos]⟩
-    unfold torusWeight
-    rw [hda, hdb]
+    rw [torusWeight, hda, hdb]
     nlinarith [edgeWeight_le a b a (b - a), edgeWeight_le a b a (b + a),
       edgeWeight_le a b (a - b) b, edgeWeight_le a b (a + b) b]
-  · -- Interior `2 a + b < 1`: split into `b = 0`, `b = a`, and `0 < b < a`.
+  · -- Interior `2 a + b < 1`: bound `cos ≤ 1` and evaluate the four edge weights by subcase.
     have hd0 : torusDist 0 = 0 := torusDist_eq_self le_rfl (by norm_num)
-    have hca : Real.cos (Real.pi * torusDist a) ≤ 1 := Real.cos_le_one _
-    have hcb : Real.cos (Real.pi * torusDist b) ≤ 1 := Real.cos_le_one _
-    rcases hb0.eq_or_lt with hb_eq | hb_pos
-    · rw [← hb_eq] at hcb ⊢
-      have hna : torusDist (-a) = a := (torusDist_neg a).trans hda
-      have hw1 : edgeWeight a 0 a (0 - a) = 5 / 6 := by
-        simp [edgeWeight, hda, hd0, hna, max_eq_left ha0.le, min_eq_right ha0.le, ha0]
-      have hw2 : edgeWeight a 0 a (0 + a) = 5 / 6 := by
-        simp [edgeWeight, hda, hd0, max_eq_left ha0.le, min_eq_right ha0.le, ha0]
-      have hw3 : edgeWeight a 0 a 0 = 1 := by
-        simp [edgeWeight, hda, hd0, max_eq_left ha0.le, min_eq_right ha0.le]
+    refine (show torusWeight a b ≤ 2 * (edgeWeight a b a (b - a) + edgeWeight a b a (b + a)) +
+        2 * (edgeWeight a b (a - b) b + edgeWeight a b (a + b) b) by
       unfold torusWeight
-      rw [hw1, hw2, sub_zero, add_zero, hw3]
-      linarith
+      nlinarith [Real.cos_le_one (Real.pi * torusDist a), Real.cos_le_one (Real.pi * torusDist b),
+        edgeWeight_pos a b a (b - a), edgeWeight_pos a b a (b + a),
+        edgeWeight_pos a b (a - b) b, edgeWeight_pos a b (a + b) b]).trans ?_
+    rcases hb0.eq_or_lt with hb_eq | hb_pos
+    · rw [← hb_eq]
+      simp only [sub_zero, add_zero, zero_sub, zero_add, edgeWeight, hda, hd0, torusDist_neg,
+        max_eq_left ha0.le, min_eq_right ha0.le, max_self, min_self, lt_irrefl, ha0,
+        and_true, and_false, ↓reduceIte]
+      norm_num
     · rcases hyx.eq_or_lt with hba | hba
-      · rw [hba]
+      · rw [hba, sub_self, edgeWeight_swap_coords a a a 0, edgeWeight_swap_coords a a a (a + a)]
         have hadd : a < torusDist (a + a) := lt_torusDist_add ha0 le_rfl (by linarith)
-        have hw0 : edgeWeight a a a 0 = 6 / 5 := by
-          simp [edgeWeight, hda, hd0, max_eq_left ha0.le, min_eq_right ha0.le, ha0]
-        have hw1 : edgeWeight a a a (a + a) = 2 / 3 := by
-          simp [edgeWeight, hda, max_eq_right hadd.le, hadd]
-        unfold torusWeight
-        rw [sub_self, edgeWeight_swap_coords a a a 0, edgeWeight_swap_coords a a a (a + a),
-          hw0, hw1]
-        linarith
-      · have hdab : torusDist (a - b) = a - b :=
-          torusDist_eq_self (by linarith) (by linarith)
-        have hdba : torusDist (b - a) = a - b := by
-          rw [← neg_sub a b, torusDist_neg, hdab]
+        simp only [edgeWeight, hda, hd0, max_eq_left ha0.le, min_eq_right ha0.le,
+          max_eq_right hadd.le, max_self, min_self, lt_irrefl, ha0, hadd,
+          and_true, and_false, ↓reduceIte]
+        norm_num
+      · have hdab : torusDist (a - b) = a - b := torusDist_eq_self (by linarith) (by linarith)
+        have hdba : torusDist (b - a) = a - b := by rw [← neg_sub, torusDist_neg, hdab]
         have hadd : a < torusDist (a + b) := lt_torusDist_add hb_pos hba.le hsmall
-        have hsub_le : a - b ≤ a := by linarith
-        have hw1 : edgeWeight a b a (b - a) = 1 := by
-          simp only [edgeWeight, hda, hdb, hdba, max_eq_left hba.le, min_eq_right hba.le,
-            max_eq_left hsub_le, min_eq_right hsub_le]
-          split_ifs <;> linarith
-        have hw2 : edgeWeight a b a (b + a) = 2 / 3 := by
-          simp only [edgeWeight, hda, hdb, max_eq_left hba.le, add_comm b a,
-            ite_eq_left (lt_max_of_lt_right hadd)]
-        have hw3 : edgeWeight a b (a - b) b = 3 / 2 := by
-          have hlt : max (a - b) b < a := max_lt (by linarith) hba
-          simp only [edgeWeight, hda, hdb, hdab, max_eq_left hba.le, ite_eq_right hlt.le.not_gt,
-            ite_eq_left hlt]
-        have hw4 : edgeWeight a b (a + b) b = 2 / 3 := by
-          simp only [edgeWeight, hda, hdb, max_eq_left hba.le,
-            ite_eq_left (lt_max_of_lt_left hadd)]
-        unfold torusWeight
-        rw [hw1, hw2, hw3, hw4]
-        linarith
+        have hlt : max (a - b) b < a := max_lt (by linarith) hba
+        have hsub : a - b ≤ a := by linarith
+        simp only [edgeWeight, hda, hdb, hdab, hdba, add_comm b a, max_eq_left hba.le,
+          min_eq_right hba.le, max_eq_left hsub, min_eq_right hsub, lt_irrefl,
+          lt_max_of_lt_right hadd, lt_max_of_lt_left hadd, hlt, hlt.not_gt, hb_pos.ne',
+          (sub_pos.mpr hba).ne', false_and, and_false, ↓reduceIte]
+        norm_num
 
 end Torus
 
@@ -384,48 +336,33 @@ variable {n : ℕ} [NeZero n]
 /-- Embedding `a : ZMod n` into `ℝ / ℤ` as `a.val / n`. -/
 private noncomputable def toTorus (a : ZMod n) : ℝ := (a.val : ℝ) / n
 
-private theorem torusDist_toTorus_add (a b : ZMod n) :
-    torusDist (toTorus (a + b)) = torusDist (toTorus a + toTorus b) := by
+private theorem toTorus_add (a b : ZMod n) :
+    ∃ q : ℤ, toTorus (a + b) = toTorus a + toTorus b + q := by
   have hn : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne n)
   have hdiv : (((a.val + b.val) % n : ℕ) : ℝ) + n * (((a.val + b.val) / n : ℕ) : ℝ) =
       a.val + b.val := by exact_mod_cast Nat.mod_add_div (a.val + b.val) n
-  set q : ℤ := ↑((a.val + b.val) / n)
-  have h : toTorus (a + b) = toTorus a + toTorus b + (-q : ℤ) := by
-    simp only [toTorus, ZMod.val_add, q, Int.cast_neg, Int.cast_natCast]
-    field_simp
-    linarith
-  rw [h, torusDist_add_int]
+  refine ⟨-((a.val + b.val) / n : ℕ), ?_⟩
+  simp only [toTorus, ZMod.val_add, Int.cast_neg, Int.cast_natCast]
+  field_simp
+  linarith
+
+private theorem torusDist_toTorus_add (a b : ZMod n) :
+    torusDist (toTorus (a + b)) = torusDist (toTorus a + toTorus b) := by
+  obtain ⟨q, hq⟩ := toTorus_add a b
+  rw [hq, torusDist_add_int]
 
 private theorem torusDist_toTorus_sub (a b : ZMod n) :
     torusDist (toTorus (a - b)) = torusDist (toTorus a - toTorus b) := by
-  have hn : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne n)
-  have hmod : ((a - b).val + b.val) % n = a.val := by rw [← ZMod.val_add, sub_add_cancel]
-  set q : ℕ := ((a - b).val + b.val) / n
-  have hnat : ((a - b).val : ℝ) + b.val = a.val + n * q := by
-    have := Nat.mod_add_div ((a - b).val + b.val) n
-    rw [hmod] at this
-    exact_mod_cast this.symm
-  have hq : toTorus (a - b) = toTorus a - toTorus b + (q : ℤ) := by
-    simp only [toTorus, Int.cast_natCast]; field_simp; linarith
-  rw [hq, torusDist_add_int]
+  obtain ⟨q, hq⟩ := toTorus_add (a - b) b
+  rw [sub_add_cancel] at hq
+  rw [show toTorus a - toTorus b = toTorus (a - b) + q by linarith, torusDist_add_int]
 
 private theorem torusDist_toTorus_ne_zero {a : ZMod n} (ha : a ≠ 0) :
-    torusDist (toTorus a) ≠ 0 := fun h0 => ha <| by
-  have hn : (0 : ℝ) < n := Nat.cast_pos.mpr (NeZero.pos n)
-  have ht : toTorus a = (round (toTorus a) : ℝ) := sub_eq_zero.mp (abs_eq_zero.mp h0)
-  have h0' : (0 : ℤ) ≤ round (toTorus a) := by
-    have : ((0 : ℤ) : ℝ) ≤ ((round (toTorus a) : ℤ) : ℝ) := by
-      rw [← ht, Int.cast_zero]
-      exact div_nonneg a.val.cast_nonneg hn.le
-    exact_mod_cast this
-  have h1' : round (toTorus a) < 1 := by
-    have : ((round (toTorus a) : ℤ) : ℝ) < ((1 : ℤ) : ℝ) := by
-      rw [← ht, Int.cast_one]
-      exact (div_lt_one hn).mpr (Nat.cast_lt.mpr (ZMod.val_lt a))
-    exact_mod_cast this
-  have hr0 : round (toTorus a) = 0 := by omega
-  rw [hr0, Int.cast_zero, toTorus, div_eq_zero_iff] at ht
-  exact (ZMod.val_eq_zero a).mp (Nat.cast_eq_zero.mp (ht.resolve_right hn.ne'))
+    torusDist (toTorus a) ≠ 0 := by
+  have hlt : a.val < n := ZMod.val_lt a
+  have hpos : 0 < a.val := Nat.pos_of_ne_zero ((ZMod.val_eq_zero a).not.mpr ha)
+  rw [torusDist, toTorus, abs_sub_round_div_natCast_eq, Nat.mod_eq_of_lt hlt]
+  exact div_ne_zero (Nat.cast_ne_zero.mpr (by omega)) (Nat.cast_ne_zero.mpr (NeZero.ne n))
 
 private theorem norm_one_add_stdAddChar (a : ZMod n) :
     ‖(1 : ℂ) + ZMod.stdAddChar a‖ = 2 * Real.cos (Real.pi * torusDist (toTorus a)) := by
@@ -465,21 +402,22 @@ private theorem dftProd_adjSum_apply (f : ZMod n × ZMod n → ℂ) (ξ : ZMod n
     simp [adjSum, gabberGalil, Fintype.sum_prod_type, Fin.sum_univ_four, gabberGalilMove,
       shearFst_symm, shearSnd_symm, t₁, t₂, s₁, s₂, add_assoc, add_comm, add_left_comm]
   rw [hsum]
-  simp only [ZMod.dftProd_add, Pi.add_apply]
-  rw [ZMod.dftProd_comp_shearFst f 1, ZMod.dftProd_comp_shearFst f (-1),
-    ZMod.dftProd_comp_shearFst t₁ 1, ZMod.dftProd_comp_add f (1, 0),
-    ZMod.dftProd_comp_add s₁ (-1, 0), ZMod.dftProd_comp_shearFst f (-1),
-    ZMod.dftProd_comp_shearSnd f 1, ZMod.dftProd_comp_shearSnd f (-1),
-    ZMod.dftProd_comp_shearSnd t₂ 1, ZMod.dftProd_comp_add f (0, 1),
-    ZMod.dftProd_comp_add s₂ (0, -1), ZMod.dftProd_comp_shearSnd f (-1)]
+  simp only [ZMod.dftProd_add, Pi.add_apply, ZMod.dftProd_comp_shearFst, ZMod.dftProd_comp_shearSnd,
+    ZMod.dftProd_comp_add]
+  simp only [t₁, t₂, s₁, s₂, ZMod.dftProd_comp_add, ZMod.dftProd_comp_shearFst,
+    ZMod.dftProd_comp_shearSnd]
   simp only [mul_one, mul_zero, add_zero, zero_add, mul_neg, one_mul, neg_one_mul, sub_neg_eq_add]
   ring
 
-/-- Weighted AM–GM along one dual shear `τ : Equiv.Perm (ZMod n × ZMod n)`. -/
-private theorem two_mul_sum_shear_le (c w : ZMod n × ZMod n → ℝ) (g : ZMod n × ZMod n → ℝ)
+/-- Weighted AM–GM along one dual shear `τ` and its inverse `τ.symm`. -/
+private theorem sum_shear_add_symm_le (c w : ZMod n × ZMod n → ℝ) (g : ZMod n × ZMod n → ℝ)
     (τ : Equiv.Perm (ZMod n × ZMod n)) (hc : ∀ ξ, 0 ≤ c ξ) (hw : ∀ ξ, 0 < w ξ)
-    (hcτ : ∀ ξ, c (τ.symm ξ) = c ξ) :
-    2 * ∑ ξ, c ξ * g ξ * g (τ ξ) ≤ ∑ ξ, c ξ * (w ξ + (w (τ.symm ξ))⁻¹) * g ξ ^ 2 := by
+    (hcτ : ∀ ξ, c (τ ξ) = c ξ) :
+    ∑ ξ, c ξ * g ξ * (g (τ ξ) + g (τ.symm ξ)) ≤
+      ∑ ξ, c ξ * (w ξ + (w (τ.symm ξ))⁻¹) * g ξ ^ 2 := by
+  have hinv : ∑ ξ, c ξ * g ξ * g (τ.symm ξ) = ∑ ξ, c ξ * g ξ * g (τ ξ) := by
+    rw [← Equiv.sum_comp τ]
+    exact sum_congr rfl fun ξ _ => by rw [Equiv.symm_apply_apply, hcτ]; ring
   have hstep : 2 * ∑ ξ, c ξ * g ξ * g (τ ξ) ≤
       ∑ ξ, c ξ * w ξ * g ξ ^ 2 + ∑ ξ, c ξ * (w ξ)⁻¹ * g (τ ξ) ^ 2 := by
     rw [mul_sum, ← sum_add_distrib]
@@ -491,11 +429,12 @@ private theorem two_mul_sum_shear_le (c w : ZMod n × ZMod n → ℝ) (g : ZMod 
           w ξ ^ 2 * g ξ ^ 2 + g (τ ξ) ^ 2 := by field_simp
       nlinarith [sq_nonneg (w ξ * g ξ - g (τ ξ))]
     linarith [mul_le_mul_of_nonneg_left hamgm (hc ξ)]
-  have hreindex : ∑ ξ, c ξ * (w ξ)⁻¹ * g (τ ξ) ^ 2 = ∑ ξ, c ξ * (w (τ.symm ξ))⁻¹ * g ξ ^ 2 := by
-    refine Fintype.sum_equiv τ _ _ fun ξ => ?_
-    simp only [Equiv.symm_apply_apply, ← hcτ (τ ξ)]
+  have hreindex : ∑ ξ, c ξ * (w ξ)⁻¹ * g (τ ξ) ^ 2 = ∑ ξ, c ξ * (w (τ.symm ξ))⁻¹ * g ξ ^ 2 :=
+    Fintype.sum_equiv τ _ _ fun ξ => by simp only [Equiv.symm_apply_apply, hcτ]
   rw [hreindex, ← sum_add_distrib] at hstep
-  exact hstep.trans_eq (sum_congr rfl fun ξ _ => by ring)
+  calc ∑ ξ, c ξ * g ξ * (g (τ ξ) + g (τ.symm ξ))
+      = 2 * ∑ ξ, c ξ * g ξ * g (τ ξ) := by simp only [mul_add, sum_add_distrib, hinv, two_mul]
+    _ ≤ _ := hstep.trans_eq (sum_congr rfl fun ξ _ => by ring)
 
 /-- Explicit complex quadratic-form bound for `gabberGalil n`: for every `n ≥ 1` and every
 mean-zero function `f : ZMod n × ZMod n → ℂ`,
@@ -508,41 +447,9 @@ theorem norm_sum_conj_mul_gabberGalil_le {f : ZMod n × ZMod n → ℂ} (hf : �
       23 / 3 * ∑ v, ‖f v‖ ^ 2 := by
   set F := ZMod.dftProd f
   set g : ZMod n × ZMod n → ℝ := fun ξ => ‖F ξ‖
-  have hg0 : g 0 = 0 := by simp [g, F, hf]
+  let c (a : ZMod n) : ℝ := ‖(1 : ℂ) + ZMod.stdAddChar a‖
   let τ₁ : Equiv.Perm (ZMod n × ZMod n) := shearSnd (-1)
   let τ₂ : Equiv.Perm (ZMod n × ZMod n) := shearFst (-1)
-  have hτ₁ (ξ : ZMod n × ZMod n) : τ₁ ξ = (ξ.1, ξ.2 - ξ.1) :=
-    Prod.ext rfl (by simp [τ₁, sub_eq_add_neg])
-  have hτ₁s (ξ : ZMod n × ZMod n) : τ₁.symm ξ = (ξ.1, ξ.2 + ξ.1) :=
-    Prod.ext rfl (by simp [τ₁, shearSnd_symm])
-  have hτ₂ (ξ : ZMod n × ZMod n) : τ₂ ξ = (ξ.1 - ξ.2, ξ.2) :=
-    Prod.ext (by simp [τ₂, sub_eq_add_neg]) rfl
-  have hτ₂s (ξ : ZMod n × ZMod n) : τ₂.symm ξ = (ξ.1 + ξ.2, ξ.2) :=
-    Prod.ext (by simp [τ₂, shearFst_symm]) rfl
-  have hsym {τ : Equiv.Perm (ZMod n × ZMod n)} {c : ZMod n × ZMod n → ℝ}
-      (hc : ∀ ξ, c (τ ξ) = c ξ) :
-      ∑ ξ, c ξ * g ξ * g (τ.symm ξ) = ∑ ξ, c ξ * g ξ * g (τ ξ) := by
-    rw [← Equiv.sum_comp τ]
-    exact sum_congr rfl fun ξ _ => by rw [Equiv.symm_apply_apply, hc]; ring
-  have htri : ‖∑ ξ, conj (F ξ) * ZMod.dftProd (adjSum f) ξ‖ ≤
-      2 * ∑ ξ, ‖(1 : ℂ) + ZMod.stdAddChar ξ.1‖ * g ξ * g (τ₁ ξ) +
-      2 * ∑ ξ, ‖(1 : ℂ) + ZMod.stdAddChar ξ.2‖ * g ξ * g (τ₂ ξ) := by
-    have hpt : ‖∑ ξ, conj (F ξ) * ZMod.dftProd (adjSum f) ξ‖ ≤
-        ∑ ξ, (‖(1 : ℂ) + ZMod.stdAddChar ξ.1‖ * g ξ * g (τ₁ ξ) +
-              ‖(1 : ℂ) + ZMod.stdAddChar ξ.1‖ * g ξ * g (τ₁.symm ξ) +
-              ‖(1 : ℂ) + ZMod.stdAddChar ξ.2‖ * g ξ * g (τ₂ ξ) +
-              ‖(1 : ℂ) + ZMod.stdAddChar ξ.2‖ * g ξ * g (τ₂.symm ξ)) :=
-      (norm_sum_le _ _).trans <| sum_le_sum fun ξ _ => by
-        rw [norm_mul, Complex.norm_conj, dftProd_adjSum_apply, ← hτ₁, ← hτ₁s, ← hτ₂, ← hτ₂s]
-        have h4 : ‖(1 + ZMod.stdAddChar ξ.1) * F (τ₁ ξ) +
-            (1 + ZMod.stdAddChar (-ξ.1)) * F (τ₁.symm ξ) +
-            (1 + ZMod.stdAddChar ξ.2) * F (τ₂ ξ) +
-            (1 + ZMod.stdAddChar (-ξ.2)) * F (τ₂.symm ξ)‖ ≤ _ := norm_add₄_le
-        simp only [norm_mul, norm_one_add_stdAddChar_neg] at h4
-        exact (mul_le_mul_of_nonneg_left h4 (norm_nonneg _)).trans_eq (by simp only [g]; ring)
-    simp only [sum_add_distrib] at hpt
-    rw [hsym (τ := τ₁) (fun _ => rfl), hsym (τ := τ₂) (fun _ => rfl)] at hpt
-    linarith
   let w (τ : Equiv.Perm (ZMod n × ZMod n)) (ξ : ZMod n × ZMod n) : ℝ :=
     edgeWeight (toTorus ξ.1) (toTorus ξ.2) (toTorus (τ ξ).1) (toTorus (τ ξ).2)
   have hw_step (a b : ZMod n) :
@@ -550,45 +457,49 @@ theorem norm_sum_conj_mul_gabberGalil_le {f : ZMod n × ZMod n → ℂ} (hf : �
         (edgeWeight (toTorus a) (toTorus (b + a)) (toTorus a) (toTorus b))⁻¹ =
       edgeWeight (toTorus a) (toTorus b) (toTorus a) (toTorus b - toTorus a) +
         edgeWeight (toTorus a) (toTorus b) (toTorus a) (toTorus b + toTorus a) := by
-    rw [← edgeWeight_swap_endpoints]
-    exact congrArg₂ (· + ·) (edgeWeight_congr rfl rfl rfl (torusDist_toTorus_sub b a))
-      (edgeWeight_congr rfl rfl rfl (torusDist_toTorus_add b a))
-  have hw₁ := two_mul_sum_shear_le (fun ξ => ‖(1 : ℂ) + ZMod.stdAddChar ξ.1‖) (w τ₁) g τ₁
-    (fun _ => norm_nonneg _) (fun _ => edgeWeight_pos ..) (fun _ => rfl)
-  have hw₂ := two_mul_sum_shear_le (fun ξ => ‖(1 : ℂ) + ZMod.stdAddChar ξ.2‖) (w τ₂) g τ₂
-    (fun _ => norm_nonneg _) (fun _ => edgeWeight_pos ..) (fun _ => rfl)
-  have hfour : ‖∑ ξ, conj (F ξ) * ZMod.dftProd (adjSum f) ξ‖ ≤ 23 / 3 * ∑ ξ, ‖F ξ‖ ^ 2 := by
-    refine (htri.trans (add_le_add hw₁ hw₂)).trans ?_
-    rw [← sum_add_distrib, mul_sum]
-    refine sum_le_sum fun ξ _ => ?_
-    rcases eq_or_ne ξ 0 with rfl | hξ
-    · simp [g, hg0]
-    · have hw₁_eq : w τ₁ ξ + (w τ₁ (τ₁.symm ξ))⁻¹ =
-          edgeWeight (toTorus ξ.1) (toTorus ξ.2) (toTorus ξ.1) (toTorus ξ.2 - toTorus ξ.1) +
-          edgeWeight (toTorus ξ.1) (toTorus ξ.2) (toTorus ξ.1) (toTorus ξ.2 + toTorus ξ.1) := by
-        simpa only [w, hτ₁, hτ₁s, add_sub_cancel_right] using hw_step ξ.1 ξ.2
-      have hw₂_eq : w τ₂ ξ + (w τ₂ (τ₂.symm ξ))⁻¹ =
-          edgeWeight (toTorus ξ.1) (toTorus ξ.2) (toTorus ξ.1 - toTorus ξ.2) (toTorus ξ.2) +
-          edgeWeight (toTorus ξ.1) (toTorus ξ.2) (toTorus ξ.1 + toTorus ξ.2) (toTorus ξ.2) := by
-        simpa only [w, hτ₂, hτ₂s, add_sub_cancel_right, edgeWeight_swap_coords] using
-          hw_step ξ.2 ξ.1
-      have htw : ‖(1 : ℂ) + ZMod.stdAddChar ξ.1‖ * (w τ₁ ξ + (w τ₁ (τ₁.symm ξ))⁻¹) * g ξ ^ 2 +
-          ‖(1 : ℂ) + ZMod.stdAddChar ξ.2‖ * (w τ₂ ξ + (w τ₂ (τ₂.symm ξ))⁻¹) * g ξ ^ 2 =
-          torusWeight (toTorus ξ.1) (toTorus ξ.2) * ‖F ξ‖ ^ 2 := by
-        rw [hw₁_eq, hw₂_eq, norm_one_add_stdAddChar, norm_one_add_stdAddChar, torusWeight]
-        simp only [g]; ring
-      have hne : torusDist (toTorus ξ.1) ≠ 0 ∨ torusDist (toTorus ξ.2) ≠ 0 := by
-        rcases not_and_or.mp (mt (fun h : ξ.1 = 0 ∧ ξ.2 = 0 => Prod.ext h.1 h.2) hξ) with h1 | h2
-        · exact Or.inl (torusDist_toTorus_ne_zero h1)
-        · exact Or.inr (torusDist_toTorus_ne_zero h2)
-      rw [htw]
-      exact mul_le_mul_of_nonneg_right (torusWeight_le_twenty_three_thirds hne) (sq_nonneg _)
-  have hn : (0 : ℝ) < (n : ℝ) ^ 2 := sq_pos_of_pos (Nat.cast_pos.mpr (NeZero.pos n))
-  refine le_of_mul_le_mul_left ?_ hn
+    rw [← edgeWeight_swap_endpoints, edgeWeight_congr rfl rfl rfl (torusDist_toTorus_sub b a),
+      edgeWeight_congr rfl rfl rfl (torusDist_toTorus_add b a)]
+  refine le_of_mul_le_mul_left ?_ (sq_pos_of_pos (Nat.cast_pos.mpr (NeZero.pos n)))
   have hpl := congrArg norm (ZMod.sum_conj_mul_dftProd f (adjSum f)).symm
   simp only [norm_mul, norm_pow, Complex.norm_natCast] at hpl
   calc (n : ℝ) ^ 2 * ‖∑ v, conj (f v) * adjSum f v‖
-      ≤ 23 / 3 * ∑ ξ, ‖F ξ‖ ^ 2 := hpl.trans_le hfour
+      = ‖∑ ξ, conj (F ξ) * ZMod.dftProd (adjSum f) ξ‖ := hpl
+    _ ≤ ∑ ξ, (c ξ.1 * g ξ * (g (τ₁ ξ) + g (τ₁.symm ξ)) +
+          c ξ.2 * g ξ * (g (τ₂ ξ) + g (τ₂.symm ξ))) :=
+        (norm_sum_le _ _).trans <| sum_le_sum fun ξ _ => by
+          rw [norm_mul, Complex.norm_conj, dftProd_adjSum_apply]
+          refine (mul_le_mul_of_nonneg_left norm_add₄_le (norm_nonneg _)).trans_eq ?_
+          simp only [norm_mul, norm_one_add_stdAddChar_neg, c, g, τ₁, τ₂, shearSnd_apply,
+            shearFst_apply, shearSnd_symm, shearFst_symm, neg_neg, one_mul, neg_one_mul,
+            ← sub_eq_add_neg]
+          ring
+    _ ≤ ∑ ξ, (c ξ.1 * (w τ₁ ξ + (w τ₁ (τ₁.symm ξ))⁻¹) * g ξ ^ 2 +
+          c ξ.2 * (w τ₂ ξ + (w τ₂ (τ₂.symm ξ))⁻¹) * g ξ ^ 2) := by
+        rw [sum_add_distrib, sum_add_distrib]
+        exact add_le_add
+          (sum_shear_add_symm_le (fun ξ => c ξ.1) (w τ₁) g τ₁
+            (fun _ => norm_nonneg _) (fun _ => edgeWeight_pos ..) (fun _ => rfl))
+          (sum_shear_add_symm_le (fun ξ => c ξ.2) (w τ₂) g τ₂
+            (fun _ => norm_nonneg _) (fun _ => edgeWeight_pos ..) (fun _ => rfl))
+    _ ≤ 23 / 3 * ∑ ξ, ‖F ξ‖ ^ 2 := by
+        rw [mul_sum]
+        refine sum_le_sum fun ξ _ => ?_
+        rcases eq_or_ne ξ 0 with rfl | hξ
+        · simp [g, F, hf]
+        · refine le_of_eq_of_le ?_ (mul_le_mul_of_nonneg_right
+            (torusWeight_le_twenty_three_thirds
+              ((not_and_or.mp (Prod.ext_iff.not.mp hξ)).imp torusDist_toTorus_ne_zero
+                torusDist_toTorus_ne_zero))
+            (sq_nonneg ‖F ξ‖))
+          simp only [c, w, τ₁, τ₂, shearSnd_apply, shearFst_apply, shearSnd_symm, shearFst_symm,
+            neg_neg, one_mul, neg_one_mul, ← sub_eq_add_neg, add_sub_cancel_right,
+            norm_one_add_stdAddChar, torusWeight, g]
+          rw [hw_step ξ.1 ξ.2,
+            ← edgeWeight_swap_coords (toTorus ξ.1) (toTorus ξ.2) (toTorus (ξ.1 - ξ.2)),
+            ← edgeWeight_swap_coords (toTorus (ξ.1 + ξ.2)) (toTorus ξ.2), hw_step ξ.2 ξ.1,
+            edgeWeight_swap_coords (toTorus ξ.1) (toTorus ξ.2),
+            edgeWeight_swap_coords (toTorus ξ.1) (toTorus ξ.2)]
+          ring
     _ = (n : ℝ) ^ 2 * (23 / 3 * ∑ v, ‖f v‖ ^ 2) := by
         rw [ZMod.sum_norm_sq_dftProd f]; ring
 
@@ -605,7 +516,6 @@ theorem spectralExpansion_gabberGalil_le (n : ℕ) [NeZero n] :
   have hq := norm_sum_conj_mul_gabberGalil_le hsum0
   have hreal : ‖∑ v, conj (f v : ℂ) * ∑ e, (f ((gabberGalil n).neighbor v e) : ℂ)‖ =
       |∑ v, f v * ∑ e, f ((gabberGalil n).neighbor v e)| := by
-    push_cast [← Complex.ofReal_sum, ← Complex.ofReal_mul]
     simp only [Complex.conj_ofReal, ← Complex.ofReal_mul, ← Complex.ofReal_sum, Complex.norm_real,
       Real.norm_eq_abs]
   simp only [hreal, Complex.norm_real, Real.norm_eq_abs, sq_abs] at hq
@@ -626,43 +536,27 @@ theorem spectralExpansion_gabberGalil_le (n : ℕ) [NeZero n] :
 for `sum_norm_sq_le_shearTranslation`). -/
 theorem sum_norm_sq_le_gabberGalil (f : ZMod n × ZMod n → ℂ) (hf : ∑ v, f v = 0) :
     ∑ v, ‖f v‖ ^ 2 ≤ 3 * ∑ k, ∑ v, ‖f (gabberGalilMove n k v) - f v‖ ^ 2 := by
-  have hre : (∑ v, conj (f v) * ∑ e, f ((gabberGalil n).neighbor v e)).re ≤
-      23 / 3 * ∑ v, ‖f v‖ ^ 2 :=
-    (Complex.re_le_norm _).trans (norm_sum_conj_mul_gabberGalil_le hf)
-  have hdir : ∑ k, ∑ v, ‖f (gabberGalilMove n k v) - f v‖ ^ 2 =
-      8 * ∑ v, ‖f v‖ ^ 2 - (∑ v, conj (f v) * ∑ e, f ((gabberGalil n).neighbor v e)).re := by
-    have hmove (k : Fin 4) : ∑ v, ‖f (gabberGalilMove n k v) - f v‖ ^ 2 =
-        2 * ∑ v, ‖f v‖ ^ 2 -
-          ((∑ v, conj (f v) * f (gabberGalilMove n k v)).re +
-           (∑ v, conj (f v) * f ((gabberGalilMove n k).symm v)).re) := by
-      have hnorm : ∑ v, ‖f (gabberGalilMove n k v)‖ ^ 2 = ∑ v, ‖f v‖ ^ 2 :=
-        Equiv.sum_comp (gabberGalilMove n k) fun v => ‖f v‖ ^ 2
-      have hinv : (∑ v, conj (f v) * f ((gabberGalilMove n k).symm v)).re =
-          (∑ v, conj (f v) * f (gabberGalilMove n k v)).re := by
-        rw [← Equiv.sum_comp (gabberGalilMove n k)]
-        simp only [Equiv.symm_apply_apply, Complex.re_sum]
-        refine sum_congr rfl fun v _ => ?_
-        simp [Complex.mul_re, Complex.conj_re, Complex.conj_im]; ring
-      have hexp (v : ZMod n × ZMod n) : ‖f (gabberGalilMove n k v) - f v‖ ^ 2 =
-          ‖f (gabberGalilMove n k v)‖ ^ 2 + ‖f v‖ ^ 2 -
-            2 * (conj (f v) * f (gabberGalilMove n k v)).re := by
-        simp only [Complex.sq_norm, Complex.normSq_apply, Complex.sub_re, Complex.sub_im,
-          Complex.mul_re, Complex.conj_re, Complex.conj_im]; ring
-      simp only [hexp, sum_sub_distrib, sum_add_distrib, hnorm, hinv, ← mul_sum, ← Complex.re_sum]
-      ring
-    have hsum_e (v : ZMod n × ZMod n) :
-        (conj (f v) * ∑ e, f ((gabberGalil n).neighbor v e)).re =
-          ∑ k : Fin 4, (conj (f v) * f (gabberGalilMove n k v)).re +
-          ∑ k : Fin 4, (conj (f v) * f ((gabberGalilMove n k).symm v)).re := by
-      rw [Fintype.sum_prod_type]
-      simp only [gabberGalil, Fintype.sum_bool, neighbor_ofPerms_false, neighbor_ofPerms_true,
-        mul_add, sum_add_distrib, mul_sum, Complex.add_re, Complex.re_sum]
-      ring
-    simp only [hmove, sum_sub_distrib, sum_add_distrib, sum_const, card_univ, Fintype.card_fin,
-      nsmul_eq_mul, Nat.cast_ofNat, Complex.re_sum, hsum_e]
-    rw [sum_comm (f := fun k v => (conj (f v) * f (gabberGalilMove n k v)).re),
-      sum_comm (f := fun k v => (conj (f v) * f ((gabberGalilMove n k).symm v)).re)]
-    ring
+  have hreal (g : ZMod n × ZMod n → ℝ) (hg : ∑ v, g v = 0) :
+      ∑ v, g v ^ 2 ≤ 3 * ∑ k, ∑ v, (g (gabberGalilMove n k v) - g v) ^ 2 := by
+    have hmean : univ.expect g = 0 := by rw [Fintype.expect_eq_sum_div_card, hg, zero_div]
+    have hwalk := (le_abs_self _).trans ((gabberGalil n).abs_expect_mul_walk_le hmean)
+    rw [gabberGalil] at hwalk
+    have hlam := mul_le_mul_of_nonneg_right (spectralExpansion_gabberGalil_le n)
+      (expect_nonneg (s := univ) fun v _ => sq_nonneg (g v))
+    rw [gabberGalil] at hlam
+    have hdir := expect_mul_walk_ofPerms (gabberGalilMove n) g
+    simp only [Fintype.card_fin, Nat.cast_ofNat] at hdir
+    have hexp : (univ.expect fun v => g v ^ 2) ≤
+        3 * ∑ k, univ.expect fun v => (g (gabberGalilMove n k v) - g v) ^ 2 := by
+      linarith
+    simp only [Fintype.expect_eq_sum_div_card, ← sum_div, ← mul_div_assoc] at hexp
+    exact (div_le_div_iff_of_pos_right (Nat.cast_pos.mpr Fintype.card_pos)).mp hexp
+  have hre := hreal (fun v => (f v).re)
+    (by simpa only [← Complex.re_sum, Complex.zero_re] using congrArg Complex.re hf)
+  have him := hreal (fun v => (f v).im)
+    (by simpa only [← Complex.im_sum, Complex.zero_im] using congrArg Complex.im hf)
+  simp only [Complex.sq_norm, Complex.normSq_apply, ← sq, Complex.sub_re, Complex.sub_im,
+    sum_add_distrib]
   linarith
 
 /-- Concrete regime check: the bound `23 / 24` is strictly below `1` on the nontrivial `n = 2`

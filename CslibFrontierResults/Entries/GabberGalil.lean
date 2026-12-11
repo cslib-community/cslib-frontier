@@ -33,5 +33,5 @@ register_result "gabber-galil-unit-shear-spectral-bound" where
     four unit-shear affine moves (x + y, y), (x + y + 1, y), (x, y + x), (x, y + x + 1) and their \
     inverses on ZMod n × ZMod n. Background literature: Margulis1973, GabberGalil1981 (unit-shear \
     bipartite generators), JimboMaruoka1987, and HooryLinialWigderson2006 (Section 8, \
-    Construction 8.1, p. 503, which presents the factor-2 shear variant with sharper cited \
-    constants)."
+    Construction 8.1 & Theorem 8.2, pp. 503–508, which presents the factor-2 shear variant with \
+    the sharper (5 √2) / 8 bound)."
