@@ -11385,6 +11385,14 @@ Jennifer Lundelius Welch and Nancy Lynch.
 *Information and Computation* 77(1), 1–36, 1988. https://doi.org/10.1016/0890-5401(88)90043-0 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
 Cited as background for the separated lockstep-round, drift-free Byzantine trimmed-midpoint steps in [`ClockSync/ByzantineSync.lean`](../CslibFrontier/Computability/Distributed/ClockSync/ByzantineSync.lean) (`lockstepByzantineClockStep`, `lockstepDriftFreeByzantineOffset_mem_Icc`, `lockstepDriftFreeByzantineOffset_abs_sub_le`, `lockstepDriftFreeByzantineOffsetIter_abs_sub_le`), which reuse `ApproxAgreement.multisetMidTrim` on zero-drift clocks and do not formalize the paper's local-timer-triggered asynchronous periodic resynchronization under nonzero bounded hardware clock drift (tracked in [#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
 
+<a id="wellens2022"></a>
+## wellens2022
+
+Jake Wellens.
+“Relationships between the number of inputs and other complexity measures of Boolean functions.”
+*Discrete Analysis*, 2022 (bibliography key `Wellens2022`). https://doi.org/10.19086/da.57741 . Checked [arXiv:2005.00566v2](https://arxiv.org/pdf/2005.00566v2), Theorem 3.15 on p. 11 and §5 on p. 17.
+[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) gives original upper bounds for arbitrary Boolean functions of bounded certificate complexity and monotone functions of bounded sensitivity. The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
+
 <a id="wiedemann1986"></a>
 ## wiedemann1986
 
