@@ -534,18 +534,26 @@ theorem empty_player_markov_iff_exists_prod (σ : Convexity.StdSimplex ℝ (Empt
 
 /-- `partition_eq_of_weights_eq_prod_div` holds for negative `Z < 0` and signed potentials `ψ`. -/
 theorem partition_eq_negative_Z :
-    ∃ (ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Unit) → ℝ)
+    ∃ (σ : Convexity.StdSimplex ℝ (Fin 1 → Unit))
+      (ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Unit) → ℝ)
       (Z : ℝ),
-      Z < 0 ∧ Z = ∑ s : Fin 1 → Unit, ∏ i : Fin 1, ψ i (fun j => s j.val) := by
+      Z < 0 ∧
+      (∀ s : Fin 1 → Unit, σ.weights s = (∏ i : Fin 1, ψ i (fun j => s j.val)) / Z) ∧
+      Z = ∑ s : Fin 1 → Unit, ∏ i : Fin 1, ψ i (fun j => s j.val) := by
+  let σ : Convexity.StdSimplex ℝ (Fin 1 → Unit) :=
+    Convexity.StdSimplex.single (fun _ : Fin 1 => ())
   let ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Unit) → ℝ :=
     fun _ _ => -1
-  refine ⟨ψ, -1, by norm_num, partition_eq_of_weights_eq_prod_div
-    (G := (⊥ : SimpleGraph (Fin 1))) (σ := Convexity.StdSimplex.single (fun _ : Fin 1 => ()))
-    (ψ := ψ) (Z := -1) (by norm_num) fun s => ?_⟩
-  rw [Convexity.StdSimplex.weights_apply_eq_one]
-  dsimp only [ψ]
-  rw [Fin.prod_univ_one]
-  norm_num
+  have hfac : ∀ s : Fin 1 → Unit,
+      σ.weights s = (∏ i : Fin 1, ψ i (fun j => s j.val)) / -1 := by
+    intro s
+    rw [Convexity.StdSimplex.weights_apply_eq_one]
+    dsimp only [ψ]
+    rw [Fin.prod_univ_one]
+    norm_num
+  exact ⟨σ, ψ, -1, by norm_num, hfac,
+    partition_eq_of_weights_eq_prod_div (G := (⊥ : SimpleGraph (Fin 1))) (σ := σ) (ψ := ψ)
+      (Z := -1) (by norm_num) hfac⟩
 
 /-- `isIntersectionConsistent_iff_isEdgeConsistent_of_isTree` applies to arbitrary signed,
 non-normalized real families `q` that violate `IsLocalDistribution`. -/
