@@ -79,7 +79,7 @@ private def reverseMessages (log : List ((Unit × Word) × Word)) : List Word :=
   (log.map (fun ((_, msg), _) => msg)).reverse
 
 private theorem eval_runLogWith_guardedSigner {K α : Type} (valid : Word → Bool)
-    (tag : K → Word → Word) (key : K) (program : WordOracleComp Unit α) :
+    (tag : K → Word → Word) (key : K) (program : FunctionOracleComp Unit α) :
     (ProbComp.eval (program.runLogWith (guardedSigner valid tag key))).map
         (Prod.map id reverseMessages) =
       ProbComp.eval ((program.runState (macChannelSigningOracleOn (fun _ => valid)
@@ -109,14 +109,14 @@ private theorem freshMessage_reverseMessages (req : Unit × Word) (tag : Word)
     exact h ⟨entry, hentry, congrArg Prod.snd heq⟩
 
 private def guardedForgeGame {K : Type} (valid : Word → Bool) (setup : ProbComp K)
-    (tag : K → Word → Word) (forger : WordOracleComp Unit (Word × Word)) : Experiment :=
+    (tag : K → Word → Word) (forger : FunctionOracleComp Unit (Word × Word)) : Experiment :=
   forgeExperiment ((fun key => ((), key)) <$> setup)
     (guardedSigner valid tag)
     (fun _ key req reply => valid req.2 && decide (tag key req.2 = reply)) freshMessage
     (fun _ => (fun out => (((), out.1), out.2)) <$> forger)
 
 private theorem eval_guardedForgeGame {K : Type} (valid : Word → Bool) (setup : ProbComp K)
-    (tag : K → Word → Word) (forger : WordOracleComp Unit (Word × Word)) :
+    (tag : K → Word → Word) (forger : FunctionOracleComp Unit (Word × Word)) :
     ProbComp.eval (guardedForgeGame valid setup tag forger) =
       (ProbComp.eval setup).bind fun key =>
         (ProbComp.eval ((forger.runState (macChannelSigningOracleOn (fun _ => valid)

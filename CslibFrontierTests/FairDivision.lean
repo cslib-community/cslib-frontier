@@ -10,9 +10,9 @@ module
 import CslibFrontier.GameTheory.FairDivision.Basic
 import CslibFrontier.GameTheory.FairDivision.Proportional
 import CslibFrontier.GameTheory.FairDivision.SelfridgeConway
+import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSFourAgents
 import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSPopulation
 import CslibFrontier.GameTheory.FairDivision.Indivisible.MaximinShare
-import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSFourAgents
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -643,7 +643,22 @@ theorem degenMarket_two_stage_mnw :
   have hmnw := degenMarket.isEF1_and_isParetoOptimal_maxNashWelfareAllocation (by decide)
   exact ⟨by decide, by decide, by decide, by decide, by decide, hmnw.2.1, hmnw.2.2⟩
 
-/-! ### Maximin-share counterexamples -/
+/-! ### Four-agent maximin-share counterexamples -/
+
+-- This concrete allocation attains minimum utility 20, so the bound is sharp.
+example : let a : MMSImpossibility.Allocation :=
+    ![0, 0, 0, 1, 0, 1, 2, 2, 2, 3, 3]
+    (fun i => MMSImpossibility.value (MMSImpossibility.agentType i)
+      ((BundleAllocation.ofAssignment a).bundle i)) = ![22, 20, 20, 24] := by decide
+
+-- Source chores instance: the first source partition attains maximum cost 93.
+example : let a : MMSImpossibility.Allocation :=
+    ![0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3]
+    (fun i => MMSChores.cost (MMSImpossibility.agentType i)
+      ((BundleAllocation.ofAssignment a).bundle i)) =
+      ![90, 90, 93, 81] := by decide
+
+/-! ### Population maximin-share bounds -/
 
 open MMSAsymptotic
 
@@ -676,19 +691,6 @@ example : ¬ ChoresMMSAllocation (fun (_ : Fin 2) (_ : Fin 2) => (1 : ℝ)) (fun
   fin_cases j <;>
     norm_num [bundleValue, assignmentFiber, Finset.sum_filter, Fin.sum_univ_two,
       Finset.filter_eq'] at hj
-
--- This concrete allocation attains minimum utility 20, so the bound is sharp.
-example : let a : MMSImpossibility.Allocation :=
-    ![0, 0, 0, 1, 0, 1, 2, 2, 2, 3, 3]
-    (fun i => MMSImpossibility.value (MMSImpossibility.agentType i)
-      ((BundleAllocation.ofAssignment a).bundle i)) = ![22, 20, 20, 24] := by decide
-
--- Source chores instance: the first source partition attains maximum cost 93.
-example : let a : MMSImpossibility.Allocation :=
-    ![0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3]
-    (fun i => MMSChores.cost (MMSImpossibility.agentType i)
-      ((BundleAllocation.ofAssignment a).bundle i)) =
-      ![90, 90, 93, 81] := by decide
 
 -- A balanced word supplies both label invariants for the goods threshold.
 example (t : ℤ) :
