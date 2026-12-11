@@ -180,8 +180,8 @@ moment of the density of `x` with respect to that of `x'` is at most
 `1 + 4 (∫ V_f / F) (∫ V_g / H)`, with the share variances `V_f`, `V_g` of `shareVariance`: the
 chi-square divergence is at most the product of the two shares' terms, with no factor depending on
 the size of `G`. -/
-theorem integral_sq_div_maskDensity_le (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 ≤ g r)
-    (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r, Integrable (g r) ρ₂)
+theorem integral_sq_div_maskDensity_le (hf : ∀ r, Integrable (f r) ρ₁)
+    (hg : ∀ r, Integrable (g r) ρ₂)
     (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1) {F : X → ℝ} {H : Y → ℝ}
     (hF : ∀ y, 0 < F y) (hH : ∀ z, 0 < H z)
     (hFi : Integrable (fun y => shareVariance f y / F y) ρ₁)
@@ -215,7 +215,7 @@ theorem integral_sq_div_maskDensity_le (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 
   have hI : Integrable (fun z => p z ^ 2 / q z) (ρ₁.prod ρ₂) :=
     hB.mono' hm (ae_of_all _ fun z => by
       rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _)
-        (maskDensity_nonneg hf0 hg0 x' z))]
+        ((mul_pos (hF _) (hH _)).le.trans (hlow z)))]
       exact hpt z)
   refine ⟨hI, (integral_mono hI hB hpt).trans_eq ?_⟩
   rw [integral_sub (f := fun z : X × Y =>
@@ -448,7 +448,6 @@ private theorem integral_sq_div_maskDensity_gaussProd_le (ℓ₁ ℓ₂ : G → 
   obtain ⟨hi₁, hI₁⟩ := integral_shareVariance_gaussProd_le ℓ₁ hw h₁
   obtain ⟨hi₂, hI₂⟩ := integral_shareVariance_gaussProd_le ℓ₂ hw h₂
   obtain ⟨hI, hle⟩ := integral_sq_div_maskDensity_le (ρ₁ := volume) (ρ₂ := volume)
-    (fun _ => gaussProd_nonneg _ _) (fun _ => gaussProd_nonneg _ _)
     (fun _ => integrable_gaussProd _ _) (fun _ => integrable_gaussProd _ _)
     (fun _ => integral_gaussProd _ hw) (fun _ => integral_gaussProd _ hw)
     (fun y => mul_pos (exp_pos _) (gaussProd_pos _ hw y))
