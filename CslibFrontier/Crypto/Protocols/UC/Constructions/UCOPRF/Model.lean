@@ -12,9 +12,9 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Function-Table Execution Model for Hashed-DH (`2HashDH`) UC OPRF
@@ -169,12 +169,9 @@ private theorem partyROHandler_secParam (F : DecodablePrimeOrderGroupFamily) (ou
     (h : (a, ro') ∈ (partyROHandler F outBits C q ro).support) :
     ro'.secParam = ro.secParam := by
   rcases q with ⟨i, roQ⟩
-  by_cases hi : i ∈ C
-  · simp only [partyROHandler, hi, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rw [h.2]
-  · simp only [partyROHandler, hi, ↓reduceIte, PMF.mem_support_map_iff, Prod.mk.injEq] at h
-    rcases h with ⟨⟨_, _⟩, h1, _, hEq⟩; cases hEq
-    exact evalRandomOracle_secParam_eq _ _ _ h1
+  supp_cases h [partyROHandler] with ⟨-, -, rfl⟩ | ⟨-, ⟨_, _⟩, h1, -, rfl⟩
+  · rfl
+  · exact evalRandomOracle_secParam_eq _ _ _ h1
 
 private theorem runRO_secParam_eq {α : Type} (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -227,17 +224,14 @@ private theorem real_handle_ro_corrupt (F : DecodablePrimeOrderGroupFamily)
       else PMF.pure (.inr (.inr (.inl none)), (p, ro)) := by
   rw [real_handle_ro_step]
   by_cases hi : i ∈ C
-  · erw [corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map]
-    rw [Machine.closeEval_map]; erw [PMF.map_comp]
-    change (Machine.closeEval (ProbOracleComp.sample
-      ((evalRandomOracle (oprfROSample F outBits) roQ).run ro >>= fun r =>
-        pure (some r.1, r.2)))).map _ = _
-    rw [Machine.closeEval_sample, ProbComp.eval_bind]; erw [PMF.map_bind]
-    simp only [ProbComp.eval_pure, hi, ↓reduceIte]
-    rw [← PMF.bind_pure_comp]; congr 1; funext a; erw [PMF.pure_map]; rfl
-  · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
-    rw [Machine.closeEval_pure, PMF.pure_map]
-    simp only [hi, ↓reduceIte]
+  · erw [corruptRouter_handle_inr_inl_of_mem C _ hi]
+    uc_norm [hi, ↓reduceIte]
+    dsimp only [oprfRO, fro, IdealFunctionality.toProtocol]
+    uc_norm
+    dsimp only [StateT.run]
+    uc_norm
+  · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+    uc_norm [hi, ↓reduceIte]
 
 private theorem real_handle_ro_backdoor (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -247,10 +241,10 @@ private theorem real_handle_ro_backdoor (F : DecodablePrimeOrderGroupFamily)
       ((evalRandomOracle (oprfROSample F outBits) roQ).run ro).eval.map
         fun r => (.inr (.inr (.inr r.1)), (p, r.2)) := by
   rw [real_handle_ro_step]
-  erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map, PMF.map_comp]
-  change (Machine.closeEval (ProbOracleComp.sample
-    ((evalRandomOracle (oprfROSample F outBits) roQ).run ro))).map _ = _
-  rw [Machine.closeEval_sample]; rfl
+  erw [corruptRouter_handle_inr_inr]
+  uc_norm
+  dsimp only [oprfRO, fro, IdealFunctionality.toProtocol, StateT.run]
+  uc_norm
 
 private theorem real_handle_inl (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OPRFInput)
@@ -313,13 +307,9 @@ private theorem real_handle_net (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
   have hch := corruptRouter_handle_inr_inr C (oprfReal F gen outBits κ C) (.inl netQ)
   change Machine.closeEval (((corruptRouter C (oprfReal F gen outBits κ C)).handle
     (.inr (.inr (.inl netQ)))).run (p, ro)) = _
-  erw [hch, StateT.run_map]; rw [Machine.closeEval_map]
-  change (Machine.closeEval ((((hybridWrap (oprfHybrid F gen κ C)).comp
-    (corruptRouter C ((oprfRO F outBits).toProtocol κ C))).handle
-      (.inr (.inl netQ))).run (p, ro))).map _ = _
-  erw [Machine.closeEval_comp_handle, hybridWrap_handle_inr_inl, Machine.runFrom_map,
-    Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
-  rfl
+  erw [hch, StateT.run_map, Machine.closeEval_map, Machine.closeEval_comp_handle,
+    hybridWrap_handle_inr_inl]
+  uc_norm
 
 private theorem real_handle_secParam (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -331,31 +321,18 @@ private theorem real_handle_secParam (F : DecodablePrimeOrderGroupFamily)
     st'.2.secParam = κ := by
   rcases st with ⟨p, ro⟩; rcases st' with ⟨p', ro'⟩
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
-  · rw [real_handle_inl] at hy
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
-      rw [hy.2.2]; exact hsec
-    · simp only [hi, ↓reduceIte, PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨r, hr, hEq⟩
-      rw [← congrArg (fun x => x.2.2) hEq]
+  · supp_cases hy [real_handle_inl] with ⟨-, -, -, rfl⟩ | ⟨-, r, hr, hEq⟩
+    · exact hsec
+    · rw [← congrArg (fun x => x.2.2) hEq]
       exact (runRO_secParam_eq F outBits κ C _ ro r hr).trans hsec
-  · rw [real_handle_inr_inl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
-    rw [hy.2]; exact hsec
-  · rw [real_handle_net, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, hEq⟩
-    rw [← congrArg (fun x => x.2.2) hEq]
+  · supp_cases hy [real_handle_inr_inl]
+    exact hsec
+  · supp_cases hy [real_handle_net] with ⟨r, hr, -, -, rfl⟩
     exact (runRO_secParam_eq F outBits κ C _ ro r hr).trans hsec
-  · rw [real_handle_ro_corrupt] at hy
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte, PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨r, hr, hEq⟩
-      rw [← congrArg (fun x => x.2.2) hEq]
-      exact (evalRandomOracle_secParam_eq _ _ _ hr).trans hsec
-    · simp only [hi, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
-      rw [hy.2.2]; exact hsec
-  · rw [real_handle_ro_backdoor, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, hEq⟩
-    rw [← congrArg (fun x => x.2.2) hEq]
+  · supp_cases hy [real_handle_ro_corrupt] with ⟨-, r, hr, -, -, rfl⟩ | ⟨-, -, -, rfl⟩
+    · exact (evalRandomOracle_secParam_eq _ _ _ hr).trans hsec
+    · exact hsec
+  · supp_cases hy [real_handle_ro_backdoor] with ⟨r, hr, -, -, rfl⟩
     exact (evalRandomOracle_secParam_eq _ _ _ hr).trans hsec
 
 open Classical in
@@ -407,8 +384,7 @@ theorem eval_exec_oprfReal_eq_realFn (F : DecodablePrimeOrderGroupFamily)
     (fun s : OPRFProtoState F × RandomOracleState (OPRFROQuery F) OPRFROValue =>
       (ProbOracleComp.runWith (oprfRealHandler F gen outBits κ C)
         (absorbAdversary C A Z κ z) s).map Prod.fst) = _
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_bind, PMF.pure_bind]
+  uc_norm [ProbComp.eval_uniform]
   congr 1; funext d; congr 1; funext k
   exact ProbOracleComp.runWith_map_fst_of_invariant (oprfRealHandler F gen outBits κ C)
     (realFnHandler F outBits κ C)

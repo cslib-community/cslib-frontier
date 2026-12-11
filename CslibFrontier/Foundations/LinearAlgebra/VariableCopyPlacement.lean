@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import CslibFrontier.Foundations.LinearAlgebra.ExchangeReplacement
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Nat.Factorial.BigOperators
@@ -301,10 +302,8 @@ theorem natDegree_varReplacementRow_le {A : Type*} [Fintype A] (Q r A₀ R : ℕ
     (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n) (e : A) (v : Fin n) :
     (varReplacementRow Q r A₀ R place varOf e v).natDegree ≤ R - 1 := by
   unfold varReplacementRow
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _,
-    fun e' _ => natDegree_auxReplacementRow_le Q r A₀ R (place e).2 (place e').2⟩
+  have (e' : A) := natDegree_auxReplacementRow_le Q r A₀ R (place e).2 (place e').2
+  nat_degree
 
 /-- When `place` is injective, `varReplacementRow` evaluates at `T = 0` to `δ_{varOf e}`
 (Section 4.5, p. 32). -/

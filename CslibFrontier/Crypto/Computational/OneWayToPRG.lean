@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Candidates
+import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Tactic.PolyTime
 

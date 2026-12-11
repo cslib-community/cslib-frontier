@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 public import Mathlib.Data.Set.Card
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Symmetric
 
@@ -308,16 +309,7 @@ theorem dotProduct_mulVec_self_eq_add {R : Type*} [CommRing R] [Fintype ι] (Q :
   -- Split every sum over `ι` into the indices in `X` and those outside.
   have hsplit (f : ι → R) : ∑ i, f i = ∑ i : X, f i + ∑ i : ↥Xᶜ, f i :=
     (Fintype.sum_subtype_add_sum_subtype (· ∈ X) f).symm
-  -- The transposed half of the polar block is the sum from outside `X` into `X`.
-  have hswap : ∑ i : X, ∑ j : ↥Xᶜ, v i * Q j i * v j =
-      ∑ j : ↥Xᶜ, ∑ i : X, v j * Q j i * v i :=
-    Finset.sum_comm.trans <| Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-  calc v ⬝ᵥ Q *ᵥ v = ∑ i, ∑ j, v i * Q i j * v j := by
-        simp only [dotProduct, mulVec, Finset.mul_sum, mul_assoc]
-    _ = _ := by
-        simp only [hsplit, dotProduct, mulVec, submatrix_apply, Matrix.add_apply, transpose_apply,
-          Set.domRestrict_apply, Finset.mul_sum, mul_add, add_mul, Finset.sum_add_distrib,
-          ← mul_assoc, hswap]
-        ring
+  sum_ring [dotProduct, mulVec, hsplit, submatrix_apply, Matrix.add_apply, transpose_apply,
+    Set.domRestrict_apply]
 
 end Matrix

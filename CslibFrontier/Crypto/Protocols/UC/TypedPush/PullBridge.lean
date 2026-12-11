@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Emulation
 public import CslibFrontier.Crypto.Protocols.UC.PullAdvance
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.ThreeRole
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Statically Typed Pull-to-Push Bridge for `UC.exec`
@@ -99,6 +99,9 @@ strict-PPT eligibility alone does not supply query bounds.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_init_ucTypedPushSystem`: finite-role initialization
+  characterization for `ucTypedPushSystem`, showing the environment starts in `none` and the
+  adversary starts `.idle`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem`,
   `eval_exec_ucTypedPushSystem`, `eval_exec_ucTypedPushSystem_of_polyBounded`: exact
   output-distribution equality with `UC.exec` once `fuel` is at least a sufficient query-bound
@@ -236,14 +239,12 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
   (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (κ : ℕ)
 
-private def ucSysState
+private abbrev ucSysState
     (sE : Option (UCEnvCont n In Out AdvQ AdvR))
     (sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State)
     (sP : (π κ C).State) : SystemState (ucTypedPushSystem π A C Z κ) where
   env := sE
-  node
-    | .adv => sA
-    | .proto => sP
+  node i := PushRole.casesOn i sA sP
 
 private theorem ucSysState_updateAdv
     (sE : Option (UCEnvCont n In Out AdvQ AdvR))
@@ -404,8 +405,7 @@ private theorem runEnvStep_eq_closeProgram
         (OracleComp.IsCostBounded.liftBind_iff.mp hprog).2
       rw [runEnvStep_sample, ← Machine.closeProgram_map]
       erw [UC.machine_runFrom_sample]
-      rw [map_bind, Machine.closeProgram_bind, Machine.closeProgram_sample]
-      simp only [Machine.closeProgram_map]
+      uc_norm
       exact bind_congr fun a => ih a (hcont a) ho hh hf
     · obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hprog
       simp only [Sum.elim_inr] at hle hcont
@@ -465,10 +465,14 @@ private theorem runFrom_ucTypedPushSystem_eq_closeProgram
   exact runEnvStep_eq_closeProgram π A C Z κ (Z κ z)
     (ts := SchedulerState.initial z) (sE := none) (sA := sA) (sP := sP) hZ hA rfl rfl hf'
 
-private theorem eval_init_ucTypedPushSystem :
+/-- Finite-role initialization characterization for `ucTypedPushSystem`: initializing the system
+samples `(A κ C).init` and `(π κ C).init` independently, leaving the environment state `none` and
+the adversary state `.idle`. -/
+theorem eval_init_ucTypedPushSystem :
     (initSystem (ucTypedPushSystem π A C Z κ)).eval =
       ((A κ C).init.eval).bind fun sA =>
-        ((π κ C).init.eval).map fun sP => ucSysState π A C Z κ none (.idle sA) sP := by
+        ((π κ C).init.eval).map fun sP =>
+          SystemState.mk none (fun i => PushRole.casesOn i (UCAdvState.idle sA) sP) := by
   rw [eval_initSystem]
   dsimp only [FinEnum.equiv, ucTypedPushSystem, execSystem, ucEnvComp]
   simp only [ucAdvComp, ucProtoComp, pushRoleEquivFin2, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk,
@@ -493,11 +497,8 @@ theorem eval_run_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
     (hfuel : 2 * bZ * (tA + 1) + 1 ≤ fuel) :
     (run (ucTypedPushSystem π A C Z κ) z fuel).eval = (UC.exec π A C Z κ z).eval.map some := by
-  rw [eval_run, eval_init_ucTypedPushSystem π A C Z κ, PMF.bind_bind]
-  simp only [PMF.bind_map]
-  rw [UC.eval_exec_eq_bind_closeProgram, PMF.map_bind]
+  uc_norm [eval_run, eval_init_ucTypedPushSystem π A C Z κ, UC.eval_exec_eq_bind_closeProgram]
   refine congrArg ((A κ C).init.eval.bind) (funext fun sA => ?_)
-  rw [PMF.map_bind]
   refine congrArg ((π κ C).init.eval.bind) (funext fun sP => ?_)
   have hrun := congrArg ProbComp.eval
     (runFrom_ucTypedPushSystem_eq_closeProgram π A C Z κ z hZ hA hfuel sA sP)

@@ -29,10 +29,19 @@ _WEB_WORKFLOW_PATH_RE = re.compile(
 )
 
 
+_SUBTREE_AGENTS_RE = re.compile(r"CslibFrontier/(?:[A-Za-z_][A-Za-z0-9_]*/)+AGENTS\.md")
+
+
+def is_subtree_agents_md(path: str) -> bool:
+    """Whether `path` is a subtree `CslibFrontier/<Area>/.../AGENTS.md` guide."""
+    return _SUBTREE_AGENTS_RE.fullmatch(path) is not None
+
+
 def prose_path(path: str) -> bool:
     """Markdown maintained as prose, outside the compiled registries and Guide."""
     return (path in {"AGENTS.md", "README.md", "CONTRIBUTING.md", "ROADMAP.md"}
-            or re.fullmatch(r"(policy|roadmap|results)/[^/]+\.md", path) is not None)
+            or re.fullmatch(r"(policy|roadmap|results)/[^/]+\.md", path) is not None
+            or is_subtree_agents_md(path))
 
 
 def manual_markdown_path(path: str) -> bool:
@@ -42,7 +51,7 @@ def manual_markdown_path(path: str) -> bool:
 
 
 # A Lean source of the library or of a test or results library.
-LEAN_SOURCE = re.compile(r"CslibFrontier(?:Tests|KiCadTests|Results)?(?:/[^/]+)*\.lean")
+LEAN_SOURCE = re.compile(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean")
 
 
 def web_only_path(path: str) -> bool:

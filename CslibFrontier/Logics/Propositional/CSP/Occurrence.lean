@@ -175,20 +175,17 @@ theorem validLabeling_labelAssignment_iff (sem : Rel → List D → Bool) (σ : 
 /-- Recover an assignment by choosing one occurrence of each occurring variable; `outside` is
 the value on every variable absent from the instance. -/
 noncomputable def reconstruct (l : OccurrenceLabeling F D) (outside : D) : V → D :=
-  open Classical in
-  fun v => if h : ∃ o : Occurrence F, o.var = v then l h.choose else outside
+  Function.extend Occurrence.var l (fun _ => outside)
 
 /-- The reconstructed assignment has precisely the supplied value off the occurring variables. -/
 theorem reconstruct_of_not_mem (l : OccurrenceLabeling F D) (outside : D) {v : V}
-    (hv : v ∉ F.vars) : reconstruct l outside v = outside := by
-  simp [reconstruct, mt (exists_occurrence_iff v).mp hv]
+    (hv : v ∉ F.vars) : reconstruct l outside v = outside :=
+  Function.extend_apply' l (fun _ => outside) v (mt (exists_occurrence_iff v).mp hv)
 
 /-- Consistency makes reconstruction independent of the chosen representative occurrence. -/
 theorem reconstruct_variable {l : OccurrenceLabeling F D} (h : ConsistentLabeling l)
-    (outside : D) (o : Occurrence F) : reconstruct l outside o.var = l o := by
-  have ho : ∃ p : Occurrence F, p.var = o.var := ⟨o, rfl⟩
-  simp only [reconstruct, dite_eq_left ho]
-  exact h _ _ ho.choose_spec
+    (outside : D) (o : Occurrence F) : reconstruct l outside o.var = l o :=
+  Function.FactorsThrough.extend_apply (fun _ _ hp => h _ _ hp) (fun _ => outside) o
 
 /-- A consistent valid local labeling reconstructs a model of the original CSP. -/
 theorem eval_reconstruct {sem : Rel → List D → Bool} {l : OccurrenceLabeling F D}

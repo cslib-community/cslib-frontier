@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Redundancy.Basic
-import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.TakeDrop
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -481,10 +481,8 @@ theorem exists_isResProof_le_two_pow :
               ({(v, !b)} : Finset (Literal V)) ∈ Γ ∪ cs.toFinset) := by
         set Γb := restrictFormula (fun u => if u = v then some b else none) Γ
         have hkb : (varsFormula Γb).card ≤ n := by
-          have hle1 : (varsFormula Γb).card ≤ ((varsFormula Γ).erase v).card :=
-            Finset.card_le_card varsFormula_restrictFormula_single
-          rw [Finset.card_erase_of_mem hv] at hle1
-          omega
+          finset_card
+            [(varsFormula_restrictFormula_single : varsFormula Γb ⊆ (varsFormula Γ).erase v)]
         obtain ⟨pf₀, hpf₀, hlen₀⟩ := ih hkb (not_formulaSat_restrict_single hunsat)
         obtain ⟨pf₁, hpf₁, hlen₁, hvars₁⟩ := hpf₀.restrict_to_vars
         obtain ⟨ds, rfl, hdslen, hdderiv, hbot⟩ := (isResProof_iff.mp hpf₁).exists_trace

@@ -34,16 +34,15 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal WorkTranscriptRow
 variable {K g s f r a m o : ℕ} {layout : TranscriptRoundTapes K g s f r a m o}
 
 private noncomputable def fixedWord (layout : TranscriptRoundTapes K g s f r a m o)
-    (reserve : Fin 10 ↪ Fin K) (i : Fin K) (d : Desc) : List Bool := by
-  classical
-  exact
-    if i = layout.read.guess 0 then encUnary (2 * d.tapes)
-    else if i = layout.read.append.key 0 then eDesc d
-    else if i = layout.read.append.key 1 then encUnary d.q₀
-    else if i = layout.read.append.sample 1 then peekWord none
-    else if i = layout.read.append.request 0 then encUnary (descLen d + 2)
-    else if h : i ∈ Set.range reserve then verdictReserveWords (descLen d + 2) d.tapes h.choose
-    else []
+    (reserve : Fin 10 ↪ Fin K) (i : Fin K) (d : Desc) : List Bool :=
+  open scoped Classical in
+  if i = layout.read.guess 0 then encUnary (2 * d.tapes)
+  else if i = layout.read.append.key 0 then eDesc d
+  else if i = layout.read.append.key 1 then encUnary d.q₀
+  else if i = layout.read.append.sample 1 then peekWord none
+  else if i = layout.read.append.request 0 then encUnary (descLen d + 2)
+  else if h : i ∈ Set.range reserve then verdictReserveWords (descLen d + 2) d.tapes h.choose
+  else []
 
 private theorem fixedWord_of_not_mem_carry
     (reserve : Fin 10 ↪ Fin K) (i : Fin K) (d : Desc)

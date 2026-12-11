@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Order.Antichain
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 import CslibFrontier.Foundations.Order.Mirsky
 
 /-!
@@ -66,7 +67,7 @@ namespace SimpleGraph
 
 section Perfect
 
-variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+variable {V : Type*} {G : SimpleGraph V}
 
 /-- A simple graph `G` is *perfect* if every finite induced subgraph `G[S]` has chromatic number
 equal to its clique number: `χ(G[S]) = ω(G[S])`. -/
@@ -86,25 +87,6 @@ theorem isPerfect_iff_forall_colorable :
     ⟨fun h => chromaticNumber_le_iff_colorable.mp h.le,
       fun h => le_antisymm (chromaticNumber_le_iff_colorable.mpr h) cliqueNum_le_chromaticNumber⟩
 
-private theorem iso_chromaticNumber_eq (e : G ≃g H) :
-    G.chromaticNumber = H.chromaticNumber :=
-  le_antisymm (chromaticNumber_mono_of_hom e.toHom) (chromaticNumber_mono_of_hom e.symm.toHom)
-
-private theorem iso_cliqueNum_le [Finite W] (e : G ≃g H) : G.cliqueNum ≤ H.cliqueNum := by
-  classical
-  obtain ⟨s, hs⟩ := G.exists_isNClique_cliqueNum
-  have hcl : H.IsClique ((s.map e.toEquiv.toEmbedding : Finset W) : Set W) := by
-    intro x hx y hy hxy
-    simp only [Finset.coe_map, Set.mem_image, Finset.mem_coe, Equiv.coe_toEmbedding] at hx hy
-    obtain ⟨a, ha, rfl⟩ := hx
-    obtain ⟨b, hb, rfl⟩ := hy
-    exact e.map_rel_iff.mpr (hs.isClique ha hb fun hab => hxy (congrArg e hab))
-  simpa [hs.card_eq] using hcl.card_le_cliqueNum
-
-private theorem iso_cliqueNum_eq [Finite V] [Finite W] (e : G ≃g H) :
-    G.cliqueNum = H.cliqueNum :=
-  le_antisymm (iso_cliqueNum_le e) (iso_cliqueNum_le e.symm)
-
 /-- A finite perfect graph has `χ(G) = ω(G)`. -/
 theorem IsPerfect.chromaticNumber_eq_cliqueNum [Finite V] (hG : G.IsPerfect) :
     G.chromaticNumber = G.cliqueNum := by
@@ -115,7 +97,7 @@ theorem IsPerfect.chromaticNumber_eq_cliqueNum [Finite V] (hG : G.IsPerfect) :
       left_inv := fun _ => rfl
       right_inv := fun _ => rfl
       map_rel_iff' := Iff.rfl }
-  rw [← iso_chromaticNumber_eq e, ← iso_cliqueNum_eq e]
+  rw [← chromaticNumber_congr e, ← e.cliqueNum_eq]
   exact hG Finset.univ
 
 /-- Perfection is hereditary: every induced subgraph of a perfect graph is perfect. -/
@@ -132,7 +114,7 @@ theorem IsPerfect.induce (hG : G.IsPerfect) (s : Set V) : (G.induce s).IsPerfect
   let e : (G.induce s).induce (T : Set s) ≃g G.induce (S : Set V) :=
     { toEquiv := Equiv.ofBijective f hbij
       map_rel_iff' := Iff.rfl }
-  rw [iso_chromaticNumber_eq e, iso_cliqueNum_eq e]
+  rw [chromaticNumber_congr e, e.cliqueNum_eq]
   exact hG S
 
 end Perfect

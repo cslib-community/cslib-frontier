@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.EquivFin
 
 /-!
@@ -396,14 +397,8 @@ theorem seqCoverSum_one_left (n d : ℕ) :
 theorem seqCoverSum_succ (K n d : ℕ) :
     seqCoverSum K (n + 1) (d + 1) = seqCoverSum K n (d + 1) + K * seqCoverSum K n d := by
   simp only [seqCoverSum]
-  rw [Finset.sum_range_succ', Finset.sum_range_succ' (fun i => n.choose i * K ^ i),
-    Finset.mul_sum]
-  simp only [Nat.choose_succ_succ', Nat.choose_zero_right, pow_zero, add_mul,
-    Finset.sum_add_distrib]
-  have hmul : ∀ i ∈ Finset.range (d + 1), n.choose i * K ^ (i + 1) = K * (n.choose i * K ^ i) :=
-    fun _ _ => by ring
-  rw [Finset.sum_congr rfl hmul]
-  ring
+  rw [Finset.sum_range_succ', Finset.sum_range_succ' (fun i => n.choose i * K ^ i)]
+  sum_ring [Nat.choose_succ_succ', Nat.choose_zero_right, pow_zero, pow_succ]
 
 /-- When `n ≤ d`, `seqCoverSum K n d` collapses to the full tree count `(K + 1) ^ n`
 [RakhlinSridharanTewari2015, Theorem 5]. -/

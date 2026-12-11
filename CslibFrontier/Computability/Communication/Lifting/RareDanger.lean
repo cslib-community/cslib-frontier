@@ -15,7 +15,7 @@ public import CslibFrontier.Computability.Communication.Lifting.RatioWitness
 public import CslibFrontier.Computability.Communication.Lifting.RatioProbability
 public import CslibFrontier.Computability.Communication.Lifting.RatioCounting
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Dangerous values and density-preserving steps
@@ -88,10 +88,7 @@ theorem card_le_two_mul_card_safe_of_parityTest_cover {κ : Type*} [Fintype κ] 
     (#X : ℝ) ≤ 2 * #(X.filter (IsSafe g σ F Y)) := by
   classical
   have hbad := card_unsafe_le_of_parityTest_cover w g hX hY hτX hτY hXne t β ht hβ hbound hcover
-  have hsplitR : (#(X.filter (IsSafe g σ F Y)) : ℝ) +
-      #(X.filter fun x => ¬ IsSafe g σ F Y x) = #X :=
-    by exact_mod_cast card_filter_add_card_filter_not (s := X) (IsSafe g σ F Y)
-  nlinarith [mul_le_mul_of_nonneg_right hbudget (Nat.cast_nonneg X.card : (0 : ℝ) ≤ #X)]
+  cast_nlinarith [card_filter_add_card_filter_not (s := X) (IsSafe g σ F Y)]
 
 /-- Conditional parity-tail estimates supply a valid density-preserving step when their
 witness family covers unsafe inputs and has total budget at most one half. The selected
@@ -250,10 +247,9 @@ theorem card_le_two_mul_card_safe_of_discrepancy [NeZero m]
     (#X : ℝ) ≤ 2 * #(X.filter (IsSafe g σ F Y)) := by
   classical
   have hn1 : 1 ≤ n := by omega
-  have hnR : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   have hστ : σ ≤ τY := by
     simpa only [one_mul] using
-      (le_div_iff₀ hσ).mp (by nlinarith [sq_nonneg (n : ℝ)] : 1 ≤ τY / σ)
+      (le_div_iff₀ hσ).mp (by cast_nlinarith : 1 ≤ τY / σ)
   let P := fun w : ParityTest F Y => w.IsRatioEligible σ
   have hratioW (w : ParityTest F Y) (hw : P w) :
       (#Y : ℝ) ≤ (n : ℝ) ^ (2 * w.parity.card) * σ ^ w.conditioned.card *
@@ -266,7 +262,7 @@ theorem card_le_two_mul_card_safe_of_discrepancy [NeZero m]
       (w.density_ratio_pow_le hY hσ (hratioW w hw)))
     (Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (NeZero.ne m)))
     (by linarith) hq.le (fun S _ => pow_div_le_pow_of_le_pow (s := S.card) hu hsize)
-    (by nlinarith [mul_le_mul_of_nonneg_right hnR hnonneg])
+    (by cast_nlinarith)
     hweight
   refine card_le_two_mul_card_safe_of_ratio_budget g hX hY hτX hτY hσ hXne hYne hn hgap
     (fun w => (1 / 2 : ℝ) * q ^ w.val.parity.card) (fun _ => by positivity)
@@ -316,9 +312,8 @@ theorem exists_pair_of_discrepancy [NeZero m]
   classical
   have hsafe := card_le_two_mul_card_safe_of_discrepancy g hX hY hτX hτY hσ
     hXne hYne hn hr hgap hratio hu hsize hq hweight hdisc
-  have hXpos : (0 : ℝ) < #X := by exact_mod_cast hXne.card_pos
   obtain ⟨x, hx⟩ := card_pos.mp
-    (by exact_mod_cast (by linarith : (0 : ℝ) < #(X.filter (IsSafe g σ F Y))))
+    (by exact_mod_cast (by cast_linarith [hXne.card_pos] : (0 : ℝ) < #(X.filter (IsSafe g σ F Y))))
   obtain ⟨y, hy⟩ := (mem_filter.mp hx).2.fiber_nonempty hYne Subset.rfl answer
   exact ⟨x, (mem_filter.mp hx).1, y, (mem_gadgetFiber.mp hy).1, (mem_gadgetFiber.mp hy).2⟩
 

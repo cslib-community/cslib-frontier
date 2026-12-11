@@ -152,34 +152,20 @@ theorem turingComputableInPolyTime_iff_uniformComputableInPolyTime (φ : Basis.a
     h.turingComputableInPolyTime hop PolyBounded.self (computableInPolyTime_map_toNat encIn)⟩
   obtain ⟨t, s, ht, -, K, Q, hfin, tm, htm⟩ := h
   have := Fintype.ofFinite Q
-  -- The simulator's words stay below `D (n + 1) ^ e`, and the values below `D' (n + 1) ^ e'`.
-  have hS : PolynomiallyBounded fun n => simBound K (Fintype.card Q) n (t n) := by
-    unfold simBound
-    fun_prop
-  obtain ⟨D, e, hD⟩ := polynomiallyBounded_iff_le.1 hS
   obtain ⟨bound, hbound, hfb⟩ := hf
   obtain ⟨D', e', hD'⟩ := polynomiallyBounded_iff_le.1 hbound
-  refine ⟨fun n => simTime K (Fintype.card Q) (t n), ?_, D + e + D' + e' + 1, by omega, regs K,
-    _, Program.ComputesInTime.mapOp (p := simProgram tm.tr tm.q₀ (Fintype.equivFin Q)) φ
-      fun a w hw _ => ?_,
-    inputAdmissible_of_widthIndependent _ _⟩
-  · unfold simTime
-    exact (PolynomiallyBounded.const _).add (ht.mul (.const _))
-  · obtain ⟨hhalt, hout⟩ := (htm a).runFrom_of_le le_rfl
-    have hb : simBound K (Fintype.card Q) (encIn a).length (t (encIn a).length) < 2 ^ w :=
-      calc _ ≤ D * ((encIn a).length + 1) ^ e := hD _
-        _ < 2 ^ logWidth (D + e) (encIn a).length := lt_two_pow_logWidth _ _ _
-        _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num)
-          ((logWidth_mono (by omega) le_rfl).trans hw)
-    -- The output has at most `logWidth (D' + e') |encIn a|` bits, fewer than `w`.
-    have hsize : (f a).size ≤ logWidth (D' + e') (encIn a).length :=
-      Nat.size_le.2 (((hfb a).trans (hD' _)).trans_lt (lt_two_pow_logWidth _ _ _))
-    have hlt : logWidth (D' + e') (encIn a).length < w :=
-      lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right (by omega) (by omega)) hw
-    obtain ⟨n, hn, hex⟩ := executes_simProgram (fun _ _ _ => rfl) (Fintype.equivFin Q) hhalt hb
-      (by rw [hout, encNat_apply, Nat.size_eq_bits_len]; omega)
-    rw [hout, encNat_apply, Cslib.BitString.lsbValue_bits] at hex
-    exact ⟨n, hex, hn⟩
+  obtain ⟨c, hc, hsim⟩ := exists_logWidth_simProgram ht tm (fun a => (htm a).runFrom_of_le le_rfl)
+    (D' + e' + 1) fun a => by
+    rw [encNat_apply, Nat.size_eq_bits_len]
+    exact (Nat.size_le.2 (((hfb a).trans (hD' _)).trans_lt (lt_two_pow_logWidth _ _ _))).trans_lt
+      (Nat.mul_lt_mul_of_pos_right (by omega) (by omega))
+  refine ⟨fun n => simTime K (Fintype.card Q) (t n),
+    (PolynomiallyBounded.const _).add (ht.mul (.const _)), c, hc, regs K, _,
+    Program.ComputesInTime.mapOp (p := simProgram tm.tr tm.q₀ (Fintype.equivFin Q)) φ
+      fun a w hw _ => ?_, inputAdmissible_of_widthIndependent _ _⟩
+  obtain ⟨n, hn, hex⟩ := hsim a w hw
+  rw [encNat_apply, Cslib.BitString.lsbValue_bits] at hex
+  exact ⟨n, hex, hn⟩
 
 end LogWidth
 

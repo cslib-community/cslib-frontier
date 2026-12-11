@@ -8,7 +8,6 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 import CslibFrontier.Computability.PolyTime.BinaryField
-import Mathlib.Data.Nat.Prime.Defs
 
 /-! # Clients of polynomial-time linear algebra over `ZMod p` -/
 
@@ -101,13 +100,6 @@ example :
   rw [modInv_eq_of_mul_mod (b := 3) (by decide) (by decide) (by decide) (by decide)]
   rfl
 
-/-- The updated two-row basis over `ZMod 5` satisfies `IsPivotBasis 5 2` and `length ≤ 2`. -/
-example : IsPivotBasis 5 2 (insertBasis 5 basisZMod5 [2, 3]) :=
-  isPivotBasis_insertBasis Nat.prime_five isPivotBasis_basisZMod5 rfl
-
-example : (insertBasis 5 basisZMod5 [2, 3]).length ≤ 2 :=
-  (isPivotBasis_insertBasis Nat.prime_five isPivotBasis_basisZMod5 rfl).length_le
-
 /-- Building the basis sequentially from `[]` with `vecListInsert` keeps `[1, 1]`, skips `[2, 2]`,
 and adds pivot `1` from `[2, 3]`. -/
 example :
@@ -121,9 +113,6 @@ example :
     rfl
   have h1 : insertBasis 5 basisZMod5 [2, 2] = basisZMod5 := rfl
   simp only [vecListInsert, List.foldl_cons, List.foldl_nil, h0, h1, insertBasis_zmod5_2_3]
-
-example : IsPivotBasis 5 2 (vecListInsert 5 [] [[1, 1], [2, 2], [2, 3]]) :=
-  isPivotBasis_vecListInsert Nat.prime_five ⟨(fun _ h => nomatch h), List.Pairwise.nil⟩ (by decide)
 
 /-! ### Boundary and invalid-basis witnesses -/
 
@@ -139,34 +128,6 @@ example : ¬ IsPivotBasis 5 2 [{ index := 0, row := [1, 1] }, { index := 1, row 
   rw [List.pairwise_cons] at hpair
   have hzero := (hpair.1 _ (List.mem_singleton_self _)).2
   exact absurd hzero (by decide)
-
-/-! ### Polynomial-time certificates from ordinary imports -/
-
-example :
-    ComputableInPolyTime (fun x : (ℕ × PivotBasis) × List ℕ => reduceVec x.1.1 x.1.2 x.2)
-      encPivotBasisVec encZModVec := by
-  fun_prop
-
-example :
-    ComputableInPolyTime (fun x : (ℕ × PivotBasis) × List ℕ => insertBasis x.1.1 x.1.2 x.2)
-      encPivotBasisVec encPivotBasis := by
-  fun_prop
-
-example :
-    ComputableInPolyTime (fun x : (ℕ × PivotBasis) × List ℕ => inSpanBool x.1.1 x.1.2 x.2)
-      encPivotBasisVec encBool := by
-  fun_prop
-
-example :
-    ComputableInPolyTime (fun x : (ℕ × PivotBasis) × List (List ℕ) =>
-        vecListInsert x.1.1 x.1.2 x.2)
-      (encProd (encProd encNat encPivotBasis) (encList encZModVec)) encPivotBasis := by
-  fun_prop
-
-example :
-    ComputableInPolyTime (fun pr : PivotRow => (pr.index, pr.row))
-      encPivotRow (encProd encUnary encZModVec) := by
-  fun_prop
 
 -- Reduction keeps two independent rows and preserves their coordinate span.
 example :

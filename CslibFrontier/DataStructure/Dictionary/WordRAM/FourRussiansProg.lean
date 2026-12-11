@@ -17,8 +17,9 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Generic Precomputed Four-Russians Word-RAM Lookup Tables (`FourRussiansProg`)
@@ -335,22 +336,10 @@ theorem FRTablesRep.congr {p : FRTablesParams} {m₁ m₂ : ℕ → ℕ}
   · rw [← h.pop_eq x hx]
     exact readPacked_congr hp (fun a ha => (heq a (Or.inl (Or.inl ha))).symm) hx
   · rw [← h.sel_eq x hx k hk]
-    have hidx : x * p.b + k < p.powB * p.b := by
-      have h1 : (x + 1) * p.b ≤ p.powB * p.b := Nat.mul_le_mul_right _ hx
-      rw [Nat.succ_mul] at h1
-      omega
-    exact readPacked_congr hp (fun a ha => (heq a (Or.inl (Or.inr ha))).symm) hidx
+    exact readPacked_congr hp (fun a ha => (heq a (Or.inl (Or.inr ha))).symm) (by stride_omega)
   · rw [← h.kick_eq word hw bS hbS thr hthr]
-    have h1 : word * p.b + bS < p.powBHalf * p.b := by
-      have h0 : (word + 1) * p.b ≤ p.powBHalf * p.b := Nat.mul_le_mul_right _ hw
-      rw [Nat.succ_mul] at h0
-      omega
-    have hidx : (word * p.b + bS) * p.b + thr < p.powBHalf * p.b * p.b := by
-      have h0 : (word * p.b + bS + 1) * p.b ≤ p.powBHalf * p.b * p.b :=
-        Nat.mul_le_mul_right _ h1
-      rw [Nat.succ_mul] at h0
-      omega
-    exact readPacked_congr hp (fun a ha => (heq a (Or.inr ha)).symm) hidx
+    have h1 : word * p.b + bS < p.powBHalf * p.b := by stride_omega
+    exact readPacked_congr hp (fun a ha => (heq a (Or.inr ha)).symm) (by stride_omega)
 
 private theorem valid_arith {p : FRTablesParams} {frontier : ℕ}
     (hv : p.Valid frontier) :
@@ -363,21 +352,12 @@ private theorem valid_arith {p : FRTablesParams} {frontier : ℕ}
   have hbw : p.b ≤ p.w := by omega
   have hpB_lt : p.powB * p.b < 2 ^ p.w := by
     rw [hv.powB_eq]
-    calc 2 ^ p.b * p.b ≤ 2 ^ p.b * 2 ^ p.b := Nat.mul_le_mul_left _ (@Nat.lt_two_pow_self p.b).le
-      _ = 2 ^ (2 * p.b) := by rw [← Nat.pow_add, Nat.two_mul]
-      _ < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+    have : p.b < 2 ^ p.b := Nat.lt_two_pow_self
+    nat_log
   have hpK_lt : p.powBHalf * p.b * p.b * p.b < 2 ^ p.w := by
     rw [hv.powBHalf_eq]
-    have hbh : 2 ^ (p.b / 2) ≤ 2 ^ p.b := Nat.pow_le_pow_right two_pos (by omega)
-    have hbp := (@Nat.lt_two_pow_self p.b).le
-    calc 2 ^ (p.b / 2) * p.b * p.b * p.b
-        ≤ 2 ^ p.b * 2 ^ p.b * 2 ^ p.b * 2 ^ p.b :=
-          Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul hbh hbp) hbp) hbp
-      _ = 2 ^ (4 * p.b) := by
-          rw [← Nat.pow_add, ← Nat.pow_add, ← Nat.pow_add]
-          congr 1
-          omega
-      _ < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two hv.four_b_lt_w
+    have : p.b < 2 ^ p.b := Nat.lt_two_pow_self
+    nat_log
   have hbase_lt : p.base < frontier := by
     have hpop := hv.pop_in_bounds
     have h2 : 2 ≤ packedWords p.powB p.b p.w := by
@@ -387,10 +367,7 @@ private theorem valid_arith {p : FRTablesParams} {frontier : ℕ}
   exact ⟨hb, hw, hbw, hbase_lt, hpB_lt, hpK_lt⟩
 
 private theorem idx_mul_add_lt {a b c d : ℕ} (ha : a < c) (hb : b < d) :
-    a * d + b < c * d := by
-  have h1 : (a + 1) * d ≤ c * d := Nat.mul_le_mul_right _ ha
-  rw [Nat.succ_mul] at h1
-  omega
+    a * d + b < c * d := by stride_omega
 
 /-! ## Section 3: Table Initialization (`initFRTablesGenProg`) -/
 
@@ -420,16 +397,10 @@ private theorem realizesBounded_fillSelectStep :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, hbw, hbase, hpB, _⟩ := valid_arith hv
-    have hfr : Fits p.w s.frontier := hmem.frontier_fits
-    have hfr_lt : s.frontier < 2 ^ p.w := hfr
-    have hbw_lt : p.b < 2 ^ p.w :=
-      (@Nat.lt_two_pow_self p.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    dsimp only [Fits])
+    have := hv.four_b_lt_w)
   all_goals first
-    | omega
-    | exact ⟨p.powB * p.b, rfl, hw, hbw, by assumption, hfr.of_le hv.sel_in_bounds⟩
+    | fits
+    | exact ⟨p.powB * p.b, rfl, hw, hbw, by assumption, by fits [hv.sel_in_bounds]⟩
 
 private def fillSelectIterGenProg : (FRTablesParams × ℕ) × ℕ → Memory.Prog ℕ
   | ((p, st), fuel) => iterate fillSelectStepGenProg p fuel st
@@ -511,17 +482,11 @@ private theorem realizesBounded_initPopSelStep :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, hbw, hbase, hpB, _⟩ := valid_arith hv
-    have hfr := hmem.frontier_fits
-    have hbit : step % p.b < p.b := Nat.mod_lt _ hb
     have hcnt_w : Fits p.w cntAcc := fits_pair_snd frTablesParamsWords hwords
-    have hcnt_lt : cntAcc < 2 ^ p.w := hcnt_w
     have hdiv_le : step / p.b * p.b ≤ step := Nat.div_mul_le_self step p.b
-    have hbw_lt : p.b < 2 ^ p.w :=
-      (@Nat.lt_two_pow_self p.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    try dsimp only [Fits])
+    have := hv.four_b_lt_w)
   all_goals first
+    | fits
     | omega
     | (have hlim : step < p.powB * p.b := by assumption
        have hx : step / p.b < p.powB := Nat.div_lt_of_lt_mul (by
@@ -534,12 +499,12 @@ private theorem realizesBounded_initPopSelStep :
          rw [mul_comm]
          exact hlim)
        have hc : (if step % p.b = 0 then 0 else cntAcc) < p.b := by assumption
-       exact ⟨p.powB * p.b, rfl, hw, hbw, idx_mul_add_lt hx hc, hfr.of_le hv.sel_in_bounds⟩)
+       exact ⟨p.powB * p.b, rfl, hw, hbw, idx_mul_add_lt hx hc, by fits [hv.sel_in_bounds]⟩)
     | (have hlim : step < p.powB * p.b := by assumption
        have hx : step / p.b < p.powB := Nat.div_lt_of_lt_mul (by
          rw [mul_comm]
          exact hlim)
-       exact ⟨p.powB, rfl, hw, hbw, hx, hfr.of_le hv.pop_in_bounds⟩)
+       exact ⟨p.powB, rfl, hw, hbw, hx, by fits [hv.pop_in_bounds]⟩)
 
 private def initPopSelIterGenProg : (FRTablesParams × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((p, st), fuel) => iterate initPopSelStepGenProg p fuel st
@@ -616,10 +581,9 @@ private theorem realizesBounded_probeFindKickStep :
     subst hwEq
     obtain ⟨hb, hw, hbw, _, hpB, _⟩ := valid_arith hv
     have h4b := hv.four_b_lt_w
-    have hfr := hmem.frontier_fits
     have hbd := probe_step_bounds hv hwd hbS hr
-    have hsel_fit : Fits p.w (p.base + p.offSel + packedWords (p.powB * p.b) p.b p.w) :=
-      hfr.of_le hv.sel_in_bounds)
+    have hsel_fit : Fits p.w (p.base + p.offSel + packedWords (p.powB * p.b) p.b p.w) := by
+      fits [hv.sel_in_bounds])
   all_goals try first
     | exact ⟨p.powB * p.b, rfl, hw, hbw, hbd.1, hsel_fit⟩
     | exact ⟨p.powB * p.b, rfl, hw, hbw, hbd.2.1, hsel_fit⟩
@@ -628,11 +592,10 @@ private theorem realizesBounded_probeFindKickStep :
     have hr0 := (probe_read_sel_spec hv hbd.1).2
     have hr1 := (probe_read_sel_spec hv hbd.2.1).2
     have hr2 := (probe_read_sel_spec hv hbd.2.2).2
-    try simp only [(probe_read_sel_spec hv hbd.1).1, (probe_read_sel_spec hv hbd.2.1).1] at *
-    have h4bw : 4 * p.b < 2 ^ p.w := h4b.trans (@Nat.lt_two_pow_self p.w)
-    have h2bw : 2 ^ p.b < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-    try dsimp only [Fits])
+    have hpb_lt : 2 ^ p.b < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+    try simp only [(probe_read_sel_spec hv hbd.1).1, (probe_read_sel_spec hv hbd.2.1).1] at *)
   all_goals first
+    | fits
     | omega
     | (rw [Nat.shiftLeft_eq, one_mul]
        exact Nat.one_le_two_pow)
@@ -679,19 +642,9 @@ private theorem findKick_step_bounds {p : FRTablesParams} {step frontier : ℕ}
       ((step / p.b) / p.b) / p.b < p.powBHalf ∧
       ((step / p.b) / p.b) % p.b < p.b := by
   have hb := hv.two_le_b
-  have hq0 : step / p.b < p.powBHalf * p.b * p.b :=
-    Nat.div_lt_of_lt_mul (by
-      rw [mul_comm]
-      exact hstep)
-  have hq1 : (step / p.b) / p.b < p.powBHalf * p.b :=
-    Nat.div_lt_of_lt_mul (by
-      rw [mul_comm]
-      exact hq0)
-  have hwd : ((step / p.b) / p.b) / p.b < p.powBHalf :=
-    Nat.div_lt_of_lt_mul (by
-      rw [mul_comm]
-      exact hq1)
-  exact ⟨hq0, hwd, Nat.mod_lt _ (by omega)⟩
+  have hq0 : step / p.b < p.powBHalf * p.b * p.b := by stride_omega
+  have hq1 : (step / p.b) / p.b < p.powBHalf * p.b := by stride_omega
+  exact ⟨hq0, by stride_omega, by stride_omega⟩
 
 private theorem realizesBounded_initFindKickStep :
     RealizesBounded .exact initFindKickStepGenProg
@@ -705,29 +658,17 @@ private theorem realizesBounded_initFindKickStep :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, hbw, hbase, _, hpK⟩ := valid_arith hv
-    have hfr : Fits p.w s.frontier := hmem.frontier_fits
-    have hfr_lt : s.frontier < 2 ^ p.w := hfr
-    have hr_lt : step % p.b < p.b := Nat.mod_lt _ hb
-    have hf_w : found < 2 ^ p.w := fits_pair_snd frTablesParamsWords hwords
-    have hq0_le : step / p.b ≤ step := Nat.div_le_self _ _
-    have hq1_le : (step / p.b) / p.b ≤ step / p.b := Nat.div_le_self _ _
-    have hwd_le : ((step / p.b) / p.b) / p.b ≤ (step / p.b) / p.b := Nat.div_le_self _ _
-    have hbw_lt : p.b < 2 ^ p.w :=
-      (@Nat.lt_two_pow_self p.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    have hpK3_w : p.powBHalf * p.b * p.b < 2 ^ p.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK
-    have hpK2_w : p.powBHalf * p.b < 2 ^ p.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK3_w
-    have hpBh_w : p.powBHalf < 2 ^ p.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK2_w
-    try dsimp only [Fits])
+    have hf_w : Fits p.w found := fits_pair_snd frTablesParamsWords hwords
+    have := hv.four_b_lt_w
+    have hpK3_w : Fits p.w (p.powBHalf * p.b * p.b) := by fits
+    have hpK2_w : Fits p.w (p.powBHalf * p.b) := by fits
+    have hpBh_w : Fits p.w p.powBHalf := by fits)
   all_goals first
+    | fits
     | omega
     | (have hstep : step < p.powBHalf * p.b * p.b * p.b := by assumption
        have hs := findKick_step_bounds hv hstep
-       exact ⟨p.powBHalf * p.b * p.b, rfl, hw, hbw, hs.1, hfr.of_le hv.kick_in_bounds⟩)
+       exact ⟨p.powBHalf * p.b * p.b, rfl, hw, hbw, hs.1, by fits [hv.kick_in_bounds]⟩)
     | (have hstep : step < p.powBHalf * p.b * p.b * p.b := by assumption
        exact (findKick_step_bounds hv hstep).2.1)
     | (have hstep : step < p.powBHalf * p.b * p.b * p.b := by assumption
@@ -811,27 +752,15 @@ private theorem seenBits_full {b x k : ℕ} (hk : x * b + b ≤ k) : seenBits b 
 
 private theorem seenBits_succ_self {b k : ℕ} (hb : 0 < b) :
     seenBits b (k / b) k = k % b ∧ seenBits b (k / b) (k + 1) = k % b + 1 := by
-  have hdiv : (k / b) * b + k % b = k := by
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  have hmod : k % b < b := Nat.mod_lt _ hb
   unfold seenBits
-  refine ⟨?_, ?_⟩ <;> split_ifs <;> omega
+  refine ⟨?_, ?_⟩ <;> split_ifs <;> stride_omega [Nat.mul_comm (k / b) b]
 
 private theorem seenBits_succ_ne {b k x : ℕ} (hb : 0 < b) (hne : x ≠ k / b) :
     seenBits b x (k + 1) = seenBits b x k := by
-  have hdiv : (k / b) * b + k % b = k := by
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  have hmod : k % b < b := Nat.mod_lt _ hb
   rcases lt_or_gt_of_ne hne with hlt | hgt
-  · have h1 : x * b + b ≤ k := by
-      calc x * b + b = (x + 1) * b := by ring
-        _ ≤ (k / b) * b := Nat.mul_le_mul_right _ hlt
-        _ ≤ k := by omega
+  · have h1 : x * b + b ≤ k := by stride_omega
     rw [seenBits_full h1, seenBits_full (by omega)]
-  · have h2 : k + 1 ≤ x * b := by
-      calc k + 1 ≤ (k / b) * b + b := by omega
-        _ = (k / b + 1) * b := by ring
-        _ ≤ x * b := Nat.mul_le_mul_right _ hgt
+  · have h2 : k + 1 ≤ x * b := by stride_omega
     unfold seenBits
     split_ifs <;> omega
 
@@ -881,7 +810,7 @@ private theorem popSelInv_mem1_step {p : FRTablesParams} {s₀ t : Memory.State}
       selTableOk p hv (k + 1) mem1 := by
   intro x0 bit cnt0 mem1
   have ⟨hb, hw, _⟩ := valid_arith hv
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : x0 < p.powB := by stride_omega
   have hbit : bit < p.b := Nat.mod_lt _ hb
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
   have hcnt0_eq : cnt0 =
@@ -944,7 +873,7 @@ private theorem popSelInv_sel_step {p : FRTablesParams} {s₀ t : Memory.State} 
       selTableOk p hv (k + 1) mem2 := by
   intro x0 bit cnt0 cnt1 mem1 mem2
   have ⟨hb, hw, _⟩ := valid_arith hv
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : x0 < p.powB := by stride_omega
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
   have hbit : bit < p.b := Nat.mod_lt _ hb
   obtain ⟨hpop1, hsel1⟩ := popSelInv_mem1_step hv hk hsel hpop
@@ -1017,8 +946,7 @@ private theorem initPopSel_step_post {p : FRTablesParams} {s₀ t : Memory.State
       rw [← Nat.mod_add_mod, Nat.mod_eq_of_lt (Nat.lt_of_le_of_ne (Nat.mod_lt _ hb) hmod)]
     have hdiv_eq : (k + 1) / p.b = x0 := by
       simp [Nat.succ_div, mt Nat.dvd_iff_mod_eq_zero.mp hm, x0]
-    have hx0_pow : x0 < 2 ^ p.b :=
-      hv.powB_eq ▸ Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+    have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ by stride_omega
     have hbit : bit < p.b := Nat.mod_lt _ hb
     have hsucc := FourRussians.rank1_succ_of_testBit p.b ⟨x0, hx0_pow⟩ hbit
     have hfin : (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
@@ -1051,7 +979,7 @@ private theorem initPopSel_afterCnt_ft {p : FRTablesParams} {s₀ t : Memory.Sta
       4 (p.popRegion ∪ p.selRegion) (popSelInv p s₀ hv (k + 1)) := by
   subst cnt1
   have ha := valid_arith hv
-  have hx0 : k / p.b < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : k / p.b < p.powB := by stride_omega
   have hpost := initPopSel_step_post hv hk htfr htwf hpop hsel
   by_cases hbm : k % p.b + 1 = p.b
   · simp only [hbm, ↓reduceIte]
@@ -1085,7 +1013,7 @@ private theorem initPopSel_step_iter_ft {p : FRTablesParams} {s₀ : Memory.Stat
   subst s1
   set x0 := k / p.b
   set bit := k % p.b
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : x0 < p.powB := by stride_omega
   have hbit : bit < p.b := Nat.mod_lt _ hb
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
   have hfin : (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
@@ -1146,7 +1074,7 @@ private theorem initPopSel_framedTriple (p : FRTablesParams) (s₀ : Memory.Stat
   refine ⟨htfr, htwf, hpop, fun x hx k hk => ?_⟩
   have hfull : (⟨seenBits p.b x (p.powB * p.b), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ :
       Fin (p.b + 1)) = ⟨p.b, Nat.lt_succ_self _⟩ :=
-    Fin.ext (seenBits_full (Nat.succ_mul x p.b ▸ Nat.mul_le_mul_right _ hx))
+    Fin.ext (seenBits_full (by stride_omega))
   have hrk_eq : FourRussians.rank1 p.b ⟨x, hv.powB_eq ▸ hx⟩
       ⟨seenBits p.b x (p.powB * p.b), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ =
       popcountEntry p.b x := by
@@ -1329,10 +1257,7 @@ private theorem initFindKick_done {p : FRTablesParams} {t : Memory.State}
   intro word hwd bS hbS thr hthr
   rw [hkick _ (idx_mul_add_lt (idx_mul_add_lt hwd hbS) hthr)]
   have hm1 : ∀ x y, y < p.b → (x * p.b + y) / p.b = x ∧ (x * p.b + y) % p.b = y :=
-    fun x y hy => ⟨by
-      rw [Nat.mul_comm _ p.b, Nat.mul_add_div hb, Nat.div_eq_of_lt hy, Nat.add_zero],
-      by
-        rw [Nat.mul_comm _ p.b, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt hy]⟩
+    fun x y hy => ⟨by stride_omega, by stride_omega⟩
   rw [(hm1 (word * p.b + bS) thr hthr).1, (hm1 (word * p.b + bS) thr hthr).2,
     (hm1 word bS hbS).1, (hm1 word bS hbS).2]
 
@@ -1463,22 +1388,9 @@ theorem realizesBounded_initFRTablesGen :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, _, _, hpB, hpK⟩ := valid_arith hv
-    have hfr : Fits d.w s.frontier := hmem.frontier_fits
-    have hfr_lt : s.frontier < 2 ^ d.w := hfr
-    have hpB_w : d.powB < 2 ^ d.w := (Nat.le_mul_of_pos_right _ hb).trans_lt hpB
-    have hpK3_w : d.powBHalf * d.b * d.b < 2 ^ d.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK
-    have hpK2_w : d.powBHalf * d.b < 2 ^ d.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK3_w
-    have hpBh_w : d.powBHalf < 2 ^ d.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK2_w
-    have hbw_lt : d.b < 2 ^ d.w :=
-      (@Nat.lt_two_pow_self d.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    try dsimp only [Fits])
+    have := hv.four_b_lt_w)
   all_goals first
-    | omega
+    | fits
     | exact (fillSelect_framedTriple d s hmem hv).1
     | (have h1 := fillSelect_framedTriple d s hmem hv
        have h2 := initPopSel_framedTriple d _ h1.2.post.2.1 (h1.2.post.1 ▸ hv) h1.2.post.2.2
@@ -1716,10 +1628,9 @@ theorem realizesBounded_nibbleSizeGen :
       rw [h1b, hv.powB_eq]
       exact Nat.and_two_pow_sub_one_lt _ _
     have hm_w : ∀ x, x &&& (1 <<< p.b - 1) < 2 ^ p.w := fun x =>
-      (hm_b x).trans (hv.powB_eq ▸ h2b_w)
-    try unfold Fits)
+      (hm_b x).trans (hv.powB_eq ▸ h2b_w))
   all_goals first
-    | omega
+    | fits
     | (have hlt : 3 * p.b + p.b < 2 ^ p.w :=
          (by omega : 3 * p.b + p.b ≤ 4 * p.b).trans_lt
            (h4bw.trans (@Nat.lt_two_pow_self p.w))
@@ -1787,20 +1698,10 @@ private theorem limb_log_eq {b v d k : ℕ} (hv0 : 0 < v) (hd : 0 < d)
   have hlt1 : v < (d + 1) * 2 ^ (k * b) := by
     rw [hpow]
     exact (Nat.div_lt_iff_lt_mul hBpow).mp (by omega)
-  have h1 := Nat.pow_log_le_self 2 hd.ne'
-  have h2 := Nat.lt_pow_succ_log_self Nat.one_lt_two d
-  have hlo : 2 ^ (k * b + Nat.log 2 d) ≤ v := by
-    rw [Nat.pow_add]
-    exact (Nat.mul_le_mul_left _ h1).trans (by
-      rw [mul_comm]
-      exact hdiv)
-  have hhi : v < 2 ^ (k * b + Nat.log 2 d + 1) := by
-    rw [Nat.pow_succ, Nat.pow_add]
-    calc v < (d + 1) * 2 ^ (k * b) := hlt1
-      _ ≤ (2 ^ (Nat.log 2 d + 1)) * 2 ^ (k * b) := Nat.mul_le_mul_right _ h2
-      _ = 2 ^ (k * b) * 2 ^ Nat.log 2 d * 2 := by
-          rw [Nat.pow_succ]
-          ring
+  have h1 : d + 1 ≤ 2 ^ (Nat.log 2 d + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two d
+  have hlo : 2 ^ (k * b + Nat.log 2 d) ≤ v :=
+    (by nat_log : 2 ^ (k * b + Nat.log 2 d) ≤ d * 2 ^ (k * b)).trans hdiv
+  have hhi : v < 2 ^ (k * b + Nat.log 2 d + 1) := hlt1.trans_le (by nat_log)
   exact le_antisymm (Nat.le_log_of_pow_le Nat.one_lt_two hlo)
     (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow hv0.ne' hhi))
 

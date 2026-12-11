@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Fibonacci Heap: Shared Primitives, Initialization, Queries, and Insertion
@@ -51,10 +53,8 @@ open Cslib.DataStructure.PriorityQueue.FibonacciHeap (AddsRoot newNode)
 
 theorem owns_arr_addr {n base k idx : ℕ} (hk : k < 8) (hidx : idx < n) :
     base ≤ base + k * n + idx ∧ base + k * n + idx < base + space n := by
-  have hkn : (k + 1) * n ≤ 8 * n := Nat.mul_le_mul_right n hk
-  rw [Nat.add_mul, Nat.one_mul] at hkn
   unfold space
-  omega
+  stride_omega
 
 theorem owns_cons_addr {n base d : ℕ} (hd : d ≤ n) :
     base ≤ base + 8 * n + d ∧ base + 8 * n + d < base + space n := by
@@ -79,7 +79,7 @@ theorem prioLTFlag_exec {n base w : ℕ} {x : Data rFib} (hbr : BaseRegs n base 
     let bval := if ltProp then 1 else 0
     ExecWithin w (prioLTFlag uReg kuReg vReg kvReg flagReg) x (x.set flagReg bval) 6 := by
   intro ltProp bval
-  wram_exec [prioLTFlag, hbr.regs_zeroP, hbr.regs_oneP]
+  wram_exec * [prioLTFlag]
   all_goals
     congr 1
     dsimp only [bval, ltProp]
@@ -117,8 +117,7 @@ theorem insertIntoNonEmptyList_exec {n base w : ℕ} {x : Data rFib}
   have hu_lt := u.isLt
   have hr_lt := r.isLt
   have hr_mem : x.mem (base + 4 * n + h.val) = r.val := hr
-  wram_exec [insertIntoNonEmptyList,
-    hfit, hbr.regs_leftBase, hbr.regs_rightBase, hh_val, hu_val, hr_mem]
+  wram_exec * [insertIntoNonEmptyList, hfit]
   refine ⟨by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr],
     Modifies.block_iff.2 fun a ha => by have := out_of_footprint n base ha; wram_simp, ?_⟩
   wram_simp [ofData_write_right, ofData_write_left, ofData_set_scratch]
@@ -163,9 +162,7 @@ theorem addRootAndUpdateMin_exec {n base w : ℕ} {x : Data rFib}
   · -- Empty root list (`minRoot = 0`)
     have hmin_x : x.regs minRootReg = 0 := hmin0
     have hnr_x : x.regs numRootsReg = st.numRoots := rfl
-    wram_exec [addRootAndUpdateMin,
-      hfit, hbr.regs_leftBase, hbr.regs_rightBase, hbr.regs_zeroP, hbr.regs_oneP,
-      hu_val, hmin_x, hnr_x]
+    wram_exec * [addRootAndUpdateMin, hfit]
     refine ⟨by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr],
       Modifies.block_iff.2 fun a ha => by have := out_of_footprint n base ha; wram_simp,
       Or.inl ⟨hmin0, ?_⟩⟩
@@ -175,39 +172,37 @@ theorem addRootAndUpdateMin_exec {n base w : ℕ} {x : Data rFib}
     have hm_lt := m.isLt
     have hmin_x : x.regs minRootReg = m.val + 1 := hmin_m
     obtain ⟨r, hr_eq, -⟩ := hcirc.right_head
-    wram_exec [addRootAndUpdateMin, hfit, hbr.regs_zeroP, hbr.regs_oneP, hmin_x]
-    obtain ⟨x2, he_ins, hbr2, hmod2, hst2⟩ :=
-      insertIntoNonEmptyList_exec (x := x.set s1 m.val) (hReg := s1) (uReg := uReg) (h := m)
-        (u := u) (r := r) (hb.set (hfit _ (by omega))) (hbr.set_non_base (by decide) _)
+    wram_exec * [addRootAndUpdateMin, hfit]
+    wram_call (insertIntoNonEmptyList_exec (x := x.set s1 m.val) (hReg := s1) (uReg := uReg)
+        (h := m) (u := u) (r := r) (hb.set (hfit _ (by omega))) (hbr.set_non_base (by decide) _)
         (by decide) (by decide) hu0 hu2 (by wram_simp) (by wram_simp [hu_val])
-        (by rw [ofData_set_scratch _ (by decide : 17 ≤ s1.val)]; exact hr_eq)
+        (by rw [ofData_set_scratch _ (by decide : 17 ≤ s1.val)]; exact hr_eq))
+      framed with v2 m2 ⟨hbr2, hmod2, hst2⟩
     rw [ofData_set_scratch _ (by decide : 17 ≤ s1.val)] at hst2
-    refine WP.of_execWithin he_ins ?_
+    set x2 := (x.set s1 m.val).havoc (insertIntoNonEmptyList s1 uReg) v2 m2
     have hx2_u : x2.regs uReg = u.val := by
-      rw [he_ins.regs_eq (insertIntoNonEmptyList_preserves hu0 hu2)]
+      rw [Data.havoc_regs_of_preserves (insertIntoNonEmptyList_preserves hu0 hu2)]
       wram_simp [hu_val]
     have hx2_s1 : x2.regs s1 = m.val := by
-      rw [he_ins.regs_eq (insertIntoNonEmptyList_preserves (by decide) (by decide))]
+      rw [Data.havoc_regs_of_preserves (insertIntoNonEmptyList_preserves (by decide) (by decide))]
       wram_simp
     have hku_mem : x2.mem (base + u.val) = st.key u := congrFun (congrArg RawState.key hst2) u
     have hkm_mem : x2.mem (base + m.val) = st.key m := congrFun (congrArg RawState.key hst2) m
-    wram_exec [hfit, hbr2.regs_baseReg, hx2_u, hx2_s1, hku_mem, hkm_mem]
+    wram_exec * [hfit]
     refine WP.name fun x4 hx4 => ?_
-    have hbr4 : BaseRegs n base x4 := by
-      subst hx4
-      wram_simp [BaseRegs.set_iff, hbr2]
+    have hbr4 : BaseRegs n base x4 := by wram_simp [hx4, BaseRegs.set_iff, hbr2]
     have hflag : (x4.regs s3 < x4.regs s4 ∨ x4.regs s3 = x4.regs s4 ∧ x4.regs uReg < x4.regs s1) ↔
         IndexedMinPQ.PrioLT (u, st.key u) (m, st.key m) := by
-      subst hx4
-      wram_simp [hx2_u, hx2_s1]
+      wram_simp [hx4, hx2_u, hx2_s1]
       rfl
-    refine WP.of_execWithin (prioLTFlag_exec (w := w) hbr4 uReg s3 s1 s4 s5) ?_
+    wram_call (show ExecWithin _ _ _ _ _ from prioLTFlag_exec (w := w) hbr4 uReg s3 s1 s4 s5)
     simp only [hflag]
     subst hx4
     have hx2_nr : x2.regs numRootsReg = st.numRoots := congrArg RawState.numRoots hst2
     by_cases hlt : IndexedMinPQ.PrioLT (u, st.key u) (m, st.key m) <;>
-      · wram_exec [hfit, hbr2.regs_zeroP, hbr2.regs_oneP, hx2_u, hx2_nr, hlt]
-        refine ⟨by wram_simp [BaseRegs.set_iff, hbr2], hmod2, Or.inr ⟨m, r, hmin_m, hr_eq, ?_⟩⟩
+      · wram_exec * [hfit, hlt]
+        refine ⟨by wram_simp [BaseRegs.set_iff, hbr2], by simpa [x2, Data.havoc_mem] using hmod2,
+          Or.inr ⟨m, r, hmin_m, hr_eq, ?_⟩⟩
         wram_simp [ofData_set_numRoots, ofData_set_minRoot, ofData_set_scratch, hst2, ← hst_def,
           hlt, ← hmin_m]
 
@@ -227,10 +222,8 @@ theorem allocSpan_exec {n w base : ℕ} (hS : Fits w (base + space n)) {x : Data
       x₁.regs baseReg = base ∧ x₁.regs frontierReg = base + space n ∧
       (∀ j : Fin 1, x₁.regs (![nReg] j) = ![n] j) := by
   have hn : x.regs nReg = n := hpar 0
-  have hfit (v : ℕ) (hv : v ≤ base + (9 * n + 1)) : Fits w v := by
-    unfold space at hS
-    exact hS.of_le hv
-  wram_exec [allocSpan, hfit, hfr, hn]
+  unfold space at hS
+  wram_exec * [allocSpan, hfr, hn]
   refine ⟨rfl, by wram_simp, by wram_simp [space]; omega, fun j => ?_⟩
   fin_cases j
   wram_simp
@@ -246,12 +239,10 @@ theorem initSetup_exec {n K_max w base : ℕ} {x₁ : Data rFib}
       Modifies (Block.mk base (space n)).footprint x₁.mem y.mem := by
   have hn : x₁.regs nReg = n := hpar₁ 0
   have hS : Fits w (base + space n) := hfr₁ ▸ hx₁.1 frontierReg
-  have hfit (v : ℕ) (hv : v ≤ base + (9 * n + 1)) : Fits w v := by
-    unfold space at hS
-    exact hS.of_le hv
+  unfold space at hS
   unfold initSetup
   refine WP.exists_execWithin (WP.bounded hx₁ ?_)
-  wram_exec [hfit, hb₁, hn]
+  wram_exec * [hb₁, hn]
   intro hby
   refine ⟨by omega, by wram_simp [hfr₁], ⟨hby, ?_, ?_⟩, by wram_simp [potential]; omega,
     Modifies.refl _ _⟩
@@ -280,7 +271,7 @@ theorem isEmptyCode_exec {n K_max w base : ℕ} {s : IndexedMinPQ.State n} {x : 
   change WP w isEmptyCode x fun y t => _
   unfold isEmptyCode
   refine WP.bounded hb ?_
-  wram_exec [hbr.regs_zeroP, hbr.regs_oneP]
+  wram_exec * []
   · intro hby
     obtain ⟨hdom, _⟩ := hraw.findMin_eq_none hc
     refine ⟨by wram_simp [PQCode.decode, code, hdom]; rfl,
@@ -329,7 +320,7 @@ theorem getKeyCode_exec {n K_max w base : ℕ} {s : IndexedMinPQ.State n} {x : D
       have := (hin_spec v).1.mp hne
       simp only [hsv, Option.isSome_none, Bool.false_eq_true] at this
     have hin_mem : x.mem (base + 7 * n + v.val) = 0 := hin0
-    wram_exec [hfit, hbr.regs_inBase, hbr.regs_zeroP, hv_reg, hin_mem]
+    wram_exec * [hfit]
     intro hby
     refine ⟨by wram_simp [PQCode.decode, code],
       ⟨hby, by wram_simp [BaseRegs.set_iff, hbr], by wram_simp [ofData_set_scratch]; exact hraw'⟩,
@@ -339,8 +330,7 @@ theorem getKeyCode_exec {n K_max w base : ℕ} {s : IndexedMinPQ.State n} {x : D
       (hin_spec v).1.mpr (by simp only [hsv, Option.isSome_some])
     have hin_mem : x.mem (base + 7 * n + v.val) = st.inHeap v := rfl
     have hkv_mem : x.mem (base + v.val) = kv := (hkey_spec v kv hsv).1
-    wram_exec [hfit, hbr.regs_inBase, hbr.regs_baseReg, hbr.regs_zeroP, hv_reg,
-      hin_mem, hin_ne, hkv_mem]
+    wram_exec * [hfit, hin_ne]
     intro hby
     refine ⟨by wram_simp [PQCode.decode, code, hin_ne],
       ⟨hby, by wram_simp [BaseRegs.set_iff, hbr], by wram_simp [ofData_set_scratch]; exact hraw'⟩,
@@ -365,8 +355,7 @@ theorem insertCode_exec {n K_max w base : ℕ} {s : IndexedMinPQ.State n} {x : D
   change WP w insertCode x fun y t => _
   unfold insertCode
   refine WP.bounded hb ?_
-  wram_exec [hfit, hbr.regs_baseReg, hbr.regs_parBase, hbr.regs_childBase, hbr.regs_degBase,
-    hbr.regs_markBase, hbr.regs_inBase, hbr.regs_zeroP, hbr.regs_oneP, hv_reg, hk_reg]
+  wram_exec * [hfit]
   refine WP.name fun x6 hx6 => ?_
   have hb6 : x6.Bounded w := by
     subst hx6; subst hk_reg
@@ -391,7 +380,7 @@ theorem insertCode_exec {n K_max w base : ℕ} {s : IndexedMinPQ.State n} {x : D
   refine WP.of_execWithin he_add ?_
   have hx7_sz : x7.regs szReg = st.sz := congrArg RawState.sz hst7
   have := hcnt.2
-  wram_exec [hfit, hbr7.regs_oneP, hx7_sz]
+  wram_exec * [hfit]
   intro hby
   refine ⟨⟨hby, hbr7.set_non_base (by decide) _, ?_⟩, modifies_block_trans hmod16 hmod7, ?_⟩
   · have hsty : RawState.ofData n base (x7.set szReg (st.sz + 1)) =

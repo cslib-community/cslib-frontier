@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Measure.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Supermartingales, Ville's Inequality, and Polynomial-Time Exactification
@@ -376,33 +376,13 @@ private theorem exactify_unclamped_error {d : List Bool → ℝ} {dhat : ℕ × 
   have hcast (f : ℕ → ℕ) : (((List.range w.length).map f).sum : ℝ) =
       ∑ i ∈ Finset.range w.length, (f i : ℝ) := by
     rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range, Nat.cast_sum]
-  have hpos : (posPart : ℝ) / 2 ^ (s + 1) = (dhat (s, w) : ℝ) / 2 ^ s +
-      ∑ i ∈ Finset.range w.length, (dhat (s, w.take i) : ℝ) / 2 ^ s := by
-    simp only [posPart, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_add, hcast, pow_succ,
-      mul_comm ((2 : ℝ) ^ s) 2, mul_div_mul_left _ _ (two_ne_zero' ℝ), add_div, Finset.sum_div]
-  have hneg : (negPart : ℝ) / 2 ^ (s + 1) = ∑ i ∈ Finset.range w.length,
-      ((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s +
-        (dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s) / 2 := by
-    simp only [negPart, hcast, Nat.cast_add, Finset.sum_div, pow_succ]
-    exact Finset.sum_congr rfl fun _ _ => by ring
   have hdiff : ((posPart : ℝ) / 2 ^ (s + 1) - (negPart : ℝ) / 2 ^ (s + 1)) - exactify d w =
       ((dhat (s, w) : ℝ) / 2 ^ s - d w) + ∑ i ∈ Finset.range w.length,
         (((dhat (s, w.take i) : ℝ) / 2 ^ s - d (w.take i)) -
           (((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s - d (w.take i ++ [false])) +
             ((dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s - d (w.take i ++ [true]))) / 2) := by
-    rw [hpos, hneg, exactify]
-    have hsub : (∑ i ∈ Finset.range w.length, (dhat (s, w.take i) : ℝ) / 2 ^ s) -
-        (∑ i ∈ Finset.range w.length, ((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s +
-          (dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s) / 2) -
-        (∑ i ∈ Finset.range w.length,
-          (d (w.take i) - (d (w.take i ++ [false]) + d (w.take i ++ [true])) / 2)) =
-        ∑ i ∈ Finset.range w.length,
-          (((dhat (s, w.take i) : ℝ) / 2 ^ s - d (w.take i)) -
-            (((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s - d (w.take i ++ [false])) +
-              ((dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s - d (w.take i ++ [true]))) / 2) := by
-      rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    linarith
+    sum_ring [posPart, negPart, exactify, hcast, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_add,
+      pow_succ, div_eq_mul_inv, mul_inv]
   have hterm : ∀ i ∈ Finset.range w.length,
       |((dhat (s, w.take i) : ℝ) / 2 ^ s - d (w.take i)) -
         (((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s - d (w.take i ++ [false])) +
@@ -481,26 +461,24 @@ private theorem exactifyApprox_error {d : List Bool → ℝ} {dhat : ℕ × List
 private theorem computableInPolyTime_exactifyApprox {dhat : ℕ × List Bool → ℕ}
     (hdhat : ComputableInPolyTime dhat (encProd encUnary encBits) encNat) :
     ComputableInPolyTime (exactifyApprox dhat) (encProd encUnary encBits) encNat := by
-  open ComputableInPolyTime in
-  have hfst := fst encUnary encBits
-  have hsnd := snd encUnary encBits
-  have hlen := length_bits.comp hsnd
-  have hs := unary_add.comp ((unary_add.comp (hfst.prod hlen)).prod (const 3))
-  have hrange := range.comp hlen
-  have hpar_s := hs.comp (fst (encProd encUnary encBits) encUnary)
-  have hpar_take := bitsTakeWithInput
-    (hsnd.comp (fst (encProd encUnary encBits) encUnary))
-    (snd (encProd encUnary encBits) encUnary)
-  have hpos_list := mapWith (hdhat.comp (hpar_s.prod hpar_take)) id' hrange
-  have hpos := binary_mul' (const 2)
-    (binary_add' (hdhat.comp (hs.prod hsnd)) (binary_sum.comp hpos_list))
-  have hneg_elem := binary_add'
-    (hdhat.comp (hpar_s.prod (bitsAppend hpar_take (const [false]))))
-    (hdhat.comp (hpar_s.prod (bitsAppend hpar_take (const [true]))))
-  have hneg := binary_sum.comp (mapWith hneg_elem id' hrange)
-  have hpow := binary_two_pow.comp (unary_add.comp (hlen.prod (const 3)))
-  have hshift := unary_to_binary.comp (unary_add.comp (hlen.prod (const 4)))
-  exact binary_shiftRight' (binary_add' (binary_sub' hpos hneg) hpow) hshift
+  have hpos : ComputableInPolyTime (fun p : ℕ × List Bool =>
+      ((List.range p.2.length).map fun i => dhat (p.1 + p.2.length + 3, p.2.take i)).sum)
+      (encProd encUnary encBits) encNat :=
+    ComputableInPolyTime.binary_sum.comp (by polytime)
+  have hneg : ComputableInPolyTime (fun p : ℕ × List Bool =>
+      ((List.range p.2.length).map fun i =>
+        dhat (p.1 + p.2.length + 3, p.2.take i ++ [false]) +
+        dhat (p.1 + p.2.length + 3, p.2.take i ++ [true])).sum)
+      (encProd encUnary encBits) encNat :=
+    ComputableInPolyTime.binary_sum.comp (by polytime)
+  exact ComputableInPolyTime.binary_shiftRight'
+    (ComputableInPolyTime.binary_add'
+      (ComputableInPolyTime.binary_sub'
+        (ComputableInPolyTime.binary_mul' (.const 2)
+          (ComputableInPolyTime.binary_add' (by polytime) hpos))
+        hneg)
+      (by polytime))
+    (by polytime)
 
 /-- **Polynomial-time exactification of p-supermartingales** [Lutz1992][Lutz1997]: for every
 p-supermartingale `d`, its exactification `exactify d` is an exact p-martingale dominating `d`
@@ -553,11 +531,7 @@ theorem isPMartingale_biasedMartingale : IsPMartingale biasedMartingale where
   isMartingale := isMartingale_biasedMartingale
   exists_approx := by
     refine ⟨fun p => 3 ^ p.2.count false * 2 ^ p.1 / 2 ^ p.2.length, ?_, fun r w => ?_⟩
-    · open ComputableInPolyTime in
-      have hcnt := countWithInput (bitsToList.comp (snd encUnary encBits)) (const false)
-      exact binary_div'
-        (binary_mul' (binary_pow' (const 3) hcnt) (binary_two_pow.comp (fst encUnary encBits)))
-        (binary_two_pow.comp (length_bits.comp (snd encUnary encBits)))
+    · polytime
     · set q : ℕ := 3 ^ w.count false * 2 ^ r / 2 ^ w.length
       have hP : (0 : ℝ) < 2 ^ r := by positivity
       have hL : (0 : ℝ) < 2 ^ w.length := by positivity

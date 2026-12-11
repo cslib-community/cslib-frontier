@@ -1,19 +1,22 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Erik Demaine, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner
 -/
 
 module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.WordRAM.Time
 import CslibFrontier.Computability.GenericRAM.Native.Certificate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-! Ordinary-import regression tests for polynomial resource-growth automation. -/
 
@@ -384,3 +387,50 @@ example {α : Type*} {size f : α → ℕ} (_hf : ∀ a, f a ≤ size a) : True 
   fail_if_success have : PolyBounded size (fun a => 2 ^ Nat.log2 (size a)) := by growth_poly
   fail_if_success have : PolyBounded size (fun a => 2 ^ f a) := by growth_poly
   trivial
+
+namespace CslibFrontierTests.PolyBoundedVariableBase
+
+/-- On `ℕ`, polynomial boundedness is a bound by a fixed power of `n + 2`. -/
+example (f : ℕ → ℕ) : Cslib.PolynomiallyBounded f ↔ ∃ k, ∀ n, f n ≤ (n + 2) ^ k := by
+  constructor
+  · intro hf
+    exact ((PolyBounded.of_polynomiallyBounded id hf).grow fun n => Nat.le_add_right n 2)
+      |>.exists_le_pow fun n => Nat.le_add_left 2 n
+  · rintro ⟨k, hk⟩
+    exact ((PolyBounded.of_le_pow (size := (· + 2)) k hk).comp
+      (PolyBounded.self.add (PolyBounded.const 2))).polynomiallyBounded
+
+/-- `growth_poly` rounds a polynomially bounded function up to a power of two. -/
+example {α : Type*} {size u : α → ℕ} (hu : PolyBounded size u) :
+    PolyBounded size fun a => 2 ^ Nat.clog 2 (u a + size a) * size a := by
+  growth_poly
+
+end CslibFrontierTests.PolyBoundedVariableBase
+
+namespace CslibFrontierTests.PolynomialBound
+
+open Cslib
+
+variable {f g size growth : ℕ → ℕ}
+
+example : PolynomiallyBounded (fun n => 3 * n ^ 2 + 7) := by fun_prop
+example (hf : PolynomiallyBounded f) : PolynomiallyBounded (fun n => 2 * f n ^ 3 + n - 5) := by
+  fun_prop
+example (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
+    PolynomiallyBounded (fun n => f (g n) + g (f n + 1)) := by
+  fun_prop
+example (c₀ d₀ c₁ d₁ : ℕ) :
+    PolynomiallyBounded (fun n =>
+      c₀ * (n + 1) ^ d₀ + (c₀ * (n + 1) ^ d₀ + 4 + c₁ * (c₀ * (n + 1) ^ d₀ + 1) ^ d₁)) := by
+  fun_prop
+example (hsize : PolynomiallyBounded size) (hgrowth : PolynomiallyBounded growth) :
+    PolynomiallyBounded (fun n => 2 * n + size n * growth n + 1) := by
+  fun_prop
+example (hf : PolynomiallyBounded f) :
+    PolynomiallyBounded (fun n => max (f n / 2) (Nat.log 2 (f n)) % (n + 1)) := by
+  fun_prop
+example (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
+    PolynomiallyBounded (fun n => if n % 2 = 0 then f n else g n) := by
+  fun_prop
+
+end CslibFrontierTests.PolynomialBound

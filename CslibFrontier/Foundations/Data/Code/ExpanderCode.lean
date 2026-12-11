@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.LinearAlgebra.Matrix.ToLin
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Expander codes: rate and distance
@@ -202,8 +203,7 @@ theorem lt_hammingDist {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c) (hE : IsV
   by_contra! hk
   have h := hE.le_card_uniqueNeighbors hG hk
   rw [uniqueNeighbors_eq_empty hx hw, card_empty, Nat.cast_zero] at h
-  have hpos : (0 : ℝ) < #({i | x i ≠ w i} : Finset ι) := by exact_mod_cast hammingDist_pos.2 hxw
-  linarith [mul_pos (by linarith : 0 < 2 * α - c) hpos]
+  cast_nlinarith [show 0 < #({i | x i ≠ w i} : Finset ι) from hammingDist_pos.2 hxw]
 
 /-- The minimum distance of the expander code exceeds `k`. -/
 theorem lt_minDist {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c) (hE : IsVertexExpander G k α)
@@ -235,11 +235,8 @@ theorem two_mul_mul_le_hammingDist {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G 
   have h2 : #(uniqueNeighbors G T) ≤ c * (#E - k) :=
     (card_le_card hsub).trans ((card_neighbors_le hG _).trans
       (by rw [card_sdiff_of_subset hTE, hT]))
-  have hsub_cast : ((#E - k : ℕ) : ℝ) = #E - k := by push_cast [hEk]; ring
-  have h3 : (#(uniqueNeighbors G T) : ℝ) ≤ c * (#E - k) := by
-    rw [← hsub_cast]
-    exact_mod_cast h2
   change 2 * α * k ≤ c * (#E : ℝ)
-  nlinarith
+  cast_nlinarith [show #(uniqueNeighbors G T) + c * k ≤ c * #E from
+    (Nat.add_le_add_right h2 (c * k)).trans_eq (by rw [← mul_add, Nat.sub_add_cancel hEk])]
 
 end Cslib.BitString.ExpanderCode

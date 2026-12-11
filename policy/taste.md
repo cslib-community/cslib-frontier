@@ -39,8 +39,10 @@ A transcribed algorithm or new construction comes with the property that shows t
 means something: a signer's signatures verify; padding is block-aligned; no revealed tree node is
 an ancestor of the hidden leaf; a simulator's output is close to the real view. A faithful
 transcription with no such theorem is unvalidated, however careful its source mapping. Where the
-model has subtle boundaries, pair that theorem with a checked boundary witness in the test file
-([New statements and definitions](statements.md#new-statements-and-definitions)), never under
+model has subtle boundaries, pair that theorem with a checked boundary witness via a library
+instance/theorem, an inline `private example`, or an entry in an existing subsystem test file
+([What belongs in CslibFrontierTests](build-and-files.md#what-belongs-in-cslibfrontiertests),
+[New statements and definitions](statements.md#new-statements-and-definitions)), never under
 "Main results".
 
 ## One name per fact
@@ -85,6 +87,10 @@ CPA formalism bridged to the first, a new first-success construction beside two 
 leaves the reader to work out which is authoritative. Bridging lemmas between parallel notions
 are a sign that one of them should go ([Faithful headlines](../AGENTS.md#faithful-headlines),
 rule 4).
+
+Do not fork an existing Mathlib, CSLib, or library API solely to avoid a transitive import or
+satisfy a local `assert_not_exists` guard: parameterize or generalize the shared definition (or
+factor out the heavier import) instead of maintaining a parallel copy.
 
 ## Hypotheses are checked one at a time
 

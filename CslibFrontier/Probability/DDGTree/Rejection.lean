@@ -16,10 +16,11 @@ public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
 
 /-!
@@ -435,15 +436,13 @@ private theorem singleLaw_finCutoffSpec_some {n k : ℕ} (hnk : n ≤ 2 ^ k) (i 
     (finCutoffSpec n k).singleLaw (some i) = ((2 ^ k : ℕ) : ℝ≥0∞)⁻¹ := by
   let f : ℕ → Option (Fin n) := Fin.ofNat? n
   change ((BitString.uniformList k).map (f ∘ BitString.binaryValue)) (some i) = _
-  rw [← PMF.map_comp, BitString.uniformList_binaryValue, PMF.map_comp, PMF.map_apply,
-    tsum_fintype, Finset.sum_eq_single ⟨i.val, i.isLt.trans_le hnk⟩]
-  · simp [f, i.isLt, PMF.uniformOfFintype_apply]
-  · intro j _ hj
-    refine ite_eq_right fun heq => hj (Fin.ext ?_)
+  rw [← PMF.map_comp, BitString.uniformList_binaryValue, PMF.map_comp,
+    PMF.map_apply_eq_of_unique _ (a₀ := ⟨i.val, i.isLt.trans_le hnk⟩) (by simp [f, i.isLt])]
+  · simp [PMF.uniformOfFintype_apply]
+  · intro j _ heq
     simp only [Function.comp_apply, f, Fin.ofNat?] at heq
     split_ifs at heq
-    exact (congrArg Fin.val (Option.some.inj heq)).symm
-  · simp
+    exact Fin.ext (by simpa using congrArg Fin.val (Option.some.inj heq))
 
 private theorem acceptProb_finCutoffSpec {n k : ℕ} (hnk : n ≤ 2 ^ k) :
     (finCutoffSpec n k).acceptProb = (n : ℝ≥0∞) / ((2 ^ k : ℕ) : ℝ≥0∞) := by
@@ -481,15 +480,9 @@ theorem singleLaw_uniformFinRejectionSpec_some (n : ℕ) [NeZero n] (i : Fin n) 
   singleLaw_finCutoffSpec_eq_mul (Nat.le_pow_clog Nat.one_lt_two n) i
 
 theorem one_half_le_acceptProb_uniformFinRejectionSpec (n : ℕ) [NeZero n] :
-    (1 / 2 : ℝ≥0∞) ≤ (uniformFinRejectionSpec n).acceptProb := by
-  refine one_half_le_acceptProb_finCutoffSpec (Nat.le_pow_clog Nat.one_lt_two n) ?_
-  rcases le_or_gt n 1 with hn1 | hn1
-  · obtain rfl : n = 1 := le_antisymm hn1 (NeZero.pos n)
-    simp
-  · exact (Nat.pow_le_pow_right (by decide) ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-      (by have := Nat.lt_pow_succ_log_self Nat.one_lt_two (n - 1); omega))).trans
-      ((pow_succ' 2 _).le.trans (Nat.mul_le_mul_left 2
-        ((Nat.pow_log_le_self 2 (by omega)).trans (Nat.sub_le n 1))))
+    (1 / 2 : ℝ≥0∞) ≤ (uniformFinRejectionSpec n).acceptProb :=
+  one_half_le_acceptProb_finCutoffSpec (Nat.le_pow_clog Nat.one_lt_two n)
+    (by have := NeZero.pos n; nat_log)
 
 /-- After `t` trials of `uniformFinRejectionSpec n` (`n ≥ 1`), rejection probability is at most
 `(1 / 2) ^ t`. -/
@@ -596,19 +589,17 @@ private theorem singleLaw_subsetDyadicSpec_some {α : Type*} [DecidableEq α] {m
   let g : ℕ → Option α := fun v =>
     if h : v < m then (if enum ⟨v, h⟩ ∈ S then some (enum ⟨v, h⟩) else none) else none
   change ((BitString.uniformList (Nat.log 2 m + 1)).map (g ∘ BitString.binaryValue)) (some a) = _
-  rw [← PMF.map_comp, BitString.uniformList_binaryValue, PMF.map_comp, PMF.map_apply,
-    tsum_fintype]
+  rw [← PMF.map_comp, BitString.uniformList_binaryValue, PMF.map_comp]
   split_ifs with haS
   · obtain ⟨i, rfl⟩ := hcov a haS
-    rw [Finset.sum_eq_single ⟨i.val, i.isLt.trans_le hmk⟩]
-    · simp [g, i.isLt, haS, PMF.uniformOfFintype_apply, dyadicSize]
-    · intro j _ hj
-      refine ite_eq_right fun heq => hj (Fin.ext ?_)
+    rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨i.val, i.isLt.trans_le hmk⟩)
+      (by simp [g, i.isLt, haS])]
+    · simp [PMF.uniformOfFintype_apply, dyadicSize]
+    · intro j _ heq
       simp only [Function.comp_apply, g] at heq
       split_ifs at heq with hlt hmS
-      exact (congrArg Fin.val (hinj (Option.some.inj heq))).symm
-    · simp
-  · refine Finset.sum_eq_zero fun j _ => ite_eq_right fun heq => ?_
+      exact Fin.ext (by simpa using congrArg Fin.val (hinj (Option.some.inj heq)))
+  · refine PMF.map_apply_eq_zero_of_forall_ne _ fun j _ heq => ?_
     simp only [Function.comp_apply, g] at heq
     split_ifs at heq with hlt hmS
     exact haS (Option.some.inj heq ▸ hmS)

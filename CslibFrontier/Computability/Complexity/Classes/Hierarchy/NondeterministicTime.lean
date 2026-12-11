@@ -137,8 +137,7 @@ theorem lazyDiagonal_notMem_NTIME (d : ℕ) :
     (fun c => (exists_le_certLen_clock d c 0).imp fun _ h m hm => (h m hm).1)
     (fun c₂ => (exists_le_certLen_clock d 0 c₂).imp fun _ h y v hy hv => by
       have := (h y.length hy).2
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, hv]
-      omega)
+      enc_len [hv])
     fun P => (Nat.le_self_pow (by omega) (P + 1)).trans_lt Nat.lt_two_pow_self
 
 /-! ### The lazy diagonal is in nondeterministic polynomial time -/
@@ -230,10 +229,9 @@ private theorem exists_computableInO_verifier (d : ℕ) :
     obtain ⟨hc, hs, _⟩ := hfacts p
     have hz := Nat.le_self_pow two_ne_zero
       ((2 * (undelimit p.1).length + 1 + 1) ^ (d + 3) + 1)
-    simp only [Function.comp_apply, length_delimit]
     have he : (4 + 2 * (G + 4) ^ 2) * (cheap d p + 1) =
         4 * cheap d p + 2 * ((G + 4) ^ 2 * cheap d p) + (4 + 2 * (G + 4) ^ 2) := by ring
-    omega
+    enc_len [Function.comp_apply] at hc ⊢
   obtain ⟨S₀, S₁, S₂, hc₀, hc₁', hc₂'⟩ := Diagonal.exists_computableInO_lazyTests
     (H := clock d) (hE'.of_enc_eq fun p => by
       simp only [Function.comp_apply, clock, length_delimit])
@@ -293,9 +291,8 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
   -- the tests
   have hcheap : cheap d (x, v) ≤ A₁ * M := by
     have hN : (encProd encBits encBits (x, v)).length + 1 ≤ 3 * (n + 2) ^ (d + 2) := by
-      simp only [length_encProd, encBits_apply, hv, certLen, ← hn, add_assoc, Nat.reduceAdd]
       have : n + 2 ≤ (n + 2) ^ (d + 2) := Nat.le_self_pow (Nat.succ_ne_zero _) _
-      omega
+      enc_len [hv, certLen, ← hn, add_assoc, Nat.reduceAdd]
     calc cheap d (x, v) = ((encProd encBits encBits (x, v)).length + 1) ^ 2 *
           ((n + 1) ^ (d + 3)) ^ 2 := rfl
       _ ≤ (3 * (n + 2) ^ (d + 2)) ^ 2 * ((n + 1) ^ (d + 3)) ^ 2 := by gcongr
@@ -338,9 +335,8 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
       delimit (undelimit x))).length +
         certLen d P) ≤ 3 * K * (P + 1) ^ (d + 2) := by
       refine (Nat.mul_le_mul_left K (?_ : _ ≤ 3 * (P + 1) ^ (d + 2))).trans_eq (by ring)
-      simp only [length_encProd, encBits_apply, length_delimit, certLen]
       have : P + 1 ≤ (P + 1) ^ (d + 2) := Nat.le_self_pow (Nat.succ_ne_zero _) _
-      omega
+      enc_len [certLen]
     rcases le_or_gt (3 * K) (P + 1) with hK | hK
     · have hle : _ ≤ clock d P :=
         hlen.trans ((Nat.mul_le_mul_right _ hK).trans_eq (by rw [clock]; ring))

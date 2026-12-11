@@ -11,10 +11,10 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
 import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Transport
 import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -219,10 +219,7 @@ abbrev encConnectorArgs := encProd (encCSP encTable encNat) (encList encNat)
 /-- Fresh binary connector names are computed by bounded scans of actual scopes. -/
 @[scoped fun_prop] theorem computableInPolyTime_connectors : ComputableInPolyTime
     (fun p : CSP Table ℕ × List ℕ => connectors p.1 p.2) encConnectorArgs (encList encNat) := by
-  unfold connectors
-  exact ComputableInPolyTime.mapWithInput (by fun_prop)
-    (ComputableInPolyTime.binary_add' (by fun_prop)
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
+  polytime [connectors]
 
 /-- Compose connector construction with computed finite inputs, charging their full encodings. -/
 @[scoped fun_prop] theorem computableInPolyTime_connectorsWith {α : Type} {e : α ↪ List Bool}

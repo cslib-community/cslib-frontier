@@ -18,9 +18,9 @@ import CslibFrontier.Probability.PMF.Bind
 This module assembles the honest-run completeness, abort correctness, exact `0`-error simulation
 for a corrupted sender, and concrete DDH-advantage bounds (`DDHAdv + q⁻¹`) for an honest sender,
 for the ideal-sampling protocol `pvwOTProtocolIdeal` — a shifted-key variant of the dual-mode DDH
-cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5) — against `fot Bool` with
-simulator `pvwOTSimIdeal` and the dummy adversary across all four static corruption sets in the
-single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model
+cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5; locator not verified) — against
+`fot Bool` with simulator `pvwOTSimIdeal` and the dummy adversary across all four static
+corruption sets in the single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model
 (`CslibFrontier.Crypto.Protocols.UC.Execution`, #8377 / #5293). These concrete bounds are a step
 towards a positive counterpart of the plain-model impossibility result
 `not_realizes_fot_of_plainSenderOT` in `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`:
@@ -67,8 +67,8 @@ no `UC.Realizes` or `UC.Computational.EmulatesOn` statement is proved here.
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
-  OT protocol, and DDH instantiation).
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified; dual-mode
+  cryptosystems, generic UC OT protocol, and DDH instantiation).
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: local CRS
   functionality $\mathcal{F}_{\mathrm{crs}}$.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.

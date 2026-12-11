@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Size of encoded deterministic machines
@@ -53,8 +54,7 @@ private lemma length_key_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
           obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ho
           exact length_eSym_map_eBit_le (work i))
   have hq := hS q
-  simp only [eKey_apply, key, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [eKey_apply, key]
 
 private lemma length_action_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
     (hS : ∀ q, eS q < Q) (a : Action k Bool State) :
@@ -72,13 +72,10 @@ private lemma length_action_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
     rcases a.state with _ | q
     · simp [eSym]
     · have := hS q
-      simp only [Option.map_some, eSym, encSilentOption_some, List.length_cons, encUnary_apply,
-        List.length_replicate]
-      omega
+      enc_len [Option.map_some, eSym]
   have hmove : (encSign a.inputTape).length ≤ 1 := by
     rcases a.inputTape with _ | _ | _ <;> simp [encSign]
-  simp only [eAct_apply, Act.ofAction, Action.map, length_encProd]
-  omega
+  enc_len [eAct_apply, Act.ofAction, Action.map]
 
 private lemma length_transition_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
     (hS : ∀ q, eS q < Q) (tm : MultiTapeTM k Bool State)
@@ -89,8 +86,7 @@ private lemma length_transition_le {k Q : ℕ} {State : Type} (eS : State ↪ �
       5 * Q + 44 * k + 22 := by
   have hk := length_key_le eS hS e.1 e.2.1 e.2.2
   have ha := length_action_le eS hS (tm.tr e.1 e.2.1 e.2.2)
-  simp only [length_encProd]
-  omega
+  enc_len
 
 /-- A complete unary-description bound for a binary machine with `k` work tapes and fewer than
 `states` as every state number. The factor `states * 3 * 3 ^ k` counts the transition table; the
@@ -121,10 +117,6 @@ theorem descLen_desc_le {k Q : ℕ} {State : Type} [Fintype State]
         simpa only [Nat.mul_assoc] using Nat.mul_le_mul_right (3 * 3 ^ k) hstateCard
       exact Nat.mul_le_mul hcount (by omega)
   have hq := hS tm.q₀
-  simp only [descLen, eDesc_apply, length_encProd, encUnary_apply,
-    List.length_replicate, descSizeBound]
-  change 2 * k + 1 + (2 * eS tm.q₀ + 1 +
-    (encList (encProd eKey eAct) (desc eS eBit tm).table).length) ≤ _
-  omega
+  enc_len [descLen, eDesc_apply, desc, descSizeBound] at htable ⊢
 
 end Turing.MultiTapeTM.Universal

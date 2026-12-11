@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Bounded-error quantum space
@@ -59,9 +60,7 @@ theorem UnitarySpaceCircuitDescription.gates_length_le_encoding_length
     (D : UnitarySpaceCircuitDescription) :
     D.gates.length ≤ (encUnitarySpaceCircuitDescription D).length := by
   have h := length_le_length_encList encPhaseGateCode D.gates
-  simp only [encUnitarySpaceCircuitDescription_apply, encUnitarySpaceCircuitDescriptionFields,
-    length_encProd]
-  omega
+  enc_len [encUnitarySpaceCircuitDescription_apply, encUnitarySpaceCircuitDescriptionFields]
 
 /-- A circuit family with a shared space budget for the classical generator and quantum
 register. The generator streams its output without charging its length to workspace. -/

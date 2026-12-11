@@ -57,15 +57,15 @@ def RunInv (ℓ H : ℕ) (s : State) : Prop :=
 /-- **The invariant** of the machine on an instance of value length `ℓ` and height `H`. -/
 def Inv (ℓ H : ℕ) (s : State) : Prop :=
   match s.ctl with
-  | .hdrLength n => s = ⟨0, 0, 0, ([], [], []), [], .ret, .hdrLength n⟩ ∧ n ≤ ℓ
-  | .hdrHeight n => s = ⟨ℓ, 0, 0, ([], [], []), [], .ret, .hdrHeight n⟩ ∧ n ≤ H
-  | .prime q d => s = ⟨ℓ, H, 0, ([], [], []), [], .ret, .prime q d⟩ ∧ 2 * ℓ + 2 ≤ q ∧
+  | .hdrLength n => s = ⟨0, 0, 0, ⟨[], [], []⟩, [], .ret, .hdrLength n⟩ ∧ n ≤ ℓ
+  | .hdrHeight n => s = ⟨ℓ, 0, 0, ⟨[], [], []⟩, [], .ret, .hdrHeight n⟩ ∧ n ≤ H
+  | .prime q d => s = ⟨ℓ, H, 0, ⟨[], [], []⟩, [], .ret, .prime q d⟩ ∧ 2 * ℓ + 2 ≤ q ∧
       q ≤ primeFor ℓ ∧ 2 ≤ d ∧ d ≤ q
   | _ => RunInv ℓ H s
 
 private theorem inv_init (ℓ H : ℕ) : Inv ℓ H init := ⟨rfl, Nat.zero_le _⟩
 
-variable {ℓ H : ℕ} (T : Tree ℓ H)
+variable {ℓ H : ℕ} (T : Ary.Tree 2 ℓ H)
 
 /-- **A step keeps the invariant.** -/
 private theorem inv_step {s : State} (hs : Inv ℓ H s) (hh : machine.halt s = false) :

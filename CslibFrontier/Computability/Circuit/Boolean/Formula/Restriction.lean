@@ -24,6 +24,11 @@ the gates, and double negations cancel. The result computes the restricted funct
 (`Formula.IsSimplified`): one without constants or double negations, which has at most `3 L - 2`
 operation nodes for `L` leaves (`Formula.IsSimplified.size_add_two_le`). In particular a formula
 whose restriction has no leaves restricts to a constant (`Formula.exists_restrict_eq_const`).
+A simplified formula has no constants, so its leaves, counted with constants
+(`Formula.leafCount`), are its input leaves (`Formula.IsSimplified.leafCount_eq_leafSize`). The
+restriction by the empty assignment folds the constants of a formula: every formula has an
+equivalent one with at most `max L 1` leaves, constants included, where `L` is its leaf size
+(`Formula.exists_eval_eq_leafCount_le`).
 
 The *formula size* `Boolean.formulaSize f` of a Boolean function is the least leaf size of a De
 Morgan formula computing it, Jukna's `L(f)` [Jukna, Chapter 6][Jukna2012]. Restrictions do not
@@ -49,6 +54,8 @@ with at most `3 L(f) - 2` operation nodes, or a constant (`Boolean.exists_comput
   inputs.
 * `Cslib.Circuits.Formula.restrict_eq_const_or_isSimplified`: a restriction is a constant or
   simplified.
+* `Cslib.Circuits.Formula.exists_eval_eq_leafCount_le`: folding the constants of a formula leaves
+  at most `max L 1` leaves, constants included.
 * `Cslib.Circuits.Boolean.formulaSize_le`, `Cslib.Circuits.Boolean.exists_computes_leafSize_eq`:
   the formula size is the least leaf size, and it is attained.
 * `Cslib.Circuits.Boolean.formulaSize_comp_fill_le_leafSizeIn`,
@@ -415,6 +422,25 @@ theorem exists_restrict_eq_const {F : Formula signature n} (h : (F.restrict ρ).
     ∃ b, F.restrict ρ = const b :=
   (restrict_eq_const_or_isSimplified ρ F).resolve_right fun hs =>
     Nat.ne_of_gt hs.one_le_leafSize h
+
+/-- A simplified formula has no constants: its leaf count is its leaf size. -/
+theorem IsSimplified.leafCount_eq_leafSize {F : Formula signature n} (hF : F.IsSimplified) :
+    F.leafCount = F.leafSize := by
+  induction hF <;> simp_all [Formula.not, Formula.and, Formula.or, Fin.sum_univ_two]
+
+/-- **Folding constants.** Every De Morgan formula has an equivalent one with at most `max L 1`
+leaves, constants included (`leafCount`), where `L` is its leaf size: its restriction by the
+empty assignment, which is a constant or a formula without constants. -/
+theorem exists_eval_eq_leafCount_le (F : Formula signature n) :
+    ∃ G : Formula signature n, (∀ x, G.eval interpretation x = F.eval interpretation x) ∧
+      G.leafCount ≤ max F.leafSize 1 := by
+  refine ⟨F.restrict .empty, fun x => by simp, ?_⟩
+  rcases restrict_eq_const_or_isSimplified .empty F with ⟨b, hb⟩ | hs
+  · rw [hb]
+    exact le_max_right _ _
+  · rw [hs.leafCount_eq_leafSize]
+    refine le_max_of_le_left ((leafSize_restrict_le _ F).trans_eq ?_)
+    rw [PartialAssignment.free_empty, leafSizeIn_univ]
 
 end Formula
 

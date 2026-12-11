@@ -15,8 +15,8 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -318,9 +318,8 @@ theorem sum_output_b2aProtocol {q m : ℕ} [NeZero m] [NeZero q] (x : Fin m → 
       ((i : Fin m) → ZMod q)}
     (hres : res ∈ ((b2aProtocol q m).evalWith (daBitWorld q m) x).support) :
     (∑ i : Fin m, res.snd i) = ((bitEquiv (∑ i : Fin m, x i)).toNat : ZMod q) := by
-  rw [b2aProtocol, evalWith_oracleBroadcastProtocol, daBitWorld, ProbComp.eval_map,
-    PMF.map_comp, PMF.mem_support_map_iff] at hres
-  obtain ⟨d, hd, rfl⟩ := hres
+  supp_cases hres [b2aProtocol, evalWith_oracleBroadcastProtocol, daBitWorld, PMF.map_comp] with
+    ⟨d, hd, rfl⟩
   obtain ⟨b, ha, hb⟩ := (mem_support_sampleDaBit_iff d).mp hd
   have hc : bitEquiv (∑ j : Fin m, (x j + d.boolShares j)) =
       xor (bitEquiv (∑ j : Fin m, x j)) b := by
@@ -333,7 +332,7 @@ theorem sum_output_b2aProtocol {q m : ℕ} [NeZero m] [NeZero q] (x : Fin m → 
 
 /-- Ideal randomized `B2A` functionality: outputs uniform additive `ZMod q` shares of
 `((bitEquiv (∑ i, x i)).toNat : ZMod q)`. -/
-noncomputable def b2aFunctionality (q m : ℕ) [NeZero q] :
+@[expose] noncomputable def b2aFunctionality (q m : ℕ) [NeZero q] :
     Functionality m (fun _ => ZMod 2) (fun _ => ZMod q) :=
   fun x => ProbComp.sampleAdditiveShares m ((bitEquiv (∑ i : Fin m, x i)).toNat : ZMod q)
 
@@ -503,9 +502,7 @@ noncomputable def sampleEdaBit (q k m : ℕ) [NeZero q] : ProbComp (EdaBit q k m
 theorem consistent_of_mem_support_sampleEdaBit {q k m : ℕ} [NeZero m] [NeZero q]
     {e : EdaBit q k m} (he : e ∈ (ProbComp.eval (sampleEdaBit q k m)).support) :
     e.Consistent := by
-  simp only [sampleEdaBit, pmf_norm, ProbComp.eval_uniform, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at he
-  obtain ⟨r, _, arith, harith, bitSh, hbitSh, rfl⟩ := he
+  supp_cases he [sampleEdaBit] with ⟨r, arith, harith, bitSh, hbitSh, rfl⟩
   rw [EdaBit.Consistent, EdaBit.arithSecret, ProbComp.sum_sampleAdditiveShares _ harith]
   congr 1
   ext j
@@ -652,16 +649,9 @@ private theorem uniformOfFintype_map_embedding {α β : Type*} [Fintype α] [Non
   let S := Finset.univ.image e
   have : Nonempty S :=
     ⟨⟨e (Classical.arbitrary α), Finset.mem_image_of_mem e (Finset.mem_univ _)⟩⟩
-  let e' : α ≃ S :=
-    { toFun := fun a => ⟨e a, Finset.mem_image_of_mem e (Finset.mem_univ a)⟩
-      invFun := fun b => (Finset.mem_image.mp b.property).choose
-      left_inv := fun a => by
-        have h := Finset.mem_image.mp (Finset.mem_image_of_mem e (Finset.mem_univ a))
-        exact e.injective h.choose_spec.right
-      right_inv := fun b => Subtype.ext (Finset.mem_image.mp b.property).choose_spec.right }
-  rw [← Cslib.Probability.PMF.uniformOfFintype_finset_map_val S,
-    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e', PMF.map_comp]
-  rfl
+  rw [← Cslib.Probability.PMF.uniformOfFintype_finset_map_val S]
+  relabel_uniform (fun a => (⟨e a, Finset.mem_image_of_mem e (Finset.mem_univ a)⟩ : S))
+  simp [S, Finset.card_image_of_injective _ e.injective]
 
 /-- **Statistical Flooding Privacy of `c = x + r` over `ZMod q`:** masking any secret `x : ℕ`
 with a uniform `(k + s)`-bit `edaBit` shifts the distribution of `c = x + r : ZMod q` from
@@ -683,16 +673,13 @@ theorem dist_add_bitsToZMod_le {q k s x : ℕ} [NeZero q] :
   have hcastA : (PMF.uniformOfFinset A (Finset.univ_nonempty.image eA)).map castZ =
       (PMF.uniformOfFintype (BitString (k + s))).map
         (fun r => (x : ZMod q) + bitsToZMod q r) := by
-    rw [← uniformOfFintype_map_embedding eA, PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_map_equiv (equivFin (k + s)), PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun r => ?_)
+    rw [← uniformOfFintype_map_embedding eA]
+    relabel_uniform (equivFin (k + s)) with r
     simp [castZ, eA, bitsToZMod, Nat.cast_add]
   have hcastB : (PMF.uniformOfFinset B (Finset.univ_nonempty.image eB)).map castZ =
       (PMF.uniformOfFintype (BitString (k + s))).map (fun r => bitsToZMod q r) := by
-    rw [← uniformOfFintype_map_embedding eB, PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_map_equiv (equivFin (k + s)), PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun r => ?_)
-    simp [castZ, eB, bitsToZMod]
+    rw [← uniformOfFintype_map_embedding eB]
+    relabel_uniform (equivFin (k + s))
   have hAcard : A.card = 2 ^ (k + s) := by
     simp [A, Finset.card_image_of_injective _ eA.injective]
   have hBcard : B.card = 2 ^ (k + s) := by
