@@ -2789,6 +2789,77 @@ theorem system_operand_calls (a : α) (waiting : List (sys).Frame) (ordinary : Q
   · intro z req state saved hstate
     exact (child z req state saved hstate).2
 
+/-- Dispatch an owned single-port operand and return the selected child's digit.
+The child runs under the descriptor scope at the digit place replayed from the
+waiting contribution. The caller pays for the actual dispatcher frame and its delimiter. -/
+theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
+    (owner : (sys).Frame) (waiting : List (sys).Frame)
+    (value : layout.intercept ordinary = true) (nativeLeaf : P.kind ordinary = none)
+    (port : SinglePortOperand) (origin : ℕ) (offset : IndexedDigitOffset)
+    (howner : owner.1 = .inl contribution)
+    (hcontribution : layout.digitReplay contribution = some (.inl origin))
+    (hoperand : layout.digitReplay ordinary = some (.inr offset))
+    (hplace : replayValuePlace origin offset = some port.place)
+    (hmode : (arithmetic (P.par ((ordinary, older (owner :: waiting)), a))).isSinglePortValue)
+    (selected : Parameters.singlePortOperand p rounds l N rate
+      (arithmetic (P.par ((ordinary, older (owner :: waiting)), a))) = some port)
+    (W budget remaining : ℕ) (s : S) (reply : S → B)
+    (Inv : S → Prop) (AnswerOk : B → Prop) :
+    let route : Call Q := .inl ordinary
+    let child : Call Q := .inr (.inr (ScopedPort.ofOperand port))
+    let _ := (sys).finite
+    let charge := 2 * (encCall eq route).length + 2 * (encFinite (sys).κ operandTag).length + 4
+    ((sys).encFrame (route, none)).length ≤ W →
+    charge + remaining ≤ budget → charge ≤ W →
+    (∀ state, Inv state → (es state).length ≤ W) → Inv s → AnswerOk (reply s) →
+    (∀ (z : ((sys).proc operandTag).Z) (state : S), Inv state →
+      let frame : (sys).Frame := (route, some ⟨operandTag, z⟩)
+      ((sys).par ((child, frame :: owner :: waiting), a)).1 =
+        P.par ((layout.entry port, scopeFrames P layout port ++
+          (ordinary, none) :: older (owner :: waiting)), a) →
+      Calls (sys).body (sys).encFrame es a W (frame :: owner :: waiting)
+        (((child, none), none), state) remaining (reply state, state) AnswerOk) →
+    Calls (sys).body (sys).encFrame es a W (owner :: waiting)
+      (((route, none), none), s) budget (reply s, s) AnswerOk := by
+  intro route child finite charge room fuel space stateSize live good runChild
+  let args := (sys).par ((route, owner :: waiting), a)
+  have decision : args.2 = some (some port) := by
+    simp only [args, route, dispatchSystem, project, Option.isSome_some, Option.getD_some,
+      operandDispatch, nativeLeaf, Option.isSome_none, Bool.not_false, ↓reduceIte]
+    change dispatch p rounds l N rate arithmetic
+      (P.par ((ordinary, older (owner :: waiting)), a)) = _
+    simp only [dispatch, hmode, ↓reduceIte, selected]
+  let oracle : Call Q → S → B × S := fun _ state => (reply state, state)
+  have run := system_operand_calls P layout p rounds l N rate arithmetic hArithmetic
+    a (owner :: waiting) ordinary W budget oracle s Inv AnswerOk value nativeLeaf
+    room stateSize
+  dsimp only [] at run
+  rw [show ((sys).par ((.inl ordinary, owner :: waiting), a)).2 = _ from decision] at run
+  refine run ?_ live good
+  intro z req state saved hstate
+  obtain ⟨empty, out⟩ := system_operand_saves P layout p rounds l N rate arithmetic hArithmetic
+    a (owner :: waiting) ordinary saved
+  change (args.2 = none ∧ _ ∨ ∃ q, args.2 = some (some q) ∧ _) at out
+  rw [decision] at out
+  obtain ⟨q, hq, rfl⟩ := out.resolve_left (by simp)
+  have eqPort : q = port := Option.some.inj (Option.some.inj hq.symm)
+  subst q
+  let frame : (sys).Frame := (route, some ⟨operandTag, z⟩)
+  have paid : ((sys).encFrame frame).length + 1 = charge := by
+    dsimp only [frame, charge]
+    rw [ProcSystem.length_encFrame_some, empty]
+  have frameFits : ((sys).encFrame frame).length ≤ W := by omega
+  refine ⟨frameFits, hstate, remaining, ?_, ?_⟩
+  · change ((sys).encFrame frame).length + 1 + remaining ≤ budget
+    rwa [paid]
+  have replay := waitingPlace_operand P layout p rounds l N rate arithmetic hArithmetic
+    frame owner waiting rfl howner hoperand hcontribution
+  apply runChild z state hstate
+  · rw [system_child_parameters P layout p rounds l N rate arithmetic hArithmetic
+      a (frame :: owner :: waiting) (ScopedPort.ofOperand port) port.place (replay.trans hplace)]
+    cases port
+    rfl
+
 end System
 
 section Row
