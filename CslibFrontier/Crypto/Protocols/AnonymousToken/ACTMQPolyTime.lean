@@ -66,7 +66,7 @@ namespace Cslib.Crypto.AnonymousToken.ACTMQ
 
 open Probability Turing.MultiTapeTM
 
-@[expose] public section
+public section
 
 /-- Exact `clawExperiment` `PMF` law equality between `clawReductionWord` and `ACTMQ.clawReduction`.
 -/

@@ -118,7 +118,7 @@ end Definition
 
 end
 
-@[expose] public section
+public section
 
 /-! ### Uniform strict oracle-PPT certificates -/
 
