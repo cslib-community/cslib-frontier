@@ -13,15 +13,10 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.List.FoldMax
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.MinMax
-import Mathlib.Data.List.Sort
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -588,30 +583,16 @@ end TopoDAGPrefix
 
 /-! ### Maximum direct in-degree trade-off bound -/
 
-private theorem filter_fin_lt_succ {t s : ℕ} (hs : s < t) :
-    Finset.univ.filter (fun i : Fin t => i.val < s + 1) =
-      insert ⟨s, hs⟩ (Finset.univ.filter (fun i : Fin t => i.val < s)) := by
-  ext i
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
-  omega
-
 private theorem sum_two_pow_fin_lt {t : ℕ} (k : ℕ) (hk : k ≤ t) :
     1 + ∑ i ∈ Finset.univ.filter (fun i : Fin t => i.val < k), 2 ^ i.val = 2 ^ k := by
   induction k with
   | zero => simp
   | succ s ih =>
-    rw [filter_fin_lt_succ hk, Finset.sum_insert (by simp)]
+    rw [Finset.filter_fin_lt_succ hk, Finset.sum_insert (by simp)]
     have hprev := ih (Nat.le_of_succ_le hk)
     dsimp only
     rw [pow_succ]
     omega
-
-private theorem card_fin_lt {t : ℕ} (k : ℕ) (hk : k ≤ t) :
-    (Finset.univ.filter (fun i : Fin t => i.val < k)).card = k := by
-  induction k with
-  | zero => simp
-  | succ s ih =>
-    rw [filter_fin_lt_succ hk, Finset.card_insert_of_notMem (by simp), ih (Nat.le_of_succ_le hk)]
 
 /-- If every negation gate of `C` has direct in-degree at most `k` (`k ≤ C.notCount`), then
 `1 + trChain C X ≤ (C.notCount - k + 1) * 2 ^ k`. -/
@@ -634,7 +615,7 @@ theorem one_add_trChain_le_of_maxInDeg {n size m k : ℕ} (C : NotCircuit n size
             Nat.pow_le_pow_right (by omega) (C.directNotDAG.inDeg_le i)) 1
       _ = 2 ^ k := sum_two_pow_fin_lt k hk
   have hcard_lt : (Finset.univ.filter (fun i : Fin C.notCount => i.val < k)).card = k :=
-    card_fin_lt k hk
+    Fin.card_filter_val_lt_of_le hk
   have hcard_ge : (Finset.univ.filter (fun i : Fin C.notCount => ¬(i.val < k))).card =
       C.notCount - k := by
     have hadd := Finset.sum_filter_add_sum_filter_not

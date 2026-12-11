@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.Recurrence
 public import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.List.Sort
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
