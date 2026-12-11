@@ -31,8 +31,10 @@ Compiles the elementary `⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩` rectangular matrix mul
 `CslibFrontier.Foundations.LinearAlgebra.Tensor.RectangularMM` into a deterministic
 (`Code.IsRandFree`), width-oblivious (`¬Code.ReadsWidth`), caller-safe `Basis.standard`
 `Cslib.WordRAM` subroutine computing the full `N × N` signed-integer product of an `N × D` matrix
-and a `D × N` matrix in `O(N ^ 2 * (log₂ N + 1) ^ 2)` instructions whenever
-`D ≤ 4 ^ k` and `N ≤ rectMMBlockSize k`.
+and a `D × N` matrix in `rectButterflyTime N k` instructions whenever `D ≤ 4 ^ k` and
+`N ≤ rectMMBlockSize k`. Choosing `k = rectLevelFor N` (`1 ≤ N`, covering
+`D ≤ Nat.nthRoot 9 N + 1` for `2 ≤ N`) specializes this bound to
+`O(N ^ 2 * (log₂ N + 1) ^ 2)` instructions (`rectButterflyTime_le_n_sq_log_sq`).
 
 ## Algebraic cancellation at `ε = 1`
 
@@ -56,8 +58,10 @@ arithmetic without `ℤ[ε]` polynomial interpolation or Bini divisions
 ## Main results
 
 * `hammingShell_restrict_at_one_eq`: exact `ε = 1` Hamming-shell cancellation over `ℤ`.
-* `isRandFree_code`, `not_readsWidth_code`: determinism and width-obliviousness of `code`.
-* `exec_rectSignedButterfly`: caller-safe framed execution computing exact signed `Matrix.mul`.
+* `isRandFree_code`, `not_readsWidth_code`, `preserves_code_args`: determinism,
+  width-obliviousness, and argument-register preservation (`9..15`) of `code`.
+* `exec_rectSignedButterfly`: caller-safe framed execution computing exact signed matrix
+  multiplication in `rectButterflyTime f.n f.level` instructions while preserving `HoldsRectArgs`.
 * `rectButterflyTime_le_n_sq_log_sq`: explicit `O(N ^ 2 * (log₂ N + 1) ^ 2)` time bound.
 * `executesList_rectMMProgram`: end-to-end `ExecutesList` certificate for `rectMMProgram`.
 
@@ -489,26 +493,35 @@ private theorem decode7_props (L idx : ℕ) :
       rw [decode7_succ]
       dsimp only
       set d := decode7 L (idx / 7)
-      have hwt_le : d.wt ≤ L := by rw [h.1]; exact population_le L d.mask
+      have hwt_le : d.wt ≤ L := h.1 ▸ population_le L d.mask
       split_ifs with hlt <;> dsimp only
       · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp only [population_succ, show 2 * d.mask % 2 = 0 by omega,
             show 2 * d.mask / 2 = d.mask by omega, Nat.zero_add, h.1]
-        · rw [Nat.pow_succ]; omega
-        · rw [h.2.2.1, Nat.pow_succ]; ring
-        · rw [h.2.2.2.1, show L + 1 - d.wt = (L - d.wt) + 1 by omega, Nat.pow_succ]; ring
-        · have := h.2.2.2.2.1; omega
+        · rw [Nat.pow_succ]
+          omega
+        · rw [h.2.2.1, Nat.pow_succ]
+          ring
+        · rw [h.2.2.2.1, show L + 1 - d.wt = (L - d.wt) + 1 by omega, Nat.pow_succ]
+          ring
+        · have := h.2.2.2.2.1
+          omega
         · exact h.2.2.2.2.2.1
         · exact h.2.2.2.2.2.2
       · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp only [population_succ, show (1 + 2 * d.mask) % 2 = 1 by omega,
             show (1 + 2 * d.mask) / 2 = d.mask by omega, h.1]
-        · rw [Nat.pow_succ]; omega
-        · rw [h.2.2.1, Nat.pow_succ]; ring
+        · rw [Nat.pow_succ]
+          omega
+        · rw [h.2.2.1, Nat.pow_succ]
+          ring
         · rw [h.2.2.2.1, show L + 1 - (1 + d.wt) = L - d.wt by omega]
         · exact h.2.2.2.2.1
-        · rw [h.2.2.2.2.2.1, show 1 + d.wt = d.wt + 1 by omega, Nat.pow_succ]; ring
-        · have := h.2.2.2.2.2.2; have h7 : idx % 7 < 7 := Nat.mod_lt _ (by decide); omega
+        · rw [h.2.2.2.2.2.1, show 1 + d.wt = d.wt + 1 by omega, Nat.pow_succ]
+          ring
+        · have := h.2.2.2.2.2.2
+          have h7 : idx % 7 < 7 := Nat.mod_lt _ (by decide)
+          omega
 
 private theorem encode7_lt (L m i0 q : ℕ) : encode7 L m i0 q < 7 ^ L := by
   induction L generalizing m i0 q with
@@ -698,21 +711,28 @@ private theorem decode10_props (L idx : ℕ) :
       rw [decode10_succ]
       dsimp only
       set d := decode10 L (idx / 10)
-      have hwt_le : d.wt ≤ L := by rw [h.1]; exact population_le L d.mask
+      have hwt_le : d.wt ≤ L := h.1 ▸ population_le L d.mask
       split_ifs with hlt <;> dsimp only
       · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp only [population_succ, show 2 * d.mask % 2 = 0 by omega,
             show 2 * d.mask / 2 = d.mask by omega, Nat.zero_add, h.1]
-        · rw [Nat.pow_succ]; omega
-        · rw [h.2.2.1, Nat.pow_succ]; ring
-        · rw [h.2.2.2.1, show L + 1 - d.wt = (L - d.wt) + 1 by omega, Nat.pow_succ]; ring
-        · have := h.2.2.2.2.1; omega
-        · have := h.2.2.2.2.2; omega
+        · rw [Nat.pow_succ]
+          omega
+        · rw [h.2.2.1, Nat.pow_succ]
+          ring
+        · rw [h.2.2.2.1, show L + 1 - d.wt = (L - d.wt) + 1 by omega, Nat.pow_succ]
+          ring
+        · have := h.2.2.2.2.1
+          omega
+        · have := h.2.2.2.2.2
+          omega
       · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp only [population_succ, show (1 + 2 * d.mask) % 2 = 1 by omega,
             show (1 + 2 * d.mask) / 2 = d.mask by omega, h.1]
-        · rw [Nat.pow_succ]; omega
-        · rw [h.2.2.1, Nat.pow_succ]; ring
+        · rw [Nat.pow_succ]
+          omega
+        · rw [h.2.2.1, Nat.pow_succ]
+          ring
         · rw [h.2.2.2.1, show L + 1 - (1 + d.wt) = L - d.wt by omega]
         · exact h.2.2.2.2.1
         · exact h.2.2.2.2.2
@@ -906,33 +926,18 @@ private theorem prod_rectMMBaseTensor_digits (L idxA idxB idxC : ℕ) :
           by_cases ha : idxA % 7 < 3 <;>
           by_cases hb : idxB % 7 < 3 <;>
           simp only [hc, ha, hb, ↓reduceIte] <;>
-          constructor
-        · intro h; exact ⟨by omega, by omega, by omega, by omega, by omega⟩
-        · intro h; exact ⟨⟨by omega, by omega⟩, by omega, by omega, by omega, by omega, by omega⟩
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; omega
-        · intro h; exact ⟨by omega, by omega, by omega, by omega, by omega⟩
-        · intro h; exact ⟨⟨by omega, by omega, by omega⟩,
-            by omega, by omega, by omega, by omega, by omega⟩
+          constructor <;>
+          intro h <;>
+          omega
       by_cases h1 : (if idxC % 10 < 9 then idxA % 7 = idxC % 10 / 3 ∧ idxB % 7 = idxC % 10 % 3
           else 3 ≤ idxA % 7 ∧ 3 ≤ idxB % 7 ∧ idxA % 7 = idxB % 7)
       · by_cases h2 : da.mask = dc.mask ∧ db.mask = dc.mask ∧ da.i0 = dc.i0 ∧ db.i0 = dc.j0 ∧
             da.q = db.q
         · have h3 := hiff.mp ⟨h1, h2⟩
           simp only [h2, h3, and_self, ↓reduceIte]
-          by_cases hc : idxC % 10 < 9
-          · simp only [hc, ↓reduceIte] at h1 ⊢; simp only [h1, and_self, ↓reduceIte, mul_one]
-          · simp only [hc, ↓reduceIte] at h1 ⊢; simp only [h1, and_self, ↓reduceIte, mul_one]
+          by_cases hc : idxC % 10 < 9 <;>
+            simp only [hc, ↓reduceIte] at h1 ⊢ <;>
+            simp only [h1, and_self, ↓reduceIte, mul_one]
         · have h3 : ¬ ((decode7 (L + 1) idxA).mask = (decode10 (L + 1) idxC).mask ∧
               (decode7 (L + 1) idxB).mask = (decode10 (L + 1) idxC).mask ∧
               (decode7 (L + 1) idxA).i0 = (decode10 (L + 1) idxC).i0 ∧
@@ -945,9 +950,9 @@ private theorem prod_rectMMBaseTensor_digits (L idxA idxB idxC : ℕ) :
             (decode7 (L + 1) idxB).i0 = (decode10 (L + 1) idxC).j0 ∧
             (decode7 (L + 1) idxA).q = (decode7 (L + 1) idxB).q) := fun h => h1 (hiff.mpr h).1
         simp only [h3, ↓reduceIte]
-        by_cases hc : idxC % 10 < 9
-        · simp only [hc, ↓reduceIte] at h1 ⊢; simp only [h1, ↓reduceIte, zero_mul]
-        · simp only [hc, ↓reduceIte] at h1 ⊢; simp only [h1, ↓reduceIte, zero_mul]
+        by_cases hc : idxC % 10 < 9 <;>
+          simp only [hc, ↓reduceIte] at h1 ⊢ <;>
+          simp only [h1, ↓reduceIte, zero_mul]
 
 /-! ### Generic multi-stage Kronecker butterfly and exact matrix-product identity -/
 
@@ -966,6 +971,22 @@ private def kronStages (inR outR : ℕ) (M : Fin outR → Fin inR → ℤ) :
     ℕ → (ℕ → ℤ) → ℕ → ℤ
   | 0, a => a
   | t + 1, a => kronStage inR outR M t (kronStages inR outR M t a)
+
+private theorem kronStage_at_triple {inR outR : ℕ} (M : Fin outR → Fin inR → ℤ)
+    (a : ℕ → ℤ) (t hi d lo : ℕ) (hd : d < outR) (hlo : lo < outR ^ t) :
+    kronStage inR outR M t a ((hi * outR + d) * outR ^ t + lo) =
+      ∑ c : Fin inR, M ⟨d, hd⟩ c * a ((hi * inR + c.val) * outR ^ t + lo) := by
+  have hout : 0 < outR := Nat.lt_of_le_of_lt (Nat.zero_le _) hd
+  have hpow : 0 < outR ^ t := Nat.pow_pos hout
+  have hmod_s : ((hi * outR + d) * outR ^ t + lo) % outR ^ t = lo := by
+    rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlo]
+  have hdiv_s : ((hi * outR + d) * outR ^ t + lo) / outR ^ t = hi * outR + d := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ hpow, Nat.div_eq_of_lt hlo, Nat.zero_add]
+  have hmod_o : (hi * outR + d) % outR = d := by
+    rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hd]
+  have hdiv_o : (hi * outR + d) / outR = hi := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ hout, Nat.div_eq_of_lt hd, Nat.zero_add]
+  simp only [kronStage, hmod_s, hdiv_s, hmod_o, hdiv_o, hd, ↓reduceDIte]
 
 private theorem kronStages_spec (inR outR : ℕ) (hin : 0 < inR) (hout : 0 < outR)
     (M : Fin outR → Fin inR → ℤ) (t : ℕ) (a : ℕ → ℤ) (hi lo : ℕ) (hlo : lo < outR ^ t) :
@@ -1189,53 +1210,62 @@ private theorem baseOutVal_rowL1 (w : Fin 10) :
     ∑ t : Fin 10, (baseOutVal w t).natAbs ≤ 10 := by
   revert w; decide
 
-private def packLeft {n d : ℕ} (k : ℕ) (X : Fin n → Fin d → ℤ) (idx : ℕ) : ℤ :=
+private def packEntry {n d : ℕ} (k : ℕ) (useMod : Bool) (M : Fin n → Fin d → ℤ) (idx : ℕ) : ℤ :=
   let L := 10 * k
   let s := Nat.sqrt ((10 * k).choose k)
   let p := 3 ^ (9 * k)
   let dec := decode7 L idx
   let c := prefixCount L k dec.mask
   if dec.wt = k ∧ c < s * s then
-    let i := (c / s) * p + dec.i0
-    if hi : i < n then
-      if hq : dec.q < d then X ⟨i, hi⟩ ⟨dec.q, hq⟩ else 0
+    let pos := (if useMod then c % s else c / s) * p + dec.i0
+    if hpos : pos < n then
+      if hq : dec.q < d then M ⟨pos, hpos⟩ ⟨dec.q, hq⟩ else 0
     else 0
   else 0
 
-private def packRight {n d : ℕ} (k : ℕ) (Y : Fin d → Fin n → ℤ) (idx : ℕ) : ℤ :=
-  let L := 10 * k
-  let s := Nat.sqrt ((10 * k).choose k)
-  let p := 3 ^ (9 * k)
-  let dec := decode7 L idx
-  let c := prefixCount L k dec.mask
-  if dec.wt = k ∧ c < s * s then
-    let j := (c % s) * p + dec.i0
-    if hj : j < n then
-      if hq : dec.q < d then Y ⟨dec.q, hq⟩ ⟨j, hj⟩ else 0
-    else 0
-  else 0
+private abbrev packLeft {n d : ℕ} (k : ℕ) (X : Fin n → Fin d → ℤ) (idx : ℕ) : ℤ :=
+  packEntry k false X idx
 
-private theorem packLeft_natAbs_le {n d : ℕ} (k M : ℕ) (X : Fin n → Fin d → ℤ)
-    (hX : ∀ i q, (X i q).natAbs ≤ M) (idx : ℕ) :
-    (packLeft k X idx).natAbs ≤ M := by
-  unfold packLeft
-  dsimp only
-  split_ifs
-  · exact hX _ _
-  · simp only [Int.natAbs_zero, Nat.zero_le]
-  · simp only [Int.natAbs_zero, Nat.zero_le]
-  · simp only [Int.natAbs_zero, Nat.zero_le]
+private abbrev packRight {n d : ℕ} (k : ℕ) (Y : Fin d → Fin n → ℤ) (idx : ℕ) : ℤ :=
+  packEntry k true (fun j q => Y q j) idx
 
-private theorem packRight_natAbs_le {n d : ℕ} (k M : ℕ) (Y : Fin d → Fin n → ℤ)
-    (hY : ∀ q j, (Y q j).natAbs ≤ M) (idx : ℕ) :
-    (packRight k Y idx).natAbs ≤ M := by
-  unfold packRight
+private theorem packEntry_natAbs_le {n d : ℕ} (k M0 : ℕ) (useMod : Bool)
+    (M : Fin n → Fin d → ℤ) (hM : ∀ i q, (M i q).natAbs ≤ M0) (idx : ℕ) :
+    (packEntry k useMod M idx).natAbs ≤ M0 := by
+  unfold packEntry
   dsimp only
-  split_ifs
-  · exact hY _ _
-  · simp only [Int.natAbs_zero, Nat.zero_le]
-  · simp only [Int.natAbs_zero, Nat.zero_le]
-  · simp only [Int.natAbs_zero, Nat.zero_le]
+  split_ifs <;> first | exact hM _ _ | simp only [Int.natAbs_zero, Nat.zero_le]
+
+private theorem packEntry_eq_zero_of_ne_wt {n d : ℕ} (k : ℕ) (useMod : Bool)
+    (M : Fin n → Fin d → ℤ) {idx : ℕ} (hwt : (decode7 (10 * k) idx).wt ≠ k) :
+    packEntry k useMod M idx = 0 := by
+  unfold packEntry
+  dsimp only
+  simp only [hwt, false_and, ↓reduceIte]
+
+private theorem packEntry_eq_zero_of_not_lt_d {n d : ℕ} (k : ℕ) (useMod : Bool)
+    (M : Fin n → Fin d → ℤ) {idx : ℕ} (hq : ¬ (decode7 (10 * k) idx).q < d) :
+    packEntry k useMod M idx = 0 := by
+  unfold packEntry
+  dsimp only
+  simp only [hq, ↓reduceDIte]
+  split_ifs <;> rfl
+
+private theorem packEntry_encode7 {n d : ℕ} (k : ℕ) (useMod : Bool) (M : Fin n → Fin d → ℤ)
+    {mask i0 q : ℕ} (hm : mask < 2 ^ (10 * k)) (hpop : population (10 * k) mask = k)
+    (hi0 : i0 < 3 ^ (10 * k - population (10 * k) mask)) (hq4 : q < 4 ^ population (10 * k) mask)
+    (hc : prefixCount (10 * k) k mask <
+      Nat.sqrt ((10 * k).choose k) * Nat.sqrt ((10 * k).choose k))
+    (hpos : (if useMod then prefixCount (10 * k) k mask % Nat.sqrt ((10 * k).choose k)
+      else prefixCount (10 * k) k mask / Nat.sqrt ((10 * k).choose k)) * 3 ^ (9 * k) + i0 < n)
+    (hq : q < d) :
+    packEntry k useMod M (encode7 (10 * k) mask i0 q) = M ⟨_, hpos⟩ ⟨q, hq⟩ := by
+  have hd := decode7_encode7 (10 * k) mask i0 q hm hi0 hq4
+  simp only at hd
+  unfold packEntry
+  dsimp only
+  rw [hd.1.trans hpop, hd.2.1, hd.2.2.1, hd.2.2.2]
+  simp only [hc, hpos, hq, and_self, ↓reduceIte, ↓reduceDIte]
 
 private theorem pureButterfly_eq_matmul {n d k : ℕ}
     (X : Fin n → Fin d → ℤ) (Y : Fin d → Fin n → ℤ)
@@ -1266,16 +1296,14 @@ private theorem pureButterfly_eq_matmul {n d k : ℕ}
   have hexpand :
       ∑ t ∈ Finset.range (10 ^ L),
         (∏ r : Fin L, baseOutVal ⟨(idxC / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩
-          ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩) *
-        (leftOut t * rightOut t) =
+          ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩) * (leftOut t * rightOut t) =
       ∑ idxA ∈ Finset.range (7 ^ L), ∑ idxB ∈ Finset.range (7 ^ L),
         packLeft k X idxA * packRight k Y idxB *
           ∑ t ∈ Finset.range (10 ^ L),
             ∏ r : Fin L, triple idxA idxB r ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ := by
     have hterm : ∀ t ∈ Finset.range (10 ^ L),
         (∏ r : Fin L, baseOutVal ⟨(idxC / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩
-          ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩) *
-        (leftOut t * rightOut t) =
+          ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩) * (leftOut t * rightOut t) =
         ∑ idxA ∈ Finset.range (7 ^ L), ∑ idxB ∈ Finset.range (7 ^ L),
           packLeft k X idxA * packRight k Y idxB *
             ∏ r : Fin L, triple idxA idxB r ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ := by
@@ -1293,130 +1321,85 @@ private theorem pureButterfly_eq_matmul {n d k : ℕ}
     rw [Finset.sum_congr rfl hterm, Finset.sum_comm]
     refine Finset.sum_congr rfl fun idxA _ => ?_
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun idxB _ => ?_
-    rw [← Finset.mul_sum]
+    exact Finset.sum_congr rfl fun idxB _ => (Finset.mul_sum _ _ _).symm
   rw [hexpand]
-  have hfactor : ∀ idxA idxB : ℕ,
-      ∑ t ∈ Finset.range (10 ^ L),
-        (∏ r : Fin L, triple idxA idxB r ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩) =
-      ∏ r : Fin L,
-        (rectMMBaseTensor ℤ (digit7Input idxA r.val) (digit7Input idxB r.val)
-            (digit10Output idxC r.val) +
-          Polynomial.eval 1
-            (baseError ℤ (digit7Input idxA r.val) (digit7Input idxB r.val)
-              (digit10Output idxC r.val))) := by
-    intro idxA idxB
-    have hprod_sum :
-        ∏ r : Fin L, (∑ t : Fin 10, triple idxA idxB r t) =
-        ∑ t ∈ Finset.range (10 ^ L),
-          ∏ r : Fin L, triple idxA idxB r ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ := by
-      have hgen : ∀ (m : ℕ) (f : Fin m → Fin 10 → ℤ),
-          ∏ r : Fin m, ∑ t : Fin 10, f r t =
-            ∑ w ∈ Finset.range (10 ^ m),
-              ∏ r : Fin m, f r ⟨(w / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ := by
-        intro m
-        induction m with
-        | zero =>
-            intro f
-            simp only [Nat.pow_zero, Finset.univ_eq_empty, Finset.prod_empty, Finset.range_one,
-              Finset.sum_singleton]
-        | succ m ihm =>
-            intro f
-            rw [Fin.prod_univ_succ, ihm (fun r => f r.succ), Finset.sum_mul]
-            have hstep :
-                ∑ d : Fin 10,
-                  f 0 d * ∑ w ∈ Finset.range (10 ^ m),
-                    ∏ r : Fin m, f r.succ ⟨(w / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ =
-                ∑ p ∈ (Finset.univ : Finset (Fin 10)) ×ˢ Finset.range (10 ^ m),
-                  f 0 p.1 * ∏ r : Fin m,
-                    f r.succ ⟨(p.2 / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ := by
-              rw [Finset.sum_product]
-              refine Finset.sum_congr rfl fun d _ => Finset.mul_sum _ _ _
-            rw [hstep]
-            refine Finset.sum_bij (fun p _ => p.1.val + 10 * p.2) ?_ ?_ ?_ ?_
-            · intro ⟨d, w⟩ hp
-              simp only [Finset.mem_product, Finset.mem_univ, Finset.mem_range, true_and] at hp ⊢
-              rw [Nat.pow_succ]; omega
-            · intro ⟨d₁, w₁⟩ _ ⟨d₂, w₂⟩ _ heq
-              exact Prod.ext (Fin.ext (by omega)) (by omega)
-            · intro x hx
-              simp only [Finset.mem_range] at hx
-              refine ⟨(⟨x % 10, Nat.mod_lt _ (by decide)⟩, x / 10), ?_, by dsimp only; omega⟩
-              simp only [Finset.mem_product, Finset.mem_univ, Finset.mem_range, true_and]
-              rw [Nat.pow_succ] at hx; omega
-            · intro ⟨d, w⟩ _
-              rw [Fin.prod_univ_succ]
-              congr 1
-              · congr 1
-                exact Fin.ext (by simp only [Fin.val_zero, Nat.pow_zero, Nat.div_one]; omega)
-              · refine Finset.prod_congr rfl fun r _ => ?_
-                congr 1
-                exact Fin.ext (by
-                  simp only [Fin.val_succ, Nat.pow_succ', ← Nat.div_div_eq_div_mul]
-                  rw [show (d.val + 10 * w) / 10 = w by omega])
-      exact hgen L _
-    rw [← hprod_sum]
-    refine Finset.prod_congr rfl fun r _ => ?_
-    exact baseAtOne_sum_eq _ _ _
+  have hprod_sum : ∀ (m : ℕ) (g : Fin m → Fin 10 → ℤ),
+      ∏ r : Fin m, ∑ t : Fin 10, g r t =
+        ∑ w ∈ Finset.range (10 ^ m),
+          ∏ r : Fin m, g r ⟨(w / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ := by
+    intro m
+    induction m with
+    | zero =>
+        intro g
+        simp only [Nat.pow_zero, Finset.univ_eq_empty, Finset.prod_empty, Finset.range_one,
+          Finset.sum_singleton]
+    | succ m ihm =>
+        intro g
+        rw [Fin.prod_univ_succ, ihm (fun r => g r.succ), Finset.sum_mul]
+        simp_rw [Finset.mul_sum]
+        rw [← Finset.sum_product']
+        refine Finset.sum_bij (fun p _ => p.1.val + 10 * p.2) ?_ ?_ ?_ ?_
+        · intro ⟨d, w⟩ hp
+          simp only [Finset.mem_product, Finset.mem_univ, Finset.mem_range, true_and] at hp ⊢
+          rw [Nat.pow_succ]
+          omega
+        · intro ⟨d₁, w₁⟩ _ ⟨d₂, w₂⟩ _ heq
+          exact Prod.ext (Fin.ext (by omega)) (by omega)
+        · intro x hx
+          simp only [Finset.mem_range] at hx
+          refine ⟨(⟨x % 10, Nat.mod_lt _ (by decide)⟩, x / 10), ?_, by dsimp only; omega⟩
+          simp only [Finset.mem_product, Finset.mem_univ, Finset.mem_range, true_and]
+          rw [Nat.pow_succ] at hx
+          omega
+        · intro ⟨d, w⟩ _
+          rw [Fin.prod_univ_succ]
+          refine congrArg₂ (· * ·)
+            (congrArg (g 0) (Fin.ext (by
+              simp only [Fin.val_zero, Nat.pow_zero, Nat.div_one]
+              omega)))
+            (Finset.prod_congr rfl fun r _ => congrArg (g r.succ) (Fin.ext (by
+              simp only [Fin.val_succ, Nat.pow_succ', ← Nat.div_div_eq_div_mul]
+              rw [show (d.val + 10 * w) / 10 = w by omega])))
   have hcancel :
       ∑ idxA ∈ Finset.range (7 ^ L), ∑ idxB ∈ Finset.range (7 ^ L),
         packLeft k X idxA * packRight k Y idxB *
           ∑ t ∈ Finset.range (10 ^ L),
-            (∏ r : Fin L,
-              baseLeftVal ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩
-                ⟨(idxA / 7 ^ r.val) % 7, Nat.mod_lt _ (by decide)⟩ *
-              baseRightVal ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩
-                ⟨(idxB / 7 ^ r.val) % 7, Nat.mod_lt _ (by decide)⟩ *
-              baseOutVal ⟨(idxC / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩
-                ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩) =
+            ∏ r : Fin L, triple idxA idxB r ⟨(t / 10 ^ r.val) % 10, Nat.mod_lt _ (by decide)⟩ =
       ∑ idxA ∈ Finset.range (7 ^ L), ∑ idxB ∈ Finset.range (7 ^ L),
         packLeft k X idxA * packRight k Y idxB *
-          (if (decode7 L idxA).mask = decC.mask ∧
-              (decode7 L idxB).mask = decC.mask ∧
-              (decode7 L idxA).i0 = decC.i0 ∧
-              (decode7 L idxB).i0 = decC.j0 ∧
+          (if (decode7 L idxA).mask = decC.mask ∧ (decode7 L idxB).mask = decC.mask ∧
+              (decode7 L idxA).i0 = decC.i0 ∧ (decode7 L idxB).i0 = decC.j0 ∧
               (decode7 L idxA).q = (decode7 L idxB).q then 1 else 0) := by
     refine Finset.sum_congr rfl fun idxA _ => Finset.sum_congr rfl fun idxB _ => ?_
-    rw [hfactor idxA idxB]
+    rw [← hprod_sum L (triple idxA idxB),
+      Finset.prod_congr rfl fun r _ => baseAtOne_sum_eq _ _ _]
     by_cases hwtA : (decode7 L idxA).wt = k
     · by_cases hwtB : (decode7 L idxB).wt = k
-      · have hA : (Finset.univ.filter fun ℓ : Fin L => (digit7Input idxA ℓ.val).isRight).card =
-            k := by rw [← decode7_wt_eq_card_isRight L idxA, hwtA]
-        have hB : (Finset.univ.filter fun ℓ : Fin L => (digit7Input idxB ℓ.val).isRight).card =
-            k := by rw [← decode7_wt_eq_card_isRight L idxB, hwtB]
-        have hC : (Finset.univ.filter fun ℓ : Fin L => (digit10Output idxC ℓ.val).isRight).card =
-            k := by rw [← decode10_wt_eq_card_isRight L idxC, hwtC]
-        rw [hammingShell_restrict_at_one_eq k (fun ℓ => digit7Input idxA ℓ.val)
-            (fun ℓ => digit7Input idxB ℓ.val) (fun ℓ => digit10Output idxC ℓ.val) hA hB hC,
-          prod_rectMMBaseTensor_digits]
-      · have hR0 : packRight k Y idxB = 0 := by
-          unfold packRight
-          dsimp only
-          change (if (decode7 L idxB).wt = k ∧ _ then _ else 0) = 0
-          simp only [hwtB, false_and, ↓reduceIte]
-        simp only [hR0, mul_zero, zero_mul]
-    · have hL0 : packLeft k X idxA = 0 := by
-        unfold packLeft
-        dsimp only
-        change (if (decode7 L idxA).wt = k ∧ _ then _ else 0) = 0
-        simp only [hwtA, false_and, ↓reduceIte]
-      simp only [hL0, zero_mul]
+      · have hterm := hammingShell_restrict_at_one_eq k (fun ℓ => digit7Input idxA ℓ.val)
+            (fun ℓ => digit7Input idxB ℓ.val) (fun ℓ => digit10Output idxC ℓ.val)
+            (by rw [← decode7_wt_eq_card_isRight L idxA, hwtA])
+            (by rw [← decode7_wt_eq_card_isRight L idxB, hwtB])
+            (by rw [← decode10_wt_eq_card_isRight L idxC, hwtC])
+        exact congrArg (packLeft k X idxA * packRight k Y idxB * ·)
+          (hterm.trans (prod_rectMMBaseTensor_digits L idxA idxB idxC))
+      · simp only [packRight, packEntry_eq_zero_of_ne_wt k true _ hwtB, mul_zero, zero_mul]
+    · simp only [packLeft, packEntry_eq_zero_of_ne_wt k false _ hwtA, zero_mul]
   rw [hcancel]
   have hdecC_props := decode10_props L idxC
   simp only at hdecC_props
   have hmC_lt : decC.mask < 2 ^ L := hdecC_props.2.1
-  have hpopC : population L decC.mask = k := by rw [← hdecC_props.1]; exact hwtC
+  have hpopC : population L decC.mask = k := hdecC_props.1.symm.trans hwtC
   have hi0C_lt : decC.i0 < 3 ^ (L - population L decC.mask) := by
-    rw [hpopC, ← hwtC, ← hdecC_props.2.2.2.1]; exact hdecC_props.2.2.2.2.1
+    rw [hpopC, ← hwtC, ← hdecC_props.2.2.2.1]
+    exact hdecC_props.2.2.2.2.1
   have hj0C_lt : decC.j0 < 3 ^ (L - population L decC.mask) := by
-    rw [hpopC, ← hwtC, ← hdecC_props.2.2.2.1]; exact hdecC_props.2.2.2.2.2
+    rw [hpopC, ← hwtC, ← hdecC_props.2.2.2.1]
+    exact hdecC_props.2.2.2.2.2
   have hcollapse :
       ∑ idxA ∈ Finset.range (7 ^ L), ∑ idxB ∈ Finset.range (7 ^ L),
         packLeft k X idxA * packRight k Y idxB *
-          (if (decode7 L idxA).mask = decC.mask ∧
-              (decode7 L idxB).mask = decC.mask ∧
-              (decode7 L idxA).i0 = decC.i0 ∧
-              (decode7 L idxB).i0 = decC.j0 ∧
+          (if (decode7 L idxA).mask = decC.mask ∧ (decode7 L idxB).mask = decC.mask ∧
+              (decode7 L idxA).i0 = decC.i0 ∧ (decode7 L idxB).i0 = decC.j0 ∧
               (decode7 L idxA).q = (decode7 L idxB).q then 1 else 0) =
       ∑ q ∈ Finset.range (4 ^ k),
         packLeft k X (encode7 L decC.mask decC.i0 q) *
@@ -1425,27 +1408,21 @@ private theorem pureButterfly_eq_matmul {n d k : ℕ}
     symm
     refine Finset.sum_bij_ne_zero
       (fun q _ _ => (encode7 L decC.mask decC.i0 q, encode7 L decC.mask decC.j0 q))
-      ?_ ?_ ?_ ?_
-    · intro q hq _
-      simp only [Finset.mem_product, Finset.mem_range]
-      exact ⟨encode7_lt _ _ _ _, encode7_lt _ _ _ _⟩
+      (fun _ _ _ => Finset.mem_product.mpr ⟨Finset.mem_range.mpr (encode7_lt _ _ _ _),
+        Finset.mem_range.mpr (encode7_lt _ _ _ _)⟩) ?_ ?_ ?_
     · intro q₁ hq₁ _ q₂ hq₂ _ heq
-      have hq1_lt : q₁ < 4 ^ population L decC.mask := hpopC ▸ Finset.mem_range.mp hq₁
-      have hq2_lt : q₂ < 4 ^ population L decC.mask := hpopC ▸ Finset.mem_range.mp hq₂
-      have hd1 := decode7_encode7 L decC.mask decC.i0 q₁ hmC_lt hi0C_lt hq1_lt
-      have hd2 := decode7_encode7 L decC.mask decC.i0 q₂ hmC_lt hi0C_lt hq2_lt
-      have heq1 := congrArg Prod.fst heq
-      have := congrArg (fun z => (decode7 L z).q) heq1
-      simp only at hd1 hd2
-      rw [hd1.2.2.2, hd2.2.2.2] at this
-      exact this
+      have hd1 := decode7_encode7 L decC.mask decC.i0 q₁ hmC_lt hi0C_lt
+        (hpopC ▸ Finset.mem_range.mp hq₁)
+      have hd2 := decode7_encode7 L decC.mask decC.i0 q₂ hmC_lt hi0C_lt
+        (hpopC ▸ Finset.mem_range.mp hq₂)
+      have hq := congrArg (fun z => (decode7 L z.1).q) heq
+      simp only at hd1 hd2 hq
+      rw [hd1.2.2.2, hd2.2.2.2] at hq
+      exact hq
     · intro ⟨idxA, idxB⟩ hmem hne
       simp only [Finset.mem_product, Finset.mem_range] at hmem
-      have hcond :
-          (decode7 L idxA).mask = decC.mask ∧
-          (decode7 L idxB).mask = decC.mask ∧
-          (decode7 L idxA).i0 = decC.i0 ∧
-          (decode7 L idxB).i0 = decC.j0 ∧
+      have hcond : (decode7 L idxA).mask = decC.mask ∧ (decode7 L idxB).mask = decC.mask ∧
+          (decode7 L idxA).i0 = decC.i0 ∧ (decode7 L idxB).i0 = decC.j0 ∧
           (decode7 L idxA).q = (decode7 L idxB).q := by
         by_contra hnot
         simp only [hnot, ↓reduceIte, mul_zero] at hne
@@ -1453,25 +1430,19 @@ private theorem pureButterfly_eq_matmul {n d k : ℕ}
       have hpropsA := decode7_props L idxA
       simp only at hpropsA
       have hq_lt : (decode7 L idxA).q < 4 ^ k := by
-        have hwtA : (decode7 L idxA).wt = k := by
-          rw [hpropsA.1, hcond.1, hpopC]
+        have hwtA : (decode7 L idxA).wt = k := by rw [hpropsA.1, hcond.1, hpopC]
         rw [← hwtA, ← hpropsA.2.2.2.2.2.1]
         exact hpropsA.2.2.2.2.2.2
-      refine ⟨(decode7 L idxA).q, Finset.mem_range.mpr hq_lt, ?_, ?_⟩
-      · have hA_eq : encode7 L decC.mask decC.i0 (decode7 L idxA).q = idxA := by
-          rw [← hcond.1, ← hcond.2.2.1]
-          exact encode7_decode7 L idxA hmem.1
-        have hB_eq : encode7 L decC.mask decC.j0 (decode7 L idxA).q = idxB := by
-          rw [← hcond.2.1, ← hcond.2.2.2.1, hcond.2.2.2.2]
-          exact encode7_decode7 L idxB hmem.2
-        rw [hA_eq, hB_eq]
-        intro hzero
-        exact hne (by simp only [hcond, and_self, ↓reduceIte, mul_one, hzero])
-      · refine Prod.ext ?_ ?_
-        · rw [← hcond.1, ← hcond.2.2.1]
-          exact encode7_decode7 L idxA hmem.1
-        · rw [← hcond.2.1, ← hcond.2.2.2.1, hcond.2.2.2.2]
-          exact encode7_decode7 L idxB hmem.2
+      have hA_eq : encode7 L decC.mask decC.i0 (decode7 L idxA).q = idxA := by
+        rw [← hcond.1, ← hcond.2.2.1]
+        exact encode7_decode7 L idxA hmem.1
+      have hB_eq : encode7 L decC.mask decC.j0 (decode7 L idxA).q = idxB := by
+        rw [← hcond.2.1, ← hcond.2.2.2.1, hcond.2.2.2.2]
+        exact encode7_decode7 L idxB hmem.2
+      exact ⟨(decode7 L idxA).q, Finset.mem_range.mpr hq_lt,
+        fun hzero => hne (by rw [hA_eq, hB_eq] at hzero; simp only [hcond, and_self, ↓reduceIte,
+          mul_one, hzero]),
+        Prod.ext hA_eq hB_eq⟩
     · intro q hq _
       have hq_lt : q < 4 ^ population L decC.mask := hpopC ▸ Finset.mem_range.mp hq
       have hdA := decode7_encode7 L decC.mask decC.i0 q hmC_lt hi0C_lt hq_lt
@@ -1489,42 +1460,20 @@ private theorem pureButterfly_eq_matmul {n d k : ℕ}
           packRight k Y (encode7 L decC.mask decC.j0 q) := by
     symm
     refine Finset.sum_subset (Finset.range_mono hd) fun q hq4 hqd => ?_
-    have hq_lt : q < 4 ^ population L decC.mask := hpopC ▸ Finset.mem_range.mp hq4
-    have hdA := decode7_encode7 L decC.mask decC.i0 q hmC_lt hi0C_lt hq_lt
+    have hdA := decode7_encode7 L decC.mask decC.i0 q hmC_lt hi0C_lt
+      (hpopC ▸ Finset.mem_range.mp hq4)
     simp only at hdA
-    have hnotd : ¬ q < d := fun h => hqd (Finset.mem_range.mpr h)
-    have hL0 : packLeft k X (encode7 L decC.mask decC.i0 q) = 0 := by
-      unfold packLeft
-      dsimp only
-      have hq' : (decode7 (10 * k) (encode7 L decC.mask decC.i0 q)).q = q := hdA.2.2.2
-      simp only [hq', hnotd, ↓reduceDIte]
-      split_ifs <;> rfl
-    simp only [hL0, zero_mul]
+    have hnotd : ¬ (decode7 (10 * k) (encode7 L decC.mask decC.i0 q)).q < d := by
+      rw [hdA.2.2.2]
+      exact fun h => hqd (Finset.mem_range.mpr h)
+    simp only [packLeft, packEntry_eq_zero_of_not_lt_d k false X hnotd, zero_mul]
   rw [hsum_d, ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun q _ => ?_
   have hq_lt : q.val < 4 ^ population L decC.mask := hpopC ▸ lt_of_lt_of_le q.isLt hd
-  have hdA := decode7_encode7 L decC.mask decC.i0 q.val hmC_lt hi0C_lt hq_lt
-  have hdB := decode7_encode7 L decC.mask decC.j0 q.val hmC_lt hj0C_lt hq_lt
-  simp only at hdA hdB
-  have hLval : packLeft k X (encode7 L decC.mask decC.i0 q.val) =
-      X ⟨(c / s) * p + decC.i0, hi⟩ q := by
-    unfold packLeft; dsimp only
-    rw [hdA.1.trans hpopC, hdA.2.1, hdA.2.2.1, hdA.2.2.2]
-    have hc' : prefixCount (10 * k) k decC.mask <
-        Nat.sqrt ((10 * k).choose k) * Nat.sqrt ((10 * k).choose k) := hc
-    have hi' : prefixCount (10 * k) k decC.mask / Nat.sqrt ((10 * k).choose k) * 3 ^ (9 * k) +
-        decC.i0 < n := hi
-    simp only [hc', hi', q.isLt, and_self, ↓reduceIte, ↓reduceDIte]; rfl
-  have hRval : packRight k Y (encode7 L decC.mask decC.j0 q.val) =
-      Y q ⟨(c % s) * p + decC.j0, hj⟩ := by
-    unfold packRight; dsimp only
-    rw [hdB.1.trans hpopC, hdB.2.1, hdB.2.2.1, hdB.2.2.2]
-    have hc' : prefixCount (10 * k) k decC.mask <
-        Nat.sqrt ((10 * k).choose k) * Nat.sqrt ((10 * k).choose k) := hc
-    have hj' : prefixCount (10 * k) k decC.mask % Nat.sqrt ((10 * k).choose k) * 3 ^ (9 * k) +
-        decC.j0 < n := hj
-    simp only [hc', hj', q.isLt, and_self, ↓reduceIte, ↓reduceDIte]; rfl
-  rw [hLval, hRval]
+  rw [packLeft, packEntry_encode7 k false X hmC_lt hpopC hi0C_lt hq_lt hc hi q.isLt,
+    packRight, packEntry_encode7 k true (fun j r => Y r j) hmC_lt hpopC hj0C_lt hq_lt hc hj q.isLt]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rfl
 
 /-! ### Register layout and `Basis.standard` structured butterfly subroutine -/
 
@@ -1754,21 +1703,23 @@ def decode7Code : Code .standard 48 := ram[
     rBitPow ← rBitPow + rBitPow;
     rJ ← rJ + rT3 ] ]
 
-/-- Look up left entry `X[row, q]` (or `0` outside the valid shell) for `phase2PackLeftCode`. -/
-def packLeftLookupCode : Code .standard 48 := ram[
+/-- Look up a packed matrix entry (`X[row, q]` when `useMod = false`, `Y[q, col]` when
+`useMod = true`), or `0` outside the valid shell. -/
+def packLookupCode (useMod : Bool) : Code .standard 48 := ram[
   rVal ← #0;
   if rWt = rLevel then [
     rAddr ← rMaskTbl + rMask;
     rTmp ← *rAddr;
     if rTmp < rS2 then [
-      rTmp2 ← rTmp / rS;
+      ⟪if useMod then ram[rTmp2 ← rTmp % rS] else ram[rTmp2 ← rTmp / rS]⟫;
       rTmp2 ← rTmp2 * rPow3;
       rTmp2 ← rTmp2 + rI0;
       if rTmp2 < rN then [
         if rQ < rD then [
-          rAddr ← rTmp2 * rD;
-          rAddr ← rAddr + rQ;
-          rAddr ← rLeftPtr + rAddr;
+          ⟪if useMod then
+            ram[rAddr ← rQ * rN; rAddr ← rAddr + rTmp2; rAddr ← rRightPtr + rAddr]
+          else
+            ram[rAddr ← rTmp2 * rD; rAddr ← rAddr + rQ; rAddr ← rLeftPtr + rAddr]⟫;
           rVal ← *rAddr ]
         else [ rVal ← rVal ] ]
       else [ rVal ← rVal ] ]
@@ -1780,39 +1731,18 @@ def phase2PackLeftCode : Code .standard 48 := ram[
   rI ← #0;
   while rI < rPow7 do [
     ⟪decode7Code⟫;
-    ⟪packLeftLookupCode⟫;
+    ⟪packLookupCode false⟫;
     rAddr ← rBuf0 + rI;
     *rAddr ← rVal;
     rT3 ← #1;
     rI ← rI + rT3 ] ]
-
-/-- Look up right entry `Y[q, col]` (or `0` outside the valid shell) for `phase3PackRightCode`. -/
-def packRightLookupCode : Code .standard 48 := ram[
-  rVal ← #0;
-  if rWt = rLevel then [
-    rAddr ← rMaskTbl + rMask;
-    rTmp ← *rAddr;
-    if rTmp < rS2 then [
-      rTmp2 ← rTmp % rS;
-      rTmp2 ← rTmp2 * rPow3;
-      rTmp2 ← rTmp2 + rI0;
-      if rTmp2 < rN then [
-        if rQ < rD then [
-          rAddr ← rQ * rN;
-          rAddr ← rAddr + rTmp2;
-          rAddr ← rRightPtr + rAddr;
-          rVal ← *rAddr ]
-        else [ rVal ← rVal ] ]
-      else [ rVal ← rVal ] ]
-    else [ rVal ← rVal ] ]
-  else [ rVal ← rVal ] ]
 
 /-- Phase 3 code: pack the right input matrix `Y` into radix-7 buffer `buf2[0..7^L)`. -/
 def phase3PackRightCode : Code .standard 48 := ram[
   rI ← #0;
   while rI < rPow7 do [
     ⟪decode7Code⟫;
-    ⟪packRightLookupCode⟫;
+    ⟪packLookupCode true⟫;
     rAddr ← rBuf2 + rI;
     *rAddr ← rVal;
     rT3 ← #1;
@@ -2259,6 +2189,73 @@ private theorem holdsSession_of_eq {f : RectCallFrame} {x y : Data 48}
   · rw [heq Internal.rS (by decide) (by decide)]; exact hx.rS_eq
   · rw [heq Internal.rS2 (by decide) (by decide)]; exact hx.rS2_eq
 
+private theorem holdsRectArgs_of_eq {f : RectCallFrame} {x y : Data 48}
+    (hx : HoldsRectArgs f x) (heq : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 15 → y.regs r = x.regs r) :
+    HoldsRectArgs f y :=
+  ⟨(heq rN (by decide) (by decide)).trans hx.1,
+   (heq rD (by decide) (by decide)).trans hx.2.1,
+   (heq rLevel (by decide) (by decide)).trans hx.2.2.1,
+   (heq rLeftPtr (by decide) (by decide)).trans hx.2.2.2.1,
+   (heq rRightPtr (by decide) (by decide)).trans hx.2.2.2.2.1,
+   (heq rOutPtr (by decide) (by decide)).trans hx.2.2.2.2.2.1,
+   (heq rScratchPtr (by decide) (by decide)).trans hx.2.2.2.2.2.2⟩
+
+private theorem holdsRectArgs_set {f : RectCallFrame} {x : Data 48} {d : Fin 48} {v : ℕ}
+    (hx : HoldsRectArgs f x) (hd : 16 ≤ d.val) : HoldsRectArgs f (x.set d v) :=
+  holdsRectArgs_of_eq hx fun r _ hr2 =>
+    Data.set_regs_of_ne (fun h : r = d => by rw [h] at hr2; omega) v
+
+private theorem exec_countLoop {w T N : ℕ} (rIdx rLim : Fin 48) (body : Code .standard 48)
+    (I : ℕ → Data 48 → Prop)
+    (hinv : ∀ i s, I i s → i ≤ N ∧ s.regs rIdx = i ∧ s.regs rLim = N)
+    (hstep : ∀ i s, I i s → i < N → ∃ y, ExecWithin w body s y T ∧ I (i + 1) y)
+    (z : Data 48) (hIz : I 0 z) :
+    ∃ y, ExecWithin w (.loop (.lt rIdx rLim) body) z y (N * (T + 2) + 2) ∧ I N y := by
+  obtain ⟨i', y, he, hIy, hexit⟩ :=
+    ExecWithin.loop_invariant_state (T := T) (cond := .lt rIdx rLim)
+      I (fun i => N - i)
+      (fun i s hI hc => by
+        obtain ⟨_, hrI, hrL⟩ := hinv i s hI
+        have hilt : i < N := by
+          dsimp only [Cond.Holds] at hc
+          rw [hrI, hrL] at hc
+          exact hc
+        obtain ⟨y', hy', hIy'⟩ := hstep i s hI hilt
+        exact ⟨i + 1, y', hy', hIy', by omega⟩) (s := 0) (x := z) hIz
+  obtain ⟨hi', hrI, hrL⟩ := hinv i' y hIy
+  have hi_eq : i' = N := by
+    dsimp only [Cond.Holds] at hexit
+    rw [hrI, hrL] at hexit
+    omega
+  subst hi_eq
+  exact ⟨y, by simpa only [Nat.sub_zero] using he, hIy⟩
+
+private theorem stride_triple_inj {stride hi₁ d₁ lo₁ hi₂ d₂ lo₂ : ℕ}
+    (hd₁ : d₁ < 10) (hd₂ : d₂ < 10) (hlo₁ : lo₁ < stride) (hlo₂ : lo₂ < stride)
+    (h : (hi₁ * 10 + d₁) * stride + lo₁ = (hi₂ * 10 + d₂) * stride + lo₂) :
+    hi₁ = hi₂ ∧ d₁ = d₂ ∧ lo₁ = lo₂ := by
+  have hpos : 0 < stride := Nat.lt_of_le_of_lt (Nat.zero_le _) hlo₁
+  have hmod := congrArg (· % stride) h
+  simp only [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlo₁, Nat.mod_eq_of_lt hlo₂] at hmod
+  have hdiv := congrArg (· / stride) h
+  rw [Nat.add_comm ((hi₁ * 10 + d₁) * _), Nat.add_mul_div_right _ _ hpos,
+    Nat.div_eq_of_lt hlo₁, Nat.zero_add,
+    Nat.add_comm ((hi₂ * 10 + d₂) * _), Nat.add_mul_div_right _ _ hpos,
+    Nat.div_eq_of_lt hlo₂, Nat.zero_add] at hdiv
+  exact ⟨by omega, by omega, hmod⟩
+
+private theorem idx_decomp_ten {numHi stride idx : ℕ} (hstride : 0 < stride)
+    (hidx : idx < numHi * 10 * stride) :
+    ∃ hi' d' lo', hi' < numHi ∧ d' < 10 ∧ lo' < stride ∧
+      idx = (hi' * 10 + d') * stride + lo' := by
+  have hq : idx / stride < numHi * 10 := Nat.div_lt_of_lt_mul (by linarith)
+  refine ⟨idx / stride / 10, idx / stride % 10, idx % stride,
+    Nat.div_lt_of_lt_mul (by linarith), Nat.mod_lt _ (by decide), Nat.mod_lt _ hstride, ?_⟩
+  calc idx = stride * (idx / stride) + idx % stride := (Nat.div_add_mod idx stride).symm
+    _ = stride * (10 * (idx / stride / 10) + idx / stride % 10) + idx % stride := by
+          rw [Nat.div_add_mod (idx / stride) 10]
+    _ = (idx / stride / 10 * 10 + idx / stride % 10) * stride + idx % stride := by ring
+
 private def buf0Block (f : RectCallFrame) : Block :=
   Block.mk f.scratchPtr (10 ^ (10 * f.level))
 
@@ -2317,231 +2314,96 @@ private theorem exec_setupCode {f : RectCallFrame} {w : ℕ} (hw : rectButterfly
   have h10_le : 10 ^ (10 * f.level) ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
   have hsc_le : f.scratchPtr + 4 * 10 ^ (10 * f.level) ≤ widthEnv f := (le_widthEnv_basic f).1
   have hfit_all : ∀ v, v ≤ 16 * widthEnv f → Fits w v := fun v hv => fits_of_le_widthEnv hw hv
-  have hfit10 : Fits w 10 := hfit_all 10 (by unfold widthEnv; omega)
-  have hfitL : Fits w (10 * f.level) := hfit_all _ (by omega)
-  have hfit9 : Fits w 9 := hfit_all 9 (by unfold widthEnv; omega)
-  have hfit9k : Fits w (9 * f.level) := hfit_all _ (by omega)
-  have hfit2 : Fits w 2 := hfit_all 2 (by unfold widthEnv; omega)
-  have hfit3 : Fits w 3 := hfit_all 3 (by unfold widthEnv; omega)
-  have hfit7 : Fits w 7 := hfit_all 7 (by unfold widthEnv; omega)
-  have hfit1 : Fits w 1 := hfit_all 1 (by unfold widthEnv; omega)
-  have hfit0 : Fits w 0 := hfit_all 0 (by omega)
-  have hfitB1 : Fits w (f.scratchPtr + 10 ^ (10 * f.level)) := hfit_all _ (by omega)
-  have hfitB2 : Fits w (f.scratchPtr + 2 * 10 ^ (10 * f.level)) := hfit_all _ (by omega)
-  have hfitMT : Fits w (f.scratchPtr + 3 * 10 ^ (10 * f.level)) := hfit_all _ (by omega)
-  have hfitL' : Fits w (f.level * 10) := by simpa only [Nat.mul_comm] using hfitL
+  have hfc := fun (c : ℕ) (hc : c ≤ 64) => fits_const hw hc
+  have hfitL' : Fits w (f.level * 10) := hfit_all _ (by omega)
+  have hfit9k' : Fits w (f.level * 9) := hfit_all _ (by omega)
   unfold Internal.setupCode
   refine (WP.seq ?_).exists_execWithin
-  wram_exec [hargs.2.2.1, hfit10, hfitL', hfit1, hfit2, hfit7, hfit0]
-  -- Loop 1: compute 2^L, 7^L, 10^L
-  have hloop1 : ∀ z : Data 48,
-      z.mem = x.mem →
-      HoldsRectArgs f z →
-      z.regs Internal.rL = 10 * f.level →
-      z.regs Internal.rPow2 = 1 →
-      z.regs Internal.rPow7 = 1 →
-      z.regs Internal.rPow10 = 1 →
-      z.regs Internal.rT0 = 10 →
-      z.regs Internal.rT1 = 2 →
-      z.regs Internal.rT2 = 7 →
-      z.regs Internal.rT3 = 1 →
-      z.regs Internal.rI = 0 →
-      ∃ y, ExecWithin w
-          (.loop (.lt Internal.rI Internal.rL) ram[
-            Internal.rPow2 ← Internal.rPow2 * Internal.rT1;
-            Internal.rPow7 ← Internal.rPow7 * Internal.rT2;
-            Internal.rPow10 ← Internal.rPow10 * Internal.rT0;
-            Internal.rI ← Internal.rI + Internal.rT3 ])
-          z y (10 * f.level * 6 + 2) ∧
-        y.mem = x.mem ∧ HoldsRectArgs f y ∧
-        y.regs Internal.rL = 10 * f.level ∧
-        y.regs Internal.rPow2 = 2 ^ (10 * f.level) ∧
-        y.regs Internal.rPow7 = 7 ^ (10 * f.level) ∧
-        y.regs Internal.rPow10 = 10 ^ (10 * f.level) ∧
-        y.regs Internal.rT3 = 1 := by
-    intro z hzm hza hzL hz2 hz7 hz10 hzT0 hzT1 hzT2 hzT3 hzI
-    let I : ℕ → Data 48 → Prop := fun i s =>
-      i ≤ 10 * f.level ∧ s.mem = x.mem ∧ HoldsRectArgs f s ∧
-      s.regs Internal.rL = 10 * f.level ∧
-      s.regs Internal.rPow2 = 2 ^ i ∧
-      s.regs Internal.rPow7 = 7 ^ i ∧
-      s.regs Internal.rPow10 = 10 ^ i ∧
-      s.regs Internal.rT0 = 10 ∧ s.regs Internal.rT1 = 2 ∧
-      s.regs Internal.rT2 = 7 ∧ s.regs Internal.rT3 = 1 ∧
-      s.regs Internal.rI = i
-    obtain ⟨i', y, he, hIy, hexit⟩ :=
-      ExecWithin.loop_invariant_state (T := 4) (cond := .lt Internal.rI Internal.rL)
-        I (fun i => 10 * f.level - i)
-        (fun i s hI hc => by
-          rcases hI with ⟨hi, hsm, hsa, hsL, hs2, hs7, hs10, hsT0, hsT1, hsT2, hsT3, hsI⟩
-          have hilt : i < 10 * f.level := by
-            simp only [Cond.Holds, hsI, hsL] at hc; exact hc
-          have hp10 : 10 ^ (i + 1) ≤ 10 ^ (10 * f.level) :=
-            Nat.pow_le_pow_right (by decide) hilt
-          have hfp2 : Fits w (2 ^ i * 2) := hfit_all _ (by
-            have := two_pow_le_ten_pow (i + 1); rw [Nat.pow_succ] at this; omega)
-          have hfp7 : Fits w (7 ^ i * 7) := hfit_all _ (by
-            have := seven_pow_le_ten_pow (i + 1); rw [Nat.pow_succ] at this; omega)
-          have hfp10 : Fits w (10 ^ i * 10) := hfit_all _ (by rw [← Nat.pow_succ]; omega)
-          have hfi1 : Fits w (i + 1) := hfit_all _ (by omega)
-          refine ⟨i + 1, ?_⟩
-          have hstep : ∃ y', ExecWithin w ram[
-              Internal.rPow2 ← Internal.rPow2 * Internal.rT1;
-              Internal.rPow7 ← Internal.rPow7 * Internal.rT2;
-              Internal.rPow10 ← Internal.rPow10 * Internal.rT0;
-              Internal.rI ← Internal.rI + Internal.rT3 ] s y' 4 ∧ I (i + 1) y' := by
-            wram_exec [hs2, hs7, hs10, hsT0, hsT1, hsT2, hsT3, hsI, hfp2, hfp7, hfp10, hfi1]
-            refine ⟨hilt, hsm, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp
-              · exact hsa.1
-              · exact hsa.2.1
-              · exact hsa.2.2.1
-              · exact hsa.2.2.2.1
-              · exact hsa.2.2.2.2.1
-              · exact hsa.2.2.2.2.2.1
-              · exact hsa.2.2.2.2.2.2
-            · wram_simp [hsL]
-            · wram_simp [Nat.pow_succ]
-            · wram_simp [Nat.pow_succ]
-            · wram_simp [Nat.pow_succ]
-            · wram_simp [hsT0]
-            · wram_simp [hsT1]
-            · wram_simp [hsT2]
-            · wram_simp [hsT3]
-            · wram_simp
-          obtain ⟨y', hy', hIy'⟩ := hstep
-          exact ⟨y', hy', hIy', by omega⟩)
-        (s := 0) (x := z)
-        ⟨Nat.zero_le _, hzm, hza, hzL, by simpa only [Nat.pow_zero] using hz2,
-          by simpa only [Nat.pow_zero] using hz7, by simpa only [Nat.pow_zero] using hz10,
-          hzT0, hzT1, hzT2, hzT3, hzI⟩
-    rcases hIy with ⟨hi', hym, hya, hyL, hy2, hy7, hy10, _, _, _, hyT3, hyI⟩
-    have hi_eq : i' = 10 * f.level := by
-      dsimp only [Cond.Holds] at hexit
-      rw [hyI, hyL] at hexit
-      omega
-    subst hi_eq
-    exact ⟨y, by simpa only [Nat.sub_zero] using he, hym, hya, hyL, hy2, hy7, hy10, hyT3⟩
-  wram_call (hloop1 _ rfl
-      ⟨by wram_simp [hargs.1], by wram_simp [hargs.2.1], by wram_simp [hargs.2.2.1],
-       by wram_simp [hargs.2.2.2.1], by wram_simp [hargs.2.2.2.2.1],
-       by wram_simp [hargs.2.2.2.2.2.1], by wram_simp [hargs.2.2.2.2.2.2]⟩
-      (by wram_simp; ring) (by wram_simp) (by wram_simp) (by wram_simp)
-      (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp))
-    with y1 ⟨hy1m, hy1a, hy1L, hy1p2, hy1p7, hy1p10, hy1T3⟩
-  have hfit9k' : Fits w (f.level * 9) := by simpa only [Nat.mul_comm] using hfit9k
-  wram_exec [hy1a.2.2.1, hfit9, hfit9k', hfit3, hfit1, hfit0]
-  -- Loop 2: compute 3^(9*k)
-  have hloop2 : ∀ z : Data 48,
-      z.mem = x.mem →
-      HoldsRectArgs f z →
-      z.regs Internal.rL = 10 * f.level →
-      z.regs Internal.rPow2 = 2 ^ (10 * f.level) →
-      z.regs Internal.rPow7 = 7 ^ (10 * f.level) →
-      z.regs Internal.rPow10 = 10 ^ (10 * f.level) →
-      z.regs Internal.rTmp = 9 * f.level →
-      z.regs Internal.rT1 = 3 →
-      z.regs Internal.rT3 = 1 →
-      z.regs Internal.rPow3 = 1 →
-      z.regs Internal.rI = 0 →
-      ∃ y, ExecWithin w
-          (.loop (.lt Internal.rI Internal.rTmp) ram[
-            Internal.rPow3 ← Internal.rPow3 * Internal.rT1;
-            Internal.rI ← Internal.rI + Internal.rT3 ])
-          z y (9 * f.level * 4 + 2) ∧
-        y.mem = x.mem ∧ HoldsRectArgs f y ∧
-        y.regs Internal.rL = 10 * f.level ∧
-        y.regs Internal.rPow2 = 2 ^ (10 * f.level) ∧
-        y.regs Internal.rPow7 = 7 ^ (10 * f.level) ∧
-        y.regs Internal.rPow10 = 10 ^ (10 * f.level) ∧
-        y.regs Internal.rPow3 = 3 ^ (9 * f.level) := by
-    intro z hzm hza hzL hz2 hz7 hz10 hzTmp hzT1 hzT3 hz3 hzI
-    let I : ℕ → Data 48 → Prop := fun i s =>
-      i ≤ 9 * f.level ∧ s.mem = x.mem ∧ HoldsRectArgs f s ∧
-      s.regs Internal.rL = 10 * f.level ∧
-      s.regs Internal.rPow2 = 2 ^ (10 * f.level) ∧
-      s.regs Internal.rPow7 = 7 ^ (10 * f.level) ∧
-      s.regs Internal.rPow10 = 10 ^ (10 * f.level) ∧
-      s.regs Internal.rTmp = 9 * f.level ∧
-      s.regs Internal.rT1 = 3 ∧ s.regs Internal.rT3 = 1 ∧
-      s.regs Internal.rPow3 = 3 ^ i ∧ s.regs Internal.rI = i
-    obtain ⟨i', y, he, hIy, hexit⟩ :=
-      ExecWithin.loop_invariant_state (T := 2) (cond := .lt Internal.rI Internal.rTmp)
-        I (fun i => 9 * f.level - i)
-        (fun i s hI hc => by
-          rcases hI with ⟨hi, hsm, hsa, hsL, hs2, hs7, hs10, hsTmp, hsT1, hsT3, hs3, hsI⟩
-          have hilt : i < 9 * f.level := by
-            dsimp only [Cond.Holds] at hc; rw [hsI, hsTmp] at hc; exact hc
-          have hp3 : 3 ^ (i + 1) ≤ 10 ^ (10 * f.level) :=
-            (Nat.pow_le_pow_right (by decide) hilt).trans (three_pow_nine_le_ten_pow f.level)
-          have hfp3 : Fits w (3 ^ i * 3) := hfit_all _ (by rw [← Nat.pow_succ]; omega)
-          have hfi1 : Fits w (i + 1) := hfit_all _ (by omega)
-          refine ⟨i + 1, ?_⟩
-          have hstep : ∃ y', ExecWithin w ram[
-              Internal.rPow3 ← Internal.rPow3 * Internal.rT1;
-              Internal.rI ← Internal.rI + Internal.rT3 ] s y' 2 ∧ I (i + 1) y' := by
-            wram_exec [hs3, hsT1, hsT3, hsI, hfp3, hfi1]
-            refine ⟨hilt, hsm, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp
-              · exact hsa.1
-              · exact hsa.2.1
-              · exact hsa.2.2.1
-              · exact hsa.2.2.2.1
-              · exact hsa.2.2.2.2.1
-              · exact hsa.2.2.2.2.2.1
-              · exact hsa.2.2.2.2.2.2
-            · wram_simp [hsL]
-            · wram_simp [hs2]
-            · wram_simp [hs7]
-            · wram_simp [hs10]
-            · wram_simp [hsTmp]
-            · wram_simp [hsT1]
-            · wram_simp [hsT3]
-            · wram_simp [Nat.pow_succ]
-            · wram_simp
-          obtain ⟨y', hy', hIy'⟩ := hstep
-          exact ⟨y', hy', hIy', by omega⟩)
-        (s := 0) (x := z)
-        ⟨Nat.zero_le _, hzm, hza, hzL, hz2, hz7, hz10, hzTmp, hzT1, hzT3,
-          by simpa only [Nat.pow_zero] using hz3, hzI⟩
-    rcases hIy with ⟨hi', hym, hya, hyL, hy2, hy7, hy10, hyTmp, _, _, hy3, hyI⟩
-    have hi_eq : i' = 9 * f.level := by
-      dsimp only [Cond.Holds] at hexit
-      rw [hyI, hyTmp] at hexit
-      omega
-    subst hi_eq
-    exact ⟨y, by simpa only [Nat.sub_zero] using he, hym, hya, hyL, hy2, hy7, hy10, hy3⟩
-  wram_call (hloop2 _ hy1m
-      ⟨by wram_simp [hy1a.1], by wram_simp [hy1a.2.1], by wram_simp [hy1a.2.2.1],
-       by wram_simp [hy1a.2.2.2.1], by wram_simp [hy1a.2.2.2.2.1],
-       by wram_simp [hy1a.2.2.2.2.2.1], by wram_simp [hy1a.2.2.2.2.2.2]⟩
-      (by wram_simp [hy1L]) (by wram_simp [hy1p2]) (by wram_simp [hy1p7])
-      (by wram_simp [hy1p10]) (by wram_simp; ring) (by wram_simp) (by wram_simp [hy1T3])
-      (by wram_simp) (by wram_simp))
-    with y2 ⟨hy2m, hy2a, hy2L, hy2p2, hy2p7, hy2p10, hy2p3⟩
-  have hfitB2' : Fits w (f.scratchPtr + 10 ^ (10 * f.level) + 10 ^ (10 * f.level)) :=
-    hfit_all _ (by omega)
-  have hfitMT' :
-      Fits w (f.scratchPtr + 10 ^ (10 * f.level) + 10 ^ (10 * f.level) + 10 ^ (10 * f.level)) :=
-    hfit_all _ (by omega)
-  wram_exec [hy2a.2.2.2.2.2.2, hy2p10, hfitB1, hfitB2', hfitMT']
-  refine ⟨hy2m, ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · wram_simp [hy2a.1]
-  · wram_simp [hy2a.2.1]
-  · wram_simp [hy2a.2.2.1]
-  · wram_simp [hy2a.2.2.2.1]
-  · wram_simp [hy2a.2.2.2.2.1]
-  · wram_simp [hy2a.2.2.2.2.2.1]
-  · wram_simp [hy2a.2.2.2.2.2.2]
-  · wram_simp [hy2L]
-  · wram_simp [hy2p2]
-  · wram_simp [hy2p7]
-  · wram_simp [hy2p10]
-  · wram_simp [hy2p3]
-  · wram_simp
-  · wram_simp
-  · wram_simp; ring
-  · wram_simp; ring
+  wram_exec [hargs.2.2.1, hfc 10 (by decide), hfitL', hfc 1 (by decide), hfc 2 (by decide),
+    hfc 7 (by decide), hfc 0 (by decide)]
+  let I1 : ℕ → Data 48 → Prop := fun i s =>
+    i ≤ 10 * f.level ∧ s.mem = x.mem ∧ HoldsRectArgs f s ∧
+    s.regs Internal.rL = 10 * f.level ∧ s.regs Internal.rPow2 = 2 ^ i ∧
+    s.regs Internal.rPow7 = 7 ^ i ∧ s.regs Internal.rPow10 = 10 ^ i ∧
+    s.regs Internal.rT0 = 10 ∧ s.regs Internal.rT1 = 2 ∧
+    s.regs Internal.rT2 = 7 ∧ s.regs Internal.rT3 = 1 ∧ s.regs Internal.rI = i
+  have hloop1 := exec_countLoop (w := w) (T := 4) (N := 10 * f.level) Internal.rI Internal.rL
+    ram[ Internal.rPow2 ← Internal.rPow2 * Internal.rT1;
+      Internal.rPow7 ← Internal.rPow7 * Internal.rT2;
+      Internal.rPow10 ← Internal.rPow10 * Internal.rT0;
+      Internal.rI ← Internal.rI + Internal.rT3 ] I1
+    (fun _ _ h => ⟨h.1, h.2.2.2.2.2.2.2.2.2.2.2, h.2.2.2.1⟩)
+    (fun i s hI hilt => by
+      rcases hI with ⟨_, hsm, hsa, hsL, hs2, hs7, hs10, hsT0, hsT1, hsT2, hsT3, hsI⟩
+      have hp10 : 10 ^ (i + 1) ≤ 10 ^ (10 * f.level) := Nat.pow_le_pow_right (by decide) hilt
+      have hfp2 : Fits w (2 ^ i * 2) := hfit_all _ (by
+        have := two_pow_le_ten_pow (i + 1)
+        rw [Nat.pow_succ] at this
+        omega)
+      have hfp7 : Fits w (7 ^ i * 7) := hfit_all _ (by
+        have := seven_pow_le_ten_pow (i + 1)
+        rw [Nat.pow_succ] at this
+        omega)
+      have hfp10 : Fits w (10 ^ i * 10) := hfit_all _ (by
+        rw [← Nat.pow_succ]
+        omega)
+      wram_exec [hs2, hs7, hs10, hsT0, hsT1, hsT2, hsT3, hsI, hfp2, hfp7, hfp10,
+        hfit_all (i + 1) (by omega)]
+      exact ⟨hilt, hsm,
+        holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set hsa (by decide))
+          (by decide)) (by decide)) (by decide),
+        by wram_simp [hsL], by wram_simp [Nat.pow_succ], by wram_simp [Nat.pow_succ],
+        by wram_simp [Nat.pow_succ], by wram_simp [hsT0], by wram_simp [hsT1],
+        by wram_simp [hsT2], by wram_simp [hsT3], by wram_simp⟩)
+  wram_call (hloop1 _ ⟨Nat.zero_le _, rfl,
+      holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set
+        (holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set
+          (holdsRectArgs_set hargs (by decide)) (by decide)) (by decide))
+          (by decide)) (by decide)) (by decide)) (by decide)) (by decide)) (by decide),
+      by wram_simp; ring, by wram_simp [Nat.pow_zero], by wram_simp [Nat.pow_zero],
+      by wram_simp [Nat.pow_zero], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp⟩)
+    with y1 ⟨_, hy1m, hy1a, hy1L, hy1p2, hy1p7, hy1p10, _, _, _, hy1T3, _⟩
+  wram_exec [hy1a.2.2.1, hfc 9 (by decide), hfit9k', hfc 3 (by decide), hfc 1 (by decide),
+    hfc 0 (by decide)]
+  let I2 : ℕ → Data 48 → Prop := fun i s =>
+    i ≤ 9 * f.level ∧ s.mem = x.mem ∧ HoldsRectArgs f s ∧
+    s.regs Internal.rL = 10 * f.level ∧ s.regs Internal.rPow2 = 2 ^ (10 * f.level) ∧
+    s.regs Internal.rPow7 = 7 ^ (10 * f.level) ∧ s.regs Internal.rPow10 = 10 ^ (10 * f.level) ∧
+    s.regs Internal.rTmp = 9 * f.level ∧ s.regs Internal.rT1 = 3 ∧ s.regs Internal.rT3 = 1 ∧
+    s.regs Internal.rPow3 = 3 ^ i ∧ s.regs Internal.rI = i
+  have hloop2 := exec_countLoop (w := w) (T := 2) (N := 9 * f.level) Internal.rI Internal.rTmp
+    ram[ Internal.rPow3 ← Internal.rPow3 * Internal.rT1;
+      Internal.rI ← Internal.rI + Internal.rT3 ] I2
+    (fun _ _ h => ⟨h.1, h.2.2.2.2.2.2.2.2.2.2.2, h.2.2.2.2.2.2.2.1⟩)
+    (fun i s hI hilt => by
+      rcases hI with ⟨_, hsm, hsa, hsL, hs2, hs7, hs10, hsTmp, hsT1, hsT3, hs3, hsI⟩
+      have hp3 : 3 ^ (i + 1) ≤ 10 ^ (10 * f.level) :=
+        (Nat.pow_le_pow_right (by decide) hilt).trans (three_pow_nine_le_ten_pow f.level)
+      have hfp3 : Fits w (3 ^ i * 3) := hfit_all _ (by
+        rw [← Nat.pow_succ]
+        omega)
+      wram_exec [hs3, hsT1, hsT3, hsI, hfp3, hfit_all (i + 1) (by omega)]
+      exact ⟨hilt, hsm, holdsRectArgs_set (holdsRectArgs_set hsa (by decide)) (by decide),
+        by wram_simp [hsL], by wram_simp [hs2], by wram_simp [hs7], by wram_simp [hs10],
+        by wram_simp [hsTmp], by wram_simp [hsT1], by wram_simp [hsT3],
+        by wram_simp [Nat.pow_succ], by wram_simp⟩)
+  wram_call (hloop2 _ ⟨Nat.zero_le _, hy1m,
+      holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set
+        (holdsRectArgs_set hy1a (by decide)) (by decide)) (by decide)) (by decide)) (by decide),
+      by wram_simp [hy1L], by wram_simp [hy1p2], by wram_simp [hy1p7], by wram_simp [hy1p10],
+      by wram_simp; ring, by wram_simp, by wram_simp [hy1T3], by wram_simp [Nat.pow_zero],
+      by wram_simp⟩)
+    with y2 ⟨_, hy2m, hy2a, hy2L, hy2p2, hy2p7, hy2p10, _, _, _, hy2p3, _⟩
+  wram_exec [hy2a.2.2.2.2.2.2, hy2p10, hfit_all (f.scratchPtr + 10 ^ (10 * f.level)) (by omega),
+    hfit_all (f.scratchPtr + 10 ^ (10 * f.level) + 10 ^ (10 * f.level)) (by omega),
+    hfit_all (f.scratchPtr + 10 ^ (10 * f.level) + 10 ^ (10 * f.level) + 10 ^ (10 * f.level))
+      (by omega)]
+  exact ⟨hy2m,
+    ⟨holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set (holdsRectArgs_set hy2a (by decide))
+      (by decide)) (by decide)) (by decide),
+      by wram_simp [hy2L], by wram_simp [hy2p2], by wram_simp [hy2p7], by wram_simp [hy2p10],
+      by wram_simp [hy2p3], by wram_simp, by wram_simp, by wram_simp; ring, by wram_simp; ring⟩⟩
 
 private theorem set_regs_of_le24 {x : Data 48} {d r : Fin 48} {v : ℕ}
     (hd : 25 ≤ d.val) (hr : r.val ≤ 24) : (x.set d v).regs r = x.regs r :=
@@ -2553,24 +2415,29 @@ private theorem set_regs_of_le26 {x : Data 48} {d r : Fin 48} {v : ℕ}
 
 private theorem holdsPows_of_eq {f : RectCallFrame} {x y : Data 48}
     (hx : HoldsPows f x) (heq : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 24 → y.regs r = x.regs r) :
-    HoldsPows f y := by
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [heq rN (by decide) (by decide)]; exact hx.args.1
-  · rw [heq rD (by decide) (by decide)]; exact hx.args.2.1
-  · rw [heq rLevel (by decide) (by decide)]; exact hx.args.2.2.1
-  · rw [heq rLeftPtr (by decide) (by decide)]; exact hx.args.2.2.2.1
-  · rw [heq rRightPtr (by decide) (by decide)]; exact hx.args.2.2.2.2.1
-  · rw [heq rOutPtr (by decide) (by decide)]; exact hx.args.2.2.2.2.2.1
-  · rw [heq rScratchPtr (by decide) (by decide)]; exact hx.args.2.2.2.2.2.2
-  · rw [heq Internal.rL (by decide) (by decide)]; exact hx.rL_eq
-  · rw [heq Internal.rPow2 (by decide) (by decide)]; exact hx.rPow2_eq
-  · rw [heq Internal.rPow7 (by decide) (by decide)]; exact hx.rPow7_eq
-  · rw [heq Internal.rPow10 (by decide) (by decide)]; exact hx.rPow10_eq
-  · rw [heq Internal.rPow3 (by decide) (by decide)]; exact hx.rPow3_eq
-  · rw [heq Internal.rBuf0 (by decide) (by decide)]; exact hx.rBuf0_eq
-  · rw [heq Internal.rBuf1 (by decide) (by decide)]; exact hx.rBuf1_eq
-  · rw [heq Internal.rBuf2 (by decide) (by decide)]; exact hx.rBuf2_eq
-  · rw [heq Internal.rMaskTbl (by decide) (by decide)]; exact hx.rMaskTbl_eq
+    HoldsPows f y :=
+  ⟨holdsRectArgs_of_eq hx.args fun r hr1 hr2 => heq r hr1 (by omega),
+   (heq Internal.rL (by decide) (by decide)).trans hx.rL_eq,
+   (heq Internal.rPow2 (by decide) (by decide)).trans hx.rPow2_eq,
+   (heq Internal.rPow7 (by decide) (by decide)).trans hx.rPow7_eq,
+   (heq Internal.rPow10 (by decide) (by decide)).trans hx.rPow10_eq,
+   (heq Internal.rPow3 (by decide) (by decide)).trans hx.rPow3_eq,
+   (heq Internal.rBuf0 (by decide) (by decide)).trans hx.rBuf0_eq,
+   (heq Internal.rBuf1 (by decide) (by decide)).trans hx.rBuf1_eq,
+   (heq Internal.rBuf2 (by decide) (by decide)).trans hx.rBuf2_eq,
+   (heq Internal.rMaskTbl (by decide) (by decide)).trans hx.rMaskTbl_eq⟩
+
+private theorem holdsPows_set {f : RectCallFrame} {x : Data 48} {d : Fin 48} {v : ℕ}
+    (hx : HoldsPows f x) (hd : 25 ≤ d.val) : HoldsPows f (x.set d v) :=
+  holdsPows_of_eq hx fun _ _ hr2 => set_regs_of_le24 hd hr2
+
+private theorem holdsPows_write {f : RectCallFrame} {x : Data 48} {a v : ℕ}
+    (hx : HoldsPows f x) : HoldsPows f (x.write a v) :=
+  holdsPows_of_eq hx fun _ _ _ => rfl
+
+private theorem holdsSession_set {f : RectCallFrame} {x : Data 48} {d : Fin 48} {v : ℕ}
+    (hx : HoldsSession f x) (hd : 27 ≤ d.val) : HoldsSession f (x.set d v) :=
+  holdsSession_of_eq hx fun _ _ hr2 => set_regs_of_le26 hd hr2
 
 private theorem exec_phase1MaskCode {f : RectCallFrame} {w : ℕ} (hw : rectButterflyWidth f ≤ w)
     (x : Data 48) (hp : HoldsPows f x) :
@@ -2591,221 +2458,139 @@ private theorem exec_phase1MaskCode {f : RectCallFrame} {w : ℕ} (hw : rectButt
   have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
   have hsc_le : f.scratchPtr + 4 * 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).1
   have hfit_all : ∀ v, v ≤ 16 * widthEnv f → Fits w v := fun v hv => fits_of_le_widthEnv hw hv
-  have hfit0 : Fits w 0 := hfit_all 0 (by omega)
-  have hfit1 : Fits w 1 := hfit_all 1 (by unfold widthEnv; omega)
-  have hfit2 : Fits w 2 := hfit_all 2 (by unfold widthEnv; omega)
+  have hfit0 : Fits w 0 := fits_const hw (by decide)
+  have hfit1 : Fits w 1 := fits_const hw (by decide)
+  have hfit2 : Fits w 2 := fits_const hw (by decide)
   unfold Internal.phase1MaskCode
   refine (WP.seq ?_).exists_execWithin
   wram_exec [hfit0, hfit1, hfit2]
-  -- Inner popcount loop helper
+  let popBody : Code .standard 48 := ram[
+    Internal.rTmp2 ← Internal.rTmp % Internal.rT0;
+    Internal.rWt ← Internal.rWt + Internal.rTmp2;
+    Internal.rTmp ← Internal.rTmp / Internal.rT0;
+    Internal.rJ ← Internal.rJ + Internal.rT1 ]
   have hpopLoop : ∀ (z : Data 48) (m : ℕ),
-      m < 2 ^ L →
-      HoldsPows f z →
-      z.regs Internal.rI = m →
-      z.regs Internal.rJ = 0 →
-      z.regs Internal.rTmp = m →
-      z.regs Internal.rWt = 0 →
-      z.regs Internal.rT0 = 2 →
-      z.regs Internal.rT1 = 1 →
-      ∃ y, ExecWithin w
-          (.loop (.lt Internal.rJ Internal.rL) ram[
-            Internal.rTmp2 ← Internal.rTmp % Internal.rT0;
-            Internal.rWt ← Internal.rWt + Internal.rTmp2;
-            Internal.rTmp ← Internal.rTmp / Internal.rT0;
-            Internal.rJ ← Internal.rJ + Internal.rT1 ])
-          z y (L * 6 + 2) ∧
-        y.mem = z.mem ∧ HoldsPows f y ∧
-        y.regs Internal.rI = m ∧ y.regs Internal.rVal = z.regs Internal.rVal ∧
-        y.regs Internal.rWt = population L m ∧
+      m < 2 ^ L → HoldsPows f z → z.regs Internal.rI = m → z.regs Internal.rJ = 0 →
+      z.regs Internal.rTmp = m → z.regs Internal.rWt = 0 →
+      z.regs Internal.rT0 = 2 → z.regs Internal.rT1 = 1 →
+      ∃ y, ExecWithin w (.loop (.lt Internal.rJ Internal.rL) popBody) z y (L * 6 + 2) ∧
+        y.mem = z.mem ∧ HoldsPows f y ∧ y.regs Internal.rI = m ∧
+        y.regs Internal.rVal = z.regs Internal.rVal ∧ y.regs Internal.rWt = population L m ∧
         y.regs Internal.rT0 = 2 ∧ y.regs Internal.rT1 = 1 := by
     intro z m hm hzp hzI hzJ hzTmp hzWt hzT0 hzT1
-    let I : ℕ × ℕ → Data 48 → Prop := fun st s =>
-      st.1 ≤ L ∧ st.2 ≤ m ∧ s.mem = z.mem ∧ HoldsPows f s ∧
-      s.regs Internal.rI = m ∧ s.regs Internal.rVal = z.regs Internal.rVal ∧
-      s.regs Internal.rJ = st.1 ∧ s.regs Internal.rTmp = st.2 ∧
-      s.regs Internal.rWt + population (L - st.1) st.2 = population L m ∧
-      s.regs Internal.rWt ≤ st.1 ∧
+    let Ip : ℕ → Data 48 → Prop := fun j s =>
+      j ≤ L ∧ s.mem = z.mem ∧ HoldsPows f s ∧ s.regs Internal.rI = m ∧
+      s.regs Internal.rVal = z.regs Internal.rVal ∧ s.regs Internal.rJ = j ∧
+      s.regs Internal.rTmp ≤ m ∧ s.regs Internal.rWt ≤ j ∧
+      s.regs Internal.rWt + population (L - j) (s.regs Internal.rTmp) = population L m ∧
       s.regs Internal.rT0 = 2 ∧ s.regs Internal.rT1 = 1
-    obtain ⟨st', y, he, hIy, hexit⟩ :=
-      ExecWithin.loop_invariant_state (T := 4) (cond := .lt Internal.rJ Internal.rL)
-        I (fun st => L - st.1)
-        (fun st s hI hc => by
-          rcases hI with ⟨hjle, htle, hsm, hsp, hsI, hsVal, hsJ, hsTmp, hpopInv, hwtLe, hsT0, hsT1⟩
-          have hjlt : st.1 < L := by
-            dsimp only [Cond.Holds] at hc; rw [hsJ, hsp.rL_eq] at hc; exact hc
-          have hfmod : Fits w (st.2 % 2) := hfit_all _ (by unfold widthEnv; omega)
-          have hfwt : Fits w (s.regs Internal.rWt + st.2 % 2) := hfit_all _ (by omega)
-          have hfdiv : Fits w (st.2 / 2) := hfit_all _ (by omega)
-          have hfj : Fits w (st.1 + 1) := hfit_all _ (by omega)
-          refine ⟨(st.1 + 1, st.2 / 2), ?_⟩
-          have hstep : ∃ y', ExecWithin w ram[
-              Internal.rTmp2 ← Internal.rTmp % Internal.rT0;
-              Internal.rWt ← Internal.rWt + Internal.rTmp2;
-              Internal.rTmp ← Internal.rTmp / Internal.rT0;
-              Internal.rJ ← Internal.rJ + Internal.rT1 ] s y' 4 ∧ I (st.1 + 1, st.2 / 2) y' := by
-            wram_exec [hsTmp, hsT0, hsT1, hsJ, hfmod, hfwt, hfdiv, hfj]
-            refine ⟨hjlt, by omega, hsm, holdsPows_of_eq hsp (fun r _ hr2 => by
-              rw [set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2,
-                set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2]),
-              by wram_simp [hsI], by wram_simp [hsVal], by wram_simp, by wram_simp, ?_, ?_,
-              by wram_simp [hsT0], by wram_simp [hsT1]⟩
-            · wram_simp
-              have hsub : L - st.1 = (L - (st.1 + 1)) + 1 := by omega
-              rw [hsub, population_succ] at hpopInv
-              omega
-            · wram_simp; omega
-          obtain ⟨y', hy', hIy'⟩ := hstep
-          exact ⟨y', hy', hIy', by omega⟩)
-        (s := (0, m)) (x := z)
-        ⟨Nat.zero_le _, le_refl _, rfl, hzp, hzI, rfl, hzJ, hzTmp,
-          by rw [hzWt, Nat.zero_add, Nat.sub_zero], by rw [hzWt], hzT0, hzT1⟩
-    rcases hIy with ⟨hjle, _, hym, hyp, hyI, hyVal, hyJ, _, hpopInv, _, hyT0, hyT1⟩
-    have hj_eq : st'.1 = L := by
-      dsimp only [Cond.Holds] at hexit; rw [hyJ, hyp.rL_eq] at hexit; omega
-    have hwt_eq : y.regs Internal.rWt = population L m := by
-      rw [hj_eq, Nat.sub_self, population_zero, Nat.add_zero] at hpopInv; exact hpopInv
-    exact ⟨y, by simpa only [Nat.sub_zero] using he, hym, hyp, hyI, hyVal, hwt_eq, hyT0, hyT1⟩
-  -- Outer loop: populate maskTbl[0..2^L-1]
-  have hmaskLoop : ∀ z : Data 48,
-      z.mem = x.mem → HoldsPows f z →
-      z.regs Internal.rI = 0 → z.regs Internal.rVal = 0 →
-      z.regs Internal.rT0 = 2 → z.regs Internal.rT1 = 1 →
-      ∃ y, ExecWithin w
-          (.loop (.lt Internal.rI Internal.rPow2) ram[
-            Internal.rJ ← #0; Internal.rTmp ← Internal.rI; Internal.rWt ← #0;
-            while Internal.rJ < Internal.rL do [
-              Internal.rTmp2 ← Internal.rTmp % Internal.rT0;
-              Internal.rWt ← Internal.rWt + Internal.rTmp2;
-              Internal.rTmp ← Internal.rTmp / Internal.rT0;
-              Internal.rJ ← Internal.rJ + Internal.rT1 ];
-            Internal.rAddr ← Internal.rMaskTbl + Internal.rI;
-            if Internal.rWt = rLevel then [
-              *Internal.rAddr ← Internal.rVal;
-              Internal.rVal ← Internal.rVal + Internal.rT1 ]
-            else [
-              *Internal.rAddr ← Internal.rPow2 ];
-            Internal.rI ← Internal.rI + Internal.rT1 ])
-          z y (2 ^ L * (L * 6 + 15) + 2) ∧
-        HoldsPows f y ∧ Modifies (maskBlock f).footprint x.mem y.mem ∧
-        y.regs Internal.rVal = (10 * k).choose k ∧ y.regs Internal.rT1 = 1 ∧
-        ∀ m < 2 ^ L, y.mem (mtBase + m) =
-          if population L m = k then prefixCount L k m else 2 ^ L := by
-    intro z hzm hzp hzI hzVal hzT0 hzT1
-    let I : ℕ → Data 48 → Prop := fun m s =>
-      m ≤ 2 ^ L ∧ HoldsPows f s ∧ Modifies (maskBlock f).footprint x.mem s.mem ∧
-      s.regs Internal.rI = m ∧ s.regs Internal.rVal = prefixCount L k m ∧
-      s.regs Internal.rT0 = 2 ∧ s.regs Internal.rT1 = 1 ∧
-      ∀ j < m, s.mem (mtBase + j) = if population L j = k then prefixCount L k j else 2 ^ L
-    obtain ⟨m', y, he, hIy, hexit⟩ :=
-      ExecWithin.loop_invariant_state (T := L * 6 + 13) (cond := .lt Internal.rI Internal.rPow2)
-        I (fun m => 2 ^ L - m)
-        (fun m s hI hc => by
-          rcases hI with ⟨hmle, hsp, hmod, hsI, hsVal, hsT0, hsT1, htbl⟩
-          have hmlt : m < 2 ^ L := by
-            dsimp only [Cond.Holds] at hc; rw [hsI, hsp.rPow2_eq] at hc; exact hc
-          have hmr_le : prefixCount L k m ≤ m := prefixCount_le L k m
-          have hfaddr : Fits w (mtBase + m) := hfit_all _ (by omega)
-          have hfm1 : Fits w (m + 1) := hfit_all _ (by omega)
-          have hfc1 : Fits w (prefixCount L k m + 1) := hfit_all _ (by omega)
-          refine ⟨m + 1, ?_⟩
-          have hstep : ∃ y', ExecWithin w ram[
-              Internal.rJ ← #0; Internal.rTmp ← Internal.rI; Internal.rWt ← #0;
-              while Internal.rJ < Internal.rL do [
-                Internal.rTmp2 ← Internal.rTmp % Internal.rT0;
-                Internal.rWt ← Internal.rWt + Internal.rTmp2;
-                Internal.rTmp ← Internal.rTmp / Internal.rT0;
-                Internal.rJ ← Internal.rJ + Internal.rT1 ];
-              Internal.rAddr ← Internal.rMaskTbl + Internal.rI;
-              if Internal.rWt = rLevel then [
-                *Internal.rAddr ← Internal.rVal;
-                Internal.rVal ← Internal.rVal + Internal.rT1 ]
-              else [
-                *Internal.rAddr ← Internal.rPow2 ];
-              Internal.rI ← Internal.rI + Internal.rT1 ] s y' (L * 6 + 13) ∧
-              I (m + 1) y' := by
-            refine (WP.seq ?_).exists_execWithin
-            wram_exec [hsI, hfit0]
-            wram_call (hpopLoop _ m hmlt
-              (holdsPows_of_eq hsp (fun r _ hr2 => by
-                rw [set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2,
-                  set_regs_of_le24 (by decide) hr2]))
-              (by wram_simp [hsI]) (by wram_simp) (by wram_simp) (by wram_simp)
-              (by wram_simp [hsT0]) (by wram_simp [hsT1]))
-              with z1 ⟨hz1m, hz1p, hz1I, hz1Val, hz1Wt, hz1T0, hz1T1⟩
-            have hz1Val' : z1.regs Internal.rVal = prefixCount L k m := by
-              rw [hz1Val]; wram_simp [hsVal]
-            have hmt_mem : mtBase + m ∈ (maskBlock f).footprint := by
-              simp only [Block.mem_footprint, Block.Owns, maskBlock]
-              dsimp only [mtBase, L] at hmlt ⊢
-              exact ⟨by omega, by omega⟩
-            wram_exec [hz1p.rMaskTbl_eq, hz1I, hz1Wt, hz1p.args.2.2.1, hz1Val', hz1T1,
-              hz1p.rPow2_eq, hfaddr, hfc1, hfm1]
-            · -- population L m = k
-              refine ⟨hmlt, holdsPows_of_eq hz1p (fun r _ hr2 => by
-                rw [set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2,
-                  Data.write_regs, set_regs_of_le24 (by decide) hr2]),
-                ?_, by wram_simp, ?_, by wram_simp [hz1T0], by wram_simp [hz1T1], ?_⟩
-              · intro a ha
-                have hne : a ≠ mtBase + m := fun heq => ha (heq ▸ hmt_mem)
-                wram_simp [hne, hz1m]
-                exact hmod a ha
-              · wram_simp [prefixCount_succ]; dsimp only [k] at *; simp only [hc, ↓reduceIte]
-              · intro j hj
-                by_cases hjm : j = m
-                · subst hjm; wram_simp; dsimp only [k] at *; simp only [hc, ↓reduceIte]
-                · have hne : mtBase + j ≠ mtBase + m := by omega
-                  wram_simp [hne, hz1m]
-                  exact htbl j (by omega)
-            · -- population L m ≠ k
-              refine ⟨hmlt, holdsPows_of_eq hz1p (fun r _ hr2 => by
-                rw [set_regs_of_le24 (by decide) hr2, Data.write_regs,
-                  set_regs_of_le24 (by decide) hr2]),
-                ?_, by wram_simp, ?_, by wram_simp [hz1T0], by wram_simp [hz1T1], ?_⟩
-              · intro a ha
-                have hne : a ≠ mtBase + m := fun heq => ha (heq ▸ hmt_mem)
-                wram_simp [hne, hz1m]
-                exact hmod a ha
-              · wram_simp [hz1Val', prefixCount_succ]
-                dsimp only [k] at *
-                simp only [hc, ↓reduceIte, Nat.add_zero]
-              · intro j hj
-                by_cases hjm : j = m
-                · subst hjm; wram_simp; dsimp only [L, k] at *; simp only [hc, ↓reduceIte]
-                · have hne : mtBase + j ≠ mtBase + m := by omega
-                  wram_simp [hne, hz1m]
-                  exact htbl j (by omega)
-          obtain ⟨y', hy', hIy'⟩ := hstep
-          exact ⟨y', hy', hIy', by omega⟩)
-        (s := 0) (x := z)
-        ⟨Nat.zero_le _, hzp, hzm ▸ Modifies.refl _ _, hzI,
-          by rw [hzVal, prefixCount_zero], hzT0, hzT1, fun _ hj => by omega⟩
-    rcases hIy with ⟨hmle, hyp, hmod, hyI, hyVal, _, hyT1, htbl⟩
-    have hm_eq : m' = 2 ^ L := by
-      dsimp only [Cond.Holds] at hexit; rw [hyI, hyp.rPow2_eq] at hexit; dsimp only [L] at *; omega
-    subst hm_eq
-    rw [prefixCount_full] at hyVal
-    dsimp only [Cslib.Algorithms.MatrixMultiplication.Schonhage.K] at hyVal
-    exact ⟨y, by simpa only [Nat.sub_zero] using he, hyp, hmod, hyVal, hyT1, htbl⟩
-  wram_call (hmaskLoop _ rfl
-      (holdsPows_of_eq hp (fun r _ hr2 => by
-        rw [set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2,
-          set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2]))
-      (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp))
-    with y1 ⟨hy1p, hy1mod, hy1Val, hy1T1, hy1tbl⟩
-  have hch_le : (10 * k).choose k ≤ 2 ^ L := by
+    obtain ⟨y, he, _, hym, hyp, hyI, hyVal, _, _, _, hpopInv, hyT0, hyT1⟩ :=
+      exec_countLoop (w := w) (T := 4) (N := L) Internal.rJ Internal.rL popBody Ip
+        (fun _ _ h => ⟨h.1, h.2.2.2.2.2.1, h.2.2.1.rL_eq⟩)
+        (fun j s hI hjlt => by
+          rcases hI with ⟨_, hsm, hsp, hsI, hsVal, hsJ, htle, hwtLe, hpopInv, hsT0, hsT1⟩
+          wram_exec [popBody, hsT0, hsT1, hsJ,
+            fits_const hw (c := s.regs Internal.rTmp % 2) (by omega),
+            hfit_all (s.regs Internal.rWt + s.regs Internal.rTmp % 2) (by omega),
+            hfit_all (s.regs Internal.rTmp / 2) (by omega), hfit_all (j + 1) (by omega)]
+          refine ⟨hjlt, hsm,
+            holdsPows_set (holdsPows_set (holdsPows_set (holdsPows_set hsp (by decide))
+              (by decide)) (by decide)) (by decide),
+            by wram_simp [hsI], by wram_simp [hsVal], by wram_simp, by wram_simp; omega,
+            by wram_simp; omega, ?_, by wram_simp [hsT0], by wram_simp [hsT1]⟩
+          wram_simp
+          have hsub : L - j = (L - (j + 1)) + 1 := by omega
+          rw [hsub, population_succ] at hpopInv
+          omega) z
+        ⟨Nat.zero_le _, rfl, hzp, hzI, rfl, hzJ, hzTmp.le, hzWt.le,
+          by rw [hzWt, hzTmp, Nat.zero_add, Nat.sub_zero], hzT0, hzT1⟩
+    rw [Nat.sub_self, population_zero, Nat.add_zero] at hpopInv
+    exact ⟨y, he, hym, hyp, hyI, hyVal, hpopInv, hyT0, hyT1⟩
+  let Im : ℕ → Data 48 → Prop := fun m s =>
+    m ≤ 2 ^ L ∧ HoldsPows f s ∧ Modifies (maskBlock f).footprint x.mem s.mem ∧
+    s.regs Internal.rI = m ∧ s.regs Internal.rVal = prefixCount L k m ∧
+    s.regs Internal.rT0 = 2 ∧ s.regs Internal.rT1 = 1 ∧
+    ∀ j < m, s.mem (mtBase + j) = if population L j = k then prefixCount L k j else 2 ^ L
+  have hmaskLoop := exec_countLoop (w := w) (T := L * 6 + 13) (N := 2 ^ L)
+    Internal.rI Internal.rPow2
+    ram[ Internal.rJ ← #0; Internal.rTmp ← Internal.rI; Internal.rWt ← #0;
+      while Internal.rJ < Internal.rL do [ ⟪popBody⟫ ];
+      Internal.rAddr ← Internal.rMaskTbl + Internal.rI;
+      if Internal.rWt = rLevel then [
+        *Internal.rAddr ← Internal.rVal;
+        Internal.rVal ← Internal.rVal + Internal.rT1 ]
+      else [
+        *Internal.rAddr ← Internal.rPow2 ];
+      Internal.rI ← Internal.rI + Internal.rT1 ] Im
+    (fun _ _ h => ⟨h.1, h.2.2.2.1, h.2.1.rPow2_eq⟩)
+    (fun m s hI hmlt => by
+      rcases hI with ⟨_, hsp, hmod, hsI, hsVal, hsT0, hsT1, htbl⟩
+      have hmr_le : prefixCount L k m ≤ m := prefixCount_le L k m
+      refine (WP.seq ?_).exists_execWithin
+      wram_exec [hsI, hfit0]
+      wram_call (hpopLoop _ m hmlt
+        (holdsPows_set (holdsPows_set (holdsPows_set hsp (by decide)) (by decide)) (by decide))
+        (by wram_simp [hsI]) (by wram_simp) (by wram_simp) (by wram_simp)
+        (by wram_simp [hsT0]) (by wram_simp [hsT1]))
+        with z1 ⟨hz1m, hz1p, hz1I, hz1Val, hz1Wt, hz1T0, hz1T1⟩
+      have hz1Val' : z1.regs Internal.rVal = prefixCount L k m := by
+        rw [hz1Val]
+        wram_simp [hsVal]
+      have hmt_mem : mtBase + m ∈ (maskBlock f).footprint := by
+        simp only [Block.mem_footprint, Block.Owns, maskBlock, mtBase]
+        dsimp only [L] at hmlt ⊢
+        exact ⟨by omega, by omega⟩
+      have hstepMem : ∀ v : ℕ,
+          v = (if population L m = k then prefixCount L k m else 2 ^ L) →
+          Modifies (maskBlock f).footprint x.mem (Function.update z1.mem (mtBase + m) v) ∧
+          ∀ j < m + 1, Function.update z1.mem (mtBase + m) v (mtBase + j) =
+            if population L j = k then prefixCount L k j else 2 ^ L := by
+        intro v hv
+        refine ⟨fun a ha => ?_, fun j hj => ?_⟩
+        · rw [Function.update_of_ne (fun (heq : a = mtBase + m) => ha (heq.symm ▸ hmt_mem)), hz1m]
+          exact hmod a ha
+        · by_cases hjm : j = m
+          · subst hjm
+            rw [Function.update_self, hv]
+          · rw [Function.update_of_ne (by omega), hz1m]
+            exact htbl j (by omega)
+      wram_exec [hz1p.rMaskTbl_eq, hz1I, hz1Wt, hz1p.args.2.2.1, hz1Val', hz1T1, hz1p.rPow2_eq,
+        hfit_all (f.scratchPtr + 3 * 10 ^ (10 * f.level) + m)
+          (by dsimp only [L] at hsc_le h2le10 hmlt; omega),
+        hfit_all (prefixCount L k m + 1) (by omega),
+        hfit_all (m + 1) (by omega)]
+      · have hsm := hstepMem (prefixCount L k m) (by simp only [k, hc, ↓reduceIte])
+        refine ⟨hmlt,
+          holdsPows_set (holdsPows_set (holdsPows_write (holdsPows_set hz1p (by decide)))
+            (by decide)) (by decide),
+          hsm.1, by wram_simp, by wram_simp [prefixCount_succ, k, hc],
+          by wram_simp [hz1T0], by wram_simp [hz1T1], hsm.2⟩
+      · have hsm := hstepMem (2 ^ L) (by simp only [k, hc, ↓reduceIte])
+        refine ⟨hmlt,
+          holdsPows_set (holdsPows_write (holdsPows_set hz1p (by decide))) (by decide),
+          hsm.1, by wram_simp, by wram_simp [hz1Val', prefixCount_succ, k, hc],
+          by wram_simp [hz1T0], by wram_simp [hz1T1], hsm.2⟩)
+  wram_call (hmaskLoop _ ⟨Nat.zero_le _,
+      holdsPows_set (holdsPows_set (holdsPows_set (holdsPows_set hp (by decide)) (by decide))
+        (by decide)) (by decide),
+      Modifies.refl _ _, by wram_simp, by wram_simp [prefixCount_zero], by wram_simp, by wram_simp,
+      fun _ hj => by omega⟩)
+    with y1 ⟨_, hy1p, hy1mod, _, hy1Val, _, hy1T1, hy1tbl⟩
+  rw [prefixCount_full] at hy1Val
+  dsimp only [Cslib.Algorithms.MatrixMultiplication.Schonhage.K] at hy1Val
+  have hch_le : L.choose k ≤ 2 ^ L := by
     simpa only [prefixCount_full, Cslib.Algorithms.MatrixMultiplication.Schonhage.K] using
       prefixCount_le L k (2 ^ L)
-  have hwe4 : 4 ≤ widthEnv f := by unfold widthEnv; omega
-  have hfch1 : Fits w ((10 * k).choose k + 1) := hfit_all _ (by omega)
-  wram_exec [hy1Val, hy1T1, hfit0, hfit1, hfch1]
-  -- Sqrt loop: compute s = Nat.sqrt ((10 * k).choose k)
-  set C := (10 * k).choose k
+  have h10_pos : 1 ≤ 10 ^ L := Nat.pow_pos (by decide)
+  wram_exec [hy1Val, hy1T1, hfit0, hfit1, hfit_all (L.choose k + 1) (by omega)]
+  set C := L.choose k
   set sTarget := Nat.sqrt C
   have hsTarget_le : sTarget ≤ 2 ^ L := (Nat.sqrt_le_self C).trans hch_le
-  have hsqrtLoop : ∀ z : Data 48,
-      z.mem = y1.mem → HoldsPows f z →
-      z.regs Internal.rS = 0 → z.regs Internal.rTmp = 1 →
-      z.regs Internal.rTmp2 = C + 1 → z.regs Internal.rT1 = 1 →
+  let Is : ℕ → Data 48 → Prop := fun s st =>
+    s ≤ sTarget ∧ st.mem = y1.mem ∧ HoldsPows f st ∧
+    st.regs Internal.rS = s ∧ st.regs Internal.rTmp = (s + 1) * (s + 1) ∧
+    st.regs Internal.rTmp2 = C + 1 ∧ st.regs Internal.rT1 = 1
+  have hsqrtLoop : ∀ z : Data 48, Is 0 z →
       ∃ y, ExecWithin w
           (.loop (.lt Internal.rTmp Internal.rTmp2) ram[
             Internal.rS ← Internal.rS + Internal.rT1;
@@ -2813,89 +2598,61 @@ private theorem exec_phase1MaskCode {f : RectCallFrame} {w : ℕ} (hw : rectButt
             Internal.rTmp ← Internal.rTmp3 * Internal.rTmp3 ])
           z y (sTarget * 5 + 2) ∧
         y.mem = y1.mem ∧ HoldsPows f y ∧ y.regs Internal.rS = sTarget := by
-    intro z hzm hzp hzS hzTmp hzTmp2 hzT1
-    let I : ℕ → Data 48 → Prop := fun s st =>
-      s ≤ sTarget ∧ st.mem = y1.mem ∧ HoldsPows f st ∧
-      st.regs Internal.rS = s ∧ st.regs Internal.rTmp = (s + 1) * (s + 1) ∧
-      st.regs Internal.rTmp2 = C + 1 ∧ st.regs Internal.rT1 = 1
+    intro z hIz
     obtain ⟨s', y, he, hIy, hexit⟩ :=
-      ExecWithin.loop_invariant_state (T := 3) (cond := .lt Internal.rTmp Internal.rTmp2)
-        I (fun s => sTarget - s)
+      ExecWithin.loop_invariant_state (w := w) (T := 3) (cond := .lt Internal.rTmp Internal.rTmp2)
+        (body := ram[
+          Internal.rS ← Internal.rS + Internal.rT1;
+          Internal.rTmp3 ← Internal.rS + Internal.rT1;
+          Internal.rTmp ← Internal.rTmp3 * Internal.rTmp3 ])
+        Is (fun s => sTarget - s)
         (fun s st hI hc => by
           rcases hI with ⟨hsle, hsm, hsp, hsS, hsTmp, hsTmp2, hsT1⟩
           have hlt : (s + 1) * (s + 1) ≤ C := by
-            dsimp only [Cond.Holds] at hc; rw [hsTmp, hsTmp2] at hc; omega
-          have hs1_le : s + 1 ≤ sTarget := Nat.le_sqrt.mpr hlt
-          have hfs1 : Fits w (s + 1) := hfit_all _ (by omega)
-          have hfs2 : Fits w (s + 1 + 1) := hfit_all _ (by omega)
-          have hfsq : Fits w ((s + 1 + 1) * (s + 1 + 1)) := by
-            have hbound : (s + 1 + 1) * (s + 1 + 1) ≤ 4 * (C + 1) := by
-              have hss : s * s ≤ C := by
-                have hsqC : sTarget * sTarget ≤ C := Nat.sqrt_le C
-                have : s * s ≤ sTarget * sTarget := Nat.mul_le_mul hsle hsle
-                omega
-              nlinarith
-            have hC2 : C ≤ 2 ^ L := hch_le
-            exact hfit_all _ (by omega)
+            dsimp only [Cond.Holds] at hc
+            rw [hsTmp, hsTmp2] at hc
+            omega
+          have hs1 : s + 1 ≤ sTarget := Nat.le_sqrt.mpr hlt
+          have hfsq : Fits w ((s + 1 + 1) * (s + 1 + 1)) := hfit_all _ (by
+            have hss : s * s ≤ C := (Nat.mul_le_mul hsle hsle).trans (Nat.sqrt_le C)
+            have hbound : (s + 1 + 1) * (s + 1 + 1) ≤ 4 * (C + 1) := by nlinarith
+            omega)
           refine ⟨s + 1, ?_⟩
-          have hstep : ∃ y', ExecWithin w ram[
-              Internal.rS ← Internal.rS + Internal.rT1;
-              Internal.rTmp3 ← Internal.rS + Internal.rT1;
-              Internal.rTmp ← Internal.rTmp3 * Internal.rTmp3 ] st y' 3 ∧ I (s + 1) y' := by
-            wram_exec [hsS, hsT1, hfs1, hfs2, hfsq]
-            refine ⟨hs1_le, hsm, holdsPows_of_eq hsp (fun r _ hr2 => by
-              rw [set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2,
-                set_regs_of_le24 (by decide) hr2]),
-              by wram_simp, by wram_simp, by wram_simp [hsTmp2], by wram_simp [hsT1]⟩
-          obtain ⟨y', hy', hIy'⟩ := hstep
-          exact ⟨y', hy', hIy', by omega⟩)
-        (s := 0) (x := z)
-        ⟨Nat.zero_le _, hzm, hzp, hzS, hzTmp, hzTmp2, hzT1⟩
+          wram_exec [hsS, hsT1, hfit_all (s + 1) (by omega), hfit_all (s + 1 + 1) (by omega), hfsq]
+          exact ⟨⟨hs1, hsm,
+            holdsPows_set (holdsPows_set (holdsPows_set hsp (by decide)) (by decide)) (by decide),
+            by wram_simp, by wram_simp, by wram_simp [hsTmp2], by wram_simp [hsT1]⟩,
+            by omega⟩) (s := 0) (x := z) hIz
     rcases hIy with ⟨hsle, hym, hyp, hyS, hyTmp, hyTmp2, _⟩
     have hs_eq : s' = sTarget := by
-      dsimp only [Cond.Holds] at hexit; rw [hyTmp, hyTmp2] at hexit
-      have hgt : C < (s' + 1) * (s' + 1) := by omega
+      dsimp only [Cond.Holds] at hexit
+      rw [hyTmp, hyTmp2] at hexit
       by_contra hne
-      have hle : s' + 1 ≤ sTarget := by omega
-      have hsq1 : (s' + 1) * (s' + 1) ≤ sTarget * sTarget := Nat.mul_le_mul hle hle
-      have hsq2 : sTarget * sTarget ≤ C := Nat.sqrt_le C
+      have hsq : (s' + 1) * (s' + 1) ≤ C :=
+        (Nat.mul_le_mul (show s' + 1 ≤ sTarget by omega) (by omega)).trans (Nat.sqrt_le C)
       omega
     subst hs_eq
     exact ⟨y, by simpa only [Nat.sub_zero] using he, hym, hyp, hyS⟩
-  wram_call (hsqrtLoop _ rfl
-      (holdsPows_of_eq hy1p (fun r _ hr2 => by
-        rw [set_regs_of_le24 (by decide) hr2, set_regs_of_le24 (by decide) hr2,
-          set_regs_of_le24 (by decide) hr2]))
-      (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp [hy1T1]))
+  wram_call (hsqrtLoop _ ⟨Nat.zero_le _, rfl,
+      holdsPows_set (holdsPows_set (holdsPows_set hy1p (by decide)) (by decide)) (by decide),
+      by wram_simp, by wram_simp, by wram_simp, by wram_simp [hy1T1]⟩)
     with y2 ⟨hy2m, hy2p, hy2S⟩
-  have hfs2 : Fits w (sTarget * sTarget) := hfit_all _ (by
-    have hsq : sTarget * sTarget ≤ C := Nat.sqrt_le C
-    have hC2 : C ≤ 2 ^ L := hch_le
-    omega)
-  wram_exec [hy2S, hfs2]
-  refine ⟨?_, ⟨holdsPows_of_eq hy2p (fun r _ hr2 => by
-      rw [set_regs_of_le24 (by decide) hr2]),
-    by wram_simp [hy2S]; rfl, by wram_simp; rfl⟩, ?_, ?_⟩
-  · have hbound1 : 2 ^ L * (L * 6 + 15) + sTarget * 5 ≤ 26 * (L + 1) * 10 ^ L := by
-      have h1 : 2 ^ L * (L * 6 + 15) ≤ 10 ^ L * (L * 6 + 15) := Nat.mul_le_mul_right _ h2le10
-      have h2 : sTarget * 5 ≤ 10 ^ L * 5 := Nat.mul_le_mul_right _ (hsTarget_le.trans h2le10)
-      nlinarith
-    omega
-  · simpa only [Data.set_mem, hy2m] using hy1mod
-  · intro m hm
-    simpa only [Data.set_mem, hy2m] using hy1tbl m hm
+  wram_exec [hy2S, hfit_all (sTarget * sTarget) ((Nat.sqrt_le C).trans (by omega))]
+  refine ⟨?_, ⟨holdsPows_set hy2p (by decide), by wram_simp [hy2S, sTarget, C, L, k],
+      by wram_simp [sTarget, C, L, k]⟩,
+    by simpa only [Data.set_mem, hy2m] using hy1mod,
+    fun m hm => by simpa only [Data.set_mem, hy2m] using hy1tbl m hm⟩
+  have h1 : 2 ^ L * (L * 6 + 15) ≤ 10 ^ L * (L * 6 + 15) := Nat.mul_le_mul_right _ h2le10
+  have h2 : sTarget * 5 ≤ 10 ^ L * 5 := Nat.mul_le_mul_right _ (hsTarget_le.trans h2le10)
+  nlinarith
 
 private theorem preserves_decode7Code :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 27 → Internal.decode7Code.Preserves r := by
   decide
 
-private theorem preserves_packLeftLookupCode :
-    ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 27 → Internal.packLeftLookupCode.Preserves r := by
-  decide
-
-private theorem preserves_packRightLookupCode :
-    ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 27 → Internal.packRightLookupCode.Preserves r := by
-  decide
+private theorem preserves_packLookupCode (useMod : Bool) :
+    ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 27 → (Internal.packLookupCode useMod).Preserves r := by
+  cases useMod <;> decide
 
 private theorem preserves_phase2PackLeftCode :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → Internal.phase2PackLeftCode.Preserves r := by
@@ -3012,7 +2769,7 @@ private theorem exec_decode7Code {f : RectCallFrame} {w : ℕ} (hw : rectButterf
   have hinitA : ∃ z1, ExecWithin w Internal.decode7InitA x z1 7 ∧ DecInitBase L idx x.mem z1 := by
     wram_exec [Internal.decode7InitA, hxI, fits_const hw (c := 0) (by decide),
       fits_const hw (c := 1) (by decide)]
-    exact ⟨rfl, by wram_simp [hs.rL_eq]; rfl, by wram_simp, by wram_simp, by wram_simp,
+    exact ⟨rfl, by wram_simp [hs.rL_eq, L], by wram_simp, by wram_simp, by wram_simp,
       by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
   have hinitB : ∀ z1 : Data 48, DecInitBase L idx x.mem z1 →
       ∃ z2, ExecWithin w Internal.decode7InitB z1 z2 6 ∧ DecInitBase L idx x.mem z2 ∧
@@ -3061,7 +2818,8 @@ private theorem exec_decode7Code {f : RectCallFrame} {w : ℕ} (hw : rectButterf
             hsQ, hsP4, hsT0, hsT1, hsT2, hsT3, hloopEq, hwtLe, hmaskLt, hbpEq, hp3Eq, hi0Lt,
             hp4Eq, hqLt⟩
           have hjlt : j < L := by
-            dsimp only [Cond.Holds] at hc; rw [hsJ, hsL] at hc; exact hc
+            simp only [Cond.Holds, hsJ, hsL] at hc
+            exact hc
           have h2j : 2 ^ j ≤ 10 ^ L :=
             (Nat.pow_le_pow_right (by decide) hjle).trans (two_pow_le_ten_pow L)
           have h7d : tmp % 7 < 7 := Nat.mod_lt _ (by decide)
@@ -3099,14 +2857,14 @@ private theorem exec_decode7Code {f : RectCallFrame} {w : ℕ} (hw : rectButterf
               (by wram_simp [hsT2]) (by wram_simp [hsT3]))
               with z1 ⟨hz1m, hz1L, hz1J, hz1Tmp, hz1T0, hz1T1, hz1T2, hz1T3, hz1BP, hz1Wt,
                 hz1Mask, hz1I0, hz1P3, hz1Q, hz1P4⟩
-            have hz1L' : z1.regs Internal.rL = L := by rw [hz1L]; wram_simp [hsL]
-            have hz1J' : z1.regs Internal.rJ = j := by rw [hz1J]; wram_simp [hsJ]
-            have hz1Tmp' : z1.regs Internal.rTmp = tmp / 7 := by rw [hz1Tmp]; wram_simp
-            have hz1T0' : z1.regs Internal.rT0 = 7 := by rw [hz1T0]; wram_simp [hsT0]
+            have hz1L' : z1.regs Internal.rL = L := hz1L.trans (by wram_simp [hsL])
+            have hz1J' : z1.regs Internal.rJ = j := hz1J.trans (by wram_simp [hsJ])
+            have hz1Tmp' : z1.regs Internal.rTmp = tmp / 7 := hz1Tmp.trans (by wram_simp)
+            have hz1T0' : z1.regs Internal.rT0 = 7 := hz1T0.trans (by wram_simp [hsT0])
             wram_exec [hz1BP, hfbp2, hz1J', hz1T3, hfj1]
             exact ⟨hjlt, Nat.le_trans hdiv_le htle, by wram_simp [hz1m, hsm], by wram_simp [hz1L'],
               by wram_simp, by wram_simp [hz1Tmp'], by wram_simp [hz1Wt], by wram_simp [hz1Mask],
-              by wram_simp; exact hdp.1.symm, by wram_simp [hz1I0], by wram_simp [hz1P3],
+              by wram_simp [← hdp.1], by wram_simp [hz1I0], by wram_simp [hz1P3],
               by wram_simp [hz1Q], by wram_simp [hz1P4], by wram_simp [hz1T0'],
               by wram_simp [hz1T1], by wram_simp [hz1T2], by wram_simp [hz1T3], hloopNext,
               hdp.2.1, hdp.2.2.1, hdp.2.2.2.1, hdp.2.2.2.2.1, hdp.2.2.2.2.2.1,
@@ -3117,7 +2875,8 @@ private theorem exec_decode7Code {f : RectCallFrame} {w : ℕ} (hw : rectButterf
     rcases hIy with ⟨hjle, _, hym, hyL, hyJ, _, hyWt, hyMask, _, hyI0, _, hyQ, _, _, _, _, _,
       hloopEq, _, _, _, _, _, _, _⟩
     have hj_eq : st'.1 = L := by
-      dsimp only [Cond.Holds] at hexit; rw [hyJ, hyL] at hexit; omega
+      simp only [Cond.Holds, hyJ, hyL] at hexit
+      omega
     rw [hj_eq, Nat.sub_self, dec7Loop] at hloopEq
     rw [← hloopEq]
     exact ⟨y, by simpa only [Nat.sub_zero] using he, hym, hyWt, hyMask, hyI0, hyQ⟩
@@ -3132,7 +2891,7 @@ private theorem exec_decode7Code {f : RectCallFrame} {w : ℕ} (hw : rectButterf
       hz2P4, hz2T0, hz2T1, hz2T2, hz2T3⟩ := hinitB z1 hz1B
     obtain ⟨y, hy, hym, hyWt, hyMask, hyI0, hyQ⟩ := hloop z2
       ⟨Nat.zero_le _, le_refl _, hz2m, hz2L, hz2J, hz2Tmp, hz2Wt, hz2Mask, hz2BP, hz2I0, hz2P3,
-        hz2Q, hz2P4, hz2T0, hz2T1, hz2T2, hz2T3, by rw [Nat.sub_zero]; rfl, le_refl _,
+        hz2Q, hz2P4, hz2T0, hz2T1, hz2T2, hz2T3, Nat.sub_zero L ▸ rfl, le_refl _,
         Nat.zero_lt_one, rfl, rfl, Nat.zero_lt_one, rfl, Nat.zero_lt_one⟩
     exact ⟨y, (hz1.seq (hz2.seq hy)).mono (by omega), hym, hyWt, hyMask, hyI0, hyQ⟩
   obtain ⟨y, he, hym, hyWt, hyMask, hyI0, hyQ⟩ := hcore
@@ -3346,120 +3105,187 @@ private theorem exec_packPhase_loop {f : RectCallFrame} {w : ℕ} (hw : rectButt
   exact ⟨y, he, holdsSession_of_eq hs (fun r hr1 hr2 => ExecWithin.regs_eq he (hpres r hr1 hr2)),
     hmod, hbuf⟩
 
-private theorem exec_packLeftLookupCode {f : RectCallFrame} {w : ℕ}
-    (X : Fin f.n → Fin f.d → ℤ) (x : Data 48) (hw : rectButterflyWidth f ≤ w)
-    (hd : f.d ≤ 4 ^ f.level) (hs : HoldsSession f x)
-    {idx : ℕ}
+private theorem exec_packLookupCode {f : RectCallFrame} {w : ℕ} (useMod : Bool)
+    (M : Fin f.n → Fin f.d → ℤ) (x : Data 48) (hw : rectButterflyWidth f ≤ w)
+    (hd : f.d ≤ 4 ^ f.level) (hs : HoldsSession f x) {idx : ℕ}
     (hxWt : x.regs Internal.rWt = (decode7 (10 * f.level) idx).wt)
     (hxMask : x.regs Internal.rMask = (decode7 (10 * f.level) idx).mask)
     (hxI0 : x.regs Internal.rI0 = (decode7 (10 * f.level) idx).i0)
     (hxQ : x.regs Internal.rQ = (decode7 (10 * f.level) idx).q)
-    (hX : ∀ i q, x.mem (f.leftPtr + i.val * f.d + q.val) = Signed.encode (X i q))
+    (hM : ∀ (pos : Fin f.n) (q : Fin f.d),
+      x.mem (if useMod then f.rightPtr + q.val * f.n + pos.val
+             else f.leftPtr + pos.val * f.d + q.val) = Signed.encode (M pos q))
     (hmt : ∀ m < 2 ^ (10 * f.level),
       x.mem (f.scratchPtr + 3 * 10 ^ (10 * f.level) + m) =
         if population (10 * f.level) m = f.level then
           prefixCount (10 * f.level) f.level m
         else 2 ^ (10 * f.level)) :
-    ∃ y, ExecWithin w Internal.packLeftLookupCode x y 20 ∧
+    ∃ y, ExecWithin w (Internal.packLookupCode useMod) x y 20 ∧
       y.mem = x.mem ∧ HoldsSession f y ∧ y.regs Internal.rI = x.regs Internal.rI ∧
-      y.regs Internal.rVal = Signed.encode (packLeft f.level X idx) := by
+      y.regs Internal.rVal = Signed.encode (packEntry f.level useMod M idx) := by
   set L := 10 * f.level
   set k := f.level
   set s := Nat.sqrt ((10 * k).choose k)
   set p := 3 ^ (9 * k)
-  set mtBase := f.scratchPtr + 3 * 10 ^ L
   set dec := decode7 L idx
   have hdecP := decode7_props L idx
   simp only at hdecP
   have hfit0 : Fits w 0 := fits_const hw (by decide)
-  have hleft_le : f.leftPtr + f.n * f.d ≤ widthEnv f := by
-    have := mat_nd_le_space (n := f.n) (k := f.level) hd; unfold widthEnv; omega
+  have hptr_le : (if useMod then f.rightPtr else f.leftPtr) + f.n * f.d ≤ widthEnv f := by
+    have := mat_nd_le_space (n := f.n) (k := f.level) hd
+    unfold widthEnv
+    split_ifs <;> omega
   have hfmta := fits_maskTbl_addr hw hdecP.2.1
-  have hcore : ∃ y, ExecWithin w Internal.packLeftLookupCode x y 20 ∧
-      y.mem = x.mem ∧ y.regs Internal.rVal = Signed.encode (packLeft k X idx) := by
+  have hcore : ∃ y, ExecWithin w (Internal.packLookupCode useMod) x y 20 ∧
+      y.mem = x.mem ∧ y.regs Internal.rVal = Signed.encode (packEntry k useMod M idx) := by
     by_cases hwt : dec.wt = k
     · have hmt_eq : x.mem (f.scratchPtr + 3 * 10 ^ (10 * f.level) + dec.mask) =
-          prefixCount (10 * f.level) f.level dec.mask :=
+          prefixCount L k dec.mask :=
         maskTbl_read_eq hdecP.1.symm hwt hdecP.2.1 hmt
-      have hwt' : (decode7 (10 * f.level) idx).wt = f.level := hwt
-      by_cases hmr : prefixCount (10 * f.level) f.level dec.mask < s * s
-      · have hmr' : prefixCount (10 * f.level) f.level dec.mask <
-            Nat.sqrt ((10 * f.level).choose f.level) * Nat.sqrt ((10 * f.level).choose f.level) :=
-          hmr
-        obtain ⟨hs_ne0', hfdiv_s, _, hfup, _, hfi, _⟩ :=
-          packLookup_prefix_fits hw hwt hdecP.2.2.2.1 hdecP.2.2.2.2.1 hmr'
-        by_cases hi : prefixCount (10 * f.level) f.level dec.mask /
-            Nat.sqrt ((10 * f.level).choose f.level) * 3 ^ (9 * f.level) + dec.i0 < f.n
+      by_cases hmr : prefixCount L k dec.mask < s * s
+      · obtain ⟨hs_ne0', hfdiv_s, hfmod_s, hfup, hfvp, hfi, hfj⟩ :=
+          packLookup_prefix_fits hw hwt hdecP.2.2.2.1 hdecP.2.2.2.2.1 hmr
+        let bIdx := if useMod then prefixCount L k dec.mask % s else prefixCount L k dec.mask / s
+        let pos := bIdx * p + dec.i0
+        have hfbIdx : Fits w bIdx := by
+          cases useMod
+          · exact hfdiv_s
+          · exact hfmod_s
+        have hfbp : Fits w (bIdx * p) := by
+          cases useMod
+          · exact hfup
+          · exact hfvp
+        have hfpos : Fits w pos := by
+          cases useMod
+          · exact hfi
+          · exact hfj
+        have hblock1 : ∀ z : Data 48, z.regs Internal.rTmp = prefixCount L k dec.mask →
+            z.regs Internal.rS = s →
+            ∃ z', ExecWithin w
+              (if useMod then ram[Internal.rTmp2 ← Internal.rTmp % Internal.rS]
+               else ram[Internal.rTmp2 ← Internal.rTmp / Internal.rS]) z z' 1 ∧
+              z' = z.set Internal.rTmp2 bIdx := by
+          intro z hzt hzs
+          cases useMod
+          · simp only [Bool.false_eq_true, ↓reduceIte]
+            wram_exec [hzt, hzs, hs_ne0', hfdiv_s]
+            rfl
+          · simp only [↓reduceIte]
+            wram_exec [hzt, hzs, hs_ne0', hfmod_s]
+            rfl
+        by_cases hpos : pos < f.n
         · by_cases hq : dec.q < f.d
-          · obtain ⟨_, hfid, hfidq, hfladdr⟩ := fits_mat_entry hw hleft_le hi hq
-            have hx_eq : x.mem
-                (f.leftPtr +
-                  ((prefixCount (10 * f.level) f.level dec.mask /
-                    Nat.sqrt ((10 * f.level).choose f.level) *
-                    3 ^ (9 * f.level) + dec.i0) * f.d + dec.q)) =
-                Signed.encode (X ⟨_, hi⟩ ⟨dec.q, hq⟩) := by
-              rw [← Nat.add_assoc]; exact hX ⟨_, hi⟩ ⟨dec.q, hq⟩
-            wram_exec [Internal.packLeftLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-              hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr', hs.rS_eq, hs_ne0', hfdiv_s,
-              hs.rPow3_eq, hfup, hxI0, hfi, hs.args.1, hi, hxQ, hs.args.2.1, hq,
-              hfid, hfidq, hs.args.2.2.2.1, hfladdr, hx_eq]
-            refine ⟨rfl, ?_⟩
+          · have hblock2 : ∀ z : Data 48,
+                z.regs Internal.rTmp2 = pos → z.regs Internal.rQ = dec.q →
+                z.regs rN = f.n → z.regs rD = f.d →
+                z.regs rLeftPtr = f.leftPtr → z.regs rRightPtr = f.rightPtr →
+                ∃ z', ExecWithin w
+                  (if useMod then
+                    ram[Internal.rAddr ← Internal.rQ * rN;
+                        Internal.rAddr ← Internal.rAddr + Internal.rTmp2;
+                        Internal.rAddr ← rRightPtr + Internal.rAddr]
+                   else
+                    ram[Internal.rAddr ← Internal.rTmp2 * rD;
+                        Internal.rAddr ← Internal.rAddr + Internal.rQ;
+                        Internal.rAddr ← rLeftPtr + Internal.rAddr]) z z' 3 ∧
+                  z'.mem = z.mem ∧
+                  z'.regs Internal.rAddr =
+                    (if useMod then f.rightPtr + dec.q * f.n + pos
+                     else f.leftPtr + pos * f.d + dec.q) := by
+              intro z hzpos hzq hzn hzd hzl hzr
+              cases useMod
+              · simp only [Bool.false_eq_true, ↓reduceIte] at hptr_le ⊢
+                obtain ⟨_, hfid, hfidq, hfladdr⟩ := fits_mat_entry hw hptr_le hpos hq
+                wram_exec [hzpos, hzd, hfid, hzq, hfidq, hzl, hfladdr]
+                refine ⟨rfl, ?_⟩
+                wram_simp
+                omega
+              · simp only [↓reduceIte] at hptr_le ⊢
+                have hptrR : f.rightPtr + f.d * f.n ≤ widthEnv f := by
+                  simpa only [Nat.mul_comm f.d f.n] using hptr_le
+                obtain ⟨_, hfqn, hfqnj, hfraddr⟩ := fits_mat_entry hw hptrR hq hpos
+                wram_exec [hzq, hzn, hfqn, hzpos, hfqnj, hzr, hfraddr]
+                refine ⟨rfl, ?_⟩
+                wram_simp
+                omega
+            unfold Internal.packLookupCode
+            refine (WP.seq ?_).exists_execWithin
+            wram_exec [hfit0, hxWt, hs.args.2.2.1, hwt, hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq,
+              hs.rS2_eq, hmr]
+            wram_call (hblock1 _ (by wram_simp) (by wram_simp [hs.rS_eq, s, k])) with z1 hz1
+            subst hz1
+            wram_exec [hs.rPow3_eq, hfbp, hxI0, hfpos, hs.args.1, hpos, hxQ, hs.args.2.1, hq]
+            wram_call (hblock2 _ (by wram_simp [pos, p, k]) (by wram_simp [hxQ])
+              (by wram_simp [hs.args.1]) (by wram_simp [hs.args.2.1])
+              (by wram_simp [hs.args.2.2.2.1]) (by wram_simp [hs.args.2.2.2.2.1]))
+              with z2 ⟨hz2m, hz2a⟩
+            have hz2_eq : z2.mem (if useMod then f.rightPtr + dec.q * f.n + pos
+                else f.leftPtr + pos * f.d + dec.q) =
+                  Signed.encode (M ⟨pos, hpos⟩ ⟨dec.q, hq⟩) := by
+              rw [hz2m]
+              exact hM ⟨pos, hpos⟩ ⟨dec.q, hq⟩
+            wram_exec [hz2a, hz2_eq]
+            refine ⟨hz2m, ?_⟩
             wram_simp
-            have hpk : packLeft k X idx = X ⟨_, hi⟩ ⟨dec.q, hq⟩ := by
-              unfold packLeft; dsimp only
-              split_ifs with h1
-              · rfl
-              · exact absurd ⟨hwt, hmr⟩ h1
+            have hpk : packEntry k useMod M idx = M ⟨pos, hpos⟩ ⟨dec.q, hq⟩ := by
+              unfold packEntry
+              dsimp only
+              change (if dec.wt = k ∧ prefixCount L k dec.mask < s * s then
+                if hpos' : pos < f.n then if hq' : dec.q < f.d then M ⟨pos, hpos'⟩ ⟨dec.q, hq'⟩
+                else 0 else 0 else 0) = _
+              simp only [hwt, hmr, hpos, hq, and_self, ↓reduceIte, ↓reduceDIte]
             rw [hpk]
-          · wram_exec [Internal.packLeftLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-              hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr', hs.rS_eq, hs_ne0', hfdiv_s,
-              hs.rPow3_eq, hfup, hxI0, hfi, hs.args.1, hi, hxQ, hs.args.2.1, hq]
+          · unfold Internal.packLookupCode
+            refine (WP.seq ?_).exists_execWithin
+            wram_exec [hfit0, hxWt, hs.args.2.2.1, hwt, hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq,
+              hs.rS2_eq, hmr]
+            wram_call (hblock1 _ (by wram_simp) (by wram_simp [hs.rS_eq, s, k])) with z1 hz1
+            subst hz1
+            wram_exec [hs.rPow3_eq, hfbp, hxI0, hfpos, hs.args.1, hpos, hxQ, hs.args.2.1, hq]
             refine ⟨rfl, ?_⟩
             wram_simp
-            have hpk : packLeft k X idx = 0 := by
-              unfold packLeft; dsimp only
-              simp only [show ¬ (decode7 (10 * k) idx).q < f.d from hq, ↓reduceDIte]
-              split_ifs <;> rfl
-            rw [hpk]; rfl
-        · wram_exec [Internal.packLeftLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-            hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr', hs.rS_eq, hs_ne0', hfdiv_s,
-            hs.rPow3_eq, hfup, hxI0, hfi, hs.args.1, hi]
+            rw [packEntry_eq_zero_of_not_lt_d k useMod M hq]
+            rfl
+        · unfold Internal.packLookupCode
+          refine (WP.seq ?_).exists_execWithin
+          wram_exec [hfit0, hxWt, hs.args.2.2.1, hwt, hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq,
+            hs.rS2_eq, hmr]
+          wram_call (hblock1 _ (by wram_simp) (by wram_simp [hs.rS_eq, s, k])) with z1 hz1
+          subst hz1
+          wram_exec [hs.rPow3_eq, hfbp, hxI0, hfpos, hs.args.1, hpos]
           refine ⟨rfl, ?_⟩
           wram_simp
-          have hpk : packLeft k X idx = 0 := by
-            unfold packLeft; dsimp only
-            simp only [show ¬ (prefixCount (10 * k) k (decode7 (10 * k) idx).mask /
-                Nat.sqrt ((10 * k).choose k) * 3 ^ (9 * k) + (decode7 (10 * k) idx).i0 < f.n)
-              from hi, ↓reduceDIte]
+          have hpk : packEntry k useMod M idx = 0 := by
+            unfold packEntry
+            dsimp only
+            change (if dec.wt = k ∧ prefixCount L k dec.mask < s * s then
+              if hpos' : pos < f.n then if hq' : dec.q < f.d then M ⟨pos, hpos'⟩ ⟨dec.q, hq'⟩
+              else 0 else 0 else 0) = 0
+            simp only [hpos, ↓reduceDIte]
             split_ifs <;> rfl
-          rw [hpk]; rfl
-      · have hmr' : ¬ (prefixCount (10 * f.level) f.level dec.mask <
-            Nat.sqrt ((10 * f.level).choose f.level) * Nat.sqrt ((10 * f.level).choose f.level)) :=
-          hmr
-        wram_exec [Internal.packLeftLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-          hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr']
+          rw [hpk]
+          rfl
+      · wram_exec [Internal.packLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt, hs.rMaskTbl_eq,
+          hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr]
         refine ⟨rfl, ?_⟩
         wram_simp
-        have hpk : packLeft k X idx = 0 := by
-          unfold packLeft; dsimp only
-          have hmr'' : ¬ (prefixCount (10 * k) k (decode7 (10 * k) idx).mask <
-              Nat.sqrt ((10 * k).choose k) * Nat.sqrt ((10 * k).choose k)) := hmr
-          simp only [hmr'', and_false, ↓reduceIte]
-        rw [hpk]; rfl
-    · have hwt' : ¬ ((decode7 (10 * f.level) idx).wt = f.level) := hwt
-      wram_exec [Internal.packLeftLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt']
+        have hpk : packEntry k useMod M idx = 0 := by
+          unfold packEntry
+          dsimp only
+          change (if dec.wt = k ∧ prefixCount L k dec.mask < s * s then _ else 0) = 0
+          simp only [hmr, and_false, ↓reduceIte]
+        rw [hpk]
+        rfl
+    · wram_exec [Internal.packLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt]
       refine ⟨rfl, ?_⟩
       wram_simp
-      have hpk : packLeft k X idx = 0 := by
-        unfold packLeft; dsimp only
-        have hwt'' : ¬ ((decode7 (10 * k) idx).wt = k) := hwt
-        simp only [hwt'', false_and, ↓reduceIte]
-      rw [hpk]; rfl
+      rw [packEntry_eq_zero_of_ne_wt k useMod M hwt]
+      rfl
   obtain ⟨y, he, hym, hyVal⟩ := hcore
   exact ⟨y, he, hym,
     holdsSession_of_eq hs (fun r hr1 hr2 => ExecWithin.regs_eq he
-      (preserves_packLeftLookupCode r hr1 (by omega))),
-    ExecWithin.regs_eq he (preserves_packLeftLookupCode Internal.rI (by decide) (by decide)),
+      (preserves_packLookupCode useMod r hr1 (by omega))),
+    ExecWithin.regs_eq he (preserves_packLookupCode useMod Internal.rI (by decide) (by decide)),
     hyVal⟩
 
 private theorem exec_phase2PackLeftCode {f : RectCallFrame} {w : ℕ}
@@ -3480,136 +3306,21 @@ private theorem exec_phase2PackLeftCode {f : RectCallFrame} {w : ℕ}
       ∀ idx < 7 ^ (10 * f.level),
         y.mem (f.scratchPtr + idx) = Signed.encode (packLeft f.level X idx) := by
   have hsc_le : f.scratchPtr + 4 * 10 ^ (10 * f.level) ≤ widthEnv f := (le_widthEnv_basic f).1
-  exact exec_packPhase_loop hw Internal.packLeftLookupCode Internal.rBuf0 f.scratchPtr (buf0Block f)
-    (packLeft f.level X) x hs (fun _ h => h.rBuf0_eq)
+  exact exec_packPhase_loop hw (Internal.packLookupCode false) Internal.rBuf0 f.scratchPtr
+    (buf0Block f) (packLeft f.level X) x hs (fun _ h => h.rBuf0_eq)
     (fun idx hidx => by
-      simp only [Block.mem_footprint, Block.Owns, buf0Block]; exact ⟨by omega, by omega⟩)
+      simp only [Block.mem_footprint, Block.Owns, buf0Block]
+      exact ⟨by omega, by omega⟩)
     (by omega) preserves_phase2PackLeftCode fun idx z1 _ hz1s hmod hz1Wt hz1Mask hz1I0 hz1Q =>
-      exec_packLeftLookupCode X z1 hw hd hz1s hz1Wt hz1Mask hz1I0 hz1Q
+      exec_packLookupCode false X z1 hw hd hz1s hz1Wt hz1Mask hz1I0 hz1Q
         (fun i q => by
+          simp only [Bool.false_eq_true, ↓reduceIte]
           rw [hmod _ (fun hm =>
             Finset.disjoint_left.mp hdisjLeft mat_idx_mem_footprint ((buf_subset_scratch f).1 hm))]
           exact (hX i q).2)
         (fun m hm => by
           rw [hmod _ (by simp only [Block.mem_footprint, Block.Owns, buf0Block]; omega)]
           exact hmt m hm)
-
-private theorem exec_packRightLookupCode {f : RectCallFrame} {w : ℕ}
-    (Y : Fin f.d → Fin f.n → ℤ) (x : Data 48) (hw : rectButterflyWidth f ≤ w)
-    (hd : f.d ≤ 4 ^ f.level) (hs : HoldsSession f x)
-    {idx : ℕ}
-    (hxWt : x.regs Internal.rWt = (decode7 (10 * f.level) idx).wt)
-    (hxMask : x.regs Internal.rMask = (decode7 (10 * f.level) idx).mask)
-    (hxI0 : x.regs Internal.rI0 = (decode7 (10 * f.level) idx).i0)
-    (hxQ : x.regs Internal.rQ = (decode7 (10 * f.level) idx).q)
-    (hY : ∀ q j, x.mem (f.rightPtr + q.val * f.n + j.val) = Signed.encode (Y q j))
-    (hmt : ∀ m < 2 ^ (10 * f.level),
-      x.mem (f.scratchPtr + 3 * 10 ^ (10 * f.level) + m) =
-        if population (10 * f.level) m = f.level then
-          prefixCount (10 * f.level) f.level m
-        else 2 ^ (10 * f.level)) :
-    ∃ y, ExecWithin w Internal.packRightLookupCode x y 20 ∧
-      y.mem = x.mem ∧ HoldsSession f y ∧ y.regs Internal.rI = x.regs Internal.rI ∧
-      y.regs Internal.rVal = Signed.encode (packRight f.level Y idx) := by
-  set L := 10 * f.level
-  set k := f.level
-  set s := Nat.sqrt ((10 * k).choose k)
-  set p := 3 ^ (9 * k)
-  set dec := decode7 L idx
-  have hdecP := decode7_props L idx
-  simp only at hdecP
-  have hfit0 : Fits w 0 := fits_const hw (by decide)
-  have hright_le : f.rightPtr + f.d * f.n ≤ widthEnv f := by
-    have := Nat.mul_comm f.d f.n ▸ mat_nd_le_space (n := f.n) (k := f.level) hd
-    unfold widthEnv; omega
-  have hfmta := fits_maskTbl_addr hw hdecP.2.1
-  have hcore : ∃ y, ExecWithin w Internal.packRightLookupCode x y 20 ∧
-      y.mem = x.mem ∧ y.regs Internal.rVal = Signed.encode (packRight k Y idx) := by
-    by_cases hwt : dec.wt = k
-    · have hmt_eq : x.mem (f.scratchPtr + 3 * 10 ^ (10 * f.level) + dec.mask) =
-          prefixCount (10 * f.level) f.level dec.mask :=
-        maskTbl_read_eq hdecP.1.symm hwt hdecP.2.1 hmt
-      have hwt' : (decode7 (10 * f.level) idx).wt = f.level := hwt
-      by_cases hmr : prefixCount (10 * f.level) f.level dec.mask < s * s
-      · have hmr' : prefixCount (10 * f.level) f.level dec.mask <
-            Nat.sqrt ((10 * f.level).choose f.level) * Nat.sqrt ((10 * f.level).choose f.level) :=
-          hmr
-        obtain ⟨hs_ne0', _, hfmod_s, _, hfvp, _, hfj⟩ :=
-          packLookup_prefix_fits hw hwt hdecP.2.2.2.1 hdecP.2.2.2.2.1 hmr'
-        by_cases hj : prefixCount (10 * f.level) f.level dec.mask %
-            Nat.sqrt ((10 * f.level).choose f.level) * 3 ^ (9 * f.level) + dec.i0 < f.n
-        · by_cases hq : dec.q < f.d
-          · obtain ⟨_, hfqn, hfqnj, hfraddr⟩ := fits_mat_entry hw hright_le hq hj
-            have hy_eq : x.mem
-                (f.rightPtr +
-                  (dec.q * f.n +
-                    (prefixCount (10 * f.level) f.level dec.mask %
-                      Nat.sqrt ((10 * f.level).choose f.level) *
-                      3 ^ (9 * f.level) + dec.i0))) =
-                Signed.encode (Y ⟨dec.q, hq⟩ ⟨_, hj⟩) := by
-              rw [← Nat.add_assoc]; exact hY ⟨dec.q, hq⟩ ⟨_, hj⟩
-            wram_exec [Internal.packRightLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-              hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr', hs.rS_eq, hs_ne0', hfmod_s,
-              hs.rPow3_eq, hfvp, hxI0, hfj, hs.args.1, hj, hxQ, hs.args.2.1, hq,
-              hfqn, hfqnj, hs.args.2.2.2.2.1, hfraddr, hy_eq]
-            refine ⟨rfl, ?_⟩
-            wram_simp
-            have hpk : packRight k Y idx = Y ⟨dec.q, hq⟩ ⟨_, hj⟩ := by
-              unfold packRight; dsimp only
-              split_ifs with h1
-              · rfl
-              · exact absurd ⟨hwt, hmr⟩ h1
-            rw [hpk]
-          · wram_exec [Internal.packRightLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-              hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr', hs.rS_eq, hs_ne0', hfmod_s,
-              hs.rPow3_eq, hfvp, hxI0, hfj, hs.args.1, hj, hxQ, hs.args.2.1, hq]
-            refine ⟨rfl, ?_⟩
-            wram_simp
-            have hpk : packRight k Y idx = 0 := by
-              unfold packRight; dsimp only
-              simp only [show ¬ (decode7 (10 * k) idx).q < f.d from hq, ↓reduceDIte]
-              split_ifs <;> rfl
-            rw [hpk]; rfl
-        · wram_exec [Internal.packRightLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-            hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr', hs.rS_eq, hs_ne0', hfmod_s,
-            hs.rPow3_eq, hfvp, hxI0, hfj, hs.args.1, hj]
-          refine ⟨rfl, ?_⟩
-          wram_simp
-          have hpk : packRight k Y idx = 0 := by
-            unfold packRight; dsimp only
-            simp only [show ¬ (prefixCount (10 * k) k (decode7 (10 * k) idx).mask %
-                Nat.sqrt ((10 * k).choose k) * 3 ^ (9 * k) + (decode7 (10 * k) idx).i0 < f.n)
-              from hj, ↓reduceDIte]
-            split_ifs <;> rfl
-          rw [hpk]; rfl
-      · have hmr' : ¬ (prefixCount (10 * f.level) f.level dec.mask <
-            Nat.sqrt ((10 * f.level).choose f.level) * Nat.sqrt ((10 * f.level).choose f.level)) :=
-          hmr
-        wram_exec [Internal.packRightLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt',
-          hs.rMaskTbl_eq, hxMask, hfmta, hmt_eq, hs.rS2_eq, hmr']
-        refine ⟨rfl, ?_⟩
-        wram_simp
-        have hpk : packRight k Y idx = 0 := by
-          unfold packRight; dsimp only
-          have hmr'' : ¬ (prefixCount (10 * k) k (decode7 (10 * k) idx).mask <
-              Nat.sqrt ((10 * k).choose k) * Nat.sqrt ((10 * k).choose k)) := hmr
-          simp only [hmr'', and_false, ↓reduceIte]
-        rw [hpk]; rfl
-    · have hwt' : ¬ ((decode7 (10 * f.level) idx).wt = f.level) := hwt
-      wram_exec [Internal.packRightLookupCode, hfit0, hxWt, hs.args.2.2.1, hwt']
-      refine ⟨rfl, ?_⟩
-      wram_simp
-      have hpk : packRight k Y idx = 0 := by
-        unfold packRight; dsimp only
-        have hwt'' : ¬ ((decode7 (10 * k) idx).wt = k) := hwt
-        simp only [hwt'', false_and, ↓reduceIte]
-      rw [hpk]; rfl
-  obtain ⟨y, he, hym, hyVal⟩ := hcore
-  exact ⟨y, he, hym,
-    holdsSession_of_eq hs (fun r hr1 hr2 => ExecWithin.regs_eq he
-      (preserves_packRightLookupCode r hr1 (by omega))),
-    ExecWithin.regs_eq he (preserves_packRightLookupCode Internal.rI (by decide) (by decide)),
-    hyVal⟩
 
 private theorem exec_phase3PackRightCode {f : RectCallFrame} {w : ℕ}
     (Y : Fin f.d → Fin f.n → ℤ) (x : Data 48) (hw : rectButterflyWidth f ≤ w)
@@ -3630,14 +3341,16 @@ private theorem exec_phase3PackRightCode {f : RectCallFrame} {w : ℕ}
         y.mem (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx) =
           Signed.encode (packRight f.level Y idx) := by
   have hsc_le : f.scratchPtr + 4 * 10 ^ (10 * f.level) ≤ widthEnv f := (le_widthEnv_basic f).1
-  exact exec_packPhase_loop hw Internal.packRightLookupCode Internal.rBuf2
+  exact exec_packPhase_loop hw (Internal.packLookupCode true) Internal.rBuf2
     (f.scratchPtr + 2 * 10 ^ (10 * f.level)) (buf2Block f)
     (packRight f.level Y) x hs (fun _ h => h.rBuf2_eq)
     (fun idx hidx => by
-      simp only [Block.mem_footprint, Block.Owns, buf2Block]; exact ⟨by omega, by omega⟩)
+      simp only [Block.mem_footprint, Block.Owns, buf2Block]
+      exact ⟨by omega, by omega⟩)
     (by omega) preserves_phase3PackRightCode fun idx z1 _ hz1s hmod hz1Wt hz1Mask hz1I0 hz1Q =>
-      exec_packRightLookupCode Y z1 hw hd hz1s hz1Wt hz1Mask hz1I0 hz1Q
-        (fun q j => by
+      exec_packLookupCode true (fun j q => Y q j) z1 hw hd hz1s hz1Wt hz1Mask hz1I0 hz1Q
+        (fun j q => by
+          simp only [↓reduceIte]
           rw [hmod _ (fun hm => Finset.disjoint_left.mp hdisjRight mat_idx_mem_footprint
             ((buf_subset_scratch f).2.2.1 hm))]
           exact (hY q j).2)
@@ -4087,202 +3800,138 @@ private theorem exec_kron7to10LoLoop {f : RectCallFrame} {w : ℕ} (hw : rectBut
     (∀ d' < 10, ∀ lo' < lo,
       st.mem (dstCur + ((hi * 10 + d') * stride + lo')) =
         Signed.encode (kronStages 7 10 M (t + 1) a0 ((hi * 10 + d') * stride + lo')))
-  obtain ⟨lo', y, he, hIy, hexit⟩ :=
-    ExecWithin.loop_invariant_state (T := 234) (cond := .lt Internal.rLo Internal.rStride)
-      I (fun lo => stride - lo)
-      (fun lo st hIlo hc => by
-        rcases hIlo with ⟨hlole, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hLo1, hSrc1, hDst1,
+  obtain ⟨y, he, _, hys, hymod, hyStg, hyStr, hyNH, hyHi, _, hySrc, hyDst, hyC1, hyC2, hyC3,
+      hySrcM, hyPrev, hyCurr⟩ :=
+    exec_countLoop (w := w) (T := 234) (N := stride) Internal.rLo Internal.rStride
+      ram[
+        Internal.rInAddr ← Internal.rHi * Internal.rC2;
+        Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
+        Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
+        Internal.rInAddr ← Internal.rSrc + Internal.rInAddr;
+        Internal.rOutAddr ← Internal.rHi * Internal.rC3;
+        Internal.rOutAddr ← Internal.rOutAddr * Internal.rStride;
+        Internal.rOutAddr ← Internal.rOutAddr + Internal.rLo;
+        Internal.rOutAddr ← Internal.rDst + Internal.rOutAddr;
+        ⟪slice⟫;
+        Internal.rLo ← Internal.rLo + Internal.rC1 ] I
+      (fun _ _ h => ⟨h.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.1⟩)
+      (fun lo st hIlo hlol => by
+        rcases hIlo with ⟨_, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hLo1, hSrc1, hDst1,
           hC11, hC21, hC31, hSrcM, hPrevHi, hCurrHi⟩
-        have hlol : lo < stride := by
-          dsimp only [Cond.Holds] at hc; rw [hLo1, hStr1] at hc; exact hc
         have hhi7_le : hi * 7 * stride + 6 * stride + lo < 7 ^ (L - t) * stride := by
           have : (hi * 7 + 7) * stride = hi * 7 * stride + 6 * stride + stride := by ring
           omega
         have hhi10_le : hi * 10 * stride + 9 * stride + lo < 10 ^ L := by
           have : (hi * 10 + 10) * stride = hi * 10 * stride + 9 * stride + stride := by ring
           omega
-        have hfi1 : Fits w (hi * 7) := hfit_all _ (by
-          have : hi * 7 ≤ hi * 7 * stride := Nat.le_mul_of_pos_right _ hstride_pos; omega)
-        have hfi2 : Fits w (hi * 7 * stride) := hfit_all _ (by omega)
-        have hfi3 : Fits w (hi * 7 * stride + lo) := hfit_all _ (by omega)
-        have hfi4 : Fits w (srcCur + (hi * 7 * stride + lo)) := hfit_all _ (by omega)
-        have hfo1 : Fits w (hi * 10) := hfit_all _ (by
-          have : hi * 10 ≤ hi * 10 * stride := Nat.le_mul_of_pos_right _ hstride_pos; omega)
-        have hfo2 : Fits w (hi * 10 * stride) := hfit_all _ (by omega)
-        have hfo3 : Fits w (hi * 10 * stride + lo) := hfit_all _ (by omega)
-        have hfo4 : Fits w (dstCur + (hi * 10 * stride + lo)) := hfit_all _ (by omega)
-        have hflo1 : Fits w (lo + 1) := hfit_all _ (by
-          have hst : stride ≤ 10 ^ L := by
-            dsimp only [stride]; exact Nat.pow_le_pow_right (by decide) htle
-          have h1 : lo + 1 ≤ 10 ^ L := by omega
-          omega)
+        have hst : stride ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htle
         let v : Fin 7 → ℤ := fun d => kronStages 7 10 M t a0 ((hi * 7 + d.val) * stride + lo)
-        have hvB : ∀ d : Fin 7, (v d).natAbs ≤ 3 ^ t * M0 := by
+        have hidx7_lt : ∀ d : Fin 7, (hi * 7 + d.val) * stride + lo < 7 ^ (L - t) * stride := by
           intro d
-          refine kronStages_natAbs_le 7 10 M 3 hRowL1 L t a0 M0 ha0B htle _ ?_
           have h1 : d.val * stride ≤ 6 * stride := Nat.mul_le_mul_right stride (by omega)
           have h2 : (hi * 7 + d.val) * stride + lo = hi * 7 * stride + d.val * stride + lo := by
             ring
-          change (hi * 7 + d.val) * stride + lo < 7 ^ (L - t) * stride
           omega
-        refine ⟨lo + 1, ?_⟩
-        have hstep : ∃ y', ExecWithin w ram[
-            Internal.rInAddr ← Internal.rHi * Internal.rC2;
-            Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
-            Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
-            Internal.rInAddr ← Internal.rSrc + Internal.rInAddr;
-            Internal.rOutAddr ← Internal.rHi * Internal.rC3;
-            Internal.rOutAddr ← Internal.rOutAddr * Internal.rStride;
-            Internal.rOutAddr ← Internal.rOutAddr + Internal.rLo;
-            Internal.rOutAddr ← Internal.rDst + Internal.rOutAddr;
-            ⟪slice⟫;
-            Internal.rLo ← Internal.rLo + Internal.rC1 ] st y' 234 ∧ I (lo + 1) y' := by
-          refine (WP.seq ?_).exists_execWithin
-          wram_exec [hHi1, hC21, hStr1, hLo1, hSrc1, hC31, hDst1,
-            hfi1, hfi2, hfi3, hfi4, hfo1, hfo2, hfo3, hfo4]
-          wram_call (hslice _ (srcCur + (hi * 7 * stride + lo))
-            (dstCur + (hi * 10 * stride + lo)) stride (3 ^ t * M0) v
-            (by omega) (by omega) hstride_pos hB_le hvB
-            (by wram_simp) (by wram_simp) (by wram_simp [hStr1])
-            (fun d => by
-              wram_simp
-              have haddr : srcCur + (hi * 7 * stride + lo) + d.val * stride =
-                  srcCur + ((hi * 7 + d.val) * stride + lo) := by ring
-              rw [haddr]
-              refine hSrcM _ ?_
-              have h1 : d.val * stride ≤ 6 * stride := Nat.mul_le_mul_right stride (by omega)
-              have h2 : (hi * 7 + d.val) * stride + lo = hi * 7 * stride + d.val * stride + lo := by
-                ring
-              omega)) with z1 ⟨hz1Out, hz1Frame⟩
-          have hreg33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → z1.regs r = st.regs r := by
-            intro r hr1 hr2
-            rw [ExecWithin.regs_eq ‹ExecWithin w slice _ z1 225› (hpres33 r hr1 hr2)]
-            have hneOut : r ≠ Internal.rOutAddr := fun h => by
-              rw [h] at hr2; exact absurd hr2 (by decide)
-            have hneIn : r ≠ Internal.rInAddr := fun h => by
-              rw [h] at hr2; exact absurd hr2 (by decide)
-            simp only [Data.set_regs_of_ne hneOut, Data.set_regs_of_ne hneIn]
-          have hregC : ∀ r ∈ ([Internal.rC1, Internal.rC2, Internal.rC3] : List (Fin 48)),
-              z1.regs r = st.regs r := by
-            intro r hr
-            rw [ExecWithin.regs_eq ‹ExecWithin w slice _ z1 225›
-              (hpresC r (by simp only [List.mem_cons] at hr ⊢; tauto))]
-            simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-            rcases hr with rfl | rfl | rfl <;> wram_simp
-          have hz1Lo : z1.regs Internal.rLo = lo := by
-            rw [hreg33 Internal.rLo (by decide) (by decide), hLo1]
-          have hz1C1 : z1.regs Internal.rC1 = 1 := by
-            rw [hregC Internal.rC1 (by decide), hC11]
-          wram_exec [hz1Lo, hz1C1, hflo1]
-          have hz1_writes_dst : ∀ d' : Fin 10,
-              dstCur + (hi * 10 * stride + lo) + d'.val * stride ∈
-                (Block.mk dstCur (10 ^ L)).footprint := by
-            intro d'
+        have hvB : ∀ d : Fin 7, (v d).natAbs ≤ 3 ^ t * M0 := fun d =>
+          kronStages_natAbs_le 7 10 M 3 hRowL1 L t a0 M0 ha0B htle _ (hidx7_lt d)
+        refine (WP.seq ?_).exists_execWithin
+        wram_exec [hHi1, hC21, hStr1, hLo1, hSrc1, hC31, hDst1,
+          hfit_all (hi * 7) (by
+            have : hi * 7 ≤ hi * 7 * stride := Nat.le_mul_of_pos_right _ hstride_pos
+            omega),
+          hfit_all (hi * 7 * stride) (by omega),
+          hfit_all (hi * 7 * stride + lo) (by omega),
+          hfit_all (srcCur + (hi * 7 * stride + lo)) (by omega),
+          hfit_all (hi * 10) (by
+            have : hi * 10 ≤ hi * 10 * stride := Nat.le_mul_of_pos_right _ hstride_pos
+            omega),
+          hfit_all (hi * 10 * stride) (by omega),
+          hfit_all (hi * 10 * stride + lo) (by omega),
+          hfit_all (dstCur + (hi * 10 * stride + lo)) (by omega)]
+        wram_call (hslice _ (srcCur + (hi * 7 * stride + lo))
+          (dstCur + (hi * 10 * stride + lo)) stride (3 ^ t * M0) v
+          (by omega) (by omega) hstride_pos hB_le hvB
+          (by wram_simp) (by wram_simp) (by wram_simp [hStr1])
+          (fun d => by
+            wram_simp
+            have haddr : srcCur + (hi * 7 * stride + lo) + d.val * stride =
+                srcCur + ((hi * 7 + d.val) * stride + lo) := by ring
+            rw [haddr]
+            exact hSrcM _ (hidx7_lt d))) with z1 ⟨hz1Out, hz1Frame⟩
+        have hreg33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → z1.regs r = st.regs r := by
+          intro r hr1 hr2
+          rw [ExecWithin.regs_eq ‹ExecWithin w slice _ z1 225› (hpres33 r hr1 hr2)]
+          have hneOut : r ≠ Internal.rOutAddr := fun h => by
+            rw [h] at hr2
+            exact absurd hr2 (by decide)
+          have hneIn : r ≠ Internal.rInAddr := fun h => by
+            rw [h] at hr2
+            exact absurd hr2 (by decide)
+          simp only [Data.set_regs_of_ne hneOut, Data.set_regs_of_ne hneIn]
+        have hregC : ∀ r ∈ ([Internal.rC1, Internal.rC2, Internal.rC3] : List (Fin 48)),
+            z1.regs r = st.regs r := by
+          intro r hr
+          rw [ExecWithin.regs_eq ‹ExecWithin w slice _ z1 225›
+            (hpresC r (by simp only [List.mem_cons] at hr ⊢; tauto))]
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+          rcases hr with rfl | rfl | rfl <;> wram_simp
+        have hz1Lo : z1.regs Internal.rLo = lo :=
+          (hreg33 Internal.rLo (by decide) (by decide)).trans hLo1
+        have hz1C1 : z1.regs Internal.rC1 = 1 := (hregC Internal.rC1 (by decide)).trans hC11
+        wram_exec [hz1Lo, hz1C1, hfit_all (lo + 1) (by omega)]
+        have hz1_writes_dst : ∀ d' : Fin 10,
+            dstCur + (hi * 10 * stride + lo) + d'.val * stride ∈
+              (Block.mk dstCur (10 ^ L)).footprint := by
+          intro d'
+          simp only [Block.mem_footprint, Block.Owns]
+          have h1 : d'.val * stride ≤ 9 * stride := Nat.mul_le_mul_right stride (by omega)
+          omega
+        refine ⟨hlol, holdsSession_set (holdsSession_of_eq hss1 fun r hr1 hr2 =>
+            hreg33 r hr1 (by omega)) (by decide), ?_,
+          by wram_simp [hreg33 Internal.rStage (by decide) (by decide), hStg1],
+          by wram_simp [hreg33 Internal.rStride (by decide) (by decide), hStr1],
+          by wram_simp [hreg33 Internal.rNumHi (by decide) (by decide), hNH1],
+          by wram_simp [hreg33 Internal.rHi (by decide) (by decide), hHi1],
+          by wram_simp,
+          by wram_simp [hreg33 Internal.rSrc (by decide) (by decide), hSrc1],
+          by wram_simp [hreg33 Internal.rDst (by decide) (by decide), hDst1],
+          by wram_simp [hz1C1],
+          by wram_simp [hregC Internal.rC2 (by decide), hC21],
+          by wram_simp [hregC Internal.rC3 (by decide), hC31], ?_, ?_, ?_⟩
+        · intro a ha
+          rw [Data.set_mem, hz1Frame a (fun d' heq => ha (hdstSub (heq ▸ hz1_writes_dst d')))]
+          exact hmod1 a ha
+        · intro idx hidx_in
+          have hidx_lt : idx < 10 ^ L := lt_of_lt_of_le hidx_in htot_in
+          have hsrc_in : srcCur + idx ∈ (Block.mk srcCur (10 ^ L)).footprint := by
             simp only [Block.mem_footprint, Block.Owns]
-            have h1 : d'.val * stride ≤ 9 * stride := Nat.mul_le_mul_right stride (by omega)
-            omega
-          refine ⟨hlol, holdsSession_of_eq hss1 (fun r hr1 hr2 => by
-              rw [set_regs_of_le26 (by decide) hr2]
-              exact hreg33 r hr1 (by omega)), ?_,
-            by wram_simp [hreg33 Internal.rStage (by decide) (by decide), hStg1],
-            by wram_simp [hreg33 Internal.rStride (by decide) (by decide), hStr1],
-            by wram_simp [hreg33 Internal.rNumHi (by decide) (by decide), hNH1],
-            by wram_simp [hreg33 Internal.rHi (by decide) (by decide), hHi1],
-            by wram_simp,
-            by wram_simp [hreg33 Internal.rSrc (by decide) (by decide), hSrc1],
-            by wram_simp [hreg33 Internal.rDst (by decide) (by decide), hDst1],
-            by wram_simp [hz1C1],
-            by wram_simp [hregC Internal.rC2 (by decide), hC21],
-            by wram_simp [hregC Internal.rC3 (by decide), hC31], ?_, ?_, ?_⟩
-          · intro a ha
-            rw [Data.set_mem, hz1Frame a (fun d' heq => ha (hdstSub (heq ▸ hz1_writes_dst d')))]
-            exact hmod1 a ha
-          · intro idx hidx_in
-            have hidx_lt : idx < 10 ^ L := lt_of_lt_of_le hidx_in htot_in
-            have hsrc_in : srcCur + idx ∈ (Block.mk srcCur (10 ^ L)).footprint := by
-              simp only [Block.mem_footprint, Block.Owns]; exact ⟨by omega, by omega⟩
-            rw [Data.set_mem, hz1Frame _ (fun d' heq => by
-              have hmem_dst : srcCur + idx ∈ (Block.mk dstCur (10 ^ L)).footprint := by
-                rw [heq]; exact hz1_writes_dst d'
-              exact Finset.disjoint_left.mp hdisj hsrc_in hmem_dst)]
-            exact hSrcM idx hidx_in
-          · intro hi' hhi' d' hd' lo' hlo'
-            rw [Data.set_mem, hz1Frame _ (fun d'' heq => by
-              have h1 : (hi' * 10 + d') * stride + lo' = (hi * 10 + d''.val) * stride + lo := by
-                linarith
-              have hdiv := congrArg (· / stride) h1
-              rw [Nat.add_comm ((hi' * 10 + d') * _), Nat.add_mul_div_right _ _ hstride_pos,
-                Nat.div_eq_of_lt hlo', Nat.zero_add,
-                Nat.add_comm ((hi * 10 + d''.val) * _), Nat.add_mul_div_right _ _ hstride_pos,
-                Nat.div_eq_of_lt hlol, Nat.zero_add] at hdiv
-              omega)]
-            exact hPrevHi hi' hhi' d' hd' lo' hlo'
-          · intro d' hd' lo' hlo'
-            by_cases hlo_eq : lo' = lo
-            · rcases hlo_eq with rfl
-              have haddr : dstCur + ((hi * 10 + d') * stride + lo') =
-                  dstCur + (hi * 10 * stride + lo') + d' * stride := by ring
-              rw [Data.set_mem, haddr, hz1Out ⟨d', hd'⟩]
-              congr 1
-              simp only [kronStages, kronStage]
-              have hmod_s : ((hi * 10 + d') * stride + lo') % stride = lo' := by
-                rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlol]
-              have hdiv_s : ((hi * 10 + d') * stride + lo') / stride = hi * 10 + d' := by
-                rw [Nat.add_comm, Nat.add_mul_div_right _ _ hstride_pos,
-                  Nat.div_eq_of_lt hlol, Nat.zero_add]
-              have hmod10 : (hi * 10 + d') % 10 = d' := by
-                rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hd']
-              have hdiv10 : (hi * 10 + d') / 10 = hi := by
-                rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by decide : 0 < 10),
-                  Nat.div_eq_of_lt hd', Nat.zero_add]
-              simp only [stride, hmod_s, hdiv_s, hmod10, hdiv10, hd', ↓reduceDIte]
-              rfl
-            · rw [Data.set_mem, hz1Frame _ (fun d'' heq => by
-                have h1 : (hi * 10 + d') * stride + lo' = (hi * 10 + d''.val) * stride + lo := by
-                  linarith
-                have hmod := congrArg (· % stride) h1
-                simp only [Nat.mul_add_mod_self_right,
-                  Nat.mod_eq_of_lt (show lo' < stride by omega),
-                  Nat.mod_eq_of_lt hlol] at hmod
-                exact hlo_eq hmod)]
-              exact hCurrHi d' hd' lo' (by omega)
-        obtain ⟨y', hy', hIy'⟩ := hstep
-        exact ⟨y', hy', hIy', by omega⟩)
-      (s := 0) (x := z)
+            exact ⟨by omega, by omega⟩
+          rw [Data.set_mem, hz1Frame (srcCur + idx) (fun d' heq =>
+            Finset.disjoint_left.mp hdisj hsrc_in (heq.symm ▸ hz1_writes_dst d'))]
+          exact hSrcM idx hidx_in
+        · intro hi' hhi' d' hd' lo' hlo'
+          rw [Data.set_mem, hz1Frame _ (fun d'' heq => by
+            have ⟨h1, _, _⟩ := stride_triple_inj hd' d''.isLt hlo' hlol
+              (show (hi' * 10 + d') * stride + lo' = (hi * 10 + d''.val) * stride + lo by linarith)
+            omega)]
+          exact hPrevHi hi' hhi' d' hd' lo' hlo'
+        · intro d' hd' lo' hlo'
+          by_cases hlo_eq : lo' = lo
+          · rcases hlo_eq with rfl
+            have haddr : dstCur + ((hi * 10 + d') * stride + lo') =
+                dstCur + (hi * 10 * stride + lo') + d' * stride := by ring
+            rw [Data.set_mem, haddr, hz1Out ⟨d', hd'⟩]
+            congr 1
+            exact (kronStage_at_triple M _ t hi d' lo' hd' hlol).symm
+          · rw [Data.set_mem, hz1Frame _ (fun d'' heq => by
+              have ⟨_, _, h3⟩ := stride_triple_inj hd' d''.isLt (by omega) hlol
+                (show (hi * 10 + d') * stride + lo' = (hi * 10 + d''.val) * stride + lo by linarith)
+              exact hlo_eq h3)]
+            exact hCurrHi d' hd' lo' (by omega)) z
       ⟨Nat.zero_le _, hzs, hzmod, hzStg, hzStr, hzNH, hzHi, hzLo, hzSrc, hzDst, hzC1, hzC2, hzC3,
         hzSrcM, hzPrev, fun _ _ _ hlo' => by omega⟩
-  have hlo_eq : lo' = stride := by
-    dsimp only [Cond.Holds] at hexit
-    rw [hIy.2.2.2.2.2.2.2.1, hIy.2.2.2.2.1] at hexit
-    omega
-  subst hlo_eq
-  rcases hIy with ⟨_, hys, hymod, hyStg, hyStr, hyNH, hyHi, _, hySrc, hyDst, hyC1, hyC2, hyC3,
-    hySrcM, hyPrev, hyCurr⟩
-  exact ⟨y, by simpa only [Nat.sub_zero] using he, hys, hymod, hyStg, hyStr, hyNH, hyHi, hySrc,
-    hyDst, hyC1, hyC2, hyC3, hySrcM, hyPrev, hyCurr⟩
-
-private theorem exec_stageLoop {f : RectCallFrame} {w T : ℕ} (body : Code .standard 48)
-    (stageInv : ℕ → Data 48 → Prop)
-    (hinv : ∀ t s, stageInv t s → t ≤ 10 * f.level ∧ HoldsSession f s ∧ s.regs Internal.rStage = t)
-    (hbody : ∀ t s, stageInv t s → t < 10 * f.level →
-      ∃ y, ExecWithin w body s y T ∧ stageInv (t + 1) y)
-    (z : Data 48) (hIz : stageInv 0 z) :
-    ∃ y, ExecWithin w (.loop (.lt Internal.rStage Internal.rL) body) z y
-        (10 * f.level * (T + 2) + 2) ∧ stageInv (10 * f.level) y := by
-  set L := 10 * f.level
-  obtain ⟨t', y, he, hIy, hexit⟩ :=
-    ExecWithin.loop_invariant_state (T := T) (cond := .lt Internal.rStage Internal.rL)
-      stageInv (fun t => L - t)
-      (fun t st hIt hc => by
-        have hi := hinv t st hIt
-        have htlt : t < L := by
-          dsimp only [Cond.Holds] at hc; rw [hi.2.2, hi.2.1.rL_eq] at hc; exact hc
-        obtain ⟨y', hy', hIy'⟩ := hbody t st hIt htlt
-        exact ⟨t + 1, y', hy', hIy', by omega⟩) (s := 0) (x := z) hIz
-  have hi := hinv t' y hIy
-  have ht_eq : t' = L := by
-    dsimp only [Cond.Holds] at hexit; rw [hi.2.2, hi.2.1.rL_eq] at hexit; dsimp only [L] at *; omega
-  subst ht_eq; exact ⟨y, by simpa only [Nat.sub_zero] using he, hIy⟩
+  exact ⟨y, he, hys, hymod, hyStg, hyStr, hyNH, hyHi, hySrc, hyDst, hyC1, hyC2, hyC3, hySrcM,
+    hyPrev, hyCurr⟩
 
 private theorem stage_time_le (L c : ℕ) :
     L * (c * 10 ^ L + 2) ≤ (c + 4) * (L + 1) * 10 ^ L := by
@@ -4333,24 +3982,30 @@ private theorem exec_kron7to10Code {f : RectCallFrame} {w : ℕ} (hw : rectButte
   have hfit_all := fun v (hv : v ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hv
   have hfit0 : Fits w 0 := fits_const hw (by decide)
   have hsrc_le_w : srcBase + 10 ^ L ≤ widthEnv f := by omega
-  have hbuf1_le_w : buf1Base + 10 ^ L ≤ widthEnv f := by dsimp only [buf1Base]; omega
+  have hbuf1_le_w : buf1Base + 10 ^ L ≤ widthEnv f := by
+    dsimp only [buf1Base]
+    omega
   let srcOf : ℕ → ℕ := fun t => if t % 2 = 0 then srcBase else buf1Base
   let dstOf : ℕ → ℕ := fun t => if t % 2 = 0 then buf1Base else srcBase
   have hdisj_sd : ∀ t : ℕ,
       Disjoint (Block.mk (srcOf t) (10 ^ L)).footprint (Block.mk (dstOf t) (10 ^ L)).footprint := by
-    intro t; dsimp only [srcOf, dstOf]
+    intro t
+    dsimp only [srcOf, dstOf]
     split_ifs
     · exact hdisjBuf1
     · exact hdisjBuf1.symm
   have hdst_sub : ∀ t : ℕ, (Block.mk (dstOf t) (10 ^ L)).footprint ⊆ F := by
-    intro t; dsimp only [dstOf, F]
+    intro t
+    dsimp only [dstOf, F]
     split_ifs
     · exact Finset.subset_union_right
     · exact Finset.subset_union_left
-  have hsrc_bound : ∀ t : ℕ, srcOf t + 10 ^ L ≤ widthEnv f := by
-    intro t; dsimp only [srcOf]; split_ifs <;> omega
-  have hdst_bound : ∀ t : ℕ, dstOf t + 10 ^ L ≤ widthEnv f := by
-    intro t; dsimp only [dstOf]; split_ifs <;> omega
+  have hsrc_bound : ∀ t : ℕ, srcOf t + 10 ^ L ≤ widthEnv f := fun t => by
+    dsimp only [srcOf]
+    split_ifs <;> omega
+  have hdst_bound : ∀ t : ℕ, dstOf t + 10 ^ L ≤ widthEnv f := fun t => by
+    dsimp only [dstOf]
+    split_ifs <;> omega
   let stageInv : ℕ → Data 48 → Prop := fun t s =>
     t ≤ L ∧ HoldsSession f s ∧ Modifies F x.mem s.mem ∧
     s.regs Internal.rStage = t ∧ s.regs Internal.rStride = 10 ^ t ∧
@@ -4382,7 +4037,7 @@ private theorem exec_kron7to10Code {f : RectCallFrame} {w : ℕ} (hw : rectButte
         Internal.rStage ← Internal.rStage + Internal.rC1 ] s y (36 * 10 ^ L) ∧
         stageInv (t + 1) y := by
     intro t s hI htlt
-    rcases hI with ⟨htle, hss, hmod, hsStg, hsStr, hsNH, hsSrc, hsDst, hsC1, hsC2, hsC3, hsMem⟩
+    rcases hI with ⟨_, hss, hmod, hsStg, hsStr, hsNH, hsSrc, hsDst, hsC1, hsC2, hsC3, hsMem⟩
     set stride := 10 ^ t
     set numHi := 7 ^ (L - (t + 1))
     have hstride_pos : 0 < stride := Nat.pow_pos (by decide)
@@ -4391,6 +4046,7 @@ private theorem exec_kron7to10Code {f : RectCallFrame} {w : ℕ} (hw : rectButte
     change numHi * stride ≤ 10 ^ (L - 1) at hnh_stride
     change 7 ^ (L - t) / 7 = numHi at hnh_div
     have h10_sub : 10 * 10 ^ (L - 1) = 10 ^ L := ten_pow_pred_mul_ten (by omega)
+    have hnh_le : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ hstride_pos
     let hiInv : ℕ → Data 48 → Prop := fun hi st =>
       hi ≤ numHi ∧ HoldsSession f st ∧ Modifies F x.mem st.mem ∧
       st.regs Internal.rStage = t ∧ st.regs Internal.rStride = stride ∧
@@ -4402,177 +4058,114 @@ private theorem exec_kron7to10Code {f : RectCallFrame} {w : ℕ} (hw : rectButte
       (∀ hi' < hi, ∀ d' < 10, ∀ lo' < stride,
         st.mem (dstOf t + ((hi' * 10 + d') * stride + lo')) =
           Signed.encode (kronStages 7 10 M (t + 1) a0 ((hi' * 10 + d') * stride + lo')))
-    have hhiLoop : ∀ z : Data 48, hiInv 0 z →
-        ∃ y, ExecWithin w
-            (.loop (.lt Internal.rHi Internal.rNumHi) ram[
-              Internal.rLo ← #0;
-              while Internal.rLo < Internal.rStride do [
-                Internal.rInAddr ← Internal.rHi * Internal.rC2;
-                Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
-                Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
-                Internal.rInAddr ← Internal.rSrc + Internal.rInAddr;
-                Internal.rOutAddr ← Internal.rHi * Internal.rC3;
-                Internal.rOutAddr ← Internal.rOutAddr * Internal.rStride;
-                Internal.rOutAddr ← Internal.rOutAddr + Internal.rLo;
-                Internal.rOutAddr ← Internal.rDst + Internal.rOutAddr;
-                ⟪slice⟫;
-                Internal.rLo ← Internal.rLo + Internal.rC1 ];
-              Internal.rHi ← Internal.rHi + Internal.rC1 ])
-            z y (numHi * (stride * 236 + 6) + 2) ∧
-          hiInv numHi y := by
-      intro z hIz
-      obtain ⟨hi', y, he, hIy, hexit⟩ :=
-        ExecWithin.loop_invariant_state (T := stride * 236 + 4)
-          (cond := .lt Internal.rHi Internal.rNumHi) hiInv (fun hi => numHi - hi)
-          (fun hi st hIhi hc => by
-            rcases hIhi with ⟨hhile, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hSrc1, hDst1,
-              hC11, hC21, hC31, hSrcM, hPrevHi⟩
-            have hhilt : hi < numHi := by
-              dsimp only [Cond.Holds] at hc; rw [hHi1, hNH1] at hc; exact hc
-            have hfhi1 : Fits w (hi + 1) := hfit_all _ (by
-              have : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ hstride_pos; omega)
-            refine ⟨hi + 1, ?_⟩
-            have hstep : ∃ y', ExecWithin w ram[
-                Internal.rLo ← #0;
-                while Internal.rLo < Internal.rStride do [
-                  Internal.rInAddr ← Internal.rHi * Internal.rC2;
-                  Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
-                  Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
-                  Internal.rInAddr ← Internal.rSrc + Internal.rInAddr;
-                  Internal.rOutAddr ← Internal.rHi * Internal.rC3;
-                  Internal.rOutAddr ← Internal.rOutAddr * Internal.rStride;
-                  Internal.rOutAddr ← Internal.rOutAddr + Internal.rLo;
-                  Internal.rOutAddr ← Internal.rDst + Internal.rOutAddr;
-                  ⟪slice⟫;
-                  Internal.rLo ← Internal.rLo + Internal.rC1 ];
-                Internal.rHi ← Internal.rHi + Internal.rC1 ] st y' (stride * 236 + 4) ∧
-                hiInv (hi + 1) y' := by
-              refine (WP.seq ?_).exists_execWithin
-              wram_exec [hfit0]
-              wram_call (exec_kron7to10LoLoop hw slice M (srcOf t) (dstOf t) a0 M0 t hi F x.mem
-                htlt hhilt hRowL1 ha0B hB_le (hsrc_bound t) (hdst_bound t) (hdisj_sd t)
-                (hdst_sub t) hpres33 hpresC hslice _
-                (holdsSession_of_eq hss1 (fun r _ hr2 => by rw [set_regs_of_le26 (by decide) hr2]))
-                hmod1 (by wram_simp [hStg1]) (by wram_simp [hStr1]; rfl)
-                (by wram_simp [hNH1]; rfl)
-                (by wram_simp [hHi1]) (by wram_simp) (by wram_simp [hSrc1]) (by wram_simp [hDst1])
-                (by wram_simp [hC11]) (by wram_simp [hC21]) (by wram_simp [hC31]) hSrcM hPrevHi)
-                with z1 ⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1Hi, hz1Src, hz1Dst,
-                  hz1C1, hz1C2, hz1C3, hz1SrcM, hz1Prev, hz1Curr⟩
-              wram_exec [hz1Hi, hz1C1, hfhi1]
-              refine ⟨hhilt, holdsSession_of_eq hz1s (fun r _ hr2 => by
-                  rw [set_regs_of_le26 (by decide) hr2]),
-                hz1mod, by wram_simp [hz1Stg], by wram_simp [hz1Str]; rfl,
-                by wram_simp [hz1NH]; rfl,
-                by wram_simp, by wram_simp [hz1Src], by wram_simp [hz1Dst], by wram_simp [hz1C1],
-                by wram_simp [hz1C2], by wram_simp [hz1C3], hz1SrcM, ?_⟩
-              intro hi'' hhi'' d' hd' lo' hlo'
-              by_cases heq : hi'' = hi
-              · subst heq; exact hz1Curr d' hd' lo' hlo'
-              · exact hz1Prev hi'' (by omega) d' hd' lo' hlo'
-            obtain ⟨y', hy', hIy'⟩ := hstep
-            exact ⟨y', hy', hIy', by omega⟩)
-          (s := 0) (x := z) hIz
-      have hhi_eq : hi' = numHi := by
-        dsimp only [Cond.Holds] at hexit; rw [hIy.2.2.2.2.2.2.1, hIy.2.2.2.2.2.1] at hexit; omega
-      subst hhi_eq
-      exact ⟨y, by simpa only [Nat.sub_zero] using he, hIy⟩
-    have hfnh : Fits w numHi := hfit_all _ (by
-      have : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ hstride_pos; omega)
+    have hhiLoop := exec_countLoop (w := w) (T := stride * 236 + 4) (N := numHi)
+      Internal.rHi Internal.rNumHi
+      ram[
+        Internal.rLo ← #0;
+        while Internal.rLo < Internal.rStride do [
+          Internal.rInAddr ← Internal.rHi * Internal.rC2;
+          Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
+          Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
+          Internal.rInAddr ← Internal.rSrc + Internal.rInAddr;
+          Internal.rOutAddr ← Internal.rHi * Internal.rC3;
+          Internal.rOutAddr ← Internal.rOutAddr * Internal.rStride;
+          Internal.rOutAddr ← Internal.rOutAddr + Internal.rLo;
+          Internal.rOutAddr ← Internal.rDst + Internal.rOutAddr;
+          ⟪slice⟫;
+          Internal.rLo ← Internal.rLo + Internal.rC1 ];
+        Internal.rHi ← Internal.rHi + Internal.rC1 ] hiInv
+      (fun _ _ h => ⟨h.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.1⟩)
+      (fun hi st hIhi hhilt => by
+        rcases hIhi with ⟨_, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hSrc1, hDst1,
+          hC11, hC21, hC31, hSrcM, hPrevHi⟩
+        refine (WP.seq ?_).exists_execWithin
+        wram_exec [hfit0]
+        wram_call (exec_kron7to10LoLoop hw slice M (srcOf t) (dstOf t) a0 M0 t hi F x.mem
+          htlt hhilt hRowL1 ha0B hB_le (hsrc_bound t) (hdst_bound t) (hdisj_sd t)
+          (hdst_sub t) hpres33 hpresC hslice _ (holdsSession_set hss1 (by decide))
+          hmod1 (by wram_simp [hStg1]) (by wram_simp [hStr1, stride])
+          (by wram_simp [hNH1, numHi, L]) (by wram_simp [hHi1]) (by wram_simp)
+          (by wram_simp [hSrc1]) (by wram_simp [hDst1]) (by wram_simp [hC11])
+          (by wram_simp [hC21]) (by wram_simp [hC31]) hSrcM hPrevHi)
+          with z1 ⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1Hi, hz1Src, hz1Dst,
+            hz1C1, hz1C2, hz1C3, hz1SrcM, hz1Prev, hz1Curr⟩
+        wram_exec [hz1Hi, hz1C1, hfit_all (hi + 1) (by omega)]
+        refine ⟨hhilt, holdsSession_set hz1s (by decide), hz1mod,
+          by wram_simp [hz1Stg], by wram_simp [hz1Str, stride], by wram_simp [hz1NH, numHi, L],
+          by wram_simp, by wram_simp [hz1Src], by wram_simp [hz1Dst], by wram_simp [hz1C1],
+          by wram_simp [hz1C2], by wram_simp [hz1C3], hz1SrcM, ?_⟩
+        intro hi'' hhi'' d' hd' lo' hlo'
+        by_cases heq : hi'' = hi
+        · subst heq
+          exact hz1Curr d' hd' lo' hlo'
+        · exact hz1Prev hi'' (by omega) d' hd' lo' hlo')
     have hfstr10 : Fits w (stride * 10) := hfit_all _ (by
-      have : stride * 10 = 10 ^ (t + 1) := by dsimp only [stride]; rw [Nat.pow_succ]
-      have : 10 ^ (t + 1) ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt
+      have h1 : stride * 10 = 10 ^ (t + 1) := (Nat.pow_succ 10 t).symm
+      have h2 : 10 ^ (t + 1) ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt
       omega)
-    have hft1 : Fits w (t + 1) := hfit_all _ (by omega)
     refine (WP.seq ?_).exists_execWithin
-    wram_exec [hsNH, hsC2, hnh_div, hfnh, hfit0]
+    wram_exec [hsNH, hsC2, hnh_div, hfit_all numHi (by omega), hfit0]
     wram_call (hhiLoop _ ⟨Nat.zero_le _,
-      holdsSession_of_eq hss (fun r _ hr2 => by
-        rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
+      holdsSession_set (holdsSession_set hss (by decide)) (by decide),
       hmod, by wram_simp [hsStg], by wram_simp [hsStr], by wram_simp, by wram_simp,
       by wram_simp [hsSrc], by wram_simp [hsDst], by wram_simp [hsC1], by wram_simp [hsC2],
       by wram_simp [hsC3], hsMem, fun _ h0 => by omega⟩)
       with z1 ⟨_, hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, _, hz1Src, hz1Dst,
         hz1C1, hz1C2, hz1C3, _, hz1DstM⟩
-    wram_exec [hz1Src, hz1Dst, hz1Str, hz1C3, hfstr10, hz1Stg, hz1C1, hft1]
+    wram_exec [hz1Src, hz1Dst, hz1Str, hz1C3, hfstr10, hz1Stg, hz1C1, hfit_all (t + 1) (by omega)]
     have htime_stage :
-        numHi * (stride * 236 + 6) + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 ≤ 36 * 10 ^ L := by
-      have h1 : numHi * (stride * 236 + 6) = numHi * stride * 236 + numHi * 6 := by ring
-      have h2 : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ hstride_pos
+        numHi * (stride * 236 + 4 + 2) + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 ≤ 36 * 10 ^ L := by
+      have h1 : numHi * (stride * 236 + 4 + 2) = numHi * stride * 236 + numHi * 6 := by ring
       have h3 : 1 ≤ 10 ^ (L - 1) := Nat.pow_pos (by decide)
       omega
-    have hsrc_swap : dstOf t = srcOf (t + 1) := by
+    have hswap : dstOf t = srcOf (t + 1) ∧ srcOf t = dstOf (t + 1) := by
       dsimp only [srcOf, dstOf]
       by_cases hpar : t % 2 = 0
-      · simp only [hpar, ↓reduceIte, show (t + 1) % 2 = 1 by omega, Nat.one_ne_zero]
-      · simp only [hpar, ↓reduceIte, show (t + 1) % 2 = 0 by omega]
-    have hdst_swap : srcOf t = dstOf (t + 1) := by
-      dsimp only [srcOf, dstOf]
-      by_cases hpar : t % 2 = 0
-      · simp only [hpar, ↓reduceIte, show (t + 1) % 2 = 1 by omega, Nat.one_ne_zero]
-      · simp only [hpar, ↓reduceIte, show (t + 1) % 2 = 0 by omega]
+      · have h1 : (t + 1) % 2 ≠ 0 := by omega
+        simp only [hpar, h1, ↓reduceIte, and_self]
+      · have h1 : (t + 1) % 2 = 0 := by omega
+        simp only [hpar, h1, ↓reduceIte, and_self]
     refine ⟨by omega, ⟨htlt,
-      holdsSession_of_eq hz1s (fun r _ hr2 => by
-        rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-          set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-          set_regs_of_le26 (by decide) hr2]),
-      hz1mod, by wram_simp, by wram_simp; dsimp only [stride]; rw [Nat.pow_succ],
-      by wram_simp [hz1NH]; rfl, by wram_simp [hsrc_swap], by wram_simp [hdst_swap],
+      holdsSession_set (holdsSession_set (holdsSession_set (holdsSession_set
+        (holdsSession_set hz1s (by decide)) (by decide)) (by decide)) (by decide)) (by decide),
+      hz1mod, by wram_simp, by wram_simp [stride, ← Nat.pow_succ],
+      by wram_simp [hz1NH, numHi], by wram_simp [hswap.1], by wram_simp [hswap.2],
       by wram_simp [hz1C1], by wram_simp [hz1C2], by wram_simp [hz1C3], ?_⟩⟩
     intro idx hidx
-    rw [← hsrc_swap]
-    set lo' := idx % stride
-    set q' := idx / stride
-    set d' := q' % 10
-    set hi' := q' / 10
-    have hlo'_lt : lo' < stride := Nat.mod_lt _ hstride_pos
-    have hd'_lt : d' < 10 := Nat.mod_lt _ (by decide)
-    have hq'_lt : q' < numHi * 10 := by
-      have hidx' : idx < numHi * 10 * stride := by
-        have : 7 ^ (L - (t + 1)) * 10 ^ (t + 1) = numHi * 10 * stride := by
-          dsimp only [numHi, stride]; rw [Nat.pow_succ]; ring
-        linarith
-      exact Nat.div_lt_of_lt_mul (by linarith)
-    have hhi'_lt : hi' < numHi := Nat.div_lt_of_lt_mul (by linarith)
-    have hidx_eq : idx = (hi' * 10 + d') * stride + lo' := by
-      calc idx = stride * q' + lo' := (Nat.div_add_mod idx stride).symm
-        _ = stride * (10 * hi' + d') + lo' := by rw [Nat.div_add_mod q' 10]
-        _ = (hi' * 10 + d') * stride + lo' := by ring
-    rw [hidx_eq]
-    exact hz1DstM hi' hhi'_lt d' hd'_lt lo' hlo'_lt
+    rw [← hswap.1]
+    have hidx' : idx < numHi * 10 * stride := by
+      have : 7 ^ (L - (t + 1)) * 10 ^ (t + 1) = numHi * 10 * stride := by
+        dsimp only [numHi, stride]
+        rw [Nat.pow_succ]
+        ring
+      linarith
+    obtain ⟨hi', d', lo', hhi', hd', hlo', rfl⟩ := idx_decomp_ten hstride_pos hidx'
+    exact hz1DstM hi' hhi' d' hd' lo' hlo'
   unfold Internal.kron7to10Code
   refine (WP.seq ?_).exists_execWithin
   wram_exec [hinitSrc, hs.rBuf1_eq, hfit0, fits_const hw (c := 1) (by decide), hs.rPow7_eq,
     fits_const hw (c := 7) (by decide), fits_const hw (c := 10) (by decide)]
-  have hstageLoop := exec_stageLoop (f := f) (w := w) (T := 36 * 10 ^ L) _ stageInv
-    (fun _ _ h => ⟨h.1, h.2.1, h.2.2.2.1⟩) hstageBody
-  have hI0 : stageInv 0
-      ((((((((x.set Internal.rSrc srcBase).set Internal.rDst
-        (f.scratchPtr + 10 ^ (10 * f.level))).set Internal.rStage 0).set Internal.rStride 1).set
-        Internal.rNumHi (7 ^ (10 * f.level))).set Internal.rC1 1).set Internal.rC2 7).set
-        Internal.rC3 10) := by
-    refine ⟨Nat.zero_le _,
-      holdsSession_of_eq hs (fun r _ hr2 => by
-        rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-          set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-          set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-          set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
-      Modifies.refl _ _, by wram_simp, by wram_simp; rfl, by wram_simp; rfl,
-      by wram_simp; dsimp only [srcOf]; simp only [Nat.zero_mod, ↓reduceIte],
-      by wram_simp; dsimp only [dstOf, buf1Base, L]; simp only [Nat.zero_mod, ↓reduceIte],
-      by wram_simp, by wram_simp, by wram_simp,
-      fun idx hidx => by
+  have hstageLoop := exec_countLoop (w := w) (T := 36 * 10 ^ L) (N := L)
+    Internal.rStage Internal.rL _ stageInv (fun _ _ h => ⟨h.1, h.2.2.2.1, h.2.1.rL_eq⟩) hstageBody
+  wram_call (hstageLoop _ ⟨Nat.zero_le _,
+      holdsSession_set (holdsSession_set (holdsSession_set (holdsSession_set (holdsSession_set
+        (holdsSession_set (holdsSession_set (holdsSession_set hs (by decide)) (by decide))
+          (by decide)) (by decide)) (by decide)) (by decide)) (by decide)) (by decide),
+      Modifies.refl _ _, by wram_simp, by wram_simp [Nat.pow_zero], by wram_simp [L],
+      by wram_simp [srcOf], by wram_simp [dstOf, buf1Base, L],
+      by wram_simp, by wram_simp, by wram_simp, fun idx hidx => by
         simp only [Nat.sub_zero, Nat.pow_zero, Nat.mul_one] at hidx
-        dsimp only [srcOf]
-        simp only [Nat.zero_mod, ↓reduceIte, kronStages]
-        exact hxMem idx hidx⟩
-  wram_call (hstageLoop _ hI0) with y ⟨_, hys, hymod, _, _, _, _, _, _, _, _, hyMem⟩
+        simp only [srcOf, Nat.zero_mod, ↓reduceIte, kronStages]
+        exact hxMem idx hidx⟩)
+    with y ⟨_, hys, hymod, _, _, _, _, _, _, _, _, hyMem⟩
   have hLeven : srcOf L = srcBase := by
-    dsimp only [srcOf, L]; simp only [show 10 * f.level % 2 = 0 by omega, ↓reduceIte]
+    simp only [srcOf, L, show 10 * f.level % 2 = 0 by omega, ↓reduceIte]
   refine ⟨?_, hys, hymod, fun idx hidx => ?_⟩
-  · have : 10 * f.level * (36 * 10 ^ (10 * f.level) + 2) ≤
-        40 * (10 * f.level + 1) * 10 ^ (10 * f.level) := stage_time_le (10 * f.level) 36
-    dsimp only [L] at *; omega
+  · have hst := stage_time_le (10 * f.level) 36
+    change 10 * f.level * (36 * 10 ^ (10 * f.level) + 2) ≤
+      40 * (10 * f.level + 1) * 10 ^ (10 * f.level) at hst
+    dsimp only [L]
+    omega
   · rw [← hLeven]
     exact hyMem idx (by simpa only [L, Nat.sub_self, Nat.pow_zero, Nat.one_mul] using hidx)
 
@@ -4593,110 +4186,83 @@ private theorem exec_phase6PointwiseMulCode {f : RectCallFrame} {w : ℕ}
   have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
   have hsc_le : f.scratchPtr + 4 * 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).1
   have hfit_all := fun v (hv : v ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hv
-  have hfit0 : Fits w 0 := fits_const hw (by decide)
-  have hfit1 : Fits w 1 := fits_const hw (by decide)
   unfold Internal.phase6PointwiseMulCode
   refine (WP.seq ?_).exists_execWithin
-  wram_exec [hfit0, hfit1]
+  wram_exec [fits_const hw (c := 0) (by decide), fits_const hw (c := 1) (by decide)]
   let I : ℕ → Data 48 → Prop := fun idx s =>
     idx ≤ 10 ^ L ∧ HoldsSession f s ∧ Modifies (buf0Block f).footprint x.mem s.mem ∧
     s.regs Internal.rI = idx ∧ s.regs Internal.rT3 = 1 ∧
     (∀ j < idx, s.mem (f.scratchPtr + j) = Signed.encode (a j * b j)) ∧
     (∀ j, idx ≤ j → j < 10 ^ L → s.mem (f.scratchPtr + j) = Signed.encode (a j))
-  have hloop : ∀ z : Data 48, I 0 z →
-      ∃ y, ExecWithin w
-          (.loop (.lt Internal.rI Internal.rPow10) ram[
-            Internal.rAddr ← Internal.rBuf0 + Internal.rI;
-            Internal.rV0 ← *Internal.rAddr;
-            Internal.rAddr2 ← Internal.rBuf2 + Internal.rI;
-            Internal.rV1 ← *Internal.rAddr2;
-            ⟪Internal.signedMul Internal.rAcc Internal.rV0 Internal.rV1⟫;
-            *Internal.rAddr ← Internal.rAcc;
-            Internal.rI ← Internal.rI + Internal.rT3 ])
-          z y (10 ^ L * 25 + 2) ∧
-        HoldsSession f y ∧ Modifies (buf0Block f).footprint x.mem y.mem ∧
-        ∀ j < 10 ^ L, y.mem (f.scratchPtr + j) = Signed.encode (a j * b j) := by
-    intro z hIz
-    obtain ⟨idx', y, he, hIy, hexit⟩ :=
-      ExecWithin.loop_invariant_state (T := 23) (cond := .lt Internal.rI Internal.rPow10)
-        I (fun idx => 10 ^ L - idx)
-        (fun idx s hI hc => by
-          rcases hI with ⟨hidxle, hss, hmod, hsI, hsT3, hdone, hrem⟩
-          have hidxlt : idx < 10 ^ L := by
-            dsimp only [Cond.Holds] at hc; rw [hsI, hss.rPow10_eq] at hc; exact hc
-          have hbuf0_mem : f.scratchPtr + idx ∈ (buf0Block f).footprint := by
-            simp only [Block.mem_footprint, Block.Owns, buf0Block]; dsimp only [L] at hidxlt ⊢
-            exact ⟨by omega, by omega⟩
-          have hnot_buf0 : f.scratchPtr + 2 * 10 ^ L + idx ∉ (buf0Block f).footprint := by
-            simp only [Block.mem_footprint, Block.Owns, buf0Block]; dsimp only [L]; omega
-          have hfa : Fits w (f.scratchPtr + idx) := hfit_all _ (by omega)
-          have hfb : Fits w (f.scratchPtr + 2 * 10 ^ L + idx) := hfit_all _ (by omega)
-          have hfi1 : Fits w (idx + 1) := hfit_all _ (by omega)
-          have hmA : s.mem (f.scratchPtr + idx) = Signed.encode (a idx) :=
-            hrem idx (le_refl _) hidxlt
-          have hmB : s.mem (f.scratchPtr + 2 * 10 ^ L + idx) = Signed.encode (b idx) := by
-            rw [hmod _ hnot_buf0]; exact hMemB idx hidxlt
-          have haW : (a idx).natAbs ≤ widthEnv f := (haB idx hidxlt).trans hBaW
-          have hbW : (b idx).natAbs ≤ widthEnv f := (hbB idx hidxlt).trans hBbW
-          have habW : (a idx * b idx).natAbs ≤ widthEnv f := by
-            rw [Int.natAbs_mul]
-            exact (Nat.mul_le_mul (haB idx hidxlt) (hbB idx hidxlt)).trans hProdW
-          have hmB' : s.mem (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx) =
-              Signed.encode (b idx) := hmB
-          refine ⟨idx + 1, ?_⟩
-          have hstep : ∃ y', ExecWithin w ram[
-              Internal.rAddr ← Internal.rBuf0 + Internal.rI;
-              Internal.rV0 ← *Internal.rAddr;
-              Internal.rAddr2 ← Internal.rBuf2 + Internal.rI;
-              Internal.rV1 ← *Internal.rAddr2;
-              ⟪Internal.signedMul Internal.rAcc Internal.rV0 Internal.rV1⟫;
-              *Internal.rAddr ← Internal.rAcc;
-              Internal.rI ← Internal.rI + Internal.rT3 ] s y' 23 ∧
-              I (idx + 1) y' := by
-            refine (WP.seq ?_).exists_execWithin
-            wram_exec [hss.rBuf0_eq, hsI, hfa, hmA, hss.rBuf2_eq, hfb, hmB']
-            wram_call (exec_signedMul hw (dst := Internal.rAcc) (by decide) haW hbW habW _
-              (by wram_simp) (by wram_simp)) with z1 ⟨hz1r, hz1m, hz1k⟩
-            have hz1Addr : z1.regs Internal.rAddr = f.scratchPtr + idx := by
-              rw [hz1k _ (by decide) (by decide)]; wram_simp
-            have hz1I : z1.regs Internal.rI = idx := by
-              rw [hz1k _ (by decide) (by decide)]; wram_simp [hsI]
-            have hz1T3 : z1.regs Internal.rT3 = 1 := by
-              rw [hz1k _ (by decide) (by decide)]; wram_simp [hsT3]
-            wram_exec [hz1Addr, hz1r, hz1I, hz1T3, hfi1]
-            refine ⟨hidxlt, holdsSession_of_eq hss (fun r hr1 hr2 => by
-                rw [set_regs_of_le26 (by decide) hr2, Data.write_regs,
-                  hz1k r hr1 (fun h => by rw [h] at hr2; exact absurd hr2 (by decide)),
-                  set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-                  set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
-              ?_, by wram_simp, by wram_simp [hz1T3], ?_, ?_⟩
-            · intro addr haddr
-              have hne : addr ≠ f.scratchPtr + idx := fun heq => haddr (heq ▸ hbuf0_mem)
-              wram_simp [hne, hz1m]
-              exact hmod addr haddr
-            · intro j hj
-              by_cases hjeq : j = idx
-              · subst hjeq; wram_simp
-              · have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
-                wram_simp [hne, hz1m]
-                exact hdone j (by omega)
-            · intro j hj1 hj2
-              have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
-              wram_simp [hne, hz1m]
-              exact hrem j (by omega) hj2
-          obtain ⟨y', hy', hIy'⟩ := hstep
-          exact ⟨y', hy', hIy', by omega⟩)
-        (s := 0) (x := z) hIz
-    rcases hIy with ⟨_, hys, hmod, hyI, _, hdone, _⟩
-    have hidx_eq : idx' = 10 ^ L := by
-      dsimp only [Cond.Holds] at hexit; rw [hyI, hys.rPow10_eq] at hexit; dsimp only [L] at *; omega
-    subst hidx_eq
-    exact ⟨y, by simpa only [Nat.sub_zero] using he, hys, hmod, hdone⟩
-  wram_call (hloop _ ⟨Nat.zero_le _, holdsSession_of_eq hs (fun r _ hr2 => by
-      rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
+  have hloop := exec_countLoop (w := w) (T := 23) (N := 10 ^ L) Internal.rI Internal.rPow10
+    ram[
+      Internal.rAddr ← Internal.rBuf0 + Internal.rI;
+      Internal.rV0 ← *Internal.rAddr;
+      Internal.rAddr2 ← Internal.rBuf2 + Internal.rI;
+      Internal.rV1 ← *Internal.rAddr2;
+      ⟪Internal.signedMul Internal.rAcc Internal.rV0 Internal.rV1⟫;
+      *Internal.rAddr ← Internal.rAcc;
+      Internal.rI ← Internal.rI + Internal.rT3 ] I
+    (fun _ _ h => ⟨h.1, h.2.2.2.1, h.2.1.rPow10_eq⟩)
+    (fun idx s hI hidxlt => by
+      rcases hI with ⟨_, hss, hmod, hsI, hsT3, hdone, hrem⟩
+      have hbuf0_mem : f.scratchPtr + idx ∈ (buf0Block f).footprint := by
+        simp only [Block.mem_footprint, Block.Owns, buf0Block]
+        dsimp only [L] at hidxlt
+        exact ⟨by omega, by omega⟩
+      have hnot_buf0 : f.scratchPtr + 2 * 10 ^ L + idx ∉ (buf0Block f).footprint := by
+        simp only [Block.mem_footprint, Block.Owns, buf0Block]
+        dsimp only [L]
+        omega
+      have hmB : s.mem (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx) = Signed.encode (b idx) := by
+        rw [hmod _ hnot_buf0]
+        exact hMemB idx hidxlt
+      have habW : (a idx * b idx).natAbs ≤ widthEnv f := by
+        rw [Int.natAbs_mul]
+        exact (Nat.mul_le_mul (haB idx hidxlt) (hbB idx hidxlt)).trans hProdW
+      refine (WP.seq ?_).exists_execWithin
+      wram_exec [hss.rBuf0_eq, hsI, hfit_all (f.scratchPtr + idx) (by omega),
+        hrem idx (le_refl _) hidxlt, hss.rBuf2_eq,
+        hfit_all (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx)
+          (by dsimp only [L] at hsc_le hidxlt; omega), hmB]
+      wram_call (exec_signedMul hw (dst := Internal.rAcc) (by decide)
+        ((haB idx hidxlt).trans hBaW) ((hbB idx hidxlt).trans hBbW) habW _
+        (by wram_simp) (by wram_simp)) with z1 ⟨hz1r, hz1m, hz1k⟩
+      have hz1Addr : z1.regs Internal.rAddr = f.scratchPtr + idx := by
+        rw [hz1k _ (by decide) (by decide)]
+        wram_simp
+      have hz1I : z1.regs Internal.rI = idx := by
+        rw [hz1k _ (by decide) (by decide)]
+        wram_simp [hsI]
+      have hz1T3 : z1.regs Internal.rT3 = 1 := by
+        rw [hz1k _ (by decide) (by decide)]
+        wram_simp [hsT3]
+      wram_exec [hz1Addr, hz1r, hz1I, hz1T3, hfit_all (idx + 1) (by omega)]
+      refine ⟨hidxlt, holdsSession_of_eq hss (fun r hr1 hr2 => by
+          rw [set_regs_of_le26 (by decide) hr2, Data.write_regs,
+            hz1k r hr1 (fun h => by rw [h] at hr2; exact absurd hr2 (by decide)),
+            set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
+            set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
+        ?_, by wram_simp, by wram_simp [hz1T3], ?_, ?_⟩
+      · intro addr haddr
+        have hne : addr ≠ f.scratchPtr + idx := fun heq => haddr (heq ▸ hbuf0_mem)
+        wram_simp [hne, hz1m]
+        exact hmod addr haddr
+      · intro j hj
+        by_cases hjeq : j = idx
+        · subst hjeq
+          wram_simp
+        · have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
+          wram_simp [hne, hz1m]
+          exact hdone j (by omega)
+      · intro j hj1 hj2
+        have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
+        wram_simp [hne, hz1m]
+        exact hrem j (by omega) hj2)
+  wram_call (hloop _ ⟨Nat.zero_le _, holdsSession_set (holdsSession_set hs (by decide)) (by decide),
     Modifies.refl _ _, by wram_simp, by wram_simp, fun _ h0 => by omega,
-    fun j _ hj => hMemA j hj⟩) with y ⟨hys, hmod, hdone⟩
-  refine ⟨by omega, hys, hmod, hdone⟩
+    fun j _ hj => hMemA j hj⟩) with y ⟨_, hys, hmod, _, _, hdone, _⟩
+  exact ⟨by omega, hys, hmod, hdone⟩
 
 /-! ### Phase 7: In-place `10 → 10` output Kronecker butterfly -/
 
@@ -4751,7 +4317,7 @@ private theorem exec_outSliceCode {f : RectCallFrame} {w : ℕ} (hw : rectButter
     have h1 := Int.natAbs_add_le a b
     have h2 : (c + 1) * B = c * B + B := by ring
     omega
-  have hb0 : (v ⟨0, by decide⟩).natAbs ≤ 1 * B := by rw [Nat.one_mul]; exact hvB _
+  have hb0 : (v ⟨0, by decide⟩).natAbs ≤ 1 * B := (Nat.one_mul B).symm ▸ hvB _
   have hb1 := hstepB 1 _ _ hb0 (hvB ⟨1, by decide⟩)
   have hb2 := hstepB 2 _ _ hb1 (hvB ⟨2, by decide⟩)
   have hb3 := hstepB 3 _ _ hb2 (hvB ⟨3, by decide⟩)
@@ -4772,29 +4338,29 @@ private theorem exec_outSliceCode {f : RectCallFrame} {w : ℕ} (hw : rectButter
     exact ⟨rfl, by wram_simp [hxIn]; ring, by wram_simp [hxSt], by wram_simp⟩
   obtain ⟨z0, hz0, hz0m, hz0i, hz0s, hz0a⟩ := hload0
   obtain ⟨z1, hz1, hz1m, hz1i, hz1s, hz1a⟩ := exec_outAddStep hw z0 hbound (by decide)
-    (hle 1 _ (by decide) hb0) (hvW _) hz0i hz0s hz0a (by rw [hz0m]; exact hmem ⟨1, by decide⟩)
+    (hle 1 _ (by decide) hb0) (hvW _) hz0i hz0s hz0a (hz0m.symm ▸ hmem ⟨1, by decide⟩)
+  have hz1x : z1.mem = x.mem := hz1m.trans hz0m
   obtain ⟨z2, hz2, hz2m, hz2i, hz2s, hz2a⟩ := exec_outAddStep hw z1 hbound (by decide)
-    (hle 2 _ (by decide) hb1) (hvW _) hz1i hz1s hz1a (by rw [hz1m, hz0m]; exact hmem ⟨2, by decide⟩)
+    (hle 2 _ (by decide) hb1) (hvW _) hz1i hz1s hz1a (hz1x.symm ▸ hmem ⟨2, by decide⟩)
+  have hz2x : z2.mem = x.mem := hz2m.trans hz1x
   obtain ⟨z3, hz3, hz3m, hz3i, hz3s, hz3a⟩ := exec_outAddStep hw z2 hbound (by decide)
-    (hle 3 _ (by decide) hb2) (hvW _) hz2i hz2s hz2a
-    (by rw [hz2m, hz1m, hz0m]; exact hmem ⟨3, by decide⟩)
+    (hle 3 _ (by decide) hb2) (hvW _) hz2i hz2s hz2a (hz2x.symm ▸ hmem ⟨3, by decide⟩)
+  have hz3x : z3.mem = x.mem := hz3m.trans hz2x
   obtain ⟨z4, hz4, hz4m, hz4i, hz4s, hz4a⟩ := exec_outAddStep hw z3 hbound (by decide)
-    (hle 4 _ (by decide) hb3) (hvW _) hz3i hz3s hz3a
-    (by rw [hz3m, hz2m, hz1m, hz0m]; exact hmem ⟨4, by decide⟩)
+    (hle 4 _ (by decide) hb3) (hvW _) hz3i hz3s hz3a (hz3x.symm ▸ hmem ⟨4, by decide⟩)
+  have hz4x : z4.mem = x.mem := hz4m.trans hz3x
   obtain ⟨z5, hz5, hz5m, hz5i, hz5s, hz5a⟩ := exec_outAddStep hw z4 hbound (by decide)
-    (hle 5 _ (by decide) hb4) (hvW _) hz4i hz4s hz4a
-    (by rw [hz4m, hz3m, hz2m, hz1m, hz0m]; exact hmem ⟨5, by decide⟩)
+    (hle 5 _ (by decide) hb4) (hvW _) hz4i hz4s hz4a (hz4x.symm ▸ hmem ⟨5, by decide⟩)
+  have hz5x : z5.mem = x.mem := hz5m.trans hz4x
   obtain ⟨z6, hz6, hz6m, hz6i, hz6s, hz6a⟩ := exec_outAddStep hw z5 hbound (by decide)
-    (hle 6 _ (by decide) hb5) (hvW _) hz5i hz5s hz5a
-    (by rw [hz5m, hz4m, hz3m, hz2m, hz1m, hz0m]; exact hmem ⟨6, by decide⟩)
+    (hle 6 _ (by decide) hb5) (hvW _) hz5i hz5s hz5a (hz5x.symm ▸ hmem ⟨6, by decide⟩)
+  have hz6x : z6.mem = x.mem := hz6m.trans hz5x
   obtain ⟨z7, hz7, hz7m, hz7i, hz7s, hz7a⟩ := exec_outAddStep hw z6 hbound (by decide)
-    (hle 7 _ (by decide) hb6) (hvW _) hz6i hz6s hz6a
-    (by rw [hz6m, hz5m, hz4m, hz3m, hz2m, hz1m, hz0m]; exact hmem ⟨7, by decide⟩)
+    (hle 7 _ (by decide) hb6) (hvW _) hz6i hz6s hz6a (hz6x.symm ▸ hmem ⟨7, by decide⟩)
+  have hz7x : z7.mem = x.mem := hz7m.trans hz6x
   obtain ⟨z8, hz8, hz8m, hz8i, hz8s, hz8a⟩ := exec_outAddStep hw z7 hbound (by decide)
-    (hle 8 _ (by decide) hb7) (hvW _) hz7i hz7s hz7a
-    (by rw [hz7m, hz6m, hz5m, hz4m, hz3m, hz2m, hz1m, hz0m]; exact hmem ⟨8, by decide⟩)
-  have hz8_eq : z8.mem = x.mem := by
-    rw [hz8m, hz7m, hz6m, hz5m, hz4m, hz3m, hz2m, hz1m, hz0m]
+    (hle 8 _ (by decide) hb7) (hvW _) hz7i hz7s hz7a (hz7x.symm ▸ hmem ⟨8, by decide⟩)
+  have hz8_eq : z8.mem = x.mem := hz8m.trans hz7x
   have htail : ∃ y, ExecWithin w ram[
       Internal.rInAddr ← Internal.rInAddr + Internal.rStride;
       Internal.rV0 ← *Internal.rInAddr;
@@ -4804,8 +4370,8 @@ private theorem exec_outSliceCode {f : RectCallFrame} {w : ℕ} (hw : rectButter
         (Signed.encode (∑ t : Fin 10, baseOutVal ⟨9, by decide⟩ t * v t)) := by
     have hnext9 : base + 8 * stride + stride = base + 9 * stride := by ring
     have hf9 : Fits w (base + 8 * stride + stride) := fits_of_le_widthEnv hw (by omega)
-    have hm9 : z8.mem (base + 9 * stride) = Signed.encode (v ⟨9, by decide⟩) := by
-      rw [hz8_eq]; exact hmem ⟨9, by decide⟩
+    have hm9 : z8.mem (base + 9 * stride) = Signed.encode (v ⟨9, by decide⟩) :=
+      hz8_eq.symm ▸ hmem ⟨9, by decide⟩
     have hpre : ∃ z8a, ExecWithin w ram[
         Internal.rInAddr ← Internal.rInAddr + Internal.rStride;
         Internal.rV0 ← *Internal.rInAddr ] z8 z8a 2 ∧
@@ -4892,25 +4458,15 @@ private theorem exec_phase7OutLoLoop {f : RectCallFrame} {w : ℕ} (hw : rectBut
       _ = 10 ^ L := by rw [← Nat.pow_add, Nat.sub_add_cancel htlt]
   have hhi10_stride : (hi * 10 + 10) * stride ≤ 10 ^ L := by
     have h1 : (hi + 1) * 10 ≤ numHi * 10 := Nat.mul_le_mul_right 10 hhi
-    rw [← htot]; exact Nat.mul_le_mul_right stride (by omega)
+    rw [← htot]
+    exact Nat.mul_le_mul_right stride (by omega)
   have hkron_lt9 : ∀ (hi' d' lo' : ℕ), d' < 9 → lo' < stride →
       kronStages 10 10 baseOutVal (t + 1) a0 ((hi' * 10 + d') * stride + lo') =
         kronStages 10 10 baseOutVal t a0 ((hi' * 10 + d') * stride + lo') := by
     intro hi' d' lo' hd' hlo'
-    simp only [kronStages, kronStage]
-    have hmod_s : ((hi' * 10 + d') * stride + lo') % stride = lo' := by
-      rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlo']
-    have hdiv_s : ((hi' * 10 + d') * stride + lo') / stride = hi' * 10 + d' := by
-      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hstride_pos, Nat.div_eq_of_lt hlo', Nat.zero_add]
-    have hmod10 : (hi' * 10 + d') % 10 = d' := by
-      rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-    have hdiv10 : (hi' * 10 + d') / 10 = hi' := by
-      rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by decide : 0 < 10),
-        Nat.div_eq_of_lt (by omega), Nat.zero_add]
-    have hd10 : d' < 10 := by omega
-    simp only [stride, hmod_s, hdiv_s, hmod10, hdiv10, hd10, ↓reduceDIte]
-    rw [baseOutStep_formula]
-    simp only [hd', ↓reduceIte]
+    rw [kronStages, kronStage_at_triple baseOutVal _ t hi' d' lo' (by omega) hlo',
+      baseOutStep_formula]
+    simp only [hd', ↓reduceIte, stride]
   let I : ℕ → Data 48 → Prop := fun lo st =>
     lo ≤ stride ∧ HoldsSession f st ∧ Modifies (buf0Block f).footprint mem0 st.mem ∧
     st.regs Internal.rStage = t ∧ st.regs Internal.rStride = stride ∧
@@ -4928,27 +4484,24 @@ private theorem exec_phase7OutLoLoop {f : RectCallFrame} {w : ℕ} (hw : rectBut
     (∀ hi', hi + 1 ≤ hi' → hi' < numHi → ∀ d' < 10, ∀ lo' < stride,
       st.mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) =
         Signed.encode (kronStages 10 10 baseOutVal t a0 ((hi' * 10 + d') * stride + lo')))
-  obtain ⟨lo', y, he, hIy, hexit⟩ :=
-    ExecWithin.loop_invariant_state (T := 192) (cond := .lt Internal.rLo Internal.rStride)
-      I (fun lo => stride - lo)
-      (fun lo st hIlo hc => by
-        rcases hIlo with ⟨hlole, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hLo1, hC11, hC31,
+  obtain ⟨y, he, _, hys, hymod, hyStg, hyStr, hyNH, hyHi, _, hyC1, hyC3, hyPrev, hyDone, _,
+      hyNext⟩ :=
+    exec_countLoop (w := w) (T := 192) (N := stride) Internal.rLo Internal.rStride
+      ram[
+        Internal.rInAddr ← Internal.rHi * Internal.rC3;
+        Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
+        Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
+        Internal.rInAddr ← Internal.rBuf0 + Internal.rInAddr;
+        ⟪Internal.outSliceCode⟫;
+        Internal.rLo ← Internal.rLo + Internal.rC1 ] I
+      (fun _ _ h => ⟨h.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.1⟩)
+      (fun lo st hIlo hlol => by
+        rcases hIlo with ⟨_, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hLo1, hC11, hC31,
           hPrev, hDone, hCurRem, hNextRem⟩
-        have hlol : lo < stride := by
-          dsimp only [Cond.Holds] at hc; rw [hLo1, hStr1] at hc; exact hc
         have hhi10_le : hi * 10 * stride + 9 * stride + lo < 10 ^ L := by
           have : (hi * 10 + 10) * stride = hi * 10 * stride + 9 * stride + stride := by ring
           omega
-        have hf1 : Fits w (hi * 10) := hfit_all _ (by
-          have : hi * 10 ≤ hi * 10 * stride := Nat.le_mul_of_pos_right _ hstride_pos; omega)
-        have hf2 : Fits w (hi * 10 * stride) := hfit_all _ (by omega)
-        have hf3 : Fits w (hi * 10 * stride + lo) := hfit_all _ (by omega)
-        have hf4 : Fits w (f.scratchPtr + (hi * 10 * stride + lo)) := hfit_all _ (by omega)
-        have hflo1 : Fits w (lo + 1) := hfit_all _ (by
-          have hst : stride ≤ 10 ^ L := by
-            dsimp only [stride]; exact Nat.pow_le_pow_right (by decide) htle
-          have : lo + 1 ≤ widthEnv f := by omega
-          omega)
+        have hst : stride ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htle
         let v : Fin 10 → ℤ := fun d =>
           kronStages 10 10 baseOutVal t a0 ((hi * 10 + d.val) * stride + lo)
         have hvB : ∀ d : Fin 10, (v d).natAbs ≤ 10 ^ t * M0 := by
@@ -4959,161 +4512,106 @@ private theorem exec_phase7OutLoLoop {f : RectCallFrame} {w : ℕ} (hw : rectBut
           have h2 : (hi * 10 + d.val) * stride + lo = hi * 10 * stride + d.val * stride + lo := by
             ring
           omega
-        refine ⟨lo + 1, ?_⟩
-        have hstep : ∃ y', ExecWithin w ram[
-            Internal.rInAddr ← Internal.rHi * Internal.rC3;
-            Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
-            Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
-            Internal.rInAddr ← Internal.rBuf0 + Internal.rInAddr;
-            ⟪Internal.outSliceCode⟫;
-            Internal.rLo ← Internal.rLo + Internal.rC1 ] st y' 192 ∧ I (lo + 1) y' := by
-          refine (WP.seq ?_).exists_execWithin
-          wram_exec [hHi1, hC31, hStr1, hLo1, hss1.rBuf0_eq, hf1, hf2, hf3, hf4]
-          wram_call (exec_outSliceCode hw _ (base := f.scratchPtr + (hi * 10 * stride + lo))
-            (stride := stride) (B := 10 ^ t * M0) (v := v)
-            (by omega) hB_le hvB (by wram_simp) (by wram_simp [hStr1])
-            (fun d => by
-              wram_simp
-              have haddr : f.scratchPtr + (hi * 10 * stride + lo) + d.val * stride =
-                  f.scratchPtr + ((hi * 10 + d.val) * stride + lo) := by ring
-              rw [haddr]
-              exact hCurRem d.val d.isLt lo (le_refl _) hlol))
-            with z1 hz1m
-          have hreg33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → z1.regs r = st.regs r := by
-            intro r hr1 hr2
-            rw [ExecWithin.regs_eq ‹ExecWithin w Internal.outSliceCode _ z1 186›
-              (preserves_outSliceCode r hr1 hr2)]
-            have hneIn : r ≠ Internal.rInAddr := fun h => by
-              rw [h] at hr2; exact absurd hr2 (by decide)
-            simp only [Data.set_regs_of_ne hneIn]
-          have hregC : ∀ r ∈ ([Internal.rC1, Internal.rC3] : List (Fin 48)),
-              z1.regs r = st.regs r := by
-            intro r hr
-            rw [ExecWithin.regs_eq ‹ExecWithin w Internal.outSliceCode _ z1 186›
-              (preserves_outSliceCode_consts r hr)]
-            simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-            rcases hr with rfl | rfl <;> wram_simp
-          have hz1Lo : z1.regs Internal.rLo = lo := by
-            rw [hreg33 Internal.rLo (by decide) (by decide), hLo1]
-          have hz1C1 : z1.regs Internal.rC1 = 1 := by
-            rw [hregC Internal.rC1 (by decide), hC11]
-          wram_exec [hz1Lo, hz1C1, hflo1]
-          have haddr9 : f.scratchPtr + (hi * 10 * stride + lo) + 9 * stride =
-              f.scratchPtr + ((hi * 10 + 9) * stride + lo) := by ring
-          have hmem9_in : f.scratchPtr + ((hi * 10 + 9) * stride + lo) ∈
-              (buf0Block f).footprint := by
-            simp only [Block.mem_footprint, Block.Owns, buf0Block]
-            have : (hi * 10 + 9) * stride + lo = hi * 10 * stride + 9 * stride + lo := by ring
-            dsimp only [L] at hhi10_le ⊢; omega
-          refine ⟨hlol, holdsSession_of_eq hss1 (fun r hr1 hr2 => by
-              rw [set_regs_of_le26 (by decide) hr2]; exact hreg33 r hr1 (by omega)), ?_,
-            by wram_simp [hreg33 Internal.rStage (by decide) (by decide), hStg1],
-            by wram_simp [hreg33 Internal.rStride (by decide) (by decide), hStr1],
-            by wram_simp [hreg33 Internal.rNumHi (by decide) (by decide), hNH1],
-            by wram_simp [hreg33 Internal.rHi (by decide) (by decide), hHi1],
-            by wram_simp, by wram_simp [hz1C1],
-            by wram_simp [hregC Internal.rC3 (by decide), hC31], ?_, ?_, ?_, ?_⟩
-          · intro a ha
-            rw [Data.set_mem, hz1m, haddr9,
-              Function.update_of_ne (fun heq => ha (by rw [heq]; exact hmem9_in))]
-            wram_simp; exact hmod1 a ha
-          · intro hi' hhi' d' hd' lo' hlo'
-            have hne : f.scratchPtr + ((hi' * 10 + d') * stride + lo') ≠
-                f.scratchPtr + ((hi * 10 + 9) * stride + lo) := by
-              intro heq
-              have h1 : (hi' * 10 + d') * stride + lo' = (hi * 10 + 9) * stride + lo := by omega
-              have hdiv := congrArg (· / stride) h1
-              rw [Nat.add_comm ((hi' * 10 + d') * _), Nat.add_mul_div_right _ _ hstride_pos,
-                Nat.div_eq_of_lt hlo', Nat.zero_add,
-                Nat.add_comm ((hi * 10 + 9) * _), Nat.add_mul_div_right _ _ hstride_pos,
-                Nat.div_eq_of_lt hlol, Nat.zero_add] at hdiv
-              omega
-            rw [Data.set_mem, hz1m, haddr9, Function.update_of_ne hne]
-            wram_simp; exact hPrev hi' hhi' d' hd' lo' hlo'
-          · intro d' hd' lo' hlo'
-            by_cases hlo_eq : lo' = lo
-            · rcases hlo_eq with rfl
-              by_cases hd9 : d' = 9
-              · rcases hd9 with rfl
-                rw [Data.set_mem, hz1m, haddr9, Function.update_self]
-                congr 1
-                simp only [kronStages, kronStage]
-                have hmod_s : ((hi * 10 + 9) * stride + lo') % stride = lo' := by
-                  rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlol]
-                have hdiv_s : ((hi * 10 + 9) * stride + lo') / stride = hi * 10 + 9 := by
-                  rw [Nat.add_comm, Nat.add_mul_div_right _ _ hstride_pos,
-                    Nat.div_eq_of_lt hlol, Nat.zero_add]
-                have hmod10 : (hi * 10 + 9) % 10 = 9 := by
-                  rw [Nat.mul_add_mod_self_right]
-                have hdiv10 : (hi * 10 + 9) / 10 = hi := by
-                  rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by decide : 0 < 10)]
-                  simp only [Nat.reduceDiv, Nat.zero_add]
-                simp only [stride, hmod_s, hdiv_s, hmod10, hdiv10, Nat.reduceLT, ↓reduceDIte]
-                rfl
-              · have hne : f.scratchPtr + ((hi * 10 + d') * stride + lo') ≠
-                    f.scratchPtr + ((hi * 10 + 9) * stride + lo') := by
-                  intro heq
-                  have h1 : (hi * 10 + d') * stride = (hi * 10 + 9) * stride := by omega
-                  have h2 := Nat.eq_of_mul_eq_mul_right hstride_pos h1
-                  omega
-                rw [Data.set_mem, hz1m, haddr9, Function.update_of_ne hne]
-                wram_simp
-                rw [hkron_lt9 hi d' lo' (by omega) hlol]
-                exact hCurRem d' hd' lo' (le_refl _) hlol
-            · have hne : f.scratchPtr + ((hi * 10 + d') * stride + lo') ≠
-                  f.scratchPtr + ((hi * 10 + 9) * stride + lo) := by
-                intro heq
-                have h1 : (hi * 10 + d') * stride + lo' = (hi * 10 + 9) * stride + lo := by omega
-                have hmod := congrArg (· % stride) h1
-                simp only [Nat.mul_add_mod_self_right,
-                  Nat.mod_eq_of_lt (show lo' < stride by omega),
-                  Nat.mod_eq_of_lt hlol] at hmod
-                exact hlo_eq hmod
-              rw [Data.set_mem, hz1m, haddr9, Function.update_of_ne hne]
-              wram_simp; exact hDone d' hd' lo' (by omega)
-          · intro d' hd' lo' hlo1 hlo2
-            have hne : f.scratchPtr + ((hi * 10 + d') * stride + lo') ≠
-                f.scratchPtr + ((hi * 10 + 9) * stride + lo) := by
-              intro heq
-              have h1 : (hi * 10 + d') * stride + lo' = (hi * 10 + 9) * stride + lo := by omega
-              have hmod := congrArg (· % stride) h1
-              simp only [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlo2,
-                Nat.mod_eq_of_lt hlol] at hmod
-              omega
-            rw [Data.set_mem, hz1m, haddr9, Function.update_of_ne hne]
-            wram_simp; exact hCurRem d' hd' lo' (by omega) hlo2
-          · intro hi' hhi1 hhi2 d' hd' lo' hlo'
-            have hne : f.scratchPtr + ((hi' * 10 + d') * stride + lo') ≠
-                f.scratchPtr + ((hi * 10 + 9) * stride + lo) := by
-              intro heq
-              have h1 : (hi' * 10 + d') * stride + lo' = (hi * 10 + 9) * stride + lo := by omega
-              have hdiv := congrArg (· / stride) h1
-              rw [Nat.add_comm ((hi' * 10 + d') * _), Nat.add_mul_div_right _ _ hstride_pos,
-                Nat.div_eq_of_lt hlo', Nat.zero_add,
-                Nat.add_comm ((hi * 10 + 9) * _), Nat.add_mul_div_right _ _ hstride_pos,
-                Nat.div_eq_of_lt hlol, Nat.zero_add] at hdiv
-              omega
-            rw [Data.set_mem, hz1m, haddr9, Function.update_of_ne hne]
-            wram_simp; exact hNextRem hi' hhi1 hhi2 d' hd' lo' hlo'
-        obtain ⟨y', hy', hIy'⟩ := hstep
-        exact ⟨y', hy', hIy', by omega⟩)
-      (s := 0) (x := z)
+        refine (WP.seq ?_).exists_execWithin
+        wram_exec [hHi1, hC31, hStr1, hLo1, hss1.rBuf0_eq,
+          hfit_all (hi * 10) (by
+            have : hi * 10 ≤ hi * 10 * stride := Nat.le_mul_of_pos_right _ hstride_pos
+            omega),
+          hfit_all (hi * 10 * stride) (by omega),
+          hfit_all (hi * 10 * stride + lo) (by omega),
+          hfit_all (f.scratchPtr + (hi * 10 * stride + lo)) (by omega)]
+        wram_call (exec_outSliceCode hw _ (base := f.scratchPtr + (hi * 10 * stride + lo))
+          (stride := stride) (B := 10 ^ t * M0) (v := v)
+          (by omega) hB_le hvB (by wram_simp) (by wram_simp [hStr1])
+          (fun d => by
+            wram_simp
+            have haddr : f.scratchPtr + (hi * 10 * stride + lo) + d.val * stride =
+                f.scratchPtr + ((hi * 10 + d.val) * stride + lo) := by ring
+            rw [haddr]
+            exact hCurRem d.val d.isLt lo (le_refl _) hlol)) with z1 hz1m
+        have hreg33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → z1.regs r = st.regs r := by
+          intro r hr1 hr2
+          rw [ExecWithin.regs_eq ‹ExecWithin w Internal.outSliceCode _ z1 186›
+            (preserves_outSliceCode r hr1 hr2)]
+          have hneIn : r ≠ Internal.rInAddr := fun h => by
+            rw [h] at hr2
+            exact absurd hr2 (by decide)
+          simp only [Data.set_regs_of_ne hneIn]
+        have hregC : ∀ r ∈ ([Internal.rC1, Internal.rC3] : List (Fin 48)),
+            z1.regs r = st.regs r := by
+          intro r hr
+          rw [ExecWithin.regs_eq ‹ExecWithin w Internal.outSliceCode _ z1 186›
+            (preserves_outSliceCode_consts r hr)]
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+          rcases hr with rfl | rfl <;> wram_simp
+        have hz1Lo : z1.regs Internal.rLo = lo :=
+          (hreg33 Internal.rLo (by decide) (by decide)).trans hLo1
+        have hz1C1 : z1.regs Internal.rC1 = 1 := (hregC Internal.rC1 (by decide)).trans hC11
+        wram_exec [hz1Lo, hz1C1, hfit_all (lo + 1) (by omega)]
+        have haddr9 : f.scratchPtr + (hi * 10 * stride + lo) + 9 * stride =
+            f.scratchPtr + ((hi * 10 + 9) * stride + lo) := by ring
+        have hmem9_in : f.scratchPtr + ((hi * 10 + 9) * stride + lo) ∈
+            (buf0Block f).footprint := by
+          simp only [Block.mem_footprint, Block.Owns, buf0Block]
+          dsimp only [L] at hhi10_le
+          have : (hi * 10 + 9) * stride + lo = hi * 10 * stride + 9 * stride + lo := by ring
+          omega
+        have hne_upd : ∀ {hi' d' lo' : ℕ}, d' < 10 → lo' < stride →
+            (hi' ≠ hi ∨ d' ≠ 9 ∨ lo' ≠ lo) →
+            (z1.set Internal.rLo (lo + 1)).mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) =
+              st.mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) := by
+          intro hi' d' lo' hd' hlo' hdiff
+          have hne : f.scratchPtr + ((hi' * 10 + d') * stride + lo') ≠
+              f.scratchPtr + ((hi * 10 + 9) * stride + lo) := fun heq => by
+            have ⟨h1, h2, h3⟩ := stride_triple_inj hd' (by decide) hlo' hlol
+              (show (hi' * 10 + d') * stride + lo' = (hi * 10 + 9) * stride + lo by omega)
+            omega
+          rw [Data.set_mem, hz1m, haddr9, Function.update_of_ne hne]
+          wram_simp
+        refine ⟨hlol, holdsSession_set (holdsSession_of_eq hss1 fun r hr1 hr2 =>
+            hreg33 r hr1 (by omega)) (by decide), ?_,
+          by wram_simp [hreg33 Internal.rStage (by decide) (by decide), hStg1],
+          by wram_simp [hreg33 Internal.rStride (by decide) (by decide), hStr1],
+          by wram_simp [hreg33 Internal.rNumHi (by decide) (by decide), hNH1],
+          by wram_simp [hreg33 Internal.rHi (by decide) (by decide), hHi1],
+          by wram_simp, by wram_simp [hz1C1],
+          by wram_simp [hregC Internal.rC3 (by decide), hC31], ?_, ?_, ?_, ?_⟩
+        · intro a ha
+          rw [Data.set_mem, hz1m, haddr9,
+            Function.update_of_ne (fun (heq : a = f.scratchPtr + ((hi * 10 + 9) * stride + lo)) =>
+              ha (heq.symm ▸ hmem9_in))]
+          wram_simp
+          exact hmod1 a ha
+        · intro hi' hhi' d' hd' lo' hlo'
+          rw [hne_upd hd' hlo' (Or.inl (by omega))]
+          exact hPrev hi' hhi' d' hd' lo' hlo'
+        · intro d' hd' lo' hlo'
+          by_cases hlo_eq : lo' = lo
+          · rcases hlo_eq with rfl
+            by_cases hd9 : d' = 9
+            · rcases hd9 with rfl
+              rw [Data.set_mem, hz1m, haddr9, Function.update_self]
+              congr 1
+              exact (kronStage_at_triple baseOutVal _ t hi 9 lo' (by decide) hlol).symm
+            · rw [hne_upd hd' hlol (Or.inr (Or.inl hd9)), hkron_lt9 hi d' lo' (by omega) hlol]
+              exact hCurRem d' hd' lo' (le_refl _) hlol
+          · rw [hne_upd hd' (by omega) (Or.inr (Or.inr hlo_eq))]
+            exact hDone d' hd' lo' (by omega)
+        · intro d' hd' lo' hlo1 hlo2
+          rw [hne_upd hd' hlo2 (Or.inr (Or.inr (by omega)))]
+          exact hCurRem d' hd' lo' (by omega) hlo2
+        · intro hi' hhi1 hhi2 d' hd' lo' hlo'
+          rw [hne_upd hd' hlo' (Or.inl (by omega))]
+          exact hNextRem hi' hhi1 hhi2 d' hd' lo' hlo') z
       ⟨Nat.zero_le _, hzs, hzmod, hzStg, hzStr, hzNH, hzHi, hzLo, hzC1, hzC3, hzPrev,
         fun _ _ _ h0 => by omega,
         fun d' hd' lo' _ hlo' => hzRem hi (le_refl _) hhi d' hd' lo' hlo',
         fun hi' h1 h2 d' hd' lo' hlo' => hzRem hi' (by omega) h2 d' hd' lo' hlo'⟩
-  have hlo_eq : lo' = stride := by
-    dsimp only [Cond.Holds] at hexit
-    rw [hIy.2.2.2.2.2.2.2.1, hIy.2.2.2.2.1] at hexit
-    omega
-  subst hlo_eq
-  rcases hIy with
-    ⟨_, hys, hymod, hyStg, hyStr, hyNH, hyHi, _, hyC1, hyC3, hyPrev, hyDone, _, hyNext⟩
-  refine ⟨y, by simpa only [Nat.sub_zero] using he, hys, hymod, hyStg, hyStr, hyNH, hyHi, hyC1,
-    hyC3, ?_, hyNext⟩
+  refine ⟨y, he, hys, hymod, hyStg, hyStr, hyNH, hyHi, hyC1, hyC3, ?_, hyNext⟩
   intro hi' hhi' d' hd' lo' hlo'
   by_cases heq : hi' = hi
-  · rcases heq with rfl; exact hyDone d' hd' lo' hlo'
+  · rcases heq with rfl
+    exact hyDone d' hd' lo' hlo'
   · exact hyPrev hi' (by omega) d' hd' lo' hlo'
 
 private theorem exec_phase7OutButterflyCode {f : RectCallFrame} {w : ℕ}
@@ -5158,7 +4656,7 @@ private theorem exec_phase7OutButterflyCode {f : RectCallFrame} {w : ℕ}
         Internal.rStage ← Internal.rStage + Internal.rC1 ] s y (22 * 10 ^ L) ∧
         stageInv (t + 1) y := by
     intro t s hI htlt
-    rcases hI with ⟨htle, hss, hmod, hsStg, hsStr, hsNH, hsC1, hsC3, hsMem⟩
+    rcases hI with ⟨_, hss, hmod, hsStg, hsStr, hsNH, hsC1, hsC3, hsMem⟩
     set stride := 10 ^ t
     set numHi := 10 ^ (L - (t + 1))
     have hstride_pos : 0 < stride := Nat.pow_pos (by decide)
@@ -5167,9 +4665,11 @@ private theorem exec_phase7OutButterflyCode {f : RectCallFrame} {w : ℕ}
     change 10 ^ (L - t) / 10 = numHi at hnh_div
     have h10_sub : 10 * 10 ^ (L - 1) = 10 ^ L := ten_pow_pred_mul_ten (by omega)
     have hnh_stride : numHi * stride = 10 ^ (L - 1) := by
-      dsimp only [numHi, stride]; rw [← Nat.pow_add, show L - (t + 1) + t = L - 1 by omega]
+      dsimp only [numHi, stride]
+      rw [← Nat.pow_add, show L - (t + 1) + t = L - 1 by omega]
     have htot : numHi * 10 * stride = 10 ^ L := by
       rw [show numHi * 10 * stride = 10 * (numHi * stride) by ring, hnh_stride, h10_sub]
+    have hnh_le : numHi ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) (by omega)
     let hiInv : ℕ → Data 48 → Prop := fun hi st =>
       hi ≤ numHi ∧ HoldsSession f st ∧ Modifies (buf0Block f).footprint x.mem st.mem ∧
       st.regs Internal.rStage = t ∧ st.regs Internal.rStride = stride ∧
@@ -5181,141 +4681,81 @@ private theorem exec_phase7OutButterflyCode {f : RectCallFrame} {w : ℕ}
       (∀ hi', hi ≤ hi' → hi' < numHi → ∀ d' < 10, ∀ lo' < stride,
         st.mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) =
           Signed.encode (kronStages 10 10 baseOutVal t a0 ((hi' * 10 + d') * stride + lo')))
-    have hhiLoop : ∀ z : Data 48, hiInv 0 z →
-        ∃ y, ExecWithin w
-            (.loop (.lt Internal.rHi Internal.rNumHi) ram[
-              Internal.rLo ← #0;
-              while Internal.rLo < Internal.rStride do [
-                Internal.rInAddr ← Internal.rHi * Internal.rC3;
-                Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
-                Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
-                Internal.rInAddr ← Internal.rBuf0 + Internal.rInAddr;
-                ⟪Internal.outSliceCode⟫;
-                Internal.rLo ← Internal.rLo + Internal.rC1 ];
-              Internal.rHi ← Internal.rHi + Internal.rC1 ])
-            z y (numHi * (stride * 194 + 6) + 2) ∧
-          hiInv numHi y := by
-      intro z hIz
-      obtain ⟨hi', y, he, hIy, hexit⟩ :=
-        ExecWithin.loop_invariant_state (T := stride * 194 + 4)
-          (cond := .lt Internal.rHi Internal.rNumHi) hiInv (fun hi => numHi - hi)
-          (fun hi st hIhi hc => by
-            rcases hIhi with ⟨hhile, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hC11, hC31,
-              hPrev, hRem⟩
-            have hhilt : hi < numHi := by
-              dsimp only [Cond.Holds] at hc; rw [hHi1, hNH1] at hc; exact hc
-            have hfhi1 : Fits w (hi + 1) := hfit_all _ (by
-              have : numHi ≤ 10 ^ L := by
-                dsimp only [numHi]; exact Nat.pow_le_pow_right (by decide) (by omega)
-              omega)
-            refine ⟨hi + 1, ?_⟩
-            have hstep : ∃ y', ExecWithin w ram[
-                Internal.rLo ← #0;
-                while Internal.rLo < Internal.rStride do [
-                  Internal.rInAddr ← Internal.rHi * Internal.rC3;
-                  Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
-                  Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
-                  Internal.rInAddr ← Internal.rBuf0 + Internal.rInAddr;
-                  ⟪Internal.outSliceCode⟫;
-                  Internal.rLo ← Internal.rLo + Internal.rC1 ];
-                Internal.rHi ← Internal.rHi + Internal.rC1 ] st y' (stride * 194 + 4) ∧
-                hiInv (hi + 1) y' := by
-              refine (WP.seq ?_).exists_execWithin
-              wram_exec [hfit0]
-              wram_call (exec_phase7OutLoLoop hw a0 M0 t hi x.mem htlt hhilt ha0B hB_le _
-                (holdsSession_of_eq hss1 (fun r _ hr2 => by rw [set_regs_of_le26 (by decide) hr2]))
-                hmod1 (by wram_simp [hStg1]) (by wram_simp [hStr1]; rfl)
-                (by wram_simp [hNH1]; rfl) (by wram_simp [hHi1]) (by wram_simp)
-                (by wram_simp [hC11]) (by wram_simp [hC31]) hPrev hRem)
-                with z1 ⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1Hi, hz1C1, hz1C3, hz1Prev, hz1Rem⟩
-              wram_exec [hz1Hi, hz1C1, hfhi1]
-              exact ⟨hhilt, holdsSession_of_eq hz1s (fun r _ hr2 => by
-                  rw [set_regs_of_le26 (by decide) hr2]),
-                hz1mod, by wram_simp [hz1Stg], by wram_simp [hz1Str]; rfl,
-                by wram_simp [hz1NH]; rfl, by wram_simp, by wram_simp [hz1C1],
-                by wram_simp [hz1C3], hz1Prev, hz1Rem⟩
-            obtain ⟨y', hy', hIy'⟩ := hstep
-            exact ⟨y', hy', hIy', by omega⟩)
-          (s := 0) (x := z) hIz
-      have hhi_eq : hi' = numHi := by
-        dsimp only [Cond.Holds] at hexit
-        rw [hIy.2.2.2.2.2.2.1, hIy.2.2.2.2.2.1] at hexit; omega
-      subst hhi_eq
-      exact ⟨y, by simpa only [Nat.sub_zero] using he, hIy⟩
-    have hfnh : Fits w numHi := hfit_all _ (by
-      have : numHi ≤ 10 ^ L := by
-        dsimp only [numHi]; exact Nat.pow_le_pow_right (by decide) (by omega)
-      omega)
+    have hhiLoop := exec_countLoop (w := w) (T := stride * 194 + 4) (N := numHi)
+      Internal.rHi Internal.rNumHi
+      ram[
+        Internal.rLo ← #0;
+        while Internal.rLo < Internal.rStride do [
+          Internal.rInAddr ← Internal.rHi * Internal.rC3;
+          Internal.rInAddr ← Internal.rInAddr * Internal.rStride;
+          Internal.rInAddr ← Internal.rInAddr + Internal.rLo;
+          Internal.rInAddr ← Internal.rBuf0 + Internal.rInAddr;
+          ⟪Internal.outSliceCode⟫;
+          Internal.rLo ← Internal.rLo + Internal.rC1 ];
+        Internal.rHi ← Internal.rHi + Internal.rC1 ] hiInv
+      (fun _ _ h => ⟨h.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.1⟩)
+      (fun hi st hIhi hhilt => by
+        rcases hIhi with ⟨_, hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hC11, hC31, hPrev, hRem⟩
+        refine (WP.seq ?_).exists_execWithin
+        wram_exec [hfit0]
+        wram_call (exec_phase7OutLoLoop hw a0 M0 t hi x.mem htlt hhilt ha0B hB_le _
+          (holdsSession_set hss1 (by decide)) hmod1 (by wram_simp [hStg1])
+          (by wram_simp [hStr1, stride]) (by wram_simp [hNH1, numHi, L]) (by wram_simp [hHi1])
+          (by wram_simp) (by wram_simp [hC11]) (by wram_simp [hC31]) hPrev hRem)
+          with z1 ⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1Hi, hz1C1, hz1C3, hz1Prev, hz1Rem⟩
+        wram_exec [hz1Hi, hz1C1, hfit_all (hi + 1) (by omega)]
+        exact ⟨hhilt, holdsSession_set hz1s (by decide), hz1mod,
+          by wram_simp [hz1Stg], by wram_simp [hz1Str, stride], by wram_simp [hz1NH, numHi, L],
+          by wram_simp, by wram_simp [hz1C1], by wram_simp [hz1C3], hz1Prev, hz1Rem⟩)
     have hfstr10 : Fits w (stride * 10) := hfit_all _ (by
-      have : stride * 10 = 10 ^ (t + 1) := by dsimp only [stride]; rw [Nat.pow_succ]
-      have : 10 ^ (t + 1) ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt
+      have h1 : stride * 10 = 10 ^ (t + 1) := (Nat.pow_succ 10 t).symm
+      have h2 : 10 ^ (t + 1) ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt
       omega)
-    have hft1 : Fits w (t + 1) := hfit_all _ (by omega)
     refine (WP.seq ?_).exists_execWithin
-    wram_exec [hsNH, hsC3, hnh_div, hfnh, hfit0]
+    wram_exec [hsNH, hsC3, hnh_div, hfit_all numHi (by omega), hfit0]
     wram_call (hhiLoop _ ⟨Nat.zero_le _,
-      holdsSession_of_eq hss (fun r _ hr2 => by
-        rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
+      holdsSession_set (holdsSession_set hss (by decide)) (by decide),
       hmod, by wram_simp [hsStg], by wram_simp [hsStr], by wram_simp, by wram_simp,
       by wram_simp [hsC1], by wram_simp [hsC3], fun _ h0 => by omega,
       fun hi' _ hhi' d' hd' lo' hlo' => hsMem _ (by
         have h1 : hi' * 10 + d' + 1 ≤ numHi * 10 := by omega
         have h2 : (hi' * 10 + d' + 1) * stride ≤ numHi * 10 * stride :=
           Nat.mul_le_mul_right stride h1
-        rw [htot] at h2; nlinarith)⟩)
+        rw [htot] at h2
+        nlinarith)⟩)
       with z1 ⟨_, hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, _, hz1C1, hz1C3, hz1Done, _⟩
-    wram_exec [hz1Str, hz1C3, hfstr10, hz1Stg, hz1C1, hft1]
-    have htime : numHi * (stride * 194 + 6) + 2 + 1 + 1 + 1 + 1 ≤ 22 * 10 ^ L := by
-      have h1 : numHi * (stride * 194 + 6) = numHi * stride * 194 + numHi * 6 := by ring
+    wram_exec [hz1Str, hz1C3, hfstr10, hz1Stg, hz1C1, hfit_all (t + 1) (by omega)]
+    have htime : numHi * (stride * 194 + 4 + 2) + 2 + 1 + 1 + 1 + 1 ≤ 22 * 10 ^ L := by
+      have h1 : numHi * (stride * 194 + 4 + 2) = numHi * stride * 194 + numHi * 6 := by ring
       have h2 : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ hstride_pos
       have h3 : 1 ≤ 10 ^ (L - 1) := Nat.pow_pos (by decide)
       omega
-    refine ⟨by omega, ⟨htlt,
-      holdsSession_of_eq hz1s (fun r _ hr2 => by
-        rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
-      hz1mod, by wram_simp, by wram_simp; dsimp only [stride]; rw [Nat.pow_succ],
-      by wram_simp [hz1NH]; rfl, by wram_simp [hz1C1], by wram_simp [hz1C3], ?_⟩⟩
+    refine ⟨by omega, ⟨htlt, holdsSession_set (holdsSession_set hz1s (by decide)) (by decide),
+      hz1mod, by wram_simp, by wram_simp [stride, ← Nat.pow_succ],
+      by wram_simp [hz1NH, numHi], by wram_simp [hz1C1], by wram_simp [hz1C3], ?_⟩⟩
     intro idx hidx
-    set lo' := idx % stride
-    set q' := idx / stride
-    set d' := q' % 10
-    set hi' := q' / 10
-    have hlo'_lt : lo' < stride := Nat.mod_lt _ hstride_pos
-    have hd'_lt : d' < 10 := Nat.mod_lt _ (by decide)
-    have hq'_lt : q' < numHi * 10 := by
-      have hidx' : idx < numHi * 10 * stride := by rw [htot]; exact hidx
-      exact Nat.div_lt_of_lt_mul (by linarith)
-    have hhi'_lt : hi' < numHi := Nat.div_lt_of_lt_mul (by linarith)
-    have hidx_eq : idx = (hi' * 10 + d') * stride + lo' := by
-      calc idx = stride * q' + lo' := (Nat.div_add_mod idx stride).symm
-        _ = stride * (10 * hi' + d') + lo' := by rw [Nat.div_add_mod q' 10]
-        _ = (hi' * 10 + d') * stride + lo' := by ring
-    rw [hidx_eq]
-    exact hz1Done hi' hhi'_lt d' hd'_lt lo' hlo'_lt
+    obtain ⟨hi', d', lo', hhi', hd', hlo', rfl⟩ := idx_decomp_ten hstride_pos (htot.symm ▸ hidx)
+    exact hz1Done hi' hhi' d' hd' lo' hlo'
   unfold Internal.phase7OutButterflyCode
   refine (WP.seq ?_).exists_execWithin
   wram_exec [hfit0, fits_const hw (c := 1) (by decide), hs.rPow10_eq,
     fits_const hw (c := 10) (by decide)]
-  have hstageLoop := exec_stageLoop (f := f) (w := w) (T := 22 * 10 ^ L) _ stageInv
-    (fun _ _ h => ⟨h.1, h.2.1, h.2.2.2.1⟩) hstageBody
-  have hI0 : stageInv 0
-      (((((x.set Internal.rStage 0).set Internal.rStride 1).set Internal.rNumHi
-        (10 ^ (10 * f.level))).set Internal.rC1 1).set Internal.rC3 10) := by
-    refine ⟨Nat.zero_le _,
-      holdsSession_of_eq hs (fun r _ hr2 => by
-        rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-          set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-          set_regs_of_le26 (by decide) hr2]),
-      Modifies.refl _ _, by wram_simp, by wram_simp; rfl, by wram_simp; rfl,
-      by wram_simp, by wram_simp, fun idx hidx => by
-        dsimp only [L] at hidx
+  have hstageLoop := exec_countLoop (w := w) (T := 22 * 10 ^ L) (N := L)
+    Internal.rStage Internal.rL _ stageInv (fun _ _ h => ⟨h.1, h.2.2.2.1, h.2.1.rL_eq⟩) hstageBody
+  wram_call (hstageLoop _ ⟨Nat.zero_le _,
+      holdsSession_set (holdsSession_set (holdsSession_set (holdsSession_set
+        (holdsSession_set hs (by decide)) (by decide)) (by decide)) (by decide)) (by decide),
+      Modifies.refl _ _, by wram_simp, by wram_simp [Nat.pow_zero], by wram_simp [L],
+      by wram_simp, by wram_simp,
+      fun idx hidx => by
         wram_simp [kronStages]
-        exact hxMem idx hidx⟩
-  wram_call (hstageLoop _ hI0) with y ⟨_, hys, hymod, _, _, _, _, _, hyMem⟩
+        exact hxMem idx hidx⟩) with y ⟨_, hys, hymod, _, _, _, _, _, hyMem⟩
   refine ⟨?_, hys, hymod, hyMem⟩
-  have : 10 * f.level * (22 * 10 ^ (10 * f.level) + 2) ≤
-      26 * (10 * f.level + 1) * 10 ^ (10 * f.level) := stage_time_le (10 * f.level) 22
-  dsimp only [L] at *; omega
+  have hst := stage_time_le (10 * f.level) 22
+  change 10 * f.level * (22 * 10 ^ (10 * f.level) + 2) ≤
+    26 * (10 * f.level + 1) * 10 ^ (10 * f.level) at hst
+  dsimp only [L]
+  omega
 
 /-! ### Phase 8: Base-10 Hamming-shell unpack and main `exec_rectSignedButterfly` theorem -/
 
@@ -5345,7 +4785,8 @@ private theorem preserves_phase6_args :
 private theorem preserves_phase7_args :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 15 → Internal.phase7OutButterflyCode.Preserves r := by decide
 
-private theorem preserves_code_args :
+/-- `code` preserves all caller argument registers `9..15` (`rN` through `rScratchPtr`). -/
+theorem preserves_code_args :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 15 → code.Preserves r := by
   intro r hr1 hr2
   exact ⟨preserves_setupCode_args r hr1 hr2, preserves_phase1_args r hr1 hr2,
@@ -5450,7 +4891,7 @@ private theorem exec_decode10Code {f : RectCallFrame} {w : ℕ} (hw : rectButter
       DecInitBase L idx x.mem z1 ∧ z1.regs Internal.rQ = 0 := by
     wram_exec [Internal.decode10InitA, hxI, fits_const hw (c := 0) (by decide),
       fits_const hw (c := 1) (by decide)]
-    exact ⟨⟨rfl, by wram_simp [hs.rL_eq]; rfl, by wram_simp, by wram_simp, by wram_simp,
+    exact ⟨⟨rfl, by wram_simp [hs.rL_eq, L], by wram_simp, by wram_simp, by wram_simp,
       by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩, by wram_simp⟩
   have hinitB : ∀ z1 : Data 48, DecInitBase L idx x.mem z1 → z1.regs Internal.rQ = 0 →
       ∃ z2, ExecWithin w Internal.decode10InitB z1 z2 4 ∧ DecInitBase L idx x.mem z2 ∧
@@ -5496,7 +4937,8 @@ private theorem exec_decode10Code {f : RectCallFrame} {w : ℕ} (hw : rectButter
           rcases hI with ⟨hjle, htle, hsm, hsL, hsJ, hsTmp, hsWt, hsMask, hsBP, hsI0, hsJ0, hsP3,
             hsT0, hsT1, hsT2, hsT3, hloopEq, hwtLe, hmaskLt, hbpEq, hp3Eq, hi0Lt, hj0Lt⟩
           have hjlt : j < L := by
-            dsimp only [Cond.Holds] at hc; rw [hsJ, hsL] at hc; exact hc
+            simp only [Cond.Holds, hsJ, hsL] at hc
+            exact hc
           have h2j : 2 ^ j ≤ 10 ^ L :=
             (Nat.pow_le_pow_right (by decide) hjle).trans (two_pow_le_ten_pow L)
           have h10d : tmp % 10 < 10 := Nat.mod_lt _ (by decide)
@@ -5533,14 +4975,14 @@ private theorem exec_decode10Code {f : RectCallFrame} {w : ℕ} (hw : rectButter
               (by wram_simp [hsT3]))
               with z1 ⟨hz1m, hz1L, hz1J, hz1Tmp, hz1T0, hz1T1, hz1T2, hz1T3, hz1BP, hz1Wt,
                 hz1Mask, hz1I0, hz1J0, hz1P3⟩
-            have hz1L' : z1.regs Internal.rL = L := by rw [hz1L]; wram_simp [hsL]
-            have hz1J' : z1.regs Internal.rJ = j := by rw [hz1J]; wram_simp [hsJ]
-            have hz1Tmp' : z1.regs Internal.rTmp = tmp / 10 := by rw [hz1Tmp]; wram_simp
-            have hz1T0' : z1.regs Internal.rT0 = 10 := by rw [hz1T0]; wram_simp [hsT0]
+            have hz1L' : z1.regs Internal.rL = L := hz1L.trans (by wram_simp [hsL])
+            have hz1J' : z1.regs Internal.rJ = j := hz1J.trans (by wram_simp [hsJ])
+            have hz1Tmp' : z1.regs Internal.rTmp = tmp / 10 := hz1Tmp.trans (by wram_simp)
+            have hz1T0' : z1.regs Internal.rT0 = 10 := hz1T0.trans (by wram_simp [hsT0])
             wram_exec [hz1BP, hfbp2, hz1J', hz1T3, hfj1]
             exact ⟨hjlt, Nat.le_trans hdiv_le htle, by wram_simp [hz1m, hsm], by wram_simp [hz1L'],
               by wram_simp, by wram_simp [hz1Tmp'], by wram_simp [hz1Wt], by wram_simp [hz1Mask],
-              by wram_simp; exact hdp.1.symm, by wram_simp [hz1I0], by wram_simp [hz1J0],
+              by wram_simp [← hdp.1], by wram_simp [hz1I0], by wram_simp [hz1J0],
               by wram_simp [hz1P3], by wram_simp [hz1T0'], by wram_simp [hz1T1],
               by wram_simp [hz1T2], by wram_simp [hz1T3], hloopNext,
               hdp.2.1, hdp.2.2.1, hdp.2.2.2.1, hdp.2.2.2.2.1, hdp.2.2.2.2.2.1, hdp.2.2.2.2.2.2⟩
@@ -5550,7 +4992,8 @@ private theorem exec_decode10Code {f : RectCallFrame} {w : ℕ} (hw : rectButter
     rcases hIy with ⟨hjle, _, hym, hyL, hyJ, _, hyWt, hyMask, _, hyI0, hyJ0, _, _, _, _, _,
       hloopEq, _, _, _, _, _, _⟩
     have hj_eq : st'.1 = L := by
-      dsimp only [Cond.Holds] at hexit; rw [hyJ, hyL] at hexit; omega
+      simp only [Cond.Holds, hyJ, hyL] at hexit
+      omega
     rw [hj_eq, Nat.sub_self, dec10Loop] at hloopEq
     rw [← hloopEq]
     exact ⟨y, by simpa only [Nat.sub_zero] using he, hym, hyWt, hyMask, hyI0, hyJ0⟩
@@ -5565,7 +5008,7 @@ private theorem exec_decode10Code {f : RectCallFrame} {w : ℕ} (hw : rectButter
       hz2T0, hz2T1, hz2T2, hz2T3⟩ := hinitB z1 hz1B hz1J0
     obtain ⟨y, hy, hym, hyWt, hyMask, hyI0, hyJ0⟩ := hloop z2
       ⟨Nat.zero_le _, le_refl _, hz2m, hz2L, hz2J, hz2Tmp, hz2Wt, hz2Mask, hz2BP, hz2I0, hz2J0,
-        hz2P3, hz2T0, hz2T1, hz2T2, hz2T3, by rw [Nat.sub_zero]; rfl, le_refl _,
+        hz2P3, hz2T0, hz2T1, hz2T2, hz2T3, Nat.sub_zero L ▸ rfl, le_refl _,
         Nat.zero_lt_one, rfl, rfl, Nat.zero_lt_one, Nat.zero_lt_one⟩
     exact ⟨y, (hz1.seq (hz2.seq hy)).mono (by omega), hym, hyWt, hyMask, hyI0, hyJ0⟩
   obtain ⟨y, he, hym, hyWt, hyMask, hyI0, hyJ0⟩ := hcore
@@ -5764,88 +5207,60 @@ private theorem exec_phase8UnpackCode {f : RectCallFrame} {w : ℕ}
       prefixCount L k (decode10 L m).mask / s * p + (decode10 L m).i0 = i.val →
       prefixCount L k (decode10 L m).mask % s * p + (decode10 L m).j0 = j.val →
       st.mem (f.outPtr + i.val * f.n + j.val) = Signed.encode (∑ q : Fin f.d, X i q * Y q j)
-  have hloop : ∀ z : Data 48, I 0 z →
-      ∃ y, ExecWithin w
-          (.loop (.lt Internal.rI Internal.rPow10) ram[
-            ⟪Internal.decode10Code⟫;
-            ⟪Internal.unpackWriteCode⟫;
-            Internal.rT3 ← #1;
-            Internal.rI ← Internal.rI + Internal.rT3 ])
-          z y (10 ^ L * (18 * L + 50) + 2) ∧
-        Modifies (Block.mk f.outPtr (f.n * f.n)).footprint x.mem y.mem ∧
-        ∀ m < 10 ^ L, ∀ i j : Fin f.n,
-          (decode10 L m).wt = k → prefixCount L k (decode10 L m).mask < s * s →
-          prefixCount L k (decode10 L m).mask / s * p + (decode10 L m).i0 = i.val →
-          prefixCount L k (decode10 L m).mask % s * p + (decode10 L m).j0 = j.val →
-          y.mem (f.outPtr + i.val * f.n + j.val) =
-            Signed.encode (∑ q : Fin f.d, X i q * Y q j) := by
-    intro z hIz
-    obtain ⟨idx', y, he, hIy, hexit⟩ :=
-      ExecWithin.loop_invariant_state (T := 18 * L + 48) (cond := .lt Internal.rI Internal.rPow10)
-        I (fun idx => 10 ^ L - idx)
-        (fun idx st hI hc => by
-          rcases hI with ⟨hidxle, hss, hmod, hsI, hdone⟩
-          have hidxlt : idx < 10 ^ L := by
-            dsimp only [Cond.Holds] at hc; rw [hsI, hss.rPow10_eq] at hc; exact hc
-          have hfidx1 : Fits w (idx + 1) := hfit_all _ (by omega)
-          have hmt_st : ∀ m < 2 ^ L, st.mem (f.scratchPtr + 3 * 10 ^ L + m) =
-              if population L m = k then prefixCount L k m else 2 ^ L := by
-            intro m hm
-            have hmin : f.scratchPtr + 3 * 10 ^ L + m ∈ (maskBlock f).footprint := by
-              simp only [Block.mem_footprint, Block.Owns, maskBlock]
-              dsimp only [L] at hm ⊢; exact ⟨by omega, by omega⟩
-            have hnot : f.scratchPtr + 3 * 10 ^ L + m ∉ (Block.mk f.outPtr (f.n * f.n)).footprint :=
-              fun ho => Finset.disjoint_left.mp hdisjOut ho ((buf_subset_scratch f).2.2.2 hmin)
-            rw [hmod _ hnot]; exact hmt m hm
-          have hbuf0_st : st.mem (f.scratchPtr + idx) =
-              Signed.encode (kronStages 10 10 baseOutVal L
-                (fun t => kronStages 7 10 baseLeftVal L (packLeft k X) t *
-                  kronStages 7 10 baseRightVal L (packRight k Y) t) idx) := by
-            have hbin : f.scratchPtr + idx ∈ (buf0Block f).footprint := by
-              simp only [Block.mem_footprint, Block.Owns, buf0Block]
-              dsimp only [L] at hidxlt ⊢; exact ⟨by omega, by omega⟩
-            have hnot : f.scratchPtr + idx ∉ (Block.mk f.outPtr (f.n * f.n)).footprint :=
-              fun ho => Finset.disjoint_left.mp hdisjOut ho ((buf_subset_scratch f).1 hbin)
-            rw [hmod _ hnot]; exact hbuf0 idx hidxlt
-          refine ⟨idx + 1, ?_⟩
-          have hstep : ∃ y', ExecWithin w ram[
-              ⟪Internal.decode10Code⟫;
-              ⟪Internal.unpackWriteCode⟫;
-              Internal.rT3 ← #1;
-              Internal.rI ← Internal.rI + Internal.rT3 ] st y' (18 * L + 48) ∧
-              I (idx + 1) y' := by
-            refine (WP.seq ?_).exists_execWithin
-            wram_call (exec_decode10Code hw st hss hidxlt hsI)
-              with z1 ⟨hz1m, hz1s, hz1I, hz1Wt, hz1Mask, hz1I0, hz1J0⟩
-            wram_call (exec_unpackWriteCode X Y z1 hw hd hz1s hidxlt hz1I hz1Wt hz1Mask hz1I0 hz1J0
-              (by simpa only [hz1m] using hmt_st) (by simpa only [hz1m] using hbuf0_st))
-              with z2 ⟨hz2s, hz2I, hz2mod, hz2hit, hz2pres⟩
-            wram_exec [hz2I, hfit1, hfidx1]
-            refine ⟨hidxlt, holdsSession_of_eq hz2s (fun r _ hr2 => by
-                rw [set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
-              ?_, by wram_simp, ?_⟩
-            · intro a ha
-              rw [Data.set_mem, Data.set_mem, hz2mod a ha, hz1m]; exact hmod a ha
-            · intro m hm i j hwtm hmrm him hjm
-              rw [Data.set_mem, Data.set_mem]
-              by_cases hmeq : m = idx
-              · subst hmeq; exact hz2hit i j hwtm hmrm him hjm
-              · exact hz2pres i j (by rw [hz1m]; exact hdone m (by omega) i j hwtm hmrm him hjm)
-          obtain ⟨y', hy', hIy'⟩ := hstep
-          exact ⟨y', hy', hIy', by omega⟩)
-        (s := 0) (x := z) hIz
-    rcases hIy with ⟨_, hys, hmod, hyI, hdone⟩
-    have hidx_eq : idx' = 10 ^ L := by
-      dsimp only [Cond.Holds] at hexit
-      rw [hyI, hys.rPow10_eq] at hexit
-      dsimp only [L] at *; omega
-    subst hidx_eq
-    exact ⟨y, by simpa only [Nat.sub_zero] using he, hmod, hdone⟩
-  wram_call (hloop _ ⟨Nat.zero_le _, holdsSession_of_eq hs (fun r _ hr2 => by
-      rw [set_regs_of_le26 (by decide) hr2]),
-    Modifies.refl _ _, by wram_simp, fun _ h0 => by omega⟩) with y ⟨hmod, hdone⟩
+  have hloop := exec_countLoop (w := w) (T := 18 * L + 48) (N := 10 ^ L) Internal.rI Internal.rPow10
+    ram[
+      ⟪Internal.decode10Code⟫;
+      ⟪Internal.unpackWriteCode⟫;
+      Internal.rT3 ← #1;
+      Internal.rI ← Internal.rI + Internal.rT3 ] I
+    (fun _ _ h => ⟨h.1, h.2.2.2.1, h.2.1.rPow10_eq⟩)
+    (fun idx st hI hidxlt => by
+      rcases hI with ⟨_, hss, hmod, hsI, hdone⟩
+      have hfidx1 : Fits w (idx + 1) := hfit_all _ (by omega)
+      have hmt_st : ∀ m < 2 ^ L, st.mem (f.scratchPtr + 3 * 10 ^ L + m) =
+          if population L m = k then prefixCount L k m else 2 ^ L := by
+        intro m hm
+        have hmin : f.scratchPtr + 3 * 10 ^ L + m ∈ (maskBlock f).footprint := by
+          simp only [Block.mem_footprint, Block.Owns, maskBlock]
+          dsimp only [L] at hm ⊢
+          exact ⟨by omega, by omega⟩
+        have hnot : f.scratchPtr + 3 * 10 ^ L + m ∉ (Block.mk f.outPtr (f.n * f.n)).footprint :=
+          fun ho => Finset.disjoint_left.mp hdisjOut ho ((buf_subset_scratch f).2.2.2 hmin)
+        exact (hmod _ hnot).trans (hmt m hm)
+      have hbuf0_st : st.mem (f.scratchPtr + idx) =
+          Signed.encode (kronStages 10 10 baseOutVal L
+            (fun t => kronStages 7 10 baseLeftVal L (packLeft k X) t *
+              kronStages 7 10 baseRightVal L (packRight k Y) t) idx) := by
+        have hbin : f.scratchPtr + idx ∈ (buf0Block f).footprint := by
+          simp only [Block.mem_footprint, Block.Owns, buf0Block]
+          dsimp only [L] at hidxlt
+          exact ⟨by omega, by omega⟩
+        have hnot : f.scratchPtr + idx ∉ (Block.mk f.outPtr (f.n * f.n)).footprint :=
+          fun ho => Finset.disjoint_left.mp hdisjOut ho ((buf_subset_scratch f).1 hbin)
+        exact (hmod _ hnot).trans (hbuf0 idx hidxlt)
+      refine (WP.seq ?_).exists_execWithin
+      wram_call (exec_decode10Code hw st hss hidxlt hsI)
+        with z1 ⟨hz1m, hz1s, hz1I, hz1Wt, hz1Mask, hz1I0, hz1J0⟩
+      wram_call (exec_unpackWriteCode X Y z1 hw hd hz1s hidxlt hz1I hz1Wt hz1Mask hz1I0 hz1J0
+        (by simpa only [hz1m] using hmt_st) (by simpa only [hz1m] using hbuf0_st))
+        with z2 ⟨hz2s, hz2I, hz2mod, hz2hit, hz2pres⟩
+      wram_exec [hz2I, hfit1, hfidx1]
+      refine ⟨hidxlt, holdsSession_set (holdsSession_set hz2s (by decide)) (by decide),
+        ?_, by wram_simp, ?_⟩
+      · intro a ha
+        rw [Data.set_mem, Data.set_mem, hz2mod a ha, hz1m]
+        exact hmod a ha
+      · intro m hm i j hwtm hmrm him hjm
+        rw [Data.set_mem, Data.set_mem]
+        by_cases hmeq : m = idx
+        · subst hmeq
+          exact hz2hit i j hwtm hmrm him hjm
+        · exact hz2pres i j (hz1m.symm ▸ hdone m (by omega) i j hwtm hmrm him hjm))
+  wram_call (hloop _ ⟨Nat.zero_le _, holdsSession_set hs (by decide),
+    Modifies.refl _ _, by wram_simp, fun _ h0 => by omega⟩) with y ⟨_, _, hmod, _, hdone⟩
   refine ⟨?_, hmod, ?_⟩
-  · have h1 : 10 ^ L * (18 * L + 50) ≤ 10 ^ L * (80 * (L + 1)) := Nat.mul_le_mul_left _ (by omega)
+  · have h1 : 10 ^ L * (18 * L + 48 + 2) ≤ 10 ^ L * (80 * (L + 1)) :=
+      Nat.mul_le_mul_left _ (by omega)
     have h2 : 10 ^ L * (80 * (L + 1)) = 80 * (L + 1) * 10 ^ L := by ring
     omega
   · intro i j
@@ -5865,16 +5280,16 @@ private theorem exec_phase8UnpackCode {f : RectCallFrame} {w : ℕ}
     have hc_lt_s2 : c < s * s := by
       have h1 : (u + 1) * s ≤ s * s := Nat.mul_le_mul_right s hu_lt
       have h2 : (u + 1) * s = u * s + s := by ring
-      dsimp only [c]; omega
+      omega
     have hc_lt_ch : c < prefixCount L k (2 ^ L) := by
       rw [prefixCount_full]
       exact lt_of_lt_of_le hc_lt_s2 (Nat.sqrt_le _)
     obtain ⟨m, hm_lt, hpop_m, hrank_m⟩ := exists_of_lt_prefixCount hc_lt_ch
     have hi0_lt : i0 < 3 ^ (L - population L m) := by
-      rw [hpop_m, show L - k = 9 * k by dsimp only [L, k]; omega]
+      rw [hpop_m, show L - k = 9 * k by omega]
       exact Nat.mod_lt _ hp_pos
     have hj0_lt : j0 < 3 ^ (L - population L m) := by
-      rw [hpop_m, show L - k = 9 * k by dsimp only [L, k]; omega]
+      rw [hpop_m, show L - k = 9 * k by omega]
       exact Nat.mod_lt _ hp_pos
     set idx0 := encode10 L m i0 j0
     have hdec := decode10_encode10 L m i0 j0 hm_lt hi0_lt hj0_lt
@@ -5884,20 +5299,23 @@ private theorem exec_phase8UnpackCode {f : RectCallFrame} {w : ℕ}
     have hi00 : (decode10 L idx0).i0 = i0 := hdec.2.2.1
     have hj00 : (decode10 L idx0).j0 = j0 := hdec.2.2.2
     have hdiv_c : c / s = u := by
-      dsimp only [c]; rw [Nat.add_comm, Nat.add_mul_div_right _ _ hs_pos,
+      rw [show c = v + u * s by ring, Nat.add_mul_div_right _ _ hs_pos,
         Nat.div_eq_of_lt hv_lt, Nat.zero_add]
     have hmod_c : c % s = v := by
-      dsimp only [c]; rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hv_lt]
+      rw [show c = u * s + v by rfl, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hv_lt]
     refine hdone idx0 (encode10_lt L m i0 j0) i j hwt0 (by rw [hmask0, hrank_m]; exact hc_lt_s2)
       ?_ ?_
     · rw [hmask0, hrank_m, hdiv_c, hi00]
-      dsimp only [u, i0]; rw [Nat.mul_comm]; exact Nat.div_add_mod i.val p
+      exact Nat.mul_comm p u ▸ Nat.div_add_mod i.val p
     · rw [hmask0, hrank_m, hmod_c, hj00]
-      dsimp only [v, j0]; rw [Nat.mul_comm]; exact Nat.div_add_mod j.val p
+      exact Nat.mul_comm p v ▸ Nat.div_add_mod j.val p
 
-/-- Relocated caller-safe execution computing exact signed matrix multiplication in
-`O(N ^ 2 * (log₂ N + 1) ^ 2)` instructions without modifying memory outside
-`outPtr.footprint ∪ scratchPtr.footprint`. -/
+/-- Relocated caller-safe execution of `code` computing exact signed matrix multiplication
+in `rectButterflyTime f.n f.level` instructions, preserving caller argument registers
+`9..15` (`HoldsRectArgs f y`) and all memory outside
+`outPtr.footprint ∪ scratchPtr.footprint`. At `f.level = rectLevelFor f.n` (`1 ≤ f.n`),
+`rectButterflyTime_le_n_sq_log_sq` bounds the instruction count by
+`O(f.n ^ 2 * (log₂ f.n + 1) ^ 2)`. -/
 theorem exec_rectSignedButterfly {w : ℕ} (f : RectCallFrame)
     (X : Fin f.n → Fin f.d → ℤ) (Y : Fin f.d → Fin f.n → ℤ) (x : Data 48)
     (hn : f.n ≤ rectMMBlockSize f.level) (hd : f.d ≤ 4 ^ f.level)
@@ -5914,6 +5332,7 @@ theorem exec_rectSignedButterfly {w : ℕ} (f : RectCallFrame)
     (hw : rectButterflyWidth f ≤ w) (hregs : HoldsRectArgs f x) :
     ∃ y : Data 48,
       ExecWithin w code x y (rectButterflyTime f.n f.level) ∧
+      HoldsRectArgs f y ∧
       (∀ i j : Fin f.n,
         y.mem (f.outPtr + i.val * f.n + j.val) =
           Signed.encode (∑ q : Fin f.d, X i q * Y q j)) ∧
@@ -5998,13 +5417,16 @@ theorem exec_rectSignedButterfly {w : ℕ} (f : RectCallFrame)
     rw [hy3mod _ hnot]; exact hy2b0 idx hidx
   have hy3_mt := hmt_pres hy3mod hmt_nb2 hy2_mt
   -- Phase 4: left Kronecker butterfly on buf0 ↔ buf1
+  have hPackL : ∀ i < 7 ^ L, (packLeft k X i).natAbs ≤ f.maxAbsLeft :=
+    fun i _ => packEntry_natAbs_le k f.maxAbsLeft false X (fun a b => (hX a b).1) i
+  have hPackR : ∀ i < 7 ^ L, (packRight k Y i).natAbs ≤ f.maxAbsRight :=
+    fun i _ => packEntry_natAbs_le k f.maxAbsRight true (fun j q => Y q j) (fun a b => (hY b a).1) i
   have hdisj_b0_b1 : Disjoint (buf0Block f).footprint (buf1Block f).footprint :=
     Finset.disjoint_left.mpr fun _ ha hb => by
       simp only [Block.mem_footprint, Block.Owns, buf0Block, buf1Block] at ha hb; omega
   obtain ⟨y4, hy4, hy4s, hy4mod, hy4b0⟩ :=
     exec_kron7to10Code hw Internal.leftSliceCode baseLeftVal Internal.rBuf0 f.scratchPtr
-      (packLeft k X) f.maxAbsLeft baseLeftVal_rowL1
-      (fun i _ => packLeft_natAbs_le k f.maxAbsLeft X (fun a b => (hX a b).1) i)
+      (packLeft k X) f.maxAbsLeft baseLeftVal_rowL1 hPackL
       hBaW preserves_leftSliceCode preserves_leftSliceCode_consts
       (fun s inB outB st B v hi ho hst hB hvB hI hO hS hm =>
         exec_leftSliceCode hw s hi ho hst hB hvB hI hO hS hm)
@@ -6026,8 +5448,7 @@ theorem exec_rectSignedButterfly {w : ℕ} (f : RectCallFrame)
       simp only [Block.mem_footprint, Block.Owns, buf2Block, buf1Block] at ha hb; omega
   obtain ⟨y5, hy5, hy5s, hy5mod, hy5b2⟩ :=
     exec_kron7to10Code hw Internal.rightSliceCode baseRightVal Internal.rBuf2
-      (f.scratchPtr + 2 * 10 ^ L) (packRight k Y) f.maxAbsRight baseRightVal_rowL1
-      (fun i _ => packRight_natAbs_le k f.maxAbsRight Y (fun a b => (hY a b).1) i)
+      (f.scratchPtr + 2 * 10 ^ L) (packRight k Y) f.maxAbsRight baseRightVal_rowL1 hPackR
       hBbW preserves_rightSliceCode preserves_rightSliceCode_consts
       (fun s inB outB st B v hi ho hst hB hvB hI hO hS hm =>
         exec_rightSliceCode hw s hi ho hst hB hvB hI hO hS hm)
@@ -6048,11 +5469,11 @@ theorem exec_rectSignedButterfly {w : ℕ} (f : RectCallFrame)
   set rightOut := kronStages 7 10 baseRightVal L (packRight k Y)
   have hLeftB : ∀ idx < 10 ^ L, (leftOut idx).natAbs ≤ 3 ^ L * f.maxAbsLeft := fun idx hidx =>
     kronStages_natAbs_le 7 10 baseLeftVal 3 baseLeftVal_rowL1 L L (packLeft k X) f.maxAbsLeft
-      (fun i _ => packLeft_natAbs_le k f.maxAbsLeft X (fun a b => (hX a b).1) i) (le_refl _) idx
+      hPackL (le_refl _) idx
       (by simpa only [Nat.sub_self, Nat.pow_zero, Nat.one_mul] using hidx)
   have hRightB : ∀ idx < 10 ^ L, (rightOut idx).natAbs ≤ 3 ^ L * f.maxAbsRight := fun idx hidx =>
     kronStages_natAbs_le 7 10 baseRightVal 3 baseRightVal_rowL1 L L (packRight k Y) f.maxAbsRight
-      (fun i _ => packRight_natAbs_le k f.maxAbsRight Y (fun a b => (hY a b).1) i) (le_refl _) idx
+      hPackR (le_refl _) idx
       (by simpa only [Nat.sub_self, Nat.pow_zero, Nat.one_mul] using hidx)
   obtain ⟨y6, hy6, hy6s, hy6mod, hy6b0⟩ :=
     exec_phase6PointwiseMulCode hw y5 hy5s leftOut rightOut (3 ^ L * f.maxAbsLeft)
@@ -6097,13 +5518,16 @@ theorem exec_rectSignedButterfly {w : ℕ} (f : RectCallFrame)
     rw [hcoef 18] at hL10
     rw [hcoef 30] at h30
     omega
-  refine ⟨y8, ?_, hy8out, ?_⟩
-  · unfold code
+  have hcode : ExecWithin w code x y8 (rectButterflyTime f.n f.level) := by
+    unfold code
     exact (hy0.seq (hy1.seq (hy2.seq (hy3.seq (hy4.seq (hy5.seq (hy6.seq (hy7.seq hy8)))))))).mono
       htime_all
-  · intro a ha
-    have ha' := Finset.notMem_union.mp ha
-    rw [hy8mod a ha'.1, hy7_modS a ha'.2]
+  refine ⟨y8, hcode,
+    holdsRectArgs_of_eq hregs fun r hr1 hr2 =>
+      ExecWithin.regs_eq hcode (preserves_code_args r hr1 hr2),
+    hy8out, fun a ha => ?_⟩
+  have ha' := Finset.notMem_union.mp ha
+  rw [hy8mod a ha'.1, hy7_modS a ha'.2]
 
 /-! ### General-`N` `O(N ^ 2 * (log₂ N + 1) ^ 2)` bound and `ExecutesList` driver -/
 
@@ -6115,7 +5539,7 @@ theorem rectLevelFor_exists (n : ℕ) : ∃ k : ℕ, n ≤ rectMMBlockSize k :=
       _ ≤ rectMMBlockSize n := two_pow_thirteen_mul_le_rectMMBlockSize n⟩
 
 /-- Least tensor-power level `k` such that `n ≤ rectMMBlockSize k`. -/
-@[expose] noncomputable def rectLevelFor (n : ℕ) : ℕ :=
+@[expose] def rectLevelFor (n : ℕ) : ℕ :=
   Nat.find (rectLevelFor_exists n)
 
 theorem le_rectMMBlockSize_rectLevelFor (n : ℕ) : n ≤ rectMMBlockSize (rectLevelFor n) :=
@@ -6303,23 +5727,15 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
       steps ≤ rectButterflyTime n level + 18 := by
   set f := driverFrame n d level maxAbsLeft maxAbsRight
   set inp := encodeRectMMInput n d level X Y
-  have hnd_le : n * d ≤ rectButterflySpace n level := mat_nd_le_space hd
-  have hnn_le : n * n ≤ rectButterflySpace n level := by
-    unfold rectButterflySpace; have : n * n = n ^ 2 := (sq n).symm; omega
-  have hfit_all := fun v (hv : v ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hv
+  have hfit_df : ∀ v, v ≤ 5 + 2 * (n * d) + n * n → Fits w v := fun v hv =>
+    fits_of_le_widthEnv hw (by
+      have hsc : 5 + 2 * (n * d) + n * n + 4 * 10 ^ (10 * level) ≤ widthEnv f :=
+        (le_widthEnv_basic f).1
+      omega)
   have hf1 : Fits w 1 := fits_const hw (by decide)
   have hf2 : Fits w 2 := fits_const hw (by decide)
   have hf3 : Fits w 3 := fits_const hw (by decide)
   have hf4 : Fits w 4 := fits_const hw (by decide)
-  have hfnd : Fits w (n * d) := hfit_all _ (by unfold widthEnv f driverFrame; dsimp only; omega)
-  have hfrp : Fits w (4 + n * d) := hfit_all _ (by unfold widthEnv f driverFrame; dsimp only; omega)
-  have hfoh : Fits w (4 + n * d + n * d) := hfit_all _ (by
-    unfold widthEnv f driverFrame; dsimp only; omega)
-  have hfnn : Fits w (n * n) := hfit_all _ (by unfold widthEnv f driverFrame; dsimp only; omega)
-  have hfop : Fits w (4 + n * d + n * d + 1) := hfit_all _ (by
-    unfold widthEnv f driverFrame; dsimp only; omega)
-  have hfsp : Fits w (4 + n * d + n * d + 1 + n * n) := hfit_all _ (by
-    unfold widthEnv f driverFrame; dsimp only; omega)
   have hInit := Block.holdsList_init (r := 48) inp
   have hmem_at : ∀ (j : ℕ) (hj : j < inp.length),
       (Data.init inp : Data 48).mem (1 + j) = inp[j] := fun j hj => hInit.get j hj
@@ -6327,24 +5743,24 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
     simp only [inp, encodeRectMMInput, List.length_append, List.length_cons, List.length_nil,
       List.length_ofFn]
   have hm1 : (Data.init inp : Data 48).mem 1 = n := by
-    have h := hmem_at 0 (by rw [hlen_inp]; omega)
+    have h := hmem_at 0 (by omega)
     simpa only [Nat.add_zero, inp, encodeRectMMInput, List.cons_append, List.nil_append,
       List.getElem_cons_zero] using h
   have hm2 : (Data.init inp : Data 48).mem 2 = d := by
-    have h := hmem_at 1 (by rw [hlen_inp]; omega)
+    have h := hmem_at 1 (by omega)
     simpa only [inp, encodeRectMMInput, List.cons_append, List.nil_append,
       List.getElem_cons_succ, List.getElem_cons_zero] using h
   have hm3 : (Data.init inp : Data 48).mem 3 = level := by
-    have h := hmem_at 2 (by rw [hlen_inp]; omega)
+    have h := hmem_at 2 (by omega)
     simpa only [inp, encodeRectMMInput, List.cons_append, List.nil_append,
       List.getElem_cons_succ, List.getElem_cons_zero] using h
   have hmX : ∀ (i : Fin n) (q : Fin d),
       (Data.init inp : Data 48).mem (4 + i.val * d + q.val) = Signed.encode (X i q) := by
     intro i q
     have hiq : i.val * d + q.val < n * d := by
-      have h1 := Nat.mul_le_mul_right d i.isLt; linarith [q.isLt]
-    have hidx : 3 + (i.val * d + q.val) < inp.length := by rw [hlen_inp]; omega
-    have hget := hmem_at (3 + (i.val * d + q.val)) hidx
+      have h1 := Nat.mul_le_mul_right d i.isLt
+      linarith [q.isLt]
+    have hget := hmem_at (3 + (i.val * d + q.val)) (by omega)
     have ha : 1 + (3 + (i.val * d + q.val)) = 4 + i.val * d + q.val := by omega
     rw [ha] at hget
     rw [hget]
@@ -6354,16 +5770,16 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
       List.getElem_append_right (by simp only [List.length_cons, List.length_nil]; omega)]
     simp only [List.length_cons, List.length_nil, show 3 + (i.val * d + q.val) - 3 =
       i.val * d + q.val by omega, List.getElem_ofFn]
-    congr 1; congr 1
+    congr 2
     · exact Fin.ext (rowMajor_div_mod q.isLt).1
     · exact Fin.ext (rowMajor_div_mod q.isLt).2
   have hmY : ∀ (q : Fin d) (j : Fin n),
       (Data.init inp : Data 48).mem (4 + n * d + q.val * n + j.val) = Signed.encode (Y q j) := by
     intro q j
     have hqj : q.val * n + j.val < d * n := by
-      have h1 := Nat.mul_le_mul_right n q.isLt; linarith [j.isLt]
-    have hidx : 3 + n * d + (q.val * n + j.val) < inp.length := by rw [hlen_inp]; omega
-    have hget := hmem_at (3 + n * d + (q.val * n + j.val)) hidx
+      have h1 := Nat.mul_le_mul_right n q.isLt
+      linarith [j.isLt]
+    have hget := hmem_at (3 + n * d + (q.val * n + j.val)) (by omega)
     have ha : 1 + (3 + n * d + (q.val * n + j.val)) = 4 + n * d + q.val * n + j.val := by omega
     rw [ha] at hget
     rw [hget]
@@ -6373,7 +5789,7 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
     simp only [List.length_append, List.length_cons, List.length_nil, List.length_ofFn,
       show 3 + n * d + (q.val * n + j.val) - (3 + n * d) = q.val * n + j.val by omega,
       List.getElem_ofFn]
-    congr 1; congr 1
+    congr 2
     · exact Fin.ext (rowMajor_div_mod j.isLt).1
     · exact Fin.ext (rowMajor_div_mod j.isLt).2
   have hrun : ∃ y, ExecWithin w driverCode (.init inp) y (rectButterflyTime n level + 17) ∧
@@ -6383,20 +5799,26 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
         (fun i j => ∑ q : Fin d, X i q * Y q j)).length) := by
     unfold driverCode
     refine (WP.seq ?_).exists_execWithin
-    wram_exec [hf1, hf2, hf3, hf4, hm1, hm2, hm3, hfnd, hfrp, hfoh, hfnn, hfop, hfsp]
+    wram_exec [hf1, hf2, hf3, hf4, hm1, hm2, hm3, hfit_df (n * d) (by omega),
+      hfit_df (4 + n * d) (by omega), hfit_df (4 + n * d + n * d) (by omega),
+      hfit_df (n * n) (by omega), hfit_df (4 + n * d + n * d + 1) (by omega),
+      hfit_df (4 + n * d + n * d + 1 + n * n) (by omega)]
     have hdisjOut : Disjoint (Block.mk f.outPtr (f.n * f.n)).footprint
-        (Block.mk f.scratchPtr (rectButterflySpace f.n f.level)).footprint := by
-      rw [Finset.disjoint_left]; intro a ha hb
-      simp only [Block.mem_footprint, Block.Owns, f, driverFrame] at ha hb; omega
+        (Block.mk f.scratchPtr (rectButterflySpace f.n f.level)).footprint :=
+      Finset.disjoint_left.mpr fun _ ha hb => by
+        simp only [Block.mem_footprint, Block.Owns, f, driverFrame] at ha hb
+        omega
     have hdisjLeft : Disjoint (Block.mk f.leftPtr (f.n * f.d)).footprint
-        (Block.mk f.scratchPtr (rectButterflySpace f.n f.level)).footprint := by
-      rw [Finset.disjoint_left]; intro a ha hb
-      simp only [Block.mem_footprint, Block.Owns, f, driverFrame] at ha hb; omega
+        (Block.mk f.scratchPtr (rectButterflySpace f.n f.level)).footprint :=
+      Finset.disjoint_left.mpr fun _ ha hb => by
+        simp only [Block.mem_footprint, Block.Owns, f, driverFrame] at ha hb
+        omega
     have hdisjRight : Disjoint (Block.mk f.rightPtr (f.d * f.n)).footprint
-        (Block.mk f.scratchPtr (rectButterflySpace f.n f.level)).footprint := by
-      rw [Finset.disjoint_left]; intro a ha hb
-      simp only [Block.mem_footprint, Block.Owns, f, driverFrame] at ha hb
-      have : d * n = n * d := Nat.mul_comm d n; omega
+        (Block.mk f.scratchPtr (rectButterflySpace f.n f.level)).footprint :=
+      Finset.disjoint_left.mpr fun _ ha hb => by
+        simp only [Block.mem_footprint, Block.Owns, f, driverFrame] at ha hb
+        have : d * n = n * d := Nat.mul_comm d n
+        omega
     wram_call (exec_rectSignedButterfly f X Y _ hn hd hdisjOut hdisjLeft hdisjRight
       (fun i q => ⟨hX i q, by
         have hne : f.leftPtr + i.val * f.d + q.val ≠ 4 + n * d + n * d := by
@@ -6405,7 +5827,8 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
           have h3 : q.val < d := q.isLt
           dsimp only [f, driverFrame]
           omega
-        wram_simp [hne]; exact hmX i q⟩)
+        wram_simp [hne]
+        exact hmX i q⟩)
       (fun q j => ⟨hY q j, by
         have hne : f.rightPtr + q.val * f.n + j.val ≠ 4 + n * d + n * d := by
           have h1 : (q.val + 1) * n ≤ d * n := Nat.mul_le_mul_right n q.isLt
@@ -6414,34 +5837,30 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
           have h4 : j.val < n := j.isLt
           dsimp only [f, driverFrame]
           omega
-        wram_simp [hne]; exact hmY q j⟩)
-      hw ⟨by dsimp only [f, driverFrame]; wram_simp,
-        by dsimp only [f, driverFrame]; wram_simp,
-        by dsimp only [f, driverFrame]; wram_simp,
-        by dsimp only [f, driverFrame]; wram_simp,
-        by dsimp only [f, driverFrame]; wram_simp,
-        by dsimp only [f, driverFrame]; wram_simp; omega,
-        by dsimp only [f, driverFrame]; wram_simp; omega⟩)
-      with z1 ⟨hz1out, hz1frame⟩
-    have hz1OutPtr : z1.regs rOutPtr = 5 + 2 * (n * d) := by
-      rw [ExecWithin.regs_eq ‹ExecWithin w code _ z1 (rectButterflyTime f.n f.level)›
-        (preserves_code_args rOutPtr (by decide) (by decide))]
-      wram_simp; omega
-    have hfsub : Fits w (5 + 2 * (n * d) - 1) := hfit_all _ (by
-      unfold widthEnv f driverFrame; dsimp only; omega)
-    wram_exec [hf1, hz1OutPtr, hfsub]
+        wram_simp [hne]
+        exact hmY q j⟩)
+      hw ⟨by wram_simp [f, driverFrame], by wram_simp [f, driverFrame],
+        by wram_simp [f, driverFrame], by wram_simp [f, driverFrame],
+        by wram_simp [f, driverFrame], by wram_simp [f, driverFrame]; omega,
+        by wram_simp [f, driverFrame]; omega⟩)
+      with z1 ⟨hz1args, hz1out, hz1frame⟩
+    have hz1OutPtr : z1.regs rOutPtr = 5 + 2 * (n * d) := hz1args.2.2.2.2.2.1
+    wram_exec [hf1, hz1OutPtr, hfit_df (5 + 2 * (n * d) - 1) (by omega)]
     have hhdr_not : 4 + 2 * (n * d) ∉ (Block.mk f.outPtr (f.n * f.n)).footprint ∪
         (Block.mk f.scratchPtr (rectButterflySpace f.n f.level)).footprint := by
-      simp only [Finset.mem_union, Block.mem_footprint, Block.Owns, f, driverFrame]; omega
+      simp only [Finset.mem_union, Block.mem_footprint, Block.Owns, f, driverFrame]
+      omega
     have hhdr_eq : z1.mem (4 + 2 * (n * d)) = n * n := by
       rw [hz1frame _ hhdr_not]
       have heq : 4 + 2 * (n * d) = 4 + n * d + n * d := by omega
-      rw [heq]; wram_simp
+      rw [heq]
+      wram_simp
+    have hreg : ((z1.set Internal.rT0 1).set Internal.rTmp2 (5 + 2 * (n * d) - 1)).regs
+        Internal.rTmp2 = 4 + 2 * (n * d) := by
+      wram_simp
+      omega
     refine ⟨by dsimp only [f, driverFrame]; omega, ?_, ?_⟩
-    · rw [outputList_eq_iff]
-      have hreg : ((z1.set Internal.rT0 1).set Internal.rTmp2 (5 + 2 * (n * d) - 1)).regs
-          Internal.rTmp2 = 4 + 2 * (n * d) := by wram_simp; omega
-      rw [hreg, Data.set_mem, Data.set_mem]
+    · rw [outputList_eq_iff, hreg, Data.set_mem, Data.set_mem]
       refine ⟨by rw [hhdr_eq, encodeRectMMOutput, List.length_ofFn], fun q => ?_⟩
       change z1.mem (4 + 2 * (n * d) + 1 + q.val) =
         (encodeRectMMOutput n (fun i j => ∑ q : Fin d, X i q * Y q j))[q.val]
@@ -6464,10 +5883,8 @@ theorem executesList_rectMMProgram {w n d level maxAbsLeft maxAbsRight : ℕ}
         simp only [encodeRectMMOutput, List.getElem_ofFn]
       rw [hout_get]
       exact hz1out ⟨q.val / n, hdiv_lt⟩ ⟨q.val % n, hmod_lt⟩
-    · have hreg : ((z1.set Internal.rT0 1).set Internal.rTmp2 (5 + 2 * (n * d) - 1)).regs
-          Internal.rTmp2 = 4 + 2 * (n * d) := by wram_simp; omega
-      rw [hreg, encodeRectMMOutput, List.length_ofFn]
-      exact hfit_all _ (by unfold widthEnv f driverFrame; dsimp only; omega)
+    · rw [hreg, encodeRectMMOutput, List.length_ofFn]
+      exact hfit_df _ (by omega)
   obtain ⟨y, ⟨m, hm, hex⟩, hout, hfit⟩ := hrun
   exact ⟨m + 1, hout ▸ hex.executesList Internal.rTmp2 (by rwa [hout]), by omega⟩
 

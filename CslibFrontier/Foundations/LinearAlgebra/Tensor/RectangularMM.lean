@@ -21,7 +21,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Elementary rectangular matrix multiplication `ω(1, 1/9, 1) = 2`
+# Elementary rectangular matrix multiplication `ω(1, 1/9, 1) ≤ 2`
 
 Proves a self-contained, field-uniform bilinear rank upper bound on rectangular matrix
 multiplication of size `N × (⌊N ^ (1 / 9)⌋ + 1)` by `(⌊N ^ (1 / 9)⌋ + 1) × N`:
@@ -412,7 +412,9 @@ private theorem restrict_base_eq {R : Type*} [CommRing R] :
               simp only [rectMMBaseTensor, baseError, map_zero, mul_zero, zero_add, add_zero,
                 ite_true]
               by_cases hi : i' = i
-              · subst hi; simp only [ite_true, one_mul]; ring
+              · subst hi
+                simp only [ite_true, one_mul]
+                ring
               · simp [hi]
           | inr u =>
               cases u
@@ -433,7 +435,9 @@ private theorem restrict_base_eq {R : Type*} [CommRing R] :
               simp only [rectMMBaseTensor, baseError, map_zero, mul_zero, zero_add, add_zero,
                 ite_true]
               by_cases hj : j' = j
-              · subst hj; simp only [ite_true, mul_one]; ring
+              · subst hj
+                simp only [ite_true, mul_one]
+                ring
               · simp [hj]
           | inr u =>
               cases u
@@ -1152,7 +1156,7 @@ theorem rank_mm_rect_of_card_gt [Fintype K] (N : ℕ)
   exact (Function.Embedding.nonempty_of_card_le hle).elim fun e =>
     rank_mm_rect_of_inj N e e.injective
 
-/-- **All-characteristic rectangular matrix multiplication rank bound (`ω(1, 1/9, 1) = 2`):**
+/-- **All-characteristic rectangular matrix multiplication rank bound (`ω(1, 1/9, 1) ≤ 2`):**
 over every infinite field `K` (of arbitrary characteristic, including `char K = 2` and
 `char K = 0`) and every `N : ℕ`, `Tensor.mm N (Nat.nthRoot 9 N + 1) N` has bilinear rank at most
 `rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2`. -/
