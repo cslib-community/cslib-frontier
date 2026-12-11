@@ -9109,6 +9109,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.InputSetup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.SingleTape
 public import CslibFrontier.Computability.Probabilistic.RejectionSampling
 public import CslibFrontier.Logics.RealArithmetic.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.Canonicalizer
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Computability.QueryComplexity.Simon
 public import CslibFrontier.Algorithms.Lean.Query.Arith.BulkOps
@@ -10961,6 +10962,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.ShrinkageTree
 public import CslibFrontier.GameTheory.Succinct.EllipsoidAgainstHope
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.Correctness
 public import CslibFrontier.Foundations.Combinatorics.TwoAdicFourierCollision
