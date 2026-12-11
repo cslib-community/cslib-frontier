@@ -19,17 +19,8 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -603,7 +594,9 @@ theorem isOraclePPT_sampledTargetForger {sigBound : ℕ → ℕ → ℕ}
   isOraclePPT_sampleList_bind
     (isOraclePPTOn_targetForgerWord hsigBound (computableInPolyTime_wordPayloadTarget hH) hA)
 
-private theorem eval_eufCmaGame_sampledTargetForger_eq (S : WordSignatureScheme)
+/-- Disintegrate `S.eufCmaGame (sampledTargetForger sigBound H A) n` over the commitment key `ck`
+sampled from `BitString.sampleList n`. -/
+theorem eval_eufCmaGame_sampledTargetForger_eq (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ) (H : List Bool → List Bool → List Bool)
     (A : WordExtractedForgerOf (List Bool)) (n : ℕ) :
     ProbComp.eval (S.eufCmaGame (sampledTargetForger sigBound H A) n) =
@@ -634,7 +627,9 @@ theorem isPPT_targetCollisionFinder (S : WordSignatureScheme)
     Decoder.bits hA
   realize_ppt [targetCollisionFinder]
 
-private theorem bindingExperiment_le_collision (S : WordSignatureScheme)
+/-- Pointwise reduction from `bindingExperiment` at key `ck` to a hash collision produced by
+`targetCollisionFinder`. -/
+theorem bindingExperiment_le_collision (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool)
     (A : WordExtractedForgerOf (List Bool)) (n : ℕ) (ck : List Bool) :
     (ProbComp.eval (bindingExperiment (S.toScheme n) (wordPayloadTarget H n ck)
