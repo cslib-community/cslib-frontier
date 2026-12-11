@@ -350,6 +350,16 @@ The finite Sylvester–Hadamard rank and off-band edit bounds are steps toward [
 The asymptotic estimates in Lemmas 3.1 and 3.3 and the non-rigidity bound in Theorem 1.1 remain open in this development.
 [Independent agent source check of §§1–3](https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173).
 
+<a id="almeidaetal2024"></a>
+## almeidaetal2024
+
+José Bacelar Almeida, Santiago Arranz Olmos, Manuel Barbosa, Gilles Barthe, François Dupressoir, Benjamin Grégoire, Vincent Laporte, Jean-Christophe Léchenet, Cameron Low, Tiago Oliveira, Hugo Pacheco, Miguel Quaresma, Peter Schwabe and Pierre-Yves Strub.
+*Formally Verifying Kyber: Episode V: Machine-Checked IND-CCA Security and Correctness of ML-KEM in EasyCrypt*.
+Author version dated 29 May 2024, https://cryptojedi.org/papers/hakyberv-20240529.pdf (bibliography key `AlmeidaEtAl2024`).
+Checked against that version on 2026-11-14 (SHA-256 `a5ed0be5587f26b6849657bd571d364dffd2342972e6520056d79bf5e76fcddc`): Section 4.2, Figure 3 and the following paragraph (pp. 10–12) give the message-independent core-noise failure event and its inclusion of K-PKE decryption failure; Appendix A, Correctness and Figure 14 (p. 26) quantify correctness over every, possibly unbounded, adversary and give it the secret key.
+`CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness` formalizes the exact deterministic inclusion and probability bridge for the library's current uniform-matrix and centered-binomial samplers.
+It does not formalize the source's heuristic replacement of the vector-compression error by an independent uniform term, finite numerical failure estimates, the seeded FIPS matrix sampler, MLWE reductions, IND-CCA security, the quantum random-oracle model or resource bounds.
+
 <a id="alon2000"></a>
 ## alon2000
 
@@ -719,6 +729,14 @@ Toshinori Araki, Assi Barak, Jun Furukawa, Tamar Lichter, Yehuda Lindell, Ariel 
 *2017 IEEE Symposium on Security and Privacy (SP)*, 843–862, IEEE, 2017 (bibliography key `ArakiBarakFurukawaLichterLindellNofOharaWatzmanWeinstein2017`). https://doi.org/10.1109/SP.2017.15 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
 Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for active-security 3-party replicated-secret-sharing multiplication and verification primitives.
 
+<a id="aronszajn1950"></a>
+## aronszajn1950
+
+Nachman Aronszajn.
+"Theory of Reproducing Kernels."
+*Transactions of the American Mathematical Society* 68(3), 337–404, 1950 (bibliography key `Aronszajn1950`). https://doi.org/10.1090/S0002-9947-1950-0051437-7 . Bibliographic metadata only; the AMS publisher PDF returned HTTP 403 in this pass and was not inspected locally, so no internal section or theorem locators are attributed here.
+Cited by [Basic.lean](../CslibFrontier/MachineLearning/Kernel/Basic.lean) for the scalar Moore–Aronszajn reproducing kernel Hilbert space construction (`scalarKernel_scalarRKHS`), whose statement locators are verified via [Mohri, Rostamizadeh, and Talwalkar](#mohrirostamizadehtalwalkar18).
+
 <a id="arorabarak07"></a>
 ## arorabarak07
 
@@ -752,6 +770,14 @@ Kenneth J. Arrow and Gerard Debreu.
 *Econometrica* 22(3), 265–290, 1954. https://doi.org/10.2307/1907353 . Bibliographic metadata only (library key `ArrowDebreu1954`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (First Welfare Theorem) foundations in [Basic.lean](../CslibFrontier/GameTheory/Market/Basic.lean).
 
+<a id="asharovjainlopezalttromervaikuntanathanwichs2012"></a>
+## asharovjainlopezalttromervaikuntanathanwichs2012
+
+Gilad Asharov, Abhishek Jain, Adriana López-Alt, Eran Tromer, Vinod Vaikuntanathan, and Daniel Wichs.
+"Multiparty Computation with Low Communication, Computation and Interaction via Threshold FHE."
+*Advances in Cryptology – EUROCRYPT 2012*, LNCS 7237, Springer, 2012, pp. 483–501 (bibliography key `AsharovJainLopezAltTromerVaikuntanathanWichs2012`). https://doi.org/10.1007/978-3-642-29011-4_29 . Bibliographic metadata only (`references.bib`, OpenAlex `W198033559`); the full proceedings PDF was not inspected locally in this pass, so no internal section, lemma, or theorem locators are attributed here.
+Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Smudging.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Smudging.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), and [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean) for polynomial noise smudging and 1-round threshold FHE partial-decryption simulation.
+
 <a id="aspnesbeigelfurstrudich1994"></a>
 ## aspnesbeigelfurstrudich1994
 
@@ -781,8 +807,17 @@ Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongsi
 
 Albert Atserias and Víctor Dalmau.
 "A Combinatorial Characterization of Resolution Width."
-*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `67608688`, inspected 2026-12-07 UTC: §3 Definition 2 and Lemmas 2–3 and Theorem 2 pp. 5–6, §5 Lemma 6 pp. 7–8).
-Cited in [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for the strategy-to-width implication (§3 Definition 2 and Lemma 3) and the `EPHP` pebble-game lower bound (§5 Lemma 6, with complemented extension bits relative to Lean's encoding).
+*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `676086888f85c8c0f2a8279225e3569b764961a4302d1c9dbd0c5464264b5777`, checked firsthand 2026-12-07 and 2026-12-10 UTC: §3 Definition 2, Lemmas 2–3, and Theorem 2 pp. 5–6; §4 Theorem 3 p. 7; §5 Lemma 6 pp. 7–8).
+Cited in [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for the strategy-to-width implication (§3 Definition 2 and Lemma 3) and the `EPHP` pebble-game lower bound (§5 Lemma 6, with complemented extension bits relative to Lean's encoding), and in [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for the width and clause-space lower bounds on color-restricted GI formulas (§3 Lemma 3 and Theorem 2, §4 Theorem 3).
+
+<a id="atseriasmaneva2013"></a>
+## atseriasmaneva2013
+
+Albert Atserias and Elitza Maneva.
+"Sherali–Adams Relaxations and Indistinguishability in Counting Logics."
+*SIAM Journal on Computing* 42(1), 112–137, 2013 (bibliography key `AtseriasManeva2013`). https://doi.org/10.1137/120867834 ; UPC author copy (29 pp., September 10, 2012) at https://www.cs.upc.edu/~atserias/papers/fractionaliso/fractionaliso.pdf (SHA-256 `9d10e65f69c55d1b29c617d1211a588456f24bfae798e3837c80efc1ff9e3d19`).
+Checked firsthand against `fractionaliso.pdf` on 2026-12-10 UTC: Section 3 Theorem 1 (Transfer Lemma, p. 8: `A ≡^{k+1}_{SA} B ⇒ A ≡^{k+1}_C B ⇒ A ≡^k_{SA} B`), Section 4.1–4.3 Lemmas 1–6 (pp. 10–18, specifically Lemma 6 p. 16 constructing a degree-`k` Sherali–Adams solution from a common `k`-equitable partition); the paywalled SICOMP 2013 pagination was not consulted.
+Cited in [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for the forward `k`-WL / `C^{k+1}` to degree-`k` static Sherali–Adams bridge and linear-degree GI lower bound (`not_refutableInDegree_iso_of_wlHistogram_eq`, `exists_nonisomorphic_linear_degree_not_refutableInDegree_iso`).
 
 <a id="attiyabarnoydolev1995"></a>
 ## attiyabarnoydolev1995
@@ -851,6 +886,15 @@ Jean-Claude Bajard, Julien Eynard, M. Anwar Hasan and Vincent Zucca.
 *Selected Areas in Cryptography – SAC 2016*, LNCS, 423–442, Springer, 2017. https://doi.org/10.1007/978-3-319-69453-5_23 (bibliography key `BajardEynardHasanZucca2017`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are attributed here.
 Cited in [RNSArithmetic.lean](../CslibFrontier/Crypto/Computational/RLWE/RNSArithmetic.lean) for unsigned and centered fast RNS base conversion overflow bounds and redundant-modulus Shenoy–Kumaresan exact base conversion (`fastBconv`, `fastBconv_overflow_unsigned`, `fastBconv_overflow_centered`, `behzExactBconvSK`, `behzExactBconvSKCentered`).
+
+<a id="balcazarlozanotoran1992"></a>
+## balcazarlozanotoran1992
+
+José L. Balcázar, Antoni Lozano and Jacobo Torán.
+"The Complexity of Algorithmic Problems on Succinct Instances."
+In *Computer Science: Research and Applications*, 351–377, Springer US, 1992. https://doi.org/10.1007/978-1-4615-3422-8_30 (bibliography key `BalcazarLozanoToran1992`).
+Bibliographic metadata only (`references.bib`, verified via DOI); the full text was not inspected locally and no internal theorem numbers are attributed here.
+Cited as background in [SuccinctGraph.lean](../CslibFrontier/Computability/Complexity/Problems/SuccinctGraph.lean) on the complexity of succinct graph problems.
 
 <a id="baloghbekesidosaepsteinlevin18"></a>
 ## baloghbekesidosaepsteinlevin18
@@ -942,6 +986,23 @@ Cited via [Høyer, Lee and Špalek 2007](#hoyerleespalek07) (Section 1.1, Defini
 
 Clark Barrett, Swarat Chaudhuri, Fabrizio Montesi, Jim Grundy, Pushmeet Kohli, Leonardo de Moura, Alexandre Rademaker and Sorrachai Yingchareonthawornchai.
 *CSLib: The Lean Computer Science Library*. arXiv:2602.04846v1, 2026. https://doi.org/10.48550/arXiv.2602.04846 . Author/title/version metadata checked against https://arxiv.org/abs/2602.04846 on 2026-11-02 UTC.
+
+<a id="barringtontherien1988"></a>
+## barringtontherien1988
+
+David A. Mix Barrington and Denis Thérien.
+"Finite Monoids and the Fine Structure of NC¹."
+*Journal of the ACM* 35(4), 941–952, 1988 (bibliography key `BarringtonTherien1988`). https://doi.org/10.1145/48014.63138 . Bibliographic metadata only; the ACM Digital Library PDF returned HTTP 403 in this pass and was not inspected locally, so no internal section or theorem locators are attributed here.
+Cited by [MonoidProgram.lean](../CslibFrontier/Computability/BranchingProgram/MonoidProgram.lean), [PolyLength.lean](../CslibFrontier/Computability/BranchingProgram/PolyLength.lean), and [BarringtonAperiodic.lean](../CslibFrontier/Computability/Circuit/Boolean/BarringtonAperiodic.lean) for the characterization of nonuniform `AC⁰` by polynomial-length programs over finite aperiodic monoids (`AC0_eq_iUnion_polyLength_aperiodic`), the forward solvable-monoid inclusion `ACC0 ⊆ ⋃_{M solvable} PolyLength Bool M`, and the parity and majority lower bounds against finite aperiodic monoid programs.
+
+<a id="bartlettmendelson2002"></a>
+## bartlettmendelson2002
+
+Peter L. Bartlett and Shahar Mendelson.
+"Rademacher and Gaussian Complexities: Risk Bounds and Structural Results."
+*Journal of Machine Learning Research* 3, 463–482, 2002 (bibliography key `BartlettMendelson2002`). https://www.jmlr.org/papers/v3/bartlett02a.html ; open-access journal PDF https://www.jmlr.org/papers/volume3/bartlett02a/bartlett02a.pdf (20 pp., SHA-256 `157a952bc8499febd05ea3115dfea40634891c93ca55e1838d5ae0c9fbb9b4bc`).
+Checked firsthand against the open-access JMLR PDF on 2026-12-10 UTC: §4 Lemma 22 (p. 477 / PDF p. 15) proves `R̂_n(F) ≤ (2 B / n) √(∑_{i=1}^n k(X_i, X_i))` under Bartlett and Mendelson's factor-2 Rademacher complexity convention.
+Cited by [Generalization.lean](../CslibFrontier/MachineLearning/Kernel/Generalization.lean) (`empiricalRademacherComplexity_rkhsBall_le_sqrt`, which follows the factor-1 convention of [Mohri, Rostamizadeh, and Talwalkar](#mohrirostamizadehtalwalkar18) Theorem 6.12).
 
 <a id="bartokozik2012"></a>
 ## bartokozik2012
@@ -1222,7 +1283,7 @@ Mihir Bellare, Alexandra Boldyreva, and Silvio Micali.
 "Public-Key Encryption in a Multi-User Setting: Security Proofs and Improvements."
 *Advances in Cryptology – EUROCRYPT 2000*, LNCS 1807, 259–274, Springer, 2000 (bibliography key `BellareBoldyrevaMicali2000`). https://doi.org/10.1007/3-540-45539-6_18 ; publication entry listed in [Mihir Bellare's publications directory](https://cseweb.ucsd.edu/~mihir/papers/).
 Bibliographic record from Springer LNCS; no numbered theorem or page locators from this proceedings paper are claimed.
-Cited as background motivation for tight multi-user ElGamal IND-CPA security under DDH in [Batch.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser/Batch.lean), whose formalization follows [BonehShoup2023] ([bs23](#bs23)) Exercises 10.11 and 11.11 restricted to batch challenge queries.
+Cited as background motivation for tight multi-user ElGamal IND-CPA security under DDH in [Batch.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser/Batch.lean) (batch restriction) and [MultiUser.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser.lean) (adaptive left-or-right oracle), whose formalizations follow [BonehShoup2023] ([bs23](#bs23)) Exercises 10.11 and 11.11.
 
 <a id="bellman58"></a>
 ## bellman58
@@ -1755,6 +1816,40 @@ Dan Boneh and Matthew Franklin.
 *SIAM Journal on Computing* 32(3), 586–615, 2003 (bibliography key `BonehFranklin2003`). https://doi.org/10.1137/S0097539701398521 ; author full version https://crypto.stanford.edu/~dabo/papers/bfibe.pdf . Checked firsthand on 2026-12-07 UTC against `bfibe.pdf` (SHA-256 `1e4445a6d7a41253659855f5ec9fef672cf0c4c02e092a2840b40ff187997ee2`): Section 3.1 ("The Bilinear Diffie-Hellman Assumption (BDH)", pp. 8–9) for the computational Bilinear Diffie–Hellman problem and assumption.
 Cited in [CBDH.lean](../CslibFrontier/Crypto/Computational/Pairing/CBDH.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
+<a id="bonehfreemankatzwaters2009"></a>
+## bonehfreemankatzwaters2009
+
+Dan Boneh, David Freeman, Jonathan Katz, and Brent Waters.
+"Signing a Linear Subspace: Signature Schemes for Network Coding."
+*Public Key Cryptography – PKC 2009*, LNCS 5443, 68–87, Springer, 2009 (bibliography key `BonehFreemanKatzWaters2009`). https://doi.org/10.1007/978-3-642-00468-1_5 ; authors' full version (19 pp., October 21, 2008) at https://crypto.stanford.edu/~dabo/pubs/papers/netcode.pdf (SHA-256 `49074d991dda7a29adb365523c3651120394fed40a55f30742ff20f09b6feca6`).
+Checked firsthand against `netcode.pdf` on 2026-12-10 UTC: Section 3.1 Definitions 1–2, Lemma 3, and Definition 4 (pp. 6–8, homomorphic network coding signature scheme interface and Type 1 / Type 2 unforgeability game), Section 3.2 Definition 5 and co-CDH problem (pp. 8–9), and Section 4 Signature Scheme `NCS_1`, Theorem 6, and Lemma 7 (pp. 9–13, ROM security reduction to co-CDH); note `netcode.pdf` numbers theorems and definitions consecutively (`Theorem 6` in §4), whereas the paywalled LNCS 5443 proceedings PDF was not consulted.
+Cited in [LinearHomomorphicSig/Security.lean](../CslibFrontier/Crypto/Computational/LinearHomomorphicSig/Security.lean) (registered in [PairingSignaturesBFKWBGLS.lean](../CslibFrontierResults/Entries/PairingSignaturesBFKWBGLS.lean)) for word-level adaptive ROM unforgeability of `NCS_1` under `PrimeOrderGroupFamily.CoCDH` (`CoCDH.lhsSecure`, `succProbability_lhsUnforgeabilityGame_le`).
+
+<a id="bonehgennarogoldfederjainkimrasmussensahai2018"></a>
+## bonehgennarogoldfederjainkimrasmussensahai2018
+
+Dan Boneh, Rosario Gennaro, Steven Goldfeder, Aayush Jain, Sam Kim, Peter M. R. Rasmussen, and Amit Sahai.
+"Threshold Cryptosystems from Threshold Fully Homomorphic Encryption."
+*Advances in Cryptology – CRYPTO 2018*, LNCS 10991, Springer, 2018, pp. 565–596 (bibliography key `BonehGennaroGoldfederJainKimRasmussenSahai2018`). https://doi.org/10.1007/978-3-319-96884-1_19 . Bibliographic metadata only (`references.bib`, OpenAlex `W2794501668`); the full proceedings PDF was not inspected locally in this pass, so no internal section, lemma, or theorem locators are attributed here.
+Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), and [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean) for general monotone access-structure threshold FHE decryption via replicated secret sharing.
+
+<a id="bonehgentryhamburg2007"></a>
+## bonehgentryhamburg2007
+
+Dan Boneh, Craig Gentry, and Michael Hamburg.
+"Space-Efficient Identity Based Encryption Without Pairings."
+*48th Annual IEEE Symposium on Foundations of Computer Science (FOCS 2007)*, IEEE, 2007, pp. 647–657 (bibliography key `BonehGentryHamburg2007`). https://doi.org/10.1109/FOCS.2007.50 ; author full version https://crypto.stanford.edu/~dabo/pubs/papers/bgh.pdf . Checked firsthand on 2026-12-11 UTC against `bgh.pdf` (37 pp., compiled 12 August 2007, printed page = PDF page, SHA-256 `3352454da2736e823ca5433bfff3da35ae4b98edfc0094489dd6c010b26bd7e6`): Section 2.1 ("Jacobi symbols and the QR assumption", pp. 3–4) and Definition 2.2 (p. 4, the Quadratic Residuosity Assumption comparing `P_QR(λ)` and `P_NQR(λ)` against PPT distinguishers).
+Cited in [QuadraticResiduosity.lean](../CslibFrontier/Crypto/Computational/QuadraticResiduosity.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
+<a id="bonehgentrylynnshacham2003"></a>
+## bonehgentrylynnshacham2003
+
+Dan Boneh, Craig Gentry, Ben Lynn, and Hovav Shacham.
+"Aggregate and Verifiably Encrypted Signatures from Bilinear Maps."
+*Advances in Cryptology – EUROCRYPT 2003*, LNCS 2656, 416–432, Springer, 2003 (bibliography key `BonehGentryLynnShacham2003`). https://doi.org/10.1007/3-540-39200-9_26 ; authors' full version (22 pp.) at https://crypto.stanford.edu/~dabo/papers/aggreg.pdf (SHA-256 `64fec88824e65302a18614cb51bc35615037ff2ebd6aff45f8412b28d02f29ce`).
+Checked firsthand against `aggreg.pdf` on 2026-12-10 UTC: Section 2.1–2.2 Definitions 2.1–2.4 (pp. 3–4, co-Diffie–Hellman and bilinear group pairs), Section 4.1 Definitions 4.1–4.2 (pp. 11–12, verifiably encrypted signature unforgeability and opacity games), Section 4.2–4.3 bilinear VES construction and Theorems 4.4–4.5 (pp. 12–16, zero-loss unforgeability reduction to co-GDH signatures and opacity reduction); the paywalled LNCS 2656 proceedings PDF was not consulted.
+Cited in [VerifiablyEncryptedSig/Security.lean](../CslibFrontier/Crypto/Computational/VerifiablyEncryptedSig/Security.lean) (registered in [PairingSignaturesBFKWBGLS.lean](../CslibFrontierResults/Entries/PairingSignaturesBFKWBGLS.lean)) for adaptive ROM EUF-CMA unforgeability of the Type-3 word-level BGLS VES variant (`CoCDH.vesUnforgeable`, `succProbability_vesUnforgeGame_le_bls`, with explicit freshness, schedule, and Type-3 deviations).
+
 <a id="bonehlewimontgomeryraghunathan2013"></a>
 ## bonehlewimontgomeryraghunathan2013
 
@@ -2070,6 +2165,7 @@ On 2026-11-22 UTC `BonehShoup_0_6.pdf` (SHA-256 `67bc4507f7558c99f0ecc331651da22
 On 2026-11-24 UTC `BonehShoup_0_6.pdf` (same SHA-256) was also checked directly for Section 15.4 (equation (15.8), printed p. 625), Section 15.5.1 (Attack Game 15.1 and Definition 15.3 on printed p. 628; Theorem 15.1 and equation (15.9) on printed pp. 628–629), and Section 15.6.3.2 (Attack Game 15.8 and Definition 15.12 on printed pp. 649–650).
 For `CslibFrontier.Crypto.Computational.CBCMAC`, checked on 2026-11-22 against `BonehShoup_0_6.pdf` (SHA-256 `67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd`): Section 4.4.1 (Attack Game 4.2 and Definition 4.2, printed pp. 132–133), Section 4.6.1 (Definition 4.5, printed p. 152), Section 6.1 (Attack Game 6.1 and Definition 6.2, printed pp. 218–219), Section 6.3 (Theorem 6.2, printed p. 224), Section 6.4.1 (Figure 6.3a, Theorem 6.3, and equation (6.7), printed pp. 226–229), Section 6.4.3 (CBC extension attack, printed pp. 230–231), and Sections 6.6–6.6.1 (Theorem 6.8 and Method 1, printed pp. 235–236).
 On 2026-11-30 UTC `BonehShoup_0_6.pdf` (1,130 PDF pages, SHA-256 `67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd`; printed page = PDF page − 16 for Chapters 2–16 and PDF page − 14 for Chapters 18–23 and Appendices A–D, with Chapters 1 and 17 physically absent and Appendices C and D unwritten) was audited across all 23 chapters and Appendices A–D in [boneh-shoup-2023.md](../results/boneh-shoup-2023.md), covering all 964 numbered items plus major unnumbered constructions and engineering case studies (1,011 rows total) against `origin/main` (`a0f48dba2e`).
+On 2026-12-11 UTC `BonehShoup_0_6.pdf` (same SHA-256) was also checked directly for Section 3.11 (Attack Game 3.3 and Definition 3.4 on printed p. 82 / PDF p. 98), Section 6.1 (Definition 6.1 on printed p. 217 / PDF p. 233; Attack Game 6.1 and Definition 6.2 on printed pp. 218–219 / PDF pp. 234–235; Section 6.1.1 Definition 6.3 on printed p. 220 / PDF p. 236), Section 6.2 (remark on printed p. 223 / PDF p. 239), Section 6.14 (Exercise 6.7, "Weakly secure MACs", on printed p. 248 / PDF p. 264), and Section 11.8 (Exercise 11.13(b), Paillier DCR indistinguishability, on printed p. 462 / PDF p. 478).
 
 <a id="bt06"></a>
 ## bt06
@@ -2156,6 +2252,22 @@ Unpublished manuscript, 2006 (bibliography key `BureshOppenheim2006`).
 Bibliographic data from `references.bib`; the manuscript text was not inspected on disk in this pass.
 Cited in [FactoringPPA.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/FactoringPPA.lean) alongside [jerabek2016](#jerabek2016) for placing finding a square root of `-1` modulo `N ≡ 1 [MOD 4]` or a proper factor of `N` in `PPA`.
 
+<a id="burgisser2000"></a>
+## burgisser2000
+
+Peter Bürgisser.
+*Completeness and Reduction in Algebraic Complexity Theory*.
+Algorithms and Computation in Mathematics, vol. 7, Springer, 2000 (bibliography key `Burgisser2000`). https://doi.org/10.1007/978-3-662-04179-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [HenselModEval.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselModEval.lean), [HenselLift.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselLift.lean), and [FactorBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/FactorBound.lean) alongside [kaltofen1987](#kaltofen1987) for Kaltofen's single-factor Hensel-lifting complexity bound.
+
+<a id="burgisser2004"></a>
+## burgisser2004
+
+Peter Bürgisser.
+"The Complexity of Factors of Multivariate Polynomials."
+*Foundations of Computational Mathematics* 4(4), 369–396, 2004; open-access preprint arXiv:1812.06828v1, https://arxiv.org/abs/1812.06828 (bibliography key `Burgisser2004`). https://doi.org/10.1007/s10208-002-0059-5 . Theorem 1.2 (Section 1.2, pp. 4–5, and Appendix / Section 6, pp. 27–29) states Kaltofen's single-factor Hensel-lifting bound (citing [kaltofen1987](#kaltofen1987) and [burgisser2000](#burgisser2000) Theorem 8.14).
+Cited in [FactorBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/FactorBound.lean) and [KaltofenFactorBound.lean](../CslibFrontierResults/Entries/KaltofenFactorBound.lean) for `kaltofen_factor_bound`.
+
 <a id="burlacu2022"></a>
 ## burlacu2022
 
@@ -2240,6 +2352,15 @@ Jin-Yi Cai.
 "With probability one, a random oracle separates PSPACE from the polynomial-time hierarchy."
 *Journal of Computer and System Sciences* 38(1), 68–85, February 1989 (preliminary version in STOC 1986). https://doi.org/10.1016/0022-0000(89)90033-0 . Bibliographic metadata was verified against Crossref on 2026-11-30; Section 2 (pp. 69–72, defining alternating-formula size by counting literal occurrences at the bottom and summing through the formula) and Theorem 2.1 (average-case parity error bound quantifying over input width `n` with an exponential size threshold) follow the published JCSS 1989 version checked during independent review of PR #9314 (the full journal PDF was not downloaded locally in the takeover pass).
 [ParityCorrelation.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad/ParityCorrelation.lean) formalizes Theorem 2.1 in the alternating-formula literal-occurrence model (`Cslib.Circuits.Boolean.Hastad.cai_parity_altFormula_error_lower_bound`, registered as `cai-parity-correlation`) over `AltFormula n d` (`d ≤ k`) measured by `(AltFormula.toFormula op f).leafSize`, bridged via zero-leaf constant-subtree pruning and `AltFormula.exists_circuit` to the library's Håstad switching-lemma correlation estimate (`abs_parity_agree_sub_half_le`), together with the DAG-circuit derivation `Cslib.Circuits.Boolean.Hastad.cai_parity_circuit_error_lower_bound` for `Circuit Unbounded.signature n 1` and total gate count `C.size`.
+
+<a id="caifurerimmerman1992"></a>
+## caifurerimmerman1992
+
+Jin-Yi Cai, Martin Fürer, and Neil Immerman.
+"An Optimal Lower Bound on the Number of Variables for Graph Identification."
+*Combinatorica* 12(4), 389–410, 1992 (bibliography key `CaiFurerImmerman1992`). https://doi.org/10.1007/BF01305232 ; authors' copy (22 pp.) at https://people.cs.umass.edu/~immerman/pub/opt.pdf (SHA-256 `8ec3a622cfdfdda54ca8b2d501fb42a569b656ec7fe5404a5c4c23487e0e611f`).
+Checked firsthand against `opt.pdf` on 2026-12-10 UTC: Section 4–5 Theorems 4.5 and 5.2 (pp. 12–13, counting pebble game and `k`-WL equivalence), and Section 6 Lemma 6.2, Definition 6.3, Theorem 6.4, and Corollary 6.5 (pp. 17–18, CFI twist classification, separator-to-`C^s` indistinguishability, and `Ω(n)` linear-width lower bound).
+Cited in [CFI/LinearWidth.lean](../CslibFrontier/Logics/FirstOrder/FiniteVariable/CFI/LinearWidth.lean), [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/GraphIsomorphism.lean), and [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)).
 
 <a id="calderbankshor1996"></a>
 ## calderbankshor1996
@@ -3040,6 +3161,14 @@ Daniel Dadush, Sophie Huiberts, Bento Natura and László A. Végh.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
 Cited as background context (unformalized scaling-invariant layered least-squares extension) in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean).
 
+<a id="damgardjurik2001"></a>
+## damgardjurik2001
+
+Ivan B. Damgård and Mads J. Jurik.
+"A Generalisation, a Simplification and some Applications of Paillier's Probabilistic Public-Key System."
+*Public Key Cryptography (PKC 2001)*, LNCS 1992, Springer, 2001, pp. 119–136 (bibliography key `DamgardJurik2001`). https://doi.org/10.1007/3-540-44586-2_9 ; full technical report BRICS RS-00-45 (December 2000) https://www.brics.dk/RS/00/45/BRICS-RS-00-45.pdf . Checked firsthand on 2026-12-11 UTC against `BRICS-RS-00-45.pdf` (21 PDF pp., body printed pp. 1–18, SHA-256 `5014436980cd5949a138f777df87ee463796a14e01f392475f271854a2db289f`): Section 3, Conjecture 1 (printed p. 6 / PDF p. 8), stating the Decisional Composite Residuosity Assumption (DCRA) as asymptotic PPT indistinguishability of `(n, x)` for random `x ∈ ℤ_{n²}^*` versus a random `n`-th power in `ℤ_{n²}^*` (with modulus setup on printed pp. 4, 6 / PDF pp. 6, 8).
+Cited in [CompositeResiduosity.lean](../CslibFrontier/Crypto/Computational/CompositeResiduosity.lean), [CompositeResiduosity/Concrete.lean](../CslibFrontier/Crypto/Computational/CompositeResiduosity/Concrete.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
 <a id="danezisanderson05"></a>
 ## danezisanderson05
 
@@ -3226,7 +3355,7 @@ Cited in [DiasDaSilvaHamidouneAndRestrictedSumsets.lean](../CslibFrontier/Founda
 Leonard Eugene Dickson.
 *Linear Groups: With an Exposition of the Galois Field Theory*.
 B. G. Teubner, Leipzig, 1901 (bibliography key `Dickson1901`).
-Checked firsthand on 2026-12-07 against the public-domain Internet Archive OCR text (`lineargroupswith00dickuoft_djvu.txt`, SHA-256 prefix `3ce412ec7e6b9c1e`): Part II, Chapter I, §§103–106 (pp. 82–87) for the center order of `SL₂(F)`, the order of `PSL₂(F)`, and simplicity of `PSL₂(F)` for `|F| ≥ 4` versus solvability for `|F| = 2, 3`.
+Checked firsthand on 2026-12-07 and re-checked on 2026-12-11 against the public-domain Internet Archive OCR text (`lineargroupswith00dickuoft_djvu.txt`, SHA-256 prefix `3ce412ec7e6b9c1e`): Part II, Chapter I, §§103–108 (pp. 81–88) for the center order of `SL₂(F)`, the order of `PSL₂(F)` (`LF(2, p^n)`), and simplicity of `PSL₂(F)` for `|F| ≥ 4` versus solvability for `|F| = 2, 3`.
 Cited in [HallSubgroupsAndPSL2Dichotomy.lean](../CslibFrontier/Foundations/GroupTheory/HallSubgroupsAndPSL2Dichotomy.lean) for the Jordan–Dickson `PSL₂(F)` simplicity/solvability dichotomy.
 
 <a id="diekertgastin2008"></a>
@@ -3839,8 +3968,8 @@ The coefficient-level K-PKE modules record their model differences (uniform matr
 National Institute of Standards and Technology.
 *Stateless Hash-Based Digital Signature Standard*, Federal Information Processing Standards Publication 205, 2024. https://doi.org/10.6028/NIST.FIPS.205 . Checked on 2026-11-13 against the official PDF (SHA-256 `8ef34228276f3386d23cb0da8c14592b8cfb0db3358016bba64df7a004f8d13d`): Section 4.2 and Figures 2–9 define the canonical 32-byte address and its seven type-specific layouts; Section 4.3 and Table 1 define the address setters, including clearing the final 12 bytes on every type change; Section 4.4 defines the unsigned big-endian integer encoding and Algorithm 4 defines `base_2b`; Section 5, Equations (5.1)–(5.4) fixes `lg_w = 4`, `w = 16`, `len1 = 2n`, `len2 = 3` and `len = 2n + 3` for `n = 16, 24, 32`; Algorithms 7 and 8, lines 1–7 define the shared message conversion and complement checksum, including the four-bit left shift and two-byte big-endian encoding; and Section 11.2, Figure 18 and Table 3 define the 22-byte compressed address used by the SHA2 parameter sets.
 Checked on 2026-11-24 by agent `worker-6605-slhdsa` against the same PDF: Section 4.1 gives the argument and result lengths of the six hash calls, `PRF_msg : B^n × B^n × B* → B^n` and `H_msg : B^n × B^n × B^n × B* → B^m` among them; Algorithm 5 (printed p. 18) defines the chain iteration and its hash-address writes; Algorithm 8 (printed p. 21), lines 8–16, finishes the signature-selected chains and compresses their ordered endpoints with `T_len`; Section 6 and Figure 11 (printed p. 22) give the XMSS signature as `(h' + len) * n` bytes, a WOTS+ signature followed by `h'` authentication nodes; Algorithm 11 (printed p. 25) computes the WOTS+ public key of leaf `idx` and then makes `h'` ordered `H` calls with the specified tree-height and tree-index writes; Section 7.2 and Algorithm 13 (printed p. 28) give its next consumer, the hypertree verifier, which makes `d` Algorithm 11 calls and compares the last result with `PK.root`; Section 9 defines `m = ceil((h - h') / 8) + ceil(h' / 8) + ceil(k * a / 8)` and Table 2 (printed p. 43) lists `n`, `h`, `d`, `h'`, `a`, `k` and `m` for the parameter sets; Algorithm 19 (printed p. 35), lines 2–5, passes an `n`-byte `opt_rand` to `PRF_msg` and then calls `H_msg`; and Sections 11.1, 11.2.1 and 11.2.2 define the SHAKE and SHA2 instantiations of all six calls.
-`CslibFrontier.Crypto.Primitives.SLHDSA.Address` formalizes the address-domain layer with typed 32-byte and 22-byte encodings, `SLHDSA.HashCalls` the four addressed calls `PRF`, `F`, `H` and `T_l`, `SLHDSA.MessageCalls` the two message calls `PRF_msg` and `H_msg`, `SLHDSA.WOTS.Digits` exactly the digit-preprocessing layer, `SLHDSA.WOTS.Chain` Algorithm 5, `SLHDSA.WOTS.PublicKeyFromSignature` Algorithm 8 and `SLHDSA.XMSS.PublicKeyFromSignature` Algorithm 11, with an equation for its address after each loop iteration.
-They do not formalize digest slicing, WOTS+ key generation or signing, XMSS tree generation or signing, FORS, the hypertree, signing, verification or security analysis; in particular, nothing here proves that Algorithm 11 recovers the root of a generated tree.
+`CslibFrontier.Crypto.Primitives.SLHDSA.Address` formalizes the address-domain layer with typed 32-byte and 22-byte encodings, `SLHDSA.HashCalls` the four addressed calls `PRF`, `F`, `H` and `T_l`, `SLHDSA.MessageCalls` the two message calls `PRF_msg` and `H_msg`, `SLHDSA.WOTS.Digits` exactly the digit-preprocessing layer, `SLHDSA.WOTS.Chain` Algorithm 5, `SLHDSA.WOTS.PublicKeyFromSignature` Algorithm 8, `SLHDSA.XMSS.PublicKeyFromSignature` Algorithm 11 together with abstract Algorithm 9 Merkle tree-root recovery (`authenticationNode_eq_treeNode` and `xmssPkFromSig_eq_treeRoot`), and `SLHDSA.Hypertree.Verify` Section 7.1 Figure 13's `(h + d * len) * n`-byte signature equivalence and Section 7.2 Algorithm 13 (`ht_verify`) with hypertree root-recovery correctness over an abstract hypertree of Algorithm 9 trees (`htVerify_eq_true_of_validPath`).
+They do not formalize digest slicing, WOTS+ key generation or signing (Algorithms 6--7), concrete XMSS or hypertree signing (Algorithms 9--10 and 12), FORS, top-level SLH-DSA signing or verification, or security analysis.
 
 FIPS 205 Section 11.2 additionally incorporates FIPS 198-1 HMAC and RFC 8017 MGF1 into the SHA-2 definitions of `PRF_msg` and `H_msg`.
 `CslibFrontier.Crypto.Primitives.Hash.HMAC` and `CslibFrontier.Crypto.Primitives.Hash.MGF1` supply those shared primitives, including the full HMAC key preprocessing and MGF1's four-byte counters.
@@ -4142,6 +4271,22 @@ D. R. Fulkerson.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
 
+<a id="furstenberg1967"></a>
+## furstenberg1967
+
+Harry Furstenberg.
+"Algebraic functions over finite fields."
+*Journal of Algebra* 7(2), 271–277, October 1967 (bibliography key `Furstenberg1967`). https://doi.org/10.1016/0021-8693(67)90061-0 . Bibliographic metadata verified via Crossref on 2026-12-10; the publisher PDF was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [FurstenbergDiagonal.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/FurstenbergDiagonal.lean) and [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for the diagonal extraction identities (`furstenberg_diagonal` and `furstenberg_diagonal_charP`) and the implicit-root series derived from them, which formalize the factored bivariate power-series diagonal step rather than the full rational-diagonalization theorem for algebraic power series.
+
+<a id="furstsaxesipser1984"></a>
+## furstsaxesipser1984
+
+Merrick Furst, James B. Saxe, and Michael Sipser.
+"Parity, Circuits, and the Polynomial-Time Hierarchy."
+*Mathematical Systems Theory* 17(1), 13–27, 1984 (bibliography key `FurstSaxeSipser1984`). https://doi.org/10.1007/BF01744431 . Bibliographic metadata only; the Springer journal PDF is paywalled and was not inspected locally in this pass, so no internal theorem numbers or page locators are attributed here.
+Cited by [BarringtonAperiodic.lean](../CslibFrontier/Computability/Circuit/Boolean/BarringtonAperiodic.lean) for the `parity ∉ AC⁰` and `majority ∉ AC⁰` consequences against finite aperiodic monoid programs.
+
 <a id="furukawalindellnofweinstein2017"></a>
 ## furukawalindellnofweinstein2017
 
@@ -4198,6 +4343,15 @@ Hana Galperin and Avi Wigderson.
 "Succinct Representations of Graphs."
 *Information and Control* 56(3), 183–198, 1983 (bibliography key `GalperinWigderson1983`). https://doi.org/10.1016/S0019-9958(83)80004-7 . Bibliographic metadata only was checked; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
 Cited as background on circuit-succinct representations in [SuccinctNFA/Basic.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Basic.lean) and [SuccinctNFA/Complexity.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Complexity.lean).
+
+<a id="gargraztal2018"></a>
+## gargraztal2018
+
+Sumegha Garg, Ran Raz, and Avishay Tal.
+"Extractor-Based Time-Space Lower Bounds for Learning."
+*Proceedings of the 50th Annual ACM SIGACT Symposium on Theory of Computing (STOC 2018)*, 990–1002, ACM, 2018 (bibliography key `GargRazTal2018`). https://doi.org/10.1145/3188745.3188962 ; preprint arXiv:1708.02639v1, https://arxiv.org/pdf/1708.02639.pdf (31 pp., SHA-256 `bbc1848f4da57c7dea15348b09b1a8ddd941f0aa181fc072c14e7c010edb604d`).
+Checked firsthand against arXiv:1708.02639v1 on 2026-12-10 UTC: §2 Definition 2.1 (`(k, ℓ)`-`L₂`-extractor with error `2^(-r)`, p. 6) and Definition 2.3 (branching program for learning, p. 6), §4 Theorem 1 (p. 8, `Ω(k · ℓ)` memory vs. `2^(Ω(r))` samples for `L₂`-extractors), and §4 Lemma 4.1 and truncated-path martingale proof (pp. 10–19); published STOC pagination was not inspected locally.
+Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for `IsL2Extractor` (Definition 2.1) and the truncated-path proof strategy specialized to two-parameter second-moment extractors (`learningSuccProb_le_of_isSecondMomentExtractor`; full three-parameter Theorem 1 tracked under `#11937`).
 
 <a id="garimellarosuleksingh2022"></a>
 ## garimellarosuleksingh2022
@@ -4257,6 +4411,7 @@ Craig Gentry, Chris Peikert, and Vinod Vaikuntanathan.
 *Proceedings of the 40th Annual ACM Symposium on Theory of Computing (STOC 2008)*, 197–206, 2008. https://doi.org/10.1145/1374376.1374407 . Full version (*How to Use a Short Basis: Trapdoors for Hard Lattices and New Cryptographic Constructions*, dated August 25, 2008, `https://eprint.iacr.org/2007/432`, SHA-256 `7e747881cddd16b7dcf82893682cb9b4c788d7cec5712f80aa4193f2bd30a5b3`) inspected on 2026-11-21: Section 4.1, Lemma 4.2 (1-D discrete Gaussian tail bound, printed p. 14) and Lemma 4.3 (`SampleZ` rejection sampler over `ℤ ∩ [c − s · t(n), c + s · t(n)]`, printed p. 15, including the capped-iteration remark at the end of its proof).
 In `Computability.Probabilistic.DiscreteGaussian1D`, `Cslib.Probability.sampleZ` implements the capped-trial strict-PPT variant over the padded integer proposal interval `[⌊c⌋ - R, ⌊c⌋ + R]` about `⌊c⌋` (`R = ⌊√⌊t² · s²⌋⌋ + 2`, containing the paper's window `ℤ ∩ [c − s · t, c + s · t]`) with explicit unary trial cap `maxTrials` and finite dyadic acceptance precision `prec`, proved in both dual-mass (`ρ_{1/s}(ℤ* \ {0}) ≤ ε ≤ 1/2`) and smoothing-parameter (`η_ε(ℤ) ≤ s`) forms.
 In `Algorithms.LatticeReduction.SampleD` and `Crypto.Computational.LWE.Trapdoor.SamplePre`, `sampleD` and `gpvSamplePreIdeal` (with `gpvSamplePreBoundedIdeal` and `gpvMPTrapdoorIdeal`) follow customary attribution to STOC 2008 / ePrint `2007/432` as idealized noncomputable `PMF`-level intermediate steps without firsthand inspection of those sections (`https://eprint.iacr.org/2007/432.pdf` returned HTTP 403 locally; PPT realization and remaining gaps are tracked in #6861, #1213, and #640).
+In `Crypto.Computational.GPVSignature`, `gpvSigSchemeIdeal` and `gpvSigSchemeIdeal_correct` likewise follow customary attribution to STOC 2008 / ePrint `2007/432` as an idealized `PMF` / `OracleComp` signing interface (`2 ^ (w * n)` preimage table via `PMF.pi` with `gpvClampVec` clamping) without firsthand PDF inspection in this pass (PPT realization and remaining gaps are tracked in #6861, #1213, and #640).
 
 <a id="gertnerishaikushilevitzmalkin1998"></a>
 ## gertnerishaikushilevitzmalkin1998
@@ -4265,6 +4420,14 @@ Yael Gertner, Yuval Ishai, Eyal Kushilevitz and Tal Malkin.
 "Protecting data privacy in private information retrieval schemes."
 *Proceedings of the Thirtieth Annual ACM Symposium on Theory of Computing (STOC '98)*, 151–160, ACM, 1998 (bibliography key `GertnerIshaiKushilevitzMalkin1998`). https://doi.org/10.1145/276698.276723 . Bibliographic metadata and DOI were verified via Crossref and OpenAlex (`W2065265824`) records; the primary PDF was not inspected locally on disk, so internal section, theorem, and page locators are not attributed here.
 Cited by [CDS.lean](../CslibFrontier/Crypto/Protocols/MPC/CDS.lean) for Conditional Disclosure of Secrets (`CDSScheme`), reductions from conditional-release and 1-bit PSM (`cds_of_psm`, `cds_of_psm_bool`), and bidirectional bridges with `AccessScheme` (`cds_of_accessScheme`, `accessSchemeOfCDS`).
+
+<a id="gessel2016"></a>
+## gessel2016
+
+Ira M. Gessel.
+"Lagrange inversion."
+*Journal of Combinatorial Theory, Series A* 144, 212–249, November 2016 (bibliography key `Gessel2016`). https://doi.org/10.1016/j.jcta.2016.06.018 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for characteristic-zero Lagrange inversion and implicit fixed-point power series (`hasFormalSum_fixedPoint_charZero` and `hasFormalSum_implicit_root_charZero`).
 
 <a id="gglrs00"></a>
 ## gglrs00
@@ -4455,7 +4618,7 @@ ECCC TR24-109, revision 2 (27 December 2024). https://eccc.weizmann.ac.il/report
 Oded Goldreich.
 *Foundations of Cryptography, Volume 2: Basic Applications*.
 Cambridge University Press, 2004. https://doi.org/10.1017/CBO9780511721656 . Author's chapter listing and draft availability: https://www.wisdom.weizmann.ac.il/~oded/foc-vol2.html . Author page checked; the full published chapter was not independently audited here.
-Cited by [GMW2PC/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/GMW2PC/Protocol.lean) for the textbook presentation in §7.3.3–7.3.4 (Constructions 7.3.7 and 7.3.9, Proposition 7.3.10, Theorem 7.3.11, pp. 643–649), §7.5.2.3 (Construction 7.5.10, p. 706), and §7.5.2.4 (Theorem 7.5.12, p. 707) using the locators recorded in [CircuitEval.lean](../CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean) and [PolyTime.lean](../CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean), with disclosed deviations to the De Morgan basis and to two 1-out-of-2 bit-OTs (party `0` as sender in both; `.and` share formulas matching `q = 2` of `MPC.shareMulFromOTOut` in [OTMultiplication.lean](../CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean), `.or` adding linear `a ⊕ b` via `a ∨ b = a ⊕ b ⊕ (a ∧ b)`, cf. `twoPartyMulProtocol` in [SharedMul.lean](../CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean) and [bs23](#bs23) Exercises 23.4–23.5, pp. 1093–1094).
+Cited by [GMW2PC/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/GMW2PC/Protocol.lean) for the textbook presentation in §7.3.3–7.3.4 (Constructions 7.3.7 and 7.3.9, Proposition 7.3.10, Theorem 7.3.11, pp. 643–649), §7.5.2.3 (Construction 7.5.10, p. 706), and §7.5.2.4 (Theorem 7.5.12, p. 707) using the locators recorded in [CircuitEval.lean](../CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean) and [PolyTime.lean](../CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean), with disclosed deviations to the De Morgan basis and to two 1-out-of-2 bit-OTs (party `0` as sender in both; `.and` share formulas matching `q = 2` of `MPC.shareMulFromOTOut` in [OTMultiplication.lean](../CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean), `.or` adding linear `a ⊕ b` via `a ∨ b = a ⊕ b ⊕ (a ∧ b)`, cf. `twoPartyMulProtocol` in [SharedMul.lean](../CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean) and [bs23](#bs23) Exercises 23.4–23.5, pp. 1093–1094), and referenced at chapter level as background (without attributing `F_ZK^Ω` oracle-output authentication or unverified subsection locators) by [MaliciousGMW/HybridModel.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/HybridModel.lean), [MaliciousGMW.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW.lean), and [MaliciousGMW/ActiveSeparation.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/ActiveSeparation.lean).
 
 <a id="goldreich98frag"></a>
 ## goldreich98frag
@@ -4468,6 +4631,14 @@ Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
 
+<a id="goldreichmicaliwigderson1987"></a>
+## goldreichmicaliwigderson1987
+
+Oded Goldreich, Silvio Micali, and Avi Wigderson.
+"How to play ANY mental game."
+*Proceedings of the Nineteenth Annual ACM Symposium on Theory of Computing (STOC 1987)*, 218–229, ACM, 1987 (bibliography key `GoldreichMicaliWigderson1987`). https://doi.org/10.1145/28395.28420 . Bibliographic metadata checked via DOI record (`references.bib`); the conference proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
+Motivated by the compiler paradigm, [MaliciousGMW/HybridModel.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/HybridModel.lean), [MaliciousGMW.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW.lean), and [MaliciousGMW/ActiveSeparation.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/ActiveSeparation.lean) formalize an intermediate idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid compilation step with hardcoded unanimous abort, transcript- and oracle-authenticated `F_ZK^Ω`, and unrestricted non-PPT simulation, together with active-attack and mandatory-`F_CT` separations; compiling the hybrid functionalities down to oblivious transfer and certifying polynomial-time simulators remain open under [#1212](https://github.com/cslib-community/cslib-frontier/issues/1212).
+
 <a id="goldreichtal2018"></a>
 ## goldreichtal2018
 
@@ -4475,6 +4646,13 @@ Oded Goldreich and Avishay Tal.
 "Matrix Rigidity of Random Toeplitz Matrices."
 *Computational Complexity* 27(2), 305–350, 2018 (bibliography key `GoldreichTal2018`). https://doi.org/10.1007/s00037-016-0144-9 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
 Cited in [TrilinearHardness.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/TrilinearHardness.lean) and [LowerBound.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/LowerBound.lean) for the explicit trilinear form over `𝔽₂` evaluated on Toeplitz/Hankel triples (`goldreichTal`).
+
+<a id="goldwasserbellare2008"></a>
+## goldwasserbellare2008
+
+Shafi Goldwasser and Mihir Bellare.
+*Lecture Notes on Cryptography*, July 2008, MIT and UC San Diego (bibliography key `GoldwasserBellare2008`). https://cseweb.ucsd.edu/~mihir/papers/gb.pdf . Checked firsthand on 2026-12-11 UTC against `gb.pdf` (289 pp., printed page = PDF page, SHA-256 `51f3fa54d87443e0d84bf9dde313e9222dbd242facfe116b0e45bdb20b500247`): Section 2.2 Definition 2.1 (negligible functions, p. 17), Section 2.2.4 Definition 2.12 (collection of strong one-way functions, p. 20), Section 2.3.4 (Factoring Assumption and Definition 2.36 for `RABIN = {SQUARE_n}`, p. 29; Theorem 2.38, pp. 29–31; Lemma 2.43, p. 31; Proposition 2.44, p. 32), Section 2.3.5 (Definition 2.45 for the Blum–Williams index set `J` and squaring permutation on `Q_n`, p. 32; Lemma 2.46 and Theorem 2.47, pp. 32–33), and Appendix B.2–B.3 (uniform strict PTM adversaries, pp. 252–254).
+Cited in [Factoring.lean](../CslibFrontier/Crypto/Computational/Factoring.lean), [RabinFactoring.lean](../CslibFrontier/Crypto/Computational/RabinFactoring.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="golumbic04"></a>
 ## golumbic04
@@ -4573,10 +4751,9 @@ It proves the determinant identity through the adjugate rather than through cycl
 
 Dima Grigoriev.
 *Linear lower bound on degrees of Positivstellensatz calculus proofs for the parity*.
-Theoretical Computer Science 259(1–2), 613–622, 2001. https://doi.org/10.1016/S0304-3975(00)00157-2 . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
-The article is behind a publisher paywall, so its text was not consulted, and no theorem or page locator in it is claimed.
-The library attributes the linear degree lower bound for Tseitin parity systems on expanders to this paper.
-The precise statement used is that of [barak-steurer16](#barak-steurer16), lecture "Higher-degree integrality gaps", Lemma 24.
+Theoretical Computer Science 259(1–2), 613–622, 2001 (bibliography key `Grigoriev2001`). https://doi.org/10.1016/S0304-3975(00)00157-2 ; author HAL copy `hal-03047203v1` (15 pp. including cover) at https://hal.science/hal-03047203/document (SHA-256 `b2b1aebdffc3c502a0cf894b21b4b62f7cc2ed7a7052c572a875c4883a3c6d85`).
+Checked firsthand against `hal-03047203v1` on 2026-12-10 UTC: Section 2 Theorem (`PC_>` refutation degree `≥ D/2` for a Boolean binomial ideal, PDF p. 9 / printed p. 8), Section 3 Lemma 8 and Corollary 1 (`Ω(k)` `PC_>` degree lower bound for Tseitin parity systems on expanders, PDF p. 12 / printed p. 11), and Corollary 2 (`Ω(k)` `PC_>` degree lower bound for `MOD_2^k`, PDF p. 13 / printed p. 12); the paywalled publisher TCS copy was not consulted.
+Cited in [Tseitin.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Tseitin.lean) (via [barak-steurer16](#barak-steurer16) Lemma 24) and [ThreeXORSeparation.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/ThreeXORSeparation.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)).
 
 <a id="grigoriev01-knapsack"></a>
 ## grigoriev01-knapsack
@@ -4601,6 +4778,15 @@ Dima Grigoriev, Edward A. Hirsch and Dmitrii V. Pasechnik.
 Moscow Mathematical Journal 2(4), 647–679, 2002; extended abstracts in STACS 2002 and ICALP 2002. https://doi.org/10.17323/1609-4514-2002-2-4-647-679 . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
 On the same date worker w96-sos consulted the author-hosted copy https://edwardahirsch.github.io/edwardahirsch/papers/02mmj.pdf for Section 2.3 (the translation of a CNF into the inequalities (2.4)–(2.6)), Section 2.5 (static `LS₊`) and Example 2.1 (p. 10 of that copy: the degree-`2` static `LS₊` refutation of `PHP^m_{m-1}`).
 The ECCC version (TR01-103) could not be retrieved, and the typeset journal pagination of Example 2.1 was not checked.
+
+<a id="groheotto2015"></a>
+## groheotto2015
+
+Martin Grohe and Martin Otto.
+"Pebble Games and Linear Equations."
+*The Journal of Symbolic Logic* 80(3), 797–844, 2015 (bibliography key `GroheOtto2015`). https://doi.org/10.1017/jsl.2015.28 ; preprint `arXiv:1204.1990v3` (54 pp., March 24, 2015 / dated June 5, 2018) at https://arxiv.org/pdf/1204.1990.pdf (SHA-256 `8dfbf1ac48f09590d7763c27f0cda2f9c75b19dd351a46ddf74e287511a385ec`).
+Checked firsthand against `arXiv:1204.1990v3` on 2026-12-10 UTC: Section 5.1.1 Lemma 5.1 (pp. 22–24, `A ≡^k_C B` implies solvability of `ISO(k - 1/2)` and hence `ISO(k - 1)`), Theorem 5.9 (p. 29, exact equivalence of `ISO(k - 1/2)` and `C^k`), and Theorem 5.16 (p. 35, exact equivalence of `ISO(k - 1)` and `C^{<k}`); the paywalled JSL 2015 pagination was not consulted.
+Cited in [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for the `k`-WL / `C^{k+1}` to degree-`k` static Sherali–Adams bridge and linear-degree GI lower bound.
 
 <a id="grolmusztardos2003"></a>
 ## grolmusztardos2003
@@ -5206,6 +5392,14 @@ Wassily Hoeffding.
 "Probability Inequalities for Sums of Bounded Random Variables."
 *Journal of the American Statistical Association* 58(301), 13–30, March 1963. https://doi.org/10.1080/01621459.1963.10500830 . Checked against the JSTOR PDF (`hoefding.pdf`, SHA-256 `3021bcc097ef23a99a84d0eef8dcce2fd835c71df79a105727d3e03f8f0b8930`, 19 pages, printed pp. 13–30) on 2026-11-22: §2 Theorem 2, eq. (2.6) on printed p. 16 (PDF p. 5, `Pr{X̄ - μ ≥ t} ≤ exp (-2 n² t² / ∑_{i=1}^n (b_i - a_i)²)` for `a_i ≤ X_i ≤ b_i` and `t > 0`), the martingale extension on printed p. 18, eq. (2.18) (PDF p. 7, noting Theorems 1 and 2 remain true when `S'_m = S_m - E S_m` is a martingale), and §4 Lemma 1 and eqs. (4.11)–(4.17) on printed pp. 21–23 (PDF pp. 10–12, centered MGF bound `E e^{h(X_i - μ_i)} ≤ e^{h² (b_i - a_i)² / 8}` and optimization at `h = 4 n t / ∑ (b_i - a_i)²`).
 
+<a id="hofheinzkiltzshoup2013"></a>
+## hofheinzkiltzshoup2013
+
+Dennis Hofheinz, Eike Kiltz, and Victor Shoup.
+"Practical Chosen Ciphertext Secure Encryption from Factoring."
+*Journal of Cryptology* 26(1), 102–118, January 2013 (preliminary version EUROCRYPT 2009, LNCS 5479, pp. 313–332; bibliography key `HofheinzKiltzShoup2013`). https://doi.org/10.1007/s00145-011-9115-0 ; author full version https://shoup.net/papers/cca-fac.pdf . Checked firsthand on 2026-12-11 UTC against `cca-fac.pdf` (13 pages, compiled 8 November 2011, printed page = PDF page, SHA-256 `dbd8ebb0bc9df6f22ce470988e9af103a46e6965a13fb84fc272783092583dab`) and Crossref DOI metadata: Section 2.1 (uniform strict PPT definition, p. 3), Section 3.1 Definition 3 (generator-parameterized Factoring assumption with respect to Blum-integer generator `IGen`, p. 4), and Section 6 (relaxing safe primes to arbitrary Blum integers, pp. 10–11).
+Cited in [Factoring.lean](../CslibFrontier/Crypto/Computational/Factoring.lean), [RabinFactoring.lean](../CslibFrontier/Crypto/Computational/RabinFactoring.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
 <a id="holenstein05"></a>
 ## holenstein05
 
@@ -5753,6 +5947,7 @@ A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 o
 Checked directly on 2026-12-01 UTC in both `bool-V7.pdf` and published `chapter1.pdf` for §1.2 (general circuits with free `0`/`1` constants, printed pp. 12–13, `bool-V7.pdf` PDF pp. 19–20, `chapter1.pdf` PDF pp. 10–11; DeMorgan circuits with tight uncharged input negations, printed pp. 13–14, `bool-V7.pdf` PDF p. 21, `chapter1.pdf` PDF pp. 11–12), §1.4.1 (`C(f)` over fanin-two `{∧, ∨, ¬}`, printed p. 22, `bool-V7.pdf` PDF p. 29, `chapter1.pdf` PDF p. 20), and §1.4.2 ("Approximation complexity", printed pp. 26–29, `bool-V7.pdf` PDF pp. 33–36, `chapter1.pdf` PDF pp. 24–27): equation (1.7) `C(f) ≤ (1 + o(1)) N / log₂ N + O(n)` for a partial Boolean function on `N = |D|` inputs (printed p. 27, `bool-V7.pdf` PDF p. 34, `chapter1.pdf` PDF p. 25, attributing arbitrary `N` to Andreev and noting the `N₁` refinement below it) together with Lemma 1.17 (printed pp. 27–28), Lemma 1.18 (printed p. 28), and the injective linear-hash reduction on printed pp. 28–29 (formalized in the charged-NOT, charged-constant De Morgan model in [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean)).
 Inspected §10.2 ("Markov's theorem", `bool-V7.pdf` pp. 283–287 / PDF pp. 290–294, published `TOC.pdf` §10.2 starting on p. 289) together with the author's official errata https://web.vu.lt/mif/s.jukna/boolean/misprints-BFC.html (p. 290 erratum correcting Theorem 10.5 from $d(f) = 2^{I(f)} - 1$ to $I(f) = \lceil \log(d(f) + 1) \rceil$) for [Inversion/Markov.lean](../CslibFrontier/Computability/Circuit/Boolean/Inversion/Markov.lean) (`Theorem 10.5` and `Remark 10.6` on multi-output operators $F : \{0, 1\}^n \to \{0, 1\}^m$).
 Checked directly in `bool-V7.pdf` on 2026-12-07 UTC for §1.7.1–1.7.2 ("Clique complexity of graphs" and "Star complexity of graphs", Lemma 1.32 Magnification Lemma, printed pp. 40–44 / PDF pp. 47–51), §6.14.2 ("Projective dimension and branching programs", Pudlák–Rödl 1992 branching-program lower bound `BP(G) ≥ pdim_F(G)` and finite-field counting bound `pdim_F(n) = Ω(√n)`, printed pp. 196–197 / PDF pp. 203–204), and §13.6 Example 13.24 ("Norm graphs", Kollár–Rónyai–Szabó `(t - 1, t!)`-free norm graphs, printed p. 380 / PDF p. 387) for [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
+Checked directly in `bool-V7.pdf` on 2026-12-10 UTC for §1.1 Lemma 1.4 (Valiant 1977 DAG depth-reduction lemma, printed p. 12 / PDF p. 19), §11.1 Lemma 11.1 (Valiant depth-3 reduction for linear-size log-depth binary circuits, printed pp. 298–299 / PDF pp. 305–306), §10.1.1 eq. (10.1) (Berkowitz slice inversion `Th_k(x - x_i) = ¬x_i`, printed pp. 280–281 / PDF pp. 287–288), and §10.4 Theorem 10.18 (Fischer's theorem on `⌈log₂(n + 1)⌉`-negation circuit compilation, printed pp. 289–290 / PDF pp. 296–297) for [ValiantDepthReduction.lean](../CslibFrontier/Computability/Circuit/Boolean/ValiantDepthReduction.lean), [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean), and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
@@ -5786,6 +5981,14 @@ Volker Kaibel and Stefan Weltge.
 "A Short Proof that the Extension Complexity of the Correlation Polytope Grows Exponentially."
 *Discrete & Computational Geometry* 53(2), 397–401, 2015. https://doi.org/10.1007/s00454-014-9655-9 ; arXiv:1307.3543, https://arxiv.org/abs/1307.3543 . Checked against arXiv:1307.3543v6 (25 Feb 2016) on 2026-11-11 UTC: Section 2 (valid subsets of `D(n)`, Lemma 1 for the valid face `F_a`, Lemma 2 for the covering of `D(n)` of size `f`, Theorem 1 proving `xc(CORR(n)) ≥ 1.5^n` via `̺(n) ≤ 2^n`) and Section 3 (the rectangle covering number of `UDISJ(n)` and nondeterministic communication lower bound `log₂(1.5^n)`).
 Journal pagination was taken from bibliographic search records.
+
+<a id="kaltofen1987"></a>
+## kaltofen1987
+
+Erich Kaltofen.
+"Single-Factor Hensel Lifting and Its Application to the Straight-Line Complexity of Certain Polynomials."
+*Proceedings of the Nineteenth Annual ACM Symposium on Theory of Computing (STOC '87)*, ACM, 443–452, 1987 (bibliography key `Kaltofen1987`). https://doi.org/10.1145/28395.28443 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [PolyMulTransfer.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/PolyMulTransfer.lean), [BivarSeries.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/BivarSeries.lean), [HenselPrep.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselPrep.lean), [HenselModEval.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselModEval.lean), [HenselLift.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselLift.lean), and [FactorBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/FactorBound.lean) at paper level for single-factor Hensel lifting and straight-line polynomial factorization complexity.
 
 <a id="karchmerrazwigderson1995"></a>
 ## karchmerrazwigderson1995
@@ -5923,7 +6126,9 @@ Cited in [ShiftedPartial/Basic.lean](../CslibFrontier/Computability/Circuit/Arit
 
 Iordanis Kerenidis and Ronald de Wolf.
 "Exponential Lower Bound for 2-Query Locally Decodable Codes via a Quantum Argument."
-*Journal of Computer and System Sciences* 69(3), 395–420, 2004. https://doi.org/10.1016/j.jcss.2004.04.007 ; arXiv text https://arxiv.org/abs/quant-ph/0208062v2 . Checked on 2026-11-12 against `arXiv:quant-ph/0208062v2` (Appendix B Definition 3 and Theorem 9 on printed p. 14, and Appendix B Lemma 3 on printed p. 16); journal metadata from DOI record.
+*Journal of Computer and System Sciences* 69(3), 395–420, 2004. https://doi.org/10.1016/j.jcss.2004.04.007 ; arXiv text https://arxiv.org/abs/quant-ph/0208062v2 , PDF https://arxiv.org/pdf/quant-ph/0208062v2.pdf (17 pp., SHA-256 `9aa218941d24761ba7c705dc72c471c881e146557b788b7f0bafd5455062df31`).
+Checked on 2026-11-12 against `arXiv:quant-ph/0208062v2` (Appendix B Definition 3 and Theorem 9 on printed p. 14, and Appendix B Lemma 3 on printed p. 16); journal metadata from DOI record.
+Checked firsthand against the `arXiv:quant-ph/0208062v2` PDF on 2026-12-10 UTC for §3.1 Lemma 1 and Theorem 1 (printed pp. 6–7 / PDF pp. 7–8, 2-query classical to 1-query quantum reduction), §3.2 Theorem 2 (Nayak QRAC lower bound, printed p. 7 / PDF p. 8) and Theorem 3 (exponential lower bound for 1-query LQDCs, printed p. 7 / PDF p. 8), and §3.3 Theorem 4 and Remark (1) (printed p. 9 / PDF p. 10, `m ≥ 2^{c n - 1}` with `c = 1 - H(1/2 + 3 δ ε / 14)` and adaptive-to-nonadaptive reduction `ε ↦ ε / 2`), cited by [TwoQueryExponential.lean](../CslibFrontier/Computability/LocallyDecodable/TwoQueryExponential.lean).
 
 <a id="kearns07"></a>
 ## kearns07
@@ -6030,6 +6235,14 @@ Subhash Khot.
 "On the Unique Games Conjecture (Invited Survey)."
 *2010 IEEE 25th Annual Conference on Computational Complexity (CCC)*, 99–121, 2010. https://doi.org/10.1109/CCC.2010.19 . Author-hosted copy inspected: https://cs.nyu.edu/~khot/papers/UGCSurvey.pdf (Section 2.4, p. 6 of the author copy: the second paragraph after Definition 2.4, beginning "Let us return", on finding a satisfying labelling of a value-1 instance by trying every label for one vertex and propagating along each connected component, and the remark after Conjecture 2.5 that the conjecture would be false with `ε = 0`).
 The page range and DOI are from the bibliographic record and were not checked against the typeset proceedings.
+
+<a id="khotminzersafra2018"></a>
+## khotminzersafra2018
+
+Subhash Khot, Dor Minzer, and Muli Safra.
+"On Monotonicity Testing and Boolean Isoperimetric-Type Theorems."
+*SIAM Journal on Computing* 47(6), 2238–2276, 2018 (bibliography key `KhotMinzerSafra2018`). https://doi.org/10.1137/16M1065872 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [DirectedTalagrand.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/DirectedTalagrand.lean) at paper level for the directed Talagrand isoperimetric inequality.
 
 <a id="khrapchenko1971b"></a>
 ## khrapchenko1971b
@@ -6525,7 +6738,7 @@ Fabian Kuhn and Roger Wattenhofer.
 "On the Complexity of Distributed Graph Coloring."
 *Proceedings of the Twenty-Fifth Annual ACM Symposium on Principles of Distributed Computing (PODC 2006)*, 7–15, 2006. https://doi.org/10.1145/1146381.1146387 ; author-hosted copy: https://ac.informatik.uni-freiburg.de/publications/publications/podc06.pdf . Checked on 2026-11-22 UTC against that PDF (9 pages, printed pp. 7–15, SHA-256 `a27d59bb9609708e3fb433effc6f951254da40a27841c4aa9a8b85ffe68e27a9`): §1 (pp. 7–8, overview), §3 ("The Neighborhood Graph", p. 9: Definition 3.1 defining the one-round neighborhood graph `N_1(m, Δ)` and Lemma 3.1 showing deterministic `1`-round color reduction achieves palette size `q = χ(N_1(m, Δ))`), §4 (pp. 9–12: Theorem 4.3 `χ(N_1(m, Δ)) ∈ O(Δ² log m)` `1`-round upper bound and Theorem 4.8 `1`-round lower bound), §5 (pp. 12–13: Theorem 5.1 proving that one communication round reduces `m` colors to `⌈m (Δ + 1) / (Δ + 2)⌉` colors by mapping high colors into disjoint blocks of size `Δ + 1`, Corollary 5.2 giving `O(Δ log Δ + log* m)` iterative `1`-round `(Δ + 1)`-coloring by combining Linial's cover-free set systems with Theorem 5.1, and Theorem 5.3 / Corollary 5.4 iterative lower bounds), and §6 ("Randomized Distributed Coloring", pp. 13–14: Theorem 6.1 and Corollary 6.2 giving `O(Δ log log n)` randomized w.h.p.
 `(Δ + 1)`-coloring).
-[LocalGraph/Coloring.lean](../CslibFrontier/Computability/Distributed/LocalGraph/Coloring.lean) formalizes the one-round disjoint-block compression step `kwCompressProtocol_run` and strict palette shrinkage `kwBound_lt` (steps toward [#7505](https://github.com/cslib-community/cslib-frontier/issues/7505); §4's `N_1(m, Δ)` bounds, §5's Corollary 5.2 `O(Δ log Δ + log* m)` algorithm and Theorem 5.3 / Corollary 5.4 lower bounds, and §6's randomized `O(Δ log log n)` algorithm are not formalized).
+[LocalGraph/Coloring.lean](../CslibFrontier/Computability/Distributed/LocalGraph/Coloring.lean) formalizes the one-round disjoint-block compression step `kwCompressProtocol_run` and strict palette shrinkage `kwBound_lt`, and [LocalGraph/LinialColoring.lean](../CslibFrontier/Computability/Distributed/LocalGraph/LinialColoring.lean) combines Bertrand polynomial cover-free compression (`linialStepProtocol_run`, `linialColoring_isProperColoring`) with iterated `kwCompressProtocol` as steps toward §5 Corollary 5.2's `O(Δ log Δ + log* C)` `(Δ + 1)`-coloring (`kwDeltaPlusOneColoring_isProperColoring`, `kwDeltaPlusOneRounds_le`) ([#7505](https://github.com/cslib-community/cslib-frontier/issues/7505); §4's `N_1(m, Δ)` bounds, §5's Theorem 5.3 / Corollary 5.4 iterative lower bounds, and §6's randomized `O(Δ log log n)` algorithm are not formalized).
 
 <a id="kunodonnelltamakiyoshidazhou2012"></a>
 ## kunodonnelltamakiyoshidazhou2012
@@ -7626,6 +7839,7 @@ ISBN 978-0-262-03940-6; homepage https://cs.nyu.edu/~mohri/mlbook/ ; author-dist
 Checked firsthand against that PDF on 2026-11-29 UTC across Chapters 1–17 and Appendices A–E for the statement-level coverage audit in [results/mohri-2018.md](../results/mohri-2018.md), verifying all 250 numbered definitions, theorems, lemmas, corollaries, and propositions and all 169 exercises (including Chapter 3 Definitions 3.1–3.2, 3.6, 3.10, Theorems 3.3, 3.5, 3.7, 3.13, 3.17, 3.20, 3.23, Lemma 3.4, Corollaries 3.8–3.9, 3.18–3.19; Chapter 5 Definitions 5.5–5.6, Lemma 5.7, Theorems 5.8–5.10, Corollary 5.11; Chapter 7 Theorem 7.2, Lemma 7.4, Corollaries 7.5–7.6, Theorem 7.7, Theorem 7.11; Chapter 8 Theorems 8.1–8.8, 8.14–8.16; Chapter 11 Theorem 11.15; Chapter 15 Lemma 15.4; Chapter 16 Definition 16.1 and Exercise 16.1; and Appendices D–E).
 The primary-source audit also records three printed defects corrected in the Lean formalizations: equation (5.42) in Theorem 5.9 (printed p. 96 / PDF p. 113) omits the leading factor `3` on the `√(log(log₂(2 r / ρ)) / m)` term; equation (7.12) before Lemma 7.4 (printed p. 157 / PDF p. 174) writes `∑ μ_k ≤ 1` in place of `∑ μ_k = 1`; and Theorem D.4 (printed p. 439 / PDF p. 456) states the multiplicative Chernoff upper tail `exp(-m p γ² / 3)` for all `γ ∈ (0, 1 / p - 1]` without restricting to `γ ≤ 1`.
 The library formalizes the Rademacher results on finite `PMF` sample spaces and assumes uniform boundedness on real-valued hypothesis classes so that real conditional suprema `⨆` are bounded above.
+Checked firsthand against the same PDF on 2026-12-10 UTC for Chapter 6: §6.2 Examples 6.4–6.5 (polynomial and Gaussian kernels, printed pp. 108–110, 116 / PDF pp. 125–127, 133), §6.2.2 Theorem 6.8 (RKHS / Moore–Aronszajn construction, printed pp. 110–111 / PDF pp. 127–128), §6.3.2 Theorem 6.11 (Representer theorem, printed p. 117 / PDF p. 134), and §6.3.3 Theorem 6.12 and Corollary 6.13 (kernel Rademacher complexity and margin generalization bounds, eqs. 6.16–6.18, printed pp. 118–119 / PDF pp. 135–136), cited by [Basic.lean](../CslibFrontier/MachineLearning/Kernel/Basic.lean), [Representer.lean](../CslibFrontier/MachineLearning/Kernel/Representer.lean), and [Generalization.lean](../CslibFrontier/MachineLearning/Kernel/Generalization.lean).
 
 <a id="moirshavit2007"></a>
 ## moirshavit2007
@@ -7899,7 +8113,7 @@ Ashwin Nayak.
 "Optimal Lower Bounds for Quantum Automata and Random Access Codes."
 *Proceedings of the 40th Annual Symposium on Foundations of Computer Science (FOCS '99)*, 369–377, IEEE Computer Society, 1999 (bibliography key `Nayak1999`). https://doi.org/10.1109/SFFCS.1999.814608 ; preprint arXiv:quant-ph/9904093v3, https://arxiv.org/pdf/quant-ph/9904093 . Inspected in arXiv:quant-ph/9904093v3 PDF (8 pp., SHA-256 `fc9bf1cc475fc9406f583b87e5dbb4186307be8c7d4e9f87b278ded119ff5749`) on 2026-12-07 UTC: Section 2 Theorem 2.3 (p. 2, `m ≥ (1 - H(p)) n` for any `(n, m, p)` random access encoding), Section 4.1 Lemma 4.1 & Theorem 4.2 (pp. 4–5), and Section 4.4 Claim 4.6 & one-way private-information-retrieval / indexing reduction (p. 6).
 FOCS proceedings pagination was not inspected locally.
-Cited by [SubsetQRAC.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/SubsetQRAC.lean) and [QRACApplications.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/QRACApplications.lean).
+Cited by [SubsetQRAC.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/SubsetQRAC.lean), [QRACApplications.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/QRACApplications.lean), and [TwoQueryExponential.lean](../CslibFrontier/Computability/LocallyDecodable/TwoQueryExponential.lean).
 
 <a id="nayakwu99"></a>
 ## nayakwu99
@@ -8744,9 +8958,17 @@ Cited as background motivation by [Security/ProtocolAdoption.lean](../CslibFront
 
 Pascal Paillier.
 "Public-Key Cryptosystems Based on Composite Degree Residuosity Classes."
-*Advances in Cryptology – EUROCRYPT '99*, Lecture Notes in Computer Science, 223–238, Springer, 1999 (bibliography key `Paillier1999`, https://doi.org/10.1007/3-540-48910-x_16).
-Bibliographic metadata verified via Crossref; the primary proceedings PDF was not inspected locally, so internal section and theorem locators are omitted.
-Cited as background reference in [LindellECDSA.lean](../CslibFrontier/Crypto/Protocols/Threshold/LindellECDSA.lean), whose formalized Paillier operations come from [CslibFrontier/Crypto/Computational/Paillier/](../CslibFrontier/Crypto/Computational/Paillier.lean) following [katzlindell20](#katzlindell20).
+*Advances in Cryptology – EUROCRYPT '99*, Lecture Notes in Computer Science 1592, 223–238, Springer, 1999 (bibliography key `Paillier1999`, https://doi.org/10.1007/3-540-48910-x_16).
+Author postprint PDF at https://www.cs.tau.ac.il/~fiat/crypt07/papers/Pai99pai.pdf (15 pp., numbered 1–15, SHA-256 `179e67232901780dfa49d6d9d3b3d0e2977d17ebadc78a0d980f200bae50e05e`) checked firsthand on 2026-12-11 UTC: Notations (p. 2), Section 2 Definition 1 (`n`-th residues modulo `n²`) and Conjecture 1 (Decisional Composite Residuosity Assumption / DCRA, p. 3), Section 3 Lemma 1 and Lemma 2 (p. 4), Theorem 1 and Lemma 5 (p. 5), and Theorem 3 and eq. (3) (p. 6), and Section 4 Theorem 5 (p. 7); journal volume and pagination verified via Crossref and the postprint header.
+Cited in [CompositeResiduosity.lean](../CslibFrontier/Crypto/Computational/CompositeResiduosity.lean), [CompositeResiduosity/Concrete.lean](../CslibFrontier/Crypto/Computational/CompositeResiduosity/Concrete.lean), [assumptions.md](programs-crypto-and-probability/assumptions.md), and as background reference in [LindellECDSA.lean](../CslibFrontier/Crypto/Protocols/Threshold/LindellECDSA.lean), whose formalized Paillier operations come from [CslibFrontier/Crypto/Computational/Paillier/](../CslibFrontier/Crypto/Computational/Paillier.lean) following [katzlindell20](#katzlindell20).
+
+<a id="pallavoorraskhodnikovawaingarten2022"></a>
+## pallavoorraskhodnikovawaingarten2022
+
+Ramesh Krishnan S. Pallavoor, Sofya Raskhodnikova, and Erik Waingarten.
+"Approximating the Distance to Monotonicity of Boolean Functions."
+*Random Structures & Algorithms* 60(2), 233–260, 2022 (bibliography key `PallavoorRaskhodnikovaWaingarten2022`). https://doi.org/10.1002/rsa.21029 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [DirectedTalagrand.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/DirectedTalagrand.lean) at paper level for directed isoperimetric bounds for monotonicity distance approximation.
 
 <a id="panov1985"></a>
 ## panov1985
@@ -8779,6 +9001,15 @@ Christos H. Papadimitriou.
 "On the Complexity of the Parity Argument and Other Inefficient Proofs of Existence."
 *Journal of Computer and System Sciences* 48(3), 498–532, 1994. https://doi.org/10.1016/S0022-0000(05)80063-7 . Bibliographic metadata checked against `references.bib` (`Papadimitriou1994PPAD`); the journal text was not inspected, so internal theorem numbers are not claimed.
 Cited for the complexity class `PPAD`, canonical `EndOfLine` completeness, and containment of two-player Nash equilibrium.
+
+<a id="papadimitriouyannakakis1986"></a>
+## papadimitriouyannakakis1986
+
+Christos H. Papadimitriou and Mihalis Yannakakis.
+"A Note on Succinct Representations of Graphs."
+*Information and Control* 71(3), 181–185, 1986. https://doi.org/10.1016/S0019-9958(86)80009-2 (bibliography key `PapadimitriouYannakakis1986`).
+Bibliographic metadata only (`references.bib`, verified via DOI); the full text was not inspected locally and no internal theorem numbers are attributed here.
+Cited as background in [SuccinctGraph.lean](../CslibFrontier/Computability/Complexity/Problems/SuccinctGraph.lean) on succinct circuit representations of graphs and their complexity.
 
 <a id="papai00"></a>
 ## papai00
@@ -8882,7 +9113,7 @@ Sections 4–6 were not checked.
 
 Chris Peikert.
 *A Decade of Lattice Cryptography*.
-Foundations and Trends in Theoretical Computer Science 10(4), 283–424, 2016. https://doi.org/10.1561/0400000074 ; author PDF dated February 17, 2016 at https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf . Consulted in the February 17, 2016 author PDF: Section 4.2.1, unnumbered "Normal form" paragraph, printed p. 23, for the sample transformation from `(n + m)`-sample uniform-secret LWE to `m`-sample error-secret (normal-form) LWE by inverting the top `n × n` block, losing the singular-block probability (`NormalForm.lean` formalizes these finite probability steps on framed-integer `ProbComp` callers toward the hardness reductions in #3673, without certifying polynomial-time inversion).
+Foundations and Trends in Theoretical Computer Science 10(4), 283–424, 2016. https://doi.org/10.1561/0400000074 ; author PDF dated February 17, 2016 at https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf . Consulted in the February 17, 2016 author PDF: Section 4.2.1, unnumbered "Normal form" paragraph, printed p. 23, for the sample transformation from `(n + m)`-sample uniform-secret LWE to `m`-sample error-secret (normal-form) LWE by inverting the top `n × n` block, losing the singular-block probability ([NormalForm.lean](../CslibFrontier/Crypto/Computational/LWE/NormalForm.lean) certifies uniform strict-PPT Gauss–Jordan realization `isPPT_reduceNormalDecision` and `isPPT_reduceNormalSearch`, reuses the `1 / 4` nonsingularity lower bound from `Probability/PMF/NonsingularMatrix.lean`, and proves concrete bounds `decisionNormalForm` and `searchNormalForm` plus unregistered asymptotic steps `decisionNormalForm_of_primeDecisionLWE` and `searchNormalForm_of_primeSearchLWE`).
 
 <a id="pellegrino1970"></a>
 ## pellegrino1970
@@ -9120,6 +9351,14 @@ NIST Post-Quantum Cryptography Additional Digital Signature Schemes project, Aug
 Checked on 2026-11-13: §3.2, Theorem 1 and its proof (printed p. 13: the multiplication-matrix symmetrizer and its construction from a nonzero linear functional); §4.1, Proposition 1 (printed p. 16) and the block pull-back construction (printed p. 17); and Tables 1–3 (printed p. 22: `q = 127`, the degree-3 modulus `x³ - x - 1`, and `W = diag(J₁, J₂)`).
 Cited in [MultiplicationForm.lean](../CslibFrontier/Foundations/LinearAlgebra/MultiplicationForm.lean), [SLIField.lean](../CslibFrontier/Crypto/Primitives/QRUOV/SLIField.lean), and [BlockEmbedding.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/BlockEmbedding.lean); the current field-extension milestone proves only the division-algebra/field-extension nondegeneracy and symmetrizer construction and the exact degree-3 coefficient matrix, and does not cover Theorem 1 for arbitrary reducible quotient rings, the block pull-back, QR-UOV algorithms, distributions, rank-failure analysis, or the security theorem.
 
+<a id="rabin1979"></a>
+## rabin1979
+
+Michael O. Rabin.
+"Digitalized Signatures and Public-Key Functions as Intractable as Factorization."
+Technical Report MIT/LCS/TR-212, Massachusetts Institute of Technology, Laboratory for Computer Science, January 1979 (bibliography key `Rabin1979`). https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TR-212.pdf . Checked firsthand on 2026-12-11 UTC against `MIT-LCS-TR-212.pdf` (20 PDF pages, body printed pp. 1–16, SHA-256 `e8b37a44d25af96fbb48b3578f58fb2409e2288acedef5ca2a1e7a4603c5d044`): Section 1 Definition 1 (`E_{n,b}(x) ≡ x(x + b) mod n`, printed p. 5 / PDF p. 9), Section 2 eq. (2) (`m^{(p+1)/4} mod p` for `p ≡ 3 mod 4`, printed p. 7 / PDF p. 11), and Section 4 eq. (5) and Theorems 1–2 (equivalence of solving `y² ≡ m mod n` and factoring `n = pq`, printed pp. 11–14 / PDF pp. 15–18).
+Cited in [RabinFactoring.lean](../CslibFrontier/Crypto/Computational/RabinFactoring.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
 <a id="rabin1981"></a>
 ## rabin1981
 
@@ -9161,7 +9400,7 @@ Cited only as an alternative proof; the library does not formalize it.
 Jaikumar Radhakrishnan and Amnon Ta-Shma.
 "Bounds for Dispersers, Extractors, and Depth-Two Superconcentrators."
 *SIAM Journal on Discrete Mathematics* 13(1), 2–24, 2000 (bibliography key `RadhakrishnanTaShma2000`). https://doi.org/10.1137/s0895480197329508 . Checked firsthand on 2026-12-10 UTC against the author-hosted SIAM PDF `RT.siam00.pdf` (23 pages, printed pp. 2–24, SHA-256 `14ebb0eb038656e4e7599d48253f6dcf9ce01d87efc6a72ee3632291100179dc`): Definition 1.2 (disperser graphs, p. 3), Definition 1.3 and Proposition 1.4 (function dispersers and min-entropy `K = 2 ^ k`, pp. 3–4), Theorem 1.5(a) (disperser seed lower bound `D̄ = Ω((1 / ε) log (N / K))` for `1 / M ≤ ε ≤ 1 / 2`, p. 4; proved in §2.1 eqs. (2.1)–(2.2), p. 6, and Appendix A, pp. 15–16), Definitions 1.6–1.7 and Proposition 1.8 (extractors and extractor graphs, pp. 4–5), Theorem 1.9(a) (extractor seed lower bound `D = Ω((1 / ε²) log (N / K))` for `ε ≤ 1 / 2`, `D ≤ M / 2`, p. 5; §2.2.2, p. 8), and Theorem 1.9(b) (extractor entropy-loss lower bound `D K / M = Ω(1 / ε²)` for `D ≤ M / 4`, p. 5; §2.2.3, pp. 9–10).
-Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) for the supporting Bernoulli, KL, and binomial ratio lemmas used toward the Radhakrishnan–Ta-Shma disperser and seeded-extractor lower bounds.
+Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) and [RTBounds.lean](../CslibFrontier/Probability/Extractor/RTBounds.lean) (formalization notes and exact scope deviations for Theorems 1.5(a) and 1.9(a)–(b) are recorded in the module header, result entry [ExtractorRTBounds.lean](../CslibFrontierResults/Entries/ExtractorRTBounds.lean), and theorem docstrings).
 
 <a id="rado1946"></a>
 ## rado1946
@@ -9186,6 +9425,15 @@ Dijen K. Ray-Chaudhuri and Richard M. Wilson.
 *Osaka Journal of Mathematics* 12(3), 737–744, 1975.
 Bibliographic metadata from search summaries on 2026-11-08; the full text was not inspected in this pass.
 The manual attributes only the uniform bound `C(n, s)` for `s` allowed intersection sizes to this paper.
+
+<a id="raz2018"></a>
+## raz2018
+
+Ran Raz.
+"Fast Learning Requires Good Memory: A Time-Space Lower Bound for Parity Learning."
+*Journal of the ACM* 66(1), Article 3, 2018 (bibliography key `Raz2018`). https://doi.org/10.1145/3186563 ; preprint arXiv:1602.05161v1, https://arxiv.org/pdf/1602.05161.pdf (21 pp., SHA-256 `423b78cbfdc56708ed916c879e3edd0ba94569af4950414ed11540bdf562dd4c`).
+Checked firsthand against arXiv:1602.05161v1 on 2026-12-10 UTC: §1.4 Theorem 1 (p. 4, for any `c < 1 / 20`, there exists `α > 0` such that any parity-learning algorithm using at most `c n²` memory bits and `m ≤ 2^(α n)` samples succeeds with probability `O(2^(-α n))`) and §7 Theorem 2 (p. 19, formal branching-program affine-subspace strengthening); published JACM pagination was not inspected locally.
+Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for the fixed-constant (`c = 1 / 400`, `α = 1 / 40`) specialization of Theorem 1 (`parityLearning_memory_sample_lower_bound`, `readOnceProgram_parityLearning_lower_bound`).
 
 <a id="razborov1990"></a>
 ## razborov1990
@@ -9361,6 +9609,17 @@ Kathleen Moriarty, Burt Kaliski, Jakob Jonsson and Andreas Rusch.
 `CslibFrontier.Crypto.Primitives.Hash.MGF1` instantiates this algorithm with SHA-256 and SHA-512 as total functions of the seed and the requested length, which agree with the source up to its output-length bound and reduce the counter modulo `2^32` beyond it, and proves that a shorter mask is a prefix of every longer mask from the same seed.
 `CslibFrontierTests/Crypto/HMACMGF1.lean` evaluates both functions on both sides of the digest-length boundary against values computed outside Lean; the RFC has no MGF1 test vectors.
 The module does not claim pseudorandomness, constant-time execution, RSA functionality or validation.
+
+<a id="richardsonrosulekxu2024"></a>
+## richardsonrosulekxu2024
+
+David Richardson, Mike Rosulek, and Jiayu Xu.
+"Fuzzy PSI via Oblivious Protocol Routing."
+*Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642.
+Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover, these routers, or ideal routing-hybrid PSI protocols verbatim.
+[ObliviousRoutingPSI/DyadicCover.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) toward `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `DyadicCover` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
+[ObliviousRoutingPSI.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI.lean) builds the original ideal routing-hybrid fuzzy PSI functionality step (`idealRoutedFuzzyPSI`, `idealRoutedFuzzyPSI_correct`, `idealRoutedFuzzyPSI_receiver_private`, `idealRoutedFuzzyPSI_sender_private_of_matchPattern`) over `ObliviousRouter`.
 
 <a id="robertsonseymour1986"></a>
 ## robertsonseymour1986
@@ -9661,10 +9920,11 @@ Cited by [Scarf.lean](../CslibFrontier/GameTheory/Cooperative/Scarf.lean) for NT
 
 Grant Schoenebeck.
 *Linear Level Lasserre Lower Bounds for Certain k-CSPs*. 49th Annual IEEE Symposium on Foundations of Computer Science (FOCS 2008), 593–602. https://doi.org/10.1109/FOCS.2008.74 . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
-On the same date worker w96-sos consulted the author-hosted copy https://schoeneb.people.si.umich.edu/papers/LasserreNew.pdf (19 pages, TeX output dated 6 December 2008) for Definition 5 (rounds of Lasserre), Definition 10 (width-`w` resolution on XOR formulas), Lemma 13 (the main lemma, p. 8) and Claim 14.
+On the same date worker w96-sos consulted the author-hosted copy https://schoeneb.people.si.umich.edu/papers/LasserreNew.pdf (19 pages, TeX output dated 6 December 2008; SHA-256 `b909449375ade807c55f4992b08ea9c4c57e412605edf947b56a199226c15413`, re-checked firsthand 2026-12-10 UTC) for Definition 5 (rounds of Lasserre, p. 5), Definition 10 (width-`w` resolution on XOR formulas, p. 7), Theorem 11 (p. 7), Theorem 12 (p. 8), Lemma 13 (the main lemma, p. 8), and Claim 14 (p. 10).
 In that copy Lemma 13 grants a feasible solution at the `w/2`-th round of Lasserre.
 An independent review reported `w/4` from a different version, so the constant is version-dependent.
 The library proves the sum-of-squares form of the lemma and does not construct Lasserre vectors.
+Also cited in [ThreeXORSeparation.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/ThreeXORSeparation.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for linear-degree `±1` SOS and `0/1` `SOS.Psatz` lower bounds on 3-uniform boundary-expander 3-XOR / 3-CNF formulas separated from degree-3 `NS`/`PC` over characteristic 2.
 The typeset FOCS version was not consulted.
 
 <a id="schoening99"></a>
@@ -9688,6 +9948,16 @@ The strict fair-coin multitape machine uses `2n + k + 3` bits per sampled step, 
 For fixed `k` and `c`, it has per-branch time bounded by the same exponential factor times a polynomial in the bit length of `encCNF`, and polynomial workspace.
 Here `n` counts occurring variables and the exponential base is `4/3` at `k = 3`.
 See [SchoeningMachine.lean](../CslibFrontier/Computability/Complexity/FineGrained/SchoeningMachine.lean).
+
+<a id="scholkopfherbrichsmola2001"></a>
+## scholkopfherbrichsmola2001
+
+Bernhard Schölkopf, Ralf Herbrich, and Alex J. Smola.
+"A Generalized Representer Theorem."
+*Proceedings of the 14th Annual Conference on Computational Learning Theory (COLT 2001)*, Lecture Notes in Computer Science 2111, 416–426, Springer, 2001 (bibliography key `ScholkopfHerbrichSmola2001`).
+Author-hosted proceedings PDF https://alex.smola.org/papers/2001/SchHerSmo01.pdf (11 pp., printed LNCS 2111 pagination 416–426, SHA-256 `495c11ebc9d52cd649df9e23da256f5895f50e568b25f73ec5ccc46918d6a1ac`).
+Checked firsthand against that PDF on 2026-12-10 UTC: §2 Theorem 1 (Nonparametric Representer Theorem, pp. 419–421 / PDF pp. 4–6) shows that for strictly increasing `g` on `[0, ∞)` every minimizer of `c + g(‖f‖)` admits a finite expansion `∑_{i=1}^m α_i k(·, x_i)`, with the remark on p. 420 noting that nondecreasing `g` still guarantees existence of a minimizer of that form.
+Cited by [Representer.lean](../CslibFrontier/MachineLearning/Kernel/Representer.lean) (`exists_eq_sum_smul_feature_of_strictMonoOn`, `exists_minimizer_eq_sum_smul_feature`, for real-valued losses).
 
 <a id="schonhagestrassen1971"></a>
 ## schonhagestrassen1971
@@ -9916,6 +10186,7 @@ ISBN 978-1-107-05713-5; author-hosted open PDF https://www.cs.huji.ac.il/~shais/
 Checked firsthand against that PDF on 2026-11-13 for Section 10.2 (AdaBoost, Theorem 10.2 and its proof, pp. 135–137, including the product form `Z_{t+1}/Z_t = 2 √(ε_{t+1} (1 - ε_{t+1}))`) and Lemma 10.3 (Section 10.3), and across Chapters 1–31 and Appendices A–C on 2026-11-29 UTC for the statement-level coverage audit in [results/shalev-shwartz-ben-david-2014.md](../results/shalev-shwartz-ben-david-2014.md), verifying all 214 numbered definitions, theorems, lemmas, corollaries, claims, Assumption 24.1, and Conjecture 29.10 together with all 122 end-of-chapter exercises.
 [Boosting/AdaBoost](../CslibFrontier/MachineLearning/Boosting/AdaBoost.lean) records its differences from Theorem 10.2: early stopping at `ε_t = 0` and ties predicting `false`.
 The primary-source audit also records two source corrections (Corollary 13.11 on p. 180, whose stated parameters require the sharper `5 β / (r m)` stability factor of [LossMinimization/Smooth](../CslibFrontier/MachineLearning/LossMinimization/Smooth.lean) in place of the printed `48 β / (λ m)`, and Corollary 15.7 on p. 208, which prints `X × {0, 1}` in place of `X × {-1, +1}` for the hinge loss) and notes that Conjecture 29.10 (p. 408) was refuted by Brukhim–Carmon–Dinur–Moran–Yehudayoff (2022).
+Checked firsthand against the same PDF on 2026-12-10 UTC for §16.2 Theorem 16.1 (Representer Theorem, pp. 217–219) and kernel Gram-matrix reduction (§16.2, pp. 219–222), cited by [Basic.lean](../CslibFrontier/MachineLearning/Kernel/Basic.lean), [Representer.lean](../CslibFrontier/MachineLearning/Kernel/Representer.lean), and [Generalization.lean](../CslibFrontier/MachineLearning/Kernel/Generalization.lean).
 
 <a id="shalunov2025"></a>
 ## shalunov2025
@@ -10115,6 +10386,15 @@ Draft dated November 1, 2005.
 [Author-hosted PDF](https://sgslogic.net/t20/notes/topics-s04.pdf), inspected on 2026-11-12: §2.6, Theorem 2.6.4 and its finite-extension proof, pp. 30–31; register-machine conventions in §1.1.1 and halting-on-input-0 in §2.5.
 This is the checked exposition for `KleenePostJump`; the original Kleene–Post article and Soare locators remain unverified.
 
+<a id="singhjiakate2026"></a>
+## singhjiakate2026
+
+Satvinder Singh, Yanxue Jia, and Aniket Kate.
+"Fuzzy Private Set Intersection for Real-World Datasets."
+Cryptology ePrint Archive, Paper 2026/441, 2026 (bibliography key `SinghJiaKate2026`). https://eprint.iacr.org/2026/441.
+Bibliographic metadata and open abstract checked against the IACR Cryptology ePrint Archive record; the full PDF was not opened locally and internal theorem/page locators are not claimed.
+Motivated the original combinatorial conflict-coloring foundations and non-disjointness counterexamples in [LowDensityFPSI/ConflictColoring.lean](../CslibFrontier/Crypto/Protocols/LowDensityFPSI/ConflictColoring.lean) (closed `≤ δ` receiver matching `fuzzyInter` and sender-side greedy coloring over `ℕ`-valued `SymmDist`).
+
 <a id="sipser13"></a>
 ## sipser13
 
@@ -10248,6 +10528,14 @@ Richard P. Stanley.
 "A zonotope associated with graphical degree sequences."
 *Applied Geometry and Discrete Mathematics: The Victor Klee Festschrift*, DIMACS Series in Discrete Mathematics and Theoretical Computer Science 4, 555–570, American Mathematical Society, 1991 (bibliography key `Stanley1991`). https://doi.org/10.1090/dimacs/004/42 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="stanley1999"></a>
+## stanley1999
+
+Richard P. Stanley (with an appendix by Sergey Fomin).
+*Enumerative Combinatorics, Volume 2*.
+Cambridge Studies in Advanced Mathematics, vol. 62, Cambridge University Press, 1999 (bibliography key `Stanley1999`). https://doi.org/10.1017/cbo9780511609589 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for characteristic-zero Lagrange inversion and implicit fixed-point power series (`hasFormalSum_fixedPoint_charZero` and `hasFormalSum_implicit_root_charZero`).
 
 <a id="steane1996"></a>
 ## steane1996
@@ -10389,7 +10677,7 @@ Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Inci
 Michel Talagrand.
 "Isoperimetry, logarithmic Sobolev inequalities on the discrete cube, and Margulis' graph connectivity theorem."
 *Geometric and Functional Analysis* 3(3), 295–314, 1993 (bibliography key `Talagrand1993`). https://doi.org/10.1007/BF01895691 . Bibliographic metadata verified via Crossref on 2026-12-10; the published PDF was not inspected locally in this pass, so no internal theorem or page locators are claimed.
-Cited in [EldanGross.lean](../CslibFrontier/Foundations/BooleanAnalysis/EldanGross.lean) at paper level for Talagrand's undirected and small-variance sensitivity inequalities.
+Cited in [EldanGross.lean](../CslibFrontier/Foundations/BooleanAnalysis/EldanGross.lean) and [OneSidedSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/OneSidedSensitivity.lean) at paper level for Talagrand's undirected, small-variance, and one-sided boundary sensitivity inequalities.
 
 <a id="talagrand2010small"></a>
 ## talagrand2010small
@@ -10578,6 +10866,23 @@ The survey's numerical values are those of the shifting game, one less than clau
 The survey credits the pigeonhole result to its reference [29], J. Torán, “Lower bounds for the space used in resolution”, CSL 1999, LNCS 1683, 362–373; that paper was not inspected.
 Journal pagination was taken from the bibliographic record.
 
+<a id="toranworz2022"></a>
+## toranworz2022
+
+Jacobo Torán and Florian Wörz.
+"Number of Variables for Graph Differentiation and the Resolution of GI Formulas."
+*30th EACSL Annual Conference on Computer Science Logic (CSL 2022)*, LIPIcs vol. 216, Article 36, 36:1–36:18, Schloss Dagstuhl, 2022 (bibliography key `ToranWorz2022`). https://doi.org/10.4230/LIPIcs.CSL.2022.36 ; open-access LIPIcs PDF at https://drops.dagstuhl.de/storage/00lipics/lipics-vol216-csl2022/LIPIcs.CSL.2022.36/LIPIcs.CSL.2022.36.pdf (18 pp., SHA-256 `2ec98f94009c765437cf44e3250ed7472bff5265f7ee04376770bfd6bde52110`).
+Checked firsthand against the LIPIcs CSL 2022 PDF on 2026-12-10 UTC: Section 2.2 Definitions 8–10 (pp. 36:6–36:7, colored graph isomorphism formulas `ISO_{λ,μ}(G, H)`), Section 3 Theorem 17 and Observation 18 (pp. 36:9, 36:11, `L^k` equivalence and narrow-width resolution), Theorem 23 and Corollary 24 (pp. 36:12–36:13, `exp(Ω(k^2 / m))` and `exp(Ω(k^2 / n))` resolution size lower bounds under constant-size color classes including CFI graphs), and Section 5 Corollary 34 and Theorem 35 (p. 36:15, clause-space lower bounds).
+Cited in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean) for the color-restricted GI resolution lower bounds in [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) (see also the journal version [toranworz2023](#toranworz2023)).
+
+<a id="toranworz2023"></a>
+## toranworz2023
+
+Jacobo Torán and Florian Wörz.
+"Number of Variables for Graph Differentiation and the Resolution of Graph Isomorphism Formulas."
+*ACM Transactions on Computational Logic* 24(3), Article 23, 23:1–23:25, 2023 (bibliography key `ToranWorz2023`). https://doi.org/10.1145/3580478 . Bibliographic metadata checked via OpenAlex/Crossref on 2026-12-10 UTC; the ACM TOCL journal PDF was not inspected on disk (the conference version [toranworz2022](#toranworz2022) was inspected directly).
+Cited in [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) for the color-restricted graph isomorphism CNF encoding and pebble-game resolution width, clause-space, and exponential-size lower bounds.
+
 <a id="treiber1986"></a>
 ## treiber1986
 
@@ -10699,6 +11004,7 @@ Leslie G. Valiant.
 "Graph-Theoretic Arguments in Low-Level Complexity."
 *Mathematical Foundations of Computer Science 1977* (MFCS '77), Lecture Notes in Computer Science 53, 162–176, Springer, 1977 (bibliography key `Valiant1977`). https://doi.org/10.1007/3-540-08353-7_135 . Bibliographic data from `references.bib`; the proceedings paper was not inspected directly.
 The matrix-rigidity definition, `(n - r)^2` upper bound, finite-field random-matrix counting bound, and linear-circuit criterion attributed to it are cited through [Lokam](#lokam09) (§2.1, reference `[98]`), with no direct section or theorem locator claimed in `Valiant1977`.
+Similarly, [ValiantDepthReduction.lean](../CslibFrontier/Computability/Circuit/Boolean/ValiantDepthReduction.lean) cites `Valiant1977` for Boolean circuit depth reduction with verified locators recorded under [Jukna](#jukna2012) (Lemma 1.4 and Lemma 11.1), while the MFCS 1977 LNCS proceedings PDF itself remains unverified.
 
 <a id="valiant79"></a>
 ## valiant79
@@ -11199,7 +11505,8 @@ Bibliographic metadata verified; no complete literature proof audit is asserted.
 
 Sergey Yekhanin.
 *Locally Decodable Codes*.
-Foundations and Trends in Theoretical Computer Science 6(3), 139–255, 2012. https://doi.org/10.1561/0400000030 . Definition 6.1 and Lemma 6.2 (§6.1.1, private information retrieval from perfectly smooth codes) were checked on 2026-11-08 against the author's draft at https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/LDC_now.pdf ; the numbering of the published monograph was not checked.
+Foundations and Trends in Theoretical Computer Science 6(3), 139–255, 2012. https://doi.org/10.1561/0400000030 . Definition 6.1 and Lemma 6.2 (§6.1.1, private information retrieval from perfectly smooth codes) were checked on 2026-11-08 against the author's draft at https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/LDC_now.pdf (90 PDF pages, SHA-256 `96609f6b46a0cdf08899df2900603b61c096e7678fa282d9757979f879b7efe6`); the numbering of the published monograph was not checked.
+Checked firsthand against that same `LDC_now.pdf` draft on 2026-12-10 UTC for §5.3 ("Exponential lower bound for 2-query codes", printed pp. 63–65 / PDF pp. 67–69): Theorem 5.5 (Nayak QRAC bound, p. 64 / PDF p. 68) and Theorem 5.6 (`N ≥ 2^{Ω((1/2 - ε)^4 δ^2 k)}` for `(2, δ, ε)`-LDCs, p. 64 / PDF p. 68), cited by [TwoQueryExponential.lean](../CslibFrontier/Computability/LocallyDecodable/TwoQueryExponential.lean).
 
 <a id="younger67"></a>
 ## younger67
@@ -11305,8 +11612,10 @@ The incremental parsing rule (each phrase is the shortest new prefix) is attribu
 Mingxun Zhou, Andrew Park, Wenting Zheng and Elaine Shi.
 "Piano: Extremely Simple, Single-Server PIR with Sublinear Server Computation."
 *2024 IEEE Symposium on Security and Privacy (SP)*, 4296–4314, 2024. https://doi.org/10.1109/SP54263.2024.00055 ; full version (author order Mingxun Zhou, Andrew Park, Elaine Shi and Wenting Zheng): Cryptology ePrint Archive, Paper 2023/452, https://eprint.iacr.org/2023/452.pdf . Checked against the full ePrint version on 2026-11-12: Section 2 and Section 3.1–3.2 (Figure 1 on p. 6, Definition 3.1 on pp. 7–8, Theorems 3.2–3.4 on pp. 8–9), Appendix A (pp. 20–21, Figure 3 compacted query offsets and `√n`-parity server replies), and Appendix C.1–C.2 (pp. 24–26, Theorem C.1 and Lemma C.2).
+Outside-fleet [agent source check](https://github.com/cslib-community/cslib-frontier/pull/10929#pullrequestreview-6211186466) on 2026-12-06 against the 12 November 2023 revision of ePrint 2023/452: §3.2 (pp. 8–9) and Appendix C (pp. 24–27, including Lemma C.2 on pp. 24–26 and Theorem C.3 on pp. 26–27).
 The library packages the Figure 1 `HintTable` client as a single ideal-random-set `Preprocessing.Scheme` (`pianoIdealScheme`, with replacement and backup entries sharing one per-chunk counter `used` that advances on every query while `used x.1 < M₂`, and a fresh uniform dummy query once `used x.1 ≥ M₂`), proving both availability-conditioned deterministic correctness (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` under `CanAnswerSeq`) and exact adaptive multi-query perfect privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) on that same scheme, together with the exact bit-alphabet online communication counts.
-The Theorem 3.3 probabilistic failure-rate bound over `M₁` and `M₂`, the computational PRF privacy reduction of Theorems 3.2 and C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain open ([#6041](https://github.com/cslib-community/cslib-frontier/issues/6041)).
+In `CslibFrontier/Crypto/Protocols/PIR/Preprocessing/PianoFailure.lean`, the library further proves fixed-list marginal primary-table uniformity (`eval_primarySets_runOnlineSteps_pianoIdealScheme`), single-step and deterministic chunk-capped failure bounds (`toOuterMeasure_noHint_uniform_toReal`, `toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le`, `toOuterMeasure_runQueries_pianoIdealScheme_ne_le`), and the ideal-random-set with-replacement joint `(M₁, M₂)` failure-rate bound over `Q` independent uniform queries (`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le`, `toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`).
+The adaptive primary-table uniformity conditional on seen server messages (Lemma C.2), the distinct without-replacement query analysis after a random-permutation hybrid (Theorem C.3), PRF/PRP-instantiated Theorem 3.3, the computational PRF privacy reduction of Theorems 3.2 and C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain open ([#6041](https://github.com/cslib-community/cslib-frontier/issues/6041)).
 
 <a id="zre15"></a>
 ## zre15

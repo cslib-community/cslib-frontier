@@ -13191,7 +13191,7 @@ register_result "mironov-randomized-response-rdp" where
   sources := [
     { paper := Mironov2017,
       theorem := "Proposition 5 (finite orders 1 < α)",
-      locator := "arXiv:1702.07476v3, §VI-A (Proposition 5)" }
+      locator := "arXiv:1702.07476v3, §VI-A Proposition 5 (p. 7) and Table II (p. 8)" }
   ]
   theorems := [
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw,
@@ -13202,7 +13202,12 @@ register_result "mironov-randomized-response-rdp" where
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse,
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against arXiv:1702.07476v3 (https://arxiv.org/pdf/1702.07476v3, SHA-256 \
+    0d8cd53f, §VI-A Proposition 5 p. 7 and Table II p. 8). Opened randomizedResponseLaw, \
+    randomizedResponse, randomizedResponseSurvey, RenyiDifferentiallyPrivate, and renyiDiv; \
+    all finite-order 1 < α bounds and tightness match Proposition 5."
   scope := "For any truthful probability p ∈ (0, 1) (given as p : unitInterval with 0 < p < 1) \
     and every finite order 1 < α, binary randomized response randomizedResponseLaw p : Bool → \
     PMF Bool (which outputs truth with probability p and !truth with probability 1 - p) satisfies \

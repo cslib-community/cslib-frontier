@@ -94,6 +94,9 @@ identically with `blockwiseSimulator`.
 
 ## References
 
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 6.1,
+  Attack Game 6.1 and Definition 6.2, pp. 218–219; Section 6.14, Exercise 6.7, p. 248
+  (fresh-message MAC EUF-CMA without verification queries).
 * [J. Katz and Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Construction
   4.7 and Theorem 4.8 (locator not verified).
 -/
@@ -1415,9 +1418,12 @@ theorem succProbability_blockwiseGame_le (F : BlockwiseMACForger) (tagBound : �
 /-! ### Uniform asymptotic security and separations -/
 
 variable (E) in
-/-- Existential unforgeability of the blockwise variable-length MAC with block encoder `E` under
-adaptive chosen-message attack ([KatzLindell2020], Construction 4.7 and Theorem 4.8, locator not
-verified) against uniform strict oracle-PPT word-oracle forgers (`BlockwiseMACForger`). -/
+/-- Fresh-message existential unforgeability of the blockwise variable-length MAC with block
+encoder `E` under adaptive chosen-message attack ([BonehShoup2023], Section 6.1, Attack Game 6.1
+and Definition 6.2, pp. 218–219; fresh-message variant of Section 6.14, Exercise 6.7, p. 248)
+against uniform strict oracle-PPT word-oracle forgers (`BlockwiseMACForger`). Unlike
+`MACScheme.EUFCMA`, out-of-domain signing queries sample a fresh identifier `r` and return `(r, [])`
+without invoking `M.sign`, while `blockwiseVerify` rejects all out-of-domain messages. -/
 @[expose] def BlockwiseEUFCMA : Prop :=
   Game.Indistinguishable
     (fun (F : BlockwiseMACForger) n => ProbComp.eval (M.blockwiseGame E F.toAdversary n))
