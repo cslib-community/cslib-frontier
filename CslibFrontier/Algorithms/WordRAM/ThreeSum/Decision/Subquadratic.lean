@@ -7,10 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Callee
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Execute
 /-!
 # Actual native ordinary 3SUM execution with a strict-subquadratic charge
