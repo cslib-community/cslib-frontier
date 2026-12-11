@@ -17,8 +17,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 This module defines the `k`-fold parallel AND repetition `Cslib.Quantum.parallelRepeatVerifier`
 of a fixed finite-dimensional 3-message quantum interactive verifier `V`, together with the
 corresponding `k`-fold tensor-product prover `Cslib.Quantum.parallelRepeatProver`, and proves
-exact product completeness (`P.acceptProb ^ k`) as well as operator monotonicity of
-`Matrix.kroneckerPow` on positive semidefinite matrices.
+exact product completeness (`P.acceptProb ^ k`).
 
 This is a single-instance finite-dimensional step toward uniform `QIP(3, 1, b) ⊆ QIP(3, 1, b ^ k)`
 (#12378); it does not formalize uniform circuit-family complexity classes.
@@ -30,8 +29,6 @@ This is a single-instance finite-dimensional step toward uniform `QIP(3, 1, b) �
 
 ## Main results
 
-* `Cslib.Quantum.kroneckerPow_sub_posSemidef`: operator monotonicity `A ≼ B → A^{⊗ k} ≼ B^{⊗ k}`
-  for positive semidefinite matrices.
 * `Cslib.Quantum.acceptProb_parallelRepeatProver`: exact product acceptance probability
   `P.acceptProb ^ k` for `parallelRepeatProver P k`.
 * `Cslib.Quantum.qip3_parallel_completeness`, `Cslib.Quantum.qip3_parallel_perfect_completeness`:
@@ -42,10 +39,9 @@ This is a single-instance finite-dimensional step toward uniform `QIP(3, 1, b) �
 
 We reuse the flat `k`-fold Kronecker power `Matrix.kroneckerPow` from
 `CslibFrontier/Foundations/LinearAlgebra/Matrix/KroneckerRank.lean` indexed by `Fin k → ι`.
-Operator monotonicity `kroneckerPow_sub_posSemidef` is proved directly by induction on `k` via the
-splitting `(B - A) ⊗ B^{⊗ k} + A ⊗ (B^{⊗ k} - A^{⊗ k})`. The `@[simp]` interface lemmas
-`parallelRepeatVerifier_v0`, `parallelRepeatVerifier_m0`, `mem_parallelRepeatVerifier_acc`, and
-`parallelRepeatVerifier_step` allow downstream modules (`QIP.Amplification.Soundness`) to reason
+The `@[simp]` interface lemmas `parallelRepeatVerifier_v0`, `parallelRepeatVerifier_m0`, and
+`mem_parallelRepeatVerifier_acc`, together with the explicit rewrite lemma
+`parallelRepeatVerifier_step`, allow downstream modules (`QIP.Amplification.Soundness`) to reason
 about `parallelRepeatVerifier` without exposing its body.
 
 ## References
@@ -67,30 +63,6 @@ section KroneckerPow
 
 variable {ι : Type*}
 
-/-- Conjugate transpose commutes with `Matrix.kroneckerPow`. -/
-@[simp]
-theorem kroneckerPow_conjTranspose (A : Matrix ι ι ℂ) (k : ℕ) :
-    (kroneckerPow A k)ᴴ = kroneckerPow Aᴴ k := by
-  ext x y
-  simp only [conjTranspose_apply, kroneckerPow_apply, star_prod]
-
-/-- Scalar multiplication pulls out of `Matrix.kroneckerPow` as the `k`-th power. -/
-theorem kroneckerPow_smul (c : ℂ) (A : Matrix ι ι ℂ) (k : ℕ) :
-    kroneckerPow (c • A) k = c ^ k • kroneckerPow A k := by
-  ext x y
-  simp only [kroneckerPow_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-
-/-- Pointwise coordinate equality indicators multiply to the function equality indicator. -/
-protected theorem prod_ite_eq [DecidableEq ι] (k : ℕ) (x y : Fin k → ι) :
-    (∏ i : Fin k, if x i = y i then (1 : ℂ) else 0) = if x = y then 1 else 0 := by
-  by_cases h : x = y
-  · subst h
-    simp
-  · rw [ite_eq_right h]
-    obtain ⟨i, hi⟩ := Function.ne_iff.mp h
-    exact Finset.prod_eq_zero (mem_univ i) (by simp [hi])
-
 private theorem kroneckerPow_mem_unitaryGroup [Fintype ι] [DecidableEq ι]
     {U : Matrix ι ι ℂ} (hU : U ∈ unitaryGroup ι ℂ) (k : ℕ) :
     kroneckerPow U k ∈ unitaryGroup (Fin k → ι) ℂ := by
@@ -103,41 +75,6 @@ private theorem kroneckerPow_mem_unitaryGroup [Fintype ι] [DecidableEq ι]
 private def kronPowUnitary [Fintype ι] [DecidableEq ι]
     (U : unitaryGroup ι ℂ) (k : ℕ) : unitaryGroup (Fin k → ι) ℂ :=
   ⟨kroneckerPow (U : Matrix ι ι ℂ) k, kroneckerPow_mem_unitaryGroup U.property k⟩
-
-/-- Positive semidefiniteness is preserved by `Matrix.kroneckerPow`. -/
-private theorem kroneckerPow_posSemidef {A : Matrix ι ι ℂ} (hA : A.PosSemidef) (k : ℕ) :
-    (kroneckerPow A k).PosSemidef := by
-  classical
-  induction k with
-  | zero =>
-    rw [kroneckerPow_zero]
-    exact PosSemidef.one
-  | succ k ih =>
-    rw [kroneckerPow_succ_eq_submatrix]
-    exact (hA.kronecker ih).submatrix _
-
-/-- Operator monotonicity of `k`-fold Kronecker power on positive semidefinite matrices:
-if `0 ≤ A` and `0 ≤ B - A`, then `0 ≤ B^{⊗ k} - A^{⊗ k}`. -/
-theorem kroneckerPow_sub_posSemidef {A B : Matrix ι ι ℂ}
-    (hA : A.PosSemidef) (hBA : (B - A).PosSemidef) (k : ℕ) :
-    (kroneckerPow B k - kroneckerPow A k).PosSemidef := by
-  classical
-  have hB : B.PosSemidef := by
-    simpa only [add_sub_cancel] using hA.add hBA
-  induction k with
-  | zero =>
-    simp [PosSemidef.zero]
-  | succ k ih =>
-    have hstep :
-        kroneckerPow B (k + 1) - kroneckerPow A (k + 1) =
-          ((B - A) ⊗ₖ kroneckerPow B k + A ⊗ₖ (kroneckerPow B k - kroneckerPow A k)).submatrix
-            (Fin.consEquiv fun _ => ι).symm (Fin.consEquiv fun _ => ι).symm := by
-      ext x y
-      simp only [Matrix.sub_apply, Matrix.add_apply, submatrix_apply, kroneckerMap_apply,
-        kroneckerPow_apply, Fin.prod_univ_succ, Fin.consEquiv_symm_apply, Fin.tail]
-      ring
-    rw [hstep]
-    exact ((hBA.kronecker (kroneckerPow_posSemidef hB k)).add (hA.kronecker ih)).submatrix _
 
 /-- `k`-fold tensor product of a state vector `ψ : EuclideanSpace ℂ ι`. -/
 private noncomputable def tensorPowVec (k : ℕ) (ψ : EuclideanSpace ℂ ι) :
@@ -299,7 +236,8 @@ private theorem parallelRepeatProver_finalState_apply {V : QIPVerifier 3 VReg MR
     simp only [UnitaryProver.initVec, hodd, ↓reduceIte, reindexVec_apply, prodState_apply,
       parallelRepeatProver, parallelRepeatVerifier, tensorPowVec_apply, Equiv.symm_symm,
       Equiv.prodAssoc_apply, Equiv.arrowProdEquivProdArrow_symm_apply, ket_apply]
-    rw [← Quantum.prod_ite_eq k v' (fun _ => V.v0), ← Finset.prod_mul_distrib]
+    rw [Finset.prod_mul_distrib, Finset.prod_boole]
+    simp only [Finset.mem_univ, forall_const, funext_iff]
   -- Propagate factorization through verifier step 0, prover turn 0, and verifier step 1.
   have hstep0 (v' : Fin k → VReg) (m' : Fin k → MReg) (p' : Fin k → PReg) :
       ((parallelRepeatProver P k).stateAfter 0 (by decide)).ofLp ((v', m'), p') =

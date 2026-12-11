@@ -11,8 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.ParallelRepeat
 import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.DualCertificate
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -41,7 +44,7 @@ This is a single-instance finite-dimensional step toward uniform `QIP(3, 1, b) �
 Given a single-copy `QIP3DualCertificate V` with matrices `(Z₁, Z₂)` and scalars `(μ₁, μ₂)`,
 weak duality for `parallelRepeatVerifier V k` lifts the adjoint channel bounds
 `M₁(Z₁) ≼ μ₁ I` and `M₂(Z₂) ≼ μ₂ I` to `k`-fold Kronecker powers via
-`kroneckerPow_sub_posSemidef`. Applying Cauchy–Schwarz to the verifier-register operators
+`Matrix.PosSemidef.kroneckerPow_sub`. Applying Cauchy–Schwarz to the verifier-register operators
 `(Z₂^{-1/2})^{⊗ k}` and `(Z₂^{1/2})^{⊗ k}` yields `P.acceptProb ≤ (μ₁ * μ₂) ^ k` for every
 entangled prover `P`, and taking `λ ↓ √s` recovers `s ^ k`.
 
@@ -63,53 +66,6 @@ open scoped Kronecker InnerProductSpace ComplexOrder MatrixOrder
 section SoundnessHelpers
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-private theorem continuousOn_spectrum_matrix (A : Matrix ι ι ℂ) (f : ℝ → ℝ) :
-    ContinuousOn f (spectrum ℝ A) := by
-  rw [continuousOn_iff_continuous_domRestrict]
-  fun_prop
-
-/-- Spectral inverse square root `cfc (fun x => (√x)⁻¹) A`. -/
-private noncomputable def posDefInvSqrt (A : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
-  cfc (fun x : ℝ => (Real.sqrt x)⁻¹) A
-
-private theorem posDefInvSqrt_isHermitian {A : Matrix ι ι ℂ} (hA : A.PosDef) :
-    (posDefInvSqrt A).IsHermitian := by
-  unfold posDefInvSqrt
-  exact (hA.isHermitian.posDef_cfc_iff (f := fun x : ℝ => (Real.sqrt x)⁻¹).mpr fun i =>
-    inv_pos.mpr (Real.sqrt_pos.mpr (hA.eigenvalues_pos i))).isHermitian
-
-private theorem posDefInvSqrt_mul_self {A : Matrix ι ι ℂ} (hA : A.PosDef) :
-    posDefInvSqrt A * posDefInvSqrt A = A⁻¹ := by
-  have hinv : A⁻¹ = cfc (fun x : ℝ => x⁻¹) A := by
-    have h := hA.isHermitian.inv_cfc (f := id) fun i => (hA.eigenvalues_pos i).ne'
-    rwa [cfc_id ℝ A] at h
-  rw [hinv, posDefInvSqrt,
-    ← cfc_mul (R := ℝ) (fun x : ℝ => (Real.sqrt x)⁻¹) (fun x : ℝ => (Real.sqrt x)⁻¹) A
-      (continuousOn_spectrum_matrix A _) (continuousOn_spectrum_matrix A _)]
-  refine cfc_congr fun x hx => ?_
-  obtain ⟨i, rfl⟩ := hA.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
-  rw [← mul_inv, Real.mul_self_sqrt (hA.eigenvalues_pos i).le]
-
-private theorem cfc_sqrt_mul_posDefInvSqrt {A : Matrix ι ι ℂ} (hA : A.PosDef) :
-    CFC.sqrt A * posDefInvSqrt A = 1 := by
-  have hsqrt : CFC.sqrt A = cfc Real.sqrt A := by
-    apply CFC.sqrt_unique
-    · rw [← cfc_mul (R := ℝ) Real.sqrt Real.sqrt A
-        (continuousOn_spectrum_matrix A _) (continuousOn_spectrum_matrix A _)]
-      refine (cfc_congr fun x hx => ?_).trans (cfc_id ℝ A)
-      obtain ⟨i, rfl⟩ := hA.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
-      exact Real.mul_self_sqrt (hA.eigenvalues_pos i).le
-    · exact Matrix.nonneg_iff_posSemidef.mpr
-        (hA.isHermitian.posDef_cfc_iff.mpr fun i =>
-          Real.sqrt_pos.mpr (hA.eigenvalues_pos i)).posSemidef
-  rw [hsqrt, posDefInvSqrt,
-    ← cfc_mul (R := ℝ) Real.sqrt (fun x : ℝ => (Real.sqrt x)⁻¹) A
-      (continuousOn_spectrum_matrix A _) (continuousOn_spectrum_matrix A _)]
-  refine (cfc_congr fun x hx => ?_).trans
-    (cfc_const_one ℝ A (ha := hA.isHermitian.isSelfAdjoint))
-  obtain ⟨i, rfl⟩ := hA.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
-  exact mul_inv_cancel₀ (Real.sqrt_pos.mpr (hA.eigenvalues_pos i)).ne'
 
 omit [DecidableEq ι] in
 /-- Scaling a Hermitian quadratic form bound from unit vectors to arbitrary nonzero vectors. -/
@@ -135,7 +91,9 @@ private theorem re_quad_le_of_unit_bound (M : Matrix ι ι ℂ) {μ : ℝ} {y : 
   have hyy : (star y ⬝ᵥ y).re = ‖v‖ ^ 2 := by
     rw [EuclideanSpace.norm_sq_eq]
     simp only [dotProduct, Pi.star_apply, Complex.re_sum, v]
-    exact sum_congr rfl fun p _ => re_star_mul_self (y p)
+    exact sum_congr rfl fun p _ => by
+      rw [Complex.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq,
+        Complex.ofReal_re]
   rw [hscale, hyy]
   nlinarith [sq_nonneg ‖v‖]
 
@@ -145,12 +103,6 @@ private theorem isHermitian_realSmul_one_sub (μ : ℝ) {A : Matrix ι ι ℂ} (
   rw [IsHermitian, conjTranspose_sub, conjTranspose_smul, conjTranspose_one, Complex.star_def,
     Complex.conj_ofReal, hA.eq]
 
-omit [DecidableEq ι] in
-private theorem trace_mul_pureState (M : Matrix ι ι ℂ) (u : EuclideanSpace ℂ ι) :
-    (M * pureState u).trace = star u.ofLp ⬝ᵥ (M *ᵥ u.ofLp) := by
-  sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, pureState_apply, dotProduct,
-    Matrix.mulVec, Pi.star_apply]
-
 private theorem re_trace_kroneckerPow_le_of_le_smul_one {A : Matrix ι ι ℂ} {μ : ℝ} (k : ℕ)
     (hA : A.PosSemidef) (hAle : ((μ : ℂ) • (1 : Matrix ι ι ℂ) - A).PosSemidef)
     {ρk : Matrix (Fin k → ι) (Fin k → ι) ℂ} (hρk : IsDensityMatrix ρk) :
@@ -158,18 +110,15 @@ private theorem re_trace_kroneckerPow_le_of_le_smul_one {A : Matrix ι ι ℂ} {
   have hAk_le :
       (((μ ^ k : ℝ) : ℂ) • (1 : Matrix (Fin k → ι) (Fin k → ι) ℂ) -
         kroneckerPow A k).PosSemidef := by
-    have hpow := kroneckerPow_sub_posSemidef hA hAle k
+    have hpow := hA.kroneckerPow_sub hAle k
     rwa [kroneckerPow_smul, kroneckerPow_one_matrix, ← Complex.ofReal_pow] at hpow
-  have hnonneg := re_trace_mul_nonneg hAk_le hρk.posSemidef
+  have hnonneg :
+      0 ≤ ((((μ ^ k : ℝ) : ℂ) • (1 : Matrix (Fin k → ι) (Fin k → ι) ℂ) -
+        kroneckerPow A k) * ρk).trace.re :=
+    hAk_le.re_trace_mul_nonneg hρk.posSemidef
   rw [Matrix.sub_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.trace_sub, Matrix.trace_smul,
     smul_eq_mul, hρk.trace_eq_one, mul_one, Complex.sub_re, Complex.ofReal_re] at hnonneg
   linarith
-
-private theorem trace_submatrix_equiv {α β : Type*} [Fintype α] [Fintype β]
-    (e : α ≃ β) (M : Matrix β β ℂ) :
-    (M.submatrix e e).trace = M.trace := by
-  simp only [Matrix.trace, Matrix.diag_apply, submatrix_apply]
-  exact e.sum_comp fun x => M x x
 
 private theorem projSubset_kron_one_mulVec_apply {κ : Type*} [Fintype κ] [DecidableEq κ]
     (S : Finset ι) (x : ι × κ → ℂ) (p : ι × κ) :
@@ -251,11 +200,13 @@ private theorem kroneckerPow_qip3Channel1Adjoint (V : QIPVerifier 3 VReg MReg)
     kroneckerPow (qip3Channel1Adjoint V Z₁) k =
       qip3Channel1Adjoint (parallelRepeatVerifier V k) (kroneckerPow Z₁ k) := by
   ext m₁ m₂
-  simp only [kroneckerPow_apply, qip3Channel1Adjoint, Matrix.submatrix_apply, Matrix.mul_apply,
-    conjTranspose_apply, kroneckerMap_apply, Matrix.one_apply, parallelRepeatVerifier_v0,
-    parallelRepeatVerifier_step, Equiv.arrowProdEquivProdArrow_symm_apply]
   symm
-  simp_rw [← Quantum.prod_ite_eq k, star_prod, ← Finset.prod_mul_distrib]
+  unfold qip3Channel1Adjoint
+  rw [← kroneckerPow_one_matrix (m := MReg) (R := ℂ) k]
+  simp only [kroneckerPow_apply, Matrix.submatrix_apply, Matrix.mul_apply, conjTranspose_apply,
+    kroneckerMap_apply, Matrix.one_apply, parallelRepeatVerifier_v0, parallelRepeatVerifier_step,
+    Equiv.arrowProdEquivProdArrow_symm_apply]
+  simp_rw [star_prod, ← Finset.prod_mul_distrib]
   have hinner (x : (Fin k → VReg) × (Fin k → MReg)) :
       (∑ y : (Fin k → VReg) × (Fin k → MReg),
         ∏ i : Fin k,
@@ -290,7 +241,7 @@ private theorem channel1_kroneckerPow_bound (V : QIPVerifier 3 VReg MReg)
       (fun m => (V.v0, m))
   -- Establish single-copy operator domination `A₁ ≼ μ₁ I`.
   have hA₁_le : ((μ₁ : ℂ) • (1 : Matrix MReg MReg ℂ) - A₁).PosSemidef := by
-    refine posSemidef_of_re_dotProduct_nonneg
+    refine Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg
       (isHermitian_realSmul_one_sub μ₁ hA₁_psd.isHermitian) fun x => ?_
     by_cases hx : x = 0
     · subst hx
@@ -311,8 +262,8 @@ private theorem channel1_kroneckerPow_bound (V : QIPVerifier 3 VReg MReg)
                 trace_mul_pureState_ket_kronecker _ V.v0 (pureState u)
             _ = star u.ofLp ⬝ᵥ (A₁ *ᵥ u.ofLp) := trace_mul_pureState A₁ u
         rwa [← htr_eq]
-      rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct_sub,
-        dotProduct_smul, smul_eq_mul, Complex.sub_re, Complex.re_ofReal_mul]
+      rw [RCLike.re_to_complex, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
+        dotProduct_sub, dotProduct_smul, smul_eq_mul, Complex.sub_re, Complex.re_ofReal_mul]
       linarith
   -- Lift `A₁ ≼ μ₁ I` to `A₁^{⊗ k} ≼ μ₁^k I` and pair against `σk`.
   have htr_k :
@@ -378,10 +329,10 @@ private theorem kroneckerPow_kron_one_submatrix (Z₂ : Matrix VReg VReg ℂ) (k
         (Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => VReg) (fun _ => MReg))
         (Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => VReg) (fun _ => MReg)) =
       kroneckerPow (Z₂ ⊗ₖ (1 : Matrix MReg MReg ℂ)) k := by
+  rw [← kroneckerPow_one_matrix (m := MReg) (R := ℂ) k]
   ext x y
-  simp only [submatrix_apply, kroneckerMap_apply, Matrix.one_apply, kroneckerPow_apply,
-    Equiv.arrowProdEquivProdArrow_apply]
-  rw [← Quantum.prod_ite_eq k (fun i => (x i).snd) (fun i => (y i).snd), ← Finset.prod_mul_distrib]
+  simp only [submatrix_apply, kroneckerMap_apply, kroneckerPow_apply,
+    Equiv.arrowProdEquivProdArrow_apply, Finset.prod_mul_distrib]
 
 /-- Single-copy operator upper bound for the adjoint of `qip3Channel2` restricted to `V.acc`. -/
 private theorem channel2_op_le_scalar (V : QIPVerifier 3 VReg MReg)
@@ -403,14 +354,14 @@ private theorem channel2_op_le_scalar (V : QIPVerifier 3 VReg MReg)
     rw [hB₂_eq]
     exact ((hZ₂.kronecker Matrix.PosSemidef.one).mul_mul_conjTranspose_same U1
       ).mul_mul_conjTranspose_same Pacc
-  refine ⟨hB₂_psd, posSemidef_of_re_dotProduct_nonneg
+  refine ⟨hB₂_psd, Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg
     (isHermitian_realSmul_one_sub μ₂ hB₂_psd.isHermitian) fun x => ?_⟩
   -- Project `x` onto `V.acc × MReg` and reduce to unit vectors in the image of `Pacc`.
   let y : VReg × MReg → ℂ := Pacc *ᵥ x
   have hxy : star x ⬝ᵥ (B₂ *ᵥ x) = star y ⬝ᵥ ((U1 * (Z₂ ⊗ₖ 1) * U1ᴴ) *ᵥ y) := by
     dsimp only [B₂, qip3Channel2Adjoint, Pacc, U1, y]
-    rw [Matrix.mul_assoc (qip3AccProj V), ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
-    exact (hermitian_star_mulVec_dotProduct hPacc_herm x _).symm
+    rw [Matrix.mul_assoc (qip3AccProj V), ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec,
+      Matrix.star_mulVec, dotProduct_mulVec, hPacc_herm.eq]
   have hynorm_le : (star y ⬝ᵥ y).re ≤ (star x ⬝ᵥ x).re := by
     simp only [dotProduct, Pi.star_apply, Complex.re_sum, y, Pacc, qip3AccProj,
       projSubset_kron_one_mulVec_apply]
@@ -418,12 +369,15 @@ private theorem channel2_op_le_scalar (V : QIPVerifier 3 VReg MReg)
     split_ifs
     · exact le_rfl
     · simp only [star_zero, zero_mul, Complex.zero_re]
-      rw [re_star_mul_self]
+      rw [Complex.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq,
+        Complex.ofReal_re]
       exact sq_nonneg _
   have hre_bound : (star x ⬝ᵥ (B₂ *ᵥ x)).re ≤ μ₂ * (star x ⬝ᵥ x).re := by
     by_cases hy0 : y = 0
     · rw [hxy, hy0, Matrix.mulVec_zero, dotProduct_zero, Complex.zero_re]
-      exact mul_nonneg hμ₂ (re_dotProduct_self_nonneg x)
+      exact mul_nonneg hμ₂ (by
+        simpa only [Matrix.one_mulVec, RCLike.re_to_complex] using
+          Matrix.PosSemidef.one.re_dotProduct_nonneg x)
     · have hle := re_quad_le_of_unit_bound (U1 * (Z₂ ⊗ₖ 1) * U1ᴴ) hy0
           fun u hu_norm ⟨c, _, hc⟩ => by
         have hPy : Pacc *ᵥ y = y := by
@@ -451,8 +405,8 @@ private theorem channel2_op_le_scalar (V : QIPVerifier 3 VReg MReg)
         rwa [← htr_eq]
       rw [hxy]
       exact hle.trans (mul_le_mul_of_nonneg_left hynorm_le hμ₂)
-  rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct_sub,
-    dotProduct_smul, smul_eq_mul, Complex.sub_re, Complex.re_ofReal_mul]
+  rw [RCLike.re_to_complex, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
+    dotProduct_sub, dotProduct_smul, smul_eq_mul, Complex.sub_re, Complex.re_ofReal_mul]
   linarith
 
 /-- Operator bound `Tr(Z₂ Φ₂(τ)) ≤ μ₂` lifts to `k`-fold tensor power
@@ -470,9 +424,7 @@ private theorem channel2_kroneckerPow_bound (V : QIPVerifier 3 VReg MReg)
   -- Reindex `τk` along `arrowProdEquivProdArrow` so the channel factors as a Kronecker power.
   let e := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => VReg) (fun _ => MReg)
   let τk' : Matrix (Fin k → VReg × MReg) (Fin k → VReg × MReg) ℂ := τk.submatrix e e
-  have hτk'_dm : IsDensityMatrix τk' :=
-    ⟨hτk.isDensityMatrix.posSemidef.submatrix e, by
-      rw [trace_submatrix_equiv e τk, hτk.isDensityMatrix.trace_eq_one]⟩
+  have hτk'_dm : IsDensityMatrix τk' := hτk.isDensityMatrix.submatrix_equiv e
   have htr_k :
       (kroneckerPow Z₂ k * qip3Channel2 (parallelRepeatVerifier V k) τk).trace =
         (kroneckerPow B₂ k * τk').trace := by
@@ -499,7 +451,9 @@ private theorem channel2_kroneckerPow_bound (V : QIPVerifier 3 VReg MReg)
       dsimp only [B₂, qip3Channel2Adjoint, Pacc, U1]
       rw [kroneckerPow_mul, kroneckerPow_mul, kroneckerPow_mul, kroneckerPow_mul,
         kroneckerPow_conjTranspose]
-    rw [← trace_submatrix_equiv e, ← submatrix_mul_equiv (e₂ := e),
+    have htr_sub (M : Matrix ((Fin k → VReg) × (Fin k → MReg)) _ ℂ) :
+        (M.submatrix e e).trace = M.trace := e.sum_comp fun x => M x x
+    rw [← htr_sub, ← submatrix_mul_equiv (e₂ := e),
       ← submatrix_mul_equiv (e₂ := e), ← submatrix_mul_equiv (e₂ := e), hZ2k_sub, hH, hUk_sub]
     change (kroneckerPow (Z₂ ⊗ₖ (1 : Matrix MReg MReg ℂ)) k *
       ((kroneckerPow U1 k)ᴴ * τk' * kroneckerPow U1 k)).trace = _
@@ -699,15 +653,20 @@ private theorem acceptProb_le_of_dual_witness (V : QIPVerifier 3 VReg MReg) {k d
       rw [Complex.mul_conj, Complex.normSq_eq_norm_sq]
     · simp [hv]
   -- Insert canceling dual operators `Aop = (Z₂^{-1/2})^{⊗ k}` and `Bop = (Z₂^{1/2})^{⊗ k}`.
-  let Aop : Matrix (Fin k → VReg) (Fin k → VReg) ℂ := kroneckerPow (posDefInvSqrt w.Z₂) k
+  have hsqrt_pd : (CFC.sqrt w.Z₂).PosDef := by
+    rw [CFC.sqrt_eq_real_sqrt w.Z₂ w.posDef₂.posSemidef.nonneg,
+      cfcₙ_eq_cfc (hf0 := Real.sqrt_zero)]
+    exact w.posDef₂.isHermitian.posDef_cfc_iff.mpr fun i =>
+      Real.sqrt_pos.mpr (w.posDef₂.eigenvalues_pos i)
+  let Aop : Matrix (Fin k → VReg) (Fin k → VReg) ℂ := kroneckerPow (CFC.sqrt w.Z₂)⁻¹ k
   let Bop : Matrix (Fin k → VReg) (Fin k → VReg) ℂ := kroneckerPow (CFC.sqrt w.Z₂) k
   have hinner_lift :
       ⟪liftVOp Bop φ₂_joint, liftVOp Aop φ₁_afterP⟫_ℂ = ⟪φ₂_joint, φ₁_afterP⟫_ℂ := by
     have hBA : Bopᴴ * Aop = 1 := by
       dsimp only [Aop, Bop]
-      rw [kroneckerPow_conjTranspose,
-        (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg w.Z₂)).isHermitian.eq,
-        ← kroneckerPow_mul, cfc_sqrt_mul_posDefInvSqrt w.posDef₂, kroneckerPow_one_matrix]
+      rw [kroneckerPow_conjTranspose, hsqrt_pd.isHermitian.eq, ← kroneckerPow_mul,
+        Matrix.mul_nonsing_inv _ ((Matrix.isUnit_iff_isUnit_det _).mp hsqrt_pd.isUnit),
+        kroneckerPow_one_matrix]
     rw [inner_liftVOp, hBA]
     sum_ring [PiLp.inner_apply, RCLike.inner_apply, Fintype.sum_prod_type, Matrix.one_apply,
       ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ite_true, Complex.star_def]
@@ -715,21 +674,22 @@ private theorem acceptProb_le_of_dual_witness (V : QIPVerifier 3 VReg MReg) {k d
   have hbound1 : ‖liftVOp Aop φ₁_afterP‖ ^ 2 ≤ w.μ₁ ^ k := by
     have hAA : Aopᴴ * Aop = kroneckerPow w.Z₂⁻¹ k := by
       dsimp only [Aop]
-      rw [kroneckerPow_conjTranspose, (posDefInvSqrt_isHermitian w.posDef₂).eq,
-        ← kroneckerPow_mul, posDefInvSqrt_mul_self w.posDef₂]
+      rw [kroneckerPow_conjTranspose, hsqrt_pd.inv.isHermitian.eq, ← kroneckerPow_mul,
+        ← Matrix.mul_inv_rev, CFC.sqrt_mul_sqrt_self w.Z₂ w.posDef₂.posSemidef.nonneg]
     rw [norm_sq_liftVOp, hAA, partialTraceRight_qip3_afterP]
     have hσk_dm := (isDensityMatrix_pureState P.norm_initState).partialTraceRight
-    have hdiff_nn := re_trace_mul_nonneg
-      (kroneckerPow_sub_posSemidef w.posDef₂.inv.posSemidef w.dom k)
-      (isDensityMatrix_qip3Channel1 Vk hσk_dm).posSemidef
+    have hdiff_nn :
+        0 ≤ ((kroneckerPow w.Z₁ k - kroneckerPow w.Z₂⁻¹ k) *
+          qip3Channel1 Vk (partialTraceRight (pureState P.initState))).trace.re :=
+      (w.posDef₂.inv.posSemidef.kroneckerPow_sub w.dom k).re_trace_mul_nonneg
+        (isDensityMatrix_qip3Channel1 Vk hσk_dm).posSemidef
     rw [Matrix.sub_mul, Matrix.trace_sub, Complex.sub_re] at hdiff_nn
     linarith [channel1_kroneckerPow_bound V w.posDef₁.posSemidef w.bound₁ k _ hσk_dm]
   have hbound2 : ‖liftVOp Bop φ₂_joint‖ ^ 2 ≤ P.acceptProb * w.μ₂ ^ k := by
     have hBB : Bopᴴ * Bop = kroneckerPow w.Z₂ k := by
       dsimp only [Bop]
-      rw [kroneckerPow_conjTranspose,
-        (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg w.Z₂)).isHermitian.eq,
-        ← kroneckerPow_mul, CFC.sqrt_mul_sqrt_self w.Z₂ w.posDef₂.posSemidef.nonneg]
+      rw [kroneckerPow_conjTranspose, hsqrt_pd.isHermitian.eq, ← kroneckerPow_mul,
+        CFC.sqrt_mul_sqrt_self w.Z₂ w.posDef₂.posSemidef.nonneg]
     rw [norm_sq_liftVOp, hBB, partialTraceRight_qip3_accStep Vk P hp_pos, Matrix.mul_smul,
       Matrix.trace_smul, smul_eq_mul, Complex.re_ofReal_mul]
     exact mul_le_mul_of_nonneg_left

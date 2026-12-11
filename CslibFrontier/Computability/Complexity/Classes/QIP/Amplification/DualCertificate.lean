@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.PrimalChannels
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -41,7 +43,8 @@ strictly positive definite matrices `(Z₁, Z₂)` with `Z₂⁻¹ ≼ Z₁` and
 The separating functional on `(VReg → VReg → ℂ) × (VReg → VReg → ℂ) × ℝ` is decomposed via
 `LinearMap.inl` and `LinearMap.inr` rather than ad-hoc linear-map constructors, and its
 Hermitian Riesz weights are bundled into `BlockConeRieszWeights` to avoid deeply nested
-existential tuples.
+existential tuples. Matrix inverses and positive-definite perturbation lemmas reuse Mathlib's
+`Matrix.PosDef.inv`, `Matrix.PosDef.isUnit`, and `Matrix.PosDef.posSemidef_add` directly.
 
 ## References
 
@@ -96,7 +99,7 @@ private theorem isCompact_densityMatrices {ι : Type*} [Fintype ι] :
             Finset.single_le_sum (fun l _ => hdiag_nonneg l) (mem_univ k)
         _ = 1 := hsum
     calc ‖ρ i j‖ ≤ Real.sqrt (ρ i i).re * Real.sqrt (ρ j j).re :=
-          psd_entry_norm_le hρ.posSemidef i j
+          hρ.posSemidef.norm_apply_le_sqrt_mul_sqrt i j
       _ ≤ 1 * 1 := mul_le_mul (Real.sqrt_le_one.mpr (hdiag_le i))
           (Real.sqrt_le_one.mpr (hdiag_le j)) (Real.sqrt_nonneg _) (by norm_num)
       _ = 1 := one_mul 1
@@ -255,8 +258,8 @@ private theorem isClosed_qip3BlockCone : IsClosed (qip3BlockCone VReg) := by
     intro i
     rw [pi_norm_le_iff_of_nonneg hM0]
     intro j
-    have hle := psd_entry_norm_le (hXpsd n) (false, i) (true, j)
-    simp only [block2x2, Matrix.of_apply] at hle
+    have hle := (hXpsd n).norm_apply_le_sqrt_mul_sqrt (false, i) (true, j)
+    simp only [block2x2, Matrix.of_apply, RCLike.re_to_complex] at hle
     have hi1 : (seqA₁ n i i).re ≤ M₁ :=
       (Complex.re_le_norm _).trans ((norm_le_pi_norm _ i).trans
         ((norm_le_pi_norm _ i).trans (hM₁ n)))
@@ -453,10 +456,12 @@ private theorem riesz_of_blockCone_functional
     change f (vecMulVec x (star x), vecMulVec y (star y), (star y ⬝ᵥ x).re) ≤ 0 at hle
     rw [htr_outer, htr_outer] at hev
     linarith
-  have hW1_psd : W₁.PosSemidef := posSemidef_of_re_dotProduct_nonneg (rieszHermitian_isHermitian g₁)
-    fun x => by simpa using hquad x 0
-  have hW2_psd : W₂.PosSemidef := posSemidef_of_re_dotProduct_nonneg (rieszHermitian_isHermitian g₂)
-    fun y => by simpa using hquad 0 y
+  have hW1_psd : W₁.PosSemidef :=
+    Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg (rieszHermitian_isHermitian g₁)
+      fun x => by simpa using hquad x 0
+  have hW2_psd : W₂.PosSemidef :=
+    Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg (rieszHermitian_isHermitian g₂)
+      fun y => by simpa using hquad 0 y
   have hα_nonneg : 0 ≤ α := by
     have hmem : ((0 : E₁), (0 : E₁), (-1 : ℝ)) ∈ qip3BlockCone VReg :=
       ⟨0, zero_block2x2_posSemidef, by simp⟩
@@ -479,7 +484,7 @@ private theorem posDef_double_sub_inv_posSemidef {ι : Type*} [Fintype ι] [Deci
     hY₁.smul (Complex.zero_lt_real.mpr (by norm_num : (0 : ℝ) < 2))
   have hZ₂ : ((2 : ℂ) • Y₂).PosDef :=
     hY₂.smul (Complex.zero_lt_real.mpr (by norm_num : (0 : ℝ) < 2))
-  refine posSemidef_of_re_dotProduct_nonneg
+  refine Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg
     (hZ₁.isHermitian.sub hZ₂.inv.isHermitian) fun x => ?_
   let y : ι → ℂ := ((2 : ℂ) • Y₂)⁻¹ *ᵥ x
   have hZ2y : ((2 : ℂ) • Y₂) *ᵥ y = x := by
@@ -496,8 +501,9 @@ private theorem posDef_double_sub_inv_posSemidef {ι : Type*} [Fintype ι] [Deci
   have hZ1x : (star x ⬝ᵥ (((2 : ℂ) • Y₁) *ᵥ x)).re = 2 * (star x ⬝ᵥ (Y₁ *ᵥ x)).re := by
     have htwo : (2 : ℂ) = ((2 : ℝ) : ℂ) := by norm_num
     rw [Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul, htwo, Complex.re_ofReal_mul]
-  rw [Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re, hZ1x,
-    ← hermitian_star_mulVec_dotProduct hZ₂.inv.isHermitian x x]
+  have hyx : star y ⬝ᵥ x = star x ⬝ᵥ (((2 : ℂ) • Y₂)⁻¹ *ᵥ x) := by
+    rw [Matrix.star_mulVec, dotProduct_mulVec, hZ₂.inv.isHermitian.eq]
+  rw [RCLike.re_to_complex, Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re, hZ1x, ← hyx]
   linarith [hquad x y]
 
 /-- A strictly positive definite SDP dual certificate for a 3-message QIP verifier `V`,
@@ -540,20 +546,16 @@ private theorem dualWitness_of_separating_weights (V : QIPVerifier 3 VReg MReg)
     ∃ w : QIP3DualCertificate V, w.μ₁ * w.μ₂ ≤ lam ^ 2 := by
   -- Normalize by `α⁻¹` and shift by `ε • 1` (`ε = v / (4 α)`) to obtain strictly PD matrices.
   let ε : ℝ := (v / α) / 4
-  have hε_pos : 0 < ε := by
-    have : 0 < v / α := div_pos hv hα
-    dsimp only [ε]
-    linarith
+  have hε_pos : 0 < ε := div_pos (div_pos hv hα) (by norm_num)
   let Y₁ : Matrix VReg VReg ℂ := ((α⁻¹ : ℝ) : ℂ) • W₁ + (ε : ℂ) • 1
   let Y₂ : Matrix VReg VReg ℂ := ((α⁻¹ : ℝ) : ℂ) • W₂ + (ε : ℂ) • 1
-  have hY₁_pd : Y₁.PosDef :=
+  have hpd (W : Matrix VReg VReg ℂ) (hW : W.PosSemidef) :
+      (((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • (1 : Matrix VReg VReg ℂ)).PosDef :=
     Matrix.PosDef.posSemidef_add
-      (hW1.smul (Complex.zero_le_real.mpr (inv_nonneg.mpr hα.le)))
+      (hW.smul (Complex.zero_le_real.mpr (inv_nonneg.mpr hα.le)))
       (Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hε_pos))
-  have hY₂_pd : Y₂.PosDef :=
-    Matrix.PosDef.posSemidef_add
-      (hW2.smul (Complex.zero_le_real.mpr (inv_nonneg.mpr hα.le)))
-      (Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hε_pos))
+  have hY₁_pd : Y₁.PosDef := hpd W₁ hW1
+  have hY₂_pd : Y₂.PosDef := hpd W₂ hW2
   let Z₁ : Matrix VReg VReg ℂ := (2 : ℂ) • Y₁
   let Z₂ : Matrix VReg VReg ℂ := (2 : ℂ) • Y₂
   have hZ₁_pd : Z₁.PosDef := hY₁_pd.smul (Complex.zero_lt_real.mpr (by norm_num))
@@ -563,7 +565,10 @@ private theorem dualWitness_of_separating_weights (V : QIPVerifier 3 VReg MReg)
         (star x ⬝ᵥ ((((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • 1) *ᵥ x)).re := by
     simp only [Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct_add,
       dotProduct_smul, smul_eq_mul, Complex.add_re, Complex.re_ofReal_mul]
-    nlinarith [re_dotProduct_self_nonneg x]
+    have hxx : 0 ≤ (star x ⬝ᵥ x).re := by
+      simpa only [Matrix.one_mulVec, RCLike.re_to_complex] using
+        Matrix.PosSemidef.one.re_dotProduct_nonneg x
+    nlinarith
   have hshift_tr (W ρ : Matrix VReg VReg ℂ) (hρ : IsDensityMatrix ρ) :
       ((((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • 1) * ρ).trace.re = α⁻¹ * (W * ρ).trace.re + ε := by
     simp only [Matrix.add_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.trace_add, Matrix.trace_smul,
@@ -577,66 +582,59 @@ private theorem dualWitness_of_separating_weights (V : QIPVerifier 3 VReg MReg)
       linarith [hshift_quad W₁ x, hshift_quad W₂ y]
   have hY_sum_le : ∀ ρ₁ ∈ qip3StateSet1 V, ∀ ρ₂ ∈ qip3StateSet2 V,
       (Y₁ * ρ₁).trace.re + (Y₂ * ρ₂).trace.re ≤ lam := by
-    intro ρ₁ h1 ρ₂ h2
-    obtain ⟨σ, hσ, rfl⟩ := h1
-    obtain ⟨τ, ⟨hτ, hacc⟩, rfl⟩ := h2
+    rintro ρ₁ ⟨σ, hσ, rfl⟩ ρ₂ ⟨τ, ⟨hτ, hacc⟩, rfl⟩
     rw [hshift_tr W₁ _ (isDensityMatrix_qip3Channel1 V hσ),
       hshift_tr W₂ _ (isDensityMatrix_qip3Channel2 V hτ)]
     have hlt := hsep _ ⟨σ, hσ, rfl⟩ _ ⟨τ, ⟨hτ, hacc⟩, rfl⟩
     have hsum_le : (W₁ * qip3Channel1 V σ).trace.re + (W₂ * qip3Channel2 V τ).trace.re ≤
-        α * lam - v := by
-      linarith
+        α * lam - v := by linarith
     have h1 := mul_le_mul_of_nonneg_left hsum_le (inv_nonneg.mpr hα.le)
     rw [mul_add, mul_sub, ← mul_assoc, inv_mul_cancel₀ hα.ne', one_mul] at h1
-    have hv_eq : v / α = α⁻¹ * v := div_eq_inv_mul v α
     have hpos : 0 < α⁻¹ * v := mul_pos (inv_pos.mpr hα) hv
     dsimp only [ε]
-    rw [hv_eq]
+    rw [div_eq_inv_mul v α]
     linarith
   -- Split `lam = s₁ + s₂` via `s₁ = sup_{K₁} Re Tr(Y₁ ρ₁)` and apply AM–GM `4 s₁ s₂ ≤ lam²`.
-  have hdm1₀ : IsDensityMatrix ρ₁₀ := by
-    obtain ⟨σ, hσ, rfl⟩ := h1₀
-    exact isDensityMatrix_qip3Channel1 V hσ
-  have hdm2₀ : IsDensityMatrix ρ₂₀ := by
-    obtain ⟨τ, ⟨hτ, _⟩, rfl⟩ := h2₀
-    exact isDensityMatrix_qip3Channel2 V hτ
+  have hdm1₀ : IsDensityMatrix ρ₁₀ :=
+    let ⟨_, hσ₀, hρ₁₀⟩ := h1₀
+    hρ₁₀ ▸ isDensityMatrix_qip3Channel1 V hσ₀
+  have hdm2₀ : IsDensityMatrix ρ₂₀ :=
+    let ⟨_, ⟨hτ₀, _⟩, hρ₂₀⟩ := h2₀
+    hρ₂₀ ▸ isDensityMatrix_qip3Channel2 V hτ₀
   let S₁ : Set ℝ := (fun ρ₁ => (Y₁ * ρ₁).trace.re) '' qip3StateSet1 V
   have hS₁_bdd : BddAbove S₁ := ⟨lam, by
     rintro _ ⟨ρ₁, h1, rfl⟩
-    linarith [hY_sum_le ρ₁ h1 ρ₂₀ h2₀, re_trace_mul_nonneg hY₂_pd.posSemidef hdm2₀.posSemidef]⟩
+    have hnn : 0 ≤ (Y₂ * ρ₂₀).trace.re := hY₂_pd.posSemidef.re_trace_mul_nonneg hdm2₀.posSemidef
+    linarith [hY_sum_le ρ₁ h1 ρ₂₀ h2₀]⟩
   let s₁ : ℝ := sSup S₁
   have hs₁_ge : ∀ ρ₁ ∈ qip3StateSet1 V, (Y₁ * ρ₁).trace.re ≤ s₁ :=
     fun ρ₁ h1 => le_csSup hS₁_bdd ⟨ρ₁, h1, rfl⟩
   let s₂ : ℝ := lam - s₁
   have hs₂_ge : ∀ ρ₂ ∈ qip3StateSet2 V, (Y₂ * ρ₂).trace.re ≤ s₂ := fun ρ₂ h2 => by
     have hle : s₁ ≤ lam - (Y₂ * ρ₂).trace.re :=
-      csSup_le ⟨_, ρ₁₀, h1₀, rfl⟩ fun _ ⟨ρ₁, h1, hr⟩ => by
-        rw [← hr]
-        linarith [hY_sum_le ρ₁ h1 ρ₂ h2]
+      csSup_le ⟨_, ρ₁₀, h1₀, rfl⟩ fun _ ⟨ρ₁, h1, hr⟩ =>
+        hr ▸ by linarith [hY_sum_le ρ₁ h1 ρ₂ h2]
     dsimp only [s₂]
     linarith
   have hs₁_pos : 0 < s₁ := by
     have h1 := hs₁_ge ρ₁₀ h1₀
     rw [hshift_tr W₁ ρ₁₀ hdm1₀] at h1
-    nlinarith [re_trace_mul_nonneg hW1 hdm1₀.posSemidef, inv_nonneg.mpr hα.le]
+    have hnn : 0 ≤ (W₁ * ρ₁₀).trace.re := hW1.re_trace_mul_nonneg hdm1₀.posSemidef
+    nlinarith [inv_nonneg.mpr hα.le]
   have hs₂_pos : 0 < s₂ := by
     have h2 := hs₂_ge ρ₂₀ h2₀
     rw [hshift_tr W₂ ρ₂₀ hdm2₀] at h2
-    nlinarith [re_trace_mul_nonneg hW2 hdm2₀.posSemidef, inv_nonneg.mpr hα.le]
-  have hbound₁ : ∀ ρ₁ ∈ qip3StateSet1 V, (Z₁ * ρ₁).trace.re ≤ 2 * s₁ := fun ρ₁ h1 => by
+    have hnn : 0 ≤ (W₂ * ρ₂₀).trace.re := hW2.re_trace_mul_nonneg hdm2₀.posSemidef
+    nlinarith [inv_nonneg.mpr hα.le]
+  have htwo_tr (Y ρ : Matrix VReg VReg ℂ) :
+      (((2 : ℂ) • Y) * ρ).trace.re = 2 * (Y * ρ).trace.re := by
     have htwo : (2 : ℂ) = ((2 : ℝ) : ℂ) := by norm_num
-    simp only [Z₁, Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, htwo, Complex.re_ofReal_mul]
-    linarith [hs₁_ge ρ₁ h1]
-  have hbound₂ : ∀ ρ₂ ∈ qip3StateSet2 V, (Z₂ * ρ₂).trace.re ≤ 2 * s₂ := fun ρ₂ h2 => by
-    have htwo : (2 : ℂ) = ((2 : ℝ) : ℂ) := by norm_num
-    simp only [Z₂, Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, htwo, Complex.re_ofReal_mul]
-    linarith [hs₂_ge ρ₂ h2]
-  refine ⟨⟨Z₁, Z₂, hZ₁_pd, hZ₂_pd, 2 * s₁, 2 * s₂, by linarith, by linarith,
-    hZ_dom, hbound₁, hbound₂⟩, ?_⟩
-  have hsum : s₁ + s₂ = lam := by
-    dsimp only [s₂]
-    ring
-  nlinarith [sq_nonneg (s₁ - s₂)]
+    simp only [Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, htwo, Complex.re_ofReal_mul]
+  refine ⟨⟨Z₁, Z₂, hZ₁_pd, hZ₂_pd, 2 * s₁, 2 * s₂, by linarith, by linarith, hZ_dom,
+    fun ρ₁ h1 => (htwo_tr Y₁ ρ₁).trans_le (by linarith [hs₁_ge ρ₁ h1]),
+    fun ρ₂ h2 => (htwo_tr Y₂ ρ₂).trans_le (by linarith [hs₂_ge ρ₂ h2])⟩, ?_⟩
+  dsimp only [s₂]
+  nlinarith [sq_nonneg (2 * s₁ - lam)]
 
 /-- **Hahn–Banach dual certificate for a 3-message QIP verifier**: if `qipUnitaryValue V ≤ s`,
 then for every `λ > √s` there exists a strictly positive definite dual certificate
@@ -711,8 +709,11 @@ theorem exists_dual_witness (V : QIPVerifier 3 VReg MReg)
       have hdm2 : IsDensityMatrix (Matrix.of ρ₂₀) := h2 ▸ isDensityMatrix_qip3Channel2 V hτ
       have hlt := hsep _ ⟨σ, hσ, h1⟩ _ ⟨τ, ⟨hτ, hacc⟩, h2⟩
       rw [hα0, zero_mul] at hlt
-      linarith [re_trace_mul_nonneg rw_w.posSemidef₁ hdm1.posSemidef,
-        re_trace_mul_nonneg rw_w.posSemidef₂ hdm2.posSemidef]
+      have hnn1 : 0 ≤ (rw_w.W₁ * Matrix.of ρ₁₀).trace.re :=
+        rw_w.posSemidef₁.re_trace_mul_nonneg hdm1.posSemidef
+      have hnn2 : 0 ≤ (rw_w.W₂ * Matrix.of ρ₂₀).trace.re :=
+        rw_w.posSemidef₂.re_trace_mul_nonneg hdm2.posSemidef
+      linarith
     exact dualWitness_of_separating_weights V rw_w.posSemidef₁ rw_w.posSemidef₂ hα_pos hv_pos
       h1₀ h2₀ rw_w.quad_bound hsep
   · -- When `K₂` is empty (no accepting state exists), the identity certificate `Z₁ = Z₂ = 1` works.

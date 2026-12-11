@@ -31,10 +31,9 @@ finite-dimensional provers.
 ## Module layout
 
 * `CslibFrontier/Computability/Complexity/Classes/QIP/Amplification/ParallelRepeat.lean`:
-  `parallelRepeatVerifier`, `parallelRepeatProver`, Kronecker-power operator monotonicity, and
-  exact product completeness.
+  `parallelRepeatVerifier`, `parallelRepeatProver`, and exact product completeness.
 * `CslibFrontier/Computability/Complexity/Classes/QIP/Amplification/PrimalChannels.lean`:
-  quadratic-form helpers, 3-message verifier channels, accepting density matrices, and the Uhlmann
+  `2 × 2` block matrices, 3-message verifier channels, accepting density matrices, and the Uhlmann
   primal SDP feasibility bound.
 * `CslibFrontier/Computability/Complexity/Classes/QIP/Amplification/DualCertificate.lean`:
   compactness/convexity of the SDP sets, Riesz representation, Hahn–Banach separation, and

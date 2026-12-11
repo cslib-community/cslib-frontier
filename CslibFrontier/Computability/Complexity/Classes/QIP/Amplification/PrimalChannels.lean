@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 import CslibFrontier.Tactic.SumRing
@@ -17,9 +16,9 @@ import CslibFrontier.Tactic.SumRing
 /-!
 # 3-Message QIP Verifier Channels and Primal SDP Feasibility
 
-This module develops the quadratic-form helpers, `2 × 2` block matrices, forward and
-backward 3-message verifier channels, and the primal semidefinite-programming feasibility bound
-needed for exact `s ^ k` parallel-repetition soundness ([KitaevWatrous2000], [Watrous2008]).
+This module develops `2 × 2` block matrices, forward and backward 3-message verifier channels,
+and the primal semidefinite-programming feasibility bound needed for exact `s ^ k`
+parallel-repetition soundness ([KitaevWatrous2000], [Watrous2008]).
 
 For a fixed finite-dimensional 3-message verifier `V`, the round-1 forward channel
 `Φ₁(σ) = Tr_M(V_0 (|v0⟩⟨v0| ⊗ σ) V_0ᴴ)` and the backward accepting channel
@@ -46,9 +45,7 @@ block matrix `[[ρ₁, X], [Xᴴ, ρ₂]]` with `ρ₁ ∈ K₁` and `ρ₂ ∈ 
 ## Implementation notes
 
 Ancilla reindexing equivalences in `re_trace_le_sqrt_of_block_posSemidef` use pattern matching
-rather than nested positional projections. Matrix inverses and positive-definite perturbation
-lemmas reuse Mathlib's `Matrix.PosDef.inv`, `Matrix.PosDef.isUnit`, and
-`Matrix.PosDef.posSemidef_add` directly.
+rather than nested positional projections.
 
 ## References
 
@@ -64,74 +61,6 @@ namespace Cslib.Quantum
 
 open Finset Matrix
 open scoped Kronecker InnerProductSpace ComplexOrder MatrixOrder
-
-/-! ### Quadratic-form helpers -/
-
-section MatrixQuadraticHelpers
-
-variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-omit [Fintype ι] [DecidableEq ι] in
-/-- For any complex number `z`, `Re (star z * z) = ‖z‖ ^ 2`. -/
-theorem re_star_mul_self (z : ℂ) : (star z * z).re = ‖z‖ ^ 2 := by
-  rw [Complex.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_re]
-
-omit [DecidableEq ι] in
-/-- Self-adjointness of a Hermitian matrix with respect to the complex dot product. -/
-theorem hermitian_star_mulVec_dotProduct {H : Matrix ι ι ℂ} (hH : H.IsHermitian)
-    (x y : ι → ℂ) : star (H *ᵥ x) ⬝ᵥ y = star x ⬝ᵥ (H *ᵥ y) := by
-  rw [Matrix.star_mulVec, dotProduct_mulVec, hH.eq]
-
-omit [DecidableEq ι] in
-/-- A Hermitian matrix whose real quadratic form is everywhere nonnegative is positive
-semidefinite. -/
-theorem posSemidef_of_re_dotProduct_nonneg {A : Matrix ι ι ℂ} (hA : A.IsHermitian)
-    (hquad : ∀ x : ι → ℂ, 0 ≤ (star x ⬝ᵥ (A *ᵥ x)).re) : A.PosSemidef := by
-  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-  exact ⟨hA, fun x => Complex.nonneg_iff.mpr
-    ⟨hquad x, (Matrix.isHermitian_iff_im_dotProduct_mulVec_eq_zero_of_complex.mp hA x).symm⟩⟩
-
-omit [DecidableEq ι] in
-/-- The real part of `star x ⬝ᵥ x` is always nonnegative. -/
-theorem re_dotProduct_self_nonneg (x : ι → ℂ) : 0 ≤ (star x ⬝ᵥ x).re := by
-  classical
-  simpa only [Matrix.one_mulVec, RCLike.re_eq_complex_re] using
-    Matrix.PosSemidef.one.re_dotProduct_nonneg x
-
-omit [Fintype ι] [DecidableEq ι] in
-/-- Entrywise Cauchy–Schwarz bound for any PSD matrix: `‖A i j‖ ≤ √(A i i).re * √(A j j).re`. -/
-theorem psd_entry_norm_le [Finite ι] {A : Matrix ι ι ℂ} (hA : A.PosSemidef) (i j : ι) :
-    ‖A i j‖ ≤ Real.sqrt (A i i).re * Real.sqrt (A j j).re := by
-  classical
-  have : Fintype ι := Fintype.ofFinite ι
-  let R := CFC.sqrt A
-  have hRR : Rᴴ * R = A := by
-    rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.eq,
-      CFC.sqrt_mul_sqrt_self A hA.nonneg]
-  let col (idx : ι) : EuclideanSpace ℂ ι := WithLp.toLp 2 fun k => R k idx
-  have hinner : ⟪col i, col j⟫_ℂ = A i j := by
-    have h := congrFun (congrFun hRR i) j
-    rw [← h]
-    simp only [PiLp.inner_apply, RCLike.inner_apply, col, Matrix.mul_apply, conjTranspose_apply,
-      Complex.star_def, mul_comm]
-  have hnorm_sq (idx : ι) : ‖col idx‖ ^ 2 = (A idx idx).re := by
-    have h := congrArg Complex.re (congrFun (congrFun hRR idx) idx)
-    rw [EuclideanSpace.norm_sq_eq, ← h, Matrix.mul_apply, Complex.re_sum]
-    refine sum_congr rfl fun k _ => ?_
-    simp only [col, conjTranspose_apply]
-    exact (re_star_mul_self (R k idx)).symm
-  calc ‖A i j‖ = ‖⟪col i, col j⟫_ℂ‖ := by rw [hinner]
-    _ ≤ ‖col i‖ * ‖col j‖ := norm_inner_le_norm (col i) (col j)
-    _ = Real.sqrt (A i i).re * Real.sqrt (A j j).re := by
-      rw [← hnorm_sq i, ← hnorm_sq j, Real.sqrt_sq (norm_nonneg _), Real.sqrt_sq (norm_nonneg _)]
-
-omit [DecidableEq ι] in
-/-- Trace of the product of two PSD matrices has nonnegative real part. -/
-theorem re_trace_mul_nonneg {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.PosSemidef) :
-    0 ≤ (A * B).trace.re :=
-  (Complex.nonneg_iff.mp (hA.trace_mul_nonneg hB)).1
-
-end MatrixQuadraticHelpers
 
 /-! ### 2×2 block matrices, 3-message QIP channels, and primal feasibility -/
 
@@ -201,10 +130,7 @@ omit [Fintype VReg] [Fintype MReg] in
 theorem isDensityMatrix_qip3Channel1 (V : QIPVerifier 3 VReg MReg)
     {σ : Matrix MReg MReg ℂ} (hσ : IsDensityMatrix σ) :
     IsDensityMatrix (qip3Channel1 V σ) :=
-  (IsDensityMatrix.conj_unitary
-    ⟨(posSemidef_pureState _).kronecker hσ.posSemidef, by
-      rw [Matrix.trace_kronecker, trace_pureState, norm_ket, one_pow, Complex.ofReal_one,
-        one_mul, hσ.trace_eq_one]⟩
+  (((isDensityMatrix_pureState (norm_ket V.v0)).kronecker hσ).conj_unitary
     (V.step ⟨0, by decide⟩).property).partialTraceRight
 
 /-- `qip3Channel2 V` maps density matrices on `VReg × MReg` to density matrices on `VReg`. -/
