@@ -14,6 +14,8 @@ import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Filter
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Ring.List
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.List.FinRange
 import Mathlib.Tactic.Linarith
@@ -48,10 +50,14 @@ inputs (`noParallelEdges_reduce`), achieves `1 / (t + 1)`-smoothness (`isSmooth_
 every projection image cardinality at least `(|α| ^ 2) ^ t` (`card_image_reduce_ge`), and retains
 unsatisfiability value at least `min (G.unsatVal / 2) (1 / 4)` (`min_half_unsatVal_le_reduce`).
 
-**Scope.** This module provides the structural and soundness core for smooth, large-image Label
-Cover used as a prerequisite for Håstad's Theorem 6.5 (perfect-completeness MAX-E3SAT hardness,
-#8364). Polynomial-time compilation of `reduce` and the downstream hardness reduction are proved
-separately.
+**Scope and attribution.** The `(t + 1)`-tuple `smoothIncidence`, `badGraph`, and `reduce`
+construction, together with its smoothness, image-size, and factor-two soundness bounds, is an
+original library adaptation to the executable `Graph`, `LabelCoverIncidence`, and
+`LabelCoverRepetition` APIs. The references `[Hastad2001]`, `[Raz1998]`, and `[AroraBarak09]`
+provide the motivating downstream target (Håstad's Theorem 6.5, perfect-completeness MAX-E3SAT
+hardness, tracked in #8364) and parallel-repetition context rather than this specific
+construction. Polynomial-time compilation of `reduce` and the downstream hardness reduction are
+proved separately.
 
 ## Main definitions
 
@@ -112,39 +118,23 @@ theorem Graph.IsSmooth.mono {β γ : Type} [DecidableEq γ] {g : Graph (β → �
 
 namespace LabelCoverRepetition
 
-private theorem sum_map_ite_const (bs : List Bool) (c : ℕ) :
-    (bs.map fun b => if b = true then c else 0).sum = bs.countP id * c := by
-  induction bs with
-  | nil => simp
-  | cons b bs ih => cases b <;> simp [ih, Nat.add_mul, Nat.add_comm]
-
-private theorem countP_tuples_forall {α : Type*} (l : List α) :
-    ∀ (k : ℕ) (p : Fin k → α → Bool),
-      (tuples k l).countP (fun t => decide (∀ i, p i (t i) = true)) =
-        ∏ i : Fin k, l.countP (p i)
-  | 0, _ => by simp [tuples]
-  | k + 1, p => by
-    rw [tuples, List.countP_flatMap, Fin.prod_univ_succ]
-    have hstep (a : α) :
-        ((tuples k l).map (Fin.cons a)).countP (fun t => decide (∀ i, p i (t i) = true)) =
-          if p 0 a = true then ∏ j : Fin k, l.countP (p j.succ) else 0 := by
-      rw [List.countP_map]
-      by_cases ha : p 0 a = true
-      · rw [ite_eq_left ha, ← countP_tuples_forall l k (fun j => p j.succ)]
-        refine List.countP_congr fun t _ => ?_
-        simp only [Function.comp_apply, decide_eq_true_eq]
-        exact ⟨fun h j => by simpa using h j.succ, fun h i => Fin.cases ha h i⟩
-      · rw [ite_eq_right ha, List.countP_eq_zero]
-        intro t _ h
-        exact ha (by simpa using (of_decide_eq_true h) 0)
-    have hmap :
-        (l.map ((List.countP fun t => decide (∀ i, p i (t i) = true)) ∘
-            fun a => (tuples k l).map (Fin.cons a))) =
-          l.map ((fun b : Bool => if b = true then ∏ j : Fin k, l.countP (p j.succ) else 0) ∘
-            p 0) :=
-      List.map_congr_left fun a _ => hstep a
-    rw [hmap, ← List.map_map, sum_map_ite_const, List.countP_map]
-    rfl
+private theorem countP_tuples_forall {α : Type*} (l : List α) (k : ℕ) (p : Fin k → α → Bool) :
+    (tuples k l).countP (fun t => decide (∀ i, p i (t i) = true)) =
+      ∏ i : Fin k, l.countP (p i) := by
+  rw [countP_tuples]
+  have hfilter :
+      Finset.univ.filter (fun t : Fin k → Fin l.length =>
+          decide (∀ i, p i (l.get (t i)) = true) = true) =
+        Fintype.piFinset fun i : Fin k =>
+          Finset.univ.filter fun j : Fin l.length => p i (l.get j) = true := by
+    ext t
+    simp [Fintype.mem_piFinset]
+  rw [hfilter, Fintype.card_piFinset]
+  refine Finset.prod_congr rfl fun i _ => ?_
+  rw [Finset.card_eq_sum_ones, Finset.sum_filter,
+    ← List.sum_map_eq_countP (f := fun x => if p i x = true then 1 else 0) (fun _ _ => rfl),
+    ← Fin.sum_univ_fun_getElem]
+  rfl
 
 /-- **Parallel repetition preserves smoothness**: if `g` is `δ`-smooth, then its `k`-fold parallel
 repetition `pow k g` is also `δ`-smooth. -/
@@ -333,12 +323,6 @@ private theorem nodup_tuples {β : Type*} {l : List β} (hl : l.Nodup) :
       obtain ⟨t₂, _, h⟩ := List.mem_map.mp hx₂
       exact hne (by simpa using (congrFun h 0).symm)
 
-private theorem sum_flatMap_nat {β : Type*} (l : List β) (f : β → List ℕ) :
-    (l.flatMap f).sum = (l.map fun x => (f x).sum).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp [List.flatMap_cons, List.sum_append, ih]
-
 private theorem sum_map_tuples {β : Type*} (l : List β) :
     ∀ (k : ℕ) (f : (Fin k → β) → ℕ),
       ((LabelCoverRepetition.tuples k l).map f).sum =
@@ -349,21 +333,14 @@ private theorem sum_map_tuples {β : Type*} (l : List β) :
     simp only [LabelCoverRepetition.tuples, List.map_cons, List.map_nil, List.sum_cons,
       List.sum_nil, add_zero, h, Finset.sum_const, Finset.card_univ, Fintype.card_unique, one_smul]
   | k + 1, f => by
-    rw [LabelCoverRepetition.tuples, List.map_flatMap, sum_flatMap_nat,
-      ← Fin.sum_univ_fun_getElem]
-    simp only [List.map_map, sum_map_tuples l k, Function.comp_apply]
+    rw [LabelCoverRepetition.tuples]
+    simp only [List.flatMap, List.map_flatten, List.sum_flatten, List.map_map]
+    rw [← Fin.sum_univ_fun_getElem]
+    simp only [Function.comp_apply, List.map_map, sum_map_tuples l k]
     rw [← (Fin.consEquiv fun _ => Fin l.length).sum_comp, Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun t _ => ?_
     congr 1
     exact funext fun i => Fin.cases (by simp) (fun _ => by simp) i
-
-private theorem mul_sum_map_le {β : Type*} (l : List β) (c : ℕ) (f g : β → ℕ)
-    (h : ∀ x ∈ l, c * f x ≤ g x) : c * (l.map f).sum ≤ (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons, Nat.mul_add]
-    exact Nat.add_le_add (h a List.mem_cons_self) (ih fun x hx => h x (List.mem_cons_of_mem _ hx))
 
 private theorem satisfiable_smoothIncidence [DecidableEq α] (pairs : List (α × α))
     (fallback : α × α) (t : ℕ) {G : Graph (α → α → Bool)} (hG : (G.toGraph id).Satisfiable) :
@@ -444,8 +421,8 @@ private theorem isSmooth_smoothIncidence [DecidableEq α] (pairs : List (α × �
           fun d => decide (d.src = u ∧ d.constraint x₁ = d.constraint x₂)) ≤
         (smoothIncidence pairs fallback t G).edges.countP fun d => decide (d.src = u) := by
     unfold smoothIncidence
-    rw [List.countP_flatMap, List.countP_flatMap]
-    refine mul_sum_map_le _ (t + 1) _ _ fun e _ => ?_
+    rw [List.countP_flatMap, List.countP_flatMap, ← List.sum_map_mul_left]
+    refine List.sum_le_sum fun e _ => ?_
     simp only [Function.comp_apply, List.countP_flatMap, ← Fin.sum_univ_def]
     by_cases hsrc : LabelCoverRepetition.tupleCode (t + 1) (fun i => (e i).2) = u
     · have hdeg :
@@ -520,120 +497,69 @@ private theorem countP_smoothIncidence_eq (pairs : List (α × α)) (fallback : 
     (Q : Edge ((Fin (t + 1) → α × α) → (Fin t → α × α) × α) → Bool) :
     (smoothIncidence pairs fallback t G).edges.countP Q =
       ∑ j : Fin (t + 1), ∑ idx' : Fin t → Fin G.edges.zipIdx.length,
-        ∑ p : Fin G.edges.zipIdx.length,
+        (G.edges.zipIdx.map fun x =>
           [smoothEdge pairs fallback
-              (fun i => G.edges.zipIdx.get
-                (j.insertNth (α := fun _ => Fin G.edges.zipIdx.length) p idx' i)) j false,
+              (j.insertNth x fun r => G.edges.zipIdx.get (idx' r)) j false,
            smoothEdge pairs fallback
-              (fun i => G.edges.zipIdx.get
-                (j.insertNth (α := fun _ => Fin G.edges.zipIdx.length) p idx' i)) j true].countP
-            Q := by
-  set z := G.edges.zipIdx
-  have h1 : (smoothIncidence pairs fallback t G).edges.countP Q =
-      ∑ idx : Fin (t + 1) → Fin z.length, ∑ j : Fin (t + 1),
-        [smoothEdge pairs fallback (fun i => z.get (idx i)) j false,
-         smoothEdge pairs fallback (fun i => z.get (idx i)) j true].countP Q := by
-    unfold smoothIncidence
-    rw [List.countP_flatMap, sum_map_tuples]
-    refine Finset.sum_congr rfl fun idx _ => ?_
-    simp only [Function.comp_apply, List.countP_flatMap, ← Fin.sum_univ_def]
-    rfl
-  rw [h1, Finset.sum_comm]
+              (j.insertNth x fun r => G.edges.zipIdx.get (idx' r)) j true].countP Q).sum := by
+  rw [smoothIncidence, List.countP_flatMap, sum_map_tuples]
+  simp only [Function.comp_apply, List.countP_flatMap, ← Fin.sum_univ_def]
+  rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [← (Fin.insertNthEquiv (fun _ => Fin z.length) j).sum_comp, Fintype.sum_prod_type,
-    Finset.sum_comm]
+  rw [← (Fin.insertNthEquiv (fun _ => Fin G.edges.zipIdx.length) j).sum_comp,
+    Fintype.sum_prod_type, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun idx' _ => ?_
+  rw [← Fin.sum_univ_fun_getElem]
+  refine Finset.sum_congr rfl fun p _ => ?_
+  rw [show (fun i => G.edges.zipIdx.get
+      ((Fin.insertNthEquiv (fun _ => Fin G.edges.zipIdx.length) j) (p, idx') i)) =
+      j.insertNth (G.edges.zipIdx.get p) fun r => G.edges.zipIdx.get (idx' r) from
+    Fin.eq_insertNth_iff.mpr ⟨by simp, funext fun _ => by simp [Fin.removeNth]⟩]
   rfl
 
-private theorem one_le_countP_smoothPair [DecidableEq α] (pairs : List (α × α))
-    (fallback : α × α) {t : ℕ} (e : Fin (t + 1) → Edge (α → α → Bool) × ℕ) (j : Fin (t + 1))
+private theorem count_violations_le_smoothSlice [DecidableEq α] (pairs : List (α × α))
+    (fallback : α × α) {t : ℕ} (G : Graph (α → α → Bool))
+    (hR : ∀ d ∈ G.edges, ∀ p,
+      d.constraint (LabelCoverIncidence.repair pairs fallback d.constraint p).1
+        (LabelCoverIncidence.repair pairs fallback d.constraint p).2 = true)
     (τ : ℕ → (Fin (t + 1) → α × α) × ((Fin t → α × α) × α))
-    (hgood : (e j).1.constraint
-      (LabelCoverIncidence.repair pairs fallback (e j).1.constraint
-        ((τ (LabelCoverRepetition.tupleCode (t + 1) fun i => (e i).2)).1 j)).1
-      (LabelCoverIncidence.repair pairs fallback (e j).1.constraint
-        ((τ (LabelCoverRepetition.tupleCode (t + 1) fun i => (e i).2)).1 j)).2 = true)
-    (hbad : (e j).1.constraint
-      (τ (Nat.pair j.val
-        (Nat.pair (LabelCoverRepetition.tupleCode t fun r => (e (j.succAbove r)).2)
-          (e j).1.src))).2.2
-      (τ (Nat.pair j.val
-        (Nat.pair (LabelCoverRepetition.tupleCode t fun r => (e (j.succAbove r)).2)
-          (e j).1.dst))).2.2 = false) :
-    1 ≤ [smoothEdge pairs fallback e j false, smoothEdge pairs fallback e j true].countP
-      (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) := by
+    (j : Fin (t + 1)) (e' : Fin t → Edge (α → α → Bool) × ℕ) :
+    G.edges.countP (fun d => !d.constraint
+        (τ (Nat.pair j.val
+          (Nat.pair (LabelCoverRepetition.tupleCode t fun r => (e' r).2) d.src))).2.2
+        (τ (Nat.pair j.val
+          (Nat.pair (LabelCoverRepetition.tupleCode t fun r => (e' r).2) d.dst))).2.2) ≤
+      (G.edges.zipIdx.map fun x =>
+        [smoothEdge pairs fallback (j.insertNth x e') j false,
+         smoothEdge pairs fallback (j.insertNth x e') j true].countP
+          (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst))).sum := by
   let σ (v : ℕ) : α :=
-    (τ (Nat.pair j.val
-      (Nat.pair (LabelCoverRepetition.tupleCode t fun r => (e (j.succAbove r)).2) v))).2.2
-  let q := LabelCoverIncidence.repair pairs fallback (e j).1.constraint
+    (τ (Nat.pair j.val (Nat.pair (LabelCoverRepetition.tupleCode t fun r => (e' r).2) v))).2.2
+  have hcnt : G.edges.countP (fun d => !d.constraint (σ d.src) (σ d.dst)) =
+      G.edges.zipIdx.countP
+        ((fun d : Edge (α → α → Bool) => !d.constraint (σ d.src) (σ d.dst)) ∘ Prod.fst) := by
+    rw [← List.countP_map, List.zipIdx_map_fst]
+  rw [hcnt]
+  refine List.countP_le_sum_map fun x hx hbad => ?_
+  let e := j.insertNth (α := fun _ => Edge (α → α → Bool) × ℕ) x e'
+  let q := LabelCoverIncidence.repair pairs fallback x.1.constraint
     ((τ (LabelCoverRepetition.tupleCode (t + 1) fun i => (e i).2)).1 j)
   have hfail (s : Bool)
-      (hs : (if s then q.2 else q.1) ≠ σ (if s then (e j).1.dst else (e j).1.src)) :
+      (hs : (if s then q.2 else q.1) ≠ σ (if s then x.1.dst else x.1.src)) :
       (!projectionEval (smoothEdge pairs fallback e j s).constraint
         (τ (smoothEdge pairs fallback e j s).src)
         (τ (smoothEdge pairs fallback e j s).dst)) = true := by
     simp only [projectionEval, Bool.not_eq_true', decide_eq_false_iff_not]
     intro h
-    exact hs (by simpa only [smoothEdge, q, σ] using congrArg Prod.snd h)
-  by_cases h₁ : q.1 = σ (e j).1.src
-  · have h₂ : q.2 ≠ σ (e j).1.dst := fun h₂ => by
-      have hg : (e j).1.constraint q.1 q.2 = true := hgood
-      rw [h₁, h₂] at hg
-      exact Bool.noConfusion (hg.symm.trans hbad)
-    exact List.countP_pos_iff.mpr ⟨smoothEdge pairs fallback e j true, by simp, hfail true h₂⟩
-  · exact List.countP_pos_iff.mpr ⟨smoothEdge pairs fallback e j false, by simp, hfail false h₁⟩
-
-private theorem unsatVal_le_sum_insertNth [DecidableEq α] (pairs : List (α × α))
-    (fallback : α × α) (t : ℕ) (G : Graph (α → α → Bool)) (hm : 0 < G.edges.length)
-    (hR : ∀ d ∈ G.edges, ∀ p,
-      d.constraint (LabelCoverIncidence.repair pairs fallback d.constraint p).1
-        (LabelCoverIncidence.repair pairs fallback d.constraint p).2 = true)
-    (τ : ℕ → (Fin (t + 1) → α × α) × ((Fin t → α × α) × α))
-    (j : Fin (t + 1)) (idx' : Fin t → Fin G.edges.zipIdx.length) :
-    (G.edges.length : ℝ) * (G.toGraph id).unsatVal ≤
-      (∑ p : Fin G.edges.zipIdx.length,
-        [smoothEdge pairs fallback
-            (fun i => G.edges.zipIdx.get
-              (j.insertNth (α := fun _ => Fin G.edges.zipIdx.length) p idx' i)) j false,
-         smoothEdge pairs fallback
-            (fun i => G.edges.zipIdx.get
-              (j.insertNth (α := fun _ => Fin G.edges.zipIdx.length) p idx' i)) j true].countP
-          (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) : ℕ) := by
-  let z := G.edges.zipIdx
-  let σ (v : ℕ) : α :=
-    (τ (Nat.pair j.val
-      (Nat.pair (LabelCoverRepetition.tupleCode t fun r => (z.get (idx' r)).2) v))).2.2
-  have hval := (G.toGraph id).unsatVal_le σ
-  rw [Graph.unsatFrac_toGraph] at hval
-  have hmul : (G.edges.length : ℝ) * (G.toGraph id).unsatVal ≤
-      (G.edges.countP (fun d => !d.constraint (σ d.src) (σ d.dst)) : ℝ) :=
-    (le_div_iff₀' (by exact_mod_cast hm : (0 : ℝ) < G.edges.length)).mp
-      (by simpa only [id_eq] using hval)
-  refine hmul.trans (Nat.cast_le.mpr ?_)
-  have hzip : G.edges.countP (fun d => !d.constraint (σ d.src) (σ d.dst)) =
-      ∑ p : Fin z.length,
-        if !(z.get p).1.constraint (σ (z.get p).1.src) (σ (z.get p).1.dst) then 1 else 0 := by
-    have h1 : G.edges.countP (fun d => !d.constraint (σ d.src) (σ d.dst)) =
-        z.countP (fun x => !x.1.constraint (σ x.1.src) (σ x.1.dst)) := by
-      change G.edges.countP (fun d => !d.constraint (σ d.src) (σ d.dst)) =
-        z.countP ((fun d : Edge (α → α → Bool) => !d.constraint (σ d.src) (σ d.dst)) ∘ Prod.fst)
-      rw [← List.countP_map, List.zipIdx_map_fst]
-    rw [h1, ← List.sum_map_eq_countP
-        (f := fun x : Edge (α → α → Bool) × ℕ =>
-          if !x.1.constraint (σ x.1.src) (σ x.1.dst) then 1 else 0)
-        (p := fun x : Edge (α → α → Bool) × ℕ => !x.1.constraint (σ x.1.src) (σ x.1.dst))
-        (fun _ _ => rfl),
-      ← Fin.sum_univ_fun_getElem]
-    rfl
-  rw [hzip]
-  refine Finset.sum_le_sum fun p _ => ?_
-  split_ifs with hbad
-  · let e := fun i => z.get (j.insertNth (α := fun _ => Fin z.length) p idx' i)
-    have hej : e j = z.get p := by simp [e]
-    have her (r : Fin t) : e (j.succAbove r) = z.get (idx' r) := by simp [e]
-    refine one_le_countP_smoothPair pairs fallback e j τ ?_ ?_
-    · simpa only [hej] using hR _ (List.fst_mem_of_mem_zipIdx (List.get_mem z p)) _
-    · simpa only [σ, hej, her, Bool.not_eq_true'] using hbad
-  · exact Nat.zero_le _
+    exact hs (by simpa [smoothEdge, e, q, σ] using congrArg Prod.snd h)
+  by_cases h₁ : q.1 = σ x.1.src
+  · have h₂ : q.2 ≠ σ x.1.dst := fun h₂ => by
+      have hgood := hR x.1 (List.fst_mem_of_mem_zipIdx hx)
+        ((τ (LabelCoverRepetition.tupleCode (t + 1) fun i => (e i).2)).1 j)
+      rw [h₁, h₂] at hgood
+      simp [hgood] at hbad
+    exact List.countP_pos_iff.mpr ⟨smoothEdge pairs fallback e j true, by simp [e], hfail true h₂⟩
+  · exact List.countP_pos_iff.mpr ⟨smoothEdge pairs fallback e j false, by simp [e], hfail false h₁⟩
 
 private theorem half_unsatVal_le_smoothIncidence [DecidableEq α] (pairs : List (α × α))
     (fallback : α × α) (t : ℕ) (G : Graph (α → α → Bool))
@@ -649,40 +575,29 @@ private theorem half_unsatVal_le_smoothIncidence [DecidableEq α] (pairs : List 
     exact ((smoothIncidence pairs fallback t G).toGraph projectionEval).unsatVal_nonneg
   have hm : 0 < G.edges.length := List.length_pos_iff.mpr hne
   refine (ConstraintGraph.le_unsatVal_iff _).2 fun τ => ?_
-  have htot :
-      (((t + 1 : ℕ) : ℝ) * (G.edges.length : ℝ) ^ t *
-          ((G.edges.length : ℝ) * (G.toGraph id).unsatVal)) ≤
-        ((smoothIncidence pairs fallback t G).edges.countP
-          (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) : ℝ) := by
-    rw [countP_smoothIncidence_eq]
-    calc (((t + 1 : ℕ) : ℝ) * (G.edges.length : ℝ) ^ t *
-            ((G.edges.length : ℝ) * (G.toGraph id).unsatVal))
-        = ∑ _j : Fin (t + 1), ∑ _idx' : Fin t → Fin G.edges.zipIdx.length,
-            (G.edges.length : ℝ) * (G.toGraph id).unsatVal := by
-          simp [List.length_zipIdx, mul_assoc]
-      _ ≤ ∑ j : Fin (t + 1), ∑ idx' : Fin t → Fin G.edges.zipIdx.length,
-            ((∑ p : Fin G.edges.zipIdx.length,
-              [smoothEdge pairs fallback
-                  (fun i => G.edges.zipIdx.get
-                    (j.insertNth (α := fun _ => Fin G.edges.zipIdx.length) p idx' i)) j false,
-               smoothEdge pairs fallback
-                  (fun i => G.edges.zipIdx.get
-                    (j.insertNth (α := fun _ => Fin G.edges.zipIdx.length) p idx' i)) j true].countP
-                (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) : ℕ) : ℝ) :=
-          Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun idx' _ =>
-            unsatVal_le_sum_insertNth pairs fallback t G hm hR τ j idx'
-      _ = _ := by simp only [Nat.cast_sum]
   rw [Graph.unsatFrac_toGraph, length_edges_smoothIncidence]
   have hden : (0 : ℝ) < ((G.edges.length ^ (t + 1) * ((t + 1) * 2) : ℕ) : ℝ) := by
     push_cast
     positivity
-  rw [le_div_iff₀ hden]
+  rw [le_div_iff₀ hden, countP_smoothIncidence_eq]
+  simp only [Nat.cast_sum]
   calc (G.toGraph id).unsatVal / 2 * ((G.edges.length ^ (t + 1) * ((t + 1) * 2) : ℕ) : ℝ)
-      = ((t + 1 : ℕ) : ℝ) * (G.edges.length : ℝ) ^ t *
-          ((G.edges.length : ℝ) * (G.toGraph id).unsatVal) := by
+      = ∑ _j : Fin (t + 1), ∑ _idx' : Fin t → Fin G.edges.zipIdx.length,
+          (G.edges.length : ℝ) * (G.toGraph id).unsatVal := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
+          List.length_zipIdx, nsmul_eq_mul]
         push_cast
         ring
-    _ ≤ _ := htot
+    _ ≤ _ := by
+        refine Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun idx' _ => ?_
+        have hval := (G.toGraph id).unsatVal_le
+          (fun v => (τ (Nat.pair j.val (Nat.pair
+            (LabelCoverRepetition.tupleCode t fun r => (G.edges.zipIdx.get (idx' r)).2) v))).2.2)
+        rw [Graph.unsatFrac_toGraph] at hval
+        exact ((le_div_iff₀' (by exact_mod_cast hm : (0 : ℝ) < G.edges.length)).mp
+          (by simpa only [id_eq] using hval)).trans
+          (Nat.cast_le.mpr (count_violations_le_smoothSlice pairs fallback G hR τ j
+            fun r => G.edges.zipIdx.get (idx' r)))
 
 /-! #### Main theorems for `reduce` -/
 
@@ -762,8 +677,12 @@ theorem min_half_unsatVal_le_reduce [DecidableEq α] (pairs : List (α × α)) (
 
 /-! #### Concrete boundary and non-vacuity checks -/
 
-private example : ((badGraph false true).toGraph id).unsatVal = 1 / 2 :=
-  unsatVal_badGraph false true (by decide)
+private example :
+    ¬ ({ vertices := 1, edges := [⟨0, 0, fun _ : Bool => false⟩] } :
+      Graph (Bool → Bool)).IsSmooth (1 / 2) := by
+  intro h
+  have hcoll : ((1 : ℕ) : ℝ) ≤ (1 / 2 : ℝ) * ((1 : ℕ) : ℝ) := h 0 false true (by decide)
+  norm_num at hcoll
 
 private example :
     let pairs : List (Bool × Bool) :=
