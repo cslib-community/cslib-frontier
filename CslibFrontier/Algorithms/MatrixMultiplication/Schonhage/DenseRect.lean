@@ -330,8 +330,8 @@ theorem radixLinearPass_spec {bIn Q : ℕ} (hb : 0 < bIn) (w : ℕ → ℤ) (xs 
       simp only [List.getD_eq_getElem?_getD, List.getElem?_drop,
         show bIn + (bIn * q + s.val) = bIn * (q + 1) + s.val by ring]
 
-/-- Length of `radixLinearPass bIn w xs` never exceeds `xs.length`, even on unaligned lists
-(used by total-input streaming `MultiTapeTM` complexity bounds in `BigO.RadixTransform`). -/
+/-- Length of `radixLinearPass bIn w xs` never exceeds `xs.length`, including on unaligned `List ℤ`
+inputs in streaming complexity bounds. -/
 theorem length_radixLinearPass_le (bIn : ℕ) (w : ℕ → ℤ) (xs : List ℤ) :
     (radixLinearPass bIn w xs).length ≤ xs.length := by
   have hloop : ∀ r acc (l : List ℤ), (radixPassLoop bIn w r acc l).length ≤ l.length := by
@@ -385,10 +385,17 @@ theorem length_iterate_radixStep {bIn bOut L T j : ℕ} (hb : 0 < bIn) (c : ℕ 
     ring
 
 /-- Magnitude growth of `radixLinearPass` under `|w s| ≤ 1`. -/
-theorem abs_mem_radixLinearPass_le {bIn : ℕ} (hb : 0 < bIn) {w : ℕ → ℤ}
+theorem abs_mem_radixLinearPass_le {bIn : ℕ} {w : ℕ → ℤ}
     (hw : ∀ s < bIn, |w s| ≤ 1) {xs : List ℤ} {A : ℤ}
     (hxs : ∀ x ∈ xs, |x| ≤ A) {z : ℤ} (hz : z ∈ radixLinearPass bIn w xs) :
     |z| ≤ (bIn : ℤ) * A := by
+  rcases Nat.eq_zero_or_pos bIn with rfl | hb
+  · have hnil : ∀ r acc (l : List ℤ), radixPassLoop 0 w r acc l = [] := by
+      intro r acc l
+      induction l generalizing r acc with
+      | nil => rfl
+      | cons x t ih => simp [radixPassLoop, ih]
+    simp [radixLinearPass, hnil] at hz
   have hloop : ∀ (r : ℕ) (acc : ℤ) (l : List ℤ), r < bIn → |acc| ≤ (r : ℤ) * A →
       (∀ x ∈ l, |x| ≤ A) → ∀ y ∈ radixPassLoop bIn w r acc l, |y| ≤ (bIn : ℤ) * A := by
     intro r acc l
@@ -417,7 +424,7 @@ theorem abs_mem_radixLinearPass_le {bIn : ℕ} (hb : 0 < bIn) {w : ℕ → ℤ}
 
 /-- Magnitude growth across `j` iterates of `radixStep` when all coefficients have `|c t s| ≤ 1`.
 -/
-theorem abs_mem_iterate_radixStep_le {bIn bOut : ℕ} (hb : 0 < bIn) {c : ℕ → ℕ → ℤ}
+theorem abs_mem_iterate_radixStep_le {bIn bOut : ℕ} {c : ℕ → ℕ → ℤ}
     (hc : ∀ t < bOut, ∀ s < bIn, |c t s| ≤ 1) {xs : List ℤ} {A : ℤ}
     (hxs : ∀ x ∈ xs, |x| ≤ A) :
     ∀ (j : ℕ), ∀ z ∈ (radixStep bIn bOut c)^[j] xs, |z| ≤ (bIn : ℤ) ^ j * A := by
@@ -429,7 +436,7 @@ theorem abs_mem_iterate_radixStep_le {bIn bOut : ℕ} (hb : 0 < bIn) {c : ℕ �
     intro z hz
     rw [radixStep, List.mem_flatMap] at hz
     obtain ⟨t, ht, hz'⟩ := hz
-    have hstep := abs_mem_radixLinearPass_le hb (hc t (List.mem_range.mp ht)) ih hz'
+    have hstep := abs_mem_radixLinearPass_le (hc t (List.mem_range.mp ht)) ih hz'
     calc |z| ≤ (bIn : ℤ) * ((bIn : ℤ) ^ j * A) := hstep
       _ = (bIn : ℤ) ^ (j + 1) * A := by rw [pow_succ']; ring
 
@@ -519,7 +526,7 @@ private theorem getElem?_iterate_radixStep_step {bIn bOut L T j : ℕ} (hb : 0 <
 
 /-- Exact batched invariant of the `j`-th iterate of `radixStep` on `T` concatenated `bIn^L`-length
 arrays. -/
-theorem getElem?_iterate_radixStep {bIn bOut L T : ℕ} (hb : 0 < bIn) (hbOut : 0 < bOut)
+theorem getElem?_iterate_radixStep {bIn bOut L T : ℕ} (hb : 0 < bIn)
     (c : ℕ → ℕ → ℤ) (xs : List ℤ) (hxs : xs.length = bIn ^ L * T) :
     ∀ j ≤ L, ∀ β < T, ∀ p < bOut ^ j, ∀ r < bIn ^ (L - j),
       ((radixStep bIn bOut c)^[j] xs)[r + bIn ^ (L - j) * (β + T * p)]? =
@@ -547,18 +554,19 @@ theorem getElem?_iterate_radixStep {bIn bOut L T : ℕ} (hb : 0 < bIn) (hbOut : 
     simp [List.getElem?_eq_getElem hidx, List.getD_eq_getElem?_getD]
   | succ j ih =>
     intro β hβ p' hp' r' hr'
+    have hbOut : 0 < bOut := Nat.pos_of_ne_zero fun h => by simp [h] at hp'
     exact getElem?_iterate_radixStep_step hb hbOut c xs hxs hj (ih (by omega)) hβ hp' hr'
 
 /-- Final stage (`j = L`) of `radixTransform` evaluated on `T` concatenated `bIn^L`-length arrays:
 entry `β + T * (finFunctionFinEquiv τ)` is the weighted tensor sum for band `β` at `τ`. -/
-theorem getElem?_radixTransform_batched {bIn bOut L T : ℕ} (hb : 0 < bIn) (hbOut : 0 < bOut)
+theorem getElem?_radixTransform_batched {bIn bOut L T : ℕ} (hb : 0 < bIn)
     (c : ℕ → ℕ → ℤ) (xs : List ℤ) (hxs : xs.length = bIn ^ L * T)
     (β : ℕ) (hβ : β < T) (τ : Fin L → Fin bOut) :
     (radixTransform bIn bOut c L xs)[β + T * (finFunctionFinEquiv τ).val]? =
       some (∑ u : Fin L → Fin bIn,
         xs.getD ((finFunctionFinEquiv u).val + bIn ^ L * β) 0 *
         ∏ i : Fin L, c (τ i).val (u i).val) := by
-  have h := getElem?_iterate_radixStep hb hbOut c xs hxs L le_rfl β hβ
+  have h := getElem?_iterate_radixStep hb c xs hxs L le_rfl β hβ
     (finFunctionFinEquiv τ).val (finFunctionFinEquiv τ).isLt 0 (by simp)
   simp only [Nat.sub_self, pow_zero, one_mul, zero_add, Nat.mul_zero, Nat.add_zero] at h
   rw [radixTransform, h]
@@ -588,8 +596,7 @@ private theorem encodeBand_getD_eq {α : Type} [Fintype α] {L T : ℕ}
     (τ : Fin L → Fin 10) :
     (radixTransform 7 10 c L flat).getD (β + T * (finFunctionFinEquiv τ).val) 0 =
       ∑ u : Fin L → α, arr u * ∏ ℓ : Fin L, coeff (DigitCodes.termAt (τ ℓ)) (u ℓ) := by
-  have h := getElem?_radixTransform_batched (by decide : 0 < 7) (by decide : 0 < 10)
-    c flat hlen β hβ τ
+  have h := getElem?_radixTransform_batched (by decide : 0 < 7) c flat hlen β hβ τ
   rw [List.getD_eq_getElem?_getD, h, Option.getD_some,
     ← (Equiv.piCongrRight fun _ => e).sum_comp]
   refine sum_congr rfl fun u _ => ?_
@@ -632,7 +639,7 @@ theorem decodeBandC_batched_eq_mul {L m N T : ℕ} (hm : m ≤ L) (hT : numBands
     simpa [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hβ hβ'
   let ω : Fin L → Fin 10 := fun ℓ => DigitCodes.outputDigits.symm (outStrOfPos lay I.val J.val ℓ)
   have hw_eq : w = (finFunctionFinEquiv ω).val := QueryDigits.pack_outStrOfPos hm I.val J.val
-  have hdec := getElem?_radixTransform_batched (by decide : 0 < 10) (by decide : 0 < 10)
+  have hdec := getElem?_radixTransform_batched (by decide : 0 < 10)
     chiCoeff leafProd hlenP (β * T + β') htile ω
   rw [hw_eq, decodeBandC, hdec]
   congr 1
