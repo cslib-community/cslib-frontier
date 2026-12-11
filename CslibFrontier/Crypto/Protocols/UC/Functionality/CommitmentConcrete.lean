@@ -26,13 +26,19 @@ to bit commitment `fcom := fcomVal 0 Bool`:
   `C = ∅`, `{1 - sender}`, `{sender}`, and `Finset.univ`) when inputs are restricted to
   `ComHidingInput` (commit without `openCom`), executing `fcomVal sender E` on challenge value
   `v₀` vs `v₁` via `comHidingEnv` yields identical execution distributions for every adversary `A`
-  and environment `Z`, giving error `0` over arbitrary `{Resource : Type*}` and `Within`.
+  and environment `Z`, giving error `0` over arbitrary `{Resource : Type*}` and `Within`. Note that
+  when `sender ∈ C`, `corruptRouter` discards party-port `.commit v` inputs to `sender`, so
+  neither challenge value enters `fcomVal`; when `sender ∉ C`, pre-open `.commit` and `.query`
+  queries keep committer and receiver views independent of `v`.
 * **Unconditional `0`-error post-commit binding (`execMachine_fcomVal_mem_support_active`,
   `comBindGame_fcomVal_eq_pure_false`, `fcomVal_binding_succWithin`):** Once `v` is recorded in an
   active state `.active v phase` of `fcomVal sender E`, every reachable state preserves
-  `.active v _` even against a corrupted committer (`sender ∈ C`), so honest receiver
-  `1 - sender` never observes `.opened v'` with `v' ≠ v` (`Game.SuccWithin` error `0` over
-  arbitrary `{Resource}` and `Within`).
+  `.active v _` even against a corrupted committer (`sender ∈ C`), so receiver `1 - sender` never
+  observes `.opened v'` with `v' ≠ v` (`Game.SuccWithin` error `0` over arbitrary `{Resource}`
+  and `Within`). Note that when `(1 - sender) ∈ C`, `corruptRouter` blocks
+  `queryParty (1 - sender) .query` with `none`, so `comBindGame π C s₀ sender v cfg κ = PMF.pure
+  false` holds trivially for every protocol `π`; non-trivial honest-receiver binding applies when
+  `(1 - sender) ∉ C`.
 
 ## Scope and model conventions
 
@@ -46,7 +52,8 @@ adversaries and environments without call-budget preconditions or running-time c
 * `Cslib.Crypto.Protocols.UC.ComHidingInput`, `Cslib.Crypto.Protocols.UC.comHidingEnv`:
   no-`openCom` party-input interface and challenge-value environment compiler for `fcomVal`.
 * `Cslib.Crypto.Protocols.UC.ComBindInstance`, `Cslib.Crypto.Protocols.UC.comBindGame`:
-  post-commit UC binding experiment against honest receiver `1 - sender`.
+  post-commit UC binding experiment against receiver `1 - sender` for an arbitrary commitment
+  protocol `π` over `{NetQ NetR : Type}` (vacuous when `(1 - sender) ∈ C`).
 
 ## Main results
 
@@ -177,7 +184,9 @@ private theorem corruptRouter_fcomVal_comHiding_net {E : Type} (sender : Fin 2)
 
 /-- Exact distribution- and program-level hiding of `fcomVal sender E`: for every static
 corruption set `C`, any pre-open environment `comHidingEnv v₀ Z` and `comHidingEnv v₁ Z` produce
-identical executions against any adversary `A`. -/
+identical executions against any adversary `A`. When `sender ∈ C`, `corruptRouter` discards
+party-port `.commit v` inputs to `sender`, so neither challenge value enters `fcomVal`; when
+`sender ∉ C`, pre-open views remain independent of `v`. -/
 theorem exec_fcomVal_comHidingEnv_eq {E : Type} (sender : Fin 2) (v₀ v₁ : E) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (ValComInput E) (ValComOutput E)
       CommitmentBackdoor (Option (ValComOutput E)) AdvQ AdvR)
@@ -226,11 +235,13 @@ theorem exec_fcomVal_comHidingEnv_eq {E : Type} (sender : Fin 2) (v₀ v₁ : E)
           rw [execMachine_handle_inr, execMachine_handle_inr]
           uc_norm [hA, map_eq_pure_bind]
           exact corruptRouter_fcomVal_comHiding_net sender v₀ v₁ κ C (((A κ C).handle a).run st₁.1)
-            st₀.2 st₁.2 hrel (fun p => k₀ (p.1.1, (p.1.2, p.2))) (fun p => k₁ (p.1.1,
-            (p.1.2, p.2))) fun ⟨r, sA'⟩ s₀' s₁' hr => hk r _ _ ⟨rfl, hr⟩
+            st₀.2 st₁.2 hrel (fun ⟨⟨r, sA'⟩, sF'⟩ => k₀ (r, (sA', sF')))
+            (fun ⟨⟨r, sA'⟩, sF'⟩ => k₁ (r, (sA', sF')))
+            fun ⟨r, sA'⟩ s₀' s₁' hr => hk r _ _ ⟨rfl, hr⟩
 
-/-- **Unconditional `0`-error pre-open hiding of `fcomVal`:** for every static corruption set `C`,
-adversary `A`, and resource predicate `Within`, `comHidingEnv v₀` and `comHidingEnv v₁` are
+/-- **Unconditional `0`-error pre-open hiding of `fcomVal`:** for every static corruption set `C`
+(discarding party-port `.commit v` inputs to `sender` when `sender ∈ C`), adversary `A`, and
+resource predicate `Within`, `comHidingEnv v₀` and `comHidingEnv v₁` are
 `Game.IndistinguishableWithin` with error `0`. -/
 theorem fcomVal_hiding_indistinguishableWithin {E : Type} {Resource : Type*} (sender : Fin 2)
     (v₀ v₁ : E) {AdvQ AdvR : Type}
@@ -249,11 +260,11 @@ theorem fcomVal_hiding_indistinguishableWithin {E : Type} {Resource : Type*} (se
 
 /-! ### Unconditional post-commit binding of `fcomVal` -/
 
-/-- An adversary and interactive environment body for the post-commit UC binding game. -/
-structure ComBindInstance (E AdvQ AdvR : Type) : Type 1 where
-  /-- Interactive UC adversary talking to the commitment functionality's routed network port. -/
-  adv : ExecAdversary 2 (ValComInput E) (ValComOutput E)
-    CommitmentBackdoor (Option (ValComOutput E)) AdvQ AdvR
+/-- An adversary and interactive environment body for the post-commit UC binding game over network
+oracle interface `(NetQ, NetR)`. -/
+structure ComBindInstance (E NetQ NetR AdvQ AdvR : Type) : Type 1 where
+  /-- Interactive UC adversary talking to the commitment protocol's routed network port. -/
+  adv : ExecAdversary 2 (ValComInput E) (ValComOutput E) NetQ NetR AdvQ AdvR
   /-- Environment body interacting after commitment before receiver `1 - sender` polls `.query`. -/
   body : ℕ → List Bool →
     ProbOracleComp (execSpec 2 (ValComInput E) (ValComOutput E) AdvQ AdvR) Unit
@@ -262,11 +273,14 @@ structure ComBindInstance (E AdvQ AdvR : Type) : Type 1 where
 
 /-- Post-commit UC binding game starting with commitment protocol `π` in state `s₀ κ`: runs
 `cfg.body κ cfg.aux` against `cfg.adv`, then instructs receiver `1 - sender` to poll `.query`,
-succeeding iff the receiver observes `some (.opened v')` for some `v' ≠ v`. -/
-@[expose] noncomputable def comBindGame {E AdvQ AdvR : Type} [DecidableEq E]
-    (π : Protocol 2 (ValComInput E) (ValComOutput E) CommitmentBackdoor (Option (ValComOutput E)))
+succeeding iff the receiver observes `some (.opened v')` for some `v' ≠ v`. Note that when
+`(1 - sender) ∈ C`, `corruptRouter` returns `none` on `queryParty (1 - sender) .query`, so
+`comBindGame π C s₀ sender v cfg κ = PMF.pure false` trivially for every protocol `π`;
+honest-receiver binding applies when `(1 - sender) ∉ C`. -/
+@[expose] noncomputable def comBindGame {E NetQ NetR AdvQ AdvR : Type} [DecidableEq E]
+    (π : Protocol 2 (ValComInput E) (ValComOutput E) NetQ NetR)
     (C : Finset (Fin 2)) (s₀ : ∀ κ, (π κ C).State)
-    (sender : Fin 2) (v : E) (cfg : ComBindInstance E AdvQ AdvR) (κ : ℕ) : Game :=
+    (sender : Fin 2) (v : E) (cfg : ComBindInstance E NetQ NetR AdvQ AdvR) (κ : ℕ) : Game :=
   Machine.closeEval
     (ProbOracleComp.sample (cfg.adv κ C).init >>= fun sA =>
       Prod.fst <$> (execMachine π cfg.adv κ C).runFrom
@@ -306,9 +320,8 @@ theorem execMachine_fcomVal_mem_support_active {E AdvQ AdvR α : Type}
     have hrSnd : r.2 = (ValComState.stepInput sender i x (.active v ph)).2 :=
       congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp (by exact hr))
     rw [hrSnd]
-    by_cases hi : i = sender
-    · cases x <;> simp only [ValComState.stepInput, hi, ↓reduceIte] <;> exact ⟨_, rfl⟩
-    · cases x <;> simp only [ValComState.stepInput, hi, ↓reduceIte] <;> exact ⟨_, rfl⟩
+    by_cases hi : i = sender <;> cases x <;>
+      simp only [ValComState.stepInput, hi, ↓reduceIte] <;> exact ⟨_, rfl⟩
   · dsimp only [IdealFunctionality.toProtocol, fcomVal, StateT.run] at hr
     rw [Machine.closeEval_sample, ProbComp.eval_pure] at hr
     have hrSnd : r.2 = (ValComState.stepBackdoor bq (.active v ph)).2 :=
@@ -322,10 +335,12 @@ theorem execMachine_fcomVal_mem_support_active {E AdvQ AdvR α : Type}
       split_ifs <;> exact ⟨_, rfl⟩
 
 /-- Once value `v` is committed in `fcomVal sender E`, `comBindGame` evaluates to `PMF.pure false`
-for every adversary, environment body, and corruption set `C` (including `C = {sender}`). -/
+for every adversary, environment body, and corruption set `C` (honest-receiver binding when
+`(1 - sender) ∉ C`, including `C = {sender}`; vacuous when `(1 - sender) ∈ C` because
+`corruptRouter` blocks `queryParty (1 - sender) .query` with `none`). -/
 theorem comBindGame_fcomVal_eq_pure_false {E AdvQ AdvR : Type} [DecidableEq E]
     (sender : Fin 2) (v : E) (phase : CommitmentPhase) (C : Finset (Fin 2))
-    (cfg : ComBindInstance E AdvQ AdvR) (κ : ℕ) :
+    (cfg : ComBindInstance E CommitmentBackdoor (Option (ValComOutput E)) AdvQ AdvR) (κ : ℕ) :
     comBindGame (fcomVal sender E).toProtocol C (fun _ => .active v phase) sender v cfg κ =
       PMF.pure false := by
   uc_norm [comBindGame]
@@ -352,11 +367,13 @@ theorem comBindGame_fcomVal_eq_pure_false {E AdvQ AdvR : Type} [DecidableEq E]
     split_ifs <;> simp
 
 /-- **Unconditional `0`-error post-commit binding of `fcomVal`:** over arbitrary
-`{Resource : Type*}` and `Within`, no interaction starting from `.active v phase` causes honest
-receiver `1 - sender` to observe an opening `v' ≠ v`. -/
+`{Resource : Type*}` and `Within`, no interaction starting from `.active v phase` causes
+receiver `1 - sender` to observe an opening `v' ≠ v` (vacuous when `(1 - sender) ∈ C`, where
+`corruptRouter` returns `none` on `queryParty (1 - sender) .query`). -/
 theorem fcomVal_binding_succWithin {E AdvQ AdvR : Type} {Resource : Type*} [DecidableEq E]
     (sender : Fin 2) (v : E) (phase : CommitmentPhase) (C : Finset (Fin 2))
-    (Within : ℕ → Resource → ComBindInstance E AdvQ AdvR → Prop) :
+    (Within : ℕ → Resource →
+      ComBindInstance E CommitmentBackdoor (Option (ValComOutput E)) AdvQ AdvR → Prop) :
     Game.SuccWithin
       (comBindGame (fcomVal sender E).toProtocol C (fun _ => .active v phase) sender v)
       Within (fun _ _ => 0) :=
