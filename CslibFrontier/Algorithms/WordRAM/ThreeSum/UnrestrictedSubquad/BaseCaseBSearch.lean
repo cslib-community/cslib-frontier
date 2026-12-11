@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Prim
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Structured
 
-import CslibFrontier.Computability.WordRAM.Subroutine
+import CslibFrontier.Algorithms.WordRAM.BinarySearch
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Fits
@@ -60,6 +60,8 @@ namespace Cslib.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
 
 open Cslib.WordRAM
 open ChanDomReg
+open Cslib.Algorithms.WordRAM.BinarySearch (bisectCode bisectCode_exec
+  not_readsWidth_bisectCode isRandFree_bisectCode preserves_bisectCode)
 
 /-! ## Matrix Memory Layout and Disjointness -/
 
@@ -159,7 +161,7 @@ def baseCaseBSearchCode : Code .standard 44 := ram[
   zS4 ← zThreeM - zS8;
   zS5 ← #0;
   zS6 ← zDs;
-  ⟪bisectLoop zS5 zS6 zS7 zS0 zZero zOne baseCaseProbeCode⟫;
+  ⟪bisectCode zS5 zS6 zS7 zS0 zZero zOne baseCaseProbeCode⟫;
   ⟪baseCaseCheckCode⟫ ]
 
 private theorem not_readsWidth_baseCaseEvalSumCode : ¬baseCaseEvalSumCode.ReadsWidth := by
@@ -178,7 +180,7 @@ theorem not_readsWidth_baseCaseBSearchCode : ¬baseCaseBSearchCode.ReadsWidth :=
     simp only [baseCaseCheckCode, Code.ReadsWidth, not_readsWidth_baseCaseEvalSumCode, false_or]
     decide
   simp only [baseCaseBSearchCode, Code.ReadsWidth, not_readsWidth_decodeShiftCode,
-    not_readsWidth_bisectLoop hprobe, hchk, false_or, or_false]
+    not_readsWidth_bisectCode hprobe, hchk, false_or, or_false]
   decide
 
 /-- `baseCaseBSearchCode` is randomness-free. -/
@@ -188,7 +190,7 @@ theorem isRandFree_baseCaseBSearchCode : baseCaseBSearchCode.IsRandFree := by
   have hchk : baseCaseCheckCode.IsRandFree := by
     simp only [baseCaseCheckCode, Code.IsRandFree, isRandFree_baseCaseEvalSumCode, and_true]
   simp only [baseCaseBSearchCode, Code.IsRandFree, isRandFree_decodeShiftCode,
-    isRandFree_bisectLoop hprobe, hchk, and_true]
+    isRandFree_bisectCode hprobe, hchk, and_true]
 
 private def BaseCaseKeep (i : Fin 44) : Prop :=
   i.val < 26 ∨ i = zS2 ∨ i = zS3 ∨ i = zS4 ∨ i = zS5 ∨ i = zS6 ∨ i = zS7
@@ -233,7 +235,7 @@ theorem preserves_baseCaseBSearchCode {i : Fin 44} (hi : i.val < 26) (hne : i �
   have hneS (s : Fin 44) (hs : 26 ≤ s.val := by decide) : i ≠ s := ne_of_lt_26_le hi hs
   have hd := preserves_decodeShiftCode (src := zS9) (dst := zS8) (mag := zS11) (sgn := zS0)
     (zero := zZero) (two := zTwo) (M := zM) (hneS zS8) (hneS zS11) (hneS zS0)
-  have hbis := preserves_bisectLoop (lo := zS5) (hi := zS6) (mid := zS7) (res := zS0)
+  have hbis := preserves_bisectCode (lo := zS5) (hi := zS6) (mid := zS7) (res := zS0)
     (zero := zZero) (one := zOne) (probe := baseCaseProbeCode)
     (hneS zS5) (hneS zS6) (hneS zS7) (preserves_baseCaseProbeCode (Or.inl hi))
   have hchk := preserves_baseCaseCheckCode hi hne
@@ -575,8 +577,8 @@ theorem exec_baseCaseBSearchCode {w bAB bBC bAC M work b0 ds : ℕ}
           (hne_hr hr (Or.inr rfl))
     wram_exec (disch := first | assumption | fits | omega)
       [hy1_r zThreeM (by decide), h3M, hy1_sh, hy1_r zDs (by decide), hDs]
-    -- Phase 2: run `bisectLoop` over `[0, ds)` using `baseCaseProbeCode`.
-    refine WP.of_spec (exec_bisectLoop (lo := zS5) (hi := zS6) (mid := zS7)
+    -- Phase 2: run `bisectCode` over `[0, ds)` using `baseCaseProbeCode`.
+    refine WP.of_spec (bisectCode_exec (lo := zS5) (hi := zS6) (mid := zS7)
       (res := zS0) (zero := zZero) (one := zOne) (probe := baseCaseProbeCode) (L := 0) (R := ds)
       (T_probe := 32) (by decide) (Inv := Inv)
       (fun r => decide (slabSumFn I M b0 π a c r < target))
@@ -612,7 +614,7 @@ theorem exec_baseCaseBSearchCode {w bAB bBC bAC M work b0 ds : ℕ}
       (by
         wram_simp
         exact hfit_addr.of_le (by omega))) ?_
-    rintro y₂ ⟨hy2, hy2_lo⟩
+    rintro y₂ ⟨hy2, hy2_lo, _⟩
     -- Phase 3: verify whether the lower-bound index attains `target`.
     refine WP.of_spec (exec_baseCaseCheckCode y₂ (hy2.mem ▸ hmat) (hy2.mem ▸ hπ_hold) hπ_perm
       hb0_ds (lft hy2.regs (by decide) hT) (lft hy2.regs (by decide) hAB)

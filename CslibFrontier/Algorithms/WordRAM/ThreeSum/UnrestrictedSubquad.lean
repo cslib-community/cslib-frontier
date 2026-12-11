@@ -29,9 +29,8 @@ divide-and-conquer operates on middle-vertex slabs of width
 * `Preliminaries`: problem instances (`ZeroTriangleInstance`), flat `Signed.encode` encodings,
   unrestricted admissibility (`ZeroTriangleInstance.Admissible`, `conv3SumAdmissible`), slab width
   `chanSlabSize`, shifted signed arithmetic, and pure Fisher–Yates permutation decoding.
-* `Primitives`: reusable Word-RAM building blocks (`decodeShiftCode`, `scanMaxMagCode`,
-  `bisectLoop`), the 44-register bank `ChanDomReg`, `computeChanSlabSizeCode`, `fillRangeLoop`,
-  and `fyDecodeCode`.
+* `Primitives`: reusable Word-RAM building blocks (`decodeShiftCode`, `scanMaxMagCode`),
+  the 44-register bank `ChanDomReg`, `computeChanSlabSizeCode`, `fillRangeLoop`, and `fyDecodeCode`.
 * `BaseCaseBSearch`: matrix memory invariant (`MatrixMem`, `MatrixBasesBefore`) and `O(log ds)`
   monotone shifted-sum binary search (`baseCaseBSearchCode`).
 * `CoordSort`: scratch-memory layout offsets (`chanKeyBase`..`chanStackBase`), unsigned
@@ -61,5 +60,6 @@ organized in focused sub-modules.
 ## References
 
 * [T. M. Chan, *All-Pairs Shortest Paths with Real Weights in O(n³ / log n) Time*][Chan2008]
-* M. Pătraşcu, *Towards Polynomial Lower Bounds for Dynamic Problems*, STOC 2010
+* [V. Vassilevska Williams and R. Williams, *Finding, Minimizing, and Counting Weighted
+  Subgraphs*][VassilevskaWilliamsWilliams2013]
 -/

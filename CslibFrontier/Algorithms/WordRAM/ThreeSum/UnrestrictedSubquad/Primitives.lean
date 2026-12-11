@@ -7,7 +7,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Preliminaries
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Structured
@@ -29,8 +28,7 @@ bank (`ChanDomReg`) shared across the `[Chan2008]` Zero-Weight Triangle engine a
 unrestricted Convolution-3SUM reduction:
 
 1. **Generic Word-RAM building blocks:** `decodeShiftCode` (decoding `Signed.encode z` into
-   `shiftSigned M z`), `scanMaxMagCode` (computing `prefixMax` of encoded magnitudes), and
-   `bisectLoop` (Word-RAM realization of `Cslib.Algorithms.Lean.lowerBound`).
+   `shiftSigned M z`) and `scanMaxMagCode` (computing `prefixMax` of encoded magnitudes).
 2. **Loop and array helpers:** `loop_pot_state_spec`, `perm_range_getD_lt`, `holdsList_getD`,
    `modifies_update_of_mem`, and `holdsList_append_singleton_update`.
 3. **Register file and slab initialization:** `ChanDomReg` (`Fin 44`), `computeChanSlabSizeCode`,
@@ -38,8 +36,8 @@ unrestricted Convolution-3SUM reduction:
 
 ## Main definitions
 
-* `decodeShiftCode`, `scanMaxMagCode`, `prefixMax`, `bisectLoop`: generic unsigned-shifted
-  Word-RAM subroutines parameterized over register banks.
+* `decodeShiftCode`, `scanMaxMagCode`, `prefixMax`: generic unsigned-shifted Word-RAM subroutines
+  parameterized over register banks.
 * Register bank (`0..43`): namespace `ChanDomReg` partitioning outer loop state (`0..25`) from the
   18-register scratch bank (`26..43`) used by renamed `NatLog` and `MergeSort` calls.
 * `computeChanSlabSizeCode`, `fillRangeLoop`, `fyDecodeCode`: Word-RAM realizations of
@@ -47,8 +45,8 @@ unrestricted Convolution-3SUM reduction:
 
 ## Main results
 
-* `exec_decodeShiftCode`, `exec_scanMaxMagCode`, `exec_bisectLoop`: execution and step bounds
-  for the generic subroutines.
+* `exec_decodeShiftCode`, `exec_scanMaxMagCode`: execution and step bounds for the generic
+  subroutines.
 * `exec_computeChanSlabSizeCode`, `exec_fillRangeLoop`, `exec_fyDecodeCode`: execution,
   memory-footprint, and register-preservation specs for slab-size and permutation initialization.
 
@@ -292,151 +290,6 @@ theorem exec_scanMaxMagCode {r w b N : ℕ} {base len idx maxR cur two one : Fin
   exact ⟨y, he, hm, hmem, fun i h1 h2 h3 h4 h5 =>
     he.regs_eq (preserves_scanMaxMagCode h1 h2 h3 h4 h5)⟩
 
-/-- Generic binary-search loop computing `Cslib.Algorithms.Lean.lowerBound` on `[lo, hi)` using
-a caller-supplied `probe` block that sets `res > 0` iff `t mid = true`. -/
-def bisectLoop {r : ℕ} (lo hi mid res zero one : Fin r) (probe : Code .standard r) :
-    Code .standard r := ram[
-  while lo < hi do [
-    mid ← hi - lo;
-    mid ← mid >>> one;
-    mid ← lo + mid;
-    ⟪probe⟫;
-    if zero < res then [ lo ← mid + one ] else [ hi ← mid ] ] ]
-
-/-- `bisectLoop` never reads word width when `probe` does not. -/
-theorem not_readsWidth_bisectLoop {r : ℕ} {lo hi mid res zero one : Fin r}
-    {probe : Code .standard r} (hprobe : ¬probe.ReadsWidth) :
-    ¬(bisectLoop lo hi mid res zero one probe).ReadsWidth := by
-  simp [bisectLoop, Code.ReadsWidth, Op.bin, Op.ReadsWidth, hprobe]
-
-/-- `bisectLoop` is randomness-free when `probe` is. -/
-theorem isRandFree_bisectLoop {r : ℕ} {lo hi mid res zero one : Fin r}
-    {probe : Code .standard r} (hprobe : probe.IsRandFree) :
-    (bisectLoop lo hi mid res zero one probe).IsRandFree := by
-  simp [bisectLoop, Code.IsRandFree, hprobe]
-
-/-- `bisectLoop` preserves any register outside `{lo, hi, mid}` that `probe` preserves. -/
-theorem preserves_bisectLoop {r : ℕ} {lo hi mid res zero one i : Fin r}
-    {probe : Code .standard r}
-    (hlo : i ≠ lo) (hhi : i ≠ hi) (hmid : i ≠ mid) (hprobe : probe.Preserves i) :
-    (bisectLoop lo hi mid res zero one probe).Preserves i := by
-  simp only [bisectLoop, Code.Preserves, Op.bin, Op.dest, ne_eq, Option.some.injEq]
-  exact ⟨Ne.symm hmid, Ne.symm hmid, Ne.symm hmid, hprobe, Ne.symm hlo, Ne.symm hhi⟩
-
-/-- Execution and `O((T_probe + 8) log (hi - lo))` step bound for `bisectLoop`. -/
-theorem exec_bisectLoop {r w T_probe L R : ℕ} {lo hi mid res zero one : Fin r}
-    (hd : [lo, hi, mid, res, zero, one].Nodup)
-    {probe : Code .standard r} {Inv : Data r → Prop} (t : ℕ → Bool)
-    (hz : ∀ s, Inv s → s.regs zero = 0) (ho : ∀ s, Inv s → s.regs one = 1)
-    (hset_lo : ∀ s v, Inv s → Inv (s.set lo v))
-    (hset_hi : ∀ s v, Inv s → Inv (s.set hi v))
-    (hset_mid : ∀ s v, Inv s → Inv (s.set mid v))
-    (hprobe : ∀ s, Inv s → L ≤ s.regs mid → s.regs mid < R →
-      ∃ s', ExecWithin w probe s s' T_probe ∧ Inv s' ∧
-        s'.regs lo = s.regs lo ∧ s'.regs hi = s.regs hi ∧ s'.regs mid = s.regs mid ∧
-        (0 < s'.regs res ↔ t (s.regs mid) = true))
-    (x : Data r) (hx : Inv x) (hL : L ≤ x.regs lo) (hR : x.regs hi ≤ R)
-    (hfit_hi : Fits w (x.regs hi)) :
-    ∃ y, ExecWithin w (bisectLoop lo hi mid res zero one probe) x y
-        ((T_probe + 8) * (Nat.log 2 (x.regs hi - x.regs lo) + 1) + 2) ∧
-      Inv y ∧ y.regs lo = Cslib.Algorithms.Lean.lowerBound t (x.regs lo) (x.regs hi) := by
-  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hd
-  obtain ⟨⟨h_lh, h_lm, _, _, _⟩, ⟨h_hm, _, _, _⟩, ⟨_, _, h_mo⟩, ⟨_, _⟩, ⟨_, _⟩⟩ := hd
-  have hne_om : one ≠ mid := Ne.symm h_mo
-  have hlog_half : ∀ {d k' : ℕ}, 0 < d → 2 * k' ≤ d →
-      Nat.log 2 (2 * k') + 1 ≤ Nat.log 2 (2 * d) := fun {d k'} hd0 hk => by
-    rcases Nat.eq_zero_or_pos k' with rfl | hpos
-    · simpa only [Nat.mul_zero, Nat.log_zero_right, Nat.zero_add] using
-        Nat.le_log_of_pow_le Nat.one_lt_two (by omega : 2 ^ 1 ≤ 2 * d)
-    · rw [← Nat.log_mul_base Nat.one_lt_two (by omega)]
-      exact Nat.log_mono_right (by omega)
-  suffices hmain : ∀ (a b : ℕ) (s : Data r), s.regs lo = a → s.regs hi = b → Inv s →
-      L ≤ a → b ≤ R → Fits w b →
-      ∃ y, ExecWithin w (bisectLoop lo hi mid res zero one probe) s y
-          ((T_probe + 8) * Nat.log 2 (2 * (b - a)) + 2) ∧
-        Inv y ∧ y.regs lo = Cslib.Algorithms.Lean.lowerBound t a b by
-    obtain ⟨y, hy, hIy, hlo⟩ := hmain (x.regs lo) (x.regs hi) x rfl rfl hx hL hR hfit_hi
-    have hlog : Nat.log 2 (2 * (x.regs hi - x.regs lo)) ≤
-        Nat.log 2 (x.regs hi - x.regs lo) + 1 := by
-      rcases Nat.eq_zero_or_pos (x.regs hi - x.regs lo) with h0 | hpos
-      · simp only [h0, Nat.mul_zero, Nat.log_zero_right, Nat.zero_le]
-      · rw [Nat.mul_comm 2, Nat.log_mul_base Nat.one_lt_two (by omega)]
-    have hmul : (T_probe + 8) * Nat.log 2 (2 * (x.regs hi - x.regs lo)) ≤
-        (T_probe + 8) * (Nat.log 2 (x.regs hi - x.regs lo) + 1) :=
-      Nat.mul_le_mul_left (T_probe + 8) hlog
-    exact ⟨y, hy.mono (by omega), hIy, hlo⟩
-  -- Phase 1: single loop-iteration body specification.
-  let body := ram[
-    mid ← hi - lo;
-    mid ← mid >>> one;
-    mid ← lo + mid;
-    ⟪probe⟫;
-    if zero < res then [ lo ← mid + one ] else [ hi ← mid ] ]
-  have hbody {a b : ℕ} (hlt : a < b) (s : Data r) (hsa : s.regs lo = a) (hsb : s.regs hi = b)
-      (hs : Inv s) (hLa : L ≤ a) (hbR : b ≤ R) (hfit : Fits w b) :
-      ∃ s'', ExecWithin w body s s'' (T_probe + 6) ∧ Inv s'' ∧
-        (t ((a + b) / 2) = true → s''.regs lo = (a + b) / 2 + 1 ∧ s''.regs hi = b) ∧
-        (t ((a + b) / 2) ≠ true → s''.regs lo = a ∧ s''.regs hi = (a + b) / 2) := by
-    have hmid_eq : a + ((b - a) >>> 1) = (a + b) / 2 := by
-      rw [Nat.shiftRight_eq_div_pow, pow_one]
-      omega
-    have hs1 : s.regs one = 1 := ho s hs
-    refine WP.exists_execWithin (w := w) (c := body) ?_
-    wram_exec (disch := first | assumption | fits | omega) [body, hsa, hsb, hs1, hmid_eq]
-    refine WP.of_spec (hprobe _ (hset_mid _ _ (hset_mid _ _ (hset_mid _ _ hs)))
-        (by
-          simp only [Data.set_regs, Function.update_self]
-          omega)
-        (by
-          simp only [Data.set_regs, Function.update_self]
-          omega))
-      fun s' ⟨hIs', hs'lo, hs'hi, hs'mid, hs'res⟩ => ?_
-    have hlo' : s'.regs lo = a := by simpa [h_lm, hsa] using hs'lo
-    have hhi' : s'.regs hi = b := by simpa [h_hm, hsb] using hs'hi
-    have hmid' : s'.regs mid = (a + b) / 2 := by simpa using hs'mid
-    have hres' : 0 < s'.regs res ↔ t ((a + b) / 2) = true := by simpa using hs'res
-    by_cases htm : t ((a + b) / 2) = true
-    · have hpos : 0 < s'.regs res := hres'.mpr htm
-      wram_exec (disch := first | assumption | fits | omega)
-        [hz s' hIs', ho s' hIs', hmid', hpos]
-      exact ⟨hset_lo _ _ hIs',
-        fun _ => ⟨by simp, by simp [Ne.symm h_lh, hhi']⟩, fun h => absurd htm h⟩
-    · have hnpos : ¬(0 < s'.regs res) := fun h => htm (hres'.mp h)
-      wram_exec (disch := first | assumption | fits | omega) [hz s' hIs', hmid', hnpos]
-      exact ⟨hset_hi _ _ hIs',
-        fun h => absurd h htm, fun _ => ⟨by simp [h_lh, hlo'], by simp⟩⟩
-  -- Phase 2: functional induction along `lowerBound`.
-  intro a b
-  fun_induction Cslib.Algorithms.Lean.lowerBound t a b with
-  | case1 a b hlt htm ihR =>
-    intro s hsa hsb hs hLa hbR hfit
-    obtain ⟨s'', hs''_ex, hIs'', htrue, _⟩ := hbody hlt s hsa hsb hs hLa hbR hfit
-    obtain ⟨hlo'', hhi''⟩ := htrue htm
-    obtain ⟨y, hrec, hIy, hylo⟩ := ihR s'' hlo'' hhi'' hIs'' (by omega) hbR hfit
-    have hc : (Cond.lt lo hi).Holds s := by
-      simp only [Cond.holds_lt, hsa, hsb]
-      exact hlt
-    have hlog := Nat.mul_le_mul_left (T_probe + 8)
-      (hlog_half (d := b - a) (k' := b - ((a + b) / 2 + 1)) (by omega) (by omega))
-    exact ⟨y, (ExecWithin.loop_iter hc hs''_ex hrec).mono (by nlinarith), hIy, hylo⟩
-  | case2 a b hlt htm ihL =>
-    intro s hsa hsb hs hLa hbR hfit
-    obtain ⟨s'', hs''_ex, hIs'', _, hfalse⟩ := hbody hlt s hsa hsb hs hLa hbR hfit
-    obtain ⟨hlo'', hhi''⟩ := hfalse htm
-    obtain ⟨y, hrec, hIy, hylo⟩ := ihL s'' hlo'' hhi'' hIs'' hLa (by omega) (by fits)
-    have hc : (Cond.lt lo hi).Holds s := by
-      simp only [Cond.holds_lt, hsa, hsb]
-      exact hlt
-    have hlog := Nat.mul_le_mul_left (T_probe + 8)
-      (hlog_half (d := b - a) (k' := (a + b) / 2 - a) (by omega) (by omega))
-    exact ⟨y, (ExecWithin.loop_iter hc hs''_ex hrec).mono (by nlinarith), hIy, hylo⟩
-  | case3 a b hle =>
-    intro s hsa hsb hs _ _ _
-    have hc : ¬(Cond.lt lo hi).Holds s := by
-      simp only [Cond.holds_lt, hsa, hsb]
-      exact hle
-    exact ⟨s, (ExecWithin.loop_exit hc).mono (by omega), hs, hsa⟩
-
 /-! ## Loop and Memory Frame Helpers -/
 
 /-- Existential-witness form of `ExecWithin.loop_potential_state`. -/
@@ -560,7 +413,7 @@ abbrev zK : Fin 44 := 25
   | ⟨i, hi⟩ => ⟨i + 23, by omega⟩
 
 /-- Register embedding of `NatLog.program` (`Fin 4`) into scratch bank `26..29`. -/
-abbrev logMap (i : Fin 4) : Fin 44 := ⟨i.val + 26, by omega⟩
+private abbrev logMap (i : Fin 4) : Fin 44 := ⟨i.val + 26, by omega⟩
 
 /-- Scratch register `26`. -/
 abbrev zS0 : Fin 44 := 26
@@ -639,7 +492,7 @@ theorem isRandFree_computeChanSlabSizeCode : computeChanSlabSizeCode.IsRandFree 
   decide
 
 /-- `computeChanSlabSizeCode` preserves every outer register `< 26` other than `zD`. -/
-theorem preserves_computeChanSlabSizeCode {i : Fin 44} (hi : i.val < 26) (hne : i ≠ zD) :
+private theorem preserves_computeChanSlabSizeCode {i : Fin 44} (hi : i.val < 26) (hne : i ≠ zD) :
     computeChanSlabSizeCode.Preserves i := by
   have hlog_ne : ∀ j : Fin 4, logMap j ≠ i := fun j heq => by
     have : (logMap j).val = i.val := congrArg Fin.val heq
@@ -761,7 +614,7 @@ theorem isRandFree_fillRangeLoop (rBase rLim rIdx rOne rTmp : Fin 44) :
   simp [fillRangeLoop, Code.IsRandFree]
 
 /-- `fillRangeLoop` preserves every register other than `rIdx` and `rTmp`. -/
-theorem preserves_fillRangeLoop {rBase rLim rIdx rOne rTmp i : Fin 44}
+private theorem preserves_fillRangeLoop {rBase rLim rIdx rOne rTmp i : Fin 44}
     (hidx : i ≠ rIdx) (htmp : i ≠ rTmp) :
     (fillRangeLoop rBase rLim rIdx rOne rTmp).Preserves i := by
   simp only [fillRangeLoop, Code.Preserves, Op.bin, Op.dest, ne_eq, Option.some.injEq,
@@ -878,7 +731,7 @@ theorem isRandFree_fyDecodeCode : fyDecodeCode.IsRandFree := by
   simp only [fyDecodeCode, Code.IsRandFree, isRandFree_fillRangeLoop, and_true]
 
 /-- `fyDecodeCode` preserves every outer register `< 26` other than `zI`. -/
-theorem preserves_fyDecodeCode {i : Fin 44} (hi : i.val < 26) (hne : i ≠ zI) :
+private theorem preserves_fyDecodeCode {i : Fin 44} (hi : i.val < 26) (hne : i ≠ zI) :
     fyDecodeCode.Preserves i := by
   have hne' : i.val ≠ 23 := fun h => hne (Fin.ext h)
   have hfill : (fillRangeLoop zS0 zDs zI zOne zS1).Preserves i :=

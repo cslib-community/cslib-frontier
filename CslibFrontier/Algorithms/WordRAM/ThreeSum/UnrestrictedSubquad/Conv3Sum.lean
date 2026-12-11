@@ -68,7 +68,8 @@ nested tuple projections.
 ## References
 
 * [T. M. Chan, *All-Pairs Shortest Paths with Real Weights in O(n³ / log n) Time*][Chan2008]
-* M. Pătraşcu, *Towards Polynomial Lower Bounds for Dynamic Problems*, STOC 2010
+* [V. Vassilevska Williams and R. Williams, *Finding, Minimizing, and Counting Weighted
+  Subgraphs*][VassilevskaWilliamsWilliams2013]
 -/
 
 public section

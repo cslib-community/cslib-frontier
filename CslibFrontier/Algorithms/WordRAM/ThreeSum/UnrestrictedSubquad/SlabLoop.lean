@@ -126,7 +126,7 @@ structure ChanSlabRegs (t bAB bBC bAC M work d : ℕ) (s : Data 44) : Prop where
   rThreeM : s.regs zThreeM = 3 * M
 
 /-- Transport `ChanSlabRegs` across any state agreement on registers `< 13` other than `zAns`. -/
-theorem ChanSlabRegs.of_regs_lt13 {t bAB bBC bAC M work d : ℕ} {s u : Data 44}
+private theorem ChanSlabRegs.of_regs_lt13 {t bAB bBC bAC M work d : ℕ} {s u : Data 44}
     (hs : ChanSlabRegs t bAB bBC bAC M work d s)
     (heq : ∀ i : Fin 44, i.val < 13 → i ≠ zAns → u.regs i = s.regs i) :
     ChanSlabRegs t bAB bBC bAC M work d u :=

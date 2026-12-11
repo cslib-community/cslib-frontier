@@ -57,7 +57,7 @@ non-asymptotic decision and time bound, and establishes the asymptotic
 
 ## Implementation notes
 
-The real-analytic logarithmic helpers (`half_le_log_two`, `log_add_four_pos`,
+The real-analytic logarithmic helpers (`log_add_four_pos`,
 `one_le_log_log_add_four`, `tendsto_div_pow_zero_of_le_div_log`, `steps_add_one_le_ceil_mul`) live
 here rather than in `Preliminaries.lean` so lower Word-RAM layers do not depend on
 `Mathlib.Analysis.*`, and are reused directly by `Conv3Sum.lean`.
@@ -75,16 +75,6 @@ open Cslib.WordRAM
 open ChanDomReg
 
 /-! ## Real-Analytic Logarithmic and Asymptotic Bounds -/
-
-/-- Elementary lower bound `1 / 2 ≤ log 2`. -/
-private theorem half_le_log_two : (1 / 2 : ℝ) ≤ Real.log 2 := by
-  have h1 : Real.exp (1 / 2 : ℝ) ≤ 2 := by
-    have hsq : (Real.exp (1 / 2 : ℝ)) ^ 2 = Real.exp 1 := by
-      rw [← Real.exp_natCast_mul]
-      norm_num
-    have he : Real.exp 1 ≤ 4 := by linarith [Real.exp_one_lt_d9]
-    nlinarith [Real.exp_pos (1 / 2 : ℝ)]
-  simpa only [Real.log_exp] using Real.log_le_log (Real.exp_pos _) h1
 
 /-- For `n ≥ 16`, `0 < log (n + 4)`. -/
 theorem log_add_four_pos {n : ℕ} (hn : 16 ≤ n) : 0 < Real.log (n + 4 : ℝ) := by
@@ -111,7 +101,7 @@ theorem one_le_log_log_add_four {n : ℕ} (hn : 16 ≤ n) :
 
 private theorem nat_log_two_le_two_mul_real_log {m : ℕ} (hm : 0 < m) :
     (Nat.log 2 m : ℝ) ≤ 2 * Real.log (m : ℝ) := by
-  have hlog2 := half_le_log_two
+  have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
   have hpow : (2 : ℝ) ^ Nat.log 2 m ≤ (m : ℝ) := by
     exact_mod_cast Nat.pow_log_le_self 2 (by omega)
   have h1 := Real.log_le_log (by positivity) hpow
