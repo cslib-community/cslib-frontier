@@ -100,35 +100,27 @@ omit [DecidableEq ι] in
 private theorem retain_subset_of_kernel_ne_zero {t p : ℝ} {j : Finset ι} {x w : ι → Bool}
     (h : kernel t p j x w ≠ 0) : retain j x ⊆ univ.filter (fun i => w i) := by
   intro i hi
-  rcases mem_filter.mp hi with ⟨hij, hxi⟩
-  apply mem_filter.mpr
-  refine ⟨mem_univ _, ?_⟩
-  cases hwi : w i
-  · have hz : kernel t p j x w = 0 := by
-      apply prod_eq_zero hij
-      simp [coordinateKernel, hxi, hwi]
-    exact False.elim (h hz)
-  · rfl
+  obtain ⟨hij, hxi⟩ := mem_filter.mp hi
+  refine mem_filter.mpr ⟨mem_univ _, ?_⟩
+  by_contra hwi
+  exact h (prod_eq_zero hij (by simp [coordinateKernel, hxi, Bool.eq_false_of_not_eq_true hwi]))
 
 /-- The product kernel has total target average one, although it may take negative values. -/
 private theorem kernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     (j : Finset ι) (x : ι → Bool) :
     BitString.bernoulliAverage p (kernel t p j x) = 1 := by
-  have hk (w : ι → Bool) : kernel t p j x w =
-      ∏ i, if i ∈ j then coordinateKernel t p (x i) (w i) else 1 := by
-    simp [kernel]
   change BitString.bernoulliAverage p (fun w => kernel t p j x w) = 1
-  simp_rw [hk]
+  conv_lhs =>
+    arg 2
+    ext w
+    rw [kernel, ← Fintype.prod_ite_mem]
   rw [BitString.bernoulliAverage_prod p (fun i b =>
     if i ∈ j then coordinateKernel t p (x i) b else 1)]
-  have hc (i : ι) :
-      (1 - p) * (if i ∈ j then coordinateKernel t p (x i) false else 1) +
-        p * (if i ∈ j then coordinateKernel t p (x i) true else 1) = 1 := by
-    split_ifs
-    · exact coordinateKernel_average ht hp _
-    · ring
-  simp_rw [hc]
-  simp
+  apply prod_eq_one
+  intro i _
+  by_cases hi : i ∈ j
+  · simpa only [hi, ite_true] using coordinateKernel_average ht hp (x i)
+  · simp [hi]
 
 /-- Apply the signed kernel to a real score on sets. -/
 @[expose] noncomputable def lift (t p : ℝ) (j : Finset ι)
@@ -159,16 +151,6 @@ theorem indicator_retain_le_lift_sq {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     norm_num
   · rw [Set.indicator_of_notMem hx]
     exact sq_nonneg _
-
-/-- Averaging the square majorant in an independent retention mask. This is the first
-inequality of Proposition 3.3, before its Fourier expansion. -/
-private theorem bernoulliAverage_indicator_retain_le {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
-    (hp : p ≠ 0) {U : Set (Finset ι)} (hU : IsUpperSet U) (j : Finset ι) :
-    BitString.bernoulliAverage t (fun x => U.indicator (1 : Finset ι → ℝ) (retain j x)) ≤
-      BitString.bernoulliAverage t (fun x => lift t p j (U.indicator 1) x ^ 2) :=
-  BitString.bernoulliAverage_mono ht ht'.le
-    (indicator_retain_le_lift_sq ht'.ne hp hU j)
-
 
 /-- The unnormalized centered product on a set of coordinates. -/
 private noncomputable def centeredProduct (p : ℝ) (s : Finset ι) (x : ι → Bool) : ℝ :=
@@ -245,14 +227,10 @@ private theorem lift_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
   rw [BitString.bernoulliAverage_sum]
   apply sum_congr rfl
   intro s hs
-  have he (w : ι → Bool) :
-      (1 / (p * (1 - t))) ^ s.card * centeredProduct t s x * centeredProduct p s w *
-          f (univ.filter fun i => w i) =
-      ((1 / (p * (1 - t))) ^ s.card * centeredProduct t s x) *
-        (f (univ.filter fun i => w i) * centeredProduct p s w) := by ring
-  simp_rw [he]
-  rw [BitString.bernoulliAverage_const_mul]
   unfold centeredCoefficient
+  conv_rhs => rw [mul_right_comm, ← BitString.bernoulliAverage_const_mul]
+  congr 1
+  funext w
   ring
 
 
@@ -276,11 +254,7 @@ private theorem bernoulliAverage_centered_sum_sq {p : ℝ} (hp : 0 ≤ p) (hp' :
     BitString.bernoulliAverage_const_mul, centeredProduct_orthogonal hp hp']
   apply sum_congr rfl
   intro s hs
-  rw [sum_eq_single s]
-  · simp [pow_two]
-  · intro r hr hsr
-    simp [Ne.symm hsr]
-  · exact fun hn => (hn hs).elim
+  simp only [mul_ite, mul_zero, sum_ite_eq, hs, ite_true, pow_two]
 
 /-- The squared norm of the lifted score, the unnormalized form of Lemma 3.2. -/
 private theorem bernoulliAverage_lift_sq {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1) (hp : p ≠ 0)
@@ -296,7 +270,7 @@ private theorem bernoulliAverage_lift_sq {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1
       t / (p ^ 2 * (1 - t)) := by
     have ht₀ : 1 - t ≠ 0 := sub_ne_zero.mpr ht'.ne'
     field_simp
-  rw [mul_pow, ← pow_mul, mul_comm s.card 2, pow_mul]
+  rw [mul_pow, pow_right_comm _ s.card 2]
   calc
     _ = centeredCoefficient p f s ^ 2 *
         (((1 / (p * (1 - t))) ^ 2) ^ s.card * (t * (1 - t)) ^ s.card) := by ring
@@ -318,7 +292,7 @@ private theorem centered_parseval {p : ℝ} (hp : 0 < p) (hp' : p < 1)
     unfold centeredCoefficient BitString.biasedFourierCoeff
     simp_rw [centeredProduct_eq_scaled_chi hp hp', ← mul_left_comm ((-√(p * (1 - p))) ^ s.card),
       BitString.bernoulliAverage_const_mul]
-  rw [hscale, mul_pow, ← pow_mul, mul_comm s.card 2, pow_mul,
+  rw [hscale, mul_pow, pow_right_comm _ s.card 2,
     neg_sq, Real.sq_sqrt hv.le, mul_comm _ (_ ^ 2), mul_assoc, ← mul_pow,
     mul_one_div_cancel hv.ne', one_pow, mul_one]
 
@@ -329,7 +303,7 @@ private theorem bernoulliAverage_indicator_retain_le_sum {t p : ℝ} (ht : 0 ≤
       ∑ s ∈ j.powerset, centeredCoefficient p (U.indicator 1) s ^ 2 *
         (t / (p ^ 2 * (1 - t))) ^ s.card := by
   rw [← bernoulliAverage_lift_sq ht ht' hp]
-  exact bernoulliAverage_indicator_retain_le ht ht' hp hU j
+  exact BitString.bernoulliAverage_mono ht ht'.le (indicator_retain_le_lift_sq ht'.ne hp hU j)
 
 
 /-- **Domination after thinning**, the upper-event formulation of Theorem 1.2 of
@@ -359,16 +333,9 @@ theorem thinning_le_bernoulli {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
   have hexchange :
       (∑ j : Finset ι, μ j * ∑ s ∈ j.powerset, c s) =
       ∑ s : Finset ι, c s * ∑ j : Finset ι, if s ⊆ j then μ j else 0 := by
-    have hps (j : Finset ι) : j.powerset = univ.filter (fun s => s ⊆ j) := by
-      ext s
-      simp
-    simp_rw [hps, sum_filter, mul_sum, mul_ite, mul_zero]
+    simp_rw [← Finset.filter_subset_univ, sum_filter, mul_sum, mul_ite, mul_zero]
     rw [sum_comm]
-    apply sum_congr rfl
-    intro s hs
-    apply sum_congr rfl
-    intro j hj
-    split_ifs <;> ring
+    simp only [mul_comm]
   calc
     _ ≤ ∑ j : Finset ι, μ j * ∑ s ∈ j.powerset, c s := by
       apply sum_le_sum

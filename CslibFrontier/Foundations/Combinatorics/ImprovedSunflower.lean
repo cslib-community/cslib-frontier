@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
-public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 
@@ -23,7 +22,6 @@ import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog

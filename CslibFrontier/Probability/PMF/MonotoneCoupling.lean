@@ -72,12 +72,9 @@ private theorem mem_convexHull_ordered [Finite α] [DecidableEq α] (μ ν : PMF
     apply le_inf'
     intro z hz
     exact inf'_le _ (mem_filter.mpr ⟨mem_univ _, hxy.trans (mem_filter.mp hz).2⟩)
-  have hug (x : α) : c ≤ u x + g x := by
-    have hh : c - u x ≤ g x := by
-      apply le_inf'
-      intro y hy
-      linarith [huv x y (mem_filter.mp hy).2]
-    linarith
+  have hug (x : α) : c ≤ u x + g x :=
+    le_add_of_sub_left_le <| le_inf' (hne x) v fun y hy =>
+      sub_le_iff_le_add'.mpr (huv x y (mem_filter.mp hy).2)
   have hcompare := hdom.sum_toReal_mul_le hmono
   have hlow : c ≤ (∑ x, (μ x).toReal * u x) + ∑ x, (ν x).toReal * v x := by
     calc
@@ -113,29 +110,18 @@ theorem exists_monotone_coupling [Finite α] {μ ν : PMF α}
   let γ := r.map (fun i => (pair i).val)
   have hr (i : κ) : (r i).toReal = w i := ENNReal.toReal_ofReal (hw i)
   have hmarg (f : α × α → α) (law : PMF α)
-      (hcoord : ∀ x, (∑ i, w i * (if x = f (pair i).val then 1 else 0)) = (law x).toReal) :
+      (hcoord : (∑ i, w i • Pi.single (f (pair i).val) (1 : ℝ)) = fun x => (law x).toReal) :
       γ.map f = law := by
     apply PMF.ext
     intro x
     apply (ENNReal.toReal_eq_toReal_iff' ((γ.map f).apply_ne_top x) (law.apply_ne_top x)).mp
     rw [show γ.map f = r.map (fun i => f (pair i).val) from PMF.map_comp _ _ _]
     rw [map_apply_toReal]
-    simp only [hr]
-    convert hcoord x using 1
-    apply sum_congr rfl
-    intro i _
-    split_ifs <;> simp
+    simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply, hr,
+      mul_ite, mul_zero, mul_one] using congrFun hcoord x
   refine ⟨γ, ⟨hmarg Prod.fst μ ?_, hmarg Prod.snd ν ?_⟩, ?_⟩
-  · intro x
-    have hh := congrArg (fun p : (α → ℝ) × (α → ℝ) => p.1 x) heq
-    simp only [← hpair, Prod.fst_sum, Prod.smul_fst] at hh
-    simpa only [Finset.sum_apply, Pi.smul_apply,
-      smul_eq_mul, Pi.single_apply] using hh
-  · intro x
-    have hh := congrArg (fun p : (α → ℝ) × (α → ℝ) => p.2 x) heq
-    simp only [← hpair, Prod.snd_sum, Prod.smul_snd] at hh
-    simpa only [Finset.sum_apply, Pi.smul_apply,
-      smul_eq_mul, Pi.single_apply] using hh
+  · simpa only [← hpair, Prod.fst_sum, Prod.smul_fst] using congrArg Prod.fst heq
+  · simpa only [← hpair, Prod.snd_sum, Prod.smul_snd] using congrArg Prod.snd heq
   · intro p hp
     obtain ⟨i, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
     exact (pair i).property
