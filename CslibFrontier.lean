@@ -3001,6 +3001,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.ICPAuthenticatedShamir
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.ApolarityAndBorder
+public import CslibFrontier.Crypto.Quantum.QROM.O2HCore
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
 public import CslibFrontier.Computability.QueryComplexity.Yao
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Concrete
@@ -7630,6 +7631,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.GroupScript
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.IsolatedVertices
+public import CslibFrontier.Crypto.Quantum.QROM.QuantumOracle
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad.AverageCase
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCompression
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Completeness
@@ -13330,6 +13332,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyReg
 public import CslibFrontier.Crypto.Primitives.Garbling.RerandomizableAsymptotic
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Driver
+public import CslibFrontier.Crypto.Quantum.QROM.O2H
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Query
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ScheduledMoment
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
