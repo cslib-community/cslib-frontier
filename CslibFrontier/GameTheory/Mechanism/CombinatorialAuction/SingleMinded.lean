@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.GameTheory.Mechanism.PriorityOrder
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sort
@@ -437,75 +438,9 @@ and pay `0`. -/
 
 /-- Strict priority order of bidders in the LOS greedy mechanism ([BlumrosenNisan2007],
 Figure 11.1, p. 274): higher `losScore` comes first, breaking ties deterministically by `i < j`. -/
-@[expose] noncomputable def losLt {N M : Type*} [LT N]
+noncomputable abbrev losLt {N M : Type*} [LT N]
     (b : N → SingleMindedBid M) (i j : N) : Prop :=
-  losScore (b j) < losScore (b i) ∨ (losScore (b j) = losScore (b i) ∧ i < j)
-
-private noncomputable def losLe {N M : Type*} [LE N]
-    (b : N → SingleMindedBid M) (i j : N) : Prop :=
-  losScore (b j) < losScore (b i) ∨ (losScore (b j) = losScore (b i) ∧ i ≤ j)
-
-private theorem losLt_irrefl {N M : Type*} [Preorder N] (b : N → SingleMindedBid M) (i : N) :
-    ¬ losLt b i i := by
-  rintro (h | ⟨_, h⟩) <;> exact lt_irrefl _ h
-
-private theorem losLt_trans {N M : Type*} [Preorder N] (b : N → SingleMindedBid M)
-    {i j k : N} (hij : losLt b i j) (hjk : losLt b j k) : losLt b i k := by
-  rcases hij with h1 | ⟨e1, h1⟩ <;> rcases hjk with h2 | ⟨e2, h2⟩
-  · exact Or.inl (lt_trans h2 h1)
-  · exact Or.inl (lt_of_eq_of_lt e2 h1)
-  · exact Or.inl (lt_of_lt_of_eq h2 e1)
-  · exact Or.inr ⟨e2.trans e1, lt_trans h1 h2⟩
-
-private theorem losLt_asymm {N M : Type*} [Preorder N] (b : N → SingleMindedBid M)
-    {i j : N} (hij : losLt b i j) : ¬ losLt b j i :=
-  fun hji => losLt_irrefl b i (losLt_trans b hij hji)
-
-private theorem losLt_total {N M : Type*} [LinearOrder N] (b : N → SingleMindedBid M)
-    {i j : N} (hne : i ≠ j) : losLt b i j ∨ losLt b j i := by
-  rcases lt_trichotomy (losScore (b j)) (losScore (b i)) with h | h | h
-  · exact Or.inl (Or.inl h)
-  · rcases lt_or_gt_of_ne hne with hlt | hgt
-    · exact Or.inl (Or.inr ⟨h, hlt⟩)
-    · exact Or.inr (Or.inr ⟨h.symm, hgt⟩)
-  · exact Or.inr (Or.inl h)
-
-private theorem losScore_le_of_losLt {N M : Type*} [LT N] {b : N → SingleMindedBid M}
-    {i j : N} (h : losLt b i j) : losScore (b j) ≤ losScore (b i) :=
-  h.elim le_of_lt fun h => h.1.le
-
-private theorem losLe_iff_eq_or_losLt {N M : Type*} [LinearOrder N] (b : N → SingleMindedBid M)
-    (i j : N) : losLe b i j ↔ i = j ∨ losLt b i j := by
-  simp only [losLe, losLt, le_iff_eq_or_lt]
-  refine ⟨?_, ?_⟩
-  · rintro (h | ⟨e, rfl | hlt⟩)
-    exacts [.inr (.inl h), .inl rfl, .inr (.inr ⟨e, hlt⟩)]
-  · rintro (rfl | h | ⟨e, hlt⟩)
-    exacts [.inr ⟨rfl, .inl rfl⟩, .inl h, .inr ⟨e, .inr hlt⟩]
-
-private theorem losLe_total {N M : Type*} [LinearOrder N] (b : N → SingleMindedBid M) :
-    Std.Total (losLe b) :=
-  ⟨fun i j => by
-    rcases eq_or_ne i j with rfl | hne
-    · exact Or.inl (Or.inr ⟨rfl, le_rfl⟩)
-    · exact (losLt_total b hne).imp (fun h => (losLe_iff_eq_or_losLt b i j).2 (Or.inr h))
-        fun h => (losLe_iff_eq_or_losLt b j i).2 (Or.inr h)⟩
-
-private theorem losLe_trans {N M : Type*} [LinearOrder N] (b : N → SingleMindedBid M) :
-    IsTrans N (losLe b) :=
-  ⟨fun i j k hij hjk => by
-    rw [losLe_iff_eq_or_losLt] at hij hjk ⊢
-    rcases hij with rfl | h1
-    · exact hjk
-    · exact hjk.elim (fun h => h ▸ Or.inr h1) fun h2 => Or.inr (losLt_trans b h1 h2)⟩
-
-private theorem losLe_antisymm {N M : Type*} [LinearOrder N] (b : N → SingleMindedBid M) :
-    Std.Antisymm (losLe b) :=
-  ⟨fun i j hij hji => by
-    rcases (losLe_iff_eq_or_losLt b i j).1 hij with rfl | h1
-    · rfl
-    · exact ((losLe_iff_eq_or_losLt b j i).1 hji).elim Eq.symm
-        fun h2 => (losLt_asymm b h1 h2).elim⟩
+  PriorityOrder.Beats (fun k => losScore (b k)) i j
 
 /-- Single step of the greedy loop: add `i` to `W` if its bundle is disjoint from all bundles
 already in `W`. -/
@@ -598,29 +533,37 @@ section LosSort
 
 private noncomputable def losSort {N M : Type*} [LinearOrder N]
     (b : N → SingleMindedBid M) (s : Finset N) : List N :=
-  @Finset.sort N s (losLe b) (Classical.decRel _) (losLe_trans b)
-    (losLe_antisymm b) (losLe_total b)
+  let sc := fun k => losScore (b k)
+  @Finset.sort N s (PriorityOrder.BeatsLe sc) (Classical.decRel _)
+    (PriorityOrder.beatsLe_trans sc) (PriorityOrder.beatsLe_antisymm sc)
+    (PriorityOrder.beatsLe_total sc)
 
 private theorem mem_losSort {N M : Type*} [LinearOrder N]
     (b : N → SingleMindedBid M) (s : Finset N) (i : N) :
     i ∈ losSort b s ↔ i ∈ s :=
-  @Finset.mem_sort N s (losLe b) (Classical.decRel _) (losLe_trans b)
-    (losLe_antisymm b) (losLe_total b) i
+  let sc := fun k => losScore (b k)
+  @Finset.mem_sort N s (PriorityOrder.BeatsLe sc) (Classical.decRel _)
+    (PriorityOrder.beatsLe_trans sc) (PriorityOrder.beatsLe_antisymm sc)
+    (PriorityOrder.beatsLe_total sc) i
 
 private theorem losSort_nodup {N M : Type*} [LinearOrder N]
     (b : N → SingleMindedBid M) (s : Finset N) :
     (losSort b s).Nodup :=
-  @Finset.sort_nodup N s (losLe b) (Classical.decRel _) (losLe_trans b)
-    (losLe_antisymm b) (losLe_total b)
+  let sc := fun k => losScore (b k)
+  @Finset.sort_nodup N s (PriorityOrder.BeatsLe sc) (Classical.decRel _)
+    (PriorityOrder.beatsLe_trans sc) (PriorityOrder.beatsLe_antisymm sc)
+    (PriorityOrder.beatsLe_total sc)
 
 private theorem losSort_pairwise_losLt {N M : Type*} [LinearOrder N]
     (b : N → SingleMindedBid M) (s : Finset N) :
     (losSort b s).Pairwise (losLt b) := by
-  have hle : (losSort b s).Pairwise (losLe b) :=
-    @Finset.pairwise_sort N s (losLe b) (Classical.decRel _) (losLe_trans b)
-      (losLe_antisymm b) (losLe_total b)
+  let sc := fun k => losScore (b k)
+  have hle : (losSort b s).Pairwise (PriorityOrder.BeatsLe sc) :=
+    @Finset.pairwise_sort N s (PriorityOrder.BeatsLe sc) (Classical.decRel _)
+      (PriorityOrder.beatsLe_trans sc) (PriorityOrder.beatsLe_antisymm sc)
+      (PriorityOrder.beatsLe_total sc)
   exact ((losSort_nodup b s).and hle).imp fun {a c} ⟨hne, h⟩ =>
-    ((losLe_iff_eq_or_losLt b a c).mp h).resolve_left hne
+    ((PriorityOrder.beatsLe_iff_eq_or_beats sc a c).mp h).resolve_left hne
 
 end LosSort
 
@@ -628,7 +571,7 @@ private theorem losSort_eq_of_pairwise {N M : Type*} [LinearOrder N]
     {b : N → SingleMindedBid M} {s : Finset N} {l : List N}
     (hnd : l.Nodup) (hmem : ∀ i, i ∈ l ↔ i ∈ s) (hsort : l.Pairwise (losLt b)) :
     losSort b s = l := by
-  refine List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => (losLt_asymm b h1 h2).elim)
+  refine List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => (PriorityOrder.beats_asymm h1 h2).elim)
     (losSort_pairwise_losLt b s) hsort ?_
   exact (List.perm_ext_iff_of_nodup (losSort_nodup b s) hnd).2 fun i =>
     (mem_losSort b s i).trans (hmem i).symm
@@ -643,8 +586,8 @@ private theorem losSort_erase_update {N M : Type*} [LinearOrder N]
     (Finset.mem_erase.mp ((mem_losSort b (s.erase i) _).1 (List.getElem_mem ha))).1
   have hb'' : (losSort b (s.erase i))[b'] ≠ i :=
     (Finset.mem_erase.mp ((mem_losSort b (s.erase i) _).1 (List.getElem_mem hb'))).1
-  simpa only [losLt, Function.update_of_ne ha', Function.update_of_ne hb''] using
-    List.pairwise_iff_getElem.1 (losSort_pairwise_losLt b (s.erase i)) a b' ha hb' hab
+  simpa only [losLt, PriorityOrder.Beats, Function.update_of_ne ha', Function.update_of_ne hb'']
+    using List.pairwise_iff_getElem.1 (losSort_pairwise_losLt b (s.erase i)) a b' ha hb' hab
 
 /-- The winning bidder set produced by the LOS greedy mechanism ([BlumrosenNisan2007], Figure 11.1,
 p. 274): sorts all bidders by decreasing `losScore` (ties broken by smaller index `i < j`) and
@@ -727,7 +670,7 @@ theorem mem_losWinners_iff {N M : Type*} [Fintype N] [LinearOrder N] [DecidableE
   constructor
   · intro h j hj hlt
     have hj_in_l1 : j ∈ l₁ := (List.mem_append.1 (mem_of_mem_greedySelect b hj)).resolve_right
-      fun h' => losLt_asymm b (haft j h') hlt
+      fun h' => PriorityOrder.beats_asymm (haft j h') hlt
     rw [greedySelect, List.foldl_append] at hj
     exact h j ((mem_foldl_greedyStep_of_not_mem b l₂ _ (hdisj j hj_in_l1)).1 hj)
   · intro h j hj
@@ -747,8 +690,8 @@ private theorem mem_greedySelect_losSort_iff {N M : Type*} [LinearOrder N] [Deci
   constructor
   · intro h j hj hlt
     have hj_l1 : j ∈ l₁ := (List.mem_append.1 (mem_of_mem_greedySelect b hj)).resolve_right
-      fun h' => (List.mem_cons.1 h').elim (fun hk => losLt_irrefl b _ (hk ▸ hlt))
-        fun h'' => losLt_asymm b (haft j h'') hlt
+      fun h' => (List.mem_cons.1 h').elim (fun hk => PriorityOrder.beats_irrefl _ _ (hk ▸ hlt))
+        fun h'' => PriorityOrder.beats_asymm (haft j h'') hlt
     rw [greedySelect, List.foldl_append] at hj
     exact h j ((mem_foldl_greedyStep_of_not_mem b (k :: l₂) _ (hdisj j hj_l1)).1 hj)
   · intro h j hj
@@ -888,7 +831,7 @@ theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [D
         update_simp [losWinnersWithout_subset_ne b hj] using hnd
       have hsc_le : losScore (b j) ≤ sMax :=
         Finset.le_max' _ _ (Finset.mem_image_of_mem (fun k => losScore (b k)) hjb)
-      have hj_le := losScore_le_of_losLt hlt
+      have hj_le := PriorityOrder.le_of_beats hlt
       update_simp [losWinnersWithout_subset_ne b hj] at hj_le
       have hlt' : sMax < losScore ⟨(b i).bundle, z⟩ := (lt_div_iff₀ hsq_pos).2 hz
       linarith
@@ -914,8 +857,8 @@ theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [D
 
 private theorem losLt_wf {N M : Type*} [Finite N] [Preorder N] (b : N → SingleMindedBid M) :
     WellFounded (losLt b) := by
-  have : IsTrans N (losLt b) := ⟨fun _ _ _ => losLt_trans b⟩
-  have : Std.Irrefl (losLt b) := ⟨losLt_irrefl b⟩
+  have : IsTrans N (losLt b) := ⟨fun _ _ _ => PriorityOrder.beats_trans⟩
+  have : Std.Irrefl (losLt b) := ⟨PriorityOrder.beats_irrefl _⟩
   exact Finite.wellFounded_of_trans_of_irrefl (losLt b)
 
 private theorem winners_agree_before_blocker {N M : Type*} [Fintype N] [LinearOrder N]
@@ -933,7 +876,7 @@ private theorem winners_agree_before_blocker {N M : Type*} [Fintype N] [LinearOr
         (r ∈ losWinnersWithout b i ↔ r ∈ losWinners b) := by
       intro r hri hlt
       have hno_r : ∀ x ∈ losBlockers b i, ¬ losLt b x r :=
-        fun x hx hxr => hno x hx (losLt_trans b hxr hlt)
+        fun x hx hxr => hno x hx (PriorityOrder.beats_trans hxr hlt)
       have heq := ih r hlt hri hno_r
       constructor
       · intro hrw
@@ -995,11 +938,11 @@ theorem losPayment_eq_first_blocked {N M : Type*} [Fintype N] [LinearOrder N] [D
     have hmin_j : ∀ j', j' ≠ i → ¬ Disjoint (b i).bundle (b j').bundle →
         (∀ k ∈ losWinners b, k ≠ i → losLt b k j' → Disjoint (b k).bundle (b j').bundle) →
         j = j' ∨ losLt b j j' := fun j' hj'i hnd' hcond' =>
-      (eq_or_ne j j').imp_right fun heq => (losLt_total b heq).resolve_right fun h =>
-        hj_min j' (hmem_block j' hj'i hnd'
-          (fun x hx hxj' => hj_min x hx (losLt_trans b hxj' h)) hcond') h
+      (eq_or_ne j j').imp_right fun heq => (PriorityOrder.beats_trichotomous heq).resolve_right
+        fun h => hj_min j' (hmem_block j' hj'i hnd'
+          (fun x hx hxj' => hj_min x hx (PriorityOrder.beats_trans hxj' h)) hcond') h
     have hij_lt : losLt b i j :=
-      (losLt_total b hji.symm).resolve_right fun h =>
+      (PriorityOrder.beats_trichotomous hji.symm).resolve_right fun h =>
         hnd_ij ((mem_losWinners_iff b i).1 hwin j hj_w h)
     have hmax_eq : ((losBlockers b i).image fun x => losScore (b x)).max' (hne.image _) =
         losScore (b j) := by
@@ -1009,7 +952,8 @@ theorem losPayment_eq_first_blocked {N M : Type*} [Fintype N] [LinearOrder N] [D
       rcases Finset.mem_image.1 hr with ⟨x, hx, rfl⟩
       rcases eq_or_ne x j with rfl | hxj
       · exact le_rfl
-      · exact (losLt_total b hxj).elim (fun hlt => (hj_min x hx hlt).elim) losScore_le_of_losLt
+      · exact (PriorityOrder.beats_trichotomous hxj).elim (fun hlt => (hj_min x hx hlt).elim)
+          PriorityOrder.le_of_beats
     refine ⟨j, hji, hnd_ij, hcond_j, hmin_j, hij_lt, ?_⟩
     simp only [losPayment, hwin, ↓reduceIte, hne, ↓reduceDIte, hmax_eq]
     exact eq_div_sqrt_div (Nat.cast_nonneg _)
@@ -1071,7 +1015,7 @@ private theorem sum_optBlocked_le {N M : Type*} [LinearOrder N] [Fintype M]
     have hj_ne : (b j).bundle.Nonempty := by
       classical exact (Finset.not_disjoint_iff_nonempty_inter.1 hnd).mono Finset.inter_subset_right
     have hsc_j_le : losScore (b j) ≤ losScore (b i) :=
-      hle.elim (fun h => h ▸ le_rfl) losScore_le_of_losLt
+      hle.elim (fun h => h ▸ le_rfl) PriorityOrder.le_of_beats
     have hsj_pos : 0 < Real.sqrt (b j).bundle.card :=
       Real.sqrt_pos.2 (Nat.cast_pos.2 hj_ne.card_pos)
     calc (b j).value

@@ -35,8 +35,10 @@ intersections of subsets are no larger than intersections of the original blocks
 Bertrand's postulate, which yields a prime `p` with `n < p ≤ 2 n`, this gives for all `n` and `k`
 a `(4 n ^ 2, n, k - 1)`-design with `(n + 1) ^ k` blocks.
 
-Arora and Barak construct designs greedily instead [Arora and Barak, Chapter 20][AroraBarak09]; the
-greedy construction is not formalized here.
+Arora and Barak construct designs greedily instead [Arora and Barak, Chapter 20][AroraBarak09]
+(locator not verified); the greedy construction (`greedyMasks`, `Design.greedy`) and its size bound
+live in `CslibFrontier/Crypto/Primitives/PRG/NisanWigderson/Derandomization.lean` and
+`CslibFrontier/Crypto/Primitives/PRG/NisanWigderson/GreedyDesignSize.lean`.
 
 ## Main definitions
 
@@ -61,6 +63,7 @@ greedy construction is not formalized here.
 
 * [N. Nisan, A. Wigderson, *Hardness vs randomness*][NisanWigderson1994]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 20
+  (locator not verified)
 -/
 
 @[expose] public section

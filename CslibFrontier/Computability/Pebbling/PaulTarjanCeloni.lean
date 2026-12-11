@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import Mathlib.Combinatorics.Hall.Finite
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -3167,16 +3166,15 @@ private lemma ptcSink_blackPebbling_ge_of_blackPebblable {k s : ℕ} (hk : 8 ≤
 /-- No-sliding black pebbling price of `ptcSinkDAG k` at `ptcSink k` is at least `2 ^ (k - 8)`
 for `k ≥ 8` ([PaulTarjanCeloni1977]). -/
 theorem ptcSink_blackPebblingPrice_ge {k : ℕ} (hk : 8 ≤ k) :
-    2 ^ (k - 8) ≤ blackPebblingPrice (ptcSinkDAG k) (ptcSink k) := by
-  have hex : BlackPebblable (ptcSinkDAG k) (Fintype.card (Fin (ptcSize k))) (ptcSink k) :=
-    blackPebblable_fintypeCard (wellFounded_ptcSinkDAG k) (ptcSink k)
-  exact ptcSink_blackPebbling_ge_of_blackPebblable hk (blackPebblable_blackPebblingPrice hex)
+    2 ^ (k - 8) ≤ blackPebblingPrice (ptcSinkDAG k) (ptcSink k) :=
+  le_blackPebblingPrice_iff.2 fun _ h => by
+    exact_mod_cast ptcSink_blackPebbling_ge_of_blackPebblable hk h
 
 /-- Asymptotic `Ω(N / log₂ N)` black pebbling lower bound with explicit constant `1 / 124928`
 for `k ≥ 8` ([PaulTarjanCeloni1977]). -/
 theorem ptcSink_blackPebblingPrice_gt {k : ℕ} (hk : 8 ≤ k) :
     (ptcSize k : ℝ) / (124928 * Real.logb 2 (ptcSize k)) <
-      blackPebblingPrice (ptcSinkDAG k) (ptcSink k) := by
+      ((blackPebblingPrice (ptcSinkDAG k) (ptcSink k)).toNat : ℝ) := by
   have hN_ge_pow : 2 ^ (k + 8) ≤ ptcSize k := two_pow_add_eight_le_ptcSize hk
   have hN_pos : (0 : ℝ) < (ptcSize k : ℝ) := by exact_mod_cast ptcSize_pos k
   have hlog_ge : (k : ℝ) + 8 ≤ Real.logb 2 (ptcSize k : ℝ) := by
@@ -3198,8 +3196,16 @@ theorem ptcSink_blackPebblingPrice_gt {k : ℕ} (hk : 8 ≤ k) :
       _ = 124928 * (k : ℝ) * (2 : ℝ) ^ (k - 8) := by rw [h256]; ring
       _ < 124928 * Real.logb 2 (ptcSize k : ℝ) * (2 : ℝ) ^ (k - 8) := by nlinarith
       _ = (2 : ℝ) ^ (k - 8) * (124928 * Real.logb 2 (ptcSize k : ℝ)) := by ring
-  have hprice : (2 : ℝ) ^ (k - 8) ≤ (blackPebblingPrice (ptcSinkDAG k) (ptcSink k) : ℝ) := by
-    exact_mod_cast ptcSink_blackPebblingPrice_ge hk
+  have hne : blackPebblingPrice (ptcSinkDAG k) (ptcSink k) ≠ ⊤ :=
+    ne_top_of_le_ne_top (ENat.natCast_ne_top _)
+      (blackPebblingPrice_le_fintypeCard (wellFounded_ptcSinkDAG k) (ptcSink k))
+  have hge_nat : 2 ^ (k - 8) ≤ (blackPebblingPrice (ptcSinkDAG k) (ptcSink k)).toNat := by
+    have hge := ptcSink_blackPebblingPrice_ge hk
+    rw [← ENat.natCast_toNat hne] at hge
+    exact_mod_cast hge
+  have hprice : (2 : ℝ) ^ (k - 8) ≤
+      ((blackPebblingPrice (ptcSinkDAG k) (ptcSink k)).toNat : ℝ) := by
+    exact_mod_cast hge_nat
   exact lt_of_lt_of_le hfrac hprice
 
 /-- Arbitrarily large bounded-in-degree DAGs (`in-degree ≤ 2`) with a distinguished target vertex
@@ -3207,7 +3213,7 @@ witnessing the `Ω(N / log₂ N)` black pebbling lower bound ([PaulTarjanCeloni1
 theorem exists_ptcSink_blackPebblingPrice_gt (n₀ : ℕ) :
     ∃ (N : ℕ) (G : Digraph (Fin N)) (w : Fin N),
       n₀ ≤ N ∧ 2 ≤ N ∧ WellFounded G.Adj ∧ (∀ v, {u | G.Adj u v}.ncard ≤ 2) ∧
-        (N : ℝ) / (124928 * Real.logb 2 N) < blackPebblingPrice G w := by
+        (N : ℝ) / (124928 * Real.logb 2 N) < ((blackPebblingPrice G w).toNat : ℝ) := by
   let k := max 8 n₀
   have hk8 : 8 ≤ k := le_max_left 8 n₀
   have hkn : n₀ ≤ k := le_max_right 8 n₀

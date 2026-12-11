@@ -157,7 +157,8 @@ example : detKRun 2 (fun _ _ x => decide (1 ≤ x)) ![2, 0, 1] = {0, 2} := by
 
 example {n k : ℕ} (policy : DetKPolicy n) (μ : Fin n → PMF ℝ≥0) :
     expectedDetKWeight k policy μ ≤ expectedOpt (uniformMatroid (Fin n) k) μ := by
-  rw [expectedDetKWeight, expectedOpt, piFintype_eq_map_piFin μ (Equiv.refl (Fin n)),
+  rw [expectedDetKWeight, expectedOpt,
+    Cslib.Probability.PMF.piFintype_eq_map_piFin μ (Equiv.refl (Fin n)),
     Cslib.Probability.PMF.tsum_map_mul]
   simp only [Equiv.refl_symm, Equiv.refl_apply]
   refine tsum_le_tsum fun w => mul_le_mul_right ?_ _

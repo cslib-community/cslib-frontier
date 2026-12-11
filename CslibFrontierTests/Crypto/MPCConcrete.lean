@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 import CslibFrontier.Crypto.Protocols.MPC.IKNP.Concrete
 import CslibFrontierTests.Crypto.MPCAsymptotic
 import Mathlib.Tactic.NormNum.Prime
@@ -18,8 +20,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 Exercises all non-duplicative concrete declarations in
 `CslibFrontier/Crypto/Protocols/MPC/Asymptotic.lean` (`ProtocolFamily.SemiHonestWithin`),
-`DDHOT/Concrete.lean`, and `IKNP/Concrete.lean` with discharged hypotheses (zero `False` or
-uninstantiated computational assumptions):
+`DDHOT/Concrete.lean`, `IKNP/Concrete.lean`, and `EmptyCoalitionConcrete.lean` with discharged
+hypotheses (zero `False` or uninstantiated computational assumptions):
 
 1. Positive, close-simulator, resource-monotone, threshold `Filter.eventually_ge_atTop`, and
    refuted `ProtocolFamily.SemiHonestWithin` witnesses reusing
@@ -35,6 +37,9 @@ uninstantiated computational assumptions):
    `1 ≤ k` (proving `CorrelationRobust.advantage = 0` for all distinguishers when `1 ≤ k`,
    contrast at `k = 0` with advantage `1 / 2`, and recovering `SemiHonestSecure` via
    `SemiHonestWithin.semiHonestSecure_of_schedule` using `Filter.eventually_ge_atTop 1`).
+4. Concrete empty-coalition bounds, distinct-resource `forgetViews` transfers (`Bool → ℕ × ℕ`),
+   `CloseTo` output-correctness characterization, `k = 0` collapse vs. `1 ≤ k` separations, and
+   PPT `Game.IndistinguishableWithin.not_of_lt` witnesses for `EmptyCoalitionConcrete.lean`.
 -/
 
 set_option linter.privateModule false
@@ -444,5 +449,214 @@ private theorem iknp_headHash_discharged_concrete :
     hrecv.semiHonestSecure_of_schedule (fun r => r = fun _ => ())
       (fun _ _ => ⟨fun _ => (), rfl, Filter.eventually_ge_atTop 1⟩)
       fun _ _ => negligible_zero⟩
+
+/-! ### 4. Concrete empty-coalition bounds, `forgetViews` transfers, and separations -/
+
+section EmptyCoalitionTests
+
+open scoped ENNReal
+
+private def wrongOutputEnc : wrongOutputFamily.Encoding where
+  desc := encUnit
+  input := { Rep := fun _ => Bool, enc := fun _ => encBool, rep := fun _ _ _ => .refl Bool }
+  output := { Rep := fun _ => Bool, enc := fun _ => encBool, rep := fun _ _ _ => .refl Bool }
+  view :=
+    { Rep := fun _ => Bool, enc := fun _ => encBool
+      rep := fun _ _ _ =>
+        ⟨fun v => v.input, fun v₁ v₂ h => by ext <;> first | exact h | rfl⟩ }
+
+private def finBits (k : ℕ) : Fin (k + 1) ↪ List Bool where
+  toFun a := encUnary a.val
+  inj' _ _ h := Fin.ext (encUnary.injective h)
+
+private def leakyEnc (k : ℕ) : (leakyCorrectFamily k).Encoding where
+  desc := encUnit
+  input :=
+    { Rep := fun _ => Fin (k + 1), enc := fun _ => finBits k
+      rep := fun _ _ _ => .refl (Fin (k + 1)) }
+  output :=
+    { Rep := fun _ => Fin (k + 1), enc := fun _ => finBits k
+      rep := fun _ _ _ => .refl (Fin (k + 1)) }
+  view :=
+    { Rep := fun _ => Fin (k + 1) × Fin (k + 1)
+      enc := fun _ => encProd (finBits k) (finBits k)
+      rep := fun _ _ i =>
+        ⟨fun v => (v.input, if h : i = 1 then v.received.1 h else 0), by
+          intro v₁ v₂ hv
+          have hin : v₁.input = v₂.input := congrArg Prod.fst hv
+          have hrc := congrArg Prod.snd hv
+          ext
+          · exact hin
+          · cases v₁.coins; cases v₂.coins; rfl
+          · refine Prod.ext (funext fun hi => ?_) ?_
+            · obtain rfl := hi
+              simpa using congrArg Prod.snd hv
+            · cases v₁.received.2; cases v₂.received.2; rfl⟩ }
+
+/-- `forgetViews` lifts concrete `Game.IndistinguishableWithin` and `SemiHonestWithin` across
+distinct resource types (`Bool → ℕ × ℕ`) on the collapsed `k = 0` case of `leakyCorrectFamily`. -/
+example :
+    Game.IndistinguishableWithin
+        ((leakyCorrectFamily 0).realGame noSetup ∅)
+        ((leakyCorrectFamily 0).idealGame noSetup ∅ (SimulatorFamily.empty (leakyCorrectFamily 0)))
+        (fun _ b _ => b = true) (fun _ b => if b = true then 0 else 1) ∧
+      (leakyCorrectFamily 0).SemiHonestWithin noSetup ∅ (leakyEnc 0)
+        (fun _ b _ => b = true) (fun _ b => if b = true then 0 else 1) := by
+  let S0 : SimulatorFamily (leakyCorrectFamily 0) {1} := leakyZeroSim 0
+  have hzero : ∀ (Z : Environment (leakyCorrectFamily 0) {1}) (n : ℕ),
+      (leakyCorrectFamily 0).realGame noSetup {1} Z n =
+        (leakyCorrectFamily 0).idealGame noSetup {1} S0 Z n := by
+    intro Z n
+    simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, PMF.monad_bind_eq_bind]
+    refine congrArg (PMF.bind (noSetup n)) (funext fun d =>
+      congrArg (PMF.bind (ProbComp.eval (Z.choose n d))) (funext fun c =>
+        congrArg (fun p : PMF _ => p.bind fun r => ProbComp.eval (Z.guess n d c.state r)) ?_))
+    dsimp only [leakyCorrectFamily]
+    have hr : ∀ r₁ r₂ : ((i : ({1} : Finset (Fin 2))) →
+        PartyView (m := 2) (spec := noOracleSpec) (fun _ => Fin 1) (fun _ => Unit)
+          [.message 0 1 (Fin 1)] i.val) × ((i : Fin 2) → Fin 1), r₁ = r₂ := by
+      rintro ⟨v₁, o₁⟩ ⟨v₂, o₂⟩
+      refine Prod.ext (funext fun i => ?_) (funext fun _ => Subsingleton.elim (α := Fin 1) _ _)
+      refine PartyView.ext (Fin.ext (by omega))
+        (by cases (v₁ i).coins; cases (v₂ i).coins; rfl)
+        (Prod.ext (funext fun _ => Fin.ext (by omega)) ?_)
+      cases (v₁ i).received.2; cases (v₂ i).received.2; rfl
+    ext r
+    have hts : ∀ (p : PMF _), p r = 1 := fun p => by
+      have hs := p.tsum_coe
+      rwa [tsum_eq_single r (fun y hy => (hy (hr y r)).elim)] at hs
+    rw [hts, hts]
+  have hI : Game.IndistinguishableWithin
+      ((leakyCorrectFamily 0).realGame noSetup {1})
+      ((leakyCorrectFamily 0).idealGame noSetup {1} S0)
+      (fun n (r : ℕ × ℕ) _ => r.1 = n ∧ r.1 < r.2)
+      (fun _ r => if r.1 < r.2 then 0 else 1) := by
+    intro n r Z _
+    simp only [hzero, Game.advantage_self]
+    positivity
+  refine ⟨?_, ?_⟩
+  · refine (ProtocolFamily.indistinguishableWithin_empty_of_forgetViews
+      (ResourceEmpty := Bool) (ResourceI := ℕ × ℕ)
+      (WithinEmpty := fun _ b _ => b = true) (mapRes := fun n b => (n, if b then n + 1 else n))
+      (fun n b Z hb => by simp [hb]) hI).mono fun _ b => ?_
+    cases b <;> simp
+  · refine (ProtocolFamily.semiHonestWithin_empty_of_forgetViews (leakyEnc 0)
+      (ResourceEmpty := Bool) (ResourceI := ℕ × ℕ)
+      (WithinEmpty := fun _ b _ => b = true) (mapRes := fun n b => (n, if b then n + 1 else n))
+      (fun n b Z hb => by simp [hb]) hI).mono fun _ b => ?_
+    cases b <;> simp
+
+/-- Empty-coalition output marginal equations, `CloseTo` game lifts (`wrongOutputFamily` and
+`leakyCorrectFamily`), sharp `1` vs `1 / 2` `SemiHonestWithin` boundary on `wrongOutputFamily`,
+and `wrongOutputEnv.IsPPT`. -/
+example (k : ℕ) (S : SimulatorFamily wrongOutputFamily ∅) :
+    ((wrongOutputFamily.protocol 0 ()).realJoint (wrongOutputFamily.world 0 ()) ∅
+        (fun _ => true) =
+      (((wrongOutputFamily.protocol 0 ()).realJoint (wrongOutputFamily.world 0 ()) ∅
+          (fun _ => true)).map Prod.snd).map
+        (fun out => (fun i => isEmptyElim i, out))) ∧
+      (ProbComp.eval (idealJoint (wrongOutputFamily.functionality 0 ()) ∅ (S 0 ())
+          (fun _ => true)) =
+        (ProbComp.eval (wrongOutputFamily.functionality 0 () (fun _ => true))).map
+          (fun out => (fun i => isEmptyElim i, out))) ∧
+      CloseTo (wrongOutputFamily.realGame noSetup ∅ wrongOutputEnv 0)
+        (wrongOutputFamily.idealGame noSetup ∅ (SimulatorFamily.empty wrongOutputFamily)
+          wrongOutputEnv 0) 1 ∧
+      wrongOutputFamily.SemiHonestWithin noSetup ∅ wrongOutputEnc
+        (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ _ => 1) ∧
+      (leakyCorrectFamily k).SemiHonestWithin noSetup ∅ (leakyEnc k)
+        (fun _ (_ : Unit) Z => Z.IsPPT (leakyEnc k)) (fun _ _ => 0) ∧
+      wrongOutputEnv.IsPPT wrongOutputEnc ∧
+      ¬ wrongOutputFamily.SemiHonestWithin noSetup ∅ wrongOutputEnc
+        (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ _ => 1 / 2) := by
+  have hOne : ∀ {α : Type} (μ ν : PMF α), CloseTo μ ν 1 := fun μ _ =>
+    closeTo_iff_tsum_tsub_le.mpr ((tsum_le_tsum fun _ => tsub_le_self).trans_eq (PMF.tsum_coe _))
+  have hPPT : wrongOutputEnv.IsPPT wrongOutputEnc := by
+    refine ⟨?_, ?_⟩
+    · refine (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
+        (encOut := encProd (encDPi wrongOutputEnc.input.enc) encBits)
+        (fun _ => false, ([] : List Bool))).isPPTOn.congr fun _ => ?_
+      simp only [wrongOutputEnv, wrongOutputEnc, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map]
+      rfl
+    · have houtputs : ComputableInPolyTime (fun y : GuessInput wrongOutputFamily ∅ =>
+          fun i => wrongOutputEnc.output.rep y.secParam y.desc i (y.outputs i))
+          (encGuessInput wrongOutputEnc) (encDPi wrongOutputEnc.output.enc) :=
+        (encGuessInput_outputs_polyTime wrongOutputEnc .id').of_enc_eq fun _ => rfl
+      have houtput : ComputableInPolyTime (fun y : GuessInput wrongOutputFamily ∅ => y.outputs 0)
+          (encGuessInput wrongOutputEnc) encBool :=
+        (ComputableInPolyTime.dpi_apply _ 0).comp houtputs
+      exact houtput.isPPTOn.congr fun _ => rfl
+  refine ⟨ProtocolFamily.realJoint_empty_eq_map_outputs _ _ _,
+    ProtocolFamily.idealJoint_empty_eq_map_outputs _ _ _,
+    ProtocolFamily.closeTo_emptyGame_of_output_closeTo (fun _ _ => hOne _ _) _,
+    ProtocolFamily.semiHonestWithin_empty_of_output_closeTo noSetup wrongOutputEnc
+      (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ => 1) (fun _ _ _ => hOne _ _),
+    leakyCorrectFamily_empty_semiHonestWithin_zero k noSetup (leakyEnc k)
+      (fun _ (_ : Unit) Z => Z.IsPPT (leakyEnc k)),
+    hPPT, ?_⟩
+  rintro ⟨S', _, hind⟩
+  exact Game.IndistinguishableWithin.not_of_lt 0 () wrongOutputEnv hPPT
+    (by rw [advantage_wrongOutputFamily_empty_eq_one]; norm_num) hind
+
+/-- `leakyCorrectFamily`: `k = 0` collapses universal `{1}` advantage (`succProbability = 1`,
+advantage `0`), while `k = 1` gives universal advantage `1 / 2` refuting `1 / 3` bounds and
+`leakyFixedEnv 1` (`IsPPT`) refutes `leakyZeroSim 1` at `1 / 2 < 1`. -/
+example (k : ℕ) (S : SimulatorFamily (leakyCorrectFamily 0) {1})
+    (S₁ : SimulatorFamily (leakyCorrectFamily 1) {1}) :
+    (leakyCorrectFamily 0).realGame noSetup {1} (leakyCorrectEnv 0) 0 = PMF.pure true ∧
+      Game.succProbability
+          ((leakyCorrectFamily 0).idealGame noSetup {1} S (leakyCorrectEnv 0) 0) = 1 ∧
+      Game.advantage
+          ((leakyCorrectFamily 0).realGame noSetup {1} (leakyCorrectEnv 0) 0)
+          ((leakyCorrectFamily 0).idealGame noSetup {1} S (leakyCorrectEnv 0) 0) = 0 ∧
+      Game.succProbability
+          ((leakyCorrectFamily 1).idealGame noSetup {1} S₁ (leakyCorrectEnv 1) 0) = 1 / 2 ∧
+      Game.advantage
+          ((leakyCorrectFamily 1).realGame noSetup {1} (leakyCorrectEnv 1) 0)
+          ((leakyCorrectFamily 1).idealGame noSetup {1} S₁ (leakyCorrectEnv 1) 0) = 1 / 2 ∧
+      ¬ Game.IndistinguishableWithin ((leakyCorrectFamily 1).realGame noSetup {1})
+          ((leakyCorrectFamily 1).idealGame noSetup {1} S₁)
+          (fun _ (_ : Unit) (_ : Environment (leakyCorrectFamily 1) {1}) => True)
+          (fun _ _ => 1 / 3) ∧
+      (leakyFixedEnv k).IsPPT (leakyEnc k) ∧
+      ¬ Game.IndistinguishableWithin ((leakyCorrectFamily 1).realGame noSetup {1})
+          ((leakyCorrectFamily 1).idealGame noSetup {1} (leakyZeroSim 1))
+          (fun _ (_ : Unit) Z => Z.IsPPT (leakyEnc 1)) (fun _ _ => 1 / 2) := by
+  have hPPT : ∀ j : ℕ, (leakyFixedEnv j).IsPPT (leakyEnc j) := fun j => by
+    refine ⟨?_, ?_⟩
+    · refine (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
+        (encOut := encProd (encDPi (leakyEnc j).input.enc) encBits)
+        (![⟨1 % (j + 1), Nat.mod_lt _ (Nat.succ_pos j)⟩, 0], ([] : List Bool))).isPPTOn.congr
+        fun _ => ?_
+      simp only [leakyFixedEnv, leakyEnc, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+      rfl
+    · have hviews : ComputableInPolyTime (fun y : GuessInput (leakyCorrectFamily j) {1} =>
+          fun i : ({1} : Finset (Fin 2)) =>
+            (leakyEnc j).view.rep y.secParam y.desc i (y.views i))
+          (encGuessInput (leakyEnc j))
+          (encDPi fun i : ({1} : Finset (Fin 2)) => (leakyEnc j).view.enc i) :=
+        (encGuessInput_views_polyTime (leakyEnc j) .id').of_enc_eq fun _ => rfl
+      let rx : ({1} : Finset (Fin 2)) := ⟨1, Finset.mem_singleton_self 1⟩
+      have hrecv : ComputableInPolyTime
+          (fun y : GuessInput (leakyCorrectFamily j) {1} =>
+            ((leakyEnc j).view.rep y.secParam y.desc rx.val (y.views rx)).2)
+          (encGuessInput (leakyEnc j)) (finBits j) :=
+        ((ComputableInPolyTime.dpi_apply _ rx).comp hviews).snd'
+      exact ((ComputableInPolyTime.of_finite (encIn := finBits j)
+        (fun x : Fin (j + 1) => decide (x = ⟨1 % (j + 1), Nat.mod_lt _ (Nat.succ_pos j)⟩))).comp
+        hrecv).isPPTOn.congr fun _ => by simp [rx, leakyFixedEnv, leakyEnc]; rfl
+  refine ⟨realGame_leakyCorrectEnv_eq_pure_true 0 noSetup 0,
+    by simpa using idealGame_leakyCorrectEnv_succProbability 0 noSetup S 0,
+    by simpa using advantage_leakyCorrectEnv_eq 0 noSetup S 0,
+    by simpa [one_add_one_eq_two] using idealGame_leakyCorrectEnv_succProbability 1 noSetup S₁ 0,
+    by simpa [one_add_one_eq_two] using advantage_leakyCorrectEnv_eq 1 noSetup S₁ 0,
+    Game.IndistinguishableWithin.not_of_lt 0 () (leakyCorrectEnv 1) trivial
+      (by rw [advantage_leakyCorrectEnv_eq]; norm_num),
+    hPPT k,
+    Game.IndistinguishableWithin.not_of_lt 0 () (leakyFixedEnv 1) (hPPT 1)
+      (by rw [advantage_leakyFixedEnv_zeroSim_eq_one le_rfl]; norm_num)⟩
+
+end EmptyCoalitionTests
 
 end CslibFrontierTests.Crypto.MPCConcrete

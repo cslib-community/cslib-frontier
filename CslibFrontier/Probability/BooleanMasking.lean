@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.DitherMixture
+public import CslibFrontier.Probability.ShiftMixture
 public import Mathlib.MeasureTheory.Integral.Prod
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
+import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 import CslibFrontier.Probability.Divergence.HellingerDensity
 
 /-!
@@ -130,7 +131,8 @@ variable {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y] {ρ₁ : Measure 
 share 2 with value `b` with density `g b`, independently. Under secret `x` with a uniform mask
 `r`, the shares are `(r, x ⊕ r)`, so the leakage pair `(y, z)` has density
 `(f false y · g x z + f true y · g (!x) z) / 2`. -/
-noncomputable def xorMaskDensity (f : Bool → X → ℝ) (g : Bool → Y → ℝ) (x : Bool) (z : X × Y) :
+@[expose] noncomputable def xorMaskDensity (f : Bool → X → ℝ) (g : Bool → Y → ℝ) (x : Bool)
+    (z : X × Y) :
     ℝ :=
   (f false z.1 * g x z.2 + f true z.1 * g (!x) z.2) / 2
 
@@ -170,7 +172,6 @@ private theorem integral_tri_le {Z : Type*} [MeasurableSpace Z] {ρ : Measure Z}
       ρ := (((hi false).add (hi true)).sub (hB.const_mul 2)).const_mul 2
   have hpt (y : Z) : tri h y ≤ 2 * (h false y + h true y - 2 * (√(h false y) * √(h true y))) := by
     have := sq_sub_div_le (h0 false y) (h0 true y)
-    obtain ⟨-, -, -⟩ := sqrt_facts (h0 false y) (h0 true y)
     have e1 := Real.sq_sqrt (h0 false y); have e2 := Real.sq_sqrt (h0 true y)
     unfold tri; nlinarith
   have hm : AEStronglyMeasurable (tri h) ρ :=
@@ -237,21 +238,6 @@ theorem one_sub_integral_sqrt_xorMaskDensity_le (hf0 : ∀ b, 0 ≤ f b) (hg0 : 
 
 variable {d N : ℕ}
 
-/-- The sum of two independent Gaussian vectors with independent coordinates is Gaussian, with the
-means and the variances added. -/
-theorem map_add_prod_pi_gaussianReal (m₁ m₂ : Fin d → ℝ) (v₁ v₂ : ℝ≥0) :
-    ((Measure.pi fun k => gaussianReal (m₁ k) v₁).prod
-        (Measure.pi fun k => gaussianReal (m₂ k) v₂)).map (fun z => z.1 + z.2) =
-      Measure.pi fun k => gaussianReal (m₁ k + m₂ k) (v₁ + v₂) := by
-  rw [← (measurePreserving_arrowProdEquivProdArrow ℝ ℝ (Fin d) _ _).map_eq, Measure.map_map
-    (by fun_prop) (MeasurableEquiv.measurable _)]
-  have : (fun z : (Fin d → ℝ) × (Fin d → ℝ) => z.1 + z.2) ∘
-      MeasurableEquiv.arrowProdEquivProdArrow ℝ ℝ (Fin d) = fun x k => (x k).1 + (x k).2 := rfl
-  rw [this, Measure.pi_map_pi (f := fun _ (p : ℝ × ℝ) => p.1 + p.2) (fun _ => by fun_prop)]
-  congr 1
-  funext k
-  exact gaussianReal_conv_gaussianReal
-
 /-- **The masked trace as a sum of two noisy shares.** With the noise split as `w + w`, the law of
 one masked Gaussian trace is the image under `(y, z) ↦ y + z` of the law with the masked density of
 two Gaussian share leakages of variance `w`. -/
@@ -303,46 +289,6 @@ private theorem one_sub_exp_neg_div_bounds {t c : ℝ} (ht : 0 ≤ t) (hc : 0 �
   rw [neg_div]
   exact ⟨by linarith [Real.exp_le_one_iff.2 (neg_nonpos.2 (div_nonneg ht hc))],
     by linarith [Real.add_one_le_exp (-(t / c))]⟩
-
-/-- **`N` traces from per-trace affinities.** For probability densities `q b j` (`b : Bool`) on
-`(E, ρ)`, if every trace has affinity `∫ √(q 0 j) √(q 1 j) ≥ 1 - h`, every measurable set has
-`|P₀ A - P₁ A| ≤ √(2 N h)` for the product laws. -/
-private theorem abs_measureReal_pi_withDensity_sub_le {E : Type*} [MeasurableSpace E]
-    {ρ : Measure E} [SigmaFinite ρ] {q : Bool → Fin N → E → ℝ} (hq0 : ∀ x j, 0 ≤ q x j)
-    (hqi : ∀ x j, Integrable (q x j) ρ) (hq1 : ∀ x j, ∫ z, q x j z ∂ρ = 1) {h : ℝ}
-    (hB : ∀ j, 1 - h ≤ ∫ z, √(q false j z) * √(q true j z) ∂ρ) {A : Set (Fin N → E)}
-    (hA : MeasurableSet A) :
-    |((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q false j (y j))).real A -
-        ((Measure.pi fun _ => ρ).withDensity fun y =>
-          ENNReal.ofReal (∏ j, q true j (y j))).real A| ≤ √(2 * N * h) := by
-  have hP (x : Bool) : (0 ≤ fun y : Fin N → E => ∏ j, q x j (y j)) ∧
-      Integrable (fun y : Fin N → E => ∏ j, q x j (y j)) (Measure.pi fun _ => ρ) ∧
-      ∫ y, ∏ j, q x j (y j) ∂(Measure.pi fun _ => ρ) = 1 := by
-    refine ⟨fun y => Finset.prod_nonneg fun j _ => hq0 x j (y j),
-      Integrable.fintype_prod (f := q x) (hqi x), ?_⟩
-    rw [integral_fintype_prod_eq_prod (f := q x)]
-    simp only [hq1, Finset.prod_const_one]
-  obtain ⟨p0, pi0, p1⟩ := hP false
-  obtain ⟨p0', pi1, p1'⟩ := hP true
-  refine (abs_measureReal_withDensity_sub_le p0 p0' pi0 pi1 p1 p1' hA).trans ?_
-  rw [integral_sqrt_prod_mul_sqrt_prod (f := q false) (g := q true) (fun j => hq0 false j)
-    (fun j => hq0 true j)]
-  set m := min h 1 with hmdef
-  have hm0 : 0 ≤ 1 - m := by linarith [min_le_right h 1]
-  have hB' (j : Fin N) : 1 - m ≤ ∫ z, √(q false j z) * √(q true j z) ∂ρ := by
-    rcases le_total h 1 with hh | hh
-    · rw [hmdef, min_eq_left hh]; exact hB j
-    · rw [hmdef, min_eq_right hh, sub_self]
-      exact integral_nonneg fun z => mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-  have hprod : (1 - m) ^ N ≤ ∏ j, ∫ z, √(q false j z) * √(q true j z) ∂ρ := by
-    simpa using Finset.prod_le_prod₀ (s := Finset.univ) (fun _ _ => hm0) fun j _ => hB' j
-  have hsq := pow_le_pow_left₀ (pow_nonneg hm0 N) hprod 2
-  have hb := one_add_mul_le_pow (a := -m) (by linarith [min_le_right h 1]) (2 * N)
-  rw [← sub_eq_add_neg, pow_mul'] at hb
-  push_cast at hb
-  have hmh : (2 * N : ℝ) * m ≤ 2 * N * h := mul_le_mul_of_nonneg_left (min_le_left _ _)
-    (by positivity)
-  exact Real.sqrt_le_sqrt (by linarith)
 
 /-- The affinity of two Gaussian share leakages of variance `w ≥ σsq / 2` whose means differ by at
 most `a`: `0 ≤ 1 - B ≤ a² / (4 σsq)`. -/
@@ -408,7 +354,7 @@ theorem abs_measureReal_pi_gaussianMixture_xorMask_sub_le (μ : Measure Bool)
       √(N * a₁ ^ 2 * a₂ ^ 2 / (2 * σsq ^ 2)) := by
   set w : ℝ≥0 := v / 2 with hwv
   have hvw : v = w + w := (add_halves v).symm
-  have hw2 : σsq ≤ 2 * (w : ℝ) := by rw [hwv, NNReal.coe_div]; push_cast; linarith
+  have hw2 : σsq ≤ 2 * (w : ℝ) := by rw [hwv, NNReal.coe_div, NNReal.coe_ofNat]; linarith
   have hw : w ≠ 0 := by rintro h; rw [h, NNReal.coe_zero] at hw2; linarith
   have hF1 (c : Fin d → ℝ) := integral_gaussProd c hw
   have h0 := pi_gaussianMixture_xorMask_eq_map μ hμ ℓ₁ ℓ₂ hw false
@@ -420,7 +366,7 @@ theorem abs_measureReal_pi_gaussianMixture_xorMask_sub_le (μ : Measure Bool)
   have key : (2 * N : ℝ) * (a₁ ^ 2 * a₂ ^ 2 / (4 * σsq ^ 2)) =
       N * a₁ ^ 2 * a₂ ^ 2 / (2 * σsq ^ 2) := by field_simp; ring
   rw [← key]
-  refine abs_measureReal_pi_withDensity_sub_le (q := fun x j =>
+  refine abs_measureReal_pi_withDensity_sub_le_sqrt (q := fun x j =>
     xorMaskDensity (fun b => gaussProd (ℓ₁ j b) w) (fun b => gaussProd (ℓ₂ j b) w) x)
     (h := a₁ ^ 2 * a₂ ^ 2 / (4 * σsq ^ 2)) (fun x j => xorMaskDensity_nonneg
     (fun _ => gaussProd_nonneg _ _) (fun _ => gaussProd_nonneg _ _) x)
@@ -457,6 +403,37 @@ theorem two_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_xorMask_sub (
     calc δ ^ 2 ≤ √(N * a₁ ^ 2 * a₂ ^ 2 / (2 * σsq ^ 2)) ^ 2 := pow_le_pow_left₀ hδ h 2
       _ = N * a₁ ^ 2 * a₂ ^ 2 / (2 * σsq ^ 2) := Real.sq_sqrt (by positivity)
   rw [le_div_iff₀ (by positivity)] at h2
+  linarith
+
+
+/-! ### A witness: a masked bit needs `5000` traces for advantage `1/2` -/
+
+/-- The uniform law of the mask. -/
+private noncomputable def maskLaw : Measure Bool :=
+  (2⁻¹ : ENNReal) • (Measure.dirac false + Measure.dirac true)
+
+private instance : IsProbabilityMeasure maskLaw :=
+  ⟨by simp [maskLaw, ← two_mul, ENNReal.mul_inv_cancel]⟩
+
+private theorem maskLaw_real (r : Bool) : maskLaw.real {r} = 1 / 2 := by
+  cases r <;> simp [maskLaw, measureReal_def]
+
+/-- The leakage of a share in a one-sample trace: its value, `0` or `1`. -/
+private def shareLeak {N : ℕ} (_ : Fin N) (b : Bool) : Fin 1 → ℝ := fun _ => if b then 1 else 0
+
+/-- Both shares leak their values into one sample `r + (x ⊕ r) + noise` of variance `100`: the
+hypotheses are satisfiable, and advantage `1/2` takes at least `5000` traces (unmasked: `100`). -/
+private example {N : ℕ} {v : ℝ≥0} (hv : (100 : ℝ) ≤ v) {A : Set (Fin N → Fin 1 → ℝ)}
+    (hA : MeasurableSet A)
+    (hadv : 1 / 2 ≤ |(Measure.pi fun j => gaussianMixture maskLaw
+        (fun r => shareLeak j r + shareLeak j r) v).real A -
+      (Measure.pi fun j => gaussianMixture maskLaw
+        (fun r => shareLeak j r + shareLeak j (!r)) v).real A|) :
+    (5000 : ℝ) ≤ N := by
+  have hs (j : Fin N) : ∑ k, (shareLeak j false k - shareLeak j true k) ^ 2 ≤ 1 ^ 2 := by
+    simp [shareLeak]
+  have := two_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_xorMask_sub maskLaw
+    maskLaw_real (by norm_num : (0 : ℝ) < 100) hv hs hs hA (by norm_num) hadv
   linarith
 
 end Cslib.Probability
