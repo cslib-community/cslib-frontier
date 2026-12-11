@@ -1120,6 +1120,7 @@ public import CslibFrontier.Logics.FirstOrder.Problems.Coloring
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.VirtualWord
 public import CslibFrontier.Computability.Automata.MPDA.EmptinessSound
 public import CslibFrontier.Foundations.RingTheory.OstrowskiRatValuationsChevalleyAndNewtonPolygon
+public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichterConcrete
 public import CslibFrontier.Computability.WangTile.Robinson.RedPaths.Basic
 public import CslibFrontier.Algorithms.Lean.BurrowsWheeler.Basic
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.QueryComplexity
