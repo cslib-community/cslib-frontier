@@ -647,7 +647,7 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     refine tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => ?_)
     symm
     dsimp only
-    rw [← Fin.sum_univ_three, scarf_sum_sq_const hode hp ht]
+    rw [← Fin.sum_univ_three (fun j => p t j ^ 2), scarf_sum_sq_const hode hp ht]
   rw [Fin.sum_univ_three, Fin.sum_univ_three, h01, h12] at hsum_lim
   rw [Fin.prod_univ_three, Fin.prod_univ_three, h01, h12] at hprod_lim
   have hcubic : (p 0 0 ^ 2 + p 0 1 ^ 2 + p 0 2 ^ 2) ^ 3 =
