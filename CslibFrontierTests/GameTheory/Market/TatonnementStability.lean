@@ -111,7 +111,7 @@ theorem twoGoodZ_off_eq_step :
     norm_num
   exact ⟨hp_mem, hnot, gndPriceMap_mapsTo twoGoodZ hp_mem, hg0, hg1⟩
 
-/-- `exists_isFixedPt_gndPriceMap` and `exists_excessDemand_le_zero_of_gndPriceMap` find the
+/-- `exists_isFixedPt_gndPriceMap` and `isFixedPt_gndPriceMap_iff` find the
 unique simplex equilibrium `![1 / 2, 1 / 2]` for `twoGoodZ`. -/
 theorem twoGoodZ_exists_gnd_fixedPt :
     ∃ p ∈ priceSimplex (Fin 2), Function.IsFixedPt (gndPriceMap twoGoodZ) p ∧

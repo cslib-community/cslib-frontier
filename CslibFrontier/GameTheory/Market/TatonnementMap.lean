@@ -44,9 +44,9 @@ gives the direct fixed-point proof of the single-valued Gale–Nikaido–Debreu 
   `expenditure p (z p) ≤ 0`, `IsFixedPt (gndPriceMap z) p ↔ ∀ g, z p g ≤ 0`.
 * `Cslib.GameTheory.Market.isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap`: equivalence with
   `IsWalrasianEquilibrium z p` at strictly positive simplex prices.
-* `Cslib.GameTheory.Market.exists_isFixedPt_gndPriceMap`,
-  `Cslib.GameTheory.Market.exists_excessDemand_le_zero_of_gndPriceMap`: Brouwer fixed-point
-  existence on `priceSimplex G` and the resulting single-valued Gale–Nikaido–Debreu corollary.
+* `Cslib.GameTheory.Market.exists_isFixedPt_gndPriceMap`: Brouwer fixed-point existence on
+  `priceSimplex G` (combining with `isFixedPt_gndPriceMap_iff` yields an alternative fixed-point
+  proof of `exists_excessDemand_le_zero_of_continuousOn`).
 
 ## References
 
@@ -75,7 +75,7 @@ noncomputable def gndPriceMap (z : (G → ℝ) → G → ℝ) (p : G → ℝ) (g
 @[simp]
 theorem gndPriceMap_apply (z : (G → ℝ) → G → ℝ) (p : G → ℝ) (g : G) :
     gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k : G, max (z p k) 0) := by
-  rw [gndPriceMap]
+  rfl
 
 private lemma gndPriceMap_denom_pos (z : (G → ℝ) → G → ℝ) (p : G → ℝ) :
     0 < 1 + ∑ k : G, max (z p k) 0 := by
@@ -165,14 +165,6 @@ theorem exists_isFixedPt_gndPriceMap [Nonempty G] {z : (G → ℝ) → G → ℝ
   obtain ⟨p, hp, hfix⟩ := Cslib.Brouwer.exists_isFixedPt_simplex
     (gndPriceMap_mapsTo z) (continuousOn_gndPriceMap hz)
   exact ⟨p, hp, hfix⟩
-
-/-- Direct fixed-point proof of the single-valued Gale–Nikaido–Debreu theorem via `gndPriceMap`. -/
-theorem exists_excessDemand_le_zero_of_gndPriceMap [Nonempty G] {z : (G → ℝ) → G → ℝ}
-    (hz : ContinuousOn z (priceSimplex G))
-    (hwalras : ∀ p ∈ priceSimplex G, expenditure p (z p) ≤ 0) :
-    ∃ p ∈ priceSimplex G, ∀ g, z p g ≤ 0 := by
-  obtain ⟨p, hp, hfix⟩ := exists_isFixedPt_gndPriceMap hz
-  exact ⟨p, hp, (isFixedPt_gndPriceMap_iff (hwalras p hp)).1 hfix⟩
 
 end TatonnementMap
 

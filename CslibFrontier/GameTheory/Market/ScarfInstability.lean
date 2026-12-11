@@ -28,8 +28,8 @@ import Mathlib.Topology.Algebra.Monoid
 # Scarf's 1960 Tâtonnement Instability Counterexample
 
 This file formalizes Scarf's classic 3-good, 3-consumer Leontief exchange economy ([Scarf1960];
-[CodenottiVaradarajan2007], Section 6.3) and proves global non-convergence of continuous Walrasian
-tâtonnement from every non-equal strictly positive initial price vector.
+cited via [CodenottiVaradarajan2007], locator unverified) and proves global non-convergence of
+continuous Walrasian tâtonnement from every non-equal strictly positive initial price vector.
 
 ## Main definitions
 
@@ -59,7 +59,7 @@ tâtonnement from every non-equal strictly positive initial price vector.
 ## References
 
 * [Scarf1960] (primary PDF unverified; cited via [CodenottiVaradarajan2007])
-* [CodenottiVaradarajan2007], Section 6.3
+* [CodenottiVaradarajan2007] (section locator unverified)
 -/
 
 public section
@@ -71,9 +71,9 @@ open scoped Topology
 
 /-! ### Scarf's 3-good, 3-consumer Leontief exchange market -/
 
-/-- **Scarf's 1960 3-good, 3-consumer Leontief exchange economy** ([Scarf1960];
-[CodenottiVaradarajan2007], Section 6.3): trader `i : Fin 3` is endowed with one unit of good `i`
-and has Leontief utility `min (x_i, x_{i+1})`. -/
+/-- **Scarf's 1960 3-good, 3-consumer Leontief exchange economy** ([Scarf1960]; cited via
+[CodenottiVaradarajan2007], locator unverified): trader `i : Fin 3` is endowed with one unit of
+good `i` and has Leontief utility `min (x_i, x_{i+1})`. -/
 def scarfMarket : LeontiefExchangeMarket (Fin 3) (Fin 3) where
   endowment i g := if g = i then 1 else 0
   proportion i g := if g = i ∨ g = i + 1 then 1 else 0
@@ -91,10 +91,10 @@ def scarfMarket : LeontiefExchangeMarket (Fin 3) (Fin 3) where
       exact le_rfl
 
 @[simp] theorem scarfMarket_endowment (i g : Fin 3) :
-    scarfMarket.endowment i g = if g = i then 1 else 0 := by rw [scarfMarket]
+    scarfMarket.endowment i g = if g = i then 1 else 0 := by rfl
 
 @[simp] theorem scarfMarket_proportion (i g : Fin 3) :
-    scarfMarket.proportion i g = if g = i ∨ g = i + 1 then 1 else 0 := by rw [scarfMarket]
+    scarfMarket.proportion i g = if g = i ∨ g = i + 1 then 1 else 0 := by rfl
 
 /-- Unique Marshallian demand bundle of trader `i` in Scarf's economy at strictly positive prices
 `p`. -/
@@ -103,7 +103,7 @@ noncomputable def scarfDemand (p : Fin 3 → ℝ) (i g : Fin 3) : ℝ :=
 
 @[simp] theorem scarfDemand_apply (p : Fin 3 → ℝ) (i g : Fin 3) :
     scarfDemand p i g = if g = i ∨ g = i + 1 then p i / (p i + p (i + 1)) else 0 := by
-  rw [scarfDemand]
+  rfl
 
 /-- Aggregate excess demand of Scarf's 1960 economy:
 `z_j(p) = p_j / (p_j + p_{j+1}) + p_{j-1} / (p_{j-1} + p_j) - 1`. -/
@@ -113,7 +113,7 @@ noncomputable def scarfExcessDemand (p : Fin 3 → ℝ) (j : Fin 3) : ℝ :=
 @[simp] theorem scarfExcessDemand_apply (p : Fin 3 → ℝ) (j : Fin 3) :
     scarfExcessDemand p j =
       p j / (p j + p (j + 1)) + p (j - 1) / (p (j - 1) + p j) - 1 := by
-  rw [scarfExcessDemand]
+  rfl
 
 private lemma fin3_sum_cyclic {α : Type*} [AddCommMonoid α] (f : Fin 3 → α) (i : Fin 3) :
     ∑ g : Fin 3, f g = f i + f (i + 1) + f (i - 1) := by

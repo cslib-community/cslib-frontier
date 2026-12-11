@@ -96,8 +96,7 @@ theorem isOpen_posOrthant [Finite G] : IsOpen (posOrthant G) := by
   rw [h]
   exact isOpen_iInter_of_finite fun g => isOpen_Ioi.preimage (continuous_apply g)
 
-private lemma hasDerivAtFilter_pi [Finite G] {p : ℝ → G → ℝ} {v : G → ℝ}
-    {L : Filter (ℝ × ℝ)} :
+private lemma hasDerivAtFilter_pi {p : ℝ → G → ℝ} {v : G → ℝ} {L : Filter (ℝ × ℝ)} :
     HasDerivAtFilter p v L ↔ ∀ g : G, HasDerivAtFilter (fun τ => p τ g) (v g) L := by
   have heq : ∀ g : G, (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : G => ℝ) g).comp
       (ContinuousLinearMap.toSpanSingleton ℝ v) =
@@ -107,24 +106,24 @@ private lemma hasDerivAtFilter_pi [Finite G] {p : ℝ → G → ℝ} {v : G → 
       ContinuousLinearMap.toSpanSingleton_apply, Pi.smul_apply]
   simp only [HasDerivAtFilter, hasFDerivAtFilter_pi', heq]
 
-theorem hasDerivAt_pi [Finite G] {p : ℝ → G → ℝ} {v : G → ℝ} {t : ℝ} :
+theorem hasDerivAt_pi {p : ℝ → G → ℝ} {v : G → ℝ} {t : ℝ} :
     HasDerivAt p v t ↔ ∀ g : G, HasDerivAt (fun τ => p τ g) (v g) t :=
   hasDerivAtFilter_pi
 
-theorem hasDerivWithinAt_pi [Finite G] {p : ℝ → G → ℝ} {v : G → ℝ} {s : Set ℝ} {t : ℝ} :
+theorem hasDerivWithinAt_pi {p : ℝ → G → ℝ} {v : G → ℝ} {s : Set ℝ} {t : ℝ} :
     HasDerivWithinAt p v s t ↔ ∀ g : G, HasDerivWithinAt (fun τ => p τ g) (v g) s t :=
   hasDerivAtFilter_pi
 
 /-- Unit-speed continuous tâtonnement `IsContinuousTatonnementOn Z (fun _ z => z) s p` is
 equivalent to `HasDerivAt p (Z (p t)) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_unit_iff [Finite G] {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
+theorem isContinuousTatonnementOn_unit_iff {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
     {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun _ z => z) s p ↔ ∀ t ∈ s, HasDerivAt p (Z (p t)) t :=
   forall₂_congr fun _ _ => hasDerivAt_pi.symm
 
 /-- Weighted continuous tâtonnement `IsContinuousTatonnementOn Z (fun g z => α g * z) s p` is
 equivalent to `HasDerivAt p (fun g => α g * Z (p t) g) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_iff_hasDerivAt_smul [Finite G] {Z : (G → ℝ) → G → ℝ}
+theorem isContinuousTatonnementOn_iff_hasDerivAt_smul {Z : (G → ℝ) → G → ℝ}
     {α : G → ℝ} {s : Set ℝ} {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun g z => α g * z) s p ↔
       ∀ t ∈ s, HasDerivAt p (fun g => α g * Z (p t) g) t :=
@@ -815,10 +814,8 @@ private lemma cobbDouglas_term_lipschitz
           rw [← mul_sum, mul_comm]
   have hexp_y : expenditure y (E.endowment i) ≤ 2 * M * wi := by
     rw [expenditure_eq_sum]
-    calc ∑ k : G, y k * E.endowment i k
-        ≤ ∑ k : G, 2 * M * E.endowment i k :=
-          sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (hy k).2 (E.endowment_nonneg i k)
-      _ = 2 * M * wi := by rw [← mul_sum]
+    simpa only [← mul_sum] using
+      sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (hy k).2 (E.endowment_nonneg i k)
   have hdiv_eq : E.weight i g * expenditure x (E.endowment i) / x g -
       E.weight i g * expenditure y (E.endowment i) / y g =
       E.weight i g * ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
@@ -837,20 +834,15 @@ private lemma cobbDouglas_term_lipschitz
       ((Real.dist_eq (y g) (x g)).symm.trans_le (dist_le_pi_dist y x g)).trans_eq (dist_comm y x)
     exact mul_le_mul hexp_y hdist_yx (abs_nonneg _) (by positivity)
   have h3 : |(expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
-      expenditure y (E.endowment i) * (y g - x g)| ≤ 4 * M * wi * dist x y := by
-    linarith [abs_add_le
-      ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g)
-      (expenditure y (E.endowment i) * (y g - x g))]
+      expenditure y (E.endowment i) * (y g - x g)| ≤ 4 * M * wi * dist x y :=
+    (abs_add_le _ _).trans (by linarith [h1, h2])
   have hnum : |E.weight i g *
       ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
         expenditure y (E.endowment i) * (y g - x g))| ≤ 4 * M * wi * dist x y := by
     rw [abs_mul, abs_of_nonneg (E.weight_nonneg i g)]
-    calc E.weight i g * |_ + _| ≤ 1 * (4 * M * wi * dist x y) :=
-          mul_le_mul hweight_le h3 (abs_nonneg _) zero_le_one
-      _ = 4 * M * wi * dist x y := one_mul _
-  have hden_le : (m / 2) ^ 2 ≤ x g * y g := by
-    calc (m / 2) ^ 2 = (m / 2) * (m / 2) := sq _
-      _ ≤ x g * y g := mul_le_mul (hx g).1 (hy g).1 (by positivity) hxg_pos.le
+    exact (mul_le_mul hweight_le h3 (abs_nonneg _) zero_le_one).trans_eq (one_mul _)
+  have hden_le : (m / 2) ^ 2 ≤ x g * y g :=
+    (sq (m / 2)).symm ▸ mul_le_mul (hx g).1 (hy g).1 (by positivity) hxg_pos.le
   calc _ ≤ (4 * M * wi * dist x y) / (m / 2) ^ 2 :=
         div_le_div₀ (by positivity) hnum (by positivity) hden_le
     _ = 4 * M * wi / (m / 2) ^ 2 * dist x y := by ring
@@ -909,11 +901,9 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
   intro g
   refine lt_of_le_of_ne (hp.1 g) fun hg0 => ?_
   obtain ⟨i₀⟩ := ‹Nonempty I›
-  have hex_p : ∃ g₁ : G, 0 < p g₁ := by
+  obtain ⟨g₁, hpg₁⟩ : ∃ g₁ : G, 0 < p g₁ := by
     by_contra! hall
-    have hp0 : ∑ k : G, p k = 0 := sum_eq_zero fun k _ => le_antisymm (hall k) (hp.1 k)
-    linarith [hp.2]
-  obtain ⟨g₁, hpg₁⟩ := hex_p
+    linarith [hp.2, sum_eq_zero fun k _ => le_antisymm (hall k) (hp.1 k)]
   have hinc_pos : 0 < E.toExchangeMarket.income p i₀ := by
     rw [E.toExchangeMarket.income_eq, expenditure_eq_sum, E.toExchangeMarket_endowment]
     exact sum_pos' (fun k _ => mul_nonneg (hp.1 k) (E.endowment_nonneg i₀ k))
@@ -923,20 +913,15 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
   have hb₀_pos : ∀ k, 0 < b₀ k := fun k => div_pos hinc_pos (by linarith [hp.2])
   have hb₀_feas : E.toExchangeMarket.IsBudgetFeasible p i₀ b₀ := by
     refine ⟨fun k => (hb₀_pos k).le, ?_⟩
-    rw [expenditure_eq_sum, ← sum_mul]
-    have hle : (∑ k : G, p k) / (∑ k : G, p k + 1) ≤ 1 :=
-      (div_le_one (by linarith [hp.2])).2 (by linarith)
-    calc (∑ k : G, p k) * (M / (∑ k : G, p k + 1))
-        = M * ((∑ k : G, p k) / (∑ k : G, p k + 1)) := by ring
-      _ ≤ M * 1 := mul_le_mul_of_nonneg_left hle hinc_pos.le
-      _ = M := mul_one M
+    rw [expenditure_eq_sum, ← sum_mul, mul_div_left_comm]
+    exact mul_le_of_le_one_right hinc_pos.le ((div_le_one (by linarith [hp.2])).2 (by linarith))
   have hdem0 := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i₀)
   rw [mem_demandSet, E.toExchangeMarket_utility] at hdem0
-  have hu_pos : 0 < cobbDouglasUtility (E.weight i₀) (x i₀) := by
-    have hb₀_u : 0 < cobbDouglasUtility (E.weight i₀) b₀ := by
-      rw [cobbDouglasUtility_eq_prod]
-      exact prod_pos fun k _ => Real.rpow_pos_of_pos (hb₀_pos k) _
-    exact hb₀_u.trans_le (hdem0.2 b₀ hb₀_feas)
+  have hb₀_u : 0 < cobbDouglasUtility (E.weight i₀) b₀ := by
+    rw [cobbDouglasUtility_eq_prod]
+    exact prod_pos fun k _ => Real.rpow_pos_of_pos (hb₀_pos k) _
+  have hu_pos : 0 < cobbDouglasUtility (E.weight i₀) (x i₀) :=
+    hb₀_u.trans_le (hdem0.2 b₀ hb₀_feas)
   have hx_pos : ∀ k, 0 < x i₀ k := fun k => by
     refine lt_of_le_of_ne (hdem0.1.1 k) fun hxk0 => ?_
     have hu0 : cobbDouglasUtility (E.weight i₀) (x i₀) = 0 := by
@@ -946,16 +931,14 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
   let b' : G → ℝ := Function.update (x i₀) g (x i₀ g + 1)
   have hb'_nn : ∀ k, 0 ≤ b' k := fun k => by
     by_cases hk : k = g
-    · simp only [b', hk, Function.update_self]
-      linarith [hx_pos g]
-    · simp only [b', Function.update_of_ne hk]
-      exact (hx_pos k).le
+    · rw [hk]
+      simpa only [b', Function.update_self] using (by linarith [hx_pos g] : 0 ≤ x i₀ g + 1)
+    · simpa only [b', Function.update_of_ne hk] using (hx_pos k).le
   have hb'_exp : expenditure p b' = expenditure p (x i₀) := by
     simp only [b', expenditure_eq_sum]
     refine sum_congr rfl fun k _ => ?_
     by_cases hk : k = g
-    · subst hk
-      simp [← hg0]
+    · rw [hk, ← hg0, zero_mul, zero_mul]
     · simp [hk]
   have hb'_lt :
       cobbDouglasUtility (E.weight i₀) (x i₀) < cobbDouglasUtility (E.weight i₀) b' := by

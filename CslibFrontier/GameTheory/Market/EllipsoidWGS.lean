@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Matthew Doty, Nick L. Leppelmeier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Matthew Doty, Nick L. Leppelmeier
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -120,7 +120,7 @@ noncomputable def tatonnementLyapunov [Fintype G] (α pHat p : G → ℝ) : ℝ 
 
 theorem tatonnementLyapunov_eq [Fintype G] (α pHat p : G → ℝ) :
     tatonnementLyapunov α pHat p = (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g := by
-  rw [tatonnementLyapunov]
+  rfl
 
 /-- **Exact Lyapunov time-derivative along continuous linear tâtonnement**
 ([CodenottiVaradarajan2007], Section 6.1.2, Eq. `(6.1)`, p. 137; Section 6.3.1, p. 143):
