@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Buffer
 public import CslibFrontier.Computability.PolyTime.CSP.Table
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Augmenting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.ProdSigma
 
 /-!
 # Finite buffers for the two-phase edge-CSP augmentation
@@ -320,7 +317,9 @@ reject. This is a representation bridge, with no additional mathematical walk pr
 /-- The walk representation is lossless, including empty walks and repeated constraint visits. -/
 theorem decode_code {F : CSP Table ℕ} (w : Walk F) : decode F (code w) = some w := by
   rcases w with ⟨start, steps⟩
-  simp [decode, code, List.mapM_map, Function.comp_def, getElem?_occurrenceIndex, mapM_some]
+  simpa [decode, code, List.mapM_map, Function.comp_def, getElem?_occurrenceIndex,
+    Option.pure_def] using congrArg (Option.bind · fun s => some (Walk.mk start s))
+    (List.mapM_pure (m := Option) (f := id) (l := steps))
 
 private theorem distance_eq {F : CSP Table ℕ} (f g : List Bool)
     (hf : f.length = (incidenceList F).length)
@@ -517,7 +516,7 @@ theorem run_eq (input : Input)
         (hammingDist (labeling input.body input.labels)
           (labeling input.body input.comparison)) (labeling input.body input.comparison)).1 := by
     simpa only [repair, distance_eq _ _ hf hg] using hr.1
-  simp only [run, length_occurrences, hf, hg, and_self, ite_true,
+  simp only [run, occurrences_eq_map_incidenceList, List.length_map, hf, hg, and_self, ite_true,
     findStart_eq, EdgeInstance.augmentingWalk, ← he]
   cases hs : EdgeInstance.findStart input.body (labeling input.body input.labels)
       (labeling input.body (repair input).1) input.excluded with
@@ -600,7 +599,7 @@ theorem run_steps_length_le (input : Input) {w : WalkCode} (hw : run input = som
 theorem run_eq_none_of_length (input : Input)
     (h : input.labels.length ≠ (incidenceList input.body).length ∨
       input.comparison.length ≠ (incidenceList input.body).length) : run input = none := by
-  simp only [run, length_occurrences]
+  simp only [run, occurrences_eq_map_incidenceList, List.length_map]
   split
   · exact (h.elim (fun hn => hn ‹_ ∧ _›.1) (fun hn => hn ‹_ ∧ _›.2)).elim
   · rfl

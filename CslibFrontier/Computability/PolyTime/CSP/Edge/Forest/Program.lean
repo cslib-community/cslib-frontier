@@ -190,6 +190,6 @@ clock is one more than the actual occurrence count, so the final exhaustion chec
 /-- Reject either short or long occurrence buffers. -/
 theorem run_eq_none_of_length (input : Input)
     (h : input.labels.length ≠ (incidenceList input.body).length) : run input = none := by
-  simp [run, EdgeAugmenting.length_occurrences, h]
+  simp [run, occurrences_eq_map_incidenceList, h]
 
 end Cslib.Complexity.CSP.EdgeForest

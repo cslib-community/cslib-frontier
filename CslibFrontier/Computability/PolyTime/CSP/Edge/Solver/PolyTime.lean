@@ -7,7 +7,9 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
 import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
@@ -72,7 +74,7 @@ private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
       have hw := safeImprove_width ⟨F, bits⟩ hi
       enc_len [checkedStep, Bool.false_eq_true, ↓reduceIte, hi, Option.elim_some,
         encOptimizeState_apply, encOptimizeStateFields, length_encList_encBool,
-        EdgeAugmenting.length_occurrences] at hw ⊢
+        occurrences_eq_map_incidenceList, List.length_map] at hw ⊢
 
 private def ValidState (F : CSP Table ℕ) (state : OptimizeState) : Prop :=
   ∃ f : OccurrenceLabeling F Bool, ValidLabeling Table.sem f ∧ state.labels = buffer f

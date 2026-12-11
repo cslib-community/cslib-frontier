@@ -154,22 +154,6 @@ theorem poly_inconsistentWith {α : Type} {e : α ↪ List Bool}
     ComputableInPolyTime (fun x => inconsistent (F x) (bits x) (v x)) e encBool := by
   polytime [inconsistent]
 
-/-- The untyped occurrence scan has the same length as the typed incidence list. -/
-theorem length_occurrences (F : CSP Table ℕ) :
-    (CSP.occurrences F).length = (incidenceList F).length := by
-  rw [occurrences_eq_map_incidenceList, List.length_map]
-
-/-- Every typed occurrence's positional record appears in the untyped occurrence scan. -/
-theorem mem_occurrences_record {F : CSP Table ℕ} (o : Occurrence F) :
-    o.record ∈ CSP.occurrences F :=
-  CSP.mem_occurrences.mpr ⟨o, rfl⟩
-
-/-- Mapping `Option.some` across a list preserves the list. -/
-theorem mapM_some {α : Type*} (xs : List α) :
-    xs.mapM (fun a => some a) = some xs := by
-  simpa only [List.map_id, Option.pure_def, id_eq] using
-    (List.mapM_pure (m := Option) (l := xs) (f := id))
-
 theorem length_flip (bits : List Bool) (indices : List ℕ) :
     (flip bits indices).length = bits.length := by simp [flip]
 
@@ -235,7 +219,8 @@ theorem inconsistent_eq (F : CSP Table ℕ) (bits : List Bool) (v : ℕ) :
     simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record] at ht
     exact ⟨o, p, ht.1.1, ht.1.2, ht.2⟩
   · refine ⟨(o.record, p.record),
-      List.mem_product.mpr ⟨mem_occurrences_record o, mem_occurrences_record p⟩, ?_⟩
+      List.mem_product.mpr ⟨CSP.mem_occurrences.mpr ⟨o, rfl⟩, CSP.mem_occurrences.mpr ⟨p, rfl⟩⟩,
+      ?_⟩
     change (decide (o.var = v) && decide (p.var = v) &&
       (readRecord F bits o.record != readRecord F bits p.record) = true)
     simpa only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record] using ⟨⟨ho, hp⟩, hd⟩

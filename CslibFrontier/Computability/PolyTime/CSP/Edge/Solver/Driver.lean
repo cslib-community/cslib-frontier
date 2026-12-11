@@ -7,7 +7,8 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Step
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation

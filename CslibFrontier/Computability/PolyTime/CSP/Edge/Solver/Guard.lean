@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Buffer
 public import CslibFrontier.Foundations.Data.BitString.ListParity
-public import CslibFrontier.Logics.Propositional.CSP.Edge.Size
+import CslibFrontier.Logics.Propositional.CSP.Edge.Size
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 

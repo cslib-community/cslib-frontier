@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Size
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Agreement
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 
 /-!

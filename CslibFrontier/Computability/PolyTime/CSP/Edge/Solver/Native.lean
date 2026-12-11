@@ -34,7 +34,7 @@ theorem inputGuard_spec (input : EdgeForest.Input) (h : inputGuard input = true)
       ValidLabeling Table.sem (EdgeAugmenting.labeling input.body input.labels) ∧
         input.labels.length = (incidenceList input.body).length := by
   simp only [inputGuard, Bool.and_eq_true, decide_eq_true_eq, EdgeAugmenting.valid_eq,
-    EdgeAugmenting.length_occurrences] at h
+    occurrences_eq_map_incidenceList, List.length_map] at h
   obtain ⟨hm1, hm2⟩ := checkModel_sound input.body h.1.1
   exact ⟨hm1, hm2, h.1.2, h.2⟩
 
@@ -56,7 +56,7 @@ theorem safeImprove_buffer (F : CSP Table ℕ) (f : OccurrenceLabeling F Bool)
     safeImprove ⟨F, buffer f⟩ = improve ⟨F, buffer f⟩ := by
   have hm : checkModel F = true := checkModel_eq_true F |>.mpr ⟨hF, hM⟩
   simp [safeImprove, inputGuard, hm, EdgeAugmenting.valid_eq,
-    hf, buffer, EdgeAugmenting.labeling_map, EdgeAugmenting.length_occurrences]
+    hf, buffer, EdgeAugmenting.labeling_map, occurrences_eq_map_incidenceList]
 
 /-- The full stack-storage budget is itself native polynomial-time in unary on every raw CSP.
 Its computation scans actual lists and complete encoded names, never an interval of labels. -/

@@ -217,7 +217,7 @@ private theorem iterate_agrees (input : Input)
         (Forest.partners Table.sem (labeling input.body input.labels) a)
       rw [List.map_nil] at hs
       simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, hfind, hn,
-        Option.map_some, Option.elim_some, EdgeAugmenting.mem_occurrences_record a, ite_true,
+        Option.map_some, Option.elim_some, CSP.mem_occurrences.mpr ⟨a, rfl⟩, ite_true,
         partners_eq input a hw, roots_eq, hs]
       cases hc : Forest.scan (Forest.roots (labeling input.body input.labels)) es a []
           (Forest.partners Table.sem (labeling input.body input.labels) a) with
@@ -240,8 +240,7 @@ CSP. Correct buffer width alone suffices; the finite clock never fails on such a
 theorem run_eq (input : Input)
     (hw : input.labels.length = (incidenceList input.body).length) :
     run input = some (code (Forest.search Table.sem (labeling input.body input.labels))) := by
-  simp only [run, EdgeAugmenting.length_occurrences, hw, ite_true, Forest.search]
-  rw [occurrences_eq_map_incidenceList]
+  simp only [run, occurrences_eq_map_incidenceList, List.length_map, hw, ite_true, Forest.search]
   exact iterate_agrees input hw _ [] (incidenceList input.body) (Nat.lt_succ_self _)
 
 /-- Width mismatch is the only rejection: a correctly formed buffer never runs out of fuel. -/
