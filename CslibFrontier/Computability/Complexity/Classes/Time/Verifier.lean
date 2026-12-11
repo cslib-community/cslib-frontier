@@ -76,7 +76,7 @@ theorem setOf_exists_mem_NTIME {V : α × List Bool → Bool} {ℓ : α → ℕ}
   obtain ⟨c₁, c₂, k, State, hfinite, machine, hmachine⟩ := exists_machine_sampleVerify hℓ hV ht
   refine ⟨c₁, c₂, k, State, hfinite, machine.toNTM, fun a => ?_⟩
   -- the nondeterministic reading accepts exactly when some sampled string is accepted
-  have htime := machine.runsInTime_toNTM (hmachine a).1
+  have htime := machine.runsInTime_toNTM_iff.mpr (hmachine a).1
   have hiff : (∃ final ∈ (ProbComp.eval (machine.runClosedConfigFrom (c₁ * t (enc a).length + c₂)
       (machine.initialConfig (enc a)))).support, final.tapes.output = [true]) ↔
       [true] ∈ (ProbComp.eval

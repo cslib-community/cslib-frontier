@@ -459,7 +459,7 @@ theorem staticAdvantage_constKeyAttack_ge (pf : PartnerFunction) {n : ℕ} (hn :
         1 / 2 := by
     rw [Game.succProbability]
     exact (ENNReal.toNNReal_mono (by simp [one_div]) (hideal.trans hhalf)).trans_eq hhalfToNNReal
-  rw [Protocol.staticAdvantage, hreal, Game.advantage, NNReal.nndist_eq]
+  rw [Protocol.staticAdvantage, hreal, Game.advantage, NNReal.nnDist_eq]
   refine le_trans ?_ (le_max_left _ _)
   have h1 : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
   rw [h1]

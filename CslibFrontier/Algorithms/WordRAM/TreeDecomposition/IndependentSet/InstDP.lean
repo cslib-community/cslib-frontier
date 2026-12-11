@@ -13,9 +13,9 @@ import CslibFrontier.Foundations.Data.List.FoldMax
 /-!
 # Internal `ℕ`-indexed dynamic-programming helpers for `MWISInstance`
 
-Internal helper definitions and bag/parent indexing lemmas consumed privately by `Model` and the
-Word-RAM pass submodules (`IndepScan`, `ChildPass`, `NodeLayout`, `RootPass`, `ProcessNodes`,
-`Runner`); never re-exported through `IndependentSet` or `IndependentSet.Model`.
+Internal helper definitions and bag/parent indexing lemmas shared by `Model` (via
+`MWISInstance.result_eq`) and the Word-RAM pass submodules (`IndepScan`, `ChildPass`,
+`NodeLayout`, `RootPass`, `ProcessNodes`, `Runner`).
 
 ## Main definitions
 

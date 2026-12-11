@@ -13,9 +13,9 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Choose.Central
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -27,7 +27,7 @@ This bound remains valid above half the dimension. At radius zero the sum and bo
 
 The generating-function proof is shared with the sparsification lemma. The logarithmic
 consequences turn an exponential lower bound on the square of a partial binomial sum into
-size-activity bounds; they include the zero-radius case using the usual total real operations.
+size-activity bounds for positive radius `1 ≤ e ≤ q`.
 
 An exact integer logarithm test also bounds the tail of dimension `C * N` and radius
 `Γ * N / M` by `2 ^ (N / B)` for every `N`. This is an original specialization of the
@@ -150,6 +150,16 @@ theorem choose_le_exp_mul_div_pow (n k : ℕ) :
   · rw [choose_eq_zero_of_lt (by omega), cast_zero]
     positivity
 
+/-- Elementary binomial upper bound `(n.choose k : ℝ) ≤ (3 * n / k) ^ k`, including `k = 0`,
+derived from `Nat.choose_le_exp_mul_div_pow` and `Real.exp_one_lt_three`. -/
+theorem choose_le_three_mul_div_pow (n k : ℕ) :
+    (n.choose k : ℝ) ≤ (3 * (n : ℝ) / (k : ℝ)) ^ k := by
+  refine (choose_le_exp_mul_div_pow n k).trans ?_
+  exact pow_le_pow_left₀ (by positivity)
+    (div_le_div_of_nonneg_right
+      (mul_le_mul_of_nonneg_right Real.exp_one_lt_three.le (Nat.cast_nonneg n))
+      (Nat.cast_nonneg k)) k
+
 end Nat
 
 namespace Cslib
@@ -174,9 +184,7 @@ theorem sum_choose_le_two_rpow_div {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ 
   let h := Nat.clog 2 (4 * C * M)
   have hT : 1 ≤ T := by
     apply (le_div_iff₀ hΓ0).mpr
-    have hCM : (1 : ℝ) ≤ C := by exact_mod_cast (show 1 ≤ C by omega)
-    have hΓM : (Γ : ℝ) ≤ M := by exact_mod_cast hM
-    nlinarith
+    cast_nlinarith
   have hT0 : 0 < T := lt_of_lt_of_le zero_lt_one hT
   have ha : 0 ≤ a := by dsimp only [a]; positivity
   have hradius : ((Γ * N / M : ℕ) : ℝ) ≤ a := by
@@ -191,14 +199,13 @@ theorem sum_choose_le_two_rpow_div {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ 
   have hbase : Real.exp 1 * T ≤ (4 * C * M : ℕ) := by
     calc Real.exp 1 * T ≤ Γ * T := mul_le_mul_of_nonneg_right hexp hT0.le
       _ = C * M := by dsimp only [T]; field_simp
-      _ ≤ (4 * C * M : ℕ) := by push_cast; nlinarith
+      _ ≤ (4 * C * M : ℕ) := by cast_nlinarith
   have hpow : ((4 * C * M : ℕ) : ℝ) ≤ (2 : ℝ) ^ h := by
     exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (4 * C * M)
   have hexponent : (h : ℝ) * a ≤ (N : ℝ) / B := by
-    have hb : (B : ℝ) * Γ * h ≤ M := by exact_mod_cast hbudget
     dsimp only [a]
     rw [← mul_div_assoc, div_le_div_iff₀ hM0 hB0]
-    nlinarith [mul_le_mul_of_nonneg_right hb (Nat.cast_nonneg N)]
+    cast_linarith [Nat.mul_le_mul_right N hbudget]
   calc (∑ j ∈ range (Γ * N / M + 1), ((C * N).choose j : ℝ))
       ≤ Real.exp (((C * N : ℕ) : ℝ) / T) * T ^ (Γ * N / M) :=
         sum_choose_le_exp_mul_pow (C * N) (Γ * N / M) T hT
@@ -236,31 +243,40 @@ theorem sum_choose_le_two_pow_div_add_one {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ :
   rw [Real.rpow_natCast] at h
   exact_mod_cast h
 
-/-- If the square of the radius-`e` binomial sum is at least `2 ^ m`, then
-`m / 2 ≤ e * log₂ (exp 1 * q / e)`. The statement includes `e = 0`, which forces `m = 0`. -/
-theorem le_mul_logb_of_two_pow_le_sum_choose_sq {m q e : ℕ} (heq : e ≤ q)
+/-- If the square of the radius-`e` binomial sum is at least `2 ^ m` with `1 ≤ e ≤ q`, then
+`m / 2 ≤ e * log₂ (exp 1 * q / e)`. -/
+theorem le_mul_logb_of_two_pow_le_sum_choose_sq {m q e : ℕ} (he0 : 1 ≤ e) (heq : e ≤ q)
     (h : 2 ^ m ≤ (∑ j ∈ range (e + 1), q.choose j) ^ 2) :
     (m : ℝ) / 2 ≤ e * Real.logb 2 (Real.exp 1 * q / e) := by
+  have he_pos : (0 : ℝ) < e := by exact_mod_cast he0
+  have hq_pos : (0 : ℝ) < q := lt_of_lt_of_le he_pos (by exact_mod_cast heq)
+  have hbase : 0 < Real.exp 1 * q / e := by positivity
   have hreal : (2 : ℝ) ^ m ≤ (∑ j ∈ range (e + 1), (q.choose j : ℝ)) ^ 2 := by
     exact_mod_cast h
   have hs : 0 ≤ ∑ j ∈ range (e + 1), (q.choose j : ℝ) := sum_nonneg fun _ _ => by positivity
   have hpow := hreal.trans (pow_le_pow_left₀ hs
     (sum_choose_le_exp_one_mul_div_pow heq) 2)
-  have hlog := Real.logb_le_logb_of_le (b := 2) (by norm_num)
-    (by positivity : (0 : ℝ) < 2 ^ m) hpow
-  rw [Real.logb_two_pow, Real.logb_pow, Real.logb_pow, Nat.cast_ofNat] at hlog
+  have hpow2 : (2 : ℝ) ^ (m : ℝ) ≤
+      (2 : ℝ) ^ (2 * ((e : ℝ) * Real.logb 2 (Real.exp 1 * q / e))) := by
+    rw [Real.rpow_natCast]
+    calc (2 : ℝ) ^ m ≤ ((Real.exp 1 * q / e) ^ e) ^ 2 := hpow
+      _ = ((2 : ℝ) ^ Real.logb 2 (Real.exp 1 * q / e)) ^ (2 * e) := by
+          rw [Real.rpow_logb (by norm_num) (by norm_num) hbase, ← pow_mul, mul_comm e 2]
+      _ = (2 : ℝ) ^ (2 * ((e : ℝ) * Real.logb 2 (Real.exp 1 * q / e))) := by
+          rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
+          push_cast
+          ring_nf
+  have hmle := (Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hpow2
   linarith
 
-/-- The logarithmic partial-binomial-sum bound rearranged as a lower bound on `q`.
-At radius zero the lower bound is zero. -/
-theorem mul_rpow_le_of_two_pow_le_sum_choose_sq {m q e : ℕ} (heq : e ≤ q)
+/-- The logarithmic partial-binomial-sum bound rearranged as a lower bound on `q`,
+for `1 ≤ e ≤ q`. -/
+theorem mul_rpow_le_of_two_pow_le_sum_choose_sq {m q e : ℕ} (he0 : 1 ≤ e) (heq : e ≤ q)
     (h : 2 ^ m ≤ (∑ j ∈ range (e + 1), q.choose j) ^ 2) :
     e / Real.exp 1 * (2 : ℝ) ^ ((m : ℝ) / (2 * e)) ≤ q := by
-  by_cases he : e = 0
-  · simp [he]
-  have he0 : (0 : ℝ) < e := by exact_mod_cast Nat.pos_of_ne_zero he
-  have hq0 : (0 : ℝ) < q := lt_of_lt_of_le he0 (by exact_mod_cast heq)
-  have hlog := le_mul_logb_of_two_pow_le_sum_choose_sq heq h
+  have he_pos : (0 : ℝ) < e := by exact_mod_cast he0
+  have hq_pos : (0 : ℝ) < q := lt_of_lt_of_le he_pos (by exact_mod_cast heq)
+  have hlog := le_mul_logb_of_two_pow_le_sum_choose_sq he0 heq h
   have hx : (m : ℝ) / (2 * e) ≤ Real.logb 2 (Real.exp 1 * q / e) := by
     apply (div_le_iff₀ (by positivity : (0 : ℝ) < 2 * e)).mpr
     linarith
@@ -285,11 +301,15 @@ theorem mul_logb_div_le_logb_choose {N k : ℕ} (hk₀ : 1 ≤ k) (hk : k ≤ N)
   simpa [Real.logb_pow] using Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
     (pow_pos (div_pos hN_pos hk_pos) k) (div_pow_le_choose hk)
 
-/-- Base-2 logarithmic form of `Nat.choose_le_exp_mul_div_pow` for `k ≤ N`. -/
-theorem logb_choose_le_mul_logb_exp_mul_div {N k : ℕ} (hk : k ≤ N) :
+/-- Base-2 logarithmic form of `Nat.choose_le_exp_mul_div_pow` for `1 ≤ k ≤ N`. -/
+theorem logb_choose_le_mul_logb_exp_mul_div {N k : ℕ} (hk0 : 1 ≤ k) (hk : k ≤ N) :
     Real.logb 2 (N.choose k) ≤ (k : ℝ) * Real.logb 2 (Real.exp 1 * (N : ℝ) / (k : ℝ)) := by
-  simpa [Real.logb_pow] using Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-    (by exact_mod_cast Nat.choose_pos hk) (Nat.choose_le_exp_mul_div_pow N k)
+  have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk0
+  have hN_pos : (0 : ℝ) < N := lt_of_lt_of_le hk_pos (by exact_mod_cast hk)
+  rw [Real.logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 2) (by exact_mod_cast Nat.choose_pos hk),
+    mul_comm, Real.rpow_mul (by norm_num),
+    Real.rpow_logb (by norm_num) (by norm_num) (by positivity), Real.rpow_natCast]
+  exact Nat.choose_le_exp_mul_div_pow N k
 
 /-- Base-2 logarithm of `(n + m).choose m` for `1 ≤ m ≤ n` ([LiLiangYuZhou2023], Section 5.2,
 p. 25 / PDF p. 26): `log₂ C(n + m, m) ≤ 3 * m + m * log₂ (n / m)`. -/
@@ -297,13 +317,11 @@ theorem logb_add_choose_le {n m : ℕ} (hm₀ : 1 ≤ m) (hmn : m ≤ n) :
     Real.logb 2 ((n + m).choose m) ≤ 3 * (m : ℝ) + (m : ℝ) * Real.logb 2 ((n : ℝ) / (m : ℝ)) := by
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm₀
   have hn_pos : (0 : ℝ) < (n : ℝ) := lt_of_lt_of_le hm_pos (by exact_mod_cast hmn)
-  have h1 := logb_choose_le_mul_logb_exp_mul_div (Nat.le_add_left m n)
-  have hnm : ((n + m : ℕ) : ℝ) ≤ 2 * (n : ℝ) := by
-    push_cast; linarith [show (m : ℝ) ≤ n by exact_mod_cast hmn]
+  have h1 := logb_choose_le_mul_logb_exp_mul_div hm₀ (Nat.le_add_left m n)
   have h2 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by positivity)
     (show Real.exp 1 * ((n + m : ℕ) : ℝ) / (m : ℝ) ≤ 8 * ((n : ℝ) / (m : ℝ)) by
       rw [← mul_div_assoc]; exact div_le_div_of_nonneg_right
-        (by nlinarith [Real.exp_pos 1, Real.exp_one_lt_d9]) hm_pos.le)
+        (by cast_nlinarith [Real.exp_pos 1, Real.exp_one_lt_d9]) hm_pos.le)
   rw [show (8 : ℝ) * ((n : ℝ) / (m : ℝ)) = (2 : ℝ) ^ (3 : ℕ) * ((n : ℝ) / (m : ℝ)) by ring,
     Real.logb_mul (by positivity) (div_pos hn_pos hm_pos).ne', Real.logb_pow,
     Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)] at h2; nlinarith
@@ -430,8 +448,7 @@ theorem logb_choose_sub_logb_sub_three_mul_choose_sub_le {U n m : ℕ}
       show (4 : ℝ) * ((U : ℝ) / (n : ℝ)) = (2 : ℝ) ^ (2 : ℕ) * ((U : ℝ) / (n : ℝ)) by ring,
       Real.logb_mul (by positivity) (div_pos hU_pos hn_pos).ne', Real.logb_pow,
       Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one] at hlog
-    push_cast at hlog
-    nlinarith
+    cast_nlinarith
   linarith
 
 end Cslib

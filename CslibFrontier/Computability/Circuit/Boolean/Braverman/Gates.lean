@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -159,9 +159,8 @@ private theorem abs_one_sub_sum_le {T : Fin K → Bool} {w : Fin K → ℝ} {B :
     _ ≤ 1 + ∑ j with T j = true, B := add_le_add_right (sum_le_sum fun j _ => hw j) 1
     _ ≤ 1 + K * B := by
         rw [sum_const, nsmul_eq_mul]
-        have : (#{j | T j = true} : ℝ) ≤ K := by
-          exact_mod_cast (card_filter_le _ _).trans (card_univ.trans (Fintype.card_fin K)).le
-        nlinarith
+        cast_nlinarith [(card_filter_le univ fun j => T j = true).trans_eq
+          (card_univ.trans (Fintype.card_fin K))]
 
 /-- A product of factors `1 - ∑_{j ∈ T c} w j` is at most `(1 + K B) ^ |κ|` in absolute value. -/
 private theorem abs_prod_le {T : κ → Fin K → Bool} {w : Fin K → ℝ} {B : ℝ} (hB : 0 ≤ B)
@@ -242,30 +241,27 @@ theorem abs_gateApprox_le {ℓ E : ℕ} (hκ : 1 ≤ Fintype.card κ) (op : Unbo
     |gateApprox op S v| ≤ 2 ^ (Fintype.card κ * (E + ℓ + 1)) := by
   set t := Fintype.card κ
   have hE : (1 : ℝ) ≤ 2 ^ E := one_le_pow₀ (by norm_num)
-  have hK : ((op.arity : ℕ) : ℝ) + 1 ≤ 2 ^ ℓ := by exact_mod_cast hop
-  have h2ℓ : (0 : ℝ) ≤ 2 ^ ℓ := by positivity
-  have hK0 : (0 : ℝ) ≤ op.arity := Nat.cast_nonneg _
-  match op, S, v, hv, hop, hK, hK0 with
-  | .not, _, v, hv, _, _, _ =>
+  match op, S, v, hv, hop with
+  | .not, _, v, hv, _ =>
     calc |gateApprox .not _ v| = |1 - v 0| := rfl
       _ ≤ 1 + 2 ^ E := (abs_sub _ _).trans (by rw [abs_one]; exact add_le_add_right (hv 0) 1)
       _ ≤ 2 ^ (E + 1) := by rw [pow_succ]; linarith
       _ ≤ 2 ^ (t * (E + ℓ + 1)) := pow_le_pow_right₀ (by norm_num) (by nlinarith)
-  | .and K, S, v, hv, _, hK, hK0 =>
+  | .and K, S, v, hv, hop =>
     calc |gateApprox (.and K) S v| = |andApprox S v| := rfl
       _ ≤ (1 + K * (1 + 2 ^ E)) ^ t := abs_andApprox_le S (by positivity) hv
       _ ≤ (2 ^ (E + ℓ + 1)) ^ t := by
           refine pow_le_pow_left₀ (by positivity) ?_ t
           rw [pow_succ, pow_add]
-          nlinarith
+          cast_nlinarith [show K < 2 ^ ℓ from hop, Nat.cast_nonneg (α := ℝ) K]
       _ = 2 ^ (t * (E + ℓ + 1)) := by rw [← pow_mul, mul_comm]
-  | .or K, S, v, hv, _, hK, hK0 =>
+  | .or K, S, v, hv, hop =>
     calc |gateApprox (.or K) S v| = |orApprox S v| := rfl
       _ ≤ 1 + (1 + K * 2 ^ E) ^ t := abs_orApprox_le S (by positivity) hv
       _ ≤ 1 + (2 ^ (E + ℓ)) ^ t := by
           refine add_le_add_right (pow_le_pow_left₀ (by positivity) ?_ t) 1
           rw [pow_add]
-          nlinarith
+          cast_nlinarith [show K < 2 ^ ℓ from hop, Nat.cast_nonneg (α := ℝ) K]
       _ ≤ 2 ^ ((E + ℓ) * t + 1) := by
           rw [← pow_mul, pow_succ]
           linarith [one_le_pow₀ (M₀ := ℝ) (a := 2) (n := (E + ℓ) * t) (by norm_num)]
@@ -386,12 +382,6 @@ private theorem nine_div_fifty_le {r z : ℕ} (h₁ : 2 ^ r ≤ z) (h₂ : z < 2
   set N : ℝ := 2 ^ (r + 1) with hN
   have hz1 : 1 ≤ z := le_trans (Nat.one_le_two_pow) h₁
   have hN2 : (2 : ℝ) ≤ N := le_self_pow₀ (by norm_num) (by omega)
-  have hzN : (z : ℝ) * 2 ≥ N := by
-    rw [hN, pow_succ]
-    exact_mod_cast Nat.mul_le_mul_right 2 h₁
-  have hzN' : (z : ℝ) + 1 ≤ N := by
-    rw [hN]
-    exact_mod_cast Nat.succ_le_of_lt h₂
   set p : ℝ := 1 / N with hp
   set q : ℝ := 1 - p with hq
   have hpq : p + q = 1 := by ring
@@ -416,16 +406,16 @@ private theorem nine_div_fifty_le {r z : ℕ} (h₁ : 2 ^ r ≤ z) (h₂ : z < 2
           have hpq' : p / q = 1 / (N - 1) := by
             rw [hp, hq, hp]
             field_simp
-          rw [hpq', mul_neg, mul_one_div, neg_le_neg_iff, div_le_one (by linarith)]
-          linarith
+          rw [hpq', mul_neg, mul_one_div, neg_le_neg_iff, div_le_one (by linarith), hN]
+          cast_linarith
       _ ≤ q ^ (z - 1) := pow_le_pow_left₀ (Real.exp_pos _).le hexp _
   have he : Real.exp 1 < 25 / 9 := Real.exp_one_lt_d9.trans (by norm_num)
   have he' : 9 / 25 < Real.exp (-1) := by
     rw [Real.exp_neg, lt_inv_comm₀ (by norm_num) (Real.exp_pos 1)]
     linarith
   have hzp : (1 : ℝ) / 2 ≤ z * p := by
-    rw [hp, mul_one_div, le_div_iff₀ (by linarith)]
-    linarith
+    rw [hp, mul_one_div, le_div_iff₀ (by linarith), hN, pow_succ]
+    cast_linarith
   calc (9 / 50 : ℝ) ≤ 1 / 2 * Real.exp (-1) := by linarith
     _ ≤ z * p * q ^ (z - 1) :=
         mul_le_mul hzp hpow (Real.exp_pos _).le (by positivity)
@@ -498,11 +488,11 @@ theorem exists_sum_andMiss_le {X : Type*} [Fintype X] (hK : K < 2 ^ ℓ) (ν : X
   have hsum (x : X) : ∑ r, μ r x ≤ ν x := by
     simp only [μ]
     rw [sum_ite_const_zero, nsmul_eq_mul]
-    have hcard : (#{r : Fin ℓ | 0 < z x ∧ Nat.log 2 (z x) = r} : ℝ) ≤ 1 := by
-      exact_mod_cast card_le_one.2 fun a ha c hc => by
+    have hcard : #{r : Fin ℓ | 0 < z x ∧ Nat.log 2 (z x) = r} ≤ 1 :=
+      card_le_one.2 fun a ha c hc => by
         simp only [mem_filter, mem_univ, true_and] at ha hc
         exact Fin.ext (ha.2.symm.trans hc.2)
-    nlinarith [hν x]
+    cast_nlinarith [hν x]
   calc ∑ x with AndMiss S (u x), ν x
       = ∑ x, if AndMiss S (u x) then ν x else 0 := sum_filter _ _
     _ ≤ ∑ x, ∑ r, μ r x * ∏ i, f x (T r i) := sum_le_sum fun x _ => hpoint x

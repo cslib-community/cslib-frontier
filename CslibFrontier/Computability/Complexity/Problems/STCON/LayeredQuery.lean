@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Layered
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Ring
 
 /-!
@@ -52,7 +52,7 @@ structure LayeredQuery where
 the last field uses the option tag and, when present, its Boolean payload. -/
 enc_structure encLayeredQuery : LayeredQuery where
   radix : encNat, inputLength : encNat, fromLayer : encNat, fromLabel : encNat,
-  toLayer : encNat, toLabel : encNat, symbol : (encOption encBool)
+  toLayer : encNat, toLabel : encNat, symbol : (encSilentOption encBool)
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -124,20 +124,12 @@ theorem layeredEdgeQuery_inSpace (ntm : MultiTapeNTM k Bool State) :
   have hi := budget_id (enc := encLayeredQuery) (S := fun q => (encLayeredQuery q).length) (.refl _)
   have hB := encLayeredQuery_radix_budget hi
   have hn := encLayeredQuery_inputLength_budget hi
-  have hi₀ := encLayeredQuery_fromLayer_budget hi
   have hu := encLayeredQuery_fromLabel_budget hi
-  have hi₁ := encLayeredQuery_toLayer_budget hi
-  have hv := encLayeredQuery_toLabel_budget hi
-  have hs := encLayeredQuery_symbol_budget hi
-  have hN := vertexBound_budget (k := k) hB
-  have he := edgeWithSymbol_budget ntm hB hn hu hv hs
-  have hb := bad_budget (k := k) (State := State) hB hn hu
-  have hlocal := budget_boolOr (budget_natEq hu hv)
-    (budget_iteProp (budget_natEq hu hN) (budget_const false)
-      (budget_iteProp (budget_natEq hv hN) hb he))
-  exact budget_boolAnd (budget_boolAnd (budget_boolAnd (budget_boolAnd
-    (budget_natEq hi₁ (budget_natSucc hi₀)) (budget_natLt hi₀ hN))
-    (budget_natLe hu hN)) (budget_natLe hv hN)) hlocal
+  have := vertexBound_budget (k := k) hB
+  have := edgeWithSymbol_budget ntm hB hn hu (encLayeredQuery_toLabel_budget hi)
+    (encLayeredQuery_symbol_budget hi)
+  have := bad_budget (k := k) (State := State) hB hn hu
+  space [layeredEdgeQuery]
 
 /-- Computing the requested input position has the same short-argument workspace bound. -/
 theorem layeredQueryIndex_inSpace :
@@ -145,17 +137,16 @@ theorem layeredQueryIndex_inSpace :
       (fun q => (encLayeredQuery q).length) := by
   have hi := budget_id (enc := encLayeredQuery) (S := fun q => (encLayeredQuery q).length) (.refl _)
   have hB := encLayeredQuery_radix_budget hi
-  have hu := encLayeredQuery_fromLabel_budget hi
-  exact budget_iteProp
-    (budget_natLt hu (vertexBound_budget (k := k) hB))
-    (queryIndex_budget hB hu) (encLayeredQuery_inputLength_budget hi)
+  have := vertexBound_budget (k := k) hB
+  have := queryIndex_budget (k := k) hB (encLayeredQuery_fromLabel_budget hi)
+  space [layeredQueryIndex]
 
 private theorem query_length_le (q : LayeredQuery) (L : ℕ)
     (hB : (encNat q.radix).length ≤ L) (hn : (encNat q.inputLength).length ≤ L)
     (hi : (encNat q.fromLayer).length ≤ L) (hu : (encNat q.fromLabel).length ≤ L)
     (hj : (encNat q.toLayer).length ≤ L) (hv : (encNat q.toLabel).length ≤ L) :
     (encLayeredQuery q).length ≤ 12 * L + 8 := by
-  have hs : (encOption encBool q.symbol).length ≤ 2 := by
+  have hs : (encSilentOption encBool q.symbol).length ≤ 2 := by
     cases q.symbol with
     | none => decide
     | some b => cases b <;> decide

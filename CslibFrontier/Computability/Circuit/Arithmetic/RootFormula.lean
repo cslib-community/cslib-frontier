@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaInterpolation
 public import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
-import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 
 /-!
 # Roots of formulas of constant product-depth
@@ -79,35 +78,12 @@ private theorem polynomial_coeffLast_nodeCount [CharZero K] (i : ℕ) (F : SPFor
     (by rw [natDegree_lastVariableEquiv]
         exact (degreeOf_le_totalDegree _ _).trans (totalDegree_polynomial_le_nodeCount F)) i
 
-/-- The homogeneous components of degree at most `D` sum to the truncation to degree `D`. -/
-private theorem sum_homogeneousComponent_eq_truncateTotalDegree {σ : Type*} (D : ℕ)
-    (p : MvPolynomial σ K) :
-    ∑ k ∈ range (D + 1), homogeneousComponent k p = truncateTotalDegree D p := by
-  ext d
-  simp [coeff_homogeneousComponent, coeff_truncateTotalDegree]
-
 /-! ### Shifts -/
 
 /-- Substituting `x_i + a i` for every input `x_i` computes the shift by `a`. -/
 private theorem polynomial_substFormula_shift (a : Fin n → K) (F : SPFormula K n) :
     (substFormula (affineInput id (fun _ => 1) a) F).polynomial = shift a F.polynomial := by
   simp only [polynomial_substFormula, polynomial_affineInput, id, C_1, one_mul]; rfl
-
-/-- Shifting `x` by `x₀` and `y` by `α` shifts the coefficients by `x₀` and the variable by
-`α`. -/
-private theorem lastVariableEquiv_shift (x₀ : Fin n → K) (α : K)
-    (p : MvPolynomial (Fin (n + 1)) K) :
-    lastVariableEquiv K n (shift (Fin.lastCases α x₀) p) =
-      Polynomial.taylor (C α) ((lastVariableEquiv K n p).map (shift x₀ : _ →ₐ[K] _).toRingHom) := by
-  have h : (lastVariableEquiv K n).toRingHom.comp
-      (shift (Fin.lastCases α x₀) : _ →ₐ[K] MvPolynomial (Fin (n + 1)) K).toRingHom =
-      (Polynomial.taylorAlgHom (C α)).toRingHom.comp ((Polynomial.mapRingHom
-        (shift x₀ : _ →ₐ[K] MvPolynomial (Fin n) K).toRingHom).comp
-        (lastVariableEquiv K n).toRingHom) :=
-    ringHom_ext (fun a => by simp) fun i => by
-      refine Fin.lastCases ?_ (fun k => ?_) i <;>
-        simp [lastVariableEquiv_X_last, lastVariableEquiv_X_castSucc, shift_X]
-  exact RingHom.congr_fun h p
 
 /-! ### Derivatives in the last variable -/
 
@@ -126,29 +102,10 @@ private noncomputable def derivLast (j : ℕ) (F : SPFormula K (n + 1)) : SPForm
 private theorem lastVariableEquiv_derivLast [CharZero K] (j : ℕ) (F : SPFormula K (n + 1)) :
     lastVariableEquiv K n (derivLast j F).polynomial =
       Polynomial.derivative^[j] (lastVariableEquiv K n F.polynomial) := by
-  have h : (Polynomial.mapRingHom (lastVariableEquiv K n).toRingHom).comp
-      ((lastVariableEquiv K (n + 1)).toRingHom.comp
-        (aeval fun i => (addLastInput i).polynomial :
-          MvPolynomial (Fin (n + 1)) K →ₐ[K] MvPolynomial (Fin (n + 2)) K).toRingHom) =
-      (Polynomial.taylorAlgHom (Polynomial.X : Polynomial (MvPolynomial (Fin n) K))).toRingHom.comp
-        ((Polynomial.mapRingHom Polynomial.C).comp (lastVariableEquiv K n).toRingHom) :=
-    ringHom_ext (fun a => by simp) fun i => by
-      refine Fin.lastCases ?_ (fun k => ?_) i <;>
-        simp [addLastInput, lastVariableEquiv_X_last, lastVariableEquiv_X_castSucc,
-          Fin.sum_univ_two, add_comm]
-  have hj := congrArg (fun q => q.coeff j) (RingHom.congr_fun h F.polynomial)
-  simp only [AlgHom.toRingHom_eq_coe, RingHom.coe_comp, Function.comp_apply, RingHom.coe_coe,
-    Polynomial.coe_mapRingHom, Polynomial.coeff_map, Polynomial.taylorAlgHom_apply,
-    Polynomial.taylor_coeff, Polynomial.hasseDeriv_map, Polynomial.eval_map,
-    Polynomial.eval₂_C_X] at hj
-  change lastVariableEquiv K n
-      ((lastVariableEquiv K (n + 1)
-        (aeval (fun i => (addLastInput i).polynomial) F.polynomial)).coeff j) =
-    (Polynomial.hasseDeriv j) (lastVariableEquiv K n F.polynomial) at hj
   rw [derivLast, polynomial_add, Fin.sum_univ_one, Matrix.cons_val_zero, Matrix.cons_val_zero,
-    polynomial_coeffLast_nodeCount, polynomial_substFormula, map_mul, lastVariableEquiv_C, hj,
-    ← Polynomial.factorial_smul_hasseDeriv, LinearMap.smul_apply, nsmul_eq_mul, map_natCast,
-    map_natCast]
+    polynomial_coeffLast_nodeCount, polynomial_substFormula, ← smul_eq_C_mul]
+  exact lastVariableEquiv_factorial_smul_coeff_of_addLast
+    (by simp [addLastInput, Fin.sum_univ_two]) (fun k => by simp [addLastInput]) j F.polynomial
 
 private theorem productDepth_derivLast_le (j : ℕ) (F : SPFormula K (n + 1)) :
     (derivLast j F).productDepth ≤ F.productDepth := by

@@ -90,15 +90,15 @@ noncomputable def sumSquares
     (hdeg : ∀ w i, i < N w → (P w i).totalDegree ≤ D w)
     (hmass : ∀ w i, i < N w → (P w i).coeffNorm1 ≤ 2 ^ b w)
     (hcutoff : ∀ w i, i < N w → C.cutoff (w, i) ≤ cutoff w) :
-    Controlled (fun w => ∑ i ∈ Finset.range (N w), P w i ^ 2) enc (a + 1) := by
-  refine (C.pow (fun _ => 2) (.const 2)).boundedSum E hn N
+    Controlled (fun w => ∑ i ∈ Finset.range (N w), P w i ^ 2) enc (a + 1) :=
+  (C.pow (fun _ => 2) (.const 2)).boundedSum E hn N
     (fun w => 2 * D w) (fun w => b w * 2) cutoff hN
-    (binary_mul' (.const 2) hD) (binary_mul' hb (.const 2)) hcut ?_ ?_ hcutoff
-  · intro w i hi
-    exact (totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 (hdeg w i hi))
-  · intro w i hi
-    rw [pow_mul]
-    exact (MvPolynomial.coeffNorm1_pow_le _ _).trans (Nat.pow_le_pow_left (hmass w i hi) 2)
+    (binary_mul' (.const 2) hD) (binary_mul' hb (.const 2)) hcut
+    (fun w i hi => (totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 (hdeg w i hi)))
+    (fun w i hi => by
+      rw [pow_mul]
+      exact (MvPolynomial.coeffNorm1_pow_le _ _).trans (Nat.pow_le_pow_left (hmass w i hi) 2))
+    hcutoff
 
 /-- Squaring the summands uses the supplied prime cutoff. -/
 @[simp] theorem cutoff_sumSquares

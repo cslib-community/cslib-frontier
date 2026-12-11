@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.UDistance
 public import CslibFrontier.Computability.Complexity.Problems.BoundedSTCON.Membership
+import CslibFrontier.Computability.Complexity.Problems.STCON.LogSpace
 import CslibFrontier.Computability.Complexity.Problems.STCON.Writer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
@@ -43,7 +44,7 @@ computed by deterministic machines within such space.
 
 The writers of the pendant and of the undirected graph are instances of a generic counter
 program (`Cslib.Complexity.STCONInstance.computableInLogSpace_of_entryExprs`); the number of
-vertices is read by a finite-state transducer.
+vertices is read via `Cslib.Complexity.STCONInstance.computableInLogSpace_n_unary`.
 
 ## Main results
 
@@ -117,30 +118,9 @@ theorem computableInLogSpace_undirected : ComputableInLogSpace undirected encSTC
   · simp
   · simp [hrc, show 0 < r - c + (c - r) by omega]
 
-/-- Reads the unary header `1^n` of an encoded instance: `true` while in the header. -/
-private def headerT : Transducer Bool Bool where
-  q₀ := true
-  step q b := (q && b, if q && b then [true] else [])
-  final _ := []
-  length_step_le q b := by cases q <;> cases b <;> simp
-  length_final_le _ := by simp
-
-private theorem headerT_run_false (w : List Bool) : headerT.run false w = [] := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simpa [headerT] using ih
-
-private theorem headerT_run (m : ℕ) (w : List Bool) :
-    headerT.run true (List.replicate m true ++ false :: w) = List.replicate m true := by
-  induction m with
-  | zero => simpa [headerT] using headerT_run_false w
-  | succ m ih => simpa [headerT, List.replicate_succ] using ih
-
 /-- The number of vertices of an encoded instance is computed in logarithmic space, in binary. -/
 theorem computableInLogSpace_n : ComputableInLogSpace STCONInstance.n encSTCON encNat :=
-  ComputableInLogSpace.unaryToBinary <| headerT.computableInLogSpace fun I => by
-    rw [encUnary_apply, encSTCON_apply, encode]
-    exact (headerT_run _ _).symm
+  (computableInLogSpace_n_unary .id).unaryToBinary
 
 /-- **The layered hardness instance is computed in logarithmic space.** -/
 theorem computableInLogSpace_distanceInstance :

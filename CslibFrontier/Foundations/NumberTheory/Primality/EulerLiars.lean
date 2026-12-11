@@ -63,12 +63,12 @@ def jacobiSymUnit (n : ℕ) : (ZMod n)ˣ →* ℤˣ where
   map_one' := by
     ext
     simp only [Units.val_one]
-    rw [val_one_eq_one_mod, Int.natCast_mod, Nat.cast_one, ← jacobiSym.mod_left,
+    rw [val_one_eq_one_mod, Int.natCast_emod, Nat.cast_one, ← jacobiSym.mod_left,
       jacobiSym.one_left]
   map_mul' a b := by
     ext
     simp only [Units.val_mul, val_mul]
-    rw [Int.natCast_mod, ← jacobiSym.mod_left, Nat.cast_mul, jacobiSym.mul_left]
+    rw [Int.natCast_emod, ← jacobiSym.mod_left, Nat.cast_mul, jacobiSym.mul_left]
 
 @[simp] theorem val_jacobiSymUnit (n : ℕ) (a : (ZMod n)ˣ) :
     (jacobiSymUnit n a : ℤ) = J(((a : ZMod n).val : ℤ) | n) := by
@@ -135,7 +135,7 @@ theorem eulerLiars_ne_top {n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1 < n) (hn :
     have hJ : J(((c : ZMod (p * q)).val : ℤ) | p * q) = -1 := by
       rw [jacobiSym.mul_right, ← jacobiSym_val_castHom (dvd_mul_right p q),
         ← jacobiSym_val_castHom (dvd_mul_left q p), hcp, hcq, Units.val_one, val_one_eq_one_mod,
-        Int.natCast_mod, Nat.cast_one, ← jacobiSym.mod_left, jacobiSym.one_left, mul_one,
+        Int.natCast_emod, Nat.cast_one, ← jacobiSym.mod_left, jacobiSym.one_left, mul_one,
         Units.val_mk0, ← jacobiSym.legendreSym.to_jacobiSym, legendreSym, Int.cast_natCast,
         natCast_zmod_val, hg]
     have h' := congrArg (castHom (dvd_mul_left q p) (ZMod q)) ((hall c).trans (congrArg _ hJ))

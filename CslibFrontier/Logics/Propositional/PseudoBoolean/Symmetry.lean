@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
--- `import all`: the acceptance proofs unfold `stepTop`, `domCheck`, `Order.defCheck` and the
--- private subproof runner and order lemmas of the checker.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 
 /-!
 # Certified symmetry breaking by dominance
@@ -138,7 +135,7 @@ private theorem lhs_lexTerms (σ : ℕ → Bool) :
     rw [hna, pow_succ]
     push_cast at ih ⊢
     generalize (2 : ℤ) ^ as.length = p at *
-    cases Literal.eval σ a <;> cases Literal.eval σ b <;> simp <;> linarith
+    cases Literal.eval σ a <;> cases Literal.eval σ b <;> simp <;> omega
 
 /-- **The slack of the lexicographic constraint** is the difference of the binary values. -/
 theorem slack_lexConstr {as bs : List (Literal ℕ)} (h : as.length = bs.length) (σ : ℕ → Bool) :
@@ -149,7 +146,7 @@ theorem slack_lexConstr {as bs : List (Literal ℕ)} (h : as.length = bs.length)
   simp only [PBConstr.slack, lexConstr]
   rw [Nat.cast_sub hp]
   push_cast
-  linarith
+  omega
 
 private theorem mem_lexTerms : ∀ {as bs : List (Literal ℕ)} {t : ℕ × Literal ℕ},
     t ∈ lexTerms as bs → termVar t ∈ as.map (·.1) ∨ termVar t ∈ bs.map (·.1)

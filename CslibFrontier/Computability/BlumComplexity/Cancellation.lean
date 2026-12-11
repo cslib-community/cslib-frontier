@@ -231,7 +231,7 @@ theorem canc_congr {E₁ E₂ : ℕ → ℕ → Bool} {ov : ℕ → Bool} {u x :
 override are. -/
 theorem computable_canc {α : Type*} [Primcodable α] {E : α → ℕ → ℕ → Bool}
     {ov : α → ℕ → Bool} {u y : α → ℕ}
-    (hE : Computable fun p : α × ℕ × ℕ => E p.1 p.2.1 p.2.2) (hov : Computable₂ ov)
+    (hE : Computable fun (a, i, y) => E a i y) (hov : Computable₂ ov)
     (hu : Computable u) (hy : Computable y) :
     Computable fun a => canc (E a) (ov a) (u a) (y a) := by
   -- the step as a function of `((a, y), h)`

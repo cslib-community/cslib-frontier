@@ -77,7 +77,11 @@ abbrev natOracleSpec : OracleSpec ℕ := fun _ => ℕ
 
 namespace OracleComp
 
-variable {α : Type}
+section Play
+
+universe u
+
+variable {α : Type u}
 
 /-- The next move of a program over `natOracleSpec` once it has received the answers `rs` to its
 first queries: its next query, or its result. Answers after the result are ignored. -/
@@ -100,12 +104,16 @@ theorem nextMove_eq_play : ∀ (T : OracleComp natOracleSpec α) (rs : List ℕ)
   | .liftBind _ k, r :: rs => nextMove_eq_play (k r) rs
 
 /-- Playing `T >>= f` plays `T`, then `f` of its result on the answers left over. -/
-theorem play_bind {β : Type} : ∀ (T : OracleComp natOracleSpec α)
+theorem play_bind {β : Type u} : ∀ (T : OracleComp natOracleSpec α)
     (f : α → OracleComp natOracleSpec β) (rs : List ℕ),
     play (T >>= f) rs = Sum.elim Sum.inl (fun p => play (f p.1) p.2) (play T rs)
   | .pure _, _, _ => rfl
   | .liftBind _ _, _, [] => rfl
   | .liftBind _ k, f, r :: rs => play_bind (k r) f rs
+
+end Play
+
+variable {α : Type}
 
 /-- One step of running a program against `g`: ask its next query and append the answer, or
 stay put once the program has a result. -/

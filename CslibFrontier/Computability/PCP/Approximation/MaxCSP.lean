@@ -56,15 +56,16 @@ open Cslib.PCP Cslib.PCP.Encoded Turing.MultiTapeTM
 
 /-- The gap problem of **MAX-2CSP** over the alphabet `α` with perfect completeness and soundness
 `s`. Instances are executable constraint graphs whose edges carry constraint tables; their value
-is the largest proportion of the edges satisfied by a labelling of the vertices. The yes-instances
-have value one, the no-instances value at most `s`. -/
+is `1 - unsatVal`, the largest proportion of the edges satisfied by a labelling of the vertices
+(and `0` when `α` is empty, since no labelling exists). The yes-instances have value one, the
+no-instances value at most `s`. -/
 noncomputable def GapTwoCSP (α : Type) (s : ℝ) : PromiseProblem (Graph (α → α → Bool)) :=
   PromiseProblem.gapMax (fun g => 1 - (g.toGraph id).unsatVal) (fun _ => 1) (fun _ => s)
 
 variable {α : Type} {s : ℝ} {g : Graph (α → α → Bool)}
 
 /-- The yes-instances of `GapTwoCSP` are the satisfiable constraint graphs. -/
-theorem mem_yes_GapTwoCSP [Nonempty α] : g ∈ (GapTwoCSP α s).yes ↔ (g.toGraph id).Satisfiable := by
+theorem mem_yes_GapTwoCSP : g ∈ (GapTwoCSP α s).yes ↔ (g.toGraph id).Satisfiable := by
   rw [GapTwoCSP, PromiseProblem.mem_yes_gapMax, ← ConstraintGraph.unsatVal_eq_zero_iff]
   have := (g.toGraph id).unsatVal_nonneg
   constructor <;> intro h <;> linarith

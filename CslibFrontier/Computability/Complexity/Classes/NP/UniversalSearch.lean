@@ -16,12 +16,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Cl
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.P.Complement
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Levin's universal search
@@ -251,24 +248,8 @@ theorem exists_levinStage_eq_some_iff {enc : α ↪ List Bool} {V : α × List B
 theorem computableInPolyTime_levinStage {enc : α ↪ List Bool} {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ComputableInPolyTime (fun p : α × ℕ => levinStage enc V p.1 p.2)
-      (encProd enc encUnary) (encOption encBits) := by
-  have htry : ComputableInPolyTime
-      (fun (p : (α × ℕ) × ℕ) => levinTry enc V p.1.1 p.2 p.1.2)
-      (encProd (encProd enc encUnary) encUnary) (encOption encBits) := by
-    have hrun : ComputableInPolyTime
-        (fun p : (α × ℕ) × ℕ =>
-          runWord (decodeDesc (undelimit (Ladner.word p.2))) (enc p.1.1) p.1.2)
-        (encProd (encProd enc encUnary) encUnary) (encOption encBits) :=
-      computableInPolyTime_runWord (by fun_prop)
-        (encoding_comp ((fst enc encUnary).comp (fst _ _)))
-        ((snd enc encUnary).comp (fst _ _))
-    refine hrun.optionElimWithInput (const none) ?_
-    have hq1 :=
-      (fst enc encUnary).comp ((fst (encProd enc encUnary) encUnary).comp (fst _ encBits))
-    have hq2 := snd (encProd (encProd enc encUnary) encUnary) encBits
-    exact ite' (hV.comp (hq1.prod hq2)) ((optionSome encBits).comp hq2) (const none)
-  exact (findWithInput (range.comp (snd enc encUnary)) (optionIsSome htry)).optionElimWithInput
-    (const none) htry
+      (encProd enc encUnary) (encSilentOption encBits) := by
+  polytime [levinStage]
 
 /-! ### Native dovetailed universal search machine -/
 
@@ -313,13 +294,11 @@ theorem exists_native_levinSearch {enc : α ↪ List Bool} {V : α × List Bool 
           (C * (K + (enc a).length + 1) ^ D)
           (C * (K + (enc a).length + 1) ^ D) := by
     intro a K hK
-    have hex : ∃ m, (levinStage enc V a m).isSome := ⟨K, hK⟩
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (Nat.find_spec hex)
-    have hrun := hfirst a _ w
-      (fun m hm => Option.not_isSome_iff_eq_none.mp (Nat.find_min hex hm)) hw
-    have hle : C * (Nat.find hex + (enc a).length + 1) ^ D ≤ C * (K + (enc a).length + 1) ^ D := by
-      have := Nat.find_min' hex hK
-      gcongr
+    obtain ⟨m₀, hm₀K, hm₀, hmin⟩ :=
+      Nat.exists_least_le (P := fun m => (levinStage enc V a m).isSome) hK
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hm₀
+    have hrun := hfirst a m₀ w (fun m hm => Option.not_isSome_iff_eq_none.mp (hmin m hm)) hw
+    have hle : C * (m₀ + (enc a).length + 1) ^ D ≤ C * (K + (enc a).length + 1) ^ D := by gcongr
     exact ⟨w, verifier_of_levinStage_eq_some hw, hrun.1, hrun.2.1.mono hle, hrun.2.2.mono hle⟩
   have hhalts (a) : tm.Halts (enc a) ↔ ∃ w, V (a, w) = true := by
     simp only [hhalts₀, ← exists_levinStage_eq_some_iff (enc := enc), Option.isSome_iff_exists]
@@ -370,9 +349,7 @@ theorem exists_native_levinSearch {α : Type} {enc : α ↪ List Bool} (R : NPRe
   have hV_iff (a : α) (w : List Bool) : V (a, w) = true ↔ R.IsWitness a w := by
     simp [V, NPRelation.isWitness_iff]
   have hV_poly : ComputableInPolyTime V (encProd enc encBits) encBool :=
-    bool_and'
-      (decide_eq' (length_bits.comp (snd enc encBits))
-        ((unary_eval R.certLength).comp ((encoding_length enc).comp (fst enc encBits))))
+    bool_and' (decide_eq' (by polytime) ((unary_eval R.certLength).comp (by polytime)))
       R.computableInPolyTime_verifier
   obtain ⟨k, State, hfin, tm, _, D, hsound, hhalts, _, hopt⟩ :=
     Complexity.exists_native_levinSearch hV_poly
@@ -414,11 +391,8 @@ theorem exists_poly_levinStage_iff :
   rw [← SAT_mem_P_iff]
   constructor
   · rintro ⟨p, hp⟩
-    refine mem_P.mpr ⟨fun φ => (levinStage φ (p.eval (encCNF φ).length)).isSome, ?_, fun φ => ?_⟩
-    · exact optionIsSome <| by
-        simpa only [Function.comp_def] using
-          (Complexity.computableInPolyTime_levinStage computableInPolyTime_verifier).comp
-            (id'.prod ((unary_eval p).comp (encoding_length encCNF)))
+    refine mem_P.mpr ⟨fun φ => (levinStage φ (p.eval (encCNF φ).length)).isSome,
+      by polytime, fun φ => ?_⟩
     · refine ⟨hp φ, fun hs => ?_⟩
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hs
       exact ⟨assignment φ w, verifier_of_levinStage_eq_some hw⟩
@@ -477,8 +451,7 @@ theorem exists_native_levinSearch :
     let d_tm : Desc := desc eS eBit tm
     let p : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ e
     let dec : CNF ℕ → Bool := fun φ => (runWord d_tm (encCNF φ) (p.eval (encCNF φ).length)).isSome
-    refine mem_P.mpr ⟨dec, optionIsSome (computableInPolyTime_runWord (const d_tm)
-      (encoding_comp id') ((unary_eval p).comp (encoding_length encCNF))), fun φ => ?_⟩
+    refine mem_P.mpr ⟨dec, by polytime, fun φ => ?_⟩
     have hp_ge : t (encCNF φ).length ≤ p.eval (encCNF φ).length := by
       simpa [p] using hle (encCNF φ).length
     constructor

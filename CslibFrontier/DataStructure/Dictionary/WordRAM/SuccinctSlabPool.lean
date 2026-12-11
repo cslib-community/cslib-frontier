@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabBijection
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -264,7 +265,7 @@ theorem gmPushSlabProg_effect {U V w n_max h_space base b : ℕ}
 
 /-- Bounds for the reads and writes of `gmPushSlabProg`, stated on the results of its reads;
 shared by `realizes_gmPushSlabGen` and `validProg_gmPushSlab`. -/
-private theorem gmPushSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+theorem gmPushSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (h : SlabBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx b'))
         (gmAt d.1 U V w₀ n_max h_space s.mem 0) ∧
@@ -315,7 +316,7 @@ theorem realizes_gmPushSlabGen :
     obtain ⟨hdict, hslab, hb, hp_lt, hb_pos⟩ := h
     obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, hq_le, hp_le⟩ :=
       gmPushSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hp_lt, hb_pos⟩
-  all_goals dictSide
+    dictSide
 
 /-! ## Section 3: `gmUnlinkTopSlabProg`, `gmCompactSlabProg`, `gmPopSlabProg` -/
 
@@ -406,7 +407,8 @@ theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
     StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
     clientState_readGMProg, clientResult_readGMProg s hbel_idx_lt]
   repeat rw [StateTransitionSpec.clientState_bind]
-  rw [StateTransitionSpec.clientState_pure]
+  rw [StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
   refine ⟨rfl, GmFrame.effect hw
     ((gmFrame_writeGMProg hw htop_idx_lt s).trans (gmFrame_writeGMProg hw hq_idx_lt _)) ?_⟩
   rw [gmAt_writeGMProg hw hq_idx_lt hq1_val_lt, gmAt_writeGMProg hw htop_idx_lt (gmAt_lt ..)]
@@ -414,7 +416,7 @@ theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
 
 /-- Bounds for the reads and writes of `gmUnlinkTopSlabProg`, stated on the results of its reads;
 shared by `realizes_gmUnlinkTopSlabGen` and `validProg_gmUnlinkTopSlab`. -/
-private theorem gmUnlinkTopSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+theorem gmUnlinkTopSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (h : SlabBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx b'))
         (gmAt d.1 U V w₀ n_max h_space s.mem 0) ∧
@@ -450,7 +452,7 @@ theorem realizes_gmUnlinkTopSlabGen :
     obtain ⟨hdict, hslab, hb, hq_pos, hb_pos⟩ := h
     obtain ⟨hq, htop, hbel, hq_le⟩ :=
       gmUnlinkTopSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hq_pos, hb_pos⟩
-  all_goals dictSide
+    dictSide
 
 /-- Pure first half of `gmCompactSlab` when `p_del < p_last`: updates the directory and top pointer
 of `b_last`. -/
@@ -495,8 +497,6 @@ theorem gmRelinkMovedSlab_preserves_meta {n_max : ℕ} (gmA : ℕ → ℕ) {p_de
   dsimp only
   set b₀ := gmA (gmSlabOwnerBIdx n_max p_last)
   set s₀ := gmA (gmSlabOwnerSIdx n_max p_last)
-  have hmul := Nat.mul_le_mul_right (dirSlabsPerBucket n_max) hb_last
-  rw [Nat.add_one_mul] at hmul
   have hpres (idx : ℕ) (ht : idx ≠ gmSlabTopIdx b₀)
       (hd : s₀ < dirSlabsPerBucket n_max → idx ≠ gmSlabDirIdx n_max b₀ s₀) :
       gmRelinkMovedSlab n_max gmA p_del p_last idx = gmA idx := by
@@ -509,7 +509,7 @@ theorem gmRelinkMovedSlab_preserves_meta {n_max : ℕ} (gmA : ℕ → ℕ) {p_de
   simp only [gmQIdx, gmSlabTopIdx, gmSlabDirIdx, gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase,
     gmSlabDirBase] at hpres ⊢
   exact ⟨hpres 0 (by omega) fun _ => by omega, hpres _ (by omega) fun _ => by omega,
-    fun idx hidx => hpres idx (by omega) fun _ => by omega⟩
+    fun idx hidx => hpres idx (by omega) fun _ => by stride_omega⟩
 
 theorem gmCompactSlab_eq_parts {n_max : ℕ} (gmA : ℕ → ℕ) {p_del : ℕ}
     (hlt : p_del < gmA 0 - 1)
@@ -642,32 +642,32 @@ theorem gmRelinkMovedSlabProg_effect {U V w n_max h_space base p_del p_last : �
 
 /-- Bounds for the reads and writes of `gmRelinkMovedSlabProg`, stated on the results of its
 reads; shared by `realizes_gmRelinkMovedSlabGen` and `validProg_gmRelinkMovedSlab`. -/
-private theorem gmRelinkMovedSlab_bounds {U V w₀ n_max h_space : ℕ}
-    {d : (ℕ × ℕ) × ℕ} {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
-    (h : GmMovedSlabInv U V w₀ n_max h_space d.1.1 d.1.2 d.2 s) :
+theorem gmRelinkMovedSlab_bounds {U V w₀ n_max h_space base p_del p_last : ℕ}
+    {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
+    (h : GmMovedSlabInv U V w₀ n_max h_space base p_del p_last s) :
     let e_blast := (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let s1 := (Memory.spec 0).clientState s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let e_slast := (Memory.spec 0).clientResult s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let s2 := (Memory.spec 0).clientState s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let e_qlast := (Memory.spec 0).clientResult s2
-      (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * e_blast))
-    gmSlabMetaBase n_max + 4 * d.2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 1 < globalMetaLen n_max ∧
+      (readGMProg U V w₀ n_max h_space (base, 4 + 3 * e_blast))
+    gmSlabMetaBase n_max + 4 * p_last < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 1 < globalMetaLen n_max ∧
     4 + 3 * e_blast < globalMetaLen n_max ∧
     (e_slast < dirSlabsPerBucket n_max →
       gmSlabDirBase n_max + e_blast * dirSlabsPerBucket n_max + e_slast < globalMetaLen n_max) ∧
     e_slast + 1 ≤ n_max ∧
     (e_slast + 1 = e_qlast → 4 + 3 * e_blast + 2 < globalMetaLen n_max) := by
   rcases h with ⟨_, hp_last_cap, hb_last, hs_le, _⟩
-  set gm := gmAt d.1.1 U V w₀ n_max h_space s.mem
+  set gm := gmAt base U V w₀ n_max h_space s.mem
   obtain ⟨hownB_lt, hownS_lt, -, -⟩ := gmSlabMeta_lt hb_pos hp_last_cap
   intro e_blast s1 e_slast s2 e_qlast
-  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max d.2) := clientResult_readGMProg s hownB_lt
-  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max d.2) := clientResult_readGMProg s hownS_lt
+  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max p_last) := clientResult_readGMProg s hownB_lt
+  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max p_last) := clientResult_readGMProg s hownS_lt
   rw [heblast, heslast]
   exact ⟨hownB_lt, hownS_lt, gmQIdx_lt hb_pos hb_last, gmSlabDirIdx_lt hb_pos hb_last,
     hs_le, fun _ => gmSlabTopIdx_lt hb_pos hb_last⟩
@@ -682,7 +682,7 @@ theorem realizes_gmRelinkMovedSlabGen :
     obtain ⟨hdict, hinv⟩ := h
     obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
     obtain ⟨hlast0, hlast1, hq, hdir, hs_next, htop⟩ := gmRelinkMovedSlab_bounds hb_pos hinv
-  all_goals dictSide
+    dictSide
 
 /-- Parameter-free `Memory.Prog` helper performing `gmLinkMovedNeighbors` for
 `d = (dp, ((base, p_del), p_last))`. -/
@@ -786,51 +786,51 @@ theorem gmLinkMovedNeighborsProg_effect {U V w n_max h_space base p_del p_last :
 
 /-- Bounds for the reads and writes of `gmLinkMovedNeighborsProg`, stated on the results of its
 reads; shared by `realizes_gmLinkMovedNeighborsGen` and `validProg_gmLinkMovedNeighbors`. -/
-private theorem gmLinkMovedNeighbors_bounds {U V w₀ n_max h_space : ℕ}
-    {d : (ℕ × ℕ) × ℕ} {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
-    (h : GmMovedSlabInv U V w₀ n_max h_space d.1.1 d.1.2 d.2 s) :
+theorem gmLinkMovedNeighbors_bounds {U V w₀ n_max h_space base p_del p_last : ℕ}
+    {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
+    (h : GmMovedSlabInv U V w₀ n_max h_space base p_del p_last s) :
     let e_blast := (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let s1 := (Memory.spec 0).clientState s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let e_slast := (Memory.spec 0).clientResult s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let s2 := (Memory.spec 0).clientState s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let e_bellast := (Memory.spec 0).clientResult s2
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 2))
     let s3 := (Memory.spec 0).clientState s2
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 2))
     let e_abvlast := (Memory.spec 0).clientResult s3
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 3))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 3))
     let s4 := (Memory.spec 0).clientState s3
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 3))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 3))
     let e_qlast := (Memory.spec 0).clientResult s4
-      (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * e_blast))
-    gmSlabMetaBase n_max + 4 * d.2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 1 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 3 < globalMetaLen n_max ∧
+      (readGMProg U V w₀ n_max h_space (base, 4 + 3 * e_blast))
+    gmSlabMetaBase n_max + 4 * p_last < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 1 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 2 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 3 < globalMetaLen n_max ∧
     4 + 3 * e_blast < globalMetaLen n_max ∧
     (0 < e_slast → gmSlabMetaBase n_max + 4 * e_bellast + 3 < globalMetaLen n_max) ∧
     e_slast + 1 ≤ n_max ∧
     (e_slast + 1 < e_qlast → gmSlabMetaBase n_max + 4 * e_abvlast + 2 < globalMetaLen n_max) ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 + 1 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 + 2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 + 3 < globalMetaLen n_max := by
+    gmSlabMetaBase n_max + 4 * p_del < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_del + 1 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_del + 2 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_del + 3 < globalMetaLen n_max := by
   rcases h with ⟨hp_del_cap, hp_last_cap, hb_last, hs_le, hbel_cap, habv_cap, _⟩
-  set gm := gmAt d.1.1 U V w₀ n_max h_space s.mem
+  set gm := gmAt base U V w₀ n_max h_space s.mem
   obtain ⟨hownB_lt, hownS_lt, hbel_lt, habv_lt⟩ := gmSlabMeta_lt hb_pos hp_last_cap
   obtain ⟨hdel0, hdel1, hdel2, hdel3⟩ := gmSlabMeta_lt hb_pos hp_del_cap
   intro e_blast s1 e_slast s2 e_bellast s3 e_abvlast s4 e_qlast
-  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max d.2) := clientResult_readGMProg s hownB_lt
-  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max d.2) := clientResult_readGMProg s hownS_lt
-  have hebellast : e_bellast = gm (gmSlabBelowIdx n_max d.2) := clientResult_readGMProg s hbel_lt
-  have heabvlast : e_abvlast = gm (gmSlabAboveIdx n_max d.2) := clientResult_readGMProg s habv_lt
-  have hq_lt : 4 + 3 * gm (gmSlabOwnerBIdx n_max d.2) < globalMetaLen n_max :=
+  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max p_last) := clientResult_readGMProg s hownB_lt
+  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max p_last) := clientResult_readGMProg s hownS_lt
+  have hebellast : e_bellast = gm (gmSlabBelowIdx n_max p_last) := clientResult_readGMProg s hbel_lt
+  have heabvlast : e_abvlast = gm (gmSlabAboveIdx n_max p_last) := clientResult_readGMProg s habv_lt
+  have hq_lt : 4 + 3 * gm (gmSlabOwnerBIdx n_max p_last) < globalMetaLen n_max :=
     gmQIdx_lt hb_pos hb_last
-  have heqlast : e_qlast = gm (gmQIdx (gm (gmSlabOwnerBIdx n_max d.2))) := by
+  have heqlast : e_qlast = gm (gmQIdx (gm (gmSlabOwnerBIdx n_max p_last))) := by
     dsimp only [e_qlast]; rw [heblast]; exact clientResult_readGMProg s hq_lt
   rw [heblast, heslast, hebellast, heabvlast, heqlast]
   exact ⟨hownB_lt, hownS_lt, hbel_lt, habv_lt, hq_lt,
@@ -848,7 +848,7 @@ theorem realizes_gmLinkMovedNeighborsGen :
     obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
     obtain ⟨hlast0, hlast1, hlast2, hlast3, hq, hbelow, hs_next, habove,
       hdel0, hdel1, hdel2, hdel3⟩ := gmLinkMovedNeighbors_bounds hb_pos hinv
-  all_goals dictSide
+    dictSide
 
 /-- Parameter-free `Memory.Prog` operation compacting the slab pool by relocating the metadata of
 `p_last = gm 0 - 1` into `p_del = d.2.2` (when `p_del < p_last`) and decrementing `gm 0`. -/
@@ -1049,8 +1049,7 @@ theorem gmUnlinkTopSlab_compactBounds {n_max b : ℕ} {gm : ℕ → ℕ}
       0 < bucketBits n_max) := by
   intro p_del gm'
   rcases gmUnlinkTopSlab_fields gm hb with ⟨hu0, _, _, huQ, _, huGe, _⟩
-  have hdir_le : gmSlabDirBase n_max ≤ gmSlabMetaBase n_max := by
-    unfold gmSlabMetaBase gmTailOwnerBase gmTailPtrBase gmSlabDirBase; omega
+  have hdir_le : gmSlabDirBase n_max ≤ gmSlabMetaBase n_max := by wram_omega
   obtain ⟨hB, hS, hBel, hAbv⟩ := gmSlabMeta_ge n_max (gm 0 - 1)
   have hp_del_lt : p_del < gm 0 := hslab.top_lt hb hq_pos
   dsimp only [gm']

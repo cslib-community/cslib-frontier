@@ -309,14 +309,14 @@ example : ComputableInPolyTime
 
 -- Optional lookup works at computed unary indices with both raw and framed bit encodings.
 example : ComputableInPolyTime (fun p : List Bool × ℕ => p.1[p.2]?)
-    (encProd encBits encUnary) (encOption encBool) := by fun_prop
+    (encProd encBits encUnary) (encSilentOption encBool) := by fun_prop
 
 example : ComputableInPolyTime (fun p : List Bool × ℕ => p.1[p.2]?)
-    (encProd (encList encBool) encUnary) (encOption encBool) := by fun_prop
+    (encProd (encList encBool) encUnary) (encSilentOption encBool) := by fun_prop
 
 -- The same functional operation applies to non-bit element encodings.
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1[p.2]?)
-    (encProd (encList encUnary) encUnary) (encOption encUnary) := by fun_prop
+    (encProd (encList encUnary) encUnary) (encSilentOption encUnary) := by fun_prop
 
 -- Equivalent lookup spellings compose with a default without exposing the option encoding.
 example : ComputableInPolyTime (fun p : List Bool × ℕ => (p.1[p.2]?).getD false)
@@ -338,15 +338,15 @@ example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
 example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
     [ListEncoding encA encL] [SizedListEncoding encA encL] :
     ComputableInPolyTime (fun p : List α × ℕ => p.1[p.2]?)
-      (encProd encL encUnary) (encOption encA) := by fun_prop
+      (encProd encL encUnary) (encSilentOption encA) := by fun_prop
 
 example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
     [ListEncoding encA encL] :
-    ComputableInPolyTime (List.head? (α := α)) encL (encOption encA) := by fun_prop
+    ComputableInPolyTime (List.head? (α := α)) encL (encSilentOption encA) := by fun_prop
 
 -- Empty element types still have the empty list as a computational input.
 example : ComputableInPolyTime (List.head? (α := Fin 0))
-    (encList (encFinEnum (Fin 0))) (encOption (encFinEnum (Fin 0))) := by fun_prop
+    (encList (encFinEnum (Fin 0))) (encSilentOption (encFinEnum (Fin 0))) := by fun_prop
 
 -- Nested range/map, Boolean folds and majority share the computation calculus.
 example (call : List Bool → ℕ → ℕ → Bool)
@@ -607,6 +607,94 @@ private def consumeFinIndex {m : ℕ}
 example (m : ℕ) : Fin m → Unit := by
   have h := consumeFinIndex (fun _ => by polytime)
   exact h
+
+-- Option eliminators, maps, defaults, `List.find?`, `List.isEmpty` guards, and unary `getElem?` on
+-- both framed lists (`encList`) and raw bit strings (`encBits`) compose with local certificates,
+-- `Option.isSome`, and conditional branches directly inside `polytime`.
+example (p : List Bool × ℕ → Bool)
+    (hp : ComputableInPolyTime p (encProd encBits encUnary) encBool)
+    (f : ℕ → ℕ) (hf : ComputableInPolyTime f encUnary encUnary) :
+    ComputableInPolyTime
+      (fun x : (List Bool × List ℕ) × ℕ =>
+        if x.1.2.isEmpty then 0
+        else
+          ((x.1.2.find? fun n => p (x.1.1, n)).map fun n => f n).elim
+            (if (x.1.1[x.2]?).getD false then (x.1.2[x.2]?).getD 0 else 1)
+            (fun n => if (x.1.2[n]?).isSome then f n else n))
+      (encProd (encProd encBits (encList encUnary)) encUnary) encUnary := by
+  polytime
+
+-- Wave 2: `List.headD` and `List.all` guards survive `polytimeNormSimp`, guarded `unary_to_binary`
+-- coerces unary subterms into `encNat`, and `map`/`flatMap`/`countP`/`&&`/`*`/`=` compose inside
+-- Aesop goals without manual wrapper plumbing.
+example (f : ℕ → ℕ) (hf : ComputableInPolyTime f encUnary encUnary) :
+    ComputableInPolyTime
+      (fun l : List ℕ =>
+        if l.all (fun n => decide (f n = l.headD 0)) then
+          l.flatMap fun n => (List.range n).map fun k => 2 * (f k)
+        else
+          [l.countP fun n => decide (f n = l.headD 0) && decide (n = 0)])
+      (encList encUnary) (encList encNat) := by
+  polytime
+
+-- Regression: unary `*` dispatch stays unambiguous in `fun_prop` and `polytime` (the
+-- `PCP/Encoded/Iteration` pattern), `decide (g a = f a)` with a unary subterm closes via
+-- `polytimeCombinator` (`decide_eq'`) + `polytimeUnaryToBinary`, and non-equality `decide`
+-- predicates (such as list membership) remain untouched.
+example (n m : ℕ → ℕ)
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary) :
+    ComputableInPolyTime (fun x => 2 * (n x * m x) + 1) encUnary encUnary := by
+  fun_prop
+
+example (n m : ℕ → ℕ)
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary) :
+    ComputableInPolyTime (fun x => 2 * (n x * m x) + 1) encUnary encUnary := by
+  polytime
+
+example (f g : ℕ → ℕ)
+    (hf : ComputableInPolyTime f encUnary encUnary)
+    (hg : ComputableInPolyTime g encUnary encNat) :
+    ComputableInPolyTime (fun a => decide (g a = f a) && decide (a = 0)) encUnary encBool := by
+  fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
+  polytime
+
+example :
+    ComputableInPolyTime (fun p : (List (List ℕ) × ℕ) × List ℕ => decide (p.1.2 ∈ p.2))
+      (encProd (encProd (encList (encList encUnary)) encUnary) (encList encUnary)) encBool := by
+  polytime
+
+-- Regression: erasing `List.headD_eq_head?_getD` keeps `(List.filter ...).headD 0` on
+-- `List.filter`, so when the callback requires Aesop (failing `fun_prop`), `listHeadDWithInput`
+-- delegates to `filterWithInput` in `program_certificate hlist`.
+example (pred : ℕ × ℕ → Bool)
+    (hpred : ComputableInPolyTime pred (encProd encNat encUnary) encBool)
+    (f g : ℕ → ℕ)
+    (hf : ComputableInPolyTime f encUnary encUnary)
+    (hg : ComputableInPolyTime g encUnary encNat)
+    (bound : ℕ → ℕ) (hbound : ComputableInPolyTime bound encNat encUnary) :
+    ComputableInPolyTime
+      (fun B => ((List.range (bound B)).filter
+        (fun m => pred (B, m) && decide (g m = f m))).headD 0)
+      encNat encUnary := by
+  fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
+  polytime
+
+-- Negative tests: `polytimeUnaryToBinary` terminates cleanly on uncertified binary functions and
+-- does not speculatively bind an unassigned output encoding metavariable to `encNat`.
+example (_opaqueFn : ℕ → ℕ) : True := by
+  fail_if_success
+    have : ComputableInPolyTime _opaqueFn encNat encNat := by polytime
+  trivial
+
+example : True := by
+  fail_if_success
+    have : ∃ encOut : ℕ ↪ List Bool,
+        ComputableInPolyTime (fun n : ℕ => n) encUnary encOut := by
+      refine ⟨?encOut, ?hcomp⟩
+      case hcomp => polytime
+  trivial
 
 end
 

@@ -20,11 +20,10 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SparseHermiteRecovery
 import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Executable bounded-incidence branch evaluator and Stage-1 design refinement (Proposition 5.3)
@@ -42,13 +41,13 @@ guard tests that the input is a feasible prepared input. `validDesignShape` enfo
 resource-dimension bounds rather than semantic validity of arbitrary designs, and exact root-count
 recovery on feasible prepared inputs follows in `BoundedIncidenceExactness`.
 
-Given `inp = ((n', k'), (b, w, M', β), (r, Q, R, A₀), eqs') : BranchEvalInput`:
+Given `inp : BranchEvalInput` with `(n', k')`, `(b, w, M', β)`, `(r, Q, R, A₀)` and `eqs'`:
 
 1. **Entry guard and unary-clamped parameters**: `validBranchEvalParams` checks the structural and
    schedule range invariants (including `r_u ^ (2 * Q_u) ≤ n'`, variable bounds `< n'`,
    canonicality, and `sysMaxDegree eqs' ≤ k'`), clamping `(Q, R, r, A₀, D)` from the left against
    unary expressions in `n'` so resource certificates remain uniform across all `BranchEvalInput`
-   tuples.
+   records.
 2. **Greedy balanced schedule and Lemma 4.7 replacement design**: augments equation scopes with
    neutral singletons via `withNeutralScopesList`, constructs balanced variable/factor schedules via
    `BalancedSchedules.constructBalancedSchedules`, builds `ReplacementDesignData` via
@@ -73,7 +72,16 @@ Given `inp = ((n', k'), (b, w, M', β), (r, Q, R, A₀), eqs') : BranchEvalInput
   `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.buildEqRowTables`,
   `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.groupEquationsAt`: local group bit
   overrides, restricted-cube test, and precomputed per-equation replacement-row tables.
-* `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.GroupEvalCtx`,
+* `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.StageDims`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.MeasFoldBounds`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.JetDims`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.GroupEvalDims`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.NodeScale`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.GroupMeasData`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.NodeGroupTables`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.SubsetMasks`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.GroupEvalMasks`,
+  `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.GroupEvalCtx`,
   `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.MeasStepCtx`,
   `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.SubsetStepCtx`,
   `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.evalGroupFactorJet`,
@@ -100,25 +108,27 @@ Given `inp = ((n', k'), (b, w, M', β), (r, Q, R, A₀), eqs') : BranchEvalInput
   Proposition 5.3, and Appendix B.2–B.3.
 -/
 
-@[expose] public section
-
 namespace Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
 
 open Finset Cslib Cslib.BitString Cslib.Complexity Cslib.GenericRAM Cslib.LinearAlgebra
 
+@[expose] public section
+
 /-! ### 1. Entry Guard, Clamped Parameters, and Stage-1/Stage-2 Helpers -/
 
-/-- Entry guard on `inp = ((n', k'), (b, w, M', β), (r, Q, R, A₀), eqs') : BranchEvalInput`
-verifying structural nondegeneracy, unary parameter bounds against `n'`, auxiliary dimension bound
-`r_u ^ (2 * Q_u) ≤ n'`, variable range `< n'`, canonicality, and degree bound `≤ k'`. -/
+/-- Entry guard on `inp : BranchEvalInput` verifying structural nondegeneracy, unary parameter
+bounds against `n'`, auxiliary dimension bound `r_u ^ (2 * Q_u) ≤ n'`, variable range `< n'`,
+canonicality, and degree bound `≤ k'`. -/
 def validBranchEvalParams (inp : BranchEvalInput) : Bool :=
-  let ((n', k'), _, (r, Q, R, A₀), eqs') := inp
-  let Q_u := min n' Q
-  let r_u := min n' r
-  decide (1 ≤ n') && decide (2 ≤ r) && decide (1 ≤ R) && decide (R < Q) &&
-    decide (Q ≤ n') && decide (r ≤ n') && decide (A₀ + R ≤ Q + 1) &&
+  let n' := inp.numVars
+  let Q_u := min n' inp.numNodes
+  let r_u := min n' inp.numGroups
+  decide (1 ≤ n') && decide (2 ≤ inp.numGroups) && decide (1 ≤ inp.rowBound) &&
+    decide (inp.rowBound < inp.numNodes) && decide (inp.numNodes ≤ n') &&
+    decide (inp.numGroups ≤ n') && decide (inp.intervalStart + inp.rowBound ≤ inp.numNodes + 1) &&
     decide (r_u ^ (2 * Q_u) ≤ n') &&
-    checkVarsLt n' eqs' && checkCanonicalSystem eqs' && decide (sysMaxDegree eqs' ≤ k')
+    checkVarsLt n' inp.equations && checkCanonicalSystem inp.equations &&
+    decide (sysMaxDegree inp.equations ≤ inp.maxDegree)
 
 /-- Design-shape guard checking unary measurement-dimension and local-group size bounds on
 `ReplacementDesignData` (both hold automatically under `ReplacementParams.Feasible`). -/
@@ -152,27 +162,107 @@ def buildEqRowTables (n' : ℕ) (eqs' : List (List (List ℕ))) (data : Replacem
   (List.range eqs'.length).map fun f =>
     (List.range n').map fun v => data.lookupReplacementRow f v
 
+/-- Unary dimension parameters `(n', r_u, m_rows)` shared across measurement and subset-pair
+fold contexts at a fixed interpolation node. -/
+structure StageDims where
+  /-- Number of variables `n'`, encoded in unary. -/
+  numVars : ℕ
+  /-- Clamped number of variable groups `r_u`, encoded in unary. -/
+  numGroups : ℕ
+  /-- Number of measurement rows `m_rows` per group, encoded in unary. -/
+  measRows : ℕ
+
+/-- Measurement-fold box bounds `(c_meas, D_cap)` passed to `MeasurementFold.run`. -/
+structure MeasFoldBounds where
+  /-- Clamped total measurement dimension `c_meas`, encoded in unary. -/
+  measCount : ℕ
+  /-- Clamped per-entry measurement radius `D_cap`, encoded in binary. -/
+  entryCap : ℕ
+
+/-- Unary Taylor-jet parameters `(J, ℓ, k')` shared across measurement and subset-pair fold
+contexts. -/
+structure JetDims where
+  /-- Taylor jet order `J = q + 1`, encoded in unary. -/
+  jetOrder : ℕ
+  /-- Precision parameter `ℓ = n' + 1`, encoded in unary. -/
+  precision : ℕ
+  /-- Monomial degree bound `k'`, encoded in unary. -/
+  maxDegree : ℕ
+
+/-- Unary variable and Taylor-jet dimensions `(n', J, ℓ, k')` for `GroupEvalCtx`. -/
+structure GroupEvalDims where
+  /-- Number of variables `n'`, encoded in unary. -/
+  numVars : ℕ
+  /-- Taylor jet order `J = q + 1`, encoded in unary. -/
+  jetOrder : ℕ
+  /-- Precision parameter `ℓ = n' + 1`, encoded in unary. -/
+  precision : ℕ
+  /-- Monomial degree bound `k'`, encoded in unary. -/
+  maxDegree : ℕ
+
+/-- Interpolation node and cleared-denominator pair `(node, denom)` in signed binary. -/
+structure NodeScale where
+  /-- Interpolation node `t + 1 : ℤ`, encoded in signed binary. -/
+  node : ℤ
+  /-- Cleared replacement-design denominator `dDen : ℤ`, encoded in signed binary. -/
+  denom : ℤ
+
+/-- Local variable-group measurement slice `(Vg, Ctg, yg)` for `GroupEvalCtx`. -/
+structure GroupMeasData where
+  /-- Variable indices `Vg` assigned to group `g` at node `t`. -/
+  varGroup : List ℕ
+  /-- Restricted measurement matrix `Ctg` for group `g` at node `t`. -/
+  measMatrix : List (List ℤ)
+  /-- Target measurement slice `yg` for group `g`. -/
+  targetMeas : List ℤ
+
+/-- Per-node variable-group partition and restricted measurement matrices `(vGroups_t, grpMeas_t)`
+shared by `MeasStepCtx` and `SubsetStepCtx`. -/
+structure NodeGroupTables where
+  /-- Per-group variable index lists `vGroups_t` at node `t`. -/
+  varGroups : List (List ℕ)
+  /-- Per-group restricted measurement matrices `grpMeas_t` at node `t`. -/
+  groupMeasMatrices : List (List (List ℤ))
+
+/-- Subset indicator bit masks `(indE, indU)` carried through `MeasurementFold.run`. -/
+structure SubsetMasks where
+  /-- Indicator bit mask `indE` for the restricted subset `E`. -/
+  indE : List Bool
+  /-- Indicator bit mask `indU` for the evaluation subset `U`. -/
+  indU : List Bool
+
+/-- Subset indicator bit masks and baseline assignment `(indE, indU, baseAssignment)` for
+`GroupEvalCtx`. -/
+structure GroupEvalMasks where
+  /-- Indicator bit mask `indE` for the restricted subset `E`. -/
+  indE : List Bool
+  /-- Indicator bit mask `indU` for the evaluation subset `U`. -/
+  indU : List Bool
+  /-- Baseline length-`n'` assignment `x^*` assembled from Pass-1 group representatives. -/
+  baseAssignment : List Bool
+
 /-- Context bundle for `evalGroupFactorJet` inside `CommonCountingAccum.streamGroupJetSum`:
-`((n', J, ℓ, k'), (node, denom), (Vg, Ctg, yg), (indE, indU, xStar), groupEqsWithTables)` where
-each pair in `groupEqsWithTables` is `(eq, rowsCoeffs_f)` for an equation in group `g` at `t`. -/
-abbrev GroupEvalCtx : Type :=
-  (ℕ × ℕ × ℕ × ℕ) × (ℤ × ℤ) × (List ℕ × List (List ℤ) × List ℤ) ×
-    (List Bool × List Bool × List Bool) × List (List (List ℕ) × List (List (List ℤ)))
+`((n', J, ℓ, k'), (node, denom), (Vg, Ctg, yg), (indE, indU, xStar), groupEqs)` where each pair in
+`groupEqs` is `(eq, rowsCoeffs_f)` for an equation in group `g` at `t`. -/
+structure GroupEvalCtx extends GroupEvalDims, NodeScale, GroupMeasData, GroupEvalMasks where
+  /-- Precollected `(eq, rowsCoeffs_f)` pairs for equations assigned to group `g` at node `t`. -/
+  groupEqs : List (List (List ℕ) × List (List (List ℤ)))
 
 /-- Closed local-cube summand for `CommonCountingAccum.streamGroupJetSum`: returns `0` unless `ug`
 belongs to the `indE`-restricted local cube and matches measurement slice `yg`, in which case it
 evaluates the product of cleared parity-factor jets over equations assigned to group `g` at `t`. -/
 def evalGroupFactorJet (p : GroupEvalCtx × (ℕ × List Bool)) : JetRows :=
-  let (((n', J, ℓ, k'), (node, dDen), (Vg, Ctg, yg), (indE, indU, xStar), grpEqs), (_, ug)) := p
-  if checkRestrictedGroup n' indE Vg ug &&
-      decide (BooleanMeasurements.evalBoolMatrix Ctg ug = yg) then
-    let x := applyGroupBits n' Vg ug xStar
-    let factors := grpEqs.map fun eqPair =>
-      let varJets := evalAffineInputZJetTable J node eqPair.2 indU x
-      evalEquationParityFactorJet J ℓ k' dDen varJets eqPair.1
-    CommonCountingAccum.prodJet J ℓ factors
+  let (ctx, (_, ug)) := p
+  if checkRestrictedGroup ctx.numVars ctx.indE ctx.varGroup ug &&
+      decide (BooleanMeasurements.evalBoolMatrix ctx.measMatrix ug = ctx.targetMeas) then
+    let x := applyGroupBits ctx.numVars ctx.varGroup ug ctx.baseAssignment
+    let factors := ctx.groupEqs.map fun eqPair =>
+      let varJets := evalAffineInputZJetTable ctx.jetOrder ctx.node eqPair.2 ctx.indU x
+      evalEquationParityFactorJet ctx.jetOrder ctx.precision ctx.maxDegree ctx.denom varJets
+        eqPair.1
+    CommonCountingAccum.prodJet ctx.jetOrder ctx.precision factors
   else
-    zeroJet J ℓ
+    zeroJet ctx.jetOrder ctx.precision
 
 /-- Precollect `(eq, rowsCoeffs_f)` for equations `f < eqs'.length` assigned to group `g` at `t`. -/
 def groupEquationsAt (eqs' : List (List (List ℕ))) (factorGroups : List (List ℕ))
@@ -183,10 +273,11 @@ def groupEquationsAt (eqs' : List (List (List ℕ))) (factorGroups : List (List 
     (eqs'.getD f [], eqRowTables.getD f [])
 
 /-- Context bundle carried unchanged through `MeasurementFold.run` at fixed `(t, E, U)`:
-`((n', r_u, m_rows), (J, ℓ, k'), (node, dDen), (vGroups_t, grpMeas_t), (indE, indU), grpEqs)`. -/
-abbrev MeasStepCtx : Type :=
-  (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) × (ℤ × ℤ) × (List (List ℕ) × List (List (List ℤ))) ×
-    (List Bool × List Bool) × List (List (List (List ℕ) × List (List (List ℤ))))
+`((n', r_u, m_rows), (J, ℓ, k'), (node, denom), (vGroups_t, grpMeas_t), (indE, indU),
+groupEqLists)`. -/
+structure MeasStepCtx extends StageDims, JetDims, NodeScale, NodeGroupTables, SubsetMasks where
+  /-- Per-group lists of precollected `(eq, rowsCoeffs_f)` pairs at node `t`. -/
+  groupEqLists : List (List (List (List ℕ) × List (List (List ℤ))))
 
 /-- Closed step body for `MeasurementFold.run`: slices `word` into per-group targets `yg`, runs
 Pass 1 (`BooleanMeasurements.search`) across all `g < r_u`, and when all fibers are nonempty runs
@@ -194,48 +285,54 @@ Pass 2 (`CommonCountingAccum.streamGroupJetSum`) across all `g < r_u` and adds t
 def measurementStepBody (inp : ((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows)) :
     MeasStepCtx × JetRows :=
   let ((_, word), (ctx, acc)) := inp
-  let ((n', r_u, m_rows), (J, ℓ, k'), (node, dDen), (vGroups_t, grpMeas_t),
-    (indE, indU), grpEqLists) := ctx
-  let repOpts : List (Option (List Bool)) := (List.range r_u).map fun g =>
-    let Vg := vGroups_t.getD g []
-    let dg := min (2 * n') Vg.length
-    let Ctg := grpMeas_t.getD g []
-    let yg := (word.drop (g * m_rows)).take m_rows
+  let repOpts : List (Option (List Bool)) := (List.range ctx.numGroups).map fun g =>
+    let Vg := ctx.varGroups.getD g []
+    let dg := min (2 * ctx.numVars) Vg.length
+    let Ctg := ctx.groupMeasMatrices.getD g []
+    let yg := (word.drop (g * ctx.measRows)).take ctx.measRows
     BooleanMeasurements.search Prod.fst Prod.snd ((Ctg, yg), dg)
   if repOpts.all Option.isSome then
     let reps := repOpts.map fun o => o.getD []
-    let xStar := buildBaseAssignment n' r_u vGroups_t reps
-    let groupJets := (List.range r_u).map fun g =>
-      let Vg := vGroups_t.getD g []
-      let dg := min (2 * n') Vg.length
-      let Ctg := grpMeas_t.getD g []
-      let yg := (word.drop (g * m_rows)).take m_rows
+    let xStar := buildBaseAssignment ctx.numVars ctx.numGroups ctx.varGroups reps
+    let groupJets := (List.range ctx.numGroups).map fun g =>
+      let Vg := ctx.varGroups.getD g []
+      let dg := min (2 * ctx.numVars) Vg.length
+      let Ctg := ctx.groupMeasMatrices.getD g []
+      let yg := (word.drop (g * ctx.measRows)).take ctx.measRows
       let grpCtx : GroupEvalCtx :=
-        ((n', J, ℓ, k'), (node, dDen), (Vg, Ctg, yg), (indE, indU, xStar), grpEqLists.getD g [])
-      CommonCountingAccum.streamGroupJetSum evalGroupFactorJet J ℓ dg grpCtx
-    (ctx, addJet J ℓ acc (CommonCountingAccum.prodJet J ℓ groupJets))
+        { numVars := ctx.numVars, jetOrder := ctx.jetOrder, precision := ctx.precision,
+          maxDegree := ctx.maxDegree, toNodeScale := ctx.toNodeScale,
+          varGroup := Vg, measMatrix := Ctg, targetMeas := yg,
+          indE := ctx.indE, indU := ctx.indU, baseAssignment := xStar,
+          groupEqs := ctx.groupEqLists.getD g [] }
+      CommonCountingAccum.streamGroupJetSum evalGroupFactorJet ctx.jetOrder ctx.precision dg grpCtx
+    (ctx, addJet ctx.jetOrder ctx.precision acc
+      (CommonCountingAccum.prodJet ctx.jetOrder ctx.precision groupJets))
   else
     (ctx, acc)
 
 /-- Context bundle carried unchanged through `SubsetPairFold.run` at fixed node `t`:
-`((n', r_u, m_rows), (c_meas, D_cap), (J, ℓ, k'), (node, dDen), (vGroups_t, grpMeas_t), eqs)`. -/
-abbrev SubsetStepCtx : Type :=
-  (ℕ × ℕ × ℕ) × (ℕ × ℕ) × (ℕ × ℕ × ℕ) × (ℤ × ℤ) × (List (List ℕ) × List (List (List ℤ))) ×
-    List (List (List (List ℕ) × List (List (List ℤ))))
+`((n', r_u, m_rows), (c_meas, D_cap), (J, ℓ, k'), (node, denom), (vGroups_t, grpMeas_t),
+groupEqLists)`. -/
+structure SubsetStepCtx extends StageDims, MeasFoldBounds, JetDims, NodeScale, NodeGroupTables
+    where
+  /-- Per-group lists of precollected `(eq, rowsCoeffs_f)` pairs at node `t`. -/
+  groupEqLists : List (List (List (List ℕ) × List (List (List ℤ))))
 
 /-- Closed step body for `SubsetPairFold.run`: accumulates the signed measurement-fiber jet sum at
 `(indE, indU, oddSign)` via `MeasurementFold.run`. -/
 def subsetPairStepBody (inp : SubsetPairFold.DecodedPair × (SubsetStepCtx × JetRows)) :
     SubsetStepCtx × JetRows :=
-  let ((indE, indU, oddSign), (ctx, acc)) := inp
-  let ((n', r_u, m_rows), (c_meas, D_cap), (J, ℓ, k'), (node, dDen),
-    (vGroups_t, grpMeas_t), grpEqLists) := ctx
+  let (⟨indE, indU, oddSign⟩, (ctx, acc)) := inp
   let measCtx : MeasStepCtx :=
-    ((n', r_u, m_rows), (J, ℓ, k'), (node, dDen), (vGroups_t, grpMeas_t), (indE, indU), grpEqLists)
+    { toStageDims := ctx.toStageDims, toJetDims := ctx.toJetDims,
+      toNodeScale := ctx.toNodeScale, toNodeGroupTables := ctx.toNodeGroupTables,
+      indE := indE, indU := indU, groupEqLists := ctx.groupEqLists }
   let (_, _, _, measJet) :=
-    MeasurementFold.run measurementStepBody (c_meas, D_cap) (measCtx, zeroJet J ℓ)
-  let signedJet := if oddSign then smulJet J ℓ (-1) measJet else measJet
-  (ctx, addJet J ℓ acc signedJet)
+    MeasurementFold.run measurementStepBody (ctx.measCount, ctx.entryCap)
+      (measCtx, zeroJet ctx.jetOrder ctx.precision)
+  let signedJet := if oddSign then smulJet ctx.jetOrder ctx.precision (-1) measJet else measJet
+  (ctx, addJet ctx.jetOrder ctx.precision acc signedJet)
 
 /-- **Proposition 5.3 executable bounded-incidence branch evaluator**
 ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], §§5.3–5.5, Proposition 5.3,
@@ -243,19 +340,22 @@ pp. 37–39): on feasible prepared inputs (`prepareBranchEvalInput (n', eqs')` w
 `checkBranchFeasible N₀_branch (n', eqs') = true`), evaluates the exact number of common `𝔽₂`
 roots of `eqs'` on `{0, 1}^{n'}` via greedy balanced scheduling, Lemma 4.7 replacement-design
 construction, two-pass measurement-fiber Taylor jet accumulation, and Hermite–Cramer modular
-recovery. Raw `BranchEvalInput` tuples rejected by `validBranchEvalParams` or by the unary
+recovery. Raw `BranchEvalInput` records rejected by `validBranchEvalParams` or by the unary
 resource-dimension guard `validDesignShape` (which bounds measurement and group dimensions rather
-than certifying arbitrary designs) return `0`. Neither guard checks that the tuple is a feasible
-prepared input, and `M'` and `β` are not read. For an accepted tuple that is not a feasible
-prepared input, only the bound `evalBoundedIncidenceBranch_le_two_pow` is proved. -/
+than certifying arbitrary designs) return `0`. Neither guard checks that the input is a feasible
+prepared input, and `augmentedIncidence` (`M'`) and `incidenceExponent` (`β`) are not read. For
+an accepted input that is not a feasible prepared input, only the bound
+`evalBoundedIncidenceBranch_le_two_pow` is proved. -/
 def evalBoundedIncidenceBranch (inp : BranchEvalInput) : ℕ :=
   if !validBranchEvalParams inp then 0
   else
-    let ((n', k'), (b, w, _, _), (r, Q, R, A₀), eqs') := inp
-    let Q_u := min n' Q
-    let R_u := min n' R
-    let r_u := min n' r
-    let A₀_u := min (n' + 1) A₀
+    let n' := inp.numVars
+    let k' := inp.maxDegree
+    let eqs' := inp.equations
+    let Q_u := min n' inp.numNodes
+    let R_u := min n' inp.rowBound
+    let r_u := min n' inp.numGroups
+    let A₀_u := min (n' + 1) inp.intervalStart
     let D_cap := min n' (r_u ^ (2 * Q_u))
     let ℓ := n' + 1
     let q := (k' * (R_u - 1)) * (eqs'.length + 2 * n') / max 1 Q_u
@@ -264,7 +364,7 @@ def evalBoundedIncidenceBranch (inp : BranchEvalInput) : ℕ :=
     let augScopes := withNeutralScopesList scopes n'
     let edges := scopeIncidencesList n' augScopes
     let scheds := BalancedSchedules.constructBalancedSchedules
-      n' augScopes.length Q_u r_u (b + w) edges
+      n' augScopes.length Q_u r_u (inp.factorIncidence + inp.factorWidth) edges
     let data := buildReplacementDesignData
       n' D_cap Q_u r_u A₀_u R_u augScopes scheds.1 scheds.2
     if !validDesignShape n' r_u eqs'.length data then 0
@@ -280,8 +380,12 @@ def evalBoundedIncidenceBranch (inp : BranchEvalInput) : ℕ :=
         let grpEqLists := (List.range r_u).map fun g =>
           groupEquationsAt eqs' data.factorGroups eqRowTables t g
         let subCtx : SubsetStepCtx :=
-          ((n', r_u, m_rows), (c_meas, D_cap), (J, ℓ, k'), (node, data.denom),
-            (vGroups_t, grpMeas_t), grpEqLists)
+          { numVars := n', numGroups := r_u, measRows := m_rows,
+            measCount := c_meas, entryCap := D_cap,
+            jetOrder := J, precision := ℓ, maxDegree := k',
+            node := node, denom := data.denom,
+            varGroups := vGroups_t, groupMeasMatrices := grpMeas_t,
+            groupEqLists := grpEqLists }
         (SubsetPairFold.run subsetPairStepBody n' q (subCtx, zeroJet J ℓ)).2
       let Ω : ℤ := ((data.denom ^ k') ^ (2 * ℓ - 1)) ^ eqs'.length
       let recCount := CommonCountingAccum.recoverOuterJetSumModPowTwo nodes J ℓ Ω nodeJets
@@ -289,16 +393,20 @@ def evalBoundedIncidenceBranch (inp : BranchEvalInput) : ℕ :=
 
 /-! ### 2. Unconditional Cube Upper Bound -/
 
-/-- `evalBoundedIncidenceBranch inp` never exceeds the ambient Boolean cube size `2 ^ n'`. -/
+/-- `evalBoundedIncidenceBranch inp` never exceeds the ambient Boolean cube size
+`2 ^ inp.numVars`. -/
 theorem evalBoundedIncidenceBranch_le_two_pow (inp : BranchEvalInput) :
-    let ((n', _), _) := inp
-    evalBoundedIncidenceBranch inp ≤ 2 ^ n' := by
+    evalBoundedIncidenceBranch inp ≤ 2 ^ inp.numVars := by
   unfold evalBoundedIncidenceBranch
   dsimp only
   split_ifs
   · exact Nat.zero_le _
   · exact Nat.zero_le _
   · exact Nat.min_le_left _ _
+
+end
+
+public section
 
 /-! ### 3. Stage-1 Parameter Unclamping and `ReplacementDesignData` Refinement -/
 
@@ -308,14 +416,8 @@ open Cslib.BalancedSchedules
 
 private theorem auxDim_le_of_twenty_le {n' : ℕ} (hn : 20 ≤ n') :
     ReplacementParams.auxDim n' ≤ n' := by
-  have h5 : 5 ≤ Nat.clog 2 n' := by
-    calc 5 = Nat.clog 2 20 := by decide
-      _ ≤ Nat.clog 2 n' := Nat.clog_mono_right 2 hn
-  have hdiv : Nat.clog 2 n' / 128 ≤ Nat.clog 2 n' - 1 := by omega
-  calc ReplacementParams.auxDim n'
-      ≤ 2 ^ (Nat.clog 2 n' / 128) := ReplacementParams.auxDim_le_two_pow n'
-    _ ≤ 2 ^ (Nat.clog 2 n' - 1) := Nat.pow_le_pow_right (by omega) hdiv
-    _ ≤ n' := (Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n')).le
+  have := ReplacementParams.auxDim_le_two_pow n'
+  nat_log
 
 private theorem scheduleParams_bounds_of_feasible {β n' b w M' : ℕ}
     (hF : ReplacementParams.Feasible β n' b w M') :
@@ -345,6 +447,7 @@ theorem validBranchEvalParams_prepare_of_feasible {N₀_branch n' : ℕ}
     {eqs' : List (List (List ℕ))} (hfeas : checkBranchFeasible N₀_branch (n', eqs') = true) :
     validBranchEvalParams (prepareBranchEvalInput (n', eqs')) = true := by
   obtain ⟨_, _, _, hF⟩ := feasible_of_checkBranchFeasible hfeas
+  dsimp only [prepareBranchEvalInput] at hF
   have hchk := hfeas
   unfold checkBranchFeasible at hchk
   simp only [Bool.and_eq_true] at hchk
@@ -356,7 +459,8 @@ theorem validBranchEvalParams_prepare_of_feasible {N₀_branch n' : ℕ}
   exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hF.one_le_n, hF.two_le_numGroups⟩, hF.one_le_rowBound⟩,
     hF.rowBound_lt_numNodes⟩, hQn⟩, hrn⟩, hIR⟩, haux⟩, hchk.1.1.2⟩, hchk.1.2⟩, le_rfl⟩
 
-private theorem listScopeFamily_map_equationVars (n' : ℕ) (eqs' : List (List (List ℕ)))
+/-- The list scope of the `f`-th mapped equation equals the `Finset` equation scope of `eqs'[f]`. -/
+theorem listScopeFamily_map_equationVars (n' : ℕ) (eqs' : List (List (List ℕ)))
     (f : Fin eqs'.length) :
     listScopeFamily n' (eqs'.map equationVars)
         ⟨f.val, by simp only [List.length_map]; exact f.isLt⟩ =
@@ -538,21 +642,26 @@ parameters, `buildReplacementDesignData` refines a concrete `ReplacementDesign` 
 theorem exists_refines_prepare_of_feasible {N₀_branch n' : ℕ} {eqs' : List (List (List ℕ))}
     (hfeas : checkBranchFeasible N₀_branch (n', eqs') = true) :
     let inp := prepareBranchEvalInput (n', eqs')
-    let (_, (b, w, _, _), (r, Q, R, A₀), _) := inp
     let augScopes := withNeutralScopesList (eqs'.map equationVars) n'
     let edges := scopeIncidencesList n' augScopes
     let scheds := BalancedSchedules.constructBalancedSchedules
-      n' augScopes.length (min n' Q) (min n' r) (b + w) edges
+      n' augScopes.length (min n' inp.numNodes) (min n' inp.numGroups)
+      (inp.factorIncidence + inp.factorWidth) edges
     let data := buildReplacementDesignData
-      n' (min n' ((min n' r) ^ (2 * min n' Q))) (min n' Q) (min n' r)
-      (min (n' + 1) A₀) (min n' R) augScopes scheds.1 scheds.2
-    Q ≤ n' ∧ R ≤ n' ∧ r ≤ n' ∧ A₀ ≤ n' + 1 ∧ r ^ (2 * Q) ≤ n' ∧
-      validDesignShape n' (min n' r) eqs'.length data = true ∧
-      ∃ D : ReplacementDesign (listScopeFamily n' augScopes) Q r A₀ R (ReplacementParams.tauRat n'),
+      n' (min n' ((min n' inp.numGroups) ^ (2 * min n' inp.numNodes))) (min n' inp.numNodes)
+      (min n' inp.numGroups) (min (n' + 1) inp.intervalStart) (min n' inp.rowBound) augScopes
+      scheds.1 scheds.2
+    inp.numNodes ≤ n' ∧ inp.rowBound ≤ n' ∧ inp.numGroups ≤ n' ∧ inp.intervalStart ≤ n' + 1 ∧
+      inp.numGroups ^ (2 * inp.numNodes) ≤ n' ∧
+      validDesignShape n' (min n' inp.numGroups) eqs'.length data = true ∧
+      ∃ D : ReplacementDesign (listScopeFamily n' augScopes) inp.numNodes inp.numGroups
+          inp.intervalStart inp.rowBound (ReplacementParams.tauRat n'),
         data.Refines augScopes D ∧
-        data.measurementMatrix.length = D.h * #(measurementIndices Q r A₀ R) ∧
-        r * data.measurementMatrix.length ≤ n' := by
+        data.measurementMatrix.length =
+          D.h * #(measurementIndices inp.numNodes inp.numGroups inp.intervalStart inp.rowBound) ∧
+        inp.numGroups * data.measurementMatrix.length ≤ n' := by
   obtain ⟨_, _, _, hF⟩ := feasible_of_checkBranchFeasible hfeas
+  dsimp only [prepareBranchEvalInput] at hF
   dsimp only [prepareBranchEvalInput, ParameterCheck.computeScheduleParams]
   set b := branchMaxFactorIncidence n' eqs'
   set w := branchMaxFactorWidth n' eqs'
@@ -634,67 +743,6 @@ theorem exists_refines_prepare_of_feasible {N₀_branch n' : ℕ} {eqs' : List (
     Nat.min_eq_right hA₀n, Nat.min_eq_right haux]
   exact ⟨hQn, hRn, hrn, hA₀n, haux, hshape, D, href, hmeas_len, hrmeas_le⟩
 
-private theorem groupMeasurementMatrices_spec {n' D_cap Q r A₀ R : ℕ}
-    (augScopes sv ss : List (List ℕ)) (hr : 1 ≤ r) (hD_cap : r ^ (2 * Q) ≤ D_cap)
-    (t : Fin Q) (g : Fin r) :
-    let data := buildReplacementDesignData n' D_cap Q r A₀ R augScopes sv ss
-    let Vg := (data.varGroups.getD t.val []).getD g.val []
-    let Ctg := (data.groupMeasurementMatrices.getD t.val []).getD g.val []
-    (∀ w ∈ Vg, w < n') ∧ Ctg.length = data.measurementMatrix.length ∧
-      ∀ row ∈ Ctg, row.length = Vg.length ∧ (row.map Int.natAbs).sum ≤ r ^ (2 * Q) := by
-  intro data Vg Ctg
-  let varScheds := normalizeVarSchedules n' Q r sv
-  have hVg_eq : Vg = CopyPlacement.varGroupList varScheds t.val g.val := by
-    dsimp only [Vg, data, buildReplacementDesignData, varScheds]
-    rw [List.getD_map_range _ [] t.isLt, List.getD_map_range _ [] g.isLt]
-  have hVg_lt : ∀ w ∈ Vg, w < n' := fun w hw => by
-    rw [hVg_eq, CopyPlacement.mem_varGroupList] at hw
-    simpa only [varScheds, length_normalizeVarSchedules] using hw.1
-  have hVg_nodup : Vg.Nodup := by
-    rw [hVg_eq]
-    exact CopyPlacement.nodup_varGroupList varScheds t.val g.val
-  have hCtg_eq : Ctg = CopyPlacement.restrictGroupColumns Vg data.measurementMatrix := by
-    dsimp only [Ctg, data, buildReplacementDesignData]
-    rw [List.map_map, List.getD_map_range _ [] t.isLt, Function.comp_apply, List.map_map,
-      List.getD_map_range _ [] g.isLt, Function.comp_apply, ← hVg_eq]
-  refine ⟨hVg_lt, ?_, fun row hrow => ?_⟩
-  · rw [hCtg_eq, CopyPlacement.restrictGroupColumns, List.length_map]
-  · rw [hCtg_eq, CopyPlacement.restrictGroupColumns, List.mem_map] at hrow
-    obtain ⟨fullRow, hfull, rfl⟩ := hrow
-    refine ⟨List.length_map _,
-      (CopyPlacement.sum_natAbs_restrictGroupRow_le hVg_nodup fullRow).trans ?_⟩
-    dsimp only [data, buildReplacementDesignData] at hfull
-    rw [CopyPlacement.pullbackMeasurementMatrix, List.mem_flatMap] at hfull
-    obtain ⟨c, _, hfull_map⟩ := hfull
-    obtain ⟨auxRow, haux, rfl⟩ := List.mem_map.mp hfull_map
-    have haux_abs : ∀ z ∈ auxRow, |z| ≤ 1 := fun z hz =>
-      abs_mem_auxMeasurementRowsBounded_le_one haux hz
-    rw [auxMeasurementRowsBounded_eq_auxMeasurementRows hD_cap] at haux
-    have haux_len : auxRow.length = r ^ (2 * Q) :=
-      (isTableShape_auxMeasurementRows Q r A₀ R).2 auxRow haux
-    let labels := incidenceLabelsList n' Q r augScopes sv ss
-    have hpls_nodup : ((CopyPlacement.fiberRanks labels).zip labels).Nodup :=
-      CopyPlacement.nodup_zip_fiberRanks labels
-    have hpls_lt : ∀ p ∈ (CopyPlacement.fiberRanks labels).zip labels, p.2 < auxRow.length := by
-      intro p hp
-      obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hp
-      have hl : idx < labels.length := by
-        simpa only [List.length_zip, CopyPlacement.length_fiberRanks, Nat.min_self] using hidx
-      let l := labels[idx]
-      have hmem : l ∈ incidenceLabelsList n' Q r augScopes sv ss := List.getElem_mem hl
-      rw [haux_len, List.getElem_zip]
-      rw [incidenceLabelsList_eq_ofFn hr] at hmem
-      obtain ⟨i, hi_eq⟩ := List.mem_ofFn.mp hmem
-      change l < r ^ (2 * Q)
-      rw [← hi_eq]
-      exact encodeAuxLabel_lt _
-    have haux_sum := List.sum_le_length_nsmul (auxRow.map Int.natAbs) 1 fun _ hz => by
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hz
-      exact Int.ofNat_le.mp (Int.natCast_natAbs y ▸ haux_abs y hy)
-    rw [List.length_map, smul_eq_mul, mul_one] at haux_sum
-    exact (CopyPlacement.sum_natAbs_pullbackMeasurementRow_le hpls_nodup hpls_lt c).trans
-      (haux_sum.trans_eq haux_len)
-
 end Stage1
 
 /-! ### 4. Stage-2 Local Group Overrides, Measurement Fibers, and Jet Fold Equivalence -/
@@ -732,44 +780,48 @@ private theorem getD_applyGroupBits_not_mem {n' v : ℕ} {Vg : List ℕ} (hv_lt 
   refine foldl_applyGroupBits_of_ne Vg ug (fun j hj => ?_) _
   exact fun heq => hnot (heq ▸ List.getD_mem n' (List.mem_range.mp hj))
 
-private noncomputable def groupIdxEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
-    {varAssign : Fin n' → Fin r}
-    (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
-    (g : Fin r) :
-    Fin (vGroups_t.getD g.val []).length ≃ {v : Fin n' // varAssign v = g} :=
+/-- Bijection between list positions in a variable-group list `Vg` and the fiber
+`{v : Fin n' // varAssign v = g}` it enumerates. -/
+noncomputable def groupIdxEquiv {n' r : ℕ} {Vg : List ℕ}
+    {varAssign : Fin n' → Fin r} {g : Fin r}
+    (hVg : Vg.Nodup ∧ (∀ w ∈ Vg, w < n') ∧ ∀ v : Fin n', v.val ∈ Vg ↔ varAssign v = g) :
+    Fin Vg.length ≃ {v : Fin n' // varAssign v = g} :=
+  let ⟨hnodup, hlt, hmem⟩ := hVg
   Equiv.ofBijective
-    (fun j => ⟨⟨(vGroups_t.getD g.val [])[j], (hVG g).2.1 _ (List.getElem_mem j.isLt)⟩,
-      ((hVG g).2.2 _).mp (List.getElem_mem j.isLt)⟩)
-    ⟨fun j₁ j₂ heq => Fin.ext (((hVG g).1.getElem_inj_iff (hi := j₁.isLt) (hj := j₂.isLt)).mp
+    (fun j => ⟨⟨Vg[j], hlt _ (List.getElem_mem j.isLt)⟩, (hmem _).mp (List.getElem_mem j.isLt)⟩)
+    ⟨fun j₁ j₂ heq => Fin.ext ((hnodup.getElem_inj_iff (hi := j₁.isLt) (hj := j₂.isLt)).mp
         (congrArg (fun x => x.val.val) heq)),
      fun ⟨v, hv⟩ => by
-       obtain ⟨j, hj, hj_eq⟩ := List.getElem_of_mem (((hVG g).2.2 v).mpr hv)
+       obtain ⟨j, hj, hj_eq⟩ := List.getElem_of_mem ((hmem v).mpr hv)
        exact ⟨⟨j, hj⟩, Subtype.ext (Fin.ext hj_eq)⟩⟩
 
-private theorem val_groupIdxEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
-    {varAssign : Fin n' → Fin r}
-    (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
-    (g : Fin r) (j : Fin (vGroups_t.getD g.val []).length) :
-    ((groupIdxEquiv hVG g j).val : ℕ) = (vGroups_t.getD g.val [])[j] :=
+/-- The underlying variable index of `groupIdxEquiv hVg j` is `⟨Vg[j], _⟩ : Fin n'`. -/
+theorem val_groupIdxEquiv {n' r : ℕ} {Vg : List ℕ}
+    {varAssign : Fin n' → Fin r} {g : Fin r}
+    (hVg : Vg.Nodup ∧ (∀ w ∈ Vg, w < n') ∧ ∀ v : Fin n', v.val ∈ Vg ↔ varAssign v = g)
+    (j : Fin Vg.length) :
+    (groupIdxEquiv hVg j).val = ⟨Vg[j], hVg.right.left _ (List.getElem_mem j.isLt)⟩ := by
+  rw [groupIdxEquiv]
   rfl
 
-private noncomputable def localBitsEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
+/-- Equivalence between per-group local bitstrings indexed by `vGroups_t` and global assignments
+`Fin n' → Bool`. -/
+noncomputable def localBitsEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
     {varAssign : Fin n' → Fin r}
     (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g) :
     (∀ g : Fin r, BitString (vGroups_t.getD g.val []).length) ≃ (Fin n' → Bool) :=
-  (Equiv.piCongrRight fun g => Equiv.arrowCongr (groupIdxEquiv hVG g) (Equiv.refl Bool)).trans
+  (Equiv.piCongrRight fun g => Equiv.arrowCongr (groupIdxEquiv (hVG g)) (Equiv.refl Bool)).trans
     (Cslib.ReplacementCounting.piGroupEquiv varAssign)
 
-private theorem localBitsEquiv_apply {n' r : ℕ} {vGroups_t : List (List ℕ)}
+/-- Coordinate evaluation of `localBitsEquiv hVG u` at a variable `v : Fin n'`. -/
+theorem localBitsEquiv_apply {n' r : ℕ} {vGroups_t : List (List ℕ)}
     {varAssign : Fin n' → Fin r}
     (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
     (u : ∀ g : Fin r, BitString (vGroups_t.getD g.val []).length) (v : Fin n') :
     localBitsEquiv hVG u v =
-      u (varAssign v) ((groupIdxEquiv hVG (varAssign v)).symm ⟨v, rfl⟩) :=
+      u (varAssign v) ((groupIdxEquiv (hVG (varAssign v))).symm ⟨v, rfl⟩) :=
   Cslib.ReplacementCounting.piGroupEquiv_apply_of_eq varAssign _ rfl
 
 private theorem getD_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List ℕ)}
@@ -780,9 +832,9 @@ private theorem getD_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List �
     (hreps : ∀ g : Fin r, reps.getD g.val [] = List.ofFn (rep g)) (v : Fin n') :
     (buildBaseAssignment n' r vGroups_t reps).getD v.val false = localBitsEquiv hVG rep v := by
   let g₀ := varAssign v
-  let j₀ := (groupIdxEquiv hVG g₀).symm ⟨v, rfl⟩
+  let j₀ := (groupIdxEquiv (hVG g₀)).symm ⟨v, rfl⟩
   have hj₀_val : (vGroups_t.getD g₀.val [])[j₀] = v.val :=
-    congrArg (fun x => (x.val : ℕ)) ((groupIdxEquiv hVG g₀).apply_symm_apply ⟨v, rfl⟩)
+    congrArg (fun x => (x.val : ℕ)) ((groupIdxEquiv (hVG g₀)).apply_symm_apply ⟨v, rfl⟩)
   rw [localBitsEquiv_apply hVG rep v, buildBaseAssignment]
   suffices ∀ k ≤ r,
       ((List.range k).foldl
@@ -811,7 +863,9 @@ private theorem getD_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List �
       have hiff : (g₀.val < k + 1) ↔ (g₀.val < k) := by omega
       simp only [hiff]
 
-private theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List ℕ)}
+/-- Overriding group `g` of `buildBaseAssignment` with local bits `ug` matches
+`localBitsEquiv hVG (Function.update rep g ug)` at every coordinate `v : Fin n'`. -/
+theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List ℕ)}
     {varAssign : Fin n' → Fin r}
     (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
@@ -824,9 +878,10 @@ private theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t 
   rw [localBitsEquiv_apply hVG]
   by_cases hvg : varAssign v = g
   · subst hvg
-    let j₀ := (groupIdxEquiv hVG (varAssign v)).symm ⟨v, rfl⟩
+    let j₀ := (groupIdxEquiv (hVG (varAssign v))).symm ⟨v, rfl⟩
     have hj₀_val : (vGroups_t.getD (varAssign v).val [])[j₀] = v.val :=
-      congrArg (fun x => (x.val : ℕ)) ((groupIdxEquiv hVG (varAssign v)).apply_symm_apply ⟨v, rfl⟩)
+      congrArg (fun x => (x.val : ℕ))
+        ((groupIdxEquiv (hVG (varAssign v))).apply_symm_apply ⟨v, rfl⟩)
     rw [← hj₀_val, getD_applyGroupBits_mem (hVG _).1 (hVG _).2.1, Function.update_self,
       List.getD_eq_getElem _ false (by simp only [List.length_ofFn]; exact j₀.isLt),
       List.getElem_ofFn]
@@ -834,7 +889,9 @@ private theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t 
     rw [getD_applyGroupBits_not_mem v.isLt hnot, getD_buildBaseAssignment hVG rep hreps v,
       localBitsEquiv_apply hVG, Function.update_of_ne hvg]
 
-private theorem checkRestrictedGroup_ofFn_iff {n' : ℕ} (indE : List Bool) {Vg : List ℕ}
+/-- `checkRestrictedGroup` accepts `List.ofFn ug` iff every position `j` whose variable lies in
+`supportOfList n' indE` has `ug j = true`. -/
+theorem checkRestrictedGroup_ofFn_iff {n' : ℕ} (indE : List Bool) {Vg : List ℕ}
     (hlt : ∀ w ∈ Vg, w < n') (ug : BitString Vg.length) :
     checkRestrictedGroup n' indE Vg (List.ofFn ug) = true ↔
       ∀ j : Fin Vg.length,
@@ -857,5 +914,7 @@ private theorem checkRestrictedGroup_ofFn_iff {n' : ℕ} (indE : List Bool) {Vg 
     · exact Or.inl (Bool.eq_false_iff.mpr he)
 
 end Stage2Local
+
+end
 
 end Cslib.Complexity.SubexponentialSAT.SparsePolyCounter

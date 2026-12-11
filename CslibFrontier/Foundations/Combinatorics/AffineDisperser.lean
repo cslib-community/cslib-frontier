@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Independen
 public import CslibFrontier.Foundations.LinearAlgebra.PivotSpace
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Data.Finset.Powerset
 import Mathlib.FieldTheory.Finite.Basic
@@ -153,10 +154,7 @@ theorem exists_subset_card_eq_mul_sum_le {ι : Type*} (S : Finset ι) (d : ι �
     rw [Finset.mem_sdiff] at hj
     have hjI : j ∉ I.erase i := fun h => hj.2 (Finset.mem_of_mem_erase h)
     have := hmax (insert j (I.erase i)) (Finset.mem_powersetCard.2
-      ⟨Finset.insert_subset hj.1 ((Finset.erase_subset _ _).trans hIS), by
-        rw [Finset.card_insert_of_notMem hjI, Finset.card_erase_of_mem hi, hIcard]
-        have := Finset.card_pos.2 ⟨i, hi⟩
-        omega⟩)
+      ⟨Finset.insert_subset hj.1 ((Finset.erase_subset _ _).trans hIS), by finset_card⟩)
     rw [Finset.sum_insert hjI, ← Finset.add_sum_erase I d hi] at this
     omega
   have h1 : t * ∑ j ∈ S \ I, d j ≤ (S \ I).card * ∑ i ∈ I, d i := by

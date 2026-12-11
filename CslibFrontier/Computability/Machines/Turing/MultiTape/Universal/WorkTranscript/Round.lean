@@ -323,18 +323,12 @@ public theorem exists_transcriptRound :
     · obtain ⟨hs, hflag⟩ := hinvalid bits hv
       rw [idle _ hflag]
       exact ⟨rfl, congrArg Cfg.output hs, fun tape ht => (hframe bits hb).2 tape ht.1⟩
-  let post (p : Cfg K Bool G input) := (run (p.withState (none : Option Unit))).withState
-    (none : Option Unit)
   let source := Config.emptyOracleEquiv.symm (before.withState (some guess.initial))
-  have hpost (p : Cfg K Bool G input) (hp : p ∈ guess.runList (T d) source.tapes) :
-      guard.runFrom (p.withState (some guard.q₀)) (1 + cap d) = (post p).withState none := by
-    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hp)
-    exact Cfg.ext (outcome bits hb).1 rfl rfl rfl rfl
-  have hseq := haltsWithin_runList_seq_ofDeterministic guard source hnon hhalt post hpost
-  refine ⟨finish, hseq.1, ?_, fun bits hb => (outcome bits hb).2, ?_, ?_⟩
-  · change (runList _ _ (Sequential.left (ofDeterministic guard) source).tapes).Perm _
-    rw [hseq.2]
-    exact (hperm.map _).trans (by rw [List.map_map]; rfl)
+  have hseq := haltsWithin_runList_perm_seq_ofDeterministic guard source hnon hhalt hperm
+    finish (fun bits hb => by
+      change run (out bits) = (finish bits).withState none
+      exact Cfg.ext (outcome bits hb).1 rfl rfl rfl rfl)
+  refine ⟨finish, hseq.1, hseq.2, fun bits hb => (outcome bits hb).2, ?_, ?_⟩
   · intro bits hv
     obtain ⟨he, hflag⟩ := hinvalid bits hv
     have same : finish bits = out bits := by

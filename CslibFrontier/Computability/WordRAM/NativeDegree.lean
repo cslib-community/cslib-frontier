@@ -82,11 +82,11 @@ private theorem checkFits_degree {k : ℕ} {val : ℕ × (Fin k → ℕ) → ℕ
     (hval : ComputableInDegree val encWidthOperands encNat 2 1) :
     ComputableInDegree
       (fun p : ℕ × (Fin k → ℕ) => if decide (Fits p.1 (val p)) then some (val p) else none)
-      encWidthOperands (encOption encNat) 2 1 :=
+      encWidthOperands (encSilentOption encNat) 2 1 :=
   ite_le
     ((fits_degree.comp ((fst encUnary (encPi encNat (Index := Fin k))).prod hval)).mono
       (d' := 2) (e' := 1))
-    (((optionSome (enc₁ := encNat) (enc := encOption encNat)).comp hval).mono
+    (((optionSome (enc₁ := encNat) (enc := encSilentOption encNat)).comp hval).mono
       (d' := 2) (e' := 1))
     (const none) (by omega) (by omega)
 
@@ -100,20 +100,20 @@ private theorem operand_degree (i : Fin 2) :
 /-- **Checked addition is quadratic** on a unary width and binary operands. -/
 theorem checkedAdd_degree :
     ComputableInDegree (Basis.standard.genericModel.checkedOp (.bin .add))
-      encWidthOperands (encOption encNat) 2 1 :=
+      encWidthOperands (encSilentOption encNat) 2 1 :=
   checkFits_degree (k := 2) (val := fun p : ℕ × (Fin 2 → ℕ) => p.2 0 + p.2 1)
     (computableInDegree_add.comp ((operand_degree 0).prod (operand_degree 1))).mono
 
 /-- **Checked truncated subtraction is quadratic** on a unary width and binary operands. -/
 theorem checkedSub_degree :
     ComputableInDegree (Basis.standard.genericModel.checkedOp (.bin .sub))
-      encWidthOperands (encOption encNat) 2 1 :=
+      encWidthOperands (encSilentOption encNat) 2 1 :=
   checkFits_degree (k := 2) (val := fun p : ℕ × (Fin 2 → ℕ) => p.2 0 - p.2 1)
     (ComputableInDegree.natSub.comp ((operand_degree 0).prod (operand_degree 1))).mono
 
 /-- A literal is checked against the unary width in quadratic time. -/
 theorem checkedConstant_degree (B : Basis) (c : ℕ) :
-    ComputableInDegree (B.genericModel.checkedConstant c) encUnary (encOption encNat) 2 1 :=
+    ComputableInDegree (B.genericModel.checkedConstant c) encUnary (encSilentOption encNat) 2 1 :=
   ite_le ((fits_degree.comp ((of_eq (f := fun w : ℕ => w) (encIn := encUnary) (encMid := encUnary)
       fun _ => rfl).prod (const c))).mono (d' := 2) (e' := 1))
     (const (some c)) (const none) (by omega) (by omega)
@@ -121,28 +121,28 @@ theorem checkedConstant_degree (B : Basis) (c : ℕ) :
 /-- The word-RAM tests (`eq`, `lt` and the faulting test) are quadratic. -/
 theorem evalTest_degree (B : Basis) (t : Option Bool) :
     ComputableInDegree (fun p => B.genericModel.evalTest p.1 t p.2)
-      encWidthOperands (encOption encBool) 2 1 := by
+      encWidthOperands (encSilentOption encBool) 2 1 := by
   cases t with
   | none => exact (const (α := ℕ × (Fin 0 → ℕ)) (none : Option Bool)).mono
   | some b =>
     have hxy := (operand_degree 0).prod (operand_degree 1)
     cases b
-    · exact ((optionSome (enc₁ := encBool) (enc := encOption encBool)).comp
+    · exact ((optionSome (enc₁ := encBool) (enc := encSilentOption encBool)).comp
         (ComputableInDegree.natEq.comp hxy)).mono
-    · exact ((optionSome (enc₁ := encBool) (enc := encOption encBool)).comp
+    · exact ((optionSome (enc₁ := encBool) (enc := encSilentOption encBool)).comp
         ((degree_of_quadratic ComputableInO.natLt).comp hxy)).mono
 
 /-- Word-RAM address extraction is linear. -/
 theorem address_degree (B : Basis) :
     ComputableInDegree (fun p => B.genericModel.address p.1 p.2)
-      (encProd encUnary encNat) (encOption encNat) 1 1 :=
-  ((optionSome (enc₁ := encNat) (enc := encOption encNat)).comp (snd encUnary encNat)).mono
+      (encProd encUnary encNat) (encSilentOption encNat) 1 1 :=
+  ((optionSome (enc₁ := encNat) (enc := encSilentOption encNat)).comp (snd encUnary encNat)).mono
 
 /-- The primitive bundle of a basis from degree-`d` certificates for its checked operations,
 `d ≥ 2`; the literal, test, address, move and label primitives are quadratic. -/
 noncomputable def Basis.nativePrimitivesOfDegree (B : Basis) {d : ℕ} (hd : 2 ≤ d)
     (hop : ∀ op : B.Op, ComputableInDegree (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat) d 1) :
+      encWidthOperands (encSilentOption encNat) d 1) :
     B.genericModel.NativePrimitives B.encoding where
   constant c := .ofDegree ((checkedConstant_degree B c).mono hd le_rfl)
   operation op := .ofDegree (hop op)
@@ -154,7 +154,7 @@ noncomputable def Basis.nativePrimitivesOfDegree (B : Basis) {d : ℕ} (hd : 2 �
 /-- `Basis.nativePrimitivesOfDegree` has degree `d`. -/
 theorem Basis.nativePrimitivesOfDegree_hasDegree (B : Basis) {d : ℕ} (hd : 2 ≤ d)
     (hop : ∀ op : B.Op, ComputableInDegree (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat) d 1) :
+      encWidthOperands (encSilentOption encNat) d 1) :
     (B.nativePrimitivesOfDegree hd hop).HasDegree d :=
   ⟨fun c => NativeCertificate.ofDegree_hasDegree ((checkedConstant_degree B c).mono hd le_rfl),
     fun op => NativeCertificate.ofDegree_hasDegree (hop op),
@@ -168,7 +168,7 @@ theorem Basis.nativePrimitivesOfDegree_hasDegree (B : Basis) {d : ℕ} (hd : 2 �
 /-- Every checked operation of the additive basis is quadratic. -/
 theorem Basis.additive.checkedOp_degree (op : Basis.additive.Op) :
     ComputableInDegree (Basis.additive.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat) 2 1 := by
+      encWidthOperands (encSilentOption encNat) 2 1 := by
   rcases op with ⟨f, hf⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl

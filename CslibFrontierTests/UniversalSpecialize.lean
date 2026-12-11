@@ -64,14 +64,14 @@ example :
     specializePrepareSteps zeroTapeProgram [] <
         specializePrepareSteps oneTapeProgram [] := by
   have hlen : descLen zeroTapeProgram < descLen oneTapeProgram := by decide
-  -- These closed generated descriptions contain thousands of encoded bits. The scoped depth is
-  -- used only to reduce their exact lengths; it does not affect any library proof or algorithm.
   have hzero : descLen (specialize readFirstProgramBit zeroTapeProgram) = 4072 := by
-    -- Reduce the complete 4,072-bit closed encoding for this regression check.
-    set_option maxRecDepth 20000 in decide
+    simp only [descLen, eDesc_apply, eKey_apply, eAct_apply, length_encProd,
+      Cslib.Encoding.length_encList, encUnary_apply, List.length_replicate]
+    decide
   have hone : descLen (specialize readFirstProgramBit oneTapeProgram) = 7540 := by
-    -- Reduce the complete 7,540-bit closed encoding for this regression check.
-    set_option maxRecDepth 50000 in decide
+    simp only [descLen, eDesc_apply, eKey_apply, eAct_apply, length_encProd,
+      Cslib.Encoding.length_encList, encUnary_apply, List.length_replicate]
+    decide
   refine ⟨descLen_specialize_le _ _, descLen_specialize_le _ _, by omega, ?_, ?_⟩
   · unfold specializeSize
     exact Nat.mul_lt_mul_of_pos_left

@@ -68,7 +68,7 @@ def Desc.nativeMachine (d : Desc) :
     MultiTapeTM d.tapes (Fin (descLen d + 2)) (Fin (descLen d + 2)) :=
   ofTr (d.nativeSymbol d.q₀) fun q inp work =>
     match d.table.find? (·.1 = key q.val (inp.map Fin.val) (Option.map Fin.val ∘ work)) with
-    | none => haltAction
+    | none => Action.idle none
     | some entry => nativeAction d entry.2
 
 private def numericAction (k : ℕ) (a : Act) : Action k ℕ ℕ :=
@@ -158,9 +158,10 @@ private lemma native_step (d : Desc) {x : List (Fin (descLen d + 2))}
     cases he : d.table.find? (·.1 =
         key q.val (c.inputSymbol.map Fin.val) (Option.map Fin.val ∘ c.workTapeSymbols)) with
     | none =>
-      have hm : (haltAction.apply c).map Fin.valEmbedding Fin.valEmbedding =
+      have hm : ((Action.idle none).apply c).map Fin.valEmbedding Fin.valEmbedding =
           {c.map Fin.valEmbedding Fin.valEmbedding with state := none} := by
-        simp [haltAction, Action.apply, Cfg.map]
+        rw [Action.apply_idle]
+        rfl
       refine ⟨?_, ⟨hs.length_workTapes, hs.inputPos_le⟩⟩
       rw [hm, hc]
       simp [SCfg.toCfg]

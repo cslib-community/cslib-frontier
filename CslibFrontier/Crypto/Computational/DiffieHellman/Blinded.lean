@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Module
 
@@ -255,7 +256,7 @@ theorem eval_cdhExperiment_bind {ρ : Type} (R : ProbComp ρ) (B : ρ → G → 
       (ProbComp.eval R).bind fun r => ProbComp.eval (cdhExperiment q g (B r)) := by
   simp only [cdhExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
     PMF.bind_bind]
-  exact (congrArg (PMF.bind _) (funext fun a => PMF.bind_comm _ _ _)).trans (PMF.bind_comm _ _ _)
+  pmf_swap
 
 /-- The law of `blindedCDHExperiment` is the law of the CDH experiment for
 `blindedCDHToCDHWith`, averaged over uniform blinding exponents. -/

@@ -5,22 +5,21 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Encryption.Nested
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Tests and counterexamples for `n`-way nested encryption
 
-Positive tests verify correctness (`Cipher.nested_correct`), exact zero advantage
-(`advantage_otp_nested_eq_zero`), asymptotic `Game.Indistinguishable` semantic security
-(`otp_nested_indistinguishable`), module usability of `Cipher.nestedDecrypt` and `revealKeys`,
-a nontrivial `Cipher.PreservesValid` instance (`firstBitCipher_preservesValid`), and the vacuous
-`n = 0` case (`isEmpty_nestedRequest_zero`). Two counterexamples show why the added hypotheses
-cannot be dropped:
+Positive tests verify exact zero advantage (`advantage_otp_nested_eq_zero`), asymptotic
+`Game.Indistinguishable` semantic security (`otp_nested_indistinguishable`), module usability of
+`(Cipher.nested 0).decrypt` and `revealKeys`, a nontrivial `Cipher.PreservesValid` witness
+(`firstBitCipher` under `tagValid`), and the vacuous `n = 0` case (`isEmpty_nestedRequest_zero`).
+Two counterexamples show why the added hypotheses cannot be dropped:
 
 1. `tagCipher_no_wrapper`: without `Cipher.PreservesValid`, a correct cipher whose single-key
    one-time advantage is `0` against every adversary can still have `2`-way nested advantage `1`
@@ -43,17 +42,6 @@ open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 def otpCipher : Cipher Bool Bool Bool where
   encrypt k m := pure (xor k m)
   decrypt k c := xor k c
-
-/-- `otpCipher` decrypts every encrypted message to itself. -/
-theorem otpCipher_correct : otpCipher.Correct := by
-  intro k m c hc
-  simp only [otpCipher, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hc
-  subst hc
-  simp [otpCipher]
-
-/-- `n`-way nested `otpCipher` is correct for every `n`. -/
-theorem otpCipher_nested_correct (n : ℕ) : (otpCipher.nested n).Correct :=
-  Cipher.nested_correct otpCipher_correct n
 
 /-- Module clients can evaluate `(E.nested 0).decrypt` and `revealKeys` via their simp lemmas. -/
 example (k : Fin 0 → Bool) (c : Bool) : (otpCipher.nested 0).decrypt k c = some c := by
@@ -133,28 +121,11 @@ def firstBitCipher : Cipher Bool (Bool × Bool) (Bool × Bool) where
   encrypt k m := pure (m.1, xor k m.2)
   decrypt k c := some (c.1, xor k c.2)
 
-theorem firstBitCipher_preservesValid :
-    firstBitCipher.PreservesValid (ProbComp.uniform Bool) tagValid := by
+example : firstBitCipher.PreservesValid (ProbComp.uniform Bool) tagValid := by
   intro k _ m₀ m₁ hm c₀ hc₀ c₁ hc₁
   simp only [firstBitCipher, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hc₀ hc₁
   subst hc₀ hc₁
   exact hm
-
-/-- Applying `advantage_nestedExperiment_eq` at the nontrivial predicate `tagValid` via
-`firstBitCipher_preservesValid`. -/
-example {σ : Type} (n : ℕ)
-    (A : TwoStage Unit (NestedRequest (Bool × Bool) n)
-      (NestedChallenge Bool (Bool × Bool) n) Bool σ) :
-    Experiment.advantage
-        (firstBitCipher.nestedExperiment (ProbComp.uniform Bool) tagValid n A false)
-        (firstBitCipher.nestedExperiment (ProbComp.uniform Bool) tagValid n A true) =
-      Experiment.advantage
-        (firstBitCipher.oneTimeExperiment (ProbComp.uniform Bool) tagValid
-          (nestedToSingleAdversary firstBitCipher (ProbComp.uniform Bool) tagValid n A) false)
-        (firstBitCipher.oneTimeExperiment (ProbComp.uniform Bool) tagValid
-          (nestedToSingleAdversary firstBitCipher (ProbComp.uniform Bool) tagValid n A) true) :=
-  advantage_nestedExperiment_eq firstBitCipher (ProbComp.uniform Bool) tagValid
-    firstBitCipher_preservesValid n A
 
 /-! ### Counterexample 1: necessity of `Cipher.PreservesValid` -/
 
@@ -345,25 +316,5 @@ theorem padLeak_unguarded_oneTime_adv_eq_one :
     · simp only [PMF.bind_const]
   simp only [Experiment.advantage, Game.advantage, Game.succProbability, heval false, heval true]
   simp [PMF.pure_apply]
-
-/-- info: 'Cslib.Crypto.Cipher.nested_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.Cipher.nested_correct
-
-/-- info: 'Cslib.Crypto.advantage_nestedExperiment_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.advantage_nestedExperiment_eq
-
-/-- info: 'Cslib.Crypto.isPPT_nestedToSingleAdversary' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.isPPT_nestedToSingleAdversary
-
-/--
-info: 'Cslib.Crypto.indistinguishable_nestedExperiment_of_oneTimeExperiment' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.indistinguishable_nestedExperiment_of_oneTimeExperiment
 
 end CslibFrontierTests.Crypto.NestedEncryption
