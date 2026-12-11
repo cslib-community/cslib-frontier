@@ -6,6 +6,8 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.SpernerHardness
 import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
+import CslibFrontier.Foundations.Combinatorics.Sperner.Simplex
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -107,5 +109,57 @@ example : IsHypergridSperner ![2, 2] cg ∧ ¬IsValidColoring ![2, 2] cg ∧
     revert this; decide
 
 end KuhnHypergrid
+
+section SimplexSperner
+
+open Cslib.Sperner
+
+private def cSimplex0 (_v : Fin 1 → ℕ) : Fin 1 := 0
+
+private lemma cSimplex0_isSperner : Simplex.IsSpernerColoring 0 2 cSimplex0 := by
+  intro v hsum
+  change ∑ i : Fin 1, v i = 2 at hsum
+  rw [Fin.sum_univ_one] at hsum
+  dsimp only [cSimplex0]
+  omega
+
+private def cSimplex2 (v : Fin 3 → ℕ) : Fin 3 :=
+  if v 0 ≠ 0 then 0 else if v 1 ≠ 0 then 1 else 2
+
+private lemma cSimplex2_isSperner : Simplex.IsSpernerColoring 2 2 cSimplex2 := by
+  intro v hsum
+  change ∑ i : Fin 3, v i = 2 at hsum
+  rw [Fin.sum_univ_three] at hsum
+  dsimp only [cSimplex2]
+  split_ifs <;> omega
+
+private def σSimplex2 : Simplex.KuhnSimplex 2 2 :=
+  ⟨![0, 0], Equiv.swap 0 1,
+    fun a b _ => by fin_cases a <;> fin_cases b <;> decide,
+    fun j => by fin_cases j <;> decide,
+    fun j hj _ => by obtain rfl : j = 0 := by omega; decide +revert⟩
+
+-- Concrete simplex checks: rainbow witness, `vertex_diff_le_one`, parity, and boundary sharpness.
+example :
+    σSimplex2.IsRainbow cSimplex2 ∧
+    σSimplex2.vertex 0 2 = 2 ∧ σSimplex2.vertex 1 1 = 1 ∧ σSimplex2.vertex 2 0 = 1 ∧
+    |((σSimplex2.vertex 0 2 : ℤ) - (σSimplex2.vertex 2 2 : ℤ))| ≤ 1 := by
+  refine ⟨by decide, by decide, by decide, by decide, ?_⟩
+  exact σSimplex2.vertex_diff_le_one 0 2 2
+
+example :
+    Odd ((Simplex.allKuhnSimplices 0 2).filter (Simplex.KuhnSimplex.IsRainbow cSimplex0)).card ∧
+    Odd ((Simplex.allKuhnSimplices 2 2).filter (Simplex.KuhnSimplex.IsRainbow cSimplex2)).card ∧
+    (∃ σ : Simplex.KuhnSimplex 2 2, σ.IsRainbow cSimplex2) :=
+  ⟨Simplex.odd_card_isRainbow 0 cSimplex0 cSimplex0_isSperner,
+    Simplex.odd_card_isRainbow 2 cSimplex2 cSimplex2_isSperner,
+    Simplex.exists_isRainbow 2 cSimplex2 cSimplex2_isSperner⟩
+
+example :
+    ¬Simplex.IsSpernerColoring 1 2 (fun _ => 0) ∧ ¬Simplex.IsSpernerColoring 2 0 cSimplex2 :=
+  ⟨fun h => absurd (h ![0, 2] (by decide)) (by decide),
+    fun h => absurd (h (fun _ => 0) (by decide)) (by decide)⟩
+
+end SimplexSperner
 
 end CslibFrontierTests.Sperner
