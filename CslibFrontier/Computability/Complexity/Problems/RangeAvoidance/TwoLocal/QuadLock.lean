@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal.Cone
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
@@ -48,11 +49,6 @@ public section
 namespace Cslib.Complexity
 
 open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
-
-/-- In-bounds `List.getD` is independent of the default value. -/
-theorem getD_congr_default {α : Type*} {l : List α} {i : ℕ} (hi : i < l.length) (d₁ d₂ : α) :
-    l.getD i d₁ = l.getD i d₂ := by
-  rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hi]
 
 /-! ### Exact 2-variable `𝔽₂` ANF representation and extraction -/
 
@@ -93,7 +89,7 @@ enc_structure encQuadEq : QuadEq where
   else q1
 
 /-- `QuadEq.substVar` preserves encoded length. -/
-theorem QuadEq.length_enc_substVar (idx : ℕ) (val : Bool) (q : QuadEq) :
+private theorem QuadEq.length_enc_substVar (idx : ℕ) (val : Bool) (q : QuadEq) :
     (encQuadEq (q.substVar idx val)).length = (encQuadEq q).length := by
   unfold QuadEq.substVar
   cases hu : (q.u == idx) <;> cases hv : (q.v == idx) <;>
@@ -592,7 +588,7 @@ private theorem lockInv_step {n m : ℕ} {orig : List QuadEq} {st : LockState}
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hj_pred
     obtain ⟨hj_unfixed, hqd⟩ := hj_pred
     have hj_unfixed' : st.isTarget.getD j false = false :=
-      (getD_congr_default (hinv.len_isTarget.symm ▸ hj_m) false true).trans hj_unfixed
+      (List.getD_congr_default (hinv.len_isTarget.symm ▸ hj_m) false true).trans hj_unfixed
     set q := st.eqs.getD j ⟨0, 0, false, false, false, false⟩
     obtain ⟨hu_lt, hv_lt, huv, hu_unfixed, hv_unfixed⟩ := (hinv.clean j hj_m).2.2 hqd
     have hlen_f := hinv.len_isFixed
@@ -675,7 +671,7 @@ theorem lockLoop_no_quad {n m : ℕ} {orig : List QuadEq} {st₀ : LockState}
         rw [← hget]
         exact List.getElem_mem _
       · have htarget' : (lockStep^[n] st₀).isTarget.getD j true = false :=
-          (getD_congr_default (hinv_n.len_isTarget.symm ▸ hj) true false).trans htarget
+          (List.getD_congr_default (hinv_n.len_isTarget.symm ▸ hj) true false).trans htarget
         rw [List.getD_eq_getElem _ _ hj_eqs] at hd
         dsimp only
         rw [htarget', hd]

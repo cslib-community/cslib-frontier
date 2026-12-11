@@ -532,16 +532,6 @@ private theorem zmod2_eq_one_of_ne_zero {a : ZMod 2} (h : a ≠ 0) : a = 1 := by
   | 0 => exact absurd rfl h
   | 1 => rfl
 
-private theorem exists_ne_zero_ker_of_finrank_lt {K V W : Type*} [Field K]
-    [AddCommGroup V] [Module K V] [AddCommGroup W] [Module K W]
-    [FiniteDimensional K W]
-    (f : V →ₗ[K] W) (hlt : Module.finrank K W < Module.finrank K V) :
-    ∃ v : V, f v = 0 ∧ v ≠ 0 := by
-  have hne : LinearMap.ker f ≠ ⊥ := fun hbot =>
-    not_lt_of_ge (LinearMap.finrank_le_finrank_of_injective (LinearMap.ker_eq_bot.mp hbot)) hlt
-  obtain ⟨v, hv_ker, hv_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne
-  exact ⟨v, hv_ker, hv_ne⟩
-
 /-- Helper: relate `bitVal (ZMod 2) (parityOn A x)` to the `ZMod 2` sum of `bitVal (ZMod 2) (x i)`.
 -/
 private theorem bitVal_parityOn_zmod2 {n : ℕ} (A : Finset (Fin n)) (x : BitString n) :
@@ -576,7 +566,8 @@ private theorem exists_parity_zero_of_lowDegree {n m k : ℕ} (G : BitString n �
     rw [finrank_lowDegree, card_filter_card_le_eq_monomialCount, Module.finrank_pi,
       Fintype.card_coe]
     exact hH
-  obtain ⟨lam, hlam_ker, hlam_ne⟩ := exists_ne_zero_ker_of_finrank_lt T hlt_rank
+  obtain ⟨lam, hlam_ker, hlam_ne⟩ :=
+    Submodule.exists_mem_ne_zero_of_ne_bot (T.ker_ne_bot_of_finrank_lt hlt_rank)
   let J : Finset (Fin m) := H.filter fun j => ∃ hj : j ∈ H, lam ⟨j, hj⟩ = 1
   have hJne : J.Nonempty := by
     obtain ⟨⟨j, hj⟩, hjne⟩ := Function.ne_iff.mp hlam_ne
@@ -594,7 +585,8 @@ private theorem exists_parity_zero_of_lowDegree {n m k : ℕ} (G : BitString n �
       | 1 =>
         rw [ite_eq_left ⟨hj, hval⟩, one_mul]
     rw [hsum_J]
-    have hval := congrArg (fun v : lowDegree (ZMod 2) (Fin n) k => v.val x) hlam_ker
+    have hval := congrArg (fun v : lowDegree (ZMod 2) (Fin n) k => v.val x)
+      (LinearMap.mem_ker.mp hlam_ker)
     simpa [T, Submodule.coe_sum, Finset.sum_apply, smul_eq_mul] using hval
   cases hp : parityOn J (G x)
   · rfl
@@ -840,11 +832,8 @@ private theorem exists_minSupport_sol_le {m B : ℕ} (L : Fin B → (Fin m → Z
       map_smul' := fun a c => by
         funext b
         simp [mul_left_comm, Finset.mul_sum] }
-  have hlt_R : Module.finrank (ZMod 2) (Fin B → ZMod 2) <
-      Module.finrank (ZMod 2) (P → ZMod 2) := by
-    rw [Module.finrank_pi, Module.finrank_pi, Fintype.card_fin, Fintype.card_coe, hyZ_card]
-    exact hgt
-  obtain ⟨c, hc_ker, hc_ne⟩ := exists_ne_zero_ker_of_finrank_lt R hlt_R
+  obtain ⟨c, hc_ne, hc_ker⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt R (by
+    simpa only [Fintype.card_fin, Fintype.card_coe, P, hyZ_card] using hgt)
   let cExt : Fin m → ZMod 2 := fun j => if hj : j ∈ P then c ⟨j, hj⟩ else 0
   have hPhi_cExt : ∀ b : Fin B, ∑ j : Fin m, L b j * cExt j = 0 := fun b => by
     have h1 : ∑ j : Fin m, L b j * cExt j = ∑ j ∈ P, L b j * cExt j := by

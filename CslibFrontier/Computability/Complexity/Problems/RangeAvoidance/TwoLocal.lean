@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal.G
 import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal.QuadLock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -262,13 +263,13 @@ private theorem solveTwoLocal_yRem_eq_affine (a : RangeAvoidanceInstance) (h2 : 
   rw [List.mem_range] at hj_m
   simp only [Bool.not_eq_true'] at hj_unfixed
   have hj_unfixed' : st.isTarget.getD j false = false :=
-    (getD_congr_default (hinv.len_isTarget.symm ▸ hj_m) false true).trans hj_unfixed
+    (List.getD_congr_default (hinv.len_isTarget.symm ▸ hj_m) false true).trans hj_unfixed
   have hqd := hno_quad j hj_m hj_unfixed'
   obtain ⟨hca, hcb, -⟩ := hinv.clean j hj_m
   have hmem_var (w : ℕ) (hw : w < a.val.inputLen) (hf : st.isFixed.getD w false = false) :
       w ∈ unfixedVars := by
     refine List.mem_filter.mpr ⟨List.mem_range.mpr hw, ?_⟩
-    rw [getD_congr_default (hinv.len_isFixed.symm ▸ hw) true false, hf]
+    rw [List.getD_congr_default (hinv.len_isFixed.symm ▸ hw) true false, hf]
     rfl
   have haff := affine_row_dot_eq hqd hnd_vars
     (fun ha => hmem_var _ (hca ha).1 (hca ha).2)
@@ -314,7 +315,7 @@ private theorem solveTwoLocal_yRem_getD (d : RangeAvoidanceData)
   rw [List.mem_range] at hj_m
   simp only [Bool.not_eq_true'] at hj_unfixed
   have hj_unfixed' : st.isTarget.getD j false = false :=
-    (getD_congr_default (hlen_t.symm ▸ hj_m) false true).trans hj_unfixed
+    (List.getD_congr_default (hlen_t.symm ▸ hj_m) false true).trans hj_unfixed
   have hyj : (unfixedOuts.map fun k => (solveTwoLocal d).getD k false).getD r false =
       (solveTwoLocal d).getD j false := by
     have hr_map : r < (unfixedOuts.map fun k => (solveTwoLocal d).getD k false).length := by

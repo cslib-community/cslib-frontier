@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -193,8 +193,6 @@ private theorem length_encList_encAugRow_map_le {α : Type*} (f g : α → AugRo
 /-- `augStep` does not increase the encoded length of the row list (`growth = 0`). -/
 theorem length_encList_encAugRow_step_le (R : List AugRow) :
     (encList encAugRow (augStep R)).length ≤ (encList encAugRow R).length := by
-  have hfst_zip : R.zipIdx.map Prod.fst = R :=
-    List.ext_getElem (by simp) fun i h1 h2 => by simp
   unfold augStep
   dsimp only
   split_ifs
@@ -208,7 +206,7 @@ theorem length_encList_encAugRow_step_le (R : List AugRow) :
         split_ifs
         · exact ⟨by simp, le_rfl⟩
         · exact length_augClear_le _ _)
-    rwa [hfst_zip] at h
+    rwa [List.zipIdx_map_fst] at h
   · have h := length_encList_encAugRow_map_le
       (fun e => ⟨e.coeffs.tail, e.comb, e.used⟩) id R fun e _ => ⟨by simp, le_rfl⟩
     rwa [List.map_id] at h
@@ -227,15 +225,6 @@ private structure AugInv (n m col : ℕ) (A : List (List Bool)) (R : List AugRow
     ∀ x : List Bool, x.length = n →
       xorDot (R.getD r ⟨[], [], true⟩).comb (A.map fun row => xorDot row x) =
         xorDot (R.getD r ⟨[], [], true⟩).coeffs (x.drop col)
-
-private theorem mem_of_mem_zipIdx {α : Type*} {L : List α} {q : α × ℕ} (hq : q ∈ L.zipIdx) :
-    q.1 ∈ L := by
-  obtain ⟨k, hk, hget⟩ := List.getElem_of_mem hq
-  rw [List.getElem_zipIdx] at hget
-  have hk' : k < L.length := by simpa using hk
-  have hq1_eq : q.1 = L[k]'hk' := by simpa using congrArg Prod.fst hget.symm
-  rw [hq1_eq]
-  exact List.getElem_mem hk'
 
 private theorem list_eq_headD_cons_tail {l : List Bool} (hlen : 0 < l.length) {b : Bool}
     (hhead : l.headD false = b) : l = b :: l.tail := by
@@ -499,7 +488,7 @@ private theorem augInv_step {n m col : ℕ} {A : List (List Bool)} {R : List Aug
       { len_R := by simp [hlenR]
         len_coeffs := fun row hrow => by
           obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hrow
-          have hqc := hinv.len_coeffs q.1 (mem_of_mem_zipIdx hq)
+          have hqc := hinv.len_coeffs q.1 (List.fst_mem_of_mem_zipIdx hq)
           change (stepFn q).coeffs.length = n - (col + 1)
           dsimp only [stepFn]
           split_ifs
@@ -508,7 +497,7 @@ private theorem augInv_step {n m col : ℕ} {A : List (List Bool)} {R : List Aug
             split_ifs <;> simp [hqc, hp_len_c, hsub]
         len_comb := fun row hrow => by
           obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hrow
-          have hqcomb := hinv.len_comb q.1 (mem_of_mem_zipIdx hq)
+          have hqcomb := hinv.len_comb q.1 (List.fst_mem_of_mem_zipIdx hq)
           change (stepFn q).comb.length = m
           dsimp only [stepFn]
           split_ifs
@@ -538,7 +527,7 @@ private theorem augInv_init {n m : ℕ} {A : List (List Bool)}
       len_coeffs := fun row hrow => by
         obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hrow
         rw [Nat.sub_zero]
-        exact hA_width q.1 (mem_of_mem_zipIdx hq)
+        exact hA_width q.1 (List.fst_mem_of_mem_zipIdx hq)
       len_comb := fun row hrow => by
         obtain ⟨q, -, rfl⟩ := List.mem_map.mp hrow
         simp

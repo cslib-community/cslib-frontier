@@ -78,7 +78,7 @@ open scoped BigOperators
 namespace BipartiteHyperedge
 
 /-- Equivalence between bipartite `(k, r)`-hyperedges and pairs of `k`- and `r`-element subsets. -/
-def equivPowersetCard (n₁ n₂ k r : ℕ) :
+private def equivPowersetCard (n₁ n₂ k r : ℕ) :
     BipartiteHyperedge n₁ n₂ k r ≃
       ↥(univ.powersetCard k : Finset (Finset (Fin n₁))) ×
         ↥(univ.powersetCard r : Finset (Finset (Fin n₂))) where
@@ -91,6 +91,7 @@ def equivPowersetCard (n₁ n₂ k r : ℕ) :
   left_inv := fun ⟨_, _, _, _⟩ => rfl
   right_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
 
+@[no_expose]
 instance (n₁ n₂ k r : ℕ) : Fintype (BipartiteHyperedge n₁ n₂ k r) :=
   Fintype.ofEquiv _ (equivPowersetCard n₁ n₂ k r).symm
 

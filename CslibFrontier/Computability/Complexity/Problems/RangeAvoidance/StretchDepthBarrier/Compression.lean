@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -372,57 +373,6 @@ private theorem card_rangeUnionOverLiveSet_le_truncSet {n N m M d q : ℕ}
     rw [H.seedOfTranscript_trace G x d le_rfl]
   exact (card_le_card hsub).trans card_image_le
 
-open scoped Classical in
-/-- Deterministic one-round branching bound on `(truncSet H G₀ P thresh (r + 1) hr).card`. -/
-private theorem card_truncSet_succ_le {n N m M d q : ℕ}
-    (H : StretchOracleCircuit n N m M d q) (G₀ : OracleFn n N) (P : Finset (BitString n))
-    (thresh : Fin d → ℕ) (r : ℕ) (hr : r + 1 ≤ d) :
-    (truncSet H G₀ P thresh (r + 1) hr).card ≤
-      ∑ σ : RoundTranscript m q N r, ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1),
-        if TruncConsistent H G₀ P thresh r (Nat.le_of_succ_le hr) σ ∧
-            (H.freshQueries ⟨r, hr⟩ σ ∩ P).card = k
-        then 2 ^ (k * N) else 0 := by
-  classical
-  have hcard_prod :
-      (truncSet H G₀ P thresh (r + 1) hr).card =
-      ∑ σ : RoundTranscript m q N r,
-        (Finset.univ.filter fun a : AnswerBatch q N =>
-          TruncConsistent H G₀ P thresh (r + 1) hr (σ, a)).card := by
-    rw [truncSet, Finset.card_filter, Fintype.sum_prod_type]
-    exact Finset.sum_congr rfl fun σ _ => (Finset.card_filter _ _).symm
-  rw [hcard_prod]
-  refine Finset.sum_le_sum fun σ _ => ?_
-  by_cases hσ : TruncConsistent H G₀ P thresh r (Nat.le_of_succ_le hr) σ ∧
-      (H.freshQueries ⟨r, hr⟩ σ ∩ P).card ≤ thresh ⟨r, hr⟩
-  · set k := (H.freshQueries ⟨r, hr⟩ σ ∩ P).card
-    have hk_mem : k ∈ Finset.range (thresh ⟨r, hr⟩ + 1) :=
-      Finset.mem_range.mpr (Nat.lt_succ_of_le hσ.2)
-    have hsum_single : (∑ j ∈ Finset.range (thresh ⟨r, hr⟩ + 1),
-        if TruncConsistent H G₀ P thresh r (Nat.le_of_succ_le hr) σ ∧ k = j
-        then 2 ^ (j * N) else 0) = 2 ^ (k * N) := by
-      rw [Finset.sum_eq_single k]
-      · simp [hσ.1]
-      · intro j _ hjk
-        simp [Ne.symm hjk]
-      · intro hnk
-        exact absurd hk_mem hnk
-    rw [hsum_single]
-    have hsub : (Finset.univ.filter fun a : AnswerBatch q N =>
-          TruncConsistent H G₀ P thresh (r + 1) hr (σ, a)) ⊆
-        (Finset.univ.filter fun a : AnswerBatch q N =>
-          ConsistentTranscript H G₀ P (r + 1) hr (σ, a)) :=
-      fun a ha => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp ha).2.2.1⟩
-    exact (card_le_card hsub).trans (card_consistentExtensions_le H G₀ P r hr σ
-      (truncConsistent_imp_consistent H G₀ P thresh r (Nat.le_of_succ_le hr) σ hσ.1))
-  · have hempty : (Finset.univ.filter fun a : AnswerBatch q N =>
-        TruncConsistent H G₀ P thresh (r + 1) hr (σ, a)) = ∅ := by
-      ext a
-      simp only [mem_filter, mem_univ, true_and, notMem_empty, iff_false]
-      rintro ⟨h1, -, h3⟩
-      exact hσ ⟨h1, h3⟩
-    rw [hempty, card_empty]
-    exact Nat.zero_le _
-
 /-! ### Exact Finite-Product Sampling Over `BitString n → Fin D` -/
 
 section ProductSampling
@@ -511,11 +461,6 @@ private theorem card_filter_subset_liveSet_mul {n D : ℕ} [NeZero D]
       exact and_congr h1 h2
     rw [hstep, ih hdisjS]
 
-/-- Elementary `Nat` binomial bound `a.choose k ≤ a ^ k`. -/
-private theorem nat_choose_le_pow (a k : ℕ) : a.choose k ≤ a ^ k := by
-  rw [Nat.choose_eq_descFactorial_div_factorial]
-  exact (Nat.div_le_self _ _).trans (Nat.descFactorial_le_pow a k)
-
 /-- Tail bound for disjoint fresh queries: requiring at least `k` elements of `F₀` (disjoint from
 `A`) to lie in `liveSet ω` reduces the count by at least `D ^ k / F₀.card ^ k`. -/
 private theorem card_filter_inter_liveSet_ge_mul_le {n D : ℕ} [NeZero D]
@@ -556,7 +501,7 @@ private theorem card_filter_inter_liveSet_ge_mul_le {n D : ℕ} [NeZero D]
     _ = F₀.card.choose k * (Finset.univ.filter Φ).card := by
         rw [Finset.sum_const, card_powersetCard, smul_eq_mul]
     _ ≤ F₀.card ^ k * (Finset.univ.filter Φ).card :=
-        Nat.mul_le_mul_right _ (nat_choose_le_pow F₀.card k)
+        Nat.mul_le_mul_right _ (Nat.choose_le_pow F₀.card k)
 
 /-- Exact total count of live-set sizes across `SampleSpace n D`:
 `D * ∑ ω, |liveSet ω| = 2 ^ n * |SampleSpace n D|`. -/
@@ -825,7 +770,20 @@ private theorem sum_truncSet_succ_le {n N m M d q D : ℕ} [NeZero D]
               if TruncConsistent H G₀ (liveSet ω) thresh r (Nat.le_of_succ_le hr) σ ∧
                   (H.freshQueries ⟨r, hr⟩ σ ∩ liveSet ω).card = k
               then 2 ^ (k * N) else 0 :=
-          Finset.sum_le_sum fun ω _ => card_truncSet_succ_le H G₀ (liveSet ω) thresh r hr
+          Finset.sum_le_sum fun ω _ => by
+            rw [truncSet, Finset.card_filter, Fintype.sum_prod_type]
+            simp_rw [← Finset.card_filter]
+            refine Finset.sum_le_sum fun σ _ => ?_
+            by_cases hσ : TruncConsistent H G₀ (liveSet ω) thresh r (Nat.le_of_succ_le hr) σ ∧
+                (H.freshQueries ⟨r, hr⟩ σ ∩ liveSet ω).card ≤ thresh ⟨r, hr⟩
+            · simp only [hσ.1, true_and, Finset.sum_ite_eq,
+                Finset.mem_range.mpr (Nat.lt_succ_of_le hσ.2), ↓reduceIte]
+              refine (card_le_card fun a ha =>
+                mem_filter.mpr ⟨mem_univ _, (mem_filter.mp ha).2.2.1⟩).trans ?_
+              exact card_consistentExtensions_le H G₀ (liveSet ω) r hr σ
+                (truncConsistent_imp_consistent _ _ _ _ _ _ _ hσ.1)
+            · rw [Finset.filter_eq_empty_iff.mpr fun a _ ⟨h1, _, h3⟩ => hσ ⟨h1, h3⟩, card_empty]
+              exact Nat.zero_le _
       _ = ∑ σ : RoundTranscript m q N r, ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1),
             (Finset.univ.filter fun ω : SampleSpace n D =>
               TruncConsistent H G₀ (liveSet ω) thresh r (Nat.le_of_succ_le hr) σ ∧
@@ -968,6 +926,79 @@ theorem lt_of_sixteen_mul_pow_le {n n' q A : ℕ} (hq : 1 ≤ q) (hA : 1 ≤ A)
   have h2pos : 0 < 2 ^ n' := Nat.two_pow_pos n'
   omega
 
+/-- Inductive expectation bound on truncated transcript counts across all rounds `r ≤ d`: for
+`B k = (m + s + 1) * (N / n') ^ k - (s + 1)` and `thresh k = ⌊(B k + s) / n'⌋₊`, the total
+truncated transcript count over `SampleSpace n D` (`D = q * 2 ^ n'`) is at most
+`|SampleSpace n D| * 2 ^ (B r)`. -/
+private theorem sum_truncSet_le_budget {n N m M d q n' s D : ℕ} [NeZero D]
+    (H : StretchOracleCircuit n N m M d q) (G₀ : OracleFn n N)
+    (hq : 1 ≤ q) (hn' : 1 ≤ n') (hn'N : n' < N)
+    (hgap : 2 * n' + 1 ≤ 2 ^ (N - n')) (hD : D = q * 2 ^ n')
+    (r : ℕ) (hr : r ≤ d) :
+    let α : ℝ := (N : ℝ) / (n' : ℝ)
+    let B : ℕ → ℝ := fun k => ((m + s + 1 : ℕ) : ℝ) * α ^ k - ((s + 1 : ℕ) : ℝ)
+    let thresh : Fin d → ℕ := fun k => Nat.floor ((B k.val + (s : ℝ)) / (n' : ℝ))
+    ((∑ ω : SampleSpace n D, (truncSet H G₀ (liveSet ω) thresh r hr).card : ℕ) : ℝ) ≤
+      (Fintype.card (SampleSpace n D) : ℝ) * (2 : ℝ) ^ (B r) := by
+  intro α B thresh
+  have hqpos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
+  have hn'pos : (0 : ℝ) < (n' : ℝ) := Nat.cast_pos.mpr hn'
+  have hα_ge1 : 1 ≤ α := (one_le_div hn'pos).mpr (by exact_mod_cast le_of_lt hn'N)
+  let rg : ℝ := (2 : ℝ) ^ (N - n')
+  have hratio : ((q : ℝ) * (2 : ℝ) ^ N) / (D : ℝ) = rg := by
+    rw [hD, show N = (N - n') + n' from (Nat.sub_add_cancel hn'N.le).symm, pow_add]
+    push_cast
+    dsimp only [rg]
+    field_simp [hqpos.ne', (pow_pos (by norm_num : (0 : ℝ) < 2) n').ne']
+  have hrg_gt1 : 1 < rg := one_lt_pow₀ (by norm_num : (1 : ℝ) < 2) (by omega)
+  have hbernoulli : rg / (rg - 1) ≤ (2 : ℝ) ^ (α - 1) := geo_ratio_le_two_rpow hn' hn'N hgap
+  have hα1 : (N : ℝ) - (n' : ℝ) = (n' : ℝ) * (α - 1) := by
+    dsimp only [α]
+    field_simp [hn'pos.ne']
+  induction r with
+  | zero =>
+    have hcard (ω : SampleSpace n D) :
+        (truncSet H G₀ (liveSet ω) thresh 0 (Nat.zero_le d)).card = 2 ^ m := by
+      rw [show truncSet H G₀ (liveSet ω) thresh 0 (Nat.zero_le d) = Finset.univ from
+        Finset.eq_univ_of_forall fun _ => mem_truncSet.mpr trivial, Finset.card_univ]
+      change Fintype.card (BitString m) = 2 ^ m
+      simp [BitString]
+    have hB0 : B 0 = (m : ℝ) := by
+      simp only [B, pow_zero, mul_one, Nat.cast_add, Nat.cast_one]
+      ring
+    simp [hcard, hB0]
+  | succ r ih =>
+    have hstep := sum_truncSet_succ_le (D := D) H G₀ thresh r hr
+    simp_rw [hratio] at hstep
+    have hgeo : ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1), rg ^ k ≤
+        (rg / (rg - 1)) * rg ^ thresh ⟨r, hr⟩ := by
+      rw [geom_sum_eq hrg_gt1.ne', div_mul_eq_mul_div,
+        div_le_div_iff_of_pos_right (sub_pos.mpr hrg_gt1), pow_succ']
+      linarith
+    have hBs_nonneg : 0 ≤ B r + (s : ℝ) := by
+      simp only [B, Nat.cast_add, Nat.cast_one]
+      nlinarith [one_le_pow₀ hα_ge1 (n := r)]
+    have hpow_thresh : rg ^ thresh ⟨r, hr⟩ ≤ (2 : ℝ) ^ ((B r + (s : ℝ)) * (α - 1)) := by
+      rw [show rg ^ thresh ⟨r, hr⟩ = (2 : ℝ) ^ (((N - n') * thresh ⟨r, hr⟩ : ℕ) : ℝ) by
+        rw [← pow_mul, Real.rpow_natCast]]
+      refine Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) ?_
+      have hfl := Nat.floor_le (div_nonneg hBs_nonneg hn'pos.le)
+      rw [Nat.cast_mul, Nat.cast_sub hn'N.le, hα1]
+      exact (mul_le_mul_of_nonneg_left hfl
+        (mul_nonneg hn'pos.le (sub_nonneg.mpr hα_ge1))).trans_eq (by field_simp [hn'pos.ne'])
+    have hsum_le : ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1), rg ^ k ≤
+        (2 : ℝ) ^ ((B r + (s : ℝ) + 1) * (α - 1)) :=
+      hgeo.trans <| (mul_le_mul hbernoulli hpow_thresh (by positivity) (by positivity)).trans_eq <|
+        by
+          rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
+          ring_nf
+    have hBr_succ : B r + (B r + (s : ℝ) + 1) * (α - 1) = B (r + 1) := by
+      simp only [B, pow_succ, Nat.cast_add, Nat.cast_one]
+      ring
+    refine (hstep.trans (mul_le_mul (ih (Nat.le_of_succ_le hr)) hsum_le
+      (Finset.sum_nonneg fun _ _ => by positivity) (by positivity))).trans_eq ?_
+    rw [mul_assoc, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2), hBr_succ]
+
 /-- **Core Live-Set Range-Union Compression Theorem** ([Korten2026Stretch]):
 For every `d`-round adaptive oracle circuit `H : StretchOracleCircuit n N m M d q` (`q ≥ 1`,
 `n < N`, seed length `m`, output length `M`), every base oracle `G₀ : OracleFn n N`, and every
@@ -987,7 +1018,6 @@ theorem exists_liveSet_rangeUnion_card_le {n N m M d q T n' : ℕ}
   set D : ℕ := q * 2 ^ n'
   have hDpos_nat : 0 < D := Nat.mul_pos hq (Nat.two_pow_pos n')
   have : NeZero D := ⟨Nat.ne_of_gt hDpos_nat⟩
-  have hDpos : (0 : ℝ) < (D : ℝ) := Nat.cast_pos.mpr hDpos_nat
   have hqpos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
   have hn'pos : (0 : ℝ) < (n' : ℝ) := Nat.cast_pos.mpr hn'
   have hn'_lt_n : n' < n := lt_of_sixteen_mul_pow_le hq hT hD_le
@@ -1008,117 +1038,10 @@ theorem exists_liveSet_rangeUnion_card_le {n N m M d q T n' : ℕ}
     omega
   set s : ℕ := stretchOverhead d
   set α : ℝ := (N : ℝ) / (n' : ℝ)
-  have hα_ge1 : 1 ≤ α := by
-    rw [one_le_div hn'pos]
-    exact_mod_cast le_of_lt hn'N
   let B : ℕ → ℝ := fun r => ((m + s + 1 : ℕ) : ℝ) * α ^ r - ((s + 1 : ℕ) : ℝ)
-  have hB0 : B 0 = (m : ℝ) := by
-    simp only [B, pow_zero, mul_one]
-    push_cast
-    ring
-  have hBs_nonneg : ∀ r : ℕ, 0 ≤ B r + (s : ℝ) := by
-    intro r
-    have hpow1 : (1 : ℝ) ≤ α ^ r := one_le_pow₀ hα_ge1
-    have hms : (1 : ℝ) ≤ ((m + s + 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ m + s + 1)
-    dsimp only [B]
-    push_cast
-    nlinarith
   let thresh : Fin d → ℕ := fun r => Nat.floor ((B r.val + (s : ℝ)) / (n' : ℝ))
   set Ω : ℝ := (Fintype.card (SampleSpace n D) : ℝ)
   have hΩpos : 0 < Ω := Nat.cast_pos.mpr Fintype.card_pos
-  have hexp_bound : ∀ (r : ℕ) (hr : r ≤ d),
-      ((∑ ω : SampleSpace n D, (truncSet H G₀ (liveSet ω) thresh r hr).card : ℕ) : ℝ) ≤
-        Ω * (2 : ℝ) ^ (B r) := by
-    intro r
-    induction r with
-    | zero =>
-      intro _
-      rw [hB0, Real.rpow_natCast]
-      have hcard : ∀ ω : SampleSpace n D,
-          (truncSet H G₀ (liveSet ω) thresh 0 (Nat.zero_le d)).card = 2 ^ m := by
-        intro ω
-        have heq : truncSet H G₀ (liveSet ω) thresh 0 (Nat.zero_le d) = Finset.univ := by
-          ext x
-          exact ⟨fun _ => mem_univ _, fun _ => mem_truncSet.mpr trivial⟩
-        rw [heq, Finset.card_univ]
-        change Fintype.card (BitString m) = 2 ^ m
-        simp [BitString]
-      simp_rw [hcard, Finset.sum_const, card_univ, smul_eq_mul]
-      push_cast
-      dsimp only [Ω]
-      ring_nf
-      exact le_rfl
-    | succ r ih =>
-      intro hr
-      have hprev := ih (Nat.le_of_succ_le hr)
-      have hstep := sum_truncSet_succ_le (D := D) H G₀ thresh r hr
-      set rg : ℝ := (2 : ℝ) ^ (N - n')
-      have hratio : ((q : ℝ) * (2 : ℝ) ^ N) / (D : ℝ) = rg := by
-        dsimp only [D, rg]
-        push_cast
-        have hN_eq : N = (N - n') + n' := (Nat.sub_add_cancel (le_of_lt hn'N)).symm
-        conv_lhs => rw [hN_eq, pow_add]
-        field_simp [hqpos.ne', (pow_pos (by norm_num : (0 : ℝ) < 2) n').ne']
-      simp_rw [hratio] at hstep
-      have hrg_gt1 : 1 < rg := by
-        have h1 : 2 ≤ 2 ^ (N - n') :=
-          le_trans (by decide : 2 ≤ 2 ^ 1) (Nat.pow_le_pow_right (by decide) (by omega))
-        have h2 : (2 : ℝ) ≤ rg := by
-          dsimp only [rg]
-          exact_mod_cast h1
-        linarith
-      have hgeo : ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1), rg ^ k ≤
-          (rg / (rg - 1)) * rg ^ thresh ⟨r, hr⟩ := by
-        rw [geom_sum_eq hrg_gt1.ne']
-        have hrg1_pos : 0 < rg - 1 := by linarith
-        rw [div_mul_eq_mul_div, div_le_div_iff_of_pos_right hrg1_pos, pow_succ']
-        linarith
-      have hbernoulli : rg / (rg - 1) ≤ (2 : ℝ) ^ (α - 1) :=
-        geo_ratio_le_two_rpow hn' hn'N hgap
-      have hthresh_le : (thresh ⟨r, hr⟩ : ℝ) ≤ (B r + (s : ℝ)) / (n' : ℝ) :=
-        Nat.floor_le (div_nonneg (hBs_nonneg r) hn'pos.le)
-      have hpow_thresh : rg ^ thresh ⟨r, hr⟩ ≤ (2 : ℝ) ^ ((B r + (s : ℝ)) * (α - 1)) := by
-        have h1 : rg ^ thresh ⟨r, hr⟩ = (2 : ℝ) ^ (((N - n') * thresh ⟨r, hr⟩ : ℕ) : ℝ) := by
-          dsimp only [rg]
-          rw [← pow_mul, Real.rpow_natCast]
-        rw [h1]
-        refine Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) ?_
-        push_cast
-        rw [Nat.cast_sub (le_of_lt hn'N)]
-        have hα1 : (N : ℝ) - (n' : ℝ) = (n' : ℝ) * (α - 1) := by
-          dsimp only [α]
-          field_simp [hn'pos.ne']
-        rw [hα1]
-        have hα1_nonneg : 0 ≤ α - 1 := by linarith
-        calc (n' : ℝ) * (α - 1) * (thresh ⟨r, hr⟩ : ℝ)
-            ≤ (n' : ℝ) * (α - 1) * ((B r + (s : ℝ)) / (n' : ℝ)) :=
-              mul_le_mul_of_nonneg_left hthresh_le (mul_nonneg hn'pos.le hα1_nonneg)
-          _ = (B r + (s : ℝ)) * (α - 1) := by field_simp [hn'pos.ne']
-      have hsum_le : ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1), rg ^ k ≤
-          (2 : ℝ) ^ ((B r + (s : ℝ) + 1) * (α - 1)) := by
-        calc ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1), rg ^ k
-            ≤ (rg / (rg - 1)) * rg ^ thresh ⟨r, hr⟩ := hgeo
-          _ ≤ (2 : ℝ) ^ (α - 1) * (2 : ℝ) ^ ((B r + (s : ℝ)) * (α - 1)) :=
-              mul_le_mul hbernoulli hpow_thresh (by positivity) (by positivity)
-          _ = (2 : ℝ) ^ ((α - 1) + (B r + (s : ℝ)) * (α - 1)) :=
-              (Real.rpow_add (by norm_num : (0 : ℝ) < 2) _ _).symm
-          _ = (2 : ℝ) ^ ((B r + (s : ℝ) + 1) * (α - 1)) := by ring_nf
-      have hBr_succ : B r + (B r + (s : ℝ) + 1) * (α - 1) = B (r + 1) := by
-        dsimp only [B]
-        push_cast
-        rw [pow_succ]
-        ring
-      calc ((∑ ω : SampleSpace n D,
-            (truncSet H G₀ (liveSet ω) thresh (r + 1) hr).card : ℕ) : ℝ)
-          ≤ ((∑ ω : SampleSpace n D,
-            (truncSet H G₀ (liveSet ω) thresh r (Nat.le_of_succ_le hr)).card : ℕ) : ℝ) *
-              ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1), rg ^ k := hstep
-        _ ≤ (Ω * (2 : ℝ) ^ (B r)) * (2 : ℝ) ^ ((B r + (s : ℝ) + 1) * (α - 1)) :=
-            mul_le_mul hprev hsum_le (Finset.sum_nonneg fun _ _ => by positivity) (by positivity)
-        _ = Ω * ((2 : ℝ) ^ (B r) * (2 : ℝ) ^ ((B r + (s : ℝ) + 1) * (α - 1))) := by ring
-        _ = Ω * (2 : ℝ) ^ (B r + (B r + (s : ℝ) + 1) * (α - 1)) := by
-            rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-        _ = Ω * (2 : ℝ) ^ (B (r + 1)) := by rw [hBr_succ]
   -- Bad Event 1: `|liveSet ω| < T`, cardinality ≤ `Ω / 4`.
   let badSize : Finset (SampleSpace n D) :=
     Finset.univ.filter fun ω => (liveSet ω).card < T
@@ -1142,7 +1065,8 @@ theorem exists_liveSet_rangeUnion_card_le {n N m M d q T n' : ℕ}
         ((overflowSet (D := D) H G₀ thresh r).card : ℝ) ≤ Ω * (2 : ℝ) ^ (-(s : ℝ)) := by
       intro r
       have ho := card_overflowSet_le (D := D) H G₀ thresh r
-      have he := hexp_bound r.val (Nat.le_of_lt r.isLt)
+      have he := sum_truncSet_le_budget (s := s) H G₀ hq hn' hn'N hgap rfl r.val
+        (Nat.le_of_lt r.isLt)
       have hqD : ((q : ℝ) / (D : ℝ)) ^ (thresh r + 1) =
           (2 : ℝ) ^ (-((n' * (thresh r + 1) : ℕ) : ℝ)) := by
         dsimp only [D]
@@ -1208,7 +1132,7 @@ theorem exists_liveSet_rangeUnion_card_le {n N m M d q T n' : ℕ}
           ((∑ ω : SampleSpace n D,
             (truncSet H G₀ (liveSet ω) thresh d le_rfl).card : ℕ) : ℝ) := by
         norm_cast
-      exact h1.trans (hcast ▸ hexp_bound d le_rfl)
+      exact h1.trans (hcast ▸ sum_truncSet_le_budget (s := s) H G₀ hq hn' hn'N hgap rfl d le_rfl)
     nlinarith
   -- Union bound: `|badSize ∪ badOver ∪ badCard| < Ω`, so a good sample `ω` exists.
   have hunion_lt : ((badSize ∪ badOver ∪ badCard).card : ℝ) < Ω := by

@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -165,15 +165,6 @@ private theorem nodup_unionCap {cap : ℕ} {a b : List ℕ} (ha : a.Nodup) :
   | nil => exact ha
   | cons x xs ih => exact ih (nodup_insertCap ha)
 
-private theorem length_le_of_nodup_subset {a b : List ℕ} (ha : a.Nodup)
-    (hsub : ∀ z ∈ a, z ∈ b) : a.length ≤ b.length := by
-  have h1 : a.toFinset.card = a.length := List.toFinset_card_of_nodup ha
-  have h2 : b.toFinset.card ≤ b.length := List.toFinset_card_le b
-  have h3 : a.toFinset ⊆ b.toFinset := fun z hz =>
-    List.mem_toFinset.mpr (hsub z (List.mem_toFinset.mp hz))
-  have h4 := Finset.card_le_card h3
-  omega
-
 private theorem foldl_unionCap_props {t n : ℕ} (tbl : List (List ℕ)) (ws : List ℕ) (acc : List ℕ)
     (hacc_nodup : acc.Nodup) (hacc_len : acc.length ≤ t + 1)
     (hacc_lt : ∀ i ∈ acc, i < n)
@@ -335,7 +326,7 @@ private theorem evalOutput_eq_of_coneInputsCap {t n : ℕ} {gates : List (Boolea
         rw [List.getD_eq_getElem _ _ (by omega)]
         exact (hprops_tbl _ (List.getElem_mem (by omega))).1
       have hlen_u : (tbl.getD g.2[a.val] []).length ≤ t :=
-        (length_le_of_nodup_subset hnodup_u hsub).trans hlen
+        (hnodup_u.length_le_of_subset hsub).trans hlen
       rw [List.getElem?_eq_getElem ha]
       simp only [Option.elim_some]
       exact ih hcode_prev hlt_u hlen_u fun i hi => hagree i (hsub i hi)

@@ -78,22 +78,6 @@ private lemma sum_sq_mul_quarter_pow_le (N : ℕ) :
       ring)
     (fun j => by positivity) N).trans_eq (by norm_num)
 
-private lemma sum_Icc_eq_sum_range {α : Type*} [AddCommMonoid α] (a b : ℕ) (f : ℕ → α) :
-    ∑ s ∈ Icc a b, f s = ∑ j ∈ range (b + 1 - a), f (j + a) := by
-  refine sum_bij (fun s _ => s - a) ?_ ?_ ?_ ?_
-  · intro s hs
-    have := mem_Icc.mp hs
-    exact mem_range.mpr (by omega)
-  · intro s₁ hs₁ s₂ hs₂ h
-    have h1 := (mem_Icc.mp hs₁).1
-    have h2 := (mem_Icc.mp hs₂).1
-    omega
-  · intro j hj
-    have hj' := mem_range.mp hj
-    exact ⟨j + a, mem_Icc.mpr ⟨by omega, by omega⟩, by omega⟩
-  · intro s hs
-    rw [Nat.sub_add_cancel (mem_Icc.mp hs).1]
-
 private lemma card_div_le_sum_of_subset_biUnion {α ι : Type*} [DecidableEq α]
     {A : Finset α} {I : Finset ι} {B : ι → Finset α} (hsub : A ⊆ I.biUnion B)
     {N : ℝ} (hN : 0 ≤ N) :
@@ -397,10 +381,10 @@ private lemma union_bound_range2_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
         rw [← mul_sum]
     _ = ((k : ℝ) * r / 2) * (n : ℝ) ^ (-2 * ε) *
           ∑ j ∈ range (min s₀ t + 1 - 3), (((j : ℝ) + 3) ^ 2 * (1 / 2 : ℝ) ^ j) := by
-        rw [sum_Icc_eq_sum_range]
+        rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range]
         congr 1
         refine sum_congr rfl fun j _ => ?_
-        simp
+        simp [add_comm]
     _ ≤ ((k : ℝ) * r / 2) * (n : ℝ) ^ (-2 * ε) * 36 :=
         mul_le_mul_of_nonneg_left (sum_add_three_sq_mul_half_pow_le _) (by positivity)
     _ = 18 * k * r * (n : ℝ) ^ (-2 * ε) := by ring
@@ -480,17 +464,18 @@ private lemma union_bound_range3_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
   let M := t - s₀
   have hs1 : ∑ s ∈ Icc (s₀ + 1) t, (1 / 4 : ℝ) ^ (s - s₀) =
       ∑ j ∈ range M, (1 / 4 : ℝ) ^ (j + 1) := by
-    rw [sum_Icc_eq_sum_range, show t + 1 - (s₀ + 1) = M from Nat.succ_sub_succ t s₀]
+    rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range,
+      show t + 1 - (s₀ + 1) = M from Nat.succ_sub_succ t s₀]
     refine sum_congr rfl fun j _ => ?_
-    rw [show j + (s₀ + 1) - s₀ = j + 1 by omega]
+    rw [show s₀ + 1 + j - s₀ = j + 1 by omega]
   have hs2 : ∑ s ∈ Icc (s₀ + 1) t, ((s - s₀ : ℕ) : ℝ) ^ 2 * (1 / 4 : ℝ) ^ (s - s₀) =
       ∑ j ∈ range (M + 1), ((j : ℝ) ^ 2 * (1 / 4 : ℝ) ^ j) := by
-    rw [sum_Icc_eq_sum_range, show t + 1 - (s₀ + 1) = M from Nat.succ_sub_succ t s₀,
-      sum_range_succ']
+    rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range,
+      show t + 1 - (s₀ + 1) = M from Nat.succ_sub_succ t s₀, sum_range_succ']
     simp only [Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_mul,
       add_zero]
     refine sum_congr rfl fun j _ => ?_
-    rw [show j + (s₀ + 1) - s₀ = j + 1 by omega]
+    rw [show s₀ + 1 + j - s₀ = j + 1 by omega]
   calc ∑ s ∈ Icc (s₀ + 1) t, singleBadProb n₁ n₂ k r m s
       ≤ ∑ s ∈ Icc (s₀ + 1) t, ((k : ℝ) * r / 2) * (4 : ℝ) ^ (-(s₀ : ℝ)) *
           ((2 * (s₀ : ℝ) ^ 2) * (1 / 4 : ℝ) ^ (s - s₀) +
@@ -693,36 +678,26 @@ theorem exists_goldreich_n0 {k r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) {ε : ℝ}
     filter_upwards [htend_log.eventually_ge_atTop 1] with n hklog
     have hceil := Nat.ceil_lt_add_one (by linarith : 0 ≤ (k : ℝ) * Real.log n)
     linarith
-  have hlog_pow_tend (p : ℝ) (hp : 0 ≤ p) :
-      Tendsto (fun n : ℕ => (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε))
-        atTop (𝓝 0) := by
+  have hev_log_pow (C p c : ℝ) (hp : 0 ≤ p) (hc : 0 < c) :
+      ∀ᶠ n : ℕ in atTop,
+        C * (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε) ≤ c := by
     have hbase : Tendsto (fun n : ℕ =>
         (2 * (k : ℝ)) ^ p * (Real.log (n : ℝ) ^ p / (n : ℝ) ^ ε)) atTop (𝓝 0) := by
       have hl := (isLittleO_log_rpow_rpow_atTop p hε_pos).tendsto_div_nhds_zero.comp
         tendsto_natCast_atTop_atTop
       simpa only [Function.comp_def, mul_zero] using hl.const_mul ((2 * (k : ℝ)) ^ p)
-    refine squeeze_zero' (Eventually.of_forall fun n => by positivity) ?_ hbase
-    filter_upwards [eventually_ge_atTop 2, hev_ceil_le] with n hn2 hs0_le
-    have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-    calc (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε)
-        ≤ (2 * (k : ℝ) * Real.log n) ^ p * (n : ℝ) ^ (-ε) := by gcongr
-      _ = (2 * (k : ℝ)) ^ p * (Real.log (n : ℝ) ^ p / (n : ℝ) ^ ε) := by
-          rw [Real.mul_rpow (by positivity) (by positivity), Real.rpow_neg hn0.le, div_eq_mul_inv]
-          ring
-  have hev_half : ∀ᶠ n : ℕ in atTop,
-      goldreichK k r * (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ (((k : ℝ) - 1) / 2) *
-        (n : ℝ) ^ (-ε) ≤ 1 / 2 := by
-    have htend := (hlog_pow_tend (((k : ℝ) - 1) / 2) hk1_nn).const_mul (goldreichK k r)
-    rw [mul_zero] at htend
-    filter_upwards [htend.eventually_le_const (show (0 : ℝ) < 1 / 2 by norm_num)] with n hn
-    simpa only [mul_assoc] using hn
-  have hev_cubed : ∀ᶠ n : ℕ in atTop,
-      goldreichK k r ^ 3 * (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ (3 * (((k : ℝ) - 1) / 2)) *
-        (n : ℝ) ^ (-ε) ≤ 1 := by
-    have htend :=
-      (hlog_pow_tend (3 * (((k : ℝ) - 1) / 2)) (by positivity)).const_mul (goldreichK k r ^ 3)
-    rw [mul_zero] at htend
-    filter_upwards [htend.eventually_le_const zero_lt_one] with n hn
+    have htend : Tendsto (fun n : ℕ =>
+        C * ((Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε))) atTop (𝓝 0) := by
+      rw [← mul_zero C]
+      refine (squeeze_zero' (Eventually.of_forall fun n => by positivity) ?_ hbase).const_mul C
+      filter_upwards [eventually_ge_atTop 2, hev_ceil_le] with n hn2 hs0_le
+      have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+      calc (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε)
+          ≤ (2 * (k : ℝ) * Real.log n) ^ p * (n : ℝ) ^ (-ε) := by gcongr
+        _ = (2 * (k : ℝ)) ^ p * (Real.log (n : ℝ) ^ p / (n : ℝ) ^ ε) := by
+            rw [Real.mul_rpow (by positivity) (by positivity), Real.rpow_neg hn0.le, div_eq_mul_inv]
+            ring
+    filter_upwards [htend.eventually_le_const hc] with n hn
     simpa only [mul_assoc] using hn
   have hev_tail : ∀ᶠ n : ℕ in atTop,
       (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ 2 *
@@ -754,9 +729,12 @@ theorem exists_goldreich_n0 {k r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) {ε : ℝ}
       calc _ ≤ (2 * (k : ℝ) * Real.log n) ^ 2 * ((n : ℝ) ^ (-2 * ε) / (n : ℝ) ^ δ) := by gcongr
         _ = _ := by ring
     exact hprod_le.trans (mul_le_of_le_one_left (by positivity) hle)
-  have hall := (eventually_ge_atTop (2 * max k r + 1)).and
-    (hev_t.and (hev_n1.and (hev_n2.and (hev_s0.and (hev_half.and (hev_cubed.and hev_tail))))))
-  obtain ⟨n₀, hn₀⟩ := eventually_atTop.mp hall
+  obtain ⟨n₀, hn₀⟩ := eventually_atTop.mp <| show ∀ᶠ n : ℕ in atTop, _ by
+    filter_upwards [eventually_ge_atTop (2 * max k r + 1), hev_t, hev_n1, hev_n2, hev_s0,
+      hev_log_pow (goldreichK k r) (((k : ℝ) - 1) / 2) (1 / 2) hk1_nn (by norm_num),
+      hev_log_pow (goldreichK k r ^ 3) (3 * (((k : ℝ) - 1) / 2)) 1 (by positivity) zero_lt_one,
+      hev_tail] with n h0 h1 h2 h3 h4 h5 h6 h7
+    exact (⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
   exact ⟨n₀, (hn₀ n₀ le_rfl).1, fun n hn => (hn₀ n hn).2⟩
 
 end AsymptoticN0
