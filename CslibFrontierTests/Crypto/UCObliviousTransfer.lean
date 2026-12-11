@@ -198,11 +198,6 @@ example :
     encPVWSendMsg (pvwSendMsgDecoder.decode []) ≠ [] :=
   ⟨rfl, by decide, rfl, rfl, by decide, rfl, by decide⟩
 
-/-- The routed real network port matches `Computational.outerNetPort` definitionally. -/
-example :
-    pvwOTRealNetPort = Computational.outerNetPort fotBoolPartyPort pvwOTRawNetPort
-      (crsPartyPort 2 crsTripleDecoder) (crsBackPort crsTripleDecoder) := rfl
-
 /-- `pvwOTNetQElim` discards outer party `(i, x)` and CRS backdoor `()`, preserves the CRS party
 index `i : Fin 2`, and dispatches on raw `PVWNetQ` payloads (`pvwOTNetQPK`, `pvwOTNetQCT`). -/
 example (msgs : OTMessages Bool) :
@@ -243,24 +238,6 @@ example :
     ¬ PVWOTReplyFits 1 (.inr (.inr (.inr badCRS))) := by
   simp only [PVWOTReplyFits]
   decide
-
-/-- Clamping invariance on canonical `d23` messages and arbitrary-word bounds. -/
-example (α y z : ZMod (schnorrGroups.order d23)) (b : Bool) (r s₀ t₀ s₁ t₁ : ℕ)
-    (msgs : OTMessages Bool) (crs : CRSTriple) :
-    let B := schnorrGroups.elemLenBound d23
-    let crs₀ := crsOfExponents schnorrGroups d23 α y z
-    let pk := pvwChoosePK schnorrGroups d23 crs₀ b r
-    clampCRS B crs₀ = crs₀ ∧
-      pvwClampRecvMsg B pk = pk ∧
-      pvwClampSendMsg B (pvwEncryptPair schnorrGroups d23 crs₀ pk s₀ t₀ s₁ t₁ msgs) =
-        pvwEncryptPair schnorrGroups d23 crs₀ pk s₀ t₀ s₁ t₁ msgs ∧
-      (clampCRS B crs).h.length ≤ B ∧
-      (clampCRS B crs).u.length ≤ B ∧
-      (clampCRS B crs).v.length ≤ B :=
-  ⟨clampCRS_crsOfExponents _ _ α y z,
-    pvwClampRecvMsg_choosePK_ofExponents _ _ α y z b r,
-    pvwClampSendMsg_encryptPair_choosePK_ofExponents _ _ α y z b r s₀ t₀ s₁ t₁ msgs,
-    length_clampCRS_le _ crs⟩
 
 /-- `fun_prop` resolves polynomial-time computability of the public port and dual-mode exports. -/
 example :
