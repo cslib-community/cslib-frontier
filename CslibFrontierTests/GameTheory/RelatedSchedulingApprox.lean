@@ -311,8 +311,10 @@ theorem descOrderEquiv_unsorted_and_ties :
     rw [descOrderEquiv_zero_eq_iff]
     refine ⟨fun x => ?_, fun x hx => ?_⟩
     · rcases fin3_cases_eq x with rfl | rfl | rfl <;> norm_num [t]
-    · rcases fin3_cases_eq x with rfl | rfl | rfl <;>
-        first | exact absurd hx (by norm_num [t]) | decide
+    · rcases fin3_cases_eq x with rfl | rfl | rfl
+      · exact absurd hx (by norm_num [t])
+      · decide
+      · decide
   have hc0 : finCongr (Fintype.card_fin 3) 0 = 0 := Fin.ext (by simp)
   have hc1 : finCongr (Fintype.card_fin 3) 1 = 1 := Fin.ext (by simp)
   have hc2 : finCongr (Fintype.card_fin 3) 2 = 2 := Fin.ext (by simp)
