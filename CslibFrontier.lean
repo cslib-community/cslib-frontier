@@ -5345,6 +5345,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Privat
 public import CslibFrontier.Foundations.Relation.Acyclic
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 public import CslibFrontier.Algorithms.LinearAlgebra.SmallGainCertificate
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.PrattB2ToDeMorganCompiler
 public import CslibFrontier.Foundations.Algebra.Polynomial.LagrangeInversion
 public import CslibFrontier.Logics.Propositional.CNF.Planar.DirectedWire
 public import CslibFrontier.Foundations.Data.Int.Order
@@ -5918,6 +5919,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.FoldedWr
 public import CslibFrontier.Computability.Complexity.Classes.ParityP.Closure
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.InteractionResources
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Core
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
@@ -7040,6 +7042,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Permutat
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
 public import CslibFrontier.Foundations.Data.Int.Residue
 public import CslibFrontier.Algorithms.ExactTriangle.FailureAccounting
+public import CslibFrontier.Computability.Circuit.SpanProgram.BabaiGalKarchmerWigderson
 public import CslibFrontier.Crypto.Protocols.VOLE.Native
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.FamilyCode
 public import CslibFrontier.GameTheory.Congestion.Polynomial
