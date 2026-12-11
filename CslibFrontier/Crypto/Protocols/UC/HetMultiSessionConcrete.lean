@@ -8,41 +8,39 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
-public import CslibFrontier.Crypto.Protocols.UC.HetMultiSession
+public import CslibFrontier.Crypto.Protocols.UC.MultiSession
+public import CslibFrontier.Languages.Probabilistic.Rational
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
+import CslibFrontier.Probability.PMF.Bool
 
 /-!
-# Concrete Security and Sharpness Bounds for Heterogeneous Multi-Session UC
+# Concrete Call Budgets and Heterogeneous OR-Hybrid Sharpness for Multi-Session UC
 
 This module is **original library infrastructure** complementing
-`CslibFrontier.Crypto.Protocols.UC.HetMultiSession` and
-`CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete`:
+`CslibFrontier.Crypto.Protocols.UC.HetMultiSession`:
 
 1. **Pointwise natural call-budget bounds**: pointwise-at-`(κ, C)` `Machine.IsBounded` budgets
    for `hetSessionRouter` (`∑ j, bσ j`, strictly tighter than uniform `m * sup` for non-uniform
-   sessions) and `composeHetFamily` (`ucAbsorbBound (∑ j, bσ j) bρ`) in terms of explicit `bρ`
-   and `bσ : Fin m → ℕ`.
-2. **Heterogeneous multi-session UC composition** for `UC.EmulatesDummyWithin` and
-   `UC.EmulatesWithin` supporting distinct per-session subroutine budgets `pπ j`, `pφ j`,
-   per-session simulator schedules (`pD j` / `g j`), and distinct per-session error surfaces
-   `ε : Fin m → …` summing to `∑ j : Fin m, ε j …` (passing summed per-session budgets into
-   `HetMultiSession`'s `Polynomial.C m * (∑ j, pD j) + 1` parallel-simulator composition).
-3. **Heterogeneous multi-session sharpness witnesses** (`hetSharpIdeal`, `hetSharpReal`,
-   `hetSharpOuter`, `hetSharpSelectOuter`, `hetSharpEnv`): explicit concrete families with distinct
-   per-session party/backdoor interfaces (`Fin (j + 1)`, `Fin (j + 2)`) and distinct per-session
-   realization errors `(w j : ℝ≥0) / D` achieving exact multi-session advantage
-   `1 - ∏ j, (1 - (w j : ℝ≥0) / D)` in the independent-session OR regime (with Bonferroni bounds and
-   single-session exactness `∑ j, (w j : ℝ≥0) / D`) and literal `∑ j, (w j : ℝ≥0) / (m * D)` in the
-   uniform session-selector regime, valid against **every** simulator `S` (allowing callers to
-   refute tighter concrete bounds for `EmulatesDummyWithin`, `EmulatesWithin`, and
-   `Game.IndistinguishableWithin`).
+   sessions, via `SSP.isBounded_parFinDep_sum`) and `composeHetFamily`
+   (`ucAbsorbBound (∑ j, bσ j) bρ`) in terms of explicit `bρ` and `bσ : Fin m → ℕ`.
+2. **Unified OR-hybrid sharpness family (`coinOutputProto`, `falseInitProto`, `orMultiHybrid`,
+   `orMultiEnv`)**: a single `1`-party Boolean OR-hybrid witness shared with
+   `CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete`. Each session samples an arbitrary
+   coin `coin j : ProbComp Bool` (in particular rational coins `ProbComp.bernoulliRat (w j / N)`
+   with no ignored proof arguments), satisfies `EmulatesDummyWithin` against `falseInitProto`
+   with error `(coin j).eval true`, composes under `EmulatesDummyWithin.composeFamily` to upper
+   bound `∑ j, (coin j).eval true`, attains exact multi-session advantage
+   `1 - ∏ j, (1 - (coin j).eval true)` against **every** simulator `S`, satisfies Bonferroni
+   bracketing via `MvPolynomial.one_sub_sum_le_prod_one_sub` and
+   `MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`, and refutes every sub-unit factor
+   `c < 1` on the composed sum bound for arbitrary nonnegative rational weight profiles `w`.
 
 ## Model and scope
 
-* **Statistical, call-bounded, fixed-`m`, static-corruption port model (#6043, #11047).** All
-  results inherit `HetMultiSession`'s static-corruption, pull-only, fixed-`n`-party,
+* **Statistical, call-bounded, fixed-`m`, static-corruption port model (#6043, #11047, #4088).**
+  All results inherit `HetMultiSession`'s static-corruption, pull-only, fixed-`n`-party,
   fixed-`m`-session execution semantics with unbounded local computation and message lengths; PPT
   ITMs and dynamic session spawning remain open (#5293, #6043, #11047).
 * **Call counting.** Both `OracleComp.IsQueryBounded` (`ucWithinCalls`) and `Machine.IsBounded`
@@ -50,32 +48,29 @@ This module is **original library infrastructure** complementing
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.bernoulliFail`,
-  `Cslib.Crypto.Protocols.UC.hetSharpIdeal`, `Cslib.Crypto.Protocols.UC.hetSharpReal`,
-  `Cslib.Crypto.Protocols.UC.queryAnySharp`, `Cslib.Crypto.Protocols.UC.hetSharpOuter`,
-  `Cslib.Crypto.Protocols.UC.hetSharpSelectOuter`, `Cslib.Crypto.Protocols.UC.hetSharpEnv`:
-  heterogeneous sharpness witness components.
+* `Cslib.Crypto.Protocols.UC.coinOutputProto`, `Cslib.Crypto.Protocols.UC.falseInitProto`,
+  `Cslib.Crypto.Protocols.UC.orMultiHybrid`, `Cslib.Crypto.Protocols.UC.orMultiEnv`: concrete
+  OR-hybrid protocols and `1`-query environment shared across heterogeneous and homogeneous
+  sharpness results.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.hetSessionRouter_isBounded`,
   `Cslib.Crypto.Protocols.UC.composeHetFamily_isBounded`: pointwise concrete call-budget bounds.
-* `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.composeHetFamily_het`,
-  `Cslib.Crypto.Protocols.UC.EmulatesWithin.composeHetFamily_het`: heterogeneous multi-session
-  composition with distinct per-session error surfaces.
-* `Cslib.Crypto.Protocols.UC.hetSharpIdeal_isBounded`,
-  `Cslib.Crypto.Protocols.UC.hetSharpReal_isBounded`,
-  `Cslib.Crypto.Protocols.UC.hetSharpOuter_isBounded`,
-  `Cslib.Crypto.Protocols.UC.hetSharpSelectOuter_isBounded`,
-  `Cslib.Crypto.Protocols.UC.hetSharpEnv_withinCalls`,
-  `Cslib.Crypto.Protocols.UC.hetSharpEnv_polyBounded`: concrete call-budget bounds for the
-  sharpness witnesses.
-* `Cslib.Crypto.Protocols.UC.hetSharp_emulatesDummyWithin`,
-  `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_hetSharp_eq`,
-  `Cslib.Crypto.Protocols.UC.bonferroni_le_advantage_hetSharp`,
-  `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_hetSharp_single_eq`,
-  `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_hetSharpSelect_eq`: heterogeneous
-  multi-session sharpness bounds against all simulators.
+* `Cslib.Crypto.Protocols.UC.coinOutputProto_isBounded`,
+  `Cslib.Crypto.Protocols.UC.falseInitProto_isBounded`,
+  `Cslib.Crypto.Protocols.UC.orMultiHybrid_isBounded`,
+  `Cslib.Crypto.Protocols.UC.orMultiEnv_withinCalls`: concrete call-budget bounds for the
+  OR-hybrid witnesses.
+* `Cslib.Crypto.Protocols.UC.coinOutputProto_dummy_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.UC.coinOutputProto_emulatesDummyWithin`,
+  `Cslib.Crypto.Protocols.UC.composeFamily_coinOutput_emulatesDummyWithin`: single-session tight
+  `coinOutputProto` error and its composed `EmulatesDummyWithin` upper bound.
+* `Cslib.Crypto.Protocols.UC.advantage_composeFamily_coinOutput_eq`,
+  `Cslib.Crypto.Protocols.UC.bonferroni_le_advantage_coinOutput`,
+  `Cslib.Crypto.Protocols.UC.not_composeFamily_sum_factor_lt`: exact heterogeneous OR-hybrid
+  advantage, Bonferroni bracketing, and refutation of any sub-unit factor `c < 1` on the
+  composed sum bound.
 
 ## References
 
@@ -93,7 +88,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-/-! ### Explicit concrete call-budget helpers and bounds -/
+/-! ### Explicit concrete call-budget bounds -/
 
 /-- Concrete pointwise-at-`κ` call budget for `hetSessionRouter`: independent heterogeneous
 sessions with per-session budgets `bσ j` have total initialization/activation budget
@@ -101,23 +96,8 @@ sessions with per-session budgets `bσ j` have total initialization/activation b
 theorem hetSessionRouter_isBounded {m n κ : ℕ} {SubIn SubOut NQ NR : Fin m → Type}
     {C : Finset (Fin n)} {σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ j) (NR j)}
     {bσ : Fin m → ℕ} (hσ : ∀ j, (σ j κ C).IsBounded (bσ j)) :
-    (hetSessionRouter C fun j => σ j κ C).IsBounded (∑ j : Fin m, bσ j) := by
-  refine ⟨?_, fun ⟨j, q⟩ s => ?_⟩
-  · have hpi : ∀ {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {k : ℕ}
-        {β : Fin k → Type} {ps : (i : Fin k) → OracleComp spec (β i)} {c : Fin k → ℕ},
-        (∀ i, OracleComp.IsCostBounded cost (ps i) (c i)) →
-        OracleComp.IsCostBounded cost (OracleComp.pi ps) (∑ i : Fin k, c i) := by
-      intro _ _ _ k
-      induction k with
-      | zero => intro _ _ _ _; exact .pure _ _
-      | succ k ih =>
-        intro _ ps c hc
-        simpa only [OracleComp.pi_succ, Fin.sum_univ_succ] using
-          (hc 0).bind fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (ih fun i => hc i.succ)
-    exact hpi fun j => (hσ j).1
-  have hrc := isBounded_routeCorrupt C (hσ j)
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hrc.2 q (s j))).mono
-    (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j))
+    (hetSessionRouter C fun j => σ j κ C).IsBounded (∑ j : Fin m, bσ j) :=
+  SSP.isBounded_parFinDep_sum fun j => isBounded_routeCorrupt C (hσ j)
 
 /-- Concrete pointwise-at-`(κ, C)` call budget for `composeHetFamily` over explicit natural
 budgets `bρ` and `bσ : Fin m → ℕ`, matching `ucAbsorbBound (∑ j, bσ j) bρ`. -/
@@ -132,853 +112,495 @@ theorem composeHetFamily_isBounded {m n κ : ℕ} {In Out NetQ NetR : Type}
     (hetSessionRouter_isBounded hσ)).mono
     (le_of_eq (by dsimp only [ucAbsorbBound]; ring))
 
-/-! ### Concrete heterogeneous multi-session composition -/
+/-! ### Unified OR-hybrid sharpness family -/
 
-/-- Heterogeneous `EmulatesDummyWithin` composition step over `composeHetFamily` with per-session
-budgets `pπ j`, `pφ j`, `pD j` (summed into `HetMultiSession`'s `Polynomial.C m * ∑ j, pD j + 1`
-parallel-simulator bound) and distinct per-session error surfaces `ε j` summing to
-`∑ j : Fin m, ε j …`. Original library infrastructure adapting Theorem 22 and Section 6.3 of
-[Canetti2020] (pp. 28:58, 28:67) to the statistical, call-bounded, fixed-`m` port model (#6043,
-#11047). -/
-theorem EmulatesDummyWithin.composeHetFamily_het {m n : ℕ} {In Out NetQ NetR : Type}
-    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
-    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    {π : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₁ j) (NR₁ j)}
-    {φ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j)}
-    {pρ : Polynomial ℕ} {pπ pφ pD : Fin m → Polynomial ℕ}
-    {ε : Fin m → Polynomial ℕ → ℕ → ℝ≥0}
-    (hρ : ρ.PolyBounded pρ) (hπ : ∀ j, (π j).PolyBounded (pπ j))
-    (hφ : ∀ j, (φ j).PolyBounded (pφ j))
-    (h : ∀ j, EmulatesDummyWithin (π j) (φ j) (pD j) (ε j)) :
-    EmulatesDummyWithin (UC.composeHetFamily ρ π) (UC.composeHetFamily ρ φ)
-      (Polynomial.C m * (∑ j : Fin m, pD j) + 1)
-      (fun pZ κ => ∑ j : Fin m,
-        ε j (sessionHopPoly m pZ pρ (∑ i : Fin m, pπ i) (∑ i : Fin m, pφ i)
-          (∑ i : Fin m, pD i)) κ) := by
-  refine EmulatesDummyWithin.composeHetFamily hρ
-    (fun j κ C => (hπ j κ C).mono (eval_le_sum_eval pπ j κ))
-    (fun j κ C => (hφ j κ C).mono (eval_le_sum_eval pφ j κ))
-    fun j => ?_
-  obtain ⟨S_D, hSD, hadv⟩ := h j
-  exact ⟨S_D, fun κ C => (hSD κ C).mono (eval_le_sum_eval pD j κ), hadv⟩
-
-/-- Concrete `EmulatesWithin` heterogeneous multi-session hybrid replacement step with per-session
-budgets `pπ j`, `pφ j`, per-session simulator overhead polynomials `g j` (summed and lifted via
-`HetMultiSession`'s `Polynomial.C m * pD_sum + 1` parallel simulator), and distinct per-session
-error budgets `ε j` summing to `∑ j : Fin m, ε j …`. -/
-theorem EmulatesWithin.composeHetFamily_het {m n : ℕ} {In Out NetQ NetR : Type}
-    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
-    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    {π : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₁ j) (NR₁ j)}
-    {φ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j)}
-    {pρ : Polynomial ℕ} {pπ pφ g : Fin m → Polynomial ℕ}
-    {ε : Fin m → Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (hρ : ρ.PolyBounded pρ) (hπ : ∀ j, (π j).PolyBounded (pπ j))
-    (hφ : ∀ j, (φ j).PolyBounded (pφ j))
-    (h : ∀ j, EmulatesWithin (π j) (φ j) (g j) (ε j)) :
-    let pD_sum : Polynomial ℕ := ∑ j : Fin m, (g j).comp (Polynomial.X + 1)
-    EmulatesWithin (UC.composeHetFamily ρ π) (UC.composeHetFamily ρ φ)
-      (compSimPoly (Polynomial.C m * pD_sum + 1))
-      (fun pA pZ κ => ∑ j : Fin m,
-        ε j 1 (sessionHopPoly m (absorbPoly pZ pA) pρ (∑ i : Fin m, pπ i)
-          (∑ i : Fin m, pφ i) pD_sum) κ) :=
-  (EmulatesDummyWithin.composeHetFamily_het hρ hπ hφ fun j =>
-    (h j).emulatesDummyWithin_comp).emulatesWithin
-
-/-! ### Heterogeneous multi-session sharpness witnesses -/
-
-/-- Bernoulli failure sampler returning `true` with probability `w / D` (`w ≤ D`, `0 < D`). -/
-@[expose] noncomputable def bernoulliFail (w D : ℕ) (_hD : 0 < D) : ProbComp Bool := do
-  let r ← ProbComp.unifFin (D - 1)
-  pure (decide (r.val < w))
-
-/-- Heterogeneous ideal subroutine family for sharpness: session `j : Fin m` has party input
-`Fin (j + 1)`, party output `Fin (j + 2)`, backdoor query `Fin (j + 1)`, and always answers `some 0`
-on party queries. -/
-@[expose] def hetSharpIdeal (n : ℕ) {m : ℕ} (j : Fin m) :
-    IdealFunctionality n (Fin (j + 1)) (Fin (j + 2)) (Fin (j + 1)) Unit where
-  State := Unit
-  init _ _ := pure ()
-  onInput _ _ _ := pure (some 0, ())
-  onBackdoor _ _ := pure ((), ())
-
-/-- Heterogeneous real subroutine family for sharpness: session `j` samples `bad ← bernoulliFail
-(w j) D hD` at initialization and answers `some 1` iff `bad = true` (`some 0` otherwise). -/
-@[expose] noncomputable def hetSharpReal (n : ℕ) {m : ℕ} (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D)
-    (j : Fin m) :
-    Protocol n (Fin (j + 1)) (Fin (j + 2)) (Fin (j + 1)) Unit :=
+/-- `1`-party protocol sampling `coin : ProbComp Bool` at initialization and returning it on
+every honest party activation, for any input type `In` and network query type `NQ`. -/
+@[expose] noncomputable def coinOutputProto {In NQ : Type} (coin : ProbComp Bool) :
+    Protocol 1 In Bool NQ Unit :=
   fun _ _ =>
     { State := Bool
-      init := bernoulliFail (w j) D hD
-      handle
-        | .inl (_, _) => fun b => pure (some (if b then 1 else 0), b)
-        | .inr _ => fun b => pure ((), b) }
+      init := coin
+      handle := fun q b => match q with
+        | .inl _ => pure (some b, b)
+        | .inr _ => pure ((), b) }
 
-/-- Queries sessions `0` through `k - 1` sequentially on honest party `i` and returns `true` iff
-any session replies `some 1`. -/
-@[expose] def queryAnySharp {m n : ℕ} (i : Fin n) :
-    (k : ℕ) → k ≤ m →
-      ProbOracleComp (hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))) Bool
-  | 0, _ => pure false
-  | k + 1, hk => do
-      let r ← ProbOracleComp.query
-        (spec := hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)))
-        ⟨⟨k, hk⟩, i, 0⟩
-      let rest ← queryAnySharp i k (Nat.le_of_lt hk)
-      return r.elim false (fun x => decide (x.val = 1)) || rest
+/-- Ideal reference protocol returning `false` on every honest party activation, for any party
+input type `In` and network query type `NQ`. -/
+@[expose] noncomputable def falseInitProto {In NQ : Type} : Protocol 1 In Bool NQ Unit :=
+  coinOutputProto (pure false)
 
-/-- Heterogeneous multi-session hybrid protocol querying all `m` sessions on input `(i, ())` and
-returning `true` iff at least one session returns `some 1`. -/
-@[expose] def hetSharpOuter (m n : ℕ) :
-    HetMultiHybridProtocol m n Unit Bool Unit Unit
-      (fun j => Fin (j + 1)) (fun j => Fin (j + 2)) :=
+private def readSubSessionBit {m : ℕ} (j : Fin m) :
+    ProbOracleComp (multiPartySpec m 1 Unit Bool) Bool :=
+  (Option.getD · false) <$> ProbOracleComp.query (spec := multiPartySpec m 1 Unit Bool) ⟨j, 0, ()⟩
+
+/-- Multi-session hybrid calling party `0` of all `m` subroutine sessions in order and returning
+their Boolean OR. -/
+def orMultiHybrid (m : ℕ) : MultiHybridProtocol m 1 Unit Bool Unit Unit Unit Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
-      handle
-        | .inl (i, ()) => fun s => do
-            let b ← queryAnySharp i m (le_refl m)
-            return (some b, s)
-        | .inr () => fun s => pure ((), s) }
+      handle := fun q _ => match q with
+        | .inl _ => (fun b => (some b, ())) <$>
+            ((List.finRange m).foldlM
+              (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false)
+        | .inr _ => pure ((), ()) }
 
-/-- Heterogeneous uniform-selector hybrid protocol (`0 < m`): samples a uniform session
-`j : Fin m` on input `(i, ())` and forwards that single session's failure indicator. -/
-@[expose] noncomputable def hetSharpSelectOuter (m n : ℕ) (hm : 0 < m) :
-    HetMultiHybridProtocol m n Unit Bool Unit Unit
-      (fun j => Fin (j + 1)) (fun j => Fin (j + 2)) :=
-  fun _ _ =>
-    { State := Unit
-      init := pure ()
-      handle
-        | .inl (i, ()) => fun s => do
-            let j ← ProbOracleComp.sample (ProbComp.unifFin (m - 1))
-            let j' : Fin m := ⟨j.val, by omega⟩
-            let r ← ProbOracleComp.query
-              (spec := hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)))
-              ⟨j', i, 0⟩
-            return (some (r.elim false (fun x => decide (x.val = 1))), s)
-        | .inr () => fun s => pure ((), s) }
+/-- `1`-query environment invoking party `0` of the composed protocol and returning its output
+Boolean. -/
+@[expose] def orMultiEnv (m : ℕ) :
+    Environment 1 Unit Bool
+      (RoutedNetQ 1 Unit (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) :=
+  fun _ _ => (fun o : Option Bool => o.getD false) <$>
+    ProbOracleComp.query (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ()))
 
-/-- Explicit `1`-query environment invoking honest party `i₀` and returning its Boolean output. -/
-@[expose] def hetSharpEnv {n : ℕ} (i₀ : Fin n) {AdvQ AdvR : Type} :
-    Environment n Unit Bool AdvQ AdvR :=
-  fun _ _ => do
-    let r ← queryParty i₀ ()
-    return r.getD false
+/-- `coinOutputProto coin` uses at most `b` initialization coins (when `coin` has query budget
+`b`) and `0` calls per activation. -/
+theorem coinOutputProto_isBounded {In NQ : Type} {coin : ProbComp Bool} {b : ℕ}
+    (hcoin : OracleComp.IsQueryBounded coin b) (κ : ℕ) (C : Finset (Fin 1)) :
+    (coinOutputProto (In := In) (NQ := NQ) coin κ C).IsBounded b :=
+  ⟨hcoin, fun q _ => by
+    rcases q with p | u <;> exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le b)⟩
 
-/-- `hetSharpIdeal n j` makes `0` calls per initialization and activation (bounded by `0`). -/
-theorem hetSharpIdeal_isBounded {n m : ℕ} (j : Fin m) (κ : ℕ) (C : Finset (Fin n)) :
-    ((hetSharpIdeal n j).toProtocol κ C).IsBounded 0 := by
-  refine ⟨.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨_, _⟩ | _ <;> exact Machine.isQueryBounded_sample (.pure _ 0)
+/-- `falseInitProto` makes `0` queries and draws `0` private coins. -/
+theorem falseInitProto_isBounded {In NQ : Type} (κ : ℕ) (C : Finset (Fin 1)) :
+    (falseInitProto (In := In) (NQ := NQ) κ C).IsBounded 0 :=
+  coinOutputProto_isBounded (OracleComp.IsCostBounded.pure false 0) κ C
 
-private theorem isQueryBounded_bernoulliFail (w D : ℕ) (hD : 0 < D) :
-    (bernoulliFail w D hD).IsQueryBounded 1 := by
-  dsimp only [bernoulliFail]
-  exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by simp)
+private theorem isQueryBounded_finRange_foldlM {m : ℕ} (l : List (Fin m)) (acc : Bool) :
+    OracleComp.IsQueryBounded
+      (l.foldlM (fun a j => (fun b => a || b) <$> readSubSessionBit j) acc)
+      l.length := by
+  induction l generalizing acc with
+  | nil => exact OracleComp.IsCostBounded.pure acc 0
+  | cons j js ih =>
+    simp only [List.foldlM_cons, List.length_cons]
+    have hread : OracleComp.IsQueryBounded (readSubSessionBit j) 1 :=
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+    exact (((OracleComp.isCostBounded_map_iff _ _ _).mpr hread).bind fun a' =>
+      ih a').mono (by omega)
 
-/-- `hetSharpReal n w D hD j` makes at most `1` call per initialization/activation. -/
-theorem hetSharpReal_isBounded {n m : ℕ} (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (j : Fin m)
-    (κ : ℕ) (C : Finset (Fin n)) :
-    (hetSharpReal n w D hD j κ C).IsBounded 1 := by
-  refine ⟨isQueryBounded_bernoulliFail (w j) D hD, fun q s => ?_⟩
-  rcases q with ⟨_, _⟩ | _ <;> exact .pure _ _
+/-- `orMultiHybrid m` makes at most `m` subroutine party queries per activation. -/
+theorem orMultiHybrid_isBounded (m κ : ℕ) (C : Finset (Fin 1)) :
+    (orMultiHybrid m κ C).IsBounded m := by
+  refine ⟨(OracleComp.IsCostBounded.pure () 0).mono (Nat.zero_le m), fun q _ => ?_⟩
+  rcases q with p | u
+  · dsimp only [orMultiHybrid, StateT.run]
+    have hfold := isQueryBounded_finRange_foldlM (List.finRange m) false
+    rw [List.length_finRange] at hfold
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hfold
+  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le m)
 
-private theorem isQueryBounded_queryAnySharp {m n : ℕ} (i : Fin n) :
-    ∀ (k : ℕ) (hk : k ≤ m), OracleComp.IsQueryBounded (queryAnySharp i k hk) k
-  | 0, _ => .pure _ 0
-  | k + 1, hk =>
-      ((OracleComp.IsCostBounded.query _).bind fun _ =>
-        (isQueryBounded_queryAnySharp i k (Nat.le_of_lt hk)).bind fun _ => .pure _ 0).mono
-        (by simp; omega)
+/-- `orMultiEnv m` satisfies `ucWithinCalls κ 1` at `C = ∅`. -/
+theorem orMultiEnv_withinCalls (m κ : ℕ) :
+    ucWithinCalls κ 1 ⟨∅, orMultiEnv m, []⟩ :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (OracleComp.IsCostBounded.query
+      (spec := probOracleSpec (execSpec 1 Unit Bool _ _)) (Sum.inr (Sum.inl ((0 : Fin 1), ()))))
 
-/-- `hetSharpOuter m n` has call budget `m` per initialization/activation. -/
-theorem hetSharpOuter_isBounded (m n κ : ℕ) (C : Finset (Fin n)) :
-    (hetSharpOuter m n κ C).IsBounded m := by
-  refine ⟨.pure _ _, fun q s => ?_⟩
-  rcases q with ⟨i, _⟩ | _
-  · dsimp only [hetSharpOuter, StateT.run]
-    refine ((isQueryBounded_queryAnySharp i m (le_refl m)).bind fun _ => .pure _ 0).mono ?_
-    simp
-  · exact .pure _ _
+private theorem isQueryBounded_bernoulliRat (p : ℚ) :
+    OracleComp.IsQueryBounded (ProbComp.bernoulliRat p) 1 := by
+  dsimp only [ProbComp.bernoulliRat]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
 
-/-- `hetSharpSelectOuter m n hm` has call budget `2` per initialization/activation. -/
-theorem hetSharpSelectOuter_isBounded (m n : ℕ) (hm : 0 < m) (κ : ℕ) (C : Finset (Fin n)) :
-    (hetSharpSelectOuter m n hm κ C).IsBounded 2 := by
-  refine ⟨.pure _ _, fun q s => ?_⟩
-  rcases q with ⟨i, _⟩ | _
-  · exact ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query _)).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by simp)
-  · exact .pure _ _
+private theorem closeTo_coin_pure_false (coin : ProbComp Bool) :
+    CloseTo coin.eval (PMF.pure false) (((coin.eval true).toNNReal : ℝ≥0) : ℝ≥0∞) := by
+  rw [closeTo_pure_iff]
+  have hcompl : ({false}ᶜ : Set Bool) = {true} := by ext b; cases b <;> simp
+  rw [hcompl, PMF.toOuterMeasure_apply_singleton, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
 
-/-- `hetSharpEnv i₀` satisfies `ucWithinCalls κ 1` (and `PolyBounded 1`). -/
-theorem hetSharpEnv_withinCalls {n : ℕ} (i₀ : Fin n) {AdvQ AdvR : Type}
-    (C : Finset (Fin n)) (z : List Bool) (κ : ℕ) :
-    ucWithinCalls κ 1 ⟨C, hetSharpEnv i₀ (AdvQ := AdvQ) (AdvR := AdvR), z⟩ := by
-  change OracleComp.IsQueryBounded
-    (do let r ← queryParty i₀ (); pure (r.getD false) :
-      ProbOracleComp (execSpec n Unit Bool AdvQ AdvR) Bool) 1
-  exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by simp)
+/-- **Single-session tight `coinOutputProto` error**: for every `coin : ProbComp Bool`,
+`coinOutputProto coin` and `falseInitProto` are `dummyAdversary`-indistinguishable (at every
+query bound) with error `(coin.eval true).toNNReal`. -/
+theorem coinOutputProto_dummy_indistinguishableWithin {In NQ : Type} (coin : ProbComp Bool) :
+    Game.IndistinguishableWithin
+      (ucDummyGame (coinOutputProto (In := In) (NQ := NQ) coin))
+      (ucGame (falseInitProto (In := In) (NQ := NQ)) (dummyAdversary 1 _ _))
+      ucWithinCalls
+      (fun _ _ => (coin.eval true).toNNReal) := by
+  intro κ _ test _
+  simp only [ucDummyGame, ucGame, exec_dummyAdversary]
+  rw [SSP.eval_run_eq_runWith, SSP.eval_run_eq_runWith]
+  change Game.advantage
+      (coin.eval.bind fun s =>
+        (ProbOracleComp.runWith
+          (fun q st => Machine.closeEval
+            (((corruptRouter test.corrupted
+              (coinOutputProto (In := In) (NQ := NQ) coin κ test.corrupted)).handle
+              q).run st))
+          (test.env κ test.aux) s).map Prod.fst)
+      ((PMF.pure false).bind fun s =>
+        (ProbOracleComp.runWith
+          (fun q st => Machine.closeEval
+            (((corruptRouter test.corrupted
+              (coinOutputProto (In := In) (NQ := NQ) (pure false) κ test.corrupted)).handle
+              q).run st))
+          (test.env κ test.aux) s).map Prod.fst) ≤
+      (coin.eval true).toNNReal
+  exact Game.advantage_bind_le_of_closeTo (closeTo_coin_pure_false coin) _
 
-/-- `hetSharpEnv i₀` satisfies `Environment.PolyBounded 1`. -/
-theorem hetSharpEnv_polyBounded {n : ℕ} (i₀ : Fin n) {AdvQ AdvR : Type} :
-    (hetSharpEnv i₀ (AdvQ := AdvQ) (AdvR := AdvR)).PolyBounded 1 :=
-  fun κ z => by
-    simpa only [ucWithinCalls, Polynomial.eval_one] using hetSharpEnv_withinCalls i₀ ∅ z κ
+/-- Single-session `EmulatesDummyWithin` certificate for `coinOutputProto coin` against
+`falseInitProto`, with concrete simulator budget `1` and error `(coin.eval true).toNNReal`. -/
+theorem coinOutputProto_emulatesDummyWithin {In NQ : Type} (coin : ProbComp Bool) :
+    EmulatesDummyWithin (coinOutputProto (In := In) (NQ := NQ) coin)
+      (falseInitProto (In := In) (NQ := NQ)) 1 (fun _ _ => (coin.eval true).toNNReal) :=
+  ⟨dummyAdversary 1 _ _, dummyAdversary_polyBounded 1 _ _, fun C Z pZ hZ κ z =>
+    coinOutputProto_dummy_indistinguishableWithin coin κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)⟩
 
-private theorem eval_bernoulliFail_true (w D : ℕ) (hD : 0 < D) (hw : w ≤ D) :
-    (bernoulliFail w D hD).eval true = (w : ℝ≥0∞) / D := by
-  have hcard : D - 1 + 1 = D := Nat.sub_add_cancel hD
-  have hfilt : (Finset.univ.filter (fun r : Fin (D - 1 + 1) => r.val < w)).card = w := by
-    let f : Fin (D - 1 + 1) → ℕ := Fin.val
-    rw [← Finset.card_image_of_injective _ Fin.val_injective]
-    have himg : (Finset.univ.filter (fun r : Fin (D - 1 + 1) => r.val < w)).image f =
-        Finset.range w := by
-      ext k
-      simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_range,
-        f]
-      exact ⟨fun ⟨r, hr, hrv⟩ => hrv ▸ hr,
-        fun hk => ⟨⟨k, by omega⟩, hk, rfl⟩⟩
-    rw [himg, Finset.card_range]
-  simp only [bernoulliFail, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure,
-    PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, hcard, PMF.pure_apply,
-    mul_ite, mul_one, mul_zero]
-  simp_rw [eq_comm (a := true), decide_eq_true_eq]
-  rw [tsum_fintype, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hfilt, div_eq_mul_inv]
+/-- **Composed OR-hybrid upper bound via `EmulatesDummyWithin.composeFamily`**: whenever each
+session coin `coin j` uses at most `b` initialization calls, `composeFamily (orMultiHybrid m)`
+emulates the all-`false` ideal family with `EmulatesDummyWithin` additive union-bound error
+`∑ j : Fin m, (coin j).eval true.toNNReal`. -/
+theorem composeFamily_coinOutput_emulatesDummyWithin {m b : ℕ} (coin : Fin m → ProbComp Bool)
+    (hcoin : ∀ j, OracleComp.IsQueryBounded (coin j) b) :
+    EmulatesDummyWithin
+      (composeFamily (orMultiHybrid m) fun j => coinOutputProto (In := Unit) (NQ := Unit) (coin j))
+      (composeFamily (orMultiHybrid m) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+      (Polynomial.C m * 1 + 1)
+      (fun _ _ => ∑ j : Fin m, ((coin j).eval true).toNNReal) :=
+  EmulatesDummyWithin.composeFamily (pρ := Polynomial.C m) (pπ := Polynomial.C b) (pφ := 0)
+    (pD := 1)
+    (fun κ C => (orMultiHybrid_isBounded m κ C).mono (by simp))
+    (fun j κ C => (coinOutputProto_isBounded (hcoin j) κ C).mono (by simp))
+    (fun _ κ C => (falseInitProto_isBounded κ C).mono (by simp))
+    fun j => coinOutputProto_emulatesDummyWithin (coin j)
 
-private theorem succProbability_bernoulliFail (w D : ℕ) (hD : 0 < D) (hw : w ≤ D) :
-    Game.succProbability (bernoulliFail w D hD).eval = (w : ℝ≥0) / D := by
-  rw [Game.succProbability, eval_bernoulliFail_true w D hD hw, ENNReal.toNNReal_div]
-  simp
-
-private theorem failProbability_bernoulliFail (w D : ℕ) (hD : 0 < D) (hw : w ≤ D) :
-    Game.failProbability (bernoulliFail w D hD).eval = 1 - (w : ℝ≥0) / D := by
-  rw [Game.failProbability_eq, succProbability_bernoulliFail w D hD hw]
-
-private theorem runFrom_corruptRouter_hetSharpReal_false {n m : ℕ}
-    (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (j : Fin m) (κ : ℕ) (C : Finset (Fin n))
-    {α : Type} (prog : ProbOracleComp (protocolSpec n (Fin (j + 1)) (Fin (j + 2))
-      (RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))) (RoutedNetR (Fin (j + 2)) Unit)) α)
-    (sId : (corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).State) :
-    (corruptRouter C (hetSharpReal n w D hD j κ C)).runFrom prog false =
-      Prod.map _root_.id (fun _ => false) <$>
-        (corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).runFrom prog sId := by
-  refine Machine.runFrom_map_state
-    (corruptRouter C (hetSharpReal n w D hD j κ C))
-    (corruptRouter C ((hetSharpIdeal n j).toProtocol κ C))
-    (fun _ => false) (fun q _ => ?_) prog sId
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | _⟩
-  · by_cases hi : i ∈ C
-    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
-    · uc_norm [corruptRouter_handle_inl_of_notMem C _ hi, hetSharpReal, hetSharpIdeal,
-        IdealFunctionality.toProtocol]
-  · by_cases hi : i ∈ C
-    · uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi, hetSharpReal, hetSharpIdeal,
-        IdealFunctionality.toProtocol]
-    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-  · uc_norm [corruptRouter_handle_inr_inr, hetSharpReal, hetSharpIdeal,
-      IdealFunctionality.toProtocol]
-
-private theorem eval_close_corruptRouter_hetSharpReal_false {n m : ℕ}
-    (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (j : Fin m) (κ : ℕ) (C : Finset (Fin n))
-    (prog : ProbOracleComp (protocolSpec n (Fin (j + 1)) (Fin (j + 2))
-      (RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))) (RoutedNetR (Fin (j + 2)) Unit)) Bool)
-    (sId : (corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).State) :
-    (Machine.closeProgram
-      (Prod.fst <$> (corruptRouter C (hetSharpReal n w D hD j κ C)).runFrom prog false)).eval =
-      (Machine.closeProgram (Prod.fst <$>
-        (corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).runFrom prog sId)).eval := by
-  uc_norm [runFrom_corruptRouter_hetSharpReal_false w D hD j κ C prog sId]
-
-private theorem eval_exec_hetSharpReal_split {n m : ℕ}
-    (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (j : Fin m) (C : Finset (Fin n))
-    (Z : Environment n (Fin (j + 1)) (Fin (j + 2))
-      (RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))) (RoutedNetR (Fin (j + 2)) Unit))
-    (κ : ℕ) (z : List Bool) :
-    (exec (hetSharpReal n w D hD j) (dummyAdversary n _ _) C Z κ z).eval =
-      (bernoulliFail (w j) D hD).eval.bind fun b =>
-        if b then (Machine.closeProgram (Prod.fst <$>
-            (corruptRouter C (hetSharpReal n w D hD j κ C)).runFrom (Z κ z) true)).eval
-        else (exec (hetSharpIdeal n j).toProtocol (dummyAdversary n _ _) C Z κ z).eval := by
-  rw [exec_dummyAdversary, Machine.run, Machine.link]
-  have hinit : (corruptRouter C (hetSharpReal n w D hD j κ C)).init = bernoulliFail (w j) D hD :=
+private theorem closeEval_runFrom_foldlM_sessionRouter {m : ℕ} (coin : Fin m → ProbComp Bool)
+    (κ : ℕ) (l : List (Fin m)) (acc : Bool) (s : Fin m → Bool) :
+    Machine.closeEval
+        ((sessionRouter (∅ : Finset (Fin 1)) fun j =>
+            coinOutputProto (In := Unit) (NQ := Unit) (coin j) κ ∅).runFrom
+          (liftMultiParty (NQ := RoutedNetQ 1 Unit Unit) (NR := RoutedNetR Bool Unit)
+            (l.foldlM (fun a j => (fun b => a || b) <$> readSubSessionBit j) acc))
+          s) =
+      PMF.pure (acc || l.any (fun j => s j), s) := by
+  induction l generalizing acc with
+  | nil =>
+    simp only [List.foldlM_nil, liftMultiParty_pure, List.any_nil, Bool.or_false]
     rfl
-  rw [hinit]
-  simp only [Machine.closeProgram_bind, ProbComp.eval_bind]
-  refine congrArg (bernoulliFail (w j) D hD).eval.bind (funext fun b => ?_)
-  cases b with
-  | true => rfl
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [exec_dummyAdversary, Machine.run, Machine.link, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, ProbComp.eval_bind]
-    refine (Eq.trans ?_
-      (PMF.bind_const ((corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).init.eval) _)).symm
-    refine congrArg ((corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).init.eval.bind ·)
-      (funext fun sId => ?_)
-    exact (eval_close_corruptRouter_hetSharpReal_false w D hD j κ C (Z κ z) sId).symm
+  | cons j js ih =>
+    rw [List.foldlM_cons, readSubSessionBit]
+    simp only [map_eq_bind_pure_comp, bind_assoc]
+    let st : (sessionRouter (∅ : Finset (Fin 1)) fun j =>
+        coinOutputProto (In := Unit) (NQ := Unit) (coin j) κ ∅).State := s
+    have hstep :
+        Machine.closeEval
+          (((corruptRouter (∅ : Finset (Fin 1))
+            (coinOutputProto (In := Unit) (NQ := Unit) (coin j) κ ∅)).handle
+            (.inl ((0 : Fin 1), ()))).run (st j)) =
+          PMF.pure (some (s j), st j) := by
+      rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty _)]
+      exact Machine.closeEval_pure (some (s j), st j)
+    refine (closeEval_runFrom_sessionRouter_liftMultiParty_query_pure (∅ : Finset (Fin 1))
+      (fun j => coinOutputProto (coin j) κ ∅) ⟨j, 0, ()⟩ st (some (s j)) (st j) _ hstep).trans
+      ?_
+    simp only [Function.comp_apply, Option.getD_some, pure_bind]
+    rw [Function.update_eq_self j st]
+    exact (ih (acc || s j)).trans (by simp [List.any_cons, Bool.or_assoc]; rfl)
 
-private theorem advantage_hetSharp_single_le {n m : ℕ}
-    (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (hw : ∀ j, w j ≤ D) (j : Fin m)
-    (C : Finset (Fin n))
-    (Z : Environment n (Fin (j + 1)) (Fin (j + 2))
-      (RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))) (RoutedNetR (Fin (j + 2)) Unit))
-    (κ : ℕ) (z : List Bool) :
-    advantage (hetSharpReal n w D hD j) (hetSharpIdeal n j).toProtocol (dummyAdversary n _ _)
-      (dummyAdversary n _ _) C Z κ z ≤ (w j : ℝ≥0) / D := by
-  rw [advantage, eval_exec_hetSharpReal_split w D hD j C Z κ z]
-  let gTrue : Game := (Machine.closeProgram (Prod.fst <$>
-    (corruptRouter C (hetSharpReal n w D hD j κ C)).runFrom (Z κ z) true)).eval
-  let gId : Game := (exec (hetSharpIdeal n j).toProtocol (dummyAdversary n _ _) C Z κ z).eval
-  let p : ℝ≥0 := Game.succProbability (bernoulliFail (w j) D hD).eval
-  have hp : p = (w j : ℝ≥0) / D := succProbability_bernoulliFail (w j) D hD (hw j)
-  have hp_le1 : p ≤ 1 := Game.succProbability_le_one _
-  have h1p : Game.failProbability (bernoulliFail (w j) D hD).eval = 1 - p :=
-    Game.failProbability_eq _
-  have hmix : Game.succProbability ((bernoulliFail (w j) D hD).eval.bind
-      fun b => if b then gTrue else gId) =
-      (1 - p) * gId.succProbability + p * gTrue.succProbability := by
-    have hsum :
-        (bernoulliFail (w j) D hD).eval false + (bernoulliFail (w j) D hD).eval true = 1 := by
-      rw [← tsum_bool, PMF.tsum_coe]
-    rw [← Game.coe_succProbability_ennreal (bernoulliFail (w j) D hD).eval] at hsum
-    have hfalse : (bernoulliFail (w j) D hD).eval false = ((1 - p : ℝ≥0) : ℝ≥0∞) := by
-      rw [ENNReal.coe_sub, ENNReal.coe_one]
-      exact ENNReal.eq_sub_of_add_eq ENNReal.coe_ne_top hsum
-    have henn : ((bernoulliFail (w j) D hD).eval.bind fun b => if b then gTrue else gId) true =
-        (((1 - p) * gId.succProbability + p * gTrue.succProbability : ℝ≥0) : ℝ≥0∞) := by
-      simp only [PMF.bind_apply, tsum_bool, ↓reduceIte, Bool.false_eq_true, ENNReal.coe_add,
-        ENNReal.coe_mul]
-      rw [← Game.coe_succProbability_ennreal gTrue, ← Game.coe_succProbability_ennreal gId,
-        ← Game.coe_succProbability_ennreal (bernoulliFail (w j) D hD).eval, hfalse]
-    rw [Game.succProbability, henn, ENNReal.toNNReal_coe]
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, hmix]
-  have hdiff : (((1 - p) * gId.succProbability + p * gTrue.succProbability : ℝ≥0) : ℝ) -
-      gId.succProbability = (p : ℝ) * ((gTrue.succProbability : ℝ) - gId.succProbability) := by
-    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_sub hp_le1, NNReal.coe_one]
-    ring
-  change |(((1 - p) * gId.succProbability + p * gTrue.succProbability : ℝ≥0) : ℝ) -
-      gId.succProbability| ≤ ((w j : ℝ≥0) / D : ℝ≥0)
-  rw [hdiff, abs_mul, abs_of_nonneg p.coe_nonneg]
-  have hadv_le : |(gTrue.succProbability : ℝ) - gId.succProbability| ≤ 1 := by
-    rw [← Game.coe_advantage]
-    exact_mod_cast Game.advantage_le_one gTrue gId
-  calc (p : ℝ) * |(gTrue.succProbability : ℝ) - gId.succProbability|
-      ≤ (p : ℝ) * 1 := mul_le_mul_of_nonneg_left hadv_le p.coe_nonneg
-    _ = ((w j : ℝ≥0) / D : ℝ≥0) := by rw [mul_one, hp]
+private theorem eval_exec_orMultiEnv_eq_dummy (m : ℕ)
+    (π : Protocol 1 Unit Bool (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit))
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+    (κ : ℕ) :
+    (exec π S ∅ (orMultiEnv m) κ []).eval =
+      (exec π (dummyAdversary 1 _ _) ∅ (orMultiEnv m) κ []).eval := by
+  rw [exec_eq_exec_dummy π S, exec_dummyAdversary, exec_dummyAdversary]
+  have habs :
+      absorbAdversary ∅ S (orMultiEnv m) κ [] =
+        ProbOracleComp.sample (S κ ∅).init >>= fun _ => orMultiEnv m κ [] := by
+    dsimp only [absorbAdversary, Machine.link, liftAdversary, orMultiEnv]
+    refine congrArg (ProbOracleComp.sample (S κ ∅).init >>= ·) (funext fun sS => ?_)
+    change Prod.fst <$> (Machine.liftRight (partySpec 1 Unit Bool) (S κ ∅)).runFrom
+        ((fun o : Option Bool => o.getD false) <$>
+          ProbOracleComp.query (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))
+        sS = _
+    rw [Machine.runFrom_map, Machine.runFrom_query]
+    change Prod.fst <$> (Prod.map (fun o : Option Bool => o.getD false) _root_.id <$>
+        (StateT.lift (ProbOracleComp.query
+          (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))).run sS) = _
+    uc_norm [bind_pure_comp]
+  rw [habs, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
+  refine congrArg (corruptRouter ∅ (π κ ∅)).init.eval.bind (funext fun s => ?_)
+  rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom, ProbOracleComp.runWith_sample_bind,
+    PMF.bind_const]
 
-/-- Single-session `EmulatesDummyWithin` certificate for `hetSharpReal`: session `j` realizes
-`hetSharpIdeal` against the dummy adversary with concrete simulator budget `1` and exact error
-`(w j : ℝ≥0) / D`. -/
-theorem hetSharp_emulatesDummyWithin {n m : ℕ} (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D)
-    (hw : ∀ j, w j ≤ D) (j : Fin m) :
-    EmulatesDummyWithin (hetSharpReal n w D hD j) (hetSharpIdeal n j).toProtocol 1
-      (fun _ _ => (w j : ℝ≥0) / D) :=
-  ⟨dummyAdversary n _ _, dummyAdversary_polyBounded n _ _, fun C Z _ _ κ z =>
-    advantage_hetSharp_single_le w D hD hw j C Z κ z⟩
-
-private theorem eval_exec_hetSharpEnv {n : ℕ} {NetQ NetR AdvQ AdvR : Type}
-    (π : Protocol n Unit Bool NetQ NetR) (S : ExecAdversary n Unit Bool NetQ NetR AdvQ AdvR)
-    (C : Finset (Fin n)) (i₀ : Fin n) (κ : ℕ) (z : List Bool) :
-    (exec π S C (hetSharpEnv i₀) κ z).eval =
-      (exec π (dummyAdversary n _ _) C (hetSharpEnv i₀) κ z).eval := by
-  have hlink :
-      (liftAdversary (S κ C)).link (hetSharpEnv i₀ κ z) =
-        ProbOracleComp.sample (S κ C).init >>= fun _ => hetSharpEnv i₀ κ z := by
-    dsimp only [Machine.link, hetSharpEnv, queryParty]
-    refine congrArg (ProbOracleComp.sample (S κ C).init >>= ·) (funext fun s => ?_)
-    rw [Machine.runFrom_bind, Machine.runFrom_query]
-    have hlift : ((liftAdversary (S κ C)).handle (Sum.inl (i₀, ()))).run s =
-        (fun r => (r, s)) <$> ProbOracleComp.query (Sum.inl (i₀, ())) := rfl
-    rw [hlift, bind_map_left]
-    simp only [Machine.runFrom_pure, map_bind]
-    rfl
-  rw [exec, execMachine, Machine.run_comp, hlink, exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, Machine.runFrom_bind, Machine.runFrom_sample,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, bind_map_left, map_bind,
-    ProbComp.eval_bind, PMF.bind_const]
-
-private def anyFail {m : ℕ} (s : Fin m → Bool) : ℕ → Bool
-  | 0 => false
-  | k + 1 => if h : k < m then s ⟨k, h⟩ || anyFail s k else anyFail s k
-
-private lemma anyFail_eq_false_iff {m : ℕ} (s : Fin m → Bool) :
-    ∀ (k : ℕ), k ≤ m → (anyFail s k = false ↔ ∀ j : Fin m, j.val < k → s j = false)
-  | 0, _ => by simp [anyFail]
-  | k + 1, hk => by
-    have ih := anyFail_eq_false_iff s k (Nat.le_of_lt hk)
-    dsimp only [anyFail]
-    simp only [Nat.lt_of_succ_le hk, ↓reduceDIte, Bool.or_eq_false_iff, ih]
-    constructor
-    · rintro ⟨hsk, hprev⟩ j hj
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj' | hj'
-      · exact hprev j hj'
-      · exact (congrArg s (Fin.ext hj')).trans hsk
-    · intro hall
-      exact ⟨hall ⟨k, hk⟩ (Nat.lt_succ_self k),
-        fun j hj => hall j (Nat.lt_succ_of_lt hj)⟩
-
-private theorem eval_absorb_hetSharpOuter {m n : ℕ} (C : Finset (Fin n)) {i₀ : Fin n}
-    (hi₀ : i₀ ∉ C) (NQ NR : Fin m → Type) (κ : ℕ) (z : List Bool) :
-    absorbHetMultiHybrid (NQ := NQ) (NR := NR) C (hetSharpOuter m n) (hetSharpEnv i₀) κ z =
-      liftHetMultiParty (queryAnySharp i₀ m (le_refl m)) := by
-  have hwrap :
-      ((routeCorrupt C (pkgMultiHybridWrap
-        (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (NQ j))
-        (NR := fun j => RoutedNetR (Fin (j + 2)) (NR j))
-        (hetReplyPkg m (fun j => Fin (j + 2)) NR).inj
-        (hetSharpOuter m n κ C))).handle (.inl (i₀, ()))).run () =
-        (fun b => (some b, ())) <$> liftHetMultiParty
-          (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (NQ j))
-          (NR := fun j => RoutedNetR (Fin (j + 2)) (NR j))
-          (queryAnySharp i₀ m (le_refl m)) := by
-    simp only [routeCorrupt, hi₀, ↓reduceIte]
-    dsimp only [pkgMultiHybridWrap, hetSharpOuter, StateT.run]
-    rw [liftHetMultiParty_bind]
-    have hpure : ∀ a : Bool,
-        liftHetMultiParty
-          (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (NQ j))
-          (NR := fun j => RoutedNetR (Fin (j + 2)) (NR j))
-          (pure (some a, ()) :
-            ProbOracleComp (hetMultiPartySpec m n (fun j => Fin (j + 1))
-              (fun j => Fin (j + 2))) _) =
-          pure (some a, ()) := fun a => by
-      uc_norm [liftHetMultiParty, OracleComp.interpret_pure]
-    simp_rw [hpure]
-    exact bind_pure_comp (fun b => (some b, ())) _
-  dsimp only [absorbHetMultiHybrid, pkgAbsorbHetMultiHybrid, Machine.link, hetSharpEnv, queryParty]
+private theorem eval_exec_composeFamily_orMultiHybrid (m : ℕ) (coin : Fin m → ProbComp Bool)
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+    (κ : ℕ) :
+    (exec (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j)) S ∅
+        (orMultiEnv m) κ []).eval =
+      (PMF.piFin fun j : Fin m => (coin j).eval).map
+        fun s => decide (∃ j : Fin m, s j = true) := by
+  rw [eval_exec_orMultiEnv_eq_dummy, exec_composeFamily_dummy]
+  have habs_prog :
+      absorbMultiHybrid ∅ (orMultiHybrid m) (orMultiEnv m) κ [] =
+        liftMultiParty (NQ := RoutedNetQ 1 Unit Unit) (NR := RoutedNetR Bool Unit)
+          ((List.finRange m).foldlM
+            (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := by
+    dsimp only [absorbMultiHybrid, pkgAbsorbHetMultiHybrid, Machine.link, orMultiEnv]
+    have hinner :
+        (fun s : (routeCorrupt (∅ : Finset (Fin 1))
+            (pkgMultiHybridWrap (NQ := fun _ => RoutedNetQ 1 Unit Unit)
+              (NR := fun _ => RoutedNetR Bool Unit)
+              (multiReplyPkg m Bool Unit).inj (orMultiHybrid m κ ∅))).State =>
+          Prod.fst <$> (routeCorrupt (∅ : Finset (Fin 1))
+            (pkgMultiHybridWrap (NQ := fun _ => RoutedNetQ 1 Unit Unit)
+              (NR := fun _ => RoutedNetR Bool Unit)
+              (multiReplyPkg m Bool Unit).inj (orMultiHybrid m κ ∅))).runFrom
+              ((fun o : Option Bool => o.getD false) <$>
+                ProbOracleComp.query (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))
+              s) =
+          fun _ => liftMultiParty (NQ := RoutedNetQ 1 Unit Unit) (NR := RoutedNetR Bool Unit)
+            ((List.finRange m).foldlM
+              (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := by
+      funext s
+      have hrc := routeCorrupt_handle_inl (∅ : Finset (Fin 1))
+        (pkgMultiHybridWrap (NQ := fun _ => RoutedNetQ 1 Unit Unit)
+          (NR := fun _ => RoutedNetR Bool Unit)
+          (multiReplyPkg m Bool Unit).inj (orMultiHybrid m κ ∅)) (0 : Fin 1) () s
+      rw [Machine.runFrom_map, Machine.runFrom_query, hrc]
+      simp only [Finset.notMem_empty, ↓reduceIte]
+      change Prod.fst <$> (Prod.map (fun o : Option Bool => o.getD false) _root_.id <$>
+        liftHetMultiParty ((fun b : Bool => (some b, ())) <$>
+          ((List.finRange m).foldlM
+            (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false))) = _
+      rw [liftHetMultiParty_map]
+      uc_norm [Option.getD_some]
+    have hinit_rc :
+        (routeCorrupt (∅ : Finset (Fin 1))
+          (pkgMultiHybridWrap (NQ := fun _ => RoutedNetQ 1 Unit Unit)
+            (NR := fun _ => RoutedNetR Bool Unit)
+            (multiReplyPkg m Bool Unit).inj (orMultiHybrid m κ ∅))).init = pure () := rfl
+    rw [hinner, hinit_rc]
+    uc_norm
+  rw [habs_prog, Machine.eval_run_eq_bind_closeEval]
   have hinit :
-      (routeCorrupt C (pkgMultiHybridWrap
-        (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (NQ j))
-        (NR := fun j => RoutedNetR (Fin (j + 2)) (NR j))
-        (hetReplyPkg m (fun j => Fin (j + 2)) NR).inj
-        (hetSharpOuter m n κ C))).init = pure () := rfl
-  uc_norm [hinit, hwrap, Option.getD_some]
+      (sessionRouter (∅ : Finset (Fin 1)) fun j =>
+          coinOutputProto (In := Unit) (NQ := Unit) (coin j) κ ∅).init.eval =
+        PMF.piFin fun j : Fin m => (coin j).eval := by
+    change ProbComp.eval (OracleComp.pi fun j : Fin m => coin j) = _
+    exact ProbComp.eval_pi_eq_piFin _
+  rw [hinit, ← PMF.bind_pure_comp]
+  refine congrArg (PMF.piFin fun j : Fin m => (coin j).eval).bind
+    (funext fun s : Fin m → Bool => ?_)
+  have hany : (List.finRange m).any (fun j => s j) = decide (∃ j : Fin m, s j = true) :=
+    Bool.eq_iff_iff.mpr (by simp [List.any_eq_true, List.mem_finRange])
+  uc_norm [closeEval_runFrom_foldlM_sessionRouter, Bool.false_or, hany]
 
-private theorem runFrom_hetSessionRouter_queryAnySharp {m n : ℕ} (C : Finset (Fin n))
-    (i₀ : Fin n)
-    (σ : (j : Fin m) →
-      Machine OracleSpec.empty (protocolSpec n (Fin (j + 1)) (Fin (j + 2)) (Fin (j + 1)) Unit))
-    (s : (hetSessionRouter C σ).State) (ans : Fin m → Bool)
-    (hstep : ∀ j : Fin m, ((hetSessionRouter C σ).handle ⟨j, Sum.inl (i₀, 0)⟩).run s =
-      pure (some (if ans j then (1 : Fin (j.val + 2)) else 0), s)) :
-    ∀ (k : ℕ) (hk : k ≤ m),
-      (hetSessionRouter C σ).runFrom
-        (liftHetMultiParty
-          (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-          (NR := fun j => RoutedNetR (Fin (j + 2)) Unit)
-          (queryAnySharp i₀ k hk)) s =
-        pure (anyFail ans k, s)
-  | 0, _ => by uc_norm [queryAnySharp, liftHetMultiParty, anyFail, OracleComp.interpret_pure]
-  | k + 1, hk => by
-    dsimp only [queryAnySharp]
-    rw [liftHetMultiParty_bind]
-    have hq :
-        liftHetMultiParty (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-          (NR := fun j => RoutedNetR (Fin (j + 2)) Unit)
-          (ProbOracleComp.query
-            (spec := hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)))
-            ⟨⟨k, hk⟩, i₀, 0⟩) =
-          ProbOracleComp.query
-            (spec := hetSessionSpec n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))
-              (fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-              (fun j => RoutedNetR (Fin (j + 2)) Unit))
-            ⟨⟨k, hk⟩, Sum.inl (i₀, 0)⟩ :=
-      liftHetMultiParty_query_inr _
-    rw [hq]
-    have hp : ∀ b : Bool,
-        liftHetMultiParty
-          (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-          (NR := fun j => RoutedNetR (Fin (j + 2)) Unit)
-          (pure b : ProbOracleComp
-            (hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))) Bool) =
-          pure b := fun b => by
-      uc_norm [liftHetMultiParty, OracleComp.interpret_pure]
-    uc_norm [hstep ⟨k, hk⟩, liftHetMultiParty_bind,
-      runFrom_hetSessionRouter_queryAnySharp C i₀ σ s ans hstep k (Nat.le_of_lt hk),
-      anyFail, Nat.lt_of_succ_le hk, ↓reduceDIte]
-    cases hb : ans ⟨k, hk⟩
-    · have h0 : ((some (0 : Fin (k + 2))).elim false (fun x => decide (x.val = 1))) = false := by
-        simp
-      uc_norm [hb, h0, hp]
-    · have h1 : ((some (1 : Fin (k + 2))).elim false (fun x => decide (x.val = 1))) = true := by
-        simp [Nat.mod_eq_of_lt]
-      uc_norm [hb, h1, hp]
-
-private theorem eval_hetSharpOuter_of_handle {m n : ℕ} (C : Finset (Fin n)) {i₀ : Fin n}
-    (hi₀ : i₀ ∉ C)
-    (sub : (j : Fin m) → Protocol n (Fin (j + 1)) (Fin (j + 2)) (Fin (j + 1)) Unit)
-    (κ : ℕ) (z : List Bool)
-    (out : (hetSessionRouter C fun j => sub j κ C).State → Fin m → Bool)
-    (hstep : ∀ s j,
-      ((hetSessionRouter C fun j => sub j κ C).handle ⟨j, Sum.inl (i₀, 0)⟩).run s =
-        pure (some (if out s j then 1 else 0), s)) :
-    (exec (composeHetFamily (hetSharpOuter m n) sub) (dummyAdversary n _ _) C
-      (hetSharpEnv i₀) κ z).eval =
-      (hetSessionRouter C fun j => sub j κ C).init.eval.bind fun s =>
-        PMF.pure (anyFail (out s) m) := by
-  rw [exec_composeHetFamily_dummy,
-    eval_absorb_hetSharpOuter C hi₀ (fun j => Fin (j + 1)) (fun _ => Unit) κ z,
-    Machine.run, Machine.link]
-  have hrun : ∀ s, (hetSessionRouter C fun j => sub j κ C).runFrom
-      (liftHetMultiParty (queryAnySharp i₀ m (le_refl m))) s = pure (anyFail (out s) m, s) :=
-    fun s => runFrom_hetSessionRouter_queryAnySharp C i₀ _ s (out s)
-      (fun j => by simpa using hstep s j) m (le_refl m)
-  simp only [hrun, map_pure, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-
-private theorem eval_hetSharpOuter_ideal {m n : ℕ} (C : Finset (Fin n)) {i₀ : Fin n}
-    (hi₀ : i₀ ∉ C) {AdvQ AdvR : Type}
-    (S : ExecAdversary n Unit Bool
-      (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    (exec (composeHetFamily (hetSharpOuter m n) fun j => (hetSharpIdeal n j).toProtocol)
-      S C (hetSharpEnv i₀) κ z).eval = PMF.pure false := by
-  rw [eval_exec_hetSharpEnv, eval_hetSharpOuter_of_handle C hi₀ _ κ z (fun _ _ => false) ?_]
-  · have hfalse : anyFail (fun _ : Fin m => false) m = false :=
-      (anyFail_eq_false_iff (fun _ : Fin m => false) m (le_refl m)).mpr fun _ _ => rfl
-    simp [hfalse]
-  · intro s j
-    let s' : (SSP.parFinDep fun j : Fin m =>
-        corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).State := s
-    change ((SSP.parFinDep fun j : Fin m =>
-        corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).handle
-        ⟨j, Sum.inl (i₀, 0)⟩).run s' = pure (some 0, s')
-    rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
-    uc_norm [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run, Function.update_eq_self]
-
-private theorem eval_hetSharpOuter_real {m n : ℕ} (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D)
-    (C : Finset (Fin n)) {i₀ : Fin n} (hi₀ : i₀ ∉ C) (κ : ℕ) (z : List Bool) :
-    (exec (composeHetFamily (hetSharpOuter m n) (hetSharpReal n w D hD))
-      (dummyAdversary n _ _) C (hetSharpEnv i₀) κ z).eval =
-      (PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval).map
-        (fun s => anyFail s m) := by
-  rw [eval_hetSharpOuter_of_handle C hi₀ _ κ z (fun s => s) ?_]
-  · have hinit' : (hetSessionRouter C fun j : Fin m => hetSharpReal n w D hD j κ C).init.eval =
-        PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval :=
-      ProbComp.eval_pi_eq_piFin _
-    rw [hinit']
-    rfl
-  · intro s j
-    let sb : Fin m → Bool := s
-    let s' : (SSP.parFinDep fun j : Fin m =>
-        corruptRouter C (hetSharpReal n w D hD j κ C)).State := s
-    change ((SSP.parFinDep fun j : Fin m =>
-        corruptRouter C (hetSharpReal n w D hD j κ C)).handle
-        ⟨j, Sum.inl (i₀, 0)⟩).run s' = pure (some (if sb j = true then 1 else 0), s')
-    rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
-    uc_norm [hetSharpReal, StateT.run]
-    change pure (some (if sb j = true then 1 else 0), Function.update sb j (sb j)) =
-      pure (some (if sb j = true then 1 else 0), sb)
-    rw [Function.update_eq_self]
-
-/-- **Exact heterogeneous multi-session sharpness (independent-session OR regime):** for any
-`m`-session heterogeneous failure weights `w j ≤ D` (`0 < D`), honest party `i₀ ∉ C`, and **every**
-simulator `S`, the `1`-query distinguisher `hetSharpEnv i₀` achieves exact composed advantage
-`1 - ∏ j : Fin m, (1 - (w j : ℝ≥0) / D)` against `composeHetFamily (hetSharpOuter m n)`. -/
-theorem advantage_composeHetFamily_hetSharp_eq {m n : ℕ} (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D)
-    (hw : ∀ j, w j ≤ D) (C : Finset (Fin n)) {i₀ : Fin n} (hi₀ : i₀ ∉ C)
-    (S : ExecAdversary n Unit Bool
-      (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))
-      (RoutedNetQ n Unit (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))))
-      (RoutedNetR Bool (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))))
-    (κ : ℕ) (z : List Bool) :
-    advantage (composeHetFamily (hetSharpOuter m n) (hetSharpReal n w D hD))
-      (composeHetFamily (hetSharpOuter m n) fun j => (hetSharpIdeal n j).toProtocol)
-      (dummyAdversary n _ _) S C (hetSharpEnv i₀) κ z =
-      1 - ∏ j : Fin m, (1 - (w j : ℝ≥0) / D) := by
-  rw [advantage, eval_hetSharpOuter_ideal C hi₀ S κ z, Game.advantage_pure_false,
-    eq_tsub_of_add_eq (Game.succProbability_add_failProbability _)]
-  rw [eval_hetSharpOuter_real w D hD C hi₀ κ z]
-  have hfail_map :
-      ((PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval).map
-        (fun s => anyFail s m)) false =
-        (PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval) (fun _ => false) := by
-    rw [PMF.map_apply, tsum_eq_single (fun _ : Fin m => false)]
-    · have h0 : anyFail (fun _ : Fin m => false) m = false :=
-        (anyFail_eq_false_iff (fun _ : Fin m => false) m (le_refl m)).mpr fun _ _ => rfl
-      simp [h0]
+/-- **Exact heterogeneous OR-hybrid advantage (`= 1 - ∏ j, (1 - (coin j).eval true)`):** against
+**every** (possibly unbounded) simulator `S`, `orMultiEnv m` distinguishes
+`composeFamily (orMultiHybrid m) (fun j => coinOutputProto (coin j))` with the dummy adversary
+from `composeFamily (orMultiHybrid m) (fun _ => falseInitProto)` with `S` at every `κ` with exact
+advantage `1 - ∏ j : Fin m, (1 - ((coin j).eval true).toNNReal)`. -/
+theorem advantage_composeFamily_coinOutput_eq {m : ℕ} (coin : Fin m → ProbComp Bool)
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+    (κ : ℕ) :
+    Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j))
+          ⟨∅, orMultiEnv m, []⟩ κ)
+        (ucGame (composeFamily (orMultiHybrid m) fun _ => falseInitProto) S
+          ⟨∅, orMultiEnv m, []⟩ κ) =
+      1 - ∏ j : Fin m, (1 - ((coin j).eval true).toNNReal) := by
+  have hreal :
+      ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j))
+        ⟨∅, orMultiEnv m, []⟩ κ =
+        (PMF.piFin fun j : Fin m => (coin j).eval).map
+          fun s => decide (∃ j : Fin m, s j = true) :=
+    eval_exec_composeFamily_orMultiHybrid m coin (dummyAdversary 1 _ _) κ
+  have hideal :
+      ucGame (composeFamily (orMultiHybrid m) fun _ => falseInitProto) S
+        ⟨∅, orMultiEnv m, []⟩ κ =
+        PMF.pure false := by
+    rw [ucGame]
+    have hfeq : (fun _ : Fin m => (falseInitProto (In := Unit) (NQ := Unit))) =
+        fun _ => coinOutputProto (pure false) := rfl
+    rw [hfeq, eval_exec_composeFamily_orMultiHybrid m (fun _ => pure false) S κ]
+    have hconst : (PMF.piFin fun _ : Fin m => PMF.pure false) = PMF.pure fun _ => false := by
+      ext f
+      rw [PMF.piFin_apply, PMF.pure_apply]
+      split_ifs with hf
+      · subst hf; simp [PMF.pure_apply]
+      · obtain ⟨j, hj⟩ := Function.ne_iff.mp hf
+        exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp [PMF.pure_apply, hj])
+    rw [ProbComp.eval_pure, hconst, PMF.pure_map]
+    simp
+  have hfalse :
+      (ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j))
+        ⟨∅, orMultiEnv m, []⟩ κ) false =
+          ((∏ j : Fin m, (1 - ((coin j).eval true).toNNReal) : ℝ≥0) : ℝ≥0∞) := by
+    rw [hreal, PMF.map_apply]
+    refine (tsum_eq_single (fun _ : Fin m => false) ?_).trans ?_
     · intro s hs
-      split_ifs with hdec
-      · exfalso
-        apply hs
-        funext j
-        exact (anyFail_eq_false_iff s m (le_refl m)).mp hdec.symm j j.isLt
-      · rfl
-  have hfail :
-      Game.failProbability ((PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval).map
-        (fun s => anyFail s m)) =
-        ∏ j : Fin m, (1 - (w j : ℝ≥0) / D) := by
-    rw [Game.failProbability, hfail_map, PMF.piFin_apply, ENNReal.toNNReal_prod]
-    refine Finset.prod_congr rfl fun j _ => ?_
-    simpa only [Game.failProbability] using failProbability_bernoulliFail (w j) D hD (hw j)
-  rw [hfail]
+      have hex : ∃ j : Fin m, s j = true := by
+        by_contra hnone
+        push Not at hnone
+        exact hs (funext fun j => Bool.eq_false_iff.mpr (hnone j))
+      simp [hex]
+    · have hcond : (false = decide (∃ j : Fin m, (fun _ : Fin m => false) j = true)) = True :=
+        eq_true (by simp)
+      have hcoe_prod :
+          ((∏ j : Fin m, (1 - ((coin j).eval true).toNNReal) : ℝ≥0) : ℝ≥0∞) =
+            ∏ j : Fin m, (((1 - ((coin j).eval true).toNNReal : ℝ≥0) : ℝ≥0∞)) := by
+        simp
+      rw [hcond, ite_true, PMF.piFin_apply, hcoe_prod]
+      refine Finset.prod_congr rfl fun j _ => ?_
+      have hsum := Probability.PMF.apply_true_add_apply_false (coin j).eval
+      rw [add_comm] at hsum
+      have hsub := ENNReal.eq_sub_of_add_eq (PMF.apply_ne_top (coin j).eval true) hsum
+      rwa [ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+  have htrue :
+      (ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j))
+        ⟨∅, orMultiEnv m, []⟩ κ) true =
+          (((1 - ∏ j : Fin m, (1 - ((coin j).eval true).toNNReal) : ℝ≥0) : ℝ≥0∞)) := by
+    have hsum := Probability.PMF.apply_true_add_apply_false
+      (ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j))
+        ⟨∅, orMultiEnv m, []⟩ κ)
+    rw [hfalse] at hsum
+    have hsub := ENNReal.eq_sub_of_add_eq ENNReal.coe_ne_top hsum
+    simpa only [← ENNReal.coe_one, ← ENNReal.coe_sub] using hsub
+  rw [hideal, Game.advantage_pure_false, Game.succProbability, htrue, ENNReal.toNNReal_coe]
 
-private lemma prod_one_sub_ge_one_sub_sum {m : ℕ} (p : Fin m → ℝ)
-    (hp0 : ∀ j, 0 ≤ p j) (hp1 : ∀ j, p j ≤ 1) :
-    1 - ∑ j : Fin m, p j ≤ ∏ j : Fin m, (1 - p j) ∧
-      ∏ j : Fin m, (1 - p j) ≤ 1 - ∑ j : Fin m, p j +
-        ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p i * p j := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    let p' : Fin m → ℝ := fun j => p j.succ
-    obtain ⟨ihL, ihR⟩ := ih p' (fun j => hp0 j.succ) (fun j => hp1 j.succ)
-    have hp0_nonneg : 0 ≤ p 0 := hp0 0
-    have hp0_le1 : 0 ≤ 1 - p 0 := sub_nonneg.mpr (hp1 0)
-    have hprod : ∏ j : Fin (m + 1), (1 - p j) = (1 - p 0) * ∏ j : Fin m, (1 - p' j) :=
-      Fin.prod_univ_succ _
-    have hsum : ∑ j : Fin (m + 1), p j = p 0 + ∑ j : Fin m, p' j := Fin.sum_univ_succ _
-    have hpair :
-        ∑ i : Fin (m + 1), ∑ j ∈ Finset.Ioi i, p i * p j =
-          (∑ j : Fin m, p 0 * p' j) + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j := by
-      have hioi (k : ℕ) (i : Fin k) (f : Fin k → ℝ) :
-          ∑ j ∈ Finset.Ioi i, f j = ∑ j : Fin k, if i < j then f j else 0 := by
-        rw [← Finset.sum_filter]; congr 1; ext j; simp
-      simp_rw [hioi]
-      rw [Fin.sum_univ_succ]
-      congr 1
-      · rw [Fin.sum_univ_succ]
-        simp [Fin.succ_pos, p']
-      · refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Fin.sum_univ_succ]
-        simp [Fin.succ_lt_succ_iff, not_lt.mpr (Fin.zero_le _), p']
-    constructor
-    · rw [hprod, hsum]
-      calc 1 - (p 0 + ∑ j : Fin m, p' j)
-          ≤ (1 - p 0) * (1 - ∑ j : Fin m, p' j) := by
-              nlinarith [Finset.sum_nonneg fun (j : Fin m) (_ : j ∈ Finset.univ) => hp0 j.succ]
-        _ ≤ (1 - p 0) * ∏ j : Fin m, (1 - p' j) :=
-              mul_le_mul_of_nonneg_left ihL hp0_le1
-    · rw [hprod, hsum, hpair]
-      calc (1 - p 0) * ∏ j : Fin m, (1 - p' j)
-          ≤ (1 - p 0) * (1 - ∑ j : Fin m, p' j + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j) :=
-              mul_le_mul_of_nonneg_left ihR hp0_le1
-        _ ≤ 1 - (p 0 + ∑ j : Fin m, p' j) +
-              ((∑ j : Fin m, p 0 * p' j) + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j) := by
-              have hnn : 0 ≤ ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j :=
-                Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun j _ =>
-                  mul_nonneg (hp0 i.succ) (hp0 j.succ)
-              have hmul : ∑ j : Fin m, p 0 * p' j = p 0 * ∑ j : Fin m, p' j :=
-                (Finset.mul_sum ..).symm
-              nlinarith
-
-/-- **Bonferroni additive union-bound sharpness:** the exact multi-session advantage of
-`hetSharpOuter` lies between `(∑ j, ε j) - ∑_{i < j} ε i * ε j` and `∑ j, ε j`, where
-`ε j = (w j : ℝ) / D`. -/
-theorem bonferroni_le_advantage_hetSharp {m n : ℕ} (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D)
-    (hw : ∀ j, w j ≤ D) (C : Finset (Fin n)) {i₀ : Fin n} (hi₀ : i₀ ∉ C)
-    (S : ExecAdversary n Unit Bool
-      (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))
-      (RoutedNetQ n Unit (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))))
-      (RoutedNetR Bool (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))))
-    (κ : ℕ) (z : List Bool) :
-    let ε : Fin m → ℝ := fun j => (w j : ℝ) / D
+/-- **Bonferroni additive union-bound bracketing:** the exact composed OR-hybrid advantage lies
+between `(∑ j, ε j) - ∑ i, ∑ j ∈ Finset.Ioi i, ε i * ε j` and `∑ j, ε j`, where
+`ε j = ((coin j).eval true).toNNReal`. -/
+theorem bonferroni_le_advantage_coinOutput {m : ℕ} (coin : Fin m → ProbComp Bool)
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+    (κ : ℕ) :
+    let ε : Fin m → ℝ := fun j => (((coin j).eval true).toNNReal : ℝ)
     (∑ j : Fin m, ε j) - ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, ε i * ε j ≤
-      (advantage (composeHetFamily (hetSharpOuter m n) (hetSharpReal n w D hD))
-        (composeHetFamily (hetSharpOuter m n) fun j => (hetSharpIdeal n j).toProtocol)
-        (dummyAdversary n _ _) S C (hetSharpEnv i₀) κ z : ℝ) ∧
-      (advantage (composeHetFamily (hetSharpOuter m n) (hetSharpReal n w D hD))
-        (composeHetFamily (hetSharpOuter m n) fun j => (hetSharpIdeal n j).toProtocol)
-        (dummyAdversary n _ _) S C (hetSharpEnv i₀) κ z : ℝ) ≤ ∑ j : Fin m, ε j := by
+      (Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j))
+          ⟨∅, orMultiEnv m, []⟩ κ)
+        (ucGame (composeFamily (orMultiHybrid m) fun _ => falseInitProto) S
+          ⟨∅, orMultiEnv m, []⟩ κ) : ℝ) ∧
+      (Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j))
+          ⟨∅, orMultiEnv m, []⟩ κ)
+        (ucGame (composeFamily (orMultiHybrid m) fun _ => falseInitProto) S
+          ⟨∅, orMultiEnv m, []⟩ κ) : ℝ) ≤ ∑ j : Fin m, ε j := by
   intro ε
-  rw [advantage_composeHetFamily_hetSharp_eq w D hD hw C hi₀ S κ z]
-  have hp1 : ∀ j, ε j ≤ 1 := fun j =>
-    (div_le_one (by exact_mod_cast hD)).mpr (by exact_mod_cast hw j)
-  have hp0 : ∀ j, 0 ≤ ε j := fun j => div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
-  have hprod_le1 : ∏ j : Fin m, (1 - (w j : ℝ≥0) / D) ≤ 1 :=
+  rw [advantage_composeFamily_coinOutput_eq coin S κ]
+  have hp0 : ∀ j, 0 ≤ ε j := fun j => NNReal.coe_nonneg _
+  have hp1 : ∀ j, ε j ≤ 1 := fun j => by
+    exact_mod_cast Game.succProbability_le_one (coin j).eval
+  have hprod_le1 : ∏ j : Fin m, (1 - ((coin j).eval true).toNNReal) ≤ 1 :=
     Finset.prod_le_one fun _ _ => tsub_le_self
-  have hcoe : ((1 - ∏ j : Fin m, (1 - (w j : ℝ≥0) / D) : ℝ≥0) : ℝ) =
+  have hcoe : ((1 - ∏ j : Fin m, (1 - ((coin j).eval true).toNNReal) : ℝ≥0) : ℝ) =
       1 - ∏ j : Fin m, (1 - ε j) := by
     rw [NNReal.coe_sub hprod_le1, NNReal.coe_one, NNReal.coe_prod]
     refine congrArg (1 - ·) (Finset.prod_congr rfl fun j _ => ?_)
-    have hj : (w j : ℝ≥0) / D ≤ 1 := by exact_mod_cast hp1 j
+    have hj : ((coin j).eval true).toNNReal ≤ 1 := Game.succProbability_le_one _
     simp [ε, NNReal.coe_sub hj]
-  obtain ⟨hL, hR⟩ := prod_one_sub_ge_one_sub_sum ε hp0 hp1
+  have hL := MvPolynomial.one_sub_sum_le_prod_one_sub Finset.univ ε
+    (fun j _ => hp0 j) (fun j _ => hp1 j)
+  have hR := MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul ε hp0 hp1
   rw [hcoe]
   exact ⟨by linarith, by linarith⟩
 
-/-- Zero-overlap boundary: when at most one session has positive failure weight `w j₀ > 0`, the
-independent-session advantage equals the additive union bound `∑ j : Fin m, (w j : ℝ≥0) / D`
-exactly. -/
-theorem advantage_composeHetFamily_hetSharp_single_eq {m n : ℕ} (w : Fin m → ℕ) (D : ℕ)
-    (hD : 0 < D) (hw : ∀ j, w j ≤ D) (j₀ : Fin m) (hzero : ∀ j, j ≠ j₀ → w j = 0)
-    (C : Finset (Fin n)) {i₀ : Fin n} (hi₀ : i₀ ∉ C)
-    (S : ExecAdversary n Unit Bool
-      (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))
-      (RoutedNetQ n Unit (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))))
-      (RoutedNetR Bool (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))))
-    (κ : ℕ) (z : List Bool) :
-    advantage (composeHetFamily (hetSharpOuter m n) (hetSharpReal n w D hD))
-      (composeHetFamily (hetSharpOuter m n) fun j => (hetSharpIdeal n j).toProtocol)
-      (dummyAdversary n _ _) S C (hetSharpEnv i₀) κ z =
-      ∑ j : Fin m, (w j : ℝ≥0) / D := by
-  rw [advantage_composeHetFamily_hetSharp_eq w D hD hw C hi₀ S κ z]
-  have hprod : ∏ j : Fin m, (1 - (w j : ℝ≥0) / D) = 1 - (w j₀ : ℝ≥0) / D := by
-    rw [Finset.prod_eq_single j₀ (fun j _ hj => by simp [hzero j hj]) (by simp)]
-  have hsum : ∑ j : Fin m, (w j : ℝ≥0) / D = (w j₀ : ℝ≥0) / D := by
-    rw [Finset.sum_eq_single j₀ (fun j _ hj => by simp [hzero j hj]) (by simp)]
-  have hw0 : (w j₀ : ℝ≥0) / D ≤ 1 :=
-    (div_le_one (by exact_mod_cast hD)).mpr (by exact_mod_cast hw j₀)
-  rw [hprod, hsum, tsub_tsub_cancel_of_le hw0]
-
-private theorem eval_absorb_hetSharpSelectOuter {m n : ℕ} (hm : 0 < m) (C : Finset (Fin n))
-    {i₀ : Fin n} (hi₀ : i₀ ∉ C) (NQ NR : Fin m → Type) (κ : ℕ) (z : List Bool) :
-    absorbHetMultiHybrid (NQ := NQ) (NR := NR) C (hetSharpSelectOuter m n hm)
-        (hetSharpEnv i₀) κ z =
-      ProbOracleComp.sample (ProbComp.unifFin (m - 1)) >>= fun j =>
-        (fun r => r.elim false (fun x => decide (x.val = 1))) <$>
-          ProbOracleComp.query
-            (spec := hetSessionSpec n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))
-              (fun j => RoutedNetQ n (Fin (j + 1)) (NQ j))
-              (fun j => RoutedNetR (Fin (j + 2)) (NR j)))
-            ⟨⟨j.val, by omega⟩, Sum.inl (i₀, 0)⟩ := by
-  let NQ' : Fin m → Type := fun j => RoutedNetQ n (Fin (j + 1)) (NQ j)
-  let NR' : Fin m → Type := fun j => RoutedNetR (Fin (j + 2)) (NR j)
-  let dec : (j : Fin (m - 1 + 1)) → Option (Fin (j.val + 2)) → Bool := fun _ r =>
-    r.elim false (fun x => decide (x.val = 1))
-  have hwrap :
-      ((routeCorrupt C (pkgMultiHybridWrap (NQ := NQ') (NR := NR')
-        (hetReplyPkg m (fun j => Fin (j + 2)) NR).inj
-        (hetSharpSelectOuter m n hm κ C))).handle (.inl (i₀, ()))).run () =
-        liftHetMultiParty (NQ := NQ') (NR := NR') (do
-          let j ← ProbOracleComp.sample (ProbComp.unifFin (m - 1))
-          let r ← ProbOracleComp.query
-            (spec := hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)))
-            ⟨⟨j.val, by omega⟩, i₀, 0⟩
-          pure (some (dec j r), ())) := by
-    simp only [routeCorrupt, hi₀, ↓reduceIte]; rfl
-  dsimp only [absorbHetMultiHybrid, pkgAbsorbHetMultiHybrid, Machine.link, hetSharpEnv, queryParty]
-  have hl :
-      liftHetMultiParty (NQ := NQ') (NR := NR') (do
-        let j ← ProbOracleComp.sample (ProbComp.unifFin (m - 1))
-        let r ← ProbOracleComp.query
-          (spec := hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)))
-          ⟨⟨j.val, by omega⟩, i₀, 0⟩
-        pure (some (dec j r), ())) =
-        ProbOracleComp.sample (ProbComp.unifFin (m - 1)) >>= fun j =>
-          (fun r => (some (dec j r), ())) <$>
-            ProbOracleComp.query (spec := hetSessionSpec n (fun j => Fin (j + 1))
-              (fun j => Fin (j + 2)) NQ' NR') ⟨⟨j.val, by omega⟩, Sum.inl (i₀, 0)⟩ := by
-    rw [liftHetMultiParty_bind]
-    have hsmp : @liftHetMultiParty m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)) NQ' NR'
-        (Fin (m - 1 + 1)) (ProbOracleComp.sample (ProbComp.unifFin (m - 1))) =
-        ProbOracleComp.sample (ProbComp.unifFin (m - 1)) := by
-      uc_norm [liftHetMultiParty, ProbOracleComp.interpret_sample,
-        ← OracleComp.substitute_eq_interpret]
-    rw [hsmp]
-    refine congrArg (ProbOracleComp.sample (ProbComp.unifFin (m - 1)) >>= ·) (funext fun j => ?_)
-    uc_norm [bind_pure_comp, liftHetMultiParty_map, liftHetMultiParty_query_inr]
-  have hinit : (routeCorrupt C (pkgMultiHybridWrap (NQ := NQ') (NR := NR')
-      (hetReplyPkg m (fun j => Fin (j + 2)) NR).inj
-      (hetSharpSelectOuter m n hm κ C))).init = pure () := rfl
-  uc_norm [hinit, hwrap, hl]
-
-private theorem eval_hetSharpSelectOuter_ideal {m n : ℕ} (hm : 0 < m) (C : Finset (Fin n))
-    {i₀ : Fin n} (hi₀ : i₀ ∉ C) {AdvQ AdvR : Type}
-    (S : ExecAdversary n Unit Bool
-      (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    (exec (composeHetFamily (hetSharpSelectOuter m n hm) fun j => (hetSharpIdeal n j).toProtocol)
-      S C (hetSharpEnv i₀) κ z).eval = PMF.pure false := by
-  rw [eval_exec_hetSharpEnv, exec_composeHetFamily_dummy,
-    eval_absorb_hetSharpSelectOuter hm C hi₀, Machine.run, Machine.link]
-  simp only [hetSessionRouter, Machine.runFrom_bind, Machine.runFrom_sample,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, bind_map_left, map_bind,
-    ProbComp.eval_bind]
-  drop_uniform with s
-  drop_uniform with j
-  rw [Machine.runFrom_map, Machine.runFrom_query, SSP.parFinDep_handle,
-    corruptRouter_handle_inl_of_notMem C _ hi₀]
-  uc_norm [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run, Option.elim]
-
-private theorem eval_hetSharpSelectOuter_real_true {m n : ℕ} (hm : 0 < m)
-    (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (hw : ∀ j, w j ≤ D) (C : Finset (Fin n))
-    {i₀ : Fin n} (hi₀ : i₀ ∉ C) (κ : ℕ) (z : List Bool) :
-    ((exec (composeHetFamily (hetSharpSelectOuter m n hm) (hetSharpReal n w D hD))
-      (dummyAdversary n _ _) C (hetSharpEnv i₀) κ z).eval true).toNNReal =
-      ∑ j : Fin m, (w j : ℝ≥0) / (m * D) := by
-  rw [exec_composeHetFamily_dummy, eval_absorb_hetSharpSelectOuter hm C hi₀, Machine.run]
-  let R := hetSessionRouter C (fun j' : Fin m => hetSharpReal n w D hD j' κ C)
-  let qj := fun j : Fin (m - 1 + 1) =>
-    (fun r : Option (Fin (j.val + 2)) => r.elim false (fun x => decide (x.val = 1))) <$>
-      ProbOracleComp.query
-        (spec := hetSessionSpec n (fun j' => Fin (j' + 1)) (fun j' => Fin (j' + 2))
-          (fun j' => RoutedNetQ n (Fin (j' + 1)) (Fin (j' + 1)))
-          (fun j' => RoutedNetR (Fin (j' + 2)) Unit))
-        (Sigma.mk (⟨j.val, by omega⟩ : Fin m) (Sum.inl (i₀, 0)))
-  have hstep : ∀ j s, R.runFrom (qj j) s = pure (s ⟨j.val, by omega⟩, s) := by
-    intro j s
-    dsimp only [R, qj]
-    rw [Machine.runFrom_map, Machine.runFrom_query]
-    let s' : (SSP.parFinDep fun j' : Fin m =>
-        corruptRouter C (hetSharpReal n w D hD j' κ C)).State := s
-    change Prod.map _ _root_.id <$> ((SSP.parFinDep fun j' : Fin m =>
-        corruptRouter C (hetSharpReal n w D hD j' κ C)).handle
-        ⟨⟨j.val, by omega⟩, Sum.inl (i₀, 0)⟩).run s' = pure (s' ⟨j.val, by omega⟩, s')
-    rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
-    uc_norm [hetSharpReal, StateT.run, Option.elim]
-    let s'' : Fin m → Bool := s
-    change pure (decide ((if s'' ⟨j.val, by omega⟩ = true then (1 : Fin (j.val + 2)) else 0).val =
-        1), Function.update s'' ⟨j.val, by omega⟩ (s'' ⟨j.val, by omega⟩)) =
-      pure (s'' ⟨j.val, by omega⟩, s'')
-    rw [Function.update_eq_self]
-    cases s'' ⟨j.val, by omega⟩
-    · simp
-    · simp [Nat.mod_eq_of_lt]
-  have hev : (Machine.closeProgram (R.link
-      (ProbOracleComp.sample (ProbComp.unifFin (m - 1)) >>= qj))).eval =
-      ((ProbComp.unifFin (m - 1)).eval).bind fun j =>
-        (bernoulliFail (w ⟨j.val, by omega⟩) D hD).eval := by
-    dsimp only [Machine.link]
-    rw [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
-    simp_rw [Machine.runFrom_bind, Machine.runFrom_sample, hstep]
-    uc_norm []
-    rw [show R.init.eval = PMF.piFin fun j' : Fin m => (bernoulliFail (w j') D hD).eval from
-      ProbComp.eval_pi_eq_piFin _]
-    change (PMF.piFin fun j' => (bernoulliFail (w j') D hD).eval).bind (fun s : Fin m → Bool =>
-      (ProbComp.unifFin (m - 1)).eval.bind fun j => PMF.pure (s ⟨j.val, by omega⟩)) = _
-    rw [PMF.bind_comm]
-    exact congrArg ((ProbComp.unifFin (m - 1)).eval.bind ·) (funext fun j =>
-      PMF.piFin_map_eval (fun j' : Fin m => (bernoulliFail (w j') D hD).eval) ⟨j.val, by omega⟩)
-  rw [hev, PMF.bind_apply, tsum_fintype, ProbComp.eval_unifFin]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.sub_add_cancel hm,
-    eval_bernoulliFail_true (w _) D hD (hw _)]
-  rw [← ENNReal.toNNReal_coe (∑ j : Fin m, (w j : ℝ≥0) / (m * D))]
-  refine congrArg ENNReal.toNNReal ?_
-  rw [Fintype.sum_equiv (finCongr (Nat.sub_add_cancel hm))
-    (fun j : Fin (m - 1 + 1) => (m : ℝ≥0∞)⁻¹ * ((w ⟨j.val, by omega⟩ : ℝ≥0∞) / D))
-    (fun j : Fin m => (m : ℝ≥0∞)⁻¹ * ((w j : ℝ≥0∞) / D)) (fun _ => rfl)]
-  push_cast
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [ENNReal.coe_div (mul_ne_zero (Nat.cast_ne_zero.mpr hm.ne') (Nat.cast_ne_zero.mpr hD.ne')),
-    ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv, div_eq_mul_inv,
-    ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hm.ne')) (Or.inl (ENNReal.natCast_ne_top m)),
-    mul_left_comm, ENNReal.coe_natCast]
-
-/-- **Exact additive heterogeneous sharpness (`= ∑ j, ε j`):** under uniform session selection
-`hetSharpSelectOuter` (`0 < m`, `0 < D`, `w j ≤ D`, `i₀ ∉ C`), for **every** simulator `S`, the
-`1`-query distinguisher `hetSharpEnv i₀` achieves advantage literally equal to
-`∑ j : Fin m, (w j : ℝ≥0) / (m * D)`. -/
-theorem advantage_composeHetFamily_hetSharpSelect_eq {m n : ℕ} (hm : 0 < m) (w : Fin m → ℕ)
-    (D : ℕ) (hD : 0 < D) (hw : ∀ j, w j ≤ D) (C : Finset (Fin n)) {i₀ : Fin n} (hi₀ : i₀ ∉ C)
-    (S : ExecAdversary n Unit Bool
-      (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))
-      (RoutedNetQ n Unit (HetMultiNetQ m Unit fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1))))
-      (RoutedNetR Bool (Unit ⊕ ((j : Fin m) × RoutedNetR (Fin (j + 2)) Unit))))
-    (κ : ℕ) (z : List Bool) :
-    advantage (composeHetFamily (hetSharpSelectOuter m n hm) (hetSharpReal n w D hD))
-      (composeHetFamily (hetSharpSelectOuter m n hm) fun j => (hetSharpIdeal n j).toProtocol)
-      (dummyAdversary n _ _) S C (hetSharpEnv i₀) κ z =
-      ∑ j : Fin m, (w j : ℝ≥0) / (m * D) := by
-  rw [advantage, eval_hetSharpSelectOuter_ideal hm C hi₀ S κ z, Game.advantage_pure_false,
-    Game.succProbability]
-  exact eval_hetSharpSelectOuter_real_true hm w D hD hw C hi₀ κ z
+/-- **Sharpness of the heterogeneous additive union bound:** for any nonnegative rational weight
+profile `w : Fin m → ℚ` with `∃ j₀, 0 < w j₀` and any factor `c < 1`, there exist `N > 0`
+and per-session coins `coin j = ProbComp.bernoulliRat (w j / N)` (`0 ≤ w j / N ≤ 1`) such that
+each single session realizes `falseInitProto` with `EmulatesDummyWithin` error `ε j = w j / N`
+(yielding composed `EmulatesDummyWithin` bound `∑ j, ε j` via
+`composeFamily_coinOutput_emulatesDummyWithin`), yet NO simulator `S` can achieve multi-session
+`Game.IndistinguishableWithin` error `c * ∑ j, ε j`. -/
+theorem not_composeFamily_sum_factor_lt {m : ℕ} (w : Fin m → ℚ) (hw0 : ∀ j, 0 ≤ w j)
+    (hwpos : ∃ j₀, 0 < w j₀) {c : ℝ≥0} (hc : c < 1) :
+    ∃ N : ℕ, 0 < N ∧ (∀ j, w j / N ≤ 1) ∧
+      let coin : Fin m → ProbComp Bool := fun j => ProbComp.bernoulliRat (w j / N)
+      let ε : Fin m → ℝ≥0 := fun j => ((coin j).eval true).toNNReal
+      (∀ j, ((ε j : ℝ) = (w j : ℝ) / N) ∧
+        EmulatesDummyWithin (coinOutputProto (In := Unit) (NQ := Unit) (coin j))
+          (falseInitProto (In := Unit) (NQ := Unit)) 1 (fun _ _ => ε j)) ∧
+      EmulatesDummyWithin
+        (composeFamily (orMultiHybrid m) fun j =>
+          coinOutputProto (In := Unit) (NQ := Unit) (coin j))
+        (composeFamily (orMultiHybrid m) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+        (Polynomial.C m * 1 + 1) (fun _ _ => ∑ j : Fin m, ε j) ∧
+      ∀ S : ExecAdversary 1 Unit Bool
+          (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
+          (Unit ⊕ RoutedNetR Bool Unit)
+          (RoutedNetQ 1 Unit (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit)))
+          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)),
+        ¬ Game.IndistinguishableWithin
+            (ucDummyGame (composeFamily (orMultiHybrid m) fun j => coinOutputProto (coin j)))
+            (ucGame (composeFamily (orMultiHybrid m) fun _ => falseInitProto) S)
+            ucWithinCalls (fun _ _ => c * ∑ j : Fin m, ε j) := by
+  let S_w : ℝ := ∑ j : Fin m, (w j : ℝ)
+  let P_w : ℝ := ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, (w i : ℝ) * (w j : ℝ)
+  have hSw_pos : 0 < S_w := by
+    obtain ⟨j₀, hj₀⟩ := hwpos
+    exact Finset.sum_pos' (fun j _ => by exact_mod_cast hw0 j)
+      ⟨j₀, Finset.mem_univ j₀, by exact_mod_cast hj₀⟩
+  have hgap : (0 : ℝ) < (1 - (c : ℝ)) * S_w :=
+    mul_pos (sub_pos.mpr (by exact_mod_cast hc)) hSw_pos
+  obtain ⟨N, hN_gt⟩ := exists_nat_gt (max 1 (max S_w (P_w / ((1 - (c : ℝ)) * S_w))))
+  have hN1 : (1 : ℝ) < N := lt_of_le_of_lt (le_max_left _ _) hN_gt
+  have hNSw : S_w < N :=
+    lt_of_le_of_lt ((le_max_left _ _).trans (le_max_right _ _)) hN_gt
+  have hNP : P_w / ((1 - (c : ℝ)) * S_w) < N :=
+    lt_of_le_of_lt ((le_max_right _ _).trans (le_max_right _ _)) hN_gt
+  have hN_pos : 0 < N := by exact_mod_cast zero_lt_one.trans hN1
+  have hN_real : (0 : ℝ) < N := Nat.cast_pos.mpr hN_pos
+  have hw_le : ∀ j, w j / N ≤ 1 := fun j => by
+    rw [div_le_one (by exact_mod_cast hN_pos)]
+    have hj_le_Sw : (w j : ℝ) ≤ S_w :=
+      Finset.single_le_sum (fun i _ => (by exact_mod_cast hw0 i : (0 : ℝ) ≤ w i))
+        (Finset.mem_univ j)
+    exact_mod_cast (hj_le_Sw.trans hNSw.le)
+  have hcoin_real : ∀ j,
+      (((ProbComp.bernoulliRat (w j / N)).eval true).toNNReal : ℝ) = (w j : ℝ) / N := fun j => by
+    have h0 : 0 ≤ w j / N := div_nonneg (hw0 j) (Nat.cast_nonneg N)
+    calc (((ProbComp.bernoulliRat (w j / N)).eval true).toNNReal : ℝ)
+        = ((ProbComp.bernoulliRat (w j / N)).eval true).toReal := rfl
+      _ = (w j : ℝ) / N := by
+          simpa only [Rat.cast_div, Rat.cast_natCast] using
+            ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc h0 (hw_le j)
+  refine ⟨N, hN_pos, hw_le, fun j => ⟨hcoin_real j, coinOutputProto_emulatesDummyWithin _⟩,
+    composeFamily_coinOutput_emulatesDummyWithin _ (fun j => isQueryBounded_bernoulliRat _),
+    fun S hInd => ?_⟩
+  have hle := hInd 0 1 ⟨∅, orMultiEnv m, []⟩ (orMultiEnv_withinCalls m 0)
+  have hbon := (bonferroni_le_advantage_coinOutput
+    (fun j => ProbComp.bernoulliRat (w j / N)) S 0).1
+  have hle_real := NNReal.coe_le_coe.mpr hle
+  simp only [NNReal.coe_mul, NNReal.coe_sum, hcoin_real] at hle_real
+  simp only [hcoin_real] at hbon
+  have hsum_eq : ∑ j : Fin m, (w j : ℝ) / N = S_w / N := by
+    rw [← Finset.sum_div]
+  have hprod_eq : ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, ((w i : ℝ) / N) * ((w j : ℝ) / N) =
+      P_w / (N : ℝ) ^ 2 := by
+    simp_rw [div_mul_div_comm, ← sq, ← Finset.sum_div]
+    rfl
+  rw [hsum_eq] at hbon hle_real
+  rw [hprod_eq] at hbon
+  have hmul : P_w < (1 - (c : ℝ)) * S_w * N := by
+    linarith [(div_lt_iff₀ hgap).mp hNP]
+  have hdiff : (1 - (c : ℝ)) * (S_w / N) ≤ P_w / (N : ℝ) ^ 2 := by linarith
+  have hmul_le : (1 - (c : ℝ)) * S_w * N ≤ P_w := by
+    have hN2 : (0 : ℝ) < (N : ℝ) ^ 2 := sq_pos_of_pos hN_real
+    have hmul2 := mul_le_mul_of_nonneg_right hdiff hN2.le
+    rw [div_mul_cancel₀ _ hN2.ne'] at hmul2
+    nlinarith [show (1 - (c : ℝ)) * (S_w / N) * (N : ℝ) ^ 2 = (1 - (c : ℝ)) * S_w * N by
+      field_simp]
+  linarith
 
 end Cslib.Crypto.Protocols.UC

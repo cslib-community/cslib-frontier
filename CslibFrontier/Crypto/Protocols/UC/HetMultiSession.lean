@@ -1234,8 +1234,7 @@ theorem hetSessionHopEnv_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
 
 /-! ### Heterogeneous multi-session UC composition theorems -/
 
-/-- Evaluating one polynomial in a finite family is at most evaluating their sum at `κ`. -/
-theorem eval_le_sum_eval {m : ℕ} (p : Fin m → Polynomial ℕ) (j : Fin m) (κ : ℕ) :
+private theorem eval_le_sum_eval {m : ℕ} (p : Fin m → Polynomial ℕ) (j : Fin m) (κ : ℕ) :
     (p j).eval κ ≤ (∑ i : Fin m, p i).eval κ :=
   (Finset.single_le_sum (f := fun i => (p i).eval κ) (fun _ _ => Nat.zero_le _)
     (Finset.mem_univ j)).trans_eq (map_sum (Polynomial.evalRingHom κ) p Finset.univ).symm

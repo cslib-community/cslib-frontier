@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -928,229 +930,278 @@ example :
   rw [advantage, hreal, hid, Game.advantage_pure_false]
   simp [Game.succProbability]
 
-/-! ### Concrete call budgets, per-session composition, and sharpness bounds -/
+/-! ### Concrete call budgets, composed upper bounds, and OR-hybrid sharpness witnesses -/
 
 open scoped NNReal in
-/-- `hetSessionRouter_isBounded` sums per-session budgets `![1, 2]` to `3 < 2 * 2`,
+/-- `hetSessionRouter_isBounded` sums non-uniform session budgets `![1, 2]` to `3 < 2 * 2`,
 `composeHetFamily_isBounded` matches `ucAbsorbBound 3 2`, and
-`EmulatesDummyWithin.composeHetFamily_het` / `EmulatesWithin.composeHetFamily_het` preserve distinct
-per-session error surfaces. -/
+`composeFamily_coinOutput_emulatesDummyWithin` composes nontrivial per-session rational coins
+`1 / 10` and `3 / 10` into the `EmulatesDummyWithin` upper bound `1 / 10 + 3 / 10`. -/
 example :
     (hetSessionRouter (C := ∅) fun j : Fin 2 =>
-        hetSharpReal 2 ![1, 2] 5 (by decide) j 0 ∅).IsBounded 3 ∧
-      (composeHetFamily (hetSharpOuter 2 2)
-        (hetSharpReal 2 ![1, 2] 5 (by decide)) 0 ∅).IsBounded (ucAbsorbBound 3 2) ∧
+        coinOutputProto (In := Unit) (NQ := Unit)
+          (ProbComp.sampleBinaryNat (if j = 0 then 1 else 2) |>.map (· == 0)) 0 ∅).IsBounded
+        3 ∧
+      (composeHetFamily (orMultiHybrid 2)
+        (fun j : Fin 2 => coinOutputProto (In := Unit) (NQ := Unit)
+          (ProbComp.sampleBinaryNat (if j = 0 then 1 else 2) |>.map (· == 0))) 0 ∅).IsBounded
+        (ucAbsorbBound 3 2) ∧
       EmulatesDummyWithin
-        (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-        (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-        (Polynomial.C 2 * (1 + 2 : Polynomial ℕ) + 1)
-        (fun _ _ => (1 : ℝ≥0) / 10 + 3 / 10) ∧
-      EmulatesWithin
-        (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-        (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-        (compSimPoly (Polynomial.C 2 * ((compSimPoly 1).comp (Polynomial.X + 1) +
-          (compSimPoly 2).comp (Polynomial.X + 1)) + 1))
-        (fun _ _ _ => (1 : ℝ≥0) / 10 + 3 / 10) := by
-  let bσ : Fin 2 → ℕ := ![1, 2]
+        (composeFamily (orMultiHybrid 2) fun j : Fin 2 =>
+          coinOutputProto (In := Unit) (NQ := Unit)
+            (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)))
+        (composeFamily (orMultiHybrid 2) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+        (Polynomial.C 2 * 1 + 1)
+        (fun _ _ =>
+          ((ProbComp.bernoulliRat (1 / 10)).eval true).toNNReal +
+            ((ProbComp.bernoulliRat (3 / 10)).eval true).toNNReal) := by
+  let coin : Fin 2 → ProbComp Bool := fun j =>
+    ProbComp.sampleBinaryNat (if j = 0 then 1 else 2) |>.map (· == 0)
+  have hcoin : ∀ j : Fin 2, OracleComp.IsQueryBounded (coin j) (if j = 0 then 1 else 2) :=
+    fun j => by
+    dsimp only [coin, ProbComp.sampleBinaryNat]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr <|
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr <| by
+        simpa only [Nat.mul_one] using
+          BitString.isCostBounded_sampleList (fun _ => 1) (if j = 0 then 1 else 2)
   have hσ : ∀ j : Fin 2,
-      (hetSharpReal 2 ![1, 2] 5 (by decide) j 0 ∅).IsBounded (bσ j) := fun j =>
-    (hetSharpReal_isBounded ![1, 2] 5 (by decide) j 0 ∅).mono (by fin_cases j <;> decide)
-  have hrouter : (hetSessionRouter ∅ fun j : Fin 2 =>
-      hetSharpReal 2 ![1, 2] 5 (by decide) j 0 ∅).IsBounded 3 := by
-    simpa [bσ] using hetSessionRouter_isBounded (C := ∅) hσ
-  have hcomp : (composeHetFamily (hetSharpOuter 2 2)
-      (hetSharpReal 2 ![1, 2] 5 (by decide)) 0 ∅).IsBounded (ucAbsorbBound 3 2) := by
-    simpa [bσ] using composeHetFamily_isBounded (hetSharpOuter_isBounded 2 2 0 ∅) hσ
-  let εD : Fin 2 → Polynomial ℕ → ℕ → ℝ≥0 := fun j _ _ => if j = 0 then 1 / 10 else 3 / 10
-  have hd : ∀ j : Fin 2, EmulatesDummyWithin (hetSharpIdeal 2 j).toProtocol
-      (hetSharpIdeal 2 j).toProtocol (if j = 0 then 1 else 2) (εD j) := fun j => by
-    refine ⟨dummyAdversary 2 _ _, (dummyAdversary_polyBounded 2 _ _).mono fun κ => ?_,
-      fun _ _ _ _ _ _ => by rw [advantage_self]; exact bot_le⟩
-    fin_cases j <;> simp
-  have hD : EmulatesDummyWithin
-      (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-      (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-      (Polynomial.C 2 * (1 + 2 : Polynomial ℕ) + 1)
-      (fun _ _ => (1 : ℝ≥0) / 10 + 3 / 10) := by
-    simpa [Fin.sum_univ_two, εD] using EmulatesDummyWithin.composeHetFamily_het
-      (pρ := 2) (pπ := fun _ => 0) (pφ := fun _ => 0)
-      (fun κ C => (hetSharpOuter_isBounded 2 2 κ C).mono (by simp))
-      (fun j κ C => (hetSharpIdeal_isBounded j κ C).mono (by simp))
-      (fun j κ C => (hetSharpIdeal_isBounded j κ C).mono (by simp)) hd
-  have hW : EmulatesWithin
-      (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-      (composeHetFamily (hetSharpOuter 2 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-      (compSimPoly (Polynomial.C 2 * ((compSimPoly 1).comp (Polynomial.X + 1) +
-        (compSimPoly 2).comp (Polynomial.X + 1)) + 1))
-      (fun _ _ _ => (1 : ℝ≥0) / 10 + 3 / 10) := by
-    simpa [Fin.sum_univ_two, εD] using EmulatesWithin.composeHetFamily_het
-      (pρ := 2) (pπ := fun _ => 0) (pφ := fun _ => 0)
-      (g := fun j => compSimPoly (if j = 0 then 1 else 2))
-      (fun κ C => (hetSharpOuter_isBounded 2 2 κ C).mono (by simp))
-      (fun j κ C => (hetSharpIdeal_isBounded j κ C).mono (by simp))
-      (fun j κ C => (hetSharpIdeal_isBounded j κ C).mono (by simp))
-      fun j => (hd j).emulatesWithin
-  exact ⟨hrouter, hcomp, hD, hW⟩
+      (coinOutputProto (In := Unit) (NQ := Unit) (coin j) 0 ∅).IsBounded
+        (![1, 2] j) := fun j =>
+    (coinOutputProto_isBounded (hcoin j) 0 ∅).mono (by fin_cases j <;> simp)
+  have hrouter :
+      (hetSessionRouter (C := ∅) fun j : Fin 2 =>
+        coinOutputProto (In := Unit) (NQ := Unit) (coin j) 0 ∅).IsBounded 3 := by
+    simpa [Fin.sum_univ_two] using hetSessionRouter_isBounded (C := ∅) hσ
+  have hcomp :
+      (composeHetFamily (orMultiHybrid 2)
+        (fun j : Fin 2 => coinOutputProto (In := Unit) (NQ := Unit) (coin j)) 0 ∅).IsBounded
+        (ucAbsorbBound 3 2) := by
+    simpa [Fin.sum_univ_two] using
+      composeHetFamily_isBounded (orMultiHybrid_isBounded 2 0 ∅) hσ
+  have hrat : ∀ j : Fin 2,
+      OracleComp.IsQueryBounded (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)) 1 :=
+    fun j => by
+      dsimp only [ProbComp.bernoulliRat]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
+  have hE : EmulatesDummyWithin
+      (composeFamily (orMultiHybrid 2) fun j : Fin 2 =>
+        coinOutputProto (In := Unit) (NQ := Unit)
+          (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)))
+      (composeFamily (orMultiHybrid 2) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+      (Polynomial.C 2 * 1 + 1)
+      (fun _ _ =>
+        ((ProbComp.bernoulliRat (1 / 10)).eval true).toNNReal +
+          ((ProbComp.bernoulliRat (3 / 10)).eval true).toNNReal) := by
+    simpa [Fin.sum_univ_two] using composeFamily_coinOutput_emulatesDummyWithin
+      (fun j : Fin 2 => ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)) hrat
+  exact ⟨hrouter, hcomp, hE⟩
 
 open scoped NNReal in
-/-- `m = 3` OR sharpness (`![1, 2, 0]`, `D = 5`, `C = {1}`, `i₀ = 0 ∉ C`), Bonferroni bracketing
-(`![1, 2, 1]`), single-session exactness (`![0, 2, 0]`), and per-session
-`hetSharp_emulatesDummyWithin`. -/
-example
-    (S : ExecAdversary 2 Unit Bool
-      (HetMultiNetQ 3 Unit fun j => RoutedNetQ 2 (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin 3) × RoutedNetR (Fin (j + 2)) Unit))
-      (RoutedNetQ 2 Unit (HetMultiNetQ 3 Unit fun j => RoutedNetQ 2 (Fin (j + 1)) (Fin (j + 1))))
-      (RoutedNetR Bool (Unit ⊕ ((j : Fin 3) × RoutedNetR (Fin (j + 2)) Unit)))) :
-    advantage (composeHetFamily (hetSharpOuter 3 2) (hetSharpReal 2 ![1, 2, 0] 5 (by decide)))
-        (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-        (dummyAdversary 2 _ _) S {1} (hetSharpEnv 0) 0 [] = 13 / 25 ∧
-      (3 / 5 : ℝ) ≤
-        (advantage (composeHetFamily (hetSharpOuter 3 2) (hetSharpReal 2 ![1, 2, 1] 5 (by decide)))
-          (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-          (dummyAdversary 2 _ _) S {1} (hetSharpEnv 0) 0 [] : ℝ) ∧
-      (advantage (composeHetFamily (hetSharpOuter 3 2) (hetSharpReal 2 ![1, 2, 1] 5 (by decide)))
-          (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-          (dummyAdversary 2 _ _) S {1} (hetSharpEnv 0) 0 [] : ℝ) ≤ 4 / 5 ∧
-      advantage (composeHetFamily (hetSharpOuter 3 2) (hetSharpReal 2 ![0, 2, 0] 5 (by decide)))
-        (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-        (dummyAdversary 2 _ _) S {1} (hetSharpEnv 0) 0 [] = 2 / 5 ∧
-      ∀ j : Fin 3, EmulatesDummyWithin
-        (hetSharpReal 2 ![1, 2, 0] 5 (by decide) j) (hetSharpIdeal 2 j).toProtocol
-        1 (fun _ _ => ((![1, 2, 0] j : ℕ) : ℝ≥0) / ((5 : ℕ) : ℝ≥0)) := by
-  have hi₀ : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  have hw1 : ∀ j : Fin 3, (![1, 2, 0] : Fin 3 → ℕ) j ≤ 5 := by decide
-  have hw2 : ∀ j : Fin 3, (![1, 2, 1] : Fin 3 → ℕ) j ≤ 5 := by decide
-  have hw3 : ∀ j : Fin 3, (![0, 2, 0] : Fin 3 → ℕ) j ≤ 5 := by decide
-  refine ⟨?_, ?_, ?_, ?_, fun j => hetSharp_emulatesDummyWithin ![1, 2, 0] 5 (by decide) hw1 j⟩
-  · rw [advantage_composeHetFamily_hetSharp_eq ![1, 2, 0] 5 (by decide) hw1 {1} hi₀ S 0 []]
+private theorem bernoulliRat_eval_true_toNNReal {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (r : ℝ≥0) (hr : (r : ℝ) = p) : ((ProbComp.bernoulliRat p).eval true).toNNReal = r := by
+  apply NNReal.eq
+  rw [hr]
+  exact ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc hp0 hp1
+
+open scoped NNReal in
+private theorem advantage_c1_orMulti_eq
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) :
+    let c1 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+    Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c1 j))
+          ⟨∅, orMultiEnv 3, []⟩ 0)
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+          ⟨∅, orMultiEnv 3, []⟩ 0) = 13 / 25 := by
+  intro c1
+  have h1_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 1 / 5) (by norm_num) (1 / 5) (by norm_num)
+  have h2_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 2 / 5) (by norm_num) (2 / 5) (by norm_num)
+  have h0 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 0) (by norm_num) 0 (by norm_num)
+  have hs1 : (1 : ℝ≥0) - 1 / 5 = 4 / 5 := by
     apply NNReal.eq
-    rw [NNReal.coe_sub (Finset.prod_le_one fun _ _ => tsub_le_self), NNReal.coe_one,
-      NNReal.coe_prod]
-    have hle : ∀ j : Fin 3, ((![1, 2, 0] j : ℕ) : ℝ≥0) / ((5 : ℕ) : ℝ≥0) ≤ 1 := fun j =>
-      (div_le_one (by exact_mod_cast (by decide : 0 < 5))).mpr (by exact_mod_cast hw1 j)
-    simp_rw [NNReal.coe_sub (hle _)]
-    norm_num [Fin.prod_univ_three]
-  · have hb := (bonferroni_le_advantage_hetSharp ![1, 2, 1] 5 (by decide) hw2 {1} hi₀ S 0 []).1
-    have hioi : ∀ i : Fin 3,
-        ∑ j ∈ Finset.Ioi i, (((![1, 2, 1] i : ℕ) : ℝ) / ((5 : ℕ) : ℝ)) *
-          (((![1, 2, 1] j : ℕ) : ℝ) / ((5 : ℕ) : ℝ)) =
-        ∑ j : Fin 3, if i < j then (((![1, 2, 1] i : ℕ) : ℝ) / ((5 : ℕ) : ℝ)) *
-          (((![1, 2, 1] j : ℕ) : ℝ) / ((5 : ℕ) : ℝ)) else 0 := fun i => by
-      rw [← Finset.sum_filter]
-      congr 1
-      ext j
-      simp
-    simp_rw [hioi] at hb
-    norm_num [Fin.sum_univ_three] at hb
-    linarith
-  · have hb := (bonferroni_le_advantage_hetSharp ![1, 2, 1] 5 (by decide) hw2 {1} hi₀ S 0 []).2
-    norm_num [Fin.sum_univ_three] at hb
-    exact hb
-  · rw [advantage_composeHetFamily_hetSharp_single_eq ![0, 2, 0] 5 (by decide) hw3 (1 : Fin 3)
-      (fun j hj => by fin_cases j <;> simp_all) ({1} : Finset (Fin 2)) hi₀ S 0 []]
-    norm_num [Fin.sum_univ_three]
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  have hs2 : (1 : ℝ≥0) - 2 / 5 = 3 / 5 := by
+    apply NNReal.eq
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  rw [advantage_composeFamily_coinOutput_eq c1 S 0]
+  simp only [c1, Fin.prod_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
+  rw [h1_5, h2_5, h0, hs1, hs2, tsub_zero]
+  apply NNReal.eq
+  rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+  norm_num
 
 open scoped NNReal in
-/-- Uniform selector sharpness (`hetSharpSelectOuter`, `m = 3`, `![1, 2, 0]`, `D = 5`) reaches
-exact additive advantage `1 / 5`, alongside `hetSharpSelectOuter_isBounded`,
-`hetSharpEnv_withinCalls`, and `hetSharpEnv_polyBounded`. -/
+/-- `m = 3` OR sharpness (`![1 / 5, 2 / 5, 0]`), Bonferroni bracketing (`![1 / 5, 2 / 5, 1 / 5]`),
+and zero-overlap exactness (`![0, 2 / 5, 0]`). -/
 example
-    (S : ExecAdversary 2 Unit Bool
-      (HetMultiNetQ 3 Unit fun j => RoutedNetQ 2 (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin 3) × RoutedNetR (Fin (j + 2)) Unit))
-      (RoutedNetQ 2 Unit (HetMultiNetQ 3 Unit fun j => RoutedNetQ 2 (Fin (j + 1)) (Fin (j + 1))))
-      (RoutedNetR Bool (Unit ⊕ ((j : Fin 3) × RoutedNetR (Fin (j + 2)) Unit)))) :
-    (hetSharpSelectOuter 3 2 (by decide) 0 {1}).IsBounded 2 ∧
-      ucWithinCalls 0 1 ⟨{1}, hetSharpEnv (n := 2) 0 (AdvQ := Unit) (AdvR := Unit), []⟩ ∧
-      (hetSharpEnv (n := 2) 0
-        (AdvQ := RoutedNetQ 2 Unit (HetMultiNetQ 3 Unit fun j =>
-          RoutedNetQ 2 (Fin (j + 1)) (Fin (j + 1))))
-        (AdvR := RoutedNetR Bool (Unit ⊕ ((j : Fin 3) ×
-          RoutedNetR (Fin (j + 2)) Unit)))).PolyBounded 1 ∧
-      advantage
-          (composeHetFamily (hetSharpSelectOuter 3 2 (by decide))
-            (hetSharpReal 2 ![1, 2, 0] 5 (by decide)))
-          (composeHetFamily (hetSharpSelectOuter 3 2 (by decide))
-            fun j => (hetSharpIdeal 2 j).toProtocol)
-          (dummyAdversary 2 _ _) S {1} (hetSharpEnv 0) 0 [] = 1 / 5 := by
-  have hi₀ : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  have hw : ∀ j : Fin 3, (![1, 2, 0] : Fin 3 → ℕ) j ≤ 5 := by decide
-  refine ⟨hetSharpSelectOuter_isBounded 3 2 (by decide) 0 {1},
-    hetSharpEnv_withinCalls 0 {1} [] 0, hetSharpEnv_polyBounded 0, ?_⟩
-  rw [advantage_composeHetFamily_hetSharpSelect_eq (by decide) ![1, 2, 0] 5 (by decide) hw
-    {1} hi₀ S 0 []]
-  norm_num [Fin.sum_univ_three]
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) :
+    let c1 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+    let c2 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat (1 / 5)]
+    let c3 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat 0, ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+    Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c1 j))
+          ⟨∅, orMultiEnv 3, []⟩ 0)
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+          ⟨∅, orMultiEnv 3, []⟩ 0) = 13 / 25 ∧
+      (3 / 5 : ℝ) ≤
+        (Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c2 j))
+            ⟨∅, orMultiEnv 3, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+            ⟨∅, orMultiEnv 3, []⟩ 0) : ℝ) ∧
+      (Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c2 j))
+            ⟨∅, orMultiEnv 3, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+            ⟨∅, orMultiEnv 3, []⟩ 0) : ℝ) ≤ 4 / 5 ∧
+      Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c3 j))
+          ⟨∅, orMultiEnv 3, []⟩ 0)
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+          ⟨∅, orMultiEnv 3, []⟩ 0) = 2 / 5 := by
+  let c2 : Fin 3 → ProbComp Bool := ![
+    ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat (1 / 5)]
+  let c3 : Fin 3 → ProbComp Bool := ![
+    ProbComp.bernoulliRat 0, ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+  have h1_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 1 / 5) (by norm_num) (1 / 5) (by norm_num)
+  have h2_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 2 / 5) (by norm_num) (2 / 5) (by norm_num)
+  have h0 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 0) (by norm_num) 0 (by norm_num)
+  have hs2 : (1 : ℝ≥0) - 2 / 5 = 3 / 5 := by
+    apply NNReal.eq
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  refine ⟨advantage_c1_orMulti_eq S, ?_, ?_, ?_⟩
+  · have hb := (bonferroni_le_advantage_coinOutput c2 S 0).1
+    have hioi : ∀ i : Fin 3,
+        ∑ j ∈ Finset.Ioi i,
+          (((c2 i).eval true).toNNReal : ℝ) * (((c2 j).eval true).toNNReal : ℝ) =
+        ∑ j : Fin 3, if i < j then
+          (((c2 i).eval true).toNNReal : ℝ) * (((c2 j).eval true).toNNReal : ℝ) else 0 :=
+      fun i => by rw [← Finset.sum_filter]; congr 1; ext j; simp
+    simp_rw [hioi] at hb
+    simp only [c2, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Fin.isValue] at hb
+    rw [h1_5, h2_5] at hb
+    norm_num [Fin.lt_def] at hb
+    exact hb
+  · have hb := (bonferroni_le_advantage_coinOutput c2 S 0).2
+    simp only [c2, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons] at hb
+    rw [h1_5, h2_5] at hb
+    norm_num at hb
+    exact hb
+  · rw [advantage_composeFamily_coinOutput_eq c3 S 0]
+    simp only [c3, Fin.prod_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
+    rw [h2_5, h0, hs2, tsub_zero]
+    apply NNReal.eq
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
 
 open scoped NNReal in
 /-- Direct `Game.IndistinguishableWithin.not_of_lt`, `EmulatesDummyWithin`, and `EmulatesWithin`
-refutations from the exact sharpness bounds (`13 / 25 > 1 / 2` and `1 / 5 > 1 / 6`). -/
+refutations (`13 / 25 > 1 / 2`) plus heterogeneous sum-factor sharpness (`c = 1 / 2 < 1` on
+`![1, 2, 0]`) via `not_composeFamily_sum_factor_lt`. -/
 example
-    (S : ExecAdversary 2 Unit Bool
-      (HetMultiNetQ 3 Unit fun j => RoutedNetQ 2 (Fin (j + 1)) (Fin (j + 1)))
-      (Unit ⊕ ((j : Fin 3) × RoutedNetR (Fin (j + 2)) Unit))
-      (RoutedNetQ 2 Unit (HetMultiNetQ 3 Unit fun j => RoutedNetQ 2 (Fin (j + 1)) (Fin (j + 1))))
-      (RoutedNetR Bool (Unit ⊕ ((j : Fin 3) × RoutedNetR (Fin (j + 2)) Unit)))) :
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) :
+    let c1 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
     ¬ Game.IndistinguishableWithin
-        (ucDummyGame (composeHetFamily (hetSharpOuter 3 2)
-          (hetSharpReal 2 ![1, 2, 0] 5 (by decide))))
-        (ucGame (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol) S)
-        (ucWithinCalls · ·) (fun _ _ => 1 / 2) ∧
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c1 j)))
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S)
+        ucWithinCalls (fun _ _ => 1 / 2) ∧
       ¬ EmulatesDummyWithin
-        (composeHetFamily (hetSharpOuter 3 2) (hetSharpReal 2 ![1, 2, 0] 5 (by decide)))
-        (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol)
+        (composeFamily (orMultiHybrid 3) fun j =>
+          coinOutputProto (In := Unit) (NQ := Unit) (c1 j))
+        (composeFamily (orMultiHybrid 3) fun _ => falseInitProto (In := Unit) (NQ := Unit))
         1 (fun _ _ => 1 / 2) ∧
       ¬ EmulatesWithin
-        (composeHetFamily (hetSharpOuter 3 2) (hetSharpReal 2 ![1, 2, 0] 5 (by decide)))
-        (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol)
+        (composeFamily (orMultiHybrid 3) fun j =>
+          coinOutputProto (In := Unit) (NQ := Unit) (c1 j))
+        (composeFamily (orMultiHybrid 3) fun _ => falseInitProto (In := Unit) (NQ := Unit))
         1 (fun _ _ _ => 1 / 2) ∧
-      ¬ EmulatesDummyWithin
-        (composeHetFamily (hetSharpSelectOuter 3 2 (by decide))
-          (hetSharpReal 2 ![1, 2, 0] 5 (by decide)))
-        (composeHetFamily (hetSharpSelectOuter 3 2 (by decide))
-          fun j => (hetSharpIdeal 2 j).toProtocol)
-        1 (fun _ _ => 1 / 6) := by
-  have hi₀ : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  have hw : ∀ j : Fin 3, (![1, 2, 0] : Fin 3 → ℕ) j ≤ 5 := by decide
-  have hexact : ∀ S',
-      advantage (composeHetFamily (hetSharpOuter 3 2) (hetSharpReal 2 ![1, 2, 0] 5 (by decide)))
-        (composeHetFamily (hetSharpOuter 3 2) fun j => (hetSharpIdeal 2 j).toProtocol)
-        (dummyAdversary 2 _ _) S' {1} (hetSharpEnv 0) 0 [] = 13 / 25 := fun S' => by
-    rw [advantage_composeHetFamily_hetSharp_eq ![1, 2, 0] 5 (by decide) hw {1} hi₀ S' 0 []]
-    apply NNReal.eq
-    rw [NNReal.coe_sub (Finset.prod_le_one fun _ _ => tsub_le_self), NNReal.coe_one,
-      NNReal.coe_prod]
-    have hle : ∀ j : Fin 3, ((![1, 2, 0] j : ℕ) : ℝ≥0) / ((5 : ℕ) : ℝ≥0) ≤ 1 := fun j =>
-      (div_le_one (by exact_mod_cast (by decide : 0 < 5))).mpr (by exact_mod_cast hw j)
-    simp_rw [NNReal.coe_sub (hle _)]
-    norm_num [Fin.prod_univ_three]
+      ∃ N : ℕ, 0 < N ∧ (∀ j : Fin 3, (![1, 2, 0] : Fin 3 → ℚ) j / N ≤ 1) ∧
+        let coin : Fin 3 → ProbComp Bool :=
+          fun j => ProbComp.bernoulliRat ((![1, 2, 0] : Fin 3 → ℚ) j / N)
+        let ε : Fin 3 → ℝ≥0 := fun j => ((coin j).eval true).toNNReal
+        EmulatesDummyWithin
+          (composeFamily (orMultiHybrid 3) fun j =>
+            coinOutputProto (In := Unit) (NQ := Unit) (coin j))
+          (composeFamily (orMultiHybrid 3) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+          (Polynomial.C 3 * 1 + 1) (fun _ _ => ∑ j : Fin 3, ε j) ∧
+        ∀ S', ¬ Game.IndistinguishableWithin
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+            coinOutputProto (In := Unit) (NQ := Unit) (coin j)))
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
+              falseInitProto (In := Unit) (NQ := Unit)) S')
+          ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0) * ∑ j : Fin 3, ε j) := by
   have hlt1 : (1 / 2 : ℝ≥0) < 13 / 25 := by
     rw [← NNReal.coe_lt_coe]
     norm_num
+  have hsharp := not_composeFamily_sum_factor_lt (m := 3) ![1, 2, 0]
+    (fun j => by fin_cases j <;> norm_num) ⟨(0 : Fin 3), by norm_num⟩
+    (c := 1 / 2) (by norm_num)
   refine ⟨?_, ?_, ?_, ?_⟩
-  · refine Game.IndistinguishableWithin.not_of_lt 0 1 ⟨{1}, hetSharpEnv 0, []⟩
-      (hetSharpEnv_withinCalls 0 {1} [] 0) ?_
-    have hex := hexact S
-    dsimp only [advantage] at hex
-    dsimp only [ucDummyGame, ucGame]
-    rw [hex]
+  · refine Game.IndistinguishableWithin.not_of_lt 0 1 ⟨∅, orMultiEnv 3, []⟩
+      (orMultiEnv_withinCalls 3 0) ?_
+    rw [advantage_c1_orMulti_eq S]
     exact hlt1
   · rintro ⟨S', _, hadv⟩
-    have hle := hadv {1} (hetSharpEnv 0) 1 (hetSharpEnv_polyBounded 0) 0 []
-    rw [hexact S'] at hle
+    have hle :
+        Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (In := Unit) (NQ := Unit)
+                ((![ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5),
+                  ProbComp.bernoulliRat 0] : Fin 3 → ProbComp Bool) j))
+            ⟨∅, orMultiEnv 3, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
+              falseInitProto (In := Unit) (NQ := Unit)) S'
+            ⟨∅, orMultiEnv 3, []⟩ 0) ≤ 1 / 2 :=
+      hadv ∅ (orMultiEnv 3) 1 (fun κ _ => (orMultiEnv_withinCalls 3 κ).mono (by simp)) 0 []
+    rw [advantage_c1_orMulti_eq S'] at hle
     exact not_le_of_gt hlt1 hle
   · intro h
-    obtain ⟨S', _, _, _, hadv⟩ := h _ _ (dummyAdversary 2 _ _) 1 (dummyAdversary_polyBounded 2 _ _)
-    have hle := hadv {1} (hetSharpEnv 0) 1 (hetSharpEnv_polyBounded 0) 0 []
-    rw [hexact S'] at hle
+    obtain ⟨S', _, _, _, hadv⟩ := h _ _ (dummyAdversary 1 _ _) 1 (dummyAdversary_polyBounded 1 _ _)
+    have hle :
+        Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (In := Unit) (NQ := Unit)
+                ((![ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5),
+                  ProbComp.bernoulliRat 0] : Fin 3 → ProbComp Bool) j))
+            ⟨∅, orMultiEnv 3, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
+              falseInitProto (In := Unit) (NQ := Unit)) S'
+            ⟨∅, orMultiEnv 3, []⟩ 0) ≤ 1 / 2 :=
+      hadv ∅ (orMultiEnv 3) 1 (fun κ _ => (orMultiEnv_withinCalls 3 κ).mono (by simp)) 0 []
+    rw [advantage_c1_orMulti_eq S'] at hle
     exact not_le_of_gt hlt1 hle
-  · rintro ⟨S', _, hadv⟩
-    have hle := hadv {1} (hetSharpEnv 0) 1 (hetSharpEnv_polyBounded 0) 0 []
-    rw [advantage_composeHetFamily_hetSharpSelect_eq (by decide) ![1, 2, 0] 5 (by decide) hw
-      {1} hi₀ S' 0 []] at hle
-    rw [← NNReal.coe_le_coe] at hle
-    simp only [NNReal.coe_div, Fin.sum_univ_three] at hle
-    norm_num at hle
+  · obtain ⟨N, hN, hw_le, _, hE, hnot⟩ := hsharp
+    exact ⟨N, hN, hw_le, hE, hnot⟩
 
 end CslibFrontierTests.Crypto.UCHetMultiSession
 

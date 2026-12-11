@@ -105,15 +105,24 @@ theorem parFinDep_handle {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι
         depSessionSpec E ⟨j, e⟩ × (parFinDep M).State)) <$> ((M j).handle e).run (s j) :=
   rfl
 
+/-- Running `m` heterogeneous packages side by side, where session `j` has initialization and
+per-activation call budget `t j`, gives a package with initialization and per-activation call
+budget `∑ j : Fin m, t j`. -/
+theorem isBounded_parFinDep_sum {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+    {M : (j : Fin m) → Machine I (E j)} {t : Fin m → ℕ}
+    (hM : ∀ j, (M j).IsBounded (t j)) : (parFinDep M).IsBounded (∑ j : Fin m, t j) := by
+  refine ⟨OracleComp.isCostBounded_pi_sum fun j => (hM j).1, fun q s => ?_⟩
+  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr ((hM q.1).2 q.2 (s q.1))).mono
+    (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ q.1))
+
 /-- Running `m` heterogeneous packages side by side, each with initialization call budget `t` and
 per-activation call budget `t`, gives a package with initialization and per-activation call budget
 `m * t`. -/
 theorem isBounded_parFinDep {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
     {M : (j : Fin m) → Machine I (E j)} {t : ℕ}
     (hM : ∀ j, (M j).IsBounded t) : (parFinDep M).IsBounded (m * t) := by
-  refine ⟨OracleComp.isCostBounded_pi fun j => (hM j).1, fun q s => ?_⟩
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr ((hM q.1).2 q.2 (s q.1))).mono
-    (Nat.le_mul_of_pos_left t q.1.pos)
+  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
+    isBounded_parFinDep_sum hM
 
 /-- Wrap a dependent-interface machine (`(j : Fin m) × ιE`) as a uniform-interface
 machine (`Fin m × ιE`). -/
