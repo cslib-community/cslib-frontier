@@ -193,9 +193,11 @@ def dcrTotientTest (N y a b : ℕ) : Bool :=
     y ^ ((a - 1) * (b - 1)) % (if N = 0 then 1 else N ^ 2) = 1)
 
 /-- Explicit PPT reduction from decisional composite residuosity distinguishing to integer
-factoring ([Paillier1999], Section 2, pp. 3–4 of the author postprint; cf. [KatzLindell2020],
-Section 15.2, locator not verified): given `(N, y)`, run the factoring algorithm `F n N` to
-obtain `(a, b)` and test whether `y ^ ((a - 1) * (b - 1)) ≡ 1 [MOD N ^ 2]`. -/
+factoring ([Paillier1999], Section 3, Lemma 2, p. 4; Theorem 1 and Lemma 5, p. 5; Theorem 3 and
+eq. (3), p. 6 of the author postprint, where Paillier tests via Carmichael's `λ(n)` while this
+reduction raises to `φ(N) = (a - 1) * (b - 1)`; cf. [KatzLindell2020], Section 15.2, locator not
+verified): given `(N, y)`, run the factoring algorithm `F n N` to obtain `(a, b)` and test whether
+`y ^ ((a - 1) * (b - 1)) ≡ 1 [MOD N ^ 2]`. -/
 def factorToDCR (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp Bool := do
   let ab ← F n Ny.1
   return dcrTotientTest Ny.1 Ny.2 ab.1 ab.2

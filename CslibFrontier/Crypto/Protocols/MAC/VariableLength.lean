@@ -94,6 +94,9 @@ identically with `blockwiseSimulator`.
 
 ## References
 
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 6.1,
+  Attack Game 6.1 and Definition 6.2, pp. 218–219; Section 6.14, Exercise 6.7, p. 248
+  (fresh-message MAC EUF-CMA without verification queries).
 * [J. Katz and Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Construction
   4.7 and Theorem 4.8 (locator not verified).
 -/
