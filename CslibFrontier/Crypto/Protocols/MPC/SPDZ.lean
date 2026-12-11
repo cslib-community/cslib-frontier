@@ -35,7 +35,7 @@ Locators refer to the IACR ePrint full versions: [DamgardPastroSmartZakarias2012
 * **DPSZ12, §2 "Representation of values and MACs" and "Computations"; online phase Fig. 1:** the
   authenticated representation with public modifier $\delta$ (`AuthShare`, `AuthShare.Valid`),
   constant addition (`AuthShare.addConst`), and Beaver multiplication (`AuthShare.mulOnline`).
-  DPSZ12 works over $\mathbb{F}_{p^k}$; this module works over `ZMod p` only.
+  DPSZ12 works over $\mathbb{F}_{p^k}$; this module works over `ZMod p` only (`#5293`).
 * **DKLPSS13, §2:** the representation without $\delta$ (dropped from the MAC definition there).
 * **DKLPSS13, App. D.1, Fig. 10:** `MACCheck`. `checkResidual` and `verifyResiduals` adapt its
   check $\sigma_i = \gamma_i - \alpha_i \cdot a$ to DPSZ12's $\delta$-representation; at
@@ -88,7 +88,8 @@ Locators refer to the IACR ePrint full versions: [DamgardPastroSmartZakarias2012
      $\alpha \in \mathbb{Z}_p$ satisfies $\alpha \cdot L = \Delta(e)$ with probability $1 / p$,
      proved via `Cslib.Probability.toOuterMeasure_uniform_linearComb_eq` on `Unit`.
 
-Scope note: `macCheckProtocol` is parameterized over an abstract deterministic commitment map
+Scope note (`#5293`): `macCheckProtocol` is parameterized over an abstract deterministic
+commitment map
 `commit : ZMod p → Coins → Comm` (checking equality of Round-1 commitments and Round-2 openings);
 weights are supplied as inputs (`PartyCheckInput.weights`) whose joint generation after the
 openings is not modeled, `alpha` is not sampled by the protocol, and the `AddCommMonoid` structures
@@ -101,7 +102,7 @@ corrupt parties' contribution $\alpha_C \cdot L$ is part of `deltaShift`. The ga
 directly, not as an execution of `macCheckProtocol`, a computational commitment binding
 reduction, a UC emulation proof, or a polynomial-time simulator certificate. Generalizing the
 $2 / p$ bound to an arbitrary finite field and removing the `AddCommMonoid` requirement from
-`broadcastSteps` are left as follow-ups.
+`broadcastSteps` are left as follow-ups (`#5293`).
 
 ## Main definitions
 
@@ -574,7 +575,7 @@ weights `PartyCheckInput.weights`), with the residual adapted to the `δ`-repres
    and broadcasts `commit σ_i r_i` in Round 1.
 2. Each party `i` broadcasts `⟨σ_i, r_i⟩ : ResidualOpening p Coins` in Round 2.
 3. Each party outputs `verifyResiduals commit commits openings`. -/
-def macCheckProtocol (p n T : ℕ) {Coins Comm : Type}
+@[expose] def macCheckProtocol (p n T : ℕ) {Coins Comm : Type}
     [AddCommMonoid Coins] [AddCommMonoid Comm] [DecidableEq Comm]
     (sampleCoins : ProbComp Coins) (commit : ZMod p → Coins → Comm) :
     Protocol n noOracleSpec (macCheckSchedule p n Coins Comm)
@@ -618,7 +619,7 @@ theorem eval_snd_macCheckProtocol_eq_pure_true {p n T : ℕ} {Coins Comm : Type}
 
 /-- Stage-1 `ProbComp` game testing whether random weights `e ← $ᵗ (Fin T → ZMod p)`
 annihilate a fixed nonzero error vector `err : Fin T → ZMod p`. -/
-noncomputable def linearCombZeroGame (p T : ℕ) [NeZero p] (err : Fin T → ZMod p) :
+@[expose] noncomputable def linearCombZeroGame (p T : ℕ) [NeZero p] (err : Fin T → ZMod p) :
     ProbComp Bool := do
   let e ← $ᵗ (Fin T → ZMod p)
   return decide (linearCombAddHom err e = 0)
@@ -641,7 +642,7 @@ residual shift `deltaShift e` satisfies the cheating equation
 selects state `s` determining both the opening error vector `err s` and the `e`-adaptive shift
 `deltaShift s` before the independent key `alpha` is sampled, winning if `err s ≠ 0` and
 `alpha * linearCombAddHom (err s) e = deltaShift s e`. -/
-noncomputable def macCheckSoundnessAdvGame (p T : ℕ) [NeZero p] {S : Type}
+@[expose] noncomputable def macCheckSoundnessAdvGame (p T : ℕ) [NeZero p] {S : Type}
     (adv : ProbComp S) (err : S → Fin T → ZMod p)
     (deltaShift : S → (Fin T → ZMod p) → ZMod p) : ProbComp Bool := do
   let s ← adv
