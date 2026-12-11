@@ -123,7 +123,7 @@ theorem ImpedanceAt.exists_eq (hc : c.isLC = true) {p : Port} {s z : ℂ}
   obtain ⟨hV0, hI0⟩ := hV 0
   rw [Fin.sum_univ_one, ← hV0, ← hI0, map_one, mul_one, lossSum_withPorts_eq_zero hc,
     ofReal_zero, zero_add] at hE
-  exact ⟨_, _, (lossSum_withPorts_nonneg (isRLC_of_isLC hc) i).2,
+  exact ⟨_, _, inductorSum_withPorts_nonneg (isRLC_of_isLC hc) i,
     capacitorSum_withPorts_nonneg (isRLC_of_isLC hc) φ, hE⟩
 
 /-- On the closed right half-plane, a lossless one-port's impedance satisfies
@@ -163,10 +163,7 @@ private theorem potential_flipInner (φ : Fin (c.withPorts ports).nodes → ℂ)
 private theorem potential_flipInner_port (φ : Fin (c.withPorts ports).nodes → ℂ) (k : ℕ) :
     potential (flipInner c φ) (c.portNode k) = potential φ (c.portNode k) := by
   unfold potential flipInner portNode
-  by_cases h : c.nodes + k + 1 ≠ 0 ∧ c.nodes + k + 1 - 1 < (c.withPorts ports).nodes
-  · have : ¬ c.nodes + k + 1 - 1 < c.nodes := by omega
-    simp
-  · simp
+  simp
 
 /-- For a well-formed lossless netlist, negating the potentials of its own nodes maps phasor
 solutions of the driven netlist at `s` to phasor solutions at `-s`, with the same port currents
@@ -179,57 +176,48 @@ private theorem IsPhasor.flip (hc : c.isLC = true) (hck : c.check = true) {s : �
   have hl := h.law b
   obtain ⟨b, hb⟩ := b
   rcases Nat.lt_or_ge b c.branches.length with hb' | hb'
-  · have hget : (c.withPorts ports).branches.get ⟨b, hb⟩ = c.branches.get ⟨b, hb'⟩ := by
-      simp [withPorts, List.getElem_append_left hb']
-    have hlc := List.all_eq_true.1 hc _ (List.get_mem c.branches ⟨b, hb'⟩)
+  · have hlc := List.all_eq_true.1 hc _ (List.get_mem c.branches ⟨b, hb'⟩)
     have hck' := List.all_eq_true.1 hck _ (List.get_mem c.branches ⟨b, hb'⟩)
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hck'
     have hv : (c.withPorts ports).branchVoltage (flipInner c φ) ⟨b, hb⟩ =
         -(c.withPorts ports).branchVoltage φ ⟨b, hb⟩ := by
-      simp only [branchVoltage, hget, potential_flipInner φ hck'.1.1,
+      simp only [branchVoltage, get_withPorts_left ports hb' hb, potential_flipInner φ hck'.1.1,
         potential_flipInner φ hck'.1.2]
       ring
-    rw [hget] at hl ⊢
     rw [hv]
+    rw [get_withPorts_left ports hb' hb] at hl ⊢
     generalize (c.branches.get ⟨b, hb'⟩).elem = e at hl hlc ⊢
     cases e <;>
       simp only [Element.isLC, Bool.false_eq_true] at hlc <;>
       simp only [Element.PhasorLaw] at hl ⊢ <;> rw [hl] <;> ring
-  · have hk : b - c.branches.length < n := by
-      have := hb; simp [withPorts] at this; omega
-    have hget : (c.withPorts ports).branches.get ⟨b, hb⟩ =
-        ⟨(ports ⟨_, hk⟩).neg, (ports ⟨_, hk⟩).pos,
-          .vccs 1 (c.portNode (b - c.branches.length)) 0⟩ := by
-      simp [withPorts, List.getElem_append_right hb']
-    rw [hget] at hl ⊢
+  · obtain ⟨k, rfl⟩ : ∃ k, b = c.branches.length + k := ⟨b - c.branches.length, by omega⟩
+    have hk : k < n := by have := hb; rw [length_withPorts] at this; omega
+    rw [get_withPorts_right ports ⟨k, hk⟩ hb] at hl ⊢
     simp only [Element.PhasorLaw] at hl ⊢
     rw [hl, potential_flipInner_port]
     simp [potential]
+
+/-- Flipping a one-port behaviour: a port behaviour at `s` with voltage `V` gives one at `-s` with
+voltage `-V` and the same current. -/
+private theorem PhasorPortBehavior.flip (hc : c.isLC = true) (hck : c.check = true) {p : Port}
+    (hp : p.pos ≤ c.nodes ∧ p.neg ≤ c.nodes) {s : ℂ} {V I : Fin 1 → ℂ}
+    (h : c.PhasorPortBehavior (fun _ => p) s V I) :
+    c.PhasorPortBehavior (fun _ => p) (-s) (fun k => -V k) I := by
+  obtain ⟨φ, i, hφ, hV⟩ := h
+  refine ⟨flipInner c φ, i, hφ.flip hc hck, fun k => ?_⟩
+  obtain ⟨hV0, hI0⟩ := hV k
+  simp only at hV0 hI0 ⊢
+  rw [potential_flipInner φ hp.1, potential_flipInner φ hp.2, potential_flipInner_port, hV0, hI0]
+  exact ⟨by ring, rfl⟩
 
 /-- **A lossless one-port's impedance is odd**: impedance `z` at `s` gives impedance `-z` at
 `-s` (for a well-formed netlist and port). -/
 theorem ImpedanceAt.neg (hc : c.isLC = true) (hck : c.check = true) {p : Port}
     (hp : p.check c = true) {s z : ℂ} (h : c.ImpedanceAt p s z) : c.ImpedanceAt p (-s) (-z) := by
   simp only [Port.check, Bool.and_eq_true, decide_eq_true_eq] at hp
-  obtain ⟨⟨φ, i, hφ, hV⟩, hu⟩ := h
-  refine ⟨⟨flipInner c φ, i, hφ.flip hc hck, fun k => ?_⟩, ?_⟩
-  · obtain rfl : k = 0 := Subsingleton.elim k 0
-    obtain ⟨hV0, hI0⟩ := hV 0
-    simp only at hV0 hI0 ⊢
-    rw [potential_flipInner φ hp.1, potential_flipInner φ hp.2, potential_flipInner_port, ← hI0,
-      hV0]
-    exact ⟨by ring, rfl⟩
-  · rintro V I ⟨φ', i', hφ', hV'⟩
-    have h2 := hφ'.flip hc hck
-    rw [neg_neg] at h2
-    have := hu (fun _ => -V 0) I ⟨flipInner c φ', i', h2, fun k => ?_⟩
-    · linear_combination -this
-    · obtain rfl : k = 0 := Subsingleton.elim k 0
-      obtain ⟨hV0, hI0⟩ := hV' 0
-      simp only at hV0 hI0 ⊢
-      rw [potential_flipInner φ' hp.1, potential_flipInner φ' hp.2, potential_flipInner_port,
-        hV0, hI0]
-      exact ⟨by ring, rfl⟩
+  refine ⟨h.1.flip hc hck hp, fun V I hVI => ?_⟩
+  have := h.2 (fun k => -V k) I (by simpa only [neg_neg] using hVI.flip hc hck hp)
+  linear_combination -this
 
 end Netlist
 
@@ -437,9 +425,11 @@ namespace Immittance
 /-- **The Foster check** of a witness, by rational arithmetic and the band check `checkOn`. -/
 @[expose] def fosterRefutes (F : Immittance) : FosterWitness → Bool
   | .realPart ω => evalAt F.absDen (ω * ω) != 0 && evalAt F.reNum (ω * ω) != 0
-  | .decrease ω₁ ω₂ => decide (0 < ω₁) && decide (ω₁ < ω₂) && F.checkOn ⟨ω₁, some ω₂⟩ {} &&
-      (decide (F.reactanceAt ω₂ < F.reactanceAt ω₁) ||
-        decide (F.reactanceAt ω₂ ≤ F.reactanceAt ω₁ ∧ F.reactanceAt ω₁ ≠ 0))
+  | .decrease ω₁ ω₂ =>
+      let x₁ := F.reactanceAt ω₁
+      let x₂ := F.reactanceAt ω₂
+      decide (0 < ω₁) && decide (ω₁ < ω₂) && F.checkOn ⟨ω₁, some ω₂⟩ {} &&
+        decide (x₂ ≤ x₁ ∧ (x₂ < x₁ ∨ x₁ ≠ 0))
 
 private theorem re_eval_ratCast (F : Immittance) (ω : ℚ) :
     (F.eval (((ω : ℝ) : ℂ) * I)).re =
@@ -481,9 +471,8 @@ theorem not_realizesImpedance_of_fosterRefutes {F : Immittance} {w : FosterWitne
     have h' : evalAt F.reNum (ω * ω) / evalAt F.absDen (ω * ω) = 0 := by exact_mod_cast h
     exact (div_eq_zero_iff.1 h').elim hw.2 hw.1
   | decrease ω₁ ω₂ =>
-    simp only [Immittance.fosterRefutes, Bool.and_eq_true, Bool.or_eq_true,
-      decide_eq_true_eq] at hw
-    obtain ⟨⟨⟨h0, h12⟩, hchk⟩, hdec⟩ := hw
+    simp only [Immittance.fosterRefutes, Bool.and_eq_true, decide_eq_true_eq] at hw
+    obtain ⟨⟨⟨h0, h12⟩, hchk⟩, hle, hdec⟩ := hw
     have hden : ∀ ω ∈ Icc (ω₁ : ℝ) ω₂, aeval (ω * I) (ofCoeffList F.den) ≠ 0 := by
       intro ω hω
       have hω0 : (0 : ℝ) ≤ ω := le_trans (by exact_mod_cast h0.le) hω.1
@@ -495,15 +484,62 @@ theorem not_realizesImpedance_of_fosterRefutes {F : Immittance} {w : FosterWitne
     rcases hR.reactance_lt hc (by exact_mod_cast h0) (by exact_mod_cast h12) hden with h | h
     · rw [Immittance.im_eval_ratCast, Immittance.im_eval_ratCast] at h
       have h' : F.reactanceAt ω₁ < F.reactanceAt ω₂ := by exact_mod_cast h
-      rcases hdec with hd | hd
-      · exact absurd h' (not_lt.2 hd.le)
-      · exact absurd h' (not_lt.2 hd.1)
+      exact absurd h' (not_lt.2 hle)
     · rw [Immittance.im_eval_ratCast, Immittance.im_eval_ratCast] at h
       have h1 : F.reactanceAt ω₁ = 0 := by exact_mod_cast h.1
       have h2 : F.reactanceAt ω₂ = 0 := by exact_mod_cast h.2
-      rcases hdec with hd | hd
-      · rw [h1, h2] at hd; exact lt_irrefl _ hd
-      · exact hd.2 h1
+      rw [h1, h2] at hdec
+      simp at hdec
+
+/-! ### Witnesses -/
+
+/-- A `2 H` inductor from node 1 to ground has impedance `2 s` at every `s`. -/
+private theorem inductor_impedanceAt (s : ℂ) :
+    ImpedanceAt ⟨1, 0, [⟨1, 0, .inductor 2⟩]⟩ ⟨1, 0⟩ s (2 * s) := by
+  refine ⟨⟨![2 * s, 1], ![1, 1], ⟨fun k => ?_, fun b => ?_⟩, fun _ => ?_⟩, ?_⟩
+  · fin_cases k <;> erw [Fin.sum_univ_two] <;>
+      simp +decide [Branch.incidence, portNode]
+  · fin_cases b
+    · change 2 * s - 0 = s * ((2 : ℚ) : ℂ) * 1
+      push_cast; ring
+    · change (1 : ℂ) = ((1 : ℚ) : ℂ) * (1 - 0)
+      push_cast; ring
+  · simp [potential, portNode, withPorts]
+  · rintro V I ⟨φ, i, h, hV⟩
+    obtain ⟨hV0, hI0⟩ := hV 0
+    have hk := h.kcl ⟨0, by simp [withPorts]⟩
+    have h0 := h.law ⟨0, by simp [withPorts]⟩
+    have h1 := h.law ⟨1, by simp [withPorts]⟩
+    erw [Fin.sum_univ_two] at hk
+    change ((1 - 0 : ℚ) : ℂ) * i ⟨0, by simp [withPorts]⟩ +
+      ((0 - 1 : ℚ) : ℂ) * i ⟨1, by simp [withPorts]⟩ = 0 at hk
+    change potential φ 1 - potential φ 0 = s * ((2 : ℚ) : ℂ) * i ⟨0, by simp [withPorts]⟩ at h0
+    change i ⟨1, by simp [withPorts]⟩ = ((1 : ℚ) : ℂ) * (potential φ 2 - potential φ 0) at h1
+    change V 0 = potential φ 1 - potential φ 0 at hV0
+    change I 0 = potential φ 2 at hI0
+    have hz : potential φ 0 = 0 := by simp [potential]
+    push_cast at h0 h1 hk
+    rw [hV0, hI0]
+    linear_combination h0 + 2 * s * hk + 2 * s * h1 - 2 * s * hz
+
+/-- The realization hypothesis is satisfiable: a `2 H` inductor realizes `F (s) = 2 s`, with no
+exceptional points. -/
+private example : RealizesImpedance ⟨1, 0, [⟨1, 0, .inductor 2⟩]⟩ ⟨1, 0⟩ ⟨[0, 2], [1]⟩ :=
+  ⟨∅, Set.finite_empty, fun s _ _ _ => by
+    have : Immittance.eval ⟨[0, 2], [1]⟩ s = 2 * s := by
+      simp [Immittance.eval_def, Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil]
+    rw [this]
+    exact inductor_impedanceAt s⟩
+
+/-- A lossy inductor `1 + 2 s` is refuted by its real part at `ω = 1`. -/
+private example {c : Netlist} (hc : c.isLC = true) (p : Port) :
+    ¬ c.RealizesImpedance p ⟨[1, 2], [1]⟩ :=
+  not_realizesImpedance_of_fosterRefutes (w := .realPart 1) (by decide +kernel) hc p
+
+/-- A negative inductor `-s` is refuted by its decreasing reactance on `[1, 2]`. -/
+private example {c : Netlist} (hc : c.isLC = true) (p : Port) :
+    ¬ c.RealizesImpedance p ⟨[0, -1], [1]⟩ :=
+  not_realizesImpedance_of_fosterRefutes (w := .decrease 1 2) (by decide +kernel) hc p
 
 end Netlist
 
