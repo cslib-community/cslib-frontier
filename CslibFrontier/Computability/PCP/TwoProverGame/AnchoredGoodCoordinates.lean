@@ -66,15 +66,17 @@ private theorem taggedPairCoordinateScore_le_of_sq (Q : PMF Transcript)
   (2 + (α : ℝ)) * anchoredAlignmentBound α m answers p /
     ((m : ℝ) * ((α : ℝ) * anchoredAlignmentScale α * τ ^ 2))
 
+set_option quotPrecheck false in
 local notation "aliceVector" => fun (S : RepeatedStrategy) (j : Free)
     (label : Label) (x : Option X) =>
-  checkedVectorGivenAlice G α C S j (Prod.fst label) x
-    (Prod.fst (Prod.snd label)) (Prod.snd (Prod.snd label))
+  let (t, a, b) := label
+  checkedVectorGivenAlice G α C S j t x a b
 
+set_option quotPrecheck false in
 local notation "bobVector" => fun (S : RepeatedStrategy) (j : Free)
     (label : Label) (y : Option Y) =>
-  checkedVectorGivenBob G α C S j (omitMessage C j (Prod.fst label))
-    (Revealed.halves (Prod.fst label) j) y (Prod.fst (Prod.snd label)) (Prod.snd (Prod.snd label))
+  let (t, a, b) := label
+  checkedVectorGivenBob G α C S j (omitMessage C j t) (t.halves j) y a b
 
 /-- The three mean alignment comparisons under a given remaining-transcript law. -/
 @[expose] def AnchorAlignmentOnRestAt (S : RepeatedStrategy)
