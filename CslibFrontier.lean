@@ -2524,6 +2524,7 @@ public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.NRUnitCollision
 public import CslibFrontier.Computability.Interactive.Debate.CopyChain
 public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
 public import CslibFrontier.Computability.Circuit.Boolean.Minterms
+public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmoothHardness
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Limit
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Registers
