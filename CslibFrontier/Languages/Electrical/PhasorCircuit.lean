@@ -340,16 +340,20 @@ variable {c} {n : ℕ} {ports : Fin n → Port}
 
 /-! #### Branches of `withPorts` -/
 
-private theorem get_withPorts_inner (b : Fin c.branches.length) :
+/-- Branch `b` of `c` as a branch of `c.withPorts ports`. -/
+theorem get_withPorts_inner (b : Fin c.branches.length) :
     (c.withPorts ports).branches.get ⟨b, lt_length_withPorts ports b⟩ = c.branches.get b :=
   get_withPorts_left ports b.isLt _
 
-private theorem get_withPorts_port (k : Fin n) :
+/-- The branch of port `k` in `c.withPorts ports`. -/
+theorem get_withPorts_port (k : Fin n) :
     (c.withPorts ports).branches.get ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ =
       ⟨(ports k).neg, (ports k).pos, .vccs 1 (c.portNode k) 0⟩ :=
   get_withPorts_right ports k _
 
-private theorem sum_withPorts {M : Type*} [AddCommMonoid M]
+/-- A sum over the branches of `c.withPorts ports` splits into the branches of `c` and the
+port branches. -/
+theorem sum_withPorts {M : Type*} [AddCommMonoid M]
     (f : Fin (c.withPorts ports).branches.length → M) :
     ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, lt_length_withPorts ports b⟩ +
       ∑ k : Fin n, f ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ := by
