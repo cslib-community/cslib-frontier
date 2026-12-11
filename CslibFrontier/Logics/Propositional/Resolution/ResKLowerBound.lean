@@ -53,7 +53,7 @@ of Esteban, Galesi, and Messner [EstebanGalesiMessner2004] in
    free with probability `1 - 1 / M`, every `k`-DNF `F` simplifies under `decodeRestrict M ω` to a
    function computed by a `DecisionTree` of depth at most `sbiHeight M k b` except on a fraction at
    most `(1 / 2 : ℝ) ^ b` of outcomes. The proof proceeds by induction on `k` via the greedy
-   disjoint-packing vs. small-cover dichotomy (`exists_disjoint_or_cover`).
+   disjoint-packing vs. small-cover dichotomy (`exists_disjoint_or_cover_by`).
 2. **Existence of unsatisfiable expanding `w`-CNFs surviving small restrictions**
    (`exists_unsat_expanding_wcnf`, `restrictProb_clause_damaged_le`,
    `not_refutableInWidth_restrictBy_of_goodRestrict`):
@@ -806,13 +806,12 @@ private lemma hasShallowTree_of_cover_subst {V : Type*} [DecidableEq V] {F : DNF
 fraction of random restrictions `ω : V → Fin (2 * M)` under which `F ↾ ρ` fails to have a decision
 tree of depth at most `sbiHeight M k b` is at most `(1 / 2 : ℝ) ^ b`. -/
 theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (hM : 1 ≤ M) :
-    ∀ (k b : ℕ) (F : DNF V), (∀ t ∈ F, t.length ≤ k) →
+    ∀ (k b : ℕ) (F : DNF V), DNF.termWidth F ≤ k →
       restrictProb M (fun ω => ¬ HasShallowTree F (decodeRestrict M ω) (sbiHeight M k b)) ≤
         (1 / 2 : ℝ) ^ b
   | 0, b, F, hk => by
     classical
-    have htw : DNF.termWidth F ≤ 0 :=
-      DNF.termWidth_le_iff.mpr fun t ht => (List.toFinset_card_le t).trans (hk t ht)
+    have htw : DNF.termWidth F ≤ 0 := hk
     have hgood : ∀ ω : V → Fin (2 * M), HasShallowTree F (decodeRestrict M ω) 0 :=
       fun ω => hasShallowTree_zero_of_termWidth_zero htw (decodeRestrict M ω)
     have hzero : restrictProb M
@@ -823,8 +822,7 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
   | k + 1, b, F, hk => by
     classical
     let F' := normalizeDNF F
-    obtain ⟨hF'spec, hF'eval⟩ := normalizeDNF_spec
-      (DNF.termWidth_le_iff.mpr fun t ht => (List.toFinset_card_le t).trans (hk t ht))
+    obtain ⟨hF'spec, hF'eval⟩ := normalizeDNF_spec hk
     rw [restrictProb_eq_of_iff fun ω =>
       not_congr (hasShallowTree_iff_of_eval_eq (fun σ => (hF'eval σ).symm)
         (decodeRestrict M ω) (sbiHeight M (k + 1) b))]
@@ -870,7 +868,8 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
             ∑ _α : S → Bool, (1 / 2 : ℝ) ^ b' :=
           Finset.sum_le_sum fun α _ =>
             sbiSwitching_prob_le hM k b' (substFinset F' S α)
-              (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α)
+              (DNF.termWidth_le_iff.mpr fun t' ht' => (List.toFinset_card_le t').trans
+                (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α t' ht'))
         have h4 : ∑ _α : S → Bool, (1 / 2 : ℝ) ^ b' ≤ (1 / 2 : ℝ) ^ b := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
             Fintype.card_coe, nsmul_eq_mul]
@@ -1071,7 +1070,7 @@ private lemma card_wcnf_pos_real {n w : ℕ} (hwn : w ≤ n) (m : ℕ) :
   rw [Fintype.card_fun, Fintype.card_fin]
   exact_mod_cast pow_pos hcardW_pos m
 
-private lemma card_sat_wcnf_lt_half {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n)
+private lemma card_sat_wcnf_lt_half {n w : ℕ} (hw : 3 ≤ w) (hwn : w ≤ n)
     [d : DecidablePred (fun Φ : Fin (2 ^ w * n) → WClause n w => (toCNF Φ).Satisfiable)] :
     let m := 2 ^ w * n
     let Ω := Fin m → WClause n w
@@ -1234,7 +1233,7 @@ private lemma badExp_prod_eq {n w s t u : ℕ} (ht_pos : 1 ≤ t) (hs1 : 1 ≤ s
         rw [hc1, hc2]
         ring
 
-private lemma badExp_term_bound_le {n w s : ℕ} (hw : 8 ≤ w) (hs1 : 1 ≤ s)
+private lemma badExp_term_bound_le {n w s : ℕ} (hw : 3 ≤ w) (hs1 : 1 ≤ s)
     (hsr : s ≤ n / expandDenom w) :
     let m := 2 ^ w * n
     let t := (2 * w - 3) * s / 2
@@ -1326,7 +1325,7 @@ private lemma badExp_term_bound_le {n w s : ℕ} (hw : 8 ≤ w) (hs1 : 1 ≤ s)
     (mul_le_mul (hch m s) (hch n t)
       (Nat.cast_nonneg _) (by positivity)) (by positivity)).trans hmain
 
-private lemma card_badExp_at_size_le {n w s : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n)
+private lemma card_badExp_at_size_le {n w s : ℕ} (hw : 3 ≤ w) (hwn : w ≤ n)
     (hs1 : 1 ≤ s) (hsr : s ≤ n / expandDenom w)
     [d : DecidablePred (fun Φ : Fin (2 ^ w * n) → WClause n w =>
         ∃ I : Finset (Fin (2 ^ w * n)), I.card = s ∧
@@ -1420,7 +1419,7 @@ private lemma sum_one_fourth_pow_lt_half (r : ℕ) :
 /-- **Existence of an unsatisfiable expanding `w`-CNF** with `m = 2 ^ w * n` clauses:
 for `w ≥ 8` and `w ≤ n`, there exists `Φ : Fin (2 ^ w * n) → WClause n w` that is unsatisfiable
 and satisfies `2 * |vars(I)| > (2 * w - 3) * |I|` for all `1 ≤ |I| ≤ n / expandDenom w`. -/
-theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n) :
+theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 3 ≤ w) (hwn : w ≤ n) :
     ∃ Φ : Fin (2 ^ w * n) → WClause n w,
       ¬ (toCNF Φ).Satisfiable ∧
       ∀ I : Finset (Fin (2 ^ w * n)), 1 ≤ I.card → I.card ≤ n / expandDenom w →
@@ -1562,10 +1561,10 @@ theorem restrictProb_clause_damaged_le {n w m M q : ℕ} (hM : 1 ≤ M)
     _ = (m : ℝ) * (2 : ℝ) ^ w / (M : ℝ) ^ q := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_div_assoc]
 
-/-- When an expanding `w`-CNF (`w ≥ 8`) is hit by a restriction `ρ` that fixes fewer than `w / 4`
+/-- When an expanding `w`-CNF (`w ≥ 6`) is hit by a restriction `ρ` that fixes at most `w / 4`
 variables in every clause, the restricted CNF still requires resolution width `> r / 2`. -/
 theorem not_refutableInWidth_restrictBy_of_goodRestrict {n w m r : ℕ}
-    (hw : 8 ≤ w) (hr : 2 ≤ r) (Φ : Fin m → WClause n w)
+    (hw : 6 ≤ w) (hr : 2 ≤ r) (Φ : Fin m → WClause n w)
     (hexp : ∀ I : Finset (Fin m), 1 ≤ I.card → I.card ≤ r →
       (2 * w - 3) * I.card < 2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card)
     (ρ : PartialAssignment (Fin n))
@@ -1642,8 +1641,12 @@ theorem not_refutableInWidth_restrictBy_of_goodRestrict {n w m r : ℕ}
     have hinc := CNF.two_mul_card_configVars_le hcw
     -- Combine expansion, restriction loss, and incidence double-counting.
     have hw4 : 4 * (w / 4) ≤ w := Nat.mul_div_le w 4
-    zify [show 3 ≤ 2 * w by omega] at hJexp hvars_ge hinc hw4 hw
-    nlinarith
+    rcases le_or_gt 8 w with h8 | h6
+    · zify [show 3 ≤ 2 * w by omega] at hJexp hvars_ge hinc hw4 hw
+      nlinarith
+    · have hw_eq : w = 3 ∨ w = 4 ∨ w = 5 ∨ w = 6 ∨ w = 7 := by omega
+      rcases hw_eq with rfl | rfl | rfl | rfl | rfl <;> (
+        zify at hJexp hvars_ge hinc hw4 hw <;> omega)
   have hexp_ψ : ψ.IsBoundaryExpander r 1 1 := fun I hIsub hIr => by
     by_cases hI0 : I.card = 0
     · simp [hI0]
@@ -1675,7 +1678,7 @@ whenever small `1 / M` random restrictions damage `Φ` with probability `< 1 / 2
 every `k`-DNF to decision-tree depth `sbiHeight M k b` with `max w (3 * sbiHeight M k b) ≤ r / 2`,
 every `Res(k)` refutation of `toCNF Φ` has at least `2 ^ (b - 1)` lines. -/
 theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
-    (hw : 8 ≤ w) (hr : 2 ≤ r) (hM : 1 ≤ M) (hb : 1 ≤ b)
+    (hw : 8 ≤ w) (hM : 1 ≤ M) (hb : 1 ≤ b)
     (Φ : Fin m → WClause n w)
     (hexp : ∀ I : Finset (Fin m), 1 ≤ I.card → I.card ≤ r →
       (2 * w - 3) * I.card < 2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card)
@@ -1683,6 +1686,11 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
     (hdepth : max w (3 * sbiHeight M k b) ≤ r / 2)
     (href : ResK.RefutableInSize k (toCNF Φ) s) :
     2 ^ (b - 1) ≤ s := by
+  have hr : 2 ≤ r := by
+    have h1 : w ≤ max w (3 * sbiHeight M k b) := le_max_left w _
+    have h2 : w ≤ r / 2 := h1.trans hdepth
+    have h3 : 8 ≤ r / 2 := hw.trans h2
+    omega
   by_contra hlt_s
   push Not at hlt_s
   obtain ⟨ls, hpf, hbot, hlen⟩ := href
@@ -1712,7 +1720,7 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
             HasShallowTree (normalizeDNF ls[idx]) (decodeRestrict M ω) (sbiHeight M k b) :=
         hasShallowTree_iff_of_eval_eq (fun σ => (hnorm_eval σ).symm) _ _
       exact (restrictProb_mono fun ω hbad => mt (htree_iff ω).mpr hbad).trans
-        (sbiSwitching_prob_le hM k b (normalizeDNF ls[idx]) fun t ht => (hnorm_spec t ht).2)
+        (sbiSwitching_prob_le hM k b (normalizeDNF ls[idx]) (DNF.termWidth_le_iff.mpr fun t' ht' => (List.toFinset_card_le t').trans (hnorm_spec t' ht').2))
     have h3 : ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b < 1 / 2 := by
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       have h2s : 2 * ls.length < 2 ^ b := by
@@ -1737,7 +1745,7 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
     push Not at hgt
     exact hnot₁ ⟨i, hgt⟩
   have hno_width : ¬ ((toCNF Φ).restrictBy ρ).RefutableInWidth (r / 2) :=
-    not_refutableInWidth_restrictBy_of_goodRestrict hw hr Φ hexp ρ hgood
+    not_refutableInWidth_restrictBy_of_goodRestrict (by omega) hr Φ hexp ρ hgood
   have hdt : ∀ F ∈ ls, ∃ T : DecisionTree (Fin n) Bool,
       T.depth ≤ sbiHeight M k b ∧ T.Computes (fun x => F.eval (ρ.fill x)) := by
     intro F hF
@@ -1925,7 +1933,7 @@ theorem exists_unsat_wcnf_resK_size_ge {k : ℕ} (hk : 1 ≤ k) :
   have hwn : w ≤ n := by
     have : w ≤ 2 * D * (w + 3 * Ch + 2) := by nlinarith
     omega
-  obtain ⟨Φ, hunsat, hexp⟩ := exists_unsat_expanding_wcnf (by omega : 8 ≤ w) hwn
+  obtain ⟨Φ, hunsat, hexp⟩ := exists_unsat_expanding_wcnf (by omega : 3 ≤ w) hwn
   refine ⟨toCNF Φ, hunsat, by simp [toCNF], fun c hc => ?_, fun s href => ?_⟩
   · simp only [toCNF, List.mem_map, List.mem_finRange, true_and] at hc
     obtain ⟨i, rfl⟩ := hc
@@ -1934,7 +1942,7 @@ theorem exists_unsat_wcnf_resK_size_ge {k : ℕ} (hk : 1 ≤ k) :
     have hdmg := sbi_damage_bound_lt_half (by omega) hw4 (by omega) ht_dmg hn_lt_t1E
     obtain ⟨hr_ge, hdepth⟩ := sbi_depth_bound_le hk (by omega) hE_eq ht3 htE_le_n ht_dep
     have hs_nat : 2 ^ (t - 1) ≤ s :=
-      sbi_resK_size_lower_bound_of_expanding (by omega) hr_ge hM1 (by omega) Φ hexp hdmg hdepth
+      sbi_resK_size_lower_bound_of_expanding (by omega) hM1 (by omega) Φ hexp hdmg hdepth
         href
     have hexp_le : x / 2 ≤ ((t - 1 : ℕ) : ℝ) := by
       have hnat : t + 1 ≤ 2 * (t - 1) := by omega
