@@ -68,32 +68,24 @@ private theorem derivesIn_append_split {g : ContextFreeGrammar T} :
     obtain ⟨z, ⟨r, hr, hrw⟩, hrest⟩ := h.succ'
     obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
     rw [List.append_assoc, List.singleton_append, List.append_eq_append_iff] at hpq
-    rcases hpq with ⟨c, rfl, rfl⟩ | ⟨_ | ⟨d, c⟩, rfl, hc⟩
-    · have hz : u ++ c ++ r.output ++ q = u ++ (c ++ r.output ++ q) := by simp [List.append_assoc]
-      rw [hz] at hrest
+    have hsplit : (∃ c, p = u ++ c ∧ v = c ++ Symbol.nonterminal r.input :: q) ∨
+        (∃ c, u = p ++ Symbol.nonterminal r.input :: c ∧ q = c ++ v) := by
+      rcases hpq with ⟨c, rfl, rfl⟩ | ⟨_ | ⟨d, c⟩, rfl, hc⟩
+      · exact Or.inl ⟨c, rfl, rfl⟩
+      · exact Or.inl ⟨[], by simp, by simpa using hc.symm⟩
+      · obtain ⟨rfl, rfl⟩ := List.cons.inj hc
+        exact Or.inr ⟨c, rfl, rfl⟩
+    rcases hsplit with ⟨c, rfl, rfl⟩ | ⟨c, rfl, rfl⟩
+    · rw [show u ++ c ++ r.output ++ q = u ++ (c ++ r.output ++ q) by simp [List.append_assoc]]
+        at hrest
       obtain ⟨k₁, k₂, x, y, hk, hx, hy, rfl⟩ := derivesIn_append_split hrest
-      have hstep : g.Produces (c ++ [Symbol.nonterminal r.input] ++ q) (c ++ r.output ++ q) :=
-        ⟨r, hr, ContextFreeRule.rewrites_of_exists_parts r c q⟩
-      exact ⟨k₁, k₂ + 1, x, y, by omega, hx,
-        Relation.RelatesInSteps.head _ _ _ k₂ (by simpa using hstep) hy, rfl⟩
-    · rw [List.nil_append] at hc
-      subst hc
-      have hz : p ++ r.output ++ q = p ++ (r.output ++ q) := by simp [List.append_assoc]
-      rw [hz] at hrest
+      exact ⟨k₁, k₂ + 1, x, y, by omega, hx, .head _ _ _ k₂
+        ⟨r, hr, by simpa using ContextFreeRule.rewrites_of_exists_parts r c q⟩ hy, rfl⟩
+    · rw [show p ++ r.output ++ (c ++ v) = (p ++ r.output ++ c) ++ v by simp [List.append_assoc]]
+        at hrest
       obtain ⟨k₁, k₂, x, y, hk, hx, hy, rfl⟩ := derivesIn_append_split hrest
-      have hstep : g.Produces ([Symbol.nonterminal r.input] ++ q) (r.output ++ q) :=
-        ⟨r, hr, by simpa using ContextFreeRule.rewrites_of_exists_parts r [] q⟩
-      exact ⟨k₁, k₂ + 1, x, y, by omega, by simpa using hx,
-        Relation.RelatesInSteps.head _ _ _ k₂ (by simpa using hstep) hy, rfl⟩
-    · rw [List.cons_append, List.cons.injEq] at hc
-      obtain ⟨rfl, rfl⟩ := hc
-      have hz : p ++ r.output ++ (c ++ v) = (p ++ r.output ++ c) ++ v := by simp [List.append_assoc]
-      rw [hz] at hrest
-      obtain ⟨k₁, k₂, x, y, hk, hx, hy, rfl⟩ := derivesIn_append_split hrest
-      have hstep : g.Produces (p ++ [Symbol.nonterminal r.input] ++ c) (p ++ r.output ++ c) :=
-        ⟨r, hr, ContextFreeRule.rewrites_of_exists_parts r p c⟩
-      exact ⟨k₁ + 1, k₂, x, y, by omega,
-        Relation.RelatesInSteps.head _ _ _ k₁ (by simpa using hstep) hx, hy, rfl⟩
+      exact ⟨k₁ + 1, k₂, x, y, by omega, .head _ _ _ k₁
+        ⟨r, hr, by simpa using ContextFreeRule.rewrites_of_exists_parts r p c⟩ hx, hy, rfl⟩
 
 /-- Map a derivation through a symbol-to-string homomorphism whenever every rule's image is
 derivable in the target grammar. -/
@@ -118,10 +110,8 @@ private theorem derives_map_of_rules {g₁ g₂ : ContextFreeGrammar T}
     (hrule : ∀ r ∈ g₁.rules, g₂.Derives [f (.nonterminal r.input)] (r.output.map f))
     {w : List T} (h : g₁.Derives [.nonterminal g₁.initial] (w.map Symbol.terminal)) :
     g₂.Derives [f (.nonterminal g₁.initial)] (w.map Symbol.terminal) := by
-  have hfm : ∀ l : List (Symbol T g₁.NT), l.flatMap (fun s => [f s]) = l.map f := by
-    intro l; induction l with
-    | nil => rfl
-    | cons _ _ ih => simp [ih]
+  have hfm (l : List (Symbol T g₁.NT)) : l.flatMap (fun s => [f s]) = l.map f := by
+    induction l <;> simp [*]
   have hd := derives_flatMap_of_rules (fun s => [f s]) (fun r hr => by rw [hfm]; exact hrule r hr) h
   rw [hfm, hfm, List.map_singleton, List.map_map] at hd
   simpa [Function.comp_def, ht] using hd
@@ -131,7 +121,7 @@ private theorem flatMap_terminal_eq {N₁ N₂ : Type*}
     (w : List T) : (w.map Symbol.terminal).flatMap f = w.map Symbol.terminal := by
   induction w with
   | nil => rfl
-  | cons a w ih => simp [ht, ih]
+  | cons _ _ ih => simp [ht, ih]
 
 private theorem produces_of_rule_eq {g : ContextFreeGrammar T} {r : ContextFreeRule T g.NT}
     (hr : r ∈ g.rules) {A : g.NT} {out : List (Symbol T g.NT)} (hA : r.input = A)
@@ -194,9 +184,7 @@ private theorem freshStart_exists (g : ContextFreeGrammar T) :
         · exact .refl _
         · obtain ⟨r₀, hr₀, rfl⟩ := Finset.mem_image.mp hmem
           have hmap : (r₀.output.map liftStartSym).map proj = r₀.output := by
-            induction r₀.output with
-            | nil => rfl
-            | cons s ss ih => cases s <;> simp [liftStartSym, proj, ih]
+            simp [List.map_map, show proj ∘ liftStartSym = id by funext s; cases s <;> rfl]
           rw [hmap]
           exact Produces.single ⟨r₀, hr₀, ContextFreeRule.Rewrites.input_output⟩
       exact derives_map_of_rules proj (fun _ => rfl) hrule h
@@ -278,26 +266,15 @@ private theorem isolateTerminals_exists (g : ContextFreeGrammar T)
     ∃ g' : ContextFreeGrammar T,
       g'.language = g.language ∧
       (∀ r ∈ g'.rules, Symbol.nonterminal g'.initial ∉ r.output) ∧
-      (∀ r ∈ g'.rules, r.output = [] ∨ (∃ a, r.output = [.terminal a]) ∨
+      (∀ r ∈ g'.rules, (∃ a, r.output = [.terminal a]) ∨
         ∀ s ∈ r.output, ∃ B, s = .nonterminal B) := by
   classical
   have : Finite (ruleTerminals g) := (ruleTerminals_finite g).to_subtype
   obtain ⟨m, ⟨eT⟩⟩ := Finite.exists_equiv_fin (ruleTerminals g)
-  let symOf (r : ContextFreeRule T g.NT) :=
-    if r.output.length ≤ 1 then TermNT.liftOrig (m := m) else TermNT.repSym eT
-  let liftRule (r : ContextFreeRule T g.NT) : ContextFreeRule T (TermNT g.NT m) :=
-    ⟨.orig r.input, r.output.map (symOf r)⟩
-  let termRule (i : Fin m) : ContextFreeRule T (TermNT g.NT m) :=
-    ⟨.term i, [.terminal (eT.symm i).val]⟩
   let g' : ContextFreeGrammar T :=
-    { NT := TermNT g.NT m
-      initial := .orig g.initial
-      rules := g.rules.image liftRule ∪ Finset.univ.image termRule }
-  have hproj : ∀ r s, TermNT.proj eT (symOf r s) = s := fun r s => by
-    dsimp only [symOf]
-    split_ifs
-    · cases s <;> rfl
-    · exact TermNT.proj_repSym eT s
+    { NT := TermNT g.NT m, initial := .orig g.initial
+      rules := (g.rules.image fun r => ⟨.orig r.input, r.output.map (TermNT.repSym eT)⟩) ∪
+        Finset.univ.image fun i => ⟨.term i, [.terminal (eT.symm i).val]⟩ }
   refine ⟨g', ?_, ?_, ?_⟩
   · ext w
     rw [mem_language_iff, mem_language_iff]
@@ -306,66 +283,44 @@ private theorem isolateTerminals_exists (g : ContextFreeGrammar T)
       refine derives_map_of_rules (TermNT.proj eT) (fun _ => rfl) (fun r hr => ?_) h
       rcases Finset.mem_union.mp hr with h1 | h2
       · obtain ⟨r₀, hr₀, rfl⟩ := Finset.mem_image.mp h1
-        dsimp only [liftRule]
-        rw [List.map_map, Function.comp_def, List.map_id'' (hproj r₀)]
-        exact Produces.single ⟨r₀, hr₀, ContextFreeRule.Rewrites.input_output⟩
+        rw [List.map_map, Function.comp_def, List.map_id'' (TermNT.proj_repSym eT)]
+        exact Produces.single ⟨r₀, hr₀, .input_output⟩
       · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp h2
         exact .refl _
-    · intro h
-      have hsym_der : ∀ r s, g'.Derives [symOf r s] [TermNT.liftOrig s] := fun r s => by
-        dsimp only [symOf]
-        split_ifs
-        · exact .refl _
-        · cases s with
-          | nonterminal _ => exact .refl _
-          | terminal a =>
-            dsimp only [TermNT.repSym, TermNT.liftOrig]
-            split_ifs with ha
-            · exact Produces.single (produces_of_rule_eq
-                (Finset.mem_union_right _
-                  (Finset.mem_image_of_mem _ (Finset.mem_univ (eT ⟨a, ha⟩))))
-                rfl (by simp [termRule]))
-            · exact .refl _
-      refine derives_map_of_rules (g₁ := g) (g₂ := g') TermNT.liftOrig (fun _ => rfl)
-        (fun r hr => ?_) h
-      have hlist : ∀ l : List (Symbol T g.NT),
-          g'.Derives (l.map (symOf r)) (l.map TermNT.liftOrig) := fun l => by
+    · have hsym : ∀ s, g'.Derives [TermNT.repSym eT s] [TermNT.liftOrig s]
+        | .nonterminal _ => .refl _
+        | .terminal a => by
+          dsimp only [TermNT.repSym, TermNT.liftOrig]
+          split_ifs with ha
+          · exact Produces.single (produces_of_rule_eq (Finset.mem_union_right _
+              (Finset.mem_image_of_mem _ (Finset.mem_univ (eT ⟨a, ha⟩)))) rfl (by simp))
+          · exact .refl _
+      refine derives_map_of_rules (g₁ := g) (g₂ := g') TermNT.liftOrig (fun _ => rfl) fun r hr => ?_
+      have hlist (l : List (Symbol T g.NT)) :
+          g'.Derives (l.map (TermNT.repSym eT)) (l.map TermNT.liftOrig) := by
         induction l with
         | nil => exact .refl _
-        | cons s _ ih => exact Derives.append (hsym_der r s) ih
-      exact (Produces.single (g := g') ⟨liftRule r,
-        Finset.mem_union_left _ (Finset.mem_image_of_mem _ hr),
-        ContextFreeRule.Rewrites.input_output⟩).trans (hlist r.output)
+        | cons s _ ih => exact Derives.append (hsym s) ih
+      exact (Produces.single (g := g') ⟨⟨.orig r.input, r.output.map (TermNT.repSym eT)⟩,
+        Finset.mem_union_left _ (Finset.mem_image_of_mem _ hr), .input_output⟩).trans
+        (hlist r.output)
   · intro r hr hmem
     rcases Finset.mem_union.mp hr with h1 | h2
     · obtain ⟨r₀, hr₀, rfl⟩ := Finset.mem_image.mp h1
       obtain ⟨s, hs, hseq⟩ := List.mem_map.mp hmem
-      have hs_eq : s = .nonterminal g.initial :=
-        (hproj r₀ s).symm.trans (congrArg (TermNT.proj eT) hseq)
-      exact hinit r₀ hr₀ (hs_eq ▸ hs)
+      exact hinit r₀ hr₀ (by rw [← TermNT.proj_repSym eT s, hseq] at hs; exact hs)
     · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp h2
-      simp [termRule, g'] at hmem
+      simp [g'] at hmem
   · intro r hr
     rcases Finset.mem_union.mp hr with h1 | h2
     · obtain ⟨r₀, hr₀, rfl⟩ := Finset.mem_image.mp h1
-      dsimp only [liftRule, symOf]
-      split_ifs with hlen
-      · rcases hout : r₀.output with _ | ⟨s, _ | ⟨_, _⟩⟩
-        · exact Or.inl rfl
-        · cases s with
-          | terminal a => exact Or.inr (Or.inl ⟨a, rfl⟩)
-          | nonterminal B =>
-            exact Or.inr (Or.inr fun s' hs' => ⟨.orig B, by simpa [TermNT.liftOrig] using hs'⟩)
-        · simp [hout] at hlen
-      · refine Or.inr (Or.inr fun s hs => ?_)
-        obtain ⟨s₀, hs₀, rfl⟩ := List.mem_map.mp hs
-        cases s₀ with
-        | terminal a =>
-          have ha : a ∈ ruleTerminals g := ⟨r₀, hr₀, hs₀⟩
-          exact ⟨.term (eT ⟨a, ha⟩), by simp [TermNT.repSym, ha]⟩
-        | nonterminal B => exact ⟨.orig B, rfl⟩
+      refine Or.inr fun s hs => ?_
+      obtain ⟨_ | B, hs₀, rfl⟩ := List.mem_map.mp hs
+      · exact ⟨.term (eT ⟨_, ⟨r₀, hr₀, hs₀⟩⟩),
+          by simp [TermNT.repSym, show _ ∈ ruleTerminals g from ⟨r₀, hr₀, hs₀⟩]⟩
+      · exact ⟨.orig B, rfl⟩
     · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp h2
-      exact Or.inr (Or.inl ⟨(eT.symm i).val, rfl⟩)
+      exact Or.inl ⟨(eT.symm i).val, rfl⟩
 
 end IsolateTerminals
 
@@ -417,7 +372,7 @@ private def binChain {N : Type} :
 
 private def binRule {N : Type} (r : ContextFreeRule T N) :
     List (ContextFreeRule T (N ⊕ List N)) :=
-  if r.output.length ≤ 2 then [⟨.inl r.input, r.output.map liftBinSym⟩]
+  if r.output.length ≤ 1 then [⟨.inl r.input, r.output.map liftBinSym⟩]
   else binChain (.inl r.input) (extractNTs r.output)
 
 private theorem binChain_mem_spec {N : Type} :
@@ -458,7 +413,7 @@ private noncomputable def binarizeRules (g : ContextFreeGrammar T) :
 
 private theorem binarize_exists (g : ContextFreeGrammar T)
     (hinit : ∀ r ∈ g.rules, Symbol.nonterminal g.initial ∉ r.output)
-    (hform : ∀ r ∈ g.rules, r.output = [] ∨ (∃ a, r.output = [.terminal a]) ∨
+    (hform : ∀ r ∈ g.rules, (∃ a, r.output = [.terminal a]) ∨
       ∀ s ∈ r.output, ∃ B, s = .nonterminal B) :
     ∃ g' : ContextFreeGrammar T,
       g'.language = g.language ∧
@@ -470,91 +425,61 @@ private theorem binarize_exists (g : ContextFreeGrammar T)
   classical
   let g' : ContextFreeGrammar T :=
     { NT := g.NT ⊕ List g.NT, initial := .inl g.initial, rules := binarizeRules g }
-  have hall_of_gt : ∀ {r : ContextFreeRule T g.NT}, r ∈ g.rules → ¬r.output.length ≤ 2 →
-      (extractNTs r.output).map Symbol.nonterminal = r.output := fun {r} hr hlen => by
-    rcases hform r hr with h | ⟨_, h⟩ | hall
-    · simp [h] at hlen
-    · simp [h] at hlen
-    · exact map_nonterminal_extractNTs hall
-  have hmem_g' : ∀ r ∈ g'.rules,
-      ∃ r₀ ∈ g.rules,
-        (r₀.output.length ≤ 2 ∧ r = ⟨.inl r₀.input, r₀.output.map liftBinSym⟩) ∨
-        (¬r₀.output.length ≤ 2 ∧ r ∈ binChain (.inl r₀.input) (extractNTs r₀.output)) := by
-    intro r hr
+  have hall_of_gt {r} (hr : r ∈ g.rules) (hlen : ¬r.output.length ≤ 1) :
+      (extractNTs r.output).map Symbol.nonterminal = r.output :=
+    (hform r hr).elim (fun ⟨_, h⟩ => absurd (by simp [h]) hlen) map_nonterminal_extractNTs
+  have hmem_g' {r} (hr : r ∈ g'.rules) : ∃ r₀ ∈ g.rules,
+      (r₀.output.length ≤ 1 ∧ r = ⟨.inl r₀.input, r₀.output.map liftBinSym⟩) ∨
+      (¬r₀.output.length ≤ 1 ∧ r ∈ binChain (.inl r₀.input) (extractNTs r₀.output)) := by
     obtain ⟨r₀, hr₀, hr⟩ := Finset.mem_biUnion.mp hr
-    rw [List.mem_toFinset] at hr
-    by_cases hlen : r₀.output.length ≤ 2
-    · exact ⟨r₀, hr₀, Or.inl ⟨hlen, by simpa [binRule, hlen] using hr⟩⟩
-    · exact ⟨r₀, hr₀, Or.inr ⟨hlen, by simpa [binRule, hlen] using hr⟩⟩
-  have hchain_der : ∀ (lhs : g.NT ⊕ List g.NT) (bs : List g.NT), 2 ≤ bs.length →
+    by_cases hlen : r₀.output.length ≤ 1
+    · exact ⟨r₀, hr₀, Or.inl ⟨hlen, by simpa [binRule, hlen] using List.mem_toFinset.mp hr⟩⟩
+    · exact ⟨r₀, hr₀, Or.inr ⟨hlen, by simpa [binRule, hlen] using List.mem_toFinset.mp hr⟩⟩
+  let rec hchain_der : ∀ (lhs : g.NT ⊕ List g.NT) (bs : List g.NT), 2 ≤ bs.length →
       (∀ r' ∈ binChain lhs bs, r' ∈ g'.rules) →
-      g'.Derives [.nonterminal lhs] ((bs.map Symbol.nonterminal).map liftBinSym) := by
-    intro lhs bs
-    induction bs generalizing lhs with
-    | nil => exact fun h _ => by simp at h
-    | cons B rest ih =>
-      rcases rest with _ | ⟨C, _ | ⟨D, tail⟩⟩
-      · exact fun h _ => by simp at h
-      · exact fun _ hmem =>
-          Produces.single ⟨_, hmem _ List.mem_cons_self, ContextFreeRule.Rewrites.input_output⟩
-      · exact fun _ hmem =>
-          (Produces.single ⟨_, hmem _ List.mem_cons_self,
-            ContextFreeRule.Rewrites.input_output⟩).trans
-            ((ih (.inr (C :: D :: tail)) (by simp) fun r' hr' =>
-              hmem r' (List.mem_cons_of_mem _ hr')).append_left [.nonterminal (.inl B)])
+      g'.Derives [.nonterminal lhs] ((bs.map Symbol.nonterminal).map liftBinSym)
+    | _, [], h, _ | _, [_], h, _ => by simp at h
+    | _, [_, _], _, hm => Produces.single ⟨_, hm _ List.mem_cons_self, .input_output⟩
+    | _, B :: C :: D :: t, _, hm =>
+        (Produces.single ⟨_, hm _ List.mem_cons_self, .input_output⟩).trans
+          ((hchain_der _ (C :: D :: t) (by simp) fun _ h =>
+            hm _ (.tail _ h)).append_left [.nonterminal (.inl B)])
   refine ⟨g', ?_, ?_, ?_⟩
   · ext w
     rw [mem_language_iff, mem_language_iff]
-    constructor
-    · intro h
-      have hrule : ∀ r ∈ g'.rules,
+    refine ⟨fun h => ?_, ?_⟩
+    · have hrule (r) (hr : r ∈ g'.rules) :
           g.Derives (expandBin (.nonterminal r.input)) (r.output.flatMap expandBin) := by
-        intro r hr
-        obtain ⟨r₀, hr₀, ⟨-, rfl⟩ | ⟨hlen, hr⟩⟩ := hmem_g' r hr
-        · rw [flatMap_expandBin_liftBinSym]
-          exact Produces.single ⟨r₀, hr₀, ContextFreeRule.Rewrites.input_output⟩
-        · rcases (binChain_mem_spec hr).2.2 with ⟨hin, hout⟩ | heq
-          · rw [hin, hout, hall_of_gt hr₀ hlen]
-            exact Produces.single ⟨r₀, hr₀, ContextFreeRule.Rewrites.input_output⟩
-          · rw [heq]
+        obtain ⟨r₀, hr₀, ⟨-, rfl⟩ | ⟨hlen, hr⟩⟩ := hmem_g' hr
+        · exact flatMap_expandBin_liftBinSym _ ▸ Produces.single ⟨r₀, hr₀, .input_output⟩
+        · exact (binChain_mem_spec hr).2.2.elim
+            (fun ⟨hi, ho⟩ => hi ▸ ho ▸ (hall_of_gt hr₀ hlen).symm ▸
+              Produces.single ⟨r₀, hr₀, .input_output⟩)
+            (fun heq => heq ▸ .refl _)
       simpa [expandBin, g', flatMap_terminal_eq expandBin (fun _ => rfl)] using
         derives_flatMap_of_rules expandBin hrule h
-    · intro h
-      refine derives_map_of_rules (g₁ := g) (g₂ := g') liftBinSym (fun _ => rfl) (fun r hr => ?_) h
-      have hmem : ∀ r' ∈ binRule r, r' ∈ g'.rules := fun r' hr' =>
-        Finset.mem_biUnion.mpr ⟨r, hr, List.mem_toFinset.mpr hr'⟩
-      by_cases hlen : r.output.length ≤ 2
+    · refine derives_map_of_rules (g₁ := g) (g₂ := g') liftBinSym (fun _ => rfl) fun r hr => ?_
+      by_cases hlen : r.output.length ≤ 1
       · exact Produces.single ⟨⟨.inl r.input, r.output.map liftBinSym⟩,
-          hmem _ (by simp [binRule, hlen]), ContextFreeRule.Rewrites.input_output⟩
+          Finset.mem_biUnion.mpr ⟨r, hr, by simp [binRule, hlen]⟩, .input_output⟩
       · have hmap := hall_of_gt hr hlen
-        have h2 : 2 ≤ (extractNTs r.output).length := by
-          rw [← List.length_map (f := Symbol.nonterminal), hmap]
-          omega
-        exact hmap ▸ hchain_der (.inl r.input) (extractNTs r.output) h2 fun r' hr' =>
-          hmem r' (by simpa [binRule, hlen] using hr')
+        have h2 : 2 ≤ (extractNTs r.output).length :=
+          ((congrArg List.length hmap).symm.trans (List.length_map _)) ▸ Nat.lt_of_not_ge hlen
+        exact hmap ▸ hchain_der (.inl r.input) _ h2 fun _ hr' =>
+          Finset.mem_biUnion.mpr ⟨r, hr, List.mem_toFinset.mpr (by simpa [binRule, hlen] using hr')⟩
   · intro r hr hmem
-    obtain ⟨r₀, hr₀, ⟨-, rfl⟩ | ⟨hlen, hr⟩⟩ := hmem_g' r hr
-    · obtain ⟨s, hs, hseq⟩ := List.mem_map.mp hmem
-      cases s with
-      | terminal _ => simp [liftBinSym, g'] at hseq
-      | nonterminal B =>
-        simp only [liftBinSym, g', Symbol.nonterminal.injEq, Sum.inl.injEq] at hseq
-        exact hinit r₀ hr₀ (hseq ▸ hs)
+    obtain ⟨r₀, hr₀, ⟨-, rfl⟩ | ⟨hlen, hr⟩⟩ := hmem_g' hr
+    · obtain ⟨_ | B, hs, hseq⟩ := List.mem_map.mp hmem
+      · cases hseq
+      · exact hinit r₀ hr₀ (Sum.inl.inj (Symbol.nonterminal.inj hseq) ▸ hs)
     · exact (binChain_mem_spec hr).2.1 g.initial
         (fun hm => hinit r₀ hr₀ (hall_of_gt hr₀ hlen ▸ List.mem_map_of_mem hm)) hmem
   · intro r hr
-    obtain ⟨r₀, hr₀, ⟨hlen, rfl⟩ | ⟨-, hr⟩⟩ := hmem_g' r hr
-    · rcases hform r₀ hr₀ with hout | ⟨a, hout⟩ | hall
-      · exact Or.inl (by simp [hout])
-      · exact Or.inr (Or.inl ⟨a, by simp [hout, liftBinSym]⟩)
-      · rcases hout : r₀.output with _ | ⟨s₁, _ | ⟨s₂, _ | _⟩⟩
-        · exact Or.inl rfl
-        · obtain ⟨B, rfl⟩ := hall s₁ (by simp [hout])
-          exact Or.inr (Or.inr (Or.inl ⟨.inl B, rfl⟩))
-        · obtain ⟨B, rfl⟩ := hall s₁ (by simp [hout])
-          obtain ⟨C, rfl⟩ := hall s₂ (by simp [hout])
-          exact Or.inr (Or.inr (Or.inr ⟨.inl B, .inl C, rfl⟩))
-        · simp [hout] at hlen
+    obtain ⟨r₀, hr₀, ⟨hlen, rfl⟩ | ⟨-, hr⟩⟩ := hmem_g' hr
+    · rcases hout : r₀.output with _ | ⟨s, _ | _⟩
+      · exact Or.inl rfl
+      · exact Or.inr (s.rec (fun a => Or.inl ⟨a, rfl⟩) (fun B => Or.inr (Or.inl ⟨.inl B, rfl⟩)))
+      · simp [hout] at hlen
     · exact Or.inr (Or.inr (Or.inr (binChain_mem_spec hr).1))
 
 end Binarize
@@ -618,13 +543,6 @@ private theorem elimEpsilon_exists (g : ContextFreeGrammar T)
     { NT := g.NT, initial := g.initial, rules := elimEpsilonRules g }
   have hmem_keep : ∀ r ∈ g.rules, r.output ≠ [] → r ∈ g'.rules := fun r hr hne =>
     Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hr, hne⟩)
-  have hmem_drop : ∀ {r} {B C : g.NT}, r ∈ g.rules →
-      r.output = [.nonterminal B, .nonterminal C] →
-      (g.Derives [.nonterminal B] [] → ⟨r.input, [.nonterminal C]⟩ ∈ g'.rules) ∧
-      (g.Derives [.nonterminal C] [] → ⟨r.input, [.nonterminal B]⟩ ∈ g'.rules) :=
-    fun {r _ _} hr hout =>
-      ⟨fun hB => Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨r, hr, by simp [hout, hB]⟩),
-       fun hC => Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨r, hr, by simp [hout, hC]⟩)⟩
   refine ⟨g', ?_, ?_, ?_⟩
   · intro w hw
     rw [mem_language_iff, mem_language_iff]
@@ -633,44 +551,34 @@ private theorem elimEpsilon_exists (g : ContextFreeGrammar T)
       refine derives_map_of_rules (g₁ := g') (g₂ := g) id (fun _ => rfl) (fun r hr => ?_) h
       rw [List.map_id]
       rcases mem_elimEpsilonRules_elim hr with ⟨hr₀, -⟩ | ⟨r₀, hr₀, X, rfl, hd, -⟩
-      · exact Produces.single ⟨r, hr₀, ContextFreeRule.Rewrites.input_output⟩
-      · exact (Produces.single ⟨r₀, hr₀, ContextFreeRule.Rewrites.input_output⟩).trans hd
+      · exact Produces.single ⟨r, hr₀, .input_output⟩
+      · exact (Produces.single ⟨r₀, hr₀, .input_output⟩).trans hd
     · intro h
       refine derives_terminal_induction (g := g) (fun A w => g'.Derives [.nonterminal A]
         (w.map Symbol.terminal)) (fun m r w hr hw hrest ih => ?_) hw h
       rcases r with ⟨A', v⟩
-      rcases hform ⟨A', v⟩ hr with hout | ⟨a, hout⟩ | ⟨B, hout⟩ | ⟨B, C, hout⟩
-      · dsimp only at hout
-        subst hout
-        exact absurd (List.map_eq_nil_iff.mp
+      rcases hform ⟨A', v⟩ hr with rfl | ⟨a, rfl⟩ | ⟨B, rfl⟩ | ⟨B, C, rfl⟩
+      · exact absurd (List.map_eq_nil_iff.mp
           ((derives_map_terminal_iff (w := [])).mp hrest.reflTransGen)) hw
-      · dsimp only at hout
-        subst hout
-        rw [(derives_map_terminal_iff (w := [a])).mp hrest.reflTransGen]
-        exact Produces.single ⟨_, hmem_keep _ hr (by simp),
-          ContextFreeRule.Rewrites.input_output⟩
-      · dsimp only at hout
-        subst hout
-        exact (produces_of_rule_eq (hmem_keep _ hr (by simp)) rfl rfl).trans_derives
+      · rw [(derives_map_terminal_iff (w := [a])).mp hrest.reflTransGen]
+        exact Produces.single ⟨_, hmem_keep _ hr (by simp), .input_output⟩
+      · exact (produces_of_rule_eq (hmem_keep _ hr (by simp)) rfl rfl).trans_derives
           (ih m (Nat.lt_succ_self m) B w hw hrest)
-      · dsimp only at hout
-        subst hout
-        obtain ⟨k₁, k₂, x, y, hksum, hx, hy, hxy⟩ :=
+      · obtain ⟨k₁, k₂, x, y, hksum, hx, hy, hxy⟩ :=
           derivesIn_append_split (u := [.nonterminal B]) (v := [.nonterminal C]) hrest
-        obtain ⟨u, v', hwu, rfl, rfl⟩ := List.map_eq_append_iff.mp hxy
+        obtain ⟨u, v', rfl, rfl, rfl⟩ := List.map_eq_append_iff.mp hxy
         rcases u with _ | ⟨_, _⟩
-        · rw [List.nil_append] at hwu
-          subst hwu
-          exact (produces_of_rule_eq
-            ((hmem_drop hr rfl).1 (by simpa using hx.reflTransGen)) rfl rfl).trans_derives
-            (ih k₂ (by omega) C w hw hy)
+        · have hB : g.Derives [.nonterminal B] [] := by simpa using hx.reflTransGen
+          exact (produces_of_rule_eq (g := g') (r := ⟨A', [.nonterminal C]⟩)
+            (Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨_, hr, by simp [hB]⟩))
+            rfl rfl).trans_derives (ih k₂ (by omega) C v' hw hy)
         · rcases v' with _ | ⟨_, _⟩
-          · rw [List.append_nil] at hwu
-            subst hwu
-            exact (produces_of_rule_eq
-              ((hmem_drop hr rfl).2 (by simpa using hy.reflTransGen)) rfl rfl).trans_derives
-              (ih k₁ (by omega) B _ (List.cons_ne_nil _ _) hx)
-          · rw [hwu, List.map_append]
+          · have hC : g.Derives [.nonterminal C] [] := by simpa using hy.reflTransGen
+            rw [List.append_nil]
+            exact (produces_of_rule_eq (g := g') (r := ⟨A', [.nonterminal B]⟩)
+              (Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨_, hr, by simp [hC]⟩))
+              rfl rfl).trans_derives (ih k₁ (by omega) B _ (List.cons_ne_nil _ _) hx)
+          · rw [List.map_append]
             exact (produces_of_rule_eq (hmem_keep _ hr (by simp)) rfl rfl).trans_derives
               (Derives.append (ih k₁ (by omega) B _ (List.cons_ne_nil _ _) hx)
                 (ih k₂ (by omega) C _ (List.cons_ne_nil _ _) hy))
@@ -696,22 +604,12 @@ section ElimUnit
 variable {T : Type*}
 
 private theorem not_derives_nil_of_no_eps {g : ContextFreeGrammar T}
-    (hne : ∀ r ∈ g.rules, r.output ≠ []) {u : List (Symbol T g.NT)} (hu : u ≠ []) :
-    ¬g.Derives u [] := by
-  intro h
-  have hlen : ∀ {v₁ v₂}, g.Derives v₁ v₂ → v₁ ≠ [] → v₂ ≠ [] := by
-    intro v₁ v₂ hd
-    induction hd with
-    | refl => exact id
-    | tail _ hp ih =>
-      intro hv₁
-      have hv := ih hv₁
-      obtain ⟨r, hr, hrw⟩ := hp
-      obtain ⟨p, q, -, rfl⟩ := hrw.exists_parts
-      intro h0
-      simp only [List.append_eq_nil_iff] at h0
-      exact hne r hr h0.1.2
-  exact hlen h hu rfl
+    (hne : ∀ r ∈ g.rules, r.output ≠ []) {u : List (Symbol T g.NT)} (hu : u ≠ [])
+    (h : g.Derives u []) : False := by
+  rcases Relation.ReflTransGen.cases_tail h with rfl | ⟨_, _, r, hr, hrw⟩
+  · exact hu rfl
+  · obtain ⟨p, q, -, hnil⟩ := hrw.exists_parts
+    exact hne r hr (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp hnil.symm).1).2
 
 private def toCNFRule? {N : Type} (A : N) :
     List (Symbol T N) → Option (ChomskyNormalFormRule T N)
@@ -745,18 +643,21 @@ private noncomputable def elimUnitRules (g : ContextFreeGrammar T) :
 private theorem mem_elimUnitRules_iff {g : ContextFreeGrammar T}
     {r' : ChomskyNormalFormRule T g.NT} :
     r' ∈ elimUnitRules g ↔
-      r'.input ∈ elimUnitActiveNTs g ∧
-        ∃ r ∈ g.rules, Relation.ReflTransGen (UnitStep g) r'.input r.input ∧
-          r.output = r'.output := by
+      ∃ r ∈ g.rules, Relation.ReflTransGen (UnitStep g) r'.input r.input ∧
+        r.output = r'.output := by
   classical
   simp only [elimUnitRules, Finset.mem_biUnion, Finset.mem_product, Prod.exists]
   constructor
-  · rintro ⟨A, r, ⟨hA, hr⟩, hm⟩
+  · rintro ⟨A, r, ⟨-, hr⟩, hm⟩
     split_ifs at hm with hreach
     · obtain ⟨rfl, hout⟩ := toCNFRule?_eq_some.mp (Option.mem_toFinset.mp hm)
-      exact ⟨hA, r, hr, hreach, hout⟩
+      exact ⟨r, hr, hreach, hout⟩
     · simp at hm
-  · rintro ⟨hA, r, hr, hreach, hout⟩
+  · rintro ⟨r, hr, hreach, hout⟩
+    have hA : r'.input ∈ elimUnitActiveNTs g := by
+      rcases Relation.ReflTransGen.cases_head hreach with heq | ⟨_, hstep, -⟩
+      · exact Finset.mem_insert_of_mem (heq ▸ Finset.mem_image_of_mem _ hr)
+      · exact Finset.mem_insert_of_mem (Finset.mem_image_of_mem ContextFreeRule.input hstep)
     exact ⟨r'.input, r, ⟨hA, hr⟩, by simp [hreach, toCNFRule?_eq_some.mpr ⟨rfl, hout⟩]⟩
 
 private theorem derives_of_unitReach {g : ContextFreeGrammar T} {A B : g.NT}
@@ -778,84 +679,63 @@ private theorem elimUnit_exists (g : ContextFreeGrammar T) (hasNil : Bool)
       (∀ w : List T, w ≠ [] → (w ∈ G.toCFG.language ↔ w ∈ g.language)) := by
   classical
   let G : ChomskyNormalFormGrammar T :=
-    { NT := g.NT
-      initial := g.initial
-      rules := (elimUnitRules g).toList
-      nilRule := hasNil
-      initial_notMem_output := by
-        intro _ r' hr'
-        obtain ⟨-, r, hr, -, hout⟩ := mem_elimUnitRules_iff.mp (Finset.mem_toList.mp hr')
-        exact hout ▸ hinit r hr }
-  have hunit_close : ∀ {A B w}, A ∈ elimUnitActiveNTs g → UnitStep g A B → w ≠ [] →
-      G.toCFG.Derives [.nonterminal B] (w.map Symbol.terminal) →
-      G.toCFG.Derives [.nonterminal A] (w.map Symbol.terminal) := by
-    intro A B w hA hstep hw hB
-    rcases (G.derives_iff_of_ne_nil hw).mp hB with
-      ⟨a, rfl, hleaf⟩ | ⟨C, D, u, v, hnode, hu, hv, rfl, hC, hD⟩
-    · obtain ⟨-, r₀, hr₀, hreach, hout₀⟩ := mem_elimUnitRules_iff.mp (Finset.mem_toList.mp hleaf)
-      exact (G.derives_iff_of_ne_nil hw).mpr (Or.inl ⟨a, rfl,
-        Finset.mem_toList.mpr (mem_elimUnitRules_iff.mpr ⟨hA, r₀, hr₀, .head hstep hreach, hout₀⟩)⟩)
-    · obtain ⟨-, r₀, hr₀, hreach, hout₀⟩ := mem_elimUnitRules_iff.mp (Finset.mem_toList.mp hnode)
-      exact (G.derives_iff_of_ne_nil hw).mpr (Or.inr ⟨C, D, u, v,
-        Finset.mem_toList.mpr (mem_elimUnitRules_iff.mpr ⟨hA, r₀, hr₀, .head hstep hreach, hout₀⟩),
-        hu, hv, rfl, hC, hD⟩)
-  have hno_eps : ∀ r ∈ g.rules, r.output ≠ [] := fun r hr => by
-    rcases hform r hr with ⟨_, hout⟩ | ⟨_, hout⟩ | ⟨_, _, hout⟩ <;> simp [hout]
+    { NT := g.NT, initial := g.initial, rules := (elimUnitRules g).toList, nilRule := hasNil
+      initial_notMem_output := fun _ _ hr' =>
+        let ⟨r, hr, _, hout⟩ := mem_elimUnitRules_iff.mp (Finset.mem_toList.mp hr')
+        hout ▸ hinit r hr }
+  have hmem {r'} : r' ∈ G.rules ↔
+      ∃ r ∈ g.rules, Relation.ReflTransGen (UnitStep g) r'.input r.input ∧ r.output = r'.output :=
+    Finset.mem_toList.trans mem_elimUnitRules_iff
+  have hno_eps (r) (hr : r ∈ g.rules) : r.output ≠ [] := by
+    rcases hform r hr with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> simp [h]
   refine ⟨G, rfl, fun w hw => ?_⟩
   rw [mem_language_iff, mem_language_iff]
   change G.toCFG.Derives [.nonterminal g.initial] (w.map Symbol.terminal) ↔ _
   constructor
   · intro h
-    suffices ∀ k (w : List T) (A : g.NT), w.length = k → w ≠ [] →
+    have hstep_sim {r' : ChomskyNormalFormRule T g.NT} (hr' : r' ∈ G.rules) :
+        g.Derives [.nonterminal r'.input] r'.output :=
+      let ⟨r, hr, hreach, hout⟩ := hmem.mp hr'
+      (derives_of_unitReach hreach).trans (Produces.single (produces_of_rule_eq hr rfl hout))
+    suffices ∀ (A : g.NT) (w : List T), w ≠ [] →
         G.toCFG.Derives [.nonterminal A] (w.map Symbol.terminal) →
-        g.Derives [.nonterminal A] (w.map Symbol.terminal) from this w.length w g.initial rfl hw h
-    intro k
-    induction k using Nat.strong_induction_on with
+        g.Derives [.nonterminal A] (w.map Symbol.terminal) from this g.initial w hw h
+    intro A w
+    induction hn : w.length using Nat.strong_induction_on generalizing A w with
     | _ k ih =>
-      intro w A hk hw hd
+      intro hw hd
       rcases (G.derives_iff_of_ne_nil hw).mp hd with
         ⟨a, rfl, hleaf⟩ | ⟨B, C, u, v, hnode, hu, hv, rfl, hB, hC⟩
-      · obtain ⟨-, r, hr, hreach, hout⟩ := mem_elimUnitRules_iff.mp (Finset.mem_toList.mp hleaf)
-        exact (derives_of_unitReach hreach).trans
-          (Produces.single (produces_of_rule_eq hr rfl hout))
-      · obtain ⟨-, r, hr, hreach, hout⟩ := mem_elimUnitRules_iff.mp (Finset.mem_toList.mp hnode)
-        rw [List.length_append] at hk
-        have hlu : u.length < k :=
-          lt_of_lt_of_le (Nat.lt_add_of_pos_right (List.length_pos_of_ne_nil hv)) hk.le
-        have hlv : v.length < k :=
-          lt_of_lt_of_le (Nat.lt_add_of_pos_left (List.length_pos_of_ne_nil hu)) hk.le
-        rw [List.map_append]
-        exact (derives_of_unitReach hreach).trans
-          ((produces_of_rule_eq hr rfl hout).trans_derives
-            (Derives.append (ih u.length hlu u B rfl hu hB) (ih v.length hlv v C rfl hv hC)))
-  · intro h
-    refine derives_terminal_induction (g := g) (fun A w => G.toCFG.Derives [.nonterminal A]
-      (w.map Symbol.terminal)) (fun m r w hr hw hrest ih => ?_) hw h
+      · exact hstep_sim hleaf
+      · have hlu := List.length_pos_of_ne_nil hu
+        have hlv := List.length_pos_of_ne_nil hv
+        rw [List.length_append] at hn
+        exact (hstep_sim hnode).trans (List.map_append ▸ Derives.append
+          (ih u.length (by omega) B u rfl hu hB) (ih v.length (by omega) C v rfl hv hC))
+  · refine derives_terminal_induction (g := g) (fun A w => G.toCFG.Derives [.nonterminal A]
+      (w.map Symbol.terminal)) (fun m r w hr hw hrest ih => ?_) hw
     rcases r with ⟨A', v⟩
-    have hA_act : A' ∈ elimUnitActiveNTs g :=
-      Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ hr)
-    rcases hform ⟨A', v⟩ hr with ⟨a, hout⟩ | ⟨B, hout⟩ | ⟨B, C, hout⟩
-    · dsimp only at hout
-      subst hout
-      have hw_eq : w = [a] := List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj)
+    rcases hform ⟨A', v⟩ hr with ⟨a, rfl⟩ | ⟨B, rfl⟩ | ⟨B, C, rfl⟩
+    · have hw_eq : w = [a] := List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj)
         ((derives_map_terminal_iff (w := [a])).mp hrest.reflTransGen)
-      exact (G.derives_iff_of_ne_nil hw).mpr (Or.inl ⟨a, hw_eq,
-        Finset.mem_toList.mpr (mem_elimUnitRules_iff.mpr ⟨hA_act, _, hr, .refl, rfl⟩)⟩)
-    · dsimp only at hout
-      subst hout
-      exact hunit_close hA_act hr hw (ih m (Nat.lt_succ_self m) B w hw hrest)
-    · dsimp only at hout
-      subst hout
-      obtain ⟨k₁, k₂, x, y, hksum, hx, hy, hxy⟩ :=
+      exact (G.derives_iff_of_ne_nil hw).mpr (Or.inl ⟨a, hw_eq, hmem.mpr ⟨_, hr, .refl, rfl⟩⟩)
+    · rcases (G.derives_iff_of_ne_nil hw).mp (ih m (Nat.lt_succ_self m) B w hw hrest) with
+        ⟨a, rfl, hleaf⟩ | ⟨C, D, u, v, hnode, hu, hv, rfl, hC, hD⟩
+      · obtain ⟨r₀, hr₀, hreach, hout₀⟩ := hmem.mp hleaf
+        exact (G.derives_iff_of_ne_nil hw).mpr
+          (Or.inl ⟨a, rfl, hmem.mpr ⟨r₀, hr₀, .head hr hreach, hout₀⟩⟩)
+      · obtain ⟨r₀, hr₀, hreach, hout₀⟩ := hmem.mp hnode
+        exact (G.derives_iff_of_ne_nil hw).mpr
+          (Or.inr ⟨C, D, u, v, hmem.mpr ⟨r₀, hr₀, .head hr hreach, hout₀⟩, hu, hv, rfl, hC, hD⟩)
+    · obtain ⟨k₁, k₂, x, y, hksum, hx, hy, hxy⟩ :=
         derivesIn_append_split (u := [.nonterminal B]) (v := [.nonterminal C]) hrest
       obtain ⟨u, v', hwu, rfl, rfl⟩ := List.map_eq_append_iff.mp hxy
-      have hu : u ≠ [] := fun h0 =>
-        not_derives_nil_of_no_eps hno_eps (List.cons_ne_nil _ _) (h0 ▸ hx.reflTransGen)
-      have hv' : v' ≠ [] := fun h0 =>
-        not_derives_nil_of_no_eps hno_eps (List.cons_ne_nil _ _) (h0 ▸ hy.reflTransGen)
-      exact (G.derives_iff_of_ne_nil hw).mpr (Or.inr ⟨B, C, u, v',
-        Finset.mem_toList.mpr (mem_elimUnitRules_iff.mpr ⟨hA_act, _, hr, .refl, rfl⟩),
-        hu, hv', hwu, ih k₁ (by omega) B u hu hx, ih k₂ (by omega) C v' hv' hy⟩)
+      have hne {X y} (hd : g.Derives [.nonterminal X] (y.map Symbol.terminal)) : y ≠ [] :=
+        fun h0 => not_derives_nil_of_no_eps hno_eps (by simp) (h0 ▸ hd)
+      exact (G.derives_iff_of_ne_nil hw).mpr (Or.inr ⟨B, C, u, v', hmem.mpr ⟨_, hr, .refl, rfl⟩,
+        hne hx.reflTransGen, hne hy.reflTransGen, hwu,
+        ih k₁ (by omega) B u (hne hx.reflTransGen) hx,
+        ih k₂ (by omega) C v' (hne hy.reflTransGen) hy⟩)
 
 end ElimUnit
 

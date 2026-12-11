@@ -119,7 +119,7 @@ theorem wellNested_of_configLTS_mTr_one {State Symbol Γ : Type*}
     (h : M.configLTS.MTr ⟨s, Stacks.empty⟩ w ⟨s', Stacks.empty⟩) :
     WellNested w := by
   have hctx : IsContextOf 0 w := fun μ _ => by
-    cases hμ : μ.2 with
+    cases μ.2 with
     | nop => left; rfl
     | push i _ => right; exact congrArg some (Subsingleton.elim i 0)
     | pop i _ => right; exact congrArg some (Subsingleton.elim i 0)

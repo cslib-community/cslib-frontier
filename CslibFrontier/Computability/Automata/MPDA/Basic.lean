@@ -113,20 +113,27 @@ theorem Op.apply_pop {i : Fin n} {γ : Γ} {σ σ' : Stacks n Γ} :
 /-- One stack with contents `s`. -/
 @[expose] def Stacks.single (s : List Γ) : Stacks 1 Γ := fun _ => s
 
+/-- A one-stack map equals `Stacks.single s` iff its stack `0` equals `s`. -/
 theorem Stacks.eq_single_iff {σ : Stacks 1 Γ} {s : List Γ} :
     σ = Stacks.single s ↔ σ 0 = s :=
   ⟨fun h => h ▸ rfl, fun h => funext fun i => by rw [Subsingleton.elim i 0]; exact h⟩
 
+/-- The empty one-stack map equals `Stacks.single []`. -/
 theorem Stacks.empty_eq_single : (Stacks.empty : Stacks 1 Γ) = Stacks.single [] :=
   Stacks.eq_single_iff.mpr rfl
 
-theorem Op.apply_push_single {γ : Γ} {s : List Γ} {σ : Stacks 1 Γ} :
-    (Op.push 0 γ).Apply (Stacks.single s) σ ↔ σ = Stacks.single (γ :: s) := by
+/-- Pushing `γ` onto a one-stack map `Stacks.single s` yields `Stacks.single (γ :: s)`. -/
+theorem Op.apply_push_single {i : Fin 1} {γ : Γ} {s : List Γ} {σ : Stacks 1 Γ} :
+    (Op.push i γ).Apply (Stacks.single s) σ ↔ σ = Stacks.single (γ :: s) := by
+  obtain rfl : i = 0 := Subsingleton.elim i 0
   rw [Op.apply_push, show Function.update (Stacks.single s) 0 (γ :: Stacks.single s 0) =
     Stacks.single (γ :: s) from Stacks.eq_single_iff.mpr rfl]
 
-theorem Op.apply_pop_single {γ : Γ} {s : List Γ} {σ : Stacks 1 Γ} :
-    (Op.pop 0 γ).Apply (Stacks.single s) σ ↔ ∃ t, s = γ :: t ∧ σ = Stacks.single t := by
+/-- Popping `γ` from a one-stack map `Stacks.single s` succeeds iff `s = γ :: t`, yielding
+`Stacks.single t`. -/
+theorem Op.apply_pop_single {i : Fin 1} {γ : Γ} {s : List Γ} {σ : Stacks 1 Γ} :
+    (Op.pop i γ).Apply (Stacks.single s) σ ↔ ∃ t, s = γ :: t ∧ σ = Stacks.single t := by
+  obtain rfl : i = 0 := Subsingleton.elim i 0
   rw [Op.apply_pop]
   constructor
   · intro h

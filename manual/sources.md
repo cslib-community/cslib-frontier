@@ -3358,6 +3358,14 @@ Ronald de Wolf.
 The Kraus-family form of no-signalling in the library is a standard generalization of Exercise 7, not a statement from the notes.
 Checked again on 2026-11-24 for Chapter 15, §15.2–§15.3 (printed pp. 129–132): von Neumann entropy `S(ρ) = -Tr(ρ log ρ)` in base `2` and Theorem 3 on printed p. 131 (part 1: `I(X : Y) ≤ n` without prior entanglement; part 2: `I(X : Y) ≤ 2n` with arbitrary prior entanglement, establishing optimality of superdense coding, formalized in [Holevo.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/Holevo.lean)).
 
+<a id="dfms2019"></a>
+## dfms2019
+
+Jelle Don, Serge Fehr, Christian Majenz, and Christian Schaffner.
+"Security of the Fiat–Shamir Transformation in the Quantum Random-Oracle Model."
+*Advances in Cryptology — CRYPTO 2019, Part II*, LNCS 11693, 356–383, Springer, 2019 (bibliography key `DFMS2019`). https://doi.org/10.1007/978-3-030-26951-7_13 ; IACR Cryptology ePrint Archive, Paper 2019/190, https://eprint.iacr.org/2019/190 . Bibliographic metadata only (`references.bib`); the raw PDF of ePrint 2019/190 / LNCS 11693 was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [MeasureReprogram.lean](../CslibFrontier/Crypto/Quantum/QROM/MeasureReprogram.lean) for the `(2q + 1)²` measure-and-reprogram bound (using the algebraic branch average `mrSimProb`) and non-adaptive single-round Fiat–Shamir soundness corollary in the sequential unitary oracle model.
+
 <a id="diasdasilvahamidoune1994"></a>
 ## diasdasilvahamidoune1994
 
@@ -9089,6 +9097,24 @@ Ramamohan Paturi.
 *Proceedings of the 24th Annual ACM Symposium on Theory of Computing (STOC 1992)*, 468–474, ACM, 1992 (bibliography key `Paturi1992`). https://doi.org/10.1145/129712.129758 ; author-hosted proceedings PDF https://cseweb.ucsd.edu/~paturi/myPapers/pubs/Paturi_1992_stoc.pdf (7 pp., printed STOC 1992 pagination 468–474, SHA-256 `4e66b8693684a10b91796b81af5be763f19eadeff816d411d2103258ab180e48`).
 Checked firsthand against the author STOC 1992 PDF on 2026-12-10 UTC: §1 Theorem 1 (p. 469, `Θ(√(n(n - Γ(f))))` approximate degree for any non-constant symmetric Boolean function `f`, where `Γ(f) = min{|2k - n + 1| : f_k ≠ f_{k+1}, 0 ≤ k ≤ n - 1}`), §2 Theorem 3 (p. 470, upper bound), and §3.3 Theorem 4 (p. 472, lower bound).
 Cited by [PaturiSymmetric.lean](../CslibFrontier/Computability/QueryComplexity/PaturiSymmetric.lean) (`paturi_approxDegree_lower_bound`, `paturi_approxDegree_upper_bound`, `paturi_approxDegree_tight`, where Lean's `transitionParam n a` satisfies `2 * transitionParam n a - 1 = n - Γ(f)` on non-constant functions).
+
+<a id="paturisaks1990"></a>
+## paturisaks1990
+
+Ramamohan Paturi and Michael E. Saks.
+"On Threshold Circuits for Parity."
+*Proceedings of the 31st Annual Symposium on Foundations of Computer Science (FOCS 1990)*, 397–404, IEEE, 1990 (bibliography key `PaturiSaks1990`). https://doi.org/10.1109/FSCS.1990.89559 ; author-hosted proceedings PDF https://cseweb.ucsd.edu/~paturi/myPapers/pubs/PaturiSaks_1990_focs.pdf (8 pp., printed FOCS 1990 pagination 397–404, SHA-256 `5c121f1d51db86f5b53b29ca9a70fde06c248acce04ffa3471a9e000b666bf03`).
+Checked firsthand against the author FOCS 1990 PDF on 2026-12-11 UTC: §2 Theorem 1 (p. 399, depth-`d` threshold circuit computing parity with `O(n^{1 + 1/Θ(φ^d)})` edges, `O(n)` nodes, and `O(log n)`-bit weights for `d ≥ 2` and `d = O(log log n)`, where `φ = (1 + √5) / 2`).
+Cited by [GoldenRatioParity.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/GoldenRatioParity.lean) (`Threshold.exists_goldenRatio_parity_circuit`, `WeightedThreshold.exists_goldenRatio_parity_circuit`).
+
+<a id="paturisaks1994"></a>
+## paturisaks1994
+
+Ramamohan Paturi and Michael E. Saks.
+"Approximating Threshold Circuits by Rational Functions."
+*Information and Computation* 112(2), 257–272, 1994 (bibliography key `PaturiSaks1994`). https://doi.org/10.1006/inco.1994.1059 ; author-hosted journal PDF https://cseweb.ucsd.edu/~paturi/myPapers/pubs/PaturiSaks_1994_ic.pdf (16 pp., printed journal pagination 257–272, SHA-256 `1dd320dd8780f25268f247253579464915121fee3da2efa77cf4d08b95ec1f13`).
+Checked firsthand against the author *Information and Computation* PDF on 2026-12-11 UTC: §2 preliminaries (pp. 259–260) and §3 Theorem 1 (statement p. 260, proof pp. 261–262, depth-`d` threshold circuit computing parity with `O(n^{1 + 1/Θ(φ^d)})` edges, `O(n)` nodes, and `O(log n)`-bit weights for `d ≥ 2` and `d = O(log log n)`, where `φ = (1 + √5) / 2`).
+Cited by [GoldenRatioParity.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/GoldenRatioParity.lean) (`Threshold.exists_goldenRatio_parity_circuit`, `WeightedThreshold.exists_goldenRatio_parity_circuit`).
 
 <a id="paulpippengerszemereditrotter1983"></a>
 ## paulpippengerszemereditrotter1983

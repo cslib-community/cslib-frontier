@@ -24,10 +24,10 @@ formalizing [Autebert, Berstel, and Boasson, Section 5.1][AutebertBerstelBoasson
   into a finite one-stack `PDA` over the finite subtype of active grammar symbols via the shared
   `PushdownRule.compileMPDA` and `MPDA.prependPush` infrastructure, simulating leftmost derivations
   top-down with ε-transitions for productions and terminal-matching pops for input letters.
-* **Pushdown automaton to grammar (`PDA.toCFG`):** reuses `MPDA.WellNested`,
-  `MPDA.balanced_of_configLTS_mTr`, and `MPDA.IsContextOf.wellNested` to observe that every
-  empty-to-empty run of a one-stack `MPDA` is well-nested, then constructs the standard state-pair
-  grammar `Option (State × State)` generating the exact same language.
+* **Pushdown automaton to grammar (`PDA.toCFG`):** reuses `MPDA.WellNested` and
+  `MPDA.wellNested_of_configLTS_mTr_one` to observe that every empty-to-empty run of a one-stack
+  `MPDA` is well-nested, then constructs the standard state-pair grammar `Option (State × State)`
+  generating the exact same language.
 * **Characterization of context-free languages:** combines both translations with the
   acceptance-mode conversions in `CslibFrontier.Computability.Automata.PDA.Basic` to show that
   `L.IsContextFree` is equivalent to recognition by a finite `PDA`, a finite `PDA.FinalState`, or
@@ -87,53 +87,28 @@ private theorem mapOp_apply_symm (e : Γ ≃ Γ') (op : MPDA.Op 1 Γ) :
 private def mapStacks (e : Γ → Γ') (σ : MPDA.Stacks 1 Γ) : MPDA.Stacks 1 Γ' :=
   fun i => (σ i).map e
 
+private theorem mapStacks_injective {e : Γ ≃ Γ'} : Function.Injective (mapStacks e) :=
+  fun _ _ h => funext fun i => List.map_injective_iff.mpr e.injective (congrFun h i)
+
+private theorem mapStacks_update (e : Γ → Γ') (σ : MPDA.Stacks 1 Γ) (i : Fin 1) (s : List Γ) :
+    mapStacks e (Function.update σ i s) = Function.update (mapStacks e σ) i (s.map e) := by
+  funext j
+  by_cases h : j = i <;> simp [mapStacks, h]
+
 private theorem mapOp_apply_iff (e : Γ ≃ Γ') {op : MPDA.Op 1 Γ} {σ σ' : MPDA.Stacks 1 Γ} :
     (mapOp e op).Apply (mapStacks e σ) (mapStacks e σ') ↔ op.Apply σ σ' := by
-  have hσ : σ = MPDA.Stacks.single (σ 0) := MPDA.Stacks.eq_single_iff.mpr rfl
-  have hσ' : σ' = MPDA.Stacks.single (σ' 0) := MPDA.Stacks.eq_single_iff.mpr rfl
-  have hm : mapStacks e σ = MPDA.Stacks.single ((σ 0).map e) := MPDA.Stacks.eq_single_iff.mpr rfl
-  have hm' : mapStacks e σ' = MPDA.Stacks.single ((σ' 0).map e) := MPDA.Stacks.eq_single_iff.mpr rfl
   cases op with
   | nop =>
     simp only [mapOp, MPDA.Op.apply_nop]
-    constructor
-    · intro h
-      funext i
-      exact List.map_injective_iff.mpr e.injective (congrFun h i)
-    · intro h
-      rw [h]
+    exact mapStacks_injective.eq_iff
   | push i γ =>
-    obtain rfl : i = 0 := Subsingleton.elim i 0
-    rw [mapOp]
-    conv_lhs => rw [hm, hm']
-    conv_rhs => rw [hσ, hσ']
-    rw [MPDA.Op.apply_push_single, MPDA.Op.apply_push_single, MPDA.Stacks.eq_single_iff,
-      MPDA.Stacks.eq_single_iff]
-    change (σ' 0).map e = e γ :: (σ 0).map e ↔ σ' 0 = γ :: σ 0
-    rw [← List.map_cons]
-    exact (List.map_injective_iff.mpr e.injective).eq_iff
+    rw [mapOp, MPDA.Op.apply_push, MPDA.Op.apply_push,
+      show e γ :: mapStacks e σ i = (γ :: σ i).map e from rfl, ← mapStacks_update]
+    exact mapStacks_injective.eq_iff
   | pop i γ =>
-    obtain rfl : i = 0 := Subsingleton.elim i 0
-    rw [mapOp]
-    conv_lhs => rw [hm, hm']
-    conv_rhs => rw [hσ, hσ']
-    rw [MPDA.Op.apply_pop_single, MPDA.Op.apply_pop_single]
-    constructor
-    · rintro ⟨t, ht, hst⟩
-      cases h0 : σ 0 with
-      | nil => simp [h0] at ht
-      | cons x xs =>
-        simp only [h0, List.map_cons, List.cons.injEq] at ht
-        obtain ⟨hx, rfl⟩ := ht
-        refine ⟨xs, by rw [e.injective hx], ?_⟩
-        rw [MPDA.Stacks.eq_single_iff] at hst ⊢
-        exact List.map_injective_iff.mpr e.injective hst
-    · rintro ⟨t, ht, hst⟩
-      rw [MPDA.Stacks.eq_single_iff] at hst
-      change σ' 0 = t at hst
-      refine ⟨t.map e, by rw [ht, List.map_cons], MPDA.Stacks.eq_single_iff.mpr ?_⟩
-      change (σ' 0).map e = t.map e
-      rw [hst]
+    rw [mapOp, MPDA.Op.apply_pop, MPDA.Op.apply_pop,
+      show e γ :: mapStacks e σ' i = (γ :: σ' i).map e from rfl, ← mapStacks_update]
+    exact mapStacks_injective.eq_iff
 
 /-- Reindex the control states and stack alphabet of a `PDA` along equivalences. -/
 private def reindex (M : PDA State Symbol Γ) (eS : State ≃ State') (eΓ : Γ ≃ Γ') :
@@ -142,10 +117,21 @@ private def reindex (M : PDA State Symbol Γ) (eS : State ≃ State') (eΓ : Γ 
   start := eS '' M.start
   accept := eS '' M.accept
 
-private theorem language_reindex (M : PDA State Symbol Γ) (eS : State ≃ State') (eΓ : Γ ≃ Γ') :
-    Acceptor.language (M.reindex eS eΓ) = Acceptor.language M := by
-  have hlift : ∀ {c c' : MPDA.Config 1 State Γ} {μs},
-      M.configLTS.MTr c μs c' →
+private theorem reindex_reindex_symm (M : PDA State Symbol Γ) (eS : State ≃ State')
+    (eΓ : Γ ≃ Γ') : (M.reindex eS eΓ).reindex eS.symm eΓ.symm = M := by
+  rcases M with ⟨⟨⟨Tr⟩, start, accept⟩⟩
+  dsimp only [reindex]
+  congr 1
+  congr 1
+  · congr 1
+    funext q μ q'
+    simp [mapOp_apply_symm]
+  · simp [Set.image_image]
+  · simp [Set.image_image]
+
+private theorem language_subset_reindex (M : PDA State Symbol Γ) (eS : State ≃ State')
+    (eΓ : Γ ≃ Γ') : Acceptor.language M ≤ Acceptor.language (M.reindex eS eΓ) := by
+  have hlift : ∀ {c c' : MPDA.Config 1 State Γ} {μs}, M.configLTS.MTr c μs c' →
       (M.reindex eS eΓ).configLTS.MTr ⟨eS c.state, mapStacks eΓ c.contents⟩
         (μs.map fun μ => (μ.1, mapOp eΓ μ.2)) ⟨eS c'.state, mapStacks eΓ c'.contents⟩ := by
     intro c c' μs h
@@ -155,37 +141,19 @@ private theorem language_reindex (M : PDA State Symbol Γ) (eS : State ≃ State
       obtain ⟨hctr, happ⟩ := MPDA.configLTS_tr.mp htr
       exact .stepL (MPDA.configLTS_tr.mpr ⟨by simpa [reindex, mapOp_apply_symm] using hctr,
         (mapOp_apply_iff eΓ).mpr happ⟩) ih
-  have hunlift : ∀ {c c' : MPDA.Config 1 State' Γ'} {μs},
-      (M.reindex eS eΓ).configLTS.MTr c μs c' →
-      M.configLTS.MTr ⟨eS.symm c.state, mapStacks eΓ.symm c.contents⟩
-        (μs.map fun μ => (μ.1, mapOp eΓ.symm μ.2))
-        ⟨eS.symm c'.state, mapStacks eΓ.symm c'.contents⟩ := by
-    intro c c' μs h
-    induction h with
-    | refl => exact .refl
-    | @stepL c₁ μ c₂ _ _ htr _ ih =>
-      obtain ⟨hctr, happ⟩ := MPDA.configLTS_tr.mp htr
-      have hstep : M.configLTS.Tr ⟨eS.symm c₁.state, mapStacks eΓ.symm c₁.contents⟩
-          (μ.1, mapOp eΓ.symm μ.2) ⟨eS.symm c₂.state, mapStacks eΓ.symm c₂.contents⟩ :=
-        MPDA.configLTS_tr.mpr ⟨hctr, (mapOp_apply_iff eΓ.symm).mpr happ⟩
-      exact .stepL hstep ih
-  ext xs
-  rw [Acceptor.mem_language, Acceptor.mem_language, PDA.accepts_iff, PDA.accepts_iff]
-  constructor
-  · rintro ⟨_, ⟨s, hs, rfl⟩, _, ⟨s', hs', rfl⟩, μs, hred, hrun⟩
-    have hm := hunlift hrun
-    have hempty : mapStacks eΓ.symm (MPDA.Stacks.empty : MPDA.Stacks 1 Γ') = MPDA.Stacks.empty :=
-      funext fun _ => rfl
-    simp only [Equiv.symm_apply_apply, hempty] at hm
-    exact ⟨s, hs, s', hs', μs.map fun μ => (μ.1, mapOp eΓ.symm μ.2),
-      by simpa [Function.comp_def] using hred, hm⟩
-  · rintro ⟨s, hs, s', hs', μs, hred, hrun⟩
-    have hm := hlift hrun
-    have hempty : mapStacks eΓ (MPDA.Stacks.empty : MPDA.Stacks 1 Γ) = MPDA.Stacks.empty :=
-      funext fun _ => rfl
-    simp only [hempty] at hm
-    exact ⟨eS s, ⟨s, hs, rfl⟩, eS s', ⟨s', hs', rfl⟩, μs.map fun μ => (μ.1, mapOp eΓ μ.2),
-      by simpa [Function.comp_def] using hred, hm⟩
+  intro xs hacc
+  obtain ⟨s, hs, s', hs', μs, hred, hrun⟩ := (PDA.accepts_iff M xs).mp hacc
+  have hempty : mapStacks eΓ (MPDA.Stacks.empty : MPDA.Stacks 1 Γ) = MPDA.Stacks.empty :=
+    funext fun _ => rfl
+  exact (PDA.accepts_iff _ xs).mpr ⟨eS s, ⟨s, hs, rfl⟩, eS s', ⟨s', hs', rfl⟩,
+    μs.map fun μ => (μ.1, mapOp eΓ μ.2), by simpa [Function.comp_def] using hred,
+    by simpa [hempty] using hlift hrun⟩
+
+private theorem language_reindex (M : PDA State Symbol Γ) (eS : State ≃ State') (eΓ : Γ ≃ Γ') :
+    Acceptor.language (M.reindex eS eΓ) = Acceptor.language M := by
+  have h := language_subset_reindex (M.reindex eS eΓ) eS.symm eΓ.symm
+  rw [reindex_reindex_symm] at h
+  exact le_antisymm h (language_subset_reindex M eS eΓ)
 
 private theorem reindex_finiteTransitions (M : PDA State Symbol Γ) (eS : State ≃ State')
     (eΓ : Γ ≃ Γ') (hfin : M.FiniteTransitions) : (M.reindex eS eΓ).FiniteTransitions := by
@@ -247,13 +215,32 @@ def toPushdownRules (g : ContextFreeGrammar T) :
     Set (PushdownRule Unit T g.ActiveSymbol) :=
   {p | (∃ (r : ContextFreeRule T g.NT) (hr : r ∈ g.rules),
       p = ⟨(), none, ⟨.nonterminal r.input, Or.inr ⟨r, hr, Or.inl rfl⟩⟩, (), g.liftOutput r hr⟩) ∨
-    (∃ (a : T) (ha : (Symbol.terminal a : Symbol T g.NT) = Symbol.nonterminal g.initial ∨
-        ∃ r ∈ g.rules, (Symbol.terminal a : Symbol T g.NT) = Symbol.nonterminal r.input ∨
-          Symbol.terminal a ∈ r.output),
-      p = ⟨(), some a, ⟨.terminal a, ha⟩, (), []⟩)}
+    (∃ (a : T) (ha : ∃ r ∈ g.rules, Symbol.terminal a ∈ r.output),
+      p = ⟨(), some a, ⟨.terminal a, Or.inr (let ⟨r, hr, h⟩ := ha; ⟨r, hr, Or.inr h⟩)⟩, (), []⟩)}
 
-/-- `g.toPushdownRules` is always finite. -/
-theorem toPushdownRules_finite (g : ContextFreeGrammar T) : g.toPushdownRules.Finite := by
+/-- Characterization of membership in `g.toPushdownRules`: a rule is either an ε-expansion of a
+production `r ∈ g.rules` or a terminal-matching pop of an active terminal `a`. -/
+theorem mem_toPushdownRules {g : ContextFreeGrammar T} {p : PushdownRule Unit T g.ActiveSymbol} :
+    p ∈ g.toPushdownRules ↔
+      (∃ r ∈ g.rules, p.label = none ∧ p.pop.val = .nonterminal r.input ∧
+        p.push.map Subtype.val = r.output) ∨
+      (∃ a : T, p.label = some a ∧ p.pop.val = .terminal a ∧ p.push = []) := by
+  constructor
+  · rintro (⟨r, hr, rfl⟩ | ⟨a, -, rfl⟩)
+    · exact Or.inl ⟨r, hr, rfl, rfl, map_val_liftOutput g r hr⟩
+    · exact Or.inr ⟨a, rfl, rfl, rfl⟩
+  · rintro (⟨r, hr, hlab, hpop, hpush⟩ | ⟨a, hlab, hpop, hpush⟩)
+    · refine Or.inl ⟨r, hr, PushdownRule.ext rfl hlab (Subtype.ext hpop) rfl ?_⟩
+      exact List.map_injective_iff.mpr Subtype.val_injective
+        (hpush.trans (map_val_liftOutput g r hr).symm)
+    · have ha : ∃ r ∈ g.rules, Symbol.terminal a ∈ r.output := by
+        rcases p.pop.property with h | ⟨r, hr, h | h⟩
+        · cases hpop.symm.trans h
+        · cases hpop.symm.trans h
+        · exact ⟨r, hr, hpop ▸ h⟩
+      exact Or.inr ⟨a, ha, PushdownRule.ext rfl hlab (Subtype.ext hpop) rfl hpush⟩
+
+private theorem toPushdownRules_finite (g : ContextFreeGrammar T) : g.toPushdownRules.Finite := by
   let f₁ : g.rules → PushdownRule Unit T g.ActiveSymbol :=
     fun ⟨r, hr⟩ =>
       ⟨(), none, ⟨.nonterminal r.input, Or.inr ⟨r, hr, Or.inl rfl⟩⟩, (), g.liftOutput r hr⟩
@@ -269,7 +256,7 @@ theorem toPushdownRules_finite (g : ContextFreeGrammar T) : g.toPushdownRules.Fi
   intro p hp
   rcases hp with ⟨r, hr, rfl⟩ | ⟨a, ha, rfl⟩
   · exact Or.inl ⟨⟨r, hr⟩, rfl⟩
-  · exact Or.inr ⟨⟨.terminal a, ha⟩, rfl⟩
+  · exact Or.inr ⟨⟨.terminal a, Or.inr (let ⟨r, hr, h⟩ := ha; ⟨r, hr, Or.inr h⟩)⟩, rfl⟩
 
 /-- The subtype of pushdown rules of a context-free grammar is always finite. -/
 instance (g : ContextFreeGrammar T) : Finite g.toPushdownRules :=
@@ -284,30 +271,22 @@ def toPDA (g : ContextFreeGrammar T) :
 
 /-- `g.toPDA` always has finitely many transitions. -/
 theorem toPDA_finiteTransitions (g : ContextFreeGrammar T) : g.toPDA.FiniteTransitions :=
-  MPDA.prependPush_finiteTransitions ((Set.finite_singleton ()).image _)
+  MPDA.prependPush_finiteTransitions
+    (by rw [PushdownRule.compileMPDA_start]; exact (Set.finite_singleton ()).image _)
     (PushdownRule.compileMPDA_finiteTransitions {()} {()} g.toPushdownRules_finite)
 
-private theorem replaceLTS_append_right {g : ContextFreeGrammar T}
-    {σ σ' τ : List g.ActiveSymbol} {νs : List (Option T)}
-    (h : (PushdownRule.replaceLTS g.toPushdownRules).MTr
-      ⟨(), MPDA.Stacks.single σ⟩ νs ⟨(), MPDA.Stacks.single σ'⟩) :
+private theorem replaceLTS_append_right {g : ContextFreeGrammar T} {τ : List g.ActiveSymbol}
+    {c₁ c₂ : MPDA.Config 1 Unit g.ActiveSymbol} {νs : List (Option T)}
+    (h : (PushdownRule.replaceLTS g.toPushdownRules).MTr c₁ νs c₂) :
     (PushdownRule.replaceLTS g.toPushdownRules).MTr
-      ⟨(), MPDA.Stacks.single (σ ++ τ)⟩ νs ⟨(), MPDA.Stacks.single (σ' ++ τ)⟩ := by
-  generalize hc₁ : (⟨(), MPDA.Stacks.single σ⟩ : MPDA.Config 1 Unit g.ActiveSymbol) = c₁ at h
-  generalize hc₂ : (⟨(), MPDA.Stacks.single σ'⟩ : MPDA.Config 1 Unit g.ActiveSymbol) = c₂ at h
-  induction h generalizing σ with
-  | refl =>
-    obtain rfl : σ = σ' := congrFun (congrArg MPDA.Config.contents (hc₁.trans hc₂.symm)) 0
-    exact .refl
-  | @stepL c₁ a c₂ νs c₃ htr _ ih =>
-    subst hc₁
+      ⟨(), MPDA.Stacks.single (c₁.contents 0 ++ τ)⟩ νs
+      ⟨(), MPDA.Stacks.single (c₂.contents 0 ++ τ)⟩ := by
+  induction h with
+  | refl => exact .refl
+  | stepL htr _ ih =>
     obtain ⟨r, hr, -, rfl, -, tail, htop, hnext⟩ := PushdownRule.replaceLTS_tr.mp htr
-    obtain rfl : σ = r.pop :: tail := htop
-    have hσ₂ : c₂.contents = MPDA.Stacks.single (r.push ++ tail) :=
-      MPDA.Stacks.eq_single_iff.mpr hnext
-    exact .stepL (PushdownRule.replaceLTS_tr.mpr
-      ⟨r, hr, rfl, rfl, rfl, tail ++ τ, by simp [MPDA.Stacks.single], by simp [MPDA.Stacks.single]⟩)
-      (ih (MPDA.Config.ext rfl hσ₂.symm) hc₂)
+    exact .stepL (PushdownRule.replaceLTS_tr.mpr ⟨r, hr, rfl, rfl, rfl, tail ++ τ,
+      by simp [MPDA.Stacks.single, htop], by simp [MPDA.Stacks.single, hnext]⟩) ih
 
 private theorem replaceLTS_append_split {g : ContextFreeGrammar T} :
     ∀ {νs : List (Option T)} {α β : List g.ActiveSymbol},
@@ -327,18 +306,11 @@ private theorem replaceLTS_append_split {g : ContextFreeGrammar T} :
     obtain ⟨r, hr, -, rfl, -, tail, htop, hnext⟩ := PushdownRule.replaceLTS_tr.mp htr
     simp only [MPDA.Stacks.single, List.cons_append, List.cons.injEq] at htop
     obtain ⟨rfl, rfl⟩ := htop
-    have hσ₂ : c₂.contents = MPDA.Stacks.single ((r.push ++ α) ++ β) :=
-      MPDA.Stacks.eq_single_iff.mpr (by simpa [List.append_assoc] using hnext)
     have hc₂ : c₂ = ⟨(), MPDA.Stacks.single ((r.push ++ α) ++ β)⟩ :=
-      MPDA.Config.ext rfl hσ₂
-    have hrest' : (PushdownRule.replaceLTS g.toPushdownRules).MTr
-        ⟨(), MPDA.Stacks.single ((r.push ++ α) ++ β)⟩ νs ⟨(), MPDA.Stacks.single []⟩ :=
-      hc₂ ▸ hrest
-    obtain ⟨νs₁, νs₂, rfl, h₁, h₂⟩ := replaceLTS_append_split hrest'
-    have hstep : (PushdownRule.replaceLTS g.toPushdownRules).Tr
-        ⟨(), MPDA.Stacks.single (r.pop :: α)⟩ r.label ⟨(), MPDA.Stacks.single (r.push ++ α)⟩ :=
-      PushdownRule.replaceLTS_tr.mpr ⟨r, hr, rfl, rfl, rfl, α, rfl, rfl⟩
-    exact ⟨r.label :: νs₁, νs₂, rfl, .stepL hstep h₁, h₂⟩
+      MPDA.Config.ext rfl (MPDA.Stacks.eq_single_iff.mpr (by simpa [List.append_assoc] using hnext))
+    obtain ⟨νs₁, νs₂, rfl, h₁, h₂⟩ := replaceLTS_append_split (hc₂ ▸ hrest)
+    exact ⟨r.label :: νs₁, νs₂, rfl,
+      .stepL (PushdownRule.replaceLTS_tr.mpr ⟨r, hr, rfl, rfl, rfl, α, rfl, rfl⟩) h₁, h₂⟩
 
 private theorem replaceLTS_of_terminals {g : ContextFreeGrammar T} :
     ∀ {σ : List g.ActiveSymbol} {w : List T},
@@ -346,43 +318,29 @@ private theorem replaceLTS_of_terminals {g : ContextFreeGrammar T} :
       (PushdownRule.replaceLTS g.toPushdownRules).MTr
         ⟨(), MPDA.Stacks.single σ⟩ (w.map some) ⟨(), MPDA.Stacks.single []⟩
   | [], [], _ => .refl
-  | [], _ :: _, h => by cases h
-  | _ :: _, [], h => by cases h
-  | ⟨s, hs⟩ :: σ, a :: w, h => by
-    simp only [List.map_cons, List.cons.injEq] at h
-    obtain ⟨hs_eq, htail⟩ := h
-    have hterm : (Symbol.terminal a : Symbol T g.NT) = Symbol.nonterminal g.initial ∨
-        ∃ r ∈ g.rules, (Symbol.terminal a : Symbol T g.NT) = Symbol.nonterminal r.input ∨
-          Symbol.terminal a ∈ r.output := hs_eq ▸ hs
-    have heq : (⟨s, hs⟩ : g.ActiveSymbol) = ⟨.terminal a, hterm⟩ := Subtype.ext hs_eq
-    rw [heq]
-    have hstep : (PushdownRule.replaceLTS g.toPushdownRules).Tr
-        ⟨(), MPDA.Stacks.single (⟨.terminal a, hterm⟩ :: σ)⟩ (some a) ⟨(), MPDA.Stacks.single σ⟩ :=
-      PushdownRule.replaceLTS_tr.mpr ⟨⟨(), some a, ⟨.terminal a, hterm⟩, (), []⟩,
-        Or.inr ⟨a, hterm, rfl⟩, rfl, rfl, rfl, σ, rfl, rfl⟩
-    exact .stepL hstep (replaceLTS_of_terminals htail)
+  | [], _ :: _, h | _ :: _, [], h => by cases h
+  | s :: σ, a :: w, h => by
+    obtain ⟨hs, htail⟩ := List.cons.inj h
+    exact .stepL (PushdownRule.replaceLTS_tr.mpr ⟨⟨(), some a, s, (), []⟩,
+      mem_toPushdownRules.mpr (Or.inr ⟨a, rfl, hs, rfl⟩), rfl, rfl, rfl, σ, rfl, rfl⟩)
+      (replaceLTS_of_terminals htail)
 
 private theorem derives_of_replaceLTS_mTr {g : ContextFreeGrammar T}
-    {σ : List g.ActiveSymbol} {νs : List (Option T)}
-    (h : (PushdownRule.replaceLTS g.toPushdownRules).MTr
-      ⟨(), MPDA.Stacks.single σ⟩ νs ⟨(), MPDA.Stacks.single []⟩) :
-    g.Derives (σ.map Subtype.val) (νs.reduceOption.map Symbol.terminal) := by
-  generalize hc₁ : (⟨(), MPDA.Stacks.single σ⟩ : MPDA.Config 1 Unit g.ActiveSymbol) = c₁ at h
-  generalize hc₂ : (⟨(), MPDA.Stacks.single []⟩ : MPDA.Config 1 Unit g.ActiveSymbol) = c₂ at h
-  induction h generalizing σ with
-  | refl =>
-    obtain rfl : σ = [] := congrFun (congrArg MPDA.Config.contents (hc₁.trans hc₂.symm)) 0
-    exact .refl _
-  | @stepL c₁ a c₂ νs c₃ htr _ ih =>
-    subst hc₁
+    {c₁ c₂ : MPDA.Config 1 Unit g.ActiveSymbol} {νs : List (Option T)}
+    (h : (PushdownRule.replaceLTS g.toPushdownRules).MTr c₁ νs c₂) :
+    g.Derives ((c₁.contents 0).map Subtype.val)
+      (νs.reduceOption.map Symbol.terminal ++ (c₂.contents 0).map Subtype.val) := by
+  induction h with
+  | refl => exact .refl _
+  | stepL htr _ ih =>
     obtain ⟨p, hp, -, rfl, -, tail, htop, hnext⟩ := PushdownRule.replaceLTS_tr.mp htr
-    obtain rfl : σ = p.pop :: tail := htop
-    have hih := ih (MPDA.Config.ext rfl (MPDA.Stacks.eq_single_iff.mpr hnext).symm) hc₂
-    rcases hp with ⟨r, hr, rfl⟩ | ⟨b, hb, rfl⟩
-    · rw [List.map_append, map_val_liftOutput] at hih
+    rw [htop, List.map_cons]
+    rw [hnext, List.map_append] at ih
+    rcases mem_toPushdownRules.mp hp with ⟨r, hr, hlab, hpop, hout⟩ | ⟨b, hlab, hpop, hpush⟩
+    · rw [hlab, hpop]
       exact (show g.Produces (.nonterminal r.input :: tail.map Subtype.val)
-        (r.output ++ tail.map Subtype.val) from ⟨r, hr, .head _⟩).trans_derives hih
-    · simpa [List.reduceOption] using hih.append_left [.terminal b]
+        (r.output ++ tail.map Subtype.val) from ⟨r, hr, .head _⟩).trans_derives (hout ▸ ih)
+    · simpa [hlab, hpop, hpush, List.reduceOption] using ih.append_left [.terminal b]
 
 private theorem replaceLTS_mTr_of_derives {g : ContextFreeGrammar T}
     {u v : List (Symbol T g.NT)} (h : g.Derives u v) :
@@ -400,50 +358,46 @@ private theorem replaceLTS_mTr_of_derives {g : ContextFreeGrammar T}
     intro σ w hσ hbase
     obtain ⟨r, hr, hrw⟩ := hprod
     obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-    obtain ⟨σ₁, σ₂, hσeq, hσ₁, hσ₂⟩ := List.map_eq_append_iff.mp (hpq ▸ hσ)
-    obtain ⟨σ_p, σ_mid, hσ₁eq, hσp, hσmid⟩ := List.map_eq_append_iff.mp hσ₁
+    obtain ⟨σ₁, σ₂, rfl, hσ₁, hσ₂⟩ := List.map_eq_append_iff.mp (hpq ▸ hσ)
+    obtain ⟨σ_p, σ_mid, rfl, hσp, hσmid⟩ := List.map_eq_append_iff.mp hσ₁
     obtain ⟨s_r, rfl, hs_r⟩ := List.map_eq_singleton_iff.mp hσmid
     obtain ⟨νs, hred, hrun⟩ := ih (σ := σ_p ++ g.liftOutput r hr ++ σ₂)
       (by simp [hσp, map_val_liftOutput, hσ₂]) hbase
     obtain ⟨νs₁, νs₂, rfl, hrun₁, hrun₂⟩ :=
       replaceLTS_append_split (by rwa [List.append_assoc] at hrun)
-    have hs_eq : s_r = ⟨.nonterminal r.input, Or.inr ⟨r, hr, Or.inl rfl⟩⟩ := Subtype.ext hs_r
     have hstep : (PushdownRule.replaceLTS g.toPushdownRules).Tr
         ⟨(), MPDA.Stacks.single (s_r :: σ₂)⟩ none
         ⟨(), MPDA.Stacks.single (g.liftOutput r hr ++ σ₂)⟩ :=
-      PushdownRule.replaceLTS_tr.mpr
-        ⟨⟨(), none, ⟨.nonterminal r.input, Or.inr ⟨r, hr, Or.inl rfl⟩⟩, (), g.liftOutput r hr⟩,
-          Or.inl ⟨r, hr, rfl⟩, rfl, rfl, rfl, σ₂,
-          by simp [MPDA.Stacks.single, hs_eq], rfl⟩
+      PushdownRule.replaceLTS_tr.mpr ⟨⟨(), none, s_r, (), g.liftOutput r hr⟩,
+        mem_toPushdownRules.mpr (Or.inl ⟨r, hr, rfl, hs_r, map_val_liftOutput g r hr⟩),
+        rfl, rfl, rfl, σ₂, rfl, rfl⟩
     refine ⟨νs₁ ++ none :: νs₂,
       by simpa [List.reduceOption_append, List.reduceOption] using hred, ?_⟩
-    rw [hσeq, hσ₁eq, List.append_assoc, List.singleton_append]
+    rw [List.append_assoc, List.singleton_append]
     exact (replaceLTS_append_right hrun₁).comp _ (.stepL hstep hrun₂)
 
 /-- `ContextFreeGrammar.toPDA` generates the exact same language as `g`. -/
 theorem language_toPDA (g : ContextFreeGrammar T) : Acceptor.language g.toPDA = g.language := by
   ext w
   rw [Acceptor.mem_language, ContextFreeGrammar.mem_language_iff]
-  simp only [Acceptor.Accepts, toPDA]
+  simp only [Acceptor.Accepts, toPDA, MPDA.prependPush_start, MPDA.prependPush_accept,
+    PushdownRule.compileMPDA_accept, Set.mem_singleton_iff, Set.mem_image]
   let s₀ : g.ActiveSymbol := ⟨.nonterminal g.initial, Or.inl rfl⟩
   constructor
-  · rintro ⟨_, rfl, _, ⟨_, ⟨_, rfl, rfl⟩, rfl⟩, hrun⟩
+  · rintro ⟨_, rfl, _, ⟨_, ⟨_, -, rfl⟩, rfl⟩, hrun⟩
     obtain ⟨_, hs₀, hrun'⟩ := MPDA.prependPush_inputLTS_sMTr_iff.mp hrun
-    simp only [PushdownRule.compileMPDA_start, Set.mem_image, Set.mem_singleton_iff] at hs₀
-    obtain ⟨⟨⟩, -, rfl⟩ := hs₀
+    obtain ⟨⟨⟩, -, rfl⟩ := by simpa using hs₀
     obtain ⟨νs, hred, hmtr⟩ := LTS.sMTr_map_some_iff.mp
       ((PushdownRule.compileMPDA_sMTr_iff g.toPushdownRules {()} {()}).mp hrun')
-    rw [MPDA.Stacks.empty_eq_single] at hmtr
-    simpa [s₀, hred] using derives_of_replaceLTS_mTr hmtr
+    simpa [s₀, hred, MPDA.Stacks.single, MPDA.Stacks.empty] using derives_of_replaceLTS_mTr hmtr
   · intro hder
     obtain ⟨νs, hred, hmtr⟩ := replaceLTS_mTr_of_derives hder (σ := [s₀]) (w := w) rfl
       fun τ hτ => ⟨w.map some, by simp [List.reduceOption], replaceLTS_of_terminals hτ⟩
-    rw [← MPDA.Stacks.empty_eq_single] at hmtr
-    have hcomp := (PushdownRule.compileMPDA_sMTr_iff g.toPushdownRules {()} {()}).mpr
-      (LTS.sMTr_map_some_iff.mpr ⟨νs, hred, hmtr⟩)
-    exact ⟨none, rfl, some (.ready ()), ⟨.ready (), ⟨(), rfl, rfl⟩, rfl⟩,
-      MPDA.prependPush_inputLTS_sMTr_iff.mpr
-        ⟨PushdownRule.SimState.ready (), ⟨(), rfl, rfl⟩, hcomp⟩⟩
+    exact ⟨none, rfl, some (.ready ()), ⟨.ready (), ⟨(), trivial, rfl⟩, rfl⟩,
+      MPDA.prependPush_inputLTS_sMTr_iff.mpr ⟨.ready (),
+        by rw [PushdownRule.compileMPDA_start]; exact ⟨(), rfl, rfl⟩,
+        (PushdownRule.compileMPDA_sMTr_iff g.toPushdownRules {()} {()}).mpr
+          (LTS.sMTr_map_some_iff.mpr ⟨νs, hred, by rwa [← MPDA.Stacks.empty_eq_single] at hmtr⟩)⟩⟩
 
 end ContextFreeGrammar
 
@@ -518,7 +472,8 @@ private theorem mem_toCFG_rules {M : PDA State T Γ} [Finite State] (hfin : M.Fi
         r = ⟨some (p₁, p₄), optTerm a ++ [.nonterminal (some (p₂, p₃))] ++ optTerm b⟩) := by
   classical
   change r ∈ toCFGRules M hfin ↔ _
-  simp only [toCFGRules, Finset.mem_union, Finset.mem_image, Finset.mem_biUnion,
+  dsimp only [toCFGRules]
+  simp only [Finset.mem_union, Finset.mem_image, Finset.mem_biUnion,
     Finset.mem_product, Set.Finite.mem_toFinset]
   constructor
   · rintro ((((⟨⟨s, t⟩, ⟨hs, ht⟩, rfl⟩ | ⟨p, -, rfl⟩) | ⟨⟨p, q, r'⟩, -, rfl⟩) |
@@ -559,6 +514,18 @@ private theorem mem_toCFG_rules {M : PDA State T Γ} [Finite State] (hfin : M.Fi
     · exact Or.inr ⟨(⟨p₁, a, .push 0 γ, p₂⟩, ⟨p₃, b, .pop 0 γ, p₄⟩),
         ⟨(Set.Finite.mem_toFinset _).mpr h₁, (Set.Finite.mem_toFinset _).mpr h₂⟩, by simp⟩
 
+private theorem toCFG_produces_of_mem {M : PDA State T Γ} [Finite State]
+    (hfin : M.FiniteTransitions) {A : Option (State × State)}
+    {out : List (Symbol T (Option (State × State)))} (h : ⟨A, out⟩ ∈ (M.toCFG hfin).rules) :
+    (M.toCFG hfin).Produces [.nonterminal A] out :=
+  ⟨⟨A, out⟩, h, ContextFreeRule.Rewrites.input_output⟩
+
+private theorem toCFG_produces_comp {M : PDA State T Γ} [Finite State]
+    (hfin : M.FiniteTransitions) (p q r : State) :
+    (M.toCFG hfin).Produces [.nonterminal (some (p, r))]
+      [.nonterminal (some (p, q)), .nonterminal (some (q, r))] :=
+  toCFG_produces_of_mem hfin ((mem_toCFG_rules hfin).mpr (Or.inr (Or.inr (Or.inl ⟨p, q, r, rfl⟩))))
+
 private theorem derives_of_wellNested {M : PDA State T Γ} [Finite State]
     (hfin : M.FiniteTransitions) {w : List (Option T × MPDA.Op 1 Γ)} (hw : MPDA.WellNested w) :
     ∀ {p q : State}, M.MTr p w q →
@@ -568,97 +535,69 @@ private theorem derives_of_wellNested {M : PDA State T Γ} [Finite State]
   | nil =>
     intro p q hm
     obtain rfl := LTS.MTr.nil_eq _ hm
-    exact ContextFreeGrammar.Produces.single
-      ⟨⟨some (p, p), []⟩, (mem_toCFG_rules hfin).mpr (Or.inr (Or.inl ⟨p, rfl⟩)),
-        ContextFreeRule.Rewrites.input_output⟩
+    exact (toCFG_produces_of_mem hfin
+      ((mem_toCFG_rules hfin).mpr (Or.inr (Or.inl ⟨p, rfl⟩)))).single
   | @nop a w _ ih =>
     intro p q hm
     obtain ⟨p₁, htr, hrest⟩ := LTS.MTr.cons_iff.mp hm
-    have hcomp : (M.toCFG hfin).Produces [.nonterminal (some (p, q))]
-        [.nonterminal (some (p, p₁)), .nonterminal (some (p₁, q))] :=
-      ⟨_, (mem_toCFG_rules hfin).mpr (Or.inr (Or.inr (Or.inl ⟨p, p₁, q, rfl⟩))),
-        ContextFreeRule.Rewrites.input_output⟩
     have hfirst : (M.toCFG hfin).Derives [.nonterminal (some (p, p₁))] (optTerm a) :=
-      ContextFreeGrammar.Produces.single
-        ⟨_, (mem_toCFG_rules hfin).mpr (Or.inr (Or.inr (Or.inr (Or.inl ⟨p, p₁, a, htr, rfl⟩)))),
-          ContextFreeRule.Rewrites.input_output⟩
-    have hcomb := hcomp.trans_derives (ContextFreeGrammar.Derives.append hfirst (ih hrest))
-    cases a <;> simpa [optTerm, List.reduceOption] using hcomb
+      (toCFG_produces_of_mem hfin ((mem_toCFG_rules hfin).mpr
+        (Or.inr (Or.inr (Or.inr (Or.inl ⟨p, p₁, a, htr, rfl⟩)))))).single
+    have hcomb := (toCFG_produces_comp hfin p p₁ q).trans_derives
+      (ContextFreeGrammar.Derives.append hfirst (ih hrest))
+    cases a <;> simpa [optTerm] using hcomb
   | @pushPop a b i γ w₁ w₂ _ _ ih₁ ih₂ =>
     intro p q hm
     obtain rfl : i = 0 := Subsingleton.elim i 0
     obtain ⟨p₁, hpush, hrest⟩ := LTS.MTr.cons_iff.mp hm
     obtain ⟨p₂, hm₁, hrest⟩ := LTS.MTr.split hrest
     obtain ⟨p₃, hpop, hm₂⟩ := LTS.MTr.cons_iff.mp hrest
-    have hcomp : (M.toCFG hfin).Produces [.nonterminal (some (p, q))]
-        [.nonterminal (some (p, p₃)), .nonterminal (some (p₃, q))] :=
-      ⟨_, (mem_toCFG_rules hfin).mpr (Or.inr (Or.inr (Or.inl ⟨p, p₃, q, rfl⟩))),
-        ContextFreeRule.Rewrites.input_output⟩
-    have hpp : (M.toCFG hfin).Produces [.nonterminal (some (p, p₃))]
-        (optTerm a ++ [.nonterminal (some (p₁, p₂))] ++ optTerm b) :=
-      ⟨_, (mem_toCFG_rules hfin).mpr (Or.inr (Or.inr (Or.inr (Or.inr
-        ⟨p, p₁, p₂, p₃, a, b, γ, hpush, hpop, rfl⟩)))), ContextFreeRule.Rewrites.input_output⟩
+    have hpp := toCFG_produces_of_mem hfin ((mem_toCFG_rules hfin).mpr
+      (Or.inr (Or.inr (Or.inr (Or.inr ⟨p, p₁, p₂, p₃, a, b, γ, hpush, hpop, rfl⟩)))))
     have hleft := hpp.trans_derives (((ih₁ hm₁).append_left (optTerm a)).append_right (optTerm b))
-    have hcomb := hcomp.trans_derives (ContextFreeGrammar.Derives.append hleft (ih₂ hm₂))
+    have hcomb := (toCFG_produces_comp hfin p p₃ q).trans_derives
+      (ContextFreeGrammar.Derives.append hleft (ih₂ hm₂))
     have hred : (((a, MPDA.Op.push 0 γ) :: (w₁ ++ (b, MPDA.Op.pop 0 γ) :: w₂)).map
-        Prod.fst).reduceOption =
-        Option.toList a ++ (w₁.map Prod.fst).reduceOption ++ Option.toList b ++
-          (w₂.map Prod.fst).reduceOption := by
+        Prod.fst).reduceOption = Option.toList a ++ (w₁.map Prod.fst).reduceOption ++
+          Option.toList b ++ (w₂.map Prod.fst).reduceOption := by
       cases a <;> cases b <;> simp [List.reduceOption, List.append_assoc]
     rw [hred]
     simpa [optTerm_eq_map, List.map_append, List.append_assoc] using hcomb
+
+/-- Semantic interpretation of a single symbol of `M.toCFG`. -/
+private def EvalSym (M : PDA State T Γ) : Symbol T (Option (State × State)) → List T → Prop
+  | .terminal a, xs => xs = [a]
+  | .nonterminal none, xs => Acceptor.Accepts M xs
+  | .nonterminal (some (p, q)), xs =>
+      M.inputLTS.SMTr ⟨p, MPDA.Stacks.empty⟩ (xs.map some) ⟨q, MPDA.Stacks.empty⟩
 
 /-- Semantic interpretation of a sentential form of `M.toCFG`: concatenates the accepted /
 balanced-run words of its symbols. -/
 private def Eval (M : PDA State T Γ) :
     List (Symbol T (Option (State × State))) → List T → Prop
   | [], xs => xs = []
-  | .terminal a :: u, xs => ∃ ys, xs = a :: ys ∧ Eval M u ys
-  | .nonterminal none :: u, xs => ∃ x y, xs = x ++ y ∧ Acceptor.Accepts M x ∧ Eval M u y
-  | .nonterminal (some (p, q)) :: u, xs =>
-      ∃ x y, xs = x ++ y ∧
-        M.inputLTS.SMTr ⟨p, MPDA.Stacks.empty⟩ (x.map some) ⟨q, MPDA.Stacks.empty⟩ ∧
-        Eval M u y
+  | s :: u, xs => ∃ x y, xs = x ++ y ∧ EvalSym M s x ∧ Eval M u y
 
 private theorem eval_map_terminal (M : PDA State T Γ) :
     ∀ xs : List T, Eval M (xs.map Symbol.terminal) xs
   | [] => rfl
-  | _ :: xs => ⟨xs, rfl, eval_map_terminal M xs⟩
+  | a :: xs => ⟨[a], xs, rfl, rfl, eval_map_terminal M xs⟩
 
 private theorem eval_append {M : PDA State T Γ} :
     ∀ {u v : List (Symbol T (Option (State × State)))} {xs : List T},
       Eval M (u ++ v) xs ↔ ∃ x y, xs = x ++ y ∧ Eval M u x ∧ Eval M v y
-  | [], v, xs => by
-    simp only [List.nil_append, Eval]
-    exact ⟨fun h => ⟨[], xs, rfl, rfl, h⟩, by rintro ⟨_, _, rfl, rfl, h⟩; exact h⟩
-  | .terminal a :: u, v, xs => by
-    simp only [List.cons_append, Eval]
+  | [], v, xs => ⟨fun h => ⟨[], xs, rfl, rfl, h⟩, by rintro ⟨_, _, rfl, rfl, h⟩; exact h⟩
+  | s :: u, v, xs => by
     constructor
-    · rintro ⟨ys, rfl, h⟩
-      obtain ⟨x, y, rfl, hx, hy⟩ := eval_append.mp h
-      exact ⟨a :: x, y, rfl, ⟨x, rfl, hx⟩, hy⟩
-    · rintro ⟨_, y, rfl, ⟨x, rfl, hx⟩, hy⟩
-      exact ⟨x ++ y, rfl, eval_append.mpr ⟨x, y, rfl, hx, hy⟩⟩
-  | .nonterminal none :: u, v, xs => by
-    simp only [List.cons_append, Eval]
-    constructor
-    · rintro ⟨x₁, ys, rfl, hacc, h⟩
+    · rintro ⟨x₁, ys, rfl, hs, h⟩
       obtain ⟨x₂, y, rfl, hx₂, hy⟩ := eval_append.mp h
-      exact ⟨x₁ ++ x₂, y, by simp [List.append_assoc], ⟨x₁, x₂, rfl, hacc, hx₂⟩, hy⟩
-    · rintro ⟨_, y, rfl, ⟨x₁, x₂, rfl, hacc, hx₂⟩, hy⟩
-      exact ⟨x₁, x₂ ++ y, by simp [List.append_assoc], hacc, eval_append.mpr ⟨x₂, y, rfl, hx₂, hy⟩⟩
-  | .nonterminal (some (p, q)) :: u, v, xs => by
-    simp only [List.cons_append, Eval]
-    constructor
-    · rintro ⟨x₁, ys, rfl, hrun, h⟩
-      obtain ⟨x₂, y, rfl, hx₂, hy⟩ := eval_append.mp h
-      exact ⟨x₁ ++ x₂, y, by simp [List.append_assoc], ⟨x₁, x₂, rfl, hrun, hx₂⟩, hy⟩
-    · rintro ⟨_, y, rfl, ⟨x₁, x₂, rfl, hrun, hx₂⟩, hy⟩
-      exact ⟨x₁, x₂ ++ y, by simp [List.append_assoc], hrun, eval_append.mpr ⟨x₂, y, rfl, hx₂, hy⟩⟩
+      exact ⟨x₁ ++ x₂, y, by simp [List.append_assoc], ⟨x₁, x₂, rfl, hs, hx₂⟩, hy⟩
+    · rintro ⟨_, y, rfl, ⟨x₁, x₂, rfl, hs, hx₂⟩, hy⟩
+      exact ⟨x₁, x₂ ++ y, by simp [List.append_assoc], hs, eval_append.mpr ⟨x₂, y, rfl, hx₂, hy⟩⟩
 
 private theorem eval_optTerm_iff {M : PDA State T Γ} {a : Option T} {xs : List T} :
     Eval M (optTerm a) xs ↔ xs = Option.toList a := by
-  cases a <;> simp [optTerm, Eval]
+  cases a <;> simp [optTerm, Eval, EvalSym]
 
 private theorem eval_of_rule {M : PDA State T Γ} [Finite State] (hfin : M.FiniteTransitions)
     {r : ContextFreeRule T (Option (State × State))} (hr : r ∈ (M.toCFG hfin).rules)
@@ -671,7 +610,10 @@ private theorem eval_of_rule {M : PDA State T Γ} [Finite State] (hfin : M.Finit
   · subst h
     exact ⟨[], [], rfl, LTS.SMTr.refl _ _, rfl⟩
   · obtain ⟨x₁, ys, rfl, hrun₁, x₂, y, rfl, hrun₂, rfl⟩ := h
-    exact ⟨x₁ ++ x₂, [], by simp, by rw [List.map_append]; exact hrun₁.comp hrun₂, rfl⟩
+    refine ⟨x₁ ++ x₂, [], by simp, ?_, rfl⟩
+    dsimp only [EvalSym]
+    rw [List.map_append]
+    exact hrun₁.comp hrun₂
   · obtain rfl : xs = Option.toList a := eval_optTerm_iff.mp h
     refine ⟨Option.toList a, [], by simp, MPDA.inputLTS_sMTr_iff.mpr ⟨[(a, .nop)], ?_,
       LTS.MTr.single _ (MPDA.configLTS_tr.mpr ⟨htr, MPDA.Op.apply_nop.mpr rfl⟩)⟩, rfl⟩
@@ -715,18 +657,17 @@ theorem language_toCFG (M : PDA State T Γ) [Finite State] (hfin : M.FiniteTrans
       induction hu using Relation.ReflTransGen.head_induction_on with
       | refl => exact eval_map_terminal M xs
       | head hp _ ih => exact eval_of_produces hfin hp ih
-    simp only [Eval] at heval
+    simp only [Eval, EvalSym] at heval
     obtain ⟨x, y, rfl, hacc, rfl⟩ := heval
     simpa using hacc
   · intro hacc
     obtain ⟨s, hs, t, ht, μs, hred, hrun⟩ := (PDA.accepts_iff M xs).mp hacc
-    have hwn := MPDA.wellNested_of_configLTS_mTr_one hrun
-    have hctrl := MPDA.configLTS_mTr_state hrun
-    have hstart : (M.toCFG hfin).Produces [.nonterminal none] [.nonterminal (some (s, t))] :=
-      ⟨_, (mem_toCFG_rules hfin).mpr (Or.inl ⟨s, hs, t, ht, rfl⟩),
-        ContextFreeRule.Rewrites.input_output⟩
+    have hstart := toCFG_produces_of_mem hfin
+      ((mem_toCFG_rules hfin).mpr (Or.inl ⟨s, hs, t, ht, rfl⟩))
     change (M.toCFG hfin).Derives [.nonterminal none] (xs.map Symbol.terminal)
-    simpa [hred] using hstart.trans_derives (derives_of_wellNested hfin hwn hctrl)
+    simpa [hred] using hstart.trans_derives
+      (derives_of_wellNested hfin (MPDA.wellNested_of_configLTS_mTr_one hrun)
+        (MPDA.configLTS_mTr_state hrun))
 
 end ToCFG
 
@@ -799,7 +740,7 @@ theorem Language.isContextFree_iff_exists_pdaEmptyStack :
 
 /-- Over a finite alphabet, a language is context-free if and only if it is accepted by a finite
 `PDA` (final state and empty stack), as in [AutebertBerstelBoasson1997, Section 5.1] and
-[Hopcroft2006, Section 6.3]. -/
+[Hopcroft2006, Sections 6.2–6.3]. -/
 theorem Language.isContextFree_iff_exists_pda_of_finite [Finite T] :
     L.IsContextFree ↔
       ∃ (State Γ : Type) (_ : Finite State) (_ : Finite Γ) (M : PDA State T Γ),

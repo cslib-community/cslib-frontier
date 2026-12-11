@@ -105,20 +105,12 @@ theorem step_iff_replaceLTS_tr (M : DPDA State Symbol Γ)
             exact Or.inr ⟨a, rfl, PushdownRule.replaceLTS_tr.mpr
               ⟨⟨q, some a, γ, move.state, move.replacement⟩, hs, rfl, rfl, rfl, tail, rfl, rfl⟩⟩
   · rintro (⟨rfl, htr⟩ | ⟨a, rfl, htr⟩)
-    · obtain ⟨r, hr, rfl, hlab, rfl, tail, hs, hs'⟩ := PushdownRule.replaceLTS_tr.mp htr
-      simp only [MPDA.Stacks.single] at hs hs'
-      subst hs
-      subst hs'
-      change M.transition r.src r.pop r.label = some ⟨r.dst, r.push⟩ at hr
-      rw [hlab] at hr
-      exact step_of_epsilon hr
-    · obtain ⟨r, hr, rfl, hlab, rfl, tail, hs, hs'⟩ := PushdownRule.replaceLTS_tr.mp htr
-      simp only [MPDA.Stacks.single] at hs hs'
-      subst hs
-      subst hs'
-      change M.transition r.src r.pop r.label = some ⟨r.dst, r.push⟩ at hr
-      rw [hlab] at hr
-      exact step_of_symbol hr
+    · obtain ⟨r, hr, rfl, hlab, rfl, tail, rfl, rfl⟩ := PushdownRule.replaceLTS_tr.mp htr
+      exact step_of_epsilon (hlab ▸ show M.transition r.src r.pop r.label =
+        some (Move.mk r.dst r.push) from hr)
+    · obtain ⟨r, hr, rfl, hlab, rfl, tail, rfl, rfl⟩ := PushdownRule.replaceLTS_tr.mp htr
+      exact step_of_symbol (hlab ▸ show M.transition r.src r.pop r.label =
+        some (Move.mk r.dst r.push) from hr)
 
 /-- Exact step-count correspondence between `DPDA.Step` runs consuming `word` and `replaceLTS`
 multistep runs whose non-ε labels are `word`. -/
@@ -154,26 +146,18 @@ theorem relatesInSteps_iff_replaceLTS_mTr (M : DPDA State Symbol Γ)
       cases νs with
       | nil => simp at hlen
       | cons l νs' =>
-        obtain ⟨c₁, htr, hrest⟩ := LTS.MTr.cons_iff.mp hrun
-        have hσ₁ : c₁.contents = MPDA.Stacks.single (c₁.contents 0) :=
-          MPDA.Stacks.eq_single_iff.mpr rfl
-        have hc₁ : c₁ = ⟨c₁.state, MPDA.Stacks.single (c₁.contents 0)⟩ :=
-          MPDA.Config.ext rfl hσ₁
-        have htr' : (PushdownRule.replaceLTS M.toPushdownRules).Tr
-            ⟨q, MPDA.Stacks.single s⟩ l ⟨c₁.state, MPDA.Stacks.single (c₁.contents 0)⟩ :=
-          hc₁ ▸ htr
-        have hrest' : (PushdownRule.replaceLTS M.toPushdownRules).MTr
-            ⟨c₁.state, MPDA.Stacks.single (c₁.contents 0)⟩ νs' ⟨q', MPDA.Stacks.single s'⟩ :=
-          hc₁ ▸ hrest
-        have hsub := ih.mpr ⟨νs', by simpa using hlen, rfl, hrest'⟩
+        obtain ⟨⟨q₁, σ₁⟩, htr, hrest⟩ := LTS.MTr.cons_iff.mp hrun
+        generalize hs₁ : σ₁ 0 = s₁
+        obtain rfl : σ₁ = MPDA.Stacks.single s₁ := MPDA.Stacks.eq_single_iff.mpr hs₁
+        have hsub := ih.mpr ⟨νs', by simpa using hlen, rfl, hrest⟩
         cases l with
         | none =>
-          exact .head _ ⟨c₁.state, νs'.reduceOption, c₁.contents 0⟩ _ n
-            ((step_iff_replaceLTS_tr M).mpr (Or.inl ⟨rfl, htr'⟩)) hsub
+          exact .head _ ⟨q₁, νs'.reduceOption, s₁⟩ _ n
+            ((step_iff_replaceLTS_tr M).mpr (Or.inl ⟨rfl, htr⟩)) hsub
         | some a =>
           rw [List.reduceOption_cons_of_some]
-          exact .head _ ⟨c₁.state, νs'.reduceOption, c₁.contents 0⟩ _ n
-            ((step_iff_replaceLTS_tr M).mpr (Or.inr ⟨a, rfl, htr'⟩)) hsub
+          exact .head _ ⟨q₁, νs'.reduceOption, s₁⟩ _ n
+            ((step_iff_replaceLTS_tr M).mpr (Or.inr ⟨a, rfl, htr⟩)) hsub
 
 /-- Translate a `DPDA` to a `PDA.FinalState` built on the shared one-stack `MPDA` model. -/
 @[expose] def toPDAFinalState (M : DPDA State Symbol Γ) :
@@ -228,13 +212,14 @@ theorem language_toPDAFinalState (M : DPDA State Symbol Γ) :
     refine ⟨none, rfl, some (.ready q'), ⟨.ready q', ⟨q', hq', rfl⟩, rfl⟩,
       MPDA.Stacks.single stack, ?_⟩
     exact MPDA.prependPush_inputLTS_sMTr_iff.mpr
-      ⟨PushdownRule.SimState.ready M.start, ⟨M.start, rfl, rfl⟩, hcomp⟩
+      ⟨PushdownRule.SimState.ready M.start,
+        by rw [PushdownRule.compileMPDA_start]; exact ⟨M.start, rfl, rfl⟩, hcomp⟩
 
 /-- `DPDA.toPDAFinalState` has finitely many transitions when `M` is finite. -/
 theorem toPDAFinalState_finiteTransitions [Finite State] [Finite Symbol] [Finite Γ]
     (M : DPDA State Symbol Γ) : M.toPDAFinalState.FiniteTransitions :=
   MPDA.prependPush_finiteTransitions
-    ((Set.finite_singleton M.start).image _)
+    (by rw [PushdownRule.compileMPDA_start]; exact (Set.finite_singleton M.start).image _)
     (PushdownRule.compileMPDA_finiteTransitions {M.start} M.accept M.toPushdownRules_finite)
 
 /-- Translate a `DPDA` to a `PDA` (accepting by final state and empty stack). -/
