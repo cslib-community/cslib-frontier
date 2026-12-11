@@ -31,8 +31,9 @@ This bounded-bit-word step toward [#5801](https://github.com/cslib-community/csl
 proves finite fresh-message MAC success in the guarded `forgeExperiment`. The sampler queries
 two-block words and then queries a three-block extension, so the aligned domain needs a cap
 of at least three. Digest injectivity replaces the source's block cipher with equal input and
-output spaces. The bridge to the word `MACScheme.eufCmaGame`, an asymptotic consequence under
-polynomial budgets, and the PRF tightness comparison in (6.18) remain open in #5801.
+output spaces. The companion module `CslibFrontier.Crypto.Computational.MAC.EncryptedBirthdayWord`
+gives the polynomial-budget MAC consequence with independent uniform keys. The full PRF tightness
+comparison in (6.18) remains tracked in #5801.
 
 ## Main definitions
 
@@ -451,8 +452,8 @@ private theorem succProbability_encryptedMACBirthdayForger_of_collision
 [BonehShoup2023], v0.6, §6.5, printed p. 232. At one key length the guarded `forgeExperiment`
 has success at least `1/8` with at most `floor(sqrt(2^d)) + 1` signing queries. The two-block
 sampler and common extension require a cap of at least three. The outer evaluator needs only
-injectivity on digests, and the key sampler may correlate the keys. The bridge to the word
-`MACScheme.eufCmaGame` and security-parameter asymptotics remain open under #5801. -/
+injectivity on digests, and the key sampler may correlate the keys. The companion word-game
+development gives the polynomial-budget consequence for independent uniform keys. -/
 theorem succProbability_encryptedMACBirthdayForger {n d limit : ℕ} {width cap : ℕ → ℕ}
     (PF F : List Bool → List Bool → List Bool) (setup : ProbComp (BitString n × BitString n))
     (hCap : 3 ≤ cap n)
@@ -495,10 +496,11 @@ theorem succProbability_encryptedMACBirthdayForger {n d limit : ℕ} {width cap 
   rw [BitString.card_wordsOfLength] at h
   exact_mod_cast h
 
-/-- The finite guarded encrypted MAC has a quadratic success lower bound for `q` two-block
-samples when the number of pairs is at most the digest-space size and the two-block input
-space has at least four times that size. The already certified birthday program uses at most
-`q + 1` signing queries. The PRF comparison in (6.18) remains tracked in #5801. -/
+/-- A finite guarded-word step for the fresh-message argument following Theorem 6.5 of
+[BonehShoup2023], v0.6, §6.5, printed p. 232. The encrypted MAC has a quadratic success
+lower bound for `q` two-block samples when the number of pairs is at most the digest-space
+size and the two-block input space has at least four times that size. The certified birthday
+program uses at most `q + 1` signing queries. -/
 theorem choose_div_four_le_succProbability_encryptedMACBirthdayForger
     {n d q limit : ℕ} {width cap : ℕ → ℕ}
     (PF F : List Bool → List Bool → List Bool) (setup : ProbComp (BitString n × BitString n))
