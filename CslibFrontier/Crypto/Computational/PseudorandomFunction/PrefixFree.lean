@@ -58,8 +58,8 @@ allowed. -/
 def WordPrefixFree (valid : List Bool → Bool) (queries : List (List Bool)) : Prop :=
   ∀ x ∈ queries, valid x = true → ∀ y ∈ queries, valid y = true → x ≠ y → ¬ x.IsPrefix y
 
-/-- Distribution of `(output, query_log)` pairs when `program` interacts with a deterministic word
-oracle `oracle`, recording word requests in chronological order. -/
+/-- Distribution of `(output, query_log)` pairs when `program` interacts with a deterministic
+function oracle `oracle`, recording word requests in chronological order. -/
 @[expose]
 noncomputable def wordQueryRunDist {α : Type} (oracle : List Bool → List Bool) :
     FunctionOracleComp Unit α → PMF (α × List (List Bool))

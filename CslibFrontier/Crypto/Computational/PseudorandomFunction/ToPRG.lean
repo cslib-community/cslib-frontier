@@ -100,7 +100,7 @@ end Construction
 
 section Reduction
 
-/-- Word-level PRF reduction wrapping the finite reduction `PRF.prgReduction`: queries the word
+/-- Word-level PRF reduction wrapping the finite reduction `PRF.prgReduction`: queries the function
 oracle at `x n 0, ..., x n (ℓ n - 1)`, truncating/padding each reply to `outLen n` bits via
 `BitString.ofList (outLen n)`, concatenates the replies, and passes them to `A n`. -/
 @[expose] def prgFromPRFReduction (ℓ inLen outLen : ℕ → ℕ)

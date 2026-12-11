@@ -29,7 +29,7 @@ The public auxiliary-clock contracts are defined in `PPT.AuxClock.Basic`; this m
 primary-input-only budget construction, prefix truncation and exact joint-state proofs together.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability
 

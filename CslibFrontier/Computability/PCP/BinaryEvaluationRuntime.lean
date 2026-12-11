@@ -269,7 +269,7 @@ def BinaryEvaluationInput.checkVanishing {Op : Type} (p : BinaryEvaluationInput)
 budget. It draws no additional private coins. -/
 theorem BinaryEvaluationInput.isCostBounded_checkVanishing {Op : Type}
     (coinCost : ℕ → ℕ) (queryCost : ℕ) (p : BinaryEvaluationInput)
-    (wordChannel quotientChannel : Op) {quotient : WordOracleComp Op Bool} {budget : ℕ}
+    (wordChannel quotientChannel : Op) {quotient : FunctionOracleComp Op Bool} {budget : ℕ}
     (hquotient : OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
       quotient budget) :
     OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))

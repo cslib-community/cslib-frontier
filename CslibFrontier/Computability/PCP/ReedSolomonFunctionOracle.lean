@@ -986,7 +986,7 @@ theorem exists_proofTree_of_reedSolomonWordProofOracle (B : Basis (Fin n) (ZMod 
 
 /-- For any supplied proof table, the input's relative distance to a Reed–Solomon codeword is
 at most the word verifier's rejection probability times `880 ^ Nat.clog 2 (k - 5)`,
-where `k` is the input dimension. This transfers the recursive soundness bound to the word
+where `k` is the input dimension. This transfers the recursive soundness bound to the function
 oracle. The input channel serves the given field-valued word through the codec. -/
 theorem exists_reedSolomon_close_of_wordProofOracle (B : Basis (Fin n) (ZMod 2) F)
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) {cells : Finset (List Bool)}

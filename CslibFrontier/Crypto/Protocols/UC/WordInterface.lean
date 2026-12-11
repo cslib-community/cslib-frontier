@@ -692,7 +692,7 @@ most the original request and private sample costs `coinCost` are preserved. -/
 theorem isCostBounded_normalizeRequests {ι α : Type} {E : ι → Type} (I : WordInterface E)
     {coinCost : ℕ → ℕ} {cost cost' : I.Channel × List Bool → ℕ}
     (hcost : ∀ cw, cost' (cw.1, I.requestNormalize cw.1 cw.2) ≤ cost cw)
-    {program : WordOracleComp I.Channel α} {n : ℕ}
+    {program : FunctionOracleComp I.Channel α} {n : ℕ}
     (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
     OracleComp.IsCostBounded (Sum.elim coinCost cost') (I.normalizeRequests program) n :=
   ProbOracleComp.isCostBounded_simulate

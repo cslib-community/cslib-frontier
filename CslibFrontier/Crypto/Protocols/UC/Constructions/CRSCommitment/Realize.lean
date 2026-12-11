@@ -72,9 +72,9 @@ simulator or the distinguisher, and this module gives no strict-PPT certificate 
 
 ## Implementation notes
 
-The certificate of `fixedCRSRun` runs the strict-PPT environment directly against a stateful word
-oracle (`IsOraclePPTOn.isPPTOn_runState`) parameterized by the DDH input `F.DDHInput`, keeping its
-state in the flat record `FixedCRSFlat`. On flat records, one activation is an explicit
+The certificate of `fixedCRSRun` runs the strict-PPT environment directly against a stateful
+function oracle (`IsOraclePPTOn.isPPTOn_runState`) parameterized by the DDH input `F.DDHInput`,
+keeping its state in the flat record `FixedCRSFlat`. On flat records, one activation is an explicit
 polynomial-time function of the DDH input, request, record, and one sampled exponent; because the
 CRS triple comes from encoded group elements of `F.DDHInput`, every reply fits in
 `5 * elemLenBound + |encNat q| + 8` bits and each activation grows the encoded state by at most

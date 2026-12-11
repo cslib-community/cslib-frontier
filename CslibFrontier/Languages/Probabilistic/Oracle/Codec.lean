@@ -154,7 +154,7 @@ theorem interpret_adapt {m : Type → Type v} [Monad m] [LawfulMonad m]
   rw [adapt, ProbOracleComp.interpret_simulate]
   simp only [interpret_functionOracle]
 
-/-- Running an adapted program against a typed oracle runs the word program against its word
+/-- Running an adapted program against a typed oracle runs the word program against its function
 oracle. -/
 theorem run_adapt (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α)
     (oracle : (q : Q) → ProbComp (spec q)) :

@@ -82,7 +82,7 @@ width `E.blockLen n` on `adversary n []`, answering each admissible pair by draw
   encryption and decryption core.
 * `Cslib.Crypto.BlockCipher.cbcEncrypt`, `Cslib.Crypto.BlockCipher.cbcDecrypt`: random-IV CBC
   encryption and decryption for an arbitrary `BlockCipher`.
-* `Cslib.Crypto.cbcBodyStep`, `Cslib.Crypto.cbcBodyQueries`: the CBC body computed from a word
+* `Cslib.Crypto.cbcBodyStep`, `Cslib.Crypto.cbcBodyQueries`: the CBC body computed from a function
   oracle.
 * `Cslib.Crypto.BlockCipher.cbcToPrpDistinguisher`: the certified function-oracle block-cipher
   reduction.

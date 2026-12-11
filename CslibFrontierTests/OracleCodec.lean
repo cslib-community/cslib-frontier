@@ -78,7 +78,7 @@ example :
       let r ← ProbOracleComp.query (spec := fun _ : BitString 2 => BitString 2)
         (BitString.ofList 2 [true, false])
       return ([], List.ofFn r)) := by
-    simp [sampledWordAdversary, wordAdversary, OracleCodec.wordOracle, OracleCodec.bitString]
+    simp [sampledWordAdversary, wordAdversary, OracleCodec.functionOracle, OracleCodec.bitString]
   rw [heq] at h
   obtain ⟨_, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
   obtain ⟨hle, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (hcont ⟨0, by decide⟩)

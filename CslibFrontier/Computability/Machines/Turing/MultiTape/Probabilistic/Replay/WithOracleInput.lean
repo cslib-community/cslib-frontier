@@ -40,7 +40,7 @@ saved-coin controller, and common machine sequencing law. The extracted pair pre
 source credit is recorded in `MultiTape.Plumbing.PrepareReplay`.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapePTM.ReplayWithOracle
 
