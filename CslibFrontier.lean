@@ -943,6 +943,7 @@ public import CslibFrontier.Languages.SQL.Typing
 public import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsLower
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryDeletion
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.XorGadget
+public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Ports
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.MaioranaMcFarland
@@ -2815,6 +2816,7 @@ public import CslibFrontier.DataStructure.StateTransition.Hoare
 public import CslibFrontier.Computability.Complexity.Classes.MaxNP
 public import CslibFrontier.Crypto.Computational.Kilian.Soundness
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
+public import CslibFrontier.GameTheory.Market.ScarfInstability
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Generator
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
@@ -4760,6 +4762,7 @@ public import CslibFrontier.GameTheory.PredictionMarket.IndivisibleMatching
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Determinacy
 public import CslibFrontier.Probability.Entropy.Fano
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
+public import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BuildEntries
 public import CslibFrontier.DataStructure.BPlusTree.NodeAccess.Range
 public import CslibFrontier.Probability.SmallBias.Fooling
@@ -11203,6 +11206,7 @@ public import CslibFrontier.Probability.PMF.UniformPowerset
 public import CslibFrontier.Logics.Propositional.CNF.TwoCNF
 public import CslibFrontier.GameTheory.Bayesian.Mediated
 public import CslibFrontier.Languages.Probabilistic.Transcript
+public import CslibFrontier.GameTheory.Market.TatonnementMap
 public import CslibFrontier.Probability.BitString.Chaining
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Completeness
