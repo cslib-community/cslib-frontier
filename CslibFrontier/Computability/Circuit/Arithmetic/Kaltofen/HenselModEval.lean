@@ -39,6 +39,10 @@ modulo $(t^M, B)$ using fast truncated bivariate multiplication and Barrett divi
 * `Cslib.Circuits.Arithmetic.coeff_eq_zero_of_mul_monic_eq_zero`: monic right-cancellation modulo
   $t^M$.
 * `Cslib.Circuits.Arithmetic.pow_add_mod_two_mul`: first-order binomial expansion modulo $t^{2r}$.
+* `Cslib.Circuits.Arithmetic.bivarModEq_of_mod_t_eq`: transports `BivarModEq` along moduli congruent
+  modulo $t^M$.
+* `Cslib.Circuits.Arithmetic.bivarMulMod_inSLP`: truncated bivariate multiplication followed by
+  Barrett reduction modulo $(t^M, B)$ in an arithmetic SLP.
 * `Cslib.Circuits.Arithmetic.evalCircuitMod_inSLP`: modular evaluation of `bivarHomLift α β f`
   modulo $(t^M, B)$ along a straight-line program of length $s$ in
   $O((s + m) \cdot M(D) \cdot M(M))$ arithmetic operations.
@@ -232,17 +236,30 @@ theorem coeff_eq_zero_of_mul_monic_eq_zero {A : Type*} [CommRing A] {M D : ℕ}
     ∀ j i, i < M → (X.coeff j).coeff i = 0 :=
   coeff_eq_zero_of_mul_monic_eq_zero_of_ge hB_deg hB_mon fun j _ i hi ↦ hXB j i hi
 
+/-- Congruence modulo `(t^M, B₁)` transports to `(t^M, B₂)` whenever `B₁ ≡ B₂ (mod t^M)`. -/
+theorem bivarModEq_of_mod_t_eq {A : Type*} [CommRing A] {M : ℕ}
+    {B₁ B₂ X Y : Polynomial (Polynomial A)}
+    (hB : ∀ j i, i < M → ((B₁ - B₂).coeff j).coeff i = 0)
+    (h : BivarModEq M B₁ X Y) : BivarModEq M B₂ X Y := by
+  obtain ⟨W, hW⟩ := h
+  refine ⟨W, fun j i hi ↦ ?_⟩
+  rw [show X - Y - W * B₂ = (X - Y - W * B₁) + W * (B₁ - B₂) by ring,
+    Polynomial.coeff_add, Polynomial.coeff_add, hW j i hi,
+    coeff_mul_t_eq_zero_of_right hB j i hi, add_zero]
+
 /-- First-order binomial expansion modulo `t^{2r}`: if `δ` vanishes modulo `t^r`, then for every
-`e ≥ 1`, `(g + δ)^e ≡ g^e + e * g^{e-1} * δ (mod t^{2r})`. -/
+`e : ℕ`, `(g + δ)^e ≡ g^e + e * g^{e-1} * δ (mod t^{2r})`. -/
 theorem pow_add_mod_two_mul {A : Type*} [CommRing A] {r : ℕ}
     (g δ : Polynomial (Polynomial A))
     (hδ : ∀ j i, i < r → (δ.coeff j).coeff i = 0) :
-    ∀ e ≥ 1, ∀ j i, i < 2 * r →
+    ∀ e : ℕ, ∀ j i, i < 2 * r →
       (((g + δ) ^ e -
         (g ^ e + (e : Polynomial (Polynomial A)) * g ^ (e - 1) * δ)).coeff j).coeff i = 0 := by
-  intro e he
+  intro e
   induction e with
-  | zero => omega
+  | zero =>
+    intro j i _
+    simp
   | succ k ih =>
     intro j i hi
     cases k with
@@ -252,7 +269,7 @@ theorem pow_add_mod_two_mul {A : Type*} [CommRing A] {r : ℕ}
         simp
       rw [h0, Polynomial.coeff_zero, Polynomial.coeff_zero]
     | succ k =>
-      have ih' := ih (by omega)
+      have ih' := ih
       simp only [Nat.add_sub_cancel] at ih'
       set E := (g + δ) ^ (k + 1) -
         (g ^ (k + 1) + ((k + 1 : ℕ) : Polynomial (Polynomial A)) * g ^ k * δ)
@@ -311,17 +328,13 @@ lemma coeff_eq_zero_of_truncBivar_eq {A : Type*} [Semiring A] {M D : ℕ}
   rw [← hP, coeff_truncBivar]
   simp [show ¬ j < D by omega]
 
-/-- If `P` vanishes at degrees `≥ D₁` and `Q` vanishes at degrees `≥ D₂`, then `P * Q` vanishes
-at degrees `≥ D₁ + D₂`. -/
-lemma coeff_mul_eq_zero_of_ge {A : Type*} [Semiring A] {D₁ D₂ : ℕ}
-    {P Q : Polynomial A} (hP : ∀ j ≥ D₁, P.coeff j = 0) (hQ : ∀ j ≥ D₂, Q.coeff j = 0)
-    {j : ℕ} (hj : D₁ + D₂ ≤ j) : (P * Q).coeff j = 0 := by
-  rw [Polynomial.coeff_mul]
-  refine Finset.sum_eq_zero fun pq hpq ↦ ?_
-  have hs := Finset.mem_antidiagonal.mp hpq
-  by_cases h1 : pq.1 < D₁
-  · rw [hQ pq.2 (by omega), mul_zero]
-  · rw [hP pq.1 (by omega), zero_mul]
+/-- If `P` vanishes at `Y`-degrees `≥ D`, then `P - truncBivar M D P` vanishes modulo `t^M`. -/
+lemma coeff_sub_truncBivar_eq_zero {A : Type*} [Ring A] {M D : ℕ}
+    {P : Polynomial (Polynomial A)} (hP : ∀ j ≥ D, P.coeff j = 0) :
+    ∀ j i, i < M → ((P - truncBivar M D P).coeff j).coeff i = 0 := fun j i hi ↦ by
+  by_cases hj : j < D
+  · simp [hj, hi]
+  · simp [hj, hP j (by omega)]
 
 /-- If `P` vanishes at degrees `≥ D₁` and `Q` vanishes at degrees `> D₂`, then `P * Q` vanishes
 at degrees `≥ D₁ + D₂`. -/
@@ -334,6 +347,49 @@ lemma coeff_mul_eq_zero_of_ge_gt {A : Type*} [Semiring A] {D₁ D₂ : ℕ}
   by_cases h1 : pq.1 < D₁
   · rw [hQ pq.2 (by omega), mul_zero]
   · rw [hP pq.1 (by omega), zero_mul]
+
+/-- Multiply two bivariate series `X`, `Y` of `Y`-degree `< D` and reduce modulo `(t^M, B)` in an
+arithmetic SLP via `bivarMul_inSLP` and `barrettDivRem_inSLP`. -/
+theorem bivarMulMod_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F]
+    {m M D : ℕ} {L : List (MvPolynomial (Fin m) F)} (hL : IsArithSLPFrom m id L)
+    {B W X Y : Polynomial (Polynomial (MvPolynomial (Fin m) F))}
+    (hB_deg : ∀ j > D, B.coeff j = 0)
+    (hB_in : BivarInSLP M (D + 1) L B) (hW_in : BivarInSLP M D L W)
+    (hW_inv : truncBivar M D (W * Polynomial.reflect D B) = truncBivar M D 1)
+    (hX_deg : ∀ j ≥ D, X.coeff j = 0) (hX_in : BivarInSLP M D L X)
+    (hY_deg : ∀ j ≥ D, Y.coeff j = 0) (hY_in : BivarInSLP M D L Y) :
+    ∃ (Rem : Polynomial (Polynomial (MvPolynomial (Fin m) F)))
+      (L' : List (MvPolynomial (Fin m) F)),
+      IsArithSLPFrom m id L' ∧ L <+: L' ∧
+      L'.length ≤ L.length +
+        (1 + polyMulComplexity F D * (1 + polyMulComplexity F M)) +
+        (4 + 2 * polyMulComplexity F (D + 1) * (1 + polyMulComplexity F M) + 2 * (M * (D + D))) ∧
+      BivarInSLP M D L' Rem ∧ truncBivar M D Rem = Rem ∧
+      BivarModEq M B Rem (X * Y) := by
+  obtain ⟨L₁, hL₁, hp₁, hl₁, hxy_mem⟩ := bivarMul_inSLP (D := D) hL hX_in hY_in
+  let xy := truncBivar M D X * truncBivar M D Y
+  have hxy_deg : ∀ j ≥ D + D, xy.coeff j = 0 := fun j hj ↦
+    coeff_mul_eq_zero_of_ge_gt
+      (fun k hk ↦ coeff_eq_zero_of_truncBivar_eq (truncBivar_idem M D _) hk)
+      (fun k hk ↦ coeff_eq_zero_of_truncBivar_eq (truncBivar_idem M D _) (by omega)) hj
+  obtain ⟨Q, Rem, L₂, hL₂, hp₂, hl₂, _, hRem_mem, hQ_tr, hRem_tr, hdiv⟩ :=
+    barrettDivRem_inSLP (D := D) (K := D) hL₁ hB_deg (hB_in.mono_list hp₁)
+      (hW_in.mono_list hp₁) (hxy_mem.mono_deg le_rfl (by omega)) hW_inv
+  rw [max_eq_left (by omega : D ≤ D + 1)] at hl₂
+  have h1 : BivarModEq M B xy Rem :=
+    bivarModEq_of_barrettDivRem hB_deg hQ_tr hRem_tr hxy_deg hdiv
+  have h2 : BivarModEq M B (X * Y) xy := bivarModEq_of_t_eq fun j i hi ↦ by
+    have hdiff : X * Y - xy =
+        (X - truncBivar M D X) * Y + truncBivar M D X * (Y - truncBivar M D Y) := by
+      dsimp only [xy]
+      ring
+    have hz : ((X * Y - xy).coeff j).coeff i = 0 := by
+      rw [hdiff, Polynomial.coeff_add, Polynomial.coeff_add,
+        coeff_mul_t_eq_zero_of_left (coeff_sub_truncBivar_eq_zero hX_deg) j i hi,
+        coeff_mul_t_eq_zero_of_right (coeff_sub_truncBivar_eq_zero hY_deg) j i hi, add_zero]
+    rwa [Polynomial.coeff_sub, Polynomial.coeff_sub, sub_eq_zero] at hz
+  exact ⟨Rem, L₂, hL₂, hp₁.trans hp₂, by omega, hRem_mem, hRem_tr,
+    bivarModEq_symm (bivarModEq_trans h2 h1)⟩
 
 private theorem extend_bivar_family {F : Type*} [CommRing F] {m M D stepCost : ℕ}
     {B : Polynomial (Polynomial (MvPolynomial (Fin m) F))}
@@ -380,6 +436,89 @@ private theorem extend_bivar_family {F : Type*} [CommRing F] {m M D stepCost : �
 
 /-! ### Modular evaluation of an arithmetic circuit in `(R[t]/(t^M))[Y] / (B)` -/
 
+/-- Precompute reduced bivariate images modulo `(t^M, B)` for all `m + 1` lifted variables
+`bivarHomLift α β (MvPolynomial.X k)` in an arithmetic SLP. -/
+theorem bivarHomLiftVars_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {m M D : ℕ}
+    {L : List (MvPolynomial (Fin m) F)} (hL : IsArithSLPFrom m id L)
+    (hD : 1 ≤ D) (α β : Fin m → F)
+    {B W : Polynomial (Polynomial (MvPolynomial (Fin m) F))}
+    (hB_deg : ∀ j > D, B.coeff j = 0)
+    (hB : BivarInSLP M (D + 1) L B) (hW : BivarInSLP M D L W)
+    (hW_inv : truncBivar M D (W * Polynomial.reflect D B) = truncBivar M D 1) :
+    ∃ (Vvar : Fin (m + 1) → Polynomial (Polynomial (MvPolynomial (Fin m) F)))
+      (L' : List (MvPolynomial (Fin m) F)),
+      IsArithSLPFrom m id L' ∧ L <+: L' ∧ (0 : MvPolynomial (Fin m) F) ∈ L' ∧
+      L'.length ≤ L.length +
+        (m + 2) *
+          (6 + 4 * polyMulComplexity F (D + 1) * (1 + polyMulComplexity F M) +
+            8 * (M * (D + 1))) ∧
+      ∀ k : Fin (m + 1),
+        BivarInSLP M D L' (Vvar k) ∧ truncBivar M D (Vvar k) = Vvar k ∧
+        BivarModEq M B (bivarHomLift α β (MvPolynomial.X k)) (Vvar k) := by
+  classical
+  let R := MvPolynomial (Fin m) F
+  let RT := Polynomial R
+  let stepCost := 6 + 4 * polyMulComplexity F (D + 1) * (1 + polyMulComplexity F M) +
+    8 * (M * (D + 1))
+  have hMD_cost : 1 + 2 * (M * D) + 1 + M * D ≤ stepCost := by
+    have : M * D ≤ M * (D + 1) := Nat.mul_le_mul_left M (by omega)
+    dsimp only [stepCost]
+    omega
+  obtain ⟨L₀, hL₀, hp₀, hl₀, h0⟩ := hL.extend_const (0 : F)
+  have h0' : (0 : R) ∈ L₀ := by simpa using h0
+  obtain ⟨L₁, hL₁, hp₁, hl₁, h1⟩ := hL₀.extend_const (1 : F)
+  have h1' : (1 : R) ∈ L₁ := by simpa using h1
+  have hY_mem : BivarInSLP M (D + D) L₁ (Polynomial.X : Polynomial RT) := fun j _ i _ ↦ by
+    by_cases hj1 : 1 = j <;> by_cases hi0 : i = 0 <;>
+      simp [hj1, hi0, Polynomial.coeff_X, Polynomial.coeff_one, hp₁.subset h0', h1']
+  obtain ⟨QY, Ymod, L₂, hL₂, hp₂, hl₂, _, hYmod_mem, hQY_tr, hYmod_tr, hY_div⟩ :=
+    barrettDivRem_inSLP (D := D) (K := D) hL₁ hB_deg
+      (hB.mono_list (hp₀.trans hp₁)) (hW.mono_list (hp₀.trans hp₁)) hY_mem hW_inv
+  have hY_mod : BivarModEq M B (Polynomial.X : Polynomial RT) Ymod :=
+    bivarModEq_of_barrettDivRem hB_deg hQY_tr hYmod_tr
+      (fun j hj ↦ by simp [Polynomial.coeff_X, show 1 ≠ j by omega]) hY_div
+  let varTarget : ℕ → Polynomial RT := fun r ↦
+    if hr : r < m then bivarHomLift α β (MvPolynomial.X (⟨r, hr⟩ : Fin m).succ) else 0
+  obtain ⟨L₃, Vsucc, hL₃, hp₃, hl₃, hVsucc⟩ := extend_bivar_family (M := M) (D := D)
+      (stepCost := stepCost) (B := B) hL₂ varTarget m fun r hr La _ hLa hpa _ ↦ by
+    let iFin : Fin m := ⟨r, hr⟩
+    obtain ⟨Lb, hLb, hpb, hlb, hSc⟩ :=
+      bivarScale_inSLP (D := D) hLa (α iFin) (hYmod_mem.mono_list hpa)
+    let linT : Polynomial RT :=
+      Polynomial.C (Polynomial.C (MvPolynomial.C (β iFin)) +
+        Polynomial.monomial 1 (MvPolynomial.X iFin))
+    obtain ⟨Lc, hLc, hpc, hlc, hβ⟩ := hLb.extend_const (β iFin)
+    have h0_Lc : (0 : R) ∈ Lc := hpc.subset (hpb.subset (hpa.subset (hp₂.subset (hp₁.subset h0'))))
+    have hX_Lc : MvPolynomial.X iFin ∈ Lc := by simpa using mem_of_isArithSLPFrom_input hLc iFin
+    have hlinT_mem : BivarInSLP M D Lc linT := fun j _ i _ ↦ by
+      by_cases hj0 : j = 0 <;> rcases i with _ | _ | i <;>
+        simp [linT, Polynomial.coeff_C, hj0, hβ, h0_Lc, hX_Lc]
+    obtain ⟨Ld, hLd, hpd, hld, hSum⟩ :=
+      bivarAdd_inSLP (D := D) hLc hlinT_mem (hSc.mono_list hpc)
+    let vNew : Polynomial RT :=
+      truncBivar M D (linT + Polynomial.C (Polynomial.C (MvPolynomial.C (α iFin))) * Ymod)
+    refine ⟨Ld, vNew, hLd, hpb.trans (hpc.trans hpd), by omega,
+      hSum.of_truncBivar_eq (truncBivar_idem M D _).symm, truncBivar_idem M D _, ?_⟩
+    simp only [varTarget, hr, ↓reduceDIte, bivarHomLift_X_succ]
+    refine bivarModEq_trans
+      (bivarModEq_add (bivarModEq_refl M B _) (bivarModEq_mul (bivarModEq_refl M B _) hY_mod))
+      (bivarModEq_of_t_eq fun j i hi ↦ ?_)
+    by_cases hj : j < D
+    · simp [vNew, linT, iFin, hj, hi, map_add]
+    · simp [vNew, linT, hj, coeff_eq_zero_of_truncBivar_eq hYmod_tr (Nat.le_of_not_lt hj),
+        Polynomial.coeff_C, show j ≠ 0 by omega]
+  have hL₂_le : L₂.length ≤ L.length + 2 * stepCost := by
+    rw [max_eq_left (by omega : D ≤ D + 1)] at hl₂
+    dsimp only [stepCost]
+    nlinarith
+  refine ⟨Fin.cases Ymod Vsucc, L₃, hL₃, hp₀.trans (hp₁.trans (hp₂.trans hp₃)),
+    hp₃.subset (hp₂.subset (hp₁.subset h0')), ?_,
+    Fin.cases ⟨hYmod_mem.mono_list hp₃, hYmod_tr, by simpa using hY_mod⟩ fun j ↦ by
+      simpa only [Fin.cases_succ, varTarget, j.isLt, ↓reduceDIte] using hVsucc j⟩
+  have hmul : (m + 2) * stepCost = 2 * stepCost + m * stepCost := by ring
+  dsimp only [stepCost] at hl₃ hL₂_le hmul ⊢
+  omega
+
 /-- Evaluate `bivarHomLift α β f` modulo `(t^M, B)` along a `ComputedWithin f s` straight-line
 program, where `B` has `Y`-degree `≤ D` (`1 ≤ D`) with precomputed reciprocal `W` of
 `Polynomial.reflect D B` modulo `(t^M, Y^D)`. -/
@@ -406,72 +545,8 @@ theorem evalCircuitMod_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] 
   let RT := Polynomial R
   let stepCost := 6 + 4 * polyMulComplexity F (D + 1) * (1 + polyMulComplexity F M) +
     8 * (M * (D + 1))
-  -- Step 1: Reduce `Y = Polynomial.X` modulo `(t^M, B)` once via Barrett division (`K = D`).
-  obtain ⟨L₀, hL₀, hp₀, hl₀, h0⟩ := hL.extend_const (0 : F)
-  have h0' : (0 : R) ∈ L₀ := by simpa using h0
-  obtain ⟨L₁, hL₁, hp₁, hl₁, h1⟩ := hL₀.extend_const (1 : F)
-  have hY_mem : BivarInSLP M (D + D) L₁ (Polynomial.X : Polynomial RT) := fun j _ i _ ↦ by
-    by_cases hj1 : j = 1
-    · subst hj1
-      by_cases hi0 : i = 0
-      · subst hi0
-        simpa using h1
-      · simp [Polynomial.coeff_one, hi0, hp₁.subset h0']
-    · simp [Polynomial.coeff_X_of_ne_one hj1, hp₁.subset h0']
-  have hY_deg : ∀ j ≥ D + D, (Polynomial.X : Polynomial RT).coeff j = 0 := fun j hj ↦ by
-    rw [Polynomial.coeff_X]
-    simp [show 1 ≠ j by omega]
-  obtain ⟨QY, Ymod, L₂, hL₂, hp₂, hl₂, _, hYmod_mem, hQY_tr, hYmod_tr, hY_div⟩ :=
-    barrettDivRem_inSLP (D := D) (K := D) hL₁ hB_deg
-      (hB.mono_list (hp₀.trans hp₁)) (hW.mono_list (hp₀.trans hp₁)) hY_mem hW_inv
-  have hY_mod : BivarModEq M B (Polynomial.X : Polynomial RT) Ymod :=
-    bivarModEq_of_barrettDivRem hB_deg hQY_tr hYmod_tr hY_deg hY_div
-  -- Step 2: Build reduced affine images of all `m + 1` variables (`X 0` and `X k.succ`).
-  let varTarget : ℕ → Polynomial RT := fun r ↦
-    if hr : r < m then bivarHomLift α β (MvPolynomial.X (⟨r, hr⟩ : Fin m).succ) else 0
-  obtain ⟨L₃, Vsucc, hL₃, hp₃, hl₃, hVsucc⟩ := extend_bivar_family (M := M) (D := D)
-      (stepCost := stepCost) (B := B) hL₂ varTarget m fun r hr La _ hLa hpa _ ↦ by
-    let iFin : Fin m := ⟨r, hr⟩
-    obtain ⟨Lb, hLb, hpb, hlb, hSc⟩ :=
-      bivarScale_inSLP (D := D) hLa (α iFin) (hYmod_mem.mono_list hpa)
-    let linT : Polynomial RT :=
-      Polynomial.C (Polynomial.C (MvPolynomial.C (β iFin)) +
-        Polynomial.monomial 1 (MvPolynomial.X iFin))
-    obtain ⟨Lc, hLc, hpc, hlc, hβ⟩ := hLb.extend_const (β iFin)
-    have h0_Lc : (0 : R) ∈ Lc := hpc.subset (hpb.subset (hpa.subset (hp₂.subset (hp₁.subset h0'))))
-    have hlinT_mem : BivarInSLP M D Lc linT := fun j _ i _ ↦ by
-      rcases eq_or_ne j 0 with rfl | hj0
-      · rcases eq_or_ne i 0 with rfl | hi0
-        · simpa [linT] using hβ
-        · rcases eq_or_ne i 1 with rfl | hi1
-          · simpa [linT] using mem_of_isArithSLPFrom_input hLc iFin
-          · simp [linT, Polynomial.coeff_C, hi0, hi1.symm, h0_Lc]
-      · simp [linT, Polynomial.coeff_C, hj0, h0_Lc]
-    obtain ⟨Ld, hLd, hpd, hld, hSum⟩ :=
-      bivarAdd_inSLP (D := D) hLc hlinT_mem (hSc.mono_list hpc)
-    let vNew : Polynomial RT :=
-      truncBivar M D (linT + Polynomial.C (Polynomial.C (MvPolynomial.C (α iFin))) * Ymod)
-    have hstep_len : 1 + 2 * (M * D) + 1 + M * D ≤ stepCost := by
-      have : M * D ≤ M * (D + 1) := Nat.mul_le_mul_left M (by omega)
-      dsimp only [stepCost]
-      omega
-    refine ⟨Ld, vNew, hLd, hpb.trans (hpc.trans hpd), by omega,
-      hSum.of_truncBivar_eq (truncBivar_idem M D _).symm, truncBivar_idem M D _, ?_⟩
-    simp only [varTarget, hr, ↓reduceDIte, bivarHomLift_X_succ]
-    refine bivarModEq_trans
-      (bivarModEq_add (bivarModEq_refl M B _) (bivarModEq_mul (bivarModEq_refl M B _) hY_mod))
-      (bivarModEq_of_t_eq fun j i hi ↦ ?_)
-    by_cases hj : j < D
-    · simp [vNew, linT, iFin, hj, hi, map_add]
-    · simp [vNew, linT, hj, coeff_eq_zero_of_truncBivar_eq hYmod_tr (Nat.le_of_not_lt hj),
-        Polynomial.coeff_C, show j ≠ 0 by omega]
-  let Vvar : Fin (m + 1) → Polynomial RT := Fin.cases Ymod Vsucc
-  have hVvar : ∀ k : Fin (m + 1),
-      BivarInSLP M D L₃ (Vvar k) ∧ truncBivar M D (Vvar k) = Vvar k ∧
-      BivarModEq M B (bivarHomLift α β (MvPolynomial.X k)) (Vvar k) :=
-    Fin.cases ⟨hYmod_mem.mono_list hp₃, hYmod_tr, by simpa [Vvar] using hY_mod⟩ fun j ↦ by
-      simpa only [Vvar, Fin.cases_succ, varTarget, j.isLt, ↓reduceDIte] using hVsucc j
-  -- Step 3: Follow `hf.exists_steps` along `s` arithmetic steps modulo `(t^M, B)`.
+  obtain ⟨Vvar, L₃, hL₃, hp₃, h0_L₃, hl₃, hVvar⟩ :=
+    bivarHomLiftVars_inSLP hL hD α β hB_deg hB hW hW_inv
   obtain ⟨l, hl_steps, k₀, hk₀, hlk₀⟩ := hf.exists_steps
   obtain ⟨L₄, P, hL₄, hp₄, hl₄, hP⟩ := extend_bivar_family (M := M) (D := D)
       (stepCost := stepCost) (B := B) hL₃ (fun t ↦ bivarHomLift α β (l t)) s
@@ -481,71 +556,52 @@ theorem evalCircuitMod_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] 
         (hVvar idx).1.mono_list hpa, (hVvar idx).2.1, hidx ▸ (hVvar idx).2.2⟩
     · obtain ⟨Lb, hLb, hpb, hlb, ha_mem⟩ := hLa.extend_const a
       let cPoly : Polynomial RT := Polynomial.C (Polynomial.C (MvPolynomial.C a))
-      have h0_Lb : (0 : R) ∈ Lb :=
-        hpb.subset (hpa.subset (hp₃.subset (hp₂.subset (hp₁.subset h0'))))
+      have h0_Lb : (0 : R) ∈ Lb := hpb.subset (hpa.subset h0_L₃)
       have hc_tr : truncBivar M D cPoly = cPoly := by
         ext j' i'
-        rcases eq_or_ne j' 0 with rfl | hj0
-        · rcases eq_or_ne i' 0 with rfl | hi0
-          · simp [cPoly, show 0 < D by omega, show 0 < M by omega]
-          · by_cases hi' : i' < M <;>
-              simp [cPoly, show 0 < D by omega, hi', Polynomial.coeff_C, hi0]
-        · by_cases hj' : j' < D <;> by_cases hi' : i' < M <;>
-            simp [cPoly, hj', hi', Polynomial.coeff_C, hj0]
+        rw [coeff_truncBivar]
+        split_ifs with hj'
+        · rw [coeff_truncPoly]
+          split_ifs with hi'
+          · rfl
+          · by_cases hj0 : j' = 0 <;> simp [cPoly, Polynomial.coeff_C, hj0, show i' ≠ 0 by omega]
+        · simp [cPoly, Polynomial.coeff_C, show j' ≠ 0 by omega]
       have hc_mem : BivarInSLP M D Lb cPoly := fun j' _ i' _ ↦ by
-        rcases eq_or_ne j' 0 with rfl | hj0
-        · rcases eq_or_ne i' 0 with rfl | hi0
-          · simpa [cPoly] using ha_mem
-          · simp [cPoly, Polynomial.coeff_C, hi0, h0_Lb]
-        · simp [cPoly, Polynomial.coeff_C, hj0, h0_Lb]
-      refine ⟨Lb, cPoly, hLb, hpb, by dsimp only [stepCost]; omega, hc_mem, hc_tr, ?_⟩
+        by_cases hj0 : j' = 0 <;> by_cases hi0 : i' = 0 <;>
+          simp [cPoly, Polynomial.coeff_C, hj0, hi0, ha_mem, h0_Lb]
+      refine ⟨Lb, cPoly, hLb, hpb, by
+        dsimp only [stepCost]
+        omega, hc_mem, hc_tr, ?_⟩
       rw [ha, ← MvPolynomial.algebraMap_eq, AlgHom.commutes]
       exact bivarModEq_refl M B _
     · obtain ⟨Lb, hLb, hpb, hlb, hsum⟩ :=
         bivarAdd_inSLP (D := D) hLa (hPa ⟨i, hi⟩).1 (hPa ⟨j, hj⟩).1
       have hp_eq : truncBivar M D (Pa ⟨i, hi⟩ + Pa ⟨j, hj⟩) = Pa ⟨i, hi⟩ + Pa ⟨j, hj⟩ := by
         rw [truncBivar_add, (hPa ⟨i, hi⟩).2.1, (hPa ⟨j, hj⟩).2.1]
-      have hcost : M * D ≤ stepCost := by
+      have hMD : M * D ≤ stepCost := by
         have := Nat.mul_le_mul_left M (show D ≤ D + 1 by omega)
         dsimp only [stepCost]
         omega
       refine ⟨Lb, _, hLb, hpb, by omega, hp_eq ▸ hsum, truncBivar_idem M D _, ?_⟩
       rw [hij, map_add, hp_eq]
       exact bivarModEq_add (hPa ⟨i, hi⟩).2.2 (hPa ⟨j, hj⟩).2.2
-    · obtain ⟨Lb, hLb, hpb, hlb, hprod_mem⟩ :=
-        bivarMul_inSLP (D := D) hLa (hPa ⟨i, hi⟩).1 (hPa ⟨j, hj⟩).1
-      let prod := truncBivar M D (Pa ⟨i, hi⟩) * truncBivar M D (Pa ⟨j, hj⟩)
-      have hprod_deg : ∀ j' ≥ D + D, prod.coeff j' = 0 := fun j' hj' ↦
-        coeff_mul_eq_zero_of_ge
-          (fun k hk ↦ coeff_eq_zero_of_truncBivar_eq (truncBivar_idem M D _) hk)
-          (fun k hk ↦ coeff_eq_zero_of_truncBivar_eq (truncBivar_idem M D _) hk) hj'
-      have hpB : L <+: Lb := hp₀.trans (hp₁.trans (hp₂.trans (hp₃.trans (hpa.trans hpb))))
-      obtain ⟨Qmul, RemMul, Lc, hLc, hpc, hlc, _, hRem_mem, hQmul_tr, hRem_tr, hdiv⟩ :=
-        barrettDivRem_inSLP (D := D) (K := D) hLb hB_deg
-          (hB.mono_list hpB) (hW.mono_list hpB) (hprod_mem.mono_deg le_rfl (by omega)) hW_inv
-      rw [max_eq_left (by omega : D ≤ D + 1)] at hlc
-      have hcost : 1 + polyMulComplexity F D * (1 + polyMulComplexity F M) +
-          (4 + 2 * polyMulComplexity F (D + 1) * (1 + polyMulComplexity F M) +
-            2 * (M * (D + D))) ≤ stepCost := by
-        have hMD_le := polyMulComplexity_le_add_one F (show D ≤ D + 1 by omega)
-        have h1D := two_mul_add_one_le_polyMulComplexity F (D + 1)
-        dsimp only [stepCost]
-        nlinarith
-      refine ⟨Lc, RemMul, hLc, hpb.trans hpc, by omega, hRem_mem, hRem_tr, ?_⟩
+    · obtain ⟨RemMul, Lc, hLc, hpc, hlc, hRem_mem, hRem_tr, hRem_mod⟩ :=
+        bivarMulMod_inSLP hLa hB_deg (hB.mono_list (hp₃.trans hpa))
+          (hW.mono_list (hp₃.trans hpa)) hW_inv
+          (fun k hk ↦ coeff_eq_zero_of_truncBivar_eq (hPa ⟨i, hi⟩).2.1 hk) (hPa ⟨i, hi⟩).1
+          (fun k hk ↦ coeff_eq_zero_of_truncBivar_eq (hPa ⟨j, hj⟩).2.1 hk) (hPa ⟨j, hj⟩).1
+      have hMD_le := polyMulComplexity_le_add_one F (show D ≤ D + 1 by omega)
+      have h1D := two_mul_add_one_le_polyMulComplexity F (D + 1)
+      refine ⟨Lc, RemMul, hLc, hpc, by
+        dsimp only [stepCost] at *
+        nlinarith, hRem_mem, hRem_tr, ?_⟩
       rw [hij, map_mul]
-      have hprod_eq : prod = Pa ⟨i, hi⟩ * Pa ⟨j, hj⟩ := by
-        simp [prod, (hPa ⟨i, hi⟩).2.1, (hPa ⟨j, hj⟩).2.1]
       exact bivarModEq_trans (bivarModEq_mul (hPa ⟨i, hi⟩).2.2 (hPa ⟨j, hj⟩).2.2)
-        (hprod_eq ▸ bivarModEq_of_barrettDivRem hB_deg hQmul_tr hRem_tr hprod_deg hdiv)
-  have hL₂_le : L₂.length ≤ L.length + stepCost := by
-    rw [max_eq_left (by omega : D ≤ D + 1)] at hl₂
-    dsimp only [stepCost]
-    nlinarith
-  refine ⟨P ⟨k₀, hk₀⟩, L₄, hL₄, hp₀.trans (hp₁.trans (hp₂.trans (hp₃.trans hp₄))), ?_,
+        (bivarModEq_symm hRem_mod)
+  refine ⟨P ⟨k₀, hk₀⟩, L₄, hL₄, hp₃.trans hp₄, ?_,
     (hP ⟨k₀, hk₀⟩).1, (hP ⟨k₀, hk₀⟩).2.1, hlk₀ ▸ (hP ⟨k₀, hk₀⟩).2.2⟩
-  have hmul : (s + m + 2) * stepCost =
-      stepCost + m * stepCost + s * stepCost + stepCost := by ring
-  dsimp only [stepCost] at hl₃ hl₄ hL₂_le hmul ⊢
+  have hmul : (s + m + 2) * stepCost = (m + 2) * stepCost + s * stepCost := by ring
+  dsimp only [stepCost] at hl₃ hl₄ hmul ⊢
   omega
 
 end Cslib.Circuits.Arithmetic
