@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Probability.PMF.MonotoneCoupling
 import Mathlib.Tactic.NormNum

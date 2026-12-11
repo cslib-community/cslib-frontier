@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomnessBinary
 import Mathlib.Data.ZMod.Basic
