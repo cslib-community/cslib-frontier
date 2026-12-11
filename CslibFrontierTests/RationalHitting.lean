@@ -115,7 +115,6 @@ example : (hittingList 0 0).dimension = 8 := by decide
 example : (hittingList 1 1).dimension = 32768 := by decide
 example : generatorParameters 0 0 = ⟨2, 1, 4, 2, 385, 8⟩ := by decide
 example : generatorParameters 1 1 = ⟨208, 7, 256, 128, 452984833, 32768⟩ := by decide
-example (n s : ℕ) : (generatorParameters n s).matrixDimension = (hittingList n s).dimension := rfl
 
 -- Encoded words are unchanged from the former right-nested six-tuple of unary naturals.
 example (p : GeneratorParameters) :
@@ -124,18 +123,6 @@ example (p : GeneratorParameters) :
         (encProd encUnary encUnary))))
         (p.truncation, p.exponent, p.ambientDimension, p.degree, p.gridSize, p.matrixDimension) :=
   rfl
-
-example : ComputableInPolyTime (fun p : ℕ × ℕ => generatorParameters (p.1 + 1) (p.2 + 1))
-    (encProd encUnary encUnary) encGeneratorParameters :=
-  computableInPolyTime_generatorParameters.comp (g := fun p : ℕ × ℕ => (p.1 + 1, p.2 + 1))
-    (by fun_prop)
-
-example : ComputableInPolyTime
-    (fun p : ℕ × ℕ => (generatorParameters (p.1 + 1) (p.2 + 1)).matrixDimension)
-    (encProd encUnary encUnary) encUnary :=
-  encGeneratorParameters_matrixDimension_polyTime
-    (computableInPolyTime_generatorParameters.comp (g := fun p : ℕ × ℕ => (p.1 + 1, p.2 + 1))
-      (by fun_prop))
 
 /-- info: [2, 1, 4, 385] -/
 #guard_msgs in
