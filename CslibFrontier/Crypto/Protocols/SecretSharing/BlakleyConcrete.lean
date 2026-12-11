@@ -10,27 +10,19 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Blakley
-public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 
 /-!
-# Concrete Bounds, Key Costs, and Separations for Blakley Secret Sharing
+# Concrete Bounds and Separations for Blakley Secret Sharing
 
 Provides resource-indexed (`Game.SuccWithin`, `Game.IndistinguishableWithin`) correctness,
-key-sampling cost budgets, uniform-view privacy, and sharp threshold/rank separations over
+uniform-view privacy, uniform-secret guessing security, and sharp threshold/rank separations over
 `CslibFrontier.Crypto.Protocols.SecretSharing.Blakley`, reusing `accessSchemeViewGame`,
 `accessSchemeView_indistinguishableWithin`, `accessSchemeReconstructDistinguisher`, and
 `advantage_accessSchemeViewGame_authorized` from
 `CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Concrete` (`#4088`, `#5684`).
 
-* **Key-sampling cost and support laws (`blakleyKeySampler`, `blakleyFinKeySampler`,
-  `isCostBounded_replicateFin`, `isCostBounded_blakleyKeySampler`,
-  `isQueryBounded_blakleyKeySampler`, `isCostBounded_blakleyFinKeySampler`,
-  `eval_blakleyKeySampler`, `eval_blakleyFinKeySampler`, `eval_blakleyKeySampler_apply`):**
-  explicit `ProbComp` vector samplers requiring `t` coordinate draws (`IsQueryBounded ... t`),
-  exact support size `(Fintype.card F) ^ t`, and exact uniform law
-  `PMF.uniformOfFintype (Fin t → F)`.
 * **Concrete `0`-error reconstruction (`blakleyReconstructErrorGame`,
   `succWithin_blakleyReconstruct`, `blakleySolveOn`, `blakleySolveOn_eq_of_isUnit`,
   `blakleySolveOn_eq_of_linearIndependent`, `blakleySolveOnErrorGame`,
@@ -39,18 +31,17 @@ key-sampling cost budgets, uniform-view privacy, and sharp threshold/rank separa
   vectors are linearly independent (`IsUnit det`), contrasted with `= 1` failure via
   `blakleyConstOneSecretAdv` when `det = 0`
   (`succProbability_blakleySolveOnErrorGame_of_det_eq_zero`).
-* **Concrete threshold privacy (`blakleyUniformView_indistinguishableWithin`,
-  `blakleyAccessScheme_indistinguishableWithin`, `blakleyMSPView_indistinguishableWithin`,
-  `blakleyUniformGuessGame`, `succWithin_blakleyUniformGuess`):** `0`-advantage concrete view
-  indistinguishability for any `T.card ≤ t` over arbitrary `{Resource : Type*} {Within}` (delegating
-  to `accessSchemeView_indistinguishableWithin`), together with exact `|F|⁻¹` uniform-secret
-  guessing security via `Game.succProbability_uniform_bind_le_of_closeTo`.
-* **Computable separations (`blakleyLinearCombine`, `blakleyLinearCombine_share_eq`,
-  `blakleyLinearDistinguisher`, `blakleySingleTailZeroWeights`,
-  `sum_blakleySingleTailZeroWeights_eq`, `blakleyLinearPredictAdversary`,
-  `blakleyShareViewGame`, `advantage_blakleyUniformView_authorized`,
-  `advantage_blakleyShareView_of_span_e0`, `succProbability_blakleyLinearPredict`,
-  `blakleyLeakVsUniformGame`, `indistinguishableWithin_blakleyLeakVsUniform_of_valid`,
+* **Concrete threshold privacy (`blakleyAccessScheme_indistinguishableWithin`,
+  `blakleyMSPView_indistinguishableWithin`, `blakleyUniformGuessGame`,
+  `succWithin_blakleyUniformGuess`):** `0`-advantage concrete view indistinguishability for any
+  `T.card ≤ t` over arbitrary `{Resource : Type*} {Within}` (delegating to
+  `accessSchemeView_indistinguishableWithin`), together with exact `|F|⁻¹` uniform-secret guessing
+  security via `Game.succProbability_uniform_bind_le_of_closeTo`.
+* **Computable separations (`dotProduct_blakley_share_eq`, `blakleyLinearDistinguisher`,
+  `blakleyLinearPredictAdversary`, `blakleyShareViewGame`,
+  `advantage_blakleyUniformView_authorized`, `advantage_blakleyShareView_of_span_e0`,
+  `succProbability_blakleyLinearPredict`, `blakleyLeakVsUniformGame`,
+  `indistinguishableWithin_blakleyLeakVsUniform_of_valid`,
   `advantage_blakleyLeakVsUniform_of_span_e0`):** `= 1` authorized breaks (including the `t = 0`
   singleton regime), `= 1` deterministic leakage when `e₀` lies in a coalition's normal span
   (violating `tail_linearIndependent`), and exact `1 - |F|⁻¹` fixed-vs-uniform leakage separating
@@ -65,81 +56,6 @@ namespace Cslib.Crypto.Protocols.SecretSharing
 
 open Cslib Cslib.Probability Cslib.Probability.PMF
 open scoped Matrix ENNReal NNReal
-
-section KeySamplerAndBounds
-
-universe u v
-
-/-- Generic `OracleComp.IsCostBounded` bound for `OracleComp.replicateFin t program`: if `program`
-has cost at most `k`, then `t` independent repetitions have cost at most `t * k`. -/
-theorem isCostBounded_replicateFin {ι : Type u} {spec : OracleSpec.{u, v} ι} {α : Type v}
-    (cost : ι → ℕ) (program : OracleComp spec α) (k t : ℕ)
-    (h : OracleComp.IsCostBounded cost program k) :
-    OracleComp.IsCostBounded cost (OracleComp.replicateFin t program) (t * k) := by
-  induction t with
-  | zero =>
-    rw [Nat.zero_mul, OracleComp.replicateFin_zero]
-    exact OracleComp.IsCostBounded.pure Fin.elim0 0
-  | succ t ih =>
-    rw [OracleComp.replicateFin_succ t program, (by ring : (t + 1) * k = k + t * k)]
-    refine h.bind fun _ => ?_
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ih
-
-/-- Generic `ProbComp` sampler drawing `t` independent uniform coordinates in `F`. -/
-@[expose] noncomputable def blakleyKeySampler (F : Type) [Fintype F] [Nonempty F] (t : ℕ) :
-    ProbComp (Fin t → F) :=
-  OracleComp.replicateFin t (ProbComp.uniform F)
-
-/-- Computable `ProbComp` sampler drawing `t` independent indices in `Fin (m + 1)`. -/
-@[expose] def blakleyFinKeySampler (m t : ℕ) : ProbComp (Fin t → Fin (m + 1)) :=
-  OracleComp.replicateFin t (ProbComp.unifFin m)
-
-/-- Drawing `t` uniform elements of `F` costs `t * cost (Fintype.card F - 1)`. -/
-theorem isCostBounded_blakleyKeySampler (F : Type) [Fintype F] [Nonempty F]
-    (cost : ℕ → ℕ) (t : ℕ) :
-    OracleComp.IsCostBounded cost (blakleyKeySampler F t) (t * cost (Fintype.card F - 1)) := by
-  refine isCostBounded_replicateFin cost (ProbComp.uniform F) (cost (Fintype.card F - 1)) t ?_
-  rw [ProbComp.uniform, PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff]
-  exact OracleComp.IsCostBounded.query (Fintype.card F - 1)
-
-/-- Drawing `t` uniform elements of `F` makes at most `t` primitive uniform queries. -/
-theorem isQueryBounded_blakleyKeySampler (F : Type) [Fintype F] [Nonempty F] (t : ℕ) :
-    (blakleyKeySampler F t).IsQueryBounded t := by
-  simpa [OracleComp.IsQueryBounded] using isCostBounded_blakleyKeySampler F (fun _ => 1) t
-
-/-- Drawing `t` uniform coordinates in `Fin (m + 1)` via `blakleyFinKeySampler` has cost at most
-`t * cost m` (and query count `t`). -/
-theorem isCostBounded_blakleyFinKeySampler (m : ℕ) (cost : ℕ → ℕ) (t : ℕ) :
-    OracleComp.IsCostBounded cost (blakleyFinKeySampler m t) (t * cost m) :=
-  isCostBounded_replicateFin cost (ProbComp.unifFin m) (cost m) t
-    (OracleComp.IsCostBounded.query m)
-
-/-- Evaluating `blakleyKeySampler F t` yields the uniform distribution on `Fin t → F`. -/
-theorem eval_blakleyKeySampler (F : Type) [Fintype F] [Nonempty F] (t : ℕ) :
-    ProbComp.eval (blakleyKeySampler F t) = PMF.uniformOfFintype (Fin t → F) := by
-  simpa [blakleyKeySampler, OracleComp.replicateFin_eq_pi] using
-    (ProbComp.eval_pi_uniform (m := t) (α := fun _ => F))
-
-/-- Evaluating `blakleyFinKeySampler m t` yields the uniform distribution on `Fin t → Fin (m + 1)`.
--/
-theorem eval_blakleyFinKeySampler (m t : ℕ) :
-    ProbComp.eval (blakleyFinKeySampler m t) = PMF.uniformOfFintype (Fin t → Fin (m + 1)) := by
-  rw [blakleyFinKeySampler, OracleComp.replicateFin_eq_pi]
-  calc
-    ProbComp.eval (OracleComp.pi fun _ : Fin t => ProbComp.unifFin m)
-      = ProbComp.eval (OracleComp.pi fun _ : Fin t => ProbComp.uniform (Fin (m + 1))) :=
-        (ProbComp.eval_pi_congr (fun i => by simp [ProbComp.eval_unifFin])).symm
-    _ = PMF.uniformOfFintype (Fin t → Fin (m + 1)) :=
-        ProbComp.eval_pi_uniform (m := t) (α := fun _ => Fin (m + 1))
-
-/-- Exact point mass `(|F| ^ t)⁻¹` of every randomness vector under `blakleyKeySampler F t`. -/
-theorem eval_blakleyKeySampler_apply (F : Type) [Fintype F] [Nonempty F] (t : ℕ)
-    (r : Fin t → F) :
-    ProbComp.eval (blakleyKeySampler F t) r = ((Fintype.card F : ℝ≥0∞) ^ t)⁻¹ := by
-  rw [eval_blakleyKeySampler, PMF.uniformOfFintype_apply, Fintype.card_pi_const]
-  simp
-
-end KeySamplerAndBounds
 
 section ConcreteReconstruction
 
@@ -252,32 +168,6 @@ theorem succProbability_blakleySolveOnErrorGame_of_det_eq_zero
 end ConcreteReconstruction
 
 section ConcreteViewPrivacy
-
-/-- **Concrete `0`-advantage view privacy for uniform Blakley secret sharing.** Any coalition
-`T κ` with `(T κ).card ≤ t κ` achieves zero concrete `Game.IndistinguishableWithin` advantage in
-`accessSchemeViewGame` over `blakleyUniformAccessScheme`, uniformly across `{Resource} {Within}`.
--/
-theorem blakleyUniformView_indistinguishableWithin {Resource : Type*}
-    {F : ℕ → Type*} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] {t n : ℕ → ℕ}
-    (params : ∀ κ, BlakleyParams (F κ) (t κ) (n κ))
-    (T : ∀ κ, Finset (Fin (n κ))) (hT : ∀ κ, (T κ).card ≤ t κ)
-    (s₀ s₁ : ∀ κ, F κ)
-    (Within : ℕ → Resource → (∀ κ, ((i : T κ) → F κ) → Game) → Prop) :
-    Game.IndistinguishableWithin
-      (accessSchemeViewGame (fun κ => blakleyUniformAccessScheme (params κ))
-        (fun κ => PMF.uniformOfFintype (Fin (t κ) → F κ)) T s₀ s₁ false)
-      (accessSchemeViewGame (fun κ => blakleyUniformAccessScheme (params κ))
-        (fun κ => PMF.uniformOfFintype (Fin (t κ) → F κ)) T s₀ s₁ true)
-      Within (fun _ _ => 0) :=
-  accessSchemeView_indistinguishableWithin
-    (fun κ => blakleyUniformAccessScheme (params κ))
-    (fun κ => PMF.uniformOfFintype (Fin (t κ) → F κ)) T
-    (fun _ => Set.mem_singleton _)
-    (fun κ => by
-      simp only [blakleyUniformAccessScheme, blakleyAccessScheme, AccessScheme.monoSources_access,
-        AccessStructure.threshold_authorized_iff]
-      exact Nat.not_le.mpr (Nat.lt_succ_of_le (hT κ)))
-    s₀ s₁ Within
 
 /-- Concrete `0`-advantage view privacy for `blakleyAccessScheme` under arbitrary
 translation-invariant key sources `Q κ ∈ SourceClass.translationInvariant (Fin (t κ) → F κ)`. -/
@@ -396,19 +286,13 @@ theorem advantage_blakleyUniformView_authorized
         AccessStructure.threshold_authorized_iff]
       exact hS)
 
-/-- Computable linear combiner computing `∑ i, w i * v i` on coalition share vectors. -/
-@[expose] def blakleyLinearCombine {F : Type*} [Semiring F] {I : Type*} [Fintype I]
-    (w v : I → F) : F :=
-  ∑ i, w i * v i
-
-/-- If `∑ i : ↥T, w i • normal i.val = Pi.single 0 1`, `blakleyLinearCombine w` recovers `s`
-exactly for every randomness vector `r`. -/
-theorem blakleyLinearCombine_share_eq {F : Type*} [CommRing F] {t n : ℕ}
+/-- If `∑ i : ↥T, w i • normal i.val = Pi.single 0 1`, `dotProduct w` recovers `s` exactly for
+every randomness vector `r`. -/
+theorem dotProduct_blakley_share_eq {F : Type*} [Semiring F] {t n : ℕ}
     {normal : Fin n → Fin (t + 1) → F} {T : Finset (Fin n)} {w : ↥T → F}
     (hspan : ∑ i : ↥T, w i • normal i.val = Pi.single (0 : Fin (t + 1)) (1 : F))
     (r : Fin t → F) (s : F) :
-    blakleyLinearCombine w (fun i => dotProduct (normal i.val) (Fin.cons s r)) = s := by
-  unfold blakleyLinearCombine
+    dotProduct w (fun i => dotProduct (normal i.val) (Fin.cons s r)) = s := by
   have h0 : ∑ i : ↥T, w i * normal i.val 0 = 1 := by
     simpa [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using congrFun hspan 0
   have hsucc : ∀ j : Fin t, ∑ i : ↥T, w i * normal i.val j.succ = 0 := fun j => by
@@ -424,49 +308,19 @@ theorem blakleyLinearCombine_share_eq {F : Type*} [CommRing F] {t n : ℕ}
     simp_rw [← mul_assoc, ← Finset.sum_mul, hsucc j, zero_mul]
   rw [hterm0, htermRest, add_zero]
 
-/-- Computable `0`-coin distinguisher running `blakleyLinearCombine (w κ)` and testing equality
-against `m₁ κ`. -/
+/-- Computable `0`-coin distinguisher running `dotProduct (w κ)` and testing equality against
+`m₁ κ`. -/
 @[expose] def blakleyLinearDistinguisher {F : ℕ → Type} [∀ κ, Semiring (F κ)]
     [∀ κ, DecidableEq (F κ)] {n : ℕ → ℕ}
     (T : ∀ κ, Finset (Fin (n κ))) (w : ∀ κ, ↥(T κ) → F κ) (m₁ : ∀ κ, F κ)
     (κ : ℕ) (v : ↥(T κ) → F κ) : ProbComp Bool :=
-  accessSchemeReconstructDistinguisher (blakleyLinearCombine (w κ)) (m₁ κ) v
+  accessSchemeReconstructDistinguisher (dotProduct (w κ)) (m₁ κ) v
 
-/-- Computable `0`-coin single-party weight selector `c⁻¹` on `i₀` (for `Fin.tail (normal i₀) = 0`)
-and `0` elsewhere. -/
-@[expose] def blakleySingleTailZeroWeights {F : Type*} [Field F] {n : ℕ} [DecidableEq (Fin n)]
-    {T : Finset (Fin n)} (i₀ : ↥T) (c : F) (i : ↥T) : F :=
-  if i = i₀ then c⁻¹ else 0
-
-/-- If `Fin.tail (normal i₀.val) = 0` and `normal i₀.val 0 ≠ 0`, `blakleySingleTailZeroWeights`
-spans `Pi.single 0 1`. -/
-theorem sum_blakleySingleTailZeroWeights_eq {F : Type*} [Field F] {t n : ℕ}
-    {normal : Fin n → Fin (t + 1) → F} {T : Finset (Fin n)} (i₀ : ↥T)
-    (htail : Fin.tail (normal i₀.val) = 0) (hne : normal i₀.val 0 ≠ 0) :
-    ∑ i : ↥T, blakleySingleTailZeroWeights i₀ (normal i₀.val 0) i • normal i.val =
-      Pi.single (0 : Fin (t + 1)) (1 : F) := by
-  classical
-  ext k
-  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-  rw [Finset.sum_eq_single i₀]
-  · induction k using Fin.cases with
-    | zero =>
-      simp [blakleySingleTailZeroWeights, inv_mul_cancel₀ hne]
-    | succ j =>
-      have hj := congrFun htail j
-      simp only [Fin.tail, Pi.zero_apply] at hj
-      simp [blakleySingleTailZeroWeights, hj, Fin.succ_ne_zero j]
-  · intro i _ hi
-    simp [blakleySingleTailZeroWeights, hi]
-  · intro hmem
-    exact absurd (Finset.mem_univ i₀) hmem
-
-/-- Computable `0`-coin linear secret-prediction adversary returning `blakleyLinearCombine (w κ) v`.
--/
+/-- Computable `0`-coin linear secret-prediction adversary returning `dotProduct (w κ) v`. -/
 @[expose] def blakleyLinearPredictAdversary {F : ℕ → Type} [∀ κ, Semiring (F κ)] {n : ℕ → ℕ}
     (T : ∀ κ, Finset (Fin (n κ))) (w : ∀ κ, ↥(T κ) → F κ)
     (κ : ℕ) (v : ↥(T κ) → F κ) : ProbComp (F κ) :=
-  pure (blakleyLinearCombine (w κ) v)
+  pure (dotProduct (w κ) v)
 
 /-- Unbundled view distinguishing game over raw normal vectors `normal` and key source `Q`,
 matching `accessSchemeViewGame (blakleyUniformAccessScheme params) ...` when `params` is valid. -/
@@ -501,7 +355,7 @@ theorem advantage_blakleyShareView_of_span_e0
         PMF.pure (decide ((if b then s₁ κ else s₀ κ) = s₁ κ)) := by
     simp only [blakleyShareViewGame, blakleyLinearDistinguisher,
       accessSchemeReconstructDistinguisher, PMF.bind_map]
-    simp [Function.comp_def, blakleyLinearCombine_share_eq hspan, PMF.bind_const]
+    simp [Function.comp_def, dotProduct_blakley_share_eq hspan, PMF.bind_const]
   simpa [heval false, heval true, hm] using Game.advantage_pure_of_ne Bool.false_ne_true
 
 /-- Whenever `e₀` lies in `T κ`'s normal span, computable `blakleyLinearPredictAdversary` wins
@@ -520,7 +374,7 @@ theorem succProbability_blakleyLinearPredict
   rw [Game.succProbability_eq_one_iff]
   dsimp only [blakleyUniformGuessGame, blakleyLinearPredictAdversary]
   simp_rw [PMF.monad_bind_eq_bind, ProbComp.eval_pure, PMF.pure_bind,
-    blakleyLinearCombine_share_eq hspan, decide_true, PMF.bind_const]
+    dotProduct_blakley_share_eq hspan, decide_true, PMF.bind_const]
 
 /-- Fixed-secret (`b = false`, secret `s₀ κ`) vs uniform-secret (`b = true`, `s ← uniformOfFintype`)
 view distinguishing game over `normal` and key source `Q`. -/
@@ -591,7 +445,7 @@ theorem advantage_blakleyLeakVsUniform_of_span_e0
         fun i => dotProduct (normal κ i.val) (Fin.cons s r))) =
         PMF.pure (decide (s = s₀ κ)) := by
     simp_rw [blakleyLinearDistinguisher, accessSchemeReconstructDistinguisher, ProbComp.eval_pure,
-      blakleyLinearCombine_share_eq hspan, PMF.bind_const]
+      dotProduct_blakley_share_eq hspan, PMF.bind_const]
   have hsucc0 :
       Game.succProbability
         (blakleyLeakVsUniformGame normal Q T s₀ false (blakleyLinearDistinguisher T w s₀) κ) =
