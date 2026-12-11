@@ -103,12 +103,16 @@ private theorem card_filter_le_abs_sum_mul_sub_half_le_of_abs_le {m : ℕ} (w : 
     (hw : ∀ i, |w i| ≤ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     (#{σ : Fin m → Bool | m * ε / 2 ≤ |∑ i, w i * (((σ i).toNat : ℝ) - 1 / 2)|} : ℝ) ≤
       2 * 2 ^ m * Real.exp (-(m * ε ^ 2 / 8)) := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp only [Nat.cast_zero, zero_mul, pow_zero, zero_div, neg_zero, Real.exp_zero, mul_one]
+    exact_mod_cast ((Finset.card_le_univ _).trans_eq (by simp)).trans (by norm_num : 1 ≤ 2)
+  have hc_pos : 0 < ∑ _i : Fin m, (2 : ℝ) ^ 2 := by
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    positivity
   have h := Cslib.BitString.card_filter_le_abs_sum_mul_sub_half_le_of_abs_le w (fun _ => 2) hw
-    (t := m * ε / 2) (by positivity)
+    hc_pos (t := m * ε / 2) (by positivity)
   have hexp : 2 * ((m : ℝ) * ε / 2) ^ 2 / (m * 2 ^ 2) = m * ε ^ 2 / 8 := by
-    rcases eq_or_ne m 0 with rfl | hm
-    · simp
-    · field_simp [Nat.cast_ne_zero.mpr hm]; ring
+    field_simp [Nat.cast_ne_zero.mpr hm.ne']; ring
   simpa only [Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hexp] using h
 
 /-- The double-sample event: some `g ∈ G` has counts on the two samples that differ by at least

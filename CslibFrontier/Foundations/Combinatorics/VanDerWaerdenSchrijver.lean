@@ -558,14 +558,28 @@ private theorem card_filter_comp_equiv {ι κ : Type*} [Fintype ι] [Fintype κ]
       Equiv.apply_symm_apply e b⟩)
 
 /-- **Schrijver's theorem for `k`-regular bipartite graphs [Schrijver1998]:**
-Every `k`-regular bipartite graph (`2 ≤ k`) on equal-sized finite parts `α`, `β` of size `n` has
-at least `(((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n` perfect matchings. -/
+Every `k`-regular bipartite graph (`2 ≤ k`) on finite parts `α`, `β` (necessarily of equal size
+`n = Fintype.card α`) has at least `(((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n` perfect
+matchings. -/
 theorem schrijver_card_filter_forall_rel_ge {α β : Type*} [Fintype α] [Fintype β]
     [DecidableEq α] [DecidableEq β] (R : α → β → Prop) [DecidableRel R]
-    {k : ℕ} (hk : 2 ≤ k) (hcard : Fintype.card α = Fintype.card β)
+    {k : ℕ} (hk : 2 ≤ k)
     (hleft : ∀ a : α, #{b : β | R a b} = k) (hright : ∀ b : β, #{a : α | R a b} = k) :
     (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ Fintype.card α ≤
       (#{e : α ≃ β | ∀ a, R a (e a)} : ℝ) := by
+  have hcard : Fintype.card α = Fintype.card β := by
+    have hmul : Fintype.card α * k = Fintype.card β * k := by
+      calc Fintype.card α * k
+          = ∑ a : α, #{b : β | R a b} := by
+            simp only [hleft, Finset.sum_const, Finset.card_univ, smul_eq_mul]
+        _ = ∑ a : α, ∑ b : β, if R a b then 1 else 0 := by
+            simp only [Finset.sum_boole, Nat.cast_id]
+        _ = ∑ b : β, ∑ a : α, if R a b then 1 else 0 := Finset.sum_comm
+        _ = ∑ b : β, #{a : α | R a b} := by
+            simp only [Finset.sum_boole, Nat.cast_id]
+        _ = Fintype.card β * k := by
+            simp only [hright, Finset.sum_const, Finset.card_univ, smul_eq_mul]
+    exact Nat.eq_of_mul_eq_mul_right (by omega) hmul
   set n := Fintype.card α
   let eα : Fin n ≃ α := (Fintype.equivFin α).symm
   let eβ : Fin n ≃ β := (Fintype.equivFinOfCardEq hcard.symm).symm
