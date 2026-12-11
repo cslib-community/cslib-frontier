@@ -937,7 +937,6 @@ private theorem eval_exec_dummy_party_backdoor {In Out BackR : Type}
 private structure OTSenderLeakReply (M : Type) : Type where
   status : OTStatus
   senderMsgs : Option (OTMessages M)
-  deriving DecidableEq, Repr
 
 private def fotSenderLeakyChallenge (M : Type) [DecidableEq M] (c₀ b : Bool) :
     IdealFunctionality 2 (OTSenderChallengeInput M) (OTOutput M) OTBackdoor
@@ -1197,7 +1196,6 @@ example :
 private structure OTChoiceLeakReply : Type where
   status : OTStatus
   receiverChoice : Option Bool
-  deriving DecidableEq, Repr
 
 private def fotReceiverLeakyChallenge (M : Type) (b : Bool) :
     IdealFunctionality 2 (OTReceiverChallengeInput M) (OTOutput PUnit) OTBackdoor
