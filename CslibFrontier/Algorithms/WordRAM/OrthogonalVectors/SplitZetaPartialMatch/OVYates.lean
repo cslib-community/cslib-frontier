@@ -395,7 +395,7 @@ private theorem maskSet_subset_comp_countP_eq (p : List (List Bool) × List (Lis
   -- Match bit `r` of `ovVecMask d a` with `a.getD r false` and of `compB` with `¬p.snd[j].getD r`.
   have hbit_a : ∀ r < d, (ovVecMask d a).testBit r = true ↔ a.getD r false = true := by
     intro r hr
-    have hdig := packRadix_field (base := 2) (by decide) (fun k => (a.getD k false).toNat)
+    have hdig := packRadix_field (base := 2) (fun k => (a.getD k false).toNat)
       (fun k _ => by cases a.getD k false <;> decide) hr
     have ht : ((ovVecMask d a).testBit r).toNat = (a.getD r false).toNat := by
       rw [Nat.toNat_testBit]
@@ -407,7 +407,7 @@ private theorem maskSet_subset_comp_countP_eq (p : List (List Bool) × List (Lis
     have hdig : compB / 2 ^ r % 2 = 1 - (p.snd[j].getD r false).toNat := by
       dsimp only [compB]
       rw [comp_vecBitMask_eq]
-      exact packRadix_field (base := 2) (by decide) _
+      exact packRadix_field (base := 2) _
         (fun k _ => by cases p.snd[j].getD k false <;> decide) hr
     have ht : (compB.testBit r).toNat = 1 - (p.snd[j].getD r false).toNat := by
       rw [Nat.toNat_testBit]

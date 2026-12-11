@@ -227,7 +227,7 @@ private theorem matchesSplitPass_full_iff (u : List WildcardSym) (d1 d2 b : ℕ)
   have hmod_bin : (ternU * 2 ^ d2 + b) % 2 ^ d2 = b := by
     rw [Nat.mul_add_mod', Nat.mod_eq_of_lt hb]
   have htern_dig : ∀ k < d1, (ternU / 3 ^ k) % 3 = symCodeNat (u.getD k .star) :=
-    fun k hk => packRadix_field (by decide) _ (fun _ _ => symCodeNat_lt_three _) hk
+    fun k hk => packRadix_field _ (fun _ _ => symCodeNat_lt_three _) hk
   rw [packRadix_eq_iff_digits (by decide) (fun r _ => by cases x.getD (d1 + r) false <;> decide) hb]
   constructor
   · intro h
@@ -269,7 +269,7 @@ private theorem splitMatch_countP_eq_sharpPartialMatch (I : PartialMatchInstance
   have hrc_dig : ∀ r < d2,
       (packRadix 2 d2 (fun r => (x.getD (d1 + r) false).toNat) / 2 ^ r) % 2 =
         (x.getD (d1 + r) false).toNat :=
-    fun r hr => packRadix_field (by decide) _
+    fun r hr => packRadix_field _
       (fun _ _ => by cases x.getD (d1 + _) false <;> decide) hr
   have hu_len : I.queries[j].length ≤ pmEffectiveDim I :=
     (le_listMax (f := List.length) (List.getElem_mem hj)).trans

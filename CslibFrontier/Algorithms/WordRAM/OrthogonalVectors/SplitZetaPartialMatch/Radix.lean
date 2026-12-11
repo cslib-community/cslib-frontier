@@ -113,7 +113,7 @@ theorem packRadix_eq_iff_digits {mult len m : ℕ} (hmult : 0 < mult)
     packRadix mult len digitAt = m ↔ ∀ k < len, digitAt k = (m / mult ^ k) % mult := by
   constructor
   · rintro rfl k hk
-    exact (packRadix_field hmult digitAt hd hk).symm
+    exact (packRadix_field digitAt hd hk).symm
   · intro h
     rw [← self_eq_packRadix_digits hmult hm]
     exact packRadix_congr h
