@@ -232,17 +232,26 @@ end Basic
 by a graphical game with interaction graph `G` if and only if it satisfies
 `CostGame.IsGraphicalOn G`. -/
 theorem _root_.Cslib.GameTheory.CostGame.isGraphicalOn_iff_exists_graphicalGame
-    {ι : Type*} {S : ι → Type*} [∀ k, Nonempty (S k)] {G : SimpleGraph ι} {C : CostGame ι S} :
+    {ι : Type*} {S : ι → Type*} {G : SimpleGraph ι} {C : CostGame ι S} :
     C.IsGraphicalOn G ↔ ∃ M : GraphicalGame ι S, M.graph = G ∧ M.toCostGame = C := by
   classical
-  refine ⟨fun hC => ⟨⟨G, fun i u =>
-    -C.cost i fun k => if hk : k = i ∨ G.Adj i k then u ⟨k, hk⟩ else Classical.arbitrary (S k)⟩,
-    rfl, ?_⟩, ?_⟩
-  · cases C
-    refine congrArg CostGame.mk (funext fun i => funext fun s => ?_)
-    simpa only [payoff_eq_localPayoff, neg_neg] using hC i _ s fun j hj => dite_eq_left hj
-  · rintro ⟨M, rfl, rfl⟩
-    exact M.toCostGame_isGraphicalOn
+  by_cases hne : Nonempty (∀ k, S k)
+  · have : ∀ k, Nonempty (S k) := fun k => ⟨(Classical.choice hne k)⟩
+    refine ⟨fun hC => ⟨⟨G, fun i u =>
+      -C.cost i fun k => if hk : k = i ∨ G.Adj i k then u ⟨k, hk⟩ else Classical.arbitrary (S k)⟩,
+      rfl, ?_⟩, ?_⟩
+    · cases C
+      refine congrArg CostGame.mk (funext fun i => funext fun s => ?_)
+      simpa only [payoff_eq_localPayoff, neg_neg] using hC i _ s fun j hj => dite_eq_left hj
+    · rintro ⟨M, rfl, rfl⟩
+      exact M.toCostGame_isGraphicalOn
+  · have h_empty : IsEmpty (∀ k, S k) := ⟨fun s => hne ⟨s⟩⟩
+    refine ⟨fun _ => ?_, fun ⟨M, _, hC⟩ => ?_⟩
+    · refine ⟨⟨G, fun i u => 0⟩, rfl, ?_⟩
+      cases C
+      refine congrArg CostGame.mk (funext fun i => funext fun s => h_empty.elim s)
+    · intro i s₁ s₂ _
+      exact h_empty.elim s₁
 
 section RepresentationSize
 
@@ -491,14 +500,16 @@ theorem deviationPayoff_congr_neighbors {p q : ∀ k, S k → ℝ} {i : ι}
 /-- Two mixed strategy profiles agreeing on `ClosedNeighborhood M.graph i` give player `i` the same
 expected payoff ([Kearns2007], §7.2 & Definition 7.8 / Lemma 7.9 product case). -/
 theorem expectedPayoff_congr_closedNeighborhood {p q : ∀ k, S k → ℝ} {i : ι}
-    (hp : ∀ k, ∑ a, p k a = 1) (hq : ∀ k, ∑ a, q k a = 1)
+    (hp : ∀ k, ¬ (k = i ∨ M.graph.Adj i k) → ∑ a, p k a = 1)
+    (hq : ∀ k, ¬ (k = i ∨ M.graph.Adj i k) → ∑ a, q k a = 1)
     (h_eq : ∀ j, (j = i ∨ M.graph.Adj i j) → p j = q j) :
     M.expectedPayoff p i = M.expectedPayoff q i := by
-  rw [← M.sum_mul_deviationPayoff_eq_expectedPayoff p (hp i),
-    ← M.sum_mul_deviationPayoff_eq_expectedPayoff q (hq i), h_eq i (Or.inl rfl)]
-  refine sum_congr rfl fun a _ => ?_
-  rw [M.deviationPayoff_congr_neighbors (fun k _ => hp k) (fun k _ => hq k)
-    (fun j hj => h_eq j (Or.inr hj)) a]
+  classical
+  rw [M.expectedPayoff_eq_localSum hp, M.expectedPayoff_eq_localSum hq]
+  refine sum_congr rfl fun u _ => ?_
+  congr 1
+  refine prod_congr rfl fun j _ => ?_
+  exact congrArg (· (u j)) (h_eq j.val j.property)
 
 /-! ### Exact and `ε`-approximate Nash equilibria -/
 

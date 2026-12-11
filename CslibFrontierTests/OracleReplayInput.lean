@@ -49,12 +49,12 @@ example : IsOraclePPTOn (encProd encBits encBits) encBits
 private noncomputable def handler (q : Bool × List Bool) : StateT ℕ PMF (List Bool) :=
   fun s => PMF.pure ([q.1], s + 1)
 
-private noncomputable def observe (p : WordOracleComp Bool (List Bool)) (s : ℕ) :=
+private noncomputable def observe (p : FunctionOracleComp Bool (List Bool)) (s : ℕ) :=
   ProbOracleComp.runWith handler p s
 
 -- An actual uniform two-step oracle machine has a certified replay and a joint-law decomposition.
 -- The empty ordinary input still permits a query and a stateful reply.
-example : ∃ (fuel : ℕ) (replay : List Bool × List Bool → WordOracleComp Bool (List Bool)),
+example : ∃ (fuel : ℕ) (replay : List Bool × List Bool → FunctionOracleComp Bool (List Bool)),
     IsOraclePPTOn (encProd encBits encBits) encBits replay ∧
     ∀ s, observe (machine.runOracle 2 []) s =
       (BitString.uniformList fuel).bind (fun coins => observe (replay (coins, [])) s) := by

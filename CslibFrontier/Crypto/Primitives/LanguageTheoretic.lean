@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Chris Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Chris Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Primitives.LanguageTheoretic.MorphismCode
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
-public import CslibFrontier.Crypto.Computational.TrapdoorFunction
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Computability.ThueRewriting
 
+import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -21,24 +22,23 @@ import CslibFrontier.Tactic.SuppCases
 This module formalizes the algebraic and correctness foundations of the language-theoretic
 public-key cryptosystems surveyed in Chapter 11 of Volume 2 of the *Handbook of Formal Languages*
 ([Niemi1997], pp. 507–524), matching them directly to `Cslib.Crypto.PKE`,
-`Cslib.Crypto.TrapdoorFunction`, `Cslib.Crypto.PRF.IsPrefixFreeEncoding`, `Language.Hom`, and
-`Cslib.StringRewriting`.
+`Cslib.Crypto.PRF.IsPrefixFreeEncoding`, `Language.Hom`, and `Cslib.StringRewriting`.
 
-Computational security assumptions are kept strictly separate from algebraic correctness: as noted
-in [Niemi1997] and subsequent cryptanalyses (e.g. [Kari1989]), the historical proposals formalized
-here do not enjoy proven IND-CPA or one-way security in general. Instead, we prove exact
-correctness (`PKE.Correct`, `TrapdoorFunction.Correct`, and `KeyExchange.Correct`) alongside the
-exact algebraic CPA-distinguishing barrier: any decider for the public word-choice problem—and in
-particular any weak key whose public rewriting system is itself length-reducing and
-Church–Rosser—achieves CPA advantage `1` in `PKE.cpaExperiment`.
+Computational security assumptions are kept strictly separate from algebraic correctness. Rather
+than claiming proven IND-CPA or one-way security—for example, [Kari1989] proves NP-hardness of
+finding a standard decryption key via preprocessing for the Salomaa–Welzl iterated-morphism
+system alongside ciphertext text-growth analysis, rather than establishing IND-CPA security—we
+prove exact decryption correctness (`PKE.Correct`) alongside the exact algebraic
+CPA-distinguishing barrier: any decider for the public word-choice problem—and in particular any
+weak key whose public rewriting system is itself length-reducing and Church–Rosser—achieves CPA
+advantage `1` in `PKE.cpaExperiment`.
 
 ## Main definitions
 
 * `Cslib.Crypto.LanguageTheoretic.ThuePublicKey`,
   `Cslib.Crypto.LanguageTheoretic.ThueSecretKey`,
   `Cslib.Crypto.LanguageTheoretic.ThueSecretKey.decrypt`: public and secret key records for
-  string-rewriting bit encryption ([WagnerMagyarik1985]; [Oleshchuk1995]; [Niemi1997], §4.1 and
-  §4.6).
+  string-rewriting bit encryption ([WagnerMagyarik1985]; [Oleshchuk1995]; surveyed in [Niemi1997]).
 * `Cslib.Crypto.LanguageTheoretic.randomRewriteStep`,
   `Cslib.Crypto.LanguageTheoretic.randomRewriteWalk`: executable probabilistic bidirectional
   rewriting walks in `ProbComp`.
@@ -49,10 +49,7 @@ Church–Rosser—achieves CPA advantage `1` in `PKE.cpaExperiment`.
 * `Cslib.Crypto.LanguageTheoretic.MorphismPublicKey`,
   `Cslib.Crypto.LanguageTheoretic.MorphismSecretKey`,
   `Cslib.Crypto.LanguageTheoretic.morphismPKE`: DT0L iterated-morphism public-key encryption with
-  a projection-invariant trapdoor ([SalomaaYu1986]; [Kari1989]; [Niemi1997], §4.2).
-* `Cslib.Crypto.LanguageTheoretic.PrefixCodeKey`,
-  `Cslib.Crypto.LanguageTheoretic.prefixCodeTrapdoor`: prefix-code word-morphism trapdoor function
-  (`Cslib.Crypto.TrapdoorFunction`) backed by `Morphism.decodePrefix?`.
+  a projection-invariant trapdoor ([SalomaaYu1986]; [Kari1989]; surveyed in [Niemi1997]).
 * `Cslib.Crypto.LanguageTheoretic.wagnerMagyarikExampleKey`,
   `Cslib.Crypto.LanguageTheoretic.oleshchukExampleKey`,
   `Cslib.Crypto.LanguageTheoretic.dt0lExampleKey`: concrete verified key instances exercising
@@ -68,23 +65,24 @@ Church–Rosser—achieves CPA advantage `1` in `PKE.cpaExperiment`.
 * `Cslib.Crypto.LanguageTheoretic.cpaAdvantage_thuePKE_eq_one_of_wordChoiceDecider`,
   `Cslib.Crypto.LanguageTheoretic.cpaAdvantage_thuePKE_eq_one_of_public_churchRosser`: any
   decider for the public word-choice problem—and in particular a length-reducing Church–Rosser
-  public rule list—gives CPA advantage `1` in `PKE.cpaExperiment`.
+  public rule list on the key generator's support—gives CPA advantage `1` in `PKE.cpaExperiment`.
 * `Cslib.Crypto.LanguageTheoretic.morphismPKE_correct`: exact `PKE.Correct` for DT0L
   projection-invariant encryption under any control-word distribution.
 * `Cslib.Crypto.LanguageTheoretic.isPrefixFreeEncoding_injective_lift`: bridges Frontier's
   `Cslib.Crypto.PRF.IsPrefixFreeEncoding` to injectivity of `Language.Hom.lift`.
-* `Cslib.Crypto.LanguageTheoretic.prefixCodeTrapdoor_correct`,
-  `Cslib.Crypto.LanguageTheoretic.prefixCodeKeyExchange_correct`: `TrapdoorFunction.Correct` and
-  derived `KeyExchange.Correct` for finite prefix-code word morphisms.
 
 ## Scope
 
-* Covered from [Niemi1997]: §3 word-morphism / unique-decipherability interfaces, §4.1
-  Wagner–Magyarik homomorphic word-problem encryption, §4.2 Salomaa–Welzl projection-invariant
-  iterated morphisms, and §4.6 Oleshchuk Church–Rosser normal-form encryption.
-* Deliberately deferred from [Niemi1997]: §4.3 Subramanian–Siromoney D0L–T0L Parikh schemes, §4.4
-  Siromoney–Mathew Lyndon-word schemes, §4.5 Niemi modular-knapsack trapdoors, §5 physical and
-  interactive protocols, and §6 complexity-theoretic security-of-security discussions.
+* Covered from [Niemi1997] (Vol. 2, Ch. 11, pp. 507–524): coding and unique-decipherability
+  interfaces for word morphisms (`CslibFrontier.Crypto.Primitives.LanguageTheoretic.MorphismCode`
+  and `isPrefixFreeEncoding_injective_lift`), Wagner–Magyarik homomorphic word-problem encryption
+  ([WagnerMagyarik1985]), Salomaa–Welzl projection-invariant DT0L iterated-morphism encryption
+  ([SalomaaYu1986]), and Oleshchuk Church–Rosser string-rewriting encryption ([Oleshchuk1995]).
+* Deliberately deferred from [Niemi1997]: other formal-language and grammar-based cryptosystems
+  surveyed in the chapter, key-finding complexity and ciphertext text-growth analyses (including
+  [Kari1989]'s NP-hardness of finding a standard decryption key via preprocessing and polynomial
+  text-growth criteria), general word-problem undecidability reductions, and language-theoretic
+  cryptographic protocols and interactive aspects.
 * No unproven computational hardness assumption is asserted; CPA security is linked explicitly to
   the hardness of the public word-choice problem via `wordChoiceAdversary`.
 
@@ -113,8 +111,8 @@ open Cslib.PostCorrespondence Cslib.StringRewriting Probability Relation
 section ThuePKE
 
 /-- Public key for a string-rewriting bit-encryption scheme ([WagnerMagyarik1985];
-[Oleshchuk1995]; [Niemi1997], §4.1 and §4.6): a finite public rule list and two public
-representative words for bits `false` and `true`. -/
+[Oleshchuk1995]; surveyed in [Niemi1997]): a finite public rule list and two public representative
+words for bits `false` and `true`. -/
 structure ThuePublicKey (α : Type) where
   /-- Public semi-Thue rewriting rules used to scramble plaintext representatives. -/
   pubRules : List (Domino α)
@@ -135,9 +133,10 @@ structure ThuePublicKey (α : Type) where
 
 /-- Secret trapdoor key for string-rewriting bit encryption: a secret word homomorphism `hom` into
 a finite length-reducing Church–Rosser rewriting system `secRules` respecting every public rule
-and separating `word0` from `word1`. Setting `hom = Morphism.id` specializes to Oleshchuk's
-Church–Rosser scheme ([Oleshchuk1995]; [Niemi1997], §4.6); general `hom` captures Wagner–Magyarik's
-homomorphic presentation disguise ([WagnerMagyarik1985]; [Niemi1997], §4.1). -/
+and separating `word0` from `word1`. Setting `hom` to the identity homomorphism specializes to
+Oleshchuk's Church–Rosser scheme ([Oleshchuk1995]; surveyed in [Niemi1997]); general `hom`
+captures Wagner–Magyarik's homomorphic presentation disguise ([WagnerMagyarik1985]; surveyed in
+[Niemi1997]). -/
 structure ThueSecretKey (α β : Type) where
   /-- The associated public key. -/
   pubKey : ThuePublicKey α
@@ -298,17 +297,6 @@ word-choice decider `dec` on the challenge ciphertext. -/
   choose pk := pure (⟨false, true⟩, pk)
   guess pk c := pure (dec pk c)
 
-private theorem bind_pure_of_forall_support {γ δ : Type} (μ : PMF γ) (f : γ → PMF δ) (d : δ)
-    (h : ∀ x ∈ μ.support, f x = PMF.pure d) : μ.bind f = PMF.pure d := by
-  ext y
-  rw [PMF.bind_apply, PMF.pure_apply]
-  have hsum : (∑' x, μ x * f x y) = ∑' x, μ x * PMF.pure d y := by
-    refine tsum_congr fun x => ?_
-    by_cases hzero : μ x = 0
-    · simp [hzero]
-    · rw [h x hzero]
-  rw [hsum, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul, PMF.pure_apply]
-
 /-- **Algebraic CPA barrier**: any deterministic decider `dec` for the public word-choice problem
 (distinguishing the public Thue congruence classes of `word0` and `word1`) achieves CPA advantage
 `1` against `thuePKE` in `PKE.cpaExperiment`. -/
@@ -334,9 +322,8 @@ theorem cpaAdvantage_thuePKE_eq_one_of_wordChoiceDecider {α β : Type} [Decidab
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ↓reduceIte]
     have hsel : (MessagePair.mk false true).select b = b := by cases b <;> rfl
     simp only [hsel]
-    refine bind_pure_of_forall_support (ProbComp.eval keyGen) _ b fun sk hsk => ?_
-    refine bind_pure_of_forall_support (ProbComp.eval (encWalk sk.pubKey (sk.pubKey.bitWord b)))
-      _ b fun c hc => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun sk hsk => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c hc => ?_
     have hcong := hwalk sk.pubKey (sk.pubKey.bitWord b) c hc
     cases b with
     | false =>
@@ -348,38 +335,43 @@ theorem cpaAdvantage_thuePKE_eq_one_of_wordChoiceDecider {α β : Type} [Decidab
   rw [heval false, heval true, Game.advantage_comm, Game.advantage_pure_false]
   simp [Game.succProbability]
 
-/-- **Weak-key / completion attack**: if every public key generated by `keyGen` happens to have a
-length-reducing Church–Rosser public rule list, then public normal-form reduction `reduce` yields
-an explicit `TwoStage` adversary achieving CPA advantage `1`. -/
+/-- **Weak-key / completion attack**: if every key generated by `keyGen` has a length-reducing
+Church–Rosser public rule list, then public normal-form reduction `reduce` (guarded by decidability
+of `IsLengthReducing (· ∈ pk.pubRules)`) yields an explicit `TwoStage` adversary achieving CPA
+advantage `1`. -/
 theorem cpaAdvantage_thuePKE_eq_one_of_public_churchRosser {α β : Type}
     [DecidableEq α] [DecidableEq β]
     (keyGen : ProbComp (ThueSecretKey α β))
     (encWalk : ThuePublicKey α → List α → ProbComp (List α))
     (hwalk : ∀ pk w c, c ∈ (ProbComp.eval (encWalk pk w)).support →
       ThueCong (· ∈ pk.pubRules) w c)
-    (hpubLen : ∀ pk : ThuePublicKey α, IsLengthReducing (· ∈ pk.pubRules))
+    (hpubLen : ∀ sk ∈ (ProbComp.eval keyGen).support, IsLengthReducing (· ∈ sk.pubKey.pubRules))
     (hpubCR : ∀ sk ∈ (ProbComp.eval keyGen).support,
       ChurchRosser (Rewrites (· ∈ sk.pubKey.pubRules))) :
     let dec : ThuePublicKey α → List α → Bool := fun pk c =>
-      decide (reduce pk.pubRules (hpubLen pk) c = reduce pk.pubRules (hpubLen pk) pk.word1)
+      if h : IsLengthReducing (· ∈ pk.pubRules) then
+        decide (reduce pk.pubRules h c = reduce pk.pubRules h pk.word1)
+      else
+        false
     let E := thuePKE keyGen encWalk
     Game.advantage
       (ProbComp.eval (E.cpaExperiment (fun _ _ _ => true) (wordChoiceAdversary dec) false))
       (ProbComp.eval (E.cpaExperiment (fun _ _ _ => true) (wordChoiceAdversary dec) true)) = 1 := by
   intro dec E
   refine cpaAdvantage_thuePKE_eq_one_of_wordChoiceDecider keyGen encWalk hwalk dec fun sk hsk => ?_
-  have hCR : ChurchRosser (Rewrites (· ∈ sk.pubKey.pubRules)) := fun h => hpubCR sk hsk h
+  have hlen : IsLengthReducing (· ∈ sk.pubKey.pubRules) := hpubLen sk hsk
+  have hCR : ChurchRosser (Rewrites (· ∈ sk.pubKey.pubRules)) := hpubCR sk hsk
   constructor
   · intro c hcong
-    have hred := reduce_eq_of_thueCong (hpubLen sk.pubKey) hCR hcong
+    have hred := reduce_eq_of_thueCong hlen hCR hcong
     dsimp only [dec]
-    rw [decide_eq_false_iff_not, ← hred]
+    rw [dite_eq_left_of_eq_true (eq_true hlen), decide_eq_false_iff_not, ← hred]
     intro heq
-    exact sk.not_thueCong_public ((thueCong_iff_reduce_eq (hpubLen sk.pubKey) hCR).mpr heq)
+    exact sk.not_thueCong_public ((thueCong_iff_reduce_eq hlen hCR).mpr heq)
   · intro c hcong
-    have hred := reduce_eq_of_thueCong (hpubLen sk.pubKey) hCR hcong
+    have hred := reduce_eq_of_thueCong hlen hCR hcong
     dsimp only [dec]
-    rw [decide_eq_true_iff, hred]
+    rw [dite_eq_left_of_eq_true (eq_true hlen), decide_eq_true_iff, hred]
 
 end ThuePKE
 
@@ -388,7 +380,7 @@ end ThuePKE
 section MorphismPKE
 
 /-- Public key for a DT0L iterated-morphism encryption scheme ([SalomaaYu1986]; [Kari1989];
-[Niemi1997], §4.2): a plaintext embedding `embed` into a working alphabet `α` together with a
+surveyed in [Niemi1997]): a plaintext embedding `embed` into a working alphabet `α` together with a
 family of public table endomorphisms `tables`. -/
 structure MorphismPublicKey (α β ι : Type) where
   /-- Embedding of plaintext words over `β` into the working alphabet `α`. -/
@@ -404,17 +396,9 @@ structure MorphismSecretKey (α β ι : Type) where
   /-- Secret projection / erasing morphism recovering the plaintext word. -/
   proj : Language.Hom α β
   /-- `proj` recovers every embedded plaintext word. -/
-  proj_comp_embed : Morphism.comp proj pubKey.embed = Morphism.id
+  proj_embed : ∀ m, proj (pubKey.embed m) = m
   /-- Every public table morphism leaves `proj` invariant. -/
-  proj_invariant : ∀ i, Morphism.comp proj (pubKey.tables i) = proj
-
-/-- Sample a uniform control word of length `steps` over `Fin (n + 1)`. -/
-@[expose] def randomControlWord (n : ℕ) : ℕ → ProbComp (List (Fin (n + 1)))
-  | 0 => pure []
-  | steps + 1 => do
-    let i ← ProbComp.unifFin n
-    let rest ← randomControlWord n steps
-    return i :: rest
+  proj_invariant : ∀ i w, proj (pubKey.tables i w) = proj w
 
 /-- Public-key encryption scheme (`Cslib.Crypto.PKE`) using DT0L control-word iteration of public
 morphisms and secret projection decryption. -/
@@ -440,13 +424,13 @@ theorem morphismPKE_correct {α β ι : Type}
   supp_cases hc [morphismPKE] with ⟨ctrl, -, rfl⟩
   exact congrArg some
     (Morphism.apply_composeControl_of_leftInverse
-      sk.proj_invariant sk.proj_comp_embed ctrl m)
+      sk.proj_invariant sk.proj_embed ctrl m)
 
 end MorphismPKE
 
-/-! ### Prefix-code word-morphism trapdoor function -/
+/-! ### Prefix-free encodings and injective word morphisms -/
 
-section PrefixCodeTrapdoor
+section PrefixFreeEncoding
 
 /-- Every `Cslib.Crypto.PRF.IsPrefixFreeEncoding` lifts to an injective word homomorphism
 `Language.Hom.lift`, bridging Frontier's PRF prefix-free encodings, Mathlib's
@@ -456,64 +440,7 @@ theorem isPrefixFreeEncoding_injective_lift {α β : Type*} {c : α → List β}
     Function.Injective (Language.Hom.lift c) :=
   Morphism.injective_lift_of_isPrefixFree h.injective h.ne_nil h.isPrefixFree_range
 
-/-- Key data for a finite prefix-code word-morphism trapdoor: a complete symbol list `syms` for
-the plaintext alphabet `α` and a prefix-free encoding `code : α → List β`. -/
-structure PrefixCodeKey (α β : Type) where
-  /-- A finite list enumerating every plaintext symbol of `α`. -/
-  syms : List α
-  /-- Every symbol of `α` appears in `syms`. -/
-  complete : ∀ a : α, a ∈ syms
-  /-- The letter-to-codeword map. -/
-  code : α → List β
-  /-- Every codeword is nonempty, injective, and prefix-free. -/
-  isPrefixFree : PRF.IsPrefixFreeEncoding code
-
-/-- Trapdoor function scheme (`Cslib.Crypto.TrapdoorFunction`) on fixed-length blocks `Fin len → α`
-whose forward evaluation is the word morphism `Language.Hom.lift pk.code` and whose trapdoor
-inversion is the executable greedy prefix decoder `Morphism.decodePrefix?`. -/
-@[expose] def prefixCodeTrapdoor {α β : Type} [DecidableEq β] [Inhabited α] (len : ℕ)
-    (keyGen : PMF (PrefixCodeKey α β)) :
-    TrapdoorFunction (PrefixCodeKey α β) (PrefixCodeKey α β)
-      (fun _ => Fin len → α) (fun _ => List β) where
-  keyGen := keyGen
-  publicKey := id
-  eval pk m := Language.Hom.lift pk.code (List.ofFn m)
-  invert sk c :=
-    match Morphism.decodePrefix? sk.code sk.syms (fun a _ => sk.isPrefixFree.ne_nil a) c with
-    | some m =>
-      if hlen : m.length = len then
-        fun i => m.get (i.cast hlen.symm)
-      else
-        fun _ => default
-    | none => fun _ => default
-  domain_nonempty _ := ⟨fun _ => default⟩
-
-/-- `prefixCodeTrapdoor` satisfies `TrapdoorFunction.Correct` for every block length and key
-distribution. -/
-theorem prefixCodeTrapdoor_correct {α β : Type} [DecidableEq β] [Inhabited α] (len : ℕ)
-    (keyGen : PMF (PrefixCodeKey α β)) :
-    (prefixCodeTrapdoor len keyGen).Correct := by
-  intro sk _ m
-  have hpf : ∀ a ∈ sk.syms, ∀ b ∈ sk.syms, sk.code a <+: sk.code b → a = b := fun a _ b _ hpre =>
-    (PRF.IsPrefixFreeEncoding.iff_forall_prefix.mp sk.isPrefixFree).2 a b hpre
-  have hdec := Morphism.decodePrefix?_lift
-    (fun a _ => sk.isPrefixFree.ne_nil a) hpf (fun a _ => sk.complete a)
-      (m := List.ofFn m)
-  dsimp only [prefixCodeTrapdoor, id_eq]
-  rw [hdec]
-  have hlen : (List.ofFn m).length = len := List.length_ofFn
-  simp only [hlen, ↓reduceDIte]
-  funext i
-  simp
-
-/-- Downstream client corollary: the Boneh–Shoup anonymous key-exchange protocol
-`TrapdoorFunction.keyExchange` instantiated on `prefixCodeTrapdoor` is `KeyExchange.Correct`. -/
-theorem prefixCodeKeyExchange_correct {α β : Type} [Fintype α] [Inhabited α] [DecidableEq β]
-    (len : ℕ) (keyGen : ℕ → PMF (PrefixCodeKey α β)) :
-    (TrapdoorFunction.keyExchange (fun n => prefixCodeTrapdoor len (keyGen n))).Correct :=
-  TrapdoorFunction.keyExchange_correct fun n => prefixCodeTrapdoor_correct len (keyGen n)
-
-end PrefixCodeTrapdoor
+end PrefixFreeEncoding
 
 /-! ### Concrete verified instances -/
 
@@ -571,8 +498,8 @@ theorem not_churchRosser_wagnerMagyarikExamplePubRules :
       rcases hd with rfl | rfl <;> decide
   exact absurd (hCR.normal_eq hnorm0 hnorm3 hcong) (by decide)
 
-/-- Concrete Oleshchuk key (`hom = Morphism.id`) over the two-generator free group with a
-derived public commutator-cancellation rule `[a, b, b⁻¹, a⁻¹] → ε` while hiding the elementary
+/-- Concrete Oleshchuk key (`hom` = identity homomorphism) over the two-generator free group with a
+derived public nested inverse-cancellation rule `[a, b, b⁻¹, a⁻¹] → ε` while hiding the elementary
 cancellations in `secRules`. -/
 @[expose] def oleshchukExampleKey : ThueSecretKey (Fin 2 ⊕ Fin 2) (Fin 2 ⊕ Fin 2) where
   pubKey :=
@@ -580,14 +507,13 @@ cancellations in `secRules`. -/
       word0 := [Sum.inl 0]
       word1 := [Sum.inl 1] }
   secRules := freeGroupRules [0, 1]
-  hom := Morphism.id
+  hom := { toFun := id, map_nil' := rfl, map_append' := fun _ _ => rfl }
   lengthReducing := isLengthReducing_freeGroupRules [0, 1]
   churchRosser := churchRosser_freeGroupRules [0, 1]
   rules_sound := by
     intro d hd
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
     subst hd
-    simp only [Morphism.id_apply]
     have hstep1 :
         Rewrites (· ∈ freeGroupRules ([0, 1] : List (Fin 2)))
           [Sum.inl 0, Sum.inl 1, Sum.inr 1, Sum.inr 0] [Sum.inl 0, Sum.inr 0] :=
@@ -598,7 +524,6 @@ cancellations in `secRules`. -/
       ⟨[], ⟨[Sum.inl 0, Sum.inr 0], []⟩, [], by simp [freeGroupRules], rfl, rfl⟩
     exact (EqvGen.rel _ _ hstep1).trans _ _ _ (EqvGen.rel _ _ hstep2)
   distinct := fun hcong => by
-    simp only [Morphism.id_apply] at hcong
     have heq := ChurchRosser.normal_eq (churchRosser_freeGroupRules ([0, 1] : List (Fin 2)))
       (normal_singleton_freeGroupRules [0, 1] (Sum.inl 0))
       (normal_singleton_freeGroupRules [0, 1] (Sum.inl 1)) hcong
@@ -619,21 +544,18 @@ cancellations in `secRules`. -/
             (fun b => [Sum.inr 1, Sum.inl b, Sum.inr 0])
             (fun j => if j.val = 0 then [Sum.inr 0, Sum.inr 1] else [Sum.inr 1, Sum.inr 1])) }
   proj := Morphism.eraseRight
-  proj_comp_embed := Morphism.eraseRight_comp_embedLeft
+  proj_embed := Morphism.eraseRight_embedLeft
   proj_invariant := by
-    intro i
-    rw [Language.Hom.ext_iff']
-    intro w
+    intro i w
     induction w with
     | nil => simp
     | cons x w ih =>
-      rw [Morphism.comp_apply, Language.Hom.map_cons, Language.Hom.map_append]
-      rw [Language.Hom.map_cons (f := Morphism.eraseRight)]
+      rw [Language.Hom.map_cons, Language.Hom.map_append,
+        Language.Hom.map_cons (f := Morphism.eraseRight), ih]
       congr 1
       rcases x with b | j
-      · rcases i with ⟨_ | _, hi⟩ <;> simp [Morphism.eraseRight]
-      · rcases i with ⟨_ | _, hi⟩ <;> rcases j with ⟨_ | _, hj⟩ <;>
-          simp [Morphism.eraseRight]
+      · rcases i with ⟨_ | _, hi⟩ <;> rfl
+      · rcases i with ⟨_ | _, hi⟩ <;> rcases j with ⟨_ | _, hj⟩ <;> rfl
 
 /-- The two public table morphisms of `dt0lExampleKey` do not commute. -/
 theorem dt0lExampleKey_tables_noncomm :
@@ -641,7 +563,7 @@ theorem dt0lExampleKey_tables_noncomm :
       dt0lExampleKey.pubKey.tables 1 (dt0lExampleKey.pubKey.tables 0 [Sum.inl false]) := by
   decide
 
-/-! ### Checked PKE correctness witnesses on the concrete instances -/
+/-! ### Checked PKE correctness and weak-key CPA barrier witnesses -/
 
 private example (steps : ℕ) :
     (thuePKE (pure wagnerMagyarikExampleKey)
@@ -654,19 +576,59 @@ private example (steps : ℕ) :
   thuePKE_randomRewriteWalk_correct (pure oleshchukExampleKey) steps
 
 private example (steps : ℕ) :
-    (morphismPKE (pure dt0lExampleKey) (fun _ => randomControlWord 1 steps)).Correct :=
+    (morphismPKE (pure dt0lExampleKey)
+      (fun _ => OracleComp.replicate steps (ProbComp.unifFin 1))).Correct :=
   morphismPKE_correct (pure dt0lExampleKey) _
 
+private example (steps : ℕ) :
+    let weakKey : ThueSecretKey (Fin 2 ⊕ Fin 2) (Fin 2 ⊕ Fin 2) :=
+      { pubKey :=
+          { pubRules := freeGroupRules [0, 1]
+            word0 := [Sum.inl 0]
+            word1 := [Sum.inl 1] }
+        secRules := freeGroupRules [0, 1]
+        hom := { toFun := id, map_nil' := rfl, map_append' := fun _ _ => rfl }
+        lengthReducing := isLengthReducing_freeGroupRules [0, 1]
+        churchRosser := churchRosser_freeGroupRules [0, 1]
+        rules_sound := fun d hd =>
+          EqvGen.rel _ _ ⟨[], d, [], hd, (List.append_nil d.top).symm,
+            (List.append_nil d.bottom).symm⟩
+        distinct := oleshchukExampleKey.distinct }
+    let dec : ThuePublicKey (Fin 2 ⊕ Fin 2) → List (Fin 2 ⊕ Fin 2) → Bool := fun pk c =>
+      if h : IsLengthReducing (· ∈ pk.pubRules) then
+        decide (reduce pk.pubRules h c = reduce pk.pubRules h pk.word1)
+      else
+        false
+    let E := thuePKE (pure weakKey) (fun pk w => randomRewriteWalk pk.pubRules steps w)
+    Game.advantage
+      (ProbComp.eval (E.cpaExperiment (fun _ _ _ => true) (wordChoiceAdversary dec) false))
+      (ProbComp.eval (E.cpaExperiment (fun _ _ _ => true) (wordChoiceAdversary dec) true)) = 1 := by
+  intro weakKey dec E
+  refine cpaAdvantage_thuePKE_eq_one_of_public_churchRosser (pure weakKey)
+    (fun pk w => randomRewriteWalk pk.pubRules steps w)
+    (fun pk w c hc => thueCong_of_mem_support_randomRewriteWalk pk.pubRules steps w c hc)
+    (fun sk hsk => ?_) (fun sk hsk => ?_)
+  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hsk
+    subst hsk
+    exact isLengthReducing_freeGroupRules [0, 1]
+  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hsk
+    subst hsk
+    exact churchRosser_freeGroupRules [0, 1]
+
 private example :
-    let key : PrefixCodeKey Bool Bool :=
-      { syms := [false, true]
-        complete := fun b => by cases b <;> simp
-        code := fun b => if b then [true, false] else [false]
-        isPrefixFree := PRF.IsPrefixFreeEncoding.iff_forall_prefix.mpr
-          ⟨fun b => by cases b <;> decide, fun b₁ b₂ h => by
-            cases b₁ <;> cases b₂ <;> simp_all⟩ }
-    (TrapdoorFunction.keyExchange (fun _ => prefixCodeTrapdoor 4 (PMF.pure key))).Correct :=
-  prefixCodeKeyExchange_correct 4 _
+    let code : Bool → List Bool := fun b => if b then [true, false] else [false]
+    Function.Injective (Language.Hom.lift code) ∧
+      ∀ m : List Bool,
+        Morphism.decodePrefix? code [false, true]
+          (fun b _ => by cases b <;> decide) (Language.Hom.lift code m) = some m := by
+  intro code
+  have hpf : PRF.IsPrefixFreeEncoding code :=
+    PRF.IsPrefixFreeEncoding.iff_forall_prefix.mpr
+      ⟨fun b => by cases b <;> decide, fun b₁ b₂ h => by cases b₁ <;> cases b₂ <;> simp_all [code]⟩
+  refine ⟨isPrefixFreeEncoding_injective_lift hpf, fun m => ?_⟩
+  exact Morphism.decodePrefix?_lift _
+    (fun a _ b _ h => (PRF.IsPrefixFreeEncoding.iff_forall_prefix.mp hpf).2 a b h)
+    (fun b _ => by cases b <;> simp)
 
 end ConcreteInstances
 

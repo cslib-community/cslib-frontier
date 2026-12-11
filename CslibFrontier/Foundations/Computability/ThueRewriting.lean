@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Chris Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Chris Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -27,8 +27,8 @@ terminating and `reduce R hR` computes an irreducible normal form in finitely ma
 rewriting steps. When `Rewrites (· ∈ R)` is additionally Church–Rosser (equivalently confluent),
 `reduce R hR` decides `ThueCong (· ∈ R)` completely (`thueCong_iff_reduce_eq`,
 [BookOtto1993], Chapter 2), providing the algebraic decryption engine used by the Wagner–Magyarik
-([WagnerMagyarik1985]; [Niemi1997], §4.1) and Oleshchuk ([Oleshchuk1995]; [Niemi1997], §4.6)
-public-key cryptosystems in `CslibFrontier.Crypto.Primitives.LanguageTheoretic`.
+([WagnerMagyarik1985]) and Oleshchuk ([Oleshchuk1995]) public-key cryptosystems (surveyed in
+[Niemi1997]) in `CslibFrontier.Crypto.Primitives.LanguageTheoretic`.
 
 ## Main definitions
 
@@ -197,10 +197,10 @@ length. -/
 @[expose] def IsLengthReducing (R : Domino α → Prop) : Prop :=
   ∀ d, R d → d.bottom.length < d.top.length
 
-/-- Unfolded characterization of `IsLengthReducing`. -/
-theorem isLengthReducing_iff {R : Domino α → Prop} :
-    IsLengthReducing R ↔ ∀ d, R d → d.bottom.length < d.top.length :=
-  Iff.rfl
+/-- Length-reduction is decidable for any finite list of rewriting rules. -/
+instance decidableIsLengthReducing (R : List (Domino α)) :
+    Decidable (IsLengthReducing (· ∈ R)) :=
+  inferInstanceAs (Decidable (∀ d ∈ R, d.bottom.length < d.top.length))
 
 /-- Any word shorter than every rule's left-hand side is irreducible (normal). -/
 theorem normal_of_forall_length_lt {R : Domino α → Prop} {w : List α}

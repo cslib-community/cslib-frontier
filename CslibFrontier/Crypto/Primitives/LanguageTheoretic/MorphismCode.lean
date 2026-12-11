@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Chris Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Chris Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -12,18 +12,15 @@ public import Cslib.Computability.Languages.LanguageHom
 public import Mathlib.InformationTheory.Coding.PrefixFree
 
 /-!
-# Composition, iteration, and unique decipherability for word morphisms
+# DT0L control-word composition and unique decipherability for word morphisms
 
-This module provides algebraic combinators and coding-theoretic properties on top of upstream
-`Language.Hom` (`Cslib.Computability.Languages.LanguageHom`) for language-theoretic cryptosystems
-([Niemi1997], §3 and §4.2; [SalomaaYu1986]; [Kari1989]):
+This module provides DT0L control-word composition and coding-theoretic properties on top of
+upstream `Language.Hom` (`Cslib.Computability.Languages.LanguageHom`) for language-theoretic
+cryptosystems ([SalomaaYu1986], [Kari1989]; surveyed in [Niemi1997]):
 
-* identity (`Cslib.Crypto.LanguageTheoretic.Morphism.id`), composition
-  (`Cslib.Crypto.LanguageTheoretic.Morphism.comp`), iteration
-  (`Cslib.Crypto.LanguageTheoretic.Morphism.iter`), and DT0L control-word composition
-  (`Cslib.Crypto.LanguageTheoretic.Morphism.composeControl`);
+* DT0L control-word composition (`Cslib.Crypto.LanguageTheoretic.Morphism.composeControl`);
 * projection-invariance for iterated table morphisms
-  (`Cslib.Crypto.LanguageTheoretic.Morphism.comp_composeControl_eq`,
+  (`Cslib.Crypto.LanguageTheoretic.Morphism.apply_composeControl_eq`,
   `Cslib.Crypto.LanguageTheoretic.Morphism.apply_composeControl_of_leftInverse`), together with
   the canonical embedding and erasing projection on a sum alphabet (`embedLeft`, `eraseRight`);
 * the exact equivalence between injectivity of a lifted word morphism `Language.Hom.lift c` and
@@ -34,11 +31,8 @@ This module provides algebraic combinators and coding-theoretic properties on to
 
 ## Main definitions
 
-* `Cslib.Crypto.LanguageTheoretic.Morphism.id`,
-  `Cslib.Crypto.LanguageTheoretic.Morphism.comp`,
-  `Cslib.Crypto.LanguageTheoretic.Morphism.iter`,
-  `Cslib.Crypto.LanguageTheoretic.Morphism.composeControl`: monoid and DT0L control-word
-  operations on word homomorphisms.
+* `Cslib.Crypto.LanguageTheoretic.Morphism.composeControl`: DT0L control-word composition of a
+  family of word endomorphisms.
 * `Cslib.Crypto.LanguageTheoretic.Morphism.embedLeft`,
   `Cslib.Crypto.LanguageTheoretic.Morphism.eraseRight`: canonical inclusion `α → α ⊕ β` and
   erasing projection `α ⊕ β → α` dropping right-summand noise symbols.
@@ -48,7 +42,7 @@ This module provides algebraic combinators and coding-theoretic properties on to
 
 ## Main results
 
-* `Cslib.Crypto.LanguageTheoretic.Morphism.comp_composeControl_eq`,
+* `Cslib.Crypto.LanguageTheoretic.Morphism.apply_composeControl_eq`,
   `Cslib.Crypto.LanguageTheoretic.Morphism.apply_composeControl_of_leftInverse`: a projection
   morphism `g` invariant under every table morphism `h i` is invariant under every control-word
   composition `composeControl h ctrl`, recovering messages embedded by a right inverse of `g`.
@@ -74,103 +68,53 @@ public section
 
 namespace Cslib.Crypto.LanguageTheoretic.Morphism
 
-section Algebra
+section ControlComposition
 
-variable {α β γ δ ι : Type*}
-
-/-- The identity language homomorphism. -/
-@[expose] def id : Language.Hom α α where
-  toFun := _root_.id
-  map_nil' := rfl
-  map_append' _ _ := rfl
-
-@[simp] theorem id_apply (w : List α) : (id : Language.Hom α α) w = w := rfl
-
-/-- Composition of language homomorphisms `comp g f w = g (f w)`. -/
-@[expose] def comp (g : Language.Hom β γ) (f : Language.Hom α β) : Language.Hom α γ where
-  toFun w := g (f w)
-  map_nil' := by simp
-  map_append' u v := by simp
-
-@[simp] theorem comp_apply (g : Language.Hom β γ) (f : Language.Hom α β) (w : List α) :
-    comp g f w = g (f w) := rfl
-
-@[simp] theorem comp_id (f : Language.Hom α β) : comp f id = f := by
-  ext w
-  rfl
-
-@[simp] theorem id_comp (f : Language.Hom α β) : comp id f = f := by
-  ext w
-  rfl
-
-theorem comp_assoc (h : Language.Hom γ δ) (g : Language.Hom β γ) (f : Language.Hom α β) :
-    comp (comp h g) f = comp h (comp g f) := by
-  ext w
-  rfl
-
-/-- `n`-fold iteration of an endomorphism `f : Language.Hom α α`. -/
-@[expose] def iter (f : Language.Hom α α) : ℕ → Language.Hom α α
-  | 0 => id
-  | n + 1 => comp f (iter f n)
-
-@[simp] theorem iter_zero (f : Language.Hom α α) : iter f 0 = id := rfl
-
-@[simp] theorem iter_succ (f : Language.Hom α α) (n : ℕ) :
-    iter f (n + 1) = comp f (iter f n) := rfl
-
-/-- Iterating a homomorphism agrees with `Function.iterate` on words. -/
-theorem iter_apply (f : Language.Hom α α) (n : ℕ) (w : List α) : iter f n w = f^[n] w := by
-  induction n generalizing w with
-  | zero => rfl
-  | succ n ih =>
-    rw [iter_succ, comp_apply, ih, Function.iterate_succ_apply']
+variable {α β ι : Type*}
 
 /-- DT0L control-word composition of a family of endomorphisms `h : ι → Language.Hom α α`:
 applies `h i` for each table index `i` in `ctrl` from left to right. -/
-@[expose] def composeControl (h : ι → Language.Hom α α) : List ι → Language.Hom α α
-  | [] => id
-  | i :: ctrl => comp (composeControl h ctrl) (h i)
+@[expose] def composeControl (h : ι → Language.Hom α α) (ctrl : List ι) : Language.Hom α α where
+  toFun w := ctrl.foldl (fun acc i => h i acc) w
+  map_nil' := by
+    induction ctrl with
+    | nil => rfl
+    | cons i ctrl ih => simpa only [List.foldl_cons, Language.Hom.map_nil] using ih
+  map_append' u v := by
+    induction ctrl generalizing u v with
+    | nil => rfl
+    | cons i ctrl ih =>
+      simpa only [List.foldl_cons, Language.Hom.map_append] using ih (h i u) (h i v)
 
-@[simp] theorem composeControl_nil (h : ι → Language.Hom α α) : composeControl h [] = id := rfl
+@[simp] theorem composeControl_nil_apply (h : ι → Language.Hom α α) (w : List α) :
+    composeControl h [] w = w := rfl
 
-@[simp] theorem composeControl_cons (h : ι → Language.Hom α α) (i : ι) (ctrl : List ι) :
-    composeControl h (i :: ctrl) = comp (composeControl h ctrl) (h i) := rfl
+@[simp] theorem composeControl_cons_apply (h : ι → Language.Hom α α) (i : ι) (ctrl : List ι)
+    (w : List α) :
+    composeControl h (i :: ctrl) w = composeControl h ctrl (h i w) := rfl
 
-@[simp] theorem composeControl_append (h : ι → Language.Hom α α) (c₁ c₂ : List ι) :
-    composeControl h (c₁ ++ c₂) = comp (composeControl h c₂) (composeControl h c₁) := by
-  induction c₁ with
-  | nil => simp
-  | cons i c₁ ih => simp [ih, comp_assoc]
+@[simp] theorem composeControl_append_apply (h : ι → Language.Hom α α) (c₁ c₂ : List ι)
+    (w : List α) :
+    composeControl h (c₁ ++ c₂) w = composeControl h c₂ (composeControl h c₁ w) :=
+  List.foldl_append
 
 /-- If a projection morphism `g` is invariant under every table morphism `h i`, then `g` is
 invariant under every DT0L control-word composition `composeControl h ctrl`. -/
-theorem comp_composeControl_eq {h : ι → Language.Hom α α} {g : Language.Hom α β}
-    (hinv : ∀ i, comp g (h i) = g) (ctrl : List ι) :
-    comp g (composeControl h ctrl) = g := by
-  induction ctrl with
-  | nil => simp
-  | cons i ctrl ih =>
-    rw [composeControl_cons, ← comp_assoc, ih, hinv i]
-
-/-- Pointwise form of `comp_composeControl_eq`. -/
 theorem apply_composeControl_eq {h : ι → Language.Hom α α} {g : Language.Hom α β}
-    (hinv : ∀ i, comp g (h i) = g) (ctrl : List ι) (w : List α) :
+    (hinv : ∀ i w, g (h i w) = g w) (ctrl : List ι) (w : List α) :
     g (composeControl h ctrl w) = g w := by
-  simpa only [comp_apply] using
-    congrArg (fun f : Language.Hom α β => f w) (comp_composeControl_eq hinv ctrl)
+  induction ctrl generalizing w with
+  | nil => rfl
+  | cons i ctrl ih =>
+    rw [composeControl_cons_apply, ih, hinv i w]
 
 /-- If `g` is a left inverse to `emb` and invariant under every table morphism `h i`, then `g`
 recovers every message `m` after embedding by `emb` and applying any control sequence `ctrl`. -/
 theorem apply_composeControl_of_leftInverse {h : ι → Language.Hom α α} {g : Language.Hom α β}
-    {emb : Language.Hom β α} (hinv : ∀ i, comp g (h i) = g) (hl : comp g emb = id)
+    {emb : Language.Hom β α} (hinv : ∀ i w, g (h i w) = g w) (hl : ∀ m, g (emb m) = m)
     (ctrl : List ι) (m : List β) :
     g (composeControl h ctrl (emb m)) = m := by
-  rw [apply_composeControl_eq hinv ctrl (emb m)]
-  simpa only [comp_apply, id_apply] using congrArg (fun f : Language.Hom β β => f m) hl
-
-/-- Evaluation of a lifted homomorphism on a word. -/
-@[simp] theorem lift_apply (f : α → List β) (w : List α) :
-    Language.Hom.lift f w = w.flatMap f := rfl
+  rw [apply_composeControl_eq hinv ctrl (emb m), hl m]
 
 /-- Canonical word embedding `List α → List (α ⊕ β)` tagging every letter with `Sum.inl`. -/
 @[expose] def embedLeft : Language.Hom α (α ⊕ β) :=
@@ -182,30 +126,24 @@ noise letters. -/
   Language.Hom.lift (Sum.elim (fun a => [a]) (fun _ => []))
 
 @[simp] theorem embedLeft_singleton (a : α) :
-    (embedLeft : Language.Hom α (α ⊕ β)) [a] = [Sum.inl a] := by
-  simp [embedLeft]
+    (embedLeft : Language.Hom α (α ⊕ β)) [a] = [Sum.inl a] := rfl
 
 @[simp] theorem eraseRight_inl (a : α) :
-    (eraseRight : Language.Hom (α ⊕ β) α) [Sum.inl a] = [a] := by
-  simp [eraseRight]
+    (eraseRight : Language.Hom (α ⊕ β) α) [Sum.inl a] = [a] := rfl
 
 @[simp] theorem eraseRight_inr (b : β) :
-    (eraseRight : Language.Hom (α ⊕ β) α) [Sum.inr b] = [] := by
-  simp [eraseRight]
+    (eraseRight : Language.Hom (α ⊕ β) α) [Sum.inr b] = [] := rfl
 
 /-- `eraseRight` is a left inverse to `embedLeft`. -/
-@[simp] theorem eraseRight_comp_embedLeft :
-    comp (eraseRight : Language.Hom (α ⊕ β) α) embedLeft = id := by
-  rw [Language.Hom.ext_iff']
-  intro w
+@[simp] theorem eraseRight_embedLeft (w : List α) :
+    (eraseRight : Language.Hom (α ⊕ β) α) (embedLeft w) = w := by
   induction w with
   | nil => simp
   | cons a w ih =>
-    rw [comp_apply, Language.Hom.map_cons, Language.Hom.map_append,
-      embedLeft_singleton, eraseRight_inl]
-    simpa only [comp_apply, id_apply, List.singleton_append] using congrArg ([a] ++ ·) ih
+    rw [Language.Hom.map_cons, Language.Hom.map_append, embedLeft_singleton, eraseRight_inl, ih]
+    rfl
 
-end Algebra
+end ControlComposition
 
 section UniqueDecipherability
 
@@ -219,12 +157,6 @@ private theorem exists_map_eq_of_forall_mem_range {c : α → List β} :
     obtain ⟨w, hw⟩ := exists_map_eq_of_forall_mem_range fun y hy => h y (List.mem_cons_of_mem _ hy)
     exact ⟨a :: w, by rw [List.map_cons, hw]⟩
 
-private theorem flatMap_eq_flatten_map (c : α → List β) (w : List α) :
-    w.flatMap c = (w.map c).flatten := by
-  induction w with
-  | nil => rfl
-  | cons a w ih => simp [List.flatMap_cons, List.map_cons, List.flatten_cons, ih]
-
 /-- A lifted word morphism `Language.Hom.lift c` is injective on words if and only if `c` is
 injective on letters and `Set.range c` is uniquely decodable
 (`InformationTheory.IsUniquelyDecodable`). -/
@@ -235,16 +167,17 @@ theorem injective_lift_iff_injective_and_isUniquelyDecodable {c : α → List β
   · intro hinj
     refine ⟨fun a₁ a₂ h => ?_, fun L₁ L₂ hL₁ hL₂ hflat => ?_⟩
     · have hsingle : Language.Hom.lift c [a₁] = Language.Hom.lift c [a₂] := by
-        simpa only [lift_apply, List.flatMap_cons, List.flatMap_nil, List.append_nil] using h
+        simpa only [Language.Hom.lift_eq_flatMap, List.flatMap_cons, List.flatMap_nil,
+          List.append_nil] using h
       exact List.singleton_injective (hinj hsingle)
     · obtain ⟨w₁, rfl⟩ := exists_map_eq_of_forall_mem_range hL₁
       obtain ⟨w₂, rfl⟩ := exists_map_eq_of_forall_mem_range hL₂
       have hw : Language.Hom.lift c w₁ = Language.Hom.lift c w₂ := by
-        simpa only [lift_apply, flatMap_eq_flatten_map] using hflat
+        simpa only [Language.Hom.lift_eq_flatMap, List.flatMap_def] using hflat
       rw [hinj hw]
   · rintro ⟨hc, hud⟩ w₁ w₂ h
     have hflat : (w₁.map c).flatten = (w₂.map c).flatten := by
-      simpa only [lift_apply, flatMap_eq_flatten_map] using h
+      simpa only [Language.Hom.lift_eq_flatMap, List.flatMap_def] using h
     have hmap := hud (w₁.map c) (w₂.map c)
       (fun x hx => by
         obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
@@ -367,7 +300,9 @@ theorem lift_of_decodePrefix?_eq_some {c : α → List β} {syms : List α}
         omega
       obtain ⟨hm'_mem, hm'_lift⟩ := lift_of_decodePrefix?_eq_some hc hm'
       refine ⟨List.forall_mem_cons.mpr ⟨ha, hm'_mem⟩, ?_⟩
-      rw [lift_apply, List.flatMap_cons, ← lift_apply, hm'_lift, ← hweq]
+      change (a :: m').flatMap c = w
+      rw [List.flatMap_cons, hweq]
+      exact congrArg (c a ++ ·) hm'_lift
 termination_by w.length
 
 /-- Completeness of greedy prefix decoding on a finite prefix-free code table: `decodePrefix?`
@@ -382,8 +317,7 @@ theorem decodePrefix?_lift {c : α → List β} {syms : List α}
   | cons a m ih =>
     have ha : a ∈ syms := hm a List.mem_cons_self
     have hm' : ∀ x ∈ m, x ∈ syms := fun x hx => hm x (List.mem_cons_of_mem a hx)
-    have hlift : Language.Hom.lift c (a :: m) = c a ++ Language.Hom.lift c m := by
-      simp [lift_apply, List.flatMap_cons]
+    have hlift : Language.Hom.lift c (a :: m) = c a ++ Language.Hom.lift c m := List.flatMap_cons
     have hne : c a ++ Language.Hom.lift c m ≠ [] := fun h =>
       hc a ha (List.append_eq_nil_iff.mp h).1
     rw [hlift, decodePrefix?_eq]
@@ -408,14 +342,10 @@ private example :
       | _ => [false, true]
     Function.Injective c ∧ ¬ Function.Injective (Language.Hom.lift c) := by
   intro c
-  refine ⟨?_, fun hinj => ?_⟩
-  · intro ⟨i, hi⟩ ⟨j, hj⟩ h
-    have : i = j := by
-      rcases i with _ | _ | _ | i <;> rcases j with _ | _ | _ | j <;> simp [c] at h <;> omega
-    exact Fin.ext this
-  · have heq : Language.Hom.lift c [0, 1] = Language.Hom.lift c [2] := by rfl
-    have hlist : ([0, 1] : List (Fin 3)) = [2] := hinj heq
-    exact absurd hlist (by decide)
+  refine ⟨by decide, fun hinj => ?_⟩
+  have heq : Language.Hom.lift c [0, 1] = Language.Hom.lift c [2] := by rfl
+  have hlist : ([0, 1] : List (Fin 3)) = [2] := hinj heq
+  exact absurd hlist (by decide)
 
 end PrefixDecoder
 

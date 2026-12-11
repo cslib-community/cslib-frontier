@@ -236,7 +236,7 @@ private def zeroAuxPRFFamily : AuxInputPRFFamily where
 
 /-- Oracle distinguisher querying the all-`false` word of length `|z|` and returning the first
 reply bit. -/
-private noncomputable def aiFirstBitQuery (z : List Bool) : WordOracleComp Unit Bool := do
+private noncomputable def aiFirstBitQuery (z : List Bool) : FunctionOracleComp Unit Bool := do
   let reply ← List.take 1 <$> ProbOracleComp.query ((), List.replicate z.length false)
   return reply.headD false
 
@@ -256,7 +256,7 @@ private theorem eval_oneBitRandomOracle (n : ℕ) :
       let table ← ProbComp.uniform (BitString n → BitString 1)
       (do
         let reply ← List.take 1 <$> ProbOracleComp.query ((), List.replicate n false)
-        return reply.headD false : WordOracleComp Unit Bool).run fun req =>
+        return reply.headD false : FunctionOracleComp Unit Bool).run fun req =>
         pure (randomFunctionOracle n table req.2))) =
       PMF.uniformOfFintype Bool := by
   have hhead (word : BitString 1) :
