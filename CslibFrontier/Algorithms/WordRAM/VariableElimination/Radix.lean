@@ -123,7 +123,8 @@ private theorem foldl_lookupFoldFn_found1 (env : LookupEnv) (zs : List ℕ) (rem
     simp only [List.foldl_cons, lookupFoldFn, one_ne_zero, false_and, ↓reduceIte]
     exact ih _
 
-private theorem foldl_lookupFoldFn_eq (env : LookupEnv) (zs : List ℕ) (remIdx : ℕ) :
+private theorem foldl_lookupFoldFn_eq {env : LookupEnv} (_hd : 0 < env.dom) (zs : List ℕ)
+    (remIdx : ℕ) :
     (zs.foldl (lookupFoldFn env) ⟨remIdx, 0, 0⟩).ans =
       assignScope zs (lsbDecode env.dom zs.length remIdx) env.target := by
   induction zs generalizing remIdx with
@@ -148,6 +149,7 @@ private theorem foldl_lookupFoldFn_lt {env : LookupEnv} (hd : 0 < env.dom) (zs :
     · exact ih _ hans
 
 theorem lookupAssign_result {args : LookupArgs} {us : List ℕ} {s : Memory.State}
+    (hd : 0 < args.dom)
     (hus : Block.HoldsList args.outPtr us s.mem) (hlen : us.length = args.outLen) :
     (Memory.spec 0).clientResult s (lookupAssign args) =
       assignScope us (lsbDecode args.dom us.length args.idx) args.target := by
@@ -156,7 +158,8 @@ theorem lookupAssign_result {args : LookupArgs} {us : List ℕ} {s : Memory.Stat
   change ((Memory.spec 0).clientResult s
     (arrayFoldProg (fun ((e, a), v) => pure (lookupFoldFn e a v))
       ⟨args.dom, args.target⟩ args.outPtr args.outLen ⟨args.idx, 0, 0⟩)).ans = _
-  rw [arrayFoldProg_pure_result_holdsList (f := lookupFoldFn) hus hlen, foldl_lookupFoldFn_eq]
+  rw [arrayFoldProg_pure_result_holdsList (f := lookupFoldFn) hus hlen,
+    foldl_lookupFoldFn_eq hd]
 
 theorem lookupAssign_realizes :
     Realizes .exact lookupAssign WordEncoding.encode WordEncoding.encode
