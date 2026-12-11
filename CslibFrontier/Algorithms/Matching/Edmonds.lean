@@ -149,7 +149,8 @@ theorem det_edmondsMatrix_ne_zero_iff [Nontrivial R] {G : V × V → Bool} :
 /-- The determinant of the Edmonds matrix has total degree at most `|V|`. -/
 theorem totalDegree_det_edmondsMatrix_le (G : V × V → Bool) :
     (edmondsMatrix (R := R) G).det.totalDegree ≤ Fintype.card V := by
-  simpa using totalDegree_det_le _ 1 (totalDegree_edmondsMatrix_le (R := R) G)
+  simpa using Cslib.ForMathlib.MvPolynomial.totalDegree_det_le _ 1
+    (totalDegree_edmondsMatrix_le (R := R) G)
 
 /-- **The randomized perfect-matching test**: for a bipartite graph with a perfect matching, over
 an integral domain, the Edmonds matrix at values drawn independently and uniformly from a nonempty
@@ -169,7 +170,8 @@ theorem exists_det_edmondsEval_ne_zero [IsDomain R] {G : V × V → Bool}
     (hG : HasPerfectMatching G) {S : Finset R} (hS : Fintype.card V < #S) :
     ∃ r : V × V → R, (∀ e, r e ∈ S) ∧ (edmondsEval G r).det ≠ 0 := by
   simp_rw [det_edmondsEval]
-  exact exists_eval_ne_zero_of_totalDegree_lt_card (det_edmondsMatrix_ne_zero hG)
+  exact Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card
+    (det_edmondsMatrix_ne_zero hG)
     ((totalDegree_det_edmondsMatrix_le G).trans_lt hS)
 
 end Cslib.Algorithms.Matching

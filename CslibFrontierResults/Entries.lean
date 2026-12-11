@@ -5797,7 +5797,7 @@ register_result "sturm-real-root-counting" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Polynomial.sturmSeq_map,
+    Cslib.ForMathlib.Polynomial.sturmSeq_map,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc_of_squarefree,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioo,
