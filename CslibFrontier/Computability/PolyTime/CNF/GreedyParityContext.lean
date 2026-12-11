@@ -35,7 +35,10 @@ inputs is the unit context, which gives the fixed-counter bounds for `GreedyPari
 
 ## Main results
 
-* `GreedyContext.computableInO_greedy`: independent time and polynomial-workspace bounds.
+* `GreedyContext.AdditiveBounds`, `GreedyContext.select_bounds`, `GreedyContext.greedy_bounds`:
+  explicit `.space` and `.time` bounds for `selectCertificate` and `greedyCertificate`.
+* `GreedyContext.computableInO_select`, `GreedyContext.computableInO_greedy`,
+  `GreedyContext.computableInPolySpace_greedy`: independent time and polynomial-workspace bounds.
 * `GreedyContext.count_greedy_eq_card_sat`: the fixed-counter correctness theorem pointwise.
 * `computableInO_selectBestTestRow`, `computableInO_greedyParityRows`,
   `computableInPolySpace_greedyParityRows`: fixed-counter time and workspace bounds, from the unit
@@ -328,7 +331,10 @@ private theorem input_le (c : C) (m P : ℕ) (rows : List (List Bool)) :
 section
 variable {α β γ : Type} {ei : α ↪ List Bool} {eb : β ↪ List Bool} {eg : γ ↪ List Bool}
 
-private def AdditiveBounds {f : α → β} (c : NativeCertificate f ei eb)
+/-- Additive-counter space/time bound for a `NativeCertificate`: workspace is polynomially bounded
+in the input encoding length, and runtime is bounded by `M a * (P a + R)` whenever `Pred a R`
+holds. -/
+@[expose] def AdditiveBounds {f : α → β} (c : NativeCertificate f ei eb)
     (M : α → ℕ) (Pred : α → ℕ → Prop) : Prop :=
   ∃ P : α → ℕ, PolyBounded (fun a => (ei a).length) P ∧
     ∀ a, c.space a ≤ P a ∧ (∀ R, Pred a R → c.time a ≤ M a * (P a + R))
@@ -524,9 +530,10 @@ private theorem select_bounds_struct {count : C × List (List Bool) → ℕ}
       congrArg Prod.fst hparams.2.1, congrArg Prod.snd hparams.2.1]
   exact haug_st ▸ hR j hj
 
-private theorem select_bounds {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat)
-    (hSpace : PolyBounded (fun r => (encProd encC (encList encBits) r).length) cCount.space) :
+/-- Direct space and additive counter-time bounds for `selectCertificate`. -/
+theorem select_bounds {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
     AdditiveBounds (selectCertificate cCount)
       (fun a => candidateTupleCount a.2.1 a.2.2.1 + 1)
       (fun a R => ∀ j ≤ candidateTupleCount a.2.1 a.2.2.1,
@@ -612,7 +619,8 @@ private theorem greedy_bounds_struct {count : C × List (List Bool) → ℕ}
     (fun _ => le_rfl) fun ⟨c, n, m, P, rows₀⟩ R hR i hi => ?_
   simpa only [outerInit, outerStep_iterate] using hR i hi
 
-private theorem greedy_bounds {count : C × List (List Bool) → ℕ}
+/-- Direct space and additive counter-time bounds for `greedyCertificate`. -/
+theorem greedy_bounds {count : C × List (List Bool) → ℕ}
     (cCount : NativeCertificate count (encContextRows encC) encNat)
     (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
     AdditiveBounds (greedyCertificate cCount)
