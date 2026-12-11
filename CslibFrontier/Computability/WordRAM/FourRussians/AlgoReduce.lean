@@ -10,26 +10,19 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.Function
-public import CslibFrontier.Computability.WordRAM.Realization.Basic
-import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Whole-Algorithm Four-Russians Reduction on the Standard Word RAM
 
-Compiles arbitrary structured, flat, randomized, and `RealizesBounded` algorithms over a
-`MixedOpFamily` into single fixed standard Word-RAM programs (`Code .standard`,
-`Program .standard`) using Layout B (`tabBase = M`, unshifted caller `[0, M)`), within
-`O(2^((c+1)*Lc) + 2^(ε*Lf))` extra words and build instructions (constants depending on the family
-and `ε`).
+Compiles arbitrary structured, flat, and randomized algorithms over a `MixedOpFamily` into single
+fixed standard Word-RAM programs (`Code .standard`, `Program .standard`) using Layout B
+(`tabBase = M`, unshifted caller `[0, M)`), within `O(2^((c+1)*Lc) + 2^(ε*Lf))` extra words and
+build instructions (constants depending on the family and `ε`).
 
 ## Main definitions
 
-* `Cslib.WordRAM.FourRussians.capMixed`: runtime cap wrapper turning uncapped `MixedOpFamily` code
-  into `(some Lc, some Lf)` code with zero syntactic change, allowing one fixed standard code to
-  serve all `(Lc, Lf)`.
 * `Cslib.WordRAM.FourRussians.projMixed`, `Cslib.WordRAM.FourRussians.clipData`: Layout-B
   projection and memory clipping above `M`.
 * `Cslib.WordRAM.FourRussians.liftParamsReg`: embedding of `r + 4` parameter-setup registers into
@@ -43,36 +36,23 @@ and `ε`).
   `Cslib.WordRAM.FourRussians.elimMixed_execCodeDist_of_lowering`,
   `Cslib.WordRAM.FourRussians.elimMixed_execCodeDist`: `n`-free deterministic, randomized, and
   distributional Layout-B reductions over `MixedOpFamily`.
-* `Cslib.WordRAM.FourRussians.paramsPrefix_init_execBounded`,
+* `Cslib.WordRAM.FourRussians.paramsPrefix_init_execWithin`,
   `Cslib.WordRAM.FourRussians.elimMixed_computesInTime`,
   `Cslib.WordRAM.FourRussians.elimMixed_uniformComputableInTime`,
   `Cslib.WordRAM.FourRussians.elimMixed_uniformDecidableInTime`,
-  `Cslib.WordRAM.FourRussians.elimMixed_program_halts`,
-  `Cslib.WordRAM.FourRussians.elimMixed_realizesBounded`: flat `Program`, decision, randomized
-  halting, and `RealizesBounded` lowering endpoints.
+  `Cslib.WordRAM.FourRussians.elimMixed_program_halts`: flat `Program`, decision, and randomized
+  halting lowering endpoints.
 -/
 
 public section
 
 namespace Cslib.WordRAM.FourRussians
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Resizable
 open Cslib.DataStructure Cslib.Probability
 open scoped ENNReal
 
-/-! ## §1. `capMixed`, Layout-B Embedding, & Mixed-Step Bridge -/
-
-/-- Tag uncapped `MixedOpFamily` code with runtime capacity bounds `(some Lc, some Lf)`. -/
-@[expose] def capMixed {F : MixedOpFamily} {B : Basis} {r : ℕ} (Lc Lf : ℕ) :
-    Code (F.toBasis B none none) r → Code (F.toBasis B (some Lc) (some Lf)) r :=
-  Cslib.Program.Code.map
-    (Sum.map (fun
-      | .const d v => .const d v
-      | .copy d s => .copy d s
-      | .alu (.inl f) d args => .alu (.inl f) d args
-      | .alu (.inr i) d args => .alu (.inr i) d args
-      | .load d a => .load d a
-      | .store a s => .store a s) id) id
+/-! ## §1. Layout-B Embedding & Mixed-Step Bridge -/
 
 /-- Project lowered Layout-B data back to caller registers `0..r-1` and `[0, M)` memory. -/
 @[expose] def projMixed {r rAux : ℕ} (M : ℕ) (z : Data (r + (4 + rAux))) : Data r where
@@ -200,24 +180,24 @@ private noncomputable def mixedBankSpec {F : MixedOpFamily} {S : StorageBackend}
 
 private def mixedEnvReg {r qTab mScr : ℕ} (u : Fin (4 * qTab + 1)) :
     Fin (r + (4 + ((4 * qTab + 1) + mScr))) :=
-  ⟨r + 4 + u.val, by omega⟩
+  Fin.natAdd r (Fin.natAdd 4 (Fin.castAdd mScr u))
 
 private def mixedScrReg {r qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n) :
     Fin (r + (4 + ((4 * qTab + 1) + mScr))) :=
-  ⟨r + 4 + (4 * qTab + 1) + j.val, by omega⟩
+  Fin.natAdd r (Fin.natAdd 4 (Fin.natAdd (4 * qTab + 1) (Fin.castLE hn j)))
 
 private theorem mixedEnvReg_inj {r qTab mScr : ℕ} :
     Function.Injective (mixedEnvReg (r := r) (qTab := qTab) (mScr := mScr)) :=
   fun _ _ h => Fin.ext (by
     have hv := congrArg Fin.val h
-    dsimp [mixedEnvReg] at hv
+    simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd] at hv
     omega)
 
 private theorem mixedScrReg_inj {r qTab mScr n : ℕ} (hn : n ≤ mScr) :
     Function.Injective (mixedScrReg (r := r) (qTab := qTab) hn) :=
   fun _ _ h => Fin.ext (by
     have hv := congrArg Fin.val h
-    dsimp [mixedScrReg] at hv
+    simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE] at hv
     omega)
 
 private abbrev mixedArg0 {F : MixedOpFamily} {capC? capF? : Option ℕ}
@@ -247,13 +227,13 @@ private def compileMixedOp {F : MixedOpFamily} {qTab nScr r : ℕ}
         (Fin.castAdd _ (args (mixedArg1 i))) (Fin.castAdd _ d) (mixedScrReg hm))
       (clearRangeCode (r + 4 + (4 * qTab + 1)) nScr (by omega))
 
-private theorem expand_compileMixedOp_capMixed {F : MixedOpFamily} {qTab nScr r Lc Lf : ℕ}
+private theorem expand_compileMixedOp_capMixedCode {F : MixedOpFamily} {qTab nScr r Lc Lf : ℕ}
     (mScr : ℕ) (hm : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
     (c : Code (F.toBasis .standard none none) r) :
     expandCode (compileMixedOp (capC? := some Lc) (capF? := some Lf) mScr hm emitOp)
-        (Fin.castAdd (4 + ((4 * qTab + 1) + mScr))) (capMixed Lc Lf c) =
+        (Fin.castAdd (4 + ((4 * qTab + 1) + mScr))) (capMixedCode Lc Lf c) =
       expandCode (compileMixedOp (capC? := none) (capF? := none) mScr hm emitOp)
         (Fin.castAdd (4 + ((4 * qTab + 1) + mScr))) c := by
   induction c with
@@ -292,60 +272,35 @@ private theorem compileMixed_not_readsWidth {F : MixedOpFamily} {qTab nScr r : �
       · exact hnw_emit _ _ _ _ _ _ h
       · exact clearRangeCode_not_readsWidth _ _ _ h
 
+private def mixedExtra {qTab : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ) :
+    Fin (4 + ((4 * qTab + 1) + mScr)) → ℕ :=
+  Fin.append ![Lc, Lf, M, w] (Fin.append (B.bank M w Lc Lf).env (fun _ => 0))
+
 private def mixedEmb {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
-    (tabMem : ℕ → ℕ) (x : Data r) : Data (r + (4 + ((4 * qTab + 1) + mScr))) where
-  regs reg :=
-    if h1 : reg.val < r then x.regs ⟨reg.val, h1⟩
-    else if reg.val = r then Lc
-    else if reg.val = r + 1 then Lf
-    else if reg.val = r + 2 then M
-    else if reg.val = r + 3 then w
-    else if h2 : reg.val < r + 4 + (4 * qTab + 1) then
-      (B.bank M w Lc Lf).env ⟨reg.val - (r + 4), by omega⟩
-    else 0
-  mem := memInsert M (B.extraWords Lc Lf) tabMem x.mem
+    (tabMem : ℕ → ℕ) (x : Data r) : Data (r + (4 + ((4 * qTab + 1) + mScr))) :=
+  { embedData (mixedExtra B mScr M Lc Lf w) x with
+    mem := memInsert M (B.extraWords Lc Lf) tabMem x.mem }
 
 private theorem mixedEmb_injective {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
     (tabMem : ℕ → ℕ) :
     Function.Injective (mixedEmb (r := r) B mScr M Lc Lf w tabMem) := by
   intro x₁ x₂ h
   refine Data.ext (funext fun i => ?_) (memInsert_injective M (B.extraWords Lc Lf) tabMem ?_)
-  · have hr := congrArg (fun d => d.regs (Fin.castAdd (4 + ((4 * qTab + 1) + mScr)) i)) h
-    simpa only [mixedEmb, Fin.val_castAdd, i.isLt, ↓reduceDIte] using hr
+  · simpa only [mixedEmb, embedData_regs_castAdd] using
+      congrArg (fun d => d.regs (Fin.castAdd (4 + ((4 * qTab + 1) + mScr)) i)) h
   · exact congrArg Data.mem h
 
 private theorem mixedEmb_regs_caller {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
     (tabMem : ℕ → ℕ) (x : Data r) (i : Fin r) :
-    (mixedEmb B mScr M Lc Lf w tabMem x).regs (Fin.castAdd _ i) = x.regs i := by
-  simp only [mixedEmb, Fin.val_castAdd, i.isLt, ↓reduceDIte]
-
-private theorem mixedEmb_regs_env {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
-    (tabMem : ℕ → ℕ) (x : Data r) (u : Fin (4 * qTab + 1)) :
-    (mixedEmb (r := r) B mScr M Lc Lf w tabMem x).regs (mixedEnvReg u) =
-      (B.bank M w Lc Lf).env u := by
-  have h1 : ¬r + 4 + u.val < r := by omega
-  have h2 : r + 4 + u.val ≠ r := by omega
-  have h3 : r + 4 + u.val ≠ r + 1 := by omega
-  have h4 : r + 4 + u.val ≠ r + 2 := by omega
-  have h5 : r + 4 + u.val ≠ r + 3 := by omega
-  have h6 : r + 4 + u.val < r + 4 + (4 * qTab + 1) := by omega
-  simp only [mixedEmb, mixedEnvReg, h1, h2, h3, h4, h5, h6, ↓reduceDIte, ↓reduceIte,
-    Nat.add_sub_cancel_left, Fin.eta]
+    (mixedEmb B mScr M Lc Lf w tabMem x).regs (Fin.castAdd _ i) = x.regs i :=
+  embedData_regs_castAdd (mixedExtra B mScr M Lc Lf w) x i
 
 private theorem mixedEmb_set {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
     (tabMem : ℕ → ℕ) (x : Data r) (i : Fin r) (v : ℕ) :
     mixedEmb B mScr M Lc Lf w tabMem (x.set i v) =
       (mixedEmb B mScr M Lc Lf w tabMem x).set (Fin.castAdd _ i) v := by
-  refine Data.ext (funext fun reg => ?_) rfl
-  by_cases hreg : reg = Fin.castAdd (4 + ((4 * qTab + 1) + mScr)) i
-  · subst hreg
-    simp only [mixedEmb_regs_caller, Data.set_regs, Function.update_self]
-  · rw [Data.set_regs, Function.update_of_ne hreg]
-    by_cases h1 : reg.val < r
-    · have hne : (⟨reg.val, h1⟩ : Fin r) ≠ i :=
-        fun h => hreg (Fin.ext (show reg.val = i.val from congrArg Fin.val h))
-      simp only [mixedEmb, h1, ↓reduceDIte, Data.set_regs, Function.update_of_ne hne]
-    · simp only [mixedEmb, h1, ↓reduceDIte]
+  have hs := congrArg Data.regs (embedData_set (mixedExtra B mScr M Lc Lf w) x i v)
+  exact Data.ext hs rfl
 
 private theorem mixedEmb_cond {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
     (tabMem : ℕ → ℕ) (t : Cond r) (x : Data r) :
@@ -357,9 +312,7 @@ private theorem projMixed_mixedEmb {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc
     projMixed M (mixedEmb B mScr M Lc Lf w tabMem x) = clipData M x := by
   refine Data.ext (funext fun i => mixedEmb_regs_caller B mScr M Lc Lf w tabMem x i) ?_
   ext a
-  by_cases ha : a < M
-  · simp only [projMixed, clipData, mixedEmb, memInsert, ha, ↓reduceIte]
-  · simp only [projMixed, clipData, ha, ↓reduceIte]
+  by_cases ha : a < M <;> simp only [projMixed, clipData, mixedEmb, memInsert, ha, ↓reduceIte]
 
 /-- Machine data invariant: every register/memory cell fits in `w` bits and memory above `M`
 is zeroed. -/
@@ -390,51 +343,45 @@ private theorem memInsert_tabMem_rep {qTab : ℕ} {B : BankSpec qTab} {M w Lc Lf
     {tabMem mem : ℕ → ℕ} (hrep : (B.bank M w Lc Lf).Rep tabMem) :
     (B.bank M w Lc Lf).Rep (memInsert M (B.extraWords Lc Lf) tabMem mem) := by
   intro t k x hx
-  have h1 := hrep t k x hx
   have ha1 : M ≤ M + B.tableOffset Lc Lf t + prefixIndex k x.val := by omega
   have ha2 : M + B.tableOffset Lc Lf t + prefixIndex k x.val < M + B.extraWords Lc Lf := by
     dsimp only [BankSpec.bank] at hx
     have hlt := prefixIndex_lt hx x.isLt
     have hoff := B.tableOffset_add_le Lc Lf t
-    have hext := Nat.le_add_right (B.tableWords Lc Lf) (B.scrWords Lc Lf)
-    dsimp only [BankSpec.extraWords]
+    have hext : B.tableWords Lc Lf ≤ B.extraWords Lc Lf := Nat.le_add_right _ _
     omega
   simpa only [BankSpec.bank, StorageBackend.wordAligned_read,
-    memInsert_tab tabMem mem ha1 ha2] using h1
+    memInsert_tab tabMem mem ha1 ha2] using hrep t k x hx
 
 private theorem mixedEmb_bounded {qTab r : ℕ} {B : BankSpec qTab} {mScr M Lc Lf w : ℕ}
     {tabMem : ℕ → ℕ} (hok : (B.bank M w Lc Lf).Ok w)
     (htab : ∀ a, M ≤ a → a < M + B.extraWords Lc Lf → Fits w (tabMem a))
     (hflc : Fits w Lc) (hflf : Fits w Lf) (hfm : Fits w M) (hfw : Fits w w)
     {x : Data r} (hx : x.Bounded w) :
-    (mixedEmb B mScr M Lc Lf w tabMem x).Bounded w := by
-  refine ⟨fun reg => ?_, fun a => ?_⟩
-  · dsimp [mixedEmb]
-    split_ifs with h1 h2 h3 h4 h5 h6
-    · exact hx.1 ⟨reg.val, h1⟩
-    · exact hflc
-    · exact hflf
-    · exact hfm
-    · exact hfw
-    · exact (B.bank M w Lc Lf).env_bounded hok _
-    · exact fits_zero w
-  · dsimp [mixedEmb, memInsert]
-    split_ifs with ha1 ha2
-    · exact hx.2 a
-    · exact htab a (by omega) ha2
-    · exact hx.2 (a - B.extraWords Lc Lf)
+    (mixedEmb B mScr M Lc Lf w tabMem x).Bounded w :=
+  ⟨(embedData_bounded (Fin.addCases
+      (fun i => by fin_cases i <;> simp only [mixedExtra, Fin.append_left] <;> assumption)
+      (Fin.addCases (fun u => by simpa only [mixedExtra, Fin.append_right, Fin.append_left] using
+          (B.bank M w Lc Lf).env_bounded hok u)
+        fun _ => by simpa only [mixedExtra, Fin.append_right] using fits_zero w)) hx).1,
+    fun a => by
+      dsimp only [mixedEmb, memInsert]
+      split_ifs with ha1 ha2
+      · exact hx.2 a
+      · exact htab a (by omega) ha2
+      · exact hx.2 (a - B.extraWords Lc Lf)⟩
 
 private theorem mixedScrReg_ne_castAdd {r qTab mScr n : ℕ} (hn : n ≤ mScr)
     (j : Fin n) (k : Fin r) : mixedScrReg (qTab := qTab) hn j ≠ Fin.castAdd _ k :=
   ne_of_apply_ne Fin.val (by
-    dsimp only [mixedScrReg, Fin.val_castAdd]
+    simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE, Fin.val_castAdd]
     omega)
 
 private theorem mixedScrReg_ne_env {r qTab mScr n : ℕ} (hn : n ≤ mScr)
     (j : Fin n) (u : Fin (4 * qTab + 1)) :
     mixedScrReg (r := r) hn j ≠ mixedEnvReg u :=
   ne_of_apply_ne Fin.val (by
-    dsimp only [mixedScrReg, mixedEnvReg]
+    simp only [mixedScrReg, mixedEnvReg, Fin.val_natAdd, Fin.val_castLE, Fin.val_castAdd]
     omega)
 
 private theorem mixedStep_alu_inr {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : ℕ}
@@ -447,7 +394,7 @@ private theorem mixedStep_alu_inr {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : 
     (htab : ∀ a, M ≤ a → a < M + (mixedBankSpec L).extraWords Lc Lf → Fits w (tabMem a))
     (i : Fin (F.qCompat + F.qFriendly)) (d : Fin r)
     (args : Fin ((F.toBasis .standard (some Lc) (some Lf)).Arity (.inr i)) → Fin r)
-    {x y : Data r} (hinv : MixedInv M w x)
+    {x y : Data r} (hx : x.Bounded w)
     (ho : (Op.alu (.inr i) d args :
       Op (F.toBasis .standard (some Lc) (some Lf)) r).eval w x = some y) :
     ExecBounded w (M + (mixedBankSpec L).extraWords Lc Lf)
@@ -455,100 +402,47 @@ private theorem mixedStep_alu_inr {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : 
           (.alu (.inr i) d args))
         (mixedEmb (mixedBankSpec L) mScr M Lc Lf w tabMem x)
         (mixedEmb (mixedBankSpec L) mScr M Lc Lf w tabMem y)
-        (max 1 (L.K + L.nScr)) ∧ MixedInv M w y := by
+        (L.K + L.nScr) := by
   let B := mixedBankSpec L
   let emb := mixedEmb (r := r) B mScr M Lc Lf w tabMem
-  have hle_tb : (B.bank M w Lc Lf).tableEnd ≤ M + B.extraWords Lc Lf := by
-    dsimp [TableBank.tableEnd, BankSpec.bank, BankSpec.extraWords]
-    omega
-  change ((F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i)
-    (x.regs ∘ args) >>= Data.put w x d) = some y at ho
   rcases Option.bind_eq_some_iff.mp ho with ⟨v, hfv, hput⟩
-  dsimp only [Data.put] at hput
-  split_ifs at hput with hf
-  obtain rfl : x.set d v = y := Option.some.inj hput
+  obtain ⟨_, rfl⟩ := Data.put_eq_some.mp hput
   have harg : ![((emb x).regs (Fin.castAdd _ (args (mixedArg0 i)))),
-      ((emb x).regs (Fin.castAdd _ (args (mixedArg1 i))))] = x.regs ∘ args := by
-    ext j
-    fin_cases j
-    · exact mixedEmb_regs_caller _ _ _ _ _ _ _ _ (args (mixedArg0 i))
-    · exact mixedEmb_regs_caller _ _ _ _ _ _ _ _ (args (mixedArg1 i))
+      ((emb x).regs (Fin.castAdd _ (args (mixedArg1 i))))] = x.regs ∘ args :=
+    funext fun j => by fin_cases j <;> exact mixedEmb_regs_caller _ _ _ _ _ _ _ _ _
   obtain ⟨y1, hy1, hy1m, hy1d, hy1r⟩ := L.execBounded (B.bank M w Lc Lf) mixedEnvReg i
     (Fin.castAdd _ (args (mixedArg0 i))) (Fin.castAdd _ (args (mixedArg1 i)))
     (Fin.castAdd _ d) (mixedScrReg hm) (emb x) v rfl (funext fun t => (L.subCap_eq Lc Lf t).symm)
     hok (memInsert_tabMem_rep hrep) haw (mixedScrReg_inj hm)
     (fun j => ⟨mixedScrReg_ne_castAdd hm j _, mixedScrReg_ne_castAdd hm j _,
       mixedScrReg_ne_castAdd hm j _, mixedScrReg_ne_env hm j⟩)
-    (mixedEmb_bounded hok htab hflc hflf hfm hfw hinv.1)
-    (funext fun u => mixedEmb_regs_env B mScr M Lc Lf w tabMem x u) (harg ▸ hfv)
+    (mixedEmb_bounded hok htab hflc hflf hfm hfw hx)
+    (funext fun u => by simp only [emb, mixedEmb, mixedExtra, mixedEnvReg, Function.comp_apply,
+      embedData_regs_natAdd, Fin.append_right, Fin.append_left]) (harg ▸ hfv)
   obtain ⟨y2, hy2, hy2m, hy2p, hy2z⟩ :=
     clearRangeCode_execBounded (B := .standard) (w := w) (L := M + B.extraWords Lc Lf)
       (r + 4 + (4 * L.qTab + 1)) L.nScr (by omega) y1
-  have hy2_eq : y2 = emb (x.set d v) := by
-    dsimp only [emb]
-    rw [mixedEmb_set]
-    refine Data.ext (funext fun reg => ?_) (hy2m.trans hy1m)
-    by_cases hscr_r :
-        r + 4 + (4 * L.qTab + 1) ≤ reg.val ∧ reg.val < r + 4 + (4 * L.qTab + 1) + L.nScr
-    · have hne : reg ≠ Fin.castAdd _ d :=
-        ne_of_apply_ne Fin.val (by
-          dsimp only [Fin.val_castAdd]
-          omega)
-      rw [Data.set_regs, Function.update_of_ne hne, hy2z reg hscr_r.1 hscr_r.2]
-      simp only [mixedEmb, show ¬reg.val < r by omega, show reg.val ≠ r by omega,
-        show reg.val ≠ r + 1 by omega, show reg.val ≠ r + 2 by omega,
-        show reg.val ≠ r + 3 by omega, show ¬reg.val < r + 4 + (4 * L.qTab + 1) by omega,
-        ↓reduceDIte, ↓reduceIte]
-    · rw [hy2p reg (by omega)]
-      by_cases hd_r : reg = Fin.castAdd _ d
-      · subst hd_r
-        simp only [Data.set_regs, Function.update_self, hy1d]
-      · rw [Data.set_regs, Function.update_of_ne hd_r]
-        exact hy1r reg hd_r (fun j => ne_of_apply_ne Fin.val (by
-          dsimp only [mixedScrReg]
-          omega))
-  have hres := ((hy1.mono_bound hle_tb).seq hy2).mono (le_max_right 1 (L.K + L.nScr))
-  rw [hy2_eq] at hres
-  obtain ⟨⟨hreg, hmem⟩, hzero⟩ := hinv
-  refine ⟨hres, ⟨⟨fun j => ?_, hmem⟩, hzero⟩⟩
-  by_cases hj : j = d <;> simp only [Data.set_regs, hj, Function.update_apply, ↓reduceIte, hf, hreg]
-
-private theorem mixedStep_store {qTab r w M Lc Lf : ℕ} (B : BankSpec qTab) (mScr : ℕ)
-    {tabMem : ℕ → ℕ} {x y : Data r} (a s : Fin r) (ha : x.regs a < M) (hinv : MixedInv M w x)
-    (hy : y = x.write (x.regs a) (x.regs s)) :
-    ExecBounded (B := .standard) w (M + B.extraWords Lc Lf)
-        (.op (.store (Fin.castAdd _ a) (Fin.castAdd _ s)))
-        (mixedEmb B mScr M Lc Lf w tabMem x) (mixedEmb B mScr M Lc Lf w tabMem y) 1 ∧
-      MixedInv M w y := by
-  subst hy
-  let emb := mixedEmb (r := r) B mScr M Lc Lf w tabMem
-  have haddr : (emb x).regs (Fin.castAdd _ a) = x.regs a :=
-    mixedEmb_regs_caller _ _ _ _ _ _ _ _ a
-  have hval : (emb x).regs (Fin.castAdd _ s) = x.regs s :=
-    mixedEmb_regs_caller _ _ _ _ _ _ _ _ s
-  have hstep1 : ExecBounded (B := .standard) w (M + B.extraWords Lc Lf)
-      (.op (.store (Fin.castAdd _ a) (Fin.castAdd _ s))) (emb x)
-      ((emb x).write ((emb x).regs (Fin.castAdd _ a)) ((emb x).regs (Fin.castAdd _ s))) 1 :=
-    .store (by
-      rw [haddr]
-      exact ha.trans_le (Nat.le_add_right _ _))
-  have hweq : (emb x).write ((emb x).regs (Fin.castAdd _ a)) ((emb x).regs (Fin.castAdd _ s)) =
-      emb (x.write (x.regs a) (x.regs s)) := by
-    refine Data.ext rfl ?_
-    rw [haddr, hval]
-    have hupd :=
-      memInsert_update_shiftAddr M (B.extraWords Lc Lf) tabMem x.mem (x.regs a) (x.regs s)
-    rw [shiftAddr_lt ha] at hupd
-    exact hupd
-  rw [hweq] at hstep1
-  obtain ⟨⟨hreg, hmem⟩, hzero⟩ := hinv
-  refine ⟨hstep1, ⟨⟨hreg, fun b => ?_⟩, fun b hbM => ?_⟩⟩
-  · by_cases hba : b = x.regs a
-    · simp only [Data.write, hba, Function.update_self, hreg s]
-    · simp only [Data.write, Function.update_of_ne hba, hmem b]
-  · simp only [Data.write]
-    rw [Function.update_of_ne (by omega : b ≠ x.regs a)]
-    exact hzero b hbM
+  rw [← show y2 = mixedEmb (mixedBankSpec L) mScr M Lc Lf w tabMem (x.set d v) from
+      Data.ext (funext fun reg => ?_) (hy2m.trans hy1m)]
+  · exact (hy1.mono_bound (Nat.add_le_add_left (Nat.le_add_right _ _) M)).seq hy2
+  rw [mixedEmb_set]
+  let base := r + 4 + (4 * L.qTab + 1)
+  by_cases hscr_r : base ≤ reg.val ∧ reg.val < base + L.nScr
+  · have hne : reg ≠ Fin.castAdd _ d := ne_of_apply_ne Fin.val (by
+      simp only [Fin.val_castAdd]
+      omega)
+    have hreg : reg = mixedScrReg hm ⟨reg.val - base, by omega⟩ := Fin.ext (by
+      simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE, base]
+      omega)
+    rw [hy2z reg hscr_r.1 hscr_r.2, Data.set_regs, Function.update_of_ne hne, hreg]
+    simp only [mixedEmb, mixedExtra, mixedScrReg, embedData_regs_natAdd, Fin.append_right]
+  · rw [hy2p reg (by omega), Data.set_regs]
+    by_cases hd_r : reg = Fin.castAdd _ d
+    · simp only [hd_r, Function.update_self, hy1d]
+    · rw [Function.update_of_ne hd_r]
+      exact hy1r reg hd_r fun j => ne_of_apply_ne Fin.val (by
+        simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE]
+        omega)
 
 private theorem mixedStep_execBounded {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : ℕ}
     (L : MixedLowering F StorageBackend.wordAligned ε) (mScr : ℕ) (hm : L.nScr ≤ mScr)
@@ -563,64 +457,56 @@ private theorem mixedStep_execBounded {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf 
         (compileMixedOp (capC? := some Lc) (capF? := some Lf) mScr hm L.emitOp o)
         (mixedEmb (mixedBankSpec L) mScr M Lc Lf w tabMem x)
         (mixedEmb (mixedBankSpec L) mScr M Lc Lf w tabMem y)
-        (max 1 (L.K + L.nScr)) ∧ MixedInv M w y := by
+        (L.K + L.nScr) ∧ MixedInv M w y := by
   let B := mixedBankSpec L
   let emb := mixedEmb (r := r) B mScr M Lc Lf w tabMem
-  obtain ⟨⟨hreg, hmem⟩, hzero⟩ := hinv
+  have h1K : 1 ≤ L.K + L.nScr := L.one_le_K.trans (Nat.le_add_right _ _)
+  have hinv_y : MixedInv M w y := ⟨(Exec.op ho).bounded hinv.1,
+    fun a ha => ((ExecBoundedExact.op hb ho).mem_eq_of_ge ha).trans (hinv.2 a ha)⟩
   cases o with
   | const d v =>
     obtain ⟨hf, rfl⟩ : Fits w v ∧ x.set d v = y := by
       simpa only [Op.eval, Data.put, Option.ite_none_right_eq_some, Option.some.injEq] using ho
-    have hstep1 : ExecBounded (B := .standard) w (M + B.extraWords Lc Lf)
-        (.op (.const (Fin.castAdd _ d) v)) (emb x) ((emb x).set (Fin.castAdd _ d) v) 1 := .const hf
-    rw [← mixedEmb_set] at hstep1
-    refine ⟨hstep1.mono (le_max_left 1 (L.K + L.nScr)), ⟨⟨fun i => by
-      by_cases hi : i = d <;> simp only [Data.set_regs, hi, Function.update_apply, ↓reduceIte,
-        hf, hreg], hmem⟩, hzero⟩⟩
+    exact ⟨((mixedEmb_set B mScr M Lc Lf w tabMem x d v).symm ▸
+      ExecBounded.const (B := .standard) (L := M + B.extraWords Lc Lf) (x := emb x) hf).mono h1K,
+      hinv_y⟩
   | copy d s =>
     obtain rfl : x.set d (x.regs s) = y := Option.some.inj ho
-    have hstep1 : ExecBounded (B := .standard) w (M + B.extraWords Lc Lf)
-        (.op (.copy (Fin.castAdd _ d) (Fin.castAdd _ s))) (emb x)
-        ((emb x).set (Fin.castAdd _ d) ((emb x).regs (Fin.castAdd _ s))) 1 := .copy
+    have hstep1 := ExecBounded.copy (B := .standard) (w := w) (L := M + B.extraWords Lc Lf)
+      (x := emb x) (d := Fin.castAdd _ d) (s := Fin.castAdd _ s)
     rw [mixedEmb_regs_caller, ← mixedEmb_set] at hstep1
-    exact ⟨hstep1.mono (by omega), mixedInv_set d s ⟨⟨hreg, hmem⟩, hzero⟩ le_rfl⟩
+    exact ⟨hstep1.mono h1K, hinv_y⟩
   | load d a =>
     obtain rfl : x.set d (x.mem (x.regs a)) = y := Option.some.inj ho
-    have ha : x.regs a < M := hb
-    have haddr : (emb x).regs (Fin.castAdd _ a) = x.regs a := mixedEmb_regs_caller _ _ _ _ _ _ _ _ a
-    have hme : (emb x).mem (x.regs a) = x.mem (x.regs a) := by
-      simp only [emb, mixedEmb, memInsert, ha, ↓reduceIte]
-    have hstep1 : ExecBounded (B := .standard) w (M + B.extraWords Lc Lf)
-        (.op (.load (Fin.castAdd _ d) (Fin.castAdd _ a))) (emb x)
-        ((emb x).set (Fin.castAdd _ d) ((emb x).mem ((emb x).regs (Fin.castAdd _ a)))) 1 :=
-      .load (haddr ▸ ha.trans_le (Nat.le_add_right _ _))
-    rw [haddr, hme, ← mixedEmb_set] at hstep1
-    exact ⟨hstep1.mono (by omega), ⟨⟨fun i => by
-      by_cases hi : i = d <;> simp only [Data.set_regs, hi, Function.update_apply, ↓reduceIte,
-        hmem, hreg], hmem⟩, hzero⟩⟩
+    have hstep1 := ExecBounded.load (B := .standard) (w := w) (L := M + B.extraWords Lc Lf)
+      (x := emb x) (d := Fin.castAdd _ d) (a := Fin.castAdd _ a)
+      ((mixedEmb_regs_caller B mScr M Lc Lf w tabMem x a).symm ▸ hb.trans_le (Nat.le_add_right _ _))
+    rw [show (emb x).mem ((emb x).regs (Fin.castAdd _ a)) = x.mem (x.regs a) from by
+      simp only [emb, mixedEmb, embedData_regs_castAdd, memInsert, show x.regs a < M from hb,
+        ↓reduceIte], ← mixedEmb_set] at hstep1
+    exact ⟨hstep1.mono h1K, hinv_y⟩
   | store a s =>
-    exact (mixedStep_store B mScr a s hb ⟨⟨hreg, hmem⟩, hzero⟩ (Option.some.inj ho).symm).imp
-      (fun h => h.mono (by omega)) id
+    obtain rfl : x.write (x.regs a) (x.regs s) = y := Option.some.inj ho
+    have hstep1 := ExecBounded.store (B := .standard) (w := w) (L := M + B.extraWords Lc Lf)
+      (x := emb x) (a := Fin.castAdd _ a) (s := Fin.castAdd _ s)
+      ((mixedEmb_regs_caller B mScr M Lc Lf w tabMem x a).symm ▸ hb.trans_le (Nat.le_add_right _ _))
+    rw [show (emb x).write ((emb x).regs (Fin.castAdd _ a)) ((emb x).regs (Fin.castAdd _ s)) =
+        emb (x.write (x.regs a) (x.regs s)) from Data.ext rfl (by
+      simp only [emb, mixedEmb, embedData_regs_castAdd, Data.write_mem]
+      rw [← memInsert_update_shiftAddr, shiftAddr_lt hb])] at hstep1
+    exact ⟨hstep1.mono h1K, hinv_y⟩
   | alu f d args =>
     cases f with
     | inl f =>
-      change (Basis.standard.interp w f (x.regs ∘ args) >>= Data.put w x d) = some y at ho
-      rcases Option.bind_eq_some_iff.mp ho with ⟨v, hfv, hput⟩
-      dsimp only [Data.put] at hput
-      split_ifs at hput with hf
-      obtain rfl : x.set d v = y := Option.some.inj hput
-      have hstep1 : ExecBounded (B := .standard) w (M + B.extraWords Lc Lf)
-          (.op (.alu f (Fin.castAdd _ d) fun i => Fin.castAdd _ (args i))) (emb x)
-          ((emb x).set (Fin.castAdd _ d) v) 1 :=
-        .alu (v := v) (Eq.trans (congrArg (Basis.standard.interp w f)
-          (funext fun i => mixedEmb_regs_caller _ _ _ _ _ _ _ _ (args i))) hfv) hf
-      rw [← mixedEmb_set] at hstep1
-      exact ⟨hstep1.mono (by omega), ⟨⟨fun i => by
-        by_cases hi : i = d <;> simp only [Data.set_regs, hi, Function.update_apply, ↓reduceIte,
-          hf, hreg], hmem⟩, hzero⟩⟩
+      exact ⟨(ExecBounded.op (B := .standard) (w := w) (L := M + B.extraWords Lc Lf)
+        (o := .alu f (Fin.castAdd _ d) (fun i => Fin.castAdd _ (args i))) trivial
+        (lift_stdAlu_eval (B := .standard) (Fin.castAdd _) emb
+          (fun i v => (mixedEmb_set B mScr M Lc Lf w tabMem x i v).symm)
+          (show (Op.alu f d args : Op .standard r).eval w x = some y from ho))).mono h1K,
+        hinv_y⟩
     | inr i =>
-      exact mixedStep_alu_inr L mScr hm haw hok hflc hflf hfm hfw hrep htab i d args
-        ⟨⟨hreg, hmem⟩, hzero⟩ ho
+      exact ⟨mixedStep_alu_inr L mScr hm haw hok hflc hflf hfm hfw hrep htab i d args hinv.1 ho,
+        hinv_y⟩
 
 private theorem mixedPrefix_eq_emb_regs {qTab r : ℕ} (B : BankSpec qTab) (mScr : ℕ)
     (hm : B.buildScr ≤ mScr) {w M Lc Lf : ℕ} {x : Data r}
@@ -637,53 +523,41 @@ private theorem mixedPrefix_eq_emb_regs {qTab r : ℕ} (B : BankSpec qTab) (mScr
       y2.regs j = 0) :
     y2.regs = (mixedEmb B mScr M Lc Lf w y2.mem x).regs := by
   refine funext fun reg => ?_
-  by_cases hscr : r + 4 + (4 * qTab + 1) ≤ reg.val ∧ reg.val < r + 4 + (4 * qTab + 1) + mScr
-  · rw [hy2z reg hscr.1 hscr.2]
-    simp only [mixedEmb, show ¬reg.val < r by omega, show reg.val ≠ r by omega,
-      show reg.val ≠ r + 1 by omega, show reg.val ≠ r + 2 by omega,
-      show reg.val ≠ r + 3 by omega, show ¬reg.val < r + 4 + (4 * qTab + 1) by omega,
-      ↓reduceDIte, ↓reduceIte]
-  · rw [hy2p reg (by omega)]
-    by_cases h1 : reg.val < r
-    · have heq := hpres1 reg
-        (fun u => ne_of_apply_ne Fin.val (by
-          dsimp only [mixedEnvReg]
+  cases reg using Fin.addCases with
+  | left i =>
+    have hy2 := hy2p (Fin.castAdd _ i) (Or.inl (by
+      dsimp only [Fin.val_castAdd]
+      omega))
+    have hy1 := hpres1 (Fin.castAdd _ i)
+      (fun u => ne_of_apply_ne Fin.val (by
+        simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd]
+        omega))
+      (mixedScrReg_ne_castAdd hm · i)
+    simpa only [mixedEmb, embedData_regs_castAdd] using hy2.trans (hy1.trans (hd_x i))
+  | right k =>
+    cases k using Fin.addCases with
+    | left j =>
+      have hy2 := hy2p (Fin.natAdd r (Fin.castAdd _ j)) (Or.inl (by
+        dsimp only [Fin.val_natAdd, Fin.val_castAdd]
+        omega))
+      simp only [mixedEmb, mixedExtra, embedData_regs_natAdd, Fin.append_left]
+      fin_cases j <;> simpa only [Fin.natAdd, Fin.castAdd, Fin.mk_zero] using
+        hy2.trans (by first | exact hlc1 | exact hlf1 | exact hm1 | exact hw1)
+    | right k' =>
+      cases k' using Fin.addCases with
+      | left u =>
+        have hy2 := hy2p (mixedEnvReg u) (Or.inl (by
+          simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd]
           omega))
-        (fun j => ne_of_apply_ne Fin.val (by
-          dsimp only [mixedScrReg]
-          omega))
-      have hreg_x : d.regs reg = x.regs ⟨reg.val, h1⟩ :=
-        (congrArg d.regs (Fin.ext rfl)).trans (hd_x ⟨reg.val, h1⟩)
-      dsimp only [mixedEmb]
-      split_ifs
-      rw [heq, hreg_x]
-    · by_cases hr0 : reg.val = r
-      · rw [show reg = ⟨r, by omega⟩ from Fin.ext hr0, hlc1]
-        dsimp only [mixedEmb]
-        split_ifs <;> omega
-      · by_cases hr1' : reg.val = r + 1
-        · rw [show reg = ⟨r + 1, by omega⟩ from Fin.ext hr1', hlf1]
-          dsimp only [mixedEmb]
-          split_ifs <;> omega
-        · by_cases hr2 : reg.val = r + 2
-          · rw [show reg = ⟨r + 2, by omega⟩ from Fin.ext hr2, hm1]
-            dsimp only [mixedEmb]
-            split_ifs <;> omega
-          · by_cases hr3 : reg.val = r + 3
-            · rw [show reg = ⟨r + 3, by omega⟩ from Fin.ext hr3, hw1]
-              dsimp only [mixedEmb]
-              split_ifs <;> omega
-            · have hlt : reg.val < r + 4 + (4 * qTab + 1) := by omega
-              let u : Fin (4 * qTab + 1) := ⟨reg.val - (r + 4), by omega⟩
-              have hu : reg = mixedEnvReg u := Fin.ext (by
-                dsimp only [mixedEnvReg, u]
-                omega)
-              rw [hu]
-              dsimp only [mixedEmb, mixedEnvReg]
-              split_ifs <;> first
-                | omega
-                | simpa only [mixedEnvReg, Function.comp_apply, Nat.add_sub_cancel_left,
-                    Fin.eta] using congrFun henv1 u
+        simpa only [mixedEmb, mixedExtra, mixedEnvReg, embedData_regs_natAdd, Fin.append_right,
+          Fin.append_left] using hy2.trans (congrFun henv1 u)
+      | right s =>
+        have hz := hy2z (Fin.natAdd r (Fin.natAdd 4 (Fin.natAdd (4 * qTab + 1) s))) (by
+          dsimp only [Fin.val_natAdd]
+          omega) (by
+          dsimp only [Fin.val_natAdd]
+          omega)
+        simpa only [mixedEmb, mixedExtra, embedData_regs_natAdd, Fin.append_right] using hz
 
 private theorem mixedPrefix_eq_emb_mem {qTab r : ℕ} (B : BankSpec qTab) (mScr : ℕ)
     {w M Lc Lf : ℕ} {x : Data r}
@@ -727,32 +601,14 @@ private theorem mixedPrefix_execBounded {qTab r : ℕ} (B : BankSpec qTab) (mScr
       ⟨r + 3, by omega⟩ (mixedScrReg hm) hw0 hfit hprog mixedEnvReg_inj
       (mixedScrReg_inj hm)
       (fun u j => (mixedScrReg_ne_env hm j u).symm)
-      (fun u =>
-        ⟨ne_of_apply_ne Fin.val (by
-            dsimp only [mixedEnvReg]
-            omega),
-        ne_of_apply_ne Fin.val (by
-            dsimp only [mixedEnvReg]
-            omega),
-        ne_of_apply_ne Fin.val (by
-            dsimp only [mixedEnvReg]
-            omega),
-        ne_of_apply_ne Fin.val (by
-            dsimp only [mixedEnvReg]
-            omega)⟩)
-      (fun j =>
-        ⟨ne_of_apply_ne Fin.val (by
-            dsimp only [mixedScrReg]
-            omega),
-        ne_of_apply_ne Fin.val (by
-            dsimp only [mixedScrReg]
-            omega),
-        ne_of_apply_ne Fin.val (by
-            dsimp only [mixedScrReg]
-            omega),
-        ne_of_apply_ne Fin.val (by
-            dsimp only [mixedScrReg]
-            omega)⟩)
+      (fun u => by
+        refine ⟨?_, ?_, ?_, ?_⟩ <;> exact ne_of_apply_ne Fin.val (by
+          simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd]
+          omega))
+      (fun j => by
+        refine ⟨?_, ?_, ?_, ?_⟩ <;> exact ne_of_apply_ne Fin.val (by
+          simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE]
+          omega))
       hd_m hd_lc hd_lf hd_w (fun a ha1 _ => hd_mge a ((Nat.le_add_right _ _).trans ha1))
   obtain ⟨y2, hy2, hy2m, hy2p, hy2z⟩ :=
     clearRangeCode_execBounded (B := .standard) (w := w) (L := M + B.extraWords Lc Lf)
@@ -813,18 +669,18 @@ private theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
       ((B.buildTime Lc Lf + mScr : ℕ) : ℝ) ≤
         (Ctot : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
   intro B Ctot Lc Lf
+  let X : ℝ := (2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)
   obtain ⟨hext, h1le, hS⟩ := sum_pow_sum_le L hsum Lc Lf
   let Ssum := ∑ t : Fin L.qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (L.cMax * (B.cap Lc Lf t + 1))
   constructor
   · calc ((B.extraWords Lc Lf : ℕ) : ℝ) ≤ 2 * (Ssum : ℝ) := by exact_mod_cast hext
-      _ ≤ 2 * ((C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) :=
-          mul_le_mul_of_nonneg_left hS (by norm_num)
-      _ ≤ (Ctot : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
+      _ ≤ 2 * ((C : ℝ) * X) := mul_le_mul_of_nonneg_left hS (by norm_num)
+      _ ≤ (Ctot : ℝ) * X := by
           rw [← mul_assoc]
           refine mul_le_mul_of_nonneg_right ?_ (by linarith [h1le])
-          exact_mod_cast (by
+          exact_mod_cast (show 2 * C ≤ Ctot by
             dsimp only [Ctot]
-            omega : 2 * C ≤ Ctot)
+            omega)
   · have hbt : B.buildTime Lc Lf + mScr = B.buildCostConst * Ssum + (B.buildCostConst + mScr) := by
       dsimp only [BankSpec.buildTime, B, mixedBankSpec]
       exact Nat.add_assoc _ _ _
@@ -833,24 +689,20 @@ private theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
           rw [hbt]
           push_cast
           ring
-      _ ≤ (B.buildCostConst : ℝ) *
-            ((C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) +
-            ((B.buildCostConst + mScr : ℕ) : ℝ) *
-              ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
+      _ ≤ (B.buildCostConst : ℝ) * ((C : ℝ) * X) + ((B.buildCostConst + mScr : ℕ) : ℝ) * X := by
           gcongr
           simpa only [Nat.cast_add, mul_one] using mul_le_mul_of_nonneg_left h1le
             (by positivity : (0 : ℝ) ≤ B.buildCostConst + mScr)
-      _ = ((B.buildCostConst * C + (B.buildCostConst + mScr) : ℕ) : ℝ) *
-            ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
+      _ = ((B.buildCostConst * C + (B.buildCostConst + mScr) : ℕ) : ℝ) * X := by
           push_cast
           ring
-      _ ≤ (Ctot : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
+      _ ≤ (Ctot : ℝ) * X := by
           refine mul_le_mul_of_nonneg_right ?_ (by positivity)
           have hdist : B.buildCostConst * (C + 1) = B.buildCostConst * C + B.buildCostConst := by
             ring
-          exact_mod_cast (by
+          exact_mod_cast (show B.buildCostConst * C + (B.buildCostConst + mScr) ≤ Ctot by
             dsimp only [Ctot]
-            omega : B.buildCostConst * C + (B.buildCostConst + mScr) ≤ Ctot)
+            omega)
 
 private noncomputable def mixedWMin {F : MixedOpFamily} {S : StorageBackend} {ε : ℝ}
     (L : MixedLowering F S ε) : ℕ :=
@@ -923,10 +775,10 @@ private theorem elimMixed_run_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
     (hd_lc : d.regs ⟨r, by omega⟩ = Lc) (hd_lf : d.regs ⟨r + 1, by omega⟩ = Lf)
     (hd_m : d.regs ⟨r + 2, by omega⟩ = M) (hd_w : d.regs ⟨r + 3, by omega⟩ = w)
     (hd_mlt : ∀ a < M, d.mem a = x.mem a) (hd_mge : ∀ a, M ≤ a → d.mem a = 0)
-    (hex : ExecBounded w M (capMixed Lc Lf c) x y T) :
+    (hex : ExecBounded w M (capMixedCode Lc Lf c) x y T) :
     ∃ y', ExecBounded w (M + (mixedBankSpec L).extraWords Lc Lf)
         (mixedCompiled (mixedBankSpec L) mScr hmB hmS L.emitOp c) d y'
-        (max 1 (L.K + L.nScr) * T + ((mixedBankSpec L).buildTime Lc Lf + mScr)) ∧
+        ((L.K + L.nScr) * T + ((mixedBankSpec L).buildTime Lc Lf + mScr)) ∧
       (∀ i : Fin r, y'.regs (Fin.castAdd (4 + ((4 * L.qTab + 1) + mScr)) i) = y.regs i) ∧
       (∀ a < M, y'.mem a = y.mem a) := by
   let B := mixedBankSpec L
@@ -937,11 +789,12 @@ private theorem elimMixed_run_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
       hd_mge (fun _ => clipData_mem_ge x)
   have hinv0 : MixedInv M w x0 := clipData_inv_of_d hd_bd hd_x hd_mlt
   obtain ⟨hy', _⟩ := expandCode_execBounded_inv (mixedEmb B mScr M Lc Lf w y0.mem)
-    (MixedInv M w) (fun _ => True) (by omega) (mixedEmb_cond B mScr M Lc Lf w y0.mem)
+    (MixedInv M w) (fun _ => True) (L.one_le_K.trans (Nat.le_add_right _ _))
+    (mixedEmb_cond B mScr M Lc Lf w y0.mem)
     (fun o u v _ hb hi ho => mixedStep_execBounded L mScr hmS haw_step hok
       (hd_lc ▸ hd_bd.1 _) (hd_lf ▸ hd_bd.1 _) (hd_m ▸ hd_bd.1 _) hfw hrep htab o hb hi ho)
-    (c := capMixed Lc Lf c) (Code.allOps_true _) hinv0 (execBounded_clipMem hex)
-  rw [← hy0_eq, expand_compileMixedOp_capMixed] at hy'
+    (c := capMixedCode Lc Lf c) (Code.allOps_true _) hinv0 (execBounded_clipMem hex)
+  rw [← hy0_eq, expand_compileMixedOp_capMixedCode] at hy'
   refine ⟨_, (hy0.seq hy').mono (by rw [Nat.add_comm]), fun i => ?_, fun a ha => ?_⟩
   · exact mixedEmb_regs_caller _ _ _ _ _ _ _ _ i
   · simp only [mixedEmb, memInsert, ha, ↓reduceIte, clipData]
@@ -965,14 +818,14 @@ theorem elimMixed_execBounded_of_lowering (F : MixedOpFamily) {r : ℕ}
         d.regs ⟨r, by omega⟩ = Lc → d.regs ⟨r + 1, by omega⟩ = Lf →
         d.regs ⟨r + 2, by omega⟩ = M → d.regs ⟨r + 3, by omega⟩ = w →
         (∀ a < M, d.mem a = x.mem a) → (∀ a, M ≤ a → d.mem a = 0) →
-        ExecBounded w M (capMixed Lc Lf c) x y T →
+        ExecBounded w M (capMixedCode Lc Lf c) x y T →
         ∃ y', ExecBounded w (M + extra Lc Lf) compiled d y' (K' * T + build Lc Lf) ∧
           (∀ i : Fin r, y'.regs (Fin.castAdd (4 + rAux) i) = y.regs i) ∧
           (∀ a < M, y'.mem a = y.mem a) := by
   let B := mixedBankSpec L
   let mScr := max B.buildScr L.nScr
   obtain ⟨C0, hsum⟩ := L.size_bound
-  refine ⟨(4 * L.qTab + 1) + mScr, mixedWMin L, max 1 (L.K + L.nScr),
+  refine ⟨(4 * L.qTab + 1) + mScr, mixedWMin L, L.K + L.nScr,
     2 * C0 + B.buildCostConst * (C0 + 1) + mScr, B.extraWords,
     fun Lc Lf => B.buildTime Lc Lf + mScr,
     mixedCompiled B mScr (le_max_left _ _) (le_max_right _ _) L.emitOp c,
@@ -1000,7 +853,7 @@ theorem elimMixed_execBounded (F : MixedOpFamily) {r : ℕ}
         d.regs ⟨r, by omega⟩ = Lc → d.regs ⟨r + 1, by omega⟩ = Lf →
         d.regs ⟨r + 2, by omega⟩ = M → d.regs ⟨r + 3, by omega⟩ = w →
         (∀ a < M, d.mem a = x.mem a) → (∀ a, M ≤ a → d.mem a = 0) →
-        ExecBounded w M (capMixed Lc Lf c) x y T →
+        ExecBounded w M (capMixedCode Lc Lf c) x y T →
         ∃ y', ExecBounded w (M + extra Lc Lf) compiled d y' (K * T + build Lc Lf) ∧
           (∀ i : Fin r, y'.regs (Fin.castAdd (4 + rAux) i) = y.regs i) ∧
           (∀ a < M, y'.mem a = y.mem a) := by
@@ -1036,12 +889,12 @@ private theorem elimMixed_rand_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
     (hd_lc : d.regs ⟨r, by omega⟩ = Lc) (hd_lf : d.regs ⟨r + 1, by omega⟩ = Lf)
     (hd_m : d.regs ⟨r + 2, by omega⟩ = M) (hd_w : d.regs ⟨r + 3, by omega⟩ = w)
     (hd_mlt : ∀ a < M, d.mem a = x.mem a) (hd_mge : ∀ a, M ≤ a → d.mem a = 0)
-    (hm_run : ExecRandBounded w M (capMixed Lc Lf c) x m) :
+    (hm_run : ExecRandBounded w M (capMixedCode Lc Lf c) x m) :
     ∃ m', ExecRandBounded w (M + (mixedBankSpec L).extraWords Lc Lf)
         (mixedCompiled (mixedBankSpec L) mScr hmB hmS L.emitOp c) d m' ∧
       (m'.eval.map (fun z => projMixed M z.1)) = (m.eval.map fun z => clipData M z.1) ∧
       ProbComp.expect m' (fun z => (z.2 : ℝ≥0∞)) ≤
-        ((max 1 (L.K + L.nScr) : ℕ) : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) +
+        ((L.K + L.nScr : ℕ) : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) +
           (((mixedBankSpec L).buildTime Lc Lf + mScr : ℕ) : ℝ≥0∞) := by
   let B := mixedBankSpec L
   obtain ⟨y0, ⟨n0, hn0, he0⟩, hy0_eq, hrep, htab⟩ :=
@@ -1051,12 +904,13 @@ private theorem elimMixed_rand_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
       hd_mge (fun _ => clipData_mem_ge x)
   have hinv0 : MixedInv M w (clipData M x) := clipData_inv_of_d hd_bd hd_x hd_mlt
   obtain ⟨m2, hm2, hev2, hexp2, _⟩ := expandCode_execRandBounded_inv
-    (mixedEmb B mScr M Lc Lf w y0.mem) (MixedInv M w) (fun _ => True) (by omega)
+    (mixedEmb B mScr M Lc Lf w y0.mem) (MixedInv M w) (fun _ => True)
+    (L.one_le_K.trans (Nat.le_add_right _ _))
     (mixedEmb_set B mScr M Lc Lf w y0.mem) (fun _ dst src _ hi hv => mixedInv_set dst src hi hv)
     (fun o u v _ hb hi ho => mixedStep_execBounded L mScr hmS haw_step hok
       (hd_lc ▸ hd_bd.1 _) (hd_lf ▸ hd_bd.1 _) (hd_m ▸ hd_bd.1 _) hfw hrep htab o hb hi ho)
-    (c := capMixed Lc Lf c) (Code.allOps_true _) hinv0 (execRandBounded_clipMem hm_run)
-  rw [← hy0_eq, expand_compileMixedOp_capMixed] at hm2
+    (c := capMixedCode Lc Lf c) (Code.allOps_true _) hinv0 (execRandBounded_clipMem hm_run)
+  rw [← hy0_eq, expand_compileMixedOp_capMixedCode] at hm2
   let m' : ProbComp (Data (r + (4 + ((4 * L.qTab + 1) + mScr))) × ℕ) :=
     (fun v => (v.1, n0 + v.2)) <$> m2
   have hm' : ExecRandBounded w (M + B.extraWords Lc Lf)
@@ -1099,7 +953,7 @@ theorem elimMixed_execRandBounded (F : MixedOpFamily) {r : ℕ}
         d.regs ⟨r, by omega⟩ = Lc → d.regs ⟨r + 1, by omega⟩ = Lf →
         d.regs ⟨r + 2, by omega⟩ = M → d.regs ⟨r + 3, by omega⟩ = w →
         (∀ a < M, d.mem a = x.mem a) → (∀ a, M ≤ a → d.mem a = 0) →
-        ExecRandBounded w M (capMixed Lc Lf c) x m →
+        ExecRandBounded w M (capMixedCode Lc Lf c) x m →
         ∃ m', ExecRandBounded w (M + extra Lc Lf) compiled d m' ∧
           (m'.eval.map (fun z => projMixed M z.1)) = (m.eval.map fun z => clipData M z.1) ∧
           ProbComp.expect m' (fun z => (z.2 : ℝ≥0∞)) ≤
@@ -1108,7 +962,7 @@ theorem elimMixed_execRandBounded (F : MixedOpFamily) {r : ℕ}
   let B := mixedBankSpec L
   let mScr := max B.buildScr L.nScr
   obtain ⟨C0, hsum⟩ := L.size_bound
-  refine ⟨(4 * L.qTab + 1) + mScr, L.aMax, L.cMax, mixedWMin L, max 1 (L.K + L.nScr),
+  refine ⟨(4 * L.qTab + 1) + mScr, L.aMax, L.cMax, mixedWMin L, L.K + L.nScr,
     2 * C0 + B.buildCostConst * (C0 + 1) + mScr, B.extraWords,
     fun Lc Lf => B.buildTime Lc Lf + mScr,
     mixedCompiled B mScr (le_max_left _ _) (le_max_right _ _) L.emitOp c,
@@ -1145,16 +999,16 @@ theorem elimMixed_execCodeDist_of_lowering (F : MixedOpFamily) {r : ℕ}
         Inv x →
         (∀ z dst src v, Inv z → v ≤ z.regs src → Inv (z.set dst v)) →
         ∀ (opOk : Op (F.toBasis .standard (some Lc) (some Lf)) r → Prop),
-          Code.AllOps opOk (capMixed Lc Lf c) →
+          Code.AllOps opOk (capMixedCode Lc Lf c) →
           (∀ o, opOk o → ∀ z y, Inv z → o.eval w z = some y → o.BoundedAccess M z ∧ Inv y) →
-          ExecCodeDist w (capMixed Lc Lf c) x μ T →
+          ExecCodeDist w (capMixedCode Lc Lf c) x μ T →
           ∃ μ', ExecCodeDist w compiled d μ' ((K' : ℝ≥0∞) * T + (build Lc Lf : ℝ≥0∞)) ∧
             (μ'.map (projMixed M)) = μ ∧
             ∀ y ∈ μ.support, y.Bounded w ∧ ∀ a, M ≤ a → y.mem a = 0 := by
   let B := mixedBankSpec L
   let mScr := max B.buildScr L.nScr
   obtain ⟨C0, hsum⟩ := L.size_bound
-  refine ⟨(4 * L.qTab + 1) + mScr, mixedWMin L, max 1 (L.K + L.nScr),
+  refine ⟨(4 * L.qTab + 1) + mScr, mixedWMin L, L.K + L.nScr,
     2 * C0 + B.buildCostConst * (C0 + 1) + mScr, B.extraWords,
     fun Lc Lf => B.buildTime Lc Lf + mScr,
     mixedCompiled B mScr (le_max_left _ _) (le_max_right _ _) L.emitOp c,
@@ -1173,12 +1027,12 @@ theorem elimMixed_execCodeDist_of_lowering (F : MixedOpFamily) {r : ℕ}
     mixedPrefix_execBounded B mScr (le_max_left _ _) hw0 hfit hprog_all
       hd_bd hd_x hd_lc hd_lf hd_m hd_w hd_mlt hd_mge hx_mge
   obtain ⟨hcd, hsup⟩ := expandCode_execCodeDist_inv
-    (K := max 1 (L.K + L.nScr))
+    (K := L.K + L.nScr)
     (compileOp := compileMixedOp (capC? := some Lc) (capF? := some Lf)
       mScr (le_max_right _ _) L.emitOp)
     (mixedEmb B mScr M Lc Lf w y0.mem)
     (mixedEmb_injective B mScr M Lc Lf w y0.mem) (fun z => Inv z ∧ MixedInv M w z)
-    opOk (le_max_left 1 (L.K + L.nScr))
+    opOk (L.one_le_K.trans (Nat.le_add_right _ _))
     (mixedEmb_set B mScr M Lc Lf w y0.mem)
     (fun z dst src _ hz hv => ⟨hInv_set z dst src _ hz.1 hv, mixedInv_set dst src hz.2 hv⟩)
     (fun o u v hoOk hu ho => by
@@ -1187,19 +1041,19 @@ theorem elimMixed_execCodeDist_of_lowering (F : MixedOpFamily) {r : ℕ}
         (max_le ((le_max_left _ _).trans haw) hw0) hok (hd_lc ▸ hd_bd.1 _)
         (hd_lf ▸ hd_bd.1 _) (hd_m ▸ hd_bd.1 _) hfw hrep htab o hb hu.2 ho
       exact ⟨hy'.toExecWithin, hi', hm'⟩)
-    (c := capMixed Lc Lf c) hCode
+    (c := capMixedCode Lc Lf c) hCode
     ⟨hInv_x, hclip ▸ clipData_inv_of_d hd_bd hd_x hd_mlt⟩ hdist
-  rw [← hy0_eq, expand_compileMixedOp_capMixed] at hcd
+  rw [← hy0_eq, expand_compileMixedOp_capMixedCode] at hcd
   have hpre : ExecCodeDist w _ d (PMF.pure y0) (B.buildTime Lc Lf + mScr : ℕ) :=
     ExecCodeDist.of_execWithin (ExecBounded.toExecWithin ⟨n0, hn0, he0⟩)
   have hseq : ExecCodeDist w
       (mixedCompiled B mScr (le_max_left _ _) (le_max_right _ _) L.emitOp c) d
       (μ.map (mixedEmb B mScr M Lc Lf w y0.mem))
-      (((max 1 (L.K + L.nScr) : ℕ) : ℝ≥0∞) * T + ((B.buildTime Lc Lf + mScr : ℕ) : ℝ≥0∞)) := by
+      (((L.K + L.nScr : ℕ) : ℝ≥0∞) * T + ((B.buildTime Lc Lf + mScr : ℕ) : ℝ≥0∞)) := by
     dsimp only [mixedCompiled]
     exact (hpre.seq
       (μ₂ := fun _ => μ.map (mixedEmb B mScr M Lc Lf w y0.mem))
-      (T₂ := fun _ => ((max 1 (L.K + L.nScr) : ℕ) : ℝ≥0∞) * T)
+      (T₂ := fun _ => ((L.K + L.nScr : ℕ) : ℝ≥0∞) * T)
       fun z hz => by
         rw [PMF.mem_support_pure_iff] at hz
         rcases hz with rfl
@@ -1230,9 +1084,9 @@ theorem elimMixed_execCodeDist (F : MixedOpFamily) {r : ℕ}
         Inv x →
         (∀ z dst src v, Inv z → v ≤ z.regs src → Inv (z.set dst v)) →
         ∀ (opOk : Op (F.toBasis .standard (some Lc) (some Lf)) r → Prop),
-          Code.AllOps opOk (capMixed Lc Lf c) →
+          Code.AllOps opOk (capMixedCode Lc Lf c) →
           (∀ o, opOk o → ∀ z y, Inv z → o.eval w z = some y → o.BoundedAccess M z ∧ Inv y) →
-          ExecCodeDist w (capMixed Lc Lf c) x μ T →
+          ExecCodeDist w (capMixedCode Lc Lf c) x μ T →
           ∃ μ', ExecCodeDist w compiled d μ' ((K : ℝ≥0∞) * T + (build Lc Lf : ℝ≥0∞)) ∧
             (μ'.map (projMixed M)) = μ ∧
             ∀ y ∈ μ.support, y.Bounded w ∧ ∀ a, M ≤ a → y.mem a = 0 := by
@@ -1242,17 +1096,17 @@ theorem elimMixed_execCodeDist (F : MixedOpFamily) {r : ℕ}
   exact ⟨rAux, L.aMax, L.cMax, wMin, K', C, extra, build, compiled, hnw', hwMin, hbd, hrun⟩
 
 
-/-! ## §3. Flat `Program`, Decision, Randomized-Flat, & `RealizesBounded` Endpoints -/
+/-! ## §3. Flat `Program`, Decision, & Randomized-Flat Endpoints -/
 
 /-- Register embedding lifting `r + 4` parameter-setup registers into `r + (4 + rAux)`. -/
 @[expose] def liftParamsReg (r rAux : ℕ) (i : Fin (r + 4)) : Fin (r + (4 + rAux)) :=
-  ⟨i.val, by omega⟩
+  Fin.castLE (by omega) i
 
 private theorem liftParamsReg_inj (r rAux : ℕ) :
     Function.Injective (liftParamsReg r rAux) :=
-  fun _ _ h => Fin.ext (congrArg (fun x : Fin (r + (4 + rAux)) => x.val) h)
+  Fin.castLE_injective (by omega)
 
-private theorem paramsPrefix_execBounded {r rAux : ℕ}
+private theorem paramsPrefix_execWithin {r rAux : ℕ}
     (paramsCode : Code .standard (r + 4)) {w : ℕ} {input : List ℕ}
     {y0 : Data (r + 4)} {Tp Lc Lf M : ℕ}
     (hfit : InputFits w input)
@@ -1290,7 +1144,7 @@ private theorem paramsPrefix_execBounded {r rAux : ℕ}
       d.regs (liftParamsReg r rAux i) = y0.regs i := fun i hne => by
     have hne' : liftParamsReg r rAux i ≠ ⟨r + 3, by omega⟩ :=
       ne_of_apply_ne Fin.val (by
-        dsimp only [liftParamsReg]
+        simp only [liftParamsReg, Fin.val_castLE]
         omega)
     rw [Data.set_regs, Function.update_of_ne hne']
     exact hinj.extend_apply y0.regs (Data.init input : Data (r + (4 + rAux))).regs i
@@ -1309,7 +1163,7 @@ private theorem paramsPrefix_execBounded {r rAux : ℕ}
 
 /-- Parameter-prefix initialization supplying memory agreement below `M` and zeroing above
 `M` when `input.length + 1 ≤ M`. -/
-theorem paramsPrefix_init_execBounded {r rAux : ℕ}
+theorem paramsPrefix_init_execWithin {r rAux : ℕ}
     (paramsCode : Code .standard (r + 4)) {w M Tp Lc Lf : ℕ} {input : List ℕ}
     {y0 : Data (r + 4)} (hfit : InputFits w input) (hlen : input.length + 1 ≤ M)
     (hp : ExecWithin w paramsCode (.init input) y0 Tp)
@@ -1329,7 +1183,7 @@ theorem paramsPrefix_init_execBounded {r rAux : ℕ}
       (∀ addr, M ≤ addr → d.mem addr = 0) ∧
       (∀ addr, M ≤ addr → (Data.init input : Data r).mem addr = 0) := by
   obtain ⟨d, hd, hdbd, hdr, hdlc, hdlf, hdm, hdw, hdmem⟩ :=
-    paramsPrefix_execBounded (rAux := rAux) paramsCode hfit hp hp_mem hp_regs hp_lc hp_lf hp_m
+    paramsPrefix_execWithin (rAux := rAux) paramsCode hfit hp hp_mem hp_regs hp_lc hp_lf hp_m
   have hge_init : ∀ addr, M ≤ addr → (Data.init input : Data r).mem addr = 0 := fun addr haddr => by
     rcases addr with _ | k
     · omega
@@ -1352,7 +1206,7 @@ theorem elimMixed_computesInTime {α : Type*} (F : MixedOpFamily) {r : ℕ}
         (∀ i : Fin r, y0.regs (Fin.castAdd 4 i) = 0) ∧
         y0.regs ⟨r, by omega⟩ = Lc a w ∧ y0.regs ⟨r + 1, by omega⟩ = Lf a w ∧
         y0.regs ⟨r + 2, by omega⟩ = M a w) ∧
-      ∃ y, ExecBounded w (M a w) (capMixed (Lc a w) (Lf a w) c)
+      ∃ y, ExecBounded w (M a w) (capMixedCode (Lc a w) (Lf a w) c)
           (.init (encode w a)) y (time a w) ∧ y.regs out = f a) :
     ∃ (rTot aMax cMax wMin K C : ℕ) (extra build : ℕ → ℕ → ℕ)
       (p : Program .standard rTot),
@@ -1375,7 +1229,7 @@ theorem elimMixed_computesInTime {α : Type*} (F : MixedOpFamily) {r : ℕ}
     fun a w ⟨ha, haw, hlen, hfit⟩ hi => ?_
   obtain ⟨⟨y0, hp, hpm, hpr, hplc, hplf, hpmv⟩, ⟨y, hy, hyo⟩⟩ := hspec a w ha hi
   obtain ⟨d, hd, hdbd, hdr, hdlc, hdlf, hdm, hdw, hd_lt, hd_ge, _⟩ :=
-    paramsPrefix_init_execBounded (rAux := rAux) paramsCode hi hlen hp hpm hpr hplc hplf hpmv
+    paramsPrefix_init_execWithin (rAux := rAux) paramsCode hi hlen hp hpm hpr hplc hplf hpmv
   obtain ⟨y', hy', hy'r, _⟩ := hrun haw hfit hdbd hdr hdlc hdlf hdm hdw hd_lt hd_ge hy
   refine ⟨y', (hd.seq hy'.toExecWithin).mono (by omega), ?_⟩
   rw [hy'r, hyo]
@@ -1392,7 +1246,7 @@ theorem elimMixed_uniformComputableInTime {α : Type*} (F : MixedOpFamily) {r : 
         (∀ i : Fin r, y0.regs (Fin.castAdd 4 i) = 0) ∧
         y0.regs ⟨r, by omega⟩ = Lc a w ∧ y0.regs ⟨r + 1, by omega⟩ = Lf a w ∧
         y0.regs ⟨r + 2, by omega⟩ = M a w) ∧
-      ∃ y, ExecBounded w (M a w) (capMixed (Lc a w) (Lf a w) c)
+      ∃ y, ExecBounded w (M a w) (capMixedCode (Lc a w) (Lf a w) c)
           (.init (encode w a)) y (time a w) ∧ y.regs out = f a) :
     ∃ (aMax cMax wMin K C : ℕ) (extra build : ℕ → ℕ → ℕ),
       cMax + 1 ≤ wMin ∧
@@ -1422,7 +1276,7 @@ theorem elimMixed_uniformDecidableInTime {α : Type*} (F : MixedOpFamily) {r : �
         (∀ i : Fin r, y0.regs (Fin.castAdd 4 i) = 0) ∧
         y0.regs ⟨r, by omega⟩ = Lc a w ∧ y0.regs ⟨r + 1, by omega⟩ = Lf a w ∧
         y0.regs ⟨r + 2, by omega⟩ = M a w) ∧
-      ∃ y, ExecBounded w (M a w) (capMixed (Lc a w) (Lf a w) c)
+      ∃ y, ExecBounded w (M a w) (capMixedCode (Lc a w) (Lf a w) c)
           (.init (encode w a)) y (time a w) ∧ y.regs out ≤ 1 ∧ (y.regs out = 1 ↔ a ∈ A)) :
     ∃ (aMax cMax wMin K C : ℕ) (extra build : ℕ → ℕ → ℕ),
       cMax + 1 ≤ wMin ∧
@@ -1446,7 +1300,7 @@ theorem elimMixed_uniformDecidableInTime {α : Type*} (F : MixedOpFamily) {r : �
   rintro a w ⟨ha, haw, hlen, hfit⟩ hi
   obtain ⟨⟨y0, hp, hpm, hpr, hplc, hplf, hpmv⟩, ⟨y, hy, hy1, hyiff⟩⟩ := hspec a w ha hi
   obtain ⟨d, hd, hdbd, hdr, hdlc, hdlf, hdm, hdw, hd_lt, hd_ge, _⟩ :=
-    paramsPrefix_init_execBounded (rAux := rAux) paramsCode hi hlen hp hpm hpr hplc hplf hpmv
+    paramsPrefix_init_execWithin (rAux := rAux) paramsCode hi hlen hp hpm hpr hplc hplf hpmv
   obtain ⟨y', hy', hy'r, _⟩ := hrun haw hfit hdbd hdr hdlc hdlf hdm hdw hd_lt hd_ge hy
   exact ⟨y', (hd.seq hy'.toExecWithin).mono (by omega), hy'r out ▸ hy1, by
     rw [hy'r]
@@ -1475,9 +1329,9 @@ theorem elimMixed_program_halts (F : MixedOpFamily) {r : ℕ}
         Inv (.init input) →
         (∀ z dst src v, Inv z → v ≤ z.regs src → Inv (z.set dst v)) →
         ∀ (opOk : Op (F.toBasis .standard (some Lc) (some Lf)) r → Prop),
-          Code.AllOps opOk (capMixed Lc Lf c) →
+          Code.AllOps opOk (capMixedCode Lc Lf c) →
           (∀ o, opOk o → ∀ z y, Inv z → o.eval w z = some y → o.BoundedAccess M z ∧ Inv y) →
-          ExecCodeDist w (capMixed Lc Lf c) (.init input) μ T →
+          ExecCodeDist w (capMixedCode Lc Lf c) (.init input) μ T →
         ∃ μ' : PMF (Data (r + (4 + rAux))),
           (μ'.map (projMixed M)) = μ ∧
           expectedTime w prog ⟨0, .init input⟩ ≤
@@ -1498,7 +1352,7 @@ theorem elimMixed_program_halts (F : MixedOpFamily) {r : ℕ}
   intro Inv w Lc Lf M Tp input y0 μ T haw hlen hfit hif hp hpm hpr hplc hplf hpmv
     hInv0 hInv_s opOk hCode hInv_o hcd
   obtain ⟨d, hd, hdbd, hdr, hdlc, hdlf, hdm, hdw, hd_lt, hd_ge, hge_init⟩ :=
-    paramsPrefix_init_execBounded (rAux := rAux) paramsCode hif hlen hp hpm hpr hplc hplf hpmv
+    paramsPrefix_init_execWithin (rAux := rAux) paramsCode hif hlen hp hpm hpr hplc hplf hpmv
   obtain ⟨μ', hμ', hpmf, _⟩ := hdist Inv haw hfit hdbd hdr hdlc hdlf
     hdm hdw hd_lt hd_ge hge_init hInv0 hInv_s opOk hCode hInv_o hcd
   have hfull : ExecCodeDist w fullCode (.init input) μ'
@@ -1516,75 +1370,5 @@ theorem elimMixed_program_halts (F : MixedOpFamily) {r : ℕ}
   · exact ENNReal.add_ne_top.mpr ⟨ENNReal.natCast_ne_top _,
       ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hT,
         ENNReal.natCast_ne_top _⟩⟩
-
-/-- Lower `RealizesBounded (F.toBasis .standard none none)` emitter certificates to
-`Basis.standard` `ExecBounded w (M + extra Lc Lf)` preserving memory below `M`, `output`,
-non-output caller registers, and the `frontier` register. -/
-theorem elimMixed_realizesBounded {k l : ℕ} {δ α : Type}
-    (F : MixedOpFamily) {p : δ → Memory.Prog α}
-    {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
-    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
-    (h : RealizesBounded (F.toBasis .standard none none) p input output safe work)
-    {ε : ℝ} (hε : 0 < ε) :
-    ∃ (n C rAux aMax cMax wMin K Cext : ℕ) (extra build : ℕ → ℕ → ℕ)
-      (emit : ∀ {r : ℕ}, Fin r → (Fin k → Fin r) → (Fin (l + n + 1) → Fin r) →
-        Code (F.toBasis .standard none none) r)
-      (emit' : ∀ {r : ℕ}, Fin r → (Fin k → Fin r) → (Fin (l + n + 1) → Fin r) →
-        Code .standard (r + (4 + rAux))),
-      Realizes.SpecBounded (F.toBasis .standard none none) p input output safe work n C emit ∧
-      cMax + 1 ≤ wMin ∧
-      (∀ lc lf,
-        ((extra lc lf : ℕ) : ℝ) ≤ (Cext : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * lc) + (2 : ℝ) ^ (ε * lf)) ∧
-        ((build lc lf : ℕ) : ℝ) ≤ (Cext : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * lc) + (2 : ℝ) ^ (ε * lf))) ∧
-      ∀ {r : ℕ} (frontier : Fin r) (src : Fin k → Fin r) (tmp : Fin (l + n + 1) → Fin r),
-        Function.Injective tmp → (∀ i j, src i ≠ tmp j) →
-        (∀ j, tmp j ≠ frontier) → (∀ i, src i ≠ frontier) →
-        ¬(emit' frontier src tmp).ReadsWidth ∧
-        ∀ {w Lc Lf M : ℕ} {a : δ} {x y : Data r} {d : Data (r + (4 + rAux))},
-          max (aMax * Lf) wMin ≤ w → Fits w (M + extra Lc Lf) → d.Bounded w →
-          (∀ i : Fin r, d.regs (Fin.castAdd (4 + rAux) i) = x.regs i) →
-          d.regs ⟨r, by omega⟩ = Lc → d.regs ⟨r + 1, by omega⟩ = Lf →
-          d.regs ⟨r + 2, by omega⟩ = M → d.regs ⟨r + 3, by omega⟩ = w →
-          (∀ addr < M, d.mem addr = x.mem addr) → (∀ addr, M ≤ addr → d.mem addr = 0) →
-          ExecBounded w M (capMixed Lc Lf (emit frontier src tmp)) x y
-            (C * (memoryCost (p a) (memoryState frontier x) +
-              work a (memoryState frontier x) + 1)) →
-          (∀ i : Fin l, y.regs (tmp (Fin.castAdd (n + 1) i)) =
-            output ((Memory.spec w).clientResult (memoryState frontier x) (p a)) i) →
-          (∀ i, i ≠ frontier → (∀ j, tmp j ≠ i) → y.regs i = x.regs i) →
-          ∃ y', ExecBounded w (M + extra Lc Lf) (emit' frontier src tmp) d y'
-              (K * (C * (memoryCost (p a) (memoryState frontier x) +
-                work a (memoryState frontier x) + 1)) + build Lc Lf) ∧
-            (∀ addr < M, y'.mem addr = y.mem addr) ∧
-            (∀ i : Fin l, y'.regs (Fin.castAdd (4 + rAux) (tmp (Fin.castAdd (n + 1) i))) =
-              output ((Memory.spec w).clientResult (memoryState frontier x) (p a)) i) ∧
-            (∀ i : Fin r, i ≠ frontier → (∀ j, tmp j ≠ i) →
-              y'.regs (Fin.castAdd (4 + rAux) i) = x.regs i) ∧
-            y'.regs (Fin.castAdd (4 + rAux) frontier) = y.regs frontier := by
-  obtain ⟨n, C, emit, hspec⟩ := h
-  obtain ⟨L⟩ := F.exists_lowering StorageBackend.wordAligned hε
-  let B := mixedBankSpec L
-  let mScr := max B.buildScr L.nScr
-  let emit' : ∀ {r : ℕ}, Fin r → (Fin k → Fin r) → (Fin (l + n + 1) → Fin r) →
-      Code .standard (r + (4 + ((4 * L.qTab + 1) + mScr))) :=
-    fun {r} frontier src tmp =>
-      mixedCompiled B mScr (le_max_left _ _) (le_max_right _ _) L.emitOp (emit frontier src tmp)
-  obtain ⟨C0, hsum⟩ := L.size_bound
-  refine ⟨n, C, (4 * L.qTab + 1) + mScr, L.aMax, L.cMax, mixedWMin L, max 1 (L.K + L.nScr),
-    2 * C0 + B.buildCostConst * (C0 + 1) + mScr, B.extraWords,
-    fun Lc Lf => B.buildTime Lc Lf + mScr, emit, emit', hspec,
-    (le_max_right _ _).trans (le_max_left _ _),
-    sum_pow_bound_extra_build L hsum mScr, ?_⟩
-  intro r frontier src tmp hi hd hf hs
-  have hnw_c : ¬(emit frontier src tmp).ReadsWidth := (hspec frontier src tmp hi hd hf hs).1
-  refine ⟨fun h => mixedCompiled_not_readsWidth B mScr _ _ L.emitOp L.not_readsWidth hnw_c h, ?_⟩
-  intro w Lc Lf M a x y d haw hfit hd_bd hdr hdlc hdlf hdm hdw hd_lt hd_ge
-    hy_cap hy_out hy_fr
-  obtain ⟨hw0, hprog_all, hok, hfw⟩ := elimMixed_prefix_bounds' L haw hfit
-  obtain ⟨y', hy', hy'_r, hy'_m⟩ := elimMixed_run_core L mScr (le_max_left _ _) (le_max_right _ _)
-    hw0 (max_le ((le_max_left _ _).trans haw) hw0) hprog_all hok hfw
-    hfit hd_bd hdr hdlc hdlf hdm hdw hd_lt hd_ge hy_cap
-  exact ⟨y', hy', hy'_m, fun i => (hy'_r _).trans (hy_out i),
-    fun i hif hjf => (hy'_r i).trans (hy_fr i hif hjf), hy'_r frontier⟩
 
 end Cslib.WordRAM.FourRussians

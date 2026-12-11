@@ -19,8 +19,9 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 Covers `extendBitOps` per-op caps, `prefixIndex`, `StorageBackend.wordAligned` equations +
 `Tabulatable.ofStep` initialization triples, `LookupEmitter.wordAligned`, non-vacuous execution
 checks for `compileCode`, `compileCodeReloc`, `compileRCodeReloc`, `buildPrefixTableCode`, and
-`buildBankCode`, and `AlgoReduce` regression witnesses for `clipData`, `projMixed`, `MixedInv`,
-`capMixed`, `elimMixed_execBounded_of_lowering`, and `elimMixed_execBounded`.
+`buildBankCode`, and `AlgoReduce` regression witnesses for `clipData`, `projMixed`,
+`capMixedCode`, `elimMixed_execBounded_of_lowering`, `elimMixed_execCodeDist_of_lowering`, and
+`elimMixed_execBounded`.
 -/
 
 set_option linter.privateModule false
@@ -606,7 +607,7 @@ private def arZeroCode : Code (arZeroFamily.toBasis .standard none none) 2 :=
 
 private theorem arZero_setup {rAux w : ℕ} (hw : 16 ≤ w) :
     (arZeroData rAux w).Bounded w ∧
-      ExecBounded w 2 (capMixed 1 1 arZeroCode) arZeroX (arZeroX.set 0 0) 1 ∧
+      ExecBounded w 2 (capMixedCode 1 1 arZeroCode) arZeroX (arZeroX.set 0 0) 1 ∧
       ∀ a, 2 ≤ a → (arZeroData rAux w).mem a = 0 := by
   have hlt16 : ∀ n < 16, Fits w n := fun n hn =>
     lt_of_lt_of_le hn (Nat.pow_le_pow_right two_pos ((by decide : 4 ≤ 16).trans hw))
