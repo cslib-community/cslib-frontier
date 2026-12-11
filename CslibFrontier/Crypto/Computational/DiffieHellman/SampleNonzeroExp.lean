@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Crypto.Computational.UnitSampling
+import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime.Init
 
@@ -33,6 +35,12 @@ Sampling an exponent uniformly from the nonzero residues `{1, ..., F.order d - 1
   `{1, ..., F.order d - 1}` and nonvanishing in `ZMod (F.order d)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_sampleNonzeroExp_units`: `1 / 2 ^ n` statistical
   closeness to uniform units `(ZMod (F.order d))ˣ`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleNonzeroExp_units_le`: replacing
+  `sampleNonzeroExp` with a uniform draw from `(ZMod (F.order d))ˣ` changes `Game.advantage` by at
+  most `1 / 2 ^ n`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleNonzeroExp_le`: replacing
+  `sampleNonzeroExp` with a uniform draw from `ZMod (F.order d)` changes `Game.advantage` by at
+  most `(F.order d)⁻¹ + 1 / 2 ^ n`.
 -/
 
 public section
@@ -159,7 +167,7 @@ theorem closeTo_sampleNonzeroExp_units (n : ℕ) (d : F.Desc) :
         (F.order d - 1))).map (Nat.cast : ℕ → ZMod (F.order d - 1)))
       (PMF.uniformOfFintype (ZMod (F.order d - 1))) (1 / 2 ^ n : ℝ≥0) := by
     refine Game.closeTo_of_advantage_decide_le fun E => ?_
-    rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist, ← PMF.bind_pure_comp,
+    rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist, ← PMF.bind_pure_comp,
       ← PMF.bind_pure_comp]
     refine (PMF.dist_bind_le _ _ _).trans
       ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_)
@@ -168,5 +176,40 @@ theorem closeTo_sampleNonzeroExp_units (n : ℕ) (d : F.Desc) :
       div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr hord_le) (by positivity)
   rw [hmap, hunif]
   exact hbase.map _
+
+/-- Replacing `sampleNonzeroExp n d` (cast to `ZMod (F.order d)`) by a uniform unit in
+`(ZMod (F.order d))ˣ` changes `Game.advantage` by at most `1 / 2 ^ n`. -/
+theorem advantage_bind_sampleNonzeroExp_units_le (n : ℕ) (d : F.Desc)
+    (k : ZMod (F.order d) → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r => k (r : ZMod (F.order d)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u => k (u : ZMod (F.order d))) ≤
+      1 / 2 ^ n := by
+  simpa only [PMF.bind_map, Function.comp_def] using
+    Game.advantage_bind_le_of_closeTo (F.closeTo_sampleNonzeroExp_units n d) k
+
+/-- Replacing `sampleNonzeroExp n d` (cast to `ZMod (F.order d)`) by a uniform residue in
+`ZMod (F.order d)` changes `Game.advantage` by at most `(F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n`. -/
+theorem advantage_bind_sampleNonzeroExp_le (n : ℕ) (d : F.Desc)
+    (k : ZMod (F.order d) → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r => k (r : ZMod (F.order d)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind k) ≤
+      (F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n := by
+  have hq : (F.order d).Prime := F.prime_order d
+  have hsub : F.order d - (F.order d).totient = 1 := by
+    rw [Nat.totient_prime hq]
+    have := hq.two_le
+    omega
+  have hunits :
+      Game.advantage
+        ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u => k (u : ZMod (F.order d)))
+        ((PMF.uniformOfFintype (ZMod (F.order d))).bind k) ≤ (F.order d : ℝ≥0)⁻¹ := by
+    rw [Game.advantage_comm]
+    simpa only [hsub, Nat.cast_one, one_div] using Game.advantage_bind_units_le (F.order d) k
+  rw [add_comm]
+  exact (Game.advantage_triangle _
+    ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u => k (u : ZMod (F.order d))) _).trans
+    (add_le_add (F.advantage_bind_sampleNonzeroExp_units_le n d k) hunits)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

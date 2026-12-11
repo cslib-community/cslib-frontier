@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -49,10 +50,6 @@ theorem exists_card_le_two_mul_card_filter_rel (T : Finset α) (R : α → α �
     [DecidableRel R] (htot : ∀ x ∈ T, ∀ y ∈ T, R x y ∨ R y x) (hT : T.Nonempty) :
     ∃ y ∈ T, T.card ≤ 2 * (T.filter fun x => R x y).card := by
   classical
-  by_contra hne
-  push Not at hne
-  have hsum : ∑ y ∈ T, 2 * (T.filter fun x => R x y).card < ∑ y ∈ T, T.card :=
-    sum_lt_sum_of_nonempty hT hne
   have hswap : ∑ y ∈ T, (T.filter fun x => R x y).card =
       ∑ y ∈ T, (T.filter fun x => R y x).card :=
     (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := T) (t := T) R).symm
@@ -62,9 +59,10 @@ theorem exists_card_le_two_mul_card_filter_rel (T : Finset α) (R : α → α �
     refine Nat.add_le_add_left (card_le_card fun x hx => ?_) _
     obtain ⟨hxT, hn⟩ := mem_filter.mp hx
     exact mem_filter.mpr ⟨hxT, (htot x hxT y hy).resolve_left hn⟩
+  refine exists_le_of_card_mul_le_sum hT ?_
   have hle := sum_le_sum hpair
-  simp only [sum_add_distrib, ← hswap, ← mul_sum, sum_const, smul_eq_mul] at hsum hle
-  omega
+  simp only [sum_add_distrib, ← hswap, sum_const, smul_eq_mul] at hle
+  rw [Nat.cast_id, ← mul_sum]; omega
 
 /-- **Dominating sets of tournaments.** If `R` is total on a finite set `T` of fewer than `2 ^ k`
 elements, some `S ⊆ T` of at most `k` elements dominates `T`: every `x ∈ T` is covered by some

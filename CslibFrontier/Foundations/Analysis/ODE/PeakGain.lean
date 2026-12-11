@@ -33,7 +33,8 @@ same coefficient times a bound on the difference of their inputs
 
 ## Main results
 
-* `abs_intervalIntegral_mul_le`: `|∫₀ᵗ h (t - s) u s ds| ≤ (∫₀^∞ |h|) sup_{[0, t]} |u|`.
+* `abs_intervalIntegral_mul_le`: `|∫₀ᵗ h (t - s) u s ds| ≤ (∫₀^∞ |h|) sup_{[0, t]} |u|`, for an
+  interval-integrable `u`.
 * `LTISystem.abs_zeroStateOutput_apply_le`: the entrywise bound on the zero-state output.
 * `LTISystem.IsSolutionOn.abs_output_apply_le`: the same for a solution started at rest.
 * `LTISystem.IsSolutionOn.abs_output_sub_apply_le`: the bound on the difference of two outputs.
@@ -44,10 +45,10 @@ public section
 open Set Matrix MeasureTheory
 
 /-- **The convolution with a bounded input.** If `h` is continuous on `[0, t]` with `|h|`
-integrable on `(0, ∞)`, and `|u s| ≤ U` on `[0, t]` for an input `u` continuous there, then
-`|∫₀ᵗ h (t - s) u s ds| ≤ (∫₀^∞ |h τ| dτ) U`. -/
+integrable on `(0, ∞)`, and `|u s| ≤ U` on `[0, t]` for an input `u` interval integrable there,
+then `|∫₀ᵗ h (t - s) u s ds| ≤ (∫₀^∞ |h τ| dτ) U`. -/
 theorem abs_intervalIntegral_mul_le {h u : ℝ → ℝ} {t U : ℝ} (ht : 0 ≤ t)
-    (hh : ContinuousOn h (Icc 0 t)) (hu : ContinuousOn u (Icc 0 t))
+    (hh : ContinuousOn h (Icc 0 t)) (hu : IntervalIntegrable u volume 0 t)
     (hU : ∀ s ∈ Icc 0 t, |u s| ≤ U) (hi : IntegrableOn (fun τ => |h τ|) (Ioi 0)) :
     |∫ s in 0..t, h (t - s) * u s| ≤ (∫ τ in Ioi 0, |h τ|) * U := by
   have hU0 : 0 ≤ U := (abs_nonneg _).trans (hU 0 ⟨le_rfl, ht⟩)
@@ -58,7 +59,7 @@ theorem abs_intervalIntegral_mul_le {h u : ℝ → ℝ} {t U : ℝ} (ht : 0 ≤ 
         intervalIntegral.abs_integral_le_integral_abs ht
     _ ≤ ∫ s in 0..t, |h (t - s)| * U := by
         refine intervalIntegral.integral_mono_on ht ?_ ?_ fun s hs => ?_
-        · exact ((hc.mul hu).abs).intervalIntegrable_of_Icc ht
+        · exact (hu.continuousOn_mul (by rwa [uIcc_of_le ht])).abs
         · exact (hc.abs.mul continuousOn_const).intervalIntegrable_of_Icc ht
         · rw [abs_mul]
           exact mul_le_mul_of_nonneg_left (hU s hs) (abs_nonneg _)
@@ -113,8 +114,8 @@ theorem abs_zeroStateOutput_apply_le {u : ℝ → m → ℝ} {t : ℝ} (ht : 0 �
   have hC : |∑ j, ∫ s in 0..t, S.responseKernel (t - s) i j * u s j| ≤
       ∑ j, (∫ τ in Ioi 0, |S.responseKernel τ i j|) * U j :=
     (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ =>
-      abs_intervalIntegral_mul_le ht (hk j).continuousOn (huj j) (fun s hs => hU s hs j)
-        (hi j).abs)
+      abs_intervalIntegral_mul_le ht (hk j).continuousOn ((huj j).intervalIntegrable_of_Icc ht)
+        (fun s hs => hU s hs j) (hi j).abs)
   rw [Pi.add_apply, happ]
   refine (abs_add_le _ _).trans ((add_le_add hD hC).trans_eq ?_)
   rw [← Finset.sum_add_distrib]

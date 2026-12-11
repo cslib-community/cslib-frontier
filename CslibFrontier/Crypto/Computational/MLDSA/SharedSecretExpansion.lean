@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FullPairMLWE
--- Reads private `PostKey`, `observePair`, `separate_secret`, and `Xofs.withExpandSStream`.
-import all CslibFrontier.Crypto.Computational.MLDSA.FullPairMLWE
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Tactic.PMFSwap
@@ -33,20 +31,24 @@ public section
 namespace Cslib.Crypto.MLDSA.FIPS204
 open Cslib.Probability ExtendableOutput
 
-private def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
+/-- The 32-byte public matrix seed `ρ` extracted from the first 32 bytes of `Xofs.expandKeySeed`. -/
+def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
   fun i => ((H.expandKeySeed s seed).take 32)[i.val]!
 
-private theorem matrixSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32) :
+/-- The byte list of `matrixSeed` equals the first 32 bytes of `Xofs.expandKeySeed`. -/
+theorem matrixSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32) :
     (matrixSeed H s seed).toList = (H.expandKeySeed s seed).take 32 := by
   have len : (H.expandKeySeed s seed).length = 128 := H.h256.length_read ..
   refine List.ext_getElem (by simp [FixedBytes.toList, len]) fun i _ h2 => ?_
   simp only [FixedBytes.toList, List.getElem_ofFn, matrixSeed,
     getElem!_pos ((H.expandKeySeed s seed).take 32) i h2]
 
-private def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
+/-- The 64-byte secret expansion seed `ρ'` extracted from bytes 32..95 of `Xofs.expandKeySeed`. -/
+def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
   fun j => ((H.expandKeySeed s seed).drop 32)[j.val]!
 
-private theorem expansionSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32) :
+/-- The byte list of `expansionSeed` equals bytes 32..95 of `Xofs.expandKeySeed`. -/
+theorem expansionSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32) :
     (expansionSeed H s seed).toList = ((H.expandKeySeed s seed).drop 32).take 64 := by
   have len : (H.expandKeySeed s seed).length = 128 := H.h256.length_read ..
   refine List.ext_getElem (by simp [len]) fun i _ h2 => ?_
@@ -55,43 +57,45 @@ private theorem expansionSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32
   simp only [FixedBytes.toList, List.getElem_ofFn, expansionSeed, List.getElem_take,
     getElem!_pos ((H.expandKeySeed s seed).drop 32) i hd]
 
-private def atTable {a b : ℕ} (base : Xofs) (T : Table a b) : Xofs :=
-  {base with h256 := install base.h256 T}
+private def atTable {a b : ℕ} (base : Xofs) (T : Xofs.PrefixTable a b) : Xofs :=
+  {base with h256 := Xofs.installPrefixTable base.h256 T}
 
 private def slots {a b : ℕ} (s : Level) (base : Xofs) (seed : FixedBytes 32)
-    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Table a b) :=
+    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Xofs.PrefixTable a b) :=
   secretPoint s (expansionSeed (atTable base T) s seed) ha hb
 
 private theorem read_off_slots {a b : ℕ} (s : Level) (base : Xofs) (seed : FixedBytes 32)
-    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Table a b) (fresh : Nonce s × Fin 481 → Byte)
-    (x : List Bool) (away : ∀ j, x ≠ nonceWord s (expansionSeed (atTable base T) s seed) j)
+    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Xofs.PrefixTable a b)
+    (fresh : SecretNonce s × Fin 481 → Byte)
+    (x : List Bool) (away : ∀ j, x ≠ secretNonceWord s (expansionSeed (atTable base T) s seed) j)
     (n : ℕ) :
     (atTable base (Function.extend (slots s base seed ha hb T) fresh T)).h256.read x n =
       (atTable base T).h256.read x n := by
   refine read_eq_of_byteAt_eq fun i _ => ?_
-  simp only [atTable, byteAt_install]
+  simp only [atTable, Xofs.byteAt_installPrefixTable]
   split
   · next h =>
     exact Function.extend_apply' _ _ _ fun ⟨j, eq⟩ =>
-      away j.1 (word_inj (hx := (length_nonceInput_bits _ _).le.trans ha) (hy := h.1)
+      away j.1 (Xofs.rawWord_inj (hx := (length_nonceInput_bits _ _).le.trans ha) (hy := h.1)
         (congrArg Prod.fst eq)).symm
   · rfl
 
 private theorem fixed_expansion {a b : ℕ} (s : Level) (base : Xofs) (seed : FixedBytes 32)
-    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Table a b) (v : Nonce s × Fin 481 → Byte) :
+    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Xofs.PrefixTable a b)
+    (v : SecretNonce s × Fin 481 → Byte) :
     (atTable base (Function.extend (slots s base seed ha hb T) v T)).expandKeySeed s seed =
       (atTable base T).expandKeySeed s seed := by
   refine read_off_slots s base seed ha hb T v _ (fun j h => ?_) _
   have len := congrArg List.length h
-  simp only [nonceWord, length_keySeedInput, length_nonceInput_bits] at len
+  simp only [secretNonceWord, length_keySeedInput, length_nonceInput_bits] at len
   nomatch len
 
 private theorem uniform_secret_resample {a b : ℕ} (s : Level) (base : Xofs)
     (seed : FixedBytes 32) (ha : 528 ≤ a) (hb : 481 ≤ b) {α : Type} (run : Xofs → PMF α) :
-    ((PMF.uniformOfFintype (Table a b)).bind fun T =>
-      (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).bind fun v =>
+    ((PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun T =>
+      (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).bind fun v =>
         run (atTable base (Function.extend (slots s base seed ha hb T) v T))) =
-      (PMF.uniformOfFintype (Table a b)).bind fun T => run (atTable base T) :=
+      (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun T => run (atTable base T) :=
   PMF.uniformOfFintype_bind_bind_adaptiveExtend (slots s base seed ha hb)
     (fun T v => congrArg (secretPoint s · ha hb) (funext fun i =>
       congrArg (fun l : List Byte => (l.drop 32)[i.val]!) (fixed_expansion s base seed ha hb T v)))
@@ -120,7 +124,8 @@ structure SecretExpansionViews (s : Level) where
   /-- Matrix and full vector, absent on either native expansion failure. -/
   pair : Option (MLDSA.PublicKey s.params)
 
-private def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
+/-- Combine an expanded public matrix and parsed short secret vectors into an `MLDSA.PublicKey`. -/
+def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
     (short : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly))) :
     Option (MLDSA.PublicKey s.params) := do
   let A ← matrix
@@ -135,7 +140,8 @@ private theorem observe_generatedPair {s : Level} (matrix : Option (PublicMatrix
   cases matrix <;> cases short <;> rfl
 
 private noncomputable def viewsAt {a b : ℕ} (s : Level) (base : Xofs) (seed : FixedBytes 32)
-    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Table a b) (rows : Nonce s × Fin 481 → Byte) :
+    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Xofs.PrefixTable a b)
+    (rows : SecretNonce s × Fin 481 → Byte) :
     SecretExpansionViews s :=
   let H := atTable base T
   let rho := (H.expandKeySeed s seed).take 32
@@ -144,25 +150,44 @@ private noncomputable def viewsAt {a b : ℕ} (s : Level) (base : Xofs) (seed : 
     keySeed := seed
     secretSeed := expansionSeed H s seed
     publicSeed := matrixSeed H s seed
-    pair := generatedPair (H.expandA s rho) (vectors s (rowPair s rows)) }
+    pair := generatedPair (H.expandA s rho) (secretVectors s (secretRowPair s rows)) }
 
 /-- Joint distribution of the two online XOFs, derived seeds and the actual (possibly failed)
 key-generation pair. The experiment resamples only the first 481 bytes in each of the secret
 and error rows selected by Algorithm 6. -/
 noncomputable def Xofs.sampleSecretExpansionViews (base : Xofs) (s : Level) {a b : ℕ}
     (ha : 528 ≤ a) (hb : 481 ≤ b) : PMF (SecretExpansionViews s) :=
-  let U := PMF.uniformOfFintype (Table a b)
+  let U := PMF.uniformOfFintype (Xofs.PrefixTable a b)
   U.bind fun T => U.bind fun M =>
     (PMF.uniformOfFintype (FixedBytes 32)).bind fun seed =>
-      (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).map fun rows =>
-        viewsAt s {base with h128 := install base.h128 M} seed ha hb T rows
+      (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).map fun rows =>
+        viewsAt s {base with h128 := Xofs.installPrefixTable base.h128 M} seed ha hb T rows
+
+/-- Evaluating a continuation of `sampleSecretExpansionViews` that depends only on the background
+oracle and derived setup values matches independent sampling of `uniformPrefixes`, the key seed,
+and the Algorithm 33 secret rows. -/
+theorem Xofs.sampleSecretExpansionViews_bind_background (base : Xofs) (s : Level) {a b : ℕ}
+    (ha : 528 ≤ a) (hb : 481 ≤ b) {α : Type}
+    (f : Xofs → FixedBytes 32 → FixedBytes 64 → FixedBytes 32 →
+      Option (MLDSA.PublicKey s.params) → PMF α) :
+    ((base.sampleSecretExpansionViews s ha hb).bind fun v =>
+      f v.background v.keySeed v.secretSeed v.publicSeed v.pair) =
+      (base.uniformPrefixes a b).bind fun H =>
+        (PMF.uniformOfFintype (FixedBytes 32)).bind fun seed =>
+          (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).bind fun rows =>
+            f H seed (expansionSeed H s seed) (matrixSeed H s seed)
+              (generatedPair (H.expandA s (matrixSeed H s seed).toList)
+                (secretVectors s (secretRowPair s rows))) := by
+  simp only [Xofs.sampleSecretExpansionViews, Xofs.uniformPrefixes_eq_independentTables, pmf_norm,
+    viewsAt, atTable, matrixSeed_bytes]
 
 private noncomputable def observeViews {s : Level} (share : Bool) (run : PostKey s)
     (v : SecretExpansionViews s) : Game :=
   (v.pair.map (run (if share then v.shared else v.background) v.publicSeed)).getD (PMF.pure false)
 
 private theorem patched_trial {a b : ℕ} (s : Level) (base : Xofs) (seed : FixedBytes 32)
-    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Table a b) (rows : Nonce s × Fin 481 → Byte)
+    (ha : 528 ≤ a) (hb : 481 ≤ b) (T : Xofs.PrefixTable a b)
+    (rows : SecretNonce s × Fin 481 → Byte)
     (run : PostKey s) :
     atSeed (atTable base (Function.extend (slots s base seed ha hb T) rows T)) seed run =
       observeViews true run (viewsAt s base seed ha hb T rows) := by
@@ -170,8 +195,8 @@ private theorem patched_trial {a b : ℕ} (s : Level) (base : Xofs) (seed : Fixe
   let e := slots s base seed ha hb T
   let r := expansionSeed H s seed
   have val : (atTable base (Function.extend e rows T)).expandS s r.toList =
-      vectors s (rowPair s rows) := by
-    have get (p : Nonce s × Fin 481) :
+      secretVectors s (secretRowPair s rows) := by
+    have get (p : SecretNonce s × Fin 481) :
         Function.extend e rows T (secretPoint s r ha hb p) = rows p :=
       e.injective.extend_apply rows T p
     simpa only [atTable, get] using expandS_install s r ha hb base (Function.extend e rows T)
@@ -187,20 +212,22 @@ private theorem shared_law {s : Level} (base : Xofs) {a b : ℕ}
     (ha : 528 ≤ a) (hb : 481 ≤ b) (run : PostKey s) :
     ((base.uniformPrefixes a b).bind fun H => H.fullPairExperiment s (run H)) =
       (base.sampleSecretExpansionViews s ha hb).bind (observeViews true run) := by
-  let U := PMF.uniformOfFintype (Table a b)
+  let U := PMF.uniformOfFintype (Xofs.PrefixTable a b)
   let S := PMF.uniformOfFintype (FixedBytes 32)
   simp_rw [show ∀ H : Xofs, H.fullPairExperiment s (run H) = S.bind fun seed => atSeed H seed run
     from fun _ => Xofs.fullPairExperiment_eq_expand ..]
-  rw [independent_tables]
+  rw [Xofs.uniformPrefixes_eq_independentTables]
   simp only [Xofs.sampleSecretExpansionViews, pmf_norm]
-  have step (M : Table a b) (seed : FixedBytes 32) :
-      (U.bind fun T => (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).bind fun v =>
-        observeViews true run (viewsAt s {base with h128 := install base.h128 M} seed ha hb T v)) =
-      U.bind fun T => atSeed ⟨install base.h128 M, install base.h256 T⟩ seed run := by
+  have step (M : Xofs.PrefixTable a b) (seed : FixedBytes 32) :
+      (U.bind fun T => (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).bind fun v =>
+        observeViews true run
+          (viewsAt s {base with h128 := Xofs.installPrefixTable base.h128 M} seed ha hb T v)) =
+      U.bind fun T => atSeed
+        ⟨Xofs.installPrefixTable base.h128 M, Xofs.installPrefixTable base.h256 T⟩ seed run := by
     simp_rw [← patched_trial]
     exact uniform_secret_resample s _ seed ha hb fun H => atSeed H seed run
   trans (U.bind fun M => S.bind fun seed => U.bind fun T =>
-    atSeed ⟨install base.h128 M, install base.h256 T⟩ seed run)
+    atSeed ⟨Xofs.installPrefixTable base.h128 M, Xofs.installPrefixTable base.h256 T⟩ seed run)
   · pmf_swap
   · simp_rw [← step]
     pmf_swap
@@ -212,12 +239,12 @@ private theorem detached_at_seed {s : Level} (base : Xofs) {a b : ℕ} (ha : 528
     let finish := run H (fun j => (ex.take 32)[j.val]!)
     ((base.uniformPrefixes a b).bind fun G =>
       observePair A (G.expandS s ((ex.drop 32).take 64)) finish) =
-      (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).bind fun rows =>
-        observePair A (vectors s (rowPair s rows)) finish := by
+      (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).bind fun rows =>
+        observePair A (secretVectors s (secretRowPair s rows)) finish := by
   intro ex A finish
   have row := uniformPrefixes_secretRows base s (expansionSeed H s seed) ha hb
-  rw [PMF.uniformOfFintype_bind_map (fun x y => vectors s (x, y)),
-    ← PMF.uniformOfFintype_map_equiv (rowPair s), PMF.map_comp] at row
+  rw [PMF.uniformOfFintype_bind_map (fun x y => secretVectors s (x, y)),
+    ← PMF.uniformOfFintype_map_equiv (secretRowPair s), PMF.map_comp] at row
   simpa only [PMF.bind_map, Function.comp_def, expansionSeed_bytes] using
     congrArg (PMF.bind · fun v => observePair A v finish) row
 
@@ -230,23 +257,23 @@ private theorem detached_law (C : QuantumSigningForger) (s : Level) (base : Xofs
     (C.publicPairSigning s H rho pk).map (·.trial.newDigestWin)
   let R := base.uniformPrefixes a b
   let S := PMF.uniformOfFintype (FixedBytes 32)
-  let V := PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)
+  let V := PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)
   have atH (H : Xofs) :
       (R.bind fun G => (H.withExpandSStream G).fullPairExperiment s (run H)) =
         S.bind fun seed => V.bind fun rows =>
           let rho := (H.expandKeySeed s seed).take 32
-          observePair (H.expandA s rho) (vectors s (rowPair s rows))
+          observePair (H.expandA s rho) (secretVectors s (secretRowPair s rows))
             (run H (fun j => rho[j.val]!)) := by
-    simp_rw [Xofs.fullPairExperiment_eq_expand, seed_keep]
+    simp_rw [Xofs.fullPairExperiment_eq_expand, Xofs.expandKeySeed_withExpandSStream]
     pmf_swap with seed
     have len : (H.expandKeySeed s seed).length = 128 := H.h256.length_read ..
     have hr : (((H.expandKeySeed s seed).drop 32).take 64).length = 64 := by simp [len]
-    simp_rw [separate_secret H _ s _ hr]
+    simp_rw [Xofs.expandS_withExpandSStream H _ s _ hr]
     exact detached_at_seed base ha hb H seed run
   change (R.bind fun H => R.bind fun G => (H.withExpandSStream G).fullPairExperiment s (run H)) = _
   simp_rw [atH]
-  simp only [R, independent_tables, Xofs.sampleSecretExpansionViews, pmf_norm,
-    observeViews, viewsAt, observe_generatedPair]
+  simp only [R, Xofs.uniformPrefixes_eq_independentTables, Xofs.sampleSecretExpansionViews,
+    pmf_norm, observeViews, viewsAt, observe_generatedPair]
   rfl
 
 /-- The native public-pair signing game and the independent private-expansion game share
@@ -273,7 +300,7 @@ theorem SecretExpansionViews.seeds_of_mem {base : Xofs} {s : Level} {a b : ℕ}
   obtain ⟨T, _, M, _, seed, _, rows, _, rfl⟩ := (by
     simpa only [Xofs.sampleSecretExpansionViews, PMF.mem_support_bind_iff,
       PMF.mem_support_map_iff] using hv)
-  let B : Xofs := {base with h128 := install base.h128 M}
+  let B : Xofs := {base with h128 := Xofs.installPrefixTable base.h128 M}
   let H := atTable B T
   exact ⟨fixed_expansion s B seed ha hb T rows, matrixSeed_bytes H s seed,
     expansionSeed_bytes H s seed⟩
@@ -291,14 +318,14 @@ theorem SecretExpansionViews.agree_of_mem {base : Xofs} {s : Level} {a b : ℕ}
     simpa only [Xofs.sampleSecretExpansionViews, PMF.mem_support_bind_iff,
       PMF.mem_support_map_iff] using hv)
   refine ⟨rfl, fun x i apart => ?_⟩
-  change byteAt (install base.h256 (Function.extend _ rows T)) x i =
-    byteAt (install base.h256 T) x i
-  simp only [byteAt_install]
+  change byteAt (Xofs.installPrefixTable base.h256 (Function.extend _ rows T)) x i =
+    byteAt (Xofs.installPrefixTable base.h256 T) x i
+  simp only [Xofs.byteAt_installPrefixTable]
   split
   · next h =>
     exact Function.extend_apply' _ _ _ fun ⟨p, hp⟩ => apart.elim
       (fun late => Nat.not_lt.mpr late ((congrArg (·.2.val) hp : p.2.val = i) ▸ p.2.isLt))
-      (fun miss => miss (finSumFinEquiv p.1) (word_inj
+      (fun miss => miss (finSumFinEquiv p.1) (Xofs.rawWord_inj
         (hx := (length_nonceInput_bits _ _).le.trans ha) (hy := h.1) (congrArg Prod.fst hp)).symm)
   · rfl
 

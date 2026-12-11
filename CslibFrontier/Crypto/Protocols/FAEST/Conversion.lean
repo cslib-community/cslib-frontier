@@ -75,9 +75,6 @@ private theorem pairEquiv_apply {d : Nat} (i : Fin (2 ^ d)) (b : Bool) :
   Fin.ext <| by
     cases b <;> simp [pairIndex, pairEquiv, finProdFinEquiv, finTwoEquiv, Nat.bit_val, Nat.add_comm]
 
-private theorem pairIndex_val {d : Nat} (i : Fin (2 ^ d)) (b : Bool) :
-    (pairIndex i b : Nat) = Nat.bit b i := rfl
-
 private theorem testBit_pairIndex_zero {d : Nat} (i : Fin (2 ^ d)) (b : Bool) :
     (pairIndex i b : Nat).testBit 0 = b :=
   Nat.testBit_bit_zero _ _

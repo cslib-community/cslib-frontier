@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen
 public import Mathlib.LinearAlgebra.Lagrange
-import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Distributed Key Generation: Simulation Security Game and Static `Π_sdkg` Core
@@ -260,7 +260,7 @@ private theorem idealExecution_map_view {Party PK VK SK V W : Type*}
     (sim : Simulator Party PK VK SK V C) (f : V → W) :
     idealExecution keyGen C (fun target => (sim target).map f) =
       (idealExecution keyGen C sim).map fun o => ⟨f o.view, o.honest⟩ := by
-  simp only [idealExecution, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [idealExecution, pmf_norm]
 
 /-- Real-world DKG Boolean experiment (Experiment 0): run `realExec C adv` and feed the joint
 outcome to `dist`. -/
@@ -298,7 +298,7 @@ theorem dkgAdvantage_eq_zero_iff {Party PK VK SK : Type*} {Adv View : Finset Par
     ext outcome
     classical
     have hout := h fun r => PMF.pure (decide (r = outcome))
-    rw [dkgAdvantage, Game.advantage, nndist_eq_zero, realGame, idealGame,
+    rw [dkgAdvantage, Game.advantage, nnDist_eq_zero, realGame, idealGame,
       Game.succProbability, Game.succProbability, bind_pure_decide_eq_apply_true',
       bind_pure_decide_eq_apply_true'] at hout
     exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
@@ -322,8 +322,7 @@ private theorem idealGame_disagreement_eq_pure_false {Party PK VK SK View : Type
     (i₁ i₂ : {i : Party // i ∉ C}) :
     idealGame keyGen C sim (disagreementDistinguisher i₁ i₂) = PMF.pure false := by
   simp only [idealGame, idealExecution, disagreementDistinguisher, KeyGenOutput.honestOutputs,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def, ne_eq, not_true_eq_false, or_self,
-    decide_false, PMF.bind_const]
+    pmf_norm, ne_eq, not_true_eq_false, or_self, decide_false, PMF.bind_const]
 
 /-- **Honest agreement**: for any simulator `sim`, the probability that two honest parties
 `i₁, i₂ ∉ C` disagree on `(pk, vk)` in the real execution equals the distinguishing advantage of
@@ -571,6 +570,19 @@ noncomputable def sdkgStaticRealExec [Fintype F] (params : Params F Party) (g h 
     (uniformOfFintype ({j : Party // j ∈ Q \ C} → DealerCoins params)).map fun honestCoins =>
       sdkgStaticOutcome params g h Q C (mergeDealerCoins Q C corruptCoins honestCoins)
 
+/-- When the fixed qualified set is empty (`Q = ∅`), every outcome in the support of
+`sdkgStaticRealExec params g h ∅ C corruptCoins` gives every honest party `pk = 0`. -/
+theorem sdkgStaticRealExec_empty_honest_pk [Fintype F] (params : Params F Party) (g h : G)
+    (C : Finset Party)
+    (corruptCoins : {j : Party // j ∈ (∅ : Finset Party) ∩ C} → DealerCoins params)
+    {outcome : JointOutcome Party G (Party → G) F (SDKGView params G ∅ C) C}
+    (hout : outcome ∈ (sdkgStaticRealExec params g h ∅ C corruptCoins).support)
+    (iStar : {i : Party // i ∉ C}) :
+    (outcome.honest iStar).pk = 0 := by
+  rw [sdkgStaticRealExec, PMF.mem_support_map_iff] at hout
+  rcases hout with ⟨honestCoins, -, rfl⟩
+  simp [sdkgStaticOutcome]
+
 private def otherDealerCoins {params : Params F Party} (Q C : Finset Party) (hStar : Party)
     (corruptCoins : {j : Party // j ∈ Q ∩ C} → DealerCoins params)
     (restCoins : {j : Party // j ∈ (Q \ C).erase hStar} → DealerCoins params)
@@ -814,14 +826,11 @@ theorem sdkgStaticRealExec_eq_idealExecution [Fintype F] (params : Params F Part
       idealExecution (dlKeyGen params g) C
         (sdkgStaticSimulator params g h Q hStar L corruptCoins) := by
   let equiv := staticCoinsEquiv Q C (Finset.mem_sdiff.mpr ⟨hhStarQ, hhStarC⟩) corruptCoins
-  rw [sdkgStaticRealExec, ← uniformOfFintype_map_equiv equiv.symm, PMF.map_comp]
-  simp only [idealExecution, dlKeyGen, sdkgStaticSimulator, PMF.bind_map, PMF.map_bind,
-    PMF.map_comp, Function.comp_def]
-  simp_rw [uniformOfFintype_bind_map]
-  congr 1
-  funext ⟨total, restCoins, starBlind⟩
-  exact sdkgStaticOutcome_shifted_eq params g h Q C hhStarQ hhStarC hL corruptCoins
-    total restCoins starBlind
+  rw [sdkgStaticRealExec]
+  simp only [idealExecution, dlKeyGen, sdkgStaticSimulator, pmf_norm]
+  relabel_uniform equiv.symm with p
+  exact (sdkgStaticOutcome_shifted_eq params g h Q C hhStarQ hhStarC hL corruptCoins
+    p.1 p.2.1 p.2.2).symm
 
 /-- **Non-rushing, fixed-qualified-set, consistent-input intermediate step** toward
 [BonehShoup2023], Theorem 22.12 (`Π_sdkg`, tracked in `#5684`; **not** full malicious `Π_sdkg`):
@@ -944,6 +953,24 @@ noncomputable def sdkgNonRushingDisqualRealExec [Fintype F] (params : Params F P
     (uniformOfFintype ({j : Party // j ∉ C} → DealerCoins params)).map fun honestCoins =>
       sdkgNonRushingDisqualOutcome params g h C
         (allMessages params g h C corruptMsgs honestCoins)
+
+/-- Every outcome in the support of `sdkgNonRushingDisqualRealExec params g h C corruptMsgs`
+arises from honest dealer coins `honestCoins` and assigns each honest party `i` the sum of
+secret shares over the qualified dealers `qualified params g h C msgs`. -/
+theorem mem_support_sdkgNonRushingDisqualRealExec [Fintype F] (params : Params F Party)
+    (g h : G) (C : Finset Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    {outcome : JointOutcome Party G (Party → G) F (SDKGNonRushingDisqualFullView params G C) C}
+    (hout : outcome ∈ (sdkgNonRushingDisqualRealExec params g h C corruptMsgs).support) :
+    ∃ honestCoins : {j : Party // j ∉ C} → DealerCoins params,
+      let msgs : Party → DealerMessages params G := fun j =>
+        if hj : j ∈ C then corruptMsgs ⟨j, hj⟩
+        else (honestCoins ⟨j, hj⟩).messages params g h
+      ∀ i : {i : Party // i ∉ C},
+        (outcome.honest i).sk = ∑ j ∈ qualified params g h C msgs, (msgs j).secretShare i.val := by
+  rw [sdkgNonRushingDisqualRealExec, PMF.mem_support_map_iff] at hout
+  rcases hout with ⟨honestCoins, -, rfl⟩
+  exact ⟨honestCoins, fun _ => rfl⟩
 
 /-- The qualified set as a function of the corrupt dealers' messages alone. -/
 private noncomputable def qualOf (params : Params F Party) (g h : G) (C : Finset Party)
@@ -1117,14 +1144,12 @@ theorem sdkgNonRushingDisqualRealExec_eq_idealExecution [Fintype F] (params : Pa
   unfold sdkgNonRushingDisqualSimulator
   rw [idealExecution_map_view, ← hstatic]
   unfold sdkgNonRushingDisqualRealExec sdkgStaticRealExec
-  rw [← uniformOfFintype_map_equiv e, PMF.map_comp, PMF.map_comp]
-  congr 1
-  funext honestCoins
-  exact sdkgNonRushingDisqualOutcome_allMessages_eq params g h (mem_qualOf_of_notMem corruptMsgs)
+  relabel_uniform e with honestCoins
+  exact (sdkgNonRushingDisqualOutcome_allMessages_eq params g h (mem_qualOf_of_notMem corruptMsgs)
     corruptMsgs (corruptCoinsOf params g h C corruptMsgs) honestCoins
     (qualified_allMessages params g h C corruptMsgs _)
     fun j hj => extractCoins_spec params hg h hC _
-      (mem_qualOf.mp (Finset.mem_inter.mp hj).left (Finset.mem_inter.mp hj).right)
+      (mem_qualOf.mp (Finset.mem_inter.mp hj).left (Finset.mem_inter.mp hj).right)).symm
 
 /-- **Malicious non-rushing static dealers with complaint-based disqualification**, an
 intermediate step toward [BonehShoup2023], Theorem 22.12 (`Π_sdkg`, tracked in `#5684`; **not**

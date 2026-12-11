@@ -13,7 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Truncating decision trees and the spectrum of small trees
@@ -155,11 +155,8 @@ theorem dens_lt_length_path_le {A : Finset ι} {t : DecisionTree ι β}
     simp only [leafCount, Nat.cast_add]
     cases k with
     | zero =>
-      have : (dens {x : ι → Bool | 0 < ((node i t₀ t₁).path x).length} : ℝ) ≤ 1 := by
-        exact_mod_cast dens_le_one
-      have := t₀.leafCount_pos; have := t₁.leafCount_pos
-      have : (2 : ℝ) ≤ t₀.leafCount + t₁.leafCount := by norm_cast; omega
-      linarith
+      cast_linarith only [dens_le_one (s := {x : ι → Bool | 0 < ((node i t₀ t₁).path x).length}),
+        t₀.leafCount_pos, t₁.leafCount_pos]
     | succ k =>
       -- The subtrees never query `i`, so their paths do not depend on bit `i`.
       have hindep {t' : DecisionTree ι β} (ht' : t'.QueriesDistinctFrom (insert i A))

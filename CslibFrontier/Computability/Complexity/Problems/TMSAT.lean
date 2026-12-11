@@ -114,12 +114,6 @@ noncomputable instance (a : TMSATInstance) (u : List Bool) : Decidable (a.Accept
     (universal (a.machine, (encProd encBits encBits (a.input, u)).map eBit, a.steps) =
       ([eBit true], true)))
 
-theorem accepts_iff (a : TMSATInstance) (u : List Bool) :
-    a.Accepts u ↔
-      universal (a.machine, (encProd encBits encBits (a.input, u)).map eBit, a.steps) =
-        ([eBit true], true) :=
-  Iff.rfl
-
 /-- **Acceptance on the description of a machine**: the machine, run on `⟨x, u⟩` for `t` steps,
 has halted with output `[true]`. -/
 theorem accepts_desc_iff {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
@@ -179,8 +173,10 @@ theorem witnessLength_le (a : TMSATInstance) : a.witnessLength ≤ (encTMSATInst
   enc_len [encTMSATInstance_apply, encTMSATInstanceFields]
 
 /-- `TMSAT.verifier` verifies `TMSAT` with certificates as long as the encoded instance. -/
-theorem isVerifier : IsVerifier encTMSATInstance Polynomial.X verifier TMSAT :=
-  IsVerifier.of_padding
+theorem isVerifier : ∀ a, a ∈ TMSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encTMSATInstance a).length ∧
+    verifier (a, w) = true :=
+  mem_iff_exists_certificate_of_padding
     (fun a w hw hV => by
       rw [verifier_eq_true_iff] at hV
       refine ⟨w.take a.witnessLength, List.length_take_of_le ?_, hV⟩
@@ -198,7 +194,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **`TMSAT` is in `NP`.** -/
 theorem mem_NP : TMSAT ∈ NP encTMSATInstance :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-! ### Hardness -/
 

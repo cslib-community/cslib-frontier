@@ -28,7 +28,6 @@ namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 
 open MultiTapeTM Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed
 open QueryReplay
-open MultiTapeNTM.ChoiceTable
 
 /-- Point-free binary metadata at the horizon and largest requested output coordinate. -/
 @[expose] noncomputable def metadataSpace
@@ -42,7 +41,7 @@ open MultiTapeNTM.ChoiceTable
   2 * (SupplierChunk.encContext (m, r)).length + 1 + (Encoding.width k s b + 1) +
     (2 * (4 * (encNat q).length +
       Fintype.card (Option (Fin k)) * (2 * Nat.card SignType + 1) + 2) + 2 +
-      1024 * (k + 1) * (b + Nat.log2 N + Nat.card (Option Q) + Nat.card OutputTrack + 1))
+      1024 * (k + 1) * (b + Nat.log2 N + Nat.card (Option Q) + Nat.card OutputSummary + 1))
 
 /-- Concrete gate storage, without multiplying the point or assignment limit by the horizon. -/
 @[expose] noncomputable def gateSpace (k s : ℕ) (Q : Type)
@@ -73,7 +72,8 @@ theorem calleeSpace_le_replaySpace {k s : ℕ} {Q : Type}
     (bound := Nat.card SignType) (fun _ => (length_encFinite_lt _).le)
   change (encNat (ScheduleRead.read k 0 2 (σ, i))).length ≤ (encNat q).length at hp
   change (encNat (ScheduleRead.read k 0 0 (σ, i))).length ≤ (encNat q).length at hn
-  enc_len [Interpolation.calleeSpace, ScheduleRead.origin, Gate.encContext, replaySpace]
+  enc_len [Interpolation.calleeSpace, ScheduleRead.origin, Gate.encContext_apply,
+    Gate.encContextFields, replaySpace]
 
 private theorem interpolation_params_encoding_le
     (N b σ q m alphabet limit p d r i chunk : ℕ) (point : List ℕ)
@@ -85,11 +85,9 @@ private theorem interpolation_params_encoding_le
           2 * (d * r * (2 * (encNat p).length + 1)) := by
   have hi' := length_encNat_mono hi
   have hc' := length_encNat_mono hc
-  have hnil : (encList encNat []).length = 0 := rfl
-  simp only [metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
+  enc_len [metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
-    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd, hnil]
-  omega
+    Interpolation.encContext_apply, Interpolation.encContextFields]
 
 /-- Every stored request point of the stated dimensions has one explicit uniform gate bound.
 No validity or typed-path premise is needed: navigation is bounded even on malformed paths. -/
@@ -97,7 +95,7 @@ theorem allowance_le {k s : ℕ} {Q : Type}
     (N b σ q m alphabet limit p d r tag chunk : ℕ) (path point : List ℕ)
     (hp : 0 < p) (hlen : point.length ≤ d * r) :
     GateReply.allowance k s Q
-      (gateArgs ((N, b, σ, q, m, alphabet, limit), (p, d, r), (tag, path, point, chunk))) ≤
+      (gateArgs ⟨(N, b, σ, q, m, alphabet, limit), ⟨p, d, r⟩, ⟨tag, path, point, chunk⟩⟩) ≤
         gateSpace k s Q N b σ q m alphabet limit p d r := by
   let i := ImplicitPath.walk k (σ, q, path) - 1
   have hi : i ≤ q := (Nat.sub_le _ _).trans (ImplicitPath.walk_le k σ q path)
@@ -112,17 +110,15 @@ theorem allowance_le {k s : ℕ} {Q : Type}
     16 * ((QueryGate.encParams Interpolation.encContext ⟨⟨N, b, σ, i, m, r, r * m⟩,
       ⟨p, alphabet, d * r⟩, NormalizePoint.normalize p point, limit⟩).length + 1) +
     Interpolation.calleeSpace k s Q ⟨N, b, σ, i, m, r, r * m⟩ + 5 ≤ _
-  simp only [GateVector.callerSpace, GateVector.encParams, length_encProd, gateSpace,
-    Nat.mul_assoc] at hparams hmax ⊢
-  omega
+  enc_len [GateVector.callerSpace, GateVector.encParams, gateSpace, Nat.mul_assoc] at hparams hmax ⊢
 
 /-- Actual modulus-padded field points satisfy the uniform dimension bound directly. -/
 theorem allowance_le_padded {k s : ℕ} {Q : Type}
     (N b σ q m alphabet limit p d r tag chunk : ℕ) (path : List ℕ)
     (x : Fin (d * r) → ZMod p) (hp : 0 < p) :
     GateReply.allowance k s Q
-      (gateArgs ((N, b, σ, q, m, alphabet, limit), (p, d, r),
-        (tag, path, List.ofFn (fun j => p + (x j).val), chunk))) ≤
+      (gateArgs ⟨(N, b, σ, q, m, alphabet, limit), ⟨p, d, r⟩,
+        ⟨tag, path, List.ofFn (fun j => p + (x j).val), chunk⟩⟩) ≤
       gateSpace k s Q N b σ q m alphabet limit p d r :=
   allowance_le N b σ q m alphabet limit p d r tag chunk path _ hp
     (by simp only [List.length_ofFn, le_refl])
@@ -146,9 +142,7 @@ theorem node_reply_encoding_le {k s p r m : ℕ} {Q : Type}
   have hone : (encNat 1).length = 1 := rfl
   simp only [NodeReply.reply, hcapacity, ↓reduceIte]
   split
-  · enc_len [RawController.encReply]
-  · have hnil : (encList encNat []).length = 0 := rfl
-    simp only [RawController.encReply, length_encProd, hnil]
-    omega
+  · enc_len [RawController.encReply_apply, RawController.encReplyFields]
+  · enc_len [RawController.encReply_apply, RawController.encReplyFields]
 
 end Turing.MultiTapePTM.BlockComputation.ConcreteSupplier

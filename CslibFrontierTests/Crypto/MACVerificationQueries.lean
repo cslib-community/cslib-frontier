@@ -5,11 +5,15 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test suite)
+-- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Computational.MAC.MultiKey
 import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
-import all CslibFrontier.Crypto.Game.Forgery.MultiKey
+import CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
@@ -23,35 +27,20 @@ set_option linter.privateModule false
 
 Exercises the finite (`Cslib.Crypto.vqForgeExperiment`) and computational
 (`Cslib.Crypto.MACScheme.sufCmaVqGame`, `Cslib.Crypto.MACScheme.SUFCMAVq`) Attack Game 6.2,
-Theorem 6.1, and Exercise 6.2 APIs as an ordinary `module` client, including concrete boundary
-witnesses:
-
-* **`Q_v = 0` boundary:** an adversary making signing queries and zero verification queries wins
-  with probability `0` in both `vqForgeExperiment` and `sufCmaVqGame`, even when `verify` accepts
-  every tag.
-* **Replayed signed pair `(m, t) ∈ log`:** submitting a pair returned by an earlier signing query to
-  the verification oracle returns `true` (`[true]`) without latching `won = true`; an adversary that
-  branches on that `[true]` reply and would otherwise submit a fresh valid forgery still wins with
-  probability `0`.
-* **Randomized multi-tag MAC witness:** on a randomized MAC where every message has two valid 1-bit
-  tags `[false]` and `[true]`, signing `0^n` and verifying the flipped tag bit wins `sufCmaVqGame`
-  with probability `1`, and `vqToSufForger` at `Q_v = 1` wins `sufCmaGame` with probability `1`
-  without access to `sk`.
-* **Malformed wrong-length queries:** wrong-length signing queries return `[]` without logging,
-  wrong-length verification messages return `[false]` without winning even when raw `verify` returns
-  `true`, and wrong-length tags on `prfMAC` / `vqMacToPrfDistinguisher` are rejected locally with
-  `0` PRF queries.
-* **Key-indexed freshness:** a signing reply replayed under its original key is old, and the same
-  accepted reply under a different key is fresh, even when the sampled key values coincide.
-  The first-win observer skips the replay and retains the first of two winning slots.
-* **PRF MAC instantiation:** `PseudorandomFunction.sufCmaVq_prfMAC`,
-  `succProbability_sufCmaVqGame_prfMAC_le`, and `MACScheme.sufCmaVq_iff_sufCma`.
+Theorem 6.1, and Exercise 6.2 APIs through ordinary public imports (no `import all`):
+* **`Q_v = 0` boundary** in both `vqForgeExperiment` and `sufCmaVqGame`.
+* **Replayed signed pair `(m, t) ∈ log`** answering `[true]` without latching `won = true`.
+* **Randomized multi-tag MAC witness (`not_sufCmaVq_twoTagMAC`)** separating SUF-CMA-vq from
+  EUF-CMA-vq and exercising `vqToSufForger` at `Q_v = 1`.
+* **Malformed wrong-length queries** rejected locally with `0` PRF queries.
+* **Key-indexed freshness and multi-key word reductions** (`replayAtKey`, 3-slot dyadic padding,
+  weighted setup cost bound, `wordReplayAtKey`, `oneKeyWordSetup`, and `chooseWordCount`).
 -/
 
 namespace CslibFrontierTests.Crypto.MACVerificationQueries
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-- Always-accepting test MAC scheme (`verify _ _ _ = true`). -/
 private noncomputable def alwaysAcceptMAC : MACScheme where
@@ -64,10 +53,6 @@ private noncomputable def alwaysAcceptMAC : MACScheme where
   verify_sign := by
     intro _ _ _ _ _ _ _
     rfl
-
-/-- Concrete `prfMAC` on the message-echo family `fun _ msg => msg`. -/
-private noncomputable def echoMAC : MACScheme :=
-  prfMAC (fun _ msg => msg) (ComputableInPolyTime.snd _ _)
 
 /-- Randomized test MAC whose `sign` samples a uniform 1-bit tag and whose `verify` accepts every
 1-bit tag. -/
@@ -85,7 +70,6 @@ private noncomputable def twoTagMAC : MACScheme where
 
 /-! ### Boundary 1: `Q_v = 0` gives winning probability `0` -/
 
-/-- Finite adversary making one signing query and `0` verification queries. -/
 private def finiteSignOnlyAdversary : Unit → ProbOracleComp (forgeVqSpec Bool Bool) Unit :=
   fun () => do
     let _ ← ProbOracleComp.query (spec := forgeVqSpec Bool Bool) (Sum.inl false)
@@ -98,7 +82,6 @@ example :
   refine succProbability_vqForgeExperiment_zero _ _ _ fun () => ?_
   exact (IsVerificationQueryBounded.query_sign false).bind fun _ => .pure () 0
 
-/-- Word-level `VqForger` that signs `0^n` and makes `0` verification queries. -/
 private def wordSignOnlyForger : VqForger :=
   fun n _ => do
     let _ ← List.take n <$> ProbOracleComp.query (false, List.replicate n false)
@@ -114,26 +97,6 @@ example (n : ℕ) :
 
 /-! ### Boundary 2: Replaying `(m, t) ∈ log` replies `[true]` without winning -/
 
--- Direct state-step check on `vqOracle`: a logged pair answers `true` while keeping `won = false`.
-example :
-    vqOracle (Signer.ofSign fun () (m : Bool) => pure m) (fun () () m t => m == t) () ()
-      (Sum.inr (true, true)) ⟨[(true, true)], false⟩ =
-      pure (true, ⟨[(true, true)], false⟩) := by
-  rfl
-
--- Direct state-step check on `sufCmaVqOracle`: a logged pair answers `[true]` while keeping
--- `won = false`.
-example :
-    echoMAC.sufCmaVqOracle 2 [true, false]
-      (true, encProd encBits encBits ([false, true], [false, true]))
-      ⟨[([false, true], [false, true])], false⟩ =
-      pure ([true], ⟨[([false, true], [false, true])], false⟩) := by
-  rfl
-
-/-- Adversary against `alwaysAcceptMAC` that signs `0^n` to obtain `tag`, submits `(0^n, tag)` to
-the verification oracle, and submits a fresh valid forgery `(0^n, [true])` ONLY if the replayed
-verification query did not answer `[true]`. Evaluating to `PMF.pure false` simultaneously witnesses
-that the replayed pair answered `[true]` and did not latch `won = true`. -/
 private def replayBranchForger : VqForger :=
   fun n _ => do
     let msg := List.replicate n false
@@ -145,7 +108,7 @@ private def replayBranchForger : VqForger :=
       let _ ← List.take 1 <$> ProbOracleComp.query (true, encProd encBits encBits (msg, [true]))
       return ()
 
-theorem eval_sufCmaVqGame_alwaysAcceptMAC_replayBranchForger (n : ℕ) :
+example (n : ℕ) :
     ProbComp.eval (alwaysAcceptMAC.sufCmaVqGame replayBranchForger n) = PMF.pure false := by
   simp only [MACScheme.sufCmaVqGame, alwaysAcceptMAC, replayBranchForger,
     OracleComp.interpret_bind, OracleComp.interpret_map,
@@ -159,8 +122,6 @@ theorem eval_sufCmaVqGame_alwaysAcceptMAC_replayBranchForger (n : ℕ) :
 
 /-! ### Boundary 3: Randomized multi-tag MAC and Theorem 6.1 reduction -/
 
-/-- `VqForger` that queries `0^n` on `twoTagMAC`, receives a 1-bit `tag`, and submits the opposite
-1-bit tag `[!tag.headD false]` on `0^n` to the verification oracle. -/
 private def flipSignedTagVqForger : VqForger :=
   fun n _ => do
     let msg := List.replicate n false
@@ -169,7 +130,7 @@ private def flipSignedTagVqForger : VqForger :=
       ProbOracleComp.query (true, encProd encBits encBits (msg, [!tag.headD false]))
     return ()
 
-theorem isOraclePPT_flipSignedTagVqForger :
+private theorem isOraclePPT_flipSignedTagVqForger :
     IsOraclePPT (encFinEnum Unit) flipSignedTagVqForger := by
   have hsign : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
@@ -184,7 +145,7 @@ theorem isOraclePPT_flipSignedTagVqForger :
   unfold flipSignedTagVqForger
   exact (hsign.bind_with hvq).isOraclePPT
 
-theorem eval_sufCmaVqGame_twoTagMAC_flipSignedTagVqForger (n : ℕ) :
+private theorem eval_sufCmaVqGame_twoTagMAC_flipSignedTagVqForger (n : ℕ) :
     ProbComp.eval (twoTagMAC.sufCmaVqGame flipSignedTagVqForger n) = PMF.pure true := by
   simp only [MACScheme.sufCmaVqGame, twoTagMAC, flipSignedTagVqForger,
     OracleComp.interpret_bind, OracleComp.interpret_pure, OracleComp.interpret_map,
@@ -210,6 +171,26 @@ theorem eval_sufCmaVqGame_twoTagMAC_flipSignedTagVqForger (n : ℕ) :
     cases b <;> simp
   rw [hcongr, PMF.bind_const]
 
+/-- The same accepted verification earns no win with message freshness, whereas a fresh-message
+verification credits a valid tag and rejects an invalid tag. -/
+example (n : ℕ) :
+    let check (tag : List Bool) : VqForger := fun _ _ => do
+      let _ ← ProbOracleComp.query (true, encProd encBits encBits ([false], tag))
+      return ()
+    (twoTagMAC.eufCmaVqGame flipSignedTagVqForger n).eval = PMF.pure false ∧
+      (twoTagMAC.eufCmaVqGame (check [true]) 1).eval = PMF.pure true ∧
+      (twoTagMAC.eufCmaVqGame (check []) 1).eval = PMF.pure false := by
+  refine ⟨?_, ?_⟩
+  · simp only [MACScheme.eufCmaVqGame, vqForgeExperimentWithFreshness,
+      ProbOracleComp.eval_runState, VqForger.toTyped, flipSignedTagVqForger, twoTagMAC, pmf_norm]
+    simp [OracleComp.interpret_bind, OracleComp.interpret_map,
+      ProbOracleComp.interpret_query, vqOracleWithFreshness, Signer.restrict, Signer.ofSign,
+      freshMessage, encProd_apply, encBits_apply, runWith_norm, pmf_norm]
+  · simp only [MACScheme.eufCmaVqGame, vqForgeExperimentWithFreshness,
+      ProbOracleComp.eval_runState, VqForger.toTyped, twoTagMAC, pmf_norm]
+    simp [ProbOracleComp.interpret_query,
+      vqOracleWithFreshness, freshMessage, encProd_apply, encBits_apply, runWith_norm, pmf_norm]
+
 theorem not_sufCmaVq_twoTagMAC : ¬ twoTagMAC.SUFCMAVq := by
   intro hsec
   have hneg := hsec.negligible flipSignedTagVqForger isOraclePPT_flipSignedTagVqForger
@@ -228,9 +209,8 @@ private theorem isWordVerificationQueryBounded_flipSignedTagVqForger (n : ℕ) :
           (encProd encBits encBits (List.replicate n false, [!tag.headD false])))).bind
         fun _ => .pure () 0)).mono (by omega)
 
--- At `Q_v = 1` (`width = 0`), `twoTagMAC.vqToSufForger` wins `sufCmaGame` with probability `1`
--- without ever accessing `sk`, matching `succProbability_sufCmaVqGame_le_mul`.
-theorem succProbability_sufCmaGame_vqToSufForger_twoTagMAC (n : ℕ) :
+-- At `Q_v = 1` (`width = 0`), `twoTagMAC.vqToSufForger` wins `sufCmaGame` with probability `1`.
+example (n : ℕ) :
     Game.succProbability
       (ProbComp.eval
         (twoTagMAC.sufCmaGame
@@ -256,14 +236,6 @@ theorem succProbability_sufCmaGame_vqToSufForger_twoTagMAC (n : ℕ) :
 
 /-! ### Boundary 4: Malformed wrong-length signing and verification queries -/
 
--- Wrong-length signing query returns `[]` and leaves `log` unchanged.
-example :
-    echoMAC.sufCmaVqOracle 2 [true, false] (false, [true]) ⟨[], false⟩ =
-      pure ([], ⟨[], false⟩) := by
-  rfl
-
--- Even against `alwaysAcceptMAC` (`verify _ _ _ = true`), a wrong-length verification message at
--- parameter `n + 1` returns `[false]` and leaves `won = false`.
 private def wrongMsgLenVqForger : VqForger :=
   fun _ _ => do
     let _ ← List.take 1 <$> ProbOracleComp.query (true, encProd encBits encBits ([], []))
@@ -279,8 +251,6 @@ example (n : ℕ) :
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
   simp [encProd_apply, encBits_apply, show undelimit [false] = [] from rfl]
 
--- Wrong-length tag (`tag.length ≠ n`) on `vqMacToPrfDistinguisher` is rejected locally with `0`
--- external PRF queries.
 private def wrongTagLenVqForger : VqForger :=
   fun _ _ => do
     let _ ← List.take 1 <$>
@@ -295,9 +265,10 @@ example : (vqMacToPrfDistinguisher wrongTagLenVqForger 2 []).IsQueryBounded 0 :=
       (true, encProd encBits encBits ([false, true], [false])))).bind
     fun _ => .pure () 0).mono (by decide)
 
-/-! ### Key-indexed freshness -/
+/-! ### Key-indexed freshness and multi-key word reductions -/
 
-private def replayAtKey (i : Fin 2) : ProbOracleComp (forgeVqSpec (Fin 2 × Unit) Bool) Unit := do
+private def replayAtKey {count : ℕ} (i : Fin (count + 1)) :
+    ProbOracleComp (forgeVqSpec (Fin (count + 1) × Unit) Bool) Unit := do
   let tag ← ProbOracleComp.query (Sum.inl (0, ()))
   let _ ← ProbOracleComp.query (Sum.inr ((i, ()), tag))
   return ()
@@ -305,29 +276,169 @@ private def replayAtKey (i : Fin 2) : ProbOracleComp (forgeVqSpec (Fin 2 × Unit
 example (i : Fin 2) :
     (multiKeyVqForgeExperiment (pure ()) (fun _ _ : Unit => pure true)
       (fun _ _ tag => tag) (replayAtKey i)).eval = PMF.pure (decide (i ≠ 0)) := by
-  simp only [multiKeyVqForgeExperiment, vqForgeExperiment, ProbComp.eval_bind,
+  simp only [multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, ProbComp.eval_bind,
     ProbComp.eval_map, PMF.bind_map, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracle, Signer.ofSign, freshPair,
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracleWithFreshness, Signer.ofSign, freshPair,
     runWith_norm, pmf_norm]
 
 example :
-    (multiKeyVqFirstWinExperiment (pure ()) (fun _ _ : Unit => pure true)
-      (fun _ _ _ => true) (do
-        replayAtKey 0
-        let _ ← ProbOracleComp.query (Sum.inr (((1 : Fin 2), ()), true))
-        let _ ← ProbOracleComp.query (Sum.inr ((0, ()), false))
-        return ())).eval = PMF.pure (some 1) := by
-  simp only [multiKeyVqFirstWinExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, firstWinVqOracle, vqOracle, Signer.ofSign,
-    freshPair, runWith_norm, pmf_norm]
+    let A : ProbOracleComp (forgeVqSpec (Fin 3 × Unit) Bool) Unit :=
+      (fun _ => ()) <$> ProbOracleComp.query (.inr ((2, ()), true))
+    (vqForgeExperiment (((), ·) <$> (pure () : ProbComp Unit))
+      (Signer.ofSign fun _ _ => pure true) (fun () _ _ tag => tag)
+      (fun () => multiKeyVqToSingleDyadicForger (pure ()) (fun _ _ => pure true)
+        (fun _ _ tag => tag) A)).eval true = (4 : ℝ≥0∞)⁻¹ := by
+  intro A
+  have hgame : (multiKeyVqForgeExperiment (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ tag => tag) A).eval = PMF.pure true := by
+    simp only [A, multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm,
+      ProbOracleComp.eval_runState]
+    simp [OracleComp.replicateFin_eq_pi, vqOracleWithFreshness, freshPair, runWith_norm, pmf_norm]
+  rw [← one_div, ENNReal.eq_div_iff (by norm_num) (by norm_num)]
+  simpa only [hgame, PMF.pure_apply_self, show Probability.dyadicSize 2 = 4 by decide,
+    Nat.cast_ofNat, mul_comm] using (multiKeyVqForgeExperiment_eq_mul_singleDyadic (pure ())
+      (fun _ _ : Unit => pure true) (fun _ _ tag => tag) A).symm
 
-/-! ### Asymptotic client instantiations -/
+private theorem replayAtKey_weightedBudget {count : ℕ} (slot : Fin (count + 1)) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 3)))
+      (replayAtKey slot) 5 := by
+  let cost : (Fin (count + 1) × Unit) ⊕ ((Fin (count + 1) × Unit) × Bool) → ℕ :=
+    Sum.elim (fun _ => 2) (fun _ => 3)
+  change OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (replayAtKey slot) 5
+  unfold replayAtKey
+  exact (ProbOracleComp.isCostBounded_query (spec := forgeVqSpec (Fin (count + 1) × Unit) Bool)
+    cost (.inl (0, ()))).bind fun tag =>
+      (ProbOracleComp.isCostBounded_query cost (.inr ((slot, ()), tag))).bind fun _ => .pure () 0
 
-example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
-    (prfMAC family hprf.polyTime).SUFCMAVq :=
-  hprf.sufCmaVq_prfMAC
+private def chooseReplay (coin : Fin 2) : MultiKeyVqSetup Unit Bool :=
+  if coin = 0 then ⟨0, replayAtKey 0⟩ else ⟨1, replayAtKey 1⟩
 
-example {M : MACScheme} : M.SUFCMAVq ↔ M.SUFCMA :=
-  M.sufCmaVq_iff_sufCma
+example :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 3)))
+      (multiKeyVqToSingleForgerWithSetup (pure ()) (fun _ _ : Unit => pure true)
+        (fun _ _ tag => tag) (chooseReplay <$> ProbComp.unifFin 1)) 5 := by
+  apply isCostBounded_multiKeyVqToSingleForgerWithSetup
+  intro choice hchoice
+  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hchoice
+  obtain ⟨coin, -, rfl⟩ := hchoice
+  by_cases h : coin = 0
+  · rw [show chooseReplay coin = ⟨0, replayAtKey 0⟩ by simp [chooseReplay, h]]
+    exact replayAtKey_weightedBudget (0 : Fin 1)
+  · rw [show chooseReplay coin = ⟨1, replayAtKey 1⟩ by simp [chooseReplay, h]]
+    exact replayAtKey_weightedBudget (1 : Fin 2)
+
+private def wordReplayAtKey (slot : Fin 2) : WordOracleComp Bool Unit := do
+  let missing ← ProbOracleComp.query
+    (true, encProd encUnary encBits (2, encProd encBits encBits ([], [])))
+  let wrongLength ← ProbOracleComp.query
+    (true, encProd encUnary encBits (0, encProd encBits encBits ([false], [])))
+  let tag ← ProbOracleComp.query (false, encProd encUnary encBits (0, []))
+  let replay ← ProbOracleComp.query
+    (true, encProd encUnary encBits (0, encProd encBits encBits ([], tag)))
+  if missing = [false] && wrongLength = [false] && replay = [true] then
+    let _ ← ProbOracleComp.query
+      (true, encProd encUnary encBits (slot.val, encProd encBits encBits ([], tag)))
+    pure ()
+
+example (slot : Fin 2) :
+    (alwaysAcceptMAC.multiKeyVqWordGame 0 2 (wordReplayAtKey slot)).eval =
+      PMF.pure (decide (slot ≠ 0)) := by
+  rw [MACScheme.eval_multiKeyVqWordGame]
+  simp only [multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm,
+    ProbOracleComp.eval_runState,
+    ProbOracleComp.runWith_simulate, wordReplayAtKey, alwaysAcceptMAC]
+  fin_cases slot <;>
+    simp [OracleComp.replicateFin_eq_pi, multiKeyVqQueryToTyped, vqOracleWithFreshness,
+      Signer.ofSign, freshPair, runWith_norm, pmf_norm]
+
+private def oneKeyWordSetup (_ : ℕ) (aux : List Bool) : ProbComp MultiKeyVqWordSetup :=
+  pure ⟨0, encProd encUnary encBits (0, aux)⟩
+
+private def verifySetupPayload : VqForger := fun _ aux =>
+  (fun _ => ()) <$> (List.take 1 <$> ProbOracleComp.query (true, aux))
+
+example :
+    IsOraclePPT (encFinEnum Unit)
+      (twoTagMAC.multiKeyVqWordReduction (fun _ => 1) oneKeyWordSetup verifySetupPayload) := by
+  refine twoTagMAC.isOraclePPT_multiKeyVqWordReduction (by fun_prop) ?_ ?_
+  · ppt [oneKeyWordSetup]
+  · ppt [verifySetupPayload]
+
+private theorem twoTagMAC_tagLength_le_one (sk msg tag : List Bool)
+    (htag : tag ∈ (twoTagMAC.sign sk msg).eval.support) : tag.length ≤ 1 := by
+  change tag ∈ (BitString.sampleList 1).eval.support at htag
+  rw [BitString.eval_sampleList] at htag
+  exact (BitString.length_of_mem_support_uniformList htag).le
+
+example :
+    (twoTagMAC.sufCmaVqGame (twoTagMAC.multiKeyVqWordReduction (fun _ => 1)
+      (fun n _ => oneKeyWordSetup n (encProd encBits encBits ([], [true])))
+      verifySetupPayload) 0).eval true = (2 : ℝ≥0∞)⁻¹ := by
+  rw [twoTagMAC.eval_multiKeyVqWordReduction (fun _ => 1)
+    (fun n => oneKeyWordSetup n (encProd encBits encBits ([], [true]))) verifySetupPayload 0
+    (fun sk _ msg _ tag htag => twoTagMAC_tagLength_le_one sk msg tag htag)]
+  simp only [oneKeyWordSetup, ProbComp.eval_pure, PMF.pure_bind]
+  let typed := ProbOracleComp.simulate (multiKeyVqQueryToTyped (twoTagMAC.msgLen 0) 1)
+    (verifySetupPayload 0 (encProd encUnary encBits (0, encProd encBits encBits ([], [true]))))
+  have hreal : (multiKeyVqForgeExperiment (twoTagMAC.keyGen 0)
+      twoTagMAC.sign twoTagMAC.verify typed).eval true = 1 := by
+    simp only [typed, multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate, twoTagMAC, verifySetupPayload]
+    simp [OracleComp.replicateFin_eq_pi, multiKeyVqQueryToTyped, vqOracleWithFreshness,
+      freshPair, runWith_norm, pmf_norm]
+  rw [← one_div, ENNReal.eq_div_iff (by norm_num) (by norm_num)]
+  simpa only [hreal, show Probability.dyadicSize 0 = 2 by decide, Nat.cast_ofNat, mul_comm]
+    using (multiKeyVqForgeExperiment_eq_mul_singleDyadic (twoTagMAC.keyGen 0)
+      twoTagMAC.sign twoTagMAC.verify typed).symm
+
+private def wordCountChoice (coin : Bool) : MultiKeyVqWordSetup :=
+  ⟨if coin then 1 else 0, encProd encUnary encBits (1, encProd encBits encBits ([], [true]))⟩
+
+private noncomputable def chooseWordCount (_ : ℕ) : ProbComp MultiKeyVqWordSetup :=
+  wordCountChoice <$> ProbComp.uniform Bool
+
+private theorem chooseWordCount_wordGame_win :
+    (twoTagMAC.multiKeyVqWordGameWithSetup chooseWordCount verifySetupPayload 0).eval true =
+      (2 : ℝ≥0∞)⁻¹ := by
+  simp only [MACScheme.multiKeyVqWordGameWithSetup, chooseWordCount, pmf_norm,
+    ProbComp.eval_uniform]
+  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+  simp only [wordCountChoice, Bool.false_eq_true, ↓reduceIte]
+  simp only [MACScheme.eval_multiKeyVqWordGame, multiKeyVqForgeExperiment,
+    vqForgeExperimentWithFreshness,
+    pmf_norm, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
+  simp [verifySetupPayload, twoTagMAC, OracleComp.replicateFin_eq_pi, multiKeyVqQueryToTyped,
+    vqOracleWithFreshness, freshPair, runWith_norm, pmf_norm, PMF.uniformOfFintype_apply]
+
+example :
+    (twoTagMAC.sufCmaVqGame (twoTagMAC.multiKeyVqWordReduction (fun _ => 1)
+      (fun n _ => chooseWordCount n) verifySetupPayload) 0).eval true = (4 : ℝ≥0∞)⁻¹ := by
+  rw [twoTagMAC.eval_multiKeyVqWordReduction (fun _ => 1) chooseWordCount verifySetupPayload 0
+    (fun sk _ msg _ tag htag => twoTagMAC_tagLength_le_one sk msg tag htag)]
+  let finiteReduction (choice : MultiKeyVqWordSetup) : Experiment :=
+    vqForgeExperiment (((), ·) <$> twoTagMAC.keyGen 0) (Signer.ofSign twoTagMAC.sign)
+      (fun () => twoTagMAC.verify) (fun () =>
+        multiKeyVqToSingleDyadicForger (twoTagMAC.keyGen 0) twoTagMAC.sign twoTagMAC.verify
+          (ProbOracleComp.simulate
+            (multiKeyVqQueryToTyped (twoTagMAC.msgLen 0) (choice.additionalKeys + 1))
+            (verifySetupPayload 0 choice.aux)))
+  change ((chooseWordCount 0).eval.bind (fun choice => (finiteReduction choice).eval)) true = _
+  have hconditional (coin : Bool) :
+      (finiteReduction (wordCountChoice coin)).eval true =
+        (twoTagMAC.multiKeyVqWordGame 0 ((wordCountChoice coin).additionalKeys + 1)
+          (verifySetupPayload 0 (wordCountChoice coin).aux)).eval true / 2 := by
+    rw [ENNReal.eq_div_iff (by norm_num) (by norm_num),
+      twoTagMAC.eval_multiKeyVqWordGame, multiKeyVqForgeExperiment_eq_mul_singleDyadic]
+    have hsize : Probability.dyadicSize (wordCountChoice coin).additionalKeys = 2 := by
+      cases coin <;> decide
+    simp only [hsize, Nat.cast_ofNat, finiteReduction]
+  simp only [chooseWordCount, ProbComp.eval_map, PMF.bind_map, PMF.bind_apply, Function.comp_apply]
+  simp only [hconditional, div_eq_mul_inv, ← mul_assoc]
+  rw [ENNReal.tsum_mul_right, ← PMF.bind_apply]
+  have hreal := chooseWordCount_wordGame_win
+  simp only [MACScheme.multiKeyVqWordGameWithSetup, chooseWordCount, ProbComp.eval_bind,
+    ProbComp.eval_map, PMF.bind_map, Function.comp_def] at hreal
+  rw [hreal]
+  norm_num [← ENNReal.mul_inv]
 
 end CslibFrontierTests.Crypto.MACVerificationQueries

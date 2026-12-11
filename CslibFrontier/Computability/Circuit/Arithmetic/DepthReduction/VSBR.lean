@@ -13,8 +13,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -799,14 +800,6 @@ theorem partialPoly_eq_zero_of_deg_lt (H : HomogCircuit K n) {u v : Wire n H.cir
     exact lt_irrefl _ hlt
   simp only [hne, hlt, ↓reduceIte]
 
-private theorem partialPoly_input_of_ne (H : HomogCircuit K n) (i : Fin n)
-    {v : Wire n H.circuit.size} (hne : (Wire.input i : Wire n H.circuit.size) ≠ v) :
-    H.partialPoly (.input i) v = 0 := by
-  rw [partialPoly.eq_def]
-  by_cases hlt : H.deg (.input i) < H.deg v
-  · simp only [hne, hlt, ↓reduceIte]
-  · simp only [hne, hlt, ↓reduceIte]
-
 private theorem partialPoly_const_of_ne (H : HomogCircuit K n) {k : Fin H.circuit.size}
     {a : K} {ws : Fin 0 → Wire n H.circuit.size}
     (hline : H.circuit.program.lines k = ⟨.const a, ws⟩)
@@ -880,48 +873,42 @@ degree `H.deg u - H.deg v`. -/
 theorem isHomogeneous_partialPoly (H : HomogCircuit K n) {u v : Wire n H.circuit.size}
     (hdeg : H.deg v ≤ H.deg u) :
     (H.partialPoly u v).IsHomogeneous (H.deg u - H.deg v) := by
-  induction hd : wireIdx u using Nat.strong_induction_on generalizing u with
-  | ind m ih =>
-    by_cases heq : u = v
-    · subst heq
-      rw [H.partialPoly_self, Nat.sub_self]
-      exact isHomogeneous_one (Fin n) K
-    · cases u with
-      | input i =>
-        rw [H.partialPoly_input_of_ne i heq]
-        exact isHomogeneous_zero (Fin n) K _
-      | gate k =>
-        have hdg := H.deg_gate k
-        have hlt := wireIdx_lines_lt H.circuit.program k
-        cases hline : H.circuit.program.lines k with
-        | mk op w =>
-          rw [hline] at hdg hlt
-          dsimp only [LineDegOk] at hdg
-          cases op with
-          | const a =>
-            rw [H.partialPoly_const_of_ne hline heq]
-            exact isHomogeneous_zero (Fin n) K _
-          | add =>
-            rw [H.partialPoly_add_of_ne hline heq hdeg]
-            have h0 := ih (wireIdx (w 0)) (by rw [← hd]; exact hlt 0) (by omega) rfl
-            have h1 := ih (wireIdx (w 1)) (by rw [← hd]; exact hlt 1) (by omega) rfl
-            rw [hdg.1] at h0
-            rw [hdg.2] at h1
-            exact h0.add h1
-          | mul =>
-            have hmul : H.isMulGate k = true := by simp only [isMulGate, hline]
-            rw [H.partialPoly_mul_of_ne hmul heq hdeg]
-            have hadd := H.deg_heavyChild_add_lightChild hmul
-            by_cases hhv : H.deg v ≤ H.deg (H.heavyChild k)
-            · have hp := ih (wireIdx (H.heavyChild k))
-                (by rw [← hd]; exact H.wireIdx_heavyChild_lt hmul) hhv rfl
-              have hq := H.isHomogeneous_wirePoly (H.lightChild k)
-              have hsum : (H.deg (H.heavyChild k) - H.deg v) + H.deg (H.lightChild k) =
-                  H.deg (.gate k) - H.deg v := by omega
-              rw [← hsum]
-              exact hp.mul hq
-            · rw [H.partialPoly_eq_zero_of_deg_lt (by omega), zero_mul]
-              exact isHomogeneous_zero (Fin n) K _
+  have hmul {d : ℕ} (u₁ u₂ : Wire n H.circuit.size) (hd : d = H.deg u₁ + H.deg u₂)
+      (ih : H.deg v ≤ H.deg u₁ → (H.partialPoly u₁ v).IsHomogeneous (H.deg u₁ - H.deg v)) :
+      (H.partialPoly u₁ v * H.wirePoly u₂).IsHomogeneous (d - H.deg v) := by
+    by_cases hhv : H.deg v ≤ H.deg u₁
+    · have hsum : (H.deg u₁ - H.deg v) + H.deg u₂ = d - H.deg v := by omega
+      rw [← hsum]
+      exact (ih hhv).mul (H.isHomogeneous_wirePoly u₂)
+    · rw [H.partialPoly_eq_zero_of_deg_lt (by omega), zero_mul]
+      exact isHomogeneous_zero (Fin n) K _
+  fun_induction H.partialPoly u v with
+  | case1 =>
+    rw [Nat.sub_self]
+    exact isHomogeneous_one (Fin n) K
+  | case2 => omega
+  | case3 => exact isHomogeneous_zero (Fin n) K _
+  | case4 => exact isHomogeneous_zero (Fin n) K _
+  | case5 k w hline _ _ _ _ ih0 ih1 =>
+    have hdg := H.deg_gate k
+    rw [hline] at hdg
+    dsimp only [LineDegOk] at hdg
+    have h0 := ih0 (by omega)
+    have h1 := ih1 (by omega)
+    rw [hdg.1] at h0
+    rw [hdg.2] at h1
+    exact h0.add h1
+  | case6 k w hline hle _ _ _ _ ih0 =>
+    simp only [hle, ↓reduceIte]
+    have hdg := H.deg_gate k
+    rw [hline] at hdg
+    dsimp only [LineDegOk] at hdg
+    exact hmul (w 0) (w 1) hdg.symm ih0
+  | case7 k w hline hle _ _ _ _ ih1 =>
+    simp only [hle, ↓reduceIte]
+    have hdg := H.deg_gate k
+    rw [hline] at hdg
+    exact hmul (w 1) (w 0) (by dsimp only [LineDegOk] at hdg; omega) ih1
 
 /-- Helper for frontier decompositions at a gate `j` lying directly on `H.frontier m`. -/
 private theorem sum_frontier_of_mem (H : HomogCircuit K n) {m : ℕ}
@@ -1788,9 +1775,7 @@ private theorem vsbr_homog_components {σ : Signature.{u}} {K : Type u} [CommSem
       g ≤ (d + 1) * Gcomp ∧
       ∀ k ≤ d, HasDepthPoly B.I B.cost p ((c.polynomial 0).homogeneousComponent k) Dcomp := by
   intro S W R Gcomp Dcomp
-  have hd_le_pow : d ≤ 2 ^ R := by
-    have hlt : d + 1 < 2 ^ R := Nat.lt_pow_succ_log_self (by omega : 1 < 2) (d + 1)
-    omega
+  have hd_le_pow : d ≤ 2 ^ R := by nat_log
   have hcomp_each : ∀ k ≤ d,
       ∃ (g : ℕ) (p : Program σ n g), g ≤ Gcomp ∧
         HasDepthPoly B.I B.cost p ((c.polynomial 0).homogeneousComponent k) Dcomp := by
@@ -1913,25 +1898,11 @@ private theorem exists_clog_le_of_polynomiallyBounded {M : ℕ → ℕ}
     ∃ A B : ℕ, ∀ n, Nat.clog 2 (M n) ≤ (B + 1) * Nat.log 2 (n + 2) + (A + B + 3) := by
   obtain ⟨A, B, hAB⟩ := polynomiallyBounded_iff_le.mp hM
   refine ⟨A, B, fun n => ?_⟩
-  have h1 : M n ≤ 2 ^ ((B + 1) * Nat.log 2 (n + 2) + (A + B + 3)) := by
-    have hpow1 : A ≤ 2 ^ A := Nat.le_of_lt Nat.lt_two_pow_self
-    have hpow2 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) := by
-      have := Nat.lt_pow_succ_log_self (by omega : 1 < 2) (n + 2)
-      omega
-    calc M n ≤ A * (n + 1) ^ B := hAB n
-      _ ≤ 2 ^ A * (2 ^ (Nat.log 2 (n + 2) + 1)) ^ B :=
-          Nat.mul_le_mul hpow1 (Nat.pow_le_pow_left hpow2 B)
-      _ = 2 ^ (A + B * (Nat.log 2 (n + 2) + 1)) := by
-          rw [← pow_mul, ← pow_add]
-          congr 1
-          ring
-      _ ≤ 2 ^ ((B + 1) * Nat.log 2 (n + 2) + (A + B + 3)) := by
-          apply Nat.pow_le_pow_right (by omega)
-          have : B * (Nat.log 2 (n + 2) + 1) = B * Nat.log 2 (n + 2) + B := by ring
-          have : (B + 1) * Nat.log 2 (n + 2) =
-              B * Nat.log 2 (n + 2) + Nat.log 2 (n + 2) := by ring
-          omega
-  exact (Nat.clog_mono_right 2 h1).trans (by rw [Nat.clog_pow 2 _ (by omega)])
+  have h1 := hAB n
+  have hpow2 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) := by nat_log
+  have : B * (Nat.log 2 (n + 2) + 1) = B * Nat.log 2 (n + 2) + B := by ring
+  have : (B + 1) * Nat.log 2 (n + 2) = B * Nat.log 2 (n + 2) + Nat.log 2 (n + 2) := by ring
+  nat_log
 
 /-- Helper: `(2 * (log(d + 1) + 1) + 2) * (clog(M n) + 3) ≤ C * log^2(n + 2) + C` when
 `d n + 1 ≤ M n` and `M` is polynomially bounded. -/
@@ -1944,8 +1915,9 @@ private theorem exists_logSqDepth_bound {d M : ℕ → ℕ} (hM : PolynomiallyBo
   let K1 := 2 * (B + 1) + 1
   let K2 := 2 * (A + B + 6) + 4
   refine ⟨(K1 + K2) ^ 2, fun n => ?_⟩
-  have hlog1 : Nat.log 2 (d n + 1) ≤ Nat.clog 2 (M n) :=
-    (Nat.log_le_clog 2 _).trans (Nat.clog_mono_right 2 (hdM n))
+  have hlog1 : Nat.log 2 (d n + 1) ≤ Nat.clog 2 (M n) := by
+    have := hdM n
+    nat_log
   have hL := hlog_le n
   have hF1 : 2 * (Nat.log 2 (d n + 1) + 1) + 2 ≤ K1 * Nat.log 2 (n + 2) + K2 := by
     dsimp only [K1, K2]
@@ -1953,8 +1925,7 @@ private theorem exists_logSqDepth_bound {d M : ℕ → ℕ} (hM : PolynomiallyBo
   have hF2 : Nat.clog 2 (M n) + 3 ≤ K1 * Nat.log 2 (n + 2) + K2 := by
     dsimp only [K1, K2]
     nlinarith
-  have hlog_ge1 : 1 ≤ Nat.log 2 (n + 2) :=
-    (Nat.le_log_iff_pow_le (by omega) (by omega)).mpr (by omega : 2 ^ 1 ≤ n + 2)
+  have hlog_ge1 : 1 ≤ Nat.log 2 (n + 2) := by nat_log
   have hle : K1 * Nat.log 2 (n + 2) + K2 ≤ (K1 + K2) * Nat.log 2 (n + 2) := by
     have : K2 ≤ K2 * Nat.log 2 (n + 2) := Nat.le_mul_of_pos_right K2 (by omega)
     nlinarith

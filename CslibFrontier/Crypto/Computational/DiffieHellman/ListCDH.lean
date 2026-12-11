@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformIndex
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # The list form of the Computational Diffie–Hellman problem in a fixed group
@@ -200,11 +201,8 @@ theorem listCDHAdvantage_le_mul_cdhAdvantage (Q : ℕ) (A : G → G → ProbComp
             (ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _)).symm
         _ ≤ _ := mul_le_mul' le_rfl (PMF.inv_le_map_uniformOfFintype_getD g hx)) A
   rw [Nat.add_sub_cancel]
-  unfold listCDHAdvantage cdhAdvantage
-  simp only [Experiment.succProbability, Game.succProbability]
-  rw [← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_mul]
-  exact ENNReal.toNNReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _))
-    hle
+  ennreal_to_nnreal [listCDHAdvantage, cdhAdvantage, Experiment.succProbability,
+    Game.succProbability] using hle
 
 /-- **The guessing step with a fair-coin index loses a factor `Q` plus `Q / 2 ^ width`**: the
 guessing reduction of [BonehShoup2023], Section 21.11.4 (p. 908) and equation (11.12) in the proof

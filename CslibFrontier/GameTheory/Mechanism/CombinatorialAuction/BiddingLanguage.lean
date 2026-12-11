@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import Mathlib.Data.Finset.Sum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Fold
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1814,9 +1814,7 @@ theorem majorityValuation_eq_one_iff [Fintype M] (S : Finset M) :
   have hnat : (Fintype.card M + 1) / 2 ≤ S.card ↔ (Fintype.card M : ℝ) / 2 ≤ (S.card : ℝ) := by
     constructor
     · intro h
-      have h2 : Fintype.card M ≤ 2 * S.card := by omega
-      have h2r : (Fintype.card M : ℝ) ≤ 2 * (S.card : ℝ) := by exact_mod_cast h2
-      linarith
+      cast_linarith only [show Fintype.card M ≤ 2 * S.card by omega]
     · intro h
       have h2r : (Fintype.card M : ℝ) ≤ 2 * (S.card : ℝ) := by linarith
       have h2 : Fintype.card M ≤ 2 * S.card := by exact_mod_cast h2r
@@ -1848,13 +1846,8 @@ theorem thresholdValuation_orStarBid_size_ge [Fintype M]
       simp [thresholdValuation, hScard]
     obtain ⟨W, hW, hWeq⟩ := exists_isValidORCollection_eq b.bids (S.disjSum Finset.univ)
     change b.eval S = ∑ i ∈ W, (b.bids[i]).value at hWeq
-    have hpos_sum : (0 : ℝ) < ∑ i ∈ W, (b.bids[i]).value := by linarith
-    have hex_pos : ∃ i ∈ W, (0 : ℝ) < (b.bids[i]).value := by
-      by_contra hnot
-      push Not at hnot
-      have hle0 : ∑ i ∈ W, (b.bids[i]).value ≤ 0 := sum_nonpos hnot
-      linarith
-    obtain ⟨i, hiW, hipos⟩ := hex_pos
+    obtain ⟨i, hiW, hipos⟩ := Finset.exists_pos_of_sum_pos (s := W)
+      (f := fun i => (b.bids[i]).value) (by linarith)
     let R : Finset M := (b.bids[i]).bundle.toLeft
     have hRS : R ⊆ S := (Finset.subset_disjSum.mp (hW.2 i hiW)).1
     have hvalid_R : IsValidORCollection b.bids (R.disjSum Finset.univ) {i} :=

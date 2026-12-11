@@ -329,6 +329,24 @@ class GuideSelectionTests(unittest.TestCase):
             select_guide.parse_header_imports_text(header),
             [imp.module for imp in details],
         )
+        span_has_module, spans = select_guide.parse_header_spans_text(header)
+        self.assertTrue(span_has_module)
+        self.assertEqual([imp for _, imp in spans], details)
+        self.assertEqual(
+            [(header.count("\n", 0, start) + 1, imp.module) for start, imp in spans],
+            [
+                (4, "A.Plain"),
+                (5, "B.Pub"),
+                (8, "C.Priv"),
+                (9, "D.Meta"),
+                (10, "E.PubMeta"),
+                (11, "F.PrivMeta"),
+                (12, "G.All"),
+                (14, "H.PubAll"),
+                (15, "I.MetaAll"),
+                (16, "J.PubMetaAll"),
+            ],
+        )
 
         legacy_has_module, legacy_details = select_guide.parse_header_details_text(
             "-- classic file without `module`\n"
@@ -470,6 +488,25 @@ class GuideSelectionTests(unittest.TestCase):
         closure = select_guide.guide_import_closure(ROOT)
         self.assertGreater(len(closure), 0)
         self.assertNotIn("CslibFrontier", closure)
+
+    def test_subtree_agents_md_skips_guide_while_other_non_lean_stays_conservative(self):
+        checkout, base, _ = self.make_repo(
+            self.base_tree(),
+            head_writes={"CslibFrontier/Crypto/AGENTS.md": "# Crypto instructions\n"},
+            name="subtree_agents",
+        )
+        res, out = self.run_selector(checkout, base)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(parse_outputs(out), {"check": "false", "render": "false"})
+
+        checkout_bad, base_bad, _ = self.make_repo(
+            self.base_tree(),
+            head_writes={"CslibFrontier/Crypto/notes.md": "notes\n"},
+            name="subtree_other_md",
+        )
+        res_b, out_b = self.run_selector(checkout_bad, base_bad)
+        self.assertEqual(res_b.returncode, 0, res_b.stderr)
+        self.assertEqual(parse_outputs(out_b), {"check": "true", "render": "false"})
 
 
 if __name__ == "__main__":

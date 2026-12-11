@@ -17,21 +17,18 @@ import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.CookLevin.Correctness
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -115,7 +112,8 @@ namespace Cslib.GameTheory.PredictionMarket
 
 /-- Decision problem **Indivisible Compound Order Matching**
 [PennockSami2007, Definition 26.3 & Theorem 26.7, pp. 659, 661]: lists of compound orders admitting
-an indivisible match (`α ∈ {0, 1}^m \ {0}` with nonnegative auctioneer surplus in every state). -/
+an indivisible match (`α ∈ {0, 1}^m` trading a positive quantity on at least one order,
+`∃ i, 0 < α i * |O[i].quantity|`, with nonnegative auctioneer surplus in every state). -/
 @[expose] def IndivisibleOrderMatching : Set (List CompoundOrder) :=
   {O | HasIndivisibleMatch O}
 
@@ -200,11 +198,20 @@ with a Boolean acceptance indicator `b : ι → Bool`. -/
 private theorem hasIndivisibleMatch_iff_exists_bool {O : List CompoundOrder} {ι : Type*}
     [Fintype ι] (e : ι ≃ Fin O.length) :
     HasIndivisibleMatch O ↔
-      ∃ b : ι → Bool, (∃ i, b i = true) ∧
+      ∃ b : ι → Bool, (∃ i, b i = true ∧ O[e i].quantity ≠ 0) ∧
         ∀ ω : ℕ → Bool, 0 ≤ ∑ i : ι, if b i then -orderPayoff O[e i] ω else 0 := by
   constructor
   · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
-    refine ⟨fun i => decide (α (e i) = 1), ⟨e.symm i₀, by simp [hi₀]⟩, fun ω => ?_⟩
+    have hα₀ : α i₀ = 1 := by
+      rcases h01 i₀ with h0 | h1
+      · simp [h0] at hi₀
+      · exact h1
+    have hq₀ : O[i₀].quantity ≠ 0 := by
+      intro hq
+      simp only [Fin.getElem_fin] at hq
+      simp [hq] at hi₀
+    refine ⟨fun i => decide (α (e i) = 1),
+      ⟨e.symm i₀, by simp [hα₀], by simpa using hq₀⟩, fun ω => ?_⟩
     have hsum : ∑ i : ι, (if decide (α (e i) = 1) then -orderPayoff O[e i] ω else 0) =
         auctioneerPayoff O α ω := by
       rw [auctioneerPayoff, ← Equiv.sum_comp e]
@@ -212,9 +219,9 @@ private theorem hasIndivisibleMatch_iff_exists_bool {O : List CompoundOrder} {ι
       rcases h01 (e i) with h | h <;> simp [h]
     rw [hsum]
     exact hpay ω
-  · rintro ⟨b, ⟨i₀, hi₀⟩, hpay⟩
+  · rintro ⟨b, ⟨i₀, hi₀, hq₀⟩, hpay⟩
     refine ⟨fun j => if b (e.symm j) then 1 else 0, fun j => by dsimp only; split_ifs <;> simp,
-      ⟨e i₀, by simp [hi₀]⟩, fun ω => ?_⟩
+      ⟨e i₀, by simpa [hi₀] using abs_pos.2 (Rat.cast_ne_zero (α := ℝ).2 hq₀)⟩, fun ω => ?_⟩
     have hsum : auctioneerPayoff O (fun j => if b (e.symm j) then 1 else 0) ω =
         ∑ i : ι, if b i then -orderPayoff O[e i] ω else 0 := by
       rw [auctioneerPayoff, ← Equiv.sum_comp e]
@@ -234,7 +241,8 @@ buy 1 unit of `S_{X₀ ∧ X₁}` at `0.4 = 2/5`, and sell 1 unit of `S_{X₀}` 
 yielding nonnegative auctioneer surplus `ϒ_auc = (0.1, 1.1, 0.1, 0.1)` across all 4 states. -/
 theorem exampleTwoEventOrders_mem_IndivisibleOrderMatching :
     exampleTwoEventOrders ∈ IndivisibleOrderMatching := by
-  refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
+  refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, by simp [exampleTwoEventOrders]⟩,
+    fun ω => ?_⟩
   simp only [exampleTwoEventOrders, auctioneerPayoff_cons, auctioneerPayoff_nil,
     Function.comp_apply, orderPayoff, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons,
     Clause.eval_nil, Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte, add_zero]
@@ -251,8 +259,7 @@ theorem exampleTwoEventOrders_mem_LogBoundedIndivisibleOrderMatching :
     have h := length_le_encList_of_mem encCompoundOrder
       (show (⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩ : CompoundOrder) ∈ exampleTwoEventOrders by
         simp [exampleTwoEventOrders])
-    simp only [encOrderList, encCompoundOrder_apply, length_encProd] at h ⊢
-    omega
+    enc_len [encOrderList, encCompoundOrder_apply] at h ⊢
   simp only [LogBoundedEvents, hvars, pow_one, one_mul]
   omega
 
@@ -346,16 +353,30 @@ private theorem scaledAuctioneerPayoff_nonneg_iff (O : List CompoundOrder) (mask
   rw [← hcast, scaledAuctioneerPayoff_cast_eq]
   exact mul_nonneg_iff_of_pos_left hD
 
+private theorem any_maskSelect_iff {α : Type*} (l : List α) (mask : List Bool) (p : α → Bool) :
+    (maskSelect l mask).any p = true ↔
+      ∃ i : Fin l.length, mask.getD i.val false = true ∧ p l[i] = true := by
+  induction l generalizing mask with
+  | nil => simp
+  | cons a l ih =>
+    rw [maskSelect_cons, List.any_append, Bool.or_eq_true, ih]
+    change _ ↔ ∃ i : Fin (l.length + 1), mask.getD i.val false = true ∧ p (a :: l)[i] = true
+    rw [Fin.exists_fin_succ]
+    cases mask with
+    | nil => simp
+    | cons b bs =>
+      cases b <;> simp
+
 private theorem hasOneAccepted_iff (O : List CompoundOrder) (mask : List Bool) :
-    (List.range O.length).any (fun i => mask.getD i false) = true ↔
-      ∃ i : Fin O.length, (if mask.getD i.val false then (1 : ℝ) else 0) = 1 := by
-  simp only [List.any_eq_true, List.mem_range, Fin.exists_iff]
-  refine exists_congr fun i =>
-    ⟨fun ⟨hi, h⟩ => ⟨hi, by simp only [h, ↓reduceIte]⟩, fun ⟨hi, h⟩ => ⟨hi, ?_⟩⟩
-  cases hb : mask.getD i false
-  · simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
-    norm_num at h
-  · rfl
+    (maskSelect O mask).any (fun o => decide (o.quantity.num ≠ 0)) = true ↔
+      ∃ i : Fin O.length,
+        0 < (if mask.getD i.val false then (1 : ℝ) else 0) * |(O[i].quantity : ℝ)| := by
+  rw [any_maskSelect_iff]
+  refine exists_congr fun i => ?_
+  cases hb : mask.getD i.val false
+  · simp
+  · simp only [↓reduceIte, one_mul, true_and, decide_eq_true_eq, abs_pos, ne_eq,
+      Rat.cast_eq_zero, Rat.num_eq_zero]
 
 @[local fun_prop]
 private theorem computableInPolyTime_distinctOrderVars :
@@ -364,9 +385,8 @@ private theorem computableInPolyTime_distinctOrderVars :
 
 @[local fun_prop]
 private theorem computableInPolyTime_commonDen :
-    ComputableInPolyTime commonDen encOrderList encNat :=
-  intBin_toNat.comp (intBin_prod.comp
-    (mapWithInput id' (intBin_natCast.comp (binary_mul' (by fun_prop) (by fun_prop)))))
+    ComputableInPolyTime commonDen encOrderList encNat := by
+  polytime [commonDen]
 
 private def stateBound (C c : ℕ) (O : List CompoundOrder) : ℕ :=
   C * ((encOrderList O).length + 1) ^ c
@@ -387,17 +407,16 @@ private theorem computableInPolyTime_stateBound (C c : ℕ) :
 
 @[local fun_prop]
 private theorem computableInPolyTime_logBoundedCheck (C c : ℕ) :
-    ComputableInPolyTime (logBoundedCheck C c) encOrderList encBool :=
-  (binary_le' (binary_two_pow.comp (by fun_prop))
-    (unary_to_binary.comp (computableInPolyTime_stateBound C c))).of_enc_eq fun _ => rfl
+    ComputableInPolyTime (logBoundedCheck C c) encOrderList encBool := by
+  unfold logBoundedCheck
+  realize_ppt
 
 @[local fun_prop]
 private theorem computableInPolyTime_stateCount (C c : ℕ) :
     ComputableInPolyTime
       (fun O : List CompoundOrder => min (stateBound C c O) (2 ^ (distinctOrderVars O).length))
-      encOrderList encUnary :=
-  binary_min_unary' (computableInPolyTime_stateBound C c)
-    (binary_two_pow.comp ((length_list encNat).comp computableInPolyTime_distinctOrderVars))
+      encOrderList encUnary := by
+  polytime
 
 @[local fun_prop]
 private theorem computableInPolyTime_intOrderPayoff_distinctState :
@@ -405,19 +424,9 @@ private theorem computableInPolyTime_intOrderPayoff_distinctState :
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
         intOrderPayoff p.2 (distinctState p.1.1 p.1.2))
       (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by
-  have heval (sel : CompoundOrder → CNF ℕ)
-      (hsel : ComputableInPolyTime
-        (fun p : (List CompoundOrder × ℕ) × CompoundOrder => sel p.2)
-        (encProd (encProd encOrderList encNat) encCompoundOrder) encCNF) :
-      ComputableInPolyTime
-        (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
-          (sel p.2).eval (distinctState p.1.1 p.1.2))
-        (encProd (encProd encOrderList encNat) encCompoundOrder) encBool :=
-    (CNF.computableInPolyTime_eval_bitsAssignment encNat).comp
-      ((hsel.prod (by fun_prop)).prod (by fun_prop))
-  have := heval CompoundOrder.condition (by fun_prop)
-  have := heval CompoundOrder.event (by fun_prop)
-  fun_prop [intOrderPayoff]
+  have := CNF.computableInPolyTime_eval_bitsAssignment encNat
+  unfold intOrderPayoff distinctState
+  realize_ppt
 
 private theorem computableInPolyTime_scaledAuctioneerPayoff_of_payoff {β : Type}
     {encB : β ↪ List Bool} {assign : List CompoundOrder × β → ℕ → Bool}
@@ -428,19 +437,9 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_of_payoff {β : Type
       (fun p : (List CompoundOrder × List Bool) × β =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (assign (p.1.1, p.2)))
       (encProd (encProd encOrderList encBits) encB) encIntBin := by
-  have hmap : ComputableInPolyTime
-      (fun p : (List CompoundOrder × List Bool) × β =>
-        (maskSelect p.1.1 p.1.2).map fun o =>
-          -(((commonDen p.1.1 / (o.quantity.den * o.price.den) : ℕ) : ℤ) *
-            intOrderPayoff o (assign (p.1.1, p.2))))
-      (encProd (encProd encOrderList encBits) encB) (encList encIntBin) := by
-    apply mapWithInput (by fun_prop)
-    have hpay' := hpay.comp (by fun_prop : ComputableInPolyTime
-      (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => ((q.1.1.1, q.1.2), q.2))
-      (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder)
-      (encProd (encProd encOrderList encB) encCompoundOrder))
-    fun_prop
-  exact (intBin_sum.comp hmap).of_enc_eq fun _ => rfl
+  have := intBin_natCast
+  unfold scaledAuctioneerPayoff
+  realize_ppt
 
 @[local fun_prop]
 private theorem computableInPolyTime_scaledAuctioneerPayoff_distinctState :
@@ -478,36 +477,42 @@ private theorem exists_mask_of_zero_one (O : List CompoundOrder) (α : Fin O.len
   rcases h01 i with h | h <;> simp [h]
 
 /-- Equivalence between `HasIndivisibleMatch O` and a length-`|encOrderList O|` acceptance bitmask
-having at least one accepted order and nonnegative integer-scaled surplus in every state. -/
+having at least one accepted nonzero-quantity order and nonnegative integer-scaled surplus in every
+state. -/
 private theorem hasIndivisibleMatch_iff_exists_mask (O : List CompoundOrder) :
     HasIndivisibleMatch O ↔
       ∃ mask : List Bool, mask.length = (encOrderList O).length ∧
-        (List.range O.length).any (fun i => mask.getD i false) = true ∧
+        (maskSelect O mask).any (fun o => decide (o.quantity.num ≠ 0)) = true ∧
         ∀ ω : ℕ → Bool, 0 ≤ scaledAuctioneerPayoff O mask ω := by
   constructor
   · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
     obtain ⟨mask, hlen, hget⟩ := exists_mask_of_zero_one O α h01
-    refine ⟨mask, hlen, (hasOneAccepted_iff O mask).mpr ⟨i₀, by rw [hget i₀, hi₀]⟩, fun ω => ?_⟩
+    refine ⟨mask, hlen, (hasOneAccepted_iff O mask).mpr ⟨i₀, (hget i₀).symm ▸ hi₀⟩,
+      fun ω => ?_⟩
     rw [scaledAuctioneerPayoff_nonneg_iff, funext hget]
     exact hpay ω
   · rintro ⟨mask, -, hone, hpay⟩
-    exact ⟨fun i => if mask.getD i.val false then 1 else 0,
-      fun i => by dsimp only; split_ifs <;> simp, (hasOneAccepted_iff O mask).mp hone,
+    refine ⟨fun i => if mask.getD i.val false then 1 else 0, fun i => ?_,
+      (hasOneAccepted_iff O mask).mp hone,
       fun ω => (scaledAuctioneerPayoff_nonneg_iff O mask ω).mp (hpay ω)⟩
+    dsimp only
+    split_ifs <;> simp
 
 /-! ### Theorem 26.6(i): `O(log n)`-event divisible matching reduces to `LPFeasibility` -/
 
 /-- Explicit integer linear program encoding `LogBoundedDivisibleOrderMatching C c`:
 if `LogBoundedEvents C c O` fails, outputs the trivially infeasible inequality `0 ≤ -1`; otherwise
-outputs `β_i ≥ 0` (`-β_i ≤ 0`), `∑ β_i ≥ 1` (`-∑ β_i ≤ -1`), and for every state `s < 2 ^ |E|`
-the denominator-cleared surplus inequality `∑_i intOrderPayoff O[i] (distinctState O s) * β_i ≤ 0`,
+outputs `β_i ≥ 0` (`-β_i ≤ 0`), `∑_{q_i ≠ 0} β_i ≥ 1` (`-∑_{q_i ≠ 0} β_i ≤ -1`), and for every state
+`s < 2 ^ |E|` the denominator-cleared surplus inequality
+`∑_i intOrderPayoff O[i] (distinctState O s) * β_i ≤ 0`,
 corresponding to `α_i = (q_i.den * p_i.den) * β_i`. -/
 private def logBoundedDivisibleToLP (C c : ℕ) (O : List CompoundOrder) : List LinearInequality :=
   if logBoundedCheck C c O then
     let nonnegRows : List LinearInequality :=
       (List.range O.length).map fun i =>
         ⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩
-    let sumRow : LinearInequality := ⟨List.replicate O.length (-1 : ℤ), -1⟩
+    let sumRow : LinearInequality :=
+      ⟨O.map fun o => if o.quantity.num = 0 then (0 : ℤ) else -1, -1⟩
     let stateRows : List LinearInequality :=
       (List.range (min (stateBound C c O) (2 ^ (distinctOrderVars O).length))).map fun s =>
         ⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩
@@ -516,43 +521,91 @@ private def logBoundedDivisibleToLP (C c : ℕ) (O : List CompoundOrder) : List 
     [⟨[], -1⟩]
 
 /-- Divisible matching with denominators cleared: writing `α_i = (q_i.den * p_i.den) * x_i` and
-normalising, `O` has a divisible match iff some `x ≥ 0` with `∑ i, x i ≥ 1` makes every
+normalising, `O` has a divisible match iff some `x ≥ 0` with `∑_{q_i ≠ 0} x i ≥ 1` makes every
 integer-scaled trader payoff `∑ i, intOrderPayoff O[i] ω * x i` nonpositive. -/
 private theorem hasDivisibleMatch_iff_exists_intOrderPayoff (O : List CompoundOrder) :
-    HasDivisibleMatch O ↔ ∃ x : Fin O.length → ℝ, 1 ≤ ∑ i, x i ∧ (∀ i, 0 ≤ x i) ∧
+    HasDivisibleMatch O ↔ ∃ x : Fin O.length → ℝ,
+      1 ≤ ∑ i, (if O[i].quantity.num = 0 then (0 : ℝ) else x i) ∧ (∀ i, 0 ≤ x i) ∧
       ∀ ω : ℕ → Bool, ∑ i, (intOrderPayoff O[i] ω : ℝ) * x i ≤ 0 := by
   let d (i : Fin O.length) : ℝ := (O[i].quantity.den : ℝ) * O[i].price.den
   have hd (i : Fin O.length) : 1 ≤ d i := one_le_den_mul_den O[i]
   have hd₀ (i : Fin O.length) : 0 < d i := zero_lt_one.trans_le (hd i)
+  have hint_zero (i : Fin O.length) (hq : O[i].quantity.num = 0) (ω : ℕ → Bool) :
+      intOrderPayoff O[i] ω = 0 := by
+    simp only [intOrderPayoff, hq, zero_mul, ite_self]
   -- Under `α = d * y` the auctioneer surplus is the negated integer-scaled trader payoff.
   have hpay (y : Fin O.length → ℝ) (ω : ℕ → Bool) :
       auctioneerPayoff O (fun i => d i * y i) ω = -∑ i, (intOrderPayoff O[i] ω : ℝ) * y i := by
-    simp only [auctioneerPayoff, intOrderPayoff_cast_eq, ← sum_neg_distrib]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring [auctioneerPayoff, intOrderPayoff_cast_eq]
   constructor
   · rintro ⟨α, hα, ⟨i₀, hi₀⟩, hαpay⟩
+    have hα₀ : 0 < α i₀ := pos_of_mul_pos_left hi₀ (abs_nonneg _)
+    have hq₀ : O[i₀].quantity.num ≠ 0 := by
+      intro hq
+      have hq' : O[i₀].quantity = 0 := Rat.num_eq_zero.1 hq
+      simp only [Fin.getElem_fin] at hq'
+      simp [hq'] at hi₀
     have hαβ : α = fun i => d i * (α i / d i) :=
       funext fun i => (mul_div_cancel₀ _ (hd₀ i).ne').symm
     have hβ (i) : 0 ≤ α i / d i := div_nonneg (hα i).1 (hd₀ i).le
-    have ht : 0 < ∑ i, α i / d i :=
-      sum_pos' (fun i _ => hβ i) ⟨i₀, mem_univ _, div_pos hi₀ (hd₀ i₀)⟩
-    refine ⟨fun i => α i / d i / ∑ j, α j / d j, by rw [← sum_div, div_self ht.ne'],
-      fun i => div_nonneg (hβ i) ht.le, fun ω => ?_⟩
-    have h := hαpay ω
-    rw [hαβ, hpay] at h
-    simp only [mul_div_assoc', ← sum_div] at h ⊢
-    exact div_nonpos_of_nonpos_of_nonneg (by linarith) ht.le
+    set t : ℝ := ∑ i, if O[i].quantity.num = 0 then (0 : ℝ) else α i / d i
+    have ht : 0 < t :=
+      sum_pos' (fun i _ => by
+          split_ifs
+          · exact le_rfl
+          · exact hβ i)
+        ⟨i₀, mem_univ _, by
+          rw [ite_eq_right hq₀]
+          exact div_pos hα₀ (hd₀ i₀)⟩
+    refine ⟨fun i => α i / d i / t, ?_, fun i => div_nonneg (hβ i) ht.le, fun ω => ?_⟩
+    · have hsum : ∑ i, (if O[i].quantity.num = 0 then (0 : ℝ) else α i / d i / t) = t / t := by
+        rw [sum_div]
+        refine sum_congr rfl fun i _ => ?_
+        split_ifs <;> simp
+      rw [hsum, div_self ht.ne']
+    · have h := hαpay ω
+      rw [hαβ, hpay] at h
+      simp only [mul_div_assoc', ← sum_div] at h ⊢
+      exact div_nonpos_of_nonpos_of_nonneg (by linarith) ht.le
   · rintro ⟨x, hsum, hx, hxpay⟩
-    have hT : 0 < ∑ i, d i * x i := zero_lt_one.trans_le
-      (hsum.trans (sum_le_sum fun i _ => le_mul_of_one_le_left (hx i) (hd i)))
-    rw [hasDivisibleMatch_iff_exists_unit_sum]
-    refine ⟨fun i => d i * (x i / ∑ j, d j * x j),
-      fun i => mul_nonneg (hd₀ i).le (div_nonneg (hx i) hT.le), ?_, fun ω => ?_⟩
-    · simp only [mul_div_assoc', ← sum_div]
-      exact div_self hT.ne'
-    · rw [hpay]
-      simp only [mul_div_assoc', ← sum_div]
-      exact neg_nonneg.2 (div_nonpos_of_nonpos_of_nonneg (hxpay ω) hT.le)
+    let y (i : Fin O.length) : ℝ := if O[i].quantity.num = 0 then 0 else d i * x i
+    have hy (i : Fin O.length) : 0 ≤ y i := by
+      dsimp only [y]
+      split_ifs
+      · exact le_rfl
+      · exact mul_nonneg (hd₀ i).le (hx i)
+    set T : ℝ := ∑ i, y i
+    have hT : 0 < T := zero_lt_one.trans_le (hsum.trans (sum_le_sum fun i _ => by
+      dsimp only [y]
+      split_ifs
+      · exact le_rfl
+      · exact le_mul_of_one_le_left (hx i) (hd i)))
+    obtain ⟨i₀, -, hi₀⟩ := (sum_pos_iff_of_nonneg fun i _ => hy i).mp hT
+    have hq₀ : O[i₀].quantity ≠ 0 := by
+      intro hq
+      have hnum : O[i₀].quantity.num = 0 := Rat.num_eq_zero.2 hq
+      dsimp only [y] at hi₀
+      rw [ite_eq_left hnum] at hi₀
+      exact lt_irrefl 0 hi₀
+    refine ⟨fun i => y i / T,
+      fun i => ⟨div_nonneg (hy i) hT.le,
+        (div_le_one hT).2 (single_le_sum (fun j _ => hy j) (mem_univ i))⟩,
+      ⟨i₀, mul_pos (div_pos hi₀ hT) (abs_pos.2 (Rat.cast_ne_zero.2 hq₀))⟩, fun ω => ?_⟩
+    have hsum_eq : auctioneerPayoff O (fun i => y i / T) ω =
+        -(∑ i, (intOrderPayoff O[i] ω : ℝ) * x i) / T := by
+      have hterm (i : Fin O.length) :
+          -(y i / T) * orderPayoff O[i] ω = -((intOrderPayoff O[i] ω : ℝ) * x i) / T := by
+        dsimp only [y]
+        split_ifs with hq
+        · rw [hint_zero i hq]
+          simp
+        · have hcast := intOrderPayoff_cast_eq O[i] ω
+          dsimp only [d]
+          rw [hcast]
+          ring
+      simp only [auctioneerPayoff, hterm, ← sum_div, sum_neg_distrib]
+    rw [hsum_eq]
+    exact div_nonneg (neg_nonneg.2 (hxpay ω)) hT.le
 
 private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOrder) :
     O ∈ LogBoundedDivisibleOrderMatching C c ↔ logBoundedDivisibleToLP C c O ∈ LPFeasibility := by
@@ -567,12 +620,23 @@ private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOr
       (by simp [or_imp, forall_and])]
     refine exists_congr fun x => ?_
     simp only [List.forall_mem_cons, List.forall_mem_append, List.forall_mem_map, List.mem_range,
-      List.getD_eq_getElem?_getD, List.length_replicate, List.length_map, List.length_range,
-      Fin.is_lt, getElem?_pos, Option.getD_some, List.getElem_replicate, List.getElem_map,
+      List.getD_eq_getElem?_getD, List.length_map, List.length_range,
+      Fin.is_lt, getElem?_pos, Option.getD_some, List.getElem_map,
       List.getElem_range, Fin.getElem_fin, Int.reduceNeg, Int.cast_neg, Int.cast_one, Int.cast_ite,
-      Int.cast_zero, ite_mul, neg_mul, one_mul, zero_mul, sum_neg_distrib, neg_le_neg_iff,
-      and_congr_right_iff]
-    refine fun _ => and_congr ?_ ⟨fun h s _ => h _, fun h ω => ?_⟩
+      Int.cast_zero, ite_mul, neg_mul, one_mul, zero_mul]
+    have hsumRow :
+        (∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else -x i)) ≤ -1 ↔
+          1 ≤ ∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else x i) := by
+      have hneg : ∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else -x i) =
+          -(∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else x i)) := by
+        rw [← sum_neg_distrib]
+        refine sum_congr rfl fun i _ => ?_
+        split_ifs <;> simp
+      rw [hneg]
+      constructor <;> intro h <;> linarith
+    simp only [Fin.getElem_fin] at hsumRow
+    rw [hsumRow]
+    refine and_congr_right fun _ => and_congr ?_ ⟨fun h s _ => h _, fun h ω => ?_⟩
     · -- the unit rows `-x j ≤ 0`
       rw [Fin.forall_iff]
       refine forall₂_congr fun j hj => ?_
@@ -591,40 +655,8 @@ private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOr
 
 private theorem computableInPolyTime_logBoundedDivisibleToLP (C c : ℕ) :
     ComputableInPolyTime (logBoundedDivisibleToLP C c) encOrderList LPFeasibility.encSystem := by
-  have hnonneg : ComputableInPolyTime
-      (fun O : List CompoundOrder =>
-        (List.range O.length).map fun i =>
-          (⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩ :
-            LinearInequality))
-      encOrderList LPFeasibility.encSystem := by
-    apply mapWithInput (by fun_prop)
-    refine encLinearInequality_mk_polyTime ?_ (const 0)
-    apply mapWithInput (by fun_prop)
-    exact (ite' (by fun_prop : ComputableInPolyTime
-      (fun q : (List CompoundOrder × ℕ) × ℕ => decide (q.2 = q.1.2))
-      (encProd (encProd encOrderList encUnary) encUnary) encBool)
-      (const (encOut := encIntBin) (-1 : ℤ)) (const (encOut := encIntBin) (0 : ℤ))).of_enc_eq
-      fun _ => by simp
-  have hsum : ComputableInPolyTime
-      (fun O : List CompoundOrder => (⟨List.replicate O.length (-1 : ℤ), -1⟩ : LinearInequality))
-      encOrderList encLinearInequality :=
-    encLinearInequality_mk_polyTime (replicate (by fun_prop) (const (encOut := encIntBin) (-1 : ℤ)))
-      (const (encOut := encIntBin) (-1 : ℤ))
-  have hstates : ComputableInPolyTime
-      (fun O : List CompoundOrder =>
-        (List.range (min (stateBound C c O) (2 ^ (distinctOrderVars O).length))).map fun s =>
-          (⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩ : LinearInequality))
-      encOrderList LPFeasibility.encSystem := by
-    apply mapWithInput (range.comp (computableInPolyTime_stateCount C c))
-    refine encLinearInequality_mk_polyTime ?_ (const 0)
-    apply mapWithInput (fst _ _)
-    exact computableInPolyTime_intOrderPayoff_distinctState.comp
-      ((((by fun_prop : ComputableInPolyTime
-          (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.1)
-          (encProd (encProd encOrderList encUnary) encCompoundOrder) encOrderList).prod
-        (unary_to_binary.comp (by fun_prop))).prod (snd _ _)))
-  exact (ite' (computableInPolyTime_logBoundedCheck C c)
-    (cons' hsum (listAppend' hnonneg hstates)) (const [⟨[], -1⟩])).of_enc_eq fun _ => rfl
+  unfold logBoundedDivisibleToLP LPFeasibility.encSystem
+  realize_ppt
 
 /-- **Polynomial-time reduction from `O(log n)`-event divisible matching to `LPFeasibility`**
 [PennockSami2007, Theorem 26.6(i) proof, pp. 660–661]: for every fixed `C, c : ℕ`,
@@ -658,37 +690,26 @@ theorem LogBoundedDivisibleOrderMatching_mem_P_of_LPFeasibility_mem_P {C c : ℕ
 /-! ### Theorem 26.7(i): `O(log n)`-event indivisible matching is `NP`-complete -/
 
 /-- The `NP` verifier for `LogBoundedIndivisibleOrderMatching C c`: checks the `O(log n)` event
-bound, that the acceptance mask selects at least one order, and that every distinct-variable state
-yields nonnegative integer-scaled auctioneer surplus. -/
+bound, that the acceptance mask selects at least one nonzero-quantity order, and that every
+distinct-variable state yields nonnegative integer-scaled auctioneer surplus. -/
 private def logBoundedIndivVerifier (C c : ℕ) : List CompoundOrder × List Bool → Bool
   | (O, mask) =>
     logBoundedCheck C c O &&
-      (List.range O.length).any (fun i => mask.getD i false) &&
+      (maskSelect O mask).any (fun o => decide (o.quantity.num ≠ 0)) &&
         (List.range (min (stateBound C c O) (2 ^ (distinctOrderVars O).length))).all fun s =>
           decide (0 ≤ scaledAuctioneerPayoff O mask (distinctState O s))
 
 private theorem computableInPolyTime_logBoundedIndivVerifier (C c : ℕ) :
     ComputableInPolyTime (logBoundedIndivVerifier C c) (encProd encOrderList encBits) encBool := by
-  have hdef : logBoundedIndivVerifier C c = fun x =>
-      logBoundedCheck C c x.1 &&
-        (List.range x.1.length).any (fun i => x.2.getD i false) &&
-          (List.range (min (stateBound C c x.1) (2 ^ (distinctOrderVars x.1).length))).all fun s =>
-            decide (0 ≤ scaledAuctioneerPayoff x.1 x.2 (distinctState x.1 s)) := rfl
-  rw [hdef]
-  apply bool_and'
-  · apply bool_and' (by fun_prop)
-    exact anyWithInput (by fun_prop) (bitsGetDWithInput (by fun_prop) (snd _ _) false)
-  · exact allWithInput (range.comp ((computableInPolyTime_stateCount C c).comp (fst _ _)))
-      (intBin_le' (const 0)
-        (computableInPolyTime_scaledAuctioneerPayoff_distinctState.comp
-          ((fst _ _).prod (unary_to_binary.comp (snd _ _)))))
+  unfold logBoundedIndivVerifier
+  realize_ppt
 
 /-- **`O(log n)`-event indivisible matching belongs to `NP`** [PennockSami2007, Theorem 26.7(i),
 p. 661]: an acceptance bitmask of length `|encOrderList O|` is verified in polynomial time across
 all `2 ^ |E| ≤ C * (|encOrderList O| + 1) ^ c` states. -/
 theorem LogBoundedIndivisibleOrderMatching_mem_NP (C c : ℕ) :
     LogBoundedIndivisibleOrderMatching C c ∈ NP encOrderList := by
-  refine ⟨Polynomial.X, logBoundedIndivVerifier C c,
+  refine Complexity.mem_NP.2 ⟨Polynomial.X, logBoundedIndivVerifier C c,
     computableInPolyTime_logBoundedIndivVerifier C c, fun O => ?_⟩
   simp only [LogBoundedIndivisibleOrderMatching, IndivisibleOrderMatching, Set.mem_ofPred_eq,
     Polynomial.eval_X, logBoundedIndivVerifier, Bool.and_eq_true, List.all_eq_true,
@@ -751,7 +772,7 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
   by_cases ht : x.target = 0
   · simp only [subsetSumToOrders, ht, ↓reduceIte]
     refine iff_of_true ⟨0, Multiset.zero_le _, by simp [ht]⟩
-      ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
+      ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, by simp⟩, fun ω => ?_⟩
     simp only [auctioneerPayoff_cons, auctioneerPayoff_nil, Function.comp_apply,
       orderPayoff_half, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
       Literal.eval_mk, Bool.or_false, Bool.and_true, Rat.cast_neg, Rat.cast_one, add_zero]
@@ -783,8 +804,7 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
           Fin.getElem_fin, Fin.val_cast, Fin.val_succ, List.getElem_cons_succ, List.getElem_map,
           orderPayoff_half, hev0, Rat.cast_neg, Rat.cast_natCast]
         cases b (some i) <;> (simp only [↓reduceIte, Bool.false_eq_true]; ring)
-      rw [Fintype.sum_option, h0, Finset.sum_congr rfl fun i _ => htail i, ← Finset.mul_sum]
-      ring
+      sum_ring [Fintype.sum_option, h0, htail]
     have hcond (b : Option (Fin pos.length) → Bool) :
         (∀ ω : ℕ → Bool,
             0 ≤ ∑ i : Option (Fin pos.length), if b i then -orderPayoff O[e i] ω else 0) ↔
@@ -819,12 +839,16 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
           · simp [ha, ih]
           · simp [show a = 0 by omega, ih]
       obtain ⟨w, -, hw_sel⟩ := exists_maskSelect_eq (hs_sub.filter fun a => decide (0 < a))
-      refine ⟨fun | none => true | some i => w.getD i.val false, ⟨none, rfl⟩, ?_⟩
+      refine ⟨fun | none => true | some i => w.getD i.val false,
+        ⟨none, rfl, by
+          simp only [O, e, Equiv.trans_apply, finSuccEquiv_symm_none, finCongr_apply,
+            Fin.getElem_fin, Fin.val_cast, Fin.val_zero, List.getElem_cons_zero]
+          exact_mod_cast ht⟩, ?_⟩
       have hms := sum_maskSelect_map_eq pos w id
       simp only [List.map_id, id_eq] at hms
       rw [← hms, hw_sel, hpos_sum]
       rfl
-    · rintro ⟨b, ⟨i₀, hi₀⟩, heq⟩
+    · rintro ⟨b, ⟨i₀, hi₀, -⟩, heq⟩
       have hb0 : b none = true := by
         by_contra h0
         simp only [Bool.not_eq_true] at h0
@@ -847,29 +871,7 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
 
 private theorem computableInPolyTime_subsetSumToOrders :
     ComputableInPolyTime subsetSumToOrders encSubsetSum encOrderList := by
-  have hzero : ComputableInPolyTime (fun x : SubsetSumInstance => decide (x.target = 0))
-      encSubsetSum encBool :=
-    (bool_not.comp (binary_pos.comp (encSubsetSum_target_polyTime id'))).of_enc_eq fun x =>
-      congrArg encBool (by by_cases h : x.target = 0 <;> simp [h, Nat.pos_iff_ne_zero])
-  have hpos : ComputableInPolyTime
-      (fun x : SubsetSumInstance => x.numbers.filter fun a => decide (0 < a))
-      encSubsetSum (encList encNat) :=
-    filterWithInput (encSubsetSum_numbers_polyTime id') (binary_pos.comp (snd _ _))
-  have htail : ComputableInPolyTime
-      (fun x : SubsetSumInstance =>
-        (x.numbers.filter fun a => decide (0 < a)).map fun (a : ℕ) =>
-          (⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩ : CompoundOrder))
-      encSubsetSum encOrderList :=
-    mapWithInput hpos (by fun_prop)
-  exact (ite' hzero
-      (const (encOut := encOrderList)
-        [⟨1, 1 / 2, [[(0, true)]], []⟩, ⟨-1, 1 / 2, [[(0, true)]], []⟩])
-      (by fun_prop : ComputableInPolyTime
-        (fun x : SubsetSumInstance =>
-          (⟨(x.target : ℚ), 1 / 2, [[(0, true)]], []⟩ : CompoundOrder) ::
-            (x.numbers.filter fun a => decide (0 < a)).map fun (a : ℕ) =>
-              ⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩)
-        encSubsetSum encOrderList)).of_enc_eq fun x => by simp [subsetSumToOrders]
+  polytime [subsetSumToOrders]
 
 /-- Polynomial-time many-one reduction `SubsetSum ≤ₚ LogBoundedIndivisibleOrderMatching C c`
 using a single base event `X₀`, valid for every nontrivial bound `2 ≤ C * 2 ^ c`
@@ -897,33 +899,20 @@ theorem LogBoundedIndivisibleOrderMatching_npComplete {C c : ℕ} (hCc : 2 ≤ C
 
 /-- Alternating `Σ₂ᵖ` verifier for `IndivisibleOrderMatching`: splits the concatenated certificate
 into an acceptance mask `w₁` and variable-assignment bits `w₂`, each of length `|encOrderList O|`,
-checking that at least one order is accepted and
+checking that at least one nonzero-quantity order is accepted and
 `0 ≤ scaledAuctioneerPayoff O w₁ (orderAssignment O w₂)`. -/
 private def sigmaTwoVerifier (x : List CompoundOrder × List Bool) : Bool :=
   let L := (encOrderList x.1).length
   let w₁ := x.2.take L
   let w₂ := x.2.drop L
-  (List.range x.1.length).any (fun i => w₁.getD i false) &&
+  (maskSelect x.1 w₁).any (fun o => decide (o.quantity.num ≠ 0)) &&
     decide (0 ≤ scaledAuctioneerPayoff x.1 w₁ (orderAssignment x.1 w₂))
 
 private theorem computableInPolyTime_sigmaTwoVerifier :
     ComputableInPolyTime sigmaTwoVerifier (encProd encOrderList encBits) encBool := by
-  have hL : ComputableInPolyTime
-      (fun x : List CompoundOrder × List Bool => (encOrderList x.1).length)
-      (encProd encOrderList encBits) encUnary :=
-    (encoding_length encOrderList).comp (fst _ _)
-  have hw₁ := bitsTakeWithInput (snd encOrderList encBits) hL
-  have hw₂ := bitsDropWithInput (snd encOrderList encBits) hL
-  have hdef : sigmaTwoVerifier = fun x =>
-      (List.range x.1.length).any (fun i => (x.2.take (encOrderList x.1).length).getD i false) &&
-        decide (0 ≤ scaledAuctioneerPayoff x.1 (x.2.take (encOrderList x.1).length)
-          (orderAssignment x.1 (x.2.drop (encOrderList x.1).length))) := rfl
-  rw [hdef]
-  exact bool_and'
-    (anyWithInput (by fun_prop) (bitsGetDWithInput (hw₁.comp (fst _ _)) (snd _ _) false))
-    (intBin_le' (const 0)
-      (computableInPolyTime_scaledAuctioneerPayoff_orderAssignment.comp
-        (((fst _ _).prod hw₁).prod hw₂)))
+  have := encoding_length encOrderList
+  unfold sigmaTwoVerifier
+  realize_ppt
 
 /-- **General indivisible compound order matching belongs to `Σ₂ᵖ`**
 [PennockSami2007, Theorem 26.7(ii), p. 661]. -/
@@ -937,7 +926,7 @@ theorem IndivisibleOrderMatching_mem_SigmaP_two :
     List.append_nil, hasIndivisibleMatch_iff_exists_mask]
   have hv (w₁ w₂ : List Bool) (hw₁ : w₁.length = L) :
       sigmaTwoVerifier (O, w₁ ++ w₂) = true ↔
-        (List.range O.length).any (fun i => w₁.getD i false) = true ∧
+        (maskSelect O w₁).any (fun o => decide (o.quantity.num ≠ 0)) = true ∧
           0 ≤ scaledAuctioneerPayoff O w₁ (orderAssignment O w₂) := by
     have htake : (w₁ ++ w₂).take (encOrderList O).length = w₁ := List.take_left' hw₁
     have hdrop : (w₁ ++ w₂).drop (encOrderList O).length = w₂ := List.drop_left' hw₁
@@ -1098,8 +1087,7 @@ private theorem sigmaTwoOrders_S_eq {m : ℕ} (hm : 1 ≤ m) :
       omega
     rw [hstep, Fin.sum_univ_castSucc]
     simp only [Fin.val_castSucc, Fin.val_last]
-    push_cast
-    linarith
+    cast_linarith
 
 /-- Canonical acceptance indicator for bit vector `u : Fin m → Bool`: accepts `orderM`, `orderC`,
 and for each `j` the literal order `sigmaLitOrder j !(u j)` (i.e., `p ≠ u j`). -/
@@ -1140,8 +1128,7 @@ private theorem sigmaTwoOrders_payoff_modeFalse {m : ℕ} (hm : 1 ≤ m) (φ : C
         ((((b (.inr (j, false))).toNat + (b (.inr (j, true))).toNat : ℕ) : ℝ) *
           (3 ^ (j.val + 1) : ℝ)) := by
     push_cast; ring
-  rw [Finset.sum_congr rfl fun j _ => htail j, ← Finset.mul_sum]
-  ring
+  sum_ring [htail, neg_mul, mul_neg]
 
 private theorem sigmaTwoOrders_payoff_modeTrue {m : ℕ} (hm : 1 ≤ m) (φ : CNF ℕ)
     (u : Fin m → Bool) (ω : ℕ → Bool) (hg : ω modeVar = true) :
@@ -1184,7 +1171,7 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
   rw [IndivisibleOrderMatching, Set.mem_ofPred_eq,
     hasIndivisibleMatch_iff_exists_bool (sigmaEquiv m φ)]
   constructor
-  · rintro ⟨b, ⟨x₀, hx₀⟩, hpay⟩
+  · rintro ⟨b, ⟨x₀, hx₀, -⟩, hpay⟩
     -- Mode A (`ω modeVar = false`, `ω signVar = true` and `false`) forces the base-3 equation.
     have hModeT := hpay (fun v => decide (v = signVar))
     have hModeF := hpay (fun _ => false)
@@ -1258,7 +1245,14 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
     linarith
   · rintro ⟨u, -, hall⟩
     let uFn : Fin m → Bool := fun j => u.getD j.val false
-    refine ⟨sigmaAccept uFn, ⟨.inl false, rfl⟩, fun ω => ?_⟩
+    have hM_nz : ((sigmaTwoOrders m φ)[sigmaEquiv m φ (.inl false)]).quantity ≠ 0 := by
+      rw [sigmaTwoOrders_getElem_equiv, sigmaOrderM]
+      dsimp only
+      have h9 : 9 ≤ 3 ^ (m + 1) := by
+        calc 9 = 3 ^ 2 := by norm_num
+          _ ≤ 3 ^ (m + 1) := Nat.pow_le_pow_right (by decide) (by omega)
+      exact_mod_cast (show 3 ^ (m + 1) - 5 ≠ 0 by omega)
+    refine ⟨sigmaAccept uFn, ⟨.inl false, rfl, hM_nz⟩, fun ω => ?_⟩
     cases hg : ω modeVar
     · rw [sigmaTwoOrders_payoff_modeFalse hm φ _ ω hg]
       have hpair (j : Fin m) : (uFn j != false).toNat + (uFn j != true).toNat = 1 := by
@@ -1277,46 +1271,18 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
             if ω (Nat.pair 1 j.val) ≠ uFn j then (3 ^ (j.val + 1) : ℝ) else 0)
           (fun j _ => by split_ifs <;> positivity) (mem_univ j₀)
         simp only [hj₀, ne_eq, not_false_eq_true, ↓reduceIte] at hle
-        have h3pow : (3 : ℝ) ≤ (3 ^ (j₀.val + 1) : ℝ) := by
-          exact_mod_cast Nat.pow_le_pow_right (n := 3) (by decide) (show 1 ≤ j₀.val + 1 by omega)
-        cases φ.eval ω <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith
+        cases φ.eval ω <;> simp only [↓reduceIte, Bool.false_eq_true] <;>
+          cast_linarith [Nat.pow_le_pow_right (n := 3) (by decide) (show 1 ≤ j₀.val + 1 by omega)]
 
+@[local fun_prop]
 private theorem computableInPolyTime_sigmaTwoOrders :
     ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaTwoOrders p.1 p.2)
       (encProd encUnary encCNF) encOrderList := by
-  have hM : ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaOrderM p.1)
-      (encProd encUnary encCNF) encCompoundOrder := by
-    have hpow : ComputableInPolyTime (fun p : ℕ × CNF ℕ => 3 ^ (p.1 + 1))
-        (encProd encUnary encCNF) encNat :=
-      binary_pow' (const 3) (by fun_prop)
-    have hq : ComputableInPolyTime (fun p : ℕ × CNF ℕ => ((3 ^ (p.1 + 1) - 5 : ℕ) : ℚ))
-        (encProd encUnary encCNF) encRat :=
-      rat_natCast.comp (binary_sub' hpow (const 5))
-    exact encCompoundOrder_mk_polyTime hq (const (1 / 2 : ℚ))
-      (const [[(modeVar, false)], [(signVar, true)]]) (const [])
-  have hC : ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaOrderC p.2)
-      (encProd encUnary encCNF) encCompoundOrder := by
-    fun_prop [sigmaOrderC]
-  have hlit : ComputableInPolyTime
-      (fun p : ℕ × CNF ℕ =>
-        (List.range p.1).flatMap fun j => [sigmaLitOrder j false, sigmaLitOrder j true])
-      (encProd encUnary encCNF) encOrderList := by
-    apply flatMapWithInput (by fun_prop)
-    have hqty : ComputableInPolyTime
-        (fun q : (ℕ × CNF ℕ) × ℕ => -((2 * 3 ^ (q.2 + 1) : ℕ) : ℚ))
-        (encProd (encProd encUnary encCNF) encUnary) encRat :=
-      rat_neg.comp (rat_natCast.comp
-        (binary_mul' (const 2) (binary_pow' (const 3) (by fun_prop))))
-    have hxvar : ComputableInPolyTime
-        (fun q : (ℕ × CNF ℕ) × ℕ => Nat.pair 1 q.2)
-        (encProd (encProd encUnary encCNF) encUnary) encNat :=
-      unary_to_binary.comp (unary_pair.comp ((const 1).prod (snd _ _)))
-    have hmkPair (b : Bool) : ComputableInPolyTime
-        (fun q : (ℕ × CNF ℕ) × ℕ => sigmaLitOrder q.2 b)
-        (encProd (encProd encUnary encCNF) encUnary) encCompoundOrder := by
-      fun_prop [sigmaLitOrder]
-    fun_prop
-  fun_prop [sigmaTwoOrders]
+  have := ComputableInPolyTime.unary_pair
+  have := ComputableInPolyTime.rat_natCast
+  have := ComputableInPolyTime.rat_neg
+  unfold sigmaTwoOrders sigmaOrderM sigmaOrderC sigmaLitOrder
+  realize_ppt
 
 /-- **General indivisible compound order matching is `Σ₂ᵖ`-hard**
 [PennockSami2007, Theorem 26.7(ii), p. 661]: every language `A ∈ SigmaP 2 enc` reduces to
@@ -1333,10 +1299,12 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
   let W (x : α × List Bool) : Bool := !(V₀ (x.1, trim x))
   have hlen_x : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
       (encProd enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
-  have hW : ComputableInPolyTime W (encProd enc encBits) encBool :=
-    bool_not.comp (hV₀.comp ((fst _ _).prod
-      (computableInPolyTime_trimUniformBlocks (List.replicate 2 p₀) hlen_x
-        ((unary_eval p).comp hlen_x) (snd _ _))))
+  have htrim_poly : ComputableInPolyTime trim (encProd enc encBits) encBits :=
+    computableInPolyTime_trimUniformBlocks (List.replicate 2 p₀) hlen_x
+      ((unary_eval p).comp hlen_x) (snd _ _)
+  have hW : ComputableInPolyTime W (encProd enc encBits) encBool := by
+    unfold W
+    realize_ppt
   have hAW (a : α) :
       a ∈ A ↔ ∃ u : List Bool, u.length = p.eval (enc a).length ∧
         ∀ v : List Bool, v.length = p.eval (enc a).length → W (a, u ++ v) = false := by
@@ -1356,16 +1324,14 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
   let tab (a : α) : CNF (CookLevin.Var k State) :=
     CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)
   let φ (a : α) : CNF ℕ := CNF.relabel CookLevin.Var.index (tab a)
-  have hm_poly : ComputableInPolyTime m enc encUnary :=
-    (unary_eval p).comp (encoding_length enc)
-  have htab_poly : ComputableInPolyTime tab enc (encCNFOver CookLevin.encVar) := by
-    have hc := CookLevin.computableInPolyTime_tableau tm
-    have hframe := bitsFrame enc
-    unfold tab time
-    fun_prop
-  have hred : ComputableInPolyTime (fun a => sigmaTwoOrders (m a) (φ a)) enc encOrderList :=
-    computableInPolyTime_sigmaTwoOrders.comp
-      (hm_poly.prod (CookLevin.computableInPolyTime_relabel.comp htab_poly))
+  have hred : ComputableInPolyTime (fun a => sigmaTwoOrders (m a) (φ a)) enc encOrderList := by
+    have hlen := encoding_length enc
+    have hm_poly : ComputableInPolyTime m enc encUnary := (unary_eval p).comp hlen
+    have := bitsFrame enc
+    have := CookLevin.computableInPolyTime_tableau tm
+    have := CookLevin.computableInPolyTime_relabel (k := k) (State := State)
+    unfold φ tab time
+    realize_ppt
   refine ⟨fun a => sigmaTwoOrders (m a) (φ a), hred, fun a => ?_⟩
   have hg_fresh : modeVar ∉ (φ a).vars := by
     simp only [φ, CNF.vars_relabel, List.mem_map, not_exists, not_and]
@@ -1382,11 +1348,9 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
     have hrun := (htm (a, u ++ v)).runFrom_initCfg
     have hlen_enc : (encProd enc encBits (a, u ++ v)).length =
         2 * (enc a).length + 2 * m a + 1 := by
-      simp only [length_encProd, encBits_apply, hlen_z]; omega
+      enc_len [hlen_z]
     rw [hlen_enc, encProd_apply, encBits_apply] at hrun
-    change W (a, u ++ v) = true ↔
-      ∃ τ, CookLevin.certWord τ (2 * m a) = u ++ v ∧
-        (CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)).eval τ = true
+    dsimp only [tab]
     rw [← hlen_z, CookLevin.exists_eval_tableau_iff,
       show time a = c * (2 * (enc a).length + 2 * m a + 1 + 1) ^ d from rfl, hrun.2]
     simpa only [encBool_apply, List.cons.injEq, and_true] using (and_iff_right hrun.1).symm
@@ -1399,32 +1363,25 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
     let ω : ℕ → Bool := Function.extend CookLevin.Var.index τ (fun _ => false)
     have hω_idx (x : CookLevin.Var k State) : ω (CookLevin.Var.index x) = τ x :=
       CookLevin.Var.index_injective.extend_apply τ (fun _ => false) x
-    refine ⟨ω, fun j hj => ?_, ?_⟩
-    · have h2 : (CookLevin.certWord τ (2 * m a))[j]'(by simp; omega) =
-          (u ++ v)[j]'(by simp [hu', hv]; omega) := by simp [hcert]
-      rw [show Nat.pair 1 j = (CookLevin.Var.cert (k := k) (State := State) j).index from rfl,
-        hω_idx (.cert j)]
-      simpa only [CookLevin.certWord, List.getElem_map, List.getElem_range,
-        List.getElem_append_left (hu' ▸ hj), List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (hu' ▸ hj), Option.getD_some] using h2
-    · rw [show (φ a).eval ω = (tab a).eval (ω ∘ CookLevin.Var.index) from CNF.eval_relabel _ _ _,
-        show ω ∘ CookLevin.Var.index = τ from funext hω_idx]
-      exact hτ
+    refine ⟨ω, fun j hj => ?_, by
+      simpa only [φ, CNF.eval_relabel, show ω ∘ CookLevin.Var.index = τ from funext hω_idx]
+        using hτ⟩
+    have h2 := congrArg (fun l : List Bool => l.getD j false) hcert
+    simpa only [CookLevin.certWord, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_range (show j < 2 * m a by omega), Option.map_some, Option.getD_some,
+      List.getElem?_append_left (hu' ▸ hj), ← hω_idx (.cert j), CookLevin.Var.index] using h2
   · rintro ⟨ω, hω, hφ⟩
     let v : List Bool := (List.range (m a)).map fun j => ω (Nat.pair 1 (m a + j))
     refine ⟨v, by simp [v], (hW_iff v (by simp [v])).mpr ⟨ω ∘ CookLevin.Var.index, ?_,
       by simpa only [φ, CNF.eval_relabel] using hφ⟩⟩
-    apply List.ext_getElem (by simp [v, hu', two_mul])
-    intro j hj _
-    have hj_lt : j < 2 * m a := by simpa using hj
+    refine List.ext_getElem (by simp [v, hu', two_mul]) fun j hj _ => ?_
     simp only [CookLevin.certWord, List.getElem_map, List.getElem_range, Function.comp_apply,
       CookLevin.Var.index]
     by_cases hjm : j < m a
     · rw [List.getElem_append_left (by omega)]
       simpa [List.getD_eq_getElem?_getD, hu', hjm] using hω j hjm
     · rw [List.getElem_append_right (by omega)]
-      simp only [v, List.getElem_map, List.getElem_range, hu']
-      congr 1; congr 1; omega
+      simp only [v, List.getElem_map, List.getElem_range, hu', Nat.add_sub_cancel' (not_lt.mp hjm)]
 
 /-- **Theorem 26.7(ii)** ([PennockSami2007, p. 661]): the indivisible order-matching problem for
 compound conditional securities with unlimited base events is **`Σ₂ᵖ`-complete**. -/

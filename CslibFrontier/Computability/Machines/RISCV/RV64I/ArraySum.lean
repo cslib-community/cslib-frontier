@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Memory
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -18,17 +19,27 @@ Its 32-byte stack frame saves `ra` and `s0`–`s2`. Words and the accumulator us
 modulo `2^64`. The code is the 100 bytes of
 `tools/systems/rv64-array-sum/sum_u64.S`, placed at `0x10000`.
 
-## Main definitions and result
+## Main definitions and results
 
 * `CallPrecondition` names the code, argument, alignment, mapping and separation obligations.
 * `CallPostcondition` states the modular sum, return address, register and memory guarantees.
 * `execution` proves the entire call, including the actual helper call, in exactly
   `16 + 10 * values.length` architectural retirements. The proof composes the stack prologue,
-  the array loop and helper, and the restoring epilogue.
+  the array loop and helper, and the restoring epilogue, retaining the projected `trace`.
+* `execution_prefix` characterizes every actual proper prefix and proves it can take another
+  successful step. `complete_execution` identifies every actual call ending at its first
+  final-JALR retirement, recovering the retirement count and functional postcondition.
+* `architectural_trace_independent` proves equal retirement counts and value-erased control,
+  instruction, access-kind and address traces for any two complete admitted calls sharing
+  their input address, word count, stack pointer and return address.
 
 The input range cannot wrap. Stack-frame addresses use modular subtraction; the precondition
 allows any mapped 32-byte frame disjoint from code and input. An empty input has no alignment
-or dereference requirement, so a null input pointer is admitted.
+or dereference requirement, so a null input pointer is admitted. Read-only code/input overlap
+is allowed: both calls must be admitted, so code overlap can constrain their array words.
+Completion is the final JALR at `0x10058`, even if the return address equals the entry point.
+The trace theorem excludes data/results and physical cycle counts; it does not constrain
+invalid calls or execution in caller memory after the final JALR.
 
 The execution model is the shared single-hart, aligned-access RV64I byte-memory slice.
 The Linux probe is a separate conformance check; neither the loader nor Linux is verified
@@ -141,6 +152,86 @@ private def iterationTrace (cursor value : BitVec 64) : List MemoryRetirement :=
    ⟨⟨0x10034, 0x00840413, 0x10038⟩, none⟩,
    ⟨⟨0x10038, 0xfff48493, 0x1003c⟩, none⟩,
    ⟨⟨0x1003c, 0xfe5ff06f, 0x10020⟩, none⟩]
+
+private def loopObservations (cursor : BitVec 64) : ℕ → List MemoryObservation
+  | 0 => []
+  | n + 1 => (iterationTrace cursor 0).map MemoryRetirement.observe ++
+      loopObservations (cursor + 8) n
+
+private def entryObservations (base : BitVec 64) : List MemoryObservation :=
+  [⟨⟨0x10000, 0xfe010113, 0x10004⟩, none⟩,
+   ⟨⟨0x10004, 0x00113c23, 0x10008⟩, some (.store64 (base + 24))⟩,
+   ⟨⟨0x10008, 0x00813823, 0x1000c⟩, some (.store64 (base + 16))⟩,
+   ⟨⟨0x1000c, 0x00913423, 0x10010⟩, some (.store64 (base + 8))⟩,
+   ⟨⟨0x10010, 0x01213023, 0x10014⟩, some (.store64 base)⟩,
+   ⟨⟨0x10014, 0x00050413, 0x10018⟩, none⟩,
+   ⟨⟨0x10018, 0x00058493, 0x1001c⟩, none⟩,
+   ⟨⟨0x1001c, 0x00000913, 0x10020⟩, none⟩]
+
+private def exitObservations (base returnAddress : BitVec 64) : List MemoryObservation :=
+  [⟨⟨0x10020, 0x02048063, 0x10040⟩, none⟩,
+   ⟨⟨0x10040, 0x00090513, 0x10044⟩, none⟩,
+   ⟨⟨0x10044, 0x00013903, 0x10048⟩, some (.load64 base)⟩,
+   ⟨⟨0x10048, 0x00813483, 0x1004c⟩, some (.load64 (base + 8))⟩,
+   ⟨⟨0x1004c, 0x01013403, 0x10050⟩, some (.load64 (base + 16))⟩,
+   ⟨⟨0x10050, 0x01813083, 0x10054⟩, some (.load64 (base + 24))⟩,
+   ⟨⟨0x10054, 0x02010113, 0x10058⟩, none⟩,
+   ⟨⟨0x10058, 0x00008067, returnAddress⟩, none⟩]
+
+/-- The complete call's architectural observations, determined by its public input address,
+entry stack pointer, return address and word count. The last event retires the JALR at
+`0x10058`; reaching the return address earlier does not end the call. -/
+def trace (input stack returnAddress : BitVec 64) (count : ℕ) :
+    List MemoryObservation :=
+  entryObservations (stack - 32) ++ loopObservations input count ++
+    exitObservations (stack - 32) returnAddress
+
+private theorem length_loopObservations (cursor : BitVec 64) (count : ℕ) :
+    (loopObservations cursor count).length = 10 * count := by
+  induction count generalizing cursor with
+  | zero => rfl
+  | succ n ih => simp [loopObservations, iterationTrace, ih, Nat.mul_succ, Nat.add_assoc]
+
+/-- One retirement per observation: eight entry events, ten per input word and eight exit events. -/
+@[simp] theorem length_trace (input stack returnAddress : BitVec 64) (count : ℕ) :
+    (trace input stack returnAddress count).length = 16 + 10 * count := by
+  simp only [trace, List.length_append, entryObservations, exitObservations,
+    List.length_cons, List.length_nil, length_loopObservations]
+  lia
+
+private theorem loopObservations_no_return (cursor : BitVec 64) (count : ℕ) :
+    ∀ event ∈ loopObservations cursor count, event.control.pc ≠ 0x10058 := by
+  induction count generalizing cursor with
+  | zero => simp [loopObservations]
+  | succ n ih =>
+    simp only [loopObservations, List.mem_append]
+    intro event member
+    rcases member with first | rest
+    · simp only [iterationTrace, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
+        or_false] at first
+      rcases first with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp [MemoryRetirement.observe]
+    · exact ih (cursor + 8) event rest
+
+/-- Completion is the unique retirement of the final JALR at `0x10058`, at the end of the
+specified call trace. This remains true when the return address equals the routine entry
+or another address visited during the call. -/
+theorem trace_return_boundary (input stack returnAddress : BitVec 64) (count : ℕ) :
+    ∃ beforeReturn, trace input stack returnAddress count =
+      beforeReturn ++ [⟨⟨0x10058, 0x00008067, returnAddress⟩, none⟩] ∧
+      ∀ event ∈ beforeReturn, event.control.pc ≠ 0x10058 := by
+  refine ⟨entryObservations (stack - 32) ++ loopObservations input count ++
+    (exitObservations (stack - 32) returnAddress).take 7, ?_, ?_⟩
+  · simp [trace, exitObservations, List.append_assoc]
+  · intro event member
+    simp only [List.mem_append] at member
+    rcases member with (entry | loop) | leave
+    · simp only [entryObservations, List.mem_cons, List.not_mem_nil, or_false] at entry
+      rcases entry with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+    · exact loopObservations_no_return input count event loop
+    · simp only [exitObservations, List.take_succ_cons, List.take_zero, List.mem_cons,
+        List.not_mem_nil, or_false] at leave
+      rcases leave with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
 
 private theorem decode_8 : decodeMemory 0x02048063#32 = some (.register (.beq 9 0 32)) := rfl
 private theorem decode_9 : decodeMemory 0x00043583#32 = some (.ld 11 8 0) := rfl
@@ -277,9 +368,10 @@ private theorem loop (memory : ByteMemory) (writable : BitVec 64 → Bool)
       (loopState memory cursor (BitVec.ofNat 64 values.length) sum initial) trace
       (loopState memory cursor' 0 (values.foldl (· + ·) sum) next) ∧
       trace.length = 10 * values.length ∧
+      trace.map MemoryRetirement.observe = loopObservations cursor values.length ∧
       (∀ r, r ≠ 1 → r ≠ 8 → r ≠ 9 → r ≠ 10 → r ≠ 11 → r ≠ 18 → next r = initial r) := by
   induction values generalizing cursor sum initial with
-  | nil => exact ⟨[], cursor, initial, .refl, rfl, fun _ _ _ _ _ _ _ => rfl⟩
+  | nil => exact ⟨[], cursor, initial, .refl, rfl, rfl, fun _ _ _ _ _ _ _ => rfl⟩
   | cons value values ih =>
     obtain ⟨aligned, word, rest⟩ := words
     have nonempty : BitVec.ofNat 64 (value :: values).length ≠ 0 := by
@@ -292,14 +384,16 @@ private theorem loop (memory : ByteMemory) (writable : BitVec 64 → Bool)
       (BitVec.ofNat 64 (value :: values).length) sum value initial loaded nonempty aligned word
     simp only [List.length_cons, BitVec.ofNat_add, BitVec.ofNat_eq_ofNat,
       BitVec.add_sub_cancel] at first
-    obtain ⟨trace, cursor', next, remaining, remainingLength, remainingFrame⟩ :=
+    obtain ⟨trace, cursor', next, remaining, remainingLength, remainingTrace, remainingFrame⟩ :=
       ih (cursor + 8) (sum + value) middle (by simpa using Nat.lt_of_succ_lt fits) rest
-    refine ⟨iterationTrace cursor value ++ trace, cursor', next, ?_, ?_, ?_⟩
+    refine ⟨iterationTrace cursor value ++ trace, cursor', next, ?_, ?_, ?_, ?_⟩
     · simpa only [List.length_cons, List.foldl_cons, BitVec.ofNat_add,
         BitVec.ofNat_eq_ofNat] using first.comp _ remaining
     · simp only [List.length_append, iterationTrace, List.length_cons, List.length_nil,
         remainingLength]
       lia
+    · simp [loopObservations, remainingTrace, iterationTrace,
+        MemoryRetirement.observe]
     intro r h1 h8 h9 h10 h11 h18
     exact (remainingFrame r h1 h8 h9 h10 h11 h18).trans (firstFrame r h1 h8 h9 h10 h11 h18)
 
@@ -473,7 +567,8 @@ private theorem prologue (memory : ByteMemory) (writable : BitVec 64 → Bool)
       32 ≤ (position - base).toNat) :
     ∃ trace, (memoryLTS writable).MTr ⟨⟨0x10000, initial⟩, memory⟩ trace
       (loopState (saveFrame memory base initial) (initial 10) (initial 11) 0
-        (fun r => if r = 2 then base else initial r)) ∧ trace.length = 8 := by
+        (fun r => if r = 2 then base else initial r)) ∧ trace.length = 8 ∧
+      trace.map MemoryRetirement.observe = entryObservations base := by
   let lowered := fun r => if r = 2 then base else initial r
   have saved := save_stores memory writable base lowered loaded (by simp [lowered])
     aligned mapped allowed separate
@@ -484,9 +579,9 @@ private theorem prologue (memory : ByteMemory) (writable : BitVec 64 → Bool)
   have entered := initialize_loop (saveFrame memory base lowered) writable lowered loadedSaved
   have run : ∃ trace, (memoryLTS writable).MTr ⟨⟨0x10000, initial⟩, memory⟩ trace
       (loopState (saveFrame memory base lowered) (lowered 10) (lowered 11) 0 lowered) ∧
-      trace.length = 8 :=
+      trace.length = 8 ∧ trace.map MemoryRetirement.observe = entryObservations base :=
     ⟨_, ((LTS.MTr.single _ (allocate memory writable base initial loaded sp)).comp _ saved).comp _
-      entered, rfl⟩
+      entered, rfl, rfl⟩
   simpa [lowered, saveFrame] using run
 
 private def restoreRegs (saved current : BitVec 5 → BitVec 64) : BitVec 5 → BitVec 64 :=
@@ -608,8 +703,10 @@ contract after exactly `16 + 10 * values.length` architectural retirements. This
 about the local RV64I semantics, not Linux or Sail correspondence or physical clock timing. -/
 theorem execution (writable : BitVec 64 → Bool) (initial : MemoryState)
     (values : List (BitVec 64)) (admitted : CallPrecondition writable initial values) :
-    ∃ trace finish, (memoryLTS writable).MTr initial trace finish ∧
-      trace.length = 16 + 10 * values.length ∧ CallPostcondition initial values finish := by
+    ∃ observations finish, (memoryLTS writable).MTr initial observations finish ∧
+      observations.length = 16 + 10 * values.length ∧ CallPostcondition initial values finish ∧
+      observations.map MemoryRetirement.observe = trace (initial.registers.read 10)
+        (initial.registers.read 2) (initial.registers.read 1) values.length := by
   rcases initial with ⟨⟨pc, regs⟩, memory⟩
   have entry := admitted.entry
   change pc = 0x10000 at entry
@@ -646,10 +743,11 @@ theorem execution (writable : BitVec 64 → Bool) (initial : MemoryState)
   have framedInput : WordsAt framed (regs 10#5) values :=
     (WordsAt.congr (regs 10#5) values
       (fun i hi => saveFrame_frame memory base regs _ (inputSeparate i hi))).mpr input
-  obtain ⟨entryTrace, entered, entryLength⟩ := prologue memory writable base regs admitted.code sp
+  obtain ⟨entryTrace, entered, entryLength, entryObserved⟩ :=
+    prologue memory writable base regs admitted.code sp
     aligned mapped allowed separate
   rw [count] at entered
-  obtain ⟨loopTrace, cursor, next, iterated, loopLength, loopFrame⟩ :=
+  obtain ⟨loopTrace, cursor, next, iterated, loopLength, loopObserved, loopFrame⟩ :=
     loop framed writable values (regs 10#5) 0 lowered loaded fits framedInput
   let result := values.foldl (· + ·) (0 : BitVec 64)
   let after := fun r => if r = 10 then result
@@ -675,26 +773,166 @@ theorem execution (writable : BitVec 64 → Bool) (initial : MemoryState)
   have whole := entered.comp _ (iterated.comp _
     ((leave_loop framed writable cursor result next loaded).comp _
       ((restore_loads memory writable base regs after loaded afterSP aligned).comp _ returned)))
-  refine ⟨_, finish, whole, ?_, ?_⟩
+  refine ⟨_, finish, whole, ?_, ?_, ?_⟩
   · simp only [List.length_append, List.length_cons, List.length_nil, entryLength, loopLength]
     lia
+  · constructor
+    · simp [finish, State.read, restoreRegs, after, result]
+    · rfl
+    · intro r h10 h11
+      simp only [BitVec.ofNat_eq_ofNat] at h10 h11
+      have raw : finish.registers.regs r = regs r := by
+        by_cases h2 : r = 2#5
+        · simp [finish, h2, sp]
+        by_cases saved : r = 1#5 ∨ r = 8#5 ∨ r = 9#5 ∨ r = 18#5
+        · simp [finish, h2, restoreRegs, saved]
+        simp only [not_or] at saved
+        obtain ⟨h1, h8, h9, h18⟩ := saved
+        have same : next r = regs r := by
+          simpa [lowered, h2] using loopFrame r h1 h8 h9 h10 h11 h18
+        simp [finish, h2, restoreRegs, after, loopState, h1, h8, h9, h10, h18, same]
+      simp only [State.read, raw]
+    · intro position outside
+      exact saveFrame_frame memory base regs position outside
+  · simp only [List.map_append, entryObserved, loopObserved]
+    simp [trace, exitObservations, MemoryRetirement.observe, State.read, base, List.append_assoc]
+
+private theorem unique_step (writable : BitVec 64 → Bool) :
+    ∀ {s a b t u}, (memoryLTS writable).Tr s a t →
+      (memoryLTS writable).Tr s b u → a = b ∧ t = u := by
+  intro s a b t u first second
+  change memoryStep writable s = .ok ⟨t, a⟩ at first
+  change memoryStep writable s = .ok ⟨u, b⟩ at second
+  have equal := Except.ok.inj (first.symm.trans second)
+  cases equal
+  exact ⟨rfl, rfl⟩
+
+/-- Every actual prefix of an admitted call has the specified architectural observations.
+Every proper prefix can retire another instruction successfully, so no fault can occur before
+the complete call's `16 + 10 * values.length` retirements. This does not constrain execution
+in the caller after the final JALR. -/
+theorem execution_prefix {writable : BitVec 64 → Bool} {initial current : MemoryState}
+    {values : List (BitVec 64)} (admitted : CallPrecondition writable initial values)
+    {observations : List MemoryRetirement}
+    (run : (memoryLTS writable).MTr initial observations current)
+    (bounded : observations.length ≤ 16 + 10 * values.length) :
+    observations.map MemoryRetirement.observe =
+      (trace (initial.registers.read 10) (initial.registers.read 2)
+        (initial.registers.read 1) values.length).take observations.length ∧
+    (observations.length < 16 + 10 * values.length →
+      ∃ next, memoryStep writable current = .ok next) := by
+  obtain ⟨complete, finish, full, size, _, observed⟩ := execution writable initial values admitted
+  have bound : observations.length ≤ complete.length := by lia
+  obtain ⟨middle, first, rest⟩ := Cslib.LTS.MTr.split
+    (show (memoryLTS writable).MTr initial
+      (complete.take observations.length ++ complete.drop observations.length) finish by
+        simpa only [List.take_append_drop] using full)
+  obtain ⟨equal, rfl⟩ := Cslib.LTS.MTr.eq_of_length_eq_of_unique_step
+    (unique_step writable) run first (by simp [List.length_take, Nat.min_eq_left bound])
   constructor
-  · simp [finish, State.read, restoreRegs, after, result]
-  · rfl
-  · intro r h10 h11
-    simp only [BitVec.ofNat_eq_ofNat] at h10 h11
-    have raw : finish.registers.regs r = regs r := by
-      by_cases h2 : r = 2#5
-      · simp [finish, h2, sp]
-      by_cases saved : r = 1#5 ∨ r = 8#5 ∨ r = 9#5 ∨ r = 18#5
-      · simp [finish, h2, restoreRegs, saved]
-      simp only [not_or] at saved
-      obtain ⟨h1, h8, h9, h18⟩ := saved
-      have same : next r = regs r := by
-        simpa [lowered, h2] using loopFrame r h1 h8 h9 h10 h11 h18
-      simp [finish, h2, restoreRegs, after, loopState, h1, h8, h9, h10, h18, same]
-    simp only [State.read, raw]
-  · intro position outside
-    exact saveFrame_frame memory base regs position outside
+  · rw [equal, List.map_take, observed]
+    simp only [List.length_take, Nat.min_eq_left bound]
+  · intro proper
+    have nonempty : complete.drop observations.length ≠ [] := by
+      intro empty
+      have := List.drop_eq_nil_iff.mp empty
+      lia
+    cases tail : complete.drop observations.length with
+    | nil => exact False.elim (nonempty tail)
+    | cons event events =>
+      rw [tail] at rest
+      obtain ⟨next, step, _⟩ := Cslib.LTS.MTr.cons_iff.mp rest
+      exact ⟨⟨next, event⟩, step⟩
+
+/-- An actual call ending at its first retirement of the final JALR has exactly the proved
+retirement count, functional/ABI postcondition and architectural trace. No bound or equal-time
+premise is imposed on this execution. The boundary refers to the retiring instruction's PC,
+not equality of the current PC with the caller's return address. -/
+theorem complete_execution {writable : BitVec 64 → Bool} {initial finish : MemoryState}
+    {values : List (BitVec 64)} (admitted : CallPrecondition writable initial values)
+    {beforeReturn : List MemoryRetirement} {last : MemoryRetirement}
+    (run : (memoryLTS writable).MTr initial (beforeReturn ++ [last]) finish)
+    (returned : last.control.pc = 0x10058)
+    (earlier : ∀ event ∈ beforeReturn, event.control.pc ≠ 0x10058) :
+    (beforeReturn ++ [last]).length = 16 + 10 * values.length ∧
+      CallPostcondition initial values finish ∧
+      (beforeReturn ++ [last]).map MemoryRetirement.observe =
+        trace (initial.registers.read 10) (initial.registers.read 2)
+          (initial.registers.read 1) values.length := by
+  obtain ⟨complete, target, full, size, post, observed⟩ :=
+    execution writable initial values admitted
+  obtain ⟨before, boundary, noReturn⟩ := trace_return_boundary
+    (initial.registers.read 10) (initial.registers.read 2) (initial.registers.read 1) values.length
+  have beforeLength : before.length + 1 = complete.length := by
+    have := congrArg List.length boundary
+    simp only [length_trace, List.length_append, List.length_cons, List.length_nil] at this
+    lia
+  have bound : (beforeReturn ++ [last]).length ≤ complete.length := by
+    by_contra greater
+    have shorter : complete.length ≤ beforeReturn.length := by
+      simp only [List.length_append, List.length_cons, List.length_nil] at greater
+      lia
+    obtain ⟨middle, first, _⟩ := Cslib.LTS.MTr.split
+      (show (memoryLTS writable).MTr initial
+        ((beforeReturn ++ [last]).take complete.length ++
+          (beforeReturn ++ [last]).drop complete.length) finish by
+            simpa only [List.take_append_drop] using run)
+    have equal := (Cslib.LTS.MTr.eq_of_length_eq_of_unique_step
+      (unique_step writable) full first (by
+        simp only [List.length_take, List.length_append, List.length_cons, List.length_nil]
+        lia)).1
+    have member : (⟨⟨0x10058, 0x00008067, initial.registers.read 1⟩, none⟩ :
+        MemoryObservation) ∈ complete.map MemoryRetirement.observe := by
+      rw [observed, boundary]
+      simp
+    rw [equal, List.take_append_of_le_length shorter] at member
+    obtain ⟨event, member, same⟩ := List.mem_map.mp member
+    exact earlier event (List.take_subset _ _ member)
+      (congrArg (fun e : MemoryObservation => e.control.pc) same)
+  have length_eq : (beforeReturn ++ [last]).length = complete.length := by
+    apply Nat.le_antisymm bound
+    by_contra shorter
+    have takeBefore : (beforeReturn ++ [last]).length ≤ before.length := by lia
+    have observation := (execution_prefix admitted run (by lia)).1
+    rw [boundary, List.take_append_of_le_length takeBefore] at observation
+    have member : last.observe ∈ (beforeReturn ++ [last]).map MemoryRetirement.observe := by
+      simp
+    rw [observation] at member
+    exact noReturn last.observe (List.take_subset _ _ member) returned
+  obtain ⟨equal, rfl⟩ := Cslib.LTS.MTr.eq_of_length_eq_of_unique_step
+    (unique_step writable) run full length_eq
+  exact ⟨length_eq.trans size, post, equal ▸ observed⟩
+
+/-- Architectural trace independence for two actual complete admitted calls with the same
+public layout. The retirement counts are equal as a conclusion. Array words, saved registers,
+other memory and permissions may differ; both calls must satisfy `CallPrecondition`, which
+still allows read-only code/input overlap. Completion is the first final-JALR retirement.
+
+The observer retains retired instruction/control and memory access kind/address, erasing
+transferred data and results. `execution_prefix` rules out faults before completion. These are
+architectural retirements, not physical cycles or a hardware constant-time guarantee. -/
+theorem architectural_trace_independent
+    {writable₁ writable₂ : BitVec 64 → Bool} {initial₁ initial₂ finish₁ finish₂ : MemoryState}
+    {values₁ values₂ : List (BitVec 64)}
+    (admitted₁ : CallPrecondition writable₁ initial₁ values₁)
+    (admitted₂ : CallPrecondition writable₂ initial₂ values₂)
+    (count : values₁.length = values₂.length)
+    (input : initial₁.registers.read 10 = initial₂.registers.read 10)
+    (stack : initial₁.registers.read 2 = initial₂.registers.read 2)
+    (returnAddress : initial₁.registers.read 1 = initial₂.registers.read 1)
+    {before₁ before₂ : List MemoryRetirement} {last₁ last₂ : MemoryRetirement}
+    (run₁ : (memoryLTS writable₁).MTr initial₁ (before₁ ++ [last₁]) finish₁)
+    (run₂ : (memoryLTS writable₂).MTr initial₂ (before₂ ++ [last₂]) finish₂)
+    (returned₁ : last₁.control.pc = 0x10058) (returned₂ : last₂.control.pc = 0x10058)
+    (earlier₁ : ∀ event ∈ before₁, event.control.pc ≠ 0x10058)
+    (earlier₂ : ∀ event ∈ before₂, event.control.pc ≠ 0x10058) :
+    (before₁ ++ [last₁]).length = (before₂ ++ [last₂]).length ∧
+      (before₁ ++ [last₁]).map MemoryRetirement.observe =
+        (before₂ ++ [last₂]).map MemoryRetirement.observe := by
+  obtain ⟨size₁, _, observation₁⟩ := complete_execution admitted₁ run₁ returned₁ earlier₁
+  obtain ⟨size₂, _, observation₂⟩ := complete_execution admitted₂ run₂ returned₂ earlier₂
+  constructor
+  · lia
+  · rw [observation₁, observation₂, count, input, stack, returnAddress]
 
 end Cslib.RISCV.RV64I.ArraySum

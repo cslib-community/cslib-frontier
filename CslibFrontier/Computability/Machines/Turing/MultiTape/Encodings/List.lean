@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 public import Cslib.Computability.Encoding.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 
 /-!
 # Encodings of lists

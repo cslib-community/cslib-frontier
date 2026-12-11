@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.PredictionMarket.LMSR
 import CslibFrontier.GameTheory.PredictionMarket.DynamicParimutuel
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.FDeriv.Add
 import Mathlib.Analysis.Calculus.FDeriv.Comp
@@ -166,13 +167,8 @@ theorem msrCost_subgradient_le {S : ScoringRule Ω} {P : Set (Ω → ℝ)}
   have hle : p₁ ⬝ᵥ q₂ - S.expectedScore p₁ p₁ ≤ msrCost S P q₂ := le_csSup hbdd hmem
   have hdot : (q₂ - fun ω => S.score p₁ ω + c₁) ⬝ᵥ p₁ =
       p₁ ⬝ᵥ q₂ - S.expectedScore p₁ p₁ - c₁ := by
-    simp only [dotProduct, Pi.sub_apply, sub_mul, add_mul, sum_sub_distrib, sum_add_distrib,
-      ← mul_sum, (hP hp₁).sum_eq_one, mul_one, ScoringRule.expectedScore_apply]
-    have hcomm : ∑ ω, q₂ ω * p₁ ω = ∑ ω, p₁ ω * q₂ ω :=
-      sum_congr rfl fun ω _ => mul_comm _ _
-    have hcomm2 : ∑ ω, S.score p₁ ω * p₁ ω = ∑ ω, p₁ ω * S.score p₁ ω :=
-      sum_congr rfl fun ω _ => mul_comm _ _
-    linarith
+    conv_rhs => rw [← mul_one c₁, ← (hP hp₁).sum_eq_one]
+    sum_ring [dotProduct, Pi.sub_apply, ScoringRule.expectedScore_apply]
   linarith
 
 /-- **General single-step cost-function / MSR equivalence** [PennockSami2007, §26.4.1, p. 664;
@@ -356,24 +352,14 @@ theorem hasFDerivAt_qsrCost [Nonempty Ω] {b : ℝ} (hb : b ≠ 0) (q : Ω → �
   unfold qsrCost
   refine (((h1.add h2).sub h3).sub h4).congr_fderiv ?_
   ext v
-  simp only [dotCLM_apply, dotProduct, qsrPrice_apply, sub_apply, add_apply,
-    FunLike.coe_smul, Pi.smul_apply, smul_eq_mul, sub_zero, mul_one, mul_add, mul_sub,
-    sum_add_distrib, sum_sub_distrib]
-  have hsum_v : ∑ j : Ω, v j * ((∑ k, q k) / (2 * b * Fintype.card Ω)) =
-      (∑ j, v j) * ((∑ k, q k) / (2 * b * Fintype.card Ω)) := by
-    rw [sum_mul]
-  have hsum_2qv : ∑ j : Ω, v j * (2 * q j) = 2 * ∑ j, v j * q j := by
-    rw [mul_sum]
-    exact sum_congr rfl fun j _ => by ring
-  have hsum_div : ∑ j : Ω, v j * (q j / (2 * b)) = (∑ j, v j * q j) / (2 * b) := by
-    rw [sum_div]
-    exact sum_congr rfl fun j _ => by ring
-  have hsum_one : ∑ j : Ω, v j * (1 / (Fintype.card Ω : ℝ)) = (∑ j, v j) / Fintype.card Ω := by
-    rw [sum_div]
-    exact sum_congr rfl fun j _ => by ring
-  rw [hsum_v, hsum_2qv, hsum_div, hsum_one]
+  have hq (j : Ω) : qsrPrice b q j =
+      (2 * b + Fintype.card Ω * q j - ∑ k, q k) / (2 * b * Fintype.card Ω) := by
+    simp only [qsrPrice_apply]
+    field_simp [hn, hb]
+  simp only [dotCLM_apply, dotProduct, hq, sub_apply, add_apply, FunLike.coe_smul, Pi.smul_apply,
+    smul_eq_mul, sub_zero, mul_one, mul_div_assoc', ← sum_div]
   field_simp [hn, hb]
-  ring
+  sum_ring
 
 /-- Coordinate partial derivative of `qsrCost b`: `∂C / ∂q_ω = qsrPrice b q ω`
 [PennockSami2007, §26.4.1, p. 664]. -/

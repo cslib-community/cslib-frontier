@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic
 
 /-!
 # Safe Separators of Size 0, 1, and 2 for Treewidth

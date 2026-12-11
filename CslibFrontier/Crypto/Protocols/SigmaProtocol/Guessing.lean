@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 
@@ -70,20 +71,17 @@ theorem inv_card_le_succProbability_directAttack_guessingImpersonator
     (keyGen : PMF (X × Y)) :
     (Fintype.card C : ℝ≥0)⁻¹ ≤
       Game.succProbability (P.directAttack keyGen (guessingImpersonator simulate)) := by
-  have key : (Fintype.card C : ℝ≥0∞)⁻¹ ≤
-      P.directAttack keyGen (guessingImpersonator simulate) true := by
-    simp only [pmf_norm, directAttack, guessingImpersonator, simulateConversation, PMF.map,
-      PMF.bind_bind, PMF.pure_bind]
-    refine Probability.PMF.le_bind_apply_on_support _ fun key _ => ?_
-    refine Probability.PMF.le_bind_apply_on_support _ fun c₀ _ => ?_
-    refine Probability.PMF.le_bind_apply_on_support _ fun tz htz => ?_
-    rw [PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ c₀)
-    have hacc : P.verify key.2 tz.1 c₀ tz.2 = true := hsim key.2 c₀ tz htz
-    simp [hacc, Probability.PMF.uniformOfFintype_apply]
-  rw [Game.succProbability, ← ENNReal.toNNReal_coe ((Fintype.card C : ℝ≥0)⁻¹)]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  rwa [ENNReal.coe_inv (by simp), ENNReal.coe_natCast]
+  rw [Game.le_succProbability_iff_le_apply_true,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+  simp only [pmf_norm, directAttack, guessingImpersonator, simulateConversation, PMF.map,
+    PMF.bind_bind, PMF.pure_bind]
+  refine Probability.PMF.le_bind_apply_on_support _ fun key _ => ?_
+  refine Probability.PMF.le_bind_apply_on_support _ fun c₀ _ => ?_
+  refine Probability.PMF.le_bind_apply_on_support _ fun tz htz => ?_
+  rw [PMF.bind_apply]
+  refine le_trans ?_ (le_tsum _ c₀)
+  have hacc : P.verify key.2 tz.1 c₀ tz.2 = true := hsim key.2 c₀ tz htz
+  simp [hacc, Probability.PMF.uniformOfFintype_apply]
 
 /-- The form for special HVZK protocols, as Exercise 19.7 states it: the general guessing bound
 instantiated at the simulator of a `SpecialHVZK` Sigma protocol. -/

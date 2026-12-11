@@ -22,8 +22,8 @@ as information-theoretic encryption schemes `EncScheme`, with the book's verdict
 security. Each is `EncScheme.ofPure (uniformOfFintype K) enc dec h`, the book's Shannon cipher with
 a uniformly random key; its `CiphertextIndist` is the book's Definition 2.1, and
 `perfectlySecret_iff_ciphertextIndist` converts it to the library's `PerfectlySecret` (the
-posterior form of [KatzLindell2020], Definition 2.3). The one-time pad itself (Example 2.1,
-Theorem 2.2) is `otp` with `otp_perfectlySecret`.
+posterior form of [KatzLindell2020], Definition 2.3, locator not verified). The one-time pad itself
+([BonehShoup2023], Example 2.1, Theorem 2.2) is `otp` with `otp_perfectlySecret`.
 
 The cipher definitions are exposed, as `otp` is, so that the criteria of
 `CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization`, which are stated for `ofPure`,
@@ -80,7 +80,8 @@ public equation `coe_varXor`.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023]
-* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020]
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Definition 2.3
+  (locator not verified).
 -/
 
 public section

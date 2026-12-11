@@ -16,8 +16,8 @@ public import Cslib.Computability.Circuit.Full
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Sharp Hardness Magnification and Explicit Obstructions over Full `B₂` (CLY22)
@@ -230,8 +230,7 @@ theorem card_acceptingTables_clyTarget (n : ℕ) :
     · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hn'⟩)
   have hc1 : w1.card ≤ n := by simpa [w1] using (card_filter_weight_eq (ι := Fin n) 1).le
   have hcn : wn.card ≤ 1 := by simpa [wn] using (card_filter_weight_eq (ι := Fin n) n).le
-  exact (Finset.card_le_card hsub).trans
-    ((Finset.card_union_le w1 wn).trans (Nat.add_le_add hc1 hcn))
+  finset_card
 
 /-- The CLY22 obstruction set is nonempty. -/
 theorem clyObstructionSet_nonempty (n : ℕ) : (clyObstructionSet n).Nonempty :=
@@ -241,38 +240,29 @@ theorem clyObstructionSet_nonempty (n : ℕ) : (clyObstructionSet n).Nonempty :=
 theorem card_clyObstructionSet_le {n : ℕ} (hn : 4 ≤ n) :
     (clyObstructionSet n).card ≤ 2 * n ^ 2 := by
   let slice := fun k => Finset.univ.filter fun x : BitString n => weight x = k
-  have hsub : clyObstructionSet n ⊆
-      slice 0 ∪ slice 1 ∪ slice 2 ∪ slice (n - 2) ∪ slice (n - 1) ∪ slice n := by
+  let lo := ({0, 1, 2} : Finset ℕ).biUnion slice
+  let hi := ({n - 2, n - 1, n} : Finset ℕ).biUnion slice
+  have hsub : clyObstructionSet n ⊆ lo ∪ hi := by
     intro x hx
     have hw := (Finset.mem_filter.mp hx).2
     rcases by simpa only [Finset.mem_insert, Finset.mem_singleton] using hw with
-      h | h | h | h | h | h <;> simp [slice, h]
-  have h0 : (slice 0).card ≤ 1 := by simpa [slice] using (card_filter_weight_eq (ι := Fin n) 0).le
-  have h1 : (slice 1).card ≤ n := by simpa [slice] using (card_filter_weight_eq (ι := Fin n) 1).le
-  have h2 : (slice 2).card ≤ n.choose 2 := by
-    simpa [slice] using (card_filter_weight_eq (ι := Fin n) 2).le
-  have hn2 : (slice (n - 2)).card ≤ n.choose (n - 2) := by
-    simpa [slice] using (card_filter_weight_eq (ι := Fin n) (n - 2)).le
-  have hn1 : (slice (n - 1)).card ≤ n.choose (n - 1) := by
-    simpa [slice] using (card_filter_weight_eq (ι := Fin n) (n - 1)).le
-  have hnn : (slice n).card ≤ 1 := by simpa [slice] using (card_filter_weight_eq (ι := Fin n) n).le
-  have hc2 : n.choose (n - 2) = n.choose 2 := Nat.choose_symm (by omega)
-  have hc1 : n.choose (n - 1) = n := by rw [Nat.choose_symm (by omega), Nat.choose_one_right]
+      h | h | h | h | h | h <;> simp [lo, hi, slice, h]
+  have hlo : lo.card ≤ 1 + (n + n.choose 2) := by
+    refine Finset.card_biUnion_le.trans ?_
+    simp [slice, card_filter_weight_eq]
+  have hhi : hi.card ≤ n.choose 2 + (n + 1) := by
+    refine Finset.card_biUnion_le.trans ?_
+    have hne1 : n - 2 ≠ n - 1 := by omega
+    have hne2 : n - 2 ≠ n := by omega
+    have hne3 : n - 1 ≠ n := by omega
+    simp [slice, card_filter_weight_eq, hne1, hne2, hne3,
+      Nat.choose_symm (show 2 ≤ n by omega), Nat.choose_symm (show 1 ≤ n by omega)]
   have hch2 : 2 * n.choose 2 ≤ n * n := by
     rw [Nat.choose_two_right]
     exact (Nat.mul_div_le _ 2).trans (Nat.mul_le_mul_left n (Nat.sub_le n 1))
   have hlin : 2 * n + 2 ≤ n * n := by nlinarith
-  have hu : (clyObstructionSet n).card ≤
-      (slice 0).card + (slice 1).card + (slice 2).card +
-        (slice (n - 2)).card + (slice (n - 1)).card + (slice n).card := by
-    refine (Finset.card_le_card hsub).trans ?_
-    refine (Finset.card_union_le _ _).trans (Nat.add_le_add ?_ le_rfl)
-    refine (Finset.card_union_le _ _).trans (Nat.add_le_add ?_ le_rfl)
-    refine (Finset.card_union_le _ _).trans (Nat.add_le_add ?_ le_rfl)
-    refine (Finset.card_union_le _ _).trans (Nat.add_le_add ?_ le_rfl)
-    exact Finset.card_union_le _ _
   rw [Nat.pow_two]
-  omega
+  finset_card
 
 private theorem update2_false_mem_clyObstructionSet {n : ℕ} {x y : Fin n} (hxy : x ≠ y)
     (bx by_ : Bool) :

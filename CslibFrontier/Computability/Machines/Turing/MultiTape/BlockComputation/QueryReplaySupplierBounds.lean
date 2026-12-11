@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviderLabelsCorrect
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Every-clock storage bound for the checked gate supplier
@@ -24,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Supplier
 
-open MultiTapeTM MultiTapeNTM.ChoiceTable
+open MultiTapeTM
 
 variable {k s : ℕ} {Q : Type} [Finite Q]
 
@@ -47,28 +48,26 @@ theorem length_runFrom_prepareWords_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin
       (prepareWords e ⟨w.length, b, σ, i, words⟩) t)).length ≤
       (words.previous.length + 1) +
         (2 * (Gate.encContext
-          (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
+          ⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-            Nat.card OutputTrack + 1)) := by
+            Nat.card OutputSummary + 1)) := by
   let ports := ScheduleRead.providerMap k (σ, i)
   rcases horigin : ScheduleRead.origin k 0 (σ, i) with ⟨positive, negative⟩
   dsimp only
-  cases hc : Providers.Labels.combine e (b, ports, words.previous, words.providers) with
+  cases hc : Providers.Labels.combine e ⟨b, ports, words.previous, words.providers⟩ with
   | none =>
     rw [prepareWords_eq_of_combined_none e w.length b σ i words hc,
       CheckedGate.runFrom_inl]
-    simp only [CheckedGate.encState, encSum_inl, List.length_cons, encBits_apply]
-    omega
+    enc_len [CheckedGate.encState]
   | some raw =>
     have hcanonical := Providers.Labels.canonical_of_combine_some e b ports
       words.previous words.providers raw hc
     rw [prepareWords_eq_of_combined_some e w.length b σ i words raw hc,
       horigin, CheckedGate.runFrom_inr]
-    simp only [CheckedGate.encState, encSum_inr, List.length_cons]
     have hbound := Gate.length_runFrom_load_le M e w b positive negative
       (ScheduleRead.fullrow k (σ, i)) raw hcanonical
       (fun _ => (positive : ℤ) - negative) rfl t
-    omega
+    enc_len [CheckedGate.encState]
 
 /-- Native supplier storage is bounded at every clock, including rejected assignments and
 clocks after halting. The extra label-width term pays for the rejection branch. -/
@@ -79,9 +78,9 @@ theorem length_runFrom_prepare_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
       (prepare e ⟨w.length, b, σ, i, limit, counter, stride⟩) t)).length ≤
       (Encoding.width k s b + 1) +
         (2 * (Gate.encContext
-          (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
+          ⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-            Nat.card OutputTrack + 1)) := by
+            Nat.card OutputSummary + 1)) := by
   have h := length_runFrom_prepareWords_le M e w b σ i t
     (Assignments.labels k ⟨limit, counter, stride, Encoding.width k s b⟩)
   have hw := length_previous_label_le (k := k) (s := s) limit counter stride b
@@ -97,8 +96,8 @@ theorem halted_runFrom_prepareWords (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (w : List Bool) (N b σ i : ℕ) (words : Assignments.Words k) :
     (CheckedGate.machine M e).halted ((CheckedGate.machine M e).runFrom w
       (prepareWords e ⟨N, b, σ, i, words⟩) b) = true := by
-  cases hc : Providers.Labels.combine e (b, ScheduleRead.providerMap k (σ, i),
-      words.previous, words.providers) with
+  cases hc : Providers.Labels.combine e ⟨b, ScheduleRead.providerMap k (σ, i),
+      words.previous, words.providers⟩ with
   | none =>
     rw [prepareWords_eq_of_combined_none e N b σ i words hc, CheckedGate.runFrom_inl]
     rfl

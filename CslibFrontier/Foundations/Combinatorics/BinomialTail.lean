@@ -14,11 +14,10 @@ public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PoissonBinomial
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -262,20 +261,16 @@ theorem choose_mul_pow_le_mode {n w : ℕ} {p : ℝ} (hw : w ≤ n) (hnp : (n : 
     rw [he, pow_succ]
     linear_combination (p ^ j * p * (1 - p) ^ (n - (j + 1)) * (1 - p)) * hc
   have hup {j : ℕ} (hjw : j < w) : t j ≤ t (j + 1) := by
-    have : (j : ℝ) + 1 ≤ w := by exact_mod_cast hjw
-    have : (w : ℝ) ≤ n := by exact_mod_cast hw
     have hp : 0 < p := hp0.lt_of_ne' fun h => by
       subst h
-      linarith
-    have hpos : (0 : ℝ) < (n - j) * p := mul_pos (by linarith) hp
-    have h2 := mul_le_mul_of_nonneg_left (by nlinarith : ((j : ℝ) + 1) * (1 - p) ≤ (n - j) * p)
+      cast_linarith
+    have hpos : (0 : ℝ) < (n - j) * p := mul_pos (by cast_linarith) hp
+    have h2 := mul_le_mul_of_nonneg_left (by cast_nlinarith : ((j : ℝ) + 1) * (1 - p) ≤ (n - j) * p)
       (ht0 (j + 1))
     exact le_of_mul_le_mul_right (by linarith [hstep (hjw.trans_le hw)]) hpos
   have hdown {j : ℕ} (hwj : w ≤ j) (hjn : j < n) : t (j + 1) ≤ t j := by
-    have : (w : ℝ) ≤ j := by exact_mod_cast hwj
-    have : (j : ℝ) < n := by exact_mod_cast hjn
-    have hpos : (0 : ℝ) < (j + 1) * (1 - p) := mul_pos (by positivity) (by nlinarith)
-    have h2 := mul_le_mul_of_nonneg_left (by nlinarith : ((n : ℝ) - j) * p ≤ (j + 1) * (1 - p))
+    have hpos : (0 : ℝ) < (j + 1) * (1 - p) := mul_pos (by positivity) (by cast_nlinarith)
+    have h2 := mul_le_mul_of_nonneg_left (by cast_nlinarith : ((n : ℝ) - j) * p ≤ (j + 1) * (1 - p))
       (ht0 j)
     exact le_of_mul_le_mul_right (by linarith [hstep hjn]) hpos
   rcases le_total k w with hkw | hwk

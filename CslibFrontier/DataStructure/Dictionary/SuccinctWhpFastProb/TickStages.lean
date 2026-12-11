@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.WorkPotential
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.ScanMeta
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.EpochTick
 
 /-!
 # Stage-by-Stage `epochTick` Work Decrease for `SuccinctWhpFastProb`
