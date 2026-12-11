@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
-import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Tactic.GCongr
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
@@ -145,23 +143,20 @@ theorem val_eval_populationCountCircuit (n : ℕ) (x : BitString n) :
       ((populationCountCircuit n).eval interpretation x) : ℕ) = weight x := by
   rw [populationCountCircuit, Circuit.eval_comp, PopulationCount.val_eval_tree,
     PopulationCount.eval_pad]
-  exact weight_zeroExtend
-    ((Nat.le_succ n).trans (Nat.le_pow_clog Nat.one_lt_two _)) x
+  exact weight_zeroExtend (Nat.le_of_succ_le (by nat_log)) x
 
 /-- A uniform linear gate bound, with constants and padding included. -/
 @[circuit_bound]
 theorem size_populationCountCircuit_le (n : ℕ) :
     (populationCountCircuit n).size ≤ 463 * (n + 1) := by
-  have := Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero n)
+  have : 2 ^ Nat.clog 2 (n + 1) ≤ 2 * (n + 1) := by nat_log
   circuit_bound [populationCountCircuit, PopulationCount.size_pad]
 
 /-- Compare the population count with a cutoff. An impossible cutoff returns false. -/
 @[expose] def linearThresholdCircuit (n q : ℕ) : Circuit signature n 1 :=
   if hq : q ≤ n then
     let w := Nat.clog 2 (n + 1) + 1
-    have hb : q < 2 ^ w :=
-      (Nat.lt_succ_of_le hq).trans_le ((Nat.le_pow_clog Nat.one_lt_two (n + 1)).trans
-        (Nat.pow_le_pow_right (by omega : 1 ≤ (2 : ℕ)) (Nat.le_succ _)))
+    have hb : q < 2 ^ w := by nat_log
     (leCircuit w).comp
       ((wordConstCircuit n ((BitString.equivFin w).symm ⟨q, hb⟩)).append
         (populationCountCircuit n))

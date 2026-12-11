@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Probability.KWiseIndependent.Reduced
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -307,13 +309,10 @@ theorem reducedTableBits_le {w₀ b b' : ℕ} (hb' : b' ≤ 3 * b) :
       rcases reducedChunkBits t with _ | c
       · decide
       · have := @Nat.lt_two_pow_self c; rw [pow_succ']; omega
-    refine (le_trans ?_ (Nat.pow_le_pow_right two_pos h3c)).trans (le_max_right 8 _)
-    calc reducedTableBits t
-        ≤ 2 ^ reducedChunkBits t * 2 ^ (2 * reducedChunkBits t) :=
-          Nat.mul_le_mul_right _ h2c
-      _ = 2 ^ (3 * reducedChunkBits t) := by
-          rw [← pow_add, show reducedChunkBits t + 2 * reducedChunkBits t =
-            3 * reducedChunkBits t by ring]
+    have hle : reducedTableBits t ≤ 2 ^ (b / 2) := by
+      unfold reducedTableBits
+      nat_log
+    exact hle.trans (le_max_right 8 _)
 
 /-- Log₂ of the number of `2 * c`-bit entries packed into each `w`-bit word:
 `p = min (2 * c) ⌊log₂ (w / (2 * c))⌋`. -/
@@ -332,12 +331,10 @@ theorem two_pow_reducedPackShift_mul_le {t w : ℕ} (hc : 2 * reducedChunkBits t
     2 ^ reducedPackShift t w * (2 * reducedChunkBits t) ≤ w := by
   have hdiv_pos : 0 < w / (2 * reducedChunkBits t) :=
     Nat.div_pos hc (by have := reducedChunkBits_pos t; omega)
-  calc 2 ^ reducedPackShift t w * (2 * reducedChunkBits t)
-      ≤ 2 ^ Nat.log 2 (w / (2 * reducedChunkBits t)) * (2 * reducedChunkBits t) :=
-        Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos (Nat.min_le_right _ _))
-    _ ≤ (w / (2 * reducedChunkBits t)) * (2 * reducedChunkBits t) :=
-        Nat.mul_le_mul_right _ (Nat.pow_log_le_self 2 hdiv_pos.ne')
-    _ ≤ w := Nat.div_mul_le_self w _
+  have hpow : 2 ^ reducedPackShift t w ≤ w / (2 * reducedChunkBits t) := by
+    unfold reducedPackShift
+    nat_log
+  exact (Nat.mul_le_mul_right _ hpow).trans (Nat.div_mul_le_self w _)
 
 /-- The bit-packed Four-Russians table uses at most `2 * reducedTableBits t / w + 1` words. -/
 theorem reducedTableWords_le {t w : ℕ} (hc : 2 * reducedChunkBits t ≤ w) :
@@ -350,12 +347,9 @@ theorem reducedTableWords_le {t w : ℕ} (hc : 2 * reducedChunkBits t ≤ w) :
   · have hp : reducedPackShift t w = Nat.log 2 (w / c2) := Nat.min_eq_right (not_le.mp hle).le
     have hlt_pow : w / c2 < 2 * 2 ^ reducedPackShift t w := by
       simpa only [hp, pow_succ'] using Nat.lt_pow_succ_log_self one_lt_two (w / c2)
-    have hw_le : w ≤ 2 * c2 * 2 ^ reducedPackShift t w :=
-      calc w = c2 * (w / c2) + w % c2 := (Nat.div_add_mod w c2).symm
-        _ ≤ c2 * (w / c2) + c2 := Nat.add_le_add_left (Nat.mod_lt w hc2_pos).le _
-        _ = c2 * (w / c2 + 1) := by ring
-        _ ≤ c2 * (2 * 2 ^ reducedPackShift t w) := Nat.mul_le_mul_left c2 hlt_pow
-        _ = 2 * c2 * 2 ^ reducedPackShift t w := by ring
+    have hw_le : w ≤ 2 * c2 * 2 ^ reducedPackShift t w := by
+      stride_omega [show 2 * c2 * 2 ^ reducedPackShift t w =
+        (2 * 2 ^ reducedPackShift t w) * c2 by ring]
     have hmul : w * reducedTableWords t w ≤ 2 * reducedTableBits t := by
       calc w * 2 ^ (c2 - reducedPackShift t w)
           ≤ (2 * c2 * 2 ^ reducedPackShift t w) * 2 ^ (c2 - reducedPackShift t w) := by gcongr
@@ -458,6 +452,12 @@ theorem packLimbs_congr {c n : ℕ} {f g : ℕ → ℕ} (h : ∀ i < n, f i = g 
   | succ n ih =>
     rw [packLimbs, packLimbs, ih (fun i hi => h i (Nat.lt_succ_of_lt hi)), h n (Nat.lt_succ_self n)]
 
+/-- Packing the all-zero limb sequence yields `0`. -/
+theorem packLimbs_zero_fn (c n : ℕ) : packLimbs c n (fun _ => 0) = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [packLimbs, ih, Nat.zero_and, Nat.zero_shiftLeft, Nat.xor_zero]
+
 theorem packLimbs_lt (c n : ℕ) (f : ℕ → ℕ) :
     packLimbs c n f < 2 ^ (n * c) := by
   induction n with
@@ -548,7 +548,7 @@ theorem packLimbs_update_pair {c n i v : ℕ} (f : ℕ → ℕ)
   rw [hupd, packLimbs_update_xor f (Nat.lt_of_succ_lt hi) hv_lo, Nat.xor_assoc]
   congr 1
   rw [Nat.succ_mul, Nat.add_comm (i * c) c, Nat.shiftLeft_add, ← Nat.shiftLeft_xor_distrib,
-    and_xor_shiftRight_shiftLeft]
+    Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft]
 
 /-- Low-half limb formula (`m < L₀`) for `reduceTrinomialCode t P`. -/
 theorem getLimb_reduceTrinomialCode_low (t P : ℕ) {m : ℕ} (hm : m < reducedHalfLimbs t) :
@@ -697,10 +697,7 @@ theorem and_lt_of_lt_of_shiftRight_eq {i idx p : ℕ}
     i &&& (2 ^ p - 1) < idx &&& (2 ^ p - 1) := by
   rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow] at heq
   rw [Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
-  have hi := Nat.div_add_mod i (2 ^ p)
-  have hidx := Nat.div_add_mod idx (2 ^ p)
-  rw [heq] at hi
-  omega
+  stride_omega
 
 theorem two_pow_two_mul_chunkBits_shiftRight (t w : ℕ) :
     2 ^ (2 * reducedChunkBits t) >>> reducedPackShift t w = reducedTableWords t w := by

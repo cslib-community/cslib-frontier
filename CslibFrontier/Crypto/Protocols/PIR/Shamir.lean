@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Polynomial Shamir `t`-private information retrieval
@@ -161,7 +162,7 @@ of query vectors, independent of the queried index. -/
 theorem eval_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [DecidableEq S]
     (params : Shamir.Params F S) (T : Finset S) (hT : T.card ≤ params.threshold) (i : ι) :
     ProbComp.eval ((shamir ι params).coalitionQuery T i) = PMF.uniformOfFintype (T → ι → F) := by
-  rw [Scheme.eval_coalitionQuery, shamir]
+  rw [IndexedScheme.eval_coalitionQuery, shamir]
   simp only [pmf_norm, ProbComp.eval_uniform]
   exact Shamir.uniformOfFintype_map_restrict_share_pi params T hT
     (fun j => if j = i then 1 else 0)
@@ -170,7 +171,8 @@ theorem eval_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [De
 theorem isTPrivate_shamir {ι : Type} [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) :
     (shamir ι params).IsTPrivate params.threshold := by
   classical
-  exact (Scheme.isTPrivate_iff _ _).2 fun T hT i i' => by simp [eval_coalitionQuery_shamir, hT]
+  exact (IndexedScheme.isTPrivate_iff _ _).2 fun T hT i i' => by
+    simp [eval_coalitionQuery_shamir, hT]
 
 /-- On every supported query draw of `PIR.shamir`, Lagrange interpolation at `0` of the honest
 server answers equals `1` if `x i = true` and `0` if `x i = false`. -/
@@ -200,8 +202,21 @@ theorem reconstruct_answer_shamir {ι : Type} [Fintype ι] [DecidableEq ι]
 theorem isCorrect_shamir {ι : Type} [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) :
     (shamir ι params).IsCorrect := by
   classical
-  exact (Scheme.isCorrect_iff _).2 fun x i r q hrq => by
+  exact (IndexedScheme.isCorrect_iff _).2 fun x i r q hrq => by
     by_cases hxi : x i <;> simp [reconstruct_shamir, reconstruct_answer_shamir params x i hrq, hxi]
+
+/-- Any authorized coalition `T` (`params.threshold + 1 ≤ T.card`) reconstructs coordinate indicator
+`i₀` from `PIR.shamir` queries as `1` if `i₀ = idx` and `0` otherwise. -/
+theorem reconstruct_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι]
+    (params : Shamir.Params F S) {T : Finset S} (hT : params.threshold + 1 ≤ T.card)
+    (i₀ idx : ι) :
+    (ProbComp.eval ((shamir ι params).coalitionQuery T idx)).map
+        (fun (qT : T → ι → F) => Shamir.reconstruct params T (fun s => qT s i₀)) =
+      PMF.pure (if i₀ = idx then (1 : F) else 0) := by
+  have hauth : Shamir.authorized params T := by rw [Shamir.authorized]; exact hT
+  rw [IndexedScheme.eval_coalitionQuery, shamir, ProbComp.eval_bind]
+  simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
+    Shamir.reconstruct_share_eq_secret params _ _ hauth, PMF.bind_const]
 
 /-- **Sharpness of the collusion threshold**: `(params.threshold + 1)` servers are authorized in
 Shamir secret sharing and can reconstruct the target index, so `PIR.shamir` is not
@@ -213,14 +228,7 @@ theorem not_isTPrivate_succ_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [No
   obtain ⟨i₀, i₁, hne⟩ := exists_pair_ne ι
   obtain ⟨T, -, hcard⟩ :=
     Finset.exists_subset_card_eq (Nat.succ_le_of_lt params.threshold_lt_card)
-  have hT : Shamir.authorized params T := by rw [Shamir.authorized, hcard]
-  have hrec (idx : ι) :
-      (ProbComp.eval ((shamir ι params).coalitionQuery T idx)).map
-          (fun (qT : T → ι → F) => Shamir.reconstruct params T (fun s => qT s i₀)) =
-        PMF.pure (if i₀ = idx then (1 : F) else 0) := by
-    rw [Scheme.eval_coalitionQuery, shamir, ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-      Shamir.reconstruct_share_eq_secret params _ _ hT, PMF.bind_const]
+  have hrec := reconstruct_coalitionQuery_shamir params hcard.ge i₀
   exact Probability.PMF.ne_of_map_eq_pure (hrec i₀) (hrec i₁) (by simp [hne])
     (hpriv.eval_coalitionQuery_eq T hcard.le i₀ i₁)
 
@@ -233,7 +241,7 @@ theorem eval_coalitionQuery_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
       PMF.uniformOfFintype (T → D → ι → F) := by
   let cur := Equiv.curry D ι (Shamir.Randomness params)
   let outCur := Equiv.arrowCongr (Equiv.refl T) (Equiv.curry D ι F)
-  simp only [Scheme.eval_coalitionQuery, shamirCube, pmf_norm, ProbComp.eval_uniform]
+  simp only [IndexedScheme.eval_coalitionQuery, shamirCube, pmf_norm, ProbComp.eval_uniform]
   change (PMF.uniformOfFintype _).map _ = _
   have hcomp : ((fun (r : D → ι → Shamir.Randomness params) (s : T) l u =>
       Shamir.share params (r l u) (if u = i l then 1 else 0) s) ∘ cur) =
@@ -247,8 +255,21 @@ theorem isTPrivate_shamirCube {D ι : Type} [Fintype D] [DecidableEq D] [Fintype
     (params : Shamir.Params F S) :
     (shamirCube D ι params).IsTPrivate params.threshold := by
   classical
-  exact (Scheme.isTPrivate_iff _ _).2 fun T hT i i' => by
+  exact (IndexedScheme.isTPrivate_iff _ _).2 fun T hT i i' => by
     simp [eval_coalitionQuery_shamirCube, hT]
+
+/-- Any authorized coalition `T` (`params.threshold + 1 ≤ T.card`) reconstructs coordinate
+indicator `(l₀, u₀)` from `PIR.shamirCube` queries as `1` if `u₀ = idx l₀` and `0` otherwise. -/
+theorem reconstruct_coalitionQuery_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
+    [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) {T : Finset S}
+    (hT : params.threshold + 1 ≤ T.card) (l₀ : D) (u₀ : ι) (idx : D → ι) :
+    (ProbComp.eval ((shamirCube D ι params).coalitionQuery T idx)).map
+        (fun (qT : T → D → ι → F) => Shamir.reconstruct params T (fun s => qT s l₀ u₀)) =
+      PMF.pure (if u₀ = idx l₀ then (1 : F) else 0) := by
+  have hauth : Shamir.authorized params T := by rw [Shamir.authorized]; exact hT
+  rw [IndexedScheme.eval_coalitionQuery, shamirCube, ProbComp.eval_bind]
+  simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
+    Shamir.reconstruct_share_eq_secret params _ _ hauth, PMF.bind_const]
 
 /-- **Sharpness of the collusion threshold for `PIR.shamirCube`**: even when `|S| > |D| * t`
 servers are used for degree-`d t` reconstruction, any `params.threshold + 1` colluding servers can
@@ -263,14 +284,7 @@ theorem not_isTPrivate_succ_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
   obtain ⟨u₀, u₁, hne⟩ := exists_pair_ne ι
   obtain ⟨T, -, hcard⟩ :=
     Finset.exists_subset_card_eq (Nat.succ_le_of_lt params.threshold_lt_card)
-  have hT : Shamir.authorized params T := by rw [Shamir.authorized, hcard]
-  have hrec (idx : D → ι) :
-      (ProbComp.eval ((shamirCube D ι params).coalitionQuery T idx)).map
-          (fun (qT : T → D → ι → F) => Shamir.reconstruct params T (fun s => qT s l₀ u₀)) =
-        PMF.pure (if u₀ = idx l₀ then (1 : F) else 0) := by
-    rw [Scheme.eval_coalitionQuery, shamirCube, ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-      Shamir.reconstruct_share_eq_secret params _ _ hT, PMF.bind_const]
+  have hrec := reconstruct_coalitionQuery_shamirCube params hcard.ge l₀ u₀
   exact Probability.PMF.ne_of_map_eq_pure (hrec fun _ => u₀) (hrec fun _ => u₁) (by simp [hne])
     (hpriv.eval_coalitionQuery_eq T hcard.le (fun _ => u₀) (fun _ => u₁))
 
@@ -298,15 +312,12 @@ theorem reconstruct_answer_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
     simp only [poly, term, _root_.Polynomial.eval_finsetSum]
     refine Finset.sum_congr rfl fun j _ => ?_
     by_cases hxj : x j <;> simp [hxj, _root_.Polynomial.eval_prod, factor, Shamir.share]
-  have hpoly_deg : poly.degree < Fintype.card S :=
-    _root_.Polynomial.degree_le_natDegree.trans_lt <| WithBot.coe_lt_coe.2 <|
-      (_root_.Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => by
-        by_cases hxj : x j
-        · simp only [term, hxj, ↓reduceIte]
-          exact (_root_.Polynomial.natDegree_prod_le _ _).trans
-            ((Finset.sum_le_sum fun l _ => Shamir.Polynomial.natDegree_sharingPolynomial_le _ _
-              (Shamir.Polynomial.tailPolynomial_degree_lt _ _)).trans_eq (by simp))
-        · simp [term, hxj]).trans_lt hdeg
+  have hpoly_deg : poly.degree < Fintype.card S := by
+    have _ (l : D) (u : ι) : (factor l u).natDegree ≤ params.threshold :=
+      Shamir.Polynomial.natDegree_sharingPolynomial_le _ _
+        (Shamir.Polynomial.tailPolynomial_degree_lt _ _)
+    nat_degree
+    by_cases hxj : x ‹_› <;> simp only [term, hxj, Bool.false_eq_true, ↓reduceIte] <;> nat_degree
   dsimp only [shamirCube]
   rw [hans,
     Shamir.Polynomial.reconstruct_eq_constantCoeff_of_eval_eq params.point_injective hpoly_deg]
@@ -329,7 +340,7 @@ theorem isCorrect_shamirCube {D ι : Type} [Fintype D] [DecidableEq D] [Fintype 
     (params : Shamir.Params F S) (hdeg : Fintype.card D * params.threshold < Fintype.card S) :
     (shamirCube D ι params).IsCorrect := by
   classical
-  exact (Scheme.isCorrect_iff _).2 fun x i r q hrq => by
+  exact (IndexedScheme.isCorrect_iff _).2 fun x i r q hrq => by
     by_cases hxi : x i <;>
       simp [reconstruct_shamirCube, reconstruct_answer_shamirCube params hdeg x i hrq, hxi]
 

@@ -13,6 +13,8 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The low-degree algorithm from statistical queries
@@ -100,9 +102,7 @@ theorem apply_mem_of_mem_supportWith_askAll {Q : κ → Query X} {possible : Que
   induction ks generalizing r with
   | nil => simp
   | cons k ks ih =>
-    simp only [askAll, OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_query,
-      OracleComp.supportWith_pure, Set.mem_singleton_iff] at hr
-    obtain ⟨a, ha, rest, hrest, rfl⟩ := hr
+    supp_cases hr [askAll] with ⟨a, ha, rest, hrest, rfl⟩
     intro k' hk'
     rcases eq_or_ne k' k with rfl | hkk
     · simpa only [Function.update_self] using ha
@@ -132,20 +132,17 @@ variable [Fintype ι] [DecidableEq ι]
 theorem expect_uniformOfFintype_charQuery (c : (ι → Bool) → Bool) (S : Finset ι) :
     expect (PMF.uniformOfFintype (ι → Bool)) c (charQuery S) =
       fourierCoeff (fun x => signVal (c x)) S := by
-  simp only [expect, charQuery_apply, fourierCoeff, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, Fintype.expect_eq_sum_div_card, ← mul_sum, div_eq_inv_mul]
+  simp only [expect, charQuery_apply, fourierCoeff, PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+    Fintype.expect_eq_sum_div_card]
 
 /-- Under the uniform distribution the disagreement of `f` and `g` is the fraction of the points
 where they differ, the uniform error of `g` for the target `f`. -/
 theorem disagreement_uniformOfFintype (f g : (ι → Bool) → Bool) :
     disagreement (PMF.uniformOfFintype (ι → Bool)) f g = UniformLearning.uniformError f g := by
-  rw [UniformLearning.uniformError, disagreement, hammingDist, div_eq_inv_mul, Finset.card_filter,
-    Nat.cast_sum]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ← mul_sum,
+  rw [UniformLearning.uniformError, disagreement, hammingDist,
+    PMF.sum_uniformOfFintype_toReal_mul_eq_div, Finset.card_filter, Nat.cast_sum,
     Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-  refine congrArg _ (sum_congr rfl fun x _ => ?_)
-  cases f x <;> cases g x
-  all_goals simp
+  exact congrArg (· / _) (sum_congr rfl fun x _ => by cases f x <;> cases g x <;> simp)
 
 variable (ι) in
 /-- **The low-degree algorithm** of degree `t` from statistical queries: ask the correlation with
@@ -171,7 +168,7 @@ theorem learns_lowDegree (t : ℕ) {C : ConceptClass (ι → Bool) Bool} {τ κ 
       (#{S : Finset ι | #S ≤ t} * τ ^ 2 + κ) := by
   intro c hc h hh
   set T : Finset (Finset ι) := {S : Finset ι | #S ≤ t} with hT
-  obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.1 hh
+  supp_cases hh [lowDegree] with ⟨a, ha, rfl⟩
   have hvalid := apply_mem_of_mem_supportWith_askAll ha
   have hcompl : Tᶜ = ({S : Finset ι | t < #S} : Finset (Finset ι)) := by
     simp only [hT, compl_filter, not_le]

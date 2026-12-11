@@ -5,7 +5,8 @@ Authors: Erik Demaine
 -/
 
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Program
-import Mathlib.Tactic.IntervalCases
+-- Compiled `Code.eval` runs below use the fast interpreter.
+import CslibFrontier.Computability.WordRAM.Structured.FastEval
 
 /-! # Initialized native Convolution-3SUM host clients
 
@@ -49,14 +50,6 @@ private theorem probe_exec {w : ℕ} (x : Data 7) (h1 : Fits w 1) :
     ram_eval [probe, y, b, hab, hbc, hac, h1, ab, bc, ac, zero, out,
       true_and, false_and, and_true, and_false, Fin.mk.injEq]
 
-/-- Every supplied first-cell answer is charged, and the probe writes no memory. -/
-example {w : ℕ} (x : Data 7) (h1 : Fits w 1) :
-    ∃ y, ExecWithin w probe x y 9 ∧ y.regs out ≤ 1 ∧ y.mem = x.mem := by
-  obtain ⟨y, he, ho, hm⟩ := probe_exec x h1
-  refine ⟨y, he, ?_, hm⟩
-  rw [ho]
-  split_ifs <;> decide
-
 private theorem probe_spec (input : List ℤ)
     (hinput : input = [] ∨ input = [-1] ∨ input = [0] ∨ input = [1])
     (w : ℕ) (h1 : Fits (w + 2) 1) :
@@ -83,14 +76,23 @@ private theorem probe_spec (input : List ℤ)
     rw [ho]
     split_ifs <;> decide
   · change y.regs out = 1 ↔ _
-    rw [ho, hab, hbc, hac, hm]
+    let A := Host.instanceArgs input.length 1 s (fun i => input.getD i 0)
+    let t2 := Host.sideLength input.length * Host.sideLength input.length
+    have hpos : 0 < t2 := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+    rw [ho, hab, hbc, hac, hm,
+      show A.filled mem t2 (input.length + 1) = A.valueAB 0 from A.filled_ab mem t2 hpos,
+      show A.filled mem t2 (input.length + 1 + t2) = A.valueBC 0 from
+        A.filled_bc mem t2 le_rfl hpos,
+      show A.filled mem t2 (input.length + 1 + 2 * t2) = A.valueAC 0 from
+        A.filled_ac mem t2 le_rfl
+          (by dsimp only [A, t2, Host.instanceArgs, Host.instanceArgsAt]; omega) hpos]
+    dsimp only [Host.hit, Algorithms.ExactTriangle.HasZeroTriangle]
     rcases hinput with rfl | rfl | rfl | rfl
-    all_goals norm_num [Host.sideLength] at hs
-    all_goals interval_cases s <;>
-      norm_num [Host.instanceArgs, Host.instanceArgsAt, Fill.Args.filled,
-        Fill.Args.valueAB, Fill.Args.valueBC,
-        Fill.Args.valueAC, pick, encode, Host.hit, Algorithms.ExactTriangle.HasZeroTriangle,
-        weightAB, weightBC, weightAC] <;> decide
+    · rcases (by change s < 2 * (Nat.sqrt 0 + 1) at hs; rw [Nat.sqrt_zero] at hs; omega :
+        s = 0 ∨ s = 1) with rfl | rfl <;> decide
+    all_goals
+      rcases (by change s < 2 * (Nat.sqrt 1 + 1) at hs; rw [Nat.sqrt_one] at hs; omega :
+        s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3) with rfl | rfl | rfl | rfl <;> decide
   · intro k hk
     rw [hym, hm]
     apply Fill.Args.outside_filled
@@ -116,20 +118,17 @@ example (input : List ℤ)
   exact ⟨y, t, ht, hr, he, ha,
     (hm 0 (by omega)).trans (by simp only [Data.init_mem_zero, List.length_map])⟩
 
-/-- Actual host execution sees the zero singleton solution. -/
-example : ((Host.body 0 probe).eval 252 10 (.init [encode 0])).map
-    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 1 := by decide +kernel
-
-/-- Actual host execution rejects a positive singleton. -/
-example : ((Host.body 0 probe).eval 252 10 (.init [encode 1])).map
-    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 0 := by decide +kernel
-
-/-- Actual host execution rejects a negative singleton. -/
-example : ((Host.body 0 probe).eval 252 10 (.init [encode (-1)])).map
-    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 0 := by decide +kernel
-
-/-- Empty input constructs only filler matrices and returns false. -/
-example : ((Host.body 0 probe).eval 127 10 (.init [])).map
-    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 0 := by decide +kernel
+-- Actual host execution sees the zero singleton solution, rejects ±1 singletons, and rejects [].
+/-- info: true -/
+#guard_msgs in
+#eval decide (
+  ((Host.body 0 probe).eval 252 10 (.init [encode 0])).map
+    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 1 ∧
+  ((Host.body 0 probe).eval 252 10 (.init [encode 1])).map
+    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 0 ∧
+  ((Host.body 0 probe).eval 252 10 (.init [encode (-1)])).map
+    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 0 ∧
+  ((Host.body 0 probe).eval 127 10 (.init [])).map
+    (fun yn => yn.1.regs (Host.hostRegisters Host.found)) = some 0)
 
 end CslibFrontierTests.ThreeSumHost

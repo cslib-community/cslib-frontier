@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Branch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -195,9 +196,7 @@ private theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0
   have pSim : c₂.workTapePos 0 = scratchEnd := by simp [hc₂]
   have pLog : c₂.workTapePos 1 = origin := by simp [hc₂]
   have pOther (j : Fin 8) (hj : 2 ≤ j.val) : c₂.workTapePos j = c₁.workTapePos j := by
-    have h₀ : j ≠ 0 := fun h => by rw [h] at hj; contradiction
-    have h₁ : j ≠ 1 := fun h => by rw [h] at hj; contradiction
-    simp only [hc₂, Function.update_of_ne h₀, Function.update_of_ne h₁]
+    update_simp [hc₂]
   let endPos := origin + (2 + 2 * (w : ℤ))
   let after := { c₂ with workTapePos := Function.update c₂.workTapePos 1 endPos }
   have hNext := shift_extendTapes_run nextMount c₂ (2 + 2 * w) 1 (by
@@ -224,9 +223,8 @@ private theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0
     · exact (words 6).trans (extra 1).1
     · exact (words 7).trans (extra 2).1
   have otherHead (j : Fin 8) (hj : 2 ≤ j.val) : after.workTapePos j = c.workTapePos j := by
-    have hne : j ≠ 1 := fun h => by rw [h] at hj; contradiction
-    change Function.update c₂.workTapePos 1 endPos j = _
-    rw [Function.update_of_ne hne, pOther j hj]
+    update_simp [after]
+    rw [pOther j hj]
     fin_cases j
     · exact ((by decide : ¬ 2 ≤ (0 : Fin 8).val) hj).elim
     · exact ((by decide : ¬ 2 ≤ (1 : Fin 8).val) hj).elim
@@ -241,7 +239,7 @@ private theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0
     push_cast
     ring
   have moveScratch : after.workTapePos 0 = scratchEnd := by
-    simp only [after, Function.update_of_ne (by decide : (0 : Fin 8) ≠ 1), pSim]
+    update_simp [after, pSim]
   have afterLog := (words 1).trans hw₁
   refine ⟨after, (hReplay.seq (hRewind.seq hMove)).1, ?_, hin, afterLog, otherWord, otherHead⟩
   refine ⟨?_, ?_, moveLog, ?_, ?_, ?_, (words 4).trans ((fWord 4).trans flagWord),

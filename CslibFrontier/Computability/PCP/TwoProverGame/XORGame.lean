@@ -13,6 +13,8 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Topology.MetricSpace.ProperSpace.Real
@@ -113,12 +115,9 @@ private theorem reindex_euclideanSpace_inner {α β : Type*} [Fintype α] [Finty
 
 private theorem hermitian_quadForm_eq_ofReal_re {α : Type*} [Fintype α]
     {H : Matrix α α ℂ} (hH : H.IsHermitian) (x : α → ℂ) :
-    star x ⬝ᵥ (H *ᵥ x) = ((star x ⬝ᵥ (H *ᵥ x)).re : ℂ) := by
-  have hself : star (star x ⬝ᵥ (H *ᵥ x)) = star x ⬝ᵥ (H *ᵥ x) := by
-    conv_lhs => rw [star_dotProduct, star_star, star_mulVec, hH.eq, ← dotProduct_mulVec]
-  have him := congrArg Complex.im hself
-  simp only [Complex.star_def, Complex.conj_im] at him
-  exact Complex.ext (Complex.ofReal_re _).symm (by rw [Complex.ofReal_im]; linarith)
+    star x ⬝ᵥ (H *ᵥ x) = ((star x ⬝ᵥ (H *ᵥ x)).re : ℂ) :=
+  Complex.ext (Complex.ofReal_re _).symm <| by
+    rw [Complex.ofReal_im, Matrix.isHermitian_iff_im_dotProduct_mulVec_eq_zero_of_complex.mp hH x]
 
 /-- **Tsirelson's correspondence, `(1) ⇒ (2)`** ([Cirel'son][Cirelson1980];
 [Cleve, Høyer, Toner, Watrous, §5.3, Theorem 4][CleveHoyerTonerWatrous2004]): `±1` observables
@@ -596,13 +595,9 @@ private theorem exists_unit_vectors_dim_min {S T : Type*} [Fintype S] [Nonempty 
       exists_unit_vectors_dim_le_right hm_pos hm (fun t s => W s t) v hv u hu
     refine ⟨u', v', hu', hv', ?_⟩
     have hswap1 : (∑ s : S, ∑ t : T, W s t * inner ℝ (u s) (v t)) =
-        ∑ t : T, ∑ s : S, W s t * inner ℝ (v t) (u s) := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by rw [real_inner_comm]
+        ∑ t : T, ∑ s : S, W s t * inner ℝ (v t) (u s) := by sum_ring [real_inner_comm]
     have hswap2 : (∑ t : T, ∑ s : S, W s t * inner ℝ (v' t) (u' s)) =
-        ∑ s : S, ∑ t : T, W s t * inner ℝ (u' s) (v' t) := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by rw [real_inner_comm]
+        ∑ s : S, ∑ t : T, W s t * inner ℝ (u' s) (v' t) := by sum_ring [real_inner_comm]
     exact (hswap1 ▸ hle).trans_eq hswap2
 
 /-! ### General XOR games, Proposition 5, and Theorem 10 (CHTW §5.3–5.4) -/
@@ -666,19 +661,16 @@ theorem trivialWinProb_eq_sum {G : TwoProverGame X Y Bool Bool}
     G.trivialWinProb = (1 / 2 : ℝ) * ∑ x : X, ∑ y : Y, (G.questions (x, y)).toReal *
       ((if G.accepts x y false false then (1 : ℝ) else 0) +
         (if G.accepts x y true false then 1 else 0)) := by
-  rw [trivialWinProb, answersWinProb_eq_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y _ => ?_
   have hunif (p : Bool × Bool) : ((uniformOfFintype (Bool × Bool)) p).toReal = 1 / 4 := by
     rw [uniformOfFintype_apply, Fintype.card_prod, Fintype.card_bool]
     norm_num
-  rw [Fintype.sum_bool]
-  simp only [Fintype.sum_bool, hunif]
-  have h01 : G.accepts x y false true = G.accepts x y true false := propext (hG x y false true)
-  have h11 : G.accepts x y true true = G.accepts x y false false := propext (hG x y true true)
-  by_cases hf : G.accepts x y false false <;> by_cases ht : G.accepts x y true false <;>
-    simp only [h01, h11, hf, ht, ↓reduceIte] <;> ring
+  have h01 (x : X) (y : Y) : G.accepts x y false true = G.accepts x y true false :=
+    propext (hG x y false true)
+  have h11 (x : X) (y : Y) : G.accepts x y true true = G.accepts x y false false :=
+    propext (hG x y true true)
+  have hite (p : Prop) [Decidable p] :
+      (if p then (1 / 4 : ℝ) else 0) = (1 / 4 : ℝ) * if p then 1 else 0 := by split_ifs <;> ring
+  sum_ring [trivialWinProb, answersWinProb_eq_sum, Fintype.sum_bool, hunif, h01, h11, hite]
 
 end FiniteQuestions
 
@@ -976,11 +968,9 @@ theorem winProb_oddCycleGame {n : ℕ} [NeZero n] (ha hb : ZMod n → Bool) :
   rw [TwoProverGame.winProb, oddCycleGame, xorGame, oddCycleQuestions,
     _root_.PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
   refine Finset.sum_congr rfl fun sb _ => ?_
-  have hmass : ((uniformOfFintype (ZMod n × Bool)) sb).toReal = (2 * (n : ℝ))⁻¹ := by
-    rw [uniformOfFintype_apply, Fintype.card_prod, ZMod.card, Fintype.card_bool,
-      ENNReal.toReal_inv, Nat.cast_mul, Nat.cast_ofNat, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-      ENNReal.toReal_ofNat, mul_comm]
-  rw [hmass]
+  rw [uniformOfFintype_apply, Fintype.card_prod, ZMod.card, Fintype.card_bool, Nat.cast_mul,
+    Nat.cast_ofNat, mul_comm (n : ENNReal)]
+  ennreal_to_real
   rcases sb with ⟨s, b⟩
   cases b
   · dsimp only [Bool.cond_false]

@@ -20,7 +20,8 @@ predicates (`PMF.map`), the `true`-mass is monotone under pointwise implication 
 (`map_true_mono`), satisfies union bounds
 (`map_true_le_add`, and `map_true_le_sum` over a finite index set with its `List.range` instance
 `map_any_range_true_le_sum`), is the expectation of the predicate's indicator (`map_apply_true`),
-and is complemented by negation (`map_not_true`).
+is complemented by negation (`map_not_true`), and the probability that the predicate disagrees with
+its value at a point is the distance from that value (`toReal_toOuterMeasure_setOf_ne`).
 
 ## Main results
 
@@ -34,6 +35,8 @@ and is complemented by negation (`map_not_true`).
   `Cslib.Probability.PMF.map_apply_true`, `Cslib.Probability.PMF.map_not_true`: monotonicity,
   union bounds, indicator expectations and complementation for Boolean predicates pushed forward
   along `PMF.map`.
+* `Cslib.Probability.PMF.toReal_toOuterMeasure_setOf_ne`: the probability of disagreeing with the
+  value at a point, as a distance.
 -/
 
 public section
@@ -149,5 +152,20 @@ theorem map_not_true (p : PMF α) (E : α → Bool) :
     rwa [hnot]
   exact ENNReal.eq_sub_of_add_eq
     (((PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top).ne) hsum
+
+/-- The probability that a Boolean predicate `f` disagrees with its value at `w` is the distance
+between the `true`-mass of `f` and the indicator of `f w`. -/
+theorem toReal_toOuterMeasure_setOf_ne (p : PMF α) (f : α → Bool) (w : α) :
+    (p.toOuterMeasure {a | f a ≠ f w}).toReal =
+      |((p.map f) true).toReal - (if f w then 1 else 0)| := by
+  have hset : {a | f a ≠ f w} = f ⁻¹' {!f w} := by
+    ext a
+    cases f w <;> simp
+  rw [hset, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
+  cases f w
+  · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, sub_zero]
+    exact (abs_of_nonneg ENNReal.toReal_nonneg).symm
+  · simp only [Bool.not_true, ↓reduceIte]
+    rw [toReal_true_eq_one_sub, sub_sub_cancel_left, abs_neg, abs_of_nonneg ENNReal.toReal_nonneg]
 
 end Cslib.Probability.PMF

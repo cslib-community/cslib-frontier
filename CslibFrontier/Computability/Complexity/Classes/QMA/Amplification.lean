@@ -72,9 +72,12 @@ Taking `r = 6 q` gives the error `2^{-q}`.
 * `Cslib.Complexity.PromiseQMA_subset_errorExponent`: `QMA(2 / 3, 1 / 3) ⊆ QMA(1 - 2^{-q}, 2^{-q})`.
 * `Cslib.Complexity.mem_QMA_iff_forall_errorExponent`: error reduction for `QMA`.
 
-Error reduction from an arbitrary inverse-polynomial gap, as in [Marriott, Watrous]
-[MarriottWatrous2005], Theorem 3.2, and strong error reduction, which keeps the witness length
-([Marriott, Watrous][MarriottWatrous2005], Theorem 3.3), are not formalized here.
+Witness-preserving strong error reduction at the `(2 / 3, 1 / 3)` gap
+([Marriott, Watrous][MarriottWatrous2005], Theorem 3.3) is formalized in
+`CslibFrontier.Computability.Complexity.Classes.QMA.StrongAmplification`
+(`Cslib.Complexity.exists_strongAmplify_of_isQMAVerifier`). Error reduction from an arbitrary
+inverse-polynomial gap, as in [Marriott, Watrous][MarriottWatrous2005], Theorems 3.2–3.3, is not
+formalized here (#2876).
 
 ## References
 
@@ -335,7 +338,7 @@ theorem classicalRun_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
       (by omega) (by omega) (by simpa only [Nat.add_assoc] using h)
     omega
   · have := le_add_mul (W := W) (i := (i' : ℕ) + n) (j := j')
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    simp only [controls_mk, List.mem_cons, List.not_mem_nil, or_false]
     omega
 
 /-- The state after the classical preparation: the witness on the witness qubits of the copies. -/

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -37,8 +37,11 @@ machine's clock also bounds their number and length
 
 The classes relativize `P` and `NP` by this one substitution: `PWithOracle A enc` and
 `NPWithOracle A enc` are `Cslib.Complexity.P` and `Cslib.Complexity.NP` with
-`ComputableInPolyTime` replaced by `ComputableInPolyTimeWithOracle A`. Hence `NPWithOracle`
-uses verifiers with an oracle and certificates of exactly polynomial length. When the oracle is a
+`ComputableInPolyTime` replaced by `ComputableInPolyTimeWithOracle A`: `NPWithOracle A enc` is
+the class of projections of polynomially balanced witness sets in `PWithOracle A`. Verifiers with
+an oracle and certificates of exactly polynomial length are the equivalent normal form
+`Cslib.Complexity.mem_NPWithOracle` (in
+`CslibFrontier.Computability.Complexity.Classes.Oracle.Closure`). When the oracle is a
 promise problem or an encoded class of oracles (`PWithSharpPOracle`, `PWithPPOracle`,
 `RPWithPromiseOracle`), `Cslib.Complexity.PolyTimeOracleProgram` asks for one deterministic
 polynomial-time oracle program whose function against every admissible oracle language satisfies a
@@ -191,16 +194,18 @@ theorem mem_PWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool} {L : Set 
       ComputableInPolyTimeWithOracle A f enc encBool ∧ ∀ a, a ∈ L ↔ f a = true :=
   Iff.rfl
 
-/-- The problems with verifiers computable in polynomial time relative to the oracle language `A`
-and polynomially long certificates: `Cslib.Complexity.NP` with an oracle
-[Arora and Barak, Section 3.4][AroraBarak09]. -/
+/-- The projections of polynomially balanced witness sets in `P` relative to the oracle language
+`A`: `Cslib.Complexity.NP` with an oracle [Arora and Barak, Section 3.4][AroraBarak09]. The
+equivalent form by verifiers with an oracle is `Cslib.Complexity.mem_NPWithOracle`, in
+`CslibFrontier.Computability.Complexity.Classes.Oracle.Closure`. -/
 def NPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
-  {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧ IsVerifier enc p V L}
+  {L | ∃ W : Set (α × List Bool), PolyBalanced enc W ∧ W ∈ PWithOracle A (encProd enc encBits) ∧
+    Prod.fst '' W = L}
 
-theorem mem_NPWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool} {L : Set α} :
-    L ∈ NPWithOracle A enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧ IsVerifier enc p V L :=
+theorem mem_NPWithOracle_iff_polyBalanced {A : Set (List Bool)} {enc : α ↪ List Bool}
+    {L : Set α} :
+    L ∈ NPWithOracle A enc ↔ ∃ W : Set (α × List Bool), PolyBalanced enc W ∧
+      W ∈ PWithOracle A (encProd enc encBits) ∧ Prod.fst '' W = L :=
   Iff.rfl
 
 /-- Every problem in `P` is in `P` relative to every oracle. -/
@@ -210,8 +215,8 @@ theorem P_subset_PWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
 
 /-- Every problem in `NP` is in `NP` relative to every oracle. -/
 theorem NP_subset_NPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
-    NP enc ⊆ NPWithOracle A enc := fun _ ⟨p, V, hV, h⟩ =>
-  ⟨p, V, hV.computableInPolyTimeWithOracle A, h⟩
+    NP enc ⊆ NPWithOracle A enc := fun _ ⟨W, hW, hWP, h⟩ =>
+  ⟨W, hW, P_subset_PWithOracle A _ hWP, h⟩
 
 end Complexity
 

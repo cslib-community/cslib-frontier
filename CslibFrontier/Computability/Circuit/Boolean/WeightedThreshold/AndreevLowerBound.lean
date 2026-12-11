@@ -15,6 +15,8 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Algebra.Order.Field.GeomSum
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Depth-two threshold gate and wire lower bounds for Andreev's function
@@ -185,7 +187,8 @@ theorem card_subcube_agree_andreev_le (b m : ℕ) (σ : Fin b → Fin m) (h : Bi
       (2 : ℝ) ^ (2 ^ b + b * m) * Real.exp (-(2 * t ^ 2 / (2 : ℝ) ^ b)) := by
   refine (le_of_eq ?_).trans (by
     simpa only [card_andreevTableCoords, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
-      Cslib.BitString.card_filter_le_card_filter_sub_half_le (andreevTableCoords b m) true ht)
+      Cslib.BitString.card_filter_le_card_filter_sub_half_le (andreevTableCoords b m)
+        (card_pos.mp (by rw [card_andreevTableCoords]; positivity)) true ht)
   simp_rw [card_subcube_agree_andreev_eq_card_tableCoords_true, ← Fintype.card_subtype]
   exact congrArg Nat.cast (Fintype.card_congr
     ((andreevSubcubePerm b m σ h).subtypeEquiv fun _ => Iff.rfl))
@@ -386,15 +389,7 @@ theorem andreevWeightScale_sq (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
 theorem sqrt_two_pow_div_two_le_andreevWeightScale (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
     Real.sqrt ((2 : ℝ) ^ b) / 2 ≤ andreevWeightScale b M := by
   have hlog := Real.log_nonneg (by exact_mod_cast hM : (1 : ℝ) ≤ M)
-  have hb0 : (0 : ℝ) ≤ b := Nat.cast_nonneg b
-  rw [show Real.sqrt ((2 : ℝ) ^ b) / 2 = Real.sqrt ((2 : ℝ) ^ b / 4) by
-    rw [Real.sqrt_div' _ (by norm_num : (0 : ℝ) ≤ 4),
-      show Real.sqrt 4 = 2 from (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr
-        (by norm_num)]]
-  exact Real.sqrt_le_sqrt (by
-    linarith only [mul_le_mul_of_nonneg_left
-      (show (1 : ℝ) / 4 ≤ (b : ℝ) + 2 + Real.log M by linarith only [hlog, hb0])
-      (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ b)])
+  real_log [andreevWeightScale, hlog, show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
 
 /-- At slope `α = andreevWeightScale b M` and offset `β = (b + 2) * √(2 ^ b)`, the simultaneous
 tail is at most `(1 / 2) ^ (b + 6)`. -/
@@ -444,31 +439,9 @@ theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
       _ = (x + 1) ^ (b + 1) * K * r ^ q := by simp only [hr, mul_pow]; ring
   have hr0 : 0 ≤ r := by positivity
   have hr_le : r ≤ 1 / 4 := by
-    have hexpA : Real.exp (-(2 * A)) * (M : ℝ) ^ 2 = Real.exp (-(2 * ((b : ℝ) + 2))) := by
-      have hlog2 : Real.exp (2 * Real.log M) = (M : ℝ) ^ 2 := by
-        rw [show (2 : ℝ) * Real.log M =
-            ((2 : ℕ) : ℝ) * Real.log M by norm_num, Real.exp_natCast_mul,
-          Real.exp_log (by linarith only [hM1])]
-      rw [← hlog2, ← Real.exp_add, hA]; congr 1; ring
     have hx1' : x + 1 ≤ 2 * x := by linarith only [hx1]
-    have he2 : (4 : ℝ) ^ (b + 2) ≤ Real.exp (2 * ((b : ℝ) + 2)) := by
-      have h4 : (4 : ℝ) ≤ Real.exp 2 := by
-        have h1 : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
-        rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
-        nlinarith only [h1]
-      calc (4 : ℝ) ^ (b + 2) ≤ Real.exp 2 ^ (b + 2) := pow_le_pow_left₀ (by norm_num) h4 _
-        _ = Real.exp (2 * ((b : ℝ) + 2)) := by
-          rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
-    have hx4 : 4 * (x + 1) ^ 2 ≤ (4 : ℝ) ^ (b + 2) := by
-      calc 4 * (x + 1) ^ 2 ≤ 4 * (2 * x) ^ 2 := by gcongr
-        _ = (4 : ℝ) ^ (b + 2) := by
-          rw [hx, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul]; ring
-    have hrM : r * M = (x + 1) ^ 2 * Real.exp (-(2 * ((b : ℝ) + 2))) := by
-      rw [hr, ← hexpA]; ring
-    have hmain : 4 * ((x + 1) ^ 2 * Real.exp (-(2 * ((b : ℝ) + 2)))) ≤ 1 := by
-      rw [Real.exp_neg, ← div_eq_mul_inv, mul_div_assoc', div_le_one (Real.exp_pos _)]
-      exact hx4.trans he2
-    linarith only [le_mul_of_one_le_right hr0 hM1, hrM, hmain]
+    have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
+    real_log [r, A, x, hx1', h2e, hlogM, show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
   have hgeom : (∑ q ∈ range (2 ^ b), r ^ q) ≤ 4 / 3 := by
     rw [range_eq_Ico]
     refine (geom_sum_Ico_le_of_lt_one hr0 (by linarith only [hr_le])).trans ?_
@@ -479,21 +452,10 @@ theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
     rw [← mul_sum]
     exact mul_le_mul_of_nonneg_left hgeom (by positivity)
   refine hT.trans ?_
-  have hpow : (x + 1) ^ (b + 1) ≤ (2 : ℝ) ^ ((b + 1) * (b + 1)) := by
-    rw [pow_mul]
-    exact pow_le_pow_left₀ (by positivity) (by rw [pow_succ, ← hx]; linarith only [hx1]) _
-  have hexpK : (2 : ℝ) ^ ((b + 1) * (b + 1) + 1 + (b + 6)) ≤ Real.exp (2 * ((b : ℝ) + 2) ^ 2) :=
-    (pow_le_pow_right₀ (by norm_num) (by ring_nf; omega)).trans
-      ((Real.two_pow_le_exp (2 * (b + 2) ^ 2)).trans_eq (by push_cast; ring_nf))
-  rw [one_div_pow, le_div_iff₀ (by positivity)]
-  calc (x + 1) ^ (b + 1) * K * (4 / 3) * (2 : ℝ) ^ (b + 6)
-      = K * ((x + 1) ^ (b + 1) * (4 / 3) * (2 : ℝ) ^ (b + 6)) := by ring
-    _ ≤ K * Real.exp (2 * ((b : ℝ) + 2) ^ 2) := by
-      refine mul_le_mul_of_nonneg_left ?_ (Real.exp_pos _).le
-      calc _ ≤ (2 : ℝ) ^ ((b + 1) * (b + 1)) * 2 * (2 : ℝ) ^ (b + 6) := by gcongr; norm_num
-        _ = (2 : ℝ) ^ ((b + 1) * (b + 1) + 1 + (b + 6)) := by simp only [pow_add, pow_one]
-        _ ≤ _ := hexpK
-    _ = 1 := by rw [hK, ← Real.exp_add, neg_add_cancel, Real.exp_zero]
+  have hx1' : x + 1 ≤ 2 * x := by linarith only [hx1]
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
+  real_log [K, x, hx1', h2e, show (4 / 3 : ℝ) ≤ 2 by norm_num,
+    show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
 
 /-- With `ε ≥ 3 (b + 2) / √(2 ^ b)`, the canonical offset and tail consume at most
 `2 ε / 3`, leaving a nonnegative excess of at least `2 ^ b * ε / 3`. -/
@@ -507,9 +469,7 @@ theorem excess_ge_of_three_mul_div_sqrt_le {b M : ℕ} (hM : 1 ≤ M) {ε : ℝ}
   have hs : 0 < Real.sqrt ((2 : ℝ) ^ b) := by positivity
   have hsq := Real.sq_sqrt hx.le
   have hs_le : Real.sqrt ((2 : ℝ) ^ b) ≤ (2 : ℝ) ^ b := by
-    have h1 : 1 ≤ Real.sqrt ((2 : ℝ) ^ b) :=
-      Real.one_le_sqrt.2 (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2))
-    exact (le_mul_of_one_le_left hs.le h1).trans_eq (by rw [← sq, hsq])
+    real_log [show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
   have ht : andreevWeightTail b M (andreevWeightScale b M)
       (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤
       ((b : ℝ) + 2) / Real.sqrt ((2 : ℝ) ^ b) := by
@@ -519,7 +479,7 @@ theorem excess_ge_of_three_mul_div_sqrt_le {b M : ℕ} (hM : 1 ≤ M) {ε : ℝ}
     simp only [one_div, inv_pow] at hp ⊢
     refine hp.trans ((inv_anti₀ hs hs_le).trans ?_)
     rw [← one_div]
-    exact div_le_div_of_nonneg_right (by linarith only [(Nat.cast_nonneg b : (0 : ℝ) ≤ b)]) hs.le
+    exact div_le_div_of_nonneg_right (by cast_linarith only) hs.le
   have hε' := (div_le_iff₀ hs).mp hε
   have hβ : 3 * (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤ (2 : ℝ) ^ b * ε := by
     calc 3 * (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b))
@@ -546,17 +506,15 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_size {b m : ℕ} (hm : 0 < m)
         (α * Real.sqrt (4 * (1 / (m : ℝ)) * (c.size : ℝ) * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ))
           + β) / (2 : ℝ) ^ b + andreevWeightTail b (c.size + 1) α β) := by
   classical
-  refine card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity)
-    (fun w => c.eval interpretation w o)
-    (fun σ => circuitLiveWeights c o (andreevLiveVar b m σ))
-    (M := c.size + 1)
-    (fun σ => (min_le_left _ _).trans (Nat.add_le_add_right
-      (card_circuitLiveWeights_le_size c o _) 1))
-    (fun σ w => circuitUnforcedConstCount c o (blockLiveSet (andreevBlockVar b m) σ) w)
-    (fun σ w => by rw [← univ_image_andreevLiveVar_eq_blockLiveSet]; exact
-      isDepthTwoOverWeights_eval_embedUpdate_const c hd o (andreevLiveVar_injective b m σ) w) ?_
-  simpa only [Fintype.card_fin] using sum_circuitUnforcedConstCount_blockLiveSet_le c o
-    (andreevBlockVar b m) (andreevBlockVar_joint_injective b m)
+  exact card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity) _ _
+    (fun _ => (min_le_left _ _).trans
+      (Nat.add_le_add_right (card_circuitLiveWeights_le_size c o _) 1)) _
+    (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o
+      (andreevLiveVar_injective b m σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
+        sum_circuitUnforcedConstCount_blockLiveSet_le c o _
+          (andreevBlockVar_joint_injective b m))
 
 /-- Explicit gate lower bound with separate slope and offset. -/
 theorem size_ge_of_card_eval_eq_andreev_ge {b m : ℕ} (hm : 0 < m)
@@ -620,17 +578,15 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_wireCount {b m : ℕ} (hm : 0 < 
         (α * Real.sqrt (4 * (c.wireCount : ℝ) * (1 / (m : ℝ)) * Real.sqrt (1 / (m : ℝ))) + β) /
           (2 : ℝ) ^ b + andreevWeightTail b (c.wireCount + 1) α β) := by
   classical
-  refine card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity)
-    (fun w => c.eval interpretation w o)
-    (fun σ => circuitLiveWeights c o (andreevLiveVar b m σ))
-    (M := c.wireCount + 1)
-    (fun σ => (min_le_left _ _).trans (Nat.add_le_add_right
-      (card_circuitLiveWeights_le_wireCount c o _) 1))
-    (fun σ w => circuitUnforcedAtMostOneCount c o (blockLiveSet (andreevBlockVar b m) σ) w)
-    (fun σ w => by rw [← univ_image_andreevLiveVar_eq_blockLiveSet]; exact
-      isDepthTwoOverWeights_eval_embedUpdate c hd o (andreevLiveVar_injective b m σ) w) ?_
-  simpa only [Fintype.card_fin] using sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o
-    (andreevBlockVar b m) (andreevBlockVar_joint_injective b m)
+  exact card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity) _ _
+    (fun _ => (min_le_left _ _).trans
+      (Nat.add_le_add_right (card_circuitLiveWeights_le_wireCount c o _) 1)) _
+    (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o
+      (andreevLiveVar_injective b m σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
+        sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _
+          (andreevBlockVar_joint_injective b m))
 
 /-- Explicit wire lower bound with separate slope and offset. -/
 theorem wireCount_ge_of_card_eval_eq_andreev_ge {b m : ℕ} (hm : 0 < m)
@@ -670,7 +626,8 @@ private theorem card_eval_eq_andreev_of_computes {b m : ℕ}
       (#{w : BitString (2 ^ b + b * m) | c.eval interpretation w 0 = andreev b m w} : ℝ) := by
   have hall : (univ.filter fun w => c.eval interpretation w 0 = andreev b m w) = univ :=
     filter_true_of_mem fun w _ => congrFun (hcomp w) 0
-  rw [hall, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; push_cast; linarith
+  rw [hall, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+  cast_linarith
 
 /-- Exact computation specializes the improved average-case bound at `ε = 1 / 2`. -/
 theorem size_ge_of_computes_andreev {b m : ℕ} (hm : 0 < m)
@@ -701,11 +658,8 @@ private theorem resource_bound_of_log_bound (b r : ℕ) {A ε D : ℝ} (_ : 0 �
     A * (2 : ℝ) ^ b * ε ^ 2 ≤ 144 * ((b : ℝ) + 2) * r * D := by
   by_cases hr : r < 2 ^ (3 * b)
   · have hlog : Real.log ((r : ℝ) + 1) ≤ 3 * (b : ℝ) := by
-      have hr' : (r : ℝ) + 1 ≤ (2 : ℝ) ^ (3 * b) := by
-        exact_mod_cast (show r + 1 ≤ 2 ^ (3 * b) by omega)
-      simpa only [Real.log_exp, Nat.cast_mul, Nat.cast_ofNat] using
-        Real.log_le_log (by positivity : (0 : ℝ) < (r : ℝ) + 1)
-          (hr'.trans (Real.two_pow_le_exp (3 * b)))
+      have hr' : (r : ℝ) + 1 ≤ (2 : ℝ) ^ (3 * b) := by cast_linarith
+      real_log [hr', Real.two_pow_le_exp (3 * b)]
     exact hsmall.trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
       (by linarith only [hlog] : 36 * ((b : ℝ) + 2 + Real.log (r + 1)) ≤ 144 * ((b : ℝ) + 2))
       (Nat.cast_nonneg r)) hD)
@@ -718,8 +672,7 @@ private theorem resource_bound_of_log_bound (b r : ℕ) {A ε D : ℝ} (_ : 0 �
       _ = (2 : ℝ) ^ (3 * b) * D := by rw [Nat.mul_comm 3 b, pow_mul]; ring
       _ ≤ (r : ℝ) * D := mul_le_mul_of_nonneg_right hr' hD
       _ ≤ 144 * ((b : ℝ) + 2) * r * D := mul_le_mul_of_nonneg_right
-          (le_mul_of_one_le_left (Nat.cast_nonneg r)
-            (by linarith only [(Nat.cast_nonneg b : (0 : ℝ) ≤ b)])) hD
+          (le_mul_of_one_le_left (Nat.cast_nonneg r) (by cast_linarith only)) hD
 
 /-- Explicit gate bound with a linear counting loss in `b`, valid when `m ≤ 2 ^ b`.
 At `b * m = 2 ^ b` this gives `Ω(ε² n^(3/2) / log² n)`. -/

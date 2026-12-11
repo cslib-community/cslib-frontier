@@ -183,11 +183,14 @@ theorem indexed_step_keys {n K : ℕ} (s : IndexedMinPQ.State n) (o : IndexedMin
       · simp [IndexedMinPQ.step, hf] at hk
       · exact hb v k (by simpa only [IndexedMinPQ.step, hf, Function.update_of_ne h] using hk)
 
+/-- The indexed priority-queue state component of a composite Dijkstra state. -/
+abbrev queueState {n K V : ℕ} (s : (spec n K V).State) : IndexedMinPQ.State n := s.1
+
 /-- A Dijkstra-interface step preserves the bound on every queued key. -/
 theorem composite_step_keys {n K V : ℕ} (s : (spec n K V).State)
     (o : (spec n K V).Op) (hv : (spec n K V).valid s o)
-    (hb : ∀ v k, s.1 v = some k → k ≤ K) :
-    ∀ v k, ((spec n K V).stepFn s o).1.1 v = some k → k ≤ K := by
+    (hb : ∀ v k, queueState s v = some k → k ≤ K) :
+    ∀ v k, queueState ((spec n K V).stepFn s o).1 v = some k → k ≤ K := by
   cases o with
   | inl o => exact indexed_step_keys s.1 o hv hb
   | inr _ => exact hb
@@ -195,8 +198,8 @@ theorem composite_step_keys {n K V : ℕ} (s : (spec n K V).State)
 /-- An admissible Dijkstra history preserves the bound on every queued key. -/
 theorem history_keys {n K V : ℕ} (s : (spec n K V).State)
     (os : List (spec n K V).Op) (hv : (spec n K V).ValidHistory s os)
-    (hb : ∀ v k, s.1 v = some k → k ≤ K) :
-    ∀ v k, ((spec n K V).run s os).1.1 v = some k → k ≤ K := by
+    (hb : ∀ v k, queueState s v = some k → k ≤ K) :
+    ∀ v k, queueState ((spec n K V).run s os).1 v = some k → k ≤ K := by
   induction os generalizing s with
   | nil => exact hb
   | cons o os ih => exact ih _ hv.2 (composite_step_keys s o hv.1 hb)
@@ -205,8 +208,8 @@ theorem history_keys {n K V : ℕ} (s : (spec n K V).State)
 theorem client_keys {n K V : ℕ} {α : Type} (s : (spec n K V).State)
     (p : (spec n K V).Client α)
     (hv : (spec n K V).ValidHistory s ((spec n K V).clientHistory s p))
-    (hb : ∀ v k, s.1 v = some k → k ≤ K) :
-    ∀ v k, ((spec n K V).clientState s p).1 v = some k → k ≤ K := by
+    (hb : ∀ v k, queueState s v = some k → k ≤ K) :
+    ∀ v k, queueState ((spec n K V).clientState s p) v = some k → k ≤ K := by
   exact (spec n K V).run_runClient p s ▸ history_keys s _ hv hb
 
 /-- A refinement and the original remaining scan justify every reached native step domain.

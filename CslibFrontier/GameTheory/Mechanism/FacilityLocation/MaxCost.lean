@@ -11,7 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Dictatorship
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Median
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Probability.PMF.ToMeasure
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -128,7 +128,7 @@ variable {ι G : Type*} [PseudoMetricSpace G] [Fintype ι]
 /-- The **maximum cost** `sup_i dist (x i) y` of placing a facility at `y` for agent profile `x`
 ([ProcacciaTennenholtz2013] §3, p. 18:7; equals `0` when `ι` is empty). -/
 @[expose] noncomputable def maxCost (x : ι → G) (y : G) : ℝ :=
-  ((Finset.univ.sup fun i => nndist (x i) y : ℝ≥0) : ℝ)
+  ((Finset.univ.sup fun i => nnDist (x i) y : ℝ≥0) : ℝ)
 
 /-- The extended nonnegative **maximum cost** `sup_i edist (x i) y` of placing a facility at `y`. -/
 @[expose] noncomputable def maxECost (x : ι → G) (y : G) : ℝ≥0∞ :=
@@ -152,8 +152,8 @@ theorem maxCost_nonneg (x : ι → G) (y : G) : 0 ≤ maxCost x y :=
 
 /-- Every agent's distance `dist (x i) y` is at most `maxCost x y`. -/
 theorem dist_le_maxCost (x : ι → G) (y : G) (i : ι) : dist (x i) y ≤ maxCost x y :=
-  dist_nndist (x i) y ▸
-    NNReal.coe_le_coe.mpr (Finset.le_sup (f := fun j => nndist (x j) y) (Finset.mem_univ i))
+  dist_nnDist (x i) y ▸
+    NNReal.coe_le_coe.mpr (Finset.le_sup (f := fun j => nnDist (x j) y) (Finset.mem_univ i))
 
 /-- Every agent's extended distance `edist (x i) y` is at most `maxECost x y`. -/
 theorem edist_le_maxECost (x : ι → G) (y : G) (i : ι) : edist (x i) y ≤ maxECost x y :=
@@ -165,7 +165,7 @@ theorem maxCost_le_iff_of_nonneg {x : ι → G} {y : G} {c : ℝ} (hc : 0 ≤ c)
   refine ⟨fun h i => (dist_le_maxCost x y i).trans h, fun h => ?_⟩
   lift c to ℝ≥0 using hc
   exact NNReal.coe_le_coe.mpr <| Finset.sup_le fun i _ =>
-    NNReal.coe_le_coe.mp (dist_nndist (x i) y ▸ h i)
+    NNReal.coe_le_coe.mp (dist_nnDist (x i) y ▸ h i)
 
 /-- When `ι` is nonempty, `maxCost x y ≤ c` holds iff every agent is within distance `c` of `y`. -/
 theorem maxCost_le_iff [Nonempty ι] {x : ι → G} {y : G} {c : ℝ} :
@@ -178,8 +178,8 @@ theorem maxCost_le_iff [Nonempty ι] {x : ι → G} {y : G} {c : ℝ} :
 theorem exists_dist_eq_maxCost [Nonempty ι] (x : ι → G) (y : G) :
     ∃ i : ι, dist (x i) y = maxCost x y := by
   obtain ⟨i, _, hi⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty
-    (fun j => nndist (x j) y)
-  exact ⟨i, by rw [maxCost, hi, dist_nndist]⟩
+    (fun j => nnDist (x j) y)
+  exact ⟨i, by rw [maxCost, hi, dist_nnDist]⟩
 
 /-- Triangle-inequality Lipschitz bound for `maxCost x`: shifting `y` to `z` changes `maxCost x`
 by at most `dist y z`. -/
@@ -256,8 +256,7 @@ theorem optMaxECost_eq_ofReal_optMaxCost [Nonempty G] (x : ι → G) :
     optMaxECost x = ENNReal.ofReal (optMaxCost x) := by
   refine le_antisymm ?_ (le_iInf fun y => maxECost_eq_ofReal_maxCost x y ▸
     ENNReal.ofReal_le_ofReal (optMaxCost_le_maxCost x y))
-  rw [← ENNReal.toReal_le_toReal (optMaxECost_lt_top x).ne ENNReal.ofReal_ne_top,
-    ENNReal.toReal_ofReal (optMaxCost_nonneg x)]
+  refine (ENNReal.le_ofReal_iff_toReal_le (optMaxECost_lt_top x).ne (optMaxCost_nonneg x)).mpr ?_
   exact le_ciInf fun y => ENNReal.toReal_le_of_le_ofReal (maxCost_nonneg x y)
     (maxECost_eq_ofReal_maxCost x y ▸ optMaxECost_le_maxECost x y)
 
@@ -368,17 +367,14 @@ theorem expectedMaxCost_ofPMF_map_fintype {α : Type*} [Fintype α] (q : PMF α)
     (x : ι → G) :
     expectedMaxCost ((q.map g).toMeasure.toProbabilityMeasure) x =
       ∑ a : α, (q a).toReal * maxCost x (g a) := by
-  have hfin : HasFiniteCost ((q.map g).toMeasure.toProbabilityMeasure) :=
-    hasFiniteCost_ofPMF_map_finite q g
-  have h1 := congrArg ENNReal.toReal
-    (expectedMaxECost_eq_ofReal_expectedMaxCost (hfin.integrable_maxCost x))
-  rw [ENNReal.toReal_ofReal (expectedMaxCost_nonneg _ x), expectedMaxECost_ofPMF_map_fintype,
-    ENNReal.toReal_sum fun a _ =>
-      (ENNReal.mul_lt_top (q.apply_lt_top a)
-        (by rw [maxECost_eq_ofReal_maxCost]; exact ENNReal.ofReal_lt_top)).ne] at h1
-  rw [← h1]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [ENNReal.toReal_mul, maxECost_eq_ofReal_maxCost, ENNReal.toReal_ofReal (maxCost_nonneg x _)]
+  have h1 := expectedMaxECost_eq_ofReal_expectedMaxCost
+    ((hasFiniteCost_ofPMF_map_finite q g).integrable_maxCost x)
+  rw [expectedMaxECost_ofPMF_map_fintype] at h1
+  simp_rw [maxECost_eq_ofReal_maxCost] at h1
+  have := expectedMaxCost_nonneg ((q.map g).toMeasure.toProbabilityMeasure) x
+  have := maxCost_nonneg x
+  ennreal_to_real at h1
+  exact h1.symm
 
 omit [OpensMeasurableSpace G] in
 /-- **Lemma 3.6** of [ProcacciaTennenholtz2013] (§3.2, p. 18:10), generalized to arbitrary

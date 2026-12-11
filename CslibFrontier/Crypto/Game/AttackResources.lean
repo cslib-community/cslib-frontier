@@ -491,7 +491,11 @@ theorem indistinguishable_attackResources {Adversary : Type*}
     (hneg : ∀ r : ℕ → AttackResources, AttackResources.IsPolynomial r →
       Negligible (fun n => ε n (r n))) :
     Indistinguishable game1 game2 Admissible :=
-  h.indistinguishable AttackResources.IsPolynomial hsched hneg
+  h.indistinguishable AttackResources.IsPolynomial
+    (fun adv hadv =>
+      let ⟨r, hr, hw⟩ := hsched adv hadv
+      ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+    hneg
 
 end IndistinguishableWithin
 

@@ -38,6 +38,7 @@ true tag still requires the visible word-fit condition for `1`.
   scalar coordinate computations, retaining or erasing the witness data.
 * `Realizes.addWords`, `Realizes.increment`, `Realizes.decrement`: charged scalar word arithmetic.
 * `Realizes.returnNone`, `Realizes.returnSome`: charged optional-word results.
+* `RealizesBounded.pure₀_sup`: frontier-bounded `pure₀` rule with supremum word envelope.
 
 This is a realization rule over the existing memory client and structured native code, not an
 additional program syntax or execution judgment.
@@ -392,6 +393,18 @@ theorem pure₀ {B : Basis} {δ α : Type} {k l : ℕ}
     (fun w d _ hwords _ h => ⟨h.1, fun _ => hneed w _ hwords h.1 h.2⟩)
     (fun _ _ => le_rfl)).mono_mul ((∑ i, time i) + l)
     (fun _ _ => Nat.le_mul_of_pos_right _ (by omega))
+
+/-- Frontier-bounded `pure₀` rule with the live-word supremum envelope and trivial side
+condition. -/
+theorem pure₀_sup [NeZero k] (input : δ ↪ (Fin k → ℕ)) (output : α ↪ (Fin l → ℕ)) (f : δ → α)
+    (g : Fin l → (Fin k → ℕ) → ℕ) (hresult : ∀ d i, output (f d) i = g i (input d))
+    (hcoord : ∀ i, GlueComputable B (g i) (fun _ => True)
+      (fun v => Finset.univ.sup' Finset.univ_nonempty v)) :
+    RealizesBounded B (fun d => pure (f d)) input output
+      (fun _ _ _ => True) (fun _ _ => 0) :=
+  (pure₀ input output f g (fun _ _ => True) hresult hcoord
+    (fun _ _ hw _ _ => (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun j _ =>
+      hw j)).consequence (fun _ _ _ _ _ _ => ⟨trivial, trivial⟩) (fun _ _ => le_rfl)
 
 end RealizesBounded
 end Cslib.WordRAM.Realization

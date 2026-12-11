@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound
 public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+public import CslibFrontier.Probability.Entropy
 public import CslibFrontierTests.DictLowerBoundDist
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

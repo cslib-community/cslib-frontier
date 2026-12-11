@@ -15,9 +15,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 This module defines a two-party ideal signature functionality `fsig` for the execution model of
 `CslibFrontier/Crypto/Protocols/UC/Execution.lean`, after the signature functionality of Canetti
 (*Universally Composable Signature, Certification, and Authentication*, 2004, Cryptology ePrint
-Archive, Report 2003/239, Section 3). Party `0 : Fin 2` is the signer and party `1 : Fin 2` is the
-verifier. The functionality does not depend on a signature scheme: public keys, signatures and
-the verdicts of fresh verifications are supplied by the simulator through the backdoor.
+Archive, Report 2003/239, August 15 revision, Section 2.2). Party `0 : Fin 2` is the signer and
+party `1 : Fin 2` is the verifier. The functionality does not depend on a signature scheme: public
+keys, signatures and the verdicts of fresh verifications are supplied by the simulator through the
+backdoor.
 
 ## Functionality box (textbook style)
 
@@ -80,11 +81,11 @@ are pulled in this library's execution model, so every operation is a three-step
   (2) unforgeability, (3) consistency with `verifyTable`, and (4) simulator choice `ok`, in that
   exact order.
 * *Pull-model consistency guards.* Two guards, departing from Canetti (2004, ePrint 2003/239,
-  Section 3), keep those four rules consistent across arbitrary pull interleavings: a signature is
-  not delivered if `(pk, msg, sig)` was rejected before (`SigState.acceptsSig`), and with an
-  honest signer a key `pk` is not registered if a verification under `pk` was accepted before
-  (`SigState.acceptsKey`). Together they preserve `SigState.Inv` and verdict immutability
-  (`SigState.Inv.settled_onBackdoor`).
+  August 15 revision, Section 2.2), keep those four rules consistent across arbitrary pull
+  interleavings: a signature is not delivered if `(pk, msg, sig)` was rejected before
+  (`SigState.acceptsSig`), and with an honest signer a key `pk` is not registered if a verification
+  under `pk` was accepted before (`SigState.acceptsKey`). Together they preserve `SigState.Inv` and
+  verdict immutability (`SigState.Inv.settled_onBackdoor`).
 * *Static corruption and liveness.* `fsig` captures only `signerCorrupt := decide (0 ∈ C)` at
   `init`; whether a real protocol leaks its secret key when `0 ∈ C` is a property of that
   protocol. Delivery is adversary-scheduled (no built-in liveness).
@@ -123,7 +124,8 @@ together with the realizing theorem's `Profile` and corruption behavior.
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3: the signature functionality.
+  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Section 2.2: the signature
+  functionality (Section 2.3 treats CMA equivalence).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and emulation.
 -/
 
@@ -324,8 +326,9 @@ def fsigOnBackdoor (q : SigBackQ) (s : SigState) : SigBackR × SigState :=
       | none => s)
 
 /-- The ideal signature functionality for signer `0 : Fin 2` and verifier `1 : Fin 2`, after
-Canetti (2004, Cryptology ePrint Archive, Report 2003/239, Section 3). It is deterministic and
-independent of any signature scheme; the corruption set only fixes the signer's status. -/
+Canetti (2004, Cryptology ePrint Archive, Report 2003/239, August 15 revision, Section 2.2). It is
+deterministic and independent of any signature scheme; the corruption set only fixes the signer's
+status. -/
 def fsig : IdealFunctionality 2 SigInput SigOutput SigBackQ SigBackR where
   State := SigState
   init _ C := pure { signerCorrupt := decide ((0 : Fin 2) ∈ C) }
@@ -548,7 +551,9 @@ private theorem lookupVerify_cons_eq_some {t : List (Bool × List Bool × List B
     exact Or.inl ⟨hc.1, hc.2.1, hc.2.2, Option.some.inj h⟩
   · exact Or.inr h
 
-private theorem SigState.vk_none_of_acceptsKey {s : SigState} {pk : List Bool}
+/-- Library infrastructure (no cited result): a signature state accepting a key generation
+delivery has no verification key yet. -/
+theorem SigState.vk_none_of_acceptsKey {s : SigState} {pk : List Bool}
     (h : s.acceptsKey pk = true) : s.vk = none :=
   Option.isNone_iff_eq_none.1 (Bool.and_eq_true_iff.1 h).1
 
@@ -611,6 +616,25 @@ theorem fsigOnBackdoor_signerCorrupt (q : SigBackQ) (s : SigState) :
     rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h⟩ | ⟨pk, msg, sig, -, h⟩ <;>
       exact (congrArg SigState.signerCorrupt h).trans rfl
   | _ => rfl
+
+/-- Library infrastructure (no cited result): a backdoor query to `fsig` leaves `vk` unchanged
+unless it registers a key, clearing `keyGenPending` from a state with `vk = none`. -/
+theorem fsigOnBackdoor_vk_eq_or (q : SigBackQ) (s : SigState) :
+    (fsigOnBackdoor q s).2.vk = s.vk ∨
+      (s.keyGenPending = true ∧ s.vk = none ∧ (fsigOnBackdoor q s).2.keyGenPending = false) := by
+  cases q with
+  | deliverKeyGen pk =>
+    rcases fsigOnBackdoor_deliverKeyGen pk s with h | ⟨hkg, ha, h⟩
+    · exact Or.inl (congrArg SigState.vk h)
+    · exact Or.inr ⟨hkg, SigState.vk_none_of_acceptsKey ha,
+        congrArg (fun x : SigState => x.keyGenPending) h⟩
+  | deliverSign sig =>
+    rcases fsigOnBackdoor_deliverSign sig s with h | ⟨_, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | deliverVerify ok =>
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | _ => exact Or.inl rfl
 
 /-- Library infrastructure (no cited result): backdoor queries preserve the invariant. The guard
 `SigState.acceptsKey` keeps recorded acceptances away from a newly registered key,

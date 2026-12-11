@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
 
 /-!
 # Randomized logarithmic space
@@ -89,16 +88,6 @@ noncomputable def acceptCoins (input : List Bool) (t : ℕ) : ℕ :=
 /-- At most all coin strings are accepted. -/
 theorem acceptCoins_le (input : List Bool) (t : ℕ) : machine.acceptCoins input t ≤ 2 ^ t :=
   (Finset.card_filter_le _ _).trans (by simp)
-
-/-- Under a time bound `t`, every replay of `t` or more coins ends halted. -/
-theorem halted_stepCoins {input : List Bool} {t : ℕ} (ht : machine.toNTM.RunsInTime input t)
-    {coins : List Bool} (hlen : t ≤ coins.length) :
-    (machine.stepCoins coins (machine.toNTM.initCfg input)).Halted := by
-  obtain ⟨p, hhead, hplen, hlast⟩ := (machine.exists_runPath_toNTM_iff
-    (c := machine.toNTM.initCfg input)).mpr ⟨coins, rfl, rfl⟩
-  have := ht ⟨p, hhead⟩ (by simpa [MultiTapeNTM.ComputationPath.time,
-    MultiTapeNTM.RunPath.time, hplen] using hlen)
-  simpa [hlast] using this
 
 /-- **One more coin doubles the count** once every branch halts within `t` steps: the last coin
 of a string of length `t + 1` is read by a halted configuration and ignored. -/
@@ -345,6 +334,22 @@ theorem exists_polyClock_of_mem_BPL (h : A ∈ BPL enc) :
   exact ⟨fun ha => (M.two_pow_mul_le_iff ht hT 2 3).mp (hmem ha),
     fun ha => (M.mul_le_two_pow_iff ht hT 1 3).mp (by simpa using hnot ha) |>.trans_eq (by simp)⟩
 
+/-- A deterministic machine embedded into `MultiTapePTM` accepts on all `2 ^ u` coin strings when
+it halts with `encBool true` in `u` steps, and on `0` coin strings when it halts with
+`encBool false`. -/
+theorem acceptCoins_ofDeterministic_of_halted {k : ℕ} {State : Type}
+    (tm : MultiTapeTM k Bool State) {w : List Bool} {u : ℕ} {b : Bool}
+    (hhalt : (tm.runFrom (tm.initCfg w) u).Halted)
+    (hout : (tm.runFrom (tm.initCfg w) u).output = MultiTapeTM.encBool b) :
+    MultiTapePTM.acceptCoins (MultiTapePTM.ofDeterministic tm) w u =
+      if b = true then 2 ^ u else 0 := by
+  rw [MultiTapePTM.acceptCoins_ofDeterministic, hout]
+  have hcond : ((tm.runFrom (tm.initCfg w) u).Halted ∧
+      MultiTapeTM.encBool b = [true]) ↔ b = true := by
+    simp only [MultiTapeTM.encBool_apply, List.cons.injEq, and_true]
+    exact and_iff_right hhalt
+  simp only [hcond]
+
 /-- A logspace decider, run as a fair-coin machine that ignores its coins, accepts members on all
 coin strings and non-members on none. -/
 private theorem exists_ofDeterministic_of_mem_L (h : A ∈ L enc) :
@@ -356,14 +361,7 @@ private theorem exists_ofDeterministic_of_mem_L (h : A ∈ L enc) :
   refine ⟨k, State, hfin, MultiTapePTM.ofDeterministic tm, c, fun a => ?_⟩
   obtain ⟨⟨u, hhalt, hout⟩, -, hspace⟩ := htm a
   rw [MultiTapePTM.toNTM_ofDeterministic]
-  have hacc : MultiTapePTM.acceptCoins (MultiTapePTM.ofDeterministic tm) (enc a) u =
-      if f a = true then 2 ^ u else 0 := by
-    rw [MultiTapePTM.acceptCoins_ofDeterministic, hout]
-    have hcond : ((tm.runFrom (tm.initCfg (enc a)) u).Halted ∧
-        MultiTapeTM.encBool (f a) = [true]) ↔ f a = true := by
-      simp only [MultiTapeTM.encBool_apply, List.cons.injEq, and_true]
-      exact and_iff_right hhalt
-    simp only [hcond]
+  have hacc := acceptCoins_ofDeterministic_of_halted tm hhalt hout
   refine ⟨hspace, u, MultiTapeTM.runsInTime_of_halted hhalt,
     fun ha => by simp [hacc, (hA a).mp ha],
     fun ha => by simp [hacc, mt (hA a).mpr ha]⟩

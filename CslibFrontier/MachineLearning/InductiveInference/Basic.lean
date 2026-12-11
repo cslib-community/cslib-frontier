@@ -264,14 +264,18 @@ theorem Identifiable.mono {𝓛 𝓜 : Set (Set α)} (h : 𝓛 ⊆ 𝓜) (hm : I
 @[expose] def IsLockingSequence (φ : Learner α) (L : Set α) (σ : List (Option α)) : Prop :=
   content σ ⊆ L ∧ ∀ τ, content τ ⊆ L → φ (σ ++ τ) = L
 
-/-- An ineffective text-learning locking-sequence step (not presented as a verified formalization
-of [BlumBlum1975]; primary source not checked, tracked in #8451): a learner that identifies a
-countable language `L` from text has a locking sequence on `L`, used to derive `exists_isTelltale`
-(after [BlumBlum1975]). Otherwise every finite sequence inside `L` extends inside `L` to one on
-which the learner leaves `L`, and some text for `L` does so infinitely often.
+/-- An ineffective text-learning locking-sequence step, after the locking-sequence lemma of
+[BlumBlum1975] (§4 "Order", the unnumbered Lemma on p. 135 and the Remark on p. 136 before
+Theorem 2): a learner that identifies a countable language `L` from text has a locking sequence on
+`L`, used to derive `exists_isTelltale`. Otherwise every finite sequence inside `L` extends inside
+`L` to one on which the learner leaves `L`, and some text for `L` does so infinitely often.
 
-Stated in this module's ineffective model for languages: learners conjecture languages rather than
-names, texts may contain pauses, and strings form an arbitrary type with `L` countable. -/
+The source's lemma concerns machines identifying partial recursive functions: it finds a finite
+prefix on which the machine keeps the same index under every extension consistent with the
+function, and the Remark uses identification to show that this index computes an extension of the
+function. The proof here uses the same mind-change argument in this module's ineffective model for
+languages: learners conjecture languages rather than names, so the lock fixes the language itself;
+texts may contain pauses; and strings form an arbitrary type with `L` countable. -/
 theorem Identifies.exists_isLockingSequence {φ : Learner α} {L : Set α}
     (h : Identifies φ L) (hL : L.Countable) : ∃ σ, IsLockingSequence φ L σ := by
   by_contra hno

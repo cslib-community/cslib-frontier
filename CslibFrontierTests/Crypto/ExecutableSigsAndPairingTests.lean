@@ -1,0 +1,610 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Computational.BBSPlusSig
+import CslibFrontier.Crypto.Computational.BonehBoyenSig
+import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
+import CslibFrontier.Crypto.Primitives.ChameleonHash
+import CslibFrontier.Crypto.Protocols.BlindSchnorr
+import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
+import CslibFrontier.Init
+import CslibFrontierTests.Crypto.PrimeFieldGroups
+import Mathlib.Algebra.Algebra.Bilinear
+
+/-!
+# Executable signature, blind-signature, and chameleon-hash tests
+
+Consolidated executable `decide` checks and negative boundary witnesses for Boneh–Boyen,
+BBS+, Camenisch–Lysyanskaya, Blind Schnorr, Chaum Blind RSA, and discrete-log chameleon hash.
+-/
+
+set_option linter.privateModule false
+
+/-! ## BonehBoyenSig -/
+
+section BonehBoyenSigSection
+
+namespace CslibFrontierTests.Crypto.BonehBoyenSig
+
+open Cslib.Crypto.BonehBoyenSig
+
+/-- Executable weak Boneh–Boyen tests over `ZMod 7` (`x = 3`), including exhaustive verification
+over valid messages, tampered-message failure, and the forbidden message `m = -x`. -/
+theorem weakBB_exec_and_boundaries :
+    (∀ m : ZMod 7, 3 + m ≠ 0 →
+      weakVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7)) m
+        (weakSignVal (1 : ZMod 7) 3 m)) ∧
+    weakSign (1 : ZMod 7) (3 : ZMod 7) 4 = none ∧
+    (∀ σ : ZMod 7,
+      ¬ weakVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7)) 4 σ) ∧
+    ¬ weakVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7)) 2
+        (weakSignVal (q := 7) (1 : ZMod 7) 3 1) := by
+  decide +kernel
+
+/-- Executable full Boneh–Boyen tests over `ZMod 7` and `ZMod 11`: completeness across salts,
+forbidden-salt rejection, tampered salt/message rejection, colliding-signature `y` recovery, and
+zero-pairing degeneracy. -/
+theorem fullBB_exec_collision_and_boundaries :
+    (∀ m r : ZMod 7, 3 + m + 5 * r ≠ 0 →
+      fullVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) m
+        (fullSignVal (1 : ZMod 7) 3 5 m r)) ∧
+    fullSign (1 : ZMod 7) (3 : ZMod 7) 5 1 2 = none ∧
+    (∀ σ : ZMod 7,
+      ¬ fullVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) 1
+          ⟨σ, 2⟩) ∧
+    ¬ fullVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) 1
+        ⟨(fullSignVal (q := 7) (1 : ZMod 7) 3 5 1 0).sig, 3⟩ ∧
+    (let s₁ := fullSignVal (1 : ZMod 11) 2 4 1 3
+     let s₂ := fullSignVal (1 : ZMod 11) 2 4 5 2
+     s₁.sig = s₂.sig ∧ s₁.salt ≠ s₂.salt ∧
+       recoverY 1 s₁.salt 5 s₂.salt = (4 : ZMod 11)) ∧
+    fullVerify (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7)
+      1 1 (3 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) 1 (fullSignVal (1 : ZMod 7) 3 5 1 2) := by
+  decide +kernel
+
+private theorem retargetSig_zero_y_boundary :
+    fullVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7))
+        ((0 : ZMod 7) • (1 : ZMod 7)) 1 (fullSignVal (1 : ZMod 7) 3 0 1 0) ∧
+      ¬ fullVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7))
+        ((0 : ZMod 7) • (1 : ZMod 7)) 2
+        (retargetSig (0 : ZMod 7) 1 (fullSignVal (1 : ZMod 7) 3 0 1 0) 2) := by
+  decide +kernel
+
+end CslibFrontierTests.Crypto.BonehBoyenSig
+
+end BonehBoyenSigSection
+
+/-! ## BBSPlusSig -/
+
+section BBSPlusSigSection
+
+namespace CslibFrontierTests.Crypto.BBSPlusSig
+
+open Cslib.Crypto.BBSPlusSig
+
+/-- Computable multiplication pairing `ZMod q × ZMod q → ZMod q` for `decide` tests. -/
+def zmodMulPair (q : ℕ) : ZMod q →ₗ[ZMod q] ZMod q →ₗ[ZMod q] ZMod q :=
+  { toFun := fun a =>
+      { toFun := fun b => a * b
+        map_add' := fun b₁ b₂ => mul_add a b₁ b₂
+        map_smul' := fun c b => by
+          simp only [smul_eq_mul, RingHom.id_apply]
+          ring }
+    map_add' := fun a₁ a₂ => LinearMap.ext fun b => add_mul a₁ a₂ b
+    map_smul' := fun c a => LinearMap.ext fun b => by
+      simp only [smul_eq_mul, RingHom.id_apply, LinearMap.coe_mk, AddHom.coe_mk,
+        LinearMap.smul_apply]
+      ring }
+
+/-- Concrete `ZMod 7` (`r = 2`) BBS+ parameters. -/
+def params7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 :=
+  ⟨1, 3, ![2, 5], 2, zmodMulPair 7⟩
+
+/-- Concrete `ZMod 7` secret key `x = 3` and public key `pk7 = 3 • 2`. -/
+def pk7 : ZMod 7 := (3 : ZMod 7) • params7.g₂
+
+/-- Concrete `ZMod 7` two-message vector `![2, 5]`. -/
+def m7 : Fin 2 → ZMod 7 := ![2, 5]
+
+/-- Concrete `ZMod 7` honest signature on `m7` with `e = 2, s = 1`. -/
+def sig7 : Sig (ZMod 7) 7 := signVal params7 3 m7 2 1
+
+/-- Concrete `ZMod 11` (`r = 2`) BBS+ parameters. -/
+def params11₂ : Params (ZMod 11) (ZMod 11) (ZMod 11) 11 2 :=
+  ⟨2, 3, ![5, 7], 4, zmodMulPair 11⟩
+
+/-- Concrete `ZMod 11` (`r = 1`) BBS+ parameters. -/
+def params11₁ : Params (ZMod 11) (ZMod 11) (ZMod 11) 11 1 :=
+  ⟨2, 3, ![5], 4, zmodMulPair 11⟩
+
+/-- Concrete `ZMod 11` secret key `x = 5` public key. -/
+def pk11 : ZMod 11 := (5 : ZMod 11) • params11₂.g₂
+
+/-- Concrete `ZMod 11` two-message vector `![4, 9]`. -/
+def m11₂ : Fin 2 → ZMod 11 := ![4, 9]
+
+/-- Concrete `ZMod 11` single-message vector `![8]`. -/
+def m11₁ : Fin 1 → ZMod 11 := ![8]
+
+/-- Degenerate zero-pairing `ZMod 7` parameters for negative uniqueness/nonce tests. -/
+def zeroParams7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 :=
+  ⟨1, 3, ![2, 5], 2, 0⟩
+
+/-- Over `ZMod 7`, `sign params7 3 m7 2 1 = some sig7`, `sig7` verifies, `sig7.A` is the unique
+accepting `A`-element, and every `e : ZMod 7` with `3 + e ≠ 0` produces a valid signature. -/
+theorem zmod7_sign_verify_and_unique_decide :
+    sign params7 3 m7 2 1 = some sig7 ∧
+      Verify params7 pk7 m7 sig7 ∧
+      (∀ A : ZMod 7, Verify params7 pk7 m7 ⟨A, 2, 1⟩ → A = sig7.A) ∧
+      (∀ e : ZMod 7, (3 : ZMod 7) + e = 0 → sign params7 3 m7 e 1 = none) ∧
+      (∀ e : ZMod 7, (3 : ZMod 7) + e ≠ 0 →
+        sign params7 3 m7 e 1 = some (signVal params7 3 m7 e 1) ∧
+          Verify params7 pk7 m7 (signVal params7 3 m7 e 1)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- Blinded commitment fixture over `ZMod 11` (`r = 2`). -/
+def comm11₂ : ZMod 11 :=
+  (6 : ZMod 11) • params11₂.h₀ + ∑ i : Fin 2, m11₂ i • params11₂.h i
+
+/-- Unblinded signature fixture over `ZMod 11` (`r = 2`). -/
+def unblinded11₂ : Sig (ZMod 11) 11 :=
+  unblind 6 (blindSignVal params11₂ 5 comm11₂ 3 2)
+
+/-- Blinded commitment fixture over `ZMod 11` (`r = 1`). -/
+def comm11₁ : ZMod 11 :=
+  (4 : ZMod 11) • params11₁.h₀ + ∑ i : Fin 1, m11₁ i • params11₁.h i
+
+/-- Unblinded signature fixture over `ZMod 11` (`r = 1`). -/
+def unblinded11₁ : Sig (ZMod 11) 11 :=
+  unblind 4 (blindSignVal params11₁ 5 comm11₁ 3 1)
+
+/-- Over `ZMod 11` (`r = 2` and `r = 1`), blinded Pedersen issuance + unblinding recovers `signVal`
+and passes `Verify`, and the split randomized equation `pair_smul_split` holds concretely for
+blinding scalar `r₁ = 5`. -/
+theorem zmod11_blind_issue_and_split_decide :
+    unblinded11₂ = signVal params11₂ 5 m11₂ 3 (2 + 6) ∧
+      Verify params11₂ pk11 m11₂ unblinded11₂ ∧
+      params11₂.pair ((5 : ZMod 11) • unblinded11₂.A) pk11 =
+        params11₂.pair ((5 : ZMod 11) • msgCommit params11₂ unblinded11₂.s m11₂ -
+          ((5 : ZMod 11) * unblinded11₂.e) • unblinded11₂.A) params11₂.g₂ ∧
+      unblinded11₁ = signVal params11₁ 5 m11₁ 3 (1 + 4) ∧
+      Verify params11₁ pk11 m11₁ unblinded11₁ ∧
+      params11₁.pair ((5 : ZMod 11) • unblinded11₁.A) pk11 =
+        params11₁.pair ((5 : ZMod 11) • msgCommit params11₁ unblinded11₁.s m11₁ -
+          ((5 : ZMod 11) * unblinded11₁.e) • unblinded11₁.A) params11₁.g₂ := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- Negative boundaries: (1) `e = -x` (`4` mod `7`, `6` mod `11`) gives `sign = none` and fails
+`Verify` for every `A`; (2) tampering with a message coordinate, `s`, or `A` breaks `Verify`; and
+(3) the degenerate zero pairing `zeroParams7` breaks `A`-uniqueness and accepts `e = -x`. -/
+theorem negative_boundary_witnesses_decide :
+    sign params7 3 m7 4 1 = none ∧
+      (∀ A : ZMod 7, ¬ Verify params7 pk7 m7 ⟨A, 4, 1⟩) ∧
+      sign params11₂ 5 m11₂ 6 2 = none ∧
+      (∀ A : ZMod 11, ¬ Verify params11₂ pk11 m11₂ ⟨A, 6, 2⟩) ∧
+      ¬ Verify params7 pk7 ![2, 6] sig7 ∧
+      ¬ Verify params7 pk7 m7 ⟨sig7.A, sig7.e, sig7.s + 1⟩ ∧
+      ¬ Verify params7 pk7 m7 ⟨sig7.A + 1, sig7.e, sig7.s⟩ ∧
+      Verify zeroParams7 pk7 m7 ⟨0, 2, 1⟩ ∧
+      Verify zeroParams7 pk7 m7 ⟨1, 2, 1⟩ ∧
+      Verify zeroParams7 pk7 m7 ⟨0, 4, 1⟩ := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+end CslibFrontierTests.Crypto.BBSPlusSig
+
+end BBSPlusSigSection
+
+/-! ## CamenischLysyanskayaSig -/
+
+section CamenischLysyanskayaSigSection
+
+namespace CslibFrontierTests.Crypto.CamenischLysyanskayaSig
+
+open Cslib.Crypto.CamenischLysyanskayaSig Cslib.Probability
+
+local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-! ### 1. Positive Prime-Order Regime (`ZMod 7`) -/
+
+/-- Pairing parameters over `ZMod 7` with `g₁ = 1`, `g₂ = 3`, and multiplication as pairing. -/
+def cl7 : Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
+  g₁ := 1
+  g₂ := 3
+  pair := LinearMap.mul (ZMod 7) (ZMod 7)
+
+/-- Concrete secret key `(2, 5)` over `ZMod 7`. -/
+def sk7 : SecretKey 7 := ⟨2, 5⟩
+
+/-- Honest signature on `m = 3` with base `a = 4`. -/
+def sig4 : Sig (ZMod 7) := sign sk7 3 (4 : ZMod 7)
+
+/-- Distinct honest signature on `m = 3` with base `a = 2`. -/
+def sig2 : Sig (ZMod 7) := sign sk7 3 (2 : ZMod 7)
+
+/-- Concrete `sign` outputs (`DecidableEq` on `Sig`) and `Verify` completeness across all
+messages and nonzero bases. -/
+example :
+    sig4 = ⟨4, 6, 2⟩ ∧ sig2 = ⟨2, 3, 1⟩ ∧ sig4 ≠ sig2 ∧
+      ∀ m a : ZMod 7, a ≠ 0 → cl7.Verify (cl7.publicKey sk7) m (sign sk7 m a) := by
+  decide
+
+/-- Re-randomization matches scaling `a`, composes multiplicatively (`5 * 3 = 1` in `ZMod 7`),
+and preserves acceptance for all nonzero scalars. -/
+example :
+    rerand (3 : ZMod 7) sig4 = sign sk7 3 ((3 : ZMod 7) • 4) ∧
+      rerand (5 : ZMod 7) (rerand (3 : ZMod 7) sig4) = sig4 ∧
+      ∀ t : ZMod 7, t ≠ 0 → cl7.Verify (cl7.publicKey sk7) 3 (rerand t sig4) := by
+  decide
+
+/-- Exhaustive characterization of accepted signatures on `m = 3` and message binding. -/
+example :
+    (∀ a b c : ZMod 7,
+        cl7.Verify (cl7.publicKey sk7) 3 ⟨a, b, c⟩ ↔ a ≠ 0 ∧ b = 5 * a ∧ c = 4 * a) ∧
+      (∀ m' : ZMod 7, cl7.Verify (cl7.publicKey sk7) m' sig4 → m' = 3) := by
+  decide
+
+/-! ### 2. Negative and Degenerate Boundaries -/
+
+/-- The all-zero triple `(0, 0, 0)` satisfies both pairing equations for every message `m` yet
+fails `Verify`. -/
+example :
+    ∀ m : ZMod 7,
+      cl7.pair 0 (cl7.publicKey sk7).Y = cl7.pair 0 cl7.g₂ ∧
+        cl7.pair (0 + m • 0) (cl7.publicKey sk7).X = cl7.pair 0 cl7.g₂ ∧
+        ¬ cl7.Verify (cl7.publicKey sk7) m ⟨0, 0, 0⟩ := by
+  decide
+
+/-- `rerand 0`, tampered message `4`, tampered `b`/`c` components, wrong key `⟨3, 5⟩`, and
+non-binding `x = 0` / `y = 0` boundaries. -/
+example :
+    ¬ cl7.Verify (cl7.publicKey sk7) 3 (rerand (0 : ZMod 7) sig4) ∧
+      ¬ cl7.Verify (cl7.publicKey sk7) 4 sig4 ∧
+      ¬ cl7.Verify (cl7.publicKey sk7) 3 ⟨4, 5, 2⟩ ∧
+      ¬ cl7.Verify (cl7.publicKey sk7) 3 ⟨4, 6, 3⟩ ∧
+      ¬ cl7.Verify (cl7.publicKey ⟨3, 5⟩) 3 sig4 ∧
+      ¬ (∀ m' : ZMod 7,
+          cl7.Verify (cl7.publicKey ⟨0, 5⟩) m' (sign (⟨0, 5⟩ : SecretKey 7) 3 4) → m' = 3) ∧
+      ¬ (∀ m' : ZMod 7,
+          cl7.Verify (cl7.publicKey ⟨2, 0⟩) m' (sign (⟨2, 0⟩ : SecretKey 7) 3 4) → m' = 3) := by
+  decide
+
+/-- `cl7` with the zero pairing. -/
+private def zeroPairing7 : Params 7 (ZMod 7) (ZMod 7) (ZMod 7) :=
+  { cl7 with pair := 0 }
+
+/-- With the zero pairing, nondegeneracy at `g₂` fails and `(a, 0, 0)` is accepted for every
+message and every nonzero `a`. -/
+example :
+    (∀ m a : ZMod 7, a ≠ 0 →
+        zeroPairing7.Verify (zeroPairing7.publicKey sk7) m ⟨a, 0, 0⟩) ∧
+      ¬ (∀ u : ZMod 7, zeroPairing7.pair u zeroPairing7.g₂ = 0 → u = 0) := by
+  decide
+
+/-! ### 3. Unlinkability Witness on `ZMod 7` -/
+
+/-- `sig4 ≠ sig2` are two distinct accepted signatures on `m = 3` whose uniform `(ZMod 7)ˣ`
+re-randomization distributions are identical. -/
+theorem unlinkable_cl7 :
+    sig4 ≠ sig2 ∧
+      (PMF.uniformOfFintype (ZMod 7)ˣ).map (fun t : (ZMod 7)ˣ => rerand (t : ZMod 7) sig4) =
+        (PMF.uniformOfFintype (ZMod 7)ˣ).map (fun t : (ZMod 7)ˣ => rerand (t : ZMod 7) sig2) := by
+  refine ⟨by decide, ?_⟩
+  refine cl7.map_rerand_eq_map_rerand (by decide)
+    (fun u => ⟨u, by dsimp only [cl7]; rw [smul_eq_mul, mul_one]⟩) sk7 3 ?_ ?_
+  · exact cl7.verify_sign sk7 3 (by decide)
+  · exact cl7.verify_sign sk7 3 (by decide)
+
+end CslibFrontierTests.Crypto.CamenischLysyanskayaSig
+
+end CamenischLysyanskayaSigSection
+
+/-! ## BlindSchnorr -/
+
+section BlindSchnorrSection
+
+namespace CslibFrontierTests.Crypto.BlindSchnorr
+
+open Cslib.Crypto Cslib.Crypto.Protocols.BlindSchnorr Cslib.Probability
+open scoped ENNReal
+
+/-- Challenge function on `ZMod 7` separating messages `0` and `1` by `3`. -/
+def hash7 (R : ZMod 7) (m : Fin 2) : ZMod 7 :=
+  2 * R + 3 * (m.val : ZMod 7) + 1
+
+/-- Challenge function on `ZMod 11`. -/
+def hash11 (R : ZMod 11) (m : Fin 2) : ZMod 11 :=
+  3 * R + 5 * (m.val : ZMod 11) + 2
+
+/-- Challenge function `R ↦ -R` witnessing loss of challenge uniformity when `g = 0`. -/
+def negHash7 (R : ZMod 7) (_ : Fin 2) : ZMod 7 :=
+  -R
+
+/-- Target valid signature `⟨6, 5⟩` on message `1` under `g = 1, pk = 3` in `ZMod 7`. -/
+def targetSig7 : Sig (ZMod 7) 7 :=
+  ⟨6, 5⟩
+
+/-- Sample blinding factor `⟨2, 5⟩` in `ZMod 7`. -/
+def bf7A : BlindFactor 7 :=
+  ⟨2, 5⟩
+
+/-- Sample blinding factor `⟨4, 1⟩` in `ZMod 7`. -/
+def bf7B : BlindFactor 7 :=
+  ⟨4, 1⟩
+
+/-- Sample blinding factor `⟨3, 8⟩` in `ZMod 11`. -/
+def bf11 : BlindFactor 11 :=
+  ⟨3, 8⟩
+
+/-- Round-2 response map of a stateful selective-aborting malicious signer over `ZMod 7`
+(`x = 3, k₀ = 2, k₁ = 5`): aborts session 1 with a tampered response and flips `st := true`
+whenever `c'₀ = 0`, and answers both sessions honestly otherwise. -/
+def selectiveAbortResp7 (_ : Bool) (c'₀ c'₁ : ZMod 7) : RespPair Bool 7 :=
+  if c'₀ = 0 then
+    ⟨true, honestResp 2 3 c'₀, honestResp 5 3 c'₁ + 1⟩
+  else
+    ⟨false, honestResp 2 3 c'₀, honestResp 5 3 c'₁⟩
+
+/-- Stateful malicious two-message signer wrapping `selectiveAbortResp7`. -/
+noncomputable def selectiveAbortSigner7 : BlindSigner Bool Bool (ZMod 7) 7 where
+  commit := PMF.pure ⟨false, (2 : ZMod 7), (5 : ZMod 7)⟩
+  respond st c'₀ c'₁ := PMF.pure (selectiveAbortResp7 st c'₀ c'₁)
+
+/-- Honest Blind Schnorr completeness over `ZMod 7` (exhaustive across all blinding factors) and
+`ZMod 11`, together with tampered-response rejection. -/
+theorem honest_and_tampered_decide :
+    (∀ (bf : BlindFactor 7) (m : Fin 2),
+      verify (1 : ZMod 7) hash7 3 m
+        (unblindSig 1 3 2 (honestResp 2 3 (blindChallenge hash7 1 3 2 m bf)) bf)) ∧
+    verify (1 : ZMod 11) hash11 4 1
+      (unblindSig 1 4 7 (honestResp 7 4 (blindChallenge hash11 1 4 7 1 bf11)) bf11) ∧
+    ¬ verifyBlind (q := 7) (1 : ZMod 7) 3 2 4 1 ∧
+    ¬ verify (1 : ZMod 7) hash7 3 0
+      (unblindSig 1 3 2 (honestResp 2 3 (blindChallenge hash7 1 3 2 0 bf7A) + 1) bf7A) ∧
+    ¬ verify (1 : ZMod 11) hash11 4 1
+      (unblindSig 1 4 7 (honestResp 7 4 (blindChallenge hash11 1 4 7 1 bf11) + 1) bf11) := by
+  decide
+
+/-- Unique blinding-factor linking on `ZMod 7`: transcript `(R = 2, c' = 4, s' = 0)` and valid
+signature `targetSig7 = ⟨6, 5⟩` on message `1` are linked uniquely by `⟨5, 2⟩`. -/
+theorem unique_linkFactor_zmod7 :
+    verifyBlind (q := 7) (1 : ZMod 7) 3 2 4 0 ∧
+    verify (1 : ZMod 7) hash7 3 1 targetSig7 ∧
+    linkFactor hash7 1 4 0 targetSig7 = ⟨5, 2⟩ ∧
+    (∀ bf : BlindFactor 7,
+      (blindNonce (1 : ZMod 7) 3 2 bf = targetSig7.R ∧
+          blindChallenge hash7 1 3 2 1 bf = 4 ∧
+          unblindResp 0 bf = targetSig7.s) ↔
+        bf = ⟨5, 2⟩) := by
+  decide
+
+/-- Executable check that `selectiveAbortSigner7` aborts (`assembleOutput = none`) when `c'₀ = 0`
+and releases two valid signatures when `c'₀ ≠ 0`. -/
+theorem selectiveAbortSigner7_behavior_decide :
+    assembleOutput (1 : ZMod 7) 3 2 5 0 3
+      (selectiveAbortResp7 false 0 3).s'₀ (selectiveAbortResp7 false 0 3).s'₁
+      bf7A bf7B false = none ∧
+    (selectiveAbortResp7 false 0 3).st = true ∧
+    (selectiveAbortResp7 false 1 3).st = false ∧
+    assembleOutput (1 : ZMod 7) 3 2 5
+      (blindChallenge hash7 1 3 2 0 bf7A) (blindChallenge hash7 1 3 5 1 bf7B)
+      (selectiveAbortResp7 false
+        (blindChallenge hash7 1 3 2 0 bf7A) (blindChallenge hash7 1 3 5 1 bf7B)).s'₀
+      (selectiveAbortResp7 false
+        (blindChallenge hash7 1 3 2 0 bf7A) (blindChallenge hash7 1 3 5 1 bf7B)).s'₁
+      bf7A bf7B false ≠ none := by
+  decide
+
+/-- Negative boundary witnesses: fixing `beta = 0` exposes `c' = H(R', m)`, fixing `alpha = 0`
+exposes `s' = s` verbatim, and `g = 0` collapses `blindChallenge negHash7` to constant `0`. -/
+theorem negative_boundary_witnesses :
+    (∀ α : ZMod 7,
+      blindChallenge hash7 (1 : ZMod 7) 3 2 0 ⟨α, 0⟩ =
+        hash7 (blindNonce 1 3 2 ⟨α, 0⟩) 0 ∧
+      blindChallenge hash7 (1 : ZMod 7) 3 2 0 ⟨α, 0⟩ ≠
+        hash7 (blindNonce 1 3 2 ⟨α, 0⟩) 1) ∧
+    (∀ (β s'₀ s'₁ : ZMod 7),
+      unblindResp s'₀ ⟨0, β⟩ = s'₀ ∧
+      (s'₀ ≠ s'₁ → unblindResp s'₀ ⟨0, β⟩ ≠ unblindResp s'₁ ⟨0, β⟩)) ∧
+    (∀ bf : BlindFactor 7,
+      blindChallenge negHash7 (0 : ZMod 7) 1 0 0 bf = 0) := by
+  decide
+
+/-- Local primality witness for `7`. -/
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-- Exact `PMF` instantiations over `ZMod 7`: joint mass `49⁻¹`, marginal challenge mass `7⁻¹`,
+and zero distinguishing advantage against `selectiveAbortSigner7` for every distinguisher `D`. -/
+theorem pmf_uniformity_and_blindness_zmod7 (D : BlindnessView Bool (ZMod 7) 7 → PMF Bool) :
+    (PMF.uniformOfFintype (BlindFactor 7)).map (blindMap hash7 (1 : ZMod 7) 3 2 0) ⟨6, 4⟩ =
+      (49 : ℝ≥0∞)⁻¹ ∧
+    (PMF.uniformOfFintype (BlindFactor 7)).map (blindChallenge hash7 (1 : ZMod 7) 3 2 0) 4 =
+      (7 : ℝ≥0∞)⁻¹ ∧
+    Game.advantage
+      (blindnessGame (1 : ZMod 7) hash7 3 0 1 selectiveAbortSigner7 D false)
+      (blindnessGame (1 : ZMod 7) hash7 3 0 1 selectiveAbortSigner7 D true) = 0 := by
+  have hg : (1 : ZMod 7) ≠ 0 := by decide
+  have hcard : Fintype.card (ZMod 7) = 7 := ZMod.card 7
+  refine ⟨?_, ?_, ?_⟩
+  · rw [map_blindMap_uniform hg hcard hash7 3 2 0, PMF.uniformOfFintype_apply]
+    have hbo : Fintype.card (BlindOutput (ZMod 7) 7) = 49 := by decide
+    rw [hbo]
+    norm_num
+  · rw [map_blindChallenge_uniform hg hcard hash7 3 2 0, PMF.uniformOfFintype_apply, ZMod.card]
+    norm_num
+  · exact blindnessAdvantage_eq_zero (1 : ZMod 7) hg hcard hash7 3 0 1 selectiveAbortSigner7 D
+
+end CslibFrontierTests.Crypto.BlindSchnorr
+
+end BlindSchnorrSection
+
+/-! ## ChaumBlindRSA -/
+
+section ChaumBlindRSASection
+
+namespace CslibFrontierTests.Crypto.ChaumBlindRSA
+
+open Cslib.Crypto
+open Cslib.Crypto.Protocols.ChaumBlindRSA
+open Cslib.Probability
+
+/-- Exhaustive executable verification of `(ZMod 15)ˣ` (`e = 3, d = 3`): every `(m, r)` unblinds
+to `m ^ 3` and passes `verifyBool 3`. -/
+theorem zmod15_exhaustive_protocol_decide :
+    ∀ m r : (ZMod 15)ˣ,
+      unblind (blindSign 3 (blind 3 m r)) r = m ^ 3 ∧
+        verifyBool 3 m (unblind (blindSign 3 (blind 3 m r)) r) = true := by
+  decide
+
+/-- Concrete `ValidKey` theorem on `(ZMod 15)ˣ` derived from `validKey_zmodUnits_of_mul_primes`. -/
+theorem zmod15_validKey_3_3 : ValidKey (G := (ZMod (3 * 5))ˣ) 3 3 :=
+  validKey_zmodUnits_of_mul_primes (by decide) (by decide) (by decide) (by decide)
+
+/-- The message `2` in `(ZMod 77)ˣ`. -/
+def n₁ : (ZMod 77)ˣ := ⟨2, 39, by decide, by decide⟩
+/-- The message `3` in `(ZMod 77)ˣ`. -/
+def n₂ : (ZMod 77)ˣ := ⟨3, 26, by decide, by decide⟩
+/-- The blinding factor `5` in `(ZMod 77)ˣ`. -/
+def q₁ : (ZMod 77)ˣ := ⟨5, 31, by decide, by decide⟩
+/-- The blinding factor `6` in `(ZMod 77)ˣ`. -/
+def q₂ : (ZMod 77)ˣ := ⟨6, 13, by decide, by decide⟩
+
+/-- Concrete `(ZMod 77)ˣ` (`e = 7, d = 43`) protocol checks together with multiplicative
+chosen-message combinations via `decide`. -/
+theorem zmod77_protocol_and_mul_forgery_decide :
+    verifyBool 7 n₁ (unblind (blindSign 43 (blind 7 n₁ q₁)) q₁) = true ∧
+      verifyBool 7 n₂ (unblind (blindSign 43 (blind 7 n₂ q₂)) q₂) = true ∧
+      verifyBool 7 (n₁ * n₂) (unblind (blindSign 43 (blind 7 n₁ q₁)) q₁ *
+        unblind (blindSign 43 (blind 7 n₂ q₂)) q₂) = true ∧
+      unblind (blindSign 43 (blind 7 n₁ q₁ * blind 7 n₂ q₂)) (q₁ * q₂) =
+        unblind (blindSign 43 (blind 7 n₁ q₁)) q₁ * unblind (blindSign 43 (blind 7 n₂ q₂)) q₂ := by
+  decide
+
+/-- Non-coprime exponent `e = 2` on `(ZMod 15)ˣ` (`gcd(2, 8) = 2 ≠ 1`): blinding collapses `1`
+and `-1`, refutes bijectivity, assigns zero mass to `-1`, and fails uniform blindness. -/
+theorem badExponent_not_bijective_and_nonuniform :
+    blind (G := (ZMod 15)ˣ) 2 1 1 = blind (G := (ZMod 15)ˣ) 2 1 (-1) ∧
+      ¬ Function.Bijective (fun r : (ZMod 15)ˣ => blind (G := (ZMod 15)ˣ) 2 1 r) ∧
+      blindDist (G := (ZMod 15)ˣ) 2 1 ≠ PMF.uniformOfFintype (ZMod 15)ˣ := by
+  have hcoll : blind (G := (ZMod 15)ˣ) 2 1 1 = blind (G := (ZMod 15)ˣ) 2 1 (-1) := by decide
+  have hneq : (1 : (ZMod 15)ˣ) ≠ -1 := by decide
+  have hnbij : ¬ Function.Bijective (fun r : (ZMod 15)ˣ => blind (G := (ZMod 15)ˣ) 2 1 r) :=
+    fun h => hneq (h.injective hcoll)
+  have hzero : (blindDist (G := (ZMod 15)ˣ) 2 1) (-1) = 0 := by
+    rw [blindDist, PMF.map_apply, tsum_fintype, Finset.sum_eq_zero]
+    intro r _
+    have hr : (-1 : (ZMod 15)ˣ) ≠ blind 2 1 r := by
+      revert r
+      decide
+    simp [hr]
+  have hne : blindDist (G := (ZMod 15)ˣ) 2 1 ≠ PMF.uniformOfFintype (ZMod 15)ˣ := by
+    intro heq
+    have hpt := congrArg (fun μ : PMF (ZMod 15)ˣ => μ (-1)) heq
+    rw [hzero, PMF.uniformOfFintype_apply] at hpt
+    exact (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)) hpt.symm
+  exact ⟨hcoll, hnbij, hne⟩
+
+/-- The message `2` in `(ZMod 15)ˣ`. -/
+def u₂ : (ZMod 15)ˣ := ⟨2, 8, by decide, by decide⟩
+/-- The unit `4` in `(ZMod 15)ˣ`. -/
+def u₄ : (ZMod 15)ˣ := ⟨4, 4, by decide, by decide⟩
+/-- The unit `7` in `(ZMod 15)ˣ`. -/
+def u₇ : (ZMod 15)ˣ := ⟨7, 13, by decide, by decide⟩
+
+/-- Negative boundary checks: wrong unblinding factor fails verification, and non-invertible
+exponent pair `(2, 4)` fails `ValidKey` on `(ZMod 15)ˣ`. -/
+theorem negative_wrong_unblind_and_invalid_key :
+    verifyBool 3 u₂ (unblind (blindSign 3 (blind 3 u₂ u₄)) u₇) = false ∧
+      ¬ ValidKey (G := (ZMod 15)ˣ) 2 4 := by
+  refine ⟨by decide, fun h => ?_⟩
+  have h2 := h u₂
+  revert h2
+  decide
+
+/-- A selective-aborting, stateful malicious signer on `(ZMod 15)ˣ`: it signs `q₀` honestly,
+answers `q₁` with `1` (invalid whenever `q₁ ≠ 1`) when `q₀ = 1`, and records this in its state. -/
+noncomputable def maliciousSigner :
+    (ZMod 15)ˣ × (ZMod 15)ˣ → PMF (Bool × (ZMod 15)ˣ × (ZMod 15)ˣ) :=
+  fun (q₀, q₁) => if q₀ = 1 then PMF.pure (true, q₀ ^ 3, 1) else PMF.pure (false, q₀ ^ 3, q₁ ^ 3)
+
+/-- Concrete selective-abort guard witnesses (`some` honest branch and `none` abort branch) and
+exact `0` advantage in the 2-message blindness game against `maliciousSigner` on `(ZMod 15)ˣ`. -/
+theorem zmod15_blindness_and_selective_abort_advantage_zero
+    (distinguisher : BlindnessView Bool (ZMod 15)ˣ → PMF Bool) :
+    (∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support,
+        v.out = some (u₂ ^ 3, u₇ ^ 3)) ∧
+      (∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support, v.out = none) ∧
+      Game.advantage ((blindnessView 3 maliciousSigner u₂ u₇ false).bind distinguisher)
+        ((blindnessView 3 maliciousSigner u₂ u₇ true).bind distinguisher) = 0 := by
+  have hed : 3 * 3 ≡ 1 [MOD (15 : ℕ).totient] := by decide
+  have h2_ne : blind (G := (ZMod 15)ˣ) 3 u₂ 1 ≠ 1 := by decide
+  have h2_eq : blind (G := (ZMod 15)ˣ) 3 u₂ u₂ = 1 := by decide
+  have hsome : ∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support,
+      v.out = some (u₂ ^ 3, u₇ ^ 3) := by
+    refine ⟨_, (PMF.mem_support_bind_iff _ _ _).mpr ⟨1, PMF.mem_support_uniformOfFintype 1,
+      (PMF.mem_support_bind_iff _ _ _).mpr ⟨1, PMF.mem_support_uniformOfFintype 1,
+        (PMF.mem_support_map_iff _ _ _).mpr
+          ⟨(false, (blind 3 u₂ 1) ^ 3, (blind 3 u₇ 1) ^ 3), ?_, rfl⟩⟩⟩, ?_⟩
+    · simp [maliciousSigner, h2_ne]
+    · decide
+  have hnone : ∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support, v.out = none := by
+    refine ⟨_, (PMF.mem_support_bind_iff _ _ _).mpr ⟨u₂, PMF.mem_support_uniformOfFintype u₂,
+      (PMF.mem_support_bind_iff _ _ _).mpr ⟨1, PMF.mem_support_uniformOfFintype 1,
+        (PMF.mem_support_map_iff _ _ _).mpr
+          ⟨(true, (blind 3 u₂ u₂) ^ 3, 1), ?_, rfl⟩⟩⟩, ?_⟩
+    · simp [maliciousSigner, h2_eq]
+    · decide
+  exact ⟨hsome, hnone, blindnessAdvantage_eq_zero (validKey_zmodUnits hed) _ _ _ distinguisher⟩
+
+end CslibFrontierTests.Crypto.ChaumBlindRSA
+
+end ChaumBlindRSASection
+
+/-! ## ChameleonHash -/
+
+section ChameleonHashSection
+
+namespace CslibFrontierTests.Crypto.ChameleonHash
+
+open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
+open CslibFrontierTests.Crypto.PrimeFieldGroups
+
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+private def d11 : PrimeDesc := ⟨11, Fact.out⟩
+
+/-- The public key `3 • 1` over `primeFields` at `q = 11`. -/
+private def pk11 : ZMod 11 := (3 : ZMod 11) • (1 : ZMod 11)
+
+/-- Over `primeFields` (`q = 11`), trapdoor `sk = 3` is valid for `pk11`, `(0, 0)` is invalid,
+`dlChameleonForge 11 3 4 5 2 = 2`, and at `pk = 0` `(4, 5)` collides with `(4, 9)` while `4 ≠ 2`
+produce distinct digests. -/
+theorem dlChameleon_primeField_zmod11_witness :
+    (primeFields.dlChameleonHash d11).ValidKey pk11 3 ∧
+      ¬ (primeFields.dlChameleonHash d11).ValidKey 0 0 ∧
+      dlChameleonForge 11 3 4 5 2 = 2 ∧
+      (primeFields.dlChameleonHash d11).hash 0 4 5 =
+        (primeFields.dlChameleonHash d11).hash 0 4 9 ∧
+      (primeFields.dlChameleonHash d11).hash 0 4 5 ≠
+        (primeFields.dlChameleonHash d11).hash 0 2 9 := by
+  have hvalid : (primeFields.dlChameleonHash d11).ValidKey pk11 3 := ⟨by decide, rfl⟩
+  have hzero : ¬ (primeFields.dlChameleonHash d11).ValidKey 0 0 := by
+    simp [dlChameleonHash]
+  have hinv : (3 : ZMod 11)⁻¹ = 4 :=
+    inv_eq_of_mul_eq_one_right (show (3 : ZMod 11) * 4 = 1 by decide)
+  have hforge : dlChameleonForge 11 3 4 5 2 = 2 := by
+    rw [dlChameleonForge, hinv]
+    decide
+  refine ⟨hvalid, hzero, hforge, ?_, ?_⟩
+  · simp [dlChameleonHash, primeFields, pedersenCommit]
+  · simp only [dlChameleonHash, primeFields, pedersenCommit, smul_zero, add_zero]
+    decide
+
+end CslibFrontierTests.Crypto.ChameleonHash
+
+end ChameleonHashSection

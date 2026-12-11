@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Sparse
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
-public import CslibFrontier.Foundations.Data.Nat.Choose.Real
 public import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 
 /-!
 # Parameters of finite thin multiplication

@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Exact Kronecker product rank and flat Kronecker powers
@@ -36,13 +33,13 @@ eigenvectors (`Matrix.kroneckerPow_mulVec_prod`, `Matrix.kroneckerPow_mulVec_smu
 
 ## Main results
 
-* `Matrix.exists_submatrix_det_ne_zero`: existence of a nonsingular `A.rank × A.rank` minor.
 * `Matrix.mulVec_map_eq_smul`: eigenvector/eigenvalue transfer along a ring homomorphism.
 * `Matrix.kronecker_mulVec_smul`, `Matrix.mul_prod_ne_zero_iff`: tensor products of eigenvectors
   of `A` and `B` are eigenvectors of `A ⊗ₖ B` with eigenvalue `μ * ν`, and are nonzero if and only
   if both factors are nonzero ([AroraBarak07, Chapter 16, Exercise 14]).
 * `Matrix.rank_kronecker`: `(A ⊗ₖ B).rank = A.rank * B.rank` over any field.
 * `Matrix.kroneckerPow_succ_eq_submatrix`, `Matrix.kroneckerPow_mul`, `Matrix.kroneckerPow_pow`,
+  `Matrix.kroneckerPow_conjTranspose`, `Matrix.kroneckerPow_smul`,
   `Matrix.trace_kroneckerPow`, `Matrix.trace_kroneckerPow_pow`,
   `Matrix.kroneckerPow_mulVec_prod`, `Matrix.kroneckerPow_mulVec_smul`,
   `Matrix.prod_vec_ne_zero_iff`, `Matrix.rank_kroneckerPow`: structure, powers, traces, action,
@@ -61,37 +58,9 @@ namespace Matrix
 open Kronecker
 open scoped BigOperators
 
-/-! ### Nonsingular `rank × rank` minors and scalar-homomorphism eigenvector transfer -/
+/-! ### Scalar-homomorphism and Kronecker eigenvector transfer -/
 
-section Minors
-
-/-- Every finite matrix `A` over a field contains an injective `A.rank × A.rank` submatrix with
-nonzero determinant. -/
-theorem exists_submatrix_det_ne_zero {m n K : Type*} [Field K] [Finite m] [Finite n]
-    (A : Matrix m n K) :
-    ∃ (r : Fin A.rank → m) (c : Fin A.rank → n),
-      Function.Injective r ∧ Function.Injective c ∧ (A.submatrix r c).det ≠ 0 := by
-  classical
-  cases nonempty_fintype m
-  obtain ⟨κ, c, hc, hspan_c, hli_c⟩ := exists_linearIndependent' K A.col
-  have : Finite κ := Finite.of_injective c hc
-  let _ : Fintype κ := Fintype.ofFinite κ
-  have hcard_c : Fintype.card κ = A.rank := by
-    rw [← finrank_span_range_col, ← hspan_c, finrank_span_eq_card hli_c]
-  have hrank_sub : (A.submatrix id c).rank = Fintype.card κ := by
-    rw [← finrank_span_range_col, show (A.submatrix id c).col = A.col ∘ c from rfl,
-      finrank_span_eq_card hli_c]
-  obtain ⟨μ, r, hr, hspan_r, hli_r⟩ := exists_linearIndependent' K (A.submatrix id c).row
-  have : Finite μ := Finite.of_injective r hr
-  let _ : Fintype μ := Fintype.ofFinite μ
-  have hcard_r : Fintype.card μ = Fintype.card κ := by
-    rw [← hrank_sub, ← finrank_span_range_row, ← hspan_r, finrank_span_eq_card hli_r]
-  let ec : Fin A.rank ≃ κ := (Fintype.equivFinOfCardEq hcard_c).symm
-  let er : Fin A.rank ≃ μ := (Fintype.equivFinOfCardEq (hcard_r.trans hcard_c)).symm
-  refine ⟨r ∘ er, c ∘ ec, hr.comp er.injective, hc.comp ec.injective,
-    IsUnit.ne_zero ((Matrix.isUnit_iff_isUnit_det _).mp (Matrix.linearIndependent_row_iff_isUnit.mp
-      ((hli_r.comp er er.injective).map' (LinearEquiv.funCongrLeft K K ec).toLinearMap
-        (LinearEquiv.ker _))))⟩
+section Eigenvectors
 
 /-- Eigenvector and eigenvalue equations transfer along any ring homomorphism. -/
 theorem mulVec_map_eq_smul {m R S : Type*} [Semiring R] [Semiring S] [Fintype m]
@@ -118,7 +87,7 @@ theorem mul_prod_ne_zero_iff {m n R : Type*} [MulZeroClass R] [NoZeroDivisors R]
     (fun q : m × n => u q.1 * v q.2) ≠ 0 ↔ u ≠ 0 ∧ v ≠ 0 := by
   simp [Function.ne_iff, exists_and_left, exists_and_right]
 
-end Minors
+end Eigenvectors
 
 /-! ### Exact rank of a Kronecker product -/
 
@@ -233,6 +202,21 @@ theorem trace_kroneckerPow_pow {m R : Type*} [CommSemiring R] [Fintype m] [Decid
 theorem transpose_kroneckerPow {m n R : Type*} [CommMonoid R] (A : Matrix m n R) (k : ℕ) :
     (kroneckerPow A k)ᵀ = kroneckerPow Aᵀ k :=
   rfl
+
+/-- Conjugate transpose commutes with `kroneckerPow`. -/
+@[simp]
+theorem kroneckerPow_conjTranspose {m n R : Type*} [CommMonoid R] [StarMul R]
+    (A : Matrix m n R) (k : ℕ) :
+    (kroneckerPow A k)ᴴ = kroneckerPow Aᴴ k := by
+  ext x y
+  simp only [conjTranspose_apply, kroneckerPow_apply, star_prod]
+
+/-- Scalar multiplication pulls out of `kroneckerPow` as the `k`-th power. -/
+theorem kroneckerPow_smul {m n R : Type*} [CommSemiring R] (c : R) (A : Matrix m n R) (k : ℕ) :
+    kroneckerPow (c • A) k = c ^ k • kroneckerPow A k := by
+  ext x y
+  simp only [kroneckerPow_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
 /-- Mapping along a monoid homomorphism commutes with `kroneckerPow`. -/
 theorem map_kroneckerPow {m n R S : Type*} [CommMonoid R] [CommMonoid S]

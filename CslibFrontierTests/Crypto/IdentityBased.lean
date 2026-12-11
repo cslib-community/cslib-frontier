@@ -6,8 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
-public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
-import CslibFrontier.Crypto.Negligible.Basic
+public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
 
 /-! Clients of identity-based encryption (`Encryption/IdentityBased.lean`) under module
 encapsulation. Each of the three notions has a correct scheme that satisfies it and a correct
@@ -24,14 +23,6 @@ namespace CslibFrontierTests.Crypto.IdentityBased
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Encryption Turing.MultiTapeTM
 
-/-- The guess "copy the first ciphertext bit" is strict oracle PPT on `(n, state, ct)`. -/
-private theorem isOraclePPTOn_copyGuess :
-    IsOraclePPTOn (Operation := Unit) encGuessInput encBool
-      (fun x : ℕ × List Bool × List Bool =>
-        (pure (x.2.2.headD false) : WordOracleComp Unit Bool)) :=
-  ((ComputableInPolyTime.headD false).comp (g := fun x : ℕ × List Bool × List Bool => x.2.2)
-    (by fun_prop)).isOraclePPTOn
-
 /-! ### The cleartext scheme fails all three notions -/
 
 /-- Send the message bit as the ciphertext, whatever the identity. -/
@@ -44,32 +35,29 @@ theorem cleartext_correct (n : ℕ) : (cleartext n).Correct := by
   simp [IBE.Correct, cleartext]
 
 /-- Target the empty identity, challenge with `false` and `true`, and copy the ciphertext bit. -/
-noncomputable def copyBit : SelectiveIBEAdversaryOf Bool where
-  target _ := pure ([], [])
-  choose _ _ _ := pure ((false, true), [])
-  guess _ _ ct := pure (ct.headD false)
+noncomputable def copyBit : SelectiveIBEAdversaryOf Bool :=
+  plaintextRevealSelectiveAdv (fun _ => []) (fun _ => false) (fun _ => true)
+    (fun _ _ ct => ct.headD false)
 
-theorem copyBit_isPPT : copyBit.IsPPT encBool where
-  target := (ComputableInPolyTime.const _).isPPTOn
-  choose := (ComputableInPolyTime.const _).isOraclePPTOn
-  guess := isOraclePPTOn_copyGuess
+theorem copyBit_isPPT : copyBit.IsPPT encBool :=
+  isPPT_plaintextRevealSelectiveAdv encBool (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- Against the cleartext scheme, `copyBit` outputs the challenge bit. -/
 theorem eval_copyBit (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
       copyBit.toAdaptive.toPrivate bit n) = PMF.pure bit := by
   cases bit <;>
-    simp [privateIBEGameOn, cleartext, copyBit, SelectiveIBEAdversaryOf.toAdaptive,
-      IBEAdversaryOf.toPrivate]
+    simp [privateIBEGameOn, cleartext, copyBit, plaintextRevealSelectiveAdv,
+      SelectiveIBEAdversaryOf.toAdaptive, IBEAdversaryOf.toPrivate]
 
 /-- **The cleartext scheme is not selectively secure.** -/
 theorem not_ibeSelectiveOn_cleartext :
     ¬ IBESelectiveOn (fun _ _ _ _ => true) encBool cleartext := by
-  intro h
-  have hneg := h copyBit copyBit_isPPT
-  simp only [eval_copyBit] at hneg
-  refine not_negligible_const ?_ hneg
-  simp [Game.advantage, Game.succProbability]
+  refine not_ibeSelectiveOn_plaintextReveal (targetId := fun _ => [])
+    (m₀ := fun _ => false) (m₁ := fun _ => true) (pred := fun _ _ ct => ct.headD false)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) ?_
+  refine Filter.Frequently.of_forall fun n => ⟨fun _ _ => rfl, ?_, ?_⟩ <;>
+    simp [cleartext]
 
 -- Hence, through the two implications, it is neither semantically secure nor private.
 example : ¬ IBESemanticOn (fun _ _ _ _ => true) encBool cleartext :=
@@ -78,15 +66,21 @@ example : ¬ IBESemanticOn (fun _ _ _ _ => true) encBool cleartext :=
 example : ¬ IBEPrivateOn (fun _ _ _ _ => true) encBool cleartext :=
   fun h => not_ibeSelectiveOn_cleartext h.ibeSemanticOn.ibeSelectiveOn
 
+-- Pointwise zero-query preservation through `toAdaptive` and `toPrivate` on `copyBit`.
+example :
+    (copyBit.choose 2 [] []).IsQueryBounded 0 ∧
+      (copyBit.toAdaptive.toPrivate.choose 2 []).IsQueryBounded 0 :=
+  ⟨OracleComp.IsCostBounded.pure _ 0,
+    copyBit.toAdaptive.isQueryBounded_toPrivate_choose_iff.mpr
+      (copyBit.isQueryBounded_toAdaptive_choose fun _ _ => OracleComp.IsCostBounded.pure _ 0)⟩
+
 /-! ### The final check on the key log -/
 
 /-- Ask for the key of `asked` in the first stage, then challenge `challenge` with `false` and
 `true` and copy the ciphertext bit. -/
-noncomputable def askFirst (asked challenge : List Bool) : IBEAdversaryOf Bool where
-  choose _ _ := do
-    let _ ← ProbOracleComp.query ((), asked)
-    pure ((challenge, false, true), [])
-  guess _ _ ct := pure (ct.headD false)
+noncomputable def askFirst (asked challenge : List Bool) : IBEAdversaryOf Bool :=
+  keyQuerySemanticAdv (fun _ => challenge) (fun _ => asked) (fun _ => false) (fun _ => true)
+    (fun _ => 0) (fun _ _ ct => ct.headD false)
 
 /-- Challenge `challenge` with `false` and `true`, then ask for the key of `asked` and copy the
 ciphertext bit. -/
@@ -96,11 +90,13 @@ noncomputable def askSecond (asked challenge : List Bool) : IBEAdversaryOf Bool 
     let _ ← ProbOracleComp.query ((), asked)
     pure (ct.headD false)
 
--- A key query for the challenge identity voids the run, in the first stage and in the second.
+-- A key query for the challenge identity voids the run (checking Lean's key-oracle log guard;
+-- Boneh–Shoup Attack Games 15.5–15.7 forbid querying the challenge identity in either stage).
 example (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
       (askFirst [true] [true]).toPrivate bit n) = PMF.pure false := by
-  cases bit <;> simp [privateIBEGameOn, cleartext, askFirst, IBEAdversaryOf.toPrivate]
+  cases bit <;>
+    simp [privateIBEGameOn, cleartext, askFirst, keyQuerySemanticAdv, IBEAdversaryOf.toPrivate]
 
 example (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
@@ -111,7 +107,8 @@ example (bit : Bool) (n : ℕ) :
 example (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
       (askFirst [false] [true]).toPrivate bit n) = PMF.pure bit := by
-  cases bit <;> simp [privateIBEGameOn, cleartext, askFirst, IBEAdversaryOf.toPrivate]
+  cases bit <;>
+    simp [privateIBEGameOn, cleartext, askFirst, keyQuerySemanticAdv, IBEAdversaryOf.toPrivate]
 
 example (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
@@ -210,24 +207,21 @@ theorem ibeSemanticOn_revealId
   exact negligible_zero
 
 /-- Challenge the identities `[false]` and `[true]` and read the bit off the ciphertext. -/
-noncomputable def readId : PrivateIBEAdversaryOf Unit where
-  choose _ _ := pure ((([false], ()), ([true], ())), [])
-  guess _ _ ct := pure (ct.headD false)
+noncomputable def readId : PrivateIBEAdversaryOf Unit :=
+  idRevealPrivateAdv (fun _ => [false]) (fun _ => [true]) (fun _ => ()) (fun _ => ())
+    (fun _ _ ct => ct.headD false)
 
-theorem readId_isPPT : readId.IsPPT encUnit where
-  choose := (ComputableInPolyTime.const _).isOraclePPTOn
-  guess := isOraclePPTOn_copyGuess
+theorem readId_isPPT : readId.IsPPT encUnit :=
+  isPPT_idRevealPrivateAdv encUnit (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop)
 
 /-- **`revealId` is not private.** -/
 theorem not_ibePrivateOn_revealId : ¬ IBEPrivateOn (fun _ _ _ _ => true) encUnit revealId := by
-  intro h
-  have hneg := h readId readId_isPPT
-  have heval (bit : Bool) (n : ℕ) : ProbComp.eval
-      (privateIBEGameOn (fun _ _ _ _ => true) revealId readId bit n) = PMF.pure bit := by
-    cases bit <;> simp [privateIBEGameOn, revealId, readId]
-  simp only [heval] at hneg
-  refine not_negligible_const ?_ hneg
-  simp [Game.advantage, Game.succProbability]
+  refine not_ibePrivateOn_idReveal (id₀ := fun _ => [false]) (id₁ := fun _ => [true])
+    (m₀ := fun _ => ()) (m₁ := fun _ => ()) (pred := fun _ _ ct => ct.headD false)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) ?_
+  refine Filter.Frequently.of_forall fun n => ⟨fun _ _ => rfl, ?_, ?_⟩ <;>
+    simp [revealId]
 
 /-- The constant ciphertext `[]` over the one-message space `Unit`. -/
 noncomputable def constCipher : WordIBE Unit := fun _ =>

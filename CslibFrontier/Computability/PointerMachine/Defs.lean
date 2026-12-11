@@ -26,6 +26,7 @@ This file contains the whole model and no proofs:
 * `Layout`: the number of registers and of fields per record.
 * `State`, `State.Valid`: registers and records, and the states that make sense.
 * `Instr`, `Instr.effect`, `Instr.next`: the instructions and their meaning.
+* `Tests`, `State.tests`, `Instr.nextWith`: branch observations and label selection.
 * `step`, `Runs`, `Executes`: execution, charging one unit per instruction.
 
 Space is `State.heap.length`, the number of records.
@@ -99,6 +100,19 @@ structure State (M : Model) (L : Layout) where
   data : Fin L.dataRegs → M.Value
   /-- All records, in order of creation. -/
   heap : List (Record M L)
+
+/-- What a branch of a pointer machine can test: the equality of pointer registers, and each
+data predicate on each pair of data registers. -/
+structure Tests (M : Model) (L : Layout) where
+  /-- Whether two pointer registers hold equal addresses. -/
+  ptrEq : Fin L.ptrRegs → Fin L.ptrRegs → Bool
+  /-- The result of a data predicate on two data registers. -/
+  dataTest : M.Test → Fin L.dataRegs → Fin L.dataRegs → Bool
+
+/-- The register observations available to conditional branches. -/
+abbrev State.tests (x : State M L) : Tests M L :=
+  { ptrEq := fun r₁ r₂ => decide (x.ptr r₁ = x.ptr r₂)
+    dataTest := fun p s₁ s₂ => M.evalTest p (x.data s₁) (x.data s₂) }
 
 /-- A state is valid if every nonnull pointer in a register or in a record specifies a record.
 States are meant to be valid, and execution keeps them so (`Runs.valid` in `Basic`). In other
@@ -179,12 +193,16 @@ end State
   | .create r => { x.setPtr r (some x.heap.length) with heap := x.heap ++ [.blank] }
   | .goto _ | .ifPtrEq .. | .ifTest .. | .halt => x
 
-/-- The label of the instruction executed after this one. -/
-@[expose] def Instr.next (x : State M L) : Instr M L → ℕ
+/-- The next label from the current label and the branch observations. -/
+abbrev Instr.nextWith (pc : ℕ) (tests : Tests M L) : Instr M L → ℕ
   | .goto label => label
-  | .ifPtrEq r₁ r₂ label => if x.ptr r₁ = x.ptr r₂ then label else x.pc + 1
-  | .ifTest p s₁ s₂ label => if M.evalTest p (x.data s₁) (x.data s₂) then label else x.pc + 1
-  | _ => x.pc + 1
+  | .ifPtrEq r₁ r₂ label => if tests.ptrEq r₁ r₂ then label else pc + 1
+  | .ifTest p s₁ s₂ label => if tests.dataTest p s₁ s₂ then label else pc + 1
+  | _ => pc + 1
+
+/-- The label of the instruction executed after this one. -/
+@[expose] def Instr.next (x : State M L) (i : Instr M L) : ℕ :=
+  i.nextWith x.pc x.tests
 
 /-- Execute one instruction. There is no step from a `halt` or from outside the program. -/
 @[expose] def step (code : List (Instr M L)) (x : State M L) : Option (State M L) :=

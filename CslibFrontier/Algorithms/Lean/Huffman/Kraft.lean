@@ -83,6 +83,11 @@ def bitsOfNat : ℕ → ℕ → List Bool
   | 0, _ => []
   | k + 1, q => bitsOfNat k (q / 2) ++ [decide (q % 2 = 1)]
 
+@[simp] theorem bitsOfNat_zero (q : ℕ) : bitsOfNat 0 q = [] := by rfl
+
+theorem bitsOfNat_succ (k q : ℕ) :
+    bitsOfNat (k + 1) q = bitsOfNat k (q / 2) ++ [decide (q % 2 = 1)] := by rfl
+
 /-- Natural number represented by a most-significant-bit-first list of bits. -/
 def natOfBits (bs : List Bool) : ℕ :=
   bs.foldl (fun acc b => 2 * acc + cond b 1 0) 0

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
-public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.EpochTick
-public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.FastInsert
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.EpochTick
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.FastInsert
 
 /-!
 # Insertion, Global Epoch Ticks, and Sequence Refinement for the Pure WHP Succinct Dictionary
@@ -22,12 +22,9 @@ Sections 3–5][BenderFarachColtonKuszmaulKuszmaul2024]).
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidFastState.fastInsert_spec`: fast-mode insertion
-  / overwrite refines `Dynamic.step dict (.insert u v)` and yields `CoreFastInv`,
-  `OvermarsBucketInv`, and `ValidEpochStage` whenever `fastInsert` returns `some fs'`.
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.epochTick_spec`: global deamortization across Stages
-  `0 .. 5` and epoch rollover restores full `ValidFastState` from `CoreFastInv` +
-  `OvermarsBucketInv` + `ValidEpochStagePreTick` whenever `epochTick` returns `some fs'`.
+Combining `ValidFastState.fastInsert_spec` (from `SuccinctWhpModelTick.FastInsert`) and
+`epochTick_spec` (from `SuccinctWhpModelTick.EpochTick`), this module proves:
+
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidFastState.fastStepPure_spec`,
   `whpStepPure_spec`, `whpRunFrom_spec`, `whpRunPure_spec`: exact `Dynamic.step` / `Dynamic.run`
   refinement for **every** static seed `θ` across all modes (`.small`, `.fast`, `.fallback`, and

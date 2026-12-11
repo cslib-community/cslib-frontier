@@ -11,11 +11,13 @@ public import CslibFrontier.Init
 public import Mathlib.Tactic.Linarith
 
 /-!
-# Casting natural-number and integer facts for `linarith`
+# Casting numeric comparisons for `linarith`
 
-A real-valued bound often rests on counting facts proved in `ℕ`: `hk : k < n`, `hcut : c ≤ a + b`.
-`linarith` casts such facts to `ℤ` and no further, so a goal in `ℝ` does not see them, and each one
-is restated in `ℝ` by hand first:
+A real-valued bound often rests on facts proved in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0`:
+`hk : k < n`, `hcut : c ≤ a + b`, `hq : q₁ ≤ q₂`, `hr : r₁ < r₂`.
+`linarith` casts `ℕ` facts to `ℤ` and no further (and only handles `ℝ≥0` when
+`Mathlib.Tactic.Linarith.NNRealPreprocessor` is imported), so a goal in `ℝ` does not see them,
+and each one is restated in `ℝ` by hand first:
 
 ```lean
 have hk' : (k : ℝ) + 1 ≤ n := by exact_mod_cast hk
@@ -23,15 +25,16 @@ have hcut' : (c : ℝ) ≤ a + b := by exact_mod_cast hcut
 linarith
 ```
 
-`cast_linarith` is `linarith` with one more preprocessing step: every comparison between natural
-numbers or integers among the hypotheses and the supplied terms is also cast into each ordered
-field in which the problem has a comparison, and the casts are pushed to the leaves with
-`push_cast`. A strict comparison `a < b` of natural numbers or integers is first strengthened to
-`a + 1 ≤ b`, which the field no longer knows. `linarith` itself then adds `0 ≤ (x : K)` for each
-cast natural number `x`. The comparisons already in the field, the negated goal among them, have
-their casts pushed to the leaves as well, so `↑(a + b)` and `↑a + ↑b` are one sum and a `push_cast`
-before the call is not needed. The example above becomes `cast_linarith [hk, hcut]`, or with a
-scoped hypothesis list, `cast_linarith only [hk, hcut]`.
+`cast_linarith` is `linarith` with one more preprocessing step: every comparison in `ℕ`, `ℤ`, `ℚ`,
+`ℚ≥0`, or `ℝ≥0` among the hypotheses and the supplied terms is also cast into each ordered field
+in which the problem has a comparison (`ℝ≥0` into `ℝ`, and `ℚ` only into fields other than `ℚ`),
+and the casts are pushed to the leaves with `push_cast`. A strict comparison `a < b` of natural
+numbers or integers is first strengthened to `a + 1 ≤ b`, which the field no longer knows.
+`linarith` itself then adds `0 ≤ (x : K)` for each cast natural number `x`. The comparisons
+already in the field, the negated goal among them, have their casts pushed to the leaves as well,
+so `↑(a + b)` and `↑a + ↑b` are one sum and a `push_cast` before the call is not needed. The
+example above becomes `cast_linarith [hk, hcut]`, or with a scoped hypothesis list,
+`cast_linarith only [hk, hcut]`.
 
 `cast_nlinarith` is the same step in front of `nlinarith`.
 
@@ -43,11 +46,13 @@ scoped hypothesis list, `cast_linarith only [hk, hcut]`.
 
 ## Implementation notes
 
-The fields are the types, other than `ℕ` and `ℤ`, of the comparisons that reach the preprocessor
-(the negated goal among them) and that are linearly ordered fields. Original facts are kept, so
-`linarith`'s own cast to `ℤ` still applies. Each cast fact, and each comparison in a field that
-contains a cast, costs one `push_cast` call; the cast to `ℤ` already costs one per natural-number
-fact. `cast_linarith only [...]` limits both to the listed facts.
+The fields are the types, other than `ℕ`, `ℤ`, `ℚ≥0`, and `ℝ≥0`, of the comparisons that reach the
+preprocessor (the negated goal among them) and that are linearly ordered fields. `ℝ≥0` support
+references `NNReal` by constant name so this module does not import `Mathlib.Basic.Real.Basic` or
+`Mathlib.Basic.NNReal.Defs`. Original facts are kept, so `linarith`'s own cast to `ℤ` still
+applies. Each cast fact, and each comparison in a field that contains a cast, costs one
+`push_cast` call; the cast to `ℤ` already costs one per natural-number fact.
+`cast_linarith only [...]` limits both to the listed facts.
 
 A cast term is compared with the other atoms up to reducible defeq, as in `linarith`. A local
 definition `x := (n : ℝ)` made with `set` unfolds at that transparency, so `x` and the cast
@@ -62,7 +67,8 @@ open Lean Meta Elab Tactic
 
 /-- Whether `K` is a linearly ordered field, a target of `castToField`. -/
 private def isOrderedField (K : Expr) : MetaM Bool := do
-  if K.isConstOf ``Nat || K.isConstOf ``Int then return false
+  if K.isConstOf ``Nat || K.isConstOf ``Int || K.isConstOf ``NNRat || K.isConstOf `NNReal then
+    return false
   try
     let field ← synthInstance? (← mkAppM ``Field #[K])
     let order ← synthInstance? (← mkAppM ``LinearOrder #[K])
@@ -71,29 +77,62 @@ private def isOrderedField (K : Expr) : MetaM Bool := do
     return strict.isSome
   catch _ => return false
 
-/-- For `pf : a R b` with `a b : ℕ` or `a b : ℤ`, a proof of `(a : K) R' (b : K)` with the casts
-pushed to the leaves. A strict `a < b` becomes `(a : K) + 1 ≤ b`. Returns `none` for any other
-fact, or when the cast fact is no longer a comparison. -/
+/-- Whether `n` is one of the numeric cast constants pushed by `castToField`. -/
+private def isCastConst (n : Name) : Bool :=
+  n == ``Nat.cast || n == ``Int.cast || n == ``Rat.cast || n == ``NNRat.cast ||
+    n == `NNReal.toReal
+
+/-- For `pf : a R b` with `a b` in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0` (the last into `ℝ`), a proof of
+`(a : K) R' (b : K)` with the casts pushed to the leaves. A strict `a < b` of natural numbers or
+integers becomes `(a : K) + 1 ≤ b`. Returns `none` for any other fact, or when the cast fact is no
+longer a comparison. -/
 private def castComparison (simpCtx : Simp.Context) (K pf : Expr) : MetaM (Option Expr) := do
   let some (rel, α, a, b) ← observing? do (← instantiateMVars (← inferType pf)).ineq?
     | return none
+  let α := (← whnfR α).cleanupAnnotations
   let isNat := α.isConstOf ``Nat
-  if !isNat && !α.isConstOf ``Int then return none
+  let isInt := α.isConstOf ``Int
+  let isRat := α.isConstOf ``Rat
+  let isNNRat := α.isConstOf ``NNRat
+  let isNNReal := α.isConstOf `NNReal
+  if !isNat && !isInt && !isRat && !isNNRat && !isNNReal then return none
+  if isRat && (← isDefEq α K) then return none
+  if isNNReal && !(← whnfR K).isConstOf `Real then return none
   try
-    let monoCast (lePf : Expr) : MetaM Expr := do
-      let mono ← mkAppOptM (if isNat then ``Nat.mono_cast else ``Int.cast_mono)
-        #[K, none, none, none, none]
-      mkAppM' mono #[lePf]
-    let castPf ← match rel with
-      | .eq =>
-        let castFn ← mkAppOptM (if isNat then ``Nat.cast else ``Int.cast) #[K, none]
-        mkAppM ``congrArg #[castFn, pf]
-      | .le => monoCast pf
-      | .lt =>
-        let lePf ←
-          if isNat then mkAppM ``Nat.succ_le_of_lt #[pf]
-          else mkAppM ``Iff.mpr #[← mkAppOptM ``Int.add_one_le_iff #[some a, some b], pf]
-        monoCast lePf
+    let castPf ←
+      if isNat || isInt then
+        let monoCast (lePf : Expr) : MetaM Expr := do
+          let mono ← mkAppOptM (if isNat then ``Nat.mono_cast else ``Int.cast_mono)
+            #[K, none, none, none, none]
+          mkAppM' mono #[lePf]
+        match rel with
+        | .eq =>
+          let castFn ← mkAppOptM (if isNat then ``Nat.cast else ``Int.cast) #[K, none]
+          mkAppM ``congrArg #[castFn, pf]
+        | .le => monoCast pf
+        | .lt =>
+          let lePf ←
+            if isNat then mkAppM ``Nat.succ_le_of_lt #[pf]
+            else mkAppM ``Iff.mpr #[← mkAppOptM ``Int.add_one_le_iff #[some a, some b], pf]
+          monoCast lePf
+      else if isRat || isNNRat then
+        match rel with
+        | .eq =>
+          let castFn ← mkAppOptM (if isRat then ``Rat.cast else ``NNRat.cast) #[K, none]
+          mkAppM ``congrArg #[castFn, pf]
+        | .le =>
+          let mono ← mkAppOptM (if isRat then ``Rat.cast_mono else ``NNRat.cast_mono)
+            #[K, none, none, none]
+          mkAppM' mono #[pf]
+        | .lt =>
+          let smono ← mkAppOptM (if isRat then ``Rat.cast_strictMono else ``NNRat.cast_strictMono)
+            #[K, none, none, none]
+          mkAppM' smono #[pf]
+      else
+        match rel with
+        | .eq => mkAppM ``congrArg #[mkConst `NNReal.toReal, pf]
+        | .le => mkAppM ``Iff.mpr #[← mkAppOptM `NNReal.coe_le_coe #[some a, some b], pf]
+        | .lt => mkAppM ``Iff.mpr #[← mkAppOptM `NNReal.coe_lt_coe #[some a, some b], pf]
     let prop ← inferType castPf
     let (r, _) ← simp prop simpCtx
     let (pf', prop') ← Zify.applySimpResultToProp' castPf prop r
@@ -106,7 +145,7 @@ private def castComparison (simpCtx : Simp.Context) (K pf : Expr) : MetaM (Optio
 `pf` when it has no cast, or when the result is no longer a comparison. -/
 private def pushCasts (simpCtx : Simp.Context) (pf : Expr) : MetaM Expr := do
   let prop ← instantiateMVars (← inferType pf)
-  unless prop.containsConst (fun n => n == ``Nat.cast || n == ``Int.cast) do return pf
+  unless prop.containsConst isCastConst do return pf
   try
     let (r, _) ← simp prop simpCtx
     let (pf', prop') ← Zify.applySimpResultToProp' pf prop r
@@ -119,17 +158,17 @@ private def pushCastContext : MetaM Simp.Context := do
   Simp.mkContext {failIfUnchanged := false} (simpTheorems := #[← ext.getTheorems])
 
 /--
-`castToField` casts every comparison between natural numbers or integers into each linearly
-ordered field in which the input has a comparison, pushing the casts to the leaves. A strict
-comparison `a < b` is cast as `(a : K) + 1 ≤ b`. The original comparisons are kept. The casts in
-the comparisons of those fields are pushed to the leaves too, so that `↑(a + b)` and `↑a + ↑b`
-are the same sum.
+`castToField` casts every comparison in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0` into each linearly ordered
+field in which the input has a comparison (`ℝ≥0` into `ℝ`, and `ℚ` only into fields other than
+`ℚ`), pushing the casts to the leaves. A strict comparison `a < b` of natural numbers or integers
+is cast as `(a : K) + 1 ≤ b`. The original comparisons are kept. The casts in the comparisons of
+those fields are pushed to the leaves too, so that `↑(a + b)` and `↑a + ↑b` are the same sum.
 
 Run it after `filterComparisons`, so that negated comparisons are already rewritten, and before
 `natToInt`, which adds `0 ≤ (x : K)` for the cast natural numbers `x`.
 -/
 def castToField : GlobalPreprocessor where
-  description := "cast ℕ and ℤ comparisons into the ordered fields of the problem"
+  description := "cast ℕ, ℤ, ℚ, ℚ≥0, and ℝ≥0 comparisons into the ordered fields of the problem"
   transform l := do
     let mut fields : Array Expr := #[]
     for pf in l do
@@ -169,10 +208,10 @@ namespace Mathlib.Tactic
 open Lean Elab Tactic Linarith
 
 /--
-`cast_linarith` is `linarith` that also uses the comparisons between natural numbers and between
-integers among its hypotheses, cast into the ordered field of the goal. A strict comparison
-`a < b` of naturals or integers is used as `(a : K) + 1 ≤ b`. The casts in the goal and in the
-hypotheses in the field are pushed to the leaves.
+`cast_linarith` is `linarith` that also uses comparisons in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, and `ℝ≥0`
+among its hypotheses, cast into the ordered field of the goal (`ℝ≥0` into `ℝ`). A strict
+comparison `a < b` of naturals or integers is used as `(a : K) + 1 ≤ b`. The casts in the goal
+and in the hypotheses in the field are pushed to the leaves.
 
 ```lean
 example (k n : ℕ) (x : ℝ) (hk : k < n) (hx : x ≤ k) : x + 1 ≤ n := by
@@ -185,8 +224,8 @@ facts.
 -/
 syntax (name := castLinarith) "cast_linarith" "!"? linarithArgsRest : tactic
 
-/-- `cast_nlinarith` is `nlinarith` with the preprocessing of `cast_linarith`: comparisons between
-natural numbers and between integers are also cast into the ordered field of the goal. -/
+/-- `cast_nlinarith` is `nlinarith` with the preprocessing of `cast_linarith`: comparisons in `ℕ`,
+`ℤ`, `ℚ`, `ℚ≥0`, and `ℝ≥0` are also cast into the ordered field of the goal. -/
 syntax (name := castNlinarith) "cast_nlinarith" "!"? linarithArgsRest : tactic
 
 @[tactic_alt castLinarith] macro "cast_linarith!" rest:linarithArgsRest : tactic =>

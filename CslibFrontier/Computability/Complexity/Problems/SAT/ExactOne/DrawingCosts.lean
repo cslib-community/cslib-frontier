@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingFits
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingRoutes
-public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCounts
-public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefix
+import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCounts
+import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefix
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Logics.Propositional.CNF.Occurrence
@@ -37,7 +37,7 @@ once, while every original clause receives only a fixed local route, segment and
 The exact finite-list accounting and cost estimates are original.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.ExactOne
 
@@ -55,7 +55,7 @@ private theorem prefix_sourceSlots (p : ClauseProfile) :
 
 private theorem prefix_routes_grouped (p : ClauseProfile) :
     (profileFormula p).zipIdx.flatMap (fun a =>
-      (profilePrefixGeometry p).incidenceRoutes.filter fun e => e.1 == a.2) =
+      (profilePrefixGeometry p).incidenceRoutes.filter fun e => e.clauseIndex == a.2) =
         (profilePrefixGeometry p).incidenceRoutes := by
   fin_cases p <;> decide +kernel
 
@@ -69,14 +69,14 @@ private theorem clause_sourceSlots (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)
 private theorem clause_routes_grouped (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)
     (i : ℕ) (c : Clause ℕ) :
     (profileFormula (clauseProfile c)).zipIdx.flatMap (fun a =>
-      (clauseGeometry φ d i c).incidenceRoutes.filter fun e => e.1 == a.2) =
+      (clauseGeometry φ d i c).incidenceRoutes.filter fun e => e.clauseIndex == a.2) =
         (clauseGeometry φ d i c).incidenceRoutes := by
   let g := profilePrefixGeometry (clauseProfile c)
   let s := clausePorts φ d i
   let f (e : LocalIncidence) : LocalIncidence :=
-    (e.clauseIndex, e.variableIndex, if e.variableIndex ∈ g.terminalVariables then
+    ⟨e.clauseIndex, e.variableIndex, if e.variableIndex ∈ g.terminalVariables then
       collarPrefixRoute s (terminalIndex g e.variableIndex) e.route
-      else collarRoute (collarReflected s) e.route)
+      else collarRoute (collarReflected s) e.route⟩
   simpa only [clauseGeometry, collaredPrefixGeometry, List.map_flatMap, List.filter_map,
     Function.comp_def] using congrArg (List.map f) (prefix_routes_grouped (clauseProfile c))
 
@@ -107,8 +107,8 @@ private theorem positiveDrawing_weight (φ : CNF ℕ) (d : Graph.OrthogonalDrawi
           weight (positiveIncidenceRoute φ d i c e)).sum := by
     have he := congrArg (fun es => (es.map fun e =>
       weight (positiveIncidenceRoute φ d i c e)).sum) (clause_routes_grouped φ d i c)
-    simpa only [positiveClauseBlock, PositivePlacedClause.routes, List.flatMap_map,
-      List.map_flatMap, List.map_map, Function.comp_def] using he
+    simpa only [positiveClauseBlock, List.flatMap_map, List.map_flatMap, List.map_map,
+      Function.comp_def] using he
   change (((positivePlacedClauses φ d).flatMap fun pc => pc.routes).map weight).sum = _
   rw [positivePlacedClauses, List.flatMap_assoc, List.sum_map_flatMap]
   exact congrArg List.sum (List.map_congr_left fun a _ => hlocal a.1 a.2)
