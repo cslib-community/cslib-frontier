@@ -425,13 +425,13 @@ structure ShirshovTok (p d k' : ℕ) where
 @[expose] def shirshovTokEquiv (p d k' : ℕ) :
     ShirshovTok p d k' ≃ Fin (p - 1) × Σ r : Fin (d - 1), (Fin (r.val + 1) → Fin (k' + 1)) where
   toFun tok := (tok.e, ⟨tok.r, tok.y⟩)
-  invFun x := ⟨x.fst, x.snd.fst, x.snd.snd⟩
+  invFun
+    | (e, ⟨r, y⟩) => ⟨e, r, y⟩
   left_inv tok := by
     cases tok
     rfl
-  right_inv x := by
-    rcases x with ⟨e, ⟨r, y⟩⟩
-    rfl
+  right_inv
+    | (_, ⟨_, _⟩) => rfl
 
 /-- Computable `Fintype` instance on `ShirshovTok p d k'`. -/
 instance instFintypeShirshovTok (p d k' : ℕ) : Fintype (ShirshovTok p d k') :=
