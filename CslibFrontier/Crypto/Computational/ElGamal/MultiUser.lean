@@ -11,13 +11,11 @@ public import CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Batch
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -114,32 +112,22 @@ section QueryEncoding
 
 theorem decodeQueryWord_encode (q : MultiUserChallengeQuery) :
     decodeQueryWord (encMultiUserChallengeQuery q) = some q := by
-  simp [decodeQueryWord, encMultiUserChallengeQuery_apply]
+  have hnat : ofBits q.userIdx.bits = q.userIdx := Decoder.nat.decode_enc q.userIdx
+  simp [decodeQueryWord, encMultiUserChallengeQuery_apply, hnat]
 
 private theorem computableInPolyTime_decodeQueryWord :
     ComputableInPolyTime decodeQueryWord encBits (encSilentOption encMultiUserChallengeQuery) := by
-  unfold decodeQueryWord
-  have h2 : ComputableInPolyTime
-      (fun w : List Bool =>
-        MultiUserChallengeQuery.mk (ofBits (undelimit w))
-          (undelimit (dropDelimited w)) (dropDelimited (dropDelimited w)))
-      encBits encMultiUserChallengeQuery :=
-    ((ComputableInPolyTime.bitsToNat.comp' ComputableInPolyTime.undelimit).prod
-      ((ComputableInPolyTime.undelimit.comp' ComputableInPolyTime.dropDelimited).prod
-        (ComputableInPolyTime.dropDelimited.comp' ComputableInPolyTime.dropDelimited))).of_enc_eq
-      fun w => by simp [encMultiUserChallengeQuery_apply]
-  have hraw : ComputableInPolyTime
-      (fun w : List Bool => encMultiUserChallengeQuery
-        ⟨ofBits (undelimit w), undelimit (dropDelimited w), dropDelimited (dropDelimited w)⟩)
-      encBits encBits :=
-    h2.of_enc_eq fun _ => rfl
-  refine ((ComputableInPolyTime.beq hraw ComputableInPolyTime.id').ite'
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.const [true]) hraw)
-    (ComputableInPolyTime.const [])).of_enc_eq fun w => ?_
-  dsimp only
-  split_ifs with h
-  · simp [encSilentOption_some, encBits_apply]
-  · simp [encSilentOption_none, encBits_apply]
+  let queryDecoder : Decoder encMultiUserChallengeQuery :=
+    (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.bits)).map
+      (fun (u, m0, m1) => ⟨u, m0, m1⟩) (fun q => (q.userIdx, q.leftMsg, q.rightMsg))
+      (fun _ => rfl) fun q => by
+        simp [encMultiUserChallengeQuery_apply, encProd_apply]
+  refine (PartialDecoder.ofDecoder queryDecoder).computable.of_enc_eq fun w =>
+    congrArg (encSilentOption encMultiUserChallengeQuery) ?_
+  simp only [PartialDecoder.ofDecoder, PartialDecoder.checked, queryDecoder, Decoder.map,
+    Decoder.pair, Decoder.nat, Decoder.bits, decodeQueryWord, encMultiUserChallengeQuery_apply,
+    beq_iff_eq]
+  split_ifs <;> simp_all
 
 end QueryEncoding
 
@@ -370,72 +358,12 @@ private theorem computableInPolyTime_rawAdaptiveMultiDDHOracle (F : DecodablePri
   · cases hvg : F.rawAdaptiveValid users p <;> simp [hcnt]
   · simp [hcnt]
 
-private theorem adaptiveMultiDDHOracle_preserve (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (bit : Bool) (c k : ℕ)
-    (hlen : ∀ d : F.Desc, ∀ y : F.Carrier d,
-      (F.encode d y).length ≤ c * ((F.encDesc d).length + 1) ^ k)
-    (x : F.MultiDDHInput) (req : Unit × List Bool) (cnt : ℕ)
-    (hinv : cnt ≤ challenges x.secParam) :
-    ∀ result ∈ (ProbComp.eval
-        (F.adaptiveMultiDDHOracle users challenges bit x req cnt)).support,
-      result.2 ≤ challenges x.secParam ∧
-        result.1.length ≤ 3 * (c * ((F.encDesc x.groupParameters).length + 1) ^ k) + 2 ∧
-        (encUnary result.2).length ≤
-          (encUnary cnt).length +
-            (3 * (c * ((F.encDesc x.groupParameters).length + 1) ^ k) + 2) := by
-  intro result hres
-  rw [adaptiveMultiDDHOracle, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-  subst hres
-  unfold rawAdaptiveMultiDDHOracle
-  by_cases hcnt : cnt < challenges x.secParam
-  · simp only [rawMultiDDHInput, hcnt, ↓reduceIte]
-    by_cases hguard : F.rawAdaptiveValid users ⟨rawMultiDDHInput F x, req, cnt⟩ = true
-    · simp only [show F.rawAdaptiveValid users
-        ⟨⟨x.secParam, x.groupParameters, encodeMultiDDHBlocks F x.groupParameters x.blocks⟩,
-          req, cnt⟩ = true from hguard, ↓reduceIte]
-      refine ⟨hcnt, ?_, by enc_len⟩
-      simp only [rawAdaptiveValid, rawMultiDDHInput, Bool.and_eq_true, decide_eq_true_eq,
-        encodeMultiDDHBlocks, List.length_map] at hguard
-      obtain ⟨⟨⟨⟨⟨_, _⟩, hi⟩, hj⟩, hm0⟩, hm1⟩ := hguard
-      set qry := (decodeQueryWord req.2).getD ⟨0, [], []⟩
-      have hm : F.isElem (x.groupParameters, if bit then qry.rightMsg else qry.leftMsg) = true := by
-        cases bit <;> simp [hm0, hm1]
-      obtain ⟨mx, _, hmx⟩ := F.exists_decode_eq_some_of_isElem hm
-      have hj' : cnt < x.blocks[qry.userIdx].2.length := by
-        simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, List.length_map, hi,
-          Option.getD_some, List.getElem_map, decide_eq_true_eq] using hj
-      have hpair :
-          (((encodeMultiDDHBlocks F x.groupParameters x.blocks).getD qry.userIdx ([], [])).2.getD
-            cnt ([], [])) =
-            (F.encode x.groupParameters x.blocks[qry.userIdx].2[cnt].1,
-              F.encode x.groupParameters x.blocks[qry.userIdx].2[cnt].2) := by
-        simp only [encodeMultiDDHBlocks, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem,
-          List.length_map, hi, hj', Option.getD_some, List.getElem_map]
-      have h1 := hlen x.groupParameters x.blocks[qry.userIdx].2[cnt].1
-      have h2 : (F.add (x.groupParameters,
-          F.encode x.groupParameters x.blocks[qry.userIdx].2[cnt].2,
-          if bit then qry.rightMsg else qry.leftMsg)).length ≤
-          c * ((F.encDesc x.groupParameters).length + 1) ^ k := by
-        rw [← hmx, F.add_encode]
-        exact hlen x.groupParameters (x.blocks[qry.userIdx].2[cnt].2 + mx)
-      simp only [hpair]
-      enc_len
-    · simp only [show F.rawAdaptiveValid users
-        ⟨⟨x.secParam, x.groupParameters, encodeMultiDDHBlocks F x.groupParameters x.blocks⟩,
-          req, cnt⟩ = false from Bool.eq_false_iff.mpr hguard, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨hcnt, Nat.zero_le _, by enc_len⟩
-  · simp only [rawMultiDDHInput, hcnt, ↓reduceIte]
-    exact ⟨hinv, Nat.zero_le _, by enc_len⟩
-
 /-- Concrete polynomial-time multi-DDH reduction efficiency witness for `adaptiveToMultiDDH`. -/
 theorem isPPT_adaptiveToMultiDDH {users challenges : ℕ → ℕ}
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
     {A : ℕ → List Bool → WordOracleComp Unit Bool} (hA : IsOraclePPT encBool A) (bit : Bool) :
     (F.adaptiveToMultiDDH users challenges A bit).IsPPT := by
-  obtain ⟨c, k, hlen⟩ := F.exists_length_encode_le
-  let resources : F.MultiDDHInput → List Bool → ℕ :=
-    fun x _ => 3 * (c * ((F.encDesc x.groupParameters).length + 1) ^ k) + 2
   have hprepare : ComputableInPolyTime
       (fun x : F.MultiDDHInput =>
         (x.secParam, encMultiUserPKInput F.toPrimeOrderGroupFamily (multiDDHPKInput F x)))
@@ -444,9 +372,8 @@ theorem isPPT_adaptiveToMultiDDH {users challenges : ℕ → ℕ}
         (computableInPolyTime_rawMultiDDHInput F)).prod
       ((computableInPolyTime_multiDDHPKInput F).of_enc_eq fun _ => rfl)
   have hprepCall : ComputableInPolyTime
-      (fun call : F.MultiDDHInput × (Unit × List Bool) × ℕ =>
-        (⟨rawMultiDDHInput F call.1, call.2.1, call.2.2⟩ :
-          RawAdaptiveCall F.toPrimeOrderGroupFamily))
+      (fun (⟨x, req, cnt⟩ : F.MultiDDHInput × (Unit × List Bool) × ℕ) =>
+        (⟨rawMultiDDHInput F x, req, cnt⟩ : RawAdaptiveCall F.toPrimeOrderGroupFamily))
       (encHandlerCall F.encMultiDDHInput encUnit encUnary)
       (encRawAdaptiveCall F.toPrimeOrderGroupFamily) :=
     encRawAdaptiveCall_mk_polyTime F.toPrimeOrderGroupFamily
@@ -454,26 +381,20 @@ theorem isPPT_adaptiveToMultiDDH {users challenges : ℕ → ℕ}
       (by polytime) (by polytime)
   have horacle : IsPPTOn (encHandlerCall F.encMultiDDHInput encUnit encUnary)
       (encProd encBits encUnary)
-      (fun call => F.adaptiveMultiDDHOracle users challenges bit call.1 call.2.1 call.2.2) :=
+      (fun ⟨x, req, cnt⟩ => F.adaptiveMultiDDHOracle users challenges bit x req cnt) :=
     ((computableInPolyTime_rawAdaptiveMultiDDHOracle F husers hchallenges bit).comp
-      hprepCall).isPPTOn.congr fun _ => rfl
-  have hdLen : ComputableInPolyTime
-      (fun pair : F.MultiDDHInput × List Bool => (F.encDesc pair.1.groupParameters).length)
-      (encProd F.encMultiDDHInput encBits) encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp
-      (encRawMultiDDHInput_groupParameters_polyTime F.toPrimeOrderGroupFamily
-        ((computableInPolyTime_rawMultiDDHInput F).comp (ComputableInPolyTime.fst _ _)))
-  have hresources : ComputableInPolyTime
-      (fun pair : F.MultiDDHInput × List Bool => resources pair.1 pair.2)
-      (encProd F.encMultiDDHInput encBits) encUnary := by
-    unfold resources
-    polytime
-  have hrun := hA.isPPTOn_runState hprepare horacle (ComputableInPolyTime.const 0)
-    (fun x cnt => cnt ≤ challenges x.secParam) (fun _ => Nat.zero_le _) hresources
-    (adaptiveMultiDDHOracle_preserve F users challenges bit c k hlen)
+      hprepCall).isPPTOn.congr fun ⟨_, _, _⟩ => rfl
+  have hrun := hA.run_interpret_preprocess_of_bounded_growth hprepare horacle
+    (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial)
+    (growth := fun _ _ => 1) (PolyBounded.const 1) fun x req cnt _ result hres => by
+      rw [adaptiveMultiDDHOracle, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
+      subst hres
+      refine ⟨trivial, ?_⟩
+      unfold rawAdaptiveMultiDDHOracle
+      split_ifs <;> simp [encUnary_apply]
   refine (MultiDDHDistinguisher.isPPT_iff _).mpr
     ((hrun.map (ComputableInPolyTime.fst encBool encUnary)).congr fun x => ?_)
-  simp [adaptiveToMultiDDH, ProbComp.eval_map]
+  simp [adaptiveToMultiDDH, ProbComp.eval_map, ProbOracleComp.runState]
 
 private theorem adaptiveMultiDDHOracle_eval_of_len (users challenges : ℕ → ℕ) (bit : Bool)
     (n : ℕ) (d : F.Desc)
@@ -1063,18 +984,17 @@ private theorem DDH.multiUserAdaptive_indcpa_ideal {setup : ℕ → PMF F.Desc}
   negligible using F.advantage_multiUserAdaptiveGame_le_ddh setup users challenges A
 
 private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
-    (d : ℕ → F.Desc) (users challenges Q₀ : ℕ → ℕ)
+    (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
     (A : ℕ → List Bool → WordOracleComp Unit Bool)
     {ce ke cq dq : ℕ}
     (hele : ∀ desc : F.Desc, ∀ y : F.Carrier desc,
       (F.encode desc y).length ≤ ce * ((F.encDesc desc).length + 1) ^ ke)
-    (hqle : ∀ x, Q₀ x ≤ cq * (x + 1) ^ dq)
     (hbounds : ∀ n input,
-      (A n input).IsQueryBounded (Q₀ (n + input.length)) ∧
-        (A n input).QueriesSatisfy fun req => req.2.length ≤ Q₀ (n + input.length))
+      (A n input).IsQueryBounded (cq * (n + input.length + 2) ^ dq) ∧
+        (A n input).QueriesSatisfy fun req => req.2.length ≤ cq * (n + input.length + 2) ^ dq)
     (hchal : ∀ n,
       cq * (n + (2 * n + 2 * (F.encDesc (d n)).length +
-        users n * (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) + 2) + 1) ^ dq ≤
+        users n * (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) + 2) + 2) ^ dq ≤
         challenges n) :
     ∀ n, ∀ desc ∈ (PMF.pure (d n)).support, ∀ pks : List (F.Carrier desc),
       pks.length = users n →
@@ -1114,10 +1034,9 @@ private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
     omega
   have hqb := (hbounds n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)).1
   have hq_le :
-      Q₀ (n + (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩).length) ≤
-        challenges n := by
-    exact (hqle _).trans ((Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq)).trans
-      (hchal n))
+      cq * (n + (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩).length + 2) ^ dq ≤
+        challenges n :=
+    (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq)).trans (hchal n)
   exact hqb.mono hq_le
 
 private theorem exists_uncapped_challenges {d : ℕ → F.Desc} {users : ℕ → ℕ}
@@ -1129,14 +1048,13 @@ private theorem exists_uncapped_challenges {d : ℕ → F.Desc} {users : ℕ →
         pks.length = users n →
         (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, desc, pks⟩)).IsQueryBounded
           (challenges n) := by
-  obtain ⟨Q₀, _, hQ₀, hbounds⟩ := hA.exists_computable_queryBound
-  obtain ⟨cq, dq, hqle⟩ := polynomiallyBounded_iff_le.mp hQ₀
+  obtain ⟨cq, dq, hbounds⟩ := hA.query_bounds
   obtain ⟨ce, ke, hele⟩ := F.exists_length_encode_le
   obtain ⟨cd, kd, hdle⟩ := polynomiallyBounded_iff_le.mp hd
   let dLen : ℕ → ℕ := fun n => cd * (n + 1) ^ kd
   let pkBound : ℕ → ℕ :=
     fun n => 2 * n + 2 * dLen n + users n * (2 * (ce * (dLen n + 1) ^ ke) + 2) + 2
-  let challenges : ℕ → ℕ := fun n => cq * (n + pkBound n + 1) ^ dq
+  let challenges : ℕ → ℕ := fun n => cq * (n + pkBound n + 2) ^ dq
   have hdLen : ComputableInPolyTime dLen encUnary encUnary := by
     unfold dLen
     polytime
@@ -1147,7 +1065,7 @@ private theorem exists_uncapped_challenges {d : ℕ → F.Desc} {users : ℕ →
     unfold challenges
     polytime
   exact ⟨challenges, hch,
-    isQueryBounded_uncapped_pk d users challenges Q₀ A hele hqle hbounds fun n => by
+    isQueryBounded_uncapped_pk d users challenges A hele hbounds fun n => by
       unfold challenges pkBound dLen
       gcongr <;> exact hdle n⟩
 
