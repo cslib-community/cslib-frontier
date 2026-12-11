@@ -420,9 +420,11 @@ theorem size_constBin_le (b k : ℕ) (r : Fin b) : (constBin (V := V) b k r).siz
   split_ifs <;> simp [Proposition.size]
 
 theorem size_bitToBin_le (b : ℕ) (A : Formula V) (r : Fin b) :
-    (bitToBin b A r).size ≤ A.size + 1 := by
+    (bitToBin b A r).size ≤ A.size := by
   dsimp only [bitToBin]
-  split_ifs <;> simp [Proposition.size]
+  split_ifs
+  · exact le_rfl
+  · exact one_le_size A
 
 /-- Sum vector of a 3-to-2 carry-save adder. -/
 @[expose] def csaS {b : ℕ} (X Y Z : BinVec V b) : BinVec V b :=
@@ -885,16 +887,26 @@ theorem workSize_mono {b M₁ M₂ : ℕ} (h : M₁ ≤ M₂) : workSize b M₁ 
   unfold workSize; exact Nat.mul_le_mul_left _ (by omega)
 
 theorem addCarry_le_workSize {b M : ℕ} {X Y : BinVec V b} (hX : VecSizeLe X M)
-    (hY : VecSizeLe Y M) {r : ℕ} (hr : r ≤ b) : (addCarry X Y r).size ≤ workSize b M := by
-  have := size_addCarry_le hX hY r
-  unfold workSize
-  nlinarith
+    (hY : VecSizeLe Y M) {r : ℕ} : (addCarry X Y r).size ≤ workSize b M := by
+  rcases le_or_gt r b with hr | hr
+  · have := size_addCarry_le hX hY r
+    unfold workSize
+    nlinarith
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : r ≠ 0)
+    have hnot : ¬ k < b := by omega
+    simp only [addCarry, hnot, ↓reduceDIte, Proposition.size, workSize]
+    nlinarith
 
 theorem borrow_le_workSize {b M : ℕ} {X Y : BinVec V b} (hX : VecSizeLe X M)
-    (hY : VecSizeLe Y M) {r : ℕ} (hr : r ≤ b) : (borrow X Y r).size ≤ workSize b M := by
-  have := size_borrow_le hX hY r
-  unfold workSize
-  nlinarith
+    (hY : VecSizeLe Y M) {r : ℕ} : (borrow X Y r).size ≤ workSize b M := by
+  rcases le_or_gt r b with hr | hr
+  · have := size_borrow_le hX hY r
+    unfold workSize
+    nlinarith
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : r ≠ 0)
+    have hnot : ¬ k < b := by omega
+    simp only [borrow, hnot, ↓reduceDIte, Proposition.size, workSize]
+    nlinarith
 
 theorem vecSizeLe_addBin_workSize {b M : ℕ} {X Y : BinVec V b}
     (hX : VecSizeLe X M) (hY : VecSizeLe Y M) : VecSizeLe (addBin X Y) (workSize b M) :=
@@ -930,9 +942,9 @@ theorem grows_addBin_congr {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
         ![X r, Y r, addCarry X Y r.val, X' r, Y' r, addCarry X' Y' r.val]
       have hA : ∀ i, (A i).size ≤ workSize b M :=
         vecCons_le ((hX r).trans le_workSize) <| vecCons_le ((hY r).trans le_workSize) <|
-          vecCons_le (addCarry_le_workSize hX hY r.isLt.le) <|
+          vecCons_le (addCarry_le_workSize hX hY) <|
             vecCons_le ((hX' r).trans le_workSize) <| vecCons_le ((hY' r).trans le_workSize) <|
-              vecCons_le (addCarry_le_workSize hX' hY' r.isLt.le) fun i => i.elim0
+              vecCons_le (addCarry_le_workSize hX' hY') fun i => i.elim0
       obtain ⟨L₁, g₁, hc', hs'⟩ := grows_step2 hL₀
         [Formula.iff (var (0 : Fin 6)) (var 3), Formula.iff (var 1) (var 4),
           Formula.iff (var 2) (var 5)]
@@ -958,8 +970,8 @@ theorem grows_addBin_comm {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
       let A : Fin 4 → Formula V := ![X r, Y r, addCarry X Y r.val, addCarry Y X r.val]
       have hA : ∀ i, (A i).size ≤ workSize b M :=
         vecCons_le ((hX r).trans le_workSize) <| vecCons_le ((hY r).trans le_workSize) <|
-          vecCons_le (addCarry_le_workSize hX hY r.isLt.le) <|
-            vecCons_le (addCarry_le_workSize hY hX r.isLt.le) fun i => i.elim0
+          vecCons_le (addCarry_le_workSize hX hY) <|
+            vecCons_le (addCarry_le_workSize hY hX) fun i => i.elim0
       obtain ⟨L₁, g₁, hc', hs'⟩ := grows_step2 hL₀
         [Formula.iff (var (2 : Fin 4)) (var 3)]
         (Formula.iff (maj3 (var 0) (var 1) (var 2)) (maj3 (var 1) (var 0) (var 3)))
@@ -986,7 +998,7 @@ theorem grows_addBin_zero_right {Γ L : List (Formula V)} (hL : Frege.IsProof Γ
         (by decide) (by decide) (by decide) (by decide)
         ![X r, addCarry X (zeroBin b) r.val]
         (vecCons_le ((hX r).trans le_workSize) <|
-          vecCons_le (addCarry_le_workSize hX hZ r.isLt.le) fun i => i.elim0)
+          vecCons_le (addCarry_le_workSize hX hZ) fun i => i.elim0)
         (by simp [hc])
       exact ⟨L₁, g₁, by simpa [addCarry, zeroBin, r.isLt] using hc', hs'⟩
 
@@ -1073,10 +1085,10 @@ theorem grows_addBin_assoc {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
       vecCons_le ((hXw r).trans le_workSize) <|
         vecCons_le (((hY r).trans le_workSize).trans le_workSize) <|
           vecCons_le ((hZw r).trans le_workSize) <|
-            vecCons_le ((addCarry_le_workSize hX hY r.isLt.le).trans le_workSize) <|
-              vecCons_le (addCarry_le_workSize hXY hZw r.isLt.le) <|
-                vecCons_le ((addCarry_le_workSize hY hZ r.isLt.le).trans le_workSize) <|
-                  vecCons_le (addCarry_le_workSize hXw hYZ r.isLt.le) fun i => i.elim0)
+            vecCons_le ((addCarry_le_workSize hX hY).trans le_workSize) <|
+              vecCons_le (addCarry_le_workSize hXY hZw) <|
+                vecCons_le ((addCarry_le_workSize hY hZ).trans le_workSize) <|
+                  vecCons_le (addCarry_le_workSize hXw hYZ) fun i => i.elim0)
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (maj3 (var 0) (var 1) (var 3)) (maj3 sL (var 2) (var 4))
     (maj3 (var 1) (var 2) (var 5)) (maj3 (var 0) sR (var 6))
@@ -1122,9 +1134,9 @@ theorem grows_csa3_eq {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
       vecCons_le (((hX r).trans le_workSize).trans le_workSize) <|
         vecCons_le (((hY r).trans le_workSize).trans le_workSize) <|
           vecCons_le ((hZw r).trans le_workSize) <| vecCons_le (hcBit_sz r) <|
-            vecCons_le (addCarry_le_workSize hS hC r.isLt.le) <|
-              vecCons_le ((addCarry_le_workSize hX hY r.isLt.le).trans le_workSize) <|
-                vecCons_le (addCarry_le_workSize hXY hZw r.isLt.le) fun i => i.elim0)
+            vecCons_le (addCarry_le_workSize hS hC) <|
+              vecCons_le ((addCarry_le_workSize hX hY).trans le_workSize) <|
+                vecCons_le (addCarry_le_workSize hXY hZw) fun i => i.elim0)
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (maj3 (var 0) (var 1) (var 2)) (maj3 sCSA (var 3) (var 4))
     (maj3 (var 0) (var 1) (var 5)) (maj3 sXY (var 2) (var 6))
@@ -1261,9 +1273,9 @@ theorem grows_leBin_congr {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
         ![X r, Y r, borrow X Y r.val, X' r, Y' r, borrow X' Y' r.val]
       have hA : ∀ i, (A i).size ≤ workSize b M :=
         vecCons_le ((hX r).trans le_workSize) <| vecCons_le ((hY r).trans le_workSize) <|
-          vecCons_le (borrow_le_workSize hX hY r.isLt.le) <|
+          vecCons_le (borrow_le_workSize hX hY) <|
             vecCons_le ((hX' r).trans le_workSize) <| vecCons_le ((hY' r).trans le_workSize) <|
-              vecCons_le (borrow_le_workSize hX' hY' r.isLt.le) fun i => i.elim0
+              vecCons_le (borrow_le_workSize hX' hY') fun i => i.elim0
       obtain ⟨L₂, g₂, hb₂⟩ := grows_step hL₀
         [Formula.iff (var (0 : Fin 6)) (var 3), Formula.iff (var 1) (var 4),
           Formula.iff (var 2) (var 5)]
@@ -1274,8 +1286,8 @@ theorem grows_leBin_congr {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
           List.forall_mem_cons.2 ⟨hsub _ (hYY' r),
             List.forall_mem_cons.2 ⟨hb₁, List.forall_mem_nil _⟩⟩⟩)
       exact ⟨L₂, g₂, by simpa [borrow, r.isLt, A, borrowStepF] using hb₂⟩
-  obtain ⟨L₂, g₂, h₂⟩ := grows_neg_of_iff g₁.proof (borrow_le_workSize hX hY le_rfl)
-    (borrow_le_workSize hX' hY' le_rfl) hb (g₁.subset _ hle)
+  obtain ⟨L₂, g₂, h₂⟩ := grows_neg_of_iff g₁.proof (borrow_le_workSize hX hY)
+    (borrow_le_workSize hX' hY') hb (g₁.subset _ hle)
   exact ⟨L₂, (g₁.trans g₂).mono (by ring_nf; omega), h₂⟩
 
 /-- Reflexivity of `leBin`: `X ≤ X`. -/
@@ -1289,7 +1301,7 @@ theorem grows_leBin_refl {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
         (Proposition.neg (borrowStepF (var 0) (var 0) (var 1))) (by decide) (by decide)
         ![X r, borrow X X r.val]
         (vecCons_le ((hX r).trans le_workSize) <|
-          vecCons_le (borrow_le_workSize hX hX r.isLt.le) fun i => i.elim0)
+          vecCons_le (borrow_le_workSize hX hX) fun i => i.elim0)
         (by simp [hb₁])
       exact ⟨L₂, g₂, by simpa [borrow, r.isLt, borrowStepF] using hb₂⟩
 
@@ -1306,7 +1318,7 @@ theorem grows_leBin_zero_left {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L
         (Proposition.neg (borrowStepF ⊥ (var 0) (var 1))) (by decide) (by decide)
         ![X r, borrow (zeroBin b) X r.val]
         (vecCons_le ((hX r).trans le_workSize) <|
-          vecCons_le (borrow_le_workSize hZ hX r.isLt.le) fun i => i.elim0)
+          vecCons_le (borrow_le_workSize hZ hX) fun i => i.elim0)
         (by simp [hb₁])
       exact ⟨L₂, g₂, by simpa [borrow, zeroBin, r.isLt, borrowStepF] using hb₂⟩
 
@@ -1328,9 +1340,9 @@ theorem grows_leBin_trans {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
       have hA : ∀ i, (A i).size ≤ workSize b M :=
         vecCons_le ((hX r).trans le_workSize) <| vecCons_le ((hY r).trans le_workSize) <|
           vecCons_le ((hZ r).trans le_workSize) <|
-            vecCons_le (borrow_le_workSize hX hY r.isLt.le) <|
-              vecCons_le (borrow_le_workSize hY hZ r.isLt.le) <|
-                vecCons_le (borrow_le_workSize hX hZ r.isLt.le) fun i => i.elim0
+            vecCons_le (borrow_le_workSize hX hY) <|
+              vecCons_le (borrow_le_workSize hY hZ) <|
+                vecCons_le (borrow_le_workSize hX hZ) fun i => i.elim0
       obtain ⟨L₂, g₂, h₂⟩ := grows_step hL₀ [invF (var (3 : Fin 6)) (var 4) (var 5)]
         (invF (borrowStepF (var 0) (var 1) (var 3))
               (borrowStepF (var 1) (var 2) (var 4))
@@ -1341,9 +1353,9 @@ theorem grows_leBin_trans {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     [invF (var (0 : Fin 3)) (var 1) (var 2), Proposition.neg (var 0), Proposition.neg (var 1)]
     (Proposition.neg (var 2)) (by decide) (by decide)
     ![borrow X Y b, borrow Y Z b, borrow X Z b]
-    (vecCons_le (borrow_le_workSize hX hY le_rfl) <|
-      vecCons_le (borrow_le_workSize hY hZ le_rfl) <|
-        vecCons_le (borrow_le_workSize hX hZ le_rfl) fun i => i.elim0)
+    (vecCons_le (borrow_le_workSize hX hY) <|
+      vecCons_le (borrow_le_workSize hY hZ) <|
+        vecCons_le (borrow_le_workSize hX hZ) fun i => i.elim0)
     (List.forall_mem_cons.2 ⟨hinv, List.forall_mem_cons.2 ⟨g₁.subset _ hXY,
       List.forall_mem_cons.2 ⟨g₁.subset _ hYZ, List.forall_mem_nil _⟩⟩⟩)
   exact ⟨L₂, (g₁.trans g₂).mono (by ring_nf; omega), h₂⟩
@@ -1382,10 +1394,10 @@ theorem grows_leBin_add_left {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
         vecCons_le (((hX r).trans le_workSize).trans le_workSize) <|
           vecCons_le (((hX' r).trans le_workSize).trans le_workSize) <|
             vecCons_le (((hY r).trans le_workSize).trans le_workSize) <|
-              vecCons_le ((addCarry_le_workSize hX hY r.isLt.le).trans le_workSize) <|
-                vecCons_le ((addCarry_le_workSize hX' hY r.isLt.le).trans le_workSize) <|
-                  vecCons_le ((borrow_le_workSize hX hX' r.isLt.le).trans le_workSize) <|
-                    vecCons_le (borrow_le_workSize hS hS' r.isLt.le) fun i => i.elim0
+              vecCons_le ((addCarry_le_workSize hX hY).trans le_workSize) <|
+                vecCons_le ((addCarry_le_workSize hX' hY).trans le_workSize) <|
+                  vecCons_le ((borrow_le_workSize hX hX').trans le_workSize) <|
+                    vecCons_le (borrow_le_workSize hS hS') fun i => i.elim0
       obtain ⟨L₂, g₂, h₂⟩ := grows_step hL₀
         [deltaOk (var (3 : Fin 7)) (var 4) (var 5) (var 6)]
         (deltaOk (maj3 (var 0) (var 2) (var 3))
@@ -1398,10 +1410,10 @@ theorem grows_leBin_add_left {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
   let A : Fin 4 → Formula V :=
     ![addCarry X Y b, addCarry X' Y b, borrow X X' b, borrow (addBin X Y) (addBin X' Y) b]
   have hA : ∀ i, (A i).size ≤ W :=
-    vecCons_le ((addCarry_le_workSize hX hY le_rfl).trans le_workSize) <|
-      vecCons_le ((addCarry_le_workSize hX' hY le_rfl).trans le_workSize) <|
-        vecCons_le ((borrow_le_workSize hX hX' le_rfl).trans le_workSize) <|
-          vecCons_le (borrow_le_workSize hS hS' le_rfl) fun i => i.elim0
+    vecCons_le ((addCarry_le_workSize hX hY).trans le_workSize) <|
+      vecCons_le ((addCarry_le_workSize hX' hY).trans le_workSize) <|
+        vecCons_le ((borrow_le_workSize hX hX').trans le_workSize) <|
+          vecCons_le (borrow_le_workSize hS hS') fun i => i.elim0
   obtain ⟨L₂, g₂, hB₂, hC₂⟩ := grows_step2 g₁.proof
     [deltaOk (var (0 : Fin 4)) (var 1) (var 2) (var 3),
       Proposition.neg (var 2), Proposition.neg (var 1)]
@@ -1426,13 +1438,13 @@ theorem grows_leBin_add {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
   let M₂ := workSize b M₁
   have hM12 : M₁ ≤ M₂ := le_workSize
   obtain ⟨L₁, g₁, hcomm₁, hc₁⟩ := grows_addBin_comm hL X' Y' hX' hY'
-  obtain ⟨L₂, g₂, hnoYX'⟩ := grows_neg_of_iff g₁.proof (addCarry_le_workSize hX' hY' le_rfl)
-    (addCarry_le_workSize hY' hX' le_rfl) hc₁ (g₁.subset _ hno)
+  obtain ⟨L₂, g₂, hnoYX'⟩ := grows_neg_of_iff g₁.proof (addCarry_le_workSize hX' hY')
+    (addCarry_le_workSize hY' hX') hc₁ (g₁.subset _ hno)
   obtain ⟨L₃, g₃, hleYX', hnoY_X'⟩ := grows_leBin_add_left g₂.proof hY hY' hX'
     (g₂.subset _ (g₁.subset _ hYY')) hnoYX'
   obtain ⟨L₄, g₄, hcomm₂, hc₂⟩ := grows_addBin_comm g₃.proof Y X' hY hX'
-  obtain ⟨L₅, g₅, hnoX'Y⟩ := grows_neg_of_iff g₄.proof (addCarry_le_workSize hY hX' le_rfl)
-    (addCarry_le_workSize hX' hY le_rfl) hc₂ (g₄.subset _ hnoY_X')
+  obtain ⟨L₅, g₅, hnoX'Y⟩ := grows_neg_of_iff g₄.proof (addCarry_le_workSize hY hX')
+    (addCarry_le_workSize hX' hY) hc₂ (g₄.subset _ hnoY_X')
   have hS_YX' := vecSizeLe_addBin_workSize hY hX'
   have hS_X'Y := vecSizeLe_addBin_workSize hX' hY
   have hS_Y'X' := vecSizeLe_addBin_workSize hY' hX'
@@ -1512,27 +1524,36 @@ private theorem mod_two_pow_succ_eq (k m : ℕ) :
 /-- Exact Boolean semantics of `addCarry X Y m`: carry into position `m` equals overflow of the
 low `m` bits of `X` and `Y`. -/
 theorem eval_addCarry {b : ℕ} (X Y : BinVec V b) (σ : V → Bool) :
-    ∀ m ≤ b, (addCarry X Y m).eval σ =
+    ∀ m, (addCarry X Y m).eval σ =
       decide (2 ^ m ≤ Nat.ofBits (fun r => (X r).eval σ) % 2 ^ m +
         Nat.ofBits (fun r => (Y r).eval σ) % 2 ^ m)
-  | 0, _ => by simp [addCarry, Nat.mod_one]
-  | m + 1, hm => by
-    have ih := eval_addCarry X Y σ m (by omega)
-    have hlt : m < b := by omega
+  | 0 => by simp [addCarry, Nat.mod_one]
+  | m + 1 => by
+    have ih := eval_addCarry X Y σ m
     set k₁ := Nat.ofBits fun r => (X r).eval σ
     set k₂ := Nat.ofBits fun r => (Y r).eval σ
-    have hb₁ : (X ⟨m, hlt⟩).eval σ = k₁.testBit m := by simp [k₁, hlt]
-    have hb₂ : (Y ⟨m, hlt⟩).eval σ = k₂.testBit m := by simp [k₂, hlt]
     dsimp only [addCarry]
-    rw [dite_eq_left_of_eq_true (eq_true hlt), eval_maj3, hb₁, hb₂, ih]
-    have hm1 := mod_two_pow_succ_eq k₁ m
-    have hm2 := mod_two_pow_succ_eq k₂ m
-    have hpow : 2 ^ (m + 1) = 2 ^ m + 2 ^ m := by rw [pow_succ]; ring
-    have hr1 : k₁ % 2 ^ m < 2 ^ m := Nat.mod_lt _ (Nat.two_pow_pos _)
-    have hr2 : k₂ % 2 ^ m < 2 ^ m := Nat.mod_lt _ (Nat.two_pow_pos _)
-    cases h1 : k₁.testBit m <;> cases h2 : k₂.testBit m <;>
-      by_cases hc : 2 ^ m ≤ k₁ % 2 ^ m + k₂ % 2 ^ m <;>
-      simp_all <;> omega
+    by_cases hlt : m < b
+    · have hb₁ : (X ⟨m, hlt⟩).eval σ = k₁.testBit m := by simp [k₁, hlt]
+      have hb₂ : (Y ⟨m, hlt⟩).eval σ = k₂.testBit m := by simp [k₂, hlt]
+      rw [dite_eq_left_of_eq_true (eq_true hlt), eval_maj3, hb₁, hb₂, ih]
+      have hm1 := mod_two_pow_succ_eq k₁ m
+      have hm2 := mod_two_pow_succ_eq k₂ m
+      have hpow : 2 ^ (m + 1) = 2 ^ m + 2 ^ m := by rw [pow_succ]; ring
+      have hr1 : k₁ % 2 ^ m < 2 ^ m := Nat.mod_lt _ (Nat.two_pow_pos _)
+      have hr2 : k₂ % 2 ^ m < 2 ^ m := Nat.mod_lt _ (Nat.two_pow_pos _)
+      cases h1 : k₁.testBit m <;> cases h2 : k₂.testBit m <;>
+        by_cases hc : 2 ^ m ≤ k₁ % 2 ^ m + k₂ % 2 ^ m <;>
+        simp_all <;> omega
+    · simp only [hlt, ↓reduceDIte]
+      have hlt₁ : k₁ < 2 ^ b := Nat.ofBits_lt_two_pow _
+      have hlt₂ : k₂ < 2 ^ b := Nat.ofBits_lt_two_pow _
+      have hpow : 2 ^ (b + 1) ≤ 2 ^ (m + 1) := Nat.pow_le_pow_right (by omega) (by omega)
+      have hpow' : 2 ^ (b + 1) = 2 ^ b + 2 ^ b := by rw [pow_succ]; ring
+      have hm₁ : k₁ % 2 ^ (m + 1) ≤ k₁ := Nat.mod_le _ _
+      have hm₂ : k₂ % 2 ^ (m + 1) ≤ k₂ := Nat.mod_le _ _
+      have hnot : ¬ 2 ^ (m + 1) ≤ k₁ % 2 ^ (m + 1) + k₂ % 2 ^ (m + 1) := by omega
+      simp [hnot]
 
 /-- Exact Boolean semantics of `addCarryOut X Y`: `true` iff the `b`-bit sum of `X` and `Y`
 reaches or exceeds `2 ^ b`. -/
@@ -1540,14 +1561,14 @@ theorem eval_addCarryOut {b : ℕ} (X Y : BinVec V b) (σ : V → Bool) :
     (addCarryOut X Y).eval σ =
       decide (2 ^ b ≤ Nat.ofBits (fun r => (X r).eval σ) +
         Nat.ofBits (fun r => (Y r).eval σ)) := by
-  rw [addCarryOut, eval_addCarry X Y σ b le_rfl,
+  rw [addCarryOut, eval_addCarry X Y σ b,
     Nat.mod_eq_of_lt (Nat.ofBits_lt_two_pow _), Nat.mod_eq_of_lt (Nat.ofBits_lt_two_pow _)]
 
 /-- Bitwise Boolean semantics of `addBin X Y`. -/
 theorem eval_addBin {b : ℕ} (X Y : BinVec V b) (r : Fin b) (σ : V → Bool) :
     (addBin X Y r).eval σ =
       (Nat.ofBits (fun i => (X i).eval σ) + Nat.ofBits (fun i => (Y i).eval σ)).testBit r.val := by
-  rw [addBin, eval_xor3, eval_addCarry X Y σ r.val r.isLt.le]
+  rw [addBin, eval_xor3, eval_addCarry X Y σ r.val]
   set k₁ := Nat.ofBits fun i => (X i).eval σ
   set k₂ := Nat.ofBits fun i => (Y i).eval σ
   have hb₁ : (X r).eval σ = k₁.testBit r.val := by simp [k₁]
@@ -1684,29 +1705,31 @@ decreasing_by
   · exact hlt₁
   · exact hlt₂
 
-/-- Exact Hamming-weight counting semantics of `csaTree`: for `0 < b`, `pairVal (csaTree b As)`
-evaluates to the number of true formulas in `As` modulo `2 ^ b`. -/
-theorem ofBits_eval_pairVal_csaTree {b : ℕ} (hb : 0 < b) (As : List (Formula V)) (σ : V → Bool) :
+/-- Exact Hamming-weight counting semantics of `csaTree`: `pairVal (csaTree b As)` evaluates to
+the number of true formulas in `As` modulo `2 ^ b`. -/
+theorem ofBits_eval_pairVal_csaTree {b : ℕ} (As : List (Formula V)) (σ : V → Bool) :
     Nat.ofBits (fun r => (pairVal (csaTree b As) r).eval σ) =
       (As.countP fun a => a.eval σ) % 2 ^ b := by
-  rw [csaTree, ofBits_eval_pairVal_csaTreePairs, List.map_map]
-  have hleaf (a : Formula V) :
-      Nat.ofBits (fun r => (pairVal ⟨bitToBin b a, zeroBin b⟩ r).eval σ) = (a.eval σ).toNat := by
-    have hlt : (a.eval σ).toNat < 2 ^ b := by
-      have h2 : 2 ≤ 2 ^ b := by
-        calc 2 = 2 ^ 1 := by simp
-          _ ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) hb
-      cases a.eval σ <;> simp
-      omega
-    rw [pairVal, ofBits_eval_addBin, ofBits_eval_bitToBin hb, ofBits_eval_zeroBin, add_zero,
-      Nat.mod_eq_of_lt hlt]
-  have hsum : (As.map fun a => (a.eval σ).toNat).sum = As.countP fun a => a.eval σ := by
-    induction As with
-    | nil => rfl
-    | cons a xs ih =>
-      simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
-      cases a.eval σ <;> simp [Nat.add_comm]
-  simp only [Function.comp_def, hleaf, hsum]
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · simp [Nat.mod_one]
+  · rw [csaTree, ofBits_eval_pairVal_csaTreePairs, List.map_map]
+    have hleaf (a : Formula V) :
+        Nat.ofBits (fun r => (pairVal ⟨bitToBin b a, zeroBin b⟩ r).eval σ) = (a.eval σ).toNat := by
+      have hlt : (a.eval σ).toNat < 2 ^ b := by
+        have h2 : 2 ≤ 2 ^ b := by
+          calc 2 = 2 ^ 1 := by simp
+            _ ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) hb
+        cases a.eval σ <;> simp
+        omega
+      rw [pairVal, ofBits_eval_addBin, ofBits_eval_bitToBin hb, ofBits_eval_zeroBin, add_zero,
+        Nat.mod_eq_of_lt hlt]
+    have hsum : (As.map fun a => (a.eval σ).toNat).sum = As.countP fun a => a.eval σ := by
+      induction As with
+      | nil => rfl
+      | cons a xs ih =>
+        simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
+        cases a.eval σ <;> simp [Nat.add_comm]
+    simp only [Function.comp_def, hleaf, hsum]
 
 private theorem subst_constBin {b k : ℕ} (r : Fin b) :
     Proposition.subst (Atom' := V) Fin.elim0 (constBin (V := Fin 0) b k r) = constBin b k r := by
