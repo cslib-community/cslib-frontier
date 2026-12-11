@@ -28,6 +28,7 @@ for a saved frame whose length is linear in that slack.
 
 * `RowCallLevel.slack_add_rank_le` gives the level drop for each kind of call.
 * `RowCallLevel.frame_add_need_le` gives the resulting stack payment.
+* `RowCallLevel.place_add_rank_le` bounds the descendant's numerical scratch precision.
 -/
 
 public section
@@ -135,6 +136,16 @@ theorem slack_le_rank (level : RowCallLevel tiers) : level.slack ≤ level.rank 
     (2 * tiers + 2) * (level.budget + 1) at hpay
   rw [Nat.add_mul, one_mul] at hpay
   unfold rank
+  omega
+
+/-- The caller's slack pays for digit lookahead. A root bound on place plus scaled
+rank therefore bounds the scratch precision at every admitted descendant
+([OpenAI2026LogSpace, §11.5, (11.6)]). -/
+theorem place_add_rank_le {slack parent child rate t u : ℕ}
+    (hdrop : slack + child ≤ parent) (hplace : u ≤ t + rate * slack) :
+    u + rate * child ≤ t + rate * parent := by
+  have hscaled := Nat.mul_le_mul_left rate hdrop
+  rw [Nat.mul_add] at hscaled
   omega
 
 /-- A saved frame and its stack delimiter fit in the decrease of the scaled level. -/

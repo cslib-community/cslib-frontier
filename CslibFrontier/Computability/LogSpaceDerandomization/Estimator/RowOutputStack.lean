@@ -781,7 +781,8 @@ theorem system_scopeReplay {m : ℕ} (p : EstimatorParams) (rounds N : ℕ)
   replay.transport (baseWaiting P cap hcap) (fun _ _ => rfl) (fun _ _ => rfl)
 
 /-- Projecting the operand's scope onto the row-output stack installs the descriptor's
-actual lower row. The numeric root preserves that underlying row context. -/
+actual lower row. The child retains the root's scratch bound, including any
+reserved arithmetic lookahead, at every tier of that row. -/
 theorem system_singlePort_context {m : ℕ} (p : EstimatorParams) (rounds l N rate : ℕ)
     (rowContext : Par → Context m)
     (replay : Context.ScopeReplay p rounds N
@@ -789,24 +790,36 @@ theorem system_singlePort_context {m : ℕ} (p : EstimatorParams) (rounds l N ra
       (fun r => (.inr (.inr (.inl (.inl r))), none)))
     (a : α) (waiting : List (sys).Frame) (i : Parameters m K) (q : SinglePortOperand)
     (owned : rowContext ((sys).par ((.inl (.inr (.inl none)), waiting), a)).2 = i.context)
-    (selected : i.singlePortOperand p rounds l N rate = some q) :
+    (selected : i.singlePortOperand p rounds l N rate = some q)
+    (valid : i.forward.base.ValidGroup) :
     let frames : List (sys).Frame := (q.scope K).map fun r =>
       (.inl (.inr (.inr (.inl (.inl r)))), none)
-    ∃ (r : Row m) (child : RowCallData m), i.context.row = some r ∧
+    let entry : Request e K := .inr (.inl ⟨q.ordinal, q.place⟩)
+    let ctx := rowContext ((sys).par ((entry, frames ++ waiting), a)).2
+    ∃ (r : Row m) (child : RowCallData m) (origin : Call),
+      i.context.row = some r ∧ i.call = some origin ∧
       (Desc.ofNat m N r.slack q.descriptor).singlePortCall
         {p with roof := i.context.roof} r.task rounds N r.query.budget r.slack
         i.context.modulus r.environment = some child ∧
       q.ordinal = child.port ∧
-      rowContext ((sys).par ((.inr (.inl ⟨q.ordinal, q.place⟩), frames ++ waiting), a)).2 =
-        ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩ := by
-  intro frames
-  obtain ⟨r, child, hrow, hcall, _, ordinal, installed⟩ :=
-    Parameters.singlePortOperand_spec p rounds l N rate selected
-  refine ⟨r, child, hrow, hcall, ordinal, ?_⟩
-  change rowContext ((sys).par ((.inl (.inr (.inl none)), frames ++ waiting), a)).2 = _
-  rw [(system_scopeReplay P cap hcap p rounds N rowContext replay).prepend a (q.scope K) waiting,
-    owned]
-  exact installed
+      ctx = ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩ ∧
+      (∃ offset, i.current.digitReplay = some (.inr offset) ∧
+        replayValuePlace origin.place offset = some q.place) ∧
+      ∀ (tier : Fin 2048) (coefficient reserve : ℕ), 20 ≤ coefficient →
+        origin.place + coefficient * i.rank + reserve ≤ cap a →
+        q.place + coefficient * ctx.rankAt tier + reserve ≤ cap a := by
+  intro frames entry ctx
+  obtain ⟨r, child, origin, hrow, howner, hcall, ordinal, installed, read, hprecision⟩ :=
+    Parameters.singlePortOperand_spec p rounds l N rate selected valid
+  have hctx : ctx = ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩ := by
+    change rowContext ((sys).par ((.inl (.inr (.inl none)), frames ++ waiting), a)).2 = _
+    rw [(system_scopeReplay P cap hcap p rounds N rowContext replay).prepend a (q.scope K) waiting,
+      owned]
+    exact installed
+  refine ⟨r, child, origin, hrow, howner, hcall, ordinal, hctx, read, ?_⟩
+  intro tier coefficient reserve hc hroom
+  rw [hctx]
+  exact (Nat.add_le_add_right (hprecision tier coefficient hc) reserve).trans hroom
 
 /-- At a shared callback, the existing evaluator's parameters come from the projected
 waiting requests. Numeric root and operand frames introduce no row-context step. -/

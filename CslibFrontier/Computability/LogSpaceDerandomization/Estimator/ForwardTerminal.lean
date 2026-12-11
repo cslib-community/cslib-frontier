@@ -6606,7 +6606,8 @@ private theorem Context.step_rowLocation {c : Context m} {r target : Row m}
     subst target
     exact .inl ⟨rfl, .inl ⟨rfl, rfl⟩⟩
 
-private def Context.rankAt {tiers : ℕ} (c : Context m) (tier : Fin tiers) : ℕ :=
+/-- Structural call credit at a given tier, with zero credit outside valid row groups. -/
+def Context.rankAt {tiers : ℕ} (c : Context m) (tier : Fin tiers) : ℕ :=
   c.row.elim 0 fun r =>
     if h : r.query.producingGroup < groups r.query.budget then
       RowCallLevel.rank ⟨r.query.budget, ⟨r.query.producingGroup, h⟩, tier⟩
@@ -20686,7 +20687,7 @@ theorem Parameters.singlePortOperand_inSpace (p : EstimatorParams) (m K rounds l
 /-- A resolved operand enters the very row specified by the descriptor's single-port value.
 The compact scope keeps the common field and roof. The lower clock leaves at least the
 producing group's slack for the suspended frames. -/
-theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate : ℕ)
+private theorem Parameters.singlePortOperand_scope (p : EstimatorParams) (rounds l N rate : ℕ)
     {i : Parameters m K} {q : SinglePortOperand}
     (h : i.singlePortOperand p rounds l N rate = some q) :
     ∃ (r : Row m) (child : RowCallData m),
@@ -20695,19 +20696,21 @@ theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate
         {p with roof := i.context.roof} r.task rounds N r.query.budget r.slack
         i.context.modulus r.environment = some child ∧
       child.clock + r.slack ≤ r.query.budget ∧ q.ordinal = child.port ∧
+      i.call.isSome = true ∧ operand i = some (true, q.place) ∧
+      q.place ≤ i.selected.place + 20 ∧
       (q.scope K).foldr (fun req c => c.step p rounds N req) i.context =
         ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩ := by
   have guard : legalOperand l N rate i = true := by
     by_contra rejected
     simp [Parameters.singlePortOperand, rejected] at h
-  have present : i.context.row.isSome := by
+  have present : i.context.row.isSome ∧ i.call.isSome := by
     unfold legalOperand at guard
     cases op : operand i with
     | none => simp [op] at guard
     | some bt =>
       simp only [op, Option.any_some, Bool.and_eq_true] at guard
-      exact guard.1.1.1
-  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp present
+      exact guard.1.1
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp present.1
   have hrow : i.row = r := by simp [Parameters.row, hr]
   simp only [Parameters.singlePortOperand, guard, ↓reduceIte] at h
   cases op : operand i with
@@ -20718,6 +20721,9 @@ theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate
     · simp [op] at h
     · simp only [op] at h
       obtain ⟨child, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+      have hplace : place ≤ i.selected.place + 20 := by
+        simp only [legalOperand, op, Option.any_some, Bool.and_eq_true] at guard
+        exact of_decide_eq_true guard.2
       let D := Desc.ofNat m N r.slack i.selected.descriptor
       let cfg : EstimatorParams := {p with roof := i.context.roof}
       have single := hc
@@ -20751,7 +20757,7 @@ theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate
         have constants := i.context.step_constants p rounds N index
         refine ⟨r, child, hr, single, D.firstRowCall_budget_add_slack_le
           cfg r.task rounds N r.query.budget r.slack i.context.modulus r.environment first,
-          rfl, ?_⟩
+          rfl, present.2, rfl, hplace, ?_⟩
         change owner.replayDescriptor p rounds N request = _
         have delegates : request.delegatesTerminal = true :=
           DescriptorTerminal.Kind.terminalRequest_delegates .single
@@ -21215,6 +21221,68 @@ between route bands leaves room for arithmetic expression nodes in the same prod
 def Parameters.rank (i : Parameters m K) : ℕ :=
   i.forward.base.rankAt (routeTier m i.current)
 
+/-- A scoped operand installs the descriptor's lower row and inherits the caller's
+scratch bound at every child tier. The read can use the resulting precision even
+at the child's last group, where the local group slack is one. -/
+theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate : ℕ)
+    {i : Parameters m K} {q : SinglePortOperand}
+    (h : i.singlePortOperand p rounds l N rate = some q) (hvalid : i.forward.base.ValidGroup) :
+    ∃ (r : Row m) (child : RowCallData m) (origin : Call),
+      i.context.row = some r ∧ i.call = some origin ∧
+      (Desc.ofNat m N r.slack q.descriptor).singlePortCall
+        {p with roof := i.context.roof} r.task rounds N r.query.budget r.slack
+        i.context.modulus r.environment = some child ∧
+      q.ordinal = child.port ∧
+      let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
+      (q.scope K).foldr (fun req c => c.step p rounds N req) i.context = target ∧
+      (∃ offset, i.current.digitReplay = some (.inr offset) ∧
+        replayValuePlace origin.place offset = some q.place) ∧
+      ∀ (tier : Fin 2048) (coefficient : ℕ), 20 ≤ coefficient →
+        q.place + coefficient * target.rankAt tier ≤ origin.place + coefficient * i.rank := by
+  obtain ⟨r, child, hr, hc, hclock, hport, present, decoded, hp, installed⟩ :=
+    Parameters.singlePortOperand_scope p rounds l N rate h
+  obtain ⟨origin, horigin⟩ := Option.isSome_iff_exists.mp present
+  have read : ∃ offset, i.current.digitReplay = some (.inr offset) ∧
+      replayValuePlace origin.place offset = some q.place := by
+    rcases route : i.current with (req | (_ | offset)) | req
+    all_goals simp only [operand, route, Route.operandOffset, Parameters.selected, horigin,
+      Option.getD_some] at decoded
+    all_goals try cases decoded
+    refine ⟨offset, by simp only [Route.digitReplay, Option.map_some], ?_⟩
+    simp [replayValuePlace, decoded]
+  refine ⟨r, child, origin, hr, horigin, hc, hport, installed, read, ?_⟩
+  have hq : i.context.query = some r.query := congrArg (Option.map Row.query) hr
+  obtain ⟨base, hb, hbudget, hgroup⟩ := i.forward.query_base hq
+  have hg := hvalid base (Option.mem_def.mpr hb)
+  intro tier coeff hcoeff
+  have ht : (Row.ofCall child).query.producingGroup <
+      groups (Row.ofCall child).query.budget := by
+    simp [Row.ofCall, groups]
+  let parentLevel : RowCallLevel 2048 :=
+    ⟨base.query.budget, ⟨base.query.producingGroup, hg⟩, routeTier m i.current⟩
+  let childLevel : RowCallLevel 2048 :=
+    ⟨child.clock, ⟨(Row.ofCall child).query.producingGroup, ht⟩, tier⟩
+  have hparent : i.rank = parentLevel.rank := by simp [rank, Context.rankAt, hb, hg, parentLevel]
+  let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
+  have hchild : target.rankAt tier = childLevel.rank := by
+    simp only [target, Context.rankAt, Option.elim_some, dite_eq_left ht, childLevel]
+    rfl
+  have hslack : parentLevel.slack = r.slack := by
+    simp only [parentLevel, RowCallLevel.slack, Row.slack, hbudget, hgroup]
+  have hdrop := RowCallLevel.slack_add_rank_le (caller := parentLevel) (callee := childLevel)
+    (.inr (by
+      rw [hslack]
+      change child.clock + r.slack ≤ base.query.budget
+      rwa [hbudget]))
+  change q.place + coeff * target.rankAt tier ≤ origin.place + coeff * i.rank
+  rw [hparent, hchild]
+  refine RowCallLevel.place_add_rank_le hdrop ?_
+  have hpos := r.query.slack_pos
+  have hcharge : 20 ≤ coeff * parentLevel.slack :=
+    hcoeff.trans (Nat.le_mul_of_pos_right _ (by rw [hslack]; exact hpos))
+  simpa only [Parameters.selected, horigin, Option.getD_some] using
+    hp.trans (Nat.add_le_add_left hcharge i.selected.place)
+
 private theorem Parameters.sameGroup_drop {parent child : Parameters m K}
     {base : Row m} {q : KeptVisitInput} (hb : parent.forward.base.row = some base)
     (hg : base.query.producingGroup < groups base.query.budget)
@@ -21407,7 +21475,8 @@ private theorem system_expression_transition (l N rate : ℕ)
   exact ⟨hbase.symm ▸ hv, by omega, by omega⟩
 
 /-- Every suspended contribution pays for its full frame by a decrease in the combined
-stack rank. The relative bound for a live operand also reserves the child's digit credit.
+stack rank. A live operand preserves the separate rank-and-place bound on scratch precision
+and pays its physical frame out of the corresponding stack credit.
 The forward evaluator's `system_candidate_base` supplies the replay law. -/
 theorem system_contribution_transition (l N rate : ℕ)
     (hbase : ∀ a pair (waiting : List P.Frame),
@@ -21426,9 +21495,11 @@ theorem system_contribution_transition (l N rate : ℕ)
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K (.inr (.inl call))).length + C * parent.rank ∧
         ∀ (b : Bool) (t : ℕ), req = operandRoute call.place b t →
-          (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+          ((sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
               C * child.rank + 66 * t ≤
-            2 * (encRoute K (.inr (.inl call))).length + C * parent.rank + 66 * call.place := by
+            2 * (encRoute K (.inr (.inl call))).length + C * parent.rank + 66 * call.place) ∧
+          ∀ coefficient ≥ 20,
+            t + coefficient * child.rank ≤ call.place + coefficient * parent.rank := by
   let sys := system P l N rate read hread
   let kind := contributionKind P (hread := hread) l N rate
   obtain ⟨C, hC⟩ := system_contribution_call_charge P (hread := hread) l N rate
@@ -21470,6 +21541,7 @@ theorem system_contribution_transition (l N rate : ℕ)
     omega
   · intro b t operandRequest
     have hrelative : ∃ bit place, req = operandRoute call.place bit place ∧
+        place ≤ call.place + 20 ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length + 66 * place ≤
           2 * (encRoute K (.inr (.inl call))).length + C * r.slack + 66 * call.place := by
       rcases hroute with hc | ⟨op, hreq, hrelative⟩
@@ -21482,8 +21554,9 @@ theorem system_contribution_transition (l N rate : ℕ)
           simp [encodeOperand, IndexedDigitOffset.ofRequest] at bad
         | some next =>
           obtain ⟨bit, place⟩ := next
-          exact ⟨bit, place, hreq, (hrelative bit place rfl).2.2⟩
-    obtain ⟨bit, place, hreq, h⟩ := hrelative
+          obtain ⟨hp, _, hframe⟩ := hrelative bit place rfl
+          exact ⟨bit, place, hreq, hp, hframe⟩
+    obtain ⟨bit, place, hreq, hplace, h⟩ := hrelative
     have equal : (bit, place) = (b, t) := by
       have off := Sum.inr.inj (Sum.inl.inj (hreq.symm.trans operandRequest))
       change encodeOperand call.place (some (bit, place)) =
@@ -21493,10 +21566,13 @@ theorem system_contribution_transition (l N rate : ℕ)
     cases equal
     change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
         66 * t ≤ 2 * (encRoute K (.inr (.inl call))).length + C * r.slack + 66 * call.place at h
-    change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-        C * child.rank + 66 * t ≤
-      2 * (encRoute K (.inr (.inl call))).length + C * parent.rank + 66 * call.place
-    omega
+    refine ⟨?_, fun coefficient hcoef => ?_⟩
+    · change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+          C * child.rank + 66 * t ≤
+        2 * (encRoute K (.inr (.inl call))).length + C * parent.rank + 66 * call.place
+      omega
+    · have hcharge := hcoef.trans (Nat.le_mul_of_pos_right coefficient hpos)
+      exact RowCallLevel.place_add_rank_le hd (hplace.trans (Nat.add_le_add_left hcharge _))
 
 /-- The shared controller that resolves an earlier clamped row address. -/
 def previousKind (l N rate : ℕ) : (system P l N rate read hread).κ := Sum.inr .previous
