@@ -10,7 +10,7 @@ import CslibFrontier.Crypto.Computational.HashAndSign
 # Tests for the Collision-Resistant Hash-and-Sign Paradigm
 
 Provides concrete instantiations of `HashAndSign.scheme`, `HashAndSign.collisionFinder`,
-`HashAndSign.baseForger`, and `HashAndSign.fixedCollisionForger` on explicit fixed-length
+`HashAndSign.baseForger`, and `WordSignatureScheme.fixedPairForger` on explicit fixed-length
 signature and compression schemes, verifies compact signature evaluation and verification on
 arbitrary-length bit strings via Merkle–Damgård hashing, checks collision extraction from forgery
 logs, and demonstrates necessity of collision resistance against a constant hash family.
@@ -113,11 +113,11 @@ example : isCollision (merkleDamgard xorCompress) (fun _ _ => true) 2 [false, fa
 
 /-- Concrete one-query collision forger with identity signature-length bound `bound n = n`. -/
 abbrev idCollisionForger : Forger :=
-  HashAndSign.fixedCollisionForger id [] [true]
+  WordSignatureScheme.fixedPairForger id [] [true]
 
 theorem isOraclePPT_idCollisionForger :
     IsOraclePPT (encProd encBits encBits) idCollisionForger :=
-  HashAndSign.isOraclePPT_fixedCollisionForger .id' [] [true]
+  WordSignatureScheme.isOraclePPT_fixedPairForger .id' [] [true]
 
 -- Plain PPT and OraclePPT certificates for the two reduction adversaries of Theorem 13.4:
 example : IsPPT (encProd encBits encBits)

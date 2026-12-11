@@ -382,8 +382,8 @@ private theorem isOraclePPT_wordCollisionAttack :
         wordCollisionAttack a.1 a.2 := congrFun heq a
     rw [← hfun]).isOraclePPT
 
-private theorem withinWordQueries_wordCollisionAttack (n : ℕ) :
-    WithinWordQueries n 1 wordCollisionAttack := by
+private theorem withinAllQueries_wordCollisionAttack (n : ℕ) :
+    Game.WithinAllQueries n 1 wordCollisionAttack := by
   intro input
   simp only [wordCollisionAttack, ProbOracleComp.IsQueryBounded]
   have hq : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
@@ -774,7 +774,7 @@ example (S : WordSignatureScheme)
     {ε : ℕ → ℕ → ℝ≥0}
     (hOneMore : Game.SuccWithin
       (fun B n => ProbComp.eval (oneMoreWordGame S (fun n => n + 2) targets (fun _ => 1) B n))
-      WithinWordQueries ε) (n : ℕ) :
+      Game.WithinAllQueries ε) (n : ℕ) :
     Game.succProbability (ProbComp.eval
       (extractedRedemptionWordGame S (fun n => n + 2) targets (fun n => Fin (n + 2))
         encFinPoly decFinPoly (fun n => (Equiv.refl (Fin (n + 2))).toEmbedding)
@@ -782,6 +782,6 @@ example (S : WordSignatureScheme)
   succWithin_extractedRedemptionWordGame_withinQueries S (fun n => n + 2) targets
     (fun n => Fin (n + 2)) encFinPoly decFinPoly
     (fun n => (Equiv.refl (Fin (n + 2))).toEmbedding) (fun _ => 1) slotWordFinPoly
-    slotWordFinPoly_eq hOneMore n 1 wordCollisionAttack (withinWordQueries_wordCollisionAttack n)
+    slotWordFinPoly_eq hOneMore n 1 wordCollisionAttack (withinAllQueries_wordCollisionAttack n)
 
 end CslibFrontierTests.Crypto.AnonymousTokenRandomTargetPolyTime

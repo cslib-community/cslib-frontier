@@ -137,7 +137,6 @@ theorem mem_splayAccess_program (lt : M.Test) {i : Instr M (layout extra regs)}
       SearchTree.PointerMachine.Structured.seek,
       SearchTree.PointerMachine.Structured.seekStep, splayUp, splayStep, hRot, hDbl,
       Op.instr, Test.instr]
-    tauto
   · simp
 
 /-! ### Correspondence Between `SeekResult` and `SplayTree.focusSearch` -/

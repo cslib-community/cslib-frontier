@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Sigma protocols with aborts
@@ -132,10 +133,7 @@ theorem NonAbortComplete.accepts_of_mem_support_acceptedConversation [Fintype C]
     (h : P.NonAbortComplete R) {x : X} {y : Y} (hxy : R x y) {t : T} {c : C} {z : Z}
     (htcz : some (t, c, z) ∈ (P.acceptedConversation x y).support) :
     P.Accepts y t c (some z) := by
-  rw [acceptedConversation_eq_bind] at htcz
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at htcz
-  obtain ⟨c', -, tz, htz, hsome⟩ := htcz
+  supp_cases htcz [acceptedConversation_eq_bind] with ⟨c', tz, htz, hsome⟩
   cases tz with
   | none => cases hsome
   | some tz =>

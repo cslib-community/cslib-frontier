@@ -107,9 +107,9 @@ private theorem foldl_update {n : ℕ} (p : Fin n → ℕ) (k : ℕ) (a : RoundU
       tauto
 
 private noncomputable def predecessorCount {n : ℕ} (r : Fin n → Fin n → Prop)
-    (s : Fin n) (k : ℕ) (v : Fin n) : ℕ := by
-  classical
-  exact if v ∈ round r s k then 0 else
+    (s : Fin n) (k : ℕ) (v : Fin n) : ℕ :=
+  open Classical in
+  if v ∈ round r s k then 0 else
     (univ.filter fun u => u ∈ round r s k ∧ r u v).card
 
 /-- With correct callback replies, the bounded scans compute the exact next tally and flag

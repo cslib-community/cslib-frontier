@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Aggregation
-public import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
+import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 

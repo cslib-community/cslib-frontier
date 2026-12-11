@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Amplification.Family
 public import CslibFrontier.Foundations.Combinatorics.Expander.Existence
-import Mathlib.Tactic.IrreducibleDef
 
 /-!
 # An amplification round
@@ -237,14 +236,16 @@ open ConstraintGraph
 
 /-- The killing rate `q = 2 ^ 94 + 1` gives enough gain for the chosen spectral bound and
 selected composition loss. It is irreducible to avoid evaluating the resulting finite types. -/
-irreducible_def killRate : ℕ :=
-  2 ^ 94 + 1
+@[no_expose, irreducible] def killRate : ℕ := 2 ^ 94 + 1
+
+theorem killRate_def : killRate = 2 ^ 94 + 1 := by rw [killRate]
 
 /-- The length `T = 2 ^ 103 = 4 |Σ₀| (q - 1)` at which the walks of Dinur's round are
-truncated. It is irreducible: the sizes of Dinur's round are triply exponential in `T`, and
-neither the elaborator nor the kernel should ever try to evaluate them. -/
-irreducible_def walkLength : ℕ :=
-  2 ^ 103
+truncated. It is irreducible, and its body is not exposed to other modules: the sizes of Dinur's
+round are triply exponential in `T`, and nothing should ever try to evaluate them. -/
+@[no_expose, irreducible] def walkLength : ℕ := 2 ^ 103
+
+theorem walkLength_def : walkLength = 2 ^ 103 := by rw [walkLength]
 
 instance : NeZero killRate :=
   ⟨by rw [killRate_def]; exact Nat.succ_ne_zero _⟩

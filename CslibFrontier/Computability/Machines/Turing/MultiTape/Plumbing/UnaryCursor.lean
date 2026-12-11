@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
@@ -57,7 +59,7 @@ private abbrev cfg (input : List Bool) (p : Fin (input.length + 2))
 private theorem run_walk (move : SignType) (input out : List Bool) (n : ℕ)
     (pos : ℕ → Fin (input.length + 2))
     (hmove : ∀ i ≤ n, moveInputPos (pos i) (if move = 1 then 1 else -1) = pos (i + 1))
-    (htrue : ∀ i < n, inputSymbolAt input (pos (i + 1)) = some true) :
+    (htrue : ∀ i < n, inputAt input (pos (i + 1)).val = some true) :
     (unaryCursor move).toTM.runFrom (cfg input (pos 0) (some (.inl none)) out) (n + 1) =
       cfg input (pos (n + 1)) (some (.inl (some (decide (n % 2 = 1))))) out := by
   induction n with
@@ -66,7 +68,7 @@ private theorem run_walk (move : SignType) (input out : List Bool) (n : ℕ)
     tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hmove 0 (by omega)]
   | succ n ih =>
     rw [runFrom_succ, ih (fun i hi => hmove i (by omega)) (fun i hi => htrue i (by omega)),
-      step_of_state rfl, inputSymbol_eq_inputSymbolAt]
+      step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
     have h := htrue n (by omega)
     have hflip : (!decide (n % 2 = 1)) = decide ((n + 1) % 2 = 1) := by
       by_cases hn : n % 2 = 1 <;> simp [hn] <;> omega
@@ -74,8 +76,8 @@ private theorem run_walk (move : SignType) (input out : List Bool) (n : ℕ)
 
 private theorem run_restore (move : SignType) (input out : List Bool) (n : ℕ)
     (pos : ℕ → Fin (input.length + 2)) (hmove : ∀ i < n, moveInputPos (pos i) 1 = pos (i + 1))
-    (htrue : ∀ i < n, inputSymbolAt input (pos i) = some true)
-    (hfalse : inputSymbolAt input (pos n) = some false) :
+    (htrue : ∀ i < n, inputAt input (pos i).val = some true)
+    (hfalse : inputAt input (pos n).val = some false) :
     (unaryCursor move).toTM.runFrom (cfg input (pos 0) (some (.inr ())) out) (n + 1) =
       cfg input (pos n) none out := by
   have hwalk (j : ℕ) (hj : j ≤ n) :
@@ -84,27 +86,24 @@ private theorem run_restore (move : SignType) (input out : List Bool) (n : ℕ)
     induction j with
     | zero => rfl
     | succ i ih =>
-      rw [runFrom_succ, ih (by omega), step_of_state rfl, inputSymbol_eq_inputSymbolAt]
+      rw [runFrom_succ, ih (by omega), step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
       tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, htrue i (by omega), hmove i (by omega)]
-  rw [runFrom_succ, hwalk n le_rfl, step_of_state rfl, inputSymbol_eq_inputSymbolAt]
+  rw [runFrom_succ, hwalk n le_rfl, step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
   tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hfalse]
 
-/-- The bit at any offset from the opening to the closing separator of a unary cursor frame. -/
-theorem getElem?_unaryCursorFrame (pre post : List Bool) (n j : ℕ) (hj : j ≤ n + 1) :
-    (pre ++ false :: (List.replicate n true ++ false :: post))[pre.length + j]? =
-      some (decide (0 < j ∧ j ≤ n)) := by
-  rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+/-- Reading a framed unary token gives `true` in the interior and `false` at either
+separator. Offsets past the closing separator are clamped to it. -/
+theorem inputAt_unaryCursorFrame (pre post : List Bool) (n j : ℕ) :
+    inputAt (pre ++ false :: (List.replicate n true ++ false :: post))
+      (pre.length + min j (n + 1) + 1) = some (decide (0 < j ∧ j ≤ n)) := by
+  rw [inputAt_succ, List.getElem?_append_right (by lia), Nat.add_sub_cancel_left]
   cases j with
   | zero => simp
   | succ i =>
-    simp only [List.getElem?_cons_succ]
-    by_cases h : i < n
-    · rw [List.getElem?_append_left (by simpa using h)]
-      simp [h, show i + 1 ≤ n by omega]
-    · obtain rfl : i = n := by omega
-      rw [List.getElem?_append_right (by simp)]
-      simp
-
+    by_cases hi : i < n
+    · simp [Nat.min_eq_left (show i + 1 ≤ n + 1 by lia), List.getElem?_append, hi]
+    · rw [Nat.min_eq_right (by lia)]
+      simp [show ¬i + 1 ≤ n by lia]
 
 /-- On two separators enclosing `n` true bits, a right move goes from left to right. A left
 move traverses an even run and reflects at an odd one. A stationary request inspects the
@@ -127,34 +126,36 @@ theorem transformsTapesAt_unaryCursor (move : SignType) (pre post : List Bool) (
   let point (i : ℕ) : Fin (input.length + 2) :=
     ⟨pre.length + min i (n + 1) + 1, by have := Nat.min_le_right i (n + 1); omega⟩
   let pos (j : ℕ) := point (if move = 1 then j else n + 1 - j)
-  have hpoint (i : ℕ) (hi : i ≤ n + 1) :
-      inputSymbolAt input (point i) = some (decide (0 < i ∧ i ≤ n)) := by
-    simpa [inputSymbolAt, point, Nat.min_eq_left hi] using getElem?_unaryCursorFrame pre post n i hi
+  have hpoint (i : ℕ) :
+      inputAt input (point i).val = some (decide (0 < i ∧ i ≤ n)) :=
+    inputAt_unaryCursorFrame pre post n i
   have hrun := run_walk move input out n pos (fun i hi => by
     apply Fin.ext
-    by_cases h : move = 1 <;>
-      simp [pos, point, h, val_moveInputPos_neg, val_moveInputPos_pos] <;> omega)
+    by_cases h : move = 1
+    · simp only [pos, point, h, ite_true, val_moveInputPos_pos]
+      lia
+    · simp only [pos, point, h, ite_false, val_moveInputPos_neg]
+      lia)
     (fun i hi => by
       dsimp only [pos]
-      rw [hpoint _ (by split <;> omega)]
+      rw [hpoint _]
       split <;> simp <;> omega)
   have hstart : pos 0 = p := by
     apply Fin.ext
     by_cases h : move = 1 <;> simp_all [pos, point]; omega
   rw [hstart] at hrun
-  have hend : inputSymbolAt input (pos (n + 1)) = some false := by
+  have hend : inputAt input (pos (n + 1)).val = some false := by
     by_cases h : move = 1 <;> simp [pos, h, hpoint]
   have hws : ws = Fin.elim0 := Subsingleton.elim ..
   subst ws
   let odd := decide (n % 2 = 1)
   by_cases hr : move ≠ 1 ∧ (move = 0 ∨ n % 2 = 1)
-  · rw [show decide (move ≠ 1 ∧ (move = 0 ∨ n % 2 = 1)) = true by exact decide_eq_true hr]
-    simp only [↓reduceIte, or_true]
+  · simp only [decide_eq_true hr, ↓reduceIte, or_true]
     let emitted := if move = 0 then [odd] else []
     have hturn : (unaryCursor move).toTM.step
         (cfg input (pos (n + 1)) (some (.inl (some odd))) out) =
         cfg input (point 1) (some (.inr ())) (out ++ emitted) := by
-      rw [step_of_state rfl, inputSymbol_eq_inputSymbolAt]
+      rw [step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
       have hm : moveInputPos (pos (n + 1)) 1 = point 1 := by
         apply Fin.ext; simp [pos, point, hr.1, val_moveInputPos_pos]; omega
       have ht : move = 0 ∨ odd = true := by simpa [odd] using hr.2
@@ -164,21 +165,20 @@ theorem transformsTapesAt_unaryCursor (move : SignType) (pre post : List Bool) (
         tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hr.1, hz, ho, hend, emitted, hm]
     have hb := run_restore move input (out ++ emitted) n (fun j => point (j + 1))
       (fun i hi => by apply Fin.ext; simp [point, val_moveInputPos_pos]; omega)
-      (fun i hi => by rw [hpoint _ (by omega)]; simp; omega)
-      (by rw [hpoint _ le_rfl]; simp)
+      (fun i hi => by rw [hpoint]; simp; omega)
+      (by rw [hpoint]; simp)
     refine ⟨point (n + 1), Fin.elim0, emitted, ?_, ⟨?_, rfl, rfl⟩,
       by simp [MultiTapeNTM.RunPath.space]⟩
     · change (unaryCursor move).toTM.runFrom (cfg input p (some (.inl none)) out) _ = _
       rw [show 2 * n + 3 = (n + 1) + (1 + (n + 1)) by omega, runFrom_add, hrun, runFrom_add,
         runFrom_one, hturn, hb]
     · simp [point]; omega
-  · rw [show decide (move ≠ 1 ∧ (move = 0 ∨ n % 2 = 1)) = false by exact decide_eq_false hr]
-    simp only [Bool.false_eq_true, or_false, ↓reduceIte]
+  · simp only [decide_eq_false hr, Bool.false_eq_true, or_false, ↓reduceIte]
     have hz : move ≠ 0 := by rintro rfl; simp at hr
     refine ⟨pos (n + 1), Fin.elim0, [], ?_, ⟨?_, rfl, by simp [hz]⟩,
       by simp [MultiTapeNTM.RunPath.space]⟩
     · change (unaryCursor move).toTM.runFrom (cfg input p (some (.inl none)) out) _ = _
-      rw [runFrom_succ, hrun, step_of_state rfl, inputSymbol_eq_inputSymbolAt]
+      rw [runFrom_succ, hrun, step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
       by_cases hm : move = 1
       · tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hm, hend, Option.isNone_some]
       · have hn : ¬n % 2 = 1 := fun h => hr ⟨hm, .inr h⟩

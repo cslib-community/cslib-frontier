@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.Foundations.Data.BitString.Prefix
 public import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.KWiseIndependent.Restriction
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Rat.Cast.Lemmas
@@ -566,18 +567,6 @@ variable {ι Q : Type*} [Fintype ι]
 private def projLowBits (b : ℕ) {m : ℕ} (z : Fin (2 ^ m)) : Fin (2 ^ b) :=
   ⟨z.val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
 
-/-- Projecting a `k`-wise independent hash family `H : ι → Q → Fin (2 ^ m)` onto its low `b ≤ m`
-bits via `projLowBits` preserves `k`-wise independence. -/
-private theorem isKWiseIndependentHash_projLowBits {k b m : ℕ} (hbm : b ≤ m)
-    {H : ι → Q → Fin (2 ^ m)} (hh : IsKWiseIndependentHash k H) :
-    IsKWiseIndependentHash k (fun i q => projLowBits b (H i q)) := by
-  have h3 := ((hh.map_equiv (BitString.equivFin m).symm).comp_surjective_addMonoidHom
-    (BitString.restrictBitsAddHom hbm)
-    (BitString.restrictBitsAddHom_surjective hbm)).map_equiv (BitString.equivFin b)
-  convert h3 using 1
-  ext i q
-  simp [projLowBits, BitString.val_equivFin_restrictBitsAddHom hbm]
-
 omit [Fintype ι] in
 /-- Projecting `feistelXor b m hbm qOf H i u` onto its low `b` bits agrees with `feistelXor`
 evaluated on the projected hash `fun i q => projLowBits b (H i q)`. -/
@@ -719,7 +708,7 @@ theorem expect_bucketOvfCount_le_one_on {U n_max : ℕ}
   let H_b : ι → Q → Fin (2 ^ bucketBits n_max) :=
     fun i q => projLowBits (bucketBits n_max) (H i q)
   have hh_b : IsKWiseIndependentHash 3 H_b :=
-    isKWiseIndependentHash_projLowBits (bucketBits_le_totalMicroBits n_max) hh
+    hh.mod_two_pow (bucketBits_le_totalMicroBits n_max)
   let D : ℕ := 2 * numMicroPerBucket n_max
   have hD : 1 ≤ D := by dsimp only [D]; have := numMicroPerBucket_pos n_max; omega
   have h2D : 2 * D = effBucketCap n_max := by dsimp only [D, effBucketCap]; ring

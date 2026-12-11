@@ -25,7 +25,7 @@ polynomial time; in this library `PC` is `Cslib.Complexity.FNP`. Exercise 2.1 as
 The library's `Cslib.Complexity.FPSearch` is `PF ∩ PC` (it asks for `FNP` membership), so the
 separation is stated here with `PF` membership spelled out: a length bound on solutions and a
 polynomial-time `Cslib.Complexity.SolvesSearch` solver, with outputs encoded by
-`encOption encBits`.
+`encSilentOption encBits`.
 
 The witness is the guideline's. For a set `S`, the relation `Cslib.Complexity.membershipSearch S`
 has the solution `[true]` for every instance and the solution `[false]` exactly for the instances
@@ -92,7 +92,7 @@ theorem exists_polyTimeSolvable_not_mem_FNP :
     ∃ R : List Bool → List Bool → Prop,
       (∃ p : Polynomial ℕ, ∀ x y, R x y → y.length ≤ p.eval x.length) ∧
         (∃ A : List Bool → Option (List Bool),
-          ComputableInPolyTime A encBits (encOption encBits) ∧ SolvesSearch R A) ∧
+          ComputableInPolyTime A encBits (encSilentOption encBits) ∧ SolvesSearch R A) ∧
         R ∉ FNP encBits :=
   ⟨membershipSearch selfHaltingProblem,
     ⟨1, fun _ _ h => by simp [length_eq_one_of_membershipSearch h]⟩,

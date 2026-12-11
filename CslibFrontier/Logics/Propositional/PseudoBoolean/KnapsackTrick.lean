@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
--- `import all`: the emitter reuses the Boolean emitter's private `clause` and its partial sums.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
+import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
 
 /-!
 # A two-equality knapsack propagator with proof logging

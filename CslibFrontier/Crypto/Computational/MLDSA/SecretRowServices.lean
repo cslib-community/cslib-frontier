@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
--- Reads private `queryWrites` and unexposed `publicPairQueryAddress` and `hitsExpansionInput`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
 import CslibFrontier.Probability.IID.FirstSome
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import Batteries.Data.Fin.Lemmas
 
 /-!
@@ -201,7 +201,9 @@ private theorem publicCall_congr {s : Level} {v : SecretExpansionViews s} {base�
     rw [writes, h.rep size safe q]
     rfl
 
-private noncomputable def scoreProgram (C : QuantumSigningForger) (s : Level) (base : Xofs)
+/-- Run `prog` under public-pair signing against `base` and device XOF `raw`, scoring fresh-digest
+strong forgeries against the final signing history. -/
+@[expose] noncomputable def scoreProgram (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) (tr : List Byte)
     (raw : History s base tr → Xofs) (prog : Program C Forgery) (dev : Device C)
     (st : History s base tr) : Game :=
@@ -250,7 +252,7 @@ private theorem scoreProgram_congr (C : QuantumSigningForger) {s : Level}
 
 /-- Run public-pair signing and final verification on `honest`. The query device uses
 `device` with every prior terminal signing write applied in the same order. -/
-noncomputable def publicPairWinWithDevice (C : QuantumSigningForger) (s : Level)
+@[expose] noncomputable def publicPairWinWithDevice (C : QuantumSigningForger) (s : Level)
     (device honest : Xofs) (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) : Game :=
   let pk := encodePublic s rho.toList pair.t
   let tr := honest.h256.readBytes pk 64
@@ -286,7 +288,7 @@ private theorem separate_device {s : Level} {base : Xofs} {a b : ℕ} {ha : 528 
 /-- The honest simulator and verifier use the refreshed oracle. The forger's queries use the
 chosen view with the same signing writes. Failed setup and the exceptional public-key hash
 match return false before the interaction. -/
-noncomputable def secretRowDeviceGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
+@[expose] noncomputable def secretRowDeviceGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
     {a b : ℕ} (ha : 528 ≤ a) (hb : 481 ≤ b) (share : Bool) : Game :=
   (base.sampleSecretExpansionViews s ha hb).bind fun v =>
     if v.publicHashMatch then PMF.pure false else
@@ -335,7 +337,9 @@ theorem secretRowDeviceGame_bounds (C : QuantumSigningForger) (s : Level) (base 
     · exact (congrArg (fun g : Game => g true) (good_view hv false safe C)).symm.le
     · simp
 
-private def queryChanged (C : QuantumSigningForger) {s : Level} (device reference : Xofs)
+/-- Test whether replaying the recorded terminal signing writes onto `device` and `reference`
+yields different coherent XOR query responses at the measured address. -/
+@[expose] def queryChanged (C : QuantumSigningForger) {s : Level} (device reference : Xofs)
     (observation : List (TerminalSigningWrite s) × Option (Address C)) : Bool :=
   let table (H : Xofs) := (TerminalSigningWrite.replay H observation.1).queryTable
     C.addressBits C.responseBytes
@@ -354,7 +358,7 @@ private theorem hit_of_change (C : QuantumSigningForger) {s : Level} {v : Secret
 
 /-- Measure a selected query in the reference public-pair signing experiment and test whether
 replaying the signing writes on the other device changes the XOR response at that address. -/
-noncomputable def publicPairResponseChange (C : QuantumSigningForger) (s : Level) (j : ℕ)
+@[expose] noncomputable def publicPairResponseChange (C : QuantumSigningForger) (s : Level) (j : ℕ)
     (device reference : Xofs) (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) : Game :=
   (C.queryWrites s j reference rho pair).map (C.queryChanged device reference)
 

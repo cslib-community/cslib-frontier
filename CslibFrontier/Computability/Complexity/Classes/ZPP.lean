@@ -79,14 +79,14 @@ random strings, with respect to the encoding `enc` of instances [Gill][Gill1977]
 [Arora and Barak, Section 7.3][AroraBarak09]. -/
 def ZPP (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Option Bool),
-    ComputableInPolyTime V (encProd enc encBits) (encOption encBool) ∧
+    ComputableInPolyTime V (encProd enc encBits) (encSilentOption encBool) ∧
       DecidesWithZeroError enc p V A}
 
 variable {enc : α ↪ List Bool}
 
 theorem mem_ZPP {A : Set α} : A ∈ ZPP enc ↔ ∃ (p : Polynomial ℕ)
     (V : α × List Bool → Option Bool),
-    ComputableInPolyTime V (encProd enc encBits) (encOption encBool) ∧
+    ComputableInPolyTime V (encProd enc encBits) (encSilentOption encBool) ∧
       DecidesWithZeroError enc p V A :=
   Iff.rfl
 
@@ -196,7 +196,7 @@ first and the last part of the random string, and answer `some true` when `V₁`
 theorem exists_zeroError_errorExponent_of_mem_RP_inter_coRP {A : Set α}
     (hA : A ∈ RP enc ∩ coRP enc) (q : Polynomial ℕ) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Option Bool),
-      ComputableInPolyTime V (encProd enc encBits) (encOption encBool) ∧
+      ComputableInPolyTime V (encProd enc encBits) (encSilentOption encBool) ∧
       ∀ a, (∀ r : Fin (p.eval (enc a).length) → Bool, ∀ b, V (a, List.ofFn r) = some b →
           (b = true ↔ a ∈ A)) ∧
         ErrorExponentAt enc q p (fun x => (V x).isSome) a true := by
@@ -207,7 +207,7 @@ theorem exists_zeroError_errorExponent_of_mem_RP_inter_coRP {A : Set α}
   let V (x : α × List Bool) : Option Bool :=
     if V₁ (x.1, x.2.take (len x.1)) then some true
     else if V₂ (x.1, x.2.drop (len x.1)) then some false else none
-  have hpoly : ComputableInPolyTime V (encProd enc encBits) (encOption encBool) := by
+  have hpoly : ComputableInPolyTime V (encProd enc encBits) (encSilentOption encBool) := by
     dsimp [V, len]
     fun_prop
   refine ⟨p₁ + p₂, V, hpoly, fun a => ?_⟩

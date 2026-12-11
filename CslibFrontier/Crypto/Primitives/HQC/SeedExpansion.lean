@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak.Efficient
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # HQC PKE seed expansion
@@ -49,7 +47,6 @@ public section
 namespace Cslib.Crypto.HQC
 
 open Keccak Turing.MultiTapeTM
-open Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- HQC-PKE's domain-separated hash `I`, before its two 32-byte halves are assigned to the
 decryption-key and encryption-key seed streams.
@@ -98,48 +95,23 @@ theorem lengths_pkeSeedPrefixes (input : List (Fin 256) × (ℕ × ℕ)) :
 theorem computableInPolyTime_pkeSeedDigest :
     ComputableInPolyTime pkeSeedDigest
       encByteStringLE encByteStringLE := by
-  have happended : ComputableInPolyTime
-      (fun seed : List (Fin 256) => seed ++ [0x02]) encByteStringLE encByteStringLE :=
-      Turing.MultiTapeTM.ComputableInPolyTime.listAppend encByteLE |>.comp
-        ((id' (encIn := encByteStringLE)).prod (const [0x02]))
-  change ComputableInPolyTime (fun seed : List (Fin 256) => sha3512 (seed ++ [0x02]))
-    encByteStringLE encByteStringLE
-  exact computableInPolyTime_sha3512.comp happended
+  have _ := computableInPolyTime_sha3512
+  realize_ppt [pkeSeedDigest]
 
 /-- HQC's domain-separated SHA3-512 seed split is uniformly polynomial-time. -/
 theorem computableInPolyTime_pkeSeeds :
     ComputableInPolyTime pkeSeeds encByteStringLE
       (encProd encByteStringLE encByteStringLE) := by
-  change ComputableInPolyTime
-    (fun seed => ((pkeSeedDigest seed).take 32,
-      (pkeSeedDigest seed).drop 32)) encByteStringLE
-      (encProd encByteStringLE encByteStringLE)
-  have hdigest := id' (encIn := encByteStringLE)
-  have hsplit : ComputableInPolyTime
-      (fun digest : List (Fin 256) => (digest.take 32, digest.drop 32))
-      encByteStringLE (encProd encByteStringLE encByteStringLE) :=
-    (listTakeWithInput hdigest (const 32)).prod
-      (listDropWithInput hdigest (const 32))
-  exact hsplit.comp computableInPolyTime_pkeSeedDigest
-
-private theorem computableInPolyTime_pkeSeedPrefixInputs :
-    ComputableInPolyTime
-      (fun input : List (Fin 256) × (ℕ × ℕ) =>
-        (((pkeSeeds input.1).1, input.2.1), ((pkeSeeds input.1).2, input.2.2)))
-      encPkeSeedPrefixInput (encProd encByteXofInput encByteXofInput) := by
-  have := computableInPolyTime_pkeSeeds
-  fun_prop
+  have _ := computableInPolyTime_pkeSeedDigest
+  realize_ppt [pkeSeeds]
 
 /-- The two requested one-shot SHAKE256 seed prefixes are uniformly polynomial-time in the
 framed seed and the two unary output lengths. -/
 theorem computableInPolyTime_pkeSeedPrefixes :
     ComputableInPolyTime pkeSeedPrefixes encPkeSeedPrefixInput
       (encProd encByteStringLE encByteStringLE) := by
-  have hdk := computableInPolyTime_shake256.comp
-    (fst encByteXofInput encByteXofInput)
-  have hek := computableInPolyTime_shake256.comp
-    (snd encByteXofInput encByteXofInput)
-  exact ((hdk.prod hek).comp computableInPolyTime_pkeSeedPrefixInputs).of_enc_eq
-    fun _ => rfl
+  have _ := computableInPolyTime_pkeSeeds
+  have _ := computableInPolyTime_shake256
+  realize_ppt [pkeSeedPrefixes]
 
 end Cslib.Crypto.HQC

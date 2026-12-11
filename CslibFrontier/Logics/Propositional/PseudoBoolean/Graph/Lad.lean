@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Basic
-import CslibFrontier.Logics.Propositional.CNF.Dimacs
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+public import CslibFrontier.Logics.Propositional.CNF.Dimacs
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! # Reading LAD graphs
 
@@ -47,9 +47,8 @@ symmetrized or dropped. The words of a line are read by the DIMACS CNF reader's
 `Cslib.Logic.PL.VeriPB.Text.splitChars`, and its numbers by `Nat.ofDecimal?`.
 
 The reader is defined on lists of characters by structural recursion, so the kernel evaluates it.
-It is trusted to read a file as intended: no theorem relates the text to the lists read. Its
-helpers are private, and a client that evaluates it in the kernel imports this module with
-`import all`.
+It is trusted to read a file as intended: no theorem relates the text to the lists read. Its body
+is exposed so clients can evaluate it in the kernel with an ordinary import.
 
 ## Main definitions
 
@@ -63,7 +62,7 @@ helpers are private, and a client that evaluates it in the kernel imports this m
   the edges listed.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Logic.PL.VeriPB.Graph
 
@@ -83,7 +82,7 @@ namespace LADGraph
 
 /-- **The simple graph of a LAD graph**: `u` and `v` are adjacent when `u ≠ v` and `v` is listed
 for `u` or `u` for `v`. -/
-@[expose] def graph (g : LADGraph) : SimpleGraph (Fin g.n) :=
+def graph (g : LADGraph) : SimpleGraph (Fin g.n) :=
   SimpleGraph.fromRel fun u v => v ∈ g.nbrs.getD u.val []
 
 instance (g : LADGraph) : DecidableRel g.graph.Adj :=
@@ -95,59 +94,47 @@ instance (g : LADGraph) : DecidableRel g.graph.Adj :=
 
 end LADGraph
 
-/-- A vertex: a numeral below `n`. -/
-private def vertex? (n : ℕ) (w : List Char) : Option (Fin n) :=
-  (Nat.ofDecimal? w).bind fun v => if h : v < n then some ⟨v, h⟩ else none
-
-/-- A vertex line `d v₁ … v_d`, as words: its neighbours. -/
-private def vertexLine? (n : ℕ) : List (List Char) → Option (List (Fin n))
-  | [] => none
-  | d :: ws =>
-    (Nat.ofDecimal? d).bind fun d => if ws.length = d then ws.mapM (vertex? n) else none
-
-/-- The neighbour lists are at most `n`, loop-free and symmetric. -/
-private def isGood (n : ℕ) (ls : List (List (Fin n))) : Bool :=
-  decide (ls.length ≤ n) && (List.finRange n).all fun u =>
-    (ls.getD u.val []).all fun v => u != v && (ls.getD v.val []).contains u
-
-/-- The lines of a text, without the empty piece after a final newline. -/
-private def ladLines (s : String) : List (List Char) :=
-  let ls := Text.splitChars (· == '\n') s.toList
-  if ls.getLast? = some [] then ls.dropLast else ls
-
 /-- **Reading a LAD graph**: the number of vertices `n` alone on the first line, then the vertex
 lines `d v₁ … v_d` of the vertices `0, 1, …`, at most `n` of them, with every `vᵢ < n`. Fails on a
 malformed or empty line, on a loop and on neighbour lists that are not symmetric. -/
 def parseLAD (s : String) : Option LADGraph :=
-  match (ladLines s).map (words · []) with
+  let vertex? (n : ℕ) (w : List Char) : Option (Fin n) :=
+    (Nat.ofDecimal? w).bind fun v => if h : v < n then some ⟨v, h⟩ else none
+  let vertexLine? (n : ℕ) : List (List Char) → Option (List (Fin n))
+    | [] => none
+    | d :: ws =>
+      (Nat.ofDecimal? d).bind fun d => if ws.length = d then ws.mapM (vertex? n) else none
+  let isGood (n : ℕ) (ls : List (List (Fin n))) : Bool :=
+    decide (ls.length ≤ n) && (List.finRange n).all fun u =>
+      (ls.getD u.val []).all fun v => u != v && (ls.getD v.val []).contains u
+  let ls := Text.splitChars (· == '\n') s.toList
+  let ladLines := if ls.getLast? = some [] then ls.dropLast else ls
+  match ladLines.map (words · []) with
   | [h] :: ls =>
     (Nat.ofDecimal? h).bind fun n =>
       (ls.mapM (vertexLine? n)).bind fun nb => if isGood n nb then some ⟨n, nb⟩ else none
   | _ => none
-
-private theorem of_isGood {n : ℕ} {ls : List (List (Fin n))} (h : isGood n ls = true)
-    {u v : Fin n} (hv : v ∈ ls.getD u.val []) : u ≠ v ∧ u ∈ ls.getD v.val [] := by
-  simp only [isGood, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_finRange,
-    forall_const, bne_iff_ne, ne_eq, List.contains_iff_mem] at h
-  exact h.2 u v hv
 
 /-- **The graph read has exactly the edges listed**: in the simple graph of a graph read from LAD,
 `u` and `v` are adjacent exactly when `v` is listed for `u` (CakePB's `check_good_graph`). -/
 theorem adj_iff_of_parseLAD {s : String} {g : LADGraph} (h : parseLAD s = some g)
     (u v : Fin g.n) : g.graph.Adj u v ↔ v ∈ g.nbrs.getD u.val [] := by
   unfold parseLAD at h
+  dsimp only at h
   split at h
   · obtain ⟨n, -, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨nb, -, h⟩ := Option.bind_eq_some_iff.1 h
     split_ifs at h with hg
     cases h
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_finRange,
+      forall_const, bne_iff_ne, ne_eq, List.contains_iff_mem] at hg
     rw [LADGraph.graph_adj]
     constructor
     · rintro ⟨-, hv | hu⟩
       · exact hv
-      · exact (of_isGood hg hu).2
+      · exact (hg.2 v u hu).2
     · intro hv
-      exact ⟨(of_isGood hg hv).1, .inl hv⟩
+      exact ⟨(hg.2 u v hv).1, .inl hv⟩
   · cases h
 
 end Cslib.Logic.PL.VeriPB.Graph

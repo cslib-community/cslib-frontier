@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Darts
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentPermutation
+import CslibFrontier.Logics.Propositional.CSP.Vars
 import Mathlib.Data.List.GetD
 
 /-!

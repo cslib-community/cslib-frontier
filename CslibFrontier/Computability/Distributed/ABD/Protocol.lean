@@ -300,23 +300,11 @@ private lemma abdOnRecv_repTag_mono {P V : Type*} [Fintype P] [DecidableEq P] [L
   unfold abdOnRecv
   cases msg with
   | query _ => exact le_rfl
-  | store _ inTag inVal =>
-    dsimp only
-    split_ifs with hlt
-    · exact le_of_lt hlt
-    · exact le_rfl
+  | store _ inTag inVal => dsimp only; split_ifs with hlt <;> [exact le_of_lt hlt; exact le_rfl]
   | queryResp _ _ _ =>
-    cases st.phase with
-    | phase1 _ _ _ _ _ =>
-      dsimp only
-      split_ifs <;> exact le_rfl
-    | _ => exact le_rfl
+    cases st.phase <;> dsimp only <;> [exact le_rfl; (split_ifs <;> rfl); exact le_rfl]
   | ack _ =>
-    cases st.phase with
-    | phase2 _ _ _ _ _ =>
-      dsimp only
-      split_ifs <;> exact le_rfl
-    | _ => exact le_rfl
+    cases st.phase <;> dsimp only <;> [exact le_rfl; exact le_rfl; (split_ifs <;> rfl)]
 
 private lemma abdOnRecv_store_le_repTag {P V : Type*} [Fintype P] [DecidableEq P] [LinearOrder P]
     (t : ℕ) (dest : P) (st : ABDState P V) (src : P) (reqId : ℕ) (inTag : Tag P) (inVal : V) :
@@ -586,37 +574,24 @@ private lemma abdGood_prec_append {P V : Type*} [Fintype P] [LinearOrder P]
       prec (s.history ++ [rec']) i j ↔ prec s.history i j) ∧
     (∀ a, prec (s.history ++ [rec']) a s.history.length ↔
       ∃ ha : a < s.history.length, s.history[a].status.isCompleted = true) := by
-  let hist' := s.history ++ [rec']
-  have hlen : hist'.length = s.history.length + 1 := by simp [hist']
-  refine ⟨?_, ?_⟩
-  · intro i hi j hj
-    have hi' : i < hist'.length := by omega
-    have hj' : j < hist'.length := by omega
-    constructor
-    · rintro ⟨_, _, r, hr, hlt⟩
-      exact ⟨hi, hj, r, by simpa [hist', List.getElem_append_left hi] using hr,
-        by simpa [hist', List.getElem_append_left hj] using hlt⟩
-    · rintro ⟨_, _, r, hr, hlt⟩
-      exact ⟨hi', hj', r, by simpa [hist', List.getElem_append_left hi] using hr,
-        by simpa [hist', List.getElem_append_left hj] using hlt⟩
+  have hget {x} (hx : x < s.history.length) :
+      (s.history ++ [rec'])[x]'(by simp; omega) = s.history[x] := List.getElem_append_left hx
+  refine ⟨fun i hi j hj => ⟨fun ⟨_, _, r, hr, hlt⟩ => ?_, fun ⟨_, _, r, hr, hlt⟩ => ?_⟩, ?_⟩
+  · exact ⟨hi, hj, r, by simpa [hget hi] using hr, by simpa [hget hj] using hlt⟩
+  · exact ⟨by simp; omega, by simp; omega, r, by simpa [hget hi] using hr,
+      by simpa [hget hj] using hlt⟩
   · intro a
-    constructor
-    · rintro ⟨ha', _, r, hr, _⟩
-      have ha_len : a < s.history.length + 1 := hlen ▸ ha'
-      by_cases ha : a < s.history.length
-      · change (s.history ++ [rec'])[a].status.respStep? = some r at hr
-        simp only [List.getElem_append_left ha] at hr
-        exact ⟨ha, by simp [OpStatus.isCompleted, hr]⟩
-      · obtain rfl : a = s.history.length := by omega
-        change (s.history ++ [rec'])[s.history.length].status.respStep? = some r at hr
+    refine ⟨fun ⟨ha', _, r, hr, _⟩ => ?_, fun ⟨ha, hcomp⟩ => ?_⟩
+    · by_cases ha : a < s.history.length
+      · exact ⟨ha, by simp [OpStatus.isCompleted,
+          show s.history[a].status.respStep? = some r from by simpa [hget ha] using hr]⟩
+      · have hlen : (s.history ++ [rec']).length = s.history.length + 1 := by simp
+        obtain rfl : a = s.history.length := by omega
         simp [hstat, OpStatus.respStep?] at hr
-    · rintro ⟨ha, hcomp⟩
-      cases hrs : s.history[a].status.respStep? with
+    · cases hrs : s.history[a].status.respStep? with
       | none => simp [OpStatus.isCompleted, hrs] at hcomp
       | some r =>
-        have ha' : a < (s.history ++ [rec']).length := by simp; omega
-        have hb' : s.history.length < (s.history ++ [rec']).length := by simp
-        exact ⟨ha', hb', r, by simpa [List.getElem_append_left ha] using hrs,
+        exact ⟨by simp; omega, by simp, r, by simpa [hget ha] using hrs,
           by simp [hinv, ((hg.hist_wf a ha).2.1 r hrs).2]⟩
 
 private lemma abdGood_prec_complete {P V : Type*} [Fintype P] [LinearOrder P]
@@ -628,9 +603,8 @@ private lemma abdGood_prec_complete {P V : Type*} [Fintype P] [LinearOrder P]
     ∀ a b, prec hist' a b ↔ prec s.history a b := by
   intro hist' a b
   have hlen : hist'.length = s.history.length := List.length_set
-  constructor
-  · rintro ⟨ha', hb', r, hr, hlt⟩
-    have ha : a < s.history.length := hlen ▸ ha'
+  refine ⟨fun ⟨ha', hb', r, hr, hlt⟩ => ?_, fun ⟨ha, hb, r, hr, hlt⟩ => ?_⟩
+  · have ha : a < s.history.length := hlen ▸ ha'
     have hb : b < s.history.length := hlen ▸ hb'
     have hinv_b : hist'[b].invStep = s.history[b].invStep := by
       by_cases hbk : b = k
@@ -638,21 +612,15 @@ private lemma abdGood_prec_complete {P V : Type*} [Fintype P] [LinearOrder P]
       · simp [hist', List.getElem_set_ne (Ne.symm hbk)]
     rw [hinv_b] at hlt
     by_cases hak : a = k
-    · subst hak
-      simp only [hist', List.getElem_set_self, hst_resp, Option.some.injEq] at hr
-      subst hr
-      exact False.elim (Nat.lt_asymm hlt (hg.hist_wf b hb).1)
-    · simp only [hist', List.getElem_set_ne (Ne.symm hak)] at hr
-      exact ⟨ha, hb, r, hr, hlt⟩
-  · rintro ⟨ha, hb, r, hr, hlt⟩
-    have hak : a ≠ k := by
-      intro heq; subst heq
-      simp [hk_pend, OpStatus.respStep?] at hr
-    refine ⟨hlen.symm ▸ ha, hlen.symm ▸ hb, r, ?_, ?_⟩
-    · simpa [hist', List.getElem_set_ne (Ne.symm hak)] using hr
-    · by_cases hbk : b = k
-      · subst hbk; simpa [hist'] using hlt
-      · simpa [hist', List.getElem_set_ne (Ne.symm hbk)] using hlt
+    · subst hak; simp only [hist', List.getElem_set_self, hst_resp, Option.some.injEq] at hr
+      subst hr; exact False.elim (Nat.lt_asymm hlt (hg.hist_wf b hb).1)
+    · exact ⟨ha, hb, r, by simpa [hist', List.getElem_set_ne (Ne.symm hak)] using hr, hlt⟩
+  · have hak : a ≠ k := fun heq => by subst heq; simp [hk_pend, OpStatus.respStep?] at hr
+    refine ⟨hlen.symm ▸ ha, hlen.symm ▸ hb, r,
+      by simpa [hist', List.getElem_set_ne (Ne.symm hak)] using hr, ?_⟩
+    by_cases hbk : b = k
+    · subst hbk; simpa [hist'] using hlt
+    · simpa [hist', List.getElem_set_ne (Ne.symm hbk)] using hlt
 
 private lemma ABDGood.lt_length_of_opTag_some {P V : Type*} [Fintype P] [LinearOrder P]
     {v₀ : V} {t : ℕ} {s : State P (ABDState P V) (ABDMsg P V) V}
@@ -827,27 +795,41 @@ private lemma abdGood_step {v₀ : V} {t : ℕ}
         step := s.step + 1 } opTag' := by
   set proc' := Function.update s.proc actor ⟨nextSt, newPend⟩
   have hrep_le := update_proc_repTag_le s.proc (newPend := newPend) hrep_actor
-  have hsome_pres : ∀ i, (opTag i).isSome = true → (opTag' i).isSome = true := by
-    intro i hs
-    obtain ⟨τ, hτ⟩ := Option.isSome_iff_exists.mp hs
-    exact Option.isSome_iff_exists.mpr ⟨τ, htag_pres i τ hτ⟩
-  have htv_pres : ∀ (i : ℕ) (hi : i < s.history.length) τ,
-      opTag i = some τ →
+  have hsome_pres : ∀ i, (opTag i).isSome = true → (opTag' i).isSome = true := fun i hs =>
+    let ⟨τ, hτ⟩ := Option.isSome_iff_exists.mp hs
+    Option.isSome_iff_exists.mpr ⟨τ, htag_pres i τ hτ⟩
+  have htv_pres : ∀ (i : ℕ) (hi : i < s.history.length) τ, opTag i = some τ →
       (hist'[i]'(lt_of_lt_of_le hi hlen)).kind = s.history[i].kind ∧ opTag' i = some τ :=
     fun i hi τ hτ => ⟨(hmeta i hi).2.1, htag_pres i τ hτ⟩
-  have htag_cases : ∀ i τ, opTag' i = some τ → opTag i = none ∨ opTag i = some τ := by
-    intro i τ hτ
-    cases ho : opTag i with
-    | none => exact Or.inl rfl
-    | some τ₀ => exact Or.inr (by rw [← htag_pres i τ₀ ho, hτ])
-  have htag_of_not_pending : ∀ (i : ℕ) (hi : i < s.history.length) τ,
+  have htag_cases : ∀ i τ, opTag' i = some τ → opTag i = none ∨ opTag i = some τ := fun i τ hτ =>
+    match ho : opTag i with
+    | none => Or.inl rfl | some τ₀ => Or.inr (by rw [← htag_pres i τ₀ ho, hτ])
+  have htag_not_pend : ∀ (i : ℕ) (hi : i < s.history.length) τ,
       s.history[i].status ≠ .pending → opTag' i = some τ → opTag i = some τ :=
     fun i hi τ hnp hτ' => (htag_cases i τ hτ').resolve_left fun ho =>
       hnp (htag_new_pending i hi τ ho hτ')
+  have hτ_of_prec {a b τ_a} (ha0 : a < s.history.length) (hpr0 : prec s.history a b) :
+      opTag' a = some τ_a → opTag a = some τ_a := htag_not_pend a ha0 τ_a
+    fun hp => by obtain ⟨_, _, _, hrs, _⟩ := hpr0; simp [hp, OpStatus.respStep?] at hrs
+  have hnext_le (p : P) : (s.proc p).state.nextReqId ≤ (proc' p).state.nextReqId := by
+    rcases eq_or_ne p actor with rfl | hp <;> simp [proc', *]
+  have hp1_back (p : P) {rId : ℕ} (hreq : rId < (s.proc p).state.nextReqId)
+      (hp1 : ∀ knd rp bt bv, (s.proc p).state.phase = .phase1 rId knd rp bt bv → False)
+      (knd rp bt bv) (hph' : (proc' p).state.phase = .phase1 rId knd rp bt bv) : False := by
+    rcases eq_or_ne p actor with rfl | hp
+    · exact hp1_actor rId hreq hp1 knd rp bt bv (by simpa [proc'] using hph')
+    · exact hp1 knd rp bt bv (by simpa [proc', hp] using hph')
+  have hp2_back (p : P) {rId : ℕ} (hreq : rId < (s.proc p).state.nextReqId)
+      (hp1 : ∀ knd rp bt bv, (s.proc p).state.phase = .phase1 rId knd rp bt bv → False)
+      (knd cTag cVal acks) (hph' : (proc' p).state.phase = .phase2 rId knd cTag cVal acks) :
+      ∃ acks₀, (s.proc p).state.phase = .phase2 rId knd cTag cVal acks₀ := by
+    rcases eq_or_ne p actor with rfl | hp
+    · exact hp2_actor rId hreq hp1 knd cTag cVal acks (by simpa [proc'] using hph')
+    · exact ⟨acks, by simpa [proc', hp] using hph'⟩
   refine
     { tag_out := htag_out
       hist_wf := fun i hi => by
-        dsimp only at hi ⊢
+        dsimp only at hi
         by_cases hi0 : i < s.history.length
         · by_cases hget : hist'[i] = s.history[i]
           · obtain ⟨h1, h2, h3, h4, h5⟩ := hg.hist_wf i hi0
@@ -856,175 +838,119 @@ private lemma abdGood_step {v₀ : V} {t : ℕ}
               fun r v hr => ⟨hget ▸ (h3 r v (hget ▸ hr)).1, hsome_pres i (h3 r v (hget ▸ hr)).2⟩,
               fun r hr => ⟨hget ▸ (h4 r (hget ▸ hr)).1, hsome_pres i (h4 r (hget ▸ hr)).2⟩,
               fun hp => ?_⟩
-            have hp0 := h5 (hget ▸ hp)
             by_cases hc : s.history[i].caller = actor
-            · rw [hget, hc]; simp only [proc', Function.update_self]
-              exact hpnd_keep i hi0 hp (hc ▸ hp0)
-            · rw [hget]; simpa [proc', Function.update_of_ne hc] using hp0
+            · rw [hget, hc]
+              simpa [proc', Function.update_self] using hpnd_keep i hi0 hp (hc ▸ h5 (hget ▸ hp))
+            · rw [hget]; simpa [proc', Function.update_of_ne hc] using h5 (hget ▸ hp)
           · obtain ⟨hsome_i, resp, hm⟩ := hstatus_complete i hi0 hget
-            obtain ⟨h1, _⟩ := hg.hist_wf i hi0
-            obtain ⟨_, hk_i, hinv_i⟩ := hmeta i hi0
+            obtain ⟨h1, _⟩ := hg.hist_wf i hi0; obtain ⟨_, hk_i, hinv_i⟩ := hmeta i hi0
             rw [hinv_i, hk_i]
             cases hki : s.history[i].kind <;> rcases resp with _ | (_ | _) <;>
               simp only [hki, matchCompletion, Option.some.injEq, reduceCtorEq] at hm <;>
-              rw [← hm] <;>
-              exact ⟨Nat.lt_succ_of_lt h1, by simp [OpStatus.respStep?, h1.le], by simp [hsome_i],
-                by simp [hsome_i], by simp⟩
+              rw [← hm] <;> exact ⟨Nat.lt_succ_of_lt h1, by simp [OpStatus.respStep?, h1.le],
+                by simp [hsome_i], by simp [hsome_i], by simp⟩
         · obtain ⟨hrec, hnp⟩ := hnew_entry i hi (Nat.le_of_not_lt hi0)
-          have hcaller : hist'[i].caller = actor := congrArg OpRecord.caller hrec
-          have hinv : hist'[i].invStep = s.step := congrArg OpRecord.invStep hrec
-          have hst : hist'[i].status = .pending := congrArg OpRecord.status hrec
-          rw [hinv, hst, hcaller]
-          refine ⟨Nat.lt_succ_self _, by rintro _ ⟨⟩, by rintro _ _ ⟨⟩,
-            by rintro _ ⟨⟩, fun _ => ?_⟩
-          simp [proc', hnp]
+          rw [congrArg OpRecord.invStep hrec, congrArg OpRecord.status hrec,
+            congrArg OpRecord.caller hrec]
+          exact ⟨Nat.lt_succ_self _, by rintro _ ⟨⟩, by rintro _ _ ⟨⟩, by rintro _ ⟨⟩,
+            fun _ => by simp [proc', hnp]⟩
       inv_mono := fun i j hij hj => by
-        dsimp only at hj ⊢
+        dsimp only at hj
         by_cases hjl : j < s.history.length
-        · have hil := hij.trans hjl
-          rw [(hmeta i hil).2.2, (hmeta j hjl).2.2]
-          exact hg.inv_mono i j hij hjl
-        · have hil : i < s.history.length := by omega
-          rw [(hmeta i hil).2.2,
+        · rw [(hmeta i (hij.trans hjl)).2.2, (hmeta j hjl).2.2]; exact hg.inv_mono i j hij hjl
+        · rw [(hmeta i (by omega)).2.2,
             congrArg OpRecord.invStep (hnew_entry j hj (Nat.le_of_not_lt hjl)).1]
-          exact (hg.hist_wf i hil).1
+          exact (hg.hist_wf i _).1
       proc_sync := fun p => by
-        change ProcSync t hist' (proc' p).state.nextReqId (fun q => (proc' q).state.repTag)
-          opTag' p (proc' p).pending (proc' p).state.phase
-        by_cases hp : p = actor
-        · subst hp; simpa [proc'] using hps_actor
+        rcases eq_or_ne p actor with rfl | hp
+        · simpa [proc'] using hps_actor
         · simp only [proc', Function.update_of_ne hp]
-          refine procSync_transport hlen le_rfl hrep_le ?_ (hg.proc_sync p)
-          intro pend hi _ hc
+          refine procSync_transport hlen le_rfl hrep_le (fun pend hi _ hc => ?_) (hg.proc_sync p)
           obtain ⟨hget, htag_eq⟩ := hother_entry pend.opId hi (hc ▸ hp)
           refine ⟨hget ▸ hc, congrArg OpRecord.kind hget, congrArg OpRecord.status hget, htag_eq,
             fun hprev j hj hjne hjc => ?_⟩
           by_cases hjl : j < s.history.length
-          · rw [(hmeta j hjl).1] at hjc
-            exact (hprec_old j hjl pend.opId hi).mpr (hprev j hjl hjne hjc)
-          · exact False.elim (hp (hjc.symm.trans
-              (congrArg OpRecord.caller (hnew_entry j hj (Nat.le_of_not_lt hjl)).1)))
+          · exact (hprec_old j hjl pend.opId hi).mpr (hprev j hjl hjne ((hmeta j hjl).1 ▸ hjc))
+          · exact absurd (hjc.symm.trans
+              (congrArg OpRecord.caller (hnew_entry j hj (Nat.le_of_not_lt hjl)).1)) hp
       msg_wf := fun m hm => by
-        rcases Multiset.mem_add.mp hm with hm_old | hm_new
+        dsimp only at hm; rcases Multiset.mem_add.mp hm with hm_old | hm_new
         · have hw := hg.msg_wf m (hbase_sub m hm_old)
-          have hnext_le (p : P) : (s.proc p).state.nextReqId ≤ (proc' p).state.nextReqId := by
-            rcases eq_or_ne p actor with rfl | hp
-            · simpa [proc'] using hnext_actor
-            · simp [proc', hp]
-          have hp1_back (p : P) {rId : ℕ} (hreq : rId < (s.proc p).state.nextReqId)
-              (hp1 : ∀ knd rp bt bv, (s.proc p).state.phase = .phase1 rId knd rp bt bv → False)
-              (knd : OpKind V) (rp : Finset P) (bt : Tag P) (bv : V)
-              (hph' : (proc' p).state.phase = .phase1 rId knd rp bt bv) : False := by
-            rcases eq_or_ne p actor with rfl | hp
-            · simp only [proc', Function.update_self] at hph'
-              exact hp1_actor rId hreq hp1 knd rp bt bv hph'
-            · simp only [proc', Function.update_of_ne hp] at hph'; exact hp1 knd rp bt bv hph'
-          have hp2_back (p : P) {rId : ℕ} (hreq : rId < (s.proc p).state.nextReqId)
-              (hp1 : ∀ knd rp bt bv, (s.proc p).state.phase = .phase1 rId knd rp bt bv → False)
-              (knd : OpKind V) (cTag : Tag P) (cVal : V) (acks : Finset P)
-              (hph' : (proc' p).state.phase = .phase2 rId knd cTag cVal acks) :
-              ∃ acks₀, (s.proc p).state.phase = .phase2 rId knd cTag cVal acks₀ := by
-            rcases eq_or_ne p actor with rfl | hp
-            · simp only [proc', Function.update_self] at hph'
-              exact hp2_actor rId hreq hp1 knd cTag cVal acks hph'
-            · simp only [proc', Function.update_of_ne hp] at hph'; exact ⟨acks, hph'⟩
           rcases m with ⟨src, dest, reqId | ⟨reqId, τ, v⟩ | ⟨reqId, τ, v⟩ | reqId⟩
           · exact lt_of_lt_of_le hw (hnext_le src)
           · exact ⟨lt_of_lt_of_le hw.1 (hnext_le dest), tagValidVal_mono hlen htv_pres hw.2⟩
           · obtain ⟨hreq, htv, hp1, hp2⟩ := hw
             refine ⟨lt_of_lt_of_le hreq (hnext_le src), tagValidVal_mono hlen htv_pres htv,
-              hp1_back src hreq hp1, fun knd cTag cVal acks hph' => ?_⟩
-            obtain ⟨acks₀, hph₀⟩ := hp2_back src hreq hp1 knd cTag cVal acks hph'
-            exact hp2 knd cTag cVal acks₀ hph₀
+              hp1_back src hreq hp1, fun knd cTag cVal acks hph' =>
+                let ⟨_, hph₀⟩ := hp2_back src hreq hp1 knd cTag cVal acks hph'
+                hp2 knd cTag cVal _ hph₀⟩
           · obtain ⟨hreq, hp1, hp2⟩ := hw
             refine ⟨lt_of_lt_of_le hreq (hnext_le dest), hp1_back dest hreq hp1,
-              fun knd cTag cVal acks hph' => ?_⟩
-            obtain ⟨acks₀, hph₀⟩ := hp2_back dest hreq hp1 knd cTag cVal acks hph'
-            exact (hp2 knd cTag cVal acks₀ hph₀).trans (hrep_le src)
-        · obtain ⟨pm, hpm, rfl⟩ := Multiset.mem_map.mp hm_new
-          exact hout_wf pm hpm
-      write_unique :=
-        ⟨fun i hi v τ hk hτ => by
-          dsimp only at hi hk ⊢
-          rcases htag_cases i τ hτ with ho | ho
+              fun knd cTag cVal acks hph' =>
+                let ⟨_, hph₀⟩ := hp2_back dest hreq hp1 knd cTag cVal acks hph'
+                (hp2 knd cTag cVal _ hph₀).trans (hrep_le src)⟩
+        · obtain ⟨pm, hpm, rfl⟩ := Multiset.mem_map.mp hm_new; exact hout_wf pm hpm
+      write_unique := by
+        refine ⟨fun i hi v τ hk hτ => ?_, fun i j hi hj v₁ v₂ τ hk₁ hk₂ hτ₁ hτ₂ => ?_⟩
+        · rcases htag_cases i τ hτ with ho | ho
           · exact (hnew_write_tag i hi v τ ho hτ hk).1
           · have hi0 := hg.lt_length_of_opTag_some ho
             rw [(hmeta i hi0).2.1] at hk; rw [(hmeta i hi0).1]
-            exact hg.write_unique.1 i hi0 v τ hk ho,
-         fun i j hi hj v₁ v₂ τ hk₁ hk₂ hτ₁ hτ₂ => by
-          dsimp only at hi hj hk₁ hk₂
-          have hold : ∀ k (hk : k < hist'.length) v, hist'[k].kind = .write v → opTag k = some τ →
-              ∃ hk0 : k < s.history.length, s.history[k].kind = .write v := fun k _ v hkk ho =>
-            have hk0 := hg.lt_length_of_opTag_some ho; ⟨hk0, (hmeta k hk0).2.1 ▸ hkk⟩
+            exact hg.write_unique.1 i hi0 v τ hk ho
+        · have hold : ∀ k (hk : k < hist'.length) v, hist'[k].kind = .write v → opTag k = some τ →
+              ∃ hk0 : k < s.history.length, s.history[k].kind = .write v := fun k _ _ hkk ho =>
+            let hk0 := hg.lt_length_of_opTag_some ho; ⟨hk0, (hmeta k hk0).2.1 ▸ hkk⟩
           rcases htag_cases i τ hτ₁ with ho₁ | ho₁ <;> rcases htag_cases j τ hτ₂ with ho₂ | ho₂
           · exact ((hnew_write_tag i hi v₁ τ ho₁ hτ₁ hk₁).2.2 j hj τ ho₂ hτ₂).symm
-          · obtain ⟨hj0, hk₂⟩ := hold j hj v₂ hk₂ ho₂
-            exact absurd ho₂ ((hnew_write_tag i hi v₁ τ ho₁ hτ₁ hk₁).2.1 j hj0 v₂ hk₂)
-          · obtain ⟨hi0, hk₁⟩ := hold i hi v₁ hk₁ ho₁
-            exact absurd ho₁ ((hnew_write_tag j hj v₂ τ ho₂ hτ₂ hk₂).2.1 i hi0 v₁ hk₁)
-          · obtain ⟨hi0, hk₁⟩ := hold i hi v₁ hk₁ ho₁
-            obtain ⟨hj0, hk₂⟩ := hold j hj v₂ hk₂ ho₂
-            exact hg.write_unique.2 i j hi0 hj0 v₁ v₂ τ hk₁ hk₂ ho₁ ho₂⟩
-      val_valid :=
-        ⟨fun q => by
-          by_cases hqa : q = actor
-          · subst hqa; simpa [proc'] using hrep_val_actor
-          · simp only [proc', Function.update_of_ne hqa]
-            exact tagValidVal_mono hlen htv_pres (hg.val_valid.1 q),
-         fun p => by
-          by_cases hp : p = actor
-          · subst hp; simpa [proc'] using hphase_val_actor
-          · simp only [proc', Function.update_of_ne hp]
-            exact phaseValValid_mono hlen htv_pres (hg.val_valid.2.1 p),
-         fun i _ stp r τ hst hτ => by
-          dsimp only at hst ⊢
-          have hi0 := htag_lt i τ hτ
+          · exact let ⟨hj0, hk₂⟩ := hold j hj v₂ hk₂ ho₂
+              absurd ho₂ ((hnew_write_tag i hi v₁ τ ho₁ hτ₁ hk₁).2.1 j hj0 v₂ hk₂)
+          · exact let ⟨hi0, hk₁⟩ := hold i hi v₁ hk₁ ho₁
+              absurd ho₁ ((hnew_write_tag j hj v₂ τ ho₂ hτ₂ hk₂).2.1 i hi0 v₁ hk₁)
+          · exact let ⟨hi0, hk₁⟩ := hold i hi v₁ hk₁ ho₁
+              let ⟨hj0, hk₂⟩ := hold j hj v₂ hk₂ ho₂
+              hg.write_unique.2 i j hi0 hj0 v₁ v₂ τ hk₁ hk₂ ho₁ ho₂
+      val_valid := by
+        refine ⟨fun q => ?_, fun p => ?_, fun i _ stp r τ hst hτ => ?_⟩
+        · rcases eq_or_ne q actor with rfl | hqa <;>
+            [simpa [proc'] using hrep_val_actor;
+             simpa [proc', hqa] using tagValidVal_mono hlen htv_pres (hg.val_valid.1 q)]
+        · rcases eq_or_ne p actor with rfl | hp <;>
+            [simpa [proc'] using hphase_val_actor;
+             simpa [proc', hp] using phaseValValid_mono hlen htv_pres (hg.val_valid.2.1 p)]
+        · have hi0 := htag_lt i τ hτ
           by_cases hst_eq : (hist'[i]'(lt_of_lt_of_le hi0 hlen)).status = s.history[i].status
           · have hst0 : s.history[i].status = .doneRead stp r := hst_eq.symm.trans hst
-            have hτ0 := htag_of_not_pending i hi0 τ (by simp [hst0]) hτ
-            exact tagValidVal_mono hlen htv_pres (hg.val_valid.2.2 i hi0 stp r τ hst0 hτ0)
-          · exact hnew_read_val i hi0 stp r τ hst hst_eq hτ⟩
+            exact tagValidVal_mono hlen htv_pres (hg.val_valid.2.2 i hi0 stp r τ hst0
+              (htag_not_pend i hi0 τ (by simp [hst0]) hτ))
+          · exact hnew_read_val i hi0 stp r τ hst hst_eq hτ
       completed_quorum := fun a _ τ_a hcomp hτ => by
-        dsimp only at hcomp ⊢
         have ha0 := htag_lt a τ_a hτ
-        by_cases hc0 : s.history[a].status.isCompleted = true
-        · have hτ0 := htag_of_not_pending a ha0 τ_a (by intro hp; simp [hp] at hc0) hτ
-          obtain ⟨Q, hQc, hQr⟩ := hg.completed_quorum a ha0 τ_a hc0 hτ0
-          exact ⟨Q, hQc, fun q hq => (hQr q hq).trans (hrep_le q)⟩
-        · obtain ⟨Q, hQc, hQr⟩ := hnew_comp_quorum a ha0 τ_a hcomp hc0 hτ
-          exact ⟨Q, hQc, fun q hq => (hQr q hq).trans (hrep_le q)⟩
+        obtain ⟨Q, hQc, hQr⟩ := if hc0 : s.history[a].status.isCompleted = true then
+          hg.completed_quorum a ha0 τ_a hc0
+            (htag_not_pend a ha0 τ_a (by intro hp; simp [hp] at hc0) hτ)
+          else hnew_comp_quorum a ha0 τ_a hcomp hc0 hτ
+        exact ⟨Q, hQc, fun q hq => (hQr q hq).trans (hrep_le q)⟩
       prec_phase1 := fun p pnd reqId knd resp' bt' bv' hp1 hp2 a τ_a hpr hτ_a => by
-        dsimp only at hp1 hp2 hpr ⊢
-        by_cases hp : p = actor
-        · subst hp
-          simp only [proc', Function.update_self] at hp1 hp2
+        rcases eq_or_ne p actor with rfl | hp
+        · simp only [proc', Function.update_self] at hp1 hp2
           obtain ⟨Q, hQc, hQr, hQm, hQresp⟩ :=
             hp1_actor_prec pnd reqId knd resp' bt' bv' hp1 hp2 a τ_a hpr hτ_a
           exact ⟨Q, hQc, fun q hq => (hQr q hq).trans (hrep_le q), hQm, hQresp⟩
         · simp only [proc', Function.update_of_ne hp] at hp1 hp2
           have ha0 := htag_lt a τ_a hτ_a
-          obtain ⟨hpnd_lt, _⟩ := hg.pending_info hp1
-          have hpr0 := (hprec_old a ha0 pnd.opId hpnd_lt).mp hpr
-          have ⟨_, _, _, hrs, _⟩ := hpr0
-          have hτ0 := htag_of_not_pending a ha0 τ_a
-            (by intro hpend; simp [hpend, OpStatus.respStep?] at hrs) hτ_a
+          have hpr0 := (hprec_old a ha0 pnd.opId (hg.pending_info hp1).1).mp hpr
           obtain ⟨Q, hQc, hQr, hQm, hQresp⟩ :=
-            prec_phase1_step_of_old hg hbase_sub hout_qresp hp1 hp2 hpr0 hτ0
+            prec_phase1_step_of_old hg hbase_sub hout_qresp hp1 hp2 hpr0 (hτ_of_prec ha0 hpr0 hτ_a)
           exact ⟨Q, hQc, fun q hq => (hQr q hq).trans (hrep_le q), hQm, hQresp⟩
       prec_tag := fun a b _ τ_a τ_b hpr hτ_a hτ_b => by
-        dsimp only at hpr ⊢
-        have ha0 := htag_lt a τ_a hτ_a
-        have hb0 := htag_lt b τ_b hτ_b
-        have hpr0 := (hprec_old a ha0 b hb0).mp hpr
-        have ⟨_, _, _, hrs, _⟩ := hpr0
-        have hτ_a0 := htag_of_not_pending a ha0 τ_a
-          (by intro hpend; simp [hpend, OpStatus.respStep?] at hrs) hτ_a
-        rw [(hmeta b hb0).2.1]
+        have ha0 := htag_lt a τ_a hτ_a; have hb0 := htag_lt b τ_b hτ_b
+        have hpr0 := (hprec_old a ha0 b hb0).mp hpr; rw [(hmeta b hb0).2.1]
         rcases htag_cases b τ_b hτ_b with ho_b | ho_b
-        · exact hnew_prec_tag a b hb0 τ_a τ_b hpr0 hτ_a0 ho_b hτ_b
-        · exact hg.prec_tag a b hb0 τ_a τ_b hpr0 hτ_a0 ho_b }
+        · exact hnew_prec_tag a b hb0 τ_a τ_b hpr0 (hτ_of_prec ha0 hpr0 hτ_a) ho_b hτ_b
+        · exact hg.prec_tag a b hb0 τ_a τ_b hpr0 (hτ_of_prec ha0 hpr0 hτ_a) ho_b }
 
-/-- Specialization of `abdGood_step` to `resp = none` deliveries keeping `history` and `opTag`. -/
+/-- Specialization of `abdGood_step` to deliveries with `resp = none` keeping `history` and `opTag`
+intact across the transition. -/
 private lemma abdGood_deliver_same_opTag {v₀ : V} {t : ℕ}
     {s : State P (ABDState P V) (ABDMsg P V) V} {opTag : ℕ → Option (Tag P)}
     (hg : ABDGood v₀ t s opTag) {e : Envelope P (ABDMsg P V)}
@@ -1065,12 +991,12 @@ private lemma abdGood_deliver_same_opTag {v₀ : V} {t : ℕ}
     (outMsgs := outMsgs) (hist' := s.history)
     hg (repTag_le_of_onRecv_eq hout) le_rfl (Nat.le_succ _)
     (fun _ _ => ⟨rfl, rfl, rfl⟩) (fun _ _ _ => ⟨rfl, rfl⟩)
-    (fun _ hj hge => absurd (lt_of_lt_of_le hj hge) (lt_irrefl _))
-    (fun _ _ _ _ => Iff.rfl) hg.tag_out (fun _ _ => hg.lt_length_of_opTag_some)
-    (fun _ _ h => h) (fun _ _ _ h0 h1 => nomatch h0.symm.trans h1)
-    (fun _ _ _ h => h) (fun _ _ hne => False.elim (hne rfl))
-    (fun _ => Multiset.mem_of_mem_erase) hout_qresp hps_dest hnext_dest hp1_dest hp2_dest
-    hout_wf hrep_val_dest hphase_val_dest (fun _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
+    (fun _ hj hge => absurd (lt_of_lt_of_le hj hge) (lt_irrefl _)) (fun _ _ _ _ => Iff.rfl)
+    hg.tag_out (fun _ _ => hg.lt_length_of_opTag_some) (fun _ _ h => h)
+    (fun _ _ _ h0 h1 => nomatch h0.symm.trans h1) (fun _ _ _ h => h)
+    (fun _ _ hne => False.elim (hne rfl)) (fun _ => Multiset.mem_of_mem_erase) hout_qresp
+    hps_dest hnext_dest hp1_dest hp2_dest hout_wf hrep_val_dest hphase_val_dest
+    (fun _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
     (fun _ _ _ _ _ _ hne => False.elim (hne rfl)) (fun _ _ _ hc hne => False.elim (hne hc))
     hp1_dest_prec (fun _ _ _ _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
 
@@ -1190,48 +1116,42 @@ private lemma abdGood_invoke {v₀ : V} {t : ℕ} (h2t : 2 * t < Fintype.card P)
   let reqId := (s.proc caller).state.nextReqId
   let nextSt : ABDState P V :=
     { (s.proc caller).state with
-      nextReqId := reqId + 1
-      phase := .phase1 reqId kind ∅ (initTag P) v₀ }
+      nextReqId := reqId + 1, phase := .phase1 reqId kind ∅ (initTag P) v₀ }
   let outMsgs : Multiset (P × ABDMsg P V) := broadcastAll P (.query reqId)
-  rw [(abdProtocol P V v₀ t).doInvoke_of_resp_eq_none
-    (nextSt := nextSt) (outMsgs := outMsgs) rfl]
+  rw [(abdProtocol P V v₀ t).doInvoke_of_resp_eq_none (nextSt := nextSt) (outMsgs := outMsgs) rfl]
   let rec' : OpRecord P V := ⟨caller, kind, s.step, .pending⟩
   obtain ⟨hprec_old, hprec_to_new⟩ := abdGood_prec_append hg rec' rfl rfl
-  have hq_pos : 0 < Fintype.card P - t := by omega
   refine abdGood_step (opTag' := opTag) (actor := caller) (nextSt := nextSt)
-    (newPend := some ⟨s.history.length, kind⟩) (baseMsgs := s.msgs)
-    (outMsgs := outMsgs) (hist' := s.history ++ [rec'])
-    hg le_rfl (by simp) (by simp)
+    (newPend := some ⟨s.history.length, kind⟩) (baseMsgs := s.msgs) (outMsgs := outMsgs)
+    (hist' := s.history ++ [rec']) hg le_rfl (by simp) (by simp)
     (fun i hi => by simp [List.getElem_append_left hi])
     (fun i hi _ => ⟨List.getElem_append_left hi, rfl⟩)
     (fun j hj hge => by
       have hj_len : j < s.history.length + 1 := by simpa using hj
       obtain rfl : j = s.history.length := by omega
       simp [rec'])
-    hprec_old (fun i hi => hg.tag_out i (le_trans (by simp) hi))
+    hprec_old (fun i hi => hg.tag_out i (Nat.le_trans (by simp) hi))
     (fun _ _ => hg.lt_length_of_opTag_some) (fun _ _ h => h)
     (fun _ _ _ h0 h1 => nomatch h0.symm.trans h1)
     (fun _ _ _ hp => by rw [hpend_none] at hp; cases hp)
-    (fun i hi hne => False.elim (hne (List.getElem_append_left hi)))
-    (fun _ hm => hm) (by simp [outMsgs, broadcastAll]) ?_ (Nat.le_succ _)
+    (fun i hi hne => False.elim (hne (List.getElem_append_left hi))) (fun _ hm => hm)
+    (by simp [outMsgs, broadcastAll]) ?_ (Nat.le_succ _)
     (fun _ hreq _ _ _ _ _ hph' => by
       simp only [nextSt, ClientPhase.phase1.injEq] at hph'
       exact Nat.lt_irrefl _ (hph'.1 ▸ hreq))
     (fun _ _ _ _ _ _ _ h => nomatch h)
     (fun pm hpm => by
-      simp only [outMsgs, broadcastAll, Multiset.mem_map, Finset.mem_val, Finset.mem_univ,
-        true_and] at hpm
-      obtain ⟨q, rfl⟩ := hpm; simp [MsgWF, nextSt, reqId])
+      obtain ⟨q, rfl⟩ := by simpa [outMsgs, broadcastAll] using hpm
+      simp [MsgWF, nextSt, reqId])
     (tagValidVal_mono (by simp) (fun i hi _ hτ => ⟨by simp [List.getElem_append_left hi], hτ⟩)
       (hg.val_valid.1 caller))
-    (Or.inl ⟨rfl, rfl⟩)
-    (fun _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
+    (Or.inl ⟨rfl, rfl⟩) (fun _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
     (fun i hi0 _ _ _ _ hne => False.elim (hne (by simp [List.getElem_append_left hi0])))
     (fun a ha0 _ hc hne => False.elim (hne (by simpa [List.getElem_append_left ha0] using hc)))
     ?_ (fun _ _ _ _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
   · refine ⟨by simp, by simp [rec'], by simp [rec'], rfl, by simp [rec'],
-      hg.tag_out s.history.length le_rfl, Nat.lt_succ_self _, by simpa using hq_pos, ?_⟩
-    intro j hj hjne hjc
+      hg.tag_out s.history.length le_rfl, Nat.lt_succ_self _,
+      by simpa using (by omega : 0 < Fintype.card P - t), fun j hj hjne hjc => ?_⟩
     dsimp only at hjne
     have hj_len : j < s.history.length + 1 := by simpa using hj
     have hjl : j < s.history.length := by omega
@@ -1240,8 +1160,7 @@ private lemma abdGood_invoke {v₀ : V} {t : ℕ} (h2t : 2 * t < Fintype.card P)
     cases hst : s.history[j].status with
     | doneRead _ _ | doneWrite _ => rfl
     | pending =>
-      have hpnd := (hg.hist_wf j hjl).2.2.2.2 hst
-      rw [hjc, hpend_none] at hpnd; cases hpnd
+      have hpnd := (hg.hist_wf j hjl).2.2.2.2 hst; rw [hjc, hpend_none] at hpnd; cases hpnd
   · intro pend rId knd responses bt bv hp_pend hp_ph a τ_a hprec hτ_a
     simp only [nextSt, Option.some.injEq, ClientPhase.phase1.injEq] at hp_pend hp_ph
     subst hp_pend; obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hp_ph
@@ -1273,8 +1192,7 @@ private lemma abdGood_phase1_to_phase2 {v₀ : V} {t : ℕ}
       ∀ q ∈ Q, q ∈ insert e.src responses →
         τ_a ≤ (if bestTag < rTag then rTag else bestTag)) :
     ∃ opTag', ABDGood v₀ t ((abdProtocol P V v₀ t).doDeliver e s) opTag' := by
-  have hps_dest := hg.proc_sync e.dest
-  rw [hph_dest, hp_dest] at hps_dest
+  have hps_dest := hg.proc_sync e.dest; rw [hph_dest, hp_dest] at hps_dest
   obtain ⟨hi_pend, hc_pend, hk_pend, hpk_pend, hst_pend, htag_pend, hreq_lt, _,
     hprev_pend⟩ := hps_dest
   let bestTag' := if bestTag < rTag then rTag else bestTag
@@ -1286,95 +1204,74 @@ private lemma abdGood_phase1_to_phase2 {v₀ : V} {t : ℕ}
   let nextSt : ABDState P V :=
     { (s.proc e.dest).state with phase := .phase2 rId kind chosenTag chosenVal ∅ }
   let outMsgs : Multiset (P × ABDMsg P V) := broadcastAll P (.store rId chosenTag chosenVal)
-  have hq_pos : 0 < Fintype.card P - t := by omega
   have hout : (abdProtocol P V v₀ t).onRecv e.dest (s.proc e.dest).state e.src e.body =
       ⟨nextSt, outMsgs, none⟩ := by
-    cases kind <;>
-      simp [abdProtocol, hb, abdOnRecv, hph_dest, hquorum, bestTag', bestVal', cv, phase2Choice,
-        chosenTag, chosenVal, nextSt, outMsgs]
-  have htag_pres : ∀ i τ, opTag i = some τ → opTag' i = some τ := by
-    intro i τ hτ
-    have hip : i ≠ pend.opId := fun heq => by subst heq; rw [htag_pend] at hτ; cases hτ
-    exact (Function.update_of_ne hip _ opTag).trans hτ
+    cases kind <;> simp only [abdProtocol, hb, abdOnRecv, hph_dest, ↓reduceIte, hquorum,
+      bestTag', bestVal', cv, phase2Choice, chosenTag, chosenVal, nextSt, outMsgs]
+  have htag_pres : ∀ i τ, opTag i = some τ → opTag' i = some τ := fun i τ hτ =>
+    (Function.update_of_ne (fun heq => by subst heq; rw [htag_pend] at hτ; cases hτ) _ opTag).trans
+      hτ
   have heq_pend_of_new : ∀ {i τ}, opTag i = none → opTag' i = some τ →
-      i = pend.opId ∧ τ = chosenTag := by
-    intro i τ h0 h1
+      i = pend.opId ∧ τ = chosenTag := fun {i _} h0 h1 => by
     by_cases hip : i = pend.opId
     · subst hip; simp only [opTag', Function.update_self, Option.some.injEq] at h1
       exact ⟨rfl, h1.symm⟩
     · simp only [opTag', Function.update_of_ne hip, h0] at h1; cases h1
-  have hprec_all_a : ∀ (a : ℕ) τ_a, prec s.history a pend.opId → opTag a = some τ_a →
-      τ_a ≤ bestTag' := by
+  have hprec_all_a : ∀ a τ_a, prec s.history a pend.opId → opTag a = some τ_a → τ_a ≤ bestTag' := by
     intro a τ_a hprec hτ_a
-    obtain ⟨Q, hQcard, _, hQmsg, hQresp⟩ :=
-      hg.prec_phase1 e.dest pend rId kind responses bestTag bestVal hp_dest hph_dest a τ_a hprec
-        hτ_a
-    obtain ⟨q, hq_inter⟩ := quorum_inter_nonempty h2t hQcard hquorum
-    obtain ⟨hqQ, hqR'⟩ := Finset.mem_inter.mp hq_inter
-    exact hresp'_le hQmsg hQresp q hqQ hqR'
-  have htv_pres : ∀ (i : ℕ) (hi : i < s.history.length) τ,
+    obtain ⟨Q, hQcard, _, hQmsg, hQresp⟩ := hg.prec_phase1 e.dest pend rId kind responses
+      bestTag bestVal hp_dest hph_dest a τ_a hprec hτ_a
+    obtain ⟨hqQ, hqR'⟩ := Finset.mem_inter.mp (quorum_inter_nonempty h2t hQcard hquorum).choose_spec
+    exact hresp'_le hQmsg hQresp _ hqQ hqR'
+  have htv_pres : ∀ (i : ℕ) (_ : i < s.history.length) τ,
       opTag i = some τ → s.history[i].kind = s.history[i].kind ∧ opTag' i = some τ :=
     fun i _ τ hτ => ⟨rfl, htag_pres i τ hτ⟩
   have hchosen_valid : TagValidVal v₀ s.history opTag' chosenTag chosenVal := by
     cases kind with
     | read => exact tagValidVal_mono le_rfl htv_pres hbestVal'
     | write _ => exact Or.inr ⟨pend.opId, hi_pend, hk_pend, Function.update_self ..⟩
-  refine ⟨opTag', ?_⟩
   rw [(abdProtocol P V v₀ t).doDeliver_of_resp_eq_none hout]
-  refine abdGood_step (opTag' := opTag') (actor := e.dest) (nextSt := nextSt)
-    (newPend := (s.proc e.dest).pending) (baseMsgs := s.msgs.erase e)
-    (outMsgs := outMsgs) (hist' := s.history)
-    hg le_rfl le_rfl (Nat.le_succ _)
+  refine ⟨opTag', abdGood_step hg (repTag_le_of_onRecv_eq hout) le_rfl (Nat.le_succ _)
     (fun _ _ => ⟨rfl, rfl, rfl⟩)
     (fun i _ hne => ⟨rfl, Function.update_of_ne (by rintro rfl; exact hne hc_pend) _ opTag⟩)
     (fun _ hj hge => absurd (lt_of_lt_of_le hj hge) (lt_irrefl _)) (fun _ _ _ _ => Iff.rfl)
     (fun i hi => (Function.update_of_ne (by omega) _ opTag).trans (hg.tag_out i hi))
-    (fun i τ hτ => by
-      by_cases hip : i = pend.opId
-      · exact hip ▸ hi_pend
-      · exact hg.lt_length_of_opTag_some ((Function.update_of_ne hip _ opTag).symm.trans hτ))
-    htag_pres
-    (fun _ _ _ h0 h1 => (heq_pend_of_new h0 h1).1 ▸ hst_pend)
-    (fun _ _ _ h => h) (fun _ _ hne => False.elim (hne rfl))
-    (fun _ => Multiset.mem_of_mem_erase) (by simp [outMsgs, broadcastAll]) ?_ le_rfl
-    (fun _ _ _ _ _ _ _ h => nomatch h) ?_ ?_
+    (fun i τ hτ => by by_cases hip : i = pend.opId <;>
+      [exact hip ▸ hi_pend; exact hg.lt_length_of_opTag_some (by simpa [opTag', hip] using hτ)])
+    htag_pres (fun _ _ _ h0 h1 => (heq_pend_of_new h0 h1).1 ▸ hst_pend)
+    (fun _ _ _ h => h) (fun _ _ hne => False.elim (hne rfl)) (fun _ => Multiset.mem_of_mem_erase)
+    (by simp [outMsgs, broadcastAll]) ?_ le_rfl (fun _ _ _ _ _ _ _ h => nomatch h) ?_ ?_
     (tagValidVal_mono le_rfl htv_pres (hg.val_valid.1 e.dest)) hchosen_valid ?_
-    (fun _ _ _ _ _ _ hne => False.elim (hne rfl))
-    (fun _ _ _ hc hne => False.elim (hne hc))
-    (fun _ _ _ _ _ _ _ h => nomatch h) ?_
+    (fun _ _ _ _ _ _ hne => False.elim (hne rfl)) (fun _ _ _ hc hne => False.elim (hne hc))
+    (fun _ _ _ _ _ _ _ h => nomatch h) ?_⟩
   · rw [hp_dest]
     exact ⟨hi_pend, hc_pend, hk_pend, hpk_pend, hst_pend, Function.update_self .., hreq_lt,
-      by simpa using hq_pos, fun _ hm => False.elim (Finset.notMem_empty _ hm), hprev_pend⟩
-  · intro _ _ hp1 _ _ _ _ hph'
-    simp only [nextSt, ClientPhase.phase2.injEq] at hph'
-    exact False.elim (hp1 kind responses bestTag bestVal (hph'.1 ▸ hph_dest))
+      by simpa using (by omega : 0 < Fintype.card P - t),
+      fun _ hm => False.elim (Finset.notMem_empty _ hm), hprev_pend⟩
+  · exact fun _ _ hp1 _ _ _ _ hph' =>
+      False.elim (hp1 kind responses bestTag bestVal ((ClientPhase.phase2.inj hph').1 ▸ hph_dest))
   · intro pm hpm
-    simp only [outMsgs, broadcastAll, Multiset.mem_map, Finset.mem_val, Finset.mem_univ,
-      true_and] at hpm
-    obtain ⟨q, rfl⟩ := hpm
+    obtain ⟨q, rfl⟩ := by simpa [outMsgs, broadcastAll] using hpm
     dsimp only [MsgWF, nextSt]; rw [Function.update_self]
     refine ⟨hreq_lt, hchosen_valid, (fun _ _ _ _ h => nomatch h), fun _ _ _ _ hph => ?_⟩
     injection hph with _ _ hcT hcV _; exact ⟨hcT, hcV⟩
   · intro i _ v τ h0 h1 hk
     obtain ⟨rfl, rfl⟩ := heq_pend_of_new h0 h1
-    have hkw_kind : kind = .write v := hk_pend.symm.trans hk
     have hc_eq : chosenTag = nextWriteTag bestTag'.seq e.dest := by
-      simp [chosenTag, cv, phase2Choice, hkw_kind]
+      simp [chosenTag, cv, phase2Choice, hk_pend.symm.trans hk]
     refine ⟨⟨bestTag'.seq, hc_pend ▸ hc_eq⟩, fun k hk_lt vk hkw hτk => ?_,
       fun _ _ _ hj0 hj1 => (heq_pend_of_new hj0 hj1).1⟩
     have hkne : k ≠ pend.opId := fun heq => by subst heq; rw [htag_pend] at hτk; cases hτk
     obtain ⟨seq_k, hτk_eq⟩ := hg.write_unique.1 k hk_lt vk chosenTag hkw hτk
     have hwriter := congrArg Tag.writer (hτk_eq.symm.trans hc_eq)
     simp only [nextWriteTag_writer, WithBot.coe_inj] at hwriter
-    have hle := hprec_all_a k chosenTag (hprev_pend k hk_lt hkne hwriter) hτk
-    exact lt_irrefl chosenTag (hc_eq ▸ lt_nextWriteTag_of_seq_le (seq_le_of_le hle) e.dest)
-  · intro a b _ τ_a τ_b hpr hτ_a hb0 hb1
-    obtain ⟨rfl, rfl⟩ := heq_pend_of_new hb0 hb1
-    have hle := hprec_all_a a τ_a hpr hτ_a
-    rw [hk_pend]
-    cases kind with
-    | read => exact hle
-    | write _ => exact lt_nextWriteTag_of_seq_le (seq_le_of_le hle) e.dest
+    exact lt_irrefl chosenTag (hc_eq ▸ lt_nextWriteTag_of_seq_le
+      (seq_le_of_le (hprec_all_a k chosenTag (hprev_pend k hk_lt hkne hwriter) hτk)) e.dest)
+  · exact fun a b _ _ _ hpr hτ_a hb0 hb1 => by
+      obtain ⟨rfl, rfl⟩ := heq_pend_of_new hb0 hb1
+      have hle := hprec_all_a a _ hpr hτ_a
+      rw [hk_pend]; cases kind <;>
+        [exact hle; exact lt_nextWriteTag_of_seq_le (seq_le_of_le hle) e.dest]
 
 /-- Helper preserving `ABDGood` when a client receives `.queryResp`. -/
 private lemma abdGood_deliver_queryResp {v₀ : V} {t : ℕ}
@@ -1384,7 +1281,6 @@ private lemma abdGood_deliver_queryResp {v₀ : V} {t : ℕ}
     (hb : e.body = .queryResp rId rTag rVal) :
     ∃ opTag', ABDGood v₀ t ((abdProtocol P V v₀ t).doDeliver e s) opTag' := by
   have he_wf := hg.msg_wf e he; rw [hb] at he_wf
-  obtain ⟨_, hrTagVal⟩ := he_wf
   cases hph_dest : (s.proc e.dest).state.phase with
   | idle | phase2 _ _ _ _ _ =>
     exact ⟨opTag, abdGood_deliver_noop hg (by simp [hb, abdOnRecv, hph_dest])⟩
@@ -1395,14 +1291,9 @@ private lemma abdGood_deliver_queryResp {v₀ : V} {t : ℕ}
       let responses' := insert e.src responses
       let bestTag' := if bestTag < rTag then rTag else bestTag
       let bestVal' := if bestTag < rTag then rVal else bestVal
-      have hbt_le : bestTag ≤ bestTag' := by
-        dsimp only [bestTag']; split_ifs with hlt <;> [exact le_of_lt hlt; exact le_rfl]
-      have hrTag_le : rTag ≤ bestTag' := by
-        dsimp only [bestTag']; split_ifs with hlt <;> [exact le_rfl; exact le_of_not_gt hlt]
       have hbestVal' : TagValidVal v₀ s.history opTag bestTag' bestVal' := by
-        dsimp only [bestTag', bestVal']
-        split_ifs
-        · exact hrTagVal
+        dsimp only [bestTag', bestVal']; split_ifs
+        · exact he_wf.2
         · have hv := hg.val_valid.2.1 e.dest; rwa [hph_dest] at hv
       have hresp'_le : ∀ {Q : Finset P} {τ_a : Tag P},
           (∀ q ∈ Q, ∀ rt rv, ⟨q, e.dest, .queryResp rId rt rv⟩ ∈ s.msgs → τ_a ≤ rt) →
@@ -1412,12 +1303,13 @@ private lemma abdGood_deliver_queryResp {v₀ : V} {t : ℕ}
         rcases Finset.mem_insert.mp hqR' with rfl | hqR
         · have he_eq : (⟨e.src, e.dest, .queryResp rId rTag rVal⟩ :
               Envelope P (ABDMsg P V)) = e := by ext <;> simp [hb]
-          exact (hQm e.src hq rTag rVal (he_eq ▸ he)).trans hrTag_le
-        · exact (hQresp q hq hqR).trans hbt_le
+          exact (hQm e.src hq rTag rVal (he_eq ▸ he)).trans
+            (by dsimp only [bestTag']; split_ifs with h <;> [exact le_rfl; exact le_of_not_gt h])
+        · exact (hQresp q hq hqR).trans
+            (by dsimp only [bestTag']; split_ifs with h <;> [exact le_of_lt h; exact le_rfl])
       by_cases hquorum : Fintype.card P - t ≤ responses'.card
       · exact abdGood_phase1_to_phase2 h2t hg hb hp_dest hph_dest hquorum hbestVal' hresp'_le
-      · have hps_dest := hg.proc_sync e.dest
-        rw [hph_dest, hp_dest] at hps_dest
+      · have hps_dest := hg.proc_sync e.dest; rw [hph_dest, hp_dest] at hps_dest
         obtain ⟨hi_pend, hc_pend, hk_pend, hpk_pend, hst_pend, htag_pend, hreq_lt, _,
           hprev_pend⟩ := hps_dest
         let nextSt : ABDState P V :=
@@ -1427,9 +1319,8 @@ private lemma abdGood_deliver_queryResp {v₀ : V} {t : ℕ}
           simp [abdProtocol, hb, abdOnRecv, hph_dest, responses', bestTag', bestVal', hquorum,
             nextSt]
         refine ⟨opTag, abdGood_deliver_same_opTag hg nextSt 0 hout
-          (fun _ _ _ _ hm => nomatch hm) ?_ le_rfl ?_
-          (fun _ _ _ _ _ _ _ h => nomatch h) (fun _ hm => nomatch hm)
-          (hg.val_valid.1 e.dest) hbestVal' ?_⟩
+          (fun _ _ _ _ hm => nomatch hm) ?_ le_rfl ?_ (fun _ _ _ _ _ _ _ h => nomatch h)
+          (fun _ hm => nomatch hm) (hg.val_valid.1 e.dest) hbestVal' ?_⟩
         · rw [hp_dest]
           exact ⟨hi_pend, hc_pend, hk_pend, hpk_pend, hst_pend, htag_pend, hreq_lt,
             Nat.lt_of_not_le hquorum, hprev_pend⟩
@@ -1440,12 +1331,11 @@ private lemma abdGood_deliver_queryResp {v₀ : V} {t : ℕ}
           rw [hp_dest, Option.some.injEq] at hp1; subst hp1
           simp only [nextSt, ClientPhase.phase1.injEq] at hp2
           obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hp2
-          obtain ⟨Q, hQc, hQr, hQm, hQresp⟩ :=
-            hg.prec_phase1 e.dest pend rId kind responses bestTag bestVal hp_dest hph_dest
-              a τ_a hpr hτ_a
-          refine ⟨Q, hQc, hQr, fun q hq rt rv hm => ?_, hresp'_le hQm hQresp⟩
-          simp only [Multiset.map_zero, add_zero] at hm
-          exact hQm q hq rt rv (Multiset.mem_of_mem_erase hm)
+          obtain ⟨Q, hQc, hQr, hQm, hQresp⟩ := hg.prec_phase1 e.dest pend rId kind responses
+            bestTag bestVal hp_dest hph_dest a τ_a hpr hτ_a
+          exact ⟨Q, hQc, hQr,
+            fun q hq rt rv hm => hQm q hq rt rv (Multiset.mem_of_mem_erase (by simpa using hm)),
+            hresp'_le hQm hQresp⟩
     · exact ⟨opTag, abdGood_deliver_noop hg (by simp [hb, abdOnRecv, hph_dest, hmatch])⟩
 
 /-- Phase-2 quorum completion (`.phase2 → .idle`): marks `pend.opId` completed in `history`,
@@ -1461,15 +1351,12 @@ private lemma abdGood_phase2_complete {v₀ : V} {t : ℕ}
     (hacks'_le : ∀ q ∈ insert e.src acks, chosenTag ≤ (s.proc q).state.repTag)
     (hchosen_valid : TagValidVal v₀ s.history opTag chosenTag chosenVal) :
     ABDGood v₀ t ((abdProtocol P V v₀ t).doDeliver e s) opTag := by
-  have hps_dest := hg.proc_sync e.dest
-  rw [hph_dest, hp_dest] at hps_dest
+  have hps_dest := hg.proc_sync e.dest; rw [hph_dest, hp_dest] at hps_dest
   obtain ⟨hi_pend, hc_pend, hk_pend, hpk_pend, hst_pend, htag_pend, _, _, _, _⟩ := hps_dest
   let outResp := match kind with
-    | .read => OpResp.readRet chosenVal
-    | .write _ => OpResp.writeAck
+    | .read => OpResp.readRet chosenVal | .write _ => OpResp.writeAck
   let stDone := match kind with
-    | .read => OpStatus.doneRead s.step chosenVal
-    | .write _ => OpStatus.doneWrite s.step
+    | .read => OpStatus.doneRead s.step chosenVal | .write _ => .doneWrite s.step
   let nextSt : ABDState P V := { (s.proc e.dest).state with phase := .idle }
   have hmatch_comp : matchCompletion pend.kind (some outResp) s.step = some stDone := by
     rw [hpk_pend]; cases kind <;> rfl
@@ -1482,63 +1369,51 @@ private lemma abdGood_phase2_complete {v₀ : V} {t : ℕ}
   have hmeta_eq : ∀ (i : ℕ) (hi : i < s.history.length),
       (hist'[i]'(hlen_eq.symm ▸ hi)).caller = s.history[i].caller ∧
       (hist'[i]'(hlen_eq.symm ▸ hi)).kind = s.history[i].kind ∧
-      (hist'[i]'(hlen_eq.symm ▸ hi)).invStep = s.history[i].invStep := by
-    intro i _
+      (hist'[i]'(hlen_eq.symm ▸ hi)).invStep = s.history[i].invStep := fun i _ => by
     by_cases hip : i = pend.opId
     · subst hip; simp [hist']
     · simp [hist', List.getElem_set_ne (Ne.symm hip)]
-  have htv_pres : ∀ (j : ℕ) (hj : j < s.history.length) τ,
-      opTag j = some τ →
+  have htv_pres : ∀ (j : ℕ) (hj : j < s.history.length) τ, opTag j = some τ →
       (hist'[j]'(hlen_eq.symm ▸ hj)).kind = s.history[j].kind ∧ opTag j = some τ :=
     fun j hj _ hτ' => ⟨(hmeta_eq j hj).2.1, hτ'⟩
-  have hstDone_resp : stDone.respStep? = some s.step := by cases kind <;> rfl
-  have hprec_eq := abdGood_prec_complete hg hi_pend hst_pend stDone hstDone_resp
-  refine abdGood_step (opTag' := opTag) (actor := e.dest) (nextSt := nextSt)
-    (newPend := none) (baseMsgs := s.msgs.erase e)
-    (outMsgs := 0) (hist' := hist')
+  have hprec_eq := abdGood_prec_complete hg hi_pend hst_pend stDone (by cases kind <;> rfl)
+  have hop_eq {i : ℕ} (hi : i < s.history.length)
+      (hne : hist'[i]'(hlen_eq.symm ▸ hi) ≠ s.history[i]) : i = pend.opId := by
+    by_contra hne_i; exact hne (by simp [hist', List.getElem_set_ne (Ne.symm hne_i)])
+  refine abdGood_step (opTag' := opTag) (actor := e.dest) (nextSt := nextSt) (newPend := none)
+    (baseMsgs := s.msgs.erase e) (outMsgs := 0) (hist' := hist')
     hg le_rfl hlen_eq.symm.le (hlen_eq ▸ Nat.le_succ _) hmeta_eq
-    (fun i _ hne => ⟨by
+    (fun i _ hne => by
       have hip : pend.opId ≠ i := by rintro rfl; exact hne hc_pend
-      simp [hist', List.getElem_set_ne hip], rfl⟩)
+      exact ⟨by simp [hist', List.getElem_set_ne hip], rfl⟩)
     (fun _ hj hge => absurd (lt_of_lt_of_le (hlen_eq ▸ hj) hge) (lt_irrefl _))
-    (fun i _ j _ => hprec_eq i j)
-    (hlen_eq ▸ hg.tag_out) (fun _ _ => hg.lt_length_of_opTag_some) (fun _ _ h => h)
+    (fun i _ j _ => hprec_eq i j) (fun i hi => hg.tag_out i (hlen_eq ▸ hi))
+    (fun _ _ => hg.lt_length_of_opTag_some) (fun _ _ h => h)
     (fun _ _ _ h0 h1 => nomatch h0.symm.trans h1) ?_ ?_
     (fun _ => Multiset.mem_of_mem_erase) (fun _ _ _ _ hm => nomatch hm)
     trivial le_rfl (fun _ _ _ _ _ _ _ h => nomatch h) (fun _ _ _ _ _ _ _ h => nomatch h)
     (fun _ hm => nomatch hm) (tagValidVal_mono hlen_eq.symm.le htv_pres (hg.val_valid.1 e.dest))
     trivial (fun _ _ _ _ h0 h1 => nomatch h0.symm.trans h1) ?_ ?_
-    (fun _ _ _ _ _ _ _ h => nomatch h)
-    (fun _ _ _ _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
+    (fun _ _ _ _ _ _ _ h => nomatch h) (fun _ _ _ _ _ _ _ h0 h1 => nomatch h0.symm.trans h1)
   · intro i _ hpend_i hp0
     rw [hp_dest, Option.some.injEq] at hp0
-    have hip : pend.opId = i := congrArg PendingOp.opId hp0
-    subst hip
-    simp only [hist', List.getElem_set_self] at hpend_i
-    dsimp only [stDone] at hpend_i
+    obtain rfl : pend.opId = i := congrArg PendingOp.opId hp0
+    simp only [hist', List.getElem_set_self] at hpend_i; dsimp only [stDone] at hpend_i
     cases kind <;> cases hpend_i
-  · intro i _ hne
-    have hip : i = pend.opId := by
-      by_contra hne_i; exact hne (by simp [hist', List.getElem_set_ne (Ne.symm hne_i)])
-    subst hip
+  · intro i hi hne
+    obtain rfl := hop_eq hi hne
     exact ⟨by simp [htag_pend], some outResp,
       by simpa [hist', hk_pend, ← hpk_pend] using hmatch_comp⟩
-  · intro i _ stp r τ hst hne hτ
-    have hip : i = pend.opId := by
-      by_contra hne_i; exact hne (by simp [hist', List.getElem_set_ne (Ne.symm hne_i)])
-    subst hip
+  · intro i hi stp r τ hst hne hτ
+    obtain rfl := hop_eq hi (fun heq => hne (congrArg OpRecord.status heq))
     simp only [hist', List.getElem_set_self] at hst; dsimp only [stDone] at hst
     cases kind with
     | write _ => cases hst
     | read =>
-      injection hst with _ hr_eq; subst hr_eq
-      rw [htag_pend, Option.some.injEq] at hτ; subst hτ
+      injection hst with _ hr_eq; subst hr_eq; rw [htag_pend, Option.some.injEq] at hτ; subst hτ
       exact tagValidVal_mono hlen_eq.symm.le htv_pres hchosen_valid
-  · intro a _ τ_a hcomp hne hτ
-    have hap : a = pend.opId := by
-      by_contra hne_a
-      exact hne (by simpa [hist', List.getElem_set_ne (Ne.symm hne_a)] using hcomp)
-    subst hap
+  · intro a ha τ_a hcomp hne hτ
+    obtain rfl := hop_eq ha fun heq => hne (by simpa [heq] using hcomp)
     rw [htag_pend, Option.some.injEq] at hτ; subst hτ
     exact ⟨insert e.src acks, hquorum, hacks'_le⟩
 
@@ -1555,17 +1430,14 @@ private lemma abdGood_deliver_ack {v₀ : V} {t : ℕ}
     by_cases hmatch : rId = reqId
     · subst hmatch
       obtain ⟨pend, hp_dest⟩ := pending_of_phase_ne_idle hg e.dest (by simp [hph_dest])
-      have hps_dest := hg.proc_sync e.dest
-      rw [hph_dest, hp_dest] at hps_dest
+      have hps_dest := hg.proc_sync e.dest; rw [hph_dest, hp_dest] at hps_dest
       obtain ⟨hi_pend, hc_pend, hk_pend, hpk_pend, hst_pend, htag_pend, hreq_lt, _,
         hacks_le, hprev_pend⟩ := hps_dest
       have he_wf := hg.msg_wf e he; rw [hb] at he_wf
       let acks' := insert e.src acks
-      have hacks'_le : ∀ q ∈ acks', chosenTag ≤ (s.proc q).state.repTag := by
-        intro q hq
-        rcases Finset.mem_insert.mp hq with rfl | hq_old
-        · exact he_wf.2.2 kind chosenTag chosenVal acks hph_dest
-        · exact hacks_le q hq_old
+      have hacks'_le : ∀ q ∈ acks', chosenTag ≤ (s.proc q).state.repTag := fun q hq =>
+        (Finset.mem_insert.mp hq).elim
+          (fun h => h ▸ he_wf.2.2 kind chosenTag chosenVal acks hph_dest) (hacks_le q)
       have hchosen_valid : TagValidVal v₀ s.history opTag chosenTag chosenVal := by
         have hv := hg.val_valid.2.1 e.dest; rwa [hph_dest] at hv
       by_cases hquorum : Fintype.card P - t ≤ acks'.card
@@ -1576,9 +1448,9 @@ private lemma abdGood_deliver_ack {v₀ : V} {t : ℕ}
             ⟨nextSt, 0, none⟩ := by
           simp [abdProtocol, hb, abdOnRecv, hph_dest, acks', hquorum, nextSt]
         refine abdGood_deliver_same_opTag hg nextSt 0 hout
-          (fun _ _ _ _ hm => nomatch hm) ?_ le_rfl
-          (fun _ _ _ _ _ _ _ h => nomatch h) ?_ (fun _ hm => nomatch hm)
-          (hg.val_valid.1 e.dest) hchosen_valid (fun _ _ _ _ _ _ _ h => nomatch h)
+          (fun _ _ _ _ hm => nomatch hm) ?_ le_rfl (fun _ _ _ _ _ _ _ h => nomatch h) ?_
+          (fun _ hm => nomatch hm) (hg.val_valid.1 e.dest) hchosen_valid
+          (fun _ _ _ _ _ _ _ h => nomatch h)
         · rw [hp_dest]
           exact ⟨hi_pend, hc_pend, hk_pend, hpk_pend, hst_pend, htag_pend, hreq_lt,
             Nat.lt_of_not_le hquorum,
@@ -1687,9 +1559,7 @@ private lemma abdLinKey_lt_of_prec {P V : Type*} [Fintype P] [LinearOrder P]
     · exact False.elim (Nat.lt_irrefl _ hinv_lt)
     · exact False.elim (Nat.lt_asymm hinv_lt (hg.inv_mono b a h ha_lt))
   cases hkb : s.history[b].kind with
-  | write _ =>
-    rw [hkb] at hpt
-    exact abdLinKey_lt_of_tag_lt hτ_a hτ_b hpt
+  | write _ => rw [hkb] at hpt; exact abdLinKey_lt_of_tag_lt hτ_a hτ_b hpt
   | read =>
     rw [hkb] at hpt
     cases hka : s.history[a].kind with
@@ -1697,9 +1567,8 @@ private lemma abdLinKey_lt_of_prec {P V : Type*} [Fintype P] [LinearOrder P]
     | read =>
       rcases lt_or_eq_of_le hpt with hlt_tag | rfl
       · exact abdLinKey_lt_of_tag_lt hτ_a hτ_b hlt_tag
-      · unfold abdLinKey
-        rw [hτ_a, hτ_b, List.getElem?_eq_getElem ha_lt, List.getElem?_eq_getElem hb_lt]
-        simp only [Option.getD_some, Option.map_some, hka, hkb, OpKind.isRead,
+      · simp only [abdLinKey, hτ_a, hτ_b, Option.getD_some, Option.map_some,
+          List.getElem?_eq_getElem ha_lt, List.getElem?_eq_getElem hb_lt, hka, hkb, OpKind.isRead,
           Prod.Lex.toLex_lt_toLex, lt_self_iff_false, false_or, true_and]
         exact hab_idx
 
@@ -1724,23 +1593,18 @@ theorem abd_linearizable {P V : Type*} [Fintype P] [DecidableEq P] [LinearOrder 
   have hperm : seq.Perm cand := List.mergeSort_perm cand leKey
   have hnd : seq.Nodup := hperm.nodup_iff.mpr (List.Nodup.filter _ List.nodup_range)
   have hmem_seq : ∀ i, i ∈ seq ↔
-      ∃ hi : i < s.history.length, (opTag i).isSome = true ∧ s.history[i].isEligible := by
-    intro i
+      ∃ hi : i < s.history.length, (opTag i).isSome = true ∧ s.history[i].isEligible := fun i => by
     rw [hperm.mem_iff]
     simp only [cand, List.mem_filter, List.mem_range, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨fun ⟨hi, hsome, _, hel⟩ => ⟨hi, hsome, hel⟩,
-      fun ⟨hi, hsome, hel⟩ => ⟨hi, hsome, hi, hel⟩⟩
-  have hsorted_le : List.Pairwise (fun a b => leKey a b = true) seq :=
-    List.pairwise_mergeSort
-      (fun a b c hab hbc => by
-        simp only [leKey, decide_eq_true_eq] at hab hbc ⊢; exact hab.trans hbc)
-      (fun a b => by
-        simp only [leKey, Bool.or_eq_true, decide_eq_true_eq]; exact le_total _ _)
-      cand
+    exact ⟨fun ⟨hi, hs, _, hel⟩ => ⟨hi, hs, hel⟩, fun ⟨hi, hs, hel⟩ => ⟨hi, hs, hi, hel⟩⟩
   have hsorted : List.Pairwise
-      (fun a b => abdLinKey opTag s.history a < abdLinKey opTag s.history b) seq := by
-    exact hsorted_le.imp₂ (S := (· ≠ ·)) (fun _ _ hab hne =>
-      lt_of_le_of_ne (of_decide_eq_true hab) (fun heq => hne (abdLinKey_injective heq))) hnd
+      (fun a b => abdLinKey opTag s.history a < abdLinKey opTag s.history b) seq :=
+    (List.pairwise_mergeSort
+      (fun a b c hab hbc => by
+        simp only [decide_eq_true_eq] at hab hbc ⊢; exact hab.trans hbc)
+      (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact le_total _ _)
+      cand).imp₂ (S := (· ≠ ·)) (fun _ _ hab hne =>
+        lt_of_le_of_ne (of_decide_eq_true hab) (fun heq => hne (abdLinKey_injective heq))) hnd
   refine ⟨seq, hnd, ?_, ?_, ?_⟩
   · intro i hi hcomp
     rw [hmem_seq]
@@ -1754,13 +1618,11 @@ theorem abd_linearizable {P V : Type*} [Fintype P] [DecidableEq P] [LinearOrder 
       obtain ⟨⟨vw, hk⟩, hsome⟩ := hdw stp hst
       exact ⟨hi, hsome, by simp [OpRecord.isEligible, hk, hst]⟩
   · intro a ha b hb hpr
-    obtain ⟨_, hsome_a, _⟩ := (hmem_seq a).mp ha
-    obtain ⟨_, hsome_b, _⟩ := (hmem_seq b).mp hb
+    obtain ⟨_, hsome_a, _⟩ := (hmem_seq a).mp ha; obtain ⟨_, hsome_b, _⟩ := (hmem_seq b).mp hb
     obtain ⟨τ_a, hτ_a⟩ := Option.isSome_iff_exists.mp hsome_a
     obtain ⟨τ_b, hτ_b⟩ := Option.isSome_iff_exists.mp hsome_b
-    have hia := List.idxOf_lt_length_of_mem ha
-    have hib := List.idxOf_lt_length_of_mem hb
-    exact pairwise_lt_index_of_key_lt hsorted hia hib
+    exact pairwise_lt_index_of_key_lt hsorted (List.idxOf_lt_length_of_mem ha)
+      (List.idxOf_lt_length_of_mem hb)
       (by simpa [List.getElem_idxOf] using abdLinKey_lt_of_prec hg hpr hτ_a hτ_b)
   · rw [seqValid_iff_registerValAfter]
     refine ⟨fun i hi => by obtain ⟨hlt, _, hel⟩ := (hmem_seq i).mp hi; exact ⟨hlt, hel⟩, ?_⟩
@@ -1768,62 +1630,55 @@ theorem abd_linearizable {P V : Type*} [Fintype P] [DecidableEq P] [LinearOrder 
     obtain ⟨_, hsome_r, _⟩ := (hmem_seq seq[k]).mp (List.getElem_mem hk)
     obtain ⟨τ_r, hτ_r⟩ := Option.isSome_iff_exists.mp hsome_r
     have hkr : s.history[seq[k]].kind = .read := ((hg.hist_wf seq[k] hi_k).2.2.1 stp r_val hst_r).1
-    have htv_r := hg.val_valid.2.2 seq[k] hi_k stp r_val τ_r hst_r hτ_r
-    have hpref_lt : ∀ x ∈ seq.take k,
-        abdLinKey opTag s.history x < abdLinKey opTag s.history seq[k] := by
-      intro x hx
-      obtain ⟨m, hm_len, rfl⟩ := List.getElem_of_mem hx
-      have hmk : m < k := by rw [List.length_take] at hm_len; omega
-      rw [List.getElem_take]
-      exact (List.pairwise_iff_getElem.mp hsorted) m k (hmk.trans hk) hk hmk
     have hpref_write_le : ∀ w ∈ seq.take k, ∀ τ_w, opTag w = some τ_w → τ_w ≤ τ_r := by
-      intro w hw_mem τ_w hτ_w
-      by_contra hnot_le
-      exact lt_asymm (hpref_lt w hw_mem) (abdLinKey_lt_of_tag_lt hτ_r hτ_w (lt_of_not_ge hnot_le))
-    rcases htv_r with ⟨rfl, rfl⟩ | ⟨w, hw_lt, hkw, hτ_w⟩
-    · symm
-      refine registerValAfter_reads fun x hx => ?_
-      obtain ⟨hx_lt, hsome_x, _⟩ := (hmem_seq x).mp (List.mem_of_mem_take hx)
+      intro w hw τ_w hτ_w; by_contra hnot_le
+      obtain ⟨m, hm_len, rfl⟩ := List.getElem_of_mem hw
+      have hmk : m < k := by rw [List.length_take] at hm_len; omega
+      have hlt : abdLinKey opTag s.history (seq.take k)[m] <
+          abdLinKey opTag s.history seq[k] := by
+        simpa [List.getElem_take] using
+          (List.pairwise_iff_getElem.mp hsorted) m k (hmk.trans hk) hk hmk
+      exact lt_asymm hlt (abdLinKey_lt_of_tag_lt hτ_r hτ_w (lt_of_not_ge hnot_le))
+    have all_reads : ∀ {sub : List ℕ}, (∀ x ∈ sub, x ∈ seq.take k) →
+        (∀ x ∈ sub, ∀ (hx : x < s.history.length) vx τ_x,
+          s.history[x].kind = .write vx → opTag x = some τ_x → τ_x ≤ τ_r → False) →
+        ∀ x ∈ sub, ∃ hx : x < s.history.length, s.history[x].kind = .read := by
+      intro sub hsub hno x hx
+      obtain ⟨hx_lt, hsome_x, _⟩ := (hmem_seq x).mp (List.mem_of_mem_take (hsub x hx))
       obtain ⟨τ_x, hτ_x⟩ := Option.isSome_iff_exists.mp hsome_x
       refine ⟨hx_lt, ?_⟩
       cases hkx : s.history[x].kind with
       | read => rfl
       | write vx =>
-        obtain ⟨seq_x, hτ_eq⟩ := hg.write_unique.1 x hx_lt vx τ_x hkx hτ_x
-        exact False.elim (not_lt_of_ge (hτ_eq ▸ hpref_write_le x hx τ_x hτ_x)
-          (initTag_lt_nextWriteTag seq_x _))
+        exact False.elim (hno x hx hx_lt vx τ_x hkx hτ_x (hpref_write_le x (hsub x hx) τ_x hτ_x))
+    rcases hg.val_valid.2.2 seq[k] hi_k stp r_val τ_r hst_r hτ_r with ⟨rfl, rfl⟩ |
+        ⟨w, hw_lt, hkw, hτ_w⟩
+    · exact (registerValAfter_reads (all_reads (fun _ hx => hx) fun x _ hx vx τ_x hkx hτ_x hle =>
+        let ⟨seq_x, hτ_eq⟩ := hg.write_unique.1 x hx vx τ_x hkx hτ_x
+        not_lt_of_ge (hτ_eq ▸ hle) (initTag_lt_nextWriteTag seq_x _))).symm
     · have hw_elig : s.history[w].isEligible := by
         cases hsw : s.history[w].status with
         | pending | doneWrite _ => simp [OpRecord.isEligible, hkw, hsw]
         | doneRead sr vr =>
-          have hkr_w := ((hg.hist_wf w hw_lt).2.2.1 sr vr hsw).1
-          rw [hkw] at hkr_w; cases hkr_w
+          have hkr_w := ((hg.hist_wf w hw_lt).2.2.1 sr vr hsw).1; rw [hkw] at hkr_w; cases hkr_w
       have hw_seq : w ∈ seq := (hmem_seq w).mpr ⟨hw_lt, by simp [hτ_w], hw_elig⟩
-      have hiw := List.idxOf_lt_length_of_mem hw_seq
-      have hlt_k : seq.idxOf w < k :=
-        pairwise_lt_index_of_key_lt hsorted hiw hk
-          (by simpa [List.getElem_idxOf] using
-            abdLinKey_write_lt_read hw_lt hi_k hkw hkr hτ_w hτ_r le_rfl)
-      have hw_in_take : w ∈ seq.take k := (List.mem_take_iff_idxOf_lt hw_seq).mpr hlt_k
-      obtain ⟨before, after, hsplit⟩ := List.append_of_mem hw_in_take
+      have hlt_k := pairwise_lt_index_of_key_lt hsorted (List.idxOf_lt_length_of_mem hw_seq) hk
+        (by simpa [List.getElem_idxOf] using
+          abdLinKey_write_lt_read hw_lt hi_k hkw hkr hτ_w hτ_r le_rfl)
+      obtain ⟨before, after, hsplit⟩ :=
+        List.append_of_mem ((List.mem_take_iff_idxOf_lt hw_seq).mpr hlt_k)
       have hafter_gt : ∀ x ∈ after, abdLinKey opTag s.history w < abdLinKey opTag s.history x :=
         (List.pairwise_append.mp (hsplit ▸ hsorted.take)).2.1 |> List.pairwise_cons.mp |>.1
-      have hafter_reads : ∀ x ∈ after, ∃ hx : x < s.history.length, s.history[x].kind = .read := by
-        intro x hx
-        have hx_take : x ∈ seq.take k := by rw [hsplit]; simp [hx]
-        obtain ⟨hx_lt, hsome_x, _⟩ := (hmem_seq x).mp (List.mem_of_mem_take hx_take)
-        obtain ⟨τ_x, hτ_x⟩ := Option.isSome_iff_exists.mp hsome_x
-        refine ⟨hx_lt, ?_⟩
-        cases hkx : s.history[x].kind with
-        | read => rfl
-        | write vx =>
-          rcases lt_or_eq_of_le (hpref_write_le x hx_take τ_x hτ_x) with hlt | rfl
-          · exact False.elim (lt_asymm (hafter_gt x hx) (abdLinKey_lt_of_tag_lt hτ_x hτ_w hlt))
-          · obtain rfl := hg.write_unique.2 x w hx_lt hw_lt vx r_val τ_x hkx hkw hτ_x hτ_w
-            exact False.elim (lt_irrefl _ (hafter_gt x hx))
+      symm
       rw [hsplit, registerValAfter_append, registerValAfter_cons, List.getElem?_eq_getElem hw_lt]
       dsimp only
-      rw [hkw, registerValAfter_reads hafter_reads]
+      rw [hkw, registerValAfter_reads (all_reads (fun x hx => by rw [hsplit]; simp [hx])
+        fun x hx hx_lt vx τ_x hkx hτ_x _ => by
+          rcases lt_or_eq_of_le (hpref_write_le x (by rw [hsplit]; simp [hx]) τ_x hτ_x) with
+              hlt | rfl
+          · exact lt_asymm (hafter_gt x hx) (abdLinKey_lt_of_tag_lt hτ_x hτ_w hlt)
+          · obtain rfl := hg.write_unique.2 x w hx_lt hw_lt vx r_val τ_x hkx hkw hτ_x hτ_w
+            exact lt_irrefl _ (hafter_gt x hx))]
 
 end Invariant
 
@@ -1838,7 +1693,7 @@ omit [DecidableEq P] [LinearOrder P] [DecidableEq V] in
 in-flight request `req q`, delivering `req q` emits a response satisfying `IsResp q`, and for all
 `j ≥ k₀`, `coll j : Finset P` grows monotonically, stays strictly below `n - t`, and absorbs `q`
 upon delivering any `IsResp q` envelope, then a contradiction ensues under fairness. -/
-private lemma not_forall_stay_of_fair {t : ℕ} (_h2t : 2 * t < Fintype.card P)
+private lemma not_forall_stay_of_fair {t : ℕ}
     {F : Finset P} (hF : F.card ≤ t)
     {ss : ωSequence (State P (ABDState P V) (ABDMsg P V) V)}
     {xs : ωSequence (Action P (ABDMsg P V) V)}
@@ -1864,25 +1719,32 @@ private lemma not_forall_stay_of_fair {t : ℕ} (_h2t : 2 * t < Fintype.card P)
     | succ d ih =>
       exact (ih (Nat.le_add_right j₁ d)).trans
         (hcoll_mono (j₁ + d) (hj₁.trans (Nat.le_add_right j₁ d)))
-  have hex_q : ∀ q ∈ Finset.univ \ F, ∃ m, k₀ ≤ m ∧ q ∈ coll m := by
-    intro q hq
-    have hqF : q ∉ F := (Finset.mem_sdiff.mp hq).2
+  have hex_q : ∀ q ∈ Finset.univ \ F, ∃ m, k₀ ≤ m ∧ q ∈ coll m := fun q hq => by
+    have hqF := (Finset.mem_sdiff.mp hq).2
     obtain ⟨j₁, hj₁, hdel₁⟩ := hfair (req q) (by rwa [hreq_dest q]) k₀ (hreq_init q)
     obtain ⟨r, hr_mem, hr_dest, hr_is⟩ := hreq_emit q j₁ hj₁ hdel₁
     obtain ⟨j₂, hj₂, hdel₂⟩ := hfair r (by rwa [hr_dest]) (j₁ + 1) hr_mem
-    have hk_j₂ : k₀ ≤ j₂ := hj₁.trans ((Nat.le_succ j₁).trans hj₂)
-    exact ⟨j₂ + 1, Nat.le_succ_of_le hk_j₂, hresp_absorb q r j₂ hk_j₂ hdel₂ hr_is⟩
+    exact ⟨j₂ + 1, by omega, hresp_absorb q r j₂ (by omega) hdel₂ hr_is⟩
   choose stepOf hstep_ge hstep_mem using
     fun (q : {x // x ∈ Finset.univ \ F}) => hex_q q.val q.property
   let M := max k₀ (Finset.univ.sup stepOf)
-  have hM_ge : k₀ ≤ M := le_max_left _ _
-  have hsub : Finset.univ \ F ⊆ coll M := by
-    intro q hq
-    have hle_M : stepOf ⟨q, hq⟩ ≤ M :=
-      (Finset.le_sup (f := stepOf) (Finset.mem_univ ⟨q, hq⟩)).trans (le_max_right _ _)
-    exact hcoll_le _ M (hstep_ge ⟨q, hq⟩) hle_M (hstep_mem ⟨q, hq⟩)
-  have := hcoll_lt M hM_ge
+  have hsub : Finset.univ \ F ⊆ coll M := fun q hq =>
+    hcoll_le _ M (hstep_ge ⟨q, hq⟩)
+      ((Finset.le_sup (f := stepOf) (Finset.mem_univ ⟨q, hq⟩)).trans (le_max_right _ _))
+      (hstep_mem ⟨q, hq⟩)
+  have := hcoll_lt M (le_max_left _ _)
   finset_card
+
+omit [DecidableEq P] [DecidableEq V] in
+private lemma abdGood_phase_card_lt {v₀ : V} {t : ℕ}
+    {s : State P (ABDState P V) (ABDMsg P V) V} {opTag : ℕ → Option (Tag P)}
+    (hg : ABDGood v₀ t s opTag) {c₀ : P} {i reqId : ℕ} {kind : OpKind V} {S : Finset P}
+    (hpend : (s.proc c₀).pending = some ⟨i, kind⟩)
+    (hph : (∃ bt bv, (s.proc c₀).state.phase = .phase1 reqId kind S bt bv) ∨
+      (∃ ct cv, (s.proc c₀).state.phase = .phase2 reqId kind ct cv S)) :
+    S.card < Fintype.card P - t := by
+  have h := hg.proc_sync c₀; rw [hpend] at h
+  rcases hph with ⟨bt, bv, hph⟩ | ⟨ct, cv, hph⟩ <;> rw [hph] at h <;> exact h.2.2.2.2.2.2.2.1
 
 /-- Shared frame lemma for `c₀`'s client phase: while `c₀` has a pending operation, any transition
 whose `.deliver` action at `c₀` preserves `.phase` (such as `.query`, `.store`, or mismatched
@@ -1951,7 +1813,7 @@ private lemma phase2_unchanged_of_not_ack {v₀ : V} {t : ℕ}
 step `k₁` with all `.query reqId` envelopes in flight and remains `pending` forever from `k₁`,
 fairness drives `c₀` into `.phase2 reqId kind cTag cVal ∅` at some step `k₂ ≥ k₁` with all
 `.store reqId cTag cVal` envelopes in flight. -/
-private lemma abd_phase1_eventually_phase2 {t : ℕ} (h2t : 2 * t < Fintype.card P) (v₀ : V)
+private lemma abd_phase1_eventually_phase2 {t : ℕ} (v₀ : V)
     {F : Finset P} (hF : F.card ≤ t)
     {ss : ωSequence (State P (ABDState P V) (ABDMsg P V) V)}
     {xs : ωSequence (Action P (ABDMsg P V) V)}
@@ -1966,71 +1828,60 @@ private lemma abd_phase1_eventually_phase2 {t : ℕ} (h2t : 2 * t < Fintype.card
       ((ss k₂).proc c₀).state.phase = .phase2 reqId kind cTag cVal ∅ ∧
       ∀ q : P, ⟨c₀, q, .store reqId cTag cVal⟩ ∈ (ss k₂).msgs := by
   classical
-  let p1Set (j : ℕ) : Finset P :=
-    match ((ss j).proc c₀).state.phase with
-    | .phase1 _ _ resp _ _ => resp
-    | _ => ∅
+  let p1Set (j : ℕ) : Finset P := match ((ss j).proc c₀).state.phase with
+    | .phase1 _ _ resp _ _ => resp | _ => ∅
   let IsP1 (j : ℕ) : Prop :=
     ∃ resp bt bv, ((ss j).proc c₀).state.phase = .phase1 reqId kind resp bt bv
-  have hp1_step : ∀ j, k₁ ≤ j → IsP1 j →
-      (IsP1 (j + 1) ∧ p1Set j ⊆ p1Set (j + 1)) ∨
-      (∃ cTag cVal,
-        ((ss (j + 1)).proc c₀).state.phase = .phase2 reqId kind cTag cVal ∅ ∧
-        ∀ q : P, ⟨c₀, q, .store reqId cTag cVal⟩ ∈ (ss (j + 1)).msgs) := by
+  have hp1_step : ∀ j, k₁ ≤ j → IsP1 j → (IsP1 (j + 1) ∧ p1Set j ⊆ p1Set (j + 1)) ∨
+      ∃ cTag cVal, ((ss (j + 1)).proc c₀).state.phase = .phase2 reqId kind cTag cVal ∅ ∧
+        ∀ q : P, ⟨c₀, q, .store reqId cTag cVal⟩ ∈ (ss (j + 1)).msgs := by
     intro j hj ⟨resp, bt, bv, hph⟩
     by_cases hqr : ∃ src rTag rVal, xs j = .deliver ⟨src, c₀, .queryResp reqId rTag rVal⟩
     · obtain ⟨src, rTag, rVal, hxs⟩ := hqr
-      have htr_j := hexec j; rw [hxs] at htr_j; obtain ⟨_, heq⟩ := htr_j
+      obtain ⟨_, heq⟩ := hxs ▸ hexec j
       by_cases hq_card : Fintype.card P - t ≤ (insert src resp).card
       · right
         let cv := phase2Choice c₀ kind
           (if bt < rTag then rTag else bt) (if bt < rTag then rVal else bv)
         refine ⟨cv.1, cv.2, ?_, fun q => ?_⟩
+        · cases kind <;> simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card,
+            cv, phase2Choice]
         · cases kind <;>
-            simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card, cv, phase2Choice]
-        · cases kind <;>
-          · simp only [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, ↓reduceIte,
+            (simp only [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, ↓reduceIte,
               hq_card, cv, phase2Choice, Multiset.mem_add]
-            exact Or.inr (mem_broadcastAll_tag c₀ q _)
+             exact Or.inr (mem_broadcastAll_tag c₀ q _))
       · left
-        have hph' : ((ss (j + 1)).proc c₀).state.phase =
-            .phase1 reqId kind (insert src resp)
-              (if bt < rTag then rTag else bt) (if bt < rTag then rVal else bv) := by
+        have hph' : ((ss (j + 1)).proc c₀).state.phase = .phase1 reqId kind (insert src resp)
+            (if bt < rTag then rTag else bt) (if bt < rTag then rVal else bv) := by
           simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card]
         exact ⟨⟨insert src resp, _, _, hph'⟩, by simp [p1Set, hph, hph', Finset.subset_insert]⟩
     · have hph' := phase1_unchanged_of_not_queryResp (hexec j) (hpend_c₀ j hj) hph hqr
       exact Or.inl ⟨⟨resp, bt, bv, hph'⟩, by simp [p1Set, hph, hph']⟩
   have hex_gt : ∃ d, ¬ IsP1 (k₁ + d) := by
     by_contra! hall_d
-    have hall_p1 : ∀ j, k₁ ≤ j → IsP1 j := fun j hj => by
-      obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hj; exact hall_d d
-    apply not_forall_stay_of_fair h2t hF hfair hc₀ k₁
-      (fun q => ⟨c₀, q, .query reqId⟩)
-      (fun q r => ∃ rt rv, r = ⟨q, c₀, .queryResp reqId rt rv⟩)
-      p1Set (fun _ => rfl) hinit_msgs
-    · intro q j _ hdel
-      have htr_j := hexec j; rw [hdel] at htr_j; obtain ⟨_, heq⟩ := htr_j
-      refine ⟨⟨q, c₀, .queryResp reqId ((ss j).proc q).state.repTag ((ss j).proc q).state.repVal⟩,
-        ?_, rfl, _, _, rfl⟩
-      simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, tagSender]
-    · intro j hj
-      rcases hp1_step j hj (hall_p1 j hj) with ⟨_, hsub⟩ | ⟨_, _, hph2, _⟩
-      · exact hsub
-      · obtain ⟨_, _, _, hph1⟩ := hall_p1 (j + 1) (Nat.le_succ_of_le hj)
-        rw [hph2] at hph1; cases hph1
-    · intro j hj
-      obtain ⟨resp, bt, bv, hph⟩ := hall_p1 j hj
-      obtain ⟨opTag, hg⟩ := hgood j
-      have hps := hg.proc_sync c₀
-      rw [hpend_c₀ j hj, hph] at hps
-      simpa [p1Set, hph] using hps.2.2.2.2.2.2.2.1
-    · rintro q r j hj hdel ⟨rt, rv, rfl⟩
-      obtain ⟨resp, bt, bv, hph⟩ := hall_p1 j hj
-      obtain ⟨_, _, _, hph1⟩ := hall_p1 (j + 1) (Nat.le_succ_of_le hj)
-      have htr_j := hexec j; rw [hdel] at htr_j; obtain ⟨_, heq⟩ := htr_j
-      by_cases hq_card : Fintype.card P - t ≤ (insert q resp).card
-      · simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card] at hph1
-      · simp [p1Set, heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card]
+    have hall_p1 : ∀ j, k₁ ≤ j → IsP1 j := fun j hj =>
+      let ⟨d, hd⟩ := Nat.exists_eq_add_of_le hj; hd ▸ hall_d d
+    refine not_forall_stay_of_fair hF hfair hc₀ k₁ (fun q => ⟨c₀, q, .query reqId⟩)
+      (fun q r => ∃ rt rv, r = ⟨q, c₀, .queryResp reqId rt rv⟩) p1Set (fun _ => rfl) hinit_msgs
+      (fun q j _ hdel => let ⟨_, heq⟩ := hdel ▸ hexec j
+        ⟨⟨q, c₀, .queryResp reqId ((ss j).proc q).state.repTag ((ss j).proc q).state.repVal⟩,
+          by simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, tagSender], rfl, _, _, rfl⟩)
+      (fun j hj => by
+        rcases hp1_step j hj (hall_p1 j hj) with ⟨_, hsub⟩ | ⟨_, _, hph2, _⟩
+        · exact hsub
+        · obtain ⟨_, _, _, hph1⟩ := hall_p1 (j + 1) (Nat.le_succ_of_le hj)
+          rw [hph2] at hph1; cases hph1)
+      (fun j hj => let ⟨resp, bt, bv, hph⟩ := hall_p1 j hj; let ⟨_, hg⟩ := hgood j
+        by simpa [p1Set, hph] using
+          abdGood_phase_card_lt hg (hpend_c₀ j hj) (Or.inl ⟨bt, bv, hph⟩))
+      (by
+        rintro q r j hj hdel ⟨rt, rv, rfl⟩
+        obtain ⟨resp, bt, bv, hph⟩ := hall_p1 j hj
+        obtain ⟨_, _, _, hph1⟩ := hall_p1 (j + 1) (Nat.le_succ_of_le hj)
+        obtain ⟨_, heq⟩ := hdel ▸ hexec j
+        by_cases hq_card : Fintype.card P - t ≤ (insert q resp).card
+        · simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card] at hph1
+        · simp [p1Set, heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card])
   let d₂ := Nat.find hex_gt
   have hd₂_not : ¬ IsP1 (k₁ + d₂) := Nat.find_spec hex_gt
   have hd₂_pos : 0 < d₂ :=
@@ -2044,7 +1895,7 @@ private lemma abd_phase1_eventually_phase2 {t : ℕ} (h2t : 2 * t < Fintype.card
 
 /-- Phase-2 liveness contradiction: non-faulty `c₀ ∉ F` cannot remain `pending` forever after
 entering `.phase2 reqId kind cTag cVal ∅` with all `.store reqId cTag cVal` envelopes in flight. -/
-private lemma abd_phase2_contradiction {t : ℕ} (h2t : 2 * t < Fintype.card P) (v₀ : V)
+private lemma abd_phase2_contradiction {t : ℕ} (v₀ : V)
     {F : Finset P} (hF : F.card ≤ t)
     {ss : ωSequence (State P (ABDState P V) (ABDMsg P V) V)}
     {xs : ωSequence (Action P (ABDMsg P V) V)}
@@ -2055,29 +1906,25 @@ private lemma abd_phase2_contradiction {t : ℕ} (h2t : 2 * t < Fintype.card P) 
     (hpend_c₀ : ∀ j, k₂ ≤ j → ((ss j).proc c₀).pending = some ⟨i, kind⟩)
     (hinit_ph : ((ss k₂).proc c₀).state.phase = .phase2 reqId kind cTag cVal ∅)
     (hinit_msgs : ∀ q : P, ⟨c₀, q, .store reqId cTag cVal⟩ ∈ (ss k₂).msgs) : False := by
-  let p2Set (j : ℕ) : Finset P :=
-    match ((ss j).proc c₀).state.phase with
-    | .phase2 _ _ _ _ acks => acks
-    | _ => ∅
+  let p2Set (j : ℕ) : Finset P := match ((ss j).proc c₀).state.phase with
+    | .phase2 _ _ _ _ acks => acks | _ => ∅
   let IsP2 (j : ℕ) : Prop :=
     ∃ acks, ((ss j).proc c₀).state.phase = .phase2 reqId kind cTag cVal acks
   have hp2_not_quorum : ∀ j src acks, k₂ ≤ j →
       ((ss j).proc c₀).state.phase = .phase2 reqId kind cTag cVal acks →
-      xs j = .deliver ⟨src, c₀, .ack reqId⟩ →
-      ¬ Fintype.card P - t ≤ (insert src acks).card := by
+      xs j = .deliver ⟨src, c₀, .ack reqId⟩ → ¬ Fintype.card P - t ≤ (insert src acks).card := by
     intro j src acks hj hph hxs hq_card
-    have htr_j := hexec j; rw [hxs] at htr_j; obtain ⟨_, heq⟩ := htr_j
+    obtain ⟨_, heq⟩ := hxs ▸ hexec j
     have hp_next := hpend_c₀ (j + 1) (Nat.le_succ_of_le hj)
-    have hp_cur := hpend_c₀ j hj
-    simp only [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, ↓reduceIte,
-      hq_card, Function.update_self, hp_cur, deliverPending] at hp_next
+    simp only [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, ↓reduceIte, hq_card,
+      Function.update_self, hpend_c₀ j hj, deliverPending] at hp_next
     cases kind <;> simp [matchCompletion] at hp_next
   have hp2_step : ∀ j, k₂ ≤ j → IsP2 j → IsP2 (j + 1) ∧ p2Set j ⊆ p2Set (j + 1) := by
     intro j hj ⟨acks, hph⟩
     by_cases hack : ∃ src, xs j = .deliver ⟨src, c₀, .ack reqId⟩
     · obtain ⟨src, hxs⟩ := hack
       have hq_card := hp2_not_quorum j src acks hj hph hxs
-      have htr_j := hexec j; rw [hxs] at htr_j; obtain ⟨_, heq⟩ := htr_j
+      obtain ⟨_, heq⟩ := hxs ▸ hexec j
       have hph' : ((ss (j + 1)).proc c₀).state.phase =
           .phase2 reqId kind cTag cVal (insert src acks) := by
         simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card]
@@ -2089,26 +1936,22 @@ private lemma abd_phase2_contradiction {t : ℕ} (h2t : 2 * t < Fintype.card P) 
     induction d with
     | zero => exact ⟨∅, hinit_ph⟩
     | succ d ih => exact (hp2_step (k₂ + d) (Nat.le_add_right k₂ d) (ih (Nat.le_add_right k₂ d))).1
-  apply not_forall_stay_of_fair h2t hF hfair hc₀ k₂
-    (fun q => ⟨c₀, q, .store reqId cTag cVal⟩)
-    (fun q r => r = ⟨q, c₀, .ack reqId⟩)
+  refine not_forall_stay_of_fair hF hfair hc₀ k₂
+    (fun q => ⟨c₀, q, .store reqId cTag cVal⟩) (fun q r => r = ⟨q, c₀, .ack reqId⟩)
     p2Set (fun _ => rfl) hinit_msgs
-  · intro q j _ hdel
-    have htr_j := hexec j; rw [hdel] at htr_j; obtain ⟨_, heq⟩ := htr_j
-    refine ⟨⟨q, c₀, .ack reqId⟩, ?_, rfl, rfl⟩
-    simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, tagSender]
-  · exact fun j hj => (hp2_step j hj (hall_p2 j hj)).2
-  · intro j hj
-    obtain ⟨acks, hph⟩ := hall_p2 j hj
-    obtain ⟨opTag, hg⟩ := hgood j
-    have hps := hg.proc_sync c₀
-    rw [hpend_c₀ j hj, hph] at hps
-    simpa [p2Set, hph] using hps.2.2.2.2.2.2.2.1
-  · rintro q r j hj hdel rfl
-    obtain ⟨acks, hph⟩ := hall_p2 j hj
-    have hq_card := hp2_not_quorum j q acks hj hph hdel
-    have htr_j := hexec j; rw [hdel] at htr_j; obtain ⟨_, heq⟩ := htr_j
-    simp [p2Set, heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card]
+    (fun q j _ hdel => let ⟨_, heq⟩ := hdel ▸ hexec j
+      ⟨⟨q, c₀, .ack reqId⟩, by simp [heq, Protocol.doDeliver, abdProtocol, abdOnRecv, tagSender],
+        rfl, rfl⟩)
+    (fun j hj => (hp2_step j hj (hall_p2 j hj)).2)
+    (fun j hj => let ⟨acks, hph⟩ := hall_p2 j hj; let ⟨_, hg⟩ := hgood j
+      by simpa [p2Set, hph] using
+        abdGood_phase_card_lt hg (hpend_c₀ j hj) (Or.inr ⟨cTag, cVal, hph⟩))
+    (by
+      rintro q r j hj hdel rfl
+      obtain ⟨acks, hph⟩ := hall_p2 j hj
+      have hq_card := hp2_not_quorum j q acks hj hph hdel
+      obtain ⟨_, heq⟩ := hdel ▸ hexec j
+      simp [p2Set, heq, Protocol.doDeliver, abdProtocol, abdOnRecv, hph, hq_card])
 
 /-- Fair-crash termination (`abd_terminates`) for the cardinality-quorum envelope protocol
 `abdProtocol`: when `2 * t < Fintype.card P` and `F.card ≤ t`, every operation invoked by a
@@ -2128,12 +1971,6 @@ theorem abd_terminates {t : ℕ} (h2t : 2 * t < Fintype.card P) (v₀ : V)
   obtain ⟨hstart, hexec, hfair⟩ := ha
   have hgood : ∀ k, ∃ opTag, ABDGood v₀ t (ss k) opTag :=
     fun k => reachable_abdGood h2t (π.admissibleRun_reachable ⟨hstart, hexec, hfair⟩ k)
-  have hpend_wf : ∀ k p pend, ((ss k).proc p).pending = some pend →
-      ∃ hlt : pend.opId < (ss k).history.length,
-        (ss k).history[pend.opId].status = .pending := by
-    intro k p pend hp
-    obtain ⟨hlt, _, _, hst⟩ := (hgood k).choose_spec.pending_info hp
-    exact ⟨hlt, hst⟩
   by_cases hdone₀ : (ss k₀).history[i].status.isCompleted = true
   · exact ⟨k₀, hi₀, le_rfl, hdone₀⟩
   by_contra! hnever
@@ -2143,64 +1980,56 @@ theorem abd_terminates {t : ℕ} (h2t : 2 * t < Fintype.card P) (v₀ : V)
     cases hst : (ss j).history[i].status with
     | pending => rfl
     | doneRead _ _ | doneWrite _ =>
-      exfalso
       have hcj : (ss j).history[i].status.isCompleted = true := by simp [hst]
       have hstable : ∀ d, ∃ hm : i < (ss (j + d)).history.length,
-          (ss (j + d)).history[i] = (ss j).history[i] := by
-        intro d
+          (ss (j + d)).history[i] = (ss j).history[i] := fun d => by
         induction d with
         | zero => exact ⟨hij, rfl⟩
         | succ d ih =>
           obtain ⟨hmd, heqd⟩ := ih
-          obtain ⟨hm', heq'⟩ := π.tr_history_completed_stable (hexec (j + d)) hmd
-            (heqd ▸ hcj) (hpend_wf (j + d))
+          obtain ⟨hm', heq'⟩ := π.tr_history_completed_stable (hexec (j + d)) hmd (heqd ▸ hcj)
+            fun p pend hp => let h := (hgood (j + d)).choose_spec.pending_info hp; ⟨h.1, h.2.2.2⟩
           exact ⟨hm', heq'.trans heqd⟩
       obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (le_max_right k₀ j)
       obtain ⟨hM, heqM⟩ := hstable d
-      exact hnever (j + d) hM (hd ▸ le_max_left k₀ j) (heqM ▸ hcj)
+      exact False.elim (hnever (j + d) hM (hd ▸ le_max_left k₀ j) (heqM ▸ hcj))
   classical
   have hex_lt : ∃ k, i < (ss k).history.length := ⟨k₀, hi₀⟩
   let k₁ := Nat.find hex_lt
   have hk₁_lt : i < (ss k₁).history.length := Nat.find_spec hex_lt
   have hk₁_pos : 0 < k₁ := Nat.pos_of_ne_zero fun hk0 => by
     rw [hk0, hstart] at hk₁_lt; simp [Protocol.start] at hk₁_lt
-  let k_inv := k₁ - 1
-  have hk_succ : k_inv + 1 = k₁ := by omega
-  have hnot_before : ¬ i < (ss k_inv).history.length := Nat.find_min hex_lt (by omega)
-  have htr_inv := hexec k_inv; rw [hk_succ] at htr_inv
+  have hnot_before : ¬ i < (ss (k₁ - 1)).history.length := Nat.find_min hex_lt (by omega)
+  have htr_inv := hexec (k₁ - 1); rw [Nat.sub_add_cancel hk₁_pos] at htr_inv
   obtain ⟨c₀, kind, hlen_kinv, hss_k₁⟩ : ∃ c₀ kind,
-      (ss k_inv).history.length = i ∧ ss k₁ = π.doInvoke c₀ kind (ss k_inv) := by
-    cases hxs : xs k_inv <;> rw [hxs] at htr_inv
+      (ss (k₁ - 1)).history.length = i ∧ ss k₁ = π.doInvoke c₀ kind (ss (k₁ - 1)) := by
+    cases hxs : xs (k₁ - 1) <;> rw [hxs] at htr_inv
     · obtain ⟨_, heq⟩ := htr_inv
-      have hlen : (ss k₁).history.length = (ss k_inv).history.length + 1 := by
+      have hlen : (ss k₁).history.length = (ss (k₁ - 1)).history.length + 1 := by
         simp [heq, Protocol.doInvoke]
       exact ⟨_, _, by omega, heq⟩
     · obtain ⟨_, heq⟩ := htr_inv
       exact False.elim (hnot_before (by simpa [heq, Protocol.doDeliver] using hk₁_lt))
     · exact False.elim (hnot_before (htr_inv ▸ hk₁_lt))
   have hck_const : ∀ j (hij : i < (ss j).history.length),
-      (ss j).history[i].caller = c₀ ∧ (ss j).history[i].kind = kind := by
-    intro j hij
+      (ss j).history[i].caller = c₀ ∧ (ss j).history[i].kind = kind := fun j hij => by
     obtain ⟨hcj, hkj, _⟩ :=
       π.mTr_history_entry_preserves (hexec.extract_mTr (Nat.find_min' hex_lt hij)) hk₁_lt hij
     have hk₁_ck : (ss k₁).history[i].caller = c₀ ∧ (ss k₁).history[i].kind = kind := by
       simp [hss_k₁, Protocol.doInvoke, ← hlen_kinv]
     exact ⟨hcj.trans hk₁_ck.1, hkj.trans hk₁_ck.2⟩
-  have hpend_c₀ : ∀ j, k₁ ≤ j → ((ss j).proc c₀).pending = some ⟨i, kind⟩ := by
-    intro j hj
+  have hpend_c₀ : ∀ j, k₁ ≤ j → ((ss j).proc c₀).pending = some ⟨i, kind⟩ := fun j hj => by
     have hij := lt_of_lt_of_le hk₁_lt (π.mTr_history_length_le (hexec.extract_mTr hj))
-    obtain ⟨_, hg⟩ := hgood j
     obtain ⟨hcj, hkj⟩ := hck_const j hij
-    simpa [hcj, hkj] using (hg.hist_wf i hij).2.2.2.2 (hnot_comp j hij)
-  let reqId := ((ss k_inv).proc c₀).state.nextReqId
+    simpa [hcj, hkj] using ((hgood j).choose_spec.hist_wf i hij).2.2.2.2 (hnot_comp j hij)
+  let reqId := ((ss (k₁ - 1)).proc c₀).state.nextReqId
   obtain ⟨k₂, cTag, cVal, hk₁_k₂, hinit_p2_ph, hinit_p2_msgs⟩ :=
-    abd_phase1_eventually_phase2 (reqId := reqId) h2t v₀ hF hexec hfair hgood
+    abd_phase1_eventually_phase2 (reqId := reqId) v₀ hF hexec hfair hgood
       ((hck_const k₀ hi₀).1 ▸ hc) hpend_c₀
-      (by simp [π, hss_k₁, Protocol.doInvoke, abdProtocol, abdOnInvoke, reqId])
-      (fun q => by
+      (by simp [π, hss_k₁, Protocol.doInvoke, abdProtocol, abdOnInvoke, reqId]) fun q => by
         simp only [π, hss_k₁, Protocol.doInvoke, abdProtocol, abdOnInvoke, Multiset.mem_add]
-        exact Or.inr (mem_broadcastAll_tag c₀ q (ABDMsg.query reqId)))
-  exact abd_phase2_contradiction h2t v₀ hF hexec hfair hgood ((hck_const k₀ hi₀).1 ▸ hc)
+        exact Or.inr (mem_broadcastAll_tag c₀ q (ABDMsg.query reqId))
+  exact abd_phase2_contradiction v₀ hF hexec hfair hgood ((hck_const k₀ hi₀).1 ▸ hc)
     (fun j hj => hpend_c₀ j (hk₁_k₂.trans hj)) hinit_p2_ph hinit_p2_msgs
 
 end Liveness

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Fixing private coins of randomized oracle programs
@@ -159,7 +159,7 @@ theorem coinLaw_bind_runWith_fixCoins [∀ q, Fintype (spec q)] {State : Type}
     | inl k =>
       dsimp only [Coins, coinLaw, fixCoins]
       rw [hbind (.inl k) cont, OracleComp.runWith_bind, OracleComp.runWith_query]
-      simp only [OracleComp.sumHandler, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+      simp only [OracleComp.sumHandler, pmf_norm]
       congr 1 with c : 1
       exact ih c s
     | inr q =>
@@ -172,8 +172,7 @@ theorem coinLaw_bind_runWith_fixCoins [∀ q, Fintype (spec q)] {State : Type}
         change OracleComp.runWith oracle (OracleComp.query q >>= _) s = _
         rw [OracleComp.runWith_bind, OracleComp.runWith_query]
       simp only [OracleComp.sumHandler, hstep]
-      rw [PMF.bind_comm]
-      congr 1 with x : 1
+      pmf_swap with x
       rw [← ih x.1 x.2, ← Probability.PMF.pi_map_eval (fun y => coinLaw (cont y)) x.1,
         PMF.bind_map]
       rfl
@@ -189,8 +188,8 @@ theorem bind_interpret_fixCoins [∀ q, Fintype (spec q)] (prog : ProbOracleComp
   have h := congrArg (PMF.map Prod.fst) (coinLaw_bind_runWith_fixCoins (State := Unit)
     (fun q => StateT.lift (PMF.pure (table q))) prog ())
   have hid {β : Type} (p : PMF β) : PMF.map (fun x => x) p = p := PMF.map_id p
-  simpa only [PMF.map_bind, ProbOracleComp.runWith_lift, OracleComp.runWith_lift, PMF.map_comp,
-    OracleComp.evalWith_eq_interpret, Function.comp_def, hid] using h
+  simpa only [ProbOracleComp.runWith_lift, OracleComp.runWith_lift,
+    OracleComp.evalWith_eq_interpret, pmf_norm, hid] using h
 
 /-- Sampling an external deterministic oracle table `t ← μ` independently of `prog`'s private coins
 commutes with fixing `ω ← coinLaw prog`. -/

@@ -38,26 +38,29 @@ namespace Cslib.Complexity.NCL.Planar
 
 open Diagram
 
-private def vertexEquiv {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m)) :
+private def vertexEquiv {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E) :
     Fin (List.ofFn G).length ≃ Fin n := finCongr List.length_ofFn
 
-private theorem listGraph_eq {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m)) :
+private theorem listGraph_eq {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E) :
     (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i) = G ∘ vertexEquiv G :=
   funext (List.get_ofFn G)
 
-private theorem ofFn_wellFormed {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m))
+/-- Enumerating a finite constraint graph as a vertex list preserves consistent incidences. -/
+theorem ofFn_wellFormed {n : ℕ} {E : Type*} [Fintype E] (G : ConstraintGraph (Fin n) E)
     (h : G.WellFormed) :
     ConstraintGraph.WellFormed (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i) := by
   rw [listGraph_eq]
   exact h.reindex (vertexEquiv G)
 
-private theorem ofFn_loopFree {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m))
+/-- Enumerating a finite constraint graph as a vertex list preserves loop-freedom. -/
+theorem ofFn_loopFree {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E)
     (h : G.LoopFree) :
     ConstraintGraph.LoopFree (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i) := by
   rw [listGraph_eq]
   exact fun i => h (vertexEquiv G i)
 
-private theorem ofFn_andOr {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m))
+/-- Every vertex in the enumerated list of an AND/OR graph is an AND or OR vertex. -/
+theorem ofFn_andOr {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E)
     (h : G.IsAndOr) : ∀ v ∈ List.ofFn G, v.IsAndOr := by
   intro v hv
   obtain ⟨i, rfl⟩ := List.mem_ofFn.1 hv
@@ -71,6 +74,10 @@ private def ofFnSimulation {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m)) :
     rw [listGraph_eq]
     exact ConstraintGraph.legal_comp G (vertexEquiv G).surjective s
 
+private theorem valid_isAndOr {g : AndOrGraph} (h : g.Valid) : g.graph.IsAndOr := h.2.1
+
+private theorem valid_wellFormed {g : AndOrGraph} (h : g.Valid) : g.graph.WellFormed := h.2.2
+
 /-- Construct a closed plane diagram from arbitrary valid finite AND/OR graph data. -/
 @[expose] def planarizeDiagram (g : AndOrGraph) (h : g.Valid) : Diagram Prim [] [] :=
   Embedding.planeDiagram (List.ofFn g.graph) (by exact ofFn_wellFormed g.graph h.2.2)
@@ -83,13 +90,22 @@ private def ofFnSimulation {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m)) :
 def planarizeDiagramSimulation (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree) :
     ConstraintGraph.Simulation g.graph ((planarizeDiagram g h).graph Prim.interp) :=
   (ofFnSimulation g.graph).trans
-    (Embedding.planeSimulation (List.ofFn g.graph) (ofFn_andOr g.graph (by exact h.2.1))
-      (by exact ofFn_wellFormed g.graph h.2.2) (ofFn_loopFree g.graph hl))
+    (Embedding.planeSimulation (List.ofFn g.graph) (ofFn_andOr g.graph (valid_isAndOr h))
+      (ofFn_wellFormed g.graph (valid_wellFormed h)) (ofFn_loopFree g.graph hl))
+
+/-- The diagram simulation encodes configurations by the canonical incidence plane simulation on
+the enumerated vertex list. -/
+theorem planarizeDiagramSimulation_enc (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree)
+    (s : Fin g.edgeCount → Bool) :
+    (planarizeDiagramSimulation g h hl).enc s =
+      (Embedding.planeSimulation (List.ofFn g.graph) (by exact ofFn_andOr g.graph h.2.1)
+        (by exact ofFn_wellFormed g.graph h.2.2) (ofFn_loopFree g.graph hl)).enc s := by
+  rfl
 
 /-- An original edge's representative in the plane diagram. -/
 def planarizeDiagramEdge (g : AndOrGraph) (h : g.Valid) (e : Fin g.edgeCount) :
     (planarizeDiagram g h).Edge :=
-  Embedding.planeEdge (List.ofFn g.graph) (by exact ofFn_wellFormed g.graph h.2.2) e
+  Embedding.planeEdge (List.ofFn g.graph) (ofFn_wellFormed g.graph (valid_wellFormed h)) e
 
 /-- The diagram simulation reads its tracked original edges. -/
 theorem planarizeDiagramSimulation_abs (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree)
@@ -98,8 +114,8 @@ theorem planarizeDiagramSimulation_abs (g : AndOrGraph) (h : g.Valid) (hl : g.gr
   simp only [planarizeDiagramSimulation, ConstraintGraph.Simulation.trans, NCL.Simulation.trans,
     ofFnSimulation, ConstraintGraph.Simulation.ofLegalEquiv, Function.comp_apply,
     Equiv.coe_refl, Function.comp_id, planarizeDiagramEdge]
-  exact Embedding.planeSimulation_abs (List.ofFn g.graph) (ofFn_andOr g.graph (by exact h.2.1))
-    (ofFn_wellFormed g.graph h.2.2) (ofFn_loopFree g.graph hl) s e
+  exact Embedding.planeSimulation_abs (List.ofFn g.graph) (ofFn_andOr g.graph (valid_isAndOr h))
+    (ofFn_wellFormed g.graph (valid_wellFormed h)) (ofFn_loopFree g.graph hl) s e
 
 /-- The compiled plane word simulates the original finite graph. -/
 def planarizeSimulation (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree) :
@@ -127,17 +143,17 @@ theorem planarize_planar (g : AndOrGraph) (h : g.Valid) : (planarizeDiagram g h)
 /-- Every vertex of the canonical output diagram is AND or OR. -/
 theorem planarize_isAndOr (g : AndOrGraph) (h : g.Valid) :
     ((planarizeDiagram g h).graph Prim.interp).IsAndOr :=
-  Embedding.plane_isAndOr _ (ofFn_andOr g.graph (by exact h.2.1)) _
+  Embedding.plane_isAndOr _ (ofFn_andOr g.graph h.2.1) _
 
 /-- The canonical output diagram has no self-loops. -/
 theorem planarize_loopFree (g : AndOrGraph) (h : g.Valid) :
     ((planarizeDiagram g h).graph Prim.interp).LoopFree :=
-  Embedding.plane_loopFree _ (ofFn_andOr g.graph (by exact h.2.1)) _
+  Embedding.plane_loopFree _ (ofFn_andOr g.graph h.2.1) _
 
 /-- The canonical output diagram has consistent two-ended incidences. -/
 theorem planarize_wellFormed (g : AndOrGraph) (h : g.Valid) :
     ((planarizeDiagram g h).graph Prim.interp).WellFormed :=
-  Embedding.plane_wellFormed _ (ofFn_andOr g.graph (by exact h.2.1)) _
+  Embedding.plane_wellFormed _ (ofFn_andOr g.graph h.2.1) _
 
 /-- The output word is closed and well typed. -/
 theorem planarize_wellTyped (g : AndOrGraph) (h : g.Valid) :
@@ -146,26 +162,25 @@ theorem planarize_wellTyped (g : AndOrGraph) (h : g.Valid) :
 /-- Every output word layer is a standard single-vertex plane cell. -/
 theorem planarize_checkPlane (g : AndOrGraph) (h : g.Valid) :
     (planarize g h).checkPlane = true :=
-  Embedding.checkPlane_word _ (ofFn_andOr g.graph (by exact h.2.1)) _
+  Embedding.checkPlane_word _ (ofFn_andOr g.graph h.2.1) _
 
 /-- Compiling the output word gives valid finite AND/OR graph data. -/
 theorem planarize_compile_valid (g : AndOrGraph) (h : g.Valid) :
     (Word.compile (planarize g h)).Valid :=
-  Embedding.compile_valid_word _ (ofFn_andOr g.graph (by exact h.2.1))
-    (by exact ofFn_wellFormed g.graph h.2.2)
+  Embedding.compile_valid_word _ (ofFn_andOr g.graph h.2.1)
+    (ofFn_wellFormed g.graph h.2.2)
 
 /-- The compiled output graph has polynomially many vertices. -/
 theorem planarize_vertices_le (g : AndOrGraph) (h : g.Valid) :
     (Word.compile (planarize g h)).vertices.length ≤
       g.vertices.length + 16 * g.edgeCount + 286 * (2 * g.edgeCount) ^ 2 := by
   simpa only [planarize, planarizeDiagram, Embedding.word, List.length_ofFn] using
-    Embedding.compiled_vertices_le (List.ofFn g.graph)
-      (by exact ofFn_wellFormed g.graph h.2.2)
+    Embedding.compiled_vertices_le (List.ofFn g.graph) (ofFn_wellFormed g.graph h.2.2)
 
 /-- The compiled output graph has polynomially many edges. -/
 theorem planarize_edges_le (g : AndOrGraph) (h : g.Valid) :
     (Word.compile (planarize g h)).edgeCount ≤ 25 * g.edgeCount + 429 * (2 * g.edgeCount) ^ 2 :=
-  Embedding.compiled_edges_le (List.ofFn g.graph) (by exact ofFn_wellFormed g.graph h.2.2)
+  Embedding.compiled_edges_le (List.ofFn g.graph) (ofFn_wellFormed g.graph h.2.2)
 
 /-- The source vertex, edge cap, or routing crossing responsible for each output vertex. -/
 def planarizeVertexOrigin (g : AndOrGraph) (h : g.Valid)
@@ -174,8 +189,7 @@ def planarizeVertexOrigin (g : AndOrGraph) (h : g.Valid)
       (swapCount (Embedding.routing (List.ofFn g.graph) (Embedding.color (List.ofFn g.graph))
         (by exact ofFn_wellFormed g.graph h.2.2)).diagram) :=
   Embedding.VertexOrigin.mapVertices (vertexEquiv g.graph)
-    (Embedding.planeVertexOrigin (List.ofFn g.graph)
-      (by exact ofFn_wellFormed g.graph h.2.2) v)
+    (Embedding.planeVertexOrigin (List.ofFn g.graph) (by exact ofFn_wellFormed g.graph h.2.2) v)
 
 /-- The canonical planarization preserves and reflects configuration reachability. -/
 theorem planarize_reachable_iff (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree)

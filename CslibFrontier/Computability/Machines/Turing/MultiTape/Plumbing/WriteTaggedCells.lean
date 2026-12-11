@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputHead
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.FinCases
 
@@ -154,6 +155,41 @@ public theorem haltsAt (c : Cfg 2 Bool Unit input) (cells : List (Option Bool))
       rwa [runFrom_eq_of_halt _ _ (Nat.lt_succ_iff.mp hj) hhalt]
     rw [run_prefix c cells hsrc cells.length le_rfl] at hlast
     simp [Cfg.Halted, progress] at hlast
+
+/-- Use the tagged writer on two selected tapes. The source head passes the tagged word,
+the destination head passes the written interval, and the other tapes and heads are untouched. -/
+public theorem runsBetween_extendTapes {K : ℕ} (e : Fin 2 ↪ Fin K)
+    (c : Cfg K Bool Unit input) (cells : List (Option Bool))
+    (hsrc : ∀ i : ℕ, c.workTapes (e 0) (c.workTapePos (e 0) + i) = (tagCells cells)[i]?) :
+    RunsBetween (writeTaggedCells.extendTapes e) c
+      { c with
+        workTapes := Function.update c.workTapes (e 1) (CopyBlock.writeBlock
+          (c.workTapes (e 1)) (c.workTapePos (e 1)) (fun z => cells[z.toNat]?.getD none)
+          cells.length)
+        workTapePos := Function.update (Function.update c.workTapePos (e 0)
+          (c.workTapePos (e 0) + 2 * cells.length)) (e 1) (c.workTapePos (e 1) + cells.length) }
+      (2 * cells.length + 1) (4 * cells.length + 4 + (K - 2)) := by
+  let view := viewCfg e c
+  let f := { view with
+    workTapes := Function.update view.workTapes 1 (CopyBlock.writeBlock
+      (view.workTapes 1) (view.workTapePos 1) (fun z => cells[z.toNat]?.getD none) cells.length)
+    workTapePos := ![view.workTapePos 0 + 2 * cells.length, view.workTapePos 1 + cells.length] }
+  have h := (RunsBetween.of_runFrom (show _ = f.withState none from run view cells hsrc))
+    |>.extendTapes e
+  refine ⟨h.1.trans (congrArg (fun q : Cfg K Bool Unit input => q.withState none) ?_), ?_⟩
+  · refine Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_) rfl
+    · by_cases hj : j ∈ Set.range e
+      · obtain ⟨i, rfl⟩ := hj
+        rw [embed_workTapes_embed]
+        fin_cases i <;> simp [f, view, viewCfg, e.injective.eq_iff]
+      · simp [embed, partialInv_eq_none e hj, Function.update_of_ne (fun he => hj ⟨1, he.symm⟩)]
+    · by_cases hj : j ∈ Set.range e
+      · obtain ⟨i, rfl⟩ := hj
+        rw [embed_workTapePos_embed]
+        fin_cases i <;> simp [f, view, viewCfg, e.injective.eq_iff]
+      · simp [embed, partialInv_eq_none e hj, Function.update_of_ne (fun he => hj ⟨0, he.symm⟩),
+          Function.update_of_ne (fun he => hj ⟨1, he.symm⟩)]
+  · exact h.2.trans (by omega)
 
 end WriteTaggedCells
 

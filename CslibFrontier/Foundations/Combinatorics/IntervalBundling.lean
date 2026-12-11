@@ -1,0 +1,224 @@
+/-
+Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Renfei Zhou
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import Mathlib.Data.Finset.Card
+import Mathlib.Data.Finset.Max
+
+/-!
+# Greedy interval bundling
+
+This module constructs greedy disjoint-representative bundlings for finite families of half-open
+intervals `(left i, right i]` and provides injectivity and shared-bundle bracketing lemmas.
+
+## Main definitions
+
+* `Cslib.IntervalBundling`: finite interval family partitioned into bundles with pairwise disjoint
+  selected representatives.
+* `Cslib.IntervalBundling.bundle`: the intervals assigned to a representative.
+
+## Main results
+
+* `Cslib.exists_intervalBundling`: greedy existence of an `IntervalBundling` for every finite
+  family of nonempty intervals.
+* `Cslib.IntervalBundling.band_injOn`, `Cslib.IntervalBundling.source_injOn_bundle`: injectivity
+  of band and disjoint source maps on representatives and within a bundle.
+* `Cslib.IntervalBundling.shared_bundle_bracket`: bracketing lemma for shared bundles.
+-/
+
+public section
+
+namespace Cslib
+
+/-- A finite interval family partitioned into groups. Each group contains the right endpoint of
+its selected interval, and selected intervals are pairwise disjoint. The assignment is total, with
+obligations only on the input family. -/
+structure IntervalBundling {ι α : Type*} [LinearOrder α]
+    (S : Finset ι) (left right : ι → α) where
+  /-- Selected representative intervals. -/
+  representatives : Finset ι
+  /-- Representatives belong to the original family `S`. -/
+  representatives_subset : representatives ⊆ S
+  /-- Assignment of intervals to representatives. -/
+  assign : ι → ι
+  /-- Every interval in `S` is assigned to a representative. -/
+  assign_mem : ∀ i ∈ S, assign i ∈ representatives
+  /-- Every interval in `S` contains its assigned representative's right endpoint. -/
+  contains_assigned : ∀ i ∈ S, left i < right (assign i) ∧ right (assign i) ≤ right i
+  /-- Distinct representatives have disjoint half-open intervals. -/
+  representatives_disjoint : ∀ c ∈ representatives, ∀ d ∈ representatives, c ≠ d →
+    right c ≤ left d ∨ right d ≤ left c
+
+private theorem exists_intervalBundling_step {ι α : Type*} [LinearOrder α]
+    {S : Finset ι} {left right : ι → α} {c : ι} (hc : c ∈ S)
+    (hmin : ∀ i ∈ S, right c ≤ right i)
+    (B : IntervalBundling (S.filter fun i => right c ≤ left i) left right) :
+    Nonempty (IntervalBundling S left right) := by
+  classical
+  let T := S.filter fun i => right c ≤ left i
+  have hTsub : T ⊆ S := Finset.filter_subset _ _
+  refine ⟨{
+    representatives := insert c B.representatives
+    representatives_subset := fun i hi => by
+      rcases Finset.mem_insert.mp hi with rfl | hi
+      · exact hc
+      · exact hTsub (B.representatives_subset hi)
+    assign := fun i => if i ∈ T then B.assign i else c
+    assign_mem := fun i hi => by
+      by_cases hiT : i ∈ T
+      · simpa only [ite_eq_left hiT] using Finset.mem_insert_of_mem (B.assign_mem i hiT)
+      · simp only [ite_eq_right hiT, Finset.mem_insert_self]
+    contains_assigned := fun i hi => by
+      by_cases hiT : i ∈ T
+      · simpa only [ite_eq_left hiT] using B.contains_assigned i hiT
+      · have hleft : left i < right c := lt_of_not_ge fun h => hiT (Finset.mem_filter.mpr ⟨hi, h⟩)
+        simpa only [ite_eq_right hiT] using And.intro hleft (hmin i hi)
+    representatives_disjoint := fun i hi j hj hij => by
+      rcases Finset.mem_insert.mp hi with rfl | hi <;>
+        rcases Finset.mem_insert.mp hj with rfl | hj
+      · exact (hij rfl).elim
+      · exact Or.inl (Finset.mem_filter.mp (B.representatives_subset hj)).2
+      · exact Or.inr (Finset.mem_filter.mp (B.representatives_subset hi)).2
+      · exact B.representatives_disjoint i hi j hj hij }⟩
+
+/-- Greedy interval bundling exists for every finite family of nonempty intervals. The
+representatives are members of the original family. -/
+theorem exists_intervalBundling {ι α : Type*} [LinearOrder α]
+    (S : Finset ι) (left right : ι → α)
+    (hproper : ∀ i ∈ S, left i < right i) :
+    Nonempty (IntervalBundling S left right) := by
+  classical
+  revert hproper
+  induction S using Finset.strongInductionOn
+  next S ih =>
+    intro hproper
+    by_cases hS : S = ∅
+    · subst S
+      exact ⟨{
+        representatives := ∅
+        representatives_subset := Finset.Subset.refl _
+        assign := id
+        assign_mem := fun _ h => (Finset.notMem_empty _ h).elim
+        contains_assigned := fun _ h => (Finset.notMem_empty _ h).elim
+        representatives_disjoint := fun _ h => (Finset.notMem_empty _ h).elim }⟩
+    · obtain ⟨c, hc, hmin⟩ := Finset.exists_min_image S right
+        (Finset.ne_empty_iff_nonempty.mp hS)
+      let T := S.filter fun i => right c ≤ left i
+      have hTsub : T ⊆ S := Finset.filter_subset _ _
+      have hcT : c ∉ T := fun h =>
+        not_le_of_gt (hproper c hc) (Finset.mem_filter.mp h).2
+      have hTss : T ⊂ S := Finset.ssubset_iff_subset_ne.mpr
+        ⟨hTsub, fun heq => hcT (heq ▸ hc)⟩
+      obtain ⟨B⟩ := ih T hTss (fun i hi => hproper i (hTsub hi))
+      exact exists_intervalBundling_step hc hmin B
+
+namespace IntervalBundling
+
+open scoped Classical in
+/-- The original intervals assigned to the selected representative `c`. -/
+noncomputable def bundle {ι α : Type*} [LinearOrder α]
+    {S : Finset ι} {left right : ι → α} (B : IntervalBundling S left right)
+    (c : ι) : Finset ι :=
+  S.filter fun i => B.assign i = c
+
+@[simp]
+theorem mem_bundle {ι α : Type*} [LinearOrder α]
+    {S : Finset ι} {left right : ι → α} {B : IntervalBundling S left right}
+    {c i : ι} : i ∈ B.bundle c ↔ i ∈ S ∧ B.assign i = c := by
+  classical
+  simp only [bundle, Finset.mem_filter]
+
+/-- If all intervals with the same band contain the band's first key, the selected representatives
+use each band at most once. -/
+theorem band_injOn {ι α κ : Type*} [LinearOrder α]
+    {S : Finset ι} {left right : ι → α} (B : IntervalBundling S left right)
+    (band : ι → κ) (first : κ → α)
+    (hfirst : ∀ i ∈ S, left i < first (band i) ∧ first (band i) ≤ right i) :
+    Set.InjOn band B.representatives := by
+  intro c hc d hd heq
+  by_contra hne
+  obtain hcd | hdc := B.representatives_disjoint c hc d hd hne
+  · have hcpoint := (hfirst c (B.representatives_subset hc)).2
+    have hdpoint := (hfirst d (B.representatives_subset hd)).1
+    rw [heq] at hcpoint
+    exact not_lt_of_ge (hcpoint.trans hcd) hdpoint
+  · have hdpoint := (hfirst d (B.representatives_subset hd)).2
+    have hcpoint := (hfirst c (B.representatives_subset hc)).1
+    rw [heq] at hcpoint
+    exact not_lt_of_ge (hdpoint.trans hdc) hcpoint
+
+/-- Within one bundle, an input class whose own intervals are pairwise disjoint contributes at
+most one interval. -/
+theorem source_injOn_bundle {ι α κ : Type*} [LinearOrder α]
+    {S : Finset ι} {left right : ι → α} (B : IntervalBundling S left right)
+    (source : ι → κ)
+    (hdisjoint : ∀ i ∈ S, ∀ j ∈ S, i ≠ j → source i = source j →
+      right i ≤ left j ∨ right j ≤ left i)
+    (c : ι) : Set.InjOn source (B.bundle c) := by
+  intro i hi j hj hsource
+  obtain ⟨hiS, hic⟩ := mem_bundle.mp hi
+  obtain ⟨hjS, hjc⟩ := mem_bundle.mp hj
+  by_contra hne
+  obtain hij | hji := hdisjoint i hiS j hjS hne hsource
+  · have hleft := (B.contains_assigned j hjS).1
+    have hiright := (B.contains_assigned i hiS).2
+    rw [hic] at hiright
+    rw [hjc] at hleft
+    exact not_lt_of_ge (hiright.trans hij) hleft
+  · have hleft := (B.contains_assigned i hiS).1
+    have hjright := (B.contains_assigned j hjS).2
+    rw [hjc] at hjright
+    rw [hic] at hleft
+    exact not_lt_of_ge (hjright.trans hji) hleft
+
+private theorem right_lt_next_chosen {ι α κ : Type*}
+    [LinearOrder α] {S : Finset ι} {left right : ι → α}
+    (B : IntervalBundling S left right) (source : ι → κ)
+    (hdisjoint : ∀ i ∈ S, ∀ j ∈ S, i ≠ j → source i = source j →
+      right i ≤ left j ∨ right j ≤ left i)
+    {c c' i j : ι} (hi : i ∈ B.bundle c) (hj : j ∈ B.bundle c')
+    (hc : right c < right c') (hsource : source i = source j) :
+    right i < right c' := by
+  obtain ⟨hiS, hic⟩ := mem_bundle.mp hi
+  obtain ⟨hjS, hjc⟩ := mem_bundle.mp hj
+  have hicontains := B.contains_assigned i hiS
+  have hjcontains := B.contains_assigned j hjS
+  rw [hic] at hicontains
+  rw [hjc] at hjcontains
+  have hij : i ≠ j := fun hij =>
+    (ne_of_lt hc) (congrArg right (hic.symm.trans ((congrArg B.assign hij).trans hjc)))
+  rcases hdisjoint i hiS j hjS hij hsource with h | h
+  · exact lt_of_le_of_lt h hjcontains.1
+  · have := hjcontains.2.trans (h.trans hicontains.1.le)
+    exact (not_le_of_gt hc this).elim
+
+/-- The two earlier-source neighbors bracket the current later-source key. This proves the
+ordering used by the interior bundle charge. -/
+theorem shared_bundle_bracket {ι α κ : Type*}
+    [LinearOrder α] {S : Finset ι} {left right : ι → α}
+    (B : IntervalBundling S left right) (source : ι → κ)
+    (hdisjoint : ∀ i ∈ S, ∀ j ∈ S, i ≠ j → source i = source j →
+      right i ≤ left j ∨ right j ≤ left i)
+    {c₀ c₁ c₂ p₀ p₁ p₂ q₁ q₂ : ι}
+    (hp₀ : p₀ ∈ B.bundle c₀) (hp₁ : p₁ ∈ B.bundle c₁)
+    (hp₂ : p₂ ∈ B.bundle c₂) (hq₁ : q₁ ∈ B.bundle c₁) (hq₂ : q₂ ∈ B.bundle c₂)
+    (hc₀₁ : right c₀ < right c₁) (hc₁₂ : right c₁ < right c₂)
+    (hsource₀₁ : source p₀ = source p₁) (hsource₁₂ : source q₁ = source q₂) :
+    right p₀ < right q₁ ∧ right q₁ < right p₂ := by
+  have hleft := B.right_lt_next_chosen source hdisjoint hp₀ hp₁ hc₀₁ hsource₀₁
+  have hright := B.right_lt_next_chosen source hdisjoint hq₁ hq₂ hc₁₂ hsource₁₂
+  have hqcontains := (B.contains_assigned q₁ (mem_bundle.mp hq₁).1).2
+  rw [(mem_bundle.mp hq₁).2] at hqcontains
+  have hpcontains := (B.contains_assigned p₂ (mem_bundle.mp hp₂).1).2
+  rw [(mem_bundle.mp hp₂).2] at hpcontains
+  exact ⟨hleft.trans_le hqcontains, hright.trans_le hpcontains⟩
+
+end IntervalBundling
+
+end Cslib

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowNoise
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 
 /-!
 # Moment budgets for the actual first-overflow noise tail

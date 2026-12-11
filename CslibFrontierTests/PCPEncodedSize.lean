@@ -59,4 +59,13 @@ example :
     simp [tableGraph, graph, Graph.WellFormed, Graph.mapConstraints]
   exact hg.length_encoding_le _ _ fun edge _ => Graph.length_constraintTable_le edge.constraint
 
+-- Encoded words match the former right-nested `encProd` tuple encodings (`rfl`).
+example {C : Type} (enc : C ↪ List Bool) (e : Edge C) :
+    Edge.encoding enc e = encProd encUnary (encProd encUnary enc) (e.src, e.dst, e.constraint) :=
+  rfl
+
+example {C : Type} (enc : C ↪ List Bool) (g : Graph C) :
+    Graph.encoding enc g = encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges) :=
+  rfl
+
 end CslibFrontierTests.PCPEncodedSize

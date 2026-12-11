@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
+public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Randomized Resizable Word RAM State-Transition Implementations
@@ -32,11 +27,21 @@ to `seedSlack : ℝ≥0∞`, resting bound `spaceBound`, and peak bound `peakSpa
 theorems require `Fits w (base + peakSpaceBound s_t o_t)` only along reachable states of `ops` and
 compile to `ExecRProgramDist` (rejecting 1-instruction `[.halt out]` stubs).
 
+Because `seedLaw` is indexed by the abstract state, the seed-marginal hypothesis and postcondition
+of `step_exec`, and the seed-marginal conclusions of the sequence theorems, are stated only for
+distributions supported on a single abstract state `s`. For functional certificates
+(`singleState := True`, as built by `ofFn`) every reachable distribution has this form. For
+relational certificates (`singleState := False`), once a step reaches two or more abstract states
+these conditions hold vacuously: `step_exec` then receives no seed-marginal information and must
+establish its expected-cost bound without it, and no seed-marginal bound is concluded. This differs
+from the fixed-capacity `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl`, whose
+`seedLaw` does not depend on the state and whose seed-marginal bound is unconditional.
+
 ## Main definitions
 
-* `Randomized.CoupledRState`, `Randomized.StateTransitionImpl`,
-  `Randomized.StateTransitionImpl.ofFn`: coupled state bundle, randomized Resizable Word RAM
-  certificate, and `abbrev` constructor for `[D.HasStepFn stepFn]`.
+* `Randomized.StateTransitionImpl`, `Randomized.StateTransitionImpl.ofFn`:
+  randomized Resizable Word RAM certificate (over the shared `SeedCoupled.CoupledState`) and
+  `abbrev` constructor for `[D.HasStepFn stepFn]`.
 * `Resizable.StateTransitionImpl.toRandomized`: canonical embedding of deterministic certificates.
 * `Randomized.StateTransitionImpl.ExecSteps`, `Randomized.StateTransitionImpl.ExecStepsOfFn`,
   `Randomized.StateTransitionImpl.ExecProgramSteps`,
@@ -86,18 +91,9 @@ namespace Cslib.DataStructure.WordRAM.Resizable.Randomized
 
 open Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.Resizable
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 
 universe u v z
-
-/-- Coupled latent seed, abstract specification state, and concrete Resizable Word RAM state
-`RData r`. -/
-structure CoupledRState (Seed : Type) (State : Type u) (r : ℕ) : Type u where
-  /-- Latent random seed. -/
-  seed : Seed
-  /-- Abstract specification state. -/
-  state : State
-  /-- Concrete Resizable Word RAM register, memory, and frontier state. -/
-  data : RData r
 
 /-- Reusable randomized Resizable Word RAM implementation certificate with state-dependent resting
 footprint `[base, base + spaceBound s)` and intermediate execution peak bound
@@ -155,25 +151,32 @@ structure StateTransitionImpl {B : Basis} {r_ds k_init : ℕ}
       (∀ θ, (ν₀.map Prod.fst) θ ≤ seedSlack * seedLaw s₀ θ) ∧
       ∀ p ∈ ν₀.support, rep p.1 s₀ p.2 ∧ potential p.1 p.2 ≤ initPotential ∧
         (∀ addr < base, p.2.mem addr = x₀.mem addr)
-  /-- Optional single-state concentration flag (`True` for `ofFn` functional specs). -/
+  /-- Optional single-state concentration flag (`True` for `ofFn` functional specs). When it is
+  `False`, `step_exec` may be applied to distributions spread over several abstract states, on
+  which its seed-marginal hypothesis and postcondition are vacuous (see the module
+  documentation). -/
   singleState : Prop := False
-  step_exec : ∀ (o : D.Op) (ν : PMF (CoupledRState Seed D.State r_ds)),
+  /-- Coupled one-step execution of `P.code` for operation `o` from `ν`. The seed-marginal
+  hypothesis and postcondition apply only when `ν`, respectively `ν.bind μ_step`, is supported on a
+  single abstract state `s`, and then bound the seed marginal by `seedSlack * seedLaw s`. -/
+  step_exec : ∀ (o : D.Op) (ν : PMF (CoupledState Seed D.State (RData r_ds))),
     (singleState → ∃ s, ∀ t ∈ ν.support, t.state = s) →
     (∀ s, (∀ t ∈ ν.support, t.state = s) →
-      ∀ θ, (ν.map CoupledRState.seed) θ ≤ seedSlack * seedLaw s θ) →
+      ∀ θ, (ν.map CoupledState.seed) θ ≤ seedSlack * seedLaw s θ) →
     (∀ t ∈ ν.support,
       D.valid t.state o ∧ rep t.seed t.state t.data ∧ argMatch o t.data.regs ∧
       Fits w (base + peakSpaceBound t.state o)) →
-    ∃ (μ_step : CoupledRState Seed D.State r_ds → PMF (CoupledRState Seed D.State r_ds))
-      (T_step : CoupledRState Seed D.State r_ds → ℝ≥0∞),
+    ∃ (μ_step : CoupledState Seed D.State (RData r_ds) →
+        PMF (CoupledState Seed D.State (RData r_ds)))
+      (T_step : CoupledState Seed D.State (RData r_ds) → ℝ≥0∞),
       (∀ t ∈ ν.support,
-        ExecRCodeDist w P.code t.data ((μ_step t).map CoupledRState.data) (T_step t)
+        ExecRCodeDist w P.code t.data ((μ_step t).map CoupledState.data) (T_step t)
           (base + peakSpaceBound t.state o) ∧
         ∀ q ∈ (μ_step t).support, ∃ a : D.Result o,
           D.step t.state o q.state a ∧ decode o q.data.regs = some a ∧
           rep q.seed q.state q.data ∧ (∀ addr < base, q.data.mem addr = t.data.mem addr)) ∧
       (∀ s', (∀ q ∈ (ν.bind μ_step).support, q.state = s') →
-        ∀ θ', ((ν.bind μ_step).map CoupledRState.seed) θ' ≤ seedSlack * seedLaw s' θ') ∧
+        ∀ θ', ((ν.bind μ_step).map CoupledState.seed) θ' ≤ seedSlack * seedLaw s' θ') ∧
       (singleState → ∃ s', ∀ q ∈ (ν.bind μ_step).support, q.state = s') ∧
       (∑' t, ν t * (T_step t + ∑' q, μ_step t q * (potential q.seed q.data : ℝ≥0∞))) ≤
         ∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞))
@@ -185,34 +188,13 @@ end Cslib.DataStructure.WordRAM.Resizable.Randomized
 namespace Cslib.DataStructure.WordRAM.Resizable.StateTransitionImpl
 
 open Cslib.WordRAM Cslib.WordRAM.Resizable
-open Cslib.DataStructure.WordRAM.Resizable.Randomized (CoupledRState)
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 
 universe u v z
 
 variable {B : Basis} {r_ds k_init w base : ℕ}
   {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
   {params : Fin k_init → ℕ} {s₀ : D.State}
-
-private structure DetStepChoice (C : StateTransitionImpl P D w base params s₀)
-    (s : D.State) (x : RData r_ds) (o : D.Op) where
-  y : RData r_ds
-  s' : D.State
-  a : D.Result o
-  n : ℕ
-  exec : RDemonicExec w (base + C.peakSpaceBound s o) P.code x n (· = y)
-  step : D.step s o s' a
-  decode_eq : C.decode o y.regs = some a
-  rep_post : C.rep s' y
-  caller_mem : ∀ addr < base, y.mem addr = x.mem addr
-  amort : n + C.potential y ≤ C.charge s o + C.potential x
-
-private noncomputable def chooseDetStep (C : StateTransitionImpl P D w base params s₀)
-    {s : D.State} {x : RData r_ds} (o : D.Op)
-    (hrep : C.rep s x) (hv : D.valid s o) (harg : C.argMatch o x.regs)
-    (hfit : Fits w (base + C.peakSpaceBound s o)) : DetStepChoice C s x o :=
-  Classical.choice <|
-    let ⟨y, s', a, n, hexec, hstep, hdec, hrep', hcaller, hamort⟩ := C.step_exec o hrep hv harg hfit
-    ⟨⟨y, s', a, n, hexec, hstep, hdec, hrep', hcaller, hamort⟩⟩
 
 /-- Canonical embedding of any deterministic `Resizable.StateTransitionImpl` certificate into
 `Resizable.Randomized.StateTransitionImpl` (`Seed := Unit`, `seedLaw := fun _ => PMF.pure ()`,
@@ -235,39 +217,25 @@ noncomputable def toRandomized (C : StateTransitionImpl P D w base params s₀) 
     have hp_eq : p = ((), y) := by simpa using hp
     subst hp_eq; exact ⟨hrep, hpot, hcaller⟩
   step_exec o ν _ _ hsupp := by
-    classical
-    let hasInv (t : CoupledRState Unit D.State r_ds) : Prop :=
-      D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs ∧
-      Fits w (base + C.peakSpaceBound t.state o)
-    let pick (t : CoupledRState Unit D.State r_ds) (ht : hasInv t) :=
-      let ⟨hv, hrep, harg, hfit⟩ := ht; chooseDetStep C o hrep hv harg hfit
-    let nextData (t : CoupledRState Unit D.State r_ds) : RData r_ds :=
-      if ht : hasInv t then (pick t ht).y else t.data
-    let nextState (t : CoupledRState Unit D.State r_ds) : D.State :=
-      if ht : hasInv t then (pick t ht).s' else t.state
-    let nextSteps (t : CoupledRState Unit D.State r_ds) : ℕ :=
-      if ht : hasInv t then (pick t ht).n else 0
-    let μ_step (t : CoupledRState Unit D.State r_ds) : PMF (CoupledRState Unit D.State r_ds) :=
-      PMF.pure ⟨(), nextState t, nextData t⟩
-    let T_step (t : CoupledRState Unit D.State r_ds) : ℝ≥0∞ := (nextSteps t : ℝ≥0∞)
-    refine ⟨μ_step, T_step, ?_, ?_, nofun, ?_⟩
-    · intro t ht_mem
-      have ht : hasInv t := hsupp t ht_mem
-      refine ⟨by simpa [μ_step, T_step, nextData, nextSteps, ht] using
-          ExecRCodeDist.of_demonicExec (pick t ht).exec, fun q hq => ?_⟩
-      have hq_eq : q = ⟨(), nextState t, nextData t⟩ := by simpa [μ_step] using hq
-      subst hq_eq; simp only [nextData, nextState, ht, ↓reduceDIte]
-      exact ⟨(pick t ht).a, (pick t ht).step, (pick t ht).decode_eq,
-        (pick t ht).rep_post, (pick t ht).caller_mem⟩
-    · intro _ _ θ'; cases θ'
-      have hconst : ((ν.bind μ_step).map CoupledRState.seed) () = 1 := by
-        rw [PMF.map_bind]; simp [μ_step]
-      simp [hconst]
-    · refine Probability.PMF.tsum_mul_mono_support ν fun t ht_mem => ?_
-      have ht : hasInv t := hsupp t ht_mem
-      simp only [μ_step, T_step, Probability.PMF.tsum_pure_mul, nextData, nextSteps, ht,
-        ↓reduceDIte]
-      exact_mod_cast (pick t ht).amort
+    obtain ⟨μ_step, T_step, hstep, hseed, hsingle, hamort⟩ :=
+      SeedCoupled.step_ofDet (.stateConditional (fun _ => PMF.pure ()) 1) le_rfl
+        CoupledState.seed CoupledState.state CoupledState.data
+        C.potential C.charge o (fun s' y _ => ⟨(), s', y⟩)
+        (fun s x => D.valid s o ∧ C.rep s x ∧ C.argMatch o x.regs ∧
+          Fits w (base + C.peakSpaceBound s o))
+        (fun s x y s' a n =>
+          RDemonicExec w (base + C.peakSpaceBound s o) P.code x n (· = y) ∧
+          D.step s o s' a ∧ C.decode o y.regs = some a ∧ C.rep s' y ∧
+          ∀ addr < base, y.mem addr = x.mem addr)
+        ν hsupp fun ⟨hv, hrep, harg, hfit⟩ => by
+          obtain ⟨y, s', a, n, hexec, hst, hdec, hrep', hcaller, hamort⟩ :=
+            C.step_exec o hrep hv harg hfit
+          exact ⟨y, s', a, n, ⟨hexec, hst, hdec, hrep', hcaller⟩, hamort⟩
+    refine ⟨μ_step, T_step, fun t ht => ?_, hseed, hsingle, hamort⟩
+    obtain ⟨y, s', a, n, hμ, hT, hexec, hst, hdec, hrep', hcaller⟩ := hstep t ht
+    refine ⟨by simpa [hμ, hT] using ExecRCodeDist.of_demonicExec hexec, fun q hq => ?_⟩
+    rw [hμ, PMF.mem_support_pure_iff] at hq
+    exact hq ▸ ⟨a, hst, hdec, hrep', hcaller⟩
 
 end Cslib.DataStructure.WordRAM.Resizable.StateTransitionImpl
 
@@ -277,6 +245,7 @@ namespace Cslib.DataStructure.WordRAM.Resizable.Randomized.StateTransitionImpl
 
 open Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.Resizable
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 
 universe u v z
 
@@ -345,55 +314,31 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
   arguments_fit := arguments_fit; encode_matches := encode_matches
   init_exec := init_exec; singleState := True
   step_exec o ν hsingle hseed hsupp := by
-    obtain ⟨s, hs⟩ := hsingle trivial
-    obtain ⟨t₀, ht₀⟩ := ν.support_nonempty
-    have hv : D.valid s o := hs t₀ ht₀ ▸ (hsupp t₀ ht₀).1
-    have hfit : Fits w (base + peakSpaceBound s o) := hs t₀ ht₀ ▸ (hsupp t₀ ht₀).2.2.2
-    let proj : CoupledRState Seed D.State r_ds → Seed × RData r_ds := fun t => (t.seed, t.data)
-    let ν_det : PMF (Seed × RData r_ds) := ν.map proj
-    have hseed_det : ∀ θ, (ν_det.map Prod.fst) θ ≤ seedSlack * seedLaw s θ := fun θ => by
-      rw [PMF.map_comp]; exact hseed s hs θ
-    have hsupp_det : ∀ p ∈ ν_det.support, rep p.1 s p.2 ∧ argMatch o p.2.regs := by
-      intro p hp; rw [PMF.mem_support_map_iff] at hp; obtain ⟨t, ht, rfl⟩ := hp
-      obtain ⟨_, hrep, harg, _⟩ := hsupp t ht; exact ⟨hs t ht ▸ hrep, harg⟩
-    obtain ⟨μ_det, T_det, hstep_det, hseed_det', hamort_det⟩ :=
-      step_exec o ν_det hv hfit hseed_det hsupp_det
-    let μ_step : CoupledRState Seed D.State r_ds → PMF (CoupledRState Seed D.State r_ds) :=
-      fun t => (μ_det (proj t)).map fun q => ⟨q.1, (D.stepFn s o).1, q.2⟩
-    let T_step : CoupledRState Seed D.State r_ds → ℝ≥0∞ := fun t => T_det (proj t)
-    have hstate_post : ∀ q' ∈ (ν.bind μ_step).support, q'.state = (D.stepFn s o).1 := by
-      simp only [μ_step, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
-        Set.forall_mem_image, implies_true]
-    refine ⟨μ_step, T_step, ?_, ?_, fun _ => ⟨(D.stepFn s o).1, hstate_post⟩, ?_⟩
-    · intro t ht
-      obtain ⟨he_det, hq_det⟩ :=
-        hstep_det (proj t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)
-      refine ⟨?_, fun q' hq' => ?_⟩
-      · rw [hs t ht]; refine he_det.congr_dist ?_ le_rfl
-        dsimp only [μ_step]; rw [PMF.map_comp]; rfl
-      · dsimp only [μ_step] at hq'; rw [PMF.mem_support_map_iff] at hq'; obtain ⟨q, hq, rfl⟩ := hq'
-        obtain ⟨hdec, hrep, hcaller⟩ := hq_det q hq
-        exact ⟨(D.stepFn s o).2, hs t ht ▸ D.step_stepFn s o, hdec, hrep, hcaller⟩
-    · intro s' hs' θ'
-      obtain ⟨q₀, hq₀⟩ := (ν.bind μ_step).support_nonempty
-      have hs'_eq : s' = (D.stepFn s o).1 := (hs' q₀ hq₀).symm.trans (hstate_post q₀ hq₀)
-      subst hs'_eq
-      have hmap_eq : (ν.bind μ_step).map CoupledRState.seed = (ν_det.bind μ_det).map Prod.fst := by
-        dsimp only [ν_det, μ_step]; rw [PMF.map_bind, PMF.bind_map, PMF.map_bind]
-        refine congrArg (ν.bind ·) (funext fun t => by rw [PMF.map_comp]; rfl)
-      rw [hmap_eq]; exact hseed_det' θ'
-    · have lhs_eq :
-          (∑' t, ν t * (T_step t + ∑' q', μ_step t q' * (potential q'.seed q'.data : ℝ≥0∞))) =
-            ∑' p, ν_det p * (T_det p + ∑' q, μ_det p q * (potential q.1 q.2 : ℝ≥0∞)) := by
-        rw [Cslib.Probability.PMF.tsum_map_mul]
-        refine tsum_congr fun t => congrArg (ν t * ·) (congrArg (T_det (proj t) + ·) ?_)
-        exact Cslib.Probability.PMF.tsum_map_mul (μ_det (proj t)) _ _
-      have rhs_eq :
-          (∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞))) =
-            (charge s o : ℝ≥0∞) + ∑' p, ν_det p * (potential p.1 p.2 : ℝ≥0∞) := by
-        rw [Cslib.Probability.PMF.tsum_map_mul]
-        exact Cslib.Probability.PMF.tsum_mul_add_of_support ν fun t ht => by rw [hs t ht]
-      rw [lhs_eq, rhs_eq]; exact hamort_det
+    exact SeedCoupled.step_ofFn (.stateConditional seedLaw seedSlack) potential charge o
+      CoupledState.seed CoupledState.state CoupledState.data
+      (fun s q => ⟨q.1, (D.stepFn s o).1, q.2⟩)
+      (fun s p => rep p.1 s p.2 ∧ argMatch o p.2.regs ∧ Fits w (base + peakSpaceBound s o))
+      (fun s p μ_p T_p =>
+        ExecRCodeDist w P.code p.2 (μ_p.map Prod.snd) T_p (base + peakSpaceBound s o) ∧
+        ∀ q ∈ μ_p.support,
+          decode o q.2.regs = some (D.stepFn s o).2 ∧
+          rep q.1 (D.stepFn s o).1 q.2 ∧ (∀ addr < base, q.2.mem addr = p.2.mem addr))
+      (fun t μ_t T_t =>
+        ExecRCodeDist w P.code t.data (μ_t.map CoupledState.data) T_t
+          (base + peakSpaceBound t.state o) ∧
+        ∀ q ∈ μ_t.support, ∃ a : D.Result o,
+          D.step t.state o q.state a ∧ decode o q.data.regs = some a ∧
+          rep q.seed q.state q.data ∧ (∀ addr < base, q.data.mem addr = t.data.mem addr))
+      (fun hs ⟨he, hq⟩ =>
+        ⟨hs ▸ he.congr_dist (by rw [PMF.map_comp]; rfl) le_rfl, fun _ hq' => by
+          obtain ⟨q, hq_m, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hq'
+          obtain ⟨hdec, hrep', hcaller⟩ := hq q hq_m
+          exact ⟨(D.stepFn _ o).2, hs ▸ D.step_stepFn _ o, hdec, hrep', hcaller⟩⟩)
+      ν hsingle hseed hsupp fun _ ν_det hv hseed_d hsupp_d =>
+        let ⟨p₀, hp₀⟩ := ν_det.support_nonempty
+        let ⟨_, _, hfit⟩ := hsupp_d p₀ hp₀
+        step_exec o ν_det hv hfit hseed_d fun p hp =>
+          let ⟨hr, ha, _⟩ := hsupp_d p hp; ⟨hr, ha⟩
 
 /-- Lift a `Randomized.StateTransitionImpl` certificate along any defined-evaluation basis
 simulation `φ : B.Simulates B'`. -/
@@ -461,27 +406,20 @@ theorem frame_caller (C : StateTransitionImpl P D w base params s₀)
 
 /-! ## Trajectory-relative expected-amortized sequence theorems -/
 
-/-- Structured multi-operation distributional execution `C.ExecSteps` over `ExecRCodeDist`. -/
-inductive ExecSteps (C : StateTransitionImpl P D w base params s₀) :
-    List D.Op → PMF (CoupledRState C.Seed D.State r_ds) →
-      PMF (CoupledRState C.Seed D.State r_ds) → ℝ≥0∞ → ℝ≥0∞ → Prop where
-  | nil (ν : PMF (CoupledRState C.Seed D.State r_ds)) : C.ExecSteps [] ν ν 0 0
-  | cons {o : D.Op} {ops : List D.Op} {ν ν_final : PMF (CoupledRState C.Seed D.State r_ds)}
-      {μ_step : CoupledRState C.Seed D.State r_ds → PMF (CoupledRState C.Seed D.State r_ds)}
-      {T_step : CoupledRState C.Seed D.State r_ds → ℝ≥0∞} {T_rest C_rest : ℝ≥0∞} :
-      (∀ t ∈ ν.support,
-        ExecRCodeDist w P.code (C.prepare o t.data)
-          ((μ_step t).map CoupledRState.data) (T_step t) (base + C.peakSpaceBound t.state o) ∧
-        ∀ q ∈ (μ_step t).support, ∃ a : D.Result o,
-          D.step t.state o q.state a ∧ C.decode o q.data.regs = some a ∧
-          C.rep q.seed q.state q.data ∧ (∀ addr < base, q.data.mem addr = t.data.mem addr)) →
-      C.ExecSteps ops (ν.bind μ_step) ν_final T_rest C_rest →
-      C.ExecSteps (o :: ops) ν ν_final ((∑' t, ν t * T_step t) + T_rest)
-        ((∑' t, ν t * (C.charge t.state o : ℝ≥0∞)) + C_rest)
+/-- Structured multi-operation distributional execution `C.ExecSteps` over `ExecRCodeDist`,
+specializing `SeedCoupled.ExecSteps`. -/
+abbrev ExecSteps (C : StateTransitionImpl P D w base params s₀) :
+    List D.Op → PMF (CoupledState C.Seed D.State (RData r_ds)) →
+      PMF (CoupledState C.Seed D.State (RData r_ds)) → ℝ≥0∞ → ℝ≥0∞ → Prop :=
+  SeedCoupled.ExecSteps C.charge
+    (fun s o x μ T => ExecRCodeDist w P.code (C.prepare o x) μ T (base + C.peakSpaceBound s o))
+    (fun o x θ' s' y a =>
+      C.decode o y.regs = some a ∧ C.rep θ' s' y ∧ (∀ addr < base, y.mem addr = x.mem addr))
 
 /-- `ExecSteps` preserves caller memory `[0, base)` across all support states. -/
 theorem ExecSteps.caller_mem {C : StateTransitionImpl P D w base params s₀}
-    {ops : List D.Op} {ν ν_final : PMF (CoupledRState C.Seed D.State r_ds)} {T_ops C_ops : ℝ≥0∞}
+    {ops : List D.Op} {ν ν_final : PMF (CoupledState C.Seed D.State (RData r_ds))}
+    {T_ops C_ops : ℝ≥0∞}
     (h : C.ExecSteps ops ν ν_final T_ops C_ops) {mem₀ : ℕ → ℕ}
     (h₀ : ∀ t ∈ ν.support, ∀ addr < base, t.data.mem addr = mem₀ addr) :
     ∀ q ∈ ν_final.support, ∀ addr < base, q.data.mem addr = mem₀ addr := by
@@ -491,115 +429,52 @@ theorem ExecSteps.caller_mem {C : StateTransitionImpl P D w base params s₀}
     refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_t addr hlt => ?_)
     exact (((hstep t ht).2 q hq_t).choose_spec.2.2.2 addr hlt).trans (h₀ t ht addr hlt)
 
+private theorem validStepSeq_iff (C : StateTransitionImpl P D w base params s₀)
+    (s : D.State) (ops : List D.Op) :
+    SeedCoupled.ValidStepSeq D (fun st o => Fits w (base + C.peakSpaceBound st o)) s ops ↔
+      D.ValidOpSeq s ops ∧ PeakFitsOpSeq w base C.peakSpaceBound s ops := by
+  induction ops generalizing s with
+  | nil =>
+    simp [SeedCoupled.ValidStepSeq, StateTransitionSpec.ValidOpSeq, PeakFitsOpSeq]
+  | cons o os ih =>
+    simp only [SeedCoupled.ValidStepSeq, StateTransitionSpec.ValidOpSeq, PeakFitsOpSeq, ih]
+    exact ⟨fun ⟨hv, hf, hrest⟩ => ⟨⟨hv, fun s' a h => (hrest s' a h).1⟩,
+        ⟨hf, fun s' a h => (hrest s' a h).2⟩⟩,
+      fun ⟨⟨hv, hr₁⟩, ⟨hf, hr₂⟩⟩ => ⟨hv, hf, fun s' a h => ⟨hr₁ s' a h, hr₂ s' a h⟩⟩⟩
+
 /-- **Trajectory-relative multi-operation expected-amortized telescope
 (`steps_expected_amortized`).**
 Requires `PeakFitsOpSeq w base C.peakSpaceBound t.state ops` **only** along states reached by `ops`
 from `ν.support`. -/
 theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀)
-    (ops : List D.Op) (ν : PMF (CoupledRState C.Seed D.State r_ds))
+    (ops : List D.Op) (ν : PMF (CoupledState C.Seed D.State (RData r_ds)))
     (hv : ∀ t ∈ ν.support, D.ValidOpSeq t.state ops)
     (hfit : ∀ t ∈ ν.support, PeakFitsOpSeq w base C.peakSpaceBound t.state ops)
     (hseed : ∀ s, (∀ t ∈ ν.support, t.state = s) →
-      ∀ θ, (ν.map CoupledRState.seed) θ ≤ C.seedSlack * C.seedLaw s θ)
+      ∀ θ, (ν.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw s θ)
     (hrep : ∀ t ∈ ν.support, C.rep t.seed t.state t.data)
     (hsingle : C.singleState → ∃ s, ∀ t ∈ ν.support, t.state = s := by intro h; cases h) :
-    ∃ (ν_final : PMF (CoupledRState C.Seed D.State r_ds)) (T_ops C_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (CoupledState C.Seed D.State (RData r_ds))) (T_ops C_ops : ℝ≥0∞),
       C.ExecSteps ops ν ν_final T_ops C_ops ∧
       (∀ s_fin, (∀ q ∈ ν_final.support, q.state = s_fin) →
-        ∀ θ, (ν_final.map CoupledRState.seed) θ ≤ C.seedSlack * C.seedLaw s_fin θ) ∧
+        ∀ θ, (ν_final.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw s_fin θ) ∧
       (∀ q ∈ ν_final.support, C.rep q.seed q.state q.data) ∧
       T_ops + (∑' q, ν_final q * (C.potential q.seed q.data : ℝ≥0∞)) ≤
-        C_ops + ∑' t, ν t * (C.potential t.seed t.data : ℝ≥0∞) := by
-  let inv := fun (remaining : List D.Op) (μ : PMF (CoupledRState C.Seed D.State r_ds)) =>
-    (∀ t ∈ μ.support, D.ValidOpSeq t.state remaining) ∧
-    (∀ t ∈ μ.support, PeakFitsOpSeq w base C.peakSpaceBound t.state remaining) ∧
-    (∀ s, (∀ t ∈ μ.support, t.state = s) →
-        ∀ θ, (μ.map CoupledRState.seed) θ ≤ C.seedSlack * C.seedLaw s θ) ∧
-    (∀ t ∈ μ.support, C.rep t.seed t.state t.data) ∧
-    (C.singleState → ∃ s, ∀ t ∈ μ.support, t.state = s)
-  have advance : ∀ o os ν, inv (o :: os) ν →
-      ∃ ν₁ T₁ C₁, inv os ν₁ ∧
-        T₁ + (∑' q, ν₁ q * (C.potential q.seed q.data : ℝ≥0∞)) ≤
-          C₁ + ∑' t, ν t * (C.potential t.seed t.data : ℝ≥0∞) ∧
-        ∀ ν_final T_rest C_rest, C.ExecSteps os ν₁ ν_final T_rest C_rest →
-          C.ExecSteps (o :: os) ν ν_final (T₁ + T_rest) (C₁ + C_rest) := by
-    rintro o os ν ⟨hv, hfit, hseed, hrep, hsingle⟩
-    let prepMap : CoupledRState C.Seed D.State r_ds → CoupledRState C.Seed D.State r_ds :=
-      fun t => ⟨t.seed, t.state, C.prepare o t.data⟩
-    let ν_prep := ν.map prepMap
-    have hsingle_prep : C.singleState → ∃ s, ∀ t' ∈ ν_prep.support, t'.state = s := fun hd =>
-      let ⟨s, hs⟩ := hsingle hd
-      ⟨s, fun _ ht' =>
-        ((PMF.mem_support_map_iff ..).mp ht').elim fun t ⟨ht, heq⟩ => heq ▸ hs t ht⟩
-    have hseed_prep : ∀ s, (∀ t' ∈ ν_prep.support, t'.state = s) →
-        ∀ θ, (ν_prep.map CoupledRState.seed) θ ≤ C.seedSlack * C.seedLaw s θ := fun s hs θ => by
-      rw [PMF.map_comp]
-      exact hseed s (fun t ht => hs (prepMap t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩))
-        θ
-    have hsupp_prep : ∀ t' ∈ ν_prep.support,
-        D.valid t'.state o ∧ C.rep t'.seed t'.state t'.data ∧ C.argMatch o t'.data.regs ∧
-        Fits w (base + C.peakSpaceBound t'.state o) := by
-      intro t' ht'; rw [PMF.mem_support_map_iff] at ht'; obtain ⟨t, ht, rfl⟩ := ht'
-      exact ⟨(hv t ht).1, C.prepare_rep (hrep t ht) (hv t ht).1, C.prepare_argMatch o t.data,
-        (hfit t ht).1⟩
-    obtain ⟨μ_step, T_step, hstep, hseed₁, hsingle₁, hamort₁⟩ :=
-      C.step_exec o ν_prep hsingle_prep hseed_prep hsupp_prep
-    let μ_op (t : CoupledRState C.Seed D.State r_ds) := μ_step (prepMap t)
-    let T_op (t : CoupledRState C.Seed D.State r_ds) := T_step (prepMap t)
-    let ν₁ := ν.bind μ_op
-    have hν₁_eq : ν₁ = ν_prep.bind μ_step := by simp [ν₁, ν_prep, μ_op, PMF.bind_map]; rfl
-    have hnext₁ : ∀ q ∈ ν₁.support, D.ValidOpSeq q.state os ∧
-        PeakFitsOpSeq w base C.peakSpaceBound q.state os ∧ C.rep q.seed q.state q.data := by
-      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_op => ?_
-      obtain ⟨a, hstep_a, _, hr_q, _⟩ :=
-        (hstep (prepMap t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)).2 q hq_op
-      exact ⟨(hv t ht).2 q.state a hstep_a, (hfit t ht).2 q.state a hstep_a, hr_q⟩
-    let T₁ : ℝ≥0∞ := ∑' t, ν t * T_op t
-    let C₁ : ℝ≥0∞ := ∑' t, ν t * (C.charge t.state o : ℝ≥0∞)
-    refine ⟨ν₁, T₁, C₁, ⟨fun q hq => (hnext₁ q hq).1, fun q hq => (hnext₁ q hq).2.1,
-      hν₁_eq ▸ hseed₁, fun q hq => (hnext₁ q hq).2.2, hν₁_eq ▸ hsingle₁⟩, ?_,
-      fun _ _ _ hex_rest => .cons (μ_step := μ_op) (T_step := T_op)
-        (fun t ht => hstep (prepMap t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩))
-        hex_rest⟩
-    exact Cslib.DataStructure.expectedAmortizedStep_precompose ν prepMap μ_step T_step _ _
-      (fun t ht => by dsimp only [prepMap]; rw [C.prepare_potential (hrep t ht)]) hamort₁
-  obtain ⟨ν_final, T_ops, C_ops, hex, ⟨_, _, hseed_final, hrep_final, _⟩, hamort⟩ :=
-    Cslib.DataStructure.expectedAmortizedSequence
-      (fun μ => ∑' q, μ q * (C.potential q.seed q.data : ℝ≥0∞)) inv C.ExecSteps
-      (fun μ => .nil μ) advance ops ν ⟨hv, hfit, hseed, hrep, hsingle⟩
-  exact ⟨ν_final, T_ops, C_ops, hex, hseed_final, hrep_final, hamort⟩
-
-private theorem steps_expected_amortized_map_state
-    (C : StateTransitionImpl P D w base params s₀) {s : D.State} (ops : List D.Op)
-    (ν : PMF (C.Seed × RData r_ds)) (hv : D.ValidOpSeq s ops)
-    (hfit : PeakFitsOpSeq w base C.peakSpaceBound s ops)
-    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ C.seedSlack * C.seedLaw s θ)
-    (hrep : ∀ p ∈ ν.support, C.rep p.1 s p.2) :
-    let ν_rel : PMF (CoupledRState C.Seed D.State r_ds) := ν.map fun p => ⟨p.1, s, p.2⟩
-    (∀ t ∈ ν_rel.support, t.state = s) ∧
-    ∃ ν_final T_ops C_ops, C.ExecSteps ops ν_rel ν_final T_ops C_ops ∧
-      (∀ s_fin, (∀ q ∈ ν_final.support, q.state = s_fin) →
-        ∀ θ, (ν_final.map CoupledRState.seed) θ ≤ C.seedSlack * C.seedLaw s_fin θ) ∧
-      (∀ q ∈ ν_final.support, C.rep q.seed q.state q.data) ∧
-      T_ops + (∑' q, ν_final q * (C.potential q.seed q.data : ℝ≥0∞)) ≤
-        C_ops + ∑' p, ν p * (C.potential p.1 p.2 : ℝ≥0∞) := by
-  let ν_rel : PMF (CoupledRState C.Seed D.State r_ds) := ν.map fun p => ⟨p.1, s, p.2⟩
-  have hs₀ : ∀ t ∈ ν_rel.support, t.state = s := fun _ ht =>
-    let ⟨_, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
-    heq ▸ rfl
-  have hseed_rel : ∀ s', (∀ t ∈ ν_rel.support, t.state = s') →
-      ∀ θ, (ν_rel.map CoupledRState.seed) θ ≤ C.seedSlack * C.seedLaw s' θ := fun s' hs' θ => by
-    obtain ⟨t₀, ht₀⟩ := ν_rel.support_nonempty
-    obtain rfl : s' = s := (hs' t₀ ht₀).symm.trans (hs₀ t₀ ht₀)
-    simpa only [ν_rel, PMF.map_comp, Function.comp_def] using hseed θ
-  have hrep_rel : ∀ t ∈ ν_rel.support, C.rep t.seed t.state t.data := fun _ ht =>
-    let ⟨p, hp, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
-    heq ▸ hrep p hp
-  obtain ⟨ν_final, T_ops, C_ops, hex, hseed_f, hrep_f, hamort⟩ :=
-    C.steps_expected_amortized ops ν_rel (fun t ht => hs₀ t ht ▸ hv)
-      (fun t ht => hs₀ t ht ▸ hfit) hseed_rel hrep_rel (fun _ => ⟨s, hs₀⟩)
-  rw [Cslib.Probability.PMF.tsum_map_mul] at hamort
-  exact ⟨hs₀, ν_final, T_ops, C_ops, hex, hseed_f, hrep_f, hamort⟩
+        C_ops + ∑' t, ν t * (C.potential t.seed t.data : ℝ≥0∞) :=
+  SeedCoupled.steps_expected_amortized
+    (.stateConditional C.seedLaw C.seedSlack) C.rep C.potential C.ExecSteps C.singleState C.charge
+    C.prepare (fun s o => Fits w (base + C.peakSpaceBound s o)) (fun o x => C.argMatch o x.regs)
+    (fun o t μ_t T_t =>
+      ExecRCodeDist w P.code t.data (μ_t.map CoupledState.data) T_t
+        (base + C.peakSpaceBound t.state o) ∧
+      ∀ q ∈ μ_t.support, ∃ a : D.Result o,
+        D.step t.state o q.state a ∧ C.decode o q.data.regs = some a ∧
+        C.rep q.seed q.state q.data ∧ ∀ addr < base, q.data.mem addr = t.data.mem addr)
+    (fun h q hq => let ⟨a, hst, _, hrep', _⟩ := h.2 q hq; ⟨a, hst, hrep'⟩)
+    C.prepare_rep C.prepare_potential C.prepare_argMatch C.step_exec
+    .nil (fun hs hr => .cons hs hr) ops ν
+    (fun t ht => (C.validStepSeq_iff t.state ops).mpr ⟨hv t ht, hfit t ht⟩)
+    hseed hrep hsingle
 
 /-- **End-to-end expected-amortized sequence theorem (`seq_expected_amortized`).** -/
 theorem seq_expected_amortized (C : StateTransitionImpl P D w base params s₀)
@@ -607,99 +482,48 @@ theorem seq_expected_amortized (C : StateTransitionImpl P D w base params s₀)
     (hpar : ∀ j, x₀.regs (P.initParams j) = params j) (hfit₀ : Fits w (base + C.spaceBound s₀))
     (hv : D.ValidOpSeq s₀ ops) (hfit_ops : PeakFitsOpSeq w base C.peakSpaceBound s₀ ops) :
     ∃ (ν₀ : PMF (C.Seed × RData r_ds))
-      (ν_final : PMF (CoupledRState C.Seed D.State r_ds)) (T_ops C_ops : ℝ≥0∞),
+      (ν_final : PMF (CoupledState C.Seed D.State (RData r_ds))) (T_ops C_ops : ℝ≥0∞),
       ExecRCodeDist w P.initCode x₀ (ν₀.map Prod.snd) C.initTime (base + C.spaceBound s₀) ∧
       (∀ p ∈ ν₀.support, C.rep p.1 s₀ p.2 ∧ ∀ addr < base, p.2.mem addr = x₀.mem addr) ∧
       C.ExecSteps ops (ν₀.map fun p => ⟨p.1, s₀, p.2⟩) ν_final T_ops C_ops ∧
       (∀ s_fin, (∀ q ∈ ν_final.support, q.state = s_fin) →
-        ∀ θ, (ν_final.map CoupledRState.seed) θ ≤ C.seedSlack * C.seedLaw s_fin θ) ∧
+        ∀ θ, (ν_final.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw s_fin θ) ∧
       (∀ q ∈ ν_final.support,
         C.rep q.seed q.state q.data ∧ ∀ addr < base, q.data.mem addr = x₀.mem addr) ∧
       C.initTime + T_ops + (∑' q, ν_final q * (C.potential q.seed q.data : ℝ≥0∞)) ≤
         C.initTime + (C.initPotential : ℝ≥0∞) + C_ops := by
   obtain ⟨ν₀, he_init, hseed₀, hsupp₀⟩ := C.init_exec hx₀ hfr₀ hpar hfit₀
-  obtain ⟨_, ν_final, T_ops, C_ops, hex_steps, hseed_final, hrep_final, hamort⟩ :=
-    C.steps_expected_amortized_map_state ops ν₀ hv hfit_ops hseed₀ fun p hp => (hsupp₀ p hp).1
+  obtain ⟨_, ν_final, T_ops, C_ops, hex_steps, hseed_f, hrep_f, hamort⟩ :=
+    SeedCoupled.steps_expected_amortized_of_single
+      (.stateConditional C.seedLaw C.seedSlack) C.rep C.potential C.ExecSteps C.singleState ops ν₀
+      hseed₀ (fun p hp => (hsupp₀ p hp).1)
+      (fun ν_rel hs₀ hseed_r hrep_r hsingle_r =>
+        C.steps_expected_amortized ops ν_rel
+          (fun t ht => Eq.mpr (congrArg (D.ValidOpSeq · ops) (hs₀ t ht)) hv)
+          (fun t ht => Eq.mpr (congrArg (PeakFitsOpSeq w base C.peakSpaceBound · ops) (hs₀ t ht))
+            hfit_ops)
+          hseed_r hrep_r hsingle_r)
   have hcaller_final := hex_steps.caller_mem (mem₀ := x₀.mem) fun t ht => by
-    rcases (PMF.mem_support_map_iff _ _ _).mp ht with ⟨p, hp, rfl⟩
-    exact (hsupp₀ p hp).2.2
-  refine ⟨ν₀, ν_final, T_ops, C_ops, he_init, fun p hp => ⟨(hsupp₀ p hp).1, (hsupp₀ p hp).2.2⟩,
-    hex_steps, hseed_final, fun q hq => ⟨hrep_final q hq, hcaller_final q hq⟩, ?_⟩
-  rw [add_assoc, add_assoc, add_comm (C.initPotential : ℝ≥0∞)]
-  exact add_le_add le_rfl (hamort.trans (add_le_add le_rfl
-    (Cslib.Probability.PMF.tsum_mul_le_of_support ν₀ fun p hp =>
-      Nat.cast_le.mpr (hsupp₀ p hp).2.1)))
+    obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+    obtain ⟨_, _, hcaller⟩ := hsupp₀ p hp
+    exact hcaller
+  refine ⟨ν₀, ν_final, T_ops, C_ops, he_init,
+    fun p hp => let ⟨hr, _, hc⟩ := hsupp₀ p hp; ⟨hr, hc⟩,
+    hex_steps, hseed_f, fun q hq => ⟨hrep_f q hq, hcaller_final q hq⟩,
+    SeedCoupled.init_amortized_le ν₀ (fun p => C.potential p.1 p.2)
+      (fun p hp => let ⟨_, hpot, _⟩ := hsupp₀ p hp; hpot) hamort⟩
 
 /-! ## Functional-specification sequence theorems (`ExecStepsOfFn`, `*_ofFn`) -/
 
 /-- Structured multi-operation distributional execution relation for functional specifications
-(`[D.HasStepFn stepFn]`). -/
-inductive ExecStepsOfFn (C : StateTransitionImpl P D w base params s₀)
+(`[D.HasStepFn stepFn]`), specializing `SeedCoupled.ExecStepsOfFn`. -/
+abbrev ExecStepsOfFn (C : StateTransitionImpl P D w base params s₀)
     {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn] :
-    D.State → List D.Op → PMF (C.Seed × RData r_ds) → PMF (C.Seed × RData r_ds) → ℝ≥0∞ → Prop where
-  | nil (s : D.State) (ν : PMF (C.Seed × RData r_ds)) :
-      C.ExecStepsOfFn s [] ν ν 0
-  | cons {s : D.State} {o : D.Op} {ops : List D.Op}
-      {ν ν_final : PMF (C.Seed × RData r_ds)}
-      {μ_step : C.Seed × RData r_ds → PMF (C.Seed × RData r_ds)}
-      {T_step : C.Seed × RData r_ds → ℝ≥0∞} {T_rest : ℝ≥0∞} :
-      (∀ p ∈ ν.support,
-        ExecRCodeDist w P.code (C.prepare o p.2)
-          ((μ_step p).map Prod.snd) (T_step p) (base + C.peakSpaceBound s o) ∧
-        ∀ q ∈ (μ_step p).support,
-          C.decode o q.2.regs = some (D.stepFn s o).2 ∧
-          C.rep q.1 (D.stepFn s o).1 q.2 ∧
-          (∀ addr < base, q.2.mem addr = p.2.mem addr)) →
-      C.ExecStepsOfFn (D.stepFn s o).1 ops (ν.bind μ_step) ν_final T_rest →
-      C.ExecStepsOfFn s (o :: ops) ν ν_final ((∑' p, ν p * T_step p) + T_rest)
-
-/-- Project a relational `ExecSteps` derivation onto `ExecStepsOfFn` when `ν_rel` is concentrated
-on a single abstract state `s` (`[D.HasStepFn stepFn]`). -/
-theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
-    {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn]
-    {s : D.State} {ops : List D.Op}
-    {ν_rel ν_final : PMF (CoupledRState C.Seed D.State r_ds)} {T_ops C_ops : ℝ≥0∞}
-    (hex : C.ExecSteps ops ν_rel ν_final T_ops C_ops) (hs : ∀ t ∈ ν_rel.support, t.state = s) :
-    C.ExecStepsOfFn s ops (ν_rel.map fun t => (t.seed, t.data))
-      (ν_final.map fun t => (t.seed, t.data)) T_ops ∧
-    C_ops = (D.totalCost C.charge s ops : ℝ≥0∞) ∧
-    (∀ q ∈ ν_final.support, q.state = (D.run s ops).1) := by
-  induction hex generalizing s with
-  | nil ν_rel => exact ⟨.nil s _, by simp, hs⟩
-  | @cons o ops ν_rel ν_final μ_step T_step T_rest C_rest hstep _ ih =>
-    let proj : CoupledRState C.Seed D.State r_ds → C.Seed × RData r_ds := fun t => (t.seed, t.data)
-    let lift : C.Seed × RData r_ds → CoupledRState C.Seed D.State r_ds := fun p => ⟨p.1, s, p.2⟩
-    have hlift_proj : ∀ t ∈ ν_rel.support, lift (proj t) = t :=
-      fun ⟨θ, _, x⟩ ht => congrArg (CoupledRState.mk θ · x) (hs _ ht).symm
-    have hs₁ : ∀ q ∈ (ν_rel.bind μ_step).support, q.state = (D.stepFn s o).1 := by
-      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_s => ?_
-      obtain ⟨a, hstep_a, _, _, _⟩ := (hstep t ht).2 q hq_s; rw [hs t ht] at hstep_a
-      exact congrArg Prod.fst ((D.step_iff_stepFn s o q.state a).mp hstep_a)
-    obtain ⟨hex_rest_det, hC_rest, hs_final⟩ := ih hs₁
-    let μ_det : C.Seed × RData r_ds → PMF (C.Seed × RData r_ds) :=
-      fun p => (μ_step (lift p)).map proj
-    let T_det : C.Seed × RData r_ds → ℝ≥0∞ := fun p => T_step (lift p)
-    have hbind_eq : (ν_rel.map proj).bind μ_det = (ν_rel.bind μ_step).map proj := by
-      rw [PMF.bind_map, PMF.map_bind]
-      exact Cslib.Probability.PMF.bind_congr_on_support ν_rel _ _
-        fun t ht => congrArg (fun q => (μ_step q).map proj) (hlift_proj t ht)
-    have hT_eq : (∑' p, (ν_rel.map proj) p * T_det p) = ∑' t, ν_rel t * T_step t :=
-      (Cslib.Probability.PMF.tsum_map_mul ..).trans
-        (Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht =>
-          congrArg T_step (hlift_proj t ht))
-    have hC_eq : (∑' t, ν_rel t * (C.charge t.state o : ℝ≥0∞)) = (C.charge s o : ℝ≥0∞) :=
-      Cslib.Probability.PMF.tsum_mul_eq_const_of_support ν_rel fun t ht => by rw [hs t ht]
-    refine ⟨?_, ?_, fun q hq => by simpa only [StateTransitionSpec.run_cons] using hs_final q hq⟩
-    · refine hT_eq ▸ .cons (μ_step := μ_det) (T_step := T_det) ?_ (hbind_eq ▸ hex_rest_det)
-      intro p hp
-      obtain ⟨t, ht, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp
-      obtain ⟨he_rel, hq_rel⟩ := hstep (lift (proj t)) ((hlift_proj t ht).symm ▸ ht)
-      refine ⟨he_rel.congr_dist (by simp only [μ_det, PMF.map_comp]; rfl) le_rfl, fun _ hq => ?_⟩
-      obtain ⟨q_rel, hq_mem, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
-      obtain ⟨a, hstep_a, hdec, hrep', hcaller⟩ := hq_rel q_rel hq_mem
-      have hpair := (D.step_iff_stepFn s o q_rel.state a).mp hstep_a
-      exact ⟨congrArg Prod.snd hpair ▸ hdec, congrArg Prod.fst hpair ▸ hrep', hcaller⟩
-    · simp only [hC_eq, hC_rest, StateTransitionSpec.totalCost_cons, Nat.cast_add]
+    D.State → List D.Op → PMF (C.Seed × RData r_ds) → PMF (C.Seed × RData r_ds) → ℝ≥0∞ → Prop :=
+  SeedCoupled.ExecStepsOfFn
+    (fun s o x μ T => ExecRCodeDist w P.code (C.prepare o x) μ T (base + C.peakSpaceBound s o))
+    (fun o x θ' s' y a =>
+      C.decode o y.regs = some a ∧ C.rep θ' s' y ∧ (∀ addr < base, y.mem addr = x.mem addr))
 
 /-- **Trajectory-relative expected-amortized telescope for functional specifications
 (`steps_expected_amortized_ofFn`).** -/
@@ -714,20 +538,16 @@ theorem steps_expected_amortized_ofFn (C : StateTransitionImpl P D w base params
       (∀ θ, (ν_final.map Prod.fst) θ ≤ C.seedSlack * C.seedLaw (D.run s ops).1 θ) ∧
       (∀ p ∈ ν_final.support, C.rep p.1 (D.run s ops).1 p.2) ∧
       T_ops + (∑' q, ν_final q * (C.potential q.1 q.2 : ℝ≥0∞)) ≤
-        (D.totalCost C.charge s ops : ℝ≥0∞) + ∑' p, ν p * (C.potential p.1 p.2 : ℝ≥0∞) := by
-  let proj : CoupledRState C.Seed D.State r_ds → C.Seed × RData r_ds := fun t => (t.seed, t.data)
-  obtain ⟨hs₀, ν_final_rel, T_ops, _, hex_rel, hseed_final, hrep_final, hamort⟩ :=
-    C.steps_expected_amortized_map_state ops ν
-      ((D.validOpSeq_iff_validHistory s ops).mpr hv)
-      ((peakFitsOpSeq_iff_peakFitsHistory w base C.peakSpaceBound s ops).mpr hfit) hseed hrep
-  obtain ⟨hex_det, rfl, hs_final⟩ := hex_rel.toOfFn hs₀
-  have hproj_lift :
-      (ν.map fun p => (⟨p.1, s, p.2⟩ : CoupledRState C.Seed D.State r_ds)).map proj = ν :=
-    (PMF.map_comp ..).trans (PMF.map_id ν)
-  refine ⟨ν_final_rel.map proj, T_ops, hproj_lift ▸ hex_det,
-    fun θ => (PMF.map_comp ..).symm ▸ hseed_final (D.run s ops).1 hs_final θ,
-    fun _ hp => ((PMF.mem_support_map_iff ..).mp hp).elim fun q ⟨hq, heq⟩ =>
-      heq ▸ hs_final q hq ▸ hrep_final q hq, by rwa [Cslib.Probability.PMF.tsum_map_mul]⟩
+        (D.totalCost C.charge s ops : ℝ≥0∞) + ∑' p, ν p * (C.potential p.1 p.2 : ℝ≥0∞) :=
+  SeedCoupled.steps_expected_amortized_ofFn
+    (.stateConditional C.seedLaw C.seedSlack) C.rep C.potential C.singleState ops ν hseed hrep
+    fun ν_rel hs₀ hseed_r hrep_r hsingle_r =>
+      C.steps_expected_amortized ops ν_rel
+        (fun t ht => Eq.mpr (congrArg (D.ValidOpSeq · ops) (hs₀ t ht))
+          ((D.validOpSeq_iff_validHistory s ops).mpr hv))
+        (fun t ht => Eq.mpr (congrArg (PeakFitsOpSeq w base C.peakSpaceBound · ops) (hs₀ t ht))
+          ((peakFitsOpSeq_iff_peakFitsHistory w base C.peakSpaceBound s ops).mpr hfit))
+        hseed_r hrep_r hsingle_r
 
 /-- `ExecStepsOfFn` preserves caller memory `[0, base)` across all support states. -/
 theorem ExecStepsOfFn.caller_mem {C : StateTransitionImpl P D w base params s₀}
@@ -763,61 +583,39 @@ theorem seq_expected_amortized_ofFn (C : StateTransitionImpl P D w base params s
   obtain ⟨ν₀, he_init, hseed₀, hsupp₀⟩ := C.init_exec hx₀ hfr₀ hpar hfit₀
   obtain ⟨ν_final, T_ops, hex, hseed_final, hrep_final, hamort⟩ :=
     C.steps_expected_amortized_ofFn ops ν₀ hv hfit_ops hseed₀ fun p hp => (hsupp₀ p hp).1
-  have hcaller_final := hex.caller_mem (mem₀ := x₀.mem) fun p hp => (hsupp₀ p hp).2.2
-  refine ⟨ν₀, ν_final, T_ops, he_init, fun p hp => ⟨(hsupp₀ p hp).1, (hsupp₀ p hp).2.2⟩,
-    hex, hseed_final, fun q hq => ⟨hrep_final q hq, hcaller_final q hq⟩, ?_⟩
-  rw [add_assoc, add_assoc, add_comm (C.initPotential : ℝ≥0∞)]
-  exact add_le_add le_rfl (hamort.trans (add_le_add le_rfl
-    (Cslib.Probability.PMF.tsum_mul_le_of_support ν₀ fun p hp =>
-      Nat.cast_le.mpr (hsupp₀ p hp).2.1)))
+  have hcaller_final := hex.caller_mem (mem₀ := x₀.mem) fun p hp =>
+    let ⟨_, _, hc⟩ := hsupp₀ p hp; hc
+  exact ⟨ν₀, ν_final, T_ops, he_init,
+    fun p hp => let ⟨hr, _, hc⟩ := hsupp₀ p hp; ⟨hr, hc⟩,
+    hex, hseed_final, fun q hq => ⟨hrep_final q hq, hcaller_final q hq⟩,
+    SeedCoupled.init_amortized_le ν₀ (fun p => C.potential p.1 p.2)
+      (fun p hp => let ⟨_, hpot, _⟩ := hsupp₀ p hp; hpot) hamort⟩
 
 /-! ## Compilation to flat `ExecRProgramDist` and `.halt` rejection -/
 
-/-- Relational multi-operation flat-`RProgram` execution relation over `ExecRProgramDist`. -/
-inductive ExecProgramSteps (C : StateTransitionImpl P D w base params s₀)
+/-- Relational multi-operation flat-`RProgram` execution relation over `ExecRProgramDist`,
+specializing `SeedCoupled.ExecSteps`. -/
+abbrev ExecProgramSteps (C : StateTransitionImpl P D w base params s₀)
     (p_op : RProgram B r_ds) (out : Fin r_ds) :
-    List D.Op → PMF (CoupledRState C.Seed D.State r_ds) →
-      PMF (CoupledRState C.Seed D.State r_ds) → ℝ≥0∞ → ℝ≥0∞ → Prop where
-  | nil (ν : PMF (CoupledRState C.Seed D.State r_ds)) :
-      C.ExecProgramSteps p_op out [] ν ν 0 0
-  | cons {o : D.Op} {ops : List D.Op}
-      {ν ν_final : PMF (CoupledRState C.Seed D.State r_ds)}
-      {μ_step : CoupledRState C.Seed D.State r_ds → PMF (CoupledRState C.Seed D.State r_ds)}
-      {T_step : CoupledRState C.Seed D.State r_ds → ℝ≥0∞} {T_rest C_rest : ℝ≥0∞} :
-      (∀ t ∈ ν.support,
-        ExecRProgramDist w p_op out (C.prepare o t.data)
-          ((μ_step t).map CoupledRState.data) (T_step t) (base + C.peakSpaceBound t.state o) ∧
-        ∀ q ∈ (μ_step t).support,
-          ∃ a : D.Result o,
-            D.step t.state o q.state a ∧
-            C.decode o q.data.regs = some a ∧
-            C.rep q.seed q.state q.data ∧
-            (∀ addr < base, q.data.mem addr = t.data.mem addr)) →
-      C.ExecProgramSteps p_op out ops (ν.bind μ_step) ν_final T_rest C_rest →
-      C.ExecProgramSteps p_op out (o :: ops) ν ν_final
-        ((∑' t, ν t * T_step t) + T_rest)
-        ((∑' t, ν t * (C.charge t.state o : ℝ≥0∞)) + C_rest)
+    List D.Op → PMF (CoupledState C.Seed D.State (RData r_ds)) →
+      PMF (CoupledState C.Seed D.State (RData r_ds)) → ℝ≥0∞ → ℝ≥0∞ → Prop :=
+  SeedCoupled.ExecSteps C.charge
+    (fun s o x μ T =>
+      ExecRProgramDist w p_op out (C.prepare o x) μ T (base + C.peakSpaceBound s o))
+    (fun o x θ' s' y a =>
+      C.decode o y.regs = some a ∧ C.rep θ' s' y ∧ (∀ addr < base, y.mem addr = x.mem addr))
 
-/-- Functional multi-operation flat-`RProgram` execution relation over `ExecRProgramDist`. -/
-inductive ExecProgramStepsOfFn (C : StateTransitionImpl P D w base params s₀)
+/-- Functional multi-operation flat-`RProgram` execution relation over `ExecRProgramDist`,
+specializing `SeedCoupled.ExecStepsOfFn`. -/
+abbrev ExecProgramStepsOfFn (C : StateTransitionImpl P D w base params s₀)
     {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn]
     (p_op : RProgram B r_ds) (out : Fin r_ds) :
-    D.State → List D.Op → PMF (C.Seed × RData r_ds) → PMF (C.Seed × RData r_ds) → ℝ≥0∞ → Prop where
-  | nil (s : D.State) (ν : PMF (C.Seed × RData r_ds)) :
-      C.ExecProgramStepsOfFn p_op out s [] ν ν 0
-  | cons {s : D.State} {o : D.Op} {ops : List D.Op}
-      {ν ν_final : PMF (C.Seed × RData r_ds)}
-      {μ_step : C.Seed × RData r_ds → PMF (C.Seed × RData r_ds)}
-      {T_step : C.Seed × RData r_ds → ℝ≥0∞} {T_rest : ℝ≥0∞} :
-      (∀ p ∈ ν.support,
-        ExecRProgramDist w p_op out (C.prepare o p.2)
-          ((μ_step p).map Prod.snd) (T_step p) (base + C.peakSpaceBound s o) ∧
-        ∀ q ∈ (μ_step p).support,
-          C.decode o q.2.regs = some (D.stepFn s o).2 ∧
-          C.rep q.1 (D.stepFn s o).1 q.2 ∧
-          (∀ addr < base, q.2.mem addr = p.2.mem addr)) →
-      C.ExecProgramStepsOfFn p_op out (D.stepFn s o).1 ops (ν.bind μ_step) ν_final T_rest →
-      C.ExecProgramStepsOfFn p_op out s (o :: ops) ν ν_final ((∑' p, ν p * T_step p) + T_rest)
+    D.State → List D.Op → PMF (C.Seed × RData r_ds) → PMF (C.Seed × RData r_ds) → ℝ≥0∞ → Prop :=
+  SeedCoupled.ExecStepsOfFn
+    (fun s o x μ T =>
+      ExecRProgramDist w p_op out (C.prepare o x) μ T (base + C.peakSpaceBound s o))
+    (fun o x θ' s' y a =>
+      C.decode o y.regs = some a ∧ C.rep θ' s' y ∧ (∀ addr < base, y.mem addr = x.mem addr))
 
 /-- Expected per-step `+ 1` `halt` charge accumulated over `o :: ops`. -/
 theorem tsum_add_one_add_length_cons {α : Type*} {β : Type*}
@@ -831,11 +629,11 @@ theorem tsum_add_one_add_length_cons {α : Type*} {β : Type*}
 charging `+ 1` instruction per operation for the trailing `halt out`. -/
 theorem ExecSteps.toExecRProgramDist {C : StateTransitionImpl P D w base params s₀}
     (out : Fin r_ds) {ops : List D.Op}
-    {ν ν_final : PMF (CoupledRState C.Seed D.State r_ds)} {T_ops C_ops : ℝ≥0∞}
+    {ν ν_final : PMF (CoupledState C.Seed D.State (RData r_ds))} {T_ops C_ops : ℝ≥0∞}
     (h : C.ExecSteps ops ν ν_final T_ops C_ops) :
     C.ExecProgramSteps (P.opProg out) out ops ν ν_final (T_ops + (ops.length : ℝ≥0∞)) C_ops := by
   induction h with
-  | nil ν => simpa using ExecProgramSteps.nil ν
+  | nil ν => simpa using SeedCoupled.ExecSteps.nil ν
   | @cons o ops ν ν_final μ_step T_step T_rest C_rest hstep _ ih =>
     rw [← tsum_add_one_add_length_cons ν T_step T_rest o ops]
     exact .cons (μ_step := μ_step) (T_step := fun t => T_step t + 1)
@@ -850,7 +648,7 @@ theorem ExecStepsOfFn.toExecRProgramDist {C : StateTransitionImpl P D w base par
     (h : C.ExecStepsOfFn s ops ν ν_final T_ops) :
     C.ExecProgramStepsOfFn (P.opProg out) out s ops ν ν_final (T_ops + (ops.length : ℝ≥0∞)) := by
   induction h with
-  | nil s ν => simpa using ExecProgramStepsOfFn.nil s ν
+  | nil s ν => simpa using SeedCoupled.ExecStepsOfFn.nil s ν
   | @cons s o ops ν ν_final μ_step T_step T_rest hstep _ ih =>
     rw [← tsum_add_one_add_length_cons ν T_step T_rest o ops]
     exact .cons (μ_step := μ_step) (T_step := fun p => T_step p + 1)
@@ -869,7 +667,7 @@ theorem seq_toExecRProgramDist (C : StateTransitionImpl P D w base params s₀)
     (hpar : ∀ j, x₀.regs (P.initParams j) = params j) (hfit₀ : Fits w (base + C.spaceBound s₀))
     (hv : D.ValidOpSeq s₀ ops) (hfit_ops : PeakFitsOpSeq w base C.peakSpaceBound s₀ ops) :
     ∃ (ν₀ : PMF (C.Seed × RData r_ds))
-      (ν_final : PMF (CoupledRState C.Seed D.State r_ds)) (T_prog C_ops : ℝ≥0∞),
+      (ν_final : PMF (CoupledState C.Seed D.State (RData r_ds))) (T_prog C_ops : ℝ≥0∞),
       ExecRProgramDist w (P.initProg out) out x₀ (ν₀.map Prod.snd) (C.initTime + 1)
         (base + C.spaceBound s₀) ∧
       (∀ p ∈ ν₀.support, C.rep p.1 s₀ p.2 ∧ ∀ addr < base, p.2.mem addr = x₀.mem addr) ∧
@@ -912,8 +710,8 @@ satisfy `C.ExecProgramSteps [.halt out] out` on `(o :: ops)` whenever some `t �
 valid post-outcome `(θ', s', a)` represented by `C.prepare o t.data`. -/
 theorem not_execProgramSteps_halt (C : StateTransitionImpl P D w base params s₀)
     (out : Fin r_ds) {o : D.Op} {ops : List D.Op}
-    {ν ν_final : PMF (CoupledRState C.Seed D.State r_ds)} {T_prog C_ops : ℝ≥0∞}
-    {t : CoupledRState C.Seed D.State r_ds} (ht : t ∈ ν.support)
+    {ν ν_final : PMF (CoupledState C.Seed D.State (RData r_ds))} {T_prog C_ops : ℝ≥0∞}
+    {t : CoupledState C.Seed D.State (RData r_ds)} (ht : t ∈ ν.support)
     (hbad : ∀ θ' s' a, D.step t.state o s' a →
       ¬(C.decode o (C.prepare o t.data).regs = some a ∧ C.rep θ' s' (C.prepare o t.data))) :
     ¬C.ExecProgramSteps [.halt out] out (o :: ops) ν ν_final T_prog C_ops := by

@@ -174,7 +174,7 @@ variable {F : Type*} [Field F] (W : WeierstrassCurve F)
 
 /-- Over a field, an elliptic curve in `IsCharNeTwoNF` form (`a₁ = a₃ = 0`) exists only in
 characteristic different from two: in characteristic two its discriminant vanishes. This supplies
-the hypothesis `ringChar F ≠ 2` of `natCard_point_eq` and `hasse_bound` for such a curve. -/
+the hypothesis `ringChar F ≠ 2` of `natCard_point_eq` for such a curve. -/
 theorem ringChar_ne_two_of_isCharNeTwoNF [W.IsCharNeTwoNF] [W.IsElliptic] : ringChar F ≠ 2 := by
   intro h2
   have : CharP F 2 := h2 ▸ ringChar.charP F

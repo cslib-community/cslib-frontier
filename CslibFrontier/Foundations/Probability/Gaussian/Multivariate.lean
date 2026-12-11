@@ -53,8 +53,6 @@ a centered Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclide
   independent standard Gaussian coordinates.
 * `ProbabilityTheory.sqrt_dotProduct_self_eq_norm`, `ProbabilityTheory.sqrt_dotProduct_self_pos`:
   `√(a ⬝ᵥ a)` is the Euclidean norm of `a`, positive for `a ≠ 0`.
-* `ProbabilityTheory.memLp_dotProduct_pi_gaussianReal`,
-  `ProbabilityTheory.integrable_dotProduct_pi_gaussianReal`: its moments.
 * `ProbabilityTheory.measureReal_pi_gaussianReal_eq`: the product measure of standard Gaussians
   carries events to the standard Gaussian measure on `EuclideanSpace ℝ ι`.
 -/
@@ -62,7 +60,7 @@ a centered Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclide
 public section
 
 open MeasureTheory
-open scoped ENNReal NNReal RealInnerProductSpace
+open scoped NNReal RealInnerProductSpace
 
 namespace ProbabilityTheory
 
@@ -173,20 +171,6 @@ theorem pi_gaussianReal_map_dotProduct_eq_map_const_mul {ι : Type*} [Fintype ι
   rw [pi_gaussianReal_map_dotProduct, gaussianReal_map_const_mul, mul_zero, mul_one,
     sqrt_dotProduct_self_eq_norm]
   congr 1
-
-/-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` has finite moments
-of every finite order. -/
-theorem memLp_dotProduct_pi_gaussianReal {ι : Type*} [Fintype ι] (a : ι → ℝ) {p : ℝ≥0∞}
-    (hp : p ≠ ∞) :
-    MemLp (fun x => a ⬝ᵥ x) p (Measure.pi fun _ : ι => gaussianReal 0 1) := by
-  have hD : Measurable fun x : ι → ℝ => a ⬝ᵥ x := by fun_prop
-  exact (memLp_id_gaussianReal' p hp).comp_measurePreserving
-    ⟨hD, pi_gaussianReal_map_dotProduct a⟩
-
-/-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` is integrable. -/
-theorem integrable_dotProduct_pi_gaussianReal {ι : Type*} [Fintype ι] (a : ι → ℝ) :
-    Integrable (fun x => a ⬝ᵥ x) (Measure.pi fun _ : ι => gaussianReal 0 1) :=
-  memLp_one_iff_integrable.1 (memLp_dotProduct_pi_gaussianReal a ENNReal.one_ne_top)
 
 /-- The product of standard Gaussians on `ι → ℝ` carries an event to the same event under the
 standard Gaussian measure of `EuclideanSpace ℝ ι`. -/

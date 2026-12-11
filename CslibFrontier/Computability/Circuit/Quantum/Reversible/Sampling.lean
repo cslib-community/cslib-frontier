@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sigma
 
@@ -272,12 +273,9 @@ theorem samplerDist_eq_outputDist {n m : ℕ} (C : Circuits.Circuit signature n 
       Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, div_eq_mul_inv]
     ring_nf
   refine PMF.ext fun y => ?_
-  rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  change (measureOut (Circuit.run (Circuit.ofCodes W (samplerCodes n C.code)) X₀)
-      (Circuit.norm_run _ _) (samplerReadout C) y).toReal =
-    ((C.outputDist interpretation) y).toReal
-  rw [measureOut_eq_ofReal_measureProb, ENNReal.toReal_ofReal (measureProb_nonneg _ _), hprob,
-    Circuit.outputDist, Probability.PMF.toReal_uniformOfFintype_map_apply]
+  ennreal_to_real
+  rw [samplerDist, measureOut_eq_ofReal_measureProb, ENNReal.toReal_ofReal (measureProb_nonneg _ _),
+    hprob, Circuit.outputDist, Probability.PMF.toReal_uniformOfFintype_map_apply]
 
 variable {γ : Type} {enc : γ ↪ List Bool}
 

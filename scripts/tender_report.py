@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List open pull requests that are ready to move but not queued, for the tender.
+"""Find open pull requests that need review, queueing or other tender action.
 
 Usage: python3 scripts/tender_report.py [--pr N ...] [--json] [--jobs 4] [--repo OWNER/NAME]
        python3 scripts/tender_report.py --share [--days 7] [--ref origin/main] [--json]
@@ -16,6 +16,10 @@ Read-only: it never comments, queues, pushes or restacks. It reads each open non
 timeline (comments, submitted reviews, pushes, base changes and merge-queue events) through the
 REST API, and also checks open draft PRs for author-posted `RELEASED` lines, reporting:
 
+* **Needs review**: ready, unqueued PRs whose exact current head has neither a recorded verdict
+  nor a live review claim. Active holds, possible free-text holds from accounts with write access,
+  and heads above a blocked or unverified stack root appear under **Review deferred**. Recheck the
+  live head and thread before claiming.
 * **Ready to queue**: approved at the exact current head (a submitted approving review on that
   commit, or a verdict line `**APPROVE** at <sha>` naming it), with no request for changes after
   that approval; based on `main` and not retargeted since the approval; the required checks
@@ -28,13 +32,22 @@ REST API, and also checks open draft PRs for author-posted `RELEASED` lines, rep
   the approval, such as another coordinator's sequencing note), an expired unswept `HOLD` line, a
   `HOLD-RELEASED` line from someone other than a hold's owner, a review `CLAIM` still in its lease,
   an unanswered `REQUEST_CHANGES` at the head from another reviewer, or an approval of the head
-  that is not a verdict line naming a non-author reviewer.
+  that is not a verdict line naming a non-author reviewer. This section also flags a passing
+  `lean-checks` attempt that started before the latest pin change on the live `main` branch.
+  Fetch `main` in a full checkout to enable that advisory. A later start date alone cannot
+  establish which pins were tested.
 * **Approved at the head, not ready**: an active `HOLD`, required checks pending or failed,
   a conflict, mergeability not yet computed, or a base other than `main`.
 * **Restack candidates**: approved PRs whose lower PR has landed (the base branch's PR merged, or
   the PR was retargeted after its approval) and whose head is unchanged (restack it, then run
   `scripts/check_restack.py`), and approved PRs whose head moved after the approval (run
   `scripts/check_restack.py <approved> <current>` before anyone queues the new head).
+* **Declared dependencies**: open PRs (draft or ready) whose description has `Depends-on: #N`
+  lines (`scripts/queue_depends.py`; policy/review.md, "Declared dependencies"), split into those
+  whose named PRs have all merged into the same base, which a non-author may queue once the PR
+  is approved at its head and appears under **Ready to queue**, and those still waiting, with the
+  reason for each. An approved PR that is still waiting is listed under **Approved at the head,
+  not ready**, since `queue_pr.py` would refuse it.
 * **Expired HOLD lines** that no release line answered, for a coordinator to sweep after
   checking that the condition no longer applies or that the owner was notified.
 * **Expired review CLAIMs with no verdict** after them.
@@ -52,18 +65,20 @@ accounts. "Approved" means agent or human review recorded in the PR; the
 report does not judge whether the review was sufficient, and the queueing reviewer still rereads
 the discussion. Mergeability is GitHub's cached answer for the current base.
 
-Cost: about one REST call per open PR (two for long timelines), plus two per approved
-candidate and one per account that posted in the scanned PRs (GitHub answers that permission
-lookup only for a caller with write access). It refuses to start when the account has fewer than
-`--min-remaining` REST calls left.
+Cost: about one REST call per open PR (two for long timelines), two per approved candidate,
+and one lookup of live `main` plus one per otherwise ready candidate when that tip is available
+locally. Also one per closed PR that a `Depends-on:` line names and one per posting account
+(GitHub answers that permission lookup only for a caller with write access). It refuses to start
+with fewer than `--min-remaining` REST calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
@@ -74,11 +89,14 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gh_records as gr  # noqa: E402
-from queue_pr import REQUIRED_CHECKS  # noqa: E402
+import queue_depends  # noqa: E402
+from queue_pr import REQUIRED_CHECKS, supersedes  # noqa: E402
+from stale_notices import request_unanswered  # noqa: E402
 
 APPROVED_WORD = re.compile(r"\bAPPROVED?\b")
 AUTHOR_ID = re.compile(r"^[ \t]*`([A-Za-z0-9][\w.\-/@]*)`")
 TRUSTED = "/path/to/trusted-main"
+ROOT = Path(__file__).resolve().parents[1]
 # The improvement share of policy/workflow.md#improvement-share.
 IMPROVEMENT_TYPES = frozenset({"refactor", "perf", "style"})
 SHARE_FLOOR = 5  # at least one improvement in every SHARE_FLOOR merges
@@ -128,6 +146,7 @@ class Analysis:
 
     pr: dict
     posts: list[gr.Post]
+    current_verdicts: list[gr.Verdict]
     approval: gr.Verdict | None
     at_head: bool
     holds: list[gr.Hold]
@@ -146,17 +165,51 @@ class Analysis:
     def head(self) -> str:
         return self.pr["head"]["sha"]
 
+    def active_claims(self, now: datetime) -> list[gr.Claim]:
+        return [c for c in self.claims
+                if c.head == self.head and c.ended_by is None and c.expires > now]
+
 
 def other_approval(items: list[gr.Post], head: str) -> gr.Post | None:
-    """A later post approving `head` in words other than a verdict line."""
+    """A later post approving `head` in words other than a verdict line (outside fenced blocks)."""
+    if not head:
+        return None
     last_verdict = max((v.post.seq for v in gr.verdicts(items)), default=-1)
     for post in reversed(items):
         if post.seq <= last_verdict or post.kind == "body":
             break
-        if (post.writer and APPROVED_WORD.search(post.body)
-                and (head in post.body or head[:12] in post.body)):
+        if not post.writer:
+            continue
+        unfenced = "\n".join(line for _, line in post.unfenced_lines())
+        if APPROVED_WORD.search(unfenced) and (head in unfenced or head[:12] in unfenced):
             return post
     return None
+
+
+def _request_cleared(pr: dict, request: gr.Verdict, later_verdicts: Iterable[gr.Verdict]) -> bool:
+    """Whether a later non-author approval clears `request` (same reviewer or `Supersedes:`)."""
+    return any(
+        later.decision == "APPROVE"
+        and later.post.when > request.post.when
+        and not author_approval_reason(pr, later)
+        and ((bool(request.reviewer) and later.reviewer == request.reviewer)
+             or supersedes(later.post.body, request.reviewer or None))
+        for later in later_verdicts
+    )
+
+
+def author_approval_reason(pr: dict, approval: gr.Verdict) -> str:
+    """Explain a known self-approval, including identity on a shared account."""
+    pr_author = ((pr.get("user") or {}).get("login") or "").strip().lower()
+    if approval.formal:
+        if pr_author and approval.post.author.lower() == pr_author:
+            return f"is by the PR author (`{approval.post.author}`)"
+        return ""
+    first_body = next((line for line in (pr.get("body") or "").splitlines() if line.strip()), "")
+    body_agent = match.group(1).lower() if (match := AUTHOR_ID.match(first_body)) else ""
+    if approval.reviewer and approval.reviewer.lower() in (pr_author, body_agent):
+        return f"names the PR author (`{approval.reviewer}`)"
+    return ""
 
 
 def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTAINER) -> Analysis:
@@ -167,8 +220,9 @@ def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTA
     at_head = bool(approval and gr.sha_matches(approval.sha, head))
     changes = [t for t in gr.base_changes(events) if approval and t > approval.post.when]
     found = gr.holds(items, maintainer)
+    current_verdicts = [v for v in gr.verdicts(items) if gr.sha_matches(v.sha, head)]
     analysis = Analysis(
-        pr, items, approval, at_head, found, gr.claims(items),
+        pr, items, current_verdicts, approval, at_head, found, gr.claims(items),
         gr.free_text_holds(items, approval.post if at_head else None, maintainer),
         None if at_head else other_approval(items, head), gr.queued(events),
         changes[-1] if changes else None)
@@ -184,41 +238,37 @@ def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTA
             f"{', '.join(f'`{account}`' for account in accounts)}, without write access, do not "
             f"count: {ignored[-1][1]}")
     if at_head and approval is not None:
-        pr_author = ((pr.get("user") or {}).get("login") or "").strip()
-        first_body = next((line for line in (pr.get("body") or "").splitlines() if line.strip()),
-                          "")
-        body_agent = match.group(1) if (match := AUTHOR_ID.match(first_body)) else ""
-        author_ids = {who.lower() for who in (pr_author, body_agent) if who}
         if not approval.formal and not approval.reviewer:
             analysis.notes.append(
                 f"{link(approval.post, 'approval')} does not name a reviewer (`by <id>`)")
-        elif approval.formal and pr_author and approval.post.author.lower() == pr_author.lower():
-            analysis.notes.append(
-                f"{link(approval.post, 'approval')} is by the PR author (`{approval.post.author}`)")
-        elif not approval.formal and approval.reviewer.lower() in author_ids:
-            analysis.notes.append(
-                f"{link(approval.post, 'approval')} names the PR author (`{approval.reviewer}`)")
-        at_current = [v for v in gr.verdicts(items) if gr.sha_matches(v.sha, head)]
-        for index, verdict in enumerate(at_current):
-            if verdict.decision == "REQUEST_CHANGES" and verdict.reviewer:
-                if not any(later.decision == "APPROVE" and later.reviewer == verdict.reviewer
-                           for later in at_current[index + 1:]):
-                    analysis.notes.append(
-                        f"{link(verdict.post, 'REQUEST_CHANGES')} by `{verdict.reviewer}` at "
-                        f"this head has no later approval from `{verdict.reviewer}`")
+        elif reason := author_approval_reason(pr, approval):
+            analysis.notes.append(f"{link(approval.post, 'approval')} {reason}")
+        for index, verdict in enumerate(current_verdicts):
+            if verdict.decision == "REQUEST_CHANGES":
+                if not _request_cleared(pr, verdict, current_verdicts[index + 1:]):
+                    if verdict.reviewer:
+                        analysis.notes.append(
+                            f"{link(verdict.post, 'REQUEST_CHANGES')} by `{verdict.reviewer}` at "
+                            f"this head has no later approval from `{verdict.reviewer}` or "
+                            "`Supersedes:`")
+                    else:
+                        analysis.notes.append(
+                            f"{link(verdict.post, 'REQUEST_CHANGES')} at this head has no later "
+                            "approval with `Supersedes:`")
     return analysis
+
+
+def latest_check(runs: list[dict], name: str, app: int) -> dict | None:
+    return max((r for r in runs if r.get("name") == name and (r.get("app") or {}).get("id") == app),
+               key=lambda r: r.get("started_at") or "~", default=None)
 
 
 def ci_state(runs: list[dict]) -> tuple[str, list[str]]:
     """`success`, `pending` or `failure` for the required checks, judged like `queue_pr.py`."""
     pending, failed = False, []
     for name, app in REQUIRED_CHECKS.items():
-        mine = [r for r in runs if r.get("name") == name and (r.get("app") or {}).get("id") == app]
-        if not mine:
-            pending = True
-            continue
-        latest = max(mine, key=lambda r: r.get("started_at") or "~")
-        if latest.get("status") != "completed":
+        latest = latest_check(runs, name, app)
+        if latest is None or latest.get("status") != "completed":
             pending = True
         elif latest.get("conclusion") != "success":
             failed.append(name)
@@ -227,12 +277,47 @@ def ci_state(runs: list[dict]) -> tuple[str, list[str]]:
     return ("pending" if pending else "success"), []
 
 
-def check_runs(gh: gr.GitHub, sha: str) -> list[dict]:
+def check_runs(gh: gr.GitHub, sha: str, names: Iterable[str] = REQUIRED_CHECKS) -> list[dict]:
     runs = []
-    for name in REQUIRED_CHECKS:
+    for name in names:
         runs += gh.get_all(f"repos/{gh.repo}/commits/{sha}/check-runs?check_name={quote(name)}"
                            "&filter=all&per_page=100", "check_runs")
     return runs
+
+
+def latest_pin_change(base: str) -> tuple[str, datetime] | None:
+    """Read the latest pin change on the given main revision's first-parent history."""
+    if not re.fullmatch(r"[0-9a-f]{40}", base):
+        return None
+    try:
+        shallow = subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"],
+                                          cwd=ROOT, text=True, stderr=subprocess.DEVNULL)
+        if shallow.strip() != "false":
+            return None
+        data = subprocess.check_output(
+            ["git", "log", "--first-parent", "-1", "--format=%H %cI", base, "--",
+             "lean-toolchain", "lake-manifest.json"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL)
+        commit, committed = data.split()
+        return commit, gr.parse_time(committed)
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return None
+
+
+def pre_pin_check(gh: gr.GitHub, head: str, pin: tuple[str, datetime]) -> str | None:
+    """Flag CI evidence that started before the pin change's commit timestamp."""
+    commit, committed = pin
+    runs = check_runs(gh, head, ("lean-checks",))
+    lean = latest_check(runs, "lean-checks", REQUIRED_CHECKS["ci-checks"])
+    if not lean or lean.get("status") != "completed" or lean.get("conclusion") != "success":
+        return None
+    try:
+        started = gr.parse_time(lean.get("started_at") or "")
+    except ValueError:
+        return None
+    if started.tzinfo is None or started >= committed:
+        return None
+    return (f"passing `lean-checks` started at {gr.fmt_time(started)}, before pin change "
+            f"`{gr.short(commit)}` ({gr.fmt_time(committed)}). Verify a build on the current pins.")
 
 
 def mergeable(gh: gr.GitHub, number: int, sleep=time.sleep) -> bool | None:
@@ -256,6 +341,60 @@ def lower_pr(gh: gr.GitHub, pr: dict, open_heads: dict[str, int]) -> tuple[str, 
         if lower.get("merged_at"):
             return "merged", lower["number"]
     return "unknown", None
+
+
+def stack_root(pr: dict, open_pulls: dict[int, dict], open_heads: dict[str, int]) -> dict | None:
+    """Follow known open lower PRs to the layer based on `main`."""
+    visited = {pr["number"]}
+    while (base := pr["base"]["ref"]) != "main":
+        lower = open_heads.get(base)
+        if lower is None or lower in visited:
+            return None
+        visited.add(lower)
+        pr = open_pulls[lower]
+    return pr
+
+
+def has_stalled_change_request(a: Analysis, events: list[dict], now: datetime) -> bool:
+    """Whether this stack root has an uncleared request unanswered for 48 hours."""
+    verdicts = a.current_verdicts
+    for i, request in enumerate(verdicts):
+        if request.decision != "REQUEST_CHANGES" or now - request.post.when < timedelta(hours=48):
+            continue
+        if (not _request_cleared(a.pr, request, verdicts[i + 1:])
+                and request_unanswered(a.pr, events, a.posts, request)):
+            return True
+    return False
+
+
+def dependency_states(gh: gr.GitHub, declared: dict[int, queue_depends.Declared],
+                      open_pulls: dict[int, dict], queued: set[int],
+                      jobs: int) -> dict[int, queue_depends.Dependency | None]:
+    """The state of every pull request that a `Depends-on:` line in `declared` names: open ones
+    from the listing already read, each other one from one REST call (`None` when the number is
+    not a pull request)."""
+    named = sorted({n for d in declared.values() for n in d.numbers})
+    states: dict[int, queue_depends.Dependency | None] = {
+        n: queue_depends.Dependency(n, "OPEN", open_pulls[n]["base"]["ref"], n in queued)
+        for n in named if n in open_pulls}
+
+    def closed(number: int) -> queue_depends.Dependency | None:
+        try:
+            found = gh.get(f"repos/{gh.repo}/pulls/{number}")
+        except gr.GitHubError as error:
+            if error.status == 404:  # an issue, or no such number
+                return None
+            raise
+        if not isinstance(found, dict):
+            raise gr.GitHubError(f"GitHub returned no pull request for #{number}")
+        # `open` here means reopened since the listing was read.
+        state = ("OPEN" if found.get("state") == "open"
+                 else "MERGED" if found.get("merged_at") else "CLOSED")
+        return queue_depends.Dependency(number, state, (found.get("base") or {}).get("ref", ""))
+
+    rest = [n for n in named if n not in states]
+    states.update(zip(rest, gr.parallel(closed, rest, jobs)))
+    return states
 
 
 def queue_command(number: int, sha: str, repo: str) -> str:
@@ -286,14 +425,30 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
     scan.sort(key=lambda p: p["number"])
     drafts.sort(key=lambda p: p["number"])
     timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan + drafts, jobs)
-    analyses = [analyze(p, events, gh.can_write, maintainer)
-                for p, events in zip(scan, timelines[:len(scan)])]
+    scan_events = {p["number"]: events for p, events in zip(scan, timelines)}
+    analyses = [analyze(p, scan_events[p["number"]], gh.can_write, maintainer) for p in scan]
     draft_items = [(p, gr.posts(p, events)) for p, events in zip(drafts, timelines[len(scan):])]
+    open_pulls = {p["number"]: p for p in pulls}
+    scanned = {a.number: a for a in analyses}
 
     report = {"repo": gh.repo, "generated_at": gr.fmt_time(now),
               "scanned": len(scan) + len(drafts), "drafts_scanned": len(drafts),
-              "ready": [], "needs_check": [], "blocked": [], "restack": [],
-              "expired_holds": [], "stale_claims": [], "released": []}
+              "needs_review": [], "review_deferred": [], "ready": [],
+              "needs_check": [], "blocked": [], "restack": [],
+              "expired_holds": [], "stale_claims": [], "released": [], "depends": []}
+    declared = {p["number"]: found for p in scan + drafts
+                if (found := queue_depends.parse(p.get("body"))).numbers or found.malformed}
+    states = dependency_states(gh, declared, open_pulls,
+                               {a.number for a in analyses if a.queued}, jobs)
+    waiting = {number: queue_depends.waiting(number, found, states,
+                                             open_pulls[number]["base"]["ref"])
+               for number, found in declared.items()}
+    for number in sorted(declared):
+        p = open_pulls[number]
+        report["depends"].append({
+            "number": number, "title": p.get("title", ""), "url": p.get("html_url", ""),
+            "head": p["head"]["sha"], "draft": bool(p.get("draft")),
+            "depends": list(declared[number].numbers), "waiting": waiting[number]})
 
     def row(a: Analysis, **extra) -> dict:
         approval = (a.other_approval if a.other_approval and not a.at_head
@@ -301,6 +456,32 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         return {"number": a.number, "title": a.pr.get("title", ""), "url": a.pr.get("html_url", ""),
                 "head": a.head, "approval_url": approval.url if approval else "",
                 "approval_age": gr.fmt_age(now, approval.when) if approval else "", **extra}
+
+    def review_intake(a: Analysis, active_holds: list[str]) -> None:
+        if a.pr.get("draft") or a.active_claims(now) or a.current_verdicts:
+            return
+        base = a.pr["base"]["ref"]
+        reasons = active_holds + [f"{link(post, 'possible free-text hold')}: {text}"
+                                  for post, text in a.free_text if post.writer]
+        if base != "main":
+            root = stack_root(a.pr, open_pulls, open_heads)
+            if root is None:
+                reasons.append("verify the lower PRs")
+            elif root.get("draft"):
+                reasons.append(f"stack root #{root['number']} is a draft")
+            elif (root_analysis := scanned.get(root["number"])) is None:
+                reasons.append(f"stack root #{root['number']} was outside this scan")
+            elif has_stalled_change_request(root_analysis, scan_events[root_analysis.number], now):
+                reasons.append(f"stack root #{root['number']} has an unanswered "
+                               "change request for at least 48 hours")
+        author = next(p for p in a.posts if p.kind == "body")
+        entry = {"number": a.number, "title": a.pr.get("title", ""),
+                 "url": a.pr.get("html_url", ""), "head": a.head,
+                 "author": author.author, "author_can_write": author.writer, "base": base}
+        if reasons:
+            report["review_deferred"].append({**entry, "reasons": reasons})
+        else:
+            report["needs_review"].append(entry)
 
     def release_row(pr_data: dict, release: gr.Release, analysis: Analysis | None = None) -> dict:
         extra = {
@@ -355,6 +536,9 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                     "until": gr.fmt_time(claim.expires), "url": claim.post.url, "notes": notes})
         if a.queued:
             continue
+        active_holds = [f"HOLD by `{h.owner}` until {gr.fmt_time(h.until)}: {h.reason}"
+                        for h in a.holds if h.state(now) == "active"]
+        review_intake(a, active_holds)
         if a.pr["base"]["ref"] != "main":
             if not a.approval:
                 continue
@@ -375,12 +559,17 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                     next=(f"scripts/check_restack.py {a.approval.sha} {a.head}; "
                           "review any differences")))
             continue
-        active = [h for h in a.holds if h.state(now) == "active"]
-        if active:
-            report["blocked"].append(row(a, reasons=[
-                f"HOLD by `{h.owner}` until {gr.fmt_time(h.until)}: {h.reason}" for h in active]))
+        if active_holds or waiting.get(a.number):
+            report["blocked"].append(row(a, reasons=active_holds + waiting.get(a.number, [])))
             continue
         candidates.append(a)
+
+    pin = None
+    if candidates:
+        # GitHub's PR record may retain the base SHA from an old check or merge. Every
+        # candidate here targets main, so check once against the actual branch tip instead.
+        main = gh.get(f"repos/{gh.repo}/git/ref/heads/main")["object"]["sha"]
+        pin = latest_pin_change(main)
 
     def probe(a: Analysis) -> tuple[str, list[str], bool | None]:
         state, failed = ci_state(check_runs(gh, a.head))
@@ -408,11 +597,12 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                    for h in a.holds if h.state(now) == "expired"]
         checks += a.notes
         checks += [f"{link(c.post, 'review CLAIM')} by `{c.by}` active until "
-                   f"{gr.fmt_time(c.expires)}" for c in a.claims
-                   if c.head == a.head and c.ended_by is None and c.expires > now]
+                   f"{gr.fmt_time(c.expires)}" for c in a.active_claims(now)]
         if not a.at_head:
             checks.append(f"{link(a.other_approval, 'approval of this head')} is not a verdict "
                           "line")
+        if pin is not None and (stale := pre_pin_check(gh, a.head, pin)):
+            checks.append(stale)
         entry = row(a, command=queue_command(a.number, a.head, gh.repo))
         if checks:
             report["needs_check"].append({**entry, "reasons": checks})
@@ -423,6 +613,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         if release := gr.open_release(items, author=pr_author):
             report["released"].append(release_row(pr_data, release))
     report["released"].sort(key=lambda e: e["number"])
+    report["needs_review"].sort(key=lambda e: (e["author_can_write"], e["number"]))
     return report
 
 
@@ -461,6 +652,21 @@ def render(report: dict) -> str:
            f"Scanned {report['scanned']} open PRs{drafts_note}"
            ". Read-only: nothing was queued or posted. Reread each PR before acting.", ""]
 
+    for key, title in (("needs_review", "Needs review"), ("review_deferred", "Review deferred")):
+        rows = report[key]
+        deferred = key == "review_deferred"
+        out += [f"## {title} ({len(rows)})", ""]
+        if rows:
+            out += ["| PR | Head | Author | Base |" + (" Why |" if deferred else ""),
+                    "|---|---|---|---|" + ("---|" if deferred else "")]
+            for e in rows:
+                row = (f"| {pr_cell(e)} | `{e['head']}` | `{e['author']}` | "
+                       f"`{gr.markdown_cell(e['base'])}` |")
+                if deferred:
+                    row += " " + gr.markdown_cell("; ".join(e["reasons"])) + " |"
+                out.append(row)
+            out.append("")
+
     out += [f"## Ready to queue ({len(report['ready'])})", ""]
     if report["ready"]:
         out += ["| PR | Head | Approval |", "|---|---|---|"]
@@ -497,6 +703,23 @@ def render(report: dict) -> str:
                 for e in report["restack"]]
         out.append("")
 
+    depends = report.get("depends", [])
+    out += [f"## Declared dependencies ({len(depends)})", ""]
+    for title, rows in (("Dependencies all merged", [e for e in depends if not e["waiting"]]),
+                        ("Waiting", [e for e in depends if e["waiting"]])):
+        if not rows:
+            continue
+        out += [f"### {title} ({len(rows)})", "",
+                "| PR | Depends on | " + ("Why |" if rows[0]["waiting"] else "Next step |"),
+                "|---|---|---|"]
+        for e in rows:
+            names = ", ".join(f"#{n}" for n in e["depends"])
+            last = ("; ".join(e["waiting"]) if e["waiting"] else
+                    "queue it once it is listed under Ready to queue")
+            out.append(f"| {pr_cell(e)}{' (draft)' if e.get('draft') else ''} | {names} | "
+                       f"{gr.markdown_cell(last)} |")
+        out.append("")
+
     out += [f"## Expired HOLD lines ({len(report['expired_holds'])})", ""]
     if report["expired_holds"]:
         out += ["| PR | Owner | Until | Reason |", "|---|---|---|---|"]
@@ -515,6 +738,12 @@ def render(report: dict) -> str:
     return "\n".join(out)
 
 
+def _validate_git_ref(ref: str) -> str:
+    if not ref or ref.startswith("-") or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in ref):
+        raise ValueError(f"invalid git ref `{ref}`")
+    return ref
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pr", type=int, action="append", help="only these PRs (repeatable)")
@@ -531,14 +760,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, default=7, help="window for --share (default 7)")
     parser.add_argument("--ref", default="origin/main", help="history for --share")
     args = parser.parse_args(argv)
+    if args.days < 0:
+        parser.error("--days must be non-negative")
     if args.share:
         try:
+            _validate_git_ref(args.ref)
             log = subprocess.run(
-                ["git", "log", args.ref, "--first-parent", f"--since={args.days} days ago",
-                 "--format=%an%x09%s"],
+                ["git", "log", "--first-parent", f"--since={args.days} days ago",
+                 "--format=%an%x09%s", "--end-of-options", args.ref, "--"],
                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
                 check=True).stdout
-        except (OSError, subprocess.CalledProcessError) as error:
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f"tender_report: cannot read `{args.ref}`: {error}", file=sys.stderr)
             return 2
         rows = improvement_share(log)

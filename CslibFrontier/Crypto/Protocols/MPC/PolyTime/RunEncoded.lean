@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction

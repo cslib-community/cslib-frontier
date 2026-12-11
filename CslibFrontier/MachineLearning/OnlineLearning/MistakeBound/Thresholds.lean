@@ -111,23 +111,21 @@ theorem hasMistakeTree_thresholdConcept_orderEmb (k : ℕ) (e : Fin (2 ^ k) ↪o
   | zero => exact ⟨_, _, ⟨⟨0, Nat.one_le_two_pow⟩, rfl⟩, rfl⟩
   | succ k ih =>
     have hk : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    refine hasMistakeTree_succ_bool.mpr ⟨e ⟨2 ^ k - 1, by rw [pow_succ]; omega⟩, fun y => ?_⟩
+    have hk2 : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by rw [pow_succ, mul_two]
+    refine hasMistakeTree_succ_bool.mpr ⟨e ⟨2 ^ k - 1, by omega⟩, fun y => ?_⟩
     cases y
     · refine (ih (OrderEmbedding.ofStrictMono
-        (fun i => e ⟨i.val, by rw [pow_succ]; omega⟩) fun _ _ h => e.strictMono h)).mono ?_
+        (fun i => e ⟨i.val, by omega⟩) fun _ _ h => e.strictMono h)).mono ?_
       rintro _ ⟨_, ⟨i, rfl⟩, rfl⟩
-      have hi : i.val < 2 ^ (k + 1) := by have := i.isLt; rw [pow_succ]; omega
-      refine mem_versionSpace_singleton.mpr ⟨⟨e ⟨i.val, hi⟩, ⟨⟨i.val, hi⟩, rfl⟩, rfl⟩, ?_⟩
+      refine mem_versionSpace_singleton.mpr ⟨⟨e ⟨i.val, by omega⟩, ⟨_, rfl⟩, rfl⟩, ?_⟩
       simp only [thresholdConcept_apply, decide_eq_false_iff_not, not_lt]
-      exact e.le_iff_le.mpr (Fin.mk_le_mk.mpr (by have := i.isLt; omega))
+      exact e.le_iff_le.mpr (Fin.mk_le_mk.mpr (by omega))
     · refine (ih (OrderEmbedding.ofStrictMono
-        (fun i => e ⟨2 ^ k + i.val, by rw [pow_succ]; omega⟩) fun _ _ h =>
+        (fun i => e ⟨2 ^ k + i.val, by omega⟩) fun _ _ h =>
           e.strictMono (Nat.add_lt_add_left h _))).mono ?_
       rintro _ ⟨_, ⟨i, rfl⟩, rfl⟩
-      have hi : 2 ^ k + i.val < 2 ^ (k + 1) := by have := i.isLt; rw [pow_succ]; omega
       refine mem_versionSpace_singleton.mpr
-        ⟨⟨e ⟨2 ^ k + i.val, hi⟩, ⟨⟨2 ^ k + i.val, hi⟩, rfl⟩, rfl⟩,
-        ?_⟩
+        ⟨⟨e ⟨2 ^ k + i.val, by omega⟩, ⟨_, rfl⟩, rfl⟩, ?_⟩
       simp only [thresholdConcept_apply, decide_eq_true_eq]
       exact e.lt_iff_lt.mpr (Fin.mk_lt_mk.mpr (by omega))
 
@@ -190,8 +188,8 @@ theorem vcDim_thresholdClass [Nontrivial α] : vcDim (thresholdClass α) = 1 := 
   have hlt : min a b < max a b := min_lt_max.mpr hab
   refine vcDim_eq_one_of_subset_thresholdClass subset_rfl (min a b) fun W' hW' => ?_
   rcases Set.subset_singleton_iff_eq.mp hW' with rfl | rfl
-  · exact ⟨thresholdConcept (min a b), ⟨min a b, rfl⟩, by ext z; simp⟩
-  · exact ⟨thresholdConcept (max a b), ⟨max a b, rfl⟩, by ext z; simp [hlt]⟩
+  · exact ⟨thresholdConcept (min a b), ⟨min a b, rfl⟩, Set.ext fun z => by simp⟩
+  · exact ⟨thresholdConcept (max a b), ⟨max a b, rfl⟩, Set.ext fun z => by simp [hlt]⟩
 
 end LinearOrder
 
@@ -207,9 +205,9 @@ theorem mem_thresholdClassUpTo {N : ℕ} {c : ℕ → Bool} :
 theorem thresholdConcept_injective : Function.Injective (thresholdConcept (α := ℕ)) := by
   intro a b hab
   by_contra hne
-  rcases Nat.lt_or_gt_of_ne hne with h | h
-  · have := congrFun hab a; simp [h] at this
-  · have := congrFun hab b; simp [h] at this
+  wlog h : a < b generalizing a b
+  · exact this hab.symm (Ne.symm hne) ((Nat.lt_or_gt_of_ne hne).resolve_left h)
+  simpa [h] using congrFun hab a
 
 theorem thresholdClassUpTo_subset_thresholdClass (N : ℕ) :
     thresholdClassUpTo N ⊆ thresholdClass ℕ :=
@@ -224,7 +222,7 @@ theorem hasMistakeTree_thresholdConcept_Icc (k lo : ℕ) :
       Nat.add_lt_add_left h lo
   refine (hasMistakeTree_thresholdConcept_orderEmb k e).mono ?_
   rintro _ ⟨_, ⟨i, rfl⟩, rfl⟩
-  exact ⟨lo + i.val, ⟨Nat.le_add_right lo i.val, by have := i.isLt; omega⟩, rfl⟩
+  exact ⟨lo + i.val, ⟨Nat.le_add_right lo i.val, by omega⟩, rfl⟩
 
 /-- The thresholds `θ ≤ N` on `ℕ` have Littlestone dimension `⌊log₂ (N + 1)⌋`. -/
 theorem littlestoneDim_thresholdClassUpTo (N : ℕ) :
