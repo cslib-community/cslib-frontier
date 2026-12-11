@@ -831,7 +831,8 @@ theorem not_vanishes_on_sparse_of_totalDegree_lt_card
     exact mem_support_iff.1 hm h0
   have hDS_deg : DS.totalDegree ≤ D.totalDegree := by total_degree
   obtain ⟨x, -, hx⟩ :=
-    MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hDS0 (hDS_deg.trans_lt hT)
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hDS0
+      (hDS_deg.trans_lt hT)
   refine ⟨ofCoeffVec (fun α => if α ∈ S then x α else 0), totalDegree_ofCoeffVec_le _,
     (card_support_ofCoeffVec_ite_le S x).trans hScard, ?_⟩
   rw [coeffVec_ofCoeffVec, eval_ite_eq_eval_aeval_ite]

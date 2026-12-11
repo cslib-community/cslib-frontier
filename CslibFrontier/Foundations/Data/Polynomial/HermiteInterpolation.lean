@@ -28,10 +28,10 @@ whose nodes have unit differences:
 * uniqueness: a polynomial of degree less than `∑ i ∈ s, J i` divisible by every `(X - t i) ^ J i`
   is zero (`Polynomial.eq_zero_of_forall_X_sub_C_pow_dvd`);
 * the Chinese-remainder form: such a polynomial is `p = ∑ i ∈ s, E_i * r_i`, where the Hermite
-  basis polynomial `E_i = ∏_{j ≠ i} ((X - t j) / (t i - t j)) ^ J j` (`Polynomial.hermiteBasis`) is
-  `1` at `t i` and vanishes to order `J j` at the other nodes, and `r_i` is the truncation below
-  order `J i` of the local quotient `p / E_i` at `t i`
-  (`Polynomial.eq_sum_hermiteBasis_mul_of_dvd`). The local quotient is taken in the scaled
+  basis polynomial `E_i = ∏_{j ≠ i} ((X - t j) / (t i - t j)) ^ J j`
+  (`Cslib.ForMathlib.Polynomial.hermiteBasis`) is `1` at `t i` and vanishes to order `J j` at the
+  other nodes, and `r_i` is the truncation below order `J i` of the local quotient `p / E_i` at
+  `t i` (`Polynomial.eq_sum_hermiteBasis_mul_of_dvd`). The local quotient is taken in the scaled
   coordinate `T = t i + α z` for a unit `α` (`Polynomial.hermiteQuotient`), so `r_i` depends only on
   the first `J i` coefficients of `p (t i + α z)`
   (`Polynomial.eq_sum_hermiteBasis_mul_hermiteQuotient`,
@@ -41,10 +41,10 @@ For a uniform multiplicity `J` at `Q` nodes `t : Fin Q → R`, the order-`J` Tay
 family of coefficients `(Polynomial.taylor (t i) p).coeff j = [z ^ j] p (t i + z)`, for `i < Q`
 and `j < J` (`Polynomial.taylorJet`), and uniqueness specializes to
 `Polynomial.eq_zero_of_taylorJet_eq_zero`. For integer nodes, the integer confluent Vandermonde
-matrix `Polynomial.hermiteMatrix` maps the coefficient vector to the jet, it is nonsingular when the
-nodes are distinct, and Cramer's rule expresses each coefficient through two determinants
-(`Polynomial.det_hermiteMatrix_mul_coeff`). Over a `ℚ`-algebra this recovers every coefficient,
-and in particular the value at `0`, as a rational combination of the jet
+matrix `Cslib.ForMathlib.Polynomial.hermiteMatrix` maps the coefficient vector to the jet, it is
+nonsingular when the nodes are distinct, and Cramer's rule expresses each coefficient through two
+determinants (`Polynomial.det_hermiteMatrix_mul_coeff`). Over a `ℚ`-algebra this recovers every
+coefficient, and in particular the value at `0`, as a rational combination of the jet
 (`Polynomial.eval_zero_eq_of_taylorJet`).
 
 The coefficient of `X ^ u` is indexed by `c : Fin Q × Fin J` with `u = finProdFinEquiv c`, so the
@@ -61,10 +61,12 @@ is the case of multiplicity `1`.
 
 ## Main definitions
 
-* `Polynomial.hermiteBasis`: the Hermite basis polynomial `E_i` of node-varying multiplicities.
+* `Cslib.ForMathlib.Polynomial.hermiteBasis`: the Hermite basis polynomial `E_i` of node-varying
+  multiplicities.
 * `Polynomial.hermiteQuotient`: the truncated local quotient `(P / E_i (t i + α z)) mod z ^ J i`.
 * `Polynomial.taylorJet`: the order-`J` Taylor jet at `Q` nodes, as a linear map.
-* `Polynomial.hermiteMatrix`: the integer confluent Vandermonde matrix of integer nodes.
+* `Cslib.ForMathlib.Polynomial.hermiteMatrix`: the integer confluent Vandermonde matrix of integer
+  nodes.
 
 ## Main results
 
@@ -143,7 +145,15 @@ theorem eq_zero_of_forall_X_sub_C_pow_dvd (ht : (s : Set ι).Pairwise fun i j =>
   simpa only [(monic_X_sub_C _).natDegree_pow, natDegree_X_sub_C, mul_one] using
     (natDegree_lt_iff_degree_lt h0).mpr hp
 
-variable [DecidableEq ι]
+end Multiplicities
+
+end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial Finset
+
+variable {R : Type*} [CommRing R] {ι : Type*} [DecidableEq ι]
 
 /-- The *Hermite basis polynomial* of node `i`,
 `E_i = ∏_{j ∈ s, j ≠ i} ((X - t j) / (t i - t j)) ^ J j`, dividing by `Ring.inverse`. At nodes with
@@ -152,6 +162,18 @@ every other node `t k` (`X_sub_C_pow_dvd_hermiteBasis`). With every `J j = 1` it
 basis polynomial. -/
 noncomputable def hermiteBasis (s : Finset ι) (t : ι → R) (J : ι → ℕ) (i : ι) : R[X] :=
   ∏ j ∈ s.erase i, (C (Ring.inverse (t i - t j)) * (X - C (t j))) ^ J j
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
+
+open Finset Matrix Cslib.ForMathlib.Polynomial
+
+variable {R : Type*} [CommRing R] {Q J : ℕ}
+
+section Multiplicities
+
+variable {ι : Type*} {s : Finset ι} {t : ι → R} {J : ι → ℕ} [DecidableEq ι]
 
 theorem eval_hermiteBasis (s : Finset ι) (t : ι → R) (J : ι → ℕ) (i : ι) (x : R) :
     (hermiteBasis s t J i).eval x =
@@ -343,6 +365,14 @@ theorem eq_of_taylorJet_eq {t : Fin Q → R} (ht : Pairwise fun i j => IsUnit (t
 
 /-! ### The Hermite matrix and reconstruction -/
 
+end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+open Matrix
+
+variable {Q J : ℕ}
+
 /-- The integer confluent Vandermonde (Hermite) matrix of the nodes `t`: the entry in row `(i, j)`
 and column `c` is `(u choose j) * t i ^ (u - j)` with `u = finProdFinEquiv c`, the coefficient of
 `z ^ j` in `(t i + z) ^ u`. -/
@@ -353,6 +383,14 @@ theorem hermiteMatrix_apply (t : Fin Q → ℤ) (r c : Fin Q × Fin J) :
     hermiteMatrix t J r c =
       ((finProdFinEquiv c : ℕ).choose r.2 : ℤ) * t r.1 ^ ((finProdFinEquiv c : ℕ) - r.2) :=
   rfl
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
+
+open Finset Matrix Cslib.ForMathlib.Polynomial
+
+variable {R : Type*} [CommRing R] {Q J : ℕ}
 
 /-- **The Hermite matrix maps coefficients to the jet.** For `p` of degree less than `Q * J`, the
 Hermite matrix applied to the vector of coefficients of `X ^ (finProdFinEquiv c)` is the order-`J`

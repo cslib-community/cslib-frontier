@@ -604,7 +604,8 @@ theorem exists_preproc_direction_finset {F : Type*} [Field F] {n d : ℕ}
   have hh0 : h ≠ 0 := fun h0 => hi₀ (by simp [h0])
   have hdeg_pd : (pderiv i₀ h).totalDegree < #S :=
     (MvPolynomial.totalDegree_pderiv_lt hi₀).trans (hd.trans_lt (by omega))
-  obtain ⟨x₀, -, hx₀⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hi₀ hdeg_pd
+  obtain ⟨x₀, -, hx₀⟩ :=
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hi₀ hdeg_pd
   let P₁ : MvPolynomial (Fin n) F := homogeneousComponent m h
   have hP₁0 : P₁ ≠ 0 := by
     obtain ⟨u, hu, hu_sup⟩ := exists_mem_eq_sup h.support (support_nonempty.mpr hh0)
@@ -622,7 +623,8 @@ theorem exists_preproc_direction_finset {F : Type*} [Field F] {n d : ℕ}
   have hP₁₂_deg : (P₁ * P₂).totalDegree < #S :=
     (totalDegree_mul _ _).trans (Nat.add_le_add hP₁_deg hP₂_deg) |>.trans_lt (by omega)
   obtain ⟨a, haS, ha_ne⟩ :=
-    exists_eval_ne_zero_of_totalDegree_lt_card (mul_ne_zero hP₁0 hP₂0) hP₁₂_deg
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card
+      (mul_ne_zero hP₁0 hP₂0) hP₁₂_deg
   rw [map_mul] at ha_ne
   refine ⟨a, haS, left_ne_zero_of_mul ha_ne, ?_⟩
   set c_m := eval a P₁
@@ -746,7 +748,8 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
         p_h.derivative.leadingCoeff * p_q.leadingCoeff).totalDegree ≤
         2 * d * d + 2 * d * D_q + d + D_q := by total_degree
     nlinarith
-  obtain ⟨b, hbS, hb_ne⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hBad_ne hBad_deg
+  obtain ⟨b, hbS, hb_ne⟩ :=
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hBad_ne hBad_deg
   simp only [map_mul, ne_eq, mul_eq_zero, not_or] at hb_ne
   obtain ⟨⟨⟨hbR₁, hbR₂⟩, hbL₁⟩, hbL₂⟩ := hb_ne
   refine ⟨a, b, c_m, haS, hbS, rfl, hc_m, ?_⟩
