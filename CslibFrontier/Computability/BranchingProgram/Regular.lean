@@ -16,10 +16,10 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -364,11 +364,7 @@ private lemma potential_le_half_sq {w : ℕ} {q : Fin w → ℝ}
   set S : ℝ := ∑ i : Fin w, q i
   have hcalc : ∑ i : Fin w, ∑ j : Fin w, (q i + q j - 2 * q i * q j) =
       2 * (w : ℝ) * S - 2 * S ^ 2 := by
-    simp_rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul, mul_assoc, ← Finset.mul_sum]
-    rw [← Finset.sum_mul]
-    simp only [S]
-    ring
+    sum_ring [S, Fintype.card_fin]
   rw [hcalc] at hsum
   nlinarith [sq_nonneg (S - (w : ℝ) / 2)]
 
@@ -381,8 +377,7 @@ private lemma potential_indicator_eq {w : ℕ} (S : Finset (Fin w)) :
     (Finset.sum_add_sum_compl S f).symm
   have hcardC : (#Sᶜ : ℝ) = (w : ℝ) - #S := by
     have h : #S + #Sᶜ = w := by rw [Finset.card_add_card_compl, Fintype.card_fin]
-    have h' : (#S : ℝ) + (#Sᶜ : ℝ) = (w : ℝ) := by exact_mod_cast h
-    linarith
+    cast_linarith
   change potential χ = _
   unfold potential
   rw [hsplit]
@@ -482,8 +477,7 @@ private lemma potential_step_add_weight_le_of_indicator {w : ℕ}
   have hb_sq : (#B : ℝ) ≤ (#B : ℝ) ^ 2 / 2 := by
     rcases hb_even with hb0 | hb2
     · simp [hb0]
-    · have : (2 : ℝ) ≤ (#B : ℝ) := by exact_mod_cast hb2
-      nlinarith
+    · cast_nlinarith
   have hpot_chi : potential χ = 2 * (#S : ℝ) * ((w : ℝ) - #S) := potential_indicator_eq S
   have hwt : ∑ v : Fin w, |χ (f₀ v) - χ (f₁ v)| = (#B : ℝ) := by
     have hdisjAB_C : Disjoint (A ∪ B) C := Finset.disjoint_union_left.2 ⟨hdisjAC, hdisjBC⟩
@@ -531,11 +525,9 @@ private lemma potential_step_add_weight_le_of_indicator {w : ℕ}
     rw [hrow A 1 hgA, hrow B (1 / 2) hgB, hrow C 0 hgC]
     norm_num
     ring
-  have hcard_real : (#A : ℝ) + (#B : ℝ) + (#C : ℝ) = (w : ℝ) := by exact_mod_cast hcard_sum
-  have hdeg_real : 2 * (#A : ℝ) + (#B : ℝ) = 2 * (#S : ℝ) := by exact_mod_cast hdeg_count
   rw [show potential (fun v => (χ (f₀ v) + χ (f₁ v)) / 2) = potential g from rfl, hpot_g, hwt,
     hpot_chi]
-  nlinarith
+  cast_nlinarith
 
 /-- Telescoping identity on `Fin (w' + 1)` for a sorted sequence `y`. -/
 private lemma sorted_eq_add_sum_cuts {w' : ℕ} (y : Fin (w' + 1) → ℝ) (k : Fin (w' + 1)) :
@@ -605,8 +597,7 @@ private lemma potential_step_add_weight_le {w : ℕ} {f₀ f₁ : Fin w → Fin 
     have hpair_eq (i j : Fin (w' + 1)) :
         |q i - q j| = ∑ r : Fin w', Δ r * |χ r i - χ r j| := by
       have hsub : q i - q j = ∑ r : Fin w', Δ r * (χ r i - χ r j) := by
-        rw [hq_decomp i, hq_decomp j, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun r _ => by ring
+        sum_ring [hq_decomp]
       rcases le_total (σ.symm j).val (σ.symm i).val with hji | hij
       · have hge (r : Fin w') : 0 ≤ χ r i - χ r j := by
           simp only [χ, S, mem_filter, mem_univ, true_and]
@@ -632,17 +623,7 @@ private lemma potential_step_add_weight_le {w : ℕ} {f₀ f₁ : Fin w → Fin 
         refine Finset.sum_congr rfl fun r _ => by
           rw [abs_of_nonpos (hle r)]; ring
     have hpot_eq : potential q = ∑ r : Fin w', Δ r * potential (χ r) := by
-      unfold potential
-      simp_rw [hpair_eq]
-      conv_lhs =>
-        arg 2
-        ext i
-        rw [Finset.sum_comm]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun r _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
+      sum_ring [potential, hpair_eq]
     have hpot_step_le :
         potential (fun v => (q (f₀ v) + q (f₁ v)) / 2) ≤
           ∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2) := by
@@ -650,15 +631,7 @@ private lemma potential_step_add_weight_le {w : ℕ} {f₀ f₁ : Fin w → Fin 
           (q (f₀ i) + q (f₁ i)) / 2 - (q (f₀ j) + q (f₁ j)) / 2 =
             ∑ r : Fin w',
               Δ r * ((χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2) := by
-        rw [hq_decomp (f₀ i), hq_decomp (f₁ i), hq_decomp (f₀ j), hq_decomp (f₁ j)]
-        have h1 :
-            (y 0 + ∑ r : Fin w', Δ r * χ r (f₀ i) + (y 0 + ∑ r : Fin w', Δ r * χ r (f₁ i))) / 2 -
-            (y 0 + ∑ r : Fin w', Δ r * χ r (f₀ j) + (y 0 + ∑ r : Fin w', Δ r * χ r (f₁ j))) / 2 =
-            ((∑ r : Fin w', Δ r * χ r (f₀ i) + ∑ r : Fin w', Δ r * χ r (f₁ i)) -
-              (∑ r : Fin w', Δ r * χ r (f₀ j) + ∑ r : Fin w', Δ r * χ r (f₁ j))) / 2 := by ring
-        rw [h1, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib,
-          Finset.sum_div]
-        refine Finset.sum_congr rfl fun r _ => by ring
+        sum_ring [hq_decomp]
       have habs (i j : Fin (w' + 1)) :
           |(q (f₀ i) + q (f₁ i)) / 2 - (q (f₀ j) + q (f₁ j)) / 2| ≤
             ∑ r : Fin w',
@@ -671,16 +644,7 @@ private lemma potential_step_add_weight_le {w : ℕ} {f₀ f₁ : Fin w → Fin 
               Δ r * |(χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2| :=
             Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => habs i j
         _ = ∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2) := by
-            unfold potential
-            conv_lhs =>
-              arg 2
-              ext i
-              rw [Finset.sum_comm]
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun r _ => ?_
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun i _ => ?_
-            rw [Finset.mul_sum]
+            sum_ring [potential]
     have hwt_le :
         ∑ v : Fin (w' + 1), |q (f₀ v) - q (f₁ v)| ≤
           ∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)| := by
@@ -691,8 +655,7 @@ private lemma potential_step_add_weight_le {w : ℕ} {f₀ f₁ : Fin w → Fin 
           ≤ ∑ v : Fin (w' + 1), ∑ r : Fin w', Δ r * |χ r (f₀ v) - χ r (f₁ v)| :=
             Finset.sum_le_sum fun v _ => habs v
         _ = ∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)| := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun r _ => (Finset.mul_sum _ _ _).symm
+            sum_ring
     have hcomb :
         (∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2)) +
         (∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)|) ≤

@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificate
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Analysis.Polynomial.Basic
 import Mathlib.Analysis.RCLike.Lemmas
@@ -349,15 +350,10 @@ theorem twoSlitCap_le_mul_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d
   set S : ℝ[X] := C (ws ^ 2) * X
   set A := P.magSq.comp S
   set B := Q.magSq.comp S
-  have hdeg : ∀ R : ℝ[X], (R.magSq.comp S).natDegree ≤ R.natDegree := fun R =>
-    natDegree_comp_le.trans (by
-      have := natDegree_magSq_le R
-      have : S.natDegree ≤ 1 := (natDegree_C_mul_le _ _).trans natDegree_X_le
-      nlinarith)
+  have : P.magSq.natDegree ≤ d := (natDegree_magSq_le P).trans hP
+  have : Q.magSq.natDegree ≤ d := (natDegree_magSq_le Q).trans hQ
   refine twoSlitCap_le_mul_of_eval_div (N := C c * B - A) (D := C (M - 1) * A) ?_
-    ((natDegree_sub_le _ _).trans (max_le ((natDegree_C_mul_le _ _).trans
-      ((hdeg Q).trans hQ)) ((hdeg P).trans hP)))
-    ((natDegree_C_mul_le _ _).trans ((hdeg P).trans hP)) (by positivity)
+    (by nat_degree) (by nat_degree) (by positivity)
     ((div_lt_one hM1).mpr (by linarith)) ?_ ?_ ?_
   · obtain ⟨hB0, h1, -⟩ := hpass 0 ⟨le_rfl, by positivity⟩
     intro h0

@@ -293,11 +293,9 @@ def binomTailProb (Q r A₀ R : ℕ) : ℚ :=
     (Q.choose j : ℚ) * (((r : ℚ) - 1) / (2 * (r : ℚ))) ^ j *
       (((r : ℚ) + 1) / (2 * (r : ℚ))) ^ (Q - j)
 
-/-- Rational cast of `#(antisymPairs r) = r * (r - 1) / 2`. -/
-theorem cast_antisymPairs_eq (r : ℕ) :
+/-- Rational cast of `#(antisymPairs r) = r * (r - 1) / 2` for `0 < r`. -/
+theorem cast_antisymPairs_eq (r : ℕ) (hr : 0 < r) :
     ((r * (r - 1) / 2 : ℕ) : ℚ) = (r : ℚ) ^ 2 * (((r : ℚ) - 1) / (2 * (r : ℚ))) := by
-  rcases r.eq_zero_or_pos with rfl | hr
-  · simp
   have h2 : ((r * (r - 1) / 2 : ℕ) : ℚ) = ((r * (r - 1) : ℕ) : ℚ) / 2 := by
     rw [eq_div_iff two_ne_zero]
     exact_mod_cast Nat.div_mul_cancel (Nat.even_mul_pred_self r).two_dvd
@@ -327,7 +325,7 @@ theorem card_measurementIndices_cast_eq (Q r A₀ R : ℕ) (hr : 0 < r) :
   rw [mem_filter, mem_range] at hj
   have hjQ : j ≤ Q := Nat.le_of_lt_succ hj.1
   push_cast
-  rw [cast_antisymPairs_eq r, cast_symPairs_eq r hr, mul_pow, mul_pow, ← pow_mul, ← pow_mul]
+  rw [cast_antisymPairs_eq r hr, cast_symPairs_eq r hr, mul_pow, mul_pow, ← pow_mul, ← pow_mul]
   have hpow : (r : ℚ) ^ (2 * j) * (r : ℚ) ^ (2 * (Q - j)) = (r : ℚ) ^ (2 * Q) := by
     rw [← pow_add]
     congr 1

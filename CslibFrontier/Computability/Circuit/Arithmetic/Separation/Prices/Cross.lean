@@ -27,8 +27,7 @@ with four legs (`Separation.Prices.four`), the two wires among them
 
 ## Main results
 
-* `Separation.Prices.rpow_mul_rpow_le_apply_four`, `Separation.Prices.rpow_le_exp`,
-  `Separation.Prices.exists_quarter`.
+* `Separation.Prices.rpow_mul_rpow_le_apply_four`, `Separation.Prices.exists_quarter`.
 
 ## References
 
@@ -112,12 +111,6 @@ theorem rpow_mul_rpow_le_apply_four (x y v u : I) :
     (unit_two_entry fun l => z (σ (Sum.inr l)) ⟨Sum.inr l, rfl⟩)).trans (gen _ _ _ _)
 
 end Four
-
-theorem rpow_le_exp (r : ℕ) (z : ℝ) : (r : ℝ) ^ z ≤ Real.exp (Real.log r * z) := by
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · simp only [Nat.cast_zero, Real.log_zero, zero_mul, Real.exp_zero]
-    exact Real.zero_rpow_le_one z
-  · rw [Real.rpow_def_of_pos (by exact_mod_cast hr)]
 
 /-- The quarter disc of radius √ρ. -/
 def quarter (ρ : ℝ) : Set (ℝ × ℝ) := {p | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧ p.1 ^ 2 + p.2 ^ 2 ≤ ρ}

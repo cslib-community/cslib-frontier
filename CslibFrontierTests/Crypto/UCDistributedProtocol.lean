@@ -1,16 +1,24 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.UC.DistributedConcrete
 import CslibFrontier.Crypto.Protocols.UC.DistributedProtocol
+import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 
 /-!
-# Tests for `DistributedProtocol` per-party state isolation builder
+# UC distributed protocol and machine closeness tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Tests for `DistributedProtocol` per-party state isolation builder
 
 Exercises `CslibFrontier.Crypto.Protocols.UC.DistributedProtocol` on concrete two-party protocols
 `P_msg` and `P_corruptMark`:
@@ -25,9 +33,6 @@ Exercises `CslibFrontier.Crypto.Protocols.UC.DistributedProtocol` on concrete tw
   view (`toAdaptive_corruptionReport_current`).
 * Adaptive-to-static round-trip (`toAdaptive_toStatic_of_onCorrupt_eq`).
 -/
-
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.UCDistributedProtocol
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
@@ -350,3 +355,163 @@ theorem P_msg_adaptive_corrupt_reveals (mem : PartyMemory) (κ : ℕ)
     Function.update_self, hs₂_step.2]
 
 end CslibFrontierTests.Crypto.UCDistributedProtocol
+
+/-!
+## Tests of statistical replacement in machines and distributed protocols
+
+1. **A fresh draw per query** (`closeTo_eval_run_drawEach`). A stateless machine answers every
+   query with a fresh draw. Replacing its sampler by an `ε`-close one moves a program with at most
+   `N` queries by at most `N * ε`, by `Machine.closeTo_eval_run_of_isQueryBounded`. This is the
+   case that the state budget of `UC.MachineCloseness` does not cover: the machine has no state
+   that could count the draws. At `2 ^ 20` queries and `ε = 2 ^ (-128)` the bound is
+   `2 ^ (-108)`.
+2. **A two-party distributed protocol** (`emulatesDummyWithin_holdProto`). Each party draws a
+   value at initialization and returns it on input. Replacing the sampler by an `ε κ`-close one
+   gives emulation with error `2 * ε κ`, whatever the number of calls, by
+   `DistributedProtocol.emulatesDummyWithin_toProtocol`: the two initial draws cost `ε κ` each and
+   the activations are identical.
+3. **Tightness.** One query to machines that answer `false` and `true` is distinguished with
+   advantage `1`, so the bound `N * ε` is attained at `N = 1` and `ε = 1`.
+-/
+
+section
+
+namespace CslibFrontierTests.Crypto.UCDistributedClosenessConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open scoped ENNReal NNReal
+
+/-! ### A fresh draw per query -/
+
+/-- A stateless machine that answers every query with a fresh draw from `p`. -/
+def drawEach {X : Type} (p : ProbComp X) : Machine OracleSpec.empty (fun _ : Unit => X) where
+  State := Unit
+  init := pure ()
+  handle _ := fun s => do
+    let x ← ProbOracleComp.sample p
+    pure (x, s)
+
+/-- Replacing the sampler of `drawEach` by an `ε`-close one moves the run of a program with at
+most `N` queries by at most `N * ε`. -/
+theorem closeTo_eval_run_drawEach {X α : Type} {p₁ p₂ : ProbComp X} {ε : ℝ≥0∞}
+    (hp : CloseTo p₁.eval p₂.eval ε) {prog : ProbOracleComp (fun _ : Unit => X) α} {N : ℕ}
+    (hN : prog.IsQueryBounded N) :
+    CloseTo ((drawEach p₁).run prog).eval ((drawEach p₂).run prog).eval (N * ε) := by
+  have h := Machine.closeTo_eval_run_of_isQueryBounded (drawEach p₁) (drawEach p₂)
+    id (δ := 0) (ε := ε) (by simp [drawEach]) (fun q s => ?_) hN
+  · simpa only [zero_add] using h
+  · simp only [drawEach, StateT.run, Machine.closeEval_bind, Machine.closeEval_sample,
+      Machine.closeEval_pure]
+    erw [_root_.PMF.map_bind]
+    simp only [_root_.PMF.pure_map]
+    exact hp.bind_left _
+
+/-- `2 ^ 20` draws from a sampler that is `2 ^ (-128)`-close are `2 ^ (-108)`-close. -/
+example : (2 : ℝ≥0) ^ 20 * ((2 : ℝ≥0) ^ 128)⁻¹ = ((2 : ℝ≥0) ^ 108)⁻¹ := by
+  rw [show (128 : ℕ) = 20 + 108 from rfl, pow_add, mul_inv, ← mul_assoc,
+    mul_inv_cancel₀ (by positivity), one_mul]
+
+/-! ### Tightness -/
+
+/-- One query to `drawEach (pure false)` and to `drawEach (pure true)` is distinguished with
+advantage `1`: the bound `N * ε` of `closeTo_eval_run_drawEach` is attained at `N = 1`, `ε = 1`. -/
+example :
+    Game.advantage ((drawEach (pure false)).run (ProbOracleComp.query ())).eval
+      ((drawEach (pure true)).run (ProbOracleComp.query ())).eval = 1 := by
+  have key : ∀ b : Bool,
+      ((drawEach (pure b)).run (ProbOracleComp.query ())).eval = _root_.PMF.pure b := fun b => by
+    have h : _root_.PMF.map Prod.fst (Machine.closeEval (StateT.run (fun s : Unit =>
+        (pure (b, s) : ProbOracleComp OracleSpec.empty (Bool × Unit))) ())) =
+        _root_.PMF.pure b := by
+      erw [Machine.closeEval_pure, _root_.PMF.pure_map]
+    rw [Machine.eval_run_eq_bind_closeEval]
+    simpa [drawEach] using h
+  rw [key, key]
+  simp [Game.advantage, Game.succProbability]
+
+/-! ### A two-party distributed protocol -/
+
+/-- Two parties, each holding a value drawn by `p κ` at initialization; an input to a party
+returns its value. The network is trivial. -/
+abbrev holdProto {X : Type} (p : ℕ → ProbComp X) : DistributedProtocol 2 Unit X Unit Unit where
+  PartyState := X
+  NetState := Unit
+  initParty κ _ := p κ
+  initNet _ := pure ()
+  onInput _ _ _ := fun s => pure (some s.1, s)
+  onNet _ _ := fun s => pure ((), s)
+
+/-- Replacing the initial sampler of both parties by an `ε κ`-close one gives emulation with
+error `2 * ε κ`, independent of the number of calls of the environment. -/
+theorem emulatesDummyWithin_holdProto {X : Type} {p₁ p₂ : ℕ → ProbComp X} {ε : ℕ → ℝ≥0}
+    (hp : ∀ κ, CloseTo (p₁ κ).eval (p₂ κ).eval (ε κ)) :
+    EmulatesDummyWithin (holdProto p₁).toProtocol (holdProto p₂).toProtocol 1
+      (fun _ κ => 2 * ε κ) := by
+  have h := DistributedProtocol.emulatesDummyWithin_toProtocol (holdProto p₁) (holdProto p₂)
+    id id (εP := ε) (εN := 0) (ε := 0)
+    (fun κ _ => by rw [_root_.PMF.map_id]; exact hp κ) (fun κ => by simp [holdProto])
+    (fun κ i x ps ns => by simp [holdProto, StateT.run])
+    (fun κ q ns => by simp [holdProto, StateT.run])
+  simpa only [Pi.zero_apply, add_zero, mul_zero, Nat.cast_ofNat] using h
+
+end CslibFrontierTests.Crypto.UCDistributedClosenessConcrete
+
+end
+
+/-!
+## Tests for statistical closeness of machine runs
+
+A machine that draws one value at its first query and answers every query with it. Replacing its
+sampler by an `ε`-close one changes the run of every program, with any number of queries, by at
+most `ε`, by `Machine.closeTo_eval_run` with the budget `ε` before the draw and `0` after it.
+-/
+namespace CslibFrontierTests.UCMachineCloseness
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open scoped ENNReal
+
+/-- A machine that draws one value from `p` at its first query and answers every query with it. -/
+def drawOnce {X : Type} (p : ProbComp X) : Machine OracleSpec.empty (fun _ : Unit => X) where
+  State := Option X
+  init := pure none
+  handle _ := fun s =>
+    match s with
+    | none => do
+      let x ← ProbOracleComp.sample p
+      pure (x, some x)
+    | some x => pure (x, some x)
+
+/-- The remaining budget of `drawOnce`: `ε` before the draw and `0` after it. -/
+def drawBudget {X : Type} (ε : ℝ≥0∞) : Option X → ℝ≥0∞
+  | none => ε
+  | some _ => 0
+
+/-- Replacing the sampler of `drawOnce` by an `ε`-close one moves the run of every program by at
+most `ε`, however many queries the program makes. -/
+theorem closeTo_eval_run_drawOnce {X α : Type} {p₁ p₂ : ProbComp X} {ε : ℝ≥0∞}
+    (hp : CloseTo p₁.eval p₂.eval ε) (prog : ProbOracleComp (fun _ : Unit => X) α) :
+    CloseTo ((drawOnce p₁).run prog).eval ((drawOnce p₂).run prog).eval ε := by
+  refine Machine.closeTo_eval_run (drawOnce p₁) (drawOnce p₂) (fun s₁ s₂ => s₁ = s₂)
+    (drawBudget ε) ε prog (fun k₁ k₂ hk => ?_) fun q s₁ s₂ k₁ k₂ hR hk => ?_
+  · simp only [drawOnce, ProbComp.eval_pure]
+    erw [_root_.PMF.pure_bind, _root_.PMF.pure_bind]
+    exact hk none none rfl
+  · subst hR
+    cases s₁ with
+    | none =>
+      simp only [drawOnce, StateT.run, Machine.closeEval_bind, Machine.closeEval_sample,
+        Machine.closeEval_pure]
+      erw [_root_.PMF.bind_bind, _root_.PMF.bind_bind]
+      have h := CloseTo.bind (δ := 0)
+        (f := fun x => (PMF.pure ((x, some x) : X × (drawOnce p₁).State)).bind k₁)
+        (g := fun x => (PMF.pure ((x, some x) : X × (drawOnce p₂).State)).bind k₂) hp
+        fun x _ => by
+          erw [_root_.PMF.pure_bind, _root_.PMF.pure_bind]
+          exact hk x (some x) (some x) rfl
+      exact h.mono (by simp only [add_zero, drawBudget, le_refl])
+    | some x =>
+      simp only [drawOnce, StateT.run, Machine.closeEval_pure]
+      erw [_root_.PMF.pure_bind, _root_.PMF.pure_bind]
+      exact hk x (some x) (some x) rfl
+
+end CslibFrontierTests.UCMachineCloseness

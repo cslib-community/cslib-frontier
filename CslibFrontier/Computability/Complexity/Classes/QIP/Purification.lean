@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Purification of QIP Provers and Bounded Workspace Reduction
@@ -225,31 +226,8 @@ private theorem reducedSystemDensity_unitaryLeft {Env : Type*} [Fintype Env] [De
   ext ⟨vm₁, p₁⟩ ⟨vm₂, p₂⟩
   rw [reducedSystemDensity_apply, hmul_rhs]
   simp_rw [hU_apply, reducedSystemDensity_apply]
-  calc ∑ env : Env,
-        (∑ vm₁' : VReg × MReg, (U : Matrix _ _ ℂ) vm₁ vm₁' * ψ.ofLp (vm₁', (p₁, env))) *
-        star (∑ vm₂' : VReg × MReg, (U : Matrix _ _ ℂ) vm₂ vm₂' * ψ.ofLp (vm₂', (p₂, env)))
-      = ∑ env : Env, ∑ vm₂' : VReg × MReg, ∑ vm₁' : VReg × MReg,
-          (U : Matrix _ _ ℂ) vm₁ vm₁' *
-            (ψ.ofLp (vm₁', (p₁, env)) * star (ψ.ofLp (vm₂', (p₂, env)))) *
-            star ((U : Matrix _ _ ℂ) vm₂ vm₂') := by
-        refine sum_congr rfl fun env _ => ?_
-        simp only [star_sum, star_mul', sum_mul, mul_sum]
-        refine sum_congr rfl fun vm₂' _ => sum_congr rfl fun vm₁' _ => by ring
-    _ = ∑ vm₂' : VReg × MReg, ∑ vm₁' : VReg × MReg, ∑ env : Env,
-          (U : Matrix _ _ ℂ) vm₁ vm₁' *
-            (ψ.ofLp (vm₁', (p₁, env)) * star (ψ.ofLp (vm₂', (p₂, env)))) *
-            star ((U : Matrix _ _ ℂ) vm₂ vm₂') := by
-        rw [Finset.sum_comm]
-        exact sum_congr rfl fun vm₂' _ => Finset.sum_comm
-    _ = ∑ vm₂' : VReg × MReg,
-          (∑ vm₁' : VReg × MReg,
-            (U : Matrix _ _ ℂ) vm₁ vm₁' *
-              ∑ env : Env, ψ.ofLp (vm₁', (p₁, env)) * star (ψ.ofLp (vm₂', (p₂, env)))) *
-            star ((U : Matrix _ _ ℂ) vm₂ vm₂') := by
-        refine sum_congr rfl fun vm₂' _ => ?_
-        rw [Finset.sum_mul]
-        refine sum_congr rfl fun vm₁' _ => ?_
-        rw [Finset.mul_sum, Finset.sum_mul]
+  simp only [star_sum, star_mul']
+  sum_ring
 
 /-- Split a dependent tuple `g : (s : α) → β s` into its value at `t` and its restriction to
 `{s // s ≠ t}`. -/
@@ -516,33 +494,8 @@ private theorem sum_kraus_env_rearrange {α β γ : Type*} [Fintype α] [Fintype
     (K₁ K₂ : α → ℂ) (a₁ a₂ : α → β → γ → ℂ) :
     (∑ e : β, ∑ r : γ, (∑ x : α, K₁ x * a₁ x e r) * star (∑ y : α, K₂ y * a₂ y e r)) =
       ∑ y : α, (∑ x : α, K₁ x * (∑ e : β, ∑ r : γ, a₁ x e r * star (a₂ y e r))) * star (K₂ y) := by
-  let term (y x : α) (er : β × γ) : ℂ :=
-    K₁ x * a₁ x er.fst er.snd * (star (a₂ y er.fst er.snd) * star (K₂ y))
-  have hlhs :
-      (∑ e : β, ∑ r : γ, (∑ x : α, K₁ x * a₁ x e r) * star (∑ y : α, K₂ y * a₂ y e r)) =
-      ∑ er : β × γ, ∑ xy : α × α, term xy.fst xy.snd er := by
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun e _ => sum_congr rfl fun r _ => ?_
-    rw [Fintype.sum_prod_type]
-    simp only [star_sum, star_mul', sum_mul, mul_sum]
-    refine sum_congr rfl fun y _ => sum_congr rfl fun x _ => by
-      simp only [term]
-      ring
-  have hrhs :
-      (∑ y : α, (∑ x : α, K₁ x * (∑ e : β, ∑ r : γ, a₁ x e r * star (a₂ y e r))) * star (K₂ y)) =
-      ∑ xy : α × α, ∑ er : β × γ, term xy.fst xy.snd er := by
-    symm
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun y _ => ?_
-    rw [Finset.sum_mul]
-    refine sum_congr rfl fun x _ => ?_
-    rw [Fintype.sum_prod_type, Finset.mul_sum, Finset.sum_mul]
-    refine sum_congr rfl fun e _ => ?_
-    rw [Finset.mul_sum, Finset.sum_mul]
-    refine sum_congr rfl fun r _ => by
-      simp only [term]
-      ring
-  rw [hlhs, hrhs, Finset.sum_comm]
+  simp only [star_sum, star_mul']
+  sum_ring
 
 /-- A Stinespring-dilated prover turn advances `FreshAnc` from `t` to `t + 1` and induces the
 lifted CPTP channel `P.turn t` on the reduced density matrix. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Vector
 
 /-!
@@ -170,16 +171,10 @@ theorem toMachine_isBounded (P : DistributedProtocol n In Out NetQ NetR)
     (hNet : ∀ q ns, ((P.onNet κ q).run ns).IsQueryBounded bNet) :
     (P.toMachine κ).IsBounded (n * bInitP + bInitN + bIn + bNet) := by
   refine ⟨?_, fun q s => ?_⟩
-  · refine ((OracleComp.isCostBounded_pi hInitP).bind fun _ =>
-      hInitN.bind fun _ => .pure _ 0).mono ?_
-    omega
+  · exact ((OracleComp.isCostBounded_pi hInitP).bind fun _ => hInitN.bind_pure).mono (by omega)
   · rcases q with ⟨i, x⟩ | q
-    · refine ((Machine.isQueryBounded_sample (hIn i x (s.parties i) s.net)).bind fun _ =>
-        .pure _ 0).mono ?_
-      omega
-    · refine ((Machine.isQueryBounded_sample (hNet q s.net)).bind fun _ =>
-        .pure _ 0).mono ?_
-      omega
+    · exact (Machine.isQueryBounded_sample (hIn i x (s.parties i) s.net)).bind_pure.mono (by omega)
+    · exact (Machine.isQueryBounded_sample (hNet q s.net)).bind_pure.mono (by omega)
 
 /-- Library infrastructure (no cited result): polynomial call budgets of a `DistributedProtocol`
 propagate to `P.toProtocol`. -/

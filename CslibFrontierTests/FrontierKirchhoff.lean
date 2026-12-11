@@ -307,7 +307,7 @@ example :
     simpa [hcardA, hcomp2] using dualDecomp.ncard_state_le P univ
   have hlog2 :
       Real.logb 2 ((dualDecomp.state P '' (univ : Set (Fin 6 → ZMod 2))).ncard : ℝ) ≤ 2 := by
-    have h := dualDecomp.logb_ncard_state_le (by rw [hcardA]; omega) P univ
+    have h := dualDecomp.logb_ncard_state_le (by rw [hcardA]; omega) P univ Set.univ_nonempty
     have hu : (toFinite (univ : Set Unit)).toFinset = {()} := by ext u; cases u; simp
     have hcE : dualDecomp.copyEdges () = copySet := rfl
     have haE : dualDecomp.addEdges () = addEdgeSet := rfl

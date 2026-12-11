@@ -315,6 +315,134 @@ private def rankSevenMask : List Bool := [false, true, false, false, false]
 private def rankSevenProofAddress : List Bool :=
   [false, false] ++ rankSevenWord 1 ++ [true, true, false, false, true, true, false]
 
+private def rankSevenPlan : ReedSolomonLeafRequestPlan :=
+  let path := ((replayReedSolomonEncodedPath 7 rankSevenTable (List.ofFn rankSevenWord)).run
+    (false :: rankSevenMask)).1
+  ReedSolomonLeafRequestPlan.ofPathFrames 7 rankSevenTable path.frames path.basis
+
+private theorem ofPathFrames_eq_rankSevenPlan :
+    ReedSolomonLeafRequestPlan.ofPathFrames 7 rankSevenTable
+      (((replayReedSolomonEncodedPath 7 rankSevenTable (List.ofFn rankSevenWord)).run
+        (false :: rankSevenMask)).1).frames
+      (((replayReedSolomonEncodedPath 7 rankSevenTable (List.ofFn rankSevenWord)).run
+        (false :: rankSevenMask)).1).basis = rankSevenPlan := rfl
+
+private theorem interpret_leafOracleCheck_logRequest (tab : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) (tape : List Bool) :
+    let logRequest (q : Bool × List Bool) :
+        StateT (List (Bool × List Bool)) (StateM (List Bool)) (List Bool) :=
+      fun log => pure ([], q :: log)
+    let replay := OracleComp.sumHandler (fun n => StateT.lift (tapeOracle n)) logRequest
+    let run := ((OracleComp.interpret replay (reedSolomonLeafOracleCheck tab plan)).run []).run tape
+    run.1.2 = plan.requests.reverse ∧ run.2 = tape := by
+  intro logRequest replay
+  have hmapM (reqs log : List (Bool × List Bool)) :
+      let run := ((OracleComp.interpret replay
+        (reqs.mapM fun q => List.take plan.width <$> ProbOracleComp.query q)).run log).run tape
+      run.1.2 = reqs.reverse ++ log ∧ run.2 = tape := by
+    induction reqs generalizing log with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons q reqs ih =>
+      simp only [List.mapM_cons, bind_pure_comp, OracleComp.interpret_bind,
+        OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_bind, StateT.run_map,
+        ProbOracleComp.query, List.reverse_cons, List.append_assoc, List.singleton_append]
+      exact ih (q :: log)
+  dsimp only [reedSolomonLeafOracleCheck, ReedSolomonLeafRequestPlan.read]
+  rw [OracleComp.interpret_map, OracleComp.interpret_map, StateT.run_map, StateT.run_map,
+    StateT.run_map, StateT.run_map]
+  have h := hmapM plan.requests []
+  rw [List.append_nil] at h
+  exact h
+
+private theorem listXor_of_all_false (w : ℕ) (words : List (List Bool))
+    (h : ∀ v ∈ words, ∀ b ∈ v, b = false) :
+    BitString.listXor w words = List.replicate w false := by
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  simp only [BitString.listXor, List.getElem_map, List.getElem_range, List.getElem_replicate]
+  have hfold (l : List Bool) (hl : ∀ b ∈ l, b = false) : l.foldl Bool.xor false = false := by
+    induction l with
+    | nil => rfl
+    | cons x xs ih =>
+      rw [List.foldl_cons, hl x List.mem_cons_self]
+      exact ih fun b hb => hl b (List.mem_cons_of_mem _ hb)
+  refine hfold _ fun b hb => ?_
+  rcases List.mem_map.mp hb with ⟨v, hv, rfl⟩
+  cases hget : v[i]? with
+  | none => rfl
+  | some bit => exact h v hv bit (List.mem_of_getElem? hget)
+
+private theorem fieldMul_of_all_false (tab : List (List (List Bool))) (a b : List Bool)
+    (hb : ∀ x ∈ b, x = false) :
+    BinaryField.fieldMul tab a b = List.replicate tab.length false := by
+  refine listXor_of_all_false _ _ fun v hv => ?_
+  rcases List.mem_flatMap.mp hv with ⟨u, _, hu⟩
+  rcases List.mem_map.mp hu with ⟨w, _, rfl⟩
+  have hbw : b.getD w false = false := by
+    rw [List.getD_eq_getElem?_getD]
+    cases h : b[w]? with
+    | none => rfl
+    | some x => exact hb x (List.mem_of_getElem? h)
+  rw [hbw]
+  simp
+
+private theorem reedSolomonLeafCheck_assemble_all_false (tab : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) (replies : List (List Bool))
+    (h : ∀ v ∈ replies, ∀ b ∈ v, b = false) :
+    reedSolomonLeafCheck tab plan.width (plan.assemble replies) = true := by
+  have hrow (p : List Bool × List Bool) (hp : p ∈ plan.assemble replies) :
+      p.2 = List.replicate plan.width false := by
+    rcases List.mem_map.mp hp with ⟨r, _, rfl⟩
+    have hv : ∀ b ∈ ([] :: replies).getD r.replyIndex [], b = false := by
+      intro b hb
+      rw [List.getD_eq_getElem?_getD] at hb
+      cases hget : ([] :: replies)[r.replyIndex]? with
+      | none => simp [hget] at hb
+      | some v =>
+        rw [hget, Option.getD_some] at hb
+        rcases List.mem_cons.mp (List.mem_of_getElem? hget) with rfl | hmem
+        · cases hb
+        · exact h v hmem _ hb
+    apply List.ext_getElem (by simp [BitString.listRow])
+    intro i hi _
+    simp only [BitString.listRow, Nat.zero_mul, List.drop_zero, List.getElem_take,
+      List.getElem_append, List.getElem_replicate]
+    split
+    · exact hv _ (List.getElem_mem _)
+    · rfl
+  rw [reedSolomonLeafCheck, List.all_eq_true]
+  intro p hp
+  rw [decide_eq_true_iff, hrow p hp]
+  refine listXor_of_all_false _ _ fun v hv => ?_
+  rcases List.mem_map.mp hv with ⟨⟨a, y⟩, hmem, rfl⟩
+  dsimp only
+  have hy : y = List.replicate plan.width false := hrow (a, y) (List.mem_of_mem_take hmem)
+  rw [fieldMul_of_all_false _ _ _ fun b hb => List.eq_of_mem_replicate (hy ▸ hb)]
+  intro b hb
+  exact List.eq_of_mem_replicate hb
+
+private theorem rankSevenPlan_mem :
+    (false, rankSevenWord 1) ∈ rankSevenPlan.requests ∧
+      (true, rankSevenProofAddress) ∈ rankSevenPlan.requests := by
+  have hmem :
+      (rankSevenPlan.requests.foldl
+        (fun (p : Bool × Bool) q =>
+          (p.1 || q == (false, rankSevenWord 1), p.2 || q == (true, rankSevenProofAddress)))
+        (false, false)) = (true, true) := by
+    decide +kernel
+  have haux (l : List (Bool × List Bool)) (a b : Bool) :
+      (l.foldl
+        (fun (p : Bool × Bool) q =>
+          (p.1 || q == (false, rankSevenWord 1), p.2 || q == (true, rankSevenProofAddress)))
+        (a, b)) =
+        (a || l.any (· == (false, rankSevenWord 1)),
+          b || l.any (· == (true, rankSevenProofAddress))) := by
+    induction l generalizing a b with
+    | nil => simp
+    | cons x xs ih => simp only [List.foldl_cons, List.any_cons, ih, Bool.or_assoc]
+  rw [haux, Bool.false_or, Bool.false_or, Prod.mk.injEq] at hmem
+  exact ⟨by simpa [List.any_eq_true] using hmem.1, by simpa [List.any_eq_true] using hmem.2⟩
+
 -- At rank seven, choose the column labelled by x over the table for x^7 + x + 1.
 -- Both paths read the graph input and an off-graph proof cell, leaving the last bit untouched.
 example :
@@ -331,9 +459,15 @@ example :
     seesRequests (((OracleComp.interpret replay randomized).run []).run
         (false :: (rankSevenMask ++ [true]))) ∧
       seesRequests (((OracleComp.interpret replay fixed).run []).run [true]) := by
-  dsimp only
-  constructor
-  · rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind,
+  intro logRequest replay randomized fixed seesRequests
+  have heq (tbl : List (List (List Bool))) :
+      (((OracleComp.interpret replay
+          (reedSolomonEncodedOracleCheck 7 tbl (List.ofFn rankSevenWord))).run []).run
+        (false :: (rankSevenMask ++ [true]))) =
+      (((OracleComp.interpret replay
+          (reedSolomonEncodedOracleCheckOnTape 7 tbl (List.ofFn rankSevenWord)
+            (false :: rankSevenMask))).run []).run [true]) := by
+    rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind,
       ProbOracleComp.interpret_sample, OracleComp.run_interpret_lift, StateT.run_bind,
       StateT.run_map]
     unfold sampleReedSolomonEncodedPath
@@ -341,11 +475,88 @@ example :
     rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
       OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
       ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
-      interpret_sampleReedSolomonPathStep _ _ _ false rankSevenMask [true]
-        (by decide)]
-    dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
-    decide +kernel
-  · decide +kernel
+      interpret_sampleReedSolomonPathStep _ _ _ false rankSevenMask [true] (by decide)]
+    dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend,
+      reedSolomonEncodedOracleCheckOnTape]
+    refine congrArg
+      (fun p => ((OracleComp.interpret replay (checkEncodedPath 7 tbl p)).run []).run [true]) ?_
+    change _ = (((replayAdvance 7 tbl)^[Nat.clog 2 ((List.ofFn rankSevenWord).length - 5)]
+      (⟨[], List.ofFn rankSevenWord⟩, false :: rankSevenMask))).1
+    rw [List.length_ofFn, show Nat.clog 2 (7 - 5) = 1 by decide, Function.iterate_one]
+    simp only [replayAdvance, List.length_ofFn, show 6 < 7 by decide, ↓reduceIte, List.headD_cons,
+      List.tail_cons, reedSolomonMaskLength, Bool.false_eq_true,
+      show rankSevenMask.take (min (7 / 2 + 2) 7) = rankSevenMask by rfl,
+      ReedSolomonEncodedPath.extend]
+    rfl
+  rw [heq rankSevenTable]
+  have hlog := interpret_leafOracleCheck_logRequest rankSevenTable rankSevenPlan [true]
+  have hfixed : seesRequests (((OracleComp.interpret replay fixed).run []).run [true]) := by
+    dsimp only [seesRequests, fixed, reedSolomonEncodedOracleCheckOnTape, checkEncodedPath]
+    rw [ofPathFrames_eq_rankSevenPlan, hlog.1, hlog.2]
+    exact ⟨List.mem_reverse.mpr rankSevenPlan_mem.1,
+      List.mem_reverse.mpr rankSevenPlan_mem.2, rfl⟩
+  exact ⟨hfixed, hfixed⟩
+
+private theorem interpret_simulate_leafOracleCheck_log {Op : Type}
+    (inputChannel proofChannel : Op) (width : ℕ) (table : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) (transform : List Bool → List Bool → List Bool)
+    (reply : Op × List Bool → List Bool) (log : List (Op × List Bool)) :
+    let logRequest (q : Op × List Bool) : StateM (List (Op × List Bool)) (List Bool) :=
+      fun log => pure (reply q, q :: log)
+    let oracle := OracleComp.sumHandler (fun n => pure (⟨0, Nat.zero_lt_succ n⟩ : Fin (n + 1)))
+      logRequest
+    (OracleComp.interpret oracle
+      (ProbOracleComp.simulate (routedReedSolomonReply inputChannel proofChannel width transform)
+        (reedSolomonLeafOracleCheck table plan))).run log =
+      (reedSolomonLeafCheck table plan.width
+          (plan.assemble (plan.requests.map fun q =>
+            List.take plan.width (if q.1 then List.take width (reply (proofChannel, q.2))
+              else transform q.2 (List.take width (reply (inputChannel, q.2)))))),
+        (plan.requests.map fun q => (if q.1 then proofChannel else inputChannel, q.2)).reverse ++
+          log) := by
+  intro logRequest oracle
+  let simRun (reqs : List (Bool × List Bool)) (l : List (Op × List Bool)) :=
+    (OracleComp.interpret oracle
+      (ProbOracleComp.simulate (routedReedSolomonReply inputChannel proofChannel width transform)
+        (reqs.mapM fun q => List.take plan.width <$> ProbOracleComp.query q))).run l
+  have hmapM (reqs : List (Bool × List Bool)) (l : List (Op × List Bool)) :
+      simRun reqs l =
+        (reqs.map fun q =>
+            List.take plan.width (if q.1 then List.take width (reply (proofChannel, q.2))
+              else transform q.2 (List.take width (reply (inputChannel, q.2)))),
+          (reqs.map fun q => (if q.1 then proofChannel else inputChannel, q.2)).reverse ++ l) := by
+    induction reqs generalizing l with
+    | nil => rfl
+    | cons q reqs ih =>
+      simp only [simRun, List.mapM_cons, bind_pure_comp, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, OracleComp.interpret_bind,
+        OracleComp.interpret_map, StateT.run_bind, StateT.run_map, routedReedSolomonReply]
+      cases hq : q.1
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [OracleComp.interpret_map, OracleComp.interpret_map, StateT.run_map, StateT.run_map,
+          ProbOracleComp.query, OracleComp.interpret_query]
+        change (List.take plan.width
+            (transform q.2 (List.take width (reply (inputChannel, q.2)))) ::
+            (simRun reqs ((inputChannel, q.2) :: l)).1,
+          (simRun reqs ((inputChannel, q.2) :: l)).2) = _
+        rw [ih]
+        simp only [List.map_cons, hq, Bool.false_eq_true, ↓reduceIte, List.reverse_cons,
+          List.append_assoc, List.singleton_append]
+      · simp only [↓reduceIte]
+        rw [OracleComp.interpret_map, StateT.run_map, ProbOracleComp.query,
+          OracleComp.interpret_query]
+        change (List.take plan.width (List.take width (reply (proofChannel, q.2))) ::
+            (simRun reqs ((proofChannel, q.2) :: l)).1,
+          (simRun reqs ((proofChannel, q.2) :: l)).2) = _
+        rw [ih]
+        simp only [List.map_cons, hq, ↓reduceIte, List.reverse_cons, List.append_assoc,
+          List.singleton_append]
+  dsimp only [reedSolomonLeafOracleCheck, ReedSolomonLeafRequestPlan.read]
+  rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_map, OracleComp.interpret_map,
+    OracleComp.interpret_map, StateT.run_map, StateT.run_map]
+  change (reedSolomonLeafCheck table plan.width (plan.assemble (simRun plan.requests log).1),
+    (simRun plan.requests log).2) = _
+  rw [hmapM]
 
 private noncomputable def pairedRankSevenTrace (corrupt : Bool) :=
   let check := reedSolomonEncodedOracleCheckOnTapePaired (0 : Fin 3) 1 2 7 rankSevenTable
@@ -356,6 +567,36 @@ private noncomputable def pairedRankSevenTrace (corrupt : Bool) :=
     logRequest
   (OracleComp.interpret oracle check).run []
 
+private theorem pairedRankSevenTrace_eq (corrupt : Bool) :
+    pairedRankSevenTrace corrupt =
+      let reply (q : Fin 3 × List Bool) : List Bool :=
+        if corrupt && q == (1, rankSevenProofAddress) then [true] else []
+      let log1 := (rankSevenPlan.requests.map fun q =>
+        (if q.1 then (1 : Fin 3) else 0, q.2)).reverse
+      let ok1 := reedSolomonLeafCheck rankSevenTable rankSevenPlan.width
+        (rankSevenPlan.assemble (rankSevenPlan.requests.map fun q =>
+          List.take rankSevenPlan.width
+            (if q.1 then List.take 7 (reply (1, q.2)) else List.take 7 (reply (0, q.2)))))
+      if ok1 then
+        (reedSolomonLeafCheck rankSevenTable rankSevenPlan.width
+          (rankSevenPlan.assemble (rankSevenPlan.requests.map fun q =>
+            List.take rankSevenPlan.width
+              (if q.1 then List.take 7 (reply (2, q.2))
+                else powerShiftWord 7 rankSevenTable 1 q.2 (List.take 7 (reply (0, q.2)))))),
+          (rankSevenPlan.requests.map fun q =>
+            (if q.1 then (2 : Fin 3) else 0, q.2)).reverse ++ log1)
+      else (false, log1) := by
+  dsimp only [pairedRankSevenTrace, reedSolomonEncodedOracleCheckOnTapePaired,
+    reedSolomonEncodedOracleCheckOnTapeWithChannels, reedSolomonEncodedOracleCheckOnTapeShifted,
+    checkEncodedOnTapeWithTransform, reedSolomonEncodedOracleCheckOnTape, checkEncodedPath]
+  rw [ofPathFrames_eq_rankSevenPlan, OracleComp.interpret_bind, StateT.run_bind]
+  dsimp only [Bind.bind, Id.instMonad]
+  rw [interpret_simulate_leafOracleCheck_log]
+  split
+  · rw [interpret_simulate_leafOracleCheck_log, List.append_nil]
+  · simp only [List.append_nil]
+    rfl
+
 -- The off-graph address is read on both proof channels for the zero word. Corrupting the
 -- original proof's reply at that address causes rejection before any read on the shifted channel.
 example :
@@ -365,7 +606,51 @@ example :
     (pairedRankSevenTrace true).1 = false ∧
     (1, rankSevenProofAddress) ∈ (pairedRankSevenTrace true).2 ∧
     ((pairedRankSevenTrace true).2.any fun q => q.1 == 2) = false := by
-  decide +kernel
+  have hzero :
+      reedSolomonLeafCheck rankSevenTable rankSevenPlan.width
+        (rankSevenPlan.assemble (rankSevenPlan.requests.map fun _ => [])) = true :=
+    reedSolomonLeafCheck_assemble_all_false _ _ _ fun _ hv _ hb => by
+      rcases List.mem_map.mp hv with ⟨_, _, rfl⟩
+      cases hb
+  have hzeroShift :
+      reedSolomonLeafCheck rankSevenTable rankSevenPlan.width
+        (rankSevenPlan.assemble (rankSevenPlan.requests.map fun q =>
+          List.take rankSevenPlan.width
+            (if q.1 then [] else powerShiftWord 7 rankSevenTable 1 q.2 []))) = true := by
+    refine reedSolomonLeafCheck_assemble_all_false _ _ _ fun _ hv b hb => ?_
+    rcases List.mem_map.mp hv with ⟨⟨tag, addr⟩, _, rfl⟩
+    have hb' := List.mem_of_mem_take hb
+    cases tag
+    · simp only [Bool.false_eq_true, ↓reduceIte, powerShiftWord] at hb'
+      have hb'' := List.mem_of_mem_take hb'
+      rw [fieldMul_of_all_false _ _ _ (fun _ h => by cases h)] at hb''
+      exact List.eq_of_mem_replicate hb''
+    · simp at hb'
+  have hcorrupt :
+      reedSolomonLeafCheck rankSevenTable rankSevenPlan.width
+        (rankSevenPlan.assemble (rankSevenPlan.requests.map fun q =>
+          List.take rankSevenPlan.width
+            (if q.1 then List.take 7 (if q.2 = rankSevenProofAddress then [true] else [])
+              else []))) = false := by
+    decide +kernel
+  have hfalse := pairedRankSevenTrace_eq false
+  have htrue := pairedRankSevenTrace_eq true
+  dsimp only at hfalse htrue
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.take_nil, ite_self, hzero,
+    hzeroShift] at hfalse
+  simp only [Bool.true_and, beq_iff_eq, Prod.mk.injEq, Fin.reduceEq, false_and, true_and,
+    ↓reduceIte, List.take_nil, hcorrupt, Bool.false_eq_true] at htrue
+  rw [hfalse, htrue]
+  refine ⟨rfl, ?_, ?_, rfl, ?_, ?_⟩
+  · exact List.mem_append_right _ (List.mem_reverse.mpr
+      (List.mem_map.mpr ⟨(true, rankSevenProofAddress), rankSevenPlan_mem.2, rfl⟩))
+  · exact List.mem_append_left _ (List.mem_reverse.mpr
+      (List.mem_map.mpr ⟨(true, rankSevenProofAddress), rankSevenPlan_mem.2, rfl⟩))
+  · exact List.mem_reverse.mpr
+      (List.mem_map.mpr ⟨(true, rankSevenProofAddress), rankSevenPlan_mem.2, rfl⟩)
+  · simp only [List.any_eq_false, List.mem_reverse, List.mem_map, beq_iff_eq]
+    rintro _ ⟨⟨tag, _⟩, _, rfl⟩
+    cases tag <;> simp
 
 -- Over GF(8) the terminal code has cutoff one. The data channel gives a constant word with
 -- an excess reply bit. The pair accepts at exponent zero and rejects at exponent one because

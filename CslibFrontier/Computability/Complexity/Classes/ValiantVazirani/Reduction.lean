@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PairwiseIndependentHash.Shift
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fin.Tuple.Take
 import Mathlib.Data.List.GetD
 
@@ -629,10 +630,9 @@ theorem two_pow_le_two_mul_card_exists_row {M W : ℕ} (hM : 0 < M) (good : List
   set s := Finset.univ.filter fun b : Fin W → Bool => good (List.ofFn b) with hs
   have hMq : (0 : ℚ) < M := Nat.cast_pos.2 hM
   have hq : (3 / (32 * M) : ℚ) ≤ (s.dens : ℚ) := by
-    rw [Finset.dens, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    push_cast
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    linarith [show (3 * 2 ^ W : ℚ) ≤ 32 * M * s.card by exact_mod_cast hgood]
+    rw [Finset.dens, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, NNRat.cast_div,
+      NNRat.cast_natCast, NNRat.cast_natCast, div_le_div_iff₀ (by positivity) (by positivity)]
+    cast_linarith
   have h11 : (1 : ℚ) ≤ (Fintype.card (Fin (11 * M)) : ℚ) * (3 / (32 * M)) := by
     rw [Fintype.card_fin]
     push_cast
@@ -645,10 +645,9 @@ theorem two_pow_le_two_mul_card_exists_row {M W : ℕ} (hM : 0 < M) (good : List
       (Finset.univ.filter fun ω : Fin (11 * M) → BitString W => ∃ j, ω j ∈ s).card :=
     Finset.card_equiv BitString.blocksEquiv fun r => by simp [BitString.listRows_eq_ofFn, hs]
   rw [Finset.dens, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Fintype.card_fin, ← hcard] at h
-  push_cast at h
-  rw [le_div_iff₀ (by positivity), ← pow_mul, mul_comm W] at h
-  exact_mod_cast (by push_cast; linarith : ((2 ^ (11 * M * W) : ℕ) : ℚ) ≤
+    Fintype.card_fin, ← hcard, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
+    le_div_iff₀ (by positivity), ← pow_mul, mul_comm W] at h
+  exact_mod_cast (by cast_linarith : ((2 ^ (11 * M * W) : ℕ) : ℚ) ≤
     ((2 * (Finset.univ.filter fun r : Fin (11 * M * W) → Bool =>
       ∃ b ∈ BitString.listRows (11 * M) W (List.ofFn r), good b).card : ℕ) : ℚ))
 

@@ -209,6 +209,43 @@ theorem formulaSize_slice_lower_bound_of_round
   refine (hlo.trans (add_le_add hup le_rfl)).trans ?_
   exact (add_le_add (add_le_add le_rfl hsum) le_rfl).trans_eq (by ring)
 
+/-- Convenience wrapper around `formulaSize_slice_lower_bound_of_round` supplying the common
+`decodeRestrictionWord` marginal probabilities, `d`-wise independence of polynomial restriction
+words, and `num / den ≤ 1 / 2` from `2 * num ≤ den`. -/
+theorem formulaSize_slice_lower_bound_of_hash_round
+    (s : ℕ → ℕ) {m d : ℕ} (hm0 : m ≠ 0) (hd1 : 1 ≤ d) (b : Fin m)
+    {num den : ℚ≥0} (hshrink : 2 * num ≤ den) (c : ℚ≥0)
+    (hround : ∀ (q : ℚ≥0),
+      (𝔼 w : Cslib.BitString m,
+        if decodeRestrictionWord b w = none then (1 : ℚ≥0) else 0) = ((2 : ℚ≥0) ^ (b : ℕ))⁻¹ →
+      (∀ v, (𝔼 w : Cslib.BitString m,
+        if decodeRestrictionWord b w = some v then (1 : ℚ≥0) else 0) = q) →
+      Probability.IsKWiseIndependentHash d
+        (fun j : Fin d → BinaryField m => fun i : Fin (2 ^ m) =>
+          polynomialHashWord hm0 j ((Cslib.BitString.equivFin m).symm i)) →
+      ∀ f : BooleanFunction (2 ^ m),
+        (𝔼 j : Fin d → BinaryField m,
+          (formulaSize (f ∘ Cslib.BitString.PartialAssignment.fill
+            (fun i => decodeRestrictionWord b
+              (polynomialHashWord hm0 j ((Cslib.BitString.equivFin m).symm i)))) : ℚ≥0)) ≤
+          (num / den) * formulaSize f + c)
+    (r : ℕ) (hcutoff : 1 + r * (2 * (m + d * (13 * m ^ 2 + 8 * m)) + 4 * (b : ℕ) + 6) ≤ s m) :
+    (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ (b : ℕ))⁻¹) ^ r ≤
+      (num / den) ^ r * formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) +
+        (computableFunctionsLogBound m (s m) : ℚ≥0) + 2 * c := by
+  have ha : num / den ≤ 1 / 2 := by
+    rcases eq_or_ne den 0 with rfl | hden
+    · simp
+    · rw [div_le_iff₀ (pos_iff_ne_zero.mpr hden)]
+      calc num = (2 * num) * (1 / 2) := by ring
+        _ ≤ den * (1 / 2) := by gcongr
+        _ = (1 / 2 : ℚ≥0) * den := by ring
+  exact formulaSize_slice_lower_bound_of_round s hm0 hd1 b (num / den) c ha
+    (fun f => hround _ (expect_decodeRestrictionWord_none b)
+      (expect_decodeRestrictionWord_some_eq b)
+      (isKWiseIndependentHash_polynomialRestriction_words (d := d) hm0) f)
+    r hcutoff
+
 /-- Finite formula lower bound for the exact threshold slice. The budget permits each
 polynomial restriction to have an accepted completion, and the factor multiplying the formula
 size is the bound obtained by iterating the checked one-round shrinkage inequality. -/
@@ -220,59 +257,24 @@ theorem formulaSize_slice_lower_bound
       (19 / (2 : ℚ≥0) ^ (3 * k)) ^ r *
         formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) +
       (computableFunctionsLogBound m (s m) : ℚ≥0) + 8 := by
-  let d : ℕ := 2 ^ (3 * k)
-  let b : Fin m := ⟨2 * k, hm⟩
   let P : ℚ≥0 := 2 ^ k
-  let a : ℚ≥0 := 19 / (2 : ℚ≥0) ^ (3 * k)
-  have hm0 : m ≠ 0 := by omega
-  have hd : 2 ≤ d := by
-    change 2 ^ 1 ≤ 2 ^ (3 * k)
-    gcongr
-    omega
   have hP : 1 ≤ P := one_le_pow₀ (by decide : (1 : ℚ≥0) ≤ 2)
-  have hPow2 : P ^ 2 = (2 : ℚ≥0) ^ (2 * k) := by
-    dsimp only [P]
-    rw [← pow_mul, Nat.mul_comm]
-  have hPow3 : P ^ 3 = (2 : ℚ≥0) ^ (3 * k) := by
-    dsimp only [P]
-    rw [← pow_mul, Nat.mul_comm]
+  have hPow2 : P ^ 2 = (2 : ℚ≥0) ^ (2 * k) := by dsimp only [P]; rw [← pow_mul, Nat.mul_comm]
+  have hPow3 : P ^ 3 = (2 : ℚ≥0) ^ (3 * k) := by dsimp only [P]; rw [← pow_mul, Nat.mul_comm]
   have hn : P ^ 2 ≤ ((2 ^ m : ℕ) : ℚ≥0) := by
     rw [hPow2, Nat.cast_pow, Nat.cast_ofNat]
     exact pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) hm.le
-  have hdeg : P ^ 3 ≤ d := by
-    rw [hPow3]
-    norm_cast
-  let decode := decodeRestrictionWord b
-  let q : ℚ≥0 :=
-    𝔼 w : Cslib.BitString m, if decode w = some false then (1 : ℚ≥0) else 0
-  have hfree : (𝔼 w : Cslib.BitString m, if decode w = none then (1 : ℚ≥0) else 0) =
-      (P ^ 2)⁻¹ := by
-    simpa only [decode, hPow2] using expect_decodeRestrictionWord_none b
-  have hfixed v : (𝔼 w : Cslib.BitString m,
-      if decode w = some v then (1 : ℚ≥0) else 0) = q :=
-    expect_decodeRestrictionWord_some_eq b v
-  have hround (f : BooleanFunction (2 ^ m)) :
-      (𝔼 j : Fin d → BinaryField m,
-        (formulaSize (f ∘ (polynomialRestriction hm0 j b).fill) : ℚ≥0)) ≤
-        a * formulaSize f + 4 := by
-    change (𝔼 j : Fin d → BinaryField m,
-        (formulaSize (f ∘ Cslib.BitString.PartialAssignment.fill
-          (fun i => decode (polynomialHashWord hm0 j ((Cslib.BitString.equivFin m).symm i)))) :
-          ℚ≥0)) ≤ _
-    simpa only [hPow3, a] using
-      expect_formulaSize_comp_hashFill_le
-        (isKWiseIndependentHash_polynomialRestriction_words (d := d) hm0)
-        decode hP hn hdeg hfree hfixed f
-  have ha : a ≤ 1 / 2 := by
-    change 19 / (2 : ℚ≥0) ^ (3 * k) ≤ _
-    apply (div_le_iff₀ (by positivity)).mpr
-    calc
-      _ ≤ (1 / 2 : ℚ≥0) * 2 ^ 6 := by norm_num
-      _ ≤ _ := mul_le_mul_of_nonneg_left
-        (pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) (by omega)) (by positivity)
+  have hshrink : (2 : ℚ≥0) * 19 ≤ (2 : ℚ≥0) ^ (3 * k) :=
+    (by norm_num : (2 : ℚ≥0) * 19 ≤ 2 ^ 6).trans
+      (pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) (by omega))
   simpa only [show (2 : ℚ≥0) * 4 = 8 by norm_num] using
-    formulaSize_slice_lower_bound_of_round s hm0 ((by decide : 1 ≤ 2).trans hd) b a 4 ha
-      hround r hcutoff
+    formulaSize_slice_lower_bound_of_hash_round s (d := 2 ^ (3 * k)) (by omega)
+      (Nat.one_le_pow _ 2 (by decide)) ⟨2 * k, hm⟩ hshrink 4
+      (fun _ hfree hfixed hhash f => by
+        simpa only [hPow3] using expect_formulaSize_comp_hashFill_le hhash
+          (decodeRestrictionWord ⟨2 * k, hm⟩) hP hn (by rw [hPow3]; norm_cast)
+          (by simpa only [hPow2] using hfree) hfixed f)
+      r hcutoff
 
 /-- A cubic cutoff that admits zero completions of up to `m` polynomial restriction rounds
 with `2^(3*k)` coefficients and a `2*k`-bit prefix. -/

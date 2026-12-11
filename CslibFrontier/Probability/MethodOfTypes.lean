@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Probability.Entropy
 public import Mathlib.Topology.Basic
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Probability.PMF
 import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -168,11 +169,9 @@ private lemma typeClass_succ_update_prod_factorial {Ω : Type*} [Fintype Ω] [De
     ∏ ω : Ω, (count ω).factorial = count ω₀ * ∏ ω : Ω, (c' ω).factorial := by
   intro c'
   refine ⟨?_, ?_⟩
-  · have h1 := Finset.add_sum_erase Finset.univ count (Finset.mem_univ ω₀)
-    have h2 := Finset.add_sum_erase Finset.univ c' (Finset.mem_univ ω₀)
-    have her : ∑ ω ∈ Finset.univ.erase ω₀, c' ω = ∑ ω ∈ Finset.univ.erase ω₀, count ω :=
-      Finset.sum_congr rfl fun ω hω => Function.update_of_ne (Finset.ne_of_mem_erase hω) _ _
-    have hc0 : c' ω₀ = count ω₀ - 1 := Function.update_self _ _ _
+  · have hsum := Finset.sum_apply_update_add_of_mem (Finset.mem_univ ω₀) (fun _ n => n) count
+      (count ω₀ - 1)
+    dsimp only [c']
     omega
   · rw [← Finset.mul_prod_erase Finset.univ (fun ω => (count ω).factorial) (Finset.mem_univ ω₀),
       ← Finset.mul_prod_erase Finset.univ (fun ω => (c' ω).factorial) (Finset.mem_univ ω₀)]

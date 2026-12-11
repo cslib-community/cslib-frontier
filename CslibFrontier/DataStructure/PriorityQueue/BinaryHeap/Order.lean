@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Model
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Indexed binary min-heap: the order lemmas of sift-up and sift-down
@@ -159,32 +160,29 @@ theorem HeapShape.swap {mem : ℕ → ℕ} {a b : ℕ} (h : HeapShape N base S m
   have hne : mem (base + N + a) ≠ mem (base + N + b) := fun he => hab (by rw [← hpa, ← hpb, he])
   have hH (i : ℕ) (hi : 1 ≤ i) (hiS : i ≤ S) : m' (base + N + i) = if i = b then mem (base + N + a)
       else if i = a then mem (base + N + b) else mem (base + N + i) := by
-    simp only [m', swapMem, Function.update_apply]; split_ifs <;> omega
+    split_ifs <;> update_simp [m', swapMem]
   have hP (v : ℕ) (hv : v < N) : m' (base + 2 * N + 1 + v) = if v = mem (base + N + a) then b
       else if v = mem (base + N + b) then a else mem (base + 2 * N + 1 + v) := by
-    simp only [m', swapMem, Function.update_apply]; split_ifs <;> omega
+    split_ifs <;> update_simp [m', swapMem]
   have hD (c : ℕ) (hc : c ≤ base + N ∨ base + 3 * N < c) : m' c = mem c := by
-    simp only [m', swapMem, Function.update_apply]; split_ifs <;> omega
+    update_simp [m', swapMem]
   have hK : ∀ v < N, m' (base + v) = mem (base + v) := fun _ hv => hD _ (Or.inl (by omega))
-  refine ⟨⟨h.size_le, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, hD⟩
-  · intro i hi hiS
-    rw [hH i hi hiS]
+  refine ⟨⟨h.size_le, fun i hi hiS => ?_, fun i hi hiS => ?_, fun v hv => ?_, fun v hv hv0 => ?_⟩,
+    ?_, ?_, fun i hi hiS hia hib => ?_, fun v hv => ?_, hD⟩
+  · rw [hH i hi hiS]
     split_ifs
     exacts [hva, hvb, h.vertex_lt i hi hiS]
-  · intro i hi hiS
-    rw [hH i hi hiS]
+  · rw [hH i hi hiS]
     split_ifs with h1 h2
     · rw [hP _ hva, ite_eq_left rfl, h1]
     · rw [hP _ hvb, ite_eq_right hne.symm, ite_eq_left rfl, h2]
     · have hpi := h.pos_vertex i hi hiS
       rw [hP _ (h.vertex_lt i hi hiS), ite_eq_right fun he => h2 (by rw [← hpi, he, hpa]),
         ite_eq_right fun he => h1 (by rw [← hpi, he, hpb]), hpi]
-  · intro v hv
-    rw [hP v hv]
+  · rw [hP v hv]
     split_ifs
     exacts [hbS, haS, h.pos_le v hv]
-  · intro v hv hv0
-    rw [hP v hv] at hv0 ⊢
+  · rw [hP v hv] at hv0 ⊢
     split_ifs at hv0 ⊢ with h1 h2
     · rw [hH b hb hbS, ite_eq_left rfl, h1]
     · rw [hH a ha haS, ite_eq_right hab, ite_eq_left rfl, h2]
@@ -193,10 +191,8 @@ theorem HeapShape.swap {mem : ℕ → ℕ} {a b : ℕ} (h : HeapShape N base S m
         ite_eq_right fun he => h1 (by rw [← hvp, he]), hvp]
   · simp only [heapEntry, hH a ha haS, hab, ↓reduceIte, hK _ hvb]
   · simp only [heapEntry, hH b hb hbS, ↓reduceIte, hK _ hva]
-  · intro i hi hiS hia hib
-    simp only [heapEntry, hH i hi hiS, hib, hia, ↓reduceIte, hK _ (h.vertex_lt i hi hiS)]
-  · intro v hv
-    rw [hP v hv]
+  · simp only [heapEntry, hH i hi hiS, hib, hia, ↓reduceIte, hK _ (h.vertex_lt i hi hiS)]
+  · rw [hP v hv]
     split_ifs <;> simp [*, Nat.ne_of_gt ha, Nat.ne_of_gt hb]
 
 /-- The child of `a` with the highest priority in a heap of size `S`: the right child when it

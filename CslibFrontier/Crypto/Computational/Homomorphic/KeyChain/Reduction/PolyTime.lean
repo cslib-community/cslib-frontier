@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.PolyTime
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native runtime of the encrypted-link reduction
@@ -63,7 +62,7 @@ theorem isPPTOn_chooseLinkAt {n beforeCount afterCount bitIndex : α → ℕ}
     IsPPTOn input (encProd (encProd encBool encBool) encBits)
       (fun a => E.chooseLinkAt (n a) (beforeCount a) (afterCount a) (bitIndex a)
         (challengePk a)) := by
-  ppt [chooseLinkAt, activeLinkState, encLinkState]
+  realize_ppt [chooseLinkAt, activeLinkState, encLinkState]
 
 include hencrypt htest in
 /-- The guessing stage is native strict PPT on every saved string, including malformed ones. -/
@@ -74,9 +73,8 @@ theorem isPPTOn_guessLink {n : α → ℕ} {state challengeCiphertext : α → L
     (hchallenge : ComputableInPolyTime challengeCiphertext input encBits) :
     IsPPTOn input encBool
       (fun a => E.guessLink test (n a) (state a) (challengeCiphertext a)) := by
-  have hctx := linkStateDecoder.computableInPolyTime.comp hstate
-  dsimp only [encLinkState] at hctx
-  ppt [guessLink]
+  have _ := linkStateDecoder.computableInPolyTime
+  realize_ppt [guessLink, encLinkState]
 
 include hkeyGen hencrypt htest
 
@@ -86,13 +84,13 @@ theorem isPPT_linkAdversaryAt {beforeCount afterCount bitIndex : ℕ → ℕ}
     (hafter : ComputableInPolyTime afterCount encUnary encUnary)
     (hindex : ComputableInPolyTime bitIndex encUnary encUnary) :
     (E.linkAdversaryAt beforeCount afterCount bitIndex test).IsPPT := by
-  constructor <;> ppt [linkAdversaryAt]
+  constructor <;> realize_ppt [linkAdversaryAt]
 
 /-- Uniform dyadic link and bit selection remains strict PPT, including rejected padding. -/
 theorem isPPT_linkAdversary {depth capacity : ℕ → ℕ}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (E.linkAdversary depth capacity test).IsPPT := by
-  constructor <;> ppt [linkAdversary]
+  constructor <;> realize_ppt [linkAdversary]
 
 end Cslib.Crypto.Homomorphic.Scheme

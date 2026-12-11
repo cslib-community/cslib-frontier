@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.RatFunc.AsPolynomial
 import CslibFrontier.Probability.PMF.PolynomialAgreement
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -272,18 +273,8 @@ private lemma logUpClearedPoly_eval_neg {F : Type*} [Field F] [DecidableEq F]
 private lemma logUpClearedPoly_natDegree_le {F : Type*} [Field F] [DecidableEq F]
     (f t : List F) (m : Fin t.length → ℕ) :
     (logUpClearedPoly f t m).natDegree ≤ (f.toFinset ∪ t.toFinset).card - 1 := by
-  let S : Finset F := f.toFinset ∪ t.toFinset
-  change (∑ a ∈ S, C (logUpCoeff f t m a) * ∏ b ∈ S.erase a, (X + C b)).natDegree ≤ S.card - 1
-  refine natDegree_sum_le_of_forall_le _ _ fun a ha => ?_
-  refine (natDegree_C_mul_le _ _).trans ?_
-  refine (natDegree_prod_le _ _).trans ?_
-  have hsum : (∑ b ∈ S.erase a, (X + C b).natDegree) = (S.erase a).card := by
-    have hcongr : (∑ b ∈ S.erase a, (X + C b).natDegree) = ∑ _b ∈ S.erase a, 1 := by
-      refine Finset.sum_congr rfl fun b _ => ?_
-      exact natDegree_X_add_C b
-    rw [hcongr]
-    simp
-  rw [hsum, Finset.card_erase_of_mem ha]
+  nat_degree [logUpClearedPoly]
+  rw [Finset.card_erase_of_mem ‹_›]
 
 private theorem logUpClearedPoly_aeval_eq {F K : Type*} [Field F] [DecidableEq F]
     [Field K] [Algebra F K] (f t : List F) (m : Fin t.length → ℕ) (z : K)

@@ -68,47 +68,50 @@ private theorem sum_erase_linearProfile [Fintype ι] [DecidableEq ι] (μ : Fin 
     (fun j a => slotAlloc μ ω j * a), mul_zero, zero_add]
   simp only [linearProfile_apply, linearValuation_apply, mul_comm]
 
+private abbrev shiftUpFun (σ : Fin k ↪ ι) (t : Fin k) (tail : ι) (r : Fin k) : ι :=
+  if _h : r.val < t.val then σ r
+  else if h2 : r.val + 1 < k then σ ⟨r.val + 1, h2⟩
+  else tail
+
+private theorem shiftUp_inj (σ : Fin k ↪ ι) (t : Fin k) (tail : ι)
+    (htail : ∀ r : Fin k, r ≠ t → tail ≠ σ r) :
+    Function.Injective (shiftUpFun σ t tail) := by
+  intro a b hab
+  have ha_case : ∀ r : Fin k,
+      (r.val < t.val ∧ shiftUpFun σ t tail r = σ r) ∨
+      (t.val ≤ r.val ∧ ∃ h2 : r.val + 1 < k, shiftUpFun σ t tail r = σ ⟨r.val + 1, h2⟩) ∨
+      (t.val ≤ r.val ∧ r.val + 1 = k ∧ shiftUpFun σ t tail r = tail) := by
+    intro r
+    by_cases h1 : r.val < t.val
+    · exact Or.inl ⟨h1, by simp only [shiftUpFun, h1, ↓reduceDIte]⟩
+    · by_cases h2 : r.val + 1 < k
+      · exact Or.inr (Or.inl ⟨by omega, h2, by simp only [shiftUpFun, h1, h2, ↓reduceDIte]⟩)
+      · exact Or.inr (Or.inr ⟨by omega, by omega, by simp only [shiftUpFun, h1, h2, ↓reduceDIte]⟩)
+  rcases ha_case a with ⟨ha1, ha⟩ | ⟨ha1, ha2, ha⟩ | ⟨ha1, ha2, ha⟩ <;>
+    rcases ha_case b with ⟨hb1, hb⟩ | ⟨hb1, hb2, hb⟩ | ⟨hb1, hb2, hb⟩
+  · exact σ.injective (ha.symm.trans (hab.trans hb))
+  · have := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
+    exact absurd this (by dsimp; omega)
+  · exact absurd (ha.symm.trans (hab.trans hb)).symm
+      (htail a (Fin.ne_of_val_ne (by omega)))
+  · have := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
+    exact absurd this (by dsimp; omega)
+  · have h := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
+    exact Fin.ext (by dsimp at h; omega)
+  · exact absurd (ha.symm.trans (hab.trans hb)).symm
+      (htail ⟨a.val + 1, ha2⟩ (Fin.ne_of_val_ne (by dsimp; omega)))
+  · exact absurd (ha.symm.trans (hab.trans hb))
+      (htail b (Fin.ne_of_val_ne (by omega)))
+  · exact absurd (ha.symm.trans (hab.trans hb))
+      (htail ⟨b.val + 1, hb2⟩ (Fin.ne_of_val_ne (by dsimp; omega)))
+  · exact Fin.ext (by omega)
+
 /-- The assignment obtained from `σ` by dropping slot `t`, shifting slots `t + 1, …, k - 1` up by
 one position, and placing `tail` into the last slot `k - 1`. -/
 private def shiftUp (σ : Fin k ↪ ι) (t : Fin k) (tail : ι)
     (htail : ∀ r : Fin k, r ≠ t → tail ≠ σ r) : Fin k ↪ ι where
-  toFun r :=
-    if h : r.val < t.val then σ r
-    else if h2 : r.val + 1 < k then σ ⟨r.val + 1, h2⟩
-    else tail
-  inj' a b hab := by
-    have ha_case : ∀ r : Fin k,
-        (r.val < t.val ∧ (if h : r.val < t.val then σ r
-          else if h2 : r.val + 1 < k then σ ⟨r.val + 1, h2⟩ else tail) = σ r) ∨
-        (t.val ≤ r.val ∧ ∃ h2 : r.val + 1 < k, (if h : r.val < t.val then σ r
-          else if h2 : r.val + 1 < k then σ ⟨r.val + 1, h2⟩ else tail) = σ ⟨r.val + 1, h2⟩) ∨
-        (t.val ≤ r.val ∧ r.val + 1 = k ∧ (if h : r.val < t.val then σ r
-          else if h2 : r.val + 1 < k then σ ⟨r.val + 1, h2⟩ else tail) = tail) := by
-      intro r
-      by_cases h1 : r.val < t.val
-      · left; exact ⟨h1, by simp only [h1, ↓reduceDIte]⟩
-      · by_cases h2 : r.val + 1 < k
-        · right; left; exact ⟨by omega, h2, by simp only [h1, h2, ↓reduceDIte]⟩
-        · right; right; exact ⟨by omega, by omega, by simp only [h1, h2, ↓reduceDIte]⟩
-    dsimp only at hab
-    rcases ha_case a with ⟨ha1, ha⟩ | ⟨ha1, ha2, ha⟩ | ⟨ha1, ha2, ha⟩ <;>
-      rcases ha_case b with ⟨hb1, hb⟩ | ⟨hb1, hb2, hb⟩ | ⟨hb1, hb2, hb⟩
-    · exact σ.injective (ha.symm.trans (hab.trans hb))
-    · have := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      exact absurd this (by dsimp; omega)
-    · exact absurd (ha.symm.trans (hab.trans hb)).symm
-        (htail a (Fin.ne_of_val_ne (by omega)))
-    · have := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      exact absurd this (by dsimp; omega)
-    · have h := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      apply Fin.ext; dsimp at h; omega
-    · exact absurd (ha.symm.trans (hab.trans hb)).symm
-        (htail ⟨a.val + 1, ha2⟩ (Fin.ne_of_val_ne (by dsimp; omega)))
-    · exact absurd (ha.symm.trans (hab.trans hb))
-        (htail b (Fin.ne_of_val_ne (by omega)))
-    · exact absurd (ha.symm.trans (hab.trans hb))
-        (htail ⟨b.val + 1, hb2⟩ (Fin.ne_of_val_ne (by dsimp; omega)))
-    · apply Fin.ext; omega
+  toFun := shiftUpFun σ t tail
+  inj' := shiftUp_inj σ t tail htail
 
 private theorem shiftUp_lt (σ : Fin k ↪ ι) (t : Fin k) (tail : ι)
     (htail : ∀ r : Fin k, r ≠ t → tail ≠ σ r) {r : Fin k} (hr : r.val < t.val) :

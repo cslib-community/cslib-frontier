@@ -32,6 +32,8 @@ dependencies.
 
 ## Main results
 
+* `Cslib.DataStructure.SearchTree.inorder_map`, `Cslib.DataStructure.SearchTree.mem_inorder_node`:
+  mapping and node-membership lemmas for `inorder`.
 * `Cslib.DataStructure.SearchTree.ordered_iff_pairwise_inorder`: `Ordered t` holds iff
   `(inorder t).Pairwise (· < ·)`.
 * `Cslib.DataStructure.SearchTree.preorder_perm_inorder`: `preorder t` is a permutation of
@@ -88,6 +90,18 @@ theorem preorder_perm_inorder (t : BinaryTree α) : (preorder t).Perm (inorder t
 /-- Membership in `preorder t` agrees with membership in `inorder t`. -/
 theorem mem_preorder_iff {x : α} {t : BinaryTree α} : x ∈ preorder t ↔ x ∈ inorder t :=
   (preorder_perm_inorder t).mem_iff
+
+/-- Mapping a function over a tree commutes with `inorder`. -/
+@[simp] theorem inorder_map {β : Type*} (f : α → β) (t : BinaryTree α) :
+    inorder (t.map f) = (inorder t).map f := by
+  induction t with
+  | nil => rfl
+  | node a l r hl hr => simp [BinaryTree.map, hl, hr]
+
+/-- Membership in `inorder (.node a l r)` splits across `l`, `a`, and `r`. -/
+theorem mem_inorder_node {e a : α} {l r : BinaryTree α} :
+    e ∈ inorder (.node a l r) ↔ e ∈ inorder l ∨ e = a ∨ e ∈ inorder r := by
+  simp [inorder]
 
 /-- `preorder t` contains exactly `t.numNodes` entries. -/
 @[simp] theorem length_preorder (t : BinaryTree α) : (preorder t).length = t.numNodes := by

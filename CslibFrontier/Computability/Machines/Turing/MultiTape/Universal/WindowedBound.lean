@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Windowed
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -50,10 +51,17 @@ abbrev eWin : Win ↪ List Bool := encProd eSym (encList eTape)
 
 /-- Problems of the divide-and-conquer simulation: the description, the number of steps in unary
 and the windows. -/
-abbrev Prob := Desc × ℕ × Win
+structure Prob where
+  /-- Encoded machine description. -/
+  desc : Desc
+  /-- Number of simulation steps (encoded in unary). -/
+  steps : ℕ
+  /-- Current windowed tape configuration. -/
+  win : Win
 
-/-- The encoding of problems. -/
-abbrev eProb : Prob ↪ List Bool := encProd eDesc (encProd encUnary eWin)
+/-- Right-nested encoding of `desc`, unary `steps`, and `win`. -/
+enc_structure eProb : Prob where
+  desc : eDesc, steps : encUnary, win : eWin
 
 /-- Solutions: the windows after the steps and the emitted symbols. -/
 abbrev Sol := Win × List ℕ
@@ -63,10 +71,17 @@ abbrev eSol : Sol ↪ List Bool := encProd eWin (encList encUnary)
 
 /-- Saved data: the number of steps of the second half, the windows after the first half and the
 symbols it emitted. -/
-abbrev Saved := ℕ × Win × List ℕ
+structure Saved where
+  /-- Number of steps remaining for the second half (encoded in unary). -/
+  steps : ℕ
+  /-- Windows after pasting the first half back. -/
+  win : Win
+  /-- Output symbols emitted during the first half. -/
+  out : List ℕ
 
-/-- The encoding of saved data. -/
-abbrev eSaved : Saved ↪ List Bool := encProd encUnary (encProd eWin (encList encUnary))
+/-- Right-nested encoding of unary `steps`, `win`, and unary-encoded `out`. -/
+enc_structure eSaved : Saved where
+  steps : encUnary, win : eWin, out : (encList encUnary)
 
 /-! ### Bounds -/
 

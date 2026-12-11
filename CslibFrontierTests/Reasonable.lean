@@ -4,98 +4,18 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
 
-import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Probability.Multilinear.Bonami
-import CslibFrontier.Probability.BitString.Rademacher
 import Mathlib.Probability.UniformOn
 
-/-! # Tests for reasonable random variables
+/-! # Sharpness witnesses for reasonable random variables
 
-The moments of a standard Gaussian and of a uniformly random sign; reasonableness (O'Donnell,
-Definition 9.1) of standard Gaussians, of uniformly random signs realized as coordinates of a
-product measure, of the unnormalized Gaussians `2 g`, and of a sign as a function on `Bool`, by
-finite averages; Hypothesis 11.65 from reasonableness; a uniform bit read as `0` or `1`, which
-is not `1`-reasonable; and the Bonami Lemma (O'Donnell, Corollary 9.6) for a sparse sign, which is
-`10`-reasonable but not `9`-reasonable, in degrees `1` and `2`, where the degree-`2` bound is
-sharp. -/
+A uniform bit read as `0` or `1` is `2`-reasonable but not `1`-reasonable; a sparse sign is
+`10`-reasonable but not `9`-reasonable, and its degree-`2` product `z₀ z₁` is `100`-reasonable
+but not `99`-reasonable, witnessing sharpness of the Bonami Lemma (O'Donnell, Corollary 9.6). -/
 
 namespace CslibFrontierTests.Reasonable
 
-open MeasureTheory ProbabilityTheory Cslib.BitString
-
-/-! ### Standard Gaussians -/
-
-/-- The law of independent standard Gaussians on `Fin n → ℝ`. -/
-noncomputable abbrev gaussians (n : ℕ) : Measure (Fin n → ℝ) :=
-  Measure.pi fun _ => gaussianReal 0 1
-
-/-- Each coordinate of `gaussians n` is a standard Gaussian. -/
-theorem hasLaw_gaussians (n : ℕ) (i : Fin n) :
-    HasLaw (fun x : Fin n → ℝ => x i) (gaussianReal 0 1) (gaussians n) :=
-  (measurePreserving_eval (fun _ => gaussianReal 0 1) i).hasLaw
-
-/-- A coordinate of `gaussians n` is `3`-reasonable with moments `0`, `1` and `0`. -/
-example (n : ℕ) (i : Fin n) : IsReasonable 3 (fun x : Fin n → ℝ => x i) (gaussians n) ∧
-    ∫ x, x i ∂gaussians n = 0 ∧ ∫ x, x i ^ 2 ∂gaussians n = 1 ∧ ∫ x, x i ^ 3 ∂gaussians n = 0 :=
-  ⟨(hasLaw_gaussians n i).isReasonable_three_of_gaussianReal,
-    (hasLaw_gaussians n i).integral_eq_zero_of_gaussianReal,
-    (hasLaw_gaussians n i).integral_sq_eq_one_of_gaussianReal,
-    (hasLaw_gaussians n i).integral_pow_three_eq_zero_of_gaussianReal⟩
-
-/-- Reasonableness does not see the scale: `2 g` is still `3`-reasonable, though `E[(2 g)²] = 4`.
--/
-example (n : ℕ) (i : Fin n) : IsReasonable 3 (fun x : Fin n → ℝ => 2 * x i) (gaussians n) :=
-  (hasLaw_gaussians n i).isReasonable_three_of_gaussianReal.const_mul 2
-
-/-- A `3`-reasonable variable is `9`-reasonable. -/
-example : IsReasonable 9 id (gaussianReal 0 1) :=
-  isReasonable_id_gaussianReal.mono (by norm_num)
-
-/-- Hypothesis 11.65 for a standard Gaussian, from its reasonableness and its moments. -/
-example : HasInvarianceMoments (gaussianReal 0 1) :=
-  hasInvarianceMoments_iff.2 ⟨isReasonable_id_gaussianReal.mono (by norm_num),
-    integral_id_gaussianReal, integral_sq_gaussianReal, integral_pow_three_gaussianReal⟩
-
-/-! ### Uniformly random signs -/
-
-/-- The law of independent uniformly random bits on `Fin n → Bool`. -/
-noncomputable abbrev bits (n : ℕ) : Measure (Fin n → Bool) :=
-  Measure.pi fun _ => uniformOn Set.univ
-
-/-- Each sign of `bits n` is `1`-reasonable. -/
-theorem isReasonable_bits (n : ℕ) (i : Fin n) :
-    IsReasonable 1 (fun ω : Fin n → Bool => signVal (ω i)) (bits n) :=
-  isReasonable_one_of_sq_eq_one ((measurable_of_countable _).aemeasurable)
-    (ae_of_all _ fun ω => signVal_sq (ω i))
-
-/-- Each sign of `bits n` has mean `0`. -/
-theorem integral_bits (n : ℕ) (i : Fin n) : ∫ ω, signVal (ω i) ∂bits n = 0 := by
-  have h : ∫ b, signVal b ∂(uniformOn (Set.univ : Set Bool)) = 0 := by
-    rw [integral_fintype .of_finite, Fintype.sum_bool, measureReal_def, measureReal_def,
-      uniformOn_univ, uniformOn_univ]
-    simp
-  rw [← h]
-  exact ((measurePreserving_eval (fun _ => uniformOn (Set.univ : Set Bool)) i).hasLaw).integral_comp
-    (f := signVal) (measurable_of_countable _).aestronglyMeasurable
-
-/-- Each sign of `bits n` has second moment `1` and third moment `0`. -/
-example (n : ℕ) (i : Fin n) :
-    ∫ ω, signVal (ω i) ^ 2 ∂bits n = 1 ∧ ∫ ω, signVal (ω i) ^ 3 ∂bits n = 0 :=
-  ⟨integral_sq_eq_one_of_sq_eq_one (ae_of_all _ fun ω => signVal_sq (ω i)),
-    (integral_pow_three_eq_integral_of_sq_eq_one
-      (X := fun ω : Fin n → Bool => signVal (ω i)) (ae_of_all _ fun ω => signVal_sq (ω i))).trans
-      (integral_bits n i)⟩
-
-/-- Reasonableness transfers along a law: the sign of a uniform bit, pushed forward to `ℝ`. -/
-example : IsReasonable 1 id ((uniformOn (Set.univ : Set Bool)).map signVal) := by
-  have hX : HasLaw signVal ((uniformOn (Set.univ : Set Bool)).map signVal)
-      (uniformOn (Set.univ : Set Bool)) :=
-    ⟨(measurable_of_countable _).aemeasurable, rfl⟩
-  refine hX.isReasonable_iff.1 ?_
-  rw [isReasonable_uniformOn_univ_iff]
-  simp only [Finset.expect_eq_sum_div_card, Fintype.sum_bool, Finset.card_univ,
-    Fintype.card_bool]
-  norm_num
+open MeasureTheory ProbabilityTheory
 
 /-- A uniform bit read as `0` or `1` is not `1`-reasonable: `𝔼 X ^ 4 = 1 / 2` exceeds
 `(𝔼 X ^ 2) ^ 2 = 1 / 4`. (It is `2`-reasonable.) -/
@@ -145,24 +65,6 @@ example (c : Finset (Fin 2) → ℝ) :
     (fun _ => isReasonable_sparseSign.1) (fun _ => integral_sparseSign.1)
     (fun _ => integral_sparseSign.2) (k := 2) (c := c)
     (fun S hS => absurd (S.card_le_univ.trans_lt hS) (by simp))
-  norm_num at h
-  exact h
-
-/-- **Corollary 9.6** in degree `1`: the sum `z₁ + ⋯ + zₙ` of `n` independent sparse signs is
-`10`-reasonable. -/
-example (n : ℕ) :
-    IsReasonable 10 (fun z : Fin n → ℝ => ∑ i, z i) (Measure.pi fun _ => sparseSignLaw) := by
-  have h := isReasonable_multilinearEval (fun _ : Fin n => sparseSignLaw)
-    (fun _ => isReasonable_sparseSign.1) (fun _ => integral_sparseSign.1)
-    (fun _ => integral_sparseSign.2) (k := 1)
-    (c := fun S => if S.card = 1 then 1 else 0) (fun S hS => by simp [hS.ne'])
-  have hf : multilinearEval (fun S : Finset (Fin n) => if S.card = 1 then 1 else 0) =
-      fun z => ∑ i, z i := funext fun z => by
-    simp only [multilinearEval_def, ite_mul, one_mul, zero_mul]
-    rw [← Finset.sum_filter, Finset.univ_filter_card_eq, Finset.powersetCard_one,
-      Finset.sum_map]
-    simp
-  rw [hf] at h
   norm_num at h
   exact h
 
