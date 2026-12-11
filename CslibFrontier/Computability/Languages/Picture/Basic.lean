@@ -487,7 +487,7 @@ theorem language_reindex {Γ' : Type w} (e : Γ' ≃ Γ) (T : TilingSystem α Γ
       simp
 
 /-- Acceptance of the empty picture `Λ` depends solely on whether `Tile.allBorder ∈ T.tiles`. -/
-@[simp] theorem mem_language_empty (T : TilingSystem α Γ) :
+theorem mem_language_empty (T : TilingSystem α Γ) :
     empty α ∈ T.language ↔ Tile.allBorder ∈ T.tiles := by
   constructor
   · rintro ⟨q, hloc, hmap⟩
