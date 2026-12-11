@@ -145,6 +145,7 @@ import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.UniversalRelation
 import CslibFrontierResults.Entries.YaoNextBit
+import CslibFrontierResults.Entries.BodeFano
 import CslibFrontierResults.Entries.ChvatalRank
 import CslibFrontierResults.Entries.BerkowitzDeterminant
 import CslibFrontierResults.Entries.MajorityApproximation
@@ -393,7 +394,6 @@ import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.InvertingOntoFunctionsPaddable
 import CslibFrontierResults.Entries.NondeterministicTISP
 import CslibFrontierResults.Entries.CircuitPorts
-import CslibFrontierResults.Entries.BodeFano
 import CslibFrontierResults.Entries.QuantumEulerSynthesis
 import CslibFrontierResults.Entries.MacWilliams
 import CslibFrontierResults.Entries.ProofSystemInterpolation

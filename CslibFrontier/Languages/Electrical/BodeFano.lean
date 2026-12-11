@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Matthew Doty
 -/
 module
+-- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ImaginaryAxisLogIntegral
 public import CslibFrontier.Languages.Electrical.PortImmittance
