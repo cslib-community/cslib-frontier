@@ -76,15 +76,6 @@ private theorem coinTossHybrid_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
     (coinTossHybrid κ C).IsBounded 3 := by
   simpa only [Polynomial.eval_ofNat] using coinTossHybrid_polyBounded κ C
 
-private theorem eval_exec_coinToss_compSim_eq {Q R : Type}
-    (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R)
-    (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
-    (κ : ℕ) (z : List Bool) :
-    (exec coinTossProtocol A C Z κ z).eval =
-      (exec fcoin.toProtocol (compSim coinTossSim A) C Z κ z).eval := by
-  rw [exec_eq_exec_dummy coinTossProtocol A, exec_compSim]
-  exact eval_exec_coinToss_eq C (absorbAdversary C A Z) κ z
-
 private theorem eval_exec_fcoin_composedDummySim {NQ NR : Type}
     (S_com : FcomAdversary (RoutedNetQ 2 CommitmentInput NQ) (RoutedNetR CommitmentOutput NR))
     (C : Finset (Fin 2))
@@ -93,8 +84,9 @@ private theorem eval_exec_fcoin_composedDummySim {NQ NR : Type}
       (RoutedNetR CoinTossOutput (CoinTossNetR ⊕ RoutedNetR CommitmentOutput NR)))
     (κ : ℕ) (z : List Bool) :
     (exec fcoin.toProtocol (coinTossComposedDummySim S_com) C Z κ z).eval =
-      (exec (compose coinTossHybrid fcom.toProtocol) (hybridSim S_com) C Z κ z).eval :=
-  (eval_exec_coinToss_compSim_eq (hybridSim S_com) C Z κ z).symm
+      (exec (compose coinTossHybrid fcom.toProtocol) (hybridSim S_com) C Z κ z).eval := by
+  have h := eval_exec_coinToss_eq C (absorbAdversary C (hybridSim S_com) Z) κ z
+  rwa [← exec_compSim, ← exec_eq_exec_dummy coinTossProtocol (hybridSim S_com)] at h
 
 /-- Exact dummy-adversary vertical composition identity: the distinguishing advantage of `Z`
 between `compose coinTossHybrid π` (with `dummyAdversary`) and `fcoin` (with
