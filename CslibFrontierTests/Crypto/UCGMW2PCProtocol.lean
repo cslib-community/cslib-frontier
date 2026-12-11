@@ -251,6 +251,7 @@ example (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool) :
 
 section ConcreteGMW2PC
 
+open Cslib.Crypto
 open scoped NNReal
 
 private def nandCircuit : Circuit Boolean.signature (2 * 1) (2 * 1) where
@@ -331,7 +332,8 @@ example (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
           (fun _ _ => (1 / 2 : ℝ≥0)) :=
   ⟨maliciousAndEnv_withinCalls 0 13 le_rfl [],
     not_indistinguishableWithin_gmwFot_andCircuit S ⟨0, 13, le_rfl, by norm_num⟩,
-    not_emulatesDummyWithin_gmwFot_andCircuit ⟨0, by norm_num⟩⟩
+    not_emulatesDummyWithin_gmwFot_andCircuit
+      (ε := fun _ _ => (1 / 2 : ℝ≥0)) ⟨0, by norm_num⟩⟩
 
 example (κ : ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
