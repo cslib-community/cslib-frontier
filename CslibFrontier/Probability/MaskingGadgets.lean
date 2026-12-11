@@ -49,7 +49,6 @@ composition is a separate step. The functional correctness of the gadgets (the o
 ## Main definitions
 
 * `Cslib.Probability.viewLaw`: the law of a gadget's component views.
-* `Cslib.Probability.componentCost`: the per-trace cost of Gaussian components.
 * `Cslib.Probability.domIndepView`, `Cslib.Probability.domDepView`: the multipliers' views.
 
 ## Main results
@@ -69,16 +68,6 @@ namespace Cslib.Probability
 open MeasureTheory ProbabilityTheory Finset
 open scoped NNReal ENNReal
 
-/-- **The per-trace cost of `n + 1` Gaussian leakage components** in
-`pairwiseClose_pi_gaussianMixture_components`: `4 K ∑_{|T| ≥ 2} ∏_{i ∈ T} αᵢ ∏_{i ∉ T} βᵢ`, with
-`αᵢ = 4 exp (m Aᵢ² / (2 σsq)) (exp (m Aᵢ² / σsq) - 1)`,
-`βᵢ = exp (m Aᵢ² / (2 σsq)) exp (m Aᵢ² / σsq)` and `m = n + 1`. -/
-@[expose] noncomputable def componentCost (n : ℕ) (A : Fin (n + 1) → ℝ) (σsq : ℝ) : ℝ :=
-  4 * (pairsUp (Fin (n + 1))).card * ∑ T ∈ pairsUp (Fin (n + 1)),
-    ∏ i, (if i ∈ T then 4 * (Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-      (Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq) - 1))
-    else Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) * Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq))
-
 /-! ### Gadgets: views of components as functions of the secret and the randomness -/
 
 section Views
@@ -88,7 +77,7 @@ variable {S Ω U : Type*} [Fintype Ω] [Nonempty Ω] [MeasurableSpace U]
 
 /-- **The law of the component views of a gadget.** The randomness `ω` is uniform on the finite
 set `Ω`, and under secret `s` component `i` sees the view `V s ω i`. -/
-noncomputable def viewLaw (V : S → Ω → Fin m → U) (s : S) : Measure (Fin m → U) :=
+@[expose] noncomputable def viewLaw (V : S → Ω → Fin m → U) (s : S) : Measure (Fin m → U) :=
   ∑ ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ • Measure.dirac (V s ω)
 
 instance (V : S → Ω → Fin m → U) (s : S) : IsProbabilityMeasure (viewLaw V s) := by
@@ -173,17 +162,17 @@ end Views
 
 /-- A family of injective self-maps of a finite set, one per evaluation, is a permutation of the
 randomness of both evaluations. -/
-theorem exists_equiv_pi_of_injective {T : Type*} [Finite T] (φ : Fin 2 → T → T)
+private theorem exists_equiv_pi_of_injective {T : Type*} [Finite T] (φ : Fin 2 → T → T)
     (hφ : ∀ e, Function.Injective (φ e)) :
     ∃ E : (Fin 2 → T) ≃ (Fin 2 → T), ∀ ω, E ω = fun e => φ e (ω e) :=
-  ⟨Equiv.ofBijective _ (Finite.injective_iff_bijective.mp fun _ _ h =>
-    funext fun e => hφ e (congrFun h e)), fun _ => rfl⟩
+  ⟨Equiv.piCongrRight fun e => Equiv.ofBijective _ (Finite.injective_iff_bijective.mp (hφ e)),
+    fun _ => rfl⟩
 
 /-! ### The DOM-independent multiplier -/
 
 section DomIndep
 
-variable {F : Type*} [CommRing F]
+variable {F : Type*} [Ring F]
 
 /-- **The views of a DOM-independent multiplier in one evaluation.** The secret is `(x, y)`, the
 randomness `(x₀, y₀, z)`: the shares are `(x₀, x - x₀)` and `(y₀, y - y₀)`, and `z` reshares the
@@ -234,7 +223,7 @@ end DomIndep
 
 section DomDep
 
-variable {F : Type*} [CommRing F]
+variable {F : Type*} [Ring F]
 
 /-- **The views of a DOM-dependent multiplier in one evaluation** (the optimized version with
 blinding). The secret is `(x, y)`, the randomness `(x₀, y₀, z₀, z₁)`: the shares are `(x₀, x₁)`,
@@ -302,7 +291,7 @@ end DomDep
 
 section Traces
 
-variable {F : Type*} [CommRing F] [Fintype F] [MeasurableSpace F] [MeasurableSingletonClass F]
+variable {F : Type*} [Ring F] [Fintype F] [MeasurableSpace F] [MeasurableSingletonClass F]
   {N d : ℕ} {σsq : ℝ} {v : ℝ≥0} {δ : ℝ}
 
 /-- **DOM-independent multiplier traces are pairwise close.** A trace records two consecutive
