@@ -11,8 +11,11 @@ public import CslibFrontier.Logics.Propositional.DNF
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Fintype.Sigma
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.Sigma
+import Mathlib.Logic.Equiv.Prod
 
 /-!
 # Two-boundary counting
@@ -30,7 +33,7 @@ empty term lists are false.
 * `counting_identity`: the number of solutions of the base CNF and every predicate
   is the difference of the two unweighted query counts.
 * `query_width`, `query_length`, `declared_variables`: the bounds of Theorem 1.1.
-* `extensions_cancel`: the explicit suffix-flip bijection at any failed edge.
+* `extensions_cancel`: equality of extension counts via a suffix-flip bijection at a failed edge.
 
 The count is the cardinality of satisfying assignments on the entire declared finite variable
 type. The empty-family case of the source theorem uses the base CNF directly.
@@ -50,17 +53,14 @@ namespace Cslib.Logic.PL.TwoBoundary
 
 variable {V W : Type*} {r : ℕ}
 
-/-- A variable or a Boolean constant. -/
-@[expose] def atomEval (σ : W → Bool) : Bool ⊕ W → Bool := Sum.elim id σ
-
 /-- Substitute constants into a clause, omitting the whole clause if it becomes true. -/
-@[expose] def lowerClause (c : List ((Bool ⊕ W) × Bool)) : CNF W :=
+@[expose] def lowerClause (c : Clause (Bool ⊕ W)) : CNF W :=
   if c.any (fun l => match l.1 with | .inl b => b == l.2 | .inr _ => false) then []
   else [c.filterMap fun l => match l.1 with | .inl _ => none | .inr w => some (w, l.2)]
 
 /-- Constant substitution has the expected disjunctive semantics. -/
-private theorem lowerClause_eval (σ : W → Bool) (c : List ((Bool ⊕ W) × Bool)) :
-    (lowerClause c).eval σ = c.any (fun l => atomEval σ l.1 == l.2) := by
+private theorem lowerClause_eval (σ : W → Bool) (c : Clause (Bool ⊕ W)) :
+    (lowerClause c).eval σ = c.eval (Sum.elim id σ) := by
   induction c with
   | nil => simp [lowerClause, CNF.eval, Clause.eval]
   | cons l c ih =>
@@ -68,13 +68,13 @@ private theorem lowerClause_eval (σ : W → Bool) (c : List ((Bool ⊕ W) × Bo
     cases a with
     | inl t =>
       cases t <;> cases b
-      · simp [lowerClause, atomEval, CNF.eval]
+      · simp [lowerClause, CNF.eval]
       · exact ih
       · exact ih
-      · simp [lowerClause, atomEval, CNF.eval]
+      · simp [lowerClause, CNF.eval]
     | inr w =>
       cases h : c.any (fun l => match l.1 with | .inl b => b == l.2 | .inr _ => false) <;>
-        simp_all +decide [lowerClause, atomEval, CNF.eval, Clause.eval, Literal.eval]
+        simp_all +decide [lowerClause, CNF.eval, Clause.eval, Literal.eval]
 
 /-- Endpoint substitution: full path indices are zero through `r + 1`. -/
 @[expose] def port (r : ℕ) (β : Bool) (i : Fin (r + 2)) : Bool ⊕ (V ⊕ Fin r) :=
@@ -83,9 +83,9 @@ private theorem lowerClause_eval (σ : W → Bool) (c : List ((Bool ⊕ W) × Bo
   else .inr (.inr ⟨i.val - 1, by have := i.isLt; omega⟩)
 
 /-- The clauses for one term: if it holds, the two incident path bits must agree. -/
-@[expose] def termClauses (r : ℕ) (β : Bool) (j : Fin (r + 1)) (t : List (Literal V)) :
+@[expose] def termClauses (r : ℕ) (β : Bool) (j : Fin (r + 1)) (t : Term V) :
     CNF (V ⊕ Fin r) :=
-  let neg := t.map fun l => (Sum.inr (Sum.inl l.1), !l.2)
+  let neg := t.negate.relabel (Sum.inr ∘ Sum.inl)
   lowerClause (neg ++ [(port r β j.castSucc, false), (port r β j.succ, true)]) ++
     lowerClause (neg ++ [(port r β j.castSucc, true), (port r β j.succ, false)])
 
@@ -97,22 +97,21 @@ private theorem lowerClause_eval (σ : W → Bool) (c : List ((Bool ⊕ W) × Bo
 
 /-- Each term's clauses express exactly the activated path equality. -/
 private theorem termClauses_eval (r : ℕ) (β : Bool) (j : Fin (r + 1))
-    (t : List (Literal V)) (σ : V ⊕ Fin r → Bool) :
+    (t : Term V) (σ : V ⊕ Fin r → Bool) :
     (termClauses r β j t).eval σ = true ↔
       Term.eval (fun v => σ (.inl v)) t = true →
-      atomEval σ (port r β j.castSucc) = atomEval σ (port r β j.succ) := by
+      Sum.elim id σ (port r β j.castSucc) = Sum.elim id σ (port r β j.succ) := by
+  have eval_append (c d : Clause (Bool ⊕ (V ⊕ Fin r))) :
+      (c ++ d : Clause _).eval (Sum.elim id σ) =
+        (c.eval (Sum.elim id σ) || d.eval (Sum.elim id σ)) :=
+    List.any_append
   simp only [termClauses, CNF.eval_append, Bool.and_eq_true, lowerClause_eval,
-    List.any_append, List.any_map, List.any_cons, List.any_nil]
-  have hn :
-      t.any (fun l => atomEval σ (.inr (.inl l.1)) == !l.2) =
-      !(Term.eval (fun v => σ (.inl v)) t) := by
-    simpa only [Term.negate, Clause.eval, List.any_map, Literal.eval, atomEval,
-      Function.comp_def, Sum.elim_inr] using Term.eval_negate (fun v => σ (.inl v)) t
-  simp only [Function.comp_def] at *
-  rw [hn]
+    eval_append, Clause.eval_relabel, Term.eval_negate]
+  simp only [Function.comp_def, Sum.elim_inr, Clause.eval_cons, Clause.eval_nil,
+    Literal.eval, Bool.or_false]
   cases Term.eval (fun v => σ (.inl v)) t <;>
-    cases atomEval σ (port r β j.castSucc) <;>
-    cases atomEval σ (port r β j.succ) <;> decide
+    cases Sum.elim id σ (port r β j.castSucc) <;>
+    cases Sum.elim id σ (port r β j.succ) <;> decide
 
 /-- The full query is the base CNF and precisely the activated path equalities. -/
 theorem query_eval (B : CNF V) (r : ℕ) (P : Fin (r + 1) → DNF V)
@@ -120,22 +119,18 @@ theorem query_eval (B : CNF V) (r : ℕ) (P : Fin (r + 1) → DNF V)
     (query B r P β).eval σ = true ↔
       B.eval (fun v => σ (.inl v)) = true ∧
       ∀ j, DNF.eval (fun v => σ (.inl v)) (P j) = true →
-        atomEval σ (port r β j.castSucc) = atomEval σ (port r β j.succ) := by
-  simp only [query, CNF.eval_append, Bool.and_eq_true, CNF.eval_relabel, Function.comp_def]
+        Sum.elim id σ (port r β j.castSucc) = Sum.elim id σ (port r β j.succ) := by
+  simp only [query, CNF.eval_append, Bool.and_eq_true, CNF.eval_relabel, Function.comp_def,
+    CNF.eval_flatMap_eq_true_iff, List.mem_finRange, true_implies]
   apply and_congr_right
   intro _
-  rw [CNF.eval_eq_true_iff]
-  simp only [List.mem_flatMap, List.mem_finRange, true_and]
   constructor
   · intro h j hj
     obtain ⟨t, ht, htrue⟩ := (DNF.eval_eq_true_iff _ _).mp hj
-    exact (termClauses_eval r β j t σ).mp
-      ((CNF.eval_eq_true_iff _ _).mpr fun c hc => h c ⟨j, t, ht, hc⟩) htrue
-  · intro h
-    rintro c ⟨j, t, ht, hc⟩
-    exact (CNF.eval_eq_true_iff _ _).mp
-      ((termClauses_eval r β j t σ).mpr fun htrue =>
-        h j (List.any_eq_true.mpr ⟨t, ht, htrue⟩)) c hc
+    exact (termClauses_eval r β j t σ).mp (h j t ht) htrue
+  · intro h j t ht
+    exact (termClauses_eval r β j t σ).mpr fun htrue =>
+      h j (List.any_eq_true.mpr ⟨t, ht, htrue⟩)
 
 /-- Flip the internal suffix following edge `j`. -/
 private def flip (j : Fin (r + 1)) (z : Fin r → Bool) (i : Fin r) : Bool :=
@@ -150,14 +145,14 @@ private theorem flip_flip (j : Fin (r + 1)) (z : Fin r → Bool) : flip j (flip 
 /-- Completing the path commutes with flipping its suffix and right boundary. -/
 private theorem port_flip (x : V → Bool) (z : Fin r → Bool) (β : Bool)
     (j : Fin (r + 1)) (i : Fin (r + 2)) :
-    atomEval (Sum.elim x (flip j z)) (port r (!β) i) =
-      if j.val < i.val then !(atomEval (Sum.elim x z) (port r β i))
-      else atomEval (Sum.elim x z) (port r β i) := by
+    Sum.elim id (Sum.elim x (flip j z)) (port r (!β) i) =
+      if j.val < i.val then !(Sum.elim id (Sum.elim x z) (port r β i))
+      else Sum.elim id (Sum.elim x z) (port r β i) := by
   have hi := i.isLt
   have hj := j.isLt
   unfold port
   split_ifs with h0 hl hji hji
-  all_goals simp_all [atomEval, flip]
+  all_goals simp_all [flip]
   all_goals omega
 
 /-- An unrestricted edge makes the two boundary extension sets equinumerous. -/
@@ -218,22 +213,22 @@ private theorem query_all (B : CNF V) (P : Fin (r + 1) → DNF V)
   simp only [Sum.elim_inl]
   constructor
   · rintro ⟨hb, h⟩
-    have hz : ∀ i, atomEval (Sum.elim x z) (port r β i) = false := by
+    have hz : ∀ i, Sum.elim id (Sum.elim x z) (port r β i) = false := by
       intro i
       induction i using Fin.induction with
-      | zero => simp [port, atomEval]
+      | zero => simp [port]
       | succ i ih => exact (h i (hp i)).symm.trans ih
     have hβ := hz (Fin.last (r + 1))
-    have hβ' : β = false := by simpa [port, atomEval] using hβ
+    have hβ' : β = false := by simpa [port] using hβ
     refine ⟨hb, hβ', ?_⟩
     funext i
     have hi := i.isLt
     have hzi := hz ⟨i.val + 1, by omega⟩
-    simpa [port, atomEval, show i.val ≠ r by omega] using hzi
+    simpa [port, show i.val ≠ r by omega] using hzi
   · rintro ⟨hb, rfl, rfl⟩
     refine ⟨hb, fun j _ => ?_⟩
     have hz (i : Fin (r + 2)) :
-        atomEval (Sum.elim x (fun _ : Fin r => false)) (port r false i) = false := by
+        Sum.elim id (Sum.elim x (fun _ : Fin r => false)) (port r false i) = false := by
       unfold port
       split_ifs <;> rfl
     rw [hz, hz]
@@ -270,18 +265,10 @@ private theorem query_count [Fintype V] [DecidableEq V] (B : CNF V)
     Fintype.card {σ : V ⊕ Fin r → Bool // (query B r P β).eval σ = true} =
       ∑ x : V → Bool, extensions B P x β := by
   classical
-  have heta (σ : V ⊕ Fin r → Bool) :
-      Sum.elim (fun v => σ (.inl v)) (fun i => σ (.inr i)) = σ := by
-    funext a
-    cases a <;> rfl
-  let e : {σ : V ⊕ Fin r → Bool // (query B r P β).eval σ = true} ≃
-      (Σ x : V → Bool,
-        {z : Fin r → Bool // (query B r P β).eval (Sum.elim x z) = true}) :=
-    { toFun := fun σ => ⟨fun v => σ.val (.inl v),
-        ⟨fun i => σ.val (.inr i), by simpa only [heta] using σ.property⟩⟩
-      invFun := fun x => ⟨Sum.elim x.fst x.snd.val, x.snd.property⟩
-      left_inv := fun σ => Subtype.ext (heta σ.val)
-      right_inv := fun x => by cases x; rfl }
+  let e := ((Equiv.sumArrowEquivProdArrow V (Fin r) Bool).subtypeEquivOfSubtype'
+    (p := fun σ => (query B r P β).eval σ = true)).trans
+      (Equiv.subtypeProdEquivSigmaSubtype
+        fun x z => (query B r P β).eval (Sum.elim x z) = true)
   simpa only [Fintype.card_sigma, extensions] using Fintype.card_congr e
 
 /-- The counting step of Theorem 1.1 for a nonempty family. Every declared variable is counted,
@@ -309,13 +296,13 @@ theorem declared_variables [Fintype V] :
   simp
 
 /-- Substitution can only discard clauses. -/
-private theorem lowerClause_length (c : List ((Bool ⊕ W) × Bool)) :
+private theorem lowerClause_length (c : Clause (Bool ⊕ W)) :
     (lowerClause c).length ≤ 1 := by
   unfold lowerClause
   split_ifs <;> simp
 
 /-- Substitution can only discard literals. -/
-private theorem lowerClause_width (c : List ((Bool ⊕ W) × Bool)) (a : Clause W)
+private theorem lowerClause_width (c : Clause (Bool ⊕ W)) (a : Clause W)
     (ha : a ∈ lowerClause c) : a.length ≤ c.length := by
   unfold lowerClause at ha
   split_ifs at ha
@@ -326,26 +313,20 @@ private theorem lowerClause_width (c : List ((Bool ⊕ W) × Bool)) (a : Clause 
 
 /-- A term contributes at most two ordinary clauses. -/
 private theorem termClauses_length (r : ℕ) (β : Bool) (j : Fin (r + 1))
-    (t : List (Literal V)) : (termClauses r β j t).length ≤ 2 := by
+    (t : Term V) : (termClauses r β j t).length ≤ 2 := by
   unfold termClauses
   rw [List.length_append]
-  have h1 := lowerClause_length
-    (t.map (fun l => (Sum.inr (Sum.inl l.1), !l.2)) ++
-      [(port r β j.castSucc, false), (port r β j.succ, true)])
-  have h2 := lowerClause_length
-    (t.map (fun l => (Sum.inr (Sum.inl l.1), !l.2)) ++
-      [(port r β j.castSucc, true), (port r β j.succ, false)])
-  omega
+  exact Nat.add_le_add (lowerClause_length _) (lowerClause_length _)
 
 /-- Term length plus two bounds every generated clause, before or after substitution. -/
 private theorem termClauses_width (r : ℕ) (β : Bool) (j : Fin (r + 1))
-    (t : List (Literal V)) (c : Clause (V ⊕ Fin r)) (hc : c ∈ termClauses r β j t) :
+    (t : Term V) (c : Clause (V ⊕ Fin r)) (hc : c ∈ termClauses r β j t) :
     c.length ≤ t.length + 2 := by
   simp only [termClauses, List.mem_append] at hc
   rcases hc with hc | hc
   all_goals have h := lowerClause_width _ c hc
-  all_goals simpa only [List.length_append, List.length_map, List.length_cons,
-    List.length_nil] using h
+  all_goals simpa only [List.length_append, Clause.relabel, List.length_map,
+    Term.length_negate, List.length_cons, List.length_nil] using h
 
 /-- The common width bound of the two queries. -/
 theorem query_width (B : CNF V) (P : Fin (r + 1) → DNF V)
@@ -362,26 +343,11 @@ theorem query_width (B : CNF V) (P : Fin (r + 1) → DNF V)
 /-- The clause budget counts terms, with no additional variables or endpoint clauses. -/
 theorem query_length (B : CNF V) (P : Fin (r + 1) → DNF V) (β : Bool) :
     (query B r P β).length ≤ B.length + 2 * ∑ j : Fin (r + 1), (P j).length := by
-  have ht (j : Fin (r + 1)) (ts : DNF V) :
-      (ts.flatMap (termClauses r β j)).length ≤ 2 * ts.length := by
-    induction ts with
-    | nil => simp
-    | cons t ts ih =>
-      simp only [List.flatMap_cons, List.length_append, List.length_cons]
-      have := termClauses_length r β j t
-      omega
-  have hl (js : List (Fin (r + 1))) :
-      (js.flatMap fun j => (P j).flatMap (termClauses r β j)).length ≤
-        2 * (js.map fun j => (P j).length).sum := by
-    induction js with
-    | nil => simp
-    | cons j js ih =>
-      simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
-      have := ht j (P j)
-      omega
-  have h := hl (List.finRange (r + 1))
-  simpa [query, CNF.relabel, List.length_append, List.length_map,
-    List.finRange, List.map_ofFn, List.sum_ofFn, Fin.sum_univ_succ] using
-      Nat.add_le_add_left h B.length
+  rw [query, List.length_append, CNF.relabel, List.length_map, List.length_flatMap,
+    List.finRange, List.map_ofFn, List.sum_ofFn, Finset.mul_sum]
+  apply Nat.add_le_add_left
+  exact Finset.sum_le_sum fun j _ => by
+    rw [Function.comp_apply, Nat.mul_comm 2]
+    exact List.length_flatMap_le (fun t _ => termClauses_length r β j t)
 
 end Cslib.Logic.PL.TwoBoundary
