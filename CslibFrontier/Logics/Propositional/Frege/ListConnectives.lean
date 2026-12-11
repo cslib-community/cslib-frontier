@@ -41,8 +41,10 @@ introduction, `orList` injection / `andList` elimination, and negated-disjunctio
   `Cslib.Logic.PL.Frege.size_le_andList`, `Cslib.Logic.PL.Frege.size_le_orList`,
   `Cslib.Logic.PL.Frege.size_andList_le`, `Cslib.Logic.PL.Frege.size_orList_le`: exact formula
   sizes and lower/upper bounds.
-* `Cslib.Logic.PL.Frege.schema_proofSize_le`, `Cslib.Logic.PL.Frege.exists_proof_eval_closed`,
+* `Cslib.Logic.PL.Frege.schema_proofSize_le`, `Cslib.Logic.PL.Frege.IsProof.cut_proofSize_le`,
+  `Cslib.Logic.PL.Frege.exists_proof_eval_closed`,
   `Cslib.Logic.PL.Frege.exists_proof_andList_of_forall`,
+  `Cslib.Logic.PL.Frege.exists_proof_orList_elim_of_forall`,
   `Cslib.Logic.PL.Frege.exists_proof_listConnective_mem`,
   `Cslib.Logic.PL.Frege.exists_proof_not_orList_imp_not_mem`: sized `Frege` derivation combinators.
 -/
@@ -225,6 +227,52 @@ theorem mp2_proofSize_le {V : Type*} {Γ L₁ L₂ L₃ : List (Formula V)} {A B
   obtain ⟨P₂, hP₂, hmP₂, hsz₂⟩ := mp_proofSize_le hL₂ hm₂ hP₁ hmP₁
   exact ⟨P₂, hP₂, hmP₂, by simp only [Proposition.size] at hsz₁; omega⟩
 
+/-- Cut lemma for `Frege.IsProof` preserving symbol size: if `M` proves formulas from `Γ ++ Δ` and
+`L` proves all of `Δ` from `Γ`, there is a `Γ`-proof `M' ++ L` with `proofSize M' ≤ proofSize M`
+containing every formula of `M`. -/
+theorem IsProof.cut_proofSize_le {V : Type*} {Γ Δ M L : List (Formula V)}
+    (hM : IsProof (Γ ++ Δ) M) (hL : IsProof Γ L) (hΔ : ∀ δ ∈ Δ, δ ∈ L) :
+    ∃ M', IsProof Γ (M' ++ L) ∧ proofSize M' ≤ proofSize M ∧ ∀ φ ∈ M, φ ∈ M' ++ L := by
+  obtain ⟨M', hM', hmem, hsub, -, -⟩ := (isProof_iff_lineProof.1 hM).comp
+    (isProof_iff_lineProof.1 hL) fun x hx => (List.mem_append.1 hx).imp_right (hΔ x)
+  have hle : ∀ {xs ys : List (Formula V)}, xs.Sublist ys → proofSize xs ≤ proofSize ys := by
+    intro xs ys h
+    induction h with
+    | slnil => exact le_rfl
+    | cons _ _ ih => simp only [proofSize_cons]; omega
+    | cons_cons _ _ ih => simp only [proofSize_cons]; omega
+  exact ⟨M', isProof_iff_lineProof.2 hM', hle hsub, hmem⟩
+
+/-- Combine `Frege` proofs of `A`, `B`, `C`, and `A → B → C → D` into a proof of `D` with explicit
+symbol-size bound. -/
+theorem mp3_proofSize_le {V : Type*} {Γ L₁ L₂ L₃ L₄ : List (Formula V)} {A B C D : Formula V}
+    (hL₁ : IsProof Γ L₁) (hm₁ : A ∈ L₁)
+    (hL₂ : IsProof Γ L₂) (hm₂ : B ∈ L₂)
+    (hL₃ : IsProof Γ L₃) (hm₃ : C ∈ L₃)
+    (hL₄ : IsProof Γ L₄) (hm₄ : imp A (imp B (imp C D)) ∈ L₄) :
+    ∃ L, IsProof Γ L ∧ D ∈ L ∧
+      proofSize L ≤ proofSize L₁ + proofSize L₂ + proofSize L₃ + proofSize L₄ +
+        B.size + 2 * C.size + 3 * D.size + 3 := by
+  obtain ⟨P₁, hP₁, hmP₁, hsz₁⟩ := mp2_proofSize_le hL₁ hm₁ hL₂ hm₂ hL₄ hm₄
+  obtain ⟨P₂, hP₂, hmP₂, hsz₂⟩ := mp_proofSize_le hL₃ hm₃ hP₁ hmP₁
+  exact ⟨P₂, hP₂, hmP₂, by simp only [Proposition.size] at hsz₁; omega⟩
+
+/-- Combine `Frege` proofs of `A`, `B`, `C`, `D`, and `A → B → C → D → E` into a proof of `E`
+with explicit symbol-size bound. -/
+theorem mp4_proofSize_le {V : Type*} {Γ L₁ L₂ L₃ L₄ L₅ : List (Formula V)}
+    {A B C D E : Formula V}
+    (hL₁ : IsProof Γ L₁) (hm₁ : A ∈ L₁)
+    (hL₂ : IsProof Γ L₂) (hm₂ : B ∈ L₂)
+    (hL₃ : IsProof Γ L₃) (hm₃ : C ∈ L₃)
+    (hL₄ : IsProof Γ L₄) (hm₄ : D ∈ L₄)
+    (hL₅ : IsProof Γ L₅) (hm₅ : imp A (imp B (imp C (imp D E))) ∈ L₅) :
+    ∃ L, IsProof Γ L ∧ E ∈ L ∧
+      proofSize L ≤ proofSize L₁ + proofSize L₂ + proofSize L₃ + proofSize L₄ + proofSize L₅ +
+        B.size + 2 * C.size + 3 * D.size + 4 * E.size + 6 := by
+  obtain ⟨P₁, hP₁, hmP₁, hsz₁⟩ := mp3_proofSize_le hL₁ hm₁ hL₂ hm₂ hL₃ hm₃ hL₅ hm₅
+  obtain ⟨P₂, hP₂, hmP₂, hsz₂⟩ := mp_proofSize_le hL₄ hm₄ hP₁ hmP₁
+  exact ⟨P₂, hP₂, hmP₂, by simp only [Proposition.size] at hsz₁; omega⟩
+
 /-- Shared implication-transitivity schema in `Frege`: `(A → B) → (B → C) → (A → C)` in
 `O(M + 1)` symbols. -/
 theorem exists_proof_imp_trans :
@@ -370,6 +418,63 @@ theorem exists_proof_listConnective_mem (isOr : Bool) :
         simp only [proofSize_cons, proofSize_nil, Proposition.size] at hsz
         exact ⟨L, hL, hm, hclose hsz_tl
           (by have : (orList (φ :: xs)).size = φ.size + (orList xs).size + 1 := rfl; omega) hsz₂⟩
+
+/-- From `andList xs`, derive any member `a ∈ xs` in `O(|xs| · (andList xs).size)` `Frege`
+symbols. -/
+theorem exists_proof_andList_elim :
+    ∃ C : ℕ, ∀ {V : Type*} (Γ xs : List (Formula V)) {a : Formula V}, a ∈ xs →
+      ∃ L, IsProof Γ L ∧ imp (andList xs) a ∈ L ∧
+        proofSize L ≤ C * (xs.length + 1) * ((andList xs).size + 1) :=
+  exists_proof_listConnective_mem false
+
+/-- Derive `a → orList xs` for any `a ∈ xs` in `O(|xs| · (orList xs).size)` `Frege` symbols. -/
+theorem exists_proof_orList_intro :
+    ∃ C : ℕ, ∀ {V : Type*} (Γ xs : List (Formula V)) {a : Formula V}, a ∈ xs →
+      ∃ L, IsProof Γ L ∧ imp a (orList xs) ∈ L ∧
+        proofSize L ≤ C * (xs.length + 1) * ((orList xs).size + 1) :=
+  exists_proof_listConnective_mem true
+
+/-- Derive `⊥ → T` (ex falso quodlibet) in closed `Frege` of symbol size `≤ 20 * (T.size + 3)`. -/
+theorem exists_proof_efq {V : Type*} (Γ : List (Formula V)) (T : Formula V) :
+    ∃ L, IsProof Γ L ∧ imp ⊥ T ∈ L ∧ proofSize L ≤ 20 * (T.size + 3) := by
+  have h1 : IsProof Γ [imp ⊥ (Proposition.neg (Proposition.neg T))] :=
+    IsProof.nil.ax (IsAxiom.k ⊥ (Proposition.neg T))
+  have h2 := h1.ax (IsAxiom.dne T)
+  have h3 := h2.ax (IsAxiom.k (imp (Proposition.neg (Proposition.neg T)) T) ⊥)
+  have h4 := h3.mp (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+  have h5 := h4.ax (IsAxiom.s ⊥ (Proposition.neg (Proposition.neg T)) T)
+  have h6 := h5.mp (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+  have h7 := h6.mp
+    (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)))))
+    List.mem_cons_self
+  refine ⟨_, h7, List.mem_cons_self, ?_⟩
+  simp only [proofSize_cons, proofSize_nil, Proposition.size, Proposition.neg, Bot.bot]
+  omega
+
+/-- Disjunction elimination over `orList xs` in `Frege` with explicit symbol-size bound. -/
+theorem exists_proof_orList_elim_of_forall {V : Type*} {Γ : List (Formula V)} {T : Formula V}
+    (xs : List (Formula V)) (M : ℕ)
+    (h : ∀ x ∈ xs, ∃ L, IsProof Γ L ∧ imp x T ∈ L ∧ proofSize L ≤ M) :
+    ∃ L, IsProof Γ L ∧ imp (orList xs) T ∈ L ∧
+      proofSize L ≤ xs.length * (M + 10 * ((orList xs).size + T.size + 3)) +
+        20 * (T.size + 3) := by
+  induction xs with
+  | nil =>
+    obtain ⟨L, hL, hm, hsz⟩ := exists_proof_efq Γ T
+    exact ⟨L, hL, hm, by simpa using hsz⟩
+  | cons x ys ih =>
+    obtain ⟨L₁, hL₁, hm₁, hsz₁⟩ := h x List.mem_cons_self
+    obtain ⟨L₂, hL₂, hm₂, hsz₂⟩ := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
+    obtain ⟨L, hL, hm, hsz⟩ := mp2_proofSize_le hL₁ hm₁ hL₂ hm₂
+      (IsProof.nil.ax (IsAxiom.orElim x (orList ys) T)) List.mem_cons_self
+    refine ⟨L, hL, hm, ?_⟩
+    have hmono : ys.length * (M + 10 * ((orList ys).size + T.size + 3)) ≤
+        ys.length * (M + 10 * ((orList (x :: ys)).size + T.size + 3)) :=
+      Nat.mul_le_mul_left _ (by simp only [orList, Proposition.size]; omega)
+    simp only [proofSize_cons, proofSize_nil, orList, Proposition.size, List.length_cons,
+      Nat.add_mul, one_mul] at hsz hmono ⊢
+    omega
 
 /-- From `¬(orList fs)`, derive `¬a` for any `a ∈ fs` in `O(|fs| · (orList fs).size)` `Frege`
 symbols, via `exists_proof_listConnective_mem true` and contraposition. -/
