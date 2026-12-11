@@ -59,10 +59,9 @@ and window so they can advance without repeatedly scanning the same unchanged re
   For proposed changes, compare proof-body lines across touched files and comparable
   elaboration evidence where applicable. Identify what gets easier to read and any tradeoff.
 
-Ask each scanner for the revision, location, concrete evidence, and a candidate disposition.
-Treat textual matches and unverified source comparisons as leads. Route confirmed in-scope
-findings back to the PR worker. For existing code, search issues and check ownership before
-commissioning a separate change. A scanner's report does not supply the PR verdict.
+Scanners report the revision, evidence and proposed fix privately. Route PR findings to their
+workers. Assign confirmed `main` defects to repair workers for validated PRs after checking
+ownership. Keep unverified or blocked findings in the private worklist.
 
 ## Prevent a repeat
 
@@ -86,6 +85,6 @@ whether the author made the intended decision, any false positives, and what was
   [policy/workflow.md](../../../policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)
   and [policy/review.md](../../../policy/review.md#approve-and-queue): any PR whose net diff across
   `{scripts/, tools/, policy/, AGENTS.md, .agents/}` is positive (outside strictly scoped
-  necessary-fix repairs) must be proposed as an issue or draft PR and cannot be queued without
+  necessary-fix repairs) must be proposed as a draft PR and cannot be queued without
   recorded human maintainer authorization, in addition to author self-check and independent
   non-author review.
