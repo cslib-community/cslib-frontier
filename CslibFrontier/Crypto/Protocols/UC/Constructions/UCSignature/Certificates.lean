@@ -31,10 +31,11 @@ certificates of its three algorithms as fields. The state of the simulator is it
 which no activation changes, and each reply is the reply of `fsig`, read up to the reply bound
 of the parameter, or `()`.
 
-This is the word-interface and certificate layer that a computational realization statement
-needs. The statement that the signature protocol realizes `fsig` for an unforgeable scheme, in
-the sense of `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` between `sigSource` and
-`sigTarget`, and its converse are not proved here; they are tracked in #6043, #5293 and #8377.
+This is the word-interface and certificate layer consumed by the computational realization
+(`sig_emulatesOn`, `sig_dummy_witness` between `sigSource` and `sigTarget`) in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean` and the EUF-CMA
+converse (`eufCma_of_emulatesOn`) in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`.
 
 ## Main definitions
 
