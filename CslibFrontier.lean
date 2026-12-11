@@ -8781,6 +8781,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
 public import CslibFrontier.Crypto.Protocols.PIR.Basic
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StateTransition
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Parameters
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows
@@ -9549,6 +9550,7 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformFlow
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Model
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.InitFirstSetup
 public import CslibFrontier.Logics.FirstOrder.Ordered.String
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.StateTransition
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Deletion
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolArthur
 public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.UnitaryPacking
@@ -13160,6 +13162,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Complex
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Decodable
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceContext
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequence
 public import CslibFrontier.Computability.WordRAM.BoundedAllocation
 public import CslibFrontier.Computability.WordRAM.Basis
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay
