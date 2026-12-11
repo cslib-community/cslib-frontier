@@ -48,6 +48,23 @@ namespace Cslib.Code.LinearCodeIOPP
 open Cslib.Code
 open scoped BigOperators
 
+/-- A strict `(r + 2)`-th power proximity gap `(1 - e/n)^(r + 2) > 1 - d/n` implies the quadratic
+Johnson gap `(1 - e/n)^2 > 1 - d/n`. -/
+private lemma sq_gap_of_pow_gap {n d e r : ℕ} (hn : 0 < n) (he : e ≤ n)
+    (hη : 0 < (1 - (e : ℝ) / n) ^ (r + 2) - (1 - (d : ℝ) / n)) :
+    0 < (1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n) := by
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have h1me_nn : 0 ≤ 1 - (e : ℝ) / n := by
+    have : (e : ℝ) / n ≤ 1 := (div_le_one hn_pos).mpr (Nat.cast_le.mpr he)
+    linarith
+  have h1me_le1 : 1 - (e : ℝ) / n ≤ 1 := by
+    have : 0 ≤ (e : ℝ) / n := div_nonneg (Nat.cast_nonneg _) hn_pos.le
+    linarith
+  have hpow : (1 - (e : ℝ) / n) ^ (r + 2) ≤ (1 - (e : ℝ) / n) ^ 2 := by
+    rw [pow_add]
+    exact mul_le_of_le_one_left (sq_nonneg _) (pow_le_one₀ h1me_nn h1me_le1)
+  linarith
+
 /-- **Proposition 3 (Alphabet-Independent Interleaved Johnson List-Size Bound).**
 For every linear code `C` with `d ≤ minDist C` and every `e ≤ n` strictly inside the Johnson
 bound `(1 - e/n)^2 > 1 - d/n`, any finite family `T` of distinct `κ`-tuples of codewords in `C`

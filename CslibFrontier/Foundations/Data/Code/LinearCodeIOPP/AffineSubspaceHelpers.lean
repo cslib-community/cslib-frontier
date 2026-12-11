@@ -24,18 +24,16 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Shared linear-algebra, puncturing, and slicing helpers for affine-subspace MCA and tensor codes
+# Shared linear-algebra and slicing helpers for affine-subspace MCA and tensor codes
 
 Provides reusable helpers shared across the dimension-independent affine-subspace MCA, list-decoding
 puncturing induction, and 2D tensor-code soundness theorems:
 
 * `card_proper_submodule_le`: every proper subspace of `F^m` has cardinality at most `|F|^(m - 1)`.
 * `card_affine_roots_le_one`: nontrivial affine equation `a + t * b = 0` has at most one root.
-* `affineEval_mem_of_mem`, `hammingDist_affineEval_le_of_isAffineCorrAgree`,
-  `affineEvalSubmodule`, `affineEval_zero_single`, `affineEval_sub_zero`: linear-algebraic
+* `affineEval_mem_of_mem`, `affineEvalSubmodule`, `mem_affineEvalSubmodule`,
+  `mem_affineEvalSubmodule_empty_iff`, `isAffineCorrAgree_of_evalSubspace_top`: linear-algebraic
   invariants of `affineEval` and its codeword-direction submodule outside an error set `E`.
-* `punctureLinear_injOn`, `minDist_punctureLinear_sub`: injectivity and minimum-distance stability
-  of `Cslib.Code.punctureLinear` when puncturing `< d` coordinates.
 * `lt_of_cubic_gap`, `sq_gap_of_cubic_gap`, `curveMcaBound_line_nonneg`: elementary cubic-gap
   consequences shared across Theorems 5 and 6.
 * `puncturing_params_mono`: monotonicity of the cubic gap, Johnson list-size bound, and affine-line
@@ -50,9 +48,8 @@ puncturing induction, and 2D tensor-code soundness theorems:
 * `Cslib.Code.LinearCodeIOPP.card_affine_roots_le_one`: root bound for nontrivial affine equations.
 * `Cslib.Code.LinearCodeIOPP.affineEvalSubmodule`: submodule of directions whose homogeneous
   `affineEval` matches some codeword outside an error set `E`.
-* `Cslib.Code.LinearCodeIOPP.punctureLinear_injOn`,
-  `Cslib.Code.LinearCodeIOPP.minDist_punctureLinear_sub`: injectivity and minimum distance under
-  coordinate puncturing.
+* `Cslib.Code.LinearCodeIOPP.isAffineCorrAgree_of_evalSubspace_top`: upgrading a full direction
+  submodule to affine correlated agreement.
 * `Cslib.Code.LinearCodeIOPP.puncturing_params_mono`: puncturing invariance and monotonicity of
   `curveMcaBound` and `johnsonListBound`.
 * `Cslib.Code.LinearCodeIOPP.mem_tensorCode_of_many_cols_mem`: tensor-code column extension lemma.
@@ -118,25 +115,6 @@ theorem affineEval_mem_of_mem {F ι : Type*} [Field F] {C : Submodule F (ι → 
   rw [heq]
   exact C.add_mem hv₀ (C.sum_mem (fun j _ => C.smul_mem _ (hv j)))
 
-/-- Affine correlated agreement of `(u₀, u)` with `(v₀, v)` implies every point on the affine
-subspace is within Hamming distance `e` of the corresponding codeword `affineEval v₀ v x`. -/
-theorem hammingDist_affineEval_le_of_isAffineCorrAgree {F ι : Type*} [Field F] [Fintype ι]
-    [DecidableEq F] {C : Submodule F (ι → F)} {e m : ℕ}
-    {u₀ : ι → F} {u : Fin m → ι → F} {v₀ : ι → F} {v : Fin m → ι → F}
-    (haff : IsAffineCorrAgree C e u₀ u v₀ v) (x : Fin m → F) :
-    hammingDist (affineEval u₀ u x) (affineEval v₀ v x) ≤ e := by
-  have hsub : Finset.univ.filter (fun i : ι => affineEval u₀ u x i ≠ affineEval v₀ v x i) ⊆
-      Finset.univ.filter (fun i : ι => u₀ i ≠ v₀ i ∨ ∃ j, u j i ≠ v j i) := by
-    intro i hi
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-    by_contra hall
-    push Not at hall
-    apply hi
-    simp only [affineEval, hall.1]
-    congr 1
-    exact Finset.sum_congr rfl (fun j _ => by rw [hall.2 j])
-  exact le_trans (Finset.card_le_card hsub) haff.2.2
-
 /-- Evaluating homogeneous `affineEval 0 u` on a standard basis vector `Pi.single j 1` recovers
 the `j`-th generator `u j`. -/
 private lemma affineEval_zero_single {F ι : Type*} [Field F] {m : ℕ}
@@ -146,28 +124,20 @@ private lemma affineEval_zero_single {F ι : Type*} [Field F] {m : ℕ}
   simp only [affineEval, Pi.zero_apply, zero_add, Pi.single_apply, ite_mul, one_mul, zero_mul,
     Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
-/-- Difference of two affine evaluations equals the homogeneous evaluation on the difference. -/
-theorem affineEval_sub_zero {F ι : Type*} [Field F] {m : ℕ}
-    (u₀ : ι → F) (u : Fin m → ι → F) (x y : Fin m → F) :
-    affineEval 0 u (x - y) = affineEval u₀ u x - affineEval u₀ u y := by
-  ext i
-  simp only [affineEval, Pi.zero_apply, zero_add, Pi.sub_apply, sub_mul, Finset.sum_sub_distrib]
-  ring
-
 /-- Homogeneous affine evaluation at `0` vanishes identically. -/
-theorem affineEval_zero_zero {F ι : Type*} [Field F] {m : ℕ}
+private lemma affineEval_zero_zero {F ι : Type*} [Field F] {m : ℕ}
     (u : Fin m → ι → F) (i : ι) :
     affineEval 0 u 0 i = 0 := by
   simp only [affineEval, Pi.zero_apply, zero_mul, Finset.sum_const_zero, add_zero]
 
 /-- Homogeneous affine evaluation is additive in the direction vector. -/
-theorem affineEval_zero_add {F ι : Type*} [Field F] {m : ℕ}
+private lemma affineEval_zero_add {F ι : Type*} [Field F] {m : ℕ}
     (u : Fin m → ι → F) (y₁ y₂ : Fin m → F) (i : ι) :
     affineEval 0 u (y₁ + y₂) i = affineEval 0 u y₁ i + affineEval 0 u y₂ i := by
   simp only [affineEval, Pi.add_apply, Pi.zero_apply, zero_add, add_mul, Finset.sum_add_distrib]
 
 /-- Homogeneous affine evaluation is scalar-homogeneous in the direction vector. -/
-theorem affineEval_zero_smul {F ι : Type*} [Field F] {m : ℕ}
+private lemma affineEval_zero_smul {F ι : Type*} [Field F] {m : ℕ}
     (u : Fin m → ι → F) (a : F) (y : Fin m → F) (i : ι) :
     affineEval 0 u (a • y) i = a * affineEval 0 u y i := by
   simp only [affineEval, Pi.smul_apply, smul_eq_mul, zero_add, Pi.zero_apply, Finset.mul_sum]
@@ -175,7 +145,7 @@ theorem affineEval_zero_smul {F ι : Type*} [Field F] {m : ℕ}
 
 /-- Submodule of directions `y : Fin m → F` whose homogeneous evaluation `affineEval 0 u y`
 agrees with some codeword of `C` outside an exception coordinate set `E`. -/
-@[expose] def affineEvalSubmodule {F ι : Type*} [Field F] {m : ℕ}
+def affineEvalSubmodule {F ι : Type*} [Field F] {m : ℕ}
     (C : Submodule F (ι → F)) (u : Fin m → ι → F) (E : Finset ι) :
     Submodule F (Fin m → F) where
   carrier := {y | ∃ w ∈ C, ∀ i, i ∉ E → affineEval 0 u y i = w i}
@@ -186,6 +156,12 @@ agrees with some codeword of `C` outside an exception coordinate set `E`. -/
   smul_mem' := fun a _ ⟨w, hw, heq⟩ =>
     ⟨a • w, C.smul_mem a hw, fun i hi =>
       (affineEval_zero_smul u a _ i).trans (congrArg (a * ·) (heq i hi))⟩
+
+/-- Membership characterization for `affineEvalSubmodule`. -/
+theorem mem_affineEvalSubmodule {F ι : Type*} [Field F] {m : ℕ}
+    {C : Submodule F (ι → F)} {u : Fin m → ι → F} {E : Finset ι} {y : Fin m → F} :
+    y ∈ affineEvalSubmodule C u E ↔ ∃ w ∈ C, ∀ i, i ∉ E → affineEval 0 u y i = w i :=
+  Iff.rfl
 
 /-- When `E = ∅`, `y ∈ affineEvalSubmodule C u ∅` iff `affineEval 0 u y ∈ C`. -/
 theorem mem_affineEvalSubmodule_empty_iff {F ι : Type*} [Field F] {m : ℕ}
@@ -240,87 +216,6 @@ theorem isAffineCorrAgree_of_evalSubspace_top {F ι : Type*} [Field F] [Fintype 
     · exact hu₀ (hv₀_eq i hiE).symm
     · exact huj (hveq j i hiE)
   exact Finset.card_le_card hsub
-
-/-- Radial-line double-counting lower bound over a finite field `F`: for any subset `G ⊆ F^m` and
-basepoint `xstar`, the sum of radial-line intersection counts through `xstar` is at least
-`(|F| - 1) * |G|`. -/
-theorem card_radial_lines_lower_bound {F : Type*} [Field F] [Fintype F] [DecidableEq F] {m : ℕ}
-    (xstar : Fin m → F) (G : Finset (Fin m → F)) :
-    (Fintype.card F - 1) * G.card ≤
-      ∑ y : Fin m → F, (Finset.univ.filter (fun t : F => xstar + t • y ∈ G)).card := by
-  have hswap : ∑ y : Fin m → F, (Finset.univ.filter (fun t : F => xstar + t • y ∈ G)).card =
-      ∑ t : F, (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card := by
-    simp only [Finset.card_filter]
-    exact Finset.sum_comm
-  rw [hswap]
-  have hnonzero : ∀ t : F, t ≠ 0 →
-      (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card = G.card := by
-    intro t ht
-    refine Finset.card_bij (fun y _ => xstar + t • y)
-      (fun _ hy => (Finset.mem_filter.mp hy).2)
-      (fun _ _ _ _ heq => smul_right_injective (Fin m → F) ht (add_left_cancel heq)) ?_
-    intro z hz
-    refine ⟨t⁻¹ • (z - xstar), Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, ?_⟩
-    · rw [smul_smul, mul_inv_cancel₀ ht, one_smul, add_sub_cancel]
-      exact hz
-    · rw [smul_smul, mul_inv_cancel₀ ht, one_smul, add_sub_cancel]
-  calc (Fintype.card F - 1) * G.card
-      = (Finset.univ.erase (0 : F)).card * G.card := by
-        rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
-    _ = ∑ t ∈ Finset.univ.erase (0 : F),
-          (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card := by
-        rw [Finset.sum_congr rfl (fun t ht => hnonzero t (Finset.ne_of_mem_erase ht)),
-          Finset.sum_const, smul_eq_mul]
-    _ ≤ ∑ t : F, (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card :=
-        Finset.sum_le_univ_sum_of_nonneg (fun _ => Nat.zero_le _)
-
-/-- Puncturing a linear code `C` of minimum distance at least `d` at strictly fewer than `d`
-coordinates `E` is injective on `C`. -/
-theorem punctureLinear_injOn {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
-    {C : Submodule F (ι → F)} {d : ℕ} (E : Finset ι)
-    (hmin : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) (hEd : E.card < d)
-    {c₁ c₂ : ι → F} (hc₁ : c₁ ∈ C) (hc₂ : c₂ ∈ C)
-    (heq : LinearMap.funLeft F F (Subtype.val : {i : ι // i ∉ E} → ι) c₁ =
-      LinearMap.funLeft F F (Subtype.val : {i : ι // i ∉ E} → ι) c₂) :
-    c₁ = c₂ := by
-  by_contra hne
-  have hd_le := le_hammingDist_zero_of_le_minDist hmin (C.sub_mem hc₁ hc₂) (sub_ne_zero.mpr hne)
-  have hsub : Finset.univ.filter (fun i : ι => (c₁ - c₂) i ≠ 0) ⊆ E := by
-    intro i hi
-    by_contra hiE
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Pi.sub_apply, sub_ne_zero] at hi
-    exact hi (congr_fun heq ⟨i, hiE⟩)
-  have hle : hammingDist (c₁ - c₂) 0 ≤ E.card := Finset.card_le_card hsub
-  omega
-
-/-- Puncturing a linear code `C` at a set `E` of coordinates lowers its minimum distance by at
-most `E.card`. -/
-theorem minDist_punctureLinear_sub {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
-    [DecidableEq ι] {C : Submodule F (ι → F)} {d : ℕ} (E : Finset ι)
-    (hmin : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) :
-    ((d - E.card : ℕ) : ℕ∞) ≤
-      minDist (punctureLinear C (Subtype.val : {i : ι // i ∉ E} → ι) :
-        Set ({i : ι // i ∉ E} → F)) := by
-  classical
-  have hpunc := minDist_le_minDist_puncture_add (C : Set (ι → F))
-    (Subtype.val : {i : ι // i ∉ E} → ι)
-  rw [← coe_punctureLinear] at hpunc
-  have hcompl : Finset.univ \ Finset.univ.image (Subtype.val : {i : ι // i ∉ E} → ι) = E := by
-    ext i
-    simp only [Finset.mem_sdiff, Finset.mem_univ, Finset.mem_image, true_and, Subtype.exists,
-      not_exists]
-    exact ⟨fun h => by_contra fun hi => h i hi rfl, fun hi x hx hxi => hx (hxi ▸ hi)⟩
-  rw [hcompl] at hpunc
-  have hle : (d : ℕ∞) ≤
-      minDist (punctureLinear C (Subtype.val : {i : ι // i ∉ E} → ι) :
-        Set ({i : ι // i ∉ E} → F)) + (E.card : ℕ∞) :=
-    hmin.trans hpunc
-  cases hm : minDist (punctureLinear C (Subtype.val : {i : ι // i ∉ E} → ι) :
-      Set ({i : ι // i ∉ E} → F)) with
-  | top => exact le_top
-  | coe m =>
-    rw [hm, ← Nat.cast_add, Nat.cast_le] at hle
-    exact Nat.cast_le.mpr (by omega)
 
 /-- Strict cubic proximity gap `(1 - e/n)^3 > 1 - d/n` implies `e < d`. -/
 theorem lt_of_cubic_gap {n d e : ℕ} (hn : 0 < n) (he : e ≤ n)

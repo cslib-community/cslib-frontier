@@ -17,8 +17,10 @@ import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.EisensteinCollision
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
+import CslibFrontier.Foundations.Data.Finset.OffDiag
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.Order.Group.Unbundled.Int
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -70,6 +72,67 @@ namespace Cslib.Code.LinearCodeIOPP
 
 open Cslib.Code
 open scoped BigOperators
+
+/-- Sum of a function supported on three pairwise distinct indices `{i₁, i₂, i₃}`. -/
+private lemma sum_triple_support {ι M : Type*} [Fintype ι] [AddCommMonoid M]
+    {i₁ i₂ i₃ : ι} (h12 : i₁ ≠ i₂) (h13 : i₁ ≠ i₃) (h23 : i₂ ≠ i₃)
+    (f : ι → M) (hzero : ∀ i, i ≠ i₁ → i ≠ i₂ → i ≠ i₃ → f i = 0) :
+    ∑ i : ι, f i = f i₁ + f i₂ + f i₃ := by
+  classical
+  rw [← Finset.sum_subset (Finset.subset_univ ({i₁, i₂, i₃} : Finset ι))]
+  · have hn1 : i₁ ∉ ({i₂, i₃} : Finset ι) := by
+      simp only [Finset.mem_insert, Finset.mem_singleton, h12, h13, or_self, not_false_eq_true]
+    have hn2 : i₂ ∉ ({i₃} : Finset ι) := by
+      simp only [Finset.mem_singleton, h23, not_false_eq_true]
+    rw [Finset.sum_insert hn1, Finset.sum_insert hn2, Finset.sum_singleton, add_assoc]
+  · intro i _ hi
+    exact hzero i (fun h => hi (h ▸ Finset.mem_insert_self _ _))
+      (fun h => hi (h ▸ Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)))
+      (fun h => hi (h ▸ Finset.mem_insert_of_mem
+        (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))))
+
+/-- Cauchy–Schwarz image-size lower bound in terms of the collision count of `f` on `P`:
+`|P|² ≤ |f(P)| * |{(p₁, p₂) ∈ P × P | f p₁ = f p₂}|`. -/
+private lemma card_sq_le_card_image_mul_card_collisions {α β : Type*} [DecidableEq β]
+    (P : Finset α) (f : α → β) :
+    (P.card : ℝ) ^ 2 ≤
+      ((P.image f).card : ℝ) * (((P ×ˢ P).filter (fun q => f q.1 = f q.2)).card : ℝ) := by
+  classical
+  have hP_sum : P.card = ∑ v ∈ P.image f, (P.filter (fun p => f p = v)).card :=
+    Finset.card_eq_sum_card_fiberwise (fun _ hp => Finset.mem_image_of_mem f hp)
+  have hColl_eq :
+      ((P ×ˢ P).filter (fun q => f q.1 = f q.2)).card =
+        ∑ v ∈ P.image f, (P.filter (fun p => f p = v)).card ^ 2 := by
+    have hbij : ((P ×ˢ P).filter (fun q => f q.1 = f q.2)).card =
+        ((P.image f).sigma (fun v =>
+          (P.filter (fun p => f p = v)) ×ˢ (P.filter (fun p => f p = v)))).card := by
+      refine Finset.card_bij (fun q _ => ⟨f q.1, q⟩) ?_ ?_ ?_
+      · intro q hq
+        rcases Finset.mem_filter.mp hq with ⟨hpr, hfeq⟩
+        rcases Finset.mem_product.mp hpr with ⟨h1, h2⟩
+        exact Finset.mem_sigma.mpr ⟨Finset.mem_image_of_mem f h1,
+          Finset.mem_product.mpr ⟨Finset.mem_filter.mpr ⟨h1, rfl⟩,
+            Finset.mem_filter.mpr ⟨h2, hfeq.symm⟩⟩⟩
+      · intro _ _ _ _ h
+        exact eq_of_heq (Sigma.mk.inj_iff.mp h).2
+      · rintro ⟨v, ⟨p₁, p₂⟩⟩ h
+        rcases Finset.mem_sigma.mp h with ⟨_, hpr⟩
+        rcases Finset.mem_product.mp hpr with ⟨h1, h2⟩
+        rcases Finset.mem_filter.mp h1 with ⟨hp1, hf1⟩
+        rcases Finset.mem_filter.mp h2 with ⟨hp2, hf2⟩
+        exact ⟨(p₁, p₂),
+          Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hp1, hp2⟩, hf1.trans hf2.symm⟩,
+          by rw [hf1]⟩
+    rw [hbij, Finset.card_sigma]
+    refine Finset.sum_congr rfl (fun _ _ => by rw [Finset.card_product, sq])
+  have hCS := sq_sum_le_card_mul_sum_sq (s := P.image f)
+    (f := fun v => ((P.filter (fun p => f p = v)).card : ℝ))
+  have h1 : (∑ v ∈ P.image f, ((P.filter (fun p => f p = v)).card : ℝ)) = (P.card : ℝ) := by
+    exact_mod_cast hP_sum.symm
+  have h2 : (∑ v ∈ P.image f, ((P.filter (fun p => f p = v)).card : ℝ) ^ 2) =
+      (((P ×ˢ P).filter (fun q => f q.1 = f q.2)).card : ℝ) := by
+    exact_mod_cast hColl_eq.symm
+  rwa [h1, h2] at hCS
 
 /-- Injectivity of the centered evaluation grid `i ↦ (i - 2 K : ZMod p)` whenever `4 K + 1 < p`. -/
 private lemma zmod_centered_grid_inj {K p : ℕ} (hp : 4 * K + 1 < p) :
@@ -250,7 +313,6 @@ private lemma eulerLagrange_triple_moment_fin5 {F : Type*} [Field F] {x₁ x₂ 
 within Hamming distance `3` of `reedSolomon α (N - 5)` via the 3-point Euler–Lagrange error vector
 supported on `{2 K + a, 2 K + b, 2 K - (a + b)}`. -/
 private lemma rs_triple_close_of_pair {K p : ℕ} [Fact (Nat.Prime p)]
-    (hK : 2 ≤ K)
     {u₀ u₁ : Fin (4 * K + 1) → ZMod p}
     (hα_inj : Function.Injective (fun i : Fin (4 * K + 1) =>
       (((i : ℤ) - (2 * K : ℤ) : ℤ) : ZMod p)))
@@ -389,7 +451,15 @@ private lemma card_eisenstein_image_zmod_lb {K p : ℕ} [Fact (Nat.Prime p)]
       nlinarith
     have hmod := congr_arg ZMod.val hxy
     rwa [ZMod.val_natCast_of_lt hlt1, ZMod.val_natCast_of_lt hlt2] at hmod
-  have hP_card : P_pairs.card = Nat.choose K 2 := card_orderedPairs_Icc K
+  have hP_card : P_pairs.card = Nat.choose K 2 := by
+    have hEq : P_pairs = (Finset.Icc 1 K).offDiag.filter (fun q : ℕ × ℕ => q.1 < q.2) := by
+      ext ⟨a, b⟩
+      simp only [P_pairs, Finset.mem_filter, Finset.mem_product, Finset.mem_offDiag]
+      exact ⟨fun ⟨⟨ha, hb⟩, hlt⟩ => ⟨⟨ha, hb, ne_of_lt hlt⟩, hlt⟩,
+        fun ⟨⟨ha, hb, _⟩, hlt⟩ => ⟨⟨ha, hb⟩, hlt⟩⟩
+    have hcard := Finset.card_offDiag_filter_lt (Finset.Icc 1 K) id (Set.injOn_id _)
+    dsimp only [id_eq] at hcard
+    rw [hEq, hcard, Nat.card_Icc, Nat.add_sub_cancel]
   have hCS := card_sq_le_card_image_mul_card_collisions P_pairs qform
   have hColl_ub : (((P_pairs ×ˢ P_pairs).filter (fun q => qform q.1 = qform q.2)).card : ℝ) ≤
       (Nat.choose K 2 : ℝ) + 36 * (K : ℝ) ^ 2 * (1 + Real.log (K : ℝ)) ^ 2 := by
@@ -463,7 +533,7 @@ theorem rs_quadratic_badSet_at_halfDist
   have hS_close : ∀ β ∈ S, ∃ c ∈ RS, hammingDist (fun i => u₀ i + β * u₁ i) c ≤ 3 := by
     intro β hβ
     rcases Finset.mem_image.mp hβ with ⟨⟨a, b⟩, hab, rfl⟩
-    exact rs_triple_close_of_pair hK hα_inj hu₀ hu₁
+    exact rs_triple_close_of_pair hα_inj hu₀ hu₁
       (Finset.mem_Icc.mp (Finset.mem_product.mp (Finset.mem_filter.mp hab).left).left)
       (Finset.mem_Icc.mp (Finset.mem_product.mp (Finset.mem_filter.mp hab).left).right)
       (Finset.mem_filter.mp hab).right

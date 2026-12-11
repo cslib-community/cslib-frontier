@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
-import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -28,6 +27,7 @@ import Mathlib.Data.Finset.Disjoint
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.Powerset
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -151,19 +151,6 @@ theorem card_linear_form_ne_zero {F T : Type*} [Field F] [Fintype F] [DecidableE
 private abbrev IncidenceDom (F : Type) (t : ℕ) :=
   Σ (T : {s : Finset F // s.card = t}), ({x : F // x ∈ T.val} → F)
 
-private lemma card_incidenceSet {F : Type} [Fintype F] (t : ℕ) :
-    Fintype.card {s : Finset F // s.card = t} = Nat.choose (Fintype.card F) t := by
-  classical
-  have hbij : Fintype.card {s : Finset F // s.card = t} =
-      ((Finset.univ : Finset F).powersetCard t).card := by
-    rw [← Fintype.card_coe]
-    refine Fintype.card_of_bijective (f := fun T : {s : Finset F // s.card = t} =>
-      (⟨T.val, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, T.property⟩⟩ :
-        {s // s ∈ (Finset.univ : Finset F).powersetCard t}))
-      ⟨fun _ _ hab => Subtype.ext (Subtype.mk.inj hab),
-       fun ⟨s, hs⟩ => ⟨⟨s, (Finset.mem_powersetCard.mp hs).right⟩, rfl⟩⟩
-  rw [hbij, Finset.card_powersetCard, Finset.card_univ]
-
 private lemma card_incidenceDom {F : Type} [Fintype F] [DecidableEq F] (t : ℕ) :
     Fintype.card (IncidenceDom F t) = Nat.choose (Fintype.card F) t * (Fintype.card F) ^ t := by
   simp only [IncidenceDom, Fintype.card_sigma]
@@ -171,7 +158,7 @@ private lemma card_incidenceDom {F : Type} [Fintype F] [DecidableEq F] (t : ℕ)
       Fintype.card ({x : F // x ∈ T.val} → F) = (Fintype.card F) ^ t := fun T => by
     rw [Fintype.card_fun, Fintype.card_coe, T.property]
   rw [Finset.sum_congr rfl (fun T _ => hfiber T), Finset.sum_const, Finset.card_univ,
-    card_incidenceSet, smul_eq_mul]
+    Fintype.card_finset_len, smul_eq_mul]
 
 private lemma card_incidenceSet_hit {F : Type} [Fintype F] [DecidableEq F] (t : ℕ) (K : Finset F) :
     ((Finset.univ : Finset {s : Finset F // s.card = t}).filter
@@ -195,7 +182,7 @@ private lemma card_incidenceSet_hit {F : Type} [Fintype F] [DecidableEq F] (t : 
     rw [hbij, Finset.card_powersetCard, Finset.card_compl]
   have hcompl := Finset.card_filter_add_card_filter_not
     (s := (Finset.univ : Finset {s : Finset F // s.card = t})) (p := fun T => Disjoint T.val K)
-  rw [Finset.card_univ, card_incidenceSet] at hcompl
+  rw [Finset.card_univ, Fintype.card_finset_len] at hcompl
   change DisjT.card + _ = _ at hcompl
   rw [hDisjT_card] at hcompl
   omega
@@ -259,8 +246,9 @@ private lemma hammingDist_incidenceMap {F : Type} [Field F] [Fintype F] [Decidab
         ((Fintype.card F - 1) * (Fintype.card F) ^ (t - 1)) := by
   classical
   intro K
-  simp only [hammingDist, Pi.zero_apply]
-  rw [card_filter_sigma (fun p : IncidenceDom F t => incidenceMap F t μ p ≠ 0)]
+  simp only [hammingDist, Pi.zero_apply, Finset.card_filter]
+  rw [Fintype.sum_sigma]
+  simp only [← Finset.card_filter]
   let HitT := (Finset.univ : Finset {s : Finset F // s.card = t}).filter
     (fun T => ¬ Disjoint T.val K)
   have hT_fiber : ∀ T : {s : Finset F // s.card = t},
@@ -501,13 +489,7 @@ private lemma incidenceCode_curve_proximity {F : Type} [Field F] [Fintype F] [De
   rw [hhd, hammingDist_incidenceMap t δ_β, hsupp_δ, Finset.card_singleton, card_incidenceDom,
     incidence_weight_ratio ht htq]
   have hch_id : 1 - (Nat.choose (q - 1) t : ℝ) / (Nat.choose q t : ℝ) = (t : ℝ) / (q : ℝ) := by
-    have hpascal : Nat.choose q t = Nat.choose (q - 1) (t - 1) + Nat.choose (q - 1) t := by
-      have hq_eq : q = (q - 1) + 1 := by omega
-      have ht_eq : t = (t - 1) + 1 := by omega
-      conv_lhs => rw [hq_eq, ht_eq]
-      rw [Nat.choose_succ_succ]
-      congr 1
-      exact congr_arg (Nat.choose (q - 1)) ht_eq.symm
+    have hpascal := Nat.choose_eq_choose_pred_add (by omega : 0 < q) ht
     have hnat : q * Nat.choose (q - 1) t = (q - t) * Nat.choose q t := by
       have habs := Nat.add_one_mul_choose_eq (q - 1) (t - 1)
       rw [show (q - 1) + 1 = q by omega, show (t - 1) + 1 = t by omega] at habs
@@ -597,8 +579,9 @@ private lemma incidenceCode_corrDist_lower {F : Type} [Field F] [Fintype F] [Dec
   have hdis_lb_nat : (Nat.choose q t - Nat.choose (q - K.card) t) * ((q - 1) * q ^ (t - 1)) ≤
       (Finset.univ.filter (fun p : IncidenceDom F t =>
         ∃ s : Fin (r + 1), incidenceMap F t (w_u s) p ≠ v s p)).card := by
-    rw [card_filter_sigma (fun p : IncidenceDom F t =>
-      ∃ s : Fin (r + 1), incidenceMap F t (w_u s) p ≠ v s p)]
+    conv_rhs =>
+      rw [Finset.card_filter, Fintype.sum_sigma]
+      simp only [← Finset.card_filter]
     calc (Nat.choose q t - Nat.choose (q - K.card) t) * ((q - 1) * q ^ (t - 1))
         = HitT.card * ((q - 1) * q ^ (t - 1)) := by rw [card_incidenceSet_hit t K]
       _ = ∑ _T ∈ HitT, ((q - 1) * q ^ (t - 1)) := by rw [Finset.sum_const, smul_eq_mul]
@@ -710,13 +693,7 @@ theorem sharpness_incidenceCode_phaseTransition
     have hΦμ₀_ne : incidenceMap F t μ₀ ≠ 0 := by
       intro h0
       rw [h0, hammingDist_self] at hwt0
-      have hpascal : Nat.choose q t = Nat.choose (q - 1) (t - 1) + Nat.choose (q - 1) t := by
-        have hq_eq : q = (q - 1) + 1 := by omega
-        have ht_eq : t = (t - 1) + 1 := by omega
-        conv_lhs => rw [hq_eq, ht_eq]
-        rw [Nat.choose_succ_succ]
-        congr 1
-        exact congr_arg (Nat.choose (q - 1)) ht_eq.symm
+      have hpascal := Nat.choose_eq_choose_pred_add (by omega : 0 < q) ht
       have hlt_ch : Nat.choose (q - (r + 2)) t < Nat.choose q t := by
         have hpos : 0 < Nat.choose (q - 1) (t - 1) := Nat.choose_pos (by omega)
         have hle : Nat.choose (q - (r + 2)) t ≤ Nat.choose (q - 1) t :=

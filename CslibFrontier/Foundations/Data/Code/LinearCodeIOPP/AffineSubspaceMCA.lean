@@ -44,6 +44,73 @@ namespace Cslib.Code.LinearCodeIOPP
 open Cslib.Code
 open scoped BigOperators
 
+/-- Affine correlated agreement of `(u₀, u)` with `(v₀, v)` implies every point on the affine
+subspace is within Hamming distance `e` of the corresponding codeword `affineEval v₀ v x`. -/
+private lemma hammingDist_affineEval_le_of_isAffineCorrAgree {F ι : Type*} [Field F] [Fintype ι]
+    [DecidableEq F] {C : Submodule F (ι → F)} {e m : ℕ}
+    {u₀ : ι → F} {u : Fin m → ι → F} {v₀ : ι → F} {v : Fin m → ι → F}
+    (haff : IsAffineCorrAgree C e u₀ u v₀ v) (x : Fin m → F) :
+    hammingDist (affineEval u₀ u x) (affineEval v₀ v x) ≤ e := by
+  have hsub : Finset.univ.filter (fun i : ι => affineEval u₀ u x i ≠ affineEval v₀ v x i) ⊆
+      Finset.univ.filter (fun i : ι => u₀ i ≠ v₀ i ∨ ∃ j, u j i ≠ v j i) := by
+    intro i hi
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+    by_contra hall
+    push Not at hall
+    apply hi
+    simp only [affineEval, hall.1]
+    congr 1
+    exact Finset.sum_congr rfl (fun j _ => by rw [hall.2 j])
+  exact le_trans (Finset.card_le_card hsub) haff.2.2
+
+/-- Radial-line double-counting lower bound over a finite field `F`: for any subset `G ⊆ F^m` and
+basepoint `xstar`, the sum of radial-line intersection counts through `xstar` is at least
+`(|F| - 1) * |G|`. -/
+private lemma card_radial_lines_lower_bound {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+    {m : ℕ} (xstar : Fin m → F) (G : Finset (Fin m → F)) :
+    (Fintype.card F - 1) * G.card ≤
+      ∑ y : Fin m → F, (Finset.univ.filter (fun t : F => xstar + t • y ∈ G)).card := by
+  have hswap : ∑ y : Fin m → F, (Finset.univ.filter (fun t : F => xstar + t • y ∈ G)).card =
+      ∑ t : F, (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card := by
+    simp only [Finset.card_filter]
+    exact Finset.sum_comm
+  rw [hswap]
+  have hnonzero : ∀ t : F, t ≠ 0 →
+      (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card = G.card := by
+    intro t ht
+    refine Finset.card_bij (fun y _ => xstar + t • y)
+      (fun _ hy => (Finset.mem_filter.mp hy).2)
+      (fun _ _ _ _ heq => smul_right_injective (Fin m → F) ht (add_left_cancel heq)) ?_
+    intro z hz
+    refine ⟨t⁻¹ • (z - xstar), Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, ?_⟩
+    · rw [smul_smul, mul_inv_cancel₀ ht, one_smul, add_sub_cancel]
+      exact hz
+    · rw [smul_smul, mul_inv_cancel₀ ht, one_smul, add_sub_cancel]
+  calc (Fintype.card F - 1) * G.card
+      = (Finset.univ.erase (0 : F)).card * G.card := by
+        rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
+    _ = ∑ t ∈ Finset.univ.erase (0 : F),
+          (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card := by
+        rw [Finset.sum_congr rfl (fun t ht => hnonzero t (Finset.ne_of_mem_erase ht)),
+          Finset.sum_const, smul_eq_mul]
+    _ ≤ ∑ t : F, (Finset.univ.filter (fun y : Fin m → F => xstar + t • y ∈ G)).card :=
+        Finset.sum_le_univ_sum_of_nonneg (fun _ => Nat.zero_le _)
+
+/-- Evaluating the affine-line curve through `affineEval u₀ u xstar` with direction
+`affineEval 0 u y` at parameter `t` equals `affineEval u₀ u (xstar + t • y)`. -/
+private lemma curveEval_radialLine {F ι : Type*} [Field F] {m : ℕ}
+    (u₀ : ι → F) (u : Fin m → ι → F) (xstar y : Fin m → F) (t : F) :
+    curveEval (fun j : Fin 2 => if j = 0 then affineEval u₀ u xstar else affineEval 0 u y) t =
+      affineEval u₀ u (xstar + t • y) := by
+  ext i
+  rw [curveEval, Fin.sum_univ_two]
+  simp only [Fin.val_zero, pow_zero, one_mul, ↓reduceIte, Fin.val_one, pow_one, one_ne_zero,
+    affineEval, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply, zero_add]
+  rw [Finset.mul_sum, add_assoc]
+  congr 1
+  rw [← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl (fun _ _ => by ring)
+
 private lemma eq_of_hammingDist_le_of_le_minDist {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
     {C : Submodule F (ι → F)} {d e : ℕ}
     (hmin : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) (h2e : 2 * e < d)
@@ -76,16 +143,8 @@ private lemma radialLine_support_eq_of_max_dist
   let g : Fin 2 → ι → F := fun j => if j = 0 then affineEval u₀ u xstar else affineEval 0 u y
   let Estar : Finset ι := Finset.univ.filter (fun i => affineEval u₀ u xstar i ≠ vstar i)
   let Ey : Finset ι := Finset.univ.filter (fun i : ι => ∃ j : Fin 2, g j i ≠ v_line j i)
-  have hg_eval : ∀ t : F, curveEval g t = affineEval u₀ u (xstar + t • y) := by
-    intro t
-    ext i
-    rw [curveEval, Fin.sum_univ_two]
-    simp only [g, Fin.val_zero, pow_zero, one_mul, ↓reduceIte, Fin.val_one, pow_one, one_ne_zero,
-      affineEval, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply, zero_add]
-    rw [Finset.mul_sum, add_assoc]
-    congr 1
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl (fun _ _ => by ring)
+  have hg_eval : ∀ t : F, curveEval g t = affineEval u₀ u (xstar + t • y) :=
+    curveEval_radialLine u₀ u xstar y
   have hv0_dist : hammingDist (affineEval u₀ u xstar) (v_line 0) ≤ e :=
     (Finset.card_le_card (fun i hi => by
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
@@ -174,16 +233,8 @@ private lemma heavy_dir_mem_evalSubspace
       (Finset.univ.filter (fun i : ι => affineEval u₀ u xstar i ≠ vstar i)) := by
   classical
   let g : Fin 2 → ι → F := fun j => if j = 0 then affineEval u₀ u xstar else affineEval 0 u y
-  have hg_eval : ∀ t : F, curveEval g t = affineEval u₀ u (xstar + t • y) := by
-    intro t
-    ext i
-    rw [curveEval, Fin.sum_univ_two]
-    simp only [g, Fin.val_zero, pow_zero, one_mul, ↓reduceIte, Fin.val_one, pow_one, one_ne_zero,
-      affineEval, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply, zero_add]
-    rw [Finset.mul_sum, add_assoc]
-    congr 1
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl (fun _ _ => by ring)
+  have hg_eval : ∀ t : F, curveEval g t = affineEval u₀ u (xstar + t • y) :=
+    curveEval_radialLine u₀ u xstar y
   have hex_corr : ∃ v_line : Fin 2 → ι → F, IsCorrAgree C e g v_line := by
     by_contra hno_line
     push Not at hno_line
@@ -194,7 +245,7 @@ private lemma heavy_dir_mem_evalSubspace
   rcases hex_corr with ⟨v_line, hv_corr⟩
   have hEy_eq := radialLine_support_eq_of_max_dist h2e hq hmin u₀ u xstar y vstar
     hvstar_mem hvstar_dist hmax v_line hv_corr
-  refine ⟨v_line 1, hv_corr.1 1, fun i hi => ?_⟩
+  refine mem_affineEvalSubmodule.mpr ⟨v_line 1, hv_corr.1 1, fun i hi => ?_⟩
   by_contra hne_i
   have hiEy : i ∈ Finset.univ.filter (fun i : ι => ∃ j : Fin 2, g j i ≠ v_line j i) :=
     Finset.mem_filter.mpr

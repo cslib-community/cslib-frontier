@@ -31,7 +31,7 @@ for any `k`-round `s`-foldable linear code family over any finite field `F` up t
 weighted-curve Mutual Correlated Agreement proximity radius `(1 - e / N)^(s + 1) > 1 - δ`.
 
 For each adaptive folding round `r ∈ {0, …, k - 1}`, the consistent-leaf counts below each node
-form a bounded integer weight function `nodeWeight` capped by `s^(r + 1)` with total capacity
+form a bounded integer weight function capped by `s^(r + 1)` with total capacity
 `s^(r + 1) * |Dom (r + 1)| = N`. Applying `weighted_mca_curve_linear` per round bounds the bad
 challenge transitions from an `e`-far state to an `e`-close state by `foldMcaBound N δ e s / |F|`,
 yielding the final acceptance bound
@@ -56,6 +56,27 @@ namespace Cslib.Code.LinearCodeIOPP
 
 open Cslib.Code
 open scoped BigOperators
+
+/-- Slicing cardinality identity for `S ⊆ (Fin k → F)` along a single coordinate `r : Fin k`. -/
+private lemma card_eq_sum_patch_coord {F : Type*} [Fintype F] [DecidableEq F] {k : ℕ}
+    (r : Fin k) (S : Finset (Fin k → F)) :
+    S.card = ∑ ρ : {j : Fin k // j ≠ r} → F,
+      (Finset.univ.filter (fun β : F =>
+        (fun j : Fin k => if h : j = r then β else ρ ⟨j, h⟩) ∈ S)).card := by
+  let e : (({j : Fin k // j ≠ r} → F) × F) ≃ (Fin k → F) :=
+    { toFun := fun p j => if h : j = r then p.2 else p.1 ⟨j, h⟩
+      invFun := fun α => (fun j => α j.val, α r)
+      left_inv := fun ⟨ρ, β⟩ => by
+        refine Prod.ext ?_ (by simp only [↓reduceDIte])
+        ext j
+        simp only [j.property, ↓reduceDIte]
+      right_inv := fun α => by
+        ext j
+        by_cases hj : j = r
+        · subst hj
+          simp only [↓reduceDIte]
+        · simp only [hj, ↓reduceDIte] }
+  exact card_eq_sum_equiv_slice e S
 
 /-- Decreasing monotonicity of `curveMcaBound` with respect to relative minimum distance `δ' ≥ δ`
 when total weight capacity `B * n = N` and threshold `A_thr = N - e` are held fixed. -/

@@ -405,15 +405,13 @@ private lemma char2QuadFiberEquiv {F : Type} [Field F] [Finite F]
         have hq := congr_arg qV heq
         rwa [hqV_toV, hqV_toV] at hq
       subst hy
+      have hne : rep y₁ ≠ rep y₁ + γ_sub :=
+        fun h => hγ_sub_ne (add_left_cancel (h.symm.trans (add_zero (rep y₁)).symm))
       rcases fin2_eq_zero_or_one a₁ with rfl | rfl <;>
         rcases fin2_eq_zero_or_one a₂ with rfl | rfl
       · rfl
-      · exfalso
-        simp only [toV, ↓reduceIte, one_ne_zero] at heq
-        exact hγ_sub_ne (add_left_cancel (heq.symm.trans (add_zero (rep y₁)).symm))
-      · exfalso
-        simp only [toV, ↓reduceIte, one_ne_zero] at heq
-        exact hγ_sub_ne (add_left_cancel (heq.trans (add_zero (rep y₁)).symm))
+      · exact (hne (by simpa only [toV, ↓reduceIte, one_ne_zero] using heq)).elim
+      · exact (hne (by simpa only [toV, ↓reduceIte, one_ne_zero] using heq.symm)).elim
       · rfl
     · intro x
       set y := qV x
@@ -450,16 +448,8 @@ private lemma reedSolomon_unfold_char2 {F : Type} [Field F] [Algebra (ZMod 2) F]
   rcases mem_reedSolomon.mp (hv 1) with ⟨p₁, hp₁deg, hp₁eq⟩
   let qPoly : Polynomial F := Polynomial.X * (Polynomial.X + Polynomial.C γ_sub.val)
   have hqPoly_deg : qPoly.natDegree = 2 := by
-    have hq_eq : qPoly = Polynomial.X ^ 2 + Polynomial.C γ_sub.val * Polynomial.X := by
-      simp only [qPoly]
-      ring
-    rw [hq_eq]
-    have h1 : (Polynomial.X ^ 2 : Polynomial F).natDegree = 2 := Polynomial.natDegree_X_pow 2
-    have h2 : (Polynomial.C γ_sub.val * Polynomial.X : Polynomial F).natDegree < 2 := by
-      refine lt_of_le_of_lt (Polynomial.natDegree_C_mul_le γ_sub.val Polynomial.X) ?_
-      rw [Polynomial.natDegree_X]
-      omega
-    rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt (by omega), h1]
+    rw [Polynomial.monic_X.natDegree_mul (Polynomial.monic_X_add_C _),
+      Polynomial.natDegree_X, Polynomial.natDegree_X_add_C]
   have hqPoly_eval : ∀ x : F, qPoly.eval x = char2QuadMap γ_sub.val x := fun x => by
     simp only [qPoly, char2QuadMap, LinearMap.coe_mk, AddHom.coe_mk, Polynomial.eval_mul,
       Polynomial.eval_X, Polynomial.eval_add, Polynomial.eval_C]
@@ -633,6 +623,9 @@ private lemma char2FoldChain_cons {F : Type} [Field F] [Algebra (ZMod 2) F] {r :
     match i with
     | ⟨0, _⟩ => V₀
     | ⟨j + 1, hj⟩ => ch_tail.V ⟨j, Nat.lt_of_succ_lt_succ hj⟩
+  have hpow_eq : 4 * 2 ^ (r + 1 - 0) = 2 * (4 * 2 ^ r) := by
+    simp only [Nat.sub_zero, pow_succ]
+    ring
   refine ⟨{
     V := V'
     hfin := fun i => by
@@ -651,48 +644,36 @@ private lemma char2FoldChain_cons {F : Type} [Field F] [Algebra (ZMod 2) F] {r :
     hunfold := fun i => by
       rcases i with ⟨_ | j, hj⟩
       · intro v hv
-        have hsub0 : r + 1 - (0 + 1) = r := by omega
-        have hpow_eq : 4 * 2 ^ (r + 1 - 0) = 2 * (4 * 2 ^ r) := by
-          simp only [Nat.sub_zero, pow_succ]
-          ring
         have hv1 : ∀ a : Fin 2, (fun y : V₁ => v a (e0 y)) ∈
             reedSolomon (fun y : V₁ => y.val) (4 * 2 ^ r) := fun a => by
           rcases mem_reedSolomon.mp (hv a) with ⟨p, hpdeg, hpeq⟩
           refine mem_reedSolomon.mpr ⟨p, ?_, funext fun y => congr_fun hpeq (e0 y)⟩
-          simpa only [hsub0] using hpdeg
+          simpa only [show r + 1 - (0 + 1) = r by omega] using hpdeg
         have hu := hunfold0 (4 * 2 ^ r) (fun a y => v a (e0 y)) hv1
         rwa [← hpow_eq] at hu
       · intro v hv
-        have hsub1 : r + 1 - (j + 1 + 1) = r - (j + 1) := by omega
-        have hsub2 : r + 1 - (j + 1) = r - j := by omega
         have htail := ch_tail.hunfold (⟨j, Nat.lt_of_succ_lt_succ hj⟩ : Fin r) v (fun a => by
           have hva := hv a
           dsimp only [V', Fin.succ, Fin.castSucc, Fin.castAdd, Fin.castLE] at hva ⊢
-          simpa only [hsub1] using hva)
+          simpa only [show r + 1 - (j + 1 + 1) = r - (j + 1) by omega] using hva)
         dsimp only [V', Fin.succ, Fin.castSucc, Fin.castAdd, Fin.castLE] at htail ⊢
-        simpa only [hsub2] using htail
+        simpa only [show r + 1 - (j + 1) = r - j by omega] using htail
     hfold := fun i => by
       rcases i with ⟨_ | j, hj⟩
       · intro c hc a
-        have hsub0 : r + 1 - (0 + 1) = r := by omega
-        have hpow_eq : 4 * 2 ^ (r + 1 - 0) = 2 * (4 * 2 ^ r) := by
-          simp only [Nat.sub_zero, pow_succ]
-          ring
         have hc' : c ∈ reedSolomon (fun x : V₀ => x.val) (2 * (4 * 2 ^ r)) := by
           dsimp only [V', Fin.castSucc, Fin.castAdd, Fin.castLE] at hc
           rwa [← hpow_eq]
         rcases mem_reedSolomon.mp (hfold0 (4 * 2 ^ r) c hc' a) with ⟨p, hpdeg, hpeq⟩
         refine mem_reedSolomon.mpr ⟨p, ?_, funext fun y => congr_fun hpeq (e0.symm y)⟩
-        simpa only [hsub0] using hpdeg
+        simpa only [show r + 1 - (0 + 1) = r by omega] using hpdeg
       · intro c hc a
-        have hsub1 : r + 1 - (j + 1 + 1) = r - (j + 1) := by omega
-        have hsub2 : r + 1 - (j + 1) = r - j := by omega
         have htail := ch_tail.hfold (⟨j, Nat.lt_of_succ_lt_succ hj⟩ : Fin r) c (by
           have hc' := hc
           dsimp only [V', Fin.succ, Fin.castSucc, Fin.castAdd, Fin.castLE] at hc' ⊢
-          simpa only [hsub2] using hc') a
+          simpa only [show r + 1 - (j + 1) = r - j by omega] using hc') a
         dsimp only [V', Fin.succ, Fin.castSucc, Fin.castAdd, Fin.castLE] at htail ⊢
-        simpa only [hsub1] using htail
+        simpa only [show r + 1 - (j + 1 + 1) = r - (j + 1) by omega] using htail
   }, rfl⟩
 
 /-- Every `(r + 5)`-dimensional `𝔽₂`-subspace `V₀` of a finite field `F` of characteristic `2`

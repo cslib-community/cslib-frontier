@@ -24,14 +24,9 @@ import Mathlib.Tactic.Ring
 
 Provides the Lagrange barycentric-weight orthogonality characterization of canonical
 `Cslib.Code.reedSolomon α k` codewords [ReedSolomon1960],
-[BenSassonCarmonIshaiKoppartySaraf2020]:
-
-1. `lagrange_basis_topCoeff`: top coefficient of the `i`-th Lagrange basis polynomial on an
-   injective `N`-point node set equals the barycentric weight `(∏_{j ≠ i} (α i - α j))⁻¹`.
-2. `poly_topCoeff_eq_sum_eval_weight`: for any polynomial `Q` of degree `< N`, `Q.coeff (N - 1)`
-   equals the barycentric-weighted evaluation sum `∑ i, Q.eval (α i) * w i`.
-3. `mem_reedSolomon_iff_orthog`: `c ∈ reedSolomon α k` iff `∑ i, c i * w i * (α i)^m = 0` for all
-   `m < N - k`.
+[BenSassonCarmonIshaiKoppartySaraf2020]: `c ∈ reedSolomon α k` iff
+`∑ i, c i * w i * (α i)^m = 0` for all `m < N - k`, where
+`w i = (∏_{j ≠ i} (α i - α j))⁻¹` is the `i`-th barycentric weight.
 
 ## Main results
 
@@ -104,8 +99,9 @@ theorem mem_reedSolomon_iff_orthog {F : Type*} [Field F]
   · intro hc m
     rcases mem_reedSolomon.mp hc with ⟨p, hpdeg, hpc⟩
     set Q : Polynomial F := p * Polynomial.X ^ (m : ℕ)
-    have hQdeg : Q.degree < (N - 1 : ℕ) :=
-      lt_of_lt_of_le (degree_mul_X_pow_lt hpdeg)
+    have hQdeg : Q.degree < (N - 1 : ℕ) := by
+      rw [Polynomial.degree_mul_X_pow]
+      exact lt_of_lt_of_le (WithBot.add_lt_add_right WithBot.coe_ne_bot hpdeg)
         (by exact_mod_cast (by omega : k + (m : ℕ) ≤ N - 1))
     have hQdegN : Q.degree < N :=
       lt_of_lt_of_le hQdeg (by exact_mod_cast (by omega : N - 1 ≤ N))
@@ -135,8 +131,10 @@ theorem mem_reedSolomon_iff_orthog {F : Type*} [Field F]
         intro hs
         have hprev : P.degree < (N - s : ℕ) := ih (by omega)
         set Q : Polynomial F := P * Polynomial.X ^ s
-        have hQdegN : Q.degree < N :=
-          lt_of_lt_of_le (degree_mul_X_pow_lt hprev) (by exact_mod_cast (by omega : N - s + s ≤ N))
+        have hQdegN : Q.degree < N := by
+          rw [Polynomial.degree_mul_X_pow]
+          exact lt_of_lt_of_le (WithBot.add_lt_add_right WithBot.coe_ne_bot hprev)
+            (by exact_mod_cast (by omega : N - s + s ≤ N))
         have htop_zero : Q.coeff (N - 1) = 0 := by
           rw [poly_topCoeff_eq_sum_eval_weight hα hQdegN]
           convert horth ⟨s, by omega⟩ using 1

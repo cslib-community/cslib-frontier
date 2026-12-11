@@ -51,6 +51,112 @@ namespace Cslib.Code.LinearCodeIOPP
 open Cslib.Code
 open scoped BigOperators
 
+/-- Difference of two affine evaluations equals the homogeneous evaluation on the difference. -/
+private lemma affineEval_sub_zero {F ι : Type*} [Field F] {m : ℕ}
+    (u₀ : ι → F) (u : Fin m → ι → F) (x y : Fin m → F) :
+    affineEval 0 u (x - y) = affineEval u₀ u x - affineEval u₀ u y := by
+  ext i
+  simp only [affineEval, Pi.zero_apply, zero_add, Pi.sub_apply, sub_mul, Finset.sum_sub_distrib]
+  ring
+
+/-- Puncturing a linear code `C` of minimum distance at least `d` at strictly fewer than `d`
+coordinates `E` is injective on `C`. -/
+private lemma punctureLinear_injOn {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
+    {C : Submodule F (ι → F)} {d : ℕ} (E : Finset ι)
+    (hmin : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) (hEd : E.card < d)
+    {c₁ c₂ : ι → F} (hc₁ : c₁ ∈ C) (hc₂ : c₂ ∈ C)
+    (heq : LinearMap.funLeft F F (Subtype.val : {i : ι // i ∉ E} → ι) c₁ =
+      LinearMap.funLeft F F (Subtype.val : {i : ι // i ∉ E} → ι) c₂) :
+    c₁ = c₂ := by
+  by_contra hne
+  have hd_le := le_hammingDist_zero_of_le_minDist hmin (C.sub_mem hc₁ hc₂) (sub_ne_zero.mpr hne)
+  have hsub : Finset.univ.filter (fun i : ι => (c₁ - c₂) i ≠ 0) ⊆ E := by
+    intro i hi
+    by_contra hiE
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Pi.sub_apply, sub_ne_zero] at hi
+    exact hi (congr_fun heq ⟨i, hiE⟩)
+  have hle : hammingDist (c₁ - c₂) 0 ≤ E.card := Finset.card_le_card hsub
+  omega
+
+/-- Puncturing a linear code `C` at a set `E` of coordinates lowers its minimum distance by at
+most `E.card`. -/
+private lemma minDist_punctureLinear_sub {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
+    [DecidableEq ι] {C : Submodule F (ι → F)} {d : ℕ} (E : Finset ι)
+    (hmin : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) :
+    ((d - E.card : ℕ) : ℕ∞) ≤
+      minDist (punctureLinear C (Subtype.val : {i : ι // i ∉ E} → ι) :
+        Set ({i : ι // i ∉ E} → F)) := by
+  classical
+  have hpunc := minDist_le_minDist_puncture_add (C : Set (ι → F))
+    (Subtype.val : {i : ι // i ∉ E} → ι)
+  rw [← coe_punctureLinear] at hpunc
+  have hcompl : Finset.univ \ Finset.univ.image (Subtype.val : {i : ι // i ∉ E} → ι) = E := by
+    ext i
+    simp only [Finset.mem_sdiff, Finset.mem_univ, Finset.mem_image, true_and, Subtype.exists,
+      not_exists]
+    exact ⟨fun h => by_contra fun hi => h i hi rfl, fun hi x hx hxi => hx (hxi ▸ hi)⟩
+  rw [hcompl] at hpunc
+  have hle : (d : ℕ∞) ≤
+      minDist (punctureLinear C (Subtype.val : {i : ι // i ∉ E} → ι) :
+        Set ({i : ι // i ∉ E} → F)) + (E.card : ℕ∞) :=
+    hmin.trans hpunc
+  cases hm : minDist (punctureLinear C (Subtype.val : {i : ι // i ∉ E} → ι) :
+      Set ({i : ι // i ∉ E} → F)) with
+  | top => exact le_top
+  | coe m =>
+    rw [hm, ← Nat.cast_add, Nat.cast_le] at hle
+    exact Nat.cast_le.mpr (by omega)
+
+/-- Slicing cardinality identity for `S ⊆ (Fin (k + 1) → F)` along the last coordinate via
+`Fin.snoc`. -/
+private lemma card_eq_sum_snoc_slice {F : Type*} [Fintype F] [DecidableEq F] {k : ℕ}
+    (S : Finset (Fin (k + 1) → F)) :
+    S.card = ∑ xbar : Fin k → F, (Finset.univ.filter (fun α : F => Fin.snoc xbar α ∈ S)).card :=
+  card_eq_sum_equiv_slice
+    { toFun := fun p => Fin.snoc p.1 p.2
+      invFun := fun x => (Fin.init x, x (Fin.last k))
+      left_inv := fun ⟨xbar, α⟩ => by
+        simp only [Fin.init_snoc, Fin.snoc_last]
+      right_inv := fun x => Fin.snoc_init_self x }
+    S
+
+/-- Markov slicing bound on `F ^ (k + 1)`: splitting last-coordinate slices of `S` at threshold
+`M ≥ 0` bounds `|S| / |F| ^ (k + 1)` by `M / |F| + |Heavy| / |F| ^ k`. -/
+private lemma heavy_slice_markov_bound {F : Type*} [Fintype F] [DecidableEq F] [Nonempty F] {k : ℕ}
+    (S : Finset (Fin (k + 1) → F)) {M : ℝ} (hM : 0 ≤ M) :
+    (S.card : ℝ) / (Fintype.card F : ℝ) ^ (k + 1) ≤
+      M / (Fintype.card F : ℝ) +
+        ((Finset.univ.filter (fun xbar : Fin k → F =>
+          M < ((Finset.univ.filter (fun α : F => Fin.snoc xbar α ∈ S)).card : ℝ))).card : ℝ) /
+          (Fintype.card F : ℝ) ^ k := by
+  classical
+  set q := Fintype.card F
+  have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr Fintype.card_pos
+  have hS_real : (S.card : ℝ) = ∑ xbar : Fin k → F,
+      ((Finset.univ.filter (fun α : F => Fin.snoc xbar α ∈ S)).card : ℝ) := by
+    exact_mod_cast card_eq_sum_snoc_slice S
+  have hsum_ub : (S.card : ℝ) ≤
+      ((Finset.univ.filter (fun xbar : Fin k → F =>
+        M < ((Finset.univ.filter (fun α : F => Fin.snoc xbar α ∈ S)).card : ℝ))).card : ℝ) *
+          (q : ℝ) + (q : ℝ) ^ k * M := by
+    rw [hS_real]
+    have h := sum_filter_split_le_card_mul (Finset.univ : Finset (Fin k → F))
+      (fun xbar => ((Finset.univ.filter (fun α : F => Fin.snoc xbar α ∈ S)).card : ℝ))
+      (q : ℝ) M (fun _ _ => Nat.cast_le.mpr (Finset.card_le_univ _)) hM
+    simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] using h
+  rw [div_le_iff₀ (pow_pos hq_pos (k + 1))]
+  have hRHS : (M / (q : ℝ) +
+      ((Finset.univ.filter (fun xbar : Fin k → F =>
+        M < ((Finset.univ.filter (fun α : F => Fin.snoc xbar α ∈ S)).card : ℝ))).card : ℝ) /
+        (q : ℝ) ^ k) * (q : ℝ) ^ (k + 1) =
+      (q : ℝ) ^ k * M +
+        ((Finset.univ.filter (fun xbar : Fin k → F =>
+          M < ((Finset.univ.filter (fun α : F => Fin.snoc xbar α ∈ S)).card : ℝ))).card : ℝ) *
+          (q : ℝ) := by
+    rw [pow_succ]
+    field_simp [hq_pos.ne', (pow_pos hq_pos k).ne']
+  linarith
+
 /-- One-dimensional base case (`m = 1`) of list-decoding affine-subspace MCA, reducing to
 `unweighted_mca_line_beyond_unique`. -/
 private lemma affineSubspace_mca_dim_one
@@ -330,9 +436,9 @@ private lemma puncture_unexplained_lift
       ring
     exact hunexp v₀_lift v_full hcorr_full hcontr
 
-/-- Inductive fiber bound for a fixed slope `w0 ∈ C`: bounds the fraction of points `xbar ∈ Hw`
-above `w0` by `G_sum * (M_line + 1) / |F|`, handling both the `|E0| = e` zero-distance case and
-the `|E0| < e` punctured inductive step. -/
+/-- Inductive fiber bound for a fixed error set `E0`: bounds the fraction of points `xbar ∈ Hw`
+with unexplained punctured witnesses by `G_sum * (M_line + 1) / |F|`, handling both the `|E0| = e`
+zero-distance case and the `|E0| < e` punctured inductive step. -/
 private lemma puncture_fiber_bound.{u_F, u_ι}
     {F : Type u_F} {ι : Type u_ι} [Field F] [Fintype F] [Fintype ι] [DecidableEq F] [DecidableEq ι]
     {C : Submodule F (ι → F)} {d e k : ℕ}
@@ -340,7 +446,7 @@ private lemma puncture_fiber_bound.{u_F, u_ι}
     (he : e ≤ Fintype.card ι) (hmin : (d : ℕ∞) ≤ minDist (C : Set (ι → F)))
     (hη : 0 < (1 - (e : ℝ) / Fintype.card ι) ^ 3 - (1 - (d : ℝ) / Fintype.card ι))
     (u₀ : ι → F) (u : Fin (k + 2) → ι → F)
-    (w0 : ι → F) (E0 : Finset ι) (hE0_le : E0.card ≤ e)
+    (E0 : Finset ι) (hE0_le : E0.card ≤ e)
     (Hw : Finset (Fin (k + 1) → F))
     (hHw_unexp : ∀ xbar ∈ Hw,
       let res : (ι → F) →ₗ[F] ({i : ι // i ∉ E0} → F) := LinearMap.funLeft F F Subtype.val
@@ -367,7 +473,6 @@ private lemma puncture_fiber_bound.{u_F, u_ι}
         (curveMcaBound (Fintype.card ι) d 1 1 (Fintype.card ι - e) + 1) /
         (Fintype.card F : ℝ) := by
   classical
-  have _ := w0
   set n := Fintype.card ι
   set q := Fintype.card F
   set M_line := curveMcaBound n d 1 1 (n - e)
@@ -482,7 +587,7 @@ theorem affineSubspace_mca_listDecoding
       let E0 : Finset ι := Finset.univ.filter (fun i => u (Fin.last (k + 1)) i ≠ w0 i)
       have hE0_le : E0.card ≤ e := hE_le x₀ hx₀
       have hed : e < d := lt_of_cubic_gap hn he hη
-      refine puncture_fiber_bound hn hd hdn he hmin hη u₀ u w0 E0 hE0_le _ (fun xbar hxbar => ?_)
+      refine puncture_fiber_bound hn hd hdn he hmin hη u₀ u E0 hE0_le _ (fun xbar hxbar => ?_)
         (fun hn' hd' hdn' hen' hmin' hη' u₀' u' S' hS' =>
           ih hn' hd' hdn' hen' hmin' hη' u₀' u' S' hS')
       have hxH : xbar ∈ Heavy := (Finset.mem_filter.mp hxbar).1
