@@ -28,7 +28,7 @@ separate PRF-hop negligibility assumption; tracked under #5293):
    `semiHonestAdvantage_oprfPSI_ne_receiver_le_stat` and
    `PrimeOrderGroupFamily.advantage_bind_le_mul_expected_inv_order`.
 2. **Setup-averaged receiver bound (`advantage_oprfPSI_setup_receiver_le`)**: for corrupted
-   receiver `I = {1}`, any word-oracle adversary `A` satisfying `OraclePSITestMatch` induces a
+   receiver `I = {1}`, any function-oracle adversary `A` satisfying `OraclePSITestMatch` induces a
    single `nrUnitWordRealGame` vs. `PrimeOrderGroupFamily.naorReingoldWordIdealGame` advantage
    term outside the `setup` expectation, plus `(mY n * maxX) * E[1 / q]`.
 3. **Ideal-sampling reduction step (`negligible_oprfPSI_hybrid_ideal_of_DDH_of_oracle`)**:
@@ -55,7 +55,7 @@ separate PRF-hop negligibility assumption; tracked under #5293):
 * `Cslib.Crypto.Protocols.OPRF.FIPR.PSIReceiverView`: receiver-coalition view and output tuple of
   `oprfPSIProtocol`.
 * `Cslib.Crypto.Protocols.OPRF.FIPR.OraclePSITestMatch`: exact distributional match between a
-  word-oracle adversary against `F.naorReingoldWordOracle d fn` and the receiver test `D` on
+  function-oracle adversary against `F.naorReingoldFunctionOracle d fn` and the receiver test `D` on
   `oprfPSIReceiverJoint`.
 
 ## Main results
@@ -96,16 +96,16 @@ variable (F : PrimeOrderGroupFamily)
     (oprfPSISchedule mY (NRUnitKey (F.order d) L) (BitString L) (F.Carrier d)) i) ×
   ((i : Fin 2) → PSIOut (BitString L) i)
 
-/-- A word-oracle adversary `A` satisfies `OraclePSITestMatch` when running `A n (F.encDesc d)`
-against `F.naorReingoldWordOracle d fn` induces the exact same `PMF Bool` as running the receiver
-distinguisher `D n d` on `oprfPSIReceiverJoint`. -/
+/-- A function-oracle adversary `A` satisfies `OraclePSITestMatch` when running `A n (F.encDesc d)`
+against `F.naorReingoldFunctionOracle d fn` induces the exact same `PMF Bool` as running the
+receiver distinguisher `D n d` on `oprfPSIReceiverJoint`. -/
 @[expose] def OraclePSITestMatch (L mY : ℕ → ℕ)
     (x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → PSIIn (BitString (L n)) (mY n) i)
     (D : (n : ℕ) → (d : F.Desc) → PSIReceiverView F {1} d (L n) (mY n) → ProbComp Bool)
     (A : OracleDistinguisher) : Prop :=
   ∀ (n : ℕ) (d : F.Desc) (fn : BitString (L n) → F.Carrier d),
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-        PMF.pure (F.naorReingoldWordOracle d fn request.2)) (A n (F.encDesc d)) =
+        PMF.pure (F.naorReingoldFunctionOracle d fn request.2)) (A n (F.encDesc d)) =
       ProbComp.eval
         (D n d (oprfPSIReceiverJoint (K := NRUnitKey (F.order d) (L n)) fn (x n d)))
 
@@ -130,8 +130,8 @@ theorem advantage_oprfPSI_setup_ne_receiver_le (setup : PMF F.Desc) (L mY maxX :
   exact hx d hd
 
 /-- **Setup-averaged corrupted-receiver bound**: for `I = {1}`, `setupSemiHonestAdvantage` of
-`oprfPSIProtocol` is at most `(mY n * maxX) * E[1 / q]` plus the advantage of a single word-oracle
-adversary `A` satisfying `OraclePSITestMatch` between `nrUnitWordRealGame` and
+`oprfPSIProtocol` is at most `(mY n * maxX) * E[1 / q]` plus the advantage of a single
+function-oracle adversary `A` satisfying `OraclePSITestMatch` between `nrUnitWordRealGame` and
 `F.naorReingoldWordIdealGame`. -/
 theorem advantage_oprfPSI_setup_receiver_le (setup : ℕ → PMF F.Desc) (L mY : ℕ → ℕ) (maxX n : ℕ)
     (x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → PSIIn (BitString (L n)) (mY n) i)

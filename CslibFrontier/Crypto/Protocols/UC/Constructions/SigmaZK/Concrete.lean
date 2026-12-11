@@ -99,13 +99,10 @@ theorem sigmaZK_indistinguishableWithin [DecidableRel cfg.rel] [DecidableEq X]
     Game.IndistinguishableWithin
       (ucGame (sigmaZKProtocol cfg) A)
       (ucGame (fzkMembership cfg.rel).toProtocol (compSim (sigmaZKSim cfg simComp) A))
-      Within (fun κ _ => max (δ κ) (α κ)) := by
-  intro κ _ test _
-  change advantage (sigmaZKProtocol cfg) (fzkMembership cfg.rel).toProtocol A
-      (compSim (sigmaZKSim cfg simComp) A) test.corrupted test.env κ test.aux ≤ max (δ κ) (α κ)
-  rw [advantage_compSim]
-  exact advantage_sigmaZK_le cfg hsec test.corrupted
-    (absorbAdversary test.corrupted A test.env) κ test.aux
+      Within (fun κ _ => max (δ κ) (α κ)) :=
+  compSim_indistinguishableWithin_of_transfer (mapRes := fun _ r => r) A
+    (fun _ _ _ _ => trivial)
+    (sigmaZK_indistinguishableWithin_dummy cfg hsec (Within := fun _ _ _ => True))
 
 /-- Fixed uniform-challenge specialization of `sigmaZK_indistinguishableWithin` (reusing
 `sigmaZKSecurity_const`): concrete error `(Fintype.card E : ℝ≥0)⁻¹`. -/

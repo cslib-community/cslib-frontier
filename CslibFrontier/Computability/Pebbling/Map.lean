@@ -82,15 +82,11 @@ theorem blackPebblable_relIso_iff (e : G.Adj ≃r H.Adj) {s : ℕ} {v : V} :
 
 /-- The black pebbling price is invariant under graph isomorphism. -/
 theorem blackPebblingPrice_relIso (e : G.Adj ≃r H.Adj) (v : V) :
-    blackPebblingPrice H (e v) = blackPebblingPrice G v := by
-  by_cases hv : ∃ s, BlackPebblable G s v
-  · obtain ⟨s, hs⟩ := hv
-    have hs' := (blackPebblable_relIso_iff e).2 hs
-    refine le_antisymm (blackPebblingPrice_le ((blackPebblable_relIso_iff e).2
-      (blackPebblable_blackPebblingPrice hs))) (blackPebblingPrice_le ?_)
-    exact (blackPebblable_relIso_iff e).1 (blackPebblable_blackPebblingPrice hs')
-  · push Not at hv
-    rw [blackPebblingPrice_eq_zero_of_forall_not hv, blackPebblingPrice_eq_zero_of_forall_not
-      fun s hs => hv s ((blackPebblable_relIso_iff e).1 hs)]
+    blackPebblingPrice H (e v) = blackPebblingPrice G v :=
+  le_antisymm
+    (le_blackPebblingPrice_iff.2 fun _ h =>
+      blackPebblingPrice_le ((blackPebblable_relIso_iff e).2 h))
+    (le_blackPebblingPrice_iff.2 fun _ h =>
+      blackPebblingPrice_le ((blackPebblable_relIso_iff e).1 h))
 
 end Cslib.Pebbling
