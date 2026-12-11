@@ -6079,6 +6079,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceInv
 public import CslibFrontier.Foundations.Data.List.Last
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
+public import CslibFrontier.Crypto.Protocols.SecretSharing.CompartmentConcrete
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.VertexParameters
