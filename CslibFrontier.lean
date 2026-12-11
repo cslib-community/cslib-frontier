@@ -140,6 +140,7 @@ public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF.Numbered
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.IteratedLog
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ImaginaryAxisLogIntegral
 public import CslibFrontier.Computability.PolyTime.CSP.CrossTranspositionSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareClock
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenWeightedSubdivision
