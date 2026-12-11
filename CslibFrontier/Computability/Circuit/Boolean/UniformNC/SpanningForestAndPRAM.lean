@@ -2507,7 +2507,7 @@ private theorem card_activeTask {P M T : ℕ} (sched : Fin T → CREWStage P M) 
   simp only [h3, crewActiveWork, Fin.sum_univ_def]
 
 private theorem span_crewPrec_le {P M T : ℕ} (sched : Fin T → CREWStage P M) :
-    span (crewPrec sched) (fun _ => 1) ≤ T := by
+    span (crewPrec sched) (fun _ => 1) ≤ (T : ℕ∞) := by
   obtain ⟨c, hc, heq⟩ := exists_chain_sum_eq_span (wellFounded_crewPrec sched) (fun _ => 1)
   have hsum : (c.map fun _ => (1 : ℕ)).sum = c.length := by simp
   have hpw : (c.map fun x => x.val.fst).Pairwise (· < ·) := by
@@ -2521,7 +2521,8 @@ private theorem span_crewPrec_le {P M T : ℕ} (sched : Fin T → CREWStage P M)
   have hnd : (c.map fun x => x.val.fst).Nodup := hpw.imp fun h => ne_of_lt h
   have hlen : c.length ≤ T := by
     simpa only [List.length_map, Fintype.card_fin] using hnd.length_le_card
-  omega
+  rw [← heq, hsum]
+  exact_mod_cast hlen
 
 /-- **Brent greedy makespan bound for `CREW` schedules** ([Brent1974], Lemma 2; [CLRS2009],
 Theorem 27.1): any greedy `p`-processor schedule of the active-task DAG of `sched` completes within
@@ -2530,9 +2531,11 @@ theorem greedy_makespan_le_of_crewSchedule {P M T p : ℕ}
     (sched : Fin T → CREWStage P M) (hp : 0 < p) {s : ActiveTask sched → ℕ}
     (hg : IsGreedy p (crewPrec sched) (fun _ => 1) s) :
     makespan (fun _ => 1) s ≤ crewActiveWork sched / p + T := by
-  have h := hg.makespan_le_card_div_add_span (wellFounded_crewPrec sched) hp
+  have h := hg.makespan_le_card_div_add_span hp
   rw [card_activeTask] at h
-  exact h.trans (Nat.add_le_add_left (span_crewPrec_le sched) _)
+  have hle : (makespan (fun _ => 1) s : ℕ∞) ≤ (crewActiveWork sched / p : ℕ) + (T : ℕ∞) :=
+    h.trans (add_le_add_right (span_crewPrec_le sched) _)
+  exact_mod_cast hle
 
 /-- **Brent's scheduling lemma for `CREW` schedules** ([Brent1974], Lemma 2): for every processor
 count `p ≥ 1`, the active-task DAG of `sched` admits a feasible `p`-processor schedule satisfying
@@ -2544,8 +2547,10 @@ theorem exists_brentSchedule_of_crewSchedule {P M T p : ℕ}
       p * makespan (fun _ => 1) s ≤ crewActiveWork sched + (p - 1) * T := by
   obtain ⟨s, hfeas, hle⟩ := exists_isFeasible_mul_makespan_le p hp (wellFounded_crewPrec sched)
   rw [card_activeTask] at hle
-  exact ⟨s, hfeas, hle.trans (Nat.add_le_add_left
-    (Nat.mul_le_mul_left (p - 1) (span_crewPrec_le sched)) _)⟩
+  have hbound : ((p * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
+      (crewActiveWork sched : ℕ∞) + ((p - 1 : ℕ) : ℕ∞) * (T : ℕ∞) :=
+    hle.trans (add_le_add_right (mul_le_mul_right (span_crewPrec_le sched) _) _)
+  exact ⟨s, hfeas, by exact_mod_cast hbound⟩
 
 /-- Shared-memory representation invariant: cells `[0, M)` of `WordRAM.Data 12` hold `w`-bit
 words. -/

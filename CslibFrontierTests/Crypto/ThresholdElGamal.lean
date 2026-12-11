@@ -1,18 +1,36 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa
 -/
 
 module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
 import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
+import CslibFrontier.Crypto.Protocols.Threshold.BLS
+import CslibFrontier.Crypto.Protocols.ThresholdPRF
+import CslibFrontier.Crypto.Protocols.ThresholdRSA
+import CslibFrontier.Init
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontierTests.Crypto.Pairing
 import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.ZMod.Basic
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
-# Boundary and Integration Tests for Multi-Dealer Shamir Combination and Threshold ElGamal
+# Threshold ElGamal, BLS, PRF, RSA, and formula MSP tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Boundary and Integration Tests for Multi-Dealer Shamir Combination and Threshold ElGamal
 
 Concise witnesses and boundary checks for
 `CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal`:
@@ -25,8 +43,6 @@ Concise witnesses and boundary checks for
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.ThresholdElGamal
 
 open Cslib.Crypto
@@ -126,3 +142,575 @@ example :
   exact schnorrGroups.elGamalDecrypt_elGamalEncrypt d23 2 5 m
 
 end CslibFrontierTests.Crypto.ThresholdElGamal
+
+namespace Merged_ThresholdBLS
+
+/-!
+## Checked instances for threshold BLS signatures
+
+Concrete non-vacuity, partial-signing oracle logging (`i ∈ I` vs. `i ∉ I`), co-CDH bound
+instantiation (`succProbability_threshBLSEufCmaGame_le_coCdh`), and negative authorized-coalition
+forgery witnesses for `CslibFrontier.Crypto.Protocols.Threshold.BLS` over
+`CslibFrontierTests.Crypto.Pairing.primePairing` at `p = 11`, `Party = Fin 5`, threshold `t = 2`,
+using plain module imports (no `import all`).
+-/
+open Cslib Cslib.Crypto Cslib.Probability Cslib.OracleComp
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold.BLS
+open CslibFrontierTests.Crypto.Pairing
+
+private abbrev testDesc : primePairing.G₀.Desc := ⟨11, by decide⟩
+
+local instance : Fact (primePairing.G₀.order testDesc).Prime :=
+  ⟨primePairing.G₀.prime_order testDesc⟩
+
+private abbrev testParams : Shamir.Params (ZMod (primePairing.G₀.order testDesc)) (Fin 5) :=
+  { threshold := 2
+    threshold_lt_card := by decide
+    point := fun i => (i.val + 1 : ZMod 11)
+    point_injective := by
+      intro i j hij
+      fin_cases i <;> fin_cases j <;> first | rfl | cases hij
+    point_nonzero := show ∀ i : Fin 5, (i.val + 1 : ZMod 11) ≠ 0 by decide }
+
+private noncomputable def coCdhWith (P : PairingGroupFamily) (d : P.G₀.Desc)
+    {Party : Type} [Fintype Party] [DecidableEq Party]
+    (params : Shamir.Params (ZMod (P.G₀.order d)) Party) (I : Finset Party)
+    (hI : I.card ≤ params.threshold) (A : ThreshBLSForger P d params I) (Qs Qro : ℕ) : Game := do
+  let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let z ← P.blsBankedReduction d (threshToSingleBLSForger P d params I hI A)
+    (Qs + (Qs + Qro) + 1)
+    ((PMF.uniformOfFintype (Fin (Qs + 1))).map fun i => decide (i.val = 0))
+    (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
+  return decide (z = (α * β) • P.G₀.generator d)
+
+private theorem coCdhWith_bound (P : PairingGroupFamily) (d : P.G₀.Desc)
+    [Fintype (P.G₀.Carrier d)] {Party : Type} [Fintype Party] [DecidableEq Party]
+    (params : Shamir.Params (ZMod (P.G₀.order d)) Party) (I : Finset Party)
+    (hI : I.card ≤ params.threshold) (A : ThreshBLSForger P d params I) {Qs Qro : ℕ}
+    (hA : A.CallBounded Qs Qro) :
+    (Game.succProbability (threshBLSEufCmaGame P d params I A) : ℝ) ≤
+      2.72 * (Qs + 1 : ℝ) * (Game.succProbability (coCdhWith P d params I hI A Qs Qro) : ℝ) :=
+  succProbability_threshBLSEufCmaGame_le_coCdh P d params I hI A hA
+
+/-- Positive non-vacuity witness on `primePairing` over `ZMod 11` (`Party = Fin 5`, `t = 2`,
+authorized coalitions `S₁ = {0, 1, 2}` and `S₂ = {2, 3, 4}`, corrupt coalition `I = {0, 1}`):
+exercises `verifySig_honest`, `aggregateSig_eq_of_verifySig`, `aggregateSig_eq_of_verifySig_two`
+(directly with `primePairing.pair_right_generator_injective`), `threshBLSEufCmaGame_eq_single`,
+and `succProbability_threshBLSEufCmaGame_le_coCdh` on a concrete `CallBounded 2 0` adversary that
+issues both a corrupt partial-signing query (`0 ∈ I`, unlogged) and an honest partial-signing query
+(`2 ∉ I`, logged). -/
+example :
+    ∃ (d : primePairing.G₀.Desc),
+      letI : Fact (primePairing.G₀.order d).Prime := ⟨primePairing.G₀.prime_order d⟩
+      ∃ (params : Shamir.Params (ZMod (primePairing.G₀.order d)) (Fin 5))
+        (r : Shamir.Randomness params)
+        (s : ZMod (primePairing.G₀.order d))
+        (h : primePairing.G₀.Carrier d)
+        (S₁ S₂ I : Finset (Fin 5))
+        (hI : I.card ≤ params.threshold)
+        (A : ThreshBLSForger primePairing d params I),
+      primePairing.G₀.order d = 11 ∧
+      (∀ i : Fin 5,
+        verifySig (primePairing.pair d) (primePairing.G₁.generator d)
+          (Shamir.Feldman.evalCommit
+            (Shamir.Feldman.commit params (primePairing.G₁.generator d) r s) (params.point i))
+          h (Shamir.share params r s i • h)) ∧
+      aggregateSig params S₁ (fun i : S₁ => Shamir.share params r s i.val • h) = s • h ∧
+      aggregateSig params S₂ (fun i : S₂ => Shamir.share params r s i.val • h) = s • h ∧
+      A.CallBounded 2 0 ∧
+      (∀ [Fintype (primePairing.G₀.Carrier d)],
+        threshBLSEufCmaGame primePairing d params I A =
+          ROMSignature.eufCmaGame (primePairing.blsTypedROMScheme d)
+            (threshToSingleBLSForger primePairing d params I hI A)) ∧
+      (∀ [Fintype (primePairing.G₀.Carrier d)],
+        (Game.succProbability (threshBLSEufCmaGame primePairing d params I A) : ℝ) ≤
+          2.72 * ((2 : ℕ) + 1 : ℝ) *
+            (Game.succProbability (coCdhWith primePairing d params I hI A 2 0) : ℝ)) := by
+  let d := testDesc
+  let params := testParams
+  let r : Shamir.Randomness params := ![(3 : ZMod 11), (5 : ZMod 11)]
+  let s : ZMod (primePairing.G₀.order d) := (7 : ZMod 11)
+  let h : primePairing.G₀.Carrier d := (4 : ZMod 11)
+  let S₁ : Finset (Fin 5) := {0, 1, 2}
+  let S₂ : Finset (Fin 5) := {2, 3, 4}
+  let I : Finset (Fin 5) := {0, 1}
+  have hS₁ : Shamir.authorized params S₁ := by
+    change 2 + 1 ≤ ({0, 1, 2} : Finset (Fin 5)).card; decide
+  have hS₂ : Shamir.authorized params S₂ := by
+    change 2 + 1 ≤ ({2, 3, 4} : Finset (Fin 5)).card; decide
+  have hI : I.card ≤ params.threshold := by
+    change ({0, 1} : Finset (Fin 5)).card ≤ 2; decide
+  have hhonest : ∀ i : Fin 5,
+      verifySig (primePairing.pair d) (primePairing.G₁.generator d)
+        (Shamir.Feldman.evalCommit
+          (Shamir.Feldman.commit params (primePairing.G₁.generator d) r s) (params.point i))
+        h (Shamir.share params r s i • h) :=
+    fun i => verifySig_honest (primePairing.pair d) (primePairing.G₁.generator d) params r s i h
+  have h1 := aggregateSig_eq_of_verifySig (primePairing.pair_right_generator_injective d) params
+    (Shamir.Feldman.commit params (primePairing.G₁.generator d) r s)
+    (Shamir.Feldman.commit_zero ..) hS₁ h _ (fun i => hhonest i.val)
+  have h12 := aggregateSig_eq_of_verifySig_two (primePairing.pair_right_generator_injective d)
+    params (Shamir.Feldman.commit params (primePairing.G₁.generator d) r s)
+    hS₁ hS₂ h _ _ (fun i => hhonest i.val) (fun i => hhonest i.val)
+  let S := ROMSignature.ForgerSpec (Fin 5 × List Bool) (List Bool)
+    (primePairing.G₀.Carrier d) (primePairing.G₀.Carrier d)
+  let A : ThreshBLSForger primePairing d params I :=
+    { Coins := Unit
+      coins := PMF.pure ()
+      forge := fun _ _ _ => do
+        let σ₀ ← OracleComp.query (spec := S) (.inl ((0 : Fin 5), [false]))
+        let σ₂ ← OracleComp.query (spec := S) (.inl ((2 : Fin 5), [true]))
+        return ([false], σ₀ + σ₂) }
+  have hbd : A.CallBounded 2 0 := fun _ _ _ =>
+    ⟨((IsCostBounded.query (spec := S) (.inl (0, [false]))).bind fun _ =>
+        (IsCostBounded.query (spec := S) (.inl (2, [true]))).bind fun _ =>
+          IsCostBounded.pure _ 0).mono (by simp [ROMSignature.signingCost]),
+     ((IsCostBounded.query (spec := S) (.inl (0, [false]))).bind fun _ =>
+        (IsCostBounded.query (spec := S) (.inl (2, [true]))).bind fun _ =>
+          IsCostBounded.pure _ 0).mono (by simp [ROMSignature.hashCost])⟩
+  exact ⟨d, params, r, s, h, S₁, S₂, I, hI, A, rfl, hhonest, h1, h12.symm.trans h1, hbd,
+    threshBLSEufCmaGame_eq_single primePairing d params I hI A,
+    coCdhWith_bound primePairing d params I hI A hbd⟩
+
+/-- Logging boundary check on `threshBLSHandler`: querying corrupt party `0 ∈ {0, 1}` on `[false]`
+leaves the signed log unchanged, while querying honest party `2 ∉ {0, 1}` on `[true]` records
+`[true]`. -/
+example (α : ZMod (primePairing.G₀.order testDesc)) (r : Shamir.Randomness testParams)
+    (cache : List (List Bool × primePairing.G₀.Carrier testDesc)) (signed : List (List Bool))
+    [Fintype (primePairing.G₀.Carrier testDesc)] :
+    ((threshBLSHandler primePairing testDesc testParams ({0, 1} : Finset (Fin 5)) α r
+        (.inl (0, [false]))).run (cache, signed)).map (fun res => res.2.2) = PMF.pure signed ∧
+      ((threshBLSHandler primePairing testDesc testParams ({0, 1} : Finset (Fin 5)) α r
+        (.inl (2, [true]))).run (cache, signed)).map (fun res => res.2.2) =
+          PMF.pure ([true] :: signed) := by
+  have h0 : (0 : Fin 5) ∈ ({0, 1} : Finset (Fin 5)) := by decide
+  have h2 : (2 : Fin 5) ∉ ({0, 1} : Finset (Fin 5)) := by decide
+  constructor <;>
+    simp [threshBLSHandler, StateT.run, h0, h2, Bind.bind, Pure.pure, pmf_norm]
+
+/-- Negative boundary witness: when `|I| = t + 1` (authorized coalition `{0, 1, 2}` for `t = 2`),
+the adversary aggregates its own secret shares on an unqueried message `[]` with `0` partial-
+signing queries and achieves `threshBLSEufCmaGame ... = PMF.pure true` (exercising
+`aggregateSig_honest`). -/
+example :
+    ∃ (I : Finset (Fin 5)) (A : ThreshBLSForger primePairing testDesc testParams I),
+      I.card = testParams.threshold + 1 ∧
+      A.CallBounded 0 1 ∧
+      ∀ [Fintype (primePairing.G₀.Carrier testDesc)],
+        threshBLSEufCmaGame primePairing testDesc testParams I A = PMF.pure true := by
+  let d := testDesc
+  let params := testParams
+  let I : Finset (Fin 5) := {0, 1, 2}
+  have hIcard : I.card = params.threshold + 1 := by
+    change ({0, 1, 2} : Finset (Fin 5)).card = 2 + 1; decide
+  have hIauth : Shamir.authorized params I := hIcard.ge
+  let S := ROMSignature.ForgerSpec (Fin 5 × List Bool) (List Bool)
+    (primePairing.G₀.Carrier d) (primePairing.G₀.Carrier d)
+  let A : ThreshBLSForger primePairing d params I :=
+    { Coins := Unit
+      coins := PMF.pure ()
+      forge := fun _ corruptShares _ => do
+        let h ← OracleComp.query (spec := S) (.inr [])
+        return ([], aggregateSig params I fun i : I => corruptShares i • h) }
+  have hbd : A.CallBounded 0 1 := fun _ _ _ =>
+    ⟨((IsCostBounded.query (spec := S) (.inr [])).bind fun _ =>
+        IsCostBounded.pure _ 0).mono (by simp [ROMSignature.signingCost]),
+     ((IsCostBounded.query (spec := S) (.inr [])).bind fun _ =>
+        IsCostBounded.pure _ 0).mono (by simp [ROMSignature.hashCost])⟩
+  refine ⟨I, A, hIcard, hbd, ?_⟩
+  intro _
+  unfold threshBLSEufCmaGame
+  simp only [A, PairingGroupFamily.blsTypedROMScheme, interp_norm, threshBLSHandler]
+  dsimp only [StateT.run]
+  simp only [Bind.bind, Pure.pure, Functor.map, pmf_norm,
+    List.contains_nil, Bool.not_false, Bool.and_true]
+  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun α _ => ?_).trans
+    (PMF.bind_const _ _)
+  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_).trans
+    (PMF.bind_const _ _)
+  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨hval, cache'⟩ hres => ?_).trans
+    (PMF.bind_const _ _)
+  have hhit := ROMSignature.run_oracle_of_lookup_eq_some
+    ((@RandomOracle.mem_support_memoize_lookup (List Bool) (primePairing.G₀.Carrier d)
+      instBEqOfDecidableEq _ _ ([] : List Bool) _ _ _ hres).1)
+  change ((ROMSignature.oracle (primePairing.G₀.Carrier d) ([] : List Bool)).run cache').bind _ = _
+  rw [hhit, PMF.pure_bind]
+  congr 1
+  simp only [decide_eq_true_eq]
+  rw [aggregateSig_honest params r α hIauth hval, Shamir.Feldman.commit_zero,
+    LinearMap.map_smul₂, map_smul]
+
+end Merged_ThresholdBLS
+
+/-!
+## Tests for Naor–Pinkas–Reingold Distributed Threshold DDH-PRF Core
+
+Non-vacuity witnesses for `Cslib.Crypto.Protocols.ThresholdPRF`:
+
+1. **Chaum–Pedersen verified combination:** robust reconstruction against an arbitrary deviating
+   share via `combine_eq_eval_of_verified_forks` over `(2, 3)` `ZMod 7` Shamir parameters.
+2. **Finite-group ROM DDH-PRF reduction non-vacuity:** explicit adversary over `ZMod 7` (`g = 2`,
+   `L = {0}`, `X = Fin 2`) querying both `.inl` and `.inr` oracles, satisfying
+   `thresholdPRFAdvantage_le_ddhAdvantage_add`.
+-/
+
+section
+
+namespace CslibFrontierTests.Crypto.Protocols.ThresholdPRF
+
+open Cslib.Crypto
+open Cslib.Crypto.Protocols
+open Cslib.Crypto.Protocols.ThresholdPRF
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Probability
+open scoped NNReal
+
+/-- Verified threshold combination witness over `(2, 3)` `ZMod 7`:
+`combine_eq_eval_of_verified_forks` reconstructs `5 • (3 : ZMod 7)` over `{0, 1}` even when party
+`2` submits arbitrary `bad2`. -/
+theorem zmod7_verified_forks :
+    haveI : Fact (Nat.Prime 7) := ⟨by decide⟩
+    let params7 : Shamir.Params (ZMod 7) (Fin 3) :=
+      { threshold := 1
+        threshold_lt_card := by decide
+        point := fun i : Fin 3 => (i.val : ZMod 7) + 1
+        point_injective := by
+          intro a b hab
+          have hinj : ∀ x y : Fin 3,
+              ((x.val : ZMod 7) + 1) = ((y.val : ZMod 7) + 1) → x.val = y.val := by
+            decide +revert
+          exact Fin.ext (hinj a b hab)
+        point_nonzero := by decide +revert }
+    ∀ (r : Shamir.Randomness params7) (bad2 : ZMod 7),
+      Shamir.combine params7 ({0, 1} : Finset (Fin 3))
+          (Function.update (fun i => Shamir.share params7 r 5 i • (3 : ZMod 7)) 2 bad2) =
+        (5 : ZMod 7) • (3 : ZMod 7) := by
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  intro params7 r bad2
+  have hauth : Shamir.authorized params7 ({0, 1} : Finset (Fin 3)) := by
+    rw [Shamir.authorized]
+    decide
+  refine combine_eq_eval_of_verified_forks (Equiv.refl (ZMod 7)).toEmbedding params7 r 5
+    (by decide +revert : (2 : ZMod 7) ≠ 0) (3 : ZMod 7) hauth _ fun i hi => ?_
+  have hne : i ≠ 2 := (by decide +revert : ∀ j ∈ ({0, 1} : Finset (Fin 3)), j ≠ 2) i hi
+  refine ⟨(0, 0), 1, 2, Shamir.share params7 r 5 i, 2 * Shamir.share params7 r 5 i,
+    by decide +revert, ?_, ?_⟩
+  · simp only [SigmaProtocol.chaumPedersen_accepts_iff, Equiv.refl_toEmbedding,
+      Function.Embedding.refl_apply, one_smul, zero_add, Function.update_of_ne hne, true_and]
+  · simp only [SigmaProtocol.chaumPedersen_accepts_iff, Equiv.refl_toEmbedding,
+      Function.Embedding.refl_apply, zero_add, Function.update_of_ne hne, mul_smul, true_and]
+
+/-- Non-vacuity of `thresholdPRFAdvantage_le_ddhAdvantage_add` on `(params7, L = {0}, g = 2)`. -/
+theorem zmod7_thresholdPRF_ddh_nonvacuous :
+    haveI : Fact (Nat.Prime 7) := ⟨by decide⟩
+    let params7 : Shamir.Params (ZMod 7) (Fin 3) :=
+      { threshold := 1
+        threshold_lt_card := by decide
+        point := fun i : Fin 3 => (i.val : ZMod 7) + 1
+        point_injective := by
+          intro a b hab
+          have hinj : ∀ x y : Fin 3,
+              ((x.val : ZMod 7) + 1) = ((y.val : ZMod 7) + 1) → x.val = y.val := by
+            decide +revert
+          exact Fin.ext (hinj a b hab)
+        point_nonzero := by decide +revert }
+    let adv7 : ThresholdPRFAdversary (q := 7) ({0} : Finset (Fin 3)) (Fin 2) (ZMod 7) :=
+      fun σ vk => do
+        let h0 ← Cslib.ProbOracleComp.query (.inl 0)
+        let p0 ← Cslib.ProbOracleComp.query (.inr (0, 0))
+        let p1 ← Cslib.ProbOracleComp.query (.inr (1, 0))
+        return decide (vk 0 = σ ⟨0, by decide⟩ • (2 : ZMod 7) ∧
+          p0 = σ ⟨0, by decide⟩ • h0 ∧ p1 ≠ 0)
+    thresholdPRFAdvantage params7 ({0} : Finset (Fin 3)) (2 : ZMod 7) adv7 ≤
+      ddhAdvantage 7 (2 : ZMod 7)
+        (thresholdToDDH params7 ({0} : Finset (Fin 3)) (2 : ZMod 7) adv7) + 1 / (7 : ℝ≥0) := by
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  intro params7 adv7
+  exact thresholdPRFAdvantage_le_ddhAdvantage_add params7 (by decide +revert)
+    (by decide +revert : (2 : ZMod 7) ≠ 0) (by simp [ZMod.card]) adv7
+
+end CslibFrontierTests.Crypto.Protocols.ThresholdPRF
+
+end
+
+/-!
+## Tests for practical threshold RSA signatures
+
+Executable `decide` and `decide +kernel` tests and boundary/negative witnesses for
+`Cslib.Crypto.Protocols.ThresholdRSA` (`k = 2, n = 3, Δ = 6, 4 * Δ² = 144`):
+
+1. Exact integer Lagrange weights `lagrangeInt 3 S i` and integer polynomial interpolation at `0`
+   across all three `2`-subsets `{0, 1}`, `{0, 2}`, `{1, 2}`.
+2. `(ZMod 77)ˣ` (`φ(77) = 60`, `e = 7`, `d = 43`, `gcd(7, 144) = 1`) end-to-end test showing all
+   three `2`-subsets recover `x ^ 43` passing `y ^ 7 = x` for both Shoup `2Δ`-scaled combination and
+   single-`Δ` denominator-cleared combination, plus the Shoup safe-prime setting (`m = 15`,
+   `φ(77) = 4 * m`, `e = 17`, even `d = 8`, `x = 3 ∉ Q_77`) where `y = 5` satisfies `y ^ 17 = x`
+   even though `x ^ (17 * 8) ≠ x` and `y ≠ x ^ 8`.
+3. Negative boundaries on `(ZMod 35)ˣ`: `e = 3` sharing factor `3` with `Δ = 6` breaks Bézout root
+   extraction, a corrupted partial signature on `{0, 2}` breaks `w ^ 5 = x ^ 144` and extraction,
+   and an under-threshold coalition `{0}` (`|S| = 1 < 2`) fails linear polynomial interpolation and
+   single-`Δ` signature extraction.
+-/
+
+section
+
+namespace CslibFrontierTests.Crypto.ThresholdRSA
+
+open Cslib.Crypto.Protocols.ThresholdRSA
+
+/-- Exact `lagrangeInt 3 S i` values and integer interpolation at `0` for `f(X) = 5 + 7X` across
+all three `2`-subsets of `Fin 3` (`3! = 6`). -/
+theorem lagrangeInt_and_interp_decide :
+    let S01 : Finset (Fin 3) := {0, 1}
+    let S02 : Finset (Fin 3) := {0, 2}
+    let S12 : Finset (Fin 3) := {1, 2}
+    let share : Fin 3 → ℤ := fun i => 5 + 7 * ((i.val : ℤ) + 1)
+    lagrangeInt 3 S01 0 = 12 ∧ lagrangeInt 3 S01 1 = -6 ∧
+      lagrangeInt 3 S02 0 = 9 ∧ lagrangeInt 3 S02 2 = -3 ∧
+      lagrangeInt 3 S12 1 = 18 ∧ lagrangeInt 3 S12 2 = -12 ∧
+      ∑ i ∈ S01, lagrangeInt 3 S01 i * share i = 6 * 5 ∧
+      ∑ i ∈ S02, lagrangeInt 3 S02 i * share i = 6 * 5 ∧
+      ∑ i ∈ S12, lagrangeInt 3 S12 i * share i = 6 * 5 := by
+  decide
+
+/-- Concrete `(ZMod 77)ˣ` (`φ = 60, e = 7, d = 43`) Shoup and single-`Δ` threshold signing via
+`decide +kernel`: all three `2`-subsets `{0, 1}`, `{0, 2}`, `{1, 2}` recover the exact same valid
+RSA signature `x ^ 43` under `f(X) = 43 + 11X`. -/
+theorem zmod77_all_subsets_decide :
+    let x : (ZMod 77)ˣ := ⟨2, 39, by decide, by decide⟩
+    let share : Fin 3 → ℤ := fun i => 43 + 11 * ((i.val : ℤ) + 1)
+    let S01 : Finset (Fin 3) := {0, 1}
+    let S02 : Finset (Fin 3) := {0, 2}
+    let S12 : Finset (Fin 3) := {1, 2}
+    let y01 := extractSig 7 144 (combineShoup 3 S01 (fun i => partialSigShoup 3 x (share i))) x
+    let y02 := extractSig 7 144 (combineShoup 3 S02 (fun i => partialSigShoup 3 x (share i))) x
+    let y12 := extractSig 7 144 (combineShoup 3 S12 (fun i => partialSigShoup 3 x (share i))) x
+    let z01 := extractSig 7 6 (combineSingleDelta 3 S01 (fun i => x ^ share i)) x
+    let z02 := extractSig 7 6 (combineSingleDelta 3 S02 (fun i => x ^ share i)) x
+    let z12 := extractSig 7 6 (combineSingleDelta 3 S12 (fun i => x ^ share i)) x
+    y01 ^ 7 = x ∧ y01 = x ^ 43 ∧
+      y02 = y01 ∧ y12 = y01 ∧
+      z01 ^ 7 = x ∧ z01 = x ^ 43 ∧
+      z02 = z01 ∧ z12 = z01 := by
+  decide +kernel
+
+/-- Concrete safe-prime RSA `(ZMod 77)ˣ` witness (`N = 7 * 11`, `m = 3 * 5 = 15`, `φ(77) = 4 * 15`,
+`e = 17`, even `d = 8`, `17 * 8 ≡ 1 [MOD 15]`, `x = 3 ∉ Q_77`): Shoup combination and extraction
+across all three `2`-subsets produce `y = 5` with `y ^ 17 = 3`, even though `x ^ (17 * 8) ≠ x` and
+`y ≠ x ^ 8`. -/
+theorem zmod77_safe_prime_even_d_decide :
+    let x : (ZMod 77)ˣ := ⟨3, 26, by decide, by decide⟩
+    let share : Fin 3 → ℤ := fun i => 8 + 7 * ((i.val : ℤ) + 1)
+    let S01 : Finset (Fin 3) := {0, 1}
+    let S02 : Finset (Fin 3) := {0, 2}
+    let S12 : Finset (Fin 3) := {1, 2}
+    let y01 := extractSig 17 144 (combineShoup 3 S01 (fun i => partialSigShoup 3 x (share i))) x
+    let y02 := extractSig 17 144 (combineShoup 3 S02 (fun i => partialSigShoup 3 x (share i))) x
+    let y12 := extractSig 17 144 (combineShoup 3 S12 (fun i => partialSigShoup 3 x (share i))) x
+    y01.val = 5 ∧ y01 ^ 17 = x ∧
+      y02 = y01 ∧ y12 = y01 ∧
+      x ^ (17 * 8) ≠ x ∧ y01 ≠ x ^ 8 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- Negative boundaries: (1) `e = 3` shares factor `3` with `Δ = 6` and breaks `extractSig`;
+(2) a corrupted partial signature on `{0, 2}` breaks `w ^ 5 = x ^ 144` and root extraction; and
+(3) an under-threshold coalition `{0}` fails `6 * 5` interpolation and `x ^ 5` recovery. -/
+theorem negative_boundary_witnesses :
+    let x : (ZMod 35)ˣ := ⟨2, 18, by decide, by decide⟩
+    let share : Fin 3 → ℤ := fun i => 5 + 7 * ((i.val : ℤ) + 1)
+    let S02 : Finset (Fin 3) := {0, 2}
+    let S0 : Finset (Fin 3) := {0}
+    let sigsBad : Fin 3 → (ZMod 35)ˣ := fun i =>
+      if i = 2 then partialSigShoup 3 x (share i) * x else partialSigShoup 3 x (share i)
+    let wBad := combineShoup 3 S02 sigsBad
+    let wSmall := combineSingleDelta 3 S0 (fun i => x ^ share i)
+    (extractSig 3 144 (x ^ (144 : ℕ)) x) ^ 3 ≠ x ∧
+      wBad ^ 5 ≠ x ^ 144 ∧
+      (extractSig 5 144 wBad x) ^ 5 ≠ x ∧
+      ∑ i ∈ S0, lagrangeInt 3 S0 i * share i ≠ 6 * 5 ∧
+      extractSig 5 6 wSmall x ≠ x ^ 5 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+end CslibFrontierTests.Crypto.ThresholdRSA
+
+end
+
+/-!
+## Tests for Monotone Threshold Formula Span Programs
+
+Executable evaluation checks, concrete Vandermonde row witnesses, coalition null-vector
+refutations, explicit share-recovery checks, and boundary counterexamples for
+`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/ThresholdFormula.lean`.
+-/
+
+namespace CslibFrontierTests.Crypto.ThresholdFormulaMSP
+
+open scoped Matrix
+open Cslib.Circuits
+open Cslib.Circuits.MonotoneSpanProgram
+open Cslib.Crypto.Protocols.SecretSharing
+
+section
+
+section NestedZMod5
+
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/-- Nested threshold formula `(2-of-3 {0, 1, 2}) AND (1-of-2 {1, 3})`, with party `1`
+appearing in two distinct leaves. -/
+def nestedFormula : ThresholdFormula (Fin 4) :=
+  .threshold 2
+    [ .threshold 2 [.leaf 0, .leaf 1, .leaf 2]
+    , .threshold 1 [.leaf 1, .leaf 3] ]
+
+/-- Distinct nonzero evaluation points in `ZMod 5`. -/
+def pts5 : Fin 3 → ZMod 5 := ![1, 2, 3]
+
+/-- Compiled monotone span program for `nestedFormula` over `ZMod 5`. -/
+def nestedMSP5 : MonotoneSpanProgram (ZMod 5) (Fin 4) :=
+  nestedFormula.toMonotoneSpanProgram pts5 (by decide)
+
+example : nestedFormula.IsValid := by decide
+example : nestedFormula.leafCount = 5 := rfl
+example : nestedFormula.leafCountOf 0 = 1 := rfl
+example : nestedFormula.leafCountOf 1 = 2 := rfl
+example : nestedFormula.leafCountOf 2 = 1 := rfl
+example : nestedFormula.leafCountOf 3 = 1 := rfl
+example : nestedFormula.maxFanin = 3 := rfl
+
+example : nestedMSP5.tailDim = 2 := rfl
+example : nestedMSP5.rowDim 1 = 2 := rfl
+example : ∑ p : Fin 4, nestedMSP5.rowDim p = 5 := rfl
+
+-- Executable matrix row verification for the compiled Vandermonde/block-diagonal MSP.
+example : ∀ c, nestedMSP5.matrix 0 ⟨0, by decide⟩ c = (![1, 1, 1] : Fin 3 → ZMod 5) c := by
+  intro c; fin_cases c <;> decide
+example : ∀ c, nestedMSP5.matrix 1 ⟨0, by decide⟩ c = (![1, 1, 2] : Fin 3 → ZMod 5) c := by
+  intro c; fin_cases c <;> decide
+example : ∀ c, nestedMSP5.matrix 1 ⟨1, by decide⟩ c = (![1, 2, 0] : Fin 3 → ZMod 5) c := by
+  intro c; fin_cases c <;> decide
+example : ∀ c, nestedMSP5.matrix 2 ⟨0, by decide⟩ c = (![1, 1, 3] : Fin 3 → ZMod 5) c := by
+  intro c; fin_cases c <;> decide
+example : ∀ c, nestedMSP5.matrix 3 ⟨0, by decide⟩ c = (![1, 2, 0] : Fin 3 → ZMod 5) c := by
+  intro c; fin_cases c <;> decide
+
+-- Executable formula evaluation on minimal authorized and maximal unauthorized coalitions.
+example : nestedFormula.eval {0, 1} = true := by decide
+example : nestedFormula.eval {0, 2, 3} = true := by decide
+example : nestedFormula.eval {0, 2} = false := by decide
+example : nestedFormula.eval {1, 3} = false := by decide
+
+/-- Minimal authorized coalition `{0, 1}` for `nestedFormula`. -/
+def authSet01 : Finset (Fin 4) := {0, 1}
+
+/-- Explicit row-weight witness combining child `0` (Lagrange `{0, 1}`) and child `1` (`{1}`). -/
+def weights01 :
+    (p : authSet01) → Fin (nestedMSP5.rowDim p.val) → ZMod 5 := fun p r =>
+  if p.val = 0 then 4
+  else if r.val = 0 then 3
+  else 4
+
+/-- Explicit `vecMul` check witnessing acceptance of `{0, 1}` by `nestedMSP5`. -/
+theorem nestedMSP5_explicit_vecMul_01 :
+    ∑ p : authSet01, weights01 p ᵥ* nestedMSP5.matrix p.val = nestedMSP5.target := by
+  decide
+
+/-- Concrete witness-based proof that `nestedMSP5` accepts `{0, 1}`. -/
+theorem nestedMSP5_accepts_01_witness : nestedMSP5.Accepts authSet01 :=
+  (nestedMSP5.accepts_iff_exists_vecMul authSet01).mpr
+    ⟨weights01, nestedMSP5_explicit_vecMul_01⟩
+
+-- Explicit LSSS share recovery on `{0, 1}` using Construction 22.2 (`linearShare`).
+/-- Concrete randomness key in `LinearKey nestedMSP5`. -/
+def key5 : LinearKey nestedMSP5 := ![3, 2]
+
+example :
+    ∑ p : authSet01,
+        dotProduct (weights01 p) (linearShare nestedMSP5 key5 4 p.val) = 4 := by
+  decide
+
+/-- Unauthorized coalition `{1, 3}` containing repeated party `1`. -/
+def unauthSet13 : Finset (Fin 4) := {1, 3}
+
+/-- Explicit null vector separating party `1`'s two rows across blocks. -/
+def nullVec13 : Fin (nestedMSP5.tailDim + 1) → ZMod 5 := ![1, 2, 1]
+
+/-- Null-vector refutation showing `nestedMSP5` rejects `{1, 3}`. -/
+theorem nestedMSP5_not_accepts_13 : ¬ nestedMSP5.Accepts unauthSet13 := by
+  refine nestedMSP5.not_accepts_of_exists_nullVector nullVec13 rfl ?_
+  decide
+
+/-- Unauthorized coalition `{0, 2}` (satisfies `2-of-3` gate, fails `OR` gate). -/
+def unauthSet02 : Finset (Fin 4) := {0, 2}
+
+/-- Explicit null vector for `{0, 2}`. -/
+def nullVec02 : Fin (nestedMSP5.tailDim + 1) → ZMod 5 := ![1, 4, 0]
+
+/-- Null-vector refutation showing `nestedMSP5` rejects `{0, 2}`. -/
+theorem nestedMSP5_not_accepts_02 : ¬ nestedMSP5.Accepts unauthSet02 := by
+  refine nestedMSP5.not_accepts_of_exists_nullVector nullVec02 rfl ?_
+  decide
+
+end NestedZMod5
+
+section Boundaries
+
+local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
+
+/-- Invalid threshold-`0` formula accepting `∅`. -/
+def zeroThreshold : ThresholdFormula (Fin 1) :=
+  .threshold 0 [.leaf 0]
+
+/-- Executable check that `zeroThreshold` fails `IsValid`. -/
+theorem zeroThreshold_not_valid : ¬ zeroThreshold.IsValid := by
+  decide
+
+/-- Executable check that `zeroThreshold` accepts `∅`. -/
+theorem zeroThreshold_eval_empty : zeroThreshold.eval ∅ = true := by
+  decide
+
+/-- Necessity of `1 ≤ k` in `IsValid`: no `MonotoneSpanProgram` can recognize `zeroThreshold`. -/
+theorem no_msp_realizes_zeroThreshold (F : Type*) [Field F] (P : MonotoneSpanProgram F (Fin 1)) :
+    P.accessStructure ≠ zeroThreshold.accessStructure := by
+  intro h
+  have hemp : zeroThreshold.accessStructure.authorized ∅ := zeroThreshold_eval_empty
+  rw [← h] at hemp
+  exact P.not_accepts_empty hemp
+
+-- Boundary 2: `k > args.length` (`threshold 3` on `2` leaves) exceeds the `leafCount` column
+-- bound when compiled directly (`tailDim + 1 = 3 > 2 = leafCount`).
+private def overThreshold : ThresholdFormula (Fin 2) :=
+  .threshold 3 [.leaf 0, .leaf 1]
+
+example : overThreshold.IsValid = false := by decide
+example : overThreshold.leafCount = 2 := rfl
+example : (overThreshold.toMonotoneSpanProgram (![1, 2] : Fin 2 → ZMod 5) (by decide)).tailDim + 1 =
+    3 :=
+  rfl
+
+/-- `2`-of-`2` AND formula demonstrating sharpness of `maxFanin < Fintype.card F`. -/
+def andFormula : ThresholdFormula (Fin 2) :=
+  .threshold 2 [.leaf 0, .leaf 1]
+
+/-- Over `ZMod 3`, `andFormula` compiles with `![1, 2]` and accepts `{0, 1}`. -/
+theorem andFormula_zmod3_accepts_full :
+    (andFormula.toMonotoneSpanProgram (![1, 2] : Fin 2 → ZMod 3) (by decide)).Accepts
+      {0, 1} := by
+  rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
+  refine ⟨fun _ _ => 2, ?_⟩
+  decide
+
+/-- Over `ZMod 3`, `andFormula` rejects `{0}` via explicit null vector `![1, 2]`. -/
+theorem andFormula_zmod3_rejects_singleton :
+    ¬ (andFormula.toMonotoneSpanProgram (![1, 2] : Fin 2 → ZMod 3) (by decide)).Accepts
+      {0} := by
+  refine MonotoneSpanProgram.not_accepts_of_exists_nullVector _ ![1, 2] rfl ?_
+  decide
+
+end Boundaries
+
+end
+
+end CslibFrontierTests.Crypto.ThresholdFormulaMSP

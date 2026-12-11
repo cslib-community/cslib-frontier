@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrapping
+import CslibFrontier.Crypto.Computational.RLWE.CKKS
 import Mathlib.Analysis.Real.Pi.Bounds
 
 set_option linter.privateModule false
@@ -15,7 +15,7 @@ set_option linter.privateModule false
 /-!
 # Concrete Non-Vacuity Witnesses for CKKS Diagonal Linear Transforms & Bootstrapping
 
-Exercises `CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrapping` from an external `module`
+Exercises `CslibFrontier.Crypto.Computational.RLWE.CKKS` from an external `module`
 without `import all`:
 1. Concrete `d = 4` (`m = 2`, 2 complex slots) homomorphic `diagLinear` witness applying the
    circulant matrix `![![1, 2], ![2, 1]]` on a noisy encrypted CKKS ciphertext in the no-wrap

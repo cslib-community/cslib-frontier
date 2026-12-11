@@ -33,6 +33,7 @@ public import Mathlib.LinearAlgebra.Matrix.ToLin
 public import Mathlib.LinearAlgebra.Matrix.Trace
 public import Mathlib.RingTheory.Finiteness.Defs
 import CslibFrontier.Foundations.GroupTheory.IcosahedralRep
+import CslibFrontier.Foundations.GroupTheory.SL2Basic
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
 import Mathlib.Analysis.Matrix.PosDef
@@ -41,7 +42,6 @@ import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.FieldTheory.IsSepClosed
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
-import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.LinearAlgebra.Projectivization.Action
 import Mathlib.LinearAlgebra.Projectivization.Cardinality
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
@@ -102,7 +102,7 @@ exactness at `A₅`.
      `Cslib.GroupTheory.gowers_cayley_biclique_free` (after W. T. Gowers 2008, L. Babai,
      N. Nikolov, and L. Pyber 2008, and N. Nikolov and L. Pyber 2011).
 3. **Universal Frobenius bounds for `SL₂(F)` and alternating groups `Aₙ`:**
-   * `Cslib.GroupTheory.card_sl2_fin_two`, `Cslib.GroupTheory.isQuasirandomGroup_sl2_odd`,
+   * `Cslib.GroupTheory.isQuasirandomGroup_sl2_odd`,
      `Cslib.GroupTheory.isQuasirandomGroup_sl2_charTwo`, `Cslib.GroupTheory.isQuasirandomGroup_sl2`,
      `Cslib.GroupTheory.not_isQuasirandomGroup_card_succ_sl2`, and
      `Cslib.GroupTheory.nikolov_pyber_sl2_eq_univ` (after F. G. Frobenius 1896).
@@ -1119,20 +1119,6 @@ theorem gowers_cayley_biclique_free {d : ℕ} {G : Type u} [Group G] [Fintype G]
 
 /-! ### Part 3. Frobenius's (1896/1901) Universal `SL₂(F)` & Alternating `Aₙ` Quasirandomness -/
 
-/-- Exact cardinality of `SL₂(F)` over any finite field `F`: `|SL₂(F)| = q (q² - 1)`. -/
-theorem card_sl2_fin_two (F : Type u) [Field F] [Fintype F] [DecidableEq F] :
-    Fintype.card (Matrix.SpecialLinearGroup (Fin 2) F) =
-      Fintype.card F * (Fintype.card F ^ 2 - 1) := by
-  have hmul := Matrix.card_SL_mul_card_units (n := Fin 2) (R := F)
-  rw [Matrix.card_GL_field, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-    Fintype.card_units, Fin.prod_univ_two] at hmul
-  simp only [Fin.val_zero, Fin.val_one, pow_zero, pow_one] at hmul
-  have hpos : 0 < Fintype.card F - 1 := Nat.sub_pos_of_lt Fintype.one_lt_card
-  have hq2 : Fintype.card F ^ 2 - Fintype.card F = Fintype.card F * (Fintype.card F - 1) := by
-    rw [Nat.mul_sub_left_distrib, mul_one, sq]
-  rw [hq2, ← mul_assoc, mul_comm (Fintype.card F ^ 2 - 1) (Fintype.card F)] at hmul
-  exact Nat.eq_of_mul_eq_mul_right hpos hmul
-
 /-- Frobenius's exact minimal nontrivial representation dimension of `SL₂(F)`: `q - 1` in
 characteristic `2` and `(q - 1) / 2` in odd characteristic. -/
 @[expose] def frobeniusSL2Bound (charF q : ℕ) : ℕ :=
@@ -1663,7 +1649,7 @@ theorem nikolov_pyber_sl2_eq_univ (F : Type u) [Field F] [Fintype F] [DecidableE
     (hcard : (Fintype.card F * (Fintype.card F ^ 2 - 1)) ^ 3 ≤
       frobeniusSL2Bound (ringChar F) (Fintype.card F) * #A * #B * #C) :
     A * B * C = univ := by
-  rw [← card_sl2_fin_two F] at hcard
+  rw [← card_sl2 F, Nat.card_eq_fintype_card] at hcard
   exact nikolov_pyber_mul_triple_eq_univ (isQuasirandomGroup_sl2 F) hcard
 
 /-! ### Part 3B. Alternating Group Quasirandomness (`Aₙ`, `n ≥ 5`) & Exact `d(A₅) = 3` -/

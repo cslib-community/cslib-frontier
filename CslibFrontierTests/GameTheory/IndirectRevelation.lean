@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.GameTheory.Mechanism.Domains
 import CslibFrontier.GameTheory.Mechanism.Indirect
 import CslibFrontier.GameTheory.Mechanism.MultiUnit
 import CslibFrontier.GameTheory.Mechanism.Randomized
@@ -27,9 +26,9 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
 * `CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaiteReduction` (single-voter monotonicity
   and Nisan's induced social welfare function on 3-voter majority rule over `Bool`, plus failure of
   single-voter monotonicity for anti-majority rule);
-* `CslibFrontier.GameTheory.Mechanism.VCG`, `VickreyVCG`, and `Domains` (VCG run directly on
-  `Vickrey.singleItemFeasible` agreeing with `Vickrey.mechanism` on `![3, 5, 4]`, `toMechanismOn`
-  subtype embedding, and separation between `IsIROn` on nonnegative valuations vs `Set.univ`);
+* `CslibFrontier.GameTheory.Mechanism.VCG` and `VickreyVCG` (VCG run directly on
+  `Vickrey.singleItemFeasible` agreeing with `Vickrey.mechanism` on `![3, 5, 4]`, and separation
+  between `IsIROn` on nonnegative valuations vs `Set.univ`);
 * `CslibFrontier.GameTheory.Mechanism.Randomized` (explicit expected-utility and branch-manipulation
   check on `coinFlipMechanism`, universal-to-expected truthfulness on a uniform mixture of two
   distinct constant zero-payment mechanisms, and a countably supported St. Petersburg boundary
@@ -44,8 +43,8 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
   `BayesianMechanism.revelation_integral_payment_eq`,
   `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`,
-  `IndirectMechanism.toMechanism_hasIntegrableUtilityOn`, and
-  `IndirectMechanism.toMechanism_isBICOn`);
+  `IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
+  `IndirectMechanism.revelation_isBICOn`);
 * `CslibFrontier.GameTheory.Mechanism.MultiUnit` (2-unit, 3-bidder `(k + 1)`-st price vs
   discriminatory `(j + 1)`-st price shading on `![10, 8, 5]`, plus excess supply `k > |ι|`).
 -/
@@ -257,7 +256,7 @@ example : ¬ (SocialChoiceFunction.IsSingleMonotone fun P => !(boolMajority P)) 
 
 end NisanSWF
 
-/-! ### 2. Restricted domains and `singleItemFeasible` VCG (`VCG`, `VickreyVCG`, `Domains`) -/
+/-! ### 2. Restricted domains and `singleItemFeasible` VCG (`VCG`, `VickreyVCG`) -/
 
 section DomainsBridge
 
@@ -293,22 +292,6 @@ example :
     rw [Vickrey.allocation_eq_zero_iff.2 fun h => absurd (h.unique hw) (by decide), mul_zero]
   · change Vickrey.highestOtherBid b 2 * Vickrey.allocation b 2 = 0
     rw [Vickrey.allocation_eq_zero_iff.2 fun h => absurd (h.unique hw) (by decide), mul_zero]
-
-/-- Embedding `Vickrey.mechanism` into `Mechanism (Fin 2) Vickrey.singleItemFeasible` via
-`toMechanismOn` yields a DSIC and IR direct mechanism on `Mechanism.linearDomain Subtype.val`. -/
-example :
-    let hfeas : ∀ b : Fin 2 → ℝ, 0 ≤ b →
-        Vickrey.mechanism.allocation b ∈ Vickrey.singleItemFeasible :=
-      fun b _ => Vickrey.allocation_mem_singleItemFeasible b
-    let M := Vickrey.mechanism.toMechanismOn hfeas
-    M.IsDSICOn (Mechanism.linearDomain Subtype.val) ∧
-      M.IsIROn (Mechanism.linearDomain Subtype.val) := by
-  intro hfeas M
-  have hne : ∀ i : Fin 2, ∃ ω ∈ Vickrey.singleItemFeasible (ι := Fin 2), ω i ≠ 0 :=
-    fun i => ⟨(Vickrey.singleWinner i).val, (Vickrey.singleWinner i).property,
-      by simp only [Vickrey.singleWinner_apply_self]; norm_num⟩
-  exact ⟨(Vickrey.mechanism.isDSIC_iff_isDSICOn_toMechanismOn hfeas hne).1 Vickrey.mechanism_isDSIC,
-    (Vickrey.mechanism.isIR_iff_isIROn_toMechanismOn hfeas hne).1 Vickrey.mechanism_isIR⟩
 
 /-- Why `Mechanism.vcg_isIROn` requires nonnegative valuations on `V`: for the single-outcome rule
 `fun _ => ()` on `Unit`, VCG is `IsIROn` on `{v | 0 ≤ v}` (`vcg_isIROn`), yet fails `IsIROn` on
@@ -722,8 +705,8 @@ theorem integrable_of_ae_mem_finite {α : Type*} [MeasurableSpace α] [Measurabl
 `BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
 `BayesianMechanism.revelation_integral_payment_eq`,
 `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`,
-`IndirectMechanism.toMechanism_hasIntegrableUtilityOn`, and
-`IndirectMechanism.toMechanism_isBICOn` with independent uniform priors on `{1, 2} ⊆ [0, 2]`:
+`IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
+`IndirectMechanism.revelation_isBICOn` with independent uniform priors on `{1, 2} ⊆ [0, 2]`:
 1. `BayesianGame.ofPMF` and `BayesianMechanism.exists_truthful_of_implementsInBayesNash` turn
    `doubledSignalAuction` into a 2-player Bayesian implementation of highest-value allocation via
    `fun _ v => 2 * v`, yielding a truthful direct `BayesianMechanism` with probability priors and
@@ -732,8 +715,8 @@ theorem integrable_of_ae_mem_finite {α : Type*} [MeasurableSpace α] [Measurabl
    (with integrability only required on `0 ≤ z`) to `Vickrey.mechanism.IsBayesNash μ (fun _ => 2)
    (fun _ v => v)` and `(Vickrey.mechanism.toBayesianGame μ).IsBayesNashOn`, while refuting
    `IsBayesNash` for constant zero bidding `fun _ _ => 0` via the 2-player interim utility.
-3. `IndirectMechanism.toMechanism_hasIntegrableUtilityOn` and
-   `IndirectMechanism.toMechanism_isBICOn` produce a Bayesian incentive-compatible direct
+3. `IndirectMechanism.revelation_hasIntegrableUtilityOn` and
+   `IndirectMechanism.revelation_isBICOn` produce a Bayesian incentive-compatible direct
    `Mechanism (Fin 2) (Fin 2)` with integrable interim utilities under probability priors `μVal` on
    the 2-point single-item domains `V i`. -/
 example :
@@ -790,9 +773,9 @@ example :
         (fun _ v => ⟨max 0 v, Set.mem_Ici.2 (le_max_left 0 v)⟩) ∧
       ¬ Vickrey.mechanism.IsBayesNash μ (fun _ => 2) (fun _ _ => 0) ∧
       (∀ i, MeasureTheory.IsProbabilityMeasure (μVal i)) ∧
-      (doubledSignalAuction.toMechanism sVal).HasIntegrableUtilityOn μVal V ∧
-      (doubledSignalAuction.toMechanism sVal).IsBICOn μVal V ∧
-      (doubledSignalAuction.toMechanism sVal).payment
+      Mechanism.HasIntegrableUtilityOn (doubledSignalAuction.revelation sVal) μVal V ∧
+      Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V ∧
+      (doubledSignalAuction.revelation sVal).payment
         ![twoBidderSingleItemVal 0 1, twoBidderSingleItemVal 1 2] 1 = 1 := by
   intro d μ G B M2 f2 V dVal μVal sVal
   have hM2_prob : ∀ i : Fin 2, MeasureTheory.IsProbabilityMeasure (M2.prior i) := fun i => by
@@ -936,7 +919,7 @@ example :
       simp only [SingleParameter.Mechanism.interimPayment, hpay1, MeasureTheory.integral_zero]
     rw [hA0, hP0, hA1, hP1] at hdev
     norm_num at hdev
-  -- 3. `IndirectMechanism.toMechanism_isBICOn` on 2-player `doubledSignalAuction`.
+  -- 3. `IndirectMechanism.revelation_isBICOn` on 2-player `doubledSignalAuction`.
   have hVal_ae : ∀ j : Fin 2, ∀ᵐ v ∂μVal j, v ∈ V j := fun j => by
     have hsuppVal : (dVal j).support = V j := by
       ext v
@@ -960,8 +943,8 @@ example :
   have hint_piVal : ∀ f : (Fin 2 → Fin 2 → ℝ) → ℝ,
       MeasureTheory.Integrable f (MeasureTheory.Measure.pi μVal) :=
     integrable_of_ae_mem_finite hpiVal_fin hpiVal_ae
-  have hBIC : (doubledSignalAuction.toMechanism sVal).IsBICOn μVal V := by
-    refine doubledSignalAuction.toMechanism_isBICOn μVal V ?_
+  have hBIC : Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V := by
+    refine doubledSignalAuction.revelation_isBICOn μVal V ?_
     intro i v hv xi'
     rw [BayesianGame.interimUtility_def, BayesianGame.interimUtility_def]
     refine MeasureTheory.integral_mono (hint_piVal _) (hint_piVal _) fun b => ?_
@@ -974,12 +957,12 @@ example :
       (Function.update (fun j => sVal j (b j)) i xi')
     simp only [IndirectMechanism.toIncompleteInfoGame_utility, Function.update_idem] at hdom
     simpa only [← hv_eq, sVal] using hdom
-  have hIntVal : (doubledSignalAuction.toMechanism sVal).HasIntegrableUtilityOn μVal V :=
-    doubledSignalAuction.toMechanism_hasIntegrableUtilityOn μVal V fun _ _ _ _ => hint_piVal _
-  have hpay_val : (doubledSignalAuction.toMechanism sVal).payment
+  have hIntVal : Mechanism.HasIntegrableUtilityOn (doubledSignalAuction.revelation sVal) μVal V :=
+    doubledSignalAuction.revelation_hasIntegrableUtilityOn μVal V fun _ _ _ _ => hint_piVal _
+  have hpay_val : (doubledSignalAuction.revelation sVal).payment
       ![twoBidderSingleItemVal 0 1, twoBidderSingleItemVal 1 2] 1 = 1 := by
     have h11 : (1 : Fin 2) - 1 = 0 := by decide
-    simp only [IndirectMechanism.toMechanism_payment, doubledSignalAuction, sVal, h11,
+    simp only [IndirectMechanism.revelation_payment, doubledSignalAuction, sVal, h11,
       Matrix.cons_val_zero, Matrix.cons_val_one]
     simp only [twoBidderSingleItemVal, ↓reduceIte]
     norm_num
