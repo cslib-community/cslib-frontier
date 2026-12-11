@@ -145,14 +145,11 @@ private theorem prodIndep_dvd_iff {s : Finset α} (hs : (s : Set α).Pairwise I.
         exact (ih hs').mp hdvd' b hbs
     · intro hall
       obtain ⟨t', ht'⟩ := hall a (Finset.mem_insert_self a s)
-      have hall' : ∀ b ∈ s, Trace.of I b ∣ t' := by
-        intro b hb
-        have hba : I.Adj a b := hs (Finset.mem_insert_self a s) (Finset.mem_insert_of_mem hb)
-          (fun h => ha (h ▸ hb))
-        have hdvd_b : Trace.of I b ∣ Trace.of I a * t' := ht' ▸ hall b (Finset.mem_insert_of_mem hb)
-        exact of_dvd_mul_of_forall_adj hdvd_b fun c hc => by
-          rw [mem_of.mp hc]
-          exact hba
+      have hall' : ∀ b ∈ s, Trace.of I b ∣ t' := fun b hb =>
+        ((of_dvd_mul_iff.mp (ht' ▸ hall b (Finset.mem_insert_of_mem hb))).resolve_left
+          fun ⟨u, hu⟩ => ha (mem_of.mp
+            (hu.symm ▸ (mem_mul (t₁ := Trace.of I b) (t₂ := u)).mpr (Or.inl (mem_of.mpr rfl))) ▸
+              hb)).2
       obtain ⟨t'', ht''⟩ := (ih hs').mpr hall'
       refine ⟨t'', ?_⟩
       rw [prodIndep_insert ha hs, mul_assoc, ← ht'', ht']
@@ -289,18 +286,11 @@ theorem IsFoataNormalForm.mem_head_iff_of_dvd {s : Step I} {rest : List (Step I)
       exact dvd_trans ((s.of_dvd_toTrace_iff a).mpr ha) (dvd_mul_right _ _)
     · intro hdvd
       by_contra hnot
-      have hadj : ∀ b ∈ s.letters, I.Adj b a := by
-        intro b hb
-        have hb_dvd : Trace.of I b ∣ ((s :: s₂ :: rest').map Step.toTrace).prod := by
-          simp only [List.map_cons, List.prod_cons]
-          exact dvd_trans ((s.of_dvd_toTrace_iff b).mpr hb) (dvd_mul_right _ _)
-        exact adj_of_of_dvd_of_of_dvd hb_dvd hdvd (fun heq => hnot (heq ▸ hb))
-      have hdvd_tail : Trace.of I a ∣ ((s₂ :: rest').map Step.toTrace).prod := by
-        simp only [List.map_cons, List.prod_cons] at hdvd ⊢
-        exact of_dvd_mul_of_forall_adj hdvd fun b hb => hadj b ((s.mem_toTrace_iff b).mp hb)
-      have ha_s₂ : a ∈ s₂.letters := (ih htail).mpr hdvd_tail
-      obtain ⟨b, hb_s, hdep⟩ := hlink a ha_s₂
-      exact hdep (hadj b hb_s)
+      simp only [List.map_cons, List.prod_cons] at hdvd
+      obtain ⟨hadj, hdvd_tail⟩ := (of_dvd_mul_iff.mp hdvd).resolve_left
+        fun hd => hnot ((s.of_dvd_toTrace_iff a).mp hd)
+      obtain ⟨b, hb_s, hdep⟩ := hlink a ((ih htail).mpr hdvd_tail)
+      exact hdep (hadj b ((s.mem_toTrace_iff b).mpr hb_s))
 
 /-- Construct the maximal initial step of any non-identity trace `t`. -/
 private theorem exists_first_step {t : Trace I} (ht : t ≠ 1) :

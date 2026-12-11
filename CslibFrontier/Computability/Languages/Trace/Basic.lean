@@ -12,6 +12,7 @@ public import Mathlib.Algebra.FreeMonoid.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.GroupTheory.Congruence.Hom
 public import Mathlib.Logic.Relation
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Free partially commutative monoids (Mazurkiewicz trace monoids)
@@ -209,20 +210,6 @@ theorem hom_ext {M : Type*} [Monoid M] {f g : Trace I →* M}
   intro a
   exact h a
 
-private theorem reflTransGen_adjSwap_append_right {u v : List α} (q : List α)
-    (h : Relation.ReflTransGen (AdjSwap I) u v) :
-    Relation.ReflTransGen (AdjSwap I) (u ++ q) (v ++ q) := by
-  induction h with
-  | refl => exact Relation.ReflTransGen.refl
-  | tail _ hstep ih => exact ih.tail (hstep.append_right q)
-
-private theorem reflTransGen_adjSwap_append_left (q : List α) {u v : List α}
-    (h : Relation.ReflTransGen (AdjSwap I) u v) :
-    Relation.ReflTransGen (AdjSwap I) (q ++ u) (q ++ v) := by
-  induction h with
-  | refl => exact Relation.ReflTransGen.refl
-  | tail _ hstep ih => exact ih.tail (hstep.append_left q)
-
 /-- Adjacent-swap equivalence on `FreeMonoid α`, packaged as a `Con`. -/
 private def adjSwapCon (I : SimpleGraph α) : Con (FreeMonoid α) where
   r x y := Relation.ReflTransGen (AdjSwap I) x.toList y.toList
@@ -232,8 +219,10 @@ private def adjSwapCon (I : SimpleGraph α) : Con (FreeMonoid α) where
         (Relation.reflTransGen_swap.mpr h)
       trans := Relation.ReflTransGen.trans }
   mul' {_ x y _} hwx hyz :=
-    (reflTransGen_adjSwap_append_right y.toList hwx).trans
-      (reflTransGen_adjSwap_append_left x.toList hyz)
+    (Relation.ReflTransGen.lift (· ++ y.toList)
+        (fun _ _ h => AdjSwap.append_right h y.toList) _ _ hwx).trans
+      (Relation.ReflTransGen.lift (x.toList ++ ·)
+        (fun _ _ h => AdjSwap.append_left x.toList h) _ _ hyz)
 
 /-- A single adjacent swap of independent letters preserves the denoted trace. -/
 theorem ofList_eq_ofList_of_adjSwap {u v : List α} (h : AdjSwap I u v) :
@@ -412,19 +401,6 @@ private theorem pair_dep {a b : α} (hab : ¬ I.Adj a b) :
   · exact fun h => hab h.symm
   · exact I.loopless.irrefl _
 
-/-- Split a list at the first occurrence of `a`. -/
-private theorem exists_first_split {a : α} :
-    ∀ {w : List α}, a ∈ w → ∃ w₁ w₂, w = w₁ ++ a :: w₂ ∧ a ∉ w₁
-  | [], h => nomatch h
-  | x :: xs, h => by
-    by_cases hxa : x = a
-    · subst hxa
-      exact ⟨[], xs, rfl, List.not_mem_nil⟩
-    · have hmem : a ∈ xs := (List.mem_cons.mp h).resolve_left (Ne.symm hxa)
-      obtain ⟨w₁, w₂, rfl, hw₁⟩ := exists_first_split hmem
-      refine ⟨x :: w₁, w₂, rfl, ?_⟩
-      simp only [List.mem_cons, Ne.symm hxa, hw₁, or_self, not_false_eq_true]
-
 /-- If `a ∉ w₁` and `b ∈ w₁`, filtering `w₁ ++ a :: w₂` to `{a, b}` begins with `b`. -/
 private theorem filter_pair_head_eq_of_mem_left [DecidableEq α] {a b : α} {w₁ w₂ : List α}
     (ha : a ∉ w₁) (hb : b ∈ w₁) :
@@ -472,7 +448,9 @@ theorem ofList_eq_iff_filter_pair [DecidableEq α] {u v : List α} :
           simp only [List.filter_cons, or_self, decide_true, ↓reduceIte, List.mem_cons, true_or]
         rw [ha] at hmem
         exact (List.mem_filter.mp hmem).1
-      obtain ⟨v₁, v₂, rfl, hav₁⟩ := exists_first_split hav
+      obtain ⟨v₁, _, v₂, rfl, rfl, hv₁⟩ :=
+        List.exists_eq_append_cons_of_exists_mem (p := (a = ·)) ⟨a, hav, rfl⟩
+      have hav₁ : a ∉ v₁ := fun h => hv₁ a h rfl
       have hindep : ∀ b ∈ v₁, I.Adj b a := by
         intro b hb
         by_contra hdep
@@ -532,7 +510,9 @@ theorem of_dvd_ofList_iff {a : α} {w : List α} :
       have heq : Trace.ofList I w = Trace.ofList I (a :: u) := by
         simpa only [ofList_cons] using ht'
       have haw : a ∈ w := (perm_of_ofList_eq heq).mem_iff.mpr List.mem_cons_self
-      obtain ⟨w₁, w₂, rfl, haw₁⟩ := exists_first_split haw
+      obtain ⟨w₁, _, w₂, rfl, rfl, hw₁⟩ :=
+        List.exists_eq_append_cons_of_exists_mem (p := (a = ·)) ⟨a, haw, rfl⟩
+      have haw₁ : a ∉ w₁ := fun h => hw₁ a h rfl
       refine ⟨w₁, w₂, rfl, fun b hb => ?_⟩
       by_contra hdep
       have hpair :=
@@ -564,34 +544,39 @@ theorem adj_of_of_dvd_of_of_dvd {t : Trace I} {a b : α}
         Option.some.injEq] at hpair
       exact hne hpair
 
-/-- If `a` left-divides `u * v` and every letter in `u` is independent of `a`, then `a`
-left-divides `v`. -/
-theorem of_dvd_mul_of_forall_adj {a : α} {u v : Trace I}
-    (hdvd : Trace.of I a ∣ u * v) (hadj : ∀ b ∈ u, I.Adj b a) : Trace.of I a ∣ v := by
+/-- `Trace.of I a` left-divides `u * v` iff it left-divides `u`, or every letter of `u` is
+independent of `a` and it left-divides `v`. -/
+theorem of_dvd_mul_iff {a : α} {u v : Trace I} :
+    Trace.of I a ∣ u * v ↔ Trace.of I a ∣ u ∨ (∀ b ∈ u, I.Adj b a) ∧ Trace.of I a ∣ v := by
   induction u using Trace.induction_on with
   | h w₁ =>
     induction v using Trace.induction_on with
     | h w₂ =>
-      rw [← ofList_append, of_dvd_ofList_iff] at hdvd
-      rcases hdvd with ⟨p, q, hpq, hp⟩
-      have ha_not_w₁ : a ∉ w₁ := fun h => I.loopless.irrefl a (hadj a (mem_ofList.mpr h))
-      have hlen : w₁.length ≤ p.length := by
-        by_contra hlt
-        have hlt' : p.length < w₁.length := Nat.lt_of_not_le hlt
-        have hlt_app : p.length < (w₁ ++ w₂).length := by
-          rw [List.length_append]
-          omega
-        have hget : (w₁ ++ w₂)[p.length]'hlt_app = (p ++ a :: q)[p.length]'(by simp) := by
-          simp only [hpq]
-        rw [List.getElem_append_left hlt', List.getElem_append_right (Nat.le_refl _)] at hget
-        simp only [Nat.sub_self, List.getElem_cons_zero] at hget
-        exact ha_not_w₁ (hget ▸ List.getElem_mem hlt')
-      have hw₂ : w₂ = p.drop w₁.length ++ a :: q := by
-        have hdrop := congrArg (List.drop w₁.length) hpq
-        rw [List.drop_left, List.drop_append_of_le_length hlen] at hdrop
-        exact hdrop
-      rw [of_dvd_ofList_iff]
-      exact ⟨p.drop w₁.length, q, hw₂, fun b hb => hp b (List.mem_of_mem_drop hb)⟩
+      constructor
+      · intro hdvd
+        rw [← ofList_append, of_dvd_ofList_iff] at hdvd
+        rcases hdvd with ⟨p, q, hpq, hp⟩
+        by_cases hlen : w₁.length ≤ p.length
+        · right
+          refine ⟨fun b hb => ?_, of_dvd_ofList_iff.mpr ⟨p.drop w₁.length, q, ?_,
+            fun b hb => hp b (List.mem_of_mem_drop hb)⟩⟩
+          · have htake := congrArg (List.take w₁.length) hpq
+            rw [List.take_left, List.take_append_of_le_length hlen] at htake
+            exact hp b (List.mem_of_mem_take (htake ▸ mem_ofList.mp hb))
+          · have hdrop := congrArg (List.drop w₁.length) hpq
+            rw [List.drop_left, List.drop_append_of_le_length hlen] at hdrop
+            exact hdrop
+        · left
+          have htake := congrArg (List.take w₁.length) hpq
+          rw [List.take_left, List.take_append, List.take_of_length_le (by omega),
+            show w₁.length - p.length = (w₁.length - p.length - 1) + 1 by omega,
+            List.take_succ_cons] at htake
+          exact of_dvd_ofList_iff.mpr ⟨p, q.take (w₁.length - p.length - 1), htake, hp⟩
+      · rintro (h | ⟨hadj, ⟨t', ht'⟩⟩)
+        · exact dvd_mul_of_dvd_left h _
+        · refine ⟨Trace.ofList I w₁ * t', ?_⟩
+          rw [ht', ← mul_assoc, (commute_ofList_of fun b hb => hadj b (mem_ofList.mpr hb)).eq,
+            mul_assoc]
 
 /-- Every non-identity trace is left-divisible by some letter. -/
 theorem exists_of_dvd_of_ne_one {t : Trace I} (ht : t ≠ 1) : ∃ a : α, Trace.of I a ∣ t := by
