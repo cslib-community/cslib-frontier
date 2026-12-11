@@ -289,7 +289,8 @@ theorem isCostBounded_affineProximityRandomCheck {k : ℕ}
       (point ∘ List.take l) (checkLabeling ∘ List.take rLabel) (checkQuotient ∘ List.take rQuotient)
       tape
       (hlabel (tape.take rLabel) (by rw [List.length_take, hlen, min_eq_left (le_max_left ..)]))
-      (hquotient (tape.take rQuotient) (by rw [List.length_take, hlen, min_eq_left ((le_max_left ..).trans (le_max_right ..))])))
+      (hquotient (tape.take rQuotient) (by
+        rw [List.length_take, hlen, min_eq_left ((le_max_left ..).trans (le_max_right ..))])))
     coinPrice queryPrice
 
 /-- With deterministic replies, the randomized program has the law of the semantic
