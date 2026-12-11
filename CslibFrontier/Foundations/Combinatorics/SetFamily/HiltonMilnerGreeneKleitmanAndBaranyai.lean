@@ -37,9 +37,9 @@ combinatorics:
 * `Katona`: Katona's (1964) exact binomial-ratio intersecting shadow theorem
   (`katona_shadow_binomial_ratio_le`, `katona_shadow_card_le`) and exact `t`-intersecting theorem
   (`katona_t_intersecting_theorem`).
-* `SkewBollobas`: Alon–Füredi weighted `t`-threshold skew Bollobás theorem
-  (`sum_choose_le_of_skew_card_inter_gt`, `skew_bollobas_alon_furedi_corollaries`) and strict
-  skew-vs-symmetric separations (`exists_skew_not_symm_extremal_and_lym_violation`).
+* `SkewBollobas`: Frankl (1982), Füredi (1984), and Alon (1985) weighted `t`-threshold skew Bollobás
+  theorem (`sum_choose_le_of_skew_card_inter_gt`, `skew_bollobas_alon_furedi_corollaries`) and
+  strict skew-vs-symmetric separations (`exists_skew_not_symm_extremal_and_lym_violation`).
 * `Baranyai`: Baranyai's (1975) complete uniform hypergraph `1`-factorization theorem
   (`baranyai_complete_hypergraph_factorization`).
 -/

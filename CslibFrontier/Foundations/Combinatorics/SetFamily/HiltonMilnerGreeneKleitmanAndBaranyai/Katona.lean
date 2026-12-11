@@ -20,6 +20,7 @@ public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.ErdosKoRado
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.SDiff
@@ -197,82 +198,36 @@ private lemma katona_shadow_small_n {n k t ℓ : ℕ} (htk : t ≤ k)
     {𝒢 : Finset (Finset (Fin n))} (hu : 𝒢 ⊆ univ.powersetCard k) :
     𝒢.card * (2 * k - t).choose ℓ ≤ (layerShadow ℓ 𝒢).card * (2 * k - t).choose k := by
   set Sh := layerShadow ℓ 𝒢
-  set P := (𝒢 ×ˢ Sh).filter fun p => p.snd ⊆ p.fst
-  -- Phase 1: Count incidences `P` from `𝒢`: each `k`-set covers `k.choose ℓ` shadow sets.
-  have hL : P.card = 𝒢.card * k.choose ℓ := by
-    have hsplit : P.card = ∑ A ∈ 𝒢, (Sh.filter fun E => E ⊆ A).card := by
-      have hbij : P.card = ∑ A ∈ 𝒢, (P.filter fun p => p.fst = A).card :=
-        Finset.card_eq_sum_card_fiberwise fun p hp =>
-          (Finset.mem_product.mp (Finset.mem_filter.mp hp).left).left
-      rw [hbij]
-      refine Finset.sum_congr rfl fun A hA => ?_
-      refine Finset.card_bij (fun p _ => p.snd) ?_ ?_ ?_
-      · intro p hp
-        obtain ⟨hpP, hpA⟩ := Finset.mem_filter.mp hp
-        obtain ⟨hprod, hsub⟩ := Finset.mem_filter.mp hpP
-        exact Finset.mem_filter.mpr ⟨(Finset.mem_product.mp hprod).right, hpA ▸ hsub⟩
-      · intro p₁ h₁ p₂ h₂ heq
-        exact Prod.ext ((Finset.mem_filter.mp h₁).right.trans
-          (Finset.mem_filter.mp h₂).right.symm) heq
-      · intro E hE
-        obtain ⟨hESh, hEA⟩ := Finset.mem_filter.mp hE
-        exact ⟨(A, E), Finset.mem_filter.mpr
-          ⟨Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hA, hESh⟩, hEA⟩, rfl⟩, rfl⟩
-    rw [hsplit]
-    have hA_val : ∀ A ∈ 𝒢, (Sh.filter fun E => E ⊆ A).card = k.choose ℓ := fun A hA => by
-      have heq : Sh.filter (fun E => E ⊆ A) = A.powersetCard ℓ := by
+  -- Double-count subset incidences `(A, E) ∈ 𝒢 × Sh` (`E ⊆ A`) via `Finset.card_mul_le_card_mul`.
+  have hdc : 𝒢.card * k.choose ℓ ≤ Sh.card * (n - ℓ).choose (k - ℓ) := by
+    refine Finset.card_mul_le_card_mul (fun A E => E ⊆ A) ?_ ?_
+    · intro A hA
+      have heq : Sh.bipartiteAbove (fun A E => E ⊆ A) A = A.powersetCard ℓ := by
         ext E
-        simp only [Finset.mem_filter, Finset.mem_powersetCard, Sh, layerShadow, Finset.mem_biUnion]
-        constructor
-        · rintro ⟨⟨_, _, _, hEℓ⟩, hEA⟩
-          exact ⟨hEA, hEℓ⟩
-        · rintro ⟨hEA, hEℓ⟩
-          exact ⟨⟨A, hA, hEA, hEℓ⟩, hEA⟩
+        simp only [Finset.mem_bipartiteAbove, Finset.mem_powersetCard, Sh, layerShadow,
+          Finset.mem_biUnion]
+        exact ⟨fun ⟨⟨_, _, _, hEℓ⟩, hEA⟩ => ⟨hEA, hEℓ⟩, fun ⟨hEA, hEℓ⟩ => ⟨⟨A, hA, hEA, hEℓ⟩, hEA⟩⟩
       rw [heq, Finset.card_powersetCard, (Finset.mem_powersetCard.mp (hu hA)).right]
-    rw [Finset.sum_congr rfl hA_val, Finset.sum_const, nsmul_eq_mul, Nat.cast_id]
-  -- Phase 2: Count incidences `P` from `Sh`: each `ℓ`-set lies in at most `(n - ℓ).choose (k - ℓ)`.
-  have hR : P.card ≤ Sh.card * (n - ℓ).choose (k - ℓ) := by
-    have hsplit : P.card = ∑ E ∈ Sh, (𝒢.filter fun A => E ⊆ A).card := by
-      have hbij : P.card = ∑ E ∈ Sh, (P.filter fun p => p.snd = E).card :=
-        Finset.card_eq_sum_card_fiberwise fun p hp =>
-          (Finset.mem_product.mp (Finset.mem_filter.mp hp).left).right
-      rw [hbij]
-      refine Finset.sum_congr rfl fun E hE => ?_
-      refine Finset.card_bij (fun p _ => p.fst) ?_ ?_ ?_
-      · intro p hp
-        obtain ⟨hpP, hpE⟩ := Finset.mem_filter.mp hp
-        obtain ⟨hprod, hsub⟩ := Finset.mem_filter.mp hpP
-        exact Finset.mem_filter.mpr ⟨(Finset.mem_product.mp hprod).left, hpE ▸ hsub⟩
-      · intro p₁ h₁ p₂ h₂ heq
-        exact Prod.ext heq ((Finset.mem_filter.mp h₁).right.trans
-          (Finset.mem_filter.mp h₂).right.symm)
-      · intro A hA
-        obtain ⟨hA𝒢, hEA⟩ := Finset.mem_filter.mp hA
-        exact ⟨(A, E), Finset.mem_filter.mpr
-          ⟨Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hA𝒢, hE⟩, hEA⟩, rfl⟩, rfl⟩
-    rw [hsplit]
-    calc ∑ E ∈ Sh, (𝒢.filter fun A => E ⊆ A).card
-        ≤ ∑ _E ∈ Sh, (n - ℓ).choose (k - ℓ) := Finset.sum_le_sum fun E hE => by
-          obtain ⟨_, _, hEA₀⟩ := Finset.mem_biUnion.mp hE
-          have hEℓ : E.card = ℓ := (Finset.mem_powersetCard.mp hEA₀).right
-          have hle : (𝒢.filter fun A => E ⊆ A).card ≤
-              ((univ \ E).powersetCard (k - ℓ)).card := by
-            refine Finset.card_le_card_of_injOn (fun A => A \ E) ?_ ?_
-            · intro A hA
-              obtain ⟨hA𝒢, hEA⟩ := Finset.mem_filter.mp hA
-              have hAk : A.card = k := (Finset.mem_powersetCard.mp (hu hA𝒢)).right
-              refine Finset.mem_powersetCard.mpr
-                ⟨Finset.sdiff_subset_sdiff (Finset.subset_univ A) (Finset.Subset.refl E), ?_⟩
-              rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hEA, hAk, hEℓ]
-            · intro A₁ h₁ A₂ h₂ heq
-              dsimp only at heq
-              have h1 := (Finset.mem_filter.mp h₁).right
-              have h2 := (Finset.mem_filter.mp h₂).right
-              rw [← Finset.sdiff_union_of_subset h1, ← Finset.sdiff_union_of_subset h2, heq]
-          rwa [Finset.card_powersetCard, Finset.card_sdiff, Finset.inter_univ,
-            Finset.card_univ, Fintype.card_fin, hEℓ] at hle
-      _ = Sh.card * (n - ℓ).choose (k - ℓ) := by rw [Finset.sum_const, nsmul_eq_mul, Nat.cast_id]
-  -- Phase 3: Combine via `choose_mul` and cancel `(2 * k - t - ℓ).choose (k - ℓ) > 0`.
+    · intro E hE
+      obtain ⟨_, _, hEA₀⟩ := Finset.mem_biUnion.mp hE
+      have hEℓ : E.card = ℓ := (Finset.mem_powersetCard.mp hEA₀).right
+      have hle : (𝒢.bipartiteBelow (fun A E => E ⊆ A) E).card ≤
+          ((univ \ E).powersetCard (k - ℓ)).card := by
+        refine Finset.card_le_card_of_injOn (fun A => A \ E) ?_ ?_
+        · intro A hA
+          simp only [Finset.mem_coe, Finset.mem_bipartiteBelow] at hA
+          have hAk : A.card = k := (Finset.mem_powersetCard.mp (hu hA.left)).right
+          refine Finset.mem_powersetCard.mpr
+            ⟨Finset.sdiff_subset_sdiff (Finset.subset_univ A) (Finset.Subset.refl E), ?_⟩
+          rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hA.right, hAk, hEℓ]
+        · intro A₁ h₁ A₂ h₂ heq
+          dsimp only at heq
+          simp only [Finset.mem_coe, Finset.mem_bipartiteBelow] at h₁ h₂
+          rw [← Finset.sdiff_union_of_subset h₁.right,
+            ← Finset.sdiff_union_of_subset h₂.right, heq]
+      rwa [Finset.card_powersetCard, Finset.card_sdiff, Finset.inter_univ,
+        Finset.card_univ, Fintype.card_fin, hEℓ] at hle
+  -- Combine via `Nat.choose_mul` and cancel `(2 * k - t - ℓ).choose (k - ℓ) > 0`.
   have hcle : (n - ℓ).choose (k - ℓ) ≤ (2 * k - t - ℓ).choose (k - ℓ) :=
     Nat.choose_le_choose _ (by omega)
   have hiden : (2 * k - t).choose k * k.choose ℓ =
@@ -283,12 +238,11 @@ private lemma katona_shadow_small_n {n k t ℓ : ℕ} (htk : t ≤ k)
       (Sh.card * (2 * k - t).choose k) * (2 * k - t - ℓ).choose (k - ℓ) := by
     calc (𝒢.card * (2 * k - t).choose ℓ) * (2 * k - t - ℓ).choose (k - ℓ)
         = 𝒢.card * ((2 * k - t).choose ℓ * (2 * k - t - ℓ).choose (k - ℓ)) := by ring
-      _ = 𝒢.card * ((2 * k - t).choose k * k.choose ℓ) := by rw [← hiden]
-      _ = (2 * k - t).choose k * P.card := by
-            rw [hL]
-            ring
+      _ = (2 * k - t).choose k * (𝒢.card * k.choose ℓ) := by
+          rw [← hiden]
+          ring
       _ ≤ (2 * k - t).choose k * (Sh.card * (n - ℓ).choose (k - ℓ)) :=
-          Nat.mul_le_mul_left _ hR
+          Nat.mul_le_mul_left _ hdc
       _ ≤ (2 * k - t).choose k * (Sh.card * (2 * k - t - ℓ).choose (k - ℓ)) :=
           Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hcle)
       _ = (Sh.card * (2 * k - t).choose k) * (2 * k - t - ℓ).choose (k - ℓ) := by ring
@@ -367,8 +321,8 @@ theorem katona_shadow_binomial_ratio_le {n k t ℓ : ℕ} (ht : 1 ≤ t) (htk : 
         have hIH1_raw : 𝒢1.card * (2 * (k - 1) - t).choose (ℓ - 1) ≤
             (layerShadow (ℓ - 1) 𝒢1).card * (2 * (k - 1) - t).choose (k - 1) :=
           ih m (k - 1) (ℓ - 1) (by omega) (by omega) (by omega) (by omega)
-            (splitOne_subset_powersetCard (by omega) hu')
-            (splitOne_isTIntersecting_of_shifted ht htk' (by omega) hu' hi' hsh)
+            (splitOne_subset_powersetCard hu')
+            (splitOne_isTIntersecting_of_shifted (by omega) hu' hi' hsh)
         have hIH1 : 𝒢1.card * (2 * k - t).choose ℓ ≤
             (layerShadow (ℓ - 1) 𝒢1).card * (2 * k - t).choose k := by
           have hmono := choose_katona_ratio_mono ht (by omega) hℓ1' hℓ2'

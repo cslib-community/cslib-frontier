@@ -109,28 +109,26 @@ private theorem card_inter_le_one_of_antichain_chain {P : Type u} [DecidableEq P
   · exact hA hx'.left hy'.left hne hle
   · exact hA hy'.left hx'.left (Ne.symm hne) hle
 
+private lemma card_eq_sum_card_inter_of_partition {α : Type*} [Fintype α] [DecidableEq α]
+    {𝒞 : Finset (Finset α)} (hdisj : (𝒞 : Set (Finset α)).PairwiseDisjoint id)
+    (hcover : 𝒞.biUnion id = univ) (U : Finset α) :
+    U.card = ∑ C ∈ 𝒞, (U ∩ C).card := by
+  have hbi : 𝒞.biUnion (fun C => U ∩ C) = U := by
+    ext x
+    simp only [Finset.mem_biUnion, Finset.mem_inter]
+    refine ⟨fun ⟨_, _, hx, _⟩ => hx, fun hx => ?_⟩
+    obtain ⟨C, hC, hxC⟩ := Finset.mem_biUnion.mp (hcover.symm ▸ Finset.mem_univ x)
+    exact ⟨C, hC, hx, hxC⟩
+  conv_lhs => rw [← hbi]
+  exact Finset.card_biUnion fun C₁ h₁ C₂ h₂ hne =>
+    (hdisj h₁ h₂ hne).mono Finset.inter_subset_right Finset.inter_subset_right
+
 private theorem greene_kleitman_weak {P : Type u} [Fintype P] [DecidableEq P] [PartialOrder P]
     {k : ℕ} {U : Finset P} {𝒞 : Finset (Finset P)}
     (hU : IsKAntichainFamily k U) (h𝒞 : IsPosetChainPartition 𝒞) :
     U.card ≤ ∑ C ∈ 𝒞, min C.card k := by
   obtain ⟨A, hA_anti, hA_disj, hA_union⟩ := hU
-  have hU_eq : U.card = ∑ C ∈ 𝒞, (U ∩ C).card := by
-    have hbi : 𝒞.biUnion (fun C => U ∩ C) = U := by
-      ext x
-      simp only [Finset.mem_biUnion, Finset.mem_inter]
-      constructor
-      · rintro ⟨_, _, hx, _⟩
-        exact hx
-      · intro hx
-        have hmem : x ∈ 𝒞.biUnion id := h𝒞.biUnion_eq_univ.symm ▸ Finset.mem_univ x
-        obtain ⟨C, hC, hxC⟩ := Finset.mem_biUnion.mp hmem
-        exact ⟨C, hC, hx, hxC⟩
-    have hdisj : (𝒞 : Set (Finset P)).PairwiseDisjoint (fun C => U ∩ C) := by
-      intro C₁ h₁ C₂ h₂ hne
-      exact (h𝒞.pairwiseDisjoint h₁ h₂ hne).mono Finset.inter_subset_right Finset.inter_subset_right
-    conv_lhs => rw [← hbi]
-    exact Finset.card_biUnion hdisj
-  rw [hU_eq]
+  rw [card_eq_sum_card_inter_of_partition h𝒞.pairwiseDisjoint h𝒞.biUnion_eq_univ U]
   refine Finset.sum_le_sum fun C hC => ?_
   refine le_min (Finset.card_le_card Finset.inter_subset_right) ?_
   have hUC : U ∩ C = univ.biUnion fun j : Fin k => A j ∩ C := by
@@ -145,6 +143,16 @@ private theorem greene_kleitman_weak {P : Type u} [Fintype P] [DecidableEq P] [P
     _ ≤ ∑ _j : Fin k, 1 := Finset.sum_le_sum fun j _ =>
         card_inter_le_one_of_antichain_chain (hA_anti j) (h𝒞.isChain C hC)
     _ = k := by simp
+
+private lemma card_filter_rel_lt_of_trans {α : Type*} [Fintype α] {R : α → α → Prop}
+    [DecidableRel R] (htrans : ∀ a b c, R a b → R b c → R a c) (hirr : ∀ x, ¬ R x x)
+    {x y : α} (hxy : R x y) :
+    (univ.filter fun z : α => R y z).card < (univ.filter fun z : α => R x z).card :=
+  Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr
+    ⟨fun z hz => Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, htrans x y z hxy (Finset.mem_filter.mp hz).right⟩,
+     fun heq => hirr y (Finset.mem_filter.mp
+       (heq ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxy⟩)).right⟩)
 
 private lemma eq_one_or_existsUnique_of_add_sum_eq_one {α : Type*} [Fintype α]
     {a : ℕ} {g : α → ℕ} (hsum : a + ∑ z : α, g z = 1) :
@@ -305,9 +313,8 @@ private lemma reach_chain_start [DecidableRel lt] (htrans : ∀ a b c, lt a b �
 `fS = 1` and ending at `fT = 1`, along which `fE x_i x_{i+1} = 1`. -/
 private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b c → lt a c)
     (hirr : ∀ x, ¬ lt x x) (f : SplitFlow n lt) :
-    ∃ (𝒞 : Finset (Finset (Fin n))) (starts : Finset (Fin n)),
-      (∀ x, x ∈ starts ↔ f.fS x = 1) ∧
-      (∀ C ∈ 𝒞, C.Nonempty ∧ IsChain (fun a b => lt a b ∨ a = b) (C : Set (Fin n))) ∧
+    ∃ 𝒞 : Finset (Finset (Fin n)),
+      (∀ C ∈ 𝒞, C.Nonempty ∧ IsChain lt (C : Set (Fin n))) ∧
       (𝒞 : Set (Finset (Fin n))).PairwiseDisjoint id ∧
       𝒞.biUnion id = univ ∧
       (∀ C ∈ 𝒞,
@@ -403,28 +410,23 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
               (fun a b c hab hbc => htrans c b a hbc hab) hirr hlt_z) z₁ rfl hz₁_mem hz₂_mem
     exact hback _ x rfl (List.mem_toFinset.mp hx₁) (List.mem_toFinset.mp hx₂)
   -- Phase 3: Verify chainhood, pairwise disjointness, coverage, and structure of `𝒞`.
-  refine ⟨𝒞, starts, fun x => by simp [starts], ?_, ?_, ?_, ?_⟩
+  refine ⟨𝒞, ?_, ?_, ?_, ?_⟩
   · intro C hC
     rcases Finset.mem_union.mp hC with hact | hinact
     · obtain ⟨⟨s, hs⟩, _, rfl⟩ := Finset.mem_image.mp hact
       have hs_in : s ∈ chainL s hs := by simpa only [hL_head s hs] using List.head_mem (hL_ne s hs)
-      refine ⟨⟨s, List.mem_toFinset.mpr hs_in⟩, ?_⟩
-      intro a ha b hb _
+      refine ⟨⟨s, List.mem_toFinset.mpr hs_in⟩, fun a ha b hb hab => ?_⟩
       have hcomp : ∀ (L : List (Fin n)), L.Pairwise lt → a ∈ L → b ∈ L →
-          lt a b ∨ a = b ∨ lt b a := fun L hL haL hbL => by
+          lt a b ∨ lt b a := fun L hL haL hbL => by
         induction L with
         | nil => cases haL
         | cons x t ihL =>
           rcases List.mem_cons.mp haL with rfl | hat <;> rcases List.mem_cons.mp hbL with rfl | hbt
-          · exact Or.inr (Or.inl rfl)
+          · exact absurd rfl hab
           · exact Or.inl (List.rel_of_pairwise_cons hL hbt)
-          · exact Or.inr (Or.inr (List.rel_of_pairwise_cons hL hat))
+          · exact Or.inr (List.rel_of_pairwise_cons hL hat)
           · exact ihL (List.Pairwise.of_cons hL) hat hbt
-      rcases hcomp _ (hL_pw s hs) (List.mem_toFinset.mp ha) (List.mem_toFinset.mp hb) with
-        h1 | rfl | h2
-      · exact Or.inl (Or.inl h1)
-      · exact Or.inl (Or.inr rfl)
-      · exact Or.inr (Or.inl h2)
+      exact hcomp _ (hL_pw s hs) (List.mem_toFinset.mp ha) (List.mem_toFinset.mp hb)
     · obtain ⟨x, _, rfl⟩ := Finset.mem_image.mp hinact
       exact ⟨Finset.singleton_nonempty x, by simp [IsChain]⟩
   · have hact_inact : ∀ s (hs : s ∈ starts) x, f.fV x = 0 →
@@ -436,7 +438,9 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
     rcases Finset.mem_union.mp h₁ with ha₁ | hi₁ <;> rcases Finset.mem_union.mp h₂ with ha₂ | hi₂
     · obtain ⟨⟨s₁, hs₁⟩, _, rfl⟩ := Finset.mem_image.mp ha₁
       obtain ⟨⟨s₂, hs₂⟩, _, rfl⟩ := Finset.mem_image.mp ha₂
-      exact hchain_disj s₁ hs₁ s₂ hs₂ fun h => hne (by subst h; rfl)
+      exact hchain_disj s₁ hs₁ s₂ hs₂ fun h => by
+        subst h
+        exact hne rfl
     · obtain ⟨⟨s₁, hs₁⟩, _, rfl⟩ := Finset.mem_image.mp ha₁
       obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hi₂
       exact hact_inact s₁ hs₁ x (Finset.mem_filter.mp hx).right
@@ -536,8 +540,7 @@ private lemma exists_min_cost_splitFlow (k : ℕ) :
 /-- Shortest-path potential `d : SplitV n → ℤ` in a residual graph with no negative simple cycles,
 satisfying `d vS = d vT = 0` and the triangle inequality on every residual arc. -/
 private lemma exists_shortest_walk_potential [DecidableRel lt] {k : ℕ}
-    (htrans : ∀ a b c, lt a b → lt b c → lt a c) (hirr : ∀ x, ¬ lt x x)
-    (f : SplitFlow n lt)
+    (hirr : ∀ x, ¬ lt x x) (f : SplitFlow n lt)
     (hno_neg : ∀ (v : SplitV n) (l : List (SplitV n)),
       IsResWalk k f (v :: l ++ [v]) → (v :: l).Nodup → 0 ≤ walkWt k f (v :: l ++ [v])) :
     ∃ d : SplitV n → ℤ,
@@ -557,9 +560,8 @@ private lemma exists_shortest_walk_potential [DecidableRel lt] {k : ℕ}
       (toList p).Nodup ∧ IsResWalk k f (toList p) ∧
         (toList p).head? = some vS ∧ (toList p).getLast? = some u
     have hgood_ne : good.Nonempty := by
-      obtain ⟨w₀, hw₀_ok, hw₀_h, hw₀_l⟩ := exists_resWalk_from_vS htrans hirr (k := k) f u
-      obtain ⟨w, hw_nd, hw_ok, hw_h, hw_l, _⟩ :=
-        exists_nodup_walk_le hno_neg w₀.length w₀ le_rfl hw₀_ok
+      obtain ⟨w₀, hw₀_ok, hw₀_h, hw₀_l⟩ := exists_resWalk_from_vS hirr (k := k) f u
+      obtain ⟨w, hw_nd, hw_ok, hw_h, hw_l, _⟩ := exists_nodup_walk_le hno_neg hw₀_ok
       -- Nodup walks have length at most `Nv = |SplitV n|`.
       have hw_len : w.length ≤ Nv :=
         (List.toFinset_card_of_nodup hw_nd).symm.trans_le (Finset.card_le_univ _)
@@ -603,15 +605,10 @@ private lemma exists_shortest_walk_potential [DecidableRel lt] {k : ℕ}
     have hwl'_h : wl'.head? = some vS := by
       rw [hwl_eq] at hwl_h
       cases hdl : wl.dropLast with
-      | nil =>
-        simp only [hdl, List.nil_append, List.head?_cons] at hwl_h
-        simp only [wl', hdl, List.nil_append, List.head?_cons, hwl_h]
-      | cons a t =>
-        simp only [hdl, List.cons_append, List.head?_cons] at hwl_h
-        simp only [wl', hdl, List.cons_append, List.head?_cons, hwl_h]
+      | nil => simpa [wl', hdl] using hwl_h
+      | cons a t => simpa [wl', hdl] using hwl_h
     have hwl'_l : wl'.getLast? = some w := by simp [wl']
-    obtain ⟨w', hw'_nd, hw'_ok, hw'_h, hw'_l, hw'_wt⟩ :=
-      exists_nodup_walk_le hno_neg wl'.length wl' le_rfl hwl'_ok
+    obtain ⟨w', hw'_nd, hw'_ok, hw'_h, hw'_l, hw'_wt⟩ := exists_nodup_walk_le hno_neg hwl'_ok
     have hmem : walkWt k f w' ∈ simpleWalks w :=
       ⟨w', hw'_nd, hw'_ok, hw'_h.trans hwl'_h, hw'_l.trans hwl'_l, rfl⟩
     exact (hd_min w _ hmem).trans (hw'_wt.trans hwl'_wt.le)
@@ -642,12 +639,12 @@ private lemma exists_shortest_walk_potential [DecidableRel lt] {k : ℕ}
     omega
   exact ⟨d, hdS_eq, hdT_eq, hd_le⟩
 
-private lemma greene_kleitman_strong_pos {k : ℕ} (hk : 1 ≤ k)
+private lemma greene_kleitman_strong {k : ℕ}
     (htrans : ∀ a b c, lt a b → lt b c → lt a c) (hirr : ∀ x, ¬ lt x x) :
     ∃ (A : Fin k → Finset (Fin n)) (𝒞 : Finset (Finset (Fin n))),
       (∀ j, ∀ x ∈ A j, ∀ y ∈ A j, ¬ lt x y) ∧
       Pairwise (fun j₁ j₂ => Disjoint (A j₁) (A j₂)) ∧
-      (∀ C ∈ 𝒞, C.Nonempty ∧ IsChain (fun a b => lt a b ∨ a = b) (C : Set (Fin n))) ∧
+      (∀ C ∈ 𝒞, C.Nonempty ∧ IsChain lt (C : Set (Fin n))) ∧
       (𝒞 : Set (Finset (Fin n))).PairwiseDisjoint id ∧
       𝒞.biUnion id = univ ∧
       ∑ C ∈ 𝒞, min C.card k ≤ (univ.biUnion A).card := by
@@ -660,7 +657,7 @@ private lemma greene_kleitman_strong_pos {k : ℕ} (hk : 1 ≤ k)
     obtain ⟨f', hf'_cost⟩ := exists_flow_cost_add_of_simple_cycle hirr f hw hnd
     have hle := hf_min f'
     linarith
-  obtain ⟨d, hdS_eq, hdT_eq, hd_le⟩ := exists_shortest_walk_potential htrans hirr f hno_neg
+  obtain ⟨d, hdS_eq, hdT_eq, hd_le⟩ := exists_shortest_walk_potential hirr f hno_neg
   -- Phase 2: Clamp potentials to `[0, k]` and extract the `k` antichains `A`.
   let pIn (x : Fin n) : ℕ := (max 0 (d (vIn x))).toNat
   let pOut (x : Fin n) : ℕ := (min (k : ℤ) (d (vOut x))).toNat
@@ -704,25 +701,10 @@ private lemma greene_kleitman_strong_pos {k : ℕ} (hk : 1 ≤ k)
       have hleK := hpIn_le x
       exact ⟨⟨pIn x - 1, by omega⟩, hxU, rfl⟩
   -- Phase 3: Extract the chain partition `𝒞` of `f` and verify `min C.card k ≤ (U ∩ C).card`.
-  obtain ⟨𝒞, _, _, h𝒞_ch, h𝒞_disj, h𝒞_cover, h𝒞_struct⟩ :=
+  obtain ⟨𝒞, h𝒞_ch, h𝒞_disj, h𝒞_cover, h𝒞_struct⟩ :=
     splitFlow_chain_decomposition htrans hirr f
   have hU_ge : ∑ C ∈ 𝒞, min C.card k ≤ U.card := by
-    have hU_eq : U.card = ∑ C ∈ 𝒞, (U ∩ C).card := by
-      have hbi : 𝒞.biUnion (fun C => U ∩ C) = U := by
-        ext x
-        simp only [Finset.mem_biUnion, Finset.mem_inter]
-        constructor
-        · rintro ⟨_, _, hx, _⟩
-          exact hx
-        · intro hx
-          obtain ⟨C, hC, hxC⟩ := Finset.mem_biUnion.mp (h𝒞_cover.symm ▸ Finset.mem_univ x)
-          exact ⟨C, hC, hx, hxC⟩
-      have hdj : (𝒞 : Set (Finset (Fin n))).PairwiseDisjoint (fun C => U ∩ C) :=
-        fun C₁ h₁ C₂ h₂ h =>
-        (h𝒞_disj h₁ h₂ h).mono Finset.inter_subset_right Finset.inter_subset_right
-      conv_lhs => rw [← hbi]
-      exact Finset.card_biUnion hdj
-    rw [hU_eq]
+    rw [card_eq_sum_card_inter_of_partition h𝒞_disj h𝒞_cover U]
     refine Finset.sum_le_sum fun C hC => ?_
     rcases h𝒞_struct C hC with ⟨x, rfl, hv0⟩ | ⟨l, hne, hnd, rfl, hv1, hS1, hT1, hedges⟩
     · have hgap := hd_le (vIn x) (vOut x) (-1) (by simp [resWt, vIn, vOut, hv0])
@@ -796,8 +778,8 @@ end ChainDecomposition
 end GreeneKleitmanHelpers
 
 /-- **Greene–Kleitman (1976) Finite Poset Min-Max Duality:** for every finite poset `P` and every
-`k : ℕ`, the maximum size of a union of `k` antichains equals the minimum over all chain partitions
-`𝒞` of `∑ C ∈ 𝒞, min C.card k`. -/
+`k : ℕ`, the maximum size of a disjoint union of `k` antichains equals the minimum over all chain
+partitions `𝒞` of `∑ C ∈ 𝒞, min C.card k`. -/
 theorem greene_kleitman_duality (P : Type u) [Fintype P] [DecidableEq P] [PartialOrder P]
     (k : ℕ) :
     (∀ (U : Finset P) (𝒞 : Finset (Finset P)),
@@ -808,86 +790,59 @@ theorem greene_kleitman_duality (P : Type u) [Fintype P] [DecidableEq P] [Partia
       U.card = ∑ C ∈ 𝒞, min C.card k) := by
   classical
   refine ⟨fun U 𝒞 hU h𝒞 => greene_kleitman_weak hU h𝒞, ?_⟩
-  by_cases hk0 : k = 0
-  · subst hk0
-    refine ⟨∅, univ.image fun x : P => ({x} : Finset P),
-      ⟨Fin.elim0, fun j => j.elim0, fun j => j.elim0, by simp⟩,
-      ⟨?_, ?_, ?_, ?_⟩, ?_⟩
-    · intro C hC
-      obtain ⟨x, _, rfl⟩ := Finset.mem_image.mp hC
-      exact Finset.singleton_nonempty x
-    · intro C hC
-      obtain ⟨x, _, rfl⟩ := Finset.mem_image.mp hC
-      simp [IsChain]
-    · intro C₁ h₁ C₂ h₂ hne
-      obtain ⟨x₁, _, rfl⟩ := Finset.mem_image.mp h₁
-      obtain ⟨x₂, _, rfl⟩ := Finset.mem_image.mp h₂
-      exact Finset.disjoint_singleton.mpr fun h => hne (h ▸ rfl)
+  let n := Fintype.card P
+  let e : P ≃ Fin n := Fintype.equivFin P
+  let lt : Fin n → Fin n → Prop := fun a b => e.symm a < e.symm b
+  obtain ⟨A, 𝒞, hA_anti, hA_disj, h𝒞_ch, h𝒞_disj, h𝒞_cover, hge⟩ :=
+    greene_kleitman_strong (lt := lt) (fun _ _ _ => lt_trans) (fun _ => lt_irrefl _)
+  let A' : Fin k → Finset P := fun j => (A j).map e.symm.toEmbedding
+  let U' : Finset P := univ.biUnion A'
+  let 𝒞' : Finset (Finset P) := 𝒞.image fun C => C.map e.symm.toEmbedding
+  have hU' : IsKAntichainFamily k U' := by
+    refine ⟨A', fun j => ?_, fun j₁ j₂ hne => ?_, rfl⟩
+    · intro x hx y hy hne hle
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx
+      obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hy
+      exact hA_anti j a ha b hb (lt_of_le_of_ne hle hne)
+    · refine Finset.disjoint_left.mpr fun x h1 h2 => ?_
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp h1
+      obtain ⟨b, hb, hab⟩ := Finset.mem_map.mp h2
+      exact Finset.disjoint_left.mp (hA_disj hne) ha (e.symm.injective hab.symm ▸ hb)
+  have h𝒞' : IsPosetChainPartition 𝒞' := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro C' hC'
+      obtain ⟨C, hC, rfl⟩ := Finset.mem_image.mp hC'
+      exact (h𝒞_ch C hC).left.map
+    · intro C' hC'
+      obtain ⟨C, hC, rfl⟩ := Finset.mem_image.mp hC'
+      intro x hx y hy hxy
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx
+      obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hy
+      exact ((h𝒞_ch C hC).right ha hb (fun h => hxy (congrArg e.symm h))).imp le_of_lt le_of_lt
+    · intro C₁' h₁ C₂' h₂ hne
+      obtain ⟨C₁, hC₁, rfl⟩ := Finset.mem_image.mp h₁
+      obtain ⟨C₂, hC₂, rfl⟩ := Finset.mem_image.mp h₂
+      refine Finset.disjoint_left.mpr fun x hx₁ hx₂ => ?_
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx₁
+      obtain ⟨b, hb, hab⟩ := Finset.mem_map.mp hx₂
+      exact Finset.disjoint_left.mp (h𝒞_disj hC₁ hC₂ fun h => hne (h ▸ rfl)) ha
+        (e.symm.injective hab.symm ▸ hb)
     · ext x
-      simp
-    · simp
-  · have hk1 : 1 ≤ k := Nat.pos_of_ne_zero hk0
-    let n := Fintype.card P
-    let e : P ≃ Fin n := Fintype.equivFin P
-    let lt : Fin n → Fin n → Prop := fun a b => e.symm a < e.symm b
-    obtain ⟨A, 𝒞, hA_anti, hA_disj, h𝒞_ch, h𝒞_disj, h𝒞_cover, hge⟩ :=
-      greene_kleitman_strong_pos (lt := lt) hk1 (fun _ _ _ => lt_trans) (fun _ => lt_irrefl _)
-    let A' : Fin k → Finset P := fun j => (A j).map e.symm.toEmbedding
-    let U' : Finset P := univ.biUnion A'
-    let 𝒞' : Finset (Finset P) := 𝒞.image fun C => C.map e.symm.toEmbedding
-    have hU' : IsKAntichainFamily k U' := by
-      refine ⟨A', fun j => ?_, fun j₁ j₂ hne => ?_, rfl⟩
-      · intro x hx y hy hne hle
-        obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx
-        obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hy
-        have hlt' : e.symm a < e.symm b := lt_of_le_of_ne hle hne
-        exact hA_anti j a ha b hb hlt'
-      · refine Finset.disjoint_left.mpr fun x h1 h2 => ?_
-        obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp h1
-        obtain ⟨b, hb, hab⟩ := Finset.mem_map.mp h2
-        exact Finset.disjoint_left.mp (hA_disj hne) ha (e.symm.injective hab.symm ▸ hb)
-    have h𝒞' : IsPosetChainPartition 𝒞' := by
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · intro C' hC'
-        obtain ⟨C, hC, rfl⟩ := Finset.mem_image.mp hC'
-        exact (h𝒞_ch C hC).left.map
-      · intro C' hC'
-        obtain ⟨C, hC, rfl⟩ := Finset.mem_image.mp hC'
-        obtain ⟨_, hCch⟩ := h𝒞_ch C hC
-        intro x hx y hy _
-        obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx
-        obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hy
-        by_cases hab : a = b
-        · exact Or.inl (hab ▸ le_rfl)
-        · rcases hCch ha hb hab with (h1 | h1) | (h2 | h2)
-          · exact Or.inl (le_of_lt h1)
-          · exact Or.inl (h1 ▸ le_rfl)
-          · exact Or.inr (le_of_lt h2)
-          · exact Or.inr (h2 ▸ le_rfl)
-      · intro C₁' h₁ C₂' h₂ hne
-        obtain ⟨C₁, hC₁, rfl⟩ := Finset.mem_image.mp h₁
-        obtain ⟨C₂, hC₂, rfl⟩ := Finset.mem_image.mp h₂
-        refine Finset.disjoint_left.mpr fun x hx₁ hx₂ => ?_
-        obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx₁
-        obtain ⟨b, hb, hab⟩ := Finset.mem_map.mp hx₂
-        exact Finset.disjoint_left.mp (h𝒞_disj hC₁ hC₂ fun h => hne (h ▸ rfl)) ha
-          (e.symm.injective hab.symm ▸ hb)
-      · ext x
-        simp only [Finset.mem_biUnion, id_eq, Finset.mem_univ, iff_true, 𝒞', Finset.mem_image]
-        obtain ⟨C, hC, hxC⟩ := Finset.mem_biUnion.mp (h𝒞_cover.symm ▸ Finset.mem_univ (e x))
-        exact ⟨C.map e.symm.toEmbedding, ⟨C, hC, rfl⟩,
-          Finset.mem_map.mpr ⟨e x, hxC, e.symm_apply_apply x⟩⟩
-    have hU'_card : U'.card = (univ.biUnion A).card := by
-      have heq : U' = (univ.biUnion A).map e.symm.toEmbedding := by
-        ext x
-        simp [U', A']
-      rw [heq, Finset.card_map]
-    have hsum_eq : ∑ C' ∈ 𝒞', min C'.card k = ∑ C ∈ 𝒞, min C.card k := by
-      rw [Finset.sum_image (fun C₁ _ C₂ _ h => Finset.map_injective _ h)]
-      exact Finset.sum_congr rfl fun C _ => by rw [Finset.card_map]
-    refine ⟨U', 𝒞', hU', h𝒞', le_antisymm (greene_kleitman_weak hU' h𝒞') ?_⟩
-    rw [hU'_card, hsum_eq]
-    exact hge
+      simp only [Finset.mem_biUnion, id_eq, Finset.mem_univ, iff_true, 𝒞', Finset.mem_image]
+      obtain ⟨C, hC, hxC⟩ := Finset.mem_biUnion.mp (h𝒞_cover.symm ▸ Finset.mem_univ (e x))
+      exact ⟨C.map e.symm.toEmbedding, ⟨C, hC, rfl⟩,
+        Finset.mem_map.mpr ⟨e x, hxC, e.symm_apply_apply x⟩⟩
+  have hU'_card : U'.card = (univ.biUnion A).card := by
+    have heq : U' = (univ.biUnion A).map e.symm.toEmbedding := by
+      ext x
+      simp [U', A']
+    rw [heq, Finset.card_map]
+  have hsum_eq : ∑ C' ∈ 𝒞', min C'.card k = ∑ C ∈ 𝒞, min C.card k := by
+    rw [Finset.sum_image (fun C₁ _ C₂ _ h => Finset.map_injective _ h)]
+    exact Finset.sum_congr rfl fun C _ => by rw [Finset.card_map]
+  refine ⟨U', 𝒞', hU', h𝒞', le_antisymm (greene_kleitman_weak hU' h𝒞') ?_⟩
+  rw [hU'_card, hsum_eq]
+  exact hge
 
 /-- **Dilworth's (1950) Chain-Partition Duality** (`k = 1` specialization of
 `greene_kleitman_duality`): the maximum cardinality of an antichain in a finite poset `P` equals

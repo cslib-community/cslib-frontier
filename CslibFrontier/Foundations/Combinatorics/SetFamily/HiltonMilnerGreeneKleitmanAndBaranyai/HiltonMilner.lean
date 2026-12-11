@@ -68,7 +68,9 @@ open LeftShifting
 open Splitting
 open scoped BigOperators
 
-/-- The canonical Hilton–Milner non-trivial `1`-intersecting `k`-uniform family on `Fin n`. -/
+/-- The canonical Hilton–Milner family on `Fin n`; for `2 ≤ k` and `k < n` (in particular
+`2 * k ≤ n`), it is a non-trivial `1`-intersecting `k`-uniform family attaining the Hilton–Milner
+bound. -/
 @[expose] def hiltonMilnerFamily (n k : ℕ) : Finset (Finset (Fin n)) :=
   let B₀ : Finset (Fin n) := univ.filter (fun x : Fin n => 1 ≤ x.val ∧ x.val ≤ k)
   insert B₀ ((univ.powersetCard k).filter fun A =>
@@ -192,7 +194,6 @@ private lemma cross_intersecting_hilton_milner_bound :
         have hpos : 1 ≤ (2 * k).choose k := Nat.choose_pos (by omega)
         omega
       · -- Inductive step: `k ≥ 2` and `n = m + 1` with `2 * k ≤ m`.
-        have hk2 : 2 ≤ k := by omega
         obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
         have hm2k : 2 * k ≤ m := by omega
         -- Shift `(ℰ₀, ℰ₁)` simultaneously until both families are fully left-shifted.
@@ -204,12 +205,10 @@ private lemma cross_intersecting_hilton_milner_bound :
         let I₀ : Finset (Fin (m + 1)) := univ.filter fun x => x.val < k
         have hI₀_0 : I₀ ∈ 𝒢₀ := by
           obtain ⟨A, hA⟩ := gne0
-          exact initInterval_mem_of_shifted (by omega) gsh0 hA
-            (Finset.mem_powersetCard.mp (gu0 hA)).right
+          exact initInterval_mem_of_shifted gsh0 hA (Finset.mem_powersetCard.mp (gu0 hA)).right
         have hI₀_1 : I₀ ∈ 𝒢₁ := by
           obtain ⟨B, hB⟩ := gne1
-          exact initInterval_mem_of_shifted (by omega) gsh1 hB
-            (Finset.mem_powersetCard.mp (gu1 hB)).right
+          exact initInterval_mem_of_shifted gsh1 hB (Finset.mem_powersetCard.mp (gu1 hB)).right
         have hlast_not : Fin.last m ∉ I₀ := by
           simp only [I₀, Finset.mem_filter, Finset.mem_univ, Fin.val_last, true_and]
           omega
@@ -231,7 +230,7 @@ private lemma cross_intersecting_hilton_milner_bound :
           ih m k (by omega) hk' hm2k (splitZero_subset_powersetCard gu0)
             (splitZero_subset_powersetCard gu1) hne00 hne10 hcross0
         have hcross1 : ∀ E ∈ ℰ0_1, ∀ F ∈ ℰ1_1, (E ∩ F).Nonempty :=
-          splitOne_cross_of_shifted hk2 (by omega) gu0 gu1 gcross gsh0
+          splitOne_cross_of_shifted (by omega) gu0 gu1 gcross gsh0
         -- Bound the upper sections
         -- `ℰ0_1.card + ℰ1_1.card ≤ m.choose (k - 1) - (m - k).choose (k - 1)`.
         have hIH1 : ℰ0_1.card + ℰ1_1.card ≤ m.choose (k - 1) - (m - k).choose (k - 1) := by
@@ -246,7 +245,7 @@ private lemma cross_intersecting_hilton_milner_bound :
             have hsub : splitOne 𝒢 ⊆
                 (univ.powersetCard (k - 1)).filter fun E => (E ∩ I₀').Nonempty := by
               intro E hE
-              refine Finset.mem_filter.mpr ⟨splitOne_subset_powersetCard hk' hGu hE, ?_⟩
+              refine Finset.mem_filter.mpr ⟨splitOne_subset_powersetCard hGu hE, ?_⟩
               obtain ⟨x, hx⟩ := hG_hit _ (mem_splitOne_iff.mp hE)
               have hx' := Finset.mem_inter.mp hx
               refine Fin.lastCases (fun h => absurd h.right hlast_not) (fun i h => ?_) x hx'
@@ -266,7 +265,7 @@ private lemma cross_intersecting_hilton_milner_bound :
                 rw [Finset.inter_comm]
                 exact gcross I₀ hI₀_0 B hB
             · have hIH1' := ih m (k - 1) (by omega) (by omega) (by omega)
-                (splitOne_subset_powersetCard hk' gu0) (splitOne_subset_powersetCard hk' gu1)
+                (splitOne_subset_powersetCard gu0) (splitOne_subset_powersetCard gu1)
                 (Finset.ne_empty_iff_nonempty.mp h0e) (Finset.ne_empty_iff_nonempty.mp h1e)
                 hcross1
               have hpascal : (m - (k - 1)).choose (k - 1) =
@@ -671,8 +670,7 @@ private lemma hiltonMilner_star_splitOne_bound {m k : ℕ} (hk : 3 ≤ k) (hm : 
     refine Finset.card_le_card_of_injOn (fun E => E.erase z0m) ?_ ?_
     · intro E hE
       have hEk : E.card = k - 1 :=
-        (Finset.mem_powersetCard.mp
-          (splitOne_subset_powersetCard (by omega) hu hE)).right
+        (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard hu hE)).right
       have h0E : z0m ∈ E := h0_all E hE
       have hcard_er : (E.erase z0m).card = k - 2 := by
         rw [Finset.card_erase_of_mem h0E, hEk]
@@ -754,8 +752,8 @@ private lemma hiltonMilner_bound :
           let z0 : Fin n := ⟨0, by omega⟩
           obtain ⟨A₀, hA₀, hA₀_0⟩ := hnt z0
           have hB₀_mem : (univ.filter fun x : Fin n => 1 ≤ x.val ∧ x.val ≤ k) ∈ ℱ :=
-            shifted_interval_one_to_k_mem (by omega) hsh hA₀
-              (Finset.mem_powersetCard.mp (hu hA₀)).right hA₀_0
+            shifted_interval_one_to_k_mem hsh hA₀ (Finset.mem_powersetCard.mp (hu hA₀)).right
+              (fun x hx => Nat.pos_of_ne_zero fun h => hA₀_0 ((Fin.ext h : x = z0) ▸ hx))
           by_cases hk2 : k = 2
           · subst hk2
             exact hiltonMilner_shifted_k2_bound (by omega) hu hi hsh hB₀_mem
@@ -802,11 +800,11 @@ private lemma hiltonMilner_bound :
               ih m k (by omega) hk' (by omega) ℱ0 (splitZero_subset_powersetCard hu)
                 (splitZero_isTIntersecting hi) hnt0
             have hi1 : IsTIntersecting 1 ℱ1 :=
-              splitOne_isTIntersecting_of_shifted le_rfl (by omega) (by omega) hu hi hsh
+              splitOne_isTIntersecting_of_shifted (by omega) hu hi hsh
             have hIH1 : ℱ1.card ≤ (m - 1).choose (k - 2) - (m - k - 1).choose (k - 2) := by
               by_cases hnt1 : ∀ x : Fin m, ∃ E ∈ ℱ1, x ∉ E
               · have hbound1 := ih m (k - 1) (by omega) (by omega) (by omega) ℱ1
-                  (splitOne_subset_powersetCard (by omega) hu) hi1 hnt1
+                  (splitOne_subset_powersetCard hu) hi1 hnt1
                 have hP : (m - (k - 1) - 1).choose (k - 2) =
                     (m - k - 1).choose (k - 3) + (m - k - 1).choose (k - 2) := by
                   simpa only [show m - (k - 1) - 1 - 1 = m - k - 1 by omega,
@@ -847,7 +845,7 @@ private lemma hiltonMilner_bound :
           have hwt_lt := (famWeight_shiftFam_le hij ℱ).right hne
           have hcard_eq := card_shiftFam (i := i) (j := j) ℱ
           have hu' := shiftFam_subset_powersetCard i j hu
-          have hi' := shiftFam_isTIntersecting (ne_of_lt hij) hi
+          have hi' := shiftFam_isTIntersecting i j hi
           by_cases hnt' : ∀ x : Fin n, ∃ A ∈ shiftFam i j ℱ, x ∉ A
           · rw [← hcard_eq]
             exact ihw (shiftFam i j ℱ) (by omega) hu' hi' hnt'
@@ -855,89 +853,14 @@ private lemma hiltonMilner_bound :
             obtain ⟨z, hz⟩ := hnt'
             exact hiltonMilner_trivial_shift_bound hk' hn2k1 hij hu hi hnt hz
 
-/-- Sharp non-star `1`-intersecting `k`-uniform family on `Fin (2 * k)` (`2 ≤ k`) attaining the
-Erdős–Ko–Rado bound `(2 * k - 1).choose (k - 1)`. -/
-private lemma erdos_ko_rado_two_mul_counterexample {k : ℕ} (hk : 2 ≤ k) :
-    ∃ ℱ : Finset (Finset (Fin (2 * k))),
-      ℱ ⊆ univ.powersetCard k ∧ IsTIntersecting 1 ℱ ∧
-      ℱ.card = (2 * k - 1).choose (k - 1) ∧
-      ∀ x : Fin (2 * k), ∃ A ∈ ℱ, x ∉ A := by
-  let z0 : Fin (2 * k) := ⟨0, by omega⟩
-  let B₀ : Finset (Fin (2 * k)) := univ.filter fun x => 1 ≤ x.val ∧ x.val ≤ k
-  have hB₀_card : B₀.card = k := by
-    simpa only [Nat.lt_succ_iff, show k + 1 - 1 = k by omega] using
-      card_filter_fin_val_Ico (n := 2 * k) (a := 1) (b := k + 1) (by omega)
-  let B₀c : Finset (Fin (2 * k)) := univ \ B₀
-  have hB₀c_card : B₀c.card = k := by
-    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, Fintype.card_fin, hB₀_card]
-    omega
-  have hB₀c_mem : B₀c ∈ starUniformFamily (2 * k) k z0 :=
-    Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hB₀c_card⟩,
-      Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, by simp [B₀, z0]⟩⟩
-  have hB₀_not_star : B₀ ∉ starUniformFamily (2 * k) k z0 := fun hm => by
-    have h0 : z0 ∈ B₀ := (Finset.mem_filter.mp hm).right
-    simp [B₀, z0] at h0
-  let ℱ : Finset (Finset (Fin (2 * k))) := insert B₀ ((starUniformFamily (2 * k) k z0).erase B₀c)
-  have hmeet_B₀ : ∀ {A : Finset (Fin (2 * k))},
-      A ∈ (starUniformFamily (2 * k) k z0).erase B₀c → 1 ≤ (B₀ ∩ A).card := by
-    intro A hA
-    have hne : A ≠ B₀c := Finset.ne_of_mem_erase hA
-    have hAk : A.card = k :=
-      (Finset.mem_powersetCard.mp (Finset.mem_filter.mp (Finset.mem_of_mem_erase hA)).left).right
-    by_contra h0
-    have hemp : B₀ ∩ A = ∅ := Finset.card_eq_zero.mp (by omega)
-    have hsub : A ⊆ B₀c := fun x hx => Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hxB => by
-      have hmem : x ∈ B₀ ∩ A := Finset.mem_inter.mpr ⟨hxB, hx⟩
-      rw [hemp] at hmem
-      exact Finset.notMem_empty x hmem⟩
-    exact hne (Finset.eq_of_subset_of_card_le hsub (by rw [hB₀c_card, hAk]))
-  refine ⟨ℱ, ?_, ?_, ?_, ?_⟩
-  · intro A hA
-    rcases Finset.mem_insert.mp hA with rfl | hA'
-    · exact Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hB₀_card⟩
-    · exact (Finset.mem_filter.mp (Finset.mem_of_mem_erase hA')).left
-  · intro A hA B hB
-    rcases Finset.mem_insert.mp hA with rfl | hA' <;>
-      rcases Finset.mem_insert.mp hB with rfl | hB'
-    · rw [Finset.inter_self, hB₀_card]
-      omega
-    · exact hmeet_B₀ hB'
-    · rw [Finset.inter_comm]
-      exact hmeet_B₀ hA'
-    · have h0A : z0 ∈ A := (Finset.mem_filter.mp (Finset.mem_of_mem_erase hA')).right
-      have h0B : z0 ∈ B := (Finset.mem_filter.mp (Finset.mem_of_mem_erase hB')).right
-      exact Finset.card_pos.mpr ⟨z0, Finset.mem_inter.mpr ⟨h0A, h0B⟩⟩
-  · have hstar_card := card_starUniformFamily (by omega : 1 ≤ k) z0
-    finset_card [hstar_card]
-  · intro x
-    by_cases hxB₀ : x ∈ B₀
-    · obtain ⟨hx1, hxk⟩ := (Finset.mem_filter.mp hxB₀).right
-      obtain ⟨A, hAk, h0A, ⟨y, hyA, hy1, hyk⟩, hxA⟩ :=
-        exists_mem_zero_inter_B₀_avoiding hk le_rfl hx1 hxk
-      have hA_ne_c : A ≠ B₀c := fun h =>
-        (Finset.mem_sdiff.mp (h ▸ hyA)).right
-          (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hy1, hyk⟩)
-      exact ⟨A, Finset.mem_insert_of_mem (Finset.mem_erase.mpr ⟨hA_ne_c,
-        Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hAk⟩, h0A⟩⟩),
-        hxA⟩
-    · exact ⟨B₀, Finset.mem_insert_self B₀ _, hxB₀⟩
-
-end HiltonMilnerHelpers
-
-/-- **Hilton–Milner Theorem (1967) with Sharp Attainment:** for `2 ≤ k` and `2 * k + 1 ≤ n`,
-every non-trivial `1`-intersecting `k`-uniform family on `Fin n` has size at most
-`(n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1 < (n - 1).choose (k - 1)`,
-attained by `hiltonMilnerFamily n k`. -/
-theorem hilton_milner_card_le_and_attained {n k : ℕ} (hk : 2 ≤ k) (hn : 2 * k + 1 ≤ n) :
-    (∀ {ℱ : Finset (Finset (Fin n))},
-      ℱ ⊆ univ.powersetCard k → IsTIntersecting 1 ℱ →
-      (∀ x : Fin n, ∃ A ∈ ℱ, x ∉ A) →
-      ℱ.card ≤ (n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1) ∧
-    (n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1 < (n - 1).choose (k - 1) ∧
+/-- `hiltonMilnerFamily n k` is a non-trivial `1`-intersecting `k`-uniform family of size
+`(n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1` for all `2 ≤ k` and `2 * k ≤ n`. -/
+private lemma hiltonMilnerFamily_spec {n k : ℕ} (hk : 2 ≤ k) (hn : 2 * k ≤ n) :
     hiltonMilnerFamily n k ⊆ univ.powersetCard k ∧
     IsTIntersecting 1 (hiltonMilnerFamily n k) ∧
     (∀ x : Fin n, ∃ A ∈ hiltonMilnerFamily n k, x ∉ A) ∧
-    (hiltonMilnerFamily n k).card = (n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1 := by
+    (hiltonMilnerFamily n k).card =
+      (n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1 := by
   let z0 : Fin n := ⟨0, by omega⟩
   let B₀ : Finset (Fin n) := univ.filter fun x => 1 ≤ x.val ∧ x.val ≤ k
   have hB₀_card : B₀.card = k := by
@@ -946,18 +869,7 @@ theorem hilton_milner_card_le_and_attained {n k : ℕ} (hk : 2 ≤ k) (hn : 2 * 
   have h0_iff : ∀ {A : Finset (Fin n)}, (A.filter fun x : Fin n => x.val = 0).Nonempty ↔ z0 ∈ A :=
     fun {A} => ⟨fun ⟨x, hx⟩ => (Fin.ext (Finset.mem_filter.mp hx).right : x = z0) ▸
       (Finset.mem_filter.mp hx).left, fun hz => ⟨z0, Finset.mem_filter.mpr ⟨hz, rfl⟩⟩⟩
-  refine ⟨fun {ℱ} hu hi hnt => hiltonMilner_bound (n + k) n k le_rfl hk (by omega) ℱ hu hi hnt,
-    ?_, ?_, ?_, ?_, ?_⟩
-  · -- Strict gap: `1 < (n - k - 1).choose (k - 1)`.
-    have hP : (n - k - 1).choose (k - 1) =
-        (n - k - 2).choose (k - 2) + (n - k - 2).choose (k - 1) := by
-      simpa only [show n - k - 1 - 1 = n - k - 2 by omega, show k - 1 - 1 = k - 2 by omega] using
-        choose_pascal_pred (a := n - k - 1) (b := k - 1) (by omega) (by omega)
-    have ha_pos : 1 ≤ (n - k - 2).choose (k - 2) := Nat.choose_pos (by omega)
-    have hb_pos : 1 ≤ (n - k - 2).choose (k - 1) := Nat.choose_pos (by omega)
-    have hle : (n - k - 1).choose (k - 1) ≤ (n - 1).choose (k - 1) :=
-      Nat.choose_le_choose _ (by omega)
-    omega
+  refine ⟨?_, ?_, ?_, ?_⟩
   · -- `hiltonMilnerFamily n k ⊆ univ.powersetCard k`.
     intro A hA
     dsimp only [hiltonMilnerFamily] at hA
@@ -982,7 +894,7 @@ theorem hilton_milner_card_le_and_attained {n k : ℕ} (hk : 2 ≤ k) (hn : 2 * 
     by_cases hxB₀ : x ∈ B₀
     · obtain ⟨hx1, hxk⟩ := (Finset.mem_filter.mp hxB₀).right
       obtain ⟨A, hAk, h0A, ⟨y, hyA, hy1, hyk⟩, hxA⟩ :=
-        exists_mem_zero_inter_B₀_avoiding hk (by omega) hx1 hxk
+        exists_mem_zero_inter_B₀_avoiding hk hn hx1 hxk
       exact ⟨A, Finset.mem_insert_of_mem (Finset.mem_filter.mpr
         ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hAk⟩, h0_iff.mpr h0A,
          ⟨y, Finset.mem_inter.mpr ⟨hyA, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hy1, hyk⟩⟩⟩⟩),
@@ -1045,6 +957,37 @@ theorem hilton_milner_card_le_and_attained {n k : ℕ} (hk : 2 ≤ k) (hn : 2 * 
       Finset.card_erase_of_mem (Finset.mem_univ z0), Finset.card_univ, Fintype.card_fin,
       hB₀_card, hsub_n]
 
+end HiltonMilnerHelpers
+
+/-- **Hilton–Milner Theorem (1967) with Sharp Attainment:** for `2 ≤ k` and `2 * k + 1 ≤ n`,
+every non-trivial `1`-intersecting `k`-uniform family on `Fin n` has size at most
+`(n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1 < (n - 1).choose (k - 1)`,
+attained by `hiltonMilnerFamily n k`. -/
+theorem hilton_milner_card_le_and_attained {n k : ℕ} (hk : 2 ≤ k) (hn : 2 * k + 1 ≤ n) :
+    (∀ {ℱ : Finset (Finset (Fin n))},
+      ℱ ⊆ univ.powersetCard k → IsTIntersecting 1 ℱ →
+      (∀ x : Fin n, ∃ A ∈ ℱ, x ∉ A) →
+      ℱ.card ≤ (n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1) ∧
+    (n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1 < (n - 1).choose (k - 1) ∧
+    hiltonMilnerFamily n k ⊆ univ.powersetCard k ∧
+    IsTIntersecting 1 (hiltonMilnerFamily n k) ∧
+    (∀ x : Fin n, ∃ A ∈ hiltonMilnerFamily n k, x ∉ A) ∧
+    (hiltonMilnerFamily n k).card = (n - 1).choose (k - 1) - (n - k - 1).choose (k - 1) + 1 := by
+  obtain ⟨hu, hi, hnt, hcard⟩ := hiltonMilnerFamily_spec (n := n) hk (by omega)
+  refine ⟨fun {ℱ} hu' hi' hnt' =>
+      hiltonMilner_bound (n + k) n k le_rfl hk (by omega) ℱ hu' hi' hnt',
+    ?_, hu, hi, hnt, hcard⟩
+  -- Strict gap: `1 < (n - k - 1).choose (k - 1)`.
+  have hP : (n - k - 1).choose (k - 1) =
+      (n - k - 2).choose (k - 2) + (n - k - 2).choose (k - 1) := by
+    simpa only [show n - k - 1 - 1 = n - k - 2 by omega, show k - 1 - 1 = k - 2 by omega] using
+      choose_pascal_pred (a := n - k - 1) (b := k - 1) (by omega) (by omega)
+  have ha_pos : 1 ≤ (n - k - 2).choose (k - 2) := Nat.choose_pos (by omega)
+  have hb_pos : 1 ≤ (n - k - 2).choose (k - 1) := Nat.choose_pos (by omega)
+  have hle : (n - k - 1).choose (k - 1) ≤ (n - 1).choose (k - 1) :=
+    Nat.choose_le_choose _ (by omega)
+  omega
+
 /-- **Erdős–Ko–Rado Star Rigidity (`2 * k + 1 ≤ n`) & Sharp `n = 2 * k` Non-Star Counterexample:**
 for `1 ≤ k` and `2 * k + 1 ≤ n`, a `1`-intersecting `k`-uniform family achieves
 `(n - 1).choose (k - 1)` iff it is a full star `starUniformFamily n k x`; whereas at `n = 2 * k`
@@ -1057,39 +1000,45 @@ theorem erdos_ko_rado_eq_iff_isStar_and_two_mul_counterexample :
       ℱ ⊆ univ.powersetCard k ∧ IsTIntersecting 1 ℱ ∧
       ℱ.card = (2 * k - 1).choose (k - 1) ∧
       ∀ x : Fin (2 * k), ∃ A ∈ ℱ, x ∉ A) := by
-  refine ⟨?_, fun hk => erdos_ko_rado_two_mul_counterexample hk⟩
-  intro n k hk hn ℱ hu hi
-  constructor
-  · intro hcard
-    by_cases hk1 : k = 1
-    · subst hk1
-      rw [Nat.sub_self, Nat.choose_zero_right] at hcard
-      obtain ⟨A, rfl⟩ := Finset.card_eq_one.mp hcard
-      have hA1 : A.card = 1 :=
-        (Finset.mem_powersetCard.mp (hu (Finset.mem_singleton_self A))).right
-      obtain ⟨x, rfl⟩ := Finset.card_eq_one.mp hA1
-      refine ⟨x, ?_⟩
-      ext B
-      rw [Finset.mem_singleton, starUniformFamily, Finset.mem_filter, Finset.mem_powersetCard]
-      constructor
-      · rintro rfl
-        exact ⟨⟨Finset.subset_univ _, Finset.card_singleton x⟩, Finset.mem_singleton_self x⟩
-      · rintro ⟨⟨_, hB1⟩, hxB⟩
-        obtain ⟨y, rfl⟩ := Finset.card_eq_one.mp hB1
-        rw [Finset.mem_singleton.mp hxB]
-    · have hk2 : 2 ≤ k := by omega
-      have hHM := hilton_milner_card_le_and_attained hk2 hn
-      have hex_x : ∃ x : Fin n, ∀ A ∈ ℱ, x ∈ A := by
-        by_contra hnt
-        push Not at hnt
-        have hle := hHM.left hu hi hnt
-        have hlt := hHM.right.left
-        omega
-      obtain ⟨x, hx⟩ := hex_x
-      have hsub : ℱ ⊆ starUniformFamily n k x := fun A hA =>
-        Finset.mem_filter.mpr ⟨hu hA, hx A hA⟩
-      exact ⟨x, Finset.eq_of_subset_of_card_le hsub (by rw [card_starUniformFamily hk x, hcard])⟩
-  · rintro ⟨x, rfl⟩
-    exact card_starUniformFamily hk x
+  refine ⟨?_, fun {k} hk => ?_⟩
+  · intro n k hk hn ℱ hu hi
+    constructor
+    · intro hcard
+      by_cases hk1 : k = 1
+      · subst hk1
+        rw [Nat.sub_self, Nat.choose_zero_right] at hcard
+        obtain ⟨A, rfl⟩ := Finset.card_eq_one.mp hcard
+        have hA1 : A.card = 1 :=
+          (Finset.mem_powersetCard.mp (hu (Finset.mem_singleton_self A))).right
+        obtain ⟨x, rfl⟩ := Finset.card_eq_one.mp hA1
+        refine ⟨x, ?_⟩
+        ext B
+        rw [Finset.mem_singleton, starUniformFamily, Finset.mem_filter, Finset.mem_powersetCard]
+        constructor
+        · rintro rfl
+          exact ⟨⟨Finset.subset_univ _, Finset.card_singleton x⟩, Finset.mem_singleton_self x⟩
+        · rintro ⟨⟨_, hB1⟩, hxB⟩
+          obtain ⟨y, rfl⟩ := Finset.card_eq_one.mp hB1
+          rw [Finset.mem_singleton.mp hxB]
+      · have hk2 : 2 ≤ k := by omega
+        have hHM := hilton_milner_card_le_and_attained hk2 hn
+        have hex_x : ∃ x : Fin n, ∀ A ∈ ℱ, x ∈ A := by
+          by_contra hnt
+          push Not at hnt
+          have hle := hHM.left hu hi hnt
+          have hlt := hHM.right.left
+          omega
+        obtain ⟨x, hx⟩ := hex_x
+        have hsub : ℱ ⊆ starUniformFamily n k x := fun A hA =>
+          Finset.mem_filter.mpr ⟨hu hA, hx A hA⟩
+        exact ⟨x, Finset.eq_of_subset_of_card_le hsub (by rw [card_starUniformFamily hk x, hcard])⟩
+    · rintro ⟨x, rfl⟩
+      exact card_starUniformFamily hk x
+  · obtain ⟨hu, hi, hnt, hcard⟩ := hiltonMilnerFamily_spec hk le_rfl
+    refine ⟨hiltonMilnerFamily (2 * k) k, hu, hi, ?_, hnt⟩
+    have hsub : 2 * k - k - 1 = k - 1 := by omega
+    rw [hcard, hsub, Nat.choose_self]
+    have hpos : 1 ≤ (2 * k - 1).choose (k - 1) := Nat.choose_pos (by omega)
+    omega
 
 end Cslib.Combinatorics.ExtremalSetFamily

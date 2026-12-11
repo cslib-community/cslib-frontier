@@ -786,13 +786,13 @@ theorem sum_choose_le_of_skew_card_inter_gt {ι : Type u} {α : Type v} [Fintype
   -- Phase 3: Embed `(Fin N → ℚ) ⊕ (Fin m → ℚ)` into `Fin K → ℚ` and verify replicated subspaces.
   let embL : (Fin N → ℚ) →ₗ[ℚ] (Fin K → ℚ) :=
     { toFun := fun u x => if hx : x.val < N then u ⟨x.val, hx⟩ else 0
-      map_add' := fun u v => by ext x; by_cases hx : x.val < N <;> simp [hx]
-      map_smul' := fun c u => by ext x; by_cases hx : x.val < N <;> simp [hx] }
+      map_add' := fun u v => funext fun x => by by_cases hx : x.val < N <;> simp [hx]
+      map_smul' := fun c u => funext fun x => by by_cases hx : x.val < N <;> simp [hx] }
   let embR : (Fin m → ℚ) →ₗ[ℚ] (Fin K → ℚ) :=
     { toFun := fun u x => if hx : N ≤ x.val then u ⟨x.val - N, Nat.sub_lt_left_of_lt_add hx x.isLt⟩
         else 0
-      map_add' := fun u v => by ext x; by_cases hx : N ≤ x.val <;> simp [hx]
-      map_smul' := fun c u => by ext x; by_cases hx : N ≤ x.val <;> simp [hx] }
+      map_add' := fun u v => funext fun x => by by_cases hx : N ≤ x.val <;> simp [hx]
+      map_smul' := fun c u => funext fun x => by by_cases hx : N ≤ x.val <;> simp [hx] }
   have hembL_inj : Function.Injective embL := fun u v h => by
     ext j
     simpa [embL, j.isLt] using congrFun h ⟨j.val, Nat.lt_add_right m j.isLt⟩
@@ -929,9 +929,8 @@ theorem sum_choose_le_of_skew_card_inter_gt {ι : Type u} {α : Type v} [Fintype
   rw [hcard_J, hm_eq] at hfinal
   exact hfinal
 
-/-- **Weighted `t = 0` & Füredi (1984) `t`-Threshold Skew Bollobás Corollaries** (extending Frankl
-1982 and Alon 1985's exterior-algebra skew framework) with matching extremal families for all
-`t ≤ a, t ≤ b`. -/
+/-- **Weighted `t = 0` (Frankl 1982, Alon 1985) & Unweighted `t`-Threshold (Füredi 1984) Skew
+Bollobás Corollaries**, with matching extremal families for all `t ≤ a, t ≤ b`. -/
 theorem skew_bollobas_alon_furedi_corollaries :
     (∀ {ι : Type u} {α : Type v} [Fintype ι] [LinearOrder ι] [DecidableEq α]
       {A B : ι → Finset α} {a b : ℕ},

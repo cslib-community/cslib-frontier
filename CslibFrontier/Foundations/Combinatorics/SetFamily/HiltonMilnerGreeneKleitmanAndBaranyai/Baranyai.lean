@@ -17,7 +17,6 @@ public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.ErdosKoRado
-import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.LeftShifting
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -67,7 +66,6 @@ public section
 namespace Cslib.Combinatorics.ExtremalSetFamily
 
 open Finset
-open LeftShifting
 open Splitting
 open scoped BigOperators
 
@@ -80,6 +78,24 @@ structure IsHypergraphOneFactor (n k : ℕ) (M : Finset (Finset (Fin n))) : Prop
   existsUnique_mem : ∀ x : Fin n, ∃! e : Finset (Fin n), e ∈ M ∧ x ∈ e
 
 section BaranyaiHelpers
+
+private lemma choose_mul_eq_mul_choose_pred {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b) :
+    a.choose b * b = a * (a - 1).choose (b - 1) := by
+  obtain ⟨a', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : a ≠ 0)
+  obtain ⟨b', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : b ≠ 0)
+  exact (Nat.add_one_mul_choose_eq a' b').symm
+
+private lemma existsUnique_eq_one_of_sum_eq_one {α : Type*}
+    {s : Finset α} {g : α → ℕ} (hsum : ∑ x ∈ s, g x = 1) :
+    ∃ x ∈ s, g x = 1 ∧ ∀ y ∈ s, y ≠ x → g y = 0 := by
+  classical
+  obtain ⟨x, hx, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by omega : ∑ x ∈ s, g x ≠ 0)
+  have hle : g x ≤ 1 := hsum ▸ Finset.single_le_sum (fun _ _ => Nat.zero_le _) hx
+  have h0 : ∑ y ∈ s.erase x, g y = 0 := by
+    have hadd := Finset.add_sum_erase s g hx
+    omega
+  exact ⟨x, hx, by omega, fun y hy hne' =>
+    Finset.sum_eq_zero_iff.mp h0 y (Finset.mem_erase.mpr ⟨hne', hy⟩)⟩
 
 /-- Inductive `r`-stage Baranyai multiplicity table on `Fin r` (`0 ≤ r ≤ n`). -/
 private structure AlmostFactor (n k m M r : ℕ) where
@@ -245,12 +261,8 @@ private lemma AlmostFactor.exists_hall_matching (hkm : k * m = n) (hr : r < n)
     dsimp only [wt]
     rw [← Finset.sum_div, ← Nat.cast_sum, ← Finset.sum_mul, af.hcol_sum S.val S.property.le]
     have habs : (n - r).choose (k - S.val.card) * (k - S.val.card) =
-        (n - r) * baranyaiCloneCard n k r S.val := by
-      have h1 : n - r = (n - r - 1) + 1 := by omega
-      have h2 : k - S.val.card = (k - S.val.card - 1) + 1 := by omega
-      have h := Nat.add_one_mul_choose_eq (n - r - 1) (k - S.val.card - 1)
-      rw [← h1, ← h2] at h
-      exact h.symm
+        (n - r) * baranyaiCloneCard n k r S.val :=
+      choose_mul_eq_mul_choose_pred hnr_pos hks_pos
     rw [habs]
     exact div_self (Nat.cast_ne_zero.mpr (Nat.ne_of_gt (Nat.mul_pos hnr_pos hd_pos)))
   have hwt_nn : ∀ i y, 0 ≤ wt i y := fun i y => by
@@ -338,6 +350,14 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
       intro heq
       exact hSk (heq ▸ (f i).fst.property)
   -- Phase 2: Define the stage-`(r + 1)` multiplicity table `a'` and verify all four invariants.
+  have hrecomb : ∀ (i : Fin M) (S : Finset (Fin r)),
+      (if (f i).fst.val = S then 1 else 0) +
+        (af.a i S - if (f i).fst.val = S then 1 else 0) = af.a i S := fun i S => by
+    split_ifs with heq
+    · have hge := hf_ge1 i
+      rw [heq] at hge
+      omega
+    · omega
   let proj (T : Finset (Fin (r + 1))) : Finset (Fin r) := restrictCastSucc T
   let a' (i : Fin M) (T : Finset (Fin (r + 1))) : ℕ :=
     if Fin.last r ∈ T then (if (f i).fst.val = proj T then 1 else 0)
@@ -395,12 +415,7 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
     calc ∑ S : Finset (Fin r),
             ((if (f i).fst.val = S then 1 else 0) +
               (af.a i S - if (f i).fst.val = S then 1 else 0))
-        = ∑ S : Finset (Fin r), af.a i S := Finset.sum_congr rfl fun S _ => by
-            split_ifs with heq
-            · have hge := hf_ge1 i
-              rw [heq] at hge
-              omega
-            · omega
+        = ∑ S : Finset (Fin r), af.a i S := Finset.sum_congr rfl fun S _ => hrecomb i S
       _ = m := af.hrow_sum i
   · -- (3) Every vertex `x : Fin (r + 1)` has degree `1` in row `i`.
     intro i x
@@ -436,11 +451,7 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
             if y ∈ S then af.a i S else 0 := fun S => by
         by_cases hy : y ∈ S
         · simp only [hy, ↓reduceIte]
-          split_ifs with heq
-          · have hge := hf_ge1 i
-            rw [heq] at hge
-            omega
-          · omega
+          exact hrecomb i S
         · simp [hy]
       simp_rw [hcomb, ← Finset.sum_filter]
       exact af.hvert_deg i y
@@ -471,24 +482,18 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
       have hadd : (∑ i : Fin M, (af.a i S - if (f i).fst.val = S then 1 else 0)) +
           (∑ i : Fin M, if (f i).fst.val = S then 1 else 0) = ∑ i : Fin M, af.a i S := by
         rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        split_ifs with heq
-        · have hge := hf_ge1 i
-          rw [heq] at hge
-          omega
-        · omega
+        exact Finset.sum_congr rfl fun i _ => (add_comm _ _).trans (hrecomb i S)
       rw [← Finset.card_filter, hfiber_f S, af.hcol_sum S hSk_le] at hadd
       rw [hTcard]
       by_cases hSk : S.card < k
       · rw [ite_eq_left hSk] at hadd
+        have hnr : n - r = (n - (r + 1)) + 1 := by omega
+        have hks : k - S.card = (k - S.card - 1) + 1 := by omega
         have hP : (n - r).choose (k - S.card) =
-            (n - (r + 1)).choose (k - S.card - 1) + (n - (r + 1)).choose (k - S.card) := by
-          simpa only [show n - r - 1 = n - (r + 1) by omega] using
-            choose_pascal_pred (a := n - r) (b := k - S.card) (by omega) (by omega)
-        have hnr : n - r - 1 = n - (r + 1) := by omega
-        have hd_eq : baranyaiCloneCard n k r S = (n - (r + 1)).choose (k - S.card - 1) := by
-          dsimp only [baranyaiCloneCard]
-          rw [hnr]
+            baranyaiCloneCard n k r S + (n - (r + 1)).choose (k - S.card) := by
+          rw [baranyaiCloneCard, Nat.sub_sub]
+          conv_lhs => rw [hnr, hks]
+          rw [Nat.choose_succ_succ, Nat.succ_eq_add_one, ← hks]
         omega
       · have hSeq : S.card = k := by omega
         rw [ite_eq_right hSk, add_zero] at hadd
@@ -513,17 +518,12 @@ theorem baranyai_complete_hypergraph_factorization {n k : ℕ} (hk : 1 ≤ k) (h
   set M : ℕ := (n - 1).choose (k - 1)
   have hkm : k * m = n := Nat.mul_div_cancel' hdvd
   have hMm : M * m = n.choose k := by
-    have habs : k * n.choose k = n * M := by
-      have h1 : n = (n - 1) + 1 := by omega
-      have h2 : k = (k - 1) + 1 := by omega
-      have h := Nat.add_one_mul_choose_eq (n - 1) (k - 1)
-      rw [← h1, ← h2] at h
-      rw [mul_comm]
-      exact h.symm
+    have habs : n.choose k * k = n * M := choose_mul_eq_mul_choose_pred (by omega) hk
     have hmul : k * (M * m) = k * n.choose k := by
-      rw [habs]
       calc k * (M * m) = (k * m) * M := by ring
         _ = n * M := by rw [hkm]
+        _ = n.choose k * k := habs.symm
+        _ = k * n.choose k := by ring
     exact Nat.eq_of_mul_eq_mul_left (by omega : 0 < k) hmul
   -- Phase 1: Induct `r = 0, …, n` to obtain a final stage `AlmostFactor n k m M n`.
   have hbuild : ∀ r : ℕ, r ≤ n → Nonempty (AlmostFactor n k m M r) := by
@@ -560,30 +560,16 @@ theorem baranyai_complete_hypergraph_factorization {n k : ℕ} (hk : 1 ≤ k) (h
     have hle := af.hcard_le i S (Nat.pos_of_ne_zero hne)
     omega
   have ha_uniq : ∀ S : Finset (Fin n), S.card = k →
-      ∃! i : Fin M, af.a i S = 1 ∧ ∀ j : Fin M, j ≠ i → af.a j S = 0 := by
-    intro S hSk
-    have hsum := af.hcol_sum S hSk.le
-    rw [Nat.sub_self, hSk, Nat.sub_self, Nat.choose_zero_right] at hsum
-    obtain ⟨i, _, hi_ne⟩ :=
-      Finset.exists_ne_zero_of_sum_ne_zero (by omega : ∑ j : Fin M, af.a j S ≠ 0)
-    have hi_le : af.a i S ≤ 1 := hsum ▸
-      Finset.single_le_sum (fun j _ => Nat.zero_le (af.a j S)) (Finset.mem_univ i)
-    have hi1 : af.a i S = 1 := by omega
-    have hrest0 : ∀ j : Fin M, j ≠ i → af.a j S = 0 := by
-      intro j hji
-      have h0 : ∑ u ∈ univ.erase i, af.a u S = 0 := by
-        have hadd := Finset.add_sum_erase univ (fun u : Fin M => af.a u S) (Finset.mem_univ i)
-        omega
-      exact Finset.sum_eq_zero_iff.mp h0 j (Finset.mem_erase.mpr ⟨hji, Finset.mem_univ j⟩)
-    refine ⟨i, ⟨hi1, hrest0⟩, fun j ⟨hj1, _⟩ => ?_⟩
-    by_contra hji
-    have hj0 := hrest0 j hji
-    omega
+      ∃ i : Fin M, af.a i S = 1 ∧ ∀ j : Fin M, j ≠ i → af.a j S = 0 := fun S hSk => by
+    have hsum : ∑ i : Fin M, af.a i S = 1 := by
+      simpa [hSk] using af.hcol_sum S hSk.le
+    obtain ⟨i, _, hi1, hrest⟩ := existsUnique_eq_one_of_sum_eq_one hsum
+    exact ⟨i, hi1, fun j hji => hrest j (Finset.mem_univ j) hji⟩
   have ha_zero_or_one : ∀ (i : Fin M) (S : Finset (Fin n)), af.a i S = 0 ∨ af.a i S = 1 := by
     intro i S
     rcases lt_trichotomy S.card k with hlt | heq | hgt
     · exact Or.inl (ha_zero_lt S hlt i)
-    · obtain ⟨i₀, ⟨hi0, hrest⟩, _⟩ := ha_uniq S heq
+    · obtain ⟨i₀, hi0, hrest⟩ := ha_uniq S heq
       by_cases hi : i = i₀
       · exact Or.inr (hi ▸ hi0)
       · exact Or.inl (hrest i hi)
@@ -603,23 +589,11 @@ theorem baranyai_complete_hypergraph_factorization {n k : ℕ} (hk : 1 ≤ k) (h
       omega
   refine ⟨F, fun i => ⟨⟨Finset.filter_subset _ _, fun x => ?_⟩, ?_⟩, ?_, ?_⟩
   · -- Unique edge of `F i` containing `x`.
-    have hdeg := af.hvert_deg i x
-    obtain ⟨e, he_mem, he_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero
-      (by omega : ∑ S ∈ univ.filter (fun S : Finset (Fin n) => x ∈ S), af.a i S ≠ 0)
-    have hx_in : x ∈ e := (Finset.mem_filter.mp he_mem).right
-    have he1 : af.a i e = 1 := (ha_zero_or_one i e).resolve_left he_ne
-    refine ⟨e, ⟨(hmem_F i e).mpr he1, hx_in⟩, fun e' ⟨he'F, hxe'⟩ => ?_⟩
-    by_contra hne
-    have he'1 : af.a i e' = 1 := (hmem_F i e').mp he'F
-    have hsub : ({e, e'} : Finset (Finset (Fin n))) ⊆ univ.filter fun S => x ∈ S := by
-      intro S hS
-      rcases Finset.mem_insert.mp hS with rfl | hS'
-      · exact he_mem
-      · rw [Finset.mem_singleton.mp hS']
-        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxe'⟩
-    have hle := Finset.sum_le_sum_of_subset_of_nonneg (f := fun S => af.a i S) hsub
-      (fun _ _ _ => Nat.zero_le _)
-    rw [Finset.sum_pair (Ne.symm hne), he1, he'1] at hle
+    obtain ⟨e, he_mem, he1, hrest⟩ := existsUnique_eq_one_of_sum_eq_one (af.hvert_deg i x)
+    refine ⟨e, ⟨(hmem_F i e).mpr he1, (Finset.mem_filter.mp he_mem).right⟩,
+      fun e' ⟨he'F, hxe'⟩ => by_contra fun hne => ?_⟩
+    have h0 := hrest e' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxe'⟩) hne
+    have h1 := (hmem_F i e').mp he'F
     omega
   · -- `(F i).card = m = n / k`.
     have hsum := af.hrow_sum i
@@ -639,7 +613,7 @@ theorem baranyai_complete_hypergraph_factorization {n k : ℕ} (hk : 1 ≤ k) (h
     intro i j hij
     refine Finset.disjoint_left.mpr fun S hiS hjS => ?_
     have hSk : S.card = k := (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hiS).left).right
-    obtain ⟨i₀, ⟨_, hrest⟩, _⟩ := ha_uniq S hSk
+    obtain ⟨i₀, _, hrest⟩ := ha_uniq S hSk
     have hi1 : af.a i S = 1 := (hmem_F i S).mp hiS
     have hj1 : af.a j S = 1 := (hmem_F j S).mp hjS
     have h1 : i = i₀ := by
@@ -659,7 +633,7 @@ theorem baranyai_complete_hypergraph_factorization {n k : ℕ} (hk : 1 ≤ k) (h
     · rintro ⟨i, hiS⟩
       exact (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hiS).left).right
     · intro hSk
-      obtain ⟨i, ⟨hi1, _⟩, _⟩ := ha_uniq S hSk
+      obtain ⟨i, hi1, _⟩ := ha_uniq S hSk
       exact ⟨i, (hmem_F i S).mpr hi1⟩
 
 end Cslib.Combinatorics.ExtremalSetFamily

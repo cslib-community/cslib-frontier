@@ -68,7 +68,7 @@ private def baseArc {n : ℕ} (k : ℕ) (hn : 0 < n) (r : Fin n) : Finset (Fin n
 /-- Image of `baseArc k hn r` under a permutation `σ : Equiv.Perm (Fin n)`. -/
 private def permArc {n : ℕ} (k : ℕ) (hn : 0 < n) (σ : Equiv.Perm (Fin n)) (r : Fin n) :
     Finset (Fin n) :=
-  (Finset.range k).image fun t => σ ⟨(r.val + t) % n, Nat.mod_lt _ hn⟩
+  (baseArc k hn r).image σ
 
 private lemma card_baseArc {n k : ℕ} (hn : 0 < n) (hkn : k ≤ n) (r : Fin n) :
     (baseArc k hn r).card = k := by
@@ -133,17 +133,18 @@ private lemma card_permArc_mem_le {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) 
         d < k ∨ n - k < d := by
       intro r hr d
       have hr_mem : permArc k hn_pos σ r ∈ ℱ := (Finset.mem_filter.mp hr).right
-      have hcard_pos : 0 < (permArc k hn_pos σ r₀ ∩ permArc k hn_pos σ r).card :=
-        Nat.lt_of_lt_of_le Nat.zero_lt_one (hinter _ hr₀_mem _ hr_mem)
-      have hinter1 : (permArc k hn_pos σ r₀ ∩ permArc k hn_pos σ r).Nonempty :=
-        Finset.card_pos.mp hcard_pos
-      obtain ⟨y, hy⟩ := hinter1
+      have hcard_pos : 0 < (baseArc k hn_pos r₀ ∩ baseArc k hn_pos r).card := by
+        have h := hinter _ hr₀_mem _ hr_mem
+        rw [permArc, permArc, ← Finset.image_inter _ _ σ.injective,
+          Finset.card_image_of_injective _ σ.injective] at h
+        omega
+      obtain ⟨y, hy⟩ := Finset.card_pos.mp hcard_pos
       obtain ⟨hy1, hy2⟩ := Finset.mem_inter.mp hy
       obtain ⟨u₁, hu₁, rfl⟩ := Finset.mem_image.mp hy1
       obtain ⟨u₂, hu₂, hEq⟩ := Finset.mem_image.mp hy2
       have h1 := Finset.mem_range.mp hu₁
       have h2 := Finset.mem_range.mp hu₂
-      have hval : (r.val + u₂) % n = (r₀.val + u₁) % n := congrArg Fin.val (σ.injective hEq)
+      have hval : (r.val + u₂) % n = (r₀.val + u₁) % n := congrArg Fin.val hEq
       have hd_add : (d + u₂) % n = u₁ % n := by
         have hr_lt := r.isLt
         have hr0_lt := r₀.isLt
@@ -190,17 +191,13 @@ private lemma card_permArc_mem_le {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) 
         have hadd2 : r₀.val + n - k + d₁ = r₀.val + d₂ := by omega
         have hr2_eq : r₂ = ⟨(r₀.val + n - k + d₁) % n, Nat.mod_lt _ hn_pos⟩ :=
           Fin.ext ((hreq r₂).trans (by rw [hadd2]))
-        obtain ⟨y, hy⟩ := Finset.card_pos.mp (by
-          have h := hinter _ (Finset.mem_filter.mp h₁).right _ (Finset.mem_filter.mp h₂).right
-          omega : 0 < (permArc k hn_pos σ r₁ ∩ permArc k hn_pos σ r₂).card)
-        obtain ⟨hy1, hy2⟩ := Finset.mem_inter.mp hy
-        obtain ⟨u₁, hu₁, hE1⟩ := Finset.mem_image.mp hy1
-        obtain ⟨u₂, hu₂, hE2⟩ := Finset.mem_image.mp hy2
-        have hx_in1 : σ.symm y ∈ baseArc k hn_pos r₁ :=
-          Finset.mem_image.mpr ⟨u₁, hu₁, σ.injective (by rw [σ.apply_symm_apply, hE1])⟩
-        have hx_in2 : σ.symm y ∈ baseArc k hn_pos r₂ :=
-          Finset.mem_image.mpr ⟨u₂, hu₂, σ.injective (by rw [σ.apply_symm_apply, hE2])⟩
-        exact Finset.disjoint_left.mp hdisj (hr1_eq ▸ hx_in1) (hr2_eq ▸ hx_in2)
+        have h := hinter _ (Finset.mem_filter.mp h₁).right _ (Finset.mem_filter.mp h₂).right
+        rw [permArc, permArc, ← Finset.image_inter _ _ σ.injective,
+          Finset.card_image_of_injective _ σ.injective] at h
+        obtain ⟨x, hx⟩ := Finset.card_pos.mp
+          (by omega : 0 < (baseArc k hn_pos r₁ ∩ baseArc k hn_pos r₂).card)
+        obtain ⟨hx1, hx2⟩ := Finset.mem_inter.mp hx
+        exact Finset.disjoint_left.mp hdisj (hr1_eq ▸ hx1) (hr2_eq ▸ hx2)
       intro r₁ h₁ r₂ h₂ hbeq
       have ho1 := hoff r₁ h₁
       have ho2 := hoff r₂ h₂
@@ -243,10 +240,7 @@ private lemma card_perm_arc_eq {n k : ℕ} (hn_pos : 0 < n) (hkn : k ≤ n)
   have hchar : ∀ σ : Equiv.Perm (Fin n),
       permArc k hn_pos σ r = A ↔ ∀ x : Fin n, x ∈ baseArc k hn_pos r ↔ σ x ∈ A := by
     intro σ
-    have himg : permArc k hn_pos σ r = (baseArc k hn_pos r).image σ := by
-      ext y
-      simp [permArc, baseArc]
-    rw [himg]
+    dsimp only [permArc]
     constructor
     · intro h x
       rw [← h]
@@ -459,7 +453,7 @@ lemma splitZero_subset_powersetCard {m k : ℕ} {ℱ : Finset (Finset (Fin (m + 
   exact hmap
 
 /-- `splitOne` maps `k`-uniform families to `(k - 1)`-uniform families. -/
-lemma splitOne_subset_powersetCard {m k : ℕ} (hk : 1 ≤ k)
+lemma splitOne_subset_powersetCard {m k : ℕ}
     {ℱ : Finset (Finset (Fin (m + 1)))} (hunif : ℱ ⊆ univ.powersetCard k) :
     splitOne ℱ ⊆ univ.powersetCard (k - 1) := by
   intro E hE
@@ -525,18 +519,23 @@ private lemma shiftSet_insert_last {m : ℕ} {E : Finset (Fin m)} {u : Fin m} (h
 
 /-- For a left-shifted `k`-uniform `t`-intersecting family with `2 * k - t ≤ m`, the upper section
 `splitOne ℱ` remains `t`-intersecting. -/
-lemma splitOne_isTIntersecting_of_shifted {m k t : ℕ} (ht : 1 ≤ t) (htk : t ≤ k)
-    (hm : 2 * k - t ≤ m) {ℱ : Finset (Finset (Fin (m + 1)))}
+lemma splitOne_isTIntersecting_of_shifted {m k t : ℕ} (hm : 2 * k - t ≤ m)
+    {ℱ : Finset (Finset (Fin (m + 1)))}
     (hunif : ℱ ⊆ univ.powersetCard k) (hinter : IsTIntersecting t ℱ)
     (hsh : ∀ i j : Fin (m + 1), i < j → ∀ A ∈ ℱ, shiftSet i j A ∈ ℱ) :
     IsTIntersecting t (splitOne ℱ) := by
   intro E₁ h1 E₂ h2
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · exact Nat.zero_le _
   have h1' := mem_splitOne_iff.mp h1
   have h2' := mem_splitOne_iff.mp h2
+  have htk : t ≤ k := by
+    have hAk := (Finset.mem_powersetCard.mp (hunif h1')).right
+    simpa only [Finset.inter_self, hAk] using hinter _ h1' _ h1'
   have hE1k : E₁.card = k - 1 :=
-    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard (by omega) hunif h1)).right
+    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard hunif h1)).right
   have hE2k : E₂.card = k - 1 :=
-    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard (by omega) hunif h2)).right
+    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard hunif h2)).right
   by_contra hlt
   -- Phase 1: Every two sets in `splitOne ℱ` already overlap in at least `t - 1` points.
   have hge : t - 1 ≤ (E₁ ∩ E₂).card := by
@@ -575,7 +574,7 @@ lemma splitOne_isTIntersecting_of_shifted {m k t : ℕ} (ht : 1 ≤ t) (htk : t 
 
 /-- For a cross-intersecting pair `(ℰ₀, ℰ₁)` of `k`-uniform families where `ℰ₀` is left-shifted and
 `2 * k - 1 ≤ m`, `(splitOne ℰ₀, splitOne ℰ₁)` remains cross-intersecting. -/
-lemma splitOne_cross_of_shifted {m k : ℕ} (hk : 2 ≤ k) (hm : 2 * k - 1 ≤ m)
+lemma splitOne_cross_of_shifted {m k : ℕ} (hm : 2 * k - 1 ≤ m)
     {ℰ₀ ℰ₁ : Finset (Finset (Fin (m + 1)))}
     (hu0 : ℰ₀ ⊆ univ.powersetCard k) (hu1 : ℰ₁ ⊆ univ.powersetCard k)
     (hcross : ∀ A ∈ ℰ₀, ∀ B ∈ ℰ₁, (A ∩ B).Nonempty)
@@ -584,10 +583,15 @@ lemma splitOne_cross_of_shifted {m k : ℕ} (hk : 2 ≤ k) (hm : 2 * k - 1 ≤ m
   intro E hE F hF
   have hE' := mem_splitOne_iff.mp hE
   have hF' := mem_splitOne_iff.mp hF
+  have hk1 : 1 ≤ k := by
+    have hAk := (Finset.mem_powersetCard.mp (hu0 hE')).right
+    have hpos : 0 < (insert (Fin.last m) (E.map (Fin.castSuccEmb (n := m)))).card :=
+      Finset.card_pos.mpr ⟨Fin.last m, Finset.mem_insert_self _ _⟩
+    omega
   have hEk : E.card = k - 1 :=
-    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard (by omega) hu0 hE)).right
+    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard hu0 hE)).right
   have hFk : F.card = k - 1 :=
-    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard (by omega) hu1 hF)).right
+    (Finset.mem_powersetCard.mp (splitOne_subset_powersetCard hu1 hF)).right
   -- Pick a coordinate `u ∉ E ∪ F` and shift `Fin.last m ↦ u` in `E`.
   have hunion_lt : (E ∪ F).card < m :=
     lt_of_le_of_lt (Finset.card_union_le E F) (by omega)

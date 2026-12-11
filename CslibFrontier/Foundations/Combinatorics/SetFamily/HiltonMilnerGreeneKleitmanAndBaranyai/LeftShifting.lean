@@ -331,9 +331,14 @@ private lemma card_inter_ge_of_shift_right {n : ℕ} {i j : Fin n} (hij : i ≠ 
     exact (hcross A' hA B hBpre).trans hle
 
 /-- Left-shifting preserves the `t`-intersecting property. -/
-lemma shiftFam_isTIntersecting {n t : ℕ} {i j : Fin n} (hij : i ≠ j)
+lemma shiftFam_isTIntersecting {n t : ℕ} (i j : Fin n)
     {ℱ : Finset (Finset (Fin n))} (hinter : IsTIntersecting t ℱ) :
     IsTIntersecting t (shiftFam i j ℱ) := by
+  rcases eq_or_ne i j with rfl | hij
+  · have hfix : shiftFam i i ℱ = ℱ := by
+      ext A
+      simp [shiftFam, shiftSet]
+    rwa [hfix]
   intro A' hA' B' hB'
   rcases (mem_shiftFam_iff hij).mp hA' with ⟨hA, hAs⟩ | ⟨_, hiA, hjA, hApre⟩ <;>
     rcases (mem_shiftFam_iff hij).mp hB' with ⟨hB, hBs⟩ | ⟨_, hiB, hjB, hBpre⟩
@@ -475,7 +480,7 @@ lemma exists_shifted_family {n k t : ℕ} {ℱ : Finset (Finset (Fin n))}
         exact hnot (heq ▸ hmem)
       have hlt := (famWeight_shiftFam_le hij 𝒢).right hne
       obtain ⟨ℱ', h1, h2, h3, h4, h5⟩ := ih (shiftFam i j 𝒢) (by omega)
-        (shiftFam_subset_powersetCard i j hu) (shiftFam_isTIntersecting (ne_of_lt hij) hi)
+        (shiftFam_subset_powersetCard i j hu) (shiftFam_isTIntersecting i j hi)
       have hsh : (layerShadow ℓ (shiftFam i j 𝒢)).card ≤ (layerShadow ℓ 𝒢).card :=
         (Finset.card_le_card (layerShadow_shiftFam_subset (ne_of_lt hij) 𝒢)).trans
           (card_shiftFam _).le
@@ -557,11 +562,25 @@ lemma card_filter_fin_val_Ico {n a b : ℕ} (hbn : b ≤ n) :
     exact ⟨⟨t, lt_of_lt_of_le htb hbn⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hta, htb⟩, rfl⟩
 
 /-- If `ℱ` is fully left-shifted and contains a `k`-set `A` supported on `{a, …, n - 1}`, then it
-contains the contiguous block `{a, …, a + k - 1}` (assuming `a + k ≤ n`). -/
-private lemma interval_mem_of_shifted {n a k : ℕ} (hak : a + k ≤ n)
+contains the contiguous block `{a, …, a + k - 1}`. -/
+private lemma interval_mem_of_shifted {n a k : ℕ}
     {ℱ : Finset (Finset (Fin n))} (hsh : ∀ i j : Fin n, i < j → ∀ A ∈ ℱ, shiftSet i j A ∈ ℱ)
     {A : Finset (Fin n)} (hA : A ∈ ℱ) (hAk : A.card = k) (hmin : ∀ x ∈ A, a ≤ x.val) :
     (univ.filter fun x : Fin n => a ≤ x.val ∧ x.val < a + k) ∈ ℱ := by
+  rcases Nat.eq_zero_or_pos k with rfl | hkpos
+  · have hA0 : A = ∅ := Finset.card_eq_zero.mp hAk
+    have hI0 : (univ.filter fun x : Fin n => a ≤ x.val ∧ x.val < a + 0) = ∅ := by
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
+      omega
+    rwa [hI0, ← hA0]
+  have hak : a + k ≤ n := by
+    obtain ⟨x₀, hx₀⟩ := Finset.card_pos.mp (hAk.symm ▸ hkpos)
+    have han : a ≤ n := le_trans (hmin x₀ hx₀) x₀.isLt.le
+    have hsub : A ⊆ univ.filter fun x : Fin n => a ≤ x.val ∧ x.val < n := fun x hx =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ x, hmin x hx, x.isLt⟩
+    have hle := (Finset.card_le_card hsub).trans_eq (card_filter_fin_val_Ico le_rfl)
+    omega
   set I := univ.filter fun x : Fin n => a ≤ x.val ∧ x.val < a + k
   have hI_card : I.card = k := by
     simpa only [Nat.add_sub_cancel_left] using
@@ -611,24 +630,20 @@ private lemma interval_mem_of_shifted {n a k : ℕ} (hak : a + k ≤ n)
       exact ih (shiftSet i j B) (hsh i j hij B hB) (by rw [card_shiftSet, hBk]) hmin' hsum
 
 /-- If `ℱ` is fully left-shifted and contains a `k`-set `A`, then it contains `{0, …, k - 1}`. -/
-lemma initInterval_mem_of_shifted {n k : ℕ} (hkn : k ≤ n)
+lemma initInterval_mem_of_shifted {n k : ℕ}
     {ℱ : Finset (Finset (Fin n))} (hsh : ∀ i j : Fin n, i < j → ∀ A ∈ ℱ, shiftSet i j A ∈ ℱ)
     {A : Finset (Fin n)} (hA : A ∈ ℱ) (hAk : A.card = k) :
     (univ.filter fun x : Fin n => x.val < k) ∈ ℱ := by
   simpa only [Nat.zero_le, true_and, Nat.zero_add] using
-    interval_mem_of_shifted (a := 0) (by omega) hsh hA hAk (fun _ _ => Nat.zero_le _)
+    interval_mem_of_shifted (a := 0) hsh hA hAk (fun _ _ => Nat.zero_le _)
 
-/-- If `ℱ` is fully left-shifted and contains a `k`-set `A` avoiding `0`, then it contains
-`B₀ = {1, …, k}` (assuming `k + 1 ≤ n`). -/
-lemma shifted_interval_one_to_k_mem {n k : ℕ} (hk1 : k + 1 ≤ n)
+/-- If `ℱ` is fully left-shifted and contains a `k`-set `A` avoiding `0` (`∀ x ∈ A, 1 ≤ x.val`),
+then it contains `B₀ = {1, …, k}`. -/
+lemma shifted_interval_one_to_k_mem {n k : ℕ}
     {ℱ : Finset (Finset (Fin n))} (hsh : ∀ i j : Fin n, i < j → ∀ A ∈ ℱ, shiftSet i j A ∈ ℱ)
-    {A : Finset (Fin n)} (hA : A ∈ ℱ) (hAk : A.card = k) (h0 : (⟨0, by omega⟩ : Fin n) ∉ A) :
+    {A : Finset (Fin n)} (hA : A ∈ ℱ) (hAk : A.card = k) (h0 : ∀ x ∈ A, 1 ≤ x.val) :
     (univ.filter fun x : Fin n => 1 ≤ x.val ∧ x.val ≤ k) ∈ ℱ := by
-  have hmin : ∀ x ∈ A, 1 ≤ x.val := fun x hx => by
-    by_contra hlt
-    have hx0 : x = ⟨0, by omega⟩ := Fin.ext (show x.val = 0 by omega)
-    exact h0 (hx0 ▸ hx)
-  have hmem := interval_mem_of_shifted (a := 1) (by omega) hsh hA hAk hmin
+  have hmem := interval_mem_of_shifted (a := 1) hsh hA hAk h0
   have heq : (univ.filter fun x : Fin n => 1 ≤ x.val ∧ x.val ≤ k) =
       (univ.filter fun x : Fin n => 1 ≤ x.val ∧ x.val < 1 + k) := by
     ext x
