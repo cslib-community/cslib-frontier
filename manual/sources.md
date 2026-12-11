@@ -6568,6 +6568,15 @@ Abhiram Kothapalli, Srinath Setty and Ioanna Tzialla.
 *Advances in Cryptology — CRYPTO 2022*, Part IV, LNCS 13510, 359–388, Springer, 2022 (bibliography key `KothapalliSettyTzialla2022`). https://doi.org/10.1007/978-3-031-15985-5_13 . Bibliographic metadata only (`references.bib`); the full proceedings PDF was not inspected firsthand in this pass, so internal section, construction, and theorem locators remain unverified.
 Cited in [NovaFolding.lean](../CslibFrontier/Crypto/Protocols/NovaFolding.lean) for committed relaxed R1CS folding, three-challenge extraction, and iterated accumulator-folding completeness.
 
+<a id="kouckymertzpynesami2025"></a>
+## kouckymertzpynesami2025
+
+Michal Koucký, Ian Mertz, Edward Pyne and Sasha Sami.
+"Collapsing Catalytic Classes."
+Preprint arXiv:2504.08444v1, 2025 (bibliography key `KouckyMertzPyneSami2025`). https://arxiv.org/abs/2504.08444 . Section 2, Definitions 1–4 define deterministic, nondeterministic, bounded-error randomized, and unbounded-error randomized catalytic space classes (`CSPACE`, `CNSPACE`, `coCNSPACE`, `CBPSPACE`, `CPrSPACE`, `CL`, `CNL`, `coCNL`, `CBPL`, `CPrL`) with arbitrary binary initial catalyst, branchwise halting, and exact catalyst restoration.
+`CatalyticSpace.lean` enforces the `c ≤ 2^s` addressability side condition, while `CatalyticSpace/CNL.lean` and `CatalyticSpace/CBPL.lean` omit `c ≤ 2^s` on the parameterized classes (harmless for `CNL`, `coCNL`, `CBPL`) and define `CRSPACE`/`CRL` as one-sided-error library counterparts matching `RL`.
+Cited by [CatalyticSpace.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace.lean), [CatalyticSpace/CNL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CNL.lean), and [CatalyticSpace/CBPL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CBPL.lean).
+
 <a id="koumarkowskyberman1981"></a>
 ## koumarkowskyberman1981
 
