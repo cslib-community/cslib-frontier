@@ -26,7 +26,9 @@ Concrete boundary checks exercising
 * Delivery/abort boundaries (`C = {0}`): arbitrary/malformed ciphertext delivery applies total
   `pvwDecrypt` without validation, repeated delivery and early delivery before choice are ignored,
   and `abort` is ignored after delivery while setting `.aborted` before delivery.
-* Public-API non-vacuity check instantiating `advantage_pvwOT_dummy_sampled_le_ideal` on `d23`.
+* Sanitized-machine (`pvwFixedCRSMachineSampled`) and clamping boundaries: `clampWord` /
+  `sanitizePVWState`, mixed valid/invalid `isElem` checks in both coordinate orders and all-valid
+  checks on `deliverPK` (`C = {1}`), and overlength `senderCT` clamping on `readCT` (`C = ∅`).
 -/
 
 set_option linter.privateModule false
@@ -34,16 +36,11 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.UCObliviousTransfer
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
-open scoped NNReal
 
 private abbrev sg : PrimeOrderGroupFamily := schnorrDecodableGroups.toPrimeOrderGroupFamily
 
 private def d23 : schnorrDecodableGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
-
-private abbrev dConst : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
-
-private theorem d23_order : sg.order d23 = 11 := rfl
 
 /-! ### `(0, 0)` messy-branch and membership-validation boundaries -/
 
@@ -139,26 +136,94 @@ example (crs : CRSTriple) (rc : PVWRecvChoice) (m : Bool) :
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   constructor <;> simp [pvwFixedCRSMachine, StateT.run, h1]
 
-/-! ### Public-API non-vacuity check on `d23` -/
+/-! ### Fair-coin (`sampleExp`) sanitized-machine and clamping boundaries -/
 
-example (C : Finset (Fin 2)) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
-    Game.advantage
-      ((draw κ).eval.bind fun z =>
-        (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst) (dummyAdversary 2 _ _) C Z κ
-          z).eval)
-      ((draw κ).eval.bind fun z =>
-        (exec (fot Bool).toProtocol (pvwOTSimIdeal schnorrDecodableGroups dConst) C Z κ
-          z).eval) ≤
-      if (0 : Fin 2) ∈ C then 0
-      else
-        Game.advantage
-          (sg.ddhRealGame (fun _ => PMF.pure d23)
-            (pvwDDHDistinguisher schnorrDecodableGroups C Z draw) κ)
-          (sg.ddhRandomGame (fun _ => PMF.pure d23)
-            (pvwDDHDistinguisher schnorrDecodableGroups C Z draw) κ) +
-        (11 : ℝ≥0)⁻¹ := by
-  simpa only [dConst, d23_order, Nat.cast_ofNat] using
-    advantage_pvwOT_dummy_sampled_le_ideal schnorrDecodableGroups dConst C Z draw κ
+-- Boundary check: `clampWord` and `sanitizePVWState` keep words of length `B`, clamp length
+-- `B + 1` words to `[]`, and reduce stored receiver randomness modulo `q`.
+example :
+    clampWord 2 [true, false] = [true, false] ∧
+      clampWord 1 [true, false] = [] ∧
+      (sanitizePVWState 1 11 { recvChoice := some ⟨true, 25, ⟨[true, false], [true]⟩⟩ }).recvChoice
+        = some ⟨true, 3, ⟨[], [true]⟩⟩ ∧
+      (sanitizePVWState 1 11
+        { senderCT := some ⟨⟨[true, false], [true]⟩, ⟨[], [false, true]⟩⟩ }).senderCT =
+        some ⟨⟨[], [true]⟩, ⟨[], []⟩⟩ := by
+  simp only [sanitizePVWState, pvwClampRecvMsg, pvwClampSendMsg, pvwClampCiphertext, clampWord,
+    Option.map_some]
+  refine ⟨rfl, rfl, rfl, rfl⟩
+
+-- Boundary check (`C = {1}`): `pvwFixedCRSMachineSampled` rejects mixed valid/invalid keys in both
+-- orders — `{ a := enc 0, b := [] }` and `{ a := [true, false], b := enc g }` — on `deliverPK`
+-- (discriminating `&&` across both coordinates from single-coordinate or `||` checks), and accepts
+-- `goodPK` (`isElem = true` on both coordinates), setting `senderCT` on every supported outcome.
+example (crs : CRSTriple) (msgs : OTMessages Bool) (κ : ℕ) :
+    let st : PVWState := { senderMsgs := some msgs }
+    let badPK1 : PVWRecvMsg := { a := sg.encode d23 0, b := [] }
+    let badPK2 : PVWRecvMsg := { a := [true, false], b := sg.encode d23 (sg.generator d23) }
+    let goodPK : PVWRecvMsg := { a := sg.encode d23 0, b := sg.encode d23 (sg.generator d23) }
+    Machine.closeEval (((pvwFixedCRSMachineSampled schnorrDecodableGroups d23 crs κ {1}).handle
+        (.inr (.inr (.inl (.deliverPK badPK1))))).run st) =
+        PMF.pure (.inr (.inl .ack), st) ∧
+      Machine.closeEval (((pvwFixedCRSMachineSampled schnorrDecodableGroups d23 crs κ {1}).handle
+        (.inr (.inr (.inl (.deliverPK badPK2))))).run st) =
+        PMF.pure (.inr (.inl .ack), st) ∧
+      ∀ p ∈ (Machine.closeEval (((pvwFixedCRSMachineSampled schnorrDecodableGroups d23 crs κ
+          {1}).handle (.inr (.inr (.inl (.deliverPK goodPK))))).run st)).support,
+        p.2.senderCT.isSome = true := by
+  have hbad1 : schnorrDecodableGroups.isElem (d23, []) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    decide
+  have hbad2 : schnorrDecodableGroups.isElem (d23, [true, false]) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    decide
+  have hgood1 : schnorrDecodableGroups.isElem (d23, sg.encode d23 0) = true :=
+    schnorrDecodableGroups.isElem_encode d23 0
+  have hgood2 : schnorrDecodableGroups.isElem (d23, sg.encode d23 (sg.generator d23)) = true :=
+    schnorrDecodableGroups.isElem_encode d23 (sg.generator d23)
+  have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
+  refine ⟨?_, ?_, fun p hp => ?_⟩
+  · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
+      Option.map_none, h0, h1, hgood1, hbad1, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+      Prod.map_apply, id_eq]
+  · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
+      Option.map_none, h0, h1, hbad2, hgood2, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+      Prod.map_apply, id_eq]
+  · dsimp only [pvwFixedCRSMachineSampled] at p hp ⊢
+    simp only [pvwStep, StateT.run, sanitizePVWState,
+      Option.map_none, h0, h1, hgood1, hgood2, Bool.and_self, ↓reduceIte,
+      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map, Prod.map_apply, id_eq] at hp
+    have hp' : p ∈ PMF.support _ := hp
+    simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp'
+    rcases hp' with ⟨_, _, _, _, _, _, _, _, rfl⟩
+    rfl
+
+-- Boundary check (`C = ∅`): an overlength stored `senderCT` (exceeding `sg.elemLenBound d23`)
+-- is clamped to `[]` on entry when `pvwFixedCRSMachineSampled` handles `readCT`.
+example (crs : CRSTriple) (κ : ℕ) :
+    let B := sg.elemLenBound d23
+    let big : List Bool := List.replicate (B + 1) true
+    let st : PVWState := { senderCT := some ⟨⟨big, []⟩, ⟨[], big⟩⟩ }
+    let clamped : PVWSendMsg := ⟨⟨[], []⟩, ⟨[], []⟩⟩
+    Machine.closeEval (((pvwFixedCRSMachineSampled schnorrDecodableGroups d23 crs κ ∅).handle
+        (.inr (.inr (.inl .readCT)))).run st) =
+      PMF.pure (.inr (.inl (.ct (some clamped))), { senderCT := some clamped }) := by
+  have hnotle : ¬ (List.replicate (sg.elemLenBound d23 + 1) true).length ≤
+      sg.elemLenBound d23 := by
+    simp only [List.length_replicate, not_le]
+    exact Nat.lt_succ_self _
+  have hnil : clampWord (sg.elemLenBound d23) [] = [] :=
+    clampWord_of_le (Nat.zero_le _)
+  have hbig : clampWord (sg.elemLenBound d23)
+      (List.replicate (sg.elemLenBound d23 + 1) true) = [] := by
+    simp only [clampWord, hnotle, ↓reduceIte]
+  simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, Finset.notMem_empty, ↓reduceIte,
+    sanitizePVWState, pvwClampSendMsg, pvwClampCiphertext, Option.map_some, Option.map_none, hbig,
+    hnil, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+    Prod.map_apply, id_eq]
 
 /-! ### Certified binary codecs, `outerNetPort` layout, clamping, and polytime checks -/
 

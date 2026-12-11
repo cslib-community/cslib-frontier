@@ -143,7 +143,7 @@ theorem preprocPoly_injective {R : Type*} [CommRing R] {n : ℕ} (a b : Fin n �
 theorem totalDegree_preprocPoly_le {R : Type*} [CommRing R] {n : ℕ} (a b : Fin n → R)
     (f : MvPolynomial (Fin n) R) :
     (preprocPoly a b f).totalDegree ≤ f.totalDegree :=
-  totalDegree_aeval_le (fun _ => by total_degree) f
+  Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) f
 
 theorem specZeroPoly_map {R S : Type*} [CommSemiring R] [CommSemiring S] {n : ℕ}
     (f : R →+* S) (P : MvPolynomial (Fin (n + 1)) R) :

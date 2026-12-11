@@ -223,7 +223,7 @@ query. The background success term includes every classical signing request. -/
 theorem sqrt_maskSeedGame_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
     {a b n m : ℕ} (ha : 1024 ≤ a) (hb : 128 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) (hm : C.XofCallsLe m) (score : SignedMatrixTrial s → Bool) :
-    let view := C.maskSeedGame s base ha ((by decide : 64 ≤ 128).trans hb) hn hsize
+    let view := C.maskSeedGame s base ha ((by decide : 64 ≤ 128).trans hb) hsize
     √(Game.succProbability (view true score) : ℝ) ≤
       √(Game.succProbability (view false score) : ℝ) +
       2 * m * √(2 * n / 2 ^ 256) * (√(2 / 2 ^ 256) + m * (2 / 2 ^ 128)) := by
@@ -243,7 +243,7 @@ theorem sqrt_maskSeedGame_le (C : QuantumSigningForger) (s : Level) (base : Xofs
   have sq : (√(Game.succProbability (view true score) : ℝ) -
       √(Game.succProbability (view false score) : ℝ)) ^ 2 ≤ loss ^ 2 := by
     refine (C.maskSeedGame_sq_sqrt_sub_le s base ha ((by decide : 64 ≤ 128).trans hb)
-      hn hsize hm score).trans ?_
+      hsize hm score).trans ?_
     calc
       _ ≤ 4 * m * ∑ _i ∈ Finset.range m, (rate * pred m ^ 2) :=
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum bound) (by positivity)
@@ -274,7 +274,7 @@ theorem randomPrefixGame_forgery_le_of_query_budget (C : QuantumSigningForger) (
   let fresh := trial.map (·.any SignedMatrixTrial.newDigestWin)
   let priv := C.privateMaskSeedGame s base a b
   let view (shared : Bool) := C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb)
-    hn hsize shared SignedMatrixTrial.newDigestWin
+    hsize shared SignedMatrixTrial.newDigestWin
   have birthday : dist fresh (view true) ≤ ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 :=
     C.dist_matrixTrial_sharedMaskSeedGame s base ha hb hn hsize _
   have ref : dist (view false) priv ≤ n / 2 ^ 256 :=

@@ -30,8 +30,9 @@ A declared `k`-CNF counter whose time is polynomial in `n + m` times
 `2 ^ (C · sharpCountingExponent n)`. This is the arbitrary-density bound stated in Appendix D.3
 of [OpenAI2026ETH] (p. 57), as a step toward Theorem 1.1 and not that theorem.
 `ContractionCounting.exists_modelCounter` already gives the fixed-density half `m ≤ D · n`
-on `CNF.numVars`. What remains for Theorem 1.1 is the declared-variable linear-density lift
-and one machine that meets both halves. The search schedule is the uniform declared search
+on `CNF.numVars`. The declared-variable linear-density lift and one machine that meets both
+halves are `Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`, which proves
+Theorem 1.1. The search schedule is the uniform declared search
 at inverse budget `heavyIncidenceCutoff 1 n`, and each sparse leaf is the Lemma D.2 counter.
 
 ## Main results
@@ -1092,8 +1093,9 @@ private theorem arbitraryDensityTime_le {k : ℕ} {T : ℕ × CNF ℕ → ℕ} {
 
 /-- **Arbitrary-density bound of Appendix D.3, as a step.** Not Theorem 1.1.
 `ContractionCounting.exists_modelCounter` already gives the fixed-density half on `CNF.numVars`.
-What remains for Theorem 1.1 is the declared-variable linear-density lift and one machine that
-meets both halves. For every `k` there is a total declared counter, built at width `max 2 k`.
+The declared-variable linear-density lift and one machine that meets both halves are
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`, which proves Theorem 1.1.
+For every `k` there is a total declared counter, built at width `max 2 k`.
 On a valid input it returns the model count over the declared variables, in time polynomial in
 `n + m` times `2 ^ (C · sharpCountingExponent n)` once `n ≥ 20`, and in polynomial workspace. -/
 theorem exists_arbitraryDensityCounter (k : ℕ) :

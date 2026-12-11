@@ -309,12 +309,12 @@ private theorem encOTSubCoins_joinPairsOTSubCoins {m : ℕ} {α : Type}
     · exact encOTSubCoins_joinPairsOTSubCoins parties i (orderedPairs m)
         (joinOTSubCoins a b i) (encOTSubCoins _ i) ih c_a c_b
 
-/-- Inline word-oracle execution of `Steps.compose (fun _ => twoPartyMulProtocol) steps₂`,
+/-- Inline function-oracle execution of `Steps.compose (fun _ => twoPartyMulProtocol) steps₂`,
 sampling each `twoPartyMulProtocol` sender coin `c₀ : Bool` on the fly at each `.oracle` round. -/
 private noncomputable def runOTSteps {m : ℕ} {State Out : Fin m → Type}
     {sc₂ : Schedule m (sharedMulSpec 2)}
     (steps₂ : Steps State Out sc₂) (st : (i : Fin m) → State i) :
-    WordOracleComp Unit
+    FunctionOracleComp Unit
       (((i : Fin m) →
         Schedule.SubCoins (spec₁ := sharedMulSpec 2)
           (fun _ : Unit => Fin.cases Bool (fun _ => Unit)) sc₂ i) ×
@@ -549,12 +549,12 @@ theorem eval_pi_sampleSubCoins_multiPartyMul {m : ℕ}
   rw [ProbComp.eval_pi_congr (eval_sampleSubCoins_multiPartyMul sc),
     eval_pi_pure, ProbComp.eval_pure]
 
-/-- Inline word-oracle execution of `steps : Steps State Out sc` composed with
+/-- Inline function-oracle execution of `steps : Steps State Out sc` composed with
 `multiPartyMulProtocol m` and `twoPartyMulProtocol`. -/
 noncomputable def runSharedMulSteps {m : ℕ} {State Out : Fin m → Type}
     {sc : Schedule m (sharedMulSpec m)}
     (steps : Steps State Out sc) (st : (i : Fin m) → State i) :
-    WordOracleComp Unit
+    FunctionOracleComp Unit
       (((i : Fin m) →
         Schedule.SubCoins (spec₁ := sharedMulSpec 2)
           (fun _ : Unit => Fin.cases Bool (fun _ => Unit))
@@ -1059,7 +1059,7 @@ theorem runSharedMulSteps_oracle_done {m : ℕ} {S β : Type} {Out : Fin m → T
       (fun s => m • ((x s).1 * (x s).2)))
   simp only [Functor.map_map] at hcongr
   refine Eq.trans ?_ hcongr
-  refine congrArg (Functor.map (f := WordOracleComp Unit) · _) (funext fun res => ?_)
+  refine congrArg (Functor.map (f := FunctionOracleComp Unit) · _) (funext fun res => ?_)
   dsimp only [Schedule.compose, List.append_nil, post, Function.comp_def]
   refine congrArg₂ (g _) (funext fun i => ?_) (funext fun i => ?_)
   · rw [encOTSubCoins_joinSubCoins2, encOTSubCoins_nil, List.append_nil]
@@ -1529,7 +1529,7 @@ theorem runSharedMulSteps_progSteps {m n g : ℕ} [NeZero m]
     rw [← runSharedMulSteps_lineSteps line res₁.2.2
       (fun i => encOTSubCoins _ i (res₁.1 i))
       (fun i => encOTOracleAnswers _ i (res₁.2.1 i))]
-    refine congrArg (Functor.map (f := WordOracleComp Unit) · _) (funext fun res₂ => ?_)
+    refine congrArg (Functor.map (f := FunctionOracleComp Unit) · _) (funext fun res₂ => ?_)
     dsimp only [GMWCircuit.progSchedule]
     refine Step2Acc.ext rfl (funext fun i => ?_) (funext fun i => ?_)
     · exact encOTSubCoins_joinOTSubCoins (GMWCircuit.progSchedule m p)

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredDependency
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
@@ -735,11 +736,13 @@ register_result "goldreich-pcp-effective-length" where
   ]
   theorems := [Cslib.Complexity.exists_proofLocations_adaptive]
   review := .recorded
-  reviewNote := "Replaced decision-tree stand-in with adaptive WordOracleComp proof-oracle bound; \
+  reviewNote :=
+      "Replaced decision-tree stand-in with adaptive FunctionOracleComp proof-oracle bound; \
     awaiting independent non-author source check against Goldreich (2007 Draft R5), Exercise 9.15 \
     (r5.pdf pp. 66–67 / printed pp. 448–449); not human review."
   scope := "Sharp bound (2^q(n) - 1) · 2^r(n) ≤ 2^(q(n) + r(n)) on the finite set S of proof \
-    locations for an adaptive verifier V : α → WordOracleComp Unit Bool against bit-valued proof \
+    locations for an adaptive verifier V : α → FunctionOracleComp Unit Bool against bit-valued \
+    proof \
     oracles Prover.ofProof π, where n = (enc a).length and V a has structural budgets of at most \
     r(n) fair-bit draws (unifSpec 1) and q(n) adaptively interleaved external queries; proves both \
     logged-transcript containment (every supported run against every π queries only S) and \
@@ -2751,7 +2754,7 @@ register_result "sharp-p-lowness" where
     Cslib.Complexity.SharpPWithOracle_eq_SharpP_iff
   ]
   scope := "Equality of #P^A and #P on binary words iff A is in UP ∩ coUP. Uses strict \
-    polynomial-time adaptive word-oracle verifiers, with resource bounds for \
+    polynomial-time adaptive function-oracle verifiers, with resource bounds for \
     arbitrary replies; does not assert an oracle-machine counting characterization."
 
 register_result "goldreich-sharp-three-sat-to-integer-permanent" where
@@ -6663,7 +6666,8 @@ register_result "prp-iff-prf" where
   scope := "Every uniform block cipher (BlockCipher: polynomial-time key and block lengths, and \
     deterministic polynomial-time encryption and decryption, mutually inverse on blockLen n-bit \
     blocks under keyLen n-bit keys), with any key length, against uniform oracle-PPT \
-    distinguishers (IsOraclePPT) in the adaptive word-oracle forms of Attack Games 4.1 and 4.2, \
+    distinguishers (IsOraclePPT) in the adaptive function-oracle forms of Attack Games 4.1 and \
+    4.2, \
     where a query of the wrong length is answered with the empty word in both games. The \
     source's super-poly N is the hypothesis that (2 ^ blockLen n)⁻¹ is negligible. The PRF side \
     is stated as indistinguishability of E.prpRealGame, which is the real experiment of E viewed \
@@ -11888,6 +11892,22 @@ register_result "bvy-checked-answer-register-entropy-budget" where
     Outside source check: \
     https://github.com/cslib-community/cslib-frontier/pull/6666#issuecomment-7021086979."
 
+register_result "bvy-alice-information-after-anchored-wins" where
+  title := "Alice’s coordinate information after checked wins in an anchored game"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.13, Alice direction of equation (35)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_anchored_coordinateInformation_le_after_wins]
+  scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
+    coordinates and average over the actual winning transcript. The information between Bob’s \
+    question and Alice’s normalized reduced state is bounded by log of the checked-answer \
+    alphabet size minus log of the checked win probability, in nats. The event must have \
+    positive probability, and the state identification is on support. The sum also permits \
+    zero unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6669#pullrequestreview-6002505467."
+
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
   topic := "quantum information"
@@ -13191,7 +13211,7 @@ register_result "mironov-randomized-response-rdp" where
   sources := [
     { paper := Mironov2017,
       theorem := "Proposition 5 (finite orders 1 < α)",
-      locator := "arXiv:1702.07476v3, §VI-A (Proposition 5)" }
+      locator := "arXiv:1702.07476v3, §VI-A Proposition 5 (p. 7) and Table II (p. 8)" }
   ]
   theorems := [
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw,
@@ -13202,7 +13222,12 @@ register_result "mironov-randomized-response-rdp" where
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse,
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against arXiv:1702.07476v3 (https://arxiv.org/pdf/1702.07476v3, SHA-256 \
+    0d8cd53f, §VI-A Proposition 5 p. 7 and Table II p. 8). Opened randomizedResponseLaw, \
+    randomizedResponse, randomizedResponseSurvey, RenyiDifferentiallyPrivate, and renyiDiv; \
+    all finite-order 1 < α bounds and tightness match Proposition 5."
   scope := "For any truthful probability p ∈ (0, 1) (given as p : unitInterval with 0 < p < 1) \
     and every finite order 1 < α, binary randomized response randomizedResponseLaw p : Bool → \
     PMF Bool (which outputs truth with probability p and !truth with probability 1 - p) satisfies \
