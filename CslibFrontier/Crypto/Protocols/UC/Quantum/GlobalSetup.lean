@@ -552,20 +552,23 @@ theorem trans {G : QGlobalSetup LG GSpec}
     {π₂ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂}
     {π₃ : QGlobalProtocol n In Out NetQ₃ NetR₃ LG GSpec O₃ LP LN₃}
     {g₁₂ g₂₃ : Polynomial ℕ} {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h₁₂ : QGEmulatesWithin G π₁ π₂ g₁₂ ε₁₂) (h₂₃ : QGEmulatesWithin G π₂ π₃ g₂₃ ε₂₃)
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    (h₁₂ : QGEmulatesWithin G π₁ π₂ g₁₂ ε₁₂) (h₂₃ : QGEmulatesWithin G π₂ π₃ g₂₃ ε₂₃) :
     QGEmulatesWithin G π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
   intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR LAdv A pA hA
-  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR LAdv S₂ pS₂ hS₂
-  refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
+  let pMid := g₁₂.comp (Polynomial.X + pA)
+  have hMid : SimPolyBound g₁₂ pA pMid := fun κ => by
+    simp [pMid, Polynomial.eval_comp]
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ :=
+    h₂₃ AdvQ AdvR LAdv S₂ pMid (hS₂.mono hS₂g.le_eval_comp)
+  refine ⟨S₃, pS₃, hS₃, hMid.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
   calc qgAdvantage G π₁ π₃ A S₃ C Z κ z
       ≤ qgAdvantage G π₁ π₂ A S₂ C Z κ z + qgAdvantage G π₂ π₃ S₂ S₃ C Z κ z :=
         qgAdvantage_triangle G π₁ π₂ π₃ A S₂ S₃ C Z κ z
     _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ :=
         add_le_add (hadv₁₂ C Z pZ hZ κ z)
-          ((hadv₂₃ C Z pZ hZ κ z).trans (hmono _ _ pZ κ hS₂g.le_eval_comp))
+          (hadv₂₃ C Z pZ hZ κ z)
 
 end QGEmulatesWithin
 

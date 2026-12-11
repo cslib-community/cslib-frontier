@@ -59,15 +59,16 @@ section AddrProj
 variable [DecidableEq X]
 
 /-- The **address projector**: the diagonal projector on `a + b` wires onto the basis strings `z`
-whose query part decodes to `o`, `addr (xorInput z) = o`. -/
+whose query part decodes to `o`, `addr (BitString.fstBits z) = o`. -/
 def addrProj (addr : (Fin a → Bool) → Option X) (o : Option X) :
     Matrix (Fin (a + b) → Bool) (Fin (a + b) → Bool) ℂ :=
-  diagonal fun z => if addr (xorInput z) = o then 1 else 0
+  diagonal fun z => if addr (BitString.fstBits z) = o then 1 else 0
 
 variable (addr : (Fin a → Bool) → Option X)
 
 theorem addrProj_apply (o : Option X) (y z : Fin (a + b) → Bool) :
-    addrProj (b := b) addr o y z = if y = z then (if addr (xorInput y) = o then 1 else 0) else 0 :=
+    addrProj (b := b) addr o y z =
+      if y = z then (if addr (BitString.fstBits y) = o then 1 else 0) else 0 :=
   by rw [addrProj, diagonal_apply]
 
 theorem isHermitian_addrProj (o : Option X) : (addrProj (b := b) addr o).IsHermitian := by
@@ -109,9 +110,9 @@ theorem xorGate_commute_addrProj (f : (Fin a → Bool) → Fin b → Bool) (o : 
   rw [Commute, SemiconjBy]
   ext y z
   rw [addrProj, mul_diagonal, diagonal_mul, xorGate_apply]
-  by_cases h : y = xorMap f z
+  by_cases h : y = xorPerm f z
   · subst h
-    rw [xorInput_xorMap]
+    rw [fstBits_xorPerm]
     simp
   · simp [h]
 
@@ -124,7 +125,7 @@ theorem xorGate_mul_addrProj_eq {f g : (Fin a → Bool) → Fin b → Bool} (o :
   ext y z
   rw [addrProj, mul_diagonal, mul_diagonal]
   split_ifs with hz
-  · rw [xorGate_apply, xorGate_apply, xorMap_eq_of_eq (h _ hz)]
+  · rw [xorGate_apply, xorGate_apply, xorPerm_eq_of_eq (h _ hz)]
   · simp
 
 end AddrProj

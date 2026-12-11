@@ -198,7 +198,7 @@ def addrOutEquiv : (Fin (a + n) → Bool) ≃ (Fin a → Bool) × ((Fin n → Bo
   (Fin.appendEquiv a n).symm.trans ((Equiv.refl _).prodCongr (Equiv.prodPUnit _).symm)
 
 theorem addrOutEquiv_apply (z : Fin (a + n) → Bool) :
-    addrOutEquiv a n z = (xorInput z, (xorOutput z, ())) :=
+    addrOutEquiv a n z = (BitString.fstBits z, (BitString.sndBits z, ())) :=
   rfl
 
 /-- The answer of the database `b` to the address string `s`: the value at the address `addr s`,
@@ -223,13 +223,14 @@ theorem dbAnswer_some (addr : (Fin a → Bool) → Option X) (T : Table fun _ : 
   unfold dbAnswer tableAnswer
   cases addr s <;> rfl
 
-theorem eq_xorMap_iff (f : (Fin a → Bool) → Fin n → Bool) (y z : Fin (a + n) → Bool) :
-    y = xorMap f z ↔ xorInput y = xorInput z ∧ xorOutput y = xorOutput z + f (xorInput z) := by
+theorem eq_xorPerm_iff (f : (Fin a → Bool) → Fin n → Bool) (y z : Fin (a + n) → Bool) :
+    y = xorPerm f z ↔ BitString.fstBits y = BitString.fstBits z ∧
+      BitString.sndBits y = BitString.sndBits z + f (BitString.fstBits z) := by
   constructor
   · rintro rfl
-    exact ⟨xorInput_xorMap f z, xorOutput_xorMap f z⟩
+    exact ⟨fstBits_xorPerm f z, sndBits_xorPerm f z⟩
   · rintro ⟨h1, h2⟩
-    rw [← append_xorInput_xorOutput y, h1, h2]
+    rw [← BitString.append_fstBits_sndBits y, h1, h2]
     rfl
 
 private theorem xorCtrl_unit_apply (o : Option (Fin n → Bool)) (y z : Fin n → Bool) :
@@ -259,12 +260,12 @@ theorem dbQuery_submatrix_addrOutEquiv (addr : (Fin a → Bool) → Option X) (b
   ext y z
   rw [submatrix_apply, addrOutEquiv_apply, addrOutEquiv_apply, xorGate_apply, dbQuery,
     controlled_apply]
-  simp only [eq_xorMap_iff]
-  by_cases hi : xorInput y = xorInput z
+  simp only [eq_xorPerm_iff]
+  by_cases hi : BitString.fstBits y = BitString.fstBits z
   · rw [ite_eq_left hi, hi]
     simp only [true_and]
     unfold dbAnswer
-    cases addr (xorInput z) with
+    cases addr (BitString.fstBits z) with
     | none => exact xorCtrl_unit_apply none _ _
     | some x => exact xorCtrl_unit_apply (b x) _ _
   · rw [ite_eq_right hi, ite_eq_right fun h => hi h.1]

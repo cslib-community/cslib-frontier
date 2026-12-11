@@ -1,0 +1,262 @@
+/-
+Copyright (c) 2026 Erik Demaine, Daniel M. Borkhus. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Erik Demaine, Daniel M. Borkhus
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
+public import CslibFrontier.Logics.Propositional.CNF
+import Mathlib.Data.Fin.VecNotation
+import Mathlib.Tactic.FinCases
+
+/-!
+# CNF clauses on the wrapped de Bruijn graph
+
+A clause that reads a vertex and its two successors is a coloring constraint in the shape of
+[BenSassonSudan2008], Definition 5.7. Literal `i` is satisfied when the color at local slot `i`
+equals the clause's polarity. The coloring instance is satisfiable exactly when the CNF of
+those clauses is. The executable callback has the type consumed by
+`wrappedDeBruijnCompiledAffineInput`: layer, payload, three alphabet indices. Alphabet index
+`1` is the true bit and every other index is false.
+
+The clause is a disjunction. It is not a wire, and it is not a gate that sets the vertex color
+equal to a function of the two successor colors, as `wrappedDeBruijnWireGateInstance` does: a
+disjunction does not determine that color. The compiled verifier reads the clause through the
+callback, not through a gate table.
+
+This is not [BenSassonSudan2008], Theorem 5.8 (#8457), and it is not [Dinur2007], Lemma 8.3
+(#8457). An arbitrary CNF is not yet routed onto successor triples (#8457). The quasilinear
+size bound is not proved (#8457), and no constant or logarithmic gap is claimed (#8457).
+Polynomial-time evaluation of `wrappedDeBruijnCNFAccepts`, in the form required by
+`computableInPolyTime_wrappedDeBruijnCompiledAffineInput`, remains open (#8457).
+
+## Main definitions
+
+* `Cslib.PCP.WrappedDeBruijnClause`: one clause on a vertex and its two successors.
+* `Cslib.PCP.wrappedDeBruijnCNFInstance`: the coloring instance of a list of such clauses.
+* `Cslib.PCP.wrappedDeBruijnCNFOfClauses`: the same clauses as a CNF over vertices.
+* `Cslib.PCP.wrappedDeBruijnCNFAccepts`: the executable callback for the compiled verifier.
+
+## Main results
+
+* `Cslib.PCP.eval_wrappedDeBruijnCNFOfClauses_iff`: a Boolean coloring meets every local
+  clause if and only if it satisfies the CNF.
+* `Cslib.PCP.satisfiable_wrappedDeBruijnCNFInstance_iff`: the coloring instance and the CNF
+  are satisfiable together.
+* `Cslib.PCP.wrappedDeBruijnCNFAccepts_iff`: the callback agrees with the instance on a real
+  vertex when alphabet index `1` is read as true.
+* `Cslib.PCP.satisfiable_wrappedDeBruijnCNFAccepts_iff`: `Fin 2` colors, read the same way,
+  satisfy the callback at every vertex exactly when the CNF is satisfiable.
+
+## References
+
+* [E. Ben-Sasson and M. Sudan, *Short PCPs with Polylog Query Complexity*][BenSassonSudan2008],
+  §5.2, Definition 5.7. Theorem 5.8 remains open (#8457).
+* [I. Dinur, *The PCP Theorem by Gap Amplification*][Dinur2007], Lemma 8.3 remains open
+  (#8457).
+-/
+
+public section
+
+namespace Cslib.PCP
+
+/-- A clause read on one vertex and its two successors. Literal `i` is satisfied when the
+color at local slot `i` equals `polarity i`. -/
+structure WrappedDeBruijnClause (k m : ℕ) where
+  /-- The vertex whose own color is literal 0. -/
+  anchor : WrappedDeBruijnVertex k m
+  /-- The satisfying color of each local slot. -/
+  polarity : Fin 3 → Bool
+
+/-- The CNF whose clauses are the supplied local triples, in that order. Literal `0` reads the
+anchor, literal `1` its zero successor, and literal `2` its one successor. -/
+@[expose]
+def wrappedDeBruijnCNFOfClauses {k m : ℕ} (cls : List (WrappedDeBruijnClause k m)) :
+    Cslib.Logic.PL.CNF (WrappedDeBruijnVertex k m) :=
+  cls.map fun cl =>
+    [(cl.anchor, cl.polarity 0),
+      (wrappedDeBruijnSuccessor 0 cl.anchor, cl.polarity 1),
+      (wrappedDeBruijnSuccessor 1 cl.anchor, cl.polarity 2)]
+
+/-- The wrapped coloring instance of the local clauses. `width` and `depth` are the word and
+layer parameters of `WrappedDeBruijnVertex`. -/
+abbrev wrappedDeBruijnCNFInstance {k m : ℕ} (cls : List (WrappedDeBruijnClause k m)) :
+    WrappedDeBruijnColoringInstance Bool where
+  width := k
+  depth := m
+  accepts v c := ∀ cl ∈ cls, cl.anchor = v → ∃ i, c i = cl.polarity i
+
+private theorem localColor_apply {k m : ℕ} {α : Type*} (color : WrappedDeBruijnVertex k m → α)
+    (v : WrappedDeBruijnVertex k m) (i : Fin 3) :
+    (![color v, color (wrappedDeBruijnSuccessor 0 v),
+        color (wrappedDeBruijnSuccessor 1 v)] i) =
+      color (![v, wrappedDeBruijnSuccessor 0 v, wrappedDeBruijnSuccessor 1 v] i) := by
+  fin_cases i <;> rfl
+
+private theorem clause_eval_iff {k m : ℕ} (color : WrappedDeBruijnVertex k m → Bool)
+    (cl : WrappedDeBruijnClause k m) :
+    Cslib.Logic.PL.Clause.eval color
+        [(cl.anchor, cl.polarity 0),
+          (wrappedDeBruijnSuccessor 0 cl.anchor, cl.polarity 1),
+          (wrappedDeBruijnSuccessor 1 cl.anchor, cl.polarity 2)] = true ↔
+      ∃ i, color (![cl.anchor, wrappedDeBruijnSuccessor 0 cl.anchor,
+        wrappedDeBruijnSuccessor 1 cl.anchor] i) = cl.polarity i := by
+  open Cslib.Logic.PL in
+  rw [Clause.eval_eq_true_iff]
+  constructor
+  · rintro ⟨l, hl, he⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
+    rcases hl with rfl | rfl | rfl
+    · exact ⟨0, he⟩
+    · exact ⟨1, he⟩
+    · exact ⟨2, he⟩
+  · rintro ⟨i, hi⟩
+    fin_cases i
+    · exact ⟨(cl.anchor, cl.polarity 0), List.mem_cons_self, hi⟩
+    · exact ⟨(wrappedDeBruijnSuccessor 0 cl.anchor, cl.polarity 1),
+        List.mem_cons_of_mem _ List.mem_cons_self, hi⟩
+    · exact ⟨(wrappedDeBruijnSuccessor 1 cl.anchor, cl.polarity 2),
+        List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self), hi⟩
+
+/-- A Boolean coloring meets the local clause at every vertex if and only if it satisfies the
+CNF of those clauses. -/
+theorem eval_wrappedDeBruijnCNFOfClauses_iff {k m : ℕ}
+    (cls : List (WrappedDeBruijnClause k m)) (color : WrappedDeBruijnVertex k m → Bool) :
+    (∀ v, (wrappedDeBruijnCNFInstance cls).Valid color v) ↔
+      (wrappedDeBruijnCNFOfClauses cls).eval color = true := by
+  open Cslib.Logic.PL in
+  unfold wrappedDeBruijnCNFOfClauses
+  rw [CNF.eval_map_eq_true_iff]
+  constructor
+  · intro h cl hcl
+    rw [clause_eval_iff]
+    have hV := h cl.anchor
+    simp only [WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnCNFInstance] at hV
+    obtain ⟨i, hi⟩ := hV cl hcl rfl
+    exact ⟨i, (localColor_apply color cl.anchor i).symm.trans hi⟩
+  · intro h v
+    simp only [WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnCNFInstance]
+    intro cl hcl rfl
+    obtain ⟨i, hi⟩ := (clause_eval_iff color cl).mp (h cl hcl)
+    exact ⟨i, (localColor_apply color cl.anchor i).trans hi⟩
+
+/-- A coloring satisfies every local clause if and only if it satisfies the CNF of those
+clauses. This is the successor-supported case of de Bruijn coloring, not the reduction from
+an arbitrary formula (#8457). -/
+theorem satisfiable_wrappedDeBruijnCNFInstance_iff {k m : ℕ}
+    (cls : List (WrappedDeBruijnClause k m)) :
+    (wrappedDeBruijnCNFInstance cls).Satisfiable ↔
+      (wrappedDeBruijnCNFOfClauses cls).Satisfiable := by
+  simp only [WrappedDeBruijnColoringInstance.Satisfiable, Cslib.Logic.PL.CNF.Satisfiable]
+  exact exists_congr (eval_wrappedDeBruijnCNFOfClauses_iff cls)
+
+/-- Executable clause check. A layer outside `0, …, m` accepts, because it is not a vertex.
+Alphabet index `1` is true and every other index is false. -/
+@[expose]
+def wrappedDeBruijnCNFAccepts {k m : ℕ} (cls : List (WrappedDeBruijnClause k m))
+    (layer : ℕ) (payload : List Bool) (colors : Fin 3 → ℕ) : Bool :=
+  if h : layer < m + 1 then
+    let v : WrappedDeBruijnVertex k m :=
+      (fun j => BitString.bitEquiv.symm (payload.getD j.val false), ⟨layer, h⟩)
+    let c : Fin 3 → Bool := fun i => decide (colors i = 1)
+    cls.all fun cl =>
+      decide (cl.anchor ≠ v) ||
+        (c 0 == cl.polarity 0 || c 1 == cl.polarity 1 || c 2 == cl.polarity 2)
+  else
+    true
+
+private theorem clauseOk_eq_exists {c pol : Fin 3 → Bool} :
+    ((c 0 == pol 0) || (c 1 == pol 1) || (c 2 == pol 2)) = true ↔ ∃ i, c i = pol i := by
+  revert c pol
+  decide
+
+private theorem payload_bit {k : ℕ} (w : Fin (k + 1) → ZMod 2) (j : Fin (k + 1)) :
+    (List.ofFn fun i => BitString.bitEquiv (w i)).getD j.val false = BitString.bitEquiv (w j) := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left j.isLt]
+  simp
+
+/-- On a real vertex, with the payload read least-significant bit first, the callback accepts
+exactly when the coloring instance does. Index `1` is true and every other index is false. -/
+theorem wrappedDeBruijnCNFAccepts_iff {k m : ℕ} (cls : List (WrappedDeBruijnClause k m))
+    (v : WrappedDeBruijnVertex k m) (colors : Fin 3 → ℕ) :
+    wrappedDeBruijnCNFAccepts cls v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+        colors = true ↔
+      (wrappedDeBruijnCNFInstance cls).accepts v (fun i => decide (colors i = 1)) := by
+  have hlayer : v.2.val < m + 1 := v.2.isLt
+  let payload := List.ofFn fun j => BitString.bitEquiv (v.1 j)
+  have hword : (fun j => BitString.bitEquiv.symm (payload.getD j.val false)) = v.1 := by
+    funext j
+    rw [payload_bit v.1 j, BitString.bitEquiv.symm_apply_apply]
+  have hv : ((fun j => BitString.bitEquiv.symm (payload.getD j.val false)),
+      (⟨v.2.val, hlayer⟩ : Fin (m + 1))) = v :=
+    Prod.ext hword (Fin.ext rfl)
+  unfold wrappedDeBruijnCNFAccepts
+  rw [dite_eq_left hlayer, hv]
+  simp only [List.all_eq_true]
+  constructor
+  · intro h cl hcl hanchor
+    rcases Bool.or_eq_true_iff.mp (h cl hcl) with hne | hok
+    · exact absurd hanchor (of_decide_eq_true hne)
+    · exact clauseOk_eq_exists.mp hok
+  · intro h cl hcl
+    rw [Bool.or_eq_true, decide_eq_true_eq]
+    by_cases hanchor : cl.anchor = v
+    · exact Or.inr (clauseOk_eq_exists.mpr (h cl hcl hanchor))
+    · exact Or.inl hanchor
+
+private theorem decide_eq_one_fin2 (a : Fin 2) : decide (a.val = 1) = decide (a = 1) := by
+  fin_cases a <;> decide
+
+private theorem decide_bool_as_fin2 (b : Bool) :
+    decide ((if b = true then (1 : Fin 2) else 0).val = 1) = b := by
+  cases b <;> decide
+
+/-- Reading alphabet index `1` as true, a `Fin 2` coloring satisfies the executable callback at
+every vertex if and only if the CNF of the clauses is satisfiable. -/
+theorem satisfiable_wrappedDeBruijnCNFAccepts_iff {k m : ℕ}
+    (cls : List (WrappedDeBruijnClause k m)) :
+    (⟨k, m, fun v (colors : Fin 3 → Fin 2) =>
+        wrappedDeBruijnCNFAccepts cls v.2.val
+          (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+          (fun i => (colors i).val) = true⟩ :
+        WrappedDeBruijnColoringInstance (Fin 2)).Satisfiable ↔
+      (wrappedDeBruijnCNFOfClauses cls).Satisfiable := by
+  rw [← satisfiable_wrappedDeBruijnCNFInstance_iff]
+  simp only [WrappedDeBruijnColoringInstance.Satisfiable]
+  constructor
+  · rintro ⟨color, hcolor⟩
+    refine ⟨fun v => decide (color v = 1), fun v => ?_⟩
+    have hv := hcolor v
+    simp only [WrappedDeBruijnColoringInstance.Valid] at hv ⊢
+    rw [wrappedDeBruijnCNFAccepts_iff] at hv
+    have hfun :
+        (fun i => decide ((![color v, color (wrappedDeBruijnSuccessor 0 v),
+            color (wrappedDeBruijnSuccessor 1 v)] i).val = 1)) =
+          ![decide (color v = 1), decide (color (wrappedDeBruijnSuccessor 0 v) = 1),
+            decide (color (wrappedDeBruijnSuccessor 1 v) = 1)] := by
+      funext i
+      rw [localColor_apply color v i, localColor_apply (fun u => decide (color u = 1)) v i]
+      exact decide_eq_one_fin2 _
+    rw [hfun] at hv
+    exact hv
+  · rintro ⟨b, hb⟩
+    refine ⟨fun v => if b v then 1 else 0, fun v => ?_⟩
+    have hv := hb v
+    simp only [WrappedDeBruijnColoringInstance.Valid] at hv ⊢
+    rw [wrappedDeBruijnCNFAccepts_iff]
+    have hfun :
+        (fun i => decide ((![if b v then (1 : Fin 2) else 0,
+            if b (wrappedDeBruijnSuccessor 0 v) then 1 else 0,
+            if b (wrappedDeBruijnSuccessor 1 v) then 1 else 0] i).val = 1)) =
+          ![b v, b (wrappedDeBruijnSuccessor 0 v), b (wrappedDeBruijnSuccessor 1 v)] := by
+      funext i
+      rw [localColor_apply (fun u => if b u then (1 : Fin 2) else 0) v i, localColor_apply b v i]
+      exact decide_bool_as_fin2 _
+    rw [hfun]
+    exact hv
+
+end Cslib.PCP

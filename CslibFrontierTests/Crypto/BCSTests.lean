@@ -587,7 +587,7 @@ def srGoodStep (_ : Bool) (tr : List (OracleTable 1 Bool × Fin 16))
   tr = [] → c ≠ 0
 
 theorem srIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness srIOP srRel srExtract srDoomed srGoodStep where
+    IOPDeterministicRoundByRoundKnowledgeSoundness srIOP srRel srExtract srDoomed srGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
     cases pref with
@@ -626,7 +626,7 @@ theorem srIOP_stateRestorationSoundness :
 theorem srIOP_stateRestorationKnowledgeSoundness :
     IOPStateRestorationKnowledgeSoundness srIOP srRel srExtract
       (fun b => (b : ℝ≥0∞) * (1 / 16)) :=
-  stateRestorationKnowledgeSoundness_of_roundByRound srIOP_rbrKS srIOP_escape
+  stateRestorationKnowledgeSoundness_of_deterministicRoundByRound srIOP_rbrKS srIOP_escape
 
 /-! ### Explicit 1-Query Negative Witness for `IOPStateRestorationKnowledgeSoundness` -/
 
@@ -784,7 +784,7 @@ theorem zeroRound_unlocked (x : Bool) (tr : SRIOPTranscript 0 0 Bool (Fin 4)) :
   simp [SRIOPTranscript.toList]
 
 theorem zeroRound_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness zeroRoundIOP srRel zeroRoundExtract
+    IOPDeterministicRoundByRoundKnowledgeSoundness zeroRoundIOP srRel zeroRoundExtract
       (fun _ _ => True) (fun _ _ _ _ => True) where
   init_doomed _ := trivial
   step_doomed _ _ _ _ hd _ := hd
@@ -809,7 +809,7 @@ example :
 example :
     bcsKnowledgeSoundnessGame zeroRoundIOP srRel zeroRoundExtract encSym decSym false
       (pure (false, { roots := Fin.elim0, openings := [] })) 8 true ≤ 0 := by
-  have hks := stateRestorationKnowledgeSoundness_of_roundByRound zeroRound_rbrKS
+  have hks := stateRestorationKnowledgeSoundness_of_deterministicRoundByRound zeroRound_rbrKS
     (ε_rbr := 0) (fun _ _ _ _ => by simp)
   have hbound := bcsROMKnowledgeSoundness_of_stateRestoration_of_prover_verifier hks
     decSym_encSym false 8 (P := pure (false, { roots := Fin.elim0, openings := [] }))
@@ -1047,7 +1047,8 @@ def romGoodStep (s : Bool × Bool) (tr : List (OracleTable 1 Bool × Bool))
       π (if c then ⟨1, by decide⟩ else ⟨0, by decide⟩) ≠ s.2
 
 theorem romIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness romIOP romRel romExtract romDoomed romGoodStep where
+    IOPDeterministicRoundByRoundKnowledgeSoundness romIOP romRel romExtract romDoomed
+      romGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
     cases pref with
@@ -1091,7 +1092,7 @@ theorem romIOP_escape (s : Bool × Bool) (pref : List (OracleTable 1 Bool × Boo
           PMF.toOuterMeasure_uniformOfFintype_mem_list_le [badChal]
       _ = 1 / 2 := by norm_num
 
--- Concrete check of `IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`.
+-- Concrete check of `IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`.
 example :
     let oracles := bcsExtractOracles decSym false trProver 1 honestProof.roots
     romRel (true, true) (romExtract (true, true) oracles) := by
@@ -1249,7 +1250,7 @@ def largeGoodStep (_ : Bool) (tr : List (OracleTable 1 Bool × Fin 64))
   tr = [] → c ≠ 0
 
 theorem largeChalIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness largeChalIOP largeRel largeExtract
+    IOPDeterministicRoundByRoundKnowledgeSoundness largeChalIOP largeRel largeExtract
       largeDoomed largeGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by

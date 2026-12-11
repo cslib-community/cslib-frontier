@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
-public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
+public import CslibFrontier.Computability.Circuit.Quantum.QueryEnergy
 import CslibFrontier.Probability.PMF.Event
 
 /-!

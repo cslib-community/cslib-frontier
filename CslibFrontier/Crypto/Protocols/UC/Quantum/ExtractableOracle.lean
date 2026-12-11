@@ -1382,29 +1382,29 @@ theorem extractStep_apply (t : Fin n → Bool) (c : Fin (Fintype.card (Option X)
     splitEquiv_symm_apply_of_not AP (fun i => Bool.xor ((z ∘ AP) i) (c i)) (splitEquiv AP z).2 j hj
   have hzRdb : ∀ k, zR (AE (Fin.castAdd _ k)) = z (AE (Fin.castAdd _ k)) := fun k =>
     hzRoff _ fun ⟨i, hi⟩ => extractPos_castAdd_ne_ancPos k i hi.symm
-  have hdec : dbDecode (xorInput (zR ∘ AE)) = (jointLayout WZ).dbWires z := by
+  have hdec : dbDecode (BitString.fstBits (zR ∘ AE)) = (jointLayout WZ).dbWires z := by
     rw [← dbDecode_extractPos]
     congr 1
     funext k
     exact hzRdb k
-  set zE := (splitEquiv AE).symm (xorMap F (zR ∘ AE), (splitEquiv AE zR).2)
-  have hzE : ∀ i, zE (AE i) = xorMap F (zR ∘ AE) i := fun i =>
+  set zE := (splitEquiv AE).symm (xorPerm F (zR ∘ AE), (splitEquiv AE zR).2)
+  have hzE : ∀ i, zE (AE i) = xorPerm F (zR ∘ AE) i := fun i =>
     splitEquiv_symm_apply_wire AE _ _ i
   have hzEoff : ∀ j, (¬∃ i, AE i = j) → zE j = zR j := fun j hj =>
-    splitEquiv_symm_apply_of_not AE (xorMap F (zR ∘ AE)) (splitEquiv AE zR).2 j hj
+    splitEquiv_symm_apply_of_not AE (xorPerm F (zR ∘ AE)) (splitEquiv AE zR).2 j hj
   have hzEP : ∀ i, zE (AP i) = Bool.xor (Bool.xor (z (AP i)) (c i))
       (optCode (firstHit (valueHit t) ((jointLayout WZ).dbWires z)) i) := fun i => by
     have h2 : zR (AE (Fin.natAdd _ i)) = Bool.xor (z (AP i)) (c i) := by
       rw [← hzRP i, ancPos_eq]
     calc zE (AP i) = zE (AE (Fin.natAdd _ i)) := congrArg zE (ancPos_eq i)
       _ = zR (AE (Fin.natAdd _ i)) +
-          optCode (firstHit (valueHit t) (dbDecode (xorInput (zR ∘ AE)))) i := by
-        rw [hzE, xorMap, Fin.append_right, Pi.add_apply]
+          optCode (firstHit (valueHit t) (dbDecode (BitString.fstBits (zR ∘ AE)))) i := by
+        rw [hzE, xorPerm_apply, Fin.append_right, Pi.add_apply]
         rfl
       _ = _ := by rw [h2, hdec, Bool.add_eq_xor]
   have hE : ((placedGate Ref (jointExtractWires WZ) (extractGate t)).toEuclideanLin φ).ofLp
       (zR, r) = φ.ofLp (zE, r) := by
-    rw [placedGate_apply_of_perm Ref _ _ ((xorMap_involutive F).toPerm _) (fun y x => by
+    rw [placedGate_apply_of_perm Ref _ _ ((xorPerm_involutive F).toPerm _) (fun y x => by
       rw [Function.Involutive.coe_toPerm]; exact xorGate_apply F y x),
       Function.Involutive.toPerm_symm, Function.Involutive.coe_toPerm]
   rw [placedGate_xorConstGate_apply, placedOutcome_apply]
@@ -1420,7 +1420,7 @@ theorem extractStep_apply (t : Fin n → Bool) (c : Fin (Fintype.card (Option X)
       · obtain ⟨i, rfl⟩ := hj
         induction i using Fin.addCases with
         | left k =>
-          rw [hzE, xorMap, Fin.append_left]
+          rw [hzE, xorPerm_apply, Fin.append_left]
           exact hzRdb k
         | right k =>
           rw [← ancPos_eq, hzEP, hF, show z (AP k) = false from congrFun hz0 k, Bool.false_xor,

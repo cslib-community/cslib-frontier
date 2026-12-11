@@ -50,8 +50,8 @@ writes into `w` wires. The encoding need not be surjective, so the register's `F
 
 ## Main results
 
-* `Cslib.Quantum.xorMap_xorMap`, `Cslib.Quantum.xorGate_mul`: XOR gates compose by the pointwise XOR
-  of their functions.
+* `Cslib.Quantum.xorPerm_xorPerm`, `Cslib.Quantum.xorGate_mul`: XOR gates compose by the pointwise
+  XOR   of their functions.
 * `Cslib.Quantum.CompressedOracle.typedDenseQuery_mem_unitaryGroup`,
   `Cslib.Quantum.CompressedOracle.typedReadReg_mem_unitaryGroup`: the gates are unitary.
 * `Cslib.Quantum.CompressedOracle.typedDenseQuery_toEuclideanLin_embedVec`: on the valid wires,
@@ -75,13 +75,11 @@ namespace Cslib.Quantum
 variable {a b : ℕ}
 
 /-- **Two XOR permutations compose** to the XOR permutation of the pointwise XOR. -/
-theorem xorMap_xorMap (f g : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
-    xorMap f (xorMap g z) = xorMap (f + g) z := by
-  rw [xorMap, xorInput_xorMap, xorOutput_xorMap, xorMap]
+theorem xorPerm_xorPerm (f g : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
+    xorPerm f (xorPerm g z) = xorPerm (f + g) z := by
+  rw [xorPerm_apply, fstBits_xorPerm, sndBits_xorPerm, xorPerm_apply]
   congr 1
-  funext j
-  simp only [Pi.add_apply]
-  cases xorOutput z j <;> cases f (xorInput z) j <;> cases g (xorInput z) j <;> rfl
+  exact add_right_comm _ _ _ |>.trans (add_assoc _ _ _)
 
 /-- **Two XOR oracle gates compose** to the XOR oracle gate of the pointwise XOR of their
 functions: `O_f O_g = O_{f ⊕ g}`. -/
@@ -92,7 +90,7 @@ theorem xorGate_mul (f g : (Fin a → Bool) → Fin b → Bool) :
   change ((xorGate f : Matrix (Fin (a + b) → Bool) (Fin (a + b) → Bool) ℂ) *
     (xorGate g : Matrix (Fin (a + b) → Bool) (Fin (a + b) → Bool) ℂ)) y z = _
   simp only [Matrix.mul_apply, xorGate_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
-    Finset.mem_univ, ite_true, xorMap_xorMap]
+    Finset.mem_univ, ite_true, xorPerm_xorPerm]
 
 end Cslib.Quantum
 

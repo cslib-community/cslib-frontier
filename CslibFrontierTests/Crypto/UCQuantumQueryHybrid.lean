@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
-public import CslibFrontierTests.Crypto.UCQuantumCommon
 
 /-!
 # Tests for closed programs whose gates differ until a point
@@ -18,7 +17,7 @@ bit. Side A queries the gate `queryGate n`, a bit flip for `n = true` and the id
 `n = false`; side B queries the identity for every `n`. The energy bound holds with `c = 2`, checked
 by hand: only `n = true` contributes, and `‖(X - I) φ‖ ≤ ‖X φ‖ + ‖φ‖ = 2 ‖φ‖`. The derivation of
 `GatesDifferUntil` has one query, one measurement and a `done`, and gives
-`∑ n, (Pr[A n] - Pr[B n])² ≤ (1 · 2)²` and the mean bound `2 / √2` from every initial state.
+`∑ n, (Pr[A n] - Pr[B n])² ≤ (1 · 2)²`  from every initial state.
 -/
 
 @[expose] public section
@@ -26,7 +25,6 @@ by hand: only `n = true` contributes, and `‖(X - I) φ‖ ≤ ‖X φ‖ + ‖
 namespace CslibFrontierTests.Crypto.UCQuantumQueryHybrid
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC.Quantum Matrix
-open CslibFrontierTests.Crypto.UCQuantumCommon
 open scoped Kronecker ENNReal
 
 variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
@@ -35,7 +33,7 @@ variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 abbrev wire : Fin 1 ↪ Fin 1 := Function.Embedding.refl _
 
 /-- The query gate of side A: a bit flip for `n = true`, the identity for `n = false`. -/
-noncomputable def queryGate (n : Bool) : Gate 1 := if n then setGate true else 1
+noncomputable def queryGate (n : Bool) : Gate 1 := if n then Gate.not else 1
 
 /-- A unitary on the register preserves norms next to the reference. -/
 theorem norm_unitary_kronecker_one {ι : Type} [Fintype ι] [DecidableEq ι]
@@ -108,12 +106,36 @@ theorem sum_sq_le (s : DeviceState (Wires.card (Fin 1)) Ref Unit) :
         Prod.fst).toOuterMeasure {true}).toReal) ^ 2 ≤ 4 :=
   (gatesDifferUntil.sum_sq_le {true} s).trans (by norm_num)
 
-/-- **The mean bound**: the mean gap over `n : Bool` is at most `2 / √2`. -/
-theorem abs_mean_le (s : DeviceState (Wires.card (Fin 1)) Ref Unit) :
-    |(∑ n, (((ProbOracleComp.runWith (closedHandler (Fin 1)) (progA n) s).map
-        Prod.fst).toOuterMeasure {true}).toReal -
-      ∑ n, (((ProbOracleComp.runWith (closedHandler (Fin 1)) (progB n) s).map
-        Prod.fst).toOuterMeasure {true}).toReal) / 2| ≤ 2 / √2 := by
-  simpa using gatesDifferUntil.abs_mean_le (by norm_num) {true} s
+/-- On the zero basis input the changed gate is detected with certainty at the marked nonce. -/
+theorem marked_output :
+    ((ProbOracleComp.runWith (closedHandler (Fin 1)) (progA true)
+      (basis fun _ => false)).map Prod.fst) = PMF.pure true := by
+  let w := wire.trans (Wires.equiv (W := Fin 1)).toEmbedding
+  have h : (basis (fun _ : Fin 1 => false)).evolve (place w Gate.not) = basis (fun _ => true) := by
+    unfold Gate.not Gate.ofInvolutive
+    apply evolve_basis_ofPerm
+    · intro i
+      rfl
+    · intro j hj
+      exact (hj ⟨j, rfl⟩).elim
+  simp only [progA, queryGate, ite_true, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, closedHandler_unitary,
+    PMF.pure_bind, closedHandler_measure]
+  erw [h, measure_basis]
+  simp
+
+/-- The reference query on the same input leaves the measured bit zero. -/
+theorem reference_output :
+    ((ProbOracleComp.runWith (closedHandler (Fin 1)) (progB true)
+      (basis fun _ => false)).map Prod.fst) = PMF.pure false := by
+  have h : (basis (fun _ : Fin 1 => false)).evolve 1 = basis (fun _ => false) := by
+    apply DeviceState.ext
+    · simp [DeviceState.evolve_density]
+    · rfl
+  simp only [progB, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, closedHandler_unitary, map_one, PMF.pure_bind,
+    closedHandler_measure]
+  erw [h, measure_basis]
+  simp
 
 end CslibFrontierTests.Crypto.UCQuantumQueryHybrid

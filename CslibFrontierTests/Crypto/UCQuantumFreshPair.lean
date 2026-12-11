@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.FreshPair.TableOracle
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.LocalQuery
 
+import CslibFrontier.Probability.PMF.Expect
+
 /-!
 # Tests for table-local oracle machines
 
@@ -29,8 +31,10 @@ no port changes the table.
 The pair score `Γ z w T` asks the cell `outer z w (T z)` to hold `true`, on the admissible pairs
 `(0, 1)` and `(1, 0)`; re-sampling that cell makes it `1 / 2` on average (H2). The headline
 `QMachine.runState_score_le_of_outerCell` then bounds the score `Γ 0 1 · Γ 1 0` of the final table,
-for every program of cost at most `Q` and in particular for one that queries and then reads
-(`score_le`). The pair `(0, 1)` is not available at two addresses: no injective map from the two
+for every program of cost at most `Q`. For one query followed by a read,
+`score_eq` computes
+the exact expected score.
+The pair `(0, 1)` is not available at two addresses: no injective map from the two
 values of a register to the one other address exists, so the outer-cell test needs three.
 -/
 
@@ -190,6 +194,14 @@ theorem score_le_of_costBounded {WZ : Type} [Wires WZ] {Ref : Type} [Fintype Ref
     (by norm_num) Γ_of_not_adm outer_injective outer_ne Γ_resample
     fun _ _ _ => Fintype.card_bool.ge
 
+/-- Without a charged query, even an adaptive client scores at most one half. -/
+theorem zero_query_score_le {WZ : Type} [Wires WZ] {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    {Z : ProbOracleComp (QPorts WZ lend reply) Bool}
+    (hZ : OracleComp.IsCostBounded (portCost cost) Z 0) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    ∑ x, (oracle.runState Z ρ x).toReal * G x.1 (e x.2).1 ≤ 1 / 2 := by
+  simpa [freshLoss_eq, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 1 / 2)] using
+    score_le_of_costBounded hZ ρ
+
 /-- The program: one coherent query on its three wires, then a read of the table at `0`. -/
 noncomputable def adversary : ProbOracleComp (QPorts (Fin 3) lend reply) Bool := do
   let _ ← ProbOracleComp.query (spec := QPorts (Fin 3) lend reply)
@@ -208,12 +220,49 @@ theorem adversary_cost : OracleComp.IsCostBounded (portCost cost) adversary 2 :=
       (Sum.inr (Sum.inr ⟨.read 0, Function.Embedding.ofIsEmpty⟩))).bind fun (b : Bool) =>
         .pure b 0
 
-/-- **The headline for the program**: the score of the final table is at most
-`L_2 (√(1/2) + √(2 / 2))²`. -/
-theorem score_le {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+/-- The query preserves the sampled table and the read returns its entry at zero. -/
+private theorem finalLaw {Ref : Type} [Fintype Ref] [DecidableEq Ref]
     (ρ : DeviceState (Wires.card (Fin 3)) Ref Unit) :
-    ∑ x, (oracle.runState adversary ρ x).toReal * G x.1 (e x.2).1 ≤
-      freshLoss 2 * (√(1 / 2) + √(((2 : ℕ) : ℝ) / (2 : ℕ))) ^ 2 :=
-  score_le_of_costBounded adversary_cost ρ
+    oracle.runState adversary ρ =
+      (Cslib.Probability.PMF.uniformOfFintype (Table Val)).map (fun T => (T 0, (T, ()))) := by
+  have step (T : Table Val) :
+      (oracle.host (Fin 3)).runFrom adversary (T, ()) = (do
+        let _ ← ProbOracleComp.query (spec := ClosedPorts (Fin 3 ⊕ Empty))
+          (.inl ⟨3, Function.Embedding.inl, .unitary (xorGate (queryFn T))⟩)
+        pure (T 0, (T, ()))) := by rfl
+  rw [QMachine.runState, ProbOracleComp.runWith_sample_bind, PMF.map_bind]
+  change (((fun T : Table Val => (T, ())) <$> ProbComp.uniform _).eval.bind _) = _
+  rw [ProbComp.eval_map, ProbComp.eval_uniform]
+  erw [PMF.bind_map]
+  change _ = (Cslib.Probability.PMF.uniformOfFintype (Table Val)).bind _
+  congr 1
+  funext T
+  change (ProbOracleComp.runWith (closedHandler (Fin 3 ⊕ Empty))
+    ((oracle.host (Fin 3)).runFrom adversary (T, ())) _).map Prod.fst = _
+  rw [step]
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, closedHandler_unitary,
+    PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+  rfl
+
+/-- Three of the eight tables satisfy both outer-cell checks after the query and read. -/
+theorem score_eq {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    (ρ : DeviceState (Wires.card (Fin 3)) Ref Unit) :
+    ∑ x, (oracle.runState adversary ρ x).toReal * G x.1 (e x.2).1 = 3 / 8 := by
+  rw [finalLaw]
+  let μ := Cslib.Probability.PMF.uniformOfFintype (Table Val)
+  let out (T : Table Val) : Bool × oracle.State := (T 0, (T, ()))
+  let sc (x : Bool × oracle.State) := G x.1 (e x.2).1
+  refine (Cslib.Probability.PMF.sum_map_mul μ out sc).trans ?_
+  let wins (T : Table Val) : Bool := T (outer 0 1 (T 0)) && T (outer 1 0 (T 1))
+  have score (T : Table Val) : G (T 0) T = if wins T then 1 else 0 := by
+    simp [G, Γ, adm, wins]
+    split_ifs <;> simp_all
+  change ∑ T : Table Val, ((Cslib.Probability.PMF.uniformOfFintype (Table Val)) T).toReal *
+    G (T 0) T = _
+  simp_rw [score, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast]
+  rw [← Finset.mul_sum]
+  have count : (Finset.univ.filter (fun T : Table Val => wins T = true)).card = 3 := by decide
+  norm_num [Finset.sum_boole, count, show Fintype.card (Table Val) = 8 by decide]
 
 end CslibFrontierTests.Crypto.UCQuantumFreshPair

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.PureState
-public import CslibFrontierTests.Crypto.UCQuantumCommon
 
 /-!
 # Tests for the pure-state semantics of closed quantum runs
@@ -26,7 +25,6 @@ Two closed programs on one wire, run from `|0⟩` and computed through the path 
 namespace CslibFrontierTests.Crypto.UCQuantumPureState
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC.Quantum Matrix
-open CslibFrontierTests.Crypto.UCQuantumCommon
 open scoped Kronecker ENNReal
 
 /-! ### One wire -/
@@ -119,13 +117,22 @@ theorem ite_add_ite (x : Fin 1 → Bool) :
   obtain ⟨z, rfl⟩ : ∃ z, x = bit z := ⟨_, eq_bit x⟩
   cases z <;> simp [bit_ne, bit_ne.symm]
 
-/-- `setGate a` adds `a` to the bit of a basis vector. -/
+/-- Apply NOT when the first readout is true. -/
+noncomputable abbrev setGate (a : Bool) : Gate 1 := if a then Gate.not else 1
+
+/-- The conditional correction adds the readout bit to the basis bit. -/
 theorem setGate_ket (A : Fin 1 ↪ Fin N1) (a z : Bool) :
     (place A (setGate a) : Matrix _ _ ℂ).toEuclideanLin (ket (e z)) = ket (e (z ^^ a)) := by
-  refine place_ofPerm_ket A _ (e z) (e (z ^^ a)) (fun i => ?_) fun j hj =>
-    absurd (mem_range A j) hj
-  rw [Subsingleton.elim i 0]
-  rfl
+  cases a with
+  | false => simp [setGate]
+  | true =>
+    change (PlacedGate.mk 1 (Gate.ofPerm _) A).eval (ket (e z)) = _
+    rw [PlacedGate.eval_ofPerm_ket]
+    congr 1
+    funext j
+    obtain ⟨i, rfl⟩ := mem_range A j
+    rw [splitEquiv_symm_apply_wire]
+    cases z <;> rfl
 
 /-! ### A Hadamard, then a measurement -/
 
