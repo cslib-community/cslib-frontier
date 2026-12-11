@@ -23,12 +23,13 @@ This module defines coefficientwise locally-finite formal summation (`SummableCo
 derives non-iterative formal series and explicit degree truncations for implicit power-series roots
 and fixed points inside `namespace Cslib.RingTheory.PowerSeries`.
 
-The characteristic-zero fixed-point and Lagrange-inversion formulas follow classical treatments
-[Stanley1999; Gessel2016] derived here via the diagonal-extraction framework of
-`FurstenbergDiagonal.lean` [Furstenberg1967]. The arbitrary-characteristic `∂_y P` root series and
-the positive-characteristic Hasse-derivative series and `2 * e * (d + p ^ ℓ)` truncation for
-`φ(t) ^ (p ^ ℓ)` are original algebraic derivations in this library from the factored diagonal
-identities of `FurstenbergDiagonal.lean`.
+The characteristic-zero fixed-point and Lagrange-inversion theorems formalize the formal-sum
+expansion step for an already-supplied root or fixed point `φ` (leaving root existence to
+downstream Hensel lifting), citing [Stanley1999; Gessel2016] as classical background and deriving
+them here via the diagonal-extraction framework of `FurstenbergDiagonal.lean` [Furstenberg1967].
+The arbitrary-characteristic `∂_y P` root series and the positive-characteristic Hasse-derivative
+series and `2 * e * (d + p ^ ℓ)` truncation for `φ(t) ^ (p ^ ℓ)` are original algebraic derivations
+in this library from the factored diagonal identities of `FurstenbergDiagonal.lean`.
 
 ## Main definitions
 
@@ -76,7 +77,7 @@ variable {ι R : Type*} [Semiring R]
 
 /-- A family `f : ι → R⟦X⟧` of univariate formal power series is *coefficientwise locally finite*
 if for each degree `k : ℕ`, only finitely many indices `i : ι` have nonzero `X ^ k`-coefficient. -/
-@[expose] def SummableCoeff (f : ι → R⟦X⟧) : Prop :=
+def SummableCoeff (f : ι → R⟦X⟧) : Prop :=
   ∀ k : ℕ, {i : ι | PowerSeries.coeff k (f i) ≠ 0}.Finite
 
 /-- Characterization of `SummableCoeff` in terms of degreewise finite support. -/
@@ -85,12 +86,12 @@ theorem summableCoeff_iff (f : ι → R⟦X⟧) :
   Iff.rfl
 
 /-- The formal coefficientwise sum of a family `f : ι → R⟦X⟧` of formal power series. -/
-@[expose] noncomputable def formalSum (f : ι → R⟦X⟧) : R⟦X⟧ :=
+noncomputable def formalSum (f : ι → R⟦X⟧) : R⟦X⟧ :=
   PowerSeries.mk fun k ↦ ∑ᶠ i, PowerSeries.coeff k (f i)
 
 /-- `HasFormalSum f g` asserts that `f` is coefficientwise locally finite and its formal sum is
 `g`, avoiding any totalized junk value on non-locally-finite families. -/
-@[expose] def HasFormalSum (f : ι → R⟦X⟧) (g : R⟦X⟧) : Prop :=
+def HasFormalSum (f : ι → R⟦X⟧) (g : R⟦X⟧) : Prop :=
   SummableCoeff f ∧ formalSum f = g
 
 /-- Characterization of `HasFormalSum` as local finiteness together with `formalSum f = g`. -/
@@ -159,7 +160,7 @@ variable {R : Type*} [Semiring R]
 
 /-- The coefficient `[y ^ b] F(t, y)` of a bivariate formal power series `F`, as a univariate
 formal power series in `t`. -/
-@[expose] noncomputable def bivarCoeffY (b : ℕ) (F : MvPowerSeries (Fin 2) R) : R⟦X⟧ :=
+noncomputable def bivarCoeffY (b : ℕ) (F : MvPowerSeries (Fin 2) R) : R⟦X⟧ :=
   PowerSeries.mk fun a ↦ MvPowerSeries.coeff (bivarIdx a b) F
 
 /-- The `a`-th `t`-coefficient of `bivarCoeffY b F` is the `(a, b)`-coefficient of `F`. -/
@@ -185,7 +186,7 @@ theorem bivarCoeffY_smul (b : ℕ) (c : R) (F : MvPowerSeries (Fin 2) R) :
 
 /-- Integer-indexed `y`-coefficient `[y ^ k] F(t, y)` (`0` for `k < 0`), matching Laurent-series
 coefficient extraction on bivariate power series. -/
-@[expose] noncomputable def bivarCoeffYInt (k : ℤ) (F : MvPowerSeries (Fin 2) R) : R⟦X⟧ :=
+noncomputable def bivarCoeffYInt (k : ℤ) (F : MvPowerSeries (Fin 2) R) : R⟦X⟧ :=
   if k < 0 then 0 else bivarCoeffY k.toNat F
 
 @[simp]
@@ -671,8 +672,9 @@ private lemma sum_bivarCoeffY_one_sub_pderiv_mul_pow {F : Type*} [Field F] [Char
     field_simp
     ring
 
-/-- Implicit fixed-point Lagrange-inversion series in characteristic zero [Stanley1999; Gessel2016]:
-over a field `F` of characteristic zero, if `φ(0) = 0`, `G(x, φ(x)) = φ(x)`, and
+/-- Formal-sum expansion step for an already-supplied characteristic-zero implicit fixed point
+(classical background: [Stanley1999; Gessel2016]; root existence is proved separately via Hensel
+lifting): over a field `F` of characteristic zero, if `φ(0) = 0`, `G(x, φ(x)) = φ(x)`, and
 `(∂_y G)(0, 0) = 0`, then `φ(x) = ∑_{m ≥ 1} (1 / m) [y ^ (m - 1)] (G(x, y) ^ m)`. -/
 theorem hasFormalSum_fixedPoint_charZero {F : Type*} [Field F] [CharZero F]
     {G : MvPowerSeries (Fin 2) F} {φ : F⟦X⟧}
@@ -749,8 +751,9 @@ theorem hasFormalSum_fixedPoint_charZero {F : Type*} [Field F] [CharZero F]
     refine Finset.sum_congr rfl fun m hm ↦ ?_
     simp [Nat.ne_of_gt (mem_Icc.mp hm).1, coeff_bivarCoeffY]
 
-/-- Characteristic-zero `(1 / m)` implicit power-series root formula [Stanley1999; Gessel2016]:
-over a field `F` of characteristic zero, if `φ(0) = 0`, `P(t, φ(t)) = 0`, and
+/-- Formal-sum expansion step for an already-supplied characteristic-zero implicit power-series root
+(classical background: [Stanley1999; Gessel2016]; root existence is proved separately via Hensel
+lifting): over a field `F` of characteristic zero, if `φ(0) = 0`, `P(t, φ(t)) = 0`, and
 `(∂_y P)(0, 0) = α ≠ 0`, then `φ(t) = ∑_{m ≥ 1} (m * α ^ m)⁻¹ [y ^ (m - 1)] ((α y - P) ^ m)`. -/
 theorem hasFormalSum_implicit_root_charZero {F : Type*} [Field F] [CharZero F]
     {P : MvPowerSeries (Fin 2) F} {φ : F⟦X⟧} {α : F}
@@ -803,35 +806,19 @@ private theorem coeff_implicit_root_charP_eq_sum {F : Type*} [Field F] {p : ℕ}
       PowerSeries.coeff k (φ ^ (p ^ ℓ)) = ∑ m ∈ range (N + 1), PowerSeries.coeff k (term m) := by
   intro term
   have hp_prime : p.Prime := (CharP.char_is_prime_or_zero F p).resolve_right hp.ne'
-  have : Fact p.Prime := ⟨hp_prime⟩
+  have : ExpChar F p := ExpChar.prime hp_prime
+  have : ExpChar (MvPowerSeries (Fin 2) F) p :=
+    expChar_of_injective_ringHom MvPowerSeries.C_injective p
   have he1 : 1 ≤ e := Nat.pos_of_ne_zero fun he0 ↦ by
     rw [he0, Nat.coprime_zero_right] at hpe
     exact hp_prime.ne_one hpe
-  have : CharP (MvPowerSeries (Fin 2) F) p :=
-    charP_of_injective_ringHom MvPowerSeries.C_injective p
-  have he : (e : F) ≠ 0 := by
-    rw [Ne, CharP.cast_eq_zero_iff F p]
-    intro hdvd
-    have hg := Nat.dvd_gcd dvd_rfl hdvd
-    rw [hpe.gcd_eq_one] at hg
-    exact hp_prime.ne_one (Nat.dvd_one.mp hg)
+  have he : (e : F) ≠ 0 :=
+    mt (CharP.cast_eq_zero_iff F p e).mp (hp_prime.coprime_iff_not_dvd.mp hpe)
   have hpℓ_pos : 1 ≤ p ^ ℓ := Nat.one_le_pow ℓ p hp
   obtain ⟨ψ, hψ⟩ := PowerSeries.X_dvd_iff.mpr hφ0
   have hP_frob : P =
       (MvPowerSeries.X 1 ^ (p ^ ℓ) - (φ ^ (p ^ ℓ)).toMvPowerSeries (0 : Fin 2)) ^ e * Q := by
-    rw [hfac, pow_mul]
-    congr 2
-    rw [sub_eq_add_neg, add_pow_char_pow]
-    have hpow_mv : (φ.toMvPowerSeries (0 : Fin 2)) ^ (p ^ ℓ) =
-        (φ ^ (p ^ ℓ)).toMvPowerSeries (0 : Fin 2) :=
-      (map_pow (PowerSeries.toMvPowerSeries (R := F) (0 : Fin 2)) φ (p ^ ℓ)).symm
-    have hneg_pow : (-(φ.toMvPowerSeries (0 : Fin 2))) ^ (p ^ ℓ) =
-        -((φ ^ (p ^ ℓ)).toMvPowerSeries (0 : Fin 2)) := by
-      rcases eq_or_ne p 2 with rfl | hp2
-      · have : CharP F⟦X⟧ 2 := charP_of_injective_ringHom PowerSeries.C_injective 2
-        rw [CharTwo.neg_eq, CharTwo.neg_eq, hpow_mv]
-      · rw [((hp_prime.odd_of_ne_two hp2).pow).neg_pow, hpow_mv]
-    rw [hneg_pow, ← sub_eq_add_neg]
+    rw [hfac, pow_mul, sub_pow_expChar_pow, map_pow]
   have hB : ∀ a b, a < p ^ ℓ →
       MvPowerSeries.coeff (bivarIdx a b) ((φ ^ (p ^ ℓ)).toMvPowerSeries (0 : Fin 2)) = 0 := by
     intro a b ha
@@ -895,15 +882,17 @@ theorem hasFormalSum_implicit_root_charP {F : Type*} [Field F] {p : ℕ} [CharP 
 
 /-- Positive-characteristic `2 * e * (d + p ^ ℓ)` truncation formula (original derivation from
 `FurstenbergDiagonal.lean`): under the same hypotheses as `hasFormalSum_implicit_root_charP`,
-truncating the sum at `2 * e * (d + p ^ ℓ)` recovers `PowerSeries.trunc (d + 1) (φ ^ (p ^ ℓ))`. -/
+truncating the sum at any `N ≥ 2 * e * (d + p ^ ℓ)` recovers
+`PowerSeries.trunc (d + 1) (φ ^ (p ^ ℓ))`. -/
 theorem trunc_implicit_root_charP_eq_sum {F : Type*} [Field F] {p : ℕ} [CharP F p]
     (hp : 0 < p) {P Q : MvPowerSeries (Fin 2) F} {φ : F⟦X⟧} {ℓ e : ℕ} {α : F}
     (hpe : Nat.Coprime p e)
     (hφ0 : PowerSeries.constantCoeff φ = 0)
     (hQ0 : MvPowerSeries.constantCoeff Q = α) (hα : α ≠ 0)
-    (hfac : P = (MvPowerSeries.X 1 - φ.toMvPowerSeries (0 : Fin 2)) ^ (p ^ ℓ * e) * Q) (d : ℕ) :
+    (hfac : P = (MvPowerSeries.X 1 - φ.toMvPowerSeries (0 : Fin 2)) ^ (p ^ ℓ * e) * Q)
+    {d N : ℕ} (hN : 2 * e * (d + p ^ ℓ) ≤ N) :
     PowerSeries.trunc (d + 1) (φ ^ (p ^ ℓ)) =
-      PowerSeries.trunc (d + 1) (∑ m ∈ range (2 * e * (d + p ^ ℓ) + 1),
+      PowerSeries.trunc (d + 1) (∑ m ∈ range (N + 1),
         ((e : F)⁻¹ * (α ^ (m + 1))⁻¹) •
           bivarCoeffYInt ((p ^ ℓ : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2))
             (bivarHasseDerivY (p ^ ℓ) P *
@@ -912,10 +901,9 @@ theorem trunc_implicit_root_charP_eq_sum {F : Type*} [Field F] {p : ℕ} [CharP 
   ext k
   simp only [PowerSeries.coeff_trunc]
   split_ifs with hk
-  · have hle : 2 * e * (k + p ^ ℓ) ≤ 2 * e * (d + p ^ ℓ) := by
-      gcongr
-      omega
-    rw [hsum k (2 * e * (d + p ^ ℓ)) hle, map_sum]
+  · have hle : 2 * e * (k + p ^ ℓ) ≤ N :=
+      (Nat.mul_le_mul_left (2 * e) (Nat.add_le_add_right (by omega) _)).trans hN
+    rw [hsum k N hle, map_sum]
   · rfl
 
 end ImplicitSeries
@@ -988,24 +976,35 @@ section
 
 private local instance : Fact (Nat.Prime 2) := ⟨by decide⟩
 
-/-- Concrete positive-characteristic witness for `trunc_implicit_root_charP_eq_sum` over `ZMod 2`
-on `P(t, y) = (y - t) ^ 2 * (1 + y)` (`p = 2`, `ℓ = 1`, `e = 1`, `d = 1`). -/
+/-- Concrete non-degenerate positive-characteristic witness for `trunc_implicit_root_charP_eq_sum`
+over `ZMod 2` on `P(t, y) = (y - t) ^ 6 * (1 + y)` (`p = 2`, `ℓ = 1`, `e = 3`, `d = 2`):
+retains the nonzero degree-2 term `Polynomial.X ^ 2` of `φ ^ 2` and exercises `e ≥ 2` (so the
+`m = 0` summand has nonnegative `y`-index `2`). -/
 private example :
     let P : MvPowerSeries (Fin 2) (ZMod 2) :=
-      (MvPowerSeries.X 1 - MvPowerSeries.X 0) ^ 2 * (1 + MvPowerSeries.X 1)
-    PowerSeries.trunc 2 ((PowerSeries.X : (ZMod 2)⟦X⟧) ^ (2 ^ 1)) =
-      PowerSeries.trunc 2 (∑ m ∈ range (2 * 1 * (1 + 2 ^ 1) + 1),
-        (((1 : ℕ) : ZMod 2)⁻¹ * ((1 : ZMod 2) ^ (m + 1))⁻¹) •
-          bivarCoeffYInt ((2 ^ 1 : ℤ) * ((1 : ℤ) * ((m : ℤ) + 1) - 2))
-            (bivarHasseDerivY (2 ^ 1) P *
-              (MvPowerSeries.C (1 : ZMod 2) * MvPowerSeries.X 1 ^ (2 ^ 1 * 1) - P) ^ m)) := by
+      (MvPowerSeries.X 1 - MvPowerSeries.X 0) ^ (2 ^ 1 * 3) * (1 + MvPowerSeries.X 1)
+    PowerSeries.trunc 3 ((PowerSeries.X : (ZMod 2)⟦X⟧) ^ (2 ^ 1)) = Polynomial.X ^ 2 ∧
+      (Polynomial.X ^ 2 : (ZMod 2)[X]) ≠ 0 ∧
+      PowerSeries.trunc 3 ((PowerSeries.X : (ZMod 2)⟦X⟧) ^ (2 ^ 1)) =
+        PowerSeries.trunc 3 (∑ m ∈ range (2 * 3 * (2 + 2 ^ 1) + 1),
+          (((3 : ℕ) : ZMod 2)⁻¹ * ((1 : ZMod 2) ^ (m + 1))⁻¹) •
+            bivarCoeffYInt ((2 ^ 1 : ℤ) * ((3 : ℤ) * ((m : ℤ) + 1) - 2))
+              (bivarHasseDerivY (2 ^ 1) P *
+                (MvPowerSeries.C (1 : ZMod 2) * MvPowerSeries.X 1 ^ (2 ^ 1 * 3) - P) ^ m)) := by
   intro P
   have hfac : P = (MvPowerSeries.X 1 -
-      (PowerSeries.X : (ZMod 2)⟦X⟧).toMvPowerSeries (0 : Fin 2)) ^ (2 ^ 1 * 1) *
+      (PowerSeries.X : (ZMod 2)⟦X⟧).toMvPowerSeries (0 : Fin 2)) ^ (2 ^ 1 * 3) *
       (1 + MvPowerSeries.X 1) := by
     simp [P, PowerSeries.toMvPowerSeries_X]
-  exact trunc_implicit_root_charP_eq_sum (p := 2) (ℓ := 1) (e := 1) (Q := 1 + MvPowerSeries.X 1)
-    (by decide) (by decide) PowerSeries.constantCoeff_X (by simp) one_ne_zero hfac 1
+  refine ⟨?_, ?_, trunc_implicit_root_charP_eq_sum (p := 2) (ℓ := 1) (e := 3)
+      (Q := 1 + MvPowerSeries.X 1) (by decide) (by decide) PowerSeries.constantCoeff_X (by simp)
+      one_ne_zero hfac (d := 2) (N := 2 * 3 * (2 + 2 ^ 1)) le_rfl⟩
+  · ext k
+    simp only [PowerSeries.coeff_trunc, PowerSeries.coeff_X_pow, Polynomial.coeff_X_pow]
+    split_ifs <;> first | rfl | omega
+  · intro h0
+    have h1 := congrArg (fun p : (ZMod 2)[X] ↦ p.coeff 2) h0
+    simp at h1
 
 end
 
