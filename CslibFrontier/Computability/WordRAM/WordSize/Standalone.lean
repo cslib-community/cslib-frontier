@@ -46,8 +46,9 @@ and startup/IO wrappers built on `CslibFrontier.Computability.WordRAM.WordSize.C
   `base + packedWords src.frontier w₁ w₂` and peak frontier `base + packedWords S_peak w₁ w₂`,
   reusing `growWordCode`, `shrinkWordCode`, and `Cslib.WordRAM.Resizable.RCode.IsRandFree`. The
   `WithRand` hooks, their constructor `@[simp]` equations, `compileRCodeWithRand_def`,
-  `rSingle_set_reg`, `rBidir_unpackAllRegs_exec`, and `rBidir_packAllRegs_exec` remain public for
-  randomized clients that inject custom `RCode.rand` gadgets.
+  `rSingle_set_reg`, `rBidir_exactWidth_exec`, `rBidir_unpackAllRegs_exec`, and
+  `rBidir_packAllRegs_exec` remain public for randomized clients that inject custom `RCode.rand`
+  gadgets.
 * **Startup and I/O wrappers**: fixed source width (`compileBakeWidthCode`, initializes `w₁`;
   caller still supplies `base`), custom width initializers (`compileWithWidthRule`, initializes `w₁`
   via `initW`; caller still supplies `base`), doubling (`compileDoubleCode`, sets `w₁ = 2 * w₂`;
@@ -94,6 +95,7 @@ the source program (and `0` when none appear).
   `Cslib.WordRAM.WordSize.ExecutesBounded.mapSimulates`
 * `Cslib.WordRAM.WordSize.rSingleCond_holds`,
   `Cslib.WordRAM.WordSize.rSingle_set_reg`,
+  `Cslib.WordRAM.WordSize.rBidir_exactWidth_exec`,
   `Cslib.WordRAM.WordSize.rBidir_unpackAllRegs_exec`,
   `Cslib.WordRAM.WordSize.rBidir_packAllRegs_exec`
 * `Cslib.WordRAM.WordSize.compileRCodeSingleWithRand_exec`,
@@ -2016,6 +2018,34 @@ private theorem rBidir_lift_regOnly {r C w₂ Lp T : ℕ} {code : Code .exact (b
       (congrFun hdm a).trans (hsb.zero_above ha),
     RData.extend_regs_of_forall_ne _ _ _ fun k hk => by fin_index⟩
 
+/-- Execute the leading `.exactWidth` probe into scratch slot 0 of `rBidirRegs r C`, preserving
+word-boundedness and `RMultiRel` and returning the equality witnesses for target width `w₂` and
+stored source width `w₁`. -/
+theorem rBidir_exactWidth_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
+    {tgt : RData (rBidirRegs r C)} (htb : tgt.Bounded w₂) (hfr0 : tgt.frontier ≤ Lp)
+    (hrel : RMultiRel r (3 * C) base w₁ w₂ src (tgt.comap (rBidirMultiMap r C))) :
+    let d := 3 * C
+    let wSlot := Fin.castAdd 3 (Fin.castAdd r (multiScratch r d ⟨0, by wram_omega⟩))
+    let t₁ := tgt.set wSlot w₂
+    RDemonicExec (B := .exact) w₂ Lp (.op (.exactWidth wSlot)) tgt 1 (· = t₁) ∧
+      t₁.Bounded w₂ ∧
+      RMultiRel r d base w₁ w₂ src (t₁.comap (rBidirMultiMap r C)) ∧
+      t₁.regs wSlot = w₂ ∧
+      t₁.regs (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r d))) = w₁ := by
+  intro d wSlot t₁
+  have ht₁b : t₁.Bounded w₂ := htb.set (fits_self w₂)
+  have hrel₁ : RMultiRel r d base w₁ w₂ src (t₁.comap (rBidirMultiMap r C)) :=
+    rMultiRel_frame hrel (ht₁b.comap _)
+      (fun k hk => Function.update_of_ne (by
+        fin_index [rBidirMultiMap, wSlot, multiScratch, d]) _ _)
+      (Function.update_of_ne (by
+        fin_index [rBidirMultiMap, rMultiSizeReg, wSlot, multiScratch, multiRegs,
+          multiScratchCount, bidirRegs, d]) _ _) rfl rfl
+  have hlt := (multiWidthReg r d).isLt
+  exact ⟨.op hfr0 (RData.put_of_fits (fits_self w₂)) rfl, ht₁b, hrel₁, by simp [t₁],
+    (congrArg t₁.regs (Fin.ext (by simp [rBidirMultiMap, hlt, d]))).symm.trans
+      hrel₁.data_rel.width_eq⟩
+
 /-- Unpack multi-word source registers in `rBidirRegs r C` into the single-word layout via
 `unpackAllRegsCode` when `w₁ ≤ w₂`, returning a lifted `RDemonicExec` step preserving memory and
 word-boundedness and establishing `RSingleRel`. -/
@@ -2105,21 +2135,7 @@ theorem compileRCodeWithRand_exec {isExact : Bool} {C r base S_peak w₁ w₂ T 
   have hfr0 : tgt.frontier ≤ Lp := hrel.frontier_eq ▸
     Nat.add_le_add_left (packedWords_mono h.frontier_le le_rfl) base
   let t1 := tgt.set wSlot w₂
-  have h1 : RDemonicExec (B := .exact) w₂ Lp (.op (.exactWidth wSlot)) tgt 1 (· = t1) :=
-    .op hfr0 (RData.put_of_fits (fits_self w₂)) rfl
-  have ht1b : t1.Bounded w₂ := htb.set (fits_self w₂)
-  have hrel1 : RMultiRel r d base w₁ w₂ src (t1.comap (rBidirMultiMap r C)) :=
-    rMultiRel_frame hrel (ht1b.comap _)
-      (fun k hk => Function.update_of_ne (by
-        fin_index [rBidirMultiMap, wSlot, multiScratch, d]) _ _)
-      (Function.update_of_ne (by
-        fin_index [rBidirMultiMap, rMultiSizeReg, wSlot, multiScratch, multiRegs,
-          multiScratchCount, bidirRegs, d]) _ _) rfl rfl
-  have hw_eq : t1.regs (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r d))) = w₁ := by
-    have hlt := (multiWidthReg r d).isLt
-    exact (congrArg t1.regs (Fin.ext (by simp [rBidirMultiMap, hlt, d]))).symm.trans
-      hrel1.data_rel.width_eq
-  have ht1_w : t1.regs wSlot = w₂ := by simp [t1]
+  obtain ⟨h1, ht1b, hrel1, ht1_w, hw_eq⟩ := rBidir_exactWidth_exec htb hfr0 hrel
   rw [compileRCodeWithRand_def]
   by_cases hle : w₁ ≤ w₂
   · rw [ite_eq_left hle]

@@ -44,7 +44,7 @@ private theorem isFar_top_cliqueFree :
 example : ¬ IsOneSidedTester (triangleTester 3 1) (fun G => G.CliqueFree 3) (1 / 10) 3 :=
   fun h => by
     have h₁ := h.reject ⊤ isFar_top_cliqueFree
-    rw [acceptProb_triangleTester, card_cliqueFinset_top] at h₁
+    rw [acceptProb_triangleTester (by decide), card_cliqueFinset_top] at h₁
     norm_num at h₁
 
 -- With no samples, the bipartiteness tester accepts every graph and fails soundness on `K₃`.

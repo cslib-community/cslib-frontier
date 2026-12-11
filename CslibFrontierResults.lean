@@ -197,6 +197,7 @@ import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
 import CslibFrontierResults.Entries.SmolenskyExtensions
 import CslibFrontierResults.Entries.ODonnellDerandomization
+import CslibFrontierResults.Entries.LogarithmicTimeHierarchy
 import CslibFrontierResults.Entries.BabaiSzemerediReachability
 import CslibFrontierResults.Entries.CircuitLowerBoundsAndPIT
 import CslibFrontierResults.Entries.SanthanamWilliams
@@ -208,6 +209,7 @@ import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.MacWilliamsGleasonAndMDS
 import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.MissingStringAdviceHierarchy
+import CslibFrontierResults.Entries.MurtyLemkeTrap
 import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
@@ -254,6 +256,7 @@ import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.LexBFS
 import CslibFrontierResults.Entries.InternalRegret
 import CslibFrontierResults.Entries.SparseIncidenceCounting
+import CslibFrontierResults.Entries.LinearDecisionTreeThreeSum
 import CslibFrontierResults.Entries.NCLBandwidth
 import CslibFrontierResults.Entries.MarcusSpielmanSrivastava
 import CslibFrontierResults.Entries.PACLowerBounds
@@ -334,6 +337,7 @@ import CslibFrontierResults.Entries.SzemerediTrotter
 import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
 import CslibFrontierResults.Entries.InvertingOntoFunctionsMachines
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
+import CslibFrontierResults.Entries.FredmanMinPlus
 import CslibFrontierResults.Entries.FoldedWronskianRankCondenser
 import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance
@@ -362,6 +366,7 @@ import CslibFrontierResults.Entries.Algebrization
 import CslibFrontierResults.Entries.USTCONAdviceLogSpace
 import CslibFrontierResults.Entries.ODonnellCondorcet
 import CslibFrontierResults.Entries.InformationTransfer
+import CslibFrontierResults.Entries.LeximinCommonOrderEFX
 import CslibFrontierResults.Entries.EvolutionaryStability
 import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
 import CslibFrontierResults.Entries.BooleanAggregation

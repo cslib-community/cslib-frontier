@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Event -- shake: keep
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
@@ -1886,21 +1885,7 @@ theorem compileRCodeRand_program {isExact : Bool} {C a r base S_peak w₁ w₂ :
   set t₁ := tgt.set wSlot w₂
   have hfr0 : tgt.frontier ≤ Lp :=
     hrel.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono h.frontier_le le_rfl) base
-  have h1 : RDemonicExec (B := .exact) w₂ Lp (.op (.exactWidth wSlot)) tgt 1 (· = t₁) :=
-    .op hfr0 (RData.put_of_fits (fits_self w₂)) rfl
-  have ht₁b : t₁.Bounded w₂ := htb.set (fits_self w₂)
-  have hrel₁ : RMultiRel r D base w₁ w₂ src (t₁.comap (rBidirMultiMap r cap)) :=
-    ⟨hrel.src_bounded, ht₁b.comap _, multiRel_frame_ge hrel.data_rel (ht₁b.1.comap _)
-      (fun k hk => Function.update_of_ne (by fin_index [rBidirMultiMap, wSlot, multiScratch, D]) _
-        _)
-      rfl, hrel.frontier_eq, (Function.update_of_ne (by
-        fin_index [rBidirMultiMap, rMultiSizeReg, wSlot, multiScratch, multiRegs,
-          multiScratchCount, bidirRegs, D]) _ _).trans hrel.size_eq⟩
-  have hwSlot : t₁.regs wSlot = w₂ := by simp [t₁]
-  have hw₁eq : t₁.regs (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r D))) = w₁ := by
-    have hlt := (multiWidthReg r D).isLt
-    exact (congrArg t₁.regs (Fin.ext (by simp [rBidirMultiMap, hlt, D]))).symm.trans
-      hrel₁.data_rel.width_eq
+  obtain ⟨h1, ht₁b, hrel₁, hwSlot, hw₁eq⟩ := rBidir_exactWidth_exec htb hfr0 hrel
   set br : RCode .exact (rRandBidirRegs r C a) :=
     .branch (.lt wSlot (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r D))))
       ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename (rBidirMultiMap r cap))

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable
-import CslibFrontier.Computability.WordRAM.MapOp
 
 /-!
 # Plain-import regression witnesses for Word-RAM word-size simulation
@@ -589,11 +588,13 @@ example (out : Fin (randBidirRegs 2 2 0)) (y : Data 2) :
     let m : ProbComp (Data 2 × ℕ) := ProbComp.unifFin 2 >>= fun k => pure (x₁.set 0 k.val, 2)
     (⨆ t : ℕ, (evalRand 3 ((compileCodeRand false 2 0 c).program out) t ⟨0, tgt⟩).toOuterMeasure
       (bidirHaltedFiber 2 2 0 1 2 5 3 (fun _ => 0) (fun _ => 0) y)) =
-      (Prod.fst <$> m).eval y :=
-  (compileCodeRand_program (C := 2) (a := 0) (base := 1) (w₂ := 3) (by omega) (by omega)
-    (by decide) out (zero_bidirBounded (by decide) (by decide))
-    (zero_bidirRel (by omega) (by decide) (by decide))
-    (exec_constRand false (w₁ := 5) (S := 2) (b := 2) (by decide))).2.2.2.2.2.2 y
+      (Prod.fst <$> m).eval y := by
+  obtain ⟨-, -, -, -, -, -, hfib⟩ :=
+    compileCodeRand_program (C := 2) (a := 0) (base := 1) (w₂ := 3) (by omega) (by omega)
+      (by decide) out (zero_bidirBounded (by decide) (by decide))
+      (zero_bidirRel (by omega) (by decide) (by decide))
+      (exec_constRand false (w₁ := 5) (S := 2) (b := 2) (by decide))
+  exact hfib y
 
 example (out : Fin (randBidirRegs 2 1 1)) :
     let tgt := initBidir 2 (oversampleCap 1 1) 1 2
@@ -671,11 +672,15 @@ private theorem exec_growRandShrink (isExact : Bool) {w₁ : ℕ} (hw : 3 ≤ w�
       RCode (wordBasis isExact) 1) s1 μ 3 1 := by
     simpa [PMF.pure_bind] using (hconst.seq (μ₂ := fun _ => μ) (T₂ := fun _ => 2) fun _ hy => by
       obtain rfl : _ = s2 := by simpa using hy
-      exact hrs).mono (T' := 3) (by simp; norm_num)
+      exact hrs).mono (T' := 3) (by
+        simp
+        norm_num)
   simpa [growRandShrinkCode, PMF.pure_bind] using
     (hgrow.seq (μ₂ := fun _ => μ) (T₂ := fun _ => 3) fun _ hy => by
       obtain rfl : _ = s1 := by simpa using hy
-      exact htail).mono (T' := 5) (by simp; norm_num)
+      exact htail).mono (T' := 5) (by
+        simp
+        norm_num)
 
 example (out : Fin (rRandBidirRegs 1 2 0)) :
     let tgt := initRandRBidir 1 2 0 1 5
