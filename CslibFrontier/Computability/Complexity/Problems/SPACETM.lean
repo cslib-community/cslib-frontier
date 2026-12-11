@@ -136,6 +136,55 @@ namespace SPACETMInstance
     (fun ⟨m, x, s⟩ => ⟨m, x, s⟩) (fun a => (a.machine, a.input, a.space))
     (fun _ => rfl) (fun _ => rfl)
 
+/-- Total polynomial-time decoder for `Universal.eSpaceLoopState`. -/
+@[expose] def spaceLoopStateDecoder : Decoder eSpaceLoopState :=
+  (Decoder.pair descDecoder
+    (.pair (.list .unary)
+      (.pair .unary
+        (.pair cfgDecoder
+          (.pair (.list .unary)
+            (.pair (.list (.pair .unary .unary)) .bool)))))).map
+    (fun ⟨desc, input, space, cfg, output, bounds, withinSpace⟩ =>
+      ⟨desc, input, space, cfg, output, bounds, withinSpace⟩)
+    (fun s => (s.desc, s.input, s.space, s.cfg, s.output, s.bounds, s.withinSpace))
+    (fun _ => rfl) (fun _ => rfl)
+
+/-- Base universal space-loop input `(a.machine, a.input.map eBit, 0, a.space)` for `a`. -/
+@[expose] def spaceLoopBaseIn (a : SPACETMInstance) : Desc × List ℕ × ℕ × ℕ :=
+  (a.machine, a.input.map eBit, 0, a.space)
+
+/-- Polynomial-time upper bound `1200 * (|eInS a.spaceLoopBaseIn| + 1) ^ 2` on the encoded
+bit-length of every `spaceLoopStep` iterate starting from `spaceLoopInit a.spaceLoopBaseIn`. -/
+@[expose] def loopStateBudget (a : SPACETMInstance) : ℕ :=
+  1200 * ((eInS a.spaceLoopBaseIn).length + 1) ^ 2
+
+/-- Every `spaceLoopStep` iterate starting from `spaceLoopInit a.spaceLoopBaseIn` has encoded
+bit-length at most `a.loopStateBudget`. -/
+theorem length_eSpaceLoopState_iterate_le_loopStateBudget (a : SPACETMInstance) (k : ℕ) :
+    (eSpaceLoopState (spaceLoopStep^[k] (spaceLoopInit a.spaceLoopBaseIn))).length ≤
+      a.loopStateBudget :=
+  length_eSpaceLoopState_iterate_le a.spaceLoopBaseIn k
+
+/-- `a.spaceLoopBaseIn` is computable in polynomial time into `eInS`. -/
+@[fun_prop]
+theorem computableInPolyTime_spaceLoopBaseIn :
+    ComputableInPolyTime spaceLoopBaseIn encSPACETMInstance eInS := by
+  have := computableInPolyTime_map_eBit
+  fun_prop [spaceLoopBaseIn, eInS]
+
+/-- `a.loopStateBudget` is computable in polynomial time in unary from `encSPACETMInstance`. -/
+@[fun_prop]
+theorem computableInPolyTime_loopStateBudget :
+    ComputableInPolyTime loopStateBudget encSPACETMInstance encUnary := by
+  have hlen : ComputableInPolyTime (fun a : SPACETMInstance => (eInS a.spaceLoopBaseIn).length)
+      encSPACETMInstance encUnary :=
+    (ComputableInPolyTime.encoding_length eInS).comp computableInPolyTime_spaceLoopBaseIn
+  have hsq : ComputableInPolyTime (fun a : SPACETMInstance =>
+      1200 * (((eInS a.spaceLoopBaseIn).length + 1) * ((eInS a.spaceLoopBaseIn).length + 1)))
+      encSPACETMInstance encUnary := by
+    fun_prop
+  exact hsq.of_enc_eq fun a => by simp [loopStateBudget, sq]
+
 /-- Upper bound on the encoded bit-length of any simulated configuration of `a.machine` on
 `a.input.map eBit` that visits at most `a.space` work-tape cells
 (`Turing.MultiTapeTM.Universal.length_eCfg_le_space`). -/
