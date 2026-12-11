@@ -477,7 +477,7 @@ theorem upperHemicontinuousOn_pi {ι X : Type*} {Y : ι → Type*} [Finite ι]
     (hF_uhc : ∀ i, UpperHemicontinuousOn (F i) s) :
     UpperHemicontinuousOn (fun x => Set.univ.pi fun i => F i x) s := by
   classical
-  haveI := Fintype.ofFinite ι
+  have : Fintype ι := Fintype.ofFinite ι
   let e : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
   let φ : (∀ j : Fin (Fintype.card ι), Y (e j)) → ∀ i : ι, Y i := Equiv.piCongrLeft Y e
   have hφ_cont : Continuous φ := continuous_pi fun i => by

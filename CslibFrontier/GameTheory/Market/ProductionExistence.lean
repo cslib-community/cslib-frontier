@@ -170,7 +170,10 @@ theorem isBounded_attainableProduction [Finite G] (E : ProductionEconomy I J G)
     have hμ_tend : Tendsto (fun k => μ (φ k)) atTop atTop := tendsto_atTop_mono (fun k =>
       ((by exact_mod_cast hφ.id_le k : (k : ℝ) ≤ (φ k : ℝ)).trans (by linarith)).trans
         (hμ_gt (φ k)).le) tendsto_natCast_atTop_atTop
-    refine le_of_tendsto_of_tendsto (tendsto_const_nhds.div_atTop hμ_tend)
+    have hlhs : Tendsto (fun k => ((∑ i : I, lb i g) - E.totalEndowment g) / μ (φ k))
+        atTop (𝓝 0) :=
+      tendsto_const_nhds.div_atTop hμ_tend
+    refine le_of_tendsto_of_tendsto hlhs
       (by
         simp_rw [totalProduction_eq_sum]
         exact (continuous_finsetSum Finset.univ fun j _ =>
@@ -200,8 +203,7 @@ theorem isBounded_attainableProduction [Finite G] (E : ProductionEconomy I J G)
       ext k
       have h0 : ∑ j : J, w₀ j k = 0 := totalProduction_eq_sum w₀ k ▸ congr_fun h_totProd_zero k
       have hadd : ∑ j : J, Function.update w₀ j' 0 j k + w₀ j' k = ∑ j : J, w₀ j k := by
-        rw [← totalProduction_eq_sum _ k, ← congr_fun hpos_tot k, totalProduction_eq_sum,
-          ← Finset.sum_add_distrib]
+        rw [← congr_fun hpos_tot k, totalProduction_eq_sum, ← Finset.sum_add_distrib]
         exact Finset.sum_congr rfl fun j _ => by
           rcases eq_or_ne j j' with rfl | hj <;> simp [hj]
       rw [totalProduction_eq_sum, Pi.neg_apply]
@@ -268,7 +270,7 @@ private lemma quasiconcaveOn_of_continuousOn_of_convexPref {E : Type*} [Topologi
   intro c x hx y hy a b ha hb hab
   wlog hxy : u y ≤ u x generalizing x y a b
   · simpa only [add_comm (a • x) (b • y)] using
-      this y hy x hx b a hb ha (add_comm a b ▸ hab) (le_of_not_ge hxy)
+      this hy hx hb ha (add_comm a b ▸ hab) (le_of_not_ge hxy)
   refine ⟨hX_conv hx.1 hy.1 ha hb hab, ?_⟩
   rcases eq_or_lt_of_le ha with rfl | ha_pos
   · simp only [zero_add] at hab
@@ -296,10 +298,11 @@ private lemma quasiconcaveOn_of_continuousOn_of_convexPref {E : Type*} [Topologi
     have hnhds_le : 𝓝[>] (0 : ℝ) ≤ 𝓝[Icc (0 : ℝ) 1] 0 := nhdsWithin_le_iff.mpr
       (mem_nhdsWithin.mpr ⟨Iio 1, isOpen_Iio, zero_lt_one, fun _ hs => ⟨hs.2.le, hs.1.le⟩⟩)
     have hzx0 : (u ∘ γ) 0 < u x := by simpa [hγ0] using hzx
+    have h_icc : ∀ᶠ s in 𝓝[Icc (0 : ℝ) 1] 0, u (γ s) < u x := hγ_u (isOpen_Iio.mem_nhds hzx0)
     have h_ev : ∀ᶠ s in 𝓝[>] (0 : ℝ), 0 < s ∧ s < 1 ∧ u (γ s) < u x :=
       Eventually.and self_mem_nhdsWithin <|
         Eventually.and (nhdsWithin_le_nhds (isOpen_Iio.mem_nhds zero_lt_one)) <|
-          (hγ_u (isOpen_Iio.mem_nhds hzx0)).filter_mono hnhds_le
+          h_icc.filter_mono hnhds_le
     obtain ⟨s, hs_pos, hs_lt, huγs_lt⟩ := h_ev.exists
     set p : ℝ := s + (1 - s) * a
     have hp_gt : a < p := by nlinarith
@@ -440,7 +443,7 @@ private lemma mem_demandSet_of_mem_truncatedDemand {I J G : Type*} [Fintype I] [
 private lemma convex_argmaxSet_expenditure {G : Type*} [Fintype G] {K : Set (G → ℝ)}
     (hK_conv : Convex ℝ K) (p : G → ℝ) :
     Convex ℝ (Cslib.Berge.argmaxSet (fun _ => K) expenditure p) :=
-  fun _ hy₁ _ hy₂ _ _ ha hb hab => by
+  fun _ hy₁ _ hy₂ a b ha hb hab => by
     refine ⟨hK_conv hy₁.1 hy₂.1 ha hb hab, fun z hz => ?_⟩
     rw [expenditure_add, expenditure_smul_right, expenditure_smul_right]
     linarith [mul_le_mul_of_nonneg_left (hy₁.2 z hz) ha,
@@ -473,7 +476,7 @@ private lemma expenditure_lt_of_forall_lt {G : Type*} [Fintype G] {x ω p : G �
   exact Finset.sum_pos' (fun g _ => mul_nonneg (hp.1 g) (sub_nonneg.mpr (hlt g).le))
     ⟨g₀, Finset.mem_univ g₀, mul_pos hpg₀ (sub_pos.mpr (hlt g₀))⟩
 
-private lemma truncatedExcessDemand_convex {I J G : Type*} [Fintype I] [Fintype J] [Fintype G]
+private lemma truncatedExcessDemand_convex {I J G : Type*} [Fintype I] [Fintype J]
     (E : ProductionEconomy I J G) {DT : I → (G → ℝ) → Set (G → ℝ)}
     {ST : J → (G → ℝ) → Set (G → ℝ)} (hDT_conv : ∀ i p, Convex ℝ (DT i p))
     (hST_conv : ∀ j p, Convex ℝ (ST j p)) (p : G → ℝ) :
@@ -593,16 +596,17 @@ theorem exists_isCompetitiveEquilibrium {I J G : Type*} [Fintype I] [Fintype J] 
   have hZ_ne : ∀ p ∈ priceSimplex G, (Z p).Nonempty := fun p hp => by
     choose x hx using fun i => truncatedDemand_nonempty Set.inter_subset_left (hXT_comp i)
       (hu_cont i) ⟨x₀ i, hx₀_XT i, (hx₀_strict i p hp).le⟩
-    choose y hy using fun j => Cslib.Berge.argmaxSet_nonempty ⟨0, hYT_zero j⟩ (hYT_comp j)
+    choose y hy using fun j => Cslib.Berge.argmaxSet_nonempty (Γ := fun _ => YT j)
+      (u := expenditure) ⟨0, hYT_zero j⟩ (hYT_comp j)
       (continuous_expenditure_right p).continuousOn
     exact ⟨_, ⟨x, y⟩, ⟨fun i _ => hx i, fun j _ => hy j⟩, rfl⟩
   have hZ_comp : ∀ p ∈ priceSimplex G, IsCompact (Z p) := fun p _ =>
     ((isCompact_univ_pi fun i => hDT_comp i p).prod
       (isCompact_univ_pi fun j => hST_comp j p)).image E.continuous_productionExcessDemand
-  have hZ_conv : ∀ p ∈ priceSimplex G, Convex ℝ (Z p) := E.truncatedExcessDemand_convex
-    (DT := DT) (ST := ST)
-    (fun i p => truncatedDemand_convex Set.inter_subset_left (hXT_conv i) (hqc i) (mT i) p)
-    fun j p => convex_argmaxSet_expenditure ((hY_conv j).inter (convex_Icc _ _)) p
+  have hZ_conv : ∀ p ∈ priceSimplex G, Convex ℝ (Z p) := fun p _ =>
+    E.truncatedExcessDemand_convex (DT := DT) (ST := ST)
+      (fun i p => truncatedDemand_convex Set.inter_subset_left (hXT_conv i) (hqc i) (mT i) p)
+      (fun j p => convex_argmaxSet_expenditure ((hY_conv j).inter (convex_Icc _ _)) p) p
   have hZ_uhc : UpperHemicontinuousOn Z (priceSimplex G) := E.truncatedExcessDemand_uhc
     (DT := DT) (ST := ST) hDT_comp hST_comp
     (fun i => truncatedDemand_upperHemicontinuousOn Set.inter_subset_left (hXT_comp i)
