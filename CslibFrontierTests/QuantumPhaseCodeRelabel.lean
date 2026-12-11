@@ -20,7 +20,7 @@ def sparseEmbedding : Fin 2 ↪ Fin 4 :=
 def sparseRelabel (i : ℕ) : ℕ := 2 * i
 
 def codes : List PhaseGateCode :=
-  [(true, false, 0, [1]), (false, false, 1, [0])]
+  [(true, ⟨false, 0, [1]⟩), (false, ⟨false, 1, [0]⟩)]
 
 theorem codes_wellFormed (c : PhaseGateCode) (hc : c ∈ codes) : c.WellFormed 2 := by
   simp only [codes, List.mem_cons, List.not_mem_nil, or_false] at hc

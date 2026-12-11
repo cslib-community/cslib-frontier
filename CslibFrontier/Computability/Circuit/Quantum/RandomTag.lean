@@ -55,7 +55,7 @@ private theorem readout_classical {n m : ℕ} (hm : 0 < m) :
 zero and the decision of `F` on wire one. -/
 def UniformCircuitFamily.randomTag (F : UniformCircuitFamily) : UniformCircuitFamily where
   width n := n + 3 + F.width (n + 1)
-  gates n := [(true, n + 2, [])] ++ (tagCopy n ++
+  gates n := [⟨true, n + 2, []⟩] ++ (tagCopy n ++
     ((F.gates (n + 1)).map (shift (n + 3)) ++ tagReadout n))
   computableInPolyTime_width := by have := F.computableInPolyTime_width; fun_prop
   computableInPolyTime_gates := by
@@ -63,9 +63,7 @@ def UniformCircuitFamily.randomTag (F : UniformCircuitFamily) : UniformCircuitFa
     have hc : ComputableInPolyTime tagCopy encUnary (encList encGateCode) := by
       unfold tagCopy outputCopyCodes outQubit
       fun_prop
-    have hshift (o : ℕ) : shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
-    unfold tagReadout swapWireCodes
-    simp only [hshift]
+    unfold tagReadout swapWireCodes shift GateCode.relabel
     fun_prop
   le_width n := by omega
   width_pos n := by omega
@@ -180,10 +178,10 @@ private theorem tag_prob (F : UniformCircuitFamily) (x : List Bool) (joint : Boo
     conv_lhs => rw [hi, ← embedState_ket]
     rw [Circuit.ofCodes_map_shift le_rfl (F.wellFormed _), Circuit.eval_mapWires_embedState]
     rfl
-  have hH : Circuit.eval (Circuit.ofCodes N [(true, n + 2, [])]) (ket (inputState N x)) =
+  have hH : Circuit.eval (Circuit.ofCodes N [⟨true, n + 2, []⟩]) (ket (inputState N x)) =
       s • (ket (tagBasis hm x true) + ket (tagBasis hm x false)) := by
     obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp
-      (isSome_toPlacedGate?_iff.mpr (show WellFormed N (true, n + 2, []) from ⟨hl, rfl⟩))
+      (isSome_toPlacedGate?_iff.mpr (show WellFormed N ⟨true, n + 2, []⟩ from ⟨hl, rfl⟩))
     have hz : inputState N x ⟨n + 2, hl⟩ = false :=
       List.getD_eq_default _ _ (by dsimp [n]; omega)
     simp [Circuit.ofCodes, hg, eval_toPlacedGate_hadamard_ket hg hl, hz,

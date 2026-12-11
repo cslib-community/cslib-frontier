@@ -39,15 +39,15 @@ def constFamily (k : ℕ) (hk : 0 < k) (gs : List GateCode)
 
 /-- One Hadamard gate on qubit `0`. -/
 def coin : UniformCircuitFamily :=
-  constFamily 1 (by norm_num) [(true, 0, [])] fun g hg n => by
+  constFamily 1 (by norm_num) [⟨true, 0, []⟩] fun g hg n => by
     obtain rfl := List.mem_singleton.mp hg
     simp [GateCode.WellFormed]
 
 -- The coin accepts with probability `1 / 2`: positive, but neither `0` nor `1`.
 theorem acceptProb_coin : coin.acceptProb [] = 1 / 2 := by
-  change acceptProb 1 [(true, 0, [])] [] = 1 / 2
+  change acceptProb 1 [⟨true, 0, []⟩] [] = 1 / 2
   rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-    show acceptGap [(true, 0, [])] [false] = 1 by decide]
+    show acceptGap [⟨true, 0, []⟩] [false] = 1 by decide]
   norm_num [hadamardCount]
 
 example : 0 < coin.acceptProb [] ∧ coin.acceptProb [] ≠ 1 := by
@@ -55,7 +55,7 @@ example : 0 < coin.acceptProb [] ∧ coin.acceptProb [] ≠ 1 := by
   norm_num
 
 -- Opposite phases on the two equally likely outputs cancel the return amplitude.
-example : (Circuit.run (Circuit.ofCodes 1 (GateCode.phaseOracleCodes [(true, 0, [])] 0))
+example : (Circuit.run (Circuit.ofCodes 1 (GateCode.phaseOracleCodes [⟨true, 0, []⟩] 0))
     (inputState 1 [])).ofLp (inputState 1 []) = 0 := by
   rw [Circuit.run_phaseOracleCodes_input (by decide) (by decide)]
   change 1 - 2 * (coin.acceptProb [] : ℂ) = 0
@@ -89,22 +89,22 @@ example : (Set.univ : Set Unit) ∈ ⋃ C, DTIME encUnit fun n =>
 the circuit accepts exactly when `flip` holds. -/
 def twice (flip : Bool) : UniformCircuitFamily :=
   constFamily 1 (by norm_num)
-    ((if flip then [(false, 0, [])] else []) ++ [(true, 0, []), (true, 0, [])]) fun g hg n => by
+    ((if flip then [⟨false, 0, []⟩] else []) ++ [⟨true, 0, []⟩, ⟨true, 0, []⟩]) fun g hg n => by
     cases flip <;> simp only [Bool.false_eq_true, ite_false, ite_true, List.nil_append,
       List.cons_append, List.mem_cons, List.not_mem_nil, or_false] at hg <;>
       rcases hg with rfl | rfl | rfl <;> simp [GateCode.WellFormed]
 
 -- From `|0⟩` the four accepting pairs of paths cancel; after the NOT gate they add up to `2 ^ 2`.
 theorem acceptProb_twice_false : (twice false).acceptProb [] = 0 := by
-  change acceptProb 1 [(true, 0, []), (true, 0, [])] [] = 0
+  change acceptProb 1 [⟨true, 0, []⟩, ⟨true, 0, []⟩] [] = 0
   rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-    show acceptGap [(true, 0, []), (true, 0, [])] [false] = 0 by decide]
+    show acceptGap [⟨true, 0, []⟩, ⟨true, 0, []⟩] [false] = 0 by decide]
   norm_num
 
 theorem acceptProb_twice_true : (twice true).acceptProb [] = 1 := by
-  change acceptProb 1 [(false, 0, []), (true, 0, []), (true, 0, [])] [] = 1
+  change acceptProb 1 [⟨false, 0, []⟩, ⟨true, 0, []⟩, ⟨true, 0, []⟩] [] = 1
   rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-    show acceptGap [(false, 0, []), (true, 0, []), (true, 0, [])] [false] = 4 by decide]
+    show acceptGap [⟨false, 0, []⟩, ⟨true, 0, []⟩, ⟨true, 0, []⟩] [false] = 4 by decide]
   norm_num [hadamardCount]
 
 example : (∅ : Set Unit) ∈ EQTIME encUnit fun _ => 1 :=
@@ -137,7 +137,7 @@ example : FirstBit ∈ ⋃ C, DTIME encBits fun n =>
 /-- The gate codes of `postselect`: two fair coins on qubits `2` and `3`, and their conjunction
 written into qubits `0` and `1`. -/
 def postselectCodes : List GateCode :=
-  [(true, 2, []), (true, 3, []), (false, 0, [2, 3]), (false, 1, [2, 3])]
+  [⟨true, 2, []⟩, ⟨true, 3, []⟩, ⟨false, 0, [2, 3]⟩, ⟨false, 1, [2, 3]⟩]
 
 /-- Two fair coins whose conjunction is written into qubits `0` and `1`: qubit `0` reads `1` with
 probability `1 / 4`, but always once qubit `1` reads `1`. -/

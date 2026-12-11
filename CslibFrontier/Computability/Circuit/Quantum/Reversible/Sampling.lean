@@ -70,7 +70,7 @@ open scoped BigOperators ENNReal
 /-- CNOT gates copying the listed Boolean output wires into fresh qubits starting at `base`.
 Output `j` reads `outQubit z outputs[j]`, so an invalid wire reads the compiler's zero qubit. -/
 @[expose] def outputCopyCodes (z base : ℕ) (outputs : List ℕ) : List GateCode :=
-  outputs.zipIdx.map fun p => (false, base + p.2, [outQubit z p.1])
+  outputs.zipIdx.map fun p => ⟨false, base + p.2, [outQubit z p.1]⟩
 
 /-- The compiler's zero qubit. -/
 @[expose] def samplerZero (n : ℕ) (code : List (Op × List ℕ) × List ℕ) : ℕ :=
@@ -157,22 +157,22 @@ theorem readBit_classicalRun_outputCopyCodes {W z base : ℕ} {outputs : List �
     (hj : j < outputs.length) :
     readBit (classicalRun (outputCopyCodes z base outputs) X) (base + j) =
       readBit X (outQubit z (outputs.getD j 0)) := by
-  have hlt (g : GateCode) (hg : g ∈ outputCopyCodes z base outputs) : g.2.1 < W := by
+  have hlt (g : GateCode) (hg : g ∈ outputCopyCodes z base outputs) : g.target < W := by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hg
     have := (List.mem_zipIdx hp).2.1
     dsimp only; omega
-  have hnd : ((outputCopyCodes z base outputs).map fun g => g.2.1).Nodup := by
+  have hnd : ((outputCopyCodes z base outputs).map GateCode.target).Nodup := by
     rw [outputCopyCodes, List.map_map]
     change (outputs.zipIdx.map ((fun i => base + i) ∘ Prod.snd)).Nodup
     simpa only [List.map_map] using
       (List.nodup_zipIdx_map_snd outputs).map fun i j h => by omega
   have hread (g : GateCode) (hg : g ∈ outputCopyCodes z base outputs)
-      (g' : GateCode) (hg' : g' ∈ outputCopyCodes z base outputs) : g.2.1 ∉ g'.2.2 := by
+      (g' : GateCode) (hg' : g' ∈ outputCopyCodes z base outputs) : g.target ∉ g'.controls := by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hg
     obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hg'
     have hout : outQubit z p'.1 ≤ z := by unfold outQubit; omega
     simp only [List.mem_cons, List.not_mem_nil, or_false]; omega
-  have hmem : ((false, base + j, [outQubit z (outputs.getD j 0)]) : GateCode) ∈
+  have hmem : (⟨false, base + j, [outQubit z (outputs.getD j 0)]⟩ : GateCode) ∈
       outputCopyCodes z base outputs :=
     List.mem_map.mpr ⟨(outputs[j], j),
       List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hj),

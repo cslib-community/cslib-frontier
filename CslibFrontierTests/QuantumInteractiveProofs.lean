@@ -27,7 +27,7 @@ private abbrev verifier : UniformInteractiveVerifier where
   privateWidth n := n + 1
   messageWidth _ := 1
   exchangeTurns _ := [[]]
-  finalTurn _ := [(false, false, 0, [1])]
+  finalTurn _ := [(false, ⟨false, 0, [1]⟩)]
   computableInPolyTime_privateWidth := .unary_succ
   computableInPolyTime_messageWidth := .const 1
   computableInPolyTime_exchangeTurns := .const _
@@ -44,12 +44,12 @@ private abbrev verifier : UniformInteractiveVerifier where
 
 private theorem interaction_flip :
     verifier.interaction 0 (p := 0) (fun _ => Gate.not) =
-      Circuit.ofCodes 2 [(false, 1, []), (false, 0, [1])] := by
+      Circuit.ofCodes 2 [⟨false, 1, []⟩, ⟨false, 0, [1]⟩] := by
   have hV : verifier.verifierWires 0 0 = Function.Embedding.refl (Fin 2) := by
     ext i
     rfl
   change [⟨1, Gate.not, verifier.proverWires 0 0⟩] ++
-    (Circuit.ofPhaseCodes 2 [(false, false, 0, [1])]).mapWires
+    (Circuit.ofPhaseCodes 2 [(false, ⟨false, 0, [1]⟩)]).mapWires
       (verifier.verifierWires 0 0) = _
   rw [hV]
   have hP : verifier.proverWires 0 0 =
@@ -65,12 +65,12 @@ private theorem interaction_flip :
 
 /-- The prover can send a one, which the verifier reads on its final turn. -/
 example : verifier.acceptProb [] (p := 0) (fun _ => Gate.not) = 1 := by
-  have hclass : GateCode.IsClassical 2 [(false, 1, []), (false, 0, [1])] := by
+  have hclass : GateCode.IsClassical 2 [⟨false, 1, []⟩, ⟨false, 0, [1]⟩] := by
     simp [GateCode.IsClassical, GateCode.WellFormed]
   change measureProb ((verifier.interaction 0 (p := 0) (fun _ => Gate.not)).run
     (inputState 2 [])) (accepting 2) = 1
   rw [interaction_flip, Circuit.run_ofCodes hclass, measureProb_ket]
-  have hmem : GateCode.classicalRun [(false, 1, []), (false, 0, [1])] (inputState 2 [])
+  have hmem : GateCode.classicalRun [⟨false, 1, []⟩, ⟨false, 0, [1]⟩] (inputState 2 [])
       ∈ accepting 2 := by
     rw [mem_accepting (by decide)]
     decide
@@ -81,14 +81,14 @@ example : verifier.acceptProb [] (p := 0) (fun _ => 1) = 0 := by
   have hV : verifier.verifierWires 0 0 = Function.Embedding.refl (Fin 2) := by
     ext i; rfl
   have hinter : verifier.interaction 0 (p := 0) (fun _ => 1) =
-      ⟨1, 1, verifier.proverWires 0 0⟩ :: Circuit.ofCodes 2 [(false, 0, [1])] := by
+      ⟨1, 1, verifier.proverWires 0 0⟩ :: Circuit.ofCodes 2 [⟨false, 0, [1]⟩] := by
     change [⟨1, 1, verifier.proverWires 0 0⟩] ++
-      (Circuit.ofPhaseCodes 2 [(false, false, 0, [1])]).mapWires
+      (Circuit.ofPhaseCodes 2 [(false, ⟨false, 0, [1]⟩)]).mapWires
         (verifier.verifierWires 0 0) = _
     rw [hV]
     simp [Circuit.ofPhaseCodes, PhaseGateCode.toPlacedGate?, Circuit.ofCodes,
       GateCode.toPlacedGate?, Circuit.mapWires, PlacedGate.mapWires]
-  have hclass : GateCode.IsClassical 2 [(false, 0, [1])] := by
+  have hclass : GateCode.IsClassical 2 [⟨false, 0, [1]⟩] := by
     simp [GateCode.IsClassical, GateCode.WellFormed]
   have hone : (⟨1, 1, verifier.proverWires 0 0⟩ : PlacedGate 2).eval (ket (inputState 2 [])) =
       ket (inputState 2 []) := by
@@ -97,7 +97,7 @@ example : verifier.acceptProb [] (p := 0) (fun _ => 1) = 0 := by
     (inputState 2 [])) (accepting 2) = 0
   rw [hinter, Circuit.run, Circuit.eval_cons, hone, Circuit.eval_ofCodes_ket hclass,
     measureProb_ket]
-  have hnot : GateCode.classicalRun [(false, 0, [1])] (inputState 2 []) ∉ accepting 2 := by
+  have hnot : GateCode.classicalRun [⟨false, 0, [1]⟩] (inputState 2 []) ∉ accepting 2 := by
     rw [mem_accepting (by decide)]
     decide
   simp only [hnot, ↓reduceIte]

@@ -58,14 +58,14 @@ def below (base T s i : ℕ) : ℕ := if i = 0 then base else level base T s (i 
 stage `s` when the bit is one, and level `i` of stage `s` otherwise. -/
 def stage (base T b s : ℕ) : List GateCode :=
   (List.range T).flatMap fun i =>
-    [(false, level base T (s + 1) i, [level base T s i]),
-      (false, level base T (s + 1) i, [b, below base T s i]),
-      (false, level base T (s + 1) i, [b, level base T s i])]
+    [⟨false, level base T (s + 1) i, [level base T s i]⟩,
+      ⟨false, level base T (s + 1) i, [b, below base T s i]⟩,
+      ⟨false, level base T (s + 1) i, [b, level base T s i]⟩]
 
 /-- The counter for the input bits at `src 0, …, src (k - 1)`, with `T` levels and ancillas from
 `base` on: set qubit `base` to one, then run the stages. -/
 def codes (base T : ℕ) (src : ℕ → ℕ) (k : ℕ) : List GateCode :=
-  (false, base, []) :: (List.range k).flatMap fun s => stage base T (src s) s
+  ⟨false, base, []⟩ :: (List.range k).flatMap fun s => stage base T (src s) s
 
 /-- The number of input bits that are one among the first `s`. -/
 def count (x : Fin N → Bool) (src : ℕ → ℕ) (s : ℕ) : ℕ :=
@@ -110,8 +110,8 @@ private def Invariant (base T : ℕ) (src : ℕ → ℕ) (x y : Fin N → Bool) 
 
 private theorem invariant_zero {base T : ℕ} {src : ℕ → ℕ} (hN : base < N) (x : Fin N → Bool)
     (hx : ∀ p, base ≤ p → readBit x p = false) :
-    Invariant base T src x (classicalStep (false, base, []) x) 0 := by
-  have hstep (p : ℕ) : readBit (classicalStep (false, base, []) x) p =
+    Invariant base T src x (classicalStep ⟨false, base, []⟩ x) 0 := by
+  have hstep (p : ℕ) : readBit (classicalStep ⟨false, base, []⟩ x) p =
       (readBit x p ^^ decide (p = base)) := by simp [readBit_classicalStep, hN]
   refine ⟨fun p hp => by simp [hstep, hp.ne],
     by simp [hstep, hx base le_rfl], fun i _ => ?_, fun p hp => ?_⟩
@@ -130,7 +130,8 @@ private theorem invariant_succ {base T s : ℕ} {src : ℕ → ℕ} (hsrc : src 
   rw [show s + 2 = s + 1 + 1 by rfl, Nat.add_mul (s + 1), Nat.one_mul, Nat.add_mul,
     Nat.one_mul] at hN
   -- the stage reads no bit it writes
-  have hread : ∀ g ∈ stage base T (src s) s, ∀ g' ∈ stage base T (src s) s, g.2.1 ∉ g'.2.2 := by
+  have hread : ∀ g ∈ stage base T (src s) s, ∀ g' ∈ stage base T (src s) s,
+      g.target ∉ g'.controls := by
     intro g hg g' hg'
     simp only [stage, List.mem_flatMap, List.mem_range, List.mem_cons, List.not_mem_nil,
       or_false] at hg hg'
@@ -144,8 +145,7 @@ private theorem invariant_succ {base T s : ℕ} {src : ℕ → ℕ} (hsrc : src 
           (readBit y (src s) && readBit y (level base T s i))))) (readBit y p) := by
     rw [readBit_classicalRun_of_forall_notMem hcl hread, stage, List.foldl_flatMap]
     refine List.foldl_ext _ _ _ fun b i _ => ?_
-    simp only [List.foldl_cons, List.foldl_nil, GateCode.target_mk, GateCode.controls_mk,
-      List.all_cons, List.all_nil, Bool.and_true]
+    simp only [List.foldl_cons, List.foldl_nil, List.all_cons, List.all_nil, Bool.and_true]
     cases decide (p = level base T (s + 1) i) <;> simp
   -- bits that the stage does not write
   have hkeep (p : ℕ) (hp : ∀ i < T, p ≠ level base T (s + 1) i) :
@@ -194,7 +194,7 @@ theorem readBit_classicalRun_codes {base T k : ℕ} {src : ℕ → ℕ} (hsrc : 
         decide (i < count x src k) := by
   suffices h : ∀ s ≤ k, Invariant base T src x
       (classicalRun ((List.range s).flatMap fun s => stage base T (src s) s)
-        (classicalStep (false, base, []) x)) s by
+        (classicalStep ⟨false, base, []⟩ x)) s by
     obtain ⟨h₁, -, h₃, -⟩ := h k le_rfl
     exact ⟨h₁, h₃⟩
   intro s hs

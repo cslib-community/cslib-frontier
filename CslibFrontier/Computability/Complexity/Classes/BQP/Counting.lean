@@ -79,9 +79,9 @@ theorem computableInPolyTime_pathStep :
   let hreg := hst.fst'
   let hpath := hst.snd'.fst'
   let hphase := hst.snd'.snd'
-  let hisH := hgate.fst'
-  let htgt := hgate.snd'.fst'
-  let hctrls := hgate.snd'.snd'
+  let hisH := encGateCode_isHadamard_polyTime hgate
+  let htgt := encGateCode_target_polyTime hgate
+  let hctrls := encGateCode_controls_polyTime hgate
   let hlt := ComputableInPolyTime.unary_lt' htgt (ComputableInPolyTime.length_bits_comp hreg)
   let htake := ComputableInPolyTime.bitsTakeWithInput hreg htgt
   let hdrop := ComputableInPolyTime.bitsDropWithInput hreg
@@ -147,7 +147,7 @@ theorem onesPairGap_mem_GapP (S : List ℕ) {gs : α → List GateCode} {X X' : 
   let h : α → ℕ := fun a => hadamardCount (gs a)
   have hh : ComputableInPolyTime h enc encUnary := by
     simp only [h, hadamardCount_eq_countP]
-    exact ComputableInPolyTime.countPWithInput hgs (ComputableInPolyTime.fst' (.snd _ _))
+    exact ComputableInPolyTime.countPWithInput hgs (encGateCode_isHadamard_polyTime (.snd _ _))
   -- the simulations along the two paths of a pair
   let encPair := encProd (encProd enc encBits) encBits
   let hp1 : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1) encPair enc :=
@@ -223,7 +223,7 @@ theorem BQP_subset_AWPP : BQP enc ⊆ AWPP enc := by
       simp only [hadamardCount_eq_countP]
       exact ComputableInPolyTime.countPWithInput
         (F.computableInPolyTime_gates.comp (.encoding_length enc))
-        (ComputableInPolyTime.fst' (.snd _ _)))
+        (encGateCode_isHadamard_polyTime (.snd _ _)))
     fun a => ?_
   have hp : F.acceptProb (enc a) = _ :=
     acceptProb_eq_acceptGap _ (F.wellFormed (enc a).length) (enc a)

@@ -107,7 +107,7 @@ namespace GateCode
 
 /-- The qubits of the gate denoted by a code are among the qubits the code names. -/
 theorem wires_mem_of_toPlacedGate? {b : Bool} {t : ℕ} {cs : List ℕ} {pg : PlacedGate m}
-    (h : toPlacedGate? m (b, t, cs) = some pg) (i : Fin pg.arity) :
+    (h : toPlacedGate? m ⟨b, t, cs⟩ = some pg) (i : Fin pg.arity) :
     (pg.wires i : ℕ) ∈ t :: cs := by
   (rcases b with _ | _ <;> rcases cs with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩ <;>
     simp only [toPlacedGate?] at h <;> try split_ifs at h) <;>
@@ -146,7 +146,7 @@ theorem classicalUnrun_reverse (gs : List GateCode) (y : Fin m → Bool) :
 
 /-- Classical codes none of which targets `q` leave bit `q` unchanged when undone. -/
 theorem readBit_classicalUnrun_of_forall_ne {gs : List GateCode} {q : ℕ}
-    (h : ∀ b t cs, (b, t, cs) ∈ gs → t ≠ q) (y : Fin m → Bool) :
+    (h : ∀ b t cs, ⟨b, t, cs⟩ ∈ gs → t ≠ q) (y : Fin m → Bool) :
     readBit (classicalUnrun gs y) q = readBit y q := by
   rw [classicalUnrun_eq_classicalRun_reverse]
   exact readBit_classicalRun_of_forall_ne
@@ -160,7 +160,7 @@ namespace Circuit
 
 /-- The gates of `ofCodes m gs` act only on qubits that the codes `gs` name. -/
 theorem wires_ne_of_ofCodes {gs : List GateCode} {j : Fin m}
-    (h : ∀ b t cs, (b, t, cs) ∈ gs → (j : ℕ) ∉ t :: cs) :
+    (h : ∀ b t cs, ⟨b, t, cs⟩ ∈ gs → (j : ℕ) ∉ t :: cs) :
     ∀ pg ∈ ofCodes m gs, ∀ i, pg.wires i ≠ j := by
   intro pg hpg i hi
   obtain ⟨⟨b, t, cs⟩, hg, hpg⟩ := List.mem_filterMap.mp hpg
@@ -219,7 +219,7 @@ theorem IsControlled.append {c : Fin m} {C₁ C₂ D₁ D₂ : Circuit m} (h₁ 
 /-- **Conjugating a controlled circuit** by well-formed codes that do not touch the control qubit
 gives the conjugated circuit, controlled. -/
 theorem IsControlled.conj {c : Fin m} {A : List GateCode} {C D : Circuit m}
-    (hA : ∀ g ∈ A, WellFormed m g) (hAc : ∀ b t cs, (b, t, cs) ∈ A → (c : ℕ) ∉ t :: cs)
+    (hA : ∀ g ∈ A, WellFormed m g) (hAc : ∀ b t cs, ⟨b, t, cs⟩ ∈ A → (c : ℕ) ∉ t :: cs)
     (h : IsControlled c C D) :
     IsControlled c (ofCodes m A ++ C ++ ofCodes m A.reverse)
       (ofCodes m A ++ D ++ ofCodes m A.reverse) := fun ψ => by
@@ -233,8 +233,8 @@ namespace GateCode
 
 /-- The classical code `g` with the extra control qubit `c`: NOT becomes CNOT and CNOT becomes
 Toffoli. -/
-@[expose] def addControl (c : ℕ) : GateCode → GateCode
-  | (b, t, cs) => (b, t, c :: cs)
+@[expose] def addControl (c : ℕ) (g : GateCode) : GateCode :=
+  ⟨g.isHadamard, g.target, c :: g.controls⟩
 
 /-- An extra control qubit `c` makes a classical code act only when `c` is one. -/
 theorem classicalStep_addControl (g : GateCode) (c : Fin m) (y : Fin m → Bool) :
@@ -245,7 +245,7 @@ theorem classicalStep_addControl (g : GateCode) (c : Fin m) (y : Fin m → Bool)
     simp [readBit_classicalStep, addControl, hc, h₁, h₂]
 
 theorem classicalUnrun_addControl {gs : List GateCode} {c : Fin m}
-    (h : ∀ b t cs, (b, t, cs) ∈ gs → t ≠ c) (y : Fin m → Bool) :
+    (h : ∀ b (t : ℕ) cs, ⟨b, t, cs⟩ ∈ gs → t ≠ c) (y : Fin m → Bool) :
     classicalUnrun (gs.map (addControl c)) y = if y c then classicalUnrun gs y else y := by
   induction gs with
   | nil => simp
@@ -260,7 +260,7 @@ theorem classicalUnrun_addControl {gs : List GateCode} {c : Fin m}
 then no code targets the control. -/
 theorem isClassical_of_addControl {gs : List GateCode} {c : ℕ}
     (h : IsClassical m (gs.map (addControl c))) :
-    IsClassical m gs ∧ ∀ b t cs, (b, t, cs) ∈ gs → t ≠ c := by
+    IsClassical m gs ∧ ∀ b t cs, ⟨b, t, cs⟩ ∈ gs → t ≠ c := by
   refine ⟨fun ⟨b, t, cs⟩ hg => ?_, fun b t cs hg => ?_⟩ <;>
   · obtain ⟨rfl, hlen, hnd, hlt⟩ := h _ (List.mem_map_of_mem hg)
     simp only [List.length_cons, List.nodup_cons, List.mem_cons, not_or,

@@ -22,7 +22,7 @@ open CslibFrontierTests.QuantumInput
 
 private theorem decode_toCircuit (n ℓ : ℕ) (H : (Fin 1 → Bool) → Fin 1 → Bool) :
     OracleCircuit.toCircuit (2 * n + 1 + ℓ + 1) H
-      [.gate (true, true, 2 * n + 1 + ℓ, []), .gate (false, true, 2 * n + 1 + ℓ, [])] =
+      [.gate (true, ⟨true, 2 * n + 1 + ℓ, []⟩), .gate (false, ⟨true, 2 * n + 1 + ℓ, []⟩)] =
     Circuit.mapWires (blockEmb (2 * n + 1 + ℓ) (by omega)) phaseDecode := by
   simp only [OracleCircuit.toCircuit, List.filterMap_cons, OracleGateCode.toPlacedGate?,
     PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?, Nat.lt_add_one, ↓reduceDIte,

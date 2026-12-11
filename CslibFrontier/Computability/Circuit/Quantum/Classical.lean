@@ -15,7 +15,7 @@ import Mathlib.Data.List.GetD
 
 The classical gate codes NOT, CNOT and Toffoli of
 `CslibFrontier/Computability/Circuit/Quantum/Code.lean` permute the computational basis: the code
-`(false, t, cs)` flips bit `t` when every bit of `cs` is one
+`⟨false, t, cs⟩` flips bit `t` when every bit of `cs` is one
 (`Cslib.Quantum.GateCode.classicalStep`). A list of classical codes therefore maps the basis
 state `|x⟩` to the basis state of the composed permutation
 (`Cslib.Quantum.Circuit.eval_ofCodes_ket`), and it acts on any state by reading amplitudes back
@@ -28,8 +28,6 @@ Bits of a basis string are read by their number (`Cslib.Quantum.readBit`), as in
 ## Main definitions
 
 * `Cslib.Quantum.readBit`: bit `c` of a basis string, `false` past its end.
-* `Cslib.Quantum.GateCode.target`, `Cslib.Quantum.GateCode.controls`: target wire and control wires
-  of a gate code.
 * `Cslib.Quantum.GateCode.classicalStep`: the action of a classical gate code on basis strings, a
   permutation when the target is not a control.
 * `Cslib.Quantum.GateCode.IsClassical`: a list of well-formed classical gate codes.
@@ -89,22 +87,12 @@ theorem readBit_inputState {x : List Bool} (hx : x.length ≤ m) (c : ℕ) :
 
 namespace GateCode
 
-/-- The target wire `t` of a gate code `(h, t, cs)`. -/
-abbrev target (g : GateCode) : ℕ := g.2.1
-
-/-- The control wire list `cs` of a gate code `(h, t, cs)`. -/
-abbrev controls (g : GateCode) : List ℕ := g.2.2
-
-@[simp] theorem target_mk (h : Bool) (t : ℕ) (cs : List ℕ) : target (h, t, cs) = t := rfl
-
-@[simp] theorem controls_mk (h : Bool) (t : ℕ) (cs : List ℕ) : controls (h, t, cs) = cs := rfl
-
-/-- The action on basis strings of the classical gate code `(false, t, cs)`: bit `t` flips when
+/-- The action on basis strings of the classical gate code `⟨false, t, cs⟩`: bit `t` flips when
 every bit of `cs` is one. It is the identity when `t` is out of range, and a permutation when `t`
 is not in `cs` (`classicalStep_classicalStep`). -/
 def classicalStep (g : GateCode) (x : Fin m → Bool) : Fin m → Bool :=
-  if h : target g < m then
-    Function.update x ⟨target g, h⟩ (x ⟨target g, h⟩ ^^ (controls g).all (readBit x))
+  if h : g.target < m then
+    Function.update x ⟨g.target, h⟩ (x ⟨g.target, h⟩ ^^ g.controls.all (readBit x))
   else x
 
 /-- **A classical code changes only its target bit**, flipping it when all its controls are one. -/
@@ -143,10 +131,10 @@ theorem classicalStep_classicalStep {g : GateCode} (hg : target g ∉ controls g
 
 /-- A list of **classical gate codes**, well formed on `m` qubits: NOT, CNOT and Toffoli gates. -/
 def IsClassical (m : ℕ) (gs : List GateCode) : Prop :=
-  ∀ g ∈ gs, g.1 = false ∧ WellFormed m g
+  ∀ g ∈ gs, g.isHadamard = false ∧ WellFormed m g
 
 theorem IsClassical.cons {g : GateCode} {gs : List GateCode} :
-    IsClassical m (g :: gs) ↔ (g.1 = false ∧ WellFormed m g) ∧ IsClassical m gs :=
+    IsClassical m (g :: gs) ↔ (g.isHadamard = false ∧ WellFormed m g) ∧ IsClassical m gs :=
   List.forall_mem_cons
 
 theorem IsClassical.append {gs hs : List GateCode} :
@@ -160,7 +148,8 @@ theorem IsClassical.flatMap {β : Type*} {l : List β} {f : β → List GateCode
   exact h b hb g hg
 
 /-- The target of a well-formed classical code is not one of its controls. -/
-theorem target_notMem_of_wellFormed {g : GateCode} (h₁ : g.1 = false) (h₂ : WellFormed m g) :
+theorem target_notMem_of_wellFormed {g : GateCode} (h₁ : g.isHadamard = false)
+    (h₂ : WellFormed m g) :
     target g ∉ controls g := by
   obtain ⟨b, t, cs⟩ := g
   subst h₁
@@ -282,7 +271,8 @@ theorem foldl_xor_range (T i₀ : ℕ) (f : ℕ → Bool) (b : Bool) (hf : ∀ i
         simp [hf T (by omega) hT, hlt, show (i₀ < T + 1) ↔ i₀ < T by omega]
 
 /-- A well-formed classical code denotes a gate that maps `|x⟩` to `|classicalStep g x⟩`. -/
-theorem exists_toPlacedGate?_eval_ket {g : GateCode} (h₁ : g.1 = false) (h₂ : WellFormed m g) :
+theorem exists_toPlacedGate?_eval_ket {g : GateCode} (h₁ : g.isHadamard = false)
+    (h₂ : WellFormed m g) :
     ∃ pg, toPlacedGate? m g = some pg ∧ ∀ x, pg.eval (ket x) = ket (classicalStep g x) := by
   obtain ⟨pg, hpg⟩ := Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr h₂)
   obtain ⟨b, t, cs⟩ := g
@@ -294,7 +284,8 @@ theorem exists_toPlacedGate?_eval_ket {g : GateCode} (h₁ : g.1 = false) (h₂ 
   rfl
 
 /-- A well-formed classical code reads each amplitude at the permuted basis string. -/
-theorem exists_toPlacedGate?_eval_apply {g : GateCode} (h₁ : g.1 = false) (h₂ : WellFormed m g) :
+theorem exists_toPlacedGate?_eval_apply {g : GateCode} (h₁ : g.isHadamard = false)
+    (h₂ : WellFormed m g) :
     ∃ pg, toPlacedGate? m g = some pg ∧
       ∀ (ψ : Qubits m) y, (pg.eval ψ).ofLp y = ψ.ofLp (classicalStep g y) := by
   obtain ⟨pg, hpg, hket⟩ := exists_toPlacedGate?_eval_ket h₁ h₂
@@ -306,7 +297,7 @@ theorem exists_toPlacedGate?_eval_apply {g : GateCode} (h₁ : g.1 = false) (h�
 
 /-- Three CNOT gates swapping wires `left` and `right`. -/
 def swapWireCodes (left right : ℕ) : List GateCode :=
-  [(false, left, [right]), (false, right, [left]), (false, left, [right])]
+  [⟨false, left, [right]⟩, ⟨false, right, [left]⟩, ⟨false, left, [right]⟩]
 
 @[simp] theorem length_swapWireCodes (left right : ℕ) :
     (swapWireCodes left right).length = 3 := rfl
@@ -355,7 +346,7 @@ theorem readBit_classicalRun_swapCodes {N a : ℕ} (ha : 0 < a) (hN : a < N) (X 
 /-! ### Flipping a list of qubits -/
 
 /-- A NOT gate on each wire of `S`, in order. -/
-def flipCodes (S : List ℕ) : List GateCode := S.map fun j => (false, j, [])
+def flipCodes (S : List ℕ) : List GateCode := S.map fun j => ⟨false, j, []⟩
 
 @[simp] theorem length_flipCodes (S : List ℕ) : (flipCodes S).length = S.length := by
   simp [flipCodes]
@@ -380,7 +371,7 @@ theorem readBit_classicalRun_flipCodes {S : List ℕ} (hS : S.Nodup)
   | nil => simp [flipCodes]
   | cons a S ih =>
     obtain ⟨ha, hS⟩ := List.nodup_cons.mp hS
-    rw [show flipCodes (a :: S) = (false, a, []) :: flipCodes S from rfl, classicalRun_cons,
+    rw [show flipCodes (a :: S) = ⟨false, a, []⟩ :: flipCodes S from rfl, classicalRun_cons,
       ih hS (fun j hj => hvalid j (List.mem_cons_of_mem a hj)), readBit_classicalStep]
     by_cases hca : c = a
     · subst hca

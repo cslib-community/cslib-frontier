@@ -17,8 +17,8 @@ classical reversible gates NOT, CNOT and Toffoli of
 `CslibFrontier/Computability/Circuit/Quantum/Basic.lean`. Their matrix entries lie in
 `{0, ±1, ±1/√2}`.
 
-A gate is written as a triple `(h, t, cs) : Bool × ℕ × List ℕ` (`Cslib.Quantum.GateCode`):
-`(true, t, [])` is the Hadamard gate on qubit `t`, and `(false, t, cs)` with at most two control
+A gate is written as a `Cslib.Quantum.GateCode` record `⟨isHadamard, target, controls⟩`:
+`⟨true, t, []⟩` is the Hadamard gate on qubit `t`, and `⟨false, t, cs⟩` with at most two control
 qubits `cs` flips qubit `t` when every qubit of `cs` is one, that is NOT, CNOT or Toffoli. A code
 is *well formed* on `m` qubits when its qubits are distinct and below `m`
 (`Cslib.Quantum.GateCode.WellFormed`); it then denotes a placed gate
@@ -92,29 +92,37 @@ theorem PlacedGate.eval_ofPerm_ket_of_update (σ : Equiv.Perm (Fin k → Bool)) 
 
 /-! ### Gate codes -/
 
-/-- A **gate code** `(h, t, cs)`: `(true, t, [])` is the Hadamard gate on qubit `t`, and
-`(false, t, cs)` with at most two controls `cs` flips qubit `t` when every qubit in `cs` is one
-(the NOT, CNOT and Toffoli gates). -/
-abbrev GateCode := Bool × ℕ × List ℕ
+/-- A **gate code** specifying either a Hadamard gate (`isHadamard = true`, with no controls) on
+qubit `target`, or a classical reversible gate (`isHadamard = false`, with at most two `controls`)
+flipping qubit `target` when every qubit in `controls` is one (the NOT, CNOT and Toffoli gates). -/
+structure GateCode where
+  /-- Whether this code denotes a Hadamard gate (`true`) or a classical NOT, CNOT or Toffoli gate
+  (`false`). -/
+  isHadamard : Bool
+  /-- Target qubit index. -/
+  target : ℕ
+  /-- Control qubit indices (empty for Hadamard or NOT, one control for CNOT, two for Toffoli). -/
+  controls : List ℕ
+  deriving DecidableEq, Inhabited
 
 namespace GateCode
 
 /-- The placed gate denoted by a gate code on `m` qubits, or `none` when the code is not well
 formed: its qubits must be distinct and below `m`. -/
 noncomputable def toPlacedGate? (m : ℕ) : GateCode → Option (PlacedGate m)
-  | (true, t, []) =>
+  | ⟨true, t, []⟩ =>
     if h : t < m then some ⟨1, Gate.hadamard, ⟨![⟨t, h⟩], fun i j _ => Subsingleton.elim i j⟩⟩
     else none
-  | (false, t, []) =>
+  | ⟨false, t, []⟩ =>
     if h : t < m then some ⟨1, Gate.not, ⟨![⟨t, h⟩], fun i j _ => Subsingleton.elim i j⟩⟩
     else none
-  | (false, t, [c]) =>
+  | ⟨false, t, [c]⟩ =>
     if h : c < m ∧ t < m ∧ c ≠ t then
       some ⟨2, Gate.cnot, ⟨![⟨c, by omega⟩, ⟨t, by omega⟩], by
         intro i j hij
         fin_cases i <;> fin_cases j <;> first | rfl | (simp [Fin.ext_iff] at hij; omega)⟩⟩
     else none
-  | (false, t, [c₁, c₂]) =>
+  | ⟨false, t, [c₁, c₂]⟩ =>
     if h : c₁ < m ∧ c₂ < m ∧ t < m ∧ c₁ ≠ c₂ ∧ c₁ ≠ t ∧ c₂ ≠ t then
       some ⟨3, Gate.toffoli, ⟨![⟨c₁, by omega⟩, ⟨c₂, by omega⟩, ⟨t, by omega⟩], by
         intro i j hij
@@ -125,38 +133,38 @@ noncomputable def toPlacedGate? (m : ℕ) : GateCode → Option (PlacedGate m)
 /-- A gate code is **well formed** on `m` qubits: a Hadamard gate without controls, or a classical
 gate with at most two controls, on distinct qubits below `m`. -/
 def WellFormed (m : ℕ) : GateCode → Prop
-  | (true, t, cs) => t < m ∧ cs = []
-  | (false, t, cs) => cs.length ≤ 2 ∧ (t :: cs).Nodup ∧ ∀ i ∈ t :: cs, i < m
+  | ⟨true, t, cs⟩ => t < m ∧ cs = []
+  | ⟨false, t, cs⟩ => cs.length ≤ 2 ∧ (t :: cs).Nodup ∧ ∀ i ∈ t :: cs, i < m
 
 instance (m : ℕ) : DecidablePred (WellFormed m)
-  | (true, _, _) => inferInstanceAs (Decidable (_ ∧ _))
-  | (false, _, _) => inferInstanceAs (Decidable (_ ∧ _))
+  | ⟨true, _, _⟩ => inferInstanceAs (Decidable (_ ∧ _))
+  | ⟨false, _, _⟩ => inferInstanceAs (Decidable (_ ∧ _))
 
 /-- **Exactly the well-formed codes denote gates.** -/
 theorem isSome_toPlacedGate?_iff {g : GateCode} :
     (toPlacedGate? m g).isSome ↔ WellFormed m g := by
   match g with
-  | (true, t, []) => simp [WellFormed, toPlacedGate?]
-  | (true, t, _ :: _) => simp [WellFormed, toPlacedGate?]
-  | (false, t, []) => simp [WellFormed, toPlacedGate?]
-  | (false, t, [c]) =>
+  | ⟨true, t, []⟩ => simp [WellFormed, toPlacedGate?]
+  | ⟨true, t, _ :: _⟩ => simp [WellFormed, toPlacedGate?]
+  | ⟨false, t, []⟩ => simp [WellFormed, toPlacedGate?]
+  | ⟨false, t, [c]⟩ =>
     simp only [WellFormed, toPlacedGate?]
     split_ifs with h <;> simp only [Option.isSome_some, Option.isSome_none] <;>
       simp only [List.length_singleton, List.nodup_cons, List.not_mem_nil, not_false_eq_true,
         List.nodup_nil, and_true, List.mem_cons, forall_eq_or_imp, true_iff, false_iff,
         Bool.false_eq_true] <;> grind
-  | (false, t, [c₁, c₂]) =>
+  | ⟨false, t, [c₁, c₂]⟩ =>
     simp only [WellFormed, toPlacedGate?]
     split_ifs with h <;> simp only [Option.isSome_some, Option.isSome_none] <;>
       simp only [List.length_cons, List.length_nil, List.nodup_cons, List.mem_cons,
         List.not_mem_nil, List.nodup_nil, forall_eq_or_imp, true_iff, false_iff,
         Bool.false_eq_true] <;> grind
-  | (false, t, _ :: _ :: _ :: _) => simp [WellFormed, toPlacedGate?]
+  | ⟨false, t, _ :: _ :: _ :: _⟩ => simp [WellFormed, toPlacedGate?]
 
-/-- **A classical gate code updates its target bit**: the well-formed code `(false, t, cs)` maps
+/-- **A classical gate code updates its target bit**: the well-formed code `⟨false, t, cs⟩` maps
 `|x⟩` to the basis state that changes only qubit `t`, flipping it when every control is one. -/
 theorem eval_toPlacedGate_ket {t : ℕ} {cs : List ℕ} {g : PlacedGate m}
-    (hg : toPlacedGate? m (false, t, cs) = some g) (ht : t < m) (x : Fin m → Bool) :
+    (hg : toPlacedGate? m ⟨false, t, cs⟩ = some g) (ht : t < m) (x : Fin m → Bool) :
     g.eval (ket x) = ket (Function.update x ⟨t, ht⟩
       (x ⟨t, ht⟩ ^^ cs.all fun c => (List.ofFn x).getD c false)) := by
   have hread {i : ℕ} (hi : i < m) : (List.ofFn x).getD i false = x ⟨i, hi⟩ := by
@@ -184,10 +192,10 @@ theorem eval_toPlacedGate_ket {t : ℕ} {cs : List ℕ} {g : PlacedGate m}
     rw [List.all_cons, List.all_cons, List.all_nil, Bool.and_true, hread h.1, hread h.2.1]; rfl
   | _ :: _ :: _ :: _, hg => simp [toPlacedGate?] at hg
 
-/-- **The Hadamard gate code branches on its target**: the well-formed code `(true, t, [])` maps
+/-- **The Hadamard gate code branches on its target**: the well-formed code `⟨true, t, []⟩` maps
 `|x⟩` to `∑_c (-1)^{x_t c} / √2 · |x[t ↦ c]⟩`. -/
 theorem eval_toPlacedGate_hadamard_ket {t : ℕ} {g : PlacedGate m}
-    (hg : toPlacedGate? m (true, t, []) = some g) (ht : t < m) (x : Fin m → Bool) :
+    (hg : toPlacedGate? m ⟨true, t, []⟩ = some g) (ht : t < m) (x : Fin m → Bool) :
     g.eval (ket x) = ∑ c : Bool, ((if x ⟨t, ht⟩ && c then -1 else 1) *
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) • ket (Function.update x ⟨t, ht⟩ c) := by
   simp only [toPlacedGate?, ht, ↓reduceDIte, Option.some.injEq] at hg
@@ -284,8 +292,8 @@ theorem mem_accepting (hm : 0 < m) {y : Fin m → Bool} :
 
 /-- **A final NOT on qubit `0` exchanges acceptance and rejection.** -/
 theorem acceptProb_append_not (hm : 0 < m) (gs : List GateCode) (x : List Bool) :
-    acceptProb m (gs ++ [(false, 0, [])]) x = 1 - acceptProb m gs x := by
-  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? m (false, 0, []) = some g :=
+    acceptProb m (gs ++ [⟨false, 0, []⟩]) x = 1 - acceptProb m gs x := by
+  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? m ⟨false, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr
       (by simp [GateCode.WellFormed, hm]))
   set ψ := Circuit.run (Circuit.ofCodes m gs) (inputState m x)
@@ -298,7 +306,7 @@ theorem acceptProb_append_not (hm : 0 < m) (gs : List GateCode) (x : List Bool) 
     simpa only [List.all_nil, Bool.xor_true] using GateCode.eval_toPlacedGate_ket hg hm z
   -- the NOT gate reads the amplitude of the flipped outcome
   have happly := g.eval_apply_of_involutive hflip hket ψ
-  have hrun : Circuit.run (Circuit.ofCodes m (gs ++ [(false, 0, [])])) (inputState m x) =
+  have hrun : Circuit.run (Circuit.ofCodes m (gs ++ [⟨false, 0, []⟩])) (inputState m x) =
       g.eval ψ := by
     simp [Circuit.run, Circuit.eval_append, Circuit.ofCodes, hg, ψ]
   -- the rejecting outcomes have probability one minus the acceptance probability
