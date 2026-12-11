@@ -139,7 +139,7 @@ variable {qTab r : ℕ} {B : BankSpec qTab} (C : CursorRegs B r)
     dsimp only [BankSpec.cursorRegCount]
     omega⟩
 
-/-- Predicates that all read-only input registers lie outside the cursor register image. -/
+/-- Predicate that all read-only input registers lie outside the cursor register image. -/
 @[expose] def DisjointInputs (rShadowBase rLc rLf rW : Fin r) : Prop :=
   ∀ i : Fin B.cursorRegCount,
     C.emb i ≠ rShadowBase ∧ C.emb i ≠ rLc ∧ C.emb i ≠ rLf ∧ C.emb i ≠ rW
@@ -187,7 +187,8 @@ theorem scalar_ne_scr (j : Fin 11) (k : Fin B.buildScr) :
   dsimp only at this
   omega
 
-private theorem env_disjoint {rShadowBase rLc rLf rW : Fin r}
+/-- Every environment register is disjoint from the cursor input registers. -/
+theorem env_disjoint {rShadowBase rLc rLf rW : Fin r}
     (hdis : C.DisjointInputs rShadowBase rLc rLf rW)
     (u : Fin (4 * qTab + 1)) :
     C.env u ≠ rShadowBase ∧ C.env u ≠ rLc ∧ C.env u ≠ rLf ∧ C.env u ≠ rW :=
@@ -215,8 +216,8 @@ namespace Cslib.WordRAM.FourRussians
 
 open Cslib.DataStructure.WordRAM.FourRussians
 
-/-- Constant per-tick worst-case instruction bound of `cursorTickCode B`, independent of `Lc`,
-`Lf`, and `w`. -/
+/-- Nominal constant per-tick instruction budget for `cursorTickCode B` (independent of `Lc`,
+`Lf`, and `w`; execution-time proof is deferred to the tick-lowering module). -/
 @[expose] def BankSpec.tickCost {qTab : ℕ} (B : BankSpec qTab) : ℕ :=
   6 * Finset.univ.sup (fun t : Fin qTab => (B.prog t).length) + 4 * qTab + B.buildScr + 64
 
@@ -238,10 +239,7 @@ private theorem phase_rem_bound {qTab : ℕ} (B : BankSpec qTab) (Lc Lf : ℕ)
     2 * 2 ^ (B.cMax * (k + 1)) + 2 ≤ 4 * 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) := by
   have hpow : 2 ^ (B.cMax * (k + 1)) ≤ 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) :=
     Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ (by omega))
-  have hc4 : 4 ≤ 2 ^ (B.cMax * (k + 1)) :=
-    (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by
-      have hc2 := B.hc2
-      nlinarith))
+  have h1 : 1 ≤ 2 ^ (B.cMax * (k + 1)) := Nat.one_le_two_pow
   omega
 
 /-- Abstract remaining ticks from cursor state `(t, k, x, phase, remEval, clearCur)` at
@@ -515,8 +513,8 @@ when `clearCur == scrLen`. -/
           (.seq (.op (.bin .add C.rClearCur C.rClearCur rOne))
             (.branch (.lt C.rClearCur C.rScrLen) .skip (cursorAdvanceCode B C rLc rLf))))))
 
-/-- Single worst-case `O(1)` cursor tick (`≤ B.tickCost` instructions, independent of `Lc`, `Lf`,
-and `w`). -/
+/-- Single incremental cursor tick (targeting `≤ B.tickCost` instructions, independent of `Lc`,
+`Lf`, and `w`; width-blindness is proved below). -/
 @[expose] def cursorTickCode {qTab r : ℕ} (B : BankSpec qTab) (C : CursorRegs B r)
     (rLc rLf : Fin r) : Code .standard r :=
   .seq (.op (.const C.rTmp0 1))
@@ -530,7 +528,8 @@ and `w`). -/
               (cursorPhase2Code B C rLc rLf)))))
       .skip)
 
-/-- Run `rSteps` cursor ticks in `O(rSteps)` worst-case instructions. -/
+/-- Run `rSteps` incremental cursor ticks (targeting `O(rSteps)` instructions; width-blindness is
+proved below). -/
 @[expose] def cursorStepKCode {qTab r : ℕ} (B : BankSpec qTab) (C : CursorRegs B r)
     (rLc rLf rSteps rIter rOne : Fin r) : Code .standard r :=
   .seq (.op (.const rIter 0))
@@ -678,6 +677,7 @@ theorem cursorInitCode_execBounded {qTab r w L shadowBase Lc Lf : ℕ} (B : Bank
       x.mem a = 0) :
     ∃ y ticksLeft,
       ExecBounded w L (cursorInitCode B C rShadowBase rLc rLf rW) x y (13 * qTab + 11) ∧
+      y.mem = x.mem ∧
       ticksLeft ≤ B.totalTicks Lc Lf ∧
       CursorInv B C rShadowBase rLc rLf rW ⟨shadowBase, w, Lc, Lf⟩ x.mem ticksLeft y ∧
       ∀ reg, (∀ i, C.emb i ≠ reg) → y.regs reg = x.regs reg := by
@@ -713,7 +713,7 @@ theorem cursorInitCode_execBounded {qTab r w L shadowBase Lc Lf : ℕ} (B : Bank
   have hlc : ∀ i, C.emb i ≠ rLc := fun i => match hdis i with | ⟨_, h, _, _⟩ => h
   have hlf : ∀ i, C.emb i ≠ rLf := fun i => match hdis i with | ⟨_, _, h, _⟩ => h
   have hwi : ∀ i, C.emb i ≠ rW := fun i => match hdis i with | ⟨_, _, _, h⟩ => h
-  refine ⟨y, if qTab = 0 then 0 else cursorTicksLeft B Lc Lf 0 0 0 0 0 0, hy_ex, ?_,
+  refine ⟨y, if qTab = 0 then 0 else cursorTicksLeft B Lc Lf 0 0 0 0 0 0, hy_ex, hz_mem, ?_,
     ⟨hy_ex.bounded hx, (hpres _ hsb).trans hx_sb, (hpres _ hlc).trans hx_lc,
       (hpres _ hlf).trans hx_lf, (hpres _ hwi).trans hx_w,
       funext fun u => (hother _ fun j => C.scalar_ne_env j u).trans (congrFun hz_env u),
@@ -823,7 +823,8 @@ private example :
       ExecBounded 8 16 (cursorInitCode dcTestBankSpec dcTestRegs
         ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩) dcTestInitData y 24 ∧
       y.regs (dcTestRegs.env 0) = 10 ∧ y.regs (dcTestRegs.env 1) = 2 ∧
-      y.regs (dcTestRegs.env 4) = 12 ∧ y.mem 20 = 5 ∧ y.regs ≠ dcTestInitData.regs ∧
+      y.regs (dcTestRegs.env 4) = 12 ∧ y.mem = dcTestInitData.mem ∧ y.mem 20 = 5 ∧
+      y.regs ≠ dcTestInitData.regs ∧
       ticksLeft ≤ dcTestBankSpec.totalTicks 0 0 ∧
       CursorInv dcTestBankSpec dcTestRegs
         ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩
@@ -841,13 +842,13 @@ private example :
       a < 10 + dcTestBankSpec.extraWords 0 0 → dcTestInitData.mem a = 0 := fun a _ ha => by
     have hlt : a < 16 := ha
     exact ite_eq_right_iff.mpr fun h => absurd h (by omega)
-  obtain ⟨y, tl, hy, htl, hinv, _⟩ := cursorInitCode_execBounded dcTestBankSpec dcTestRegs
+  obtain ⟨y, tl, hy, hym, htl, hinv, _⟩ := cursorInitCode_execBounded dcTestBankSpec dcTestRegs
     ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩
     (w := 8) (L := 16) (shadowBase := 10) (Lc := 0) (Lf := 0) (by decide) (by decide)
     (fun t => by
       fin_cases t
       decide) hdis hx rfl rfl rfl rfl hzero
-  have ⟨_, _, _, _, _, henv, hmem, _⟩ := hinv
+  have ⟨_, _, _, _, _, henv, _, _⟩ := hinv
   have he0 : y.regs (dcTestRegs.env 0) = 10 :=
     (congrFun henv (Fin.castAdd 1 ⟨0, by decide⟩)).trans
       ((dcTestBankSpec.bank 10 8 0 0).env_layout 0 0)
@@ -858,7 +859,7 @@ private example :
     (congrFun henv (Fin.natAdd 4 0)).trans (dcTestBankSpec.bank 10 8 0 0).env_end
   exact ⟨cursorInitCode_not_readsWidth _ _ _ _ _ _, cursorTickCode_not_readsWidth _ _ _ _,
     cursorStepKCode_not_readsWidth _ _ _ _ _ _ _, y, tl, hy, he0, he1, he4,
-    hmem 20 (Or.inr (by decide)),
+    hym, hym ▸ rfl,
     fun heq => absurd (he0.symm.trans (congrFun heq _)) (show (10 : ℕ) ≠ 0 by decide), htl, hinv⟩
 
 private example :
@@ -879,7 +880,7 @@ private example :
     exact ⟨Fin.ne_of_val_ne (show i.val ≠ 28 by omega), Fin.ne_of_val_ne (show i.val ≠ 29 by omega),
       Fin.ne_of_val_ne (show i.val ≠ 30 by omega), Fin.ne_of_val_ne (show i.val ≠ 31 by omega)⟩
   have hx : d0.Bounded 8 := ⟨fun i => by fin_cases i <;> decide, fun _ => Nat.two_pow_pos 8⟩
-  obtain ⟨y, tl, hy, htl, hinv, _⟩ := cursorInitCode_execBounded dcEmptyBankSpec dcEmptyRegs
+  obtain ⟨y, tl, hy, _, htl, hinv, _⟩ := cursorInitCode_execBounded dcEmptyBankSpec dcEmptyRegs
     ⟨28, by decide⟩ ⟨29, by decide⟩ ⟨30, by decide⟩ ⟨31, by decide⟩
     (w := 8) (L := 16) (shadowBase := 10) (Lc := 0) (Lf := 0)
     (by decide) (by decide) (fun t => t.elim0) hdis hx rfl rfl rfl rfl (fun _ _ _ => rfl)
