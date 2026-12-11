@@ -269,6 +269,21 @@ example :
     norm_num
   exact ⟨hmix, hd⟩
 
+/-- External `module` unfolding of `weightedSqrt` (ruling out `-weightedSqrt` dummies via positive
+coordinate evaluation) and infinite-type `hellingerDist_triangle` on `ℕ` (without `[Finite ℕ]`). -/
+example :
+    (weightedSqrt (PMF.pure true) fun b => if b then (4 : ℝ) else 9) =
+      WithLp.toLp 2 (fun b => Real.sqrt ((PMF.pure true b).toReal) *
+        Real.sqrt (if b then (4 : ℝ) else 9)) ∧
+    (weightedSqrt (PMF.pure true) fun b => if b then (4 : ℝ) else 9).ofLp true = 2 ∧
+    hellingerDist (PMF.pure (0 : ℕ)) (PMF.pure 2) ≤
+      hellingerDist (PMF.pure (0 : ℕ)) (PMF.pure 1) +
+        hellingerDist (PMF.pure (1 : ℕ)) (PMF.pure 2) := by
+  refine ⟨rfl, ?_, hellingerDist_triangle (PMF.pure 0) (PMF.pure 1) (PMF.pure 2)⟩
+  simp only [weightedSqrt, WithLp.ofLp_toLp, PMF.pure_apply_self, ENNReal.toReal_one,
+    Real.sqrt_one, ↓reduceIte, one_mul]
+  rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+
 end
 
 /-! ### Marked i.i.d. coin events and hypothesis-necessity boundaries -/
