@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.ODE.ExistUnique
 import Mathlib.Analysis.ODE.Gronwall
@@ -61,10 +60,15 @@ theorem IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici {v : E → E} {x : ℝ �
     tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ he
       ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => hxU t ht)
   have hve : Tendsto (fun t => v (x t) - v e) atTop (𝓝 0) := by
-    simpa only [sub_self] using ((hv e heU).tendsto.comp hxe).sub_const (v e)
+    have h1 := ((hv e heU).tendsto.comp hxe).sub_const (v e)
+    rw [sub_self] at h1
+    exact h1
   have hdiff : Tendsto (fun t => x (t + 1) - x t) atTop (𝓝 0) := by
-    simpa only [sub_self] using
-      (he.comp (tendsto_atTop_add_const_right _ 1 tendsto_id)).sub he
+    have hadd : Tendsto (fun t : ℝ => t + 1) atTop atTop :=
+      tendsto_atTop_add_const_right _ 1 (tendsto_id : Tendsto (fun t : ℝ => t) atTop atTop)
+    have h1 := (he.comp hadd).sub he
+    rw [sub_self] at h1
+    exact h1
   refine norm_le_zero_iff.1 (le_of_forall_pos_le_add fun ε hε => ?_)
   have hη : 0 < ε / 2 := half_pos hε
   obtain ⟨T, hT⟩ := eventually_atTop.1 (hve.eventually (closedBall_mem_nhds 0 hη))
@@ -77,7 +81,7 @@ theorem IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici {v : E → E} {x : ℝ �
       (hx s (ht0.trans hs.1)).mono fun u hu => ht0.trans hu.1
     have hlin := ((hasDerivAt_id' s).smul_const (v e)).hasDerivWithinAt
     rw [one_smul] at hlin
-    exact hxs.sub hlin
+    exact hxs.fun_sub hlin
   have hbound : ∀ s ∈ Ico t (t + 1), ‖v (x s) - v e‖ ≤ ε / 2 := fun s hs => by
     simpa only [mem_closedBall, dist_zero_right] using hT s (htT.trans hs.1)
   have hmvt := norm_image_sub_le_of_norm_deriv_le_segment' hy hbound (t + 1)
@@ -97,6 +101,7 @@ end LimitEquilibrium
 
 section LocalLipschitzHelpers
 
+omit [NormedSpace ℝ E] in
 private lemma exists_ball_lipschitz_norm_le {U : Set E} {v : E → E}
     (hU : IsOpen U) (hv : LocallyLipschitzOn U v) {x₀ : E} (hx₀ : x₀ ∈ U) :
     ∃ r > (0 : ℝ), ∃ K L : ℝ≥0,
@@ -154,10 +159,10 @@ theorem IsIntegralCurveOn.mem_ball_of_norm_le {v : E → E} {α : ℝ → E} {y 
     (hα u ⟨hu.1, hu.2.trans hs_mem.1.2⟩).mono fun w hw => ⟨hw.1, hw.2.trans hs_mem.1.2⟩
   have hbound : ∀ u ∈ Ico a s, ‖v (α u)‖ ≤ L := fun u hu => hnorm (α u) (hsub u hu)
   have hmvt := norm_image_sub_le_of_norm_deriv_le_segment' hderiv hbound s ⟨hsa.le, le_rfl⟩
+  rw [← dist_eq_norm] at hmvt
   have hL_le : (L : ℝ) * (s - a) ≤ (L : ℝ) * (b - a) :=
     mul_le_mul_of_nonneg_left (sub_le_sub_right hs_mem.1.2 a) L.coe_nonneg
   have hdist_s : dist (α s) y ≤ dist (α s) (α a) + dist (α a) y := dist_triangle _ _ _
-  rw [dist_eq_norm] at hdist_s
   have ha_dist : dist (α a) y ≤ r₀ := mem_closedBall.1 ha
   have hs_ge : r ≤ dist (α s) y := hs_mem.2
   linarith
@@ -187,14 +192,12 @@ private lemma eqOn_Icc_prefix_sup {v : E → E} {x y : ℝ → E} {a b : ℝ}
         obtain ⟨w, hwT, huw⟩ := (lt_csSup_iff hT_bdd ⟨a, haT⟩).1 hu.2
         rw [hT_def] at hwT
         exact hwT.2 ⟨hu.1, huw.le⟩
+      have hnhd : Icc a b ∈ 𝓝[<] t₁ := Filter.mem_of_superset (Ioc_mem_nhdsLT hta)
+        fun _ h => ⟨h.1.le, h.2.trans ht₁_mem.2⟩
       have htx : Tendsto x (𝓝[<] t₁) (𝓝 (x t₁)) :=
-        (hx.continuousWithinAt ht₁_mem).tendsto.mono_left
-          (nhdsWithin_mono _ (Iio_subset_Iic_self.trans (Ioc_subset_Icc_self.trans
-            (fun _ h => ⟨hta.le.trans h.1.le, h.2.trans ht₁_mem.2⟩))))
+        ((hx.continuousWithinAt ht₁_mem).mono_of_mem_nhdsWithin hnhd).tendsto
       have hty : Tendsto y (𝓝[<] t₁) (𝓝 (y t₁)) :=
-        (hy.continuousWithinAt ht₁_mem).tendsto.mono_left
-          (nhdsWithin_mono _ (Iio_subset_Iic_self.trans (Ioc_subset_Icc_self.trans
-            (fun _ h => ⟨hta.le.trans h.1.le, h.2.trans ht₁_mem.2⟩))))
+        ((hy.continuousWithinAt ht₁_mem).mono_of_mem_nhdsWithin hnhd).tendsto
       exact tendsto_nhds_unique (htx.congr' hev) hty
 
 /-- Two solutions of `ẋ = v x` on `[a, b]` inside an open set `U` where `v` is locally
@@ -298,7 +301,8 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
     IsPicardLindelof.of_time_independent hnorm hlip hmul
   refine ⟨r, hr, ε, hε, K, L, hsubU, hlip, hnorm, fun y hy => ?_⟩
   obtain ⟨α, hα0, hαd⟩ := hpl.exists_eq_forall_mem_Icc_hasDerivWithinAt hy
-  refine ⟨α, hα0, hαd, fun t ht => ?_⟩
+  have hαd' : IsIntegralCurveOn α (fun _ => v) (Icc (t₀ - ε) (t₀ + ε)) := hαd
+  refine ⟨α, hα0, hαd', fun t ht => ?_⟩
   have hLε_lt : (L : ℝ) * ((t₀ + ε) - t₀) < r - r / 2 := by
     have hL1 : (L : ℝ) / ((L : ℝ) + 1) < 1 :=
       (div_lt_one (by positivity : (0 : ℝ) < (L : ℝ) + 1)).2 (by linarith)
@@ -309,7 +313,7 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
   rcases le_total t₀ t with ht_ge | ht_le
   · have hsub_Icc : Icc t₀ (t₀ + ε) ⊆ Icc (t₀ - ε) (t₀ + ε) :=
       fun s hs => ⟨by linarith [hs.1], hs.2⟩
-    exact ball_subset_closedBall <| hαd.mono hsub_Icc |>.mem_ball_of_norm_le
+    exact ball_subset_closedBall <| (hαd'.mono hsub_Icc).mem_ball_of_norm_le
       (by linarith) (half_lt_self hr) (hα0 ▸ hy) hnorm hLε_lt t ⟨ht_ge, ht.2⟩
   · let β : ℝ → E := fun s => α (t₀ - s)
     have hβ_deriv : IsIntegralCurveOn β (fun _ => -v) (Icc 0 ε) := fun s hs => by
@@ -317,10 +321,10 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
       have hmaps : MapsTo (fun u => t₀ - u) (Icc 0 ε) (Icc (t₀ - ε) (t₀ + ε)) :=
         fun u hu => ⟨by linarith [hu.2], by linarith [hu.1]⟩
       have hsub_d : HasDerivWithinAt (fun u => t₀ - u) (-1) (Icc 0 ε) s :=
-        ((hasDerivAt_const (c := t₀) (x := s)).sub (hasDerivAt_id' s)).hasDerivWithinAt.congr_deriv
-          (by ring)
-      have hcomp := (hαd (t₀ - s) ht_mem).scomp s hsub_d hmaps
-      simpa only [β, Pi.neg_apply, neg_one_smul] using hcomp
+        ((hasDerivAt_const (c := t₀) (x := s)).fun_sub
+          (hasDerivAt_id' s)).hasDerivWithinAt.congr_deriv (by ring)
+      have hcomp := (hαd' (t₀ - s) ht_mem).scomp s hsub_d hmaps
+      simpa only [β, Function.comp_def, Pi.neg_apply, neg_one_smul] using hcomp
     have hβ_norm : ∀ x ∈ closedBall x₀ r, ‖(-v) x‖ ≤ L := fun x hx => by
       simpa only [Pi.neg_apply, norm_neg] using hnorm x hx
     have hLε_lt' : (L : ℝ) * (ε - 0) < r - r / 2 := by
@@ -337,28 +341,27 @@ private lemma exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
       IsIntegralCurveOn α (fun _ => v) (Icc t₀ (t₀ + ε)) ∧
       ∀ t ∈ Icc t₀ (t₀ + ε), α t ∈ U := by
   have hcov : ∀ x : K, ∃ r > (0 : ℝ), ∃ ε > (0 : ℝ),
-      closedBall x.1 r ⊆ U ∧
-      ∀ t₀ : ℝ, ∀ y ∈ closedBall x.1 (r / 2), ∃ α : ℝ → E, α t₀ = y ∧
+      closedBall x.val r ⊆ U ∧
+      ∀ t₀ : ℝ, ∀ y ∈ closedBall x.val (r / 2), ∃ α : ℝ → E, α t₀ = y ∧
         IsIntegralCurveOn α (fun _ => v) (Icc t₀ (t₀ + ε)) ∧
-        ∀ t ∈ Icc t₀ (t₀ + ε), α t ∈ closedBall x.1 r := fun x => by
+        ∀ t ∈ Icc t₀ (t₀ + ε), α t ∈ closedBall x.val r := fun x => by
     obtain ⟨r, hr, ε, hε, _, _, hsubU, _, _, hpl⟩ :=
-      exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn hU hv (hKU x.2) 0
+      exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn hU hv (hKU x.property) 0
     refine ⟨r, hr, ε, hε, hsubU, fun t₀ y hy => ?_⟩
     obtain ⟨α₀, hα0, hαd, hαball⟩ := hpl y hy
     refine ⟨fun t => α₀ (t - t₀), by simpa only [sub_self] using hα0,
       fun t ht => ?_, fun t ht => ?_⟩
-    · have hmaps : MapsTo (fun τ => τ - t₀) (Icc t₀ (t₀ + ε)) (Icc (-ε) ε) :=
+    · have hmaps : MapsTo (fun τ => τ - t₀) (Icc t₀ (t₀ + ε)) (Icc (0 - ε) (0 + ε)) :=
         fun τ hτ => ⟨by linarith [hτ.1], by linarith [hτ.2]⟩
       have hsub_d : HasDerivWithinAt (fun τ => τ - t₀) 1 (Icc t₀ (t₀ + ε)) t :=
         ((hasDerivAt_id' t).sub_const t₀).hasDerivWithinAt
-      have hcomp := (hαd (t - t₀) (by simpa only [zero_sub, zero_add] using hmaps ht)).scomp t
-        hsub_d hmaps
+      have hcomp := (hαd (t - t₀) (hmaps ht)).scomp t hsub_d hmaps
       simpa only [Function.comp_def, one_smul] using hcomp
     · exact hαball (t - t₀) ⟨by linarith [ht.1], by linarith [ht.2]⟩
   choose r hr ε hε hsubU hsol using hcov
-  obtain ⟨t, ht_cov⟩ := hK.elim_finite_subcover (fun x : K => ball x.1 (r x / 2))
+  obtain ⟨t, ht_cov⟩ := hK.elim_finite_subcover (fun x : K => ball x.val (r x / 2))
     (fun _ => isOpen_ball) fun x hx => mem_iUnion.mpr ⟨⟨x, hx⟩, mem_ball_self (half_pos (hr _))⟩
-  rcases eq_empty_or_nonempty t with rfl | ht_nonempty
+  rcases Finset.eq_empty_or_nonempty t with rfl | ht_nonempty
   · exfalso
     obtain ⟨x₀, hx₀⟩ := hKne
     simpa using ht_cov hx₀
@@ -377,36 +380,40 @@ private lemma concat_integralCurveOn {v : E → E} {α β : ℝ → E} {T ε : �
     (hβd : IsIntegralCurveOn β (fun _ => v) (Icc T (T + ε))) (hβ0 : β T = α T) :
     IsIntegralCurveOn (fun t => if t ≤ T then α t else β t) (fun _ => v) (Icc 0 (T + ε)) := by
   let γ : ℝ → E := fun t => if t ≤ T then α t else β t
-  have hγ_left : EqOn γ α (Icc 0 T) := fun t ht => if_pos ht.2
+  have hγ_left : EqOn γ α (Icc 0 T) := fun t ht => by
+    simp only [γ, ht.2, ↓reduceIte]
   have hγ_right : EqOn γ β (Icc T (T + ε)) := fun t ht => by
     rcases eq_or_lt_of_le ht.1 with rfl | hlt
     · simp only [γ, le_rfl, ↓reduceIte, hβ0]
-    · exact if_neg hlt.not_ge
+    · simp only [γ, hlt.not_ge, ↓reduceIte]
   intro t ht
-  rcases lt_trichotomy t T with hlt | rfl | hgt
+  rcases lt_trichotomy t T with hlt | heq | hgt
   · have hev : γ =ᶠ[𝓝[Icc 0 (T + ε)] t] α :=
       Filter.eventually_of_mem
         (inter_mem self_mem_nhdsWithin (nhdsWithin_le_nhds (Iio_mem_nhds hlt)))
-        fun s hs => if_pos hs.2.le
-    have hsub : Icc 0 T ∈ 𝓝[Icc 0 (T + ε)] t :=
-      inter_mem self_mem_nhdsWithin (nhdsWithin_le_nhds (Iic_mem_nhds hlt))
+        fun s hs => by simp only [γ, hs.2.le, ↓reduceIte]
+    have hsub : Icc 0 T ∈ 𝓝[Icc 0 (T + ε)] t := Filter.mem_of_superset
+      (inter_mem self_mem_nhdsWithin (nhdsWithin_le_nhds (Iic_mem_nhds hlt)))
+      fun s hs => ⟨hs.1.1, hs.2⟩
     exact ((hαd t ⟨ht.1, hlt.le⟩).mono_of_mem_nhdsWithin hsub).congr_of_eventuallyEq hev
-      (if_pos hlt.le)
-  · have hd1 : HasDerivWithinAt γ (v (γ T)) (Icc 0 T) T :=
-      (hαd T ⟨hT, le_rfl⟩).congr_of_eq hγ_left (hγ_left ⟨hT, le_rfl⟩)
-    have hd2 : HasDerivWithinAt γ (v (γ T)) (Icc T (T + ε)) T :=
-      (hβd T ⟨le_rfl, by linarith⟩).congr_of_eq hγ_right
+      (by simp only [γ, hlt.le, ↓reduceIte])
+  · subst heq
+    have hd1 : HasDerivWithinAt γ (v (γ t)) (Icc 0 t) t :=
+      (hαd t ⟨hT, le_rfl⟩).congr_of_eq hγ_left (hγ_left ⟨hT, le_rfl⟩)
+    have hd2 : HasDerivWithinAt γ (v (γ t)) (Icc t (t + ε)) t :=
+      (hβd t ⟨le_rfl, by linarith⟩).congr_of_eq hγ_right
         (by simp only [γ, le_rfl, ↓reduceIte, hβ0])
     rw [← Icc_union_Icc_eq_Icc hT (by linarith)]
     exact hd1.union hd2
   · have hev : γ =ᶠ[𝓝[Icc 0 (T + ε)] t] β :=
       Filter.eventually_of_mem
         (inter_mem self_mem_nhdsWithin (nhdsWithin_le_nhds (Ioi_mem_nhds hgt)))
-        fun s hs => if_neg hs.2.not_ge
-    have hsub : Icc T (T + ε) ∈ 𝓝[Icc 0 (T + ε)] t :=
-      inter_mem self_mem_nhdsWithin (nhdsWithin_le_nhds (Ici_mem_nhds hgt))
+        fun s hs => by simp only [γ, hs.2.not_ge, ↓reduceIte]
+    have hsub : Icc T (T + ε) ∈ 𝓝[Icc 0 (T + ε)] t := Filter.mem_of_superset
+      (inter_mem self_mem_nhdsWithin (nhdsWithin_le_nhds (Ici_mem_nhds hgt)))
+      fun s hs => ⟨hs.2, hs.1.2⟩
     exact ((hβd t ⟨hgt.le, ht.2⟩).mono_of_mem_nhdsWithin hsub).congr_of_eventuallyEq hev
-      (if_neg hgt.not_ge)
+      (by simp only [γ, hgt.not_ge, ↓reduceIte])
 
 private lemma exists_seq_Icc_of_uniform_step {v : E → E} {U K : Set E} {ε : ℝ} (hε : 0 < ε)
     (hstep : ∀ (t₀ : ℝ) (y : E), y ∈ K → ∃ α : ℝ → E, α t₀ = y ∧
@@ -433,7 +440,7 @@ private lemma exists_seq_Icc_of_uniform_step {v : E → E} {U K : Set E} {ε : �
     have hαT : α T ∈ K := hαK T ⟨hT_nn, le_rfl⟩
     obtain ⟨β, hβ0, hβd, hβU⟩ := hstep T (α T) hαT
     have hβK : ∀ t ∈ Icc T (T + ε), β t ∈ K := hinv (by linarith) (hβ0 ▸ hαT) hβd hβU
-    have hT_eq : T + ε = ((k + 1 + 1 : ℕ) * ε) := by push_cast; ring
+    have hT_eq : T + ε = ((k + 1 + 1 : ℕ) * ε) := by dsimp only [T]; push_cast; ring
     refine ⟨fun t => if t ≤ T then α t else β t, by simp only [hT_nn, ↓reduceIte, hα0],
       hT_eq ▸ concat_integralCurveOn hT_nn hε hαd hβd hβ0, fun t ht => ?_⟩
     rw [← hT_eq] at ht
@@ -441,6 +448,7 @@ private lemma exists_seq_Icc_of_uniform_step {v : E → E} {U K : Set E} {ε : �
     · simpa only [h, ↓reduceIte] using hαK t ⟨ht.1, h⟩
     · simpa only [h, ↓reduceIte] using hβK t ⟨(not_le.1 h).le, ht.2⟩
 
+omit [CompleteSpace E] in
 private lemma hasDerivAt_zero_glued {v : E → E} {α₀ β₀ : ℝ → E} {x₀ : E} {δ ε : ℝ}
     (hδ : 0 < δ) (hε : 0 < ε) (hα0 : α₀ 0 = x₀) (hβ0 : β₀ 0 = x₀)
     (hαd : IsIntegralCurveOn α₀ (fun _ => v) (Icc 0 ε))
@@ -520,7 +528,7 @@ theorem exists_hasDerivAt_Ici_of_isCompact_invariant {v : E → E} {U K : Set E}
       have hN1 : Ioo 0 ((N : ℝ) * ε) ⊆ Icc 0 ((N + 1 : ℕ) * ε) := fun s hs =>
         ⟨hs.1.le, hs.2.le.trans (mul_le_mul_of_nonneg_right (by push_cast; linarith) hε.le)⟩
       have hd' : HasDerivAt (α N) (v (α N t)) t :=
-        ((hαd N ⟨ht_pos.le, htN.le.trans (mul_le_mul_of_nonneg_right (by push_cast; linarith)
+        ((hαd N t ⟨ht_pos.le, htN.le.trans (mul_le_mul_of_nonneg_right (by push_cast; linarith)
           hε.le)⟩).mono hN1).hasDerivAt (Ioo_mem_nhds ht_pos htN)
       rw [hev.eq_of_nhds]
       exact hd'.congr_of_eventuallyEq hev
@@ -556,7 +564,8 @@ private lemma tendsto_shift_of_tendsto_subseq {v : E → E} {x γ : ℝ → E} {
       have hmaps : MapsTo (fun u => φ n + u) (Icc 0 ε) (Ici 0) :=
         fun u hu => add_nonneg (hφ_nn n) hu.1
       have hadd_d : HasDerivWithinAt (fun u => φ n + u) 1 (Icc 0 ε) s :=
-        ((hasDerivAt_const (c := φ n) (x := s)).add (hasDerivAt_id' s)).hasDerivWithinAt
+        ((hasDerivAt_const (c := φ n) (x := s)).fun_add
+          (hasDerivAt_id' s)).hasDerivWithinAt.congr_deriv (zero_add 1)
       simpa only [x_n, Function.comp_def, one_smul] using
         (hx (φ n + s) (hmaps hs)).scomp s hadd_d hmaps
     have hx_n_ball : ∀ s ∈ Icc 0 ε, x_n s ∈ closedBall y r := fun s hs =>
@@ -660,7 +669,7 @@ theorem exists_tendsto_of_lyapunov_family {v : E → E} {U K : Set E} {V₀ : E 
   have hφ_top : Tendsto (fun n : ℕ => (φ n : ℝ)) atTop atTop :=
     tendsto_natCast_atTop_atTop.comp hφ_mono.tendsto_atTop
   have hve : v e = 0 := eq_zero_of_tendsto_subseq_of_lyapunov hU hv hK hKU hx hxK hV_cont hV_anti
-    hV_dec (fun n => Nat.cast_nonneg n) hφ_top heK hlim
+    hV_dec (fun n => Nat.cast_nonneg (φ n)) hφ_top heK hlim
   have hanti := hW_anti e heK hve
   have hW_lim : Tendsto (fun n => W e (x (φ n : ℝ))) atTop (𝓝 0) :=
     (hW_tendsto e heK hve).comp (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ hlim

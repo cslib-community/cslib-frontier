@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 public import CslibFrontier.GameTheory.Market.EllipsoidWGS
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 import CslibFrontier.GameTheory.Market.Existence
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pi
@@ -25,6 +26,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Topology.Algebra.Monoid
 
 /-!
 # Continuous-time Walrasian tâtonnement and global stability under gross substitutes
@@ -311,7 +313,8 @@ theorem forall_le_of_isIntegralCurveOn_barrier {Z : (G → ℝ) → G → ℝ} {
   obtain ⟨u, hu_slope, hu_mem⟩ := ((hslope (Ioi_mem_nhds hpos)).and hIoc_nhd).exists
   have hus : 0 < u - s := sub_pos.2 hu_mem.1
   have hlt_u : p u g < δ := hlt_after u hu_mem
-  have hslope_eq : slope (fun τ => p τ g) s u = (u - s)⁻¹ * (p u g - p s g) := rfl
+  have hslope_eq : slope (fun τ => p τ g) s u = (u - s)⁻¹ * (p u g - p s g) := by
+    rw [slope_def_module, smul_eq_mul]
   rw [hslope_eq, mul_pos_iff_of_pos_left (inv_pos.2 hus)] at hu_slope
   linarith
 
@@ -478,9 +481,11 @@ private lemma tatonnementLyapunov_strictAnti_on_Icc_of_isIntegralCurveOn
 private lemma tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < α g)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ η > (0 : ℝ), ∀ q : G → ℝ, tatonnementLyapunov α e q < η → dist q e < ε := by
-  rcases isEmpty_or_nonempty G with hEmpty | hNe
+  rcases isEmpty_or_nonempty G with _ | _
   · refine ⟨1, one_pos, fun q _ => ?_⟩
-    simpa only [dist_eq_zero_of_isEmpty] using hε
+    have hqe : q = e := funext isEmptyElim
+    rw [hqe, dist_self]
+    exact hε
   · set α_max : ℝ := Finset.univ.sup' Finset.univ_nonempty α
     have hα_max : 0 < α_max :=
       lt_of_lt_of_le (hα (Classical.arbitrary G)) (Finset.le_sup' α (mem_univ _))
@@ -549,10 +554,9 @@ private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ
 
 /-- **Arrow–Block–Hurwicz global convergence under weak gross substitutes**
 ([ArrowBlockHurwicz1959]; [ArrowHurwicz1960a]; [CodenottiVaradarajan2007], Section 6.3.1,
-pp. 143–144): any positive
-[ArrowHurwicz1960a]; [CodenottiVaradarajan2007], Section 6.3.1, pp. 143–144): any positive
-forward continuous tâtonnement trajectory bounded away from `0` in a locally Lipschitz, degree-`0`
-homogeneous, Walras's-law, WGS excess-demand system converges to a Walrasian equilibrium `pStar`. -/
+pp. 143–144): any positive forward continuous tâtonnement trajectory bounded away from `0` in a
+locally Lipschitz, degree-`0` homogeneous, Walras's-law, WGS excess-demand system converges to a
+Walrasian equilibrium `pStar`. -/
 theorem exists_tendsto_equilibrium_of_isWeakGrossSubstitutes {Z : (G → ℝ) → G → ℝ}
     (hLip : LocallyLipschitzOn (posOrthant G) Z) (hH : IsHomogeneousDegZero Z)
     (hW : SatisfiesWalrasLaw Z) (hWGS : IsWeakGrossSubstitutes Z)
@@ -617,36 +621,47 @@ section CobbDouglasClient
 
 variable {I G : Type*} [Fintype I] [Fintype G]
 
+private lemma concaveOn_cobbDouglasUtility_zero {α : G → ℝ}
+    (hα_pos : ∀ g, 0 < α g) {x y : G → ℝ}
+    (hx : ∀ g, 0 ≤ x g) (hy : ∀ g, 0 ≤ y g)
+    {a c : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c)
+    {g₀ : G} (hg₀ : a * x g₀ + c * y g₀ = 0) :
+    a * cobbDouglasUtility α x + c * cobbDouglasUtility α y ≤
+      cobbDouglasUtility α (a • x + c • y) := by
+  have hw_nn : ∀ g, 0 ≤ (a • x + c • y) g := fun g =>
+    add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g))
+  have ha0 : a = 0 ∨ x g₀ = 0 :=
+    mul_eq_zero.mp (by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)])
+  have hc0 : c = 0 ∨ y g₀ = 0 :=
+    mul_eq_zero.mp (by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)])
+  have hM : a * cobbDouglasUtility α x = 0 := by
+    rcases ha0 with rfl | hx0
+    · simp
+    · have h0 : cobbDouglasUtility α x = 0 := by
+        rw [cobbDouglasUtility_eq_prod]
+        exact prod_eq_zero (mem_univ g₀) (by rw [hx0, Real.zero_rpow (hα_pos g₀).ne'])
+      simp [h0]
+  have hN : c * cobbDouglasUtility α y = 0 := by
+    rcases hc0 with rfl | hy0
+    · simp
+    · have h0 : cobbDouglasUtility α y = 0 := by
+        rw [cobbDouglasUtility_eq_prod]
+        exact prod_eq_zero (mem_univ g₀) (by rw [hy0, Real.zero_rpow (hα_pos g₀).ne'])
+      simp [h0]
+  rw [hM, hN, add_zero]
+  exact cobbDouglasUtility_nonneg hw_nn (α := α)
+
 private lemma concaveOn_cobbDouglasUtility {α : G → ℝ}
     (hα_pos : ∀ g, 0 < α g) (hα_sum : ∑ g : G, α g = 1) :
     ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (cobbDouglasUtility α) := by
   classical
   refine ⟨fun x hx y hy a c ha hc _ g => add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g)),
-    fun x hx y hy a c ha hc hac => ?_⟩
+    fun x hx y hy a c ha hc _hac => ?_⟩
   let w : G → ℝ := a • x + c • y
   have hw_nn : ∀ g, 0 ≤ w g := fun g => add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g))
   by_cases hzero : ∃ g₀ : G, w g₀ = 0
   · obtain ⟨g₀, hg₀⟩ := hzero
-    have hw_eq : a * x g₀ + c * y g₀ = 0 := hg₀
-    have ha0 : a = 0 ∨ x g₀ = 0 :=
-      mul_eq_zero.mp (by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)])
-    have hc0 : c = 0 ∨ y g₀ = 0 :=
-      mul_eq_zero.mp (by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)])
-    have hM : a * cobbDouglasUtility α x = 0 := by
-      rcases ha0 with rfl | hx0
-      · simp
-      · have h0 : cobbDouglasUtility α x = 0 := by
-          rw [cobbDouglasUtility_eq_prod]
-          exact prod_eq_zero (mem_univ g₀) (by rw [hx0, Real.zero_rpow (hα_pos g₀).ne'])
-        simp [h0]
-    have hN : c * cobbDouglasUtility α y = 0 := by
-      rcases hc0 with rfl | hy0
-      · simp
-      · have h0 : cobbDouglasUtility α y = 0 := by
-          rw [cobbDouglasUtility_eq_prod]
-          exact prod_eq_zero (mem_univ g₀) (by rw [hy0, Real.zero_rpow (hα_pos g₀).ne'])
-        simp [h0]
-    simpa only [smul_eq_mul, hM, hN, add_zero] using cobbDouglasUtility_nonneg hw_nn (α := α)
+    simpa only [smul_eq_mul] using concaveOn_cobbDouglasUtility_zero hα_pos hx hy ha hc hg₀
   · push Not at hzero
     have hw_pos : ∀ g, 0 < w g := fun g => lt_of_le_of_ne (hw_nn g) (Ne.symm (hzero g))
     have hW_pos : 0 < cobbDouglasUtility α w := by
@@ -711,21 +726,90 @@ private lemma isLocallyNonsatiated_cobbDouglasUtility [Nonempty G] {α : G → �
   rw [add_sub_cancel_left, abs_of_pos (half_pos hε)]
   exact half_lt_self hε
 
+private lemma cobbDouglas_term_lipschitz
+    (E : CobbDouglasExchangeMarket I G) {m M : ℝ} (hm : 0 < m)
+    {x y : G → ℝ} (hx : ∀ g, m / 2 ≤ x g ∧ x g ≤ 2 * M)
+    (hy : ∀ g, m / 2 ≤ y g ∧ y g ≤ 2 * M) (i : I) (g : G) :
+    |E.weight i g * expenditure x (E.endowment i) / x g -
+        E.weight i g * expenditure y (E.endowment i) / y g| ≤
+      4 * M * (∑ k : G, E.endowment i k) / (m / 2) ^ 2 * dist x y := by
+  set wi : ℝ := ∑ k : G, E.endowment i k
+  have hwi_nn : 0 ≤ wi := sum_nonneg fun k _ => E.endowment_nonneg i k
+  have hxg_pos : 0 < x g := by linarith [(hx g).1]
+  have hyg_pos : 0 < y g := by linarith [(hy g).1]
+  have hweight_le : E.weight i g ≤ 1 := by
+    simpa only [E.sum_weight i] using
+      single_le_sum (fun k _ => E.weight_nonneg i k) (mem_univ g)
+  have hexp_diff : |expenditure x (E.endowment i) - expenditure y (E.endowment i)| ≤
+      wi * dist x y := by
+    rw [← expenditure_sub, expenditure_eq_sum]
+    calc |∑ k : G, (x k - y k) * E.endowment i k|
+        ≤ ∑ k : G, |(x k - y k) * E.endowment i k| := abs_sum_le_sum_abs _ _
+      _ = ∑ k : G, |x k - y k| * E.endowment i k :=
+          sum_congr rfl fun k _ => by rw [abs_mul, abs_of_nonneg (E.endowment_nonneg i k)]
+      _ ≤ ∑ k : G, dist x y * E.endowment i k :=
+          sum_le_sum fun k _ => mul_le_mul_of_nonneg_right
+            ((Real.dist_eq _ _).symm.trans_le (dist_le_pi_dist x y k)) (E.endowment_nonneg i k)
+      _ = wi * dist x y := by rw [← sum_mul, mul_comm]
+  have hexp_y : expenditure y (E.endowment i) ≤ 2 * M * wi := by
+    rw [expenditure_eq_sum]
+    calc ∑ k : G, y k * E.endowment i k
+        ≤ ∑ k : G, 2 * M * E.endowment i k :=
+          sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (hy k).2 (E.endowment_nonneg i k)
+      _ = 2 * M * wi := by rw [← mul_sum]
+  have hdiv_eq : E.weight i g * expenditure x (E.endowment i) / x g -
+      E.weight i g * expenditure y (E.endowment i) / y g =
+      E.weight i g * ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
+        expenditure y (E.endowment i) * (y g - x g)) / (x g * y g) := by
+    field_simp [hxg_pos.ne', hyg_pos.ne']
+    ring
+  rw [hdiv_eq, abs_div, abs_of_pos (mul_pos hxg_pos hyg_pos)]
+  have h1 : |(expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g| ≤
+      wi * dist x y * (2 * M) := by
+    rw [abs_mul, abs_of_pos hyg_pos]
+    exact mul_le_mul hexp_diff (hy g).2 hyg_pos.le (mul_nonneg hwi_nn dist_nonneg)
+  have h2 : |expenditure y (E.endowment i) * (y g - x g)| ≤ 2 * M * wi * dist x y := by
+    rw [abs_mul, abs_of_nonneg (expenditure_nonneg (fun k => by linarith [(hy k).1])
+      (E.endowment_nonneg i))]
+    exact mul_le_mul hexp_y ((Real.dist_eq y x).symm.trans_le (dist_le_pi_dist y x g))
+      dist_nonneg (by positivity)
+  have h3 : |(expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
+      expenditure y (E.endowment i) * (y g - x g)| ≤ 4 * M * wi * dist x y := by
+    linarith [abs_add_le
+      ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g)
+      (expenditure y (E.endowment i) * (y g - x g))]
+  have hnum : |E.weight i g *
+      ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
+        expenditure y (E.endowment i) * (y g - x g))| ≤ 4 * M * wi * dist x y := by
+    rw [abs_mul, abs_of_nonneg (E.weight_nonneg i g)]
+    calc E.weight i g * |_ + _| ≤ 1 * (4 * M * wi * dist x y) :=
+          mul_le_mul hweight_le h3 (abs_nonneg _) zero_le_one
+      _ = 4 * M * wi * dist x y := one_mul _
+  have hden_le : (m / 2) ^ 2 ≤ x g * y g := by
+    calc (m / 2) ^ 2 = (m / 2) * (m / 2) := sq _
+      _ ≤ x g * y g := mul_le_mul (hx g).1 (hy g).1 (by positivity) hxg_pos.le
+  calc _ ≤ (4 * M * wi * dist x y) / (m / 2) ^ 2 :=
+        div_le_div₀ (by positivity) hnum (by positivity) hden_le
+    _ = 4 * M * wi / (m / 2) ^ 2 * dist x y := by ring
+
 /-- The aggregate excess-demand function `E.excessDemandFn` of a Cobb–Douglas exchange economy
 is locally Lipschitz on `posOrthant G`. -/
 theorem CobbDouglasExchangeMarket.locallyLipschitzOn_excessDemandFn
     (E : CobbDouglasExchangeMarket I G) :
     LocallyLipschitzOn (posOrthant G) E.excessDemandFn := by
-  rcases isEmpty_or_nonempty G with hEmpty | hNe
+  rcases isEmpty_or_nonempty G with _ | _
   · intro p₀ _
     refine ⟨0, univ, Filter.univ_mem, LipschitzOnWith.of_dist_le_mul fun x _ y _ => ?_⟩
-    simp [funext isEmptyElim]
+    have hxy : E.excessDemandFn x = E.excessDemandFn y := funext isEmptyElim
+    rw [hxy, dist_self]
+    exact mul_nonneg NNReal.zero_le_coe dist_nonneg
   · intro p₀ hp₀
     set m : ℝ := univ.inf' univ_nonempty p₀
     set M : ℝ := univ.sup' univ_nonempty p₀
     have hm : 0 < m := (Finset.lt_inf'_iff _).2 fun g _ => hp₀ g
     have hmM : m ≤ M :=
       (inf'_le p₀ (mem_univ (Classical.arbitrary G))).trans (le_sup' p₀ (mem_univ _))
+    have hM : 0 ≤ M := hm.le.trans hmM
     set box : Set (G → ℝ) := Icc (fun _ => m / 2) (fun _ => 2 * M)
     have hbox_nhd : box ∈ 𝓝[posOrthant G] p₀ := nhdsWithin_le_nhds <| pi_Icc_mem_nhds
       (fun g => by linarith [inf'_le p₀ (mem_univ g)])
@@ -736,70 +820,6 @@ theorem CobbDouglasExchangeMarket.locallyLipschitzOn_excessDemandFn
     have hKr_nn : 0 ≤ K_r := by positivity
     refine ⟨⟨K_r, hKr_nn⟩, box, hbox_nhd, LipschitzOnWith.of_dist_le_mul fun x hx y hy => ?_⟩
     refine (dist_pi_le_iff (mul_nonneg hKr_nn dist_nonneg)).2 fun g => ?_
-    have hxg : m / 2 ≤ x g := hx.1 g
-    have hyg : m / 2 ≤ y g := hy.1 g
-    have hxg_pos : 0 < x g := by linarith
-    have hyg_pos : 0 < y g := by linarith
-    have hterm : ∀ i : I, |E.weight i g * expenditure x (E.endowment i) / x g -
-        E.weight i g * expenditure y (E.endowment i) / y g| ≤
-        4 * M * (∑ k : G, E.endowment i k) / (m / 2) ^ 2 * dist x y := fun i => by
-      set wi : ℝ := ∑ k : G, E.endowment i k
-      have hwi_nn : 0 ≤ wi := sum_nonneg fun k _ => E.endowment_nonneg i k
-      have hweight_le : E.weight i g ≤ 1 := by
-        simpa only [E.sum_weight i] using
-          single_le_sum (fun k _ => E.weight_nonneg i k) (mem_univ g)
-      have hexp_diff : |expenditure x (E.endowment i) - expenditure y (E.endowment i)| ≤
-          wi * dist x y := by
-        rw [← expenditure_sub, expenditure_eq_sum]
-        calc |∑ k : G, (x k - y k) * E.endowment i k|
-            ≤ ∑ k : G, |(x k - y k) * E.endowment i k| := abs_sum_le_sum_abs _ _
-          _ = ∑ k : G, |x k - y k| * E.endowment i k :=
-              sum_congr rfl fun k _ => by rw [abs_mul, abs_of_nonneg (E.endowment_nonneg i k)]
-          _ ≤ ∑ k : G, dist x y * E.endowment i k :=
-              sum_le_sum fun k _ => mul_le_mul_of_nonneg_right
-                ((Real.dist_eq _ _).symm.trans_le (dist_le_pi_dist x y k)) (E.endowment_nonneg i k)
-          _ = wi * dist x y := by rw [← sum_mul, mul_comm]
-      have hexp_y : expenditure y (E.endowment i) ≤ 2 * M * wi := by
-        rw [expenditure_eq_sum]
-        calc ∑ k : G, y k * E.endowment i k
-            ≤ ∑ k : G, 2 * M * E.endowment i k :=
-              sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (hy.2 k) (E.endowment_nonneg i k)
-          _ = 2 * M * wi := by rw [← mul_sum]
-      have hdiv_eq : E.weight i g * expenditure x (E.endowment i) / x g -
-          E.weight i g * expenditure y (E.endowment i) / y g =
-          E.weight i g * ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
-            expenditure y (E.endowment i) * (y g - x g)) / (x g * y g) := by
-        field_simp [hxg_pos.ne', hyg_pos.ne']
-        ring
-      rw [hdiv_eq, abs_div, abs_of_pos (mul_pos hxg_pos hyg_pos)]
-      have hnum : |E.weight i g *
-          ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
-            expenditure y (E.endowment i) * (y g - x g))| ≤
-          4 * M * wi * dist x y := by
-        rw [abs_mul, abs_of_nonneg (E.weight_nonneg i g)]
-        have h1 : |(expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g| ≤
-            wi * dist x y * (2 * M) := by
-          rw [abs_mul, abs_of_pos hyg_pos]
-          exact mul_le_mul hexp_diff (hy.2 g) hyg_pos.le (mul_nonneg hwi_nn dist_nonneg)
-        have h2 : |expenditure y (E.endowment i) * (y g - x g)| ≤ 2 * M * wi * dist x y := by
-          rw [abs_mul, abs_of_nonneg (expenditure_nonneg (fun k => by linarith [hy.1 k])
-            (E.endowment_nonneg i))]
-          exact mul_le_mul hexp_y ((Real.dist_eq y x).symm.trans_le (dist_le_pi_dist y x g))
-            dist_nonneg (by positivity)
-        have h3 : |(expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
-            expenditure y (E.endowment i) * (y g - x g)| ≤ 4 * M * wi * dist x y := by
-          linarith [abs_add_le
-            ((expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g)
-            (expenditure y (E.endowment i) * (y g - x g))]
-        calc E.weight i g * |_ + _| ≤ 1 * (4 * M * wi * dist x y) :=
-              mul_le_mul hweight_le h3 (abs_nonneg _) zero_le_one
-          _ = 4 * M * wi * dist x y := one_mul _
-      have hden_le : (m / 2) ^ 2 ≤ x g * y g := by
-        calc (m / 2) ^ 2 = (m / 2) * (m / 2) := sq _
-          _ ≤ x g * y g := mul_le_mul hxg hyg (by positivity) hxg_pos.le
-      calc _ ≤ (4 * M * wi * dist x y) / (m / 2) ^ 2 :=
-            div_le_div₀ (by positivity) hnum (by positivity) hden_le
-        _ = 4 * M * wi / (m / 2) ^ 2 * dist x y := by ring
     rw [Real.dist_eq, E.excessDemandFn_eq x g, E.excessDemandFn_eq y g]
     have hsub : (∑ i : I, E.weight i g * expenditure x (E.endowment i) / x g -
           E.toExchangeMarket.totalSupply g) -
@@ -812,9 +832,76 @@ theorem CobbDouglasExchangeMarket.locallyLipschitzOn_excessDemandFn
     calc |∑ i : I, _| ≤ ∑ i : I, |E.weight i g * expenditure x (E.endowment i) / x g -
             E.weight i g * expenditure y (E.endowment i) / y g| := abs_sum_le_sum_abs _ _
       _ ≤ ∑ i : I, 4 * M * (∑ k : G, E.endowment i k) / (m / 2) ^ 2 * dist x y :=
-            sum_le_sum fun i _ => hterm i
+            sum_le_sum fun i _ => cobbDouglas_term_lipschitz E hm
+              (fun k => ⟨hx.1 k, hx.2 k⟩) (fun k => ⟨hy.1 k, hy.2 k⟩) i g
       _ = K_r * dist x y := by
             simp only [K_r, W_sum, ← sum_mul, mul_sum, sum_div]
+
+private lemma cobbDouglas_eq_price_pos [Nonempty I]
+    (E : CobbDouglasExchangeMarket I G)
+    (hend : ∀ i g, 0 < E.endowment i g) (hw : ∀ i g, 0 < E.weight i g)
+    {x : I → G → ℝ} {p : G → ℝ} (hp : p ∈ priceSimplex G)
+    (heq : E.toExchangeMarket.IsCompetitiveEquilibrium x p) : ∀ g : G, 0 < p g := by
+  classical
+  intro g
+  refine lt_of_le_of_ne (hp.1 g) fun hg0 => ?_
+  obtain ⟨i₀⟩ := ‹Nonempty I›
+  have hex_p : ∃ g₁ : G, 0 < p g₁ := by
+    by_contra! hall
+    have hp0 : ∑ k : G, p k = 0 := sum_eq_zero fun k _ => le_antisymm (hall k) (hp.1 k)
+    linarith [hp.2]
+  obtain ⟨g₁, hpg₁⟩ := hex_p
+  have hinc_pos : 0 < E.toExchangeMarket.income p i₀ := by
+    rw [E.toExchangeMarket.income_eq, expenditure_eq_sum]
+    exact sum_pos' (fun k _ => mul_nonneg (hp.1 k) (E.endowment_nonneg i₀ k))
+      ⟨g₁, mem_univ g₁, mul_pos hpg₁ (hend i₀ g₁)⟩
+  let M : ℝ := E.toExchangeMarket.income p i₀
+  let b₀ : G → ℝ := fun _ => M / (∑ k : G, p k + 1)
+  have hb₀_pos : ∀ k, 0 < b₀ k := fun k => div_pos hinc_pos (by linarith [hp.2])
+  have hb₀_feas : E.toExchangeMarket.IsBudgetFeasible p i₀ b₀ := by
+    refine ⟨fun k => (hb₀_pos k).le, ?_⟩
+    rw [E.toExchangeMarket.income_eq, expenditure_eq_sum, ← sum_mul]
+    have hle : (∑ k : G, p k) / (∑ k : G, p k + 1) ≤ 1 :=
+      (div_le_one (by linarith [hp.2])).2 (by linarith)
+    calc (∑ k : G, p k) * (M / (∑ k : G, p k + 1))
+        = M * ((∑ k : G, p k) / (∑ k : G, p k + 1)) := by ring
+      _ ≤ M * 1 := mul_le_mul_of_nonneg_left hle hinc_pos.le
+      _ = M := mul_one M
+  have hdem0 := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i₀)
+  have hu_pos : 0 < cobbDouglasUtility (E.weight i₀) (x i₀) := by
+    have hb₀_u : 0 < cobbDouglasUtility (E.weight i₀) b₀ := by
+      rw [cobbDouglasUtility_eq_prod]
+      exact prod_pos fun k _ => Real.rpow_pos_of_pos (hb₀_pos k) _
+    exact hb₀_u.trans_le (hdem0.2 b₀ hb₀_feas)
+  have hx_pos : ∀ k, 0 < x i₀ k := fun k => by
+    refine lt_of_le_of_ne (hdem0.1.1 k) fun hxk0 => ?_
+    have hu0 : cobbDouglasUtility (E.weight i₀) (x i₀) = 0 := by
+      rw [cobbDouglasUtility_eq_prod]
+      exact prod_eq_zero (mem_univ k) (by rw [← hxk0, Real.zero_rpow (hw i₀ k).ne'])
+    linarith
+  let b' : G → ℝ := Function.update (x i₀) g (x i₀ g + 1)
+  have hb'_nn : ∀ k, 0 ≤ b' k := fun k => by
+    by_cases hk : k = g
+    · simp only [b', hk, Function.update_self]; linarith [hx_pos g]
+    · simp only [b', Function.update_of_ne hk]; exact (hx_pos k).le
+  have hb'_exp : expenditure p b' = expenditure p (x i₀) := by
+    simp only [b', expenditure_eq_sum]
+    refine sum_congr rfl fun k _ => ?_
+    by_cases hk : k = g
+    · subst hk; simp [← hg0]
+    · simp [hk]
+  have hb'_lt :
+      cobbDouglasUtility (E.weight i₀) (x i₀) < cobbDouglasUtility (E.weight i₀) b' := by
+    simp only [cobbDouglasUtility_eq_prod]
+    rw [← mul_prod_erase univ (fun k => (x i₀ k) ^ E.weight i₀ k) (mem_univ g),
+      ← mul_prod_erase univ (fun k => (b' k) ^ E.weight i₀ k) (mem_univ g)]
+    have hrest : ∏ k ∈ univ.erase g, (b' k) ^ E.weight i₀ k =
+        ∏ k ∈ univ.erase g, (x i₀ k) ^ E.weight i₀ k :=
+      prod_congr rfl fun k hk => by simp [b', (mem_erase.1 hk).1]
+    rw [hrest]
+    refine mul_lt_mul_of_pos_right ?_ (prod_pos fun k _ => Real.rpow_pos_of_pos (hx_pos k) _)
+    simpa [b'] using Real.rpow_lt_rpow (hx_pos g).le (by linarith) (hw i₀ g)
+  linarith [hdem0.2 b' ⟨hb'_nn, hb'_exp.symm ▸ hdem0.1.2⟩]
 
 /-- Existence of a positive Walrasian equilibrium for any Cobb–Douglas exchange economy with
 strictly positive endowments and expenditure weights. -/
@@ -825,7 +912,8 @@ theorem CobbDouglasExchangeMarket.exists_isWalrasianEquilibrium [Nonempty I] [No
   classical
   have hcont : ∀ i, ContinuousOn (E.toExchangeMarket.utility i) {b | ∀ g, 0 ≤ b g} := fun i => by
     rw [E.toExchangeMarket_utility]
-    have heq : cobbDouglasUtility (E.weight i) = fun b => ∏ g : G, (b g) ^ (E.weight i g) := rfl
+    have heq : cobbDouglasUtility (E.weight i) = fun b => ∏ g : G, (b g) ^ (E.weight i g) :=
+      funext fun b => cobbDouglasUtility_eq_prod (E.weight i) b
     rw [heq]
     exact (continuous_finsetProd Finset.univ fun g _ =>
       (continuous_apply g).rpow_const fun _ => Or.inr (hw i g).le).continuousOn
@@ -838,64 +926,7 @@ theorem CobbDouglasExchangeMarket.exists_isWalrasianEquilibrium [Nonempty I] [No
     (fun i => by
       rw [E.toExchangeMarket_utility]
       exact isLocallyNonsatiated_cobbDouglasUtility (hw i))
-  have hp_pos : ∀ g : G, 0 < p g := by
-    intro g
-    refine lt_of_le_of_ne (hp.1 g) fun hg0 => ?_
-    obtain ⟨i₀⟩ := ‹Nonempty I›
-    have hex_p : ∃ g₁ : G, 0 < p g₁ := by
-      by_contra! hall
-      have hp0 : ∑ k : G, p k = 0 := sum_eq_zero fun k _ => le_antisymm (hall k) (hp.1 k)
-      linarith [hp.2]
-    obtain ⟨g₁, hpg₁⟩ := hex_p
-    have hinc_pos : 0 < E.toExchangeMarket.income p i₀ := by
-      rw [E.toExchangeMarket.income_eq, expenditure_eq_sum]
-      exact sum_pos' (fun k _ => mul_nonneg (hp.1 k) (E.endowment_nonneg i₀ k))
-        ⟨g₁, mem_univ g₁, mul_pos hpg₁ (hend i₀ g₁)⟩
-    let M : ℝ := E.toExchangeMarket.income p i₀
-    let b₀ : G → ℝ := fun _ => M / (∑ k : G, p k + 1)
-    have hb₀_pos : ∀ k, 0 < b₀ k := fun k => div_pos hinc_pos (by linarith [hp.2])
-    have hb₀_feas : E.toExchangeMarket.IsBudgetFeasible p i₀ b₀ := by
-      refine ⟨fun k => (hb₀_pos k).le, ?_⟩
-      rw [E.toExchangeMarket.income_eq, expenditure_eq_sum, ← sum_mul]
-      have hle : (∑ k : G, p k) / (∑ k : G, p k + 1) ≤ 1 :=
-        (div_le_one (by linarith [hp.2])).2 (by linarith)
-      calc (∑ k : G, p k) * (M / (∑ k : G, p k + 1))
-          = M * ((∑ k : G, p k) / (∑ k : G, p k + 1)) := by ring
-        _ ≤ M * 1 := mul_le_mul_of_nonneg_left hle hinc_pos.le
-        _ = M := mul_one M
-    have hdem0 := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i₀)
-    have hu_pos : 0 < cobbDouglasUtility (E.weight i₀) (x i₀) := by
-      have hb₀_u : 0 < cobbDouglasUtility (E.weight i₀) b₀ := by
-        rw [cobbDouglasUtility_eq_prod]
-        exact prod_pos fun k _ => Real.rpow_pos_of_pos (hb₀_pos k) _
-      exact hb₀_u.trans_le (hdem0.2 b₀ hb₀_feas)
-    have hx_pos : ∀ k, 0 < x i₀ k := fun k => by
-      refine lt_of_le_of_ne (hdem0.1.1 k) fun hxk0 => ?_
-      have hu0 : cobbDouglasUtility (E.weight i₀) (x i₀) = 0 := by
-        rw [cobbDouglasUtility_eq_prod]
-        exact prod_eq_zero (mem_univ k) (by rw [← hxk0, Real.zero_rpow (hw i₀ k).ne'])
-      linarith
-    let b' : G → ℝ := Function.update (x i₀) g (x i₀ g + 1)
-    have hb'_nn : ∀ k, 0 ≤ b' k := fun k => by
-      by_cases hk : k = g <;> simp [b', hk, (hx_pos k).le]; linarith [hx_pos g]
-    have hb'_exp : expenditure p b' = expenditure p (x i₀) := by
-      simp only [b', expenditure_eq_sum]
-      refine sum_congr rfl fun k _ => ?_
-      by_cases hk : k = g
-      · subst hk; simp [← hg0]
-      · simp [hk]
-    have hb'_lt :
-        cobbDouglasUtility (E.weight i₀) (x i₀) < cobbDouglasUtility (E.weight i₀) b' := by
-      simp only [cobbDouglasUtility_eq_prod]
-      rw [← mul_prod_erase univ (fun k => (x i₀ k) ^ E.weight i₀ k) (mem_univ g),
-        ← mul_prod_erase univ (fun k => (b' k) ^ E.weight i₀ k) (mem_univ g)]
-      have hrest : ∏ k ∈ univ.erase g, (b' k) ^ E.weight i₀ k =
-          ∏ k ∈ univ.erase g, (x i₀ k) ^ E.weight i₀ k :=
-        prod_congr rfl fun k hk => by simp [b', (mem_erase.1 hk).1]
-      rw [hrest]
-      refine mul_lt_mul_of_pos_right ?_ (prod_pos fun k _ => Real.rpow_pos_of_pos (hx_pos k) _)
-      simpa [b'] using Real.rpow_lt_rpow (hx_pos g).le (by linarith) (hw i₀ g)
-    linarith [hdem0.2 b' ⟨hb'_nn, hb'_exp.symm ▸ hdem0.1.2⟩]
+  have hp_pos : ∀ g : G, 0 < p g := cobbDouglas_eq_price_pos E hend hw hp heq
   have hx_eq : ∀ i, x i = cobbDouglasDemand (E.weight i) p (E.toExchangeMarket.income p i) := by
     intro i
     have hmem := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i)
@@ -907,6 +938,28 @@ theorem CobbDouglasExchangeMarket.exists_isWalrasianEquilibrium [Nonempty I] [No
     simp [excessDemandFn, ExchangeMarket.excessDemand_eq, ExchangeMarket.income_eq, hx_eq]
   rw [hex]
   exact heq.2.2.1 g
+
+private lemma cobbDouglas_exists_coord_ge [Nonempty G] {α q : G → ℝ}
+    {R α_min : ℝ} (hα : ∀ g, 0 < α g) (hα_min : ∀ g, α_min ≤ α g) (hαm_pos : 0 < α_min)
+    (hsum : ∑ g : G, q g ^ 2 / α g = R) (hq : ∀ g, 0 < q g) :
+    ∃ k : G, Real.sqrt (α_min * R / (Fintype.card G : ℝ)) ≤ q k := by
+  set n : ℝ := (Fintype.card G : ℝ)
+  have hn : 0 < n := Nat.cast_pos.2 Fintype.card_pos
+  have hex_k : ∃ k : G, R / n ≤ q k ^ 2 / α k := by
+    by_contra! hlt
+    have hsum_lt : ∑ k : G, q k ^ 2 / α k < ∑ _k : G, R / n :=
+      sum_lt_sum_of_nonempty univ_nonempty fun k _ => hlt k
+    have hR_eq : ∑ _k : G, R / n = R := by
+      rw [sum_const, card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hn.ne']
+    linarith
+  obtain ⟨k, hk⟩ := hex_k
+  refine ⟨k, ?_⟩
+  have hsq_ge : α_min * R / n ≤ q k ^ 2 := by
+    calc α_min * R / n ≤ α k * (R / n) := by
+          rw [mul_div_assoc]; exact mul_le_mul_of_nonneg_right (hα_min k) (by positivity)
+      _ ≤ α k * (q k ^ 2 / α k) := mul_le_mul_of_nonneg_left hk (hα k).le
+      _ = q k ^ 2 := mul_div_cancel₀ _ (hα k).ne'
+  exact (Real.sqrt_le_sqrt hsq_ge).trans_eq (Real.sqrt_sq (hq k).le)
 
 private lemma CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonempty G]
     (E : CobbDouglasExchangeMarket I G)
@@ -934,22 +987,8 @@ private lemma CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonem
   set c : ℝ := w_min * e_min * r₀
   have hc : 0 < c := by positivity
   refine ⟨c / (2 * W_max), by positivity, fun q hq hsum g hqg => ?_⟩
-  have hex_k : ∃ k : G, R / n ≤ q k ^ 2 / α k := by
-    by_contra! hlt
-    have hsum_lt : ∑ k : G, q k ^ 2 / α k < ∑ _k : G, R / n :=
-      sum_lt_sum_of_nonempty univ_nonempty fun k _ => hlt k
-    have hR_eq : ∑ _k : G, R / n = R := by
-      rw [sum_const, card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hn.ne']
-    linarith
-  obtain ⟨k, hk⟩ := hex_k
-  have hr₀_le : r₀ ≤ q k := by
-    have hαk : α_min ≤ α k := inf'_le α (mem_univ k)
-    have hsq_ge : α_min * R / n ≤ q k ^ 2 := by
-      calc α_min * R / n ≤ α k * (R / n) := by
-            rw [mul_div_assoc]; exact mul_le_mul_of_nonneg_right hαk (by positivity)
-        _ ≤ α k * (q k ^ 2 / α k) := mul_le_mul_of_nonneg_left hk (hα k).le
-        _ = q k ^ 2 := mul_div_cancel₀ _ (hα k).ne'
-    exact (Real.sqrt_le_sqrt hsq_ge).trans_eq (Real.sqrt_sq (hq k).le)
+  obtain ⟨k, hr₀_le⟩ := cobbDouglas_exists_coord_ge hα (fun l => inf'_le α (mem_univ l))
+    hα_min hsum hq
   obtain ⟨i₀⟩ := ‹Nonempty I›
   have hterm_ge : c ≤ E.weight i₀ g * expenditure q (E.endowment i₀) := by
     have hwi : w_min ≤ E.weight i₀ g :=

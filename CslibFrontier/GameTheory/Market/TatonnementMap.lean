@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Dynamics.FixedPoints.Defs
 import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -39,8 +40,8 @@ gives the direct fixed-point proof of the single-valued Gale–Nikaido–Debreu 
 
 * `Cslib.GameTheory.Market.gndPriceMap_mapsTo`,
   `Cslib.GameTheory.Market.continuousOn_gndPriceMap`: simplex invariance and continuity.
-* `Cslib.GameTheory.Market.isFixedPt_gndPriceMap_iff`: under `p ∈ priceSimplex G` and weak
-  Walras's law `expenditure p (z p) ≤ 0`, `IsFixedPt (gndPriceMap z) p ↔ ∀ g, z p g ≤ 0`.
+* `Cslib.GameTheory.Market.isFixedPt_gndPriceMap_iff`: under weak Walras's law
+  `expenditure p (z p) ≤ 0`, `IsFixedPt (gndPriceMap z) p ↔ ∀ g, z p g ≤ 0`.
 * `Cslib.GameTheory.Market.isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap`: equivalence with
   `IsWalrasianEquilibrium z p` at strictly positive simplex prices.
 * `Cslib.GameTheory.Market.exists_isFixedPt_gndPriceMap`,
@@ -73,7 +74,8 @@ noncomputable def gndPriceMap (z : (G → ℝ) → G → ℝ) (p : G → ℝ) (g
 
 @[simp]
 theorem gndPriceMap_apply (z : (G → ℝ) → G → ℝ) (p : G → ℝ) (g : G) :
-    gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k : G, max (z p k) 0) := rfl
+    gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k : G, max (z p k) 0) := by
+  rw [gndPriceMap]
 
 private lemma gndPriceMap_denom_pos (z : (G → ℝ) → G → ℝ) (p : G → ℝ) :
     0 < 1 + ∑ k : G, max (z p k) 0 := by
@@ -102,11 +104,11 @@ theorem continuousOn_gndPriceMap {z : (G → ℝ) → G → ℝ} {s : Set (G →
     (gndPriceMap_denom_pos z p).ne'
   exact ((continuous_apply g).continuousOn.mono (subset_univ s)).add (hmax g)
 
-/-- **Exact fixed-point characterization** of `gndPriceMap`: for `p ∈ priceSimplex G` satisfying
+/-- **Exact fixed-point characterization** of `gndPriceMap`: at any price vector `p` satisfying
 weak Walras's law `expenditure p (z p) ≤ 0`, `p` is a fixed point of `gndPriceMap z` if and only
 if every good has nonpositive excess demand (`∀ g, z p g ≤ 0`). -/
 theorem isFixedPt_gndPriceMap_iff {z : (G → ℝ) → G → ℝ} {p : G → ℝ}
-    (hp : p ∈ priceSimplex G) (hwalras : expenditure p (z p) ≤ 0) :
+    (hwalras : expenditure p (z p) ≤ 0) :
     IsFixedPt (gndPriceMap z) p ↔ ∀ g, z p g ≤ 0 := by
   set S : ℝ := ∑ k : G, max (z p k) 0
   have hS_nn : 0 ≤ S := sum_nonneg fun k _ => le_max_right _ _
@@ -137,12 +139,12 @@ theorem isFixedPt_gndPriceMap_iff {z : (G → ℝ) → G → ℝ} {p : G → ℝ
     have hS0 : S = 0 := sum_eq_zero fun k _ => hmax0 k
     simp [gndPriceMap_apply, hmax0 g, show ∑ k : G, max (z p k) 0 = 0 from hS0]
 
-/-- At strictly positive simplex prices satisfying weak Walras's law, `IsWalrasianEquilibrium`
+/-- At strictly positive prices satisfying weak Walras's law, `IsWalrasianEquilibrium`
 coincides with being a fixed point of `gndPriceMap z`. -/
 theorem isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap {z : (G → ℝ) → G → ℝ} {p : G → ℝ}
-    (hp : p ∈ priceSimplex G) (hp_pos : ∀ g, 0 < p g) (hwalras : expenditure p (z p) ≤ 0) :
+    (hp_pos : ∀ g, 0 < p g) (hwalras : expenditure p (z p) ≤ 0) :
     IsWalrasianEquilibrium z p ↔ IsFixedPt (gndPriceMap z) p := by
-  rw [IsWalrasianEquilibrium, and_iff_right hp_pos, isFixedPt_gndPriceMap_iff hp hwalras]
+  rw [IsWalrasianEquilibrium, and_iff_right hp_pos, isFixedPt_gndPriceMap_iff hwalras]
 
 /-- A fixed point `p ∈ priceSimplex G` of `gndPriceMap z` satisfying weak Walras's law and strict
 positivity of excess demand at zero-priced goods (`p g = 0 → 0 < z p g`) is a strictly positive
@@ -151,7 +153,7 @@ theorem isWalrasianEquilibrium_of_isFixedPt_gndPriceMap {z : (G → ℝ) → G �
     (hp : p ∈ priceSimplex G) (hwalras : expenditure p (z p) ≤ 0)
     (hfix : IsFixedPt (gndPriceMap z) p) (hbdy : ∀ g, p g = 0 → 0 < z p g) :
     IsWalrasianEquilibrium z p := by
-  have hle : ∀ g, z p g ≤ 0 := (isFixedPt_gndPriceMap_iff hp hwalras).1 hfix
+  have hle : ∀ g, z p g ≤ 0 := (isFixedPt_gndPriceMap_iff hwalras).1 hfix
   refine ⟨fun g => lt_of_le_of_ne (hp.1 g) fun hg0 => ?_, hle⟩
   exact not_lt_of_ge (hle g) (hbdy g hg0.symm)
 
@@ -170,7 +172,7 @@ theorem exists_excessDemand_le_zero_of_gndPriceMap [Nonempty G] {z : (G → ℝ)
     (hwalras : ∀ p ∈ priceSimplex G, expenditure p (z p) ≤ 0) :
     ∃ p ∈ priceSimplex G, ∀ g, z p g ≤ 0 := by
   obtain ⟨p, hp, hfix⟩ := exists_isFixedPt_gndPriceMap hz
-  exact ⟨p, hp, (isFixedPt_gndPriceMap_iff hp (hwalras p hp)).1 hfix⟩
+  exact ⟨p, hp, (isFixedPt_gndPriceMap_iff (hwalras p hp)).1 hfix⟩
 
 end TatonnementMap
 

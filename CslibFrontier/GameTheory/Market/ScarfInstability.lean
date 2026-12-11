@@ -78,18 +78,18 @@ def scarfMarket : LeontiefExchangeMarket (Fin 3) (Fin 3) where
   proportion i g := if g = i ∨ g = i + 1 then 1 else 0
   endowment_nonneg i g := by
     by_cases h : g = i
-    · rw [if_pos h]; exact zero_le_one
-    · rw [if_neg h]; exact le_rfl
+    · simp only [h, ↓reduceIte]; exact zero_le_one
+    · simp only [h, ↓reduceIte]; exact le_rfl
   proportion_nonneg i g := by
     by_cases h : g = i ∨ g = i + 1
-    · rw [if_pos h]; exact zero_le_one
-    · rw [if_neg h]; exact le_rfl
+    · simp only [h, ↓reduceIte]; exact zero_le_one
+    · simp only [h, ↓reduceIte]; exact le_rfl
 
 @[simp] theorem scarfMarket_endowment (i g : Fin 3) :
-    scarfMarket.endowment i g = if g = i then 1 else 0 := rfl
+    scarfMarket.endowment i g = if g = i then 1 else 0 := by rw [scarfMarket]
 
 @[simp] theorem scarfMarket_proportion (i g : Fin 3) :
-    scarfMarket.proportion i g = if g = i ∨ g = i + 1 then 1 else 0 := rfl
+    scarfMarket.proportion i g = if g = i ∨ g = i + 1 then 1 else 0 := by rw [scarfMarket]
 
 /-- Unique Marshallian demand bundle of trader `i` in Scarf's economy at strictly positive prices
 `p`. -/
@@ -97,7 +97,8 @@ def scarfDemand (p : Fin 3 → ℝ) (i g : Fin 3) : ℝ :=
   if g = i ∨ g = i + 1 then p i / (p i + p (i + 1)) else 0
 
 @[simp] theorem scarfDemand_apply (p : Fin 3 → ℝ) (i g : Fin 3) :
-    scarfDemand p i g = if g = i ∨ g = i + 1 then p i / (p i + p (i + 1)) else 0 := rfl
+    scarfDemand p i g = if g = i ∨ g = i + 1 then p i / (p i + p (i + 1)) else 0 := by
+  rw [scarfDemand]
 
 /-- Aggregate excess demand of Scarf's 1960 economy:
 `z_j(p) = p_j / (p_j + p_{j+1}) + p_{j-1} / (p_{j-1} + p_j) - 1`. -/
@@ -106,7 +107,8 @@ def scarfExcessDemand (p : Fin 3 → ℝ) (j : Fin 3) : ℝ :=
 
 @[simp] theorem scarfExcessDemand_apply (p : Fin 3 → ℝ) (j : Fin 3) :
     scarfExcessDemand p j =
-      p j / (p j + p (j + 1)) + p (j - 1) / (p (j - 1) + p j) - 1 := rfl
+      p j / (p j + p (j + 1)) + p (j - 1) / (p (j - 1) + p j) - 1 := by
+  rw [scarfExcessDemand]
 
 private lemma fin3_sum_cyclic {α : Type*} [AddCommMonoid α] (f : Fin 3 → α) (i : Fin 3) :
     ∑ g : Fin 3, f g = f i + f (i + 1) + f (i - 1) := by
@@ -134,23 +136,23 @@ private lemma scarfMarket_totalSupply (g : Fin 3) :
     scarfMarket.toExchangeMarket.totalSupply g = 1 := by
   rw [ExchangeMarket.totalSupply_eq_sum]
   simp only [LeontiefExchangeMarket.toExchangeMarket_endowment, scarfMarket_endowment]
-  rw [sum_eq_single g (fun i _ hne => if_neg (Ne.symm hne)) (fun h => (h (mem_univ g)).elim)]
-  exact if_pos rfl
+  rw [sum_eq_single g (fun i _ hne => by simp only [Ne.symm hne, ↓reduceIte])
+    (fun h => (h (mem_univ g)).elim)]
+  simp only [↓reduceIte]
 
 private lemma scarfMarket_income (p : Fin 3 → ℝ) (i : Fin 3) :
     scarfMarket.toExchangeMarket.income p i = p i := by
   rw [ExchangeMarket.income_eq, expenditure_eq_sum]
   simp only [LeontiefExchangeMarket.toExchangeMarket_endowment, scarfMarket_endowment]
-  rw [sum_eq_single i (fun g _ hne => by rw [if_neg hne, mul_zero])
+  rw [sum_eq_single i (fun g _ hne => by simp only [hne, ↓reduceIte, mul_zero])
     (fun h => (h (mem_univ i)).elim)]
-  rw [if_pos rfl, mul_one]
+  simp only [↓reduceIte, mul_one]
 
 private lemma scarfMarket_cost (p : Fin 3 → ℝ) (i : Fin 3) :
     expenditure p (scarfMarket.proportion i) = p i + p (i + 1) := by
   rw [expenditure_eq_sum, fin3_sum_cyclic _ i]
-  have hne := fin3_sub_one_ne i
-  simp only [scarfMarket_proportion, if_pos (Or.inl rfl), if_pos (Or.inr rfl),
-    if_neg (not_or.2 hne), mul_one, mul_zero, add_zero]
+  have hne : ¬ (i - 1 = i ∨ i - 1 = i + 1) := not_or.2 (fin3_sub_one_ne i)
+  simp [scarfMarket_proportion, hne]
 
 /-- At any strictly positive price vector `p`, each trader `i` in `scarfMarket` has the unique
 Marshallian demand bundle `scarfDemand p i`. -/
@@ -158,7 +160,10 @@ theorem scarfMarket_demandSet_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (Fin
     scarfMarket.toExchangeMarket.demandSet p i = {scarfDemand p i} := by
   have hf := scarfMarket.proportion_nonneg i
   have hpos : ∃ g : Fin 3, 0 < scarfMarket.proportion i g :=
-    ⟨i, by rw [scarfMarket_proportion, if_pos (Or.inl rfl)]; exact one_pos⟩
+    ⟨i, by
+      have hor : i = i ∨ i = i + 1 := Or.inl rfl
+      simp only [scarfMarket_proportion, hor, ↓reduceIte]
+      exact one_pos⟩
   have hp_nn : ∀ g, 0 ≤ p g := fun g => (hp g).le
   have hm : 0 ≤ scarfMarket.toExchangeMarket.income p i := by
     rw [scarfMarket_income]; exact hp_nn i
@@ -173,8 +178,8 @@ theorem scarfMarket_demandSet_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (Fin
     rw [eq_proportion_of_mem_demandSet_leontiefUtility hf hpos hp_nn hm hcost hb (hp g)]
     rw [scarfMarket_income, scarfMarket_cost, scarfDemand_apply, scarfMarket_proportion]
     by_cases hg : g = i ∨ g = i + 1
-    · rw [if_pos hg, if_pos hg, mul_one]
-    · rw [if_neg hg, if_neg hg, mul_zero]
+    · simp only [hg, ↓reduceIte, mul_one]
+    · simp only [hg, ↓reduceIte, mul_zero]
   · intro hb
     rw [Set.mem_singleton_iff] at hb
     rw [hb]
@@ -183,20 +188,21 @@ theorem scarfMarket_demandSet_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (Fin
     refine ⟨⟨fun g => ?_, ?_⟩, fun g hg => ?_⟩
     · rw [scarfDemand_apply]
       by_cases hor : g = i ∨ g = i + 1
-      · rw [if_pos hor]; exact div_nonneg (hp i).le (add_pos (hp i) (hp (i + 1))).le
-      · rw [if_neg hor]; exact le_rfl
+      · simp only [hor, ↓reduceIte]; exact div_nonneg (hp i).le (add_pos (hp i) (hp (i + 1))).le
+      · simp only [hor, ↓reduceIte]; exact le_rfl
     · rw [expenditure_eq_sum, fin3_sum_cyclic _ i, scarfMarket_income]
-      have hne := fin3_sub_one_ne i
-      simp only [scarfDemand_apply, if_pos (Or.inl rfl), if_pos (Or.inr rfl),
-        if_neg (not_or.2 hne), mul_zero, add_zero]
+      have h1 : i = i ∨ i = i + 1 := Or.inl rfl
+      have h2 : i + 1 = i ∨ i + 1 = i + 1 := Or.inr rfl
+      have hne : ¬ (i - 1 = i ∨ i - 1 = i + 1) := not_or.2 (fin3_sub_one_ne i)
+      simp only [scarfDemand_apply, h1, h2, hne, ↓reduceIte, mul_zero, add_zero]
       have hden : p i + p (i + 1) ≠ 0 := (add_pos (hp i) (hp (i + 1))).ne'
       exact le_of_eq (by field_simp; ring)
     · have hor : g = i ∨ g = i + 1 := by
         by_contra hnot
-        rw [scarfMarket_proportion, if_neg hnot] at hg
+        simp only [scarfMarket_proportion, hnot, ↓reduceIte] at hg
         exact lt_irrefl _ hg
-      rw [scarfMarket_income, scarfMarket_cost, scarfDemand_apply, scarfMarket_proportion,
-        if_pos hor, if_pos hor, mul_one]
+      simp only [scarfMarket_income, scarfMarket_cost, scarfDemand_apply, scarfMarket_proportion,
+        hor, ↓reduceIte, mul_one]
       exact le_rfl
 
 /-- Aggregate excess demand of `scarfMarket` at optimal demand profiles for `p ∈ posOrthant (Fin 3)`
@@ -214,7 +220,7 @@ theorem scarfMarket_excessDemand_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (
   have h1 : j = j ∨ j = j + 1 := Or.inl rfl
   have h2 : j = j - 1 ∨ j = j - 1 + 1 := Or.inr (sub_add_cancel j 1).symm
   have h3 : ¬ (j = j + 1 ∨ j = j + 1 + 1) := not_or.2 (fin3_add_one_ne j)
-  simp only [scarfDemand_apply, if_pos h1, if_pos h2, if_neg h3, sub_add_cancel, add_zero]
+  simp only [scarfDemand_apply, h1, h2, h3, ↓reduceIte, sub_add_cancel, add_zero]
 
 /-! ### Structural properties, local Lipschitz continuity, and unique equilibrium ray -/
 
@@ -561,8 +567,8 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
   have hprod_lim : ∏ j : Fin 3, pStar j = ∏ j : Fin 3, p 0 j := by
     rw [Fin.prod_univ_three]
     refine tendsto_nhds_unique (((hp_lim 0).mul (hp_lim 1)).mul (hp_lim 2)) ?_
-    exact tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => by
-      rw [← Fin.prod_univ_three, scarf_prod_const hode hp ht])
+    exact tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht =>
+      (by rw [← Fin.prod_univ_three, scarf_prod_const hode hp ht]).symm)
   have hP0_pos : 0 < ∏ j : Fin 3, p 0 j := prod_pos fun j _ => hp 0 le_rfl j
   have hpStar_pos : pStar ∈ posOrthant (Fin 3) := fun j => by
     refine lt_of_le_of_ne (hp_nn j) ?_
@@ -585,8 +591,8 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     rw [Fin.sum_univ_three]
     refine tendsto_nhds_unique
       ((((hp_lim 0).pow 2).add ((hp_lim 1).pow 2)).add ((hp_lim 2).pow 2)) ?_
-    exact tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => by
-      rw [← Fin.sum_univ_three, scarf_sum_sq_const hode hp ht])
+    exact tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht =>
+      (by rw [← Fin.sum_univ_three, scarf_sum_sq_const hode hp ht]).symm)
   rw [Fin.sum_univ_three, h01, h12] at hsum_lim
   rw [Fin.prod_univ_three, h01, h12] at hprod_lim
   have hcubic : (p 0 0 ^ 2 + p 0 1 ^ 2 + p 0 2 ^ 2) ^ 3 =

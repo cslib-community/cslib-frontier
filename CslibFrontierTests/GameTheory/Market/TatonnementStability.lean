@@ -69,9 +69,9 @@ theorem twoGoodZ_fixedPt_and_equilibrium :
   have hnonpos : ∀ g : Fin 2, twoGoodZ ![1 / 2, 1 / 2] g ≤ 0 := fun g => by
     fin_cases g <;> simp [twoGoodZ]
   have hfix : Function.IsFixedPt (gndPriceMap twoGoodZ) ![1 / 2, 1 / 2] :=
-    (isFixedPt_gndPriceMap_iff hp_mem (le_of_eq (twoGoodZ_walras _))).2 hnonpos
+    (isFixedPt_gndPriceMap_iff (le_of_eq (twoGoodZ_walras _))).2 hnonpos
   have heq : IsWalrasianEquilibrium twoGoodZ ![1 / 2, 1 / 2] :=
-    (isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap hp_mem
+    (isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap
       (fun g => by fin_cases g <;> norm_num) (le_of_eq (twoGoodZ_walras _))).2 hfix
   exact ⟨hp_mem, hfix, heq⟩
 
@@ -91,21 +91,21 @@ theorem twoGoodZ_off_eq_step :
     · rw [Fin.sum_univ_two]; norm_num
   have hnot : ¬ Function.IsFixedPt (gndPriceMap twoGoodZ) ![1 / 3, 2 / 3] := by
     intro hfix
-    have hle := (isFixedPt_gndPriceMap_iff hp_mem (le_of_eq (twoGoodZ_walras _))).1 hfix 0
-    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at hle
+    have hle := (isFixedPt_gndPriceMap_iff (le_of_eq (twoGoodZ_walras _))).1 hfix 0
+    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one] at hle
     norm_num at hle
   have hsum_max :
       (∑ k : Fin 2, max (twoGoodZ ![1 / 3, 2 / 3] k) 0) = 1 / 3 := by
     rw [Fin.sum_univ_two]
-    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue]
+    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one]
     norm_num
   have hg0 : gndPriceMap twoGoodZ ![1 / 3, 2 / 3] 0 = 1 / 2 := by
     rw [gndPriceMap_apply, hsum_max]
-    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue]
+    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one]
     norm_num
   have hg1 : gndPriceMap twoGoodZ ![1 / 3, 2 / 3] 1 = 1 / 2 := by
     rw [gndPriceMap_apply, hsum_max]
-    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue]
+    simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one]
     norm_num
   exact ⟨hp_mem, hnot, gndPriceMap_mapsTo twoGoodZ hp_mem, hg0, hg1⟩
 
@@ -115,7 +115,7 @@ theorem twoGoodZ_exists_gnd_fixedPt :
     ∃ p ∈ priceSimplex (Fin 2), Function.IsFixedPt (gndPriceMap twoGoodZ) p ∧
       p 0 = 1 / 2 ∧ p 1 = 1 / 2 := by
   obtain ⟨p, hp, hfix⟩ := exists_isFixedPt_gndPriceMap twoGoodZ_continuousOn
-  have hle := (isFixedPt_gndPriceMap_iff hp (le_of_eq (twoGoodZ_walras p))).1 hfix
+  have hle := (isFixedPt_gndPriceMap_iff (le_of_eq (twoGoodZ_walras p))).1 hfix
   have h0 : twoGoodZ p 0 ≤ 0 := hle 0
   have h1 : twoGoodZ p 1 ≤ 0 := hle 1
   simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one] at h0 h1
@@ -175,7 +175,7 @@ theorem cd2x2_tatonnement_lyapunov_and_convergence :
       cd2x2Market.satisfiesWalrasLaw_excessDemandFn hode hp_pos ht
     have h0 : ∑ g : Fin 2, p 0 g ^ 2 = 2 := by
       rw [hp_at0, Fin.sum_univ_two]
-      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue]
+      simp only [Matrix.cons_val_zero, Matrix.cons_val_one]
       norm_num
     exact hcon.trans h0
   have hderiv :
@@ -186,14 +186,17 @@ theorem cd2x2_tatonnement_lyapunov_and_convergence :
     have hval : -2 * expenditure (![7, 10] : Fin 2 → ℝ) (cd2x2Market.excessDemandFn (p 0)) =
         -3 := by
       rw [hp_at0, cd2x2_p0_excessDemand, expenditure_eq_sum, Fin.sum_univ_two]
-      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue]
+      simp only [Matrix.cons_val_zero, Matrix.cons_val_one]
       norm_num
     rwa [hval] at hd
   have hGS : IsGrossSubstitutes cd2x2Market.excessDemandFn :=
     cd2x2Market.isGrossSubstitutes_excessDemandFn fun g j _ => ⟨0, hw 0 g, hend 0 j⟩
-  obtain ⟨k, hk, hsmul⟩ := hGS.eq_smul_of_isWalrasianEquilibrium heq cd2x2_pHat_eq
+  obtain ⟨k, hk, hsmul⟩ := hGS.eq_smul_of_isWalrasianEquilibrium
+    cd2x2Market.isHomogeneousDegZero_excessDemandFn
+    cd2x2Market.satisfiesWalrasLaw_excessDemandFn heq cd2x2_pHat_eq
   refine ⟨p, hp_at0, hode, hsum_sq, hderiv, c * k, mul_pos hc hk, ?_⟩
-  simpa only [hsmul, smul_smul] using hlim
+  rw [hsmul, smul_smul] at hlim
+  exact hlim
 
 end CobbDouglasStabilityTests
 
@@ -229,7 +232,7 @@ theorem scarf_nonconvergence_from_123 :
   have hnot_eq : ¬ IsWalrasianEquilibrium scarfExcessDemand ![1, 2, 3] := by
     intro heq
     have h01 := (isWalrasianEquilibrium_scarfExcessDemand_iff.1 heq).2.1
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at h01
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one] at h01
     norm_num at h01
   have hv0 : (![1, 2, 3] : Fin 3 → ℝ) 0 = 1 := by simp
   have hv1 : (![1, 2, 3] : Fin 3 → ℝ) 1 = 2 := by simp
@@ -244,12 +247,14 @@ theorem scarf_nonconvergence_from_123 :
     · have ha : (0 : Fin 3) + 1 = 1 := by decide
       have hs : (0 : Fin 3) - 1 = 2 := by decide
       rw [scarfExcessDemand_apply, ha, hs, hv0, hv1, hv2]
-      simp only [Matrix.cons_val_zero, Fin.isValue]
+      have hr : (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 0 = 1 / 12 := by simp
+      rw [hr]
       norm_num
     · have ha : (1 : Fin 3) + 1 = 2 := by decide
       have hs : (1 : Fin 3) - 1 = 0 := by decide
       rw [scarfExcessDemand_apply, ha, hs, hv0, hv1, hv2]
-      simp only [Matrix.cons_val_one, Fin.isValue]
+      have hr : (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 1 = -4 / 15 := by simp
+      rw [hr]
       norm_num
     · have ha : (2 : Fin 3) + 1 = 0 := by decide
       have hs : (2 : Fin 3) - 1 = 1 := by decide
