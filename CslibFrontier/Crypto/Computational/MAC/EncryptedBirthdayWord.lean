@@ -23,7 +23,6 @@ import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import Mathlib.Data.Nat.Choose.Cast
 
 /-!
 # Birthday bounds in guarded encrypted word games
@@ -507,50 +506,43 @@ theorem isOraclePPTOn_cappedBirthdayDistinguisher
   exact (isOraclePPTOn_macToPrfOnDistinguisher_encryptedMACBirthdayForger
     hWidth hCap hOutLen).preprocess (hLevel.prod hCount)
 
-private theorem sqrt_choose_two_range {D : ℕ} (hD : 16 ≤ D) :
-    D ≤ 4 * D.sqrt.choose 2 ∧ D.sqrt.choose 2 ≤ D := by
-  let s := D.sqrt
-  have hFour : (4 : ℝ) ≤ s := by exact_mod_cast (Nat.le_sqrt'.mpr hD : 4 ≤ D.sqrt)
-  have hNonneg : (0 : ℝ) ≤ s := by positivity
-  have hUpper : (D : ℝ) ≤ (s : ℝ) * s + s + s := by
-    exact_mod_cast Nat.sqrt_le_add D
-  have hLower : (s : ℝ) ^ 2 ≤ D := by exact_mod_cast Nat.sqrt_le' D
-  constructor
-  · have h : (D : ℝ) ≤ 4 * (s.choose 2 : ℝ) := by
-      rw [Nat.cast_choose_two]
-      nlinarith [mul_nonneg hNonneg (sub_nonneg.mpr hFour)]
-    exact_mod_cast h
-  · have h : (s.choose 2 : ℝ) ≤ D := by
-      rw [Nat.cast_choose_two]
-      nlinarith [sq_nonneg (s : ℝ)]
-    exact_mod_cast h
-
-private theorem capped_birthday_pair_range {D q : ℕ} (hD : 25 ≤ D) (hq : 5 ≤ q) :
-    let s := min q D.sqrt
-    8 ≤ s.choose 2 ∧ s.choose 2 ≤ D := by
-  intro s
-  have hs : 5 ≤ s := le_min hq (Nat.le_sqrt'.mpr hD)
-  have hPairs := sqrt_choose_two_range (D := D) (by omega)
-  exact ⟨(show 8 ≤ (5 : ℕ).choose 2 by decide).trans (Nat.choose_le_choose 2 hs),
-    (Nat.choose_le_choose 2 (min_le_right q D.sqrt)).trans hPairs.2⟩
+private theorem digestSpace_add_le_eight_mul_choose_sqrt {d : ℕ} (hD : 16 ≤ 2 ^ d) :
+    2 ^ d + 32 ≤ 8 * (Nat.sqrt (2 ^ d)).choose 2 := by
+  by_cases hd : d = 4
+  · subst d
+    have hSqrt : (2 ^ 4 : ℕ).sqrt = 4 := (Nat.eq_sqrt'.mpr (by decide)).symm
+    rw [hSqrt]
+    decide
+  have hFive : 5 ≤ d := by
+    by_contra! h
+    exact (not_lt_of_ge hD) (Nat.pow_lt_pow_right (by decide) (by omega : d < 4))
+  let s := Nat.sqrt (2 ^ d)
+  have hLarge : (2 : ℕ) ^ 5 ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) hFive
+  have hUpper : 2 ^ d ≤ s * s + s + s := Nat.sqrt_le_add _
+  have hSquare : s * 4 ≤ s * s := Nat.mul_le_mul_left s (Nat.le_sqrt'.mpr hD)
+  have hPairs : 2 * s.choose 2 = s * (s - 1) := by
+    rw [Nat.choose_two_right, Nat.mul_comm 2, Nat.div_mul_cancel]
+    exact even_iff_two_dvd.mp (Nat.even_mul_pred_self s)
+  change 2 ^ d + 32 ≤ 8 * s.choose 2
+  rw [show 8 * s.choose 2 = 4 * (2 * s.choose 2) by ring, hPairs,
+    Nat.mul_sub_left_distrib, mul_one]
+  omega
 
 open scoped NNReal in
-private theorem capped_birthday_advantage_arithmetic {D q : ℕ} (hD : 16 ≤ D) :
-    min ((q.choose 2 : ℝ≥0) / (8 * D)) (1 / 32) ≤
-      ((min q D.sqrt).choose 2 : ℝ≥0) / (8 * D) := by
-  by_cases h : q ≤ D.sqrt
-  · rw [min_eq_left h]
-    exact min_le_left _ _
-  · rw [min_eq_right (le_of_lt (not_le.mp h))]
-    refine (min_le_right _ _).trans ?_
-    have hPos : (0 : ℝ≥0) < D := by exact_mod_cast (by omega : 0 < D)
-    rw [div_le_div_iff₀ (by norm_num) (mul_pos (by norm_num) hPos), one_mul]
-    have hFour : D ≤ 4 * D.sqrt.choose 2 := (sqrt_choose_two_range hD).1
-    have hProduct : 8 * D ≤ D.sqrt.choose 2 * 32 := by
-      calc
-        8 * D ≤ 8 * (4 * D.sqrt.choose 2) := Nat.mul_le_mul_left 8 hFour
-        _ = D.sqrt.choose 2 * 32 := by ring
-    exact_mod_cast hProduct
+private theorem one_div_thirtyTwo_le_birthdaySuccess_sub_guess {d : ℕ} (hD : 16 ≤ 2 ^ d) :
+    (1 / 32 : ℝ≥0) ≤ ((Nat.sqrt (2 ^ d)).choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) -
+      1 / (2 : ℝ≥0) ^ d := by
+  have hPos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ d := by positivity
+  have hPairs : (2 : ℝ≥0) ^ d + 32 ≤ 8 * ((Nat.sqrt (2 ^ d)).choose 2 : ℝ≥0) := by
+    exact_mod_cast digestSpace_add_le_eight_mul_choose_sqrt hD
+  apply le_tsub_of_add_le_right
+  calc
+    (1 / 32 : ℝ≥0) + 1 / (2 : ℝ≥0) ^ d =
+        ((2 : ℝ≥0) ^ d + 32) / (32 * (2 : ℝ≥0) ^ d) := by
+          field_simp
+    _ ≤ 8 * ((Nat.sqrt (2 ^ d)).choose 2 : ℝ≥0) / (32 * (2 : ℝ≥0) ^ d) :=
+      div_le_div_of_nonneg_right hPairs (by positivity)
+    _ = _ := by ring
 
 open scoped NNReal in
 /-- For digest space size `D` and ideal reply space size at least `D`, clipping the sample
@@ -588,43 +580,29 @@ theorem min_choose_div_eight_le_advantage_encryptedMACBirthdayForger
           (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n))
           ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid D (n, []))).map Prod.fst) := by
   intro s p valid D
-  by_cases hFour : d = 4
-  · subst d
-    have hSqrt : (2 ^ 4 : ℕ).sqrt = 4 := (Nat.eq_sqrt'.mpr (by decide)).symm
-    have hs : s = 4 := by
-      change min q (Nat.sqrt (2 ^ 4)) = 4
-      rw [hSqrt, min_eq_right (by omega)]
-    have hPairs : s.choose 2 ≤ 2 ^ 4 := by
-      rw [hs]
-      decide
-    have h := birthdaySuccess_sub_guess_le_advantage (q := s) PF F
-      hCap hSpace hPairs hInner hExtend hOuter hReply
-    have hGuess : (1 : ℝ≥0) / 2 ^ outLen n ≤ 1 / 16 := by
-      refine one_div_le_one_div_of_le (by norm_num) ?_
-      exact_mod_cast (Nat.pow_le_pow_right (by decide) hReplyWidth : 2 ^ 4 ≤ 2 ^ outLen n)
-    have hMargin : (1 / 32 : ℝ≥0) ≤ (s.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ 4) -
-        1 / 2 ^ outLen n := by
-      apply le_tsub_of_add_le_right
-      refine (add_le_add_right hGuess _).trans ?_
-      rw [hs]
-      norm_num [Nat.choose_two_right]
-    exact ⟨h.1, (min_le_right _ _).trans (hMargin.trans h.2)⟩
-  have hFive : 5 ≤ d := by
-    by_contra! h
-    have hd : d < 4 := by omega
-    exact (not_lt_of_ge hDigestSpace) (Nat.pow_lt_pow_right (by decide) hd)
-  have hLarge : 25 ≤ 2 ^ d := (show 25 ≤ 2 ^ 5 by decide).trans
-    (Nat.pow_le_pow_right (by decide) hFive)
-  have hPairs := capped_birthday_pair_range hLarge hBudget
-  have hReplySpace : 8 * 2 ^ d ≤ s.choose 2 * 2 ^ outLen n :=
-    Nat.mul_le_mul hPairs.1 (Nat.pow_le_pow_right (by decide) hReplyWidth)
-  have h := choose_div_eight_le_advantage_encryptedMACBirthdayForger (q := s) PF F
-    hCap hSpace hPairs.2 hReplySpace hInner hExtend hOuter hReply
-  have hRatio : min ((q.choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ d)) (1 / 32) ≤
-      (s.choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ d) := by
+  have hPairs : s.choose 2 ≤ 2 ^ d :=
+    (Nat.choose_le_choose 2 (min_le_right _ _)).trans
+      ((Nat.choose_le_pow _ _).trans (Nat.sqrt_le' _))
+  have h := birthdaySuccess_sub_guess_le_advantage (q := s) PF F
+    hCap hSpace hPairs hInner hExtend hOuter hReply
+  refine ⟨h.1, ?_⟩
+  apply LE.le.trans ?_ h.2
+  dsimp only [s]
+  by_cases hBudgetFits : q ≤ Nat.sqrt (2 ^ d)
+  · rw [min_eq_left hBudgetFits]
+    have hChoose : 8 ≤ q.choose 2 :=
+      (show 8 ≤ (5 : ℕ).choose 2 by decide).trans (Nat.choose_le_choose 2 hBudget)
+    have hReplySpace : 8 * 2 ^ d ≤ q.choose 2 * 2 ^ outLen n :=
+      Nat.mul_le_mul hChoose (Nat.pow_le_pow_right (by decide) hReplyWidth)
+    refine (min_le_left _ _).trans ?_
     simpa only [Nat.cast_pow, Nat.cast_ofNat] using
-      capped_birthday_advantage_arithmetic (q := q) hDigestSpace
-  exact ⟨h.1, hRatio.trans h.2⟩
+      choose_div_eight_le_advantage_margin (by positivity) hReplySpace
+  · rw [min_eq_right (le_of_lt (not_le.mp hBudgetFits))]
+    have hGuess : (1 : ℝ≥0) / 2 ^ outLen n ≤ 1 / 2 ^ d :=
+      one_div_le_one_div_of_le (by positivity) (pow_le_pow_right₀ (by norm_num) hReplyWidth)
+    exact (min_le_right _ _).trans
+      ((one_div_thirtyTwo_le_birthdaySuccess_sub_guess hDigestSpace).trans
+        (tsub_le_tsub_left hGuess _))
 
 open scoped NNReal in
 private example (w q : ℕ) (hw : w = 4 ∨ w = 5) (hq : q = 100) :
