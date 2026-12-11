@@ -355,10 +355,7 @@ private theorem class_trace_closeTo_randomFunction {Y α : Type} [Fintype Y] [De
   have hcard : Fintype.card (Fin 15) ≤ Fintype.card Y :=
     Fintype.card_le_of_embedding (Classical.choice (inferInstance : Nonempty (Fin 15 ↪ Y)))
   have hjoint := (binary_class_trace_closeTo h label hlen).symm.map Prod.snd
-  have hmarginal (μ : PMF (α × List (List Bool))) :
-      ((withMode fun _ => μ).map Prod.snd) = μ := by
-    rw [withMode_map_snd, PMF.bind_const]
-  rw [hmarginal] at hjoint
+  simp only [withMode_map_snd, PMF.bind_const] at hjoint ⊢
   refine hjoint.trans ?_
   have hdist := closeTo_of_dist_le_ofReal (dist_uniform_embedding_to_fun hcard)
   simpa only [labeledTrace, randomFunctionTrace, PMF.bind_map, Function.comp_def, Fintype.card_fin]
