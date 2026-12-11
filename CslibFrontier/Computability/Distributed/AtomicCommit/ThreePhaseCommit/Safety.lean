@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.AtomicCommit.ThreePhaseCommit.Defs
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-!
 # Safety and Survivor-Termination Proofs for Global-Phase Three-Phase Commit
@@ -48,11 +49,6 @@ namespace Cslib.Distributed.AtomicCommit
 open Cslib
 
 /-! ### Global-phase state invariant, safety, and survivor termination steps -/
-
-private theorem threePC_canReach_trans {State Label : Type*} {lts : LTS State Label}
-    {s₁ s₂ s₃ : State} (h₁ : lts.CanReach s₁ s₂) (h₂ : lts.CanReach s₂ s₃) :
-    lts.CanReach s₁ s₃ :=
-  h₁.elim fun _ hm₁ => h₂.elim fun _ hm₂ => ⟨_, hm₁.comp _ hm₂⟩
 
 section ThreePCSafety
 
@@ -577,9 +573,7 @@ theorem threePCTerminate_mTr_globalPhase {s : ThreePCState P}
   let sB : ThreePCState P := { s with coord := b, phase := backupPhase s.alive s.localState }
   have hstep_el : threePCStep? votes s (.electBackup b) = some sB := by
     rw [threePCStep?, ite_eq_left ⟨hcrashed, hb⟩]
-  have hinvB := threePCInvariant_of_reachable
-    (hreach.elim fun tr hm =>
-      ⟨tr ++ [.electBackup b], LTS.MTr.stepR (μ := .electBackup b) (threePCLts votes) hm hstep_el⟩)
+  have hinvB := threePCInvariant_of_reachable (LTS.CanReach.stepR hreach hstep_el)
   have hcf_tail : CrashFreeMTr votes sB (threePCTerminate b s) := by
     have hfin := crashFree_finish_nonCollecting hinvB hb (backupPhase_ne_collectingVotes _ _)
     unfold threePCTerminate
@@ -587,7 +581,7 @@ theorem threePCTerminate_mTr_globalPhase {s : ThreePCState P}
       first | exact absurd h (backupPhase_ne_collectingVotes _ _) | simpa [sB, h] using hfin
   obtain ⟨tr, hcf, hmtr⟩ := CrashFreeMTr.step rfl hstep_el hcf_tail
   have hreach_fin : ThreePCReachable coord₀ votes (threePCTerminate b s) :=
-    threePC_canReach_trans hreach ⟨tr, hmtr⟩
+    LTS.CanReach.trans hreach ⟨tr, hmtr⟩
   obtain ⟨d, hdec⟩ : ∃ d, OperationalDecided s.alive (threePCTerminate b s).decision d := by
     dsimp only [threePCTerminate]
     cases backupPhase s.alive s.localState <;>
@@ -606,7 +600,7 @@ private theorem threePC_termination_of_crashFree {s s' : ThreePCState P}
       s'.alive = s.alive ∧ OperationalDecided s.alive s'.decision d ∧
       UniformAgreement s'.decision ∧ AbortValidity votes s'.decision :=
   let ⟨tr, hcf, hmtr⟩ := hcf
-  have hreach' := threePC_canReach_trans hreach ⟨tr, hmtr⟩
+  have hreach' := LTS.CanReach.trans hreach ⟨tr, hmtr⟩
   ⟨tr, s', d, hcf, hmtr, halive, hdec, threePC_agreement_globalPhase hreach',
     threePC_abort_of_vote_no_globalPhase hreach'⟩
 

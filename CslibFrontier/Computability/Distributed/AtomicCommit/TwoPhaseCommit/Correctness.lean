@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit.Defs
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-!
 # Correctness and Blocking Theorems for Fail-Stop Two-Phase Commit
@@ -58,17 +59,6 @@ open Cslib
 section Safety
 
 variable {P : Type*} [DecidableEq P] [Fintype P] {coord : P} {votes : P → Vote}
-
-private theorem twoPC_canReach_trans {s₁ s₂ s₃ : TwoPCState P}
-    (h₁ : (twoPCLts coord votes).CanReach s₁ s₂) (h₂ : (twoPCLts coord votes).CanReach s₂ s₃) :
-    (twoPCLts coord votes).CanReach s₁ s₃ :=
-  h₁.elim fun _ hm₁ => h₂.elim fun _ hm₂ => ⟨_, hm₁.comp _ hm₂⟩
-
-private theorem twoPC_canReach_step {s₁ s₂ s₃ : TwoPCState P} {a : TwoPCAction P}
-    (htr : twoPCStep? coord votes s₁ a = some s₂)
-    (hrest : (twoPCLts coord votes).CanReach s₂ s₃) :
-    (twoPCLts coord votes).CanReach s₁ s₃ :=
-  hrest.elim fun tr hm => ⟨a :: tr, .stepL htr hm⟩
 
 omit [Fintype P] in
 private theorem decision_update_of_none {st : P → TwoPCLocalState} {q p : P}
@@ -511,7 +501,7 @@ private theorem canReach_drop_all_msgs (s : TwoPCState P) :
   obtain ⟨st, yv, sn, al, ms⟩ := s
   induction ms using Multiset.induction_on with
   | empty => exact LTS.CanReach.refl _ _
-  | @cons m ms ih => exact twoPC_canReach_step (a := .dropMsg m) (by simp [twoPCStep?]) ih
+  | @cons m ms ih => exact LTS.CanReach.stepL (μ := .dropMsg m) (by simp [twoPCLts, twoPCStep?]) ih
 
 private theorem canReach_crash_set :
     ∀ (dead : Finset P) (s : TwoPCState P), dead ⊆ s.alive →
@@ -522,7 +512,7 @@ private theorem canReach_crash_set :
   | @insert p dead hp ih =>
     have hstep : twoPCStep? coord votes s (.crash p) = some { s with alive := s.alive.erase p } :=
       by simp [twoPCStep?, hsub (Finset.mem_insert_self p dead)]
-    convert twoPC_canReach_step hstep
+    convert LTS.CanReach.stepL hstep
       (ih { s with alive := s.alive.erase p } fun r hr => Finset.mem_erase.mpr
         ⟨ne_of_mem_of_not_mem hr hp, hsub (Finset.mem_insert_of_mem hr)⟩) using 2
     exact Finset.ext fun _ => by simp [and_assoc, and_comm, and_left_comm]
@@ -532,7 +522,7 @@ private theorem canReach_isolate_survivor {s : TwoPCState P} (halive : s.alive =
   have hq : s.alive \ Finset.univ.erase q = {q} := by
     ext
     simp [halive]
-  simpa [hq] using twoPC_canReach_trans (canReach_drop_all_msgs s)
+  simpa [hq] using (canReach_drop_all_msgs s).trans
     (canReach_crash_set (Finset.univ.erase q) { s with msgs := 0 } (by simp [halive]))
 
 /-- Fail-stop register-state step toward [Skeen1981], §1 (p. 134) and [SkeenStonebraker1983],
@@ -570,14 +560,14 @@ theorem twoPC_uncertain_bivalent_failStop (hcard : 2 ≤ Fintype.card P) (coord 
     (s := twoPCAfterRecvRequest coord votesAbort q) rfl (by simp [hqc.symm])
     (Or.inl (by simp [votesAbort]))
   have hreach_abort : TwoPCReachable coord votesAbort _ :=
-    twoPC_canReach_step (twoPCStep?_sendRequests_start coord votesAbort)
-      (twoPC_canReach_step (twoPCStep?_recvRequest_after hqc)
-        (twoPC_canReach_step hsa_step₃ (canReach_isolate_survivor rfl q)))
+    LTS.CanReach.stepL (twoPCStep?_sendRequests_start coord votesAbort)
+      (LTS.CanReach.stepL (twoPCStep?_recvRequest_after hqc)
+        (LTS.CanReach.stepL hsa_step₃ (canReach_isolate_survivor rfl q)))
   -- 2. Construct `sCommit` under all-`.yes`: reuse `faultFree_to_coordCommit`, then drop all msgs
   --    and crash `univ.erase q`.
   obtain ⟨tr_c, _, hmtr_c⟩ := faultFree_to_coordCommit (votes := fun _ => .yes) coord (fun _ => rfl)
   have hreach_commit : TwoPCReachable coord (fun _ => .yes) _ :=
-    twoPC_canReach_trans ⟨tr_c, hmtr_c⟩ (canReach_isolate_survivor rfl q)
+    LTS.CanReach.trans ⟨tr_c, hmtr_c⟩ (canReach_isolate_survivor rfl q)
   refine ⟨q, votesAbort, _, _, hqc, by simp [votesAbort], by simp [votesAbort, hqc],
     hreach_abort, hreach_commit, rfl, by simp [hqc, votesAbort], rfl,
     by simp [TwoPCState.decision], by simp [TwoPCState.decision], ?_⟩
@@ -616,7 +606,8 @@ theorem twoPC_no_safe_survivor_termination_failStop (hcard : 2 ≤ Fintype.card 
 
 end Safety
 
--- Verify kernel reduction of all four `@[expose]` `Decidable` instances from an importing `module`.
+-- Verify kernel reduction of the four default-exposed `public instance` `Decidable` instances
+-- from an importing `module`.
 private example :
     UniformAgreement (fun _ : Fin 2 => some Decision.commit) ∧
     AbortValidity (fun i : Fin 2 => if i = 0 then Vote.no else Vote.yes)

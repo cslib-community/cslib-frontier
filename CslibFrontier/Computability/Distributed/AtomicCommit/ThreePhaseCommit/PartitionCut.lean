@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit.Defs
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-!
 # Partition-Cut Impossibility Step over `CommitProtocol`
@@ -56,16 +57,6 @@ public section
 namespace Cslib.Distributed.AtomicCommit
 
 open Cslib
-
-private theorem part_canReach_trans {State Label : Type*} {lts : LTS State Label}
-    {s₁ s₂ s₃ : State} (h₁ : lts.CanReach s₁ s₂) (h₂ : lts.CanReach s₂ s₃) :
-    lts.CanReach s₁ s₃ :=
-  h₁.elim fun _ hm₁ => h₂.elim fun _ hm₂ => ⟨_, hm₁.comp _ hm₂⟩
-
-private theorem part_canReach_step {State Label : Type*} {lts : LTS State Label}
-    {s₁ s₂ s₃ : State} {a : Label} (htr : lts.Tr s₁ a s₂) (hrest : lts.CanReach s₂ s₃) :
-    lts.CanReach s₁ s₃ :=
-  hrest.elim fun tr hm => ⟨a :: tr, .stepL htr hm⟩
 
 /-! ### Partition-cut impossibility step over `CommitProtocol` -/
 
@@ -395,9 +386,7 @@ private theorem canReach_of_normalSteps {π : CommitProtocol P S M} {G₁ G₂ :
   induction h with
   | refl => exact LTS.CanReach.refl _ _
   | @tail _ _ p recv _ hstep ih =>
-    exact ih.elim fun tr hm =>
-      ⟨tr ++ [.normal p recv],
-        LTS.MTr.stepR (μ := .normal p recv) (π.lts G₁ G₂) hm ⟨rfl, rfl, hstep⟩⟩
+    exact ih.stepR (μ := .normal p recv) ⟨rfl, rfl, hstep⟩
 
 private theorem canReach_of_groupSteps {π : CommitProtocol P S M} {G₁ G₂ : Finset P}
     (side : Bool) {c₁ c₂ : CommitConfig P S M}
@@ -406,7 +395,7 @@ private theorem canReach_of_groupSteps {π : CommitProtocol P S M} {G₁ G₂ : 
   induction h with
   | refl => exact LTS.CanReach.refl _ _
   | @stepL _ _ _ p recv hstep _ ih =>
-    exact part_canReach_step (a := .groupStep side p recv) ⟨rfl, rfl, hstep⟩ ih
+    exact LTS.CanReach.stepL (μ := .groupStep side p recv) ⟨rfl, rfl, hstep⟩ ih
 
 private theorem groupSteps_preserve_outside {π : CommitProtocol P S M} {G₁ G₂ : Finset P}
     (hdisj : Disjoint G₁ G₂) {c₁ c₂ : CommitConfig P S M} (h : π.GroupSteps G₁ c₁ c₂) :
@@ -438,7 +427,7 @@ private theorem canReach_swapGroups {π : CommitProtocol P S M} {G₁ G₂ : Fin
   induction hmtr with
   | refl => exact LTS.CanReach.refl _ _
   | @stepL s_a act s_b _ _ htr _ ih =>
-    refine part_canReach_step (a := swapPartitionSide act) ?_ ih
+    refine LTS.CanReach.stepL (μ := swapPartitionSide act) ?_ ih
     match act with
     | .normal _ _ | .groupStep false _ _ | .groupStep true _ _ => exact htr
     | .cutPartition =>
@@ -466,7 +455,7 @@ private theorem not_canGroupCommit_init_left {π : CommitProtocol P S M} {G₁ G
     ⟨fun p hp => by simp [cutCfg, initConfig, votes₁, hp], rfl⟩
   obtain ⟨cfg₁', hsteps₁', heq'⟩ := groupSteps_congr hsteps₁ hview
   have hreach : (π.lts G₁ G₂).CanReach (π.start votes₁) ⟨true, cfg₁'⟩ :=
-    part_canReach_step (a := .cutPartition) ⟨rfl, rfl⟩
+    LTS.CanReach.stepL (μ := .cutPartition) ⟨rfl, rfl⟩
       (canReach_of_groupSteps (G₁ := G₁) (G₂ := G₂) false hsteps₁')
   exact hres.abortValidity votes₁ ⟨true, cfg₁'⟩ hreach
     ⟨q₀, ite_eq_right (Finset.disjoint_right.mp hdisj hq₀)⟩ p₁
@@ -501,9 +490,9 @@ private theorem contradiction_of_crossing_outside_right {π : CommitProtocol P S
   obtain ⟨cfg₁₂, hsteps₂', heq₂'⟩ :=
     groupSteps_congr hsteps₂ (groupSteps_preserve_outside hdisj hsteps₁)
   have hreach₁₂ : (π.lts G₁ G₂).CanReach (π.start allYes) ⟨true, cfg₁₂⟩ :=
-    part_canReach_trans (canReach_of_normalSteps hnext_steps)
-      (part_canReach_step (a := .cutPartition) ⟨rfl, rfl⟩
-        (part_canReach_trans (canReach_of_groupSteps (G₁ := G₁) (G₂ := G₂) false hsteps₁)
+    (canReach_of_normalSteps hnext_steps).trans
+      (LTS.CanReach.stepL (μ := .cutPartition) ⟨rfl, rfl⟩
+        ((canReach_of_groupSteps (G₁ := G₁) (G₂ := G₂) false hsteps₁).trans
           (canReach_of_groupSteps (G₁ := G₁) (G₂ := G₂) true hsteps₂')))
   have hdec_u₁ : π.configDecision cfg₁₂ u₁ = some .commit := by
     simpa [configDecision, ← (groupSteps_preserve_outside hdisj.symm hsteps₂').1 u₁ hu₁] using
