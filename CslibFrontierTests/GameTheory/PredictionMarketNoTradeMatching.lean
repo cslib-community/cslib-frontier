@@ -34,8 +34,10 @@ Ordinary `module` client exercising `NoTrade.lean`, `OrderMatching.lean`, and Ex
 * **Example 26.4** ([PennockSami2007, p. 660]): exact payoff vectors `[0.6, -0.4, -0.4, -0.4]`,
   `[-0.7, -0.7, 0.3, 0.3]`, and auctioneer surplus `[0.1, 1.1, 0.1, 0.1]`, certifying
   `HasIndivisibleMatch` and `HasDivisibleMatch`.
-* **Model boundaries**: conditional security cancellation (`condition ≠ []`), separation between
-  `HasDivisibleMatch` and `¬ HasIndivisibleMatch`, small-support Farkas certificates
+* **Model boundaries**: conditional security cancellation (`condition ≠ []`), zero-quantity orders
+  excluded from witnessing `HasIndivisibleMatch` / `HasDivisibleMatch` (both standalone
+  `[⟨0, 0, [], []⟩]` and appended to an unmatchable book), separation between `HasDivisibleMatch`
+  and `¬ HasIndivisibleMatch`, small-support Farkas certificates
   (`not_hasDivisibleMatch_iff_exists_small_farkas`), and client access to
   `DivisibleOrderMatching_coNPComplete`.
 * **Exercise 26.3** ([PennockSami2007, pp. 674–675]): conditional LMSR integral identity, cost
@@ -336,7 +338,8 @@ example :
     HasIndivisibleMatch ex26_4_orders ∧
     HasDivisibleMatch ex26_4_orders := by
   have hind : HasIndivisibleMatch ex26_4_orders := by
-    refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
+    refine ⟨fun _ => 1, fun _ => Or.inr rfl,
+      ⟨⟨0, by decide⟩, by simp [ex26_4_orders, ex26_4_order1]⟩, fun ω => ?_⟩
     rw [ex26_4_orders, auctioneerPayoff_pair]
     simp only [orderPayoff, ex26_4_order1, ex26_4_order2, CNF.eval_cons, CNF.eval_nil,
       Clause.eval_cons, Clause.eval_nil, Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte]
@@ -396,7 +399,7 @@ example :
   constructor
   · refine ⟨fun i => if i.val = 0 then 1 / 2 else 1,
       fun i => by dsimp only; split_ifs <;> norm_num,
-      ⟨⟨1, by simp⟩, by norm_num⟩, fun ω => ?_⟩
+      ⟨⟨1, by simp⟩, by simp [o₂]⟩, fun ω => ?_⟩
     rw [auctioneerPayoff_pair]
     simp only [orderPayoff, o₁, o₂, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
       Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte]
@@ -414,11 +417,57 @@ example :
     rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1
     · have : k = 0 ∨ k = 1 := by omega
       rcases this with rfl | rfl
-      · change α 0 = 1 at hi₀; linarith
-      · change α 1 = 1 at hi₀; linarith
+      · change 0 < α 0 * |(o₁.quantity : ℝ)| at hi₀
+        simp only [h0, zero_mul, lt_self_iff_false] at hi₀
+      · change 0 < α 1 * |(o₂.quantity : ℝ)| at hi₀
+        simp only [h1, zero_mul, lt_self_iff_false] at hi₀
     · linarith
     · linarith
     · linarith
+
+/-- Negative boundary witnesses for `quantity = 0` orders: a standalone zero-quantity order
+`[⟨0, 0, [], []⟩]` satisfies neither `HasIndivisibleMatch` nor `HasDivisibleMatch` (with the
+empty state set `S = ∅` providing the small Farkas certificate), and appending a `quantity = 0`
+order to an unmatchable book still admits neither an indivisible nor a divisible match. -/
+example :
+    let zeroOrder : CompoundOrder := ⟨0, 0, [], []⟩
+    let o₁ : CompoundOrder := ⟨1, 1 / 4, [[(0, true)]], []⟩
+    let o₂ : CompoundOrder := ⟨1, 1 / 4, [[(0, false)]], []⟩
+    ¬ HasIndivisibleMatch [zeroOrder] ∧
+    ¬ HasDivisibleMatch [zeroOrder] ∧
+    ¬ HasIndivisibleMatch [o₁, o₂, zeroOrder] ∧
+    ¬ HasDivisibleMatch [o₁, o₂, zeroOrder] := by
+  classical
+  intro zeroOrder o₁ o₂
+  have hdiv_zero : ¬ HasDivisibleMatch [zeroOrder] := by
+    rintro ⟨α, -, ⟨⟨k, hk⟩, hi₀⟩, -⟩
+    simp only [List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    simp [zeroOrder] at hi₀
+  have hdiv_app : ¬ HasDivisibleMatch [o₁, o₂, zeroOrder] := by
+    rw [not_hasDivisibleMatch_iff_exists_small_farkas]
+    have hne : state2 true false ≠ state2 false false := fun h => by
+      have := congrFun h 0; simp [state2] at this
+    refine ⟨{state2 true false, state2 false false}, fun _ => 1,
+      by rw [Finset.card_pair hne]; simp, fun _ _ => by norm_num, fun ⟨k, hk⟩ hq => ?_⟩
+    rw [Finset.sum_pair hne]
+    simp only [List.length_cons, List.length_nil] at hk
+    have : k = 0 ∨ k = 1 ∨ k = 2 := by omega
+    rcases this with rfl | rfl | rfl
+    · change 0 < (1 : ℚ) * orderPayoff o₁ (state2 true false) +
+          (1 : ℚ) * orderPayoff o₁ (state2 false false)
+      simp only [orderPayoff, o₁, state2, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons,
+        Clause.eval_nil, Literal.eval_mk]
+      norm_num
+    · change 0 < (1 : ℚ) * orderPayoff o₂ (state2 true false) +
+          (1 : ℚ) * orderPayoff o₂ (state2 false false)
+      simp only [orderPayoff, o₂, state2, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons,
+        Clause.eval_nil, Literal.eval_mk]
+      norm_num
+    · exact absurd (show zeroOrder.quantity = 0 from rfl) hq
+  exact ⟨fun h => hdiv_zero (hasDivisibleMatch_of_hasIndivisibleMatch h), hdiv_zero,
+    fun h => hdiv_app (hasDivisibleMatch_of_hasIndivisibleMatch h), hdiv_app⟩
 
 /-- Small-support Farkas certificate witness (`not_hasDivisibleMatch_iff_exists_small_farkas`):
 two buy orders on complementary events `S_{X_0}` and `S_{¬X_0}` at price `1/4` cannot match,
@@ -433,7 +482,7 @@ example :
   have hne : state2 true false ≠ state2 false false := fun h => by
     have := congrFun h 0; simp [state2] at this
   refine ⟨{state2 true false, state2 false false}, fun _ => 1,
-    by rw [Finset.card_pair hne]; simp, fun _ _ => by norm_num, fun ⟨k, hk⟩ => ?_⟩
+    by rw [Finset.card_pair hne]; simp, fun _ _ => by norm_num, fun ⟨k, hk⟩ _ => ?_⟩
   rw [Finset.sum_pair hne]
   simp only [List.length_cons, List.length_nil] at hk
   have : k = 0 ∨ k = 1 := by omega
@@ -457,7 +506,7 @@ example :
   constructor
   · let o : CompoundOrder := ⟨1, 1 / 2, ([[]] : CNF ℕ), []⟩
     change HasDivisibleMatch [o]
-    refine ⟨fun _ => 1, fun _ => ⟨by norm_num, le_rfl⟩, ⟨⟨0, by simp⟩, by norm_num⟩, fun ω => ?_⟩
+    refine ⟨fun _ => 1, fun _ => ⟨by norm_num, le_rfl⟩, ⟨⟨0, by simp⟩, by simp [o]⟩, fun ω => ?_⟩
     rw [auctioneerPayoff_single]
     simp only [orderPayoff, o, CNF.eval_cons, CNF.eval_nil, Clause.eval_nil, Bool.false_and,
       ↓reduceIte, Bool.false_eq_true]
@@ -473,7 +522,8 @@ example :
     simp only [orderPayoff, o, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
       Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte] at h
     norm_num at h
-    change 0 < α 0 at hi₀
+    change 0 < α 0 * |(o.quantity : ℝ)| at hi₀
+    simp only [o, Rat.cast_one, abs_one, mul_one] at hi₀
     linarith
 
 /-- Ordinary `module` client access to Theorem 26.6(ii) (`DivisibleOrderMatching_coNPComplete`). -/

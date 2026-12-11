@@ -4,11 +4,23 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.GMW.Simulator
 import CslibFrontier.Tactic.PPT
 
-/-! Concrete model clients for the pointwise GMW reduction. These checks assert no security
-property of a toy generator. The formula and witness reuse the zero-knowledge test instance. -/
+/-!
+# GMW Pointwise Execution Tests
+
+Consolidated ordinary-import GMW pointwise tests (including `encProverCoins` and
+`encTwoRoundState` `rfl` checks). Private `enc_structure` layout checks for `GMW.Simulator` live
+in `CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
+-/
+
+set_option linter.privateModule false
+
+section
 
 namespace CslibFrontierTests.Crypto.GMWPointwise
 
@@ -20,7 +32,7 @@ def satFormula : CNF ℕ := [[(0, true), (1, false)]]
 theorem satFormula_verified : ThreeSAT.verifier (satFormula, [true, false]) = true := by
   decide
 
-/-! The record encodings keep the encoded words of the tuples they replaced. -/
+/- The record encodings keep the encoded words of the tuples they replaced. -/
 
 example (coins : GMW.ProverCoins) :
     GMW.encProverCoins coins = encProd encBits (encList encBits) (coins.bits, coins.seeds) := rfl
@@ -33,7 +45,7 @@ example : GMW.totalLen satFormula = 36 := by decide
 /-- Keep one private coin and one commitment bit, derive the challenge from both, and retain
 the coin, commitment prefix, challenge, opening prefix and auxiliary input in the output. -/
 noncomputable def adaptiveVerifier (_n : ℕ) (_φ : CNF ℕ) (z : List Bool) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let coins ← ProbOracleComp.sample (BitString.sampleList 1)
   let first ← List.take 1 <$> ProbOracleComp.query ((), z)
   let ch := List.take 3 (first ++ coins ++ [false, false, false])
@@ -173,3 +185,5 @@ theorem empty_viewAdvantage_le (n : ℕ) (z : List Bool) :
   simpa only [viewAdvantage, id_eq, hreduce, Game.advantage_self, mul_zero, add_zero] using hbound
 
 end CslibFrontierTests.Crypto.GMWPointwise
+
+end

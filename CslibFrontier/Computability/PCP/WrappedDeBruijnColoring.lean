@@ -89,6 +89,8 @@ structure WrappedDeBruijnColoringInstance (A : Type*) where
 
 namespace WrappedDeBruijnColoringInstance
 
+open Polynomial
+
 variable {A : Type*} (I : WrappedDeBruijnColoringInstance A)
 
 /-- The local predicate at `v` holds for `color`. -/
@@ -102,6 +104,31 @@ def Valid (color : WrappedDeBruijnVertex I.width I.depth → A)
 @[expose]
 def Satisfiable : Prop :=
   ∃ color : WrappedDeBruijnVertex I.width I.depth → A, ∀ v, I.Valid color v
+
+/-- A field-function constraint that characterizes valid colorings has a polynomial labeling
+of degree below the vertex count exactly when the instance is satisfiable. Lagrange
+interpolation only needs the original vertex addresses to be distinct. -/
+theorem exists_polynomial_iff_satisfiable {F : Type*} [Field F]
+    (embed : WrappedDeBruijnVertex I.width I.depth → F) (he : Function.Injective embed)
+    (symbol : A → F) (vanishes : (F → F) → Prop)
+    (hvanishes : ∀ f, vanishes f ↔
+      ∃ color : WrappedDeBruijnVertex I.width I.depth → A,
+        ∀ v, f (embed v) = symbol (color v) ∧ I.Valid color v) :
+    (∃ witness : F[X], witness.degree < Fintype.card (WrappedDeBruijnVertex I.width I.depth) ∧
+      vanishes witness.eval) ↔ I.Satisfiable := by
+  classical
+  constructor
+  · rintro ⟨witness, -, hwitness⟩
+    obtain ⟨color, hcolor⟩ := (hvanishes witness.eval).mp hwitness
+    exact ⟨color, fun v => (hcolor v).2⟩
+  · rintro ⟨color, hcolor⟩
+    let values := symbol ∘ color
+    let witness := Lagrange.interpolate Finset.univ embed values
+    have hdegree : witness.degree < Fintype.card (WrappedDeBruijnVertex I.width I.depth) := by
+      simpa only [witness, Finset.card_univ] using
+        Lagrange.degree_interpolate_lt values (s := Finset.univ) he.injOn
+    refine ⟨witness, hdegree, (hvanishes witness.eval).mpr ⟨color, fun v => ⟨?_, hcolor v⟩⟩⟩
+    exact Lagrange.eval_interpolate_at_node values he.injOn (Finset.mem_univ v)
 
 end WrappedDeBruijnColoringInstance
 
@@ -326,6 +353,35 @@ def wrappedDeBruijnAffineSlot (clockTail : List Bool) (k : ℕ) (i : Fin 18) : A
     ⟨[false, true],
       wrappedDeBruijnShiftWord clockTail k (List.ofFn fun j => BitString.bitEquiv (c j))⟩
 
+/-- Every encoded query in the wrapped coloring has nonzero slope in a quotient of
+degree at least two. Over an irreducible modulus, each affine query therefore permutes
+the field. -/
+theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero
+    (clockTail modulusTail : List Bool) (k : ℕ) (i : Fin 18) (hwidth : 1 < modulusTail.length) :
+    AdjoinRoot.mk (polyOfBits (modulusTail ++ [true]))
+      (polyOfBits (wrappedDeBruijnAffineSlot clockTail k i).scale) ≠ 0 := by
+  have hmonic := monic_polyOfBits_append_true modulusTail
+  have hdegree := natDegree_polyOfBits_append_true modulusTail
+  have hone : AdjoinRoot.mk (polyOfBits (modulusTail ++ [true])) (polyOfBits [true]) ≠ 0 := by
+    have heq : polyOfBits [true] = 1 := by
+      simpa only [List.replicate_zero, List.nil_append, pow_zero] using
+        polyOfBits_replicate_append_true 0
+    rw [heq]
+    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt hmonic one_ne_zero (by
+      rw [natDegree_one, hdegree]
+      omega)
+  unfold wrappedDeBruijnAffineSlot
+  rcases wrappedDeBruijnQueryIndex.symm i with u | (u | c)
+  · cases u
+    exact hone
+  · cases u
+    exact hone
+  · have heq : polyOfBits [false, true] = Polynomial.X := by
+      simpa only [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append,
+        pow_one] using polyOfBits_replicate_append_true 1
+    rw [heq]
+    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt hmonic X_ne_zero (by rwa [natDegree_X, hdegree])
+
 /-- Decoding an encoded coloring query gives the affine map at that query's index, even
 when the address word exceeds the verifier's modulus width. -/
 theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_address
@@ -421,11 +477,11 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
   let scale : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 1) (Sum.elim (fun _ => 1) (fun _ => AdjoinRoot.root q)) (index.symm i)
   have hroot : AdjoinRoot.root q ≠ 0 := by
-    intro h
-    rw [← AdjoinRoot.mk_X, AdjoinRoot.mk_eq_zero] at h
-    have hle := natDegree_le_of_dvd h X_ne_zero
-    rw [natDegree_X] at hle
-    omega
+    rw [← AdjoinRoot.mk_X]
+    have hmonic := monic_of_ne_zero (Fact.out : Irreducible q).ne_zero
+    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt hmonic X_ne_zero (by
+      rw [natDegree_X]
+      omega)
   have hscale (i : Fin 18) : scale i ≠ 0 := by
     dsimp only [scale]
     rcases index.symm i with _ | (_ | _)
@@ -460,9 +516,6 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap) := by
     change Set.range (Function.Embedding.sumSet hdisjoint ∘ copies) = _
     rw [EquivLike.range_comp, Function.Embedding.sumSet_range, hdomain]
-  refine ⟨scale, offset, constraint, hscale, hlast, hquery, ?_⟩
-  rw [← hrange]
-  simp only [Set.forall_mem_range, affineConstraintEval]
   have htuple (color : V → A) (v : V) :
       color ∘ neighbor v = ![color v, color (wrappedDeBruijnSuccessor 0 v),
         color (wrappedDeBruijnSuccessor 1 v)] := by
@@ -470,18 +523,16 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     fin_cases i <;> rfl
   simp only [hinl, htuple] at hvanish
   simp only [Function.comp_def, query, e, wrappedDeBruijnSuccessor] at hvanish
-  refine ⟨hvanish, ?_⟩
-  constructor
-  · rintro ⟨witness, -, hwitness⟩
-    obtain ⟨color, hcolor⟩ := (hvanish witness.eval).mp hwitness
-    exact ⟨color, fun v => (hcolor v).2⟩
-  · rintro ⟨color, hcolor⟩
-    let values := alphabet ∘ color
-    let witness := Lagrange.interpolate Finset.univ e values
-    have hdegree : witness.degree < Fintype.card V := by
-      simpa only [witness, Finset.card_univ] using
-        Lagrange.degree_interpolate_lt values (s := Finset.univ) he.injOn
-    refine ⟨witness, hdegree, (hvanish witness.eval).mpr ⟨color, fun v => ⟨?_, hcolor v⟩⟩⟩
-    exact Lagrange.eval_interpolate_at_node values he.injOn (Finset.mem_univ v)
+  let I : WrappedDeBruijnColoringInstance A := ⟨k, orderOf g, accepts⟩
+  let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
+    ∀ x ∈ Set.range address, affineConstraintEval constraint scale offset f x = 0
+  have hcolor (f : AdjoinRoot q → AdjoinRoot q) : vanishes f ↔
+      ∃ color : V → A, ∀ v, f (e v) = alphabet (color v) ∧ I.Valid color v := by
+    simp only [vanishes, Set.forall_mem_range, affineConstraintEval]
+    exact hvanish f
+  have hwitness := I.exists_polynomial_iff_satisfiable e he alphabet vanishes hcolor
+  refine ⟨scale, offset, constraint, hscale, hlast, hquery, ?_⟩
+  rw [← hrange]
+  exact ⟨hcolor, hwitness⟩
 
 end Cslib.PCP

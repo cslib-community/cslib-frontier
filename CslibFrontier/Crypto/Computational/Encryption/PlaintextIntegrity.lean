@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.Encryption.CCAToCPA
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -90,7 +91,7 @@ namespace SymmetricCipher
 `n`-bit message `m` by asking the CCA oracle to encrypt `m` or the `idx`-th `n`-bit row `r` of
 `rawBits` (`BitString.listRow`), and moves to `(idx + 1, r :: rs)`. -/
 private def ciToCCAHandler (n ctBound : ℕ) (rawBits : List Bool) (request : Unit × List Bool) :
-    StateT (ℕ × List (List Bool)) (WordOracleComp Bool) (List Bool) :=
+    StateT (ℕ × List (List Bool)) (FunctionOracleComp Bool) (List Bool) :=
   fun (idx, rs) =>
     if request.2.length == n then do
       let ct ← List.take ctBound <$>
@@ -121,7 +122,7 @@ noncomputable def ciToCCAAdversary (ctBound Q : ℕ → ℕ) (adversary : CIAdve
 `n`-bit message by asking the plaintext-integrity oracle to encrypt the `idx`-th `n`-bit row of
 `rawBits` (`BitString.listRow`). -/
 private def ciToRandEncForgeHandler (n ctBound : ℕ) (rawBits : List Bool)
-    (request : Unit × List Bool) : StateT ℕ (WordOracleComp Unit) (List Bool) :=
+    (request : Unit × List Bool) : StateT ℕ (FunctionOracleComp Unit) (List Bool) :=
   fun idx =>
     if request.2.length == n then do
       let ct ← List.take ctBound <$> ProbOracleComp.query ((), BitString.listRow n idx rawBits)
@@ -359,7 +360,7 @@ private theorem bind_runWith_ccaDecCheck (E : SymmetricCipher) (n : ℕ) (k : Li
 
 /-- A program that makes at most `Q` queries to `ciPairOracle` records at most `Q` pairs. -/
 private theorem length_le_of_mem_support_runWith_ciPairOracle (E : SymmetricCipher) (n Q : ℕ)
-    (k : List Bool) {prog : WordOracleComp Unit (List Bool)} (hq : prog.IsQueryBounded Q)
+    (k : List Bool) {prog : FunctionOracleComp Unit (List Bool)} (hq : prog.IsQueryBounded Q)
     {ctStar : List Bool} {pairs : List (List Bool × List Bool)}
     (hmem : (ctStar, pairs) ∈ (ProbOracleComp.runWith
       (fun q s => ProbComp.eval (E.ciPairOracle n k q s)) prog []).support) :
@@ -397,7 +398,7 @@ private theorem eval_run_ciToCCAHandler_false (E : SymmetricCipher) (n ctBound :
     (k : List Bool) (rawBits : List Bool)
     (hk : k ∈ (ProbComp.eval (E.keyGen n)).support)
     (hctBound : E.CiphertextLengthLE n ctBound)
-    (prog : WordOracleComp Unit (List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool)) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ccaOracle n k false q s))
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -556,7 +557,7 @@ private noncomputable def ccaTruePairOracle (E : SymmetricCipher) (n ctBound : �
       return ([], (idx, rUsed, cts))
 
 private theorem length_of_mem_support_ccaTruePairOracle (E : SymmetricCipher) (n ctBound : ℕ)
-    (k : List Bool) (rawBits : List Bool) (prog : WordOracleComp Unit (List Bool))
+    (k : List Bool) (rawBits : List Bool) (prog : FunctionOracleComp Unit (List Bool))
     (ctStar : List Bool) (st : ℕ × List (List Bool) × List (List Bool))
     (hmem : (ctStar, st) ∈ (ProbOracleComp.runWith
       (fun q s => ProbComp.eval (ccaTruePairOracle E n ctBound k rawBits q s))
@@ -577,7 +578,7 @@ private theorem length_of_mem_support_ccaTruePairOracle (E : SymmetricCipher) (n
     exact hr0
 
 private theorem eval_run_ccaTruePairOracle_proj_cca (E : SymmetricCipher) (n ctBound : ℕ)
-    (k : List Bool) (rawBits : List Bool) (prog : WordOracleComp Unit (List Bool)) :
+    (k : List Bool) (rawBits : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ccaOracle n k true q s))
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -603,7 +604,7 @@ private theorem eval_run_ccaTruePairOracle_proj_cca (E : SymmetricCipher) (n ctB
       ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map]
 
 private theorem eval_run_ccaTruePairOracle_proj_encForge (E : SymmetricCipher) (n ctBound : ℕ)
-    (k : List Bool) (rawBits : List Bool) (prog : WordOracleComp Unit (List Bool)) :
+    (k : List Bool) (rawBits : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (E.encForgeOracle n k q s))
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -717,9 +718,7 @@ theorem INDCCA.ciphertextIntegrity {E : SymmetricCipher}
     (hcca : E.INDCCA) (hef : E.EncForge) : E.CiphertextIntegrity := by
   refine SymmetricCipher.CiphertextIntegrity.of_negligible fun adversary hadversary => ?_
   obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  obtain ⟨cq, dq, hqbounds⟩ := hadversary.query_bounds
-  let Q : ℕ → ℕ := fun n => cq * (n + 2) ^ dq
-  have hQPoly : ComputableInPolyTime Q encUnary encUnary := by dsimp only [Q]; fun_prop
+  obtain ⟨Q, hQPoly, hQBound, hqbounds⟩ := hadversary.exists_computable_queryBound
   have hEF : Negligible (fun n =>
       Game.succProbability (ProbComp.eval
         (E.encForgeGame (ciToRandEncForgeAdversary ctBound Q adversary) n))) := by
@@ -732,8 +731,8 @@ theorem INDCCA.ciphertextIntegrity {E : SymmetricCipher}
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n))) :=
     hcca (ciToCCAAdversary ctBound Q adversary)
       (isOraclePPT_ciToCCAAdversary hctBoundPoly hQPoly hadversary)
-  have hColl : Negligible (fun n => (Q n : ℝ≥0) / (2 : ℝ≥0) ^ n) := by
-    dsimp only [Q]; push_cast; negligible
+  have hColl : Negligible (fun n => (Q n : ℝ≥0) / (2 : ℝ≥0) ^ n) :=
+    hQBound.negligible_div_two_pow
   have hbound (n : ℕ) :
       (Game.succProbability (ProbComp.eval (E.ciGame adversary n)) : ℝ) ≤
         (Game.succProbability (ProbComp.eval
@@ -744,7 +743,7 @@ theorem INDCCA.ciphertextIntegrity {E : SymmetricCipher}
         (((Q n : ℝ≥0) / (2 : ℝ≥0) ^ n : ℝ≥0) : ℝ) := by
     simpa only [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat] using
       succProbability_ciGame_le_encForge_add_indcca E ctBound Q adversary n
-        (by simpa only [Q, List.length_nil, Nat.add_zero] using (hqbounds n []).1) (hctBound n)
+        (by simpa only [List.length_nil, Nat.add_zero] using (hqbounds n []).1) (hctBound n)
   negligible using hbound
 
 /-- **CCA security and plaintext integrity imply authenticated encryption** ([BonehShoup2023],

@@ -245,7 +245,7 @@ open Complexity _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeP
 from `2 ^ O(n)` to `2 ^ poly(n)`. -/
 def IsOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
     (input : α ↪ List Bool) (output : β ↪ List Bool)
-    (program : α → WordOracleComp Operation β) : Prop :=
+    (program : α → FunctionOracleComp Operation β) : Prop :=
   Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (machine : Turing.MultiTapePTM k Bool Control Operation) (c d e : ℕ),
     ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
@@ -257,7 +257,7 @@ def IsOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
 time. -/
 theorem IsOracleExpTimeOn.isOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     (h : IsOracleExpTimeOn input output program) :
     IsOraclePolyExpTimeOn input output program := by
   obtain ⟨hops, k, Control, hfin, machine, c, d, hrun⟩ := h
@@ -400,7 +400,8 @@ theorem EXPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ 
 to exponential length. -/
 theorem NPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     NPWithOracle A enc ⊆ NEXPWithOracle A enc := by
-  rintro L ⟨p, V, hV, hVer⟩
+  intro L hL
+  obtain ⟨p, V, hV, hVer⟩ := mem_NPWithOracle.1 hL
   let trim (aw : α × List Bool) : α × List Bool :=
     (aw.1, aw.2.take (p.eval (enc aw.1).length))
   have htrim : ComputableInPolyTime trim (encProd enc encBits) (encProd enc encBits) := by

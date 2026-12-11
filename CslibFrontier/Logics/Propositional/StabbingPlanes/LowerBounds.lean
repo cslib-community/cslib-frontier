@@ -1090,11 +1090,12 @@ theorem minBalancedCut_le_decisionTree_depth_tseitin {V E : Type*} [Fintype V] [
       exact Finset.card_le_card_of_injOn (fun e => (e, b e))
         (fun e he => List.mem_toFinset.2 (hb e he))
         fun _ _ _ _ heq => congrArg Prod.fst heq
+    have hSne : S.Nonempty := Finset.card_pos.1 (by omega)
     have hbal : Multigraph.minBalancedCut ends ≤ #(Multigraph.edgeCut ends S) :=
-      Multigraph.minBalancedCut_le_card_edgeCut ends (by omega) (by omega)
+      Multigraph.minBalancedCut_le_card_edgeCut ends hSne (by omega) (by omega)
     have hwid : q.width ≤ q.length := List.toFinset_card_le q
     simp only [List.length_nil, zero_add] at hql
-    omega
+    exact hbal.trans (Nat.cast_le.2 (hcut_le.trans (hwid.trans (by omega))))
 
 /-! ### Part 4: Inner-product gadget CNF lifting (`liftCNF`) and `BitStringLifting` lower bounds -/
 
@@ -1427,17 +1428,21 @@ theorem exists_liftedTseitin_protocol_depth_lb (n : ℕ) (hn : 18000 ≤ n) :
     exact h1.trans (Nat.mul_le_mul_right _ hlen)
   · intro d hd
     simpa only [show 2 * 120 = 240 by norm_num] using length_mem_liftCNF_le hwid hd
-  · have hlb := mul_le_protocol_depth_liftCNF_of_decisionTree_search hm2
-      (q := Multigraph.minBalancedCut ends)
-      (fun dt hdt => minBalancedCut_le_decisionTree_depth_tseitin hG
-        (by rw [Fintype.card_fin]; omega) dt hdt)
+  · have hV : 2 ≤ Fintype.card (Fin n) := by
+      rw [Fintype.card_fin]
+      omega
+    obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
+    have hlb := mul_le_protocol_depth_liftCNF_of_decisionTree_search hm2
+      (q := #(Multigraph.edgeCut ends S))
+      (fun dt hdt => Nat.cast_le.1
+        (hS.trans_le (minBalancedCut_le_decisionTree_depth_tseitin hG hV dt hdt)))
       P hP
-    have hn_le : n ≤ 18000 * Multigraph.minBalancedCut ends := by
-      have : (n : ℝ) ≤ 18000 * (Multigraph.minBalancedCut ends : ℝ) := by linarith
-      exact_mod_cast this
+    have hn_le : n ≤ 18000 * #(Multigraph.edgeCut ends S) := by
+      rw [← hS] at he
+      exact_mod_cast he
     calc n * b
-        ≤ (18000 * Multigraph.minBalancedCut ends) * b := Nat.mul_le_mul_right b hn_le
-      _ = 18000 * (Multigraph.minBalancedCut ends * b) := by ring
+        ≤ (18000 * #(Multigraph.edgeCut ends S)) * b := Nat.mul_le_mul_right b hn_le
+      _ = 18000 * (#(Multigraph.edgeCut ends S) * b) := by ring
       _ ≤ 18000 * (768 * P.depth) := Nat.mul_le_mul_left 18000 hlb
       _ = 18000 * 768 * P.depth := by ring
 

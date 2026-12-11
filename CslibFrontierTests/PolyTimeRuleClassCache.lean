@@ -34,7 +34,11 @@ private meta def checkClassifications (expectShared : Bool) : TacticM Unit :=
     unless memo.shared.isSome == expectShared do
       throwError "expected shared classifications: {expectShared}"
     let some shared := memo.shared | return
-    if memo.premises.toList.any fun (name, _) => (env.getModuleIdxFor? name).isSome then
+    let some localRef := memo.localRules | throwError "no invocation classification memo"
+    discard getPlainFunPropTables
+    let localCache ← localRef.get
+    if localCache.premises.toList.any (fun (name, _) => (env.getModuleIdxFor? name).isSome) ||
+        localCache.properties.toList.any (fun (name, _) => (env.getModuleIdxFor? name).isSome) then
       throwError "the invocation memo classified an imported rule"
     let cache ← shared.get
     if cache.premises.isEmpty then throwError "no imported rule has been classified"

@@ -10,6 +10,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.PebblingSpace
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Pi
@@ -80,132 +81,10 @@ open Cslib.Logic.PL Cslib.Pebbling
 
 section ExpanderExistence
 
-private theorem choose_mul_pow_le (m k : ℕ) : m.choose k * k ^ k ≤ (3 * m) ^ k := by
-  have h1 : Nat.factorial k * m.choose k = m.descFactorial k :=
-    (Nat.descFactorial_eq_factorial_mul_choose m k).symm
-  have h2 : m.descFactorial k ≤ m ^ k := Nat.descFactorial_le_pow m k
-  have h3 := Nat.pow_self_le_three_pow_mul_factorial k
-  have hmul : (m.choose k * k ^ k) * Nat.factorial k ≤ (3 * m) ^ k * Nat.factorial k := by
-    calc (m.choose k * k ^ k) * Nat.factorial k
-        = (Nat.factorial k * m.choose k) * k ^ k := by ring
-      _ = m.descFactorial k * k ^ k := by rw [h1]
-      _ ≤ m ^ k * (3 ^ k * Nat.factorial k) := Nat.mul_le_mul h2 h3
-      _ = (3 * m) ^ k * Nat.factorial k := by rw [mul_pow]; ring
-  exact Nat.le_of_mul_le_mul_right hmul (Nat.factorial_pos k)
-
-private theorem three_mul_sum_four_pow_lt : ∀ r : ℕ,
-    3 * (∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) < 4 ^ r
-  | 0 => by simp
-  | r + 1 => by
-    have ih := three_mul_sum_four_pow_lt r
-    have hsplit : ∑ a ∈ Finset.Ico 1 (r + 2), 4 ^ (r + 1 - a) =
-        4 * (∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) + 1 := by
-      have hins : Finset.Ico 1 (r + 2) = insert (r + 1) (Finset.Ico 1 (r + 1)) := by
-        ext x; simp only [Finset.mem_Ico, Finset.mem_insert]; omega
-      rw [hins, Finset.sum_insert (by simp)]
-      have hc : ∀ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r + 1 - a) = 4 * 4 ^ (r - a) := fun a ha => by
-        have := (Finset.mem_Ico.1 ha).2
-        rw [show r + 1 - a = (r - a) + 1 by omega, pow_succ']
-      rw [Finset.sum_congr rfl hc, Finset.mul_sum, show r + 1 - (r + 1) = 0 by omega, pow_zero]
-      omega
-    rw [hsplit, pow_succ']
-    omega
-
-private theorem sum_four_pow_sub_mul_lt (r M : ℕ) (hM : 0 < M)
-    (f : ℕ → ℕ) (hf : ∀ a ∈ Finset.Ico 1 (r + 1), 4 ^ a * f a ≤ M) :
-    ∑ a ∈ Finset.Ico 1 (r + 1), f a < M := by
-  have h4pos : 0 < 4 ^ r := pow_pos (by decide) r
-  have hmul : 4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a ≤
-      (∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) * M := by
-    rw [Finset.mul_sum, Finset.sum_mul]
-    refine Finset.sum_le_sum fun a ha => ?_
-    have har : a ≤ r := by have := (Finset.mem_Ico.1 ha).2; omega
-    have hpow : 4 ^ r = 4 ^ (r - a) * 4 ^ a := by rw [← pow_add]; congr 1; omega
-    calc 4 ^ r * f a = 4 ^ (r - a) * (4 ^ a * f a) := by rw [hpow, mul_assoc]
-      _ ≤ 4 ^ (r - a) * M := Nat.mul_le_mul_left _ (hf a ha)
-  have h3 := three_mul_sum_four_pow_lt r
-  have hlt : 3 * 4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a < 3 * 4 ^ r * M := by
-    calc 3 * 4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a
-        = 3 * (4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a) := by ring
-      _ ≤ 3 * ((∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) * M) :=
-          Nat.mul_le_mul_left 3 hmul
-      _ = (3 * ∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) * M := by ring
-      _ < 4 ^ r * M := Nat.mul_lt_mul_of_pos_right h3 hM
-      _ ≤ 3 * 4 ^ r * M := by
-          have := Nat.mul_le_mul_right (4 ^ r * M) (by decide : 1 ≤ 3); linarith
-  exact Nat.lt_of_mul_lt_mul_left hlt
-
-private noncomputable def badExpanderPair (m : ℕ) (S T : Finset (Fin m)) :
-    Finset (Fin m → Fin 20 → Fin m) :=
-  open Classical in
-  Finset.univ.filter fun f => ∀ u ∈ S, ∀ j : Fin 20, f u j ∈ T
-
-private theorem card_badExpanderPair (m : ℕ) (S T : Finset (Fin m)) :
-    (badExpanderPair m S T).card = T.card ^ (20 * S.card) * m ^ (20 * (m - S.card)) := by
-  classical
-  let eqv : { f : Fin m → Fin 20 → Fin m // f ∈ badExpanderPair m S T } ≃
-      ((∀ _ : { u // u ∈ S }, Fin 20 → { v // v ∈ T }) ×
-        (∀ _ : { u // u ∉ S }, Fin 20 → Fin m)) :=
-    { toFun := fun ⟨f, hf⟩ =>
-        (fun u j => ⟨f u.val j, (Finset.mem_filter.1 hf).2 u.val u.property j⟩,
-          fun u j => f u.val j)
-      invFun := fun p =>
-        ⟨fun u j => if h : u ∈ S then (p.1 ⟨u, h⟩ j).val else p.2 ⟨u, h⟩ j,
-          Finset.mem_filter.2 ⟨Finset.mem_univ _, fun u hu j => by
-            simp only [hu, ↓reduceDIte]
-            exact (p.1 ⟨u, hu⟩ j).property⟩⟩
-      left_inv := fun ⟨f, _⟩ => by
-        ext u j
-        by_cases hu : u ∈ S <;> simp [hu]
-      right_inv := fun ⟨p₁, p₂⟩ => by
-        ext u j
-        · simp [u.property]
-        · simp [u.property] }
-  have hcard := Fintype.card_congr eqv
-  rw [Fintype.card_coe (badExpanderPair m S T)] at hcard
-  rw [hcard, Fintype.card_prod, Fintype.card_pi, Fintype.card_pi]
-  simp only [Fintype.card_fun, Fintype.card_fin, Finset.prod_const,
-    Finset.card_univ, Fintype.card_subtype]
-  have hflt (A : Finset (Fin m)) : (Finset.univ.filter fun u : Fin m => u ∈ A) = A := by
-    ext u
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  have hcompl : (Finset.univ.filter fun u : Fin m => u ∉ S).card = m - S.card := by
-    have := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-      (p := fun u : Fin m => u ∈ S)
-    simp only [Finset.card_univ, Fintype.card_fin, hflt S] at this
-    omega
-  rw [hcompl, hflt S, hflt T]
-  simp only [← pow_mul]
-
-private noncomputable def badExpanderA (m a : ℕ) : Finset (Fin m → Fin 20 → Fin m) :=
-  open Classical in
-  (Finset.univ.powersetCard a ×ˢ Finset.univ.powersetCard (6 * a)).biUnion fun p =>
-    badExpanderPair m p.1 p.2
-
-private theorem card_badExpanderA_le (m a : ℕ) :
-    (badExpanderA m a).card ≤
-      m.choose a * m.choose (6 * a) * ((6 * a) ^ (20 * a) * m ^ (20 * (m - a))) := by
-  classical
-  calc (badExpanderA m a).card
-      ≤ ∑ p ∈ Finset.univ.powersetCard a ×ˢ Finset.univ.powersetCard (6 * a),
-          (badExpanderPair m p.1 p.2).card := Finset.card_biUnion_le
-    _ = ∑ p ∈ Finset.univ.powersetCard a ×ˢ Finset.univ.powersetCard (6 * a),
-          (6 * a) ^ (20 * a) * m ^ (20 * (m - a)) := by
-        refine Finset.sum_congr rfl fun p hp => ?_
-        obtain ⟨hp1, hp2⟩ := Finset.mem_product.1 hp
-        rw [card_badExpanderPair m p.1 p.2, (Finset.mem_powersetCard.1 hp1).2,
-          (Finset.mem_powersetCard.1 hp2).2]
-    _ = (Finset.univ.powersetCard a ×ˢ Finset.univ.powersetCard (6 * a)).card *
-          ((6 * a) ^ (20 * a) * m ^ (20 * (m - a))) := by
-        rw [Finset.sum_const, smul_eq_mul]
-    _ = m.choose a * m.choose (6 * a) * ((6 * a) ^ (20 * a) * m ^ (20 * (m - a))) := by
-        rw [Finset.card_product, Finset.card_powersetCard, Finset.card_powersetCard,
-          Finset.card_univ, Fintype.card_fin]
-
 private theorem four_pow_mul_card_badExpanderA_le {m a : ℕ} (ha1 : 1 ≤ a) (ha100 : 100 * a ≤ m) :
-    4 ^ a * (badExpanderA m a).card ≤ m ^ (20 * m) := by
-  have hc1 := choose_mul_pow_le m a
-  have hc2 := choose_mul_pow_le m (6 * a)
+    4 ^ a * (Cslib.Bipartite.badMaps m m 20 a (6 * a)).card ≤ m ^ (20 * m) := by
+  have hc1 := Nat.choose_mul_pow_le_three_mul_pow m a
+  have hc2 := Nat.choose_mul_pow_le_three_mul_pow m (6 * a)
   have h6a_pos : 0 < (6 * a) ^ (7 * a) := pow_pos (by omega) (7 * a)
   have hconst : 6 * 4 * 3 ^ 7 * 6 ^ 13 ≤ 100 ^ 13 := by decide
   have h13 : 6 * 4 * 3 ^ 7 * (6 * a) ^ 13 ≤ m ^ 13 := by
@@ -246,9 +125,9 @@ private theorem four_pow_mul_card_badExpanderA_le {m a : ℕ} (ha1 : 1 ≤ a) (h
           rw [← pow_mul, ← pow_add, show 13 * a + 7 * a = 20 * a by omega]
   have hcore : 4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a)) ≤ m ^ (20 * a) :=
     Nat.le_of_mul_le_mul_right hbig h6a_pos
-  calc 4 ^ a * (badExpanderA m a).card
+  calc 4 ^ a * (Cslib.Bipartite.badMaps m m 20 a (6 * a)).card
       ≤ 4 ^ a * (m.choose a * m.choose (6 * a) * ((6 * a) ^ (20 * a) * m ^ (20 * (m - a)))) :=
-        Nat.mul_le_mul_left _ (card_badExpanderA_le m a)
+        Nat.mul_le_mul_left _ (Cslib.Bipartite.card_badMaps_le m m 20 a (6 * a))
     _ = (4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a))) *
           m ^ (20 * (m - a)) := by
         ring
@@ -276,7 +155,7 @@ theorem exists_bipartite_vertex_expander (m : ℕ) :
       simp [hSc]
   · push Not at hm
     let allBad : Finset (Fin m → Fin 20 → Fin m) :=
-      (Finset.Ico 1 (m / 100 + 1)).biUnion (badExpanderA m)
+      (Finset.Ico 1 (m / 100 + 1)).biUnion fun a => Cslib.Bipartite.badMaps m m 20 a (6 * a)
     have hM_pos : 0 < m ^ (20 * m) := pow_pos (by omega) (20 * m)
     have hallBad_lt : allBad.card < (Finset.univ : Finset (Fin m → Fin 20 → Fin m)).card := by
       have hcard_univ : (Finset.univ : Finset (Fin m → Fin 20 → Fin m)).card = m ^ (20 * m) := by
@@ -284,7 +163,7 @@ theorem exists_bipartite_vertex_expander (m : ℕ) :
         rw [← pow_mul]
       rw [hcard_univ]
       refine Finset.card_biUnion_le.trans_lt
-        (sum_four_pow_sub_mul_lt (m / 100) _ hM_pos _ fun a ha => ?_)
+        (Nat.sum_Ico_lt_of_four_pow_mul_le (m / 100) _ hM_pos _ fun a ha => ?_)
       have ha1 : 1 ≤ a := (Finset.mem_Ico.1 ha).1
       have har : a ≤ m / 100 := by
         have := (Finset.mem_Ico.1 ha).2
@@ -310,14 +189,11 @@ theorem exists_bipartite_vertex_expander (m : ℕ) :
           rw [Finset.card_univ, Fintype.card_fin]
           omega
         obtain ⟨T, hsubT, hcardT⟩ := Finset.exists_superset_card_eq (Nat.le_of_lt hlt_nat) h6m
-        have hf_badPair : f ∈ badExpanderPair m S T :=
-          Finset.mem_filter.2 ⟨Finset.mem_univ _, fun u hu j => hsubT (by
+        have hf_badA : f ∈ Cslib.Bipartite.badMaps m m 20 S.card (6 * S.card) :=
+          Cslib.Bipartite.mem_badMaps.2 ⟨S, rfl, T, hcardT, fun u hu j => hsubT (by
             dsimp only [Cslib.Bipartite.neighbors]
             simp only [Finset.mem_filter, Finset.mem_univ, true_and]
             exact ⟨u, hu, j, rfl⟩)⟩
-        have hf_badA : f ∈ badExpanderA m S.card := Finset.mem_biUnion.2 ⟨(S, T),
-          Finset.mem_product.2 ⟨Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, rfl⟩,
-            Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, hcardT⟩⟩, hf_badPair⟩
         exact hf_not (Finset.mem_biUnion.2
           ⟨S.card, Finset.mem_Ico.2 ⟨hS1, by omega⟩, hf_badA⟩)
 
@@ -1258,10 +1134,10 @@ theorem length_lowerBound_xorPebbling_layeredExpanderDAG {k m s L : ℕ} (hm : 1
 `1 ≤ m`, there exists a `20`-left-bounded expander wiring `f` such that
 `φ := xorPebbling (layeredExpanderDAG k m hm f) (layeredExpanderDAGSink k m hm)` over
 `N ≤ 40 * (k + 1) * m` propositional variables satisfies simultaneously:
-1. width at most `6` (`φ.RefutableInWidth 6`),
-2. unconstrained linear-size Resolution refutations (`φ.RefutableInSize (13 * N + 5)`),
-3. small clause-space refutations (`φ.RefutableInSpace (10 * k + 2 * Nat.clog 2 m + 10)`), and
-4. exponential proof-length lower bound `4 ^ k ≤ L + 1` for every Resolution refutation in
+1. a single unconstrained Resolution refutation of simultaneous width at most `6` and at most
+   `13 * N + 5` lines,
+2. small clause-space refutations (`φ.RefutableInSpace (10 * k + 2 * Nat.clog 2 m + 10)`), and
+3. exponential proof-length lower bound `4 ^ k ≤ L + 1` for every Resolution refutation in
    clause space `s` satisfying `8 * (2 * s + 4) ≤ m / 100`. -/
 theorem unconditional_resolution_time_space_tradeoff (k m : ℕ) (hm : 1 ≤ m) :
     ∃ f : Fin m → Fin 20 → Fin m,
@@ -1271,12 +1147,11 @@ theorem unconditional_resolution_time_space_tradeoff (k m : ℕ) (hm : 1 ≤ m) 
       let N := Fintype.card (LayeredVertex k m 20 × Bool)
       N ≤ 40 * (k + 1) * m ∧
       (∀ c ∈ φ, c.width ≤ 6) ∧
-      φ.RefutableInWidth 6 ∧
-      φ.RefutableInSize (13 * N + 5) ∧
+      (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
       φ.RefutableInSpace (10 * k + 2 * Nat.clog 2 m + 10) ∧
       ∀ s L, φ.RefutableInSpaceAndTime s L → 8 * (2 * s + 4) ≤ m / 100 → 4 ^ k ≤ L + 1 := by
   obtain ⟨f, _, hexp⟩ := exists_bipartite_vertex_expander m
-  refine ⟨f, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨f, ?_, ?_, ?_, ?_, ?_⟩
   · rw [Fintype.card_prod, card_layeredVertex, Fintype.card_bool]
     have hm1 : m - 1 ≤ m := Nat.sub_le m 1
     calc ((k + 1) * m + k * m * (20 - 2) + (m - 1)) * 2
@@ -1285,13 +1160,12 @@ theorem unconditional_resolution_time_space_tradeoff (k m : ℕ) (hm : 1 ≤ m) 
       _ = 40 * (k + 1) * m := by ring
   · intro c hc
     exact width_le_of_mem_xorPebbling (layeredExpanderDAG_inDeg_le_two k m hm f) _ hc
-  · exact refutableInWidth_xorPebbling (layeredExpanderDAG_wellFounded k m hm f)
-      (layeredExpanderDAG_inDeg_le_two k m hm f) _
-  · have hsz := refutableInSize_xorPebbling (layeredExpanderDAG_wellFounded k m hm f)
-      (layeredExpanderDAG_inDeg_le_two k m hm f) (layeredExpanderDAGSink k m hm)
-    refine hsz.mono ?_
+  · obtain ⟨ls, hls, hnil, hlen, hw⟩ :=
+      exists_refutation_xorPebbling (layeredExpanderDAG_wellFounded k m hm f)
+        (layeredExpanderDAG_inDeg_le_two k m hm f) (layeredExpanderDAGSink k m hm)
+    refine ⟨ls, hls, hnil, ?_, hw⟩
     rw [Fintype.card_prod, Fintype.card_bool]
-    ring_nf; omega
+    omega
   · have hbp := blackPebblable_layeredExpanderDAG k m hm f
     have hsp := refutableInSpace_xorPebbling_of_blackPebblable
       (layeredExpanderDAG_irrefl k m hm f) (layeredExpanderDAG_inDeg_le_two k m hm f) hbp
@@ -1312,7 +1186,8 @@ sublinear-space regime only, not the superlinear-space [BeameBeckImpagliazzo2016
 for every `n ≥ 1`, taking `k = n` and `m = 131072 * n ^ 2` gives a non-explicit `6`-CNF family
 (existential `∃ f` in the expander wiring) over `N ≤ 5242880 * n ^ 2 * (n + 1)` variables
 (`O(n ^ 3)`) that simultaneously has:
-- unconstrained linear-size (`≤ 13 * N + 5`) and width-`6` refutations,
+- a single unconstrained Resolution refutation of simultaneous linear size (`≤ 13 * N + 5`) and
+  width `≤ 6`,
 - small clause-space refutations in space `14 * n + 44` (`O(N^{1/3})`), and
 - exponential length lower bound `4 ^ n ≤ L + 1` for every refutation using clause space
   `s ≤ 64 * n ^ 2` (`Ω(N^{2/3})`, strictly exceeding `14 * n + 44` for every `n ≥ 1`). -/
@@ -1329,13 +1204,12 @@ theorem exists_exponential_time_space_tradeoff (n : ℕ) (hn : 1 ≤ n) :
       let N := Fintype.card (LayeredVertex n m 20 × Bool)
       N ≤ 5242880 * n ^ 2 * (n + 1) ∧
       (∀ c ∈ φ, c.width ≤ 6) ∧
-      φ.RefutableInWidth 6 ∧
-      φ.RefutableInSize (13 * N + 5) ∧
+      (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
       φ.RefutableInSpace (14 * n + 44) ∧
       ∀ s L, φ.RefutableInSpaceAndTime s L → s ≤ 64 * n ^ 2 → 4 ^ n ≤ L + 1 := by
   intro m hm
-  obtain ⟨f, hN, hw, hwid, hsz, hsp, hlb⟩ := unconditional_resolution_time_space_tradeoff n m hm
-  refine ⟨f, ?_, hw, hwid, hsz, ?_, ?_⟩
+  obtain ⟨f, hN, hw, href, hsp, hlb⟩ := unconditional_resolution_time_space_tradeoff n m hm
+  refine ⟨f, ?_, hw, href, ?_, ?_⟩
   · calc Fintype.card (LayeredVertex n m 20 × Bool)
         ≤ 40 * (n + 1) * (131072 * n ^ 2) := hN
       _ = 5242880 * n ^ 2 * (n + 1) := by ring

@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonCircuit
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonStep
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Classical
+import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
+import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonCircuit
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
@@ -218,12 +221,14 @@ private noncomputable instance instCountablePolynomialNat : Countable (Polynomia
       · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega),
           Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)]
 
-private structure SimonStageData where
-  cutoff : ℕ
-  words : Set (List Bool)
-  words_le : ∀ w ∈ words, w.length ≤ 2 * cutoff
-  promise_le : ∀ k, 1 ≤ k → k ≤ cutoff →
-    ∃ s : Fin k → Bool, QueryComplexity.SimonPromise (oracleSimonFun words k) s
+private abbrev SimonBlock (k : ℕ) : Type :=
+  { f : (Fin k → Bool) → Fin k → Bool // ∃ s : Fin k → Bool, QueryComplexity.SimonPromise f s }
+
+private def simonEmptyBlock (k : ℕ) : SimonBlock k :=
+  ⟨id, 0, (QueryComplexity.simonPromise_zero_iff id).mpr Function.injective_id⟩
+
+private def simonOracleOf (b : ∀ k, SimonBlock k) : Set (List Bool) :=
+  { w | ∃ (k : ℕ) (a : Fin k → Bool) (j : Fin k), (b k).val a j = true ∧ w = simonQueryWord a j }
 
 private theorem oracleSimonFun_eq_iff {B : Set (List Bool)} {k : ℕ}
     {a : Fin k → Bool} {j : Fin k} {b : Bool} :
@@ -232,130 +237,19 @@ private theorem oracleSimonFun_eq_iff {B : Set (List Bool)} {k : ℕ}
   dsimp only [oracleSimonFun]
   rw [Bool.eq_iff_iff, decide_eq_true_eq]
 
-private theorem oracleSimonFun_congr {B₁ B₂ : Set (List Bool)} {k : ℕ}
-    (h : ∀ w, w.length = 2 * k → (w ∈ B₁ ↔ w ∈ B₂)) :
-    oracleSimonFun B₁ k = oracleSimonFun B₂ k := by
-  classical
+private theorem oracleSimonFun_simonOracleOf (b : ∀ k, SimonBlock k) (k : ℕ) :
+    oracleSimonFun (simonOracleOf b) k = (b k).val := by
   funext a j
-  exact decide_eq_decide.mpr (h (simonQueryWord a j) (length_simonQueryWord a j))
-
-/-- Extend a Simon stage oracle from `prev.cutoff` to `nextCutoff` by planting `X₀` at arity `n`
-and the identity permutation (`s = 0`) at every other arity in `(prev.cutoff, nextCutoff]`. -/
-private def extendSimonStage (prev : SimonStageData) {n nextCutoff N : ℕ}
-    (E : Fin N ≃ (Fin n → Bool) × Fin n) (X₀ : Fin N → Bool) (s₀ : Fin n → Bool)
-    (hn_gt : prev.cutoff < n) (hn_le : n ≤ nextCutoff)
-    (hX₀_prom : QueryComplexity.SimonPromise (QueryComplexity.simonFun E X₀) s₀) :
-    SimonStageData :=
-  let fillerWords : Set (List Bool) :=
-    {w | ∃ (k : ℕ) (_ : prev.cutoff < k ∧ k ≤ nextCutoff ∧ k ≠ n)
-      (a : Fin k → Bool) (j : Fin k), a j = true ∧ w = simonQueryWord a j}
-  let stageWords : Set (List Bool) :=
-    {w | ∃ i : Fin N, X₀ i = true ∧ w = simonQueryWord (E i).1 (E i).2}
-  let nextWords : Set (List Bool) := (prev.words ∪ fillerWords) ∪ stageWords
-  have hfiller_len {w : List Bool} (hw : w ∈ fillerWords) :
-      ∃ k, (prev.cutoff < k ∧ k ≤ nextCutoff ∧ k ≠ n) ∧ w.length = 2 * k := by
-    obtain ⟨k, hk, a, j, -, rfl⟩ := hw
-    exact ⟨k, hk, length_simonQueryWord a j⟩
-  have hstage_len {w : List Bool} (hw : w ∈ stageWords) : w.length = 2 * n := by
-    obtain ⟨i, -, rfl⟩ := hw
-    exact length_simonQueryWord _ _
-  have hnext_prev : ∀ w, w.length ≤ 2 * prev.cutoff → (w ∈ nextWords ↔ w ∈ prev.words) := by
-    intro w hw
-    simp only [nextWords, Set.mem_union]
-    refine ⟨?_, fun h => Or.inl (Or.inl h)⟩
-    rintro ((hp | hf) | hs)
-    · exact hp
-    · obtain ⟨k, ⟨hgt, _, _⟩, hlen⟩ := hfiller_len hf
-      omega
-    · have hlen := hstage_len hs
-      omega
-  have hnext_le : ∀ w ∈ nextWords, w.length ≤ 2 * nextCutoff := by
-    rintro w ((hp | hf) | hs)
-    · exact (prev.words_le w hp).trans (by omega)
-    · obtain ⟨k, ⟨_, hkle, _⟩, hlen⟩ := hfiller_len hf
-      omega
-    · have hlen := hstage_len hs
-      omega
-  have hnext_prom : ∀ k, 1 ≤ k → k ≤ nextCutoff →
-      ∃ s : Fin k → Bool, QueryComplexity.SimonPromise (oracleSimonFun nextWords k) s := by
-    intro k hk1 hk2
-    by_cases hkp : k ≤ prev.cutoff
-    · rw [oracleSimonFun_congr fun w hw => hnext_prev w (by omega)]
-      exact prev.promise_le k hk1 hkp
-    · by_cases hkn : k = n
-      · subst hkn
-        refine ⟨s₀, ?_⟩
-        have hon : oracleSimonFun nextWords k = QueryComplexity.simonFun E X₀ := by
-          funext a j
-          rw [oracleSimonFun_eq_iff]
-          dsimp only [QueryComplexity.simonFun]
-          constructor
-          · rintro ((hp | hf) | ⟨i, hXi, heq⟩)
-            · have := prev.words_le _ hp
-              have := length_simonQueryWord a j
-              omega
-            · obtain ⟨k', ⟨_, _, hne⟩, hlen⟩ := hfiller_len hf
-              have := length_simonQueryWord a j
-              omega
-            · obtain ⟨rfl, rfl⟩ := simonQueryWord_inj.mp heq.symm
-              simpa using hXi
-          · intro hX
-            exact Or.inr ⟨E.symm (a, j), hX, by simp⟩
-        exact hon ▸ hX₀_prom
-      · have hk_fil : prev.cutoff < k ∧ k ≤ nextCutoff ∧ k ≠ n := ⟨by omega, hk2, hkn⟩
-        have hid : oracleSimonFun nextWords k = id := by
-          funext a j
-          rw [oracleSimonFun_eq_iff]
-          dsimp only [id]
-          constructor
-          · rintro ((hp | ⟨k', _, a', j', ha', heq⟩) | hs)
-            · have := prev.words_le _ hp
-              have := length_simonQueryWord a j
-              omega
-            · have hkk' : k = k' := by
-                have h1 := length_simonQueryWord a j
-                have h2 := length_simonQueryWord a' j'
-                rw [heq] at h1
-                omega
-              subst hkk'
-              obtain ⟨rfl, rfl⟩ := simonQueryWord_inj.mp heq
-              exact ha'
-            · have h1 := length_simonQueryWord a j
-              have h2 := hstage_len hs
-              omega
-          · intro haj
-            exact Or.inl (Or.inr ⟨k, hk_fil, a, j, haj, rfl⟩)
-        exact ⟨0, hid ▸ (QueryComplexity.simonPromise_zero_iff id).mpr Function.injective_id⟩
-  ⟨nextCutoff, nextWords, hnext_le, hnext_prom⟩
-
-private theorem oracleSimonFun_extendSimonStage {n nextCutoff N : ℕ}
-    (prev : SimonStageData) (E : Fin N ≃ (Fin n → Bool) × Fin n)
-    (X₀ : Fin N → Bool) (s₀ : Fin n → Bool)
-    (hn_gt : prev.cutoff < n) (hn_le_cut : n ≤ nextCutoff)
-    (hX₀_prom : QueryComplexity.SimonPromise (QueryComplexity.simonFun E X₀) s₀)
-    {B : Set (List Bool)}
-    (hB_agree : ∀ w, w.length ≤ 2 * nextCutoff →
-      (w ∈ B ↔ w ∈ (extendSimonStage prev E X₀ s₀ hn_gt hn_le_cut hX₀_prom).words)) :
-    oracleSimonFun B n = QueryComplexity.simonFun E X₀ := by
-  funext a j
-  have hlen_le : (simonQueryWord a j).length ≤ 2 * nextCutoff := by
-    rw [length_simonQueryWord]
+  rw [oracleSimonFun_eq_iff]
+  refine ⟨fun ⟨k', a', j', hval, heq⟩ => ?_, fun h => ⟨k, a, j, h, rfl⟩⟩
+  have hkk' : k = k' := by
+    have h1 := length_simonQueryWord a j
+    have h2 := length_simonQueryWord a' j'
+    rw [heq] at h1
     omega
-  rw [oracleSimonFun_eq_iff, hB_agree _ hlen_le]
-  dsimp only [QueryComplexity.simonFun, extendSimonStage]
-  constructor
-  · rintro ((hp | ⟨k', ⟨_, _, hne⟩, a', j', -, heq⟩) | ⟨i, hXi, heq⟩)
-    · have := prev.words_le _ hp
-      have := length_simonQueryWord a j
-      omega
-    · have h1 := length_simonQueryWord a j
-      have h2 := length_simonQueryWord a' j'
-      rw [heq] at h1
-      omega
-    · obtain ⟨rfl, rfl⟩ := simonQueryWord_inj.mp heq.symm
-      simpa using hXi
-  · intro hX
-    exact Or.inr ⟨E.symm (a, j), hX, by simp⟩
+  subst hkk'
+  obtain ⟨rfl, rfl⟩ := simonQueryWord_inj.mp heq
+  exact hval
 
 /-- A uniform-coin randomized decision tree whose error probability on `X₀` exceeds `1 / 3`
 violates `BoundedErrorAt` for the induced verifier `V_B` on `1^n`. -/
@@ -435,14 +329,15 @@ private theorem not_boundedErrorAt_of_uniform_errorProb_gt {N n : ℕ}
     simp only [encBits_apply, List.length_replicate] at htrue
     exact absurd hlt_nat (not_lt.mpr htrue)
 
-private theorem simon_bpp_stage (cand : BPPCandidate) (prev : SimonStageData) :
-    ∃ next : SimonStageData,
-      prev.cutoff < next.cutoff ∧
-      (∀ w, w.length ≤ 2 * prev.cutoff → (w ∈ next.words ↔ w ∈ prev.words)) ∧
-      ∃ n ≤ next.cutoff,
-        ∀ B : Set (List Bool),
-          (∀ w, w.length ≤ 2 * next.cutoff → (w ∈ B ↔ w ∈ next.words)) →
+private theorem simon_bpp_stage (cand : BPPCandidate) (b : ∀ k, SimonBlock k) (m : ℕ)
+    (hbm : ∀ k, m < k → b k = simonEmptyBlock k) :
+    ∃ (m' : ℕ) (b' : ∀ k, SimonBlock k),
+      (∀ k, m' < k → b' k = simonEmptyBlock k) ∧
+      (∀ k ≤ m, b' k = b k) ∧
+      ∀ bl : ∀ k, SimonBlock k, (∀ k ≤ m', bl k = b' k) →
+        ∃ n,
           ¬let ⟨_, _, machine, c, d, p⟩ := cand
+            let B := simonOracleOf bl
             let V : List Bool × List Bool → Bool := fun xr =>
               let inp := encProd encBits encBits xr
               ((machine.answerStep (languageOracle B))^[c * (inp.length + 1) ^ d]
@@ -463,18 +358,11 @@ private theorem simon_bpp_stage (cand : BPPCandidate) (prev : SimonStageData) :
     dsimp only [fuel]
     fun_prop
   obtain ⟨N₀, hN₀⟩ := Filter.eventually_atTop.mp hfuel_sq_poly.eventually_lt_two_pow
-  set n := max N₀ (prev.cutoff + 1)
+  set n := max N₀ (m + 1)
   have hn_pos : 1 ≤ n := by omega
-  have hn_gt : prev.cutoff < n := lt_of_lt_of_le (Nat.lt_succ_self _) (le_max_right _ _)
   have hfuel_lt : fuel n ^ 2 < 2 ^ n := hN₀ n (le_max_left _ _)
-  set nextCutoff := max n (fuel n)
-  have hn_le_cut : n ≤ nextCutoff := le_max_left _ _
-  have hfuel_le_cut : fuel n ≤ nextCutoff := le_max_right _ _
-  let fillerWords : Set (List Bool) :=
-    {w | ∃ (k : ℕ) (_ : prev.cutoff < k ∧ k ≤ nextCutoff ∧ k ≠ n)
-      (a : Fin k → Bool) (j : Fin k), a j = true ∧ w = simonQueryWord a j}
-  let baseWords : Set (List Bool) := prev.words ∪ fillerWords
-  let base : List Bool → Bool := fun w => decide (w ∈ baseWords)
+  set m' := max n (fuel n)
+  let base : List Bool → Bool := fun w => decide (w ∈ simonOracleOf b)
   let N := Fintype.card ((Fin n → Bool) × Fin n)
   let E : Fin N ≃ (Fin n → Bool) × Fin n := (Fintype.equivFin _).symm
   let R := p.eval n
@@ -500,19 +388,15 @@ private theorem simon_bpp_stage (cand : BPPCandidate) (prev : SimonStageData) :
     omega
   push Not at hnot_all
   obtain ⟨X₀, s₀, hX₀_prom, herr_gt⟩ := hnot_all
-  let next := extendSimonStage prev E X₀ s₀ hn_gt hn_le_cut hX₀_prom
-  have hnext_prev : ∀ w, w.length ≤ 2 * prev.cutoff → (w ∈ next.words ↔ w ∈ prev.words) := by
-    intro w hw
-    refine ⟨?_, fun h => Or.inl (Or.inl h)⟩
-    rintro ((hp | ⟨k, ⟨hgt, _, _⟩, a, j, -, rfl⟩) | ⟨i, -, rfl⟩)
-    · exact hp
-    · have := length_simonQueryWord a j
-      omega
-    · have := length_simonQueryWord (E i).1 (E i).2
-      omega
-  refine ⟨next, lt_of_lt_of_le hn_gt hn_le_cut, hnext_prev, n, hn_le_cut, fun B hB_agree => ?_⟩
-  have hB_on_n : oracleSimonFun B n = QueryComplexity.simonFun E X₀ :=
-    oracleSimonFun_extendSimonStage prev E X₀ s₀ hn_gt hn_le_cut hX₀_prom hB_agree
+  let b' := Function.update b n ⟨QueryComplexity.simonFun E X₀, s₀, hX₀_prom⟩
+  refine ⟨m', b',
+    fun k hk => (Function.update_of_ne (by omega) _ _).trans (hbm k (by omega)),
+    fun k hk => Function.update_of_ne (by omega) _ _,
+    fun bl hbl => ⟨n, ?_⟩⟩
+  set B := simonOracleOf bl
+  have hB_on_n : oracleSimonFun B n = QueryComplexity.simonFun E X₀ := by
+    rw [oracleSimonFun_simonOracleOf, hbl n (le_max_left _ _)]
+    simp [b']
   have hB_on (i : Fin N) : decide (simonQueryWord (E i).1 (E i).2 ∈ B) = X₀ i := by
     rw [Bool.eq_iff_iff, decide_eq_true_eq]
     refine oracleSimonFun_eq_iff.mp ?_
@@ -520,11 +404,16 @@ private theorem simon_bpp_stage (cand : BPPCandidate) (prev : SimonStageData) :
   have hB_off (w : List Bool) (hw : w.length ≤ fuel n)
       (hnot : ∀ i : Fin N, simonQueryWord (E i).1 (E i).2 ≠ w) :
       decide (w ∈ B) = base w := by
-    have hlen_w : w.length ≤ 2 * next.cutoff := by
-      dsimp only [next, extendSimonStage]
+    refine decide_eq_decide.mpr (exists_congr fun k => exists_congr fun a =>
+      exists_congr fun j => and_congr_left fun heq => ?_)
+    have hkle : k ≤ m' := by
+      have := length_simonQueryWord a j
+      rw [← heq] at this
       omega
-    refine decide_eq_decide.mpr ((hB_agree w hlen_w).trans ?_)
-    exact or_iff_left fun ⟨i, _, heq⟩ => hnot i heq.symm
+    have hkne : k ≠ n := by
+      rintro rfl
+      exact hnot (E.symm (a, j)) (by simpa using heq.symm)
+    rw [hbl k hkle, show b' k = b k from Function.update_of_ne hkne _ _]
   have hV_coin (r : Fin R → Bool) :
       ((machine.answerStep (languageOracle B))^[c * ((inp r).length + 1) ^ d]
         (MultiTapeMachine.FiniteConfig.init machine.initial (inp r))).tapes.output.headD false =
@@ -544,47 +433,15 @@ private theorem simon_bpp_stage (cand : BPPCandidate) (prev : SimonStageData) :
 language `simonLanguage B` is not in `BPPWithOracle B encBits` [Simon][Simon1997]. -/
 theorem exists_isSimonOracle_simonLanguage_notMem_BPPWithOracle :
     ∃ B : Set (List Bool), IsSimonOracle B ∧ simonLanguage B ∉ BPPWithOracle B encBits := by
-  classical
-  have : Nonempty BPPCandidate :=
-    ⟨⟨0, 1, ⟨0, fun _ _ _ _ _ => .query () 0⟩, 0, 0, 0⟩⟩
-  obtain ⟨enum, henum⟩ := exists_surjective_nat BPPCandidate
-  let initData : SimonStageData := ⟨0, ∅, by simp, fun k hk1 hk0 => by omega⟩
-  let seq : ℕ → SimonStageData := Nat.rec initData fun s d => (simon_bpp_stage (enum s) d).choose
-  have hspec : ∀ s : ℕ,
-      (seq s).cutoff < (seq (s + 1)).cutoff ∧
-      (∀ w, w.length ≤ 2 * (seq s).cutoff →
-        (w ∈ (seq (s + 1)).words ↔ w ∈ (seq s).words)) :=
-    fun s => let ⟨h₁, h₂, _⟩ := (simon_bpp_stage (enum s) (seq s)).choose_spec; ⟨h₁, h₂⟩
-  have hcut_mono : StrictMono fun s => (seq s).cutoff :=
-    strictMono_nat_of_lt_succ fun s => (hspec s).1
-  have hcut_ge : ∀ s : ℕ, s ≤ (seq s).cutoff := hcut_mono.id_le
-  have hwords_stable : ∀ {s t : ℕ}, s ≤ t → ∀ w, w.length ≤ 2 * (seq s).cutoff →
-      (w ∈ (seq t).words ↔ w ∈ (seq s).words) := by
-    intro s t hst w hw
-    induction t, hst using Nat.le_induction with
-    | base => exact Iff.rfl
-    | succ t hst ih =>
-      have hmono := hcut_mono.monotone hst
-      exact ((hspec t).2 w (by omega)).trans ih
-  let B : Set (List Bool) := {w | w ∈ (seq w.length).words}
-  have hB_agree : ∀ s w, w.length ≤ 2 * (seq s).cutoff → (w ∈ B ↔ w ∈ (seq s).words) := by
-    intro s w hw
-    rw [Set.mem_ofPred_eq]
-    rcases le_total w.length s with hls | hsl
-    · have hw_self : w.length ≤ 2 * (seq w.length).cutoff := by
-        have := hcut_ge w.length; omega
-      exact (hwords_stable hls w hw_self).symm
-    · exact hwords_stable hsl w hw
-  have hB_simon : IsSimonOracle B := by
-    intro k hk
-    rw [oracleSimonFun_congr fun w hw => hB_agree k w (by have := hcut_ge k; omega)]
-    exact (seq k).promise_le k hk (hcut_ge k)
+  obtain ⟨b, hb⟩ := exists_forall_of_blocks (Block := SimonBlock) simonEmptyBlock _ simon_bpp_stage
+  let B : Set (List Bool) := simonOracleOf b
+  have hB_simon : IsSimonOracle B := fun k _ => by
+    rw [oracleSimonFun_simonOracleOf]
+    exact (b k).property
   refine ⟨B, hB_simon, fun ⟨p, V, ⟨program, hcert, hprog⟩, hdec⟩ => ?_⟩
   obtain ⟨km, m_st, machine, c, d, hrun⟩ := hcert.exists_fin_run_pure_false
-  obtain ⟨s, hs⟩ := henum ⟨km, m_st, machine, c, d, p⟩
-  obtain ⟨-, -, n, _, hdefeat⟩ := (simon_bpp_stage (enum s) (seq s)).choose_spec
-  apply hdefeat B (hB_agree (s + 1))
-  rw [hs]
+  obtain ⟨n, hdefeat⟩ := hb ⟨km, m_st, machine, c, d, p⟩
+  apply hdefeat
   have hV_eq : (fun xr : List Bool × List Bool =>
       ((machine.answerStep (languageOracle B))^[
         c * ((encProd encBits encBits xr).length + 1) ^ d]

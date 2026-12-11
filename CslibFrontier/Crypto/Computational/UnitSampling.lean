@@ -141,17 +141,10 @@ theorem Game.advantage_sampleModNat_units_le {p q n : ℕ} [NeZero (p * q)] (hp 
     Game.advantage
       ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (p * q)).length) (p * q))).bind k)
       ((PMF.uniformOfFintype (ZMod (p * q))ˣ).bind fun u => k u.val.val) ≤ 5 / 2 ^ n := by
-  have h1 := Game.advantage_bind_sampleModNat_fin_le
-    (n + (encNat (p * q)).length) (p * q) k
-  rw [Probability.PMF.uniformOfFintype_fin_bind] at h1
-  have hw : ((p * q : ℕ) : ℝ≥0) / 2 ^ (n + (encNat (p * q)).length) ≤ 1 / 2 ^ n := by
-    rw [encNat_apply, Nat.size_eq_bits_len, div_le_div_iff₀ (by positivity) (by positivity),
-      one_mul, pow_add, mul_comm ((2 : ℝ≥0) ^ n)]
-    gcongr
-    exact_mod_cast (Nat.lt_size_self (p * q)).le
   calc _ ≤ _ := Game.advantage_triangle _ ((PMF.uniformOfFintype (ZMod (p * q))).bind
         fun x => k x.val) _
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + 4 / 2 ^ n := add_le_add (h1.trans hw)
+    _ ≤ (1 : ℝ≥0) / 2 ^ n + 4 / 2 ^ n := add_le_add
+      (Game.advantage_sampleModNat_zmod_le (p * q) n k)
       ((Game.advantage_bind_units_le (p * q) fun x => k x.val).trans
         (sub_totient_div_lt hp hq hpq hpn hqn).le)
     _ = 5 / 2 ^ n := by ring
