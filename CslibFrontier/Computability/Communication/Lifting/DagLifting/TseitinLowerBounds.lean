@@ -293,7 +293,7 @@ theorem exists_tseitinExpander_monotone_circuit_lb (n : ℕ) (hn : 25000000 ≤ 
   -- Establish polynomial lower and upper bounds on the lifted monotone input dimension `N`.
   have hN_ge : (n / 20000) ^ 1000 ≤ N :=
     (pow_le_two_pow_block data.hd_m).trans
-      (le_liftedMonoDim_of_exists_nonempty (by positivity)
+      (le_liftedMonoDim_of_exists_nonempty
         (exists_nonempty_clause_of_duplicatorStrategy data.hunsat data.strategy))
   have hN_le : N ≤ (480 * n) ^ 120001 :=
     (liftedMonoDim_le φ (by positivity : 0 < 2 ^ b) 120 data.hclen).trans

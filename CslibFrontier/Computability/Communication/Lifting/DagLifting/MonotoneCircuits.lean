@@ -110,10 +110,12 @@ theorem liftedMonoDim_le {n : ℕ} (φ : CNF (Fin n)) {m : ℕ} (hm : 0 < m) (W 
       ≤ ∑ _i : Fin φ.length, m ^ W := sum_le_sum fun i _ => hclause i
     _ = φ.length * m ^ W := by simp
 
-/-- Lower bound on `liftedMonoDim φ m` whenever `0 < m` and `φ` contains a nonempty clause. -/
+/-- Lower bound on `liftedMonoDim φ m` whenever `φ` contains a nonempty clause. -/
 theorem le_liftedMonoDim_of_exists_nonempty {n m : ℕ} {φ : CNF (Fin n)}
-    (hm : 0 < m) (hc : ∃ c ∈ φ, c ≠ []) :
+    (hc : ∃ c ∈ φ, c ≠ []) :
     m ≤ liftedMonoDim φ m := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · exact Nat.zero_le _
   obtain ⟨c, hc_mem, hc_ne⟩ := hc
   obtain ⟨i, hi_lt, hi_eq⟩ := List.mem_iff_getElem.1 hc_mem
   obtain ⟨l, ls, hcls⟩ := List.exists_cons_of_ne_nil hc_ne

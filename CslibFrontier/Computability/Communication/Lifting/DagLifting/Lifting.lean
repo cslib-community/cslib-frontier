@@ -130,7 +130,7 @@ private theorem exists_median_threshold {X : Type*} {P₀ : Finset X} (hP₀ : P
     omega
 
 private theorem exists_subrectangle_of_triangle_union {X Y : Type*}
-    {P₀ : Finset X} {Q₀ : Finset Y} (hP₀ : P₀.Nonempty) (_hQ₀ : Q₀.Nonempty)
+    {P₀ : Finset X} {Q₀ : Finset Y} (hP₀ : P₀.Nonempty)
     (a₁ a₂ : X → ℤ) (b₁ b₂ : Y → ℤ)
     (hcov : ∀ x ∈ P₀, ∀ y ∈ Q₀, a₁ x < b₁ y ∨ a₂ x < b₂ y) :
     ∃ (useFirst : Bool) (A' : Finset X) (B' : Finset Y),
@@ -319,7 +319,7 @@ private theorem fixed_coord_card_le {n m : ℕ} {P : Finset (Fin n → Fin m)}
     exact card_le_univ _
   simpa [Fintype.card_fun, card_compl] using hle
 
-private theorem coord_bound_of_dense {n m K E : ℕ} (hm : m = 2 ^ (1000 * K)) (_hK : 1 ≤ K)
+private theorem coord_bound_of_dense {n m K E : ℕ} (hm : m = 2 ^ (1000 * K))
     {I : Finset (Fin n)} {α : Fin n → Fin m} {P : Finset (Fin n → Fin m)}
     (hfix : ∀ x ∈ P, ∀ i ∈ I, x i = α i)
     (hlt : ((m : ℝ) ^ n) < (2 : ℝ) ^ E * (P.card * ((2 : ℝ) ^ (20 * K)) ^ I.card)) :
@@ -542,8 +542,8 @@ private theorem alicePieceWitness_of_denseAgree {n m K d thresh : ℕ}
             mul_le_mul_of_nonneg_left
               (mul_le_mul_of_nonneg_left hτI (Nat.cast_nonneg _))
               (pow_nonneg (by norm_num) _)
-    have hbound := coord_bound_of_dense hm hK hfix' hmn_lt
-    have hdiv : 980 * I'.card < 21 * d := by nlinarith
+    have hbound := coord_bound_of_dense hm hfix' hmn_lt
+    have hdiv : 980 * I'.card < 21 * d := (Nat.mul_lt_mul_left (by omega : 0 < K)).1 (by nlinarith)
     dsimp only
     omega
   · have hcompl : I'ᶜ = q.Iᶜ \ dp.I := by
@@ -589,8 +589,8 @@ private theorem outerPiece_card_lower {n m K : ℕ} (d : ℕ) (hK : 1 ≤ K) (hm
     (hbd : (m : ℝ) ^ n <
       (2 : ℝ) ^ (10 * K * d) * (q.P.card * ((2 : ℝ) ^ (20 * K)) ^ q.I.card)) :
     m ^ n ≤ 2 ^ (11 * K * d) * q.P.card := by
-  have hI_bound := coord_bound_of_dense hm hK hq_fix hbd
-  have hdiv : 980 * q.I.card < 10 * d := by nlinarith
+  have hI_bound := coord_bound_of_dense hm hq_fix hbd
+  have hdiv : 980 * q.I.card < 10 * d := (Nat.mul_lt_mul_left (by omega : 0 < K)).1 (by nlinarith)
   have hτ_le : ((2 : ℝ) ^ (20 * K)) ^ q.I.card ≤ (2 : ℝ) ^ (K * d) := by
     rw [← pow_mul]
     refine pow_le_pow_right₀ (by norm_num) ?_
@@ -1084,7 +1084,7 @@ private theorem goodState_choose_child {n K s w₀ d : ℕ} {φ : CNF (Fin n)}
       2 ^ (2 ^ (1000 * K) * n) ≤ 2 ^ (40 * K * d + 1) * B'.card ∧
       ∀ x ∈ A', ∀ y ∈ B', D.aliceWeight u x < D.bobWeight u y := by
   obtain ⟨useFirst, A', B', hA'P, hB'Q, hPA', hQB', hAB⟩ :=
-    exists_subrectangle_of_triangle_union hv.hPne hv.q_nonempty
+    exists_subrectangle_of_triangle_union hv.hPne
       (D.aliceWeight (Fin.castLE v.isLt.le i₁)) (D.aliceWeight (Fin.castLE v.isLt.le i₂))
       (D.bobWeight (Fin.castLE v.isLt.le i₁)) (D.bobWeight (Fin.castLE v.isLt.le i₂))
       (fun x hx y hy => hcov x y (hv.hTri x hx y hy))
