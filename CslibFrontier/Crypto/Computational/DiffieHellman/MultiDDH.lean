@@ -1049,9 +1049,15 @@ noncomputable def multiDDHRandomGame (setup : ℕ → PMF F.Desc) (secretCount p
 `secretCount`, and pair-count schedule `pairCount` ([BonehShoup2023], Exercise 10.11, p. 426):
 every PPT `MultiDDHDistinguisher` has negligible advantage between `multiDDHRealGame` and
 `multiDDHRandomGame`. -/
+@[expose]
 def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
     (F.multiDDHRandomGame setup secretCount pairCount) MultiDDHDistinguisher.IsPPT
+
+@[simp] theorem multiDDH_iff (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) :
+    F.MultiDDH setup secretCount pairCount ↔
+      Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
+        (F.multiDDHRandomGame setup secretCount pairCount) MultiDDHDistinguisher.IsPPT := Iff.rfl
 
 /-- Executable reduction from two-parameter $(n, m)$ Multi-DDH (I) to DDH ([BonehShoup2023],
 Exercise 10.11, p. 426): given a single candidate DDH triple `(u, v, w)`, generate `secretCount n`
