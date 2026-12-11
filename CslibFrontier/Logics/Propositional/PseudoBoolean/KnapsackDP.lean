@@ -481,7 +481,7 @@ theorem holds_cS (σ : ℕ → Bool) (W P : ℕ) :
   cases σ W <;> cases σ P <;> simp
 
 /-- The negation of a clause holds when its literals are all false. -/
-theorem holds_negate_clause (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
+private theorem holds_negate_clause (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
     (clause ls).negate.Holds σ → Consistent σ (ls.map Std.Sat.Literal.negate) := by
   rw [holds_negate, holds_clause]
   intro h l hl
@@ -520,7 +520,7 @@ theorem vars_fixedLits {l : Literal ℕ} (h : l ∈ I.fixedLits) : l.1 < I.n := 
 
 /-! ### The slacks of the reification halves -/
 
-theorem lhs_map_negate (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) :
+private theorem lhs_map_negate (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) :
     lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) + lhs σ ts = coeffSum ts := by
   induction ts with
   | nil => rfl
@@ -531,7 +531,7 @@ theorem lhs_map_negate (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) :
     have := termVal_add_negate σ a l
     omega
 
-theorem nodup_impl_single {l : Literal ℕ} {c : PBConstr} (hz : l.1 ∉ c.vars)
+private theorem nodup_impl_single {l : Literal ℕ} {c : PBConstr} (hz : l.1 ∉ c.vars)
     (hd : (c.terms.map termVar).Nodup) : ((impl [l] c).terms.map termVar).Nodup := by
   simp only [impl, List.map_cons, List.map_nil, List.singleton_append, List.nodup_cons]
   refine ⟨?_, hd⟩
@@ -549,7 +549,7 @@ theorem slack_fwd {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
   cases σ z <;> simp
 
 /-- The slack of `C ⇒ z`, as `reifyBwd` stores it, for a satisfiable `C`. -/
-theorem slack_bwd {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
+private theorem slack_bwd {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
     (hd : (c.terms.map termVar).Nodup) (hsat : ∃ τ, c.Holds τ) (σ : ℕ → Bool) :
     (lhs σ (impl [(z, false)] c.negate).normalize.terms : ℤ) -
         (impl [(z, false)] c.negate).normalize.degree =
@@ -656,7 +656,7 @@ theorem Sub.refl (db : List (ℕ × PBConstr)) : Sub db db := fun _ _ h => h
 theorem Sub.trans {a b c : List (ℕ × PBConstr)} (h₁ : Sub a b) (h₂ : Sub b c) : Sub a c :=
   fun k x h => h₂ k x (h₁ k x h)
 
-theorem push_steps (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
+private theorem push_steps (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
     (e.push ss dn dv).steps.reverse = e.steps.reverse ++ ss := by
   simp [ProofLog.push]
 
@@ -736,7 +736,7 @@ theorem Run.rup {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run X e db) 
   Run.step I h (by intro ids h; cases h) (by simp [runStep, hr])
     fun v hv' => hv _ (mem_vars_of_mem_vars_normalize hv')
 
-theorem vars_impl {l : Literal ℕ} {c : PBConstr} {x : ℕ} (h : x ∈ (impl [l] c).vars) :
+private theorem vars_impl {l : Literal ℕ} {c : PBConstr} {x : ℕ} (h : x ∈ (impl [l] c).vars) :
     x = l.1 ∨ x ∈ c.vars := by
   obtain ⟨v, b⟩ := l
   simp only [PBConstr.vars, impl, List.map_cons, List.map_nil, List.singleton_append,
