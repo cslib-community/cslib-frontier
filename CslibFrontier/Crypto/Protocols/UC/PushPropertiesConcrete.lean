@@ -20,19 +20,20 @@ pull-to-push theorems of `CslibFrontier.Crypto.Protocols.UC.PushProperties` to e
 `{Resource : Type*}` and explicit fuel budgets `f : ℕ`, with tight concrete separations proved
 against `Game.IndistinguishableWithin.not_of_lt` and `Game.SuccWithin.not_of_lt`:
 
-- **Fuel-indexed concrete push games (`pushGame`, `pushTimeoutGame`, `pushFuelGame`,
-  `pushFuelTimeoutGame`, `pushWithinFuel`, `ucPushGame`, `ucPushTimeoutGame`)**: wraps
-  `Push.pushExec` and the `none`-timeout event of `Push.pushRun` as `Game`-valued experiments.
+- **Fuel-indexed concrete push games (`pushGame`, `pushTimeoutGame`, `ucPushGame`,
+  `ucPushTimeoutGame`)**: wraps `Push.pushExec` and the `none`-timeout event of `Push.pushRun` as
+  `Game`-valued experiments.
 - **Concrete truncation and halting stability**: lifts `eval_pushRun_some_mono`,
-  `eval_pushRun_some_le_add_none`, `abs_toReal_pushExec_sub_le`, and
+  `eval_pushRun_none_antitone`, `abs_toReal_pushExec_sub_le`, and
   `eval_pushExec_eq_of_none_eq_zero` to `Game.IndistinguishableWithin` and `Game.SuccWithin` over
   arbitrary `{Resource : Type*}`, bounding two-fuel divergence by the earlier timeout probability
   and specializing to exact `0` error when timeout mass vanishes.
 - **Concrete pull-to-push transfers for `ucPushSystem`**: lifts `eval_pushExec_ucPushSystem` to
-  exact `0`-error transfer against `UC.ucGame` whenever query bounds imply
-  `2 * bZ * (qA + 1) + 1 ≤ fuel` (or whenever reachable timeout mass is zero against bounded
+  exact `0`-error transfer against `UC.ucGame` whenever every admissible test has query bounds
+  with `2 * bZ * (tA + 1) + 1 ≤ fuel` (or whenever reachable timeout mass is zero against bounded
   participants), plus a two-stage truncation transfer against `UC.ucGame` controlled by
-  `ucPushTimeoutGame`.
+  `ucPushTimeoutGame`. Adversary activation bounds are only required at the corruption sets of
+  admissible tests.
 - **Two concrete sharpness separations**:
   - `thresholdSystem k`: deterministic `k + 1`-step push system achieving exact distinguishing
     advantage `1` and timeout probability `1` for every fuel budget `≤ k` against `≥ k + 1`.
@@ -47,11 +48,8 @@ is checked in `CslibFrontierTests.Crypto.UCPushBridgeFuel`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.Push.pushGame`, `Cslib.Crypto.Protocols.UC.Push.pushTimeoutGame`,
-  `Cslib.Crypto.Protocols.UC.Push.pushFuelGame`,
-  `Cslib.Crypto.Protocols.UC.Push.pushFuelTimeoutGame`,
-  `Cslib.Crypto.Protocols.UC.Push.pushWithinFuel`: fuel-indexed `Game` wrappers and fuel-budget
-  resource predicate over arbitrary `PushSystem m Msg`.
+* `Cslib.Crypto.Protocols.UC.Push.pushGame`, `Cslib.Crypto.Protocols.UC.Push.pushTimeoutGame`:
+  fuel-indexed `Game` wrappers over arbitrary `PushSystem m Msg`.
 * `Cslib.Crypto.Protocols.UC.Push.ucPushGame`, `Cslib.Crypto.Protocols.UC.Push.ucPushTimeoutGame`:
   concrete `UCTest`-indexed push and timeout games for `ucPushSystem`.
 * `Cslib.Crypto.Protocols.UC.Push.thresholdSystem`,
@@ -61,17 +59,16 @@ is checked in `CslibFrontierTests.Crypto.UCPushBridgeFuel`).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.Push.pushGame_succProbability_mono`,
-  `Cslib.Crypto.Protocols.UC.Push.pushGame_eval_true_le_add_timeout`,
   `Cslib.Crypto.Protocols.UC.Push.advantage_pushGame_le_timeout`,
   `Cslib.Crypto.Protocols.UC.Push.pushTimeoutGame_succWithin_mono`,
   `Cslib.Crypto.Protocols.UC.Push.pushGame_indistinguishableWithin_of_timeout`,
-  `Cslib.Crypto.Protocols.UC.Push.pushGame_indistinguishableWithin_zero_of_timeout_zero`,
-  `Cslib.Crypto.Protocols.UC.Push.pushFuelGame_indistinguishableWithin`: concrete monotonicity,
-  halting stability, and two-fuel truncation bounds over arbitrary `{Resource : Type*}`.
+  `Cslib.Crypto.Protocols.UC.Push.pushGame_indistinguishableWithin_zero_of_timeout_zero`:
+  concrete monotonicity, halting stability, and two-fuel truncation bounds over arbitrary
+  `{Resource : Type*}`.
 * `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_within`,
-  `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_timeout_zero`,
   `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_ucWithinCalls`,
-  `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_timeout`:
+  `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_timeout`,
+  `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_timeout_zero`:
   concrete `0`-error and timeout-truncated pull-to-push transfers against `UC.ucGame`.
 * `Cslib.Crypto.Protocols.UC.Push.advantage_thresholdSystem`,
   `Cslib.Crypto.Protocols.UC.Push.advantage_tailSharpSystem`: exact sharpness identities for
@@ -85,7 +82,7 @@ namespace Cslib.Crypto.Protocols.UC.Push
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-/-! ### Fuel-Indexed Concrete Push Games and Timeout Predicates -/
+/-! ### Fuel-Indexed Concrete Push Games -/
 
 section ConcreteGames
 
@@ -100,21 +97,6 @@ variable {m : ℕ} {Msg : Type}
 @[expose] noncomputable def pushTimeoutGame (S : PushSystem m Msg) (fuel : ℕ → ℕ)
     (z : List Bool) (κ : ℕ) : Game :=
   ((fun r : Option Bool => r.isNone) <$> pushRun S κ z (fuel κ)).eval
-
-/-- Concrete `Game` wrapper for `pushExec` when the fuel schedule `cfg.1` is supplied per
-adversarial trial `cfg : (ℕ → ℕ) × List Bool`. -/
-@[expose] noncomputable def pushFuelGame (S : PushSystem m Msg) (cfg : (ℕ → ℕ) × List Bool)
-    (κ : ℕ) : Game :=
-  (pushExec S κ cfg.2 (cfg.1 κ)).eval
-
-/-- Concrete timeout `Game` for a trial `cfg : (ℕ → ℕ) × List Bool`. -/
-@[expose] noncomputable def pushFuelTimeoutGame (S : PushSystem m Msg)
-    (cfg : (ℕ → ℕ) × List Bool) (κ : ℕ) : Game :=
-  ((fun r : Option Bool => r.isNone) <$> pushRun S κ cfg.2 (cfg.1 κ)).eval
-
-/-- Fuel-budget admissibility predicate on `(fuel, aux)` trials requiring `cfg.1 κ ≤ bound`. -/
-@[expose] def pushWithinFuel (κ bound : ℕ) (cfg : (ℕ → ℕ) × List Bool) : Prop :=
-  cfg.1 κ ≤ bound
 
 /-- Concrete `UCTest`-indexed `Game` for executing `ucPushSystem π A test.corrupted test.env` with
 fuel schedule `fuel`. -/
@@ -139,11 +121,6 @@ fuel schedule `fuel`. -/
   · intro r hr
     cases r <;> simp_all
 
-@[simp] theorem pushFuelTimeoutGame_apply_true (S : PushSystem m Msg)
-    (cfg : (ℕ → ℕ) × List Bool) (κ : ℕ) :
-    pushFuelTimeoutGame S cfg κ true = (pushRun S κ cfg.2 (cfg.1 κ)).eval none :=
-  pushTimeoutGame_apply_true S cfg.1 cfg.2 κ
-
 @[simp] theorem ucPushTimeoutGame_apply_true {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
     (fuel : ℕ → ℕ) (test : UCTest n In Out AdvQ AdvR) (κ : ℕ) :
@@ -167,14 +144,6 @@ theorem pushGame_succProbability_mono (S : PushSystem m Msg) {f₁ f₂ : ℕ �
   rw [Game.coe_succProbability, Game.coe_succProbability, pushGame, pushGame,
     eval_pushExec_true_eq, eval_pushExec_true_eq]
   exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) (eval_pushRun_some_mono S κ z hf true)
-
-/-- Extra fuel shifts at most the earlier timeout mass into acceptance probability. -/
-theorem pushGame_eval_true_le_add_timeout (S : PushSystem m Msg) {f₁ f₂ : ℕ → ℕ}
-    (z : List Bool) {κ : ℕ} (hf : f₁ κ ≤ f₂ κ) :
-    pushGame S f₂ z κ true ≤ pushGame S f₁ z κ true + pushTimeoutGame S f₁ z κ true := by
-  rw [pushGame, pushGame, eval_pushExec_true_eq, eval_pushExec_true_eq,
-    pushTimeoutGame_apply_true]
-  exact eval_pushRun_some_le_add_none S κ z hf true
 
 /-- Concrete advantage between two fuel budgets is bounded by the earlier timeout probability. -/
 theorem advantage_pushGame_le_timeout (S : PushSystem m Msg) {f₁ f₂ : ℕ → ℕ}
@@ -219,20 +188,6 @@ theorem pushGame_indistinguishableWithin_zero_of_timeout_zero {Resource : Type*}
   rw [pushGame, pushGame, eval_pushExec_eq_of_none_eq_zero S κ z (hzero κ r z hw) (hf κ),
     Game.advantage_self]
 
-/-- Admissible-trial concrete truncation bound for `pushFuelGame` over arbitrary
-`{Resource : Type*}`: any trial `cfg` satisfying `Within κ r cfg` with `cfg.1 κ ≤ targetFuel κ`
-and timeout probability at most `δ κ r` is `δ κ r`-close to running at `targetFuel`. -/
-theorem pushFuelGame_indistinguishableWithin {Resource : Type*} (S : PushSystem m Msg)
-    (targetFuel : ℕ → ℕ) {Within : ℕ → Resource → (ℕ → ℕ) × List Bool → Prop}
-    {δ : ℕ → Resource → ℝ≥0}
-    (htarg : ∀ κ r cfg, Within κ r cfg → cfg.1 κ ≤ targetFuel κ)
-    (hnone : Game.SuccWithin (pushFuelTimeoutGame S) Within δ) :
-    Game.IndistinguishableWithin (pushFuelGame S)
-      (fun cfg κ => pushGame S targetFuel cfg.2 κ) Within δ := by
-  intro κ r cfg hw
-  exact (advantage_pushGame_le_timeout S cfg.2 (htarg κ r cfg hw)).trans
-    (hnone κ r cfg hw)
-
 end TruncationBounds
 
 /-! ### Concrete Pull-to-Push Transfers for `ucPushSystem` -/
@@ -242,22 +197,66 @@ section PullToPushTransfers
 open Cslib.Crypto.Protocols.UC
 
 /-- Concrete `0`-error pull-to-push transfer over arbitrary `{Resource : Type*}`: whenever every
-`Within`-admissible `UCTest` has an activation-bounded adversary `qA κ` and environment query bound
-`bZ` satisfying `2 * bZ * (qA κ + 1) + 1 ≤ fuel κ`, `ucPushGame π A fuel` equals `ucGame π A`
-with `0` distinguishing advantage. -/
+`Within`-admissible `UCTest` has an environment query bound `bZ` and an activation bound `tA` on
+the adversary at `test.corrupted` satisfying `2 * bZ * (tA + 1) + 1 ≤ fuel κ`,
+`ucPushGame π A fuel` equals `ucGame π A` with `0` distinguishing advantage. -/
 theorem ucPushGame_indistinguishableWithin_ucGame_of_within {n : ℕ}
     {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
     (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    {fuel qA : ℕ → ℕ} {Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop}
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
+    {fuel : ℕ → ℕ} {Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop}
     (hsuff : ∀ κ r test, Within κ r test →
-      ∃ bZ, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
-        2 * bZ * (qA κ + 1) + 1 ≤ fuel κ) :
+      ∃ bZ tA, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
+        (A κ test.corrupted).IsBounded tA ∧ 2 * bZ * (tA + 1) + 1 ≤ fuel κ) :
     Game.IndistinguishableWithin (ucPushGame π A fuel) (ucGame π A) Within (fun _ _ => 0) := by
   intro κ r test hw
-  obtain ⟨bZ, hZ, hfuel⟩ := hsuff κ r test hw
+  obtain ⟨bZ, tA, hZ, hA, hfuel⟩ := hsuff κ r test hw
   rw [ucPushGame, ucGame, eval_pushExec_ucPushSystem π A test.corrupted test.env κ test.aux
-    hZ (hA κ test.corrupted) hfuel, Game.advantage_self]
+    hZ hA hfuel, Game.advantage_self]
+
+/-- Specialization of `ucPushGame_indistinguishableWithin_ucGame_of_within` to `UC.ucWithinCalls`
+with concrete call-budget cap `cap κ`: any `UCTest` making at most `qZ ≤ cap κ` calls executes
+identically under `ucPushGame` whenever `2 * cap κ * (qA κ + 1) + 1 ≤ fuel κ`. Since
+`UC.ucWithinCalls` admits every corruption set, the adversary bound `qA κ` is uniform in `C`. -/
+theorem ucPushGame_indistinguishableWithin_ucGame_of_ucWithinCalls {n : ℕ}
+    {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    {fuel qA cap : ℕ → ℕ} (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
+    (hfuel : ∀ κ, 2 * cap κ * (qA κ + 1) + 1 ≤ fuel κ) :
+    Game.IndistinguishableWithin (ucPushGame π A fuel) (ucGame π A)
+      (fun κ qZ test => qZ ≤ cap κ ∧ ucWithinCalls κ qZ test) (fun _ _ => 0) := by
+  refine ucPushGame_indistinguishableWithin_ucGame_of_within π A ?_
+  intro κ qZ test ⟨hqZ, htest⟩
+  refine ⟨qZ, qA κ, htest.of_le fun q => by cases q <;> simp, hA κ test.corrupted, ?_⟩
+  exact le_trans (Nat.add_le_add_right
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hqZ)) 1) (hfuel κ)
+
+/-- Two-stage concrete pull-to-push truncation bound: if every `Within`-admissible `UCTest` has a
+query-bounded environment, an activation-bounded adversary at `test.corrupted`, and timeout
+probability at most `δ` under `fuel`, then `ucPushGame π A fuel` is `(Within, δ)`-indistinguishable
+from `ucGame π A`. -/
+theorem ucPushGame_indistinguishableWithin_ucGame_of_timeout {n : ℕ}
+    {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    {fuel : ℕ → ℕ} {Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop}
+    {δ : ℕ → Resource → ℝ≥0}
+    (hbdd : ∀ κ r test, Within κ r test →
+      (∃ bZ, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ) ∧
+        (∃ tA, (A κ test.corrupted).IsBounded tA))
+    (hnone : Game.SuccWithin (ucPushTimeoutGame π A fuel) Within δ) :
+    Game.IndistinguishableWithin (ucPushGame π A fuel) (ucGame π A) Within δ := by
+  intro κ r test hw
+  obtain ⟨⟨bZ, hZ⟩, ⟨tA, hA⟩⟩ := hbdd κ r test hw
+  let bigFuel := max (fuel κ) (2 * bZ * (tA + 1) + 1)
+  have htrunc := advantage_pushGame_le_timeout
+    (ucPushSystem π A test.corrupted test.env) test.aux (f₁ := fuel) (f₂ := fun _ => bigFuel)
+    (κ := κ) (le_max_left _ _)
+  have heq : pushGame (ucPushSystem π A test.corrupted test.env) (fun _ => bigFuel) test.aux κ =
+      ucGame π A test κ := by
+    rw [pushGame, ucGame]
+    exact eval_pushExec_ucPushSystem π A test.corrupted test.env κ test.aux hZ hA
+      (le_max_right _ _)
+  rw [heq] at htrunc
+  exact htrunc.trans (hnone κ r test hw)
 
 /-- Concrete `0`-error pull-to-push transfer driven directly by zero timeout mass: if
 `pushRun (ucPushSystem ...)` has timeout mass `0` at fuel `f₀ κ` on all `Within`-admissible
@@ -274,62 +273,13 @@ theorem ucPushGame_indistinguishableWithin_ucGame_of_timeout_zero {n : ℕ}
     (hzero : ∀ κ r test, Within κ r test →
       (pushRun (ucPushSystem π A test.corrupted test.env) κ test.aux (f₀ κ)).eval none = 0) :
     Game.IndistinguishableWithin (ucPushGame π A f) (ucGame π A) Within (fun _ _ => 0) := by
-  intro κ r test hw
-  obtain ⟨⟨bZ, hZ⟩, ⟨tA, hA⟩⟩ := hbdd κ r test hw
-  let bigFuel := max (f₀ κ) (2 * bZ * (tA + 1) + 1)
-  have h1 : (pushExec (ucPushSystem π A test.corrupted test.env) κ test.aux (f κ)).eval =
-      (pushExec (ucPushSystem π A test.corrupted test.env) κ test.aux (f₀ κ)).eval :=
-    eval_pushExec_eq_of_none_eq_zero _ κ test.aux (hzero κ r test hw) (hf κ)
-  have h2 : (pushExec (ucPushSystem π A test.corrupted test.env) κ test.aux bigFuel).eval =
-      (pushExec (ucPushSystem π A test.corrupted test.env) κ test.aux (f₀ κ)).eval :=
-    eval_pushExec_eq_of_none_eq_zero _ κ test.aux (hzero κ r test hw) (le_max_left _ _)
-  have h3 : (pushExec (ucPushSystem π A test.corrupted test.env) κ test.aux bigFuel).eval =
-      (exec π A test.corrupted test.env κ test.aux).eval :=
-    eval_pushExec_ucPushSystem π A test.corrupted test.env κ test.aux hZ hA (le_max_right _ _)
-  rw [ucPushGame, ucGame, h1, ← h2, h3, Game.advantage_self]
-
-/-- Specialization of `ucPushGame_indistinguishableWithin_ucGame_of_within` to `UC.ucWithinCalls`
-with concrete call-budget cap `cap κ`: any `UCTest` making at most `qZ ≤ cap κ` calls executes
-identically under `ucPushGame` whenever `2 * cap κ * (qA κ + 1) + 1 ≤ fuel κ`. -/
-theorem ucPushGame_indistinguishableWithin_ucGame_of_ucWithinCalls {n : ℕ}
-    {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    {fuel qA cap : ℕ → ℕ} (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
-    (hfuel : ∀ κ, 2 * cap κ * (qA κ + 1) + 1 ≤ fuel κ) :
-    Game.IndistinguishableWithin (ucPushGame π A fuel) (ucGame π A)
-      (fun κ qZ test => qZ ≤ cap κ ∧ ucWithinCalls κ qZ test) (fun _ _ => 0) := by
-  refine ucPushGame_indistinguishableWithin_ucGame_of_within π A hA ?_
-  intro κ qZ test ⟨hqZ, htest⟩
-  refine ⟨qZ, htest.of_le fun q => by cases q <;> simp, ?_⟩
-  exact le_trans (Nat.add_le_add_right
-    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hqZ)) 1) (hfuel κ)
-
-/-- Two-stage concrete pull-to-push truncation bound: if every `Within`-admissible `UCTest` has a
-sufficient fuel bridge bound against `UC.exec` and timeout probability at most `δ` under `fuel`,
-then `ucPushGame π A fuel` is `(Within, δ)`-indistinguishable from `ucGame π A`. -/
-theorem ucPushGame_indistinguishableWithin_ucGame_of_timeout {n : ℕ}
-    {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
-    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    {fuel qA : ℕ → ℕ} {Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop}
-    {δ : ℕ → Resource → ℝ≥0}
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
-    (hbdd : ∀ κ r test, Within κ r test →
-      ∃ bZ, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ)
-    (hnone : Game.SuccWithin (ucPushTimeoutGame π A fuel) Within δ) :
-    Game.IndistinguishableWithin (ucPushGame π A fuel) (ucGame π A) Within δ := by
-  intro κ r test hw
-  obtain ⟨bZ, hZ⟩ := hbdd κ r test hw
-  let bigFuel := max (fuel κ) (2 * bZ * (qA κ + 1) + 1)
-  have htrunc := advantage_pushGame_le_timeout
-    (ucPushSystem π A test.corrupted test.env) test.aux (f₁ := fuel) (f₂ := fun _ => bigFuel)
-    (κ := κ) (le_max_left _ _)
-  have heq : pushGame (ucPushSystem π A test.corrupted test.env) (fun _ => bigFuel) test.aux κ =
-      ucGame π A test κ := by
-    rw [pushGame, ucGame]
-    exact eval_pushExec_ucPushSystem π A test.corrupted test.env κ test.aux hZ
-      (hA κ test.corrupted) (le_max_right _ _)
-  rw [heq] at htrunc
-  exact htrunc.trans (hnone κ r test hw)
+  refine ucPushGame_indistinguishableWithin_ucGame_of_timeout π A hbdd fun κ r test hw => ?_
+  have hle := eval_pushRun_none_antitone (ucPushSystem π A test.corrupted test.env) κ test.aux
+    (hf κ)
+  rw [hzero κ r test hw, nonpos_iff_eq_zero] at hle
+  refine le_of_eq (NNReal.eq ?_)
+  rw [Game.coe_succProbability, ucPushTimeoutGame_apply_true, hle]
+  rfl
 
 end PullToPushTransfers
 
@@ -339,7 +289,7 @@ section Sharpness
 
 /-- Concrete 1-node push system that yields for `k` scheduler steps and halts with `true` on step
 `k + 1`, witnessing exact fuel-threshold sharpness (`f ≤ k` fails vs `f ≥ k + 1`). -/
-@[expose] def thresholdSystem (k : ℕ) : PushSystem 1 Unit where
+def thresholdSystem (k : ℕ) : PushSystem 1 Unit where
   node _ _ :=
     { State := ℕ
       init := pure k
@@ -349,10 +299,18 @@ section Sharpness
   initial := 0
   control _ _ := false
 
-private def threshState (k κ n : ℕ) : (SSP.parFin ((thresholdSystem k).node κ)).State :=
+private noncomputable def threshState (k κ n : ℕ) :
+    (SSP.parFin ((thresholdSystem k).node κ)).State :=
   fun _ => n
 
 private theorem thresh_initial (k : ℕ) : (thresholdSystem k).initial = 0 := rfl
+
+private theorem update_threshState (k κ n r : ℕ) :
+    (Function.update (threshState k κ n) (0 : Fin 1) r :
+      (SSP.parFin ((thresholdSystem k).node κ)).State) = threshState k κ r := by
+  funext j
+  fin_cases j
+  rfl
 
 private theorem runFrom_threshold_step (k f rem : ℕ) (κ : ℕ) (d : Delivery 1 Unit)
     (l : List (Envelope 1 Unit)) (h : Finset (Fin 1)) (hh : (0 : Fin 1) ∉ h) (hf : f ≤ rem) :
@@ -367,15 +325,12 @@ private theorem runFrom_threshold_step (k f rem : ℕ) (κ : ℕ) (d : Delivery 
     obtain ⟨r, rfl⟩ : ∃ r, rem = r + 1 := ⟨rem - 1, by omega⟩
     have hstep : (((thresholdSystem k).node κ 0).handle d).run (threshState k κ (r + 1) 0) =
         pure (.yield, r) := rfl
-    have hupd : (Function.update (threshState k κ (r + 1)) (0 : Fin 1) r :
-        (SSP.parFin ((thresholdSystem k).node κ)).State) = threshState k κ r := by
-      funext j; fin_cases j; rfl
     rw [runFrom_iterate_step_succ_of_handle_eq_pure (thresholdSystem k) κ f rfl (by simp [hh])
-      hstep hupd, TokenState.next_yield, thresh_initial, ih r .resume (by omega)]
+      hstep (update_threshState k κ (r + 1) r), TokenState.next_yield, thresh_initial,
+      ih r .resume (by omega)]
     cases f <;> simp [Nat.succ_sub_succ_eq_sub]
 
-/-- Below `k + 1` steps, `thresholdSystem k` times out with probability `1` and `pushExec` outputs
-`false` with probability `1`. -/
+/-- Below `k + 1` steps, `thresholdSystem k` times out with probability `1`. -/
 theorem eval_pushRun_thresholdSystem_of_le (k : ℕ) (κ : ℕ) (z : List Bool) {f : ℕ}
     (hf : f ≤ k) :
     (pushRun (thresholdSystem k) κ z f).eval = PMF.pure none := by
@@ -404,12 +359,9 @@ theorem eval_pushRun_thresholdSystem_of_gt (k : ℕ) (κ : ℕ) (z : List Bool) 
   have hstep : (((thresholdSystem k).node κ 0).handle
       (match k with | 0 => .start z | _ + 1 => .resume)).run (threshState k κ 0 0) =
       pure (.halt true, (0 : ℕ)) := rfl
-  have hupd : (Function.update (threshState k κ 0) (0 : Fin 1) (0 : ℕ) :
-      (SSP.parFin ((thresholdSystem k).node κ)).State) = threshState k κ 0 := by
-    funext j; fin_cases j; rfl
   rw [Nat.add_comm 1 r]
   erw [runFrom_iterate_step_succ_of_handle_eq_pure (thresholdSystem k) κ r rfl (by simp) hstep
-    hupd]
+    (update_threshState k κ 0 0)]
   rw [TokenState.next_halt_of_target_eq (thresholdSystem k) _ true rfl,
     runFrom_iterate_step_of_output_isSome (thresholdSystem k) κ r rfl]
   simp
@@ -426,45 +378,46 @@ advantage `1` against any halted fuel `f₂ ≥ k + 1` on `thresholdSystem k`, w
 `pushTimeoutGame` at `f₁` has success probability `1`. -/
 theorem advantage_thresholdSystem (k : ℕ) (κ : ℕ) (z : List Bool) {f₁ f₂ : ℕ}
     (hf₁ : f₁ ≤ k) (hf₂ : k + 1 ≤ f₂) :
-    Game.advantage (pushFuelGame (thresholdSystem k) (fun _ => f₁, z) κ)
+    Game.advantage (pushGame (thresholdSystem k) (fun _ => f₁) z κ)
         (pushGame (thresholdSystem k) (fun _ => f₂) z κ) = 1 ∧
-      Game.succProbability (pushFuelTimeoutGame (thresholdSystem k) (fun _ => f₁, z) κ) = 1 := by
+      Game.succProbability (pushTimeoutGame (thresholdSystem k) (fun _ => f₁) z κ) = 1 := by
   refine ⟨?_, ?_⟩
-  · rw [pushFuelGame, pushGame, eval_pushExec_thresholdSystem_of_le k κ z hf₁,
+  · rw [pushGame, pushGame, eval_pushExec_thresholdSystem_of_le k κ z hf₁,
       eval_pushExec_thresholdSystem_of_gt k κ z hf₂, Game.advantage_pure_false_left]
     apply NNReal.eq
     rw [Game.coe_succProbability, PMF.pure_apply]
     simp
   · apply NNReal.eq
-    rw [Game.coe_succProbability, pushFuelTimeoutGame_apply_true,
+    rw [Game.coe_succProbability, pushTimeoutGame_apply_true,
       eval_pushRun_thresholdSystem_of_le k κ z hf₁, PMF.pure_apply]
     simp
 
-/-- Randomized 1-node push system that yields at step `1` with probability `a / (d + 1)` (for
-`a ≤ d + 1`) and halts with `true` by step `2`, witnessing that the `eval_pushRun ... none`
-truncation term in `pushGame_indistinguishableWithin_of_timeout` is exact. -/
-@[expose] def tailSharpSystem (a d : ℕ) : PushSystem 1 Unit where
+/-- Randomized stateless 1-node push system that yields at step `1` with probability
+`a / (d + 1)` (for `a ≤ d + 1`) and halts with `true` by step `2`, witnessing that the
+`eval_pushRun ... none` truncation term in `pushGame_indistinguishableWithin_of_timeout` is
+exact. -/
+def tailSharpSystem (a d : ℕ) : PushSystem 1 Unit where
   node _ _ :=
-    { State := Bool
-      init := pure false
+    { State := Unit
+      init := pure ()
       handle del _ := match del with
         | .start _ => do
           let x ← ProbOracleComp.sample (ProbComp.unifFin d)
-          return (if x.val < a then Outcome.yield else Outcome.halt true, decide (x.val < a))
-        | _ => pure (.halt true, true) }
+          return (if x.val < a then Outcome.yield else Outcome.halt true, ())
+        | _ => pure (.halt true, ()) }
   initial := 0
   control _ _ := false
 
-private def tailState (a d κ : ℕ) (b : Bool) :
+private noncomputable def tailState (a d κ : ℕ) :
     (SSP.parFin ((tailSharpSystem a d).node κ)).State :=
-  fun _ => b
+  fun _ => ()
 
 private theorem tailSharp_initial (a d : ℕ) : (tailSharpSystem a d).initial = 0 := rfl
 
 private theorem tailSharp_handle_start (a d κ : ℕ) (z : List Bool) :
-    (((tailSharpSystem a d).node κ 0).handle (.start z)).run (tailState a d κ false 0) =
+    (((tailSharpSystem a d).node κ 0).handle (.start z)).run (tailState a d κ 0) =
       (ProbOracleComp.sample (ProbComp.unifFin d) >>= fun x =>
-        (pure (if x.val < a then Outcome.yield else Outcome.halt true, decide (x.val < a)) :
+        (pure (if x.val < a then Outcome.yield else Outcome.halt true, ()) :
           ProbOracleComp OracleSpec.empty
             (netSpec (Delivery 1 Unit) (Outcome 1 Unit) (.start z) ×
               ((tailSharpSystem a d).node κ 0).State))) := rfl
@@ -477,20 +430,15 @@ private theorem eval_pushRun_tailSharpSystem_step (a d κ f : ℕ) (z : List Boo
             (OracleComp.iterate f (step (tailSharpSystem a d))
               (TokenState.next (tailSharpSystem a d) ⟨0, .start z, [], ∅, none⟩
                 (if x.val < a then Outcome.yield else Outcome.halt true)))
-            (tailState a d κ (decide (x.val < a))))).eval := by
-  rw [eval_pushRun_of_init_pure (tailSharpSystem a d) κ z (f + 1) (tailState a d κ false)
+            (tailState a d κ))).eval := by
+  rw [eval_pushRun_of_init_pure (tailSharpSystem a d) κ z (f + 1) (tailState a d κ)
     (fun _ => rfl), TokenState.initialFor, tailSharp_initial,
     runFrom_iterate_step_succ_of_not_mem_halted (tailSharpSystem a d) κ f rfl (by simp)]
   dsimp only
   rw [tailSharp_handle_start, bind_assoc]
   simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
     map_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  refine congrArg ((ProbComp.unifFin d).eval.bind) (funext fun x => ?_)
-  have hupd : (Function.update (tailState a d κ false) (0 : Fin 1) (decide (x.val < a)) :
-        (SSP.parFin ((tailSharpSystem a d).node κ)).State) =
-      tailState a d κ (decide (x.val < a)) := by
-    funext j; fin_cases j; rfl
-  rw [hupd]
+  rfl
 
 /-- At `fuel = 1`, `tailSharpSystem a d` times out with exact probability `a / (d + 1)` when
 `a ≤ d + 1`. -/
@@ -508,18 +456,9 @@ theorem eval_pushRun_tailSharpSystem_one (a d : ℕ) (ha : a ≤ d + 1) (κ : �
         refine Finset.sum_congr rfl fun x _ => ?_
         by_cases hx : x.val < a <;> simp [hx, tailSharp_initial, TokenState.next,
           PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.pure_apply]
-    _ = ((Finset.univ.filter fun x : Fin (d + 1) => x.val < a).card : ℝ≥0∞) *
-          (d + 1 : ℝ≥0∞)⁻¹ := by
-        rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
     _ = (a : ℝ≥0∞) / (d + 1) := by
-        have hcard : (Finset.univ.filter fun x : Fin (d + 1) => x.val < a).card = a := by
-          have hsub : Finset.univ.filter (fun x : Fin (d + 1) => x.val < a) =
-              (Finset.range a).attachFin
-                (fun m hm => lt_of_lt_of_le (Finset.mem_range.mp hm) ha) := by
-            ext x
-            simp
-          rw [hsub, Finset.card_attachFin, Finset.card_range]
-        rw [hcard, div_eq_mul_inv]
+        rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Fin.card_filter_val_lt,
+          min_eq_right ha, div_eq_mul_inv]
 
 /-- At `fuel = 2`, `tailSharpSystem a d` halts with `true` deterministically. -/
 theorem eval_pushExec_tailSharpSystem_two (a d κ : ℕ) (z : List Bool) :
@@ -532,22 +471,19 @@ theorem eval_pushExec_tailSharpSystem_two (a d κ : ℕ) (z : List Bool) :
             (OracleComp.iterate 1 (step (tailSharpSystem a d))
               (TokenState.next (tailSharpSystem a d) ⟨0, .start z, [], ∅, none⟩
                 (if x.val < a then Outcome.yield else Outcome.halt true)))
-            (tailState a d κ (decide (x.val < a))))).eval =
+            (tailState a d κ))).eval =
           PMF.pure (some true) := by
       intro x
       by_cases hx : x.val < a
-      · have hupd₂ : (Function.update (tailState a d κ true) (0 : Fin 1) true :
-            (SSP.parFin ((tailSharpSystem a d).node κ)).State) = tailState a d κ true := by
-          funext j; fin_cases j; rfl
-        have h2 : (((tailSharpSystem a d).node κ 0).handle .resume).run
-            (tailState a d κ true 0) = pure (.halt true, true) := rfl
-        simp only [hx, ↓reduceIte, decide_true, TokenState.next_yield]
+      · have h2 : (((tailSharpSystem a d).node κ 0).handle .resume).run (tailState a d κ 0) =
+            pure (.halt true, ()) := rfl
+        simp only [hx, ↓reduceIte, TokenState.next_yield]
         erw [runFrom_iterate_step_succ_of_handle_eq_pure (tailSharpSystem a d) κ 0 rfl (by simp)
-          h2 hupd₂]
+          (s' := tailState a d κ) h2 rfl]
         rw [TokenState.next_halt_of_target_eq (tailSharpSystem a d) _ true rfl,
           runFrom_iterate_step_of_output_isSome (tailSharpSystem a d) κ 0 rfl,
           Machine.closeProgram_pure, map_pure, Function.comp_apply, ProbComp.eval_pure]
-      · simp only [hx, ↓reduceIte, decide_false]
+      · simp only [hx, ↓reduceIte]
         rw [TokenState.next_halt_of_target_eq (tailSharpSystem a d) ⟨0, .start z, [], ∅, none⟩
             true rfl,
           runFrom_iterate_step_of_output_isSome (tailSharpSystem a d) κ 1 rfl,
