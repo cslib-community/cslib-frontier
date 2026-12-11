@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.GuardedSourceMotion
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorPrefixSchedule
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreStack
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
@@ -18762,6 +18763,104 @@ namespace RankTallyParams
 
 /-- The precision used by the score tour. -/
 def place (x : RankTallyParams m) : ℕ := min x.requested x.roof
+
+/-- Frame the unary precision roof and binary exponent roof before the waiting
+vector digit registers. The waiting context supplies the unary table-clock bound. -/
+abbrev encDetectorRegisters :=
+  encPair (encPair encUnary encNat) VectorPrefixContext.encDetectorLineRegisters
+
+/-- Start the score rank in the detector's replayed row and retain the original
+modulus. A missing earlier digit leaves no tally to run. -/
+def detector (walk scale precisionRoof exponentRoof : ℕ)
+    (waitingCtx : VectorPrefixContext) (vector : VecCallData) (modulus : ℕ) :
+    Option (RankTallyParams m) :=
+  (waitingCtx.detectorRankAddress walk scale vector modulus).map fun address =>
+    ⟨precisionRoof, address.place, ⟨modulus, exponentRoof, some (Row.ofCall address.score)⟩⟩
+
+/-- Build the native tally parameters from an admitted detector digit. -/
+theorem detector_of_address (walk scale precisionRoof exponentRoof : ℕ)
+    {waitingCtx : VectorPrefixContext} {vector : VecCallData} {modulus : ℕ}
+    {address : DetectorRankCall m}
+    (h : waitingCtx.detectorRankAddress walk scale vector modulus = some address) :
+    detector walk scale precisionRoof exponentRoof waitingCtx vector modulus =
+      some ⟨precisionRoof, address.place,
+        ⟨modulus, exponentRoof, some (Row.ofCall address.score)⟩⟩ :=
+  by simp only [detector, h, Option.map_some]
+
+/-- The selected detector row can enter the native score tally without a
+second copy of its unary clock on the stack. The waiting vector group pays
+for converting the lower clock from binary to unary. -/
+theorem detector_inSpace (walk scale : ℕ) :
+    ComputableInSpace
+      (fun ((precisionRoof, exponentRoof), waitingCtx, vector, modulus) =>
+        detector (m := m) walk scale precisionRoof exponentRoof waitingCtx vector modulus)
+      encDetectorRegisters (encOption encRankTallyParams)
+      fun x => (encDetectorRegisters x).length := by
+  let roofs := encPair encUnary encNat
+  let regs := VectorPrefixContext.encDetectorLineRegisters
+  let vec := encPair encVecCallData encNat
+  let bounds := fst roofs regs
+  let waiting := snd roofs regs
+  let haddr := budget_comp_linear (VectorPrefixContext.detectorRankAddress_space (m := m)
+    walk scale) waiting
+  let score := optionElim none (budget_optionSome
+    (encDetectorRankCall_score_budget (budget_id (enc := encDetectorRankCall (m := m)) (.refl _))))
+  let digit := optionElim 0
+    (encDetectorRankCall_place_budget (budget_id (enc := encDetectorRankCall (m := m)) (.refl _)))
+  let hscore := budget_comp_linear score haddr
+  let hplace := budget_comp_linear digit haddr
+  let hclock := encVectorPrefixContext_clock_budget
+    (budget_comp_linear (fst encVectorPrefixContext vec) waiting)
+  have paid : (fun ((_, _), waitingCtx, vector, modulus) =>
+      (((waitingCtx.detectorRankAddress (m := m) walk scale vector modulus).map
+        DetectorRankCall.score).map RowCallData.clock).getD 0) ≼
+      (fun x => (encDetectorRegisters x).length) := by
+    have room := hclock.length_le
+    simp only [encUnary_apply, List.length_replicate] at room
+    apply BigOLe.trans (.of_le ?_) room
+    rintro ⟨⟨precisionRoof, exponentRoof⟩, waitingCtx, vector, modulus⟩
+    cases h : waitingCtx.detectorRankAddress (m := m) walk scale vector modulus with
+    | none => simp only [h, Option.map_none, Option.getD_none, Nat.zero_le]
+    | some address =>
+      simpa only [h, Option.map_some, Option.getD_some] using
+        Nat.le_of_add_right_le
+          (VectorPrefixContext.detectorRankAddress_clock_add_slack_le walk scale h)
+  let modulus := budget_comp_linear (snd encVecCallData encNat)
+    (budget_comp_linear (snd encVectorPrefixContext vec) waiting)
+  let parent := encContext_mk_budget modulus bounds.snd'
+    (budget_const none (encB := encOption (encRow (m := m))))
+  have owner := Context.budget_replaceRow parent hscore (by
+    refine (BigOLe.of_le (fun x => ?_)).trans paid
+    rcases x with ⟨⟨precisionRoof, exponentRoof⟩, waitingCtx, vector, modulus⟩
+    change ((waitingCtx.detectorRankAddress (m := m) walk scale vector modulus).elim
+      none (fun a => some a.score) |>.map RowCallData.clock).getD 0 ≤ _
+    cases h : waitingCtx.detectorRankAddress (m := m) walk scale vector modulus <;>
+      simp only [h, Option.elim_none, Option.elim_some, Option.map_none, Option.map_some,
+        Option.getD_none, Option.getD_some, le_refl])
+  let params := encRankTallyParams_mk_budget bounds.fst' hplace owner
+  refine (budget_ite (budget_optionIsSome haddr)
+    (budget_optionSome params) (budget_const none)).of_enc_eq ?_
+  rintro ⟨⟨precisionRoof, exponentRoof⟩, waitingCtx, vector, modulus⟩
+  cases h : waitingCtx.detectorRankAddress (m := m) walk scale vector modulus <;>
+    simp [detector, h]
+
+/-- A detector rank admitted under the precision roof uses exactly the requested
+digit. Its replayed row is in the last producing group of the earlier clock,
+which spends at least the waiting vector group's slack. -/
+theorem detector_replays (walk scale precisionRoof exponentRoof : ℕ)
+    {waitingCtx : VectorPrefixContext} {vector : VecCallData} {modulus : ℕ}
+    {address : DetectorRankCall m} {params : RankTallyParams m}
+    (haddr : waitingCtx.detectorRankAddress walk scale vector modulus = some address)
+    (hparams : detector walk scale precisionRoof exponentRoof waitingCtx vector modulus =
+      some params) (hprecision : address.place ≤ precisionRoof) :
+    params.place = address.place ∧
+      params.owner.row = some (Row.ofCall address.score) ∧
+      params.owner.rowBudget + waitingCtx.slack ≤ waitingCtx.clock := by
+  rw [detector_of_address walk scale precisionRoof exponentRoof haddr] at hparams
+  obtain rfl := Option.some.inj hparams
+  refine ⟨Nat.min_eq_left hprecision, rfl, ?_⟩
+  rw [Context.rowBudget_ofCall _ address.score rfl]
+  exact VectorPrefixContext.detectorRankAddress_clock_add_slack_le walk scale haddr
 
 private theorem place_space :
     ComputableInSpace (place (m := m)) encRankTallyParams encNat

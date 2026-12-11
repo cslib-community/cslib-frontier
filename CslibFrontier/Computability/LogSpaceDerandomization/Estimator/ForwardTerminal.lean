@@ -1287,6 +1287,11 @@ private theorem Context.childRow_drop (p : EstimatorParams) (rounds N : ℕ)
 def Context.rowBudget (c : Context m) : ℕ :=
   (c.row.map fun r => r.query.budget).getD 0
 
+/-- The active budget agrees with the clock of the replayed call. -/
+theorem Context.rowBudget_ofCall (c : Context m) (call : RowCallData m)
+    (h : c.row = some (Row.ofCall call)) : c.rowBudget = call.clock := by
+  simp only [rowBudget, h, Option.map_some, Option.getD_some, Row.ofCall]
+
 private theorem rowBudget_inSpace (m : ℕ) :
     ComputableInSpace (Context.rowBudget (m := m)) encContext encUnary
       fun c => (encContext c).length := by
@@ -4855,22 +4860,45 @@ private def emptyRowCall (m : ℕ) : RowCallData m :=
   let r := emptyRow m
   ⟨r.task, 0, r.environment, 0⟩
 
+/-- Enter a stored row at its last producing group. The caller pays separately
+for converting the binary table clock to unary. -/
+theorem Row.budget_ofCall {call : α → RowCallData m}
+    (hc : ComputableInSpace call enc encRowCallData B)
+    (hbound : (fun x => (call x).clock) ≼ B) :
+    ComputableInSpace (fun x => Row.ofCall (call x)) enc encRow B := by
+  let hclk := encRowCallData_clock_budget hc
+  let hu := budget_comp (of_inO ComputableInO.natToUnary) hclk hbound
+  let hg := budget_natSub (budget_groupCount hclk) (budget_const 1)
+  let hquery := encKeptVisitInput_mk_budget hu hg (encRowCallData_port_budget hc)
+  exact encRow_mk_budget (encRowCallData_task_budget hc)
+    (encRowCallData_environment_budget hc) hquery
+
+/-- Install the addressed row while retaining the modulus and exponent roof.
+An absent call clears the row. The clock of any selected row must already
+fit the caller's workspace. -/
+theorem Context.budget_replaceRow {c : α → Context m} {call : α → Option (RowCallData m)}
+    (hc : ComputableInSpace c enc encContext B) (hr : ComputableInSpace call enc
+      (encOption encRowCallData) B)
+    (hbound : (fun x => ((call x).map RowCallData.clock).getD 0) ≼ B) :
+    ComputableInSpace (fun x => { c x with row := (call x).map Row.ofCall }) enc encContext B := by
+  have clock :
+      (fun x => ((call x).getD (emptyRowCall m)).clock) ≼ B := by
+    refine (BigOLe.of_le fun x => ?_).trans hbound
+    cases call x <;> exact le_rfl
+  have hrow := Row.budget_ofCall (budget_optionGetD (emptyRowCall m) hr) clock
+  refine (encContext_mk_budget (encContext_modulus_budget hc) (encContext_roof_budget hc)
+    (budget_ite (budget_optionIsSome hr) (budget_optionSome hrow) (budget_const none))).of_enc_eq ?_
+  intro x
+  cases call x <;> simp [Row.ofCall]
+
 private theorem budget_spawn {c : α → Context m} {call : α → Option (RowCallData m)}
     (hc : ComputableInSpace c enc encContext B) (hr : ComputableInSpace call enc
       (encOption encRowCallData) B)
     (hbound : (fun x => ((call x).getD (emptyRowCall m)).clock) ≼ B) :
     ComputableInSpace (fun x => {c x with row := (call x).map Row.ofCall}) enc encContext B := by
-  have ha := budget_optionGetD (emptyRowCall m) hr
-  have hclk := encRowCallData_clock_budget ha
-  have hu := budget_comp (of_inO ComputableInO.natToUnary) hclk hbound
-  have hg := budget_natSub (budget_groupCount hclk) (budget_const 1)
-  have hquery := encKeptVisitInput_mk_budget hu hg (encRowCallData_port_budget ha)
-  have hrow := encRow_mk_budget (encRowCallData_task_budget ha)
-    (encRowCallData_environment_budget ha) hquery
-  refine (encContext_mk_budget (encContext_modulus_budget hc) (encContext_roof_budget hc)
-    (budget_ite (budget_optionIsSome hr) (budget_optionSome hrow) (budget_const none))).of_enc_eq ?_
-  intro x
-  cases call x <;> simp [Row.ofCall]
+  apply Context.budget_replaceRow hc hr
+  refine (BigOLe.of_le fun x => ?_).trans hbound
+  cases call x <;> exact le_rfl
 
 private theorem replayDescriptor_inSpace (p : EstimatorParams) (rounds N : ℕ) :
     ComputableInSpace (fun x : Context m × DescriptorTerminal.Request K =>

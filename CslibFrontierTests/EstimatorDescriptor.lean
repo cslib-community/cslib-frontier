@@ -1641,6 +1641,22 @@ example :
     rw [eq, Option.isNone_iff_eq_none.mp hn]
     rfl
 
+open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
+-- A detector rank keeps the field modulus and exponent roof from the caller,
+-- and the row clock from the walk. Its precision is capped separately.
+example :
+    let vector : VecCallData := ⟨⟨1, 0, [], 1, .detector 2⟩, 8, env⟩
+    let ctx (place : ℕ) : VectorPrefixContext :=
+      ⟨8, 3, place, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
+    let rank (roof place : ℕ) := RankTallyParams.detector (m := 3) 1 2 roof 27
+      (ctx place) vector 11
+    (rank 3 35).any (fun q =>
+      q.place == 1 && q.owner.modulus == 11 && q.owner.roof == 27 &&
+        q.owner.rowBudget + (ctx 35).slack ≤ 8) = true ∧
+      (rank 0 35).map RankTallyParams.place = some 0 ∧
+      (rank 3 33).isNone = true := by
+  decide +kernel
+
 open Cslib.SignedDigitStream Cslib.StreamArithmetic in
 -- A rejected row makes no read, and a wide output reads only the row at the requested place.
 example :
