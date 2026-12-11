@@ -192,9 +192,8 @@ theorem step_triple {w : ℕ} {d : Argument} {k : ℕ} {s : Memory.State}
       have hm := Nat.log_mono_right (b := 2) hcS
       exact BinaryHeap.Memory.swap_bind hn hA (by omega) (by omega) hvk hvc <|
         Triple.pure ⟨⟨ht, hn, hA, hshape', hc1, Nat.le_succ_of_le hcS⟩, by wram_omega⟩
-    · refine Triple.pure ⟨⟨ht, hn, hA, hshape, by omega, le_rfl⟩, ?_⟩
-      have hm : Nat.log 2 d.size ≤ Nat.log 2 (d.size + 1) := Nat.log_mono_right (by omega)
-      unfold rank; omega
+    · have hm : Nat.log 2 d.size ≤ Nat.log 2 (d.size + 1) := Nat.log_mono_right (by omega)
+      exact Triple.pure ⟨⟨ht, hn, hA, hshape, by omega, le_rfl⟩, by wram_omega⟩
   unfold step
   dsimp only
   refine Triple.read_bind (BinaryHeap.Memory.heap_lt hA (by omega)) <|
@@ -230,8 +229,7 @@ theorem realizes_step : Realizes .exact step
     have halloc : d.1.layout.base + (3 * d.1.capacity + 1) ≤ s.frontier := hA
     first
     | omega
-    | exact hn.of_le (by omega)
-    | exact hmem.frontier_fits.of_le (by omega)
+    | fits
     | exact hmem.fits_of_lt_frontier (BinaryHeap.Memory.key_lt hA
         (hshape.vertex_lt (2 * d.2 + 1) (by omega) (by omega)))
     | exact hmem.fits_of_lt_frontier (BinaryHeap.Memory.pos_lt hA

@@ -11,8 +11,9 @@ public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Foundations.BooleanAnalysis.FiberWeight
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.Linarith
 
 /-!
 # One-query locally decodable codes are short
@@ -109,8 +110,8 @@ private theorem two_mul_abs_sum_mul_decodeLaw_le_aux (Y : M → P → Γ) (φ : 
       have hu (r : Fin (k + 1)) : 0 ≤ u r := ENNReal.toReal_nonneg
       calc 2 * |∑ m, φ m * ∑ r, u r * (decodeLaw (cont r) (Y m) a).toReal|
           = 2 * |∑ r, u r * ∑ m, φ m * (decodeLaw (cont r) (Y m) a).toReal| := by
-            simp only [mul_sum, mul_left_comm (φ _)]
-            rw [sum_comm]
+            congr 2
+            sum_ring
         _ ≤ ∑ r, u r * (2 * |∑ m, φ m * (decodeLaw (cont r) (Y m) a).toReal|) := by
             refine (mul_le_mul_of_nonneg_left (abs_sum_le_sum_abs _ _) zero_le_two).trans ?_
             rw [mul_sum]
@@ -121,10 +122,7 @@ private theorem two_mul_abs_sum_mul_decodeLaw_le_aux (Y : M → P → Γ) (φ : 
             sum_le_sum fun r _ =>
               mul_le_mul_of_nonneg_left (ih r n hn (hcont' r)) (hu r)
         _ = ∑ j, (∑ r, u r * (expectedReads (cont r) z j).toReal) * S j := by
-            simp only [mul_sum, sum_mul]
-            rw [sum_comm]
-            refine sum_congr rfl fun j _ => sum_congr rfl fun r _ => ?_
-            ring
+            sum_ring
     | inr j0 =>
       have h0 (σ : Γ) : ProbOracleComp.IsQueryBounded (cont σ) 0 :=
         (hcont σ).mono (by simp only [Sum.elim_inr] at hle ⊢; omega)
@@ -166,9 +164,7 @@ private theorem two_mul_abs_sum_mul_decodeLaw_le_aux (Y : M → P → Γ) (φ : 
             rw [abs_le]
             constructor <;> linarith
         _ = ∑ σ, |T σ| := by
-            rw [mul_sum]
-            refine sum_congr rfl fun σ _ => ?_
-            ring
+            sum_ring
 
 /-- **A one-query decoder sees one symbol**: for a weight `φ` on received words `Y m` with total
 zero, twice the correlation of `φ` with the probability that a decoder making at most one query
@@ -247,8 +243,7 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
         _ ≤ _ := hkey
         _ ≤ ∑ j, c / n * (2 ^ Fintype.card ι * ∑ σ, F j σ i) := sum_le_sum fun j _ => hS j
         _ = 2 ^ Fintype.card ι * (c / n * ∑ j, ∑ σ, F j σ i) := by
-            rw [← mul_sum, ← mul_sum]
-            ring
+            sum_ring
     nlinarith
   -- Sum over the message indices.
   set X : ℝ := ∑ j, ∑ σ, ∑ i, F j σ i
@@ -256,17 +251,14 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
     have h := sum_le_sum fun i (_ : i ∈ univ) => hindex i
     rw [sum_const, card_univ, nsmul_eq_mul, ← mul_sum] at h
     have hX : ∑ i, ∑ j, ∑ σ, F j σ i = X := by
-      rw [sum_comm]
-      refine sum_congr rfl fun j _ => ?_
-      rw [sum_comm]
+      sum_ring [X]
     rw [hX] at h
     linarith
   -- Each position carries little degree-one weight.
   set B : ℝ := K * (Fintype.card Γ - 1)
   have hY (j : P) : (∑ σ, ∑ i, F j σ i) ^ 2 ≤ B :=
     sq_sum_sum_abs_fourierCoeff_fiber_le fun x => C x j
-  have hΓ : (1 : ℝ) ≤ Fintype.card Γ := by exact_mod_cast Fintype.card_pos
-  have hB : 0 ≤ B := mul_nonneg (Nat.cast_nonneg _) (by linarith)
+  have hB : 0 ≤ B := mul_nonneg (Nat.cast_nonneg _) (by cast_linarith [Fintype.card_pos (α := Γ)])
   have hXsq : X ^ 2 ≤ n ^ 2 * B := by
     calc X ^ 2 ≤ n * ∑ j, (∑ σ, ∑ i, F j σ i) ^ 2 := by
           simpa only [card_univ] using sq_sum_le_card_mul_sum_sq (s := univ)
@@ -288,7 +280,7 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
       _ = c ^ 2 * (X / n) ^ 2 := by ring
       _ ≤ c ^ 2 * B := by gcongr
   rcases hK.eq_or_lt with hK0 | hKpos
-  · rw [← hK0]; nlinarith [sq_nonneg c]
+  · rw [← hK0]; cast_nlinarith [Fintype.card_pos (α := Γ), sq_nonneg c]
   · refine le_of_mul_le_mul_left ?_ hKpos
     calc K * (4 * K * ε ^ 2) = (2 * K * ε) ^ 2 := by ring
       _ ≤ c ^ 2 * B := hsq

@@ -28,8 +28,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.OptionMatch
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -385,7 +384,7 @@ private theorem computableInPolyTime_toSpendRequest :
       (fun p : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) × ℕ =>
         p.1.toSpendRequest p.2)
       (encProd encDraftSpendRequest encNat) Conservation.encSpendRequest := by
-  polytime [DraftSpendRequest.toSpendRequest]
+  realize_ppt [DraftSpendRequest.toSpendRequest]
 
 private theorem computableInPolyTime_requestIssue :
     ComputableInPolyTime (Conservation.Request.issue (Nullifier := List Bool)
@@ -466,9 +465,7 @@ private theorem computableInPolyTime_acceptDraftIssue
       (g := fun q : IssueCall PolicyState × AgreedTicket (List Bool) =>
         (q.1.1.1, ⟨q.1.2.nullifier, q.2.ctx, q.2.amount, q.1.2.opening⟩)) (by fun_prop))
     (right := fun q => q.1.2.commitment) (by fun_prop)
-  dsimp only [acceptDraftIssue]
-  option_match_to_elim
-  fun_prop
+  realize_ppt [acceptDraftIssue]
 
 private theorem computableInPolyTime_acceptDraftSpendPre
     (hcom : ComputableInPolyTime
@@ -505,10 +502,8 @@ private theorem isOraclePPTOn_issueBranchHandler
       (encProd (encProd encParamInput (encIssuerState encP)) encDraftIssueRequest)
       (encProd encBits (encIssuerState encP))
       (fun ⟨⟨⟨n, ck⟩, st⟩, ireq⟩ => issueBranchHandler sigBound com tag bound n ck ireq st) := by
-  have hacc := computableInPolyTime_acceptDraftIssue (encP := encP) com bound hcom hbound
-  dsimp only [issueBranchHandler, certifyWordQuery]
-  option_match_to_elim
-  fun_prop
+  have _ := computableInPolyTime_acceptDraftIssue (encP := encP) com bound hcom hbound
+  realize_ppt [issueBranchHandler, certifyWordQuery]
 
 private theorem isOraclePPTOn_spendBranchHandler
     (hsigBound : ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2) encNatPair encUnary)
@@ -526,19 +521,10 @@ private theorem isOraclePPTOn_spendBranchHandler
       (encProd encBits (encIssuerState encP))
       (fun ⟨⟨⟨⟨n, ck⟩, spk⟩, st⟩, sreq⟩ =>
         spendBranchHandler sigBound com tag S policy bound n spk ck sreq st) := by
-  have hpre := computableInPolyTime_acceptDraftSpendPre (encP := encP) com tag S bound
+  have _ := computableInPolyTime_acceptDraftSpendPre (encP := encP) com tag S bound
     hcom htag hbound
-  have hchoose := (IsPPTOn.isOraclePPTOn (Operation := Unit) hpolicy.chooseRefund).preprocess
-    (input := encProd (encProd (encProd encParamInput encBits) (encIssuerState encP))
-      encDraftSpendRequest)
-    (prepare := fun p : SpendCall PolicyState =>
-      ((p.1.1.1.1, p.1.1.1.2), (p.2.ctx, p.2.nullifier, p.2.debit, p.2.changeCommitment),
-        p.1.2.policyState)) (by fun_prop)
-  dsimp only [spendBranchHandler, certifyWordQuery]
-  option_match_to_elim
-  refine IsOraclePPTOn.cond hpre (IsOraclePPTOn.bind_with hchoose ?_) (by fun_prop)
-  refine IsOraclePPTOn.optionElim (by fun_prop) (by fun_prop) ?_
-  exact IsOraclePPTOn.ite (.binary_lt' (.snd _ _) (by fun_prop)) (by fun_prop) (by fun_prop)
+  have _ := hpolicy.chooseRefund
+  realize_ppt [spendBranchHandler, certifyWordQuery]
 
 private theorem isOraclePPTOn_bridgeHandlerWord
     (hsigBound : ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2) encNatPair encUnary)
@@ -559,23 +545,14 @@ private theorem isOraclePPTOn_bridgeHandlerWord
   refine isOraclePPTOn_draftQueryCases
     (q := fun p : HandlerCall PolicyState => draftQueryDecoder.decode p.2.1.2) ?_ ?_ ?_ ?_
   · fun_prop
-  · have hsamp := (IsPPTOn.isOraclePPTOn (Operation := Unit) hpolicy.agreeIssue).preprocess
-      (input := encProd (encHandlerCall encParamInput (encFinEnum Unit) (encIssuerState encP))
-        (encProd encBits encBits))
-      (prepare := fun x : HandlerCall PolicyState × (List Bool × List Bool) =>
-        ((x.1.1.1, (wordPairDecoder.decode x.1.1.2).2), x.2, x.1.2.2.policyState))
-      (by dsimp only [encHandlerCall]; fun_prop)
-    option_match_to_elim
-    fun_prop
-  · exact (isOraclePPTOn_issueBranchHandler (encP := encP) sigBound com tag bound
-      hsigBound hcom htag hbound).preprocess (prepare := fun x : HandlerCall PolicyState ×
-        DraftIssueRequest (List Bool) (List Bool) (List Bool) =>
-          (((x.1.1.1, (wordPairDecoder.decode x.1.1.2).2), x.1.2.2), x.2)) (by fun_prop)
-  · exact (isOraclePPTOn_spendBranchHandler sigBound com tag S policy bound
-      hsigBound hcom htag hpolicy hbound).preprocess (prepare := fun x : HandlerCall PolicyState ×
-        DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
-          ((((x.1.1.1, (wordPairDecoder.decode x.1.1.2).2), (wordPairDecoder.decode x.1.1.2).1),
-            x.1.2.2), x.2)) (by fun_prop)
+  · have _ := hpolicy.agreeIssue
+    realize_ppt
+  · have _ := isOraclePPTOn_issueBranchHandler (encP := encP) sigBound com tag bound
+      hsigBound hcom htag hbound
+    realize_ppt
+  · have _ := isOraclePPTOn_spendBranchHandler sigBound com tag S policy bound
+      hsigBound hcom htag hpolicy hbound
+    realize_ppt
 
 end HandlerPPT
 
@@ -655,26 +632,28 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
   let inv (a : BridgeCaller PolicyState) (k : ℕ) (st : BridgeState PolicyState) : Prop :=
     (encP st.policyState).length ≤ (encP a.2).length + k * pStep a ∧
     ∀ t ∈ st.pending, (encAgreedTicket t).length ≤ ticketMax a
-  rw [IsOraclePPT]
-  dsimp only [bridgeAdversaryWord]
-  simp only [bind_pure_comp]
-  refine ((IsPPTOn.isOraclePPTOn hpolicy.init).preprocess
-    (prepare := fun p : ℕ × List Bool => (p.1, (wordPairDecoder.decode p.2).2))
-    (by fun_prop)).bind_with
-      ((hA.on.run_interpret_preprocess_open_of_budget (input := encCaller)
-        (operationEncoding := encFinEnum Unit) (stateEncoding := encSt)
-        (handler := fun a => bridgeHandlerWord sigBound com tag S policy bound a.1.1 a.1.2)
-        (prepare := fun a => a.1) (initial := fun a => ⟨a.2, [], [], []⟩) (budget := Q)
-        (growth := maxOut) (.fst _ _)
-        ((isOraclePPTOn_bridgeHandlerWord sigBound com tag S policy bound hsigBound hcom htag
-          hpolicy hbound).preprocess (prepare := fun p : BridgeCaller PolicyState ×
-            (Unit × List Bool) × BridgeState PolicyState => (p.1.1, p.2.1, p.2.2))
-          (by dsimp only [encHandlerCall]; fun_prop))
-        (encIssuerState_mk_polyTime encP (.snd _ _) (.const []) (.const []) (.const []))
-        (by dsimp only [Q, encCaller, encParamInput]; fun_prop)
-        (fun a => (hqb a.1.1 a.1.2).1) (fun a => (hqb a.1.1 a.1.2).2) inv
-        (fun a => ⟨by simp, fun _ h => by cases h⟩) (by growth_poly) ?_).map
-        (ComputableInPolyTime.fst encBits encSt))
+  suffices hrun : IsOraclePPTOn encCaller (encProd encBits encSt)
+      (fun a => (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (bridgeHandlerWord sigBound com tag S policy bound a.1.1 a.1.2))
+        (A a.1.1 a.1.2)).run ⟨a.2, [], [], []⟩) by
+    have _ := hpolicy.init
+    rw [IsOraclePPT]
+    realize_ppt [bridgeAdversaryWord]
+  refine hA.on.run_interpret_preprocess_open_of_budget (input := encCaller)
+    (operationEncoding := encFinEnum Unit) (stateEncoding := encSt)
+    (handler := fun a => bridgeHandlerWord sigBound com tag S policy bound a.1.1 a.1.2)
+    (prepare := fun a => a.1) (initial := fun a => ⟨a.2, [], [], []⟩) (budget := Q)
+    (growth := maxOut) (.fst _ _)
+    (by
+      have _ := isOraclePPTOn_bridgeHandlerWord sigBound com tag S policy bound hsigBound hcom
+        htag hpolicy hbound
+      realize_ppt)
+    (by realize_ppt)
+    (by dsimp only [Q, encCaller, encParamInput]; fun_prop)
+    (fun a => (hqb a.1.1 a.1.2).1) (fun a => (hqb a.1.1 a.1.2).2) inv
+    (fun a => ⟨by simp, fun _ h => by cases h⟩) (by growth_poly) ?_
   intro a k req st hk hreq ⟨hpstLen, hpendMem⟩ res hres
   have hcaller : (encCaller a).length = 2 * (2 * a.1.1 + 1 + a.1.2.length) + 1 +
       (encP a.2).length := by

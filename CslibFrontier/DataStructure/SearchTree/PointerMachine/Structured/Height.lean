@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PointerMachine.Assemble
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Height
+public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Update
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Registers
 
 /-!
 # Cached heights as structured pointer-machine programs
 
-`Structured.readHeights` and `Structured.recomputeHeight` are the programs of `Height` written
-as structured programs: read the two child caches, treating null children as height zero, and
-write their maximum plus one to the root cache.
+`Structured.readHeights` and `Structured.recomputeHeight` read a node's two child height caches,
+treating null children as height zero, and write their maximum plus one to the root cache. The
+scalar model supplies zero and maximum-plus-one operations with explicit correctness contracts.
 
 ## Main definitions
 

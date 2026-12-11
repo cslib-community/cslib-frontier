@@ -17,13 +17,14 @@ public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Cslib.Foundations.Data.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -85,7 +86,8 @@ charging the full binary-encoded inputs and sampled/callback outputs uniformly b
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
   Section 9.2.3, Definition 9.45 (The Factoring Assumption), Section 15.4 (Quadratic Residuosity),
   and Sections 15.5.1–15.5.2, Lemma 15.35, Theorem 15.36, Proposition 15.37, and Theorem 15.38
-  (Computing Modular Square Roots; A Trapdoor Permutation Based on Factoring).
+  (Computing Modular Square Roots; A Trapdoor Permutation Based on Factoring; locator not
+  verified).
   This is the source of the definitions.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], context
   only: Exercise 16.9(a), p. 709 (a square-root oracle factors `n`), and Appendix A.2.3, p. 1097
@@ -195,8 +197,9 @@ noncomputable def factoringGame (gen : BlumGen) (A : ℕ → ℕ → ProbComp (�
   let ab ← ProbComp.eval (A n desc.modulus)
   return decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus)
 
-/-- The integer factoring assumption for `gen` ([KatzLindell2020], Section 9.2.3, Definition 9.45):
-every uniform PPT factoring algorithm succeeds with negligible probability. -/
+/-- The integer factoring assumption for `gen` ([KatzLindell2020], Section 9.2.3,
+Definition 9.45; locator not verified): every uniform PPT factoring algorithm succeeds with
+negligible probability. -/
 @[expose]
 def FactoringHard (gen : BlumGen) : Prop :=
   ∀ A : ℕ → ℕ → ProbComp (ℕ × ℕ),
@@ -347,35 +350,29 @@ private theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => crtSqrt (y x) (a x) (b x)) enc encNat := by
   unfold crtSqrt
-  have ha_pos : ∀ x, 0 < (if a x = 0 then 1 else a x) := fun x => by split_ifs <;> omega
-  have hb_pos : ∀ x, 0 < (if b x = 0 then 1 else b x) := fun x => by split_ifs <;> omega
-  have ha' : ComputableInPolyTime (fun x => if a x = 0 then 1 else a x) enc encNat := by fun_prop
-  have hb' : ComputableInPolyTime (fun x => if b x = 0 then 1 else b x) enc encNat := by fun_prop
-  have hsp : ComputableInPolyTime
-      (fun x => y x ^ ((a x + 1) / 4) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) ha' ha_pos
-  have hsq : ComputableInPolyTime
-      (fun x => y x ^ ((b x + 1) / 4) % (if b x = 0 then 1 else b x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) hb' hb_pos
-  have hinv : ComputableInPolyTime
-      (fun x => b x ^ (a x - 2) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hb (by fun_prop) ha' ha_pos
-  have hmod := @ComputableInPolyTime.binary_mod'
-  have hsub : ∀ {u v : α → ℕ}, ComputableInPolyTime u enc encNat →
-      ComputableInPolyTime v enc encNat →
-      ComputableInPolyTime (fun x => u x - v x) enc encNat :=
-    fun hu hv => ComputableInPolyTime.binary_sub.comp (hu.prod hv)
   dsimp only
-  fun_prop
+  have _ : ComputableInPolyTime
+      (fun x => y x ^ ((a x + 1) / 4) % (if a x = 0 then 1 else a x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  have _ : ComputableInPolyTime
+      (fun x => y x ^ ((b x + 1) / 4) % (if b x = 0 then 1 else b x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  have _ : ComputableInPolyTime
+      (fun x => b x ^ (a x - 2) % (if a x = 0 then 1 else a x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hb (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  realize_ppt
 
 private theorem computableInPolyTime_rabinFactorPair {α : Type} {enc : α ↪ List Bool}
     {u N : α → ℕ}
     (hu : ComputableInPolyTime u enc encNat)
     (hN : ComputableInPolyTime N enc encNat) :
     ComputableInPolyTime (fun x => rabinFactorPair (u x) (N x)) enc (encProd encNat encNat) := by
-  unfold rabinFactorPair
-  have hg := ComputableInPolyTime.binary_gcd' hu hN
-  fun_prop
+  realize_ppt [rabinFactorPair]
+
+attribute [local fun_prop] computableInPolyTime_crtSqrt computableInPolyTime_rabinFactorPair
 
 /-- `factorToRabin F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToRabin {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
@@ -383,12 +380,7 @@ theorem isPPTOn_factorToRabin {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encNat
       (fun input => factorToRabin F input.1 input.2) := by
-  unfold factorToRabin
-  have hcrt := @computableInPolyTime_crtSqrt
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
-      (by fun_prop)) ?_
-  ppt
+  realize_ppt [factorToRabin, encModulusChallengeInput]
 
 /-- `rabinToFactor A` is uniform PPT whenever `A` is uniform PPT. -/
 theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
@@ -396,34 +388,7 @@ theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
       (fun input => A input.1 input.2)) :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => rabinToFactor A input.1 input.2) := by
-  unfold rabinToFactor rabinEval
-  have hpair := @computableInPolyTime_rabinFactorPair
-  have hlen : ComputableInPolyTime (fun input : ℕ × ℕ => 2 * input.2.bits.length)
-      (encProd encUnary encNat) encUnary := by fun_prop
-  refine IsPPTOn.bind_with hlen.sampleList ?_
-  have hcond : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool =>
-        decide (1 < Nat.gcd (ofBits x.2) x.1.2 ∧ Nat.gcd (ofBits x.2) x.1.2 < x.1.2))
-      (encProd (encProd encUnary encNat) encBits) encBool := by fun_prop
-  have hyes : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool => rabinFactorPair (ofBits x.2) x.1.2)
-      (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat) :=
-    hpair (by fun_prop) (by fun_prop)
-  have hno_branch : IsPPTOn (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat)
-      (fun x : (ℕ × ℕ) × List Bool => do
-        let x' ← A x.1.1 (x.1.2, (ofBits x.2) ^ 2 % x.1.2)
-        pure (rabinFactorPair (ofBits x.2 + x') x.1.2)) :=
-    IsPPTOn.bind_with
-      (IsPPTOn.preprocess hA
-        (prepare := fun x : (ℕ × ℕ) × List Bool =>
-          (x.1.1, (x.1.2, (ofBits x.2) ^ 2 % x.1.2)))
-        (by
-          simp only [pow_two]
-          have := @ComputableInPolyTime.binary_mod'
-          fun_prop))
-      (hpair (by fun_prop) (by fun_prop)).isPPTOn
-  exact (IsPPTOn.cond hcond hyes.isPPTOn hno_branch).congr
-    (fun _ => by simp only [decide_eq_true_eq])
+  realize_ppt [rabinToFactor, rabinEval]
 
 /-- On a nontrivial factorization `a * b = N` of a Blum modulus, `crtSqrt` returns a square root of
 every Rabin image `x ^ 2 % N`. -/
@@ -454,24 +419,16 @@ theorem succProbability_factoringGame_le (gen : BlumGen)
     (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
     Game.succProbability (factoringGame gen F n) ≤
       Game.succProbability (rabinInversionGame gen (factorToRabin F) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  simp only [factoringGame, rabinInversionGame, Bind.bind, Pure.pure, PMF.bind_apply,
-    PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
-  refine tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left ?_ zero_le
-  -- The factoring success does not depend on the Rabin challenge `r`.
-  calc _ = ∑' r, ProbComp.eval (BitString.sampleList (2 * desc.modulus.bits.length)) r *
-        ∑' ab : ℕ × ℕ, ProbComp.eval (F n desc.modulus) ab *
-          if 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus then 1 else 0 := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ _ := by
-      refine tsum_le_tsum fun r => mul_le_mul_of_nonneg_left ?_ zero_le
-      -- On a nontrivial factorization, `factorToRabin` returns a square root.
-      simp only [factorToRabin, ProbComp.eval_bind, PMF.tsum_bind_mul]
-      refine tsum_le_tsum fun ab => mul_le_mul_of_nonneg_left ?_ zero_le
-      split_ifs with h
-      · simp only [ProbComp.eval_pure, PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-        rw [ite_eq_left (crtSqrt_sq_mod_eq h.1 h.2.1 h.2.2)]
-      · exact zero_le
+  simp only [factoringGame, rabinInversionGame, Bind.bind, Pure.pure]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ => ?_
+  refine (le_of_eq (congrArg Game.succProbability (PMF.bind_const
+    (ProbComp.eval (BitString.sampleList (2 * desc.modulus.bits.length))) _).symm)).trans ?_
+  refine Game.succProbability_bind_mono_on_support _ fun r _ => ?_
+  simp only [factorToRabin, ProbComp.eval_bind, PMF.bind_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun ab _ => ?_
+  by_cases h : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus
+  · simp [Game.succProbability, h, crtSqrt_sq_mod_eq h.1 h.2.1 h.2.2]
+  · simp [Game.succProbability, h]
 
 /-- If Rabin squaring is one-way for `gen`, then factoring is hard for `gen`. -/
 theorem factoringHard_of_rabinOneWay {gen : BlumGen} (h : RabinOneWay gen) :
@@ -687,14 +644,9 @@ private theorem card_not_coprime_le {p q L : ℕ} (hp : p.Prime) (hq : q.Prime) 
     rw [Finset.disjoint_filter]
     intro x _ h1 h2
     exact hpq (h1.symm.trans h2)
-  have hnt := Finset.card_le_card (Finset.union_subset
-    (hclass p hp.one_lt hpN (dvd_mul_right p q)) (hclass q hq.one_lt hqN (dvd_mul_left q p)))
-  rw [Finset.card_union_of_disjoint hdisj] at hnt
-  have hlp := le_card_residueClass (L := L) hpN
-  have hlq := le_card_residueClass (L := L) hqN
-  have h0 := card_residueClass_le (N := N) (L := L) (r := 0)
-  have hsub := (Finset.card_le_card hsplit).trans (Finset.card_union_le _ _)
-  omega
+  finset_card [hclass p hp.one_lt hpN (dvd_mul_right p q),
+    hclass q hq.one_lt hqN (dvd_mul_left q p), le_card_residueClass (L := L) hpN,
+    le_card_residueClass (L := L) hqN, card_residueClass_le (N := N) (L := L) (r := 0)]
 
 /-- For distinct odd primes `p, q` with `2 ≤ 2 ^ L / (p * q)` and any `x'`, at least a third of
 the units `x < 2 ^ L` with `x ^ 2 ≡ x' ^ 2 [MOD p * q]` split `p * q` through
@@ -749,13 +701,9 @@ private theorem rabin_fiber_card_le {p q L x' : ℕ} (hp : p.Prime) (hq : q.Prim
     rw [Finset.disjoint_filter]
     rintro x - h1 h2
     exact not_dvd_add_of_modEq hp hp2 hpx hr₁p (h1.symm.trans h2 ▸ hr₂p)
-  have hlower := Finset.card_le_card (Finset.union_subset
-    (hclass hp hq hpq hp2 hpx rfl r₁ hr₁p hr₁q)
-    (hclass hq hp hpq.symm hq2 hqx (mul_comm q p) r₂ hr₂q hr₂p))
-  rw [Finset.card_union_of_disjoint hdisj] at hlower
-  have h₁ := le_card_residueClass (N := N) (L := L) hr₁N
-  have h₂ := le_card_residueClass (N := N) (L := L) hr₂N
-  omega
+  finset_card [hclass hp hq hpq hp2 hpx rfl r₁ hr₁p hr₁q,
+    hclass hq hp hpq.symm hq2 hqx (mul_comm q p) r₂ hr₂q hr₂p,
+    le_card_residueClass (N := N) (L := L) hr₁N, le_card_residueClass (N := N) (L := L) hr₂N]
 
 /-- The counting core of the Rabin-to-factoring reduction, for an arbitrary inverter
 distribution `P`: summed over the `2 ^ L` draws `x`, the probability that `P` inverts

@@ -13,6 +13,8 @@ public import CslibFrontier.DataStructure.Dictionary.KickTree.QuotientPerm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedBundleProg
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiLimbDoubleTabulation
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -85,9 +87,9 @@ ready for downstream Word-RAM compilation.
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbySize_eq_slabScale_pow`,
   `log_ge_of_kickThreshold`, `log_ge_big_of_kickThreshold`, `numFac_mul_scale_pow12_le`,
-  `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`, `evalFacSeed_lt`,
-  `cubbyKickDepth_add_one_le`, `cubbyCapBits_le_cubbyExp`, `preferredSlot_cubbyKickHash`,
-  `capHash_cubbyKickHash`:
+  `slabScale_pow12_le_nMax`, `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`,
+  `evalFacSeed_lt`, `encodeKey_congr_seeds24`, `cubbyKickDepth_add_one_le`,
+  `cubbyCapBits_le_cubbyExp`, `preferredSlot_cubbyKickHash`, `capHash_cubbyKickHash`:
   large-regime scale, threshold, cubby-count bounds, quotient bounds, `evalFacSeed` range bounds,
   and intra-cubby kick-hash projections shared with downstream modules.
 
@@ -116,6 +118,8 @@ open Cslib.DataStructure.HashFamily.WordRAM
 /-- Base-2 logarithm `6 * Dynamic.logLogFactor n_max` of the power-of-two cubby capacity. -/
 @[expose] def cubbyExp (n_max : ℕ) : ℕ :=
   6 * Dynamic.logLogFactor n_max
+
+attribute [local wram_arith] cubbyExp cTabKick qTabKick SuccinctWhp.cEff SuccinctWhp.qTabWhp
 
 /-- Power-of-two primary slot count `2 ^ cubbyExp n_max = (slabScale n_max) ^ 6` per cubby. -/
 @[expose] def cubbySize (n_max : ℕ) : ℕ :=
@@ -168,12 +172,8 @@ theorem log_ge_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
 /-- Above `kickThreshold c`, `⌊log₂ n_max⌋` is at least `64000000000000000000`. -/
 theorem log_ge_big_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     64000000000000000000 ≤ Nat.log 2 n_max := by
-  have hc : 496 ≤ cTabKick c := by
-    unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
-    omega
-  have hq : 250 ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
+  have hc : 496 ≤ cTabKick c := by wram_omega
+  have hq : 250 ≤ qTabKick c := by wram_omega
   have hcode : 1000000000 ≤ 640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c := by
     have hsq : 500 ^ 2 ≤ (cTabKick c + 4) ^ 2 := Nat.pow_le_pow_left (by omega) 2
     nlinarith
@@ -191,8 +191,7 @@ theorem numFac_mul_scale_pow12_eq {c n_max : ℕ} (hth : kickThreshold c ≤ n_m
     SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 = 2 ^ Nat.log 2 n_max := by
   have h := bCharWhp_ge_mul_ell hth
   have hadd : SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max = Nat.log 2 n_max := by
-    unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp at *
-    omega
+    wram_omega
   unfold SuccinctWhp.numBucketsWhp slabScale
   rw [← Nat.pow_mul, Nat.mul_comm _ 12, ← Nat.pow_add, hadd]
 
@@ -201,6 +200,11 @@ theorem numFac_mul_scale_pow12_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_m
     SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 ≤ n_max :=
   (numFac_mul_scale_pow12_eq hth).le.trans
     (Nat.pow_log_le_self 2 (lt_of_lt_of_le (Nat.two_pow_pos _) hth).ne')
+
+/-- Above `kickThreshold c`, `(slabScale n_max) ^ 12 ≤ n_max`. -/
+theorem slabScale_pow12_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    (slabScale n_max) ^ 12 ≤ n_max :=
+  (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans (numFac_mul_scale_pow12_le hth)
 
 private theorem n_max_lt_two_mul_numFac_pow12 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     n_max < 2 * SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 := by
@@ -316,12 +320,10 @@ theorem cubbiesPerFac_lt (n_max : ℕ) : cubbiesPerFac n_max < 2 ^ (cubbyExp n_m
     Fin 7 → NRBlockFuncs (cubbyExp n_max) := fun r =>
   let h := 3 * Dynamic.logLogFactor n_max
   let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
-  have hlow : nrHalfLow (cubbyExp n_max) = h := by
-    unfold nrHalfLow cubbyExp
-    omega
-  have hhigh : nrHalfHigh (cubbyExp n_max) = h := by
-    unfold nrHalfHigh cubbyExp
-    omega
+  have hlow : nrHalfLow (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
+    nrHalfLow_six_mul (Dynamic.logLogFactor n_max)
+  have hhigh : nrHalfHigh (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
+    nrHalfHigh_six_mul (Dynamic.logLogFactor n_max)
   { f₀ := fun lo =>
       ⟨evalSingleSeed c U n_max ⟨3 + 3 * r.val, by omega⟩ θ 0 (pfx ||| (lo.val <<< sh)) h,
         by
@@ -397,6 +399,41 @@ theorem evalFacSeed_lt (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (xWo
   · exact (MultiLimbDoubleTabulation.evalMultiLimb _ _ _ _ _ _ 0 5 _ _ _ _).isLt
   · exact Nat.two_pow_pos _
 
+/-- `encodeKey` depends only on seed coordinates `0 .. 23`. -/
+theorem encodeKey_congr_seeds24 {c U n_max : ℕ}
+    (θ₁ θ₂ : KickSeedPrefix c U n_max 32)
+    (h24 : ∀ idx : Fin 32, idx.val < 24 → θ₁ idx = θ₂ idx) (u : Fin U) :
+    encodeKey c U n_max θ₁ u = encodeKey c U n_max θ₂ u := by
+  have hsingle (i : Fin 32) (hi : i.val < 24) (salt xWord sOut : ℕ) :
+      evalSingleSeed c U n_max i θ₁ salt xWord sOut =
+        evalSingleSeed c U n_max i θ₂ salt xWord sOut := by
+    unfold evalSingleSeed
+    dsimp only
+    rw [h24 i hi]
+  have hfac (x : ℕ) : evalFacSeed c U n_max θ₁ x = evalFacSeed c U n_max θ₂ x := by
+    unfold evalFacSeed
+    dsimp only
+    rw [h24 0 (by decide)]
+  have hnr (pfx : ℕ) : intraNREquiv c U n_max θ₁ pfx = intraNREquiv c U n_max θ₂ pfx := by
+    unfold intraNREquiv
+    refine congrArg (nrComposedEquiv (cubbyExp n_max) 7) (funext fun r => ?_)
+    have hr := r.isLt
+    unfold intraNRBlocks
+    dsimp only
+    have h0 := hsingle ⟨3 + 3 * r.val, by omega⟩ (by
+      change 3 + 3 * r.val < 24
+      omega)
+    have h1 := hsingle ⟨3 + 3 * r.val + 1, by omega⟩ (by
+      change 3 + 3 * r.val + 1 < 24
+      omega)
+    have h2 := hsingle ⟨3 + 3 * r.val + 2, by omega⟩ (by
+      change 3 + 3 * r.val + 2 < 24
+      omega)
+    simp only [h0, h1, h2]
+  unfold encodeKey
+  dsimp only
+  simp only [hfac, hsingle 1 (by decide), hsingle 2 (by decide), hnr]
+
 private theorem or_shiftLeft_two_reconstruct (x b : ℕ) :
     ((x &&& (2 ^ b - 1)) ||| (((x >>> b) &&& (2 ^ b - 1)) <<< b)) |||
       (((x >>> b) >>> b) <<< (b + b)) = x := by
@@ -421,14 +458,10 @@ theorem quot_lt_fullQuotBits {c U n_max uVal : ℕ} (hth : kickThreshold c ≤ n
       2 ^ fullQuotBits U n_max := by
   have h := bCharWhp_ge_mul_ell hth
   have hadd_m : SuccinctWhp.bWhp n_max + (cubbyExp n_max + cubbyExp n_max) =
-      bucketIndexBits n_max := by
-    unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp cubbyExp bucketIndexBits at *
-    omega
+      bucketIndexBits n_max := by wram_omega
   rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
     Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul, ← Nat.pow_add, ← Nat.pow_add, hadd_m]
-  have hle : keyBits U ≤ bucketIndexBits n_max + fullQuotBits U n_max := by
-    unfold fullQuotBits
-    omega
+  have hle : keyBits U ≤ bucketIndexBits n_max + fullQuotBits U n_max := by wram_omega
   have hu' := (hu.trans_le (Nat.pow_le_pow_right two_pos hle)).trans_eq
     (Nat.pow_add 2 (bucketIndexBits n_max) (fullQuotBits U n_max))
   exact Nat.div_lt_of_lt_mul hu'
@@ -533,10 +566,10 @@ theorem encodeKey_injective (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32)
 /-- Intra-cubby kick-tree depth parameter `k - 1`. -/
 @[expose] def cubbyKickDepth (k : ℕ) : ℕ := k - 1
 
+attribute [local wram_arith] cubbyKickDepth
+
 /-- Depth-step bound `cubbyKickDepth k + 1 ≤ k + 1`. -/
-theorem cubbyKickDepth_add_one_le (k : ℕ) : cubbyKickDepth k + 1 ≤ k + 1 := by
-  unfold cubbyKickDepth
-  omega
+theorem cubbyKickDepth_add_one_le (k : ℕ) : cubbyKickDepth k + 1 ≤ k + 1 := by wram_omega
 
 /-- Intra-cubby `BallsToSlots.KickTree.standardParams` instance at capacity `n_max` and `k`. -/
 @[expose] def cubbyKickParams (k n_max : ℕ) : BallsToSlots.KickTree.Params :=
@@ -606,21 +639,7 @@ structure AuxKeyHashes where
   simp only [Equiv.apply_symm_apply]
 
 private theorem log_add_four_le {A B : ℕ} (h : A ≤ B + 4) : Nat.log 2 A ≤ Nat.log 2 B + 4 := by
-  rcases Nat.eq_zero_or_pos B with rfl | hB
-  · rcases Nat.eq_zero_or_pos A with rfl | hA
-    · decide
-    · have hlt := Nat.log_lt_of_lt_pow hA.ne' (by omega : A < 2 ^ 3)
-      have h0 : Nat.log 2 0 = 0 := rfl
-      omega
-  · rcases Nat.eq_zero_or_pos A with rfl | hA
-    · simp
-    · have hltB := Nat.lt_pow_succ_log_self Nat.one_lt_two B
-      have hA_lt : A < 2 ^ (Nat.log 2 B + 4) := by
-        rw [show Nat.log 2 B + 4 = (Nat.log 2 B + 1) + 3 by omega, Nat.pow_add]
-        change A < 2 ^ (Nat.log 2 B + 1) * 8
-        omega
-      have hlt := Nat.log_lt_of_lt_pow hA.ne' hA_lt
-      omega
+  nat_log
 
 private theorem iterLog_add_four_le {A B : ℕ} (hAB : A ≤ B + 4) :
     ∀ t, Nat.iterLog t A ≤ Nat.iterLog t B + 4
@@ -633,31 +652,18 @@ private theorem cubbyExp_le_seven_iterLog_two {c n_max : ℕ} (hth : kickThresho
     63 ≤ Nat.iterLog 2 n_max ∧ cubbyExp n_max ≤ 7 * max (Nat.iterLog 2 n_max) 1 := by
   have hm := log_ge_of_kickThreshold hth
   have hm_big := log_ge_big_of_kickThreshold hth
-  have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
-  have hn4 : 4 ≤ n_max :=
-    (by decide : 4 ≤ 2 ^ 2).trans
-      ((Nat.pow_le_pow_right two_pos (by omega : 2 ≤ Nat.log 2 n_max)).trans
-        (Nat.pow_log_le_self 2 hn_pos.ne'))
-  have h2_65 : 2 ^ 65 ≤ Nat.clog 2 (max n_max 4) :=
-    (by decide : 2 ^ 65 ≤ 64000000000000000000).trans
-      (hm_big.trans ((Nat.log_mono_right (le_max_left n_max 4)).trans (Nat.log_le_clog 2 _)))
+  have hn4 : 4 ≤ n_max := by nat_log
+  have h2_65 : 2 ^ 65 ≤ 64000000000000000000 := by decide
   have hell65 : 65 ≤ Dynamic.logLogFactor n_max := by
     unfold Dynamic.logLogFactor
-    have hclog := Nat.clog_mono_right 2 h2_65
+    have : 2 ^ 65 ≤ Nat.clog 2 (max n_max 4) := by nat_log
+    have hclog := Nat.clog_mono_right 2 this
     rwa [Nat.clog_pow 2 65 Nat.one_lt_two] at hclog
   have hell_ub : Dynamic.logLogFactor n_max ≤ Nat.iterLog 2 n_max + 2 := by
     unfold Dynamic.logLogFactor
     rw [max_eq_left hn4, show Nat.iterLog 2 n_max = Nat.log 2 (Nat.log 2 n_max) from rfl]
-    have hcl1 : Nat.clog 2 n_max ≤ Nat.log 2 n_max + 1 :=
-      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.log 2 n_max)
-    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
-    rw [Nat.pow_succ]
-    omega
-  unfold cubbyExp
-  have h63 : 63 ≤ Nat.iterLog 2 n_max := by omega
-  have hle : Nat.iterLog 2 n_max ≤ max (Nat.iterLog 2 n_max) 1 := le_max_left _ _
-  exact ⟨h63, by omega⟩
+    nat_log
+  exact ⟨by omega, by wram_omega [le_max_left (Nat.iterLog 2 n_max) 1]⟩
 
 /-- Large-regime iterated-log cubby bridge:
 `max (Nat.iterLog (cubbyKickDepth k + 1) (cubbySize n_max)) 1 ≤`
@@ -677,9 +683,8 @@ theorem max_iterLog_cubbySize_le_seven_mul {c n_max : ℕ}
     have h640 := bCharWhp_ge_mul_ell hth
     have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
     have hle_m : cubbyExp n_max ≤ Nat.iterLog 1 n_max := by
-      unfold cubbyExp
       simp only [Nat.iterLog_succ, Nat.iterLog_zero]
-      omega
+      wram_omega
     exact (max_le_max hle_m le_rfl).trans (Nat.le_mul_of_pos_left _ (by decide))
   | 1 =>
     change max (Nat.iterLog 1 (cubbySize n_max)) 1 ≤ 7 * max (Nat.iterLog 2 n_max) 1
@@ -688,29 +693,15 @@ theorem max_iterLog_cubbySize_le_seven_mul {c n_max : ℕ}
   | r + 2 =>
     change max (Nat.iterLog (cubbyKickDepth (r + 2) + 1) (cubbySize n_max)) 1 ≤
       7 * max (Nat.iterLog (r + 3) n_max) 1
-    have hk_eq : cubbyKickDepth (r + 2) + 1 = r + 2 := by
-      unfold cubbyKickDepth
-      omega
+    have hk_eq : cubbyKickDepth (r + 2) + 1 = r + 2 := by wram_omega
     rw [hk_eq]
     have hmax_eq : max (Nat.iterLog 2 n_max) 1 = Nat.iterLog 2 n_max := max_eq_left (by omega)
     rw [hmax_eq] at hce7
-    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.iterLog 2 n_max)
-    have hce_pos : 0 < cubbyExp n_max := by
-      unfold cubbyExp
-      have := Dynamic.one_le_logLogFactor n_max
-      omega
-    have hce_lt : cubbyExp n_max < 2 ^ (Nat.iterLog 3 n_max + 4) := by
-      rw [show Nat.iterLog 3 n_max = Nat.log 2 (Nat.iterLog 2 n_max) from Nat.iterLog_succ 2 _,
-        show Nat.log 2 (Nat.iterLog 2 n_max) + 4 = (Nat.log 2 (Nat.iterLog 2 n_max) + 1) + 3 by
-          omega,
-        Nat.pow_add]
-      change cubbyExp n_max < 2 ^ (Nat.log 2 (Nat.iterLog 2 n_max) + 1) * 8
-      omega
     have hbase2 : Nat.iterLog 2 (cubbySize n_max) ≤ Nat.iterLog 3 n_max + 4 := by
       rw [show (2 : ℕ) = 1 + 1 from rfl, Nat.iterLog_add, hexp_eq, Nat.iterLog_succ,
-        Nat.iterLog_zero]
-      have hlt := Nat.log_lt_of_lt_pow hce_pos.ne' hce_lt
-      omega
+        Nat.iterLog_zero,
+        show Nat.iterLog 3 n_max = Nat.log 2 (Nat.iterLog 2 n_max) from Nat.iterLog_succ 2 _]
+      nat_log
     have hr_step : Nat.iterLog (r + 2) (cubbySize n_max) ≤ Nat.iterLog (r + 3) n_max + 4 := by
       rw [Nat.iterLog_add r 2, Nat.iterLog_add r 3]
       exact iterLog_add_four_le hbase2 r

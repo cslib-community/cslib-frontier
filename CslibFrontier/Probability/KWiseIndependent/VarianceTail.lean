@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.KWiseIndependent
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Concentration
+import CslibFrontier.Probability.KWiseIndependent.Moments
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Rat.Cast.Lemmas
 import Mathlib.Data.Rat.Cast.Order
@@ -35,8 +34,9 @@ This module provides two high-probability concentration tools for `k`-wise indep
    satisfy per-coordinate second-moment bounds `𝔼 y, (Z x y) ^ 2 ≤ v x` (`0 ≤ v x`). Replacing `#S`
    with `max (∑ x ∈ S, v x) 1` gives tail density `m * (m ^ 2 * max (∑ x ∈ S, v x) 1 / a ^ 2) ^ m`,
    yielding polynomial `1 - n ^ (-c)` concentration under `O(c log n)`-wise independence whenever
-   `a ^ 2 ≥ Ω(m ^ 2 * max (∑ x ∈ S, v x) 1)` (because `sum_prod_image_eq_card_le` drops the `1 / r!`
-   symmetry factor, leaving `m ^ 2` rather than `m` in the numerator).
+   `a ^ 2 ≥ Ω(m ^ 2 * max (∑ x ∈ S, v x) 1)` (derived from the shared moment bound in
+   `CslibFrontier.Probability.KWiseIndependent.Moments`, leaving `m ^ 2` rather than `m` in the
+   numerator).
    Compare `CslibFrontier.Probability.KWiseIndependent.Concentration`
    (`expect_sum_sub_expect_pow_le`, `dens_abs_sum_sub_expect_le`), which retains `1 / r!` for
    `[0, 1]`-valued variables under the lower-mean regime `2 * m ≤ 3 * μ` to obtain
@@ -84,46 +84,6 @@ variable {ι X Y : Type*} [Fintype ι] [Fintype Y] [DecidableEq Y] {h : ι → X
 
 /-! ## Section 1: Heterogeneous variance-aware `2 m`-th moment bound -/
 
-/-- Factoring tuples `t ∈ S ^ n` whose image has exact cardinality `r ≥ 1` through
-`(Fin n → Fin r) × (Fin r → S)` bounds the sum of `∏ x ∈ univ.image t, v x` by
-`r ^ n * (∑ x ∈ S, v x) ^ r` for any nonnegative weights `v : X → ℝ`. -/
-private theorem sum_prod_image_eq_card_le [DecidableEq X] (S : Finset X) (v : X → ℝ)
-    (hv : ∀ x ∈ S, 0 ≤ v x) (n : ℕ) {r : ℕ} (hr : 1 ≤ r) :
-    (∑ t ∈ (piFinset fun _ : Fin n => S).filter (fun t => #(univ.image t) = r),
-      ∏ x ∈ univ.image t, v x) ≤
-      (r : ℝ) ^ n * (∑ x ∈ S, v x) ^ r := by
-  set T_filt := (piFinset fun _ : Fin n => S).filter (fun t => #(univ.image t) = r)
-  let P_idx := piFinset fun _ : Fin n => (univ : Finset (Fin r))
-  let P_val := piFinset fun _ : Fin r => S
-  -- Each `t ∈ T_filt` factors as `w ∘ f` through an enumeration of its `r`-element image.
-  have hsec : ∀ t ∈ T_filt, ∃ q ∈ P_idx ×ˢ P_val,
-      q.2 ∘ q.1 = t ∧ (∏ x ∈ univ.image t, v x) = ∏ k : Fin r, v (q.2 k) := by
-    intro t ht
-    rw [mem_filter, mem_piFinset] at ht
-    let I := univ.image t
-    let e : I ≃ Fin r := I.equivFin.trans (finCongr ht.2)
-    refine ⟨(fun j => e ⟨t j, mem_image_of_mem t (mem_univ j)⟩, fun k => (e.symm k).val),
-      mem_product.mpr ⟨by simp [P_idx], mem_piFinset.mpr fun k => ?_⟩, funext fun j => by simp, ?_⟩
-    · obtain ⟨j, -, hj⟩ := mem_image.mp (e.symm k).property
-      exact show (e.symm k).val ∈ S from hj ▸ ht.1 j
-    · rw [← prod_coe_sort]
-      exact (e.symm.prod_comp fun x : I => v x).symm
-  rcases isEmpty_or_nonempty ((Fin n → Fin r) × (Fin r → X)) with hE | hE
-  · rw [T_filt.eq_empty_of_forall_notMem fun t ht => hE.false (hsec t ht).choose, Finset.sum_empty]
-    have := sum_nonneg hv
-    positivity
-  choose! sec hsec_mem hsec_comp hsec_prod using hsec
-  calc (∑ t ∈ T_filt, ∏ x ∈ univ.image t, v x)
-      ≤ ∑ q ∈ P_idx ×ˢ P_val, ∏ k : Fin r, v (q.2 k) :=
-        sum_le_sum_of_injOn sec
-          (fun t₁ h₁ t₂ h₂ h => by rw [← hsec_comp t₁ h₁, ← hsec_comp t₂ h₂, h])
-          (fun _ hq => by obtain ⟨t, ht, rfl⟩ := mem_image.mp hq; exact hsec_mem t ht)
-          (fun t ht => (hsec_prod t ht).le)
-          fun q hq _ => prod_nonneg fun k _ => hv _ (mem_piFinset.mp (mem_product.mp hq).2 k)
-    _ = (r : ℝ) ^ n * (∑ x ∈ S, v x) ^ r := by
-        simp only [sum_product, sum_const, P_val, ← sum_pow']
-        simp [P_idx]
-
 /-- **Heterogeneous variance-aware `2 m`-th moment bound for limited independence**:
 For `1 ≤ m`, a `2 * m`-wise independent family `h : ι → X → Y`, a finite set `S : Finset X`, and
 centered scores `Z : X → Y → ℝ` with `|Z x y| ≤ 1` and `𝔼 y, (Z x y) ^ 2 ≤ v x` (`0 ≤ v x`),
@@ -136,82 +96,31 @@ theorem expect_sum_pow_le_of_sq_le {m : ℕ} (hm : 1 ≤ m) (hh : IsKWiseIndepen
     (hZ₂ : ∀ x ∈ S, 𝔼 y, (Z x y) ^ 2 ≤ v x) :
     𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m) ≤
       (m : ℝ) * (m : ℝ) ^ (2 * m) * max (∑ x ∈ S, v x) 1 ^ m := by
-  classical
-  have := hh.nonempty
-  simp only [sum_pow']
-  rw [expect_sum_comm]
-  have hterm : ∀ t ∈ piFinset fun _ : Fin (2 * m) => S,
-      𝔼 i, ∏ j, Z (t j) (h i (t j)) ≤
-        if #(univ.image t) ≤ m then ∏ x ∈ univ.image t, v x else 0 := by
-    intro t ht
-    have htS : ∀ x ∈ univ.image t, x ∈ S := by
-      intro x hx
-      obtain ⟨j, -, rfl⟩ := mem_image.mp hx
-      exact mem_piFinset.mp ht j
-    have hprod (i : ι) : ∏ j, Z (t j) (h i (t j)) =
-        ∏ x ∈ univ.image t, Z x (h i x) ^ #{j | t j = x} :=
-      prod_comp (fun x => Z x (h i x)) t
-    simp only [hprod]
-    rw [hh.expect_prod (card_image_le.trans (by simp)) fun x y => Z x y ^ #{j | t j = x}]
-    by_cases hex1 : ∃ x ∈ univ.image t, #{j | t j = x} = 1
-    · obtain ⟨x, hx, hc1⟩ := hex1
-      rw [prod_eq_zero hx (by simp only [hc1, pow_one]; exact hZ x (htS x hx))]
-      split_ifs
-      exacts [prod_nonneg fun z hz => hv z (htS z hz), le_rfl]
-    push Not at hex1
-    -- Every value of `t` is hit at least twice, so `t` takes at most `m` values.
-    have hge2 : ∀ x ∈ univ.image t, 2 ≤ #{j | t j = x} := fun x hx => by
-      obtain ⟨j, -, rfl⟩ := mem_image.mp hx
-      have hpos : 0 < #{j' | t j' = t j} := card_pos.mpr ⟨j, by simp⟩
-      have hne1 := hex1 (t j) hx
-      omega
-    have hcard_le : #(univ.image t) ≤ m := by
-      have h2 := sum_le_sum hge2
-      rw [← card_eq_sum_card_image, sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at h2
-      omega
-    simp only [hcard_le, ↓reduceIte]
-    refine (le_abs_self _).trans ?_
-    rw [abs_prod]
-    gcongr with x hx
-    have : Nonempty Y := ⟨h (Classical.arbitrary ι) x⟩
-    refine (abs_expect_le _ _).trans ((Finset.expect_le_expect fun y _ => ?_).trans
-      (hZ₂ x (htS x hx)))
-    obtain ⟨k, hk⟩ : ∃ k, #{j | t j = x} = 2 + k :=
-      ⟨#{j | t j = x} - 2, by have := hge2 x hx; omega⟩
-    rw [abs_pow, hk, pow_add, sq_abs]
-    exact mul_le_of_le_one_right (sq_nonneg _) (pow_le_one₀ (abs_nonneg _) (hZ₁ x (htS x hx) y))
-  let P_all := piFinset fun _ : Fin (2 * m) => S
-  have hpart :
-      (∑ t ∈ P_all, if #(univ.image t) ≤ m then ∏ x ∈ univ.image t, v x else 0) =
-        ∑ r ∈ Icc 1 m,
-          ∑ t ∈ P_all.filter (fun t => #(univ.image t) = r), ∏ x ∈ univ.image t, v x := by
-    rw [← sum_filter, ← sum_fiberwise_of_maps_to (g := fun t => #(univ.image t)) (t := Icc 1 m)
-      fun t ht => mem_Icc.2 ⟨card_pos.2 ((univ_nonempty_iff.2 ⟨⟨0, by omega⟩⟩).image t),
-        (mem_filter.1 ht).2⟩]
-    refine sum_congr rfl fun r hr => ?_
-    rw [filter_filter]
-    exact sum_congr (filter_congr fun t _ => ⟨And.right, fun h => ⟨h ▸ (mem_Icc.1 hr).2, h⟩⟩)
-      fun _ _ => rfl
   set V := max (∑ x ∈ S, v x) 1
-  have hV_ge1 : 1 ≤ V := le_max_right _ _
-  have hV_ge_sum : ∑ x ∈ S, v x ≤ V := le_max_left _ _
   have hsum_nonneg : 0 ≤ ∑ x ∈ S, v x := sum_nonneg hv
-  calc
-    (∑ t ∈ P_all, 𝔼 i, ∏ j, Z (t j) (h i (t j)))
-      ≤ ∑ t ∈ P_all, if #(univ.image t) ≤ m then ∏ x ∈ univ.image t, v x else 0 :=
-          sum_le_sum hterm
-    _ = ∑ r ∈ Icc 1 m,
-          ∑ t ∈ P_all.filter (fun t => #(univ.image t) = r), ∏ x ∈ univ.image t, v x := hpart
-    _ ≤ ∑ r ∈ Icc 1 m, (r : ℝ) ^ (2 * m) * (∑ x ∈ S, v x) ^ r := by
-          refine sum_le_sum fun r hr => ?_
-          exact sum_prod_image_eq_card_le S v hv (2 * m) (mem_Icc.mp hr).1
-    _ ≤ ∑ _r ∈ Icc 1 m, (m : ℝ) ^ (2 * m) * V ^ m := by
-          gcongr with r hr
-          · exact_mod_cast (mem_Icc.1 hr).2
-          · exact (pow_le_pow_left₀ hsum_nonneg hV_ge_sum r).trans
-              (pow_le_pow_right₀ hV_ge1 (mem_Icc.1 hr).2)
-    _ = (m : ℝ) * (m : ℝ) ^ (2 * m) * V ^ m := by
-          rw [sum_const, Nat.card_Icc, show m + 1 - 1 = m by omega, nsmul_eq_mul, mul_assoc]
+  calc 𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m)
+      ≤ ∑ r ∈ range (m + 1), (r : ℝ) ^ (2 * m) / r.factorial * 1 ^ (2 * (m - r)) *
+          (∑ x ∈ S, v x) ^ r :=
+        expect_sum_pow_two_mul_le S m (fun x i => Z x (h i x))
+          (fun x c => 𝔼 y, Z x y ^ c) v 1
+          (fun _ _ hT c => hh.expect_prod hT fun x y => Z x y ^ c x)
+          (fun x hx => by simpa only [pow_one] using hZ x hx)
+          (fun x hx c hc _ => (abs_expect_pow_le_mul_pow (hZ₁ x hx) hc).trans
+            (by simpa only [one_pow, mul_one] using hZ₂ x hx))
+    _ ≤ ∑ r ∈ range (m + 1), (r : ℝ) ^ (2 * m) / r.factorial * V ^ m := by
+        refine sum_le_sum fun r hr => ?_
+        rw [one_pow, mul_one]
+        exact mul_le_mul_of_nonneg_left
+          ((pow_le_pow_left₀ hsum_nonneg (le_max_left _ _) r).trans
+            (pow_le_pow_right₀ (le_max_right _ _) (Nat.lt_succ_iff.1 (mem_range.1 hr))))
+          (by positivity)
+    _ ≤ (m : ℝ) ^ (2 * m) * V ^ m := by
+        rw [← sum_mul]
+        exact mul_le_mul_of_nonneg_right
+          (sum_pow_div_factorial_le_pow (by omega)) (by positivity)
+    _ ≤ (m : ℝ) * (m : ℝ) ^ (2 * m) * V ^ m := by
+        rw [mul_assoc]
+        exact le_mul_of_one_le_left (by positivity) (by exact_mod_cast hm)
 
 /-- **Two-sided variance-aware tail bound for limited independence**:
 For `1 ≤ m`, `0 < a`, and `2 * m`-wise independent centered sums bounded in `[-1, 1]` with
@@ -224,27 +133,15 @@ theorem dens_filter_le_abs_sum_of_sq_le {m : ℕ} (hm : 1 ≤ m)
     {a : ℝ} (ha : 0 < a) :
     (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ) ≤
       (m : ℝ) * ((m : ℝ) ^ 2 * max (∑ x ∈ S, v x) 1 / a ^ 2) ^ m := by
-  have hmarkov := Fintype.mul_dens_filter_le_expect
-    (f := fun i => (∑ x ∈ S, Z x (h i x)) ^ (2 * m))
-    (fun _ => (even_two_mul m).pow_nonneg _) (a ^ (2 * m))
-  have hsub : ({i | a ≤ |∑ x ∈ S, Z x (h i x)|} : Finset ι) ⊆
-      ({i | a ^ (2 * m) ≤ (∑ x ∈ S, Z x (h i x)) ^ (2 * m)} : Finset ι) := by
-    intro i hi
-    simp only [mem_filter, mem_univ, true_and] at hi ⊢
-    rw [← (even_two_mul m).pow_abs (∑ x ∈ S, Z x (h i x))]
-    exact pow_le_pow_left₀ ha.le hi _
-  have hdens : (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ) ≤
-      dens {i | a ^ (2 * m) ≤ (∑ x ∈ S, Z x (h i x)) ^ (2 * m)} := by
-    exact_mod_cast dens_le_dens hsub
-  have hpow : 0 < a ^ (2 * m) := pow_pos ha _
   calc (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ)
-      ≤ (m : ℝ) * (m : ℝ) ^ (2 * m) * max (∑ x ∈ S, v x) 1 ^ m / a ^ (2 * m) := by
-          rw [le_div_iff₀ hpow, mul_comm]
-          exact (mul_le_mul_of_nonneg_left hdens hpow.le).trans
-            (hmarkov.trans (hh.expect_sum_pow_le_of_sq_le hm S Z v hv hZ hZ₁ hZ₂))
+      ≤ (𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m)) / a ^ (2 * m) :=
+        dens_le_abs_le_expect_pow_two_mul_div _ m ha
+    _ ≤ (m : ℝ) * (m : ℝ) ^ (2 * m) * max (∑ x ∈ S, v x) 1 ^ m / a ^ (2 * m) :=
+        div_le_div_of_nonneg_right
+          (hh.expect_sum_pow_le_of_sq_le hm S Z v hv hZ hZ₁ hZ₂) (pow_pos ha _).le
     _ = (m : ℝ) * ((m : ℝ) ^ 2 * max (∑ x ∈ S, v x) 1 / a ^ 2) ^ m := by
-          rw [mul_div_assoc, div_pow, mul_pow, ← pow_mul, ← pow_mul]
-          ring
+        rw [mul_div_assoc, div_pow, mul_pow, ← pow_mul, ← pow_mul]
+        ring
 
 /-- **Variance-aware tail bound for `[0, 1]`-valued scores**:
 For `g x : Y → [0, 1]`, each centered variable `Z x y = g x y - 𝔼 y', g x y'` automatically

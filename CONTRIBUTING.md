@@ -125,18 +125,24 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    ([review cleanup rule](policy/review.md#review-record)).
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
-8. **Tests.** Tests that another rule requires stay required, such as
+8. **Tests.** Do not create a new 1-to-1 per-module test file under `CslibFrontierTests/` for
+   ordinary mathematical or CS formalizations; see
+   [What belongs in CslibFrontierTests](policy/build-and-files.md#what-belongs-in-cslibfrontiertests).
+   Required checks stay required, such as
    [boundary witnesses](policy/statements.md#new-statements-and-definitions) (including a
    model-appropriate non-trivial witness for a new or changed admitted class bounding runtime,
    space or input length—input-reading when the class's intended model includes reading
    inputs—when the library has none), the layout equality of an
-   [encoding migration](policy/statements.md#encodings-in-statements) and
-   the nonvacuity test of an assumption. A structure that bundles bounds needs an instance, in a
-   test only if the library has none. Any other test is optional and has to earn its place: it
-   checks a specific risk that neither the proof nor a library caller covers, such as what an
-   executable program, tactic or instance does. Merely restating a signature adds no behavioral
-   coverage. Delete an optional test that a proof, a library caller or another test makes
-   redundant, rather than rewriting it. A test that stays must not be weakened.
+   [encoding migration](policy/statements.md#encodings-in-statements), and
+   the nonvacuity/falsifiability test of an assumption—supplied via a library theorem or instance, an
+   inline `private example`, or an existing subsystem test file. A structure that bundles bounds
+   needs an instance, in a subsystem test only if the library has none. Keep permanent
+   regression, metaprogramming, executable `decide`, encoding, `Axioms.lean`/reduced-axiom,
+   `assumptions.md`-linked, and Operator's Manual client tests in `CslibFrontierTests/`; any other
+   test is optional and has to earn its place. Delete a standalone witness-only example once
+   downstream library theorems establish the *specific property* it checks (without removing
+   uncovered negative, boundary-guard, or assumption falsification checks, or files linked by
+   `assumptions.md` or the Operator's Manual). A test that stays must not be weakened.
 
 For changed APIs and reuse refactors, authors and reviewers
 [check the API through its callers](AGENTS.md#check-the-api-through-its-callers): inspect named

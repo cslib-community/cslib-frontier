@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Template.Bounded
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time block-list emission
@@ -117,16 +115,12 @@ private theorem computableInPolyTime_compactVertex :
 theorem computableInPolyTime_graph (budget : ℕ) :
     ComputableInPolyTime (graph (budget := budget)) (encList (encBlock budget)) encAndOrGraph := by
   open scoped AndOrGraph in
-  have hports : ComputableInPolyTime (fun blocks : List (Block budget) =>
-      (vertices blocks).map (fun v => v.map (fun e => (names blocks).idxOf e)))
-      (encList (encBlock budget)) (encList (encVertex encNat)) :=
-    ComputableInPolyTime.mapWithInput (computableInPolyTime_vertices budget)
-      (computableInPolyTime_compactVertex.comp
-        (g := fun p : List (Block budget) × Vertex ℕ => (names p.1, p.2)) (by fun_prop))
-  have hc : ComputableInPolyTime (fun blocks : List (Block budget) => (names blocks).length)
-      (encList (encBlock budget)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  fun_prop [graph]
+  have _ {α : Type} {enc : α ↪ List Bool} {ns : α → List ℕ} {v : α → Vertex ℕ}
+      (hns : ComputableInPolyTime ns enc (encList encUnary))
+      (hv : ComputableInPolyTime v enc (encVertex encUnary)) :
+      ComputableInPolyTime (fun a => (v a).map fun e => (ns a).idxOf e) enc (encVertex encNat) :=
+    computableInPolyTime_compactVertex.comp (hns.prod hv)
+  polytime [graph]
 
 /-- Input data for one canonical orientation block. -/
 structure StateBlock (budget : ℕ) where
@@ -154,12 +148,11 @@ theorem computableInPolyTime_bits (budget : ℕ) :
     ComputableInPolyTime (bits (budget := budget)) (encList (encStateBlock budget))
       (encList encBool) := by
   open scoped StateBlock in
-  have hb : ComputableInPolyTime (blockBits (budget := budget))
-      (encStateBlock budget) (encList encBool) :=
-    ComputableInPolyTime.listAppend' (by fun_prop)
-      ((Cell.computableInPolyTime_privateBits budget).comp
-        (g := fun b : StateBlock budget => (b.shape, b.boundary)) (by fun_prop))
-  exact ComputableInPolyTime.flatMapWithInput (list := id) (by fun_prop)
-    (hb.comp (ComputableInPolyTime.snd _ _))
+  have _ {α : Type} {enc : α ↪ List Bool} {s : α → Cell.Bounded budget} {b : α → List Bool}
+      (hs : ComputableInPolyTime s enc (Cell.encBounded budget))
+      (hb : ComputableInPolyTime b enc (encList encBool)) :
+      ComputableInPolyTime (fun a => (s a).val.privateBits (b a)) enc (encList encBool) :=
+    (Cell.computableInPolyTime_privateBits budget).comp (hs.prod hb)
+  polytime [bits, blockBits]
 
 end Cslib.Complexity.NCL.SelectorNetwork.AndOr.Program

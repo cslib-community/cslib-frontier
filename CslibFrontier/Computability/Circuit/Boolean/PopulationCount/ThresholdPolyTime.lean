@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount.PolyTi
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison.OrderPolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of the threshold comparison
@@ -33,20 +32,18 @@ of inputs and the cutoff are supplied in unary; all output circuit references ar
 theorem computableInPolyTime_linearThresholdCircuit :
     ComputableInPolyTime (fun p : ℕ × ℕ => (linearThresholdCircuit p.1 p.2).code)
       (encProd encUnary encUnary) encCode := by
-  have hn := fst encUnary encUnary
-  have hn' := unary_to_binary.comp hn
+  have hn' : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) (encProd encUnary encUnary) encNat :=
+    by polytime
   have hw : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.clog 2 (p.1 + 1) + 1)
       (encProd encUnary encUnary) encUnary := by
-    have hc := (unary_clog_const 2).comp
-      (show ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + 1)
-        (encProd encUnary encUnary) encUnary from by fun_prop)
-    fun_prop
+    have _ := unary_clog_const 2
+    polytime
   have hp := computableInPolyTime_compCode hn' (computableInPolyTime_leCircuit.comp hw)
     (computableInPolyTime_appendCode hn'
       (computableInPolyTime_wordConstCode hn' hw (unary_to_binary.comp (snd encUnary encUnary)))
-      (computableInPolyTime_populationCountCircuit.comp hn))
-  refine (ite_decide (condition := fun p : ℕ × ℕ => p.2 ≤ p.1) (by fun_prop) hp
-    (no := fun p : ℕ × ℕ => ([(Op.const false, [])], [p.1])) (by fun_prop)).of_enc_eq fun p => ?_
+      (computableInPolyTime_populationCountCircuit.comp (fst encUnary encUnary)))
+  refine (ite_decide (condition := fun p : ℕ × ℕ => p.2 ≤ p.1) (by polytime) hp
+    (no := fun p : ℕ × ℕ => ([(Op.const false, [])], [p.1])) (by polytime)).of_enc_eq fun p => ?_
   dsimp only [linearThresholdCircuit, Function.comp_apply]
   split_ifs with hq
   · rw [← compCode_code, ← appendCode_code, ← wordConstCode_eq]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
@@ -203,15 +204,9 @@ theorem one_sub_inv_card_le_succProbability_relatedNonceGame (ι : C ↪ ZMod q)
         PMF.uniformOfFintype_bind_pure_apply_true_le (α := C)
           (E := fun c₁ => decide (a * ι c₀ = ι c₁)) fun x hx y hy =>
             ι.injective ((of_decide_eq_true hx).symm.trans (of_decide_eq_true hy))
-  have hf : Game.failProbability (relatedNonceGame ι g a b m₀ m₁) ≤ (Fintype.card C : ℝ≥0)⁻¹ := by
-    rw [Game.failProbability, ← ENNReal.toNNReal_coe ((Fintype.card C : ℝ≥0)⁻¹)]
-    exact ENNReal.toNNReal_mono ENNReal.coe_ne_top
-      (by rwa [ENNReal.coe_inv (by simp), ENNReal.coe_natCast])
-  rw [tsub_le_iff_right]
-  calc (1 : ℝ≥0) = Game.succProbability (relatedNonceGame ι g a b m₀ m₁) +
-        Game.failProbability (relatedNonceGame ι g a b m₀ m₁) :=
-        (Game.succProbability_add_failProbability _).symm
-    _ ≤ _ := by gcongr
+  exact Game.one_sub_le_succProbability_of_failProbability_le
+    (Game.failProbability_le_iff_apply_false_le.mpr
+      (by simpa [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] using hfail))
 
 end RandomOracle
 

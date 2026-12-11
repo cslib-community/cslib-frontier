@@ -61,13 +61,16 @@ theorem Slice.OrthogonalDrawing.toWord_diagram {sl : Slice} {source target : Lis
 private noncomputable def Slice.OrthogonalDrawing.geometric {sl : Slice}
     {source target : List Color}
     (L : sl.OrthogonalDrawing source target) :
-    GridDrawing.DiagramDrawing Prim.interp L.diagram := by
-  rcases L with ⟨left, as, bs, right, v, hsl, hs, ht, hp, layout⟩
-  have hs' := hs.trans (List.append_assoc left as right)
-  have ht' := ht.trans (List.append_assoc left bs right)
-  cases hs'
-  cases ht'
-  exact GridDrawing.Pad.drawing left as bs right v hp layout
+    GridDrawing.DiagramDrawing Prim.interp L.diagram :=
+  match L with
+  | ⟨left, as, bs, right, v, _, hs, ht, hp, layout⟩ =>
+    cast (by
+      have hs' := hs.trans (List.append_assoc left as right)
+      have ht' := ht.trans (List.append_assoc left bs right)
+      cases hs'
+      cases ht'
+      rfl)
+      (GridDrawing.Pad.drawing left as bs right v hp layout)
 
 /-- Recover the typed primitive diagram represented by a layered word drawing. -/
 @[expose] def Word.OrthogonalDrawing.diagram {w : Word} {a b : List Color} :

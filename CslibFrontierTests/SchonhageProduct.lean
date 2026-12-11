@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinWidth
 -- Compiled `Code.eval` runs below use the fast interpreter.
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 
