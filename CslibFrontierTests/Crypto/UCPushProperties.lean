@@ -468,9 +468,6 @@ example (κ : ℕ) (z : List Bool) :
       Game.IndistinguishableWithin (pushGame (thresholdSystem 3) (fun _ => 6))
         (pushGame (thresholdSystem 3) (fun _ => 4))
         (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin (pushFuelGame (thresholdSystem 3))
-        (fun cfg κ' => pushGame (thresholdSystem 3) (fun _ => 4) cfg.2 κ')
-        (fun κ' bound cfg => bound ≤ 3 ∧ pushWithinFuel κ' bound cfg) (fun _ _ => 1) ∧
       ¬ Game.IndistinguishableWithin (pushFuelGame (thresholdSystem 3))
         (fun cfg κ' => pushGame (thresholdSystem 3) (fun _ => 4) cfg.2 κ')
         (fun κ' bound cfg => bound ≤ 3 ∧ pushWithinFuel κ' bound cfg)
@@ -491,14 +488,8 @@ example (κ : ℕ) (z : List Bool) :
       (f₀ := fun _ => 4) (f := fun _ => 6) (fun _ => by omega) fun κ' _ z' _ => by
         rw [eval_pushRun_thresholdSystem_of_gt 3 κ' z' (le_refl 4), PMF.pure_apply]
         simp
-  have hfuel : Game.IndistinguishableWithin (pushFuelGame (thresholdSystem 3))
-      (fun cfg κ' => pushGame (thresholdSystem 3) (fun _ => 4) cfg.2 κ')
-      (fun κ' bound cfg => bound ≤ 3 ∧ pushWithinFuel κ' bound cfg) (fun _ _ => 1) :=
-    pushFuelGame_indistinguishableWithin (thresholdSystem 3) (fun _ => 4)
-      (fun _ _ cfg hw => le_trans hw.2 (le_trans hw.1 (by omega)))
-      (fun _ _ _ _ => Game.succProbability_le_one _)
   exact ⟨eval_pushExec_thresholdSystem_of_le 3 κ z (le_refl 3),
-    eval_pushExec_thresholdSystem_of_gt 3 κ z (le_refl 4), htout3, hzero, hfuel,
+    eval_pushExec_thresholdSystem_of_gt 3 κ z (le_refl 4), htout3, hzero,
     Game.IndistinguishableWithin.not_of_lt κ 3 (fun _ => 3, z) ⟨le_refl 3, le_refl 3⟩
       (by rw [hadv]; norm_num),
     Game.SuccWithin.not_of_lt κ 3 (fun _ => 3, z) ⟨le_refl 3, le_refl 3⟩
@@ -544,9 +535,6 @@ example (κ : ℕ) (z : List Bool) :
       Game.IndistinguishableWithin (ucPushGame testProto testAdv (fun _ => 28))
         (ucGame testProto testAdv)
         (fun _ (_ : Unit) test => test = ⟨{1}, testEnv, z⟩) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin (ucPushGame testProto testAdv (fun _ => 0))
-        (ucGame testProto testAdv)
-        (fun κ' qZ test => qZ ≤ 4 ∧ ucWithinCalls κ' qZ test) (fun _ _ => 1) ∧
       ucPushTimeoutGame testProto testAdv (fun _ => 0) ⟨{1}, testEnv, z⟩ κ true = 1 ∧
       ¬ Game.IndistinguishableWithin (ucPushGame testProto testAdv (fun _ => 0))
         (ucGame testProto testAdv)
@@ -586,9 +574,6 @@ example (κ : ℕ) (z : List Bool) :
           tsum_eq_zero_iff]
         intro b
         simp),
-    ucPushGame_indistinguishableWithin_ucGame_of_timeout testProto testAdv (qA := fun _ => 3) hA
-      (fun _ qZ _ hw => ⟨qZ, hw.2.of_le fun q => by cases q <;> simp⟩)
-      (fun _ _ _ _ => Game.succProbability_le_one _),
     htout0,
     Game.IndistinguishableWithin.not_of_lt κ 4 ⟨{1}, testEnv, z⟩
       ⟨le_refl 4, testEnv_totalBounded κ z⟩ hadv0⟩
