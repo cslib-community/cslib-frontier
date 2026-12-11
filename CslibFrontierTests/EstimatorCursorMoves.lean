@@ -440,14 +440,20 @@ example {enc : Unit ↪ List Bool}
     let invalid : Route 1 :=
       .inr (.inr (.inr (.inr ⟨.relativeContribution false, 7⟩), ⟨1, 105⟩))
     let digit := operandRoute (K := 1) 102 true 108
+    let coefficient := operandRoute (K := 1) 102 false 98
+    let compare : Route 1 := .inl (.inl (.candidate (some (.inr (7, 0)))))
     let stack : List (Frame P 0 1 32) := [(increment, none), (input, none)]
     (parameters P 0 1 32 ((early, stack), ())).call = some ⟨1, 7, 102⟩ ∧
       (parameters P 0 1 32 ((late, stack), ())).call = some ⟨1, 7, 109⟩ ∧
       (parameters P 0 1 32 ((digit, (early, none) :: stack), ())).call = some ⟨1, 7, 102⟩ ∧
       operand (parameters P 0 1 32 ((digit, (early, none) :: stack), ())) = some (true, 108) ∧
+      (parameters P 0 1 32 ((early, stack), ())).precision = 102 ∧
+      (parameters P 0 1 32 ((digit, (early, none) :: stack), ())).precision = 108 ∧
+      (parameters P 0 1 32 ((coefficient, (early, none) :: stack), ())).precision = 98 ∧
+      (parameters P 0 1 32 ((compare, (early, none) :: stack), ())).precision = 0 ∧
       (parameters P 0 1 32 ((early, [(input, none)]), ())).call = none ∧
       (parameters P 0 1 32 ((invalid, stack), ())).call = none :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- Old-default replay subtracts one from the reconstructed threshold operand's place.
