@@ -89,11 +89,7 @@ private lemma continuous_income (E : ExchangeMarket I G) (i : I) :
 private lemma income_pos_of_endowment_pos (E : ExchangeMarket I G)
     (hend : ∀ i g, 0 < E.endowment i g) {p : G → ℝ} (hp : p ∈ priceSimplex G) (i : I) :
     0 < E.income p i := by
-  have hex : ∃ g : G, 0 < p g := by
-    by_contra! hall
-    have hp0 : ∑ g : G, p g = 0 := Finset.sum_eq_zero fun g _ => le_antisymm (hall g) (hp.1 g)
-    linarith [hp.2]
-  obtain ⟨g₀, hpg₀⟩ := hex
+  obtain ⟨g₀, hpg₀⟩ := exists_pos_of_mem_priceSimplex hp
   rw [E.income_eq, expenditure_eq_sum]
   exact Finset.sum_pos' (fun g _ => mul_nonneg (hp.1 g) (E.endowment_nonneg i g))
     ⟨g₀, Finset.mem_univ g₀, mul_pos hpg₀ (hend i g₀)⟩
