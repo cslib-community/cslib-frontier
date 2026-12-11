@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
@@ -39,6 +40,8 @@ guess.
 
 * `choose_div_eight_le_advantage_encryptedMACBirthdayForger` gives a finite quadratic lower
   bound on distinguishing advantage when the sample, input, and reply spaces are in range.
+  `isOraclePPTOn_macToPrfOnDistinguisher_encryptedMACBirthdayForger` certifies the
+  distinguisher uniformly in the unary security level and sample count.
 
 ## References
 
@@ -307,12 +310,53 @@ private theorem choose_div_eight_le_advantage_margin {q D T : ℕ}
   refine le_tsub_of_add_le_right ((add_le_add le_rfl hGuess).trans_eq ?_)
   ring
 
+/-- One strict oracle-PPT distinguisher takes the security level and birthday sample count
+as a pair of unary inputs. At each pair it runs the guarded MAC-to-PRF wrapper around the
+birthday forger with that sample count. -/
+theorem isOraclePPTOn_macToPrfOnDistinguisher_encryptedMACBirthdayForger
+    {width cap outLen : ℕ → ℕ}
+    (hWidth : ComputableInPolyTime width encUnary encUnary)
+    (hCap : ComputableInPolyTime cap encUnary encUnary)
+    (hOutLen : ComputableInPolyTime outLen encUnary encUnary) :
+    IsOraclePPTOn (encProd encUnary encUnary) encBool
+      (fun (n, q) => macToPrfOnDistinguisher (PRF.boundedBlockWordValid width cap) outLen
+        (fun _ _ => encryptedMACBirthdayForger ⟨q, width n, outLen n⟩) n []) := by
+  let index (m : ℕ) := m.unpair.1
+  let valid := PRF.boundedBlockWordValid width cap
+  let adversary : Forger := fun m _ =>
+    encryptedMACBirthdayForger ⟨m.unpair.2, width (index m), outLen (index m)⟩
+  have hIndex : ComputableInPolyTime index encUnary encUnary :=
+    (ComputableInPolyTime.fst _ _).comp ComputableInPolyTime.unary_unpair
+  have hCaller := ComputableInPolyTime.fst encUnary encBits
+  have hSample := (ComputableInPolyTime.snd encUnary encUnary).comp
+    (ComputableInPolyTime.unary_unpair.comp hCaller)
+  have hAdversary : IsOraclePPT (encProd encBits encBits) adversary :=
+    isOraclePPTOn_encryptedMACBirthdayForger.preprocess
+      (encEncryptedMACBirthdayInput_mk_polyTime hSample
+        (hWidth.comp (hIndex.comp hCaller)) (hOutLen.comp (hIndex.comp hCaller)))
+  have hValid := (PRF.computableInPolyTime_boundedBlockWordValid hWidth hCap).comp
+    ((hIndex.comp hCaller).prod (ComputableInPolyTime.snd encUnary encBits))
+  have hPacked := isOraclePPT_macToPrfOnDistinguisher (valid := fun m => valid (index m))
+    hValid (hOutLen.comp hIndex) hAdversary
+  have hInput : ComputableInPolyTime (fun (n, q) => (Nat.pair n q, ([] : Word)))
+      (encProd encUnary encUnary) (encProd encUnary encBits) :=
+    ComputableInPolyTime.unary_pair.prod (.const [])
+  refine (hPacked.on.preprocess hInput).congr ?_
+  rintro ⟨n, q⟩ State oracle state
+  change ProbOracleComp.runWith oracle
+    (macToPrfOnDistinguisher (fun m => valid (index m)) (outLen ∘ index)
+      adversary (Nat.pair n q) []) state = _
+  simp only [macToPrfOnDistinguisher_reindex, index, adversary, valid, Nat.unpair_pair]
+
 open scoped NNReal in
 /-- A finite guarded word-game lower bound by fresh-message forgery, a step toward the
 tightness discussion following Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232.
-The strict oracle-PPT distinguisher uses at most `q + 2` queries, with unrestricted query
-prefixes. For `D = 2^d`, the sample pairs must number at most `D`, the two-block
-space must have at least `4D` elements, and the ideal final reply guess must be no greater
+The distinguisher uses at most `q + 2` queries with unrestricted query prefixes. Uniform
+runtime is certified separately by
+`isOraclePPTOn_macToPrfOnDistinguisher_encryptedMACBirthdayForger`. A collision of
+the inner evaluator on two blocks must persist under a common third block, and the outer
+evaluator must be injective on digest words. For `D = 2^d`, there are at most `D` sample
+pairs, at least `4D` two-block inputs, and the ideal final reply guess must be no greater
 than half the guarded MAC success lower bound. -/
 theorem choose_div_eight_le_advantage_encryptedMACBirthdayForger
     {n d q : ℕ} {width cap outLen : ℕ → ℕ}
@@ -329,28 +373,19 @@ theorem choose_div_eight_le_advantage_encryptedMACBirthdayForger
     (hOuter : ∀ key : BitString n, Set.InjOn (F (List.ofFn key)) {word | word.length = d})
     (hReply : ∀ (key : BitString n × BitString n) word,
       PRF.boundedBlockWordValid width cap n word = true →
-      (F (List.ofFn key.2) (PF (List.ofFn key.1) word)).length ≤ outLen n)
-    (hWidthPPT : ComputableInPolyTime width encUnary encUnary)
-    (hCapPPT : ComputableInPolyTime cap encUnary encUnary)
-    (hOutLenPPT : ComputableInPolyTime outLen encUnary encUnary) :
+      (F (List.ofFn key.2) (PF (List.ofFn key.1) word)).length ≤ outLen n) :
     let p : EncryptedMACBirthdayInput := ⟨q, width n, outLen n⟩
     let valid := PRF.boundedBlockWordValid width cap
     let D := macToPrfOnDistinguisher valid outLen (fun _ _ => encryptedMACBirthdayForger p)
-    IsOraclePPT encBool D ∧ (D n []).IsQueryBounded (p.sampleCount + 2) ∧
+    (D n []).IsQueryBounded (p.sampleCount + 2) ∧
       (q.choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ d) ≤
         Game.advantage
           (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n))
           ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid D (n, []))).map Prod.fst) := by
   intro p valid D
   let A : Forger := fun _ _ => encryptedMACBirthdayForger p
-  let tag := fun (key : BitString n × BitString n) word =>
-    F (List.ofFn key.2) (PF (List.ofFn key.1) word)
-  have hPPT : IsOraclePPT (encProd encBits encBits) A :=
-    isOraclePPTOn_encryptedMACBirthdayForger.preprocess (ComputableInPolyTime.const p)
   have hQuery := encryptedMACBirthdayForger_queryBound p
-  refine ⟨isOraclePPT_macToPrfOnDistinguisher
-    (PRF.computableInPolyTime_boundedBlockWordValid hWidthPPT hCapPPT) hOutLenPPT hPPT,
-    isQueryBounded_macToPrfOnDistinguisher valid outLen A hQuery, ?_⟩
+  refine ⟨isQueryBounded_macToPrfOnDistinguisher valid outLen A hQuery, ?_⟩
   have hValid (m : List Bool) (hm : m.length = 2 * width n ∨ m.length = 3 * width n) :
       valid n m = true := by
     change PRF.boundedBlockWordValid width cap n m = true
@@ -387,7 +422,7 @@ private example (q : ℕ) (hq : q = 5) :
     let valid := PRF.boundedBlockWordValid (fun _ => 4) (fun _ => 3)
     let D := macToPrfOnDistinguisher valid (fun _ => 4)
       (fun _ _ => encryptedMACBirthdayForger ⟨q, 4, 4⟩)
-    IsOraclePPT encBool D ∧ (D 1 []).IsQueryBounded 7 ∧
+    (D 1 []).IsQueryBounded 7 ∧
       (5 / 64 : ℝ≥0) ≤ Game.advantage
         (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => firstBlockDigest)
           (fun _ value => value) D 1))
@@ -404,9 +439,8 @@ private example (q : ℕ) (hq : q = 5) :
     (fun key word _ => firstBlockDigest_length (List.ofFn key) word)
     (fun key _ _ block hl hr _ he => firstBlockDigest_extend (List.ofFn key) block hl hr he)
     (fun _ _ _ _ _ he => he) (fun _ _ _ => List.length_take_le _ _)
-    (ComputableInPolyTime.const 4) (ComputableInPolyTime.const 3) (ComputableInPolyTime.const 4)
   have hmargin : (q.choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ 4) = 5 / 64 := by
     norm_num [hChoose]
-  exact ⟨h.1, hQueries ▸ h.2.1, (le_of_eq hmargin.symm).trans h.2.2⟩
+  exact ⟨hQueries ▸ h.1, (le_of_eq hmargin.symm).trans h.2⟩
 
 end Cslib.Crypto
