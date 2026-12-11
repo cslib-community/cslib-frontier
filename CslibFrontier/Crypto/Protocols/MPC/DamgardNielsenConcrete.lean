@@ -23,9 +23,9 @@ threshold-violation breaks.
 
 ## Scope and gaps
 
-* **Ideal-oracle hybrid model and uncertified simulator (`#5293`):**
+* **Ideal-oracle hybrid model and uncertified simulator:**
   The positive `dn07MulProtocol` privacy statements run in the ideal `doubleShareWorld` oracle
-  model with the uncertified `noncomputable` `ProbComp` simulator `dn07MulSim` (`#5293`), and the
+  model with the uncertified `noncomputable` `ProbComp` simulator `dn07MulSim`, and the
   concrete guessing/indistinguishability bounds hold information-theoretically against arbitrary
   (including unbounded) `Within`-admissible adversaries (`#5285`).
 
@@ -38,7 +38,6 @@ threshold-violation breaks.
   and secret-guessing concrete games.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShareBatchRealJointGame`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShareBatchUniformJointGame`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.batchDoubleShareCoordGuessGame`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtractCoordGuessGame`: batched
   double-sharing and Vandermonde-extraction games.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulOutputDist`,
@@ -56,9 +55,6 @@ threshold-violation breaks.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulSchedule_length`: `dn07MulSchedule F m` has
-  exact round/message schedule length `1 + m * m` (`1` `doubleShareSpec` call + `m * m`
-  all-to-all point-to-point messages).
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.evalWith_dn07MulProtocol`: world-parametric execution
   law for `dn07MulProtocol params` in any `doubleShareSpec F m` oracle world `W`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShare_indistinguishableWithin`,
@@ -68,12 +64,10 @@ threshold-violation breaks.
   `I.card ≤ threshold`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtract_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShareBatch_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_batchDoubleShareCoordGuessGame_eq_inv`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.batchDoubleShareCoordGuess_succWithin`,
   `MPC.DamgardNielsen.succProbability_vandermondeExtractCoordGuessGame_eq_inv`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtractCoordGuess_succWithin`:
   `0`-error batch extraction equivalence and exact `(Fintype.card (F κ) : ℝ≥0)⁻¹` per-coordinate
-  guessing bounds.
+  guessing bounds after Vandermonde extraction.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07Mul_of_shares_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07Mul_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulSharedInput_sim_indistinguishableWithin`,
@@ -98,14 +92,7 @@ open Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped ENNReal NNReal
 
-/-! ### 1. Communication schedule, round count, and protocol evaluation -/
-
-/-- `dn07MulSchedule F m` consists of `1` `doubleShareSpec` oracle round followed by `m * m`
-all-to-all point-to-point message rounds. -/
-theorem dn07MulSchedule_length (F : Type) (m : ℕ) :
-    (dn07MulSchedule F m).length = 1 + m * m := by
-  simp [dn07MulSchedule, allToAllSchedule, msgSchedule, allPairs, List.length_flatMap,
-    Nat.add_comm]
+/-! ### 1. World-parametric protocol evaluation -/
 
 /-- Evaluating `dn07MulProtocol params` in any `doubleShareSpec` world `W` queries `W ()` once,
 broadcasts `dn07MulStep` values, and finishes with `dn07MulFinish`. -/
@@ -388,8 +375,7 @@ theorem sampleDoubleShareBatch_indistinguishableWithin {Resource : Type*}
   rw [hreal]
   exact (Game.advantage_self _).le
 
-/-- Guessing game for slot `l₀ κ` of `sampleDoubleShareBatch` from all `k κ` coalition views. -/
-@[expose] noncomputable def batchDoubleShareCoordGuessGame
+private noncomputable def batchDoubleShareCoordGuessGame
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
     {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
     (h2t : ∀ κ, 2 * (params κ).threshold < m κ)
@@ -464,9 +450,7 @@ private theorem eval_map_coord_and_restrict_batch {F : Type} [Field F] [Fintype 
   rw [hpush, uniformOfFintype_map_coord l₀,
     PMF.uniformOfFintype_prod F (Fin k → I → DoubleShare F)]
 
-/-- Exact guessing probability `(Fintype.card (F κ) : ℝ≥0)⁻¹` for slot `l₀ κ` of
-`batchDoubleShareCoordGuessGame` when `(I κ).card ≤ (params κ).threshold`. -/
-theorem succProbability_batchDoubleShareCoordGuessGame_eq_inv
+private theorem succProbability_batchDoubleShareCoordGuessGame_eq_inv
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
     {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
     (h2t : ∀ κ, 2 * (params κ).threshold < m κ)
@@ -480,21 +464,6 @@ theorem succProbability_batchDoubleShareCoordGuessGame_eq_inv
     (fun sh => (Shamir.Polynomial.reconstruct (params κ).point (degTShares (sh (l₀ κ))),
       fun l => (I κ).restrict (sh l)))
     (eval_map_coord_and_restrict_batch (params κ) (h2t κ) (l₀ κ) (I κ) hI) (D κ)
-
-/-- Concrete `(Fintype.card (F κ) : ℝ≥0)⁻¹` bound for guessing coordinate `l₀ κ` of
-`sampleDoubleShareBatch` over arbitrary `{Resource, Within}`. -/
-theorem batchDoubleShareCoordGuess_succWithin {Resource : Type*}
-    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
-    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
-    (h2t : ∀ κ, 2 * (params κ).threshold < m κ)
-    (k : ℕ → ℕ) (l₀ : ∀ κ, Fin (k κ))
-    (I : ∀ κ, Finset (Fin (m κ))) (hI : ∀ κ, (I κ).card ≤ (params κ).threshold)
-    (Within : ℕ → Resource →
-      (∀ κ, (Fin (k κ) → I κ → DoubleShare (F κ)) → ProbComp (F κ)) → Prop) :
-    Game.SuccWithin (batchDoubleShareCoordGuessGame params h2t k l₀ I) Within
-      (fun κ _ => (Fintype.card (F κ) : ℝ≥0)⁻¹) := fun κ _ D _ =>
-  (succProbability_batchDoubleShareCoordGuessGame_eq_inv
-    params h2t k l₀ I D κ (hI κ)).le
 
 /-- End-to-end exact guessing probability `(Fintype.card (F κ) : ℝ≥0)⁻¹` for slot `l₀ κ` of
 `vandermondeExtract (dealWithCorrupt ...)` when `(I κ).card ≤ (params κ).threshold`. -/
