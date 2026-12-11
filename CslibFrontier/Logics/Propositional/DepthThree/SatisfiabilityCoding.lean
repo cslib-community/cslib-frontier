@@ -45,7 +45,7 @@ Theorem 6), see `CslibFrontier.Logics.Propositional.CNF.Coding` and
 * `Cslib.Logic.PL.CNF.card_isIsolated_le_two_rpow`: raw `qbar` bound `2 ^ ((1 - qbar k d) n)` on
   `d`-isolated solutions of a `k`-CNF formula for arbitrary `k, d : ℕ`.
 * `Cslib.Logic.PL.card_true_le_sigmaThreeSize_mul_two_rpow`: minimum-distance `Σ₃^k` transfer
-  `#{x | f x = true} ≤ sigmaThreeSize k f * 2 ^ ((1 - qbar k d) n)` for arbitrary `k ≥ 1`, `d : ℕ`.
+  `#{x | f x = true} ≤ sigmaThreeSize k f * 2 ^ ((1 - qbar k d) n)` for arbitrary `k, d : ℕ`.
 * `Cslib.Logic.PL.CNF.card_isIsolated_le`: width-`k` CNF bound on `d`-isolated solutions
   (`L = 0` case of PPSZ Theorem 4).
 * `Cslib.Logic.PL.IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le`: `Σ₃^k` lower bound from
@@ -68,6 +68,7 @@ public section
 namespace Cslib.Logic.PL
 
 open Finset Cslib.Complexity
+open scoped ENNReal
 
 variable {n k d Δ : ℕ}
 
@@ -146,25 +147,41 @@ theorem CNF.card_isIsolated_le (hk : 3 ≤ k) (hd : 1 ≤ d) (φ : CNF (Fin n))
     (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
   exact mul_le_mul_of_nonneg_right (by linarith [PPSZ.mu_div_sub_qbar_le_eps hk hd]) n.cast_nonneg
 
-/-- **Minimum-distance `Σ₃^k` transfer via PPSZ `d`-isolated coding**: for any `k ≥ 1` and `d : ℕ`,
+/-- **Minimum-distance `Σ₃^k` transfer via PPSZ `d`-isolated coding**: for any `k, d : ℕ`,
 if distinct true inputs of `f : BitString n → Bool` have Hamming distance strictly greater than `d`,
 then `#{x | f x = true} ≤ sigmaThreeSize k f * 2 ^ ((1 - PPSZ.qbar k d) * n)`. -/
-theorem card_true_le_sigmaThreeSize_mul_two_rpow (hk : 1 ≤ k) (f : BitString n → Bool)
+theorem card_true_le_sigmaThreeSize_mul_two_rpow (f : BitString n → Bool)
     (hdist : ∀ x y : BitString n, f x = true → f y = true → x ≠ y → d < hammingDist x y) :
-    (#{x : BitString n | f x = true} : ℝ) ≤
-      (sigmaThreeSize k f : ℝ) * (2 : ℝ) ^ ((1 - PPSZ.qbar k d) * n) := by
+    (#{x : BitString n | f x = true} : ℝ≥0∞) ≤
+      (sigmaThreeSize k f : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ ((1 - PPSZ.qbar k d) * n)) := by
   classical
-  obtain ⟨Fs, hFs, hlen⟩ := exists_isSigmaThree_length_eq_sigmaThreeSize hk f
-  rw [← hlen]
-  exact card_le_length_mul
-    (A := fun φ => univ.filter fun σ : BitString n => φ.eval σ = true ∧ PPSZ.IsIsolated φ σ d)
-    (by positivity)
-    (fun σ hσ => by
-      obtain ⟨φ, hφ, hφσ⟩ := List.any_eq_true.mp ((hFs.2 σ).symm.trans (mem_filter.mp hσ).2)
-      refine ⟨φ, hφ, mem_filter.mpr ⟨mem_univ _, hφσ, isIsolated_of_lt_hammingDist fun τ hφτ hne =>
-        hdist σ τ (mem_filter.mp hσ).2
-          ((hFs.2 τ).trans (List.any_eq_true.mpr ⟨φ, hφ, hφτ⟩)) hne.symm⟩⟩)
-    fun φ hφ => CNF.card_isIsolated_le_two_rpow φ (hFs.1 φ hφ) d
+  cases hsz : sigmaThreeSize k f using ENat.recTopCoe with
+  | top =>
+    rw [ENat.toENNReal_top, ENNReal.top_mul (ENNReal.ofReal_pos.mpr (by positivity)).ne']
+    exact le_top
+  | coe m =>
+    have hnot : ¬ ((m + 1 : ℕ) : ℕ∞) ≤ sigmaThreeSize k f := by
+      rw [hsz, ENat.natCast_le_natCast]
+      omega
+    rw [le_sigmaThreeSize_iff] at hnot
+    push Not at hnot
+    obtain ⟨Fs, hFs, hlen⟩ := hnot
+    have hlen' : Fs.length ≤ m := by
+      have := ENat.natCast_lt_natCast.mp hlen
+      omega
+    rw [ENat.toENNReal_coe, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_natCast,
+      ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+    refine ENNReal.ofReal_le_ofReal ((card_le_length_mul
+      (A := fun φ => univ.filter fun σ : BitString n => φ.eval σ = true ∧ PPSZ.IsIsolated φ σ d)
+      (by positivity)
+      (fun σ hσ => by
+        obtain ⟨φ, hφ, hφσ⟩ := List.any_eq_true.mp ((hFs.2 σ).symm.trans (mem_filter.mp hσ).2)
+        refine ⟨φ, hφ, mem_filter.mpr ⟨mem_univ _, hφσ,
+          isIsolated_of_lt_hammingDist fun τ hφτ hne =>
+            hdist σ τ (mem_filter.mp hσ).2
+              ((hFs.2 τ).trans (List.any_eq_true.mpr ⟨φ, hφ, hφτ⟩)) hne.symm⟩⟩)
+      fun φ hφ => CNF.card_isIsolated_le_two_rpow φ (hFs.1 φ hφ) d).trans ?_)
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast hlen') (by positivity)
 
 /-- **`Σ₃^k` lower bound from `d`-isolated true inputs**
 [Paturi, Pudlák, Saks, and Zane, Section 5, Corollary 16 (pp. 362–363)][PaturiPudlakSaksZane2005]:
@@ -240,12 +257,14 @@ private theorem IsSigmaThree.two_rpow_le_length_of_code (hk : 3 ≤ k) (hn : 2 �
 characteristic function of an error-correcting code of minimum Hamming distance `> log₂ n` with at
 least `2 ^ (n - n / log₂ n)` codewords, then
 `2 ^ ((μ_k / (k - 1)) n - 4 n / log₂ n) ≤ sigmaThreeSize k f` (and hence any `Σ₃^k` formula `Fs`
-computing `f` satisfies the same bound via `IsSigmaThree.sigmaThreeSize_le_length`). -/
+computing `f` satisfies the same bound via `sigmaThreeSize_le_length`). -/
 theorem two_rpow_le_sigmaThreeSize_of_code (hk : 3 ≤ k) (hn : 2 ≤ n) {f : BitString n → Bool}
     (hdist : ∀ x y, f x = true → f y = true → x ≠ y → Real.logb 2 n < hammingDist x y)
     (hcard : (2 : ℝ) ^ ((n : ℝ) - n / Real.logb 2 n) ≤ #{x : BitString n | f x = true}) :
-    (2 : ℝ) ^ (PPSZ.mu k / ((k : ℝ) - 1) * n - 4 * n / Real.logb 2 n) ≤ sigmaThreeSize k f := by
+    ENNReal.ofReal ((2 : ℝ) ^ (PPSZ.mu k / ((k : ℝ) - 1) * n - 4 * n / Real.logb 2 n)) ≤
+      (sigmaThreeSize k f : ℝ≥0∞) := by
   obtain ⟨Fs, hFs, hlen⟩ := exists_isSigmaThree_length_eq_sigmaThreeSize (k := k) (by omega) f
-  exact hlen ▸ hFs.two_rpow_le_length_of_code hk hn hdist hcard
+  rw [← hlen, ENat.toENNReal_coe, ← ENNReal.ofReal_natCast]
+  exact ENNReal.ofReal_le_ofReal (hFs.two_rpow_le_length_of_code hk hn hdist hcard)
 
 end Cslib.Logic.PL

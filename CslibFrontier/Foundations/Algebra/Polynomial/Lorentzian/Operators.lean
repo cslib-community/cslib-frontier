@@ -570,21 +570,21 @@ private lemma linearSubst_isLorentzian_of_pos [Fintype σ] [Fintype τ]
     obtain ⟨Q, hQlor, hQzero, hQeq⟩ := hstep β
     rw [hQeq]
     by_cases hle : (∑ j : τ, β j) ≤ d
-    · right
-      have hconcQ := (hQlor hle).concaveOn_log_and_hessian.1
-      refine ⟨convex_posOrthant τ, fun x hx y hy a b ha hb hab => ?_⟩
-      have hAx : A.mulVec x ∈ posOrthant σ := fun i => by
-        simp only [mulVec, dotProduct]
-        exact Finset.sum_pos (fun j _ => mul_pos (hA i j) (hx j)) Finset.univ_nonempty
-      have hAy : A.mulVec y ∈ posOrthant σ := fun i => by
-        simp only [mulVec, dotProduct]
-        exact Finset.sum_pos (fun j _ => mul_pos (hA i j) (hy j)) Finset.univ_nonempty
-      have hlin : A.mulVec (a • x + b • y) = a • A.mulVec x + b • A.mulVec y := by
-        rw [mulVec_add, mulVec_smul, mulVec_smul]
-      simp_rw [eval_linearSubst, hlin]
-      exact hconcQ.2 hAx hAy ha hb hab
-    · left
-      rw [hQzero (by omega), map_zero]
+    · rcases (hQlor hle).concaveOn_log_and_hessian.1 with hQ0 | hconcQ
+      · exact Or.inl (by rw [hQ0, map_zero])
+      · right
+        refine ⟨convex_posOrthant τ, fun x hx y hy a b ha hb hab => ?_⟩
+        have hAx : A.mulVec x ∈ posOrthant σ := fun i => by
+          simp only [mulVec, dotProduct]
+          exact Finset.sum_pos (fun j _ => mul_pos (hA i j) (hx j)) Finset.univ_nonempty
+        have hAy : A.mulVec y ∈ posOrthant σ := fun i => by
+          simp only [mulVec, dotProduct]
+          exact Finset.sum_pos (fun j _ => mul_pos (hA i j) (hy j)) Finset.univ_nonempty
+        have hlin : A.mulVec (a • x + b • y) = a • A.mulVec x + b • A.mulVec y := by
+          rw [mulVec_add, mulVec_smul, mulVec_smul]
+        simp_rw [eval_linearSubst, hlin]
+        exact hconcQ.2 hAx hAy ha hb hab
+    · exact Or.inl (by rw [hQzero (by omega), map_zero])
 
 /-- Entrywise convergence of matrices implies coefficientwise convergence of `linearSubst`. -/
 lemma tendsto_coeff_linearSubst [Fintype τ]
