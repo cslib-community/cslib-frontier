@@ -415,7 +415,7 @@ theorem path3ChickenGame_theorem714_lift :
       exact sum_congr rfl fun u _ => by split_ifs <;> ring
     rw [hrew i j hadj a b, hrew j i hadj.symm b a, chickenLocalQ_edge_nat i j hadj a b]
   have hint : IsIntersectionConsistent (S := fun _ => Bool) path3Graph path3ChickenLocalQ :=
-    (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree hloc).mpr hedge
+    (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree).mpr hedge
   have hsat : path3ChickenGame.SatisfiesLocalCE path3ChickenLocalQ := by
     intro i a b
     have hrew (f : (ClosedNeighborhood path3Graph i → Bool) → ℕ) :
