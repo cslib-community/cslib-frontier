@@ -2959,33 +2959,34 @@ def ProjFinding.toJson (f : ProjFinding) : Json :=
 def isTupleStruct (s : Name) : Bool :=
   s == ``Prod || s == ``PProd || s == ``Sigma || s == ``PSigma
 
-def tupleProjLabel? (n : Name) : Option String :=
-  if n == ``Prod.fst || n == ``PProd.fst || n == ``Sigma.fst || n == ``PSigma.fst then some ".1"
-  else if n == ``Prod.snd || n == ``PProd.snd || n == ``Sigma.snd || n == ``PSigma.snd then some ".2"
-  else none
+def tupleProjInfo? (n : Name) : Option (Name × String) :=
+  match n with
+  | .str p "fst" => if isTupleStruct p then some (p, ".1") else none
+  | .str p "snd" => if isTupleStruct p then some (p, ".2") else none
+  | _ => none
 
-/-- Peel a tuple projection head, returning `(stepLabel, projectedExpr, coreExpr, extraArgs)`. -/
-def splitProjHead? (e : Expr) : Option (String × Expr × Expr × Array Expr) :=
+/-- Peel a tuple projection head, returning `(structName, stepLabel, projectedExpr, coreExpr, extraArgs)`. -/
+def splitProjHead? (e : Expr) : Option (Name × String × Expr × Expr × Array Expr) :=
   let e' := e.consumeMData
   match e' with
   | .proj s idx inner =>
-    if isTupleStruct s && idx ≤ 1 then some (if idx == 0 then ".1" else ".2", inner, e', #[]) else none
+    if isTupleStruct s && idx ≤ 1 then some (s, if idx == 0 then ".1" else ".2", inner, e', #[]) else none
   | _ =>
     if !e'.isApp then none else
     let fn := e'.getAppFn.consumeMData; let args := e'.getAppArgs
     match fn with
     | .const n _ =>
       if args.size ≥ 3 then
-        (tupleProjLabel? n).map fun lbl => (lbl, args[2]!, mkAppN fn (args.extract 0 3), args.extract 3 args.size)
+        (tupleProjInfo? n).map fun (s, lbl) => (s, lbl, args[2]!, mkAppN fn (args.extract 0 3), args.extract 3 args.size)
       else none
     | .proj s idx inner =>
-      if isTupleStruct s && idx ≤ 1 then some (if idx == 0 then ".1" else ".2", inner, fn, args) else none
+      if isTupleStruct s && idx ≤ 1 then some (s, if idx == 0 then ".1" else ".2", inner, fn, args) else none
     | _ => none
 
 /-- Peel one exact tuple projection step (no extra applied arguments). -/
-def projStep? (e : Expr) : Option (String × Expr) :=
+def projStep? (e : Expr) : Option (Name × String × Expr) :=
   match splitProjHead? e with
-  | some (lbl, inner, _, extra) => if extra.isEmpty then some (lbl, inner) else none
+  | some (s, lbl, inner, _, extra) => if extra.isEmpty then some (s, lbl, inner) else none
   | none => none
 
 /-- Efficiency predicates exempt from the projection-chain rule (`CONTRIBUTING.md`). -/
@@ -3008,7 +3009,7 @@ where
   go (cur : Expr) (depth : Nat) : Bool :=
     let cur' := cur.consumeMData
     match projStep? cur' with
-    | some (_, inner) => go inner (depth + 1)
+    | some (_, _, inner) => go inner (depth + 1)
     | none =>
       match cur' with
       | .proj _ _ inner => go inner depth
@@ -3045,9 +3046,9 @@ partial def exprHasCandidate (lp : List Bool) (e : Expr) : Bool :=
   let e' := e.consumeMData
   if e'.isApp && e'.getAppFn.consumeMData.constName?.any isEfficiencyPred then false
   else match splitProjHead? e' with
-  | some (_, inner, _, extraArgs) =>
+  | some (_, _, inner, _, extraArgs) =>
     let rec peel (cur : Expr) (d : Nat) : Nat × Expr :=
-      match projStep? cur with | some (_, nxt) => peel nxt (d + 1) | none => (d, cur.consumeMData)
+      match projStep? cur with | some (_, _, nxt) => peel nxt (d + 1) | none => (d, cur.consumeMData)
     let (depth, base) := peel inner 1
     let isAlias := match base with | .bvar idx => lp[idx]?.getD false | _ => false
     depth ≥ 2 || isAlias || exprHasCandidate lp base || extraArgs.any (exprHasCandidate lp)
@@ -3116,72 +3117,106 @@ def hasCertAttr (codeLines : Array String) (lo selLo : Nat) : Bool := Id.run do
   for ln in [startLn : min codeLines.size selLo + 1] do hdr := hdr ++ codeLines[ln - 1]! ++ "\n"
   return headerCertAttrs hdr
 
-/-- Extract top-level binder names from `(x y : ...)`, `{x : ...}`, `[x : ...]`, `⦃x : ...⦄`,
-optionally stopping at the first top-level return-type `:` (not `:=` or `::`). -/
-def extractBinderNames (s : String) (stopAtTopColon : Bool := false)
+def isOpenDelim (c : Char) : Bool := c == '(' || c == '[' || c == '{' || c == '⟨' || c == '⦃'
+def isCloseDelim (c : Char) : Bool := c == ')' || c == ']' || c == '}' || c == '⟩' || c == '⦄'
+
+/-- Split `s` at the first top-level return-type `:` (not `:=` or `::`). -/
+def splitTopColon (s : String) : String × String := Id.run do
+  let cs := s.toList.toArray; let n := cs.size; let mut d : Nat := 0
+  for i in [0 : n] do
+    let c := cs[i]!
+    if isOpenDelim c then d := d + 1
+    else if isCloseDelim c then d := d - 1
+    else if d == 0 && c == ':' && !(i > 0 && cs[i - 1]! == ':') &&
+        !(i + 1 < n && (cs[i + 1]! == '=' || cs[i + 1]! == ':')) then
+      return (String.ofList (cs.extract 0 i).toList, String.ofList (cs.extract (i + 1) n).toList)
+  return (s, "")
+
+/-- Extract binder names from `(x : ...)`, `{x : ...}`, `[x : ...]`, `⦃x : ...⦄` (and, when
+`anyDepth`, bare `∀`/`Π`/`forall` binders before `:`). -/
+def extractBinderNames (s : String) (anyDepth allowUntyped : Bool := false)
     (init : Std.HashSet String := {}) : Std.HashSet String := Id.run do
-  let mut res := init; let cs := s.toList.toArray; let n := cs.size
-  let mut i : Nat := 0; let mut depth : Nat := 0
+  let mut res := init; let cs := s.toList.toArray; let n := cs.size; let mut i := 0; let mut depth := 0
+  let readBinders (start : Nat) (allowClose : Bool) (acc : Std.HashSet String) := Id.run do
+    let mut j := start; let mut names : Array String := #[]
+    while j < n do
+      while j < n && (cs[j]! == ' ' || cs[j]! == '\t' || cs[j]! == '\n') do j := j + 1
+      if j < n && cs[j]! == ':' then
+        return if !(j + 1 < n && (cs[j + 1]! == '=' || cs[j + 1]! == ':')) then names.foldl (·.insert ·) acc else acc
+      if allowClose && j < n && (cs[j]! == ')' || cs[j]! == '}' || cs[j]! == '⦄') then
+        return names.foldl (·.insert ·) acc
+      let st := j; while j < n && isIdentChar cs[j]! do j := j + 1
+      if j == st then return acc
+      names := names.push (String.ofList (cs.extract st j).toList)
+    return acc
   while i < n do
     let c := cs[i]!
-    if c == '(' || c == '{' || c == '[' || c == '⟨' || c == '⦃' then
-      if depth == 0 && c != '⟨' then
-        let mut j : Nat := i + 1; let mut names : Array String := #[]
-        while j < n do
-          while j < n && (cs[j]! == ' ' || cs[j]! == '\t' || cs[j]! == '\n') do j := j + 1
-          if j < n && cs[j]! == ':' then
-            if !(j + 1 < n && (cs[j + 1]! == '=' || cs[j + 1]! == ':')) then
-              for nm in names do res := res.insert nm
-            break
-          let st := j; while j < n && isIdentChar cs[j]! do j := j + 1
-          if j == st then break
-          names := names.push (String.ofList (cs.extract st j).toList)
-      depth := depth + 1
-    else if c == ')' || c == '}' || c == ']' || c == '⟩' || c == '⦄' then
-      if depth > 0 then depth := depth - 1
-    else if stopAtTopColon && depth == 0 && c == ':' &&
-        !(i > 0 && cs[i - 1]! == ':') && !(i + 1 < n && (cs[i + 1]! == '=' || cs[i + 1]! == ':')) then
-      break
-    i := i + 1
+    if isOpenDelim c then
+      if (anyDepth || depth == 0) && c != '⟨' then res := readBinders (i + 1) (allowUntyped && c != '[') res
+      depth := depth + 1; i := i + 1
+    else if isCloseDelim c then depth := depth - 1; i := i + 1
+    else if anyDepth && (c == '∀' || c == 'Π') then res := readBinders (i + 1) false res; i := i + 1
+    else if anyDepth && isIdentChar c then
+      let st := i; while i < n && isIdentChar cs[i]! do i := i + 1
+      if (st == 0 || cs[st - 1]! != '.') && String.ofList (cs.extract st i).toList == "forall" then
+        res := readBinders i false res
+    else i := i + 1
   return res
 
-/-- Extract binder names from `variable` commands above `lo` that mention `.` or `Prod`. -/
-def sectionVarNamesAbove (codeLines : Array String) (lo : Nat) : Std.HashSet String := Id.run do
-  let mut out : Std.HashSet String := {}; let mut inVar := false; let mut buf := ""
-  let flush (s : String) (acc : Std.HashSet String) : Std.HashSet String :=
-    if !hasSub s "." && !hasSub s "Prod" then acc else extractBinderNames s false acc
+def hasTupleProjToken (s : String) (allowBareFstSnd : Bool := false) : Bool := Id.run do
+  let ws := tokenizeWords s
+  if ["Prod", "PProd", "Sigma", "PSigma"].any ws.contains then return true
+  if allowBareFstSnd && (ws.contains "fst" || ws.contains "snd") then return true
+  let cs := s.toList.toArray; let n := cs.size
+  for i in [0 : n] do
+    if cs[i]! == '.' then
+      let st := i + 1; let mut ed := st
+      while ed < n && isIdentChar cs[ed]! do ed := ed + 1
+      let tok := String.ofList (cs.extract st ed).toList
+      if tok == "1" || tok == "2" || tok == "fst" || tok == "snd" then return true
+  return false
+
+/-- Active `(allSecVars, projSecVars)` from unclosed `section`/`namespace`/`mutual` scopes above `lo`. -/
+def sectionVarNamesAbove (codeLines : Array String) (lo : Nat) : Std.HashSet String × Std.HashSet String := Id.run do
+  let mut frames : Array (Std.HashSet String × Std.HashSet String) := #[({}, {})]
+  let mut inVar := false; let mut varInd := 0; let mut buf := ""
+  let flush (s : String) (fs : Array (Std.HashSet String × Std.HashSet String)) :=
+    let (a, p) := fs.back!
+    fs.set! (fs.size - 1) (extractBinderNames s false true a, if hasTupleProjToken s then extractBinderNames s false true p else p)
+  let scopeN : List String → Nat | nm :: _ => max 1 (nm.splitOn ".").length | [] => 1
   for i in [0 : min codeLines.size (lo - 1)] do
     let ln := codeLines[i]!; let t := ln.trimAscii.toString
-    if t.startsWith "variable " || t == "variable" then
-      if inVar then out := flush buf out
-      inVar := true; buf := ln ++ "\n"
-    else if inVar then
-      if t.isEmpty || (!ln.startsWith " " && !ln.startsWith "\t") then
-        out := flush buf out; inVar := false; buf := ""
-      else buf := buf ++ ln ++ "\n"
-  if inVar then out := flush buf out
-  return out
+    let words := ((t.splitOn " ").flatMap (·.splitOn "\t")).filter (!·.isEmpty)
+    let isVar := words.head? == some "variable"
+    let (pushN, popN) := match words with
+      | "end" :: r => (0, scopeN r) | "mutual" :: _ => (1, 0)
+      | "section" :: r | "namespace" :: r | "public" :: "section" :: r | "noncomputable" :: "section" :: r
+      | "public" :: "noncomputable" :: "section" :: r | "noncomputable" :: "public" :: "section" :: r => (scopeN r, 0)
+      | _ => (0, 0)
+    if inVar && (isVar || pushN > 0 || popN > 0 || t.isEmpty || indentOf ln ≤ varInd) then
+      frames := flush buf frames; inVar := false; buf := ""
+    if isVar then inVar := true; varInd := indentOf ln; buf := ln ++ "\n"
+    else if inVar then buf := buf ++ ln ++ "\n"
+    else if pushN > 0 then for _ in [0 : pushN] do frames := frames.push ({}, {})
+    else if popN > 0 then for _ in [0 : popN] do if frames.size > 1 then frames := frames.pop
+  if inVar then frames := flush buf frames
+  return frames.foldl (init := ({}, {})) fun (av, pv) (a, p) => (a.fold (·.insert ·) av, p.fold (·.insert ·) pv)
 
-/-- Find top-level `:=` or `where` split index (respecting nested delimiters and statement-local
-`let`/`letI`/`have`/`haveI` binders), returning `(splitIdx?, depth', pendingBinders')`. -/
+/-- Find top-level `:=` or `where` split index (tracking nested delimiters and statement-local binders). -/
 def topLevelBodySplit (s : String) (depth pending : Nat) : Option Nat × Nat × Nat := Id.run do
-  let cs := s.toList.toArray; let n := cs.size; let mut d := depth; let mut p := pending; let mut i : Nat := 0
+  let cs := s.toList.toArray; let n := cs.size; let mut d := depth; let mut p := pending; let mut i := 0
   while i < n do
     let c := cs[i]!
-    if c == '(' || c == '[' || c == '{' || c == '⟨' || c == '⦃' then d := d + 1; i := i + 1
-    else if c == ')' || c == ']' || c == '}' || c == '⟩' || c == '⦄' then
-      if d > 0 then d := d - 1
-      i := i + 1
+    if isOpenDelim c then d := d + 1; i := i + 1
+    else if isCloseDelim c then d := d - 1; i := i + 1
     else if d == 0 then
       if c == ':' && i + 1 < n && cs[i + 1]! == '=' then
         if p == 0 then return (some i, d, p)
         p := p - 1; i := i + 2
       else if c == '←' || (c == '<' && i + 1 < n && cs[i + 1]! == '-') then
-        if p > 0 then p := p - 1
-        i := i + (if c == '←' then 1 else 2)
+        p := p - 1; i := i + (if c == '←' then 1 else 2)
       else if isIdentChar c then
-        let st := i
-        while i < n && isIdentChar cs[i]! do i := i + 1
+        let st := i; while i < n && isIdentChar cs[i]! do i := i + 1
         if st == 0 || cs[st - 1]! != '.' then
           let tok := String.ofList (cs.extract st i).toList
           if tok == "where" then return (some st, d, p)
@@ -3190,57 +3225,45 @@ def topLevelBodySplit (s : String) (depth pending : Nat) : Option Nat × Nat × 
     else i := i + 1
   return (none, d, p)
 
-/-- Declared header binder names before return-type `:` and 1-based line where signature ends. -/
+/-- Declared binder names (header before `:` plus conclusion binders after `:`) and signature end line. -/
 def declSigBindersAndEnd (codeLines : Array String) (selLo hi : Nat) : Std.HashSet String × Nat := Id.run do
-  let mut sig := ""; let mut depth : Nat := 0; let mut pending : Nat := 0; let mut endLn := hi
+  let mut sig := ""; let mut d := 0; let mut p := 0; let mut endLn := hi
   for ln in [max 1 selLo : min codeLines.size hi + 1] do
-    let s := codeLines[ln - 1]!
-    let (split?, d', p') := topLevelBodySplit s depth pending
-    depth := d'; pending := p'
+    let s := codeLines[ln - 1]!; let (split?, d', p') := topLevelBodySplit s d p; d := d'; p := p'
     match split? with
-    | some idx =>
-      sig := sig ++ String.ofList ((s.toList.toArray.extract 0 idx).toList) ++ "\n"
-      endLn := ln
-      break
+    | some idx => sig := sig ++ String.ofList ((s.toList.toArray.extract 0 idx).toList) ++ "\n"; endLn := ln; break
     | none => sig := sig ++ s ++ "\n"
-  return (extractBinderNames sig true, endLn)
+  let (hdr, concl) := splitTopColon sig
+  return (extractBinderNames concl true false (extractBinderNames hdr false false {}), endLn)
 
-/-- Whether comment/string-stripped `declSrc` syntactically evidences a dotted tuple chain `chain`
-(used only to drop chains synthesized by unfolding `abbrev`s inside `inferInstanceAs`/`Decidable.intro`). -/
+/-- Whether comment/string-stripped `declSrc` syntactically evidences dotted chain `chain`
+(used only to drop `abbrev`-unfolding chains inside `inferInstanceAs`/`Decidable.intro`). -/
 def sourceConfirmsChain (declSrc : String) (chain : String) : Bool := Id.run do
   if !chain.startsWith "." then return true
-  let prefixProjs := ["Prod.fst", "Prod.snd", "PProd.fst", "PProd.snd",
-    "Sigma.fst", "Sigma.snd", "PSigma.fst", "PSigma.snd", "|>"]
-  if prefixProjs.any (hasSub declSrc ·) then return true
+  if ["Prod.fst", "Prod.snd", "PProd.fst", "PProd.snd", "Sigma.fst", "Sigma.snd", "PSigma.fst", "PSigma.snd", "|>"].any
+      (hasSub declSrc ·) then return true
   let steps := ((chain.splitOn ".").filter (!·.isEmpty)).toArray
   if steps.size < 2 then return true
-  let matchStep (st tok : String) : Bool :=
-    (st == "1" && (tok == "1" || tok == "fst")) || (st == "2" && (tok == "2" || tok == "snd"))
+  let matchStep (st tok : String) := (st == "1" && (tok == "1" || tok == "fst")) || (st == "2" && (tok == "2" || tok == "snd"))
   let cs := declSrc.toList.toArray; let n := cs.size
-  let readDotTok (pos : Nat) : Option (String × Nat) := Id.run do
+  let dotTok (pos : Nat) : Option (String × Nat) := Id.run do
     if pos < n && cs[pos]! == '.' then
-      let st := pos + 1; let mut ed := st
-      while ed < n && isIdentChar cs[ed]! do ed := ed + 1
+      let st := pos + 1; let mut ed := st; while ed < n && isIdentChar cs[ed]! do ed := ed + 1
       if ed > st then return some (String.ofList (cs.extract st ed).toList, ed)
     return none
   for i in [0 : n] do
-    if cs[i]! == '.' then
-      if let some (tok1, next1) := readDotTok i then
-        let mut j := next1
-        while j < n && (cs[j]! == ' ' || cs[j]! == '\t' || cs[j]! == '\n' ||
-            cs[j]! == ')' || cs[j]! == ']' || cs[j]! == '}' || cs[j]! == '⟩' || cs[j]! == '⦄') do
-          j := j + 1
-        if let some (tok2, _) := readDotTok j then
-          for k in [0 : steps.size - 1] do
-            if matchStep steps[k]! tok1 && matchStep steps[k + 1]! tok2 then
-              return true
+    if let some (tok1, next1) := dotTok i then
+      let mut j := next1
+      while j < n && (cs[j]! == ' ' || cs[j]! == '\t' || cs[j]! == '\n' || isCloseDelim cs[j]!) do j := j + 1
+      if let some (tok2, _) := dotTok j then
+        for k in [0 : steps.size - 1] do
+          if matchStep steps[k]! tok1 && matchStep steps[k + 1]! tok2 then return true
   return false
 
 /-- Compute which arguments of `fn` applied to `args` are explicit user arguments. -/
 def explicitArgMask (fn : Expr) (args : Array Expr) : MetaM (Array Bool) := do
   let fnName? := fn.consumeMData.constName?
-  let skipMotive := fnName?.any isMatcherOrRecursor
-  let isNatFix := fnName? == some ``WellFounded.Nat.fix
+  let skipMotive := fnName?.any isMatcherOrRecursor; let isNatFix := fnName? == some ``WellFounded.Nat.fix
   let mut ty ← try Meta.inferType fn catch _ => return Array.replicate args.size true
   let mut mask : Array Bool := Array.mkEmpty args.size
   for i in [0 : args.size] do
@@ -3252,65 +3275,107 @@ def explicitArgMask (fn : Expr) (args : Array Expr) : MetaM (Array Bool) := do
     | _ => mask := mask.push true
   return mask
 
+def isBelowType (t : Expr) : Bool :=
+  match t.consumeMData.getAppFn.consumeMData with | .const (.str _ s) _ => s == "below" || s == "ibelow" | _ => false
+
+def headConstIs (t : Expr) (c : Name) : Bool := t.consumeMData.getAppFn.consumeMData.constName? == some c
+
+partial def isSyntheticRootChain (skipPProd skipPSigma : Std.HashSet FVarId) (e : Expr) : Bool := go e none
+where
+  go (cur : Expr) (req? : Option Name) : Bool :=
+    match projStep? cur with
+    | some (s, _, nxt) => if req?.all (· == s) && (s == ``PProd || s == ``PSigma) then go nxt (some s) else false
+    | none => match cur.consumeMData, req? with
+      | .fvar fv, some s => (s == ``PProd && skipPProd.contains fv) || (s == ``PSigma && skipPSigma.contains fv)
+      | _, _ => false
+
+structure ScanCfg where
+  declSrc : String
+  skipVars : Std.HashSet String := {}
+  allSecVars : Std.HashSet String := {}
+  declBinders : Std.HashSet String := {}
+  isBelow : Bool := false
+
 /-- Exact `MetaM` walker collecting projection-chain labels outside proofs, implicit args,
-and efficiency predicates. -/
-partial def scanExprMeta (inBody inSynth : Bool) (declSrc : String) (skipVars : Std.HashSet String)
-    (atTopForall : Bool) (letProjs : Std.HashMap FVarId (Name × String)) (hits : IO.Ref (Array String))
-    (e : Expr) : MetaM Unit := do
+efficiency predicates, and compiler-synthesized recursion projections. -/
+partial def scanExprMeta (cfg : ScanCfg) (inBody inSynth atTopForall : Bool)
+    (letProjs : Std.HashMap FVarId (Name × String)) (skipPProd skipPSigma : Std.HashSet FVarId)
+    (hits : IO.Ref (Array String)) (e : Expr) : MetaM Unit := do
   if ← (try Meta.isProof e catch _ => pure false) then return
   let e' := e.consumeMData
   if e'.isApp && e'.getAppFn.consumeMData.constName?.any isEfficiencyPred then return
-  if let some (firstLbl, inner, core, extraArgs) := splitProjHead? e' then
-    let rec peel (cur : Expr) (acc : List String) : List String × Expr :=
-      match projStep? cur with | some (lbl, nxt) => peel nxt (lbl :: acc) | none => (acc, cur.consumeMData)
-    let (steps, base) := peel inner [firstLbl]
+  if let some (firstStruct, firstLbl, inner, core, extraArgs) := splitProjHead? e' then
+    let rec peel (cur : Expr) (acc : List (Name × String)) : List (Name × String) × Expr :=
+      match projStep? cur with | some (s, lbl, nxt) => peel nxt ((s, lbl) :: acc) | none => (acc, cur.consumeMData)
+    let (rawSteps, base) := peel inner [(firstStruct, firstLbl)]
+    let steps : List (Name × String) := match base with
+      | .fvar fv =>
+        if skipPProd.contains fv then rawSteps.dropWhile (fun p => p.1 == ``PProd)
+        else if skipPSigma.contains fv then rawSteps.dropWhile (fun p => p.1 == ``PSigma)
+        else rawSteps
+      | _ => rawSteps
     if steps.length ≥ 2 then
-      let ch := String.join steps
-      if !inSynth || sourceConfirmsChain declSrc ch then
-        hits.modify (·.push ch)
-      scanExprMeta inBody inSynth declSrc skipVars false letProjs hits base
-    else match base with
+      let ch := String.join (steps.map (fun p => p.2))
+      if !inSynth || sourceConfirmsChain cfg.declSrc ch then hits.modify (·.push ch)
+      scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits base
+    else if steps.length == 1 then
+      match base with
       | .fvar fv =>
         if let some (varName, rhsLbl) := letProjs[fv]? then
-          hits.modify (·.push s!"{varName}{firstLbl} (via let {varName} := …{rhsLbl})")
-      | _ => scanExprMeta inBody inSynth declSrc skipVars false letProjs hits base
+          hits.modify (·.push s!"{varName}{steps[0]!.2} (via let {varName} := …{rhsLbl})")
+      | _ => scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits base
     if !extraArgs.isEmpty then
       let mask ← explicitArgMask core extraArgs
       for i in [0 : extraArgs.size] do
-        if mask[i]! then scanExprMeta inBody inSynth declSrc skipVars false letProjs hits extraArgs[i]!
+        if mask[i]! then scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits extraArgs[i]!
     return
   match e' with
   | .forallE n t b bi =>
-    unless !inBody && atTopForall && !n.isAnonymous && skipVars.contains n.toString do
-      scanExprMeta inBody inSynth declSrc skipVars false letProjs hits t
+    let isSecVar := !inBody && atTopForall &&
+      ((bi.isInstImplicit && n.hasMacroScopes) ||
+       (cfg.allSecVars.contains n.toString && !cfg.declBinders.contains n.toString))
+    unless isSecVar && !n.isAnonymous && cfg.skipVars.contains n.toString do
+      scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits t
     Meta.withLocalDecl n bi t fun x =>
-      scanExprMeta inBody inSynth declSrc skipVars atTopForall letProjs hits (b.instantiate1 x)
+      scanExprMeta cfg inBody inSynth isSecVar letProjs skipPProd skipPSigma hits (b.instantiate1 x)
   | .lam n t b bi =>
-    unless inBody do scanExprMeta inBody inSynth declSrc skipVars false letProjs hits t
+    unless inBody do scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits t
     Meta.withLocalDecl n bi t fun x =>
-      scanExprMeta inBody inSynth declSrc skipVars false letProjs hits (b.instantiate1 x)
+      let sp := if cfg.isBelow && isBelowType t then skipPProd.insert x.fvarId! else skipPProd
+      scanExprMeta cfg inBody inSynth false letProjs sp skipPSigma hits (b.instantiate1 x)
   | .letE n t v b _ =>
-    unless inBody do scanExprMeta inBody inSynth declSrc skipVars false letProjs hits t
+    unless inBody do scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits t
     if ← (try Meta.isProp t catch _ => pure false) then
-      Meta.withLetDecl n t v fun x =>
-        scanExprMeta inBody inSynth declSrc skipVars false letProjs hits (b.instantiate1 x)
+      Meta.withLetDecl n t v fun x => scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits (b.instantiate1 x)
     else
-      scanExprMeta inBody inSynth declSrc skipVars false letProjs hits v
-      let rhsLbl? := if n.hasMacroScopes || n.isAnonymous then none else (projStep? v).map (·.1)
+      scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits v
+      let synthRoot := isSyntheticRootChain skipPProd skipPSigma v
+      let rhsLbl? := if synthRoot || n.hasMacroScopes || n.isAnonymous then none else (projStep? v).map (·.2.1)
       Meta.withLetDecl n t v fun x =>
         let lp := match rhsLbl? with | some lbl => letProjs.insert x.fvarId! (n, lbl) | none => letProjs
-        scanExprMeta inBody inSynth declSrc skipVars false lp hits (b.instantiate1 x)
+        let sp := if synthRoot && (headConstIs t ``PProd || isBelowType t) then skipPProd.insert x.fvarId! else skipPProd
+        let ss := if synthRoot && headConstIs t ``PSigma then skipPSigma.insert x.fvarId! else skipPSigma
+        scanExprMeta cfg inBody inSynth false lp sp ss hits (b.instantiate1 x)
   | .app _ _ =>
-    let fn := e'.getAppFn; let args := e'.getAppArgs
-    let inSynth' := inSynth || fn.consumeMData.constName? == some ``Decidable.intro
-    scanExprMeta inBody inSynth' declSrc skipVars false letProjs hits fn
+    let fn := e'.getAppFn; let args := e'.getAppArgs; let fnName? := fn.consumeMData.constName?
+    let inSynth' := inSynth || fnName? == some ``Decidable.intro
+    let wfIdx? := if fnName? == some ``WellFounded.Nat.fix then some 3 else if fnName? == some ``WellFounded.fix then some 4 else none
+    scanExprMeta cfg inBody inSynth' false letProjs skipPProd skipPSigma hits fn
     let mask ← explicitArgMask fn args
     for i in [0 : args.size] do
-      if mask[i]! then scanExprMeta inBody inSynth' declSrc skipVars false letProjs hits args[i]!
-  | .proj _ _ b => scanExprMeta inBody inSynth declSrc skipVars false letProjs hits b
+      if mask[i]! then
+        if wfIdx? == some i then
+          if let .lam n t b bi := args[i]!.consumeMData then
+            if headConstIs t ``PSigma then
+              Meta.withLocalDecl n bi t fun x =>
+                scanExprMeta cfg inBody inSynth' false letProjs skipPProd (skipPSigma.insert x.fvarId!) hits (b.instantiate1 x)
+              continue
+        scanExprMeta cfg inBody inSynth' false letProjs skipPProd skipPSigma hits args[i]!
+  | .proj _ _ b => scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits b
   | _ => pure ()
 
-inductive CandKind | typeOnly | defWithBody (canBeAccessor : Bool) | induct (numParams : Nat) (ctors : Array Name)
+inductive BodyTarget | self | direct (h : Name) (isBelow : Bool) | mutualWF (h : Name) (path : List Bool) | mutualFix (h : Name) (path : List Bool)
+inductive CandKind | typeOnly | defWithBody (canBeAccessor : Bool) (target : BodyTarget) | induct (numParams : Nat) (ctors : Array Name)
 
 structure CandidateDecl where
   relPath : String
@@ -3321,85 +3386,177 @@ structure CandidateDecl where
   endLine : Nat
   kind : CandKind
   skipVars : Std.HashSet String
+  allSecVars : Std.HashSet String
+  declBinders : Std.HashSet String
   declSrc : String
   usesInferInstanceAs : Bool
 
-/-- Lightweight per-module pre-filter (reads only `.olean` parts; reads source only on candidates). -/
+def peelAllLams : Expr → Expr | .mdata _ b | .lam _ _ b _ => peelAllLams b | e => e
+
+partial def peelPSumPath (e : Expr) : List Bool :=
+  let e' := e.consumeMData
+  if !e'.isApp then [] else match e'.getAppFn.consumeMData with
+    | .const ``PSum.inl _ => [false]
+    | .const ``PSum.inr _ => true :: (e'.getAppArgs.back?.map peelPSumPath |>.getD [])
+    | _ => []
+
+partial def peelPProdCall (e : Expr) (acc : List Bool := []) : Expr × List Bool :=
+  let e' := e.consumeMData
+  match e' with
+  | .proj s idx inner => if s == ``PProd && idx ≤ 1 then peelPProdCall inner ((idx == 1) :: acc) else (e', acc)
+  | _ => if e'.isApp then peelPProdCall e'.getAppFn acc else (e', acc)
+
+def resolveBodyTarget (fullMap : Std.HashMap Name ConstantInfo) (userMap : Std.HashMap Name Name)
+    (ci : ConstantInfo) (val : Expr) : BodyTarget × Expr × Expr :=
+  let uDecl := privateToUserName ci.name
+  let find? (suf : Name) :=
+    let nm := uDecl ++ suf
+    let hit? := fullMap[nm]?.map (nm, ·) |>.orElse fun _ => userMap[nm]?.bind fun r => fullMap[r]?.map (r, ·)
+    hit?.bind fun (r, hci) => (hci.value? (allowOpaque := true)).map (r, hci, ·)
+  if let some (h, hci, hv) := find? `_unsafe_rec then (.direct h false, hci.type, hv)
+  else if let some (h, hci, hv) := find? `_sunfold then (.direct h false, hci.type, hv)
+  else if let some (h, hci, hv) := find? `_f then (.direct h true, hci.type, hv)
+  else if let some (h, hci, hv) := find? `_unary then (.direct h false, hci.type, hv)
+  else
+    let core := peelAllLams val
+    let mutWF? := if !core.isApp then none else match core.getAppFn.consumeMData with
+      | .const h _ => if (privateToUserName h).toString.endsWith "._mutual" then
+          fullMap[h]?.bind fun hci => (hci.value? (allowOpaque := true)).map
+            (.mutualWF h (core.getAppArgs.back?.map peelPSumPath |>.getD []), hci.type, ·)
+        else none
+      | _ => none
+    mutWF?.getD <|
+      let (hd, pprodPath) := peelPProdCall core
+      let mutFix? : Option (BodyTarget × Expr × Expr) := match hd with
+        | .const h _ => if (privateToUserName h).toString.endsWith ".mutual" then
+            fullMap[h]?.bind fun hci => (hci.value? (allowOpaque := true)).bind fun hv =>
+              let hc := peelAllLams hv
+              if hc.isApp && hc.getAppFn.consumeMData.constName?.any (fun n => n.toString.startsWith "Lean.Order.") then
+                some (.mutualFix h pprodPath, hci.type, hv)
+              else none
+          else none
+        | _ => none
+      mutFix?.getD (.self, ci.type, val)
+
+def cloneName : Name → Name
+  | .anonymous => .anonymous
+  | .str p s => .str (cloneName p) (String.ofList s.toList)
+  | .num p i => .num (cloneName p) (toString i).toNat!
+
+def cloneTarget : BodyTarget → BodyTarget
+  | .self => .self
+  | .direct h b => .direct (cloneName h) b
+  | .mutualWF h p => .mutualWF (cloneName h) p
+  | .mutualFix h p => .mutualFix (cloneName h) p
+
+/-- Lightweight per-module pre-filter (reads only `.olean` parts, freeing their regions before returning). -/
 unsafe def prefilterModule (libDir srcDir : System.FilePath) (modName : Name) :
-    IO (Option (Array CandidateDecl × Array CompactedRegion)) := do
+    IO (Option (Array CandidateDecl)) := do
   let base := (libDir / System.FilePath.mk (modName.toString.replace "." "/")).addExtension "olean"
   unless ← base.pathExists do return none
   let (expData, srvData, fullData, regions) ← readModuleParts base
-  let mut exportedNames : NameSet := {}
-  for c in expData.constants do exportedNames := exportedNames.insert c.name
-  let mut ranges : NameMap DeclarationRanges := {}
-  let mut instances : NameSet := {}; let mut projections : NameSet := {}; let mut certDecls : NameSet := {}
-  for entries in #[expData.entries, srvData.entries, fullData.entries] do
-    for (ext, es) in entries do
-      let uext := privateToUserName ext
-      if ext == `Lean.declRangeExt then
-        for e in es do let (n, r) := (unsafeCast e : Name × DeclarationRanges); ranges := ranges.insert n r
-      else if ext == `Lean.projectionFnInfoExt then
-        for e in es do projections := projections.insert (unsafeCast e : Name × ProjectionFunctionInfo).1
-      else if ext == `Lean.Meta.instanceExtension then
-        for e in es do
-          let ent := match (unsafeCast e : ScopedEnvExtension.Entry Meta.InstanceEntry) with
-            | .global a => a | .scoped _ a => a
-          if let some n := ent.globalName? then instances := instances.insert n
-      else if uext == `Cslib.Tactic.certificateExt then
-        for e in es do
-          let nm := match (unsafeCast e : ScopedEnvExtension.Entry ((Name × Name × Bool) × Name × Array Name)) with
-            | .global p => p.2.1 | .scoped _ p => p.2.1
-          certDecls := certDecls.insert nm
-  let mut fullMap : Std.HashMap Name ConstantInfo := {}
-  for c in fullData.constants do fullMap := fullMap.insert c.name c
-  let mut rawCands : Array (ConstantInfo × DeclarationRanges × CandKind) := #[]
-  for ci in fullData.constants do
-    if !exportedNames.contains ci.name || isPrivateName ci.name || certDecls.contains ci.name ||
-        projections.contains ci.name || isGenerated ci.name then continue
-    let some r := ranges.find? ci.name | continue
-    match ci with
-    | .thmInfo v | .axiomInfo v =>
-      if exprHasCandidate [] v.type then rawCands := rawCands.push (ci, r, .typeOnly)
-    | .defnInfo v =>
-      let isInst := instances.contains ci.name
-      let checkBody := isInst || !isAccessorBody none v.value
-      let (bodyCore, lp) := peelBinders true (countLeadingForalls v.type) v.value
-      if exprHasCandidate [] v.type || (checkBody && exprHasCandidate lp bodyCore) then
-        rawCands := rawCands.push (ci, r, if checkBody then .defWithBody (!isInst) else .typeOnly)
-    | .opaqueInfo v =>
-      let (bodyCore, lp) := peelBinders true (countLeadingForalls v.type) v.value
-      if exprHasCandidate [] v.type || exprHasCandidate lp bodyCore then
-        rawCands := rawCands.push (ci, r, .defWithBody false)
-    | .inductInfo v =>
-      let ctors := v.ctors.toArray
-      let hit := exprHasCandidate [] v.type || ctors.any fun cn =>
-        match fullMap[cn]? with
-        | some (.ctorInfo cv) => let (cb, lp) := peelBinders false v.numParams cv.type; exprHasCandidate lp cb
-        | _ => false
-      if hit then rawCands := rawCands.push (ci, r, .induct v.numParams ctors)
-    | .ctorInfo _ | .recInfo _ | .quotInfo _ => pure ()
-  if rawCands.isEmpty then return some (#[], regions)
-  let relPath := modToRelPath modName; let srcPath := srcDir / System.FilePath.mk relPath
-  let srcText ← if ← srcPath.pathExists then IO.FS.readFile srcPath else pure ""
-  let codeLines := ((stripComments srcText).splitOn "\n").toArray
-  let mut cands : Array CandidateDecl := #[]
-  for (ci, r, kind) in rawCands do
-    let lo := r.range.pos.line; let hi := r.range.endPos.line; let selLo := r.selectionRange.pos.line
-    if !hasUserDeclKeyword codeLines lo selLo || hasCertAttr codeLines lo selLo then continue
-    let (sigBinders, sigEnd) := declSigBindersAndEnd codeLines selLo hi
-    let varAbove := sectionVarNamesAbove codeLines lo
-    let skipVars := if varAbove.isEmpty then {} else
-      varAbove.fold (init := {}) fun acc v => if sigBinders.contains v then acc else acc.insert v
-    let endLine := match kind with | .typeOnly => sigEnd | _ => hi
-    let mut declSrc := ""
-    for ln in [max 1 lo : min codeLines.size endLine + 1] do
-      declSrc := declSrc ++ codeLines[ln - 1]! ++ "\n"
-    cands := cands.push {
-      relPath, name := ci.name, userDecl := (privateToUserName ci.name).toString,
-      line := selLo, startLine := lo, endLine, kind, skipVars, declSrc,
-      usesInferInstanceAs := hasSub declSrc "inferInstanceAs" }
-  return some (cands, regions)
+  try
+    let mut exportedNames : NameSet := {}; for c in expData.constants do exportedNames := exportedNames.insert c.name
+    let mut ranges : NameMap DeclarationRanges := {}
+    let mut instances : NameSet := {}; let mut projections : NameSet := {}; let mut certDecls : NameSet := {}
+    for entries in #[expData.entries, srvData.entries, fullData.entries] do
+      for (ext, es) in entries do
+        let uext := privateToUserName ext
+        if ext == `Lean.declRangeExt then
+          for e in es do let (n, r) := (unsafeCast e : Name × DeclarationRanges); ranges := ranges.insert n r
+        else if ext == `Lean.projectionFnInfoExt then
+          for e in es do projections := projections.insert (unsafeCast e : Name × ProjectionFunctionInfo).1
+        else if ext == `Lean.Meta.instanceExtension then
+          for e in es do
+            let ent := match (unsafeCast e : ScopedEnvExtension.Entry Meta.InstanceEntry) with | .global a | .scoped _ a => a
+            if let some n := ent.globalName? then instances := instances.insert n
+        else if uext == `Cslib.Tactic.certificateExt then
+          for e in es do
+            let nm := match (unsafeCast e : ScopedEnvExtension.Entry ((Name × Name × Bool) × Name × Array Name)) with
+              | .global p | .scoped _ p => p.2.1
+            certDecls := certDecls.insert nm
+    let mut fullMap : Std.HashMap Name ConstantInfo := {}; let mut userMap : Std.HashMap Name Name := {}
+    for c in fullData.constants do
+      fullMap := fullMap.insert c.name c
+      if isPrivateName c.name then userMap := userMap.insert (privateToUserName c.name) c.name
+    let mut rawCands : Array (ConstantInfo × DeclarationRanges × CandKind) := #[]
+    for ci in fullData.constants do
+      if !exportedNames.contains ci.name || isPrivateName ci.name || certDecls.contains ci.name ||
+          projections.contains ci.name || isGenerated ci.name then continue
+      let some r := ranges.find? ci.name | continue
+      match ci with
+      | .thmInfo v | .axiomInfo v =>
+        if exprHasCandidate [] v.type then rawCands := rawCands.push (ci, r, .typeOnly)
+      | .defnInfo _ | .opaqueInfo _ =>
+        let some val := ci.value? (allowOpaque := true) | continue
+        let isOpaque := match ci with | .opaqueInfo _ => true | _ => false
+        let isInst := !isOpaque && instances.contains ci.name
+        let (target, bTy, bVal) := resolveBodyTarget fullMap userMap ci val
+        let isRec := match target with | .self => false | _ => true
+        let checkBody := isOpaque || isInst || isRec || !isAccessorBody none val
+        let (bodyCore, lp) := peelBinders true (countLeadingForalls bTy) bVal
+        if exprHasCandidate [] ci.type || (checkBody && exprHasCandidate lp bodyCore) then
+          rawCands := rawCands.push (ci, r, if checkBody then .defWithBody (!isOpaque && !isInst && !isRec) target else .typeOnly)
+      | .inductInfo v =>
+        let ctors := v.ctors.toArray
+        let hit := exprHasCandidate [] v.type || ctors.any fun cn =>
+          match fullMap[cn]? with
+          | some (.ctorInfo cv) => let (cb, lp) := peelBinders false v.numParams cv.type; exprHasCandidate lp cb
+          | _ => false
+        if hit then rawCands := rawCands.push (ci, r, .induct v.numParams ctors)
+      | .ctorInfo _ | .recInfo _ | .quotInfo _ => pure ()
+    if rawCands.isEmpty then return some #[]
+    let relPath := modToRelPath modName; let srcPath := srcDir / System.FilePath.mk relPath
+    let srcText ← if ← srcPath.pathExists then IO.FS.readFile srcPath else pure ""
+    let codeLines := ((stripComments srcText).splitOn "\n").toArray
+    let mut cands : Array CandidateDecl := #[]
+    for (ci, r, kind) in rawCands do
+      let lo := r.range.pos.line; let hi := r.range.endPos.line; let selLo := r.selectionRange.pos.line
+      if !hasUserDeclKeyword codeLines lo selLo || hasCertAttr codeLines lo selLo then continue
+      let (declBinders, sigEnd) := declSigBindersAndEnd codeLines selLo hi
+      let endLine := match kind with | .typeOnly => sigEnd | _ => hi
+      let mut declSrc := ""
+      for ln in [max 1 lo : min codeLines.size endLine + 1] do declSrc := declSrc ++ codeLines[ln - 1]! ++ "\n"
+      if !declSrc.isEmpty && !hasTupleProjToken declSrc true then continue
+      let (allSecVars, projSecVars) := sectionVarNamesAbove codeLines lo
+      let skipVars : Std.HashSet String :=
+        projSecVars.fold (init := {}) fun acc v => if declBinders.contains v then acc else acc.insert v
+      let name := cloneName ci.name
+      let clonedKind := match kind with
+        | .typeOnly => .typeOnly
+        | .defWithBody acc t => .defWithBody acc (cloneTarget t)
+        | .induct n ctors => .induct n (ctors.map cloneName)
+      cands := cands.push {
+        relPath, name, userDecl := (privateToUserName name).toString, line := selLo,
+        startLine := lo, endLine, kind := clonedKind, skipVars, allSecVars, declBinders, declSrc,
+        usesInferInstanceAs := hasSub declSrc "inferInstanceAs" }
+    return some cands
+  finally
+    for r in regions do r.free
+
+partial def scanMutualWFBranch (cfg : ScanCfg) (inSynth : Bool) (skipPSigma : Std.HashSet FVarId)
+    (hits : IO.Ref (Array String)) (path : List Bool) (e : Expr) : MetaM Unit := do
+  Meta.lambdaTelescope e fun xs core => do
+    let mut ss := skipPSigma
+    for x in xs do
+      let ld ← x.fvarId!.getDecl
+      if headConstIs ld.type ``PSigma && (ld.userName == `_x || ld.userName.hasMacroScopes) then ss := ss.insert x.fvarId!
+    match path with
+    | [] => scanExprMeta cfg true inSynth false {} {} ss hits core
+    | dir :: rest =>
+      let c := core.consumeMData
+      if c.isApp && c.getAppFn.consumeMData.constName? == some ``PSum.casesOn && c.getAppArgs.size ≥ 6 then
+        scanMutualWFBranch cfg inSynth ss hits rest (if dir then c.getAppArgs[5]! else c.getAppArgs[4]!)
+      else scanExprMeta cfg true inSynth false {} {} ss hits core
+
+partial def selectPProdBranch (path : List Bool) (e : Expr) : Expr :=
+  match path with
+  | [] => e
+  | dir :: rest =>
+    let e' := e.consumeMData
+    if e'.isApp && e'.getAppFn.consumeMData.constName? == some ``PProd.mk && e'.getAppArgs.size ≥ 4 then
+      selectPProdBranch rest (if dir then e'.getAppArgs[3]! else e'.getAppArgs[2]!)
+    else e'
 
 def verifyInEnv (env : Environment) (cands : Array CandidateDecl) : IO (Array ProjFinding) := do
   let ctx : Core.Context := { fileName := "<FrontierLint.Projections>", fileMap := default }
@@ -3407,19 +3564,45 @@ def verifyInEnv (env : Environment) (cands : Array CandidateDecl) : IO (Array Pr
   for cand in cands do
     let some ci := env.find? cand.name | continue
     let hitsRef ← IO.mkRef (#[] : Array String)
+    let bodyCfg (isBelow := false) : ScanCfg := { declSrc := cand.declSrc, isBelow }
+    let baseCfg : ScanCfg := {
+      declSrc := cand.declSrc, skipVars := cand.skipVars, allSecVars := cand.allSecVars, declBinders := cand.declBinders }
     let act : MetaM Unit := do
-      scanExprMeta false false cand.declSrc cand.skipVars true {} hitsRef ci.type
+      scanExprMeta baseCfg false false true {} {} {} hitsRef ci.type
       match cand.kind with
-      | .defWithBody canBeAccessor =>
+      | .defWithBody canBeAccessor .self =>
         if let some val := ci.value? (allowOpaque := true) then
           unless canBeAccessor && isAccessorBody (some env) val do
             Meta.lambdaBoundedTelescope val (countLeadingForalls ci.type) fun _ body =>
-              scanExprMeta true cand.usesInferInstanceAs cand.declSrc {} false {} hitsRef body
+              scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} {} {} hitsRef body
+      | .defWithBody _ (.direct h isBelow) =>
+        if let some (hci, hv) := (env.find? h).bind fun c => (c.value? (allowOpaque := true)).map (c, ·) then
+          Meta.lambdaBoundedTelescope hv (countLeadingForalls hci.type) fun xs body => do
+            let mut sp : Std.HashSet FVarId := {}
+            if isBelow then for x in xs do if isBelowType (← x.fvarId!.getType) then sp := sp.insert x.fvarId!
+            scanExprMeta (bodyCfg isBelow) true cand.usesInferInstanceAs false {} sp {} hitsRef body
+      | .defWithBody _ (.mutualWF h path) =>
+        if let some hv := (env.find? h).bind (·.value? (allowOpaque := true)) then
+          Meta.lambdaTelescope hv fun _ core => do
+            let c := core.consumeMData; let fn? := c.getAppFn.consumeMData.constName?
+            let step? := if fn? == some ``WellFounded.Nat.fix then c.getAppArgs[3]? else if fn? == some ``WellFounded.fix then c.getAppArgs[4]? else none
+            match step? with
+            | some step => scanMutualWFBranch (bodyCfg) cand.usesInferInstanceAs {} hitsRef path step
+            | none => scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} {} {} hitsRef core
+      | .defWithBody _ (.mutualFix h path) =>
+        if let some hv := (env.find? h).bind (·.value? (allowOpaque := true)) then
+          Meta.lambdaTelescope hv fun _ core => do
+            match core.consumeMData.getAppArgs[2]?.map Expr.consumeMData with
+            | some (.lam n t b bi) =>
+              Meta.withLocalDecl n bi t fun x =>
+                scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} (({} : Std.HashSet FVarId).insert x.fvarId!) {} hitsRef
+                  (selectPProdBranch path (b.instantiate1 x))
+            | _ => scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} {} {} hitsRef core
       | .induct numParams ctors =>
         for cn in ctors do
           if let some (.ctorInfo cv) := env.find? cn then
             Meta.forallBoundedTelescope cv.type (some numParams) fun _ ctorBody =>
-              scanExprMeta false false cand.declSrc {} false {} hitsRef ctorBody
+              scanExprMeta (bodyCfg) false false false {} {} {} hitsRef ctorBody
       | .typeOnly => pure ()
     discard <| act.toIO ctx { env }
     for ch in (← hitsRef.get) do
@@ -3452,18 +3635,20 @@ unsafe def run (libDir srcDir : System.FilePath) (scanAll : Bool) : IO UInt32 :=
     match pre with
     | .error e => incomplete := incomplete.push s!"{modToRelPath mod}: {e}"
     | .ok none => missing := missing.push mod.toString
-    | .ok (some (cands, regions)) =>
+    | .ok (some cands) =>
       scanned := scanned + 1
       if !cands.isEmpty then byMod := byMod.insert mod cands; candMods := candMods.push mod
-      if regions.isEmpty then stdout.flush
   let mut allFindings : Array ProjFinding := #[]; let mut idx := 0
   let verifyBatch (mods : Array Name) : IO (Array ProjFinding) := do
     let env ← importModules (mods.map fun m => { module := m, importAll := true }) {} (level := .private)
-    let mut fs : Array ProjFinding := #[]
-    for m in mods do fs := fs ++ (← verifyInEnv env (byMod.getD m #[]))
-    return fs
+    try
+      let mut fs : Array ProjFinding := #[]
+      for m in mods do fs := fs ++ (← verifyInEnv env (byMod.getD m #[]))
+      return fs
+    finally
+      env.freeRegions
   while idx < candMods.size do
-    let batch := candMods.extract idx (min candMods.size (idx + 32)); idx := idx + 32
+    let batch := candMods.extract idx (min candMods.size (idx + 16)); idx := idx + 16
     try allFindings := allFindings ++ (← verifyBatch batch)
     catch _ =>
       for m in batch do

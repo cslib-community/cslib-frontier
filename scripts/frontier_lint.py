@@ -1042,6 +1042,8 @@ def _mask_tactics(text: str) -> str:
                     if depth == 0:
                         break
                     depth -= 1
+                elif ch == "," and depth == 0 and "\n" not in text[m.end() : i]:
+                    break
                 elif ch == "\n" and depth == 0:
                     k, stop = i + 1, False
                     while k < n:
@@ -1164,9 +1166,6 @@ def _extract_chains(code: str) -> list[list[str]]:
                 steps, is_num = [], False
             else:
                 break
-        while j + 1 < n and toks[j][0] == "PIPE" and toks[j][1] == "|>" and toks[j + 1][0] == "PFX":
-            steps.append(step_of(toks[j + 1][1]))
-            j += 2
         return steps, j
 
     def parse_seq(i: int, *, stop_close: bool, stop_clause: bool) -> tuple[list[str], int]:
@@ -1182,7 +1181,17 @@ def _extract_chains(code: str) -> list[list[str]]:
                 continue
             if stop_clause and ((k == "OP" and t in _CLAUSE_BREAKS) or (k == "WORD" and t in _EXPR_KWS)):
                 break
-            if can_atom(k, t):
+            if k == "PIPE" and t == "|>" and i + 1 < n and toks[i + 1][0] == "PFX":
+                step = step_of(toks[i + 1][1])
+                if len(items) == 1 and items[0] is not None:
+                    items[0].append(step)
+                else:
+                    for st in items:
+                        if st:
+                            emit(st)
+                    items = [[step]]
+                head, i = False, i + 2
+            elif can_atom(k, t):
                 st, i = parse_atom(i, is_head=head)
                 items.append(st)
                 head = False
@@ -1208,12 +1217,14 @@ def _base_chain_capacity(base_code: str, chain: str) -> int:
     if m_let:
         var, step2, step1 = m_let.group(1), m_let.group(2), m_let.group(3)
         s1_name, s2_name = ("fst" if step1 == "1" else "snd"), ("fst" if step2 == "1" else "snd")
-        if not re.search(rf"\blet\b[^\n:=]*\b{re.escape(var)}\b", base_code):
+        vpat = rf"(?<![\w']){re.escape(var)}(?![\w'])"
+        if not re.search(rf"\blet\b[^\n:=]*{vpat}", base_code) or not re.search(rf"\.(?:{step1}|{s1_name})\b", base_code):
             return 0
-        if not re.search(rf"(?:\.{step1}\b|\.{s1_name}\b)", base_code):
-            return 0
-        direct = len(re.findall(rf"\b{re.escape(var)}\s*\.\s*(?:{step2}|{s2_name})\b", base_code))
-        prefix = len(re.findall(rf"\b(?:Prod|PProd|Sigma|PSigma)\.{s2_name}\b[^\n]*\b{re.escape(var)}\b", base_code))
+        direct = len(re.findall(
+            rf"{vpat}\s*(?:\.\s*(?:{step2}|{s2_name})\b|\|\>\s*(?:_root_\.)?(?:Prod|PProd|Sigma|PSigma)\.{s2_name}\b)",
+            base_code,
+        ))
+        prefix = len(re.findall(rf"\b(?:Prod|PProd|Sigma|PSigma)\.{s2_name}\b[^\n]*{vpat}", base_code))
         return direct + prefix
 
     if _DOTTED_CHAIN_RE.match(chain):
@@ -1436,6 +1447,16 @@ def _all_projection_modules(root: Path, lib_dir: Path) -> list[str]:
     return sorted(mods)
 
 
+def _run_proj_mods(root: Path, lib_dir: Path, mods: list[str] | None) -> tuple[dict[str, list[ProjChain]], dict]:
+    if mods is None:
+        rows = run_binary(root, "projections", lib_dir, scan_all=True, stdin_text="")
+    elif mods:
+        rows = run_binary(root, "projections", lib_dir, scan_all=False, stdin_text="\n".join(mods) + "\n")
+    else:
+        rows = [{"summary": True, "scanned": 0, "missing": [], "incomplete": []}]
+    return _parse_projection_rows(rows)
+
+
 def run_projections(args: argparse.Namespace) -> int:
     if args.allow_increase and not args.update_baseline:
         raise ValueError("--allow-increase needs --update-baseline")
@@ -1444,29 +1465,23 @@ def run_projections(args: argparse.Namespace) -> int:
 
     root = args.root.resolve()
     lib_dir = (args.lib_dir or (root / ".lake/build/lib/lean")).resolve()
+    no_lib_err = f"ERROR: projection check requires compiled `.olean` outputs in `{lib_dir}`; run `lake build` first."
 
     if args.list is not None:
         if not lib_dir.is_dir():
-            print(
-                f"ERROR: projection check requires compiled `.olean` outputs in `{lib_dir}`; run `lake build` first.",
-                file=sys.stderr,
-            )
+            print(no_lib_err, file=sys.stderr)
             return 1
         prefix = args.list.strip("/")
         if prefix.endswith(".lean") and (root / prefix).is_file():
-            rows = run_binary(root, "projections", lib_dir, scan_all=False, stdin_text=module_of(prefix) + "\n")
+            mods: list[str] | None = [module_of(prefix)]
         elif prefix and prefix != "CslibFrontier" and (lib_dir / prefix).is_dir():
             mods = sorted(
                 module_of(p.relative_to(lib_dir).with_suffix(".lean").as_posix())
                 for p in (lib_dir / prefix).rglob("*.olean")
             )
-            rows = (
-                run_binary(root, "projections", lib_dir, scan_all=False, stdin_text="\n".join(mods) + "\n")
-                if mods else [{"summary": True, "scanned": 0, "missing": [], "incomplete": []}]
-            )
         else:
-            rows = run_binary(root, "projections", lib_dir, scan_all=True, stdin_text="")
-        found, stats = _parse_projection_rows(rows)
+            mods = None
+        found, stats = _run_proj_mods(root, lib_dir, mods)
         if _report_build_output_errors(list(stats.get("missing", [])), list(stats.get("incomplete", []))):
             return 1
         if prefix:
@@ -1479,9 +1494,7 @@ def run_projections(args: argparse.Namespace) -> int:
     baseline = load_projection_baseline(baseline_path) if baseline_path.is_file() else {}
     whole = args.all or args.report
 
-    base_sha = ""
-    base_baseline: dict[str, list[str] | int] | None = None
-    renamed: dict[str, str] = {}
+    base_sha, base_baseline, renamed, paths, existing = "", None, {}, [], []
     if not whole:
         base_sha, paths, renamed = changed_projection_files(root, args.base)
         try:
@@ -1499,9 +1512,6 @@ def run_projections(args: argparse.Namespace) -> int:
             print("0 counted projection chain(s) in 0 module(s), checking 0 changed module(s); none exceeds its limit.")
             return 0
         existing = [p for p in paths if (root / p).is_file()]
-    else:
-        paths = []
-        existing = []
 
     missing: list[str] = []
     raw_incomplete: list[str] = []
@@ -1510,23 +1520,11 @@ def run_projections(args: argparse.Namespace) -> int:
             if args.report:
                 print(f"Projection report skipped: no build outputs in `{lib_dir}`; run `lake build` first.")
                 return 0
-            print(
-                f"ERROR: projection check requires compiled `.olean` outputs in `{lib_dir}`; run `lake build` first.",
-                file=sys.stderr,
-            )
+            print(no_lib_err, file=sys.stderr)
             return 1
-        if whole:
-            all_mods = _all_projection_modules(root, lib_dir)
-            rows = (
-                run_binary(root, "projections", lib_dir, scan_all=False, stdin_text="\n".join(all_mods) + "\n")
-                if all_mods else [{"summary": True, "scanned": 0, "missing": [], "incomplete": []}]
-            )
-        else:
-            stdin_text = "\n".join(module_of(p) for p in existing) + "\n"
-            rows = run_binary(root, "projections", lib_dir, scan_all=False, stdin_text=stdin_text)
-        found, stats = _parse_projection_rows(rows)
-        missing = list(stats.get("missing", []))
-        raw_incomplete = list(stats.get("incomplete", []))
+        target_mods = _all_projection_modules(root, lib_dir) if whole else [module_of(p) for p in existing]
+        found, stats = _run_proj_mods(root, lib_dir, target_mods)
+        missing, raw_incomplete = list(stats.get("missing", [])), list(stats.get("incomplete", []))
         if not args.report and _report_build_output_errors(missing, raw_incomplete):
             return 1
     else:
