@@ -509,13 +509,13 @@ private theorem opCode_same_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   have hzz' : z.regs rZero = 0 := hzz.trans (by wram_simp)
   wram_exec * []
   case pos =>
-    refine ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
+    refine ⟨by simp only [opCost, UnionFind.step, UnionFind.compressSteps]; omega, ?_,
       by wram_simp [hzb], by wram_simp [hzn], hz_m, hz_mod⟩
     have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).2.1.val ==
         (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).2.1.val) = true := beq_iff_eq.mpr hc
     simp only [decodeOp, UnionFind.step, hbeq]; wram_simp
   case neg =>
-    refine ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
+    refine ⟨by simp only [opCost, UnionFind.step, UnionFind.compressSteps]; omega, ?_,
       by wram_simp [hzb], by wram_simp [hzn], hz_m, hz_mod⟩
     have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).2.1.val ==
         (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).2.1.val) = false := beq_false_of_ne hc
@@ -571,7 +571,8 @@ private theorem opCode_union_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   have hmod_w : Modifies (Block.mk b (2 * n + 1)).footprint x.mem w'.mem := by
     wram_simp at hz_mod
     simpa only [Finset.union_self] using hz_mod.trans hw'_mod
-  refine WP.of_execWithin hw' ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
+  refine WP.of_execWithin hw'
+    ⟨by simp only [opCost, UnionFind.step, UnionFind.compressSteps]; omega, ?_,
     (hw'.regs_eq (by decide)).trans hzb, (hw'.regs_eq (by decide)).trans hzn, hw'_m, hmod_w⟩
   change (if w'.regs rAns = 0 then some false else if w'.regs rAns = 1 then some true else none) =
     some (rx.val != ry.val)

@@ -589,6 +589,12 @@ in `Fin uf.size`, and `findSteps uf x`. Propositionally equal to `Batteries.Unio
         exact Batteries.UnionFind.lt_rankD_findAux hi }
   (uf', res.1.root, res.2)
 
+/-- Root element returned by `compressWithSteps` (`c.2.1`). -/
+abbrev compressRoot {m : ℕ} (c : Batteries.UnionFind × Fin m × ℕ) : Fin m := c.2.1
+
+/-- Traversal step count returned by `compressWithSteps` (`c.2.2`). -/
+abbrev compressSteps {m : ℕ} (c : Batteries.UnionFind × Fin m × ℕ) : ℕ := c.2.2
+
 /-- The resulting forest from `compressWithSteps` agrees with `Batteries.UnionFind.find`. -/
 @[simp]
 theorem compressWithSteps_fst (uf : Batteries.UnionFind) (x : Fin uf.size) :
@@ -709,9 +715,9 @@ count. -/
     let y' : Fin c₁.1.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
     let c₂ := compressWithSteps c₁.1 y'
     have hsz₂ : c₂.1.size = n := by exact (compressWithSteps_size c₁.1 y').trans hsz₁
-    let r₁ := c₁.2.1.val
-    let r₂ := c₂.2.1.val
-    ⟨⟨c₂.1, hsz₂, s.numComp⟩, r₁ == r₂, c₁.2.2 + c₂.2.2⟩
+    let r₁ := (compressRoot c₁).val
+    let r₂ := (compressRoot c₂).val
+    ⟨⟨c₂.1, hsz₂, s.numComp⟩, r₁ == r₂, compressSteps c₁ + compressSteps c₂⟩
   | .union x y =>
     let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
     let c₁ := compressWithSteps s.uf x'
@@ -719,14 +725,14 @@ count. -/
     let y' : Fin c₁.1.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
     let c₂ := compressWithSteps c₁.1 y'
     have hsz₂ : c₂.1.size = n := by exact (compressWithSteps_size c₁.1 y').trans hsz₁
-    let r₁ := c₁.2.1.val
-    let r₂ := c₂.2.1.val
+    let r₁ := (compressRoot c₁).val
+    let r₂ := (compressRoot c₂).val
     let rx : Fin c₂.1.size := ⟨r₁, by
       rw [compressWithSteps_size c₁.1 y', compressWithSteps_size s.uf x']
-      exact c₁.2.1.isLt⟩
+      exact (compressRoot c₁).isLt⟩
     let ry : Fin c₂.1.size := ⟨r₂, by
       rw [compressWithSteps_size c₁.1 y']
-      exact c₂.2.1.isLt⟩
+      exact (compressRoot c₂).isLt⟩
     have hyroot : c₂.1.parent ry.val = ry.val := by
       have hr : r₂ = c₁.1.rootD y.val := compressWithSteps_root c₁.1 y'
       have hf : c₂.1.rootD r₂ = c₁.1.rootD r₂ := by
@@ -741,7 +747,7 @@ count. -/
       exact hl.trans hsz₂
     let merged := r₁ != r₂
     let numComp' := if merged then s.numComp - 1 else s.numComp
-    ⟨⟨uf', hsz', numComp'⟩, merged, c₁.2.2 + c₂.2.2 + 1⟩
+    ⟨⟨uf', hsz', numComp'⟩, merged, compressSteps c₁ + compressSteps c₂ + 1⟩
   | .numComponents =>
     ⟨s, s.numComp, 1⟩
 

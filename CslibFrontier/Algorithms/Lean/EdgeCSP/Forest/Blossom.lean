@@ -136,7 +136,7 @@ theorem Trace.constraint_first_copies (h : Trace sem f m) {c : Copy F}
     have hod : m.commonNodes.length - 1 = 2 * k + 1 := by omega
     rw [hod, (m.older.ancestry u).nodes_getElem?_odd (m.older.ancestry_length u) k hk] at hn
     simpa only [h.expansion.grown.ancestry_times_eq_stamp u, List.getElem_map, inArc,
-      Arc.copy] using Sum.inr.inj (Option.some.inj hn)
+      Arc.copy, Function.uncurry] using Sum.inr.inj (Option.some.inj hn)
   exact ⟨hside (m.ancestor_constraint_index_lt hc).1 (m.ancestor_at_common_index hc).1 hs,
     hside (m.ancestor_constraint_index_lt hc).2 (m.ancestor_at_common_index hc).2 ht⟩
 

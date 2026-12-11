@@ -82,10 +82,10 @@ private theorem zip_inSpace (f : Bool → Option Bool → Option Bool) :
   have hf := ComputableInSpace.of_finite
     (encIn := encProd encBool (encProd encBool (encSilentOption encBool)))
     (encB := encSilentOption encBool) (fun q : Bool × Bool × Option Bool => f q.2.1 q.2.2)
-  obtain ⟨K, h⟩ := ComputableInSpace.zipFold hf
-    (B := fun q : Bool × List Bool × List Bool => 3 * q.2.1.length) (fun q i => by
+  obtain ⟨K, h⟩ := ComputableInSpace.zipFold (f := fun _ => f) hf
+    (B := fun q : Bool × List Bool × List Bool => 3 * q.2.1.length) (fun p a b i => by
       rw [coefficients_length]
-      exact Nat.mul_le_mul_left 3 ((zipFold_length f q.1 (q.2.1.take i) q.2.2).trans
+      exact Nat.mul_le_mul_left 3 ((zipFold_length f p (a.take i) b).trans
         (by simp only [List.length_take]; exact Nat.min_le_right _ _)))
   have hlin := h.weaken (show
       (fun q : Bool × List Bool × List Bool => K *

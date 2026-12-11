@@ -187,7 +187,7 @@ private theorem subtractList_inSpace :
       encSubInput (encList encNat)
       fun q => K * ((encSubInput q).length + 2 * ((encSubInput q).length +
         q.2.1.length * ((encNat q.1.1).length + 1)) + 1) := by
-  refine ComputableInSpace.zipFold subElem_inSpace fun ⟨⟨p, c⟩, r, acc⟩ i => ?_
+  refine ComputableInSpace.zipFold subElem_inSpace fun ⟨p, c⟩ r acc i => ?_
   rw [zipFold_some]
   have h₁ := length_encList_mapIdx_le (r.take i)
     (fun j v => subElem (p, c) v acc[j]?) (encNat p).length fun _ _ => length_subElem_le ..

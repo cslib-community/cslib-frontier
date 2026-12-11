@@ -59,6 +59,14 @@ namespace TreeSchedule.TreeState
 variable {P : TreeSchedule}
 /-! ## Section 2: `Algorithm 3` (`deleteAndGetQuotient`) and `normalDeleteMem` -/
 
+/-- Quotient component of a `deleteAndGetQuotient` result `(st', quot, val)`. -/
+abbrev deleteQuot {ℓ : ℕ} (r : P.TreeState × Fin (P.quotUniv ℓ) × Fin P.valBound) :
+    Fin (P.quotUniv ℓ) := r.2.1
+
+/-- Value component of a `deleteAndGetQuotient` result `(st', quot, val)`. -/
+abbrev deleteVal {ℓ : ℕ} (r : P.TreeState × Fin (P.quotUniv ℓ) × Fin P.valBound) :
+    Fin P.valBound := r.2.2
+
 /-- **`Algorithm 3` (`DeleteAndGetQuotient`, [LiLiangYuZhou2024, Section 5.3], PDF p. 31 /
 printed p. 30)**: recursively deletes `z_id` from levels `1 .. ℓ` along `u`'s ancestor path while
 maintaining full capacity at levels `2 .. ℓ` via waiting-list replacement and returning
@@ -83,21 +91,21 @@ noncomputable def deleteAndGetQuotient
     | some z_id_prev =>
       let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev z_id_prev
       let z_quot_cur :=
-        (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, res.2.1)).2.2
-      (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, res.2.2)
+        (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, deleteQuot res)).quot
+      (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, deleteVal res)
     | none =>
       let z_qv := (st.nodeQuery scheme (m + 2) (by omega) hℓ u_cur z_id).getD
         (⟨0, P.quotUniv_pos (m + 2)⟩, ⟨0, P.val_pos⟩)
       if hne : w.dom.Nonempty then
-        let popRes := w.pop hne
-        let y_id_cur := popRes.1.1
-        let y_id_prev := popRes.1.2
-        let wait' := popRes.2
+        let popEntry := w.popEntry hne
+        let y_id_cur := popEntry.1
+        let y_id_prev := popEntry.2
+        let wait' := (w.pop hne).2
         let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev y_id_prev
         let y_quot_cur :=
-          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, res.2.1)).2.2
+          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, deleteQuot res)).quot
         (res.1.replaceAtNode scheme (m + 2) h2 hℓ u_cur wait' z_id y_id_cur
-          (y_quot_cur, res.2.2), z_qv.1, z_qv.2)
+          (y_quot_cur, deleteVal res), z_qv.1, z_qv.2)
       else
         (st, z_qv.1, z_qv.2)
 
@@ -127,21 +135,21 @@ theorem deleteAndGetQuotient_succ_succ
       | some z_id_prev =>
         let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev z_id_prev
         let z_quot_cur :=
-          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, res.2.1)).2.2
-        (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, res.2.2)
+          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, deleteQuot res)).quot
+        (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, deleteVal res)
       | none =>
         let z_qv := (st.nodeQuery scheme (m + 2) (by omega) hℓ u_cur z_id).getD
           (⟨0, P.quotUniv_pos (m + 2)⟩, ⟨0, P.val_pos⟩)
         if hne : w.dom.Nonempty then
-          let popRes := w.pop hne
-          let y_id_cur := popRes.1.1
-          let y_id_prev := popRes.1.2
-          let wait' := popRes.2
+          let popEntry := w.popEntry hne
+          let y_id_cur := popEntry.1
+          let y_id_prev := popEntry.2
+          let wait' := (w.pop hne).2
           let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev y_id_prev
           let y_quot_cur :=
-            (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, res.2.1)).2.2
+            (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, deleteQuot res)).quot
           (res.1.replaceAtNode scheme (m + 2) h2 hℓ u_cur wait' z_id y_id_cur
-            (y_quot_cur, res.2.2), z_qv.1, z_qv.2)
+            (y_quot_cur, deleteVal res), z_qv.1, z_qv.2)
         else
           (st, z_qv.1, z_qv.2) := by
   rfl
@@ -620,6 +628,7 @@ theorem deleteAndGetQuotient_spec
         have hny := (SeedAssignment.mem_activeAt_iff.mp hy_act).2
         obtain ⟨hq_rec, hv_rec, storeLvl_y, hpost_y⟩ :=
           ih h1_prev hlt_prev.le _ y vy hdy (hprev y hny) (by omega) hloads_prev
+        dsimp only [deleteQuot, deleteVal, TreeSchedule.LevelCoord.quot]
         rw [← hy_prev, hq_rec, hv_rec, stepCoordEquiv_quotAt st.seeds h1_prev hlt_prev u_cur y hny]
         exact ⟨trivial, trivial, _, hpost_y.replaceAtNode hwf hz_act hslz_eq hy_act hsly hdy hy_id
           (WaitingList.dom_pop_snd _ _) (WaitingList.lookup_pop_snd _ _)⟩
@@ -628,7 +637,7 @@ theorem deleteAndGetQuotient_spec
         subst hz_prev
         obtain ⟨hq_rec, hv_rec, storeLvl', hpost_z⟩ :=
           ih h1_prev hlt_prev.le _ z vz hdz (hprev z hnz) (by omega) hloads_prev
-        dsimp only
+        dsimp only [deleteQuot, deleteVal, TreeSchedule.LevelCoord.quot]
         rw [hq_rec, stepCoordEquiv_quotAt st.seeds h1_prev hlt_prev u_cur z hnz]
         exact ⟨rfl, hv_rec, _, hpost_z.removeWaitAtNode hwf hz_act hslz_lt⟩
 
