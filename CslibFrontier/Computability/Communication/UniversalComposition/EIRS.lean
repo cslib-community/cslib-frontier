@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigdersonLeafSize
 public import CslibFrontier.Computability.Communication.KRWUniversal
-public import CslibFrontier.Computability.Communication.UniversalComposition.CostModel
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Computability.Communication.UniversalComposition.CostModel
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
@@ -403,7 +404,7 @@ theorem clog_formulaSize_add_le_ecomplexity_kwUniversalCompose {m n : ℕ}
       exact Nat.cast_le.mpr q.leafCount_pos
     exact Nat.cast_le.mp h1
   have hclog : Nat.clog 2 (formulaSize f) + n ≤ Nat.clog 2 (4 * m) + p.depth := by
-    rw [← clog_two_mul_two_pow hfs_pos n]
+    rw [← Nat.clog_mul_base_pow one_lt_two (Nat.one_le_iff_ne_zero.mp hfs_pos) n]
     exact Nat.clog_le_of_le_pow (by rwa [mul_comm])
   omega
 

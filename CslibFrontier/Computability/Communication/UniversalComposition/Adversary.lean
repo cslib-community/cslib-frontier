@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.KhrapchenkoTiling
 public import CslibFrontier.Computability.Communication.KRWUniversal
-public import CslibFrontier.Computability.Communication.UniversalComposition.CostModel
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -888,7 +889,7 @@ theorem clog_add_sub_one_le_ecomplexity_krwUniversalCompose {m n : ℕ} :
   have h := clog_le_ecomplexity_of_relTilingNumber
     (mul_two_pow_pred_le_relTilingNumber_krwUniversalCompose (m := m) (n := n))
   refine le_trans (Nat.cast_le.mpr ?_) h
-  rw [clog_two_mul_two_pow hm (n - 1)]
+  rw [Nat.clog_mul_base_pow one_lt_two hm.ne' (n - 1)]
   omega
 
 end DerangementAndHammingFiber

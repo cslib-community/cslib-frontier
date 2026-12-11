@@ -18,7 +18,6 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -58,7 +57,7 @@ open Finset Probability Polynomial
 section AaronsonWigdersonUpper
 
 /-- Exact integer overlap count `#{k : Fin n | x k = true ∧ y k = true}`. -/
-def innerCount {n : ℕ} (x y : BitString n) : ℕ :=
+@[expose] def innerCount {n : ℕ} (x y : BitString n) : ℕ :=
   #{k : Fin n | x k = true ∧ y k = true}
 
 /-- `disjointness x y` holds iff the integer overlap count `innerCount x y` vanishes. -/

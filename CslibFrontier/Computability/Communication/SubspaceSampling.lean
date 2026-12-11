@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.FourierFolding
-public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
-import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
@@ -27,16 +25,13 @@ import Mathlib.Tactic.Ring
 # Low-codimension monochromatic affine subspaces via Fourier density decay
 
 This module proves the monochromatic affine-subspace existence theorem of [TsangWongXieZhang2013]
-by iterative single-parity coordinate elimination (`splitEquiv`) and minority-fraction decay,
-together with `Bool`-linear subspace parameterization via `BitString.linearMapZModEquiv`.
+by iterative single-parity coordinate elimination (`splitEquiv`) and minority-fraction decay.
 
 ## Main results
 
 * `Cslib.Communication.exists_const_affineSubspace_of_fourierSparsity`: every Boolean function
   `f : (ι → Bool) → Bool` of `±1`-Fourier sparsity `s` is constant on an affine subspace defined
   by at most `(Nat.sqrt s + 1) * Nat.clog 2 (s + 1)` parity equations [TsangWongXieZhang2013].
-* `Cslib.Communication.exists_submodule_retract`: linear parameterization `(L, π)` of any
-  `Bool`-submodule `V : Submodule Bool (ι → Bool)` with `L (π v) = v` on `V` and `im(L) ⊆ V`.
 
 ## References
 
@@ -608,48 +603,6 @@ theorem exists_const_affineSubspace_of_fourierSparsity {ι : Type*} [Fintype ι]
       _ ≤ (1 / 2 : ℝ) * (s + 1 : ℝ)⁻¹ := by linarith
       _ < (s + 1 : ℝ)⁻¹ := by linarith
   exact exists_const_affine_of_decay hm1 f le_rfl hspec_le_m hlt
-
-/-- Parameterize a `Bool`-linear subspace `V : Submodule Bool (ι → Bool)` over `ZMod 2` via
-`BitString.linearMapZModEquiv`, returning `k`, `L : (Fin k → Bool) →ₗ[Bool] (ι → Bool)`, and
-`π : (ι → Bool) →ₗ[Bool] (Fin k → Bool)` with `∀ v ∈ V, L (π v) = v` and `∀ u, L u ∈ V`. -/
-theorem exists_submodule_retract {ι : Type*} [Finite ι]
-    (V : Submodule Bool (ι → Bool)) :
-    ∃ (k : ℕ) (L : (Fin k → Bool) →ₗ[Bool] (ι → Bool))
-      (π : (ι → Bool) →ₗ[Bool] (Fin k → Bool)),
-      (∀ v ∈ V, L (π v) = v) ∧ ∀ u, L u ∈ V := by
-  classical
-  let W := BitString.submoduleZModIso ι V
-  let k := Module.finrank (ZMod 2) W
-  let eW : (Fin k → ZMod 2) ≃ₗ[ZMod 2] W :=
-    LinearEquiv.ofFinrankEq (Fin k → ZMod 2) W (by simp [k])
-  let LZ : (Fin k → ZMod 2) →ₗ[ZMod 2] (ι → ZMod 2) := W.subtype.comp eW.toLinearMap
-  obtain ⟨C, hWC⟩ := Submodule.exists_isCompl W
-  let q := W.projectionOnto C hWC
-  let πZ : (ι → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2) := eW.symm.toLinearMap.comp q
-  let L : (Fin k → Bool) →ₗ[Bool] (ι → Bool) := (BitString.linearMapZModEquiv (Fin k) ι).symm LZ
-  let π : (ι → Bool) →ₗ[Bool] (Fin k → Bool) := (BitString.linearMapZModEquiv ι (Fin k)).symm πZ
-  have hπ : ∀ x, BitString.toZModSpace (Fin k) (π x) = πZ (BitString.toZModSpace ι x) :=
-    fun x => by
-      dsimp [π]
-      rw [BitString.linearMapZModEquiv_symm_apply]
-      exact (BitString.toZModSpace (Fin k)).apply_symm_apply _
-  have hL : ∀ y, BitString.toZModSpace ι (L y) = LZ (BitString.toZModSpace (Fin k) y) :=
-    fun y => by
-      dsimp [L]
-      rw [BitString.linearMapZModEquiv_symm_apply]
-      exact (BitString.toZModSpace ι).apply_symm_apply _
-  refine ⟨k, L, π, fun v hv => ?_, fun u => ?_⟩
-  · have hvW : BitString.toZModSpace ι v ∈ W :=
-      BitString.toZModSpace_mem_submoduleZModIso.mpr hv
-    apply (BitString.toZModSpace ι).injective
-    rw [hL, hπ]
-    dsimp [LZ, πZ, q]
-    rw [eW.apply_symm_apply]
-    exact Subtype.ext_iff.mp (Submodule.projectionOnto_apply_left hWC ⟨_, hvW⟩)
-  · have hmem : BitString.toZModSpace ι (L u) ∈ W := by
-      rw [hL]
-      exact (eW (BitString.toZModSpace (Fin k) u)).property
-    exact BitString.toZModSpace_mem_submoduleZModIso.mp hmem
 
 end MonochromaticSubspace
 

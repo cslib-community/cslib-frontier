@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.FourierFolding
 public import CslibFrontier.Computability.Communication.ParityDecisionTree
 public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Computability.Communication.SubspaceSampling
+import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -34,8 +35,7 @@ Boolean functions `F(x, y) = f (x + y)` on `ι → Bool`:
   `fourierSparsity`, `fourierSparsitySign`, `spectralNorm`, affine coset Fourier restriction,
   and constant-coset folding collapse.
 * `CslibFrontier.Computability.Communication.SubspaceSampling`: low-codimension monochromatic
-  affine subspace existence (`exists_const_affineSubspace_of_fourierSparsity`) and `Bool`-linear
-  subspace retracts (`exists_submodule_retract`).
+  affine subspace existence (`exists_const_affineSubspace_of_fourierSparsity`).
 
 ## Main results
 
@@ -266,6 +266,48 @@ private theorem pdt_folding_arith_le {s len B : ℕ} (hs2 : 2 ≤ s)
         nlinarith [Real.sqrt_nonneg (2 : ℝ), Real.sqrt_nonneg (3 : ℝ)]
       rw [hclog]
       cast_linarith [hlen4]
+
+/-- Parameterize a `Bool`-linear subspace `V : Submodule Bool (ι → Bool)` over `ZMod 2` via
+`BitString.linearMapZModEquiv`, returning `k`, `L : (Fin k → Bool) →ₗ[Bool] (ι → Bool)`, and
+`π : (ι → Bool) →ₗ[Bool] (Fin k → Bool)` with `∀ v ∈ V, L (π v) = v` and `∀ u, L u ∈ V`. -/
+private theorem exists_submodule_retract {ι : Type*} [Finite ι]
+    (V : Submodule Bool (ι → Bool)) :
+    ∃ (k : ℕ) (L : (Fin k → Bool) →ₗ[Bool] (ι → Bool))
+      (π : (ι → Bool) →ₗ[Bool] (Fin k → Bool)),
+      (∀ v ∈ V, L (π v) = v) ∧ ∀ u, L u ∈ V := by
+  classical
+  let W := BitString.submoduleZModIso ι V
+  let k := Module.finrank (ZMod 2) W
+  let eW : (Fin k → ZMod 2) ≃ₗ[ZMod 2] W :=
+    LinearEquiv.ofFinrankEq (Fin k → ZMod 2) W (by simp [k])
+  let LZ : (Fin k → ZMod 2) →ₗ[ZMod 2] (ι → ZMod 2) := W.subtype.comp eW.toLinearMap
+  obtain ⟨C, hWC⟩ := Submodule.exists_isCompl W
+  let q := W.projectionOnto C hWC
+  let πZ : (ι → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2) := eW.symm.toLinearMap.comp q
+  let L : (Fin k → Bool) →ₗ[Bool] (ι → Bool) := (BitString.linearMapZModEquiv (Fin k) ι).symm LZ
+  let π : (ι → Bool) →ₗ[Bool] (Fin k → Bool) := (BitString.linearMapZModEquiv ι (Fin k)).symm πZ
+  have hπ : ∀ x, BitString.toZModSpace (Fin k) (π x) = πZ (BitString.toZModSpace ι x) :=
+    fun x => by
+      dsimp [π]
+      rw [BitString.linearMapZModEquiv_symm_apply]
+      exact (BitString.toZModSpace (Fin k)).apply_symm_apply _
+  have hL : ∀ y, BitString.toZModSpace ι (L y) = LZ (BitString.toZModSpace (Fin k) y) :=
+    fun y => by
+      dsimp [L]
+      rw [BitString.linearMapZModEquiv_symm_apply]
+      exact (BitString.toZModSpace ι).apply_symm_apply _
+  refine ⟨k, L, π, fun v hv => ?_, fun u => ?_⟩
+  · have hvW : BitString.toZModSpace ι v ∈ W :=
+      BitString.toZModSpace_mem_submoduleZModIso.mpr hv
+    apply (BitString.toZModSpace ι).injective
+    rw [hL, hπ]
+    dsimp [LZ, πZ, q]
+    rw [eW.apply_symm_apply]
+    exact Subtype.ext_iff.mp (Submodule.projectionOnto_apply_left hWC ⟨_, hvW⟩)
+  · have hmem : BitString.toZModSpace ι (L u) ∈ W := by
+      rw [hL]
+      exact (eW (BitString.toZModSpace (Fin k) u)).property
+    exact BitString.toZModSpace_mem_submoduleZModIso.mp hmem
 
 /-- Folding reduction step reducing any `f : (ι → Bool) → Bool` with `2 ≤ fourierSparsitySign f`
 to subproblems on `Fin k → Bool` of sparsity at most `(fourierSparsitySign f + 1) / 2` after

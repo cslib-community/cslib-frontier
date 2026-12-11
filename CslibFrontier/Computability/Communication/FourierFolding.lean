@@ -38,9 +38,8 @@ restriction and constant-coset folding collapse lemmas of [TsangWongXieZhang2013
   upper bound `spectralNorm f ≤ √s`.
 * `Cslib.Communication.fourierSparsitySign_le_fourierSparsity_add_one`,
   `.fourierSparsity_eq_zero_iff`: relation between `0/1` and `±1` Fourier sparsity.
-* `Cslib.Communication.fourierCoeff_affine_comp`, `.fourierSupport_affine_comp_subset`,
-  `.spectralNorm_affine_comp_le`, `.fourierSparsitySign_affine_comp_le`: Fourier restriction on
-  affine cosets `u ↦ a + L u`.
+* `Cslib.Communication.spectralNorm_affine_comp_le`, `.fourierSparsitySign_affine_comp_le`:
+  monotonicity of spectral norm and `±1`-Fourier sparsity on affine cosets `u ↦ a + L u`.
 * `Cslib.Communication.folding_collapse_of_const_coset`: constant-coset folding collapse
   [TsangWongXieZhang2013].
 
@@ -226,7 +225,7 @@ section WithFintype
 variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
 
 /-- Exact Fourier restriction formula on an affine coset `u ↦ a + L u`. -/
-theorem fourierCoeff_affine_comp (f : (ι → Bool) → Bool) (a : ι → Bool)
+private theorem fourierCoeff_affine_comp (f : (ι → Bool) → Bool) (a : ι → Bool)
     (L : (κ → Bool) →ₗ[Bool] (ι → Bool)) (T : Finset κ) :
     BitString.fourierCoeff (fun u => BitString.signVal (f (a + L u))) T =
       ∑ S ∈ Finset.univ.filter (fun S => linearAdj L S = T),
@@ -285,7 +284,7 @@ theorem spectralNorm_affine_comp_le (f : (ι → Bool) → Bool) (a : ι → Boo
 
 /-- Every parity in the Fourier support of the affine restriction `u ↦ signVal (f (a + L u))`
 pulls back along `linearAdj L` from a parity in the Fourier support of `f`. -/
-theorem fourierSupport_affine_comp_subset (f : (ι → Bool) → Bool) (a : ι → Bool)
+private theorem fourierSupport_affine_comp_subset (f : (ι → Bool) → Bool) (a : ι → Bool)
     (L : (κ → Bool) →ₗ[Bool] (ι → Bool)) :
     fourierSupport (fun u => BitString.signVal (f (a + L u))) ⊆
       (fourierSupport fun x => BitString.signVal (f x)).image (linearAdj L) := by

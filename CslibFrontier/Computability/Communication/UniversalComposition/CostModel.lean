@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigdersonLeafSize
 public import CslibFrontier.Computability.Communication.KRWUniversal
-public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Operations
-import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 
@@ -187,25 +185,6 @@ theorem ecomplexity_krwIterUniversalRel_pair_eq (m n : ℕ) :
       simpa only [q, Protocol.run_map, Protocol.run_comap] using h
     exact (Protocol.ecomplexity_le_depth hq).trans (by
       simp only [q, Protocol.depth_map, Protocol.depth_comap, le_rfl])
-
-/-- Exact base-2 ceiling logarithm of `a * 2 ^ k` for `1 ≤ a`. -/
-theorem clog_two_mul_two_pow {a : ℕ} (ha : 1 ≤ a) (k : ℕ) :
-    Nat.clog 2 (a * 2 ^ k) = Nat.clog 2 a + k := by
-  refine le_antisymm (by nat_log) ?_
-  rcases Nat.eq_zero_or_pos (Nat.clog 2 a) with hca0 | hca_pos
-  · have hle : 2 ^ k ≤ a * 2 ^ k := Nat.le_mul_of_pos_left _ ha
-    have hk : k ≤ Nat.clog 2 (a * 2 ^ k) := by
-      have h1 : a * 2 ^ k ≤ 2 ^ Nat.clog 2 (a * 2 ^ k) := by nat_log
-      have h2 : 2 ^ k ≤ 2 ^ Nat.clog 2 (a * 2 ^ k) := hle.trans h1
-      nat_log
-    omega
-  · have ha_gt : 2 ^ (Nat.clog 2 a - 1) < a := by nat_log
-    have hlt2 : 2 ^ (Nat.clog 2 a - 1) * 2 ^ k < a * 2 ^ k :=
-      Nat.mul_lt_mul_of_pos_right ha_gt Nat.one_le_two_pow
-    have hlt3 : 2 ^ (Nat.clog 2 a + k - 1) < a * 2 ^ k := by
-      have heq : Nat.clog 2 a + k - 1 = (Nat.clog 2 a - 1) + k := by omega
-      rwa [heq, pow_add]
-    nat_log
 
 end CarrierEquiv
 
