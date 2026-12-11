@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 public import CslibFrontier.Foundations.Data.BitString.Sign
 
-import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -23,20 +22,25 @@ import Mathlib.Tactic.Ring
 /-!
 # Measure-Parametric Discriminators for `MAJ` and `EMAJ`
 
-This module formalizes the measure-parametric discriminator lemmas used in threshold circuit lower
-bounds and `MAJ` / `EMAJ` hardness amplification ([HMPST1993], [ChenRen2020], [ChenRen2022]):
+This module provides self-contained finite-measure discriminator lemmas for real linear
+sign-representers, integer-weight threshold gates (`MAJ_W` / `THR_W`), and exact integer-weight
+threshold gates (`EMAJ_W` / `ETHR_W`), in the tradition of the classical discriminator lemma of
+[HMPST1993] (used for `MAJ ◦ C` lower bounds in [ChenRen2020], ECCC TR20-010, Corollaries 1.2
+and 3.2, pp. 2, 23; journal version [ChenRen2022]):
 
-* `exists_agree_of_signRep_measure`: any Boolean function sign-represented on a finite space `X` by
-  a real linear combination `c₀ + ∑ a ∈ I, c a * (h a x).toNat` of `ℓ₁`-weight `L₁` correlates with
-  some constant bit or literal `h a ^^ flip` by at least `1 / (2 * L₁)` under every finite
-  nonnegative weight function `M : X → ℝ` of positive total mass.
-* `exists_agree_of_intLtf_measure` / `exists_agree_of_intLtf_uniform`: the HMPS discriminator
-  ([HMPST1993]) for integer-weight threshold gates (`MAJ_W` / `THR_W`), achieving agreement
-  `1 / 2 + 1 / (8 * W + 2)`.
-* `exists_agree_of_emaj_measure` / `exists_agree_of_emaj_uniform`: the quadratic discriminator for
-  exact integer-weight threshold gates (`EMAJ_W`, `∑ c_j g_j = T`) via
-  `1 - 2 * (∑ c_j g_j - T) ^ 2`, achieving agreement `1 / 2 + 1 / (16 * W ^ 2 + 2)` against
-  constants or conjunctions `(g j && g l) ^^ flip`.
+* `exists_agree_of_signRep_measure`: original self-contained finite-measure linear
+  sign-representer discriminator—any Boolean function sign-represented on a finite space `X` by
+  `c₀ + ∑ a ∈ I, c a * (h a x).toNat` of `ℓ₁`-weight `L₁` correlates with some constant bit or
+  literal `h a ^^ flip` by at least `1 / (2 * L₁)` under every finite nonnegative weight function
+  `M : X → ℝ` of positive total mass.
+* `exists_agree_of_intLtf_measure`: self-contained finite-measure `{0, 1}`-basis variant of the
+  discriminator lemma of [HMPST1993] for integer-weight threshold gates (`intLtfEval`), achieving
+  agreement `1 / 2 + 1 / (8 * W + 2)` (a `4×` `{0, 1}`-basis constant-factor slack compared to the
+  `±1`-basis bound `1 / 2 + 1 / (2 * W + 1)`).
+* `exists_agree_of_emaj_measure`: original self-contained quadratic discriminator for exact
+  integer-weight threshold gates (`exactIntLtfEval`, `∑ c_j g_j = T`; cf. [ChenRen2020],
+  ECCC TR20-010, p. 3, footnote 8 on `EMAJ`) via `1 - 2 * (∑ c_j g_j - T) ^ 2`, achieving
+  agreement `1 / 2 + 1 / (16 * W ^ 2 + 2)` against constants or conjunctions `(g j && g l) ^^ flip`.
 
 ## Main definitions
 
@@ -46,16 +50,17 @@ bounds and `MAJ` / `EMAJ` hardness amplification ([HMPST1993], [ChenRen2020], [C
 
 * `Cslib.Circuits.Boolean.exists_agree_of_signRep_measure`
 * `Cslib.Circuits.Boolean.exists_agree_of_intLtf_measure`
-* `Cslib.Circuits.Boolean.exists_agree_of_intLtf_uniform`
 * `Cslib.Circuits.Boolean.exists_agree_of_emaj_measure`
-* `Cslib.Circuits.Boolean.exists_agree_of_emaj_uniform`
 
 ## References
 
 * [L. Chen, H. Ren, *Strong Average-Case Circuit Lower Bounds from Non-trivial Derandomization*,
-  STOC 2020 / SICOMP 2022][ChenRen2020], [ChenRen2022]
+  STOC 2020 / ECCC TR20-010][ChenRen2020], Corollaries 1.2 and 3.2 (pp. 2, 23) and footnote 8
+  (p. 3)
+* [L. Chen, H. Ren, *Strong Average-Case Circuit Lower Bounds from Non-trivial Derandomization*,
+  SICOMP 51(3), 2022][ChenRen2022] (journal version of [ChenRen2020])
 * [A. Hajnal, W. Maass, P. Pudlák, M. Szegedy, G. Turán, *Threshold Circuits of Bounded
-  Depth*][HMPST1993]
+  Depth*, J. Comput. System Sci. 46(2), pp. 129–154, 1993][HMPST1993]
 -/
 
 public section
@@ -119,7 +124,8 @@ private lemma abs_sum_pmVal_lt_div_of_agree_lt {X : Type*} [Fintype X]
     field_simp [hL₁.ne']
   nlinarith
 
-/-- **Generic sign-representing linear discriminator on arbitrary finite measures**: if
+/-- **Generic sign-representing linear discriminator on arbitrary finite measures** (original
+self-contained formulation generalizing [HMPST1993]): if
 `(-signVal (f x)) * (c₀ + ∑ a ∈ I, c a * (h a x).toNat) ≥ 1` pointwise on `X` and `M ≥ 0` has
 positive total mass, then `L₁ = |c₀| + ∑ a ∈ I, |c a| ≥ 1` and some candidate in
 `{const false, const true}` or `{h a, !h a | a ∈ I}` agrees with `f` on at least a
@@ -252,10 +258,15 @@ private lemma agree_const_of_forall_eq {X : Type*} [Fintype X] [DecidableEq Bool
   have hinv : 1 / (D + 2) ≤ 1 / 2 := one_div_le_one_div_of_le (by norm_num) (by linarith)
   exact mul_le_of_le_one_left hM_pos.le (by linarith)
 
-/-- **HMPS discriminator for integer-weight threshold gates (`MAJ_W` / `THR_W`) on arbitrary
-nonnegative measures** (after [HMPST1993]): if `f x = intLtfEval c T (fun j => g j x)` with
-`W = ∑ j, (c j).natAbs`, then on every nonnegative weight function `M : X → ℝ`, some constant bit
-or `g j ^^ flip` agrees with `f` on at least a `1 / 2 + 1 / (8 * W + 2)` fraction of `M`. -/
+/-- **Discriminator lemma for integer-weight threshold gates (`MAJ_W` / `THR_W`) on arbitrary
+nonnegative measures** (self-contained `{0, 1}`-basis variant of the discriminator lemma of
+[HMPST1993]; used for `MAJ ◦ C` in [ChenRen2020], ECCC TR20-010, Corollaries 1.2 and 3.2,
+pp. 2, 23): if `f x = intLtfEval c T (fun j => g j x)` with `W = ∑ j, (c j).natAbs`, then on every
+nonnegative weight function `M : X → ℝ`, some constant bit or `g j ^^ flip` agrees with `f` on at
+least a `1 / 2 + 1 / (8 * W + 2)` fraction of `M`. Note that applying
+`exists_agree_of_signRep_measure` in the `{0, 1}` basis to `2 * (∑ c_j g_j - T) + 1` gives
+`ℓ₁`-weight `≤ 4 * W + 1` and hence a `4×` constant-factor slack (`1 / (8 * W + 2)`) relative to
+the `±1`-basis bound `1 / (2 * W + 1)`. -/
 theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
     (M : X → ℝ) (hM : ∀ x, 0 ≤ M x)
     (c : Fin k → ℤ) (T : ℤ) (g : Fin k → X → Bool) :
@@ -286,19 +297,15 @@ theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
             ∑ j : Fin k, (2 * (c j : ℝ)) * ((g j x).toNat : ℝ)) := by
         intro x
         set S : ℤ := ∑ j : Fin k, c j * ((g j x).toNat : ℤ)
+        have hS : (S : ℝ) = ∑ j : Fin k, (c j : ℝ) * ((g j x).toNat : ℝ) := by simp [S]
         have hcast :
             (1 - 2 * (T : ℝ)) + ∑ j : Fin k, (2 * (c j : ℝ)) * ((g j x).toNat : ℝ) =
               ((2 * S - 2 * T + 1 : ℤ) : ℝ) := by
-          have hS : (S : ℝ) = ∑ j : Fin k, (c j : ℝ) * ((g j x).toNat : ℝ) := by
-            dsimp only [S]
-            push_cast
-            rfl
-          rw [Int.cast_add, Int.cast_sub, Int.cast_mul, Int.cast_mul, Int.cast_ofNat, Int.cast_one,
-            hS, Finset.mul_sum]
-          have h2 : ∑ j : Fin k, (2 : ℝ) * ((c j : ℝ) * ((g j x).toNat : ℝ)) =
-              ∑ j : Fin k, 2 * (c j : ℝ) * ((g j x).toNat : ℝ) :=
-            Finset.sum_congr rfl fun _ _ => by ring
+          have h2 : ∑ j : Fin k, (2 * (c j : ℝ)) * ((g j x).toNat : ℝ) = 2 * (S : ℝ) := by
+            rw [hS, Finset.mul_sum]
+            exact Finset.sum_congr rfl fun _ _ => by ring
           rw [h2]
+          push_cast
           ring
         rw [hcast]
         dsimp only [f, WeightedThreshold.intLtfEval]
@@ -319,14 +326,7 @@ theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
           have hT2 : -(W : ℝ) ≤ (T : ℝ) := by exact_mod_cast hT_gt.le
           constructor <;> linarith
         have hsum_c : ∑ j : Fin k, |2 * (c j : ℝ)| = 2 * (W : ℝ) := by
-          have hW_cast : (W : ℝ) = ∑ j : Fin k, ((c j).natAbs : ℝ) := by
-            dsimp only [W]
-            push_cast
-            rfl
-          rw [hW_cast, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by
-            rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2), ← Int.cast_abs, Int.abs_eq_natAbs,
-              Int.cast_natCast]
+          simp [W, abs_mul, ← Finset.mul_sum]
         linarith
       have hinv : 1 / (8 * (W : ℝ) + 2) ≤
           1 / (2 * (|1 - 2 * (T : ℝ)| + ∑ j : Fin k, |2 * (c j : ℝ)|)) :=
@@ -338,7 +338,9 @@ theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
       · exact Or.inl ⟨b, hstep.trans hb⟩
       · exact Or.inr ⟨j, flip, hstep.trans hj⟩
 
-/-- **Quadratic `EMAJ` discriminator on arbitrary finite nonnegative measures**: if
+/-- **Quadratic `EMAJ` discriminator on arbitrary finite nonnegative measures** (original
+self-contained construction for exact integer-weight threshold gates `exactIntLtfEval`,
+cf. [ChenRen2020], ECCC TR20-010, p. 3, footnote 8 on `EMAJ`): if
 `f x = decide (∑ j, c j * (g j x).toNat = T)` with `ℓ₁`-weight `W = ∑ j, |c j|`, the exact
 quadratic sign-representer `1 - 2 * (∑ j, c j * g_j - T) ^ 2` yields a constant bit or
 `(g j && g l) ^^ flip` (note `j = l` gives `±g j`) agreeing with `f` on at least a
@@ -438,39 +440,5 @@ theorem exists_agree_of_emaj_measure {X : Type*} [Fintype X] {k : ℕ}
     rcases hres with ⟨b, hb⟩ | ⟨⟨j, l⟩, _, flip, ha⟩
     · exact Or.inl ⟨b, hstep.trans hb⟩
     · exact Or.inr ⟨j, l, flip, hstep.trans ha⟩
-
-private lemma sum_const_one_bitString (n : ℕ) : (∑ _ : BitString n, (1 : ℝ)) = (2 : ℝ) ^ n := by
-  simp only [Finset.sum_const, Finset.card_univ, BitString.card, nsmul_eq_mul, mul_one,
-    Nat.cast_pow, Nat.cast_ofNat]
-
-/-- Uniform-distribution specialization of `exists_agree_of_intLtf_measure` on `BitString n`. -/
-theorem exists_agree_of_intLtf_uniform {n k : ℕ}
-    (c : Fin k → ℤ) (T : ℤ) (g : Fin k → BooleanFunction n) :
-    let W : ℕ := ∑ j : Fin k, (c j).natAbs
-    let f : BooleanFunction n := fun x => WeightedThreshold.intLtfEval c T (fun j => g j x)
-    (∃ b : Bool, (1 / 2 + 1 / (8 * (W : ℝ) + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | b = f x} : ℝ)) ∨
-    (∃ j : Fin k, ∃ flip : Bool,
-      (1 / 2 + 1 / (8 * (W : ℝ) + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | (g j x ^^ flip) = f x} : ℝ)) := by
-  have h := exists_agree_of_intLtf_measure (fun _ : BitString n => (1 : ℝ)) (fun _ => zero_le_one)
-    c T g
-  rw [sum_const_one_bitString] at h
-  simpa only [Finset.sum_const, nsmul_eq_mul, mul_one] using h
-
-/-- Uniform-distribution specialization of `exists_agree_of_emaj_measure` on `BitString n`. -/
-theorem exists_agree_of_emaj_uniform {n k : ℕ}
-    (c : Fin k → ℤ) (T : ℤ) (g : Fin k → BooleanFunction n) :
-    let W : ℕ := ∑ j : Fin k, (c j).natAbs
-    let f : BooleanFunction n := fun x => exactIntLtfEval c T (fun j => g j x)
-    (∃ b : Bool, (1 / 2 + 1 / (16 * (W : ℝ) ^ 2 + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | b = f x} : ℝ)) ∨
-    (∃ j l : Fin k, ∃ flip : Bool,
-      (1 / 2 + 1 / (16 * (W : ℝ) ^ 2 + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | ((g j x && g l x) ^^ flip) = f x} : ℝ)) := by
-  have h := exists_agree_of_emaj_measure (fun _ : BitString n => (1 : ℝ)) (fun _ => zero_le_one)
-    c T g
-  rw [sum_const_one_bitString] at h
-  simpa only [Finset.sum_const, nsmul_eq_mul, mul_one] using h
 
 end Cslib.Circuits.Boolean

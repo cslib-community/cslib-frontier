@@ -204,19 +204,6 @@ theorem arity_dedupLine_le (line : Line signature n g) :
     (dedupLine line).op.arity ≤ n + g :=
   (List.nodup_dedup _).length_le_card.trans_eq Wire.card
 
-private theorem arity_lines_mapLines_dedupLine_le (p : Program signature n g) (k : Fin g) :
-    ((p.mapLines dedupLine).lines k).op.arity ≤ n + g := by
-  induction p with
-  | empty => exact k.elim0
-  | @gate g p line ih =>
-    induction k using Fin.lastCases with
-    | last =>
-      rw [Program.mapLines_gate, Program.lines_gate_last, Line.mapWires_op]
-      exact (arity_dedupLine_le line).trans (Nat.le_succ _)
-    | cast k =>
-      rw [Program.mapLines_gate, Program.lines_gate_castSucc, Line.mapWires_op]
-      exact (ih k).trans (Nat.le_succ _)
-
 /-- Real-weight threshold circuit with repeated wires aggregated per gate. Preserves semantics
 (`eval_dedup`), gate count (`size_dedup`), and depth (`depth_dedup_le`), while bounding every
 gate's fan-in by `n + C.size` (`fanInAtMost_dedup`). -/
@@ -234,7 +221,8 @@ theorem depth_dedup_le (C : Circuit signature n m) : (dedup C).depth ≤ C.depth
   Circuit.depth_mapLines_le depth_dedupLine_le C
 
 theorem fanInAtMost_dedup (C : Circuit signature n m) : (dedup C).FanInAtMost (n + C.size) :=
-  Program.fanInAtMost_iff.2 (arity_lines_mapLines_dedupLine_le C.program)
+  Program.fanInAtMost_iff.2
+    (Program.arity_lines_mapLines_le (B := id) monotone_id arity_dedupLine_le C.program)
 
 /-- **Unrestricted-fan-in De Morgan simulation of real-weight threshold circuits**: any real-weight
 threshold circuit of `n` inputs, `s` gates, depth `d`, and arbitrary fan-in and real weights has an

@@ -64,8 +64,6 @@ margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tigh
   `(k + 1).factorial ≤ 2 ^ murogaBitWidth k`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_intLtfEval_eq_ltfEval`: factorial magnitude and
   `ℓ₁` corollary.
-* `Cslib.Circuits.Boolean.WeightedThreshold.exists_intLtfEval_eq_ltfEval_bitWidth`: bit-width
-  corollary bounding every integer weight and threshold by `2 ^ murogaBitWidth k`.
 
 ## References
 
@@ -454,21 +452,5 @@ theorem exists_intLtfEval_eq_ltfEval {k : ℕ} (w : Fin k → ℝ) (θ : ℝ) :
   have hW₁_le : (∑ i : Fin k, (w_int i).natAbs) ≤ k * (k + 1).factorial :=
     (Finset.sum_le_sum fun i _ => hw_abs i).trans_eq (by simp)
   exact ⟨w_int, θ_int, heq, hstrict, hsupp, hw_abs, hθ_abs, hW₁_le⟩
-
-/-- **Muroga's Theorem (bit-width corollary).**
-Every `k`-ary real-weight linear threshold function equals `intLtfEval w_int θ_int` (and strictly
-`θ_int < ∑ i, w_int i * (x i).toNat`) for support-preserving integer weights and threshold bounded
-in magnitude by `2 ^ murogaBitWidth k`, where `murogaBitWidth k = k * (Nat.log 2 (k + 1) + 1)`. -/
-theorem exists_intLtfEval_eq_ltfEval_bitWidth {k : ℕ} (w : Fin k → ℝ) (θ : ℝ) :
-    ∃ (w_int : Fin k → ℤ) (θ_int : ℤ),
-      (∀ x : BitString k, intLtfEval w_int θ_int x = ltfEval w θ x) ∧
-      (∀ x : BitString k,
-        decide (θ_int < ∑ i : Fin k, w_int i * (x i).toNat) = ltfEval w θ x) ∧
-      (∀ i : Fin k, w_int i ≠ 0 → w i ≠ 0) ∧
-      (∀ i : Fin k, (w_int i).natAbs ≤ 2 ^ murogaBitWidth k) ∧
-      θ_int.natAbs ≤ 2 ^ murogaBitWidth k := by
-  obtain ⟨w_int, θ_int, heq, hstrict, hsupp, hw, hθ, _⟩ := exists_intLtfEval_eq_ltfEval w θ
-  have hfac := factorial_succ_le_two_pow_murogaBitWidth k
-  exact ⟨w_int, θ_int, heq, hstrict, hsupp, fun i => (hw i).trans hfac, hθ.trans hfac⟩
 
 end Cslib.Circuits.Boolean.WeightedThreshold

@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -24,25 +23,37 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Ishai–Kushilevitz Determinant Randomization & Hoeffding `ApproxSum` Collapse
+# Upper-Hessenberg Determinant Randomization & Hoeffding `ApproxSum` Collapse
 
-This module formalizes the Ishai–Kushilevitz randomizing-polynomial machinery for `𝔽₂`
-determinants ([IshaiKushilevitz2002]) and its finite-sample Hoeffding collapse from an
-average-case determinant approximator to a pointwise `ApproxSum` ([Hoeffding1963], [ChenRen2020],
-[ChenLuLyuOliveira2021]):
+This module formalizes the `𝔽₂` Connected Matrix Determinant (`CMD`) randomizing-polynomial
+machinery ([ChenRen2020], full version ECCC TR20-010, Definition 2.18 and Appendix B, pp. 19,
+49–53; [ChenLuLyuOliveira2021], ICALP 2021, LIPIcs vol. 198, Section 2.2, Definition 5, p. 51:11,
+and full version ECCC TR21-040, Section 2.2, p. 12; following the randomizing-polynomial framework
+of [IshaiKushilevitz2002]) and its finite-sample Hoeffding collapse from an average-case
+determinant approximator to a pointwise `ApproxSum`:
 
 * **Perfect fiber randomization (`IsHessenberg`, `detHessenberg`, `randAct`,
   `randAct_bijective_fiber`, `card_detHessenberg_eq`)**: unit upper-triangular `L ∈ U_k(𝔽₂)` and
   column-shift `R_v` (`v ∈ 𝔽₂^{k-1}`) act freely and transitively on each determinant fiber of
-  `k × k` binary upper-Hessenberg unit-subdiagonal matrices (`k ≥ 1`).
+  `k × k` binary upper-Hessenberg unit-subdiagonal matrices (`k ≥ 1`), matching [ChenRen2020]
+  (ECCC TR20-010, Appendix B.2, Lemma B.1 and proof of Theorem 2.19, pp. 51–53; following
+  [IshaiKushilevitz2002]).
 * **Layered counting-DAG embedding (`dagPathCount_eq_detHessenberg`, `sym_eq_detHessenberg`)**:
-  every symmetric Boolean function on `m` bits (including `MAJ_m` and `EMAJ_m`) equals
-  `detHessenberg (symDagUpper symFn x)` for a layered DAG of dimension `(m + 1) * (m + 1)` whose
-  upper-triangular entries are constants or single literals (`x i`, `!x i`).
-* **Hoeffding collapse (`card_abs_avg_sub_mean_ge_le`, `exists_samples_avg_close`,
-  `exists_approxSum_of_det_advantage`)**: any `(1 / 2 + γ)`-approximator `C` for `detHessenberg k`
-  yields a pointwise `ε`-accurate real linear combination (`ApproxSum`) of `T` randomized copies of
-  `C` with `L₁`-norm at most `1 / γ`.
+  `dagPathCount_eq_detHessenberg` proves the DAG path-count determinant identity over `𝔽₂`
+  ([ChenRen2020], ECCC TR20-010, Appendix B.1, proof of Theorem 2.20, pp. 50–51, crediting
+  [IshaiKushilevitz2002]). `sym_eq_detHessenberg` is an original self-contained instantiation of
+  this identity on an explicit `(m + 1) * (m + 1)` layered Hamming-weight counting DAG whose
+  upper-triangular entries are constants or single literals (`x i`, `!x i`), computing any
+  symmetric Boolean function on `m` bits (including `MAJ_m` and `EMAJ_m`).
+* **Hoeffding collapse (`exists_approxSum_of_det_advantage`)**: self-contained finite-sample
+  adaptation of [ChenRen2020] (ECCC TR20-010, Section 3, Lemma 3.1, pp. 22–23; cited in
+  [ChenLuLyuOliveira2021], ICALP 2021, Section 3, p. 51:14, and ECCC TR21-040, Section 5.3, p. 34)
+  via `Cslib.Probability.PMF.exists_samples_avg_close` ([Hoeffding1963], Section 2, Theorem 2,
+  eq. (2.6), p. 16). Whereas [ChenRen2020], Lemma 3.1 assumes a `DCMD` approximator and applies the
+  `CMD → DCMD` randomized projection with random bit-flipping, `exists_approxSum_of_det_advantage`
+  works directly from a `(1 / 2 + γ)`-approximator `C` for `detHessenberg k` (`CMD`) via
+  `randAct_bijective_fiber`, yielding a pointwise `ε`-accurate affine `ApproxSum` of `T` randomized
+  copies of `C` with `ℓ₁`-norm at most `1 / γ`.
 
 ## Main definitions
 
@@ -54,22 +65,25 @@ average-case determinant approximator to a pointwise `ApproxSum` ([Hoeffding1963
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.randActMat_injective`, `Cslib.Circuits.Boolean.card_detHessenberg_eq`,
-  `Cslib.Circuits.Boolean.randAct_bijective_fiber`
+* `Cslib.Circuits.Boolean.card_detHessenberg_eq`,
+  `Cslib.Circuits.Boolean.randAct_bijective_fiber`,
+  `Cslib.Circuits.Boolean.card_randAct_eq_card_fiber`
 * `Cslib.Circuits.Boolean.dagPathCount_eq_detHessenberg`,
   `Cslib.Circuits.Boolean.sym_eq_detHessenberg`
-* `Cslib.Circuits.Boolean.exists_samples_avg_close`,
-  `Cslib.Circuits.Boolean.exists_approxSum_of_det_advantage`
+* `Cslib.Circuits.Boolean.exists_approxSum_of_det_advantage`
 
 ## References
 
 * [L. Chen, H. Ren, *Strong Average-Case Circuit Lower Bounds from Non-trivial Derandomization*,
-  STOC 2020][ChenRen2020]
+  STOC 2020 / ECCC TR20-010][ChenRen2020], Definition 2.18, Section 3 (Lemma 3.1), and Appendix B
+  (Theorems 2.19–2.20, Lemma B.1)
 * [L. Chen, Z. Lu, X. Lyu, I. C. Oliveira, *Majority vs. Approximate Linear Sum and Average-Case
-  Complexity Below NC¹*, ICALP 2021][ChenLuLyuOliveira2021]
-* [W. Hoeffding, *Probability Inequalities for Sums of Bounded Random Variables*][Hoeffding1963]
+  Complexity Below NC¹*, ICALP 2021 (LIPIcs vol. 198, pp. 51:1–51:20) / ECCC TR21-040]
+  [ChenLuLyuOliveira2021], Section 2.2 (Definition 5) and Section 3
+* [W. Hoeffding, *Probability Inequalities for Sums of Bounded Random Variables*][Hoeffding1963],
+  Section 2, Theorem 2 (eq. (2.6), p. 16)
 * [Y. Ishai, E. Kushilevitz, *Perfect Constant-Round Secure Computation via Perfect Randomizing
-  Polynomials*, ICALP 2002][IshaiKushilevitz2002]
+  Polynomials*, ICALP 2002 (LNCS 2380, pp. 244–256)][IshaiKushilevitz2002]
 -/
 
 public section
@@ -196,7 +210,7 @@ theorem det_randActMat {k : ℕ} (r : RandPair k) (A : Matrix (Fin k) (Fin k) (Z
     (randActMat r A).det = A.det := by
   simp only [randActMat, Matrix.det_mul, det_unitUpperMat, det_colShiftMat, one_mul, mul_one]
 
-theorem isHessenberg_unitUpper_mul {k : ℕ} (ℓ : StrictUpperIdx k → Bool)
+private theorem isHessenberg_unitUpper_mul {k : ℕ} (ℓ : StrictUpperIdx k → Bool)
     {A : Matrix (Fin k) (Fin k) (ZMod 2)} (hA : IsHessenberg A) :
     IsHessenberg (unitUpperMat ℓ * A) := by
   refine ⟨fun i j hlt => ?_, fun i j heq => ?_⟩
@@ -246,11 +260,10 @@ theorem detHessenberg_randAct {k : ℕ} (r : RandPair k) (u : UpperIdx k → Boo
     det_randActMat]
 
 /-- The bottom-left `k × k` submatrix of any `(k + 1) × (k + 1)` Hessenberg matrix is unit
-upper-triangular and therefore invertible. -/
-private lemma isUnit_hessenberg_submatrix {k : ℕ}
+upper-triangular and therefore has determinant `1`. -/
+private theorem det_hessenberg_submatrix {k : ℕ}
     {A : Matrix (Fin (k + 1)) (Fin (k + 1)) (ZMod 2)} (hA : IsHessenberg A) :
-    IsUnit (A.submatrix Fin.succ Fin.castSucc) := by
-  rw [Matrix.isUnit_iff_isUnit_det]
+    (A.submatrix Fin.succ Fin.castSucc).det = 1 := by
   have hut : (A.submatrix Fin.succ Fin.castSucc).BlockTriangular id := fun i j hij =>
     hA.1 i.succ j.castSucc (by
       have : j.val < i.val := hij
@@ -258,12 +271,18 @@ private lemma isUnit_hessenberg_submatrix {k : ℕ}
       omega)
   rw [Matrix.det_of_isUpperTriangular hut,
     Finset.prod_eq_one fun i _ => hA.2 i.succ i.castSucc rfl]
+
+/-- The bottom-left `k × k` submatrix of any `(k + 1) × (k + 1)` Hessenberg matrix is invertible. -/
+private lemma isUnit_hessenberg_submatrix {k : ℕ}
+    {A : Matrix (Fin (k + 1)) (Fin (k + 1)) (ZMod 2)} (hA : IsHessenberg A) :
+    IsUnit (A.submatrix Fin.succ Fin.castSucc) := by
+  rw [Matrix.isUnit_iff_isUnit_det, det_hessenberg_submatrix hA]
   exact isUnit_one
 
 /-- Left multiplication by `unitUpperMat ℓ` is determined uniquely by columns `j < k - 1` of
 `unitUpperMat ℓ * A` for any Hessenberg matrix `A`. -/
-theorem unitUpperMat_mul_eq_imp {k : ℕ} {A : Matrix (Fin k) (Fin k) (ZMod 2)} (hA : IsHessenberg A)
-    {ℓ₁ ℓ₂ : StrictUpperIdx k → Bool}
+private theorem unitUpperMat_mul_eq_imp {k : ℕ} {A : Matrix (Fin k) (Fin k) (ZMod 2)}
+    (hA : IsHessenberg A) {ℓ₁ ℓ₂ : StrictUpperIdx k → Bool}
     (hcol : ∀ i j : Fin k, j.val < k - 1 →
       (unitUpperMat ℓ₁ * A) i j = (unitUpperMat ℓ₂ * A) i j) :
     ℓ₁ = ℓ₂ := by
@@ -301,7 +320,7 @@ theorem unitUpperMat_mul_eq_imp {k : ℕ} {A : Matrix (Fin k) (Fin k) (ZMod 2)} 
       · exact absurd hu (by decide)
 
 /-- Right multiplication by `colShiftMat v` is injective on any Hessenberg matrix `B`. -/
-theorem mul_colShiftMat_injective {k : ℕ} {B : Matrix (Fin k) (Fin k) (ZMod 2)}
+private theorem mul_colShiftMat_injective {k : ℕ} {B : Matrix (Fin k) (Fin k) (ZMod 2)}
     (hB : IsHessenberg B) :
     Function.Injective (fun v : Fin (k - 1) → Bool => B * colShiftMat v) := by
   intro v₁ v₂ heq
@@ -338,7 +357,8 @@ theorem mul_colShiftMat_injective {k : ℕ} {B : Matrix (Fin k) (Fin k) (ZMod 2)
     · exact absurd hm (by decide)
 
 /-- **Freeness (injectivity) of the `U_k × 𝔽₂^{k-1}` action** on any Hessenberg matrix `A`. -/
-theorem randActMat_injective {k : ℕ} {A : Matrix (Fin k) (Fin k) (ZMod 2)} (hA : IsHessenberg A) :
+private theorem randActMat_injective {k : ℕ} {A : Matrix (Fin k) (Fin k) (ZMod 2)}
+    (hA : IsHessenberg A) :
     Function.Injective (fun r : RandPair k => randActMat r A) := by
   rintro ⟨ℓ₁, v₁⟩ ⟨ℓ₂, v₂⟩ heq
   have hℓ : ℓ₁ = ℓ₂ := unitUpperMat_mul_eq_imp hA fun i j hj => by
@@ -403,69 +423,28 @@ private theorem detHessenberg_canonicalZero {k : ℕ} (hk : 1 ≤ k) :
 
 private theorem detHessenberg_canonicalOne {k : ℕ} (hk : 1 ≤ k) :
     detHessenberg (canonicalHessenbergOne k) = true := by
-  simp only [detHessenberg, decide_eq_true_eq]
-  let σ : Equiv.Perm (Fin k) :=
-    { toFun := fun j => ⟨(j.val + 1) % k, Nat.mod_lt _ hk⟩
-      invFun := fun i => ⟨(i.val + k - 1) % k, Nat.mod_lt _ hk⟩
-      left_inv := fun j => Fin.ext (by
-        dsimp only
-        by_cases hj : j.val + 1 < k
-        · rw [Nat.mod_eq_of_lt hj, show j.val + 1 + k - 1 = j.val + k by omega,
-            Nat.add_mod_right, Nat.mod_eq_of_lt j.isLt]
-        · rw [show j.val + 1 = k by omega, Nat.mod_self, zero_add,
-            Nat.mod_eq_of_lt (by omega : k - 1 < k)]
-          omega)
-      right_inv := fun i => Fin.ext (by
-        dsimp only
-        by_cases hi : i.val = 0
-        · rw [hi, zero_add, Nat.mod_eq_of_lt (by omega : k - 1 < k),
-            show k - 1 + 1 = k by omega, Nat.mod_self]
-        · rw [show i.val + k - 1 = (i.val - 1) + k by omega, Nat.add_mod_right,
-            Nat.mod_eq_of_lt (by omega : i.val - 1 < k), show i.val - 1 + 1 = i.val by omega,
-            Nat.mod_eq_of_lt i.isLt]) }
-  have hσ_eq (i j : Fin k) : (i = σ j) ↔ (i.val = j.val + 1 ∨ (i.val = 0 ∧ j.val = k - 1)) := by
-    constructor
-    · intro h
-      have hv := congrArg Fin.val h
-      simp only [σ, Equiv.coe_fn_mk] at hv
-      by_cases hj : j.val + 1 < k
-      · rw [Nat.mod_eq_of_lt hj] at hv
-        exact Or.inl hv
-      · rw [show j.val + 1 = k by omega, Nat.mod_self] at hv
-        exact Or.inr ⟨hv, by omega⟩
-    · rintro (h | ⟨hi0, hjk⟩)
-      · exact Fin.ext (by simp only [σ, Equiv.coe_fn_mk]; rw [← h, Nat.mod_eq_of_lt i.isLt])
-      · exact Fin.ext (by
-          simp only [σ, Equiv.coe_fn_mk]
-          rw [show j.val + 1 = k by omega, Nat.mod_self, hi0])
-  have hmat : hessenbergOfUpper (canonicalHessenbergOne k) =
-      (1 : Matrix (Fin k) (Fin k) (ZMod 2)).submatrix id σ := by
-    ext i j
-    simp only [hessenbergOfUpper, canonicalHessenbergOne, Matrix.of_apply, Matrix.submatrix_apply,
-      id_eq, Matrix.one_apply]
-    by_cases hle : i.val ≤ j.val
-    · rw [dite_eq_left hle]
-      by_cases hc : i.val = 0 ∧ j.val = k - 1
-      · simp only [hc, and_self, decide_true, ↓reduceIte]
-        rw [ite_eq_left ((hσ_eq i j).mpr (Or.inr hc))]
-      · have hne : i ≠ σ j := fun h => by
-          rcases (hσ_eq i j).mp h with h1 | h2
-          · omega
-          · exact hc h2
-        simp only [hc, decide_false, Bool.false_eq_true, hne, ↓reduceIte]
-    · by_cases heq : i.val = j.val + 1
-      · rw [dite_eq_right hle, ite_eq_left heq, ite_eq_left ((hσ_eq i j).mpr (Or.inl heq))]
-      · have hne : i ≠ σ j := fun h => by
-          rcases (hσ_eq i j).mp h with h1 | h2
-          · exact heq h1
-          · omega
-        rw [dite_eq_right hle, ite_eq_right heq, ite_eq_right hne]
-  rw [hmat, Matrix.det_permute', Matrix.det_one, mul_one]
-  rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;> simp [h]
+  cases k with
+  | zero => omega
+  | succ k' =>
+    simp only [detHessenberg, decide_eq_true_eq]
+    set A := hessenbergOfUpper (canonicalHessenbergOne (k' + 1))
+    rw [Matrix.det_succ_row_zero, Finset.sum_eq_single_of_mem (Fin.last k') (Finset.mem_univ _)]
+    · have hsign : (-1 : ZMod 2) ^ (Fin.last k' : Fin (k' + 1)).val = 1 := by
+        rw [show (-1 : ZMod 2) = 1 by decide, one_pow]
+      have h0 : A 0 (Fin.last k') = 1 := by
+        simp [A, hessenbergOfUpper, canonicalHessenbergOne]
+      rw [hsign, h0, one_mul, one_mul, Fin.succAbove_last]
+      exact det_hessenberg_submatrix (isHessenberg_hessenbergOfUpper _)
+    · intro j _ hj
+      have h0 : A 0 j = 0 := by
+        have hne : j.val ≠ k' := fun h => hj (Fin.ext h)
+        simp [A, hessenbergOfUpper, canonicalHessenbergOne, hne]
+      simp [h0]
 
-/-- **Exact Ishai–Kushilevitz fiber cardinality (`card_detHessenberg_eq`)**: for every `k ≥ 1`,
-exactly half of all `2 ^ (k * (k + 1) / 2)` upper-Hessenberg unit-subdiagonal binary matrices have
-determinant `0` and half have determinant `1`. -/
+/-- **Exact `CMD` determinant fiber cardinality** ([ChenRen2020], full version ECCC TR20-010,
+Appendix B.2, proof of Theorem 2.19, pp. 52–53; following [IshaiKushilevitz2002]): for every
+`k ≥ 1`, exactly half of all `2 ^ (k * (k + 1) / 2)` upper-Hessenberg unit-subdiagonal binary
+matrices have determinant `0` and half have determinant `1`. -/
 theorem card_detHessenberg_eq {k : ℕ} (hk : 1 ≤ k) (b : Bool) :
     #{v : UpperIdx k → Bool | detHessenberg v = b} = Fintype.card (RandPair k) := by
   have hinj (u : UpperIdx k → Bool) : Function.Injective (fun r : RandPair k => randAct r u) := by
@@ -501,9 +480,11 @@ theorem card_detHessenberg_eq {k : ℕ} (hk : 1 ≤ k) (b : Bool) :
   have h1 := hge true
   cases b <;> omega
 
-/-- **Perfect uniformity of Ishai–Kushilevitz determinant randomization**: for every `k ≥ 1` and
-every `u : UpperIdx k → Bool`, the map `r ↦ randAct r u` is a bijection from `RandPair k` onto the
-determinant fiber `{v | detHessenberg v = detHessenberg u}`. -/
+/-- **Perfect uniformity of `CMD` determinant randomization** ([ChenRen2020], full version ECCC
+TR20-010, Appendix B.2, Lemma B.1 and proof of Theorem 2.19, pp. 51–53; following
+[IshaiKushilevitz2002]): for every `k ≥ 1` and every `u : UpperIdx k → Bool`, the map
+`r ↦ randAct r u` is a bijection from `RandPair k` onto the determinant fiber
+`{v | detHessenberg v = detHessenberg u}`. -/
 theorem randAct_bijective_fiber {k : ℕ} (hk : 1 ≤ k) (u : UpperIdx k → Bool) :
     Function.Bijective
       (fun r : RandPair k => (⟨randAct r u, detHessenberg_randAct r u⟩ :
@@ -543,10 +524,11 @@ theorem card_randAct_eq_card_fiber {k : ℕ} (hk : 1 ≤ k)
 
 /-! ### Layered DAG embedding of every symmetric Boolean function into `detHessenberg` -/
 
-/-- For any strictly upper-triangular `(k + 1) × (k + 1)` DAG adjacency matrix `E` over `ZMod 2`
-and any path-count vector `P` satisfying `(1 - E) *ᵥ P = Pi.single (Fin.last k) 1`, the source
-value `P 0` equals the determinant of the `k × k` Hessenberg matrix
-`M r c = (1 - E) r.castSucc c.succ`. -/
+/-- **DAG path-count determinant identity over `𝔽₂`** ([ChenRen2020], full version ECCC TR20-010,
+Appendix B.1, proof of Theorem 2.20, pp. 50–51, crediting [IshaiKushilevitz2002]): for any strictly
+upper-triangular `(k + 1) × (k + 1)` DAG adjacency matrix `E` over `ZMod 2` and any path-count
+vector `P` satisfying `(1 - E) *ᵥ P = Pi.single (Fin.last k) 1`, the source value `P 0` equals the
+determinant of the `k × k` Hessenberg matrix `M r c = (1 - E) r.castSucc c.succ`. -/
 theorem dagPathCount_eq_detHessenberg {k : ℕ}
     (E : Matrix (Fin (k + 1)) (Fin (k + 1)) (ZMod 2))
     (hE : ∀ i j : Fin (k + 1), j.val ≤ i.val → E i j = 0)
@@ -784,8 +766,11 @@ private theorem one_sub_symDagMatrix_mulVec_pathCount {m : ℕ} (symFn : Fin (m 
       rw [symDagMatrix_strictUpper _ _ _ _ (Nat.lt_succ_iff.mp j.isLt), zero_mul], sub_zero]
     simp only [symDagPathCount, Fin.val_last, lt_irrefl, ↓reduceIte]
 
-/-- **Every symmetric Boolean function on `m` bits (including `MAJ_m` and `EMAJ_m`) equals
-`detHessenberg (symDagUpper symFn x)`** ([IshaiKushilevitz2002]). -/
+/-- **Layered counting-DAG embedding of symmetric Boolean functions into `detHessenberg`**: an
+original self-contained `(m + 1) * (m + 1)` instantiation of `dagPathCount_eq_detHessenberg`
+(illustrating the `⊕L`-hardness projection of [ChenRen2020], ECCC TR20-010, Appendix B.1,
+Theorem 2.20, pp. 50–51) showing that every symmetric Boolean function on `m` bits (including
+`MAJ_m` and `EMAJ_m`) equals `detHessenberg (symDagUpper symFn x)`. -/
 theorem sym_eq_detHessenberg {m : ℕ} (symFn : Fin (m + 1) → Bool) (x : BitString m) :
     symFn ⟨weight x, Nat.lt_succ_of_le (weight_le_length x)⟩ =
       detHessenberg (symDagUpper symFn x) := by
@@ -811,98 +796,23 @@ theorem sym_eq_detHessenberg {m : ℕ} (symFn : Fin (m + 1) → Bool) (x : BitSt
   rw [detHessenberg, ← hdag]
   cases symFn ⟨weight x, Nat.lt_succ_of_le (weight_le_length x)⟩ <;> decide
 
-/-! ### Finite-sample Hoeffding union bound & `(1/2 + γ)`-det to `ApproxSum` collapse -/
-
-/-- **Finite-sample two-sided Hoeffding tail bound** ([Hoeffding1963]): the number of `T`-tuples
-whose empirical average of `f : Ω → Bool` deviates from the true mean `p` by at least `δ ≥ 0` is
-at most `2 * |Ω| ^ T * exp (-2 * T * δ ^ 2)`. -/
-theorem card_abs_avg_sub_mean_ge_le {Ω : Type*} [Fintype Ω] [Nonempty Ω]
-    (f : Ω → Bool) {T : ℕ} (hT : 1 ≤ T) {δ : ℝ} (hδ : 0 ≤ δ) :
-    let p : ℝ := (#{r : Ω | f r = true} : ℝ) / (Fintype.card Ω : ℝ)
-    (#{rs : Fin T → Ω | δ ≤ |(∑ t : Fin T, ((f (rs t)).toNat : ℝ)) / (T : ℝ) - p|} : ℝ) ≤
-      2 * (Fintype.card Ω : ℝ) ^ T * Real.exp (-2 * (T : ℝ) * δ ^ 2) := by
-  classical
-  intro p
-  have hT_pos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
-  have hmean :
-      ∑ r : Ω, ((Cslib.Probability.PMF.uniformOfFintype Ω) r).toReal * ((f r).toNat : ℝ) = p := by
-    rw [Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul, Finset.expect_eq_sum_div_card,
-      Finset.card_univ]
-    congr 1
-    rw [Finset.card_filter, Nat.cast_sum]
-    exact Finset.sum_congr rfl fun r _ => by cases f r <;> simp
-  have hprob := Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge_card_mul
-    (fun _ : Fin T => Cslib.Probability.PMF.uniformOfFintype Ω) (fun _ r => ((f r).toNat : ℝ))
-    (fun _ r _ => by cases f r <;> simp) hδ
-  simp only [hmean, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hprob
-  have hevent : {rs : Fin T → Ω | δ ≤ |(∑ t : Fin T, ((f (rs t)).toNat : ℝ)) / (T : ℝ) - p|} =
-      {rs | (T : ℝ) * δ ≤ |(∑ t : Fin T, ((f (rs t)).toNat : ℝ)) - (T : ℝ) * p|} := by
-    ext rs
-    have hmul : (∑ t : Fin T, ((f (rs t)).toNat : ℝ)) - (T : ℝ) * p =
-        (T : ℝ) * ((∑ t : Fin T, ((f (rs t)).toNat : ℝ)) / (T : ℝ) - p) := by
-      field_simp [hT_pos.ne']
-    simp only [Set.mem_ofPred_eq, hmul, abs_mul, abs_of_pos hT_pos, mul_le_mul_iff_right₀ hT_pos]
-  rw [← hevent] at hprob
-  have hcard := Cslib.Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ hprob
-  rw [Fintype.card_fin] at hcard
-  exact hcard.trans_eq (by ring)
-
-/-- **Finite-sample two-sided Hoeffding union bound** ([Hoeffding1963]): given a finite index type
-`X`, a nonempty finite sample space `Ω`, a predicate `F : X → Ω → Bool` with true means
-`μ x = #{r | F x r = true} / |Ω|`, and `T : ℕ`, `δ > 0` satisfying
-`2 * |X| * Real.exp (-2 * T * δ ^ 2) < 1`, there exist `T` deterministic samples `rs : Fin T → Ω`
-such that the empirical average of `F x` over `rs` approximates `μ x` within `< δ` simultaneously
-for every `x : X`. -/
-theorem exists_samples_avg_close {X Ω : Type*} [Fintype X] [Fintype Ω] [Nonempty Ω]
-    (F : X → Ω → Bool) {T : ℕ} (hT : 1 ≤ T) {δ : ℝ} (hδ : 0 < δ)
-    (hunion : 2 * (Fintype.card X : ℝ) * Real.exp (-2 * (T : ℝ) * δ ^ 2) < 1) :
-    ∃ rs : Fin T → Ω, ∀ x : X,
-      |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
-        (#{r : Ω | F x r = true} : ℝ) / (Fintype.card Ω : ℝ)| < δ := by
-  classical
-  have hΩT_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) ^ T :=
-    pow_pos (Nat.cast_pos.mpr Fintype.card_pos) T
-  set bad := Finset.univ.biUnion fun x : X =>
-    Finset.univ.filter fun rs : Fin T → Ω =>
-      δ ≤ |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
-        (#{r : Ω | F x r = true} : ℝ) / (Fintype.card Ω : ℝ)|
-  have hbad_lt : (#bad : ℝ) < (Fintype.card Ω : ℝ) ^ T := by
-    have hbu : (#bad : ℝ) ≤ ∑ x : X,
-        (#{rs : Fin T → Ω | δ ≤ |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
-          (#{r : Ω | F x r = true} : ℝ) / (Fintype.card Ω : ℝ)|} : ℝ) := by
-      rw [← Nat.cast_sum]
-      exact Nat.cast_le.mpr Finset.card_biUnion_le
-    set E := Real.exp (-2 * (T : ℝ) * δ ^ 2)
-    have hsum_le : ∑ x : X,
-        (#{rs : Fin T → Ω | δ ≤ |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
-          (#{r : Ω | F x r = true} : ℝ) / (Fintype.card Ω : ℝ)|} : ℝ) ≤
-        (2 * (Fintype.card X : ℝ) * E) * (Fintype.card Ω : ℝ) ^ T := by
-      calc _ ≤ ∑ _x : X, (2 * (Fintype.card Ω : ℝ) ^ T * E) :=
-            Finset.sum_le_sum fun x _ => card_abs_avg_sub_mean_ge_le (F x) hT hδ.le
-        _ = (2 * (Fintype.card X : ℝ) * E) * (Fintype.card Ω : ℝ) ^ T := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-            ring
-    exact (hbu.trans hsum_le).trans_lt
-      ((mul_lt_mul_of_pos_right hunion hΩT_pos).trans_eq (one_mul _))
-  have hbad_lt_nat : #bad < (Finset.univ : Finset (Fin T → Ω)).card := by
-    rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-    exact_mod_cast hbad_lt
-  obtain ⟨rs, _, hrs_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hbad_lt_nat
-  refine ⟨rs, fun x => ?_⟩
-  by_contra hge
-  push Not at hge
-  exact hrs_not (Finset.mem_biUnion.mpr
-    ⟨x, Finset.mem_univ x, Finset.mem_filter.mpr ⟨Finset.mem_univ rs, hge⟩⟩)
+/-! ### `(1/2 + γ)`-determinant-approximator to pointwise `ApproxSum` collapse -/
 
 /-- **Unconditional `(1/2 + γ)`-determinant-approximator to pointwise `ε`-accurate `ApproxSum`
-collapse** (following [IshaiKushilevitz2002], [ChenRen2020], [ChenLuLyuOliveira2021]):
-if a Boolean function `C` on `UpperIdx k → Bool` (`k ≥ 1`) agrees with `detHessenberg` on at least
-a `1 / 2 + γ` fraction (`γ > 0`) of all `2 ^ (k * (k + 1) / 2)` matrices, then for every finite
-index type `X`, family `M : X → (UpperIdx k → Bool)`, and `ε > 0`, `T : ℕ` with `1 ≤ T` and
+collapse** (self-contained finite-sample adaptation of [ChenRen2020], full version ECCC TR20-010,
+Section 3, Lemma 3.1, pp. 22–23; also cited in [ChenLuLyuOliveira2021], ICALP 2021, Section 3,
+p. 51:14, and ECCC TR21-040, Section 5.3, p. 34; using
+`Cslib.Probability.PMF.exists_samples_avg_close` after [Hoeffding1963], Section 2, Theorem 2,
+eq. (2.6)): if a Boolean function `C` on
+`UpperIdx k → Bool` (`k ≥ 1`) agrees with `detHessenberg` on at least a `1 / 2 + γ` fraction
+(`γ > 0`) of all `2 ^ (k * (k + 1) / 2)` matrices, then for every finite index type `X`, family
+`M : X → (UpperIdx k → Bool)`, and `ε > 0`, `1 ≤ T` with
 `2 * |X| * exp (-2 * T * (2 * γ * ε) ^ 2) < 1`, there exist `T` fixed randomizers
 `rs : Fin T → RandPair k` and explicit scalars `c₀, c₁ : ℝ` with `|c₀| + T * |c₁| ≤ 1 / γ` such
-that the pure linear combination `G(x) = c₀ + ∑ t, c₁ * (C (randAct (rs t) (M x))).toNat`
-approximates `detHessenberg (M x)` within `< ε` on every input `x : X`. -/
+that `G(x) = c₀ + ∑ t, c₁ * (C (randAct (rs t) (M x))).toNat` approximates `detHessenberg (M x)`
+within `< ε` on every input `x : X`. Unlike [ChenRen2020], Lemma 3.1 (which assumes a `DCMD`
+approximator and flips a random bit `r₀` under the `CMD → DCMD` projection), this version acts
+directly on a `CMD` (`detHessenberg`) approximator via `randAct_bijective_fiber`. -/
 theorem exists_approxSum_of_det_advantage {X : Type*} [Fintype X] {k : ℕ} (hk : 1 ≤ k)
     (C : (UpperIdx k → Bool) → Bool) {γ : ℝ} (hγ : 0 < γ)
     (hagree : (1 / 2 + γ) * (Fintype.card (UpperIdx k → Bool) : ℝ) ≤
@@ -968,17 +878,11 @@ theorem exists_approxSum_of_det_advantage {X : Type*} [Fintype X] {k : ℕ} (hk 
     cases detHessenberg (M x) <;> rfl
   have hunion' : 2 * (Fintype.card X : ℝ) *
       Real.exp (-2 * (T : ℝ) * ((p₁ - p₀) * ε) ^ 2) < 1 := by
-    have hsq : (2 * γ * ε) ^ 2 ≤ ((p₁ - p₀) * ε) ^ 2 :=
-      pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_right hgap hε.le) 2
-    have hexp : Real.exp (-2 * (T : ℝ) * ((p₁ - p₀) * ε) ^ 2) ≤
-        Real.exp (-2 * (T : ℝ) * (2 * γ * ε) ^ 2) :=
-      Real.exp_le_exp.mpr (by
-        have hmul := mul_le_mul_of_nonneg_left hsq (by positivity : (0 : ℝ) ≤ 2 * (T : ℝ))
-        linarith)
-    exact (mul_le_mul_of_nonneg_left hexp
-      (by positivity : (0 : ℝ) ≤ 2 * (Fintype.card X : ℝ))).trans_lt hunion
-  obtain ⟨rs, hrs⟩ := exists_samples_avg_close (fun x r => C (randAct r (M x))) hT
-    (mul_pos hgap_pos hε) hunion'
+    refine (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) (by positivity)).trans_lt hunion
+    have hsq : (2 * γ * ε) ^ 2 ≤ ((p₁ - p₀) * ε) ^ 2 := by gcongr
+    nlinarith [Nat.cast_nonneg (α := ℝ) T]
+  obtain ⟨rs, hrs⟩ := Cslib.Probability.PMF.exists_samples_avg_close
+    (fun x r => C (randAct r (M x))) hT (mul_pos hgap_pos hε) hunion'
   let c₀ : ℝ := -p₀ / (p₁ - p₀)
   let c₁ : ℝ := 1 / ((T : ℝ) * (p₁ - p₀))
   have hT_pos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
