@@ -78,7 +78,8 @@ theorem shake256QueryInput_queryAddress (a : ℕ) (strength : Bool) (x : List Bo
 
 /-- The XOR oracle's output bits in FIPS 202 least-significant-bit-first order.
 An address without a delimiter has the all-zero response. -/
-@[expose] def queryTable (H : Xofs) (a bytes : ℕ) (address : BitString (a + 2)) : BitString (8 * bytes) :=
+@[expose] def queryTable (H : Xofs) (a bytes : ℕ)
+    (address : BitString (a + 2)) : BitString (8 * bytes) :=
   match unpad (List.ofFn (fun i : Fin (a + 1) => address i.succ)) with
   | none => 0
   | some x => BitString.ofList (8 * bytes)
