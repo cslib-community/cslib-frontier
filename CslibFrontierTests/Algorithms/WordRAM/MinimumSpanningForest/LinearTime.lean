@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests for linear-time Word-RAM MSF/MST)
 
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.LinearTime
-import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.FinCases
 
 /-!

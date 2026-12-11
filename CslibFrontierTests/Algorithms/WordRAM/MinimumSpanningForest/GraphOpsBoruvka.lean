@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontierTests.Algorithms.WordRAM.MinimumSpanningForest.GraphOpsTestSupport
 

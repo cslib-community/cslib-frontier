@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
 import CslibFrontierTests.Algorithms.WordRAM.MinimumSpanningForest.GraphOpsTestSupport
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
