@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Static
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Complexity.Classes.AverageCase.Ensemble
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
@@ -298,22 +299,12 @@ private theorem Challenger.BoundedLengths.set_instance {P : Protocol} {n : ℕ} 
   have hmem := List.mem_of_getElem? hget
   have hi := hs.instances inst hmem
   refine ⟨hs.honest, fun j hj => ?_, fun j hj => ?_⟩
-  · obtain ⟨k, hklt, rfl⟩ := List.mem_iff_getElem.mp hj
-    have hk' : k < s.instances.length := by simpa using hklt
-    by_cases hki : k = i
-    · subst hki
-      simpa [hk'] using (⟨hu ▸ hi.not_tooLong_user, hk ▸ hi.longTermKey_length_le, hst⟩ :
-        inst'.BoundedLengths P n)
-    · rw [List.getElem_set_ne (by omega)]
-      exact hs.instances s.instances[k] (List.getElem_mem hk')
-  · obtain ⟨k, hklt, rfl⟩ := List.mem_iff_getElem.mp hj
-    have hk' : k < s.instances.length := by simpa using hklt
-    by_cases hki : k = i
-    · subst hki
-      simp only [List.getElem_set_self hklt, hu]
-      exact hs.instance_isRegistered inst hmem
-    · rw [List.getElem_set_ne (by omega)]
-      exact hs.instance_isRegistered s.instances[k] (List.getElem_mem hk')
+  · rcases List.mem_or_eq_of_mem_set hj with hj | rfl
+    · exact hs.instances j hj
+    · exact ⟨hu ▸ hi.not_tooLong_user, hk ▸ hi.longTermKey_length_le, hst⟩
+  · rcases List.mem_or_eq_of_mem_set hj with hj | rfl
+    · exact hs.instance_isRegistered j hj
+    · exact hu ▸ hs.instance_isRegistered inst hmem
 
 section GuardIsolation
 
