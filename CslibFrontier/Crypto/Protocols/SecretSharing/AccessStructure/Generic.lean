@@ -35,13 +35,9 @@ with `¬ A.authorized ∅` over an additive commutative group `G` (`[AddCommGrou
   `SourceClass.translationInvariant (GenericKey A G) = {uniformOfFintype}`; for infinite `G`,
   `SourceClass.translationInvariant (GenericKey A G) = ∅` once some authorized coalition has two
   members, so privacy is vacuous and only correctness holds nontrivially.
-- `genericUniformAccessScheme`, `genericUniform_viewDist_eq`, `card_genericKey`, and
-  `card_genericView`: canonical finite-group instance with uniform pads, under which every
-  unauthorized coalition's view distribution is uniform on `(i : s) → GenericShare A G i.1` and
-  independent of the secret, with `|GenericKey A G|` and coalition view cardinality computed
-  explicitly (see `entropy_genericUniform_viewDist` in
-  `CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean` for its
-  Shannon entropy).
+- `genericUniformAccessScheme` and `genericUniform_viewDist_eq`: canonical finite-group instance
+  with uniform pads, under which every unauthorized coalition's view distribution is uniform on
+  `(i : s) → GenericShare A G i.1` and independent of the secret.
 
 Differences from [BonehShoup2023], Section 22.5.1:
 1. The hypothesis `hempty : ¬ A.authorized ∅` is explicit (Definition 22.18 allows `∅ ∈ A`, for
@@ -64,7 +60,7 @@ Differences from [BonehShoup2023], Section 22.5.1:
   `A^(i) = {J ∈ A : i ∈ J}` of authorized coalitions containing party `i`.
 * `Cslib.Crypto.Protocols.SecretSharing.GenericKey`,
   `Cslib.Crypto.Protocols.SecretSharing.GenericShare`: key and party-indexed share types for
-  Construction 22.1.
+  Construction 22.1 (with cardinality lemmas `card_genericKey` and `card_genericView`).
 * `Cslib.Crypto.Protocols.SecretSharing.genericShare`,
   `Cslib.Crypto.Protocols.SecretSharing.genericReconstruct`: sharing and reconstruction maps of
   Construction 22.1.
@@ -76,9 +72,6 @@ Differences from [BonehShoup2023], Section 22.5.1:
 
 * `Cslib.Crypto.Protocols.SecretSharing.genericReconstruct_genericShare`: universal correctness of
   Construction 22.1 on every authorized coalition when `¬ A.authorized ∅`.
-* `Cslib.Crypto.Protocols.SecretSharing.card_genericKey`,
-  `Cslib.Crypto.Protocols.SecretSharing.card_genericView`: exact cardinalities of
-  `GenericKey A G` and coalition view types `(i : s) → GenericShare A G i.1`.
 * `Cslib.Crypto.Protocols.SecretSharing.genericUniform_viewDist_eq`: under uniform key pads,
   every unauthorized coalition's view distribution is uniform on `(i : s) → GenericShare A G i.1`.
 

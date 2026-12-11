@@ -194,7 +194,7 @@ private theorem exists_segment_piece_embedding {G : Graph} (D : PolygonalDrawing
 
 private abbrev isFrozen (I : FixedRotationInput)
     (e : Fin (subdivisionGraph I).edges.length) : Prop :=
-  ((frame I).segments.getD e.val ((0, 0), false)).frozen = true
+  ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true
 
 private noncomputable abbrev refPort (I : FixedRotationInput) (δ : ℝ)
     (d : Dart (subdivisionGraph I)) : ℂ :=
@@ -626,7 +626,7 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
     let G := subdivisionGraph I
     let ref := referenceDrawing I
     let E := Fin G.edges.length
-    let frozen (e : E) := ((frame I).segments.getD e.val ((0, 0), false)).frozen = true
+    let frozen (e : E) := ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true
     ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
       (∀ e, frozen e → D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
@@ -730,7 +730,7 @@ theorem exists_reference_drawing_with_move_intersectionParity {I : FixedRotation
     let ref := referenceDrawing I
     let E := Fin G.edges.length
     ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
-      (∀ e : E, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+      (∀ e : E, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true →
         D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
       D.HasRegularContacts ∧
@@ -804,7 +804,7 @@ private theorem exists_regular_independently_even_reference_drawing {I : FixedRo
     let G := subdivisionGraph I
     let ref := referenceDrawing I
     ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
-      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true →
         D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
       D.HasRegularContacts ∧
@@ -850,7 +850,7 @@ theorem exists_independently_even_reference_drawing {I : FixedRotationInput}
     let G := subdivisionGraph I
     let ref := referenceDrawing I
     ∃ (D : PolygonalDrawing G) (r : RotationSystem G), D.vertex = ref.vertex ∧
-      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true →
         D.route e = ref.route e) ∧
       (∀ d, D.direction d = ref.direction d) ∧
       D.HasRegularContacts ∧ (∀ e, (D.route e).IsSimple) ∧ D.Realizes r ∧
