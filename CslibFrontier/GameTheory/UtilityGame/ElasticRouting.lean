@@ -227,10 +227,10 @@ private theorem utility_eq_sub_sum_ite [Fintype ι] [DecidableEq E] [Fintype E]
         ∑ e : E, if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0 := by
   cases hi : s i with
   | none =>
-    simp only [G.utility_of_eq_none hi, hi, Option.elim_none, usesEdge_none, ↓reduceIte,
+    simp only [G.utility_of_eq_none hi, Option.elim_none, usesEdge_none, ↓reduceIte,
       Finset.sum_const_zero, sub_self]
   | some p =>
-    simp only [G.utility_of_eq_some hi, hi, Option.elim_some, G.sum_ite_usesEdge]
+    simp only [G.utility_of_eq_some hi, Option.elim_some, G.sum_ite_usesEdge]
 
 /-- Projection of `G` as a `UtilityGame` on opt-out strategies `Option (P i)`. -/
 def toUtilityGame [Fintype ι] [DecidableEq E] [Fintype E] :
