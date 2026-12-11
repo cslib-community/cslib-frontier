@@ -187,12 +187,9 @@ theorem relativeEntropy_normalize_checkedAnswerRegister_le
         ((Real.log (Fintype.card Answer) -
           Real.log ((S.checkedAnswersWithLabel C p r q).toOuterMeasure {z | z.2 ∈ W z.1}).toReal :
             ℝ) : WithTop ℝ) := by
-  have : Nonempty (C → A) := by
-    obtain ⟨⟨_, ab⟩, _⟩ := (S.checkedAnswersWithLabel C p r q).support_nonempty
-    exact ⟨ab.1⟩
-  have : Nonempty (C → B) := by
-    obtain ⟨⟨_, ab⟩, _⟩ := (S.checkedAnswersWithLabel C p r q).support_nonempty
-    exact ⟨ab.2⟩
+  obtain ⟨⟨_, ab⟩, _⟩ := (S.checkedAnswersWithLabel C p r q).support_nonempty
+  have : Nonempty (C → A) := ⟨ab.1⟩
+  have : Nonempty (C → B) := ⟨ab.2⟩
   let R := S.checkedAnswerRegister C p r q W
   let T := S.checkedAnswerProductReference C p r
   let ρ := normalizeDensity R
