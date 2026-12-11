@@ -46,7 +46,7 @@ the privately imported localization bridge `FractionBridge`):
    Hadamard-product and binary pointwise-combiner closure
    (`furstenberg_hadamard_and_pointwise_algebraic`), unary Cartier closure
    (`isAlgebraicSeries_cartierOp`), arbitrary-field ring closure
-   (`isAlgebraicSeries_ring_closure`), general-ring rationality implies algebraicity
+   (`isAlgebraicSeries_ring_closure`), integral-domain rationality implies algebraicity
    (`isAlgebraicSeries_of_isRationalSeries`), and finite-field rationality iff eventual
    periodicity (`isRationalSeries_iff_eventuallyPeriodic`).
 5. `CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.AutomaticExamples`:

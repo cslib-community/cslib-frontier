@@ -309,28 +309,92 @@ example :
   have hrat := (isRationalSeries_iff_eventuallyPeriodic geom).mpr hper
   exact ⟨hrat, isAlgebraicSeries_of_isRationalSeries hrat⟩
 
+/-- Boundary witnesses for domain guards on `IsAlgebraicSeries`, `IsRationalSeries`, and
+`seriesDilate`: `ZMod 4` is not an integral domain (and over `ZMod 4` any `2 * g` is annihilated by
+both `2` and `Y^2`), `0` fails `NeZero 0`, and positive dilations `seriesDilate 1` and
+`seriesDilate 2` act as `f(X)` and `f(X^2)`. -/
 example :
+    ¬ IsDomain (ZMod 4) ∧
+    (∀ g : ℕ → ZMod 4,
+      let f : FormalSeries (ZMod 4) := ⟨fun n => 2 * g n⟩
+      polyToSeries (Polynomial.C (2 : ZMod 4)) * f = 0 ∧
+      evalSeriesPoly (Polynomial.X ^ 2 : Polynomial (Polynomial (ZMod 4))) f = 0) ∧
+    ¬ NeZero (0 : ℕ) ∧
+    seriesDilate 1 (1 + seriesX (R := ℤ)) = 1 + seriesX ∧
+    seriesDilate 2 (1 + seriesX (R := ℤ)) = 1 + seriesX ^ 2 := by
+  refine ⟨?_, ?_, fun h => h.out rfl, ?_, ?_⟩
+  · intro h
+    have hmul : (2 : ZMod 4) * 2 = 0 := rfl
+    rcases mul_eq_zero.mp hmul with h2 | h2 <;> exact absurd h2 (by decide)
+  · intro g
+    let f : FormalSeries (ZMod 4) := ⟨fun n => 2 * g n⟩
+    have h22 : (2 : ZMod 4) * 2 = 0 := rfl
+    refine ⟨?_, ?_⟩
+    · ext n
+      rw [formalSeries_coeff_mul, formalSeries_coeff_zero, Finset.sum_eq_single 0]
+      · rw [(polyToSeries_spec (R := ZMod 4)).coeff, Polynomial.coeff_C_zero, Nat.sub_zero]
+        dsimp only [f]
+        rw [← mul_assoc, h22, zero_mul]
+      · intro i _ hi
+        rw [(polyToSeries_spec (R := ZMod 4)).coeff, Polynomial.coeff_C]
+        simp only [hi, ↓reduceIte, zero_mul]
+      · intro hmem
+        exact False.elim (hmem (Finset.mem_range.mpr (Nat.succ_pos n)))
+    · dsimp only [evalSeriesPoly]
+      rw [Polynomial.eval₂_X_pow]
+      ext n
+      rw [sq, formalSeries_coeff_mul, formalSeries_coeff_zero]
+      refine Finset.sum_eq_zero fun i _ => ?_
+      dsimp only [f]
+      calc (2 * g i) * (2 * g (n - i)) = ((2 : ZMod 4) * 2) * (g i * g (n - i)) := by ring
+        _ = 0 := by rw [h22, zero_mul]
+  · ext n
+    simp only [seriesDilate, one_dvd, ↓reduceIte, Nat.div_one]
+  · ext n
+    rw [formalSeries_coeff_add, formalSeries_coeff_one, coeff_seriesX_pow]
+    dsimp only [seriesDilate]
+    rw [formalSeries_coeff_add, formalSeries_coeff_one]
+    dsimp only [seriesX]
+    rcases n with _ | _ | _ | k
+    · decide
+    · decide
+    · decide
+    · have hne0 : k + 3 ≠ 0 := by omega
+      have hne2 : k + 3 ≠ 2 := by omega
+      by_cases hd : 2 ∣ k + 3
+      · have hne0' : (k + 3) / 2 ≠ 0 := by omega
+        have hne1' : (k + 3) / 2 ≠ 1 := by omega
+        simp only [hd, hne0, hne2, hne0', hne1', ↓reduceIte, add_zero]
+      · simp only [hd, hne0, hne2, ↓reduceIte, add_zero]
+
+example :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     tmBit 0 = 0 ∧ tmBit 1 = 1 ∧ tmBit 2 = 1 ∧ tmBit 3 = 0 ∧ tmSeries.coeff 6 = 0 ∧
     (1 + seriesX) ^ 3 * tmSeries ^ 2 + (1 + seriesX) ^ 2 * tmSeries + seriesX = 0 ∧
     ¬ IsRationalSeries tmSeries := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have htm := tmSeries_algebraic_and_not_rational
   exact ⟨by decide, by decide, by decide, by decide, by decide, htm.quad_eq, htm.not_isRational⟩
 
 example :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     rudinShapiroBit 0 = 0 ∧ rudinShapiroBit 3 = 1 ∧ rudinShapiroBit 6 = 1 ∧
     rudinShapiroBit 7 = 0 ∧ rudinShapiroSeries.coeff 3 = 1 ∧
     (1 + seriesX) ^ 5 * rudinShapiroSeries ^ 2 + (1 + seriesX) ^ 4 * rudinShapiroSeries +
       seriesX ^ 3 = 0 ∧
     ¬ IsRationalSeries rudinShapiroSeries := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hrs := rudinShapiroSeries_algebraic_and_not_rational
   exact ⟨by decide, by decide, by decide, by decide, by decide, hrs.quad_eq, hrs.not_isRational⟩
 
 example :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     baumSweetBit 0 = 1 ∧ baumSweetBit 1 = 1 ∧ baumSweetBit 2 = 0 ∧ baumSweetBit 3 = 1 ∧
     baumSweetBit 4 = 1 ∧ baumSweetSeries.coeff 5 = 0 ∧
     baumSweetSeries ^ 3 + seriesX * baumSweetSeries + 1 = 0 ∧
     ¬ IsRationalSeries baumSweetSeries ∧
     evalSeriesPoly (Polynomial.X ^ 2 + 1) baumSweetSeries ≠ 0 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hbs := baumSweetSeries_cubic_and_automatic
   have hP_ne : (Polynomial.X ^ 2 + 1 : Polynomial (Polynomial (ZMod 2))) ≠ 0 := by
     intro hzero
@@ -349,6 +413,8 @@ example :
     baumSweetSeries_not_quadratic _ hP_ne hP_deg⟩
 
 example :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
     isPowTwo 8 = true ∧ isPowTwo 6 = false ∧
     isDoubleExpTwo 16 = true ∧ isDoubleExpTwo 8 = false ∧
     isNatSquare 9 = true ∧ isNatSquare 10 = false ∧
@@ -361,8 +427,10 @@ example :
     ¬ IsAlgebraicSeries (fredholmSeries (ZMod 3)) ∧
     ¬ IsAlgebraicSeries (fredholmSeries ℚ) ∧
     ¬ IsAlgebraicSeries doubleExpSeries ∧
-    ¬ IsAlgebraicSeries squaresSeries :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ¬ IsAlgebraicSeries squaresSeries := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     fredholmSeries_zmod2_eq,
     isAlgebraicSeries_fredholmSeries_zmod2,
     not_isRationalSeries_fredholmSeries_zmod2,
