@@ -133,6 +133,14 @@ inductive Ctl where
   | done
   deriving DecidableEq
 
+instance : Fintype Ctl where
+  elems := {.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done}
+  complete x := by cases x <;> simp
+
+instance : FinEnum Ctl :=
+  FinEnum.ofList [.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done]
+    fun x => by cases x <;> decide
+
 /-- The memory of the machine. -/
 structure State where
   /-- The control state. -/

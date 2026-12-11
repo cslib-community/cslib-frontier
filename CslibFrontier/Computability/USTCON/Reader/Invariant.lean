@@ -150,12 +150,11 @@ private theorem inv_hdrT {i : ℕ} (hi : i ≤ I.t) :
   · simp only [step, init, hlt, decide_true, ite_true]
     exact ⟨by constructor <;> bound_tac, rfl, hlt⟩
   · simp only [step, init, lt_irrefl, decide_false, Bool.false_eq_true, ite_false]
-    refine ⟨⟨le_rfl, le_rfl, by bound_tac, by bound_tac, ?_, ?_, by bound_tac, by bound_tac,
-      by bound_tac, by bound_tac, by bound_tac, by bound_tac, by bound_tac⟩, rfl, ?_, ?_⟩
-    all_goals
-      simp only [depthOf, lenOf, walkLength, depth, depthBase, depthStep, walkLengthBase,
-        walkLengthStep]
-      omega
+    exact ⟨⟨le_rfl, le_rfl, by bound_tac, by bound_tac,
+      (Nat.le_add_right _ _).trans (depthBase_add_depthStep_mul _).le,
+      (Nat.le_add_right _ _).trans (walkLengthBase_add_walkLengthStep_mul _).le,
+      by bound_tac, by bound_tac, by bound_tac, by bound_tac, by bound_tac, by bound_tac,
+      by bound_tac⟩, rfl, depthBase_add_depthStep_mul _, walkLengthBase_add_walkLengthStep_mul _⟩
 
 private theorem inv_size {m d l : ℕ} (hm : m ≤ I.n)
     (hd : d + depthStep * Nat.size m = depthOf I)
@@ -336,11 +335,11 @@ private theorem length_encState_le_of_bounds {q : State} (hb : Bounds I q) :
   have h₁₂ : (encCtl q.ctl).length ≤ 10 := card_ctl ▸ (length_encFinEnum_lt _).le
   have h₁₃ : (encList encLab q.ev.lower).length ≤
       (depthStep * a + (depthBase + 1)) * (2 * 257 ^ 8 + 1) :=
-    (length_encList_finEnum_le _).trans
+    (length_encList_le encLab _ fun a _ => (length_encFinEnum_lt a).le).trans
       (Nat.mul_le_mul (by have := hb.lower; omega) (congrArg (2 * · + 1) natCard_label).le)
   have h₁₄ : (encList encFrame q.ev.frames).length ≤
       (depthStep * a + (depthBase + 1)) * (2 * (7 * 257 ^ 8) + 1) :=
-    (length_encList_finEnum_le _).trans
+    (length_encList_le encFrame _ fun a _ => (length_encFinEnum_lt a).le).trans
       (Nat.mul_le_mul (by have := hb.frames; omega) (congrArg (2 * · + 1) card_frame).le)
   refine (length_encState_le q).trans ?_
   rw [stateConst, mul_assoc]

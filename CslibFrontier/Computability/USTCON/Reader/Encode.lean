@@ -38,14 +38,6 @@ namespace Cslib.USTCON.Reader
 
 open Turing MultiTapeTM Cslib.RotationMap Cslib.Reachability.Reingold
 
-instance : Fintype Ctl where
-  elems := {.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done}
-  complete x := by cases x <;> simp
-
-instance : FinEnum Ctl :=
-  FinEnum.ofList [.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done]
-    fun x => by cases x <;> decide
-
 /-- Concrete enumeration of a positive modular ring. -/
 scoped instance instFinEnumZMod (n : ℕ) [NeZero n] : FinEnum (ZMod n) :=
   FinEnum.ofEquiv (Fin n) (ZMod.finEquiv n).toEquiv.symm
