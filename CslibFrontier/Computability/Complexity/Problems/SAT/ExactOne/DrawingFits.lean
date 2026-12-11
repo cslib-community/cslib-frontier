@@ -30,7 +30,7 @@ not require geometric validity of the input drawing.
 The explicit coordinate and finite-output bounds are original.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.ExactOne
 
