@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -428,8 +429,7 @@ theorem l1_inwStep_sub_le (G : RotationMap V D)
   have hrew : ∑ t, d t * φ t = ∑ s, π s * ∑ t,
       ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t) -
         ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t)) * φ t := by
-    simp only [d, sum_mul, mul_sum, mul_assoc]
-    exact sum_comm
+    sum_ring [d]
   rw [hl1, hrew]
   have hle := (le_abs_self _).trans hbound
   linarith
@@ -540,19 +540,8 @@ private theorem l1_inw_step_split [Fintype S] (π : S → ℝ) (C P₁ P₂ U₁
         (∑ m, (∑ s, π s * U₁ s m) * (P₂ m s'' - U₂ m s'')) := by
     simp only [sum_mul]
     rw [sum_comm (s := univ) (t := univ) (f := fun m s => π s * (P₁ s m - U₁ s m) * P₂ m s''),
-      sum_comm (s := univ) (t := univ) (f := fun m s => π s * U₁ s m * (P₂ m s'' - U₂ m s'')),
-      ← sum_add_distrib, ← sum_add_distrib]
-    refine sum_congr rfl fun s _ => ?_
-    have hsum1 : ∑ m, π s * (P₁ s m - U₁ s m) * P₂ m s'' =
-        π s * ∑ m, (P₁ s m - U₁ s m) * P₂ m s'' := by
-      rw [mul_sum]; exact sum_congr rfl fun m _ => by ring
-    have hsum2 : ∑ m, π s * U₁ s m * (P₂ m s'' - U₂ m s'') =
-        π s * ∑ m, U₁ s m * (P₂ m s'' - U₂ m s'') := by
-      rw [mul_sum]; exact sum_congr rfl fun m _ => by ring
-    rw [hsum1, hsum2, ← mul_add, ← mul_add]
-    congr 1
-    simp only [mul_sub, sub_mul, sum_sub_distrib]
-    ring
+      sum_comm (s := univ) (t := univ) (f := fun m s => π s * U₁ s m * (P₂ m s'' - U₂ m s''))]
+    sum_ring
   calc ∑ s'', |∑ s, π s * (C s s'' - ∑ m, U₁ s m * U₂ m s'')|
       ≤ ∑ s'', (|∑ s, π s * (C s s'' - ∑ m, P₁ s m * P₂ m s'')| +
           |∑ m, (∑ s, π s * (P₁ s m - U₁ s m)) * P₂ m s''| +

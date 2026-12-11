@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Dispatch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+import CslibFrontier.Tactic.Space
 
 /-!
 # Workspace for query-machine dispatch
@@ -38,9 +37,6 @@ theorem dispatch_next_inSpace {σ τ : Type}
       fun p => (encProd encR encReadChoice p).length) :
     ComputableInSpace (left.dispatch right).next (encProd (encSum encL encR) encReadChoice)
       (encSum encL encR) fun p => (encProd (encSum encL encR) encReadChoice p).length := by
-  have hinl := of_inO (ComputableInO.inl encL encR)
-  have hinr := of_inO (ComputableInO.inr encL encR)
-  refine (sumElimFst (budget_comp_linear hinl hleft) (budget_comp_linear hinr hright)).of_enc_eq ?_
-  rintro ⟨a | b, read, choice⟩ <;> rfl
+  space [dispatch]
 
 end Turing.NondeterministicQueryMachine

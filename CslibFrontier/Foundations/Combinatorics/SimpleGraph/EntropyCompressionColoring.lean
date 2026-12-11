@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Nat.Choose.Basic
 
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.Rat
@@ -1150,19 +1151,15 @@ private theorem exists_properListColoring_deg_le_one {V α : Type*} [Fintype V]
     refine ⟨Function.update c w a, fun v hv => ?_, fun u hu v hv hadj => ?_⟩
     · rcases Finset.mem_insert.mp hv with rfl | hvS
       · simpa only [Function.update_self] using haL
-      · rw [Function.update_of_ne (show v ≠ w from fun h => hw (h ▸ hvS))]
-        exact hmem v hvS
+      · update_simp [show v ≠ w from fun h => hw (h ▸ hvS)] using hmem v hvS
     · rcases Finset.mem_insert.mp hu with rfl | huS <;>
         rcases Finset.mem_insert.mp hv with rfl | hvS
       · exact False.elim (G.irrefl hadj)
-      · rw [Function.update_self, Function.update_of_ne (G.ne_of_adj hadj).symm]
-        exact fun heq => haNot (Finset.mem_image.mpr
+      · update_simp [G.ne_of_adj hadj] using fun heq => haNot (Finset.mem_image.mpr
           ⟨v, Finset.mem_inter.mpr ⟨(G.mem_neighborFinset u v).mpr hadj, hvS⟩, heq.symm⟩)
-      · rw [Function.update_self, Function.update_of_ne (G.ne_of_adj hadj)]
-        exact fun heq => haNot (Finset.mem_image.mpr
+      · update_simp [G.ne_of_adj hadj] using fun heq => haNot (Finset.mem_image.mpr
           ⟨u, Finset.mem_inter.mpr ⟨(G.mem_neighborFinset v u).mpr hadj.symm, huS⟩, heq⟩)
-      · rw [Function.update_of_ne (show u ≠ w from fun h => hw (h ▸ huS)),
-          Function.update_of_ne (show v ≠ w from fun h => hw (h ▸ hvS))]
+      · update_simp [show u ≠ w from fun h => hw (h ▸ huS), show v ≠ w from fun h => hw (h ▸ hvS)]
         exact hprop u huS v hvS hadj
 
 private theorem exists_nonrep_deg_le_one {V α : Type*} [Fintype V]
@@ -1269,8 +1266,7 @@ private theorem erase_mem_validColorings_of_ext {V α : Type*} [DecidableEq V] [
   · intro x hx
     rw [Finset.mem_sdiff, Finset.mem_erase] at hx
     have hnot : ¬ (x ∈ T' ∨ x = v) := by tauto
-    simp only [hnot, ↓reduceIte, Function.update_of_ne hx.1.1]
-    exact hc₀_val.1 x (Finset.mem_erase.mpr hx.1)
+    update_simp [hnot, hx.1.1] using hc₀_val.1 x (Finset.mem_erase.mpr hx.1)
   · intro x hx
     by_cases hcond : x ∈ T' ∨ x = v
     · simp only [hcond, ↓reduceIte]
@@ -1278,8 +1274,7 @@ private theorem erase_mem_validColorings_of_ext {V α : Type*} [DecidableEq V] [
       have hxv : x ≠ v := fun h => hcond (Or.inr h)
       have hxnot : x ∉ S.erase v :=
         fun h => hx (Finset.mem_sdiff.mpr ⟨h, fun ht => hcond (Or.inl ht)⟩)
-      rw [Function.update_of_ne hxv]
-      exact hc₀_val.2.1 x hxnot
+      update_simp using hc₀_val.2.1 x hxnot
   · intro k' hk' q hqinj hqS hqadj
     obtain ⟨j, hj⟩ := hc₀_val.2.2 k' hk' q hqinj (fun i => (Finset.mem_sdiff.mp (hqS i)).1) hqadj
     refine ⟨j, ?_⟩
@@ -1290,8 +1285,7 @@ private theorem erase_mem_validColorings_of_ext {V α : Type*} [DecidableEq V] [
     have h1n : ¬ (q ⟨j.val, by omega⟩ ∈ T' ∨ q ⟨j.val, by omega⟩ = v) := not_or.mpr ⟨h1.2, h1v⟩
     have h2n : ¬ (q ⟨k'.val + j.val, by omega⟩ ∈ T' ∨ q ⟨k'.val + j.val, by omega⟩ = v) :=
       not_or.mpr ⟨h2.2, h2v⟩
-    simp only [h1n, h2n, ↓reduceIte, Function.update_of_ne h1v, Function.update_of_ne h2v]
-    exact hj
+    update_simp [h1n, h2n, h1v, h2v] using hj
 
 private theorem badForPath_erase_injOn {V α : Type*} [DecidableEq V] [DecidableEq α] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α)
@@ -1442,8 +1436,7 @@ private theorem badExtColorings_subset_biUnion {V α : Type*} [DecidableEq V] [D
       by_cases hxv : x = v
       · subst hxv
         simpa only [Function.update_self] using hc₀a.2
-      · rw [Function.update_of_ne hxv]
-        exact hc₀_val.1 x (Finset.mem_erase.mpr ⟨hxv, hx⟩),
+      · update_simp using hc₀_val.1 x (Finset.mem_erase.mpr ⟨hxv, hx⟩),
       fun x hx => by
         rw [Function.update_of_ne (show x ≠ v from fun h => hx (h ▸ hv))]
         exact hc₀_val.2.1 x (fun h => hx (Finset.mem_of_mem_erase h)), hnr⟩

@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Rewinding
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -217,19 +218,11 @@ theorem le_add_mul_sqrt_disagreement {ε : ℝ}
     exact Real.le_sqrt_of_sq_le h
   rw [toReal_acceptance, toReal_disagreement]
   calc ∑' s, (first s).toReal * p s
-      ≤ ∑' s, ((first s).toReal * ε + M * ((first s).toReal * √(d s))) := by
-        refine (hsum (fun _ => ENNReal.toReal_nonneg)
-          (fun _ => Probability.PMF.toOuterMeasure_toReal_le_one _ _)).tsum_le_tsum (fun s => ?_)
-          ((hm.mul_right ε).add (hsqrt.mul_left (M : ℝ)))
-        by_cases hs : s ∈ first.support
-        · calc (first s).toReal * p s
-              ≤ (first s).toReal * (ε + M * √(d s)) :=
-                mul_le_mul_of_nonneg_left (hpoint s hs) ENNReal.toReal_nonneg
-            _ = (first s).toReal * ε + M * ((first s).toReal * √(d s)) := by ring
-        · simp [(PMF.apply_eq_zero_iff first s).mpr hs]
-    _ = ε + M * ∑' s, (first s).toReal * √(d s) := by
-        rw [(hm.mul_right ε).tsum_add (hsqrt.mul_left (M : ℝ)), tsum_mul_right, tsum_mul_left,
-          Probability.PMF.tsum_toReal, one_mul]
+      ≤ ε + M * ∑' s, (first s).toReal * √(d s) :=
+        Probability.PMF.tsum_toReal_mul_le_affine_of_support first
+          (hsum (fun _ => ENNReal.toReal_nonneg)
+            fun _ => Probability.PMF.toOuterMeasure_toReal_le_one _ _)
+          hsqrt hpoint
     _ ≤ ε + M * √(∑' s, (first s).toReal * d s) := by gcongr
 
 end Cslib.Probability.Rewinding

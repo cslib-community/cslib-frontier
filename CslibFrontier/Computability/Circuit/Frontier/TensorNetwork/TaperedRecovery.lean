@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IntegralCoordinates
 public import CslibFrontier.Foundations.Data.Polynomial.TaperedHermite
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Eval.Degree
 import Mathlib.RingTheory.PowerSeries.Trunc
 
@@ -399,10 +400,7 @@ theorem exists_taperedRecovery_eq_add (B : Subring K) (hB : ∀ c ∈ ℤ₍₂�
   have hdeg : Q.natDegree < J + 1 := by
     have := degree_hermiteQuotient_lt (recoveryNodes a) (fun q : ℤ => (q : K)) (taperMult u h)
       (2 ^ (a + 1)) t ((G t - F' : K[X]) : PowerSeries K)
-    by_cases hQ0 : Q = 0
-    · rw [hQ0, natDegree_zero]; omega
-    · have := (natDegree_lt_iff_degree_lt hQ0).mpr this
-      omega
+    nat_degree
   rw [← mul_sub, ← eval_sub, hQsub, eval_eq_sum_range' hdeg, mul_sum,
     eval_zero_hermiteBasis_eq a u h ht]
   refine inTwoPow_sum _ fun j hj => ?_

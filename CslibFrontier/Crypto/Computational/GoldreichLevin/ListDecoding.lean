@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import Mathlib.MeasureTheory.OuterMeasure.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -310,15 +311,8 @@ theorem decode_simultaneous_success_ge_half (predictor : BitString n → Bool) (
     {list | ∀ x : BitString n, 1 / 2 + ε ≤ agreement predictor x → x ∈ list}
   have hfail : (decode predictor k).toOuterMeasure Sᶜ ≤ (1 / 2 : ℝ≥0∞) :=
     decode_simultaneous_failure_le_half predictor ε hε hk hparam
-  have hle :
-      (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) ≤
-        (decode predictor k).toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by
-    calc
-      (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) = 1 := ENNReal.add_halves 1
-      _ = (decode predictor k).toOuterMeasure S + (decode predictor k).toOuterMeasure Sᶜ :=
-        (Probability.PMF.toOuterMeasure_add_compl_ennreal (decode predictor k) S).symm
-      _ ≤ (decode predictor k).toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by gcongr
-  exact (ENNReal.add_le_add_iff_right (by simp)).mp hle
+  have hle := Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le (decode predictor k) S hfail
+  rwa [ENNReal.sub_eq_of_eq_add (by simp) (ENNReal.add_halves 1).symm] at hle
 
 /-- **Simultaneous list-decoding success bound (`ℝ`)**: when
 `(n : ℝ) ≤ 8 * ε ^ 4 * (2 ^ k - 1)`, the real success probability of simultaneous list decoding is
@@ -742,13 +736,8 @@ theorem decodePruned_simultaneous_success_ge_half (predictor : BitString n → B
       list.card ≤ precision ^ 2}
   have hfail : p.toOuterMeasure Sᶜ ≤ (1 / 2 : ℝ≥0∞) :=
     decodePruned_simultaneous_failure_le_half predictor hprec
-  have hle : (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) ≤ p.toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by
-    calc
-      (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) = 1 := ENNReal.add_halves 1
-      _ = p.toOuterMeasure S + p.toOuterMeasure Sᶜ :=
-        (Probability.PMF.toOuterMeasure_add_compl_ennreal p S).symm
-      _ ≤ p.toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by gcongr
-  exact (ENNReal.add_le_add_iff_right (by simp)).mp hle
+  have hle := Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le p S hfail
+  rwa [ENNReal.sub_eq_of_eq_add (by simp) (ENNReal.add_halves 1).symm] at hle
 
 /-- **Pruned simultaneous list-decoding success bound (`ℝ`)**: for `0 < precision`, the real
 success probability of `decodePruned` is at least `1 / 2`. -/

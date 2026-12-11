@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exhaustive-search reductions
@@ -303,12 +304,8 @@ theorem DecidableInExpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν : α �
   obtain ⟨E, hsearch⟩ := ExhaustiveSearch.exists_decidableInTimeO hf hν hfA hbranch hquery
     (fun _ => by positivity) h
   refine ⟨E, hsearch.mono ⌈(2 : ℝ) ^ (K + c * δ)⌉₊ (fun a => ?_) (fun _ => by positivity)⟩
-  have hsum : (1 / M : ℝ) * μA a + K + (c * δ * μA a + c * δ) =
-      (1 / M + c * δ) * μA a + (K + c * δ) := by ring
-  rw [hsum, Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-    mul_comm ((2 : ℝ) ^ ((1 / M + c * δ) * μA a)), mul_assoc]
-  exact (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity)).trans
-    (le_add_of_nonneg_right (by positivity))
+  refine (?_ : _ ≤ _).trans (le_add_of_nonneg_right (by positivity))
+  real_log [Nat.le_ceil ((2 : ℝ) ^ (K + c * δ))]
 
 /-- Exhaustive search with a branch exponent of power `q` and query parameter blowup of power
 `b` transfers a power-`p` decider to a power-`max q (b * p)` decider. Query generation and

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
 public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
@@ -321,9 +322,7 @@ theorem cost_le (ss : List Side) (hV : Z.Valid J) (hB : Z.Balanced) :
   have hmul : ∀ ℓ, 1 ≤ ℓ → Z.nGe ℓ J ss * (2 ^ ℓ - 1) ≤ ss.length := fun ℓ hℓ => by
     have := nGe_mul_le hℓ ss Z J hV
     rwa [dist_of_balanced hB, Nat.sub_self, add_zero] at this
-  have hlt : ss.length < 2 ^ (Nat.log 2 (ss.length + 1) + 1) - 1 := by
-    have := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) (ss.length + 1)
-    omega
+  have hlt : ss.length < 2 ^ (Nat.log 2 (ss.length + 1) + 1) - 1 := by nat_log
   have hzero : Z.nGe (Nat.log 2 (ss.length + 1) + 1) J ss = 0 := by
     by_contra h
     have := hmul (Nat.log 2 (ss.length + 1) + 1) (by omega)
@@ -336,10 +335,7 @@ theorem cost_le (ss : List Side) (hV : Z.Valid J) (hB : Z.Balanced) :
   have hterm : ∀ ℓ ∈ Finset.range (Nat.log 2 (ss.length + 1)),
       2 ^ ℓ * Z.nGe (ℓ + 1) J ss ≤ ss.length := fun ℓ _ => by
     have := hmul (ℓ + 1) (by omega)
-    have h2 : 2 ^ ℓ ≤ 2 ^ (ℓ + 1) - 1 := by
-      rw [pow_succ]
-      have := Nat.one_le_two_pow (n := ℓ)
-      omega
+    have h2 : 2 ^ ℓ ≤ 2 ^ (ℓ + 1) - 1 := by nat_log
     calc 2 ^ ℓ * Z.nGe (ℓ + 1) J ss ≤ (2 ^ (ℓ + 1) - 1) * Z.nGe (ℓ + 1) J ss :=
           Nat.mul_le_mul_right _ h2
       _ ≤ ss.length := by rw [mul_comm]; exact this

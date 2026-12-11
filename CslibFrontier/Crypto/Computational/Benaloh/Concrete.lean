@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Benaloh
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -188,8 +189,7 @@ theorem advantage_benalohEncGame_ne_mod (P : ℕ → BenalohParams) (m₀ m₁ :
   have hR := heval m₁
   simp only [decide_true] at hL
   simp only [hne.symm, decide_false] at hR
-  rw [hL, hR, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [hL, hR, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- **Ciphertext-decryption consistency witness (`decrypt c ≠ some m`):** if `(P n).decrypt
 (c n) ≠ some (m n)`, re-randomizing `c n` preserves its own decryption class and is distinguished
@@ -219,8 +219,7 @@ theorem advantage_benalohRerandomize_ne_dec (P : ℕ → BenalohParams)
     dsimp only [Function.comp_def]
     exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun u _ => by
       simp [(P n).decrypt_encrypt hm]
-  rw [hL, hR, Game.advantage_comm, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [hL, hR, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end NonVacuity
 

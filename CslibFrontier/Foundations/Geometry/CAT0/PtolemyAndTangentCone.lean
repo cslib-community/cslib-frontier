@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Foundations.Geometry.CAT0.TangentCone
 import Mathlib.Analysis.Complex.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -49,10 +50,9 @@ first-variation steps built on `Cslib.CAT0.Basic`, `Cslib.CAT0.Geodesic`, `Cslib
    secant infimum (`Cslib.CAT0.tangentDistSq_eq_sInf`) and to
    `dist (Tangent.log p a) (Tangent.log p b) ^ 2` (`Cslib.CAT0.tangentDistSq_eq_dist_log_sq`), and
    derive intermediate weighted barycenter optimality and variance-transfer steps from an assumed
-   `IsBarycenter π x p` witness and `tendsto_cosRay_dist`
-   (`Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`, `Cslib.CAT0.barycenter_first_variation`,
-   `Cslib.CAT0.variance_le_two_mul_tangentDistSq`, generalizing the private uniform `Fin n` helper
-   in `Cslib.CAT0.TangentCone`). These Part 2 declarations are supporting intermediate steps built
+   `IsBarycenter π x p` witness via `Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`
+   (`Cslib.CAT0.barycenter_first_variation` and `Cslib.CAT0.variance_le_two_mul_tangentDistSq`).
+   These Part 2 declarations are supporting intermediate steps built
    on the existing `CAT0` modules, not standalone formalizations of general barycenter existence
    or NPC characterization theorems.
 
@@ -67,8 +67,8 @@ first-variation steps built on `Cslib.CAT0.Basic`, `Cslib.CAT0.Geodesic`, `Cslib
   (forward CAT(0)-implies-Ptolemy direction of [FoertschLytchakSchroeder2007, Theorem 1.3] and
   `§§1–2`, restricted to complete CAT(0) spaces).
 * Supporting intermediate steps: `Cslib.CAT0.secant_mono`, `Cslib.CAT0.tangentDistSq_eq_sInf`,
-  `Cslib.CAT0.tangentDistSq_eq_dist_log_sq`, `Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`,
-  `Cslib.CAT0.barycenter_first_variation`, and `Cslib.CAT0.variance_le_two_mul_tangentDistSq`.
+  `Cslib.CAT0.tangentDistSq_eq_dist_log_sq`, `Cslib.CAT0.barycenter_first_variation`, and
+  `Cslib.CAT0.variance_le_two_mul_tangentDistSq`.
 
 ## References
 
@@ -585,9 +585,9 @@ private theorem secant_sq_eq_cosRay {p a b : Y} (ha : a ≠ p) (hb : b ≠ p)
   have hra : t * dist p a ≤ dist p a := mul_le_of_le_one_left hda.le ht1
   have hrb : t * dist p b ≤ dist p b := mul_le_of_le_one_left hdb.le ht1
   have hga : geod p a t = ray p a (t * dist p a) := by
-    rw [ray_eq_geod p a hra, mul_div_cancel_right₀ _ hda.ne']
+    rw [ray_eq_geod ha.symm hra, mul_div_cancel_right₀ _ hda.ne']
   have hgb : geod p b t = ray p b (t * dist p b) := by
-    rw [ray_eq_geod p b hrb, mul_div_cancel_right₀ _ hdb.ne']
+    rw [ray_eq_geod hb.symm hrb, mul_div_cancel_right₀ _ hdb.ne']
   rw [hga, hgb, div_pow, dist_ray_ray_sq p a b (mul_pos ht0 hda) hra (mul_pos ht0 hdb) hrb]
   field_simp [ht0.ne']
 
@@ -668,59 +668,6 @@ theorem tangentDistSq_eq_dist_log_sq {Y : Type*} [MetricSpace Y] [CompleteCAT0Sp
     · rfl
   rw [hnr, hnr]
 
-/-- Intermediate first-variation step at an assumed barycenter (cosine form): if
-`hbary : IsBarycenter π x p`, then for every direction `a ≠ p`,
-`∑ v, π v * dist p (x v) * cos₀ p a (x v) ≤ 0`. Derived from `IsBarycenter` and
-`tendsto_cosRay_dist`, generalizing the private uniform `Fin n` helper in `Cslib.CAT0.TangentCone`
-to arbitrary `[Fintype ι]` weights and `{Y : Type*}`. -/
-theorem sum_mul_cos₀_le_of_isBarycenter {ι : Type*} [Fintype ι] {π : ι → ℝ}
-    {x : ι → Y} {p : Y} (hbary : IsBarycenter π x p) {a : Y} (ha : a ≠ p) :
-    ∑ v : ι, π v * dist p (x v) * cos₀ p a (x v) ≤ 0 := by
-  have hda : 0 < dist p a := dist_pos.2 ha.symm
-  have hpair (z : Y) {t : ℝ} (ht : 0 < t) :
-      pairing p (ray p a t) z = t * dist p z * cosRay p a z t (dist p z) := by
-    rcases (dist_nonneg (x := p) (y := z)).lt_or_eq with hpos | h0
-    · rw [cosRay, ray_dist]
-      field_simp
-    · have hz : z = p := (dist_eq_zero.1 h0.symm).symm
-      subst hz
-      rw [dist_self, pairing]
-      simp [dist_comm]
-  have hev : ∀ᶠ t in 𝓝[>] (0 : ℝ),
-      ∑ v : ι, π v * dist p (x v) * cosRay p a (x v) t (dist p (x v)) ≤ 0 := by
-    filter_upwards [Ioo_mem_nhdsGT hda] with t ht
-    have hb' := hbary (ray p a t)
-    have hdt : dist (ray p a t) p = t := by
-      rw [dist_comm]
-      exact dist_ray p a ht.1.le ht.2.le
-    rw [hdt] at hb'
-    have hp (v : ι) : dist (ray p a t) (x v) ^ 2 =
-        t ^ 2 + dist p (x v) ^ 2 -
-          2 * t * (dist p (x v) * cosRay p a (x v) t (dist p (x v))) := by
-      have h1 := hpair (x v) ht.1
-      rw [pairing, dist_ray p a ht.1.le ht.2.le] at h1
-      linarith
-    have hexp : ∑ v : ι, π v * dist (ray p a t) (x v) ^ 2 =
-        (∑ v : ι, π v) * t ^ 2 + (∑ v : ι, π v * dist p (x v) ^ 2) -
-          2 * t * ∑ v : ι, π v * dist p (x v) * cosRay p a (x v) t (dist p (x v)) := by
-      simp_rw [hp]
-      have hterm (v : ι) : π v * (t ^ 2 + dist p (x v) ^ 2 -
-          2 * t * (dist p (x v) * cosRay p a (x v) t (dist p (x v)))) =
-          π v * t ^ 2 + π v * dist p (x v) ^ 2 -
-          2 * t * (π v * dist p (x v) * cosRay p a (x v) t (dist p (x v))) := by ring
-      simp_rw [hterm, sum_sub_distrib, sum_add_distrib, ← sum_mul, ← mul_sum]
-    rw [hexp] at hb'
-    have h2t : 0 < 2 * t := by linarith [ht.1]
-    nlinarith
-  have hlim : Tendsto (fun t => ∑ v : ι, π v * dist p (x v) * cosRay p a (x v) t (dist p (x v)))
-      (𝓝[>] 0) (𝓝 (∑ v : ι, π v * dist p (x v) * cos₀ p a (x v))) := by
-    refine tendsto_finsetSum _ fun v _ => ?_
-    by_cases hv : x v = p
-    · simp only [hv, dist_self, mul_zero, zero_mul]
-      exact tendsto_const_nhds
-    · exact (tendsto_cosRay_dist ha hv).const_mul (π v * dist p (x v))
-  exact le_of_tendsto hlim hev
-
 /-- Intermediate first-variation step at an assumed barycenter (`tangentDistSq` form): if
 `hbary : IsBarycenter π x p`, then for every `a : Y`,
 `∑ v, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) ≤ 0`. -/
@@ -729,10 +676,7 @@ theorem barycenter_first_variation {ι : Type*} [Fintype ι] {π : ι → ℝ}
     ∑ v : ι, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) ≤ 0 := by
   have heq : ∑ v : ι, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) =
       2 * dist p a * ∑ v : ι, π v * dist p (x v) * cos₀ p a (x v) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun v _ => ?_
-    unfold tangentDistSq
-    ring
+    sum_ring [tangentDistSq]
   rw [heq]
   rcases eq_or_ne a p with rfl | ha
   · simp
@@ -756,8 +700,7 @@ theorem variance_le_two_mul_tangentDistSq {V : Type*} [Fintype V] {π : V → �
         (dist p (x u) ^ 2 + dist p (x v) ^ 2 - tangentDistSq p (x u) (x v))) =
         (∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2)) -
           ∑ u : V, ∑ v : V, π u * π v * tangentDistSq p (x u) (x v) := by
-      simp_rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+      sum_ring
     linarith
   have htri : ∑ u : V, ∑ v : V, π u * π v * dist (x u) (x v) ^ 2 ≤
       2 * ∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2) := by

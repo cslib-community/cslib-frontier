@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
+import CslibFrontier.Foundations.Quantum.DensityMatrix
 
 /-!
 # The quantum one-time pad

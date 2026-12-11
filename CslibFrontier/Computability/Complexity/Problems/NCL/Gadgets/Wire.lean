@@ -200,14 +200,11 @@ private def redCapCoreOpenSim :
   OpenSim.ofCert redCapCert (by decide +kernel)
 
 /-- A straight wire realizes its two-port threshold. -/
-def straightOpenSim (c : Color) :
-    OpenSim Prim.interp Prim.interp (gen (generator [c] [c] c)) (straight c) := by
-  cases c with
-  | blue =>
-    exact (blueStraightCoreOpenSim).trans
+def straightOpenSim : (c : Color) →
+    OpenSim Prim.interp Prim.interp (gen (generator [c] [c] c)) (straight c)
+  | .blue => (blueStraightCoreOpenSim).trans
       (Conv.blueToRedRedOpenSim.comp Conv.redRedToBlueOpenSim)
-  | red =>
-    exact (redStraightCoreOpenSim).trans
+  | .red => (redStraightCoreOpenSim).trans
       (Conv.openSim.comp Conv.blueRedToRedOpenSim)
 
 private def blueCupOpenSim :

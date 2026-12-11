@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -474,22 +474,14 @@ private theorem clog_log_univ_le_div_eight :
   set L := Nat.log 2 n
   set m := L / 8
   have hL_ge : 2560000 ≤ L := log_n_ge_2560000 h
-  have hm_ge : 320000 ≤ m := by
-    dsimp only [m]
-    omega
+  have hsq : (m - 10) ^ 2 ≤ 2 ^ (m - 10) := Nat.sq_le_two_pow (by omega)
   have hL2_pow : L ^ 2 ≤ 2 ^ m := by
-    have hm_split : m = 10 + (m - 10) := by omega
-    have hsq : (m - 10) ^ 2 ≤ 2 ^ (m - 10) := Nat.sq_le_two_pow (by omega)
-    have hL_le32 : L ≤ 32 * (m - 10) := by
-      dsimp only [m]
-      omega
-    calc L ^ 2 ≤ (32 * (m - 10)) ^ 2 := Nat.pow_le_pow_left hL_le32 2
-      _ = 1024 * (m - 10) ^ 2 := by ring
-      _ ≤ 1024 * 2 ^ (m - 10) := Nat.mul_le_mul_left 1024 hsq
-      _ = 2 ^ 10 * 2 ^ (m - 10) := by norm_num
-      _ = 2 ^ m := by rw [← Nat.pow_add, ← hm_split]
+    have h1 : L ^ 2 ≤ 1024 * (m - 10) ^ 2 := by
+      have : L ≤ 32 * (m - 10) := by omega
+      exact (Nat.pow_le_pow_left this 2).trans_eq (by ring)
+    nat_log
   refine Nat.clog_le_of_le_pow (max_le (h.log_univ_le_sq_log.trans hL2_pow) ?_)
-  exact (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos (by omega)
+  nat_log
 
 private theorem log_univ_ge_2560000 : 2560000 ≤ Nat.log 2 U :=
   (log_n_ge_2560000 h).trans h.log_univ_bounds.1
@@ -557,11 +549,10 @@ theorem canonical_bridgeStepBits_lt_log : bridgeStepBits (cP) < Nat.log 2 n := b
   omega
 
 /-- The bridge round count `2 ^ bridgeStepBits (cP)` is strictly less than `n`. -/
-theorem canonical_two_pow_bridgeStepBits_lt_n : 2 ^ bridgeStepBits (cP) < n :=
-  (Nat.pow_lt_pow_right Nat.one_lt_two (canonical_bridgeStepBits_lt_log h)).trans_le
-    (Nat.pow_log_le_self 2 (by
-      have := h.two_le_n
-      omega))
+theorem canonical_two_pow_bridgeStepBits_lt_n : 2 ^ bridgeStepBits (cP) < n := by
+  have := canonical_bridgeStepBits_lt_log h
+  have := h.two_le_n
+  nat_log
 
 /-- The bridge round count `2 ^ bridgeStepBits (cP)` is at most `(canonicalSchedule h).delta 1`. -/
 theorem canonical_two_pow_bridgeStepBits_le_delta_one :
@@ -723,9 +714,7 @@ theorem card_curBridgeSet_sdiff_dep_ge {θ : BridgeSeed (cP)} {Ao An}
     rw [← Nat.mul_add, Nat.sub_add_cancel (Nat.succ_le_of_lt hr)]
   have hM_step : M * (T - (r + 1)) ≤ #(Ao u) * (T - (r + 1)) := Nat.mul_le_mul_right _ hM_Ao
   have hM_expand : M * (T - (r + 1)) + M = M * (T - r) := by
-    rw [← Nat.mul_succ]
-    congr 1
-    omega
+    rw [← Nat.mul_add_one, show T - (r + 1) + 1 = T - r by omega]
   have hn_low_part : (cP).nLow 1 * (T - r) ≤ M * (T - r) := Nat.mul_le_mul_right _ hM_lo
   have hAn_part : (cP).nLow 1 * r ≤ #(An u) * r := Nat.mul_le_mul_right _ hn
   have hn_full : (cP).nLow 1 * T = (cP).nLow 1 * (T - r) + (cP).nLow 1 * r := by
@@ -841,7 +830,8 @@ private theorem prefixBalanced_ratio_le (A : Finset ((cP).PrimId 1)) (hhi : #A �
       (div_le_one hT_pos).mpr (by exact_mod_cast t.isLt)
     have hA_3 : (#A : ℝ) ≤ (3 * s1 ^ 9 : ℝ) := by exact_mod_cast hhi.trans hnh1_le
     have h1_nat : 1 ≤ 3 * s1 ^ 9 := Nat.mul_pos (by decide) (Nat.one_le_pow 9 s1 (by omega))
-    exact max_le (by cast_nlinarith [hA_3, ht1_r]) (by cast_linarith [h1_nat])
+    exact max_le ((mul_le_of_le_one_right (Nat.cast_nonneg _) ht1_r).trans hA_3)
+      (by exact_mod_cast h1_nat)
   have h96_nat : 2 * ((4 * s1) ^ 2 * (3 * s1 ^ 9)) ≤ q ^ 2 := by
     have h96_eq : 2 * ((4 * s1) ^ 2 * (3 * s1 ^ 9)) = 96 * s1 ^ 11 := by ring
     have h64 : 64 * (96 * s1 ^ 11) ≤ 64 * q ^ 2 := by
@@ -858,7 +848,9 @@ private theorem prefixBalanced_ratio_le (A : Finset ((cP).PrimId 1)) (hhi : #A �
   have hmax_nn : 0 ≤ max (∑ p ∈ A, 𝔼 y : Fin T, g_ind p y) 1 :=
     le_trans zero_le_one (le_max_right _ _)
   have hmul_hm := mul_le_mul hm_r hmax_le hmax_nn (by positivity)
-  cast_nlinarith [h96_nat, hmul_hm]
+  have h96_r : (2 : ℝ) * (((4 * s1 : ℕ) : ℝ) ^ 2 * (3 * s1 ^ 9 : ℝ)) ≤ (q : ℝ) ^ 2 := by
+    exact_mod_cast h96_nat
+  linarith
 
 open scoped Classical in
 private theorem dens_not_prefixBalanced_step_le (A : Finset ((cP).PrimId 1))
@@ -898,31 +890,25 @@ private theorem dens_not_prefixBalanced_le (A : Finset ((cP).PrimId 1)) (hhi : #
       (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0 := by
   intro T m0
   let q := (cP).delta 1 / 4
-  let badAt (t : Fin T) : Finset (BridgeSeed (cP)) :=
-    Finset.univ.filter fun θ =>
-      ¬ (#A * (t.val + 1) ≤ (prefixRoundLoad (cP) θ A (t.val + 1) + q) * T ∧
-          prefixRoundLoad (cP) θ A (t.val + 1) * T ≤ #A * (t.val + 1) + q * T)
-  have hsub :
-      (Finset.univ.filter fun θ : BridgeSeed (cP) => ¬ PrefixBalanced (cP) θ A) ⊆
-        (Finset.univ : Finset (Fin T)).biUnion badAt := by
-    intro θ hθ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, PrefixBalanced, not_forall] at hθ
-    obtain ⟨t, ht⟩ := hθ
-    let t' : Fin T := ⟨t.val, t.isLt⟩
-    refine Finset.mem_biUnion.mpr ⟨t', Finset.mem_univ t', ?_⟩
-    rw [Finset.mem_filter]
-    exact ⟨Finset.mem_univ θ, by
-      dsimp only [T, q, prefixRoundLoad]
-      exact ht⟩
-  have hbi : (((Finset.univ : Finset (Fin T)).biUnion badAt).dens : ℝ) ≤
-      ∑ t : Fin T, ((badAt t).dens : ℝ) :=
-    (NNRat.cast_le.mpr dens_biUnion_le).trans_eq (map_sum (NNRat.castHom ℝ) _ _)
-  calc (dens _ : ℝ)
-      ≤ _ := (NNRat.cast_le.mpr (dens_le_dens hsub)).trans hbi
-    _ ≤ ∑ _t : Fin T, (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0 :=
-        Finset.sum_le_sum fun t _ => dens_not_prefixBalanced_step_le h A hhi t
-    _ = (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0 := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]
+  have hcard : #{θ : BridgeSeed (cP) | ¬ PrefixBalanced (cP) θ A} ≤
+      ∑ t : Fin T, #{θ : BridgeSeed (cP) |
+        ¬ (#A * (t.val + 1) ≤ (prefixRoundLoad (cP) θ A (t.val + 1) + q) * T ∧
+            prefixRoundLoad (cP) θ A (t.val + 1) * T ≤ #A * (t.val + 1) + q * T)} := by
+    simp only [Finset.card_filter]
+    rw [Finset.sum_comm]
+    refine Finset.sum_le_sum fun θ _ => ?_
+    split_ifs with hθ
+    · exact Nat.zero_le _
+    · obtain ⟨t, ht⟩ := not_forall.mp hθ
+      refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ t))
+      rw [ite_eq_left (show ¬ (#A * (t.val + 1) ≤ (prefixRoundLoad (cP) θ A (t.val + 1) + q) * T ∧
+        prefixRoundLoad (cP) θ A (t.val + 1) * T ≤ #A * (t.val + 1) + q * T) from ht)]
+  refine le_trans ?_ ((Finset.sum_le_sum fun t _ =>
+    dens_not_prefixBalanced_step_le h A hhi t).trans_eq
+    (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]))
+  simp only [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, ← Finset.sum_div]
+  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+  simpa only [Nat.cast_sum] using Nat.cast_le (α := ℝ).mpr hcard
 
 private theorem bridgeSeed_union_prod_le :
     let T : ℕ := 2 ^ bridgeStepBits (cP)
@@ -943,10 +929,8 @@ private theorem bridgeSeed_union_prod_le :
             (cP).nFloor_step_le 0 (Nat.zero_lt_of_lt (cP).two_le_depth)
         _ = (cP).cap := (cP).nFloor_zero
     rw [canonicalSchedule_cap h] at hle
-    have hn_lt := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-    rw [Nat.pow_succ'] at hn_lt
-    exact hle.trans hn_lt.le
-  have hT_le : T ≤ 2 ^ L := (Nat.pow_lt_pow_right Nat.one_lt_two hbsb_lt_L).le
+    nat_log
+  have hT_le : T ≤ 2 ^ L := by nat_log
   have hm0_bounds : 3 * L + 4 ≤ m0 ∧ m0 ≤ 2 ^ L := by
     have hm_hi := canonicalSchedule_childRouterHalfInd_nHigh_zero_le h
     have hnh0 : (cP).nHigh 0 = n := by
@@ -955,31 +939,24 @@ private theorem bridgeSeed_union_prod_le :
     have hm_eq : m0 = 3 * Nat.clog 2 (max n 2) + 4 := by
       dsimp only [m0]
       rw [hnh0, FeistelPerm.childRouterHalfInd_eq]
-    have hL_cl : L ≤ Nat.clog 2 (max n 2) :=
-      (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
-        ((Nat.pow_log_le_self 2 (by
-          have := h.two_le_n
-          omega)).trans ((le_max_left n 2).trans (Nat.le_pow_clog Nat.one_lt_two _)))
+    have hL_cl : L ≤ Nat.clog 2 (max n 2) := by
+      have : n ≤ max n 2 := le_max_left n 2
+      nat_log
     have h4L_pow : 4 * L ≤ 2 ^ L :=
-      (show 4 * L ≤ L ^ 2 by nlinarith).trans (Nat.sq_le_two_pow (by omega))
+      (Nat.mul_le_mul_right L (by omega : 4 ≤ L)).trans
+        ((sq L).symm ▸ Nat.sq_le_two_pow (by omega))
     exact ⟨by omega, by omega⟩
-  have hprod_nat : 4 * (cP).numNodes 1 * T * m0 ≤ 2 ^ m0 := by
-    calc 4 * (cP).numNodes 1 * T * m0
-        ≤ 4 * (2 * 2 ^ L) * 2 ^ L * 2 ^ L :=
-          Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hN1_le) hT_le) hm0_bounds.2
-      _ = 2 ^ 3 * 2 ^ L * 2 ^ L * 2 ^ L := by ring
-      _ = 2 ^ (3 * L + 3) := by
-          simp only [← Nat.pow_add]
-          congr 1
-          omega
-      _ ≤ 2 ^ m0 := Nat.pow_le_pow_right Nat.two_pos (by omega)
+  obtain ⟨hm0_lo, hm0_hi⟩ := hm0_bounds
+  have hprod_nat : 4 * (cP).numNodes 1 * T * m0 ≤ 2 ^ m0 := by nat_log
   have h2pos : (0 : ℝ) < (2 : ℝ) ^ m0 := by positivity
   have heq : ((cP).numNodes 1 : ℝ) * (2 * (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0) =
       (2 * ((cP).numNodes 1 : ℝ) * (T : ℝ) * (m0 : ℝ)) / (2 : ℝ) ^ m0 := by
     rw [one_div_pow]
     ring
   rw [heq, div_le_div_iff₀ h2pos (by norm_num)]
-  cast_linarith [hprod_nat]
+  have hprod_r : (4 : ℝ) * ((cP).numNodes 1 : ℝ) * (T : ℝ) * (m0 : ℝ) ≤ (2 : ℝ) ^ m0 := by
+    exact_mod_cast hprod_nat
+  linarith
 
 open scoped Classical in
 /-- At most half of all `BridgeSeed (cP)` fail `IsGoodBridgeSeed`. -/
@@ -989,40 +966,32 @@ theorem dens_not_isGoodBridgeSeed_le
     (dens {θ : BridgeSeed (cP) | ¬ IsGoodBridgeSeed (cP) θ Ao An} : ℝ) ≤ 1 / 2 := by
   set T := 2 ^ bridgeStepBits (cP)
   set m0 := FeistelPerm.childRouterHalfInd ((cP).nHigh 0)
-  let badRoot (u : Fin ((cP).numNodes 1)) : Finset (BridgeSeed (cP)) :=
-    (Finset.univ.filter fun θ => ¬ PrefixBalanced (cP) θ (Ao u)) ∪
-      (Finset.univ.filter fun θ => ¬ PrefixBalanced (cP) θ (An u))
-  have hsub : (Finset.univ.filter fun θ : BridgeSeed (cP) => ¬ IsGoodBridgeSeed (cP) θ Ao An) ⊆
-      (Finset.univ : Finset (Fin ((cP).numNodes 1))).biUnion badRoot := by
-    intro θ hθ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, IsGoodBridgeSeed, not_forall,
-      not_and_or] at hθ
-    obtain ⟨u, h1 | h2⟩ := hθ
-    · exact Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u,
-        Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ θ, h1⟩)⟩
-    · exact Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u,
-        Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ θ, h2⟩)⟩
-  have hbi : (((Finset.univ : Finset (Fin ((cP).numNodes 1))).biUnion badRoot).dens : ℝ) ≤
-      ∑ u : Fin ((cP).numNodes 1), ((badRoot u).dens : ℝ) :=
-    (NNRat.cast_le.mpr dens_biUnion_le).trans_eq (map_sum (NNRat.castHom ℝ) _ _)
-  have hu_le : ∀ u : Fin ((cP).numNodes 1),
-      ((badRoot u).dens : ℝ) ≤ 2 * (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0 := fun u => by
-    have hun : ((badRoot u).dens : ℝ) ≤
-        (dens {θ : BridgeSeed (cP) | ¬ PrefixBalanced (cP) θ (Ao u)} : ℝ) +
-          (dens {θ : BridgeSeed (cP) | ¬ PrefixBalanced (cP) θ (An u)} : ℝ) :=
-      (NNRat.cast_le.mpr (dens_union_le _ _)).trans_eq (NNRat.cast_add _ _)
-    have h1 := dens_not_prefixBalanced_le h (Ao u) (ho u)
-    have h2 := dens_not_prefixBalanced_le h (An u) (hn u)
-    dsimp only [T, m0] at h1 h2 ⊢
-    exact hun.trans ((add_le_add h1 h2).trans_eq (by ring))
-  calc (dens _ : ℝ)
-      ≤ ∑ u : Fin ((cP).numNodes 1), ((badRoot u).dens : ℝ) :=
-          (NNRat.cast_le.mpr (dens_le_dens hsub)).trans hbi
-    _ ≤ ∑ _u : Fin ((cP).numNodes 1), 2 * (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0 :=
-        Finset.sum_le_sum fun u _ => hu_le u
-    _ = ((cP).numNodes 1 : ℝ) * (2 * (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    _ ≤ 1 / 2 := bridgeSeed_union_prod_le h
+  have hcard : #{θ : BridgeSeed (cP) | ¬ IsGoodBridgeSeed (cP) θ Ao An} ≤
+      ∑ u : Fin ((cP).numNodes 1),
+        (#{θ : BridgeSeed (cP) | ¬ PrefixBalanced (cP) θ (Ao u)} +
+          #{θ : BridgeSeed (cP) | ¬ PrefixBalanced (cP) θ (An u)}) := by
+    simp only [Finset.card_filter, ← Finset.sum_add_distrib]
+    rw [Finset.sum_comm]
+    refine Finset.sum_le_sum fun θ _ => ?_
+    split_ifs with hθ
+    · exact Nat.zero_le _
+    · obtain ⟨u, hu⟩ := not_forall.mp hθ
+      refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ u))
+      rcases not_and_or.mp hu with h1 | h2
+      · rw [ite_eq_left h1]
+        exact Nat.le_add_right _ _
+      · rw [ite_eq_left h2]
+        exact Nat.le_add_left _ _
+  refine le_trans ?_ ((Finset.sum_le_sum (s := Finset.univ) fun u _ =>
+    (add_le_add (dens_not_prefixBalanced_le h (Ao u) (ho u))
+      (dens_not_prefixBalanced_le h (An u) (hn u))).trans_eq
+      (show _ = 2 * (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0 by dsimp only [T, m0]; ring)).trans ?_)
+  · simp only [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast,
+      ← add_div, ← Finset.sum_div]
+    refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+    simpa only [Nat.cast_sum, Nat.cast_add] using Nat.cast_le (α := ℝ).mpr hcard
+  · rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    exact bridgeSeed_union_prod_le h
 
 open scoped Classical in
 /-- Uniform `BridgeSeed (cP)` assigns probability at least `1 / 2` to `goodBridgeSeeds`. -/
@@ -1031,29 +1000,17 @@ theorem uniform_goodBridgeSeeds_ge_half
     (ho : ∀ u, #(Ao u) ≤ (cP).nHigh 1) (hn : ∀ u, #(An u) ≤ (cP).nHigh 1) :
     (1 : ℝ≥0∞) / 2 ≤
       (PMF.uniformOfFintype (BridgeSeed cP)).toOuterMeasure (goodBridgeSeeds cP Ao An : Set _) := by
-  have hdens_q : (Finset.univ.filter fun θ : BridgeSeed (cP) =>
-      ¬ IsGoodBridgeSeed (cP) θ Ao An).dens ≤ 1 / 2 :=
-    (NNRat.cast_le (K := ℝ)).mp (by
-      simpa using dens_not_isGoodBridgeSeed_le h Ao An ho hn)
   have hle := Fintype.card_le_two_mul_card_filter_of_dens_not_le_half
-    (fun θ : BridgeSeed (cP) => IsGoodBridgeSeed (cP) θ Ao An) hdens_q
-  change Fintype.card (BridgeSeed (cP)) ≤ 2 * #(goodBridgeSeeds (cP) Ao An) at hle
-  rw [PMF.toOuterMeasure_uniformOfFintype]
-  have hfilt : (Finset.univ.filter (· ∈ (goodBridgeSeeds (cP) Ao An : Set (BridgeSeed (cP))))) =
-      goodBridgeSeeds (cP) Ao An := by
-    ext θ
-    simp
-  rw [hfilt, ← div_eq_mul_inv]
-  have hne0 : (Fintype.card (BridgeSeed (cP)) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr Fintype.card_pos.ne'
-  have hneT : (Fintype.card (BridgeSeed (cP)) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  rw [ENNReal.le_div_iff_mul_le (Or.inl hne0) (Or.inl hneT),
+    (fun θ : BridgeSeed (cP) => IsGoodBridgeSeed (cP) θ Ao An)
+    ((NNRat.cast_le (K := ℝ)).mp (by simpa using dens_not_isGoodBridgeSeed_le h Ao An ho hn))
+  rw [PMF.toOuterMeasure_uniformOfFintype, show (Finset.univ.filter
+    (· ∈ (goodBridgeSeeds (cP) Ao An : Set (BridgeSeed (cP))))) = goodBridgeSeeds (cP) Ao An by
+    ext θ; simp, ← div_eq_mul_inv, ENNReal.le_div_iff_mul_le
+      (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_pos.ne')) (Or.inl (ENNReal.natCast_ne_top _)),
     one_div, ENNReal.inv_mul_le_iff (by norm_num) (by norm_num)]
-  calc (Fintype.card (BridgeSeed (cP)) : ℝ≥0∞)
-      ≤ ((2 * #(goodBridgeSeeds (cP) Ao An) : ℕ) : ℝ≥0∞) := by exact_mod_cast hle
-    _ = 2 * (#(goodBridgeSeeds (cP) Ao An) : ℝ≥0∞) := by
-        push_cast
-        ring
+  have hle' : (Fintype.card (BridgeSeed (cP)) : ℝ≥0∞) ≤
+      ((2 * #(goodBridgeSeeds (cP) Ao An) : ℕ) : ℝ≥0∞) := by exact_mod_cast hle
+  simpa only [Nat.cast_mul, Nat.cast_ofNat] using hle'
 
 end BridgeSets
 
@@ -1090,7 +1047,8 @@ theorem card_le_two_mul_card_isGoodNodeSeed_lvl1_reduced (S : Finset ((cP).PrimI
     (Nat.one_le_of_lt (cP).two_le_depth)
   have hdens_half : (dens {g : (cP).NodeSeed 1 | ¬ (cP).IsGoodNodeSeed 1 g S} : ℝ) ≤ 1 / 2 := by
     have hsq : (6 : ℝ) ≤ ((cP).nFloor 1 : ℝ) ^ 2 := by
-      have : 6 ≤ ((cP).nFloor 1) ^ 2 := by nlinarith
+      have : 6 ≤ ((cP).nFloor 1) ^ 2 :=
+        (sq ((cP).nFloor 1)).symm ▸ hn6.trans (Nat.le_mul_of_pos_right _ (by omega))
       exact_mod_cast this
     refine hdens.trans ?_
     rw [div_le_div_iff₀ (by positivity) (by norm_num)]

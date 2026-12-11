@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity.Weight
 public import CslibFrontier.Probability.BitString.FixedWeight
 public import CslibFrontier.Probability.BitString.Parity
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Parity-constrained quasi-cyclic syndrome distributions
@@ -156,8 +157,7 @@ theorem mem_support_realTruncatedSyndromeLaw_iff {n m w : ℕ} [NeZero n]
             sample.firstValue = syndrome sample.firstBlock x z ∧
               sample.secondValue = syndrome sample.secondBlock y z ∘ Fin.castLEEmb hm := by
   rcases sample with ⟨h₁, h₂, fv, sv⟩
-  simp only [realTruncatedSyndromeLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  simp only [realTruncatedSyndromeLaw, supp_norm]
   constructor
   · rintro ⟨h₁, hh₁, h₂, hh₂, x, hx, y, hy, z, hz, ⟨rfl, rfl, rfl, rfl⟩⟩
     exact ⟨(mem_support_uniformParity b₁ h₁).mp hh₁,
@@ -177,9 +177,7 @@ theorem mem_support_realTruncatedSyndromeLaw_iff {n m w : ℕ} [NeZero n]
 theorem parity_of_mem_support_realSyndromeLaw {n w : ℕ} [NeZero n] (hw : w ≤ n) (b : Bool)
     {sample : SyndromeSample n} (hs : sample ∈ (realSyndromeLaw n w hw b).support) :
     parity n sample.publicBlock = b ∧ parity n sample.value = syndromeParity w b := by
-  simp only [realSyndromeLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hs
-  obtain ⟨h, hh, x, hx, y, hy, rfl⟩ := hs
+  supp_cases hs [realSyndromeLaw] with ⟨h, hh, x, hx, y, hy, rfl⟩
   have hh' := (mem_support_uniformParity b h).mp hh
   exact ⟨hh', parity_syndrome_of_weight h x y b hh'
     (mem_weightLayer.mp ((PMF.mem_support_uniformOfFinset_iff _ x).mp hx))
@@ -209,9 +207,7 @@ theorem map_parity_uniformSyndromeLaw (n w : ℕ) [NeZero n] (b : Bool) :
       PMF.pure (syndromeParity w b) := by
   apply PMF.map_eq_pure_iff.mpr
   intro sample hs
-  simp only [uniformSyndromeLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hs
-  obtain ⟨h, _, value, hvalue, rfl⟩ := hs
+  supp_cases hs [uniformSyndromeLaw] with ⟨h, _, value, hvalue, rfl⟩
   exact (mem_support_uniformParity (syndromeParity w b) value).mp hvalue
 
 end Cslib.Crypto.HQC

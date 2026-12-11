@@ -200,8 +200,7 @@ theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool 
     (fun q => ?_) fun q => ?_
   all_goals
     have hwL : q.2.2.length ≤
-        (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length := by
-      simp only [length_encProd, encBits_apply]; omega
+        (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length := by enc_len
     have hn := length_encNat_ofBits_le q.2.2
   · have hX : ((encNat (ofBits q.2.2)).length + 1) ^ 2 ≤ (q.2.2.length + 1) ^ 2 := by gcongr
     have h₂ := (Nat.mul_le_mul_left (ofBits q.2.2 + 1)

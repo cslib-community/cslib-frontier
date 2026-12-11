@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Group.Subgroup.Ker
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Uniform sampling of a homomorphism fiber
@@ -66,10 +67,7 @@ theorem uniformOfFintype_map_shifted_section (f : G →+ H) (s : H → G)
             (-s z + (x₀ + k.val))) = k.val
           rw [ht]
           simp only [add_neg_cancel_left, neg_add_cancel_left] }
-  rw [uniformOfFintype_bind_map,
-    ← uniformOfFintype_map_equiv e, _root_.PMF.map_comp]
-  congr 1
-  funext r
+  relabel_uniform e with r
   apply Prod.ext
   · rfl
   · change s (y - f r) + r = x₀ + (-x₀ + (s (y - f r) + r))

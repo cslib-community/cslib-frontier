@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Streaming.Basic
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Streaming algorithms give one-way protocols
@@ -118,9 +118,7 @@ theorem ecomplexityFun_le_of_spaceLE (μ : Randomized σ α β) {m b : ℕ} (hμ
   · refine le_trans ?_ (hf x y)
     unfold PublicCoin.errorProb Probability.PMF.errorProb
     rw [PMF.toOuterMeasure_map_apply]
-    refine ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-      (PMF.toOuterMeasure_mono _ ?_)
-    rintro A ⟨hA, hsupp⟩
+    refine Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun A hsupp hA => ?_
     have hs := hμ A hsupp
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, P, dite_eq_left hs] at hA ⊢
     rwa [A.run_toProtocol hs.choose_spec u v d (hu x) y, eq_comm] at hA

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TutteBerge
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Foundations.Data.Nat.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -139,19 +140,15 @@ theorem exists_isMatching_mul_eight_ge {V : Type*} [Finite V] (H : SimpleGraph V
     have hbi_disj : ((Finset.univ : Finset OddC) : Set OddC).PairwiseDisjoint cutPairs :=
       fun c₁ _ c₂ _ hne => Finset.disjoint_filter_filter
         (Finset.disjoint_product.2 (Or.inl (hS_pairwise trivial trivial hne)))
-    let allFromU : Finset (V × V) :=
-      Ufin.biUnion fun u => (H.neighborFinset u).map
-        ⟨fun v => (v, u), fun _ _ h => Prod.mk.inj h |>.1⟩
-    have hsub : Finset.univ.biUnion cutPairs ⊆ allFromU := by
-      intro ⟨v, u⟩ hp
-      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, cutPairs, Finset.mem_filter,
-        Finset.mem_product] at hp
-      obtain ⟨c, ⟨_, hu⟩, hadj⟩ := hp
-      simp only [allFromU, Finset.mem_biUnion, Finset.mem_map, mem_neighborFinset]
-      exact ⟨u, hu, v, hadj.symm, rfl⟩
     rw [← Finset.card_biUnion hbi_disj, ← hUcard]
-    refine (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans ?_)
-    simp [h3fin, mul_comm]
+    refine (Finset.card_le_card_mul_of_forall_exists (t := Ufin)
+      (fun u => (H.neighborFinset u).map ⟨fun v => (v, u), fun _ _ h => (Prod.mk.inj h).1⟩)
+      (fun ⟨v, u⟩ hp => by
+        simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, cutPairs, Finset.mem_filter,
+          Finset.mem_product] at hp
+        obtain ⟨c, ⟨_, hu⟩, hadj⟩ := hp
+        exact ⟨u, hu, Finset.mem_map.2 ⟨v, (mem_neighborFinset ..).2 hadj.symm, rfl⟩⟩)
+      fun u _ => by simp [h3fin]).trans_eq (Nat.mul_comm _ _)
   have hvert_tot : U.ncard + ∑ c : OddC, (S c).card ≤ Nat.card V := by
     rw [← hUcard, ← Finset.card_biUnion fun c₁ _ c₂ _ hne => hS_pairwise trivial trivial hne,
       ← Finset.card_union_of_disjoint ((Finset.disjoint_biUnion_right _ _ _).2 fun c _ =>
