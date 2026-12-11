@@ -147,7 +147,7 @@ private theorem openSpendEntryOK_step_fnizk {cfg : VOLEACTConfig} {n κ : ℕ}
     {sp : List IssuerSpendPhase} (hsp : ∀ ph ∈ sp, OpenSpendEntryOK cfg κ ck pk sN ph) :
     ∀ ph ∈ sp, OpenSpendEntryOK cfg κ ck pk sN' ph := fun ph hm =>
   match ph, hsp ph hm with
-  | .verifying hVer _, h => ⟨h.1, h.2.1, hN hVer _ h.2.2⟩
+  | .verifying hVer _, ⟨hctx, hdeb, hok⟩ => ⟨hctx, hdeb, hN hVer _ hok⟩
   | .queued _, h | .pending _, h | .decided _, h => h
 
 private theorem openSpendEntryOK_set_decided {cfg : VOLEACTConfig} {n κ : ℕ}
@@ -236,8 +236,8 @@ private theorem runWith_fnizk_preserves {cfg : VOLEACTConfig} {n κ : ℕ}
           sN.VerifyEntryOK (actNIZKRel cfg.toVOLEACTRelConfig) cfg.witBound κ 0 hVer stmt →
           t.VerifyEntryOK (actNIZKRel cfg.toVOLEACTRelConfig) cfg.witBound κ 0 hVer stmt)
       (fun _ _ ⟨hI, hs, hv⟩ _ _ ht =>
-        have hs' := fnizkPartyCloseOracle_step ht hI hs
-        ⟨hs'.1, hs'.2.1, fun hV st hok => hs'.2.2.1 hV st (hv hV st hok)⟩)
+        have ⟨hI', hs', hV', _⟩ := fnizkPartyCloseOracle_step ht hI hs
+        ⟨hI', hs', fun hV st hok => hV' hV st (hv hV st hok)⟩)
       prog sN ⟨hInvN, hsecN, fun _ _ h => h⟩ res sN' h⟩
 
 private theorem voleACTInit_fullInv (cfg : VOLEACTConfig) (n κ : ℕ) (C : Finset (Fin (n + 1)))
@@ -265,9 +265,19 @@ private theorem fnizk_zero_query_step {cfg : VOLEACTConfig} {n κ : ℕ}
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure] at hr
   supp_cases hr with ⟨⟨out, stN1⟩, hout, hfin, rfl⟩
-  rcases (fnizkPartyCloseOracle_step hout hN hsecN).2.2.2 with ⟨hmem, rfl, rfl⟩ | ⟨hnot, hfn⟩
+  obtain ⟨_, _, _, hbranch⟩ := fnizkPartyCloseOracle_step hout hN hsecN
+  rcases hbranch with ⟨hmem, rfl, rfl⟩ | ⟨hnot, hfn⟩
   · exact Or.inl ⟨hmem, hfin, rfl⟩
   · exact Or.inr ⟨hnot, out, hfin, hfn⟩
+
+private structure IssuerInputFieldEq (cfg : VOLEACTConfig) {n : ℕ} (κ : ℕ)
+    (C : Finset (Fin (n + 1))) (ck : List Bool) (sN : NIZKState n)
+    (sP' : VOLEACTState n) : Prop where
+  secParam : sP'.secParam = κ
+  corrupt : sP'.corrupt = C
+  ck_eq : sP'.ck = ck
+  spends : (0 : Fin (n + 1)) ∉ C → ∃ pk, sP'.issuerPK = some pk ∧
+    ∀ ph ∈ sP'.issuerSpends, OpenSpendEntryOK cfg κ ck pk sN ph
 
 private theorem voleACTOnInput_issuer_fields {cfg : VOLEACTConfig} {n κ : ℕ}
     {C : Finset (Fin (n + 1))} {sN : NIZKState n}
@@ -276,15 +286,11 @@ private theorem voleACTOnInput_issuer_fields {cfg : VOLEACTConfig} {n κ : ℕ}
       ∀ ph ∈ sP.issuerSpends, OpenSpendEntryOK cfg κ sP.ck pk sN ph)
     {y : Option (ACTOutput n) × VOLEACTState n}
     (hy : y ∈ OracleComp.support ((voleACTOnInput cfg 0 x).run sP)) :
-    y.2.secParam = κ ∧ y.2.corrupt = C ∧ y.2.ck = sP.ck ∧
-      ((0 : Fin (n + 1)) ∉ C → ∃ pk, y.2.issuerPK = some pk ∧
-        ∀ ph ∈ y.2.issuerSpends, OpenSpendEntryOK cfg κ sP.ck pk sN ph) := by
+    IssuerInputFieldEq cfg κ C sP.ck sN y.2 := by
   have same {r : Option (ACTOutput n)}
       (h : y ∈ OracleComp.support ((pure (r, sP) :
         ProbOracleComp (partySpec (n + 1) NIZKInput NIZKOutput) _))) :
-      y.2.secParam = κ ∧ y.2.corrupt = C ∧ y.2.ck = sP.ck ∧
-        ((0 : Fin (n + 1)) ∉ C → ∃ pk, y.2.issuerPK = some pk ∧
-          ∀ ph ∈ y.2.issuerSpends, OpenSpendEntryOK cfg κ sP.ck pk sN ph) := by
+      IssuerInputFieldEq cfg κ C sP.ck sN y.2 := by
     supp_cases h
     exact ⟨hsec, hcor, rfl, hsp⟩
   cases x <;> dsimp only [voleACTOnInput, StateT.run] at hy <;> simp only [↓reduceIte] at hy <;>
@@ -322,13 +328,19 @@ private theorem voleACTOnInput_issuer_fields {cfg : VOLEACTConfig} {n κ : ℕ}
       exact ⟨hsec, hcor, rfl, fun h0 => let ⟨pk, hpk, hok⟩ := hsp h0
         ⟨pk, hpk, openSpendEntryOK_set_decided hok sid _⟩⟩
 
+private structure ClientInputFieldEq {n : ℕ} (sP sP' : VOLEACTState n) : Prop where
+  secParam : sP'.secParam = sP.secParam
+  corrupt : sP'.corrupt = sP.corrupt
+  ck_eq : sP'.ck = sP.ck
+  issuerPK : sP'.issuerPK = sP.issuerPK
+  issuerIssues : sP'.issuerIssues = sP.issuerIssues
+  issuerSpends : sP'.issuerSpends = sP.issuerSpends
+
 private theorem voleACTOnInput_client_fields {cfg : VOLEACTConfig} {n : ℕ} {i : Fin (n + 1)}
     (hi : i ≠ 0) (x : ACTInput) {sP : VOLEACTState n}
     {y : Option (ACTOutput n) × VOLEACTState n}
     (hy : y ∈ OracleComp.support ((voleACTOnInput cfg i x).run sP)) :
-    y.2.secParam = sP.secParam ∧ y.2.corrupt = sP.corrupt ∧ y.2.ck = sP.ck ∧
-      y.2.issuerPK = sP.issuerPK ∧ y.2.issuerIssues = sP.issuerIssues ∧
-      y.2.issuerSpends = sP.issuerSpends := by
+    ClientInputFieldEq sP y.2 := by
   cases x <;> dsimp only [voleACTOnInput, StateT.run] at hy <;>
     simp only [hi, ↓reduceIte] at hy <;> (try split_ifs at hy)
   all_goals try (supp_cases hy; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
@@ -339,18 +351,18 @@ private theorem voleACTOnInput_client_fields {cfg : VOLEACTConfig} {n : ℕ} {i 
     cases hpk : sP.issuerPK with
     | none =>
       dsimp only; intro hy; supp_cases hy
-      exact ⟨rfl, rfl, rfl, hpk, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     | some pk =>
       cases findVOLEACTNoteIdx (sP.wallets i) _ _ with
       | none =>
         dsimp only; intro hy; supp_cases hy
-        exact ⟨rfl, rfl, rfl, hpk, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       | some p =>
         rcases p with ⟨old, idx⟩
         dsimp only
         split_ifs <;> intro hy <;> supp_cases hy <;>
           (try cases ‹Option NIZKOutput›) <;> (try cases ‹NIZKOutput›) <;>
-          first | exact ⟨rfl, rfl, rfl, hpk, rfl, rfl⟩ | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+          first | exact ⟨rfl, rfl, rfl, hpk.symm, rfl, rfl⟩ | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem voleACTOnInput_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ}
     {C : Finset (Fin (n + 1))} (i : Fin (n + 1)) (x : ACTInput)
@@ -365,18 +377,20 @@ private theorem voleACTOnInput_preserves_fullInv {cfg : VOLEACTConfig} {n κ : �
   by_cases hi : i = 0
   · subst hi
     have hf := voleACTOnInput_issuer_fields x hsecP hcor hsp hsup
-    exact ⟨hP', hf.1, hf.2.1, hN', hsecN', fun h0 => let ⟨pk, hpk, hok⟩ := hf.2.2.2 h0
-      ⟨pk, hpk, fun ph hm => hf.2.2.1 ▸ openSpendEntryOK_step_fnizk hV hok ph hm⟩⟩
+    exact ⟨hP', hf.secParam, hf.corrupt, hN', hsecN', fun h0 => let ⟨pk, hpk, hok⟩ := hf.spends h0
+      ⟨pk, hpk, fun ph hm => hf.ck_eq ▸ openSpendEntryOK_step_fnizk hV hok ph hm⟩⟩
   · have hf := voleACTOnInput_client_fields hi x hsup
-    refine ⟨hP', hf.1.trans hsecP, hf.2.1.trans hcor, hN', hsecN', fun h0 => ?_⟩
+    refine ⟨hP', hf.secParam.trans hsecP, hf.corrupt.trans hcor, hN', hsecN', fun h0 => ?_⟩
     obtain ⟨pk, hpk, hok⟩ := hsp h0
-    exact ⟨pk, hf.2.2.2.1.trans hpk, fun ph hm =>
-      hf.2.2.1 ▸ openSpendEntryOK_step_fnizk hV hok ph (hf.2.2.2.2.2 ▸ hm)⟩
+    exact ⟨pk, hf.issuerPK.trans hpk, fun ph hm =>
+      hf.ck_eq ▸ openSpendEntryOK_step_fnizk hV hok ph (hf.issuerSpends ▸ hm)⟩
 
-private def NonSpendNetFieldEq {n : ℕ} (sP sP' : VOLEACTState n) : Prop :=
-  sP'.secParam = sP.secParam ∧ sP'.corrupt = sP.corrupt ∧ sP'.ck = sP.ck ∧
-    sP'.issuerSpends = sP.issuerSpends ∧
-    ((0 : Fin (n + 1)) ∉ sP.corrupt → sP'.issuerPK = sP.issuerPK)
+private structure NonSpendNetFieldEq {n : ℕ} (sP sP' : VOLEACTState n) : Prop where
+  secParam : sP'.secParam = sP.secParam
+  corrupt : sP'.corrupt = sP.corrupt
+  ck_eq : sP'.ck = sP.ck
+  issuerSpends : sP'.issuerSpends = sP.issuerSpends
+  issuerPK : (0 : Fin (n + 1)) ∉ sP.corrupt → sP'.issuerPK = sP.issuerPK
 
 private theorem settleClientIssue_fields {cfg : VOLEACTConfig} {n : ℕ} {sP : VOLEACTState n}
     {reqId : ℕ} {cl : Fin (n + 1)} {ctx : List Bool} {amt : ℕ} {nf o c : List Bool}
@@ -414,23 +428,28 @@ private theorem NonSpendNetFieldEq.of_query_pure {n : ℕ} {sP : VOLEACTState n}
   supp_cases hy
   exact hf _
 
+private theorem NonSpendNetFieldEq.with_state {n : ℕ} {sP : VOLEACTState n} {a ci cs} :
+    NonSpendNetFieldEq sP { sP with anon := a, clientIssues := ci, clientSpends := cs } :=
+  ⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩
+
 private theorem voleACTOnNet_other_preserves_fields {cfg : VOLEACTConfig} {n : ℕ}
     (q : ACTNetQ n) (hq1 : q ≠ .issuerPollSpend)
     (hq2 : ∀ sid, q ≠ .issuerFinishVerifySpend sid)
     {sP : VOLEACTState n} {y : ACTNetR n × VOLEACTState n}
     (hy : y ∈ OracleComp.support ((voleACTOnNet cfg q).run sP)) :
     NonSpendNetFieldEq sP y.2 := by
-  have hp : NonSpendNetFieldEq sP sP := ⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  have hp : NonSpendNetFieldEq sP sP := .with_state
   have hq {q'} {f : Option NIZKOutput → ACTNetR n × VOLEACTState n}
       (hf : ∀ o, NonSpendNetFieldEq sP (f o).2) {z} :=
     @NonSpendNetFieldEq.of_query_pure n sP q' f hf z
   have php {r : ACTNetR n} {st : VOLEACTState n} (hst : NonSpendNetFieldEq sP st) {z} :=
     @NonSpendNetFieldEq.of_pure n sP st hst r z
   cases q <;> dsimp only [voleACTOnNet, StateT.run] at hy
-  all_goals try first | exact False.elim (hq1 rfl) | exact False.elim (hq2 _ rfl) | exact php hp hy
+  all_goals try first
+    | exact False.elim (hq1 rfl) | exact False.elim (hq2 _ rfl) | exact php hp hy
   case anon =>
     supp_cases hy
-    exact hp
+    exact .with_state
   case setCorruptPK =>
     supp_cases hy
     split_ifs with hg <;> [exact ⟨rfl, rfl, rfl, rfl, fun h0 => absurd hg.1 h0⟩; exact hp]
@@ -439,7 +458,7 @@ private theorem voleACTOnNet_other_preserves_fields {cfg : VOLEACTConfig} {n : �
     cases sP.clientIssues[reqId]? <;> (try dsimp only) <;> try exact php hp
     cases ‹ClientIssueEntry n›
     cases ‹ClientIssuePhase› <;> dsimp only <;> try exact php hp
-    exact hq fun o => by cases o <;> (try cases ‹NIZKOutput›) <;> exact hp
+    exact hq fun o => by cases o <;> (try cases ‹NIZKOutput›) <;> exact .with_state
   case deliverIssueReq reqId =>
     split_ifs at hy
     · exact php hp hy
@@ -447,36 +466,38 @@ private theorem voleACTOnNet_other_preserves_fields {cfg : VOLEACTConfig} {n : �
       cases sP.clientIssues[reqId]? <;> (try dsimp only) <;> try exact php hp
       cases ‹ClientIssueEntry n›
       cases ‹ClientIssuePhase› <;> dsimp only <;> try exact php hp
-      exact hq fun o => by cases o <;> (try cases ‹NIZKOutput›) <;> exact hp
+      exact hq fun o => by cases o <;> (try cases ‹NIZKOutput›) <;> exact .with_state
   case corruptIssueReq =>
     split_ifs at hy <;> supp_cases hy <;> (try cases ‹Option NIZKOutput›) <;>
-      (try cases ‹NIZKOutput›) <;> exact hp
+      (try cases ‹NIZKOutput›) <;> exact .with_state
   case issuerFinishVerifyIssue idx =>
     revert hy
     cases sP.issuerIssues[idx]? <;> dsimp only <;> try exact php hp
     cases ‹IssuerIssueEntry n›
     cases ‹IssuerIssuePhase› <;> dsimp only <;> try exact php hp
-    exact hq fun o => by cases o <;> (try cases ‹NIZKOutput›) <;> (try cases ‹Bool›) <;> exact hp
+    exact hq fun o => by
+      cases o <;> (try cases ‹NIZKOutput›) <;> (try cases ‹Bool›) <;> exact .with_state
   case deliverIssueReply reqId issuerIdx _ =>
     supp_cases hy
     rcases sP.clientIssues[reqId]? with _ | ⟨_, _ | _ | _⟩ <;> dsimp only <;> try exact hp
-    all_goals split_ifs <;> try first | exact settleClientIssue_fields | exact hp
+    all_goals split_ifs <;> try first | exact settleClientIssue_fields | exact .with_state
     rcases sP.issuerIssues[issuerIdx]? with _ | ⟨_ | _, _, _, _, _, _ | _ | _⟩ <;>
-      dsimp only <;> (try split_ifs) <;> first | exact settleClientIssue_fields | exact hp
+      dsimp only <;> (try split_ifs) <;> first | exact settleClientIssue_fields | exact .with_state
   case clientSendSpend sid =>
     revert hy
     cases sP.clientSpends[sid]? <;> (try dsimp only) <;> try exact php hp
     cases ‹ClientSpendEntry n›
     cases ‹ClientSpendPhase› <;> dsimp only <;> try exact php hp
     exact NonSpendNetFieldEq.of_query_pure fun o => by
-      cases o <;> (try cases ‹NIZKOutput›) <;> dsimp only <;> try exact hp
+      cases o <;> (try cases ‹NIZKOutput›) <;> dsimp only <;> try exact .with_state
       cases (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) _ _ sP.anon).1 <;>
-        (try cases ‹AnonOutput›) <;> exact hp
+        (try cases ‹AnonOutput›) <;> exact .with_state
   case clientFinishSpend sid =>
     supp_cases hy
     rcases sP.clientSpends[sid]? with _ | ⟨_, _ | _ | _⟩ <;> dsimp only <;> try exact hp
     cases (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) _ _ sP.anon).1 <;>
-      (try cases ‹AnonOutput›) <;> dsimp only <;> first | exact settleClientSpend_fields | exact hp
+      (try cases ‹AnonOutput›) <;> dsimp only <;> first
+      | exact settleClientSpend_fields | exact .with_state
 
 private theorem voleACTOnNet_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ}
     {C : Finset (Fin (n + 1))} (qAct : ACTNetQ n)
@@ -540,10 +561,10 @@ private theorem voleACTOnNet_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ
       exact of_pure hr hsecP hcor fun hc => absurd hc h0
   · by_cases hq2 : ∀ sid, qAct ≠ .issuerFinishVerifySpend sid
     · have hf := voleACTOnNet_other_preserves_fields qAct hq1 hq2 hsup
-      exact ⟨hP', hf.1.trans hsecP, hf.2.1.trans hcor, hN', hsecN', fun h0 =>
+      exact ⟨hP', hf.secParam.trans hsecP, hf.corrupt.trans hcor, hN', hsecN', fun h0 =>
         let ⟨pk, hpk, hok⟩ := hsp h0
-        ⟨pk, (hf.2.2.2.2 (hcor ▸ h0)).trans hpk, fun ph hm =>
-          hf.2.2.1 ▸ openSpendEntryOK_step_fnizk hV hok ph (hf.2.2.2.1 ▸ hm)⟩⟩
+        ⟨pk, (hf.issuerPK (hcor ▸ h0)).trans hpk, fun ph hm =>
+          hf.ck_eq ▸ openSpendEntryOK_step_fnizk hV hok ph (hf.issuerSpends ▸ hm)⟩⟩
     · rw [not_forall_not] at hq2; obtain ⟨sid, rfl⟩ := hq2
       dsimp only [voleACTOnNet, StateT.run] at hr
       cases hget : sP.issuerSpends[sid]? <;> simp only [hget] at hr <;>
@@ -554,8 +575,8 @@ private theorem voleACTOnNet_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ
       · exact of_eq hfin hsecP hcor fun hc => absurd h0' hc
       · obtain ⟨pk, hpk, hok⟩ := hsp h0
         have hok' := openSpendEntryOK_step_fnizk hV hok
-        have hver := hok (.verifying hVer d) (List.mem_of_getElem? hget)
-        rcases hver.2.2 with ⟨ev, hev, hown, hevph⟩
+        obtain ⟨hctx, hdeb, ev, hev, hown, hevph⟩ :=
+          hok (.verifying hVer d) (List.mem_of_getElem? hget)
         simp only [fnizkOnInput, hev, hown, beq_self_eq_true, ↓reduceIte] at hfn
         cases hpe : ev.phase <;> simp only [hpe] at hfn <;>
           rcases Prod.mk.inj hfn with ⟨rfl, rfl⟩ <;> (try dsimp only at hfin)
@@ -567,7 +588,7 @@ private theorem voleACTOnNet_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ
             · refine of_eq hfin hsecP hcor fun _ => ⟨pk, hpk, fun ph' hm' => ?_⟩
               rcases List.mem_or_eq_of_mem_set hm' with hm0 | rfl
               · exact hok' ph' hm0
-              · split_ifs <;> exact ⟨hver.1, hver.2.1, by simpa [hpe] using hevph⟩
+              · split_ifs <;> exact ⟨hctx, hdeb, by simpa [hpe] using hevph⟩
             · exact of_eq hfin hsecP hcor fun _ => ⟨pk, hpk, hdec _⟩
 
 private theorem voleACTProtocol_step_sub_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ}
@@ -657,9 +678,10 @@ private theorem mem_support_voleACTProtocol_init {cfg : VOLEACTConfig} {n κ : �
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) AdvQ AdvR)
     {C : Finset (Fin (n + 1))} {st₀ : (execMachine (voleACTProtocol cfg n) A κ C).State}
     (hst₀ : st₀ ∈ (execMachine (voleACTProtocol cfg n) A κ C).init.eval.support) :
-    VOLEACTFullInv cfg κ C st₀.2.1 st₀.2.2 ∧
-      st₀.2.1.ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support ∧
-      st₀.2.1.issuerIssues = [] ∧ st₀.2.2 = ({ secParam := κ } : NIZKState n) := by
+    let (_, (sP, sN)) := st₀
+    VOLEACTFullInv cfg κ C sP sN ∧
+      sP.ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support ∧
+      sP.issuerIssues = [] ∧ sN = ({ secParam := κ } : NIZKState n) := by
   rcases st₀ with ⟨adv₀, sP, sN⟩
   have hinitP := (mem_support_execMachine_init hst₀).2
   change (sP, sN) ∈ (ProbComp.eval ((pure { secParam := κ } : ProbComp (NIZKState n)) >>=
@@ -698,13 +720,14 @@ private theorem exec_voleACT_queryParty_support {cfg : VOLEACTConfig} {n κ : �
     {AdvQ AdvR : Type}
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) AdvQ AdvR}
     {C : Finset (Fin (n + 1))} {i : Fin (n + 1)} (hi : i ∉ C) (x : ACTInput)
-    {st : (execMachine (voleACTProtocol cfg n) A κ C).State} (hsec : st.2.1.secParam = κ)
-    {out : Option (ACTOutput n)} {st' : (execMachine (voleACTProtocol cfg n) A κ C).State}
-    (hp : (out, st') ∈ (Machine.closeEval
-      (((execMachine (voleACTProtocol cfg n) A κ C).handle (.inl (i, x))).run st)).support) :
-    ((out, (st'.2.1 : VOLEACTState n)), (st'.2.2 : NIZKState n)) ∈
-      (ProbOracleComp.runWith (fnizkPartyCloseOracle cfg n κ C)
-        ((voleACTOnInput cfg i x).run st.2.1) st.2.2).support := by
+    {adv : (liftAdversary (A κ C)).State} {sP : VOLEACTState n} {sN : NIZKState n}
+    (hsec : sP.secParam = κ) {out : Option (ACTOutput n)}
+    {adv' : (liftAdversary (A κ C)).State} {sP' : VOLEACTState n} {sN' : NIZKState n}
+    (hp : (out, (adv', (sP', sN'))) ∈ (Machine.closeEval
+      (((execMachine (voleACTProtocol cfg n) A κ C).handle (.inl (i, x))).run
+        (adv, (sP, sN)))).support) :
+    ((out, sP'), sN') ∈ (ProbOracleComp.runWith (fnizkPartyCloseOracle cfg n κ C)
+      ((voleACTOnInput cfg i x).run sP) sN).support := by
   erw [execMachine_handle_inl_of_notMem _ A κ C hi, Machine.closeEval_map,
     PMF.mem_support_map_iff] at hp
   obtain ⟨⟨out', sp'⟩, hp', hmk⟩ := hp
@@ -713,34 +736,28 @@ private theorem exec_voleACT_queryParty_support {cfg : VOLEACTConfig} {n κ : �
   obtain ⟨⟨⟨rep, sP1⟩, sN1⟩, hrunW, heq⟩ := hp'
   dsimp only [hybridWrap, hybridWrapWith] at hrunW
   erw [closeEval_runFrom_liftParty] at hrunW
-  have h1 := congrArg Prod.fst hmk
-  have h2 := congrArg Prod.snd hmk
-  have he1 := congrArg Prod.fst heq
-  have he2 := congrArg Prod.snd heq
-  dsimp only at h1 h2 he1 he2
-  have hsEq : st'.2 = (sP1, sN1) := by rw [← h2]; exact he2.symm
-  rw [← h1, ← he1, hsEq]
-  dsimp only [voleACTHybrid, StateT.run] at hrunW; simp only [hsec, ↓reduceIte] at hrunW
+  dsimp only at hmk heq
+  obtain ⟨rfl, h2⟩ := Prod.mk.inj hmk
+  obtain ⟨_, rfl⟩ := Prod.mk.inj h2
+  obtain ⟨rfl, hsp⟩ := Prod.mk.inj heq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsp
+  dsimp only [voleACTHybrid, StateT.run] at hrunW
+  simp only [hsec, ↓reduceIte] at hrunW
   exact hrunW
 
 private theorem exec_voleACT_queryParty_pure {cfg : VOLEACTConfig} {n κ : ℕ}
     {AdvQ AdvR : Type}
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) AdvQ AdvR}
     {C : Finset (Fin (n + 1))} {i : Fin (n + 1)} (hi : i ∉ C) {x : ACTInput}
-    {st : (execMachine (voleACTProtocol cfg n) A κ C).State} (hsec : st.2.1.secParam = κ)
-    {r : Option (ACTOutput n) × VOLEACTState n}
-    (hpure : (voleACTOnInput cfg i x).run st.2.1 = pure r)
-    {out : Option (ACTOutput n)} {st' : (execMachine (voleACTProtocol cfg n) A κ C).State}
-    (hp : (out, st') ∈ (Machine.closeEval
-      (((execMachine (voleACTProtocol cfg n) A κ C).handle (.inl (i, x))).run st)).support) :
-    out = r.1 ∧ (st'.2.1 : VOLEACTState n) = r.2 := by
-  let sP : VOLEACTState n := st.2.1
-  let sP' : VOLEACTState n := st'.2.1
-  let sN : NIZKState n := st.2.2
-  let sN' : NIZKState n := st'.2.2
-  have hw : ((out, sP'), sN') ∈ (ProbOracleComp.runWith (fnizkPartyCloseOracle cfg n κ C)
-      ((voleACTOnInput cfg i x).run sP) sN).support :=
-    exec_voleACT_queryParty_support hi x hsec hp
+    {adv : (liftAdversary (A κ C)).State} {sP : VOLEACTState n} {sN : NIZKState n}
+    (hsec : sP.secParam = κ) {r : Option (ACTOutput n) × VOLEACTState n}
+    (hpure : (voleACTOnInput cfg i x).run sP = pure r) {out : Option (ACTOutput n)}
+    {adv' : (liftAdversary (A κ C)).State} {sP' : VOLEACTState n} {sN' : NIZKState n}
+    (hp : (out, (adv', (sP', sN'))) ∈ (Machine.closeEval
+      (((execMachine (voleACTProtocol cfg n) A κ C).handle (.inl (i, x))).run
+        (adv, (sP, sN)))).support) :
+    out = r.1 ∧ sP' = r.2 := by
+  have hw := exec_voleACT_queryParty_support hi x hsec hp
   rw [hpure, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hw
   exact Prod.mk.inj (Prod.mk.inj hw).1
 
@@ -827,7 +844,7 @@ experiment succeeds (`true`) iff the answer is not `VOLEACTSpendAuthorized` in t
 state, i.e. it is not backed by the actual issuer spend entry, session key `sP.ck`, honest issuer
 key, bounds, and `actNIZKRel` witness. When `0 ∈ C`, `corruptRouter` answers the poll with `none`,
 so the experiment returns `false`. -/
-noncomputable def voleACTSpendAuthGame (cfg : VOLEACTConfig) (n : ℕ)
+@[expose] noncomputable def voleACTSpendAuthGame (cfg : VOLEACTConfig) (n : ℕ)
     {AdvQ AdvR : Type}
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) AdvQ AdvR)
     (C : Finset (Fin (n + 1))) (z : List Bool)
@@ -860,14 +877,15 @@ theorem voleACT_spendAuthSoundness_succWithin (cfg : VOLEACTConfig) (n : ℕ)
       fun st₀ ⟨out, adv₂, sP₂, sN₂⟩ hst₀ hrun => ?_
     uc_norm at hrun
     supp_cases hrun with ⟨⟨_, st₁⟩, h1, hpoll⟩
+    rcases st₁ with ⟨adv₁, sP₁, sN₁⟩
+    let s1P : VOLEACTState n := sP₁
     have hfull := mem_support_execMachine_voleACTProtocol_inv cfg A C (env κ z) hst₀ h1
     by_cases h0 : (0 : Fin (n + 1)) ∈ C
     · erw [execMachine_handle_inl_of_mem _ A κ C h0] at hpoll
       uc_norm at hpoll
       supp_cases hpoll
       simp [VOLEACTSpendAuthorized]
-    · let s1P : VOLEACTState n := st₁.2.1
-      obtain ⟨hout, hst⟩ := exec_voleACT_queryParty_pure h0 hfull.secParam
+    · obtain ⟨hout, hst⟩ := exec_voleACT_queryParty_pure h0 hfull.secParam
         (show (voleACTOnInput cfg 0 .pollPendingSpend).run s1P =
           pure (s1P.nextPendingSpend, s1P) by simp [voleACTOnInput, StateT.run]) hpoll
       dsimp only at hst
@@ -885,6 +903,23 @@ submissions to issuer `pollPendingSpend`, issuer `spendRefund`, and backdoor `.p
   | .inl (0, .spendRefund _ _) => True
   | .inr (.inr .poll) => True
   | _ => False
+
+/-- One-step reduction for an honest party-port query to `fact` inside `execMachine.runFrom`. -/
+theorem runFrom_fact_queryParty_bind (maxCredit ctxBound : ℕ → ℕ) {n κ : ℕ} {AdvQ AdvR α : Type}
+    (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
+    {C : Finset (Fin (n + 1))} {a : Fin (n + 1)} (ha : a ∉ C) (x : ACTInput)
+    (sS : (S κ C).State) (sF : ACTState n)
+    (cont : Option (ACTOutput n) →
+      ProbOracleComp (execSpec (n + 1) ACTInput (ACTOutput n) AdvQ AdvR) α) :
+    (execMachine (fact n maxCredit ctxBound).toProtocol S κ C).runFrom
+        (do let out ← queryParty a x; cont out) (sS, sF) =
+      (execMachine (fact n maxCredit ctxBound).toProtocol S κ C).runFrom
+        (cont (factOnInput maxCredit ctxBound a x sF).1)
+        (sS, (factOnInput maxCredit ctxBound a x sF).2) := by
+  erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
+    execMachine_handle_inl_of_notMem _ S κ C ha]
+  simp only [fact, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure, map_pure,
+    pure_bind]
 
 /-- Two-client spend-order concrete game on `fact` from a state `s₀`: honest clients `i` and `j`
 submit matched admissible spends `(nid₁, ctx, debit)` and `(nid₂, ctx, debit)` in order `(i, j)`
@@ -1002,11 +1037,7 @@ private theorem fact_spendReq_runFrom (maxCredit ctxBound : ℕ → ℕ) {n κ :
     uc_norm
   · obtain ⟨e, he, hstep⟩ := factOnInput_spendReq_with maxCredit ctxBound s a u ctx debit
     refine ⟨e, he, fun sp α cont => ?_⟩
-    erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ _ κ C haC]
-    simp only [fact, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-      map_pure, pure_bind]
-    rw [← hstep sp]
+    erw [runFrom_fact_queryParty_bind _ _ _ haC, ← hstep sp]
 
 /-- **Concrete `0`-error immediate spend-view anonymity (`fact`):** from any state `s₀`, under any
 corruption set `C`, the two submission orders of the spend requests `(i, nid₁, ctx, debit)` and
@@ -1050,7 +1081,7 @@ theorem fact_spendOrderSwap_indistinguishableWithin (maxCredit ctxBound : ℕ �
 `Protocol.lean` (immediate vs. adversary-delivered issuer issuance visibility): client `client`
 submits `.issueReq ctx amt` and issuer `0` immediately calls `.pollPendingIssue`, without calling
 the adversary port (`ucWithinCalls _ 2`). -/
-def actImmediateIssueEnv (n : ℕ) {AdvQ AdvR : Type} (client : Fin (n + 1))
+@[expose] def actImmediateIssueEnv (n : ℕ) {AdvQ AdvR : Type} (client : Fin (n + 1))
     (ctx : List Bool) (amt : ℕ) : Environment (n + 1) ACTInput (ACTOutput n) AdvQ AdvR :=
   fun _ _ => do
     let _ ← queryParty client (.issueReq ctx amt)
@@ -1072,7 +1103,7 @@ theorem actImmediateIssueEnv_withinCalls (n : ℕ) {AdvQ AdvR : Type} (client : 
 /-- Minimal `1`-query UC environment separating `voleACTProtocol` and `fact` on Difference #5 of
 `Protocol.lean` (word-length admission bounds): client `client` submits `.issueReq ctx amt` and
 returns whether an issue handle was created (`ucWithinCalls _ 1`). -/
-def actIssueAckEnv (n : ℕ) {AdvQ AdvR : Type} (client : Fin (n + 1))
+@[expose] def actIssueAckEnv (n : ℕ) {AdvQ AdvR : Type} (client : Fin (n + 1))
     (ctx : List Bool) (amt : ℕ) : Environment (n + 1) ACTInput (ACTOutput n) AdvQ AdvR :=
   fun _ _ => do
     let out ← queryParty client (.issueReq ctx amt)
@@ -1128,16 +1159,10 @@ private theorem eval_exec_fact_immediateIssue (maxCredit ctxBound : ℕ → ℕ)
       (actImmediateIssueEnv n client ctx amt) κ z).eval = PMF.pure true :=
   eval_exec_fact_partyOnly S C (actImmediateIssueEnv n client ctx amt κ z) fun sS => by
     dsimp only [actImmediateIssueEnv]
-    erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ S κ C hcC]
-    simp only [fact, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-      map_pure, pure_bind, factOnInput, hc0, ↓reduceIte, hctx, hamt₁, hamt₂, decide_true,
-      List.nil_append]
-    erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ S κ C h0C]
-    simp only [IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-      map_pure, pure_bind, ↓reduceIte, ACTState.nextPendingIssue,
-      Machine.runFrom_pure, Machine.closeEval_pure]
+    erw [runFrom_fact_queryParty_bind maxCredit ctxBound S hcC]
+    simp only [factOnInput, hc0, ↓reduceIte, hctx, hamt₁, hamt₂, decide_true, List.nil_append]
+    erw [runFrom_fact_queryParty_bind maxCredit ctxBound S h0C]
+    simp only [factOnInput, ↓reduceIte, ACTState.nextPendingIssue]
     rfl
 
 private theorem eval_exec_voleACT_immediateIssue (cfg : VOLEACTConfig) {n κ : ℕ}
@@ -1149,16 +1174,19 @@ private theorem eval_exec_voleACT_immediateIssue (cfg : VOLEACTConfig) {n κ : �
     (exec (voleACTProtocol cfg n) A C
       (actImmediateIssueEnv n client ctx amt) κ z).eval = PMF.pure false := by
   refine execMachine_voleACT_run_eq_pure_false cfg A C _ fun st₀ stFin hst₀ hrun => ?_
+  rcases st₀ with ⟨adv₀, sP₀, sN₀⟩
   obtain ⟨hfull₀, _, hiss₀, _⟩ := mem_support_voleACTProtocol_init _ hst₀
   dsimp only [actImmediateIssueEnv] at hrun
   uc_norm at hrun
   supp_cases hrun with ⟨⟨_, st₁⟩, hq1, ⟨out2, st₂⟩, hp2, hfin⟩
+  rcases st₁ with ⟨adv₁, sP₁, sN₁⟩
+  rcases st₂ with ⟨adv₂, sP₂, sN₂⟩
+  let s1P : VOLEACTState n := sP₁
   have hf := voleACTOnInput_client_fields hc0 (.issueReq ctx amt) (ProbOracleComp.mem_support_of_mem
     _ (exec_voleACT_queryParty_support hcC (.issueReq ctx amt) hfull₀.secParam hq1))
-  have hiss1 : st₁.2.1.issuerIssues = [] := hf.2.2.2.2.1.trans hiss₀
-  let s1P : VOLEACTState n := st₁.2.1
+  have hiss1 : s1P.issuerIssues = [] := hf.issuerIssues.trans hiss₀
   have hout2 : out2 = none :=
-    (exec_voleACT_queryParty_pure h0C (hf.1.trans hfull₀.secParam)
+    (exec_voleACT_queryParty_pure h0C (hf.secParam.trans hfull₀.secParam)
       (show (voleACTOnInput cfg 0 .pollPendingIssue).run s1P =
         pure (s1P.nextPendingIssue, s1P) by simp [voleACTOnInput, StateT.run]) hp2).1.trans
       (by unfold VOLEACTState.nextPendingIssue; rw [show s1P.issuerIssues = [] from hiss1]; rfl)
@@ -1227,10 +1255,8 @@ private theorem eval_exec_fact_stmtBound (maxCredit ctxBound : ℕ → ℕ) {n �
       PMF.pure true :=
   eval_exec_fact_partyOnly S C (actIssueAckEnv n client ctx amt κ z) fun sS => by
     dsimp only [actIssueAckEnv]
-    erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ S κ C hcC]
-    simp only [fact, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-      map_pure, pure_bind, factOnInput, hc0, ↓reduceIte, hctx, hamt₁, hamt₂, decide_true]
+    erw [runFrom_fact_queryParty_bind maxCredit ctxBound S hcC]
+    simp only [factOnInput, hc0, ↓reduceIte, hctx, hamt₁, hamt₂, decide_true]
     uc_norm
 
 private theorem eval_exec_voleACT_stmtBound (cfg : VOLEACTConfig) {n κ : ℕ}
@@ -1250,14 +1276,16 @@ private theorem eval_exec_voleACT_stmtBound (cfg : VOLEACTConfig) {n κ : ℕ}
     (exec (voleACTProtocol cfg n) A C
       (actIssueAckEnv n client ctx amt) κ z).eval = PMF.pure false := by
   refine execMachine_voleACT_run_eq_pure_false cfg A C _ fun st₀ stFin hst₀ hrun => ?_
+  rcases st₀ with ⟨adv₀, sP₀, sN₀⟩
+  let s0P : VOLEACTState n := sP₀
+  let s0N : NIZKState n := sN₀
   obtain ⟨hfull₀, hck0, _, _⟩ := mem_support_voleACTProtocol_init _ hst₀
   dsimp only [actIssueAckEnv] at hrun
   uc_norm at hrun
   supp_cases hrun with ⟨⟨out, st₁⟩, hq1, hfin⟩
-  let s0P : VOLEACTState n := st₀.2.1
-  let s1P : VOLEACTState n := st₁.2.1
-  let s0N : NIZKState n := st₀.2.2
-  let s1N : NIZKState n := st₁.2.2
+  rcases st₁ with ⟨adv₁, sP₁, sN₁⟩
+  let s1P : VOLEACTState n := sP₁
+  let s1N : NIZKState n := sN₁
   have hw : ((out, s1P), s1N) ∈ (ProbOracleComp.runWith (fnizkPartyCloseOracle cfg n κ C)
       ((voleACTOnInput cfg client (.issueReq ctx amt)).run s0P) s0N).support :=
     exec_voleACT_queryParty_support hcC (.issueReq ctx amt) hfull₀.secParam hq1

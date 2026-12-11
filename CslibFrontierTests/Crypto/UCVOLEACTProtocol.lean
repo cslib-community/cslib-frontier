@@ -847,7 +847,7 @@ open scoped NNReal
 
 example :
     let s : VOLEACTState 2 :=
-      { secParam := 0, corrupt := ∅, ck := [], issuerPK := none, issuerSK := none,
+      { secParam := 0, corrupt := ∅, ck := [], issuerPK := some toyPK, issuerSK := some [false],
         anon := { secParam := 0 },
         issuerSpends :=
           [.pending { hAnon := 0, ctx := toyCtx, nf := [], debit := 2, changeCom := [] }] }
@@ -857,8 +857,26 @@ example :
   have h : s.nextPendingSpend = some (.pendingSpend 0 toyCtx 2) := rfl
   refine ⟨h, ?_⟩
   rw [h]
-  rintro ⟨pk, _, hpk, -⟩
-  simp [s] at hpk
+  rintro ⟨pk, d, hpk, hget, hctx, hdeb, _, _, w, _, hrel⟩
+  simp only [s, Option.some.injEq, List.getElem?_cons_zero] at hpk hget
+  subst hpk
+  rcases IssuerSpendPhase.pending.inj hget with rfl
+  dsimp only [s] at hrel
+  obtain ⟨ck', stmt, wit, hstmt, -, hval⟩ := (actNIZKRel_eq_true_iff _ _ _ _).mp hrel
+  have hdec := congrArg actNIZKStmtDecoder.decode hstmt
+  simp only [actNIZKStmtDecoder.decode_enc, Prod.mk.injEq] at hdec
+  rcases hdec with ⟨rfl, rfl⟩
+  cases wit with
+  | issue _ => cases hval
+  | spend w' =>
+    have hcom := ((actNIZKRel_spend_iff _ _ _ _ _ _ _ _ _).mp
+      ((actNIZKRel_eq_true_iff _ _ _ _).mpr ⟨[], _, .spend w', rfl, rfl, hval⟩)).2.1
+    have henc : commitMsgDecoder.decode (actCom toyCfg.toVOLEACTRelConfig 0 []
+        w'.nfPrime toyCtx w'.tPrime w'.rPrime) =
+        commitMsgDecoder.decode ([] : List Bool) := by rw [hcom]
+    simp only [actCom, echoCom, toyCfg, commitMsgDecoder.decode_enc] at henc
+    have hne : toyCtx = (commitMsgDecoder.decode []).ctx := congrArg CommitMsg.ctx henc
+    exact absurd (hne.trans (by decide : (commitMsgDecoder.decode []).ctx = [])) (by decide)
 
 example (z : List Bool) :
     let twoClientState : ACTState 2 :=
@@ -884,18 +902,9 @@ example (z : List Bool) :
   refine ⟨?_, ?_⟩
   · dsimp only [factSpendOrderGame, twoClientPollProg]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ _ 0 ∅ (Finset.notMem_empty 1)]
-    simp only [fact, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-      map_pure, pure_bind]
-    erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ _ 0 ∅ (Finset.notMem_empty 2)]
-    simp only [IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure, map_pure,
-      pure_bind]
-    erw [Machine.runFrom_bind, queryParty, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ _ 0 ∅ (Finset.notMem_empty 0)]
-    simp only [IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure, map_pure,
-      pure_bind]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 1)]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 2)]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 0)]
     rfl
   · let Within : ℕ → Unit → (ℕ → List Bool → ProbOracleComp (execSpec 3 ACTInput (ACTOutput 2)
         (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) Bool) → Prop :=
