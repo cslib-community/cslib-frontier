@@ -35,7 +35,8 @@ namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
 variable {R : Type*} [CommSemiring R] {S I J V E W F : Type}
   [Fintype S] [DecidableEq S] [Finite I] [Finite J]
-  [Fintype V] [Fintype E] [DecidableEq E] [Fintype W] [Fintype F] [DecidableEq F]
+  [vty : Fintype V] [ety : Fintype E] [decE : DecidableEq E]
+  [wty : Fintype W] [fty : Fintype F] [decF : DecidableEq F]
 
 /-- Join the first group of exterior bits of two networks. Each joined pair becomes
 one internal edge, and the two remaining groups of exterior bits are independent. -/
@@ -51,16 +52,16 @@ public theorem exists_contract_pair (A : OpenBitNetwork R (S ⊕ I) V E)
   let L (b : Bool) := bif b then S ⊕ J else S ⊕ I
   let U (b : Bool) := bif b then W else V
   let G (b : Bool) := bif b then F else E
-  letI : ∀ b, Finite (L b) := Bool.rec (inferInstanceAs (Finite (S ⊕ I)))
-    (inferInstanceAs (Finite (S ⊕ J)))
-  letI : ∀ b, Fintype (U b) := Bool.rec (inferInstanceAs (Fintype V))
-    (inferInstanceAs (Fintype W))
-  letI : ∀ b, Fintype (G b) := Bool.rec (inferInstanceAs (Fintype E))
-    (inferInstanceAs (Fintype F))
-  letI : ∀ b, DecidableEq (G b) := Bool.rec (inferInstanceAs (DecidableEq E))
-    (inferInstanceAs (DecidableEq F))
-  let N : ∀ b, OpenBitNetwork R (L b) (U b) (G b) := Bool.rec A B
-  have ht : ∀ b, (N b).Trivalent := Bool.rec hA hB
+  let : ∀ b, Finite (L b) := @Bool.rec (fun b => Finite (L b))
+    (inferInstanceAs (Finite (S ⊕ I))) (inferInstanceAs (Finite (S ⊕ J)))
+  let : ∀ b, Fintype (U b) := @Bool.rec (fun b => Fintype (U b))
+    vty wty
+  let : ∀ b, Fintype (G b) := @Bool.rec (fun b => Fintype (G b))
+    ety fty
+  let : ∀ b, DecidableEq (G b) := @Bool.rec (fun b => DecidableEq (G b))
+    decE decF
+  let N := @Bool.rec (fun b => OpenBitNetwork R (L b) (U b) (G b)) A B
+  have ht := @Bool.rec (fun b => (N b).Trivalent) hA hB
   let e := (Equiv.sumSumSumComm S S I J).trans (Equiv.sumEquivSigmaBool (S ⊕ I) (S ⊕ J))
   refine ⟨_, _, inferInstance, inferInstance, inferInstance, (disjointUnion N).connect e,
     Trivalent.connect _ _ (trivalent_disjointUnion N ht), ?_, fun x => ?_⟩
@@ -70,7 +71,9 @@ public theorem exists_contract_pair (A : OpenBitNetwork R (S ⊕ I) V E)
     refine Finset.sum_congr rfl fun z _ => ?_
     rw [contraction_disjointUnion, Fintype.prod_bool, mul_comm]
     refine congrArg₂ (· * ·) (congrArg A.contraction ?_) (congrArg B.contraction ?_)
-    all_goals funext i <;> cases i <;> rfl
+    all_goals
+      funext i
+      cases i <;> rfl
 
 private def prependEquiv (S I : Type) (t : ℕ) :
     (S ⊕ I) ⊕ Fin t × I ≃ S ⊕ Fin (t + 1) × I where
@@ -108,7 +111,8 @@ private theorem exists_chain (t : ℕ) :
     obtain ⟨M, hm, hv, hc⟩ := B.exists_reindex hB (Equiv.sumEmpty S (Fin 0 × I))
     refine ⟨_, _, inferInstance, inferInstance, inferInstance, M, hm, by simpa using hv, ?_⟩
     intro u
-    simpa using hc u
+    simp only [Fin.prod_univ_zero, mul_one]
+    exact hc u
   | succ t ih =>
     obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := ih
     obtain ⟨_, _, _, _, _, N, hn, hw, hd⟩ := exists_contract_pair A M hA hm
@@ -147,7 +151,7 @@ public theorem minTrivalentVolume_le_of_state_transfer [Fintype I]
   have hN (u) : N.contraction u = ∏ j : Fin t, f (fun i => u (j, i)) := by
     rw [hd, hpin, hc]
     change B.contraction z * _ = _
-    rw [hz, one_mul]
+    simp [hz]
   have hvol : N.volume + Nat.card S = M.volume := by
     simp only [volume, Nat.card_sum]
     lia

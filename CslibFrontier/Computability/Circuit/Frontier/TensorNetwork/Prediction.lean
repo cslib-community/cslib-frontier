@@ -34,10 +34,10 @@ and the routing into such a realization is a separate problem.
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
 open Finset
-open scoped Classical
 
 variable {R : Type*} [CommRing R] {D K X : Type} [Fintype D] [Fintype K]
 
+open scoped Classical in
 /-- Weight assigned to the next state `z` by predictions `p` on inputs `x`. The mask `s`
 selects error terms and `t` selects the negative predictions in their expansion.
 Only `s \ t` needs exact answers. Any injection `place` on that set works, with no
@@ -52,6 +52,7 @@ order requirement. The weight does not query the target function. -/
         then (-1) ^ #t * ∏ i ∈ t, p i else 0
       else 0
 
+omit [Fintype K] in
 private theorem prod_extend_pad (f : X → R) (pad : X) (hf : f pad = 1)
     (x : K → X) (a : Finset K) (e : ↥a ↪ D) :
     ∏ d, f (Function.extend e (fun i => x i.val) (fun _ => pad) d) =
@@ -60,6 +61,7 @@ private theorem prod_extend_pad (f : X → R) (pad : X) (hf : f pad = 1)
   exact (prod_extend_one_of_injective (fun i : a => f (x i.val)) e.injective
     (fun _ => mem_univ _)).trans (prod_coe_sort a (fun i => f (x i)))
 
+open scoped Classical in
 /-- Pointwise agreement kills every term with more errors than available slots. -/
 private theorem truncated_prod (f p : K → R) (d : ℕ) (hp : hammingDist f p ≤ d) :
     (∑ s ∈ univ.powerset with #s ≤ d,
@@ -70,11 +72,12 @@ private theorem truncated_prod (f p : K → R) (d : ℕ) (hp : hammingDist f p �
   refine sum_subset (filter_subset _ _) fun s hs hlarge => ?_
   apply mul_eq_zero_of_left
   by_contra hn
-  have sub : s ⊆ {i | f i ≠ p i} := by
+  have sub : s ⊆ univ.filter (fun i => f i ≠ p i) := by
     intro i hi
     exact mem_filter.mpr ⟨mem_univ _, fun he => hn (prod_eq_zero hi (sub_eq_zero.mpr he))⟩
   exact hlarge (mem_filter.mpr ⟨hs, (card_le_card sub).trans hp⟩)
 
+open scoped Classical in
 /-- A weighted sum of products on `D` slots recovers the full product when at most
 `Fintype.card D` predictions disagree. The prediction vector may depend on every input. -/
 public theorem sum_predictionWeight_mul_prod [Fintype X] (f : X → R) (pad : X)
@@ -94,10 +97,11 @@ public theorem sum_predictionWeight_mul_prod [Fintype X] (f : X → R) (pad : X)
   rw [sum_comm, prod_sub]
   refine sum_congr rfl fun t _ => ?_
   have hle : #(s \ t) ≤ Fintype.card D := (card_le_card sdiff_subset).trans (mem_filter.mp hs).2
-  simp only [dif_pos hle, ite_mul, zero_mul, sum_ite_eq', mem_univ, ite_true,
+  simp only [dite_eq_left hle, ite_mul, zero_mul, sum_ite_eq', mem_univ, ite_true,
     prod_extend_pad f pad hf, Function.comp_apply]
   exact mul_right_comm _ _ _
 
+open scoped Classical in
 /-- A predictor on `D ⊕ J` blocks with at most `|D|` errors lets one transition
 process `|J|` fresh blocks. Given trivalent realizations of its weights and the exact
 terminal product, any lower bound on the joint volume on the left charges the transition
@@ -128,8 +132,7 @@ public theorem minTrivalentVolume_le_of_predictionWeight
     rw [hterm]
     refine Eq.trans ?_ h
     refine Fintype.sum_equiv (Equiv.curry D I Bool) _ _ fun y => ?_
-    rw [hstep, hterm]
-    rfl
+    exact congrArg₂ (· * ·) (hstep v x y) (hterm y)
   · simp [hterm, hf]
 
 end Cslib.Circuits.Frontier.OpenBitNetwork
