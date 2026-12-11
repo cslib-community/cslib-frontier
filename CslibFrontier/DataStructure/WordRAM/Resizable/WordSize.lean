@@ -355,7 +355,7 @@ private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fi
     · by_cases hlo : q < base
       · exact (hbg q hlo).trans (by simpa [hlo] using (hpre q (Or.inl hlo)).symm)
       · exact hd.packed.unique ⟨fun i hi => by simpa [hi] using hpm.read_eq i hi,
-          hpm.mem_lt, hpm.trailing⟩ (by omega) (by omega) hlt
+          hpm.mem_lt, hpm.trailing⟩ (by omega) hlt
     · exact hyb.zero_above (hrel.frontier_eq ▸ Nat.not_lt.mp hlt)
   · exact hrel.frontier_eq
 
