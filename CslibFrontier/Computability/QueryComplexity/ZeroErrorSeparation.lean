@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Randomized
 public import CslibFrontier.Computability.QueryComplexity.PointerFunction
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -69,14 +68,18 @@ constructs explicit bounded-error and zero-error randomized decision trees and p
 
 ## Main results
 
-* `Cslib.QueryComplexity.mcPointerAlg_computes`:
-  `mcPointerAlg m hm` computes `pointerFn m` with error at most `1 / 3` (zero false positives).
+* `Cslib.QueryComplexity.mcPointerAlg_computes`,
+  `Cslib.QueryComplexity.depth_mcPointerAlg_le`:
+  `mcPointerAlg m hm` computes `pointerFn m` with error at most `1 / 3` (zero false positives)
+  and depth `O(m log³ m)`.
 * `Cslib.QueryComplexity.randomizedComplexity_pointerFn_le`:
   explicit `O(m log³ m)` upper bound on `R_{1/3}(pointerFn m)`.
 * `Cslib.QueryComplexity.exists_randomizedComplexity_lt_complexity_rpow`:
   tight quadratic separation `∀ α > 1 / 2, ∃ m, (R_{1/3}(pointerFn m) : ℝ) < D(pointerFn m) ^ α`.
-* `Cslib.QueryComplexity.lvPointerAlg_computes`:
-  `lvPointerAlg m` computes `pointerFn m` with zero error (`Computes 0`).
+* `Cslib.QueryComplexity.lvPointerAlg_computes`,
+  `Cslib.QueryComplexity.expectedCost_lvPointerAlg_le`:
+  `lvPointerAlg m` computes `pointerFn m` with zero error (`Computes 0`) and expected query cost
+  `O(m^{3/2} log m)`.
 * `Cslib.QueryComplexity.zeroErrorComplexity_pointerFn_le`:
   explicit `O(m^{3/2} log m)` upper bound on `R₀(pointerFn m)`.
 * `Cslib.QueryComplexity.exists_zeroErrorComplexity_lt_mul_complexity_rpow`,
@@ -811,28 +814,18 @@ private theorem sum_inv_succ_le_one_add_log :
     rw [h12]
     linarith
 
-/-- **Near-linear bounded-error randomized query upper bound** on `pointerFn m`:
-`R_{1/3}(pointerFn m) ≤ (m * (2 + Real.log m) * (Nat.log 2 (m + 1) + 3) + m) * (cellBits m + 1)`
-for every `m ≥ 1`. -/
-theorem randomizedComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
-    (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
+/-- Explicit `O(m log³ m)` worst-case depth upper bound on `mcPointerAlg m hm`. -/
+theorem depth_mcPointerAlg_le {m : ℕ} (hm : 0 < m) :
+    ((mcPointerAlg m hm).depth : ℝ) ≤
       ((m : ℝ) * (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) + (m : ℝ)) *
         ((cellBits m + 1 : ℕ) : ℝ) := by
   have : NeZero m := ⟨Nat.ne_of_gt hm⟩
-  have hcomp : (mcPointerAlg m hm).Computes (1 / 3 : ℝ≥0) (pointerFn m) := by
-    simpa using mcPointerAlg_computes m hm
-  have hle_depth : randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) ≤
-      (mcPointerAlg m hm).depth :=
-    randomizedComplexity_le_depth hcomp
   have hdepth : (mcPointerAlg m hm).depth ≤
       (m + ∑ k ∈ Finset.range m, mcSamples m k) * (cellBits m + 1) := by
     rw [RandomizedDecisionTree.depth_le_iff]
     intro t ht
     obtain ⟨c, rfl⟩ := exists_eq_of_mem_support_uniformMixture ht
     exact depth_mcRun_le m m Finset.univ c
-  have hnat : randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) ≤
-      (m + ∑ k ∈ Finset.range m, mcSamples m k) * (cellBits m + 1) :=
-    hle_depth.trans hdepth
   have hsum_samples : (∑ k ∈ Finset.range m, (mcSamples m k : ℝ)) ≤
       (m : ℝ) * (2 + Real.log (m : ℝ)) * (mcReps m : ℝ) := by
     have hterm : ∀ k ∈ Finset.range m,
@@ -868,12 +861,26 @@ theorem randomizedComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
             mul_le_mul_of_nonneg_left hharm (Nat.cast_nonneg m)
           exact mul_le_mul_of_nonneg_right (by linarith) (Nat.cast_nonneg _)
       _ = (m : ℝ) * (2 + Real.log (m : ℝ)) * (mcReps m : ℝ) := by ring
-  have hreal : (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
+  have hreal : ((mcPointerAlg m hm).depth : ℝ) ≤
       ((m : ℝ) + ∑ k ∈ Finset.range m, (mcSamples m k : ℝ)) * ((cellBits m + 1 : ℕ) : ℝ) := by
-    exact_mod_cast hnat
+    exact_mod_cast hdepth
   refine hreal.trans ?_
   have hcb_nonneg : (0 : ℝ) ≤ ((cellBits m + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
   exact mul_le_mul_of_nonneg_right (by unfold mcReps at hsum_samples; linarith) hcb_nonneg
+
+/-- **Near-linear bounded-error randomized query upper bound** on `pointerFn m`:
+`R_{1/3}(pointerFn m) ≤ (m * (2 + Real.log m) * (Nat.log 2 (m + 1) + 3) + m) * (cellBits m + 1)`
+for every `m ≥ 1`. -/
+theorem randomizedComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
+    (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
+      ((m : ℝ) * (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) + (m : ℝ)) *
+        ((cellBits m + 1 : ℕ) : ℝ) := by
+  have hcomp : (mcPointerAlg m hm).Computes (1 / 3 : ℝ≥0) (pointerFn m) := by
+    simpa using mcPointerAlg_computes m hm
+  have hle : (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
+      ((mcPointerAlg m hm).depth : ℝ) :=
+    Nat.cast_le.2 (randomizedComplexity_le_depth hcomp)
+  exact hle.trans (depth_mcPointerAlg_le hm)
 
 end MonteCarlo
 
@@ -1331,12 +1338,8 @@ private theorem expect_birthday_hit_le {m M : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
       if (π.symm (p r 0)).val < t ∧ (π.symm (p r 1)).val < t then 1 else 0
     let X : Equiv.Perm (Fin m) → ℝ := fun π => ∑ r : Fin M, ind r π
     let q : ℝ := ((t : ℝ) * ((t : ℝ) - 1)) / ((m : ℝ) * ((m : ℝ) - 1))
-    have ht1_pos : (0 : ℝ) < (t : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ t := by exact_mod_cast ht2
-      linarith
-    have hm1_pos : (0 : ℝ) < (m : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ m := by exact_mod_cast hm
-      linarith
+    have ht1_pos : (0 : ℝ) < (t : ℝ) - 1 := by cast_linarith
+    have hm1_pos : (0 : ℝ) < (m : ℝ) - 1 := by cast_linarith
     have hq_pos : 0 < q := by positivity
     -- First moment of each pair indicator: `𝔼[ind r] = q`.
     have hind_exp : ∀ r : Fin M, 𝔼 (π : Equiv.Perm (Fin m)), ind r π = q := by
@@ -1414,21 +1417,15 @@ private theorem expect_birthday_hit_le {m M : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
             hsub t 1 (by omega), hsub t 2 (by omega), hsub t 3 (by omega),
             hsub m 1 (by omega), hsub m 2 (by omega), hsub m 3 (by omega)]
           push_cast
-          have ht_le_m : (t : ℝ) ≤ (m : ℝ) := by exact_mod_cast htm
-          have ht4R : (4 : ℝ) ≤ t := by exact_mod_cast ht4
-          have hm2_pos : (0 : ℝ) < (m : ℝ) - 2 := by
-            have : (4 : ℝ) ≤ m := by exact_mod_cast hm4
-            linarith
-          have hm3_pos : (0 : ℝ) < (m : ℝ) - 3 := by
-            have : (4 : ℝ) ≤ m := by exact_mod_cast hm4
-            linarith
+          have hm2_pos : (0 : ℝ) < (m : ℝ) - 2 := by cast_linarith
+          have hm3_pos : (0 : ℝ) < (m : ℝ) - 3 := by cast_linarith
           have hfrac2 : ((t : ℝ) - 2) / ((m : ℝ) - 2) ≤ (t : ℝ) / (m : ℝ) := by
-            rw [div_le_div_iff₀ hm2_pos hm_pos]; nlinarith
+            rw [div_le_div_iff₀ hm2_pos hm_pos]; cast_nlinarith
           have hfrac3 : ((t : ℝ) - 3) / ((m : ℝ) - 3) ≤ ((t : ℝ) - 1) / ((m : ℝ) - 1) := by
-            rw [div_le_div_iff₀ hm3_pos hm1_pos]; nlinarith
+            rw [div_le_div_iff₀ hm3_pos hm1_pos]; cast_nlinarith
           have hprod_le : (((t : ℝ) - 2) / ((m : ℝ) - 2)) * (((t : ℝ) - 3) / ((m : ℝ) - 3)) ≤
               ((t : ℝ) / (m : ℝ)) * (((t : ℝ) - 1) / ((m : ℝ) - 1)) :=
-            mul_le_mul hfrac2 hfrac3 (div_nonneg (by linarith) hm3_pos.le) (by positivity)
+            mul_le_mul hfrac2 hfrac3 (div_nonneg (by cast_linarith) hm3_pos.le) (by positivity)
           calc ((t : ℝ) - 3) * (((t : ℝ) - 2) * (((t : ℝ) - 1) * (t : ℝ))) /
                 (((m : ℝ) - 3) * (((m : ℝ) - 2) * (((m : ℝ) - 1) * (m : ℝ))))
               = q * ((((t : ℝ) - 2) / ((m : ℝ) - 2)) * (((t : ℝ) - 3) / ((m : ℝ) - 3))) := by
@@ -1630,20 +1627,13 @@ private theorem expect_birthday_hit_le {m M : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
                 ring
             have hkm : m = T + (m - T) := by omega
             rw [hkm, htele_sum (m - T) hT_ge2]
-            have hpos_end : (0 : ℝ) < (((T + (m - T) : ℕ) : ℝ) - 1) := by
-              have h2end : (2 : ℝ) ≤ ((T + (m - T) : ℕ) : ℝ) := by
-                exact_mod_cast (by omega : 2 ≤ T + (m - T))
-              linarith
+            have hpos_end : (0 : ℝ) < (((T + (m - T) : ℕ) : ℝ) - 1) := by cast_linarith
             have : (0 : ℝ) ≤ 1 / (((T + (m - T) : ℕ) : ℝ) - 1) := by positivity
             linarith
     have hTsub : (m : ℝ) / Real.sqrt (M : ℝ) ≤ (T : ℝ) - 1 := by
       have hle : Nat.ceil ((m : ℝ) / Real.sqrt (M : ℝ)) + 1 ≤ T := le_max_right _ _
-      have hleR : (Nat.ceil ((m : ℝ) / Real.sqrt (M : ℝ)) : ℝ) + 1 ≤ (T : ℝ) := by
-        exact_mod_cast hle
-      linarith [Nat.le_ceil ((m : ℝ) / Real.sqrt (M : ℝ))]
-    have hTsub_pos : (0 : ℝ) < (T : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ T := by exact_mod_cast hT_ge2
-      linarith
+      cast_linarith [hle, Nat.le_ceil ((m : ℝ) / Real.sqrt (M : ℝ))]
+    have hTsub_pos : (0 : ℝ) < (T : ℝ) - 1 := by cast_linarith
     have htail_bd : ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1)) ≤
         (m : ℝ) / Real.sqrt (M : ℝ) := by
       have hinv : 1 / ((T : ℝ) - 1) ≤ Real.sqrt (M : ℝ) / (m : ℝ) := by
@@ -1759,11 +1749,7 @@ private theorem valid_mem_eval_lvScanRows {m : ℕ} {A : Finset (Fin (m + 1))} {
   | 0, step, hsum, seen, hsub, hscard, _ => by
     -- Impossible by pigeonhole: `seen.card = m`, whereas `(univ \ A).card ≤ m - 1`.
     exfalso
-    have hle : seen.card ≤ (Finset.univ \ A).card := card_le_card hsub
-    have hdiff : (Finset.univ \ A).card = m + 1 - A.card := by
-      rw [card_sdiff_of_subset (subset_univ A), card_univ, Fintype.card_fin]
-    have hAle : A.card ≤ m + 1 := (card_le_univ A).trans_eq (Fintype.card_fin (m + 1))
-    omega
+    finset_card
   | rem + 1, step, hsum, seen, hsub, hscard, hseen => by
     simp only [lvScanRows, eval_bind]
     cases h : (probeRowTree m A seen a (π ⟨step, by omega⟩)).eval x with
@@ -1951,20 +1937,15 @@ private theorem expect_lvScanSteps_le {m : ℕ} (hm : 0 < m)
             expect_perm_before_set (mem_sdiff.1 hg).2
       _ = ((m : ℝ) + 1) / ((B.card : ℝ) + 1) := by
           simp only [Finset.sum_const, nsmul_eq_mul]
-          have hBG_R : (B.card : ℝ) + (G.card : ℝ) = (m : ℝ) := by exact_mod_cast hBG
           have hden : (0 : ℝ) < (B.card : ℝ) + 1 := by positivity
           field_simp
-          linarith
+          cast_linarith [hBG]
       _ ≤ 4 * ((m : ℝ) + 1) / (k : ℝ) := by
-          have hB_R : (k : ℝ) ≤ 4 * (B.card : ℝ) := by exact_mod_cast hB
           rw [div_le_div_iff₀ (by positivity) hk_pos]
-          nlinarith
+          cast_nlinarith [hB]
       _ ≤ 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) + 3 := by
           have hsq : Real.sqrt (k : ℝ) ≤ (k : ℝ) := by
-            have hk1 : (1 : ℝ) ≤ (k : ℝ) := by
-              have : 5 ≤ k := hA5
-              have : (5 : ℝ) ≤ k := by exact_mod_cast this
-              linarith
+            have hk1 : (1 : ℝ) ≤ (k : ℝ) := by cast_linarith [hA5]
             calc Real.sqrt (k : ℝ) ≤ Real.sqrt ((k : ℝ) ^ 2) :=
                   Real.sqrt_le_sqrt (by nlinarith)
               _ = (k : ℝ) := Real.sqrt_sq hk_pos.le
@@ -2013,9 +1994,7 @@ private theorem expect_lvScanSteps_le {m : ℕ} (hm : 0 < m)
           omega)
     refine hbd.trans ?_
     have hsqrt_le : Real.sqrt (k : ℝ) / 2 ≤ Real.sqrt (M : ℝ) := by
-      have h4M_R : (k : ℝ) / 4 ≤ (M : ℝ) := by
-        have : (k : ℝ) ≤ 4 * (M : ℝ) := by exact_mod_cast h4M
-        linarith
+      have h4M_R : (k : ℝ) / 4 ≤ (M : ℝ) := by cast_linarith [h4M]
       have hsqrt4 : Real.sqrt (4 : ℝ) = 2 := by
         rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
       calc Real.sqrt (k : ℝ) / 2
@@ -2193,8 +2172,7 @@ private theorem sum_inv_sqrt_le (N : ℕ) :
         have h1 : Real.sqrt ((N + 1 : ℕ) : ℝ) ^ 2 = ((N + 1 : ℕ) : ℝ) :=
           Real.sq_sqrt (Nat.cast_nonneg _)
         have h2 : Real.sqrt (N : ℝ) ^ 2 = (N : ℝ) := Real.sq_sqrt (Nat.cast_nonneg _)
-        push_cast at h1 ⊢
-        nlinarith
+        cast_nlinarith [h1, h2]
       rw [div_le_iff₀ hpos]
       nlinarith
     linarith
@@ -2210,13 +2188,12 @@ theorem lvPointerAlg_computes (m : ℕ) :
   refine computes_uniformMixture fun coins x => ?_
   exact eval_lvRun_eq x m Finset.univ coins (by simp) (fun _ _ => mem_univ _)
 
-/-- **Zero-error Las Vegas query upper bound** on `pointerFn m`:
-`R₀(pointerFn m) ≤ (8 * (m + 1) * √(m + 1) + 7 * m) * (cellBits m + 1)` for every `m ≥ 1`. -/
-theorem zeroErrorComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
-    zeroErrorComplexity (pointerFn m) ≤
+/-- Explicit `O(m^{3/2} log m)` expected query-cost upper bound on `lvPointerAlg m` for every
+input `x` (`m ≥ 1`). -/
+theorem expectedCost_lvPointerAlg_le {m : ℕ} (hm : 0 < m) (x : BitString (pointerBits m)) :
+    (lvPointerAlg m).expectedCost x ≤
       (8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ)) *
         ((cellBits m + 1 : ℕ) : ℝ) := by
-  refine zeroErrorComplexity_le (lvPointerAlg_computes m) fun x => ?_
   unfold lvPointerAlg
   rw [expectedCost_uniformMixture]
   have hbd := expect_cost_lvRun_le hm x m Finset.univ (by simp)
@@ -2268,6 +2245,14 @@ theorem zeroErrorComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
     linarith
   linarith
 
+/-- **Zero-error Las Vegas query upper bound** on `pointerFn m`:
+`R₀(pointerFn m) ≤ (8 * (m + 1) * √(m + 1) + 7 * m) * (cellBits m + 1)` for every `m ≥ 1`. -/
+theorem zeroErrorComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
+    zeroErrorComplexity (pointerFn m) ≤
+      (8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ)) *
+        ((cellBits m + 1 : ℕ) : ℝ) :=
+  zeroErrorComplexity_le (lvPointerAlg_computes m) (expectedCost_lvPointerAlg_le hm)
+
 end LasVegasAlgorithm
 
 /-! ### Part C: Asymptotic separations and formal refutation of Saks–Wigderson (1986) -/
@@ -2279,10 +2264,9 @@ private theorem log_bounds_of_ge_16 {m : ℕ} (hm16 : 16 ≤ m) :
     (1 : ℝ) ≤ Real.log (m : ℝ) ∧
     (Nat.log 2 (m + 1) : ℝ) ≤ 4 * Real.log (m : ℝ) ∧
     ((cellBits m + 1 : ℕ) : ℝ) ≤ 12 * Real.log (m : ℝ) := by
-  have hm16R : (16 : ℝ) ≤ m := by exact_mod_cast hm16
-  have hm_pos : (0 : ℝ) < m := by linarith
+  have hm_pos : (0 : ℝ) < m := by cast_linarith
   have hlog_ge1 : (1 : ℝ) ≤ Real.log (m : ℝ) := by
-    have h1 : Real.exp 1 ≤ (m : ℝ) := by linarith [Real.exp_one_lt_d9]
+    have h1 : Real.exp 1 ≤ (m : ℝ) := by cast_linarith [Real.exp_one_lt_d9]
     have h2 := Real.log_le_log (Real.exp_pos 1) h1
     rwa [Real.log_exp] at h2
   have hlog2 : (Nat.log 2 (m + 1) : ℝ) ≤ Real.log ((m : ℝ) + 1) / Real.log 2 := by
@@ -2293,7 +2277,7 @@ private theorem log_bounds_of_ge_16 {m : ℕ} (hm16 : 16 ≤ m) :
     exact (le_div_iff₀ (Real.log_pos (by norm_num))).2 hlog_le
   have hlog2_pos : (1 / 2 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
   have hlog_m1 : Real.log ((m : ℝ) + 1) ≤ 2 * Real.log (m : ℝ) := by
-    have h1 : (m : ℝ) + 1 ≤ (m : ℝ) ^ 2 := by nlinarith
+    have h1 : (m : ℝ) + 1 ≤ (m : ℝ) ^ 2 := by cast_nlinarith
     have h2 := Real.log_le_log (by positivity) h1
     rw [Real.log_pow] at h2
     simpa using h2
@@ -2310,17 +2294,14 @@ private theorem log_bounds_of_ge_16 {m : ℕ} (hm16 : 16 ≤ m) :
         Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self (by omega) (m + 1)).le
       unfold cellBits
       omega
-    have hreal : ((cellBits m + 1 : ℕ) : ℝ) ≤ 4 + 2 * (Nat.log 2 (m + 1) : ℝ) := by
-      exact_mod_cast hnat
-    linarith
+    cast_linarith [hnat, hlog2_le, hlog_ge1]
   exact ⟨hlog_ge1, hlog2_le, hcb⟩
 
 /-- Helper: `m ^ (2 * α₀) / 2 ≤ (D(pointerFn m) : ℝ) ^ α` for `m ≥ 16` and `0 < α₀ ≤ min α 1`. -/
 private theorem pow_div_two_le_complexity_rpow {m : ℕ} (hm16 : 16 ≤ m) {α₀ α : ℝ}
     (hα₀_pos : 0 ≤ α₀) (hα₀_le1 : α₀ ≤ 1) (hα₀_le : α₀ ≤ α) :
     (m : ℝ) ^ (2 * α₀) / 2 ≤ (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := by
-  have hm16R : (16 : ℝ) ≤ m := by exact_mod_cast hm16
-  have hm_pos : (0 : ℝ) < m := by linarith
+  have hm_pos : (0 : ℝ) < m := by cast_linarith
   have hD_nat : m * m ≤ 2 * DecisionTree.complexity (pointerFn m) := by
     have hD := le_complexity_pointerFn m
     have hmul : m * m ≤ 2 * (m * (m + 3) / 2) := by
@@ -2328,10 +2309,8 @@ private theorem pow_div_two_le_complexity_rpow {m : ℕ} (hm16 : 16 ≤ m) {α�
       omega
     omega
   have hD_real : (m : ℝ) ^ 2 / 2 ≤ (DecisionTree.complexity (pointerFn m) : ℝ) := by
-    have hD' : (m : ℝ) * (m : ℝ) ≤ 2 * (DecisionTree.complexity (pointerFn m) : ℝ) := by
-      exact_mod_cast hD_nat
-    nlinarith
-  have hD_ge1 : (1 : ℝ) ≤ (DecisionTree.complexity (pointerFn m) : ℝ) := by nlinarith
+    cast_nlinarith [hD_nat]
+  have hD_ge1 : (1 : ℝ) ≤ (DecisionTree.complexity (pointerFn m) : ℝ) := by cast_nlinarith [hD_real]
   have hD_rpow : ((m : ℝ) ^ 2 / 2) ^ α₀ ≤ (DecisionTree.complexity (pointerFn m) : ℝ) ^ α₀ :=
     Real.rpow_le_rpow (by positivity) hD_real hα₀_pos
   have hD_mono : (DecisionTree.complexity (pointerFn m) : ℝ) ^ α₀ ≤
@@ -2373,9 +2352,7 @@ theorem exists_randomizedComplexity_lt_complexity_rpow {α : ℝ} (hα : 1 / 2 <
   let m : ℕ := max 16 (Nat.ceil M)
   have hm16 : 16 ≤ m := le_max_left 16 (Nat.ceil M)
   have hmM : M ≤ m := (Nat.le_ceil M).trans (by exact_mod_cast le_max_right 16 (Nat.ceil M))
-  have hm_pos : (0 : ℝ) < m := by
-    have : (16 : ℝ) ≤ m := by exact_mod_cast hm16
-    linarith
+  have hm_pos : (0 : ℝ) < m := by cast_linarith
   have hlog_bd : Real.log (m : ℝ) / (m : ℝ) ^ δ < 1 / 10 := hM m hmM
   have hpow_pos : (0 : ℝ) < (m : ℝ) ^ δ := Real.rpow_pos_of_pos hm_pos δ
   have hlog_lt : 10 * Real.log (m : ℝ) < (m : ℝ) ^ δ := by
@@ -2395,7 +2372,7 @@ theorem exists_randomizedComplexity_lt_complexity_rpow {α : ℝ} (hα : 1 / 2 <
   have hR_real : (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
       264 * (m : ℝ) * (Real.log (m : ℝ)) ^ 3 := by
     have hlog2_plus : ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) ≤ 7 * Real.log (m : ℝ) := by
-      push_cast; linarith
+      cast_linarith [hlog2_le, hlog_ge1]
     have h2log : 2 + Real.log (m : ℝ) ≤ 3 * Real.log (m : ℝ) := by linarith
     have hprod_log : (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) ≤
         21 * (Real.log (m : ℝ)) ^ 2 := by
@@ -2438,8 +2415,7 @@ theorem exists_zeroErrorComplexity_lt_mul_complexity_rpow {α c : ℝ} (hα : 3 
   let m : ℕ := max 16 (Nat.ceil M)
   have hm16 : 16 ≤ m := le_max_left 16 (Nat.ceil M)
   have hmM : M ≤ m := (Nat.le_ceil M).trans (by exact_mod_cast le_max_right 16 (Nat.ceil M))
-  have hm16R : (16 : ℝ) ≤ m := by exact_mod_cast hm16
-  have hm_pos : (0 : ℝ) < m := by linarith
+  have hm_pos : (0 : ℝ) < m := by cast_linarith
   have hlog_bd : Real.log (m : ℝ) / (m : ℝ) ^ (2 * α₀ - 3 / 2) < c / 1000 := hM m hmM
   have hpow_pos : (0 : ℝ) < (m : ℝ) ^ (2 * α₀ - 3 / 2) := Real.rpow_pos_of_pos hm_pos _
   have hlog_mul : 1000 * Real.log (m : ℝ) < c * (m : ℝ) ^ (2 * α₀ - 3 / 2) := by
@@ -2448,7 +2424,7 @@ theorem exists_zeroErrorComplexity_lt_mul_complexity_rpow {α c : ℝ} (hα : 3 
   obtain ⟨-, -, hcb⟩ := log_bounds_of_ge_16 hm16
   have hR0_bd := zeroErrorComplexity_pointerFn_le (m := m) (by omega)
   have hsqrt_le : Real.sqrt ((m : ℝ) + 1) ≤ 2 * Real.sqrt (m : ℝ) := by
-    have h1 : (m : ℝ) + 1 ≤ 4 * (m : ℝ) := by linarith
+    have h1 : (m : ℝ) + 1 ≤ 4 * (m : ℝ) := by cast_linarith
     have hsqrt4 : Real.sqrt (4 : ℝ) = 2 := by
       rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     calc Real.sqrt ((m : ℝ) + 1) ≤ Real.sqrt (4 * (m : ℝ)) := Real.sqrt_le_sqrt h1
@@ -2457,11 +2433,11 @@ theorem exists_zeroErrorComplexity_lt_mul_complexity_rpow {α c : ℝ} (hα : 3 
   have hR0_real : zeroErrorComplexity (pointerFn m) ≤
       468 * ((m : ℝ) * Real.sqrt (m : ℝ)) * Real.log (m : ℝ) := by
     have hsqrt_ge1 : (1 : ℝ) ≤ Real.sqrt (m : ℝ) := by
-      have h1 : (1 : ℝ) ≤ (m : ℝ) := by linarith
+      have h1 : (1 : ℝ) ≤ (m : ℝ) := by cast_linarith
       simpa using Real.sqrt_le_sqrt h1
     have h1 : 8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ) ≤
         39 * ((m : ℝ) * Real.sqrt (m : ℝ)) := by
-      have hm1 : (m : ℝ) + 1 ≤ 2 * (m : ℝ) := by linarith
+      have hm1 : (m : ℝ) + 1 ≤ 2 * (m : ℝ) := by cast_linarith
       have hterm1 : 8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) ≤
           32 * ((m : ℝ) * Real.sqrt (m : ℝ)) := by
         have ha : 8 * ((m : ℝ) + 1) ≤ 16 * (m : ℝ) := by linarith
@@ -2517,8 +2493,7 @@ theorem three_quarters_lt_logb_directionalRate :
       Real.logb_self_eq_one (by norm_num)]
     norm_num
   rw [hlog8, Real.logb_pow] at hlog
-  push_cast at hlog
-  linarith
+  cast_linarith [hlog]
 
 /-- **Refutation of the Saks–Wigderson (1986) conjecture** [SaksWigderson1986]
 [MukhopadhyaySanyal2015] [AmbainisBalodisBelovsLeeSanthaSmotrovs2017]: for every constant `c > 0`,

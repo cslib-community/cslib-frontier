@@ -15,11 +15,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -1765,9 +1762,7 @@ private theorem free_andreevBlockRestrict {b m : ℕ} (h : BooleanFunction b)
   | left idx =>
     simp only [andreevBlockRestrict, Fin.addCases_left, reduceCtorEq, false_iff, not_exists]
     intro j hj
-    have hval := congrArg Fin.val hj
-    simp only [andreevBlockVar, Fin.val_natAdd, Fin.val_castAdd] at hval
-    omega
+    fin_index [andreevBlockVar]
   | right u =>
     simp only [andreevBlockRestrict, Fin.addCases_right, andreevBlockVar]
     constructor
@@ -1891,21 +1886,28 @@ theorem exists_blockQueryCount_mul_le {b m : ℕ} (hm : 1 ≤ m)
       _ ≤ m ^ b * P.branchCount := hsum
   exact Nat.le_of_mul_le_mul_left hmul (by positivity)
 
-/-- **Universal worst-case Andreev branching-program reduction**: for every `b ≥ 1`, `m ≥ 1`, and
+/-- **Universal worst-case Andreev branching-program reduction**: for every `b, m : ℕ` and
 `h : BooleanFunction b`, `bpQuerySize h * m ≤ bpQuerySize (andreev b m)`. -/
-theorem bpQuerySize_mul_le_bpQuerySize_andreev {b m : ℕ} (hb : 1 ≤ b) (hm : 1 ≤ m)
+theorem bpQuerySize_mul_le_bpQuerySize_andreev {b m : ℕ}
     (h : BooleanFunction b) : bpQuerySize h * m ≤ bpQuerySize (andreev b m) := by
-  obtain ⟨P, hP, hPq⟩ := exists_bp_eval_eq_branchCount_eq (andreev b m)
-  obtain ⟨t, ht⟩ := exists_blockQueryCount_mul_le hm P
-  let Q := restrictBlock hb P h t (fun _ => false)
-  have hQeval : Q.eval = h := funext fun x => by
-    rw [eval_restrictBlock hb P h t _ x, hP, andreev_append_blockEmbed]
-  have hQbp : bpQuerySize h ≤ blockQueryCount P t := by
-    rw [← branchCount_restrictBlock hb P h t (fun _ => false)]
-    exact bpQuerySize_le hQeval
-  calc bpQuerySize h * m ≤ blockQueryCount P t * m := Nat.mul_le_mul_right m hQbp
-    _ ≤ P.branchCount := ht
-    _ = bpQuerySize (andreev b m) := hPq
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · have hconst : h = fun _ => h (fun i => i.elim0) :=
+      funext fun x => congrArg h (Subsingleton.elim x _)
+    have h0 : bpQuerySize h = 0 := by rw [hconst]; exact bpQuerySize_const _
+    simp [h0]
+  · rcases Nat.eq_zero_or_pos m with rfl | hm
+    · simp
+    · obtain ⟨P, hP, hPq⟩ := exists_bp_eval_eq_branchCount_eq (andreev b m)
+      obtain ⟨t, ht⟩ := exists_blockQueryCount_mul_le hm P
+      let Q := restrictBlock hb P h t (fun _ => false)
+      have hQeval : Q.eval = h := funext fun x => by
+        rw [eval_restrictBlock hb P h t _ x, hP, andreev_append_blockEmbed]
+      have hQbp : bpQuerySize h ≤ blockQueryCount P t := by
+        rw [← branchCount_restrictBlock hb P h t (fun _ => false)]
+        exact bpQuerySize_le hQeval
+      calc bpQuerySize h * m ≤ blockQueryCount P t * m := Nat.mul_le_mul_right m hQbp
+        _ ≤ P.branchCount := ht
+        _ = bpQuerySize (andreev b m) := hPq
 
 /-- **Worst-case `Ω(N² / log² N)` Andreev lower bound for deterministic branching programs**:
 for every `b ≥ 5` with `m = 2 ^ b / b` and `N = 2 ^ b + b * m`,
@@ -1913,9 +1915,8 @@ for every `b ≥ 5` with `m = 2 ^ b / b` and `N = 2 ^ b + b * m`,
 theorem pow_two_le_mul_bpQuerySize_andreev_div {b : ℕ} (hb : 5 ≤ b) :
     (2 ^ b + b * (2 ^ b / b)) ^ 2 ≤ 32 * b ^ 2 * bpQuerySize (andreev b (2 ^ b / b)) := by
   have h4b : 4 * b < 2 ^ b := four_mul_lt_two_pow hb
-  have hm : 1 ≤ 2 ^ b / b := Nat.div_pos (by omega) (by omega)
   obtain ⟨h, hh⟩ := exists_hard_function_bpQuerySize hb
-  have hred := bpQuerySize_mul_le_bpQuerySize_andreev (by omega) hm h
+  have hred := bpQuerySize_mul_le_bpQuerySize_andreev (m := 2 ^ b / b) h
   have hN : 2 ^ b + b * (2 ^ b / b) ≤ 2 * 2 ^ b := by
     have := Nat.mul_div_le (2 ^ b) b; omega
   have hbm : 2 ^ b ≤ 2 * (b * (2 ^ b / b)) := by
@@ -2261,8 +2262,7 @@ theorem branchCount_ge_mul_sq_div_log_sq_of_agree_andreev {b : ℕ} (hb : 5 ≤ 
         exact_mod_cast hnat
       rw [div_le_iff₀ (by positivity)]
       have hε2 : ε ^ 2 ≤ 1 / 4 := by nlinarith
-      have hb1 : (1 : ℝ) ≤ (b : ℝ) := by exact_mod_cast (by omega : 1 ≤ b)
-      nlinarith
+      cast_nlinarith [hb, hq_big, hε2]
   calc ε ^ 2 * ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ^ 2 / (96 * (b : ℝ) ^ 2)
       ≤ ε ^ 2 * (2 * (2 ^ b : ℝ)) ^ 2 / (96 * (b : ℝ) ^ 2) := by gcongr
     _ = ε ^ 2 * (2 ^ b : ℝ) * (2 ^ b : ℝ) / (24 * (b : ℝ) ^ 2) := by ring
