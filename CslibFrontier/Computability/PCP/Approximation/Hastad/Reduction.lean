@@ -166,11 +166,13 @@ theorem Tables.valid_ofFintype {β γ : Type} [Fintype β] [DecidableEq β]
 @[expose] def leftVar (u i : ℕ) : ℕ :=
   2 * Nat.pair u i + 1
 
-private theorem rightVar_ne_leftVar (w i u j : ℕ) : rightVar w i ≠ leftVar u j := by
+/-- Right variable numbers (even) and left variable numbers (odd) are always distinct. -/
+theorem rightVar_ne_leftVar (w i u j : ℕ) : rightVar w i ≠ leftVar u j := by
   simp only [rightVar, leftVar]
   omega
 
-private theorem leftVar_inj {u₁ i₁ u₂ i₂ : ℕ} (h : leftVar u₁ i₁ = leftVar u₂ i₂) :
+/-- `leftVar` is injective in both the left vertex and query index. -/
+theorem leftVar_inj {u₁ i₁ u₂ i₂ : ℕ} (h : leftVar u₁ i₁ = leftVar u₂ i₂) :
     u₁ = u₂ ∧ i₁ = i₂ := by
   simp only [leftVar] at h
   exact Nat.pair_eq_pair.1 (by omega)
@@ -285,7 +287,7 @@ private theorem eval_emitted_eq {β γ : Type} {m : ℕ}
     rfl
 
 /-- Encode folded right tables `B` and left tables `A` into a single assignment `ℕ → Bool`. -/
-private noncomputable def encodeTables {β γ : Type} {m : ℕ} (T : Tables β γ m)
+noncomputable def encodeTables {β γ : Type} {m : ℕ} (T : Tables β γ m)
     (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) (v : ℕ) : Bool :=
   if v % 2 = 0 then
     let p := Nat.unpair (v / 2)
@@ -294,7 +296,8 @@ private noncomputable def encodeTables {β γ : Type} {m : ℕ} (T : Tables β �
     let p := Nat.unpair (v / 2)
     A p.1 (Function.invFun T.leftIdx p.2)
 
-private theorem decodeRight_encodeTables {β γ : Type} {m : ℕ} {T : Tables β γ m}
+/-- Decoding right tables from `encodeTables T B A` recovers `B` whenever `B` is folded (odd). -/
+theorem decodeRight_encodeTables {β γ : Type} {m : ℕ} {T : Tables β γ m}
     (hT : T.Valid) {B : ℕ → (γ → Bool) → Bool} (hB : ∀ w, IsOdd (B w))
     (A : ℕ → (β → Bool) → Bool) (w : ℕ) :
     decodeRight T (encodeTables T B A) w = B w := by
@@ -305,7 +308,8 @@ private theorem decodeRight_encodeTables {β γ : Type} {m : ℕ} {T : Tables β
       Function.leftInverse_invFun hT.rightIdx_injective f]
   simpa only [decodeRight, hraw] using (hB w).foldTable_eq T.pivot
 
-private theorem decodeLeft_encodeTables {β γ : Type} {m : ℕ} {T : Tables β γ m}
+/-- Decoding left tables from `encodeTables T B A` recovers `A`. -/
+theorem decodeLeft_encodeTables {β γ : Type} {m : ℕ} {T : Tables β γ m}
     (hT : T.Valid) (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) (u : ℕ) :
     decodeLeft T (encodeTables T B A) u = A u := by
   funext g

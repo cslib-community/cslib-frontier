@@ -66,7 +66,6 @@ computability, without proving the multi-scale Fourier soundness bound or NP-har
 
 ## Main results
 
-* `Cslib.PCP.Hastad.SatReduction.isOdd_decodeLeft`: every decoded left table is odd.
 * `Cslib.PCP.Hastad.SatReduction.isExactThreeDistinct_reduceSat`: every clause has three distinct
   variables.
 * `Cslib.PCP.Hastad.SatReduction.length_reduceSat_pos`: the output formula is always nonempty.
@@ -95,7 +94,7 @@ open scoped BigOperators
 `σ : ℕ → Bool`. -/
 @[expose] def decodeLeft {β γ : Type} {q : ℕ} (T : Tables β γ q) (leftPivot : β)
     (σ : ℕ → Bool) (u : ℕ) : (β → Bool) → Bool :=
-  BitString.foldTable leftPivot fun g => σ (leftVar u (T.leftIdx g))
+  BitString.foldTable leftPivot (Reduction.decodeLeft T σ u)
 
 /-- Every decoded left table is folded (odd). -/
 theorem isOdd_decodeLeft {β γ : Type} {q : ℕ} (T : Tables β γ q) (leftPivot : β)
@@ -177,20 +176,9 @@ private theorem isExactThreeDistinct_emitClause {β γ : Type} [Fintype β] {q :
   · simp only [emitClause, hdeg, ↓reduceIte, Option.some.injEq] at hc
     subst hc
     rw [Clause.isExactThreeDistinct_iff]
-    refine ⟨_, _, _, rfl, ?_, ?_, ?_⟩
-    · simp only [rightVar, leftVar]
-      omega
-    · simp only [rightVar, leftVar]
-      omega
-    · intro heq
-      simp only [leftVar] at heq
-      have hpair :
-          Nat.pair d.src (T.leftIdx (foldArg leftPivot g₁)) =
-            Nat.pair d.src (T.leftIdx (foldArg leftPivot
-              (g₁ + satMask d.constraint f (maskOfDigit a r)))) := by
-        omega
-      have hidx := hT.leftIdx_injective (Nat.pair_eq_pair.1 hpair).2
-      exact foldArg_ne_add leftPivot g₁ _ (not_or.1 hdeg).1 (not_or.1 hdeg).2 hidx
+    refine ⟨_, _, _, rfl, rightVar_ne_leftVar _ _ _ _, rightVar_ne_leftVar _ _ _ _, fun heq => ?_⟩
+    exact foldArg_ne_add leftPivot g₁ _ (not_or.1 hdeg).1 (not_or.1 hdeg).2
+      (hT.leftIdx_injective (leftVar_inj heq).2)
 
 /-- Every clause emitted by `reduceSat` has three pairwise distinct variables. -/
 theorem isExactThreeDistinct_reduceSat {β γ : Type} [Fintype β] {q : ℕ}
@@ -240,41 +228,7 @@ private theorem eval_emitClause_eq {β γ : Type} [Fintype β] {q : ℕ}
       eval_foldLit T.pivot (fun f' => rightVar d.dst (T.rightIdx f')),
       eval_foldLit leftPivot (fun g' => leftVar d.src (T.leftIdx g')),
       decodeRight, decodeLeft, Bool.or_assoc]
-
-private noncomputable def encodeTables {β γ : Type} {q : ℕ} (T : Tables β γ q)
-    (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) (v : ℕ) : Bool :=
-  let p := Nat.unpair (v / 2)
-  if v % 2 = 0 then B p.1 (Function.invFun T.rightIdx p.2)
-  else A p.1 (Function.invFun T.leftIdx p.2)
-
-private theorem decode_encodeTables {β γ : Type} {q : ℕ} {T : Tables β γ q}
-    (hT : T.Valid) (leftPivot : β) {B : ℕ → (γ → Bool) → Bool} (hB : ∀ w, IsOdd (B w))
-    {A : ℕ → (β → Bool) → Bool} (hA : ∀ u, IsOdd (A u)) :
-    (∀ w, decodeRight T (encodeTables T B A) w = B w) ∧
-      (∀ u, decodeLeft T leftPivot (encodeTables T B A) u = A u) := by
-  refine ⟨fun w => ?_, fun u => ?_⟩
-  · have hraw : (fun f => encodeTables T B A (rightVar w (T.rightIdx f))) = B w :=
-      funext fun f => by
-        have hdiv : rightVar w (T.rightIdx f) / 2 = Nat.pair w (T.rightIdx f) := by
-          simp only [rightVar]
-          omega
-        have hmod : rightVar w (T.rightIdx f) % 2 = 0 := by
-          simp only [rightVar]
-          omega
-        simp only [encodeTables, hdiv, hmod, ↓reduceIte, Nat.unpair_pair,
-          Function.leftInverse_invFun hT.rightIdx_injective f]
-    simpa only [decodeRight, hraw] using (hB w).foldTable_eq T.pivot
-  · have hraw : (fun g => encodeTables T B A (leftVar u (T.leftIdx g))) = A u :=
-      funext fun g => by
-        have hdiv : leftVar u (T.leftIdx g) / 2 = Nat.pair u (T.leftIdx g) := by
-          simp only [leftVar]
-          omega
-        have hmod : leftVar u (T.leftIdx g) % 2 ≠ 0 := by
-          simp only [leftVar]
-          omega
-        simp only [encodeTables, hdiv, hmod, ↓reduceIte, Nat.unpair_pair,
-          Function.leftInverse_invFun hT.leftIdx_injective g]
-    simpa only [decodeLeft, hraw] using (hA u).foldTable_eq leftPivot
+    rfl
 
 /-- **Perfect completeness of `reduceSat`**: if a Label Cover labelling `(ℓ, r)` satisfies every
 edge of `g`, then `reduceSat T leftPivot scales g` is satisfiable (hence has `unsatVal = 0`). -/
@@ -286,8 +240,11 @@ theorem satisfiable_reduceSat_of_satisfies {β γ : Type} [Fintype β] {q : ℕ}
   split_ifs
   · exact ⟨fun _ => true, by decide⟩
   · let σ := encodeTables T (fun w => longCode (r w)) (fun u => longCode (ℓ u))
-    obtain ⟨hR, hL⟩ := decode_encodeTables hT leftPivot (fun w => isOdd_longCode (r w))
-      (fun u => isOdd_longCode (ℓ u))
+    have hR (w : ℕ) : decodeRight T σ w = longCode (r w) :=
+      decodeRight_encodeTables hT (fun w => isOdd_longCode (r w)) _ w
+    have hL (u : ℕ) : decodeLeft T leftPivot σ u = longCode (ℓ u) := by
+      rw [decodeLeft, decodeLeft_encodeTables hT _ _ u]
+      exact (isOdd_longCode (ℓ u)).foldTable_eq leftPivot
     refine ⟨σ, (CNF.eval_eq_true_iff σ _).2 fun c hc => ?_⟩
     obtain ⟨d, hd, hc⟩ := List.mem_flatMap.1 hc
     obtain ⟨a, _, hc⟩ := List.mem_flatMap.1 hc
@@ -304,14 +261,8 @@ section SoundnessTransfer
 variable {β γ : Type} [Fintype β] [DecidableEq β] [Fintype γ] [DecidableEq γ]
 
 /-- Total number of unfiltered `(f, r, g₁)` triples per `(edge, scale)`. -/
-private def triplesPerScale (β γ : Type) [Fintype β] [DecidableEq β]
-    [Fintype γ] [DecidableEq γ] (q : ℕ) : ℕ :=
-  Fintype.card (γ → Bool) * Fintype.card (β → Fin q) * Fintype.card (β → Bool)
-
-private theorem triplesPerScale_pos {q : ℕ} (hq : 0 < q) : 0 < triplesPerScale β γ q := by
-  have : Nonempty (Fin q) := ⟨⟨0, hq⟩⟩
-  simp only [triplesPerScale]
-  exact Nat.mul_pos (Nat.mul_pos Fintype.card_pos Fintype.card_pos) Fintype.card_pos
+private def triplesPerScale (β γ : Type) [Fintype β] [Fintype γ] (q : ℕ) : ℕ :=
+  2 ^ Fintype.card γ * q ^ Fintype.card β * 2 ^ Fintype.card β
 
 /-- Number of zero-mask triples dropped for edge `d` at scale `a`. -/
 private def scaleDropZero (q : ℕ) (d : Edge (β → γ)) (a : ℕ) : ℕ :=
@@ -384,7 +335,7 @@ private theorem length_scaleClauses_add_drops [Nonempty β] {q : ℕ} {T : Table
       · simp [h0, h1']
   rw [hlen, scaleDropOne, scaleDropZero, ← Nat.add_mul, ← Nat.add_mul]
   simp only [← Finset.sum_add_distrib, h1, Finset.sum_const, Finset.card_univ, smul_eq_mul,
-    mul_one, triplesPerScale]
+    mul_one, triplesPerScale, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
 private theorem scaleDropZero_le {q a : ℕ} (hq : 0 < q) (ha : a ≤ q) (d : Edge (β → γ))
     {minImg : ℕ} (himg : minImg ≤ (Finset.univ.image d.constraint).card) :
@@ -405,22 +356,16 @@ private theorem scaleDropZero_le {q a : ℕ} (hq : 0 < q) (ha : a ≤ q) (d : Ed
   have hprob := (prob_satMask_eq_zero_le d.constraint (by positivity) hδ1).trans
     (pow_le_pow_of_le_one (by norm_num) (by norm_num) himg)
   rw [← hexp, div_le_iff₀ hcard_pos] at hprob
-  simp only [scaleDropZero, triplesPerScale, Nat.cast_mul, Nat.cast_sum, Nat.cast_ite,
-    Nat.cast_one, Nat.cast_zero]
-  calc _ ≤ ((1 / 2 : ℝ) ^ minImg *
-          ((Fintype.card (γ → Bool) : ℝ) * Fintype.card (β → Fin q))) *
-        (Fintype.card (β → Bool) : ℝ) :=
-        mul_le_mul_of_nonneg_right hprob (by positivity)
-    _ = _ := by ring
+  have hmul := mul_le_mul_of_nonneg_right hprob (Nat.cast_nonneg (Fintype.card (β → Bool)))
+  simp only [scaleDropZero, triplesPerScale, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum, Nat.cast_ite, Nat.cast_one,
+    Nat.cast_zero] at hmul ⊢
+  exact hmul.trans_eq (by ring)
 
 private theorem scaleAllSat_eq_mul_satProb {q a : ℕ} (hq : 0 < q) (ha : a ≤ q)
     (d : Edge (β → γ)) (B : (γ → Bool) → Bool) (A : (β → Bool) → Bool) :
     (scaleAllSat q d a B A : ℝ) =
       (triplesPerScale β γ q : ℝ) * satProb d.constraint ((a : ℝ) / q) B A := by
-  have : Nonempty (Fin q) := ⟨⟨0, hq⟩⟩
-  have h1 : (Fintype.card (γ → Bool) : ℝ) ≠ 0 := by positivity
-  have h2 : (Fintype.card (β → Fin q) : ℝ) ≠ 0 := by positivity
-  have h3 : (Fintype.card (β → Bool) : ℝ) ≠ 0 := by positivity
   have hstep : satProb d.constraint ((a : ℝ) / q) B A =
       𝔼 f : γ → Bool, 𝔼 r : β → Fin q, 𝔼 g₁ : β → Bool,
         if B f || A g₁ || A (g₁ + satMask d.constraint f (maskOfDigit a r)) then (1 : ℝ)
@@ -433,7 +378,8 @@ private theorem scaleAllSat_eq_mul_satProb {q a : ℕ} (hq : 0 < q) (ha : a ≤ 
         if B f || A g₁ || A (g₁ + satMask d.constraint f (maskOfDigit a r)) then (1 : ℝ) else 0)
   rw [hstep]
   simp only [Fintype.expect_eq_sum_div_card, ← Finset.sum_div, div_div, scaleAllSat,
-    triplesPerScale, Nat.cast_sum, Nat.cast_mul, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+    triplesPerScale, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_sum,
+    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
   field_simp
 
 private theorem countSat_scaleClauses_add_dropOne_le {q : ℕ} {T : Tables β γ q} (hT : T.Valid)
@@ -548,8 +494,9 @@ theorem one_sub_countUnsat_reduceSat_div_length_le {q : ℕ} (hq : 0 < q)
   have h1w : 0 < 1 - w := sub_pos.2 (pow_lt_one₀ (by norm_num) (by norm_num) hmin.ne')
   have hge_pos : (0 : ℝ) < g.edges.length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hg)
   have hsc_pos : (0 : ℝ) < scales.length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hscales)
-  have hN_pos : 0 < N := mul_pos (mul_pos hge_pos hsc_pos)
-    (Nat.cast_pos.2 (triplesPerScale_pos (β := β) (γ := γ) hq))
+  have hN_pos : 0 < N := by
+    simp only [N, M, triplesPerScale, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    positivity
   have hlen_ge : (1 - w) * N ≤ (clauses.length : ℝ) + (D₁ : ℝ) := by
     calc (1 - w) * N
         = (g.edges.map fun _ => (scales.map fun _ => (1 - w) * M).sum).sum := by
