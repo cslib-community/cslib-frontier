@@ -32,7 +32,7 @@ External-module tests and multi-premise non-vacuity witnesses for
 
 set_option linter.privateModule false
 
-open Cslib Cslib.Crypto.RLWE Cslib.Crypto.RLWE.TFHE
+open Cslib Cslib.Negacyclic Cslib.Crypto.RLWE Cslib.Crypto.RLWE.TFHE
 open scoped _root_.Matrix
 
 private def signLUT257 : ZMod (2 * 4) → ZMod 257 :=

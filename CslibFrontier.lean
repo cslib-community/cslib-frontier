@@ -6985,6 +6985,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBoun
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.MXCircuit
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Input
+public import CslibFrontier.Foundations.Algebra.Negacyclic.Monomial
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordListDecoder
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Version2
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Machine
@@ -14567,6 +14568,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Image
 public import CslibFrontier.Computability.Complexity.Problems.HornSAT
 public import CslibFrontier.Computability.Complexity.Fagin.Verifier
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node
+public import CslibFrontier.Crypto.Computational.SIS.BlockEmbed
 public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Probability.MarkovChain.LampWalk
 public import CslibFrontier.GameTheory.SocialChoice.Condorcet
