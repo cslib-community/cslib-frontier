@@ -919,7 +919,7 @@ private theorem bijPebbleWinsForever_of_iso {V₀ V₁ W₀ W₁ : Type*} [Finit
       a (iso₀.symm ∘ a) := by
     have h := @FirstOrder.Language.Equiv.genPebbleWins Language.graph W₀ V₀
       H₀.structure G₀.structure v FiniteVariable.CountingQuant _ _ _
-      iso₀.symm.toLanguageEquiv t ∅ a
+      (Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv iso₀.symm) t ∅ a
     simpa only [SimpleGraph.Iso.coe_toLanguageEquiv] using h
   have hstep1 : @BijPebbleWins Language.graph V₀ V₁ G₀.structure G₁.structure v t ∅
       (iso₀.symm ∘ a) (iso₁.symm ∘ b) :=
@@ -929,7 +929,7 @@ private theorem bijPebbleWinsForever_of_iso {V₀ V₁ W₀ W₁ : Type*} [Finit
       (iso₁.symm ∘ b) b := by
     have h := @FirstOrder.Language.Equiv.genPebbleWins Language.graph V₁ W₁
       G₁.structure H₁.structure v FiniteVariable.CountingQuant _ _ _
-      iso₁.toLanguageEquiv t ∅ (iso₁.symm ∘ b)
+      (Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv iso₁) t ∅ (iso₁.symm ∘ b)
     have hcomp : (⇑iso₁ ∘ ⇑iso₁.symm ∘ b) = b := funext fun j => iso₁.apply_symm_apply (b j)
     simpa only [SimpleGraph.Iso.coe_toLanguageEquiv, hcomp] using h
   exact @GenPebbleWins.trans Language.graph W₀ V₁ W₁
