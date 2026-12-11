@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Spec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Foundations.Data.Nat.Log2
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 
@@ -61,23 +63,14 @@ open Finset Cslib.BitString Cslib.Circuits.Boolean Turing.MultiTapeTM
 @[expose] def evalHalfLo (n₂ : ℕ) (L : IntLTFCode) (b : ℕ) : ℤ :=
   L.threshold - (((L.weights.take n₂).zip (Nat.bits b)).map fun p => if p.2 then p.1 else 0).sum
 
-theorem sum_zip_bits_eq_range (l : List (ℤ × Bool)) :
-    (l.map fun p => if p.2 then p.1 else 0).sum =
-      ∑ i ∈ Finset.range l.length,
-        if (l.getD i (0, false)).2 then (l.getD i (0, false)).1 else 0 := by
-  induction l with
-  | nil => simp
-  | cons hd tl ih =>
-    rw [List.map_cons, List.sum_cons, List.length_cons, Finset.sum_range_succ', ih]
-    simp only [List.getD_cons_zero, List.getD_cons_succ, add_comm]
-
 private theorem sum_zip_bits_eq_fin {ws : List ℤ} {m k : ℕ} (hk : k < 2 ^ m)
     (hws : ws.length ≤ m) :
     ((ws.zip (Nat.bits k)).map fun p => if p.2 then p.1 else 0).sum =
       ∑ i : Fin m, if k.testBit i.val then ws.getD i.val 0 else 0 := by
   have hbits_len : (Nat.bits k).length ≤ m := by
-    rw [Nat.size_eq_bits_len]; exact Nat.size_le.mpr hk
-  rw [sum_zip_bits_eq_range, List.length_zip,
+    rw [Nat.size_eq_bits_len]
+    exact Nat.size_le.mpr hk
+  rw [← List.sum_range_getD_eq_sum_map (ws.zip (Nat.bits k)) (0, false), List.length_zip,
     Fin.sum_univ_eq_sum_range (fun i => if k.testBit i then ws.getD i 0 else 0) m]
   have hmin : min ws.length (Nat.bits k).length ≤ m := (Nat.min_le_left _ _).trans hws
   rw [← Finset.sum_subset (Finset.range_mono hmin)]
@@ -93,27 +86,11 @@ private theorem sum_zip_bits_eq_fin {ws : List ℤ} {m k : ℕ} (hk : k < 2 ^ m)
   · intro i _ hnot
     have hge : min ws.length (Nat.bits k).length ≤ i := Nat.not_lt.mp (by simpa using hnot)
     rcases le_or_gt ws.length i with hge1 | hlt1
-    · rw [List.getD_eq_default _ _ hge1]; simp
-    · have hge2 : (Nat.bits k).length ≤ i := by omega
-      have hbit : k.testBit i = false := by
-        rw [← BinarySub.bits_getD, List.getD_eq_default _ _ hge2]
+    · rw [List.getD_eq_default _ _ hge1]
+      simp
+    · have hbit : k.testBit i = false := by
+        rw [← BinarySub.bits_getD, List.getD_eq_default _ _ (by omega)]
       simp [hbit]
-
-private theorem testBit_mul_two_pow_add {n₂ a b i : ℕ} (hb : b < 2 ^ n₂) :
-    (a * 2 ^ n₂ + b).testBit i = if i < n₂ then b.testBit i else a.testBit (i - n₂) := by
-  split_ifs with hi
-  · have hpow : a * 2 ^ n₂ = (a * 2 ^ (n₂ - i)) * 2 ^ i := by
-      have : 2 ^ n₂ = 2 ^ (n₂ - i) * 2 ^ i := by rw [← pow_add, Nat.sub_add_cancel hi.le]
-      rw [this, Nat.mul_assoc]
-    have heven : (2 ^ (n₂ - i)) % 2 = 0 := by
-      rw [← Nat.sub_add_cancel (by omega : 0 < n₂ - i), pow_succ]; omega
-    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, hpow,
-      Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.two_pow_pos i), Nat.add_mod,
-      Nat.mul_mod, heven, Nat.mul_zero, Nat.zero_mod, Nat.add_zero, Nat.mod_mod]
-  · have hsub : i = n₂ + (i - n₂) := by omega
-    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
-    conv_lhs => rw [hsub, pow_add, ← Nat.div_div_eq_div_mul, Nat.add_comm,
-      Nat.add_mul_div_right _ _ (Nat.two_pow_pos n₂), Nat.div_eq_of_lt hb, Nat.zero_add]
 
 theorem evalIntLTFCode_split_iff {n : ℕ} {L : IntLTFCode}
     (hlen : L.weights.length ≤ n) {a b : ℕ}
@@ -140,12 +117,12 @@ theorem evalIntLTFCode_split_iff {n : ℕ} {L : IntLTFCode}
     congr 1
     · refine Finset.sum_congr rfl fun i hi => ?_
       have hi' := Finset.mem_range.mp hi
-      rw [testBit_mul_two_pow_add (n₂ := n₂) hb, ite_eq_left hi',
+      rw [Nat.mul_comm a (2 ^ n₂), Nat.testBit_two_pow_mul_add a hb, ite_eq_left hi',
         List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi']
     · refine Finset.sum_congr rfl fun i _ => ?_
-      rw [testBit_mul_two_pow_add (n₂ := n₂) hb, ite_eq_right (by omega : ¬ n₂ + i < n₂),
-        Nat.add_sub_cancel_left, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_drop]
+      rw [Nat.mul_comm a (2 ^ n₂), Nat.testBit_two_pow_mul_add a hb,
+        ite_eq_right (by omega : ¬ n₂ + i < n₂), Nat.add_sub_cancel_left,
+        List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop]
   have hlo : (((L.weights.take n₂).zip (Nat.bits b)).map fun p => if p.2 then p.1 else 0).sum =
       ∑ i : Fin n₂, if b.testBit i.val then (L.weights.take n₂).getD i.val 0 else 0 :=
     sum_zip_bits_eq_fin hb (by simp)
@@ -350,26 +327,6 @@ theorem and_indicator_eq_bulk_add_boundary {k : ℕ} (T A C : Fin k → Prop)
 
 /-! #### Reusable list, indexing, and radix-bucket lemmas -/
 
-theorem mul_add_div_eq {a b B : ℕ} (hb : b < B) : (a * B + b) / B = a := by
-  rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hb), Nat.div_eq_of_lt hb, Nat.add_zero]
-
-theorem mul_add_mod_eq {a b B : ℕ} (hb : b < B) : (a * B + b) % B = b := by
-  rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
-
-theorem div_mul_add_mod (idx B : ℕ) : (idx / B) * B + idx % B = idx := by
-  rw [Nat.mul_comm]; exact Nat.div_add_mod idx B
-
-theorem pair_key_eq_iff {B a₁ a₂ b₁ b₂ : ℕ} (hb₁ : b₁ < B) (hb₂ : b₂ < B) :
-    a₁ * B + b₁ = a₂ * B + b₂ ↔ a₁ = a₂ ∧ b₁ = b₂ := by
-  constructor
-  · intro h
-    have h1 := congrArg (· / B) h
-    have h2 := congrArg (· % B) h
-    rw [mul_add_div_eq hb₁, mul_add_div_eq hb₂] at h1
-    rw [mul_add_mod_eq hb₁, mul_add_mod_eq hb₂] at h2
-    exact ⟨h1, h2⟩
-  · rintro ⟨rfl, rfl⟩; rfl
-
 private theorem evalBits_lowBits_append {b₁ b₂ x y : ℕ} (hx : x < 2 ^ b₁) (hy : y < 2 ^ b₂) :
     evalBits (b₁ + b₂) (lowBits b₁ x ++ lowBits b₂ y) = y * 2 ^ b₁ + x := by
   rw [evalBits_append b₂ (length_lowBits b₁ x), evalBits_lowBits b₁ x hx,
@@ -381,31 +338,16 @@ theorem evalBits_keyBits_append {S bT t : ℕ} (ht : t < 2 ^ bT) (u : ℤ) :
   rw [evalBits_append bT (length_keyBits S u), evalBits_lowBits bT t ht,
     Nat.add_comm, Nat.mul_comm]
 
-theorem range_mul_eq_flatMap (A B : ℕ) :
-    List.range (A * B) = (List.range A).flatMap fun i => (List.range B).map fun j => i * B + j := by
-  induction A with
-  | zero => simp
-  | succ A ih =>
-    rw [Nat.succ_mul, List.range_add, ih, List.range_succ, List.flatMap_append,
-      List.flatMap_singleton]
-
 theorem map_range_mul_eq_flatMap {α : Type*} (A B : ℕ) (f : ℕ → ℕ → α) :
     (List.range (A * B)).map (fun idx => f (idx / B) (idx % B)) =
       (List.range A).flatMap fun i => (List.range B).map (f i) := by
-  rw [range_mul_eq_flatMap, List.map_flatMap]
+  rw [← List.flatMap_range_mul, List.map_flatMap]
   refine List.flatMap_congr fun i _ => ?_
   rw [List.map_map]
   refine List.map_congr_left fun j hj => ?_
   have hj' := List.mem_range.mp hj
-  simp only [Function.comp_apply, mul_add_div_eq hj', mul_add_mod_eq hj']
-
-theorem perm_flatMap_congr {α β : Type*} {l : List α} {f g : α → List β}
-    (h : ∀ a ∈ l, (f a).Perm (g a)) : (l.flatMap f).Perm (l.flatMap g) := by
-  induction l with
-  | nil => exact List.Perm.refl _
-  | cons a t ih =>
-    simp only [List.flatMap_cons]
-    exact (h a List.mem_cons_self).append (ih fun b hb => h b (List.mem_cons_of_mem _ hb))
+  simp only [Function.comp_apply, Nat.mul_add_div_of_lt i hj', Nat.mul_add_mod_self_right,
+    Nat.mod_eq_of_lt hj']
 
 theorem filter_flatMap_range_eq {α : Type*} (N : ℕ) (f : ℕ → List α) (p : α → Bool)
     (k : ℕ) (hother : ∀ i < N, i ≠ k → (f i).filter p = []) :
@@ -419,139 +361,10 @@ theorem filter_flatMap_range_eq {α : Type*} (N : ℕ) (f : ℕ → List α) (p 
     · simp only [hk, Nat.lt_succ_of_lt hk, ↓reduceIte, hother N (Nat.lt_succ_self N) (by omega),
         List.append_nil]
     · by_cases heq : k = N
-      · subst heq; simp only [lt_irrefl, ↓reduceIte, Nat.lt_succ_self, List.nil_append]
+      · subst heq
+        simp only [lt_irrefl, ↓reduceIte, Nat.lt_succ_self, List.nil_append]
       · simp only [hk, show ¬ k < N + 1 by omega, ↓reduceIte,
           hother N (Nat.lt_succ_self N) (by omega), List.nil_append]
-
-theorem flatMap_range_drop_tail {α : Type*} {N M : ℕ} (hNM : N ≤ M) (f : ℕ → List α)
-    (htail : ∀ i, N ≤ i → i < M → f i = []) :
-    (List.range M).flatMap f = (List.range N).flatMap f := by
-  conv_lhs => rw [show M = N + (M - N) by omega, List.range_add, List.flatMap_append]
-  have hnil : ((List.range (M - N)).map (N + ·)).flatMap f = [] := by
-    rw [List.flatMap_eq_nil_iff]
-    intro i hi
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hi
-    exact htail (N + d) (Nat.le_add_right _ _) (by have := List.mem_range.mp hd; omega)
-  rw [hnil, List.append_nil]
-
-theorem radixSortLSB_range_split {α : Type*} (b₁ b₂ N : ℕ) (hN : N ≤ 2 ^ b₂)
-    (L : List (List Bool × α)) (hhi : ∀ p ∈ L, evalBits (b₁ + b₂) p.1 / 2 ^ b₁ < N) :
-    radixSortLSB (b₁ + b₂) L =
-      (List.range N).flatMap fun g =>
-        (List.range (2 ^ b₁)).flatMap fun v =>
-          L.filter fun p => evalBits (b₁ + b₂) p.1 == g * 2 ^ b₁ + v := by
-  rw [radixSortLSB_eq, pow_add, Nat.mul_comm (2 ^ b₁), range_mul_eq_flatMap, List.flatMap_assoc]
-  simp_rw [List.flatMap_map]
-  refine flatMap_range_drop_tail hN _ fun g hg _ => ?_
-  rw [List.flatMap_eq_nil_iff]
-  intro v hv
-  have hv' := List.mem_range.mp hv
-  rw [List.filter_eq_nil_iff]
-  intro p hp
-  simp only [beq_iff_eq]
-  intro heq
-  have hdiv := hhi p hp
-  rw [heq, mul_add_div_eq hv'] at hdiv
-  omega
-
-theorem find?_eq_some_of_nodup_fst {α : Type*} {data : List (ℕ × α)}
-    (hnodup : (data.map Prod.fst).Nodup) {k : ℕ} {v : α} (hmem : (k, v) ∈ data) :
-    data.find? (fun p => p.1 == k) = some (k, v) := by
-  induction data with
-  | nil => simp at hmem
-  | cons a rest ih =>
-    simp only [List.map_cons, List.nodup_cons] at hnodup
-    rcases List.mem_cons.mp hmem with rfl | hrest
-    · simp
-    · have hne : a.1 ≠ k := fun h => hnodup.1 (h ▸ List.mem_map.mpr ⟨(k, v), hrest, rfl⟩)
-      simp only [List.find?_cons, show (a.1 == k) = false by simp [hne]]
-      exact ih hnodup.2 hrest
-
-theorem find?_eq_none_of_not_mem_fst {α : Type*} {data : List (ℕ × α)} {k : ℕ}
-    (hnot : ∀ p ∈ data, p.1 ≠ k) : data.find? (fun p => p.1 == k) = none := by
-  rw [List.find?_eq_none]
-  intro p hp; simp [hnot p hp]
-
-theorem perm_filter_eq_singleton {α : Type*} {L : List α} {key : α → ℕ} {M : ℕ}
-    (hperm : (L.map key).Perm (List.range M)) {k : ℕ} (hk : k < M) :
-    ∃ a ∈ L, L.filter (fun x => key x == k) = [a] ∧ key a = k := by
-  have hlen : (L.filter (fun x => key x == k)).length = 1 := by
-    have hmap : (L.filter (fun x => key x == k)).map key = (L.map key).filter (· == k) := by
-      rw [List.filter_map]; rfl
-    rw [← List.length_map (f := key), hmap, (hperm.filter (· == k)).length_eq,
-      list_range_filter_unique hk (· == k) (by simp) (fun j _ hj => by simp [hj])]
-    rfl
-  rcases hfilt : L.filter (fun x => key x == k) with _ | ⟨a, _ | ⟨b, t⟩⟩
-  · simp [hfilt] at hlen
-  · have hmem := List.mem_filter.mp (hfilt ▸ List.mem_singleton_self a)
-    exact ⟨a, hmem.1, rfl, by simpa only [beq_iff_eq] using hmem.2⟩
-  · simp [hfilt] at hlen
-
-theorem countEmitted_radixSortLSB_hits (b : ℕ) (hits : List (List Bool × Bool))
-    (hfalse : ∀ q ∈ hits, q.2 = false) :
-    countEmitted 0 (radixSortLSB b (hits ++ (allMasks b).map (·, true))) =
-      (List.range (2 ^ b)).map fun k => (hits.filter fun q => evalBits b q.1 == k).length := by
-  rw [radixSortLSB_eq]
-  have hfm : (List.range (2 ^ b)).flatMap
-      (fun k => (hits ++ (allMasks b).map (·, true)).filter fun q => evalBits b q.1 == k) =
-      ((List.range (2 ^ b)).map fun k =>
-        (hits ++ (allMasks b).map (·, true)).filter fun q => evalBits b q.1 == k).flatMap id := by
-    rw [List.flatMap_map]; rfl
-  have hsent (k : ℕ) (hk : k < 2 ^ b) :
-      ((allMasks b).map (·, true)).filter (fun q => evalBits b q.1 == k) =
-        [(lowBits b k, true)] := by
-    rw [allMasks_eq, List.map_map, List.filter_map]
-    have hfilt : (List.range (2 ^ b)).filter (fun i => evalBits b (lowBits b i) == k) = [k] :=
-      list_range_filter_unique hk _
-        (by rw [evalBits_lowBits b k hk]; simp)
-        (fun i hi hne => by rw [evalBits_lowBits b i hi]; simp [hne])
-    simp only [Function.comp_def, hfilt, List.map_cons, List.map_nil]
-  rw [hfm, countEmitted_flatMap_eq]
-  · rw [List.map_map]
-    refine List.map_congr_left fun k hk => ?_
-    have hk' := List.mem_range.mp hk
-    simp only [Function.comp_apply, List.filter_append, hsent k hk', List.filter_cons,
-      Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil,
-      List.filter_filter]
-    congr 1
-    exact List.filter_congr fun q hq => by rw [hfalse q hq]; rfl
-  · intro l hl
-    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hl
-    have hk' := List.mem_range.mp hk
-    refine ⟨hits.filter (fun q => evalBits b q.1 == k), lowBits b k, fun q hq => ?_, ?_⟩
-    · exact hfalse q (List.mem_filter.mp hq).1
-    · rw [List.filter_append, hsent k hk']
-
-theorem flatMap_range_key_mono {α : Type*} (R : ℕ) (f : ℕ → List α) (key : α → ℕ)
-    (hf : ∀ v < R, ∀ a ∈ f v, key a = v) :
-    ∀ {i j : ℕ} (hij : i ≤ j) (hj : j < ((List.range R).flatMap f).length),
-      key (((List.range R).flatMap f)[i]'(lt_of_le_of_lt hij hj)) ≤
-        key (((List.range R).flatMap f)[j]'hj) := by
-  induction R with
-  | zero => intro _ _ _ hj; simp at hj
-  | succ R ih =>
-    intro i j hij hj
-    set L₁ := (List.range R).flatMap f
-    have hsplit : (List.range (R + 1)).flatMap f = L₁ ++ f R := by
-      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-    have hi' : i < (L₁ ++ f R).length := hsplit ▸ lt_of_le_of_lt hij hj
-    have hj' : j < (L₁ ++ f R).length := hsplit ▸ hj
-    rw [List.getElem_of_eq hsplit (lt_of_le_of_lt hij hj), List.getElem_of_eq hsplit hj]
-    by_cases hjL : j < L₁.length
-    · rw [List.getElem_append_left (lt_of_le_of_lt hij hjL), List.getElem_append_left hjL]
-      exact ih (fun v hv => hf v (Nat.lt_succ_of_lt hv)) hij hjL
-    · rw [List.getElem_append_right (Nat.le_of_not_lt hjL)]
-      have hkj : key ((f R)[j - L₁.length]'(by rw [List.length_append] at hj'; omega)) = R :=
-        hf R (Nat.lt_succ_self R) _ (List.getElem_mem _)
-      rw [hkj]
-      by_cases hiL : i < L₁.length
-      · rw [List.getElem_append_left hiL]
-        obtain ⟨v, hv, ha⟩ := List.mem_flatMap.mp (List.getElem_mem hiL)
-        have hv' := List.mem_range.mp hv
-        rw [hf v (Nat.lt_succ_of_lt hv') _ ha]
-        exact hv'.le
-      · rw [List.getElem_append_right (Nat.le_of_not_lt hiL)]
-        exact (hf R (Nat.lt_succ_self R) _ (List.getElem_mem _)).le
 
 /-! #### Scalar metadata scan (`scanMeta`), regime test (`inFastRegime`), and `EvalParams` -/
 
@@ -634,11 +447,6 @@ lengths. -/
 @[expose] def inFastRegime (x : SymAndThrInstance) : Bool :=
   inFastRegimeOfMeta (scanMeta x)
 
-private theorem size_sub_one_le_iff (a b : ℕ) : (a - 1).size ≤ b ↔ a ≤ 2 ^ b := by
-  cases a with
-  | zero => simp
-  | succ a => rw [Nat.add_sub_cancel, Nat.size_le]; omega
-
 theorem inFastRegime_eq_true_iff (x : SymAndThrInstance) :
     inFastRegime x = true ↔
       (4 * x.gates.length * (max 1 (x.gates.length * x.maxFanIn)) ^ x.maxFanIn) ^ 9 ≤
@@ -646,7 +454,7 @@ theorem inFastRegime_eq_true_iff (x : SymAndThrInstance) :
       (∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n) := by
   obtain ⟨hn, hM, hK, _, _, hv⟩ := scanMeta_spec x
   simp only [inFastRegime, inFastRegimeOfMeta, Bool.and_eq_true, decide_eq_true_eq, hn, hM, hK,
-    size_sub_one_le_iff, hv, and_comm]
+    Nat.size_sub_one_le_iff, hv, and_comm]
 
 /-- Inner matrix dimension `∑_{g ∈ gs} B ^ g.length`. -/
 @[expose] def innerDim (B : ℕ) (gates : List (List IntLTFCode)) : ℕ :=
@@ -695,13 +503,6 @@ enc_structure encEvalParams : EvalParams where
   let B := max 1 (m.M * m.K)
   ⟨x.n, n₁, n₂, N₁, N₂, m.M, m.K, m.W, B, m.lTot, innerDim B x.gates, (N₁ + B - 1) / B⟩
 
-theorem evalParams_n (x : SymAndThrInstance) : (evalParamsOf x).n = x.n := rfl
-theorem evalParams_n1 (x : SymAndThrInstance) : (evalParamsOf x).n₁ = (x.n + 1) / 2 := rfl
-theorem evalParams_n2 (x : SymAndThrInstance) : (evalParamsOf x).n₂ = x.n / 2 := rfl
-theorem evalParams_N1 (x : SymAndThrInstance) :
-    (evalParamsOf x).N₁ = 2 ^ (evalParamsOf x).n₁ := rfl
-theorem evalParams_N2 (x : SymAndThrInstance) :
-    (evalParamsOf x).N₂ = 2 ^ (evalParamsOf x).n₂ := rfl
 theorem evalParams_M (x : SymAndThrInstance) :
     (evalParamsOf x).M = x.gates.length := (scanMeta_spec x).2.1
 theorem evalParams_K (x : SymAndThrInstance) :
@@ -710,8 +511,6 @@ theorem evalParams_W (x : SymAndThrInstance) :
     (evalParamsOf x).W = x.maxWeightBits := (scanMeta_spec x).2.2.2.1
 theorem evalParams_lTot (x : SymAndThrInstance) :
     (evalParamsOf x).lTot = (x.gates.map List.length).sum := (scanMeta_spec x).2.2.2.2.1
-theorem evalParams_dIn (x : SymAndThrInstance) :
-    (evalParamsOf x).dIn = innerDim (evalParamsOf x).B x.gates := rfl
 theorem evalParams_N1_pos (x : SymAndThrInstance) : 0 < (evalParamsOf x).N₁ :=
   Nat.two_pow_pos _
 theorem evalParams_N2_pos (x : SymAndThrInstance) : 0 < (evalParamsOf x).N₂ :=
@@ -958,55 +757,14 @@ theorem gateOffsetsFrom_spec (B : ℕ) (gates : List (List IntLTFCode)) (j₀ of
     (List.range dIn).map fun d => (true :: Nat.bits d, Sum.inr d)
   colMetaScan (0, 0) (radixSortLSB (dIn.size + 1) (data ++ queries))
 
-private theorem colMetaScan_append (cur : ℕ × ℕ)
-    (l₁ l₂ : List (List Bool × ((ℕ × ℕ) ⊕ ℕ))) :
-    colMetaScan cur (l₁ ++ l₂) =
-      colMetaScan cur l₁ ++
-        colMetaScan (l₁.foldl (fun st it => it.2.elim id fun _ => st) cur) l₂ := by
-  induction l₁ generalizing cur with
-  | nil => simp [colMetaScan]
-  | cons a t ih => rcases a with ⟨k, c | d⟩ <;> simp [colMetaScan, ih]
-
-private theorem colMetaScan_flatMap_gate {B : ℕ} (hB : 0 < B) (gates : List (List IntLTFCode))
-    (j : ℕ) (cur : ℕ × ℕ) :
-    let bucket (d : ℕ) : List (List Bool × ((ℕ × ℕ) ⊕ ℕ)) :=
-      (if d = colOff B gates j then
-          [(false :: Nat.bits (colOff B gates j), Sum.inl (j, colOff B gates j))]
-        else []) ++ [(true :: Nat.bits d, Sum.inr d)]
-    let blk := ((List.range (B ^ (gates.getD j []).length)).map (colOff B gates j + ·)).flatMap
-      bucket
-    colMetaScan cur blk = (List.range (B ^ (gates.getD j []).length)).map (j, ·) := by
-  intro bucket blk
-  have hpow : 0 < B ^ (gates.getD j []).length := Nat.pow_pos hB
-  obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hpow)
-  have htail (k : ℕ) :
-      colMetaScan (j, colOff B gates j)
-        (((List.range k).map (fun σ => colOff B gates j + (σ + 1))).flatMap bucket) =
-      (List.range k).map fun σ => (j, σ + 1) := by
-    induction k with
-    | zero => simp [colMetaScan]
-    | succ k ih =>
-      rw [List.range_succ, List.map_append, List.map_singleton, List.flatMap_append,
-        List.flatMap_singleton, colMetaScan_append, ih]
-      have hfold : ∀ l : List ℕ, (∀ d ∈ l, d ≠ colOff B gates j) →
-          (l.flatMap bucket).foldl (fun st it => it.2.elim id fun _ => st) (j, colOff B gates j) =
-            (j, colOff B gates j) := by
-        intro l hl
-        induction l with
-        | nil => rfl
-        | cons d t iht =>
-          have hne := hl d (List.mem_cons_self ..)
-          simp only [List.flatMap_cons, bucket, hne, ↓reduceIte, List.nil_append, List.cons_append,
-            List.foldl_cons, Sum.elim_inr]
-          exact iht fun x hx => hl x (List.mem_cons_of_mem _ hx)
-      rw [hfold _ fun d hd => by obtain ⟨σ, _, rfl⟩ := List.mem_map.mp hd; omega]
-      simp [bucket, colMetaScan]
-  dsimp only [blk]
-  rw [hm, List.range_succ_eq_map, List.map_cons, List.flatMap_cons, List.map_map]
-  simp only [Nat.add_zero, bucket, ↓reduceIte, List.cons_append, List.nil_append, colMetaScan,
-    Nat.sub_self, List.map_cons, List.map_map]
-  refine congrArg ((j, 0) :: ·) ?_
-  simpa only [Function.comp_def] using htail m
+private theorem colMetaScan_inr_append (cur : ℕ × ℕ) (f : ℕ → ℕ) (xs : List ℕ)
+    (rest : List (List Bool × ((ℕ × ℕ) ⊕ ℕ))) :
+    colMetaScan cur ((xs.map fun a => (true :: Nat.bits (f a), (Sum.inr (f a) : (ℕ × ℕ) ⊕ ℕ))) ++
+        rest) =
+      xs.map (fun a => (cur.1, f a - cur.2)) ++ colMetaScan cur rest := by
+  induction xs with
+  | nil => rfl
+  | cons a t ih => simp [colMetaScan, ih]
 
 private theorem buildColMeta_bucket_eq {B : ℕ} (hB : 0 < B) (gates : List (List IntLTFCode))
     {k σ : ℕ} (hk : k < gates.length) (hσ : σ < B ^ (gates.getD k []).length) :
@@ -1017,50 +775,42 @@ private theorem buildColMeta_bucket_eq {B : ℕ} (hB : 0 < B) (gates : List (Lis
       (fun p => evalBits D.size p.1.tail == d) ++
     ((List.range D).map fun i => (true :: Nat.bits i, (Sum.inr i : (ℕ × ℕ) ⊕ ℕ))).filter
       (fun p => evalBits D.size p.1.tail == d) =
-    (if d = colOff B gates k then
-      [(false :: Nat.bits (colOff B gates k), Sum.inl (k, colOff B gates k))]
-    else []) ++ [(true :: Nat.bits d, Sum.inr d)] := by
+    (if σ = 0 then [(false :: Nat.bits (colOff B gates k), Sum.inl (k, colOff B gates k))]
+      else []) ++
+      [(true :: Nat.bits d, Sum.inr d)] := by
   intro D offs d
   have hD_lt : D < 2 ^ D.size := Nat.lt_size_self D
   have hoffs_eq : offs = (List.range gates.length).map fun j => (j, colOff B gates j) := by
     simpa only [Nat.zero_add] using gateOffsetsFrom_spec B gates 0 0
   have hσ' : σ < B ^ gates[k].length := by rwa [List.getD_eq_getElem _ _ hk] at hσ
   have hd_lt : d < D := colOff_add_lt_innerDim hB gates hk hσ'
-  have hco_lt {j : ℕ} (hj : j < gates.length) : colOff B gates j < D := by
-    dsimp only [D]; rw [← colOff_length B gates]; exact colOff_strictMono hB gates hj le_rfl
+  have hco_lt {j : ℕ} (hj : j < gates.length) : colOff B gates j < D :=
+    show colOff B gates j < innerDim B gates from
+      colOff_length B gates ▸ colOff_strictMono hB gates hj le_rfl
   congr 1
   · rw [hoffs_eq, List.map_map, List.filter_map]
-    have hfilt_eq : (List.range gates.length).filter (fun j =>
+    have hfilt : (List.range gates.length).filter (fun j =>
         evalBits D.size (false :: Nat.bits (colOff B gates j)).tail == d) =
         (List.range gates.length).filter (fun j => colOff B gates j == d) :=
       List.filter_congr fun j hj => by
-        have hj' := List.mem_range.mp hj
-        simp only [List.tail_cons,
-          evalBits_bits D.size (colOff B gates j) ((hco_lt hj').trans hD_lt)]
-    simp only [Function.comp_def, hfilt_eq]
-    by_cases hσ0 : σ = 0
+        simp [evalBits_bits D.size _ ((hco_lt (List.mem_range.mp hj)).trans hD_lt)]
+    simp only [Function.comp_def, hfilt]
+    split_ifs with hσ0
     · subst hσ0
-      simp only [d, Nat.add_zero, ↓reduceIte]
-      rw [list_range_filter_unique hk _ (by simp) fun j hj hne => by
+      rw [list_range_filter_unique hk _ (by simp [d]) fun j hj hne => by
         rw [beq_eq_false_iff_ne]
         rcases lt_or_gt_of_ne hne with hlt | hgt
-        · exact (colOff_strictMono hB gates hlt (Nat.le_of_lt hk)).ne
-        · exact (colOff_strictMono hB gates hgt (Nat.le_of_lt hj)).ne']
+        · exact (colOff_strictMono hB gates hlt hk.le).ne
+        · exact (colOff_strictMono hB gates hgt hj.le).ne']
       rfl
-    · have hne0 : d ≠ colOff B gates k := by dsimp only [d]; omega
-      simp only [hne0, ↓reduceIte]
-      rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
-      intro j hj
-      have hj' := List.mem_range.mp hj
+    · refine List.map_eq_nil_iff.mpr (List.filter_eq_nil_iff.mpr fun j hj => ?_)
       simp only [beq_iff_eq]
       rcases lt_trichotomy j k with hlt | rfl | hgt
-      · have := colOff_strictMono hB gates hlt (Nat.le_of_lt hk); dsimp only [d]; omega
-      · exact hne0.symm
-      · have hstep := colOff_succ B gates hk
-        have hle : colOff B gates (k + 1) ≤ colOff B gates j := by
-          by_cases heq : k + 1 = j
-          · rw [heq]
-          · exact (colOff_strictMono hB gates (by omega) (Nat.le_of_lt hj')).le
+      · have := colOff_strictMono hB gates hlt hk.le
+        dsimp only [d]; omega
+      · dsimp only [d]; omega
+      · have h1 := colOff_succ B gates hk
+        have h2 := colOff_mono B gates (show k + 1 ≤ j by omega)
         dsimp only [d]; omega
   · rw [List.filter_map]
     change ((List.range D).filter fun i => evalBits D.size (true :: Nat.bits i).tail == d).map _ = _
@@ -1069,98 +819,67 @@ private theorem buildColMeta_bucket_eq {B : ℕ} (hB : 0 < B) (gates : List (Lis
       (fun i hi hne => by simp [evalBits_bits D.size i (hi.trans hD_lt), hne])]
     rfl
 
-private theorem buildColMeta_tail_nil {B : ℕ} (hB : 0 < B) (gates : List (List IntLTFCode))
-    {d : ℕ} (hd : innerDim B gates ≤ d) :
-    let D := innerDim B gates
-    let offs := gateOffsetsFrom B 0 0 gates
-    (offs.map fun c => (false :: Nat.bits c.2, (Sum.inl c : (ℕ × ℕ) ⊕ ℕ))).filter
-      (fun p => evalBits D.size p.1.tail == d) ++
-    ((List.range D).map fun i => (true :: Nat.bits i, (Sum.inr i : (ℕ × ℕ) ⊕ ℕ))).filter
-      (fun p => evalBits D.size p.1.tail == d) = [] := by
-  intro D offs
-  have hD_lt : D < 2 ^ D.size := Nat.lt_size_self D
-  have hoffs_eq : offs = (List.range gates.length).map fun j => (j, colOff B gates j) := by
-    simpa only [Nat.zero_add] using gateOffsetsFrom_spec B gates 0 0
-  have h1 : (offs.map fun c => (false :: Nat.bits c.2, (Sum.inl c : (ℕ × ℕ) ⊕ ℕ))).filter
-      (fun p => evalBits D.size p.1.tail == d) = [] := by
-    rw [List.filter_eq_nil_iff]
-    intro p hp
-    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hp
-    rw [hoffs_eq, List.mem_map] at hc
-    obtain ⟨j, hj, rfl⟩ := hc
-    have hlt : colOff B gates j < D := by
-      dsimp only [D]
-      rw [← colOff_length B gates]
-      exact colOff_strictMono hB gates (List.mem_range.mp hj) le_rfl
-    simp [evalBits_bits D.size (colOff B gates j) (hlt.trans hD_lt),
-      show colOff B gates j ≠ d by omega]
-  have h2 : ((List.range D).map fun i => (true :: Nat.bits i, (Sum.inr i : (ℕ × ℕ) ⊕ ℕ))).filter
-      (fun p => evalBits D.size p.1.tail == d) = [] := by
-    rw [List.filter_eq_nil_iff]
-    intro p hp
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hp
-    have hi' := List.mem_range.mp hi
-    simp [evalBits_bits D.size i (hi'.trans hD_lt), show i ≠ d by omega]
-  rw [h1, h2, List.append_nil]
-
 theorem buildColMeta_spec {B : ℕ} (hB : 0 < B) (gates : List (List IntLTFCode)) :
     buildColMeta (innerDim B gates) (gateOffsetsFrom B 0 0 gates) =
       (List.range gates.length).flatMap fun j =>
         (List.range (B ^ (gates.getD j []).length)).map (j, ·) := by
-  set D := innerDim B gates
-  set offs := gateOffsetsFrom B 0 0 gates
-  have hD_lt : D < 2 ^ D.size := Nat.lt_size_self D
+  let D := innerDim B gates
+  have hoffs_eq : gateOffsetsFrom B 0 0 gates =
+      (List.range gates.length).map fun j => (j, colOff B gates j) := by
+    simpa only [Nat.zero_add] using gateOffsetsFrom_spec B gates 0 0
   dsimp only [buildColMeta]
   rw [radixSortLSB_interleaved_even_odd (D.size + 1) _ _
     (fun p => evalBits D.size p.1.tail) (fun p => evalBits D.size p.1.tail)]
-  · rw [Nat.add_sub_cancel,
-      flatMap_range_drop_tail hD_lt.le _ fun d hd _ => buildColMeta_tail_nil hB gates hd]
+  · rw [Nat.add_sub_cancel, flatMap_range_drop_tail (Nat.lt_size_self D).le _ fun d hd _ => by
+      rw [List.filter_eq_nil_iff.mpr fun p hp => by
+          obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hp
+          rw [hoffs_eq, List.mem_map] at hc
+          obtain ⟨j, hj, rfl⟩ := hc
+          have hlt :=
+            colOff_length B gates ▸ colOff_strictMono hB gates (List.mem_range.mp hj) le_rfl
+          simp [evalBits_bits D.size _ (hlt.trans (Nat.lt_size_self D)),
+            Nat.ne_of_lt (hlt.trans_le hd)],
+        List.filter_eq_nil_iff.mpr fun p hp => by
+          obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hp
+          have hilt := List.mem_range.mp hi
+          simp [evalBits_bits D.size i (hilt.trans (Nat.lt_size_self D)),
+            Nat.ne_of_lt (hilt.trans_le hd)],
+        List.append_nil]]
     conv_lhs =>
       arg 2
       arg 2
       rw [range_innerDim_eq_flatMap B gates]
-    rw [List.flatMap_assoc]
-    have hscan_all : ∀ (k : ℕ) (hk : k ≤ gates.length) (cur : ℕ × ℕ),
-        colMetaScan cur ((List.range k).flatMap fun j =>
-          ((List.range (B ^ (gates.getD j []).length)).map (colOff B gates j + ·)).flatMap fun d =>
-            (offs.map fun c => (false :: Nat.bits c.2, (Sum.inl c : (ℕ × ℕ) ⊕ ℕ))).filter
-              (fun p => evalBits D.size p.1.tail == d) ++
-            ((List.range D).map fun i => (true :: Nat.bits i, (Sum.inr i : (ℕ × ℕ) ⊕ ℕ))).filter
-              (fun p => evalBits D.size p.1.tail == d)) =
-        (List.range k).flatMap fun j =>
-          (List.range (B ^ (gates.getD j []).length)).map (j, ·) := by
-      intro k hk
-      induction k with
-      | zero =>
-        intro _
-        simp [colMetaScan]
-      | succ k ih =>
-        intro cur
-        rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, colMetaScan_append,
-          ih (Nat.le_of_succ_le hk), List.flatMap_append, List.flatMap_singleton]
-        congr 1
-        have hcongr : ((List.range (B ^ (gates.getD k []).length)).map
-            (colOff B gates k + ·)).flatMap (fun d =>
-              (offs.map fun c => (false :: Nat.bits c.2, (Sum.inl c : (ℕ × ℕ) ⊕ ℕ))).filter
-                (fun p => evalBits D.size p.1.tail == d) ++
-              ((List.range D).map fun i => (true :: Nat.bits i, (Sum.inr i : (ℕ × ℕ) ⊕ ℕ))).filter
-                (fun p => evalBits D.size p.1.tail == d)) =
-            ((List.range (B ^ (gates.getD k []).length)).map (colOff B gates k + ·)).flatMap
-              fun d =>
-                (if d = colOff B gates k then
-                  [(false :: Nat.bits (colOff B gates k), Sum.inl (k, colOff B gates k))]
-                else []) ++ [(true :: Nat.bits d, Sum.inr d)] :=
-          List.flatMap_congr fun d hd => by
-            obtain ⟨σ, hσ, rfl⟩ := List.mem_map.mp hd
-            exact buildColMeta_bucket_eq hB gates hk (List.mem_range.mp hσ)
-        rw [hcongr]
-        exact colMetaScan_flatMap_gate hB gates k _
-    simpa only [D, offs] using hscan_all gates.length le_rfl (0, 0)
-  · intro p hp
-    obtain ⟨c, _, rfl⟩ := List.mem_map.mp hp
-    simp [evalBits_cons]
-  · intro p hp
-    obtain ⟨d, _, rfl⟩ := List.mem_map.mp hp
+    rw [List.flatMap_assoc, List.flatMap_congr (show ∀ j ∈ List.range gates.length,
+        ((List.range (B ^ (gates.getD j []).length)).map (colOff B gates j + ·)).flatMap (fun d =>
+          ((gateOffsetsFrom B 0 0 gates).map fun c =>
+              (false :: Nat.bits c.2, (Sum.inl c : (ℕ × ℕ) ⊕ ℕ))).filter
+            (fun p => evalBits D.size p.1.tail == d) ++
+          ((List.range D).map fun i => (true :: Nat.bits i, (Sum.inr i : (ℕ × ℕ) ⊕ ℕ))).filter
+            (fun p => evalBits D.size p.1.tail == d)) =
+        (false :: Nat.bits (colOff B gates j), Sum.inl (j, colOff B gates j)) ::
+          ((List.range (B ^ (gates.getD j []).length)).map fun σ =>
+            (true :: Nat.bits (colOff B gates j + σ), Sum.inr (colOff B gates j + σ))) from
+      fun j hj => by
+        rw [List.flatMap_map, List.flatMap_congr fun σ hσ =>
+          buildColMeta_bucket_eq hB gates (List.mem_range.mp hj) (List.mem_range.mp hσ)]
+        obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pow_pos hB).ne'
+        rw [hm, List.range_succ_eq_map, List.flatMap_cons, List.flatMap_map, List.map_cons,
+          List.map_map]
+        simp [Function.comp_def, List.map_eq_flatMap])]
+    suffices ∀ (l : List ℕ) (cur : ℕ × ℕ),
+        colMetaScan cur (l.flatMap fun j =>
+          (false :: Nat.bits (colOff B gates j), Sum.inl (j, colOff B gates j)) ::
+            ((List.range (B ^ (gates.getD j []).length)).map fun σ =>
+              (true :: Nat.bits (colOff B gates j + σ), Sum.inr (colOff B gates j + σ)))) =
+        l.flatMap fun j => (List.range (B ^ (gates.getD j []).length)).map (j, ·) from
+      this (List.range gates.length) (0, 0)
+    refine fun l => l.rec (fun _ => rfl) fun j t ih cur => by
+      rw [List.flatMap_cons, List.cons_append, colMetaScan,
+        colMetaScan_inr_append (j, colOff B gates j) (colOff B gates j + ·), List.flatMap_cons, ih]
+      simp
+  all_goals
+    intro p hp
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hp
     simp [evalBits_cons]
 
 /-! #### Reusable `K`-capped grouped collector (`collectGrouped`) -/
@@ -1202,55 +921,50 @@ private theorem collectGrouped_bucket_eq (N_grp K : ℕ) (items : List (ℕ × �
       (if r < len g then [(lowBits bR r ++ lowBits bG g, Sum.inl (val g r))] else []) ++
       (if r = K then [(lowBits bR K ++ lowBits bG g, Sum.inr ())] else []) := by
   intro bR bG data sents
-  have hKlt : K < 2 ^ bR := by have h : K + 1 < 2 ^ bR := Nat.lt_size_self (K + 1); omega
+  have hKlt : K < 2 ^ bR := Nat.lt_of_succ_lt (Nat.lt_size_self (K + 1))
   have hNlt : N_grp ≤ 2 ^ bG := (Nat.lt_size_self N_grp).le
   rw [List.filter_append]
   congr 1
-  · dsimp only [data]
-    rw [List.filter_map]
+  · rw [List.filter_map]
     have hpred : (items.filter fun p =>
         evalBits (bR + bG) (lowBits bR p.2.1 ++ lowBits bG p.1) == g * 2 ^ bR + r) =
         if r < K then items.filter fun p => p.1 == g && p.2.1 == r else [] := by
-      by_cases hrK : r < K
-      · simp only [hrK, ↓reduceIte]
-        refine List.filter_congr fun p hp => ?_
+      split_ifs with hrK
+      · refine List.filter_congr fun p hp => ?_
         obtain ⟨hp1, hp2⟩ := hmem p hp
         have hp2K : p.2.1 < 2 ^ bR := lt_trans (lt_of_lt_of_le hp2 (hlen p.1 hp1)) hKlt
-        apply Bool.eq_iff_iff.mpr
-        rw [evalBits_lowBits_append hp2K (hp1.trans_le hNlt)]
-        simp only [beq_iff_eq, Bool.and_eq_true, pair_key_eq_iff hp2K hr]
-      · simp only [hrK, ↓reduceIte]
-        rw [List.filter_eq_nil_iff]
-        intro p hp
+        rw [evalBits_lowBits_append hp2K (hp1.trans_le hNlt), Bool.eq_iff_iff]
+        simp only [beq_iff_eq, Bool.and_eq_true]
+        exact ⟨Nat.mul_add_inj_right hp2K hr, fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+      · refine List.filter_eq_nil_iff.mpr fun p hp => ?_
         obtain ⟨hp1, hp2⟩ := hmem p hp
         have hp2K : p.2.1 < 2 ^ bR := lt_trans (lt_of_lt_of_le hp2 (hlen p.1 hp1)) hKlt
         rw [evalBits_lowBits_append hp2K (hp1.trans_le hNlt)]
-        simp only [beq_iff_eq, pair_key_eq_iff hp2K hr]
-        rintro ⟨_, h2⟩
-        have := hlen p.1 hp1; omega
+        simp only [beq_iff_eq]
+        intro h
+        have := (Nat.mul_add_inj_right hp2K hr h).2
+        have := hlen p.1 hp1
+        omega
     simp only [Function.comp_def, hpred]
     by_cases hrK : r < K
     · simp only [hrK, ↓reduceIte, hfilt g hg r hrK]
-      by_cases hrl : r < len g <;> simp [hrl]
-    · simp only [hrK, show ¬ r < len g by have := hlen g hg; omega, ↓reduceIte, List.map_nil]
-  · dsimp only [sents]
-    rw [List.filter_map]
+      split_ifs <;> rfl
+    · simp [hrK, show ¬ r < len g by have := hlen g hg; omega]
+  · rw [List.filter_map]
     simp only [Function.comp_def]
-    by_cases hrK : r = K
+    split_ifs with hrK
     · subst hrK
-      simp only [↓reduceIte]
       rw [list_range_filter_unique hg _
         (by rw [evalBits_lowBits_append hKlt (hg.trans_le hNlt)]; simp)
         (fun i hi hne => by
           rw [evalBits_lowBits_append hKlt (hi.trans_le hNlt), beq_eq_false_iff_ne]
-          intro h; exact hne ((pair_key_eq_iff hKlt hKlt).mp h).1)]
+          exact fun h => hne (Nat.mul_add_inj_right hKlt hKlt h).1)]
       rfl
-    · simp only [hrK, ↓reduceIte]
-      rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
+    · rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
       intro i hi
       rw [evalBits_lowBits_append hKlt ((List.mem_range.mp hi).trans_le hNlt)]
-      simp only [beq_iff_eq, pair_key_eq_iff hKlt hr]
-      exact fun h => hrK h.2.symm
+      simp only [beq_iff_eq]
+      exact fun h => hrK (Nat.mul_add_inj_right hKlt hr h).2.symm
 
 /-- Group `(groupIdx, posIdx, val)` entries into a length-`N_grp` table of lists. -/
 @[expose] def collectGrouped (N_grp K : ℕ) (items : List (ℕ × ℕ × ℕ)) : List (List ℕ) :=
@@ -1273,48 +987,23 @@ private theorem collectGrouped_group_flatMap (N_grp K : ℕ) (len : ℕ → ℕ)
     (((List.range (len g)).map fun r => (lowBits bR r ++ lowBits bG g, val g r)).map
       fun p => (p.1, Sum.inl p.2)) ++ [(lowBits bR K ++ lowBits bG g, Sum.inr ())] := by
   intro bR bG
-  have hKlt : K < 2 ^ bR := by have h : K + 1 < 2 ^ bR := Nat.lt_size_self (K + 1); omega
-  have hsplit : 2 ^ bR = len g + (K - len g) + 1 + (2 ^ bR - K - 1) := by omega
-  rw [hsplit, List.range_add, List.range_add, List.range_add,
-    List.flatMap_append, List.flatMap_append, List.flatMap_append]
-  have hfm : ∀ (l : List ℕ) (f : ℕ → List Bool × (ℕ ⊕ Unit)),
-      l.flatMap (fun r => [f r]) = l.map f := fun l f => by
-    induction l with | nil => rfl | cons _ _ ih => simp [ih]
-  have h1 : (List.range (len g)).flatMap (fun r =>
-      (if r < len g then [(lowBits bR r ++ lowBits bG g, (Sum.inl (val g r) : ℕ ⊕ Unit))]
+  have hKlt : K + 1 ≤ 2 ^ bR := (Nat.lt_size_self (K + 1)).le
+  rw [flatMap_range_drop_tail hKlt _ (fun r hr _ => by
+        simp [show ¬ r < len g by omega, show r ≠ K by omega]),
+    List.range_succ, List.flatMap_append, List.flatMap_singleton,
+    flatMap_range_drop_tail hlg _ fun r hr1 hr2 => by
+      simp [show ¬ r < len g by omega, show r ≠ K by omega]]
+  simp only [show ¬ K < len g by omega, ↓reduceIte, List.nil_append, List.map_map,
+    Function.comp_def]
+  congr 1
+  rw [List.flatMap_congr (show ∀ r ∈ List.range (len g),
+      ((if r < len g then [(lowBits bR r ++ lowBits bG g, (Sum.inl (val g r) : ℕ ⊕ Unit))]
         else []) ++
-      (if r = K then [(lowBits bR K ++ lowBits bG g, Sum.inr ())] else [])) =
-      ((List.range (len g)).map fun r => (lowBits bR r ++ lowBits bG g, val g r)).map
-        fun p => (p.1, Sum.inl p.2) := by
-    rw [List.map_map, ← hfm]
-    refine List.flatMap_congr fun r hr => ?_
+       (if r = K then [(lowBits bR K ++ lowBits bG g, Sum.inr ())] else [])) =
+      [(lowBits bR r ++ lowBits bG g, (Sum.inl (val g r) : ℕ ⊕ Unit))] from fun r hr => by
     have hr' := List.mem_range.mp hr
-    simp [hr', show r ≠ K by omega]
-  have h2 : ((List.range (K - len g)).map (len g + ·)).flatMap (fun r =>
-      (if r < len g then [(lowBits bR r ++ lowBits bG g, (Sum.inl (val g r) : ℕ ⊕ Unit))]
-        else []) ++
-      (if r = K then [(lowBits bR K ++ lowBits bG g, Sum.inr ())] else [])) = [] := by
-    rw [List.flatMap_eq_nil_iff]
-    intro r hr
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hr
-    have hd' := List.mem_range.mp hd
-    simp [show ¬ len g + d < len g by omega, show len g + d ≠ K by omega]
-  have h3 : ((List.range 1).map (len g + (K - len g) + ·)).flatMap (fun r =>
-      (if r < len g then [(lowBits bR r ++ lowBits bG g, (Sum.inl (val g r) : ℕ ⊕ Unit))]
-        else []) ++
-      (if r = K then [(lowBits bR K ++ lowBits bG g, Sum.inr ())] else [])) =
-      [(lowBits bR K ++ lowBits bG g, Sum.inr ())] := by
-    simp [show len g + (K - len g) = K by omega, show ¬ K < len g by omega]
-  have h4 : ((List.range (2 ^ bR - K - 1)).map (len g + (K - len g) + 1 + ·)).flatMap (fun r =>
-      (if r < len g then [(lowBits bR r ++ lowBits bG g, (Sum.inl (val g r) : ℕ ⊕ Unit))]
-        else []) ++
-      (if r = K then [(lowBits bR K ++ lowBits bG g, Sum.inr ())] else [])) = [] := by
-    rw [List.flatMap_eq_nil_iff]
-    intro r hr
-    obtain ⟨d, _, rfl⟩ := List.mem_map.mp hr
-    simp [show ¬ len g + (K - len g) + 1 + d < len g by omega,
-      show len g + (K - len g) + 1 + d ≠ K by omega]
-  rw [h1, h2, h3, h4, List.append_nil, List.append_nil]
+    simp [hr', show r ≠ K by omega])]
+  simp [List.map_eq_flatMap]
 
 theorem collectGrouped_spec (N_grp K : ℕ) (items : List (ℕ × ℕ × ℕ))
     (len : ℕ → ℕ) (val : ℕ → ℕ → ℕ)
@@ -1331,7 +1020,7 @@ theorem collectGrouped_spec (N_grp K : ℕ) (items : List (ℕ × ℕ × ℕ))
     fun g hg r hr => (List.filter_congr fun ⟨_, _, _⟩ _ => rfl).trans (hfilt g hg r hr)
   set bR := (K + 1).size
   set bG := N_grp.size
-  have hKlt : K < 2 ^ bR := by have h : K + 1 < 2 ^ bR := Nat.lt_size_self (K + 1); omega
+  have hKlt : K < 2 ^ bR := Nat.lt_of_succ_lt (Nat.lt_size_self (K + 1))
   have hNlt : N_grp ≤ 2 ^ bG := (Nat.lt_size_self N_grp).le
   let data : List (List Bool × (ℕ ⊕ Unit)) :=
     items.map fun p => (lowBits bR p.2.1 ++ lowBits bG p.1, Sum.inl p.2.2)
@@ -1347,20 +1036,17 @@ theorem collectGrouped_spec (N_grp K : ℕ) (items : List (ℕ × ℕ × ℕ))
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
       obtain ⟨hq1, hq2⟩ := hmem' q hq
       have hq2' : q.2.1 < 2 ^ bR := lt_trans (lt_of_lt_of_le hq2 (hlen q.1 hq1)) hKlt
-      rw [evalBits_lowBits_append hq2' (hq1.trans_le hNlt), mul_add_div_eq hq2']
+      rw [evalBits_lowBits_append hq2' (hq1.trans_le hNlt), Nat.mul_add_div_of_lt q.1 hq2']
       exact hq1
     · obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hp
       have hg' := List.mem_range.mp hg
-      rw [evalBits_lowBits_append hKlt (hg'.trans_le hNlt), mul_add_div_eq hKlt]
+      rw [evalBits_lowBits_append hKlt (hg'.trans_le hNlt), Nat.mul_add_div_of_lt g hKlt]
       exact hg']
-  have hgroup (g : ℕ) (hg : g < N_grp) :
-      ((List.range (2 ^ bR)).flatMap fun r =>
-        (data ++ sents).filter (fun p => evalBits (bR + bG) p.1 == g * 2 ^ bR + r)) =
-      (((List.range (len g)).map fun r => (lowBits bR r ++ lowBits bG g, val g r)).map
-        fun p => (p.1, Sum.inl p.2)) ++ [(lowBits bR K ++ lowBits bG g, Sum.inr ())] := by
-    rw [List.flatMap_congr fun r hr =>
-      collectGrouped_bucket_eq N_grp K items len val hlen hmem' hfilt' hg (List.mem_range.mp hr)]
-    exact collectGrouped_group_flatMap N_grp K len val (hlen g hg)
+  rw [List.flatMap_congr fun g hg =>
+    (List.flatMap_congr fun r hr =>
+      collectGrouped_bucket_eq N_grp K items len val hlen hmem' hfilt' (List.mem_range.mp hg)
+        (List.mem_range.mp hr)).trans
+      (collectGrouped_group_flatMap N_grp K len val (hlen g (List.mem_range.mp hg)))]
   have hwalk : ∀ (l : List ℕ), (∀ g ∈ l, g < N_grp) →
       collectScan K [] (l.flatMap fun g =>
         (((List.range (len g)).map fun r => (lowBits bR r ++ lowBits bG g, val g r)).map
@@ -1374,7 +1060,6 @@ theorem collectGrouped_spec (N_grp K : ℕ) (items : List (ℕ × ℕ × ℕ))
         simp [hlen g (hl g (List.mem_cons_self ..))]),
         ih fun g' hg' => hl g' (List.mem_cons_of_mem _ hg')]
       simp [List.map_map, Function.comp_def]
-  rw [List.flatMap_congr fun g hg => hgroup g (List.mem_range.mp hg)]
   exact hwalk (List.range N_grp) fun g hg => List.mem_range.mp hg
 
 end Cslib.Circuits.Boolean.SymAnd.ThrEval

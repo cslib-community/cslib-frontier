@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.BoxCore
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.BoxStage23
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -110,11 +112,19 @@ theorem computableInO_bruteEval :
       (fun q : List (List IntLTFCode) × List Bool =>
         q.1.countP fun g => g.all (evalIntLTFCodeBits q.2))
       (encProd (encList (encList encIntLTFCode)) encBits) encNat :=
-    unary_to_binary.comp (countPWithInput (fst _ _)
-      (allWithInput (snd _ _)
-        (polyTime_evalIntLTFCodeBits.comp
-          (((snd (encList (encList encIntLTFCode)) encBits).comp
-            ((fst _ _).comp (fst _ _))).prod (snd _ _)))))
+    unary_to_binary.comp (countPWithInput
+      (by polytime : ComputableInPolyTime Prod.fst
+        (encProd (encList (encList encIntLTFCode)) encBits) (encList (encList encIntLTFCode)))
+      (allWithInput
+        (by polytime : ComputableInPolyTime Prod.snd
+          (encProd (encProd (encList (encList encIntLTFCode)) encBits) (encList encIntLTFCode))
+          (encList encIntLTFCode))
+        (polyTime_evalIntLTFCodeBits.comp (by polytime : ComputableInPolyTime
+          (fun p : ((List (List IntLTFCode) × List Bool) × List IntLTFCode) × IntLTFCode =>
+            (p.1.1.2, p.2))
+          (encProd (encProd (encProd (encList (encList encIntLTFCode)) encBits)
+            (encList encIntLTFCode)) encIntLTFCode)
+          (encProd encBits encIntLTFCode)))))
   obtain ⟨ds, hs⟩ := computableInO_streamMapWith _ hcnt_poly
   have hcomp := hs.comp (encSymAndThrInstance_gates_inO.prod (hm.comp encSymAndThrInstance_n_inO))
   exact ⟨max (max dm ds) 2, (hcomp.of_enc_eq fun _ => rfl).weaken
@@ -128,15 +138,16 @@ private theorem regime_M_D_B_le {x : SymAndThrInstance}
   intro p
   have hM : p.M = x.gates.length := evalParams_M x
   have hK : p.K = x.maxFanIn := evalParams_K x
-  have hN1 : p.N₁ = 2 ^ ((x.n + 1) / 2) := evalParams_N1 x
-  have hN2 : p.N₂ = 2 ^ (x.n / 2) := evalParams_N2 x
+  have hN1 : p.N₁ = 2 ^ ((x.n + 1) / 2) := rfl
+  have hN2 : p.N₂ = 2 ^ (x.n / 2) := rfl
   have hB_eq : p.B = max 1 (p.M * p.K) := rfl
   have hB_pos : 0 < p.B := evalParams_B_pos x
   have hN1_le_2N2 : p.N₁ ≤ 2 * p.N₂ := by
     rw [hN1, hN2, show 2 * 2 ^ (x.n / 2) = 2 ^ (x.n / 2 + 1) by rw [pow_succ']]
     exact Nat.pow_le_pow_right (by decide) (by omega)
   have hD_le_MBK : p.dIn ≤ p.M * p.B ^ p.K := by
-    rw [evalParams_dIn x, innerDim, hM, hK]
+    change innerDim p.B x.gates ≤ p.M * p.B ^ p.K
+    rw [innerDim, hM, hK]
     simpa only [smul_eq_mul, List.length_map] using
       List.sum_le_length_nsmul (x.gates.map fun g => p.B ^ g.length) (p.B ^ x.maxFanIn)
         fun v hv => by
@@ -191,8 +202,8 @@ private theorem regime_param_bounds {x : SymAndThrInstance}
   obtain ⟨h4D_reg, hM_le, hD_le, hB_le⟩ := regime_M_D_B_le hreg
   have h2n : p.N₁ * p.N₂ = 2 ^ x.n := evalParams_N1_mul_N2 x
   have hN1_le_2N2 : p.N₁ ≤ 2 * p.N₂ := by
-    rw [evalParams_N1 x, evalParams_N2 x, evalParams_n1 x, evalParams_n2 x,
-      show 2 * 2 ^ (x.n / 2) = 2 ^ (x.n / 2 + 1) by rw [pow_succ']]
+    change 2 ^ ((x.n + 1) / 2) ≤ 2 * 2 ^ (x.n / 2)
+    rw [show 2 * 2 ^ (x.n / 2) = 2 ^ (x.n / 2 + 1) by rw [pow_succ']]
     exact Nat.pow_le_pow_right (by decide) (by omega)
   have hN1_sq : p.N₁ * p.N₁ ≤ 2 * 2 ^ x.n := calc
     p.N₁ * p.N₁ ≤ (2 * p.N₂) * p.N₁ := Nat.mul_le_mul_right _ hN1_le_2N2
@@ -221,7 +232,6 @@ private theorem matPOf_entry_zero_or_one {x : SymAndThrInstance}
     (hvalid : ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n) :
     ∀ z ∈ matPOf x, z = 0 ∨ z = 1 := by
   let p := evalParamsOf x
-  have hD : p.dIn = innerDim p.B x.gates := evalParams_dIn x
   have hP_spec := buildP_spec x hvalid
   have hP_len : (matPOf x).length = p.N₁ * p.dIn := hP_spec.1
   intro z hz
@@ -229,7 +239,7 @@ private theorem matPOf_entry_zero_or_one {x : SymAndThrInstance}
   have hidx : idx < p.N₁ * p.dIn := hP_len ▸ hi
   have hDpos : 0 < p.dIn := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hidx
   have ha : idx / p.dIn < p.N₁ := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-  have hd : idx % p.dIn < innerDim p.B x.gates := hD ▸ Nat.mod_lt idx hDpos
+  have hd : idx % p.dIn < innerDim p.B x.gates := Nat.mod_lt idx hDpos
   have hmem_r : idx % p.dIn ∈ (List.range x.gates.length).flatMap fun j =>
       (List.range (p.B ^ (x.gates.getD j []).length)).map (colOff p.B x.gates j + ·) := by
     rw [← range_innerDim_eq_flatMap]
@@ -242,7 +252,7 @@ private theorem matPOf_entry_zero_or_one {x : SymAndThrInstance}
     rwa [List.getD_eq_getElem _ _ hj'] at h
   have hget := hP_spec.2 (idx / p.dIn) ha j hj' σ hσ'
   dsimp only [p] at hdeq hget
-  rw [hdeq, div_mul_add_mod, List.getD_eq_getElem _ _ hi] at hget
+  rw [hdeq, Nat.div_add_mod', List.getD_eq_getElem _ _ hi] at hget
   rw [hget]
   split_ifs <;> simp
 
@@ -337,7 +347,6 @@ private theorem regime_fastWidth_le {x : SymAndThrInstance}
   obtain ⟨_, _, _, hB_le, _, _, _⟩ := regime_param_bounds hreg
   have hK : p.K = x.maxFanIn := evalParams_K x
   have hW : p.W = x.maxWeightBits := evalParams_W x
-  have hN2 : p.N₂ = 2 ^ (x.n / 2) := evalParams_N2 x
   have hfl := regime_fastLen_le hreg hvalid
   have hfl_sz : (fastLen x).size ≤ x.n + 5 := by
     refine Nat.size_le.mpr (hfl.trans_lt ?_)
@@ -359,7 +368,7 @@ private theorem regime_fastWidth_le {x : SymAndThrInstance}
       Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact List.mem_range.mp hi)
     have hle := (betaSpec_props x hvalid ht (a := 0) (evalParams_N1_pos x) (b := idx % p.N₂)).1
     have hBN : p.B ≤ 2 ^ x.n :=
-      hB_le.trans (by rw [hN2]; exact Nat.pow_le_pow_right (by decide) (by omega))
+      hB_le.trans (Nat.pow_le_pow_right (by decide) (by omega))
     rw [length_encNat_eq_size]
     refine Nat.size_le.mpr (lt_of_le_of_lt (hle.trans hBN) ?_)
     rw [pow_succ, pow_succ]
@@ -409,26 +418,23 @@ private theorem symAndThr_rectMatMul_bound {c_rm c : ℕ} (hc : c_rm ≤ c) {x :
     rectMatMulTime c_rm (matMulInputOf x) ≤ 9 * (65 ^ c * ((2 ^ x.n + E + 1) * P ^ c)) := by
   intro E P
   obtain ⟨_, _, h4D, hPl, hQl, hMEB⟩ := regime_fast_bounds hreg hvalid
-  have hP1 : 1 ≤ P := by dsimp only [P]; omega
   have h1 := rectMatMulTime_le_of_regime (inp := matMulInputOf x) c_rm h4D hPl hQl
   have hN1_sq : (matMulInputOf x).N ^ 2 ≤ 2 * 2 ^ x.n := by
-    dsimp only [matMulInputOf]
-    rw [sq]
-    exact (regime_param_bounds hreg).2.2.2.2.2.2
-  have hN1_sz : (matMulInputOf x).N.size ≤ x.n + 1 := by
-    dsimp only [matMulInputOf, evalParamsOf]
-    exact Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (by omega))
+    simpa [matMulInputOf, sq] using (regime_param_bounds hreg).2.2.2.2.2.2
+  have hN1_sz : (matMulInputOf x).N.size ≤ x.n + 1 :=
+    Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (by omega))
   have hpw : ((matMulInputOf x).N.size + maxEntryBits (matMulInputOf x) + 1) ^ c_rm ≤
       3 ^ c_rm * P ^ c :=
     ((Nat.pow_le_pow_left (by dsimp only [P]; omega) c_rm).trans_eq (Nat.mul_pow _ _ _)).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hP1 hc))
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by dsimp only [P]; omega) hc))
   have h18 : 6 ^ c_rm * 3 ^ c_rm ≤ 65 ^ c := by
     rw [← Nat.mul_pow]
     exact (Nat.pow_le_pow_left (by decide : 6 * 3 ≤ 65) c_rm).trans
       (Nat.pow_le_pow_right (by decide) hc)
+  have h2 := h1.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul
+    (by omega : (matMulInputOf x).N ^ 2 + 1 ≤ 3 * (2 ^ x.n + E + 1)) hpw))
   calc rectMatMulTime c_rm (matMulInputOf x)
-      ≤ 3 * 6 ^ c_rm * ((3 * (2 ^ x.n + E + 1)) * (3 ^ c_rm * P ^ c)) :=
-        h1.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul (by omega) hpw))
+      ≤ 3 * 6 ^ c_rm * (3 * (2 ^ x.n + E + 1) * (3 ^ c_rm * P ^ c)) := h2
     _ = 9 * (6 ^ c_rm * 3 ^ c_rm) * ((2 ^ x.n + E + 1) * P ^ c) := by ring
     _ ≤ 9 * 65 ^ c * ((2 ^ x.n + E + 1) * P ^ c) :=
         Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 9 h18)
@@ -440,59 +446,52 @@ private theorem symAndThr_combined_bound_fast {dr df c_rm db c : ℕ}
     ((encSymAndThrInstance x).length + (x.gates.length + 1) * (metaW x + 1) ^ dr) +
       (fastBox df x + rectMatMulTime c_rm (matMulInputOf x)) ≤
       65 ^ c * 1000 * (symAndThrEvalTime c x + 1) := by
-  set E := (encSymAndThrInstance x).length
+  let E := (encSymAndThrInstance x).length
   obtain ⟨hreg_ineq, hvalid⟩ := (inFastRegime_eq_true_iff x).mp hreg
   obtain ⟨hfl, hfw, _, _, _, _⟩ := regime_fast_bounds hreg_ineq hvalid
-  set P := x.n + x.maxFanIn + x.maxWeightBits + E.size + 1
-  have hP1 : 1 ≤ P := by dsimp only [P]; omega
+  let P := x.n + x.maxFanIn + x.maxWeightBits + E.size + 1
+  have hP1 : 1 ≤ P := Nat.succ_pos _
   have hP3 : 1 ≤ P ^ 3 := Nat.one_le_pow _ _ hP1
-  have hPc : 1 ≤ P ^ c := Nat.one_le_pow _ _ hP1
-  have h2n : 1 ≤ 2 ^ x.n := Nat.one_le_two_pow
+  have hfw' : fastWidth x ≤ 60 * P ^ 3 := hfw
   have hmeta_M : x.gates.length ≤ 2 ^ x.n := by
-    have hM_le := (regime_param_bounds hreg_ineq).2.1
-    have hN2_le : (evalParamsOf x).N₂ ≤ 2 ^ x.n := by
-      dsimp only [evalParamsOf]
-      exact Nat.pow_le_pow_right (by decide) (by omega)
     rw [← evalParams_M x]
-    exact hM_le.trans hN2_le
+    exact (regime_param_bounds hreg_ineq).2.1.trans (Nat.pow_le_pow_right (by decide) (by omega))
   have hmw_le : metaW x + 1 ≤ 61 * P ^ 3 := by
-    have h1 : metaW x ≤ fastWidth x := by
-      have hd := fastLen_dom x
-      have hns := Nat.size_le_self x.n
-      have hMs : x.gates.length.size ≤ (fastLen x).size := by
-        rw [← evalParams_M x]
-        exact Nat.size_le_size hd.2.2.2.2.1
-      dsimp only [metaW, fastWidth]; omega
+    have hns := Nat.size_le_self x.n
+    have hMs : x.gates.length.size ≤ (fastLen x).size := by
+      rw [← evalParams_M x]
+      exact Nat.size_le_size (fastLen_dom x).2.2.2.2.1
+    dsimp only [metaW, fastWidth] at hfw' ⊢
     omega
-  have hpow_le (a k : ℕ) (ha : a ≤ 65) (hk : 3 * k ≤ c) :
-      (a * P ^ 3) ^ k ≤ 65 ^ c * P ^ c := by
+  have hpow_le (k : ℕ) (hk : 3 * k ≤ c) : (61 * P ^ 3) ^ k ≤ 65 ^ c * P ^ c := by
     rw [Nat.mul_pow, ← pow_mul]
     exact Nat.mul_le_mul
-      ((Nat.pow_le_pow_left ha k).trans (Nat.pow_le_pow_right (by decide) (by omega)))
+      ((Nat.pow_le_pow_left (by decide : 61 ≤ 65) k).trans
+        (Nat.pow_le_pow_right (by decide) (by omega)))
       (Nat.pow_le_pow_right hP1 hk)
-  set S := 65 ^ c * ((2 ^ x.n + E + 1) * P ^ c)
+  let S := 65 ^ c * ((2 ^ x.n + E + 1) * P ^ c)
   have ht_reg : (x.gates.length + 1) * (metaW x + 1) ^ dr ≤ S := by
-    have h1 := (Nat.pow_le_pow_left hmw_le dr).trans (hpow_le 61 dr (by decide) (by omega))
-    calc _ ≤ (2 ^ x.n + E + 1) * (65 ^ c * P ^ c) := Nat.mul_le_mul (by omega) h1
-      _ = S := by dsimp only [S]; ring
+    have h1 := (Nat.pow_le_pow_left hmw_le dr).trans (hpow_le dr (by omega))
+    exact (Nat.mul_le_mul (by omega : x.gates.length + 1 ≤ 2 ^ x.n + E + 1) h1).trans_eq
+      (by dsimp only [S]; ring)
   have ht_fb : (fastLen x + 1) * (fastWidth x + 1) ^ df ≤ 13 * S := by
     have h1 := (Nat.pow_le_pow_left (by omega : fastWidth x + 1 ≤ 61 * P ^ 3) df).trans
-      (hpow_le 61 df (by decide) (by omega))
-    calc _ ≤ (13 * (2 ^ x.n + E + 1)) * (65 ^ c * P ^ c) := Nat.mul_le_mul (by omega) h1
-      _ = 13 * S := by dsimp only [S]; ring
+      (hpow_le df (by omega))
+    exact (Nat.mul_le_mul (by have := Nat.one_le_two_pow (n := x.n); omega :
+      fastLen x + 1 ≤ 13 * (2 ^ x.n + E + 1)) h1).trans_eq (by dsimp only [S]; ring)
   have ht_rm : rectMatMulTime c_rm (matMulInputOf x) ≤ 9 * S :=
     symAndThr_rectMatMul_bound (by omega) hreg_ineq hvalid
   have hE_le : E ≤ S :=
-    ((by omega : E ≤ 2 ^ x.n + E + 1).trans (Nat.le_mul_of_pos_right _ hPc)).trans
-      (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide)))
+    ((by omega : E ≤ 2 ^ x.n + E + 1).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hP1))
+      ).trans (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide)))
   rw [symAndThrEvalTime, ite_eq_left ⟨hreg_ineq, hvalid⟩]
-  dsimp only [fastBox, linearPolyBox]
-  have hR : 65 ^ c * 1000 * ((2 ^ x.n + E + 1) * P ^ c + 1) = 1000 * S + 1000 * 65 ^ c := by
-    dsimp only [S]; ring
-  change (E + (x.gates.length + 1) * (metaW x + 1) ^ dr) +
-      ((E + (fastLen x + 1) * (fastWidth x + 1) ^ df) + rectMatMulTime c_rm (matMulInputOf x)) ≤
-    65 ^ c * 1000 * ((2 ^ x.n + E + 1) * P ^ c + 1)
-  rw [hR]
+  have hS_rhs : 25 * S ≤ 65 ^ c * 1000 * ((2 ^ x.n + E + 1) * P ^ c + 1) := by
+    dsimp only [S]
+    calc 25 * (65 ^ c * ((2 ^ x.n + E + 1) * P ^ c))
+        = 65 ^ c * 25 * ((2 ^ x.n + E + 1) * P ^ c) := by ring
+      _ ≤ 65 ^ c * 1000 * ((2 ^ x.n + E + 1) * P ^ c + 1) :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left _ (by decide)) (Nat.le_succ _)
+  dsimp only [fastBox, linearPolyBox, E, P] at ht_reg ht_fb ht_rm hE_le hS_rhs ⊢
   omega
 
 private theorem symAndThr_combined_bound_brute {dr df c_rm db c : ℕ}
@@ -501,49 +500,47 @@ private theorem symAndThr_combined_bound_brute {dr df c_rm db c : ℕ}
     ((encSymAndThrInstance x).length + (x.gates.length + 1) * (metaW x + 1) ^ dr) +
       (2 ^ x.n + 1) * ((encSymAndThrInstance x).length + x.n + 1) ^ db ≤
       65 ^ c * 1000 * (symAndThrEvalTime c x + 1) := by
-  set E := (encSymAndThrInstance x).length
-  have hnot : ¬ ((4 * x.gates.length * (max 1 (x.gates.length * x.maxFanIn)) ^ x.maxFanIn) ^ 9 ≤
-      2 ^ ((x.n + 1) / 2) ∧ ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n) := fun h =>
-    hreg ((inFastRegime_eq_true_iff x).mpr h)
-  rw [symAndThrEvalTime, ite_eq_right hnot]
-  set Q := E + x.n + 1
-  have hQ1 : 1 ≤ Q := by dsimp only [Q]; omega
-  have h2n : 1 ≤ 2 ^ x.n := Nat.one_le_two_pow
+  let E := (encSymAndThrInstance x).length
+  rw [symAndThrEvalTime, ite_eq_right fun h => hreg ((inFastRegime_eq_true_iff x).mpr h)]
+  let Q := E + x.n + 1
+  have hQ1 : 1 ≤ Q := Nat.succ_pos _
   have hM_le : x.gates.length ≤ E := length_gates_le_enc x
   have hmw_le : metaW x + 1 ≤ 5 * Q := by
-    have h1 := maxGateEnc_le_enc x
-    have h2 := Nat.size_le_self x.n
-    have h3 := (Nat.size_le_self x.gates.length).trans hM_le
-    have h4 := Nat.size_le_self (encSymAndThrInstance x).length
-    dsimp only [metaW, Q, E]; omega
-  set S := 65 ^ c * ((2 ^ x.n + 1) * Q ^ c)
+    have := maxGateEnc_le_enc x
+    have := Nat.size_le_self x.n
+    have := (Nat.size_le_self x.gates.length).trans hM_le
+    have := Nat.size_le_self (encSymAndThrInstance x).length
+    dsimp only [metaW, Q, E]
+    omega
+  let S := 65 ^ c * ((2 ^ x.n + 1) * Q ^ c)
   have ht_reg : (x.gates.length + 1) * (metaW x + 1) ^ dr ≤ S := by
-    have h1 : (metaW x + 1) ^ dr ≤ 5 ^ dr * Q ^ dr :=
-      (Nat.pow_le_pow_left hmw_le dr).trans_eq (Nat.mul_pow _ _ _)
-    have h2 : (x.gates.length + 1) * (5 ^ dr * Q ^ dr) ≤ 5 ^ dr * Q ^ (dr + 1) := by
-      rw [pow_succ']
-      calc (x.gates.length + 1) * (5 ^ dr * Q ^ dr)
-          = 5 ^ dr * ((x.gates.length + 1) * Q ^ dr) := by ring
-        _ ≤ 5 ^ dr * (Q * Q ^ dr) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (by dsimp only [Q]; omega))
+    have h1 := (Nat.pow_le_pow_left hmw_le dr).trans_eq (Nat.mul_pow _ _ _)
     have h5 : 5 ^ dr ≤ 65 ^ c :=
       (Nat.pow_le_pow_left (by decide : 5 ≤ 65) dr).trans
         (Nat.pow_le_pow_right (by decide) (by omega))
-    calc _ ≤ 5 ^ dr * Q ^ (dr + 1) := (Nat.mul_le_mul_left _ h1).trans h2
-      _ ≤ 65 ^ c * Q ^ c := Nat.mul_le_mul h5 (Nat.pow_le_pow_right hQ1 (by omega))
-      _ ≤ S := Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (by omega))
+    have hq : Q * Q ^ dr ≤ Q ^ c := pow_succ' Q dr ▸ Nat.pow_le_pow_right hQ1 (by omega)
+    have h2 : (x.gates.length + 1) * (5 ^ dr * Q ^ dr) ≤ 65 ^ c * Q ^ c := by
+      calc (x.gates.length + 1) * (5 ^ dr * Q ^ dr)
+          = 5 ^ dr * ((x.gates.length + 1) * Q ^ dr) := by ring
+        _ ≤ 65 ^ c * (Q * Q ^ dr) :=
+            Nat.mul_le_mul h5 (Nat.mul_le_mul_right _ (by dsimp only [Q]; omega))
+        _ ≤ 65 ^ c * Q ^ c := Nat.mul_le_mul_left _ hq
+    exact (Nat.mul_le_mul_left _ h1).trans
+      (h2.trans (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))))
   have ht_br : (2 ^ x.n + 1) * Q ^ db ≤ S :=
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hQ1 (by omega))).trans
       (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide)))
   have hE_le : E ≤ S :=
     ((by dsimp only [Q]; omega : E ≤ Q).trans (Nat.le_self_pow (by omega) Q)).trans
-      ((Nat.le_mul_of_pos_left _ (by omega)).trans
+      ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans
         (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide))))
-  have hR : 65 ^ c * 1000 * ((2 ^ x.n + 1) * Q ^ c + 1) = 1000 * S + 1000 * 65 ^ c := by
-    dsimp only [S]; ring
-  change (E + (x.gates.length + 1) * (metaW x + 1) ^ dr) + (2 ^ x.n + 1) * Q ^ db ≤
-    65 ^ c * 1000 * ((2 ^ x.n + 1) * Q ^ c + 1)
-  rw [hR]
+  have hS_rhs : 3 * S ≤ 65 ^ c * 1000 * ((2 ^ x.n + 1) * Q ^ c + 1) := by
+    dsimp only [S]
+    calc 3 * (65 ^ c * ((2 ^ x.n + 1) * Q ^ c))
+        = 65 ^ c * 3 * ((2 ^ x.n + 1) * Q ^ c) := by ring
+      _ ≤ 65 ^ c * 1000 * ((2 ^ x.n + 1) * Q ^ c + 1) :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left _ (by decide)) (Nat.le_succ _)
+  dsimp only [Q, E] at ht_reg ht_br hE_le hS_rhs ⊢
   omega
 
 theorem symAndThr_combined_bound {dr df c_rm db c : ℕ}

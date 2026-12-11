@@ -9,17 +9,19 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.MatrixBoundary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -213,32 +215,17 @@ theorem size_B_le_fastWidth (x : SymAndThrInstance) :
   have h1s : (1 : ℕ).size = 1 := by decide
   omega
 
+theorem fastLen_size_bigO : (fun x => (fastLen x).size) ≼ fastWidth :=
+  ⟨1, fun x => by dsimp only [fastWidth]; omega⟩
+
 theorem encNat_le_fastWidth {f : SymAndThrInstance → ℕ} (hf : ∀ x, f x ≤ fastLen x) :
     (fun x => (encNat (f x)).length) ≼ fastWidth :=
   ⟨1, fun x => by
     dsimp only
     rw [length_encNat_eq_size]
     have := Nat.size_le_size (hf x)
-    dsimp only [fastWidth]; omega⟩
-
-theorem natSize_le_of_bigO_fastLen {f : SymAndThrInstance → ℕ} {c : ℕ}
-    (hc : ∀ x, f x ≤ c * (fastLen x + 1)) (x : SymAndThrInstance) :
-    (f x).size ≤ (c + 2) * (fastWidth x + 1) := by
-  have h1 := (Nat.size_le_size (hc x)).trans (Nat.size_mul_le c (fastLen x + 1))
-  have h2 := size_fastLen_add_one x
-  have h3 := Nat.size_le_self c
-  have h4 : c ≤ c * (fastWidth x + 1) := Nat.le_mul_of_pos_right c (Nat.succ_pos _)
-  have h5 : (fastLen x).size + 1 ≤ 2 * (fastWidth x + 1) := by dsimp only [fastWidth]; omega
-  rw [Nat.add_mul]
-  omega
-
-theorem encNat_bigO_fastWidth {f : SymAndThrInstance → ℕ} (hf : f ≼ fastLen) :
-    (fun x => (encNat (f x)).length) ≼ fastWidth := by
-  obtain ⟨c, hc⟩ := hf
-  refine ⟨c + 2, fun x => ?_⟩
-  dsimp only
-  rw [length_encNat_eq_size]
-  exact natSize_le_of_bigO_fastLen hc x
+    dsimp only [fastWidth]
+    omega⟩
 
 theorem encNat_mem_range_le {nFn : SymAndThrInstance → ℕ}
     (hle : ∀ x, nFn x ≤ fastLen x) :
@@ -246,7 +233,8 @@ theorem encNat_mem_range_le {nFn : SymAndThrInstance → ℕ}
   intro x idx hi
   rw [length_encNat_eq_size]
   have := Nat.size_le_size ((List.mem_range.mp hi).le.trans (hle x))
-  dsimp only [fastWidth]; omega
+  dsimp only [fastWidth]
+  omega
 
 theorem encNat_mem_div_range_le {nFn dFn : SymAndThrInstance → ℕ}
     (hle : ∀ x, nFn x ≤ fastLen x) :
@@ -257,7 +245,8 @@ theorem encNat_mem_div_range_le {nFn dFn : SymAndThrInstance → ℕ}
   rw [length_encNat_eq_size]
   have := Nat.size_le_size
     ((Nat.div_le_self idx (dFn x)).trans ((List.mem_range.mp hi).le.trans (hle x)))
-  dsimp only [fastWidth]; omega
+  dsimp only [fastWidth]
+  omega
 
 theorem encNat_mem_mod_range_le {nFn dFn : SymAndThrInstance → ℕ}
     (hle : ∀ x, nFn x ≤ fastLen x) :
@@ -268,18 +257,8 @@ theorem encNat_mem_mod_range_le {nFn dFn : SymAndThrInstance → ℕ}
   rw [length_encNat_eq_size]
   have := Nat.size_le_size
     ((Nat.mod_le idx (dFn x)).trans ((List.mem_range.mp hi).le.trans (hle x)))
-  dsimp only [fastWidth]; omega
-
-theorem enc_getD_mem_le {α : Type*} {encA : α ↪ List Bool} {dflt : α}
-    {L : SymAndThrInstance → List α} {c : ℕ}
-    (hdflt : (encA dflt).length ≤ c)
-    (hmem : ∀ x, ∀ a ∈ L x, (encA a).length ≤ c * (fastWidth x + 1)) :
-    ∀ x i, (encA ((L x).getD i dflt)).length ≤ c * (fastWidth x + 1) := by
-  intro x i
-  rcases List.getD_mem_or (L x) i dflt with hm | h0
-  · exact hmem x _ hm
-  · rw [h0]
-    exact hdflt.trans (Nat.le_mul_of_pos_right c (Nat.succ_pos _))
+  dsimp only [fastWidth]
+  omega
 
 theorem range_len_bigO {f : SymAndThrInstance → ℕ} (hf : ∀ x, f x ≤ fastLen x) :
     (fun x => (List.range (f x)).length) ≼ fastLen :=
@@ -290,7 +269,7 @@ private theorem length_encEvalParams_le (x : SymAndThrInstance) :
   have hd := fastLen_dom x
   have hB : (encNat (evalParamsOf x).B).length ≤ 2 * (fastLen x).size + 1 := by
     rw [length_encNat_eq_size]; exact size_B_le_fastWidth x
-  have hn : (evalParamsOf x).n = x.n := evalParams_n x
+  have hn : (evalParamsOf x).n = x.n := rfl
   have hn1 : (evalParamsOf x).n₁ ≤ x.n + 1 := by dsimp only [evalParamsOf]; omega
   have hn2 : (evalParamsOf x).n₂ ≤ x.n := by dsimp only [evalParamsOf]; omega
   have hsz {m : ℕ} (hm : m ≤ fastLen x) : (encNat m).length ≤ (fastLen x).size := by
@@ -390,36 +369,11 @@ theorem size_baseBEncode_le (B : ℕ) (v : List ℕ) (M : ℕ)
     simp only [List.foldl_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
     omega
 
-private theorem log2_fastLen_le_fastWidth {m : SymAndThrInstance → ℕ} (hm : m ≼ fastLen) :
-    (fun x => Nat.log2 (m x + 1)) ≼ fastWidth := by
-  obtain ⟨c, hc⟩ := hm
-  refine ⟨c + 2, fun x => ?_⟩
-  have h1 : m x + 1 ≤ (c + 1) * (fastLen x + 1) := by have := hc x; nlinarith
-  have h2 := Nat.log2_le_size (m x + 1)
-  have h3 := (Nat.size_le_size h1).trans (Nat.size_mul_le (c + 1) (fastLen x + 1))
-  have h4 := size_fastLen_add_one x
-  have hcs : (c + 1).size ≤ c + 1 := Nat.size_le_self _
-  have hc_mul : c + 1 ≤ (c + 1) * (fastWidth x + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have hfs : (fastLen x).size + 1 ≤ fastWidth x + 1 := by dsimp only [fastWidth]; omega
-  have hsplit : (c + 2) * (fastWidth x + 1) = (c + 1) * (fastWidth x + 1) + (fastWidth x + 1) := by
-    ring
-  dsimp only; omega
-
-theorem listMax_fastWidth {α : Type*} {L : SymAndThrInstance → List α} {f : α → ℕ}
-    {c : ℕ} (hmem : ∀ x, ∀ a ∈ L x, f a ≤ c * (fastWidth x + 1)) :
-    (fun x => listMax f (L x)) ≼ fastWidth :=
-  ⟨c, fun x => listMax_le (hmem x)⟩
-
 /-! #### 4.2 Reusable `fastBox` combinators -/
 
 theorem box_evalParams_sz :
     (fun x => (encEvalParams (evalParamsOf x)).length) ≼ fastWidth :=
   ⟨30, length_encEvalParams_le⟩
-
-theorem box_const {α : Type} {encA : α ↪ List Bool} (a : α) :
-    ComputableInO (fun _ : SymAndThrInstance => a) encSymAndThrInstance encA
-      (fastBox 1) (fastBox 1) :=
-  (ComputableInO.constZero a).weaken BigOLe.linearPolyBox_base (BigOLe.of_le fun _ => Nat.zero_le _)
 
 theorem box_n :
     ComputableInO SymAndThrInstance.n encSymAndThrInstance encNat (fastBox 1) (fastBox 1) :=
@@ -439,366 +393,12 @@ theorem box_poly {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bo
   obtain ⟨dh, _, hdeg⟩ := hh.exists_degree
   exact ⟨_, computableInO_comp_polyBox hg hdeg.inO (hbd.add (BigOLe.const 1 fastWidth))⟩
 
-theorem box_listRange {d₁ : ℕ} {nFn : SymAndThrInstance → ℕ}
-    (hn : ComputableInO nFn encSymAndThrInstance encNat (fastBox d₁) (fastBox d₁))
-    (hle : nFn ≼ fastLen) (hsz : (fun x => (encNat (nFn x)).length) ≼ fastWidth) :
-    ∃ d, ComputableInO (fun x => List.range (nFn x)) encSymAndThrInstance (encList encNat)
-      (fastBox d) (fastBox d) := by
-  obtain ⟨dr, hr⟩ := computableInO_listRange
-  let D := max d₁ dr
-  have hst : (fun x => fastBox d₁ x + (nFn x + 1) * ((encNat (nFn x)).length + 1) ^ dr) ≼
-      fastBox D :=
-    (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_left _ _)).add
-      (BigOLe.mul_pow_linearPolyBox (hle.add (BigOLe.const 1 fastLen))
-        (hsz.add (BigOLe.const 1 fastWidth)) (le_max_right _ _))
-  exact ⟨D, (hr.comp hn).weaken hst hst⟩
-
 theorem box_listRange_le {d₁ : ℕ} {nFn : SymAndThrInstance → ℕ}
     (hn : ComputableInO nFn encSymAndThrInstance encNat (fastBox d₁) (fastBox d₁))
     (hle : ∀ x, nFn x ≤ fastLen x) :
     ∃ d, ComputableInO (fun x => List.range (nFn x)) encSymAndThrInstance (encList encNat)
       (fastBox d) (fastBox d) :=
-  box_listRange hn ⟨1, fun x => by have := hle x; omega⟩ (encNat_le_fastWidth hle)
-
-private theorem box_streamWith_cost {σ α : Type}
-    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {dP dL dm : ℕ}
-    {pFn : SymAndThrInstance → σ} {LFn : SymAndThrInstance → List α}
-    (hP_sz : (fun x => (encS (pFn x)).length) ≼ fastWidth)
-    (hL_len : (fun x => (LFn x).length) ≼ fastLen)
-    (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (fastWidth x + 1)) :
-    (fun x => fastBox (max dP dL) x +
-      ((encProd encS (encList encA) (pFn x, LFn x)).length +
-        ((LFn x).length + 1) *
-          ((encS (pFn x)).length + listMax (fun a => (encA a).length) (LFn x) + 1) ^ dm)) ≼
-      fastBox (max (max (max dP dL) dm) 1) := by
-  obtain ⟨c, hc⟩ := hL_mem
-  let D := max (max (max dP dL) dm) 1
-  have hD1 : 1 ≤ D := le_max_right _ _
-  have hpair : (fun x => (encProd encS (encList encA) (pFn x, LFn x)).length) ≼ fastBox D :=
-    (BigOLe.of_le fun x => by enc_len).trans
-      (((BigOLe.width_linearPolyBox hP_sz hD1).const_mul 2).add
-        ((BigOLe.encList_linearPolyBox encA hL_len ⟨c, hc⟩ hD1).add (BigOLe.const 1 _)))
-  exact (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
-    (hpair.add (BigOLe.mul_pow_linearPolyBox (hL_len.add (BigOLe.const 1 fastLen))
-      ((hP_sz.add (listMax_fastWidth hc)).add (BigOLe.const 1 fastWidth)) (by omega)))
-
-theorem box_streamMapWith {σ α β : Type}
-    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {dP dL : ℕ} {pFn : SymAndThrInstance → σ} {LFn : SymAndThrInstance → List α} {f : σ × α → β}
-    (hP : ComputableInO pFn encSymAndThrInstance encS (fastBox dP) (fastBox dP))
-    (hL : ComputableInO LFn encSymAndThrInstance (encList encA) (fastBox dL) (fastBox dL))
-    (hf : ComputableInPolyTime f (encProd encS encA) encB)
-    (hP_sz : (fun x => (encS (pFn x)).length) ≼ fastWidth)
-    (hL_len : (fun x => (LFn x).length) ≼ fastLen)
-    (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (fastWidth x + 1)) :
-    ∃ d, ComputableInO (fun x => (LFn x).map fun a => f (pFn x, a))
-      encSymAndThrInstance (encList encB) (fastBox d) (fastBox d) := by
-  obtain ⟨dm, hm⟩ := computableInO_streamMapWith f hf
-  have hst := box_streamWith_cost (dP := dP) (dL := dL) (dm := dm) hP_sz hL_len hL_mem
-  exact ⟨_, (hm.comp (computableInO_prod_box hP hL)).weaken hst hst⟩
-
-theorem box_streamFlatMapWith {σ α β : Type}
-    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {dP dL : ℕ} {pFn : SymAndThrInstance → σ} {LFn : SymAndThrInstance → List α}
-    {f : σ × α → List β}
-    (hP : ComputableInO pFn encSymAndThrInstance encS (fastBox dP) (fastBox dP))
-    (hL : ComputableInO LFn encSymAndThrInstance (encList encA) (fastBox dL) (fastBox dL))
-    (hf : ComputableInPolyTime f (encProd encS encA) (encList encB))
-    (hP_sz : (fun x => (encS (pFn x)).length) ≼ fastWidth)
-    (hL_len : (fun x => (LFn x).length) ≼ fastLen)
-    (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (fastWidth x + 1)) :
-    ∃ d, ComputableInO (fun x => (LFn x).flatMap fun a => f (pFn x, a))
-      encSymAndThrInstance (encList encB) (fastBox d) (fastBox d) := by
-  obtain ⟨dm, hm⟩ := computableInO_streamFlatMapWith f hf
-  have hst := box_streamWith_cost (dP := dP) (dL := dL) (dm := dm) hP_sz hL_len hL_mem
-  exact ⟨_, (hm.comp (computableInO_prod_box hP hL)).weaken hst hst⟩
-
-theorem box_listMap_getD {β : Type} {encB : β ↪ List Bool}
-    {dT dQ : ℕ} (dflt : β) {tabFn : SymAndThrInstance → List β} {qFn : SymAndThrInstance → List ℕ}
-    (hT : ComputableInO tabFn encSymAndThrInstance (encList encB) (fastBox dT) (fastBox dT))
-    (hQ : ComputableInO qFn encSymAndThrInstance (encList encNat) (fastBox dQ) (fastBox dQ))
-    (hT_len : (fun x => (tabFn x).length) ≼ fastLen)
-    (hT_mem : ∃ c, ∀ x, ∀ b ∈ tabFn x, (encB b).length ≤ c * (fastWidth x + 1))
-    (hQ_len : (fun x => (qFn x).length) ≼ fastLen)
-    (hQ_mem : ∃ c, ∀ x, ∀ i ∈ qFn x, (encNat i).length ≤ c * (fastWidth x + 1)) :
-    ∃ d, ComputableInO (fun x => (qFn x).map fun idx => (tabFn x).getD idx dflt)
-      encSymAndThrInstance (encList encB) (fastBox d) (fastBox d) := by
-  obtain ⟨dg, hg⟩ := computableInO_listMap_getD encB
-  obtain ⟨cT, hcT⟩ := hT_mem; obtain ⟨cQ, hcQ⟩ := hQ_mem
-  let D := max (max (max (max 1 dT) dQ) dg) 1
-  have hD1 : 1 ≤ D := le_max_right _ _
-  have hlen : (fun x => (tabFn x).length + (qFn x).length) ≼ fastLen := hT_len.add hQ_len
-  have hpair : (fun x => (encProd (encProd encB (encList encB)) (encList encNat)
-      ((dflt, tabFn x), qFn x)).length) ≼ fastBox D :=
-    (BigOLe.of_le fun x => by enc_len).trans
-      (((BigOLe.const (4 * (encB dflt).length + 3) _).add
-        ((BigOLe.encList_linearPolyBox encB hT_len ⟨cT, hcT⟩ hD1).const_mul 2)).add
-        (BigOLe.encList_linearPolyBox encNat hQ_len ⟨cQ, hcQ⟩ hD1))
-  have hW : (fun x => Nat.log2 ((tabFn x).length + (qFn x).length + 1) + (encB dflt).length +
-      listMax (fun b => (encB b).length) (tabFn x) +
-      listMax (fun i => (encNat i).length) (qFn x) + 1) ≼ fastWidth :=
-    ((((log2_fastLen_le_fastWidth hlen).add (BigOLe.const (encB dflt).length fastWidth)).add
-      (listMax_fastWidth hcT)).add (listMax_fastWidth hcQ)).add (BigOLe.const 1 fastWidth)
-  have hst : (fun x => fastBox (max (max 1 dT) dQ) x +
-      ((encProd (encProd encB (encList encB)) (encList encNat) ((dflt, tabFn x), qFn x)).length +
-        ((tabFn x).length + (qFn x).length + 1) *
-          (Nat.log2 ((tabFn x).length + (qFn x).length + 1) + (encB dflt).length +
-            listMax (fun b => (encB b).length) (tabFn x) +
-            listMax (fun i => (encNat i).length) (qFn x) + 1) ^ dg)) ≼ fastBox D :=
-    (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
-      (hpair.add (BigOLe.mul_pow_linearPolyBox (hlen.add (BigOLe.const 1 fastLen)) hW (by omega)))
-  exact ⟨D, (hg.comp
-    (computableInO_prod_box (computableInO_prod_box (box_const dflt) hT) hQ)).weaken hst hst⟩
-
-theorem box_listZipWith_cost {α β : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {dz D : ℕ}
-    {L1 : SymAndThrInstance → List α} {L2 : SymAndThrInstance → List β}
-    (h1_len : (fun x => (L1 x).length) ≼ fastLen)
-    (h1_mem : ∃ c, ∀ x, ∀ a ∈ L1 x, (encA a).length ≤ c * (fastWidth x + 1))
-    (h2_len : (fun x => (L2 x).length) ≼ fastLen)
-    (h2_mem : ∃ c, ∀ x, ∀ b ∈ L2 x, (encB b).length ≤ c * (fastWidth x + 1))
-    (hD1 : 1 ≤ D) (hDz : dz ≤ D) :
-    (fun x => (encProd (encList encA) (encList encB) (L1 x, L2 x)).length +
-      ((L1 x).length + (L2 x).length + 1) *
-        (Nat.log2 ((L1 x).length + (L2 x).length + 1) +
-          listMax (fun a => (encA a).length) (L1 x) +
-          listMax (fun b => (encB b).length) (L2 x) + 1) ^ dz) ≼ fastBox D := by
-  obtain ⟨c1, hc1⟩ := h1_mem
-  obtain ⟨c2, hc2⟩ := h2_mem
-  have hlen : (fun x => (L1 x).length + (L2 x).length) ≼ fastLen := h1_len.add h2_len
-  have hpair : (fun x => (encProd (encList encA) (encList encB) (L1 x, L2 x)).length) ≼ fastBox D :=
-    (BigOLe.of_le fun x => by enc_len).trans
-      (((BigOLe.encList_linearPolyBox encA h1_len ⟨c1, hc1⟩ hD1).const_mul 2).add
-        ((BigOLe.encList_linearPolyBox encB h2_len ⟨c2, hc2⟩ hD1).add (BigOLe.const 1 _)))
-  have hW : (fun x => Nat.log2 ((L1 x).length + (L2 x).length + 1) +
-      listMax (fun a => (encA a).length) (L1 x) +
-      listMax (fun b => (encB b).length) (L2 x) + 1) ≼ fastWidth :=
-    (((log2_fastLen_le_fastWidth hlen).add (listMax_fastWidth hc1)).add
-      (listMax_fastWidth hc2)).add (BigOLe.const 1 fastWidth)
-  exact hpair.add (BigOLe.mul_pow_linearPolyBox (hlen.add (BigOLe.const 1 fastLen)) hW hDz)
-
-theorem box_listZipWith {α β γ : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-    {d1 d2 : ℕ} {L1 : SymAndThrInstance → List α} {L2 : SymAndThrInstance → List β} {f : α × β → γ}
-    (h1 : ComputableInO L1 encSymAndThrInstance (encList encA) (fastBox d1) (fastBox d1))
-    (h2 : ComputableInO L2 encSymAndThrInstance (encList encB) (fastBox d2) (fastBox d2))
-    (hf : ComputableInPolyTime f (encProd encA encB) encC)
-    (h1_len : (fun x => (L1 x).length) ≼ fastLen)
-    (h1_mem : ∃ c, ∀ x, ∀ a ∈ L1 x, (encA a).length ≤ c * (fastWidth x + 1))
-    (h2_len : (fun x => (L2 x).length) ≼ fastLen)
-    (h2_mem : ∃ c, ∀ x, ∀ b ∈ L2 x, (encB b).length ≤ c * (fastWidth x + 1)) :
-    ∃ d, ComputableInO (fun x => List.zipWith (Function.curry f) (L1 x) (L2 x))
-      encSymAndThrInstance (encList encC) (fastBox d) (fastBox d) := by
-  obtain ⟨dz, hz⟩ := computableInO_listZipWith f hf
-  let D := max (max (max d1 d2) dz) 1
-  have h12 : fastBox (max d1 d2) ≼ fastBox D :=
-    BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)
-  have hst := h12.add
-    (box_listZipWith_cost (dz := dz) (D := D) h1_len h1_mem h2_len h2_mem (le_max_right _ _)
-      (by omega))
-  exact ⟨D, (hz.comp (computableInO_prod_box h1 h2)).weaken hst hst⟩
-
-theorem mem_zipWith_ex {α β γ : Type*} {f : α → β → γ} :
-    ∀ {l₁ : List α} {l₂ : List β} {c : γ},
-      c ∈ List.zipWith f l₁ l₂ → ∃ a ∈ l₁, ∃ b ∈ l₂, f a b = c
-  | [], _, _, h => by simp at h
-  | _, [], _, h => by simp at h
-  | a :: t₁, b :: t₂, c, h => by
-    rw [List.zipWith_cons_cons, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨a, List.mem_cons_self, b, List.mem_cons_self, rfl⟩
-    · obtain ⟨a', ha', b', hb', heq⟩ := mem_zipWith_ex h
-      exact ⟨a', List.mem_cons_of_mem _ ha', b', List.mem_cons_of_mem _ hb', heq⟩
-
-theorem box_listZipWith_pair {α β : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {d1 d2 c1 c2 : ℕ} {L1 : SymAndThrInstance → List α} {L2 : SymAndThrInstance → List β}
-    (h1 : ComputableInO L1 encSymAndThrInstance (encList encA) (fastBox d1) (fastBox d1))
-    (h2 : ComputableInO L2 encSymAndThrInstance (encList encB) (fastBox d2) (fastBox d2))
-    (h1_len : (fun x => (L1 x).length) ≼ fastLen)
-    (h1_mem : ∀ x, ∀ a ∈ L1 x, (encA a).length ≤ c1 * (fastWidth x + 1))
-    (h2_len : (fun x => (L2 x).length) ≼ fastLen)
-    (h2_mem : ∀ x, ∀ b ∈ L2 x, (encB b).length ≤ c2 * (fastWidth x + 1)) :
-    (∃ d, ComputableInO (fun x => List.zipWith Prod.mk (L1 x) (L2 x))
-      encSymAndThrInstance (encList (encProd encA encB)) (fastBox d) (fastBox d)) ∧
-    (∀ x, ∀ q ∈ List.zipWith Prod.mk (L1 x) (L2 x),
-      (encProd encA encB q).length ≤ (2 * c1 + c2 + 1) * (fastWidth x + 1)) := by
-  refine ⟨box_listZipWith h1 h2 (id' (encIn := encProd encA encB))
-      h1_len ⟨c1, h1_mem⟩ h2_len ⟨c2, h2_mem⟩, fun x q hq => ?_⟩
-  obtain ⟨a, ha, b, hb, rfl⟩ := mem_zipWith_ex hq
-  have ha' := h1_mem x a ha
-  have hb' := h2_mem x b hb
-  rw [length_encProd]
-  nlinarith
-
-theorem box_zipWithPar {σ α β γ : Type}
-    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-    {dP d1 d2 : ℕ} {pFn : SymAndThrInstance → σ}
-    {L1 : SymAndThrInstance → List α} {L2 : SymAndThrInstance → List β} {f : σ × (α × β) → γ}
-    (hP : ComputableInO pFn encSymAndThrInstance encS (fastBox dP) (fastBox dP))
-    (h1 : ComputableInO L1 encSymAndThrInstance (encList encA) (fastBox d1) (fastBox d1))
-    (h2 : ComputableInO L2 encSymAndThrInstance (encList encB) (fastBox d2) (fastBox d2))
-    (hf : ComputableInPolyTime f (encProd encS (encProd encA encB)) encC)
-    (hP_sz : (fun x => (encS (pFn x)).length) ≼ fastWidth)
-    (h1_len : (fun x => (L1 x).length) ≼ fastLen)
-    (h1_mem : ∃ c, ∀ x, ∀ a ∈ L1 x, (encA a).length ≤ c * (fastWidth x + 1))
-    (h2_len : (fun x => (L2 x).length) ≼ fastLen)
-    (h2_mem : ∃ c, ∀ x, ∀ b ∈ L2 x, (encB b).length ≤ c * (fastWidth x + 1)) :
-    ∃ d, ComputableInO (fun x => List.zipWith (fun a b => f (pFn x, (a, b))) (L1 x) (L2 x))
-      encSymAndThrInstance (encList encC) (fastBox d) (fastBox d) := by
-  obtain ⟨dz, hz⟩ := box_listZipWith h1 h2 (id' (encIn := encProd encA encB))
-    h1_len h1_mem h2_len h2_mem
-  obtain ⟨c1, hc1⟩ := h1_mem; obtain ⟨c2, hc2⟩ := h2_mem
-  obtain ⟨dm, hm⟩ := box_streamMapWith hP hz hf hP_sz
-    ((BigOLe.of_le fun x => by simp only [List.length_zipWith]; exact Nat.min_le_left _ _).trans
-      h1_len)
-    ⟨2 * c1 + c2 + 1, fun x ⟨a, b⟩ hab => by
-      obtain ⟨a', ha', b', hb', heq⟩ := mem_zipWith_ex hab
-      cases heq
-      have h1' := hc1 x a ha'; have h2' := hc2 x b hb'
-      rw [length_encProd]; nlinarith⟩
-  exact ⟨dm, hm.of_enc_eq fun x => congrArg (encList encC) (by
-    refine List.ext_getElem (by simp) fun i hi1 hi2 => by simp)⟩
-
-theorem box_gatherByKey {α : Type} {encA : α ↪ List Bool} (dflt : α)
-    {db dD dQ : ℕ} {bFn : SymAndThrInstance → ℕ}
-    {dFn : SymAndThrInstance → List (ℕ × α)} {qFn : SymAndThrInstance → List ℕ}
-    (hb : ComputableInO bFn encSymAndThrInstance encNat (fastBox db) (fastBox db))
-    (hD : ComputableInO dFn encSymAndThrInstance (encList (encProd encNat encA))
-      (fastBox dD) (fastBox dD))
-    (hQ : ComputableInO qFn encSymAndThrInstance (encList encNat) (fastBox dQ) (fastBox dQ))
-    (hb_le : bFn ≼ fastWidth)
-    (hD_len : (fun x => (dFn x).length) ≼ fastLen) (hQ_len : (fun x => (qFn x).length) ≼ fastLen)
-    (hMD : ∃ c, ∀ x, ∀ p ∈ dFn x,
-      (encNat p.1).length ≤ c * (fastWidth x + 1) ∧ (encA p.2).length ≤ c * (fastWidth x + 1))
-    (hMQ : ∃ c, ∀ x, ∀ q ∈ qFn x, (encNat q).length ≤ c * (fastWidth x + 1)) :
-    ∃ d, ComputableInO (fun x => gatherByKey (bFn x) dflt (dFn x) (qFn x))
-      encSymAndThrInstance (encList encA) (fastBox d) (fastBox d) := by
-  obtain ⟨cD, hcD⟩ := hD_len; obtain ⟨cQ, hcQ⟩ := hQ_len
-  obtain ⟨c1, hc1⟩ := hMD; obtain ⟨c2, hc2⟩ := hMQ
-  let cM := max c1 c2
-  obtain ⟨dg, hg⟩ := computableInO_gatherByKey dflt hb hD hQ (M := fun x => cM * (fastWidth x + 1))
-    (fun x p hp => ⟨(hc1 x p hp).1.trans (Nat.mul_le_mul_right _ (le_max_left _ _)),
-      (hc1 x p hp).2.trans (Nat.mul_le_mul_right _ (le_max_left _ _))⟩)
-    (fun x q hq => (hc2 x q hq).trans (Nat.mul_le_mul_right _ (le_max_right _ _)))
-  let D := max (max (max db dD) dQ) (dg + 1)
-  have hqsz : (fun x => (qFn x).length.size) ≼ fastWidth :=
-    ⟨cQ + 2, fun x => natSize_le_of_bigO_fastLen hcQ x⟩
-  have hK : (fun x => bFn x + (qFn x).length.size + 1) ≼ fastWidth :=
-    (hb_le.add hqsz).add (BigOLe.const 1 fastWidth)
-  have hW : (fun x => (encNat (bFn x)).length + (qFn x).length.size +
-      cM * (fastWidth x + 1) + 1) ≼ fastWidth :=
-    ((((BigOLe.of_le fun x => length_encNat_le_self (bFn x)).trans hb_le).add hqsz).add
-      ⟨cM, fun _ => le_rfl⟩).add (BigOLe.const 1 fastWidth)
-  have hN : (fun x => (dFn x).length + (qFn x).length + 1) ≼ fastLen :=
-    (BigOLe.add ⟨cD, hcD⟩ ⟨cQ, hcQ⟩).add (BigOLe.const 1 fastLen)
-  have hbox (d : ℕ) (hd : d ≤ D) : fastBox d ≼ fastBox D :=
-    BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd
-  have hmul : (fun x => (bFn x + (qFn x).length.size + 1) *
-      (((dFn x).length + (qFn x).length + 1) *
-        ((encNat (bFn x)).length + (qFn x).length.size + cM * (fastWidth x + 1) + 1) ^ dg + 1)) ≼
-      fastBox D := by
-    have h1 : (fun x => (bFn x + (qFn x).length.size + 1) *
-        (((dFn x).length + (qFn x).length + 1) *
-          ((encNat (bFn x)).length + (qFn x).length.size + cM * (fastWidth x + 1) + 1) ^ dg)) ≼
-        fastBox D :=
-      (BigOLe.of_le fun x => by
-        have hp : (bFn x + (qFn x).length.size + 1) *
-            ((encNat (bFn x)).length + (qFn x).length.size + cM * (fastWidth x + 1) + 1) ^ dg ≤
-            ((bFn x + (qFn x).length.size + 1) +
-              ((encNat (bFn x)).length + (qFn x).length.size + cM * (fastWidth x + 1) + 1)) ^
-                (dg + 1) := by
-          rw [pow_succ']
-          exact Nat.mul_le_mul (Nat.le_add_right _ _) (Nat.pow_le_pow_left (Nat.le_add_left _ _) dg)
-        calc _ = ((dFn x).length + (qFn x).length + 1) * ((bFn x + (qFn x).length.size + 1) *
-              ((encNat (bFn x)).length + (qFn x).length.size + cM * (fastWidth x + 1) + 1) ^ dg) :=
-              by ring
-          _ ≤ _ := Nat.mul_le_mul_left _ hp).trans
-        (BigOLe.mul_pow_linearPolyBox hN (hK.add hW) (by omega))
-    exact (BigOLe.of_le fun x => by rw [Nat.mul_add, Nat.mul_one]).trans
-      (h1.add (BigOLe.width_linearPolyBox hK (by omega)))
-  refine ⟨D, hg.weaken ?_ ?_⟩
-  · exact (((BigOLe.linearPolyBox_base.add (hbox db (by omega))).add
-      (hbox dD (by omega))).add (hbox dQ (by omega))).add hmul
-  · exact (((BigOLe.linearPolyBox_base.add (hbox db (by omega))).add
-      (hbox dD (by omega))).add (hbox dQ (by omega))).add
-      (BigOLe.mul_pow_linearPolyBox hN hW (by omega))
-
-private def foldEmit {σ α β : Type*} (next : σ × α → σ) (emit : σ × α → List β) :
-    σ → List α → List β
-  | _, [] => []
-  | s, a :: t => emit (s, a) ++ foldEmit next emit (next (s, a)) t
-
-private theorem foldEmit_streamEmit {σ α β : Type} (encB : β ↪ List Bool)
-    (next : σ × α → σ) (emit : σ × α → List β) (s : σ) (L : List α) :
-    encList encB (foldEmit next emit s L) =
-      streamEmit next (fun p => encList encB (emit p)) s L := by
-  induction L generalizing s with
-  | nil => rfl
-  | cons a t ih => simp only [foldEmit, encList_append, streamEmit, ih]
-
-theorem box_streamFold {σ α β : Type}
-    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {dI dL : ℕ} {init : SymAndThrInstance → σ} {elems : SymAndThrInstance → List α}
-    {next : σ × α → σ} {emit : σ × α → List β} {g : SymAndThrInstance → List β}
-    (hI : ComputableInO init encSymAndThrInstance encS (fastBox dI) (fastBox dI))
-    (hL : ComputableInO elems encSymAndThrInstance (encList encA) (fastBox dL) (fastBox dL))
-    (hnext : ComputableInPolyTime next (encProd encS encA) encS)
-    (hemit : ComputableInPolyTime emit (encProd encS encA) (encList encB))
-    (hg : ∀ x, encList encB (g x) =
-      streamEmit next (fun p => encList encB (emit p)) (init x) (elems x))
-    (hL_len : (fun x => (elems x).length) ≼ fastLen)
-    (hS : ∃ c, ∀ x j, j ≤ (elems x).length →
-      (encS (streamState (init x) next (elems x) j)).length ≤ c * (fastWidth x + 1))
-    (hA : ∃ c, ∀ x, ∀ a ∈ elems x, (encA a).length ≤ c * (fastWidth x + 1))
-    (hOut_len : (fun x => (g x).length) ≼ fastLen)
-    (hOut_mem : ∃ c, ∀ x, ∀ b ∈ g x, (encB b).length ≤ c * (fastWidth x + 1)) :
-    ∃ d, ComputableInO g encSymAndThrInstance (encList encB) (fastBox d) (fastBox d) := by
-  obtain ⟨cS, hcS⟩ := hS; obtain ⟨cA, hcA⟩ := hA; obtain ⟨cO, hcO⟩ := hOut_mem
-  let lMax (q : σ × List α) : ℕ :=
-    listMax (fun j => (encS (streamState q.1 next q.2 j)).length) (List.range (q.2.length + 1)) +
-    listMax (fun a => (encA a).length) q.2
-  obtain ⟨ds, hsf⟩ := ComputableInO.streamFold (encA := encA) (encS := encS) (encB := encB)
-    (encIn := encStreamInput encS encA) Prod.fst Prod.snd (fun _ => rfl) hnext hemit
-    (g := fun q : σ × List α => foldEmit next emit q.1 q.2)
-    (fun q => foldEmit_streamEmit encB next emit q.1 q.2)
-    (lMax := lMax) (B := fun q => (encList encB (foldEmit next emit q.1 q.2)).length) 1
-    (fun q j hj => by
-      have h1 := le_listMax (f := fun j => (encS (streamState q.1 next q.2 j)).length)
-        (List.mem_range.mpr (Nat.lt_add_one_of_le hj))
-      dsimp only [lMax]; omega)
-    (fun q j hj => by
-      have h1 := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)
-      dsimp only [lMax]; omega)
-    (BigOLe.refl _)
-  have hg_eq (x : SymAndThrInstance) : foldEmit next emit (init x) (elems x) = g x :=
-    (encList encB).injective ((foldEmit_streamEmit encB next emit _ _).trans (hg x).symm)
-  let D := max (max (max dI dL) ds) 1
-  have hD1 : 1 ≤ D := le_max_right _ _
-  have hlMax : (fun x => lMax (init x, elems x) + 1) ≼ fastWidth :=
-    ⟨cS + cA + 1, fun x => by
-      have h1 : listMax (fun j => (encS (streamState (init x) next (elems x) j)).length)
-          (List.range ((elems x).length + 1)) ≤ cS * (fastWidth x + 1) :=
-        listMax_le fun j hj => hcS x j (Nat.lt_succ_iff.mp (List.mem_range.mp hj))
-      have h2 := listMax_le (hcA x)
-      dsimp only [lMax]; nlinarith⟩
-  have hI0 : (fun x => (encS (init x)).length) ≼ fastWidth :=
-    ⟨cS, fun x => by simpa [streamState] using hcS x 0 (Nat.zero_le _)⟩
-  have hpair : (fun x => (encStreamInput encS encA (init x, elems x)).length) ≼ fastBox D :=
-    (BigOLe.of_le fun x => by dsimp only [encStreamInput]; enc_len).trans
-      (((BigOLe.width_linearPolyBox hI0 hD1).const_mul 2).add
-        ((BigOLe.encList_linearPolyBox encA hL_len ⟨cA, hcA⟩ hD1).add (BigOLe.const 1 _)))
-  have hout : (fun x => (encList encB (foldEmit next emit (init x) (elems x))).length) ≼
-      fastBox D := by
-    simp_rw [hg_eq]
-    exact BigOLe.encList_linearPolyBox encB hOut_len ⟨cO, hcO⟩ hD1
-  have hbox : fastBox (max dI dL) ≼ fastBox D :=
-    BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)
-  refine ⟨D, ((hsf.comp (computableInO_prod_box hI hL)).of_enc_eq
-    fun x => congrArg (encList encB) (hg_eq x).symm).weaken ?_ ?_⟩
-  · exact hbox.add (hpair.add (BigOLe.mul_pow_linearPolyBox
-      (hL_len.add (BigOLe.const 1 fastLen)) hlMax (by omega)))
-  · exact hbox.add ((BigOLe.pow_linearPolyBox hlMax (by omega)).add hout)
+  computableInO_listRange_box hn ⟨1, fun x => by have := hle x; omega⟩ (encNat_le_fastWidth hle)
 
 private theorem box_natToUnary :
     ∃ d, ComputableInO (fun x : SymAndThrInstance => x.n) encSymAndThrInstance encUnary
@@ -807,10 +407,7 @@ private theorem box_natToUnary :
   have hlen := (ComputableInO.listLengthUnary encNat).comp hr
   have hlist : (fun x => (encList encNat (List.range x.n)).length) ≼ fastBox (max dr 1) :=
     BigOLe.encList_linearPolyBox encNat (range_len_bigO fun x => (fastLen_dom x).2.1.le)
-      ⟨1, fun x a ha => by
-        rw [length_encNat_eq_size]
-        have := Nat.size_le_size ((List.mem_range.mp ha).le.trans (fastLen_dom x).2.1.le)
-        dsimp only [fastWidth]; omega⟩ (le_max_right _ _)
+      ⟨1, encNat_mem_range_le fun x => (fastLen_dom x).2.1.le⟩ (le_max_right _ _)
   have hbox : fastBox dr ≼ fastBox (max dr 1) :=
     BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_left _ _)
   exact ⟨max dr 1, (hlen.of_enc_eq fun x => congrArg encUnary List.length_range.symm).weaken
@@ -820,14 +417,12 @@ private theorem box_natToUnary :
 
 private theorem polyTime_ltfBits : ComputableInPolyTime ltfBits encIntLTFCode encUnary := by
   have ht : ComputableInPolyTime (fun L : IntLTFCode => L.threshold.natAbs.size + 1)
-      encIntLTFCode encUnary := by
-    have h1 := binary_size.comp (intBin_natAbs.comp (encIntLTFCode_threshold_polyTime id'))
-    exact unary_add.comp (h1.prod (const 1))
+      encIntLTFCode encUnary := by polytime
+  have hmap : ComputableInPolyTime (fun w : ℤ => w.natAbs.size + 1) encIntBin encUnary := by
+    polytime
   have hw : ComputableInPolyTime (fun L : IntLTFCode =>
-      listMax (fun w : ℤ => w.natAbs.size + 1) L.weights) encIntLTFCode encUnary := by
-    have hmap : ComputableInPolyTime (fun w : ℤ => w.natAbs.size + 1) encIntBin encUnary :=
-      unary_add.comp ((binary_size.comp intBin_natAbs).prod (const 1))
-    exact ((unary_foldl_max 0).comp
+      listMax (fun w : ℤ => w.natAbs.size + 1) L.weights) encIntLTFCode encUnary :=
+    ((unary_foldl_max 0).comp
       ((map hmap).comp (encIntLTFCode_weights_polyTime id'))).of_enc_eq fun L =>
         congrArg encUnary (listMax_eq_foldl_map _ L.weights)
   exact unary_max' ht hw
@@ -835,42 +430,32 @@ private theorem polyTime_ltfBits : ComputableInPolyTime ltfBits encIntLTFCode en
 private theorem polyTime_scanMetaStep :
     ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode => scanMetaStep q.1 q.2)
       (encProd encScanMeta (encList encIntLTFCode)) encScanMeta := by
-  have hst := fst encScanMeta (encList encIntLTFCode)
-  have hg := snd encScanMeta (encList encIntLTFCode)
-  have hn := encScanMeta_n_polyTime hst
-  have hM := binary_add' (encScanMeta_M_polyTime hst) (const 1)
-  have hglen := length_list' hg
-  have hK := unary_max' (encScanMeta_K_polyTime hst) hglen
   have hW_g : ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode => listMax ltfBits q.2)
       (encProd encScanMeta (encList encIntLTFCode)) encUnary :=
-    ((unary_foldl_max 0).comp ((map polyTime_ltfBits).comp hg)).of_enc_eq fun q =>
+    ((unary_foldl_max 0).comp ((map polyTime_ltfBits).comp (snd _ _))).of_enc_eq fun q =>
       congrArg encUnary (listMax_eq_foldl_map _ q.2)
-  have hW := unary_max' (encScanMeta_W_polyTime hst) hW_g
-  have hL := binary_add' (encScanMeta_lTot_polyTime hst) (unary_to_binary.comp hglen)
   have hall : ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode =>
       q.2.all fun L => decide (L.weights.length ≤ q.1.n))
       (encProd encScanMeta (encList encIntLTFCode)) encBool :=
-    allWithInput (test := fun q L => decide (L.weights.length ≤ q.1.n)) hg
-      ((binary_le'
-        (unary_to_binary.comp (length_list'
-          (encIntLTFCode_weights_polyTime
-            (snd (encProd encScanMeta (encList encIntLTFCode)) encIntLTFCode))))
-        (hn.comp (fst (encProd encScanMeta (encList encIntLTFCode)) encIntLTFCode))).of_enc_eq
-        fun _ => rfl)
-  have hv := bool_and' (encScanMeta_valid_polyTime hst) hall
-  exact encScanMeta_mk_polyTime hn hM hK hW hL hv
+    allWithInput (test := fun (q : ScanMeta × List IntLTFCode) (L : IntLTFCode) =>
+      decide (L.weights.length ≤ q.1.n)) (snd _ _) (binary_le' (by polytime) (by polytime))
+  polytime [scanMetaStep]
 
 private theorem polyTime_inFastRegimeOfMeta :
     ComputableInPolyTime inFastRegimeOfMeta encScanMeta encBool := by
-  have hM := encScanMeta_M_polyTime (id' (encIn := encScanMeta))
-  have hK_u := encScanMeta_K_polyTime (id' (encIn := encScanMeta))
-  have hK := unary_to_binary.comp hK_u
-  have hB := binary_max' (const 1) (binary_mul' hM hK)
-  have hbase := binary_mul' (binary_mul' (const 4) hM) (binary_pow' hB hK_u)
-  have hpow9 := binary_pow' hbase (const (encOut := encUnary) 9)
-  have hsz := unary_to_binary.comp (binary_size.comp (binary_sub' hpow9 (const 1)))
-  have hhalf := binary_div' (binary_add' (encScanMeta_n_polyTime id') (const 1)) (const 2)
-  exact bool_and' (encScanMeta_valid_polyTime id') (binary_le' hsz hhalf)
+  have hB : ComputableInPolyTime (fun m : ScanMeta => max 1 (m.M * m.K)) encScanMeta encNat :=
+    binary_max' (const 1) (by polytime)
+  have hpow : ComputableInPolyTime (fun m : ScanMeta =>
+      (4 * m.M * max 1 (m.M * m.K) ^ m.K) ^ 9) encScanMeta encNat :=
+    binary_pow' (binary_mul' (by polytime) (binary_pow' hB (by polytime))) (const 9)
+  have hsz : ComputableInPolyTime (fun m : ScanMeta =>
+      ((4 * m.M * max 1 (m.M * m.K) ^ m.K) ^ 9 - 1).size) encScanMeta encNat :=
+    unary_to_binary.comp (binary_size.comp (binary_sub' hpow (const 1)))
+  have hle : ComputableInPolyTime (fun m : ScanMeta =>
+      decide (((4 * m.M * max 1 (m.M * m.K) ^ m.K) ^ 9 - 1).size ≤ (m.n + 1) / 2))
+      encScanMeta encBool :=
+    binary_le' hsz (by polytime)
+  polytime [inFastRegimeOfMeta]
 
 private theorem polyTime_weightedBitSum :
     ComputableInPolyTime
@@ -879,63 +464,55 @@ private theorem polyTime_weightedBitSum :
   have hzip := (zip encIntBin encBool).comp
     ((fst (encList encIntBin) encBits).prod (bitsToList.comp (snd _ _)))
   have hsel : ComputableInPolyTime (fun q : ℤ × Bool => if q.2 then q.1 else 0)
-      (encProd encIntBin encBool) encIntBin :=
-    (snd encIntBin encBool).ite' (fst encIntBin encBool) (const 0)
+      (encProd encIntBin encBool) encIntBin := by polytime
   exact intBin_sum.comp ((map hsel).comp hzip)
 
 theorem polyTime_evalHalfHi :
     ComputableInPolyTime (fun p : (ℕ × IntLTFCode) × ℕ => evalHalfHi p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encIntLTFCode) encNat) encIntBin := by
-  have h1 := fst (encProd encUnary encIntLTFCode) encNat
-  have hdrop := listDropWithInput
-    (encIntLTFCode_weights_polyTime ((snd encUnary encIntLTFCode).comp h1))
-    ((fst encUnary encIntLTFCode).comp h1)
+  have hdrop : ComputableInPolyTime (fun p : (ℕ × IntLTFCode) × ℕ => p.1.2.weights.drop p.1.1)
+      (encProd (encProd encUnary encIntLTFCode) encNat) (encList encIntBin) :=
+    listDropWithInput (by polytime) (by polytime)
   exact polyTime_weightedBitSum.comp (hdrop.prod (natBits.comp (snd _ _)))
 
 theorem polyTime_evalHalfLo :
     ComputableInPolyTime (fun p : (ℕ × IntLTFCode) × ℕ => evalHalfLo p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encIntLTFCode) encNat) encIntBin := by
-  have h1 := fst (encProd encUnary encIntLTFCode) encNat
-  have hL := (snd encUnary encIntLTFCode).comp h1
-  have htake := listTakeWithInput (encIntLTFCode_weights_polyTime hL)
-    ((fst encUnary encIntLTFCode).comp h1)
-  exact intBin_sub' (encIntLTFCode_threshold_polyTime hL)
+  have htake : ComputableInPolyTime (fun p : (ℕ × IntLTFCode) × ℕ => p.1.2.weights.take p.1.1)
+      (encProd (encProd encUnary encIntLTFCode) encNat) (encList encIntBin) :=
+    listTakeWithInput (by polytime) (by polytime)
+  exact intBin_sub' (by polytime)
     (polyTime_weightedBitSum.comp (htake.prod (natBits.comp (snd _ _))))
 
 theorem polyTime_evalIntLTFCodeBits :
     ComputableInPolyTime (fun p : List Bool × IntLTFCode => evalIntLTFCodeBits p.1 p.2)
       (encProd encBits encIntLTFCode) encBool :=
-  intBin_le' (encIntLTFCode_threshold_polyTime (snd _ _))
-    (polyTime_weightedBitSum.comp
-      ((encIntLTFCode_weights_polyTime (snd _ _)).prod (fst _ _)))
+  intBin_le' (by polytime) (polyTime_weightedBitSum.comp
+    (by polytime : ComputableInPolyTime (fun p : List Bool × IntLTFCode => (p.2.weights, p.1))
+      (encProd encBits encIntLTFCode) (encProd (encList encIntBin) encBits)))
 
 theorem polyTime_keyBits :
     ComputableInPolyTime (fun p : ℕ × ℤ => keyBits p.1 p.2)
       (encProd encUnary encIntBin) encBits := by
-  have hS := fst encUnary encIntBin
-  have hz := snd encUnary encIntBin
-  have hnn := bool_not.comp (intBin_isNeg.comp hz)
-  have hpos := bitsAppend (bitsLow hS (intBin_natAbs.comp hz)) (const [true])
-  have hneg_low := bitsLow hS (binary_sub' (intBin_natAbs.comp hz) (const 1))
-  have hneg := bitsAppend
-    (bitsMapWithInput (f := fun _ b => !b) hneg_low
-      (bool_not.comp (snd (encProd encUnary encIntBin) encBool)))
+  have hneg_low : ComputableInPolyTime (fun p : ℕ × ℤ => lowBits p.1 (p.2.natAbs - 1))
+      (encProd encUnary encIntBin) encBits := by polytime
+  have hneg := bitsAppend (bitsMapWithInput (f := fun _ b => !b) hneg_low (by polytime))
     (const [false])
+  have hpos : ComputableInPolyTime (fun p : ℕ × ℤ => lowBits p.1 p.2.natAbs ++ [true])
+      (encProd encUnary encIntBin) encBits := by polytime
+  have hnn : ComputableInPolyTime (fun p : ℕ × ℤ => !(decide (p.2 < 0)))
+      (encProd encUnary encIntBin) encBool := by polytime
   refine (hnn.ite' hpos hneg).of_enc_eq fun ⟨S, z⟩ => congrArg encBits ?_
   dsimp only [keyBits]
   by_cases h : 0 ≤ z
-  · have hlt : ¬ z < 0 := by omega
-    simp [h, hlt]
-  · have hlt : z < 0 := by omega
-    simp [h, hlt]
+  · simp [h, show ¬ z < 0 by omega]
+  · simp [h, show z < 0 by omega]
 
 theorem polyTime_baseBEncode :
     ComputableInPolyTime (fun p : ℕ × List ℕ => baseBEncode p.1 p.2)
       (encProd encNat (encList encNat)) encNat := by
-  have hq := fst (encProd encNat encNat) encNat
   have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2 * p.1.1 + p.2)
-      (encProd (encProd encNat encNat) encNat) encNat :=
-    binary_add' (binary_mul' hq.snd' hq.fst') (snd _ _)
+      (encProd (encProd encNat encNat) encNat) encNat := by polytime
   have hrev := (listReverse encNat).comp (snd encNat (encList encNat))
   have hfold := foldlWith_of_bounded_growth (encA := encNat) (encL := encList encNat)
     (encB := encNat) (par := Prod.fst) (list := fun p => p.2.reverse)
@@ -961,21 +538,16 @@ theorem polyTime_checkTupleGe :
       (encProd encNat (encProd encNat (encList encNat))) encBool := by
   let encIn := encProd encNat (encProd encNat (encList encNat))
   let encSt := encProd encNat encBool
-  have hB := fst encNat (encProd encNat (encList encNat))
-  have h2 := snd encNat (encProd encNat (encList encNat))
-  have hσ := (fst encNat (encList encNat)).comp h2
-  have hβs := (snd encNat (encList encNat)).comp h2
-  have hq := fst (encProd encNat encSt) encNat
+  have hle : ComputableInPolyTime (fun p : (ℕ × (ℕ × Bool)) × ℕ =>
+      decide (p.2 ≤ p.1.2.1 % p.1.1)) (encProd (encProd encNat encSt) encNat) encBool :=
+    binary_le' (by polytime) (by polytime)
   have hstep : ComputableInPolyTime (fun p : (ℕ × (ℕ × Bool)) × ℕ =>
       (p.1.2.1 / p.1.1, p.1.2.2 && decide (p.2 ≤ p.1.2.1 % p.1.1)))
-      (encProd (encProd encNat encSt) encNat) encSt :=
-    (binary_div' ((fst encNat encBool).comp hq.snd') hq.fst').prod
-      (bool_and' ((snd encNat encBool).comp hq.snd')
-        (binary_le' (snd _ _) (binary_mod' ((fst encNat encBool).comp hq.snd') hq.fst')))
+      (encProd (encProd encNat encSt) encNat) encSt := by polytime
   have hfold := foldlWith_inv (encA := encNat) (encL := encList encNat) (encB := encSt)
     (par := Prod.fst) (list := fun p => p.2.2) (init := fun p => (p.2.1, true))
     (step := fun B st β => (st.1 / B, st.2 && decide (β ≤ st.1 % B)))
-    hB hβs (hσ.prod (const true)) hstep
+    (by polytime) (by polytime) (by polytime) hstep
     (inv := fun p st => st.1 ≤ p.2.1) (fun _ => le_rfl)
     (fun _ st _ _ hle => (Nat.div_le_self _ _).trans hle)
     (size := fun p => 2 * (encIn p).length + 5)
@@ -987,7 +559,8 @@ theorem polyTime_checkTupleGe :
             (length_le_encProd_right encNat _ p)
         exact (length_encNat_mono hle).trans hσ_le
       have h2 := encBool_length_le_two st.2
-      dsimp only [encSt]; enc_len
+      dsimp only [encSt]
+      enc_len
   exact ((snd encNat encBool).comp hfold).of_enc_eq fun p =>
     congrArg encBool (checkTupleGe_eq_foldl p.1 p.2.1 p.2.2)
 
@@ -996,35 +569,32 @@ private theorem polyTime_checkPrefixGe :
       (encProd encUnary (encProd (encList encNat) (encList encNat))) encBool := by
   have hzip := (zip encNat encNat).comp (snd encUnary (encProd (encList encNat) (encList encNat)))
   have htake := listTakeWithInput hzip (fst _ _)
-  exact allWithInput (test := fun _ (q : ℕ × ℕ) => decide (q.2 ≤ q.1)) htake
-    ((binary_le' ((snd encNat encNat).comp (snd _ _))
-      ((fst encNat encNat).comp (snd _ _))).of_enc_eq fun _ => rfl)
+  exact allWithInput (test := fun _ (q : ℕ × ℕ) => decide (q.2 ≤ q.1)) htake (by polytime)
 
 theorem polyTime_evalBndCand :
     ComputableInPolyTime (fun p : EvalParams × BndCand => evalBndCand p.1 p.2)
       (encProd encEvalParams encBndCand) (encList (encProd encBits encBool)) := by
-  have hp := fst encEvalParams encBndCand
-  have hc := snd encEvalParams encBndCand
-  have hpre := polyTime_checkPrefixGe.comp
-    ((encBndCand_r₀_polyTime hc).prod
-      ((encBndCand_bktVec_polyTime hc).prod (encBndCand_betaVec_polyTime hc)))
-  have hall := allWithInput
-    (test := fun (p : EvalParams × BndCand) (L : IntLTFCode) =>
-      decide (evalHalfLo p.1.n₂ L p.2.b ≤ evalHalfHi p.1.n₂ L p.2.a))
-    (encBndCand_gate_polyTime hc)
-    ((intBin_le'
-      (polyTime_evalHalfLo.comp
-        (((encEvalParams_n₂_polyTime (hp.comp (fst _ _))).prod (snd _ _)).prod
-          (encBndCand_b_polyTime (hc.comp (fst _ _)))))
-      (polyTime_evalHalfHi.comp
-        (((encEvalParams_n₂_polyTime (hp.comp (fst _ _))).prod (snd _ _)).prod
-          (encBndCand_a_polyTime (hc.comp (fst _ _)))))).of_enc_eq fun _ => rfl)
-  have hcond := bool_and' (bool_and' (encBndCand_active_polyTime hc) hpre) hall
-  have hbits := bitsLow (encEvalParams_n_polyTime hp)
-    (binary_add' (binary_mul' (encBndCand_a_polyTime hc) (encEvalParams_N₂_polyTime hp))
-      (encBndCand_b_polyTime hc))
-  exact hcond.ite'
-    ((ComputableInPolyTime.cons _).comp ((hbits.prod (const false)).prod (const []))) (const [])
+  have hpre : ComputableInPolyTime (fun p : EvalParams × BndCand =>
+      checkPrefixGe p.2.r₀ p.2.bktVec p.2.betaVec) (encProd encEvalParams encBndCand) encBool :=
+    polyTime_checkPrefixGe.comp (by polytime : ComputableInPolyTime
+      (fun p : EvalParams × BndCand => (p.2.r₀, p.2.bktVec, p.2.betaVec))
+      (encProd encEvalParams encBndCand)
+      (encProd encUnary (encProd (encList encNat) (encList encNat))))
+  have hall : ComputableInPolyTime (fun p : EvalParams × BndCand =>
+      p.2.gate.all fun L => decide (evalHalfLo p.1.n₂ L p.2.b ≤ evalHalfHi p.1.n₂ L p.2.a))
+      (encProd encEvalParams encBndCand) encBool :=
+    allWithInput (by polytime : ComputableInPolyTime (fun p : EvalParams × BndCand => p.2.gate)
+      (encProd encEvalParams encBndCand) (encList encIntLTFCode))
+      (intBin_le'
+        (polyTime_evalHalfLo.comp (by polytime : ComputableInPolyTime
+          (fun q : (EvalParams × BndCand) × IntLTFCode => ((q.1.1.n₂, q.2), q.1.2.b))
+          (encProd (encProd encEvalParams encBndCand) encIntLTFCode)
+          (encProd (encProd encUnary encIntLTFCode) encNat)))
+        (polyTime_evalHalfHi.comp (by polytime : ComputableInPolyTime
+          (fun q : (EvalParams × BndCand) × IntLTFCode => ((q.1.1.n₂, q.2), q.1.2.a))
+          (encProd (encProd encEvalParams encBndCand) encIntLTFCode)
+          (encProd (encProd encUnary encIntLTFCode) encNat))))
+  polytime [evalBndCand]
 
 /-! #### 4.4 Stage 0 & Stage 1 `ComputableInO` certificates -/
 
@@ -1174,9 +744,10 @@ private theorem box_scanMeta :
 
 theorem innerDim_take_le_dIn (x : SymAndThrInstance) (j : ℕ) :
     innerDim (evalParamsOf x).B (x.gates.take j) ≤ (evalParamsOf x).dIn := by
-  rw [evalParams_dIn x]
+  change innerDim (evalParamsOf x).B (x.gates.take j) ≤ innerDim (evalParamsOf x).B x.gates
   conv_rhs => rw [← List.take_append_drop j x.gates]
-  simp only [innerDim, List.map_append, List.sum_append]; omega
+  simp only [innerDim, List.map_append, List.sum_append]
+  omega
 
 private theorem foldl_innerDim_eq (B acc : ℕ) (gs : List (List IntLTFCode)) :
     gs.foldl (fun (s : ℕ × ℕ) (g : List IntLTFCode) => (s.1, s.2 + s.1 ^ g.length)) (B, acc) =
@@ -1191,14 +762,12 @@ private theorem box_innerDim :
       encSymAndThrInstance encNat (fastBox d) (fastBox d) := by
   obtain ⟨dm, hm⟩ := box_scanMeta
   have hB_poly : ComputableInPolyTime (fun m : ScanMeta => max 1 (m.M * m.K)) encScanMeta encNat :=
-    binary_max' (const 1) (binary_mul' (encScanMeta_M_polyTime id')
-      (unary_to_binary.comp (encScanMeta_K_polyTime id')))
+    binary_max' (const 1) (by polytime)
   obtain ⟨dB, hB⟩ := box_poly hm hB_poly ⟨14, fun x => encScanMeta_scanMeta_le_fastWidth x⟩
   let step : (ℕ × ℕ) × List IntLTFCode → ℕ × ℕ := fun q => (q.1.1, q.1.2 + q.1.1 ^ q.2.length)
   have hstep : ComputableInPolyTime step
-      (encProd (encProd encNat encNat) (encList encIntLTFCode)) (encProd encNat encNat) :=
-    ((fst encNat encNat).comp (fst _ _)).prod (binary_add' ((snd encNat encNat).comp (fst _ _))
-      (binary_pow' ((fst encNat encNat).comp (fst _ _)) (length_list' (snd _ _))))
+      (encProd (encProd encNat encNat) (encList encIntLTFCode)) (encProd encNat encNat) := by
+    polytime [step]
   let lMax (q : (ℕ × ℕ) × List (List IntLTFCode)) : ℕ :=
     listMax (fun j => (encProd encNat encNat (streamState q.1 step q.2 j)).length)
       (List.range (q.2.length + 1)) + listMax (fun g => (encList encIntLTFCode g).length) q.2
@@ -1224,11 +793,13 @@ private theorem box_innerDim :
         ((innerDim_take_le_dIn x j).trans (fastLen_dom x).2.2.2.2.2.2.2.1)
       enc_len [length_encNat_eq_size, fastWidth]
     have h2 : listMax (fun g => (encList encIntLTFCode g).length) x.gates ≤ fastWidth x := by
-      dsimp only [maxGateEnc, fastWidth]; omega
-    dsimp only [lMax]; omega
+      dsimp only [maxGateEnc, fastWidth]
+      omega
+    dsimp only [lMax]
+    omega
   let D := max (max dB 1) ds
   have hcomp := hsf.comp
-    (computableInO_prod_box (computableInO_prod_box hB (box_const 0)) box_gates)
+    (computableInO_prod_box (computableInO_prod_box hB (computableInO_const_box 1 0)) box_gates)
   have hbox : fastBox (max (max dB 1) 1) ≼ fastBox D :=
     BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)
   have hlen : (fun x => x.gates.length + 1) ≼ fastLen := ⟨1, fun x => by
@@ -1247,29 +818,35 @@ theorem box_evalParamsOf :
   obtain ⟨dn, hn⟩ := box_natToUnary
   obtain ⟨dm, hm⟩ := box_scanMeta
   obtain ⟨dD, hD⟩ := box_innerDim
-  have hnu := fst encUnary (encProd encScanMeta encNat)
-  have h2 := snd encUnary (encProd encScanMeta encNat)
-  have hsc := (fst encScanMeta encNat).comp h2
-  have hdi := (snd encScanMeta encNat).comp h2
-  have hn1 := (unary_div_const 2).comp (unary_add.comp (hnu.prod (const 1)))
-  have hn2 := (unary_div_const 2).comp hnu
-  have hN1 := binary_two_pow.comp hn1
-  have hN2 := binary_two_pow.comp hn2
-  have hM := encScanMeta_M_polyTime hsc
-  have hK := encScanMeta_K_polyTime hsc
-  have hW := encScanMeta_W_polyTime hsc
-  have hB := binary_max' (const 1) (binary_mul' hM (unary_to_binary.comp hK))
-  have hL := encScanMeta_lTot_polyTime hsc
-  have hbk := binary_div' (binary_sub' (binary_add' hN1 hB) (const 1)) hB
-  have hmk := encEvalParams_mk_polyTime hnu hn1 hn2 hN1 hN2 hM hK hW hB hL hdi hbk
+  let encP := encProd encUnary (encProd encScanMeta encNat)
+  have hn₁ : ComputableInPolyTime (fun p : ℕ × (ScanMeta × ℕ) => (p.1 + 1) / 2) encP encUnary :=
+    unary_div' (by polytime) (const 2)
+  have hn₂ : ComputableInPolyTime (fun p : ℕ × (ScanMeta × ℕ) => p.1 / 2) encP encUnary :=
+    unary_div' (by polytime) (const 2)
+  have hN₁ : ComputableInPolyTime (fun p : ℕ × (ScanMeta × ℕ) => 2 ^ ((p.1 + 1) / 2))
+      encP encNat := binary_pow' (const 2) hn₁
+  have hN₂ : ComputableInPolyTime (fun p : ℕ × (ScanMeta × ℕ) => 2 ^ (p.1 / 2))
+      encP encNat := binary_pow' (const 2) hn₂
+  have hB : ComputableInPolyTime (fun p : ℕ × (ScanMeta × ℕ) => max 1 (p.2.1.M * p.2.1.K))
+      encP encNat := binary_max' (const 1) (by polytime)
+  have hbk : ComputableInPolyTime (fun p : ℕ × (ScanMeta × ℕ) =>
+      (2 ^ ((p.1 + 1) / 2) + max 1 (p.2.1.M * p.2.1.K) - 1) / max 1 (p.2.1.M * p.2.1.K))
+      encP encNat := binary_div' (binary_sub' (binary_add' hN₁ hB) (const 1)) hB
+  have hmk : ComputableInPolyTime (fun p : ℕ × (ScanMeta × ℕ) =>
+      (⟨p.1, (p.1 + 1) / 2, p.1 / 2, 2 ^ ((p.1 + 1) / 2), 2 ^ (p.1 / 2), p.2.1.M, p.2.1.K,
+        p.2.1.W, max 1 (p.2.1.M * p.2.1.K), p.2.1.lTot, p.2.2,
+        (2 ^ ((p.1 + 1) / 2) + max 1 (p.2.1.M * p.2.1.K) - 1) / max 1 (p.2.1.M * p.2.1.K)⟩ :
+          EvalParams)) encP encEvalParams :=
+    encEvalParams_mk_polyTime (by polytime) hn₁ hn₂ hN₁ hN₂ (by polytime) (by polytime)
+      (by polytime) hB (by polytime) (by polytime) hbk
   obtain ⟨d, hd⟩ := box_poly (computableInO_prod_box hn (computableInO_prod_box hm hD)) hmk
     ⟨40, fun x => by
       dsimp only
       have hsc_le := encScanMeta_scanMeta_le_fastWidth x
       have hDs : (innerDim (evalParamsOf x).B x.gates).size ≤ fastWidth x := by
-        rw [← evalParams_dIn x]
         have := Nat.size_le_size (fastLen_dom x).2.2.2.2.2.2.2.1
-        dsimp only [fastWidth]; omega
+        dsimp only [evalParamsOf, fastWidth] at this ⊢
+        omega
       have hx : x.n ≤ fastWidth x := by dsimp only [fastWidth]; omega
       enc_len [encUnary_apply, List.length_replicate, length_encNat_eq_size]⟩
   exact ⟨d, hd.of_enc_eq fun _ => congrArg encEvalParams rfl⟩
@@ -1292,17 +869,8 @@ theorem box_evalRangeMap {f : EvalParams → ℕ} {g : EvalParams × ℕ → ℕ
       encSymAndThrInstance (encList encNat) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨dr, hr⟩ := box_evalRange hf hle
-  exact box_streamMapWith hP hr hg box_evalParams_sz
+  exact computableInO_streamMapWith_box hP hr hg box_evalParams_sz
     (range_len_bigO hle) ⟨1, encNat_mem_range_le hle⟩
-
-theorem polyTime_evalShiftS {α : Type} {encA : α ↪ List Bool}
-    (hp : ComputableInPolyTime (fun p : EvalParams × α => p.1) (encProd encEvalParams encA)
-      encEvalParams) :
-    ComputableInPolyTime (fun p : EvalParams × α => p.1.W + (p.1.n + 1).size)
-      (encProd encEvalParams encA) encUnary :=
-  unary_add.comp ((encEvalParams_W_polyTime hp).prod
-    (binary_size.comp (unary_to_binary.comp
-      (unary_add.comp ((encEvalParams_n_polyTime hp).prod (const 1))))))
 
 theorem box_evalShiftBits (extra : ℕ) :
     ∃ d, ComputableInO (fun x : SymAndThrInstance =>
@@ -1310,13 +878,9 @@ theorem box_evalShiftBits (extra : ℕ) :
           (evalParamsOf x).lTot.size) + extra)
       encSymAndThrInstance encNat (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
-  have hsh := unary_add.comp ((encEvalParams_W_polyTime id').prod
-    (binary_size.comp (unary_to_binary.comp
-      (unary_add.comp ((encEvalParams_n_polyTime id').prod (const 1))))))
-  have hbase := binary_add' (unary_to_binary.comp (unary_add.comp (hsh.prod (const 1))))
-    (unary_to_binary.comp (binary_size.comp (encEvalParams_lTot_polyTime id')))
-  obtain ⟨db, hb⟩ := box_poly hP (binary_add' hbase (const extra)) box_evalParams_sz
-  exact ⟨db, hb.of_enc_eq fun _ => rfl⟩
+  exact box_poly hP (by polytime : ComputableInPolyTime
+      (fun p : EvalParams => p.W + (p.n + 1).size + 1 + p.lTot.size + extra) encEvalParams encNat)
+    box_evalParams_sz
 
 theorem evalShiftBits_bigO (extra : ℕ) :
     (fun x : SymAndThrInstance =>
@@ -1331,7 +895,8 @@ theorem evalShiftBits_bigO (extra : ℕ) :
       4 * (fastWidth x + 1) := by dsimp only [fastWidth]; omega
   have hsp : (extra + 4) * (fastWidth x + 1) = extra * (fastWidth x + 1) + 4 * (fastWidth x + 1) :=
     by ring
-  rw [evalParams_n x, hsp]
+  change (evalParamsOf x).W + (x.n + 1).size + 1 + (evalParamsOf x).lTot.size + extra ≤ _
+  rw [hsp]
   omega
 
 end Cslib.Circuits.Boolean.SymAnd.ThrEval

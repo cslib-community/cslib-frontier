@@ -13,17 +13,21 @@ import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.BoxStage2
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Complexity
 
 /-!
-# Fast all-input evaluation of `SYM ∘ AND_K ∘ THR` circuits on multi-tape Turing machines
+# Fast all-input evaluation of `AND_K ∘ THR` count tables on multi-tape Turing machines
 
-This module re-exports the specification and time envelope from `ThrEval.Spec` and assembles
-Williams's fast all-input evaluation theorem for `SYM ∘ AND_K ∘ THR` circuits
-(Williams, STOC 2014, Section 3; used in [MurrayWilliams2018], Theorem 1.3): given an instance
-`x : SymAndThrInstance` consisting of `M` AND gates, each a conjunction of at most `K`
-integer-weight linear threshold gates (`IntLTFCode`) on `n` Boolean inputs, we compute the exact
-length-`2 ^ n` list `x.countList : List ℕ` of satisfied-AND counts across all `2 ^ n` inputs in
-`BitString.equivFin x.n` order.
+This module is an **intermediate evaluation step** toward `#13025`, serving the `ACC⁰[m] ∘ THR`
+evaluation and SAT pipeline of [Williams2014Thr] (Section 2, Theorems 1.1–1.2) and
+[MurrayWilliams2018] (Theorem 1.3); it is not the cited circuit lower bound or full `ACC⁰ ∘ THR`
+SAT theorem.
 
-In Williams's rectangular matrix-multiplication regime
+It re-exports the specification and time envelope from `ThrEval.Spec` and proves a native
+multi-tape Turing machine upper bound for computing the exact length-`2 ^ n` list
+`x.countList : List ℕ` of satisfied-AND counts across all `2 ^ n` inputs in
+`BitString.equivFin x.n` order, given an instance `x : SymAndThrInstance` of `M` AND gates, each a
+conjunction of at most `K` integer-weight linear threshold gates (`IntLTFCode`) on `n` Boolean
+inputs.
+
+In the rectangular matrix-multiplication regime
 `(4 * M * (max 1 (M * K)) ^ K) ^ 9 ≤ 2 ^ ((n + 1) / 2)` (with `L.weights.length ≤ n`), the
 algorithm splits `n = n₁ + n₂`, radix-sorts upper-half threshold sums into `B = max 1 (M * K)`
 buckets (`ThrEval.Buckets`, `ThrEval.BetaScan`), computes bulk satisfied-AND counts via one call
@@ -38,6 +42,8 @@ the same `countList` (`ThrEval.Complexity`).
 
 ## References
 
+* [R. R. Williams, *New Algorithms and Lower Bounds for Circuits With Linear Threshold Gates*,
+  Section 2, Theorems 1.1–1.2][Williams2014Thr]
 * [C. D. Murray, R. R. Williams, *Circuit lower bounds for nondeterministic quasi-polytime: an
   easy witness lemma for NP and NQP*, Theorem 1.3][MurrayWilliams2018]
 -/
@@ -48,12 +54,14 @@ namespace Cslib.Circuits.Boolean.SymAnd
 
 open Turing.MultiTapeTM
 
-/-- **Williams's fast all-input evaluation of `SYM ∘ AND_K ∘ THR` circuits on native multi-tape
-Turing machines** (Williams STOC 2014, Section 3; [MurrayWilliams2018], Theorem 1.3): computes
-`SymAndThrInstance.countList` unconditionally in time and space `O(symAndThrEvalTime c)` (which
-simplifies via `symAndThrEvalTime_le_of_regime` to `O((2 ^ n + 1) * (n + K + W + 1) ^ (c + 1))`
-whenever `(4 * M * (max 1 (M * K)) ^ K) ^ 9 ≤ 2 ^ ((n + 1) / 2)` and every LTF has at most `n`
-weights). -/
+/-- Intermediate evaluation step toward `#13025` (serving the `ACC⁰[m] ∘ THR` evaluation/SAT
+pipeline of [Williams2014Thr], Section 2, Theorems 1.1–1.2, and [MurrayWilliams2018],
+Theorem 1.3; not the cited circuit lower bound or full `ACC⁰ ∘ THR` SAT theorem): computes the
+`AND_K ∘ THR` all-input count table `SymAndThrInstance.countList` on a native multi-tape Turing
+machine via split-half threshold bucketing and `BigO/RectMatMul` in time and space
+`O(symAndThrEvalTime c)` (which simplifies via `symAndThrEvalTime_le_of_regime` to
+`O((2 ^ n + 1) * (n + K + W + 1) ^ (c + 1))` whenever
+`(4 * M * (max 1 (M * K)) ^ K) ^ 9 ≤ 2 ^ ((n + 1) / 2)` and every LTF has at most `n` weights). -/
 theorem computableInO_symAndThrCountList :
     ∃ c, ComputableInO SymAndThrInstance.countList encSymAndThrInstance (encList encNat)
       (symAndThrEvalTime c) (symAndThrEvalTime c) := by

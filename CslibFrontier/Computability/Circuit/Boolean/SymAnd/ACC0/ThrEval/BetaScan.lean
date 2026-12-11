@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Buckets
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 
@@ -125,7 +128,6 @@ private theorem ltf_natAbs_evalHalf_lt (x : SymAndThrInstance)
     rw [evalParams_W x]
     exact (le_listMax (f := ltfBits) hL_mem).trans
       (le_listMax (f := fun g => listMax ltfBits g) hg_mem)
-  rw [evalParams_n x]
   exact natAbs_evalHalf_lt (n := x.n) (n₂ := p.n₂) (W := p.W)
     (hvalid _ hg_mem _ hL_mem) ((le_max_left _ _).trans hW_L)
     (fun w hw => ((le_listMax (f := fun w : ℤ => w.natAbs.size + 1) hw).trans
@@ -150,8 +152,7 @@ private theorem buildSortedA_eq_flatMap (x : SymAndThrInstance) :
           evalHalfHi p.n₂ (ltfs.getD t defaultLtfEntry).ltf a⟩)
     have h1 : buildAEval p ltfs = (List.range (p.lTot * p.N₁)).map fun idx =>
         f (idx / p.N₁) (idx % p.N₁) :=
-      List.ext_getElem (by simp [buildAEval]) fun idx h1 h2 => by
-        simp [buildAEval, f, shiftS, bT]
+      List.ext_getElem (by simp [buildAEval]) fun idx _ _ => by simp [buildAEval, f, shiftS, bT]
     rw [h1, map_range_mul_eq_flatMap p.lTot p.N₁ f]
   dsimp only [sortedAOf, buildSortedA]
   rw [radixSortLSB_range_split (shiftS + 1) bT p.lTot hL_lt _ fun q hq => by
@@ -159,7 +160,7 @@ private theorem buildSortedA_eq_flatMap (x : SymAndThrInstance) :
     obtain ⟨t, ht, ha⟩ := hq
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp ha
     have ht' := List.mem_range.mp ht
-    rw [evalBits_keyBits_append (ht'.trans_le hL_lt), mul_add_div_eq (evalBits_lt _ _)]
+    rw [evalBits_keyBits_append (ht'.trans_le hL_lt), Nat.mul_add_div_of_lt t (evalBits_lt _ _)]
     exact ht', List.map_flatMap]
   refine List.flatMap_congr fun t ht => ?_
   have ht' := List.mem_range.mp ht
@@ -167,12 +168,12 @@ private theorem buildSortedA_eq_flatMap (x : SymAndThrInstance) :
   rw [radixSortLSB_eq, List.map_flatMap, List.map_flatMap]
   refine List.flatMap_congr fun v hv => ?_
   have hv' := List.mem_range.mp hv
-  rw [hae, filter_flatMap_range_eq p.lTot _ _ t fun i hi hne => by
-    rw [List.filter_eq_nil_iff]
-    intro q hq; obtain ⟨a, _, rfl⟩ := List.mem_map.mp hq
-    rw [evalBits_keyBits_append (hi.trans_le hL_lt)]
-    simp only [beq_iff_eq, pair_key_eq_iff (evalBits_lt _ _) hv']
-    exact fun h => hne h.1]
+  rw [hae, filter_flatMap_range_eq p.lTot _ _ t fun i hi hne =>
+    List.filter_eq_nil_iff.mpr fun q hq => by
+      obtain ⟨a, _, rfl⟩ := List.mem_map.mp hq
+      rw [evalBits_keyBits_append (hi.trans_le hL_lt)]
+      simp only [beq_iff_eq]
+      exact fun h => hne (Nat.mul_add_inj_right (evalBits_lt _ _) hv' h).1]
   simp only [ht', ↓reduceIte, List.filter_map, List.map_map, Function.comp_def]
   have hfeq : (List.range p.N₁).filter (fun a =>
       evalBits (shiftS + 1 + bT)
@@ -182,9 +183,9 @@ private theorem buildSortedA_eq_flatMap (x : SymAndThrInstance) :
         evalBits (shiftS + 1)
           (keyBits shiftS (evalHalfHi p.n₂ (ltfs.getD t defaultLtfEntry).ltf a)) == v) :=
     List.filter_congr fun a _ => by
-      apply Bool.eq_iff_iff.mpr
-      rw [evalBits_keyBits_append (ht'.trans_le hL_lt)]
-      simp only [beq_iff_eq, pair_key_eq_iff (evalBits_lt _ _) hv', true_and]
+      rw [evalBits_keyBits_append (ht'.trans_le hL_lt), Bool.eq_iff_iff]
+      simp only [beq_iff_eq]
+      exact ⟨fun h => (Nat.mul_add_inj_right (evalBits_lt _ _) hv' h).2, fun h => by rw [h]⟩
   rw [hfeq]
 
 theorem groupSortedA_spec (x : SymAndThrInstance)
@@ -320,7 +321,8 @@ theorem sortedABkt_getElem (x : SymAndThrInstance)
     rw [length_sortedABktOf x hvalid]; nlinarith
   rw [List.getD_eq_getElem _ _ hlt, List.getElem_of_eq hsb hlt]
   dsimp only [p, ltfs]
-  simp only [List.getElem_map, List.getElem_range, mul_add_div_eq hpos, mul_add_mod_eq hpos]
+  simp only [List.getElem_map, List.getElem_range, Nat.mul_add_div_of_lt t hpos,
+    Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hpos]
 
 /-- Query record `(t, j, r, b)` for the critical-bucket merge-scan. -/
 structure BetaQuery where
@@ -371,13 +373,12 @@ enc_structure encBetaQuery : BetaQuery where
 @[expose] def betaRawOf (x : SymAndThrInstance) : List (BetaQuery × ℕ) :=
   buildBetaRaw (evalParamsOf x) (ltfMetaFrom 0 x.gates) (sortedABktOf x)
 
-/-- Exact critical bucket `β_t(b) = sup { bktOfA t a + 1 | u_t(a) < θ_t(b) }`. -/
-@[expose] def betaTerm (p : EvalParams) (ltfs : List LtfEntry) (t b : ℕ) (a' : Fin p.N₁) : ℕ :=
+private def betaTerm (p : EvalParams) (ltfs : List LtfEntry) (t b : ℕ) (a' : Fin p.N₁) : ℕ :=
   let e := ltfs.getD t defaultLtfEntry
   if evalHalfHi p.n₂ e.ltf a'.val < evalHalfLo p.n₂ e.ltf b then bktOfA p ltfs t a'.val + 1 else 0
 
 /-- Exact critical bucket `β_t(b)` above every `a` failing LTF `t` at `b`. -/
-@[expose] def betaSpec (p : EvalParams) (ltfs : List LtfEntry) (t b : ℕ) : ℕ :=
+def betaSpec (p : EvalParams) (ltfs : List LtfEntry) (t b : ℕ) : ℕ :=
   Finset.univ.sup (betaTerm p ltfs t b)
 
 private theorem betaSpec_lt_imp (x : SymAndThrInstance)
@@ -481,60 +482,63 @@ private def betaGroupWalk (m : ℕ) :
         betaGroupWalk (grp.2.foldl (fun acc p => max acc p.2) m) rest
 
 private theorem betaScan_group_run (t : ℕ) (st : ℕ × ℕ) (m₀ : ℕ)
-    (hm₀ : m₀ = if t == st.1 then st.2 else 0)
+    (hm₀ : m₀ = if t == st.1 then st.2 else 0) (hst : st.1 < t + 1)
     (vs : List (List (List Bool × BetaQuery) × List (List Bool × ℕ)))
     (hqt : ∀ grp ∈ vs, ∀ q ∈ grp.1, q.2.t = t) :
     let flat (ws : List (List (List Bool × BetaQuery) × List (List Bool × ℕ))) :=
       ws.flatMap fun grp =>
         grp.1.map (fun p => (p.1, (Sum.inr p.2 : (ℕ × ℕ) ⊕ BetaQuery))) ++
         grp.2.map (fun p => (p.1, (Sum.inl (t, p.2) : (ℕ × ℕ) ⊕ BetaQuery)))
-    betaScan st (flat vs) = betaGroupWalk m₀ vs := by
+    betaScan st (flat vs) = betaGroupWalk m₀ vs ∧ ((flat vs).foldl betaStep st).1 < t + 1 := by
   intro flat
+  have hq_run : ∀ (l : List (List Bool × BetaQuery)) (s : ℕ × ℕ) (m : ℕ),
+      (∀ q ∈ l, q.2.t = t) → m = (if t == s.1 then s.2 else 0) → s.1 < t + 1 →
+      let l' := l.map fun p => (p.1, (Sum.inr p.2 : (ℕ × ℕ) ⊕ BetaQuery))
+      betaScan s l' = l.map (fun p => (p.2, m)) ∧
+        (if t == (l'.foldl betaStep s).1 then (l'.foldl betaStep s).2 else 0) = m ∧
+        (l'.foldl betaStep s).1 < t + 1 := by
+    intro l
+    induction l with
+    | nil => exact fun _ _ _ hm hs => ⟨rfl, hm.symm, hs⟩
+    | cons p tl iht =>
+      intro ⟨cT, cM⟩ m hlt hm _
+      obtain ⟨h1, h2, h3⟩ := iht (t, m) m (fun q hq => hlt q (List.mem_cons_of_mem _ hq))
+        (by simp) (Nat.lt_succ_self t)
+      simp only [List.map_cons, betaScan, betaStep, List.foldl_cons,
+        hlt p (List.mem_cons_self ..), ← hm]
+      exact ⟨congrArg ((p.2, m) :: ·) h1, h2, h3⟩
+  have hd_run : ∀ (l : List (List Bool × ℕ)) (s : ℕ × ℕ) (m : ℕ),
+      m = (if t == s.1 then s.2 else 0) → s.1 < t + 1 →
+      let l' := l.map fun p => (p.1, (Sum.inl (t, p.2) : (ℕ × ℕ) ⊕ BetaQuery))
+      betaScan s l' = [] ∧
+        (if t == (l'.foldl betaStep s).1 then (l'.foldl betaStep s).2 else 0) =
+          l.foldl (fun acc p => max acc p.2) m ∧
+        (l'.foldl betaStep s).1 < t + 1 := by
+    intro l
+    induction l with
+    | nil => exact fun _ _ hm hs => ⟨rfl, hm.symm, hs⟩
+    | cons p tl iht =>
+      intro ⟨cT, cM⟩ m hm _
+      have hstep : (if t == cT then max cM p.2 else p.2) = max m p.2 := by
+        rw [hm]
+        split_ifs <;> simp
+      obtain ⟨h1, h2, h3⟩ := iht (t, max m p.2) (max m p.2) (by simp) (Nat.lt_succ_self t)
+      simp only [List.map_cons, betaScan, betaStep, List.foldl_cons, hstep]
+      exact ⟨h1, h2, h3⟩
   induction vs generalizing st m₀ with
-  | nil => simp [flat, betaScan, betaGroupWalk]
+  | nil => exact ⟨by simp [flat, betaScan, betaGroupWalk], hst⟩
   | cons grp rest ih =>
     rcases grp with ⟨qs, ds⟩
-    have hq_t : ∀ q ∈ qs, q.2.t = t := hqt (qs, ds) (List.mem_cons_self ..)
-    have hq_run : ∀ (l : List (List Bool × BetaQuery)) (s : ℕ × ℕ) (m : ℕ),
-        (∀ q ∈ l, q.2.t = t) → m = (if t == s.1 then s.2 else 0) →
-        betaScan s (l.map fun p => (p.1, (Sum.inr p.2 : (ℕ × ℕ) ⊕ BetaQuery))) =
-          l.map (fun p => (p.2, m)) ∧
-        (let s' := (l.map fun p => (p.1, (Sum.inr p.2 : (ℕ × ℕ) ⊕ BetaQuery))).foldl betaStep s
-         (if t == s'.1 then s'.2 else 0) = m) := by
-      intro l; induction l with
-      | nil => intro s m _ hm; simp [betaScan, hm]
-      | cons p tl iht =>
-        intro s m hlt hm
-        rcases s with ⟨cT, cM⟩
-        have hpt : p.2.t = t := hlt p (List.mem_cons_self ..)
-        obtain ⟨h1, h2⟩ := iht (t, m) m (fun q hq => hlt q (List.mem_cons_of_mem _ hq)) (by simp)
-        simp only [List.map_cons, betaScan, betaStep, List.foldl_cons, hpt, ← hm]
-        exact ⟨congrArg ((p.2, m) :: ·) h1, h2⟩
-    have hd_run : ∀ (l : List (List Bool × ℕ)) (s : ℕ × ℕ) (m : ℕ),
-        m = (if t == s.1 then s.2 else 0) →
-        betaScan s (l.map fun p => (p.1, (Sum.inl (t, p.2) : (ℕ × ℕ) ⊕ BetaQuery))) = [] ∧
-        (let s' := (l.map fun p => (p.1, (Sum.inl (t, p.2) : (ℕ × ℕ) ⊕ BetaQuery))).foldl betaStep s
-         (if t == s'.1 then s'.2 else 0) = l.foldl (fun acc p => max acc p.2) m) := by
-      intro l; induction l with
-      | nil => intro s m hm; simp [betaScan, hm]
-      | cons p tl iht =>
-        intro s m hm
-        rcases s with ⟨cT, cM⟩
-        have hstep : (if t == cT then max cM p.2 else p.2) = max m p.2 := by
-          rw [hm]; split_ifs <;> simp
-        obtain ⟨h1, h2⟩ := iht (t, max m p.2) (max m p.2) (by simp)
-        simp only [List.map_cons, betaScan, betaStep, List.foldl_cons, hstep]
-        exact ⟨h1, h2⟩
-    obtain ⟨hq1, hq2⟩ := hq_run qs st m₀ hq_t hm₀
-    set st1 := (qs.map fun p => (p.1, (Sum.inr p.2 : (ℕ × ℕ) ⊕ BetaQuery))).foldl betaStep st
-    obtain ⟨hd1, hd2⟩ := hd_run ds st1 m₀ hq2.symm
-    have hflat_cons : flat ((qs, ds) :: rest) =
-        (qs.map fun p => (p.1, (Sum.inr p.2 : (ℕ × ℕ) ⊕ BetaQuery))) ++
-        ((ds.map fun p => (p.1, (Sum.inl (t, p.2) : (ℕ × ℕ) ⊕ BetaQuery))) ++ flat rest) := by
-      simp [flat, List.append_assoc]
-    rw [hflat_cons, betaScan_append, hq1, betaScan_append, hd1, List.nil_append]
-    exact congrArg (qs.map (fun p => (p.2, m₀)) ++ ·)
-      (ih _ _ hd2.symm fun g hg => hqt g (List.mem_cons_of_mem _ hg))
+    obtain ⟨hq1, hq2, hq3⟩ := hq_run qs st m₀ (hqt (qs, ds) (List.mem_cons_self ..)) hm₀ hst
+    obtain ⟨hd1, hd2, hd3⟩ := hd_run ds _ m₀ hq2.symm hq3
+    obtain ⟨ih1, ih2⟩ := ih _ _ hd2.symm hd3 fun g hg => hqt g (List.mem_cons_of_mem _ hg)
+    rw [show flat ((qs, ds) :: rest) =
+      (qs.map fun p => (p.1, (Sum.inr p.2 : (ℕ × ℕ) ⊕ BetaQuery))) ++
+      ((ds.map fun p => (p.1, (Sum.inl (t, p.2) : (ℕ × ℕ) ⊕ BetaQuery))) ++ flat rest) by
+        simp [flat, List.append_assoc],
+      betaScan_append, hq1, betaScan_append, hd1, List.nil_append, List.foldl_append,
+      List.foldl_append]
+    exact ⟨congrArg (qs.map (fun p => (p.2, m₀)) ++ ·) ih1, ih2⟩
 
 private theorem foldl_max_eq_sup {α : Type*} (l : List α) (f : α → ℕ) (m : ℕ) :
     l.foldl (fun acc a => max acc (f a)) m = max m (listMax f l) := by
@@ -574,20 +578,20 @@ private theorem filter_flatMap_keyBits_eq {α : Type*} (L M shiftS bT t v : ℕ)
       ((List.range M).filter fun j => evalBits (shiftS + 1) (keyBits shiftS (zFn t j)) == v).map
         fun j => (tag :: (keyBits shiftS (zFn t j) ++ lowBits bT t), valFn t j)
     else [] := by
-  rw [filter_flatMap_range_eq L _ _ t fun i hi hne => by
-    rw [List.filter_eq_nil_iff]
-    intro q hq
-    obtain ⟨j, _, rfl⟩ := List.mem_map.mp hq
-    rw [List.tail_cons, evalBits_keyBits_append (hi.trans_le hL)]
-    simp only [beq_iff_eq, pair_key_eq_iff (evalBits_lt _ _) hv]
-    exact fun h => hne h.1]
+  rw [filter_flatMap_range_eq L _ _ t fun i hi hne =>
+    List.filter_eq_nil_iff.mpr fun q hq => by
+      obtain ⟨j, _, rfl⟩ := List.mem_map.mp hq
+      rw [List.tail_cons, evalBits_keyBits_append (hi.trans_le hL)]
+      simp only [beq_iff_eq]
+      exact fun h => hne (Nat.mul_add_inj_right (evalBits_lt _ _) hv h).1]
   split_ifs with ht
   · rw [List.filter_map]
     congr 1
     refine List.filter_congr fun j _ => ?_
-    apply Bool.eq_iff_iff.mpr
-    rw [Function.comp_apply, List.tail_cons, evalBits_keyBits_append (ht.trans_le hL)]
-    simp only [beq_iff_eq, pair_key_eq_iff (evalBits_lt _ _) hv, true_and]
+    rw [Function.comp_apply, List.tail_cons, evalBits_keyBits_append (ht.trans_le hL),
+      Bool.eq_iff_iff]
+    simp only [beq_iff_eq]
+    exact ⟨fun h => (Nat.mul_add_inj_right (evalBits_lt _ _) hv h).2, fun h => by rw [h]⟩
   · rfl
 
 private theorem betaRaw_dItems_eq_flatMap (x : SymAndThrInstance)
@@ -699,47 +703,32 @@ private theorem betaRawOf_eq_betaScan (x : SymAndThrInstance)
     betaRawOf x =
       betaScan (0, 0) ((List.range (evalParamsOf x).lTot).flatMap (betaGroupList x)) := by
   let p := evalParamsOf x
-  let ltfs := ltfMetaFrom 0 x.gates
   let shiftS := p.W + (p.n + 1).size
   let bT := p.lTot.size
   have hL_lt : p.lTot ≤ 2 ^ bT := (Nat.lt_size_self p.lTot).le
   dsimp only [betaRawOf, buildBetaRaw]
   congr 1
-  set qItems : List (List Bool × ((ℕ × ℕ) ⊕ BetaQuery)) :=
-    List.zipWith (fun e idx =>
-      (false :: (keyBits shiftS (evalHalfLo p.n₂ e.ltf (idx % p.N₂)) ++ lowBits bT (idx / p.N₂)),
-        Sum.inr ⟨idx / p.N₂, e.j, e.r, idx % p.N₂⟩))
-      ((List.range (p.lTot * p.N₂)).map fun idx => ltfs.getD (idx / p.N₂) defaultLtfEntry)
-      (List.range (p.lTot * p.N₂))
-  set dItems : List (List Bool × ((ℕ × ℕ) ⊕ BetaQuery)) :=
-    (sortedABktOf x).map fun r =>
-      (true :: (keyBits shiftS r.1.u ++ lowBits bT r.1.t), Sum.inl (r.1.t, r.2 + 1))
-  rw [show 1 + (shiftS + 1 + bT) = (shiftS + 1 + bT) + 1 by omega]
-  rw [radixSortLSB_interleaved_even_odd ((shiftS + 1 + bT) + 1) qItems dItems
+  rw [show 1 + (shiftS + 1 + bT) = (shiftS + 1 + bT) + 1 by omega,
+    radixSortLSB_interleaved_even_odd ((shiftS + 1 + bT) + 1) _ _
       (fun q => evalBits (shiftS + 1 + bT) q.1.tail)
       (fun q => evalBits (shiftS + 1 + bT) q.1.tail)]
-  · rw [Nat.add_sub_cancel, pow_add, Nat.mul_comm (2 ^ (shiftS + 1)), range_mul_eq_flatMap,
-      List.flatMap_assoc]
+  · rw [Nat.add_sub_cancel, pow_add, Nat.mul_comm (2 ^ (shiftS + 1))]
+    conv_lhs =>
+      arg 2
+      rw [← List.flatMap_range_mul]
+    rw [List.flatMap_assoc]
     simp_rw [List.flatMap_map]
-    rw [flatMap_range_drop_tail hL_lt _ fun t ht _ => by
-      rw [List.flatMap_eq_nil_iff]
-      intro v hv
-      dsimp only [qItems, dItems]
+    rw [flatMap_range_drop_tail hL_lt _ fun t ht _ => List.flatMap_eq_nil_iff.mpr fun v hv => by
       rw [betaRaw_filt_pair x hvalid t v (List.mem_range.mp hv),
         ite_eq_right (show ¬ t < p.lTot by omega)]]
     refine List.flatMap_congr fun t ht => List.flatMap_congr fun v hv => ?_
-    dsimp only [qItems, dItems]
     rw [betaRaw_filt_pair x hvalid t v (List.mem_range.mp hv), ite_eq_left (List.mem_range.mp ht)]
   · intro q hq
-    dsimp only [qItems] at hq
-    rw [betaRaw_qItems_eq_flatMap x, List.mem_flatMap] at hq
-    obtain ⟨_, _, hb⟩ := hq
+    obtain ⟨_, _, hb⟩ := List.mem_flatMap.mp (betaRaw_qItems_eq_flatMap x ▸ hq)
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp hb
     simp [evalBits_cons]
   · intro q hq
-    dsimp only [dItems] at hq
-    rw [betaRaw_dItems_eq_flatMap x hvalid, List.mem_flatMap] at hq
-    obtain ⟨_, _, hp⟩ := hq
+    obtain ⟨_, _, hp⟩ := List.mem_flatMap.mp (betaRaw_dItems_eq_flatMap x hvalid ▸ hq)
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp hp
     simp [evalBits_cons]
 
@@ -777,6 +766,7 @@ private theorem betaGroup_step_max (x : SymAndThrInstance)
   let ltfs := ltfMetaFrom 0 x.gates
   let shiftS := p.W + (p.n + 1).size
   let e := ltfs.getD t defaultLtfEntry
+  have hgl := (groupSortedA_spec x hvalid ht).1
   have le_prefMax (W : ℕ) (a' : Fin p.N₁) :
       (if evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf a'.val)) < W then
         bktOfA p ltfs t a'.val + 1 else 0) ≤ betaPrefMax x t W :=
@@ -784,50 +774,39 @@ private theorem betaGroup_step_max (x : SymAndThrInstance)
       if evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf b'.val)) < W then
         bktOfA p ltfs t b'.val + 1 else 0) (Finset.mem_univ a')
   rw [foldl_max_eq_sup]
-  apply le_antisymm
-  · refine max_le (Finset.sup_le fun a _ => ?_) (listMax_le fun q hq => ?_)
-    · split_ifs with hlt
-      · have hlt' : evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf a.val)) <
-            V + 1 := Nat.lt_succ_of_lt hlt
-        simpa only [hlt', ↓reduceIte] using le_prefMax (V + 1) a
-      · exact Nat.zero_le _
-    · obtain ⟨pos, hpos, rfl⟩ := List.mem_map.mp hq
-      obtain ⟨hpm, hpv⟩ := List.mem_filter.mp hpos
-      have hpos' := List.mem_range.mp hpm
-      have hgl := (groupSortedA_spec x hvalid ht).1
-      have hpos_g : pos < (groupSortedA p ltfs t).length := by
-        dsimp only [p, ltfs] at hpos' ⊢; omega
-      have hgd := List.getD_eq_getElem (groupSortedA p ltfs t) defaultAItem hpos_g
-      have hit := (groupSortedA_spec x hvalid ht).2.2.1 _ (List.getElem_mem hpos_g)
-      set a := ((groupSortedA p ltfs t)[pos]'hpos_g).a
-      have ha_lt : a < p.N₁ := hit.2.2.2.1
-      have hpos_eq : pos = posOfA p ltfs t a := (posOfA_spec x hvalid ht ha_lt).2 pos hpos_g rfl
-      have hv_eq : evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf a)) = V := by
-        rw [← hit.2.2.2.2, ← hgd]
-        exact beq_iff_eq.mp hpv
-      simpa only [hv_eq, Nat.lt_succ_self, ↓reduceIte, bktOfA, ← hpos_eq] using
-        le_prefMax (V + 1) ⟨a, ha_lt⟩
-  · refine Finset.sup_le fun a _ => ?_
-    split_ifs with hlt
+  refine le_antisymm (max_le (Finset.sup_le fun a _ => ?_) (listMax_le fun q hq => ?_))
+    (Finset.sup_le fun a _ => ?_)
+  · split_ifs with hlt
+    · simpa only [p, ltfs, shiftS, e, Nat.lt_succ_of_lt hlt, ↓reduceIte] using le_prefMax (V + 1) a
+    · exact Nat.zero_le _
+  · obtain ⟨pos, hpos, rfl⟩ := List.mem_map.mp hq
+    obtain ⟨hpm, hpv⟩ := List.mem_filter.mp hpos
+    have hpos_g : pos < (groupSortedA p ltfs t).length := hgl.symm ▸ List.mem_range.mp hpm
+    have hgd := List.getD_eq_getElem (groupSortedA p ltfs t) defaultAItem hpos_g
+    have hit := (groupSortedA_spec x hvalid ht).2.2.1 _ (List.getElem_mem hpos_g)
+    set a := ((groupSortedA p ltfs t)[pos]'hpos_g).a
+    have hpos_eq : pos = posOfA p ltfs t a := (posOfA_spec x hvalid ht hit.2.2.2.1).2 pos hpos_g rfl
+    have hv_eq : evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf a)) = V :=
+      hit.2.2.2.2 ▸ hgd ▸ beq_iff_eq.mp hpv
+    simpa only [hv_eq, Nat.lt_succ_self, ↓reduceIte, bktOfA, ← hpos_eq] using
+      le_prefMax (V + 1) ⟨a, hit.2.2.2.1⟩
+  · split_ifs with hlt
     · by_cases hltV :
           evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf a.val)) < V
       · exact le_trans (by simpa only [hltV, ↓reduceIte] using le_prefMax V a) (le_max_left _ _)
-      · have heqV :
-            evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf a.val)) = V := by
-          dsimp only [p, ltfs, e, shiftS] at hlt hltV ⊢; omega
-        have hp_lt := posOfA_lt x hvalid ht a.isLt
-        have hgl := (groupSortedA_spec x hvalid ht).1
-        have hp_lt_g : posOfA p ltfs t a.val < (groupSortedA p ltfs t).length := by
-          dsimp only [p, ltfs] at hp_lt ⊢; omega
-        have hgd := List.getD_eq_getElem (groupSortedA p ltfs t) defaultAItem hp_lt_g
-        have hu_eq := ((groupSortedA_spec x hvalid ht).2.2.1 _ (List.getElem_mem hp_lt_g)).2.2.2.2
+      · have hp_lt := posOfA_lt x hvalid ht a.isLt
+        have hp_g : posOfA p ltfs t a.val < (groupSortedA p ltfs t).length := hgl.symm ▸ hp_lt
+        have hu_eq := ((groupSortedA_spec x hvalid ht).2.2.1 _ (List.getElem_mem hp_g)).2.2.2.2
         rw [(posOfA_spec x hvalid ht a.isLt).1] at hu_eq
         have hmem_d : (true :: (keyBits shiftS
             ((groupSortedA p ltfs t).getD (posOfA p ltfs t a.val) defaultAItem).u ++
             lowBits p.lTot.size t), bktOfA p ltfs t a.val + 1) ∈ (betaMkGrp x t V).2 :=
-          List.mem_map.mpr ⟨posOfA p ltfs t a.val, List.mem_filter.mpr
-            ⟨List.mem_range.mpr hp_lt, by rw [hgd, hu_eq, heqV]; simp⟩, rfl⟩
-        exact le_trans (le_listMax (f := Prod.snd) hmem_d) (le_max_right _ _)
+          List.mem_map.mpr ⟨posOfA p ltfs t a.val, List.mem_filter.mpr ⟨List.mem_range.mpr hp_lt,
+            by
+              rw [List.getD_eq_getElem _ _ hp_g, hu_eq, beq_iff_eq]
+              dsimp only [p, ltfs, e, shiftS] at hlt hltV ⊢
+              omega⟩, rfl⟩
+        exact (le_listMax (f := Prod.snd) hmem_d).trans (le_max_right _ _)
     · exact Nat.zero_le _
 
 private theorem betaGroup_walk_spec (x : SymAndThrInstance)
@@ -854,27 +833,22 @@ private theorem betaGroup_walk_spec (x : SymAndThrInstance)
   | succ k ih =>
     have hsplit : (List.range (k + 1)).map (V + ·) = V :: (List.range k).map ((V + 1) + ·) := by
       rw [List.range_succ_eq_map, List.map_cons, List.map_map]
-      refine congrArg (V :: ·) (List.map_congr_left fun i _ => ?_)
-      simp only [Function.comp_apply]; omega
+      exact congrArg (V :: ·) (List.map_congr_left fun i _ => by
+        simp only [Function.comp_apply]; omega)
     obtain ⟨ih1, ih2⟩ := ih (V + 1) (by dsimp only [shiftS, p] at hV hrem ⊢; omega)
       (by dsimp only [shiftS, p] at hrem ⊢; omega)
     rw [hsplit, List.map_cons, betaGroupWalk, betaGroup_step_max x hvalid ht V]
-    refine ⟨fun r hr => ?_, ?_⟩
-    · rcases List.mem_append.mp hr with hr | hr
-      · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hr
-        obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hq
-        obtain ⟨hbm, hbv⟩ := List.mem_filter.mp hb
-        have hb' := List.mem_range.mp hbm
-        have hv_eq : evalBits (shiftS + 1) (keyBits shiftS (evalHalfLo p.n₂ e.ltf b)) = V :=
-          beq_iff_eq.mp hbv
-        refine ⟨rfl, hb', rfl, rfl, ?_⟩
-        dsimp only [betaPrefMax, betaSpec, e, shiftS, p, ltfs] at hv_eq ⊢
-        refine Finset.sup_congr rfl fun a _ => ?_
-        dsimp only [betaTerm]
-        simp only [← hv_eq, evalBits_keyBits_lt_iff
-          (ltf_natAbs_evalHalf_lt x hvalid ht a.val b).1
-          (ltf_natAbs_evalHalf_lt x hvalid ht a.val b).2]
-      · exact ih1 r hr
+    refine ⟨fun r hr => (List.mem_append.mp hr).elim (fun hr => ?_) (ih1 r), ?_⟩
+    · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hr
+      obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hq
+      obtain ⟨hbm, hbv⟩ := List.mem_filter.mp hb
+      refine ⟨rfl, List.mem_range.mp hbm, rfl, rfl, ?_⟩
+      dsimp only [betaPrefMax, betaSpec]
+      refine Finset.sup_congr rfl fun a _ => ?_
+      dsimp only [betaTerm, p, ltfs, e, shiftS] at hbv ⊢
+      simp only [← beq_iff_eq.mp hbv, evalBits_keyBits_lt_iff
+        (ltf_natAbs_evalHalf_lt x hvalid ht a.val b).1
+        (ltf_natAbs_evalHalf_lt x hvalid ht a.val b).2]
     · rw [List.map_append, ih2, List.flatMap_cons]
       congr 1
       simp [betaMkGrp, p, ltfs, e, shiftS, List.map_map, Function.comp_def]
@@ -888,22 +862,10 @@ private theorem betaGroup_perm_b (x : SymAndThrInstance) (t : ℕ) :
         evalBits (shiftS + 1) (keyBits shiftS (evalHalfLo p.n₂ e.ltf b)) == v).Perm
       (List.range p.N₂) := by
   intro p shiftS e
-  have hr := (perm_radixSortLSB (shiftS + 1)
-    ((List.range p.N₂).map fun b =>
-      (keyBits shiftS (evalHalfLo p.n₂ e.ltf b), b))).map Prod.snd
-  have hmap_r : (((List.range p.N₂).map fun b =>
-      (keyBits shiftS (evalHalfLo p.n₂ e.ltf b), b)).map Prod.snd) = List.range p.N₂ := by
-    simp [List.map_map, Function.comp_def]
+  have hr := (perm_radixSortLSB (shiftS + 1) ((List.range p.N₂).map fun b =>
+    (keyBits shiftS (evalHalfLo p.n₂ e.ltf b), b))).map Prod.snd
   rw [radixSortLSB_eq, List.map_flatMap] at hr
-  have heq : ((List.range (2 ^ (shiftS + 1))).flatMap fun v =>
-      (((List.range p.N₂).map fun b =>
-        (keyBits shiftS (evalHalfLo p.n₂ e.ltf b), b)).filter fun q =>
-          evalBits (shiftS + 1) q.1 == v).map Prod.snd) =
-      (List.range (2 ^ (shiftS + 1))).flatMap fun v =>
-        (List.range p.N₂).filter fun b =>
-          evalBits (shiftS + 1) (keyBits shiftS (evalHalfLo p.n₂ e.ltf b)) == v :=
-    List.flatMap_congr fun v _ => by rw [List.filter_map, List.map_map]; simp [Function.comp_def]
-  rwa [heq, hmap_r] at hr
+  simpa only [List.filter_map, List.map_map, Function.comp_def, List.map_id'] using hr
 
 private theorem betaRaw_group_spec (x : SymAndThrInstance)
     (hvalid : ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n)
@@ -922,7 +884,9 @@ private theorem betaRaw_group_spec (x : SymAndThrInstance)
     rcases hst with hlt | ⟨_, h0⟩
     · simp [show (t == st.1) = false by simp; omega]
     · simp [h0]
-  have hrun := betaScan_group_run t st 0 hst0 ((List.range (2 ^ (shiftS + 1))).map (betaMkGrp x t))
+  obtain ⟨hrun, hst_end⟩ := betaScan_group_run t st 0 hst0
+    (by rcases hst with hlt | ⟨h0, _⟩ <;> omega)
+    ((List.range (2 ^ (shiftS + 1))).map (betaMkGrp x t))
     (fun grp hgrp q hq => by
       obtain ⟨v, _, rfl⟩ := List.mem_map.mp hgrp
       obtain ⟨b, _, rfl⟩ := List.mem_map.mp hq
@@ -932,34 +896,14 @@ private theorem betaRaw_group_spec (x : SymAndThrInstance)
       grp.2.map (fun q => (q.1, (Sum.inl (t, q.2) : (ℕ × ℕ) ⊕ BetaQuery)))) =
         betaGroupList x t := by
     rw [List.flatMap_map]
-    refine List.flatMap_congr fun v _ => by
+    exact List.flatMap_congr fun v _ => by
       dsimp only [betaMkGrp, p, ltfs, e, shiftS]
       simp only [List.map_map, Function.comp_def]
-  dsimp only at hrun
-  rw [hflat] at hrun
-  have h0 : betaPrefMax x t 0 = 0 := by simp [betaPrefMax]
+  dsimp only at hrun hst_end
+  rw [hflat] at hrun hst_end
   obtain ⟨h1, h2⟩ := betaGroup_walk_spec x hvalid ht 0 (Nat.zero_le _)
-  simp only [Nat.sub_zero, Nat.zero_add, List.map_id', h0] at h1 h2
-  have hst_end : ((betaGroupList x t).foldl betaStep st).1 < t + 1 := by
-    have hinv : ∀ (l : List (List Bool × ((ℕ × ℕ) ⊕ BetaQuery))) (s : ℕ × ℕ),
-        (∀ q ∈ l, q.2.elim (·.1 = t) (·.t = t)) → s.1 < t + 1 →
-        (l.foldl betaStep s).1 < t + 1 := by
-      intro l
-      induction l with
-      | nil => intro _ _ h; exact h
-      | cons a rest ih =>
-        intro s hall hs
-        refine ih (betaStep s a) (fun q hq => hall q (List.mem_cons_of_mem _ hq)) ?_
-        have ha := hall a (List.mem_cons_self ..)
-        rcases a with ⟨_, ⟨t', bp1⟩ | q⟩ <;> simp only [betaStep]
-        · simp only [Sum.elim_inl] at ha; omega
-        · simp only [Sum.elim_inr] at ha; omega
-    refine hinv (betaGroupList x t) st (fun q hq => ?_) (by rcases hst with hlt | ⟨h0, _⟩ <;> omega)
-    dsimp only [betaGroupList] at hq
-    obtain ⟨v, _, hv⟩ := List.mem_flatMap.mp hq
-    rcases List.mem_append.mp hv with hv | hv
-    · obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv; rfl
-    · obtain ⟨pos, _, rfl⟩ := List.mem_map.mp hv; rfl
+  simp only [Nat.sub_zero, Nat.zero_add, List.map_id',
+    show betaPrefMax x t 0 = 0 by simp [betaPrefMax]] at h1 h2
   exact ⟨hrun ▸ h1, hrun ▸ h2 ▸ betaGroup_perm_b x t, hst_end⟩
 
 private theorem buildBetaRaw_spec (x : SymAndThrInstance)
@@ -985,63 +929,47 @@ private theorem buildBetaRaw_spec (x : SymAndThrInstance)
          (((List.range k).flatMap (betaGroupList x)).foldl betaStep (0, 0)).2 = 0)) := by
     intro k hk
     induction k with
-    | zero =>
-      exact ⟨fun _ h => by simp [betaScan] at h, by simp [betaScan], Or.inr ⟨rfl, rfl⟩⟩
+    | zero => exact ⟨fun _ h => by simp [betaScan] at h, by simp [betaScan], Or.inr ⟨rfl, rfl⟩⟩
     | succ k ih =>
       obtain ⟨ih1, ih2, ih3⟩ := ih (Nat.le_of_succ_le hk)
-      set st := ((List.range k).flatMap (betaGroupList x)).foldl betaStep (0, 0)
-      obtain ⟨hg1, hg2, hg3⟩ := betaRaw_group_spec x hvalid hk st ih3
+      obtain ⟨hg1, hg2, hg3⟩ := betaRaw_group_spec x hvalid hk _ ih3
       have hsplit : (List.range (k + 1)).flatMap (betaGroupList x) =
           (List.range k).flatMap (betaGroupList x) ++ betaGroupList x k := by
         rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-      have hscan : betaScan (0, 0) ((List.range (k + 1)).flatMap (betaGroupList x)) =
-          betaScan (0, 0) ((List.range k).flatMap (betaGroupList x)) ++
-            betaScan st (betaGroupList x k) := by
-        rw [hsplit, betaScan_append]
-      refine ⟨fun r hr => ?_, ?_, ?_⟩
-      · rw [hscan] at hr
-        rcases List.mem_append.mp hr with hr | hr
-        · obtain ⟨h1, h2, h3, h4, h5⟩ := ih1 r hr
-          exact ⟨Nat.lt_succ_of_lt h1, h2, h3, h4, h5⟩
-        · obtain ⟨h1, h2, h3, h4, h5⟩ := hg1 r hr
-          exact ⟨by omega, h2, h1 ▸ h3, h1 ▸ h4, h1 ▸ h5⟩
-      · rw [hscan, List.map_append, Nat.succ_mul, List.range_add]
-        refine ih2.append ?_
-        have hmap : (betaScan st (betaGroupList x k)).map (fun r => r.1.t * p.N₂ + r.1.b) =
-            ((betaScan st (betaGroupList x k)).map fun r => r.1.b).map (fun b => k * p.N₂ + b) := by
-          rw [List.map_map]
-          refine List.map_congr_left fun r hr => ?_
-          simp only [Function.comp_apply, (hg1 r hr).1]
-        rw [hmap]
-        exact hg2.map (k * p.N₂ + ·)
-      · rw [hsplit, List.foldl_append]; exact Or.inl hg3
+      rw [hsplit, betaScan_append]
+      dsimp only
+      rw [List.map_append, Nat.succ_mul, List.range_add, List.foldl_append]
+      refine ⟨fun r hr => (List.mem_append.mp hr).elim
+        (fun hr => let ⟨h1, h2, h3, h4, h5⟩ := ih1 r hr; ⟨Nat.lt_succ_of_lt h1, h2, h3, h4, h5⟩)
+        (fun hr => let ⟨h1, h2, h3, h4, h5⟩ := hg1 r hr
+          ⟨by omega, h2, h1 ▸ h3, h1 ▸ h4, h1 ▸ h5⟩),
+        ih2.append ?_, Or.inl hg3⟩
+      let st := ((List.range k).flatMap (betaGroupList x)).foldl betaStep (0, 0)
+      have hmap : (betaScan st (betaGroupList x k)).map (fun r => r.1.t * p.N₂ + r.1.b) =
+          ((betaScan st (betaGroupList x k)).map fun r => r.1.b).map (k * p.N₂ + ·) := by
+        rw [List.map_map]
+        exact List.map_congr_left fun r hr => by simp only [Function.comp_apply, (hg1 r hr).1]
+      exact hmap ▸ hg2.map (k * p.N₂ + ·)
   obtain ⟨h1, h2, _⟩ := hprefix p.lTot le_rfl
   exact ⟨hraw_eq ▸ h1, hraw_eq ▸ h2⟩
 
-/-- Gather `betaRaw` into a flat `lTot * N₂` table indexed by `t * N₂ + b`. -/
-@[expose] def buildBetaTable (p : EvalParams) (betaRaw : List (BetaQuery × ℕ)) : List ℕ :=
-  gatherByKey (p.lTot * p.N₂).size 0
-    (betaRaw.map fun r => (r.1.t * p.N₂ + r.1.b, r.2)) (List.range (p.lTot * p.N₂))
-
-/-- Group `betaRaw` by `(j, b)` into per-gate critical-bucket vectors. -/
-@[expose] def buildBetaVecTable (p : EvalParams) (betaRaw : List (BetaQuery × ℕ)) : List (List ℕ) :=
-  collectGrouped (p.M * p.N₂) p.K (betaRaw.map fun r => (r.1.j * p.N₂ + r.1.b, r.1.r, r.2))
-
-/-- Group `sortedABkt` by `(a, j)` into per-gate bucket-index vectors. -/
-@[expose] def buildBktVecTable (p : EvalParams) (sortedABkt : List (AItem × ℕ)) : List (List ℕ) :=
-  collectGrouped (p.N₁ * p.M) p.K (sortedABkt.map fun r => (r.1.a * p.M + r.1.j, r.1.r, r.2))
-
 /-- Flat `lTot * N₂` table of critical buckets `β_t(b)` for `x`. -/
 @[expose] def betaTableOf (x : SymAndThrInstance) : List ℕ :=
-  buildBetaTable (evalParamsOf x) (betaRawOf x)
+  let p := evalParamsOf x
+  gatherByKey (p.lTot * p.N₂).size 0
+    ((betaRawOf x).map fun r => (r.1.t * p.N₂ + r.1.b, r.2)) (List.range (p.lTot * p.N₂))
 
 /-- Flat `M * N₂` table of per-gate critical-bucket vectors for `x`. -/
 @[expose] def betaVecTableOf (x : SymAndThrInstance) : List (List ℕ) :=
-  buildBetaVecTable (evalParamsOf x) (betaRawOf x)
+  let p := evalParamsOf x
+  collectGrouped (p.M * p.N₂) p.K
+    ((betaRawOf x).map fun r => (r.1.j * p.N₂ + r.1.b, r.1.r, r.2))
 
 /-- Flat `N₁ * M` table of per-gate bucket-index vectors for `x`. -/
 @[expose] def bktVecTableOf (x : SymAndThrInstance) : List (List ℕ) :=
-  buildBktVecTable (evalParamsOf x) (sortedABktOf x)
+  let p := evalParamsOf x
+  collectGrouped (p.N₁ * p.M) p.K
+    ((sortedABktOf x).map fun r => (r.1.a * p.M + r.1.j, r.1.r, r.2))
 
 theorem buildBetaTable_spec (x : SymAndThrInstance)
     (hvalid : ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n) :
@@ -1049,11 +977,10 @@ theorem buildBetaTable_spec (x : SymAndThrInstance)
       betaSpec (evalParamsOf x) (ltfMetaFrom 0 x.gates)
         (idx / (evalParamsOf x).N₂) (idx % (evalParamsOf x).N₂) := by
   let p := evalParamsOf x
-  let ltfs := ltfMetaFrom 0 x.gates
   obtain ⟨hraw_mem, hraw_perm⟩ := buildBetaRaw_spec x hvalid
   have hnodup : (((betaRawOf x).map fun r => (r.1.t * p.N₂ + r.1.b, r.2)).map Prod.fst).Nodup := by
     rw [List.map_map]; exact hraw_perm.nodup_iff.mpr List.nodup_range
-  dsimp only [betaTableOf, buildBetaTable]
+  dsimp only [betaTableOf]
   rw [gatherByKey_eq _ _ _ _ hnodup
     (fun q hq => by
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
@@ -1061,14 +988,19 @@ theorem buildBetaTable_spec (x : SymAndThrInstance)
       exact lt_of_lt_of_le (by nlinarith) (Nat.lt_size_self _).le)
     (fun q hq => lt_of_lt_of_le (List.mem_range.mp hq) (Nat.lt_size_self _).le)]
   refine List.map_congr_left fun idx hidx => ?_
-  have hidx' := List.mem_range.mp hidx
-  obtain ⟨r, hr, _, hkey⟩ := perm_filter_eq_singleton hraw_perm hidx'
+  obtain ⟨r, hr, _, hkey⟩ := perm_filter_eq_singleton hraw_perm (List.mem_range.mp hidx)
   obtain ⟨_, hb, _, _, hval⟩ := hraw_mem r hr
   have hmem : (idx, r.2) ∈ (betaRawOf x).map fun r => (r.1.t * p.N₂ + r.1.b, r.2) :=
     List.mem_map.mpr ⟨r, hr, by rw [hkey]⟩
-  rw [find?_eq_some_of_nodup_fst hnodup hmem]
-  have hdiv : idx / (evalParamsOf x).N₂ = r.1.t := by rw [← hkey, mul_add_div_eq hb]
-  have hmod : idx % (evalParamsOf x).N₂ = r.1.b := by rw [← hkey, mul_add_mod_eq hb]
+  have hfind' : (((betaRawOf x).map fun r => (r.1.t * p.N₂ + r.1.b, r.2)).find?
+      fun e => e.1 == idx) = some (idx, r.2) := by
+    rw [show (fun e : ℕ × ℕ => e.1 == idx) = (fun u => decide (u.1 = (idx, r.2).1)) from
+      funext fun e => Bool.eq_iff_iff.mpr (by simp)]
+    exact List.find?_eq_some_of_nodup_map (f := Prod.fst) hnodup hmem
+  rw [hfind']
+  have hdiv : idx / (evalParamsOf x).N₂ = r.1.t := by rw [← hkey, Nat.mul_add_div_of_lt _ hb]
+  have hmod : idx % (evalParamsOf x).N₂ = r.1.b := by
+    rw [← hkey, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hb]
   simp only [Option.elim_some, hval, hdiv, hmod]
 
 private theorem collectGrouped_gateTable_filter_lt {α : Type*} (x : SymAndThrInstance)
@@ -1110,9 +1042,9 @@ private theorem collectGrouped_gateTable_filter_lt {α : Type*} (x : SymAndThrIn
     apply Bool.eq_iff_iff.mpr
     simp only [Bool.and_eq_true, beq_iff_eq]
     conv_lhs => rw [hg_eq, hmk_eq hju hj hui hi]
-    rw [pair_key_eq_iff hui hi]
-    refine ⟨fun ⟨⟨hjeq, hieq⟩, hreq⟩ => ⟨by rw [hut_eq, ← huj, ← hur, hjeq, hreq], hieq⟩,
-      fun ⟨hteq, hieq⟩ => ?_⟩
+    refine ⟨fun ⟨⟨hjeq, hieq⟩, hreq⟩ => by rw [hut_eq, ← huj, ← hur, hjeq, hreq, hieq],
+      fun h => ?_⟩
+    obtain ⟨hteq, hieq⟩ := Nat.mul_add_inj_right hui hi h
     have hlt_eq : ltfs[getT u]'hutm = ⟨jOf g, r₀, x.gates[jOf g][r₀]⟩ := by
       dsimp only [ltfs]
       simp only [hteq]
@@ -1122,7 +1054,7 @@ private theorem collectGrouped_gateTable_filter_lt {α : Type*} (x : SymAndThrIn
   change (src.filter fun u => mkGrp (getJ u) (getIdx u) == g && getR u == r₀).map _ = _
   rw [hpred, hfilt, List.map_singleton]
   obtain ⟨_, hui, _, _, huval⟩ := hmem u hu
-  obtain ⟨hteq, hieq⟩ := (pair_key_eq_iff hui hi).mp hkey
+  obtain ⟨hteq, hieq⟩ := Nat.mul_add_inj_right hui hi hkey
   have hu_in : u ∈ src.filter fun u => mkGrp (getJ u) (getIdx u) == g && getR u == r₀ := by
     rw [hpred, hfilt]
     exact List.mem_singleton_self u
@@ -1227,8 +1159,9 @@ theorem buildBetaVecTable_spec (x : SymAndThrInstance)
     (fun g hg => hM ▸ Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm]))
     (fun g _ => Nat.mod_lt g hN2_pos)
     (fun j hj b hb => by rw [hM]; nlinarith)
-    (fun g _ => div_mul_add_mod g _)
-    (fun _ _ hb1 hb2 => pair_key_eq_iff hb1 hb2) hraw_mem hraw_perm
+    (fun g _ => Nat.div_add_mod' g _)
+    (fun _ _ hb1 hb2 => ⟨Nat.mul_add_inj_right hb1 hb2, fun ⟨h1, h2⟩ => by rw [h1, h2]⟩)
+    hraw_mem hraw_perm
 
 private theorem sortedABkt_mem_and_perm (x : SymAndThrInstance)
     (hvalid : ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n) :
@@ -1254,8 +1187,8 @@ private theorem sortedABkt_mem_and_perm (x : SymAndThrInstance)
     rw [hgd]
     refine ⟨by rw [h1]; exact ht', h4, by rw [h1]; exact h2, by rw [h1]; exact h3, ?_⟩
     dsimp only [bktOfA]; rw [h1, ← hpeq]
-  · rw [sortedABkt_eq_flatMap x hvalid, List.map_flatMap, range_mul_eq_flatMap]
-    refine perm_flatMap_congr fun t ht => ?_
+  · rw [sortedABkt_eq_flatMap x hvalid, List.map_flatMap, ← List.flatMap_range_mul]
+    refine List.Perm.flatMap_left _ fun t ht => ?_
     have ht' := List.mem_range.mp ht
     obtain ⟨hgl, hgp, hgm, _⟩ := groupSortedA_spec x hvalid ht'
     have hmap : ((List.range p.N₁).map fun pos =>
@@ -1294,8 +1227,9 @@ theorem buildBktVecTable_spec (x : SymAndThrInstance)
       exact hM ▸ Nat.mod_lt g hMp)
     (fun g hg => Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm]))
     (fun j hj a ha => by rw [hM]; nlinarith)
-    (fun g _ => div_mul_add_mod g _)
-    (fun hj1 hj2 _ _ => by rw [pair_key_eq_iff (hM.symm ▸ hj1) (hM.symm ▸ hj2), and_comm])
+    (fun g _ => Nat.div_add_mod' g _)
+    (fun hj1 hj2 _ _ => ⟨fun h => (Nat.mul_add_inj_right (hM.symm ▸ hj1) (hM.symm ▸ hj2) h).symm,
+      fun ⟨h1, h2⟩ => by rw [h1, h2]⟩)
     hsb_mem hsb_perm
 
 end Cslib.Circuits.Boolean.SymAnd.ThrEval
