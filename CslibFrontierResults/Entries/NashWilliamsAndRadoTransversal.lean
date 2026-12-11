@@ -55,7 +55,8 @@ register_result "rado-transversal-duality" where
     { paper := Schrijver2017,
       theorem := "Exercise 10.26 (Rado's theorem; with supporting Theorems 10.9 and 10.16 for \
         defect min–max and weighted duality)",
-      locator := "dict.pdf (March 23, 2017, SHA-256 771d9383), §10.5, p. 188" }
+      locator := "dict.pdf (March 23, 2017, SHA-256 771d9383), §10.5, p. 188 (Exercise 10.26, \
+        Theorem 10.9) and §10.7, pp. 196–197 (Theorem 10.16)" }
   ]
   theorems := [
     Cslib.Combinatorics.MatroidDuality.rado_partial_transversal_minmax,
@@ -65,8 +66,8 @@ register_result "rado-transversal-duality" where
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
     at 6234d7e3c2 against Schrijver2017 (https://homepages.cwi.nl/~lex/files/dict.pdf, \
-    March 23, 2017, SHA-256 771d9383: §10.5 Exercise 10.26 p. 188; supporting matroid \
-    intersection Theorem 10.9 p. 188 & weight-splitting Theorem 10.16 pp. 196–197). Opened \
+    March 23, 2017, SHA-256 771d9383: §10.5 Exercise 10.26 & Theorem 10.9 p. 188; §10.7 \
+    weight-splitting Theorem 10.16 pp. 196–197). Opened \
     rado_partial_transversal_minmax, rado_transversal_iff, rado_weighted_transversal_duality, \
     and maxIndepWeight. Paywalled historical originals Rado1942, Ore1955, Frank1981, and \
     Schrijver2003 moved out of sources into scope."
