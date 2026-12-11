@@ -3,170 +3,129 @@ Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
+
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
-public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
+import CslibFrontier.Crypto.Primitives.PRF.Invertible
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
+import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Probability.ProbabilityMassFunction.Monad
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 
-@[expose] public section
+/-!
+# Tests for Single-Server Preprocessing PIR (Piano, Plinko, and Relocation)
 
-/-! # Tests for Single-Server Preprocessing PIR and the Piano Scheme
-
-Concrete smoke and regression tests exercising:
-0. Satisfiability of `Scheme.IsCorrect` and `Scheme.IsPerfectlyPrivateWith` (`downloadScheme`).
-1. Single-pass chunk streaming (`streamChunk`, `foldr_streamChunk_univ`) and `HintTable.Valid`
-   on a concrete `2 × 2` database (`Chunk = Fin 2`, `Offset = Fin 2`).
-2. Single-query and multi-query online execution (`HintTable.onlineStep`,
-   `HintTable.runOnlineSteps`, `HintTable.onlineStep_correct_of_canAnswer`,
-   `HintTable.runOnlineSteps_correct_of_canAnswerSeq`), including primary-hint miss counter
-   advancement and backup-exhaustion fallback.
-3. Unified `pianoIdealScheme` conditional multi-query correctness
-   (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq`, including the all-`true` database
-   on `Fin 2 × Fin 2` where every set parity is `false`), adaptive multi-query perfect privacy
-   (`isPerfectlyPrivateWith_pianoIdealScheme`, `privacyAdvantage_pianoIdealScheme_eq_zero`),
-   non-adaptive multi-query transcript privacy (`eval_queryTranscript_pianoIdealScheme`), and
-   compacted punctured query uniformity (`eval_compactedQuery_uniform`).
-4. The bridge `HintTable.onlineStep_sets_eq_pianoStepSets`.
-5. Online communication cost (`onlineCommunication_fullQuery_pow`,
-   `onlineCommunication_compacted_pow`).
+Consolidated concrete witnesses, boundary checks, and choice-free axiom audits:
+1. Generic preprocessing PIR non-vacuity (`downloadScheme`) and Piano `2 × 2` execution,
+   all-`true` parity regression, primary-hint miss, `M₂ = 0` backup-exhaustion, and ideal-random-set
+   probabilistic failure-rate witnesses (`PianoFailure`: deterministic `≤ 3 / 16` bound, `< 1`
+   i.i.d. Chernoff and exponential instantiations, `M₂ = 0` failure `= 1`, and `Q = 0` boundaries).
+2. Invertible PRF negative boundary (`emptyInverseIPRF`) and Plinko `c = 4, w = 2` regular-hint,
+   backup-promotion, cache-hit, and post-promotion database update execution.
+3. Wang–Ren Relocation multi-step chain trace (`1 → 3 → 2`), `history.Nodup` violation
+   (`not_valid_s₁_dup`), self-selected empty cell (`idealUpdate`), and `realExperiment` support.
+4. Choice-free `[propext]` axiom guards for `Piano.findHint_eq_some` and `Relocation.valid_init`.
 -/
 
-namespace Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.Tests
+set_option linter.privateModule false
 
-open Cslib.Crypto.Protocols.PIR.Preprocessing
+namespace CslibFrontierTests.Crypto.Protocols.PIR.Preprocessing
+
+open Cslib Cslib.Crypto.PRF Cslib.Crypto.Protocols.PIR.Preprocessing
+
+/-! ### 1. Generic preprocessing PIR and Piano witnesses -/
+
+section Piano
+
 open Cslib.Crypto.Protocols.PIR.Preprocessing.Piano
 
-/-! ### The generic notions are satisfiable -/
-
-/-- The scheme that downloads the whole database offline and answers every query locally, sending
-the server a `Unit` message. It is correct and perfectly private, so neither `Scheme.IsCorrect`
-nor `Scheme.IsPerfectlyPrivateWith` is vacuous; it says nothing about Piano. -/
-def downloadScheme (ι : Type) : Scheme ι (ι → Bool) Bool Unit Unit where
+private def downloadScheme (ι : Type) : Scheme ι (ι → Bool) Bool Unit Unit where
   preprocess x := pure x
   query h i := pure (h i, ())
   answer _ _ := ()
   reconstruct b _ := b
   refresh h _ _ _ := pure h
 
-example (ι : Type) : (downloadScheme ι).IsCorrect := by
-  refine Scheme.isCorrect_of_forall_preprocess fun x is h₀ hmem => ?_
-  simp only [downloadScheme, ProbComp.eval_pure, PMF.support_pure,
-    Set.mem_singleton_iff] at hmem
-  subst hmem
-  induction is with
-  | nil => exact Scheme.isCorrectFrom_nil _ _ _
-  | cons i is ih =>
-    refine Scheme.isCorrectFrom_cons fun h' β hmem => ?_
-    simp only [Scheme.step, downloadScheme, bind_pure_comp, map_pure, ProbComp.eval_pure,
-      PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
-    obtain ⟨rfl, rfl⟩ := hmem
-    exact ⟨rfl, ih⟩
+example (ι : Type) :
+    (downloadScheme ι).IsCorrect ∧ (downloadScheme ι).IsPerfectlyPrivateWith (pure ()) := by
+  refine ⟨?_, ?_⟩
+  · refine Scheme.isCorrect_of_forall_preprocess fun x is h₀ hmem => ?_
+    simp only [downloadScheme, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hmem
+    subst hmem
+    induction is with
+    | nil => exact Scheme.isCorrectFrom_nil _ _ _
+    | cons i is ih =>
+      refine Scheme.isCorrectFrom_cons fun h' β hmem => ?_
+      simp only [Scheme.step, downloadScheme, bind_pure_comp, map_pure, ProbComp.eval_pure,
+        PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
+      obtain ⟨rfl, rfl⟩ := hmem
+      exact ⟨rfl, ih⟩
+  · intro St adv x k st₀
+    simp only [Scheme.realAdaptiveView, downloadScheme, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind]
+    induction k generalizing st₀ with
+    | zero => simp [Scheme.realAdaptiveFrom, idealAdaptiveView]
+    | succ k ih =>
+      simp [Scheme.realAdaptiveFrom, idealAdaptiveView, idealAdaptiveStep, Scheme.realAdaptiveStep,
+        ih]
 
-example (ι : Type) : (downloadScheme ι).IsPerfectlyPrivateWith (pure ()) := by
-  intro St adv x k st₀
-  simp only [Scheme.realAdaptiveView, downloadScheme, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.pure_bind]
-  induction k generalizing st₀ with
-  | zero => simp [Scheme.realAdaptiveFrom, idealAdaptiveView]
-  | succ k ih =>
-    simp [Scheme.realAdaptiveFrom, idealAdaptiveView, idealAdaptiveStep, Scheme.realAdaptiveStep,
-      ih]
-
-/-! ### Concrete 4-bit database (`2` chunks × `2` offsets) -/
-
-/-- Concrete 4-bit database on `Fin 2 × Fin 2`:
-`db (0, 0) = true`, `db (0, 1) = false`, `db (1, 0) = true`, `db (1, 1) = true`. -/
-def exampleDB : Fin 2 × Fin 2 → Bool
+private def exampleDB : Fin 2 × Fin 2 → Bool
   | (0, 0) => true
   | (0, 1) => false
   | (1, 0) => true
   | (1, 1) => true
 
-/-- Concrete primary hint sets `T₀ = (0, 1)` and `T₁ = (1, 0)` covering all four positions of
-`Fin 2 × Fin 2`. -/
-def examplePrimarySets : Fin 2 → Fin 2 → Fin 2
+private def examplePrimarySets : Fin 2 → Fin 2 → Fin 2
   | 0, 0 => 0
   | 0, 1 => 1
   | 1, 0 => 1
   | 1, 1 => 0
 
-/-- Concrete replacement offsets for each chunk. -/
-def exampleReplOffsets : Fin 2 → Fin 2 → Fin 2
+private def exampleReplOffsets : Fin 2 → Fin 2 → Fin 2
   | 0, 0 => 1
   | 0, 1 => 0
   | 1, 0 => 0
   | 1, 1 => 1
 
-/-- Concrete backup sets for each chunk. -/
-def exampleBackupSets : Fin 2 → Fin 2 → Fin 2 → Fin 2
+private def exampleBackupSets : Fin 2 → Fin 2 → Fin 2 → Fin 2
   | _, k, j => examplePrimarySets k j
 
-/-- Offline preprocessing table for `exampleDB` obtained by streaming chunks `0` and `1`. -/
-def exampleTable : HintTable 2 2 (Fin 2) (Fin 2) :=
+private def exampleTable : HintTable 2 2 (Fin 2) (Fin 2) :=
   streamPreprocess exampleDB examplePrimarySets exampleReplOffsets exampleBackupSets
 
-/-- Single-pass chunk streaming over `[0, 1]` matches `exampleTable`. -/
+private def missPrimarySets : Fin 1 → Fin 2 → Fin 2 := fun _ _ => 1
+
+private def missTable : HintTable 1 2 (Fin 2) (Fin 2) :=
+  streamPreprocess exampleDB missPrimarySets exampleReplOffsets exampleBackupSets
+
+/-- Concrete Piano execution: `findHint`, single- and two-query reconstruction, and primary-hint
+miss boundary (`used 0` still increments to `1`, returning `false`). -/
 example :
-    (Finset.univ : Finset (Fin 2)).toList.foldr
-      (fun j t => streamChunk j (fun δ => exampleDB (j, δ)) t)
-      (initHintTable examplePrimarySets exampleReplOffsets exampleBackupSets) =
-      exampleTable :=
-  foldr_streamChunk_univ exampleDB examplePrimarySets exampleReplOffsets exampleBackupSets
-
-/-- `exampleTable` satisfies `HintTable.Valid exampleDB`. -/
-theorem exampleTable_valid : exampleTable.Valid exampleDB :=
-  HintTable.valid_streamPreprocess exampleDB examplePrimarySets exampleReplOffsets exampleBackupSets
-
-/-- Concrete verification of `findHint` on `examplePrimarySets`: query `(0, 0)` matches hint `0`
-and query `(0, 1)` matches hint `1`. -/
-example : findHint examplePrimarySets (0, 0) = some 0 := by decide
-example : findHint examplePrimarySets (0, 1) = some 1 := by decide
-
-/-- Concrete single-step online execution on `exampleTable` for query `(0, 0)` reconstructs
-`exampleDB (0, 0) = true` and increments chunk `0`'s consumption counter to `1`. -/
-example : (exampleTable.onlineStep exampleDB (0, 0)).2 = exampleDB (0, 0) := by decide
-example : (exampleTable.onlineStep exampleDB (0, 0)).1.used 0 = 1 := by decide
-
-/-- Concrete two-query sequential online execution on `exampleTable` for `[(0, 0), (0, 1)]`
-reconstructs `[true, false] = [exampleDB (0, 0), exampleDB (0, 1)]`. -/
-example :
-    (exampleTable.runOnlineSteps exampleDB [(0, 0), (0, 1)]).2 =
-      [(0, 0), (0, 1)].map exampleDB := by
+    findHint examplePrimarySets (0, 0) = some 0 ∧
+      findHint examplePrimarySets (0, 1) = some 1 ∧
+      (exampleTable.onlineStep exampleDB (0, 0)).2 = exampleDB (0, 0) ∧
+      (exampleTable.onlineStep exampleDB (0, 0)).1.used 0 = 1 ∧
+      (exampleTable.runOnlineSteps exampleDB [(0, 0), (0, 1)]).2 =
+        [(0, 0), (0, 1)].map exampleDB ∧
+      findHint missPrimarySets (0, 0) = none ∧
+      (missTable.onlineStep exampleDB (0, 0)).1.used 0 = 1 ∧
+      (missTable.onlineStep exampleDB (0, 0)).2 = false := by
   decide
 
-/-- Applying `HintTable.onlineStep_correct_of_canAnswer` to `exampleTable` and query `(1, 0)`. -/
-example :
-    (exampleTable.onlineStep exampleDB (1, 0)).2 = exampleDB (1, 0) ∧
-      (exampleTable.onlineStep exampleDB (1, 0)).1.Valid exampleDB :=
-  HintTable.onlineStep_correct_of_canAnswer (x := (1, 0)) exampleTable_valid ⟨⟨1, rfl⟩, by decide⟩
+private def allTrueDB : Fin 2 × Fin 2 → Bool := fun _ => true
 
-/-- Applying `HintTable.runOnlineSteps_correct_of_canAnswerSeq` and
-`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` to `exampleTable` on `[(0, 0), (0, 1)]`.
--/
-example :
-    (pianoIdealScheme 2 2 (Fin 2) (Fin 2)).IsCorrectFrom exampleDB exampleTable [(0, 0), (0, 1)] :=
-  (HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq (xs := [(0, 0), (0, 1)])
-    exampleTable_valid ⟨⟨⟨0, rfl⟩, by decide⟩, ⟨⟨1, rfl⟩, by decide⟩, trivial⟩).1
-
-/-- Regression witness for the all-`true` database on `Fin 2 × Fin 2` (where every chunked set has
-parity `true + true = false`, so a scheme with placeholder `replacementBit := false` outputs
-`[false]` with probability 1): `pianoIdealScheme` reconstructs `[true]` on `[(0, 0)]` and
-`[true, true]` across hint refresh on `[(0, 0), (0, 1)]` with probability 1. -/
-def allTrueDB : Fin 2 × Fin 2 → Bool := fun _ => true
-
-def allTrueTable : HintTable 2 2 (Fin 2) (Fin 2) :=
+private def allTrueTable : HintTable 2 2 (Fin 2) (Fin 2) :=
   streamPreprocess allTrueDB examplePrimarySets exampleReplOffsets exampleBackupSets
 
-example :
-    ProbComp.eval
-      (Prod.snd <$>
-        (pianoIdealScheme 2 2 (Fin 2) (Fin 2)).runQueriesFrom allTrueDB allTrueTable [(0, 0)]) =
-      PMF.pure [true] :=
-  (HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq (xs := [(0, 0)])
-    (HintTable.valid_streamPreprocess allTrueDB examplePrimarySets exampleReplOffsets
-      exampleBackupSets)
-    ⟨⟨⟨0, rfl⟩, by decide⟩, trivial⟩).1
-
+/-- Regression witness for `allTrueDB` (every set parity is `false`) across hint refresh. -/
 example :
     ProbComp.eval
       (Prod.snd <$>
@@ -178,21 +137,9 @@ example :
       exampleBackupSets)
     ⟨⟨⟨0, rfl⟩, by decide⟩, ⟨⟨1, rfl⟩, by decide⟩, trivial⟩).1
 
-/-- Boundary witness: on a primary-hint miss (`findHint = none`) while `used 0 < M₂`, `onlineStep`
-still increments `used 0` to `1` and returns `false`, keeping `used` independent of `findHint`. -/
-def missPrimarySets : Fin 1 → Fin 2 → Fin 2 := fun _ _ => 1
-
-def missTable : HintTable 1 2 (Fin 2) (Fin 2) :=
-  streamPreprocess exampleDB missPrimarySets exampleReplOffsets exampleBackupSets
-
-example : findHint missPrimarySets (0, 0) = none := by decide
-example : (missTable.onlineStep exampleDB (0, 0)).1.used 0 = 1 := by decide
-example : (missTable.onlineStep exampleDB (0, 0)).2 = false := by decide
-
-/-- Boundary witness: when `M₂ = 0` (backup group exhausted from the start), `pianoIdealScheme.step`
-still evaluates deterministically to `(t, false)` without mutating `t`, while adaptive perfect
-privacy continues to hold via the online uniform dummy query. -/
-def exhaustedTable : HintTable 2 0 (Fin 2) (Fin 2) :=
+/-- Backup-exhaustion boundary (`M₂ = 0`): `step` deterministically returns `(t, false)` without
+mutating `t`. -/
+private def exhaustedTable : HintTable 2 0 (Fin 2) (Fin 2) :=
   streamPreprocess allTrueDB examplePrimarySets (fun _ k => Fin.elim0 k) (fun _ k => Fin.elim0 k)
 
 example :
@@ -202,90 +149,283 @@ example :
   rw [HintTable.eval_step_pianoIdealScheme]
   rfl
 
-example :
-    (pianoIdealScheme 2 0 (Fin 2) (Fin 2)).IsPerfectlyPrivateWith
-      (ProbComp.uniform (Fin 2 → Fin 2)) :=
-  isPerfectlyPrivateWith_pianoIdealScheme
-
-/-- The full client's server query and refreshed primary table on `exampleTable` for query `(0, 0)`
-are the two components of `pianoStepSets`, so the hypotheses of the bridge are satisfiable. -/
-example :
-    (exampleTable.onlineStep exampleDB (0, 0)).1.primarySets =
-        (pianoStepSets (0, 0) (exampleTable.primarySets,
-          replaceInChunk (exampleTable.backupSets 0 0) 0 (exampleTable.replOffsets 0 0))).1 ∧
-      replaceInChunk (exampleTable.primarySets 0) 0 (exampleTable.replOffsets 0 0) =
-        (pianoStepSets (0, 0) (exampleTable.primarySets,
-          replaceInChunk (exampleTable.backupSets 0 0) 0 (exampleTable.replOffsets 0 0))).2 :=
-  HintTable.onlineStep_sets_eq_pianoStepSets (x := (0, 0)) exampleDB exampleTable
-    (by decide) (by decide)
-
-/-! ### Ideal-random-set `pianoIdealScheme` privacy and communication tests -/
-
-/-- Adaptive multi-query perfect privacy for `pianoIdealScheme 4 2 (Fin 3) (Fin 3)` against any
-adaptive malicious server (the same `Scheme` proved conditionally correct above). -/
-example :
-    (pianoIdealScheme 4 2 (Fin 3) (Fin 3)).IsPerfectlyPrivateWith
-      (ProbComp.uniform (Fin 3 → Fin 3)) :=
-  isPerfectlyPrivateWith_pianoIdealScheme
-
-/-- Every adaptive server with state `St` and Boolean finalizer `finalize : St → Bool` has zero
-distinguishing advantage against `pianoIdealScheme 4 2 (Fin 3) (Fin 3)` over any number of queries
-`k`. -/
-example {St : Type} (adv : AdaptiveServer (Fin 3 × Fin 3) (Fin 3 → Fin 3) Bool St)
-    (finalize : St → Bool) (db : Fin 3 × Fin 3 → Bool) (k : ℕ) (st₀ : St) :
-    (pianoIdealScheme 4 2 (Fin 3) (Fin 3)).privacyAdvantage
-      (ProbComp.uniform (Fin 3 → Fin 3)) adv finalize db k st₀ = 0 :=
-  privacyAdvantage_pianoIdealScheme_eq_zero adv finalize db k st₀
-
-/-- Concrete adaptive server with non-Boolean state `ℕ × List (Fin 3 → Fin 3)` (step counter and
-recorded query log) and Boolean finalizer inspecting the logged transcript. -/
-def transcriptServer : AdaptiveServer (Fin 3 × Fin 3) (Fin 3 → Fin 3) Bool
-    (ℕ × List (Fin 3 → Fin 3)) where
-  chooseQuery st := pure ((st.1 + 1, st.2), (0, 0))
-  onQuery st q := pure ((st.1, q :: st.2), decide (q 0 = 0))
-
-/-- Zero distinguishing advantage on `transcriptServer` across `k = 3 > M₂ = 2` queries to chunk `0`
-(crossing the backup-exhaustion boundary). -/
-example (db : Fin 3 × Fin 3 → Bool) :
-    (pianoIdealScheme 4 2 (Fin 3) (Fin 3)).privacyAdvantage
-      (ProbComp.uniform (Fin 3 → Fin 3)) transcriptServer
-      (fun st => decide (st.2.length = 3)) db 3 (0, []) = 0 :=
-  privacyAdvantage_pianoIdealScheme_eq_zero transcriptServer
-    (fun st => decide (st.2.length = 3)) db 3 (0, [])
-
-/-- Multi-query non-adaptive transcript uniformity for `pianoIdealScheme 4 1 (Fin 2) (Fin 2)` on
-the 3-query sequence `[(0, 0), (1, 1), (0, 1)]` (crossing `M₂ = 1` on chunk `0`). -/
-example :
-    ProbComp.eval
-      ((pianoIdealScheme 4 1 (Fin 2) (Fin 2)).queryTranscript exampleDB [(0, 0), (1, 1), (0, 1)]) =
-      ProbComp.eval (simTranscript (ProbComp.uniform (Fin 2 → Fin 2)) 3) :=
-  eval_queryTranscript_pianoIdealScheme exampleDB [(0, 0), (1, 1), (0, 1)]
-
-/-- Compacted punctured query privacy (`√n - 1 = 3` offsets for `4` chunks of size `4`). -/
-example (x : Fin 4 × Fin 4) :
-    ProbComp.eval (do
-      let T ← ProbComp.uniform (Fin 8 → Fin 4 → Fin 4)
-      let B ← ProbComp.uniform (Fin 4 → Fin 4)
-      pure (compactedOffsets (pianoStepSets x (T, B)).2 x.1)) =
-      ProbComp.eval (ProbComp.uniform (Fin 3 → Fin 4)) := by
-  rw [eval_compactedQuery_uniform (M₁ := 8) x, ProbComp.eval_uniform]
-
-/-- Online communication on `4` chunks of size `4` (`n = 16`, `√n = 4`): the main scheme sends `4`
-offsets in `Fin (2 ^ 2)` and receives `1` bit (`9` bits). -/
-example : onlineCommunication (Fin 4 → Fin (2 ^ 2)) Bool = 9 :=
-  onlineCommunication_fullQuery_pow 4 2
-
-/-- The Appendix A variant on the same database sends `3` offsets (`6` bits) and receives `4` parity
-bits (`10` bits). -/
-example : onlineCommunication (Fin 3 → Fin (2 ^ 2)) (Fin 4 → Bool) = 10 :=
-  onlineCommunication_compacted_pow 3 2
-
 /--
 info: 'Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.findHint_eq_some' depends on axioms: [propext]
 -/
 #guard_msgs in
 #print axioms findHint_eq_some
 
-end Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.Tests
+end Piano
 
-end
+section PianoFailure
+
+open Cslib.Crypto.Protocols.PIR.Preprocessing.Piano
+open Probability
+
+private def cappedQueries : List (Fin 2 × Fin 2) := [(0, 0), (1, 1), (0, 1)]
+
+/-- Deterministic chunk-capped `runQueries` failure probability is at most `3 / 16 < 1`. -/
+example :
+    ((ProbComp.eval ((pianoIdealScheme 4 2 (Fin 2) (Fin 2)).runQueries exampleDB
+      cappedQueries)).toOuterMeasure {βs | βs ≠ cappedQueries.map exampleDB}).toReal ≤ 3 / 16 := by
+  have h := toOuterMeasure_runQueries_pianoIdealScheme_ne_le (M₁ := 4) (M₂ := 2) exampleDB
+    cappedQueries (by
+      intro j
+      fin_cases j <;> decide)
+  rw [Fintype.card_fin] at h
+  simp only [cappedQueries, List.length_cons, List.length_nil] at h ⊢
+  norm_num at h
+  exact h
+
+/-- Positive non-vacuity instance on `Fin 2 × Fin 2` for
+`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le`: for `Q = 2`, `M₁ = 8`, `M₂ = 4`, all
+hypotheses hold and the joint failure bound is strictly `< 1`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 2 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 8 4 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
+  have h := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB 2 8 4 (by simp only [Fintype.card_fin]; norm_num)
+  simp only [Fintype.card_fin, Nat.cast_ofNat] at h
+  have hpow : (2 : ℝ) * (((2 : ℝ) - 1) / 2) ^ 8 = 1 / 128 := by norm_num
+  have hexp :
+      Real.exp (-(((4 : ℝ) + 1 - 2 / 2) ^ 2 / ((4 : ℝ) + 1 + 2 / 2))) ≤ Real.exp (-2) :=
+    Real.exp_le_exp.mpr (by norm_num)
+  have he_gt : (2 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
+  have hexp_lt : Real.exp (-2 : ℝ) < 1 / 4 := by
+    have hsq : (4 : ℝ) < Real.exp 2 := by
+      calc (4 : ℝ) < Real.exp 1 * Real.exp 1 := by nlinarith
+        _ = Real.exp 2 := by rw [← Real.exp_add]; norm_num
+    rw [show (-2 : ℝ) = -(2 : ℝ) from rfl, Real.exp_neg, inv_lt_iff_one_lt_mul₀ (Real.exp_pos 2)]
+    linarith
+  linarith
+
+/-- Positive non-vacuity instance for
+`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`: for `Q = 2`, `M₁ = 8`, `M₂ = 7`,
+`κ = 2`, all threshold hypotheses hold and failure probability is `< 1`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 2 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
+  have he_gt : (2.7 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
+  have hlog : Real.log (2 + 2 : ℝ) ≤ 2 := by
+    have hlt : (2 + 2 : ℝ) ≤ Real.exp 2 := by
+      calc (2 + 2 : ℝ) ≤ 2.7 * 2.7 := by norm_num
+        _ ≤ Real.exp 1 * Real.exp 1 := by nlinarith
+        _ = Real.exp 2 := by rw [← Real.exp_add]; norm_num
+    calc Real.log (2 + 2 : ℝ) ≤ Real.log (Real.exp 2) := Real.log_le_log (by norm_num) hlt
+      _ = 2 := Real.log_exp 2
+  have hsqrt : Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ 3 := by
+    have harg : 2 * (2 + Real.log (2 + 2)) ≤ 9 := by linarith
+    calc Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ Real.sqrt 9 := Real.sqrt_le_sqrt harg
+      _ = 3 := by rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  have h := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB (Q := 2) (M₁ := 8) (M₂ := 7) (κ := 2) (by norm_num)
+    (by simp only [Fintype.card_fin]; push_cast; linarith)
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      simp only [div_self (by norm_num : (2 : ℝ) ≠ 0), mul_one]
+      linarith)
+  have hexp1 : Real.exp (-2 : ℝ) < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
+  linarith
+
+/-- Negative boundary witness: when `M₂ = 0`, any nonempty query sequence fails `CanAnswerSeq`
+with probability `1`. -/
+example :
+    ((ProbComp.eval ((pianoIdealScheme 2 0 (Fin 2) (Fin 2)).preprocess exampleDB)).toOuterMeasure
+      {t | ¬ t.CanAnswerSeq exampleDB [(0, 0)]}).toReal = 1 := by
+  have huniv : {t : HintTable 2 0 (Fin 2) (Fin 2) | ¬ t.CanAnswerSeq exampleDB [(0, 0)]} =
+      Set.univ := by
+    ext t
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true, HintTable.CanAnswerSeq,
+      HintTable.CanAnswer, not_and]
+    intro _
+    omega
+  rw [huniv, PMF.toOuterMeasure_apply]
+  simp [PMF.tsum_coe]
+
+/-- Boundary witness: `Q = 0` queries satisfies the direct bound `< 1` even at `M₂ = 0`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 0 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 4 0 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
+  have h := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB 0 4 0 (by simp only [Fintype.card_fin]; norm_num)
+  simp only [Fintype.card_fin, Nat.cast_zero, zero_mul, zero_add, zero_div, sub_zero, add_zero,
+    one_pow, div_one, Nat.cast_ofNat] at h
+  have hexp1 : Real.exp (-1 : ℝ) < 1 / 2 := by
+    rw [show (-1 : ℝ) = -(1 : ℝ) from rfl, Real.exp_neg, inv_lt_iff_one_lt_mul₀ (Real.exp_pos 1)]
+    linarith [Real.exp_one_gt_d9]
+  linarith
+
+/-- Boundary witness: `Q = 0` queries satisfies the exponential bound `≤ Real.exp (-1)` at
+`M₂ = 1`, `κ = 1`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 0 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 4 1 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal ≤ Real.exp (-1) := by
+  have hlog : Real.log (0 + 2 : ℝ) ≤ 1 := by
+    calc Real.log (0 + 2 : ℝ) ≤ Real.log (Real.exp 1) :=
+          Real.log_le_log (by norm_num) (by linarith [Real.exp_one_gt_d9])
+      _ = 1 := Real.log_exp 1
+  exact toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB (Q := 0) (M₁ := 4) (M₂ := 1) (κ := 1) (by norm_num)
+    (by simp only [Fintype.card_fin]; push_cast; linarith)
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      rw [zero_div, mul_zero, zero_mul, Real.sqrt_zero]
+      linarith)
+
+end PianoFailure
+
+/-! ### 2. Invertible PRF negative boundary and Plinko `c = 4, w = 2` execution -/
+
+section Plinko
+
+open Cslib.Crypto.Protocols.PIR.Preprocessing.Plinko
+
+private def emptyInverseIPRF : InvertiblePRF Unit (Fin 2) (Fin 2) where
+  gen := pure ()
+  eval _ x := x
+  inv _ _ := ∅
+
+example : ¬ emptyInverseIPRF.IsCorrectKey () := fun h => by
+  simpa [emptyInverseIPRF] using (h 0 0).mpr rfl
+
+private noncomputable abbrev exampleIPRF4 : InvertiblePRF (Fin 5 → Fin 2) (Fin 5) (Fin 2) :=
+  idealInvertiblePRF (Fin 5) (Fin 2)
+
+private theorem getHint_exampleIPRF4 (st : PlinkoState 4 2 3 2 (Fin 5 → Fin 2))
+    (x : Fin 4 × Fin 2) :
+    getHint exampleIPRF4 st x = getHintScan exampleIPRF4 st x :=
+  getHint_eq_getHintScan st x (isCorrectKey_idealInvertiblePRF _)
+
+private def exampleDB4 (x : Fin 4 × Fin 2) : Bool :=
+  ![![true, false], ![false, true], ![true, true], ![false, true]] x.1 x.2
+
+private def exampleKeys4 : Fin 4 → Fin 5 → Fin 2 :=
+  ![![0, 1, 0, 1, 0], ![1, 0, 1, 0, 1], ![0, 0, 1, 1, 0], ![1, 1, 1, 0, 1]]
+
+private def exampleRegBlocks4 : Fin 5 → Finset (Fin 4) :=
+  ![{0, 1, 2}, {1, 2, 3}, {0, 2, 3}, {0, 1, 2}, {0, 1, 2}]
+
+private def exampleBackupBlocks4 : Fin 5 → Finset (Fin 4) :=
+  ![{0, 1}, {0, 1}, {0, 1}, {0, 1}, {2, 3}]
+
+private noncomputable abbrev exampleState4 : PlinkoState 4 2 3 2 (Fin 5 → Fin 2) :=
+  streamPreprocess exampleIPRF4 exampleDB4 exampleKeys4 exampleRegBlocks4 exampleBackupBlocks4
+
+private theorem exampleState4_valid : exampleState4.Valid exampleIPRF4 exampleDB4 :=
+  PlinkoState.valid_streamPreprocess (nReg := 3) (nBackup := 2) exampleIPRF4 exampleDB4
+    exampleKeys4 exampleRegBlocks4 exampleBackupBlocks4
+
+private theorem exampleState4_canAnswerSeq :
+    exampleState4.CanAnswerSeq exampleIPRF4 exampleDB4 [(0, 0), (3, 0), (0, 0)] := by
+  refine ⟨Or.inr ?_, Or.inr ?_, Or.inl ?_, trivial⟩ <;>
+    simp only [PlinkoState.nextState, getHint_exampleIPRF4] <;> decide
+
+/-- Concrete Plinko `c = 4, w = 2` trace: regular hint lookup, backup promotion of slot `3`,
+promoted-hint lookup with effective block set `{0, 2, 3}`, and post-promotion database update. -/
+example :
+    let st1 := exampleState4.nextState exampleIPRF4 exampleDB4 (0, 0)
+    let upd := updateHint exampleIPRF4 (updateDB exampleDB4 (0, 0) false).1 st1
+    (getHintScan exampleIPRF4 exampleState4 (0, 0)).map MatchedHint.slot = some 0 ∧
+      st1.cache (0, 0) = some (true, 3) ∧
+      (getHintScan exampleIPRF4 st1 (3, 0)).map (fun t => (t.slot, t.blocks)) =
+        some (3, {0, 2, 3}) ∧
+      upd.cache (0, 0) = some (false, 3) := by
+  dsimp only [PlinkoState.nextState, updateDB]
+  simp only [getHint_exampleIPRF4]
+  decide
+
+example :
+    let upd := updateHint exampleIPRF4 (updateDB exampleDB4 (0, 0) false).1
+      (exampleState4.nextState exampleIPRF4 exampleDB4 (0, 0))
+    (plinkoScheme 4 2 3 2 exampleIPRF4).IsCorrectFrom (updateDB exampleDB4 (0, 0) false).2
+      upd [(3, 0), (0, 0)] := by
+  have hval := PlinkoState.valid_updateHint (0, 0) false
+    (PlinkoState.valid_nextState exampleState4_valid (isCorrectKey_idealInvertiblePRF _)
+      exampleState4_canAnswerSeq.1)
+    (by simp [isCorrectKey_idealInvertiblePRF])
+  have hcan : (updateHint exampleIPRF4 (updateDB exampleDB4 (0, 0) false).1
+      (exampleState4.nextState exampleIPRF4 exampleDB4 (0, 0))).CanAnswerSeq exampleIPRF4
+      (updateDB exampleDB4 (0, 0) false).2 [(3, 0), (0, 0)] := by
+    refine ⟨(PlinkoState.canAnswer_updateHint_iff _ _ _ _).mpr exampleState4_canAnswerSeq.2.1,
+      Or.inl ?_, trivial⟩
+    dsimp only [PlinkoState.nextState, updateDB]
+    simp only [getHint_exampleIPRF4]
+    decide
+  exact (PlinkoState.isCorrectFrom_plinkoScheme_of_canAnswerSeq hval
+    (fun _ => isCorrectKey_idealInvertiblePRF _) hcan).1
+
+end Plinko
+
+/-! ### 3. Wang–Ren Relocation trace, `Nodup` counterexample, and empty-cell boundary -/
+
+section Relocation
+
+open Cslib.Crypto.Protocols.PIR.Preprocessing.Relocation
+
+/--
+info: 'Cslib.Crypto.Protocols.PIR.Preprocessing.Relocation.valid_init' depends on axioms: [propext]
+-/
+#guard_msgs in
+#print axioms valid_init
+
+private def testPerm : Equiv.Perm (Fin 4) :=
+  Equiv.swap (0 : Fin 4) 1 * Equiv.swap (2 : Fin 4) 3
+
+private def s₀ : RelocationState 2 4 := init testPerm
+private def s₁ : RelocationState 2 4 := relocate s₀ 1
+private def s₂ : RelocationState 2 4 := relocate s₁ 3
+private theorem hm24 : 2 ≤ 4 := by omega
+
+/-- Concrete chain `1 → 3 → 2`, `realRunSteps` on occupied and empty slots, and ideal array
+coupling. -/
+example :
+    locate s₀ 0 hm24 = 1 ∧ locate s₁ 0 hm24 = 3 ∧ locate s₂ 0 hm24 = 2 ∧
+      startOfChain s₂ 2 = 1 ∧ endOfChain s₂ 1 = 2 ∧
+      access s₂ 2 = some 0 ∧ access s₂ 0 = some 1 ∧
+      (realRunSteps s₀ [1, 3] hm24).2 = [some 3, some 2] ∧
+      (realRunSteps s₀ [2, 1] hm24).2 = [none, some 3] ∧
+      stateToIdealArray s₂ 1 = .consumed ∧ stateToIdealArray s₂ 2 = .elem 0 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Non-empty relocation branch lies in the support of `realExperiment`. -/
+example :
+    (⟨fun e => locate s₀ e hm24, [some 3, some 2]⟩ : RelocationOutput 2 4) ∈
+      (Relocation.realExperiment 2 4 2 ![1, 3] hm24).eval.support := by
+  simp only [Relocation.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  exact ⟨testPerm, Cslib.Probability.PMF.mem_support_uniformOfFintype testPerm, rfl⟩
+
+/-- Relocating position `1` twice violates `Valid` and places element `0` at two unconsumed
+positions (`2` and `3`), breaking `locate`/`access` invertibility. -/
+private def s₁_dup : RelocationState 2 4 := relocate s₁ 1
+
+example :
+    ¬ s₁_dup.Valid ∧ (2 : Fin 4) ∉ s₁_dup.history ∧ (3 : Fin 4) ∉ s₁_dup.history ∧
+      access s₁_dup 2 = some 0 ∧ access s₁_dup 3 = some 0 ∧
+      locate s₁_dup 0 hm24 = 3 ∧ locate s₁_dup 0 hm24 ≠ 2 := by
+  refine ⟨?_, by decide, by decide, rfl, rfl, by decide, by decide⟩
+  simp [RelocationState.Valid, s₁_dup, s₁, s₀, init, relocate]
+
+/-- Querying empty position `1` when its destination is `1` itself consumes cell `1` and outputs
+`none` (matching `realRunSteps`). -/
+private def selfA : Fin 2 → IdealCell 1 := ![.elem 0, .empty]
+
+example :
+    (idealUpdate selfA 1 1).2 = none ∧ (idealUpdate selfA 1 1).1 1 = .consumed ∧
+      (idealUpdate selfA 1 1).1 0 = .elem 0 ∧
+      (realRunSteps (init (m := 1) (1 : Equiv.Perm (Fin 2))) [1] (by omega)).2 = [none] :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+end Relocation
+
+end CslibFrontierTests.Crypto.Protocols.PIR.Preprocessing

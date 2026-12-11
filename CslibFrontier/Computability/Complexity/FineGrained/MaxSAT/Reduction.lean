@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogram
 public import CslibFrontier.Computability.Complexity.Reduction
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSPSampling
 import CslibFrontier.Computability.Complexity.FineGrained.Reduction
@@ -21,6 +20,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Probability.PMF.Event
@@ -30,16 +30,18 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # MAX-SAT / Max-CSP structures, subsampling specializations, and fixed-width SAT solver reductions
 
-This module connects `MaxSAT` (`MaxSAT.thresholdCircuit`, `MaxSAT.optimum`) and general `Max-CSP`
-(`MaxCSPInstance`, `MaxCSPSampling`) to supplied fixed-width `k`-SAT solvers (`3 ≤ k`). See
-`Cslib.Logic.PL.MaxSAT` (`CslibFrontier.Logics.Propositional.MaxSAT`) for the propositional
-weighted partial MaxSAT formulation bridged to `StructInstance.optimum` and `ThresholdLanguage`.
+This module connects `MaxSAT` (`MaxSAT.Instance`, `MaxSAT.Query`, `MaxSAT.thresholdCircuit`,
+`MaxSAT.optimum`) and general `Max-CSP` (`MaxCSPInstance`, `MaxCSPSampling`) to supplied
+fixed-width `k`-SAT solvers (`3 ≤ k`). See `Cslib.Logic.PL.MaxSAT`
+(`CslibFrontier.Logics.Propositional.MaxSAT`) for the propositional weighted partial MaxSAT
+formulation bridged to `MaxSAT.optimum` and `ThresholdLanguage`.
 
-1. **Structured encodings:** `enc_structure` encodes `StructInstance`, `ThresholdQuery`,
-   `StructSolution`, and the parameterized `MaxCSPInstance Rel ℕ`. They connect to
-   `MaxSAT.Instance`, `MaxCSPInstance.ofCNF`, and the `2 ^ (n + 1) * exp (-2 * s * δ ^ 2)`
-   (and `1 - η` sample-size) subsampling concentration and `2 * δ * m` optimality-loss theorems.
-2. **Threshold compilation (`thresholdToCNF`):** compiles a `ThresholdQuery` in polynomial time via
+1. **Structured encodings and bridges:** `enc_structure` encodes `StructSolution` and the
+   parameterized `MaxCSPInstance Rel ℕ`, alongside `MaxSAT.encInstance` and `MaxSAT.encQuery`.
+   They connect `MaxSAT.Instance`, `MaxCSPInstance.ofCNF`, and the
+   `2 ^ (n + 1) * exp (-2 * s * δ ^ 2)` (and `1 - η` sample-size) subsampling concentration and
+   `2 * δ * m` optimality-loss theorems.
+2. **Threshold compilation (`thresholdToCNF`):** compiles a `MaxSAT.Query` in polynomial time via
    `MaxSAT.thresholdCircuit` and `Compiler.toSatCNF` to a 3-CNF formula (`KSAT k` for every `3 ≤ k`)
    with at most `thresholdVarBudget workSize = 957 * workSize + 957` variables, satisfiable iff
    `cutoff ≤ optimum`.
@@ -71,8 +73,7 @@ weighted partial MaxSAT formulation bridged to `StructInstance.optimum` and `Thr
 
 ## Main definitions
 
-* `Cslib.Complexity.MaxSAT.StructInstance`, `ThresholdQuery`, `StructSolution`:
-  structured MAX-SAT instances, threshold queries, and exact optimization outputs.
+* `Cslib.Complexity.MaxSAT.StructSolution`: exact MAX-SAT / Max-CSP optimization output record.
 * `Cslib.Complexity.MaxSAT.thresholdToCNF`, `thresholdVarBudget`: polynomial-time 3-CNF threshold
   compilation and variable-count bound.
 * `Cslib.Complexity.MaxSAT.FixedWidthSATSolver`: supplied native `k`-SAT solver bundle.
@@ -100,11 +101,9 @@ weighted partial MaxSAT formulation bridged to `StructInstance.optimum` and `Thr
   `optimumMaxCSPByBinarySearch_eq_optimum`, `countQueries_optimumMaxCSPByBinarySearchQ_le`,
   `cost_optimumMaxCSPByBinarySearchQ_le`:
   correctness, `FreeM` query-count/cost bounds, and subsampling transfer theorems.
-* `Cslib.Complexity.MaxSAT.StructInstance.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight`,
-  `StructInstance.optimum_eq_logic_maxSatisfiedWeight`,
-  `StructInstance.logic_optimum_unweighted_eq`, `mem_thresholdLanguage_iff_toLogicMaxSAT`,
+* `Cslib.Complexity.MaxSAT.mem_thresholdLanguage_iff_toLogicMaxSAT`,
   `mem_thresholdLanguage_iff_logic`, `mem_thresholdLanguage_iff_hasCostAtMost`:
-  bridges to propositional MaxSAT (`Cslib.Logic.PL.MaxSAT`).
+  bridges from `ThresholdLanguage` to propositional MaxSAT (`Cslib.Logic.PL.MaxSAT`).
 
 ## References
 
@@ -118,42 +117,11 @@ namespace Cslib.Complexity.MaxSAT
 
 open Cslib.Algorithms.Lean Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Frontier
   Cslib.Logic.PL Cslib.Query Turing.MultiTapeTM ComputableInPolyTime
+open scoped Cslib.Complexity.MaxSAT
 
-/-! ### `#4391`-compliant `MaxSAT` structures, encodings, and `Max-CSP` bridges -/
+/-! ### Exact optimization output record and `Max-CSP` bridges -/
 
-/-- A MAX-SAT instance packaged as a structure with named `numVars` and `clauses` fields. -/
-@[ext]
-structure StructInstance where
-  /-- Number of declared Boolean variables (`0, …, numVars - 1`). -/
-  numVars : ℕ
-  /-- Clause list counted with multiplicity. -/
-  clauses : CNF ℕ
-  deriving DecidableEq, Repr
-
-/-- Unary declared variable count followed by `encCNF`, matching `MaxSAT.encInstance`. -/
-enc_structure encStructInstance : StructInstance where
-  numVars : encUnary, clauses : encCNF
-
-attribute [fun_prop] encStructInstance_numVars_polyTime encStructInstance_clauses_polyTime
-  encStructInstance_mk_polyTime
-
-/-- A MAX-SAT threshold decision query packaged as a structure. -/
-@[ext]
-structure ThresholdQuery where
-  /-- Underlying MAX-SAT instance. -/
-  inst : StructInstance
-  /-- Requested minimum number of satisfied clauses. -/
-  cutoff : ℕ
-  deriving DecidableEq, Repr
-
-/-- Structured threshold query encoding, matching `MaxSAT.encQuery` bit-for-bit. -/
-enc_structure encThresholdQuery : ThresholdQuery where
-  inst : encStructInstance, cutoff : encUnary
-
-attribute [fun_prop] encThresholdQuery_inst_polyTime encThresholdQuery_cutoff_polyTime
-  encThresholdQuery_mk_polyTime
-
-/-- Exact optimization output for a `StructInstance` or `MaxCSPInstance`: optimal objective value
+/-- Exact optimization output for a `MaxSAT.Instance` or `MaxCSPInstance`: optimal objective value
 paired with truth-value bits for variables `0, …, numVars - 1`. -/
 @[ext]
 structure StructSolution where
@@ -170,73 +138,49 @@ enc_structure encStructSolution : StructSolution where
 attribute [fun_prop] encStructSolution_optValue_polyTime
   encStructSolution_assignmentBits_polyTime encStructSolution_mk_polyTime
 
-namespace StructInstance
+namespace Instance
 
-/-- Underlying pair representation `MaxSAT.Instance`. -/
-@[expose] def toPair (F : StructInstance) : Instance :=
-  (F.numVars, F.clauses)
-
-/-- Wrap a pair `MaxSAT.Instance` as a `StructInstance`. -/
-@[expose] def ofPair (F : Instance) : StructInstance :=
-  ⟨F.1, F.2⟩
-
-/-- View a `StructInstance` as a Boolean `MaxCSPInstance (List Bool) ℕ`. -/
-@[expose] def toMaxCSP (F : StructInstance) : MaxCSPInstance (List Bool) ℕ :=
+/-- View a `MaxSAT.Instance` as a Boolean `MaxCSPInstance (List Bool) ℕ`. -/
+@[expose] def toMaxCSP (F : Instance) : MaxCSPInstance (List Bool) ℕ :=
   MaxCSPInstance.ofCNF F.numVars F.clauses
 
-/-- Clause-satisfaction score of `x : BitString F.numVars`. -/
-@[expose] def score (F : StructInstance) (x : BitString F.numVars) : ℕ :=
-  MaxSAT.score F.toPair x
-
-/-- Number of declared assignments achieving score at least `q`. -/
-@[expose] def thresholdCount (F : StructInstance) (q : ℕ) : ℕ :=
-  MaxSAT.thresholdCount F.toPair q
-
-/-- Maximum number of simultaneously satisfied clauses. -/
-@[expose] def optimum (F : StructInstance) : ℕ :=
-  MaxSAT.optimum F.toPair
-
-/-- Structural size: literal occurrences plus clauses. -/
-@[expose] def workSize (F : StructInstance) : ℕ :=
-  MaxSAT.workSize F.toPair
-
 @[simp]
-theorem score_toMaxCSP (F : StructInstance) (x : BitString F.numVars) :
-    F.toMaxCSP.score MaxCSP.clauseSem x = F.score x :=
+theorem score_toMaxCSP (F : Instance) (x : BitString F.numVars) :
+    F.toMaxCSP.score MaxCSP.clauseSem x = score F x :=
   MaxCSPInstance.score_ofCNF F.numVars F.clauses x
 
 @[simp]
-theorem thresholdCount_toMaxCSP (F : StructInstance) (q : ℕ) :
-    F.toMaxCSP.thresholdCount MaxCSP.clauseSem q = F.thresholdCount q :=
+theorem thresholdCount_toMaxCSP (F : Instance) (q : ℕ) :
+    F.toMaxCSP.thresholdCount MaxCSP.clauseSem q = thresholdCount F q :=
   MaxCSPInstance.thresholdCount_ofCNF F.numVars F.clauses q
 
 @[simp]
-theorem optimum_toMaxCSP (F : StructInstance) :
-    F.toMaxCSP.optimum MaxCSP.clauseSem = F.optimum :=
+theorem optimum_toMaxCSP (F : Instance) :
+    F.toMaxCSP.optimum MaxCSP.clauseSem = optimum F :=
   MaxCSPInstance.optimum_ofCNF F.numVars F.clauses
 
 @[simp]
-theorem workSize_toMaxCSP (F : StructInstance) :
-    F.toMaxCSP.workSize = F.workSize :=
+theorem workSize_toMaxCSP (F : Instance) :
+    F.toMaxCSP.workSize = workSize F :=
   MaxCSPInstance.workSize_ofCNF F.numVars F.clauses
 
-/-! #### Subsampling specializations for `StructInstance` -/
+/-! #### Subsampling specializations for `Instance` -/
 
-/-- Subsampled `s`-clause `StructInstance` indexed by `ω : Fin s → Fin F.clauses.length`. -/
-@[expose] def sample (F : StructInstance) {s : ℕ} (ω : Fin s → Fin F.clauses.length) :
-    StructInstance :=
+/-- Subsampled `s`-clause `Instance` indexed by `ω : Fin s → Fin F.clauses.length`. -/
+@[expose] def sample (F : Instance) {s : ℕ} (ω : Fin s → Fin F.clauses.length) :
+    Instance :=
   ⟨F.numVars, List.ofFn fun j => F.clauses[ω j]⟩
 
-/-- Uniform distribution over `s`-clause subsamples of a nonempty `StructInstance`. -/
-@[expose] noncomputable def samplePMF (F : StructInstance) (hm : 0 < F.clauses.length) (s : ℕ) :
+/-- Uniform distribution over `s`-clause subsamples of a nonempty `Instance`. -/
+@[expose] noncomputable def samplePMF (F : Instance) (hm : 0 < F.clauses.length) (s : ℕ) :
     _root_.PMF (Fin s → Fin F.clauses.length) :=
   MaxCSP.uniformSamplePMF F.clauses.length hm s
 
-private def castSampleIdx (F : StructInstance) {s : ℕ} (ω : Fin s → Fin F.clauses.length) :
+private def castSampleIdx (F : Instance) {s : ℕ} (ω : Fin s → Fin F.clauses.length) :
     Fin s → Fin F.toMaxCSP.constraints.length :=
   fun j => ⟨(ω j).val, by simp only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF, (ω j).isLt]⟩
 
-private theorem toMaxCSP_sample (F : StructInstance) {s : ℕ}
+private theorem toMaxCSP_sample (F : Instance) {s : ℕ}
     (ω : Fin s → Fin F.clauses.length) :
     (F.sample ω).toMaxCSP = F.toMaxCSP.sample (F.castSampleIdx ω) := by
   refine MaxCSPInstance.ext rfl ?_
@@ -244,9 +188,9 @@ private theorem toMaxCSP_sample (F : StructInstance) {s : ℕ}
   simp only [toMaxCSP, sample, MaxCSPInstance.ofCNF, List.map_ofFn, Function.comp_def,
     Fin.getElem_fin, List.getElem_map]
 
-private theorem score_toMaxCSP_sample (F : StructInstance) {s : ℕ}
+private theorem score_toMaxCSP_sample (F : Instance) {s : ℕ}
     (ω : Fin s → Fin F.clauses.length) (x : BitString F.numVars) :
-    (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x = (F.sample ω).score x := by
+    (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x = score (F.sample ω) x := by
   have hcon : (F.toMaxCSP.sample (F.castSampleIdx ω)).constraints =
       (F.sample ω).toMaxCSP.constraints :=
     congrArg MaxCSPInstance.constraints (F.toMaxCSP_sample ω).symm
@@ -254,14 +198,14 @@ private theorem score_toMaxCSP_sample (F : StructInstance) {s : ℕ}
   simp only [MaxCSPInstance.score, MaxCSPInstance.evalCount, hcon]
   rfl
 
-private theorem optimum_toMaxCSP_sample (F : StructInstance) {s : ℕ}
+private theorem optimum_toMaxCSP_sample (F : Instance) {s : ℕ}
     (ω : Fin s → Fin F.clauses.length) :
-    (F.toMaxCSP.sample (F.castSampleIdx ω)).optimum MaxCSP.clauseSem = (F.sample ω).optimum :=
+    (F.toMaxCSP.sample (F.castSampleIdx ω)).optimum MaxCSP.clauseSem = optimum (F.sample ω) :=
   Finset.sup_congr rfl fun x _ => F.score_toMaxCSP_sample ω x
 
-theorem workSize_sample_le_of_width {w : ℕ} {F : StructInstance}
+theorem workSize_sample_le_of_width {w : ℕ} {F : Instance}
     (hw : ∀ c ∈ F.clauses, c.length ≤ w) {s : ℕ} (ω : Fin s → Fin F.clauses.length) :
-    (F.sample ω).workSize ≤ (w + 1) * s := by
+    workSize (F.sample ω) ≤ (w + 1) * s := by
   rw [← workSize_toMaxCSP, toMaxCSP_sample]
   refine MaxCSPInstance.workSize_sample_le_of_width (fun c hc => ?_) _
   simp only [toMaxCSP, MaxCSPInstance.ofCNF, List.mem_map] at hc
@@ -270,13 +214,13 @@ theorem workSize_sample_le_of_width {w : ℕ} {F : StructInstance}
 
 /-- **Uniform clause-subsampling concentration for MAX-SAT (`2 ^ (n + 1) * exp (-2 * s * δ ^ 2)`).**
 -/
-theorem exists_sample_score_abs_sub_ge_le (F : StructInstance) (hm : 0 < F.clauses.length)
+theorem exists_sample_score_abs_sub_ge_le (F : Instance) (hm : 0 < F.clauses.length)
     (s : ℕ) {δ : ℝ} (hδ : 0 ≤ δ) :
     ((F.samplePMF hm s).toOuterMeasure
       {ω | ∃ x : BitString F.numVars,
         δ * (F.clauses.length : ℝ) ≤
-          |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).score x : ℝ) -
-            (F.score x : ℝ)|}).toReal ≤
+          |(F.clauses.length : ℝ) / (s : ℝ) * (score (F.sample ω) x : ℝ) -
+            (score F x : ℝ)|}).toReal ≤
       2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) := by
   have hm' : 0 < F.toMaxCSP.constraints.length := by
     simpa only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF] using hm
@@ -294,19 +238,19 @@ theorem exists_sample_score_abs_sub_ge_le (F : StructInstance) (hm : 0 < F.claus
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, toMaxCSP,
     MaxCSPInstance.length_constraints_ofCNF]
   refine exists_congr fun x => ?_
-  have hsc : (F.toMaxCSP.sample (e ω)).score MaxCSP.clauseSem x = (F.sample ω).score x :=
+  have hsc : (F.toMaxCSP.sample (e ω)).score MaxCSP.clauseSem x = score (F.sample ω) x :=
     F.score_toMaxCSP_sample ω x
-  have hfull : F.toMaxCSP.score MaxCSP.clauseSem x = F.score x := F.score_toMaxCSP x
+  have hfull : F.toMaxCSP.score MaxCSP.clauseSem x = score F x := F.score_toMaxCSP x
   change _ ↔ δ * (F.clauses.length : ℝ) ≤
     |(F.clauses.length : ℝ) / (s : ℝ) *
       (((F.toMaxCSP.sample (e ω)).score MaxCSP.clauseSem x : ℕ) : ℝ) -
       ((F.toMaxCSP.score MaxCSP.clauseSem x : ℕ) : ℝ)|
   rw [hsc, hfull]
 
-private theorem hunif_toMaxCSP (F : StructInstance) {s : ℕ}
+private theorem hunif_toMaxCSP (F : Instance) {s : ℕ}
     (ω : Fin s → Fin F.clauses.length) {ε : ℝ}
     (hunif : ∀ x : BitString F.numVars,
-      |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).score x : ℝ) - (F.score x : ℝ)| ≤ ε) :
+      |(F.clauses.length : ℝ) / (s : ℝ) * (score (F.sample ω) x : ℝ) - (score F x : ℝ)| ≤ ε) :
     ∀ x : BitString F.toMaxCSP.numVars,
       |(F.toMaxCSP.constraints.length : ℝ) / (s : ℝ) *
           ((F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x : ℝ) -
@@ -319,14 +263,14 @@ private theorem hunif_toMaxCSP (F : StructInstance) {s : ℕ}
   simpa only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF] using hunif x'
 
 /-- **The `2 * δ * m` optimality loss bound for MAX-SAT.** -/
-theorem optimum_sub_score_le_two_mul (F : StructInstance) {s : ℕ}
+theorem optimum_sub_score_le_two_mul (F : Instance) {s : ℕ}
     (ω : Fin s → Fin F.clauses.length) {δ : ℝ}
     (hunif : ∀ x : BitString F.numVars,
-      |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).score x : ℝ) - (F.score x : ℝ)| ≤
+      |(F.clauses.length : ℝ) / (s : ℝ) * (score (F.sample ω) x : ℝ) - (score F x : ℝ)| ≤
         δ * (F.clauses.length : ℝ))
     {xHat : BitString F.numVars}
-    (hmax : ∀ x : BitString F.numVars, (F.sample ω).score x ≤ (F.sample ω).score xHat) :
-    (F.optimum : ℝ) - (F.score xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ) := by
+    (hmax : ∀ x : BitString F.numVars, score (F.sample ω) x ≤ score (F.sample ω) xHat) :
+    (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ) := by
   have hunif' : ∀ x : BitString F.toMaxCSP.numVars,
       |(F.toMaxCSP.constraints.length : ℝ) / (s : ℝ) *
           ((F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x : ℝ) -
@@ -347,32 +291,32 @@ theorem optimum_sub_score_le_two_mul (F : StructInstance) {s : ℕ}
   simpa only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF] using h
 
 /-- **Deterministic rescaled sample optimum bound for MAX-SAT.** -/
-theorem abs_rescaled_optimum_sub_le (F : StructInstance) {s : ℕ}
+theorem abs_rescaled_optimum_sub_le (F : Instance) {s : ℕ}
     (ω : Fin s → Fin F.clauses.length) {ε : ℝ}
     (hunif : ∀ x : BitString F.numVars,
-      |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).score x : ℝ) - (F.score x : ℝ)| ≤ ε) :
-    |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum : ℝ) - (F.optimum : ℝ)| ≤ ε := by
+      |(F.clauses.length : ℝ) / (s : ℝ) * (score (F.sample ω) x : ℝ) - (score F x : ℝ)| ≤ ε) :
+    |(F.clauses.length : ℝ) / (s : ℝ) * (optimum (F.sample ω) : ℝ) - (optimum F : ℝ)| ≤ ε := by
   have h := F.toMaxCSP.abs_rescaled_optimum_sub_le MaxCSP.clauseSem (F.castSampleIdx ω)
     (F.hunif_toMaxCSP ω hunif)
   rw [F.optimum_toMaxCSP_sample ω, F.optimum_toMaxCSP] at h
   simpa only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF] using h
 
 /-- **Success probability (`≥ 1 - 2 ^ (n + 1) * exp (-2 * s * δ ^ 2)`) for MAX-SAT subsampling.** -/
-theorem one_sub_le_sample_good (F : StructInstance) (hm : 0 < F.clauses.length) (s : ℕ)
+theorem one_sub_le_sample_good (F : Instance) (hm : 0 < F.clauses.length) (s : ℕ)
     {δ : ℝ} (hδ : 0 ≤ δ) :
     1 - 2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) ≤
       ((F.samplePMF hm s).toOuterMeasure
         {ω | (∀ xHat : BitString F.numVars,
-            (∀ x, (F.sample ω).score x ≤ (F.sample ω).score xHat) →
-              (F.optimum : ℝ) - (F.score xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
-          |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum : ℝ) -
-            (F.optimum : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
+            (∀ x, score (F.sample ω) x ≤ score (F.sample ω) xHat) →
+              (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
+          |(F.clauses.length : ℝ) / (s : ℝ) * (optimum (F.sample ω) : ℝ) -
+            (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
   set good : Set (Fin s → Fin F.clauses.length) :=
     {ω | (∀ xHat : BitString F.numVars,
-        (∀ x, (F.sample ω).score x ≤ (F.sample ω).score xHat) →
-          (F.optimum : ℝ) - (F.score xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
-      |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum : ℝ) -
-        (F.optimum : ℝ)| ≤ δ * (F.clauses.length : ℝ)}
+        (∀ x, score (F.sample ω) x ≤ score (F.sample ω) xHat) →
+          (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
+      |(F.clauses.length : ℝ) / (s : ℝ) * (optimum (F.sample ω) : ℝ) -
+        (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}
   have hsum := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl (F.samplePMF hm s) good
   have hcompl :
       ((F.samplePMF hm s).toOuterMeasure goodᶜ).toReal ≤
@@ -383,7 +327,7 @@ theorem one_sub_le_sample_good (F : StructInstance) (hm : 0 < F.clauses.length) 
     by_contra hnb
     simp only [Set.mem_ofPred_eq, not_exists, not_le] at hnb
     have hunif : ∀ x : BitString F.numVars,
-        |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).score x : ℝ) - (F.score x : ℝ)| ≤
+        |(F.clauses.length : ℝ) / (s : ℝ) * (score (F.sample ω) x : ℝ) - (score F x : ℝ)| ≤
           δ * (F.clauses.length : ℝ) := fun x => (hnb x).le
     exact hω ⟨fun _ hmax => F.optimum_sub_score_le_two_mul ω hunif hmax,
       F.abs_rescaled_optimum_sub_le ω hunif⟩
@@ -391,21 +335,21 @@ theorem one_sub_le_sample_good (F : StructInstance) (hm : 0 < F.clauses.length) 
 
 /-- **Success probability `≥ 1 - η` for MAX-SAT subsampling under
 `(n + 1) * log 2 + log (1 / η) ≤ 2 * s * δ ^ 2`.** -/
-theorem one_sub_le_sample_good_of_sample_size (F : StructInstance) (hm : 0 < F.clauses.length)
+theorem one_sub_le_sample_good_of_sample_size (F : Instance) (hm : 0 < F.clauses.length)
     {s : ℕ} {δ η : ℝ} (hδ : 0 ≤ δ) (hη : 0 < η)
     (hs : (F.numVars + 1 : ℝ) * Real.log 2 + Real.log (1 / η) ≤ 2 * (s : ℝ) * δ ^ 2) :
     1 - η ≤
       ((F.samplePMF hm s).toOuterMeasure
         {ω | (∀ xHat : BitString F.numVars,
-            (∀ x, (F.sample ω).score x ≤ (F.sample ω).score xHat) →
-              (F.optimum : ℝ) - (F.score xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
-          |(F.clauses.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum : ℝ) -
-            (F.optimum : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
+            (∀ x, score (F.sample ω) x ≤ score (F.sample ω) xHat) →
+              (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
+          |(F.clauses.length : ℝ) / (s : ℝ) * (optimum (F.sample ω) : ℝ) -
+            (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
   have h1 := MaxCSP.two_pow_succ_mul_exp_le_eta hη hs
   have h2 := F.one_sub_le_sample_good hm s hδ
   linarith
 
-end StructInstance
+end Instance
 
 /-! ### Parameterized encoding for `MaxCSPInstance` -/
 
@@ -416,72 +360,70 @@ enc_structure encMaxCSPInstance (encRel : Rel ↪ List Bool) : MaxCSPInstance Re
 
 attribute [fun_prop] encMaxCSPInstance_numVars_polyTime encMaxCSPInstance_constraints_polyTime
 
-/-- Width-guarded compilation of a Boolean `MaxCSPInstance Rel ℕ` to a `StructInstance` via
+/-- Width-guarded compilation of a Boolean `MaxCSPInstance Rel ℕ` to a `MaxSAT.Instance` via
 forbidden-pattern `CSP.toCNFBounded`. -/
 @[expose] def maxCSPToStruct {Rel : Type} (w : ℕ) (sem : Rel → List Bool → Bool)
-    (F : MaxCSPInstance Rel ℕ) : StructInstance :=
+    (F : MaxCSPInstance Rel ℕ) : Instance :=
   ⟨F.numVars, F.constraints.toCNFBounded w sem⟩
 
 @[fun_prop]
 theorem computableInPolyTime_maxCSPToStruct {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool)
     (w : ℕ) (sem : Rel → List Bool → Bool) :
-    ComputableInPolyTime (maxCSPToStruct w sem) (encMaxCSPInstance encRel) encStructInstance := by
+    ComputableInPolyTime (maxCSPToStruct w sem) (encMaxCSPInstance encRel) encInstance := by
   have := CSP.computableInPolyTime_toCNFBounded_of_finite encRel encNat w sem
   polytime [maxCSPToStruct]
 
 theorem optimum_maxCSPToStruct_add_length {Rel : Type} {w : ℕ} (sem : Rel → List Bool → Bool)
     {F : MaxCSPInstance Rel ℕ} (hw : ∀ c ∈ F.constraints, c.scope.length ≤ w) :
-    (maxCSPToStruct w sem F).optimum + F.constraints.length =
+    optimum (maxCSPToStruct w sem F) + F.constraints.length =
       (maxCSPToStruct w sem F).clauses.length + F.optimum sem := by
   dsimp only [maxCSPToStruct]
-  rw [← StructInstance.optimum_toMaxCSP]
-  dsimp only [StructInstance.toMaxCSP]
+  rw [← Instance.optimum_toMaxCSP]
+  dsimp only [Instance.toMaxCSP]
   rw [CSP.toCNFBounded_eq_toCNF hw]
   exact F.optimum_ofCNF_toCNF_add_length sem
 
 theorem score_maxCSPToStruct_add_length {Rel : Type} {w : ℕ} (sem : Rel → List Bool → Bool)
     {F : MaxCSPInstance Rel ℕ} (hw : ∀ c ∈ F.constraints, c.scope.length ≤ w)
     (x : BitString F.numVars) :
-    (maxCSPToStruct w sem F).score x + F.constraints.length =
+    score (maxCSPToStruct w sem F) x + F.constraints.length =
       (maxCSPToStruct w sem F).clauses.length + F.score sem x := by
   dsimp only [maxCSPToStruct]
-  rw [← StructInstance.score_toMaxCSP]
-  dsimp only [StructInstance.toMaxCSP]
+  rw [← Instance.score_toMaxCSP]
+  dsimp only [Instance.toMaxCSP]
   rw [CSP.toCNFBounded_eq_toCNF hw]
   exact F.score_ofCNF_toCNF_add_length sem x
 
 /-! ### Polynomial-time threshold reduction to fixed-width `k`-SAT (`3 ≤ k`) -/
 
 /-- The MAX-SAT threshold decision language: queries `q` whose cutoff is achievable. -/
-@[expose] def ThresholdLanguage : Set ThresholdQuery :=
-  {q | q.cutoff ≤ q.inst.optimum}
+@[expose] def ThresholdLanguage : Set Query :=
+  {q | q.cutoff ≤ optimum q.inst}
 
 /-- Work-size parameter of a threshold query (`workSize` of its underlying instance). -/
-@[expose] def ThresholdQuery.workSize (q : ThresholdQuery) : ℕ :=
-  q.inst.workSize
+@[expose] def Query.workSize (q : Query) : ℕ :=
+  MaxSAT.workSize q.inst
 
-/-- Compile a `ThresholdQuery` to a 3-CNF formula via `MaxSAT.thresholdCircuit` and
-`Compiler.toSatCNF`. -/
-@[expose] def thresholdToCNF (q : ThresholdQuery) : CNF ℕ :=
-  Compiler.toSatCNF (thresholdCircuit q.inst.toPair q.cutoff) Boolean.interpretation
+/-- Compile a `Query` to a 3-CNF formula via `MaxSAT.thresholdCircuit` and `Compiler.toSatCNF`. -/
+@[expose] def thresholdToCNF (q : Query) : CNF ℕ :=
+  Compiler.toSatCNF (thresholdCircuit q.inst q.cutoff) Boolean.interpretation
 
 /-- Every clause of `thresholdToCNF q` has length at most `3`. -/
-theorem length_clause_mem_thresholdToCNF (q : ThresholdQuery) {cl : Clause ℕ}
+theorem length_clause_mem_thresholdToCNF (q : Query) {cl : Clause ℕ}
     (hcl : cl ∈ thresholdToCNF q) : cl.length ≤ 3 :=
   Compiler.length_le_of_mem_toCNF Boolean.interpretation (fun _ b => b)
     (Circuit.fanInAtMost_of_arity_le Boolean.arity_le_two _) hcl
 
-/-- `thresholdToCNF q` is satisfiable iff `q.cutoff ≤ q.inst.optimum`. -/
-theorem satisfiable_thresholdToCNF_iff (q : ThresholdQuery) :
-    (thresholdToCNF q).Satisfiable ↔ q.cutoff ≤ q.inst.optimum := by
+/-- `thresholdToCNF q` is satisfiable iff `q.cutoff ≤ optimum q.inst`. -/
+theorem satisfiable_thresholdToCNF_iff (q : Query) :
+    (thresholdToCNF q).Satisfiable ↔ q.cutoff ≤ optimum q.inst := by
   rw [thresholdToCNF, Compiler.satisfiable_toSatCNF_iff, mem_SignatureCircuitSAT]
   simp only [eval_thresholdCircuit, decide_eq_true_eq]
   rw [← thresholdCount_pos_iff, thresholdCount_pos_iff_le_optimum]
-  rfl
 
 /-- For every fixed width `k ≥ 3`, `thresholdToCNF q` belongs to `KSAT k` iff `q` belongs to
 `ThresholdLanguage`. -/
-theorem thresholdToCNF_mem_KSAT_iff {k : ℕ} (hk : 3 ≤ k) (q : ThresholdQuery) :
+theorem thresholdToCNF_mem_KSAT_iff {k : ℕ} (hk : 3 ≤ k) (q : Query) :
     thresholdToCNF q ∈ KSAT k ↔ q ∈ ThresholdLanguage := by
   simp only [KSAT, ThresholdLanguage, Set.mem_ofPred_eq, satisfiable_thresholdToCNF_iff]
   exact ⟨fun h => h.2, fun h => ⟨fun _ hcl => (length_clause_mem_thresholdToCNF q hcl).trans hk, h⟩⟩
@@ -497,53 +439,45 @@ theorem thresholdVarBudget_mono : Monotone thresholdVarBudget := fun _ _ h => by
   omega
 
 /-- `thresholdToCNF q` uses at most `thresholdVarBudget q.workSize` distinct variables. -/
-theorem numVars_thresholdToCNF_le (q : ThresholdQuery) :
+theorem numVars_thresholdToCNF_le (q : Query) :
     (thresholdToCNF q).numVars ≤ thresholdVarBudget q.workSize := by
-  have hnum := Compiler.numVars_toCNF_le (c := thresholdCircuit q.inst.toPair q.cutoff)
+  have hnum := Compiler.numVars_toCNF_le (c := thresholdCircuit q.inst q.cutoff)
     Boolean.interpretation (fun _ b => b) (Circuit.fanInAtMost_of_arity_le Boolean.arity_le_two _)
-  have hsize := size_thresholdCircuit_le q.inst.toPair q.cutoff
-  dsimp only [thresholdToCNF, Compiler.toSatCNF, thresholdVarBudget, ThresholdQuery.workSize,
-    StructInstance.workSize] at hnum ⊢
+  have hsize := size_thresholdCircuit_le q.inst q.cutoff
+  dsimp only [thresholdToCNF, Compiler.toSatCNF, thresholdVarBudget, Query.workSize] at hnum ⊢
   omega
 
 /-- On an instance whose clauses all have width at most `w`, `thresholdToCNF q` uses at most
 `thresholdVarBudget ((w + 1) * m)` distinct variables (`m = q.inst.clauses.length`). -/
-theorem numVars_thresholdToCNF_le_of_width {w : ℕ} (q : ThresholdQuery)
+theorem numVars_thresholdToCNF_le_of_width {w : ℕ} (q : Query)
     (hw : ∀ c ∈ q.inst.clauses, c.length ≤ w) :
     (thresholdToCNF q).numVars ≤ thresholdVarBudget ((w + 1) * q.inst.clauses.length) :=
   (numVars_thresholdToCNF_le q).trans
-    (thresholdVarBudget_mono (workSize_le_of_width w q.inst.toPair hw))
+    (thresholdVarBudget_mono (workSize_le_of_width w q.inst hw))
 
 /-- `thresholdToCNF q` has at most `8 * (numVars + 1)` clauses. -/
-theorem length_thresholdToCNF_le (q : ThresholdQuery) :
+theorem length_thresholdToCNF_le (q : Query) :
     (thresholdToCNF q).length ≤ 8 * ((thresholdToCNF q).numVars + 1) := by
   have h := Compiler.length_toCNF_le_numVars Boolean.interpretation (fun _ b => b)
-    (Circuit.fanInAtMost_of_arity_le Boolean.arity_le_two (thresholdCircuit q.inst.toPair q.cutoff))
+    (Circuit.fanInAtMost_of_arity_le Boolean.arity_le_two (thresholdCircuit q.inst q.cutoff))
   simpa only [thresholdToCNF, Compiler.toSatCNF, Nat.reduceAdd, Nat.reducePow] using h
 
 /-- `thresholdToCNF` is computable in native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_thresholdToCNF :
-    ComputableInPolyTime thresholdToCNF encThresholdQuery encCNF := by
-  have htoQuery : ComputableInPolyTime (fun q : ThresholdQuery => (q.inst.toPair, q.cutoff))
-      encThresholdQuery encQuery := by
-    polytime [StructInstance.toPair]
-  have hsat : ComputableInPolyTime
-      (fun p : Query => Compiler.toSatCNF (thresholdCircuit p.1 p.2) Boolean.interpretation)
-      encQuery encCNF :=
-    ((CircuitCounting.computableInPolyTime_toSatCNF (σ := Boolean.signature) Boolean.encOp
-      Boolean.interpretation).comp computableInPolyTime_thresholdCircuit).of_enc_eq fun _ => rfl
-  exact (hsat.comp htoQuery).of_enc_eq fun _ => rfl
+    ComputableInPolyTime thresholdToCNF encQuery encCNF :=
+  ((CircuitCounting.computableInPolyTime_toSatCNF (σ := Boolean.signature) Boolean.encOp
+    Boolean.interpretation).comp computableInPolyTime_thresholdCircuit).of_enc_eq fun _ => rfl
 
 /-- `ThresholdLanguage` reduces in polynomial time to `KSAT k` for every `k ≥ 3`. -/
 theorem polyTimeReducible_thresholdLanguage_KSAT {k : ℕ} (hk : 3 ≤ k) :
-    PolyTimeReducible encThresholdQuery encCNF ThresholdLanguage (KSAT k) :=
+    PolyTimeReducible encQuery encCNF ThresholdLanguage (KSAT k) :=
   ⟨thresholdToCNF, computableInPolyTime_thresholdToCNF,
     fun q => (thresholdToCNF_mem_KSAT_iff hk q).symm⟩
 
 /-- `ThresholdLanguage` reduces in polynomial time to `ThreeSAT`. -/
 theorem polyTimeReducible_thresholdLanguage_ThreeSAT :
-    PolyTimeReducible encThresholdQuery encCNF ThresholdLanguage ThreeSAT :=
+    PolyTimeReducible encQuery encCNF ThresholdLanguage ThreeSAT :=
   polyTimeReducible_thresholdLanguage_KSAT le_rfl
 
 /-! ### Resource transfer from a supplied fixed-width SAT solver -/
@@ -552,22 +486,22 @@ theorem polyTimeReducible_thresholdLanguage_ThreeSAT :
 `2 ^ (957 * δ * workSize)` decider for `ThresholdLanguage`. -/
 theorem decidableInExpTime_thresholdLanguage_of_KSAT {k : ℕ} (hk : 3 ≤ k) {δ : ℝ} (hδ : 0 ≤ δ)
     (hKSAT : DecidableInExpTime (KSAT k) encCNF CNF.numVars δ) :
-    DecidableInExpTime ThresholdLanguage encThresholdQuery ThresholdQuery.workSize (957 * δ) :=
+    DecidableInExpTime ThresholdLanguage encQuery Query.workSize (957 * δ) :=
   hKSAT.of_reduction computableInPolyTime_thresholdToCNF
     (fun q => (thresholdToCNF_mem_KSAT_iff hk q).symm) numVars_thresholdToCNF_le hδ
 
 /-- **Subexponential-time decision transfer:** subexponential decidability of `KSAT k` (`3 ≤ k`) in
-`CNF.numVars` transfers to `ThresholdLanguage` in `ThresholdQuery.workSize`. -/
+`CNF.numVars` transfers to `ThresholdLanguage` in `Query.workSize`. -/
 theorem decidableInSubexpTime_thresholdLanguage_of_KSAT {k : ℕ} (hk : 3 ≤ k)
     (hKSAT : DecidableInSubexpTime (KSAT k) encCNF CNF.numVars) :
-    DecidableInSubexpTime ThresholdLanguage encThresholdQuery ThresholdQuery.workSize :=
+    DecidableInSubexpTime ThresholdLanguage encQuery Query.workSize :=
   hKSAT.of_reduction computableInPolyTime_thresholdToCNF
     (fun q => (thresholdToCNF_mem_KSAT_iff hk q).symm) numVars_thresholdToCNF_le
 
 /-- **Polynomial-time decision transfer:** if `KSAT k ∈ P encCNF` (`3 ≤ k`), then
-`ThresholdLanguage ∈ P encThresholdQuery`. -/
+`ThresholdLanguage ∈ P encQuery`. -/
 theorem mem_P_thresholdLanguage_of_KSAT {k : ℕ} (hk : 3 ≤ k) (hKSAT : KSAT k ∈ P encCNF) :
-    ThresholdLanguage ∈ P encThresholdQuery :=
+    ThresholdLanguage ∈ P encQuery :=
   (polyTimeReducible_thresholdLanguage_KSAT hk).mem_P hKSAT
 
 /-- A supplied native deterministic solver for `k`-SAT with a monotone parameter time factor
@@ -690,11 +624,11 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
 @[expose] def optimumFromDecisions (decisions : List Bool) : ℕ :=
   decisions.countP id - 1
 
-theorem optimumFromDecisions_threshold (F : StructInstance) :
+theorem optimumFromDecisions_threshold (F : Instance) :
     optimumFromDecisions
-      ((List.range (F.clauses.length + 2)).map fun q => decide (q ≤ F.optimum)) =
-      F.optimum := by
-  have hopt : F.optimum ≤ F.clauses.length := optimum_le (F.numVars, F.clauses)
+      ((List.range (F.clauses.length + 2)).map fun q => decide (q ≤ optimum F)) =
+      optimum F := by
+  have hopt : optimum F ≤ F.clauses.length := optimum_le F
   simp only [optimumFromDecisions, List.countP_map, Function.comp_def, id_eq]
   rw [countP_range_le, Nat.min_eq_right (by omega)]
   omega
@@ -705,23 +639,23 @@ theorem computableInPolyTime_optimumFromDecisions :
   polytime [optimumFromDecisions]
 
 @[local fun_prop]
-private theorem computableInPolyTime_structWorkSize :
-    ComputableInPolyTime StructInstance.workSize encStructInstance encUnary := by
-  unfold StructInstance.workSize MaxSAT.workSize StructInstance.toPair CNF.vars
+private theorem computableInPolyTime_workSize :
+    ComputableInPolyTime workSize encInstance encUnary := by
+  unfold workSize CNF.vars
   fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_thresholdQueries :
     ComputableInPolyTime
-      (fun F : StructInstance =>
+      (fun F : Instance =>
         (List.range (F.clauses.length + 2)).map fun q => thresholdToCNF ⟨F, q⟩)
-      encStructInstance (encList encCNF) := by
+      encInstance (encList encCNF) := by
   polytime
 
-private theorem map_thresholdToCNF_eq {f : CNF ℕ → Bool} (F : StructInstance)
+private theorem map_thresholdToCNF_eq {f : CNF ℕ → Bool} (F : Instance)
     (hf : ∀ q, f (thresholdToCNF ⟨F, q⟩) = true ↔ (thresholdToCNF ⟨F, q⟩).Satisfiable) :
     ((List.range (F.clauses.length + 2)).map fun q => thresholdToCNF ⟨F, q⟩).map f =
-      (List.range (F.clauses.length + 2)).map fun q => decide (q ≤ F.optimum) := by
+      (List.range (F.clauses.length + 2)).map fun q => decide (q ≤ optimum F) := by
   rw [List.map_map]
   exact List.map_congr_left fun q _ => by
     rw [Function.comp_apply, Bool.eq_iff_iff, hf q, satisfiable_thresholdToCNF_iff,
@@ -730,26 +664,26 @@ private theorem map_thresholdToCNF_eq {f : CNF ℕ → Bool} (F : StructInstance
 /-- **Native MAX-SAT optimization from a supplied fixed-width SAT solver (`3 ≤ k`).** -/
 theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
     (solver : FixedWidthSATSolver k) :
-    ∃ d : ℕ, ComputableInO StructInstance.optimum encStructInstance encNat
-      (fun F => solver.timeRate (thresholdVarBudget F.workSize) *
-        ((encStructInstance F).length + 1) ^ d)
-      (fun F => ((encStructInstance F).length + 1) ^ d) := by
-  let encP := encProd encStructInstance encCNF
-  let guard (p : StructInstance × CNF ℕ) : Bool :=
-    decide (p.2.numVars ≤ thresholdVarBudget p.1.workSize)
+    ∃ d : ℕ, ComputableInO optimum encInstance encNat
+      (fun F => solver.timeRate (thresholdVarBudget (workSize F)) *
+        ((encInstance F).length + 1) ^ d)
+      (fun F => ((encInstance F).length + 1) ^ d) := by
+  let encP := encProd encInstance encCNF
+  let guard (p : Instance × CNF ℕ) : Bool :=
+    decide (p.2.numVars ≤ thresholdVarBudget (workSize p.1))
   have hguard : ComputableInPolyTime guard encP encBool := by
     polytime [guard, thresholdVarBudget]
   obtain ⟨dg, _, hguard_deg⟩ := hguard.exists_degree
   have hsolve_snd :=
-    solver.computable.comp (ComputableInDegree.snd encStructInstance encCNF).inO_one
+    solver.computable.comp (ComputableInDegree.snd encInstance encCNF).inO_one
   have hite := hguard_deg.inO.ite hsolve_snd (ComputableInO.const false)
   let eMax := max dg (max solver.timeExp 1)
   let bMax := max dg (max solver.spaceExp 1)
-  have henc_pow (p : StructInstance × CNF ℕ) (exp : ℕ) (hexp : exp ≤ max exp 1) :
+  have henc_pow (p : Instance × CNF ℕ) (exp : ℕ) (hexp : exp ≤ max exp 1) :
       ((encCNF p.2).length + 1) ^ exp ≤ ((encP p).length + 1) ^ max dg (max exp 1) :=
     (Nat.pow_le_pow_left (Nat.add_le_add_right (length_le_encProd_right _ _ p) 1) _).trans
       (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (hexp.trans (le_max_right dg _)))
-  have hle (p : StructInstance × CNF ℕ) (R exp : ℕ) (hR : 1 ≤ R) :
+  have hle (p : Instance × CNF ℕ) (R exp : ℕ) (hR : 1 ≤ R) :
       ((encP p).length + 1) ^ dg ≤ R * ((encP p).length + 1) ^ max dg (max exp 1) ∧
         (encP p).length ≤ R * ((encP p).length + 1) ^ max dg (max exp 1) := by
     set L := (encP p).length
@@ -760,12 +694,12 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
     rw [pow_one] at h2
     omega
   have hanswer : ComputableInO
-      (fun p : StructInstance × CNF ℕ => if guard p then solver.solve p.2 else false)
+      (fun p : Instance × CNF ℕ => if guard p then solver.solve p.2 else false)
       encP encBool
-      (fun p => solver.timeRate (thresholdVarBudget p.1.workSize) * ((encP p).length + 1) ^ eMax)
+      (fun p => solver.timeRate (thresholdVarBudget (workSize p.1)) * ((encP p).length + 1) ^ eMax)
       (fun p => ((encP p).length + 1) ^ bMax) := by
     refine hite.mono 3 (fun p => ?_) (fun p => ?_)
-    · obtain ⟨hdg, hL⟩ := hle p (solver.timeRate (thresholdVarBudget p.1.workSize))
+    · obtain ⟨hdg, hL⟩ := hle p (solver.timeRate (thresholdVarBudget (workSize p.1)))
         solver.timeExp (solver.one_le_timeRate _)
       dsimp only [encP, eMax] at hdg hL ⊢
       split_ifs with hg_true
@@ -783,7 +717,7 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
         omega
       · omega
   obtain ⟨d₁, hlist⟩ := ComputableInO.polynomial_queries
-    (T := fun F : StructInstance => solver.timeRate (thresholdVarBudget F.workSize))
+    (T := fun F : Instance => solver.timeRate (thresholdVarBudget (workSize F)))
     hanswer computableInPolyTime_thresholdQueries (fun _ => solver.one_le_timeRate _)
   obtain ⟨d₂, hpost⟩ := hlist.polynomial_postprocessing
     computableInPolyTime_optimumFromDecisions (fun _ => solver.one_le_timeRate _)
@@ -802,18 +736,18 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
 theorem computableInPolyTime_optimum_of_KSAT {k : ℕ} (hk : 3 ≤ k) {solveKSAT : CNF ℕ → Bool}
     (hpoly : ComputableInPolyTime solveKSAT encCNF encBool)
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solveKSAT φ = true ↔ φ.Satisfiable)) :
-    ComputableInPolyTime StructInstance.optimum encStructInstance encNat := by
+    ComputableInPolyTime optimum encInstance encNat := by
   have hmap := (ComputableInPolyTime.map hpoly).comp computableInPolyTime_thresholdQueries
   refine (computableInPolyTime_optimumFromDecisions.comp hmap).of_enc_eq fun F => ?_
   have hdec := map_thresholdToCNF_eq (f := solveKSAT) F fun q =>
     hspec _ fun _ hcl => (length_clause_mem_thresholdToCNF ⟨F, q⟩ hcl).trans hk
   simp only [Function.comp_apply, hdec, optimumFromDecisions_threshold]
 
-/-- **Class-level corollary:** if `KSAT k ∈ P encCNF` (`3 ≤ k`), then `StructInstance.optimum` is
+/-- **Class-level corollary:** if `KSAT k ∈ P encCNF` (`3 ≤ k`), then `MaxSAT.optimum` is
 computable in polynomial time. -/
 theorem computableInPolyTime_optimum_of_KSAT_mem_P {k : ℕ} (hk : 3 ≤ k)
     (hKSAT : KSAT k ∈ P encCNF) :
-    ComputableInPolyTime StructInstance.optimum encStructInstance encNat := by
+    ComputableInPolyTime optimum encInstance encNat := by
   obtain ⟨solveKSAT, hpoly, hmem⟩ := hKSAT
   exact computableInPolyTime_optimum_of_KSAT hk hpoly fun φ hcl =>
     (hmem φ).symm.trans ⟨fun h => h.2, fun h => ⟨hcl, h⟩⟩
@@ -825,19 +759,18 @@ private theorem eval_unit_clause_iff {n : ℕ} (x : BitString n) {j : ℕ} (hj :
   simp only [Clause.eval, List.any_cons, List.any_nil, Bool.or_false, Literal.eval_mk, assignment,
     hj, ↓reduceDIte, beq_iff_eq]
 
-private theorem le_optimum_append_iff (F : StructInstance) (acc : CNF ℕ) :
-    acc.length + F.optimum ≤ (StructInstance.mk F.numVars (acc ++ F.clauses)).optimum ↔
-      ∃ x : BitString F.numVars, F.score x = F.optimum ∧
+private theorem le_optimum_append_iff (F : Instance) (acc : CNF ℕ) :
+    acc.length + optimum F ≤ optimum ⟨F.numVars, acc ++ F.clauses⟩ ↔
+      ∃ x : BitString F.numVars, score F x = optimum F ∧
         ∀ c ∈ acc, Clause.eval (assignment F.numVars x) c = true := by
-  change _ ≤ optimum (F.numVars, acc ++ F.clauses) ↔ _
   rw [← thresholdCount_pos_iff_le_optimum, thresholdCount_pos_iff]
   refine exists_congr fun x => ?_
-  have hscore : score (F.numVars, acc ++ F.clauses) x =
-      acc.countP (Clause.eval (assignment F.numVars x)) + F.score x := by
-    simp only [StructInstance.score, score, StructInstance.toPair, List.countP_append]
+  have hscore : score ⟨F.numVars, acc ++ F.clauses⟩ x =
+      acc.countP (Clause.eval (assignment F.numVars x)) + score F x := by
+    simp only [score, List.countP_append]
   have hle_acc : acc.countP (Clause.eval (assignment F.numVars x)) ≤ acc.length :=
     List.countP_le_length
-  have hle_opt : F.score x ≤ F.optimum := score_le_optimum F.toPair x
+  have hle_opt : score F x ≤ optimum F := score_le_optimum F x
   rw [hscore]
   exact ⟨fun h => ⟨by omega, List.countP_eq_length.mp (by omega)⟩,
     fun ⟨hopt, hall⟩ => by rw [List.countP_eq_length.mpr hall, hopt]⟩
@@ -895,56 +828,56 @@ private theorem eval_pinnedClauses_append_singleton {n : ℕ} (x : BitString n)
 /-- Single step of unit-clause prefix pinning on `(F, opt)`: extend `bits` at variable
 `bits.length` with `true` if `thresholdToCNF` remains satisfiable at cutoff
 `(bits.length + 1) + opt`, and `false` otherwise. -/
-private def StructInstance.recoverStep (F : StructInstance) (solve : CNF ℕ → Bool) (opt : ℕ)
+private def Instance.recoverStep (F : Instance) (solve : CNF ℕ → Bool) (opt : ℕ)
     (bits : List Bool) : List Bool :=
   let cand := pinnedClauses (bits ++ [true])
   let b := solve (thresholdToCNF ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + opt⟩)
   bits ++ [b]
 
 /-- Recover `F.numVars` assignment bits at target optimum `opt` using `solve`. -/
-private def StructInstance.recoverBits (F : StructInstance) (solve : CNF ℕ → Bool) (opt : ℕ) :
+private def Instance.recoverBits (F : Instance) (solve : CNF ℕ → Bool) (opt : ℕ) :
     List Bool :=
   (F.recoverStep solve opt)^[F.numVars] []
 
-private theorem StructInstance.length_iterate_recoverStep (F : StructInstance)
+private theorem Instance.length_iterate_recoverStep (F : Instance)
     (solve : CNF ℕ → Bool) (opt i : ℕ) (bits : List Bool) :
     ((F.recoverStep solve opt)^[i] bits).length = bits.length + i := by
   induction i generalizing bits with
   | zero => simp
   | succ i ih =>
     rw [Function.iterate_succ_apply, ih]
-    simp only [StructInstance.recoverStep, List.length_append, List.length_singleton]
+    simp only [Instance.recoverStep, List.length_append, List.length_singleton]
     omega
 
-private theorem StructInstance.length_recoverBits (F : StructInstance) (solve : CNF ℕ → Bool)
+private theorem Instance.length_recoverBits (F : Instance) (solve : CNF ℕ → Bool)
     (opt : ℕ) :
     (F.recoverBits solve opt).length = F.numVars := by
-  simp [StructInstance.recoverBits, StructInstance.length_iterate_recoverStep]
+  simp [Instance.recoverBits, Instance.length_iterate_recoverStep]
 
-/-- Correctness of `StructInstance.recoverBits`: at `opt = F.optimum`, `F.recoverBits solve opt`
-returns an `F.numVars`-bit list achieving `F.score (BitString.ofList F.numVars ...) = F.optimum`
+/-- Correctness of `Instance.recoverBits`: at `opt = optimum F`, `F.recoverBits solve opt`
+returns an `F.numVars`-bit list achieving `score F (BitString.ofList F.numVars ...) = optimum F`
 for any `k`-SAT decider (`3 ≤ k`). -/
-private theorem StructInstance.recoverBits_score_eq_optimum {k : ℕ} (hk : 3 ≤ k)
+private theorem Instance.recoverBits_score_eq_optimum {k : ℕ} (hk : 3 ≤ k)
     {solve : CNF ℕ → Bool}
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solve φ = true ↔ φ.Satisfiable))
-    (F : StructInstance) :
-    F.score (BitString.ofList F.numVars (F.recoverBits solve F.optimum)) = F.optimum := by
+    (F : Instance) :
+    score F (BitString.ofList F.numVars (F.recoverBits solve (optimum F))) = optimum F := by
   have hstep_inv : ∀ (bits : List Bool), bits.length < F.numVars →
-      (∃ x : BitString F.numVars, F.score x = F.optimum ∧
+      (∃ x : BitString F.numVars, score F x = optimum F ∧
         ∀ c ∈ pinnedClauses bits, Clause.eval (assignment F.numVars x) c = true) →
-      ∃ x : BitString F.numVars, F.score x = F.optimum ∧
-        ∀ c ∈ pinnedClauses (F.recoverStep solve F.optimum bits),
+      ∃ x : BitString F.numVars, score F x = optimum F ∧
+        ∀ c ∈ pinnedClauses (F.recoverStep solve (optimum F) bits),
           Clause.eval (assignment F.numVars x) c = true := by
     intro bits hlt hinv
     let cand := pinnedClauses (bits ++ [true])
-    have hprobe : solve (thresholdToCNF ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + F.optimum⟩) =
-        true ↔ ∃ x : BitString F.numVars, F.score x = F.optimum ∧
+    have hprobe : solve (thresholdToCNF ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + optimum F⟩) =
+        true ↔ ∃ x : BitString F.numVars, score F x = optimum F ∧
           ∀ c ∈ cand, Clause.eval (assignment F.numVars x) c = true := by
       rw [hspec _ (fun _ hcl => (length_clause_mem_thresholdToCNF _ hcl).trans hk),
         satisfiable_thresholdToCNF_iff]
       exact le_optimum_append_iff F cand
-    simp only [StructInstance.recoverStep]
-    set b := solve (thresholdToCNF ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + F.optimum⟩)
+    simp only [Instance.recoverStep]
+    set b := solve (thresholdToCNF ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + optimum F⟩)
     cases hb : b
     · obtain ⟨x, hx_opt, hx_bits⟩ := hinv
       have hfalse : x ⟨bits.length, hlt⟩ = false :=
@@ -954,24 +887,24 @@ private theorem StructInstance.recoverBits_score_eq_optimum {k : ℕ} (hk : 3 �
       exact ⟨x, hx_opt, (eval_pinnedClauses_append_singleton x false hlt).mpr ⟨hx_bits, hfalse⟩⟩
     · exact hprobe.mp hb
   have hiter_inv : ∀ i ≤ F.numVars,
-      ∃ x : BitString F.numVars, F.score x = F.optimum ∧
-        ∀ c ∈ pinnedClauses ((F.recoverStep solve F.optimum)^[i] []),
+      ∃ x : BitString F.numVars, score F x = optimum F ∧
+        ∀ c ∈ pinnedClauses ((F.recoverStep solve (optimum F))^[i] []),
           Clause.eval (assignment F.numVars x) c = true := by
     intro i hi
     induction i with
     | zero =>
-      obtain ⟨xStar, hxStar⟩ := exists_score_eq_optimum F.toPair
+      obtain ⟨xStar, hxStar⟩ := exists_score_eq_optimum F
       exact ⟨xStar, hxStar, fun _ hc => by simp [pinnedClauses] at hc⟩
     | succ i ih =>
       rw [Function.iterate_succ_apply']
-      exact hstep_inv _ (by simp [StructInstance.length_iterate_recoverStep]; omega) (ih (by omega))
+      exact hstep_inv _ (by simp [Instance.length_iterate_recoverStep]; omega) (ih (by omega))
   obtain ⟨x, hx_opt, hx_all⟩ := hiter_inv F.numVars le_rfl
-  have hlen : (F.recoverBits solve F.optimum).length = F.numVars :=
-    F.length_recoverBits solve F.optimum
+  have hlen : (F.recoverBits solve (optimum F)).length = F.numVars :=
+    F.length_recoverBits solve (optimum F)
   have hall := (eval_pinnedClauses_iff x hlen.le).mp hx_all
-  have hxeq : BitString.ofList F.numVars (F.recoverBits solve F.optimum) = x := by
+  have hxeq : BitString.ofList F.numVars (F.recoverBits solve (optimum F)) = x := by
     funext j
-    have hj : j.val < (F.recoverBits solve F.optimum).length := by rw [hlen]; exact j.isLt
+    have hj : j.val < (F.recoverBits solve (optimum F)).length := by rw [hlen]; exact j.isLt
     simp only [BitString.ofList, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hj, Option.getD_some]
     simpa using (hall j.val hj).symm
@@ -980,26 +913,26 @@ private theorem StructInstance.recoverBits_score_eq_optimum {k : ℕ} (hk : 3 �
 /-- Native MAX-SAT optimization with witness recovery from a supplied SAT decider `solve`: computes
 `opt` from the `m + 2` threshold queries and recovers `F.numVars` assignment bits by unit-clause
 prefix pinning. -/
-def optimizeWith (solve : CNF ℕ → Bool) (F : StructInstance) : StructSolution :=
+def optimizeWith (solve : CNF ℕ → Bool) (F : Instance) : StructSolution :=
   let opt := optimumFromDecisions
     (((List.range (F.clauses.length + 2)).map fun q => thresholdToCNF ⟨F, q⟩).map solve)
   ⟨opt, F.recoverBits solve opt⟩
 
 /-- **Correctness of `optimizeWith`:** for any `k`-SAT decider (`3 ≤ k`), `optimizeWith solve F`
-returns `optValue = F.optimum` and an `F.numVars`-bit list scoring `F.optimum`. -/
+returns `optValue = optimum F` and an `F.numVars`-bit list scoring `optimum F`. -/
 theorem optimizeWith_spec {k : ℕ} (hk : 3 ≤ k) {solve : CNF ℕ → Bool}
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solve φ = true ↔ φ.Satisfiable))
-    (F : StructInstance) :
-    (optimizeWith solve F).optValue = F.optimum ∧
+    (F : Instance) :
+    (optimizeWith solve F).optValue = optimum F ∧
       (optimizeWith solve F).assignmentBits.length = F.numVars ∧
-      F.score (BitString.ofList F.numVars (optimizeWith solve F).assignmentBits) = F.optimum := by
+      score F (BitString.ofList F.numVars (optimizeWith solve F).assignmentBits) = optimum F := by
   have hdec := map_thresholdToCNF_eq (f := solve) F fun q =>
     hspec _ fun _ hcl => (length_clause_mem_thresholdToCNF ⟨F, q⟩ hcl).trans hk
   have hopt : optimumFromDecisions
       (((List.range (F.clauses.length + 2)).map fun q => thresholdToCNF ⟨F, q⟩).map solve) =
-      F.optimum := by
+      optimum F := by
     rw [hdec, optimumFromDecisions_threshold]
-  simp only [optimizeWith, hopt, StructInstance.length_recoverBits, true_and]
+  simp only [optimizeWith, hopt, Instance.length_recoverBits, true_and]
   exact F.recoverBits_score_eq_optimum hk hspec
 
 @[fun_prop]
@@ -1009,13 +942,13 @@ private theorem computableInPolyTime_pinnedClauses :
       encBits (encList (encProd encBool encUnary)) := (zipIdx encBool).comp bitsToList
   polytime [pinnedClauses]
 
-private theorem computableInPolyTime_structRecoverStep {solve : CNF ℕ → Bool}
+private theorem computableInPolyTime_recoverStep {solve : CNF ℕ → Bool}
     (hpoly : ComputableInPolyTime solve encCNF encBool) :
     ComputableInPolyTime
-      (fun p : (StructInstance × ℕ) × List Bool => p.1.1.recoverStep solve p.1.2 p.2)
-      (encProd (encProd encStructInstance encUnary) encBits) encBits := by
+      (fun p : (Instance × ℕ) × List Bool => p.1.1.recoverStep solve p.1.2 p.2)
+      (encProd (encProd encInstance encUnary) encBits) encBits := by
   have : ComputableInPolyTime (fun bit : Bool => [bit]) encBool encBits := .of_finite _
-  polytime [StructInstance.recoverStep]
+  polytime [Instance.recoverStep]
 
 /-- **Polynomial-time closure for `optimizeWith`:** for any polynomial-time procedure `solve`,
 `optimizeWith solve` runs in polynomial time on multi-tape Turing machines (and when `solve`
@@ -1023,20 +956,20 @@ decides `k`-SAT for `3 ≤ k`, `optimizeWith_spec` certifies exact optimality of
 value and witness assignment). -/
 theorem computableInPolyTime_optimizeWith {solve : CNF ℕ → Bool}
     (hpoly : ComputableInPolyTime solve encCNF encBool) :
-    ComputableInPolyTime (optimizeWith solve) encStructInstance encStructSolution := by
-  let optFn (F : StructInstance) : ℕ :=
+    ComputableInPolyTime (optimizeWith solve) encInstance encStructSolution := by
+  let optFn (F : Instance) : ℕ :=
     optimumFromDecisions
       (((List.range (F.clauses.length + 2)).map fun q => thresholdToCNF ⟨F, q⟩).map solve)
-  have hoptU : ComputableInPolyTime optFn encStructInstance encUnary := by
+  have hoptU : ComputableInPolyTime optFn encInstance encUnary := by
     polytime [optFn, optimumFromDecisions]
-  have hnv : ComputableInPolyTime StructInstance.numVars encStructInstance encUnary := by polytime
-  have hrec : ComputableInPolyTime (fun F : StructInstance => F.recoverBits solve (optFn F))
-      encStructInstance encBits :=
-    iterateWith (par := fun F : StructInstance => (F, optFn F))
-      (count := StructInstance.numVars) (init := fun _ => ([] : List Bool))
+  have hnv : ComputableInPolyTime Instance.numVars encInstance encUnary := by polytime
+  have hrec : ComputableInPolyTime (fun F : Instance => F.recoverBits solve (optFn F))
+      encInstance encBits :=
+    iterateWith (par := fun F : Instance => (F, optFn F))
+      (count := Instance.numVars) (init := fun _ => ([] : List Bool))
       (step := fun p bits => p.1.recoverStep solve p.2 bits)
-      (by polytime) hnv (const []) (computableInPolyTime_structRecoverStep hpoly) hnv.polyBounded
-      (fun F i hi => by simp [encBits_apply, StructInstance.length_iterate_recoverStep, hi])
+      (by polytime) hnv (const []) (computableInPolyTime_recoverStep hpoly) hnv.polyBounded
+      (fun F i hi => by simp [encBits_apply, Instance.length_iterate_recoverStep, hi])
   exact encStructSolution_mk_polyTime (unary_to_binary.comp hoptU) hrec
 
 /-- **Class-level MAX-SAT witness optimization:** if `KSAT k ∈ P encCNF` (`3 ≤ k`), then both the
@@ -1044,12 +977,12 @@ exact MAX-SAT optimum and an optimal `F.numVars`-bit assignment are computable i
 on multi-tape Turing machines. -/
 theorem exists_computableInPolyTime_optimize_of_KSAT_mem_P {k : ℕ} (hk : 3 ≤ k)
     (hKSAT : KSAT k ∈ P encCNF) :
-    ∃ solveOpt : StructInstance → StructSolution,
-      ComputableInPolyTime solveOpt encStructInstance encStructSolution ∧
-      ∀ F : StructInstance,
-        (solveOpt F).optValue = F.optimum ∧
+    ∃ solveOpt : Instance → StructSolution,
+      ComputableInPolyTime solveOpt encInstance encStructSolution ∧
+      ∀ F : Instance,
+        (solveOpt F).optValue = optimum F ∧
         (solveOpt F).assignmentBits.length = F.numVars ∧
-        F.score (BitString.ofList F.numVars (solveOpt F).assignmentBits) = F.optimum := by
+        score F (BitString.ofList F.numVars (solveOpt F).assignmentBits) = optimum F := by
   obtain ⟨solveKSAT, hpoly, hmem⟩ := hKSAT
   have hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solveKSAT φ = true ↔ φ.Satisfiable) :=
     fun φ hcl => (hmem φ).symm.trans ⟨fun h => h.2, fun h => ⟨hcl, h⟩⟩
@@ -1082,28 +1015,28 @@ theorem SATQuery.oracleOf_sat (solve : CNF ℕ → Bool) (φ : CNF ℕ) :
 
 /-- Pure exact MAX-SAT optimization by binary search on `[1, m + 1)` using a supplied `k`-SAT
 solver `solve : CNF ℕ → Bool`. -/
-def optimumByBinarySearch (solve : CNF ℕ → Bool) (F : StructInstance) : ℕ :=
+def optimumByBinarySearch (solve : CNF ℕ → Bool) (F : Instance) : ℕ :=
   lowerBound (fun q => solve (thresholdToCNF ⟨F, q⟩)) 1 (F.clauses.length + 1) - 1
 
-/-- `FreeM SATQuery` binary-search program finding `F.optimum` on `[1, m + 1)`. -/
-def optimumByBinarySearchQ (F : StructInstance) : FreeM SATQuery ℕ := do
+/-- `FreeM SATQuery` binary-search program finding `optimum F` on `[1, m + 1)`. -/
+def optimumByBinarySearchQ (F : Instance) : FreeM SATQuery ℕ := do
   let k ← lowerBoundBy (fun q => SATQuery.ask (thresholdToCNF ⟨F, q⟩)) 1 (F.clauses.length + 1)
   pure (k - 1)
 
 @[simp]
-theorem eval_optimumByBinarySearchQ (oracle : {ι : Type} → SATQuery ι → ι) (F : StructInstance) :
+theorem eval_optimumByBinarySearchQ (oracle : {ι : Type} → SATQuery ι → ι) (F : Instance) :
     (optimumByBinarySearchQ F).eval oracle =
       optimumByBinarySearch (fun φ => oracle (.sat φ)) F := by
   simp [optimumByBinarySearchQ, optimumByBinarySearch]
 
 /-- **Correctness of binary-search optimization:** for any `k`-SAT solver (`3 ≤ k`),
-`optimumByBinarySearch solve F = F.optimum`. -/
+`optimumByBinarySearch solve F = optimum F`. -/
 theorem optimumByBinarySearch_eq_optimum {k : ℕ} (hk : 3 ≤ k) {solve : CNF ℕ → Bool}
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solve φ = true ↔ φ.Satisfiable))
-    (F : StructInstance) :
-    optimumByBinarySearch solve F = F.optimum := by
+    (F : Instance) :
+    optimumByBinarySearch solve F = optimum F := by
   let probe (q : ℕ) : Bool := solve (thresholdToCNF ⟨F, q⟩)
-  have hprobe (q : ℕ) : probe q = true ↔ q ≤ F.optimum := by
+  have hprobe (q : ℕ) : probe q = true ↔ q ≤ optimum F := by
     rw [hspec _ (fun _ hcl => (length_clause_mem_thresholdToCNF ⟨F, q⟩ hcl).trans hk),
       satisfiable_thresholdToCNF_iff]
   have hmono : ∀ m m', 1 ≤ m → m ≤ m' → m' < F.clauses.length + 1 →
@@ -1112,10 +1045,10 @@ theorem optimumByBinarySearch_eq_optimum {k : ℕ} (hk : 3 ≤ k) {solve : CNF �
     exact (hprobe m).mpr (hmm'.trans ((hprobe m').mp hm'))
   obtain ⟨hlo, hhi, htrue, hfalse⟩ :=
     lowerBound_spec probe (lo := 1) (hi := F.clauses.length + 1) hmono
-  have hopt_le : F.optimum ≤ F.clauses.length := optimum_le (F.numVars, F.clauses)
+  have hopt_le : optimum F ≤ F.clauses.length := optimum_le F
   dsimp only [optimumByBinarySearch]
   set r := lowerBound probe 1 (F.clauses.length + 1)
-  have hnot_of_false {q : ℕ} (hqr : r ≤ q) (hqm : q < F.clauses.length + 1) : ¬ q ≤ F.optimum :=
+  have hnot_of_false {q : ℕ} (hqr : r ≤ q) (hqm : q < F.clauses.length + 1) : ¬ q ≤ optimum F :=
     fun h => by
       have hf := hfalse q hqr hqm
       rw [(hprobe q).mpr h] at hf
@@ -1124,17 +1057,17 @@ theorem optimumByBinarySearch_eq_optimum {k : ℕ} (hk : 3 ≤ k) {solve : CNF �
   · rcases Nat.eq_zero_or_pos F.clauses.length with hm0 | hmpos
     · omega
     · have := hnot_of_false (q := 1) (by omega) (by omega); omega
-  · have hge : r - 1 ≤ F.optimum := (hprobe (r - 1)).mp (htrue (r - 1) (by omega) (by omega))
+  · have hge : r - 1 ≤ optimum F := (hprobe (r - 1)).mp (htrue (r - 1) (by omega) (by omega))
     by_cases hrm : r = F.clauses.length + 1
     · omega
     · have := hnot_of_false (q := r) le_rfl (by omega); omega
 
 /-- **Weighted query-cost bound for `optimumByBinarySearchQ`:** if every 3-CNF of at most
-`thresholdVarBudget F.workSize` variables has weight at most `C`, then `optimumByBinarySearchQ F`
+`thresholdVarBudget (workSize F)` variables has weight at most `C`, then `optimumByBinarySearchQ F`
 incurs cost at most `C * (Nat.log 2 F.clauses.length + 1)`. -/
 theorem cost_optimumByBinarySearchQ_le (oracle : {ι : Type} → SATQuery ι → ι)
-    (weight : {ι : Type} → SATQuery ι → ℕ) (F : StructInstance) {C : ℕ}
-    (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) → φ.numVars ≤ thresholdVarBudget F.workSize →
+    (weight : {ι : Type} → SATQuery ι → ℕ) (F : Instance) {C : ℕ}
+    (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) → φ.numVars ≤ thresholdVarBudget (workSize F) →
       weight (.sat φ) ≤ C) :
     (optimumByBinarySearchQ F).cost oracle weight ≤ C * (Nat.log 2 F.clauses.length + 1) := by
   simp only [optimumByBinarySearchQ, FreeM.cost_bind, FreeM.cost_pure, add_zero]
@@ -1148,14 +1081,14 @@ theorem cost_optimumByBinarySearchQ_le (oracle : {ι : Type} → SATQuery ι →
 /-- **Query-count bound for `optimumByBinarySearchQ`:** makes at most
 `Nat.log 2 F.clauses.length + 1` SAT queries against any oracle (`0` when `F.clauses = []`). -/
 theorem countQueries_optimumByBinarySearchQ_le (oracle : {ι : Type} → SATQuery ι → ι)
-    (F : StructInstance) :
+    (F : Instance) :
     (optimumByBinarySearchQ F).countQueries oracle ≤ Nat.log 2 F.clauses.length + 1 := by
   simpa only [FreeM.countQueries_eq_cost_one, one_mul] using
     cost_optimumByBinarySearchQ_le oracle (fun _ => 1) F (C := 1) fun _ _ _ => le_rfl
 
 /-- On an instance with no clauses, `optimumByBinarySearchQ` makes zero SAT queries. -/
 theorem countQueries_optimumByBinarySearchQ_of_clauses_eq_nil
-    (oracle : {ι : Type} → SATQuery ι → ι) {F : StructInstance} (hF : F.clauses = []) :
+    (oracle : {ι : Type} → SATQuery ι → ι) {F : Instance} (hF : F.clauses = []) :
     (optimumByBinarySearchQ F).countQueries oracle = 0 := by
   simp only [optimumByBinarySearchQ, hF, List.length_nil, FreeM.countQueries_eq_cost_one,
     FreeM.cost_bind, FreeM.cost_pure, add_zero]
@@ -1166,13 +1099,13 @@ Drawing `s` clauses uniformly from `F` (`0 < F.clauses.length`, clause width `�
 `optimumByBinarySearchQ (F.sample ω)` against `SATQuery.oracleOf solve` (`3 ≤ k`):
 1. queries `solve` only on 3-CNFs of at most `thresholdVarBudget ((w + 1) * s)` variables, within
    weighted query cost `C * (Nat.log 2 s + 1)` whenever `weight (.sat φ) ≤ C` on such formulas; and
-2. with probability at least `1 - 2 ^ (F.numVars + 1) * exp (-2 * s * δ ^ 2)`, estimates `F.optimum`
+2. with probability at least `1 - 2 ^ (F.numVars + 1) * exp (-2 * s * δ ^ 2)`, estimates `optimum F`
    within `δ * m` after `(m / s)` rescaling and certifies `2 * δ * m` optimality loss for every
    sampled maximizer. -/
 theorem sample_optimumByBinarySearch_spec {k w : ℕ} (hk : 3 ≤ k)
     {solve : CNF ℕ → Bool}
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solve φ = true ↔ φ.Satisfiable))
-    {F : StructInstance} (hm : 0 < F.clauses.length) (hw : ∀ c ∈ F.clauses, c.length ≤ w)
+    {F : Instance} (hm : 0 < F.clauses.length) (hw : ∀ c ∈ F.clauses, c.length ≤ w)
     (s : ℕ) {weight : {ι : Type} → SATQuery ι → ℕ} {C : ℕ}
     (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) →
       φ.numVars ≤ thresholdVarBudget ((w + 1) * s) → weight (.sat φ) ≤ C)
@@ -1183,13 +1116,13 @@ theorem sample_optimumByBinarySearch_spec {k w : ℕ} (hk : 3 ≤ k)
     1 - 2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) ≤
       ((F.samplePMF hm s).toOuterMeasure
         {ω | (∀ xHat : BitString F.numVars,
-            (∀ x, (F.sample ω).score x ≤ (F.sample ω).score xHat) →
-              (F.optimum : ℝ) - (F.score xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
+            (∀ x, score (F.sample ω) x ≤ score (F.sample ω) xHat) →
+              (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
           |(F.clauses.length : ℝ) / (s : ℝ) *
               (optimumByBinarySearch solve (F.sample ω) : ℝ) -
-            (F.optimum : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
+            (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
   refine ⟨fun ω => ?_, ?_⟩
-  · simpa only [StructInstance.sample, List.length_ofFn] using
+  · simpa only [Instance.sample, List.length_ofFn] using
       cost_optimumByBinarySearchQ_le (SATQuery.oracleOf solve) weight (F.sample ω) (C := C)
         fun φ h3 hvars =>
           hcost φ h3 (hvars.trans (thresholdVarBudget_mono (F.workSize_sample_le_of_width hw ω)))
@@ -1198,7 +1131,7 @@ theorem sample_optimumByBinarySearch_spec {k w : ℕ} (hk : 3 ≤ k)
     exact F.one_sub_le_sample_good hm s hδ
 
 /-- `FreeM SATQuery` loop executing `rem` steps of unit-clause prefix pinning from `bits`. -/
-private def recoverLoopQ (F : StructInstance) (opt : ℕ) :
+private def recoverLoopQ (F : Instance) (opt : ℕ) :
     ℕ → List Bool → FreeM SATQuery (List Bool)
   | 0, bits => pure bits
   | rem + 1, bits => do
@@ -1206,7 +1139,7 @@ private def recoverLoopQ (F : StructInstance) (opt : ℕ) :
     let b ← SATQuery.ask (thresholdToCNF ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + opt⟩)
     recoverLoopQ F opt rem (bits ++ [b])
 
-private theorem eval_recoverLoopQ (oracle : {ι : Type} → SATQuery ι → ι) (F : StructInstance)
+private theorem eval_recoverLoopQ (oracle : {ι : Type} → SATQuery ι → ι) (F : Instance)
     (opt rem : ℕ) (bits : List Bool) :
     (recoverLoopQ F opt rem bits).eval oracle =
       (F.recoverStep (fun φ => oracle (.sat φ)) opt)^[rem] bits := by
@@ -1214,26 +1147,25 @@ private theorem eval_recoverLoopQ (oracle : {ι : Type} → SATQuery ι → ι) 
   | zero => rfl
   | succ rem ih =>
     simp only [recoverLoopQ, FreeM.eval_bind, SATQuery.eval_ask, ih,
-      Function.iterate_succ_apply, StructInstance.recoverStep]
+      Function.iterate_succ_apply, Instance.recoverStep]
 
 private theorem cost_recoverLoopQ_le (oracle : {ι : Type} → SATQuery ι → ι)
-    (weight : {ι : Type} → SATQuery ι → ℕ) (F : StructInstance) (opt : ℕ) {C : ℕ}
+    (weight : {ι : Type} → SATQuery ι → ℕ) (F : Instance) (opt : ℕ) {C : ℕ}
     (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) →
-      φ.numVars ≤ thresholdVarBudget (F.workSize + 2 * F.numVars) → weight (.sat φ) ≤ C)
+      φ.numVars ≤ thresholdVarBudget (workSize F + 2 * F.numVars) → weight (.sat φ) ≤ C)
     {rem : ℕ} (bits : List Bool) (hrem : bits.length + rem ≤ F.numVars) :
     (recoverLoopQ F opt rem bits).cost oracle weight ≤ C * rem := by
   induction rem generalizing bits with
   | zero => simp [recoverLoopQ]
   | succ rem ih =>
     let cand := pinnedClauses (bits ++ [true])
-    let q : ThresholdQuery := ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + opt⟩
+    let q : Query := ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + opt⟩
     have hcand_len : cand.length = bits.length + 1 := by simp [cand]
     have hcand_vars : cand.vars.length = bits.length + 1 := by
       simpa [cand] using length_vars_pinnedClauses (bits ++ [true])
-    have hws_q : q.workSize ≤ F.workSize + 2 * F.numVars := by
-      simp only [ThresholdQuery.workSize, StructInstance.workSize, MaxSAT.workSize,
-        StructInstance.toPair, CNF.vars, List.flatten_append, List.map_append,
-        List.length_append, q] at hcand_len hcand_vars ⊢
+    have hws_q : q.workSize ≤ workSize F + 2 * F.numVars := by
+      simp only [Query.workSize, MaxSAT.workSize, CNF.vars, List.flatten_append,
+        List.map_append, List.length_append, q] at hcand_len hcand_vars ⊢
       omega
     have hstep : weight (.sat (thresholdToCNF q)) ≤ C :=
       hcost _ (fun _ hcl => length_clause_mem_thresholdToCNF q hcl)
@@ -1247,47 +1179,46 @@ private theorem cost_recoverLoopQ_le (oracle : {ι : Type} → SATQuery ι → �
     rw [Nat.mul_succ]
     omega
 
-/-- Pure exact MAX-SAT optimization with witness recovery: finds `opt = F.optimum` by bisection and
-constructs an `F.numVars`-bit assignment achieving `F.score ... = F.optimum` by unit-clause prefix
+/-- Pure exact MAX-SAT optimization with witness recovery: finds `opt = optimum F` by bisection and
+constructs an `F.numVars`-bit assignment achieving `score F ... = optimum F` by unit-clause prefix
 pinning. -/
-def optimizeByBinarySearch (solve : CNF ℕ → Bool) (F : StructInstance) : StructSolution :=
+def optimizeByBinarySearch (solve : CNF ℕ → Bool) (F : Instance) : StructSolution :=
   let opt := optimumByBinarySearch solve F
   ⟨opt, F.recoverBits solve opt⟩
 
-/-- `FreeM SATQuery` program finding `F.optimum` and an optimal `F.numVars`-bit assignment
+/-- `FreeM SATQuery` program finding `optimum F` and an optimal `F.numVars`-bit assignment
 (`StructSolution`) using at most `⌊log₂ m⌋ + 1 + n` SAT queries. -/
-def optimizeByBinarySearchQ (F : StructInstance) : FreeM SATQuery StructSolution := do
+def optimizeByBinarySearchQ (F : Instance) : FreeM SATQuery StructSolution := do
   let opt ← optimumByBinarySearchQ F
   let bits ← recoverLoopQ F opt F.numVars []
   pure ⟨opt, bits⟩
 
 @[simp]
-theorem eval_optimizeByBinarySearchQ (oracle : {ι : Type} → SATQuery ι → ι) (F : StructInstance) :
+theorem eval_optimizeByBinarySearchQ (oracle : {ι : Type} → SATQuery ι → ι) (F : Instance) :
     (optimizeByBinarySearchQ F).eval oracle =
       optimizeByBinarySearch (fun φ => oracle (.sat φ)) F := by
-  simp [optimizeByBinarySearchQ, optimizeByBinarySearch, eval_recoverLoopQ,
-    StructInstance.recoverBits]
+  simp [optimizeByBinarySearchQ, optimizeByBinarySearch, eval_recoverLoopQ, Instance.recoverBits]
 
-/-- **Correctness of `optimizeByBinarySearch`:** returns `optValue = F.optimum` and an
-`F.numVars`-bit list scoring `F.optimum` (`3 ≤ k`). -/
+/-- **Correctness of `optimizeByBinarySearch`:** returns `optValue = optimum F` and an
+`F.numVars`-bit list scoring `optimum F` (`3 ≤ k`). -/
 theorem optimizeByBinarySearch_spec {k : ℕ} (hk : 3 ≤ k) {solve : CNF ℕ → Bool}
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solve φ = true ↔ φ.Satisfiable))
-    (F : StructInstance) :
-    (optimizeByBinarySearch solve F).optValue = F.optimum ∧
+    (F : Instance) :
+    (optimizeByBinarySearch solve F).optValue = optimum F ∧
       (optimizeByBinarySearch solve F).assignmentBits.length = F.numVars ∧
-      F.score (BitString.ofList F.numVars (optimizeByBinarySearch solve F).assignmentBits) =
-        F.optimum := by
+      score F (BitString.ofList F.numVars (optimizeByBinarySearch solve F).assignmentBits) =
+        optimum F := by
   simp only [optimizeByBinarySearch, optimumByBinarySearch_eq_optimum hk hspec F,
-    StructInstance.length_recoverBits, true_and]
+    Instance.length_recoverBits, true_and]
   exact F.recoverBits_score_eq_optimum hk hspec
 
 /-- **Weighted query-cost bound for `optimizeByBinarySearchQ`:** at most
 `C * (Nat.log 2 F.clauses.length + 1 + F.numVars)` cost when every 3-CNF of at most
-`thresholdVarBudget (F.workSize + 2 * F.numVars)` variables has weight at most `C`. -/
+`thresholdVarBudget (workSize F + 2 * F.numVars)` variables has weight at most `C`. -/
 theorem cost_optimizeByBinarySearchQ_le (oracle : {ι : Type} → SATQuery ι → ι)
-    (weight : {ι : Type} → SATQuery ι → ℕ) (F : StructInstance) {C : ℕ}
+    (weight : {ι : Type} → SATQuery ι → ℕ) (F : Instance) {C : ℕ}
     (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) →
-      φ.numVars ≤ thresholdVarBudget (F.workSize + 2 * F.numVars) → weight (.sat φ) ≤ C) :
+      φ.numVars ≤ thresholdVarBudget (workSize F + 2 * F.numVars) → weight (.sat φ) ≤ C) :
     (optimizeByBinarySearchQ F).cost oracle weight ≤
       C * (Nat.log 2 F.clauses.length + 1 + F.numVars) := by
   simp only [optimizeByBinarySearchQ, FreeM.cost_bind, FreeM.cost_pure, add_zero]
@@ -1301,7 +1232,7 @@ theorem cost_optimizeByBinarySearchQ_le (oracle : {ι : Type} → SATQuery ι �
 /-- **Query-count bound for `optimizeByBinarySearchQ`:** makes at most
 `Nat.log 2 F.clauses.length + 1 + F.numVars` SAT queries against any oracle. -/
 theorem countQueries_optimizeByBinarySearchQ_le (oracle : {ι : Type} → SATQuery ι → ι)
-    (F : StructInstance) :
+    (F : Instance) :
     (optimizeByBinarySearchQ F).countQueries oracle ≤
       Nat.log 2 F.clauses.length + 1 + F.numVars := by
   simpa only [FreeM.countQueries_eq_cost_one, one_mul] using
@@ -1312,13 +1243,13 @@ a width-`w` instance `F`, `optimizeByBinarySearchQ (F.sample ω)` queries `solve
 at most `thresholdVarBudget ((w + 1) * s + 2 * F.numVars)` variables within weighted cost
 `C * (Nat.log 2 s + 1 + F.numVars)` (and `≤ Nat.log 2 s + 1 + F.numVars` queries), and with
 probability at least `1 - 2 ^ (F.numVars + 1) * exp (-2 * s * δ ^ 2)` the returned witness
-`sol := optimizeByBinarySearch solve (F.sample ω)` estimates `F.optimum` within `δ * m` (after
+`sol := optimizeByBinarySearch solve (F.sample ω)` estimates `optimum F` within `δ * m` (after
 `(m / s)` rescaling) and satisfies
-`(F.optimum : ℝ) - (F.score (BitString.ofList F.numVars sol.assignmentBits) : ℝ) ≤ 2 * δ * m`. -/
+`(optimum F : ℝ) - (score F (BitString.ofList F.numVars sol.assignmentBits) : ℝ) ≤ 2 * δ * m`. -/
 theorem sample_optimizeByBinarySearch_spec {k w : ℕ} (hk : 3 ≤ k)
     {solve : CNF ℕ → Bool}
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solve φ = true ↔ φ.Satisfiable))
-    {F : StructInstance} (hm : 0 < F.clauses.length) (hw : ∀ c ∈ F.clauses, c.length ≤ w)
+    {F : Instance} (hm : 0 < F.clauses.length) (hw : ∀ c ∈ F.clauses, c.length ≤ w)
     (s : ℕ) {weight : {ι : Type} → SATQuery ι → ℕ} {C : ℕ}
     (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) →
       φ.numVars ≤ thresholdVarBudget ((w + 1) * s + 2 * F.numVars) → weight (.sat φ) ≤ C)
@@ -1328,26 +1259,26 @@ theorem sample_optimizeByBinarySearch_spec {k w : ℕ} (hk : 3 ≤ k)
         C * (Nat.log 2 s + 1 + F.numVars)) ∧
     1 - 2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) ≤
       ((F.samplePMF hm s).toOuterMeasure
-        {ω | (F.optimum : ℝ) -
-              (F.score (BitString.ofList F.numVars
+        {ω | (optimum F : ℝ) -
+              (score F (BitString.ofList F.numVars
                 (optimizeByBinarySearch solve (F.sample ω)).assignmentBits) : ℝ) ≤
               2 * δ * (F.clauses.length : ℝ) ∧
           |(F.clauses.length : ℝ) / (s : ℝ) *
               ((optimizeByBinarySearch solve (F.sample ω)).optValue : ℝ) -
-            (F.optimum : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
+            (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
   refine ⟨fun ω => ?_, (F.one_sub_le_sample_good hm s hδ).trans
     (Cslib.Probability.PMF.toOuterMeasure_toReal_mono (F.samplePMF hm s) fun ω hω => ?_)⟩
-  · simpa only [StructInstance.sample, List.length_ofFn] using
+  · simpa only [Instance.sample, List.length_ofFn] using
       cost_optimizeByBinarySearchQ_le (SATQuery.oracleOf solve) weight (F.sample ω) (C := C)
         fun φ h3 hnv => hcost φ h3 <| hnv.trans
           (thresholdVarBudget_mono (Nat.add_le_add_right (F.workSize_sample_le_of_width hw ω) _))
   · obtain ⟨hopt_ret, _, hscore_ret⟩ := optimizeByBinarySearch_spec hk hspec (F.sample ω)
     refine ⟨hω.1 _ fun x => ?_, ?_⟩
-    · change (F.sample ω).score x ≤
-        (F.sample ω).score
+    · change score (F.sample ω) x ≤
+        score (F.sample ω)
           (BitString.ofList (F.sample ω).numVars
             (optimizeByBinarySearch solve (F.sample ω)).assignmentBits)
-      rw [hscore_ret]; exact score_le_optimum (F.sample ω).toPair x
+      rw [hscore_ret]; exact score_le_optimum (F.sample ω) x
     · rw [hopt_ret]; exact hω.2
 
 /-- **Sample-optimization reduction with witness recovery under the `η` sample-size condition:**
@@ -1356,7 +1287,7 @@ when `0 < η` and `(F.numVars + 1) * log 2 + log (1 / η) ≤ 2 * s * δ ^ 2`,
 theorem sample_optimizeByBinarySearch_spec_of_sample_size {k w : ℕ} (hk : 3 ≤ k)
     {solve : CNF ℕ → Bool}
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solve φ = true ↔ φ.Satisfiable))
-    {F : StructInstance} (hm : 0 < F.clauses.length) (hw : ∀ c ∈ F.clauses, c.length ≤ w)
+    {F : Instance} (hm : 0 < F.clauses.length) (hw : ∀ c ∈ F.clauses, c.length ≤ w)
     {s : ℕ} {weight : {ι : Type} → SATQuery ι → ℕ} {C : ℕ}
     (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) →
       φ.numVars ≤ thresholdVarBudget ((w + 1) * s + 2 * F.numVars) → weight (.sat φ) ≤ C)
@@ -1367,13 +1298,13 @@ theorem sample_optimizeByBinarySearch_spec_of_sample_size {k w : ℕ} (hk : 3 �
         C * (Nat.log 2 s + 1 + F.numVars)) ∧
     1 - η ≤
       ((F.samplePMF hm s).toOuterMeasure
-        {ω | (F.optimum : ℝ) -
-              (F.score (BitString.ofList F.numVars
+        {ω | (optimum F : ℝ) -
+              (score F (BitString.ofList F.numVars
                 (optimizeByBinarySearch solve (F.sample ω)).assignmentBits) : ℝ) ≤
               2 * δ * (F.clauses.length : ℝ) ∧
           |(F.clauses.length : ℝ) / (s : ℝ) *
               ((optimizeByBinarySearch solve (F.sample ω)).optValue : ℝ) -
-            (F.optimum : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
+            (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
   obtain ⟨ht, hprob⟩ := sample_optimizeByBinarySearch_spec hk hspec hm hw s hcost hδ
   have heta := MaxCSP.two_pow_succ_mul_exp_le_eta hη hs
   exact ⟨ht, by linarith⟩
@@ -1383,7 +1314,7 @@ theorem sample_optimizeByBinarySearch_spec_of_sample_size {k w : ℕ} (hk : 3 �
 /-- Width-guarded exact Boolean `Max-CSP` optimum recovered via `maxCSPToStruct`. -/
 @[expose] def maxCSPOptimumBounded {Rel : Type} (w : ℕ) (sem : Rel → List Bool → Bool)
     (F : MaxCSPInstance Rel ℕ) : ℕ :=
-  (maxCSPToStruct w sem F).optimum + F.constraints.length - (maxCSPToStruct w sem F).clauses.length
+  optimum (maxCSPToStruct w sem F) + F.constraints.length - (maxCSPToStruct w sem F).clauses.length
 
 /-- When every constraint has scope length at most `w`, `maxCSPOptimumBounded w sem F` equals
 `F.optimum sem`. -/
@@ -1428,9 +1359,9 @@ theorem maxCSPOptimizeBounded_spec {Rel : Type} {w k : ℕ} (hk : 3 ≤ k)
   have hopt_shift := optimum_maxCSPToStruct_add_length sem hw
   have hsc_shift := score_maxCSPToStruct_add_length sem hw
     (BitString.ofList F.numVars (optimizeWith solve (maxCSPToStruct w sem F)).assignmentBits)
-  change (maxCSPToStruct w sem F).score
+  change score (maxCSPToStruct w sem F)
     (BitString.ofList F.numVars (optimizeWith solve (maxCSPToStruct w sem F)).assignmentBits) =
-    (maxCSPToStruct w sem F).optimum at hsc
+    optimum (maxCSPToStruct w sem F) at hsc
   dsimp only [maxCSPOptimizeBounded]
   exact ⟨by omega, hlen, by omega⟩
 
@@ -1482,7 +1413,7 @@ theorem cost_optimumMaxCSPByBinarySearchQ_le {Rel : Type} (oracle : {ι : Type} 
     (weight : {ι : Type} → SATQuery ι → ℕ) (w : ℕ) (sem : Rel → List Bool → Bool)
     (F : MaxCSPInstance Rel ℕ) {C : ℕ}
     (hcost : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) →
-      φ.numVars ≤ thresholdVarBudget (maxCSPToStruct w sem F).workSize → weight (.sat φ) ≤ C) :
+      φ.numVars ≤ thresholdVarBudget (workSize (maxCSPToStruct w sem F)) → weight (.sat φ) ≤ C) :
     (optimumMaxCSPByBinarySearchQ w sem F).cost oracle weight ≤
       C * (Nat.log 2 (maxCSPToStruct w sem F).clauses.length + 1) := by
   simp only [optimumMaxCSPByBinarySearchQ, FreeM.cost_bind, FreeM.cost_pure, add_zero]
@@ -1499,49 +1430,25 @@ theorem countQueries_optimumMaxCSPByBinarySearchQ_le {Rel : Type}
 
 /-! ### Bridge to propositional MaxSAT -/
 
-/-- `StructInstance.optimum` coincides with the maximum satisfied weight of
-`toLogicMaxSAT F.toPair`. -/
-theorem StructInstance.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight (F : StructInstance) :
-    (F.optimum : WithBot ℕ) = (toLogicMaxSAT F.toPair).maxSatisfiedWeight :=
-  MaxSAT.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight F.toPair
-
-/-- For well-formed structured instances (`∀ v ∈ F.clauses.vars, v < F.numVars`),
-`StructInstance.optimum` equals the maximum satisfied weight of
-`Cslib.Logic.PL.MaxSAT.unweighted F.clauses`. -/
-theorem StructInstance.optimum_eq_logic_maxSatisfiedWeight (F : StructInstance)
-    (hF : ∀ v ∈ F.clauses.vars, v < F.numVars) :
-    (F.optimum : WithBot ℕ) = (Cslib.Logic.PL.MaxSAT.unweighted F.clauses).maxSatisfiedWeight :=
-  MaxSAT.optimum_eq_logic_maxSatisfiedWeight F.toPair hF
-
-/-- For well-formed structured instances (`∀ v ∈ F.clauses.vars, v < F.numVars`), the logic cost
-optimum of `Cslib.Logic.PL.MaxSAT.unweighted F.clauses` is `F.clauses.length - F.optimum`. -/
-theorem StructInstance.logic_optimum_unweighted_eq (F : StructInstance)
-    (hF : ∀ v ∈ F.clauses.vars, v < F.numVars) :
-    (Cslib.Logic.PL.MaxSAT.unweighted F.clauses).optimum =
-      ((F.clauses.length - F.optimum : ℕ) : WithTop ℕ) :=
-  MaxSAT.logic_optimum_unweighted_eq F.toPair hF
-
 /-- `ThresholdLanguage` coincides with the satisfied-weight decision problem for
-`toLogicMaxSAT q.inst.toPair`. -/
-theorem mem_thresholdLanguage_iff_toLogicMaxSAT (q : ThresholdQuery) :
+`toLogicMaxSAT q.inst`. -/
+theorem mem_thresholdLanguage_iff_toLogicMaxSAT (q : Query) :
     q ∈ ThresholdLanguage ↔
-      (toLogicMaxSAT q.inst.toPair).HasSatisfiedWeightAtLeast q.cutoff := by
+      (toLogicMaxSAT q.inst).HasSatisfiedWeightAtLeast q.cutoff := by
   rw [← Cslib.Logic.PL.MaxSAT.le_maxSatisfiedWeight_iff,
-    ← StructInstance.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight]
-  exact (WithBot.coe_le_coe (a := q.cutoff) (b := q.inst.optimum)).symm
+    ← optimum_eq_toLogicMaxSAT_maxSatisfiedWeight]
+  exact (WithBot.coe_le_coe (a := q.cutoff) (b := optimum q.inst)).symm
 
 /-- For well-formed threshold queries, `ThresholdLanguage` coincides with the satisfied-weight
 decision problem for `Cslib.Logic.PL.MaxSAT.unweighted q.inst.clauses`. -/
-theorem mem_thresholdLanguage_iff_logic (q : ThresholdQuery)
+theorem mem_thresholdLanguage_iff_logic (q : Query)
     (hq : ∀ v ∈ q.inst.clauses.vars, v < q.inst.numVars) :
     q ∈ ThresholdLanguage ↔
       (Cslib.Logic.PL.MaxSAT.unweighted q.inst.clauses).HasSatisfiedWeightAtLeast q.cutoff := by
-  rw [mem_thresholdLanguage_iff_toLogicMaxSAT,
-    toLogicMaxSAT_eq_unweighted q.inst.toPair hq]
-  rfl
+  rw [mem_thresholdLanguage_iff_toLogicMaxSAT, toLogicMaxSAT_eq_unweighted q.inst hq]
 
 /-- For well-formed threshold queries, `ThresholdLanguage` expressed in cost-threshold form. -/
-theorem mem_thresholdLanguage_iff_hasCostAtMost (q : ThresholdQuery)
+theorem mem_thresholdLanguage_iff_hasCostAtMost (q : Query)
     (hq : ∀ v ∈ q.inst.clauses.vars, v < q.inst.numVars) :
     q ∈ ThresholdLanguage ↔
       q.cutoff ≤ q.inst.clauses.length ∧

@@ -7,453 +7,1045 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
+public import CslibFrontier.Crypto.Game.CloseTo
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.RandomOracle
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Lyubashevsky Fiat–Shamir-with-aborts signatures and SIS reductions
+# Witness invariance, random-oracle signing, cache programming, and visible simulation
 
-This module connects Lyubashevsky's lattice-based identification protocol ([Lyubashevsky2009],
-[Lyubashevsky2012]) and general Sigma protocols with aborts (`Abort.lean`) to the homogeneous
-Short Integer Solution (`SIS`) problem and to Fiat–Shamir-with-aborts signature schemes:
+This module combines full-view witness invariance with the random-oracle formulation and simulation
+hops for Lyubashevsky's bounded box signer:
 
-1. **SIS collision and witness-invariance reduction.** Special soundness of `lyubashevsky`
-   extracts a kernel vector `u = (z - z', ĉ' - ĉ)` of `[A | T]`. When the public key `(A, T)` is
-   generated from a short secret key `S` satisfying `lyubashevskyRelation η S (A, T)` (`A S = T`
-   and `|S_{i,j}| ≤ η`), folding the challenge half through `S` via
-   `extractSISFromRelaxedWitness S u = (z - z') + S (ĉ' - ĉ)` produces a short vector in the
-   homogeneous kernel of `A` modulo `q`. Because the protocol's accepted transcripts are
-   statistically independent of which witness `S` was used (`lyubashevsky_nonAbortSpecialHVZK`),
-   any extracted response difference `z - z'` that does not coincide with `S (ĉ - ĉ')` yields a
-   nonzero short integer solution for `A` with norm bound `2 (γ - β) + k η`
-   (`isSISSolution_extractSISFromRelaxedWitness`, `lyubashevskyForkToSIS`). For a single secret
-   column `s` and integer challenge difference `Δc`, `isSISSolution_sub_smul_secret` gives the
-   corresponding `2 γ + |Δc| η` reduction directly.
-2. **A concrete direct-attack bound, a step toward [BonehShoup2023], Theorem 19.14.** For one
-   choice of parameters and any key generator, the generic rewinding reduction of
-   `Identification.lean` bounds direct impersonation attacks against `lyubashevsky` by
-   `1 / 2 ^ k + √ε'`, the bound (19.18), where `ε'` is the probability that rewinding finds a short
-   integer solution for `[A | T]` (`lyubashevsky_succProbability_directAttack_le`). This is not
-   Theorem 19.14 for Lyubashevsky identification: nothing certifies the rewinding extractor as
-   efficient, the parameters are fixed rather than a family, no hardness assumption is applied,
-   and the asymptotic theorem is open (#5293). This module also does not compose the bound with
-   the reduction of item 1 from `[A | T]` to `A`, so it gives no impersonation bound in terms of a
-   SIS solver for `A`.
-3. **Fiat–Shamir with aborts (`FiatShamirWithAborts`).** The generic API is publicly reexported
-   from `Abort.FiatShamir`. For any aborting Sigma protocol
-   `P : SigmaProtocol X Y T C (Option Z)` and random-oracle hash function `h : M × T → C`, a
-   single signing attempt (`fsAbortSignAttempt`) commits to `t`, queries `c = h (msg, t)`, and
-   outputs `some (t, z)` when `P.respond` succeeds or `none` on an abort. Bounded signing
-   (`fsAbortSignBounded`) repeats up to `K` independent attempts, reducing the abort probability to
-   `(p_abort) ^ K` (`fsAbortSignBounded_apply_none`). Non-abort completeness ensures that every
-   produced signature passes `fsAbortVerify` (`fsAbortVerify_of_fsAbortSignAttempt_eq_some`,
-   `fsAbortVerify_of_fsAbortSignBounded_eq_some`), and two valid signatures sharing a commitment
-   at distinct random-oracle challenges yield an extracted witness (`fsAbortForkExtract`) and, for
-   `lyubashevsky`, a short integer solution (`lyubashevskySignatureForkToRelaxedSIS`,
-   `lyubashevskySignatureForkToSIS`).
+1. **Full-view witness invariance (`lyubashevsky_transcript_eq`, `lyubashevsky_attempt_view_eq`,
+   `lyubashevsky_sign_attempts_view_eq`, `lyubashevskySignBounded_witness_eq`).** Two bounded
+   secrets with the same public key give the same full commitment/optional-response law, including
+   aborted commitments, for fixed challenges, commitment-dependent challenges, independent attempt
+   histories, and bounded signing.
+2. **Canonical ROM signature scheme and adaptive witness invariance (`lyubashevskyROMSignature`).**
+   `lyubashevskyROMSignature` is an all-attempt ROM variant of the bounded box signer whose
+   signature is optional: signing runs all `K` attempts against the same memoizing cache even after
+   an earlier attempt succeeds, agreeing with the stopping signer `fsAbortSignBounded` only in
+   output law for a fixed hash (`fiatShamirAbort_sign_fixedHash`). For valid bounded witnesses of
+   the same public key, the signing/cache law and every common adaptive forger's full
+   output/cache/log law agree (`lyubashevskyROMSignature_sign_run_eq`,
+   `lyubashevskyROMSignature_forger_run_eq`, `lyubashevskyROMSignature_worldRealize_eq`).
+3. **Read-to-program hop (`closeTo_lyubashevskySign_program`).** Replacing all `K` memoized
+   challenge reads by fresh programming retains aborted entries and the effects of later attempts
+   after the first success, changing the joint signature and complete cache law by at most the sum
+   of unconditional average-key commitment collision bounds.
+4. **Visible signing simulation (`closeTo_lyubashevskySign_simulate`, `K ≤ 1`).** The one-attempt
+   programmed signing hybrid `lyubashevskySignVisibleProg` draws a fresh challenge and prepends
+   `(message, commitment) ↦ challenge` to the random oracle cache even on an abort and even if that
+   key was already present, while `lyubashevskySignVisibleSim` caches only accepted transcripts.
+   For `K`-attempt signing, `lyubashevskySimAttempts`, `lyubashevskySignAttemptsVisibleProg`, and
+   `lyubashevskySignAttemptsVisibleSim` formulate the stopping secret-free simulator and the visible
+   programmed and simulated experiments; this module proves the `K ≤ 1` reductions back to the
+   single-attempt bridge, while the `K ≥ 2` induction (#2798) and the adaptive `Sign → Prog`
+   composition remain separate obligations.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SigmaProtocol.extractSISFromRelaxedWitness`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.extractSISFromTwoTranscripts`: fold a relaxed `[A | T]`
-  kernel vector into a homogeneous `A`-kernel vector using the secret key `S`.
-* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyKeyGen`: key generation for Lyubashevsky
-  identification and signatures.
-* `Cslib.Crypto.Protocols.SigmaProtocol.FiatShamirWithAborts`: bundled Fiat–Shamir-with-aborts
-  signature operations for an aborting Sigma protocol.
-* `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortSignStep`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortSignAttempt`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortSignBounded`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortVerify`: single-attempt and bounded `K`-attempt
-  signing and verification with aborts.
-* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttempt`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignBounded`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyVerifySig`: specialization to Lyubashevsky's
-  lattice protocol.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyROMSignature`: all-attempt ROM variant of the
+  bounded box signer using the original key generator and masks.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySimCache`: updated cache after a simulated
+  signing attempt, adding an entry on acceptance and leaving the cache unchanged on abort.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignVisibleProg`: one-attempt programmed signing
+  hybrid with attempted-query cache programming and a visible oracle continuation.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignVisibleSim`: simulated signing experiment
+  with accepted-transcript caching and a visible oracle continuation.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignFullProg`: full execution of the programmed
+  signing hybrid retaining the final cache.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignFullSim`: full execution of the simulated
+  signing experiment retaining the final cache.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySimAttempts`: stopping `K`-attempt secret-free
+  simulator caching only the first accepted transcript.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttemptsVisibleProg`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttemptsVisibleSim`: `K`-attempt programmed
+  hybrid and simulated signing experiments with a visible oracle continuation.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SigmaProtocol.isSISSolution_sub_smul_secret`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.isSISSolution_sub_secret`: scalar-challenge SIS collision
-  reduction.
-* `Cslib.Crypto.Protocols.SigmaProtocol.isSISSolution_extractSISFromRelaxedWitness`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyForkToSIS`: matrix-challenge SIS collision
-  reduction for `lyubashevsky`.
-* `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortVerify_of_fsAbortSignAttempt_eq_some`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortVerify_of_fsAbortSignBounded_eq_some`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortSignBounded_apply_none`: correctness and exact
-  retry abort probability for Fiat–Shamir with aborts.
-* `Cslib.Crypto.Protocols.SigmaProtocol.fsAbortForkExtract`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignatureForkToRelaxedSIS`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignatureForkToSIS`: forking extraction for
-  Fiat–Shamir-with-aborts and Lyubashevsky signatures.
-
-## Step toward Theorem 19.14
-
-* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevsky_succProbability_directAttack_le`: the
-  concrete direct-attack bound (19.18) for one instance of Lyubashevsky identification.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevsky_transcript_eq`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevsky_attempt_view_eq`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevsky_sign_attempts_view_eq`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignBounded_eq_attempts_view`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignBounded_witness_eq`: full-view witness
+  invariance.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyROMSignature_sign_run_eq`: same-key signing and
+  final-cache equality.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyROMSignature_forger_run_eq`: adaptive full-view
+  witness invariance.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyROMSignature_worldRealize_eq`: canonical world
+  and final verification invariance.
+* `Cslib.Crypto.Protocols.SigmaProtocol.closeTo_lyubashevskySign_program`: the actual all-attempt
+  signature and complete cache laws differ under read-to-program by at most the sum of
+  unconditional average-key commitment collision bounds.
+* `Cslib.Crypto.Protocols.SigmaProtocol.closeTo_lyubashevskySign_simulate`: one-attempt simulation
+  bridge bounding the statistical distance between the programmed signing hybrid and simulated
+  signing with accepted-transcript caching under any query-bounded visible continuation.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignVisibleProg_eq_sim_of_pure`: exact visible
+  output agreement when the continuation makes zero oracle queries.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignVisibleProg_eq_bind_full`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignVisibleSim_eq_bind_full`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignVisibleProg_eq_map_full`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignVisibleSim_eq_map_full`: visible experiments
+  factor through full executions and project their non-cache outputs when the continuation is pure.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttemptsVisibleProg_zero_eq_sim`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttemptsVisibleProg_one_eq`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttemptsVisibleSim_one_eq`: `K = 0` exact
+  equality and `K = 1` agreement with the single-attempt visible experiments.
+* `Cslib.Crypto.Protocols.SigmaProtocol.closeTo_lyubashevskySignAttempts_simulate_one`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.closeTo_lyubashevskySignAttempts_simulate_le_one`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttemptsVisibleProg_eq_sim_of_pure_one`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignAttemptsVisibleProg_eq_sim_of_pure_le_one`:
+  `K ≤ 1` simulation bounds and pure-continuation equalities reduced to the single-attempt bridge.
 
 ## References
 
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 19.6, Theorem 19.14, p. 783.
 * [V. Lyubashevsky, *Fiat-Shamir with Aborts: Applications to Lattice and Factoring-Based
-  Signatures*][Lyubashevsky2009]
+  Signatures*][Lyubashevsky2009], Section 3.1.
 * [V. Lyubashevsky, *Lattice Signatures without Trapdoors*][Lyubashevsky2012]
-* [L. Ducas et al., *CRYSTALS-Dilithium: A Lattice-Based Digital Signature
-  Scheme*][DucasEtAl2018]
 -/
+
+public section
+
+namespace Cslib.Crypto.Protocols.SigmaProtocol
+
+/-! ### Full-view witness invariance for box lattice signatures -/
+
+section View
+
+open Probability Probability.PMF
+open scoped _root_.Matrix
+
+variable {n m k q η γ β : ℕ}
+  {S S' : Matrix (Fin m) (Fin k) ℤ}
+  {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
+
+/-- Bounded witnesses of the same public key have identical full fixed-challenge transcript
+laws. In particular, the commitment remains visible when the prover aborts. -/
+theorem lyubashevsky_transcript_eq (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y) (c : BitString k) :
+    (lyubashevsky n m k q γ β).transcript S y c =
+      (lyubashevsky n m k q γ β).transcript S' y c := by
+  apply transcript_eq_of_acceptedTranscript_eq
+  · rfl
+  · exact ((lyubashevsky_nonAbortSpecialHVZK hβ hη).acceptedTranscript_eq S y hS c).symm.trans
+      ((lyubashevsky_nonAbortSpecialHVZK hβ hη).acceptedTranscript_eq S' y hS' c)
+
+/-- The full attempt law is witness-invariant even when the challenge is selected from the
+commitment, provided both experiments use the same challenge function and public key. -/
+theorem lyubashevsky_attempt_view_eq (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y)
+    (challenge : (Fin n → ZMod q) → BitString k) :
+    (((lyubashevsky n m k q γ β).commit S y).map fun ts =>
+      (ts.1, (lyubashevsky n m k q γ β).respond S y ts.2 (challenge ts.1))) =
+    ((lyubashevsky n m k q γ β).commit S' y).map fun ts =>
+      (ts.1, (lyubashevsky n m k q γ β).respond S' y ts.2 (challenge ts.1)) :=
+  map_respond_challenge_eq_of_transcript_eq _
+    (lyubashevsky_transcript_eq hβ hη hS hS') challenge
+
+/-- The full history of `K` independent exact attempts is witness-invariant. Every attempt
+retains its hash input, challenge and optional response, including aborted commitments. This
+history evaluates all `K` attempts; it is not a stopped or adaptive random-oracle trace. -/
+theorem lyubashevsky_sign_attempts_view_eq {M : Type} (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y)
+    (hash : M × (Fin n → ZMod q) → BitString k) (msg : M) (K : ℕ) :
+    iid (((lyubashevsky n m k q γ β).commit S y).map fun ts =>
+      ((msg, ts.1), hash (msg, ts.1),
+        (lyubashevsky n m k q γ β).respond S y ts.2 (hash (msg, ts.1)))) K =
+    iid (((lyubashevsky n m k q γ β).commit S' y).map fun ts =>
+      ((msg, ts.1), hash (msg, ts.1),
+        (lyubashevsky n m k q γ β).respond S' y ts.2 (hash (msg, ts.1)))) K := by
+  have h := congrArg (PMF.map fun pair => ((msg, pair.1), hash (msg, pair.1), pair.2))
+    (lyubashevsky_attempt_view_eq hβ hη hS hS' (fun w => hash (msg, w)))
+  simp only [PMF.map_comp, Function.comp_def] at h
+  exact congrArg (fun law => iid law K) h
+
+/-- Selecting the first successful response from the full independent attempt history gives
+exactly the existing bounded signer. Its output hides aborted commitments; the history does not. -/
+theorem lyubashevskySignBounded_eq_attempts_view {M : Type}
+    (hash : M × (Fin n → ZMod q) → BitString k) (msg : M) (K : ℕ) :
+    fsAbortSignBounded (lyubashevsky n m k q γ β) hash K S y msg =
+    (iid (((lyubashevsky n m k q γ β).commit S y).map fun ts =>
+      ((msg, ts.1), hash (msg, ts.1),
+        (lyubashevsky n m k q γ β).respond S y ts.2 (hash (msg, ts.1)))) K).map fun views =>
+      (((List.ofFn views).map fun ((_, w), _, response) => response.map fun z => (w, z)).find?
+        Option.isSome).getD none := by
+  simpa only [Option.map_id, PMF.map_id, fsAbortSignAttempt, fsAbortSignStep, iid_map,
+    PMF.map_comp, Function.comp_def, List.map_ofFn, List.map_map, id_eq] using
+      fsAbortSignBounded_map_eq_iid (lyubashevsky n m k q γ β) hash id K S y msg
+
+/-- The existing bounded signer has the same exact law for two bounded secrets of one public
+key, for any common deterministic hash. This follows from the complete attempt-history law. -/
+theorem lyubashevskySignBounded_witness_eq {M : Type} (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y)
+    (hash : M × (Fin n → ZMod q) → BitString k) (msg : M) (K : ℕ) :
+    fsAbortSignBounded (lyubashevsky n m k q γ β) hash K S y msg =
+      fsAbortSignBounded (lyubashevsky n m k q γ β) hash K S' y msg := by
+  rw [lyubashevskySignBounded_eq_attempts_view, lyubashevskySignBounded_eq_attempts_view,
+    lyubashevsky_sign_attempts_view_eq hβ hη hS hS']
+
+end View
+
+end Cslib.Crypto.Protocols.SigmaProtocol
+
+end
 
 @[expose] public section
 
 namespace Cslib.Crypto.Protocols.SigmaProtocol
 
-open Probability Probability.PMF
-open scoped ENNReal _root_.Matrix
+/-! ### Bounded lattice signatures in the canonical random-oracle game -/
 
-/-! ### Homogeneous SIS reduction from relaxed witnesses -/
+section RandomOracle
 
-section SISReduction
+open Probability OracleComp ROMSignature
+open scoped _root_.Matrix
 
-variable {n m k q : ℕ}
-
-/-- **Scalar-challenge SIS reduction.** If `A s = t (mod q)` with `‖s‖∞ ≤ η`, and `v` satisfies
-`A v = Δc • t (mod q)` with `‖v‖∞ ≤ B` and `v ≠ Δc • s`, then `v - Δc • s` is a short integer
-solution for `A` with bound `B + |Δc| η`. -/
-theorem isSISSolution_sub_smul_secret {B η : ℕ}
-    {A : Matrix (Fin n) (Fin m) (ZMod q)} {t : Fin n → ZMod q}
-    {s v : Fin m → ℤ} {Δc : ℤ}
-    (hsA : A *ᵥ (Int.cast ∘ s) = t) (hs : s ∈ intBox (Fin m) η)
-    (hvA : A *ᵥ (Int.cast ∘ v) = (Δc : ZMod q) • t) (hv : v ∈ intBox (Fin m) B)
-    (hne : v ≠ Δc • s) :
-    SIS.IsSolution A (B + Δc.natAbs * η) (v - Δc • s) := by
-  refine ⟨sub_ne_zero.mpr hne, fun i => ?_, ?_⟩
-  · simp only [Pi.sub_apply, zsmul_eq_mul, Pi.mul_apply]
-    calc |v i - Δc * s i| ≤ |v i| + |Δc * s i| := abs_sub _ _
-      _ = |v i| + |Δc| * |s i| := by rw [abs_mul]
-      _ ≤ (B : ℤ) + |Δc| * (η : ℤ) :=
-        add_le_add (mem_intBox.mp hv i)
-          (mul_le_mul_of_nonneg_left (mem_intBox.mp hs i) (abs_nonneg Δc))
-      _ = ((B + Δc.natAbs * η : ℕ) : ℤ) := by
-        rw [Nat.cast_add, Nat.cast_mul, Int.natCast_natAbs]
-  · have hcast : (Int.cast ∘ (v - Δc • s) : Fin m → ZMod q) =
-        (Int.cast ∘ v) - (Δc : ZMod q) • (Int.cast ∘ s) :=
-      funext fun i => by simp [Pi.sub_apply, Pi.smul_apply]
-    rw [InKernelLattice, hcast, Matrix.mulVec_sub, Matrix.mulVec_smul, hvA, hsA, sub_self]
-
-/-- **Unit-challenge SIS reduction.** When `Δc = 1` (for example with binary challenges), any
-`v ≠ s` with `A v = t (mod q)` and `‖v‖∞ ≤ B` yields a short integer solution `v - s` for `A`
-with bound `B + η`. -/
-theorem isSISSolution_sub_secret {B η : ℕ}
-    {A : Matrix (Fin n) (Fin m) (ZMod q)} {t : Fin n → ZMod q}
-    {s v : Fin m → ℤ}
-    (hsA : A *ᵥ (Int.cast ∘ s) = t) (hs : s ∈ intBox (Fin m) η)
-    (hvA : A *ᵥ (Int.cast ∘ v) = t) (hv : v ∈ intBox (Fin m) B)
-    (hne : v ≠ s) :
-    SIS.IsSolution A (B + η) (v - s) := by
-  simpa using isSISSolution_sub_smul_secret (Δc := 1) hsA hs (by simpa using hvA) hv
-    (by simpa using hne)
-
-/-- Fold an extracted kernel vector `u : Fin m ⊕ Fin k → ℤ` of `[A | T]` into a kernel vector of
-`A` using the secret witness `S : Matrix (Fin m) (Fin k) ℤ` satisfying `A S = T`. -/
-def extractSISFromRelaxedWitness (S : Matrix (Fin m) (Fin k) ℤ)
-    (u : Fin m ⊕ Fin k → ℤ) : Fin m → ℤ :=
-  (u ∘ Sum.inl) + S *ᵥ (u ∘ Sum.inr)
-
-/-- Extract a homogeneous `A`-kernel candidate directly from a secret key `S` and two transcripts
-`(c, z)` and `(c', z')`: `(z - z') + S (ĉ' - ĉ) = (z - z') - S (ĉ - ĉ')`. -/
-def extractSISFromTwoTranscripts (S : Matrix (Fin m) (Fin k) ℤ)
-    (c : BitString k) (z : Option (Fin m → ℤ))
-    (c' : BitString k) (z' : Option (Fin m → ℤ)) : Fin m → ℤ :=
-  (z.getD 0 - z'.getD 0) + S *ᵥ (lyubashevskyChallenge c' - lyubashevskyChallenge c)
-
-/-- `extractSISFromTwoTranscripts` is `extractSISFromRelaxedWitness` applied to
-`lyubashevskyExtract`. -/
-@[simp] theorem extractSISFromRelaxedWitness_lyubashevskyExtract
-    (S : Matrix (Fin m) (Fin k) ℤ)
-    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-    (w : Fin n → ZMod q) (c : BitString k) (z : Option (Fin m → ℤ))
-    (c' : BitString k) (z' : Option (Fin m → ℤ)) :
-    extractSISFromRelaxedWitness S (lyubashevskyExtract n m k q y w c z c' z') =
-      extractSISFromTwoTranscripts S c z c' z' :=
-  rfl
-
-/-- Equivalent subtraction form `(z - z') - S (ĉ - ĉ')` for `extractSISFromTwoTranscripts`. -/
-theorem extractSISFromTwoTranscripts_eq_sub (S : Matrix (Fin m) (Fin k) ℤ)
-    (c : BitString k) (z : Option (Fin m → ℤ))
-    (c' : BitString k) (z' : Option (Fin m → ℤ)) :
-    extractSISFromTwoTranscripts S c z c' z' =
-      (z.getD 0 - z'.getD 0) - S *ᵥ (lyubashevskyChallenge c - lyubashevskyChallenge c') := by
-  simp only [extractSISFromTwoTranscripts, sub_eq_add_neg, ← Matrix.mulVec_neg, neg_add_rev,
-    neg_neg]
-
-/-- If `A S = T (mod q)` and `[A | T] u = 0 (mod q)`, then `extractSISFromRelaxedWitness S u` lies
-in the kernel of `A` modulo `q`. -/
-theorem mulVec_extractSISFromRelaxedWitness_eq_zero
-    {S : Matrix (Fin m) (Fin k) ℤ}
-    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
-    {u : Fin m ⊕ Fin k → ℤ}
-    (hSy : y.1 * S.map Int.cast = y.2)
-    (hu : Matrix.fromCols y.1 y.2 *ᵥ (Int.cast ∘ u) = 0) :
-    y.1 *ᵥ (Int.cast ∘ extractSISFromRelaxedWitness S u) = 0 := by
-  have hadd : (Int.cast ∘ extractSISFromRelaxedWitness S u : Fin m → ZMod q) =
-      (Int.cast ∘ (u ∘ Sum.inl)) + S.map Int.cast *ᵥ (Int.cast ∘ (u ∘ Sum.inr)) := by
-    ext i
-    simpa [extractSISFromRelaxedWitness] using
-      RingHom.map_mulVec (Int.castRingHom (ZMod q)) S (u ∘ Sum.inr) i
-  rw [hadd, Matrix.mulVec_add, Matrix.mulVec_mulVec, hSy, ← hu, Matrix.fromCols_mulVec]
-  rfl
-
-/-- Sup-norm bound on `S *ᵥ v` when the entries of `S` are at most `η` and the entries of `v` are
-at most `1`. -/
-private theorem abs_mulVec_le_of_abs_le_one {η : ℕ} {S : Matrix (Fin m) (Fin k) ℤ}
-    (hS : ∀ i j, |S i j| ≤ η) {v : Fin k → ℤ} (hv : ∀ j, |v j| ≤ 1) (i : Fin m) :
-    |(S *ᵥ v) i| ≤ k * η := by
-  calc |(S *ᵥ v) i| = |∑ j, S i j * v j| := rfl
-    _ ≤ ∑ j, |S i j * v j| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _j : Fin k, (η : ℤ) := Finset.sum_le_sum fun j _ => by
-      rw [abs_mul]
-      exact (mul_le_of_le_one_right (abs_nonneg _) (hv j)).trans (hS i j)
-    _ = ((k * η : ℕ) : ℤ) := by simp
-
-/-- **Homogeneous SIS solution from a relaxed witness.** If `S` is a secret key for `y = (A, T)`
-with entry bound `η`, and `u` is a kernel vector of `[A | T]` with `‖u_inl‖∞ ≤ B`,
-`‖u_inr‖∞ ≤ 1`, and `u_inl + S u_inr ≠ 0`, then `extractSISFromRelaxedWitness S u` is a short
-integer solution for `A` with bound `B + k η`. -/
-theorem isSISSolution_extractSISFromRelaxedWitness {B η : ℕ}
-    {S : Matrix (Fin m) (Fin k) ℤ}
-    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
-    {u : Fin m ⊕ Fin k → ℤ}
-    (hSy : lyubashevskyRelation η S y)
-    (hu : Matrix.fromCols y.1 y.2 *ᵥ (Int.cast ∘ u) = 0)
-    (hinl : ∀ i, |u (Sum.inl i)| ≤ B)
-    (hinr : ∀ j, |u (Sum.inr j)| ≤ 1)
-    (hne : extractSISFromRelaxedWitness S u ≠ 0) :
-    SIS.IsSolution y.1 (B + k * η) (extractSISFromRelaxedWitness S u) := by
-  refine ⟨hne, fun i => ?_, mulVec_extractSISFromRelaxedWitness_eq_zero hSy.1 hu⟩
-  simp only [extractSISFromRelaxedWitness, Pi.add_apply, Function.comp_apply]
-  calc |u (Sum.inl i) + (S *ᵥ (u ∘ Sum.inr)) i|
-      ≤ |u (Sum.inl i)| + |(S *ᵥ (u ∘ Sum.inr)) i| := abs_add_le _ _
-    _ ≤ (B : ℤ) + ((k * η : ℕ) : ℤ) :=
-      add_le_add (hinl i) (abs_mulVec_le_of_abs_le_one hSy.2 hinr i)
-    _ = ((B + k * η : ℕ) : ℤ) := by push_cast; rfl
-
-/-- **Lyubashevsky forking to homogeneous SIS.** Given a statement `y = (A, T)` with secret witness
-`S` in `lyubashevskyRelation η S y` and two accepting transcripts `(w, c, some z)` and
-`(w, c', some z')` of `lyubashevsky n m k q γ β`, if the response difference `z - z'` differs from
-the secret's response difference `S (ĉ - ĉ')`, then `extractSISFromTwoTranscripts` produces a short
-integer solution for `A` with bound `2 (γ - β) + k η`. -/
-theorem lyubashevskyForkToSIS {γ β η : ℕ}
-    {S : Matrix (Fin m) (Fin k) ℤ}
-    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
-    {w : Fin n → ZMod q} {c c' : BitString k} {z z' : Fin m → ℤ}
-    (hSy : lyubashevskyRelation η S y)
-    (hz : (lyubashevsky n m k q γ β).Accepts y w c (some z))
-    (hz' : (lyubashevsky n m k q γ β).Accepts y w c' (some z'))
-    (hne : z - z' ≠ S *ᵥ (lyubashevskyChallenge c - lyubashevskyChallenge c')) :
-    SIS.IsSolution y.1 (2 * (γ - β) + k * η)
-      (extractSISFromTwoTranscripts S c (some z) c' (some z')) := by
-  rw [lyubashevsky_accepts_some_iff] at hz hz'
-  rw [← extractSISFromRelaxedWitness_lyubashevskyExtract S y w]
-  refine isSISSolution_extractSISFromRelaxedWitness hSy ?_ (fun i => ?_) (fun j => ?_) ?_
-  · rw [Matrix.fromCols_mulVec]
-    have hsub {k'} (a b : Fin k' → ℤ) :
-        (Int.cast ∘ (a - b) : Fin k' → ZMod q) = Int.cast ∘ a - Int.cast ∘ b :=
-      funext fun _ => Int.cast_sub _ _
-    simp only [lyubashevskyExtract, Option.getD_some]
-    change y.1 *ᵥ (Int.cast ∘ (z - z')) + y.2 *ᵥ
-      (Int.cast ∘ (lyubashevskyChallenge c' - lyubashevskyChallenge c)) = 0
-    rw [hsub, hsub, Matrix.mulVec_sub, Matrix.mulVec_sub, hz.2, hz'.2]
-    abel
-  · simp only [lyubashevskyExtract, Option.getD_some, Sum.elim_inl, Pi.sub_apply]
-    calc |z i - z' i| ≤ |z i| + |z' i| := abs_sub _ _
-      _ ≤ ((γ - β : ℕ) : ℤ) + ((γ - β : ℕ) : ℤ) :=
-        add_le_add (mem_intBox.mp hz.1 i) (mem_intBox.mp hz'.1 i)
-      _ = ((2 * (γ - β) : ℕ) : ℤ) := by push_cast; ring
-  · simp only [lyubashevskyExtract, Sum.elim_inr, Pi.sub_apply, lyubashevskyChallenge]
-    split_ifs <;> simp
-  · rw [extractSISFromRelaxedWitness_lyubashevskyExtract, extractSISFromTwoTranscripts_eq_sub,
-      Option.getD_some, Option.getD_some]
-    exact sub_ne_zero.mpr hne
-
-end SISReduction
-
-/-! ### Lyubashevsky key generation and identification security -/
-
-section Identification
-
-variable {n m k q : ℕ}
-
-/-- Key generation for Lyubashevsky's identification and signature schemes: draw a uniform matrix
-`A ∈ ℤ_q^{n×m}` and `k` independent columns of `S` uniformly from `[-η, η]^m`, and set `T = A S`. -/
-noncomputable def lyubashevskyKeyGen (n m k q η : ℕ) [NeZero q] :
-    PMF (Matrix (Fin m) (Fin k) ℤ ×
-      (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))) := do
-  let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
-  let cols ← PMF.iid (uniformOfFinset (intBox (Fin m) η) (intBox_nonempty η)) k
-  let S : Matrix (Fin m) (Fin k) ℤ := Matrix.of fun i j => cols j i
-  return (S, (A, A * S.map Int.cast))
-
-/-- Every key pair produced by `lyubashevskyKeyGen` satisfies `lyubashevskyRelation η`. -/
-theorem mem_support_lyubashevskyKeyGen [NeZero q] {η : ℕ}
-    {key : Matrix (Fin m) (Fin k) ℤ ×
-      (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))}
-    (h : key ∈ (lyubashevskyKeyGen n m k q η).support) :
-    lyubashevskyRelation η key.1 key.2 := by
-  supp_cases h [lyubashevskyKeyGen] with ⟨A, cols, hcols, rfl⟩
-  refine ⟨rfl, fun i j => ?_⟩
-  have hj := (PMF.mem_support_iid_iff _ _).mp hcols j
-  rw [mem_support_uniformOfFinset_iff, mem_intBox] at hj
-  simpa using hj i
-
-/-- Concrete bound (19.18) for Lyubashevsky's identification protocol at one choice of
-parameters, a step toward [BonehShoup2023], Theorem 19.14, p. 783, not the cited result. For any
-key generator and direct impersonator `A`, the impersonator's success probability against
-`lyubashevsky n m k q γ β` is at most `1 / 2 ^ k + √ε'`, where `ε'` is the probability that the
-rewinding extractor `A.rewind (lyubashevskyExtract n m k q)` finds a short integer solution for
-`[A | T]` with bound `max (2 (γ - β)) 1`.
-
-Theorem 19.14 states that this extractor is efficient, running in about twice the impersonator's
-time, and concludes security against direct attacks for every efficient impersonator when the key
-generator is one-way. This lemma has no efficiency claim for the extractor, fixes `n`, `m`, `k`,
-`q`, `γ` and `β` rather than a parameter family, and applies no hardness assumption; the
-one-wayness it would need is for the relaxed relation of short kernel vectors of `[A | T]`, not
-SIS for `A`. The asymptotic theorem is open (#5293); the library has none for this protocol. A
-uniform strict-PPT rewinding extractor for the protocol family `lyubashevskyFamily` exists
-separately (`isPPTOn_lyubashevskyKnowledgeExtractor`). -/
-theorem lyubashevsky_succProbability_directAttack_le {γ β : ℕ}
-    (keyGen : PMF (Matrix (Fin m) (Fin k) ℤ ×
-      (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))))
-    (A : Impersonator
+/-- All-attempt ROM variant of the bounded box signer as a canonical `ROMSignature.Scheme`.
+Unlike `fsAbortSignBounded` and the repeat-until-success signer of [Lyubashevsky2009], which stop
+at the first success, signing executes all `K` attempts against the shared cache and agrees with
+`fsAbortSignBounded` only in output law for a fixed hash (`fiatShamirAbort_sign_fixedHash`). The
+secret key contains its public key as in `fiatShamir`; `none` is an abort, and verification
+rejects it. -/
+noncomputable def lyubashevskyROMSignature (M : Type) (n m k q η γ β K : ℕ) [NeZero q] :
+    Scheme
       (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-      (Fin n → ZMod q) (BitString k) (Option (Fin m → ℤ))) :
-    (Game.succProbability ((lyubashevsky n m k q γ β).directAttack keyGen A) : ℝ) ≤
-      1 / 2 ^ k + √(Game.succProbability
-        (oneWayGame (keyGen.map fun key => ((0 : Fin m ⊕ Fin k → ℤ), key.2))
-          (fun u y => SIS.IsSolution (Matrix.fromCols y.1 y.2) (max (2 * (γ - β)) 1) u)
-          (A.rewind (lyubashevskyExtract n m k q)))) := by
-  let P' : SigmaProtocol (Fin m ⊕ Fin k → ℤ)
-      (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-      (Fin n → ZMod q) (BitString k) (Option (Fin m → ℤ)) :=
-    { State := Fin m → ℤ
-      commit := fun _ y => (lyubashevsky n m k q γ β).commit 0 y
-      respond := fun _ y r c => (lyubashevsky n m k q γ β).respond 0 y r c
-      verify := (lyubashevsky n m k q γ β).verify }
-  have hP' : P'.SpecialSoundness
-      (fun u y => SIS.IsSolution (Matrix.fromCols y.1 y.2) (max (2 * (γ - β)) 1) u)
-      (lyubashevskyExtract n m k q) := lyubashevsky_specialSoundness
-  have hdir : (lyubashevsky n m k q γ β).directAttack keyGen A =
-      P'.directAttack (keyGen.map fun key => ((0 : Fin m ⊕ Fin k → ℤ), key.2)) A := by
-    simp only [directAttack, P', PMF.monad_bind_eq_bind, PMF.bind_map]
-    rfl
-  rw [hdir]
-  simpa [Fintype.card_pi, Fintype.card_bool] using succProbability_directAttack_le
-    (hP'.specialSoundOn (keyGen.map fun key => ((0 : Fin m ⊕ Fin k → ℤ), key.2))) A
+      (Matrix (Fin m) (Fin k) ℤ ×
+        (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)))
+      M (Option ((Fin n → ZMod q) × (Fin m → ℤ)))
+      (M × (Fin n → ZMod q)) (BitString k) :=
+  fiatShamirAbort (lyubashevsky n m k q γ β) (lyubashevskyKeyGen n m k q η) K
 
-end Identification
+variable {M : Type} [DecidableEq M] {n m k q η γ β K : ℕ} [NeZero q]
+  {S S' : Matrix (Fin m) (Fin k) ℤ}
+  {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
 
-/-! ### Fiat–Shamir with aborts -/
+/-- The joint signature and final cache law is independent of the bounded witness for a
+fixed public key. All attempted hash points, including aborts, contribute to that cache. -/
+theorem lyubashevskyROMSignature_sign_run_eq (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y)
+    (msg : M) (cache : List ((M × (Fin n → ZMod q)) × BitString k)) :
+    let scheme := lyubashevskyROMSignature M n m k q η γ β K
+    ((scheme.signCoins (S, y) msg).bind fun coins =>
+      (interpret (oracle (BitString k)) (scheme.sign (S, y) msg coins)).run cache) =
+    (scheme.signCoins (S', y) msg).bind fun coins =>
+      (interpret (oracle (BitString k)) (scheme.sign (S', y) msg coins)).run cache :=
+  fiatShamirAbortSign_run_eq_of_transcript_eq _ _
+    (lyubashevsky_transcript_eq hβ hη hS hS') msg K cache
 
-section FiatShamirWithAborts
+/-- Any common adaptive forger has identical output, final hash cache and queried-message log
+for valid bounded witnesses of one public key. The program may depend on that public key. -/
+theorem lyubashevskyROMSignature_forger_run_eq (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y)
+    {α : Type}
+    (program : OracleComp (ForgerSpec M (M × (Fin n → ZMod q))
+      (Option ((Fin n → ZMod q) × (Fin m → ℤ))) (BitString k)) α)
+    (state : List ((M × (Fin n → ZMod q)) × BitString k) × List M) :
+    (interpret (handler (lyubashevskyROMSignature M n m k q η γ β K) (S, y)) program).run state =
+    (interpret (handler (lyubashevskyROMSignature M n m k q η γ β K) (S', y)) program).run state :=
+  fiatShamirAbort_forger_run_eq_of_transcript_eq _ _ K
+    (lyubashevsky_transcript_eq hβ hη hS hS') program state
 
-universe u
-variable {X Y T C Z M : Type u}
+/-- The canonical randomized forger also has the same full view after averaging its explicit
+coins. Its program receives the common public key, not the chosen witness. -/
+theorem lyubashevskyROMSignature_forger_eq (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y)
+    (A : Forger
+      (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)) M
+      (Option ((Fin n → ZMod q) × (Fin m → ℤ))) (M × (Fin n → ZMod q)) (BitString k))
+    (state : List ((M × (Fin n → ZMod q)) × BitString k) × List M) :
+    (do
+      let coins ← A.coins
+      (interpret (handler (lyubashevskyROMSignature M n m k q η γ β K) (S, y))
+        (A.forge y coins)).run state) = (do
+      let coins ← A.coins
+      (interpret (handler (lyubashevskyROMSignature M n m k q η γ β K) (S', y))
+        (A.forge y coins)).run state) := by
+  congr 1 with coins : 1
+  exact lyubashevskyROMSignature_forger_run_eq hβ hη hS hS' (A.forge y coins) state
 
-/-! ### Specialization to Lyubashevsky's lattice signature scheme -/
+/-- A probabilistic forger and final verification in the canonical world have the same law
+for either bounded witness. Verification uses the common public key and the forger's final
+cache. The acceptance rule may inspect the complete signing log, including aborted replies. -/
+theorem lyubashevskyROMSignature_worldRealize_eq (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hS : lyubashevskyRelation η S y) (hS' : lyubashevskyRelation η S' y)
+    (forger : ProbOracleComp (ForgerSpec M (M × (Fin n → ZMod q))
+      (Option ((Fin n → ZMod q) × (Fin m → ℤ))) (BitString k))
+      (M × Option ((Fin n → ZMod q) × (Fin m → ℤ))))
+    (accept : Bool → (M × Option ((Fin n → ZMod q) × (Fin m → ℤ))) →
+      List (M × Option ((Fin n → ZMod q) × (Fin m → ℤ))) → Bool) :
+    let scheme := lyubashevskyROMSignature M n m k q η γ β K
+    Interactive.World.eval (world scheme (S, y)) (worldRealize scheme y forger accept) =
+      Interactive.World.eval (world scheme (S', y)) (worldRealize scheme y forger accept) := by
+  dsimp only [lyubashevskyROMSignature]
+  rw [fiatShamirAbort_world_eq_of_transcript_eq _ _ K
+    (lyubashevsky_transcript_eq hβ hη hS hS')]
 
-variable {n m k q γ β : ℕ} {M : Type}
-
-/-- Single signing attempt for Lyubashevsky's lattice signature scheme. -/
-noncomputable def lyubashevskySignAttempt (n m k q γ β : ℕ)
-    (h : M × (Fin n → ZMod q) → BitString k)
-    (S : Matrix (Fin m) (Fin k) ℤ)
-    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-    (msg : M) : PMF (Option ((Fin n → ZMod q) × (Fin m → ℤ))) :=
-  fsAbortSignAttempt (lyubashevsky n m k q γ β) h S y msg
-
-/-- Bounded `K`-attempt signing for Lyubashevsky's lattice signature scheme. -/
-noncomputable def lyubashevskySignBounded (n m k q γ β : ℕ)
-    (h : M × (Fin n → ZMod q) → BitString k) (K : ℕ)
-    (S : Matrix (Fin m) (Fin k) ℤ)
-    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-    (msg : M) : PMF (Option ((Fin n → ZMod q) × (Fin m → ℤ))) :=
-  fsAbortSignBounded (lyubashevsky n m k q γ β) h K S y msg
-
-/-- Verification of a Lyubashevsky signature `(w, z)` on `msg` under random oracle `h`. -/
-noncomputable def lyubashevskyVerifySig (n m k q γ β : ℕ)
-    (h : M × (Fin n → ZMod q) → BitString k)
-    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-    (msg : M) (sig : (Fin n → ZMod q) × (Fin m → ℤ)) : Bool :=
-  fsAbortVerify (lyubashevsky n m k q γ β) h y msg sig
-
-/-- Every non-aborting single attempt of `lyubashevskySignAttempt` produces a valid signature. -/
-theorem lyubashevskyVerifySig_of_lyubashevskySignAttempt_eq_some
-    (h : M × (Fin n → ZMod q) → BitString k)
-    {S : Matrix (Fin m) (Fin k) ℤ}
-    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
-    (hSy : y.1 * S.map Int.cast = y.2) {msg : M}
-    {sig : (Fin n → ZMod q) × (Fin m → ℤ)}
-    (hsig : some sig ∈ (lyubashevskySignAttempt n m k q γ β h S y msg).support) :
-    lyubashevskyVerifySig n m k q γ β h y msg sig = true :=
-  fsAbortVerify_of_fsAbortSignAttempt_eq_some lyubashevsky_nonAbortComplete h hSy hsig
-
-/-- Every signature output by `lyubashevskySignBounded` verifies. -/
-theorem lyubashevskyVerifySig_of_lyubashevskySignBounded_eq_some
-    (h : M × (Fin n → ZMod q) → BitString k) {K : ℕ}
-    {S : Matrix (Fin m) (Fin k) ℤ}
-    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
-    (hSy : y.1 * S.map Int.cast = y.2) {msg : M}
-    {sig : (Fin n → ZMod q) × (Fin m → ℤ)}
-    (hsig : some sig ∈ (lyubashevskySignBounded n m k q γ β h K S y msg).support) :
-    lyubashevskyVerifySig n m k q γ β h y msg sig = true :=
-  fsAbortVerify_of_fsAbortSignBounded_eq_some lyubashevsky_nonAbortComplete h hSy hsig
-
-/-- Abort probability of `K`-attempt Lyubashevsky signing. -/
-theorem lyubashevskySignBounded_apply_none
-    (h : M × (Fin n → ZMod q) → BitString k) (K : ℕ)
-    (S : Matrix (Fin m) (Fin k) ℤ)
-    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-    (msg : M) :
-    lyubashevskySignBounded n m k q γ β h K S y msg none =
-      (lyubashevskySignAttempt n m k q γ β h S y msg none) ^ K :=
-  fsAbortSignBounded_apply_none (lyubashevsky n m k q γ β) h K S y msg
-
-/-- **Forking extraction for Lyubashevsky signatures (relaxed `[A | T]` relation).** Two valid
-Lyubashevsky signatures `(w, z₁)` and `(w, z₂)` on the same commitment `w` with distinct
-random-oracle challenges `h₁ (msg₁, w) ≠ h₂ (msg₂, w)` yield a short integer solution for
-`[A | T]` with bound `max (2 (γ - β)) 1`. -/
-theorem lyubashevskySignatureForkToRelaxedSIS
-    {h₁ h₂ : M × (Fin n → ZMod q) → BitString k}
-    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
-    {msg₁ msg₂ : M} {w : Fin n → ZMod q} {z₁ z₂ : Fin m → ℤ}
-    (hc : h₁ (msg₁, w) ≠ h₂ (msg₂, w))
-    (hv₁ : lyubashevskyVerifySig n m k q γ β h₁ y msg₁ (w, z₁) = true)
-    (hv₂ : lyubashevskyVerifySig n m k q γ β h₂ y msg₂ (w, z₂) = true) :
-    SIS.IsSolution (Matrix.fromCols y.1 y.2) (max (2 * (γ - β)) 1)
-      (lyubashevskyExtract n m k q y w (h₁ (msg₁, w)) (some z₁) (h₂ (msg₂, w)) (some z₂)) :=
-  fsAbortForkExtract lyubashevsky_specialSoundness hc hv₁ hv₂
-
-/-- **Forking extraction for Lyubashevsky signatures (homogeneous `A` SIS relation).** When `y`
-has a secret key `S` in `lyubashevskyRelation η S y`, two valid signatures `(w, z₁)` and `(w, z₂)`
-whose response difference `z₁ - z₂` differs from `S (ĉ₁ - ĉ₂)` yield a short integer solution for
-`y.1` (`A`) with bound `2 (γ - β) + k η`. -/
-theorem lyubashevskySignatureForkToSIS {η : ℕ}
-    {h₁ h₂ : M × (Fin n → ZMod q) → BitString k}
-    {S : Matrix (Fin m) (Fin k) ℤ}
-    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)}
-    {msg₁ msg₂ : M} {w : Fin n → ZMod q} {z₁ z₂ : Fin m → ℤ}
-    (hSy : lyubashevskyRelation η S y)
-    (hv₁ : lyubashevskyVerifySig n m k q γ β h₁ y msg₁ (w, z₁) = true)
-    (hv₂ : lyubashevskyVerifySig n m k q γ β h₂ y msg₂ (w, z₂) = true)
-    (hne : z₁ - z₂ ≠
-      S *ᵥ (lyubashevskyChallenge (h₁ (msg₁, w)) - lyubashevskyChallenge (h₂ (msg₂, w)))) :
-    SIS.IsSolution y.1 (2 * (γ - β) + k * η)
-      (extractSISFromTwoTranscripts S (h₁ (msg₁, w)) (some z₁) (h₂ (msg₂, w)) (some z₂)) :=
-  lyubashevskyForkToSIS hSy hv₁ hv₂ hne
-
-end FiatShamirWithAborts
+end RandomOracle
 
 end Cslib.Crypto.Protocols.SigmaProtocol
+
+end
+
+public section
+
+namespace Cslib.Crypto.Protocols.SigmaProtocol
+
+/-! ### Programming every bounded signing attempt -/
+
+section Programming
+
+open Probability Probability.PMF OracleComp ROMSignature Interactive
+open scoped _root_.Matrix ENNReal
+
+private theorem closeTo_attempt_program {Ω M : Type} [DecidableEq M]
+    (n m k q γ β Q : ℕ) [Fact q.Prime] (hγ : 2 * γ < q)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (hcache : ∀ A h, h ∈ (H A).support → (cache h).length ≤ Q) :
+    CloseTo
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+        let h ← H A
+        let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+        let out ← (interpret (oracle (BitString k))
+          ((fun c => (coin.1, (lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c)) <$>
+            OracleComp.query (msg h, coin.1))).run (cache h)
+        return (A, h, out))
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+        let h ← H A
+        let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+        let c ← PMF.uniformOfFintype (BitString k)
+        return (A, h, ((coin.1,
+          (lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c),
+          ((msg h, coin.1), c) :: cache h)))
+      (Q / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2)) := by
+  classical
+  let src : PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ))) := do
+    let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+    let h ← H A
+    let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+    return (A, h, coin)
+  let hit := fun a : Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ)) =>
+    ((cache a.2.1).lookup (msg a.2.1, a.2.2.1)).isSome
+  let real := fun a : Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ)) =>
+    ((interpret (oracle (BitString k))
+      ((fun c => (a.2.2.1,
+          (lyubashevsky n m k q γ β).respond (S a.2.1) (a.1, T a.1 a.2.1) a.2.2.2 c)) <$>
+        OracleComp.query (msg a.2.1, a.2.2.1))).run (cache a.2.1)).map
+        (fun out => (a.1, a.2.1, out))
+  let programmed := fun a : Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ)) =>
+    (PMF.uniformOfFintype (BitString k)).map fun c =>
+      (a.1, a.2.1, ((a.2.2.1,
+        (lyubashevsky n m k q γ β).respond (S a.2.1) (a.1, T a.1 a.2.1) a.2.2.2 c),
+        ((msg a.2.1, a.2.2.1), c) :: cache a.2.1))
+  have hc := CloseTo.bind_of_eq_on src real programmed {a | hit a} fun a _ hgood => by
+    have hlookup : (cache a.2.1).lookup (msg a.2.1, a.2.2.1) = none := by
+      cases hq : (cache a.2.1).lookup (msg a.2.1, a.2.2.1)
+      · rfl
+      · exact (hgood (by simp only [Set.mem_ofPred_eq, hit, hq, Option.isSome_some])).elim
+    dsimp only [real, programmed]
+    simp only [interp_norm, pmf_norm]
+    change ((oracle (BitString k) (msg a.2.1, a.2.2.1) (cache a.2.1)).map _) = _
+    rw [oracle, memoize_of_none _ _ _ hlookup]
+    simp only [pmf_norm]
+    rfl
+  have hb := lyubashevsky_commit_lookup_le n m k q γ β Q hγ H S T msg cache hcache
+  have hbound : src.toOuterMeasure {a | hit a} ≤
+      Q / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2) := by
+    rw [← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure src hit true]
+    simpa only [pmf_norm, src, hit] using hb
+  simpa only [pmf_norm, src, real, programmed, PMF.map] using hc.mono hbound
+
+/-- Replacing all `K` memoized challenge reads by fresh programming changes the joint signature
+and full cache law by the finite sum of prior-cache collision bounds. Every attempt executes,
+including after the first success, and every programmed entry is retained even on abort. -/
+theorem closeTo_lyubashevskySign_program {Ω M : Type} [DecidableEq M]
+    (n m k q γ β K Q : ℕ) [Fact q.Prime] (hγ : 2 * γ < q)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (hcache : ∀ A h, h ∈ (H A).support → (cache h).length ≤ Q) :
+    CloseTo
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+        let h ← H A
+        let out ← (iid ((lyubashevsky n m k q γ β).commit (S h) (A, T A h)) K).bind fun coins =>
+          (interpret (oracle (BitString k))
+            (fiatShamirAbortSign (lyubashevsky n m k q γ β)
+              (S h, (A, T A h)) (msg h) K coins)).run (cache h)
+        return (A, h, out))
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+        let h ← H A
+        let out ← (iid ((lyubashevsky n m k q γ β).commit (S h) (A, T A h)) K).bind fun coins =>
+          (interpret (m := StateT (List ((M × (Fin n → ZMod q)) × BitString k)) PMF)
+            (fun point curCache => (PMF.uniformOfFintype (BitString k)).map
+            (fun c => (c, (point, c) :: curCache)))
+            (fiatShamirAbortSign (lyubashevsky n m k q γ β)
+              (S h, (A, T A h)) (msg h) K coins)).run (cache h)
+        return (A, h, out))
+      (∑ j ∈ Finset.range K, ((Q + j : ℕ) / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2))) := by
+  classical
+  induction K generalizing Ω Q with
+  | zero =>
+    simp only [pmf_norm, iid, fiatShamirAbortSign, run_interpret_pure, Finset.range_zero,
+      Finset.sum_empty]
+    exact CloseTo.refl _
+  | succ K ih =>
+    -- Retain the programmed first attempt as public history, without conditioning on its hit.
+    let History := Ω × (((Fin n → ZMod q) × Option (Fin m → ℤ)) ×
+      List ((M × (Fin n → ZMod q)) × BitString k))
+    let history : Matrix (Fin n) (Fin m) (ZMod q) → PMF History := fun A => do
+      let h ← H A
+      let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+      let c ← PMF.uniformOfFintype (BitString k)
+      return (h, ((coin.1, (lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c),
+        ((msg h, coin.1), c) :: cache h))
+    have hlength (A) (v) (hv : v ∈ (history A).support) : v.2.2.length ≤ Q + 1 := by
+      supp_cases hv [history] with ⟨h, hh, _, _, _, _, rfl⟩
+      exact Nat.succ_le_succ (hcache A h hh)
+    let combine := fun (A : Matrix (Fin n) (Fin m) (ZMod q)) (v : History)
+        (later : Option ((Fin n → ZMod q) × (Fin m → ℤ)) ×
+          List ((M × (Fin n → ZMod q)) × BitString k)) =>
+      (A, v.1, ((v.2.1.2.map fun z => (v.2.1.1, z)).orElse (fun _ => later.1), later.2))
+    have htail := (ih (Q + 1) history (fun v => S v.1) (fun A v => T A v.1)
+      (fun v => msg v.1) (fun v => v.2.2) hlength).map
+      (fun out => combine out.1 out.2.1 out.2.2)
+    -- Use the same real continuation for the first hop, then the induction hypothesis.
+    have hhead := (closeTo_attempt_program n m k q γ β Q hγ H S T msg cache hcache).bind_left
+      (fun out => ((iid ((lyubashevsky n m k q γ β).commit (S out.2.1)
+        (out.1, T out.1 out.2.1)) K).bind fun coins =>
+        (interpret (oracle (BitString k))
+          (fiatShamirAbortSign (lyubashevsky n m k q γ β)
+            (S out.2.1, (out.1, T out.1 out.2.1)) (msg out.2.1) K coins)).run out.2.2.2).map
+              (fun later => combine out.1 (out.2.1, out.2.2) later))
+    simp only [pmf_norm, history, PMF.map] at htail hhead
+    have hboth := hhead.trans htail
+    simp only [pmf_norm, fiatShamirAbortSign_run_succ, PMF.map]
+    simp only [interp_norm, pmf_norm, PMF.map, combine] at hboth ⊢
+    simp only [StateT.run, PMF.bind_bind, PMF.pure_bind] at hboth ⊢
+    simpa only [Finset.sum_range_succ', Nat.add_zero, add_assoc, add_left_comm, add_comm]
+      using hboth
+
+end Programming
+
+/-! ### Visible signing simulation -/
+
+section Simulation
+
+open Probability Probability.PMF OracleComp ROMSignature Interactive RandomOracle
+open scoped _root_.Matrix ENNReal
+
+private theorem counterfactual_hit_le {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β R : ℕ) [Fact q.Prime] (hγ : 2 * γ < q)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (next : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α)
+    (hnext : ∀ A h, h ∈ (H A).support → IsQueryBounded (next A h) R) :
+    (do
+      let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+      let h ← H A
+      let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+      let trace ← (interpret (withTranscript (oracle (BitString k))) (next A h)).run (cache h, [])
+      return ((trace.2.2.map
+          fun entry : (Σ _ : M × (Fin n → ZMod q), BitString k) => (entry.1, entry.2)).lookup
+            (msg h, coin.1)).isSome) true ≤
+    R / (q : ℝ≥0∞) ^ n +
+      ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2) := by
+  classical
+  let entryToPair : (Σ _ : M × (Fin n → ZMod q), BitString k) →
+      (M × (Fin n → ZMod q)) × BitString k :=
+    fun entry => (entry.1, entry.2)
+  let history := fun A => do
+    let h ← H A
+    let trace ← (interpret (withTranscript (oracle (BitString k))) (next A h)).run (cache h, [])
+    return (h, trace)
+  have hlength : ∀ A v, v ∈ (history A).support →
+      (v.2.2.2.map entryToPair).length ≤ R := by
+    intro A v hv
+    supp_cases hv [history] with ⟨h, hh, trace, ht, rfl⟩
+    simpa only [List.length_map] using
+      (hnext A h hh).length_transcript_le (oracle (BitString k)) ht
+  have hb := lyubashevsky_commit_lookup_le n m k q γ β R hγ history
+    (fun v => S v.1) (fun A v => T A v.1) (fun v => msg v.1)
+    (fun v => v.2.2.2.map entryToPair) hlength
+  have horder :
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+        let h ← H A
+        let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+        let trace ← (interpret (withTranscript (oracle (BitString k))) (next A h)).run (cache h, [])
+        return ((trace.2.2.map entryToPair).lookup (msg h, coin.1)).isSome) =
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+        let h ← H A
+        let trace ← (interpret (withTranscript (oracle (BitString k))) (next A h)).run (cache h, [])
+        let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+        return ((trace.2.2.map entryToPair).lookup (msg h, coin.1)).isSome) := by
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    pmf_swap
+  rw [horder]
+  simpa only [pmf_norm, history] using hb
+
+/-- Update the random oracle cache after a simulated signing attempt. On an accepted transcript
+`(t, z)`, the commitment-challenge pair `((msg, t), c)` is prepended to the cache; on an abort,
+the cache is left unchanged. -/
+@[expose] def lyubashevskySimCache {M T Z C : Type} (msg : M) (c : C) (cache : List ((M × T) × C)) :
+    Option (T × Z) → List ((M × T) × C)
+  | some (t, _) => ((msg, t), c) :: cache
+  | none => cache
+
+@[simp] theorem lyubashevskySimCache_none {M T Z C : Type} (msg : M) (c : C)
+    (cache : List ((M × T) × C)) :
+    lyubashevskySimCache msg c cache (none : Option (T × Z)) = cache := rfl
+
+@[simp] theorem lyubashevskySimCache_some {M T Z C : Type} (msg : M) (c : C)
+    (cache : List ((M × T) × C)) (t : T) (z : Z) :
+    lyubashevskySimCache msg c cache (some (t, z)) = ((msg, t), c) :: cache := rfl
+
+theorem lyubashevskySimCache_eq_nil_iff {M T Z C : Type} (msg : M) (c : C)
+    (cache : List ((M × T) × C)) (view : Option (T × Z)) :
+    lyubashevskySimCache msg c cache view = [] ↔ cache = [] ∧ view = none := by
+  cases view <;> simp [lyubashevskySimCache]
+
+private theorem hybrid_eq_simulate {Ω M α : Type} [DecidableEq M]
+    (n m k q η γ β : ℕ) [Fact q.Prime] (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (hvalid : ∀ A h, h ∈ (H A).support → lyubashevskyRelation η (S h) (A, T A h))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    (do
+      let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+      let h ← H A
+      let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+      let c ← PMF.uniformOfFintype (BitString k)
+      let sig := ((lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c).map
+        fun z => (coin.1, z)
+      let out ← (interpret (oracle (BitString k)) (cont A h sig)).run
+        (lyubashevskySimCache (msg h) c (cache h) sig)
+      return (A, h, out.1)) =
+    (do
+      let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+      let h ← H A
+      let c ← PMF.uniformOfFintype (BitString k)
+      let view ← lyubashevskySimulate n m k q γ β (A, T A h) c
+      let out ← (interpret (oracle (BitString k)) (cont A h view)).run
+        (lyubashevskySimCache (msg h) c (cache h) view)
+      return (A, h, out.1)) := by
+  peel_binds A h c
+  rw [(lyubashevsky_nonAbortSpecialHVZK (n := n) (m := m) (k := k) (q := q)
+    (γ := γ) (β := β) hβ hη).acceptedTranscript_eq (S h) (A, T A h) (hvalid A h h_mem) c]
+  simp only [acceptedTranscript, transcript, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.bind_map, Function.comp_def]
+
+private theorem outerMeasure_entry_le_lookup_isSome {M α : Type} [DecidableEq M]
+    {n k q : ℕ}
+    (μ : PMF (α × List ((M × (Fin n → ZMod q)) × BitString k) ×
+      List (Σ _ : M × (Fin n → ZMod q), BitString k)))
+    (target : M × (Fin n → ZMod q)) :
+    μ.toOuterMeasure
+      {out : α × List ((M × (Fin n → ZMod q)) × BitString k) ×
+        List (Σ _ : M × (Fin n → ZMod q), BitString k) | ∃ entry ∈ out.2.2, entry.1 = target} ≤
+      (μ.map fun (trace : α × List ((M × (Fin n → ZMod q)) × BitString k) ×
+        List (Σ _ : M × (Fin n → ZMod q), BitString k)) =>
+        ((trace.2.2.map
+          (fun entry : Σ _ : M × (Fin n → ZMod q), BitString k => (entry.1, entry.2))).lookup
+            target).isSome) true := by
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  exact μ.toOuterMeasure.mono fun out hout => (entry_mem_iff_lookup_isSome out.2.2 target).mp hout
+
+/-- The one-attempt programmed signing hybrid with attempted-query cache programming
+and a visible oracle continuation. Note: this programs the cache by prepending `(msg, t) ↦ c`
+even on an abort; the transport from honest memoizing signing (`Sign → Prog`) is a separate
+obligation. -/
+noncomputable def lyubashevskySignVisibleProg {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω × α) := do
+  let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+  let h ← H A
+  let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+  let c ← PMF.uniformOfFintype (BitString k)
+  let sig := ((lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c).map
+    fun z => (coin.1, z)
+  let out ← (interpret (oracle (BitString k)) (cont A h sig)).run
+    (((msg h, coin.1), c) :: cache h)
+  return (A, h, out.1)
+
+/-- The simulated signing experiment with accepted-transcript caching
+and a visible oracle continuation. -/
+noncomputable def lyubashevskySignVisibleSim {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω × α) := do
+  let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+  let h ← H A
+  let c ← PMF.uniformOfFintype (BitString k)
+  let view ← lyubashevskySimulate n m k q γ β (A, T A h) c
+  let out ← (interpret (oracle (BitString k)) (cont A h view)).run
+    (lyubashevskySimCache (msg h) c (cache h) view)
+  return (A, h, out.1)
+
+/-- Full execution of the programmed signing hybrid, returning public matrix `A`, secret context
+`h`, optional signature `sig`, and final random oracle cache. -/
+@[expose] noncomputable def lyubashevskySignFullProg {Ω M : Type}
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k)) :
+    PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) ×
+      List ((M × (Fin n → ZMod q)) × BitString k)) := do
+  let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+  let h ← H A
+  let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+  let c ← PMF.uniformOfFintype (BitString k)
+  let sig := ((lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c).map
+    fun z => (coin.1, z)
+  return (A, h, sig, ((msg h, coin.1), c) :: cache h)
+
+/-- Full execution of the simulated signing experiment, returning public matrix `A`, secret
+context `h`, simulated transcript `view`, and updated random oracle cache. -/
+@[expose] noncomputable def lyubashevskySignFullSim {Ω M : Type}
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k)) :
+    PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) ×
+      List ((M × (Fin n → ZMod q)) × BitString k)) := do
+  let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+  let h ← H A
+  let c ← PMF.uniformOfFintype (BitString k)
+  let view ← lyubashevskySimulate n m k q γ β (A, T A h) c
+  return (A, h, view, lyubashevskySimCache (msg h) c (cache h) view)
+
+theorem lyubashevskySignVisibleProg_eq_pure {Ω M α : Type} [DecidableEq M]
+    (n m k q : ℕ) [NeZero q] (γ β : ℕ)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (f : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Option ((Fin n → ZMod q) × (Fin m → ℤ)) → α) :
+    lyubashevskySignVisibleProg n m k q γ β H S T msg cache (fun A h sig => pure (f A h sig)) =
+    do
+      let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+      let h ← H A
+      let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+      let c ← PMF.uniformOfFintype (BitString k)
+      let sig := ((lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c).map
+        fun z => (coin.1, z)
+      return (A, h, f A h sig) := by
+  simp only [interp_norm, pmf_norm, lyubashevskySignVisibleProg]
+
+theorem lyubashevskySignVisibleSim_eq_pure {Ω M α : Type} [DecidableEq M]
+    (n m k q : ℕ) [NeZero q] (γ β : ℕ)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (f : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Option ((Fin n → ZMod q) × (Fin m → ℤ)) → α) :
+    lyubashevskySignVisibleSim n m k q γ β H T msg cache (fun A h sig => pure (f A h sig)) =
+    do
+      let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+      let h ← H A
+      let c ← PMF.uniformOfFintype (BitString k)
+      let view ← lyubashevskySimulate n m k q γ β (A, T A h) c
+      return (A, h, f A h view) := by
+  simp only [interp_norm, pmf_norm, lyubashevskySignVisibleSim]
+
+/-- The visible programmed experiment runs `cont` from the final state of
+`lyubashevskySignFullProg`. -/
+theorem lyubashevskySignVisibleProg_eq_bind_full {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    lyubashevskySignVisibleProg n m k q γ β H S T msg cache cont =
+      (lyubashevskySignFullProg n m k q γ β H S T msg cache).bind fun (A, h, sig, curCache) =>
+        ((interpret (oracle (BitString k)) (cont A h sig)).run curCache).map
+          fun out => (A, h, out.1) := by
+  simp only [pmf_norm, lyubashevskySignVisibleProg, lyubashevskySignFullProg, PMF.map]
+
+/-- The visible simulated experiment runs `cont` from the final state of
+`lyubashevskySignFullSim`. -/
+theorem lyubashevskySignVisibleSim_eq_bind_full {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    lyubashevskySignVisibleSim n m k q γ β H T msg cache cont =
+      (lyubashevskySignFullSim n m k q γ β H T msg cache).bind fun (A, h, view, curCache) =>
+        ((interpret (oracle (BitString k)) (cont A h view)).run curCache).map
+          fun out => (A, h, out.1) := by
+  simp only [pmf_norm, lyubashevskySignVisibleSim, lyubashevskySignFullSim, PMF.map]
+
+@[simp] theorem lyubashevskySignVisibleProg_eq_map_full {Ω M : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k)) :
+    lyubashevskySignVisibleProg n m k q γ β H S T msg cache (fun _ _ sig => pure sig) =
+      (lyubashevskySignFullProg n m k q γ β H S T msg cache).map
+        fun (A, h, sig, _) => (A, h, sig) := by
+  simp only [pmf_norm, lyubashevskySignVisibleProg_eq_pure, lyubashevskySignFullProg, PMF.map]
+
+@[simp] theorem lyubashevskySignVisibleSim_eq_map_full {Ω M : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k)) :
+    lyubashevskySignVisibleSim n m k q γ β H T msg cache (fun _ _ view => pure view) =
+      (lyubashevskySignFullSim n m k q γ β H T msg cache).map
+        fun (A, h, view, _) => (A, h, view) := by
+  simp only [pmf_norm, lyubashevskySignVisibleSim_eq_pure, lyubashevskySignFullSim, PMF.map]
+
+/-- When the continuation makes zero oracle queries, the visible output of the programmed
+signing hybrid and that of the simulated transcript are identically distributed. -/
+public theorem lyubashevskySignVisibleProg_eq_sim_of_pure {Ω M α : Type} [DecidableEq M]
+    (n m k q η γ β : ℕ) [Fact q.Prime] (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (hvalid : ∀ A h, h ∈ (H A).support → lyubashevskyRelation η (S h) (A, T A h))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (f : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) → α) :
+    lyubashevskySignVisibleProg n m k q γ β H S T msg cache (fun A h sig => pure (f A h sig)) =
+      lyubashevskySignVisibleSim n m k q γ β H T msg cache (fun A h sig => pure (f A h sig)) := by
+  simpa only [lyubashevskySignVisibleProg_eq_pure, lyubashevskySignVisibleSim_eq_pure,
+    interp_norm, pmf_norm] using
+    hybrid_eq_simulate n m k q η γ β hβ hη H S T hvalid msg cache fun A h sig => pure (f A h sig)
+
+/-- One-attempt signing simulation through a visible oracle continuation:
+the visible output of the one-attempt programmed signing hybrid
+and of the simulated transcript differ by at most the unconditioned commitment collision bound. -/
+public theorem closeTo_lyubashevskySign_simulate {Ω M α : Type} [DecidableEq M]
+    (n m k q η γ β R : ℕ) [Fact q.Prime] (hγ : 2 * γ < q) (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (hvalid : ∀ A h, h ∈ (H A).support → lyubashevskyRelation η (S h) (A, T A h))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α)
+    (hcont : ∀ A h sig, h ∈ (H A).support → IsQueryBounded (cont A h sig) R) :
+    CloseTo
+      (lyubashevskySignVisibleProg n m k q γ β H S T msg cache cont)
+      (lyubashevskySignVisibleSim n m k q γ β H T msg cache cont)
+      (R / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2)) := by
+  classical
+  have hsim := hybrid_eq_simulate (n := n) (m := m) (k := k) (q := q) (η := η) (γ := γ) (β := β)
+    hβ hη H S T hvalid msg cache cont
+  let src : PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ)) × BitString k) := do
+    let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+    let h ← H A
+    let coin ← (lyubashevsky n m k q γ β).commit (S h) (A, T A h)
+    let c ← PMF.uniformOfFintype (BitString k)
+    return (A, h, coin, c)
+  let f (a : Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ)) × BitString k) :=
+    let sig := ((lyubashevsky n m k q γ β).respond (S a.2.1) (a.1, T a.1 a.2.1)
+      a.2.2.1.2 a.2.2.2).map fun z => (a.2.2.1.1, z)
+    ((interpret (oracle (BitString k)) (cont a.1 a.2.1 sig)).run
+      (((msg a.2.1, a.2.2.1.1), a.2.2.2) :: cache a.2.1)).map fun out => (a.1, a.2.1, out.1)
+  let g (a : Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ)) × BitString k) :=
+    let sig := ((lyubashevsky n m k q γ β).respond (S a.2.1) (a.1, T a.1 a.2.1)
+      a.2.2.1.2 a.2.2.2).map fun z => (a.2.2.1.1, z)
+    ((interpret (oracle (BitString k)) (cont a.1 a.2.1 sig)).run
+      (lyubashevskySimCache (msg a.2.1) a.2.2.2 (cache a.2.1) sig)).map
+        fun out => (a.1, a.2.1, out.1)
+  let entryToPair (entry : Σ _ : M × (Fin n → ZMod q), BitString k) := (entry.1, entry.2)
+  let err (a : Matrix (Fin n) (Fin m) (ZMod q) × Ω ×
+      ((Fin n → ZMod q) × (Fin m → ℤ)) × BitString k) :=
+    (((interpret (withTranscript (oracle (BitString k)))
+      (cont a.1 a.2.1 none)).run (cache a.2.1, [])).map
+        fun trace => ((trace.2.2.map entryToPair).lookup
+          (msg a.2.1, a.2.2.1.1)).isSome)
+  have hc : CloseTo (src.bind f) (src.bind g) ((src.bind err) true) := by
+    rw [PMF.bind_apply]
+    refine CloseTo.bind_right_tsum src fun a _ => ?_
+    cases hsig : (lyubashevsky n m k q γ β).respond (S a.2.1) (a.1, T a.1 a.2.1)
+      a.2.2.1.2 a.2.2.2 with
+    | some z =>
+      simp only [f, g, hsig, Option.map_some, lyubashevskySimCache_some]
+      exact (CloseTo.refl _).mono zero_le
+    | none =>
+      simp only [f, g, hsig, Option.map_none, lyubashevskySimCache_none]
+      have hpost := (closeTo_run_interpret_memoize_cons
+        (fun _ : M × (Fin n → ZMod q) => PMF.uniformOfFintype (BitString k))
+        (msg a.2.1, a.2.2.1.1) a.2.2.2 (cont a.1 a.2.1 none) (cache a.2.1)).map
+        (fun out1 => (a.1, a.2.1, out1))
+      simp only [PMF.map_comp, Function.comp_def] at hpost
+      exact hpost.mono (outerMeasure_entry_le_lookup_isSome _ _)
+  have hbound : (src.bind err) true ≤
+      R / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2) := by
+    simpa only [src, err, entryToPair, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.bind_bind, PMF.pure_bind, PMF.map, PMF.bind_const, Function.comp_def] using
+      counterfactual_hit_le n m k q γ β R hγ H S T msg cache
+        (fun A h => cont A h none) (fun A h hh => hcont A h none hh)
+  unfold lyubashevskySignVisibleSim
+  rw [← hsim]
+  simpa only [pmf_norm, lyubashevskySignVisibleProg, src, f, g, PMF.map] using hc.mono hbound
+
+/-- Simulating all `K` signing attempts without the secret key.
+Each attempt samples a uniform challenge and runs `lyubashevskySimulate`.
+On the first non-abort transcript, it prepends that accepted transcript to the cache and halts.
+If all `K` attempts abort, it returns `none` with the unmodified cache. -/
+noncomputable def lyubashevskySimAttempts {M : Type} (n m k q γ β : ℕ) [NeZero q]
+    (A : Matrix (Fin n) (Fin m) (ZMod q)) (T : Matrix (Fin n) (Fin k) (ZMod q)) (msg : M) :
+    (K : ℕ) → List ((M × (Fin n → ZMod q)) × BitString k) →
+    PMF (Option ((Fin n → ZMod q) × (Fin m → ℤ)) × List ((M × (Fin n → ZMod q)) × BitString k))
+  | 0, cache => pure (none, cache)
+  | K + 1, cache => do
+      let c ← PMF.uniformOfFintype (BitString k)
+      let view ← lyubashevskySimulate n m k q γ β (A, T) c
+      match view with
+      | some sig => pure (some sig, ((msg, sig.1), c) :: cache)
+      | none => lyubashevskySimAttempts n m k q γ β A T msg K cache
+
+/-- The `K`-attempt programmed signing hybrid with a visible oracle continuation.
+It executes `K` signing attempts with fresh uniform challenges programmed into the random oracle,
+prepending each attempted hash point even on abort, and returns the first success (or `none`).
+The continuation `cont` receives the optional signature and runs with the resulting cache; query
+bounds on `cont` are imposed by the simulation theorems rather than this definition. -/
+noncomputable def lyubashevskySignAttemptsVisibleProg {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β K : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω × α) := do
+  let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+  let h ← H A
+  let out ← (iid ((lyubashevsky n m k q γ β).commit (S h) (A, T A h)) K).bind fun coins =>
+    (interpret (m := StateT (List ((M × (Fin n → ZMod q)) × BitString k)) PMF)
+      (fun point curCache => (PMF.uniformOfFintype (BitString k)).map
+        fun c => (c, (point, c) :: curCache))
+      (fiatShamirAbortSign (lyubashevsky n m k q γ β)
+        (S h, (A, T A h)) (msg h) K coins)).run (cache h)
+  let res ← (interpret (oracle (BitString k)) (cont A h out.1)).run out.2
+  return (A, h, res.1)
+
+/-- The `K`-attempt simulated signing experiment with a visible oracle continuation.
+It simulates up to `K` attempts using `lyubashevskySimulate`, caching only the first accepted
+transcript. The continuation `cont` receives the optional simulated signature and runs with the
+resulting cache; query bounds on `cont` are imposed by the simulation theorems. -/
+noncomputable def lyubashevskySignAttemptsVisibleSim {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β K : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    PMF (Matrix (Fin n) (Fin m) (ZMod q) × Ω × α) := do
+  let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
+  let h ← H A
+  let out ← lyubashevskySimAttempts n m k q γ β A (T A h) (msg h) K (cache h)
+  let res ← (interpret (oracle (BitString k)) (cont A h out.1)).run out.2
+  return (A, h, res.1)
+
+/-- With zero attempts, the programmed hybrid and simulation are identically distributed. -/
+theorem lyubashevskySignAttemptsVisibleProg_zero_eq_sim {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    lyubashevskySignAttemptsVisibleProg n m k q γ β 0 H S T msg cache cont =
+    lyubashevskySignAttemptsVisibleSim n m k q γ β 0 H T msg cache cont := by
+  dsimp only [lyubashevskySignAttemptsVisibleProg, lyubashevskySignAttemptsVisibleSim]
+  simp only [pmf_norm, iid, fiatShamirAbortSign, run_interpret_pure, lyubashevskySimAttempts]
+
+/-- Simulating one attempt agrees with the single-attempt visible simulator. -/
+theorem lyubashevskySignAttemptsVisibleSim_one_eq {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    lyubashevskySignAttemptsVisibleSim n m k q γ β 1 H T msg cache cont =
+    lyubashevskySignVisibleSim n m k q γ β H T msg cache cont := by
+  simp only [lyubashevskySignAttemptsVisibleSim, lyubashevskySignVisibleSim,
+    lyubashevskySimAttempts, pmf_norm]
+  peel_binds A h c view
+  rcases view with _ | ⟨u, z⟩ <;> simp
+
+/-- The one-attempt programmed hybrid agrees with the single-attempt programmed signer. -/
+theorem lyubashevskySignAttemptsVisibleProg_one_eq {Ω M α : Type} [DecidableEq M]
+    (n m k q γ β : ℕ) [NeZero q]
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α) :
+    lyubashevskySignAttemptsVisibleProg n m k q γ β 1 H S T msg cache cont =
+    lyubashevskySignVisibleProg n m k q γ β H S T msg cache cont := by
+  dsimp only [lyubashevskySignAttemptsVisibleProg, lyubashevskySignVisibleProg]
+  peel_binds A h
+  rw [fiatShamirAbortSign_run_succ (K := 0)]
+  simp only [interp_norm, pmf_norm, iid, fiatShamirAbortSign, interpret_pure, StateT.run_pure,
+    PMF.map]
+  simp only [StateT.run, PMF.bind_bind, PMF.pure_bind]
+  peel_binds coin c
+  cases (lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c <;> rfl
+
+/-- For one attempt, the multi-attempt simulation bridge recovers the single-attempt bridge. -/
+public theorem closeTo_lyubashevskySignAttempts_simulate_one
+    {Ω M α : Type} [DecidableEq M]
+    (n m k q η γ β R : ℕ) [Fact q.Prime] (hγ : 2 * γ < q) (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (hvalid : ∀ A h, h ∈ (H A).support → lyubashevskyRelation η (S h) (A, T A h))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α)
+    (hcont : ∀ A h sig, h ∈ (H A).support → IsQueryBounded (cont A h sig) R) :
+    CloseTo
+      (lyubashevskySignAttemptsVisibleProg n m k q γ β 1 H S T msg cache cont)
+      (lyubashevskySignAttemptsVisibleSim n m k q γ β 1 H T msg cache cont)
+      (R / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2)) := by
+  rw [lyubashevskySignAttemptsVisibleProg_one_eq, lyubashevskySignAttemptsVisibleSim_one_eq]
+  exact closeTo_lyubashevskySign_simulate n m k q η γ β R hγ hβ hη H S T hvalid msg cache
+    cont hcont
+
+/-- Visible signing simulation for `K ≤ 1` under an `R`-query continuation, reducing `K = 0` and
+`K = 1` to the single-attempt bridge; the `K ≥ 2` induction remains open (#2798). -/
+public theorem closeTo_lyubashevskySignAttempts_simulate_le_one {Ω M α : Type} [DecidableEq M]
+    (n m k q η γ β K R : ℕ) [Fact q.Prime] (hγ : 2 * γ < q) (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hK : K ≤ 1)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (hvalid : ∀ A h, h ∈ (H A).support → lyubashevskyRelation η (S h) (A, T A h))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (cont : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) →
+      OracleComp (fun _ : M × (Fin n → ZMod q) => BitString k) α)
+    (hcont : ∀ A h sig, h ∈ (H A).support → IsQueryBounded (cont A h sig) R) :
+    CloseTo
+      (lyubashevskySignAttemptsVisibleProg n m k q γ β K H S T msg cache cont)
+      (lyubashevskySignAttemptsVisibleSim n m k q γ β K H T msg cache cont)
+      (∑ j ∈ Finset.range K, ((R + K - 1 - j : ℝ≥0∞) / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2))) := by
+  rcases K with _ | _ | K
+  · simp [lyubashevskySignAttemptsVisibleProg_zero_eq_sim]
+  · simpa [ENNReal.add_sub_cancel_right] using closeTo_lyubashevskySignAttempts_simulate_one
+      n m k q η γ β R hγ hβ hη H S T hvalid msg cache cont hcont
+  · omega
+
+/-- When the continuation makes zero oracle queries, the `K = 1` programmed signing hybrid and
+simulated signing experiment agree in distribution. -/
+public theorem lyubashevskySignAttemptsVisibleProg_eq_sim_of_pure_one {Ω M α : Type} [DecidableEq M]
+    (n m k q η γ β : ℕ) [Fact q.Prime] (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (hvalid : ∀ A h, h ∈ (H A).support → lyubashevskyRelation η (S h) (A, T A h))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (f : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) → α) :
+    lyubashevskySignAttemptsVisibleProg n m k q γ β 1 H S T msg cache
+        (fun A h sig => pure (f A h sig)) =
+      lyubashevskySignAttemptsVisibleSim n m k q γ β 1 H T msg cache
+        (fun A h sig => pure (f A h sig)) := by
+  rw [lyubashevskySignAttemptsVisibleProg_one_eq, lyubashevskySignAttemptsVisibleSim_one_eq]
+  exact lyubashevskySignVisibleProg_eq_sim_of_pure n m k q η γ β hβ hη H S T hvalid msg cache f
+
+/-- When the continuation makes zero oracle queries, the `K ≤ 1` programmed signing hybrid and
+simulated signing experiment agree in distribution. -/
+public theorem lyubashevskySignAttemptsVisibleProg_eq_sim_of_pure_le_one
+    {Ω M α : Type} [DecidableEq M]
+    (n m k q η γ β K : ℕ) [Fact q.Prime] (hβ : β ≤ γ) (hη : k * η ≤ β)
+    (hK : K ≤ 1)
+    (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
+    (S : Ω → Matrix (Fin m) (Fin k) ℤ)
+    (T : Matrix (Fin n) (Fin m) (ZMod q) → Ω → Matrix (Fin n) (Fin k) (ZMod q))
+    (hvalid : ∀ A h, h ∈ (H A).support → lyubashevskyRelation η (S h) (A, T A h))
+    (msg : Ω → M) (cache : Ω → List ((M × (Fin n → ZMod q)) × BitString k))
+    (f : Matrix (Fin n) (Fin m) (ZMod q) → Ω →
+      Option ((Fin n → ZMod q) × (Fin m → ℤ)) → α) :
+    lyubashevskySignAttemptsVisibleProg n m k q γ β K H S T msg cache
+        (fun A h sig => pure (f A h sig)) =
+      lyubashevskySignAttemptsVisibleSim n m k q γ β K H T msg cache
+        (fun A h sig => pure (f A h sig)) := by
+  rcases K with _ | _ | K
+  · exact lyubashevskySignAttemptsVisibleProg_zero_eq_sim n m k q γ β H S T msg cache _
+  · exact lyubashevskySignAttemptsVisibleProg_eq_sim_of_pure_one n m k q η γ β hβ hη H S T
+      hvalid msg cache f
+  · omega
+
+end Simulation
+
+end Cslib.Crypto.Protocols.SigmaProtocol
+
+end

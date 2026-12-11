@@ -49,8 +49,7 @@ omit [DecidableEq V] [DecidableEq W] in
 /-- Variable renaming preserves the complete positional occurrence table. -/
 theorem occurrences_relabel (F : CSP Rel V) (f : V → W) :
     (F.relabel f).occurrences = F.occurrences.map
-      (fun (constraintIndex, argumentIndex, variableName) =>
-        (constraintIndex, argumentIndex, f variableName)) := by
+      (fun r => ⟨r.constraint, r.pos, f r.var⟩) := by
   simp only [occurrences, varCNF_relabel, Cslib.Logic.PL.occurrences_relabel,
     List.map_map, Function.comp_def]
 
@@ -71,7 +70,7 @@ theorem incidenceGraph_relabel_of_injOn (F : CSP Rel V) (f : V → W)
   · rw [incidenceGraph_edges, incidenceGraph_edges, CSP.occurrences_relabel,
       distinctVars_relabel_of_injOn F f hf, numVars_relabel_of_injOn F f hf, List.map_map]
     refine List.map_congr_left fun o ho => ?_
-    have hv : o.2.2 ∈ F.vars := map_occurrences F ▸ List.mem_map_of_mem ho
+    have hv : o.var ∈ F.vars := map_occurrences F ▸ List.mem_map_of_mem ho
     simp only [Function.comp_apply, List.idxOf_map_injOn F.distinctVars f
       (fun _ hx _ hy => hf (mem_distinctVars.mp hx) (mem_distinctVars.mp hy))
       (mem_distinctVars.mpr hv)]

@@ -209,7 +209,7 @@ theorem challenge_advantage (G : GeneratorFamily)
 variable {Q R : Type}
 
 /-- Pack a one-party service with a private word port, retaining its own routed
-handlers and state. Both caps quantify over the remaining external word oracle. -/
+handlers and state. Both caps quantify over the remaining external function oracle. -/
 theorem packed_service {I O N B : Type} (H : HybridFunctionality 1 I O N B SamplePort)
     (party : WordPort (Fin 1 × I) (Option O)) (raw : WordPort N B) {ctl : WordPort Q R}
     {C : Finset (Fin 1)} {A : ExecAdversary 1 I O N B Q R} {Z : Environment 1 I O Q R}
@@ -594,7 +594,7 @@ theorem service_ppt (inverted : Bool) :
     (party.reply (some ((decode x).1 :: payload x, r)), stateEncoding ((decode x).1, true))
   let spent := fun x : X => (party.reply none, stateEncoding (decode x))
   let set := fun x : X => (raw.reply true, stateEncoding (setting inverted x, (decode x).2))
-  let branches : iE.Channel → X → WordOracleComp Primitive.sampleWire.Channel (Word × Word)
+  let branches : iE.Channel → X → FunctionOracleComp Primitive.sampleWire.Channel (Word × Word)
     | .inl () => fun x => if (decode x).2 then pure (spent x) else send x <$> query x
     | .inr () => fun x => pure (set x)
   have hs : ComputableInPolyTime decode eX stateEncoding :=

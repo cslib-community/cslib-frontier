@@ -273,7 +273,7 @@ enc_structure encSchnorrForkPassInput : SchnorrForkPassInput where
 
 /-- Run the guarded saved-coin replay of a native forger against `schnorrForkStep`, from the empty
 table. Returns the forger's output words and the final state. -/
-noncomputable def schnorrForkRun {k : ℕ} {Control : Type}
+@[expose] noncomputable def schnorrForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (input : SchnorrForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
@@ -509,7 +509,7 @@ theorem computableInPolyTime_schnorrForkFinish :
 
 /-- **One native pass of the Schnorr forking reduction**: run the forger's guarded saved-coin
 replay against `schnorrForkStep`, then make the final check `schnorrForkFinish`. -/
-noncomputable def schnorrForkPass {k : ℕ} {Control : Type}
+@[expose] noncomputable def schnorrForkPass {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) (d : F.Desc)
     (input : SchnorrForkPassInput) : ProbComp (ℕ × List Bool × List Bool) :=
   F.schnorrForkFinish d input.publicKey input.banks.answers <$>
@@ -773,12 +773,12 @@ variable {m : ℕ}
 /-- **The final check.** While an answer remains, the native final check returns the code of the
 index that `validIndex` takes from the typed final check, and the forgery's challenge and
 response. -/
-private theorem schnorrForkFinish_nativeState (d : F.Desc) (hm : 2 ^ m ≤ F.order d)
+private theorem schnorrForkFinish_nativeState (d : F.Desc)
     (y : F.Carrier d) (answers : List (BitString m)) (default : BitString m)
     (msg sig : List Bool) (st : SchnorrTypedState m) (used : ℕ) (queries : List (List Bool))
     (hcount : st.count = queries.length) (hlt : st.count < answers.length) :
     let fin := OracleComp.runWithAnswers default
-      (ForkingReduction.finish (FiatShamir.check (encProd encBits encBits) (F.schnorrWordSigma d hm)
+      (ForkingReduction.finish (FiatShamir.check (encProd encBits encBits) (F.schnorrWordSigma d m)
         y) ((msg, (Decoder.bits.pair Decoder.bits).decode sig), st))
       (answers.drop queries.length)
     F.schnorrForkFinish d (F.encode d y) (answers.map List.ofFn) ((msg, sig), nativeState st used) =
@@ -798,9 +798,9 @@ private theorem schnorrForkFinish_nativeState (d : F.Desc) (hm : 2 ^ m ≤ F.ord
     obtain ⟨ch, position⟩ := entry
     rw [hlookup] at hfind
     have hrun : ForkingReduction.finish (FiatShamir.check (encProd encBits encBits)
-        (F.schnorrWordSigma d hm) y) ((msg, t, z), st) =
+        (F.schnorrWordSigma d m) y) ((msg, t, z), st) =
         pure (ForkingReduction.verdict (FiatShamir.check (encProd encBits encBits)
-          (F.schnorrWordSigma d hm) y) ((msg, t, z), st) ch position) := by
+          (F.schnorrWordSigma d m) y) ((msg, t, z), st) ch position) := by
       simp only [ForkingReduction.finish, FiatShamir.check, hlookup]
     simp only [hfind, Option.map_some, Option.elim_some, nativeEntry, hrun,
       OracleComp.runWithAnswers_pure, List.append_nil]
@@ -821,9 +821,9 @@ private theorem schnorrForkFinish_nativeState (d : F.Desc) (hm : 2 ^ m ≤ F.ord
       rw [List.getD_eq_getElem?_getD, List.getElem?_map, hanswer]
       rfl
     have hrun : ForkingReduction.finish (FiatShamir.check (encProd encBits encBits)
-        (F.schnorrWordSigma d hm) y) ((msg, t, z), st) =
+        (F.schnorrWordSigma d m) y) ((msg, t, z), st) =
         (fun c => ForkingReduction.verdict (FiatShamir.check (encProd encBits encBits)
-          (F.schnorrWordSigma d hm) y) ((msg, t, z), st) c (some st.count)) <$>
+          (F.schnorrWordSigma d m) y) ((msg, t, z), st) c (some st.count)) <$>
           OracleComp.query (encProd encBits encBits (msg, t)) := by
       simp only [ForkingReduction.finish, FiatShamir.check, hlookup]
     simp only [hfind, Option.map_none, Option.elim_none, hrun, OracleComp.runWithAnswers_map_query,
@@ -838,7 +838,7 @@ end Agreement
 whose typed-handler execution matches `A.forge y coins` modulo the pair decoder, interpreting
 `rawProg` against `schnorrForkStep` on banks with at least `B` transcripts and `B + 1` answers and
 applying `schnorrForkFinish` produces `forkRunWords` of `OracleComp.forkingAlgorithm`. -/
-theorem eval_schnorrForkPass_of_raw {m B : ℕ} (d : F.Desc) (hm : 2 ^ m ≤ F.order d)
+theorem eval_schnorrForkPass_of_raw {m B : ℕ} (d : F.Desc)
     (y : F.Carrier d)
     (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
     (coins : A.Coins) (trs : List (List Bool × BitString m × List Bool)) (htrs : B ≤ trs.length)
@@ -856,7 +856,7 @@ theorem eval_schnorrForkPass_of_raw {m B : ℕ} (d : F.Desc) (hm : 2 ^ m ≤ F.o
             ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩)
           rawProg).run ⟨[], [], 0, 0⟩) =
       PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default (B + 1)
-        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d hm) A)
+        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m) A)
         (y, coins, trs) answers)) := by
   let st₀ : SchnorrTypedState m := ⟨[], [], 0, trs⟩
   obtain ⟨used, heval, -, hcount, hlen⟩ := run_nativeHandler trs (List.ofFn answers) default hR
@@ -881,7 +881,7 @@ theorem eval_schnorrForkPass_of_raw {m B : ℕ} (d : F.Desc) (hm : 2 ^ m ≤ F.o
   simp only [st₀, List.drop_zero] at hrun
   rw [hrun]
   simp only [st₀, Nat.zero_add] at hcount
-  have hfinish := schnorrForkFinish_nativeState F d hm y (List.ofFn answers) default msg sig st
+  have hfinish := schnorrForkFinish_nativeState F d y (List.ofFn answers) default msg sig st
     used queries hcount (by rw [List.length_ofFn]; omega)
   rw [List.length_ofFn] at hfinish
   rw [hfinish]
@@ -895,7 +895,7 @@ word Schnorr scheme and the decoded saved-coin forger: the code of the named ind
 forgery's challenge and response. The default answer of `forkingAlgorithm` is never used. -/
 theorem eval_schnorrForkPass {m k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ)
-    (d : F.Desc) (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d) (coins : List Bool)
+    (d : F.Desc) (y : F.Carrier d) (coins : List Bool)
     (trs : List (List Bool × BitString m × List Bool))
     (htrs : savedCoinBudget c e keyC keyD n ≤ trs.length)
     (answers : Fin (savedCoinBudget c e keyC keyD n + 1) → BitString m) (default : BitString m) :
@@ -903,14 +903,14 @@ theorem eval_schnorrForkPass {m k : ℕ} {Control : Type}
         ⟨n, F.encode d y, coins, ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩⟩) =
       PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default
         (savedCoinBudget c e keyC keyD n + 1)
-        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d hm)
+        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m)
           (F.schnorrDecodedForger d (savedCoinForger machine (encBitString m)
             c e keyC keyD n))) (y, coins, trs) answers)) := by
   have hR := isQueryBounded_savedWordReplay machine
     (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
     (fun _ _ => OracleComp.IsCostBounded.query _) c e keyC keyD n (F.encode d y) coins
   simpa only [schnorrForkPass, schnorrForkRun, interpret_sumHandler_savedWordReplay] using
-    eval_schnorrForkPass_of_raw F d hm y
+    eval_schnorrForkPass_of_raw F d y
       (F.schnorrDecodedForger d (savedCoinForger machine (encBitString m) c e keyC keyD n))
       coins trs htrs answers default
       (rawReplay machine c e keyC keyD (n, F.encode d y, coins)) hR

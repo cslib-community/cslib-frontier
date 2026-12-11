@@ -15,9 +15,6 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.Ring
 
 /-!
@@ -604,14 +601,14 @@ private theorem mmatrix_bareiss_step_eq {r : ℕ} {A : Matrix (Fin r) (Fin r) �
   let T := halfAvgSystemTable A b
   let M := halfAvgSystemMatrix A b
   have hc_le : c ≤ r := Nat.le_of_lt hc
-  obtain ⟨hrows_dim, hcols_dim, hrows, _, hpdet, htab⟩ :=
-    bareissElimCols_halfAvgSystemTable hA hb0 hb1 hc_le
-  have hnb := (mmatrix_bareiss_nopivot_bound hA hb0 hb1).1 c hc_le
+  have hspec := bareissElimCols_halfAvgSystemTable hA hb0 hb1 hc_le
+  have hnb := (mmatrix_bareiss_nopivot_bound hA hb0 hb1).stage c hc_le
   set st := Cslib.LinearAlgebra.bareissElimCols T c
   have hcc_ne : st.table.entry c c ≠ 0 := by
-    have : 1 ≤ st.table.entry c c := hnb.2.2.2.2.1 ⟨c, hc⟩ le_rfl; omega
+    have h1 : 1 ≤ st.table.entry c c := hnb.diag_pos ⟨c, hc⟩ le_rfl
+    omega
   have hfind : Cslib.LinearAlgebra.findPivotRow st c = some c :=
-    findPivotRow_range_eq_some (hrows_dim.symm ▸ hc) hrows hcc_ne
+    findPivotRow_range_eq_some (hspec.numRows_eq.symm ▸ hc) hspec.pivotRows_eq hcc_ne
   have hstep : Cslib.LinearAlgebra.bareissElimCols T (c + 1) =
       Cslib.LinearAlgebra.bareissStep st c := by
     simp [Cslib.LinearAlgebra.bareissElimCols, st, List.range_succ]
@@ -620,23 +617,26 @@ private theorem mmatrix_bareiss_step_eq {r : ℕ} {A : Matrix (Fin r) (Fin r) �
     fun i hi j => ?_⟩
   · rw [hstep]
     simp only [Cslib.LinearAlgebra.bareissStep, hfind]
-    rw [Cslib.RowTable.entry_tabulate_of_lt _ (by rw [hrows_dim]; exact i.isLt)
-      (by rw [hcols_dim]; exact j.isLt)]
+    rw [Cslib.RowTable.entry_tabulate_of_lt _ (by rw [hspec.numRows_eq]; exact i.isLt)
+      (by rw [hspec.numCols_eq]; exact j.isLt)]
     by_cases hic : i.val = c <;> simp [hic, st, T]
   · let S : Fin c → Fin r := Fin.castLE hc_le
     let C : Fin c → Fin (r + 1) := Fin.castLE (Nat.le_trans hc_le (Nat.le_succ r))
     have hΔ : Matrix.pivotDet M S C ≠ 0 := by
-      have h1 : 1 ≤ st.pivotDet := hnb.2.2.1; rw [← hpdet]; omega
+      have h1 : 1 ≤ st.pivotDet := hnb.pivotDet_pos
+      rw [← hspec.pivotDet_eq]
+      omega
     have hΔ' : Matrix.bareissMatrix M S C ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩ ≠ 0 := by
-      rwa [← htab ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩]
+      rwa [← hspec.entry_eq ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩]
     have hp_notMem : ∀ a : Fin c, S a ≠ ⟨c, hc⟩ := fun a ha => by
       have : a.val = c := by simpa [S] using congrArg Fin.val ha
       omega
     have hi_ne : i ≠ ⟨c, hc⟩ := fun h => hi (congrArg Fin.val h)
     have hmul := (Matrix.pivotDet_mul_bareissMatrix_snoc_int M hΔ hp_notMem
       ⟨c, Nat.lt_succ_of_lt hc⟩ hΔ' i j).2 hi_ne
-    rw [← hpdet, ← htab ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩, ← htab i j,
-      ← htab i ⟨c, Nat.lt_succ_of_lt hc⟩, ← htab ⟨c, hc⟩ j] at hmul
+    rw [← hspec.pivotDet_eq, ← hspec.entry_eq ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩,
+      ← hspec.entry_eq i j, ← hspec.entry_eq i ⟨c, Nat.lt_succ_of_lt hc⟩,
+      ← hspec.entry_eq ⟨c, hc⟩ j] at hmul
     exact ⟨_, hmul.symm⟩
 
 /-- Postcondition of Phase 3 (`runActiveReachAndBareiss`): the final denominator `det` and
@@ -1696,7 +1696,9 @@ private theorem bareiss_entry_natAbs_le {G : SimpleStochasticGame} {π : Equiv.P
         (G.permActiveRhs π)) c).table.entry a.val b.val).natAbs ≤
       2 ^ G.r := by
   have hA := G.permActiveMatrix_isHalfAvgAbsorbing π
-  have h2 := ((mmatrix_bareiss_nopivot_bound hA.1 hA.2.1 hA.2.2).1 c hc).2.2.2.2.2.2.2 a b
+  have h2 :=
+    ((mmatrix_bareiss_nopivot_bound hA.absorbing hA.rhs_nonneg hA.rowSum_add_rhs_le).stage c
+      hc).abs_le a b
   have : (((Cslib.LinearAlgebra.bareissElimCols
       (halfAvgSystemTable (G.permActiveMatrix π)
         (G.permActiveRhs π)) c).table.entry a.val b.val).natAbs : ℤ) ≤
@@ -1737,7 +1739,8 @@ private theorem bareissCellStep_spec {inst : SSGInstance} {w c i j piv det : ℕ
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
   let bSt := Cslib.LinearAlgebra.bareissElimCols T c
   let bSt' := Cslib.LinearAlgebra.bareissElimCols T (c + 1)
-  have hstep_c := mmatrix_bareiss_step_eq hA_props.1 hA_props.2.1 hA_props.2.2 hc
+  have hstep_c := mmatrix_bareiss_step_eq hA_props.absorbing hA_props.rhs_nonneg
+    hA_props.rowSum_add_rhs_le hc
   have hcell_le : ∀ (a : Fin inst.game.r) (b : Fin (inst.game.r + 1)),
       t2.mem (matMagBase p + (a.val * (p.r + 1) + b.val)) ≤ 2 ^ p.r := fun a b =>
     (isCanonSM_natAbs (hmat2 a b)).symm ▸ bareiss_entry_natAbs_le (Nat.le_of_lt hc) a b
@@ -1929,18 +1932,19 @@ private theorem bareissRowSteps_spec {inst : SSGInstance} {w c : ℕ}
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
   let bSt := Cslib.LinearAlgebra.bareissElimCols T c
   let bSt' := Cslib.LinearAlgebra.bareissElimCols T (c + 1)
-  have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.1 hA_props.2.1 hA_props.2.2).1 c
-    (Nat.le_of_lt hc)
+  have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.absorbing hA_props.rhs_nonneg
+    hA_props.rowSum_add_rhs_le).stage c (Nat.le_of_lt hc)
   let det := bSt.pivotDet.toNat
-  have hdet1 : 1 ≤ bSt.pivotDet := hbnd_c.2.2.1
+  have hdet1 : 1 ≤ bSt.pivotDet := hbnd_c.pivotDet_pos
   have hdet_pos : 0 < det := by omega
   have hdet_eq : (det : ℤ) = bSt.pivotDet := by omega
   let piv := t.mem (matMagBase p + (c * (p.r + 1) + c))
   have hcc_sm := hmat ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩
   have hpiv_eq : (piv : ℤ) = bSt.table.entry c c :=
     (isCanonSM_of_nonneg hcc_sm (by
-      have := hbnd_c.2.2.2.2.1 ⟨c, hc⟩ le_rfl
-      dsimp only [bSt, T] at this ⊢; omega)).2
+      have hdiag := hbnd_c.diag_pos ⟨c, hc⟩ le_rfl
+      dsimp only [bSt, T] at hdiag ⊢
+      omega)).2
   have hpiv_le : piv ≤ 2 ^ p.r := by
     change t.mem (matMagBase p + (c * (p.r + 1) + c)) ≤ 2 ^ p.r
     rw [isCanonSM_natAbs hcc_sm]
@@ -2054,15 +2058,17 @@ private theorem bareissCols_post {inst : SSGInstance} {π : Equiv.Perm (Fin inst
         ((inst.game.permBareissState π).table.entry i.val j.val)) :
     BareissResultIntact inst π res.2 t := by
   have hA := inst.game.permActiveMatrix_isHalfAvgAbsorbing π
-  have hbnd_r := (mmatrix_bareiss_nopivot_bound hA.1 hA.2.1 hA.2.2).1 inst.game.r le_rfl
+  have hbnd_r := (mmatrix_bareiss_nopivot_bound hA.absorbing hA.rhs_nonneg
+    hA.rowSum_add_rhs_le).stage inst.game.r le_rfl
   have hres2 : res.2 = (inst.game.permBareissState π).pivotDet.toNat := congrArg Prod.snd hres
-  have hdet1 : 1 ≤ (inst.game.permBareissState π).pivotDet := hbnd_r.2.2.1
-  have hdet2 : (inst.game.permBareissState π).pivotDet ≤ (2 : ℤ) ^ inst.game.r := hbnd_r.2.2.2.1
+  have hdet1 : 1 ≤ (inst.game.permBareissState π).pivotDet := hbnd_r.pivotDet_pos
+  have hdet2 : (inst.game.permBareissState π).pivotDet ≤ (2 : ℤ) ^ inst.game.r :=
+    hbnd_r.pivotDet_le
   refine ⟨by omega, ?_, by omega, fun k => ?_, fun k => ?_⟩
   · have : ((res.2 : ℕ) : ℤ) ≤ (2 : ℤ) ^ inst.game.r := by omega
     exact_mod_cast this
   · simpa only [Fin.val_last] using isCanonSM_of_nonneg (hmat k (Fin.last inst.game.r))
-      (hbnd_r.2.2.2.2.2.2.1 k)
+      (hbnd_r.rhs_nonneg k)
   · have h1 := isCanonSM_natAbs (hmat k (Fin.last inst.game.r))
     simpa only [Fin.val_last] using h1 ▸ bareiss_entry_natAbs_le (π :=
       π) le_rfl k (Fin.last inst.game.r)
@@ -2102,14 +2108,18 @@ private theorem bareissCols_spec {inst : SSGInstance} {w : ℕ}
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
       let bSt := Cslib.LinearAlgebra.bareissElimCols T c
       let bSt' := Cslib.LinearAlgebra.bareissElimCols T (c + 1)
-      have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.1 hA_props.2.1 hA_props.2.2).1 c
-        (Nat.le_of_lt hc)
-      have hstep_c := mmatrix_bareiss_step_eq hA_props.1 hA_props.2.1 hA_props.2.2 hc
+      have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.absorbing hA_props.rhs_nonneg
+        hA_props.rowSum_add_rhs_le).stage c (Nat.le_of_lt hc)
+      have hstep_c := mmatrix_bareiss_step_eq hA_props.absorbing hA_props.rhs_nonneg
+        hA_props.rowSum_add_rhs_le hc
       let det := bSt.pivotDet.toNat
       let piv := t.mem (matMagBase p + (c * (p.r + 1) + c))
       have hpiv_eq : (piv : ℤ) = bSt.table.entry c c :=
         (isCanonSM_of_nonneg (hmat ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩)
-          (by have := hbnd_c.2.2.2.2.1 ⟨c, hc⟩ le_rfl; dsimp only [bSt, T] at this ⊢; omega)).2
+          (by
+            have hdiag := hbnd_c.diag_pos ⟨c, hc⟩ le_rfl
+            dsimp only [bSt, T] at hdiag ⊢
+            omega)).2
       have hBRows := bareissRowSteps_spec hc ht_base hmat
       let tNext := runState t (iterate bareissRowStep (p, c, piv, det) p.r 0)
       have htNext_base :=

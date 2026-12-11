@@ -13,7 +13,7 @@ import CslibFrontier.Crypto.Computational.GGM.Concrete
 import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Concrete
 import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKeyConcrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
 import CslibFrontier.Crypto.Game.StageControl
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -54,7 +54,7 @@ private theorem xorMaskPRF_length (key query : List Bool) (h : query.length = ke
   simp [xorMaskPRF, h]
 
 private theorem interpret_zero_pmf {α : Type}
-    (o₁ o₂ : Unit × List Bool → PMF (List Bool)) (c : WordOracleComp Unit α)
+    (o₁ o₂ : Unit × List Bool → PMF (List Bool)) (c : FunctionOracleComp Unit α)
     {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₁) c =
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₂) c := by
@@ -74,7 +74,7 @@ private theorem interpret_zero_pmf {α : Type}
 private theorem interpret_zero_state_pmf {σ α : Type}
     (o₁ : Unit × List Bool → StateT σ PMF (List Bool))
     (o₂ : Unit × List Bool → PMF (List Bool))
-    (c : WordOracleComp Unit α) {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) (s : σ) :
+    (c : FunctionOracleComp Unit α) {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) (s : σ) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) o₁) c).run s).map
         Prod.fst =
@@ -94,7 +94,7 @@ private theorem interpret_zero_state_pmf {σ α : Type}
       omega
 
 private theorem eval_prfReal_xorMask_eq_lazy (n : ℕ) {α : Type}
-    (prog : WordOracleComp Unit α) {r : ℕ} (hr : r ≤ 1) (hc : prog.IsQueryBounded r) :
+    (prog : FunctionOracleComp Unit α) {r : ℕ} (hr : r ≤ 1) (hc : prog.IsQueryBounded r) :
     (BitString.uniformList n).bind (fun key =>
       OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifOracle
@@ -185,27 +185,105 @@ private theorem xorMaskPRF_withinQueries :
   · simp only [hq1, ↓reduceIte]
     exact Game.advantage_le_one _ _
 
-/-- Propagating the non-vacuous `xorMaskPRF` bound to `t = 4` keys via
-`indistinguishableWithin_multiKey_withinQueries` gives exact `0` advantage for any `1`-query
-adversary (`q = 1`) and `≤ 4` for `q ≥ 2`. -/
-private theorem test_multiKey_xorMask_withinQueries :
-    Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prfMultiRealGame xorMaskPRF 4 a n))
-      (fun a n => ProbComp.eval (prfMultiIdealGame 4 a n))
-      Game.WithinQueries (fun _ q => if q ≤ 1 then 0 else 4) ∧
-    (∀ (n : ℕ) (adversary : MultiKeyDistinguisher 4),
-      Game.WithinQueries n 1 adversary →
-        Game.advantage (ProbComp.eval (prfMultiRealGame xorMaskPRF 4 adversary n))
-          (ProbComp.eval (prfMultiIdealGame 4 adversary n)) = 0) := by
-  have hmult : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prfMultiRealGame xorMaskPRF 4 a n))
-      (fun a n => ProbComp.eval (prfMultiIdealGame 4 a n))
-      Game.WithinQueries (fun _ q => if q ≤ 1 then 0 else 4) := by
-    refine (indistinguishableWithin_multiKey_withinQueries xorMaskPRF_length 4
-      xorMaskPRF_withinQueries).mono fun _ q => ?_
-    by_cases hq : q ≤ 1 <;> simp [hq]
-  refine ⟨hmult, fun n adversary hq => le_antisymm ?_ bot_le⟩
-  exact (hmult n 1 adversary hq).trans_eq (by simp)
+/-- Propagating the `1`-query `xorMaskPRF` bound to `t = 4` keys via
+`advantage_prfMultiRealGame_prfMultiIdealGame_le` and `isQueryBounded_prfMultiReduction` gives
+exact `0` (`< 1`) multi-key advantage for every `1`-query adversary. -/
+private theorem test_multiKey_xorMask_oneQuery_advantage_zero
+    (n : ℕ) (adversary : MultiKeyDistinguisher 4) (hq : (adversary n []).IsQueryBounded 1) :
+    Game.advantage (ProbComp.eval (prfMultiRealGame xorMaskPRF 4 adversary n))
+        (ProbComp.eval (prfMultiIdealGame 4 adversary n)) = 0 := by
+  refine le_antisymm ?_ bot_le
+  refine (advantage_prfMultiRealGame_prfMultiIdealGame_le xorMaskPRF_length adversary n).trans ?_
+  calc ∑ j ∈ Finset.range 4,
+        Game.advantage
+          (ProbComp.eval (prfRealGame id xorMaskPRF (prfMultiReduction xorMaskPRF 4 j adversary) n))
+          (ProbComp.eval
+            (prfIdealGame id id (prfMultiReduction xorMaskPRF 4 j adversary) n))
+      ≤ ∑ _j ∈ Finset.range 4, (0 : ℝ≥0) := Finset.sum_le_sum fun j _ => by
+        simpa using xorMaskPRF_withinQueries n 1 (prfMultiReduction xorMaskPRF 4 j adversary)
+          (isQueryBounded_prfMultiReduction xorMaskPRF 4 j n 1 adversary [] hq)
+    _ = 0 := by simp
+
+/-- Explicit `2`-query distinguisher querying `0^n` and `1^n` and checking bitwise complement. -/
+private def twoQueryXorTester : OracleDistinguisher := fun n _ => do
+  let y₀ ← ProbOracleComp.query ((), List.replicate n false)
+  let y₁ ← ProbOracleComp.query ((), List.replicate n true)
+  pure (decide (y₁ = y₀.map (! ·)))
+
+private theorem isQueryBounded_twoQueryXorTester (n : ℕ) :
+    Game.WithinQueries n 2 twoQueryXorTester :=
+  (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false)).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query ((), List.replicate n true)).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+
+/-- At `n = 2`, `twoQueryXorTester` breaks `xorMaskPRF` in `2` queries with advantage `3 / 4`
+(refuting `Game.WithinQueries` for any error `≤ 1 / 2`, where a `t ≥ 2` multi-key bound
+`t * ε ≥ 1` would be vacuous). -/
+private theorem test_xorMask_twoQuery_attack_at_two :
+    Game.advantage (ProbComp.eval (prfRealGame id xorMaskPRF twoQueryXorTester 2))
+        (ProbComp.eval (prfIdealGame id id twoQueryXorTester 2)) = 3 / 4 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun a n => ProbComp.eval (prfRealGame id xorMaskPRF a n))
+        (fun a n => ProbComp.eval (prfIdealGame id id a n))
+        Game.WithinQueries (fun _ _ => 1 / 2) := by
+  have hreal : ProbComp.eval (prfRealGame id xorMaskPRF twoQueryXorTester 2) = PMF.pure true := by
+    have hchk : ∀ key : List Bool, key.length = 2 →
+        xorMaskPRF key (List.replicate 2 true) =
+          (xorMaskPRF key (List.replicate 2 false)).map (! ·) := by
+      intro key hk
+      rcases key with _ | ⟨b₀, _ | ⟨b₁, _ | _⟩⟩ <;> simp_all [xorMaskPRF]
+    simp only [prfRealGame, twoQueryXorTester, ProbOracleComp.run_bind, ProbOracleComp.run_query,
+      ProbOracleComp.run_pure, pure_bind, prfOracle, List.length_replicate, ↓reduceIte, id_eq,
+      ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, BitString.uniformList,
+      PMF.bind_map, Function.comp_def]
+    simp only [hchk (List.ofFn _) List.length_ofFn, decide_true, PMF.bind_const]
+  have hideal : Game.succProbability (ProbComp.eval (prfIdealGame id id twoQueryXorTester 2)) =
+      (4 : ℝ≥0)⁻¹ := by
+    let x₀ : BitString 2 := BitString.ofList 2 [false, false]
+    let x₁ : BitString 2 := BitString.ofList 2 [true, true]
+    have hne : x₀ ≠ x₁ := by decide
+    let e : Bool ↪ BitString 2 :=
+      ⟨fun b => if b then x₁ else x₀, fun a b hab => by
+        cases a <;> cases b <;> simp_all [hne.symm]⟩
+    have hemb := Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := BitString 2) e
+    have hpred : ∀ (table : BitString 2 → BitString 2),
+        decide (List.ofFn (table x₁) = (List.ofFn (table x₀)).map (! ·)) =
+          decide ((fun i => !(table x₀ i)) = table x₁) := fun table => by
+      simp only [decide_eq_decide, List.map_ofFn, List.ofFn_injective.eq_iff]
+      exact eq_comm
+    have heval : ProbComp.eval (prfIdealGame id id twoQueryXorTester 2) =
+        (PMF.uniformOfFintype (BitString 2)).bind fun a =>
+          (PMF.uniformOfFintype (BitString 2)).bind fun b =>
+            PMF.pure (decide ((fun i => !(a i)) = b)) := by
+      simp only [prfIdealGame, twoQueryXorTester, ProbOracleComp.run_bind,
+        ProbOracleComp.run_query, ProbOracleComp.run_pure, pure_bind, randomFunctionOracle,
+        List.length_replicate, ↓reduceIte, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform,
+        ProbComp.eval_pure]
+      have h1 : (fun table : BitString 2 → BitString 2 =>
+          PMF.pure (decide (List.ofFn (table x₁) = (List.ofFn (table x₀)).map (! ·)))) =
+          (fun g : Bool → BitString 2 => PMF.pure (decide ((fun i => !(g false i)) = g true))) ∘
+            (fun table (b : Bool) => table (e b)) := by
+        funext table
+        exact congrArg PMF.pure (hpred table)
+      rw [show BitString.ofList 2 (List.replicate 2 true) = x₁ from rfl,
+        show BitString.ofList 2 (List.replicate 2 false) = x₀ from rfl,
+        h1, ← PMF.bind_map, hemb,
+        ← Probability.PMF.uniformOfFintype_bind_bind_equiv
+          (Equiv.boolArrowEquivProd (BitString 2)).symm]
+      simp only [Equiv.boolArrowEquivProd_symm_apply, Bool.false_eq_true, ↓reduceIte]
+    unfold Game.succProbability
+    rw [heval, PMF.bind_apply]
+    simp only [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ENNReal.tsum_mul_right,
+      PMF.tsum_coe, one_mul, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    norm_num [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+  have hadv : Game.advantage (ProbComp.eval (prfRealGame id xorMaskPRF twoQueryXorTester 2))
+      (ProbComp.eval (prfIdealGame id id twoQueryXorTester 2)) = 3 / 4 := by
+    rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+    exact tsub_eq_of_eq_add (by norm_num)
+  refine ⟨hadv, Game.IndistinguishableWithin.not_of_lt 2 2 twoQueryXorTester
+    (isQueryBounded_twoQueryXorTester 2) ?_⟩
+  rw [hadv]
+  norm_num
 
 /-! ### 2. Non-vacuity and double-hybrid checks (`constZeroGen`, `constZeroPRF`) -/
 
@@ -527,73 +605,42 @@ private theorem test_complexity_lower_bound_n62 :
     (n := 62) (by decide) (by norm_num)
   exact ⟨f, hle⟩
 
-private theorem interpret_sumHandler_zero {α : Type}
-    (o₁ o₂ : Unit × List Bool → ProbComp (List Bool))
-    {prog : WordOracleComp Unit α} (h : prog.IsQueryBounded 0) :
-    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₁) prog =
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₂) prog := by
-  have aux : ∀ {k} {p : WordOracleComp Unit α}, p.IsQueryBounded k → k = 0 →
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₁) p =
-        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₂) p := by
-    intro k p hk
-    induction hk with
-    | pure a n => intro _; rfl
-    | liftBind q cont n hcont ih =>
-      intro hk0
-      rcases q with m | _
-      · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler]
-        congr 1
-        funext a
-        exact ih a (by simpa only [Sum.elim_inl, Nat.add_zero] using hk0)
-      · simp only [Sum.elim_inr] at hk0
-        omega
-  exact aux h rfl
-
-/-- Concrete `0`-query `indistinguishableWithin_booleanPRF_withinQueries_of_prf` instantiation on
-`fun key _ => key` at `n = 2` (giving `0` advantage against `0`-query distinguishers), paired
-with `prob_complexity_lt_two_mul_sub_two_le_withinQueries` on the uniform `62`-bit Boolean
-ensemble at `ε = 1 / 100` (`total < 1`). -/
-private theorem test_withinQueries_firstBit_and_n62_slack :
-    (∀ adv, Game.WithinQueries 2 0 adv →
-      Game.advantage (booleanPRFRealGame (prfFirstBitEnsemble fun key _ => key) adv 2)
-        (booleanPRFIdealGame adv 2) ≤ 0) ∧
-      ((PMF.map
-          (fun f : BooleanFunction 62 =>
-            decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * 62 - 2))
-          (PMF.uniformOfFintype (BooleanFunction 62))) true).toNNReal < 1 := by
-  have hprf : Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval (prfRealGame id (fun key _ => key) adv n))
-      (fun adv n => ProbComp.eval (prfIdealGame id id adv n))
-      Game.WithinQueries (fun _ q => if q = 0 then 0 else 1) := by
-    intro n q adv hq
-    rcases Nat.eq_zero_or_pos q with rfl | hqp
-    · have heq : ProbComp.eval (prfRealGame id (fun key _ => key) adv n) =
-          ProbComp.eval (prfIdealGame id id adv n) := by
-        simp only [prfRealGame, prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind]
-        have h1 : ∀ key : List Bool,
-            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
-              fun req => pure (prfOracle (fun key _ => key) n key req.2)) (adv n []) =
-            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
-              fun _ => pure []) (adv n []) :=
-          fun key => interpret_sumHandler_zero _ _ hq
-        have h2 : ∀ table : BitString n → BitString n,
-            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
-              fun req => pure (randomFunctionOracle n table req.2)) (adv n []) =
-            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
-              fun _ => pure []) (adv n []) :=
-          fun table => interpret_sumHandler_zero _ _ hq
-        simp_rw [h1, h2, PMF.bind_const]
-      simp only [↓reduceIte, heq, Game.advantage_self, le_refl]
-    · simp only [hqp.ne', ↓reduceIte, Game.advantage_le_one]
-  have hbool := indistinguishableWithin_booleanPRF_withinQueries_of_prf
-    (family := fun key _ => key) (fun _ _ _ => rfl) hprf
-  have hunif : Game.IndistinguishableWithin
-      (booleanPRFRealGame fun n => PMF.uniformOfFintype (BooleanFunction n))
-      booleanPRFIdealGame Game.WithinQueries (fun _ _ => (1 / 100 : ℝ≥0)) := fun _ _ _ _ => by
-    simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_le]
-  refine ⟨fun adv hq => ?_,
-    (prob_complexity_lt_two_mul_sub_two_le_withinQueries hunif (by decide)).trans_lt (by norm_num)⟩
-  simpa only [OfNat.ofNat_ne_zero, ↓reduceIte] using hbool 2 0 adv hq
+/-- Non-vacuous finite-`n` failure bounds at `n = 62`: both
+`prob_complexity_lt_two_mul_sub_two_le_withinQueries` (at `ε = 1 / 100`) and the unconditional
+`prob_complexity_lt_two_mul_sub_two_le_advantage` yield concrete bounds strictly `< 1` on the
+uniform `62`-bit Boolean ensemble. -/
+private theorem test_n62_withinQueries_and_advantage_lt_one :
+    let D := fun n => PMF.uniformOfFintype (BooleanFunction n)
+    let p := ((PMF.map
+      (fun f : BooleanFunction 62 =>
+        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * 62 - 2))
+      (D 62)) true).toNNReal
+    (p ≤ (1 / 100 : ℝ≥0) + (1 / 100 : ℝ≥0) +
+        ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+          (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) ∧
+      ((1 / 100 : ℝ≥0) + (1 / 100 : ℝ≥0) +
+        ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+          (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62))) < 1) ∧
+    (p ≤ Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher 62)
+            (booleanPRFIdealGame isolatedVarDistinguisher 62) +
+          Game.advantage (booleanPRFRealGame D criticalPathDistinguisher 62)
+            (booleanPRFIdealGame criticalPathDistinguisher 62) +
+          ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+            (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) ∧
+      Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher 62)
+            (booleanPRFIdealGame isolatedVarDistinguisher 62) +
+          Game.advantage (booleanPRFRealGame D criticalPathDistinguisher 62)
+            (booleanPRFIdealGame criticalPathDistinguisher 62) +
+          ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+            (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) < 1) := by
+  intro D p
+  have hunif : Game.IndistinguishableWithin (booleanPRFRealGame D) booleanPRFIdealGame
+      Game.WithinQueries (fun _ _ => (1 / 100 : ℝ≥0)) := fun _ _ _ _ => by
+    simp only [D, booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_le]
+  refine ⟨⟨prob_complexity_lt_two_mul_sub_two_le_withinQueries hunif (by decide), by norm_num⟩,
+    ⟨prob_complexity_lt_two_mul_sub_two_le_advantage D (by decide), ?_⟩⟩
+  simp only [D, booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_add]
+  norm_num
 
 end CslibFrontierTests.Crypto.ConcretePrfCircuitLowerBound
 
@@ -781,7 +828,9 @@ private theorem nw_stretching_fooling_witness :
       simpa using hslack.le
   have h2 := NisanWigderson.nwGenerator_averageCaseHard_indistinguishableWithin
     (fun _ => D) (fun _ => f) (fun _ => 2000) (fun _ => (1 / 10 : ℝ≥0))
-    (fun _ _ g hg => (hf g hg).le) (fun _ _ => hneed2) (fun _ => hslack.le)
+    (fun _ _ => (Cslib.Circuits.Boolean.isAverageCaseHard_iff_of_pos (by omega)).2 fun g hg =>
+      (hf g hg).le)
+    (fun _ _ => hneed2) (fun _ => hslack.le)
   exact ⟨D, f, h1, h2⟩
 
 private theorem table_poly_lt_exp (c k : ℕ) :

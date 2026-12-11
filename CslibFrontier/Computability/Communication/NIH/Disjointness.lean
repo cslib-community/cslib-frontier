@@ -64,7 +64,7 @@ Hellinger inequality [Jayram2009], sharpening the `Ω(n / t²)` bound of
      super-additivity of mutual information over independent coordinates
      [BarYossefJayramKumarSivakumar2004, Section 5, Theorem 5.6, Corollary 5.7], every public-coin
      NIH protocol solving `t`-party disjointness on `UniqueDisjointDomain t n` (`2 ≤ t`) with error
-     `ε ≤ 1 / 2` satisfies:
+     `0 ≤ ε ≤ 1 / 2` satisfies:
      * conditional information bound
        `n * (√(1 - ε) - √ε)² / (4 * t) ≤ condExternalInfoCost π ...`
        (`uniqueDisjoint_condExternalInfoCost_ge`);
@@ -1100,8 +1100,8 @@ star-vs-diagonal Hellinger constant `C > 0`; see `uniqueDisjoint_condExternalInf
 unconditional `C = 4` theorem and `hellingerSq_leafDist_le_two_mul_sum` for `t = 2, C = 2`):
 assuming every deterministic `t`-party NIH protocol on `BitString n` satisfies
 `h²(leafDist p μ₀, leafDist p μ₁) ≤ C * ∑ a, h²(leafDist p μ₀, leafDist p (update μ₀ a (μ₁ a)))`,
-every public-coin protocol solving `disjointness t n` on `UniqueDisjointDomain t n` with error at
-most `ε ≤ 1 / 2` has conditional external information cost at least
+every public-coin protocol solving `disjointness t n` on `UniqueDisjointDomain t n` with error
+`0 ≤ ε ≤ 1 / 2` has conditional external information cost at least
 `n * (√(1 - ε) - √ε)² / (C * t)`
 [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7)]. -/
 theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
@@ -1110,16 +1110,11 @@ theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
       (μ₀ μ₁ : Fin t → PMF (BitString n)),
       hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
         C * ∑ a : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ a (μ₁ a))))
-    (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool) {ε : ℝ} (hε : ε ≤ 1 / 2)
+    (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool) {ε : ℝ}
+    (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2)
     (hsolves : π.Solves view ε (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n)) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (C * t))) ≤
       condExternalInfoCost π (collapsingIndexDist (by omega : 0 < t) n) (collapsingSlice t n) := by
-  have hzero_dom : (fun (_ : Fin t) (_ : Fin n) => false) ∈ UniqueDisjointDomain t n :=
-    ⟨fun _ => Or.inl fun _ _ h => (Bool.false_ne_true h).elim,
-      fun _ _ h => (Bool.false_ne_true (h ⟨0, by omega⟩)).elim⟩
-  have hε0 : 0 ≤ ε :=
-    ViewProtocol.PublicCoin.errorProb_nonneg.trans
-      ((ViewProtocol.PublicCoin.solves_iff.mp hsolves) _ hzero_dom)
   let ζ := collapsingIndexDist (by omega : 0 < t) n
   let coordMI (j : Fin n) (d : Fin n → Fin t)
       (p : ViewProtocol (fun _ : Fin t => BitString n) Bool) : ℝ :=
@@ -1166,31 +1161,33 @@ theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
     (fun _ _ _ => mutualInfo_bitVec_le _)
     (summable_coord_info_avg (by omega) π)
     (fun j p => sum_update_fin_avg (by omega : 0 < t) j (fun d => coordMI j d p))
-    (fun j d => coord_info_avg_ge ht hC hhell j π hε0 hε hsolves d)
+    (fun j d => coord_info_avg_ge ht hC hhell j π hε₀ hε hsolves d)
     hsup
 
 /-- **Optimal `Ω(n / t)` conditional external information lower bound for `t`-party unique set
-disjointness:** for every `2 ≤ t`, `n : ℕ`, `ε ≤ 1 / 2`, and every public-coin NIH protocol `π`
+disjointness:** for every `2 ≤ t`, `n : ℕ`, `0 ≤ ε ≤ 1 / 2`, and every public-coin NIH protocol `π`
 solving `disjointness t n` on `UniqueDisjointDomain t n` with error at most `ε`,
 `n * (√(1 - ε) - √ε)² / (4 * t) ≤ condExternalInfoCost π (collapsingIndexDist _ n)
  (collapsingSlice t n)`
 [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 7,
 Theorem 7.1], [Jayram2009]. -/
 theorem uniqueDisjoint_condExternalInfoCost_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ)
-    (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool) {ε : ℝ} (hε : ε ≤ 1 / 2)
+    (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool) {ε : ℝ}
+    (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2)
     (hsolves : π.Solves view ε (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n)) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t))) ≤
       condExternalInfoCost π (collapsingIndexDist (by omega : 0 < t) n) (collapsingSlice t n) :=
   uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le ht n (by norm_num)
-    hellingerSq_leafDist_le_four_mul_sum π hε hsolves
+    hellingerSq_leafDist_le_four_mul_sum π hε₀ hε hsolves
 
 /-- **Optimal `Ω(n / t)` public-coin NIH communication complexity lower bound for unique set
-disjointness:** for every `2 ≤ t`, `n : ℕ`, and `ε ≤ 1 / 2`,
+disjointness:** for every `2 ≤ t`, `n : ℕ`, and `0 ≤ ε ≤ 1 / 2`,
 `n * (√(1 - ε) - √ε)² / (4 * t) ≤ ViewProtocol.PublicCoin.ecomplexity view ε
  (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n)`
 [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 7,
 Theorem 7.1], [Jayram2009]. -/
-theorem uniqueDisjoint_ecomplexity_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {ε : ℝ} (hε : ε ≤ 1 / 2) :
+theorem uniqueDisjoint_ecomplexity_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {ε : ℝ}
+    (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t))) ≤
       (ViewProtocol.PublicCoin.ecomplexity view ε (fun x b => disjointness t n x = b)
         (UniqueDisjointDomain t n) : ℝ≥0∞) := by
@@ -1199,19 +1196,20 @@ theorem uniqueDisjoint_ecomplexity_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {ε : �
   | top => exact le_top
   | coe c =>
     obtain ⟨π, hπ, hdepth⟩ := ViewProtocol.PublicCoin.ecomplexity_le_iff.mp (le_of_eq hc)
-    have h1 := (uniqueDisjoint_condExternalInfoCost_ge ht n π hε hπ).trans
+    have h1 := (uniqueDisjoint_condExternalInfoCost_ge ht n π hε₀ hε hπ).trans
       (condExternalInfoCost_le_depth π _ _)
     have h2 : (π.depth : ℝ≥0∞) ≤ (c : ℝ≥0∞) := by exact_mod_cast hdepth
     exact h1.trans h2
 
 /-- Real-valued depth lower bound for any public-coin NIH protocol solving `t`-party unique set
-disjointness with error `ε ≤ 1 / 2` and worst-case depth at most `c`. -/
-theorem le_depth_of_solves_uniqueDisjoint {t n c : ℕ} (ht : 2 ≤ t) {ε : ℝ} (hε : ε ≤ 1 / 2)
+disjointness with error `0 ≤ ε ≤ 1 / 2` and worst-case depth at most `c`. -/
+theorem le_depth_of_solves_uniqueDisjoint {t n c : ℕ} (ht : 2 ≤ t) {ε : ℝ}
+    (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2)
     (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool)
     (hsolves : π.Solves view ε (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n))
     (hdepth : π.depth ≤ c) :
     (n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t)) ≤ c := by
-  have h1 := uniqueDisjoint_ecomplexity_ge ht n hε
+  have h1 := uniqueDisjoint_ecomplexity_ge ht n hε₀ hε
   have h2 : (ViewProtocol.PublicCoin.ecomplexity view ε (fun x b => disjointness t n x = b)
         (UniqueDisjointDomain t n) : ℝ≥0∞) ≤ (c : ℝ≥0∞) := by
     have := (ViewProtocol.PublicCoin.ecomplexity_le_depth hsolves).trans hdepth
@@ -1244,7 +1242,8 @@ theorem le_depth_of_solves_uniqueDisjoint_one_third {t n c : ℕ} (ht : 2 ≤ t)
     (hsolves : π.Solves view (1 / 3) (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n))
     (hdepth : π.depth ≤ c) :
     n ≤ 72 * t * c := by
-  have hreal := le_depth_of_solves_uniqueDisjoint ht (by norm_num : (1 : ℝ) / 3 ≤ 1 / 2)
+  have hreal := le_depth_of_solves_uniqueDisjoint ht
+    (by norm_num : (0 : ℝ) ≤ 1 / 3) (by norm_num : (1 : ℝ) / 3 ≤ 1 / 2)
     π hsolves hdepth
   have h18 := one_div_eighteen_le_sq_sqrt_one_third
   have htpos : (0 : ℝ) < 4 * t := by positivity
@@ -1260,14 +1259,15 @@ theorem le_depth_of_solves_uniqueDisjoint_one_third {t n c : ℕ} (ht : 2 ≤ t)
   exact_mod_cast h72
 
 /-- **Optimal `Ω(n / t)` public-coin NIH communication complexity lower bound for total `t`-party
-set disjointness:** for every `2 ≤ t`, `n : ℕ`, and `ε ≤ 1 / 2`,
+set disjointness:** for every `2 ≤ t`, `n : ℕ`, and `0 ≤ ε ≤ 1 / 2`,
 `n * (√(1 - ε) - √ε)² / (4 * t) ≤ ViewProtocol.PublicCoin.ecomplexityFun view ε (disjointness t n)`
 [BarYossefJayramKumarSivakumar2004, Section 7, Theorem 7.1],
 [Jayram2009]. -/
-theorem disjointness_ecomplexityFun_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {ε : ℝ} (hε : ε ≤ 1 / 2) :
+theorem disjointness_ecomplexityFun_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {ε : ℝ}
+    (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t))) ≤
       (ViewProtocol.PublicCoin.ecomplexityFun view ε (disjointness t n) : ℝ≥0∞) := by
-  refine (uniqueDisjoint_ecomplexity_ge ht n hε).trans ?_
+  refine (uniqueDisjoint_ecomplexity_ge ht n hε₀ hε).trans ?_
   have hmono : ViewProtocol.PublicCoin.ecomplexity view ε (fun x b => disjointness t n x = b)
       (UniqueDisjointDomain t n) ≤
       ViewProtocol.PublicCoin.ecomplexityFun view ε (disjointness t n) :=

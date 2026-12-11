@@ -45,8 +45,8 @@ The proof is a potential-function argument. With `A(t) = ∑ₓ exp(tₓ) uₓ u
 is `det(U_e)² exp(∑ᵢ t_{e i})` (`Matrix.det_le_det_add_sum_smul_vecMulVec`), and the windows
 cover every point `d` times. At a point `t` with `φ(t) < inf φ + δ²`, lowering one coordinate
 `tₓ` by `δ` changes `det A` by the factor `1 + (e^{-δ} - 1) qₓ`, where `qₓ` is the leverage
-(`Matrix.det_add_smul_vecMulVec`, the matrix determinant lemma), and near-minimality forces
-`qₓ < d / m + ε` for `δ = ε / (1 + d / m + ε)`.
+(`Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec`, the matrix determinant lemma), and
+near-minimality forces `qₓ < d / m + ε` for `δ = ε / (1 + d / m + ε)`.
 
 General position is generic: `Matrix.eventually_det_submatrix_add_smul_ne_zero` shows that
 perturbing `U` by `ε` times a Vandermonde-type matrix makes every `d × d` submatrix invertible
@@ -55,7 +55,8 @@ coefficient is a nonzero Vandermonde determinant.
 
 ## Main results
 
-* `Matrix.det_add_smul_vecMulVec`: the matrix determinant lemma for `B + c • u vᵀ`.
+* `Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec`: the matrix determinant lemma for
+  `B + c • u vᵀ`.
 * `Matrix.posDef_sum_smul_vecMulVec`: a positive combination of `uᵢ uᵢᵀ` over spanning vectors
   is positive definite.
 * `Matrix.det_le_det_add_sum_smul_vecMulVec`: adding positive semidefinite rank-one terms to a
@@ -100,7 +101,13 @@ theorem sum_smul_vecMulVec_eq_transpose_mul_diagonal_mul {R : Type*} [CommSemiri
     transpose_apply, diagonal_apply, mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
   exact sum_congr rfl fun i _ => by ring
 
-variable [DecidableEq n]
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-- **Matrix determinant lemma** for a rank-one update written with `vecMulVec`:
 `det (B + c • u vᵀ) = det B · (1 + c · vᵀ B⁻¹ u)` for invertible `B`. -/
@@ -120,6 +127,12 @@ theorem det_add_smul_vecMulVec {R : Type*} [CommRing R] {B : Matrix n n R} (hB :
       = B.det * (1 + replicateRow (Fin 1) v * B⁻¹ * replicateCol (Fin 1) (c • u)).det := by
         rw [h]; exact det_add_replicateCol_mul_replicateRow hB (c • u) v
     _ = B.det * (1 + c * (v ⬝ᵥ (B⁻¹ *ᵥ u))) := by rw [h1, det_fin_one]; rfl
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
 
 omit [DecidableEq n] in
 /-- A positive combination of the rank-one matrices `vᵢ vᵢᵀ` is positive definite when the `vᵢ`
@@ -154,7 +167,7 @@ theorem det_le_det_add_sum_smul_vecMulVec {ι : Type*} (s : Finset ι) {B : Matr
     rw [sum_insert ha, add_left_comm, add_comm _ (B + _)]
     refine ⟨?_, ih2.add_posSemidef (by
       simpa using (posSemidef_vecMulVec_self_star (v a)).smul hca)⟩
-    rw [det_add_smul_vecMulVec ih2.det_pos.ne'.isUnit]
+    rw [Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec ih2.det_pos.ne'.isUnit]
     have hq : 0 ≤ v a ⬝ᵥ ((B + ∑ i ∈ s, c i • vecMulVec (v i) (v i))⁻¹ *ᵥ v a) := by
       simpa using ih2.inv.posSemidef.dotProduct_mulVec_nonneg (v a)
     nlinarith [ih2.det_pos, mul_nonneg hca hq]
@@ -238,7 +251,9 @@ private theorem det_sum_exp_update_sub {X : Type*} [Fintype X] [DecidableEq X] {
     simpa only [sub_smul] using
       sum_apply_update_eq_add_sub_of_mem (mem_univ x)
         (fun z s => Real.exp s • vecMulVec (U z) (U z)) t (t x - δ)
-  rw [hupd, det_add_smul_vecMulVec ht.det_pos.ne'.isUnit, sub_eq_add_neg (t x), Real.exp_add]; ring
+  rw [hupd, Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec ht.det_pos.ne'.isUnit,
+    sub_eq_add_neg (t x), Real.exp_add]
+  ring
 
 /-- **The scalar step of the near-minimizer argument.** With `δ = ε / (1 + r + ε)`, if lowering a
 weight by `δ` changes the potential by `log (1 + (exp(-δ) - 1) q) + r δ > -δ²`, then the leverage
