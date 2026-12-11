@@ -110,22 +110,22 @@ theorem exists_det_glue_eq_mul (rg cg : ι → Prop) [DecidablePred rg] [Decidab
   let τ : Equiv.Perm ι := Equiv.extendSubtype e
   have h1 : ∀ i, cg i → rg (τ i) := fun i hi => Equiv.extendSubtype_mem e i hi
   have h2 : ∀ i, ¬ cg i → ¬ rg (τ i) := fun i hi => Equiv.extendSubtype_not_mem e i hi
-  refine ⟨fun N₁ => ((Equiv.Perm.sign τ : ℤ) : R) * (toSquareBlockProp (N₁.submatrix τ id) cg).det,
-    fun N₂ => (toSquareBlockProp (N₂.submatrix τ id) fun i => ¬ cg i).det, fun N₁ N₂ => ?_⟩
+  refine ⟨fun N₁ => ((Equiv.Perm.sign τ : ℤ) : R) * (toBlock (N₁.submatrix τ id) cg cg).det,
+    fun N₂ => (toBlock (N₂.submatrix τ id) (¬ cg ·) (¬ cg ·)).det, fun N₁ N₂ => ?_⟩
   have hp := det_permute τ (glue rg cg N₁ N₂)
   have hs : ((Equiv.Perm.sign τ : ℤ) : R) * ((Equiv.Perm.sign τ : ℤ) : R) = 1 := by
     rw [← Int.cast_mul, Int.units_coe_mul_self, Int.cast_one]
   have hb : ((glue rg cg N₁ N₂).submatrix τ id).det =
-      (toSquareBlockProp (N₁.submatrix τ id) cg).det *
-        (toSquareBlockProp (N₂.submatrix τ id) fun i => ¬ cg i).det := by
+      (toBlock (N₁.submatrix τ id) cg cg).det *
+        (toBlock (N₂.submatrix τ id) (¬ cg ·) (¬ cg ·)).det := by
     rw [twoBlockTriangular_det _ cg]
     · congr 1
       · congr 1
         ext i j
-        simp [toSquareBlockProp, glue, h1 i i.property, j.property]
+        simp [glue, h1 i i.property, j.property]
       · congr 1
         ext i j
-        simp [toSquareBlockProp, glue, h2 i i.property, j.property]
+        simp [glue, h2 i i.property, j.property]
     · intro i hi j hj
       simp [glue_apply, h2 i hi, hj]
   rw [hb] at hp

@@ -108,18 +108,17 @@ of the sum vocabularies. This connects projection semantics to the existing inte
 def modelEquiv [N'.IsRelational] [L'.IsRelational]
     (I : Projection N N' L L' ι) (M : Type*) [N.Structure M] [L.Structure M] :
     letI := I.inputStructure M
-    I.numeric.Model M ≃[N'.sum L'] I.toInterpretation.Model M := by
+    I.numeric.Model M ≃[N'.sum L'] I.toInterpretation.Model M :=
   letI := I.inputStructure M
-  exact
-    { toFun x := ⟨x.val, (LHom.realize_onFormula LHom.sumInl I.numeric.domain).2 x.property⟩
-      invFun x := ⟨x.val, (LHom.realize_onFormula LHom.sumInl I.numeric.domain).1 x.property⟩
-      left_inv _ := rfl
-      right_inv _ := rfl
-      map_fun' f := isEmptyElim f
-      map_rel' R x := by
-        cases R with
-        | inl R => exact LHom.realize_onFormula LHom.sumInl (I.numeric.rel R)
-        | inr R => rfl }
+  { toFun x := ⟨x.val, (LHom.realize_onFormula LHom.sumInl I.numeric.domain).2 x.property⟩
+    invFun x := ⟨x.val, (LHom.realize_onFormula LHom.sumInl I.numeric.domain).1 x.property⟩
+    left_inv _ := rfl
+    right_inv _ := rfl
+    map_fun' f := isEmptyElim f
+    map_rel' R x := by
+      cases R with
+      | inl R => exact LHom.realize_onFormula LHom.sumInl (I.numeric.rel R)
+      | inr R => rfl }
 
 /-- Pull back one literal, substituting a projection for its relation and preserving polarity. -/
 def onLiteral (I : Projection N N' L L' ι) :
@@ -166,12 +165,11 @@ protected def id (N L : Language) : Projection N N L L Unit where
 /-- The identity projection preserves both numeric and input relations. -/
 def idEquiv [N.IsRelational] [L.IsRelational] (M : Type*) [N.Structure M] [L.Structure M] :
     letI := (Projection.id N L).inputStructure M
-    (Projection.id N L).numeric.Model M ≃[N.sum L] M := by
+    (Projection.id N L).numeric.Model M ≃[N.sum L] M :=
   letI := (Projection.id N L).inputStructure M
-  exact
-    { (Interpretation.idEquiv (L := N) (M := M)).toEquiv with
-      map_fun' f := isEmptyElim f
-      map_rel' R x := by cases R <;> rfl }
+  { (Interpretation.idEquiv (L := N) (M := M)).toEquiv with
+    map_fun' f := isEmptyElim f
+    map_rel' R x := by cases R <;> rfl }
 
 /-- Compose projections, including their numeric interpretations. The output coordinate type is
 the product of the two coordinate types. -/
@@ -190,21 +188,20 @@ def compEquiv [Finite ι] [Finite κ]
     letI := I.inputStructure M
     letI := J.inputStructure (I.numeric.Model M)
     letI := (J.comp I).inputStructure M
-    J.numeric.Model (I.numeric.Model M) ≃[N''.sum L''] (J.comp I).numeric.Model M := by
+    J.numeric.Model (I.numeric.Model M) ≃[N''.sum L''] (J.comp I).numeric.Model M :=
   letI := I.inputStructure M
   letI := J.inputStructure (I.numeric.Model M)
   letI := (J.comp I).inputStructure M
-  exact
-    { (Interpretation.compEquiv J.numeric I.numeric).toEquiv with
-      map_fun' f := isEmptyElim f
-      map_rel' R x := by
-        cases R with
-        | inl R => exact (Interpretation.compEquiv J.numeric I.numeric).map_rel' R x
-        | inr R =>
-          change ((I.onFormula (J.rel R)).relabel (Equiv.prodAssoc _ _ _)).toFormula.Realize _ ↔
-            (J.rel R).toFormula.Realize (fun p => (x p.1).val p.2)
-          rw [ProjectionFormula.realize_relabel]
-          exact I.realize_onFormula (J.rel R) (fun p => (x p.1).val p.2) }
+  { (Interpretation.compEquiv J.numeric I.numeric).toEquiv with
+    map_fun' f := isEmptyElim f
+    map_rel' R x := by
+      cases R with
+      | inl R => exact (Interpretation.compEquiv J.numeric I.numeric).map_rel' R x
+      | inr R =>
+        change ((I.onFormula (J.rel R)).relabel (Equiv.prodAssoc _ _ _)).toFormula.Realize _ ↔
+          (J.rel R).toFormula.Realize (fun p => (x p.1).val p.2)
+        rw [ProjectionFormula.realize_relabel]
+        exact I.realize_onFormula (J.rel R) (fun p => (x p.1).val p.2) }
 
 /-- The numeric interpretation of a composite projection is the composite of the numeric
 interpretations. -/

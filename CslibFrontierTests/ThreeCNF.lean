@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
-import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 
 /-!
 # Tests for splitting clauses into width three
@@ -13,7 +12,7 @@ import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 
 namespace CslibFrontierTests.ThreeCNF
 
-open Cslib.Logic.PL Cslib.Complexity
+open Cslib.Logic.PL
 
 /-- A clause of width five becomes a chain of three clauses with two auxiliary variables. -/
 example :
@@ -28,8 +27,5 @@ example :
 example : Clause.split3 (fun j => Sum.inr (0, j)) 0
     ([(Sum.inl 0, true), (Sum.inl 1, false)] : Clause (ℕ ⊕ (ℕ × ℕ))) =
       [[(Sum.inl 0, true), (Sum.inl 1, false)]] := rfl
-
-/-- The reduction to `ThreeSAT` is correct on every formula. -/
-example (φ : CNF ℕ) : toThreeSAT φ ∈ ThreeSAT ↔ φ ∈ SAT := mem_ThreeSAT_toThreeSAT_iff φ
 
 end CslibFrontierTests.ThreeCNF

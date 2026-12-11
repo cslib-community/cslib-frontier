@@ -10,25 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Amplify
 public import CslibFrontier.Crypto.Computational.ShoupComposition
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PadicVal
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Target collision-resistant hashing from inaccessible entropy and one-way functions
@@ -251,11 +239,9 @@ theorem computableInPolyTime_rompelShiftedStep (G : ShrinkingCollisionGrid)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime
       (fun a => rompelShiftedStep G (n a) (q a) (y a) (w a))
-      encIn encBits :=
-  G.polyTime_evalGrid.comp (hn.prod (hq.prod
-    (ComputableInPolyTime.bitsXorWithInput (G.polyTime_inLen.comp hn)
-      (ComputableInPolyTime.cons' hw
-        (ComputableInPolyTime.cons' hy (ComputableInPolyTime.const []))))))
+      encIn encBits := by
+  have := G.polyTime_evalGrid
+  realize_ppt [rompelShiftedStep]
 
 /-! ### Shoup `O(|y| log t)` XOR-masking cascade and step-collision extraction (Lemma 5.7) -/
 
@@ -281,16 +267,9 @@ theorem computableInPolyTime_rompelCandidateEval (G : ShrinkingCollisionGrid)
     (hx : ComputableInPolyTime x encIn encBits) :
     ComputableInPolyTime
       (fun a => rompelCandidateEval G (n a) (q a) (K a) (x a))
-      encIn encBits := by
-  have hin := G.polyTime_inLen.comp hn
-  have hy := ComputableInPolyTime.bitsRowWithInput hin (.const 0) hK
-  have hp1 := ComputableInPolyTime.fst encIn encBits
-  exact computableInPolyTime_shoupCascade (G.polyTime_outLen.comp hn)
-    (G.polyTime_shrinkLen.comp hn) ((computableInPolyTime_rompelCascadeSteps G).comp hn)
-    (computableInPolyTime_rompelShiftedStep G (hn.comp hp1) (hq.comp hp1) (hy.comp hp1)
-      (.snd encIn encBits))
-    (fun _ w _ => length_rompelShiftedStep G _ _ _ w)
-    (ComputableInPolyTime.bitsDropWithInput hK hin) hx
+      encIn encBits :=
+  computableInPolyTime_shoupCascade (by fun_prop) (by fun_prop) (by fun_prop)
+    (by realize_ppt) (fun _ w _ => length_rompelShiftedStep G _ _ _ w) (by realize_ppt) hx
 
 /-- Step-`i` (`1 ≤ i ≤ rompelCascadeSteps G n`) `G.inLen n`-bit input fed to
 `rompelShiftedStep G n q (BitString.listRow (G.inLen n) 0 K)` during
@@ -320,19 +299,11 @@ theorem computableInPolyTime_rompelCascadeInput (G : ShrinkingCollisionGrid)
     ComputableInPolyTime
       (fun a => rompelCascadeInput G (n a) (q a) (i a) (K a) (x a))
       encIn encBits := by
-  have hout := G.polyTime_outLen.comp hn
-  have hshrink := G.polyTime_shrinkLen.comp hn
-  have hy := ComputableInPolyTime.bitsRowWithInput (G.polyTime_inLen.comp hn) (.const 0) hK
-  have hmasks := ComputableInPolyTime.bitsDropWithInput hK (G.polyTime_inLen.comp hn)
-  have hp1 := ComputableInPolyTime.fst encIn encBits
-  have hstate := computableInPolyTime_shoupState
-    (step := fun a w => rompelShiftedStep G (n a) (q a)
-      (BitString.listRow (G.inLen (n a)) 0 (K a)) w)
-    hout hshrink (hi.unary_sub' (.const 1))
-    (computableInPolyTime_rompelShiftedStep G (hn.comp hp1) (hq.comp hp1) (hy.comp hp1)
-      (.snd encIn encBits))
-    (fun _ w _ => length_rompelShiftedStep G _ _ _ w) hmasks hx
-  exact computableInPolyTime_shoupStepInput hout hshrink hmasks hx hi hstate
+  unfold rompelCascadeInput
+  dsimp only
+  refine computableInPolyTime_shoupStepInput (by fun_prop) (by fun_prop) (by realize_ppt) hx hi ?_
+  exact computableInPolyTime_shoupState (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)
+    (fun _ w _ => length_rompelShiftedStep G _ _ _ w) (by realize_ppt) hx
 
 /-- **Deterministic step-collision extraction (`[Shoup2000]`, `[HHRVW2020]`, Section 5.1.4,
 Lemma 5.7, p. 30)**: if two distinct `2 * rompelBlockLen G n`-bit inputs `x₀ ≠ x₁` collide under
@@ -385,13 +356,7 @@ theorem computableInPolyTime_rompelCompressionEval (G : ShrinkingCollisionGrid) 
     ComputableInPolyTime
       (fun ⟨n, K, x⟩ => rompelCompressionEval G n K x)
       (encProd encUnary (encProd encBits encBits)) encBits := by
-  unfold rompelCompressionEval
-  apply ComputableInPolyTime.flatMapToBitsWithInput
-    (ComputableInPolyTime.unary_range' (by fun_prop))
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary (encProd encBits encBits)) encUnary)
-  exact computableInPolyTime_rompelCandidateEval G hp.fst'.fst' hp.snd'
-    hp.fst'.snd'.fst' hp.fst'.snd'.snd'
+  realize_ppt [rompelCompressionEval]
 
 /-- **Rompel / HHRVW halving `KeyedCompressionFamily`** (adapting `[Shoup2000]`;
 `[HHRVW2020]`, Section 5.1.5, STEP 4 and STEP 5(ii–iii), pp. 31–32): compresses
@@ -424,14 +389,6 @@ private theorem clampIdx_eq_of_lt {bound guess : ℕ} (h : guess < bound) :
     clampIdx bound guess = guess := by
   unfold clampIdx; omega
 
-@[local fun_prop]
-private theorem computableInPolyTime_clampIdx {γ : Type} {encIn : γ ↪ List Bool}
-    {bound guess : γ → ℕ}
-    (hb : ComputableInPolyTime bound encIn encUnary)
-    (hg : ComputableInPolyTime guess encIn encUnary) :
-    ComputableInPolyTime (fun a => clampIdx (bound a) (guess a)) encIn encUnary := by
-  unfold clampIdx; fun_prop
-
 /-- **Planted-subkey reduction to `randomCollisionGame`** (`[Shoup2000]`; `[HHRVW2020]`,
 Section 5.1.4, Lemmas 5.6–5.7, pp. 29–30; Section 5.1.5, STEPS 4–5, pp. 31–32): samples a dyadic
 candidate guess `qGuess`, runs `shoupComposeChoose` to obtain the planted `G.inLen n`-bit step
@@ -453,30 +410,16 @@ strict PPT. -/
 theorem isPPT_rompelCompressionInverter (G : ShrinkingCollisionGrid)
     {adversary : TargetCollisionFinder} (ha : adversary.IsPPT) :
     IsPPT encBits (rompelCompressionInverter G adversary) := by
-  refine IsPPTOn.isPPT ((isPPTOn_sampleDyadicIndex (by fun_prop)).bind_with ?_)
-  refine ((isPPTOn_shoupComposeChoose G.polyTime_outLen G.polyTime_shrinkLen
-    (computableInPolyTime_rompelCascadeSteps G) ha.choose).preprocess (by fun_prop)).bind_with ?_
-  let enc2 := encProd (encProd (encProd encUnary encBits) encUnary) (encProd encBits encBits)
-  have h2 := ComputableInPolyTime.id' (encIn := enc2)
-  have h2_n := h2.fst'.fst'.fst'
-  have h2_in := G.polyTime_inLen.comp h2_n
-  have h2_yStar := ComputableInPolyTime.bitsXorWithInput h2_in
-    (.cons' h2.fst'.fst'.snd' (.cons' h2.snd'.fst' (.const [])))
-  have sid := ComputableInPolyTime.id' (encIn := encProd enc2 (encProd encBits encBits))
-  have hstep_key := computableInPolyTime_rompelShiftedStep G (h2_n.comp sid.fst')
-    (computableInPolyTime_clampIdx (G.polyTime_gridCount.comp (h2_n.comp sid.fst'))
-      (h2.fst'.snd'.comp sid.fst'))
-    sid.snd'.fst' sid.snd'.snd'
-  refine (isPPTOn_shoupComposeFindWith
-    (stepOfKey := fun r : ((ℕ × List Bool) × ℕ) × (List Bool × List Bool) =>
-      rompelShiftedStep G r.1.1.1 (clampIdx (G.gridCount r.1.1.1) r.1.2))
-    h2_in (G.polyTime_outLen.comp h2_n) (G.polyTime_shrinkLen.comp h2_n)
-    ((computableInPolyTime_rompelCascadeSteps G).comp h2_n)
-    h2_n hstep_key (fun _ _ w _ _ => length_rompelShiftedStep G _ _ _ w)
-    h2.snd'.snd' h2_yStar ha.find).bind_with ?_
-  have h3 := ComputableInPolyTime.id' (encIn := encProd enc2 encBits)
-  exact (ComputableInPolyTime.bitsXorWithInput (h2_in.comp h3.fst')
-    (.cons' h3.snd' (.cons' (h2_yStar.comp h3.fst') (.const [])))).isPPTOn
+  have := isPPTOn_shoupComposeChoose G.polyTime_outLen G.polyTime_shrinkLen
+    (computableInPolyTime_rompelCascadeSteps G) ha.choose
+  have _ : IsPPTOn (encProd encUnary (encProd encUnary (encProd encBits encBits))) encBits
+      fun p : ℕ × ℕ × List Bool × List Bool =>
+        shoupComposeFindWith (G.inLen p.1) (G.outLen p.1) (G.shrinkLen p.1)
+          (rompelCascadeSteps G p.1) (rompelShiftedStep G p.1 p.2.1)
+          adversary p.1 p.2.2.1 p.2.2.2 := by
+    refine isPPTOn_shoupComposeFindWith ?_ ?_ ?_ ?_ ?_ ?_
+      (fun _ _ w _ _ => length_rompelShiftedStep G _ _ _ w) ?_ ?_ ha.find <;> realize_ppt
+  realize_ppt [rompelCompressionInverter, clampIdx]
 
 /-- **Concrete security bound for `rompelCompression G`**: at every candidate index
 `qStar < G.gridCount n`, the target-collision success probability of `adversary` against
@@ -575,10 +518,8 @@ theorem succProbability_targetCollisionGame_rompelCompression_le
             (rompelCompressionInverter G adversary) n) =
           (PMF.uniformOfFintype (Fin Dq)).bind fun a => candTrial a.val := by
       dsimp only [randomCollisionGame, rompelCompressionInverter, candTrial, Dq, W]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, eval_sampleDyadicIndex,
-        BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-      rw [PMF.bind_comm (BitString.uniformList W) (PMF.uniformOfFintype (Fin Dq))]
-      exact PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_comm (BitString.uniformList W) _ _
+      simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, pmf_norm]
+      pmf_swap
     have hqStar_eq :
         candTrial qStar =
           ProbComp.eval (targetCollisionGame G.inLen hShift validBase shoupAdv n) := by
@@ -630,12 +571,9 @@ theorem ShrinkingCollisionGrid.targetCollisionResistant_rompelCompression
   refine TargetCollisionResistantOn.of_negligible fun adversary hadversary => ?_
   obtain ⟨goodIdx, hgood_lt, hneg_rand⟩ := G.exists_good_candidate _
     (isPPT_rompelCompressionInverter G hadversary)
-  have hloss_pb :=
-    (dyadicSize_polynomiallyBounded.comp G.polyTime_gridCount.polynomiallyBounded).mul
-      (dyadicSize_polynomiallyBounded.comp
-        (computableInPolyTime_rompelCascadeSteps G).polynomiallyBounded)
-  refine negligible_of_le (hneg_rand.polynomiallyBounded_mul hloss_pb) fun n => ?_
-  simpa only [randomCollisionGame, Nat.cast_mul] using
+  have _ := G.polyTime_gridCount
+  have _ := computableInPolyTime_rompelCascadeSteps G
+  negligible using fun n =>
     succProbability_targetCollisionGame_rompelCompression_le G adversary (hgood_lt n)
 
 /-! ### Unrestricted `KeyedHashFamily` and `OneWay` UOWHF endpoints -/

@@ -12,10 +12,10 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.SimpleGraph.Subgraph
 import Mathlib.Data.Fintype.Sort
-import Mathlib.Tactic.Linarith
 
 /-!
 # Bounded-Depth Treewidth and Bounded-Length Pathwidth
@@ -911,16 +911,10 @@ theorem subgraph_treewidth_lemma [Finite V] {G : SimpleGraph V} {d Δ : ℕ} (h�
     have ht₀0 : t₀ ≠ 0 := fun h => hmissS w₀ (h ▸ ht₀)
     obtain ⟨c, hc, ht₀c⟩ := exists_mem_children_of_isDescendant (S.isDescendant_zero t₀) ht₀0
     have hpar_c : S.parent c = 0 := (mem_children.1 hc).2
-    have hwalk : ∀ {u v : W i₀}, (Hsub i₀).Walk u v →
-        u ∈ S.subtreeVerts c → v ∈ S.subtreeVerts c := by
-      intro u v p hu
-      induction p with
-      | nil => exact hu
-      | @cons a b _ hab _ ih =>
-        exact ih (mem_subtreeVerts_of_adj hu (by rw [hpar_c]; exact hmissS a) hab)
     have hsubVerts : ∀ w : W i₀, w ∈ S.subtreeVerts c := fun w =>
-      let ⟨p⟩ := (hconn i₀) w₀ w
-      hwalk p (mem_subtreeVerts.2 ⟨t₀, ht₀c, ht₀⟩)
+      ((hconn i₀) w₀ w).imp_of_adj
+        (fun _ _ hab ha => mem_subtreeVerts_of_adj ha (by rw [hpar_c]; exact hmissS _) hab)
+        (mem_subtreeVerts.2 ⟨t₀, ht₀c, ht₀⟩)
     have hsubBag : ∀ w : W i₀, ∀ j, w ∈ S.bag j → S.IsDescendant j c := fun w j hj =>
       isDescendant_of_mem_bag_of_notMem_bag_parent (hsubVerts w)
         (by rw [hpar_c]; exact hmissS w) hj

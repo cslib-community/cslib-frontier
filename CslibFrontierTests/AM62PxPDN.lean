@@ -96,7 +96,7 @@ are assumptions, not measurements. The theorems are about the circuits the texts
   admittance gives `|Z| > 12 mΩ`.
 
 The bands are checked in rad/s on rational bands slightly wider than the Table 7-9 bands
-(`band₁`, `band₂`, `band₃`, with `3.1415 < π < 3.1416`), and stated in hertz.
+(`band₁`, `band₂`, `band₃`, through `FreqBand.mem_two_pi_mul`), and stated in hertz.
 
 ## Kernel cost (`decide +kernel`, one thread)
 
@@ -161,49 +161,32 @@ def band₂ : FreqBand := ⟨6283000, some 125664000⟩
 /-- The third band, `20–50 MHz`, widened as `band₁`. -/
 def band₃ : FreqBand := ⟨125660000, some 314160000⟩
 
+/-- A frequency `f ≥ 0` in hertz of `[flo, fhi]` gives `2 π f` in a band `[blo, bhi]` that
+contains the widening `FreqBand.ofHertz` of `[flo, fhi]`. -/
+private theorem mem_band_of_hertz {blo bhi flo fhi : ℚ}
+    (hlo : blo ≤ 2 * (3141592 / 1000000) * flo) (hhi : 2 * (3141593 / 1000000) * fhi ≤ bhi)
+    {f : ℝ} (h₀ : 0 ≤ f) (h₁ : (flo : ℝ) ≤ f) (h₂ : f ≤ fhi) :
+    (⟨blo, some bhi⟩ : FreqBand).Mem (2 * π * f) :=
+  FreqBand.mem_two_pi_mul (B := ⟨flo, some fhi⟩) hlo
+    (fun _ hb => by obtain rfl := Option.mem_some_iff.1 hb; exact ⟨fhi, rfl, hhi⟩)
+    (FreqBand.mem_of_nonneg h₀ h₁ fun _ hb => by obtain rfl := Option.mem_some_iff.1 hb; exact h₂)
+
 /-- Frequencies up to `1 MHz` are in `band₁`. -/
-theorem mem_band₁ {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 10 ^ 6) : band₁.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  refine ⟨by simp only [band₁, Rat.cast_zero]; positivity, fun b hb => ?_⟩
-  simp only [band₁, Option.mem_def, Option.some.injEq] at hb
-  subst hb
-  rw [abs_of_nonneg (by positivity)]
-  push_cast
-  nlinarith [Real.pi_pos]
+theorem mem_band₁ {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 10 ^ 6) : band₁.Mem (2 * π * f) :=
+  mem_band_of_hertz (flo := 0) (fhi := 1000000) (by norm_num) (by norm_num) h₀ (by simpa using h₀)
+    (by push_cast; linarith)
 
 /-- Frequencies in `1–20 MHz` are in `band₂`. -/
 theorem mem_band₂ {f : ℝ} (h₀ : 10 ^ 6 ≤ f) (h₁ : f ≤ 2 * 10 ^ 7) :
-    band₂.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  have := Real.pi_gt_d4
-  have hf : 0 ≤ f := by linarith
-  refine ⟨?_, fun b hb => ?_⟩
-  · rw [abs_of_nonneg (by positivity)]
-    simp only [band₂]
-    push_cast
-    nlinarith
-  · simp only [band₂, Option.mem_def, Option.some.injEq] at hb
-    subst hb
-    rw [abs_of_nonneg (by positivity)]
-    push_cast
-    nlinarith [Real.pi_pos]
+    band₂.Mem (2 * π * f) :=
+  mem_band_of_hertz (flo := 1000000) (fhi := 20000000) (by norm_num) (by norm_num) (by linarith)
+    (by push_cast; linarith) (by push_cast; linarith)
 
 /-- Frequencies in `20–50 MHz` are in `band₃`. -/
 theorem mem_band₃ {f : ℝ} (h₀ : 2 * 10 ^ 7 ≤ f) (h₁ : f ≤ 5 * 10 ^ 7) :
-    band₃.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  have := Real.pi_gt_d4
-  have hf : 0 ≤ f := by linarith
-  refine ⟨?_, fun b hb => ?_⟩
-  · rw [abs_of_nonneg (by positivity)]
-    simp only [band₃]
-    push_cast
-    nlinarith
-  · simp only [band₃, Option.mem_def, Option.some.injEq] at hb
-    subst hb
-    rw [abs_of_nonneg (by positivity)]
-    push_cast
-    nlinarith [Real.pi_pos]
+    band₃.Mem (2 * π * f) :=
+  mem_band_of_hertz (flo := 20000000) (fhi := 50000000) (by norm_num) (by norm_num) (by linarith)
+    (by push_cast; linarith) (by push_cast; linarith)
 
 /-- **An admittance lower bound is an impedance upper bound.** If the lower gain check accepts
 `(1 / γ)²` for the single entry of a rational model `G` on the band `B`, then at every `ω` of

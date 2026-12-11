@@ -132,6 +132,27 @@ theorem exists_expander_tseitinFormula (n : ℕ) (hn : 2 ≤ n) :
   · exact (List.toFinset_card_le c).trans (hlen c hc)
   · simp [χ, parityOn, filter_eq']
 
+/-- On a `120`-bounded connected expander multigraph on `n ≥ 4392000` vertices with at most `120 n`
+edges and balanced cut at least `n / 18000`, every resolution refutation of `tseitinFormula ends χ`
+has at least `exp (n / (960 · 36000²))` lines. -/
+theorem exp_div_le_of_refutableInSize {n m s : ℕ} {ends : Fin m → Sym2 (Fin n)} {χ : Fin n → Bool}
+    (hn : 4392000 ≤ n) (hm : m ≤ 120 * n) (hG : (Multigraph.toSimpleGraph ends).Connected)
+    (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ 120)
+    (he : (n : ℝ) / 18000 ≤ Multigraph.minBalancedCut ends)
+    (hs : (CNF.tseitinFormula ends χ).RefutableInSize s) :
+    Real.exp ((n : ℝ) / (960 * 36000 ^ 2)) ≤ s := by
+  have hn' : (4392000 : ℝ) ≤ n := by exact_mod_cast hn
+  have hke : 120 + 2 ≤ Multigraph.minBalancedCut ends := by
+    exact_mod_cast (by linarith : (122 : ℝ) ≤ Multigraph.minBalancedCut ends)
+  have hsize := Tseitin.exp_le_of_refutableInSize hG hdeg (by simpa using hm) hke hs
+  refine le_trans (Real.exp_le_exp.2 ?_) hsize
+  have hx : (n : ℝ) / 36000 ≤ (Multigraph.minBalancedCut ends : ℝ) - 120 - 2 := by linarith
+  have hsq := pow_le_pow_left₀ (by positivity) hx 2
+  have hnpos : (0 : ℝ) < n := by linarith
+  rw [div_le_div_iff₀ (by positivity) (by positivity)]
+  simp only [Nat.cast_mul, Nat.cast_ofNat]
+  nlinarith
+
 end Tseitin
 
 namespace CNF
@@ -151,19 +172,8 @@ theorem exists_forall_refutableInSize_exp_le :
   intro n hn
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
-  refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun s hs => ?_⟩
-  have hn' : (4392000 : ℝ) ≤ n := by exact_mod_cast hn
-  have hke : 120 + 2 ≤ Multigraph.minBalancedCut ends := by
-    exact_mod_cast (by linarith : (122 : ℝ) ≤ Multigraph.minBalancedCut ends)
-  have hsize := Tseitin.exp_le_of_refutableInSize hG hdeg (by simpa using hm) hke hs
-  refine le_trans (Real.exp_le_exp.2 ?_) hsize
-  -- `e(G) - 122 ≥ n / 36000`
-  have hx : (n : ℝ) / 36000 ≤ (Multigraph.minBalancedCut ends : ℝ) - 120 - 2 := by linarith
-  have hsq := pow_le_pow_left₀ (by positivity) hx 2
-  have hnpos : (0 : ℝ) < n := by linarith
-  rw [div_le_div_iff₀ (by positivity) (by positivity)]
-  push_cast
-  nlinarith
+  exact ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun _ hs =>
+    Tseitin.exp_div_le_of_refutableInSize hn hm hG hdeg he hs⟩
 
 end CNF
 

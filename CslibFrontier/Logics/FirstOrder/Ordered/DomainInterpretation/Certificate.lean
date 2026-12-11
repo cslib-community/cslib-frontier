@@ -137,44 +137,40 @@ noncomputable def modelStructure (hI : I.Admissible) :
 the canonical order, `BIT` and constants. -/
 noncomputable def modelEquiv (hI : I.Admissible) :
     letI := C.modelStructure hI (M := M)
-    C.toInterpretation.Model (Fin M.size) ≃[language L'] I.map hI M := by
+    C.toInterpretation.Model (Fin M.size) ≃[language L'] I.map hI M :=
   letI := C.modelStructure hI (M := M)
-  refine
-    { toFun := fun x => I.rank M x.val x.property
-      invFun := fun i => ⟨I.unrank M i, realize_domain_unrank i⟩
-      left_inv := fun x => Interpretation.Model.ext (unrank_rank x.property)
-      right_inv := rank_unrank
-      map_fun' := ?_
-      map_rel' := ?_ }
-  · intro r f x
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr f =>
-      cases f <;> apply Fin.ext
-      · exact C.val_rank_value hI .zero
-      · exact C.val_rank_value hI .one
-      · exact C.val_rank_value hI .max
-  · intro r R x
-    have hv : (fun p : Fin r × Fin k => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) =
-        fun p => (x p.1).val p.2 := by
-      funext p
-      exact congrFun (unrank_rank (x p.1).property) p.2
-    cases R with
-    | inl R =>
-      change (I.rel R).Realize (fun p => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) ↔
-        (I.rel R).Realize (fun p => (x p.1).val p.2)
-      rw [hv]
-    | inr R =>
-      cases R
-      · change I.rank M (x 0).val (x 0).property ≤ I.rank M (x 1).val (x 1).property ↔
-          C.le.Realize (fun p => (x p.1).val p.2)
-        rw [← hv]
-        exact (C.realize_le M fun a => I.rank M (x a).val (x a).property).symm
-      · change (I.rank M (x 0).val (x 0).property).val.testBit
-            (I.rank M (x 1).val (x 1).property).val = true ↔
-          C.bit.Realize (fun p => (x p.1).val p.2)
-        rw [← hv]
-        exact (C.realize_bit M fun a => I.rank M (x a).val (x a).property).symm
+  { toFun := fun x => I.rank M x.val x.property
+    invFun := fun i => ⟨I.unrank M i, realize_domain_unrank i⟩
+    left_inv := fun x => Interpretation.Model.ext (unrank_rank x.property)
+    right_inv := rank_unrank
+    map_fun' := fun {r} f x => by
+      cases f with
+      | inl f => exact isEmptyElim f
+      | inr f =>
+        cases f <;> apply Fin.ext
+        · exact C.val_rank_value hI .zero
+        · exact C.val_rank_value hI .one
+        · exact C.val_rank_value hI .max
+    map_rel' := fun {r} R x => by
+      have hv : (fun p : Fin r × Fin k => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) =
+          fun p => (x p.1).val p.2 :=
+        funext fun p => congrFun (unrank_rank (x p.1).property) p.2
+      cases R with
+      | inl R =>
+        change (I.rel R).Realize (fun p => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) ↔
+          (I.rel R).Realize (fun p => (x p.1).val p.2)
+        rw [hv]
+      | inr R =>
+        cases R
+        · change I.rank M (x 0).val (x 0).property ≤ I.rank M (x 1).val (x 1).property ↔
+            C.le.Realize (fun p => (x p.1).val p.2)
+          rw [← hv]
+          exact (C.realize_le M fun a => I.rank M (x a).val (x a).property).symm
+        · change (I.rank M (x 0).val (x 0).property).val.testBit
+              (I.rank M (x 1).val (x 1).property).val = true ↔
+            C.bit.Realize (fun p => (x p.1).val p.2)
+          rw [← hv]
+          exact (C.realize_bit M fun a => I.rank M (x a).val (x a).property).symm }
 
 /-- `C.modelEquiv hI` maps a domain tuple to its rank in `I.map hI M`. -/
 theorem modelEquiv_apply (hI : I.Admissible)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Positive
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 
 /-!
 # Negative errors of clique approximators
@@ -182,18 +183,14 @@ theorem card_sunflowerBad_le {S : Finset (Finset (Fin n))} {K : Finset (Fin n)}
     (hSw : ∀ s ∈ S, s.card ≤ w) :
     (sunflowerBad r S K).card ≤ pluckErrorCap n r p w := by
   classical
-  have hcover : sunflowerBad r S K ⊆ (univ : Finset (Profile S K)).biUnion (profileColorings r) :=
-    fun c hc => by
-      obtain ⟨hK, hs⟩ := (mem_filter.1 hc).2
-      choose π hπ using fun s : S => exists_collisionPair hK (hs s.val s.property)
-      exact mem_biUnion.2 ⟨π, mem_univ _, mem_filter.2 ⟨mem_univ _, hπ⟩⟩
-  calc (sunflowerBad r S K).card
-      ≤ ∑ π : Profile S K, (profileColorings r π).card :=
-        (card_le_card hcover).trans card_biUnion_le
-    _ ≤ Fintype.card (Profile S K) * r ^ (n - S.card) :=
-        (sum_le_sum fun π _ => card_profileColorings_le hS π).trans_eq
-          (by rw [sum_const, card_univ, smul_eq_mul])
-    _ ≤ pluckErrorCap n r p w := hSp ▸ Nat.mul_le_mul_right _ (card_profile_le hSw)
+  have hle : (sunflowerBad r S K).card ≤ Fintype.card (Profile S K) * r ^ (n - S.card) :=
+    (card_le_card_mul_of_forall_exists (t := (univ : Finset (Profile S K))) (profileColorings r)
+      (fun c hc => by
+        obtain ⟨hK, hs⟩ := (mem_filter.1 hc).2
+        choose π hπ using fun s : S => exists_collisionPair hK (hs s.val s.property)
+        exact ⟨π, mem_univ _, mem_filter.2 ⟨mem_univ _, hπ⟩⟩)
+      fun π _ => card_profileColorings_le hS π).trans_eq (by rw [card_univ])
+  exact hle.trans (hSp ▸ Nat.mul_le_mul_right _ (card_profile_le hSw))
 
 /-! ### Errors of plucking -/
 
@@ -349,8 +346,7 @@ theorem half_le_card_acceptedColorings (hn : 0 < n) (hr : 2 * w ^ 2 ≤ r)
   rw [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin] at hsplit
   have hacc : (univ.filter fun c : Coloring n r => Set.InjOn c s).card ≤
       (acceptedColorings r F).card :=
-    card_le_card fun c hc => mem_filter.2 ⟨mem_univ _, s, hs,
-      contains_ofColoring_iff.2 (mem_filter.1 hc).2⟩
+    card_filter_le_card_filter fun _ _ hc => ⟨s, hs, contains_ofColoring_iff.2 hc⟩
   have hpow : 2 * (w ^ 2 * r ^ (n - 1)) ≤ r ^ n := by
     calc 2 * (w ^ 2 * r ^ (n - 1)) = 2 * w ^ 2 * r ^ (n - 1) := (Nat.mul_assoc _ _ _).symm
       _ ≤ r * r ^ (n - 1) := Nat.mul_le_mul_right _ hr

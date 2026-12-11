@@ -13,8 +13,10 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # UC Public-Key Encryption: Scheme Interface, Protocol, and Simulator
@@ -43,9 +45,17 @@ corrupted (`eval_exec_pkeProtocol_of_mem`).
   `Cslib.Crypto.Protocols.UC.Execution`. Party `0` runs `E.keyGen`, stores the marker
   `RealReady0.keyReady` (so `.deliver0` moves `keys` without copying `pk`, and `.poll` reads `pk`
   from `keys`), and defers `E.decrypt` to `.poll`; party `1` runs `E.encrypt`.
-* `eval_exec_pkeProtocol_of_mem` holds for `C = {0}` and `C = {0, 1}` (the router moves party-`0`
-  port access to the adversary without exposing secret keys or coins) for arbitrary `E`, needing
-  neither IND-CCA nor correctness. Admissible-tester emulation for honest decryptor sets
+* **Sealed-key corruption model (`(0 : Fin 2) ∈ C`)**: `pkeProtocol E` ignores the static
+  corruption set `C` (`fun κ _ => ...`), seals `(pk, sk)` inside `RealPKEState` (`pending0` before
+  `.deliver0`, `keys` thereafter), and discards key-generation coins without exposing them on any
+  port. Under `corruptRouter C`, static corruption of decryptor `0 ∈ C` (`C = {0}` or
+  `C = {0, 1}`) only redirects party `0`'s typed input/output port (`PKEInput`/`PKEOutput`) to the
+  adversary: the corrupted decryptor neither learns `sk` or key-generation coins nor chooses `pk`
+  (honest `E.keyGen κ` still runs), and can only invoke `E.decrypt κ sk c` black-box through
+  `.decrypt`/`.deliver0`/`.poll` (strictly weaker than Canetti–Herzog Byzantine decryptor
+  corruption with key exposure). Under this sealed-key model, `eval_exec_pkeProtocol_of_mem` holds
+  for `C = {0}` and `C = {0, 1}` for arbitrary `E`, needing neither IND-CCA nor correctness.
+  Admissible-tester emulation for honest decryptor sets
   (`0 ∉ C`) lives in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`. Strict-PPT
   certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap on reachable
   states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for `pkeSim` only
@@ -144,7 +154,17 @@ structure RealPKEState : Type where
 
 /-- Two-party pull-port UC public-key encryption protocol built from `E`, targeting the
 `cslib-frontier` variant `fpke` ([Canetti2020], Section 7.2, p. 28:74). Party `0` runs `E.keyGen`
-and `E.decrypt`; party `1` runs `E.encrypt`. Results wait until delivery via `PKENetQ`. -/
+and `E.decrypt`; party `1` runs `E.encrypt`. Results wait until delivery via `PKENetQ`.
+
+**Sealed-key corruption model:** `pkeProtocol E` ignores the static corruption set `C`
+(`fun κ _ => ...`), seals the sampled key pair `(pk, sk)` inside `RealPKEState` (`pending0` before
+`.deliver0`, `keys` thereafter), and discards key-generation coins without exposing them on any
+port. When the decryptor is statically corrupted (`(0 : Fin 2) ∈ C`, i.e., `C = {0}` or
+`C = {0, 1}`), `corruptRouter C` only redirects party `0`'s typed input/output port
+(`PKEInput`/`PKEOutput`) to the adversary: the corrupted decryptor neither learns `sk` or
+key-generation coins nor chooses `pk` (honest `E.keyGen κ` still runs), and can only invoke
+`E.decrypt κ sk c` black-box through `.decrypt`, `.deliver0`, and `.poll`. This is strictly weaker
+than Canetti–Herzog Byzantine decryptor corruption with key exposure. -/
 @[expose] def pkeProtocol (E : WordPKEScheme) : Protocol 2 PKEInput PKEOutput PKENetQ Unit :=
   fun κ _ =>
   { State := RealPKEState
@@ -255,25 +275,17 @@ theorem pkeSim_isBounded {E : WordPKEScheme} {κ tK tE : ℕ}
     OracleComp.IsCostBounded.query (Sum.inr x)
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | (_ | _) <;> dsimp only [pkeSim, StateT.run]
-  · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-    exact (hq _).bind fun r => by rcases r with o? | _ <;> exact OracleComp.IsCostBounded.pure _ 0
-  · refine OracleComp.IsCostBounded.mono (n := 1 + (max tK tE + 1)) ?_ (by omega)
-    refine (hq _).bind fun r => ?_
-    rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;>
-      try exact OracleComp.IsCostBounded.pure _ _
-    · refine OracleComp.IsCostBounded.mono (n := tK + (1 + 0)) ?_ (by omega)
-      exact (Machine.isQueryBounded_sample hK).bind fun _ =>
-        (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-      exact (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-      exact (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  · refine OracleComp.IsCostBounded.mono (n := 1 + (max tK tE + 1)) ?_ (by omega)
-    refine (hq _).bind fun r => ?_
-    rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> try exact OracleComp.IsCostBounded.pure _ _
-    refine OracleComp.IsCostBounded.mono (n := tE + (1 + 0)) ?_ (by omega)
-    exact (Machine.isQueryBounded_sample (hEnc pk' m')).bind fun _ =>
-      (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  · exact ((hq _).bind_zero_right fun r => by
+      rcases r with o? | _ <;> exact .pure _ 0).mono (by omega)
+  · refine ((hq _).bind (m := max tK tE + 1) fun r => ?_).mono (by omega)
+    rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;> try exact .pure _ _
+    · exact ((Machine.isQueryBounded_sample hK).bind fun _ => (hq _).bind_pure).mono (by omega)
+    · exact (hq _).bind_pure.mono (by omega)
+    · exact (hq _).bind_pure.mono (by omega)
+  · refine ((hq _).bind (m := max tK tE + 1) fun r => ?_).mono (by omega)
+    rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> try exact .pure _ _
+    exact ((Machine.isQueryBounded_sample (hEnc pk' m')).bind fun _ => (hq _).bind_pure).mono
+      (by omega)
 
 /-- Polynomial total call budget for `pkeSim E` given polynomial coin-draw budgets for `E.keyGen`
 and `E.encrypt`. -/
@@ -375,10 +387,8 @@ private theorem deferred_to_real_protocol_step (E : WordPKEScheme) (κ : ℕ) (C
         cases keys with
         | none =>
           rcases p0 with _ | (_ | c)
-          · simp only [deferredPkeMachine, pkeProtocol, relateDeferred, pending0Dist, StateT.run,
-              Option.isNone_none, Bool.and_true, ↓reduceIte, Machine.closeEval_pure,
-              Machine.closeEval_bind, Machine.closeEval_sample, PMF.map, PMF.pure_bind,
-              PMF.bind_bind, Function.comp_def]
+          · uc_norm [deferredPkeMachine, pkeProtocol, relateDeferred, pending0Dist, StateT.run,
+              Option.isNone_none, Bool.and_true, ↓reduceIte, PMF.map]
             exact PMF.bind_comm _ _ _
           · simp [deferredPkeMachine, pkeProtocol, relateDeferred, pending0Dist, StateT.run,
               PMF.map]
@@ -410,9 +420,8 @@ private theorem deferred_to_real_protocol_step (E : WordPKEScheme) (κ : ℕ) (C
     rcases p0 with _ | (_ | _) <;> simp [deferredPkeMachine, pkeProtocol, relateDeferred,
       pending0Dist, StateT.run, PMF.map]
   · rcases d with ⟨keys, p0, r0, p1, r1⟩
-    rcases p1 with _ | ⟨pk', m⟩ <;> simp only [deferredPkeMachine, pkeProtocol, relateDeferred,
-      pending1Dist, StateT.run, Machine.closeEval_pure, Machine.closeEval_bind,
-      Machine.closeEval_sample, PMF.map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
+    rcases p1 with _ | ⟨pk', m⟩ <;> uc_norm [deferredPkeMachine, pkeProtocol, relateDeferred,
+      pending1Dist, StateT.run, PMF.map]
     exact PMF.bind_comm _ _ _
 
 private theorem deferred_to_real_step (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
@@ -421,43 +430,33 @@ private theorem deferred_to_real_step (E : WordPKEScheme) (κ : ℕ) (C : Finset
       (fun p => (relateDeferred E κ p.2).map (p.1, ·)) =
       (relateDeferred E κ d).bind
         (fun r => Machine.closeEval (((corruptRouter C (pkeProtocol E κ C)).handle q).run r)) := by
+  have hmap {α : Type} (f : α → RoutedNetR PKEOutput Unit)
+      {μ : PMF (α × DeferredPKEState)} {ν : RealPKEState → PMF (α × RealPKEState)}
+      (h : μ.bind (fun p => (relateDeferred E κ p.2).map (p.1, ·)) =
+        (relateDeferred E κ d).bind ν) :
+      (μ.map fun p => (f p.1, p.2)).bind (fun p => (relateDeferred E κ p.2).map (p.1, ·)) =
+        (relateDeferred E κ d).bind fun r => (ν r).map fun p => (f p.1, p.2) := by
+    rw [PMF.bind_map, ← PMF.map_bind, ← h, PMF.map_bind]
+    refine congrArg (PMF.bind μ) (funext fun p => ?_)
+    simp only [Function.comp_def, PMF.map_comp]
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
   · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem C _ hi, corruptRouter_handle_inl_of_mem C _ hi]
-      change (Machine.closeEval (pure (none, d))).bind _ =
-        (relateDeferred E κ d).bind fun r => Machine.closeEval (pure (none, r))
-      simp only [Machine.closeEval_pure, PMF.map, Function.comp_def]
-      exact PMF.pure_bind _ _
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi, PMF.map]
     · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
       exact deferred_to_real_protocol_step E κ C (.inl (i, x)) d
   · by_cases hi : i ∈ C
-    · refine (congrArg (fun μ => PMF.bind μ (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
-          (relateDeferred E κ p.2).map (p.1, ·)))
-          (closeEval_corruptRouter_inr_inl_mem C (deferredPkeMachine E κ) hi x d)).trans
-        (Eq.trans ?_ (congrArg (PMF.bind (relateDeferred E κ d)) (funext fun r : RealPKEState =>
-          (closeEval_corruptRouter_inr_inl_mem C (pkeProtocol E κ C) hi x r).symm)))
-      have h := congrArg (PMF.map (fun p => (Sum.inl (β := Unit) p.1, p.2)))
-        (deferred_to_real_protocol_step E κ C (.inl (i, x)) d)
-      refine (PMF.bind_map _ _ _).trans ((Eq.trans ?_ (PMF.map_bind _ _ _).symm).trans
-        (h.trans (PMF.map_bind _ _ _)))
-      congr 1; funext p; simp only [Function.comp_def, PMF.map_comp]
-    · refine (congrArg (fun μ => PMF.bind μ (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
-          (relateDeferred E κ p.2).map (p.1, ·)))
-          (closeEval_corruptRouter_inr_inl_notMem C (deferredPkeMachine E κ) hi x d)).trans
-        (Eq.trans ?_ (congrArg (PMF.bind (relateDeferred E κ d)) (funext fun r : RealPKEState =>
-          (closeEval_corruptRouter_inr_inl_notMem C (pkeProtocol E κ C) hi x r).symm)))
-      rw [PMF.pure_bind]
-      rfl
-  · refine (congrArg (fun μ => PMF.bind μ (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
-        (relateDeferred E κ p.2).map (p.1, ·)))
-        (closeEval_corruptRouter_inr_inr C (deferredPkeMachine E κ) nq d)).trans
-      (Eq.trans ?_ (congrArg (PMF.bind (relateDeferred E κ d)) (funext fun r : RealPKEState =>
-        (closeEval_corruptRouter_inr_inr C (pkeProtocol E κ C) nq r).symm)))
-    have h := congrArg (PMF.map (fun p => (Sum.inr (α := Option PKEOutput) p.1, p.2)))
-      (deferred_to_real_protocol_step E κ C (.inr nq) d)
-    refine (PMF.bind_map _ _ _).trans ((Eq.trans ?_ (PMF.map_bind _ _ _).symm).trans
-      (h.trans (PMF.map_bind _ _ _)))
-    congr 1; funext p; simp only [Function.comp_def, PMF.map_comp]
+    · erw [closeEval_corruptRouter_inr_inl_mem C (deferredPkeMachine E κ) hi x d]
+      refine (hmap Sum.inl (deferred_to_real_protocol_step E κ C (.inl (i, x)) d)).trans ?_
+      exact congrArg (PMF.bind _) (funext fun r =>
+        (closeEval_corruptRouter_inr_inl_mem C (pkeProtocol E κ C) hi x r).symm)
+    · erw [closeEval_corruptRouter_inr_inl_notMem C (deferredPkeMachine E κ) hi x d]
+      refine (PMF.pure_bind _ _).trans ?_
+      exact congrArg (PMF.bind _) (funext fun r =>
+        (closeEval_corruptRouter_inr_inl_notMem C (pkeProtocol E κ C) hi x r).symm)
+  · erw [closeEval_corruptRouter_inr_inr C (deferredPkeMachine E κ) nq d]
+    refine (hmap Sum.inr (deferred_to_real_protocol_step E κ C (.inr nq) d)).trans ?_
+    exact congrArg (PMF.bind _) (funext fun r =>
+      (closeEval_corruptRouter_inr_inr C (pkeProtocol E κ C) nq r).symm)
 
 private def deferredInv (d : DeferredPKEState) : Prop :=
   (d.pending0 = some .keyGen → d.keys = none) ∧
@@ -500,47 +499,26 @@ private theorem deferredInv_preserve (E : WordPKEScheme) (κ : ℕ) (C : Finset 
       deferredInv t := by
     intro pq r t ht
     rcases pq with ⟨i, x⟩ | (_ | _)
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · cases x with
-        | keyGen =>
-          simp only [deferredPkeMachine, StateT.run, ↓reduceIte] at ht
-          split_ifs at ht with hcond
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)
-            have hk : keys = none :=
-              Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp hcond).1
-            exact ⟨fun _ => hk, fun _ h => (by cases h)⟩
-          · exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
-        | decrypt c =>
-          simp only [deferredPkeMachine, StateT.run, ↓reduceIte] at ht
-          split_ifs at ht with hcond
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)
-            exact ⟨fun h => (by cases h), fun _ _ => (Bool.and_eq_true_iff.mp hcond).1⟩
-          · exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
-        | poll =>
-          simp only [deferredPkeMachine, StateT.run, ↓reduceIte] at ht
-          rcases r0 with _ | (_ | c) <;> cases keys
-          all_goals exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
-        | encrypt _ _ =>
-          simp only [deferredPkeMachine, StateT.run, ↓reduceIte] at ht
-          exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
-      · cases x with
-        | encrypt pk' m =>
-          simp only [deferredPkeMachine, StateT.run, one_ne_zero, ↓reduceIte] at ht
-          split_ifs at ht
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)
-            exact hd
-          · exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
-        | poll | keyGen | decrypt _ =>
-          simp only [deferredPkeMachine, StateT.run, one_ne_zero, ↓reduceIte] at ht
+    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
+        cases x <;>
+        simp only [deferredPkeMachine, StateT.run, ↓reduceIte, one_ne_zero] at ht
+      all_goals try split_ifs at ht with hcond
+      all_goals try exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)
+        exact ⟨fun _ => Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp hcond).1,
+          fun _ h => nomatch h⟩
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)
+        exact ⟨fun h => (nomatch h), fun _ _ => (Bool.and_eq_true_iff.mp hcond).1⟩
+      · rcases r0 with _ | (_ | c) <;> cases keys <;>
           exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
     · dsimp only [deferredPkeMachine, StateT.run] at ht
       rcases p0 with _ | (_ | c)
       · exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
       · obtain ⟨_, _, hEq⟩ := Machine.mem_support_closeEval_bind.mp ht
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hEq)
-        exact ⟨fun h => (by cases h), fun _ h => (by cases h)⟩
+        exact ⟨fun h => (nomatch h), fun _ h => (nomatch h)⟩
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)
-        exact ⟨fun h => (by cases h), fun _ h => (by cases h)⟩
+        exact ⟨fun h => (nomatch h), fun _ h => (nomatch h)⟩
     · dsimp only [deferredPkeMachine, StateT.run] at ht
       rcases p1 with _ | ⟨pk', m⟩
       · exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ hd
@@ -568,93 +546,27 @@ private theorem deferredInv_preserve (E : WordPKEScheme) (κ : ℕ) (C : Finset 
 private theorem deferred_to_ideal_party_step (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : PKEInput) (d : DeferredPKEState) :
     (Machine.closeEval (((deferredPkeMachine E κ).handle (.inl (i, x))).run d)).map
-      (fun p => (p.1, (deferredToIdeal E κ p.2).2)) =
-      Machine.closeEval ((((fpke E.validMsg E.dummy).toProtocol κ C).handle (.inl (i, x))).run
-        (deferredToIdeal E κ d).2) := by
+      (fun p : Option PKEOutput × DeferredPKEState => (p.1, deferredToIdeal E κ p.2)) =
+      (Machine.closeEval ((((fpke E.validMsg E.dummy).toProtocol κ C).handle (.inl (i, x))).run
+        (deferredToIdeal E κ d).2)).map
+        (fun p : Option PKEOutput × PKEState => (p.1, (deferredToIdeal E κ d).1, p.2)) := by
+  rcases d with ⟨keys, p0, r0, p1, r1⟩
   fin_cases i
   · cases x with
-    | keyGen =>
-      rcases d with ⟨keys, p0, r0, p1, r1⟩
-      cases keys <;> cases p0 <;> simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke,
-        deferredToIdeal, StateT.run]
-    | decrypt c =>
-      rcases d with ⟨keys, p0, r0, p1, r1⟩
+    | keyGen | decrypt _ =>
       cases keys <;> cases p0 <;> simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke,
         deferredToIdeal, StateT.run]
     | poll =>
-      rcases d with ⟨keys, p0, r0, p1, r1⟩
       rcases r0 with _ | (_ | c) <;> cases keys <;> simp [deferredPkeMachine,
         IdealFunctionality.toProtocol, fpke, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
     | encrypt _ _ =>
       simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run]
   · cases x with
-    | encrypt pk' m =>
-      rcases d with ⟨keys, p0, r0, p1, r1⟩
+    | encrypt _ m =>
       cases p1 <;> cases hv : E.validMsg κ m <;> simp [deferredPkeMachine,
         IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run, hv]
     | poll | keyGen | decrypt _ =>
       simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run]
-
-private noncomputable def fpkeNetOracle (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) (C : Finset (Fin 2)) :
-    RoutedNetQ 2 PKEInput PKEBackQ → StateT PKEState PMF (RoutedNetR PKEOutput PKEBackR) :=
-  routeNet (m := StateT PKEState PMF) C
-    (fun i x s => ((fpke validMsg dummy).onInput i x s).eval)
-    (fun q s => ((fpke validMsg dummy).onBackdoor q s).eval)
-
-private theorem fpkeNetOracle_inl_mem (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C)
-    (x : PKEInput) (s : PKEState) :
-    fpkeNetOracle validMsg dummy C (.inl (i, x)) s =
-      PMF.map (fun p : Option PKEOutput × PKEState => (Sum.inl p.1, p.2))
-        ((fpke validMsg dummy).onInput i x s).eval := by
-  simp only [fpkeNetOracle, routeNet, hi, ↓reduceIte]
-  rfl
-
-private theorem fpkeNetOracle_inl_notMem (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C)
-    (x : PKEInput) (s : PKEState) :
-    fpkeNetOracle validMsg dummy C (.inl (i, x)) s = PMF.pure (.inl none, s) := by
-  simp only [fpkeNetOracle, routeNet, hi, ↓reduceIte]
-  rfl
-
-private theorem fpkeNetOracle_inr (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) (C : Finset (Fin 2)) (q : PKEBackQ) (s : PKEState) :
-    fpkeNetOracle validMsg dummy C (.inr q) s =
-      PMF.map (fun p : PKEBackR × PKEState => (Sum.inr p.1, p.2))
-        ((fpke validMsg dummy).onBackdoor q s).eval := by
-  rfl
-
-private theorem closeEval_execMachine_fpke_inr (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 PKEInput PKENetQ) (sA : Option (List Bool × List Bool)) (sP : PKEState) :
-    Machine.closeEval (((execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C).handle
-        (.inr q)).run (sA, sP)) =
-      (ProbOracleComp.runWith (fpkeNetOracle E.validMsg E.dummy C)
-        (((pkeSim E κ C).handle q).run sA) sP).map (fun x => (x.1.1, x.1.2, x.2)) := by
-  have h := congrArg Machine.closeEval (execMachine_handle_inr
-    (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C q (sA, sP))
-  refine h.trans ?_
-  rw [Machine.closeEval_map, closeEval_runFrom_liftNet]
-  congr 1
-  have horacle : (fun nq (t : PKEState) =>
-      Machine.closeEval
-        (((corruptRouter C ((fpke E.validMsg E.dummy).toProtocol κ C)).handle (.inr nq)).run t)) =
-      fpkeNetOracle E.validMsg E.dummy C := by
-    funext nq t
-    rcases nq with ⟨i, x⟩ | q'
-    · by_cases hi : i ∈ C
-      · rw [closeEval_corruptRouter_inr_inl_mem C ((fpke E.validMsg E.dummy).toProtocol κ C) hi x t,
-          fpkeNetOracle_inl_mem _ _ hi]
-        simp only [IdealFunctionality.toProtocol, StateT.run, Machine.closeEval_sample]
-        rfl
-      · rw [closeEval_corruptRouter_inr_inl_notMem C
-          ((fpke E.validMsg E.dummy).toProtocol κ C) hi x t, fpkeNetOracle_inl_notMem _ _ hi]
-        rfl
-    · rw [closeEval_corruptRouter_inr_inr C ((fpke E.validMsg E.dummy).toProtocol κ C) q' t,
-        fpkeNetOracle_inr]
-      simp only [IdealFunctionality.toProtocol, StateT.run, Machine.closeEval_sample]
-      rfl
-  exact congrFun (congrFun (congrArg ProbOracleComp.runWith horacle) _) sP
 
 private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finset (Fin 2)}
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (d : DeferredPKEState)
@@ -663,107 +575,61 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
       (fun p => (p.1, deferredToIdeal E κ p.2)) =
       Machine.closeEval (((execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C).handle
         q).run (deferredToIdeal E κ d)) := by
-  have hkeys : ∀ i x r t,
-      (r, t) ∈ (Machine.closeEval (((deferredPkeMachine E κ).handle (.inl (i, x))).run d)).support →
-      t.keys = d.keys := by
-    intro i x r t ht
+  rcases q with ⟨i, x⟩ | q
+  · by_cases hi : i ∈ C
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi, execMachine_handle_inl_of_mem _ _ _ _ hi]
+    · erw [corruptRouter_handle_inl_of_notMem C (deferredPkeMachine E κ) hi,
+        execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
+      exact deferred_to_ideal_party_step E κ C i x d
+  let f : RoutedNetR PKEOutput Unit × DeferredPKEState →
+      RoutedNetR PKEOutput Unit × (Option (List Bool × List Bool) × PKEState) :=
+    fun p => (p.1, deferredToIdeal E κ p.2)
+  refine Eq.trans ?_ (closeEval_execMachine_ideal_inr (fpke E.validMsg E.dummy) (pkeSim E) κ C q
+    (deferredToIdeal E κ d).1 (deferredToIdeal E κ d).2).symm
+  rcases q with ⟨i, x⟩ | q
+  · by_cases hi : i ∈ C
+    · refine (congrArg (PMF.map f)
+        (closeEval_corruptRouter_inr_inl_mem C (deferredPkeMachine E κ) hi x d)).trans ?_
+      have hStep := (PMF.map_comp _ _ _).symm.trans <|
+        (congrArg (PMF.map fun p => (Sum.inl (β := Unit) p.1, p.2))
+          ((deferred_to_ideal_party_step E κ C i x d).trans
+            (congrArg (PMF.map _) (closeEval_toProtocol_inl _ _ _ _ _ _)))).trans
+        (PMF.map_comp _ _ _)
+      simp only [f, pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query, idealNetOracle_inl, hi, ↓reduceIte,
+        ProbOracleComp.runWith_pure, pmf_norm]
+      simpa only [fpke, StateT.run, PMF.map, Function.comp_def] using hStep
+    · refine (congrArg (PMF.map f)
+        (closeEval_corruptRouter_inr_inl_notMem C (deferredPkeMachine E κ) hi x d)).trans ?_
+      simp only [f, pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query, idealNetOracle_inl, hi, ↓reduceIte, PMF.pure_bind,
+        ProbOracleComp.runWith_pure, PMF.pure_map]
+  · refine (congrArg (PMF.map f)
+      (closeEval_corruptRouter_inr_inr C (deferredPkeMachine E κ) q d)).trans ?_
     rcases d with ⟨keys, p0, r0, p1, r1⟩
-    rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
-      cases x <;>
-      simp only [deferredPkeMachine, StateT.run, ↓reduceIte, one_ne_zero] at ht
-    all_goals try split_ifs at ht
-    all_goals first
-      | exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ rfl
-      | (rcases r0 with _ | (_ | c) <;> cases keys <;>
-          exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp ht)).2 ▸ rfl)
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem C _ hi, execMachine_handle_inl_of_mem _ _ _ _ hi]
-      change (Machine.closeEval (pure (none, d))).map (fun p => (p.1, deferredToIdeal E κ p.2)) =
-        Machine.closeEval (pure (none, deferredToIdeal E κ d))
-      simp
-    · have hR := execMachine_handle_inl_of_notMem (fpke E.validMsg E.dummy).toProtocol (pkeSim E)
-        κ C hi x (deferredToIdeal E κ d)
-      have hL : ((corruptRouter C (deferredPkeMachine E κ)).handle (.inl (i, x))).run d =
-          ((deferredPkeMachine E κ).handle (.inl (i, x))).run d :=
-        congrFun (corruptRouter_handle_inl_of_notMem C (deferredPkeMachine E κ) hi x) d
-      rw [hL, hR, Machine.closeEval_map, ← deferred_to_ideal_party_step E κ C i x d]
-      change (Machine.closeEval (((deferredPkeMachine E κ).handle (.inl (i, x))).run d)).map
-          (fun p : Option PKEOutput × DeferredPKEState => (p.1, deferredToIdeal E κ p.2)) =
-        ((Machine.closeEval (((deferredPkeMachine E κ).handle (.inl (i, x))).run d)).map
-          (fun p => (p.1, (deferredToIdeal E κ p.2).2))).map
-          (fun p => (p.1, (deferredToIdeal E κ d).1, p.2))
-      rw [PMF.map_comp]
-      refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ⟨r, t⟩ ht => ?_
-      simp only [Function.comp_def, deferredToIdeal, hkeys i x r t ht]
-  · by_cases hi : i ∈ C
-    · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
-          (p.1, deferredToIdeal E κ p.2)))
-          (closeEval_corruptRouter_inr_inl_mem C (deferredPkeMachine E κ) hi x d)).trans
-        (Eq.trans ?_ (closeEval_execMachine_fpke_inr E κ C (.inl (i, x))
-          (deferredToIdeal E κ d).1 (deferredToIdeal E κ d).2).symm)
-      dsimp only [pkeSim, queryNet, StateT.run]
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      have hStep : ((fpke E.validMsg E.dummy).onInput i x (deferredToIdeal E κ d).2).eval =
-          (Machine.closeEval (((deferredPkeMachine E κ).handle (.inl (i, x))).run d)).map
-            (fun p => (p.1, (deferredToIdeal E κ p.2).2)) :=
-        (Machine.closeEval_sample _).symm.trans (deferred_to_ideal_party_step E κ C i x d).symm
-      simp only [fpkeNetOracle_inl_mem _ _ hi, hStep, PMF.map_bind, PMF.bind_map,
-        ProbOracleComp.runWith_pure, PMF.pure_map, PMF.map_comp, Function.comp_def]
-      refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ⟨r, t⟩ ht => ?_
-      simp only [deferredToIdeal, hkeys i x r t ht]
-    · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
-          (p.1, deferredToIdeal E κ p.2)))
-          (closeEval_corruptRouter_inr_inl_notMem C (deferredPkeMachine E κ) hi x d)).trans
-        (Eq.trans ?_ (closeEval_execMachine_fpke_inr E κ C (.inl (i, x))
-          (deferredToIdeal E κ d).1 (deferredToIdeal E κ d).2).symm)
-      dsimp only [pkeSim, queryNet, StateT.run]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        fpkeNetOracle_inl_notMem _ _ hi, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
-  · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
-        (p.1, deferredToIdeal E κ p.2)))
-        (closeEval_corruptRouter_inr_inr C (deferredPkeMachine E κ) q d)).trans
-      (Eq.trans ?_ (closeEval_execMachine_fpke_inr E κ C (.inr q)
-        (deferredToIdeal E κ d).1 (deferredToIdeal E κ d).2).symm)
-    rcases q with _ | _
-    · dsimp only [pkeSim, queryNet, StateT.run]
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      rcases d with ⟨keys, p0, r0, p1, r1⟩
-      rcases p0 with _ | (_ | c)
-      · dsimp only [deferredPkeMachine, deferredToIdeal, StateT.run]
-        simp only [fpkeNetOracle_inr, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          ProbOracleComp.runWith_pure, Machine.closeEval_pure]
-      · have hk : keys = none := hd.1 rfl
-        subst hk
-        dsimp only [deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
-        simp only [fpkeNetOracle_inr, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          Option.isNone_none, beq_self_eq_true, Bool.and_self, ↓reduceIte, Option.map_none,
-          ProbOracleComp.runWith_pure, Machine.closeEval_bind, Machine.closeEval_sample,
-          Machine.closeEval_pure, PMF.bind_map, PMF.map_bind, Function.comp_def, Option.map_some]
-      · obtain ⟨⟨pk, sk⟩, rfl⟩ := Option.isSome_iff_exists.mp (hd.2 c rfl)
-        dsimp only [deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
-        simp only [fpkeNetOracle_inr, fpke, Bool.not_true, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-          Machine.closeEval_pure]
-    · dsimp only [pkeSim, queryNet, StateT.run]
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      rcases d with ⟨keys, p0, r0, p1, r1⟩
-      rcases p1 with _ | ⟨pk', m⟩
-      · dsimp only [deferredPkeMachine, deferredToIdeal, StateT.run]
-        simp only [fpkeNetOracle_inr, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          ProbOracleComp.runWith_pure, Machine.closeEval_pure]
-      · dsimp only [deferredPkeMachine, deferredToIdeal, StateT.run]
-        simp only [fpkeNetOracle_inr, fpke, Bool.not_true, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_pure, Machine.closeEval_bind, Machine.closeEval_sample,
-          Machine.closeEval_pure, PMF.bind_map, PMF.map_bind, Function.comp_def]
+    cases q
+    on_goal 1 => rcases p0 with _ | (_ | c)
+    on_goal 2 => obtain rfl : keys = none := hd.1 rfl
+    on_goal 3 => obtain ⟨⟨pk, sk⟩, rfl⟩ := Option.isSome_iff_exists.mp (hd.2 c rfl)
+    on_goal 4 => cases p1
+    all_goals
+      dsimp only [f, deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
+      simp only [pkeSim, queryNet, idealNetOracle_inr, fpke, StateT.run, Option.isNone_none,
+        beq_self_eq_true, Bool.and_self, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte, Option.map_none, Option.map_some, ProbOracleComp.runWith_sample,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        uc_norm, pmf_norm]
 
 /-- Exact real/ideal execution equality when decryptor `0 : Fin 2` is statically corrupted:
 `pkeProtocol E` with any adversary `A` induces the exact same output distribution as `fpke` with
-`compSim (pkeSim E) A` for every environment `Z`, security parameter `κ`, and auxiliary input. -/
+`compSim (pkeSim E) A` for every environment `Z`, security parameter `κ`, and auxiliary input.
+
+This holds under `pkeProtocol`'s sealed-key corruption model: `pkeProtocol E` ignores `C`, seals
+`(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards
+key-generation coins without exposing them on any port, so a statically corrupted decryptor
+(`(0 : Fin 2) ∈ C`) only drives party `0`'s port interface via `corruptRouter C` and neither
+learns `sk`/coins nor chooses `pk` (strictly weaker than Canetti–Herzog Byzantine decryptor
+corruption with key exposure). -/
 theorem eval_exec_pkeProtocol_of_mem {Q R : Type} (E : WordPKEScheme)
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)
@@ -810,19 +676,15 @@ theorem eval_exec_pkeProtocol_of_mem {Q R : Type} (E : WordPKEScheme)
     have hrel0 : relateDeferred E κ ⟨none, none, none, none, none⟩ =
         PMF.pure ⟨none, none, none, none, none⟩ := by
       simp [relateDeferred, pending0Dist, pending1Dist]
-    have hsim := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_simulation oDef oReal
-      (relateDeferred E κ) (deferred_to_real_step E κ C) Z' ⟨none, none, none, none, none⟩)
-    rw [hrel0, PMF.pure_bind] at hsim
-    simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using
-      hsim
+    simpa only [hrel0, PMF.pure_bind] using
+      ProbOracleComp.runWith_map_fst_simulation oDef oReal (relateDeferred E κ)
+        (deferred_to_real_step E κ C) Z' ⟨none, none, none, none, none⟩
   have hhop2 : (ProbOracleComp.runWith oDef Z' ⟨none, none, none, none, none⟩).map Prod.fst =
       (ProbOracleComp.runWith oIdeal Z'
-        (deferredToIdeal E κ ⟨none, none, none, none, none⟩)).map Prod.fst := by
-    have hmap := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state_of_invariant
-      oDef oIdeal (deferredToIdeal E κ) deferredInv (deferredInv_preserve E κ C)
-      (fun q s hs => deferred_to_ideal_step E κ q s hs) Z' ⟨none, none, none, none, none⟩
-      ⟨fun h => (by cases h), fun _ h => (by cases h)⟩)
-    simpa only [PMF.map_comp, Function.comp_def] using hmap
+        (deferredToIdeal E κ ⟨none, none, none, none, none⟩)).map Prod.fst :=
+    ProbOracleComp.runWith_map_fst_of_invariant oDef oIdeal (deferredToIdeal E κ) deferredInv
+      (deferredInv_preserve E κ C) (fun q s hs => deferred_to_ideal_step E κ q s hs) Z'
+      ⟨none, none, none, none, none⟩ ⟨fun h => (by cases h), fun _ h => (by cases h)⟩
   exact hhop1.symm.trans hhop2
 
 end Cslib.Crypto.Protocols.UC

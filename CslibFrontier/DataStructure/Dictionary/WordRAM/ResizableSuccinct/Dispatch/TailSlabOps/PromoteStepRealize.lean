@@ -7,16 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
--- `import all`: shares private internal helpers within the `TailSlabOps` split.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # `RealizesBounded` and `ValidProg` Certificates for `compPromoteStepGenProg`
@@ -25,9 +18,7 @@ Certifies `realizesBounded_compPromoteStep` and `validProg_compPromoteStep` for 
 step.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -47,6 +38,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def CompPromoteReadGMPre (w : ℕ) :
     ((CompParams × ℕ) × ℕ) × ℕ → Memory.State → Prop
@@ -421,7 +414,7 @@ private theorem compPromoteStep_sub_pre
     by rw [hsm_td, ← hmax_eq]; exact hcpl.td_lt _,
     tailBijection_of_gm_eq hsm_gm htail, by rw [hsm_gm]; omega⟩
 
-private theorem realizesBounded_compPromoteStep :
+theorem realizesBounded_compPromoteStep :
     RealizesBounded .exact compPromoteStepGenProg
       (WordEncoding.encode (α := ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
@@ -472,21 +465,15 @@ private theorem validProg_compPromoteMoveItems {w : ℕ}
       CompItemEnv w (mkCompParams U V w N) itemBase m_cap s' :=
     fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
   dsimp only [compPromoteMoveItemsProg]
-  refine validProg_bind (validProg_readCompQuotGen ⟨m_cap, mkIt s rfl, hdu⟩) ?_
-  rw [clientState_readCompQuotGenProg]
-  refine validProg_bind (validProg_readCompValGen ⟨m_cap, mkIt s rfl, hdu⟩) ?_
-  rw [clientState_readCompValGenProg]
-  refine validProg_bind_unit
-    (validProg_copyCompItemGen ⟨m_cap, mkIt s rfl, hdtop, hdu⟩) fun s1 hs1 => ?_
-  have hf1 : s1.frontier = s.frontier := by
-    rw [hs1, clientState_copyCompItemGenProg hdtop]
-  refine validProg_bind_unit
-    (validProg_copyCompItemGen ⟨m_cap, mkIt s1 hf1, hdlast, hdtop⟩) fun s2 hs2 => ?_
-  have hf2 : s2.frontier = s.frontier := by
-    rw [hs2, clientState_copyCompItemGenProg hdlast, hf1]
-  refine validProg_bind_unit
-    (validProg_copyCompItemGen ⟨m_cap, mkIt s2 hf2, hb_cap, hdlast⟩) fun _ _ => ?_
-  exact validProg_pure _
+  valid_prog with [clientState_readCompQuotGenProg, clientState_readCompValGenProg]
+  · exact validProg_readCompQuotGen ⟨m_cap, mkIt s rfl, hdu⟩
+  · exact validProg_readCompValGen ⟨m_cap, mkIt s rfl, hdu⟩
+  · exact validProg_copyCompItemGen ⟨m_cap, mkIt s rfl, hdtop, hdu⟩
+  · exact validProg_copyCompItemGen
+      ⟨m_cap, mkIt _ (by rw [clientState_copyCompItemGenProg hdtop]), hdlast, hdtop⟩
+  · exact validProg_copyCompItemGen
+      ⟨m_cap, mkIt _ (by rw [clientState_copyCompItemGenProg hdlast,
+        clientState_copyCompItemGenProg hdtop]), hb_cap, hdlast⟩
 
 private theorem validProg_compPromoteFinishStep {w : ℕ}
     {d : (((CompParams × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)} {s : Memory.State}
@@ -498,14 +485,13 @@ private theorem validProg_compPromoteFinishStep {w : ℕ}
   obtain ⟨hf1, hrm_pre⟩ := compPromoteFinishStep_tailGMPre (q_u := q_u) (v_u := v_u)
     henv hb_pos hb hn'_max hdt_lt htd_lt htail hr_pos
   dsimp only [compPromoteFinishStepProg]
-  refine validProg_bind
-    (validProg_winShrinkLeftGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U,
-      henv.le_pow_V, rfl, henv.meta_le_frontier, hn'_max, hb_N, hdt_lt, htd_lt⟩) ?_
-  refine validProg_bind
-    (validProg_writeCompItemGen ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, hb_cap⟩) ?_
-  exact validProg_compRemoveTailGMOnlyGen hrm_pre
+  valid_prog
+  · exact validProg_winShrinkLeftGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U,
+      henv.le_pow_V, rfl, henv.meta_le_frontier, hn'_max, hb_N, hdt_lt, htd_lt⟩
+  · exact validProg_writeCompItemGen ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, hb_cap⟩
+  · exact validProg_compRemoveTailGMOnlyGen hrm_pre
 
-private theorem validProg_compPromoteStep {w : ℕ}
+theorem validProg_compPromoteStep {w : ℕ}
     {x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ} {s : Memory.State}
     (h : CompPromoteStepPre w x s) :
     ValidProg w 0 s (compPromoteStepGenProg x) := by
@@ -515,12 +501,8 @@ private theorem validProg_compPromoteStep {w : ℕ}
     compPromoteStep_read_spec henv hb_pos hstep hcpl
   obtain ⟨hmv_pre, hfin_pre⟩ := compPromoteStep_sub_pre henv hb_pos hstep hcpl hm_cap
   dsimp only [compPromoteStepGenProg]
-  refine validProg_bind_of_eq hv_gm hres_gm fun s1 hs1 => ?_
-  rw [hs1, hst_gm]
-  refine validProg_bind_of_eq hv_ds hres_ds fun s2 hs2 => ?_
-  rw [hs2, hst_ds]
-  refine validProg_bind_of_eq (validProg_compPromoteMoveItems hmv_pre) rfl fun sm hsm => ?_
-  exact validProg_bind_unit (validProg_compPromoteFinishStep (hfin_pre _ sm hsm))
-    fun _ _ => validProg_pure _
+  valid_prog [hv_gm, hv_ds, validProg_compPromoteMoveItems hmv_pre,
+    validProg_compPromoteFinishStep (hfin_pre _ _ rfl)]
+    with [hst_gm, hres_gm, hst_ds, hres_ds]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

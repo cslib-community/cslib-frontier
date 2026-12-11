@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.ValueQuery
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
-import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Coherent access to the ML-DSA commitment digest register
@@ -106,14 +105,10 @@ theorem QuantumSigningForger.randomPrefixGame_eq_digestRegister (C : QuantumSign
   have eq := congrArg (fun p : PMF ((BitString s.commitmentInputBits →
     BitString (8 * digestBytes s)) × Xofs) => p.bind fun v => C.forgeryGame v.2 s)
     (base.uniformPrefixes_digestRegister s ha hb)
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def] at eq
+  simp only [pmf_norm] at eq
   rw [randomPrefixGame, ← eq]
-  apply congrArg (PMF.bind (base.uniformPrefixes a b) ·)
-  funext H
   simp only [forgeryGame, Xofs.keyExperiment, Xofs.keyGen_withDigestRegister]
-  rw [PMF.bind_comm]
-  apply congrArg (PMF.bind (PMF.uniformOfFintype (FixedBytes 32)) ·)
-  funext seed
+  pmf_swap with H seed
   cases H.keyGen s seed <;> simp
 
 /-- FIPS 204 signing and verification read precisely the installed digest at their packed
@@ -144,7 +139,9 @@ def Xofs.digestResponse (H : Xofs) (s : Level) (a b : ℕ) (x : BitString (a + 2
     (v : BitString (8 * digestBytes s)) : BitString (8 * b) :=
   (H.withDigestRegister s fun _ => v).queryTable a b x
 
-private theorem queryTable_register (H : Xofs) (s : Level)
+/-- Evaluating the coherent XOR query table on `H.withDigestRegister s D` factors through
+`Xofs.digestLookup` and `Xofs.digestResponse`. -/
+theorem Xofs.queryTable_withDigestRegister (H : Xofs) (s : Level)
     (D : BitString s.commitmentInputBits → BitString (8 * digestBytes s)) (a b : ℕ) :
     (H.withDigestRegister s D).queryTable a b =
       fun x => H.digestResponse s a b x (D (Xofs.digestLookup s x)) :=
@@ -159,6 +156,6 @@ theorem Xofs.xorQuery_withDigestRegister (H : Xofs) (s : Level)
     runValue addStep (lookupXorSteps wires (Xofs.digestLookup s) (H.digestResponse s a b))
       (cleanLookupState ψ) D 2 =
       cleanLookupState ((xorQuery ((H.withDigestRegister s D).queryTable a b) wires).eval ψ) := by
-  rw [runValue_lookupXorSteps, queryTable_register H s]
+  rw [runValue_lookupXorSteps, H.queryTable_withDigestRegister s]
 
 end Cslib.Crypto.MLDSA.FIPS204

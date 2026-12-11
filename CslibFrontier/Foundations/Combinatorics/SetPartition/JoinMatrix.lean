@@ -311,7 +311,7 @@ theorem det_zetaMatrix [CommRing R] : (zetaMatrix R α).det = 1 := by
   suffices (zetaMatrix R α).toSquareBlock (fun P => OrderDual.toDual (blocks P)) b = 1 by
     rw [this, Matrix.det_one]
   ext ⟨P, hP⟩ ⟨z, hz⟩
-  simp only [Matrix.toSquareBlock_def, Matrix.of_apply, zetaMatrix, Matrix.one_apply,
+  simp only [Matrix.toSquareBlock_def, zetaMatrix, Matrix.one_apply,
     Subtype.mk.injEq]
   exact if_congr ⟨fun h => eq_of_le_of_blocks_eq h (by simpa using hP.trans hz.symm),
     fun h => h ▸ le_rfl⟩ rfl rfl

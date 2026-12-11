@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -463,7 +464,7 @@ private theorem opCode_coupled_step_spec {w base c_exp n_max U V : ℕ}
       (opCode_execCodeDist o hreh (Classical.choose_spec hp.1)
         hv hp.2 hfit_ev hw hfit_end hfit_V hfit_q)
     refine ⟨?_, fun q hq => ?_⟩
-    · have hsnd : (μ_step p).map Prod.snd = μ_raw p := (PMF.map_comp _ _ _).trans (PMF.map_id _)
+    · have hsnd : (μ_step p).map Prod.snd = μ_raw p := map_map_eq_self _ fun _ => rfl
       simpa only [cuckooCode, T_step, hsnd, μ_raw, hp, and_self, ↓reduceDIte] using
         hex.mono (opSeedSteps_le_stepWorstCharge _ _ _ _ _ _ _)
     · obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
@@ -471,10 +472,8 @@ private theorem opCode_coupled_step_spec {w base c_exp n_max U V : ℕ}
         hpost y (by simpa only [μ_raw, hp, and_self, ↓reduceDIte] using hy)
       exact ⟨hdec, hrep'.toRep, hmod⟩
   · intro θ'
-    have hfst : (ν.bind μ_step).map Prod.fst = ν.map Prod.fst :=
-      (PMF.map_bind ..).trans <|
-        congrArg ν.bind (funext fun p => (PMF.map_comp _ _ _).trans (PMF.map_const _ _))
-    exact hfst ▸ hseed θ'
+    simpa only [μ_step, PMF.map_bind, PMF.map_comp, Function.comp_def, bind_map_const] using
+      hseed θ'
   · simp only [T_step, Nat.cast_zero, mul_zero, tsum_zero, add_zero]
     rw [Cslib.Probability.PMF.tsum_mul_const]
 
@@ -486,13 +485,10 @@ private theorem cuckoo_arguments_fit {w n_max U V : ℕ}
   cases o with
   | query u =>
     dsimp only [encode]
-    split_ifs <;> exact hfit_U.of_le (by have := u.isLt; omega)
+    split_ifs <;> wram_omega [u.isLt]
   | insert u v =>
     dsimp only [encode]
-    split_ifs
-    exacts [hfit_U.of_le (by omega),
-      hfit_U.of_le (u.isLt.le.trans ((le_max_left _ _).trans (Nat.le_succ _))),
-      hfit_V.of_le hv.2.le, hfit_U.of_le (Nat.zero_le _)]
+    split_ifs <;> wram_omega [u.isLt, hv.2]
 
 private theorem cuckoo_span_exec {w base c_exp n_max U : ℕ}
     (hfit_end : Fits w (base + space c_exp n_max))
@@ -555,6 +551,9 @@ private theorem le_rehashScale (n_max : ℕ) :
     (le_max_left (maxEvictions n_max) 1).trans
       (Nat.le_mul_of_pos_left _ (le_max_right n_max 1))⟩
 
+attribute [local wram_arith] DoubleTabulation.resampleSteps DoubleTabulation.space
+  queryChargeBound insertCharge insertChargeBound insertBaseSteps
+
 private theorem resampleAtBaseSteps_le_mul (c_exp n_max : ℕ) :
     resampleAtBaseSteps c_exp n_max ≤
       max (10 * cuckooKBound c_exp + 35)
@@ -586,9 +585,7 @@ private theorem resampleAtBaseSteps_le_mul (c_exp n_max : ℕ) :
             (DoubleTabulation.provableC c_exp)
             (DoubleTabulation.provableD c_exp)
             (DoubleTabulation.provableB n_max) + 4 + 4
-      _ ≤ 10 * (S * 2 ^ DoubleTabulation.provableB n_max) + 63 := by
-          dsimp only [DoubleTabulation.resampleSteps, DoubleTabulation.space, S]
-          omega
+      _ ≤ 10 * (S * 2 ^ DoubleTabulation.provableB n_max) + 63 := by wram_omega
       _ ≤ 10 * (S * (8 * D)) + 63 * D := by omega
       _ = (80 * S + 63) * D := by ring
       _ ≤ rf * D := Nat.mul_le_mul_right D hfac
@@ -640,15 +637,9 @@ private theorem rehashAmortizedSteps_le {c_exp n_max U : ℕ}
 theorem charge_le_expectedOpCharge {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) (s : Dictionary.State U) (o : Dictionary.Op U) :
     charge c_exp n_max U 3 4 s o ≤ expectedOpCharge c_exp s o := by
-  cases o with
-  | query _ =>
-    have hg := querySteps_le hU
-    dsimp only [charge, expectedOpCharge, queryChargeBound]; omega
-  | insert _ _ =>
-    have hp := probeKeySteps_le hU
-    have he := evictIterSteps_le_add hU
-    have hr := rehashAmortizedSteps_le hU
-    dsimp only [charge, expectedOpCharge, insertCharge, insertChargeBound, insertBaseSteps]; omega
+  cases o <;> dsimp only [charge, expectedOpCharge]
+  · wram_omega [querySteps_le hU]
+  · wram_omega [probeKeySteps_le hU, evictIterSteps_le_add hU, rehashAmortizedSteps_le hU]
 
 /-- Composable randomized Word-RAM `StateTransitionImpl` certificate for Pagh–Rodler cuckoo hashing
 over `Basis.exact`, unconditional whenever `U ≤ max n_max 4 ^ c_exp`. -/
@@ -749,7 +740,7 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
     have hrep₀ := (hsupp p₀ hp₀).2
     have hcard := (survivingSeeds_card_and_nonempty hfam.rehash_prob_le_half
       hrep₀.2.2.2.2.1.1 hrep₀.2.2.2.2.1.2.1).1
-    exact ⟨ν, 0, Randomized.StateTransitionImpl.ExecStepsOfFn.nil (C := C) s ν,
+    exact ⟨ν, 0, .nil (D := Dictionary.spec U V n_max) s ν,
       fun θ => hseed ▸ uniformOfFinset_le_two_mul_uniformOfFintype hE hcard θ,
       fun p hp => (hsupp p hp).2.toRep, by simp⟩
   | cons o os ih =>
@@ -848,7 +839,7 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
     obtain ⟨ν_final, T_rest, hex_rest, hseed_final, hrep_final, hamort_rest⟩ :=
       ih ν₁ hvos hE' hseed₁ hsupp₁
     have hex_cons : C.ExecStepsOfFn s (o :: os) ν ν_final ((∑' p, ν p * T_step p) + T_rest) :=
-      Randomized.StateTransitionImpl.ExecStepsOfFn.cons (C := C) (μ_step := μ_step)
+      .cons (μ_step := μ_step)
         (T_step := T_step) (fun p hp =>
           let ⟨hex, _, hpost⟩ := hstep_spec p hp
           ⟨hex, fun q hq =>

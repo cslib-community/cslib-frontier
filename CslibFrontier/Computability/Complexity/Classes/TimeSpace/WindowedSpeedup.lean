@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedHonest
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -114,7 +115,7 @@ private lemma leadRev_inO : ComputableInO (fun w : List Bool => leadingTrues w.r
 private abbrev VState := Option Sol
 
 /-- The encoding of the states of the verifier. -/
-private abbrev eVS : VState ↪ List Bool := encOption eSol
+private abbrev eVS : VState ↪ List Bool := encSilentOption eSol
 
 /-- **A step of the verifier**: from nothing, the initial windows; from windows, a block trimmed to
 the radius `r`. The block length `b` and the radius `r` are the leading `true`s of the certificate
@@ -147,7 +148,7 @@ private lemma iterate_nextW_cert (d : Desc) (p : List ℕ) (b r j : ℕ) :
 private noncomputable def Tn (d : Desc) (q : List ℕ × (VState × List Bool)) : ℕ :=
   (encProd (encList encUnary) (encProd eVS encBits) q).length +
     q.2.1.elim (Tini d q.1) fun s =>
-      Tstep ⟨(d, leadingTrues q.2.2, s.1), leadingTrues q.2.2.reverse, s.2⟩
+      Tstep ⟨⟨d, leadingTrues q.2.2, s.1⟩, leadingTrues q.2.2.reverse, s.2⟩
 
 /-- **A step of the verifier**, within the cost of the initial windows or of the step. -/
 private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true))
@@ -171,7 +172,7 @@ private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true)
   have hr := leadRev_inO.comp_linear hbw
   have hw := (snd (encProd (encList encUnary) encBits) eSol).fst'
   have ho := (snd (encProd (encList encUnary) encBits) eSol).snd'
-  have ha := eStepIn_mk_inO (hd.prod (hb.prod hw)) hr ho
+  have ha := eStepIn_mk_inO (eProb_mk_inO hd hb hw) hr ho
   have hst := stepCore_inO.comp' ha
   have hg := (some'.comp_linear hst).prod
     (const (encIn := encProd (encProd (encList encUnary) encBits) eSol) (encMid := encBool) true)
@@ -181,9 +182,7 @@ private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true)
   all_goals
     refine ⟨20, fun q => ?_⟩
     rcases q with ⟨p, _ | s, bw⟩ <;>
-    · simp only [Tn, Function.comp_apply, Option.elim_none, Option.elim_some, length_encProd,
-        encOption_none, encOption_some, List.length_cons, List.length_nil, encBits_apply]
-      omega
+    · enc_len [Tn, Function.comp_apply, Option.elim_none, Option.elim_some]
 
 /-- **The final test**, in linear time. -/
 private theorem goalW_inO : ComputableInO goalW (encProd (encList encUnary) eVS) encBool
@@ -200,9 +199,7 @@ private theorem goalW_inO : ComputableInO goalW (encProd (encList encUnary) eVS)
   · rcases q with ⟨p, _ | s⟩ <;> rfl
   all_goals
     rcases q with ⟨p, _ | s⟩ <;>
-    · simp only [Option.elim_none, Option.elim_some, length_encProd, encOption_none,
-        encOption_some, List.length_cons, List.length_nil]
-      omega
+    · enc_len [Option.elim_none, Option.elim_some]
 
 private lemma length_eQ (p : List ℕ) (o : VState) (bw : List Bool) :
     (encProd (encList encUnary) (encProd eVS encBits) (p, o, bw)).length =
@@ -210,7 +207,7 @@ private lemma length_eQ (p : List ℕ) (o : VState) (bw : List Bool) :
   simp only [length_encProd, encBits_apply]
 
 private lemma length_eVS_some (s : Sol) : (eVS (some s)).length = (eSol s).length + 1 := by
-  simp only [encOption_some, List.length_cons]
+  simp only [encSilentOption_some, List.length_cons]
 
 /-! ### The windowed speedup for a machine on its own instance -/
 
@@ -407,7 +404,7 @@ private lemma chain_complete {d : Desc} {y : List Bool} {T S C τn : ℕ}
     rcases i with _ | j
     · -- the initial windows
       refine final_le hΦτ ?_ hKf₀
-      simp only [Function.iterate_zero_apply, Tn, Option.elim_none, length_eQ, encOption_none,
+      simp only [Function.iterate_zero_apply, Tn, Option.elim_none, length_eQ, encSilentOption_none,
         List.length_nil, length_cert]
       have hini := honest_init_cost d y
       rw [← hn, ← hIK] at hini

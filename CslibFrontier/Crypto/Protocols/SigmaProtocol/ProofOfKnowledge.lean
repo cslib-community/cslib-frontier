@@ -227,8 +227,7 @@ private theorem twice_le_extractionGame
       extractionGame enc encW R (knowledgeExtractor enc sampleChallenge extractWord A) i y
         true := by
   classical
-  simp only [pmf_norm, Rewinding.twice, extractionGame, knowledgeExtractor, firstStage,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map]
+  simp only [pmf_norm, Rewinding.twice, extractionGame, knowledgeExtractor, firstStage]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun ts _ =>
     Probability.PMF.bind_apply_mono_on_support _ _ fun c _ =>
     Probability.PMF.bind_apply_mono_on_support _ _ fun c' _ =>
@@ -261,9 +260,7 @@ private theorem bind_acceptanceGame_eq_once (A : MaliciousProver I) (i : I) (μ 
         (fun yts c => ProbComp.eval (A.respond i yts.2.2 (enc.challenge i c)))
         (fun yts c z =>
           @decide (AcceptsWord P enc i yts.1 yts.2.1 c z) (Classical.propDecidable _)) := by
-  simp only [Rewinding.once, firstStageWithStatement, acceptanceGame_eq_once,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def]
+  simp only [Rewinding.once, firstStageWithStatement, acceptanceGame_eq_once, pmf_norm]
 
 /-- Two accepting runs on a statement drawn from `μ` with distinct challenges lead the knowledge
 extractor to a witness on average over `μ`. -/
@@ -289,8 +286,7 @@ private theorem twice_withStatement_le_bind_extractionGame
           (fun _ => ProbComp.eval (sampleChallenge i))
           (fun ts c => ProbComp.eval (A.respond i ts.2 (enc.challenge i c)))
           (fun ts c z => @decide (AcceptsWord P enc i y ts.1 c z) (Classical.propDecidable _)) := by
-    simp only [Rewinding.twice, firstStageWithStatement, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [Rewinding.twice, firstStageWithStatement, pmf_norm]
   rw [htwice]
   exact Probability.PMF.bind_apply_mono_on_support _ _ fun y _ =>
     twice_le_extractionGame hsound hreal sampleChallenge A i y

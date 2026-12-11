@@ -13,7 +13,9 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
@@ -360,17 +362,13 @@ theorem isQueryBounded_reduction (C : Circuit σ n m) (I : Interpretation σ Boo
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → ProbComp Bool) (j : ℕ) :
     (reduction C I F tw x D j).IsQueryBounded (Fintype.card (Slot C.topology)) := by
-  have h := (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : T => K × Bool)
-    (ProbComp.uniform (Wire n C.size × Bool → K))).bind fun key =>
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform (Wire n C.size → Bool))).bind
-      fun perm =>
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform (Row C.topology → K × Bool))).bind
-      fun R =>
+  refine ProbOracleComp.isCostBounded_sample_bind fun key =>
+    ProbOracleComp.isCostBounded_sample_bind fun perm =>
+      ProbOracleComp.isCostBounded_sample_bind fun R => ?_
+  simpa only [Finset.length_toList, Finset.card_univ] using
     (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool) tw
-      (Finset.univ : Finset (Slot C.topology)).toList).bind fun O =>
-    ProbOracleComp.IsQueryBounded.sample (D (hybridView C I F tw x j key perm R O))
-  simp only [Finset.length_toList, Finset.card_univ, Nat.zero_add, Nat.add_zero] at h
-  exact h
+      (Finset.univ : Finset (Slot C.topology)).toList).bind_zero_right fun O =>
+      ProbOracleComp.IsQueryBounded.sample (D (hybridView C I F tw x j key perm R O))
 
 /-- Against a table `f`, the reduction samples hybrid view `j` with the table at the slots' tweaks
 in place of the target mask terms. -/
@@ -480,8 +478,7 @@ theorem eval_realExperiment_reduction (C : Circuit σ n m) (I : Interpretation �
   congr 1 with perm : 1
   conv_rhs =>
     rw [← Cslib.Probability.PMF.uniformOfFintype_update (w, !activeColour C I x perm w) (γ := K)]
-  simp only [PMF.bind_bind, PMF.bind_map]
-  rfl
+  simp only [pmf_norm]
 
 variable [Fintype T] [DecidableEq T]
 
@@ -508,9 +505,8 @@ theorem eval_idealExperiment_reduction (C : Circuit σ n m) (I : Interpretation 
       ((PMF.uniformOfFintype (T → K × Bool)).bind fun f =>
         (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R => G (Tfn (f, R))) =
       ((PMF.uniformOfFintype Ω).map Tfn).bind G := by
-    rw [PMF.bind_map, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map]
-    rfl
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
+    simp only [pmf_norm]
   refine (hmap Tl).trans ((congrArg (fun μ => PMF.bind μ G) ?_).trans
     ((PMF.bind_const (PMF.uniformOfFintype (T → K × Bool)) _).symm.trans (hmap Tr)).symm)
   let z : Row C.topology → K × Bool := garbleTable C I F tw key perm

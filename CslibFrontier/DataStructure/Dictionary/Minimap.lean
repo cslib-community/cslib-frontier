@@ -15,7 +15,6 @@ public import CslibFrontier.Foundations.Data.BitString.Combination
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Fixed-Capacity Leaf Minimap
@@ -108,6 +107,22 @@ def headerEquiv (U' m K : ℕ) :
     ({ S : Finset (Fin U') // S.card = m } × (Fin m → Fin K)) ≃ Fin (U'.choose m * K ^ m) :=
   (Equiv.prodCongr (Cslib.BitString.subsetEquiv U' m) finFunctionFinEquiv).trans finProdFinEquiv
 
+/-- Numeric value of `headerEquiv U' m K (S, sv)` as `spillIdx + K ^ m * subIdx`. -/
+theorem val_headerEquiv {U' m K : ℕ}
+    (S : { S : Finset (Fin U') // S.card = m }) (sv : Fin m → Fin K) :
+    (headerEquiv U' m K (S, sv)).val =
+      (finFunctionFinEquiv sv).val + K ^ m * (Cslib.BitString.subsetEquiv U' m S).val := by
+  simp [headerEquiv]
+
+/-- Mixed-radix decomposition of a packed header `hdr : Fin (U'.choose m * K ^ m)`. -/
+theorem val_eq_headerEquiv_symm {U' m K : ℕ} (hdr : Fin (U'.choose m * K ^ m)) :
+    let dec := (headerEquiv U' m K).symm hdr
+    hdr.val = (finFunctionFinEquiv dec.2).val +
+      K ^ m * (Cslib.BitString.subsetEquiv U' m dec.1).val := by
+  intro dec
+  conv_lhs => rw [(Equiv.apply_symm_apply (headerEquiv U' m K) hdr).symm]
+  exact val_headerEquiv dec.1 dec.2
+
 /-! ### Bit-budget parameters, minimap state, and shared lookup table -/
 
 /-- Metadata universe size `C(U', m) * K ^ m` for `m` active keys. -/
@@ -176,6 +191,11 @@ def activeSet {U' n' X m : ℕ} (e : Encoded U' n' X m) : Finset (Fin U') :=
 theorem card_activeSet {U' n' X m : ℕ} (e : Encoded U' n' X m) : (activeSet e).card = m := by
   exact (activeSub e).property
 
+/-- `activeSet e` is the decoded subset component of `(headerEquiv _ _ _).symm e.header`. -/
+theorem activeSet_eq_headerEquiv_symm {U' n' X m : ℕ} (e : Encoded U' n' X m) :
+    activeSet e = ((headerEquiv U' m (Spillover.spillUniv X n')).symm e.header).1.val := by
+  rfl
+
 /-- Spillover tuple `Fin m → Fin K` (in increasing order of key in `activeSet e`) in `e.header`. -/
 private def spillVec {U' n' X m : ℕ} (e : Encoded U' n' X m) :
     Fin m → Fin (Spillover.spillUniv X n') :=
@@ -204,6 +224,40 @@ def lookupHeader {U' n' X m : ℕ} (h : DynamicMatching.Scheme U' n')
     (hdr : Fin (headerUniv U' n' X m)) (u : Fin U') :
     Option (Fin (Spillover.spillUniv X n') × Fin n') :=
   lookupDecoded h ((headerEquiv U' m (Spillover.spillUniv X n')).symm hdr) u
+
+/-- Unfolding equation for `lookupHeader` in terms of the decoded `(subset, spillVec)` pair. -/
+theorem lookupHeader_eq {U' n' X m : ℕ} (h : DynamicMatching.Scheme U' n')
+    (hdr : Fin (headerUniv U' n' X m)) (u : Fin U') :
+    lookupHeader h hdr u =
+      let dec := (headerEquiv U' m (Spillover.spillUniv X n')).symm hdr
+      if hu : u ∈ dec.1.val then
+        (DynamicMatching.matchOpt h dec.1.val u).map fun b =>
+          (dec.2 ((dec.1.val.orderIsoOfFin dec.1.property).symm ⟨u, hu⟩), b)
+      else none := by
+  rfl
+
+/-- `lookupHeader` on an active key (`m ≤ n'`) returns its spillover digit and matched slot. -/
+theorem lookupHeader_of_mem {U' n' X m : ℕ} (hm : m ≤ n')
+    (h : DynamicMatching.Scheme U' n') (hdr : Fin (headerUniv U' n' X m)) {u : Fin U'}
+    (hu : u ∈ ((headerEquiv U' m (Spillover.spillUniv X n')).symm hdr).1.val) :
+    let dec := (headerEquiv U' m (Spillover.spillUniv X n')).symm hdr
+    lookupHeader h hdr u =
+      some (dec.2 ((dec.1.val.orderIsoOfFin dec.1.property).symm ⟨u, hu⟩),
+        DynamicMatching.matching h dec.1.val (dec.1.property.le.trans hm) ⟨u, hu⟩) := by
+  intro dec
+  rw [lookupHeader_eq]
+  dsimp only
+  rw [dite_eq_left hu, DynamicMatching.matching_apply h dec.1.val (dec.1.property.le.trans hm)
+    ⟨u, hu⟩]
+  rfl
+
+/-- `lookupHeader` returns `none` for keys outside the decoded active set. -/
+theorem lookupHeader_of_notMem {U' n' X m : ℕ} (h : DynamicMatching.Scheme U' n')
+    {hdr : Fin (headerUniv U' n' X m)} {u : Fin U'}
+    (hu : u ∉ ((headerEquiv U' m (Spillover.spillUniv X n')).symm hdr).1.val) :
+    lookupHeader h hdr u = none := by
+  rw [lookupHeader_eq]
+  exact dite_eq_right hu
 
 /-- Look up `u : Fin U'` in `e` as an `Option (Fin X)`, reading `e.header` via `lookupHeader` and
 at most one slot `e.slots b`. -/

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedCheckProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.SelfHeal
 import CslibFrontier.Tactic.Realize
 
@@ -140,8 +140,9 @@ private theorem fallbackAndHealGenProg_spec {c U V w n_max base : ℕ}
     unfold fallbackAndHealGenProg
     exact StepSpec.bind ⟨rfl, hres1, hvp1⟩ (StepSpec.bind ⟨rfl, rfl, hsh_vp⟩ (StepSpec.pure _ _))
   dsimp only
-  rw [hstep.1, hstep.2.1]
-  exact ⟨hsh_rep, rfl, hsh_fr.trans hfr1, hstep.2.2, fun a ha => (hsh_out a ha).trans (hout1 a ha)⟩
+  rw [hstep.state_eq, hstep.result_eq]
+  exact ⟨hsh_rep, rfl, hsh_fr.trans hfr1, hstep.valid,
+    fun a ha => (hsh_out a ha).trans (hout1 a ha)⟩
 
 /-- Top-level parameter-free `Memory.Prog` step dispatcher for `whpStepPure c U n_max θ st op`
 across `.small`, `.fast`, and `.fallback` modes (`d = (((wp, base), opTag), (u_val, v_val))`). -/
@@ -320,8 +321,8 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
       refine (StepSpec.read hbase_lt).bind ?_
       simp only [hm0, ↓reduceIte, hsp_eq]
       exact ⟨rfl, hsm_res, hsm_vp⟩
-    rw [hstep.1]
-    refine ⟨⟨hsm_lt, hsm_out_rep⟩, hstep.2.1, hsm_fr, hstep.2.2,
+    rw [hstep.state_eq]
+    refine ⟨⟨hsm_lt, hsm_out_rep⟩, hstep.result_eq, hsm_fr, hstep.valid,
       fun a ha => hsm_out a (hsp_eq ▸ ha), fun _ _ _ => ?_⟩
     unfold whpStepPureGenProg
     simp only [pure_bind, hwp1, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmc_r, hcs_r,
@@ -349,8 +350,8 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
         refine (StepSpec.read hbase_lt).bind ?_
         simp only [hm1, Nat.one_ne_zero, ↓reduceIte, hsp_eq]
         exact StepSpec.bind ⟨rfl, hfs_m.1, hfs_vp⟩ (ite_eq_left rfl ▸ StepSpec.pure _ _)
-      rw [hstep.1]
-      refine ⟨⟨hth, hfs_m.2.2.1, hfs_m.2.2.2.1⟩, hstep.2.1, hfs_m.2.1, hstep.2.2,
+      rw [hstep.state_eq]
+      refine ⟨⟨hth, hfs_m.2.2.1, hfs_m.2.2.2.1⟩, hstep.result_eq, hfs_m.2.1, hstep.valid,
         fun a ha => hfs_m.2.2.2.2 a (hsp_eq ▸ ha), fun _ _ _ => ?_⟩
       unfold whpStepPureGenProg
       simp only [pure_bind, Prod.mk.eta, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmc_r,
@@ -377,8 +378,8 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
         refine StepSpec.bind ⟨hfs_m.2, hfs_m.1, hfs_vp⟩ ?_
         simp only [Nat.zero_ne_one, ↓reduceIte]
         exact StepSpec.bind ⟨rfl, rfl, hvp_fc⟩ ⟨rfl, hfh_res, hfh_vp⟩
-      rw [hstep.1]
-      refine ⟨hfh_rep, hstep.2.1, hfh_fr.trans hfr_fc, hstep.2.2,
+      rw [hstep.state_eq]
+      refine ⟨hfh_rep, hstep.result_eq, hfh_fr.trans hfr_fc, hstep.valid,
         fun a ha => (hfh_out a (hsp_eq ▸ ha)).trans (hout_fc a (hsp_eq ▸ ha)),
         fun _ hst_run hhit => ?_⟩
       simp only [IsFastStepHit, ← hst_run, hfsp, Option.isSome_none, Bool.false_eq_true] at hhit
@@ -401,8 +402,8 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
       refine (StepSpec.read hbase_lt).bind ?_
       simp only [hm2, Nat.reduceEqDiff, ↓reduceIte, hsp_eq]
       exact ⟨rfl, hfh_res, hfh_vp⟩
-    rw [hstep.1]
-    exact ⟨hfh_rep, hstep.2.1, hfh_fr, hstep.2.2, fun a ha => hfh_out a (hsp_eq ▸ ha),
+    rw [hstep.state_eq]
+    exact ⟨hfh_rep, hstep.result_eq, hfh_fr, hstep.valid, fun a ha => hfh_out a (hsp_eq ▸ ha),
       fun _ hst_run hhit => False.elim (by rwa [IsFastStepHit, ← hst_run] at hhit)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

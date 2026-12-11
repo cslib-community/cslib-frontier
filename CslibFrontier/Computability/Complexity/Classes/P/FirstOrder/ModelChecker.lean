@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 public import CslibFrontier.Logics.FirstOrder.Encoding
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # A finite model checker for ordered FO(LFP)
@@ -142,20 +143,37 @@ theorem getD_tableOf {n k : ℕ} (f : (Fin k → ℕ) → Bool) (xs : Fin k → 
   simpa only [tupleIndex, Equiv.symm_apply_apply] using
     (finFunctionFinEquiv_symm_apply_val (finFunctionFinEquiv xs) j).symm
 
+/-- Tabulating a Boolean predicate that agrees with `R` on every tuple recovers `R`. -/
+theorem tableRelation_tableOf {n k : ℕ} {stepBody : (Fin k → ℕ) → Bool}
+    {R : Set (Fin k → Fin n)}
+    (hstep : ∀ xs : Fin k → Fin n, stepBody (fun j => (xs j : ℕ)) = true ↔ xs ∈ R) :
+    tableRelation n k (tableOf n k stepBody) = R := by
+  ext xs
+  simp only [tableRelation, Set.mem_ofPred_eq, getD_tableOf, hstep]
+
+/-- Iterating a tabulated Boolean step function from `[]` tracks iterating a matching semantic
+step operator from `∅`. -/
+theorem tableRelation_iterate_tableOf {n k : ℕ}
+    {stepBody : List Bool → (Fin k → ℕ) → Bool}
+    {semStep : Set (Fin k → Fin n) → Set (Fin k → Fin n)}
+    (hstep : ∀ table (xs : Fin k → Fin n),
+      stepBody table (fun j => (xs j : ℕ)) = true ↔ xs ∈ semStep (tableRelation n k table)) :
+    ∀ i, tableRelation n k ((fun table => tableOf n k (stepBody table))^[i] []) = semStep^[i] ∅
+  | 0 => tableRelation_nil n k
+  | i + 1 => by
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
+        tableRelation_tableOf (hstep _), tableRelation_iterate_tableOf hstep i]
+
 /-- Natural coordinates give the standard truth-table index. -/
 theorem valuesIndex_val {n k : ℕ} (xs : Fin k → Fin n) :
     valuesIndex n (fun j => (xs j : ℕ)) = tupleIndex xs := by
   induction k with
   | zero => simp [valuesIndex, tupleIndex_apply]
   | succ k ih =>
-    rw [valuesIndex, ih, tupleIndex_apply, tupleIndex_apply, Fin.sum_univ_succ,
-      Fin.val_zero, pow_zero, mul_one, Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Fin.val_succ, pow_succ]
-    ring
+    sum_ring [valuesIndex, ih, tupleIndex_apply, Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ,
+      pow_succ]
 
-private theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
+theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
     Sum.elim (fun x => (σ x : ℕ)) (fun j => (xs j : ℕ)) = fun x => Fin.val (Sum.elim σ xs x) := by
   funext x; cases x <;> rfl
 
@@ -164,7 +182,7 @@ private theorem fin_snoc_val {n k : ℕ} (xs : Fin k → Fin n) (x : Fin n) :
       fun j => Fin.val (Fin.snoc (α := fun _ => Fin n) xs x j) := by
   funext i; exact Fin.lastCases (by simp) (fun j => by simp) i
 
-private theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
+theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
     (Option.elim · (x : ℕ) fun y => (σ y : ℕ)) = fun y => Fin.val (Option.elim y x σ) := by
   funext y; cases y <;> rfl
 
@@ -176,7 +194,7 @@ variable (v : Vocabulary L) {a : EncodedStructure}
     (v.table a ⟨k, r⟩).getD (tupleIndex xs) false = true ↔ Language.Structure.RelMap r xs)
 
 /-- Ordered term evaluation agrees with native Mathlib realization. -/
-private theorem termValue_eq {α : Type w} (σ : α → Fin a.1) (t : (Ordered.language L).Term α) :
+theorem termValue_eq {α : Type w} (σ : α → Fin a.1) (t : (Ordered.language L).Term α) :
     termValue a.1 (fun x => (σ x : ℕ)) t = Fin.val (t.realize σ) := by
   cases t with
   | var x => rfl
@@ -255,21 +273,13 @@ private theorem eval_correct {Γ : List ℕ} {α : Type w}
     let tableStep := fun table : List Bool =>
       tableOf a.1 k (fun xs => eval v (body 0) a (table :: tables)
         (Sum.elim (fun x => (σ x : ℕ)) xs))
-    have hstep (table : List Bool) :
-        tableRelation a.1 k (tableStep table) =
-          step (body 0) (relations Γ a.1 tables) σ (tableRelation a.1 k table) := by
-      ext xs
-      simp only [tableRelation, Set.mem_ofPred_eq, tableStep, getD_tableOf, sum_elim_val,
-        ih 0 hbody (table :: tables) (Sum.elim σ xs), step]
-      exact iff_of_eq <| congrArg ((body 0).Realize interpretation · _)
-        (relations_cons Γ a.1 k table tables)
-    have hiter (i : ℕ) :
-        tableRelation a.1 k (tableStep^[i] []) =
-          (step (body 0) (relations Γ a.1 tables) σ)^[i] ∅ := by
-      induction i with
-      | zero => exact tableRelation_nil _ _
-      | succ i hi => rw [Function.iterate_succ_apply', hstep, hi,
-          Function.iterate_succ_apply']
+    have hiter := tableRelation_iterate_tableOf
+      (stepBody := fun table xs => eval v (body 0) a (table :: tables)
+        (Sum.elim (fun x => (σ x : ℕ)) xs))
+      (semStep := step (body 0) (relations Γ a.1 tables) σ) fun table xs => by
+        simp only [sum_elim_val, ih 0 hbody (table :: tables) (Sum.elim σ xs), step]
+        exact iff_of_eq <| congrArg ((body 0).Realize interpretation · _)
+          (relations_cons Γ a.1 k table tables)
     rw [realize_lfp (body 0) hpos]
     change (tableStep^[a.1 ^ k] []).getD
       (valuesIndex a.1 (fun j => termValue a.1 (fun x => (σ x : ℕ)) (ts j))) false = true ↔ _

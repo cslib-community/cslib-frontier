@@ -1,26 +1,33 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger, Matthew Doty. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger, Matthew Doty
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.Replicable.Amplification
 import CslibFrontier.MachineLearning.Replicable.Basic
 import CslibFrontier.MachineLearning.Replicable.BiasEstimation
 import CslibFrontier.MachineLearning.Replicable.Composition
+import CslibFrontier.MachineLearning.Replicable.MoserTardos
 import CslibFrontier.MachineLearning.Replicable.Rounding
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Product
+import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-! Nonvacuous checks and counterexamples for replicable learning algorithms:
 * exact disagreement `1 / 2` and non-replicability of a naive single-coin sampler on a fair coin;
 * weak (distribution-family) vs strong (distribution-free) replicability separation;
-* composition of replicability under `seqPair`, `seqBind`, and `replicate`;
+* composition of replicability under `pad`, `seqPair`, `seqBind`, `pi`, and `replicate`;
 * discrete (`Fin 4`, `Fin 8`) and continuous (`[0, 1)`) randomized-threshold and grid rounding;
-* replicable coin-bias and bounded-mean estimation (`replicableBiasProg`, `replicableMeanProg`);
-* confidence amplification (`majorityVote`, `medianOfRuns`), finite-domain heavy-hitter
-  amplification (`amplifyFinite`) turning a non-replicable sampler into a strongly replicable one,
-  and general-domain collision-threshold amplification (`amplifyReplicability`) on `ℤ`. -/
+* concrete `< 1` bias estimation (`replicableBiasProg`) and amplification (`majorityVote`,
+  `medianOfRuns`, `amplifyFinite`, `amplifyReplicability`);
+* correlated grid sampling (`GridDist Bool 4`) and budgeted Moser–Tardos timeout bounds. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Replicable
 
@@ -579,5 +586,57 @@ theorem amplifyReplicability_nontrivialInt_check :
 end
 
 end AmplificationTests
+
+section MoserTardos
+
+open Cslib.Probability.CorrelatedSampling MeasureTheory
+open scoped Cslib.Probability.PMF
+
+private def gridCoin : GridDist Bool 4 := ⟨fun b => if b then 1 else 3, rfl⟩
+private def gridCoin₂ : GridDist Bool 4 := ⟨fun _ => 2, rfl⟩
+
+/-- Grid coins of bias `1 / 4` and `2 / 4` disagree with probability at most `1 / 2`. -/
+example :
+    ((Cslib.Probability.PMF.uniformOfFintype (Enumeration (Bool × Fin 4))).toOuterMeasure
+      {σ | gridSample gridCoin σ ≠ gridSample gridCoin₂ σ}).toReal ≤ 1 / 2 := by
+  have hd : dist gridCoin.toPMF gridCoin₂.toPMF = 1 / 4 := by
+    rw [Cslib.Probability.PMF.dist_eq, Fintype.sum_bool, GridDist.toPMF_apply_toReal,
+      GridDist.toPMF_apply_toReal, GridDist.toPMF_apply_toReal, GridDist.toPMF_apply_toReal]
+    norm_num [gridCoin, gridCoin₂, abs_of_nonneg, abs_of_nonpos]
+  refine (gridSample_disagree_le gridCoin gridCoin₂).trans_eq ?_
+  rw [hd]
+  norm_num
+
+/-- On the grid coin of bias `1 / 4`, the local-lemma condition `e · (1 / 4) · 1 ≤ 1` holds and a
+run budgeted to `B` steps times out with probability at most `1 / (B + 1)`. -/
+example (B : ℕ) :
+    ((Cslib.Probability.PMF.uniformOfFintype
+      (BudgetSeed (fun _ : Unit => Bool) 4 B)).toOuterMeasure
+        {σ | budgetedOutput (fun _ : Unit => ({()} : Finset Unit))
+          (fun _ a => if a () then some () else none) B
+          (seedTable B (fun _ => gridCoin) σ) = none}).toReal ≤
+      1 / (B + 1) := by
+  have hp : Real.exp 1 * (1 / 4) * ((0 : ℕ) + 1) ≤ 1 := by
+    have := Real.exp_one_lt_d9
+    push_cast
+    linarith
+  have hP : ∀ i : Unit,
+      ((Cslib.Probability.PMF.pi fun _ : Unit => gridCoin.toPMF).toOuterMeasure
+        {a : Unit → Bool | a () = true}).toReal ≤ 1 / 4 := fun _ => by
+    rw [show ({a : Unit → Bool | a () = true} : Set (Unit → Bool)) = {fun _ => true} from
+        Set.ext fun a => ⟨fun h => funext fun u => by cases u; exact h,
+          fun h => by rw [Set.mem_singleton_iff.1 h]; rfl⟩,
+      PMF.toOuterMeasure_apply_singleton, Cslib.Probability.PMF.pi_apply, Fintype.prod_unique,
+      GridDist.toPMF_apply_toReal]
+    norm_num [gridCoin]
+  have h := seedTable_timeout_le B (fun _ : Unit => ({()} : Finset Unit))
+    (fun _ a => if a () then some () else none) (fun _ => gridCoin)
+    (fun _ => {a | a () = true})
+    (fun _ a b hab => by have : a () = b () := hab () (by simp); simp [this])
+    (fun _ => ∅) (fun i j hji => absurd (Subsingleton.elim j i) hji)
+    (d := 0) (fun _ => le_rfl) (p := 1 / 4) hP hp (fun _ _ _ h => by simpa using h)
+  simpa using h
+
+end MoserTardos
 
 end CslibFrontierTests.Replicable

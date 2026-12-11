@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -108,13 +109,13 @@ private theorem r_lt_two_slabSize {n_max b : ℕ} {gm : ℕ → ℕ}
   unfold tailCapPerBucket at h
   rwa [ite_eq_right (by omega)] at h
 
-private theorem readGM_r_result {U V w n_max h_space base b : ℕ}
+theorem readGM_r_result {U V w n_max h_space base b : ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (s : Memory.State) :
     (Memory.spec 0).clientResult s (readGMProg U V w n_max h_space (base, 4 + 3 * b + 1)) =
       gmAt base U V w n_max h_space s.mem (gmRIdx b) :=
   clientResult_readGMProg s (gmRIdx_lt hb_pos hb : 4 + 3 * b + 1 < globalMetaLen n_max)
 
-private theorem readGM_q_result {U V w n_max h_space base b : ℕ}
+theorem readGM_q_result {U V w n_max h_space base b : ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (s : Memory.State) :
     (Memory.spec 0).clientResult s (readGMProg U V w n_max h_space (base, 4 + 3 * b)) =
       gmAt base U V w n_max h_space s.mem (gmQIdx b) :=
@@ -721,7 +722,7 @@ private theorem pushBackSlotProg_execution {U V w n_max h_space base b q_val v_v
   · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pushBackTailWriteProg,
       hs1, hres]; split_ifs <;> rfl
 
-private theorem promoteSlabInv_of_other_and_tail {U V w n_max h_space base b : ℕ}
+theorem promoteSlabInv_of_other_and_tail {U V w n_max h_space base b : ℕ}
     {s₀ s₁ : Memory.State} (hb_pos : 0 < bucketBits n_max)
     (hinv : SlotStoreInv n_max (gmAt base U V w n_max h_space s₀.mem))
     (hb : b < numBuckets n_max)
@@ -1022,7 +1023,7 @@ def PopBackSlotGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State �
       PopBackSlotPre U V w₀ n_max h_space w d s := Iff.rfl
 
 -- Readback and state equations keep packed writes out of execution normalization.
-private theorem popBackSlotProg_execution {U V w n_max h_space base b : ℕ}
+theorem popBackSlotProg_execution {U V w n_max h_space base b : ℕ}
     (s s₁ : Memory.State) (hb0 : bucketBits n_max ≠ 0)
     (hs1 : (Memory.spec 0).clientState s
       (removeLastTailItemProg U V w n_max h_space (base, b)) = s₁)
@@ -1045,17 +1046,12 @@ private theorem popBackSlotProg_execution {U V w n_max h_space base b : ℕ}
       StateTransitionSpec.clientState_bind, clientState_readGMProg, hr,
       StateTransitionSpec.clientState_bind, clientState_readGMProg, hq]
     by_cases hr0 : r = 0 <;> by_cases hq0 : 0 < q <;> simp [hr0, hq0] <;> rfl
-  · simp only [← PFunctor.FreeM.bind_eq_bind]
-    rw [memoryCost_bind, memoryCost_removeLastTailItemProg, hs1,
-      memoryCost_bind, memoryCost_readGMProg, clientState_readGMProg, hr,
-      memoryCost_bind, memoryCost_readGMProg, clientState_readGMProg, hq]
-    by_cases hr0 : r = 0 <;> by_cases hq0 : 0 < q
-    all_goals simp [hr0, hq0, memoryCost_pure]
-    omega
+  · prog_cost [memoryCost_removeLastTailItemProg, hs1, memoryCost_readGMProg,
+      clientState_readGMProg, hr, hq]
 
 -- Both layouts see the same tail-removal metadata. The count decreases by
 -- one whether or not the new tail is empty and a full slab must be demoted.
-private theorem removeTail_slab_spec {U V w N h_space base b : ℕ} {s : Memory.State}
+theorem removeTail_slab_spec {U V w N h_space base b : ℕ} {s : Memory.State}
     {gm gm' : ℕ → ℕ} (hb_pos : 0 < bucketBits N) (hinv : SlotStoreInv N gm)
     (hb : b < numBuckets N) (hr : 1 ≤ gm (gmRIdx b))
     (hgm : gm' = gmRemoveTail N gm b) (hread : gm' = gmAt base U V w N h_space s.mem) :
@@ -1081,7 +1077,7 @@ private theorem removeTail_slab_spec {U V w N h_space base b : ℕ} {s : Memory.
     rw [totalSlots_multi_eq hb_pos] at hcount
     omega
 
-private theorem popBackTailRemove_effect {U V w n_max h_space base b : ℕ}
+theorem popBackTailRemove_effect {U V w n_max h_space base b : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (s : Memory.State)
     (hinv : SlotStoreInv n_max (gmAt base U V w n_max h_space s.mem))
     (hb : b < numBuckets n_max)
@@ -1142,7 +1138,9 @@ private theorem popBackTailRemove_effect {U V w n_max h_space base b : ℕ}
   rw [hgm1_eq] at hj
   exact ⟨hq_slot b' hb' j hj, hv_slot b' hb' j hj⟩
 
-private abbrev PopBackSlotPost (U V w n_max h_space base b : ℕ)
+/-- Postcondition of `popBackSlotProg` summarizing its memory frame, `SlotStoreInv` preservation,
+payload agreement, and amortized `memoryCost` bound. -/
+abbrev PopBackSlotPost (U V w n_max h_space base b : ℕ)
     (s s' : Memory.State) : Prop :=
   let gm₀ := gmAt base U V w n_max h_space s.mem
   let gm' := gmAt base U V w n_max h_space s'.mem
@@ -1203,7 +1201,7 @@ private theorem popBackSlotProg_effect_single {U V w n_max h_space base b : ℕ}
     fun b' _ j _ => by simp only [slotOf, hb0, ↓reduceIte]; rw [hst, hq1, hv1]; exact ⟨rfl, rfl⟩,
     by unfold slotPotential; simp [hb0, hcost]⟩
 
-private theorem popBackSlotProg_effect_multi {U V w n_max h_space base b : ℕ}
+theorem popBackSlotProg_effect_multi {U V w n_max h_space base b : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (s : Memory.State)
     (hinv : SlotStoreInv n_max (gmAt base U V w n_max h_space s.mem))
     (hb : b < numBuckets n_max)

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.RefreshRound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Loop
-import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.Extract
 import Mathlib.Tactic.Linarith
 
@@ -474,23 +474,14 @@ private theorem rawGuess_sum (w : ℕ) (cost : List Bool → ℕ)
   classical
   let raw := BitString.enumList (2 * w)
   let yes (bits : List Bool) := decide (cost bits = 1)
-  have sumCount (xs : List (List Bool))
-      (h : ∀ bits ∈ xs, cost bits = 0 ∨ cost bits = 1) :
-      (xs.map cost).sum = xs.countP yes := by
-    rw [List.countP_eq_length_filter, List.length_filter_eq_sum]
-    congr 1
-    apply List.map_congr_left
-    intro bits hm
-    rcases h bits hm with hb | hb <;> simp [yes, hb]
   have count : (raw.map cost).sum = raw.countP yes := by
-    apply sumCount
+    apply List.sum_map_eq_countP
     intro bits hm
     by_cases h : (encodeReadWord bits).getLast? = some true
     · obtain ⟨reads, rfl⟩ :=
         (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hm)).mp h
-      rw [canonical]
-      split <;> simp
-    · exact Or.inl (reject bits hm h)
+      by_cases ha : accepts reads <;> simp [canonical, yes, ha]
+    · simp [yes, reject bits hm h]
   rw [count]
   have restrict : raw.countP yes = raw.countP (fun bits =>
       decide ((encodeReadWord bits).getLast? = some true) && yes bits) := by

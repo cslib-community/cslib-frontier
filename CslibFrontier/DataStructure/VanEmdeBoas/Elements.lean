@@ -34,6 +34,8 @@ the observation.
   finite-set observation.
 * `Tree.successor_elements_some_iff`, `Tree.successor_elements_none_iff`: strict successor and
   its absence are characterized by the finite set.
+* `Tree.successor_eq_successor_elements`: strict successor lookup computes the shared
+  `OrderedSet.successor` of the finite set.
 * `Tree.predecessor_elements_some_iff`, `Tree.predecessor_elements_none_iff`: strict predecessor
   and its absence are characterized by the finite set.
 * `Tree.predecessor_eq_predecessor_elements`: strict predecessor lookup computes the shared
@@ -83,6 +85,18 @@ theorem successor_elements_some_iff {t : Tree d} (ht : t.Valid) (x y : ℕ) :
 theorem successor_elements_none_iff {t : Tree d} (ht : t.Valid) (x : ℕ) :
     t.successor x = none ↔ ∀ z, z ∈ t.elements → z ≤ x := by
   simpa only [mem_elements_iff ht] using successor_eq_none_iff ht x
+
+/-- On a valid tree, strict successor lookup computes `OrderedSet.successor` of the stored
+finite set. -/
+theorem successor_eq_successor_elements {t : Tree d} (ht : t.Valid) (x : ℕ) :
+    t.successor x = OrderedSet.successor t.elements x := by
+  cases h : t.successor x with
+  | none =>
+    exact (OrderedSet.successor_eq_none_iff.mpr
+      ((successor_elements_none_iff ht x).mp h)).symm
+  | some y =>
+    exact (OrderedSet.successor_eq_some_iff.mpr
+      ((successor_elements_some_iff ht x y).mp h)).symm
 
 /-- The finite-set observation commutes with deletion of any key `x : ℕ`. -/
 theorem elements_erase {t : Tree d} (ht : t.Valid) (x : ℕ) :

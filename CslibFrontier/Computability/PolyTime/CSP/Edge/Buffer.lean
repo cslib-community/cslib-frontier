@@ -11,14 +11,11 @@ public import CslibFrontier.Computability.PolyTime.CSP.Table
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Defects
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Enumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Logics.Propositional.CNF.Occurrence
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.ProdSigma
-import CslibFrontier.Logics.Propositional.CNF.Occurrence
 
 /-!
 # Finite occurrence-label buffers
@@ -105,11 +102,7 @@ theorem poly_readRecord :
     ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × Record =>
       readRecord p.1.1 p.1.2 p.2)
       (encProd encBuffer encRecord) encBool := by
-  unfold readRecord
-  -- The realizing lookup saturates its binary index at the actual buffer length.
-  exact ComputableInPolyTime.listGetD_binary false (by fun_prop)
-    (ComputableInPolyTime.unary_to_binary.comp
-      (poly_idxOf (poly_records.comp (by fun_prop)) (by fun_prop)))
+  polytime [readRecord]
 
 attribute [local fun_prop] poly_readRecord
 
@@ -118,8 +111,8 @@ theorem poly_readWith {α : Type} {e : α ↪ List Bool}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
     (hb : ComputableInPolyTime bits e (encList encBool))
     (ho : ComputableInPolyTime o e encRecord) :
-    ComputableInPolyTime (fun x => readRecord (F x) (bits x) (o x)) e encBool :=
-  poly_readRecord.comp ((hF.prod hb).prod ho)
+    ComputableInPolyTime (fun x => readRecord (F x) (bits x) (o x)) e encBool := by
+  polytime [readRecord]
 
 theorem poly_semWith {α : Type} {e : α ↪ List Bool}
     {table : α → Table} {bits : α → List Bool}
@@ -133,19 +126,13 @@ attribute [local fun_prop] poly_readWith poly_semWith
 theorem poly_valid :
     ComputableInPolyTime (fun p : CSP Table ℕ × List Bool => valid p.1 p.2)
       encBuffer encBool := by
-  unfold valid
-  apply ComputableInPolyTime.allWithInput (by fun_prop)
-  fun_prop
+  polytime [valid]
 
 theorem poly_inconsistent :
     ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × ℕ =>
       inconsistent p.1.1 p.1.2 p.2)
       (encProd encBuffer encNat) encBool := by
-  unfold inconsistent
-  apply ComputableInPolyTime.anyWithInput
-  · exact (poly_product encRecord encRecord).comp
-      ((poly_records.comp (by fun_prop)).prod (poly_records.comp (by fun_prop)))
-  · fun_prop
+  polytime [inconsistent]
 
 /-- Work on bounded unary indices, with binary names unchanged. -/
 abbrev encFlip := encProd (encList encBool) (encList encUnary)
@@ -153,9 +140,8 @@ abbrev encFlip := encProd (encList encBool) (encList encUnary)
 theorem poly_flip :
     ComputableInPolyTime (fun p : List Bool × List ℕ => flip p.1 p.2)
       encFlip (encList encBool) := by
-  unfold flip
-  simp only [List.contains_eq_mem]
-  fun_prop
+  simp only [flip, List.contains_eq_mem]
+  polytime
 
 theorem poly_validWith {α : Type} {e : α ↪ List Bool}
     {F : α → CSP Table ℕ} {bits : α → List Bool}
@@ -169,8 +155,8 @@ theorem poly_inconsistentWith {α : Type} {e : α ↪ List Bool}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
     (hb : ComputableInPolyTime bits e (encList encBool))
     (hv : ComputableInPolyTime v e encNat) :
-    ComputableInPolyTime (fun x => inconsistent (F x) (bits x) (v x)) e encBool :=
-  poly_inconsistent.comp ((hF.prod hb).prod hv)
+    ComputableInPolyTime (fun x => inconsistent (F x) (bits x) (v x)) e encBool := by
+  polytime [inconsistent]
 
 attribute [local fun_prop] poly_valid poly_inconsistent poly_flip
 attribute [local fun_prop] poly_validWith poly_inconsistentWith

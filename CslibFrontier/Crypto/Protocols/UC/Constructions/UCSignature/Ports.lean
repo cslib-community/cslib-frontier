@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word interfaces of the signature functionality and the signature protocol
@@ -187,20 +184,20 @@ def verifyRequest :
 /-- Extracting a pending signing request from a routed backdoor reply is polynomial time. -/
 theorem computable_signRequest :
     ComputableInPolyTime signRequest sigIdealNetPort.reply (encSilentOption encBits) :=
-  (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-    ((ComputableInPolyTime.optionGetD _).comp
-      (encSigBackR_signPending_payload?_polyTime.prod
-        (ComputableInPolyTime.const none)))).of_enc_eq
+  (by realize_ppt [sigIdealNetPort, WordPort.sum, sigBackPort, WordPort.ofDecoder] :
+    ComputableInPolyTime
+      (Sum.elim (fun _ => none) fun r => (encSigBackR_signPending_payload? r).getD none)
+      sigIdealNetPort.reply (encSilentOption encBits)).of_enc_eq
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 /-- Extracting a pending verification request from a routed backdoor reply is polynomial time. -/
 theorem computable_verifyRequest :
     ComputableInPolyTime verifyRequest sigIdealNetPort.reply
       (encSilentOption encSigVerifyTriple) :=
-  (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-    ((ComputableInPolyTime.optionGetD _).comp
-      (encSigBackR_verifyPending_payload?_polyTime.prod
-        (ComputableInPolyTime.const none)))).of_enc_eq
+  (by realize_ppt [sigIdealNetPort, WordPort.sum, sigBackPort, WordPort.ofDecoder] :
+    ComputableInPolyTime
+      (Sum.elim (fun _ => none) fun r => (encSigBackR_verifyPending_payload? r).getD none)
+      sigIdealNetPort.reply (encSilentOption encSigVerifyTriple)).of_enc_eq
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 /-- The signer's slot transition `SigSlots.onSigner` is polynomial time on `encSigSlots`. -/
@@ -220,12 +217,7 @@ theorem computable_sigSlots_onSigner :
     (g4 := fun p => p.1.1.onSigner p.1.2 (.verify p.2.1 p.2.2.1 p.2.2.2))
     (g5 := fun p => p.1.1.onSigner p.1.2 .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-  · simp only [SigSlots.onSigner, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner]; polytime
+  all_goals realize_ppt [SigSlots.onSigner]
 
 /-- The verifier's slot transition `SigSlots.onVerifier` is polynomial time on `encSigSlots`. -/
 theorem computable_sigSlots_onVerifier :
@@ -242,11 +234,6 @@ theorem computable_sigSlots_onVerifier :
     (g4 := fun p => p.1.onVerifier (.verify p.2.1 p.2.2.1 p.2.2.2))
     (g5 := fun p => p.1.onVerifier .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
+  all_goals realize_ppt [SigSlots.onVerifier]
 
 end Cslib.Crypto.Protocols.UC

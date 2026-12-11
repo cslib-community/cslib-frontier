@@ -41,9 +41,9 @@ theorem computableInSpace_decision {E : ScheduleSearch.Evaluator} {M : MultiTape
   classical
   choose clock hpre hhalt hout hsize using fun a =>
     exists_first_decision P hE (enc a) (τ a) (hτ a)
+  have hM := machine_linearSpace E k P
   refine QueryMachine.computableInSpace (encS := encState E) (machine E k P)
-    (machine_query_inSpace E k P) (machine_next_inSpace E k P) (machine_emit_inSpace E k P)
-    (machine_halted_inSpace E k P) (machine_finish_inSpace E k P) clock hhalt hpre ?_
+    hM.query hM.next hM.emit hM.halted hM.finish clock hhalt hpre ?_
     (fun a => space k A P (enc a).length (τ a)) ?_ ⟨1, ?_⟩
   · intro w
     exact (hout w).symm

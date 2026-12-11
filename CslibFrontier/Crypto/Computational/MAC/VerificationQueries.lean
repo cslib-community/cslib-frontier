@@ -11,16 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -29,8 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # MAC security with verification queries
@@ -39,7 +28,7 @@ This module formalizes [BonehShoup2023], Section 6.2 (Attack Game 6.2 and Theore
 pp. 220–223) and Section 6.14 (Exercise 6.2, p. 246), in the computational word-level `MACScheme`
 model against uniform strict `IsOraclePPT` adversaries.
 
-In Attack Game 6.2 (`MACScheme.sufCmaVqGame`), an adversary `VqForger` interacts over a
+In Lean's model of Attack Game 6.2 (`MACScheme.sufCmaVqGame`), a `VqForger` interacts over a
 `Bool`-tagged word channel:
 * `(false, msg)` is a signing query: if `msg.length == M.msgLen n`, the challenger runs `M.sign sk
   msg`, prepends `(msg, tag)` to its query log, and returns `tag`; otherwise it returns `[]` without
@@ -52,6 +41,11 @@ In Attack Game 6.2 (`MACScheme.sufCmaVqGame`), an adversary `VqForger` interacts
   `(msg, tag) ∈ log` returns `[true]` (by `M.verify_sign`) without counting as a fresh forgery, and
   wrong-length messages return `[false]` without latching `won`.
 
+Exercise 6.7 (printed p. 248) changes win credit to message freshness. The word-level
+`MACScheme.eufCmaVqGame` uses the same query adapter and finite challenger as the strong
+game's typed view. Lean answers previously signed pairs, which Attack Game 6.2 excludes.
+Only a valid verification on a message absent from the signing log earns a win.
+
 ## Main definitions
 
 * `Cslib.Crypto.VqForger`, `Cslib.Crypto.VqForger.toTyped`,
@@ -63,6 +57,7 @@ In Attack Game 6.2 (`MACScheme.sufCmaVqGame`), an adversary `VqForger` interacts
 * `Cslib.Crypto.MACScheme.sufCmaVqOracle`, `Cslib.Crypto.MACScheme.sufCmaVqGame`,
   `Cslib.Crypto.MACScheme.SUFCMAVq`: the Attack Game 6.2 challenger, experiment, and security
   predicate on `MACScheme`.
+* `Cslib.Crypto.MACScheme.eufCmaVqGame`: the fresh-message verification experiment.
 * `Cslib.Crypto.sufToVqForger`: embeds a `Forger` into `VqForger` using one verification query.
 * `Cslib.Crypto.MACScheme.vqToSufForger`: the uniform guessing reduction of Theorem 6.1, sampling
   its planted verification-query index via `ProbComp.sampleModIndex (width n) (Qv n)` and truncating
@@ -74,6 +69,12 @@ In Attack Game 6.2 (`MACScheme.sufCmaVqGame`), an adversary `VqForger` interacts
 * `Cslib.Crypto.MACScheme.sufCmaVqGame_eq_vqForgeExperiment`: `sufCmaVqGame` has the exact law of
   `vqForgeExperiment` with `PK = Unit` and `(Signer.ofSign M.sign).restrict (·.length == M.msgLen
   n)`.
+* `Cslib.Crypto.MACScheme.succProbability_eufCmaVqGame_le_sufCmaVqGame`: message freshness
+  gives at most the success probability of pair freshness for the same word adversary.
+* `Cslib.Crypto.MACScheme.eval_sufCmaVqGame_eq_eufCmaVqGame_of_unique_tag`: the two
+  word games have the same win law when each admissible message has a unique valid tag.
+* `Cslib.Crypto.MACScheme.eval_eufCmaVqGame_sufToVqForger`: submitting the final candidate
+  as one verification query preserves the ordinary fresh-message win law.
 * `Cslib.Crypto.isOraclePPT_sufToVqForger`, `Cslib.Crypto.MACScheme.SUFCMAVq.sufCma`: Attack Game
   6.2 security implies `SUFCMA`.
 * `Cslib.Crypto.MACScheme.isOraclePPT_vqToSufForger`,
@@ -93,8 +94,8 @@ In Attack Game 6.2 (`MACScheme.sufCmaVqGame`), an adversary `VqForger` interacts
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 6.2 (Attack Game 6.2 and Theorem 6.1, pp. 220–223) and Section 6.14 (Exercise 6.2,
-  p. 246).
+  Section 6.2 (Attack Game 6.2 and Theorem 6.1, pp. 220–223) and Section 6.14
+  (Exercises 6.2 and 6.7, pp. 246 and 248).
 -/
 
 public section
@@ -273,21 +274,6 @@ theorem isPPTOn_run_sufCmaVqOracle (M : MACScheme) {adversary : VqForger}
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.sufCmaVqOracle caller.1 caller.2)) (adversary caller.1 [])).run ⟨[], false⟩) := by
   obtain ⟨c, d, hlen⟩ := M.sign_ppt.length_le
-  have hhandler : IsPPTOn
-      (encProd (encProd encUnary encBits)
-        (encProd (encProd encBool encBits) encVqState))
-      (encProd encBits encVqState)
-      (fun pair : (ℕ × List Bool) × ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-        M.sufCmaVqOracle pair.1.1 pair.1.2 pair.2.1 pair.2.2) := by
-    unfold sufCmaVqOracle
-    exact IsPPTOn.ite (by fun_prop)
-      (ComputableInPolyTime.isPPTOn (by
-        simp only [List.contains_eq_mem]
-        fun_prop))
-      (IsPPTOn.ite (by fun_prop)
-        ((M.isPPTOn_sign_comp (by fun_prop) (by fun_prop)).bind_with
-          (ComputableInPolyTime.isPPTOn (by fun_prop)))
-        (ComputableInPolyTime.isPPTOn (by fun_prop)))
   apply hadversary.run_interpret_preprocess
     (operationEncoding := encBool)
     (stateEncoding := encVqState)
@@ -295,9 +281,12 @@ theorem isPPTOn_run_sufCmaVqOracle (M : MACScheme) {adversary : VqForger}
     (initial := fun _ => (⟨[], false⟩ : VqOracleState (List Bool) (List Bool)))
     (resources := fun caller query =>
       4 * (c * (2 * caller.2.length + query.length + 2) ^ d) + 8 * query.length + 12)
-    (by fun_prop) hhandler
-    (by fun_prop)
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+    (by realize_ppt)
+    (by
+      simp only [sufCmaVqOracle, List.contains_eq_mem]
+      realize_ppt)
+    (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
   intro caller request st _ result hresult
   dsimp only [sufCmaVqOracle] at hresult
   split_ifs at hresult
@@ -371,7 +360,7 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (M : MACScheme) (adversary : VqForger)
           ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
           (fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
           (fun () => adversary.toTyped n [])) := by
-  simp only [sufCmaVqGame, vqForgeExperiment, pmf_norm]
+  simp only [sufCmaVqGame, vqForgeExperimentWithFreshness, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun sk _ => ?_
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_runState]
   dsimp only [VqForger.toTyped]
@@ -394,10 +383,10 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (M : MACScheme) (adversary : VqForger)
     (oracle' := fun req st => ProbComp.eval (M.sufCmaVqOracle n sk req st))
     (represent := represent)
     (step := fun ⟨b, raw⟩ st => by
-      dsimp only [sufCmaVqOracle, vqOracle, represent, StateT.run]
+      dsimp only [sufCmaVqOracle, vqOracle, vqOracleWithFreshness, represent, StateT.run]
       cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query, Signer.restrict,
-          Signer.ofSign]
+      · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query,
+          ProbOracleComp.logOracle, Signer.restrict, Signer.ofSign]
         by_cases hlen : raw.length = M.msgLen n
         · simp [hlen, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
         · simp [beq_eq_false_iff_ne.mpr hlen, hdef]
@@ -406,6 +395,30 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (M : MACScheme) (adversary : VqForger)
   change ((ProbOracleComp.runWith _ (adversary n []) (represent ⟨[], false⟩)).bind _) = _
   rw [← hsim, PMF.bind_map]
   rfl
+
+/-- The word-level fresh-message verification game of [BonehShoup2023], Version 0.6,
+Exercise 6.7 (printed p. 248). Run `adversary n []` using the typed query adapter and
+length-restricted signing and verification of `sufCmaVqGame`. Verification replies are
+total, including on pairs the source's Attack Game 6.2 excludes. A valid query wins only
+if its message is absent from the signing log at the time of verification. -/
+@[expose] noncomputable def eufCmaVqGame (M : MACScheme) (adversary : VqForger) (n : ℕ) :
+    ProbComp Bool :=
+  vqForgeExperimentWithFreshness (((), ·) <$> M.keyGen n)
+    ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
+    (fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
+    freshMessage (fun () => adversary.toTyped n [])
+
+/-- The same word adversary wins at most as often with message freshness as with pair
+freshness. Both games give total verification replies. This compares win probabilities
+for the two models and uses no restriction on the adversary's query budget. -/
+theorem succProbability_eufCmaVqGame_le_sufCmaVqGame (M : MACScheme)
+    (adversary : VqForger) (n : ℕ) :
+    Game.succProbability (M.eufCmaVqGame adversary n).eval ≤
+      Game.succProbability (M.sufCmaVqGame adversary n).eval := by
+  rw [eufCmaVqGame, M.sufCmaVqGame_eq_vqForgeExperiment]
+  exact succProbability_vqForgeExperimentWithFreshness_mono
+    (fresh := freshMessage) (fresh' := freshPair)
+    (fun _ _ _ h => freshPair_of_freshMessage h) (fun () => adversary.toTyped n [])
 
 /-- An adversary making `0` verification queries at security parameter `n` wins `sufCmaVqGame` with
 probability `0`. -/
@@ -444,7 +457,7 @@ theorem isOraclePPT_sufToVqForger {tagBound : ℕ → ℕ}
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
     {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encFinEnum Unit) (sufToVqForger tagBound adversary) := by
-  have hrun : IsOraclePPTOn (encProd encUnary encBits)
+  have _ : IsOraclePPTOn (encProd encUnary encBits)
       (encProd (encProd encBits encBits) (encFinEnum Unit))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
@@ -458,19 +471,85 @@ theorem isOraclePPT_sufToVqForger {tagBound : ℕ → ℕ}
       (prepare := id)
       (initial := fun _ => ())
       (resources := fun caller _ => tagBound caller.1)
-      (by polytime)
-      (by ppt [sufToVqStep])
-      (ComputableInPolyTime.const ())
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
+      (by realize_ppt)
+      (by realize_ppt [sufToVqStep])
+      (by realize_ppt)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request _ _ result hresult
     unfold sufToVqStep at hresult
     obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     obtain ⟨rawTag, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
     exact ⟨trivial, List.length_take_le _ _, by simp⟩
-  unfold sufToVqForger
-  exact (hrun.bind (by ppt)).isOraclePPT
+  realize_ppt [sufToVqForger]
 
 namespace MACScheme
+
+private theorem eval_vqForgeExperimentWithFreshness_sufToVqForger (M : MACScheme)
+    {tagBound : ℕ → ℕ} {n : ℕ}
+    (htagBound : ∀ sk ∈ (M.keyGen n).eval.support,
+      ∀ msg, msg.length = M.msgLen n →
+      ∀ tag ∈ (M.sign sk msg).eval.support, tag.length ≤ tagBound n)
+    (fresh : List Bool → List Bool → List (List Bool × List Bool) → Bool)
+    (adversary : Forger) :
+    (vqForgeExperimentWithFreshness (((), ·) <$> M.keyGen n)
+      ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
+      (fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
+      fresh (fun () => (sufToVqForger tagBound adversary).toTyped n [])).eval =
+        (M.toForgeExperiment ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
+          fresh adversary n).eval := by
+  simp only [vqForgeExperimentWithFreshness, toForgeExperiment, forgeExperiment, pmf_norm,
+    ProbOracleComp.runLogWith, ProbOracleComp.eval_runState]
+  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
+  dsimp only [VqForger.toTyped, Forger.toTyped, sufToVqForger]
+  rw [ProbOracleComp.runWith_interpret_sumHandler]
+  have hsample (k : ℕ) :
+      OracleComp.query (spec := probOracleSpec (fun _ : List Bool => List Bool)) (.inl k) =
+        ProbOracleComp.sample (ProbComp.unifFin k) := rfl
+  simp only [hsample, ProbOracleComp.runWith_interpret_sumHandler]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret,
+    PMF.bind_map, PMF.bind_bind]
+  let signer := (Signer.ofSign M.sign).restrict (·.length == M.msgLen n)
+  let typedStep (q : List Bool ⊕ (List Bool × List Bool)) (st : VqOracleState _ _) :=
+    (vqOracleWithFreshness signer
+      (fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
+      fresh () sk q st).eval
+  let wordStep (q : Bool × List Bool) :=
+    ProbOracleComp.runWith typedStep
+      (if q.1 then (fun ok : Bool => [ok]) <$>
+        ProbOracleComp.query (Sum.inr (undelimit q.2, dropDelimited q.2))
+      else ProbOracleComp.query (Sum.inl q.2))
+  let represent (log : List (List Bool × List Bool)) :
+      Unit × VqOracleState (List Bool) (List Bool) := ((), ⟨log, false⟩)
+  have hsim := ProbOracleComp.runWith_map_state
+    (oracle := fun req =>
+      ProbOracleComp.runWith (fun q s => (ProbOracleComp.logOracle (signer sk) q s).eval)
+        (ProbOracleComp.query req.2))
+    (oracle' := fun req state =>
+      (ProbOracleComp.runWith wordStep ((sufToVqStep (tagBound n) req).run state.1)
+        state.2).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
+    (represent := represent)
+    (step := fun ⟨⟨⟩, msg⟩ log => by
+      dsimp only [sufToVqStep, StateT.run, represent, wordStep, typedStep]
+      simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, vqOracleWithFreshness, Signer.ofSign, Signer.restrict,
+        signer, ProbOracleComp.logOracle, pmf_norm]
+      by_cases hmsg : msg.length = M.msgLen n
+      · simp only [hmsg, beq_self_eq_true, ↓reduceIte, StateT.run, Signer.ofSign, Signer.restrict,
+          ProbOracleComp.logOracle, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
+          Prod.map, id_eq]
+        rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
+        refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
+        simp only [Function.comp_apply, List.take_of_length_le (htagBound sk hsk msg hmsg tag htag)]
+      · simp [StateT.run, ProbOracleComp.logOracle, Signer.restrict,
+          beq_eq_false_iff_ne.mpr hmsg, Prod.map, pmf_norm,
+          show (default : List Bool) = [] from rfl])
+    (adversary n []) []
+  have hinit : ((), (⟨[], false⟩ : VqOracleState (List Bool) (List Bool))) = represent [] := rfl
+  rw [hinit, ← hsim, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨msg, tag⟩, log⟩ _ => ?_
+  simp [represent, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    vqOracleWithFreshness, encProd_apply, encBits_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append, pmf_norm]
 
 /-- When `tagBound n` upper-bounds honest tag lengths on `M.msgLen n`-bit messages, running
 `sufToVqForger tagBound adversary` in `M.sufCmaVqGame` has the exact Boolean law of
@@ -482,40 +561,21 @@ theorem eval_sufCmaVqGame_sufToVqForger (M : MACScheme) {tagBound : ℕ → ℕ}
     (adversary : Forger) :
     ProbComp.eval (M.sufCmaVqGame (sufToVqForger tagBound adversary) n) =
       ProbComp.eval (M.sufCmaGame adversary n) := by
-  simp only [sufCmaVqGame, sufCmaGame, sufToVqForger, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret, PMF.bind_map]
-  let represent (pairs : List (List Bool × List Bool)) :
-      Unit × VqOracleState (List Bool) (List Bool) := ((), ⟨pairs, false⟩)
-  have hinit : ((), (⟨[], false⟩ : VqOracleState (List Bool) (List Bool))) = represent [] := rfl
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := fun req s => ProbComp.eval (M.signingPairOracle n sk req s))
-    (oracle' := fun req state =>
-      (ProbOracleComp.runWith (fun q st => ProbComp.eval (M.sufCmaVqOracle n sk q st))
-        ((sufToVqStep (tagBound n) req).run state.1) state.2).map
-        (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-    (represent := represent)
-    (step := fun ⟨⟨⟩, msg⟩ pairs => by
-      dsimp only [sufToVqStep, sufCmaVqOracle, signingPairOracle, signingPairOracleOn, StateT.run,
-        represent]
-      by_cases hmsg : msg.length = M.msgLen n
-      · simp only [hmsg, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-          ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, Prod.map, pmf_norm]
-        refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
-        rw [List.take_of_length_le (htagBound sk hsk msg hmsg tag htag)]
-        rfl
-      · simp [hmsg, beq_eq_false_iff_ne.mpr hmsg, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query])
-    (adversary n []) []
-  rw [hinit, ← hsim, PMF.bind_map, PMF.bind_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨msg, tag⟩, pairs⟩ _ => ?_
-  simp only [represent, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, sufCmaVqOracle, ↓reduceIte, ProbOracleComp.runWith_pure,
-    Bool.false_or, encProd_apply, encBits_apply, undelimit_delimit_append,
-    dropDelimited_delimit_append, pmf_norm]
-  cases msg.length == M.msgLen n <;> cases !pairs.contains (msg, tag) <;>
-    cases M.verify sk msg tag <;> rfl
+  rw [M.sufCmaVqGame_eq_vqForgeExperiment, M.sufCmaGame_eq_forgeExperiment]
+  exact M.eval_vqForgeExperimentWithFreshness_sufToVqForger htagBound freshPair adversary
+
+/-- With honest signing replies within `tagBound n`, submitting the ordinary forger's
+final candidate as its sole verification query preserves the fresh-message win law.
+The word adapter is certified by `isOraclePPT_sufToVqForger`. -/
+theorem eval_eufCmaVqGame_sufToVqForger (M : MACScheme) {tagBound : ℕ → ℕ} {n : ℕ}
+    (htagBound : ∀ sk ∈ (M.keyGen n).eval.support,
+      ∀ msg, msg.length = M.msgLen n →
+      ∀ tag ∈ (M.sign sk msg).eval.support, tag.length ≤ tagBound n)
+    (adversary : Forger) :
+    (M.eufCmaVqGame (sufToVqForger tagBound adversary) n).eval =
+      (M.eufCmaGame adversary n).eval := by
+  rw [eufCmaVqGame, M.eufCmaGame_eq_forgeExperiment]
+  exact M.eval_vqForgeExperimentWithFreshness_sufToVqForger htagBound freshMessage adversary
 
 /-- Attack Game 6.2 security (`SUFCMAVq`) implies standard strong unforgeability (`SUFCMA`). -/
 theorem SUFCMAVq.sufCma {M : MACScheme} (h : M.SUFCMAVq) : M.SUFCMA := by
@@ -575,33 +635,8 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
     (hQv : ComputableInPolyTime Qv encUnary encUnary)
     {adversary : VqForger} (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT (encProd encBits encBits) (M.vqToSufForger tagBound width Qv adversary) := by
-  have hmsgLen := M.msgLen_polyTime
-  have hsample := (isPPTOn_sampleModIndex (input := encProd encUnary encBits)
-    (width := fun p : ℕ × List Bool => width p.1)
-    (bound := fun p : ℕ × List Bool => Qv p.1)
-    (by polytime) (by polytime)).isOraclePPTOn (Operation := Unit)
   let ECaller := encProd (encProd encUnary encBits) encUnary
-  have hhandler : IsOraclePPTOn
-      (encProd ECaller
-        (encProd (encProd encBool encBits) encVqPlantedState))
-      (encProd encBits encVqPlantedState)
-      (fun pair : ((ℕ × List Bool) × ℕ) ×
-          ((Bool × List Bool) ×
-            ProbOracleComp.PlantedOracleState (List Bool × List Bool)
-              (List (List Bool × List Bool))) =>
-        M.vqToSufHandler pair.1.1.1 (tagBound pair.1.1.1) pair.2.1 pair.2.2) := by
-    have hcontains : ComputableInPolyTime
-        (fun pair : ((ℕ × List Bool) × ℕ) ×
-            ((Bool × List Bool) ×
-              ProbOracleComp.PlantedOracleState (List Bool × List Bool)
-                (List (List Bool × List Bool))) =>
-          pair.2.2.oracleState.contains (undelimit pair.2.1.2, dropDelimited pair.2.1.2))
-        (encProd ECaller (encProd (encProd encBool encBits) encVqPlantedState))
-        encBool := by
-      simp only [List.contains_eq_mem]
-      fun_prop
-    ppt [vqToSufHandler]
-  have hrun : IsOraclePPTOn ECaller
+  have _ : IsOraclePPTOn ECaller
       (encProd (encFinEnum Unit) encVqPlantedState)
       (fun caller : (ℕ × List Bool) × ℕ =>
         (OracleComp.interpret
@@ -618,12 +653,12 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
         ProbOracleComp.PlantedOracleState.init caller.2 ([], []) [])
       (resources := fun caller query =>
         4 * tagBound caller.1.1 + 8 * query.length + 16)
-      (by polytime) hhandler
+      (by realize_ppt)
       (by
-        dsimp only [ECaller, ProbOracleComp.PlantedOracleState.init,
-          ProbOracleComp.PlantedState.init]
-        fun_prop)
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
+        simp only [vqToSufHandler, List.contains_eq_mem]
+        realize_ppt)
+      (by realize_ppt [ProbOracleComp.PlantedOracleState.init, ProbOracleComp.PlantedState.init])
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request st _ result hresult
     unfold vqToSufHandler at hresult
     have hframe := length_undelimit_add_dropDelimited_le request.2
@@ -640,9 +675,7 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
       refine ⟨trivial, by simp, ?_⟩
       enc_len [encVqPlantedState_apply, encVqPlantedStateFields,
         encMsgTagPlanted_apply, encMsgTagPlantedFields]
-  unfold vqToSufForger
-  exact (hsample.bind_with (hrun.bind
-    ((ComputableInPolyTime.isPPTOn (by fun_prop)).isOraclePPTOn (Operation := Unit)))).isOraclePPT
+  realize_ppt [vqToSufForger]
 
 /-- `M.vqToSufForger` makes at most `Q_s` signing queries whenever `adversary n []` makes at most
 `Q_s` signing queries. -/
@@ -786,6 +819,23 @@ private theorem signer_restrict_verify (M : MACScheme) (n : ℕ)
   obtain rfl := Option.some.inj hprog
   simp [hlen, M.verify_sign n sk hsk msg (beq_iff_eq.mp hlen) tag htag]
 
+/-- If each in-domain message has at most one valid tag under a sampled key at `n`,
+the pair-fresh and message-fresh word verification games have the same win distribution.
+An accepted tag then agrees with every tag returned earlier for its message. -/
+theorem eval_sufCmaVqGame_eq_eufCmaVqGame_of_unique_tag (M : MACScheme)
+    (adversary : VqForger) (n : ℕ)
+    (huniq : ∀ sk ∈ (M.keyGen n).eval.support, ∀ msg, msg.length = M.msgLen n →
+      ∀ tag tag', M.verify sk msg tag = true → M.verify sk msg tag' = true → tag = tag') :
+    (M.sufCmaVqGame adversary n).eval = (M.eufCmaVqGame adversary n).eval := by
+  rw [M.sufCmaVqGame_eq_vqForgeExperiment, eufCmaVqGame]
+  apply eval_vqForgeExperiment_eq_freshMessage_of_unique
+  rintro ⟨⟨⟩, sk⟩ hkeys msg tag htag log program hprog tag' hreply
+  have htag' := signer_restrict_verify M n ((), sk) hkeys log msg program hprog tag' hreply
+  simp only [ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq, true_and] at hkeys
+  obtain ⟨sk, hsk, rfl⟩ := hkeys
+  simp only [Bool.and_eq_true, beq_iff_eq] at htag htag'
+  exact huniq sk hsk msg htag.1 tag' tag htag'.2 htag.2
+
 /-- **Theorem 6.1, quantitative fair-coin loss bound** ([BonehShoup2023], Section 6.2, Theorem 6.1,
 pp. 221–223): when `tagBound n` bounds honest tag lengths on `M.msgLen n`-bit messages and
 `adversary n []` makes at most `Qv n` verification queries, `M.sufCmaVqGame adversary n` succeeds
@@ -905,23 +955,7 @@ def vqMacToPrfDistinguisher (adversary : VqForger) : OracleDistinguisher :=
 theorem isOraclePPT_vqMacToPrfDistinguisher {adversary : VqForger}
     (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT encBool (vqMacToPrfDistinguisher adversary) := by
-  let ECaller := encProd encUnary encBits
-  have hhandler : IsOraclePPTOn
-      (encProd ECaller (encProd (encProd encBool encBits) encVqState))
-      (encProd encBits encVqState)
-      (fun pair : (ℕ × List Bool) ×
-          ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-        vqMacToPrfStep pair.1.1 pair.2.1 pair.2.2) := by
-    have hcontains : ComputableInPolyTime
-        (fun pair : (ℕ × List Bool) ×
-            ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-          pair.2.2.log.contains (undelimit pair.2.1.2, dropDelimited pair.2.1.2))
-        (encProd ECaller (encProd (encProd encBool encBits) encVqState))
-        encBool := by
-      simp only [List.contains_eq_mem]
-      fun_prop
-    ppt [vqMacToPrfStep]
-  have hrun : IsOraclePPTOn ECaller
+  have _ : IsOraclePPTOn (encProd encUnary encBits)
       (encProd (encFinEnum Unit) encVqState)
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
@@ -935,9 +969,12 @@ theorem isOraclePPT_vqMacToPrfDistinguisher {adversary : VqForger}
       (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
       (initial := fun _ => ⟨[], false⟩)
       (resources := fun caller query => 8 * caller.1 + 8 * query.length + 12)
-      (by polytime) hhandler
-      (by fun_prop)
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
+      (by realize_ppt)
+      (by
+        simp only [vqMacToPrfStep, List.contains_eq_mem]
+        realize_ppt)
+      (by realize_ppt)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request st _ result hresult
     dsimp only [vqMacToPrfStep] at hresult
     split_ifs at hresult
@@ -953,9 +990,7 @@ theorem isOraclePPT_vqMacToPrfDistinguisher {adversary : VqForger}
       have htake := List.length_take_le caller.1 rawTag
       refine ⟨trivial, htake.trans (by lia), ?_⟩
       enc_len [encVqState_apply, encVqStateFields]
-  unfold vqMacToPrfDistinguisher
-  exact (hrun.bind
-    ((ComputableInPolyTime.isPPTOn (by fun_prop)).isOraclePPTOn (Operation := Unit))).isOraclePPT
+  realize_ppt [vqMacToPrfDistinguisher]
 
 /-- `vqMacToPrfDistinguisher` queries the external PRF oracle only on `n`-bit signing messages and
 `(n, n)`-bit verification pairs, so its PRF query count is bounded by any budget `Q` on those

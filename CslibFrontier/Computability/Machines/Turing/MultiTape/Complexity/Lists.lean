@@ -14,6 +14,7 @@ import Mathlib.Tactic.Linarith
 import CslibFrontier.Tactic.EncLen
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
+import Mathlib.Data.List.Flatten
 
 /-!
 # List operations with bounds of given degrees

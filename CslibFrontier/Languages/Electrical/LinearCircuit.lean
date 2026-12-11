@@ -34,7 +34,8 @@ Branch `b` has voltage `v_b = φ_pos - φ_neg`, with `φ_0 = 0`, and current `i_
 `v_b i_b < 0`. `Netlist.check` rejects a netlist that names a node above `nodes`, an input port
 at or above `inputs`, or a nonpositive `R`, `C` or `L`. No other element (diodes, transistors,
 switches, mutual inductance, current-controlled sources, nonlinear or time-varying values) is in
-the language.
+the language. Diodes and level-1 MOSFETs, as nonlinear branches beside a netlist, are in
+`CslibFrontier.Languages.Electrical.NonlinearCircuit`.
 
 ## Kirchhoff semantics
 
@@ -107,7 +108,8 @@ decoupling.
 ## Main results
 
 * `Cslib.Electrical.Netlist.isTrajectoryOn_iff`: circuit trajectories are exactly the solutions
-  of the modified nodal equations.
+  of the modified nodal equations. The forward direction,
+  `Cslib.Electrical.Netlist.IsTrajectoryOn.isSolutionOn`, holds on every time set.
 * `Cslib.Electrical.Netlist.E_apply`, `F_apply`, `G_apply`, `b_apply`: the entries of `mna` are
   the rational stamps `eEntry`, `fEntry`, `gEntry` and `bEntry`.
 * `Cslib.Electrical.Netlist.probeRows_mulVec`: the probe rows compute the probed quantities.
@@ -176,6 +178,12 @@ inductive Probe where
   | voltage (p q : ℕ)
   /-- The current of branch `b` (0-based position in `Netlist.branches`). -/
   | current (b : ℕ)
+
+@[expose] section
+
+deriving instance DecidableEq for Element, Branch, Netlist, Probe
+
+end
 
 /-! ### Well-formedness -/
 
@@ -425,7 +433,8 @@ namespace Netlist
 
 variable {c : Netlist}
 
-private theorem branch_eq (b : Fin c.branches.length) : c.branch b = c.branches.get b := by
+/-- `Netlist.branch` at a position of the list is the branch there. -/
+theorem branch_eq (b : Fin c.branches.length) : c.branch b = c.branches.get b := by
   simp [branch, List.getD_eq_getElem?_getD]
 
 /-- Entry `(r, j)` of `E` in the modified nodal equations is `eEntry r j`. -/
@@ -544,38 +553,57 @@ private theorem Element.law_iff {n m : ℕ} {e : Element} (he : e.check n m = tr
         (e.stamp.fC : ℝ) * (potential (φ t) e.stamp.cp - potential (φ t) e.stamp.cn) +
         inputValue (w t) e.stamp.input + (e.stamp.src : ℝ)) s t := by
   cases e with
-  | resistor R =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
-      one_mul, Rat.cast_neg, neg_mul, inputValue, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | capacitor C =>
+  | capacitor C | inductor C =>
     have hC : (C : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
       one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hC]
-  | inductor L =>
-    have hL : (L : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
+  | _ =>
+    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,
+      Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue, hasDerivWithinAt_zero_iff hs]
+    constructor <;> intro h <;> linarith
+
+/-- The forward direction of `Element.law_iff`, which needs no unique derivatives: the
+algebraic laws give the constant `0` under the derivative. -/
+private theorem Element.law_imp {n m : ℕ} {e : Element} (he : e.check n m = true) {v i : ℝ → ℝ}
+    {φ : ℝ → Fin n → ℝ} {w : ℝ → Fin m → ℝ} {s : Set ℝ} {t : ℝ} (h : e.Law v i φ w s t) :
+    HasDerivWithinAt (fun τ => (e.stamp.eV : ℝ) * v τ + (e.stamp.eI : ℝ) * i τ)
+      ((e.stamp.fV : ℝ) * v t + (e.stamp.fI : ℝ) * i t +
+        (e.stamp.fC : ℝ) * (potential (φ t) e.stamp.cp - potential (φ t) e.stamp.cn) +
+        inputValue (w t) e.stamp.input + (e.stamp.src : ℝ)) s t := by
+  have h0 : ∀ y : ℝ, y = 0 → HasDerivWithinAt (fun _ : ℝ => (0 : ℝ)) y s t :=
+    fun y hy => by rw [hy]; exact hasDerivWithinAt_const t s (0 : ℝ)
+  cases e with
+  | capacitor C | inductor C =>
+    have hC : (C : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
-      one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hL]
-  | voltageSource E input =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_neg,
-      Rat.cast_one, neg_mul, one_mul, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | currentSource J input =>
+      one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hC] at h ⊢
+    exact h
+  | _ =>
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,
-      Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | vccs g cp cn =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,
-      Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | vcvs μ cp cn =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero,
-      Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
+      Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue] at h ⊢
+    exact h0 _ (by linarith)
 
 namespace Netlist
 
 variable {c : Netlist}
+
+/-- **Circuit trajectories solve the modified nodal equations**, on every time set: the forward
+direction of `isTrajectoryOn_iff`, which needs no unique derivatives. -/
+theorem IsTrajectoryOn.isSolutionOn (hc : c.check = true) {s : Set ℝ} {u : ℝ → Fin c.inputs → ℝ}
+    {φ : ℝ → Fin c.nodes → ℝ} {i : ℝ → Fin c.branches.length → ℝ}
+    (h : c.IsTrajectoryOn u φ i s) :
+    c.mna.IsSolutionOn u (fun t => Fin.append (φ t) (i t)) s := by
+  intro t ht
+  rw [hasDerivWithinAt_pi, Fin.forall_fin_add]
+  refine ⟨fun k => ?_, fun b => ?_⟩
+  · simp only [Pi.add_apply, E_mulVec_castAdd, F_mulVec_castAdd, G_mulVec_castAdd, b_castAdd,
+      add_zero, h.kcl t ht k, neg_zero]
+    exact hasDerivWithinAt_const t s 0
+  · have hb : (c.branches.get b).elem.check c.nodes c.inputs = true := by
+      simp only [check, List.all_eq_true, Bool.and_eq_true] at hc
+      exact (hc _ (List.get_mem _ _)).2
+    simpa only [Pi.add_apply, E_mulVec_natAdd, F_mulVec_natAdd, G_mulVec_natAdd, b_natAdd] using
+      Element.law_imp hb (h.law t ht b)
 
 /-- **Circuit trajectories are the solutions of the modified nodal equations.** For a
 well-formed netlist and a time set with unique derivatives (such as `[0, ∞)`), potentials `φ` and
@@ -600,11 +628,8 @@ theorem isTrajectoryOn_iff (hc : c.check = true) {s : Set ℝ} (hs : UniqueDiffO
         exact (hc _ (List.get_mem _ _)).2
       rw [Element.law_iff hb (hs t ht)]
       simp only [Pi.add_apply, E_mulVec_natAdd, F_mulVec_natAdd, G_mulVec_natAdd, b_natAdd]
-  constructor
-  · intro h t ht
-    exact (hrow t ht).2 ⟨h.kcl t ht, h.law t ht⟩
-  · intro h
-    exact ⟨fun t ht => ((hrow t ht).1 (h t ht)).1, fun t ht => ((hrow t ht).1 (h t ht)).2⟩
+  refine ⟨fun h => h.isSolutionOn hc, fun h => ?_⟩
+  exact ⟨fun t ht => ((hrow t ht).1 (h t ht)).1, fun t ht => ((hrow t ht).1 (h t ht)).2⟩
 
 /-- The probe rows compute the probed quantities. -/
 theorem probeRows_mulVec (probes : List Probe) (φ : Fin c.nodes → ℝ)

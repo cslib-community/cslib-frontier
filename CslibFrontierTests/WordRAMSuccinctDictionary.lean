@@ -366,7 +366,7 @@ theorem nonvacuous_seq_expected_amortized_multi :
   rcases hmain with ⟨ν₀, ν_final, T_ops, hinit, hsteps, _, hrep, hamort⟩
   exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hrep, hamort⟩
 
-/-! ## 6. Encoding-preservation witnesses for Feistel-dispatched argument records -/
+/-! ## 6. Encoding-preservation witnesses for argument records -/
 
 theorem hashKeyArgsWords_eq_tuple (base key hashVal : ℕ) :
     hashKeyArgsWords ⟨base, key, hashVal⟩ =
@@ -381,6 +381,27 @@ theorem deleteFinishHashArgsWords_eq_tuple
     deleteFinishHashArgsWords ⟨base, key, hashVal, found, delIdx, delPhys, lastHashVal⟩ =
       WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ)
         ((((base, key), hashVal), ((found, delIdx), delPhys)), lastHashVal) := by
+  funext i
+  fin_cases i <;> rfl
+
+theorem deleteSwapArgsWords_eq_tuple (base bucket idx phys microLast lastIdx : ℕ) :
+    deleteSwapArgsWords { base, bucket, idx, phys, microLast, lastIdx } =
+      WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ))
+        ((((base, bucket), idx), phys), (microLast, lastIdx)) := by
+  funext i
+  fin_cases i <;> rfl
+
+theorem deleteFoundArgsWords_eq_tuple (base bucket idx phys micro microLast : ℕ) :
+    deleteFoundArgsWords { base, bucket, idx, phys, micro, microLast } =
+      WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ))
+        ((((base, bucket), idx), phys), (micro, microLast)) := by
+  funext i
+  fin_cases i <;> rfl
+
+theorem deleteFinishArgsWords_eq_tuple (base bucket found idx phys micro microLast : ℕ) :
+    deleteFinishArgsWords { base, bucket, found, idx, phys, micro, microLast } =
+      WordEncoding.encode (α := ((((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ)
+        (((((base, bucket), (found, idx)), phys), micro), microLast) := by
   funext i
   fin_cases i <;> rfl
 

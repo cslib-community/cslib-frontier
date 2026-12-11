@@ -56,7 +56,7 @@ theorem saksZhouBaseCounts_inSpace {k : ℕ} {State : Type} [Fintype State]
           length_encNat_le_log2 (length_le_encProd_right enc encBits p)⟩).weaken hlog
   have hi := queryIndex_budget (k := k) hB hr
   have hread : ComputableInSpace (fun p : ℕ × (α × List Bool) => p.2.2[p.1]?)
-      (encProd encNat e) (encOption encBool)
+      (encProd encNat e) (encSilentOption encBool)
       (fun p => (encNat p.1).length + Nat.log2 (e p.2).length) :=
     (inputBit encBits).comp_logSpace_context
       (f := fun p : ℕ × (α × List Bool) => (p.1, p.2.2)) (by fun_prop)
