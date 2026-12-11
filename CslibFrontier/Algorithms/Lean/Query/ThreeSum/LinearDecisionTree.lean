@@ -40,9 +40,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Deterministic Linear Decision Trees for Real 3SUM, Convolution-3SUM, and `k`-SUM
 
-This module formalizes deterministic linear decision tree upper bounds over arbitrary ordered
-abelian groups and ordered fields (in particular `ℝ`, and unrestricted `ℤ` via `ℤ ↪ ℝ`) in CSLib's
-query-complexity monad `Cslib.FreeM` (`Cslib.Algorithms.Lean.Query.FreeM`).
+This module formalizes deterministic linear decision tree upper bounds over `ℝ` (and
+unrestricted `ℤ` via `ℤ ↪ ℝ`) for the headline 3SUM, Convolution-3SUM, and `k`-SUM algorithms
+in CSLib's query-complexity monad `Cslib.FreeM` (`Cslib.Algorithms.Lean.Query.FreeM`), built
+on polymorphic query/permutation helpers over ordered abelian groups and hyperplane-arrangement
+counting bounds over ordered fields.
 
 ## Architecture
 
@@ -307,13 +309,14 @@ inductive LinearSignQuery (n s : ℕ) : Type → Type where
     (LinearSignQuery.askM q).countQueries (honestLinearOracle x) = 1 := rfl
 
 /-- Embed a program of arity `s₁` into a program of larger arity `s₂` (`s₁ ≤ s₂`). -/
-def weakenLinear {n s₁ s₂ : ℕ} (h : s₁ ≤ s₂) {α : Type}
+@[expose] def weakenLinear {n s₁ s₂ : ℕ} (h : s₁ ≤ s₂) {α : Type}
     (p : FreeM (LinearSignQuery n s₁) α) : FreeM (LinearSignQuery n s₂) α :=
   p.liftM fun | .ask q => LinearSignQuery.askM (q.weaken h)
 
-@[simp] theorem eval_weakenLinear {n s₁ s₂ : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
-    (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G) (p : FreeM (LinearSignQuery n s₁) α) :
-    (weakenLinear h p).eval (honestLinearOracle x) = p.eval (honestLinearOracle x) := by
+/-- Evaluation of `weakenLinear h p` under any general ternary sign oracle `oracle`. -/
+theorem eval_weakenLinear_oracle {n s₁ s₂ : ℕ} (h : s₁ ≤ s₂) {α : Type}
+    (oracle : {ι : Type} → LinearSignQuery n s₂ ι → ι) (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).eval oracle = p.eval fun | .ask q => oracle (.ask (q.weaken h)) := by
   unfold weakenLinear
   rw [FreeM.eval_liftM]
   congr 1
@@ -321,16 +324,30 @@ def weakenLinear {n s₁ s₂ : ℕ} (h : s₁ ≤ s₂) {α : Type}
   cases q with
   | ask q => rfl
 
-@[simp] theorem countQueries_weakenLinear {n s₁ s₂ : ℕ} {G : Type*} [AddCommGroup G]
-    [LinearOrder G] (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
-    (p : FreeM (LinearSignQuery n s₁) α) :
-    (weakenLinear h p).countQueries (honestLinearOracle x) =
-      p.countQueries (honestLinearOracle x) := by
+/-- Query count of `weakenLinear h p` under any general ternary sign oracle `oracle`. -/
+theorem countQueries_weakenLinear_oracle {n s₁ s₂ : ℕ} (h : s₁ ≤ s₂) {α : Type}
+    (oracle : {ι : Type} → LinearSignQuery n s₂ ι → ι) (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).countQueries oracle =
+      p.countQueries fun | .ask q => oracle (.ask (q.weaken h)) := by
   unfold weakenLinear
   rw [FreeM.countQueries, FreeM.cost_liftM]
   congr 1
   · funext ι q; cases q; rfl
   · funext ι q; cases q; rfl
+
+@[simp] theorem eval_weakenLinear {n s₁ s₂ : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
+    (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G) (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).eval (honestLinearOracle x) = p.eval (honestLinearOracle x) := by
+  rw [eval_weakenLinear_oracle]
+  congr 1
+
+@[simp] theorem countQueries_weakenLinear {n s₁ s₂ : ℕ} {G : Type*} [AddCommGroup G]
+    [LinearOrder G] (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
+    (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).countQueries (honestLinearOracle x) =
+      p.countQueries (honestLinearOracle x) := by
+  rw [countQueries_weakenLinear_oracle]
+  congr 1
 
 /-! ### Section 2: Pure-`ℕ` Dyadic-Midpoint Fredman Sorting (`fredmanSort`) -/
 
@@ -1039,7 +1056,7 @@ theorem mem_ternarySignPatterns {K : Type*} [CommRing K] [LinearOrder K] {m d : 
 
 /-- Zaslavsky's ternary hyperplane-arrangement recurrence:
 `T(m, 0) = 1`, `T(0, d) = 1`, `T(m + 1, d + 1) = T(m, d + 1) + 2 * T(m, d)`. -/
-def zaslavskyCount : ℕ → ℕ → ℕ
+@[expose] def zaslavskyCount : ℕ → ℕ → ℕ
   | _, 0 => 1
   | 0, _ + 1 => 1
   | m + 1, d + 1 => zaslavskyCount m (d + 1) + 2 * zaslavskyCount m d
@@ -1304,21 +1321,21 @@ theorem card_ternarySignPatterns_le {K : Type*} [Field K] [LinearOrder K] [IsStr
         (Nat.add_le_add (ihm v') (Nat.mul_le_mul_left 2 hB_le))
 
 /-- The finite set of all lexicographic rank permutations of `f : Fin m → LinearQuery n r`
-realized over an ordered field `K`. -/
-noncomputable def realizableLexPerms (K : Type*) [Field K] [LinearOrder K]
+realized over an ordered abelian group `K`. -/
+noncomputable def realizableLexPerms (K : Type*) [AddCommGroup K] [LinearOrder K]
     {n r m : ℕ} (f : Fin m → LinearQuery n r) : Finset (Equiv.Perm (Fin m)) :=
   open Classical in
   Finset.univ.filter fun π => ∃ x : Fin n → K, lexRankPerm f x = π
 
 /-- Membership characterization for `realizableLexPerms`. -/
-theorem mem_realizableLexPerms {K : Type*} [Field K] [LinearOrder K]
+theorem mem_realizableLexPerms {K : Type*} [AddCommGroup K] [LinearOrder K]
     {n r m : ℕ} {f : Fin m → LinearQuery n r} {π : Equiv.Perm (Fin m)} :
     π ∈ realizableLexPerms K f ↔ ∃ x : Fin n → K, lexRankPerm f x = π := by
   unfold realizableLexPerms
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- Every input `x : Fin n → K` realizes a permutation in `realizableLexPerms K f`. -/
-theorem lexRankPerm_mem_realizableLexPerms (K : Type*) [Field K] [LinearOrder K]
+theorem lexRankPerm_mem_realizableLexPerms (K : Type*) [AddCommGroup K] [LinearOrder K]
     {n r m : ℕ} (f : Fin m → LinearQuery n r) (x : Fin n → K) :
     lexRankPerm f x ∈ realizableLexPerms K f :=
   mem_realizableLexPerms.mpr ⟨x, rfl⟩
@@ -5915,39 +5932,43 @@ private lemma oddKSum_real_bound_core {r n q : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n
   have hmul_c := mul_le_mul_of_nonneg_left hX_logb (by positivity : 0 ≤ 20 * (r : ℝ) ^ 2 + 16)
   nlinarith only [hq_X, hmul_c, hnn, hr2_nn]
 
-/-- Sub-`n^{⌈k/2⌉}` query bound for odd Real `k`-SUM (`k = 2 * r + 1 ≥ 3`, `r ≥ 1`):
+/-- Sub-`n^{⌈k/2⌉}` query bound for odd Real `k`-SUM (`k = 2 * r + 1`):
 at most `(32 * r ^ 2 + 24) * n ^ ((2 * r + 1) / 2) * √(log₂ (n + 2))` ternary `(2 * k - 2)`-linear
-queries for all `r ≥ 1` and all `n` (beating the `Ω(n^{(k + 1) / 2})` `k`-linear barrier by
-`Ω(√(n / log n))` for every odd `k ≥ 3`). -/
-theorem countQueries_realOddKSum_le {r n : ℕ} (hr : 1 ≤ r)
+queries for all `r` and `n` (beating the `Ω(n^{(k + 1) / 2})` `k`-linear barrier by
+`Ω(√(n / log n))` for every odd `k ≥ 3`, and `0` queries at `r = 0`). -/
+theorem countQueries_realOddKSum_le {r n : ℕ}
     (A : Fin (2 * r + 1) → Fin n → ℝ) :
     ((realOddKSum r n).countQueries (honestLinearOracle (concatK A)) : ℝ) ≤
       (32 * (r : ℝ) ^ 2 + 24) * (n : ℝ) ^ ((2 * r + 1 : ℝ) / 2) *
         Real.sqrt (Real.logb 2 ((n : ℝ) + 2)) := by
-  match n with
-  | 0 =>
-    have hnot : ¬ (1 ≤ r ∧ 0 < 0) := by omega
-    simp only [realOddKSum, hnot, ↓reduceDIte, FreeM.countQueries_pure, Nat.cast_zero]
-    rw [Real.zero_rpow (by positivity)]
-    simp only [mul_zero, zero_mul, le_refl]
-  | 1 =>
-    have hq := (realOddKSum_pos_spec hr (by omega : 0 < 1) A).2
-    have h1 : (realOddKSum r 1).countQueries (honestLinearOracle (concatK A)) ≤ 4 * r + 2 := by
-      have hs : oddKSumBlockSize r 1 = 1 := by
-        unfold oddKSumBlockSize
-        simp only [one_pow]
-        exact min_eq_left (le_max_left 1 _)
-      have hc2 : Nat.clog 2 2 = 1 := by decide
-      have hc1 : Nat.clog 2 1 = 0 := by decide
-      have hl1 : Nat.log 2 1 = 0 := by decide
-      rw [hs] at hq
-      simp only [one_pow, mul_one, Nat.add_sub_cancel, Nat.div_one, Nat.sub_self, mul_zero,
-        zero_add, hc2, hc1, hl1] at hq
-      omega
-    have hsqrt := one_le_sqrt_logb_add_two 1
-    simp only [Nat.cast_one, Real.one_rpow, mul_one] at hsqrt ⊢
-    cast_nlinarith [sq_nonneg ((r : ℝ) - 1)]
-  | n + 2 =>
-    exact oddKSum_real_bound_core hr (by omega) (realOddKSum_pos_spec hr (by omega) A).2
+  by_cases h : 1 ≤ r ∧ 0 < n
+  · obtain ⟨hr, hn⟩ := h
+    match n with
+    | 0 => exact absurd hn (Nat.lt_irrefl 0)
+    | 1 =>
+      have hq := (realOddKSum_pos_spec hr (by omega : 0 < 1) A).2
+      have h1 : (realOddKSum r 1).countQueries (honestLinearOracle (concatK A)) ≤ 4 * r + 2 := by
+        have hs : oddKSumBlockSize r 1 = 1 := by
+          unfold oddKSumBlockSize
+          simp only [one_pow]
+          exact min_eq_left (le_max_left 1 _)
+        have hc2 : Nat.clog 2 2 = 1 := by decide
+        have hc1 : Nat.clog 2 1 = 0 := by decide
+        have hl1 : Nat.log 2 1 = 0 := by decide
+        rw [hs] at hq
+        simp only [one_pow, mul_one, Nat.add_sub_cancel, Nat.div_one, Nat.sub_self, mul_zero,
+          zero_add, hc2, hc1, hl1] at hq
+        omega
+      have hsqrt := one_le_sqrt_logb_add_two 1
+      simp only [Nat.cast_one, Real.one_rpow, mul_one] at hsqrt ⊢
+      cast_nlinarith [sq_nonneg ((r : ℝ) - 1)]
+    | n + 2 =>
+      exact oddKSum_real_bound_core hr (by omega) (realOddKSum_pos_spec hr (by omega) A).2
+  · have hz : realOddKSum r n = pure false := by
+      unfold realOddKSum
+      rw [dite_eq_right h]
+    rw [hz]
+    simp only [FreeM.countQueries_pure, Nat.cast_zero]
+    positivity
 
 end Cslib.Query.ThreeSum

@@ -304,7 +304,7 @@ theorem witness_realOddKSum :
       (32 * (2 : ℝ) ^ 2 + 24) * (2 : ℝ) ^ ((2 * (2 : ℕ) + 1 : ℝ) / 2) *
         Real.sqrt (Real.logb 2 ((2 : ℝ) + 2)) := by
   intro A B
-  refine ⟨?_, ?_, countQueries_realOddKSum_le (r := 2) (n := 2) (by omega) A⟩
+  refine ⟨?_, ?_, countQueries_realOddKSum_le (r := 2) (n := 2) A⟩
   · rw [eval_realOddKSum (r := 2) (n := 2) (by omega) A]
     refine ⟨fun _ => 0, ?_⟩
     change ∑ t : Fin 5, A t 0 = 0
@@ -344,6 +344,43 @@ theorem witness_small_n_boundaries (A0 B0 C0 : Fin 0 → ℝ) (A1 B1 C1 : Fin 1 
     Nat.eq_zero_of_le_zero (by simpa using h0e),
     by simpa using countQueries_realThreeSetSum4Linear_le A1 B1 C1,
     by simpa using countQueries_realThreeSum4Linear_le A1,
-    by simpa using countQueries_realOddKSum_le (r := 1) (n := 1) (by omega) O1⟩
+    by simpa using countQueries_realOddKSum_le (r := 1) (n := 1) O1⟩
+
+/-- Non-vacuous check for `realizableLexPerms` over `ℤ`. -/
+example (q : LinearQuery 2 1) :
+    Equiv.refl (Fin 1) ∈ realizableLexPerms ℤ (fun _ : Fin 1 => q) := by
+  refine mem_realizableLexPerms.mpr ⟨0, ?_⟩
+  apply Equiv.ext
+  intro a
+  exact Subsingleton.elim _ _
+
+/-- Non-vacuous computability check for `zaslavskyCount`. -/
+example : zaslavskyCount 2 2 = 9 := by decide
+
+/-- Non-vacuous check for `countQueries_realOddKSum_le` at `r = 0`. -/
+example (A0 : Fin 1 → Fin 2 → ℝ) :
+    ((realOddKSum 0 2).countQueries (honestLinearOracle (concatK A0)) : ℝ) ≤
+      (32 * (0 : ℝ) ^ 2 + 24) * (2 : ℝ) ^ ((2 * (0 : ℕ) + 1 : ℝ) / 2) *
+        Real.sqrt (Real.logb 2 ((2 : ℝ) + 2)) := by
+  simpa using countQueries_realOddKSum_le (r := 0) (n := 2) A0
+
+/-- Non-vacuous check for `@[expose]` and general-oracle `weakenLinear`. -/
+example (q : LinearQuery 2 1) :
+    (weakenLinear (Nat.le_succ 1) (LinearSignQuery.askM q)).eval
+      (fun | .ask _ => Ordering.lt) = Ordering.lt ∧
+    (weakenLinear (Nat.le_succ 1) (LinearSignQuery.askM q)).countQueries
+      (fun | .ask _ => Ordering.lt) = 1 := by
+  refine ⟨?_, ?_⟩
+  · rw [eval_weakenLinear_oracle]
+    rfl
+  · rw [countQueries_weakenLinear_oracle]
+    rfl
+
+/-- Transparency check that `@[expose] weakenLinear` unfolds on `LinearSignQuery.askM`. -/
+example (q : LinearQuery 2 1) :
+    weakenLinear (Nat.le_succ 1) (LinearSignQuery.askM q) =
+      LinearSignQuery.askM (q.weaken (Nat.le_succ 1)) := by
+  unfold weakenLinear
+  rfl
 
 end CslibFrontierTests.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree
