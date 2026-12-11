@@ -16,9 +16,10 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete-Security Tests for Padded Generators (`GeneratorPaddingConcrete`)
 
-Non-vacuous finite-parameter checks for `Cslib.Crypto.GeneratorPaddingConcrete`,
-`Cslib.Crypto.Control`, and shared `samplePrepare*` composition in
-`CslibFrontier.Computability.Probabilistic.ControlTime.Composition`:
+Non-vacuous finite-parameter checks for
+`CslibFrontier.Crypto.Computational.GeneratorPaddingConcrete` (`Cslib.Crypto.GeneratorPadding`),
+`CslibFrontier.Crypto.Computational.Control` (`Cslib.Crypto`), and shared `samplePrepare*`
+composition in `CslibFrontier.Computability.Probabilistic.ControlTime.Composition`:
 1. Statistical `CloseTo` lifts (`closeTo_ideal_padding`, `closeTo_generate_of_closeTo`,
    `seedBits = 2`, `outputBits = 3`, `commonBits = 4`) and `ne_ideal_distribution_of_le`
    (`outputBits = 2 ≤ 2 = seedBits ≤ 4 = commonBits`).
