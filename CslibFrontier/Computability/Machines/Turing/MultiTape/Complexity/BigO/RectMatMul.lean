@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Spec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Fast
@@ -20,8 +19,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.List.ZipSum
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -108,7 +109,9 @@ private theorem schoolbookMatMul_eq_rectMatMul (inp : RectMatMulInput) :
       simp only [rectMatMul, List.getElem?_map, List.getElem?_range hidx, Option.map_some]
       refine congrArg (some ∘ List.sum) (List.ext_getElem? fun k => ?_)
       by_cases hk : k < inp.D
-      · obtain ⟨hdiv, hmod⟩ := div_mod_rowMajor (i := idx) hk
+      · have hdiv : (idx * inp.D + k) / inp.D = idx := Nat.mul_add_div_of_lt idx hk
+        have hmod : (idx * inp.D + k) % inp.D = k := by
+          rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hk]
         rw [List.getElem?_take_of_lt hk, List.getElem?_drop, schoolbookProds,
           List.getElem?_zipWith, List.getElem?_map, List.getElem?_map, List.getElem?_map,
           List.getElem?_map, List.getElem?_range (by nlinarith), List.getElem?_map,
@@ -178,7 +181,8 @@ private theorem computableInO_schoolSide (isB : Bool) :
   have hND_sz : (fun inp => (encProd encNat encNat (inp.N, inp.D)).length) ≼ fastWidth :=
     ⟨4, fun inp => by dsimp only [fastWidth]; enc_len [length_encNat_eq_size]⟩
   obtain ⟨dn2d, _, hn2d_deg⟩ :=
-    (binary_mul' (binary_mul' (fst encNat encNat) (fst _ _)) (snd _ _)).exists_degree
+    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.1 * p.2)
+      (encProd encNat encNat) encNat).exists_degree
   have hN2D_le : (fun inp : RectMatMulInput => inp.N * inp.N * inp.D) ≼ schoolLen :=
     ⟨1, fun inp => by dsimp only [schoolLen]; rw [sq]; nlinarith⟩
   obtain ⟨dt, ht⟩ := computableInO_listRange_box
@@ -239,13 +243,12 @@ private theorem computableInO_schoolbookSum :
     ⟨1, fun inp => (length_encNat_eq_size inp.D).le.trans (by dsimp only [fastWidth]; omega)⟩
     (BigOLe.of_le fun inp => by simp [schoolbookProds, schoolLen, sq]; nlinarith)
     ⟨3, fun inp z hz => by
-      obtain ⟨a, ha, b, hb, rfl⟩ := mem_zipWith_exists hz
+      obtain ⟨a, ha, b, hb, rfl⟩ := List.exists_of_mem_zipWith hz
       obtain ⟨iA, _, rfl⟩ := List.mem_map.mp ha
       obtain ⟨iB, _, rfl⟩ := List.mem_map.mp hb
-      have hA_b : (inp.A.getD iA 0).natAbs.size ≤ maxEntryBits inp :=
-        inputSide_getD_bits_le false inp iA
-      have hB_b : (inp.B.getD iB 0).natAbs.size ≤ maxEntryBits inp :=
-        inputSide_getD_bits_le true inp iB
+      have hA := inputSide_getD_bits_le false inp iA
+      have hB := inputSide_getD_bits_le true inp iB
+      simp only [Bool.false_eq_true, ↓reduceIte] at hA hB
       exact (length_encIntBin _).le.trans
         ((Nat.add_le_add_right (Int.size_natAbs_mul_le _ _) 1).trans
           (by dsimp only [fastWidth]; omega))⟩
@@ -255,46 +258,30 @@ private theorem computableInO_schoolbookMatMul :
       (schoolBox d) (schoolBox d) := by
   obtain ⟨dcs, hsum⟩ := computableInO_schoolbookSum
   obtain ⟨dd0, _, hd0_deg⟩ :=
-    (((id' (encIn := encNat)).beq (const 0)).of_enc_eq fun x => by
-      by_cases h : x = 0 <;> simp [h] :
-      ComputableInPolyTime (fun d : ℕ => decide (d = 0)) encNat encBool).exists_degree
+    ((id' (encIn := encNat)).decide_eq' (const 0)).exists_degree
   have hD0 := computableInO_comp_polyBox (inputD_box (Lfn := schoolLen) (Wfn := fastWidth))
     hd0_deg.inO ⟨2, fun inp => by
-      have := length_encNat_eq_size inp.D
-      dsimp only [fastWidth]
-      omega⟩
-  obtain ⟨dn2, _, hn2_deg⟩ := (binary_mul' (id' (encIn := encNat)) id').exists_degree
+      dsimp only; rw [length_encNat_eq_size]; dsimp only [fastWidth]; omega⟩
+  obtain ⟨dn2, _, hn2_deg⟩ :=
+    (by polytime : ComputableInPolyTime (fun n : ℕ => n * n) encNat encNat).exists_degree
   have hN2 := computableInO_comp_polyBox (inputN_box (Lfn := schoolLen) (Wfn := fastWidth))
     hn2_deg.inO ⟨2, fun inp => by
-      have := length_encNat_eq_size inp.N
-      dsimp only [fastWidth]
-      omega⟩
+      dsimp only; rw [length_encNat_eq_size]; dsimp only [fastWidth]; omega⟩
   obtain ⟨drn, hrn⟩ := computableInO_listRange_box hN2
-    ⟨1, fun inp => by
-      dsimp only [schoolLen]
-      rw [sq]
-      nlinarith⟩
+    ⟨1, fun inp => by dsimp only [schoolLen]; rw [sq]; nlinarith⟩
     ⟨2, fun inp => (length_encNat_eq_size _).le.trans
       ((Nat.size_mul_le inp.N inp.N).trans (by dsimp only [fastWidth]; omega))⟩
   obtain ⟨dz, hz⟩ := computableInO_streamMap_box hrn (const (encOut := encIntBin) (0 : ℤ))
-    ⟨1, fun inp => by
-      simp [schoolLen, sq]
-      nlinarith⟩
+    ⟨1, fun inp => by simp [schoolLen, sq]; nlinarith⟩
     ⟨2, fun inp a ha => (length_encNat_eq_size a).le.trans
       ((Nat.size_le_size (List.mem_range.mp ha).le).trans
         ((Nat.size_mul_le inp.N inp.N).trans (by dsimp only [fastWidth]; omega)))⟩
   let Dtot := max (max (max (max 1 dd0) 1) dz) dcs
+  have hle (d0 : ℕ) (hd0 : d0 ≤ Dtot) : schoolBox d0 ≼ schoolBox Dtot :=
+    BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd0
   have hweaken : (fun inp => schoolBox (max (max 1 dd0) 1) inp +
       if decide (inp.D = 0) then schoolBox dz inp else schoolBox dcs inp) ≼ schoolBox Dtot :=
-    ⟨2, fun inp => by
-      have := linearPolyBox_mono (e₁ := (encRectMatMulInput inp).length) (n₁ := schoolLen inp)
-        (w₁ := fastWidth inp) le_rfl le_rfl le_rfl (by omega : max (max 1 dd0) 1 ≤ Dtot)
-      have := linearPolyBox_mono (e₁ := (encRectMatMulInput inp).length) (n₁ := schoolLen inp)
-        (w₁ := fastWidth inp) le_rfl le_rfl le_rfl (by omega : dz ≤ Dtot)
-      have := linearPolyBox_mono (e₁ := (encRectMatMulInput inp).length) (n₁ := schoolLen inp)
-        (w₁ := fastWidth inp) le_rfl le_rfl le_rfl (by omega : dcs ≤ Dtot)
-      dsimp only [schoolBox]
-      split_ifs <;> omega⟩
+    (hle _ (by omega)).add (BigOLe.ite _ (hle _ (by omega)) (hle _ (by omega)))
   exact ⟨Dtot, ((hD0.ite hz hsum).of_enc_eq fun inp =>
     congrArg (encList encIntBin) (by simp [schoolbookMatMul])).weaken hweaken hweaken⟩
 
@@ -302,14 +289,12 @@ private theorem length_encRectMatMulInput_le (inp : RectMatMulInput) :
     (encRectMatMulInput inp).length ≤
       32 * ((inp.A.length + inp.B.length + 1) * fastWidth inp) := by
   have hside (b : Bool) : (encList encIntBin (if b then inp.B else inp.A)).length ≤
-      (if b then inp.B else inp.A).length * (2 * (maxEntryBits inp + 1) + 1) :=
+      (if b then inp.B else inp.A).length * (2 * (fastWidth inp + 1) + 1) :=
     length_encList_le_mul encIntBin le_rfl fun z hz => by
       rw [length_encIntBin]
-      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hz
-      · exact Nat.add_le_add_right
-          ((le_listMax (f := fun y : ℤ => y.natAbs.size) hz).trans (le_max_left _ _)) 1
-      · exact Nat.add_le_add_right
-          ((le_listMax (f := fun y : ℤ => y.natAbs.size) hz).trans (le_max_right _ _)) 1
+      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hz <;>
+        (have := le_listMax (f := fun y : ℤ => y.natAbs.size) hz
+         dsimp only [fastWidth, maxEntryBits]; omega)
   have hA := hside false
   have hB := hside true
   simp only [Bool.false_eq_true, ↓reduceIte] at hA hB
@@ -321,64 +306,59 @@ private theorem length_encRectMatMulInput_le (inp : RectMatMulInput) :
   nlinarith
 
 private theorem rectMatMul_combined_bound {df ds dr c : ℕ}
-    (hc : max (df + 1) (max ds (max dr 1)) ≤ c) (inp : RectMatMulInput) :
-    ((encRectMatMulInput inp).length + (4 * fastWidth inp + 1) ^ dr) +
-      (if decide ((4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N) then fastBox df inp
-      else schoolBox ds inp) ≤ 5 ^ c * 1000 * (rectMatMulTime c inp + 1) := by
-  have hW1 : 1 ≤ fastWidth inp := Nat.le_add_left 1 _
-  have hmul_pow (a k : ℕ) (ha : 1 ≤ a) (hk : k ≤ c) :
+    (hc : max (df + 1) (max ds (max dr 1)) ≤ c) :
+    (fun inp => ((encRectMatMulInput inp).length + (4 * fastWidth inp + 1) ^ dr) +
+      if decide ((4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N) then fastBox df inp
+      else schoolBox ds inp) ≼ rectMatMulTime c := by
+  have hW1 (inp : RectMatMulInput) : 1 ≤ fastWidth inp := Nat.le_add_left 1 _
+  have hWpow (inp : RectMatMulInput) (a k : ℕ) (ha : 1 ≤ a) (hk : k ≤ c) :
       (a * fastWidth inp) ^ k ≤ a ^ c * fastWidth inp ^ c :=
     (Nat.mul_pow a _ k).le.trans
-      (Nat.mul_le_mul (Nat.pow_le_pow_right ha hk) (Nat.pow_le_pow_right hW1 hk))
-  have hW1_pow (k : ℕ) (hk : k ≤ c) : (fastWidth inp + 1) ^ k ≤ 2 ^ c * fastWidth inp ^ c :=
-    (Nat.pow_le_pow_left (by omega) k).trans (hmul_pow 2 k (by decide) hk)
-  have h4pow : (4 * fastWidth inp + 1) ^ dr ≤ 5 ^ c * fastWidth inp ^ c :=
-    (Nat.pow_le_pow_left (by omega) dr).trans (hmul_pow 5 dr (by decide) (by omega))
-  set base := if (4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N then
-    inp.N ^ 2 + inp.A.length + inp.B.length + 1
-  else inp.N ^ 2 * (inp.D + 1) + inp.A.length + inp.B.length + 1
-  have hbase_ge : inp.A.length + inp.B.length + 1 ≤ base := by
-    dsimp only [base]; split_ifs <;> omega
-  set P := 5 ^ c * (base * fastWidth inp ^ c)
-  have hE : (encRectMatMulInput inp).length ≤ 32 * P :=
-    (length_encRectMatMulInput_le inp).trans (Nat.mul_le_mul_left 32
-      ((Nat.mul_le_mul hbase_ge (Nat.le_self_pow (by omega) _)).trans
-        (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide)))))
-  have h5c : 5 ^ c * fastWidth inp ^ c ≤ P :=
-    Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (by omega))
-  have hbranch : (if decide ((4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N) then fastBox df inp
-      else schoolBox ds inp) ≤
-      (encRectMatMulInput inp).length + 331 * 2 ^ c * (base * fastWidth inp ^ c) := by
-    dsimp only [fastBox, schoolBox, linearPolyBox]
+      (Nat.mul_le_mul (Nat.pow_le_pow_right ha hk) (Nat.pow_le_pow_right (hW1 inp) hk))
+  have hW1pow (inp : RectMatMulInput) (k : ℕ) (hk : k ≤ c) :
+      (fastWidth inp + 1) ^ k ≤ 2 ^ c * fastWidth inp ^ c :=
+    (Nat.pow_le_pow_left (by have := hW1 inp; omega) k).trans (hWpow inp 2 k (by decide) hk)
+  have hbase_ge (inp : RectMatMulInput) :
+      inp.A.length + inp.B.length + 1 ≤
+        if (4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N then
+          inp.N ^ 2 + inp.A.length + inp.B.length + 1
+        else inp.N ^ 2 * (inp.D + 1) + inp.A.length + inp.B.length + 1 := by
+    split_ifs <;> omega
+  have hE : (fun inp => (encRectMatMulInput inp).length) ≼ rectMatMulTime c :=
+    ⟨32, fun inp => (length_encRectMatMulInput_le inp).trans (Nat.mul_le_mul_left 32
+      ((Nat.mul_le_mul (hbase_ge inp) (Nat.le_self_pow (by omega) _)).trans (Nat.le_succ _)))⟩
+  have h4 : (fun inp => (4 * fastWidth inp + 1) ^ dr) ≼ rectMatMulTime c :=
+    ⟨5 ^ c, fun inp => ((Nat.pow_le_pow_left (by have := hW1 inp; omega) dr).trans
+      (hWpow inp 5 dr (by decide) (by omega))).trans (Nat.mul_le_mul_left _
+        ((Nat.le_mul_of_pos_left _ (by have := hbase_ge inp; omega)).trans (Nat.le_succ _)))⟩
+  have hbr : (fun inp => if decide ((4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N) then
+      (fastLen inp + 1) * (fastWidth inp + 1) ^ df
+    else (schoolLen inp + 1) * (fastWidth inp + 1) ^ ds) ≼ rectMatMulTime c := by
+    refine ⟨331 * 2 ^ c, fun inp => ?_⟩
+    dsimp only [rectMatMulTime]
     by_cases hreg' : (4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N
-    · simp only [hreg', decide_true, ↓reduceIte, base]
+    · simp only [hreg', decide_true, ↓reduceIte]
+      change _ ≤ 331 * 2 ^ c * ((inp.N ^ 2 + inp.A.length + inp.B.length + 1) *
+        fastWidth inp ^ c + 1)
       have hfl1 : fastLen inp + 1 ≤
           331 * (inp.N ^ 2 + inp.A.length + inp.B.length + 1) * fastWidth inp := by
-        have := fastLen_le_of_regime hreg'; nlinarith
+        nlinarith [fastLen_le_of_regime hreg', hW1 inp]
       have hpw : fastWidth inp * (fastWidth inp + 1) ^ df ≤ 2 ^ c * fastWidth inp ^ c :=
         ((Nat.mul_le_mul_right _ (Nat.le_succ _)).trans_eq (pow_succ' _ _).symm).trans
-          (hW1_pow (df + 1) (by omega))
-      have hfb : (fastLen inp + 1) * (fastWidth inp + 1) ^ df ≤
-          331 * 2 ^ c * ((inp.N ^ 2 + inp.A.length + inp.B.length + 1) * fastWidth inp ^ c) :=
-        (Nat.mul_le_mul_right _ hfl1).trans (by
-          rw [mul_assoc]; exact (Nat.mul_le_mul_left _ hpw).trans_eq (by ring))
-      omega
-    · simp only [hreg', decide_false, Bool.false_eq_true, ↓reduceIte, base]
-      have hsb : (schoolLen inp + 1) * (fastWidth inp + 1) ^ ds ≤
-          331 * 2 ^ c *
-            ((inp.N ^ 2 * (inp.D + 1) + inp.A.length + inp.B.length + 1) * fastWidth inp ^ c) :=
-        (Nat.mul_le_mul (by dsimp only [schoolLen]; omega :
-          schoolLen inp + 1 ≤ 331 * (inp.N ^ 2 * (inp.D + 1) + inp.A.length + inp.B.length + 1))
-          (hW1_pow ds (by omega))).trans_eq (by ring)
-      omega
-  have h25' : 331 * 2 ^ c * (base * fastWidth inp ^ c) ≤ 331 * P :=
-    (Nat.mul_le_mul_right _
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by decide : 2 ≤ 5) c))).trans_eq
-      (by dsimp only [P]; ring)
-  have hR : 5 ^ c * 1000 * (base * fastWidth inp ^ c + 1) = 1000 * P + 1000 * 5 ^ c := by
-    dsimp only [P]; ring
-  change _ ≤ 5 ^ c * 1000 * (base * fastWidth inp ^ c + 1)
-  omega
+          (hW1pow inp (df + 1) (by omega))
+      exact ((Nat.mul_le_mul_right _ hfl1).trans (by
+        rw [mul_assoc]; exact (Nat.mul_le_mul_left _ hpw).trans_eq (by ring))).trans
+        (Nat.mul_le_mul_left _ (Nat.le_succ _))
+    · simp only [hreg', decide_false, Bool.false_eq_true, ↓reduceIte]
+      change _ ≤ 331 * 2 ^ c * ((inp.N ^ 2 * (inp.D + 1) + inp.A.length + inp.B.length + 1) *
+        fastWidth inp ^ c + 1)
+      exact ((Nat.mul_le_mul (by dsimp only [schoolLen]; omega : schoolLen inp + 1 ≤
+          331 * (inp.N ^ 2 * (inp.D + 1) + inp.A.length + inp.B.length + 1))
+        (hW1pow inp ds (by omega))).trans_eq (by ring)).trans
+        (Nat.mul_le_mul_left _ (Nat.le_succ _))
+  refine (BigOLe.of_le fun inp => ?_).trans ((hE.add h4).add (hE.add hbr))
+  dsimp only [fastBox, schoolBox, linearPolyBox]
+  split_ifs <;> omega
 
 /-- **Unconditional native `MultiTapeTM` dense rectangular integer matrix multiplication**:
 computes `rectMatMul` in time and space `O(rectMatMulTime c)` (which simplifies to
@@ -389,9 +369,10 @@ theorem computableInO_rectMatMul :
       (rectMatMulTime c) (rectMatMulTime c) := by
   obtain ⟨df, hf⟩ := computableInO_fastMatMul
   obtain ⟨ds, hs⟩ := computableInO_schoolbookMatMul
-  obtain ⟨dr, _, hr_deg⟩ := (binary_le' (binary_pow' (binary_pow' (const 4)
-    (polyTime_clog4.comp (binary_max' (const 1) (snd encNat encNat)))) (const 9))
-    (fst _ _)).exists_degree
+  obtain ⟨dr, _, hr_deg⟩ :=
+    (binary_le' (binary_pow' (binary_pow' (const 4)
+      (polyTime_clog4.comp (binary_max' (const 1) (snd encNat encNat)))) (const 9))
+      (fst _ _)).exists_degree
   have hreg_le : (fun inp : RectMatMulInput =>
       ((encRectMatMulInput inp).length + (encRectMatMulInput inp).length) +
         ((encProd encNat encNat (inp.N, inp.D)).length + 1) ^ dr) ≼
@@ -405,10 +386,7 @@ theorem computableInO_rectMatMul :
   have hreg := (hr_deg.inO.comp (encRectMatMulInput_N_inO.prod encRectMatMulInput_D_inO)).weaken
     hreg_le hreg_le
   let c := max (df + 1) (max ds (max dr 1))
-  have hbound : (fun inp => ((encRectMatMulInput inp).length + (4 * fastWidth inp + 1) ^ dr) +
-      if decide ((4 ^ Nat.clog 4 (max 1 inp.D)) ^ 9 ≤ inp.N) then fastBox df inp
-      else schoolBox ds inp) ≼ rectMatMulTime c :=
-    ⟨5 ^ c * 1000, rectMatMul_combined_bound le_rfl⟩
+  have hbound := rectMatMul_combined_bound (df := df) (ds := ds) (dr := dr) (c := c) le_rfl
   refine ⟨c, ((hreg.ite hf hs).of_enc_eq fun inp => congrArg (encList encIntBin) ?_).weaken
     hbound hbound⟩
   split_ifs

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -13,8 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -81,24 +82,17 @@ reading missing entries of `A` or `B` as `0`. -/
     (rectMatMul inp).length = inp.N * inp.N := by
   simp [rectMatMul]
 
-private theorem sum_range_map_eq_fin (n : ℕ) (f : ℕ → ℤ) :
-    ((List.range n).map f).sum = ∑ k : Fin n, f k.val := by
-  rw [Fin.sum_univ_eq_sum_range f n]
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
-      Finset.sum_range_succ, ih]
-
 /-- Entry `(i, j)` of `rectMatMul inp` is `∑ k : Fin inp.D, A[i, k] * B[k, j]`. -/
 theorem rectMatMul_eq_mul (inp : RectMatMulInput) (i j : Fin inp.N) :
     (rectMatMul inp)[i.val * inp.N + j.val]? =
       some (∑ k : Fin inp.D,
         inp.A.getD (i.val * inp.D + k.val) 0 * inp.B.getD (k.val * inp.N + j.val) 0) := by
   have hidx : i.val * inp.N + j.val < inp.N * inp.N := by nlinarith [i.isLt, j.isLt]
-  obtain ⟨hdiv, hmod⟩ := div_mod_rowMajor (i := i.val) j.isLt
+  have hdiv : (i.val * inp.N + j.val) / inp.N = i.val := Nat.mul_add_div_of_lt i.val j.isLt
+  have hmod : (i.val * inp.N + j.val) % inp.N = j.val := by
+    rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
   simp only [rectMatMul, List.getElem?_map, List.getElem?_range hidx, Option.map_some, hdiv, hmod]
-  exact congrArg some (sum_range_map_eq_fin inp.D _)
+  exact congrArg some (List.sum_map_range inp.D _)
 
 /-- Maximum binary magnitude width across all entries of `inp.A` and `inp.B`. -/
 @[expose] def maxEntryBits (inp : RectMatMulInput) : ℕ :=

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -15,17 +15,19 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.DenseRect
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Tables
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.ZipSum
+import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -38,6 +40,20 @@ agreement `fastMatMul_eq_rectMatMul`, and proves `fastLen_le_of_regime` bounding
 work by `O((N^2 + |A| + |B| + 1) * fastWidth)`.
 
 Consumed by `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul`.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.fastMatMul`: five-stage batched Schönhage rectangular matrix multiplication.
+* `Turing.MultiTapeTM.fastLen`, `.fastWidth`, `.fastBox`: dominant array length, scalar bit-width,
+  and `linearPolyBox` envelope for `fastMatMul`.
+
+## Main results
+
+* `Turing.MultiTapeTM.fastMatMul_eq_rectMatMul`: exact functional agreement with `rectMatMul`.
+* `Turing.MultiTapeTM.fastLen_le_of_regime`: near-quadratic length bound in the dense regime
+  `(4 ^ Nat.clog 4 (max 1 D)) ^ 9 ≤ N`.
+* `Turing.MultiTapeTM.computableInO_fastMatMul`: native `MultiTapeTM` `ComputableInO` certificate
+  for `fastMatMul` in the `fastBox` envelope.
 -/
 
 public section
@@ -196,7 +212,8 @@ private theorem fastLeafProd_getElem? (inp : RectMatMulInput)
       zero_add]
   have hm1 : (q.val + 10 ^ p.L * (β * p.T + β')) % 10 ^ p.L = q.val := by
     rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt q.isLt]
-  obtain ⟨hd2, hm2⟩ := div_mod_rowMajor (i := β) hβ'
+  have hd2 : (β * p.T + β') / p.T = β := Nat.mul_add_div_of_lt β hβ'
+  have hm2 : (β * p.T + β') % p.T = β' := by rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hβ']
   rw [fastLeafProd, List.getElem?_zipWith, List.getElem?_map, List.getElem?_map,
     List.getElem?_map, List.getElem?_map, List.getElem?_range hlt]
   dsimp only [Option.map, Option.map₂, fastEncBand]
@@ -343,11 +360,11 @@ theorem inputSide_mem_len_le (rightSide : Bool) :
 `maxEntryBits inp`. -/
 theorem inputSide_getD_bits_le (rightSide : Bool) (inp : RectMatMulInput) (addr : ℕ) :
     ((if rightSide then inp.B else inp.A).getD addr 0).natAbs.size ≤ maxEntryBits inp := by
-  rcases getD_mem_or_eq (if rightSide then inp.B else inp.A) addr 0 with hdef | hmem
-  · rw [hdef]; simp
+  rcases List.getD_mem_or (if rightSide then inp.B else inp.A) addr 0 with hmem | hdef
   · cases rightSide <;> simp only [Bool.false_eq_true, ↓reduceIte] at hmem
     · exact (le_listMax (f := fun y : ℤ => y.natAbs.size) hmem).trans (le_max_left _ _)
     · exact (le_listMax (f := fun y : ℤ => y.natAbs.size) hmem).trans (le_max_right _ _)
+  · rw [hdef]; simp
 
 /-- In the dense rectangular regime `(4 ^ Nat.clog 4 (max 1 D)) ^ 9 ≤ N`, `fastLen inp` is
 bounded by `330 * (N^2 + |A| + |B| + 1) * fastWidth inp`. -/
@@ -380,9 +397,10 @@ private theorem fastLen_size_le (inp : RectMatMulInput) :
   set m := Nat.clog 4 (max 1 inp.D)
   have hm : m ≤ inp.D.size := clog4_max_le_size inp.D
   have hT_le : numBands (10 * m) m inp.N ≤ inp.N + 1 :=
-    div_bandSize_le inp.N _ (bandSize_pos (by omega : m ≤ 10 * m))
+    Nat.add_sub_one_div_le_succ inp.N (bandSize_pos (by omega : m ≤ 10 * m))
   have h10 : 10 ^ (10 * m) < 2 ^ (40 * m + 1) :=
-    Nat.size_le.mp ((pow_size_le_mul 4 (by decide : 10 ≤ 2 ^ 4)).trans (by omega))
+    Nat.size_le.mp ((Nat.size_pow_le 10 (10 * m)).trans
+      (by rw [show (10 : ℕ).size = 4 by decide]; omega))
   have hTsq : numBands (10 * m) m inp.N ^ 2 < 2 ^ (2 * inp.N.size + 2) := by
     have h1 : numBands (10 * m) m inp.N < 2 ^ (inp.N.size + 1) :=
       hT_le.trans_lt (by rw [pow_succ]; have := Nat.lt_size_self inp.N; omega)
@@ -476,8 +494,8 @@ private theorem computableInO_maskTable_stage (emitIdx : Bool) :
     ⟨11, fun inp => by
       dsimp only [Function.comp, fastParamsOf]
       rw [length_encNat_eq_size]
-      have := (pow_size_le_mul 1 (by decide : 2 ≤ 2 ^ 1)).trans (by omega :
-        1 * (10 * Nat.clog 4 (max 1 inp.D)) + 1 ≤ 10 * Nat.clog 4 (max 1 inp.D) + 1)
+      have := Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide)
+        (Nat.lt_succ_self (10 * Nat.clog 4 (max 1 inp.D))))
       have := clog4_max_le_size inp.D
       dsimp only [fastWidth]; omega⟩
   exact computableInO_maskScan_box emitIdx
@@ -551,15 +569,15 @@ private theorem computableInO_fastIdxQ :
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨dlook, hlook⟩ := computableInO_maskTable_stage false
-  obtain ⟨dr7, hr7⟩ := computableInO_fastRange_of_poly
-    (binary_mul' (encFastParams_pow7_polyTime id') (encFastParams_T_polyTime id')) fast_pow7_T_le
+  obtain ⟨dr7, hr7⟩ := computableInO_fastRange_of_poly (f := fun p => p.pow7 * p.T)
+    (by polytime) fast_pow7_T_le
   have hr7_len := fastRange_len_le fast_pow7_T_le
   have hr7_mem := fastRange_mem_len_le (fun p => p.pow7 * p.T) fast_pow7_T_le
   have hmask_poly : ComputableInPolyTime (fun q : FastParams × ℕ =>
       (BandDigits.parts q.1.L (q.2 % q.1.pow7)).mask) (encProd encFastParams encNat) encNat :=
-    encBandParts_mask_polyTime
-      (polyTime_parts.comp ((encFastParams_L_polyTime (fst _ _)).prod
-        (binary_mod' (snd _ _) (encFastParams_pow7_polyTime (fst _ _)))))
+    encBandParts_mask_polyTime (polyTime_parts.comp (by polytime :
+      ComputableInPolyTime (fun q : FastParams × ℕ => (q.1.L, q.2 % q.1.pow7))
+        (encProd encFastParams encNat) (encProd encUnary encNat)))
   obtain ⟨dmq, hmq⟩ := computableInO_streamMapWith_box hP hr7 hmask_poly fastParams_enc_O
     hr7_len hr7_mem
   have hmq_mem : ∃ c, ∀ inp, ∀ a ∈ (List.range ((fastParamsOf inp.N inp.D).pow7 *
@@ -588,26 +606,11 @@ private theorem bandQueryAddr_len_le (rightSide : Bool) (inp : RectMatMulInput) 
       (if rightSide then inp.B else inp.A).length i q)).length ≤ 3 * (fastWidth inp + 1) := by
   rw [length_encNat_eq_size]
   dsimp only [bandQueryAddr]
-  by_cases hq0 : q = 0
-  · simp only [hq0, ↓reduceIte]
-    cases rightSide <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-      (dsimp only [fastWidth]; omega)
-  · simp only [hq0, ↓reduceIte]
-    set p := fastParamsOf inp.N inp.D
-    set pt := BandDigits.parts p.L (i % p.pow7)
-    set outer := (i / p.pow7 * p.K0v + if rightSide then (q - 1) % p.K0v else (q - 1) / p.K0v) *
-      p.N0v + pt.outer
-    by_cases hval : outer < p.N ∧ pt.inner < p.D
-    · simp only [hval, and_self, ↓reduceIte]
-      have hmul : (if rightSide then pt.inner * p.N + outer else outer * p.D + pt.inner) ≤
-          inp.N * inp.D := by
-        cases rightSide <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-          (dsimp only [p, fastParamsOf] at hval ⊢; nlinarith)
-      exact (Nat.size_le_size hmul).trans
-        ((Nat.size_mul_le _ _).trans (by dsimp only [fastWidth]; omega))
-    · simp only [hval, ↓reduceIte]
-      cases rightSide <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-        (dsimp only [fastWidth]; omega)
+  cases rightSide <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> split_ifs with hq0 hval <;>
+    first
+    | (dsimp only [fastWidth]; omega)
+    | exact (Nat.size_le_size (by dsimp only [fastParamsOf] at hval ⊢; nlinarith)).trans
+        ((Nat.size_mul_le inp.N inp.D).trans (by dsimp only [fastWidth]; omega))
 
 private theorem computableInO_fastFlatBand (rightSide : Bool) :
     ∃ d, ComputableInO (fastFlatBand rightSide) encRectMatMulInput (encList encIntBin)
@@ -628,8 +631,9 @@ private theorem computableInO_fastFlatBand (rightSide : Bool) :
   have hPS_sz : (fun inp => (encProd encFastParams encNat
       (fastParamsOf inp.N inp.D, (if rightSide then inp.B else inp.A).length)).length) ≼
       fastWidth :=
-    (BigOLe.of_le fun _ => by enc_len).trans
-      (((fastParams_enc_O.const_mul 2).add hsrc_sz).add (BigOLe.const 1 _))
+    (BigOLe.of_le (v := fun inp => 2 * (encFastParams (fastParamsOf inp.N inp.D)).length +
+        (encNat (if rightSide then inp.B else inp.A).length).length + 1)
+      fun _ => by enc_len).trans (by have := fastParams_enc_O; bigO)
   have hziq_len : (fun inp => (fastIdxQ inp).length) ≼ fastLen :=
     (BigOLe.of_le fun _ => by simp [fastIdxQ]).trans (BigOLe.of_le fast_pow7_T_le)
   obtain ⟨dqA, hqA⟩ := computableInO_streamMapWith_box hPS hziq (polyTime_bandQueryAddr rightSide)
@@ -715,21 +719,13 @@ private theorem computableInO_fastLeafSide (isB : Bool) :
       encRectMatMulInput (encList encIntBin) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨de, he⟩ := computableInO_fastEncBand isB
-  obtain ⟨dpr, hpr⟩ := computableInO_fastRange_of_poly
-    (binary_mul' (encFastParams_pow10_polyTime id')
-      (binary_mul' (encFastParams_T_polyTime id') (encFastParams_T_polyTime id')))
-    fast_pow10_T2_le
+  obtain ⟨dpr, hpr⟩ := computableInO_fastRange_of_poly (f := fun p => p.pow10 * (p.T * p.T))
+    (by polytime) fast_pow10_T2_le
   have hpr_len := fastRange_len_le fast_pow10_T2_le
   have hqE_poly : ComputableInPolyTime (fun q : FastParams × ℕ =>
       (if isB then (q.2 / q.1.pow10) % q.1.T else (q.2 / q.1.pow10) / q.1.T) +
         q.1.T * (q.2 % q.1.pow10)) (encProd encFastParams encNat) encNat := by
-    have ht := binary_div' (snd encFastParams encNat) (encFastParams_pow10_polyTime (fst _ _))
-    have hT := encFastParams_T_polyTime (fst encFastParams encNat)
-    have hrm := binary_mul' hT (binary_mod' (snd encFastParams encNat)
-      (encFastParams_pow10_polyTime (fst _ _)))
-    cases isB
-    · exact binary_add' (binary_div' ht hT) hrm
-    · exact binary_add' (binary_mod' ht hT) hrm
+    cases isB <;> polytime
   obtain ⟨dqE, hqE⟩ := computableInO_streamMapWith_box hP hpr hqE_poly fastParams_enc_O
     hpr_len (fastRange_mem_len_le (fun p => p.pow10 * (p.T * p.T)) fast_pow10_T2_le)
   have hqE_mem : ∃ c, ∀ inp, ∀ a ∈ (List.range ((fastParamsOf inp.N inp.D).pow10 *
@@ -773,7 +769,7 @@ private theorem fastLeafProd_mem_size_le :
   obtain ⟨cA, hcA⟩ := mem_map_getD_len_le encIntBin 0 (fastEncBand_mem_len_le false)
   obtain ⟨cB, hcB⟩ := mem_map_getD_len_le encIntBin 0 (fastEncBand_mem_len_le true)
   refine ⟨cA + cB, fun inp z hz => ?_⟩
-  obtain ⟨a, ha, b, hb, rfl⟩ := mem_zipWith_exists hz
+  obtain ⟨a, ha, b, hb, rfl⟩ := List.exists_of_mem_zipWith hz
   have h1 := hcA inp a ha
   have h2 := hcB inp b hb
   rw [length_encIntBin] at h1 h2
@@ -788,18 +784,13 @@ private theorem computableInO_fastOutMasks :
       encRectMatMulInput (encList encNat) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨dsel, hsel⟩ := computableInO_maskTable_stage true
-  obtain ⟨dor, hor⟩ := computableInO_fastRange_of_poly
-    (binary_mul' (encFastParams_N_polyTime id') (encFastParams_N_polyTime id')) fast_N2_le
+  obtain ⟨dor, hor⟩ := computableInO_fastRange_of_poly (f := fun p => p.N * p.N)
+    (by polytime) fast_N2_le
   have hor_len := fastRange_len_le fast_N2_le
   have hrank_poly : ComputableInPolyTime (fun q : FastParams × ℕ =>
       (((q.2 / q.1.N) / q.1.N0v) % q.1.K0v) * q.1.K0v +
-        (((q.2 % q.1.N) / q.1.N0v) % q.1.K0v)) (encProd encFastParams encNat) encNat :=
-    binary_add'
-      (binary_mul' (binary_mod' (binary_div' (binary_div' (snd _ _)
-        (encFastParams_N_polyTime (fst _ _))) (encFastParams_N0v_polyTime (fst _ _)))
-        (encFastParams_K0v_polyTime (fst _ _))) (encFastParams_K0v_polyTime (fst _ _)))
-      (binary_mod' (binary_div' (binary_mod' (snd _ _) (encFastParams_N_polyTime (fst _ _)))
-        (encFastParams_N0v_polyTime (fst _ _))) (encFastParams_K0v_polyTime (fst _ _)))
+        (((q.2 % q.1.N) / q.1.N0v) % q.1.K0v)) (encProd encFastParams encNat) encNat := by
+    polytime
   obtain ⟨drk, hrk⟩ := computableInO_streamMapWith_box hP hor hrank_poly fastParams_enc_O
     hor_len (fastRange_mem_len_le (fun p => p.N * p.N) fast_N2_le)
   exact computableInO_listMap_getD_box 0 hsel hrk ⟨60, fastLen_size_le⟩
@@ -811,21 +802,18 @@ private theorem computableInO_fastOutMasks :
       set p := fastParamsOf inp.N inp.D
       have hKpos : 0 < p.K0v := K0_pos (by omega)
       have hlt : ((idx / p.N) / p.N0v) % p.K0v * p.K0v + ((idx % p.N) / p.N0v) % p.K0v <
-          p.K0v * p.K0v := by
+          2 ^ (10 * Nat.clog 4 (max 1 inp.D)) := by
+        have hK := (sq p.K0v ▸ Nat.sqrt_le' _).trans (Nat.choose_le_two_pow _ _)
         nlinarith [Nat.mod_lt ((idx / p.N) / p.N0v) hKpos, Nat.mod_lt ((idx % p.N) / p.N0v) hKpos]
-      have hK : p.K0v * p.K0v ≤ 2 ^ (10 * Nat.clog 4 (max 1 inp.D)) :=
-        (sq p.K0v ▸ Nat.sqrt_le' _).trans (Nat.choose_le_two_pow _ _)
-      have hm := clog4_max_le_size inp.D
-      exact (Nat.size_le_size (hlt.le.trans hK)).trans
-        ((Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide)
-          (Nat.lt_succ_self _))).trans (by dsimp only [fastWidth]; omega))⟩
+      have := clog4_max_le_size inp.D
+      exact (Nat.size_le.mpr hlt).trans (by dsimp only [fastWidth]; omega)⟩
 
 private theorem computableInO_fastOutAddrs :
     ∃ d, ComputableInO fastOutAddrs encRectMatMulInput (encList encNat)
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
-  obtain ⟨dor, hor⟩ := computableInO_fastRange_of_poly
-    (binary_mul' (encFastParams_N_polyTime id') (encFastParams_N_polyTime id')) fast_N2_le
+  obtain ⟨dor, hor⟩ := computableInO_fastRange_of_poly (f := fun p => p.N * p.N)
+    (by polytime) fast_N2_le
   obtain ⟨dom, hom⟩ := computableInO_fastOutMasks
   have hor_len := fastRange_len_le fast_N2_le
   have hor_mem := fastRange_mem_len_le (fun p => p.N * p.N) fast_N2_le
@@ -840,12 +828,11 @@ private theorem computableInO_fastOutAddrs :
         (p.T * p.T) * QueryDigits.pack p.L msk (i % p.N0v) (j % p.N0v))
       (encProd encFastParams (encProd encNat encNat)) encNat := by
     have hp := fst encFastParams (encProd encNat encNat)
-    have him := snd encFastParams (encProd encNat encNat)
-    have hi := binary_div' ((fst encNat encNat).comp him) (encFastParams_N_polyTime hp)
-    have hj := binary_mod' ((fst encNat encNat).comp him) (encFastParams_N_polyTime hp)
+    have hi := binary_div' ((fst encNat encNat).comp (snd _ _)) (encFastParams_N_polyTime hp)
+    have hj := binary_mod' ((fst encNat encNat).comp (snd _ _)) (encFastParams_N_polyTime hp)
     have hT := encFastParams_T_polyTime hp
     have hw := polyTime_pack.comp (encPackInput_mk_polyTime (encFastParams_L_polyTime hp)
-      ((snd encNat encNat).comp him) (binary_mod' hi (encFastParams_N0v_polyTime hp))
+      ((snd encNat encNat).comp (snd _ _)) (binary_mod' hi (encFastParams_N0v_polyTime hp))
       (binary_mod' hj (encFastParams_N0v_polyTime hp)))
     exact (binary_add' (binary_add' (binary_mul' (binary_div' hi (encFastParams_bandSz_polyTime hp))
       hT) (binary_div' hj (encFastParams_bandSz_polyTime hp)))
@@ -859,30 +846,23 @@ private theorem fastOutAddrs_mem_len_le :
     ∃ c, ∀ inp, ∀ a ∈ fastOutAddrs inp, (encNat a).length ≤ c * (fastWidth inp + 1) :=
   ⟨60, fun inp a ha => by
     obtain ⟨⟨idx, msk⟩, hmem, rfl⟩ := List.mem_map.mp ha
-    obtain ⟨i', hi', m', _, heq⟩ := mem_zipWith_exists hmem
+    obtain ⟨i', hi', _, _, heq⟩ := List.exists_of_mem_zipWith hmem
     cases heq
     rw [length_encNat_eq_size]
     set p := fastParamsOf inp.N inp.D
     have hidx := List.mem_range.mp hi'
     have hNpos : 0 < p.N := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hidx
-    have hmL : p.m ≤ p.L := Nat.le_mul_of_pos_left _ (by decide)
-    have hband : p.bandSz = bandSize p.L p.m := congrArg (p.K0v * ·) (N0_ten_mul p.m).symm
-    have hT := fastParams_T_eq inp
-    have hβ : (idx / p.N) / p.bandSz < p.T := by
-      rw [hband, hT]
-      exact bandOf_lt_numBands hmL inp.N _ ((Nat.div_lt_iff_lt_mul hNpos).mpr hidx)
-    have hβ' : (idx % p.N) / p.bandSz < p.T := by
-      rw [hband, hT]
-      exact bandOf_lt_numBands hmL inp.N _ (Nat.mod_lt _ hNpos)
-    have htile : (idx / p.N) / p.bandSz * p.T + (idx % p.N) / p.bandSz < p.T * p.T := by nlinarith
-    set pk := QueryDigits.pack p.L msk ((idx / p.N) % p.N0v) ((idx % p.N) % p.N0v)
-    have h1 : ((idx / p.N) / p.bandSz * p.T + (idx % p.N) / p.bandSz) + (p.T * p.T) * pk <
-        (p.T * p.T) * p.pow10 :=
-      (Nat.add_lt_add_right htile _).trans_le
-        ((by ring : p.T * p.T + p.T * p.T * pk = p.T * p.T * (pk + 1)).le.trans
-          (Nat.mul_le_mul_left _ (QueryDigits.pack_lt p.L msk _ _)))
-    exact (Nat.size_le_size ((h1.le.trans_eq (mul_comm _ _)).trans (fast_pow10_T2_le inp))).trans
-      (fastLen_size_le inp)⟩
+    have hbd (x : ℕ) (hx : x < p.N) : x / p.bandSz < p.T := by
+      rw [show p.bandSz = bandSize p.L p.m from congrArg (p.K0v * ·) (N0_ten_mul p.m).symm,
+        fastParams_T_eq inp]
+      exact bandOf_lt_numBands (Nat.le_mul_of_pos_left _ (by decide)) inp.N x hx
+    have htile : (idx / p.N) / p.bandSz * p.T + (idx % p.N) / p.bandSz < p.T * p.T := by
+      nlinarith [hbd (idx / p.N) ((Nat.div_lt_iff_lt_mul hNpos).mpr hidx),
+        hbd (idx % p.N) (Nat.mod_lt _ hNpos)]
+    have hpk : QueryDigits.pack p.L msk ((idx / p.N) % p.N0v) ((idx % p.N) % p.N0v) < p.pow10 :=
+      QueryDigits.pack_lt p.L msk _ _
+    exact (Nat.size_le_size ((by dsimp only; nlinarith : _ ≤ p.pow10 * (p.T * p.T)).trans
+      (fast_pow10_T2_le inp))).trans (fastLen_size_le inp)⟩
 
 private theorem fastLeafProd_length (inp : RectMatMulInput) :
     (fastLeafProd inp).length =
@@ -909,30 +889,25 @@ theorem computableInO_fastMatMul :
       (fastBox d) (fastBox d) := by
   obtain ⟨ddec, hdec⟩ := computableInO_fastDecode
   obtain ⟨doa, hoa⟩ := computableInO_fastOutAddrs
+  obtain ⟨cLP, hcLP⟩ := fastLeafProd_mem_size_le
   have hdec_len : (fun inp => (decodeBandC (fastParamsOf inp.N inp.D).L
-      (fastLeafProd inp)).length) ≼ fastLen :=
-    BigOLe.of_le fun inp => by
-      have h := length_iterate_radixStep (bIn := 10) (bOut := 10) (by decide : 0 < 10) chiCoeff
-        (fastLeafProd inp) (fastLeafProd_length inp) le_rfl
-      dsimp only [decodeBandC, radixTransform]
-      rw [h, Nat.sub_self, pow_zero, one_mul, mul_comm]
-      exact fast_pow10_T2_le inp
+      (fastLeafProd inp)).length) ≼ fastLen := BigOLe.of_le fun inp => by
+    dsimp only [decodeBandC, radixTransform]
+    rw [length_iterate_radixStep (bIn := 10) (bOut := 10) (by decide : 0 < 10) chiCoeff
+      (fastLeafProd inp) (fastLeafProd_length inp) le_rfl, Nat.sub_self, pow_zero, one_mul,
+      mul_comm]
+    exact fast_pow10_T2_le inp
   have hdec_mem : ∃ k, ∀ inp, ∀ z ∈ decodeBandC (fastParamsOf inp.N inp.D).L (fastLeafProd inp),
-      (encIntBin z).length ≤ k * (fastWidth inp + 1) := by
-    obtain ⟨cLP, hcLP⟩ := fastLeafProd_mem_size_le
-    refine ⟨40 + cLP + 2, fun inp z hz => ?_⟩
-    have h := radixStep_iter_mem_len_le (bIn := 10) (bOut := 10)
-      (fun t _ s _ => abs_chiCoeff_le_one t s) (hcLP inp) le_rfl z hz
-    have h10s : (10 : ℕ).size = 4 := by decide
-    have := clog4_max_le_size inp.D
-    dsimp only [fastParamsOf, fastWidth] at h ⊢
-    nlinarith
-  have hoa_len : (fun inp => (fastOutAddrs inp).length) ≼ fastLen :=
-    BigOLe.of_le fun inp => by
-      simp only [fastOutAddrs, List.length_map, List.length_zipWith, List.length_range, min_self]
-      exact fast_N2_le inp
+      (encIntBin z).length ≤ k * (fastWidth inp + 1) :=
+    ⟨40 + cLP + 2, fun inp z hz => by
+      have h := radixStep_iter_mem_len_le (bIn := 10) (bOut := 10)
+        (fun t _ s _ => abs_chiCoeff_le_one t s) (hcLP inp) le_rfl z hz
+      have h10s : (10 : ℕ).size = 4 := by decide
+      have := clog4_max_le_size inp.D
+      dsimp only [fastParamsOf, fastWidth] at h ⊢; nlinarith⟩
   obtain ⟨d, hres⟩ := computableInO_listMap_getD_box (0 : ℤ) hdec hoa ⟨60, fastLen_size_le⟩
-    hdec_len hdec_mem hoa_len fastOutAddrs_mem_len_le
+    hdec_len hdec_mem (BigOLe.of_le fun inp => by simpa [fastOutAddrs] using fast_N2_le inp)
+    fastOutAddrs_mem_len_le
   exact ⟨d, hres.of_enc_eq fun inp => congrArg (encList encIntBin) (by rw [fastMatMul])⟩
 
 end Turing.MultiTapeTM

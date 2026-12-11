@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -15,20 +15,18 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -36,15 +34,29 @@ import Mathlib.Tactic.Linarith
 
 Provides the `Turing.MultiTapeTM` polynomial-time and streaming `linearPolyBox` realizations of
 the scalar tables and coordinate maps from `Schonhage.DenseRect` consumed by `BigO.RectMatMul.Fast`
-and `BigO.RectMatMul`:
-* `polyTime_clog4`, `clog4_max_le_size`: base-4 ceiling logarithm in unary.
-* `encBandParts`, `polyTime_parts`, `PackInput`, `encPackInput`, `polyTime_pack`: base-7 band-digit
-  decomposition (`BandDigits.parts`) and base-10 query-digit packing (`QueryDigits.pack`).
-* `polyTime_phiCoeff`, `polyTime_psiCoeff`, `polyTime_chiCoeff`: tensor coefficient tables.
-* `maskScan`, `maskScan_false_getElem?`, `maskScan_true_selectedMask`, `computableInO_maskScan_box`:
-  single-pass streaming construction of `MaskTable.lookup` and selected mask tables.
-* `FastParams`, `encFastParams`, `fastParamsOf`, `polyTime_fastParamsOf`, `bandQueryAddr`,
-  `polyTime_bandQueryAddr`: precomputed dense-regime parameters and band-gather addressing.
+and `BigO.RectMatMul`.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.encBandParts`: framed binary encoding of `BandDigits.Parts`.
+* `Turing.MultiTapeTM.PackInput`, `.encPackInput`: input record and encoding for `QueryDigits.pack`.
+* `Turing.MultiTapeTM.maskScan`: single-pass streaming scan building `MaskTable.lookup` or the
+  ordered list of selected masks.
+* `Turing.MultiTapeTM.FastParams`, `.encFastParams`, `.fastParamsOf`: precomputed scalar bundle
+  for the dense Schönhage regime at `L = 10 * m`, `m = Nat.clog 4 (max 1 D)`.
+* `Turing.MultiTapeTM.bandQueryAddr`: band-gather addressing map for `flatA` and `flatB`.
+
+## Main results
+
+* `Turing.MultiTapeTM.polyTime_clog4`, `.clog4_max_le_size`: polynomial-time base-4 ceiling log.
+* `Turing.MultiTapeTM.polyTime_parts`, `.polyTime_pack`: polynomial-time digit splitting and
+  query-digit packing.
+* `Turing.MultiTapeTM.polyTime_phiCoeff`, `.polyTime_psiCoeff`, `.polyTime_chiCoeff`: polynomial-
+  time tensor coefficient tables.
+* `Turing.MultiTapeTM.maskScan_false_getElem?`, `.maskScan_true_selectedMask`,
+  `.computableInO_maskScan_box`: specification and `linearPolyBox` realization of `maskScan`.
+* `Turing.MultiTapeTM.polyTime_fastParamsOf`, `.length_encFastParams_le`,
+  `.polyTime_bandQueryAddr`: polynomial-time parameter and address computation.
 -/
 
 public section
@@ -99,6 +111,12 @@ private theorem foldl_partsFoldStep_eq (L a : ℕ) :
     have hlt : a % 7 < 7 := Nat.mod_lt a (by decide)
     simp only [partsFoldStep, BandDigits.parts, Nat.mod_eq_of_lt hlt]
 
+private theorem size_add_mul_le (b c acc d : ℕ) (hb : b.size ≤ c) (hd : d.size ≤ c) :
+    (d + b * acc).size ≤ acc.size + 2 * c + 1 := by
+  have hm := Nat.size_mul_le b acc
+  have ha := Nat.size_add_le d (b * acc)
+  omega
+
 private theorem polyTime_sevenDigitsRev :
     ComputableInPolyTime (fun p : ℕ × ℕ => (BandDigits.sevenDigits p.1 p.2).reverse)
       (encProd encUnary encNat) (encList encNat) := by
@@ -111,9 +129,7 @@ private theorem polyTime_sevenDigitsRev :
       rw [Function.iterate_succ_apply, ih, BandDigits.sevenDigits, List.reverse_cons,
         List.append_assoc, List.singleton_append, pow_succ', ← Nat.div_div_eq_div_mul]
   have hdigStep : ComputableInPolyTime digStep (encProd encNat (encList encNat))
-      (encProd encNat (encList encNat)) :=
-    (binary_div' (fst _ _) (const 7)).prod
-      ((cons encNat).comp ((binary_mod' (fst _ _) (const 7)).prod (snd _ _)))
+      (encProd encNat (encList encNat)) := by polytime [digStep]
   exact ((snd encNat (encList encNat)).comp
     (iterate_of_bounded_growth (fst encUnary encNat) ((snd encUnary encNat).prod (const []))
       hdigStep (growth := 8) fun ⟨cur, ds⟩ => by
@@ -131,17 +147,10 @@ theorem polyTime_parts :
       (encProd encUnary encNat) encBandParts := by
   have hfoldStep : ComputableInPolyTime (fun q : BandDigits.Parts × ℕ => partsFoldStep q.1 q.2)
       (encProd encBandParts encNat) encBandParts := by
-    have hd := binary_mod' (snd encBandParts encNat) (const 7)
-    have hst := fst encBandParts encNat
-    have hm := encBandParts_mask_polyTime hst
-    have ho := encBandParts_outer_polyTime hst
-    have hi := encBandParts_inner_polyTime hst
-    have hT := encBandParts_mk_polyTime (binary_mul' (const 2) hm)
-      (binary_add' hd (binary_mul' (const 3) ho)) hi
-    have hF := encBandParts_mk_polyTime (binary_add' (const 1) (binary_mul' (const 2) hm))
-      ho (binary_add' (binary_sub' hd (const 3)) (binary_mul' (const 4) hi))
-    exact ((binary_lt' hd (const 3)).ite' hT hF).of_enc_eq fun ⟨st, d⟩ => by
-      simp only [partsFoldStep, decide_eq_true_eq]
+    dsimp only [partsFoldStep]
+    exact ite_decide (binary_lt' (by polytime) (by polytime))
+      (encBandParts_mk_polyTime (by polytime) (by polytime) (by polytime))
+      (encBandParts_mk_polyTime (by polytime) (by polytime) (by polytime))
   have hfold := foldl_of_bounded_growth polyTime_sevenDigitsRev (const ⟨0, 0, 0⟩) hfoldStep
     (growth := 22) fun ⟨m, o, i⟩ d => by
       have hd : (d % 7).size ≤ 3 := Nat.size_le.mpr ((Nat.mod_lt d (by decide)).trans (by decide))
@@ -215,22 +224,16 @@ theorem polyTime_pack :
     ComputableInPolyTime (fun p : PackInput => QueryDigits.pack p.L p.mask p.row p.col)
       encPackInput encNat := by
   have hdigStep : ComputableInPolyTime packDigStep encPackState encPackState := by
-    have hm := encPackState_mask_polyTime (id' (encIn := encPackState))
-    have hr := encPackState_row_polyTime (id' (encIn := encPackState))
-    have hc := encPackState_col_polyTime (id' (encIn := encPackState))
-    have hds := encPackState_digits_polyTime (id' (encIn := encPackState))
-    have hd0 := binary_add' (binary_mul' (const 3) (binary_mod' hr (const 3)))
-      (binary_mod' hc (const 3))
-    have hT := encPackState_mk_polyTime (binary_div' hm (const 2)) (binary_div' hr (const 3))
-      (binary_div' hc (const 3)) ((cons encNat).comp (hd0.prod hds))
-    have hF := encPackState_mk_polyTime (binary_div' hm (const 2)) hr hc
-      ((cons encNat).comp ((const 9).prod hds))
-    exact (((binary_mod' hm (const 2)).beq (const 0)).ite' hT hF).of_enc_eq fun s =>
-      congrArg encPackState (by by_cases h : s.mask % 2 = 0 <;> simp [packDigStep, h])
+    change ComputableInPolyTime (fun s : PackState => if s.mask % 2 = 0 then
+        ⟨s.mask / 2, s.row / 3, s.col / 3, (3 * (s.row % 3) + s.col % 3) :: s.digits⟩
+      else ⟨s.mask / 2, s.row, s.col, 9 :: s.digits⟩) encPackState encPackState
+    exact ite_decide
+      ((by polytime : ComputableInPolyTime (fun s : PackState => s.mask % 2) encPackState encNat
+        ).decide_eq' (const 0))
+      (encPackState_mk_polyTime (by polytime) (by polytime) (by polytime) (by polytime))
+      (encPackState_mk_polyTime (by polytime) (by polytime) (by polytime) (by polytime))
   have hinit : ComputableInPolyTime (fun p : PackInput => (⟨p.mask, p.row, p.col, []⟩ : PackState))
-      encPackInput encPackState :=
-    encPackState_mk_polyTime (encPackInput_mask_polyTime id') (encPackInput_row_polyTime id')
-      (encPackInput_col_polyTime id') (const [])
+      encPackInput encPackState := by polytime
   have hlist : ComputableInPolyTime (fun p : PackInput =>
       (packDigStep^[p.L] ⟨p.mask, p.row, p.col, []⟩).digits) encPackInput (encList encNat) :=
     encPackState_digits_polyTime
@@ -244,9 +247,7 @@ theorem polyTime_pack :
           dsimp only [packDigStep]
           split_ifs <;> enc_len [encPackState_apply, encPackStateFields, length_encNat_eq_size])
   have hfoldStep : ComputableInPolyTime (fun q : ℕ × ℕ => q.2 % 10 + 10 * q.1)
-      (encProd encNat encNat) encNat :=
-    binary_add' (binary_mod' (snd encNat encNat) (const 10))
-      (binary_mul' (const 10) (fst encNat encNat))
+      (encProd encNat encNat) encNat := by polytime
   have hfold := foldl_of_bounded_growth (step := fun acc d => d % 10 + 10 * acc)
     hlist (const 0) hfoldStep (growth := 9) fun acc d => by
       rw [length_encNat_eq_size, length_encNat_eq_size]
@@ -428,15 +429,14 @@ private theorem polyTime_population :
     | succ L ih =>
       rw [Function.iterate_succ_apply, ih, MaskTable.population_succ, pow_succ',
         ← Nat.div_div_eq_div_mul, add_assoc]
-  have hstep : ComputableInPolyTime step (encProd encNat encNat) (encProd encNat encNat) :=
-    (binary_div' (fst _ _) (const 2)).prod
-      (binary_add' (snd _ _) (binary_mod' (fst _ _) (const 2)))
+  have hstep : ComputableInPolyTime step (encProd encNat encNat) (encProd encNat encNat) := by
+    polytime [step]
   exact ((snd encNat encNat).comp
     (iterate_of_bounded_growth (fst encUnary encNat) ((snd encUnary encNat).prod (const 0))
       hstep (growth := 4) fun ⟨cur, acc⟩ => by
         have h1 : (cur / 2).size ≤ cur.size := Nat.size_le_size (Nat.div_le_self cur 2)
         have h2 : (acc + cur % 2).size ≤ acc.size + 2 :=
-          (nat_size_add_const_le acc (cur % 2)).trans
+          (Nat.size_add_le acc (cur % 2)).trans
             (by have : (cur % 2).size ≤ 1 := Nat.size_le.mpr (by omega); omega)
         dsimp only [step]
         enc_len [length_encNat_eq_size])).of_enc_eq fun ⟨L, a⟩ => by
@@ -452,14 +452,13 @@ private enc_structure encMaskScanState : MaskScanState where
   L : encUnary, m : encUnary, K0sq : encNat, cnt : encNat
 
 private def maskScanNext (q : MaskScanState × ℕ) : MaskScanState :=
-  let (st, c) := q
-  { st with cnt := if decide (MaskTable.population st.L c = st.m) then st.cnt + 1 else st.cnt }
+  { q.1 with
+    cnt := if decide (MaskTable.population q.1.L q.2 = q.1.m) then q.1.cnt + 1 else q.1.cnt }
 
 private def maskScanEmit (emitIdx : Bool) (q : MaskScanState × ℕ) : List ℕ :=
-  let (st, c) := q
-  let ok := decide (MaskTable.population st.L c = st.m)
-  if emitIdx then (if ok && decide (st.cnt < st.K0sq) then [c] else [])
-  else [if ok && decide (st.cnt < st.K0sq) then st.cnt + 1 else 0]
+  let ok := decide (MaskTable.population q.1.L q.2 = q.1.m)
+  if emitIdx then (if ok && decide (q.1.cnt < q.1.K0sq) then [q.2] else [])
+  else [if ok && decide (q.1.cnt < q.1.K0sq) then q.1.cnt + 1 else 0]
 
 private theorem polyTime_maskScan_callbacks (emitIdx : Bool) :
     ComputableInPolyTime maskScanNext (encProd encMaskScanState encNat) encMaskScanState ∧
@@ -470,18 +469,15 @@ private theorem polyTime_maskScan_callbacks (emitIdx : Bool) :
   have hm := encMaskScanState_m_polyTime hst
   have hK := encMaskScanState_K0sq_polyTime hst
   have hcnt := encMaskScanState_cnt_polyTime hst
-  have hok := (polyTime_population.comp (hL.prod (snd encMaskScanState encNat))).beq
-    (unary_to_binary.comp hm)
+  have hok := (polyTime_population.comp (hL.prod (snd _ _))).decide_eq' (unary_to_binary.comp hm)
   have hboth := bool_and' hok (binary_lt' hcnt hK)
-  refine ⟨(encMaskScanState_mk_polyTime hL hm hK
-      (hok.ite' (binary_add' hcnt (const 1)) hcnt)).of_enc_eq fun ⟨st, c⟩ => by
-    simp [maskScanNext], ?_⟩
+  refine ⟨(encMaskScanState_mk_polyTime hL hm hK (hok.ite' (binary_add' hcnt (const 1)) hcnt)
+    ).of_enc_eq fun ⟨_, _⟩ => rfl, ?_⟩
   cases emitIdx
-  · exact ((cons encNat).comp
-      ((hboth.ite' (binary_add' hcnt (const 1)) (const 0)).prod (const []))).of_enc_eq
-      fun ⟨st, c⟩ => by simp [maskScanEmit]
-  · exact (hboth.ite' ((cons encNat).comp ((snd encMaskScanState encNat).prod (const [])))
-      (const [])).of_enc_eq fun ⟨st, c⟩ => by simp [maskScanEmit]
+  · exact ((cons encNat).comp ((hboth.ite' (binary_add' hcnt (const 1)) (const 0)).prod
+      (const []))).of_enc_eq fun ⟨_, _⟩ => rfl
+  · exact (hboth.ite' ((cons encNat).comp ((snd _ _).prod (const []))) (const [])).of_enc_eq
+      fun ⟨_, _⟩ => rfl
 
 private theorem maskScan_streamState_inv (s : MaskScanState) (xs : List ℕ) (j : ℕ) :
     let st := streamState s maskScanNext xs j
@@ -539,20 +535,15 @@ private theorem computableInO_maskScan_raw (emitIdx : Bool) :
     ⟨10, fun q => by
       have hmem : ∀ y ∈ maskScan emitIdx q.1.L q.1.m q.1.K0sq q.1.cnt q.2,
           (encNat y).length ≤ Wst q + 2 := fun y hy => by
-        have hyle := maskScan_mem_le emitIdx _ _ _ _ _ (fun c hc => by
-          have := le_listMax (f := fun a => (encNat a).length) hc
-          rw [length_encNat_eq_size] at this
-          exact (Nat.lt_size_self c).le.trans (Nat.pow_le_pow_right (by decide) this)) y hy
         rw [length_encNat_eq_size]
-        have h1 : (2 ^ listMax (fun a => (encNat a).length) q.2).size ≤ Wst q + 2 :=
-          (Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))).trans
-            (by dsimp only [Wst]; omega)
-        have h2 : (q.1.cnt + q.2.length).size ≤ Wst q + 2 :=
-          (Nat.size_add_le_max q.1.cnt q.2.length).trans
-            (by have := length_encNat_eq_size q.1.cnt; dsimp only [Wst]; omega)
-        exact (Nat.size_le_size hyle).trans (by
-          rcases max_choice (2 ^ listMax (fun a => (encNat a).length) q.2)
-            (q.1.cnt + q.2.length) with h | h <;> rw [h] <;> assumption)
+        have hyle := maskScan_mem_le emitIdx _ _ _ _ _ (fun c hc =>
+          (Nat.lt_size_self c).le.trans (Nat.pow_le_pow_right (by decide)
+            (length_encNat_eq_size c ▸ le_listMax (f := fun a => (encNat a).length) hc))) y hy
+        refine Nat.size_le.mpr (hyle.trans_lt (max_lt
+          (Nat.pow_lt_pow_right (by decide) (by dsimp only [Wst]; omega))
+          ((Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide)
+            ((Nat.size_add_le_max q.1.cnt q.2.length).trans
+              (by have := length_encNat_eq_size q.1.cnt; dsimp only [Wst]; omega))))))
       exact (length_encList_le_mul encNat (maskScan_length_le ..) hmem).trans (by nlinarith)⟩
 
 /-- Realizes `maskScan` in `linearPolyBox` native `MultiTapeTM` time and space. -/
@@ -584,14 +575,12 @@ theorem computableInO_maskScan_box {ι : Type} {encIn : ι ↪ List Bool}
   have hzero := computableInO_const_box (encIn := encIn) (encA := encNat) (N := N) (W := W) dP 0
   have hlen_sz := BigOLe.size_of_le_bound hxs_len hNsz
   have hinit_len : (fun x => (encMaskScanState ⟨Lfn x, mFn x, K0sqFn x, 0⟩).length) ≼ W :=
-    (BigOLe.of_le fun x => by
+    (BigOLe.of_le (v := fun x => 16 * (Lfn x + mFn x + (encNat (K0sqFn x)).length + 1)) fun x => by
       enc_len [encMaskScanState_apply, encMaskScanStateFields, encUnary_apply,
-        List.length_replicate, length_encNat_eq_size, Nat.size_zero]).trans
-      ((((hL_W.add hm_W).add hK_W).add (BigOLe.const 1 W)).const_mul 16)
+        List.length_replicate, length_encNat_eq_size, Nat.size_zero]).trans (by bigO)
+  have hmax := BigOLe.listMax_of_mem_le hcX
   have hWst : (fun x => Lfn x + mFn x + (encNat (K0sqFn x)).length + (encNat 0).length +
-      (xsFn x).length.size + listMax (fun a => (encNat a).length) (xsFn x)) ≼ W :=
-    (((((hL_W.add hm_W).add hK_W).add (BigOLe.const 0 W)).add hlen_sz).add
-      (BigOLe.listMax_of_mem_le hcX))
+      (xsFn x).length.size + listMax (fun a => (encNat a).length) (xsFn x)) ≼ W := by bigO
   have hinit_box : ComputableInO (fun x => (⟨Lfn x, mFn x, K0sqFn x, 0⟩ : MaskScanState))
       encIn encMaskScanState
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP)
@@ -660,23 +649,18 @@ enc_structure encFastParams : FastParams where
 theorem polyTime_fastParamsOf :
     ComputableInPolyTime (fun p : ℕ × ℕ => fastParamsOf p.1 p.2)
       (encProd encNat encNat) encFastParams := by
-  have hN := fst encNat encNat
-  have hD := snd encNat encNat
-  have hm := polyTime_clog4.comp (binary_max' (const 1) hD)
-  have hL := unary_mul' (const 10) hm
-  have hN0 := binary_pow' (const 3) (unary_mul' (const 9) hm)
+  have hm : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.clog 4 (max 1 p.2))
+      (encProd encNat encNat) encUnary :=
+    polyTime_clog4.comp (binary_max' (by polytime) (by polytime))
+  have hL : ComputableInPolyTime (fun p : ℕ × ℕ => 10 * Nat.clog 4 (max 1 p.2))
+      (encProd encNat encNat) encUnary := by polytime
+  have hN0 := binary_pow' (const 3) (by polytime :
+    ComputableInPolyTime (fun p : ℕ × ℕ => 9 * Nat.clog 4 (max 1 p.2))
+      (encProd encNat encNat) encUnary)
   have hK0 := binary_sqrt.comp (binary_choose' hL hm)
-  have hband := binary_mul' hK0 hN0
-  have hT := binary_div' (binary_sub' (binary_add' hN hband) (const 1)) hband
-  exact encFastParams_mk_polyTime hN hD hm hL hN0 hK0 (binary_mul' hK0 hK0) hband hT
-    (binary_pow' (const 2) hL) (binary_pow' (const 7) hL) (binary_pow' (const 10) hL)
-
-/-- Ceiling division `(N + b - 1) / b` is at most `N + 1` for `0 < b`. -/
-theorem div_bandSize_le (N b : ℕ) (hb : 0 < b) : (N + b - 1) / b ≤ N + 1 := by
-  rw [Nat.div_le_iff_le_mul_add_pred hb]
-  have h1 : N + b - 1 = N + (b - 1) := by omega
-  rw [h1]
-  nlinarith
+  exact encFastParams_mk_polyTime (by polytime) (by polytime) hm hL hN0 hK0
+    (by polytime) (by polytime) (by polytime) (binary_pow' (const 2) hL)
+    (binary_pow' (const 7) hL) (binary_pow' (const 10) hL)
 
 /-- The encoded tape length of `fastParamsOf N D` is linear in `N.size + D.size + 1`. -/
 theorem length_encFastParams_le (N D : ℕ) :
@@ -685,7 +669,7 @@ theorem length_encFastParams_le (N D : ℕ) :
   generalize hm_eq : Nat.clog 4 (max 1 D) = m
   have hm : m ≤ D.size := hm_eq ▸ clog4_max_le_size D
   have hN0 : (3 ^ (9 * m)).size ≤ 18 * m + 1 :=
-    (pow_size_le_mul 2 (by decide : 3 ≤ 2 ^ 2)).trans (by omega)
+    (Nat.size_pow_le 3 (9 * m)).trans (by rw [show (3 : ℕ).size = 2 by decide]; omega)
   have hK0 : (Nat.sqrt ((10 * m).choose m)).size ≤ 10 * m + 1 :=
     (Nat.size_le_size ((Nat.sqrt_le_self _).trans (Nat.choose_le_two_pow (10 * m) m))).trans
       (Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (by omega)))
@@ -698,14 +682,14 @@ theorem length_encFastParams_le (N D : ℕ) :
     have hpos : 0 < bandSize (10 * m) m := bandSize_pos (by omega : m ≤ 10 * m)
     rw [bandSize, N0_ten_mul] at hpos
     have h1s : (1 : ℕ).size = 1 := by decide
-    have hadd := nat_size_add_const_le N 1
-    exact (Nat.size_le_size (div_bandSize_le N _ hpos)).trans (by omega)
+    have hadd := Nat.size_add_le N 1
+    exact (Nat.size_le_size (Nat.add_sub_one_div_le_succ N hpos)).trans (by omega)
   have hp2 : (2 ^ (10 * m)).size ≤ 10 * m + 1 :=
-    (pow_size_le_mul 1 (by decide)).trans (by omega)
+    Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
   have hp7 : (7 ^ (10 * m)).size ≤ 30 * m + 1 :=
-    (pow_size_le_mul 3 (by decide)).trans (by omega)
+    (Nat.size_pow_le 7 (10 * m)).trans (by rw [show (7 : ℕ).size = 3 by decide]; omega)
   have hp10 : (10 ^ (10 * m)).size ≤ 40 * m + 1 :=
-    (pow_size_le_mul 4 (by decide)).trans (by omega)
+    (Nat.size_pow_le 10 (10 * m)).trans (by rw [show (10 : ℕ).size = 4 by decide]; omega)
   enc_len [encFastParams_apply, encFastParamsFields, length_encNat_eq_size, encUnary_apply,
     List.length_replicate]
 
@@ -739,33 +723,26 @@ theorem polyTime_bandQueryAddr (rightSide : Bool) :
   have hD := encFastParams_D_polyTime hp
   have hK0 := encFastParams_K0v_polyTime hp
   have hp7 := encFastParams_pow7_polyTime hp
-  have hpt := polyTime_parts.comp
-    ((encFastParams_L_polyTime hp).prod (binary_mod' hidx hp7))
-  have hout_pt := encBandParts_outer_polyTime hpt
-  have hin_pt := encBandParts_inner_polyTime hpt
-  have hq1 := binary_sub' hq (const 1)
+  have hpt := polyTime_parts.comp ((encFastParams_L_polyTime hp).prod (binary_mod' hidx hp7))
+  have hin := encBandParts_inner_polyTime hpt
   have hb : ComputableInPolyTime
-      (fun ((p, _), (_, q)) =>
-        if rightSide then (q - 1) % p.K0v else (q - 1) / p.K0v)
+      (fun ((p, _), (_, q)) => if rightSide then (q - 1) % p.K0v else (q - 1) / p.K0v)
       (encProd encL encR) encNat := by
-    cases rightSide
-    · exact binary_div' hq1 hK0
-    · exact binary_mod' hq1 hK0
+    cases rightSide <;> [exact binary_div' (binary_sub' hq (const 1)) hK0;
+      exact binary_mod' (binary_sub' hq (const 1)) hK0]
   have houter := binary_add'
     (binary_mul' (binary_add' (binary_mul' (binary_div' hidx hp7) hK0) hb)
-      (encFastParams_N0v_polyTime hp)) hout_pt
-  have hvalid := bool_and' (binary_lt' houter hN) (binary_lt' hin_pt hD)
-  have haddr : ComputableInPolyTime
-      (fun ((p, _), (idx, q)) =>
-        let pt := BandDigits.parts p.L (idx % p.pow7)
-        let b := if rightSide then (q - 1) % p.K0v else (q - 1) / p.K0v
-        let outer := (idx / p.pow7 * p.K0v + b) * p.N0v + pt.outer
-        if rightSide then pt.inner * p.N + outer else outer * p.D + pt.inner)
+      (encFastParams_N0v_polyTime hp)) (encBandParts_outer_polyTime hpt)
+  have haddr : ComputableInPolyTime (fun ((p, _), (idx, q)) =>
+      let pt := BandDigits.parts p.L (idx % p.pow7)
+      let outer := (idx / p.pow7 * p.K0v +
+        if rightSide then (q - 1) % p.K0v else (q - 1) / p.K0v) * p.N0v + pt.outer
+      if rightSide then pt.inner * p.N + outer else outer * p.D + pt.inner)
       (encProd encL encR) encNat := by
-    cases rightSide
-    · exact binary_add' (binary_mul' houter hD) hin_pt
-    · exact binary_add' (binary_mul' hin_pt hN) houter
-  exact ((hq.beq (const 0)).ite' hsent (hvalid.ite' haddr hsent)).of_enc_eq
-    fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by cases rightSide <;> simp [bandQueryAddr, Bool.and_eq_true]
+    cases rightSide <;> [exact binary_add' (binary_mul' houter hD) hin;
+      exact binary_add' (binary_mul' hin hN) houter]
+  exact (ite_decide (hq.decide_eq' (const 0)) hsent
+    (ite_decide (decide_and (binary_lt' houter hN) (binary_lt' hin hD)) haddr hsent)).of_enc_eq
+    fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by cases rightSide <;> simp [bandQueryAddr]
 
 end Turing.MultiTapeTM

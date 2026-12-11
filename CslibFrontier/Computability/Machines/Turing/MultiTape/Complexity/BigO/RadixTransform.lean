@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -13,19 +13,19 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.ZipSum
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -65,32 +65,6 @@ open ComputableInPolyTime
 
 /-! ### 1. Bit-size, list, and finite-table helpers -/
 
-/-- Quotient and remainder of a row-major index `i * n + j` when `j < n`. -/
-theorem div_mod_rowMajor {n i j : ℕ} (hj : j < n) :
-    (i * n + j) / n = i ∧ (i * n + j) % n = j := by
-  have hpos : 0 < n := Nat.zero_lt_of_lt hj
-  exact ⟨by rw [mul_comm, Nat.mul_add_div hpos, Nat.div_eq_of_lt hj, add_zero],
-    by rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hj]⟩
-
-/-- Coarse additive upper bound on `(a + c).size`. -/
-theorem nat_size_add_const_le (a c : ℕ) : (a + c).size ≤ a.size + c.size + 1 :=
-  (Nat.size_add_le_max a c).trans (by omega)
-
-/-- Bit-size bound for one Horner / radix accumulation step `d + b * acc`. -/
-theorem size_add_mul_le (b c acc d : ℕ) (hb : b.size ≤ c) (hd : d.size ≤ c) :
-    (d + b * acc).size ≤ acc.size + 2 * c + 1 := by
-  have hm := Nat.size_mul_le b acc
-  have ha := nat_size_add_const_le (b * acc) d
-  rw [add_comm]
-  omega
-
-/-- Bit-size bound `(b ^ k).size ≤ c * k + 1` whenever `b ≤ 2 ^ c`. -/
-theorem pow_size_le_mul {b k : ℕ} (c : ℕ) (hb : b ≤ 2 ^ c) : (b ^ k).size ≤ c * k + 1 := by
-  refine Nat.size_le.mpr ?_
-  calc b ^ k ≤ (2 ^ c) ^ k := Nat.pow_le_pow_left hb k
-    _ = 2 ^ (c * k) := (pow_mul 2 c k).symm
-    _ < 2 ^ (c * k + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
-
 private theorem int_abs_le_two_pow_size (z : ℤ) : |z| ≤ (2 : ℤ) ^ z.natAbs.size := by
   have h : (z.natAbs : ℤ) < (2 : ℤ) ^ z.natAbs.size := by exact_mod_cast Nat.lt_size_self z.natAbs
   exact (Int.natCast_natAbs z).symm ▸ h.le
@@ -111,29 +85,6 @@ private theorem int_size_of_abs_le_mul_two_pow {z : ℤ} {c b : ℕ} (h : |z| �
   rw [pow_add]
   exact Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self c) (Nat.two_pow_pos b)
 
-/-- Every `List.getD` result is either the default value or a member of the list. -/
-theorem getD_mem_or_eq {β : Type} (l : List β) (i : ℕ) (dflt : β) :
-    l.getD i dflt = dflt ∨ l.getD i dflt ∈ l := by
-  rw [List.getD_eq_getElem?_getD]
-  by_cases hlt : i < l.length
-  · rw [List.getElem?_eq_getElem hlt, Option.getD_some]
-    exact Or.inr (List.getElem_mem hlt)
-  · rw [List.getElem?_eq_none (Nat.le_of_not_lt hlt)]
-    exact Or.inl rfl
-
-/-- Membership witness for `List.zipWith`. -/
-theorem mem_zipWith_exists {α β γ : Type} {f : α → β → γ} :
-    ∀ {l₁ : List α} {l₂ : List β} {c : γ},
-      c ∈ List.zipWith f l₁ l₂ → ∃ a ∈ l₁, ∃ b ∈ l₂, f a b = c
-  | [], _, _, h => by simp at h
-  | _, [], _, h => by simp at h
-  | a :: t₁, b :: t₂, c, h => by
-    rw [List.zipWith_cons_cons, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨a, List.mem_cons_self .., b, List.mem_cons_self .., rfl⟩
-    · obtain ⟨a', ha', b', hb', heq⟩ := mem_zipWith_exists h
-      exact ⟨a', List.mem_cons_of_mem _ ha', b', List.mem_cons_of_mem _ hb', heq⟩
-
 /-- Uniform encoded-element length bound for a batch `List.getD` gather. -/
 theorem mem_map_getD_len_le {ι β : Type} (encB : β ↪ List Bool) (dflt : β)
     {tabFn : ι → List β} {qFn : ι → List ℕ} {W : ι → ℕ}
@@ -143,10 +94,10 @@ theorem mem_map_getD_len_le {ι β : Type} (encB : β ↪ List Bool) (dflt : β)
   obtain ⟨cT, hcT⟩ := htab
   refine ⟨max cT (encB dflt).length, fun x y hy => ?_⟩
   obtain ⟨i, _, rfl⟩ := List.mem_map.mp hy
-  rcases getD_mem_or_eq (tabFn x) i dflt with hdef | hmem
+  rcases List.getD_mem_or (tabFn x) i dflt with hmem | hdef
+  · exact (hcT x _ hmem).trans (Nat.mul_le_mul_right _ (le_max_left _ _))
   · rw [hdef]
     exact (le_max_right cT _).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-  · exact (hcT x _ hmem).trans (Nat.mul_le_mul_right _ (le_max_left _ _))
 
 /-- Uniform encoded-pair length bound for `List.zipWith Prod.mk`. -/
 theorem mem_zipWith_mk_len_le {ι α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool)
@@ -158,7 +109,7 @@ theorem mem_zipWith_mk_len_le {ι α β : Type} (encA : α ↪ List Bool) (encB 
   obtain ⟨c1, hc1⟩ := h1
   obtain ⟨c2, hc2⟩ := h2
   refine ⟨2 * c1 + c2 + 1, fun x ⟨a, b⟩ hmem => ?_⟩
-  obtain ⟨a', ha, b', hb, heq⟩ := mem_zipWith_exists hmem
+  obtain ⟨a', ha, b', hb, heq⟩ := List.exists_of_mem_zipWith hmem
   cases heq
   have ha' := hc1 x a ha
   have hb' := hc2 x b hb
@@ -186,34 +137,6 @@ theorem polyTime_mod_table {b : ℕ} (hb : 0 < b) (f : ℕ → ℤ)
 
 /-! ### 2. Composable `linearPolyBox` combinators -/
 
-private theorem log2_le_size (n : ℕ) : Nat.log2 n ≤ n.size := by
-  rcases Nat.eq_zero_or_pos n with rfl | hpos
-  · simp
-  · exact ((Nat.log2_lt hpos.ne').mpr (Nat.lt_size_self n)).le
-
-private theorem BigOLe.log2_linear_of_size {ι : Type*} {N W M : ι → ℕ}
-    (hM : M ≼ N) (hNsz : (fun x => (N x).size) ≼ W) :
-    (fun x => Nat.log2 (M x + 1)) ≼ W := by
-  obtain ⟨c1, hc1⟩ := hM
-  obtain ⟨c2, hc2⟩ := hNsz
-  refine ⟨c1.size + c2 + 5, fun x => ?_⟩
-  have h1 : Nat.log2 (M x + 1) ≤ (c1 * (N x + 1) + 1).size :=
-    (log2_mono (Nat.add_le_add_right (hc1 x) 1)).trans (log2_le_size _)
-  have h2 : (c1 * (N x + 1) + 1).size ≤ c1.size + (N x).size + 4 := by
-    have ha := nat_size_add_const_le (c1 * (N x + 1)) 1
-    have hm := Nat.size_mul_le c1 (N x + 1)
-    have hn := nat_size_add_const_le (N x) 1
-    have h1s : (1 : ℕ).size = 1 := by decide
-    omega
-  have h3 := hc2 x
-  nlinarith
-
-/-- A uniform linear bound on list entries yields `listMax f (L x) ≼ W`. -/
-theorem BigOLe.listMax_of_mem_le {ι α : Type*} {L : ι → List α} {f : α → ℕ} {W : ι → ℕ}
-    {c : ℕ} (h : ∀ x, ∀ a ∈ L x, f a ≤ c * (W x + 1)) :
-    (fun x => listMax f (L x)) ≼ W :=
-  ⟨c, fun x => listMax_le (h x)⟩
-
 /-- If `M ≼ N` and `N.size ≼ W`, then `M.size ≼ W`. -/
 theorem BigOLe.size_of_le_bound {ι : Type*} {M N W : ι → ℕ}
     (hM : M ≼ N) (hNsz : (fun x => (N x).size) ≼ W) :
@@ -224,9 +147,15 @@ theorem BigOLe.size_of_le_bound {ι : Type*} {M N W : ι → ℕ}
   have h1s : (1 : ℕ).size = 1 := by decide
   have h1 : (M x).size ≤ c1.size + (N x).size + 2 :=
     (Nat.size_le_size (hc1 x)).trans ((Nat.size_mul_le _ _).trans
-      (by have := nat_size_add_const_le (N x) 1; omega))
+      (by have := Nat.size_add_le (N x) 1; omega))
   have := hc2 x
   nlinarith
+
+private theorem BigOLe.log2_linear_of_size {ι : Type*} {N W M : ι → ℕ}
+    (hM : M ≼ N) (hNsz : (fun x => (N x).size) ≼ W) :
+    (fun x => Nat.log2 (M x + 1)) ≼ W :=
+  (BigOLe.of_le fun x => Nat.log2_le_size (M x + 1)).trans
+    (BigOLe.size_of_le_bound (hM.add (BigOLe.const 1 N)) hNsz)
 
 /-- Any constant function fits in any `linearPolyBox` envelope. -/
 theorem computableInO_const_box {ι α : Type} {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
@@ -493,20 +422,10 @@ private theorem computableInO_radixLinearPass {bIn : ℕ} (hb : 0 < bIn) (w : �
         (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d)
       (fun xs => (encList encIntBin xs).length +
         (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d) := by
-  have hst := fst encRadixPassState encIntBin
-  have hr_p := encRadixPassState_rem_polyTime hst
-  have hacc := intBin_add' (encRadixPassState_acc_polyTime hst)
-    (intBin_mul' (hw_poly.comp hr_p) (snd encRadixPassState encIntBin))
-  have hcond := (binary_add' hr_p (const 1)).beq (const bIn)
   have hnext : ComputableInPolyTime (radixPassNext bIn w) (encProd encRadixPassState encIntBin)
-      encRadixPassState :=
-    (hcond.ite' (const ⟨0, 0⟩) (encRadixPassState_mk_polyTime (binary_add' hr_p (const 1)) hacc)
-      ).of_enc_eq fun ⟨st, x⟩ =>
-      congrArg encRadixPassState (by by_cases h : st.rem + 1 = bIn <;> simp [radixPassNext, h])
+      encRadixPassState := by polytime [radixPassNext]
   have hemit : ComputableInPolyTime (radixPassEmit bIn w)
-      (encProd encRadixPassState encIntBin) (encList encIntBin) :=
-    (hcond.ite' ((cons encIntBin).comp (hacc.prod (const []))) (const [])).of_enc_eq fun ⟨st, x⟩ =>
-      congrArg (encList encIntBin) (by by_cases h : st.rem + 1 = bIn <;> simp [radixPassEmit, h])
+      (encProd encRadixPassState encIntBin) (encList encIntBin) := by polytime [radixPassEmit]
   let W (xs : List ℤ) := listMax (fun z => (encIntBin z).length) xs
   obtain ⟨d, hsf⟩ := ComputableInO.streamFold_const (encA := encIntBin) (encS := encRadixPassState)
     (encB := encIntBin) ⟨0, 0⟩ hnext hemit (g := radixLinearPass bIn w)
@@ -541,8 +460,7 @@ private theorem computableInO_radixLinearPass {bIn : ℕ} (hb : 0 < bIn) (w : �
         rw [← mul_assoc, mul_comm xs.length, mul_assoc]
         exact Nat.mul_le_mul_left _ (by nlinarith)))⟩
   refine ⟨max d 1, hsf.weaken
-    (BigOLe.of_le fun xs => Nat.add_le_add_left (Nat.mul_le_mul_left _
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d 1))) _)
+    (BigOLe.of_le fun xs => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_left d 1))
     (((BigOLe.linearPolyBox_base (N := List.length) (W := W) (d := max d 1)).add
       (BigOLe.pow_linearPolyBox ⟨1, fun _ => by omega⟩ (le_max_left d 1))).add
       (BigOLe.mul_linearPolyBox ⟨1, fun _ => by dsimp only; omega⟩
@@ -573,21 +491,11 @@ private theorem computableInO_radixStep {bIn bOut : ℕ} (hb : 0 < bIn) (c : ℕ
     intro hk
     obtain ⟨d1, h1⟩ := ih (by omega)
     obtain ⟨d2, h2⟩ := computableInO_radixLinearPass hb (c k) (hc_poly k hk) (hc_abs k hk)
-    have hle : (fun xs : List ℤ =>
-        ((encList encIntBin xs).length +
-          (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d1) +
-        ((encList encIntBin xs).length +
-          (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d2)) ≼
-        fun xs => (encList encIntBin xs).length +
-          (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ max d1 d2 :=
-      ⟨2, fun xs => by
-        dsimp only
-        set w := listMax (fun z => (encIntBin z).length) xs
-        have p1 := Nat.mul_le_mul_left (xs.length + 1)
-          (Nat.pow_le_pow_right (by omega : 0 < w + 1) (le_max_left d1 d2))
-        have p2 := Nat.mul_le_mul_left (xs.length + 1)
-          (Nat.pow_le_pow_right (by omega : 0 < w + 1) (le_max_right d1 d2))
-        omega⟩
+    have hle :=
+      (BigOLe.of_le fun xs : List ℤ => linearPolyBox_mono (e₁ := (encList encIntBin xs).length)
+        (n₁ := xs.length) (w₁ := listMax (fun z => (encIntBin z).length) xs)
+        le_rfl le_rfl le_rfl (le_max_left d1 d2)).add
+      (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_right d1 d2))
     exact ⟨max d1 d2, ((h1.append h2 fun _ => by rw [encList_append]).of_enc_eq fun xs =>
       congrArg (encList encIntBin)
         (by rw [List.range_succ, List.flatMap_append, List.flatMap_singleton])).weaken hle hle⟩
@@ -621,25 +529,25 @@ private theorem radixTransform_iter_time_le {ι : Type*} {E N W Lfn Lmax Bmax : 
     (fun x => (Lfn x + 1) * (Lmax x * (2 * Bmax x + 1) + (Lmax x + 1) * (Bmax x + 1) ^ ds +
       Lmax x * (2 * Bmax x + 1) + ((encNat (Lfn x)).length + 1) ^ 2)) ≼
       fun x => linearPolyBox (E x) (N x) (W x) D := by
-  have hBmul := (BigOLe.of_le (u := fun x => (Lfn x + 1) * (Lmax x * (2 * Bmax x + 1)))
-      (v := fun x => Lmax x * (Lfn x + 2 * Bmax x + 2) ^ 2) fun x => by
-      rw [mul_left_comm]; exact Nat.mul_le_mul_left _ (by nlinarith)).trans
-    (BigOLe.mul_pow_linearPolyBox (e := E) hN_le
-      ((hL_W.add (hB_W.const_mul 2)).add (BigOLe.const 2 W)) (by omega : 2 ≤ D))
-  have hRmul := (BigOLe.of_le (u := fun x => (Lfn x + 1) * ((Lmax x + 1) * (Bmax x + 1) ^ ds))
-      (v := fun x => (Lmax x + 1) * (Lfn x + Bmax x + 1) ^ (ds + 1)) fun x => by
-      rw [pow_succ', mul_left_comm]
-      exact Nat.mul_le_mul_left _ (Nat.mul_le_mul (by omega)
-        (Nat.pow_le_pow_left (by omega) ds))).trans
-    (BigOLe.mul_pow_linearPolyBox (e := E) (hN_le.add (BigOLe.const 1 N))
-      ((hL_W.add hB_W).add (BigOLe.const 1 W)) (by omega : ds + 1 ≤ D))
-  have hCmul := (BigOLe.of_le (u := fun x => (Lfn x + 1) * ((encNat (Lfn x)).length + 1) ^ 2)
-      (v := fun x => (Lfn x + (encNat (Lfn x)).length + 1) ^ 3) fun x => by
-      rw [show (3 : ℕ) = 1 + 2 by decide, pow_add, pow_one]
-      exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) 2)).trans
-    (BigOLe.pow_linearPolyBox (e := E) (N := N) ((hL_W.add hLenc_W).add (BigOLe.const 1 W))
-      (by omega : 3 ≤ D))
-  exact (BigOLe.of_le fun x => by ring_nf; omega).trans ((hBmul.const_mul 2).add (hRmul.add hCmul))
+  have h1 := BigOLe.mul_pow_linearPolyBox (e := E) (hN_le.add (BigOLe.const 1 N))
+    (by bigO : (fun x => Lfn x + Bmax x + 1) ≼ W) (by omega : max ds 1 + 1 ≤ D)
+  have h2 := BigOLe.pow_linearPolyBox (e := E) (N := N)
+    (by bigO : (fun x => Lfn x + (encNat (Lfn x)).length + 1) ≼ W) (by omega : 3 ≤ D)
+  refine (BigOLe.of_le fun x => ?_).trans ((h1.const_mul 5).add h2)
+  have hp1 : 2 * Bmax x + 1 ≤ 2 * (Bmax x + 1) ^ max ds 1 :=
+    (by omega : 2 * Bmax x + 1 ≤ 2 * (Bmax x + 1)).trans
+      (Nat.mul_le_mul_left 2 (Nat.le_self_pow (by omega) _))
+  have hp2 : (Bmax x + 1) ^ ds ≤ (Bmax x + 1) ^ max ds 1 :=
+    Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)
+  have hinner : 2 * (Lmax x * (2 * Bmax x + 1)) + (Lmax x + 1) * (Bmax x + 1) ^ ds ≤
+      5 * ((Lmax x + 1) * (Bmax x + 1) ^ max ds 1) := by nlinarith
+  have hpow : (Lfn x + 1) * (Bmax x + 1) ^ max ds 1 ≤ (Lfn x + Bmax x + 1) ^ (max ds 1 + 1) := by
+    rw [pow_succ']; exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) _)
+  have hcnt : (Lfn x + 1) * ((encNat (Lfn x)).length + 1) ^ 2 ≤
+      (Lfn x + (encNat (Lfn x)).length + 1) ^ 3 := by
+    rw [show (3 : ℕ) = 1 + 2 by decide, pow_add, pow_one]
+    exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) 2)
+  nlinarith [Nat.mul_le_mul_left (Lfn x + 1) hinner, Nat.mul_le_mul_left (5 * (Lmax x + 1)) hpow]
 
 /-- Realizes `L` passes of `DenseRect.radixTransform` in `linearPolyBox` native `MultiTapeTM`
 time and space. -/
@@ -873,20 +781,10 @@ private theorem computableInO_chunkSum_raw :
       (fun q => (encStreamInput encChunkSumState encIntBin q).length +
         (q.2.length + 1) * (Wst q + 1) ^ d)
       (fun q => (Wst q + 1) ^ d + (q.2.length + 1) * (Wst q + 1)) := by
-  have hst := fst encChunkSumState encIntBin
-  have hD_p := encChunkSumState_chunkLen_polyTime hst
-  have hr_p := encChunkSumState_rem_polyTime hst
-  have hsum := intBin_add' (encChunkSumState_acc_polyTime hst) (snd encChunkSumState encIntBin)
-  have hcond := (binary_add' hr_p (const 1)).beq hD_p
   have hnext : ComputableInPolyTime chunkSumNext (encProd encChunkSumState encIntBin)
-      encChunkSumState :=
-    (hcond.ite' (encChunkSumState_mk_polyTime hD_p (const 0) (const 0))
-      (encChunkSumState_mk_polyTime hD_p (binary_add' hr_p (const 1)) hsum)).of_enc_eq
-      fun ⟨st, x⟩ => by by_cases h : st.rem + 1 = st.chunkLen <;> simp [chunkSumNext, h]
+      encChunkSumState := by polytime [chunkSumNext]
   have hemit : ComputableInPolyTime chunkSumEmit (encProd encChunkSumState encIntBin)
-      (encList encIntBin) :=
-    (hcond.ite' ((cons encIntBin).comp (hsum.prod (const []))) (const [])).of_enc_eq
-      fun ⟨st, x⟩ => by by_cases h : st.rem + 1 = st.chunkLen <;> simp [chunkSumEmit, h]
+      (encList encIntBin) := by polytime [chunkSumEmit]
   let Wst (q : ChunkSumState × List ℤ) :=
     (encNat q.1.chunkLen).length + (encNat q.1.rem).length + (encIntBin q.1.acc).length +
       q.2.length.size + listMax (fun z => (encIntBin z).length) q.2
@@ -947,14 +845,12 @@ theorem computableInO_chunkSum_box {ι : Type} {encIn : ι ↪ List Bool}
     (0 : ℤ)
   have hlen_sz := BigOLe.size_of_le_bound hxs_len hNsz
   have hinit_len : (fun x => (encChunkSumState ⟨DFn x, 0, 0⟩).length) ≼ W :=
-    (BigOLe.of_le fun x => by
+    (BigOLe.of_le (v := fun x => 4 * (encNat (DFn x)).length + 10) fun x => by
       enc_len [encChunkSumState_apply, encChunkSumStateFields, length_encNat_eq_size,
-        length_encIntBin, Nat.size_zero, Int.natAbs_zero]).trans
-      ((hD_sz.const_mul 4).add (BigOLe.const 10 W))
+        length_encIntBin, Nat.size_zero, Int.natAbs_zero]).trans (by bigO)
+  have hmax := BigOLe.listMax_of_mem_le hcX
   have hWst : (fun x => (encNat (DFn x)).length + (encNat 0).length + (encIntBin 0).length +
-      (xsFn x).length.size + listMax (fun z => (encIntBin z).length) (xsFn x)) ≼ W :=
-    (((hD_sz.add (BigOLe.const ((encNat 0).length + (encIntBin 0).length) W)).add hlen_sz).add
-      (BigOLe.listMax_of_mem_le hcX))
+      (xsFn x).length.size + listMax (fun z => (encIntBin z).length) (xsFn x)) ≼ W := by bigO
   have hinit_box : ComputableInO (fun x => (⟨DFn x, 0, 0⟩ : ChunkSumState)) encIn encChunkSumState
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD) := by
