@@ -4098,7 +4098,7 @@ Scope note: `Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree` formaliz
 Gayathri Garimella, Mike Rosulek, and Jaspal Singh.
 "Structure-Aware Private Set Intersection, with Applications to Fuzzy Matching."
 *Advances in Cryptology -- CRYPTO 2022*, LNCS 13507, 323–352, Springer, 2022 (bibliography key `GarimellaRosulekSingh2022`). https://doi.org/10.1007/978-3-031-15802-5_12 . Bibliographic metadata checked via Springer LNCS record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
-Formalized in [StructureAwarePSI/SpatialHashing.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SpatialHashing.lean) (integer-lattice `L_∞`/`L_1` balls, strict `2δ`-separation, and grid-width `2δ + 1` spatial hashing with `≤ 2 ^ d` query cover).
+Formalized in [StructureAwarePSI/SpatialHashing.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SpatialHashing.lean) (integer-lattice `L_∞`/`L_1` balls, strict `2δ`-separation, and grid-width `2δ + 1` spatial hashing with `≤ 2 ^ d` query cover) and [StructureAwarePSI.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI.lean) (`StructureAwareEncoder` linear OKVS over disjoint sets and batch-VOLE `sa-PSI` / spatial-cell fuzzy PSI protocols).
 
 <a id="garsiawachs1977"></a>
 ## garsiawachs1977

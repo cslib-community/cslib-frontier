@@ -8111,6 +8111,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Coding
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Word
 public import CslibFrontier.Crypto.Computational.DiffieHellman.ListCDHFamily
 public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
+public import CslibFrontier.Crypto.Protocols.StructureAwarePSI
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearityReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StepCounter.Unary
