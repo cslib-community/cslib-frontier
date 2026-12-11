@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security and Sharpness Separations for `fzkMembership`
@@ -61,18 +64,15 @@ or `CslibFrontier/Crypto/Protocols/UC/Functionality/NIZKConcrete.lean` (`fnizk`)
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.mapWitnessInput`,
-  `Cslib.Crypto.Protocols.UC.mapWitnessEnv`: validity-preserving witness rewrite on prover queries.
+* `Cslib.Crypto.Protocols.UC.mapWitnessEnv`: validity-preserving witness rewrite on prover queries.
 * `Cslib.Crypto.Protocols.UC.zkSoundnessProgram`,
   `Cslib.Crypto.Protocols.UC.zkSoundnessGame`: concrete UC soundness harness polling verifier `1`.
 * `Cslib.Crypto.Protocols.UC.ZKLeakyBackdoor`, `Cslib.Crypto.Protocols.UC.ZKLeakyBackR`,
-  `Cslib.Crypto.Protocols.UC.ZKLeakyState`, `Cslib.Crypto.Protocols.UC.ZKLeakyState.input`,
-  `Cslib.Crypto.Protocols.UC.ZKLeakyState.backdoor`, `Cslib.Crypto.Protocols.UC.fzkLeaky`,
-  `Cslib.Crypto.Protocols.UC.zkWitnessLeakEnv`: witness-leaking `fzkMembership` variant and its
-  `2`-query distinguisher.
-* `Cslib.Crypto.Protocols.UC.fzkInputStep`, `Cslib.Crypto.Protocols.UC.fzkUncheckedBackdoor`,
-  `Cslib.Crypto.Protocols.UC.fzkUnchecked`, `Cslib.Crypto.Protocols.UC.zkCorruptProveAttack`:
-  unchecked `corruptProve` variant and its `2`-query soundness attack.
+  `Cslib.Crypto.Protocols.UC.fzkLeaky`, `Cslib.Crypto.Protocols.UC.zkWitnessLeakEnv`:
+  witness-leaking `fzkMembership` variant and its `2`-query distinguisher.
+* `Cslib.Crypto.Protocols.UC.fzkUnchecked`,
+  `Cslib.Crypto.Protocols.UC.zkCorruptProveAttack`: unchecked `corruptProve` variant and its
+  `2`-query soundness attack.
 
 ## Main results
 
@@ -105,13 +105,8 @@ open scoped NNReal
 
 /-! ### Unconditional `0`-error witness hiding for `fzkMembership` -/
 
-/-- Rewrite the witness in `.prove x w` via `f x w`, leaving `.query` calls unchanged. -/
-@[expose] def mapWitnessInput {W X : Type} (f : X → W → W) : ZKInput X W → ZKInput X W
-  | .prove x w => .prove x (f x w)
-  | .query => .query
-
-/-- Environment wrapper transforming every prover query `.prove x w` via `mapWitnessInput f`,
-leaving `.query` calls, adversary queries, and private coins untouched. -/
+/-- Environment wrapper transforming every prover query `.prove x w` via `f x w`, leaving
+`.query` calls, adversary queries, and private coins untouched. -/
 @[expose] def mapWitnessEnv {W X AdvQ AdvR : Type} (f : X → W → W)
     (Z : Environment 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) :
     Environment 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR :=
@@ -121,26 +116,12 @@ leaving `.query` calls, adversary queries, and private coins untouched. -/
         (fun k => OracleComp.query
           (spec := probOracleSpec (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR)) (.inl k))
         fun
-          | .inl (i, inp) =>
+          | .inl (i, .prove x w) =>
             ProbOracleComp.query (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR)
-              (.inl (i, mapWitnessInput f inp))
-          | .inr a =>
-            ProbOracleComp.query (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) (.inr a))
+              (.inl (i, .prove x (f x w)))
+          | q =>
+            ProbOracleComp.query (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) q)
       (Z κ z)
-
-private theorem fzkMembership_onInput_mapWitness {W X : Type} (R : W → X → Prop)
-    (f : X → W → W) (hf : ∀ x w, R (f x w) x ↔ R w x) (i : Fin 2)
-    (inp : ZKInput X W) :
-    (fzkMembership R).onInput i (mapWitnessInput f inp) = (fzkMembership R).onInput i inp := by
-  funext s
-  cases inp with
-  | query => rfl
-  | prove x w =>
-    dsimp only [fzkMembership, mapWitnessInput, StateT.run]
-    by_cases hi : i = 0
-    · simp only [hi, ↓reduceIte]
-      rw [show R (f x w) x = R w x from propext (hf x w)]
-    · simp only [hi, ↓reduceIte]
 
 /-- Executing `fzkMembership R` against any adversary `A`, static corruption set `C`, and
 environment `Z` yields the exact same distribution after transforming submitted witnesses via any
@@ -154,24 +135,29 @@ theorem exec_fzkMembership_mapWitnessEnv_eq {W X AdvQ AdvR : Type} (R : W → X 
   let strip : (q : (Fin 2 × ZKInput X W) ⊕ AdvQ) →
       ProbOracleComp (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR)
         (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR q)
-    | .inl (i, inp) =>
+    | .inl (i, .prove x w) =>
       ProbOracleComp.query (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR)
-        (.inl (i, mapWitnessInput f inp))
-    | .inr a =>
-      ProbOracleComp.query (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) (.inr a)
+        (.inl (i, .prove x (f x w)))
+    | q =>
+      ProbOracleComp.query (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) q
   refine Machine.run_interpret_stripNoop (execMachine (fzkMembership R).toProtocol A κ C) strip
     (fun q s => ?_) (Z κ z)
   rcases q with ⟨i, inp⟩ | a
-  · dsimp only [strip]
-    erw [Machine.runFrom_query]
-    by_cases hi : i ∈ C
-    · erw [execMachine_handle_inl_of_mem _ A κ C hi, execMachine_handle_inl_of_mem _ A κ C hi]
-    · erw [execMachine_handle_inl_of_notMem _ A κ C hi,
-        execMachine_handle_inl_of_notMem _ A κ C hi]
-      dsimp only [IdealFunctionality.toProtocol]
-      rw [fzkMembership_onInput_mapWitness R f hf i inp]
-  · dsimp only [strip]
-    exact Machine.runFrom_query _ (Sum.inr a) s
+  · cases inp with
+    | query => uc_norm [strip]
+    | prove x w =>
+      by_cases hi : i ∈ C
+      · uc_norm [strip, execMachine_handle_inl_of_mem _ A κ C hi]
+      · uc_norm [strip, execMachine_handle_inl_of_notMem _ A κ C hi]
+        dsimp only [IdealFunctionality.toProtocol, fzkMembership, StateT.run, Functor.map,
+          StateT.map]
+        by_cases h0 : i = 0
+        · simp only [h0, ↓reduceIte]
+          by_cases hr : R w x
+          · simp only [hr, (hf x w).mpr hr, ↓reduceIte]
+          · simp only [hr, mt (hf x w).mp hr, ↓reduceIte]
+        · simp only [h0, ↓reduceIte]
+  · uc_norm [strip]
 
 /-- **Unconditional `0`-error concrete witness hiding for `fzkMembership R`:** over arbitrary
 `{Resource : Type*}` and `Within`, every adversary `A`, every static corruption set `C`, and every
@@ -230,10 +216,9 @@ theorem execMachine_fzkMembership_mem_support_sound {W X AdvQ AdvR α : Type}
     ∀ x, st₁.2.stmt = some x → ∃ w, R w x := by
   have hinit : ∀ x, st₀.2.stmt = some x → ∃ w, R w x := by
     have hP := (mem_support_execMachine_init hst₀).2
-    dsimp only [IdealFunctionality.toProtocol, fzkMembership] at hP
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+    supp_cases hP [IdealFunctionality.toProtocol, fzkMembership] with hP
+    rw [hP]
     intro x hx'
-    rw [hP] at hx'
     cases hx'
   exact execMachine_invariant_of_mem_support_runFrom (fzkMembership R).toProtocol A κ C
     (fun s s' => (∀ x, s.stmt = some x → ∃ w, R w x) → ∀ x, s'.stmt = some x → ∃ w, R w x)
@@ -252,46 +237,45 @@ theorem fzkMembership_soundnessProgram_support_false {W X AdvQ AdvR : Type}
     (hb : b ∈ (zkSoundnessGame (fzkMembership R).toProtocol R A C z Z κ).support) :
     b = false := by
   change b ∈ (Machine.closeEval ((execMachine _ A κ C).link _)).support at hb
-  erw [Machine.link, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hb
-  rcases hb with ⟨st₀, hst₀, hmap⟩
-  rw [Machine.closeEval_map, PMF.mem_support_map_iff] at hmap
-  rcases hmap with ⟨⟨b', stFin⟩, hprog, rfl⟩
-  erw [Machine.closeEval_sample] at hst₀
-  simp only [zkSoundnessProgram, Machine.runFrom_bind, Machine.closeEval_bind,
-    PMF.mem_support_bind_iff] at hprog
-  rcases hprog with ⟨⟨_, sA₁, sF₁⟩, hrunZ, ⟨out, st₂⟩, hpoll, hafter⟩
+  supp_cases hb [Machine.link, Machine.closeEval_bind, Machine.closeEval_map,
+    Machine.closeEval_sample, zkSoundnessProgram, Machine.runFrom_bind]
+    with ⟨st₀, hst₀, ⟨b', stFin⟩, ⟨⟨_, st₁⟩, hrunZ, ⟨out, st₂⟩, hpoll, hafter⟩, rfl⟩
+  dsimp only at hpoll
   have hsound₁ := execMachine_fzkMembership_mem_support_sound R A κ C (Z κ z) hst₀ hrunZ
+  have hpure : ∀ {r : Bool} {s : (execMachine (fzkMembership R).toProtocol A κ C).State},
+      (b', stFin) ∈ (Machine.closeEval
+        ((execMachine (fzkMembership R).toProtocol A κ C).runFrom (pure r) s)).support →
+      b' = r := by
+    intro r s hr
+    supp_cases hr [Machine.runFrom_pure, Machine.closeEval_pure]
+    rfl
+  rw [queryParty, Machine.runFrom_query] at hpoll
+  rcases st₁ with ⟨stA₁, stF₁⟩
   by_cases h1 : (1 : Fin 2) ∈ C
-  · erw [Machine.runFrom_query, execMachine_handle_inl_of_mem _ A κ C h1, StateT.run_pure,
-      Machine.closeEval_pure, PMF.mem_support_pure_iff] at hpoll
-    cases hpoll
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hafter
-    exact (Prod.mk.inj hafter).1
-  · erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ A κ C h1] at hpoll
-    dsimp only [IdealFunctionality.toProtocol, fzkMembership, StateT.run] at hpoll
-    have hne : (1 : Fin 2) ≠ 0 := by decide
-    simp only [hne, ↓reduceIte] at hpoll
-    rw [Machine.closeEval_map, Machine.closeEval_sample] at hpoll
-    cases hdel : sF₁.delivered
-    · simp only [hdel, Bool.false_eq_true, ↓reduceIte] at hpoll
-      erw [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hpoll
-      cases hpoll
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hafter
-      exact (Prod.mk.inj hafter).1
-    · simp only [hdel, ↓reduceIte] at hpoll
-      erw [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hpoll
-      cases hpoll
-      cases hstmt : sF₁.stmt with
+  · replace hpoll := Eq.mp (congrArg (fun d => (out, st₂) ∈ PMF.support d)
+      (closeEval_execMachine_ideal_inl_of_mem (fzkMembership R) A κ h1 .query (stA₁, stF₁))) hpoll
+    supp_cases hpoll
+    exact hpure hafter
+  · replace hpoll := Eq.mp (congrArg (fun d => (out, st₂) ∈ PMF.support d)
+      (closeEval_execMachine_ideal_inl_of_notMem (fzkMembership R) A κ h1 .query (stA₁, stF₁)))
+      hpoll
+    dsimp only [fzkMembership, StateT.run] at hpoll
+    simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte] at hpoll
+    cases hdel : stF₁.delivered
+    · simp only [hdel, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hpoll
+      supp_cases hpoll
+      exact hpure hafter
+    · simp only [hdel, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hpoll
+      supp_cases hpoll
+      cases hstmt : stF₁.stmt with
       | none =>
         rw [hstmt] at hafter
-        dsimp only [Option.map] at hafter
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hafter
-        exact (Prod.mk.inj hafter).1
+        supp_cases hafter [Option.map]
+        exact hpure hafter
       | some x =>
         rw [hstmt] at hafter
-        dsimp only [Option.map] at hafter
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hafter
-        exact (Prod.mk.inj hafter).1.trans
+        supp_cases hafter [Option.map]
+        exact (hpure hafter).trans
           (@decide_eq_false _ (Classical.propDecidable _) (not_not.mpr (hsound₁ x hstmt)))
 
 /-- **Unconditional `0`-error concrete ideal soundness for `fzkMembership R`:** over arbitrary
@@ -317,27 +301,18 @@ theorem fzkMembership_soundness_succWithin {W X AdvQ AdvR : Type} {Resource : Ty
 inductive ZKLeakyBackdoor (X : Type) : Type
   | base (q : ZKBackdoor X)
   | leakWitness
-  deriving DecidableEq, Repr
 
 /-- Backdoor replies for `fzkLeaky`: either a `ZKBackdoor` reply `.stmt (Option X)` or a leaked
 witness `.wit (Option W)`. -/
 inductive ZKLeakyBackR (X W : Type) : Type
   | stmt (s : Option X)
   | wit (w : Option W)
-  deriving DecidableEq, Repr
 
-/-- Internal state of `fzkLeaky`, augmenting `ZKState X` with the stored witness `wit : Option W`.
--/
-structure ZKLeakyState (X W : Type) : Type where
-  /-- Underlying state matching `fzkMembership`. -/
+private structure ZKLeakyState (X W : Type) : Type where
   base : ZKState X := {}
-  /-- Witness recorded upon accepting an honest prover query. -/
   wit : Option W := none
-  deriving DecidableEq, Repr
 
-/-- Pure party-input step of `fzkLeaky R`: honest prover `0` records `stmt := some x` and
-`wit := some w` when `stmt = none` and `R w x`. -/
-@[expose] noncomputable def ZKLeakyState.input {W X : Type} (R : W → X → Prop)
+private noncomputable def fzkLeakyOnInput {W X : Type} (R : W → X → Prop)
     (i : Fin 2) (inp : ZKInput X W) (s : ZKLeakyState X W) :
     Option (ZKOutput X) × ZKLeakyState X W :=
   letI := Classical.propDecidable
@@ -351,12 +326,11 @@ structure ZKLeakyState (X W : Type) : Type where
     | .query => (none, s)
   else
     match inp with
-    | .query => if s.base.delivered then (s.base.stmt.map .verified, s) else (none, s)
+    | .query =>
+      if s.base.delivered then (s.base.stmt.map .verified, s) else (none, s)
     | .prove _ _ => (none, s)
 
-/-- Pure backdoor step of `fzkLeaky R`: handles `ZKBackdoor` queries on `base` and returns
-`.wit s.wit` on `.leakWitness`. -/
-@[expose] noncomputable def ZKLeakyState.backdoor {W X : Type} (R : W → X → Prop)
+private noncomputable def fzkLeakyOnBackdoor {W X : Type} (R : W → X → Prop)
     (q : ZKLeakyBackdoor X) (s : ZKLeakyState X W) : ZKLeakyBackR X W × ZKLeakyState X W :=
   letI := Classical.propDecidable
   match q with
@@ -375,12 +349,12 @@ structure ZKLeakyState (X W : Type) : Type where
 /-- Witness-leaking variant of `fzkMembership R`: identical state machine on `stmt`/`delivered`,
 except that an accepted `ZKInput.prove x w` stores `wit := some w` and `ZKLeakyBackdoor.leakWitness`
 returns `wit`. -/
-@[expose] noncomputable def fzkLeaky {W X : Type} (R : W → X → Prop) :
+noncomputable def fzkLeaky {W X : Type} (R : W → X → Prop) :
     IdealFunctionality 2 (ZKInput X W) (ZKOutput X) (ZKLeakyBackdoor X) (ZKLeakyBackR X W) where
   State := ZKLeakyState X W
   init _ C := pure { base := { corrupt0 := decide ((0 : Fin 2) ∈ C) } }
-  onInput i inp s := pure (ZKLeakyState.input R i inp s)
-  onBackdoor q s := pure (ZKLeakyState.backdoor R q s)
+  onInput i inp s := pure (fzkLeakyOnInput R i inp s)
+  onBackdoor q s := pure (fzkLeakyOnBackdoor R q s)
 
 /-- `2`-query distinguisher against `fzkLeaky R` and `dummyAdversary`: sends `.prove x₀ w₀` to
 prover `0`, pulls `.leakWitness` via the backdoor, and outputs `decide (w = w₀)` when `some w`
@@ -416,14 +390,31 @@ private theorem eval_exec_fzkLeaky_zkWitnessLeakProg {W X : Type} [DecidableEq W
         | .inr (.wit (some w')) => return decide (w' = w₀)
         | _ => return false) κ z).eval =
       PMF.pure (decide (w = w₀)) := by
-  let F := fzkLeaky R
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  erw [ProbComp.eval_pure, PMF.pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    F.corruptRouter_handle_inl_run_pure κ C (fun _ _ _ => rfl), pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query,
-    F.corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl), pure_bind]
-  simp only [ZKLeakyState.input, h0, ↓reduceIte, Option.isNone_none, hw]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  let s₀ : (corruptRouter C ((fzkLeaky R).toProtocol κ C)).State :=
+    { base := { corrupt0 := decide ((0 : Fin 2) ∈ C) } }
+  let s₁ : (corruptRouter C ((fzkLeaky R).toProtocol κ C)).State :=
+    { base := { corrupt0 := decide ((0 : Fin 2) ∈ C), stmt := some x₀ }, wit := some w }
+  have hinit : (corruptRouter C ((fzkLeaky R).toProtocol κ C)).init = pure s₀ := rfl
+  have hStep0 :
+      ((corruptRouter C ((fzkLeaky R).toProtocol κ C)).handle (.inl (0, .prove x₀ w))).run s₀ =
+        pure (none, s₁) :=
+    ((fzkLeaky R).corruptRouter_handle_inl_run_pure κ C (onIn := fzkLeakyOnInput R)
+      (fun _ _ _ => rfl) 0 (.prove x₀ w) s₀).trans (by
+        simp only [h0, ↓reduceIte, fzkLeakyOnInput, s₀, s₁, Option.isNone_none, hw]
+        rfl)
+  have hStep1 :
+      ((corruptRouter C ((fzkLeaky R).toProtocol κ C)).handle (.inr (.inr .leakWitness))).run s₁ =
+        pure (.inr (.wit (some w)), s₁) :=
+    ((fzkLeaky R).corruptRouter_handle_inr_run_pure κ C (onIn := fzkLeakyOnInput R)
+      (onBack := fzkLeakyOnBackdoor R) (fun _ _ _ => rfl) (fun _ _ => rfl)
+      (.inr .leakWitness) s₁).trans (congrArg pure
+        ((routedPure_inr C (fzkLeakyOnInput R) (fzkLeakyOnBackdoor R) .leakWitness s₁).trans rfl))
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, hinit]
+  dsimp only [queryParty, queryAdv]
+  rw [ProbComp.eval_pure, PMF.pure_bind,
+    Machine.runFrom_query_bind_of_pure _ hStep0,
+    Machine.runFrom_query_bind_of_pure _ hStep1,
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 private theorem mapWitnessEnv_zkWitnessLeakEnv {W X : Type} [DecidableEq W]
     (x₀ : X) (w₀ : W) (f : X → W → W) (κ : ℕ) (z : List Bool) :
@@ -434,7 +425,7 @@ private theorem mapWitnessEnv_zkWitnessLeakEnv {W X : Type} [DecidableEq W]
         match r with
         | .inr (.wit (some w)) => return decide (w = w₀)
         | _ => return false) := by
-  dsimp only [mapWitnessEnv, zkWitnessLeakEnv, mapWitnessInput, queryParty, queryAdv]
+  dsimp only [mapWitnessEnv, zkWitnessLeakEnv, queryParty, queryAdv]
   simp only [OracleComp.interpret_bind]
   congr 1; funext _; congr 1; funext r
   rcases r with _ | ⟨_ | ⟨_ | w⟩⟩ <;> rfl
@@ -452,51 +443,42 @@ theorem advantage_zkWitnessLeakEnv_fzkLeaky {W X : Type} [DecidableEq W]
       (exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
         (zkWitnessLeakEnv x₀ w₀) κ z).eval = 1 := by
   have hL :
-      exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
-          (mapWitnessEnv f (zkWitnessLeakEnv x₀ w₀)) κ z =
+      (exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
+        (mapWitnessEnv f (zkWitnessLeakEnv x₀ w₀)) κ z).eval = PMF.pure false := by
+    have hprog :
         exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
-          (fun _ _ => do
-            let _ ← queryParty 0 (.prove x₀ (f x₀ w₀))
-            let r ← queryAdv (.inr .leakWitness)
-            match r with
-            | .inr (.wit (some w)) => return decide (w = w₀)
-            | _ => return false) κ z := by
-    simp only [exec, mapWitnessEnv_zkWitnessLeakEnv]
+            (mapWitnessEnv f (zkWitnessLeakEnv x₀ w₀)) κ z =
+          exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
+            (fun _ _ => do
+              let _ ← queryParty 0 (.prove x₀ (f x₀ w₀))
+              let r ← queryAdv (.inr .leakWitness)
+              match r with
+              | .inr (.wit (some w)) => return decide (w = w₀)
+              | _ => return false) κ z := by
+      simp only [exec, mapWitnessEnv_zkWitnessLeakEnv]
+    rw [hprog, eval_exec_fzkLeaky_zkWitnessLeakProg R C h0 x₀ w₀ (f x₀ w₀) hw₁ κ z,
+      decide_eq_false hne]
   have hR :
-      exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
-          (zkWitnessLeakEnv x₀ w₀) κ z =
+      (exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
+        (zkWitnessLeakEnv x₀ w₀) κ z).eval = PMF.pure true := by
+    have hprog :
         exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
-          (fun _ _ => do
-            let _ ← queryParty 0 (.prove x₀ w₀)
-            let r ← queryAdv (.inr .leakWitness)
-            match r with
-            | .inr (.wit (some w)) => return decide (w = w₀)
-            | _ => return false) κ z := rfl
-  rw [hL, hR, eval_exec_fzkLeaky_zkWitnessLeakProg R C h0 x₀ w₀ (f x₀ w₀) hw₁ κ z,
-    eval_exec_fzkLeaky_zkWitnessLeakProg R C h0 x₀ w₀ w₀ hw₀ κ z]
-  simp [hne, Game.advantage, Game.succProbability]
+            (zkWitnessLeakEnv x₀ w₀) κ z =
+          exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) C
+            (fun _ _ => do
+              let _ ← queryParty 0 (.prove x₀ w₀)
+              let r ← queryAdv (.inr .leakWitness)
+              match r with
+              | .inr (.wit (some w')) => return decide (w' = w₀)
+              | _ => return false) κ z := rfl
+    rw [hprog, eval_exec_fzkLeaky_zkWitnessLeakProg R C h0 x₀ w₀ w₀ hw₀ κ z, decide_eq_true rfl]
+  rw [hL, hR]
+  exact Game.advantage_pure_of_ne (by decide)
 
 /-! ### Sharpness 2: unchecked `corruptProve` variant (`fzkUnchecked`, `zkCorruptProveAttack`) -/
 
-/-- Pure party-input step matching `fzkMembership R`. -/
-@[expose] noncomputable def fzkInputStep {W X : Type} (R : W → X → Prop)
-    (i : Fin 2) (inp : ZKInput X W) (s : ZKState X) : Option (ZKOutput X) × ZKState X :=
-  letI := Classical.propDecidable
-  if i = 0 then
-    match inp with
-    | .prove x w =>
-      if s.stmt.isNone then
-        if R w x then (none, { s with stmt := some x }) else (none, s)
-      else (none, s)
-    | .query => (none, s)
-  else
-    match inp with
-    | .query => if s.delivered then (s.stmt.map .verified, s) else (none, s)
-    | .prove _ _ => (none, s)
-
-/-- Pure backdoor step of `fzkUnchecked R`: omits the `∃ w, R w x` check on `.corruptProve x`. -/
-@[expose] noncomputable def fzkUncheckedBackdoor {X : Type}
-    (q : ZKBackdoor X) (s : ZKState X) : Option X × ZKState X :=
+private def fzkUncheckedOnBackdoor {X : Type} (q : ZKBackdoor X) (s : ZKState X) :
+    Option X × ZKState X :=
   match q with
   | .query => (s.stmt, s)
   | .corruptProve x =>
@@ -507,12 +489,12 @@ theorem advantage_zkWitnessLeakEnv_fzkLeaky {W X : Type} [DecidableEq W]
 /-- Unsound variant of `fzkMembership R`: identical on honest inputs and delivery, except that
 `ZKBackdoor.corruptProve x` records `some x` whenever `corrupt0 && stmt.isNone` without checking
 `∃ w, R w x`. -/
-@[expose] noncomputable def fzkUnchecked {W X : Type} (R : W → X → Prop) :
+noncomputable def fzkUnchecked {W X : Type} (R : W → X → Prop) :
     IdealFunctionality 2 (ZKInput X W) (ZKOutput X) (ZKBackdoor X) (Option X) where
   State := ZKState X
   init _ C := pure { corrupt0 := decide ((0 : Fin 2) ∈ C) }
-  onInput i inp s := pure (fzkInputStep R i inp s)
-  onBackdoor q s := pure (fzkUncheckedBackdoor q s)
+  onInput := (fzkMembership R).onInput
+  onBackdoor q s := pure (fzkUncheckedOnBackdoor q s)
 
 /-- `2`-query environment attacking `fzkUnchecked R` at `0 ∈ C, 1 ∉ C` against `dummyAdversary`:
 sends `corruptProve x₀` and `deliver` on the backdoor, allowing `zkSoundnessGame` to observe
@@ -542,36 +524,61 @@ theorem succProbability_zkCorruptProveAttack_fzkUnchecked {W X : Type} (R : W �
     Game.succProbability
       (zkSoundnessGame (fzkUnchecked R).toProtocol R (dummyAdversary 2 _ _) C z
         (zkCorruptProveAttack x₀) κ) = 1 := by
-  let F := fzkUnchecked R
-  have hgame :
-      zkSoundnessGame F.toProtocol R (dummyAdversary 2 _ _) C z (zkCorruptProveAttack x₀) κ =
-        PMF.pure true := by
-    change (exec F.toProtocol (dummyAdversary 2 _ _) C
-      (fun κ z => zkSoundnessProgram R (zkCorruptProveAttack x₀) κ z) κ z).eval = PMF.pure true
-    have hZ :
-        (corruptRouter C (F.toProtocol κ C)).runFrom (zkCorruptProveAttack x₀ κ z)
-          ({ corrupt0 := decide ((0 : Fin 2) ∈ C) } : F.State) =
-          pure (false, ({ corrupt0 := true, stmt := some x₀, delivered := true } : F.State)) := by
-      dsimp only [zkCorruptProveAttack, queryAdv]
-      simp only [h0, decide_true]
-      erw [Machine.runFrom_bind, Machine.runFrom_query,
-        F.corruptRouter_handle_inr_run_pure κ C (onIn := fzkInputStep R)
-          (onBack := fzkUncheckedBackdoor) (fun _ _ _ => rfl) (fun _ _ => rfl), pure_bind,
-        Machine.runFrom_bind, Machine.runFrom_query,
-        F.corruptRouter_handle_inr_run_pure κ C (onIn := fzkInputStep R)
-          (onBack := fzkUncheckedBackdoor) (fun _ _ _ => rfl) (fun _ _ => rfl), pure_bind,
-        Machine.runFrom_pure]
-      rfl
-    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-    dsimp only [zkSoundnessProgram, queryParty]
-    erw [ProbComp.eval_pure, PMF.pure_bind, Machine.runFrom_bind, hZ, pure_bind,
-      Machine.runFrom_bind, Machine.runFrom_query,
-      F.corruptRouter_handle_inl_run_pure κ C (onIn := fzkInputStep R) (fun _ _ _ => rfl),
-      pure_bind]
-    simp only [fzkInputStep, h1, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp [@decide_eq_true_eq _ (Classical.propDecidable _) |>.mpr hx₀]
-  rw [hgame]
-  simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  let onIn : Fin 2 → ZKInput X W → ZKState X → Option (ZKOutput X) × ZKState X := fun i inp s =>
+    letI := Classical.propDecidable
+    if i = 0 then
+      match inp with
+      | .prove x w =>
+        if s.stmt.isNone then
+          if R w x then (none, { s with stmt := some x }) else (none, s)
+        else (none, s)
+      | .query => (none, s)
+    else
+      match inp with
+      | .query => if s.delivered then (s.stmt.map .verified, s) else (none, s)
+      | .prove _ _ => (none, s)
+  let s₀ : (corruptRouter C ((fzkUnchecked R).toProtocol κ C)).State :=
+    { corrupt0 := decide ((0 : Fin 2) ∈ C) }
+  let s₁ : (corruptRouter C ((fzkUnchecked R).toProtocol κ C)).State :=
+    { corrupt0 := decide ((0 : Fin 2) ∈ C), stmt := some x₀ }
+  let s₂ : (corruptRouter C ((fzkUnchecked R).toProtocol κ C)).State :=
+    { corrupt0 := decide ((0 : Fin 2) ∈ C), stmt := some x₀, delivered := true }
+  have hIn : ∀ i inp s, ((fzkUnchecked R).onInput i inp).run s = pure (onIn i inp s) :=
+    fun i inp s => by
+      cases inp <;> dsimp only [fzkUnchecked, fzkMembership, onIn, StateT.run] <;> split_ifs <;> rfl
+  have hinit : (corruptRouter C ((fzkUnchecked R).toProtocol κ C)).init = pure s₀ := rfl
+  have hStep0 : ((corruptRouter C ((fzkUnchecked R).toProtocol κ C)).handle
+      (.inr (.inr (.corruptProve x₀)))).run s₀ = pure (.inr (none : Option X), s₁) :=
+    ((fzkUnchecked R).corruptRouter_handle_inr_run_pure κ C (onIn := onIn)
+      (onBack := fzkUncheckedOnBackdoor) hIn (fun _ _ => rfl)
+      (.inr (.corruptProve x₀)) s₀).trans (congrArg pure ((routedPure_inr C onIn
+        fzkUncheckedOnBackdoor (.corruptProve x₀) s₀).trans (by
+          simp only [fzkUncheckedOnBackdoor, s₀, s₁, h0, decide_true, Bool.true_and,
+            Option.isNone_none, ↓reduceIte]
+          rfl)))
+  have hStep1 : ((corruptRouter C ((fzkUnchecked R).toProtocol κ C)).handle
+      (.inr (.inr .deliver))).run s₁ = pure (.inr (none : Option X), s₂) :=
+    ((fzkUnchecked R).corruptRouter_handle_inr_run_pure κ C (onIn := onIn)
+      (onBack := fzkUncheckedOnBackdoor) hIn (fun _ _ => rfl) (.inr .deliver) s₁).trans
+      (congrArg pure ((routedPure_inr C onIn fzkUncheckedOnBackdoor .deliver s₁).trans (by
+        simp only [fzkUncheckedOnBackdoor, s₁, s₂, Option.isSome_some, ↓reduceIte]
+        rfl)))
+  have hStep2 : ((corruptRouter C ((fzkUnchecked R).toProtocol κ C)).handle
+      (.inl (1, .query))).run s₂ = pure (some (.verified x₀), s₂) :=
+    ((fzkUnchecked R).corruptRouter_handle_inl_run_pure κ C (onIn := onIn) hIn
+      1 .query s₂).trans (by
+        simp only [h1, ↓reduceIte, onIn, show (1 : Fin 2) ≠ 0 by decide, s₂, Option.map_some]
+        rfl)
+  change (exec (fzkUnchecked R).toProtocol (dummyAdversary 2 _ _) C
+    (fun κ z => zkSoundnessProgram R (zkCorruptProveAttack x₀) κ z) κ z).eval = PMF.pure true
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, hinit]
+  dsimp only [zkSoundnessProgram, zkCorruptProveAttack, queryAdv, queryParty]
+  rw [ProbComp.eval_pure, PMF.pure_bind, Machine.runFrom_bind,
+    Machine.runFrom_query_bind_of_pure _ hStep0, Machine.runFrom_query_bind_of_pure _ hStep1,
+    Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind,
+    Machine.runFrom_query_bind_of_pure _ hStep2, Machine.runFrom_pure, Machine.closeEval_pure,
+    PMF.pure_map]
+  simp only [@decide_eq_true_eq _ (Classical.propDecidable _) |>.mpr hx₀]
 
 end Cslib.Crypto.Protocols.UC
