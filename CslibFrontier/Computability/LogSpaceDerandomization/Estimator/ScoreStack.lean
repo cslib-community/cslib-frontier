@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.InverseScoreProc
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcAnswer
 
 /-!
@@ -380,6 +381,189 @@ def system (scope : TourScope encT m := .keep encT m) :
   par_space := parameters_space tally row walk N classify θ b precision rowContext place
     hcontext hplace scope
   leaf_space := stackLeaf_space (m := m) tally row walk N classify θ b precision
+
+private def scoreOwner (c : Context m) : Bool :=
+  c.row.any fun r => match r.task.kind with
+    | .score _ => true
+    | _ => false
+
+private theorem scoreOwner_space :
+    ComputableInSpace (scoreOwner (m := m)) encContext encBool
+      fun c => (encContext c).length := by
+  let e := encFinite (Fin 3)
+  let kind := RowKind.cases_inSpace (encB := encBool) m false (budget_const false)
+    (budget_finite (fun i : Fin 3 => decide (i = 2)) (fst e encNat))
+  let row := budget_id (enc := encRow (m := m)) (.refl _)
+  let check := optionElim false (budget_comp_linear kind
+    (encRowTaskData_kind_budget (encRow_task_budget row)))
+  refine (budget_comp_linear check
+    (encContext_row_budget (budget_id (enc := encContext) (.refl _)))).of_enc_eq ?_
+  intro c
+  cases h : c.row with
+  | none => simp [scoreOwner, h]
+  | some r => cases k : r.task.kind <;> simp [scoreOwner, h, k]
+
+/-- At a retained-score digit call, redirect a numeric entry to the unit-score node.
+The guard, ordinal queries, exposure reads and arithmetic continuations keep their routes. -/
+@[expose] def unitScoreRequest (node : e.ScheduledNode) :
+    StackRequest e K capacity → StackRequest e K capacity
+  | .inr (.inr (.inr (.inl entry))) => .inr (.inr (.inr (.inl {entry with node := some node})))
+  | q => q
+
+private theorem unitScoreRequest_space (node : e.ScheduledNode) :
+    ComputableInSpace (unitScoreRequest (K := K) (capacity := capacity) node)
+      (encRequest e K capacity) (encRequest e K capacity)
+      fun q => (encRequest e K capacity q).length := by
+  let en := RowOutputStack.encNumericEntry e
+  let entry := RowOutputStack.encNumericEntry_mk_budget e (budget_const (some node))
+    (RowOutputStack.encNumericEntry_position_budget e (budget_id (enc := en) (.refl _)))
+  let numeric := sumElim
+    (budget_sumInl (encC := NumExpr.encScheduledRequest e) entry)
+    (budget_sumInr (encB := en) (budget_id (enc := NumExpr.encScheduledRequest e) (.refl _)))
+  let row := sumElim
+    (budget_sumInl (encC := encSum en (NumExpr.encScheduledRequest e))
+      (budget_id (enc := OrdinalStack.encRequest capacity) (.refl _)))
+    (budget_sumInr (encB := OrdinalStack.encRequest capacity) numeric)
+  let guard := sumElim
+    (budget_sumInl (encC := RowOutputStack.encRequest e capacity)
+      (budget_id (enc := encUnit) (.refl _)))
+    (budget_sumInr (encB := encUnit) row)
+  exact (sumElim
+    (budget_sumInl (encC := RowOutputStack.encInverseScoreRequest e capacity)
+      (budget_id (enc := encTourCall K) (.refl _)))
+    (budget_sumInr (encB := encTourCall K) guard)).of_enc_eq fun q => by
+    rcases q with q | (u | ((u | a | r) | (entry | operand))) <;> rfl
+
+/-- Replacing the node adds at most the bits for a present finite node and its framing. -/
+private theorem unitScoreRequest_length_le (node : e.ScheduledNode)
+    (q : StackRequest e K capacity) :
+    (encRequest e K capacity (unitScoreRequest node q)).length ≤
+      (encRequest e K capacity q).length + 2 * ((encFinite e.ScheduledNode node).length + 1) := by
+  rcases q with q | (u | ((u | a | r) | (entry | operand)))
+  all_goals first
+    | exact Nat.le_add_right ..
+    | simp only [unitScoreRequest, encRequest, RowOutputStack.encInverseScoreRequest,
+        RowOutputStack.encRequest, encSum_inr, encSum_inl, List.length_cons,
+        RowOutputStack.encNumericEntry_apply, length_encPair, encOption_some]
+      omega
+
+section UnitScore
+
+variable (P : ProcSystem encA (encParameters K encT encR) (encRequest e K capacity)
+    (encReply K capacity) (encPair encNat encS))
+  (reader : P.κ → Bool) (node : e.ScheduledNode)
+  (owner : RPar → Context m)
+  (ownerSpace : ComputableInSpace owner encR encContext fun x => (encR x).length)
+
+/-- Select the numeric entry using the active replayed row and the caller's kind. -/
+def unitScoreAsk (k : P.κ) :
+    (TPar × RPar × Option ((KeptVisitInput × SourceTour.Node K) × ℕ)) ×
+      StackRequest e K capacity → StackRequest e K capacity :=
+  fun ((_, rp, _), q) =>
+    if reader k && scoreOwner (owner rp) then unitScoreRequest node q else q
+
+include ownerSpace in
+/-- Selecting the numeric node uses the active parameter and request budget. -/
+theorem unitScoreAsk_space (k : P.κ) :
+    let enc := encPair (encParameters K encT encR) (encRequest e K capacity)
+    ComputableInSpace (unitScoreAsk P reader node owner k) enc (encRequest e K capacity)
+      fun x => (enc x).length := by
+  let ep := encParameters K encT encR
+  let eq := encRequest e K capacity
+  have scope := budget_comp_linear ownerSpace (fst ep eq).snd'.fst'
+  have test := budget_boolAnd (budget_const (reader k))
+    (budget_comp_linear scoreOwner_space scope)
+  exact budget_ite test (budget_comp_linear (unitScoreRequest_space node) (snd ep eq)) (snd ep eq)
+
+include ownerSpace in
+/-- Use the unit-score expression for digit reads from a replayed score row.
+Selection is made from the live procedure parameters. The frame, parameter reconstruction
+and leaf behavior are inherited from the original evaluator. -/
+@[expose] def withUnitScore : ProcSystem encA (encParameters K encT encR) (encRequest e K capacity)
+    (encReply K capacity) (encPair encNat encS) :=
+  { P with
+    proc := fun k => (P.proc k).mapAsk (unitScoreAsk P reader node owner k)
+      (unitScoreAsk_space P reader node owner ownerSpace k) }
+
+include ownerSpace in
+/-- The selected-node reader runs with the same local states and the redirected oracle. -/
+theorem withUnitScore_runsTo {k : P.κ} {params}
+    {oracle : StackRequest e K capacity → (ℕ × S) → _}
+    {s : ℕ × S} {out} :
+    (P.proc k).RunsTo params (fun q => oracle (unitScoreAsk P reader node owner k (params, q)))
+      ((P.proc k).start params, none) s out →
+    ((withUnitScore P reader node owner ownerSpace).proc k).RunsTo params oracle
+      (((withUnitScore P reader node owner ownerSpace).proc k).start params, none) s out :=
+  RawProc.RunsTo.mapAsk (unitScoreAsk_space P reader node owner ownerSpace k)
+
+include ownerSpace in
+/-- The rewritten child is the only change to a suspended request. The score reader
+keeps the original frame and recomputes the node from replayed parameters. -/
+theorem withUnitScore_saves {k : P.κ} {params q} {z : (P.proc k).Z}
+    (h : ((withUnitScore P reader node owner ownerSpace).proc k).Saves params z q) :
+    ∃ r, (P.proc k).Saves params z r ∧ q = unitScoreAsk P reader node owner k (params, r) ∧
+      (encRequest e K capacity q).length ≤
+        (encRequest e K capacity r).length + 2 * ((encFinite e.ScheduledNode node).length + 1) := by
+  obtain ⟨r, hr, rfl⟩ : ∃ r,
+      (P.proc k).Saves params z r ∧ q = unitScoreAsk P reader node owner k (params, r) := h
+  refine ⟨r, hr, rfl, ?_⟩
+  rcases params with ⟨_, rp, _⟩
+  dsimp only [unitScoreAsk]
+  split
+  · exact unitScoreRequest_length_le node r
+  · exact Nat.le_add_right ..
+
+include ownerSpace in
+/-- Run a remapped controller with certificates for its selected child calls.
+The caller's frame budget is the original frame budget, since the node is replayed. -/
+theorem withUnitScore_calls (a : α) (q : StackRequest e K capacity)
+    (waiting : List P.Frame) {k : P.κ} (hkind : P.kind q = some k)
+    {s : ℕ × S} {out} {W fuel : ℕ} {Inv : ℕ × S → Prop}
+    {AnswerOk : _ → Prop} (oracle : StackRequest e K capacity → (ℕ × S) → _)
+    (hs : Inv s) (hstate : ∀ live, Inv live → (encPair encNat encS live).length ≤ W)
+    (hentry : (P.encFrame (q, none)).length ≤ W) (hanswer : AnswerOk out.1) :
+    let evaluator := withUnitScore P reader node owner ownerSpace
+    let params := P.par ((q, waiting), a)
+    let route r := unitScoreAsk P reader node owner k (params, r)
+    (P.proc k).RunsTo params (fun r => oracle (route r)) ((P.proc k).start params, none)
+      s out →
+    (∀ z r live, (P.proc k).Saves params z r → Inv live →
+      (P.encFrame (q, some ⟨k, z⟩)).length ≤ W ∧ Inv (oracle (route r) live).2 ∧
+      ∃ childFuel, (P.encFrame (q, some ⟨k, z⟩)).length + 1 + childFuel ≤ fuel ∧
+        Calls evaluator.body evaluator.encFrame (encPair encNat encS) a W
+          ((q, some ⟨k, z⟩) :: waiting) (((route r, none), none), live) childFuel
+          (oracle (route r) live) AnswerOk) →
+    Calls evaluator.body evaluator.encFrame (encPair encNat encS) a W waiting
+      (((q, none), none), s) fuel out AnswerOk := by
+  intro evaluator params route hrun hchild
+  have ran := withUnitScore_runsTo P reader node owner ownerSpace hrun
+  refine evaluator.calls_raw (Inv := Inv) hkind rfl ran hentry ?_ hstate ?_ hs hanswer
+  · intro z child hSave
+    obtain ⟨r, hr, _, _⟩ :=
+      withUnitScore_saves P reader node owner ownerSpace (k := k) (params := params) hSave
+    exact (hchild z r s hr hs).1
+  · intro z child live hSave valid
+    obtain ⟨r, hr, he, _⟩ :=
+      withUnitScore_saves P reader node owner ownerSpace (k := k) (params := params) hSave
+    rw [he]
+    exact (hchild z r live hr valid).2
+
+/-- An active score row selects the unit node at a numeric request. -/
+theorem unitScoreAsk_of_score {k : P.κ} {tp : TPar} {rp : RPar}
+    {input : Option ((KeptVisitInput × SourceTour.Node K) × ℕ)} {r : Row m} {i : ℕ}
+    (hreader : reader k = true) (hrow : (owner rp).row = some r)
+    (hscore : r.task.kind = .score i) (entry : RowOutputStack.NumericEntry e) :
+    unitScoreAsk P reader node owner k ((tp, rp, input), .inr (.inr (.inr (.inl entry)))) =
+      .inr (.inr (.inr (.inl {entry with node := some node}))) := by
+  simp [unitScoreAsk, scoreOwner, hreader, hrow, hscore, unitScoreRequest]
+
+/-- Other procedure kinds retain their requests even inside a score row. -/
+theorem unitScoreAsk_of_otherKind {k : P.κ} (h : reader k = false) (params) (q) :
+    unitScoreAsk P reader node owner k (params, q) = q := by
+  rcases params with ⟨_, _, _⟩
+  simp [unitScoreAsk, h]
+
+end UnitScore
 
 local notation "sys" => system tally row walk N classify θ b precision rowContext place
   hcontext hplace tourScope

@@ -166,10 +166,12 @@ example :
           (budget_comp_linear hupdate (budget_registers h).snd')
     }
     let scoreScope : Context 3 :=
-      let task : RowTaskData 3 := ⟨⟨0, 1, 0, 0, 0, [], []⟩, 0, .bin, false⟩
+      let task : RowTaskData 3 := ⟨⟨0, 1, 0, 0, 0, [], []⟩, 0, .score 2, false⟩
       let env : EnvData 3 := fun _ => (fun _ => 0, fun _ => 0)
       ⟨11, 0, some ⟨task, env, ⟨7, 0, 2⟩⟩⟩
-    let scoreExpr := unitRowExpr 8 .auxiliary
+    let scoreTask : RowTaskData 3 := ⟨⟨0, 1, 0, 0, 0, [], []⟩, 0, .score 2, false⟩
+    let scoreExpr := scoreTask.outputExpr 8 4 2 3
+    let scoreNode : scoreExpr.ScheduledNode := scoreTask.unitScoreNode 8 4 2 3 2 rfl
     let tallyFixture := fixture encNat (ScoreStack.encTourCall 3) (ScoreStack.encTourReply 3)
       (encPair encNat encBool) 95 (.inl none) id (budget_id (.refl _))
     let rowFixture := fixture (encContext (m := 3)) (RowOutputStack.encRequest scoreExpr 3)
@@ -211,7 +213,25 @@ example :
     let stepParent : scoreFixture.Frame := (.inl (.inr (.inl step)), none)
     let forwardInput := (fun (_, _, i) => i)
       (scoreFixture.par ((.inl ScoreStack.digitCall, [stepParent]), ()))
-    (scopedFixture.par ((.inl (.inl none), []), ())).1 = 11 ∧
+    let reader : scoreFixture.κ → Bool := fun | .inr (.inl _) => true | _ => false
+    let request : ScoreStack.StackRequest scoreExpr 3 3 :=
+      .inr (.inr (.inr (.inl ⟨none, ⟨2, 95⟩⟩)))
+    let expected : ScoreStack.StackRequest scoreExpr 3 3 :=
+      .inr (.inr (.inr (.inl ⟨some scoreNode, ⟨2, 95⟩⟩)))
+    let digitParams (frame : scoreFixture.Frame) :=
+      scoreFixture.par ((.inl ScoreStack.digitCall, [frame]), ())
+    let route (frame : scoreFixture.Frame) :=
+      ScoreStack.unitScoreAsk scoreFixture reader scoreNode id (.inr (.inl ()))
+        (digitParams frame, request)
+    let gateParams := let (tally, owner, input) := digitParams parent
+      (tally, {owner with row := owner.row.map fun row =>
+        {row with task := {row.task with kind := .bin}}}, input)
+    route parent = expected ∧ route stepParent = expected ∧
+      ScoreStack.unitScoreAsk scoreFixture reader scoreNode id (.inr (.inl ()))
+        (gateParams, request) = request ∧
+      ScoreStack.unitScoreAsk scoreFixture reader scoreNode id (.inr (.inr ()))
+        (digitParams parent, request) = request ∧
+      (scopedFixture.par ((.inl (.inl none), []), ())).1 = 11 ∧
       input = some ((⟨7, 0, 2⟩, source), 95) ∧
       selected = RowOutputStack.replayedScoreInput rowPar 95 q ∧
       forwardInput = some ((⟨7, 0, 2⟩, source), 95) ∧
@@ -229,11 +249,16 @@ example :
         (((.inl (.inr (.inl q)), none), none), (1, false)) n (.inl (.inl none), (1, false))) ∧
       ∃ n W, Calls native.body native.encFrame (encPair encNat encBool) () W []
         (((.inl (.inl none), none), none), (0, false)) n (.inl (.inl none), (0, false)) := by
-  intro fixture scoreScope scoreExpr tallyFixture rowFixture scoreFixture retarget scopedFixture
-    testProc raw other
+  intro fixture scoreScope scoreTask scoreExpr scoreNode tallyFixture rowFixture scoreFixture
+    retarget scopedFixture testProc raw other
     otherSpace native source q parent input row nativeParent guard rowPar selected
-    step stepParent forwardInput
-  refine ⟨rfl, ?_⟩
+    step stepParent forwardInput reader request expected digitParams route gateParams
+  have selectedNode (frame : scoreFixture.Frame) : route frame = expected := by
+    exact ScoreStack.unitScoreAsk_of_score scoreFixture reader scoreNode id rfl rfl rfl _
+  have ordinary : ScoreStack.unitScoreAsk scoreFixture reader scoreNode id (.inr (.inr ()))
+      (digitParams parent, request) = request :=
+    ScoreStack.unitScoreAsk_of_otherKind scoreFixture reader scoreNode id rfl _ _
+  refine ⟨selectedNode parent, selectedNode stepParent, rfl, ordinary, rfl, ?_⟩
   change RowOutputStack.replayedScoreInput scoreScope 95 q = some ((⟨7, 0, 2⟩, source), 95) ∧ _
   have hoff : ScoreTerminalTour.inverseProbeOffset 95 q 0 = some (source, 4) := by
     change ScoreTerminalTour.inverseProbeOffset (ι := SourceTour.Candidate 3) 95

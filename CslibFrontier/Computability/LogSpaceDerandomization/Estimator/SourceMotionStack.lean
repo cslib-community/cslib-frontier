@@ -19114,12 +19114,18 @@ variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Boo
 
 local notation "nativeTally" => nativeRankTally m p rounds N K depth F.dIn k hN hdepth
 
-/-- The scored row and its bounded retained-source tally execute on the same stack. -/
-noncomputable def nativeScoredRow :=
-  scoredTallyRowSystem ec e row replayRow hcontext RankTallyParams.place RankTallyParams.place_space
-    p N classify θ b precision nativeTally (RankTallyParams.initial ∘ cap)
-    (RankTallyParams.initial_space cap hcap) RankTallyParams.select RankTallyParams.select_space
-    RankTallyParams.place_bound RankTallyParams.scope
+/-- The scored row and its bounded retained-source tally execute on the same stack.
+When supplied, the unit-score node is used by score-row digit callbacks. -/
+noncomputable def nativeScoredRow (unitScore : Option e.ScheduledNode := none) :=
+  let base := scoredTallyRowSystem ec e row replayRow hcontext RankTallyParams.place
+    RankTallyParams.place_space p N classify θ b precision nativeTally
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place_bound
+    RankTallyParams.scope
+  match unitScore with
+  | none => base
+  | some node => ScoreStack.withUnitScore base
+      (fun | .inr (.inl _) => true | _ => false) node replayRow hcontext
 
 local notation "nativeRow" =>
   nativeScoredRow (K := K) ec e F row replayRow hcontext p rounds N depth hN hdepth
@@ -19216,8 +19222,10 @@ theorem nativeScoredRank_tally_digit_charge :
 
 /-- Run both rank passes over the native scored source traversal. The request precision
 comes from the rank marker, and each tally starts in the row determined by the ordinary calls. -/
-noncomputable abbrev withNativeScoredRank :=
-  withScoredTerminalRank ec e F nativeRow nativeRoot nativeRootSpace
+noncomputable abbrev withNativeScoredRank (unitScore : Option e.ScheduledNode := none) :=
+  let scored := nativeScoredRow (K := K) ec e F row replayRow hcontext p rounds N depth hN hdepth
+    classify θ b precision k cap hcap unitScore
+  withScoredTerminalRank ec e F scored nativeRoot nativeRootSpace
     forward p rounds N depth hN hdepth classify θ b precision k cap hcap
 
 open ScoreStack.BucketRank in
