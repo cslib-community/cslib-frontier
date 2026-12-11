@@ -283,6 +283,19 @@ theorem virt_write_read_native :
   rw [ho0, hxout 0] at h
   exact (by decide : (42 : ℕ) ≠ 0) h
 
+/-- Transparency witness: `WordEncoding PageArenaLayout` reduces by `rfl`, helper `Memory.Prog`
+definitions unfold, and `memoryCost_*` bounds apply across module boundaries. -/
+example :
+    WordEncoding.encode testPgL = encPageArenaLayout testPgL ∧
+    memoryCost (pageReadPageOfProg (testPgL, (0, 0))) ⟨oneItemMem, 600⟩ ≤ 2 ∧
+    memoryCost (pageTailPhysBoundedProg (testPgL, (0, 0))) ⟨oneItemMem, 600⟩ ≤ 7 ∧
+    memoryCost (pageToPhysBoundedProg (testPgL, (0, 0))) ⟨oneItemMem, 600⟩ ≤ 14 ∧
+    (Memory.spec 0).clientResult ⟨oneItemMem, 600⟩ (pageReadScalarPairProg (2, 5)) = (32, 1) :=
+  ⟨rfl, memoryCost_pageReadPageOfProg_le _ _, memoryCost_pageTailPhysBoundedProg_le _ _,
+    memoryCost_pageToPhysBoundedProg_le _ _, by
+    rw [clientResult_pageReadScalarPairProg]
+    decide⟩
+
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpPageArenaBase
 
 end

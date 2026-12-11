@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamProg
 import CslibFrontier.DataStructure.CircularWindow
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
@@ -794,7 +794,7 @@ theorem arenaPairAt_of_modifies_disjoint {L : PageArenaLayout} {W : Set ℕ}
 /-! ## Section 3: Factored Scalar & Packed Metadata Accessors (`¬ReadsWidth`) -/
 
 /-- Generic 2-word scalar reader (`Memory.read a₁`, `Memory.read a₂`). -/
-def pageReadScalarPairProg : ℕ × ℕ → Memory.Prog (ℕ × ℕ)
+@[expose] def pageReadScalarPairProg : ℕ × ℕ → Memory.Prog (ℕ × ℕ)
   | (a₁, a₂) => do
     let x ← Memory.read a₁
     let y ← Memory.read a₂
@@ -845,7 +845,7 @@ theorem pageReadScalarPairProg_framedTriple {w a₁ a₂ : ℕ} {s : Memory.Stat
   framed_triple
 
 /-- Generic 3-word scalar writer (`Memory.write a₁ v₁`, `write a₂ v₂`, `write a₃ v₃`). -/
-def pageWriteScalarTripleProg : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
+@[expose] def pageWriteScalarTripleProg : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
   | ((a₁, (a₂, a₃)), (v₁, (v₂, v₃))) => do
     Memory.write a₁ v₁
     Memory.write a₂ v₂
@@ -884,7 +884,7 @@ theorem pageWriteScalarTripleProg_framedTriple {w a₁ a₂ a₃ v₁ v₂ v₃ 
   framed_triple
 
 /-- Read `pageOf side vp` from the packed `offDir` page directory. -/
-def pageReadPageOfProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+@[expose] def pageReadPageOfProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (sb, vp)) =>
     if vp < L.maxPages then
       readPackedGenProg (((L.metaBase, L.offDir), (L.ptrB, L.w)),
@@ -966,7 +966,7 @@ theorem pageReadPageOfProg_framedTriple {L : PageArenaLayout} {s : Memory.State}
   cases side <;> rfl
 
 /-- Write `pageOf side vp := val` into the packed `offDir` page directory. -/
-def pageWritePageOfProg : (PageArenaLayout × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
+@[expose] def pageWritePageOfProg : (PageArenaLayout × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
   | ((L, (sb, vp)), val) =>
     if vp < L.maxPages then
       writePackedGenProg ((((L.metaBase, L.offDir), (L.ptrB, L.w)),
@@ -1021,7 +1021,7 @@ theorem pageWritePageOfProg_framedTriple {L : PageArenaLayout} {sb vp val : ℕ}
     hwf hfr.2.1 hsub).mono le_rfl fun _ _ h => h
 
 /-- Read `(ownerSide P, ownerVp P)` of physical page `P` from `offDir`. -/
-def pageReadOwnerProg : PageArenaLayout × ℕ → Memory.Prog (ℕ × ℕ)
+@[expose] def pageReadOwnerProg : PageArenaLayout × ℕ → Memory.Prog (ℕ × ℕ)
   | (L, P) =>
     if P < L.maxPages then do
       let sRaw ← readPackedGenProg (((L.metaBase, L.offDir), (L.ptrB, L.w)), 4 * P + 2)
@@ -1098,7 +1098,7 @@ theorem pageReadOwnerProg_framedTriple {L : PageArenaLayout} {s : Memory.State}
   · simp [hs0]
 
 /-- Write `(ownerSide P, ownerVp P)` of physical page `P` into `offDir`. -/
-def pageWriteOwnerProg : (PageArenaLayout × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
+@[expose] def pageWriteOwnerProg : (PageArenaLayout × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | ((L, P), (sb, vp)) =>
     if P < L.maxPages then do
       writePackedGenProg ((((L.metaBase, L.offDir), (L.ptrB, L.w)), 4 * P + 2), sb)
@@ -1158,7 +1158,7 @@ theorem pageWriteOwnerProg_framedTriple {L : PageArenaLayout} {P sb vp : ℕ} {S
     exact hw2).mono (by decide) fun _ _ h => h
 
 /-- Read `tailRes side k` from the packed `offTail` tail ring table. -/
-def pageReadTailResProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+@[expose] def pageReadTailResProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (sb, k)) =>
     if k < 4 * L.pgB then
       readPackedGenProg (((L.metaBase, L.offTail), (L.ptrB, L.w)),
@@ -1219,7 +1219,7 @@ theorem pageReadTailResProg_framedTriple {L : PageArenaLayout} {s : Memory.State
   cases side <;> rfl
 
 /-- Write `tailRes side k := val` into the packed `offTail` tail ring table. -/
-def pageWriteTailResProg : (PageArenaLayout × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
+@[expose] def pageWriteTailResProg : (PageArenaLayout × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
   | ((L, (sb, k)), val) =>
     if k < 4 * L.pgB then
       writePackedGenProg ((((L.metaBase, L.offTail), (L.ptrB, L.w)),
@@ -1273,7 +1273,7 @@ theorem pageWriteTailResProg_framedTriple {L : PageArenaLayout} {sb k val : ℕ}
     hwf hfr.2.2.1 hsub).mono le_rfl fun _ _ h => h
 
 /-- Read `(tailOwnerSide res, tailOwnerRing res)` of tail residue `res` from `offTail`. -/
-def pageReadTailOwnerProg : PageArenaLayout × ℕ → Memory.Prog (ℕ × ℕ)
+@[expose] def pageReadTailOwnerProg : PageArenaLayout × ℕ → Memory.Prog (ℕ × ℕ)
   | (L, res) =>
     if res < 8 * L.pgB then do
       let v ← readPackedGenProg (((L.metaBase, L.offTail), (L.ptrB, L.w)), 8 * L.pgB + res)
@@ -1351,7 +1351,7 @@ theorem pageReadTailOwnerProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
   rw [ite_eq_left hres, Realization.memoryCost_bind', memoryCost_readPackedProg, memoryCost_pure]
 
 /-- Write `(tailOwnerSide res, tailOwnerRing res)` of tail residue `res` into `offTail`. -/
-def pageWriteTailOwnerProg : (PageArenaLayout × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
+@[expose] def pageWriteTailOwnerProg : (PageArenaLayout × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | ((L, res), (sb, k)) =>
     if res < 8 * L.pgB then
       writePackedGenProg ((((L.metaBase, L.offTail), (L.ptrB, L.w)), 8 * L.pgB + res),
@@ -1407,7 +1407,7 @@ theorem pageWriteTailOwnerProg_framedTriple {L : PageArenaLayout} {res sb k : �
 
 /-- Swap physical pair slots `p₁` and `p₂` in `L`'s shared `itemBase` pair stream via
 `PairStreamProg.swapPairGenProg`. -/
-def pageSwapPhysProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog Unit
+@[expose] def pageSwapPhysProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog Unit
   | (L, (p₁, p₂)) =>
     if p₁ < L.nCap ∧ p₂ < L.nCap then swapPairGenProg (L.pairCfg, (p₁, p₂)) else pure ()
 
@@ -1479,7 +1479,7 @@ theorem arenaPairAt_pageSwapPhysProg {L : PageArenaLayout} (hw : 0 < L.w) (s : M
 /-! ## Section 4: `O(1)` Virtual-to-Physical Translation and Virtual Read/Write -/
 
 /-- Translate tail offset `(sb, t)` to `st.tailPhys side t` (`¬ReadsWidth`). -/
-def pageTailPhysBoundedProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+@[expose] def pageTailPhysBoundedProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (sb, t)) => do
     let fp ← pageReadScalarPairProg (L.hdrBase + 3, L.hdrBase + 4)
     let tc ← pageReadScalarPairProg (L.hdrBase + 5, L.hdrBase + 6)
@@ -1584,7 +1584,8 @@ theorem realizesBounded_pageTailPhys :
       (by omega : 0 < 8 * L.pgB)
     omega)
 
-private def pageEffPageDemoteProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+/-- Resolve the effective physical page during an active `demoteSwap` job. -/
+@[expose] def pageEffPageDemoteProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (pRaw, uOff)) => do
     let jk ← Memory.read (L.hdrBase + 9)
     let ja ← pageReadScalarPairProg (L.hdrBase + 10, L.hdrBase + 11)
@@ -1663,7 +1664,9 @@ private theorem realizesBounded_pageEffPageDemote :
     split_ifs at *
     all_goals omega)
 
-private def pageEffPageProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+/-- Resolve the effective physical page of raw page `pRaw` at intra-page offset `uOff` under
+active cleaning or demote-swap jobs. -/
+@[expose] def pageEffPageProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (pRaw, uOff)) => do
     let ph ← Memory.read (L.hdrBase + 0)
     let co ← pageReadScalarPairProg (L.hdrBase + 1, L.hdrBase + 12)
@@ -1722,7 +1725,7 @@ private theorem realizesBounded_pageEffPage :
 
 /-- Translate virtual coordinate `(sb, idx)` to `(extractPageUnperm L s.mem).toPhys side idx`
 in `O(1)` (`RealizesBounded .exact`, `¬ReadsWidth`). -/
-def pageToPhysBoundedProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+@[expose] def pageToPhysBoundedProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (sb, idx)) => do
     let fp ← pageReadScalarPairProg (L.hdrBase + 3, L.hdrBase + 4)
     if fp.1 ≤ L.nCap / L.pgB then
@@ -1877,7 +1880,9 @@ private theorem pageTailPhysBoundedProg_arith {L : PageArenaLayout} {s : Memory.
   exact ⟨by omega, by omega, hps ▸ hv.tailHead_lt side, ht.trans (hps ▸ hv.tailCount_lt side),
     hps ▸ hv.tailRes_lt side t ht, hcirc⟩
 
-private theorem pageTailPhysBoundedProg_eq {L : PageArenaLayout} {s : Memory.State}
+/-- Exact specification of `pageTailPhysBoundedProg` against
+`(extractPagePair L s.mem).tailPhys`. -/
+theorem pageTailPhysBoundedProg_eq {L : PageArenaLayout} {s : Memory.State}
     (hvL : L.Valid L.w) (hv : (extractPagePair L s.mem).Valid)
     (hps : (extractPagePair L s.mem).pageSize = L.pgB)
     (hti : (extractPagePair L s.mem).totalItems ≤ L.nCap)
@@ -1937,7 +1942,8 @@ private theorem pageTailPhysBoundedProg_eq {L : PageArenaLayout} {s : Memory.Sta
     StateTransitionSpec.clientResult_pure, htp_eq]
   rfl
 
-private theorem memoryCost_pageTailPhysBoundedProg_le (x : PageArenaLayout × (ℕ × ℕ))
+/-- Memory-operation bound (`≤ 7`) for `pageTailPhysBoundedProg`. -/
+theorem memoryCost_pageTailPhysBoundedProg_le (x : PageArenaLayout × (ℕ × ℕ))
     (s : Memory.State) : memoryCost (pageTailPhysBoundedProg x) s ≤ 7 := by
   rcases x with ⟨L, sb, t⟩
   unfold pageTailPhysBoundedProg
@@ -2213,7 +2219,8 @@ theorem pageToPhysBoundedProg_eq {L : PageArenaLayout} {s : Memory.State} {slack
     rw [hps', hfl', ite_eq_right hlt]
     rfl
 
-private theorem memoryCost_pageReadPageOfProg_le (x : PageArenaLayout × (ℕ × ℕ))
+/-- Memory-operation bound (`≤ 2`) for `pageReadPageOfProg`. -/
+theorem memoryCost_pageReadPageOfProg_le (x : PageArenaLayout × (ℕ × ℕ))
     (s : Memory.State) : memoryCost (pageReadPageOfProg x) s ≤ 2 := by
   rcases x with ⟨L, sb, vp⟩
   unfold pageReadPageOfProg readPackedGenProg
@@ -2243,7 +2250,8 @@ private theorem memoryCost_pageEffPageProg_le (x : PageArenaLayout × (ℕ × �
     exact memoryCost_bind_le (k₁ := 2) (k₂ := 0) (memoryCost_pageReadPageOfProg_le _ _)
       fun _ _ => by simp
 
-private theorem memoryCost_pageToPhysBoundedProg_le (x : PageArenaLayout × (ℕ × ℕ))
+/-- Memory-operation bound (`≤ 14`) for `pageToPhysBoundedProg`. -/
+theorem memoryCost_pageToPhysBoundedProg_le (x : PageArenaLayout × (ℕ × ℕ))
     (s : Memory.State) : memoryCost (pageToPhysBoundedProg x) s ≤ 14 := by
   rcases x with ⟨L, sb, idx⟩
   unfold pageToPhysBoundedProg
@@ -2273,7 +2281,7 @@ theorem pageToPhysBoundedProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
 
 /-- Read `(q, v)` at virtual coordinate `(sb, idx)` in `O(1)` (`RealizesBounded .exact`,
 `¬ReadsWidth`). -/
-def pageReadVirtBoundedProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+@[expose] def pageReadVirtBoundedProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (L, (sb, idx)) => do
     let p ← pageToPhysBoundedProg (L, (sb, idx))
     if p < L.nCap then readPairGenProg (L.pairCfg, p) else pure (0, 0)
@@ -2358,7 +2366,7 @@ theorem pageReadVirtBoundedProg_framedTriple {L : PageArenaLayout} {s : Memory.S
 
 /-- Write `(q, v)` at virtual coordinate `(sb, idx)` in `O(1)` (`RealizesBounded .exact`,
 `¬ReadsWidth`). -/
-def pageWriteVirtBoundedProg : PageArenaLayout × ((ℕ × ℕ) × (ℕ × ℕ)) → Memory.Prog Unit
+@[expose] def pageWriteVirtBoundedProg : PageArenaLayout × ((ℕ × ℕ) × (ℕ × ℕ)) → Memory.Prog Unit
   | (L, ((sb, idx), qv)) => do
     let p ← pageToPhysBoundedProg (L, (sb, idx))
     if p < L.nCap then writePairGenProg ((L.pairCfg, p), qv) else pure ()
