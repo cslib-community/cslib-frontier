@@ -18,7 +18,8 @@ register_result "marcus-spielman-srivastava-bipartite-ramanujan" where
   topic := "combinatorics"
   sources := [
     { paper := MarcusSpielmanSrivastava2015,
-      theorem := "Theorems 3.2, 3.6, 5.1, 5.3, and 5.5",
+      theorem := "Theorems 3.2 (upper-bound positivity half), 3.6, 5.1, \
+        5.3 (d-regular / maximum-degree ≤ d bound), and 5.5",
       locator := "arXiv:1304.4132v2, §3 pp. 5–6 and §5 pp. 8–9 (SHA-256 4da468fe; published \
         Annals of Mathematics 182(1):307–325, 2015)" }
   ]
@@ -47,8 +48,9 @@ register_result "marcus-spielman-srivastava-bipartite-ramanujan" where
     signing bound exists_signing_charpoly_roots_le (all roots of charpoly(A_s) at most \
     2 √(d - 1)) to arbitrary finite simple graphs of maximum degree at most d (2 ≤ d). Includes \
     the Godsil–Gutman expected characteristic polynomial identity (Theorem 3.6), positivity of \
-    matchingPoly above 2 √(d - 1) (upper-bound half of Theorem 3.2), and real-rootedness of \
+    `matchingPoly` above 2 √(d - 1) (upper-bound half of Theorem 3.2), and real-rootedness of \
     weighted signed-adjacency characteristic polynomials (Theorem 5.1); Theorems 3.1, 5.2, and \
     Lemma 5.4 enter as internal proof ingredients (paywalled originals GodsilGutman1981 and \
-    HeilmannLieb1972 are credited historically here). Non-bipartite Ramanujan graphs, biregular \
-    graphs, and polynomial-time signing algorithms are outside scope."
+    HeilmannLieb1972 are credited historically here). The general universal-cover spectral radius \
+    `ρ(T)` clause of Theorem 5.3, non-bipartite Ramanujan graphs, biregular graphs, and \
+    polynomial-time signing algorithms are outside scope."

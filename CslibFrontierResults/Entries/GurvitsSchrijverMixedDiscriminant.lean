@@ -19,11 +19,13 @@ register_result "gurvits-capacity-and-schrijver-permanent-bound" where
   topic := "combinatorics"
   sources := [
     { paper := Gurvits2008,
-      theorem := "Theorem 2.4, Corollary 2.7, and Theorem 4.10",
+      theorem := "Theorem 2.4, Corollary 2.7 (k-regular nonnegative-integer specialization, \
+        displays (17)–(18)), and Theorem 4.10",
       locator := "Electronic Journal of Combinatorics 15(1) #R66 (2008), §2 pp. 7–8 and \
         §4 p. 16 (SHA-256 67d3cd18)" },
     { paper := LaurentSchrijver2010,
-      theorem := "Theorem 1, Corollary 1a, and Corollary 1c",
+      theorem := "Theorem 1, Corollary 1a (k-regular nonnegative-integer specialization), \
+        and Corollary 1c",
       locator := "CWI author PDF perma5.pdf, §2 p. 4 and §4 pp. 7–8 (SHA-256 1b28b1c3; \
         published Amer. Math. Monthly 117(10):903–911, 2010)" },
     { paper := Schrijver1998,
@@ -53,8 +55,11 @@ register_result "gurvits-capacity-and-schrijver-permanent-bound" where
     with nonnegative real coefficients and coordinate degrees at most D i (with gurvits_step \
     proved for arbitrary homogeneous degree d). Deduces Schrijver's permanent lower bound \
     ((k - 1)^(k - 1) / k^(k - 2))^n ≤ A.permanent for every k-regular nonnegative integer matrix \
-    (2 ≤ k) and for perfect matchings of k-regular bipartite graphs. Uniqueness of extremal \
-    polynomials (Gurvits2008 §5) is outside this entry."
+    (2 ≤ k), covering k-regular bipartite multigraphs (`Matrix.schrijver_permanent_lower_bound`, \
+    Schrijver1998 Corollary 1a) and simple k-regular bipartite graphs \
+    (`Equiv.schrijver_card_filter_forall_rel_ge`). Arbitrary nonnegative-real / per-column-support \
+    forms of Gurvits2008 Corollary 2.7 and LaurentSchrijver2010 Corollary 1a, and uniqueness of \
+    extremal polynomials (Gurvits2008 §5), are outside this entry."
 
 register_result "gurvits-bapat-mixed-discriminant-and-alexandrov-fenchel" where
   title := "Bapat's mixed discriminant theorem, operator Schrijver bounds, and Alexandrov–Fenchel"
@@ -66,12 +71,14 @@ register_result "gurvits-bapat-mixed-discriminant-and-alexandrov-fenchel" where
       locator := "arXiv:math/0406420v1, §2 pp. 3–4 and §4 pp. 9–11 (SHA-256 583042de; full proof \
         ends p. 12; published Adv. Math. 200(2):435–454, 2006)" },
     { paper := Gurvits2008,
-      theorem := "Remark 1.1 eq. (5), Example 2.3(3), Theorem 2.4, Example 2.6(2), \
-        Corollary 2.7, and Section 6 Comment 2",
+      theorem := "Remark 1.1 eq. (5), Example 2.3(3), Theorem 2.4 (mixed-discriminant \
+        specialization), Example 2.6(2), Corollary 2.7 (k-regular / trace-k specialization), \
+        and Section 6 Comment 2",
       locator := "Electronic Journal of Combinatorics 15(1) #R66 (2008), §1 pp. 3–4 (eq. (5) \
         p. 3), §2 pp. 6–8, and §6 p. 22 (SHA-256 67d3cd18)" },
     { paper := BorceaBranden2008,
-      theorem := "Proposition 2.4",
+      theorem := "Proposition 2.4 (homogeneous B = 0, real-symmetric, positive-definite-sum \
+        specialization)",
       locator := "arXiv:math/0607755v5, §2 p. 4, display (2.1) (SHA-256 f8806277; published \
         Duke Math. J. 143(2):205–223, 2008)" }
   ]
@@ -106,9 +113,14 @@ register_result "gurvits-bapat-mixed-discriminant-and-alexandrov-fenchel" where
     n! / n^n ≤ mixedDiscriminant Q (with exact attainment at n⁻¹ • 1; uniqueness of the \
     minimizer, Gurvits2006 Theorem 4.1(2) pp. 11–12, and complex Hermitian matrices are outside \
     this entry), the Panov–Bapat linear independence positivity criterion (equivalent via Rado's \
-    theorem to Gurvits2006 §2 Fact 5's rank condition), determinantal H-stability, Friedland's \
-    strict exp (-n) lower bounds (1 ≤ n), operator and real-sparse Schrijver bounds with \
-    K_{k, k}-exact tail refinements, the division-free Voorhoeve–Gurvits cubic bound \
+    theorem to Gurvits2006 §2 Fact 5's rank condition), determinantal H-stability \
+    (`detLinearForm_isHStable`, proved for the homogeneous `B = 0`, real-symmetric, \
+    positive-definite-sum `(∑ j, Q j).PosDef` specialization of BorceaBranden2008 Proposition 2.4 \
+    matching Gurvits2008 Example 2.3(3) over ℝ; non-homogeneous `B ≠ 0` and general \
+    arbitrary-capacity / varying-support forms of Gurvits2008 Corollary 2.7 are outside this \
+    entry), Friedland's strict exp (-n) lower bounds (1 ≤ n), operator and real-sparse Schrijver \
+    bounds (k-regular / trace-k specialization) with K_{k, k}-exact tail refinements, the \
+    division-free Voorhoeve–Gurvits cubic bound \
     9 * 4^(n-2) ≤ 2 * 3^(n-2) * A.permanent (2 ≤ n), Schrijver–Brégman two-sided pincers, \
     Alexandrov's mixed discriminant inequality for arbitrary real symmetric A and PSD B, Q_r, \
     Egorychev's signed permanent Alexandrov–Fenchel inequality, and two-matrix mixed discriminant \

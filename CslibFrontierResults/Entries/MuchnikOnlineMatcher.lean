@@ -48,8 +48,9 @@ register_result "musatov-romashchenko-shen-online-layered-matcher" where
     encodeMatchedLabel, and all primary + corollary theorems."
   scope := "Establishes the combinatorial online-matching statement (OM) on left set Fin (2 ^ n) \
     for any duplicate-free online stream of length at most 2 ^ k, sharpening the polynomial-\
-    degree layers of MusatovRomashchenkoShen2011 §2.3 to left degree n + 5, right size 4 * 2 ^ j \
-    per layer, and injective (k + 3)-bit labels (encodeMatchedLabel) with online prefix \
+    degree layers of MusatovRomashchenkoShen2011 §2.3 to left degree n + 5, right size \
+    4 * 2 ^ (j + 1) per layer (0-indexed j : Fin k), and injective (k + 3)-bit labels \
+    (encodeMatchedLabel) with online prefix \
     monotonicity (onlineLayeredMatch_mem_of_prefix). Also proves companion probabilistic existence \
     theorems for logarithmic-seed unique-neighbor bipartite expanders (2 * (n + 4) seeds, \
     8 * 2 ^ k outputs) and collision-avoidance hash families (not stated separately in §2.3 and \

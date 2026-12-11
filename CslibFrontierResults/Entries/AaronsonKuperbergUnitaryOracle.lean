@@ -50,12 +50,7 @@ register_result "aaronson-kuperberg-unitary-oracle-collapse" where
   title := "TQBF unitary oracle collapses QMA^U = QCMA^U = BQP^U = PSPACE"
   topic := "quantum complexity"
   original := true
-  sources := [
-    { paper := MarriottWatrous2005,
-      theorem := "Theorem 3.4 and Remark 3.5 (unrelativized QMA ⊆ A₀PP ⊆ PP; generalized by \
-        first two theorems)",
-      locator := "arXiv:cs/0506068v1, §2 (p. 5) and §3 (pp. 13–14)" }
-  ]
+  sources := []
   theorems := [
     Cslib.Complexity.QMAWithUnitaryOracle_languageUnitaryOracle_subset_A0PPWithOracle,
     Cslib.Complexity.QMAWithUnitaryOracle_languageUnitaryOracle_subset_PPWithOracle,
@@ -114,12 +109,7 @@ register_result "aaronson-kuperberg-unitary-oracle-barrier" where
     (TQBF collapse and Aaronson–Kuperberg separation)"
   topic := "quantum complexity"
   original := true
-  sources := [
-    { paper := AaronsonKuperberg2007,
-      theorem := "Theorem 1.1 (separation conjunct only)",
-      locator := "Theory of Computing 3(7), 2007, §1.1 (p. 130 / PDF p. 2), §2 (pp. 133–134 / \
-        PDF pp. 5–6), and §3 (pp. 134–137 / PDF pp. 6–9)" }
-  ]
+  sources := []
   theorems := [
     Cslib.Complexity.aaronson_kuperberg_unitary_oracle_barrier
   ]
