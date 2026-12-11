@@ -31,7 +31,9 @@ Figure 3.3, and Exercise 3.12):
 * **Exercise 3.12** ([vonStengel2007], p. 78): concrete evaluation of `delayedInfoTree L` at
   `L = 0, 4, 6, 8`, confirming `2^L` leaves, linear sequence-form size `2^L + 2`, and
   doubly-exponential reduced-strategy counts (`16` and `128` at `L = 6`; `256` and `32768` at
-  `L = 8`, already far exceeding the `258` sequences).
+  `L = 8`, already far exceeding the `258` sequences), together with external-module checks for
+  leaf-payoff sensitivity (`L = 0` and `L = 1`), `ExtensiveTree.reducedStrategyEquivRange`, and
+  `DelayedInfoSet.equivSigma` without `import all`.
 * **Three-player perfect-information subgame check**: verifies `exists_isBehaviorSPE` and
   `PerfectInfoTree.toExtensiveTree_isSubgameRoot` on a 3-player (`Fin 3`) tree.
 -/
@@ -371,6 +373,122 @@ theorem delayedInfoTree_concrete_counts :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp [delayedInfoTree_card_terminal, delayedInfoTree_card_seqVar_add,
       delayedInfoTree_card_reducedStrategy_false, delayedInfoTree_card_reducedStrategy_true]
+
+/-- `delayedInfoTree 0` faithfully propagates `payoff` at its single leaf and separates distinct
+payoff functions. -/
+theorem delayedInfoTree_zero_payoff_distinction
+    (s : ∀ i : Bool, PureStrategy (DelayedInfoSet 0) (DelayedAct 0) i) :
+    let p₀ : (Fin 0 → Bool) → Bool → ℝ := fun _ _ => 0
+    let p₁ : (Fin 0 → Bool) → Bool → ℝ := fun _ i => if i then 7 else 3
+    (delayedInfoTree 0 p₁).evalPure s false = 3 ∧
+      (delayedInfoTree 0 p₁).evalPure s true = 7 ∧
+      ((delayedInfoTreeTerminalEquiv 0 p₁).symm Fin.elim0).payoff false = 3 ∧
+      delayedInfoTree 0 p₀ ≠ delayedInfoTree 0 p₁ := by
+  intro p₀ p₁
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [delayedInfoTree_zero, ExtensiveTree.evalPure_leaf]
+    simp [p₁]
+  · rw [delayedInfoTree_zero, ExtensiveTree.evalPure_leaf]
+    simp [p₁]
+  · rw [delayedInfoTree_symm_payoff]
+    simp [p₁]
+  · intro heq
+    have h3 : (delayedInfoTree 0 p₀).evalPure s false =
+        (delayedInfoTree 0 p₁).evalPure s false :=
+      congrFun (congrArg (ExtensiveTree.evalPure s) heq) false
+    rw [delayedInfoTree_zero, delayedInfoTree_zero,
+      ExtensiveTree.evalPure_leaf, ExtensiveTree.evalPure_leaf] at h3
+    simp only [p₀, p₁, Bool.false_eq_true, ↓reduceIte] at h3
+    norm_num at h3
+
+/-- Concrete `L = 1` leaf-payoff sensitivity check: distinct move histories produce distinct
+terminal payoffs and distinct pure-strategy evaluations. -/
+theorem delayedInfoTree_one_payoff_distinction :
+    let payoff₁ : (Fin 1 → Bool) → Bool → ℝ :=
+      fun hist i => if hist 0 then (if i then 5 else 2) else (if i then 1 else 4)
+    let sFalse : ∀ i, PureStrategy (DelayedInfoSet 1) (DelayedAct 1) i := fun _ _ => false
+    let sTrue : ∀ i, PureStrategy (DelayedInfoSet 1) (DelayedAct 1) i := fun _ _ => true
+    ((delayedInfoTreeTerminalEquiv 1 payoff₁).symm (fun _ => false)).payoff false = 4 ∧
+      ((delayedInfoTreeTerminalEquiv 1 payoff₁).symm (fun _ => true)).payoff false = 2 ∧
+      (delayedInfoTree 1 payoff₁).evalPure sFalse false = 4 ∧
+      (delayedInfoTree 1 payoff₁).evalPure sTrue false = 2 := by
+  intro payoff₁ sFalse sTrue
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [delayedInfoTree_symm_payoff]
+    simp [payoff₁]
+  · rw [delayedInfoTree_symm_payoff]
+    simp [payoff₁]
+  · rw [delayedInfoTree_succ 0 payoff₁, ExtensiveTree.evalPure_decision]
+    dsimp only [sFalse]
+    rw [delayedInfoSubtree_of_eq 1 payoff₁ (snocBool Fin.elim0 false), ExtensiveTree.evalPure_leaf]
+    simp [payoff₁, snocBool]
+  · rw [delayedInfoTree_succ 0 payoff₁, ExtensiveTree.evalPure_decision]
+    dsimp only [sTrue]
+    rw [delayedInfoSubtree_of_eq 1 payoff₁ (snocBool Fin.elim0 true), ExtensiveTree.evalPure_leaf]
+    simp [payoff₁, snocBool]
+
+/-- External evaluation of `ExtensiveTree.reducedStrategyEquivRange`, `delayedInfoTree_infoSeq`,
+and range/inverse characterization without `import all`. -/
+theorem delayedInfoTree_reducedStrategyEquivRange_eval :
+    let payoff₁ : (Fin 1 → Bool) → Bool → ℝ :=
+      fun hist i => if hist 0 then (if i then 5 else 2) else (if i then 1 else 4)
+    let T := delayedInfoTree 1 payoff₁
+    let h₀ : DelayedInfoSet 1 false := ⟨0, Nat.zero_lt_succ 0, rfl, Fin.elim0⟩
+    let sFalse : PureStrategy (DelayedInfoSet 1) (DelayedAct 1) false := fun _ => false
+    let sTrue : PureStrategy (DelayedInfoSet 1) (DelayedAct 1) false := fun _ => true
+    let σ₀ : SeqVar T false :=
+      SeqVar.infoSeqExt (delayedInfoTree_perfectRecall 1 payoff₁ false)
+        (delayedInfoTree_occursInfoSet 1 payoff₁ false h₀) false
+    T.infoSeq false h₀ = [] ∧
+      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sFalse)).val σ₀ = 1 ∧
+      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sTrue)).val σ₀ = 0 ∧
+      Quotient.mk (T.reducedSetoid false) sFalse ≠ Quotient.mk (T.reducedSetoid false) sTrue ∧
+      (T.reducedStrategyEquivRange false).symm
+        ⟨T.pureToRealizationPlan false sFalse, ⟨sFalse, rfl⟩⟩ =
+        Quotient.mk (T.reducedSetoid false) sFalse ∧
+      T.pureToRealizationPlan false sFalse ∈
+        Set.range (fun q => (T.reducedStrategyEquivRange false q).val) := by
+  intro payoff₁ T h₀ sFalse sTrue σ₀
+  have hinfo : T.infoSeq false h₀ = [] := by
+    rw [delayedInfoTree_infoSeq, delayedInfoExpectedSeq_ge 1 false h₀ le_rfl]
+  have h1 :
+      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sFalse)).val σ₀ =
+        1 := by
+    rw [ExtensiveTree.reducedStrategyEquivRange_mk_val, ExtensiveTree.pureToRealizationPlan_def,
+      SeqVar.infoSeqExt_val, hinfo]
+    simp [MatchesSeq, sFalse]
+  have h0 :
+      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sTrue)).val σ₀ =
+        0 := by
+    rw [ExtensiveTree.reducedStrategyEquivRange_mk_val, ExtensiveTree.pureToRealizationPlan_def,
+      SeqVar.infoSeqExt_val, hinfo]
+    simp [MatchesSeq, sTrue]
+  refine ⟨hinfo, h1, h0, ?_, ?_, ?_⟩
+  · intro hq
+    have hval := congrArg (fun q => (T.reducedStrategyEquivRange false q).val σ₀) hq
+    rw [h1, h0] at hval
+    norm_num at hval
+  · exact T.reducedStrategyEquivRange_symm_pure false sFalse
+  · rw [T.range_val_reducedStrategyEquivRange false]
+    exact ⟨sFalse, rfl⟩
+
+/-- External coordinate checks for `DelayedInfoSet.equivSigma` without `import all`. -/
+theorem delayedInfoSet_equivSigma_coords :
+    let vis : Fin (2 - 1) → Bool := fun _ => true
+    let h : DelayedInfoSet 3 false := ⟨2, by omega, by decide, vis⟩
+    let d₀ : {d : Fin 3 // decide (d.val % 2 = 1) = false} := ⟨⟨2, by omega⟩, by decide⟩
+    let p : Σ d : {d : Fin 3 // decide (d.val % 2 = 1) = false}, (Fin (d.val.val - 1) → Bool) :=
+      ⟨d₀, fun _ => true⟩
+    (DelayedInfoSet.equivSigma 3 false h).fst.val.val = 2 ∧
+      (DelayedInfoSet.equivSigma 3 false h).snd 0 = true ∧
+      ((DelayedInfoSet.equivSigma 3 false).symm p).depth = 2 ∧
+      ((DelayedInfoSet.equivSigma 3 false).symm p).visible 0 = true := by
+  intro vis h d₀ p
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [h]
+  · simp [h, vis]
+  · simp [p, d₀]
+  · simp [p, d₀]
 
 /-! ### 3. Three-player (`Fin 3`) subgame-perfect equilibrium non-vacuity check -/
 

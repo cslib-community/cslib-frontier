@@ -46,11 +46,15 @@ games ([vonStengel2007], Exercise 3.12, p. 78; after von Stengel, van den Elzen,
   `Cslib.GameTheory.Extensive.ExtensiveTree.ReducedStrategy`: quotient of pure strategies by
   reduced strategic-form equivalence `ExtensiveTree.ReducedEquiv` ([vonStengel2007], §3.9).
 * `Cslib.GameTheory.Extensive.DelayedInfoSet`, `Cslib.GameTheory.Extensive.DelayedAct`,
-  `Cslib.GameTheory.Extensive.delayedInfoTree`: depth-`L` alternating delayed-information binary
-  extensive game ([vonStengel2007], Exercise 3.12, p. 78).
+  `Cslib.GameTheory.Extensive.delayedInfoTree`,
+  `Cslib.GameTheory.Extensive.delayedInfoTreeTerminalEquiv`: depth-`L` alternating
+  delayed-information binary extensive game ([vonStengel2007], Exercise 3.12, p. 78) and
+  terminal-history bijection.
 
 ## Main results
 
+* `Cslib.GameTheory.Extensive.delayedInfoTree_terminal_payoff`: terminal leaves of
+  `delayedInfoTree L payoff` evaluate to `payoff`.
 * `Cslib.GameTheory.Extensive.delayedInfoTree_card_terminal`: `delayedInfoTree L payoff` has `2^L`
   terminal leaves.
 * `Cslib.GameTheory.Extensive.delayedInfoTree_perfectRecall`: both players have perfect recall.
@@ -93,7 +97,7 @@ abbrev ExtensiveTree.ReducedStrategy [DecidableEq ι]
 
 /-- Canonical bijection between reduced pure strategies of player `i` and pure realization plans
 `Set.range (T.pureToRealizationPlan i)` ([vonStengel2007], §§3.9–3.10). -/
-noncomputable def ExtensiveTree.reducedStrategyEquivRange [DecidableEq ι]
+@[expose] noncomputable def ExtensiveTree.reducedStrategyEquivRange [DecidableEq ι]
     (T : ExtensiveTree ι H Act) (i : ι) :
     T.ReducedStrategy i ≃ Set.range (T.pureToRealizationPlan i) :=
   Equiv.ofBijective
@@ -101,6 +105,45 @@ noncomputable def ExtensiveTree.reducedStrategyEquivRange [DecidableEq ι]
     ⟨fun q₁ q₂ h => Quotient.inductionOn₂ q₁ q₂ (fun _ _ h' =>
         Quotient.sound (congrArg Subtype.val h')) h,
       fun ⟨_, s, hs⟩ => ⟨Quotient.mk _ s, Subtype.ext hs⟩⟩
+
+/-- Evaluating `reducedStrategyEquivRange` at a pure-strategy equivalence class recovers its pure
+realization plan. -/
+@[simp]
+theorem ExtensiveTree.reducedStrategyEquivRange_mk_val [DecidableEq ι]
+    (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) :
+    (T.reducedStrategyEquivRange i (Quotient.mk (T.reducedSetoid i) s)).val =
+      T.pureToRealizationPlan i s :=
+  rfl
+
+/-- Characterization of the inverse of `reducedStrategyEquivRange`. -/
+theorem ExtensiveTree.reducedStrategyEquivRange_symm_eq_mk_iff [DecidableEq ι]
+    (T : ExtensiveTree ι H Act) (i : ι)
+    (y : Set.range (T.pureToRealizationPlan i)) (s : PureStrategy H Act i) :
+    (T.reducedStrategyEquivRange i).symm y = Quotient.mk (T.reducedSetoid i) s ↔
+      y.val = T.pureToRealizationPlan i s := by
+  rw [Equiv.symm_apply_eq, Subtype.ext_iff, ExtensiveTree.reducedStrategyEquivRange_mk_val]
+
+/-- The inverse of `reducedStrategyEquivRange` maps a pure realization plan back to its
+equivalence class. -/
+@[simp]
+theorem ExtensiveTree.reducedStrategyEquivRange_symm_pure [DecidableEq ι]
+    (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) :
+    (T.reducedStrategyEquivRange i).symm ⟨T.pureToRealizationPlan i s, ⟨s, rfl⟩⟩ =
+      Quotient.mk (T.reducedSetoid i) s :=
+  (T.reducedStrategyEquivRange_symm_eq_mk_iff i _ s).2 rfl
+
+/-- The image of `Subtype.val ∘ T.reducedStrategyEquivRange i` is the set of pure realization
+plans. -/
+theorem ExtensiveTree.range_val_reducedStrategyEquivRange [DecidableEq ι]
+    (T : ExtensiveTree ι H Act) (i : ι) :
+    Set.range (fun q => (T.reducedStrategyEquivRange i q).val) =
+      Set.range (T.pureToRealizationPlan i) := by
+  ext x
+  constructor
+  · rintro ⟨q, rfl⟩
+    exact (T.reducedStrategyEquivRange i q).property
+  · rintro ⟨s, rfl⟩
+    exact ⟨Quotient.mk (T.reducedSetoid i) s, rfl⟩
 
 open Classical in
 noncomputable instance ExtensiveTree.ReducedStrategy.instFintype [DecidableEq ι] {i : ι}
@@ -175,13 +218,27 @@ private theorem DelayedInfoSet.eq_of_fields {L : ℕ} {i : Bool}
   exact DelayedInfoSet.mk_eq_mk hd hv
 
 /-- Equivalence decomposing `DelayedInfoSet L i` into depth and visible history. -/
-def DelayedInfoSet.equivSigma (L : ℕ) (i : Bool) :
+@[expose] def DelayedInfoSet.equivSigma (L : ℕ) (i : Bool) :
     DelayedInfoSet L i ≃
       Σ d : {d : Fin L // decide (d.val % 2 = 1) = i}, (Fin (d.val.val - 1) → Bool) where
   toFun h := ⟨⟨⟨h.depth, h.depth_lt⟩, h.turn⟩, h.visible⟩
   invFun p := ⟨p.fst.val.val, p.fst.val.isLt, p.fst.property, p.snd⟩
   left_inv _ := rfl
   right_inv _ := rfl
+
+/-- Forward application formula for `DelayedInfoSet.equivSigma`. -/
+@[simp]
+theorem DelayedInfoSet.equivSigma_apply (L : ℕ) (i : Bool) (h : DelayedInfoSet L i) :
+    DelayedInfoSet.equivSigma L i h = ⟨⟨⟨h.depth, h.depth_lt⟩, h.turn⟩, h.visible⟩ :=
+  rfl
+
+/-- Inverse application formula for `DelayedInfoSet.equivSigma`. -/
+@[simp]
+theorem DelayedInfoSet.equivSigma_symm_apply (L : ℕ) (i : Bool)
+    (p : Σ d : {d : Fin L // decide (d.val % 2 = 1) = i}, (Fin (d.val.val - 1) → Bool)) :
+    (DelayedInfoSet.equivSigma L i).symm p =
+      ⟨p.fst.val.val, p.fst.val.isLt, p.fst.property, p.snd⟩ :=
+  rfl
 
 instance DelayedInfoSet.instDecidableEq (L : ℕ) (i : Bool) : DecidableEq (DelayedInfoSet L i) :=
   (DelayedInfoSet.equivSigma L i).decidableEq
@@ -193,23 +250,23 @@ instance DelayedInfoSet.instFintype (L : ℕ) (i : Bool) : Fintype (DelayedInfoS
 abbrev DelayedAct (L : ℕ) : ∀ i : Bool, DelayedInfoSet L i → Type := fun _ _ => Bool
 
 /-- Append a Boolean move `a` to a history prefix `hist : Fin d → Bool`. -/
-private def snocBool {d : ℕ} (hist : Fin d → Bool) (a : Bool) : Fin (d + 1) → Bool :=
+@[expose] def snocBool {d : ℕ} (hist : Fin d → Bool) (a : Bool) : Fin (d + 1) → Bool :=
   fun k => if hk : k.val < d then hist ⟨k.val, hk⟩ else a
 
-private theorem snocBool_lt {d : ℕ} (hist : Fin d → Bool) (a : Bool) (k : Fin (d + 1))
+theorem snocBool_lt {d : ℕ} (hist : Fin d → Bool) (a : Bool) (k : Fin (d + 1))
     (hk : k.val < d) : snocBool hist a k = hist ⟨k.val, hk⟩ := by
   simp [snocBool, hk]
 
-private theorem snocBool_eq_of_eq {d : ℕ} (hist : Fin d → Bool) (a : Bool) {k : Fin (d + 1)}
+theorem snocBool_eq_of_eq {d : ℕ} (hist : Fin d → Bool) (a : Bool) {k : Fin (d + 1)}
     (hk : k.val = d) : snocBool hist a k = a := by
   simp [snocBool, hk]
 
-private theorem snocBool_last {d : ℕ} (hist : Fin d → Bool) (a : Bool) :
+theorem snocBool_last {d : ℕ} (hist : Fin d → Bool) (a : Bool) :
     snocBool hist a ⟨d, Nat.lt_succ_self d⟩ = a := by
   simp [snocBool]
 
 /-- Subtree of the depth-`L` alternating delayed-information binary game after history `hist`. -/
-private def delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
+@[expose] def delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
     (d : ℕ) → (hd : d ≤ L) → (Fin d → Bool) →
     ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)
   | d, hd, hist =>
@@ -222,7 +279,7 @@ private def delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool →
         .leaf (payoff (fun k => hist ⟨k.val, by have := k.isLt; omega⟩))
 termination_by d _ _ => L - d
 
-private theorem delayedInfoSubtree_of_lt (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+theorem delayedInfoSubtree_of_lt (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     {d : ℕ} (hlt : d < L) (hist : Fin d → Bool) :
     delayedInfoSubtree L payoff d hlt.le hist =
       .decision (decide (d % 2 = 1))
@@ -231,7 +288,7 @@ private theorem delayedInfoSubtree_of_lt (L : ℕ) (payoff : (Fin L → Bool) �
   rw [delayedInfoSubtree]
   simp [hlt]
 
-private theorem delayedInfoSubtree_of_eq (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+theorem delayedInfoSubtree_of_eq (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     (hist : Fin L → Bool) :
     delayedInfoSubtree L payoff L le_rfl hist = .leaf (payoff hist) := by
   rw [delayedInfoSubtree]
@@ -241,75 +298,190 @@ private theorem delayedInfoSubtree_of_eq (L : ℕ) (payoff : (Fin L → Bool) �
 ([vonStengel2007], Exercise 3.12, p. 78): complete binary tree of depth `L` (`2^L` leaves) in
 which player `false` moves at even depths and player `true` moves at odd depths, each observing all
 past moves except the opponent's immediately preceding move. -/
-def delayedInfoTree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
+@[expose] def delayedInfoTree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
     ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L) :=
   delayedInfoSubtree L payoff 0 (Nat.zero_le L) Fin.elim0
 
+/-- At depth `0`, `delayedInfoTree 0 payoff` is a single leaf carrying `payoff Fin.elim0`. -/
+theorem delayedInfoTree_zero (payoff : (Fin 0 → Bool) → Bool → ℝ) :
+    delayedInfoTree 0 payoff = .leaf (payoff Fin.elim0) := by
+  rw [delayedInfoTree]
+  exact delayedInfoSubtree_of_eq 0 payoff Fin.elim0
+
+/-- Root unfolding of `delayedInfoTree (L + 1) payoff`: player `false` moves first at depth `0`
+with empty visible history. -/
+theorem delayedInfoTree_succ (L : ℕ) (payoff : (Fin (L + 1) → Bool) → Bool → ℝ) :
+    delayedInfoTree (L + 1) payoff =
+      .decision false ⟨0, Nat.zero_lt_succ L, rfl, Fin.elim0⟩
+        (fun a => delayedInfoSubtree (L + 1) payoff 1 (Nat.zero_lt_succ L)
+          (snocBool Fin.elim0 a)) := by
+  have hh : (⟨0, Nat.zero_lt_succ L, rfl,
+      fun k => Fin.elim0 ⟨k.val, by have := k.isLt; omega⟩⟩ :
+        DelayedInfoSet (L + 1) false) =
+      ⟨0, Nat.zero_lt_succ L, rfl, Fin.elim0⟩ :=
+    DelayedInfoSet.mk_eq_mk rfl fun k => Fin.elim0 k
+  rw [delayedInfoTree]
+  exact (delayedInfoSubtree_of_lt (L + 1) payoff (Nat.zero_lt_succ L) Fin.elim0).trans
+    (congrArg (fun h : DelayedInfoSet (L + 1) false =>
+      ExtensiveTree.decision false h
+        (fun a => delayedInfoSubtree (L + 1) payoff 1 (Nat.zero_lt_succ L)
+          (snocBool Fin.elim0 a))) hh)
+
 /-! ### Terminal leaves, occurring information sets, and perfect recall -/
 
-private theorem card_terminal_delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
-    ∀ (r : ℕ) (d : ℕ) (hdr : d + r = L) (hist : Fin d → Bool),
-      Fintype.card (Terminal (delayedInfoSubtree L payoff d (by omega) hist)) = 2 ^ r
-  | 0, d, hdr, hist => by
-      have hdL : d = L := by omega
-      subst hdL
-      have htree : delayedInfoSubtree d payoff d le_rfl hist = .leaf (payoff hist) :=
-        delayedInfoSubtree_of_eq d payoff hist
-      let e : Terminal (delayedInfoSubtree d payoff d le_rfl hist) ≃ Unit :=
-        { toFun := fun _ => ()
-          invFun := fun _ => htree ▸ Terminal.leaf
-          left_inv := fun z => by
-            generalize hT : delayedInfoSubtree d payoff d le_rfl hist = T at z htree
-            subst htree
-            cases z
-            rfl
-          right_inv := fun _ => rfl }
-      rw [Fintype.card_congr e]
-      simp
-  | r + 1, d, hdr, hist => by
+private def concatMoves {d r : ℕ} (hist : Fin d → Bool) (rem : Fin r → Bool) :
+    Fin (d + r) → Bool :=
+  fun k => if hk : k.val < d then hist ⟨k.val, hk⟩ else rem ⟨k.val - d, by omega⟩
+
+private theorem concatMoves_snoc {d r : ℕ} (hist : Fin d → Bool) (rem : Fin (r + 1) → Bool)
+    (k : Fin (d + (r + 1))) :
+    concatMoves (snocBool hist (rem 0)) (Fin.tail rem) ⟨k.val, by omega⟩ =
+      concatMoves hist rem k := by
+  dsimp only [concatMoves]
+  by_cases hk1 : k.val < d + 1
+  · rw [dif_pos hk1]
+    by_cases hk : k.val < d
+    · rw [dif_pos hk, snocBool_lt hist (rem 0) ⟨k.val, hk1⟩ hk]
+    · have hkd : k.val = d := by omega
+      rw [dif_neg hk, snocBool_eq_of_eq hist (rem 0) hkd]
+      congr 1
+      exact Fin.ext (by simp only [Fin.val_zero]; omega)
+  · have hk : ¬ k.val < d := by omega
+    rw [dif_neg hk1, dif_neg hk]
+    dsimp only [Fin.tail]
+    congr 1
+    exact Fin.ext (by simp only [Fin.val_succ]; omega)
+
+private theorem terminal_payoff_cast {L : ℕ}
+    {T₁ T₂ : ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)}
+    (h : T₁ = T₂) (z : Terminal T₂) :
+    (h ▸ z).payoff = z.payoff := by
+  subst h
+  rfl
+
+private def delayedInfoSubtreeTerminalEquiv (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
+    ∀ (r d : ℕ) (hdr : d + r = L) (hist : Fin d → Bool),
+      Terminal (delayedInfoSubtree L payoff d (by omega) hist) ≃ (Fin r → Bool)
+  | 0, d, hdr, hist =>
+      let htree : delayedInfoSubtree L payoff d (by omega) hist =
+          .leaf (payoff (fun k => hist ⟨k.val, by have := k.isLt; omega⟩)) := by
+        subst hdr
+        exact delayedInfoSubtree_of_eq d payoff hist
+      { toFun := fun _ => Fin.elim0
+        invFun := fun _ => htree ▸ Terminal.leaf
+        left_inv := fun z => by
+          generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at z htree
+          subst htree
+          cases z
+          rfl
+        right_inv := fun _ => funext fun k => Fin.elim0 k }
+  | r + 1, d, hdr, hist =>
       have hlt : d < L := by omega
-      have htree : delayedInfoSubtree L payoff d (by omega) hist =
+      let htree : delayedInfoSubtree L payoff d (by omega) hist =
           .decision (decide (d % 2 = 1))
             ⟨d, hlt, rfl, fun k => hist ⟨k.val, by have := k.isLt; omega⟩⟩
             (fun a => delayedInfoSubtree L payoff (d + 1) hlt (snocBool hist a)) :=
         delayedInfoSubtree_of_lt L payoff hlt hist
-      let e : Terminal (delayedInfoSubtree L payoff d (by omega) hist) ≃
-          Σ a : Bool, Terminal (delayedInfoSubtree L payoff (d + 1) hlt (snocBool hist a)) :=
-        { toFun := fun z => match htree ▸ z with | .decision a sub => ⟨a, sub⟩
-          invFun := fun p => htree ▸ Terminal.decision p.fst p.snd
-          left_inv := fun z => by
-            generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at z htree
-            subst htree
-            cases z
-            rfl
-          right_inv := fun ⟨a, sub⟩ => by
-            generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at htree
-            subst htree
-            rfl }
-      rw [Fintype.card_congr e, Fintype.card_sigma]
-      have hih : ∀ a : Bool,
-          Fintype.card (Terminal (delayedInfoSubtree L payoff (d + 1) hlt (snocBool hist a))) =
-            2 ^ r := fun a => card_terminal_delayedInfoSubtree L payoff r (d + 1) (by omega) _
-      simp_rw [hih]
-      simp only [Fintype.sum_bool, pow_succ]
-      ring
+      let ih := fun a =>
+        delayedInfoSubtreeTerminalEquiv L payoff r (d + 1) (by omega) (snocBool hist a)
+      { toFun := fun z =>
+          match htree ▸ z with
+          | .decision a sub => Fin.cons a (ih a sub)
+        invFun := fun rem =>
+          htree ▸ Terminal.decision (rem 0) ((ih (rem 0)).symm (Fin.tail rem))
+        left_inv := fun z => by
+          generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at z htree
+          subst htree
+          cases z with
+          | decision a sub =>
+            dsimp only
+            set rem := Fin.cons a (ih a sub)
+            have h0 : rem 0 = a := Fin.cons_zero a (ih a sub)
+            have htail : Fin.tail rem = ih a sub := Fin.tail_cons a (ih a sub)
+            rw [htail]
+            generalize hrem0 : rem 0 = a'
+            rw [h0] at hrem0
+            subst hrem0
+            rw [Equiv.symm_apply_apply]
+        right_inv := fun rem => by
+          generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at htree
+          subst htree
+          dsimp only
+          rw [Equiv.apply_symm_apply]
+          exact Fin.cons_self_tail rem }
+
+private theorem delayedInfoSubtreeTerminalEquiv_symm_payoff (L : ℕ)
+    (payoff : (Fin L → Bool) → Bool → ℝ) :
+    ∀ (r d : ℕ) (hdr : d + r = L) (hist : Fin d → Bool) (rem : Fin r → Bool),
+      ((delayedInfoSubtreeTerminalEquiv L payoff r d hdr hist).symm rem).payoff =
+        payoff (fun k => concatMoves hist rem ⟨k.val, by have := k.isLt; omega⟩)
+  | 0, d, hdr, hist, rem => by
+      dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.coe_fn_symm_mk]
+      rw [terminal_payoff_cast, Terminal.payoff_leaf]
+      congr 1
+      funext k
+      have hk : k.val < d := by have := k.isLt; omega
+      dsimp only [concatMoves]
+      rw [dif_pos hk]
+  | r + 1, d, hdr, hist, rem => by
+      dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.coe_fn_symm_mk]
+      rw [terminal_payoff_cast, Terminal.payoff_decision,
+        delayedInfoSubtreeTerminalEquiv_symm_payoff L payoff r (d + 1) (by omega)
+          (snocBool hist (rem 0)) (Fin.tail rem)]
+      congr 1
+      funext k
+      exact concatMoves_snoc hist rem ⟨k.val, by have := k.isLt; omega⟩
+
+/-- Bijection between terminal paths of `delayedInfoTree L payoff` and length-`L` Boolean move
+histories `Fin L → Bool`. -/
+def delayedInfoTreeTerminalEquiv (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
+    Terminal (delayedInfoTree L payoff) ≃ (Fin L → Bool) :=
+  delayedInfoSubtreeTerminalEquiv L payoff L 0 (Nat.zero_add L) Fin.elim0
+
+/-- Every terminal leaf `z` of `delayedInfoTree L payoff` carries the payoff vector
+`payoff (delayedInfoTreeTerminalEquiv L payoff z)`. -/
+@[simp]
+theorem delayedInfoTree_terminal_payoff (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+    (z : Terminal (delayedInfoTree L payoff)) :
+    z.payoff = payoff (delayedInfoTreeTerminalEquiv L payoff z) := by
+  have h := delayedInfoSubtreeTerminalEquiv_symm_payoff L payoff L 0 (Nat.zero_add L)
+    Fin.elim0 (delayedInfoTreeTerminalEquiv L payoff z)
+  rw [Equiv.symm_apply_apply] at h
+  refine h.trans (congrArg payoff (funext fun k => ?_))
+  dsimp only [concatMoves]
+  rw [dif_neg (Nat.not_lt_zero k.val)]
+  congr 1
+  exact Fin.ext (by dsimp only; omega)
+
+/-- The terminal path `(delayedInfoTreeTerminalEquiv L payoff).symm hist` corresponding to move
+history `hist : Fin L → Bool` carries payoff vector `payoff hist`. -/
+@[simp]
+theorem delayedInfoTree_symm_payoff (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+    (hist : Fin L → Bool) :
+    ((delayedInfoTreeTerminalEquiv L payoff).symm hist).payoff = payoff hist := by
+  simp only [delayedInfoTree_terminal_payoff, Equiv.apply_symm_apply]
 
 /-- `delayedInfoTree L payoff` has exactly `2^L` terminal leaves
 ([vonStengel2007], Exercise 3.12, p. 78). -/
 theorem delayedInfoTree_card_terminal (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
     Fintype.card (Terminal (delayedInfoTree L payoff)) = 2 ^ L := by
-  exact card_terminal_delayedInfoSubtree L payoff L 0 (by omega) Fin.elim0
+  rw [Fintype.card_congr (delayedInfoTreeTerminalEquiv L payoff), Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin]
 
 /-- The unique player-`i` sequence strictly preceding any decision node in information set `h`
 from depth `d` onward, computed solely from `h.visible`. -/
-private def delayedInfoExpectedSeq (L : ℕ) (i : Bool) (h : DelayedInfoSet L i) :
+@[expose] def delayedInfoExpectedSeq (L : ℕ) (i : Bool) (h : DelayedInfoSet L i) :
     ℕ → Seq (DelayedInfoSet L) (DelayedAct L) i
   | d =>
       if hd : d < h.depth then
         if hr : decide (d % 2 = 1) = i then
           have hlt2 : d + 2 ≤ h.depth := by
-            have hp := mod_two_eq_of_decide (hr.trans h.turn.symm)
-            omega
+            have hdec : decide (d % 2 = 1) = decide (h.depth % 2 = 1) := hr.trans h.turn.symm
+            by_cases hd2 : d % 2 = 1 <;> by_cases hh2 : h.depth % 2 = 1
+            · omega
+            · rw [decide_eq_true hd2, decide_eq_false hh2] at hdec; exact Bool.noConfusion hdec
+            · rw [decide_eq_false hd2, decide_eq_true hh2] at hdec; exact Bool.noConfusion hdec
+            · omega
           let h_d : DelayedInfoSet L i :=
             ⟨d, by have := h.depth_lt; omega, hr,
               fun k => h.visible ⟨k.val, by have := k.isLt; omega⟩⟩
@@ -320,7 +492,7 @@ private def delayedInfoExpectedSeq (L : ℕ) (i : Bool) (h : DelayedInfoSet L i)
         []
 termination_by d => h.depth - d
 
-private theorem delayedInfoExpectedSeq_ge (L : ℕ) (i : Bool) (h : DelayedInfoSet L i)
+theorem delayedInfoExpectedSeq_ge (L : ℕ) (i : Bool) (h : DelayedInfoSet L i)
     {d : ℕ} (hd : h.depth ≤ d) :
     delayedInfoExpectedSeq L i h d = [] := by
   rw [delayedInfoExpectedSeq]
@@ -460,7 +632,9 @@ theorem delayedInfoTree_perfectRecall (L : ℕ) (payoff : (Fin L → Bool) → B
   obtain ⟨_, _, h2⟩ := delayedInfoSubtree_node_spec L payoff L 0 (by omega) Fin.elim0 v₂ hv₂
   exact h1.trans h2.symm
 
-private theorem delayedInfoTree_infoSeq (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+/-- Explicit preceding player-`i` choice sequence at information set `h` in
+`delayedInfoTree L payoff`, independent of `payoff`. -/
+theorem delayedInfoTree_infoSeq (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     (i : Bool) (h : DelayedInfoSet L i) :
     (delayedInfoTree L payoff).infoSeq i h = delayedInfoExpectedSeq L i h 0 := by
   obtain ⟨v, hv⟩ := delayedInfoTree_occursInfoSet L payoff i h
@@ -579,13 +753,19 @@ private theorem mem_delayedInfoExpectedSeq_iff (L : ℕ) (i : Bool) (h : Delayed
         have hrd : r ≠ d := fun h' => hr (h' ▸ hr_turn)
         exact ⟨r, by omega, hr_lt, hr_turn, hp⟩
 
-private theorem matchesSeq_delayedInfoTree_iff (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+/-- Characterization of pure strategies matching the sequence preceding `h` in
+`delayedInfoTree L payoff`. -/
+theorem matchesSeq_delayedInfoTree_iff (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     (i : Bool) (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i) (h : DelayedInfoSet L i) :
     MatchesSeq s ((delayedInfoTree L payoff).infoSeq i h) ↔
       ∀ (r : ℕ) (hr_lt : r < h.depth) (hr_turn : decide (r % 2 = 1) = i),
         have hlt2 : r + 2 ≤ h.depth := by
-          have hp := mod_two_eq_of_decide (hr_turn.trans h.turn.symm)
-          omega
+          have hdec := hr_turn.trans h.turn.symm
+          by_cases hr2 : r % 2 = 1 <;> by_cases hh2 : h.depth % 2 = 1
+          · omega
+          · rw [decide_eq_true hr2, decide_eq_false hh2] at hdec; exact Bool.noConfusion hdec
+          · rw [decide_eq_false hr2, decide_eq_true hh2] at hdec; exact Bool.noConfusion hdec
+          · omega
         s ⟨r, by have := h.depth_lt; omega, hr_turn,
             fun k => h.visible ⟨k.val, by have := k.isLt; omega⟩⟩ =
           h.visible ⟨r, by omega⟩ := by
