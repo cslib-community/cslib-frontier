@@ -49,7 +49,7 @@ example : ((OracleCodec.bitString 2).adapt wordAdversary).IsQueryBounded 2 :=
       (ProbOracleComp.IsQueryBounded.query ((), [true, false])).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
 
-private noncomputable def sampledWordAdversary :
+private def sampledWordAdversary :
     ProbOracleComp (fun _ : Unit × List Bool => List Bool) (List Bool × List Bool) := do
   let _ ← ProbOracleComp.sample (ProbComp.unifFin 1)
   wordAdversary
