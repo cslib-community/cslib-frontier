@@ -693,6 +693,25 @@ example :
       j.resolveEndpoint c copyActionParams 3 2 11 = none := by
   decide
 
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- A value lookup inside the copy starts at the selected lower port. Endpoint
+-- resolution keeps vertex 1 there, while terminal traversal maps it to 7.
+example :
+    let descriptor := copyActionDescriptor.toNat 2 2
+    let root : Context 3 := ⟨11, copyActionParams.roof,
+      some ⟨copyActionTask, env, ⟨3, 0, 0⟩⟩⟩
+    let scope := copyValueScope (K := 1) descriptor 0
+    let ordinary : ForwardTerminal.Stack 3 0 1 2 0 0 :=
+      (.row .select, scope.map fun r => (r, none))
+    let terminal : ForwardTerminal.Stack 3 0 1 2 0 0 :=
+      (.row .select, scope.tail.map fun r => (r, none))
+    let run (s : ForwardTerminal.Stack 3 0 1 2 0 0) :=
+      Invocation.reconstruct copyActionParams 3 (fun (_ : Unit) => root) (s, ())
+    (run ordinary).context.query.map KeptVisitInput.budget = some 1 ∧
+      (run ordinary).resolveEndpoint root copyActionParams 3 2 1 = some 1 ∧
+      (run terminal).resolveEndpoint root copyActionParams 3 2 1 = some 7 := by
+  decide +kernel
+
 -- The record addresses the preceding producing group. The inverse strips its target symbol,
 -- rejects another symbol, and rejects the same symbol in a partial block beyond the field.
 example :

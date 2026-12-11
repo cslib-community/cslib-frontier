@@ -21,6 +21,7 @@ public import CslibFrontier.Computability.StreamArithmetic.NumSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
 import CslibFrontier.Computability.StreamArithmetic.ShiftClipProc
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorTerminalProc
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
@@ -21776,6 +21777,97 @@ theorem Parameters.copyValueRead_spec (p : EstimatorParams) (rounds l N rate : �
           D.firstRowCall_budget_add_slack_le _ _ rounds N _ _ _ _ hchild⟩
   · simp [Parameters.copyValueRead, legal] at h
 
+-- Both descriptor value readers use the first recursive row. The terminal
+-- delegation reconstructs that same row for every nonproduct kind.
+private theorem Context.step_firstOperand (p : EstimatorParams) (rounds N index : ℕ)
+    (base : Context m) {r : Row m} {child : RowCallData m}
+    (κ : DescriptorTerminal.Kind) (hr : base.row = some r)
+    (hkind : DescriptorTerminal.kindOf (Desc.ofNat m N r.slack index).kind = some κ)
+    (hnonproduct : (Desc.ofNat m N r.slack index).kind ≠ .product)
+    (hchild : (Desc.ofNat m N r.slack index).firstRowCall { p with roof := base.roof }
+      r.task rounds N r.query.budget r.slack base.modulus r.environment = some child) :
+    let owner := base.step p rounds N (rawInputStep (K := K) index)
+    owner.step p rounds N (.descriptor κ.terminalRequest : Request K) =
+      ⟨base.modulus, base.roof, some (Row.ofCall child)⟩ := by
+  let D := Desc.ofNat m N r.slack index
+  let request : DescriptorTerminal.Request K := κ.terminalRequest
+  have read : (request.terminalChild D { p with roof := base.roof } r.task rounds N
+      r.query.budget r.slack base.modulus r.environment).map Desc.TerminalReadCall.row =
+      some child := by
+    rw [DescriptorTerminal.Kind.terminalRequest_child _ _ _ _ rounds N _ _ _ _ hkind]
+    exact D.terminalReadCall_row_of_firstRowCall _ r.task rounds N _ _ _ _ hnonproduct hchild
+  let indexStep := rawInputStep (K := K) index
+  let owner := base.step p rounds N indexStep
+  have ownerRow := Context.row_rawInputStep m (K := K) (p := p) (rounds := rounds) (N := N) index hr
+  have constants := base.step_constants p rounds N indexStep
+  change owner.replayDescriptor p rounds N request = _
+  have delegates : request.delegatesTerminal = true :=
+    DescriptorTerminal.Kind.terminalRequest_delegates κ
+  have motion := DescriptorTerminal.Request.productMotion_of_delegate delegates
+  simp only [Context.replayDescriptor, entersChild, delegates, Bool.true_or, ↓reduceIte,
+    Context.childRow, motion, Option.isSome_none, Bool.false_eq_true, Context.terminalRead,
+    show owner.row = _ from ownerRow, bind, Option.bind_some]
+  change {owner with row := (Option.map Row.ofCall
+    ((request.terminalChild D { p with roof := owner.roof } r.task rounds N r.query.budget
+      r.slack owner.modulus r.environment).map Desc.TerminalReadCall.row))} = _
+  rw [constants.1, constants.2, read, Option.map_some]
+
+/-- Replay the selected copy and enter an independent lookup of its child port.
+Frames are ordered from newest to oldest. The newest address starts a fresh
+endpoint scope inside the child row, after replay has installed that row. -/
+def copyValueScope (descriptor port : ℕ) : List (Request K) :=
+  [rawInputStep port, .descriptor DescriptorTerminal.Kind.copy.terminalRequest,
+    rawInputStep descriptor]
+
+/-- The copy value scope consists of two binary addresses and a fixed delegation tag. -/
+theorem budget_copyValueScope {X : Type} {e : X ↪ List Bool} {V : X → ℕ}
+    {descriptor port : X → ℕ} (hd : ComputableInSpace descriptor e encNat V)
+    (hp : ComputableInSpace port e encNat V) :
+    ComputableInSpace (fun x => copyValueScope (K := K) (descriptor x) (port x))
+      e (encList (encRequest K)) V :=
+  budget_cons (budget_comp_linear (rawInputStep_space K) hp)
+    (budget_cons (budget_const _)
+      (budget_cons (budget_comp_linear (rawInputStep_space K) hd) (budget_const [])))
+
+/-- The copy's numerical lookup resolves endpoints in the child's own range.
+The fresh scope boundary excludes the enclosing copy's target map. -/
+theorem copyValueScope_endpoint {Z : Type} [Inhabited Z] (p : EstimatorParams)
+    (rounds N descriptor port y : ℕ) (root : Context m) (saved : Z)
+    (older : List (Request K × Z)) :
+    let scope := (copyValueScope (K := K) descriptor port).map fun r => (r, saved)
+    DescEndpointMap.scanStack (fun (c : Context m) (q : Request K) => c.step p rounds N q)
+      (fun q => !q.keepsScope) (fun (c, q) => c.endpointCheck p rounds N q)
+      (((.row .select : Request K), scope ++ older), root) root.modulus y =
+      (some y).filter (· < root.modulus) := by
+  simp only [copyValueScope, List.map_cons, List.map_nil, List.cons_append, List.nil_append]
+  rw [DescEndpointMap.scanStack_push _ _ _ _ _ _ _ _ _ rfl]
+  by_cases h : y < root.modulus
+  · simp only [Option.filter, h, decide_true, ↓reduceIte, Context.endpointCheck,
+      Option.elim_none, Option.bind_some]
+    rw [DescEndpointMap.scanStack_stop _ _ _ _ _ _ _ _ rfl]
+    simp [Option.filter, h]
+  · simp [Option.filter, h]
+
+/-- A copy value scope replays the numbered descriptor to the same reduced-clock
+row as the copy read, including its moved environment and selected port. -/
+theorem Parameters.copyValueRead_scope (p : EstimatorParams) (rounds l N rate : ℕ)
+    {i : Parameters m K} {q : CopyValueRead m} {origin : Call}
+    (howner : i.call = some origin) (h : i.copyValueRead p rounds l N rate = some q) :
+    (copyValueScope (K := K) origin.descriptor q.child.port).foldr
+      (fun r c => c.step p rounds N r) i.context =
+      ⟨i.context.modulus, i.context.roof, some (Row.ofCall q.child)⟩ := by
+  obtain ⟨r, source, _, target, hrow, hsource, _, _, hkind, hchild, _⟩ :=
+    Parameters.copyValueRead_spec p rounds l N rate h
+  have eq : source = origin := Option.some.inj (hsource.symm.trans howner)
+  subst source
+  have scope := Context.step_firstOperand (K := K) p rounds N origin.descriptor i.context .copy
+    hrow (by rw [hkind]; rfl) (by rw [hkind]; exact nofun) hchild
+  change ((i.context.step p rounds N (rawInputStep origin.descriptor)).step p rounds N
+    (.descriptor DescriptorTerminal.Kind.copy.terminalRequest)).step p rounds N
+    (rawInputStep q.child.port) = _
+  rw [scope]
+  rfl
+
 /-- Move through the source symbol of the waiting copy operand. Without a legal
 owner the request rejects and preserves the cursor. Completion checks the
 reconstructed modulus before restoring the source. -/
@@ -21882,34 +21974,11 @@ private theorem Parameters.singlePortOperand_scope (p : EstimatorParams) (rounds
           (Bool.and_eq_true_iff.mp selected).1
         have notProduct : D.kind ≠ .product := by
           rcases kind with h | h | h <;> simp [h]
-        let request : DescriptorTerminal.Request K := DescriptorTerminal.Kind.single.terminalRequest
-        have read : (request.terminalChild D cfg r.task rounds N r.query.budget r.slack
-            i.context.modulus r.environment).map Desc.TerminalReadCall.row = some child := by
-          rw [DescriptorTerminal.Kind.terminalRequest_child _ _ _ _ rounds N _ _ _ _ hkind]
-          exact D.terminalReadCall_row_of_firstRowCall cfg r.task rounds N
-            r.query.budget r.slack i.context.modulus r.environment notProduct first
-        let index := rawInputStep (K := K) i.selected.descriptor
-        let owner := i.context.step p rounds N index
-        let indexed := {r with query := {r.query with ordinal := i.selected.descriptor}}
-        have ownerRow : owner.row = some indexed :=
-          Context.row_rawInputStep m (K := K) (p := p) (rounds := rounds) (N := N)
-            i.selected.descriptor hr
-        have constants := i.context.step_constants p rounds N index
         refine ⟨r, child, hr, single, D.firstRowCall_budget_add_slack_le
           cfg r.task rounds N r.query.budget r.slack i.context.modulus r.environment first,
           rfl, present.2, rfl, hplace, ?_⟩
-        change owner.replayDescriptor p rounds N request = _
-        have delegates : request.delegatesTerminal = true :=
-          DescriptorTerminal.Kind.terminalRequest_delegates .single
-        have motion : request.productMotion = none :=
-          DescriptorTerminal.Request.productMotion_of_delegate delegates
-        simp only [Context.replayDescriptor, entersChild, delegates, Bool.true_or, ↓reduceIte,
-          Context.childRow, motion, Option.isSome_none, Bool.false_eq_true, Context.terminalRead,
-          ownerRow, bind, Option.bind_some]
-        change {owner with row := (Option.map Row.ofCall
-          ((request.terminalChild D {p with roof := owner.roof} r.task rounds N r.query.budget
-            r.slack owner.modulus r.environment).map Desc.TerminalReadCall.row))} = _
-        rw [constants.1, constants.2, read, Option.map_some]
+        exact Context.step_firstOperand p rounds N i.selected.descriptor i.context .single
+          hr hkind notProduct first
       · cases first
 
 private def Parameters.isFloorRead (i : Parameters m K) : Bool :=

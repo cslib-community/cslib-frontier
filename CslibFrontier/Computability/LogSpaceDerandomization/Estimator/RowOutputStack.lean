@@ -822,6 +822,29 @@ theorem system_singlePort_context {m : ℕ} (p : EstimatorParams) (rounds l N ra
   rw [hctx]
   exact (Nat.add_le_add_right (hprecision tier coefficient hc) reserve).trans hroom
 
+/-- Enter the ordinary row-output controller at the port selected by a copy
+value read. Its parameters come from the copy's child scope, including the
+reduced clock and moved environment. The caller has already entered the parent
+cursor and supplies the digit place for this scheduled leaf. -/
+theorem system_copyValue_context {m : ℕ} (p : EstimatorParams) (rounds l N rate : ℕ)
+    (rowContext : Par → Context m)
+    (replay : Context.ScopeReplay p rounds N
+      (fun waiting a => rowContext (P.par ((.inr (.inl none), waiting), a)))
+      (fun r => (.inr (.inr (.inl (.inl r))), none)))
+    (a : α) (waiting : List (sys).Frame) (i : Parameters m K) (origin : Call)
+    (owned : rowContext ((sys).par ((.inl (.inr (.inl none)), waiting), a)).2 = i.context)
+    (howner : i.call = some origin) {read : CopyValueRead m}
+    (selected : i.copyValueRead p rounds l N rate = some read) (place : ℕ) :
+    let scope := copyValueScope (K := K) origin.descriptor read.child.port
+    let frames : List (sys).Frame := scope.map fun r => (.inl (.inr (.inr (.inl (.inl r)))), none)
+    let entry : Request e K := .inr (.inl ⟨read.child.port, place⟩)
+    rowContext ((sys).par ((entry, frames ++ waiting), a)).2 =
+      ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩ := by
+  intro scope frames entry
+  change rowContext ((sys).par ((.inl (.inr (.inl none)), frames ++ waiting), a)).2 = _
+  rw [(system_scopeReplay P cap hcap p rounds N rowContext replay).prepend a scope waiting, owned]
+  exact Parameters.copyValueRead_scope p rounds l N rate howner selected
+
 /-- At a shared callback, the existing evaluator's parameters come from the projected
 waiting requests. Numeric root and operand frames introduce no row-context step. -/
 theorem system_base_context (q : OrdinalStack.Request K) (waiting : List (sys).Frame) (a : α) :
