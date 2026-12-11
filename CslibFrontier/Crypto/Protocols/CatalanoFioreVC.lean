@@ -22,9 +22,10 @@ import Mathlib.RingTheory.Coprime.Lemmas
 # Catalano–Fiore vector commitments: the fixed-group algebraic core
 
 This module contains the algebraic identities behind the RSA-based vector commitment of Catalano
-and Fiore (PKC 2013), stated in an arbitrary commutative group `G`. It is an intermediate step:
-there is no instantiation in `(ZMod N)ˣ`, no RSA one-wayness assumption and no reduction from
-position binding to it, and no efficiency statement (tracked in #10771).
+and Fiore (PKC 2013), stated in an arbitrary commutative group `G`. The concrete `(ZMod N)ˣ`
+instantiation, uniform polynomial-time certificates, and computational position-binding reductions
+from `RSAOneWay`, `RSAUnitOneWay`, and `StrongRSA` live in
+`CslibFrontier/Crypto/Protocols/CatalanoFioreVC/RSA.lean`.
 
 The scheme commits to a vector `m : Fin q → ℤ` with a base `a : G` and public exponents
 `e : Fin q → ℕ` (distinct primes in the scheme). With `S i = a ^ ∏_{j ≠ i} e j` (`gen`), the
