@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform

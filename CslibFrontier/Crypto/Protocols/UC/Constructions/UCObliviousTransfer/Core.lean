@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Protocol
-public import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 
 /-!
 # Shifted-Key Dual-Mode DDH 1-out-of-2 OT Core: Fixed-CRS Execution Plumbing
@@ -32,18 +32,9 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
   simulator state.
 * `Cslib.Crypto.Protocols.UC.PVWOTInternal.pvwFixedStep`,
   `Cslib.Crypto.Protocols.UC.PVWOTInternal.pvwIdealStep`: typed closed single-step transition PMFs.
-* `Cslib.Crypto.Protocols.UC.PVWOTInternal.fcrsMach`,
-  `Cslib.Crypto.Protocols.UC.PVWOTInternal.evalPVWFcrs`: shared `fcrs`-hybrid party evaluator.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PVWOTInternal.evalPVWFcrs_bind`,
-  `Cslib.Crypto.Protocols.UC.PVWOTInternal.evalPVWFcrs_sample`,
-  `Cslib.Crypto.Protocols.UC.PVWOTInternal.evalPVWFcrs_query_of_notMem`,
-  `Cslib.Crypto.Protocols.UC.PVWOTInternal.closeEval_corruptRouter_pvwNet`,
-  `Cslib.Crypto.Protocols.UC.PVWOTInternal.closeEval_corruptRouter_fcrs`: shared `fcrs`-hybrid
-  step reduction lemmas used by both `eval_exec_pvwOTProtocolIdeal_eq_fixedCRS` and
-  `eval_exec_pvwOTProtocol_eq_fixedCRS`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_pvwOTProtocolIdeal_eq_fixedCRS`: equates running
   `pvwOTProtocolIdeal` with `dummyAdversary` to sampling `crs` from `pvwRealCRS` and running
   `pvwFixedCRSMachine`.
@@ -239,148 +230,6 @@ end PVWOTInternal
 
 open PVWOTInternal
 
-/-! ### Shared `fcrs`-hybrid evaluation helpers (`PVWOTInternal`) -/
-
-namespace PVWOTInternal
-
-/-- Corrupted-router `fcrs` machine for an arbitrary CRS sampler `crsSamp`. -/
-noncomputable abbrev fcrsMach (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ) (C : Finset (Fin 2)) :=
-  corruptRouter C ((fcrs 2 crsSamp).toProtocol κ C)
-
-/-- Closed evaluation of a party-side `fcrs` oracle program at fixed `crs`. -/
-@[expose] noncomputable def evalPVWFcrs {α : Type} (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ)
-    (C : Finset (Fin 2)) (p : ProbOracleComp (partySpec 2 Unit PVWCRS) α) (crs : PVWCRS) :
-    PMF (α × PVWCRS) :=
-  Machine.closeEval ((fcrsMach crsSamp κ C).runFrom (liftParty p)
-    (crs : (fcrsMach crsSamp κ C).State))
-
-/-- Pure evaluation law for `evalPVWFcrs`. -/
-private theorem evalPVWFcrs_pure {α : Type} (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ)
-    (C : Finset (Fin 2)) (a : α) (crs : PVWCRS) :
-    evalPVWFcrs crsSamp κ C (pure a) crs = PMF.pure (a, crs) := rfl
-
-/-- Bind evaluation law for `evalPVWFcrs`. -/
-theorem evalPVWFcrs_bind {α β : Type} (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ) (C : Finset (Fin 2))
-    (p : ProbOracleComp (partySpec 2 Unit PVWCRS) α)
-    (k : α → ProbOracleComp (partySpec 2 Unit PVWCRS) β) (crs : PVWCRS) :
-    evalPVWFcrs crsSamp κ C (p >>= k) crs =
-      (evalPVWFcrs crsSamp κ C p crs).bind fun x => evalPVWFcrs crsSamp κ C (k x.1) x.2 := by
-  let M := fcrsMach crsSamp κ C
-  let s : M.State := crs
-  exact (congrArg (fun prog => Machine.closeEval (M.runFrom prog s)) (liftParty_bind p k)).trans
-    ((congrArg Machine.closeEval (Machine.runFrom_bind M _ _ s)).trans (Machine.closeEval_bind _ _))
-
-/-- Private-coin sampling law for `evalPVWFcrs`. -/
-theorem evalPVWFcrs_sample {α : Type} (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ) (C : Finset (Fin 2))
-    (sp : ProbComp α) (crs : PVWCRS) :
-    evalPVWFcrs crsSamp κ C (ProbOracleComp.sample sp) crs = sp.eval.map (·, crs) := by
-  let M := fcrsMach crsSamp κ C
-  let s : M.State := crs
-  exact (congrArg (fun prog => Machine.closeEval (M.runFrom prog s)) (liftParty_sample sp)).trans
-    ((congrArg Machine.closeEval (Machine.runFrom_sample M sp s)).trans
-      ((Machine.closeEval_map _ _).trans (congrArg (PMF.map _) (Machine.closeEval_sample sp))))
-
-/-- Honest-party CRS query law for `evalPVWFcrs`. -/
-theorem evalPVWFcrs_query_of_notMem (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ) {C : Finset (Fin 2)}
-    {i : Fin 2} (hi : i ∉ C) (crs : PVWCRS) :
-    evalPVWFcrs crsSamp κ C (ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (i, ())) crs =
-      PMF.pure (some crs, crs) := by
-  let M := fcrsMach crsSamp κ C
-  let s : M.State := crs
-  have h1 : M.runFrom (liftParty (ProbOracleComp.query (i, ()))) s =
-      (M.handle (.inl (i, ()))).run s := by
-    rw [liftParty_query, queryParty]
-    exact Machine.runFrom_query M (.inl (i, ())) s
-  have h2 : M.handle (.inl (i, ())) =
-      ((fcrs 2 crsSamp).toProtocol κ C).handle (.inl (i, ())) :=
-    corruptRouter_handle_inl_of_notMem C _ hi ()
-  exact (congrArg Machine.closeEval (h1.trans (congrArg (StateT.run · s) h2))).trans
-    ((Machine.closeEval_sample (pure (some crs, crs))).trans (ProbComp.eval_pure _))
-
-private theorem closeEval_stateT_map {S α β : Type} (f : α → β)
-    (m : StateT S (ProbOracleComp OracleSpec.empty) α) (s : S) :
-    Machine.closeEval ((f <$> m).run s) =
-      (Machine.closeEval (m.run s)).map fun p => (f p.1, p.2) := by
-  rw [StateT.run_map, Machine.closeEval_map]
-
-/-- Single-step reduction of a network query on a `PVWNetQ` hybrid composed with `fcrs`. -/
-theorem closeEval_corruptRouter_pvwNet
-    (H : HybridProtocol 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR Unit PVWCRS)
-    (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ) (C : Finset (Fin 2)) (nq : PVWNetQ)
-    (st : (H κ C).State) (crs : PVWCRS) :
-    Machine.closeEval (((corruptRouter C (compose H (fcrs 2 crsSamp).toProtocol κ C)).handle
-        (.inr (.inr (.inl nq)))).run (st, crs)) =
-      (evalPVWFcrs crsSamp κ C (((H κ C).handle (.inr nq)).run st) crs).map
-        (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : (H κ C).State × PVWCRS))) := by
-  let M := fcrsMach crsSamp κ C
-  let P := compose H (fcrs 2 crsSamp).toProtocol κ C
-  let s : M.State := crs
-  let hs : (H κ C).State := st
-  have h1 : Machine.closeEval (((corruptRouter C P).handle (.inr (.inr (.inl nq)))).run (st, crs)) =
-      (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-        M.runFrom (liftParty ((Sum.inl (β := RoutedNetR PVWCRS PVWCRS) <$>
-          (H κ C).handle (.inr nq)).run hs)) s)).map
-        (fun p => ((.inr p.1 : RoutedNetR (OTOutput Bool) PVWFullNetR),
-          (p.2 : (H κ C).State × PVWCRS))) :=
-    closeEval_stateT_map _ _ _
-  refine h1.trans ?_
-  rw [StateT.run_map, liftParty_map, Machine.runFrom_map, Machine.closeEval_map,
-    Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
-  rfl
-
-/-- Single-step reduction of an `fcrs` query on a `PVWNetQ` hybrid composed with `fcrs`. -/
-theorem closeEval_corruptRouter_fcrs
-    (H : HybridProtocol 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR Unit PVWCRS)
-    (crsSamp : ℕ → ProbComp PVWCRS) (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 Unit Unit)
-    (st : (H κ C).State) (crs : PVWCRS) :
-    Machine.closeEval (((corruptRouter C (compose H (fcrs 2 crsSamp).toProtocol κ C)).handle
-        (.inr (.inr (.inr q)))).run (st, crs)) =
-      PMF.pure (match q with
-        | .inl (i, ()) => .inr (.inr (.inl (if i ∈ C then some crs else none)))
-        | .inr () => .inr (.inr (.inr crs)), ((st, crs) : (H κ C).State × PVWCRS)) := by
-  let M := fcrsMach crsSamp κ C
-  let s : M.State := crs
-  let P := compose H (fcrs 2 crsSamp).toProtocol κ C
-  let ps : P.State := (st, crs)
-  let stH : (hybridWrap (NQ := RoutedNetQ 2 Unit Unit) (NR := RoutedNetR PVWCRS PVWCRS)
-      (H κ C)).State := st
-  let F0 := (fcrs 2 crsSamp).toProtocol κ C
-  let s0 : F0.State := crs
-  rw [closeEval_corruptRouter_inr_inr C P (.inr q) ps]
-  have h2 : Machine.closeEval ((P.handle (.inr (.inr q))).run ps) =
-      (Machine.closeEval ((M.handle (.inr q)).run s)).map
-        fun p => (.inr p.1, ((stH, p.2) : P.State)) := by
-    change Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-      M.runFrom ((fun r => (Sum.inr r, stH)) <$> ProbOracleComp.query (.inr q)) s) = _
-    rw [Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_map, Machine.closeEval_map,
-      PMF.map_comp]
-    rfl
-  let r : RoutedNetR PVWCRS PVWCRS := match q with
-    | .inl (i, ()) => .inl (if i ∈ C then some crs else none)
-    | .inr () => .inr crs
-  have hm : Machine.closeEval ((M.handle (.inr q)).run s) = PMF.pure (r, s) := by
-    rcases q with ⟨i, ⟨⟩⟩ | ⟨⟩
-    · by_cases hi : i ∈ C
-      · simp only [r, hi, ↓reduceIte]
-        rw [closeEval_corruptRouter_inr_inl_mem C F0 hi () s]
-        change (Machine.closeEval ((F0.handle (.inl (i, ()))).run s0)).map _ = _
-        simp only [F0, fcrs, IdealFunctionality.toProtocol, StateT.run,
-          Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, s0, s]
-        rfl
-      · simp only [r, hi, ↓reduceIte]
-        exact closeEval_corruptRouter_inr_inl_notMem C F0 hi () s
-    · rw [closeEval_corruptRouter_inr_inr C F0 () s]
-      change (Machine.closeEval ((F0.handle (.inr ())).run s0)).map _ = _
-      simp only [r, F0, fcrs, IdealFunctionality.toProtocol, StateT.run,
-        Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, s0, s]
-      rfl
-  rw [h2, hm, PMF.pure_map]
-  change (PMF.pure (Sum.inr r, ps)).map _ = _
-  rw [PMF.pure_map]
-  rcases q with ⟨i, ⟨⟩⟩ | ⟨⟩ <;> rfl
-
-end PVWOTInternal
-
 /-! ### Fixed-CRS reduction for `pvwOTProtocolIdeal` -/
 
 private abbrev fixedCRSWithSample (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -397,13 +246,9 @@ private theorem fixedCRS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
   · rw [corruptRouter_handle_inl_of_mem _ _ hi]
     simp only [fixedCRSWithSample, paramInitMachine, pvwFixedCRSMachine, hi, ↓reduceIte,
       StateT.run, map_pure, Machine.closeEval_pure]; rfl
-  · rw [corruptRouter_handle_inl_of_notMem _ _ hi]
-    change Machine.closeEval ((((hybridWrap (pvwOTHybridAtIdeal F (d κ) C)).comp
-      (fcrsMach (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C)).handle (.inl (i, x))).run
-      (st, crs)) = _
-    rw [Machine.closeEval_comp_handle (hybridWrap (pvwOTHybridAtIdeal F (d κ) C))
-      (fcrsMach (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C) (.inl (i, x)) st crs]
-    change (evalPVWFcrs (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C
+  · refine (closeEval_corruptRouter_compose_fcrs_inl_of_notMem (pvwOTHybridIdeal F d)
+      (pvwRealCRS F.toPrimeOrderGroupFamily d) κ hi x st crs).trans ?_
+    change (evalFcrs (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C
       (((pvwOTHybridAtIdeal F (d κ) C).handle (.inl (i, x))).run st) crs).map
       (fun ((r, st'), crs') => (r, (st', crs'))) = _
     dsimp only [pvwOTHybridAtIdeal, fixedCRSWithSample, paramInitMachine, pvwFixedCRSMachine,
@@ -411,19 +256,19 @@ private theorem fixedCRS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
     simp only [hi, ↓reduceIte]
     by_cases hi0 : i = 0
     · subst hi0; cases x <;> cases st.senderMsgs <;>
-        simp only [↓reduceIte, evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+        simp only [↓reduceIte, evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
     · have hi1 : i = 1 := by fin_cases i <;> [exact (hi0 rfl).elim; rfl]
       subst hi1; simp only [hi0, ↓reduceIte]
       cases x with
       | choose b => cases st.recvChoice with
         | none =>
-          simp only [evalPVWFcrs_bind, evalPVWFcrs_query_of_notMem _ κ hi, PMF.pure_bind,
-            evalPVWFcrs_sample, evalPVWFcrs_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
+          simp only [evalFcrs_bind, evalFcrs_query_of_notMem _ κ hi, PMF.pure_bind,
+            evalFcrs_sample, evalFcrs_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
             Machine.closeEval_map, Machine.closeEval_bind, Machine.closeEval_sample,
             Machine.closeEval_pure, Function.comp_def]
-        | some _ => simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+        | some _ => simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
       | query | send _ =>
-        simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+        simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
 
 private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PVWNetQ) (st : PVWState) (crs : PVWCRS) :
@@ -431,9 +276,9 @@ private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
         (.inr (.inr (.inl nq)))).run (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
         (.inr (.inr (.inl nq)))).run (st, crs)) := by
-  refine (closeEval_corruptRouter_pvwNet (pvwOTHybridIdeal F d)
+  refine (closeEval_corruptRouter_compose_fcrs_net (pvwOTHybridIdeal F d)
     (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C nq st crs).trans ?_
-  change (evalPVWFcrs (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C
+  change (evalFcrs (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C
     (((pvwOTHybridAtIdeal F (d κ) C).handle (.inr nq)).run st) crs).map
     (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × PVWCRS))) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
@@ -442,29 +287,29 @@ private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
     StateT.run]
   cases nq with
   | readPK | readCT =>
-    simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+    simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
   | deliverPK pk =>
     by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte, evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+    · simp only [h0, ↓reduceIte, evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
     · simp only [h0, ↓reduceIte]
       cases st.senderMsgs <;> cases st.senderCT <;>
-        simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+        simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
       split_ifs <;>
-        simp only [evalPVWFcrs_bind, evalPVWFcrs_query_of_notMem _ κ h0, PMF.pure_bind,
-          evalPVWFcrs_sample, evalPVWFcrs_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
+        simp only [evalFcrs_bind, evalFcrs_query_of_notMem _ κ h0, PMF.pure_bind,
+          evalFcrs_sample, evalFcrs_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
           Machine.closeEval_map, Machine.closeEval_bind, Machine.closeEval_sample,
           Machine.closeEval_pure, map_pure, Function.comp_def]
   | deliverCT ct =>
     by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte, evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+    · simp only [h1, ↓reduceIte, evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
     · simp only [h1, ↓reduceIte]; cases st.recvOut <;> cases st.recvChoice <;>
         (split_ifs <;>
-          simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure])
+          simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure])
   | abort =>
     by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte, evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+    · simp only [h1, ↓reduceIte, evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
     · simp only [h1, ↓reduceIte]; cases st.recvOut <;>
-        simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
+        simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
 
 private theorem fixedCRS_step_fcrs (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 Unit Unit) (st : PVWState) (crs : PVWCRS) :
@@ -472,7 +317,7 @@ private theorem fixedCRS_step_fcrs (F : DecodablePrimeOrderGroupFamily) (d : ℕ
         (.inr (.inr (.inr q)))).run (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
         (.inr (.inr (.inr q)))).run (st, crs)) := by
-  refine (closeEval_corruptRouter_fcrs (pvwOTHybridIdeal F d)
+  refine (closeEval_corruptRouter_compose_fcrs_sub (pvwOTHybridIdeal F d)
     (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C q st crs).trans ?_
   rcases q with ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
     simp only [fixedCRSWithSample, paramInitMachine, pvwFixedCRSMachine, StateT.run, map_pure,
@@ -496,17 +341,16 @@ theorem eval_exec_pvwOTProtocolIdeal_eq_fixedCRS {α : Type} (F : DecodablePrime
     · exact fixedCRS_step_inl F d κ C i x st crs
     · by_cases hi : i ∈ C
       · let P := pvwOTProtocolIdeal F d κ C; let ps : P.State := (st, crs)
-        rw [congrArg Machine.closeEval (congrArg (StateT.run · (castS (st, crs)))
-          (corruptRouter_handle_inr_inl_of_mem C P hi x))]
-        change Machine.closeEval ((Sum.inl <$> P.handle (.inl (i, x))).run ps) = _
-        rw [closeEval_stateT_map]
+        change Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run ps) = _
+        rw [closeEval_corruptRouter_inr_inl_mem C P hi x ps]
         have hp : (P.handle (.inl (i, x))).run ps = pure (none, ps) := by
           simp only [P, ps, pvwOTProtocolIdeal, compose, Machine.comp, hybridWrap, pvwOTHybridIdeal,
             pvwOTHybridAtIdeal, hi, ↓reduceIte, StateT.run, liftParty_pure]; rfl
         rw [hp, Machine.closeEval_pure, PMF.pure_map]; rfl
-      · rw [congrArg Machine.closeEval (congrArg (StateT.run · (castS (st, crs)))
-          (corruptRouter_handle_inr_inl_of_notMem C (pvwOTProtocolIdeal F d κ C) hi x))]
-        exact (Machine.closeEval_pure _).trans rfl
+      · change Machine.closeEval (((corruptRouter C (pvwOTProtocolIdeal F d κ C)).handle
+            (.inr (.inl (i, x)))).run (st, crs)) = _
+        rw [closeEval_corruptRouter_inr_inl_notMem C (pvwOTProtocolIdeal F d κ C) hi x (st, crs)]
+        rfl
     · exact fixedCRS_step_net F d κ C nq st crs
     · exact fixedCRS_step_fcrs F d κ C fq st crs
   have heq : (M₁.run prog).eval = (M₂.run prog).eval :=

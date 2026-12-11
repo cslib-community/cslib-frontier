@@ -10,21 +10,23 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Protocol
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Sampling Bridge between Fair-Coin (`sampleExp`) and Ideal-Sampling PVW08 OT Protocol
 
 Connects the fair-coin (`PrimeOrderGroupFamily.sampleExp`), state-sanitized protocol
 `pvwOTProtocol` and fixed-CRS machine `pvwFixedCRSMachineSampled` — for a shifted-key variant of
-[PeikertVaikuntanathanWaters2008] (Sections 3–5) — to their exact-sampling counterparts
-`pvwOTProtocolIdeal` and `pvwFixedCRSMachine` (`pvwUnifExp`) in the static-corruption, pull-based,
-single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293). The
-sanitized `sampleExp` protocol is built so that strict-PPT (`IsPPT`) certificates can be proved;
+[PeikertVaikuntanathanWaters2008] (Sections 3–5; locator not verified) — to their exact-sampling
+counterparts `pvwOTProtocolIdeal` and `pvwFixedCRSMachine` (`pvwUnifExp`) in the static-corruption,
+pull-based, single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
+The sanitized `sampleExp` protocol is built so that strict-PPT (`IsPPT`) certificates can be proved;
 no `IsPPT` statement or computational emulation theorem is proved in this module.
 
 ## Key mechanism
@@ -51,8 +53,8 @@ no `IsPPT` statement or computational emulation theorem is proved in this module
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
-  OT protocol, and DDH instantiation).
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified; dual-mode
+  cryptosystems, generic UC OT protocol, and DDH instantiation).
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: local CRS
   functionality $\mathcal{F}_{\mathrm{crs}}$.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
@@ -73,15 +75,6 @@ private noncomputable abbrev fixedCRSWithSampleS (F : DecodablePrimeOrderGroupFa
     (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) : Machine OracleSpec.empty PVWExecSpec :=
   paramInitMachine (pvwCRS F.toPrimeOrderGroupFamily d κ) ({} : PVWState)
     fun crs => (pvwFixedCRSMachineSampled F (d κ) crs κ C).handle
-
-private theorem closeEval_pvwOTProtocol_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OTInput Bool) (st : PVWState) (crs : PVWCRS) :
-    Machine.closeEval (((pvwOTProtocol F d κ C).handle (.inl (i, x))).run (st, crs)) =
-      (evalPVWFcrs (pvwCRS F.toPrimeOrderGroupFamily d) κ C
-        (((pvwOTHybridAt F (d κ) κ C).handle (.inl (i, x))).run st) crs).map
-        (fun ((r, st'), crs') => (r, ((st', crs') : PVWState × PVWCRS))) :=
-  Machine.closeEval_comp_handle (hybridWrap (pvwOTHybridAt F (d κ) κ C))
-    (fcrsMach (pvwCRS F.toPrimeOrderGroupFamily d) κ C) (.inl (i, x)) st crs
 
 private theorem pvwStep_ocrs_irrel_inl (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (crs : PVWCRS) (i : Fin 2) (x : OTInput Bool) (st : PVWState)
@@ -128,19 +121,19 @@ private theorem pvwStep_ocrs_irrel_inr (F : DecodablePrimeOrderGroupFamily) (des
       simp only [hsm, hct, Option.isNone_some, Option.isSome_none, Bool.or_self,
         Bool.false_eq_true] at h
 
-private theorem evalPVWFcrs_guard_sample {α : Type} (crsD : ℕ → ProbComp PVWCRS) (κ : ℕ)
+private theorem evalFcrs_guard_sample {α : Type} (crsD : ℕ → ProbComp PVWCRS) (κ : ℕ)
     (C : Finset (Fin 2)) (i : Fin 2) (crs : PVWCRS) (cond : Bool)
     (f : Option PVWCRS → ProbComp α)
     (hnone : cond = true → f none = f (some crs)) (hni : cond = false → i ∉ C) :
-    evalPVWFcrs crsD κ C
+    evalFcrs crsD κ C
       (if cond then ProbOracleComp.sample (f none)
         else ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (i, ()) >>= fun o =>
           ProbOracleComp.sample (f o)) crs =
       (f (some crs)).eval.map (·, crs) := by
   cases hc : cond
-  · simp only [Bool.false_eq_true, ↓reduceIte, evalPVWFcrs_bind,
-      evalPVWFcrs_query_of_notMem _ κ (hni hc), PMF.pure_bind, evalPVWFcrs_sample]
-  · simp only [↓reduceIte, evalPVWFcrs_sample, hnone hc]
+  · simp only [Bool.false_eq_true, ↓reduceIte, evalFcrs_bind,
+      evalFcrs_query_of_notMem _ κ (hni hc), PMF.pure_bind, evalFcrs_sample]
+  · simp only [↓reduceIte, evalFcrs_sample, hnone hc]
 
 private theorem fixedCRSS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OTInput Bool) (st : PVWState) (crs : PVWCRS)
@@ -155,18 +148,19 @@ private theorem fixedCRSS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ
       ↓reduceIte, StateT.run, hst, Machine.closeEval_map, Machine.closeEval_sample,
       ProbComp.eval_pure, PMF.pure_map]
     rfl
-  · rw [corruptRouter_handle_inl_of_notMem _ _ hi]
-    change Machine.closeEval (((pvwOTProtocol F d κ C).handle (.inl (i, x))).run (st, crs)) = _
-    rw [closeEval_pvwOTProtocol_inl]
+  · refine (closeEval_corruptRouter_compose_fcrs_inl_of_notMem (pvwOTHybrid F d)
+      (pvwCRS F.toPrimeOrderGroupFamily d) κ hi x st crs).trans ?_
+    change (evalFcrs (pvwCRS F.toPrimeOrderGroupFamily d) κ C
+      (((pvwOTHybridAt F (d κ) κ C).handle (.inl (i, x))).run st) crs).map
+      (fun ((r, st'), crs') => (r, ((st', crs') : PVWState × PVWCRS))) = _
     dsimp only [pvwOTHybridAt, fixedCRSWithSampleS, paramInitMachine, pvwFixedCRSMachineSampled,
       StateT.run]
     cases x with
     | send _ | query =>
-      rw [evalPVWFcrs_sample, pvwStep_ocrs_irrel_inl F (d κ) κ C crs i _ st rfl]
+      rw [evalFcrs_sample, pvwStep_ocrs_irrel_inl F (d κ) κ C crs i _ st rfl]
       simp only [Machine.closeEval_map, Machine.closeEval_sample, PMF.map_comp, Function.comp_def]
-      rfl
     | choose b =>
-      rw [evalPVWFcrs_guard_sample (pvwCRS F.toPrimeOrderGroupFamily d) κ C 1 crs _
+      rw [evalFcrs_guard_sample (pvwCRS F.toPrimeOrderGroupFamily d) κ C 1 crs _
         (fun o => pvwStep F (d κ) κ C o (.inl (i, .choose b)) st)
         (fun hc => pvwStep_ocrs_irrel_inl F (d κ) κ C crs i (.choose b) st hc)
         (fun hc => by
@@ -174,7 +168,6 @@ private theorem fixedCRSS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ
             simp only [h0, decide_true, Bool.or_true, Bool.true_or, Bool.true_eq_false] at hc
           exact (show i = 1 by fin_cases i <;> [exact (hi0 rfl).elim; rfl]) ▸ hi)]
       simp only [Machine.closeEval_map, Machine.closeEval_sample, PMF.map_comp, Function.comp_def]
-      rfl
 
 private theorem fixedCRSS_step_inr_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OTInput Bool) (st : PVWState) (crs : PVWCRS)
@@ -186,13 +179,10 @@ private theorem fixedCRSS_step_inr_inl (F : DecodablePrimeOrderGroupFamily) (d :
         (st, crs)) := by
   by_cases hi : i ∈ C
   · rw [closeEval_corruptRouter_inr_inl_mem C (pvwOTProtocol F d κ C) hi x (st, crs)]
-    change (Machine.closeEval (((pvwOTProtocol F d κ C).handle (.inl (i, x))).run (st, crs))).map
-        _ = _
-    rw [closeEval_pvwOTProtocol_inl]
     cases x <;>
-      simp only [pvwOTHybridAt, pvwStep, hi, decide_true, Bool.true_or, ↓reduceIte, StateT.run,
-        evalPVWFcrs_sample, ProbComp.eval_pure, PMF.pure_map, fixedCRSWithSampleS, paramInitMachine,
-        pvwFixedCRSMachineSampled, hst, map_pure, Machine.closeEval_pure] <;> rfl
+      uc_norm [pvwOTProtocol, compose, Machine.comp, hybridWrap, pvwOTHybrid, pvwOTHybridAt,
+        pvwStep, hi, decide_true, Bool.true_or, ↓reduceIte, StateT.run, fixedCRSWithSampleS,
+        paramInitMachine, pvwFixedCRSMachineSampled, hst]
   · refine (closeEval_corruptRouter_inr_inl_notMem C _ hi x _).trans ?_
     simp only [fixedCRSWithSampleS, paramInitMachine, pvwFixedCRSMachineSampled, StateT.run, hst,
       map_pure, Machine.closeEval_pure]
@@ -204,9 +194,9 @@ private theorem fixedCRSS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ
         (.inr (.inr (.inl nq)))).run (st, crs)) =
       Machine.closeEval (((fixedCRSWithSampleS F d κ C).handle
         (.inr (.inr (.inl nq)))).run (st, crs)) := by
-  refine (closeEval_corruptRouter_pvwNet (pvwOTHybrid F d) (pvwCRS F.toPrimeOrderGroupFamily d)
-    κ C nq st crs).trans ?_
-  change (evalPVWFcrs (pvwCRS F.toPrimeOrderGroupFamily d) κ C
+  refine (closeEval_corruptRouter_compose_fcrs_net (pvwOTHybrid F d)
+    (pvwCRS F.toPrimeOrderGroupFamily d) κ C nq st crs).trans ?_
+  change (evalFcrs (pvwCRS F.toPrimeOrderGroupFamily d) κ C
     (((pvwOTHybridAt F (d κ) κ C).handle (.inr nq)).run st) crs).map
     (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × PVWCRS))) =
       Machine.closeEval (((fixedCRSWithSampleS F d κ C).handle
@@ -215,11 +205,11 @@ private theorem fixedCRSS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ
     StateT.run]
   cases nq with
   | readPK | readCT | deliverCT _ | abort =>
-    rw [evalPVWFcrs_sample, pvwStep_ocrs_irrel_inr F (d κ) κ C crs _ st rfl]
+    rw [evalFcrs_sample, pvwStep_ocrs_irrel_inr F (d κ) κ C crs _ st rfl]
     simp only [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_map, PMF.map_comp,
       Function.comp_def]
   | deliverPK pk =>
-    rw [evalPVWFcrs_guard_sample (pvwCRS F.toPrimeOrderGroupFamily d) κ C 0 crs _
+    rw [evalFcrs_guard_sample (pvwCRS F.toPrimeOrderGroupFamily d) κ C 0 crs _
       (fun o => pvwStep F (d κ) κ C o (.inr (.deliverPK pk)) st)
       (fun hc => pvwStep_ocrs_irrel_inr F (d κ) κ C crs (.deliverPK pk) st hc)
       (fun hc hm => by simp only [hm, decide_true, Bool.true_or, Bool.true_eq_false] at hc)]
@@ -255,9 +245,7 @@ private theorem pvwStep_sanitized (F : DecodablePrimeOrderGroupFamily) (desc : F
           cases ocrs with
           | none => exact mem_support_eval_pure_sanitized _ _ _ _ hy
           | some crs =>
-            simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-              PMF.mem_support_pure_iff] at hy
-            rcases hy with ⟨_, _, rfl⟩
+            supp_cases hy with ⟨-, -, rfl⟩
             exact sanitizePVWState_idem _ _ _
   · exact mem_support_eval_pure_sanitized _ _ _ _ hy
   · by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte] at hy
@@ -267,9 +255,8 @@ private theorem pvwStep_sanitized (F : DecodablePrimeOrderGroupFamily) (desc : F
       dsimp only at hy
       by_cases hok : (if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
           else rc.map (·.pk) == some pk) = true
-      · simp only [hok, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hy
-        rcases hy with ⟨_, _, _, _, _, _, _, _, rfl⟩
+      · simp only [hok, ↓reduceIte] at hy
+        supp_cases hy with ⟨-, -, -, -, -, -, -, -, rfl⟩
         exact sanitizePVWState_idem _ _ _
       · simp only [hok] at hy
         exact mem_support_eval_pure_sanitized _ _ _ _ hy
@@ -313,8 +300,8 @@ private theorem fixedCRSS_step (F : DecodablePrimeOrderGroupFamily) (d : ℕ →
   · exact fixedCRSS_step_inl F d κ C i x st crs hst
   · exact fixedCRSS_step_inr_inl F d κ C i x st crs hst
   · exact fixedCRSS_step_net F d κ C nq st crs
-  · refine (closeEval_corruptRouter_fcrs (pvwOTHybrid F d) (pvwCRS F.toPrimeOrderGroupFamily d)
-      κ C fq st crs).trans ?_
+  · refine (closeEval_corruptRouter_compose_fcrs_sub (pvwOTHybrid F d)
+      (pvwCRS F.toPrimeOrderGroupFamily d) κ C fq st crs).trans ?_
     rcases fq with ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
       simp only [fixedCRSWithSampleS, paramInitMachine, pvwFixedCRSMachineSampled, StateT.run,
         hcrs, hst, map_pure, Machine.closeEval_pure] <;> rfl
@@ -434,49 +421,35 @@ private theorem iid_four_bind {α β : Type} (μ : PMF α) (f : α → α → α
   simp only [Probability.PMF.iid, pmf_norm]
   rfl
 
-private noncomputable def pvwSampleBudget (C : Finset (Fin 2)) (κ : ℕ) (st : PVWState) :
-    ℝ≥0∞ :=
-  (if (1 : Fin 2) ∉ C ∧ st.recvChoice.isNone then (1 : ℝ≥0∞) / 2 ^ κ else 0) +
-    (if (0 : Fin 2) ∉ C ∧ st.senderCT.isNone then (4 : ℝ≥0∞) / 2 ^ κ else 0)
+private noncomputable def pvwSampleBudgetNN (C : Finset (Fin 2)) (κ : ℕ) (st : PVWState) : ℝ≥0 :=
+  ((if (1 : Fin 2) ∉ C ∧ st.recvChoice.isNone then (1 : ℝ≥0) else 0) +
+    (if (0 : Fin 2) ∉ C ∧ st.senderCT.isNone then 4 else 0)) / 2 ^ κ
+
+private noncomputable def pvwSampleBudget (C : Finset (Fin 2)) (κ : ℕ) (st : PVWState) : ℝ≥0∞ :=
+  pvwSampleBudgetNN C κ st
 
 private theorem coe_pvwFixedBudget (C : Finset (Fin 2)) (κ : ℕ) :
     pvwSampleBudget C κ {} =
       ((((if (1 : Fin 2) ∈ C then (0 : ℝ≥0) else 1) +
         (if (0 : Fin 2) ∈ C then 0 else 4)) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
   by_cases h1 : (1 : Fin 2) ∈ C <;> by_cases h0 : (0 : Fin 2) ∈ C <;>
-    simp only [pvwSampleBudget, Option.isNone_none, h1, h0, not_true_eq_false, not_false_eq_true,
-      and_self, false_and, ↓reduceIte, zero_add, add_zero, ENNReal.coe_zero, zero_div,
-      ENNReal.coe_div (pow_ne_zero κ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat,
-      ENNReal.coe_one, ENNReal.coe_add]
-  rw [ENNReal.add_div]
+    simp [pvwSampleBudget, pvwSampleBudgetNN, h1, h0]
 
-private theorem closeTo_pure_step {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    {C : Finset (Fin 2)} {κ : ℕ} {R β : Type} (r : R) {st st' : PVWState}
+private theorem closeTo_det_step {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
+    {C : Finset (Fin 2)} {κ : ℕ} {R β : Type} {r : R} {st st' : PVWState}
     (hst' : PVWCanonInv F desc st')
     {k₁ k₂ : R × PVWState → PMF β}
     (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁))
+    {p : ProbComp (R × PVWState)}
+    (hp : p.eval = PMF.pure (r, sanitizePVWState
+      (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc) st') := by uc_norm)
     (hb : pvwSampleBudget C κ st' = pvwSampleBudget C κ st := by rfl) :
-    CloseTo ((Machine.closeEval (ProbOracleComp.sample (pure (r, sanitizePVWState
-        (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc) st')))).bind k₁)
+    CloseTo ((Machine.closeEval (ProbOracleComp.sample p)).bind k₁)
       ((Machine.closeEval (pure (r, st'))).bind k₂) (pvwSampleBudget C κ st) := by
-  simp only [Machine.closeEval_sample, Machine.closeEval_pure, pmf_norm, hst'.sanitize, ← hb]
+  simp only [Machine.closeEval_sample, Machine.closeEval_pure, hp, PMF.pure_bind, hst'.sanitize,
+    ← hb]
   exact hk r st' st' ⟨rfl, hst'⟩
-
-private theorem closeTo_net_step {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    {C : Finset (Fin 2)} {κ : ℕ} {β : Type} (r : PVWNetR) {st st' : PVWState}
-    (hst' : PVWCanonInv F desc st')
-    {k₁ k₂ : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWState → PMF β}
-    (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
-      CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁))
-    (hb : pvwSampleBudget C κ st' = pvwSampleBudget C κ st := by rfl) :
-    CloseTo ((Machine.closeEval (ProbOracleComp.sample ((fun p =>
-        ((.inr (.inl p.1) : RoutedNetR (OTOutput Bool) PVWFullNetR), p.2)) <$>
-        (pure (r, sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-          (F.order desc) st') : ProbComp _)))).bind k₁)
-      ((Machine.closeEval (pure (.inr (.inl r), st'))).bind k₂) (pvwSampleBudget C κ st) := by
-  simp only [Machine.closeEval_sample, Machine.closeEval_pure, pmf_norm, hst'.sanitize, ← hb]
-  exact hk (.inr (.inl r)) st' st' ⟨rfl, hst'⟩
 
 private theorem exists_encode_of_deliverPK_ok {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
     {C : Finset (Fin 2)} {pk : PVWRecvMsg} {st : PVWState} (hst : PVWCanonInv F desc st)
@@ -499,116 +472,128 @@ private theorem exists_encode_of_deliverPK_ok {F : DecodablePrimeOrderGroupFamil
 
 private theorem closeTo_fixedCRSS_choose {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (α y z : ZMod (F.order desc)) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
-    (b : Bool) (st : PVWState) (hst : PVWCanonInv F desc st) (hi : i ∉ C) (hi0 : i ≠ 0)
-    (hrc : st.recvChoice = none)
+    (b : Bool) (st : PVWState) (hst : PVWCanonInv F desc st)
+    (hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc)
+      (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z) =
+      pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z)
+    (hi : i ∉ C) (hi0 : i ≠ 0) (hrc : st.recvChoice = none)
     {k₁ k₂ : Option (OTOutput Bool) × PVWState → PMF β}
     (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁)) :
-    let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z
-    CloseTo ((Machine.closeEval (((pvwFixedCRSMachineSampled F desc crs κ C).handle
-        (.inl (i, .choose b))).run st)).bind k₁)
-      ((Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle
-        (.inl (i, .choose b))).run st)).bind k₂)
+    let Fp := F.toPrimeOrderGroupFamily
+    let crs := pvwCRSOfExponents Fp desc α y z
+    CloseTo ((Machine.closeEval (ProbOracleComp.sample (do
+        let r ← Fp.sampleExp κ desc
+        let r' := r % F.order desc
+        let pk := pvwChoosePK Fp desc (pvwClampCRS (Fp.elemLenBound desc) crs) b r'
+        pure (none, sanitizePVWState (Fp.elemLenBound desc) (F.order desc)
+          { st with recvChoice := some ⟨b, r', pk⟩ })))).bind k₁)
+      ((Machine.closeEval (do
+        let r ← ProbOracleComp.sample (pvwUnifExp (F.order desc))
+        let pk := pvwChoosePK Fp desc crs b r
+        pure (none, { st with recvChoice := some ⟨b, r, pk⟩ }))).bind k₂)
       (pvwSampleBudget C κ st) := by
-  dsimp only
-  set crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z with hcrsDef
-  have hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc) crs = crs :=
-    pvwClampCRS_crsOfExponents F.toPrimeOrderGroupFamily desc α y z
+  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z
   let stR (r : ZMod (F.order desc)) : PVWState :=
     { st with
       recvChoice := some ⟨b, r.val, pvwChoosePK F.toPrimeOrderGroupFamily desc crs b r.val⟩ }
-  have hL : (Machine.closeEval (((pvwFixedCRSMachineSampled F desc crs κ C).handle
-        (.inl (i, .choose b))).run st)).bind k₁ =
+  uc_norm [hcrs, bind_eval_pvwUnifExp]
+  have hL : ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun r =>
+      k₁ (none, sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc)
+        { st with recvChoice := some ⟨b, r % F.order desc,
+          pvwChoosePK F.toPrimeOrderGroupFamily desc crs b (r % F.order desc)⟩ })) =
       ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.map
         (Nat.cast : ℕ → ZMod (F.order desc))).bind fun r => k₁ (none, stR r) := by
-    dsimp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, stR]
-    rw [hst.sanitize]
-    simp only [hi, hi0, ↓reduceIte, hrc, hcrs, Machine.closeEval_sample, pmf_norm]
+    rw [PMF.bind_map]
     congr 1
     funext r
     have hz := (pvwCanon_with_recvChoice hst α y z b (r : ZMod (F.order desc))).sanitize
-    simp only [ZMod.val_natCast, ← hcrsDef] at hz
-    simp only [ZMod.val_natCast, hz]
-  have hR : (Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle
-        (.inl (i, .choose b))).run st)).bind k₂ =
-      (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun r => k₂ (none, stR r) := by
-    dsimp only [pvwFixedCRSMachine, StateT.run, stR]
-    simp only [hi, hi0, ↓reduceIte, hrc, Machine.closeEval_bind, Machine.closeEval_sample,
-      Machine.closeEval_pure, PMF.bind_bind, PMF.pure_bind, bind_eval_pvwUnifExp]
-  rw [hL, hR]
-  refine ((F.toPrimeOrderGroupFamily.closeTo_uniform_sampleExp κ desc).symm.bind
-    (δ := if (0 : Fin 2) ∉ C ∧ st.senderCT.isNone then (4 : ℝ≥0∞) / 2 ^ κ else 0) fun r _ =>
-    (hk none (stR r) _ ⟨rfl, pvwCanon_with_recvChoice hst α y z b r⟩).mono (by
-      simp only [stR, pvwSampleBudget, Option.isNone_some, Bool.false_eq_true, and_false,
-        ↓reduceIte, zero_add, le_rfl])).mono ?_
+    simp only [ZMod.val_natCast] at hz
+    simp only [Function.comp_def, stR, crs, ZMod.val_natCast, hz]
+  rw [hL]
+  let rem : ℝ≥0 := (if (0 : Fin 2) ∉ C ∧ st.senderCT.isNone then 4 else 0) / 2 ^ κ
+  refine ((F.toPrimeOrderGroupFamily.closeTo_uniform_sampleExp κ desc).symm.bind (δ := rem)
+    fun r _ => (hk none (stR r) _ ⟨rfl, pvwCanon_with_recvChoice hst α y z b r⟩).mono (by
+      simp only [stR, pvwSampleBudget, pvwSampleBudgetNN, rem, Option.isNone_some,
+        Bool.false_eq_true, and_false, ↓reduceIte, zero_add, le_rfl])).mono ?_
   have hi1 : (1 : Fin 2) ∉ C := (show i = 1 by fin_cases i <;> [exact (hi0 rfl).elim; rfl]) ▸ hi
-  simp only [pvwSampleBudget, hrc, Option.isNone_none, hi1, not_false_eq_true, and_self,
-    ↓reduceIte, ENNReal.coe_div (pow_ne_zero κ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-    ENNReal.coe_ofNat, le_rfl]
+  rw [← ENNReal.coe_add]
+  refine ENNReal.coe_le_coe.mpr (le_of_eq ?_)
+  simp only [pvwSampleBudgetNN, rem, hrc, Option.isNone_none, hi1, not_false_eq_true, and_self,
+    ↓reduceIte, add_div]
 
 private theorem closeTo_fixedCRSS_deliverPK_ok {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (α y z : ZMod (F.order desc)) (κ : ℕ) (C : Finset (Fin 2)) (pk : PVWRecvMsg)
-    (st : PVWState) (hst : PVWCanonInv F desc st) (msgs : OTMessages Bool)
-    (h0 : (0 : Fin 2) ∉ C) (hsm : st.senderMsgs = some msgs) (hct : st.senderCT = none)
+    (st : PVWState) (hst : PVWCanonInv F desc st)
+    (hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc)
+      (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z) =
+      pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z)
+    (msgs : OTMessages Bool) (h0 : (0 : Fin 2) ∉ C) (hct : st.senderCT = none)
     (hok : (if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
       else st.recvChoice.map (·.pk) == some pk) = true)
     {k₁ k₂ : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWState → PMF β}
     (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁)) :
-    let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z
-    CloseTo ((Machine.closeEval (((pvwFixedCRSMachineSampled F desc crs κ C).handle
-        (.inr (.inr (.inl (.deliverPK pk))))).run st)).bind k₁)
-      ((Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle
-        (.inr (.inr (.inl (.deliverPK pk))))).run st)).bind k₂)
+    let Fp := F.toPrimeOrderGroupFamily
+    let crs := pvwCRSOfExponents Fp desc α y z
+    CloseTo ((Machine.closeEval (ProbOracleComp.sample ((fun p =>
+        ((.inr (.inl p.1) : RoutedNetR (OTOutput Bool) PVWFullNetR), p.2)) <$> do
+        let s₀ ← Fp.sampleExp κ desc
+        let t₀ ← Fp.sampleExp κ desc
+        let s₁ ← Fp.sampleExp κ desc
+        let t₁ ← Fp.sampleExp κ desc
+        let ct := pvwEncryptPair Fp desc (pvwClampCRS (Fp.elemLenBound desc) crs)
+          (pvwClampRecvMsg (Fp.elemLenBound desc) pk) s₀ t₀ s₁ t₁ msgs
+        pure (PVWNetR.ack, sanitizePVWState (Fp.elemLenBound desc) (F.order desc)
+          { st with senderCT := some ct })))).bind k₁)
+      ((Machine.closeEval (do
+        let ct ← ProbOracleComp.sample (pvwSampleEncPair Fp desc crs pk msgs)
+        pure (.inr (.inl .ack), { st with senderCT := some ct }))).bind k₂)
       (pvwSampleBudget C κ st) := by
-  dsimp only
-  set crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z with hcrsDef
-  have hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc) crs = crs :=
-    pvwClampCRS_crsOfExponents F.toPrimeOrderGroupFamily desc α y z
+  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z
   obtain ⟨A, B, rfl⟩ := exists_encode_of_deliverPK_ok hst hok
   have hcl := pvwClampRecvMsg_encode F.toPrimeOrderGroupFamily desc A B
   let pkE : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
   let stCT (a₀ a₁ a₂ a₃ : ZMod (F.order desc)) : PVWState :=
     { st with senderCT := some (pvwEncryptPair F.toPrimeOrderGroupFamily desc crs pkE
         a₀.val a₁.val a₂.val a₃.val msgs) }
-  have hL : (Machine.closeEval (((pvwFixedCRSMachineSampled F desc crs κ C).handle
-        (.inr (.inr (.inl (.deliverPK pkE))))).run st)).bind k₁ =
+  uc_norm [hcrs, hcl, pvwSampleEncPair, bind_eval_pvwUnifExp]
+  have hL : ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun s₀ =>
+      (F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun t₀ =>
+      (F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun s₁ =>
+      (F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun t₁ =>
+        k₁ (.inr (.inl .ack), sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
+          (F.order desc) { st with
+            senderCT := some (pvwEncryptPair F.toPrimeOrderGroupFamily desc crs pkE
+              s₀ t₀ s₁ t₁ msgs) })) =
       (Probability.PMF.iid ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.map
         (Nat.cast : ℕ → ZMod (F.order desc))) 4).bind fun v =>
           k₁ (.inr (.inl .ack), stCT (v 0) (v 1) (v 2) (v 3)) := by
     rw [iid_four_bind (f := fun a₀ a₁ a₂ a₃ => k₁ (.inr (.inl .ack), stCT a₀ a₁ a₂ a₃))]
-    dsimp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, stCT, pkE]
-    rw [hst.sanitize]
-    simp only [h0, ↓reduceIte, hsm, hct, hok, hcrs, hcl, Machine.closeEval_sample, pmf_norm]
+    uc_norm [stCT, pkE, crs]
     refine congrArg _ (funext fun s₀ => congrArg _ (funext fun t₀ =>
       congrArg _ (funext fun s₁ => congrArg _ (funext fun t₁ => ?_))))
     have hz := (pvwCanon_with_senderCT hst α y z A B s₀ t₀ s₁ t₁ msgs).sanitize
     have hm := pvwEncryptPair_mod F.toPrimeOrderGroupFamily desc α y z A B s₀ t₀ s₁ t₁ msgs
-    simp only [hsm, ← hcrsDef] at hz hm
     rw [hz, hm]
-  have hR : (Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle
-        (.inr (.inr (.inl (.deliverPK pkE))))).run st)).bind k₂ =
-      (Probability.PMF.iid (PMF.uniformOfFintype (ZMod (F.order desc))) 4).bind fun v =>
-        k₂ (.inr (.inl .ack), stCT (v 0) (v 1) (v 2) (v 3)) := by
-    rw [iid_four_bind (f := fun a₀ a₁ a₂ a₃ => k₂ (.inr (.inl .ack), stCT a₀ a₁ a₂ a₃))]
-    dsimp only [pvwFixedCRSMachine, StateT.run, stCT, pkE]
-    simp only [h0, ↓reduceIte, hsm, hct, hok, pvwSampleEncPair, Machine.closeEval_bind,
-      Machine.closeEval_sample, Machine.closeEval_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-      bind_eval_pvwUnifExp, PMF.bind_bind, PMF.pure_bind]
-  rw [hL, hR]
-  refine (((F.toPrimeOrderGroupFamily.closeTo_uniform_sampleExp κ desc).symm.iid 4).bind
-    (δ := if (1 : Fin 2) ∉ C ∧ st.recvChoice.isNone then (1 : ℝ≥0∞) / 2 ^ κ else 0)
+  rw [hL, ← iid_four_bind (f := fun a₀ a₁ a₂ a₃ => k₂ (.inr (.inl .ack), stCT a₀ a₁ a₂ a₃))]
+  let rem : ℝ≥0 := (if (1 : Fin 2) ∉ C ∧ st.recvChoice.isNone then 1 else 0) / 2 ^ κ
+  refine (((F.toPrimeOrderGroupFamily.closeTo_uniform_sampleExp κ desc).symm.iid 4).bind (δ := rem)
     fun v _ => (hk (.inr (.inl .ack)) (stCT (v 0) (v 1) (v 2) (v 3)) _
       ⟨rfl, pvwCanon_with_senderCT hst α y z A B _ _ _ _ msgs⟩).mono (by
-        simp only [stCT, pvwSampleBudget, Option.isNone_some, Bool.false_eq_true, and_false,
-          ↓reduceIte, add_zero, le_rfl])).mono ?_
-  simp only [pvwSampleBudget, hct, Option.isNone_none, h0, not_false_eq_true, and_self, ↓reduceIte,
-    ENNReal.coe_div (pow_ne_zero κ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-    ENNReal.coe_ofNat, Nat.cast_ofNat, mul_one_div, add_comm, le_rfl]
+        simp only [stCT, pvwSampleBudget, pvwSampleBudgetNN, rem, Option.isNone_some,
+          Bool.false_eq_true, and_false, ↓reduceIte, add_zero, le_rfl])).mono ?_
+  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add]
+  refine ENNReal.coe_le_coe.mpr (le_of_eq ?_)
+  simp only [pvwSampleBudgetNN, rem, hct, Option.isNone_none, h0, not_false_eq_true, and_self,
+    ↓reduceIte, Nat.cast_ofNat, mul_one_div, add_div, add_comm]
 
 private theorem closeTo_fixedCRSS_inl {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (α y z : ZMod (F.order desc)) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
     (x : OTInput Bool) (st : PVWState) (hst : PVWCanonInv F desc st)
+    (hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc)
+      (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z) =
+      pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z)
     {k₁ k₂ : Option (OTOutput Bool) × PVWState → PMF β}
     (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁)) :
@@ -618,30 +603,28 @@ private theorem closeTo_fixedCRSS_inl {β : Type} (F : DecodablePrimeOrderGroupF
       ((Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle
         (.inl (i, x))).run st)).bind k₂)
       (pvwSampleBudget C κ st) := by
-  if hch : i ∉ C ∧ i ≠ 0 ∧ (∃ b, x = .choose b) ∧ st.recvChoice = none then
-    rcases hch with ⟨hi, hi0, ⟨b, rfl⟩, hrc⟩
-    exact closeTo_fixedCRSS_choose F desc α y z κ C i b st hst hi hi0 hrc hk
-  else
-    dsimp only [pvwFixedCRSMachineSampled, pvwStep, pvwFixedCRSMachine, StateT.run]
-    rw [hst.sanitize]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · exact closeTo_pure_step none hst hk
-    · by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
-      · cases x <;> cases st.senderMsgs
-        case send.none =>
-          exact closeTo_pure_step (st' := { st with senderMsgs := some _ }) none
-            ⟨hst.hct, hst.hrc⟩ hk
-        all_goals exact closeTo_pure_step none hst hk
-      · cases x with
-        | query | send _ => exact closeTo_pure_step _ hst hk
-        | choose b =>
-          cases hrc : st.recvChoice with
-          | none => exact (hch ⟨hi, hi0, ⟨b, rfl⟩, hrc⟩).elim
-          | some _ => exact closeTo_pure_step none hst hk
+  dsimp only [pvwFixedCRSMachineSampled, pvwStep, pvwFixedCRSMachine, StateT.run]
+  rw [hst.sanitize]
+  by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+  · exact closeTo_det_step hst hk
+  · by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
+    · cases x <;> cases st.senderMsgs
+      case send.none =>
+        exact closeTo_det_step (st' := { st with senderMsgs := some _ }) ⟨hst.hct, hst.hrc⟩ hk
+      all_goals exact closeTo_det_step hst hk
+    · cases x
+      case choose b =>
+        cases hrc : st.recvChoice
+        · exact closeTo_fixedCRSS_choose F desc α y z κ C i b st hst hcrs hi hi0 hrc hk
+        · exact closeTo_det_step hst hk
+      all_goals exact closeTo_det_step hst hk
 
 private theorem closeTo_fixedCRSS_net {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (α y z : ZMod (F.order desc)) (κ : ℕ) (C : Finset (Fin 2)) (nq : PVWNetQ)
     (st : PVWState) (hst : PVWCanonInv F desc st)
+    (hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc)
+      (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z) =
+      pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z)
     {k₁ k₂ : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWState → PMF β}
     (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁)) :
@@ -651,47 +634,42 @@ private theorem closeTo_fixedCRSS_net {β : Type} (F : DecodablePrimeOrderGroupF
       ((Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle
         (.inr (.inr (.inl nq)))).run st)).bind k₂)
       (pvwSampleBudget C κ st) := by
-  if hdel : ∃ pk msgs, nq = .deliverPK pk ∧ (0 : Fin 2) ∉ C ∧ st.senderMsgs = some msgs ∧
-      st.senderCT = none ∧
-      (if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
-        else st.recvChoice.map (·.pk) == some pk) = true then
-    rcases hdel with ⟨pk, msgs, rfl, h0, hsm, hct, hok⟩
-    exact closeTo_fixedCRSS_deliverPK_ok F desc α y z κ C pk st hst msgs h0 hsm hct hok hk
-  else
-    dsimp only [pvwFixedCRSMachineSampled, pvwStep, pvwFixedCRSMachine, StateT.run]
-    rw [hst.sanitize]
-    cases nq with
-    | readPK | readCT => exact closeTo_net_step _ hst hk
-    | deliverPK pk =>
-      by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
-      · exact closeTo_net_step _ hst hk
-      · cases hsm : st.senderMsgs <;> cases hct : st.senderCT
-        case some.none msgs =>
-          have hok : (if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
-              else st.recvChoice.map (·.pk) == some pk) = false :=
-            Bool.eq_false_iff.mpr fun h => hdel ⟨pk, msgs, rfl, h0, hsm, hct, h⟩
-          simp only [hok, Bool.false_eq_true, ↓reduceIte]
-          exact closeTo_net_step _ hst hk
-        all_goals exact closeTo_net_step _ hst hk
-    | deliverCT ct =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-      · exact closeTo_net_step _ hst hk
-      · cases st.recvOut <;> cases hrc : st.recvChoice
-        case none.some rc =>
-          dsimp only
-          split_ifs
-          · rw [← hrc]
-            exact closeTo_net_step (st' := { st with recvOut := some (.delivered _) }) _
-              ⟨hst.hct, hst.hrc⟩ hk
-          · exact closeTo_net_step _ hst hk
-        all_goals exact closeTo_net_step _ hst hk
-    | abort =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-      · exact closeTo_net_step _ hst hk
-      · cases st.recvOut
-        · exact closeTo_net_step (st' := { st with recvOut := some .aborted }) _
+  dsimp only [pvwFixedCRSMachineSampled, pvwStep, pvwFixedCRSMachine, StateT.run]
+  rw [hst.sanitize]
+  cases nq with
+  | readPK | readCT => exact closeTo_det_step hst hk
+  | deliverPK pk =>
+    by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+    · exact closeTo_det_step hst hk
+    · cases hsm : st.senderMsgs <;> cases hct : st.senderCT
+      case some.none msgs =>
+        dsimp only
+        by_cases hok : (if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
+            else st.recvChoice.map (·.pk) == some pk) = true
+        · simp only [hok, ↓reduceIte]
+          rw [← hsm]
+          exact closeTo_fixedCRSS_deliverPK_ok F desc α y z κ C pk st hst hcrs msgs h0 hct hok hk
+        · simp only [hok, Bool.false_eq_true, ↓reduceIte]
+          exact closeTo_det_step hst hk
+      all_goals exact closeTo_det_step hst hk
+  | deliverCT ct =>
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+    · exact closeTo_det_step hst hk
+    · cases st.recvOut <;> cases hrc : st.recvChoice
+      case none.some rc =>
+        dsimp only
+        split_ifs
+        · rw [← hrc]
+          exact closeTo_det_step (st' := { st with recvOut := some (.delivered _) })
             ⟨hst.hct, hst.hrc⟩ hk
-        · exact closeTo_net_step _ hst hk
+        · exact closeTo_det_step hst hk
+      all_goals exact closeTo_det_step hst hk
+  | abort =>
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+    · exact closeTo_det_step hst hk
+    · cases st.recvOut
+      · exact closeTo_det_step (st' := { st with recvOut := some .aborted }) ⟨hst.hct, hst.hrc⟩ hk
+      · exact closeTo_det_step hst hk
 
 /-- On any canonical CRS `pvwCRSOfExponents`, `pvwFixedCRSMachineSampled` (`sampleExp` +
 sanitization) and `pvwFixedCRSMachine` (`pvwUnifExp`) are statistically close in `CloseTo` for any
@@ -707,7 +685,7 @@ theorem closeTo_eval_run_pvwFixedCRSMachineSampled {β : Type}
       ((((if (1 : Fin 2) ∈ C then (0 : ℝ≥0) else 1) +
         (if (0 : Fin 2) ∈ C then 0 else 4)) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
   dsimp only
-  set crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z with hcrsDef
+  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z
   have hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc) crs = crs :=
     pvwClampCRS_crsOfExponents F.toPrimeOrderGroupFamily desc α y z
   rw [← coe_pvwFixedBudget C κ]
@@ -722,11 +700,11 @@ theorem closeTo_eval_run_pvwFixedCRSMachineSampled {β : Type}
     dsimp only [pvwFixedCRSMachineSampled, pvwFixedCRSMachine] at s₁ st k₁ k₂ hEq hst hk
     subst s₁
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | nq | ⟨i, ⟨⟩⟩ | ⟨⟩
-    · exact closeTo_fixedCRSS_inl F desc α y z κ C i x st hst hk
+    · exact closeTo_fixedCRSS_inl F desc α y z κ C i x st hst hcrs hk
     · simp only [pvwFixedCRSMachineSampled, pvwFixedCRSMachine, StateT.run, Machine.closeEval_pure,
         hst.sanitize, PMF.pure_bind]
       exact hk (.inl none) st st ⟨rfl, hst⟩
-    · exact closeTo_fixedCRSS_net F desc α y z κ C nq st hst hk
+    · exact closeTo_fixedCRSS_net F desc α y z κ C nq st hst hcrs hk
     all_goals
       simp only [pvwFixedCRSMachineSampled, pvwFixedCRSMachine, StateT.run, Machine.closeEval_pure,
         hcrs, hst.sanitize, PMF.pure_bind]

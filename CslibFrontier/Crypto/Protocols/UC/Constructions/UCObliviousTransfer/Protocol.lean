@@ -502,7 +502,9 @@ protocol `pvwOTHybridAt` and the fixed-CRS closed machine `pvwFixedCRSMachineSam
       | some _ => ret .ack st
 
 /-- Fair-coin (`F.sampleExp`) sanitized dual-mode DDH 1-out-of-2 OT hybrid protocol at
-`(desc, κ)`. -/
+`(desc, κ)`. On `deliverPK`, queries `fcrs` at `(0, ())` whenever `0 ∉ C`, `senderMsgs.isSome`,
+and `senderCT.isNone` before checking `ok` (observationally identical against stateless `fcrs`,
+at most `1` query per activation). -/
 @[expose] noncomputable def pvwOTHybridAt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) :
     Machine (partySpec 2 Unit PVWCRS)

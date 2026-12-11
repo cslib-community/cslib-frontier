@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Shifted-Key Dual-Mode DDH Cryptosystem for 1-out-of-2 Oblivious Transfer
@@ -386,8 +387,6 @@ theorem pvwEncryptBranch_messy_eq (F : PrimeOrderGroupFamily) (desc : F.Desc)
 
 /-! ### Record clamping and fair-coin (`sampleExp`) samplers -/
 
-open scoped NNReal
-
 /-- Clamp every component of a `PVWCRS` triple to length at most `B`. -/
 @[expose] def pvwClampCRS (B : ℕ) (crs : PVWCRS) : PVWCRS :=
   { h := clampWord B crs.h, u := clampWord B crs.u, v := clampWord B crs.v }
@@ -464,9 +463,7 @@ theorem pvwClampSendMsg_encryptPair (F : PrimeOrderGroupFamily) (desc : F.Desc)
 theorem exists_exponents_of_mem_support_pvwCRS (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {crs : PVWCRS} (hcrs : crs ∈ (pvwCRS F d κ).eval.support) :
     ∃ α y : ZMod (F.order (d κ)), crs = pvwCRSOfExponents F (d κ) α y (α * y) := by
-  simp only [pvwCRS, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hcrs
-  rcases hcrs with ⟨a, _, b, _, rfl⟩
+  supp_cases hcrs [pvwCRS] with ⟨a, -, b, -, rfl⟩
   refine ⟨(a : ZMod (F.order (d κ))), (b : ZMod (F.order (d κ))), ?_⟩
   simp only [pvwCRSOfExponents, F.smul_encode, smul_smul, mul_comm]
 
