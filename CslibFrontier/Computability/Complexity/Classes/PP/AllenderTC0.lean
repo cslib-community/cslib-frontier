@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-public import CslibFrontier.Computability.Circuit.Boolean.TC0
-public import CslibFrontier.Computability.Circuit.WireNumber
+public import CslibFrontier.Computability.Circuit.Boolean.UniformTC0
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Exp
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.PP.Time
@@ -18,7 +16,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Circuit.Boolean.Advice
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.BuhrmanFortnowThierauf
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
@@ -36,7 +33,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
@@ -81,7 +77,8 @@ models.
    sequential composition of the deterministic padding machine with the `MultiTapePTM` decider
    places the original language in `PEXP encBits`. Conversely, replaying the coins of a `PEXP`
    machine places `ArthurMerlin.expPadWord k '' A` in `PP encBits`.
-3. **Canonical `DLOGTIME`-uniform `TC⁰`** (`Cslib.Circuits.Boolean.DLOGTIMEUniformTC0`):
+3. **Canonical `DLOGTIME`-uniform `TC⁰`** (`Cslib.Circuits.Boolean.DLOGTIMEUniformTC0`, imported
+   from `CslibFrontier.Computability.Circuit.Boolean.UniformTC0`):
    a language belongs to `DLOGTIMEUniformTC0` when it is decided by a constant-depth family
    `C : ∀ n, Circuit Unbounded.extSignature n 1` (with `Unbounded.extInterpretation majority`)
    of polynomially bounded gate count and fan-in (`(C n).size ≤ s n`, `(C n).FanInAtMost (s n)`)
@@ -110,10 +107,6 @@ models.
 
 * `Cslib.Complexity.PEXP`: exponential unbounded-error probabilistic time
   `⋃ k, PPTIME enc (fun n => 2 ^ n ^ k)`.
-* `Cslib.Circuits.Boolean.TC0GateKind`, `Cslib.Circuits.Boolean.TC0DCLQuery`,
-  `Cslib.Circuits.Boolean.encTC0DCLQuery`, `Cslib.Circuits.Boolean.directConnectionLanguage`:
-  binary-encoded direct connection language for `Unbounded.extSignature` circuits.
-* `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0`: `DLOGTIME`-uniform `TC⁰`.
 
 ## Main results
 
@@ -124,13 +117,6 @@ models.
 * `Cslib.Complexity.MAEXP_subset_PEXP`: `MAEXP encBits ⊆ PEXP encBits`.
 * `Cslib.Complexity.exists_expPadWord_image_mem_PP_of_mem_PEXP`: padding a `PEXP` language by
   `ArthurMerlin.expPadWord k` places its image in `PP`.
-* `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_TC0`,
-  `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_NC_one`,
-  `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_P`,
-  `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_PPoly`: basic inclusions of
-  `DLOGTIMEUniformTC0`.
-* `Cslib.Circuits.Boolean.majority_mem_DLOGTIMEUniformTC0`: `Language.ofSlices majority` lies in
-  `DLOGTIMEUniformTC0`.
 * `Cslib.Complexity.exists_mem_CountingLevel_of_expPadWord_mem_DLOGTIMEUniformTC0`:
   exponential padding translates `DLOGTIMEUniformTC0` membership into `CountingLevel`.
 * `Cslib.Complexity.exists_mem_CountingLevel_of_mem_PEXP_of_PP_subset_DLOGTIMEUniformTC0`:
@@ -511,465 +497,7 @@ theorem exists_expPadWord_image_mem_PP_of_mem_PEXP {A : Set (List Bool)} (hA : A
     have hpow_pos : 0 < 2 ^ K := by positivity
     exact iff_of_false hnotmem (by omega)
 
-/-- Pulling back a `DTIME id` language along a `ComputableInPolyTime` map gives a language in `P`.
--/
-private theorem preimage_mem_P_of_mem_DTIME_id {α β : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {B : Set β}
-    (hB : B ∈ DTIME encB id) {g : α → β} (hg : ComputableInPolyTime g encA encB) :
-    g ⁻¹' B ∈ P encA := by
-  obtain ⟨T, S, hT, -, hgO⟩ := hg.exists_computableInO
-  obtain ⟨c, d, hcd⟩ := (hT.add hg.polyBounded_length).exists_le
-  have hdt : g ⁻¹' B ∈ DTIME encA fun n => (n + 1) ^ d :=
-    preimage_mem_DTIME (C := c) hB hgO fun a => by
-      have := hcd a
-      dsimp only [id_eq]
-      omega
-  exact mem_P_iff_exists_mem_DTIME.mpr ⟨d, DTIME_succ_pow_eq encA d ▸ hdt⟩
-
-end Cslib.Complexity
-
-/-! ### Canonical `DLOGTIME`-uniform `TC⁰` -/
-
-namespace Cslib.Circuits.Boolean
-
-/-- Gate operation tag in the unbounded-fan-in `TC⁰` basis `Unbounded.extSignature`. -/
-inductive TC0GateKind where
-  /-- Unary negation gate (`Unbounded.ExtOp.ac .not`). -/
-  | not
-  /-- Unbounded-fan-in conjunction gate (`Unbounded.ExtOp.ac (.and m)`). -/
-  | and
-  /-- Unbounded-fan-in disjunction gate (`Unbounded.ExtOp.ac (.or m)`). -/
-  | or
-  /-- Unbounded-fan-in majority gate (`Unbounded.ExtOp.gate m`). -/
-  | maj
-  deriving DecidableEq, Repr
-
-/-- Extract the `TC0GateKind` of an extended unbounded-fan-in gate operation. -/
-@[expose] def TC0GateKind.ofExtOp : Unbounded.ExtOp → TC0GateKind
-  | .ac .not => .not
-  | .ac (.and _) => .and
-  | .ac (.or _) => .or
-  | .gate _ => .maj
-
-/-- Natural code of a `TC0GateKind`: `0` = `not`, `1` = `and`, `2` = `or`, `3` = `maj`. -/
-@[expose] def TC0GateKind.toNat : TC0GateKind → ℕ
-  | .not => 0
-  | .and => 1
-  | .or => 2
-  | .maj => 3
-
-/-- A query to the binary direct connection language of a single-output `TC⁰` circuit family.
-All five numeric fields—including `inputLen`—are encoded in **binary** (`encNat`, never unary):
-
-* `tag = 0` (output wire): `arg0 = ((C inputLen).outputs 0).toNat`, `arg1 = 0`, `arg2 = 0`.
-* `tag = 1` (gate kind): `arg0 < (C inputLen).size`, gate `arg0` has `TC0GateKind.toNat = arg1`,
-  `arg2 = 0`.
-* `tag = 2` (indexed child wire): `arg0 < (C inputLen).size`, `arg1 < arity(arg0)`, and child
-  slot `arg1` of gate `arg0` reads wire number `arg2` (`< inputLen + (C inputLen).size`).
-* `tag ≥ 3`: rejected. -/
-structure TC0DCLQuery where
-  /-- Query selector (`0` = output wire, `1` = gate kind, `2` = indexed child wire), in binary. -/
-  tag : ℕ
-  /-- Circuit input length `n`, in binary (`encNat`). -/
-  inputLen : ℕ
-  /-- Primary index: output wire number (`tag = 0`) or gate index `g` (`tag = 1, 2`), in binary. -/
-  arg0 : ℕ
-  /-- Secondary index: `0` (`tag = 0`), gate-kind code (`tag = 1`), or wire slot `j` (`tag = 2`),
-  in binary. -/
-  arg1 : ℕ
-  /-- Tertiary index: `0` (`tag = 0, 1`) or child wire number `v` (`tag = 2`), in binary. -/
-  arg2 : ℕ
-  deriving DecidableEq, Repr
-
-/-- Binary encoding of `TC0DCLQuery`: every field is encoded in binary via `encNat`, with the first
-four fields framed by `enc_structure`. -/
-enc_structure encTC0DCLQuery : TC0DCLQuery where
-  tag : encNat,
-  inputLen : encNat,
-  arg0 : encNat,
-  arg1 : encNat,
-  arg2 : encNat
-
-/-- **Direct connection language (`DCL`)** of a single-output `TC⁰` circuit family
-`C : ∀ n, Circuit Unbounded.extSignature n 1` [BarringtonImmermanStraubing1990], [Vollmer1999],
-[Allender1999]. -/
-@[expose] def directConnectionLanguage
-    (C : ∀ n, Circuit Unbounded.extSignature n 1) : Set TC0DCLQuery :=
-  {q | match q.tag with
-    | 0 => q.arg0 = ((C q.inputLen).outputs 0).toNat ∧ q.arg1 = 0 ∧ q.arg2 = 0
-    | 1 => ∃ hg : q.arg0 < (C q.inputLen).size,
-        (TC0GateKind.ofExtOp ((C q.inputLen).program.lines ⟨q.arg0, hg⟩).op).toNat = q.arg1 ∧
-        q.arg2 = 0
-    | 2 => ∃ (hg : q.arg0 < (C q.inputLen).size)
-        (hj : q.arg1 < ((C q.inputLen).program.lines ⟨q.arg0, hg⟩).op.arity),
-        (((C q.inputLen).program.lines ⟨q.arg0, hg⟩).wires ⟨q.arg1, hj⟩).toNat = q.arg2
-    | _ => False}
-
-/-- **`DLOGTIME`-uniform `TC⁰`**: languages over `Bool` decided by a constant-depth family of
-single-output circuits over `Unbounded.extSignature` (interpreted by
-`Unbounded.extInterpretation majority`) with polynomially bounded gate count and fan-in
-(`(C n).size ≤ s n` and `(C n).FanInAtMost (s n)`) whose binary direct connection language
-`directConnectionLanguage C` lies in deterministic linear time `DTIME encTC0DCLQuery id`
-[BarringtonImmermanStraubing1990], [Vollmer1999], [Allender1999]. -/
-@[expose] def DLOGTIMEUniformTC0 : Set (Language Bool) :=
-  {L | ∃ (C : ∀ n, Circuit Unbounded.extSignature n 1) (d : ℕ) (s : ℕ → ℕ),
-    PolynomiallyBounded s ∧
-    directConnectionLanguage C ∈ Complexity.DTIME encTC0DCLQuery id ∧
-    ∀ n, (C n).Computes (Unbounded.extInterpretation majority) (single (L.slice n)) ∧
-      (C n).depth ≤ d ∧ (C n).size ≤ s n ∧ (C n).FanInAtMost (s n)}
-
-/-- **`DLOGTIME`-uniform `TC⁰ ⊆ TC⁰`**. -/
-theorem DLOGTIMEUniformTC0_subset_TC0 : DLOGTIMEUniformTC0 ⊆ TC0 := by
-  rintro L ⟨C, d, s, hs, -, hC⟩
-  exact ConstDepth.mem_iff.mpr ⟨d, s, hs, fun n =>
-    ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2.1⟩⟩
-
-/-- **`DLOGTIME`-uniform `TC⁰ ⊆ NC¹`**: every gate has polynomially bounded fan-in, so
-`mem_NC_succ_of_majority_fanInAtMost` simulates each gate in logarithmic De Morgan depth. -/
-theorem DLOGTIMEUniformTC0_subset_NC_one : DLOGTIMEUniformTC0 ⊆ NC 1 := by
-  rintro L ⟨C, d, s, hs, -, hC⟩
-  exact mem_NC_succ_of_majority_fanInAtMost (i := 0) (c := d) hs hs fun n =>
-    ⟨C n, (hC n).1, by simpa only [pow_zero, mul_one] using (hC n).2.1,
-      (hC n).2.2.1, (hC n).2.2.2⟩
-
-/-- **`DLOGTIME`-uniform `TC⁰ ⊆ P/poly`**. -/
-theorem DLOGTIMEUniformTC0_subset_PPoly : DLOGTIMEUniformTC0 ⊆ PPoly :=
-  DLOGTIMEUniformTC0_subset_NC_one.trans (NC_subset_PPoly 1)
-
-private def majorityDCLDec (q : TC0DCLQuery) : Bool :=
-  (decide (q.tag = 0) && decide (q.arg0 = q.inputLen) &&
-    decide (q.arg1 = 0) && decide (q.arg2 = 0)) ||
-  (decide (q.tag = 1) && decide (q.arg0 = 0) &&
-    decide (q.arg1 = 3) && decide (q.arg2 = 0)) ||
-  (decide (q.tag = 2) && decide (q.arg0 = 0) &&
-    decide (q.arg1 < q.inputLen) && decide (q.arg2 = q.arg1))
-
-private theorem majorityDCLDec_deg :
-    ComputableInDegree majorityDCLDec encTC0DCLQuery encBool 1 1 := by
-  open ComputableInDegree in
-  have htag := encTC0DCLQuery_tag_deg
-  have hinp := encTC0DCLQuery_inputLen_deg
-  have ha0 := encTC0DCLQuery_arg0_deg
-  have ha1 := encTC0DCLQuery_arg1_deg
-  have ha2 := encTC0DCLQuery_arg2_deg
-  exact boolOr
-    (boolOr
-      (boolAnd (boolAnd (boolAnd (natEq_const htag 0) (natEq_one ha0 hinp))
-        (natEq_const ha1 0)) (natEq_const ha2 0))
-      (boolAnd (boolAnd (boolAnd (natEq_const htag 1) (natEq_const ha0 0))
-        (natEq_const ha1 3)) (natEq_const ha2 0)))
-    (boolAnd (boolAnd (boolAnd (natEq_const htag 2) (natEq_const ha0 0))
-      (natLt_one ha1 hinp)) (natEq_one ha2 ha1))
-
-private theorem directConnectionLanguage_majority_eq :
-    directConnectionLanguage (fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id) =
-      {q | majorityDCLDec q = true} := by
-  ext ⟨tag, n, a0, a1, a2⟩
-  simp only [directConnectionLanguage, Set.mem_ofPred_eq, majorityDCLDec, Bool.or_eq_true,
-    Bool.and_eq_true, decide_eq_true_eq]
-  match tag with
-  | 0 =>
-    simp only [Circuit.oneGate, Wire.toNat_gate, Fin.val_zero, Nat.add_zero, true_and,
-      OfNat.zero_ne_ofNat, false_and, or_false]
-    tauto
-  | 1 =>
-    simp only [Circuit.oneGate, Nat.one_ne_zero, false_and, true_and, Nat.reduceEqDiff,
-      false_or, or_false]
-    constructor
-    · rintro ⟨hg, hk, ha2⟩
-      have hg0 : a0 = 0 := by omega
-      subst hg0
-      exact ⟨⟨rfl, hk.symm⟩, ha2⟩
-    · rintro ⟨⟨rfl, rfl⟩, rfl⟩
-      exact ⟨Nat.zero_lt_one, rfl, rfl⟩
-  | 2 =>
-    simp only [Circuit.oneGate, Nat.reduceEqDiff, false_and, false_or, true_and]
-    constructor
-    · rintro ⟨hg, hj, hw⟩
-      have hg0 : a0 = 0 := by omega
-      subst hg0
-      exact ⟨⟨rfl, hj⟩, hw.symm⟩
-    · rintro ⟨⟨rfl, hj⟩, rfl⟩
-      exact ⟨Nat.zero_lt_one, hj, rfl⟩
-  | tag + 3 =>
-    simp only [Nat.add_eq_zero_iff, OfNat.ofNat_ne_zero, and_false, false_and,
-      Nat.reduceEqDiff, or_self]
-
-/-- **`Language.ofSlices majority` lies in `DLOGTIMEUniformTC0`**: a single majority gate of fan-in
-`n` whose binary direct connection language is decided in linear time. -/
-theorem majority_mem_DLOGTIMEUniformTC0 :
-    Language.ofSlices majority ∈ DLOGTIMEUniformTC0 := by
-  let C : ∀ n, Circuit Unbounded.extSignature n 1 :=
-    fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id
-  refine ⟨C, 1, fun n => n + 1, by fun_prop, ?_, fun n => ?_⟩
-  · rw [directConnectionLanguage_majority_eq]
-    exact Complexity.setOf_mem_DTIME_of_computableInO majorityDCLDec_deg.inO_one fun _ => le_rfl
-  · refine ⟨fun x => ?_, (Circuit.depth_oneGate _ _).le, by simp [C], ?_⟩
-    · funext j
-      rw [Language.slice_ofSlices]
-      rfl
-    · simp only [C, Circuit.oneGate, Circuit.FanInAtMost, Program.FanInAtMost,
-        Unbounded.ExtOp.arity]
-      exact ⟨trivial, Nat.le_succ n⟩
-
-/-- One bottom-up gate evaluation step for a `TC⁰` circuit given its DCL decider `decDCL` and
-polynomial gate/fan-in bound `B` on input length `n`. -/
-private def evalTC0GateStep (decDCL : TC0DCLQuery → Bool) (n B : ℕ) (vals : List Bool) (g : ℕ) :
-    List Bool :=
-  let hasEdge (j : ℕ) : Bool := (List.range (n + B)).any fun u => decDCL ⟨2, n, g, j, u⟩
-  let trueEdge (j : ℕ) : Bool :=
-    (List.range (n + B)).any fun u => decDCL ⟨2, n, g, j, u⟩ && vals.getD u false
-  let bit :=
-    if decDCL ⟨1, n, g, 0, 0⟩ then !trueEdge 0
-    else if decDCL ⟨1, n, g, 1, 0⟩ then (List.range B).all fun j => !hasEdge j || trueEdge j
-    else if decDCL ⟨1, n, g, 2, 0⟩ then (List.range B).any trueEdge
-    else if decDCL ⟨1, n, g, 3, 0⟩ then
-      decide ((((List.range B).filter hasEdge).length + 1) / 2 ≤
-        ((List.range B).filter trueEdge).length)
-    else false
-  vals ++ [bit]
-
-private theorem length_foldl_evalTC0GateStep (decDCL : TC0DCLQuery → Bool) (n B : ℕ)
-    (l : List ℕ) (vals : List Bool) :
-    (l.foldl (evalTC0GateStep decDCL n B) vals).length = vals.length + l.length := by
-  induction l generalizing vals with
-  | nil => simp only [List.foldl_nil, List.length_nil, Nat.add_zero]
-  | cons g l ih =>
-    simp only [List.foldl_cons, ih, evalTC0GateStep, List.length_append, List.length_cons,
-      List.length_nil]
-    omega
-
-private theorem length_filter_range_eq_weight {B m : ℕ} (hm : m ≤ B) {p : ℕ → Bool}
-    {q : Fin m → Bool} (hp : ∀ j < B, p j = true ↔ ∃ hj : j < m, q ⟨j, hj⟩ = true) :
-    ((List.range B).filter p).length = BitString.weight q := by
-  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter p), BitString.weight]
-  refine Finset.card_bij
-    (fun j hj => ⟨j, ((hp j (List.mem_range.mp (List.mem_filter.mp
-      (List.mem_toFinset.mp hj)).1)).mp (List.mem_filter.mp (List.mem_toFinset.mp hj)).2).1⟩)
-    (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-      ((hp j (List.mem_range.mp (List.mem_filter.mp (List.mem_toFinset.mp hj)).1)).mp
-        (List.mem_filter.mp (List.mem_toFinset.mp hj)).2).2⟩)
-    (fun _ _ _ _ h => congrArg Fin.val h)
-    (fun a ha => ⟨a.val, List.mem_toFinset.mpr (List.mem_filter.mpr
-      ⟨List.mem_range.mpr (lt_of_lt_of_le a.isLt hm),
-        (hp a.val (lt_of_lt_of_le a.isLt hm)).mpr ⟨a.isLt, (Finset.mem_filter.mp ha).2⟩⟩), rfl⟩)
-
-private theorem evalTC0GateStep_correct (C : ∀ n, Circuit Unbounded.extSignature n 1) {n B : ℕ}
-    (hfan : (C n).FanInAtMost B) (decDCL : TC0DCLQuery → Bool)
-    (hdec : ∀ q, q ∈ directConnectionLanguage C ↔ decDCL q = true)
-    (x : List Bool) (hx : x.length = n) :
-    ∀ k ≤ B,
-      let vals := (List.range k).foldl (evalTC0GateStep decDCL n B) x
-      vals.length = n + k ∧
-      ∀ (w : Wire n (C n).size), w.toNat < n + k →
-        vals.getD w.toNat false =
-          (C n).program.trace (Unbounded.extInterpretation majority) (BitString.ofList n x) w := by
-  intro k hk
-  induction k with
-  | zero =>
-    refine ⟨by simp only [List.range_zero, List.foldl_nil, hx, Nat.add_zero], fun w hw => ?_⟩
-    cases w with
-    | input i => simp only [List.range_zero, List.foldl_nil, Wire.toNat_input, Program.trace_input,
-        BitString.ofList]
-    | gate g =>
-      simp only [Wire.toNat_gate] at hw
-      omega
-  | succ k ih =>
-    obtain ⟨hlen, hvals⟩ := ih (Nat.le_of_succ_le hk)
-    set prev := (List.range k).foldl (evalTC0GateStep decDCL n B) x
-    have hfold : (List.range (k + 1)).foldl (evalTC0GateStep decDCL n B) x =
-        evalTC0GateStep decDCL n B prev k := by
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rw [hfold]
-    refine ⟨by
-      simp only [evalTC0GateStep, List.length_append, List.length_cons, List.length_nil, hlen]
-      omega, fun w hw => ?_⟩
-    by_cases hlt : w.toNat < n + k
-    · rw [evalTC0GateStep, List.getD_eq_getElem?_getD,
-        List.getElem?_append_left (by omega : w.toNat < prev.length)]
-      exact hvals w hlt
-    · cases w with
-      | input i =>
-        have := i.isLt
-        simp only [Wire.toNat_input] at hlt
-        omega
-      | gate g =>
-        rcases g with ⟨gv, hgv⟩
-        simp only [Wire.toNat_gate] at hw hlt
-        obtain rfl : gv = k := by omega
-        rw [evalTC0GateStep, List.getD_eq_getElem?_getD, Wire.toNat_gate,
-          List.getElem?_append_right (by omega : prev.length ≤ n + gv),
-          show n + gv - prev.length = 0 by omega, List.getElem?_cons_zero, Option.getD_some,
-          Program.trace_gate]
-        have hkind (code : ℕ) : decDCL ⟨1, n, gv, code, 0⟩ = true ↔
-            (TC0GateKind.ofExtOp ((C n).program.lines ⟨gv, hgv⟩).op).toNat = code := by
-          rw [← hdec]
-          simp only [directConnectionLanguage, Set.mem_ofPred_eq, and_true]
-          exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hgv, h⟩⟩
-        have hedge (j u : ℕ) : decDCL ⟨2, n, gv, j, u⟩ = true ↔
-            ∃ hj : j < ((C n).program.lines ⟨gv, hgv⟩).op.arity,
-              (((C n).program.lines ⟨gv, hgv⟩).wires ⟨j, hj⟩).toNat = u := by
-          rw [← hdec]
-          simp only [directConnectionLanguage, Set.mem_ofPred_eq]
-          exact ⟨fun ⟨_, hj', hw'⟩ => ⟨hj', hw'⟩, fun ⟨hj', hw'⟩ => ⟨hgv, hj', hw'⟩⟩
-        have hwire_lt (a : Fin ((C n).program.lines ⟨gv, hgv⟩).op.arity) :
-            (((C n).program.lines ⟨gv, hgv⟩).wires a).toNat < n + gv := by
-          cases hwa : ((C n).program.lines ⟨gv, hgv⟩).wires a with
-          | input i =>
-            have := i.isLt
-            simp only [Wire.toNat_input]
-            omega
-          | gate j =>
-            have hjl : j.val < gv := (C n).program.lt_of_lines_wires_eq_gate ⟨gv, hgv⟩ a j hwa
-            simp only [Wire.toNat_gate]
-            omega
-        have hwire_val (a) := hvals (((C n).program.lines ⟨gv, hgv⟩).wires a) (hwire_lt a)
-        have har : ((C n).program.lines ⟨gv, hgv⟩).op.arity ≤ B :=
-          Program.fanInAtMost_iff.mp hfan ⟨gv, hgv⟩
-        have hhas (j : ℕ) : ((List.range (n + B)).any fun u => decDCL ⟨2, n, gv, j, u⟩) = true ↔
-            j < ((C n).program.lines ⟨gv, hgv⟩).op.arity := by
-          rw [List.any_eq_true]
-          exact ⟨fun ⟨u, _, hu⟩ => ((hedge j u).mp hu).1, fun hj =>
-            ⟨_, List.mem_range.mpr
-                (lt_of_lt_of_le (hwire_lt ⟨j, hj⟩) (Nat.add_le_add_left (Nat.le_of_succ_le hk) n)),
-              (hedge j _).mpr ⟨hj, rfl⟩⟩⟩
-        have htrue (j : ℕ) : ((List.range (n + B)).any fun u =>
-              decDCL ⟨2, n, gv, j, u⟩ && prev.getD u false) = true ↔
-            ∃ hj : j < ((C n).program.lines ⟨gv, hgv⟩).op.arity,
-              (C n).program.trace (Unbounded.extInterpretation majority) (BitString.ofList n x)
-                (((C n).program.lines ⟨gv, hgv⟩).wires ⟨j, hj⟩) = true := by
-          rw [List.any_eq_true]
-          constructor
-          · rintro ⟨u, -, hu⟩
-            obtain ⟨he, hv⟩ := Bool.and_eq_true _ _ |>.mp hu
-            obtain ⟨hj, rfl⟩ := (hedge j u).mp he
-            exact ⟨hj, (hwire_val ⟨j, hj⟩).symm.trans hv⟩
-          · rintro ⟨hj, hv⟩
-            exact ⟨_, List.mem_range.mpr
-                (lt_of_lt_of_le (hwire_lt ⟨j, hj⟩) (Nat.add_le_add_left (Nat.le_of_succ_le hk) n)),
-              Bool.and_eq_true _ _ |>.mpr ⟨(hedge j _).mpr ⟨hj, rfl⟩, (hwire_val ⟨j, hj⟩).trans hv⟩⟩
-        revert hkind har hhas htrue
-        generalize (C n).program.lines ⟨gv, hgv⟩ = line
-        rcases line with ⟨op, wires⟩
-        intro hkind har hhas htrue
-        have hkindF {c : ℕ} (h : (TC0GateKind.ofExtOp op).toNat ≠ c) :
-            decDCL ⟨1, n, gv, c, 0⟩ = false :=
-          Bool.eq_false_iff.mpr fun ht => h ((hkind c).mp ht)
-        dsimp only at hkind har hhas htrue ⊢
-        rcases op with (_ | m | m) | m
-        · simp only [(hkind 0).mpr rfl, ↓reduceIte, Unbounded.extInterpretation_ac,
-            Unbounded.interpretation_not]
-          congr 1
-          rw [Bool.eq_iff_iff, htrue 0]
-          exact ⟨fun ⟨_, hv⟩ => hv, fun hv => ⟨Nat.zero_lt_one, hv⟩⟩
-        · simp only [hkindF (by decide : 1 ≠ 0), (hkind 1).mpr rfl, Bool.false_eq_true, ↓reduceIte,
-            Unbounded.extInterpretation_ac, Unbounded.interpretation_and]
-          rw [Bool.eq_iff_iff, decide_eq_true_eq, List.all_eq_true]
-          constructor
-          · intro hall a
-            have h1 := hall a.val (List.mem_range.mpr (lt_of_lt_of_le a.isLt har))
-            simp only [Bool.or_eq_true, Bool.not_eq_true', Bool.eq_false_iff, htrue] at h1
-            exact (h1.resolve_left (not_not.mpr ((hhas a.val).mpr a.isLt))).2
-          · intro hall j _
-            simp only [Bool.or_eq_true, Bool.not_eq_true', Bool.eq_false_iff, htrue]
-            by_cases hj : j < m
-            · exact Or.inr ⟨hj, hall ⟨j, hj⟩⟩
-            · exact Or.inl (mt (hhas j).mp hj)
-        · simp only [hkindF (by decide : 2 ≠ 0), hkindF (by decide : 2 ≠ 1), (hkind 2).mpr rfl,
-            Bool.false_eq_true, ↓reduceIte, Unbounded.extInterpretation_ac,
-            Unbounded.interpretation_or]
-          rw [Bool.eq_iff_iff, decide_eq_true_eq, List.any_eq_true]
-          exact ⟨fun ⟨j, _, hj⟩ => let ⟨hj', hv⟩ := (htrue j).mp hj; ⟨⟨j, hj'⟩, hv⟩,
-            fun ⟨a, ha⟩ => ⟨a.val, List.mem_range.mpr (lt_of_lt_of_le a.isLt har),
-              (htrue a.val).mpr ⟨a.isLt, ha⟩⟩⟩
-        · simp only [hkindF (by decide : 3 ≠ 0), hkindF (by decide : 3 ≠ 1),
-            hkindF (by decide : 3 ≠ 2), (hkind 3).mpr rfl, Bool.false_eq_true, ↓reduceIte,
-            Unbounded.extInterpretation_gate, majority, threshold]
-          have hcard := length_filter_range_eq_weight har
-            (p := fun j => (List.range (n + B)).any fun u => decDCL ⟨2, n, gv, j, u⟩)
-            (q := fun _ : Fin m => true)
-            fun j _ => (hhas j).trans ⟨fun h => ⟨h, rfl⟩, fun ⟨h, _⟩ => h⟩
-          have hwt := length_filter_range_eq_weight har
-            (p := fun j => (List.range (n + B)).any fun u =>
-              decDCL ⟨2, n, gv, j, u⟩ && prev.getD u false)
-            (q := fun a : Fin m => (C n).program.trace (Unbounded.extInterpretation majority)
-              (BitString.ofList n x) (wires a)) fun j _ => htrue j
-          have hm : BitString.weight (fun _ : Fin m => true) = m := by
-            simp only [BitString.weight, Finset.filter_true, Finset.card_univ, Fintype.card_fin]
-          rw [hcard, hm, hwt]
-
-/-- **`DLOGTIME`-uniform `TC⁰ ⊆ P`**: every `DLOGTIME`-uniform `TC⁰` circuit family can be
-evaluated bottom-up in deterministic polynomial time by querying its direct connection language
-in topological gate order. -/
-theorem DLOGTIMEUniformTC0_subset_P : DLOGTIMEUniformTC0 ⊆ Complexity.P encBits := by
-  rintro L ⟨C, d, s, hs, hDCL, hC⟩
-  have hidDCL : ComputableInPolyTime (id : TC0DCLQuery → TC0DCLQuery)
-      encTC0DCLQuery encTC0DCLQuery := ComputableInPolyTime.of_eq fun _ => rfl
-  obtain ⟨decDCL, hdec_pt, hdec_spec⟩ := Complexity.preimage_mem_P_of_mem_DTIME_id hDCL hidDCL
-  simp only [Set.preimage_id] at hdec_spec
-  obtain ⟨cs, ds, hcs⟩ := polynomiallyBounded_iff_le.mp hs
-  let B : ℕ → ℕ := fun n => cs * (n + 1) ^ ds
-  let evalAll : List Bool → List Bool := fun x =>
-    (List.range (B x.length)).foldl (evalTC0GateStep decDCL x.length (B x.length)) x
-  let evalOut : List Bool → Bool := fun x =>
-    (List.range (x.length + B x.length)).any fun u =>
-      decDCL ⟨0, x.length, u, 0, 0⟩ && (evalAll x).getD u false
-  have hB_pt : ComputableInPolyTime B encUnary encUnary := by dsimp only [B]; fun_prop
-  let encStep := encProd (encProd (encProd encUnary encUnary) encBits) encUnary
-  have hhas_pt : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × List Bool) × ℕ) × ℕ =>
-        (List.range (q.1.1.1.1 + q.1.1.1.2)).any fun u => decDCL ⟨2, q.1.1.1.1, q.1.2, q.2, u⟩)
-      (encProd encStep encUnary) encBool := by polytime
-  have htrue_pt : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × List Bool) × ℕ) × ℕ =>
-        (List.range (q.1.1.1.1 + q.1.1.1.2)).any fun u =>
-          decDCL ⟨2, q.1.1.1.1, q.1.2, q.2, u⟩ && q.1.1.2.getD u false)
-      (encProd encStep encUnary) encBool := by polytime
-  have hstep_pt : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × List Bool) × ℕ => evalTC0GateStep decDCL p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encStep encBits := by polytime [evalTC0GateStep]
-  have hevalAll_pt : ComputableInPolyTime evalAll encBits encBits := by
-    have hBbound : PolyBounded (fun x : List Bool => (encBits x).length)
-        (fun x => x.length + B x.length) :=
-      (by polytime : ComputableInPolyTime (fun x : List Bool => x.length + B x.length)
-        encBits encUnary).polyBounded
-    refine ComputableInPolyTime.foldlWith (encA := encUnary) (encL := encList encUnary)
-      (encB := encBits) (encP := encProd encUnary encUnary)
-      (par := fun x => (x.length, B x.length)) (list := fun x => List.range (B x.length))
-      (init := id) (step := fun par vals g => evalTC0GateStep decDCL par.1 par.2 vals g)
-      (by polytime) (by polytime) (by polytime) hstep_pt hBbound fun x i hi => by
-        simp only [List.length_range] at hi
-        simp only [encBits_apply, id_eq, length_foldl_evalTC0GateStep, List.length_take,
-          List.length_range]
-        omega
-  refine ⟨evalOut, by polytime [evalOut], fun x => ?_⟩
-  set n := x.length
-  have hsizeB : (C n).size ≤ B n := (hC n).2.2.1.trans (hcs n)
-  have hfanB : (C n).FanInAtMost (B n) := Program.fanInAtMost_iff.mpr fun k =>
-    (Program.fanInAtMost_iff.mp (hC n).2.2.2 k).trans (hcs n)
-  obtain ⟨-, hvals⟩ := evalTC0GateStep_correct C hfanB decDCL hdec_spec x rfl (B n) le_rfl
-  have hout_lt : ((C n).outputs 0).toNat < n + B n :=
-    lt_of_lt_of_le ((C n).outputs 0).toNat_lt (Nat.add_le_add_left hsizeB n)
-  have hout_val : evalOut x = (C n).eval (Unbounded.extInterpretation majority)
-      (BitString.ofList n x) 0 := by
-    rw [Bool.eq_iff_iff]
-    simp only [evalOut, evalAll, List.any_eq_true, List.mem_range, Bool.and_eq_true, ← hdec_spec,
-      directConnectionLanguage, Set.mem_ofPred_eq, and_true, Circuit.eval, Function.comp_apply]
-    exact ⟨fun ⟨_, _, h1, h2⟩ => (hvals _ hout_lt).symm.trans (h1 ▸ h2),
-      fun ht => ⟨_, hout_lt, rfl, (hvals _ hout_lt).trans ht⟩⟩
-  have hcomp := congrFun ((hC n).1 (BitString.ofList n x)) 0
-  have hof : List.ofFn (BitString.ofList n x) = x :=
-    List.ext_getElem (by simp only [List.length_ofFn, n]) fun i hi _ => by
-      simp only [List.getElem_ofFn, BitString.ofList,
-        List.getD_eq_getElem _ _ (by omega : i < x.length)]
-  rw [hout_val, hcomp, single, Language.slice_eq_true_iff, hof]
-  exact Iff.rfl
-
-end Cslib.Circuits.Boolean
-
 /-! ### Exponential-padding simulation `DLOGTIMEUniformTC0 → CountingLevel` -/
-
-namespace Cslib.Complexity
 
 /-- Bounded-depth recursive wire evaluation for a `TC⁰` circuit `C` on `N` input bits.
 Input wires `u < N` evaluate directly to `inp ⟨u, _⟩`; gate wires `N + g` (`g < C.size`) at
@@ -1083,6 +611,21 @@ private theorem computableInPolyTime_expPadBit (k : ℕ) :
   by_cases h : u < (delimit x).length
   · simp only [h, ↓reduceIte, Nat.min_eq_right h.le]
   · simp only [h, ↓reduceIte]
+
+/-- Pulling back a `DTIME id` language along a `ComputableInPolyTime` map gives a language in `P`.
+-/
+private theorem preimage_mem_P_of_mem_DTIME_id {α β : Type}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {B : Set β}
+    (hB : B ∈ DTIME encB id) {g : α → β} (hg : ComputableInPolyTime g encA encB) :
+    g ⁻¹' B ∈ P encA := by
+  obtain ⟨T, S, hT, -, hgO⟩ := hg.exists_computableInO
+  obtain ⟨c, d, hcd⟩ := (hT.add hg.polyBounded_length).exists_le
+  have hdt : g ⁻¹' B ∈ DTIME encA fun n => (n + 1) ^ d :=
+    preimage_mem_DTIME (C := c) hB hgO fun a => by
+      have := hcd a
+      dsimp only [id_eq]
+      omega
+  exact mem_P_iff_exists_mem_DTIME.mpr ⟨d, DTIME_succ_pow_eq encA d ▸ hdt⟩
 
 /-- Counting `Fin r → Bool` strings by their binary value `ofBits (List.ofFn s)` equals counting
 over `Fin (2 ^ r)`. -/

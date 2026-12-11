@@ -215,6 +215,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 public import CslibFrontier.Foundations.Data.Finset.ExpectResample
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Conventional
+public import CslibFrontier.Computability.Circuit.Boolean.UniformTC0
 public import CslibFrontier.DataStructure.StateTransition.ClientMap
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Growth
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SeparatorSide

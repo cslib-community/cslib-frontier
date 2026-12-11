@@ -11,124 +11,165 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Data.Nat.Bitwise
 public import Mathlib.Data.Nat.Size
+public import Mathlib.Tactic.FunProp
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordMachines -- shake: keep
+import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
-# Strict linear-time Boolean and binary arithmetic primitives for `ComputableInDegree`
+# Linear-degree Boolean, unary, and binary arithmetic rules for `ComputableInDegree`
 
-Reusable degree-`(1, 1)` (`ComputableInDegree ... 1 1`) combinators on Booleans, conditionals,
-binary comparisons, and binary/unary natural-number bit operations.
+Compositional `@[fun_prop]` rules for `ComputableInDegree` usable directly by the `degree` tactic
+(`CslibFrontier/Tactic/Degree.lean`), covering Boolean connectives, propositional `ite`, binary
+addition, predecessor, comparisons, unary bit-length and constant multiplication, binary
+bit-slicing, power-of-two shifts, and bit indexing.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInDegree.boolAnd`, `.boolOr`, `.ite_one`: Boolean connectives and
-  linear-time branching.
-* `Turing.MultiTapeTM.ComputableInDegree.natAdd_one`, `.natEq_one`, `.natLt_one`, `.natLe_one`,
-  `.natEq_const`, `.natSizeUnary`: binary addition, comparisons, and unary bit-length.
-* `Turing.MultiTapeTM.ComputableInDegree.modTwoPowNat`, `.shiftRightNat`, `.shiftLeftNat`,
-  `.natTestBit`: strict linear-time binary bit-slicing, power-of-two shifts, and bit indexing.
+* `Turing.MultiTapeTM.ComputableInDegree.boolAnd_le`, `.boolOr_le`, `.ite_decide_le`: Boolean
+  connectives and propositional branching.
+* `Turing.MultiTapeTM.ComputableInDegree.natAdd_le`, `.natPred_le`, `.natEq_le`, `.natLt_le`,
+  `.natLe_le`: binary addition, predecessor, and comparisons.
+* `Turing.MultiTapeTM.ComputableInDegree.natSizeUnary_le`, `.unaryMulConst_le`: unary bit-length
+  and multiplication by a fixed constant.
+* `Turing.MultiTapeTM.ComputableInDegree.modTwoPowNat_le`, `.shiftRightNat_le`,
+  `.shiftLeftNat_le`, `.natTestBit_le`: binary bit-slicing, power-of-two shifts, and bit indexing.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM.ComputableInDegree
 
-/-- Boolean conjunction of two linear-time predicates has degree `(1, 1)`. -/
-theorem boolAnd {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1)
-    (hg : ComputableInDegree g enc encBool 1 1) :
-    ComputableInDegree (fun a => f a && g a) enc encBool 1 1 :=
-  ((ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-    fun p : Bool × Bool => p.1 && p.2).comp (hf.prod hg)).mono (d' := 1) (e' := 1)
-    (by decide) (by decide)
+private theorem boolOut_zero {α : Type*} {encIn : α ↪ List Bool} {f : α → Bool} {d e : ℕ}
+    (h : ComputableInDegree f encIn encBool d e) :
+    ComputableInDegree f encIn encBool d 0 :=
+  ⟨h.1, (DegreeBounded.const 1).mono fun _ => by simp⟩
 
-/-- Boolean disjunction of two linear-time predicates has degree `(1, 1)`. -/
-theorem boolOr {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1)
-    (hg : ComputableInDegree g enc encBool 1 1) :
-    ComputableInDegree (fun a => f a || g a) enc encBool 1 1 :=
-  ((ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-    fun p : Bool × Bool => p.1 || p.2).comp (hf.prod hg)).mono (d' := 1) (e' := 1)
-    (by decide) (by decide)
+/-- Boolean conjunction of computed Booleans at requested degrees. -/
+@[fun_prop]
+theorem boolAnd_le {α : Type} {encIn : α ↪ List Bool} {f g : α → Bool} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encBool df ef)
+    (hg : ComputableInDegree g encIn encBool dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun a => f a && g a) encIn encBool d e :=
+  ((of_finite (encIn := encProd encBool encBool) (encMid := encBool)
+    fun p : Bool × Bool => p.1 && p.2).comp (hf.prod hg)).mono
+    (by simp only [Nat.mul_one]; exact hd) (by simp only [Nat.mul_zero]; exact he)
 
-/-- Branching between two linear-time functions on a linear-time Boolean condition has
-degree `(1, 1)`. -/
-theorem ite_one {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {c : α → Bool} {f g : α → β}
-    (hc : ComputableInDegree c encIn encBool 1 1)
-    (hf : ComputableInDegree f encIn encOut 1 1)
-    (hg : ComputableInDegree g encIn encOut 1 1) :
-    ComputableInDegree (fun a => if c a then f a else g a) encIn encOut 1 1 :=
-  (hc.ite (hf.restrict _) (hg.restrict _)).mono (d' := 1) (e' := 1) (by decide) (by decide)
+/-- Boolean disjunction of computed Booleans at requested degrees. -/
+@[fun_prop]
+theorem boolOr_le {α : Type} {encIn : α ↪ List Bool} {f g : α → Bool} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encBool df ef)
+    (hg : ComputableInDegree g encIn encBool dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun a => f a || g a) encIn encBool d e :=
+  ((of_finite (encIn := encProd encBool encBool) (encMid := encBool)
+    fun p : Bool × Bool => p.1 || p.2).comp (hf.prod hg)).mono
+    (by simp only [Nat.mul_one]; exact hd) (by simp only [Nat.mul_zero]; exact he)
 
-/-- Binary addition of two linear-time natural-number functions has degree `(1, 1)`. -/
-theorem natAdd_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1)
-    (hg : ComputableInDegree g enc encNat 1 1) :
-    ComputableInDegree (fun a => f a + g a) enc encNat 1 1 :=
-  (ComputableInDegree.natAdd.comp (hf.prod hg)).mono (d' := 1) (e' := 1) (by decide) (by decide)
+/-- Branching on a decidable proposition whose decision is computed at requested degrees. -/
+@[fun_prop]
+theorem ite_decide_le {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {p : α → Prop} [∀ a, Decidable (p a)] {f g : α → β} {dc ec df ef dg eg d e : ℕ}
+    (hc : ComputableInDegree (fun a => decide (p a)) encIn encBool dc ec)
+    (hf : ComputableInDegree f encIn encOut df ef)
+    (hg : ComputableInDegree g encIn encOut dg eg)
+    (hd : max dc (max df dg) ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun a => if p a then f a else g a) encIn encOut d e := by
+  simpa only [decide_eq_true_eq] using ite_le hc hf hg hd he
 
-/-- Binary equality of two linear-time natural-number functions has degree `(1, 1)`. -/
-theorem natEq_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1)
-    (hg : ComputableInDegree g enc encNat 1 1) :
-    ComputableInDegree (fun a => decide (f a = g a)) enc encBool 1 1 :=
-  (ComputableInDegree.natEq.comp (hf.prod hg)).mono (d' := 1) (e' := 1) (by decide) (by decide)
+/-- Binary addition of computed natural numbers at requested degrees. -/
+@[fun_prop]
+theorem natAdd_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encNat dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun a => f a + g a) encIn encNat d e :=
+  (natAdd.comp (hf.prod hg)).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_one]; exact he)
 
-/-- Binary strict inequality of two linear-time natural-number functions has degree `(1, 1)`. -/
-theorem natLt_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1)
-    (hg : ComputableInDegree g enc encNat 1 1) :
-    ComputableInDegree (fun a => decide (f a < g a)) enc encBool 1 1 :=
-  (ComputableInDegree.natLt.comp (hf.prod hg)).mono (d' := 1) (e' := 1) (by decide) (by decide)
+/-- Binary predecessor of a computed natural number at requested degrees. -/
+@[fun_prop]
+theorem natPred_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} {df ef d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hd : max df ef ≤ d) (he : ef ≤ e) :
+    ComputableInDegree (fun a => f a - 1) encIn encNat d e :=
+  (natPred.comp hf).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_one]; exact he)
 
-/-- Binary weak inequality of two linear-time natural-number functions has degree `(1, 1)`. -/
-theorem natLe_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1)
-    (hg : ComputableInDegree g enc encNat 1 1) :
-    ComputableInDegree (fun a => decide (f a ≤ g a)) enc encBool 1 1 :=
-  (ComputableInDegree.natLe.comp (hf.prod hg)).mono (d' := 1) (e' := 1) (by decide) (by decide)
+/-- Binary equality of computed natural numbers at requested degrees. -/
+@[fun_prop]
+theorem natEq_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encNat dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun a => decide (f a = g a)) encIn encBool d e :=
+  ((boolOut_zero natEq).comp (hf.prod hg)).mono
+    (by simp only [Nat.mul_one]; exact hd) (by simp only [Nat.mul_zero]; exact he)
 
-/-- Equality of a linear-time binary natural-number function with a constant has degree `(1, 1)`. -/
-theorem natEq_const {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1) (c : ℕ) :
-    ComputableInDegree (fun a => decide (f a = c)) enc encBool 1 1 :=
-  natEq_one hf ((ComputableInDegree.const c).mono (d' := 1) (e' := 1) (by decide) (by decide))
+/-- Binary strict inequality of computed natural numbers at requested degrees. -/
+@[fun_prop]
+theorem natLt_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encNat dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun a => decide (f a < g a)) encIn encBool d e :=
+  ((boolOut_zero natLt).comp (hf.prod hg)).mono
+    (by simp only [Nat.mul_one]; exact hd) (by simp only [Nat.mul_zero]; exact he)
 
-/-- Streaming transducer replacing every bit by a fixed bit `b`. -/
-private def constBitT (b : Bool) : Transducer Bool Unit where
-  q₀ := ()
-  step _ _ := ((), [b])
-  final _ := []
-  length_step_le _ _ := by simp only [List.length_singleton, Nat.one_le_ofNat]
-  length_final_le _ := by simp only [List.length_nil, Nat.zero_le]
+/-- Binary weak inequality of computed natural numbers at requested degrees. -/
+@[fun_prop]
+theorem natLe_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encNat dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun a => decide (f a ≤ g a)) encIn encBool d e :=
+  ((boolOut_zero natLe).comp (hf.prod hg)).mono
+    (by simp only [Nat.mul_one]; exact hd) (by simp only [Nat.mul_zero]; exact he)
 
-private theorem run_constBitT (b : Bool) (w : List Bool) :
-    (constBitT b).run () w = List.replicate w.length b := by
-  induction w with
-  | nil => rfl
-  | cons a w ih =>
-    change [b] ++ (constBitT b).run () w = List.replicate (w.length + 1) b
-    rw [ih, List.replicate_succ, List.singleton_append]
+private theorem natSizeUnary_base : ComputableInDegree Nat.size encNat encUnary 1 1 :=
+  ((ComputableInO.lengthUnary.comp_enc encNat).computableInDegree
+    DegreeBounded.self DegreeBounded.self le_rfl).of_enc_eq fun n => by
+    rw [encUnary_apply, encUnary_apply, encNat_apply, Nat.size_eq_bits_len]
 
-/-- Binary bit-length `Nat.size` in unary (`encNat → encUnary`) in strict linear time. -/
-theorem natSizeUnary : ComputableInDegree Nat.size encNat encUnary 1 1 :=
-  ComputableInDegree.of_transducer (constBitT true) fun n => by
-    rw [encUnary_apply, encNat_apply, run_constBitT, Nat.size_eq_bits_len]
+/-- Binary bit-length `Nat.size` in unary (`encNat → encUnary`) at requested degrees. -/
+@[fun_prop]
+theorem natSizeUnary_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} {df ef d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hd : max df ef ≤ d) (he : ef ≤ e) :
+    ComputableInDegree (fun a => Nat.size (f a)) encIn encUnary d e :=
+  (natSizeUnary_base.comp hf).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_one]; exact he)
 
-/-- Converting a binary natural number `f a` to unary in strict linear time whenever `f a` is
-linearly bounded by `|(encIn a)|`. -/
+private theorem unaryMulConst_base (k : ℕ) :
+    ComputableInDegree (fun m : ℕ => k * m) encUnary encUnary 1 1 := by
+  induction k with
+  | zero =>
+    simpa only [Nat.zero_mul] using
+      (by degree : ComputableInDegree (fun _ : ℕ => 0) encUnary encUnary 1 1)
+  | succ k ih =>
+    simpa only [Nat.succ_mul] using
+      (by degree : ComputableInDegree (fun m : ℕ => k * m + m) encUnary encUnary 1 1)
+
+/-- Multiplying a unary natural number by a fixed constant `k` at requested degrees. -/
+@[fun_prop]
+theorem unaryMulConst_le {α : Type*} {encIn : α ↪ List Bool} (k : ℕ) {f : α → ℕ}
+    {df ef d e : ℕ} (hf : ComputableInDegree f encIn encUnary df ef)
+    (hd : max df ef ≤ d) (he : ef ≤ e) :
+    ComputableInDegree (fun a => k * f a) encIn encUnary d e :=
+  ((unaryMulConst_base k).comp hf).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_one]; exact he)
+
 private theorem natToUnary_of_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} {C : ℕ}
     (hf : ComputableInDegree f encIn encNat 1 1)
     (hle : ∀ a, f a ≤ C * (encIn a).length + C) :
@@ -143,22 +184,9 @@ private theorem natToUnary_of_le {α : Type*} {encIn : α ↪ List Bool} {f : α
       omega⟩
   exact hcomp.computableInDegree hbound hbound le_rfl
 
-private theorem testBit_ofBits (l : List Bool) (i : ℕ) :
-    (ofBits l).testBit i = l.getD i false := by
-  induction l generalizing i with
-  | nil =>
-    simp only [ofBits, List.foldr_nil, Nat.zero_testBit, List.getD_nil]
-  | cons b l ih =>
-    cases i with
-    | zero =>
-      simp only [ofBits, List.foldr_cons, Nat.testBit_bit_zero, List.getD_cons_zero]
-    | succ i =>
-      simp only [ofBits, List.foldr_cons, Nat.testBit_bit_succ, List.getD_cons_succ]
-      exact ih i
-
 private theorem ofBits_take_bits (n k : ℕ) : ofBits (n.bits.take k) = n % 2 ^ k := by
   refine Nat.eq_of_testBit_eq fun i => ?_
-  rw [testBit_ofBits, Nat.testBit_mod_two_pow]
+  rw [ofBits_eq_lsbValue, Cslib.BitString.testBit_lsbValue, Nat.testBit_mod_two_pow]
   by_cases hi : i < k
   · simp only [hi, decide_true, Bool.true_and, List.getD_eq_getElem?_getD,
       List.getElem?_take_of_lt hi, Nat.testBit_eq_inth, List.getI_eq_getElem?_getD]
@@ -166,25 +194,45 @@ private theorem ofBits_take_bits (n k : ℕ) : ofBits (n.bits.take k) = n % 2 ^ 
   · rw [decide_eq_false hi, Bool.false_and, List.getD_eq_getElem?_getD,
       List.getElem?_eq_none (by simp only [List.length_take]; omega), Option.getD_none]
 
-/-- Remainder modulo `2 ^ k` (`n % 2 ^ k`) for binary `n` and unary `k` in strict linear time. -/
-theorem modTwoPowNat :
+private theorem modTwoPowNat_base :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 % 2 ^ p.2) (encProd encNat encUnary) encNat 1 1 := by
   have hofBits : ComputableInDegree ofBits encBits encNat 1 1 :=
     ComputableInO.bitsToNat.computableInDegree DegreeBounded.self DegreeBounded.self le_rfl
   have htake : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits.take p.2)
       (encProd encNat encUnary) encBits 1 1 :=
-    ComputableInDegree.bitsTake.of_encIn_eq (fun p : ℕ × ℕ => (p.1.bits, p.2)) fun _ => rfl
+    bitsTake.of_encIn_eq (fun p : ℕ × ℕ => (p.1.bits, p.2)) fun _ => rfl
   exact ((hofBits.comp htake).mono (d' := 1) (e' := 1) (by decide) (by decide)).of_enc_eq
     fun p => by simp only [Function.comp_apply, ofBits_take_bits]
 
-/-- Right shift (`n / 2 ^ k`) for binary `n` and unary `k` in strict linear time. -/
-theorem shiftRightNat :
+/-- Remainder modulo `2 ^ k` (`f a % 2 ^ g a`) for binary `f` and unary `g` at requested degrees. -/
+@[fun_prop]
+theorem modTwoPowNat_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ}
+    {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encUnary dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun a => f a % 2 ^ g a) encIn encNat d e :=
+  (modTwoPowNat_base.comp (hf.prod hg)).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_one]; exact he)
+
+private theorem shiftRightNat_base :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 / 2 ^ p.2) (encProd encNat encUnary) encNat 1 1 := by
   have hdrop : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits.drop p.2)
       (encProd encNat encUnary) encBits 1 1 :=
-    ComputableInDegree.bitsDrop.of_encIn_eq (fun p : ℕ × ℕ => (p.1.bits, p.2)) fun _ => rfl
+    bitsDrop.of_encIn_eq (fun p : ℕ × ℕ => (p.1.bits, p.2)) fun _ => rfl
   exact hdrop.of_enc_eq fun p => by
     rw [encNat_apply, encBits_apply, ← Nat.shiftRight_eq_div_pow, Nat.bits_shiftRight]
+
+/-- Right shift (`f a / 2 ^ g a`) for binary `f` and unary `g` at requested degrees. -/
+@[fun_prop]
+theorem shiftRightNat_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ}
+    {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encUnary dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun a => f a / 2 ^ g a) encIn encNat d e :=
+  (shiftRightNat_base.comp (hf.prod hg)).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_one]; exact he)
 
 private theorem bits_mul_two_pow {n : ℕ} (hn : n ≠ 0) (k : ℕ) :
     (n * 2 ^ k).bits = List.replicate k false ++ n.bits := by
@@ -195,25 +243,23 @@ private theorem bits_mul_two_pow {n : ℕ} (hn : n ≠ 0) (k : ℕ) :
     rw [pow_succ, ← Nat.mul_assoc, Nat.mul_comm (n * 2 ^ k) 2, Nat.bit0_bits _ hne, ih,
       List.replicate_succ, List.cons_append]
 
-/-- Left shift (`n * 2 ^ k`) for binary `n` and unary `k` in strict linear time. -/
-theorem shiftLeftNat :
+private theorem shiftLeftNat_base :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 * 2 ^ p.2) (encProd encNat encUnary) encNat 1 1 := by
   have hc : ComputableInDegree (fun p : ℕ × ℕ => decide (p.1 = 0))
-      (encProd encNat encUnary) encBool 1 1 :=
-    (ComputableInDegree.natIsZero.comp (ComputableInDegree.fst encNat encUnary)).mono
-      (d' := 1) (e' := 1) (by decide) (by decide)
+      (encProd encNat encUnary) encBool 1 1 := by
+    degree
   have hrep : ComputableInDegree (fun k : ℕ => List.replicate k false) encUnary encBits 1 1 :=
-    ComputableInDegree.of_transducer (constBitT false) fun k => by
-      rw [encBits_apply, encUnary_apply, run_constBitT, List.length_replicate]
+    of_transducer (Internal.WordMachines.mapT fun _ => false) fun k => by
+      rw [show (Internal.WordMachines.mapT fun _ => false).q₀ = () from rfl,
+        Internal.WordMachines.mapT_run, encUnary_apply, encBits_apply, List.map_replicate]
   let encPos := (Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.1 = 0) = false).trans
     (encProd encNat encUnary)
   have hpos_rep : ComputableInDegree (fun q : {p : ℕ × ℕ // decide (p.1 = 0) = false} =>
       List.replicate q.val.2 false) encPos encBits 1 1 :=
-    (hrep.comp ((ComputableInDegree.snd encNat encUnary).restrict _)).mono
-      (d' := 1) (e' := 1) (by decide) (by decide)
+    (hrep.comp ((snd encNat encUnary).restrict _)).mono (d' := 1) (e' := 1) (by decide) (by decide)
   have hpos_x : ComputableInDegree (fun q : {p : ℕ × ℕ // decide (p.1 = 0) = false} => q.val.1)
       encPos encNat 1 1 :=
-    (ComputableInDegree.fst encNat encUnary).restrict _
+    (fst encNat encUnary).restrict _
   have hpos : ComputableInDegree ((fun p : ℕ × ℕ => p.1 * 2 ^ p.2) ∘ Subtype.val)
       encPos encNat 1 1 :=
     (hpos_rep.append hpos_x fun q => by
@@ -226,34 +272,42 @@ theorem shiftLeftNat :
   have hzero : ComputableInDegree ((fun _ : ℕ × ℕ => (0 : ℕ)) ∘ Subtype.val)
       ((Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.1 = 0) = true).trans
         (encProd encNat encUnary)) encNat 1 0 :=
-    (ComputableInDegree.const 0).restrict _
+    (const 0).restrict _
   have hite := (hc.ite hzero hpos).mono (d' := 1) (e' := 1) (by decide) (by decide)
   exact hite.of_enc_eq fun p => by
     by_cases hp : p.1 = 0 <;> simp only [hp, decide_true, decide_false, ↓reduceIte,
       Bool.false_eq_true, Nat.zero_mul]
 
-/-- Binary `Nat.testBit` in strict linear time: checks `b < |a.bits|` via linear-time binary
-bit-length `lengthNat` before converting `b` to unary via `natToUnary_of_le` on the `b < |a.bits|`
-branch and indexing into `a.bits` with `bitsDrop` and `headD`. -/
-theorem natTestBit :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1.testBit p.2) (encProd encNat encNat) encBool 1 1 := by
+/-- Left shift (`f a * 2 ^ g a`) for binary `f` and unary `g` at requested degrees. -/
+@[fun_prop]
+theorem shiftLeftNat_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ}
+    {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encUnary dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun a => f a * 2 ^ g a) encIn encNat d e :=
+  (shiftLeftNat_base.comp (hf.prod hg)).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_one]; exact he)
+
+private theorem natTestBit_base :
+    ComputableInDegree (fun p : ℕ × ℕ => p.1.testBit p.2) (encProd encNat encNat) encBool 1 0 := by
   have hlenNat : ComputableInDegree (fun l : List Bool => l.length) encBits encNat 1 1 :=
     ComputableInO.lengthNat.computableInDegree DegreeBounded.self DegreeBounded.self le_rfl
   have hbitsA : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits)
       (encProd encNat encNat) encBits 1 1 :=
-    (ComputableInDegree.fst encNat encNat).of_enc_eq fun _ => rfl
+    (fst encNat encNat).of_enc_eq fun _ => rfl
   have hlenA : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits.length)
       (encProd encNat encNat) encNat 1 1 :=
     (hlenNat.comp hbitsA).mono (d' := 1) (e' := 1) (by decide) (by decide)
   have hc : ComputableInDegree (fun p : ℕ × ℕ => decide (p.2 < p.1.bits.length))
-      (encProd encNat encNat) encBool 1 1 :=
-    natLt_one (ComputableInDegree.snd encNat encNat) hlenA
+      (encProd encNat encNat) encBool 1 1 := by
+    degree
   let S := {p : ℕ × ℕ // decide (p.2 < p.1.bits.length) = true}
   let encS : S ↪ List Bool :=
     (Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.2 < p.1.bits.length) = true).trans
       (encProd encNat encNat)
   have hb_unary : ComputableInDegree (fun q : S => q.val.2) encS encUnary 1 1 :=
-    natToUnary_of_le (C := 1) ((ComputableInDegree.snd encNat encNat).restrict _) fun q => by
+    natToUnary_of_le (C := 1) ((snd encNat encNat).restrict _) fun q => by
       have hlt : q.val.2 < q.val.1.bits.length := of_decide_eq_true q.property
       have hlen : q.val.1.bits.length ≤ (encProd encNat encNat q.val).length := by
         enc_len [encNat_apply]
@@ -262,15 +316,15 @@ theorem natTestBit :
   have hthen : ComputableInDegree
       ((fun p : ℕ × ℕ => (p.1.bits.drop p.2).headD false) ∘ Subtype.val) encS encBool 1 1 := by
     have hdrop : ComputableInDegree (fun q : S => q.val.1.bits.drop q.val.2) encS encBits 1 1 :=
-      (ComputableInDegree.bitsDrop.comp ((hbitsA.restrict _).prod hb_unary)).mono
+      (bitsDrop.comp ((hbitsA.restrict _).prod hb_unary)).mono
         (d' := 1) (e' := 1) (by decide) (by decide)
-    exact (((ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) false).comp hdrop).mono
+    exact (((headD (enc₁ := encBool) (enc := encBits) false).comp hdrop).mono
       (d' := 1) (e' := 1) (by decide) (by decide)).of_enc_eq fun _ => rfl
   have helse : ComputableInDegree ((fun _ : ℕ × ℕ => false) ∘ Subtype.val)
       ((Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.2 < p.1.bits.length) = false).trans
         (encProd encNat encNat)) encBool 1 0 :=
-    (ComputableInDegree.const false).restrict _
-  have hite := (hc.ite hthen helse).mono (d' := 1) (e' := 1) (by decide) (by decide)
+    (const false).restrict _
+  have hite := boolOut_zero ((hc.ite hthen helse).mono (d' := 1) (e' := 1) (by decide) (by decide))
   refine hite.of_enc_eq fun ⟨a, b⟩ => ?_
   congr 1
   rw [Nat.testBit_eq_inth, List.getI_eq_getElem?_getD]
@@ -279,5 +333,16 @@ theorem natTestBit :
   · rw [decide_eq_true hlt, ite_eq_left rfl, List.headD_eq_head?_getD, List.head?_drop]
   · rw [decide_eq_false hlt, ite_eq_right (by decide),
       List.getElem?_eq_none (Nat.not_lt.mp hlt), Option.getD_none]
+
+/-- Binary `Nat.testBit` (`(f a).testBit (g a)`) at requested degrees. -/
+@[fun_prop]
+theorem natTestBit_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ}
+    {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hg : ComputableInDegree g encIn encNat dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun a => (f a).testBit (g a)) encIn encBool d e :=
+  (natTestBit_base.comp (hf.prod hg)).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_zero]; exact he)
 
 end Turing.MultiTapeTM.ComputableInDegree

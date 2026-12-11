@@ -9,13 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.AC0
+public import CslibFrontier.Computability.Circuit.Boolean.UniformTC0
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy
-public import CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
 public import CslibFrontier.Computability.Complexity.Classes.Time
+
 import CslibFrontier.Computability.Circuit.CastLE
+import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
+import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.Degree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -23,14 +27,15 @@ import Mathlib.Tactic.Ring
 
 This module defines `DLOGTIME`-uniform `AC⁰` (`Cslib.Circuits.Boolean.DLOGTIMEUniformAC0`) over the
 library's canonical unbounded-fan-in Boolean basis `Unbounded.signature` and binary direct
-connection language encoding `encTC0DCLQuery` (after [BarringtonImmermanStraubing1990] and
+connection language encoding `encTC0DCLQuery` (following [BarringtonImmermanStraubing1990] and
 [Vollmer1999, Definition 4.28]), proves its structural inclusions into `AC0` and
 `DLOGTIMEUniformTC0`, proves the forward `FO(≤, BIT)`-to-`AC⁰` compilation step
 `LH ⊆ DLOGTIMEUniformAC0` of the Barrington–Immerman–Straubing characterization
-`LH = DLOGTIME-uniform AC⁰` (after [BarringtonImmermanStraubing1990] and
-[Immerman1999, Theorems 5.22 and 5.30, Corollary 5.32]; the converse `DLOGTIMEUniformAC0 ⊆ LH`
-remains open), and derives the strict separations `DLOGTIMEUniformAC0 ⊂ DLOGTIMEUniformTC0` and
-`DLOGTIMEUniformAC0 ⊂ AC0`.
+`LH = DLOGTIME-uniform AC⁰` (following [BarringtonImmermanStraubing1990] and [Vollmer1999,
+Definition 4.28] for binary-DCL `DLOGTIME`-uniformity; cf. [Immerman1999, Theorems 5.22 and 5.30,
+Corollary 5.32], which states `AC⁰` with FO-uniformity as in Definitions 5.16–5.17; the converse
+`DLOGTIMEUniformAC0 ⊆ LH` remains open, tracked in #15177), and derives the strict separations
+`DLOGTIMEUniformAC0 ⊂ DLOGTIMEUniformTC0` and `DLOGTIMEUniformAC0 ⊂ AC0`.
 
 ## Proof outline
 
@@ -46,7 +51,7 @@ remains open), and derives the strict separations `DLOGTIMEUniformAC0 ⊂ DLOGTI
    the high bits above the `K` fixed-width `w`-bit variable slots, making topological order
    (`childGate < parentGate`), depth `≤ M`, polynomial size `M * 2 ^ (K * w)`, and fan-in `≤ n + 2`
    automatic. Because all coordinate extractions, shifts, comparisons, and `Nat.testBit` run in
-   strict linear time (`ComputableInDegree ... 1 1` from
+   strict linear time (`ComputableInDegree ... 1 1` via `degree` and
    `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear`), the direct
    connection language lies in `DTIME encTC0DCLQuery id`. Finite lengths `n = 0, 1` use 1-gate
    circuits.
@@ -69,7 +74,7 @@ remains open), and derives the strict separations `DLOGTIMEUniformAC0 ⊂ DLOGTI
 * `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_subset_AC0`,
   `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_subset_DLOGTIMEUniformTC0`: structural inclusions.
 * `Cslib.Circuits.Boolean.LH_subset_DLOGTIMEUniformAC0`: forward compilation step
-  `LH ⊆ DLOGTIMEUniformAC0` of `LH = DLOGTIME-uniform AC⁰`.
+  `LH ⊆ DLOGTIMEUniformAC0` of `LH = DLOGTIME-uniform AC⁰` (converse tracked in #15177).
 * `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_ssubset_DLOGTIMEUniformTC0`,
   `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_ssubset_AC0`: strict separations.
 
@@ -77,8 +82,9 @@ remains open), and derives the strict separations `DLOGTIMEUniformAC0 ⊂ DLOGTI
 
 * [D. A. M. Barrington, N. Immerman, H. Straubing, *On Uniformity within NC¹*]
   [BarringtonImmermanStraubing1990]
-* [N. Immerman, *Descriptive Complexity*, Theorems 5.22 and 5.30, Corollary 5.32][Immerman1999]
 * [H. Vollmer, *Introduction to Circuit Complexity*, Definition 4.28][Vollmer1999]
+* [N. Immerman, *Descriptive Complexity*, Definitions 5.16–5.17, Theorems 5.22 and 5.30,
+  Corollary 5.32][Immerman1999]
 * [E. Allender, *The Permanent Requires Large Uniform Threshold Circuits*][Allender1999]
 * [J. Håstad, *Almost optimal lower bounds for small depth circuits*][Hastad1986]
 * [M. Furst, J. B. Saxe, M. Sipser, *Parity, circuits, and the polynomial-time hierarchy*]
@@ -89,8 +95,6 @@ public section
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Finset
 open _root_.Turing _root_.Turing.MultiTapeTM
-open ComputableInDegree (boolAnd boolOr ite_one natAdd_one natEq_one natLt_one natLe_one
-  natEq_const natSizeUnary modTwoPowNat shiftRightNat shiftLeftNat natTestBit)
 open FirstOrder Language
 
 namespace Cslib.Circuits.Boolean
@@ -234,94 +238,84 @@ theorem DLOGTIMEUniformAC0_ssubset_AC0 : DLOGTIMEUniformAC0 ⊂ AC0 := by
   obtain ⟨f, hf⟩ := exists_injective_nat (Set ℕ)
   exact Function.cantor_injective f hf
 
-/-! ### Local linear-degree shorthands for DCL construction -/
-
-private theorem deg_const1 {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} (b : β) :
-    ComputableInDegree (fun _ : α => b) encIn encOut 1 1 :=
-  (ComputableInDegree.const b).mono (d' := 1) (e' := 1) (by decide) (by decide)
-
-private theorem deg_comp11 {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encC : γ ↪ List Bool} {f : β → γ} {g : α → β}
-    (hf : ComputableInDegree f encB encC 1 1) (hg : ComputableInDegree g encA encB 1 1) :
-    ComputableInDegree (fun x => f (g x)) encA encC 1 1 :=
-  (hf.comp hg).mono (d' := 1) (e' := 1) (by decide) (by decide)
-
-private theorem deg_bin11 {α β₁ β₂ γ : Type} {encA : α ↪ List Bool}
-    {encB₁ : β₁ ↪ List Bool} {encB₂ : β₂ ↪ List Bool} {encC : γ ↪ List Bool}
-    {f : β₁ × β₂ → γ} {g₁ : α → β₁} {g₂ : α → β₂}
-    (hf : ComputableInDegree f (encProd encB₁ encB₂) encC 1 1)
-    (hg₁ : ComputableInDegree g₁ encA encB₁ 1 1)
-    (hg₂ : ComputableInDegree g₂ encA encB₂ 1 1) :
-    ComputableInDegree (fun x => f (g₁ x, g₂ x)) encA encC 1 1 :=
-  (hf.comp (hg₁.prod hg₂)).mono (d' := 1) (e' := 1) (by decide) (by decide)
-
-private theorem deg_unaryConstMul (c : ℕ) :
-    ComputableInDegree (fun w : ℕ => c * w) encUnary encUnary 1 1 := by
-  induction c with
-  | zero => simpa only [Nat.zero_mul] using (deg_const1 (encIn := encUnary) (encOut := encUnary) 0)
-  | succ c ih =>
-    exact (ih.append ComputableInDegree.id' (encOut := encUnary)
-      (g := fun w => (c + 1) * w) fun w => by
-        simp only [encUnary_apply, ← List.replicate_add]; congr 1; ring).mono
-      (d' := 1) (e' := 1) (by decide) (by decide)
-
 /-! ### `LH ⊆ DLOGTIMEUniformAC0`: ordered `FO(≤, BIT)` compilation -/
 
-/-- Terms in `Ordered.language (WordMSO.wordLanguage Bool)` with `m` bound variables and no free
-variables: since the vocabulary has only the nullary numeric constants `0`, `1`, `max`, every term
-is either a bound variable or one of those three constants. -/
-private inductive SimpleTerm (m : ℕ) where
-  | var (i : Fin m)
-  | zero
-  | one
-  | max
-
-private def SimpleTerm.ofTerm {m : ℕ} :
+private def evalTermNat (n : ℕ) (env : ℕ → ℕ) {m : ℕ} :
     (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
-      (Empty ⊕ Fin m) → SimpleTerm m
-  | .var (.inl e) => Empty.elim e
-  | .var (.inr i) => .var i
-  | .func (.inl f) _ => Empty.elim f
-  | .func (.inr .zero) _ => .zero
-  | .func (.inr .one) _ => .one
-  | .func (.inr .max) _ => .max
+      (Empty ⊕ Fin m) → ℕ
+  | .var (.inl e) => e.elim
+  | .var (.inr i) => env i.val
+  | .func (.inl f) _ => f.elim
+  | .func (.inr c) _ => c.index n
 
-private def SimpleTerm.evalNat (n : ℕ) (env : ℕ → ℕ) {m : ℕ} : SimpleTerm m → ℕ
-  | .var i => env i.val
-  | .zero => 0
-  | .one => 1
-  | .max => n - 1
-
-private theorem SimpleTerm.evalNat_eq_realize {w : List Bool} (hw : 2 ≤ w.length) {m : ℕ}
+private theorem evalTermNat_eq_realize {w : List Bool} (hw : 2 ≤ w.length) {m : ℕ}
     (t : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
       (Empty ⊕ Fin m))
-    (v : Fin m → Fin w.length) :
-    (SimpleTerm.ofTerm t).evalNat w.length (fun r => if h : r < m then (v ⟨r, h⟩).val else 0) =
+    (v : Fin m → Fin w.length) (env : ℕ → ℕ)
+    (henv : ∀ r : Fin m, env r.val = (v r).val) :
+    evalTermNat w.length env t =
       (@Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _
         (Sum.elim Empty.elim v) t).val := by
-  cases t with
-  | var x =>
-    rcases x with e | i
-    · exact e.elim
-    · simp only [SimpleTerm.ofTerm, SimpleTerm.evalNat, i.isLt, ↓reduceDIte]; rfl
-  | func f ts =>
-    rcases f with f | f
-    · exact f.elim
-    · cases f <;> rfl
+  rcases t with (e | i) | ⟨f | c, _⟩
+  · exact e.elim
+  · exact henv i
+  · exact f.elim
+  · cases c <;> rfl
 
-/-- Atomic formulas over `Ordered.language (WordMSO.wordLanguage Bool)` with `m` bound variables. -/
-private inductive FOAtom (m : ℕ) where
+private theorem evalTermNat_lt {n m : ℕ} (hn : 2 ≤ n) {env : ℕ → ℕ}
+    (henv : ∀ r : Fin m, env r.val < n)
+    (t : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+      (Empty ⊕ Fin m)) :
+    evalTermNat n env t < n := by
+  rcases t with (e | i) | ⟨f | c, _⟩
+  · exact e.elim
+  · exact henv i
+  · exact f.elim
+  · exact c.index_lt hn
+
+private theorem evalTermNat_congr {n m : ℕ} {env₁ env₂ : ℕ → ℕ}
+    (h : ∀ r : Fin m, env₁ r.val = env₂ r.val)
+    (t : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+      (Empty ⊕ Fin m)) :
+    evalTermNat n env₁ t = evalTermNat n env₂ t := by
+  rcases t with (e | i) | ⟨f | c, _⟩
+  · exact e.elim
+  · exact h i
+  · exact f.elim
+  · rfl
+
+/-- Input-independent numeric/logical atomic formulas over ordered binary words with `m` bound
+variables. -/
+private inductive StaticAtom (m : ℕ) where
   | falsum
-  | eq (t₁ t₂ : SimpleTerm m)
-  | lt (t₁ t₂ : SimpleTerm m)
-  | le (t₁ t₂ : SimpleTerm m)
-  | bit (t₁ t₂ : SimpleTerm m)
-  | letter (b : Bool) (t : SimpleTerm m)
+  | eq (t₁ t₂ : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+      (Empty ⊕ Fin m))
+  | lt (t₁ t₂ : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+      (Empty ⊕ Fin m))
+  | le (t₁ t₂ : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+      (Empty ⊕ Fin m))
+  | bit (t₁ t₂ : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+      (Empty ⊕ Fin m))
 
-/-- First-order AST over `{atom, not, or, all}` so every AST node compiles to a single gate per
-variable assignment. -/
+private def StaticAtom.eval (n : ℕ) (env : ℕ → ℕ) {m : ℕ} : StaticAtom m → Bool
+  | .falsum => false
+  | .eq t₁ t₂ => decide (evalTermNat n env t₁ = evalTermNat n env t₂)
+  | .lt t₁ t₂ => decide (evalTermNat n env t₁ < evalTermNat n env t₂)
+  | .le t₁ t₂ => decide (evalTermNat n env t₁ ≤ evalTermNat n env t₂)
+  | .bit t₁ t₂ => (evalTermNat n env t₁).testBit (evalTermNat n env t₂)
+
+private theorem StaticAtom.eval_congr {n m : ℕ} {env₁ env₂ : ℕ → ℕ}
+    (h : ∀ r : Fin m, env₁ r.val = env₂ r.val) (a : StaticAtom m) :
+    a.eval n env₁ = a.eval n env₂ := by
+  cases a <;> simp only [StaticAtom.eval, evalTermNat_congr h]
+
+/-- First-order AST over `{static, letter, not, or, all}` so every AST node compiles to one gate
+per variable assignment. -/
 private inductive FOAst : ℕ → Type where
-  | atom {m : ℕ} (a : FOAtom m) : FOAst m
+  | static {m : ℕ} (a : StaticAtom m) : FOAst m
+  | letter {m : ℕ} (b : Bool)
+      (t : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+        (Empty ⊕ Fin m)) : FOAst m
   | not {m : ℕ} (ψ : FOAst m) : FOAst m
   | or {m : ℕ} (ψ₁ ψ₂ : FOAst m) : FOAst m
   | all {m : ℕ} (ψ : FOAst (m + 1)) : FOAst m
@@ -330,125 +324,129 @@ private def FOAst.ofBoundedFormula :
     {m : ℕ} →
       (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).BoundedFormula
         Empty m → FOAst m
-  | _, .falsum => .atom .falsum
-  | _, .equal t₁ t₂ => .atom (.eq (.ofTerm t₁) (.ofTerm t₂))
-  | _, .rel (.inl .lt) ts => .atom (.lt (.ofTerm (ts 0)) (.ofTerm (ts 1)))
-  | _, .rel (.inl (.letter b)) ts => .atom (.letter b (.ofTerm (ts 0)))
-  | _, .rel (.inr .le) ts => .atom (.le (.ofTerm (ts 0)) (.ofTerm (ts 1)))
-  | _, .rel (.inr .bit) ts => .atom (.bit (.ofTerm (ts 0)) (.ofTerm (ts 1)))
+  | _, .falsum => .static .falsum
+  | _, .equal t₁ t₂ => .static (.eq t₁ t₂)
+  | _, .rel (.inl .lt) ts => .static (.lt (ts 0) (ts 1))
+  | _, .rel (.inl (.letter b)) ts => .letter b (ts 0)
+  | _, .rel (.inr .le) ts => .static (.le (ts 0) (ts 1))
+  | _, .rel (.inr .bit) ts => .static (.bit (ts 0) (ts 1))
   | _, .imp φ₁ φ₂ => .or (.not (ofBoundedFormula φ₁)) (ofBoundedFormula φ₂)
   | _, .all ψ => .all (ofBoundedFormula ψ)
 
-private def FOAtom.eval (n : ℕ) (x : BitString n) (env : ℕ → ℕ) {m : ℕ} : FOAtom m → Bool
-  | .falsum => false
-  | .eq t₁ t₂ => decide (t₁.evalNat n env = t₂.evalNat n env)
-  | .lt t₁ t₂ => decide (t₁.evalNat n env < t₂.evalNat n env)
-  | .le t₁ t₂ => decide (t₁.evalNat n env ≤ t₂.evalNat n env)
-  | .bit t₁ t₂ => (t₁.evalNat n env).testBit (t₂.evalNat n env)
-  | .letter b t =>
-    if h : t.evalNat n env < n then decide (x ⟨t.evalNat n env, h⟩ = b) else false
-
-private def FOAst.eval (n : ℕ) (x : BitString n) : {m : ℕ} → FOAst m → (Fin m → Fin n) → Bool
-  | _, .atom a, v => a.eval n x fun r => if h : r < _ then (v ⟨r, h⟩).val else 0
-  | _, .not ψ, v => !ψ.eval n x v
-  | _, .or ψ₁ ψ₂, v => ψ₁.eval n x v || ψ₂.eval n x v
-  | _, .all ψ, v => decide (∀ j : Fin n, ψ.eval n x (Fin.snoc v j) = true)
+private def FOAst.eval (n : ℕ) (bits : ℕ → Bool) : {m : ℕ} → FOAst m → (ℕ → ℕ) → Bool
+  | _, .static a, env => a.eval n env
+  | _, .letter b t, env =>
+    let pos := evalTermNat n env t
+    decide (pos < n) && decide (bits pos = b)
+  | _, .not ψ, env => !ψ.eval n bits env
+  | _, .or ψ₁ ψ₂, env => ψ₁.eval n bits env || ψ₂.eval n bits env
+  | m, .all ψ, env => decide (∀ j < n, ψ.eval n bits (Function.update env m j) = true)
 
 private theorem FOAst.eval_ofBoundedFormula {w : List Bool} (hw : 2 ≤ w.length) :
     ∀ {m : ℕ}
       (φ : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).BoundedFormula
         Empty m)
-      (v : Fin m → Fin w.length),
-      (FOAst.ofBoundedFormula φ).eval w.length (fun i => w[i]) v = true ↔
-        @BoundedFormula.Realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ _ φ Empty.elim v
-  | _, .falsum, _ => by
+      (v : Fin m → Fin w.length) (env : ℕ → ℕ),
+      (∀ r : Fin m, env r.val = (v r).val) →
+      ((FOAst.ofBoundedFormula φ).eval w.length (fun i => w.getD i false) env = true ↔
+        @BoundedFormula.Realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ _ φ Empty.elim v)
+  | _, .falsum, _, _, _ => by
     change false = true ↔ False
     simp only [Bool.false_eq_true]
-  | _, .equal t₁ t₂, v => by
-    change decide ((SimpleTerm.ofTerm t₁).evalNat w.length _ =
-        (SimpleTerm.ofTerm t₂).evalNat w.length _) = true ↔
+  | _, .equal t₁ t₂, v, env, henv => by
+    change decide (evalTermNat w.length env t₁ = evalTermNat w.length env t₂) = true ↔
       @Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ (Sum.elim Empty.elim v) t₁ =
         @Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ (Sum.elim Empty.elim v) t₂
-    rw [decide_eq_true_eq, SimpleTerm.evalNat_eq_realize hw t₁ v,
-      SimpleTerm.evalNat_eq_realize hw t₂ v, Fin.val_inj]
-  | _, .rel (.inl .lt) ts, v => by
+    rw [decide_eq_true_eq, evalTermNat_eq_realize hw t₁ v env henv,
+      evalTermNat_eq_realize hw t₂ v env henv, Fin.val_inj]
+  | _, .rel (.inl .lt) ts, v, env, henv => by
     let xs : Fin 2 → Fin w.length := fun i =>
       @Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ (Sum.elim Empty.elim v) (ts i)
-    simp only [FOAst.ofBoundedFormula, FOAst.eval, FOAtom.eval, decide_eq_true_eq,
-      SimpleTerm.evalNat_eq_realize hw _ v]
+    simp only [FOAst.ofBoundedFormula, FOAst.eval, StaticAtom.eval, decide_eq_true_eq,
+      evalTermNat_eq_realize hw _ v env henv]
     exact Fin.lt_def.symm.trans (Cslib.Logic.WordMSO.wordStructure.relMap_ltSymb w xs).symm
-  | _, .rel (.inl (.letter b)) ts, v => by
+  | _, .rel (.inl (.letter b)) ts, v, env, henv => by
     let xs : Fin 1 → Fin w.length := fun i =>
       @Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ (Sum.elim Empty.elim v) (ts i)
-    have hval := SimpleTerm.evalNat_eq_realize hw (ts 0) v
-    simp only [FOAst.ofBoundedFormula, FOAst.eval, FOAtom.eval]
-    have hlt := hval ▸ (xs 0).isLt
-    rw [dite_eq_left hlt, decide_eq_true_eq, show ⟨_, hlt⟩ = xs 0 from Fin.ext hval]
+    have hval : evalTermNat w.length env (ts 0) = (xs 0).val :=
+      evalTermNat_eq_realize hw _ v env henv
+    change (decide (evalTermNat w.length env (ts 0) < w.length) &&
+        decide (w.getD (evalTermNat w.length env (ts 0)) false = b)) = true ↔ _
+    rw [hval, decide_eq_true (xs 0).isLt, Bool.true_and, decide_eq_true_eq,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (xs 0).isLt, Option.getD_some]
     exact (Cslib.Logic.WordMSO.wordStructure.relMap_letterSymb w b xs).symm
-  | _, .rel (.inr .le) ts, v => by
-    change decide ((SimpleTerm.ofTerm (ts 0)).evalNat w.length _ ≤
-        (SimpleTerm.ofTerm (ts 1)).evalNat w.length _) = true ↔
+  | _, .rel (.inr .le) ts, v, env, henv => by
+    change decide (evalTermNat w.length env (ts 0) ≤ evalTermNat w.length env (ts 1)) = true ↔
       (@Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ (Sum.elim Empty.elim v) (ts 0) ≤
         @Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ (Sum.elim Empty.elim v) (ts 1))
-    rw [decide_eq_true_eq, SimpleTerm.evalNat_eq_realize hw (ts 0) v,
-      SimpleTerm.evalNat_eq_realize hw (ts 1) v, Fin.le_def]
-  | _, .rel (.inr .bit) ts, v => by
-    change ((SimpleTerm.ofTerm (ts 0)).evalNat w.length _).testBit
-        ((SimpleTerm.ofTerm (ts 1)).evalNat w.length _) = true ↔
+    rw [decide_eq_true_eq, evalTermNat_eq_realize hw (ts 0) v env henv,
+      evalTermNat_eq_realize hw (ts 1) v env henv, Fin.le_def]
+  | _, .rel (.inr .bit) ts, v, env, henv => by
+    change (evalTermNat w.length env (ts 0)).testBit (evalTermNat w.length env (ts 1)) = true ↔
       (@Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _
           (Sum.elim Empty.elim v) (ts 0)).val.testBit
         (@Term.realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _
           (Sum.elim Empty.elim v) (ts 1)).val = true
-    rw [SimpleTerm.evalNat_eq_realize hw (ts 0) v, SimpleTerm.evalNat_eq_realize hw (ts 1) v]
-  | _, .imp φ₁ φ₂, v => by
-    change (!(FOAst.ofBoundedFormula φ₁).eval w.length (fun i => w[i]) v ||
-        (FOAst.ofBoundedFormula φ₂).eval w.length (fun i => w[i]) v) = true ↔
+    rw [evalTermNat_eq_realize hw (ts 0) v env henv, evalTermNat_eq_realize hw (ts 1) v env henv]
+  | _, .imp φ₁ φ₂, v, env, henv => by
+    change (!(FOAst.ofBoundedFormula φ₁).eval w.length (fun i => w.getD i false) env ||
+        (FOAst.ofBoundedFormula φ₂).eval w.length (fun i => w.getD i false) env) = true ↔
       (@BoundedFormula.Realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ _ φ₁ Empty.elim v →
         @BoundedFormula.Realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ _ φ₂ Empty.elim v)
     rw [Bool.or_eq_true, Bool.not_eq_true', Bool.eq_false_iff,
-      ← FOAst.eval_ofBoundedFormula hw φ₁ v, ← FOAst.eval_ofBoundedFormula hw φ₂ v]
+      ← eval_ofBoundedFormula hw φ₁ v env henv, ← eval_ofBoundedFormula hw φ₂ v env henv]
     tauto
-  | _, .all ψ, v => by
-    change decide (∀ j : Fin w.length,
-        (FOAst.ofBoundedFormula ψ).eval w.length (fun i => w[i]) (Fin.snoc v j) = true) = true ↔
+  | m, .all ψ, v, env, henv => by
+    change decide (∀ j < w.length,
+        (FOAst.ofBoundedFormula ψ).eval w.length (fun i => w.getD i false)
+          (Function.update env m j) = true) = true ↔
       ∀ j : Fin w.length,
         @BoundedFormula.Realize _ (Cslib.Logic.FO.Ordered.ofWord w hw) _ _ _ ψ Empty.elim
           (Fin.snoc v j)
     rw [decide_eq_true_eq]
-    exact forall_congr' fun j => FOAst.eval_ofBoundedFormula hw ψ (Fin.snoc v j)
+    have hupd (j : Fin w.length) (r : Fin (m + 1)) :
+        Function.update env m j.val r.val = (Fin.snoc (α := fun _ => Fin w.length) v j r).val :=
+      Fin.lastCases (by simp only [Fin.val_last, Function.update_self, Fin.snoc_last])
+        (fun r' => by simp only [Fin.val_castSucc, Function.update_of_ne (Nat.ne_of_lt r'.isLt),
+          Fin.snoc_castSucc, henv]) r
+    exact ⟨fun h j => (eval_ofBoundedFormula hw ψ (Fin.snoc v j) _ (hupd j)).mp (h j.val j.isLt),
+      fun h j hj => (eval_ofBoundedFormula hw ψ (Fin.snoc v ⟨j, hj⟩) _ (hupd ⟨j, hj⟩)).mpr
+        (h ⟨j, hj⟩)⟩
 
 /-- Post-order compiled node of an `FOAst`. -/
 private inductive FlatNode where
-  | atom (m : ℕ) (a : FOAtom m)
+  | static (m : ℕ) (a : StaticAtom m)
+  | letter (m : ℕ) (b : Bool)
+      (t : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+        (Empty ⊕ Fin m))
   | not (m : ℕ) (child : ℕ)
   | or (m : ℕ) (left right : ℕ)
   | all (m : ℕ) (body : ℕ)
 
 private def FlatNode.maxArity : FlatNode → ℕ
-  | .atom m _ => m
-  | .not m _ => m
-  | .or m _ _ => m
+  | .static m _ | .letter m _ _ | .not m _ | .or m _ _ => m
   | .all m _ => m + 1
 
 /-- Well-formedness of a flat post-order node at index `idx` under arity ceiling `K`. -/
 private def FlatNode.Valid (K idx : ℕ) : FlatNode → Prop
-  | .atom m _ => m ≤ K
+  | .static m _ | .letter m _ _ => m ≤ K
   | .not m c => m ≤ K ∧ c < idx
   | .or m l r => m ≤ K ∧ l < idx ∧ r < idx
   | .all m b => m + 1 ≤ K ∧ b < idx
 
-private def compileAcc (acc : List FlatNode) : {m : ℕ} → FOAst m → List FlatNode × ℕ
-  | m, .atom a => (acc ++ [.atom m a], acc.length)
+private def compileAcc (acc : List FlatNode) : {m : ℕ} → FOAst m → List FlatNode
+  | m, .static a => acc ++ [.static m a]
+  | m, .letter b t => acc ++ [.letter m b t]
   | m, .not ψ =>
-    let (acc₁, c) := compileAcc acc ψ
-    (acc₁ ++ [.not m c], acc₁.length)
+    let acc₁ := compileAcc acc ψ
+    acc₁ ++ [.not m (acc₁.length - 1)]
   | m, .or ψ₁ ψ₂ =>
-    let (acc₁, l) := compileAcc acc ψ₁
-    let (acc₂, r) := compileAcc acc₁ ψ₂
-    (acc₂ ++ [.or m l r], acc₂.length)
+    let acc₁ := compileAcc acc ψ₁
+    let acc₂ := compileAcc acc₁ ψ₂
+    acc₂ ++ [.or m (acc₁.length - 1) (acc₂.length - 1)]
   | m, .all ψ =>
-    let (acc₁, b) := compileAcc acc ψ
-    (acc₁ ++ [.all m b], acc₁.length)
+    let acc₁ := compileAcc acc ψ
+    acc₁ ++ [.all m (acc₁.length - 1)]
 
 private def maxListArity (nodes : List FlatNode) : ℕ :=
   nodes.foldl (fun acc node => max acc node.maxArity) 0
@@ -472,10 +470,6 @@ private theorem le_maxListArity_of_mem {nodes : List FlatNode} {node : FlatNode}
 
 private abbrev gateCoord (w g r : ℕ) : ℕ :=
   (g / 2 ^ (r * w)) % 2 ^ w
-
-private theorem mul_add_div_right {a b m : ℕ} (hm : 0 < m) :
-    (a * m + b) / m = a + b / m := by
-  rw [Nat.mul_comm, Nat.mul_add_div hm]
 
 private theorem gateCoord_mul_two_pow_add {w M r a b : ℕ} (hr : r < M) :
     gateCoord w (a * 2 ^ (M * w) + b) r = gateCoord w b r := by
@@ -530,13 +524,12 @@ private theorem allChildGate_lt_parent {w K m b id j g : ℕ} (hb : b < id)
 private theorem gateCoord_allChild {w K m b j g : ℕ} (hm : m + 1 ≤ K) (hj : j < 2 ^ w)
     (r : Fin (m + 1)) :
     gateCoord w (b * 2 ^ (K * w) + (j * 2 ^ (m * w) + g % 2 ^ (m * w))) r.val =
-      Fin.lastCases j (fun r' => gateCoord w g r'.val) r := by
+      Function.update (gateCoord w g) m j r.val := by
   refine Fin.lastCases ?_ (fun r' => ?_) r
-  · simp only [Fin.lastCases_last, Fin.val_last]
+  · simp only [Fin.val_last, Function.update_self]
     rw [gateCoord_mul_two_pow_add (by omega : m < K), gateCoord,
-      mul_add_div_right (by positivity), Nat.div_eq_of_lt (Nat.mod_lt _ (by positivity)),
-      Nat.add_zero, Nat.mod_eq_of_lt hj]
-  · simp only [Fin.lastCases_castSucc, Fin.val_castSucc]
+      Nat.mul_add_div_of_lt _ (Nat.mod_lt _ (by positivity)), Nat.mod_eq_of_lt hj]
+  · simp only [Fin.val_castSucc, Function.update_of_ne (Nat.ne_of_lt r'.isLt)]
     have hrew : b * 2 ^ (K * w) + (j * 2 ^ (m * w) + g % 2 ^ (m * w)) =
         (b * 2 ^ ((K - m) * w) + j) * 2 ^ (m * w) + g % 2 ^ (m * w) := by
       have hsplit : 2 ^ (K * w) = 2 ^ ((K - m) * w) * 2 ^ (m * w) := by
@@ -548,38 +541,21 @@ private theorem toNat_castLE {n a b : ℕ} (h : a ≤ b) (w : Wire n a) :
     (Wire.castLE h w).toNat = w.toNat := by
   cases w <;> rfl
 
-private theorem trace_ofLines_eq {σ : Signature} {n N : ℕ}
-    (f : (k : Fin N) → Line σ n k.val) (I : Interpretation σ Bool) (x : Fin n → Bool)
-    (g : Fin N) (line : Line σ n g.val) (hfl : f g = line) :
-    (Program.ofLines f).trace I x (.gate g) =
-      I line.op fun a => (Program.ofLines f).trace I x (Wire.castLE g.isLt.le (line.wires a)) := by
-  subst hfl
-  rw [Program.trace_gate, Program.lines_ofLines]
-  rfl
-
 /-! #### Flat-table `AC⁰` circuit construction for `n ≥ 2` -/
 
-private def evalStaticAtom (n : ℕ) (env : ℕ → ℕ) {m : ℕ} : FOAtom m → Bool
-  | .falsum => false
-  | .eq t₁ t₂ => decide (t₁.evalNat n env = t₂.evalNat n env)
-  | .lt t₁ t₂ => decide (t₁.evalNat n env < t₂.evalNat n env)
-  | .le t₁ t₂ => decide (t₁.evalNat n env ≤ t₂.evalNat n env)
-  | .bit t₁ t₂ => (t₁.evalNat n env).testBit (t₂.evalNat n env)
-  | .letter _ _ => false
-
 private def nodeKindCode (n g : ℕ) : FlatNode → ℕ
-  | .atom _ (.letter b t) =>
-    if t.evalNat n (gateCoord (Nat.size n) g) < n then (if b then 1 else 0) else 2
-  | .atom _ a => if evalStaticAtom n (gateCoord (Nat.size n) g) a then 1 else 2
+  | .static _ a => if a.eval n (gateCoord (Nat.size n) g) then 1 else 2
+  | .letter _ b t =>
+    if evalTermNat n (gateCoord (Nat.size n) g) t < n then (if b then 1 else 0) else 2
   | .not _ _ => 0
   | .or _ _ _ => 2
   | .all _ _ => 1
 
 private def nodeEdgeMatch (K n g j v : ℕ) : FlatNode → Bool
-  | .atom _ (.letter _ t) =>
-    let pos := t.evalNat n (gateCoord (Nat.size n) g)
+  | .static _ _ => false
+  | .letter _ _ t =>
+    let pos := evalTermNat n (gateCoord (Nat.size n) g) t
     decide (pos < n) && decide (j = 0) && decide (v = pos)
-  | .atom _ _ => false
   | .not _ c =>
     decide (j = 0) && decide (v = n + (c * 2 ^ (K * Nat.size n) + g % 2 ^ (K * Nat.size n)))
   | .or _ l r =>
@@ -595,22 +571,15 @@ private def flatGateLineOfNode (K n g : ℕ) (node : FlatNode)
     Line Unbounded.signature n g :=
   let w := Nat.size n
   let stride := 2 ^ (K * w)
-  let constLine (b : Bool) : Line Unbounded.signature n g :=
-    if b then ⟨.and 0, Fin.elim0⟩ else ⟨.or 0, Fin.elim0⟩
   match node, hv with
-  | .atom m a, _ =>
-    match a with
-    | .letter b t =>
-      let pos := t.evalNat n (gateCoord w g)
-      if hpos : pos < n then
-        if b then ⟨.and 1, fun _ => .input ⟨pos, hpos⟩⟩
-        else ⟨.not, fun _ => .input ⟨pos, hpos⟩⟩
-      else ⟨.or 0, Fin.elim0⟩
-    | .falsum => constLine (evalStaticAtom n (gateCoord w g) (.falsum : FOAtom m))
-    | .eq t₁ t₂ => constLine (evalStaticAtom n (gateCoord w g) (.eq t₁ t₂))
-    | .lt t₁ t₂ => constLine (evalStaticAtom n (gateCoord w g) (.lt t₁ t₂))
-    | .le t₁ t₂ => constLine (evalStaticAtom n (gateCoord w g) (.le t₁ t₂))
-    | .bit t₁ t₂ => constLine (evalStaticAtom n (gateCoord w g) (.bit t₁ t₂))
+  | .static _ a, _ =>
+    if a.eval n (gateCoord w g) then ⟨.and 0, Fin.elim0⟩ else ⟨.or 0, Fin.elim0⟩
+  | .letter _ b t, _ =>
+    let pos := evalTermNat n (gateCoord w g) t
+    if hpos : pos < n then
+      if b then ⟨.and 1, fun _ => .input ⟨pos, hpos⟩⟩
+      else ⟨.not, fun _ => .input ⟨pos, hpos⟩⟩
+    else ⟨.or 0, Fin.elim0⟩
   | .not _ c, hv =>
     ⟨.not, fun _ => .gate ⟨c * stride + g % stride, childGate_lt_parent hv.2 rfl⟩⟩
   | .or _ l r, hv =>
@@ -626,20 +595,16 @@ private theorem flatGateLineOfNode_arity_le (K n g : ℕ) (node : FlatNode)
     (hv : node.Valid K (g / 2 ^ (K * Nat.size n))) :
     (flatGateLineOfNode K n g node hv).op.arity ≤ n + 2 := by
   cases node with
-  | atom _ a =>
-    cases a <;> simp only [flatGateLineOfNode] <;> split_ifs <;>
-      simp only [Unbounded.Op.arity] <;> omega
+  | static _ _ | letter _ _ _ =>
+    simp only [flatGateLineOfNode]; split_ifs <;> simp only [Unbounded.Op.arity] <;> omega
   | not _ _ | or _ _ _ | all _ _ => simp only [flatGateLineOfNode, Unbounded.Op.arity]; omega
 
 private theorem flatGateLineOfNode_kind (K n g : ℕ) (node : FlatNode)
     (hv : node.Valid K (g / 2 ^ (K * Nat.size n))) :
     (AC0GateKind.ofOp (flatGateLineOfNode K n g node hv).op).toNat = nodeKindCode n g node := by
   cases node with
-  | atom _ a =>
-    cases a with
-    | letter b t => simp only [flatGateLineOfNode, nodeKindCode]; split_ifs <;> cases b <;> rfl
-    | falsum | eq _ _ | lt _ _ | le _ _ | bit _ _ =>
-      simp only [flatGateLineOfNode, nodeKindCode]; split_ifs <;> rfl
+  | static _ _ => simp only [flatGateLineOfNode, nodeKindCode]; split_ifs <;> rfl
+  | letter _ b _ => simp only [flatGateLineOfNode, nodeKindCode]; split_ifs <;> cases b <;> rfl
   | not _ _ | or _ _ _ | all _ _ => rfl
 
 private theorem flatGateLineOfNode_edge_iff (K n g j v : ℕ) (node : FlatNode)
@@ -648,37 +613,33 @@ private theorem flatGateLineOfNode_edge_iff (K n g j v : ℕ) (node : FlatNode)
       ((flatGateLineOfNode K n g node hv).wires ⟨j, hj⟩).toNat = v) ↔
       nodeEdgeMatch K n g j v node = true := by
   cases node with
-  | atom _ a =>
-    cases a with
-    | letter b t =>
-      dsimp only [flatGateLineOfNode]
-      simp only [nodeEdgeMatch, Bool.and_eq_true, decide_eq_true_eq]
-      by_cases hpos : t.evalNat n (gateCoord (Nat.size n) g) < n
-      · rw [dite_eq_left hpos]
-        cases b <;>
-          simp only [↓reduceIte, Bool.false_eq_true, Unbounded.Op.arity, hpos, true_and] <;>
-          exact ⟨fun ⟨hj, hw⟩ => ⟨by omega, hw.symm⟩, fun ⟨hj, hw⟩ => ⟨by omega, hw.symm⟩⟩
-      · rw [dite_eq_right hpos]
-        simp only [Unbounded.Op.arity, hpos, false_and, iff_false, not_exists]
-        intro hj; omega
-    | falsum | eq _ _ | lt _ _ | le _ _ | bit _ _ =>
-      dsimp only [flatGateLineOfNode]
-      simp only [nodeEdgeMatch, Bool.false_eq_true, iff_false, not_exists]
-      split_ifs <;> (intro hj; simp only [Unbounded.Op.arity] at hj; omega)
-  | not _ c =>
+  | static _ _ =>
+    dsimp only [flatGateLineOfNode]
+    simp only [nodeEdgeMatch, Bool.false_eq_true, iff_false, not_exists]
+    split_ifs <;> (intro hj; simp only [Unbounded.Op.arity] at hj; omega)
+  | letter _ b t =>
+    dsimp only [flatGateLineOfNode]
+    simp only [nodeEdgeMatch, Bool.and_eq_true, decide_eq_true_eq]
+    by_cases hpos : evalTermNat n (gateCoord (Nat.size n) g) t < n
+    · rw [dite_eq_left hpos]
+      cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Unbounded.Op.arity, hpos, true_and] <;>
+        exact ⟨fun ⟨hj, hw⟩ => ⟨by omega, hw.symm⟩, fun ⟨hj, hw⟩ => ⟨by omega, hw.symm⟩⟩
+    · rw [dite_eq_right hpos]
+      simp only [Unbounded.Op.arity, hpos, false_and, iff_false, not_exists]; intro hj; omega
+  | not _ _ =>
     simp only [flatGateLineOfNode, nodeEdgeMatch, Unbounded.Op.arity, Wire.toNat_gate,
       Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨fun ⟨hj, hw⟩ => ⟨by omega, hw.symm⟩, fun ⟨hj, hw⟩ => ⟨by omega, hw.symm⟩⟩
-  | or _ l r =>
+  | or _ _ _ =>
     simp only [flatGateLineOfNode, nodeEdgeMatch, Unbounded.Op.arity, Bool.or_eq_true,
       Bool.and_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨hj, hw⟩
-      by_cases hj0 : j = 0
-      · simp only [hj0, ↓reduceIte, Wire.toNat_gate] at hw; exact Or.inl ⟨hj0, hw.symm⟩
-      · simp only [hj0, ↓reduceIte, Wire.toNat_gate] at hw; exact Or.inr ⟨by omega, hw.symm⟩
+      by_cases hj0 : j = 0 <;> simp only [hj0, ↓reduceIte, Wire.toNat_gate] at hw
+      · exact Or.inl ⟨hj0, hw.symm⟩
+      · exact Or.inr ⟨by omega, hw.symm⟩
     · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> exact ⟨by decide, rfl⟩
-  | all m b =>
+  | all _ _ =>
     simp only [flatGateLineOfNode, nodeEdgeMatch, Unbounded.Op.arity, Wire.toNat_gate,
       Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨fun ⟨hj, hw⟩ => ⟨hj, hw.symm⟩, fun ⟨hj, hw⟩ => ⟨hj, hw.symm⟩⟩
@@ -700,32 +661,25 @@ private theorem flatGateLineOfNode_gate_div_lt (K n g : ℕ) (node : FlatNode)
     (hw : (flatGateLineOfNode K n g node hv).wires a = .gate j) :
     j.val / 2 ^ (K * Nat.size n) < g / 2 ^ (K * Nat.size n) := by
   cases node with
-  | atom _ a' =>
-    cases a' with
-    | letter b t =>
-      exact False.elim (wire_ne_gate_of_letter b (t.evalNat n (gateCoord (Nat.size n) g)) a j hw)
-    | falsum | eq _ _ | lt _ _ | le _ _ | bit _ _ =>
-      dsimp only [flatGateLineOfNode] at a
-      split_ifs at a <;> exact a.elim0
-  | not _ c =>
+  | static _ _ => dsimp only [flatGateLineOfNode] at a; split_ifs at a <;> exact a.elim0
+  | letter _ b t =>
+    exact False.elim (wire_ne_gate_of_letter b (evalTermNat n (gateCoord (Nat.size n) g) t) a j hw)
+  | not _ _ =>
     dsimp only [flatGateLineOfNode] at hw
-    have hjv := (congrArg Fin.val (Wire.gate.inj hw)).symm
-    rw [hjv, mul_add_div_right (by positivity), Nat.div_eq_of_lt (Nat.mod_lt _ (by positivity)),
-      Nat.add_zero]
+    rw [← congrArg Fin.val (Wire.gate.inj hw),
+      Nat.mul_add_div_of_lt _ (Nat.mod_lt _ (by positivity))]
     exact hv.2
-  | or _ l r =>
+  | or _ _ _ =>
     dsimp only [flatGateLineOfNode] at hw
-    split_ifs at hw <;> {
-      have hjv := (congrArg Fin.val (Wire.gate.inj hw)).symm
-      rw [hjv, mul_add_div_right (by positivity), Nat.div_eq_of_lt (Nat.mod_lt _ (by positivity)),
-        Nat.add_zero]
-      first | exact hv.2.1 | exact hv.2.2 }
-  | all m b =>
+    split_ifs at hw <;>
+      rw [← congrArg Fin.val (Wire.gate.inj hw),
+        Nat.mul_add_div_of_lt _ (Nat.mod_lt _ (by positivity))]
+    · exact hv.2.1
+    · exact hv.2.2
+  | all m _ =>
     dsimp only [flatGateLineOfNode] at hw
-    have hjv := (congrArg Fin.val (Wire.gate.inj hw)).symm
-    have hlow := allChildGate_low_lt (w := Nat.size n) (K := K) (m := m) (j := a.val) (g := g)
-      hv.1 (lt_trans a.isLt (Nat.lt_size_self n))
-    rw [hjv, mul_add_div_right (by positivity), Nat.div_eq_of_lt hlow, Nat.add_zero]
+    rw [← congrArg Fin.val (Wire.gate.inj hw),
+      Nat.mul_add_div_of_lt _ (allChildGate_low_lt hv.1 (lt_trans a.isLt (Nat.lt_size_self n)))]
     exact hv.2
 
 private def flatGateLine (nodes : List FlatNode) (K : ℕ)
@@ -772,7 +726,7 @@ private theorem flatCircuit_depth_le (nodes : List FlatNode) (K : ℕ)
       simp only [Pi.one_apply, Line.mapWires, Function.comp_apply]
       refine Nat.add_le_add_right (Finset.sup_le fun a _ => ?_) 1
       cases hwf : (f k).wires a with
-      | input i => simp only [Wire.castLE, Program.wireDepths_input, Nat.zero_le]
+      | input _ => simp only [Wire.castLE, Program.wireDepths_input, Nat.zero_le]
       | gate j' =>
         simp only [Wire.castLE, Program.wireDepths_gateWire]
         have hj_lt : j'.val / stride < id :=
@@ -788,26 +742,30 @@ private theorem flatCircuit_depth_le (nodes : List FlatNode) (K : ℕ)
 
 /-! #### Compilation correctness and semantic equivalence -/
 
-private theorem compileAcc_prefix_length (acc : List FlatNode) {m : ℕ} (φ : FOAst m) :
-    acc <+: (compileAcc acc φ).1 ∧ (compileAcc acc φ).2 + 1 = (compileAcc acc φ).1.length := by
+private theorem compileAcc_prefix_lt (acc : List FlatNode) {m : ℕ} (φ : FOAst m) :
+    acc <+: compileAcc acc φ ∧ acc.length < (compileAcc acc φ).length := by
   induction φ generalizing acc with
-  | atom _ => exact ⟨List.prefix_append _ _, by simp only [compileAcc, List.length_append,
-      List.length_singleton]⟩
-  | not ψ ih | all ψ ih =>
-    exact ⟨(ih acc).1.trans (List.prefix_append _ _), by simp only [compileAcc, List.length_append,
-      List.length_singleton]⟩
-  | or ψ₁ ψ₂ ih₁ ih₂ =>
-    exact ⟨(ih₁ acc).1.trans ((ih₂ _).1.trans (List.prefix_append _ _)), by
-      simp only [compileAcc, List.length_append, List.length_singleton]⟩
+  | static _ | letter _ _ =>
+    refine ⟨List.prefix_append _ _, ?_⟩
+    simp only [compileAcc, List.length_append, List.length_singleton]; omega
+  | not _ ih | all _ ih =>
+    obtain ⟨hp, hl⟩ := ih acc
+    refine ⟨hp.trans (List.prefix_append _ _), ?_⟩
+    simp only [compileAcc, List.length_append, List.length_singleton]; omega
+  | or _ _ ih₁ ih₂ =>
+    obtain ⟨hp₁, hl₁⟩ := ih₁ acc
+    obtain ⟨hp₂, hl₂⟩ := ih₂ (compileAcc acc _)
+    refine ⟨hp₁.trans (hp₂.trans (List.prefix_append _ _)), ?_⟩
+    simp only [compileAcc, List.length_append, List.length_singleton]; omega
 
 private theorem compileAcc_valid (acc : List FlatNode) {m : ℕ} (φ : FOAst m) :
     (∀ i (hi : i < acc.length), FlatNode.Valid (maxListArity acc) i acc[i]) →
-    ∀ i (hi : i < (compileAcc acc φ).1.length),
-      FlatNode.Valid (maxListArity (compileAcc acc φ).1) i (compileAcc acc φ).1[i] := by
+    ∀ i (hi : i < (compileAcc acc φ).length),
+      FlatNode.Valid (maxListArity (compileAcc acc φ)) i (compileAcc acc φ)[i] := by
   have hmono {K₁ K₂ idx : ℕ} {node : FlatNode} (hK : K₁ ≤ K₂) (hv : node.Valid K₁ idx) :
       node.Valid K₂ idx := by
     cases node with
-    | atom _ _ => exact hv.trans hK
+    | static _ _ | letter _ _ _ => exact hv.trans hK
     | not _ _ | or _ _ _ | all _ _ => exact ⟨hv.1.trans hK, hv.2⟩
   have happend (l : List FlatNode) (node : FlatNode)
       (hl : ∀ i (hi : i < l.length), FlatNode.Valid (maxListArity l) i l[i])
@@ -817,275 +775,221 @@ private theorem compileAcc_valid (acc : List FlatNode) {m : ℕ} (φ : FOAst m) 
     simp only [List.length_append, List.length_singleton] at hi
     by_cases hlt : i < l.length
     · rw [List.getElem_append_left hlt]
-      exact hmono (by
-        simp only [maxListArity, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        exact le_max_left _ _) (hl i hlt)
+      refine hmono ?_ (hl i hlt)
+      simp only [maxListArity, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      exact le_max_left _ _
     · obtain rfl : i = l.length := by omega
       rw [List.getElem_append_right le_rfl]
       simpa only [Nat.sub_self, List.getElem_singleton] using
         hmono (le_maxListArity_of_mem
           (List.mem_append_right l (List.mem_singleton_self node))) hnode
   induction φ generalizing acc with
-  | @atom m a => intro hacc; exact happend acc (.atom m a) hacc le_rfl
+  | @static m a => exact fun hacc => happend acc (.static m a) hacc le_rfl
+  | @letter m b t => exact fun hacc => happend acc (.letter m b t) hacc le_rfl
   | @not m ψ ih =>
-    intro hacc
-    have hlen₁ := (compileAcc_prefix_length acc ψ).2
-    have hacc₁ := ih acc hacc
-    rcases h1 : compileAcc acc ψ with ⟨l₁, idx₁⟩
-    rw [h1] at hlen₁ hacc₁
-    simpa only [compileAcc, h1] using
-      happend l₁ (.not m idx₁) hacc₁ ⟨le_rfl, by dsimp only at hlen₁; omega⟩
+    intro hacc; have := (compileAcc_prefix_lt acc ψ).2
+    exact happend _ (.not m _) (ih acc hacc) ⟨le_rfl, by omega⟩
   | @or m ψ₁ ψ₂ ih₁ ih₂ =>
     intro hacc
-    have hlen₁ := (compileAcc_prefix_length acc ψ₁).2
-    have hacc₁ := ih₁ acc hacc
-    rcases h1 : compileAcc acc ψ₁ with ⟨l₁, idx₁⟩
-    rw [h1] at hlen₁ hacc₁
-    obtain ⟨hp₂, hlen₂⟩ := compileAcc_prefix_length l₁ ψ₂
-    have hacc₂ := ih₂ l₁ hacc₁
-    rcases h2 : compileAcc l₁ ψ₂ with ⟨l₂, idx₂⟩
-    rw [h2] at hp₂ hlen₂ hacc₂
-    dsimp only at hlen₁ hp₂ hlen₂
+    have := (compileAcc_prefix_lt acc ψ₁).2
+    obtain ⟨hp₂, hl₂⟩ := compileAcc_prefix_lt (compileAcc acc ψ₁) ψ₂
     have := hp₂.length_le
-    simpa only [compileAcc, h1, h2] using happend l₂ (.or m idx₁ idx₂) hacc₂
-      ⟨le_rfl, by omega, by omega⟩
+    exact happend _ (.or m _ _) (ih₂ _ (ih₁ acc hacc)) ⟨le_rfl, by omega, by omega⟩
   | @all m ψ ih =>
-    intro hacc
-    have hlen₁ := (compileAcc_prefix_length acc ψ).2
-    have hacc₁ := ih acc hacc
-    rcases h1 : compileAcc acc ψ with ⟨l₁, idx₁⟩
-    rw [h1] at hlen₁ hacc₁
-    simpa only [compileAcc, h1] using
-      happend l₁ (.all m idx₁) hacc₁ ⟨le_rfl, by dsimp only at hlen₁; omega⟩
+    intro hacc; have := (compileAcc_prefix_lt acc ψ).2
+    exact happend _ (.all m _) (ih acc hacc) ⟨le_rfl, by omega⟩
 
-private theorem eval_dite_line {n N g : ℕ} {p : Program Unbounded.signature n N}
-    {x : Fin n → Bool} {P : Prop} [hdec : Decidable P] (hP : P)
-    (l₁ : P → Line Unbounded.signature n g) (l₂ : ¬P → Line Unbounded.signature n g) (hg : g ≤ N) :
-    Unbounded.interpretation (if h : P then l₁ h else l₂ h).op
-      (fun a => p.trace Unbounded.interpretation x
-        (Wire.castLE hg ((if h : P then l₁ h else l₂ h).wires a))) =
-    Unbounded.interpretation (l₁ hP).op
-      (fun a => p.trace Unbounded.interpretation x (Wire.castLE hg ((l₁ hP).wires a))) := by
-  cases hdec with | isFalse h => exact absurd hP h | isTrue _ => rfl
+private theorem eval_letterLine {n N g : ℕ} {p : Program Unbounded.signature n N}
+    {x : Fin n → Bool} (b : Bool) {pos : ℕ} (hpos : pos < n) (hg : g ≤ N) :
+    let line : Line Unbounded.signature n g :=
+      if h : pos < n then
+        if b then ⟨.and 1, fun _ => .input ⟨pos, h⟩⟩ else ⟨.not, fun _ => .input ⟨pos, h⟩⟩
+      else ⟨.or 0, Fin.elim0⟩
+    Unbounded.interpretation line.op (fun a => p.trace Unbounded.interpretation x
+      (Wire.castLE hg (line.wires a))) = decide (x ⟨pos, hpos⟩ = b) := by
+  intro line
+  have step : ∀ (l₁ l₂ : Line Unbounded.signature n g), l₁ = l₂ →
+      Unbounded.interpretation l₁.op (fun a => p.trace Unbounded.interpretation x
+        (Wire.castLE hg (l₁.wires a))) =
+      Unbounded.interpretation l₂.op (fun a => p.trace Unbounded.interpretation x
+        (Wire.castLE hg (l₂.wires a))) := by
+    rintro _ _ rfl; rfl
+  cases b
+  · rw [step line ⟨.not, fun _ => .input ⟨pos, hpos⟩⟩
+      (by simp only [line, hpos, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte])]
+    simp only [Unbounded.interpretation_not, Wire.castLE, Program.trace_input]
+    cases x ⟨pos, hpos⟩ <;> rfl
+  · rw [step line ⟨.and 1, fun _ => .input ⟨pos, hpos⟩⟩
+      (by simp only [line, hpos, ↓reduceDIte, ↓reduceIte])]
+    simp only [Unbounded.interpretation_and, Wire.castLE, Program.trace_input, Fin.forall_fin_one]
 
-private theorem eval_ite_line {n N g : ℕ} {p : Program Unbounded.signature n N}
-    {x : Fin n → Bool} {c : Bool} (l₁ l₂ : Line Unbounded.signature n g) (hg : g ≤ N) :
-    Unbounded.interpretation (if c then l₁ else l₂).op
-      (fun a => p.trace Unbounded.interpretation x
-        (Wire.castLE hg ((if c then l₁ else l₂).wires a))) =
-    if c then
-      Unbounded.interpretation l₁.op
-        (fun a => p.trace Unbounded.interpretation x (Wire.castLE hg (l₁.wires a)))
-    else
-      Unbounded.interpretation l₂.op
-        (fun a => p.trace Unbounded.interpretation x (Wire.castLE hg (l₂.wires a))) := by
-  cases c <;> rfl
-
-private theorem eval_flatGateLineOfNode_atom {K n N g m : ℕ}
-    {p : Program Unbounded.signature n N} {x : Fin n → Bool} (a : FOAtom m)
-    (hv : (FlatNode.atom m a).Valid K (g / 2 ^ (K * Nat.size n))) (hg : g ≤ N)
-    (hpos_lt : ∀ b t, a = .letter b t → t.evalNat n (gateCoord (Nat.size n) g) < n) :
-    Unbounded.interpretation (flatGateLineOfNode K n g (.atom m a) hv).op
-      (fun i => p.trace Unbounded.interpretation x
-        (Wire.castLE hg ((flatGateLineOfNode K n g (.atom m a) hv).wires i))) =
-      a.eval n x (gateCoord (Nat.size n) g) := by
-  have hconst (b : Bool) :
-      Unbounded.interpretation
-        (if b then (⟨.and 0, Fin.elim0⟩ : Line Unbounded.signature n g) else ⟨.or 0, Fin.elim0⟩).op
-        (fun i => p.trace Unbounded.interpretation x
-          (Wire.castLE hg ((if b then (⟨.and 0, Fin.elim0⟩ : Line Unbounded.signature n g)
-            else ⟨.or 0, Fin.elim0⟩).wires i))) = b := by
-    cases b
-    · exact decide_eq_false fun ⟨j, _⟩ => j.elim0
-    · exact decide_eq_true fun j => j.elim0
-  cases a with
-  | letter b t =>
-    have hlt := hpos_lt b t rfl
-    dsimp only [flatGateLineOfNode, FOAtom.eval]
-    rw [eval_dite_line hlt _ _ hg, eval_ite_line _ _ hg, dite_eq_left hlt]
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte, Unbounded.interpretation_not, Wire.castLE,
-        Program.trace_input]
-      cases x ⟨t.evalNat n (gateCoord (Nat.size n) g), hlt⟩ <;> rfl
-    · simp only [↓reduceIte, Unbounded.interpretation_and, Wire.castLE, Program.trace_input,
-        Fin.forall_fin_one]
-  | falsum | eq _ _ | lt _ _ | le _ _ | bit _ _ => exact hconst _
+private theorem flatCircuit_trace_gate {nodes : List FlatNode} {K : ℕ}
+    (hvalid : ∀ i (hi : i < nodes.length), FlatNode.Valid K i nodes[i])
+    {n : ℕ} (x : BitString n) (l : List FlatNode) (node : FlatNode) (hpref : l ++ [node] <+: nodes)
+    (g : Fin (nodes.length * 2 ^ (K * Nat.size n)))
+    (hgid : g.val / 2 ^ (K * Nat.size n) = (l ++ [node]).length - 1) :
+    ∃ hv : node.Valid K (g.val / 2 ^ (K * Nat.size n)),
+      g.val / 2 ^ (K * Nat.size n) = l.length ∧
+      (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x (.gate g) =
+      Unbounded.interpretation (flatGateLineOfNode K n g.val node hv).op fun a =>
+        (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
+          (Wire.castLE g.isLt.le ((flatGateLineOfNode K n g.val node hv).wires a)) := by
+  have hgid' : g.val / 2 ^ (K * Nat.size n) = l.length := by
+    simp only [List.length_append, List.length_singleton] at hgid; omega
+  have hlt := (Nat.div_lt_iff_lt_mul (by positivity)).mpr g.isLt
+  have hget := List.IsPrefix.getElem hpref (i := l.length)
+    (by simp only [List.length_append, List.length_singleton]; omega)
+  have hnode : nodes[g.val / 2 ^ (K * Nat.size n)]'hlt = node := by
+    simpa only [hgid', List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton]
+      using hget.symm
+  have hv : node.Valid K (g.val / 2 ^ (K * Nat.size n)) := hnode ▸ hvalid _ hlt
+  refine ⟨hv, hgid', ?_⟩
+  rw [Program.trace_gate, Program.lines_ofLines]
+  have hcongr : ∀ (l₁ l₂ : Line Unbounded.signature n g.val), l₁ = l₂ →
+      Unbounded.interpretation l₁.op (fun a =>
+        (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
+          (Wire.castLE g.isLt.le (l₁.wires a))) =
+      Unbounded.interpretation l₂.op (fun a =>
+        (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
+          (Wire.castLE g.isLt.le (l₂.wires a))) := by
+    rintro _ _ rfl; rfl
+  simp only [flatGateLine, Line.mapWires, Function.comp_apply]
+  have hline : ∀ (nd : FlatNode) (h₁ : nd.Valid K (g.val / 2 ^ (K * Nat.size n))), nd = node →
+      flatGateLineOfNode K n g.val nd h₁ = flatGateLineOfNode K n g.val node hv := by
+    rintro _ _ rfl; rfl
+  exact hcongr _ _ (hline _ _ hnode)
 
 private theorem flatCircuit_eval_compileAcc {nodes : List FlatNode} {K : ℕ}
     (hvalid : ∀ i (hi : i < nodes.length), FlatNode.Valid K i nodes[i])
     {n : ℕ} (hn : 2 ≤ n) (x : BitString n) :
     ∀ {m : ℕ} (φ : FOAst m) (acc : List FlatNode),
-      (compileAcc acc φ).1 <+: nodes →
-      ∀ (v : Fin m → Fin n) (g : Fin (nodes.length * 2 ^ (K * Nat.size n))),
-        g.val / 2 ^ (K * Nat.size n) = (compileAcc acc φ).2 →
-        (∀ r : Fin m, gateCoord (Nat.size n) g.val r.val = (v r).val) →
+      compileAcc acc φ <+: nodes →
+      ∀ (env : ℕ → ℕ) (g : Fin (nodes.length * 2 ^ (K * Nat.size n))),
+        g.val / 2 ^ (K * Nat.size n) = (compileAcc acc φ).length - 1 →
+        (∀ r : Fin m, gateCoord (Nat.size n) g.val r.val = env r.val) →
+        (∀ r : Fin m, env r.val < n) →
         (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
-          (.gate g) = φ.eval n x v := by
-  have htrace_append (l : List FlatNode) (node : FlatNode) (hpref : l ++ [node] <+: nodes)
-      (g : Fin (nodes.length * 2 ^ (K * Nat.size n)))
-      (hgid : g.val / 2 ^ (K * Nat.size n) = l.length) :
-      ∃ hv : node.Valid K (g.val / 2 ^ (K * Nat.size n)),
-        (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
-          (.gate g) =
-        Unbounded.interpretation (flatGateLineOfNode K n g.val node hv).op fun a =>
-          (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
-            (Wire.castLE g.isLt.le ((flatGateLineOfNode K n g.val node hv).wires a)) := by
-    have hlt := (Nat.div_lt_iff_lt_mul (by positivity)).mpr g.isLt
-    have hget := List.IsPrefix.getElem hpref (i := l.length)
-      (by simp only [List.length_append, List.length_singleton]; omega)
-    have hnode : nodes[g.val / 2 ^ (K * Nat.size n)]'hlt = node := by
-      simpa only [hgid, List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton]
-        using hget.symm
-    have hv : node.Valid K (g.val / 2 ^ (K * Nat.size n)) := hnode ▸ hvalid _ hlt
-    refine ⟨hv, trace_ofLines_eq _ Unbounded.interpretation x g _ ?_⟩
-    have hcongr : ∀ (nd : FlatNode) (h₁ : nd.Valid K (g.val / 2 ^ (K * Nat.size n)))
-        (h₂ : node.Valid K (g.val / 2 ^ (K * Nat.size n))),
-        nd = node → flatGateLineOfNode K n g.val nd h₁ = flatGateLineOfNode K n g.val node h₂ := by
-      rintro _ _ _ rfl
-      rfl
-    exact hcongr _ _ hv hnode
+          (.gate g) = φ.eval n (fun i => (List.ofFn x).getD i false) env := by
+  set prog := Program.ofLines (flatGateLine nodes K hvalid n)
+  set bits : ℕ → Bool := fun i => (List.ofFn x).getD i false
   have heval_child {m : ℕ} {ψ : FOAst m} {acc' : List FlatNode}
-      (ih : ∀ acc, (compileAcc acc ψ).1 <+: nodes → ∀ (v : Fin m → Fin n)
-        (g : Fin (nodes.length * 2 ^ (K * Nat.size n))),
-        g.val / 2 ^ (K * Nat.size n) = (compileAcc acc ψ).2 →
-        (∀ r : Fin m, gateCoord (Nat.size n) g.val r.val = (v r).val) →
-        (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
-          (.gate g) = ψ.eval n x v)
-      (hpref' : (compileAcc acc' ψ).1 <+: nodes) (v : Fin m → Fin n)
+      (ih : ∀ acc, compileAcc acc ψ <+: nodes →
+        ∀ env (g : Fin (nodes.length * 2 ^ (K * Nat.size n))),
+          g.val / 2 ^ (K * Nat.size n) = (compileAcc acc ψ).length - 1 →
+          (∀ r : Fin m, gateCoord (Nat.size n) g.val r.val = env r.val) →
+          (∀ r : Fin m, env r.val < n) →
+          prog.trace Unbounded.interpretation x (.gate g) = ψ.eval n bits env)
+      (hpref' : compileAcc acc' ψ <+: nodes) (env : ℕ → ℕ)
       (g : Fin (nodes.length * 2 ^ (K * Nat.size n))) (hvm : m ≤ K)
-      (henv : ∀ r : Fin m, gateCoord (Nat.size n) g.val r.val = (v r).val) {idx : ℕ}
-      (hidx : (compileAcc acc' ψ).2 = idx) (hc_lt : idx < g.val / 2 ^ (K * Nat.size n)) :
-      (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
-          (.gate ⟨idx * 2 ^ (K * Nat.size n) + g.val % 2 ^ (K * Nat.size n),
-            lt_trans (childGate_lt_parent hc_lt rfl) g.isLt⟩) =
-        ψ.eval n x v :=
-    ih acc' hpref' v _ (by
-      dsimp only
-      rw [mul_add_div_right (by positivity), Nat.div_eq_of_lt (Nat.mod_lt _ (by positivity)),
-        Nat.add_zero, hidx]) fun r => by
-      have hrK : r.val < K := lt_of_lt_of_le r.isLt hvm
-      rw [gateCoord_mul_two_pow_add hrK, gateCoord_mod_two_pow hrK]
-      exact henv r
+      (henv : ∀ r : Fin m, gateCoord (Nat.size n) g.val r.val = env r.val)
+      (hlt : ∀ r : Fin m, env r.val < n)
+      (hc_lt : (compileAcc acc' ψ).length - 1 < g.val / 2 ^ (K * Nat.size n)) :
+      prog.trace Unbounded.interpretation x (.gate ⟨((compileAcc acc' ψ).length - 1) *
+        2 ^ (K * Nat.size n) + g.val % 2 ^ (K * Nat.size n),
+        lt_trans (childGate_lt_parent hc_lt rfl) g.isLt⟩) = ψ.eval n bits env :=
+    ih acc' hpref' env _ (Nat.mul_add_div_of_lt _ (Nat.mod_lt _ (by positivity)))
+      (fun r => by rw [gateCoord_mul_two_pow_add (lt_of_lt_of_le r.isLt hvm),
+        gateCoord_mod_two_pow (lt_of_lt_of_le r.isLt hvm), henv r]) hlt
   intro m φ
   induction φ with
-  | @atom m a =>
-    intro acc hpref v g hgid henv
-    obtain ⟨hv, htr⟩ := htrace_append acc (.atom m a) hpref g hgid
-    have hterm_eq (t : SimpleTerm m) :
-        t.evalNat n (gateCoord (Nat.size n) g.val) =
-          t.evalNat n (fun r => if h : r < m then (v ⟨r, h⟩).val else 0) := by
-      cases t with
-      | var i =>
-        simp only [SimpleTerm.evalNat, i.isLt, ↓reduceDIte]
-        exact henv i
-      | zero | one | max => rfl
-    rw [htr, eval_flatGateLineOfNode_atom a hv g.isLt.le (fun _ t _ => by
-      rw [hterm_eq]
-      cases t with
-      | var i =>
-        simp only [SimpleTerm.evalNat, i.isLt, ↓reduceDIte]
-        exact (v i).isLt
-      | zero | one | max =>
-        simp only [SimpleTerm.evalNat]
-        omega)]
-    cases a <;> simp only [FOAst.eval, FOAtom.eval, hterm_eq]
+  | @static m a =>
+    intro acc hpref env g hgid henv _
+    obtain ⟨hv, _, htr⟩ := flatCircuit_trace_gate hvalid x acc (.static m a) hpref g hgid
+    rw [htr, FOAst.eval, ← a.eval_congr henv]
+    dsimp only [flatGateLineOfNode]
+    cases a.eval n (gateCoord (Nat.size n) g.val)
+    · exact decide_eq_false fun ⟨j, _⟩ => j.elim0
+    · exact decide_eq_true fun j => j.elim0
+  | @letter m b t =>
+    intro acc hpref env g hgid henv hlt
+    obtain ⟨hv, _, htr⟩ := flatCircuit_trace_gate hvalid x acc (.letter m b t) hpref g hgid
+    have hpos_eq : evalTermNat n (gateCoord (Nat.size n) g.val) t = evalTermNat n env t :=
+      evalTermNat_congr henv t
+    have hpos : evalTermNat n (gateCoord (Nat.size n) g.val) t < n :=
+      hpos_eq ▸ evalTermNat_lt hn hlt t
+    rw [htr, FOAst.eval]
+    dsimp only [flatGateLineOfNode]
+    rw [eval_letterLine b hpos g.isLt.le,
+      show decide (evalTermNat n env t < n) = true from decide_eq_true (hpos_eq ▸ hpos),
+      Bool.true_and]
+    simp only [bits, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hpos_eq ▸ hpos, ↓reduceDIte,
+      Option.getD_some, hpos_eq]
   | @not m ψ ih =>
-    intro acc hpref v g hgid henv
-    have hlen₁ := (compileAcc_prefix_length acc ψ).2
-    rcases h1 : compileAcc acc ψ with ⟨l₁, idx₁⟩
-    rw [h1] at hlen₁
-    simp only [compileAcc, h1] at hpref hgid
-    have hpref₁ : (compileAcc acc ψ).1 <+: nodes :=
-      h1 ▸ (List.prefix_append l₁ [.not m idx₁]).trans hpref
-    obtain ⟨hv, htr⟩ := htrace_append l₁ (.not m idx₁) hpref g hgid
+    intro acc hpref env g hgid henv hlt
+    have hlen₁ := (compileAcc_prefix_lt acc ψ).2
+    obtain ⟨hv, hgid', htr⟩ := flatCircuit_trace_gate hvalid x _ (.not m _) hpref g hgid
     rw [htr]
     simp only [flatGateLineOfNode, FOAst.eval, Unbounded.interpretation_not, Wire.castLE,
       Fin.castLE_mk]
-    exact congrArg (!·) (heval_child ih hpref₁ v g hv.1 henv (by rw [h1])
-      (by dsimp only at hlen₁; omega))
+    exact congrArg (!·) (heval_child ih ((List.prefix_append _ _).trans hpref) env g hv.1 henv hlt
+      (by omega))
   | @or m ψ₁ ψ₂ ih₁ ih₂ =>
-    intro acc hpref v g hgid henv
-    have hlen₁ := (compileAcc_prefix_length acc ψ₁).2
-    rcases h1 : compileAcc acc ψ₁ with ⟨l₁, idx₁⟩
-    rw [h1] at hlen₁
-    obtain ⟨hp₂, hlen₂⟩ := compileAcc_prefix_length l₁ ψ₂
-    rcases h2 : compileAcc l₁ ψ₂ with ⟨l₂, idx₂⟩
-    rw [h2] at hp₂ hlen₂
-    simp only [compileAcc, h1, h2] at hpref hgid
-    have hpref₂ : (compileAcc l₁ ψ₂).1 <+: nodes :=
-      h2 ▸ (List.prefix_append l₂ [.or m idx₁ idx₂]).trans hpref
-    have hpref₁ : (compileAcc acc ψ₁).1 <+: nodes := h1 ▸ hp₂.trans (by rwa [h2] at hpref₂)
-    obtain ⟨hv, htr⟩ := htrace_append l₂ (.or m idx₁ idx₂) hpref g hgid
-    have hle12 : l₁.length ≤ l₂.length := hp₂.length_le
-    have hleft := heval_child ih₁ hpref₁ v g hv.1 henv (by rw [h1]) (by dsimp only at hlen₁; omega)
-    have hright := heval_child ih₂ hpref₂ v g hv.1 henv (by rw [h2]) (by dsimp only at hlen₂; omega)
+    intro acc hpref env g hgid henv hlt
+    have hlen₁ := (compileAcc_prefix_lt acc ψ₁).2
+    obtain ⟨hp₂, hlen₂⟩ := compileAcc_prefix_lt (compileAcc acc ψ₁) ψ₂
+    obtain ⟨hv, hgid', htr⟩ := flatCircuit_trace_gate hvalid x _ (.or m _ _) hpref g hgid
+    have hpref₂ : compileAcc (compileAcc acc ψ₁) ψ₂ <+: nodes :=
+      (List.prefix_append _ _).trans hpref
+    have hle12 := hp₂.length_le
+    have hleft := heval_child ih₁ (hp₂.trans hpref₂) env g hv.1 henv hlt (by omega)
+    have hright := heval_child ih₂ hpref₂ env g hv.1 henv hlt (by omega)
+    dsimp only [prog] at hleft hright
     rw [htr]
     simp only [flatGateLineOfNode, FOAst.eval, Unbounded.interpretation_or]
-    rw [Bool.eq_iff_iff, decide_eq_true_eq, Bool.or_eq_true, Fin.exists_fin_two]
-    simp only [Fin.val_zero, ↓reduceIte, Fin.val_one, Nat.one_ne_zero, Wire.castLE, Fin.castLE_mk,
-      hleft, hright]
+    rw [Bool.eq_iff_iff]
+    simp only [decide_eq_true_eq, Bool.or_eq_true, Fin.exists_fin_two, Fin.val_zero, ↓reduceIte,
+      Fin.val_one, Nat.one_ne_zero, Wire.castLE, Fin.castLE_mk, hleft, hright]
   | @all m ψ ih =>
-    intro acc hpref v g hgid henv
-    have hlen₁ := (compileAcc_prefix_length acc ψ).2
-    rcases h1 : compileAcc acc ψ with ⟨l₁, idx₁⟩
-    rw [h1] at hlen₁
-    simp only [compileAcc, h1] at hpref hgid
-    have hpref₁ : (compileAcc acc ψ).1 <+: nodes :=
-      h1 ▸ (List.prefix_append l₁ [.all m idx₁]).trans hpref
-    obtain ⟨hv, htr⟩ := htrace_append l₁ (.all m idx₁) hpref g hgid
+    intro acc hpref env g hgid henv hlt
+    have hlen₁ := (compileAcc_prefix_lt acc ψ).2
+    obtain ⟨hv, hgid', htr⟩ := flatCircuit_trace_gate hvalid x _ (.all m _) hpref g hgid
+    have hchild (j : Fin n) :
+        (Program.ofLines (flatGateLine nodes K hvalid n)).trace Unbounded.interpretation x
+          (.gate ⟨((compileAcc acc ψ).length - 1) * 2 ^ (K * Nat.size n) +
+            (j.val * 2 ^ (m * Nat.size n) + g.val % 2 ^ (m * Nat.size n)),
+            lt_trans (allChildGate_lt_parent (by omega) rfl hv.1
+              (lt_trans j.isLt (Nat.lt_size_self n))) g.isLt⟩) =
+        ψ.eval n bits (Function.update env m j.val) :=
+      have hjw := lt_trans j.isLt (Nat.lt_size_self n)
+      ih acc ((List.prefix_append _ _).trans hpref) (Function.update env m j.val) _
+        (Nat.mul_add_div_of_lt _ (allChildGate_low_lt hv.1 hjw))
+        (fun r => (gateCoord_allChild hv.1 hjw r).trans
+          (Fin.lastCases (by simp only [Fin.val_last, Function.update_self])
+            (fun r' => by simp only [Fin.val_castSucc, Function.update_of_ne (Nat.ne_of_lt r'.isLt),
+              henv r']) r))
+        (fun r => Fin.lastCases (by simp only [Fin.val_last, Function.update_self]; exact j.isLt)
+          (fun (r' : Fin m) => by
+            simp only [Fin.val_castSucc, Function.update_of_ne (Nat.ne_of_lt r'.isLt)]
+            exact hlt r') r)
     rw [htr]
     simp only [flatGateLineOfNode, FOAst.eval, Unbounded.interpretation_and, Wire.castLE,
       Fin.castLE_mk]
-    congr 1
-    refine propext (forall_congr' fun j => ?_)
-    have hlow := allChildGate_low_lt (w := Nat.size n) (K := K) (m := m) (j := j.val) (g := g.val)
-      hv.1 (lt_trans j.isLt (Nat.lt_size_self n))
-    have hchild := ih acc hpref₁ (Fin.snoc v j)
-      ⟨idx₁ * 2 ^ (K * Nat.size n) + (j.val * 2 ^ (m * Nat.size n) + g.val % 2 ^ (m * Nat.size n)),
-        lt_trans (allChildGate_lt_parent (by dsimp only at hlen₁; omega) rfl hv.1
-          (lt_trans j.isLt (Nat.lt_size_self n))) g.isLt⟩
-      (by
-        rw [h1]
-        dsimp only
-        rw [mul_add_div_right (by positivity), Nat.div_eq_of_lt hlow, Nat.add_zero])
-      (fun r => by
-        rw [gateCoord_allChild hv.1 (lt_trans j.isLt (Nat.lt_size_self n)) r]
-        refine Fin.lastCases ?_ (fun r' => ?_) r
-        · simp only [Fin.lastCases_last, Fin.snoc_last]
-        · simp only [Fin.lastCases_castSucc, Fin.snoc_castSucc]
-          exact henv r')
-    rw [hchild]
+    rw [Bool.eq_iff_iff]
+    simp only [decide_eq_true_eq, hchild]
+    exact ⟨fun h j hj => h ⟨j, hj⟩, fun h j => h j.val j.isLt⟩
 
 /-! #### Linear-time DCL decider for compiled `FlatNode` circuits -/
 
-private theorem deg_evalTerm (n_fn g_fn : TC0DCLQuery → ℕ)
-    (hn : ComputableInDegree n_fn encTC0DCLQuery encNat 1 1)
-    (hg : ComputableInDegree g_fn encTC0DCLQuery encNat 1 1)
-    {m : ℕ} (t : SimpleTerm m) :
-    ComputableInDegree (fun q => t.evalNat (n_fn q) (gateCoord (Nat.size (n_fn q)) (g_fn q)))
+private theorem deg_evalTerm {m : ℕ}
+    (t : (Cslib.Logic.FO.Ordered.language (Cslib.Logic.WordMSO.wordLanguage Bool)).Term
+      (Empty ⊕ Fin m)) :
+    ComputableInDegree
+      (fun q : TC0DCLQuery => evalTermNat q.inputLen (gateCoord (Nat.size q.inputLen) q.arg0) t)
       encTC0DCLQuery encNat 1 1 := by
-  cases t with
-  | var i =>
-    have hw := deg_comp11 natSizeUnary hn
-    have hdiv := deg_comp11 shiftRightNat (hg.prod (deg_comp11 (deg_unaryConstMul i.val) hw))
-    exact deg_comp11 modTwoPowNat (hdiv.prod hw)
-  | zero => exact deg_const1 0
-  | one => exact deg_const1 1
-  | max => exact deg_comp11 ComputableInDegree.natPred hn
+  rcases t with (e | i) | ⟨f | c, _⟩
+  · exact e.elim
+  · dsimp only [evalTermNat, gateCoord]; degree
+  · exact f.elim
+  · cases c <;> (dsimp only [evalTermNat, Cslib.Logic.FO.Ordered.NumericFunction.index]; degree)
 
-private theorem deg_evalStaticAtom (n_fn g_fn : TC0DCLQuery → ℕ)
-    (hn : ComputableInDegree n_fn encTC0DCLQuery encNat 1 1)
-    (hg : ComputableInDegree g_fn encTC0DCLQuery encNat 1 1)
-    {m : ℕ} (a : FOAtom m) :
-    ComputableInDegree (fun q => evalStaticAtom (n_fn q) (gateCoord (Nat.size (n_fn q)) (g_fn q)) a)
+private theorem deg_evalStaticAtom {m : ℕ} (a : StaticAtom m) :
+    ComputableInDegree
+      (fun q : TC0DCLQuery => a.eval q.inputLen (gateCoord (Nat.size q.inputLen) q.arg0))
       encTC0DCLQuery encBool 1 1 := by
   cases a with
-  | falsum | letter _ _ => exact deg_const1 false
-  | eq t₁ t₂ => exact natEq_one (deg_evalTerm n_fn g_fn hn hg t₁) (deg_evalTerm n_fn g_fn hn hg t₂)
-  | lt t₁ t₂ => exact natLt_one (deg_evalTerm n_fn g_fn hn hg t₁) (deg_evalTerm n_fn g_fn hn hg t₂)
-  | le t₁ t₂ => exact natLe_one (deg_evalTerm n_fn g_fn hn hg t₁) (deg_evalTerm n_fn g_fn hn hg t₂)
-  | bit t₁ t₂ =>
-    exact deg_bin11 natTestBit (deg_evalTerm n_fn g_fn hn hg t₁) (deg_evalTerm n_fn g_fn hn hg t₂)
+  | falsum => degree [StaticAtom.eval]
+  | eq t₁ t₂ | lt t₁ t₂ | le t₁ t₂ | bit t₁ t₂ =>
+    have := deg_evalTerm t₁; have := deg_evalTerm t₂; degree [StaticAtom.eval]
 
 private def dclNodeList (K : ℕ) (matchNode : FlatNode → TC0DCLQuery → Bool) :
     List (FlatNode × ℕ) → TC0DCLQuery → Bool
@@ -1104,87 +1008,33 @@ private theorem deg_nodeKindEq (node : FlatNode) :
     ComputableInDegree
       (fun q : TC0DCLQuery => decide (nodeKindCode q.inputLen q.arg0 node = q.arg1))
       encTC0DCLQuery encBool 1 1 := by
-  have hn := encTC0DCLQuery_inputLen_deg
-  have ha0 := encTC0DCLQuery_arg0_deg
-  have ha1 := encTC0DCLQuery_arg1_deg
-  have hstatic {m : ℕ} (a : FOAtom m)
-      (heq : ∀ q : TC0DCLQuery, nodeKindCode q.inputLen q.arg0 (.atom m a) =
-        if evalStaticAtom q.inputLen (gateCoord (Nat.size q.inputLen) q.arg0) a then 1 else 2) :
-      ComputableInDegree
-        (fun q : TC0DCLQuery => decide (nodeKindCode q.inputLen q.arg0 (.atom m a) = q.arg1))
-        encTC0DCLQuery encBool 1 1 :=
-    (natEq_one
-      (ite_one (deg_evalStaticAtom (fun q => q.inputLen) (fun q => q.arg0) hn ha0 a)
-        (deg_const1 (encOut := encNat) 1) (deg_const1 (encOut := encNat) 2)) ha1
-    ).of_enc_eq fun q => by rw [heq]
   cases node with
-  | atom m a =>
-    cases a with
-    | letter b t =>
-      have hlt := natLt_one (deg_evalTerm (fun q => q.inputLen) (fun q => q.arg0) hn ha0 t) hn
-      have hcode : ComputableInDegree (fun q : TC0DCLQuery =>
-          if decide (t.evalNat q.inputLen (gateCoord (Nat.size q.inputLen) q.arg0) < q.inputLen)
-          then (if b then (1 : ℕ) else 0) else 2) encTC0DCLQuery encNat 1 1 :=
-        ite_one hlt (deg_const1 (encOut := encNat) _) (deg_const1 (encOut := encNat) 2)
-      exact (natEq_one hcode ha1).of_enc_eq fun q => by
-        congr 1; simp only [nodeKindCode]
-        by_cases hlt' : t.evalNat q.inputLen (gateCoord (Nat.size q.inputLen) q.arg0) < q.inputLen
-        · simp only [hlt', decide_true, ↓reduceIte]
-        · simp only [hlt', decide_false, Bool.false_eq_true, ↓reduceIte]
-    | falsum => exact hstatic .falsum fun _ => rfl
-    | eq t₁ t₂ => exact hstatic (.eq t₁ t₂) fun _ => rfl
-    | lt t₁ t₂ => exact hstatic (.lt t₁ t₂) fun _ => rfl
-    | le t₁ t₂ => exact hstatic (.le t₁ t₂) fun _ => rfl
-    | bit t₁ t₂ => exact hstatic (.bit t₁ t₂) fun _ => rfl
-  | not _ _ => exact natEq_one (deg_const1 0) ha1
-  | or _ _ _ => exact natEq_one (deg_const1 2) ha1
-  | all _ _ => exact natEq_one (deg_const1 1) ha1
+  | static _ a => have := deg_evalStaticAtom a; degree [nodeKindCode]
+  | letter _ _ t => have := deg_evalTerm t; degree [nodeKindCode]
+  | not _ _ | or _ _ _ | all _ _ => degree [nodeKindCode]
 
 private theorem deg_nodeEdgeMatch (K : ℕ) (node : FlatNode) :
     ComputableInDegree
       (fun q : TC0DCLQuery => nodeEdgeMatch K q.inputLen q.arg0 q.arg1 q.arg2 node)
       encTC0DCLQuery encBool 1 1 := by
-  have hn := encTC0DCLQuery_inputLen_deg
-  have ha0 := encTC0DCLQuery_arg0_deg
-  have ha1 := encTC0DCLQuery_arg1_deg
-  have ha2 := encTC0DCLQuery_arg2_deg
-  have hw := deg_comp11 natSizeUnary hn
-  have hKw := deg_comp11 (deg_unaryConstMul K) hw
-  have hmodK := deg_comp11 modTwoPowNat (ha0.prod hKw)
-  have hconstShift (c : ℕ) := deg_bin11 shiftLeftNat (deg_const1 c) hKw
   cases node with
-  | atom _ a =>
-    cases a with
-    | letter _ t =>
-      have ht := deg_evalTerm (fun q => q.inputLen) (fun q => q.arg0) hn ha0 t
-      exact boolAnd (boolAnd (natLt_one ht hn) (natEq_const ha1 0)) (natEq_one ha2 ht)
-    | falsum | eq _ _ | lt _ _ | le _ _ | bit _ _ => exact deg_const1 false
-  | not _ c =>
-    have hwire := natAdd_one hn (natAdd_one (hconstShift c) hmodK)
-    exact boolAnd (natEq_const ha1 0) (natEq_one ha2 hwire)
-  | or _ l r =>
-    have hwireL := natAdd_one hn (natAdd_one (hconstShift l) hmodK)
-    have hwireR := natAdd_one hn (natAdd_one (hconstShift r) hmodK)
-    exact boolOr
-      (boolAnd (natEq_const ha1 0) (natEq_one ha2 hwireL))
-      (boolAnd (natEq_const ha1 1) (natEq_one ha2 hwireR))
-  | all m b =>
-    have hmw := deg_comp11 (deg_unaryConstMul m) hw
-    have hjShift := deg_comp11 shiftLeftNat (ha1.prod hmw)
-    have hmodm := deg_comp11 modTwoPowNat (ha0.prod hmw)
-    have hwire := natAdd_one hn (natAdd_one (hconstShift b) (natAdd_one hjShift hmodm))
-    exact boolAnd (natLt_one ha1 hn) (natEq_one ha2 hwire)
+  | letter _ _ t => have := deg_evalTerm t; degree [nodeEdgeMatch]
+  | static _ _ | not _ _ | or _ _ _ | all _ _ => degree [nodeEdgeMatch]
 
 private theorem deg_dclNodeList (K : ℕ) (matchNode : FlatNode → TC0DCLQuery → Bool)
     (hm : ∀ node, ComputableInDegree (matchNode node) encTC0DCLQuery encBool 1 1)
     (pairs : List (FlatNode × ℕ)) :
     ComputableInDegree (dclNodeList K matchNode pairs) encTC0DCLQuery encBool 1 1 := by
-  have hdiv := deg_comp11 shiftRightNat
-    (encTC0DCLQuery_arg0_deg.prod (deg_comp11 (deg_unaryConstMul K)
-      (deg_comp11 natSizeUnary encTC0DCLQuery_inputLen_deg)))
   induction pairs with
-  | nil => exact deg_const1 false
-  | cons p rest ih => exact boolOr (boolAnd (natEq_const hdiv p.2) (hm p.1)) ih
+  | nil =>
+    change ComputableInDegree (fun _ => false) encTC0DCLQuery encBool 1 1
+    degree
+  | cons p rest ih =>
+    change ComputableInDegree (fun q : TC0DCLQuery =>
+      (decide (q.arg0 / 2 ^ (K * Nat.size q.inputLen) = p.2) && matchNode p.1 q) ||
+      dclNodeList K matchNode rest q) encTC0DCLQuery encBool 1 1
+    have := hm p.1
+    degree
 
 private theorem dclNodeList_eq_true_iff (K : ℕ) (matchNode : FlatNode → TC0DCLQuery → Bool)
     (pairs : List (FlatNode × ℕ)) (q : TC0DCLQuery) :
@@ -1231,18 +1081,7 @@ private def dclOneGate (n kindCode : ℕ) (hasEdge : Bool) (q : TC0DCLQuery) : B
 
 private theorem deg_dclOneGate (n kindCode : ℕ) (hasEdge : Bool) :
     ComputableInDegree (dclOneGate n kindCode hasEdge) encTC0DCLQuery encBool 1 1 := by
-  have htag := encTC0DCLQuery_tag_deg
-  have ha0 := encTC0DCLQuery_arg0_deg
-  have ha1 := encTC0DCLQuery_arg1_deg
-  have ha2 := encTC0DCLQuery_arg2_deg
-  exact boolOr
-    (boolOr
-      (boolAnd (boolAnd (boolAnd (natEq_const htag 0) (natEq_const ha0 n))
-        (natEq_const ha1 0)) (natEq_const ha2 0))
-      (boolAnd (boolAnd (boolAnd (natEq_const htag 1) (natEq_const ha0 0))
-        (natEq_const ha1 kindCode)) (natEq_const ha2 0)))
-    (boolAnd (boolAnd (boolAnd (boolAnd (deg_const1 hasEdge) (natEq_const htag 2))
-      (natEq_const ha0 0)) (natEq_const ha1 0)) (natEq_const ha2 0))
+  degree [dclOneGate]
 
 private theorem dcl_oneGate_iff {n : ℕ} (op : Unbounded.Op) (wires : Fin op.arity → Fin n)
     (har : op.arity ≤ 1) (hw : ∀ i, (wires i).val = 0) (tag a0 a1 a2 : ℕ) :
@@ -1267,32 +1106,23 @@ private theorem dcl_oneGate_iff {n : ℕ} (op : Unbounded.Op) (wires : Fin op.ar
     simp only [C₁, dclOneGate, Circuit.oneGate, Bool.or_eq_true, Bool.and_eq_true,
       decide_eq_true_eq, Nat.one_ne_zero, Nat.reduceEqDiff, and_false, false_and, false_or,
       or_false, true_and]
-    constructor
-    · rintro ⟨hg, hk, ha2⟩
-      have ha0 : a0 = 0 := by omega
-      subst ha0
-      exact ⟨⟨rfl, hk.symm⟩, ha2⟩
-    · rintro ⟨⟨rfl, rfl⟩, rfl⟩
-      exact ⟨Nat.zero_lt_one, rfl, rfl⟩
+    exact ⟨fun ⟨hg, hk, ha2⟩ => by
+        obtain rfl : a0 = 0 := by omega
+        exact ⟨⟨rfl, hk.symm⟩, ha2⟩,
+      fun ⟨⟨h0, h1⟩, h2⟩ => by subst h0 h1; exact ⟨Nat.zero_lt_one, rfl, h2⟩⟩
   | 2 =>
     simp only [C₁, dclOneGate, Circuit.oneGate, Bool.or_eq_true, Bool.and_eq_true,
       decide_eq_true_eq, Nat.reduceEqDiff, false_and, false_or]
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp har with har0 | har1
-    · constructor
-      · rintro ⟨hg, hj, _⟩
-        have ha0 : a0 = 0 := by omega
-        subst ha0
-        change a1 < op.arity at hj
-        omega
-      · rintro ⟨⟨⟨⟨hb, _⟩, _⟩, _⟩, _⟩
-        omega
+    · exact ⟨fun ⟨hg, hj, _⟩ => by
+          obtain rfl : a0 = 0 := by omega
+          change a1 < op.arity at hj; omega,
+        fun ⟨⟨⟨⟨hb, _⟩, _⟩, _⟩, _⟩ => by omega⟩
     · constructor
       · rintro ⟨hg, hj, hwire⟩
-        have ha0 : a0 = 0 := by omega
-        subst ha0
+        obtain rfl : a0 = 0 := by omega
         change a1 < op.arity at hj
-        have ha1 : a1 = 0 := by omega
-        subst ha1
+        obtain rfl : a1 = 0 := by omega
         exact ⟨⟨⟨⟨har1, trivial⟩, rfl⟩, rfl⟩, hwire.symm.trans (hw ⟨0, hj⟩)⟩
       · rintro ⟨⟨⟨⟨_, _⟩, rfl⟩, rfl⟩, rfl⟩
         exact ⟨Nat.zero_lt_one, show 0 < op.arity by omega, hw _⟩
@@ -1333,14 +1163,14 @@ private theorem dcl_circuitLen1_iff (b10 b11 : Bool) (tag a0 a1 a2 : ℕ) :
 
 private theorem circuitLen0_bounds (b0 : Bool) :
     (circuitLen0 b0).depth ≤ 1 ∧ (circuitLen0 b0).size ≤ 1 ∧ (circuitLen0 b0).FanInAtMost 1 := by
-  cases b0 <;> refine ⟨(Circuit.depth_oneGate _ _).le, le_rfl,
-    Program.fanInAtMost_iff.mpr fun k => by fin_cases k; decide⟩
+  cases b0 <;> exact ⟨(Circuit.depth_oneGate _ _).le, le_rfl,
+    (Circuit.fanInAtMost_oneGate _ _ _).mpr (by decide)⟩
 
 private theorem circuitLen1_bounds (b10 b11 : Bool) :
     (circuitLen1 b10 b11).depth ≤ 1 ∧ (circuitLen1 b10 b11).size ≤ 1 ∧
       (circuitLen1 b10 b11).FanInAtMost 1 := by
-  cases b10 <;> cases b11 <;> refine ⟨(Circuit.depth_oneGate _ _).le, le_rfl,
-    Program.fanInAtMost_iff.mpr fun k => by fin_cases k; decide⟩
+  cases b10 <;> cases b11 <;> exact ⟨(Circuit.depth_oneGate _ _).le, le_rfl,
+    (Circuit.fanInAtMost_oneGate _ _ _).mpr (by decide)⟩
 
 private theorem dcl_flatCircuit_iff (nodes : List FlatNode) (K : ℕ)
     (hvalid : ∀ i (hi : i < nodes.length), FlatNode.Valid K i nodes[i])
@@ -1363,14 +1193,11 @@ private theorem dcl_flatCircuit_iff (nodes : List FlatNode) (K : ℕ)
       (∃ p ∈ nodes.zipIdx, a0 / 2 ^ (K * Nat.size m) = p.2 ∧ P p.1) ↔
       ∃ hg : a0 < nodes.length * 2 ^ (K * Nat.size m),
         P (nodes[a0 / 2 ^ (K * Nat.size m)]'((Nat.div_lt_iff_lt_mul (by positivity)).mpr hg)) := by
-    constructor
-    · rintro ⟨⟨node, idx⟩, hp, hdiv, hP⟩
-      obtain ⟨hidx, hget⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hp)
-      have hg := (Nat.div_lt_iff_lt_mul (by positivity)).mp (hdiv ▸ hidx)
-      refine ⟨hg, ?_⟩
-      simpa only [hdiv, hget] using hP
-    · rintro ⟨hg, hP⟩
-      have hid := (Nat.div_lt_iff_lt_mul (by positivity)).mpr hg
+    refine ⟨fun ⟨⟨node, idx⟩, hp, hdiv, hP⟩ => ?_, fun ⟨hg, hP⟩ => ?_⟩
+    · obtain ⟨hidx, hget⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hp)
+      exact ⟨(Nat.div_lt_iff_lt_mul (by positivity)).mp (hdiv ▸ hidx),
+        by simpa only [hdiv, hget] using hP⟩
+    · have hid := (Nat.div_lt_iff_lt_mul (by positivity)).mpr hg
       exact ⟨⟨nodes[a0 / 2 ^ (K * Nat.size m)], a0 / 2 ^ (K * Nat.size m)⟩,
         List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_some_iff.mpr ⟨hid, rfl⟩), rfl, hP⟩
   simp only [flatCircuit, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
@@ -1395,20 +1222,20 @@ private theorem dcl_flatCircuit_iff (nodes : List FlatNode) (K : ℕ)
 
 /-- Forward inclusion `Complexity.LH encBits ⊆ DLOGTIMEUniformAC0`: the uniform
 `FO(≤, BIT)`-to-`AC⁰` compilation step of the Barrington–Immerman–Straubing characterization
-`LH = DLOGTIME-uniform AC⁰` (after [BarringtonImmermanStraubing1990] and the `FO`-to-circuit
-direction of [Immerman1999, Theorems 5.22 and 5.30, Corollary 5.32]; the converse
-`DLOGTIMEUniformAC0 ⊆ LH` remains open). Every ordered first-order sentence over `FO(≤, BIT)` on
-binary words compiles to a `DLOGTIME`-uniform `AC⁰` circuit family, with finite lengths `n = 0, 1`
-handled by 1-gate circuits. -/
+`LH = DLOGTIME-uniform AC⁰` (following [BarringtonImmermanStraubing1990] and [Vollmer1999,
+Definition 4.28] for binary-DCL `DLOGTIME`-uniformity; cf. [Immerman1999, Theorems 5.22 and 5.30,
+Corollary 5.32], which states `AC⁰` with FO-uniformity as in Definitions 5.16–5.17; the converse
+`DLOGTIMEUniformAC0 ⊆ LH` remains open, tracked in #15177). Every ordered first-order sentence over
+`FO(≤, BIT)` on binary words compiles to a `DLOGTIME`-uniform `AC⁰` circuit family, with finite
+lengths `n = 0, 1` handled by 1-gate circuits. -/
 theorem LH_subset_DLOGTIMEUniformAC0 :
     Complexity.LH encBits ⊆ DLOGTIMEUniformAC0 := by
   classical
   rintro (A : Language Bool) ⟨φ, hφ⟩
   let ast : FOAst 0 := FOAst.ofBoundedFormula φ
-  let nodes : List FlatNode := (compileAcc [] ast).1
+  let nodes : List FlatNode := compileAcc [] ast
   let K : ℕ := maxListArity nodes
-  have hres := compileAcc_prefix_length [] ast
-  have hne : 0 < nodes.length := by dsimp only [nodes]; omega
+  have hne : 0 < nodes.length := (compileAcc_prefix_lt [] ast).2
   have hvalid : ∀ i (hi : i < nodes.length), FlatNode.Valid K i nodes[i] :=
     compileAcc_valid [] ast (fun _ hi => absurd hi (Nat.not_lt_zero _))
   let b0 : Bool := decide ([] ∈ A)
@@ -1421,124 +1248,85 @@ theorem LH_subset_DLOGTIMEUniformAC0 :
   refine ⟨C, max 1 nodes.length, fun n => nodes.length * (2 * n + 2) ^ K + n + 2, by fun_prop,
     ?_, fun n => ?_⟩
   · let pairs := nodes.zipIdx
-    let decGe2 : TC0DCLQuery → Bool := fun q =>
-      (decide (q.tag = 0) &&
-        decide (q.arg0 = q.inputLen + (nodes.length - 1) * 2 ^ (K * Nat.size q.inputLen)) &&
-        decide (q.arg1 = 0) && decide (q.arg2 = 0)) ||
-      (decide (q.tag = 1) && dclKindList K pairs q && decide (q.arg2 = 0)) ||
-      (decide (q.tag = 2) && dclEdgeList K pairs q)
     let dec : TC0DCLQuery → Bool := fun q =>
       if decide (q.inputLen = 0) then dclOneGate 0 (if b0 then 1 else 2) false q
       else if decide (q.inputLen = 1) then dclOneGate 1 (kindCodeLen1 b10 b11) (b10 != b11) q
-      else decGe2 q
-    have hdecGe2 : ComputableInDegree decGe2 encTC0DCLQuery encBool 1 1 := by
-      have htag := encTC0DCLQuery_tag_deg
-      have hn := encTC0DCLQuery_inputLen_deg
-      have ha0 := encTC0DCLQuery_arg0_deg
-      have ha1 := encTC0DCLQuery_arg1_deg
-      have ha2 := encTC0DCLQuery_arg2_deg
-      have hKw := deg_comp11 (deg_unaryConstMul K) (deg_comp11 natSizeUnary hn)
-      have houtWire := natAdd_one hn (deg_bin11 shiftLeftNat (deg_const1 (nodes.length - 1)) hKw)
-      exact boolOr
-        (boolOr
-          (boolAnd (boolAnd (boolAnd (natEq_const htag 0) (natEq_one ha0 houtWire))
-            (natEq_const ha1 0)) (natEq_const ha2 0))
-          (boolAnd (boolAnd (natEq_const htag 1) (deg_dclNodeList K _ deg_nodeKindEq pairs))
-            (natEq_const ha2 0)))
-        (boolAnd (natEq_const htag 2) (deg_dclNodeList K _ (deg_nodeEdgeMatch K) pairs))
-    have hdec : ComputableInDegree dec encTC0DCLQuery encBool 1 1 :=
-      ite_one (natEq_const encTC0DCLQuery_inputLen_deg 0)
-        (deg_dclOneGate 0 (if b0 then 1 else 2) false)
-        (ite_one (natEq_const encTC0DCLQuery_inputLen_deg 1)
-          (deg_dclOneGate 1 (kindCodeLen1 b10 b11) (b10 != b11)) hdecGe2)
+      else
+        (decide (q.tag = 0) &&
+          decide (q.arg0 = q.inputLen + (nodes.length - 1) * 2 ^ (K * Nat.size q.inputLen)) &&
+          decide (q.arg1 = 0) && decide (q.arg2 = 0)) ||
+        (decide (q.tag = 1) && dclKindList K pairs q && decide (q.arg2 = 0)) ||
+        (decide (q.tag = 2) && dclEdgeList K pairs q)
+    have hdec : ComputableInDegree dec encTC0DCLQuery encBool 1 1 := by
+      have := deg_dclOneGate 0 (if b0 then 1 else 2) false
+      have := deg_dclOneGate 1 (kindCodeLen1 b10 b11) (b10 != b11)
+      have := deg_dclNodeList K _ deg_nodeKindEq pairs
+      have := deg_dclNodeList K _ (deg_nodeEdgeMatch K) pairs
+      degree [dec, dclKindList, dclEdgeList]
     have hset : ac0DirectConnectionLanguage C = {q | dec q = true} := by
       ext ⟨tag, n, a0, a1, a2⟩
       simp only [ac0DirectConnectionLanguage, Set.mem_ofPred_eq]
-      cases n with
-      | zero =>
+      match n with
+      | 0 =>
         simp only [dec, decide_true, ↓reduceIte, C]
         exact dcl_circuitLen0_iff b0 tag a0 a1 a2
-      | succ n =>
-        cases n with
-        | zero =>
-          simp only [dec, Nat.succ_ne_zero, decide_false, Bool.false_eq_true, ↓reduceIte,
-            decide_true, C]
-          exact dcl_circuitLen1_iff b10 b11 tag a0 a1 a2
-        | succ n =>
-          have hm0 : n + 2 ≠ 0 := by omega
-          have hm1 : n + 2 ≠ 1 := by omega
-          simp only [dec, hm0, hm1, decide_false, Bool.false_eq_true, ↓reduceIte, decGe2, C]
-          exact dcl_flatCircuit_iff nodes K hvalid hne (n + 2) tag a0 a1 a2
+      | 1 =>
+        simp only [dec, Nat.one_ne_zero, decide_false, Bool.false_eq_true, ↓reduceIte,
+          decide_true, C]
+        exact dcl_circuitLen1_iff b10 b11 tag a0 a1 a2
+      | n + 2 =>
+        have hm0 : n + 2 ≠ 0 := by omega
+        have hm1 : n + 2 ≠ 1 := by omega
+        simp only [dec, hm0, hm1, decide_false, Bool.false_eq_true, ↓reduceIte, C]
+        exact dcl_flatCircuit_iff nodes K hvalid hne (n + 2) tag a0 a1 a2
     rw [hset]
     exact Complexity.setOf_mem_DTIME_of_computableInO hdec.inO_one fun _ => le_rfl
-  · cases n with
-    | zero =>
+  · match n with
+    | 0 =>
       obtain ⟨hd, hs, hf⟩ := circuitLen0_bounds b0
       refine ⟨fun x => funext fun o => ?_, hd.trans (le_max_left 1 _),
-        hs.trans (Nat.le_add_left 1 _),
-        Program.fanInAtMost_iff.mpr fun k =>
-          (Program.fanInAtMost_iff.mp hf k).trans (Nat.le_add_left 1 _)⟩
+        hs.trans (Nat.le_add_left 1 _), hf.mono (Nat.le_add_left 1 _)⟩
       rw [Subsingleton.elim o 0, eval_circuitLen0, single, Bool.eq_iff_iff,
         Language.slice_eq_true_iff, List.eq_nil_of_length_eq_zero List.length_ofFn,
         decide_eq_true_eq]
-    | succ n =>
-      cases n with
-      | zero =>
-        obtain ⟨hd, hs, hf⟩ := circuitLen1_bounds b10 b11
-        refine ⟨fun x => funext fun o => ?_, hd.trans (le_max_left 1 _),
-          hs.trans (Nat.le_add_left 1 _),
-          Program.fanInAtMost_iff.mpr fun k =>
-            (Program.fanInAtMost_iff.mp hf k).trans (Nat.le_add_left 1 _)⟩
-        rw [Subsingleton.elim o 0, eval_circuitLen1, single, Bool.eq_iff_iff,
-          Language.slice_eq_true_iff, List.ofFn_succ, List.ofFn_zero]
-        cases x 0 <;> simp [b10, b11]
-      | succ n =>
-        refine ⟨fun x => funext fun o => ?_,
-          (flatCircuit_depth_le nodes K hvalid hne (n + 2)).trans (le_max_right 1 _), ?_,
-          Program.fanInAtMost_iff.mpr fun k =>
-            (Program.fanInAtMost_iff.mp (flatCircuit_fanInAtMost nodes K hvalid hne (n + 2)) k
-              ).trans (Nat.le_add_left _ _)⟩
-        · rw [Subsingleton.elim o 0, single, Bool.eq_iff_iff, Language.slice_eq_true_iff]
-          have hge2 : 2 ≤ (List.ofFn x).length :=
-            (List.length_ofFn (f := x)).symm ▸ Nat.le_add_left 2 n
-          have heval := flatCircuit_eval_compileAcc hvalid (by omega) x ast [] (List.prefix_refl _)
-            Fin.elim0 ⟨(nodes.length - 1) * 2 ^ (K * Nat.size (n + 2)),
-              Nat.mul_lt_mul_of_pos_right (by omega) (by positivity)⟩
-            (by
-              rw [Nat.mul_div_cancel _ (by positivity)]
-              dsimp only [nodes]
-              omega)
-            (fun r => r.elim0)
-          have hreal := FOAst.eval_ofBoundedFormula (w := List.ofFn x) hge2 φ Fin.elim0
-          have hcast : ast.eval (n + 2) x Fin.elim0 =
-              ast.eval (List.ofFn x).length (fun i => (List.ofFn x)[i]) Fin.elim0 := by
-            have hfn : ∀ (m : ℕ) (y : BitString m) (w : List Bool) (hw : w.length = m),
-                (∀ i : Fin w.length, w[i] = y (Fin.cast hw i)) →
-                ast.eval m y Fin.elim0 = ast.eval w.length (fun i => w[i]) Fin.elim0 := by
-              rintro m y w rfl hwi
-              congr 1
-              funext i
-              exact (hwi i).symm
-            exact hfn (n + 2) x (List.ofFn x) List.length_ofFn fun i => by
-              simp only [Fin.getElem_fin, List.getElem_ofFn]
-              rfl
-          have hgoal : (flatCircuit nodes K hvalid hne (n + 2)).eval Unbounded.interpretation x 0 =
-              true ↔ φ.Realize (Cslib.Logic.FO.Ordered.ofWord (List.ofFn x) hge2) := by
-            simp only [flatCircuit, Circuit.eval, Function.comp_apply]
-            rw [heval, hcast, hreal, Sentence.Realize, Formula.Realize,
-              Subsingleton.elim (default : Fin 0 → _) Fin.elim0,
-              Subsingleton.elim (default : Empty → _) Empty.elim]
-            exact Iff.rfl
-          exact hgoal.trans (hφ (List.ofFn x) hge2).symm
-        · change nodes.length * 2 ^ (K * Nat.size (n + 2)) ≤
-            nodes.length * (2 * (n + 2) + 2) ^ K + (n + 2) + 2
-          have h2w : 2 ^ Nat.size (n + 2) ≤ 2 * (n + 2) + 2 := by
-            have h := two_pow_length_encNat_le (n + 2)
-            rwa [encNat_apply, Nat.size_eq_bits_len] at h
-          have hpow : 2 ^ (K * Nat.size (n + 2)) ≤ (2 * (n + 2) + 2) ^ K := by
-            rw [Nat.mul_comm, pow_mul]
-            exact Nat.pow_le_pow_left h2w K
-          exact ((Nat.mul_le_mul_left nodes.length hpow).trans (Nat.le_add_right _ _)).trans
-            (Nat.le_add_right _ _)
+    | 1 =>
+      obtain ⟨hd, hs, hf⟩ := circuitLen1_bounds b10 b11
+      refine ⟨fun x => funext fun o => ?_, hd.trans (le_max_left 1 _),
+        hs.trans (Nat.le_add_left 1 _), hf.mono (Nat.le_add_left 1 _)⟩
+      rw [Subsingleton.elim o 0, eval_circuitLen1, single, Bool.eq_iff_iff,
+        Language.slice_eq_true_iff, List.ofFn_succ, List.ofFn_zero]
+      cases x 0 <;> simp [b10, b11]
+    | n + 2 =>
+      refine ⟨fun x => funext fun o => ?_,
+        (flatCircuit_depth_le nodes K hvalid hne (n + 2)).trans (le_max_right 1 _), ?_,
+        (flatCircuit_fanInAtMost nodes K hvalid hne (n + 2)).mono (Nat.le_add_left _ _)⟩
+      · rw [Subsingleton.elim o 0, single, Bool.eq_iff_iff, Language.slice_eq_true_iff]
+        have hge2 : 2 ≤ (List.ofFn x).length :=
+          (List.length_ofFn (f := x)).symm ▸ Nat.le_add_left 2 n
+        have heval := flatCircuit_eval_compileAcc hvalid (by omega) x ast [] (List.prefix_refl _)
+          (fun _ => 0) ⟨(nodes.length - 1) * 2 ^ (K * Nat.size (n + 2)),
+            Nat.mul_lt_mul_of_pos_right (by omega) (by positivity)⟩
+          (Nat.mul_div_cancel _ (by positivity)) (fun r => r.elim0) (fun r => r.elim0)
+        have hreal := FOAst.eval_ofBoundedFormula (w := List.ofFn x) hge2 φ Fin.elim0 (fun _ => 0)
+          (fun r => r.elim0)
+        have hlen_eq : FOAst.eval (n + 2) (fun i => (List.ofFn x).getD i false) ast (fun _ => 0) =
+            FOAst.eval (List.ofFn x).length (fun i => (List.ofFn x).getD i false) ast
+              (fun _ => 0) := by
+          rw [List.length_ofFn]
+        have hgoal : (flatCircuit nodes K hvalid hne (n + 2)).eval Unbounded.interpretation x 0 =
+            true ↔ φ.Realize (Cslib.Logic.FO.Ordered.ofWord (List.ofFn x) hge2) := by
+          simp only [flatCircuit, Circuit.eval, Function.comp_apply]
+          rw [heval, hlen_eq, hreal, Sentence.Realize, Formula.Realize,
+            Subsingleton.elim (default : Fin 0 → _) Fin.elim0,
+            Subsingleton.elim (default : Empty → _) Empty.elim]
+          exact Iff.rfl
+        exact hgoal.trans (hφ (List.ofFn x) hge2).symm
+      · have h2w : 2 ^ Nat.size (n + 2) ≤ 2 * (n + 2) + 2 := by
+          have h := two_pow_length_encNat_le (n + 2)
+          rwa [encNat_apply, Nat.size_eq_bits_len] at h
+        have hpow : 2 ^ (K * Nat.size (n + 2)) ≤ (2 * (n + 2) + 2) ^ K := by
+          rw [Nat.mul_comm, pow_mul]; exact Nat.pow_le_pow_left h2w K
+        exact ((Nat.mul_le_mul_left nodes.length hpow).trans (Nat.le_add_right _ _)).trans
+          (Nat.le_add_right _ _)
 
 end Cslib.Circuits.Boolean
