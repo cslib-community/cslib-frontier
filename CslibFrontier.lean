@@ -12150,6 +12150,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.TrilinearHardness
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HeadCounters.Simulation
+public import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnticommutationTest
 public import CslibFrontier.Crypto.Computational.KeyExchange
 public import CslibFrontier.Computability.TreeEval.Space
