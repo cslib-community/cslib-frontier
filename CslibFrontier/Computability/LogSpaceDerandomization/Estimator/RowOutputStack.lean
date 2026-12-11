@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyPortDigit
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputProc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SinglePortDigit
@@ -2745,6 +2746,143 @@ local notation "older" => ordinaryWaiting P layout p rounds l N rate arithmetic 
 /-- Recover the original operand and its ordinary history from a copy action. -/
 def copyOwner (waiting : List (sys).Frame) : Option (Q × List P.Frame) :=
   ownedCopy P layout waiting
+
+/-- Recover the numbered copy operand below a weighted read or motion action.
+Its original copy symbol, lower row and digit place are all recomputed. -/
+noncomputable def copyReadOwner (waiting : List (sys).Frame) (a : α) : Option (CopyValueRead m) :=
+  (ownedCopy P layout waiting).bind fun owner =>
+    (arithmetic (P.par (owner, a))).copyValueRead p rounds l N rate
+
+/-- The scored dispatcher can recover all weighted-read inputs from the
+waiting copy frame and read-only input in linear workspace. -/
+theorem copyReadOwner_space :
+    let _ := (sys).finite
+    let enc := encList (sys).encFrame
+    ComputableInSpace (fun x : List (sys).Frame × α =>
+      copyReadOwner P layout p rounds l N rate arithmetic hArithmetic x.1 x.2)
+      (encPair enc ea) (encOption (encCopyValueRead m))
+      fun x => (enc x.1).length + (ea x.2).length.log2 := by
+  let _ := (sys).finite
+  let enc := encList (sys).encFrame
+  let V (x : List (sys).Frame × α) := (enc x.1).length + (ea x.2).length.log2
+  have cover : CoversContext enc ea V := .refl _
+  have input : (fun x : List (sys).Frame × α => (ea x.2).length.log2) ≼ V :=
+    .of_le fun _ => Nat.le_add_left _ _
+  have owner := budget_comp_linear (ownedCopy_space P layout) (budget_registers cover)
+  have projected := budget_optionGetD ((layout.idle, []) : Q × List P.Frame) owner
+  have args := budget_let (S := fun a => (ea a).length.log2) projected P.par_space cover input
+  have read := budget_comp_linear (Parameters.copyValueRead_inSpace p m K rounds l N rate)
+    (budget_comp_linear hArithmetic args)
+  refine (budget_ite (budget_optionIsSome owner) read (budget_const none)).of_enc_eq ?_
+  rintro ⟨waiting, a⟩
+  cases h : ownedCopy P layout waiting <;> simp [copyReadOwner, h]
+
+/-- For one copy weight expression, frame the selected lower row before the
+numeric context, including its unary cap and binary digit places. -/
+abbrev encCopyReadRegisters (m : ℕ) (primary : Bool) (rounds : ℕ) :=
+  encPair (encRowCallData (m := m)) (encScheduleContext (copyWeightedExpr primary rounds))
+
+/-- Replay the weighted read of an owned copy operand. A mismatched source
+symbol or insufficient cap rejects the root. Numeric descendants recover their
+places from the tagged requests under that root. -/
+noncomputable def copyReadReplay (primary : Bool) (rounds cap : ℕ)
+    (owner : Option (CopyValueRead m))
+    (trail : List (Option (copyWeightedExpr primary rounds).RelativeOperandCall)) :
+    Option (RowCallData m × (copyWeightedExpr primary rounds).ScheduleContext) :=
+  let e := copyWeightedExpr primary rounds
+  owner.bind fun q =>
+    if decide (q.symbol = 0) = primary ∧ q.place + e.height * gapBound e ≤ cap then
+      some (q.child, (ScheduleContext.root e cap q.place).replayTagged trail)
+    else none
+
+/-- The selected copy row and its weighted schedule replay within the caller's
+workspace. The cap comes from the input or another already bounded register. -/
+theorem budget_copyReadReplay (primary : Bool) (rounds : ℕ)
+    {γ : Type} {enc : γ ↪ List Bool} {V : γ → ℕ}
+    {owner : γ → Option (CopyValueRead m)} {cap : γ → ℕ}
+    {trail : γ → List (Option (copyWeightedExpr primary rounds).RelativeOperandCall)}
+    (howner : ComputableInSpace owner enc (encOption (encCopyValueRead m)) V)
+    (hcap : ComputableInSpace cap enc encUnary V)
+    (htrail : ComputableInSpace trail enc
+      (encList (encRelativeScheduledRequest (copyWeightedExpr primary rounds))) V) :
+    ComputableInSpace (fun x => copyReadReplay primary rounds (cap x) (owner x) (trail x))
+      enc (encOption (encCopyReadRegisters m primary rounds)) V := by
+  let e := copyWeightedExpr primary rounds
+  let ep := encPair encUnary (encList (encRelativeScheduledRequest e))
+  let ea := encCopyValueRead m
+  let eb := encOption (encCopyReadRegisters m primary rounds)
+  let address := snd ep ea
+  let place := encCopyValueRead_place_budget m address
+  let symbol := encCopyValueRead_symbol_budget m address
+  let bound := (fst ep ea).fst'
+  have roles := budget_comp_linear (of_finite (encB := encBool) (fun i : Fin (m + 1) =>
+    decide (i = 0) == primary)) symbol
+  have room := budget_natLe (budget_natAdd place (budget_const (e.height * gapBound e)))
+    (budget_unaryToNat bound)
+  have init := ScheduleContext.budget_root e bound (budget_natMin place (budget_unaryToNat bound))
+  have replay := ScheduleContext.budget_replayTagged e init (fst ep ea).snd'
+    (fun _ => min_le_right _ _) (fun _ => Nat.zero_le _)
+  have selected := budget_optionSome
+    (budget_prod (encCopyValueRead_child_budget m address) replay)
+  have choice := optionElimSnd (budget_const (encIn := ep) (encB := eb) none)
+    (budget_ite (budget_boolAnd roles room) selected (budget_const none))
+  refine (budget_comp_linear choice (budget_prod (budget_prod hcap htrail) howner)).of_enc_eq ?_
+  intro x
+  cases h : owner x with
+  | none => simp [copyReadReplay, eb]
+  | some q =>
+    by_cases role : decide (q.symbol = 0) = primary
+    · by_cases fits : q.place + e.height * gapBound e ≤ cap x
+      · have placeFit : q.place ≤ cap x := (Nat.le_add_right ..).trans fits
+        simp [copyReadReplay, role, fits, min_eq_left placeFit, e, eb]
+      · simp [copyReadReplay, role, fits, e, eb]
+    · simp [copyReadReplay, role, eb]
+
+/-- Recover the lower row or source-detector request and its binary digit
+place from a replayed leaf. A malformed trace or internal node has no leaf. -/
+noncomputable def copyReadLeaf (primary : Bool) (rounds : ℕ)
+    (state : Option (RowCallData m × (copyWeightedExpr primary rounds).ScheduleContext)) :
+    Option ((RowCallData m ⊕ VecCallData) × ℕ) :=
+  state.bind fun (row, ctx) =>
+    (ctx.node.bind fun node => node.val.leaf?).map fun input =>
+      (input.lowerCall row, ctx.place)
+
+/-- Frame the lower row or source-detector call before its binary digit place. -/
+abbrev encCopyReadLeaf (m : ℕ) :=
+  encOption (encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat)
+
+/-- Select the lower evaluator and its place within the weighted read's
+register budget. -/
+theorem copyReadLeaf_space (m : ℕ) (primary : Bool) (rounds : ℕ) :
+    ComputableInSpace (copyReadLeaf (m := m) primary rounds)
+      (encOption (encCopyReadRegisters m primary rounds)) (encCopyReadLeaf m)
+      fun x => (encOption (encCopyReadRegisters m primary rounds) x).length := by
+  let e := copyWeightedExpr primary rounds
+  let er := encRowCallData (m := m)
+  let ec := encScheduleContext e
+  let eb := encCopyReadLeaf m
+  let el := encSum er encVecCallData
+  let en := encFinite e.ScheduledNode
+  let ep := encPair er encNat
+  have context := snd er ec
+  have row := fst er ec
+  have root := encScheduleContext_node_budget e context
+  have place := encScheduleContext_place_budget e context
+  have args := budget_prod (budget_prod row place) root
+  have rowArg := (fst ep en).fst'
+  have placeArg := (fst ep en).snd'
+  have call := budget_copyWeightedLeafCall primary rounds rowArg (snd ep en)
+  have attach := optionElimSnd (budget_const (encIn := encNat) (encB := eb) none)
+    (budget_optionSome (budget_prod (snd encNat el) (fst encNat el)))
+  have leaf := budget_comp_linear attach (budget_prod placeArg call)
+  have pick := optionElimSnd (budget_const (encIn := ep) (encB := eb) none) leaf
+  have read := budget_comp_linear pick args
+  refine (optionElim (encE := eb) none read).of_enc_eq ?_
+  rintro (_ | ⟨row, ctx⟩)
+  · rfl
+  · cases h : ctx.node with
+    | none => simp [copyReadLeaf, h, eb]
+    | some n => cases hn : n.val.leaf? <;> simp [copyReadLeaf, h, hn, eb]
 
 /-- A recognized value request that was a leaf starts the operand dispatcher. -/
 theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = true)

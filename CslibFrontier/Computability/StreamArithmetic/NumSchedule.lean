@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FoldRight
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -766,6 +767,94 @@ theorem resolveTagged_space (e : NumExpr ι) :
     cases h : p.resolveRelative (some q.offset) <;> rfl
   exact (optionElimSnd (budget_const (encIn := ep) (encB := encScheduledRequest e) none)
     present).of_enc_eq (by rintro ⟨p, _ | q⟩ <;> rfl)
+
+/-- Replay a compact numeric request within the unary cap. An invalid tag or a
+child beyond the cap clears the active node. -/
+noncomputable def stepTagged (p : e.ScheduleContext) (q : Option e.RelativeOperandCall) :
+    e.ScheduleContext :=
+  let child := p.step (p.resolveTagged q)
+  if child.place ≤ p.cap ∧ child.outer ≤ p.cap then child else p.step none
+
+/-- A legal resolved child keeps the original arithmetic semantics. -/
+theorem stepTagged_of_legal {p : e.ScheduleContext} {q : Option e.RelativeOperandCall}
+    {B G : ℕ} (h : (p.step (p.resolveTagged q)).Legal B G) :
+    p.stepTagged q = p.step (p.resolveTagged q) := by
+  have cap : p.cap = B := (p.step_cap (p.resolveTagged q)).symm.trans h.1
+  simp [stepTagged, cap, h.2.1, h.2.2.1]
+
+/-- Replay a compact child within the common register budget. -/
+theorem stepTagged_space (e : NumExpr ι) :
+    ComputableInSpace (fun x : e.ScheduleContext × Option e.RelativeOperandCall =>
+      x.1.stepTagged x.2)
+      (encPair (encScheduleContext e) (encRelativeScheduledRequest e)) (encScheduleContext e)
+      fun x => (encPair (encScheduleContext e) (encRelativeScheduledRequest e) x).length := by
+  let ep := encScheduleContext e
+  let eq := encRelativeScheduledRequest e
+  let parent := fst ep eq
+  have child := budget_comp_linear (step_space e)
+    (budget_prod parent (resolveTagged_space e))
+  have cap := encScheduleContext_cap_budget e parent
+  let bounded := budget_boolAnd
+    (budget_natLe (encScheduleContext_place_budget e child) (budget_unaryToNat cap))
+    (budget_natLe (encScheduleContext_outer_budget e child) (budget_unaryToNat cap))
+  let idle := budget_comp_linear (step_space e)
+    (budget_prod parent (budget_const (encB := encScheduledRequest e) none))
+  exact (budget_ite bounded child idle).of_enc_eq (by intro x; simp [stepTagged])
+
+private theorem stepTagged_bounds (p : e.ScheduleContext) (q : Option e.RelativeOperandCall) :
+    let child := p.stepTagged q
+    child.cap = p.cap ∧ child.place ≤ p.cap ∧ child.outer ≤ p.cap := by
+  unfold stepTagged
+  dsimp only
+  split
+  · next h => exact ⟨step_cap _ _, h⟩
+  · exact ⟨step_cap _ _, Nat.zero_le _, Nat.zero_le _⟩
+
+/-- Replay numeric frames from the root, with the most recent request first.
+Only the root and a capped numeric context are live during the fold. -/
+noncomputable def replayTagged (p : e.ScheduleContext)
+    (requests : List (Option e.RelativeOperandCall)) : e.ScheduleContext :=
+  requests.foldr (fun q ctx => ctx.stepTagged q) p
+
+/-- The unary cap bounds every context in the replay, including traces with
+fabricated destination tags or displacements. -/
+theorem budget_replayTagged (e : NumExpr ι) {α : Type} {enc : α ↪ List Bool} {V : α → ℕ}
+    {init : α → e.ScheduleContext} {requests : α → List (Option e.RelativeOperandCall)}
+    (hi : ComputableInSpace init enc (encScheduleContext e) V)
+    (hr : ComputableInSpace requests enc (encList (encRelativeScheduledRequest e)) V)
+    (hplace : ∀ a, (init a).place ≤ (init a).cap)
+    (houter : ∀ a, (init a).outer ≤ (init a).cap) :
+    ComputableInSpace (fun a => (init a).replayTagged (requests a))
+      enc (encScheduleContext e) V := by
+  let C := 2 * Nat.card e.ScheduledNode + 20
+  let invariant (a : α) (p : e.ScheduleContext) :=
+    p.cap = (init a).cap ∧ p.place ≤ p.cap ∧ p.outer ≤ p.cap
+  have capBudget : (fun a => (init a).cap) ≼ V := by
+    simpa only [encUnary_apply, List.length_replicate] using
+      (encScheduleContext_cap_budget e hi).length_le
+  refine budget_foldr_invariant (Inv := invariant) (B := fun a => 6 * (init a).cap + C)
+    (stepTagged_space e) hr hi (fun a => ⟨rfl, hplace a, houter a⟩) ?_ ?_
+    ((capBudget.const_mul 6).add (.const _ _))
+  · intro a q p _ h
+    obtain ⟨eq, place, outer⟩ := p.stepTagged_bounds q
+    exact ⟨eq.trans h.1, eq ▸ place, eq ▸ outer⟩
+  · intro a p h
+    have place := (length_encNat_le_log2 h.2.1).trans
+      (Nat.add_le_add_right (Nat.log2_le_self _) 1)
+    have outer := (length_encNat_le_log2 h.2.2).trans
+      (Nat.add_le_add_right (Nat.log2_le_self _) 1)
+    have node : (encOption (encFinite e.ScheduledNode) p.node).length ≤
+        Nat.card e.ScheduledNode + 1 := by
+      cases p.node with
+      | none => exact Nat.zero_le _
+      | some n =>
+        rw [encOption_some, List.length_cons]
+        exact Nat.add_le_add_right (length_encFinite_lt n).le _
+    simp only [encScheduleContext_apply, length_encPair, encUnary_apply,
+      List.length_replicate]
+    dsimp only [C]
+    have eq := h.1
+    omega
 
 private theorem taggedRequest_length_le (p : e.ScheduleContext) (q : Option e.OperandCall) :
     (encRelativeScheduledRequest e (p.taggedRequest q)).length ≤

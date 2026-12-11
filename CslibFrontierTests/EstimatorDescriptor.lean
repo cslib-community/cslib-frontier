@@ -3536,9 +3536,71 @@ example :
     let back := sys.body (((((action .restore, none), none),
       [(entry, none), (ordinary, none)]), 1), ())
     let malformed := sys.body (((((action .enter, none), none), [(ordinary, none)]), 5), ())
+    let readOwner := RowOutputStack.ValueOperand.copyReadOwner base layout copyActionParams
+      3 0 2 32 id (budget_id (.refl _))
     picked.1.elim (fun next => some next.2.1) (fun _ => none) = some entry ∧
       opened.1.elim (fun next => some next.2.1) (fun _ => none) = some (action .enter) ∧
       owner [(entry, none), (ordinary, none)] = some (.inl (.inr (.inr
         (operandRoute 9 true 7))), []) ∧ owner [(ordinary, none)] = none ∧
-      forward.2 = 1 ∧ back.2 = 5 ∧ malformed.2 = 5 := by
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      forward.2 = 1 ∧ back.2 = 5 ∧ malformed.2 = 5 ∧
+      (readOwner [(entry, none), (ordinary, none)] ()).map (fun q => (q.symbol.val, q.place)) =
+        some (1, 7) := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+open NumExpr ForwardTerminal.ContributionStack in
+-- A weighted copy replays a forward displacement into the copied row leaf.
+-- A tag for the root in the same operand slot is rejected.
+example :
+    let e := copyWeightedExpr true 3
+    let row : RowCallData 3 := ⟨copyActionTask, 1, env, 2⟩
+    let owner : CopyValueRead 3 := ⟨0, row, 7⟩
+    let cap := 20 + e.height * gapBound e
+    let node : e.ScheduledNode := ⟨.main (.leaf .value), by
+      exact .inr (.inl (NumExpr.main_mem_nodes (.leaf CopyWeightedInput.value)))⟩
+    let ask : Option e.RelativeOperandCall := some ⟨node, ⟨0, true, 2⟩⟩
+    let bad : Option e.RelativeOperandCall := some ⟨⟨.main e, e.main_mem_nodes⟩, ⟨0, true, 2⟩⟩
+    let read q := RowOutputStack.ValueOperand.copyReadLeaf true 3
+      (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [q])
+    read ask = some (.inl row, 9) ∧ read bad = none := by
+  intro e row owner cap node ask bad read
+  let root := ScheduleContext.root e cap 7
+  have room : 7 + e.height * gapBound e ≤ cap := by dsimp [cap]; omega
+  have fits : 9 ≤ cap := by dsimp [cap]; omega
+  have askResolves : root.resolveTagged ask = some ⟨node, false, 9⟩ := by
+    change (some (⟨node, false, 9⟩ : e.OperandCall)).filter
+      (fun child => decide (child.node = node)) = _
+    simp
+  have badRejects : root.resolveTagged bad = none := by
+    change (some (⟨node, false, 9⟩ : e.OperandCall)).filter
+      (fun child => decide (child.node = ⟨.main e, e.main_mem_nodes⟩)) = _
+    have different : node ≠ ⟨.main e, e.main_mem_nodes⟩ := by
+      intro eq
+      have impossible := congrArg Subtype.val eq
+      injection impossible with expr
+      change NumExpr.leaf CopyWeightedInput.value = copyWeightedExpr true 3 at expr
+      cases expr
+    simp [different]
+  have next : root.step (some ⟨node, false, 9⟩) = ⟨cap, some node, 9, 0⟩ := rfl
+  have legal : (root.step (root.resolveTagged ask)).Legal cap (gapBound e) := by
+    rw [askResolves, next]
+    refine ⟨rfl, fits, Nat.zero_le _, ?_⟩
+    intro n hn
+    obtain rfl := Option.some.inj hn
+    change 9 + 0 * gapBound e ≤ cap
+    omega
+  have decoded := ScheduleContext.stepTagged_of_legal legal
+  rw [askResolves, next] at decoded
+  have rejected : root.stepTagged bad = ⟨cap, none, 0, 0⟩ := by
+    have idle : root.step none = ⟨cap, none, 0, 0⟩ := rfl
+    simp [ScheduleContext.stepTagged, badRejects, idle]
+  have run (q : Option e.RelativeOperandCall) :
+      RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [q] =
+        some (row, root.stepTagged q) := by
+    simp [RowOutputStack.ValueOperand.copyReadReplay, owner, e, room, root,
+      ScheduleContext.replayTagged]
+  change RowOutputStack.ValueOperand.copyReadLeaf true 3
+      (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [ask]) = _ ∧
+    RowOutputStack.ValueOperand.copyReadLeaf true 3
+      (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [bad]) = _
+  rw [run ask, run bad, decoded, rejected]
+  exact ⟨rfl, rfl⟩
