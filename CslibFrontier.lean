@@ -11543,6 +11543,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Nepomnjascii
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete
+public import CslibFrontier.Computability.Automata.DA.Brzozowski
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Multiplication
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
