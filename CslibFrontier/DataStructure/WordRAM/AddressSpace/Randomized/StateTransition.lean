@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StateTransition
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -41,10 +42,13 @@ independent of `StateTransitionSpec`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore`: store-marginal projection of
   `CodeExecDist` starting from zeroed registers `Data.init`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl.ofFn`: seed-coupled
+  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl.ofFn`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl.mapSimulates`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl.toStandard`: seed-coupled
   randomized certificate (with state-indexed `seedLaw`, bounded `seedSlack`, and optional
-  `singleState`) and functional constructor for `[D.HasStepFn stepFn]` (backed by the public helper
-  `StateTransitionImpl.lift_step_ofFn` because `ofFn` is a public `abbrev`).
+  `singleState`), functional constructor for `[D.HasStepFn stepFn]` (backed by the public helper
+  `StateTransitionImpl.lift_step_ofFn` because `ofFn` is a public `abbrev`), and basis simulation
+  transport (including `Basis.exact` to `Basis.standard`).
 * `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.toRandomized`: canonical embedding
   of deterministic certificates with `Seed := Unit` and `seedSlack := 1`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl.ExecSteps`,
@@ -59,9 +63,6 @@ independent of `StateTransitionSpec`.
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.mapSimulates`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.toExecProgramDist`:
   deterministic lifting, peak weakening, basis transport, and compilation to `ExecProgramDist`.
-* `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl.mapSimulates`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl.toStandard`: basis
-  simulation transport (including `Basis.exact` to `Basis.standard`).
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl`:
   `steps_expected_amortized` and `seq_expected_amortized` provide trajectory-relative
   expected-amortized sequence bounds reusing `SeedCoupled`, bounding post-initialization operation
@@ -310,17 +311,14 @@ private theorem toRandomized_step_exec (C : StateTransitionImpl P D w stateWidth
     fun _ _ θ => by
       cases θ
       exact (PMF.coe_le_one _ _).trans (by simp),
-    nofun, tsum_le_tsum fun t => ?_⟩
+    nofun, Cslib.Probability.PMF.tsum_mul_mono_support ν fun t ht => ?_⟩
   · obtain ⟨a, he, hst, hdec, hrep', _⟩ := hspec t ht
     exact ⟨by simpa only [PMF.pure_map, opStore, opPeakBound] using he, fun r hr =>
       (PMF.mem_support_pure_iff _ _).mp hr ▸ ⟨a, hst, hdec, hrep'⟩⟩
-  · by_cases ht : t ∈ ν.support
-    · obtain ⟨_, _, _, _, _, hpot⟩ := hspec t ht
-      refine mul_le_mul_right ?_ (ν t)
-      dsimp only
-      rw [Cslib.Probability.PMF.tsum_pure_mul]
-      exact_mod_cast hpot
-    · simp [not_not.mp ((not_iff_not.mpr (PMF.mem_support_iff _ _)).mp ht)]
+  · obtain ⟨_, _, _, _, _, hpot⟩ := hspec t ht
+    dsimp only
+    rw [Cslib.Probability.PMF.tsum_pure_mul]
+    exact_mod_cast hpot
 
 /-- Canonical embedding of a deterministic `AddressSpace.StateTransitionImpl` into
 `Randomized.StateTransitionImpl` with `Seed := Unit`, `seedLaw := fun _ => PMF.pure ()`, and
@@ -474,13 +472,8 @@ theorem lift_step_ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × D.R
       (fun t => T_det t.proj) (fun q => (potential q.1 (q.2 .state) : ℝ≥0∞))
       (fun q => (potential q.seed (q.data .state) : ℝ≥0∞)) (fun _ _ => rfl) fun _ _ _ _ => rfl]
     refine hamort_det.trans_eq ?_
-    rw [Cslib.Probability.PMF.tsum_map_mul, ← one_mul (charge s o : ℝ≥0∞), ← ν.tsum_coe,
-      ← ENNReal.tsum_mul_right, ← tsum_add]
-    refine tsum_congr fun t => ?_
-    by_cases ht : t ∈ ν.support
-    · rw [hs t ht, mul_add]
-      rfl
-    · simp [not_not.mp ((not_iff_not.mpr (PMF.mem_support_iff _ _)).mp ht)]
+    rw [Cslib.Probability.PMF.tsum_map_mul]
+    exact (Cslib.Probability.PMF.tsum_mul_add_of_support ν fun t ht => by rw [hs t ht]).symm
 
 /-- Construct a randomized `StateTransitionImpl` for a functional specification
 (`[D.HasStepFn stepFn]`) with `singleState := True`. Defined as `abbrev` so `D.Result` reduces

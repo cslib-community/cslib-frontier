@@ -49,8 +49,11 @@ independent of `StateTransitionSpec`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.PeakFitsOpSeq`: trajectory-relative CPU-width fit guard
   along reachable states of an operation sequence.
 * `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.ofFn`: deterministic certificate
-  with resting `spaceBound`, intermediate `peakSpaceBound`, and concrete nonnegative potential.
+  `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.ofFn`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.mapSimulates`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.toStandard`: deterministic
+  certificate with resting `spaceBound`, intermediate `peakSpaceBound`, concrete nonnegative
+  potential, and zero-overhead basis transport (including `Basis.exact` to `Basis.standard`).
 * `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.withPeakFits`,
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.StepExec`,
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.toImpl`,
@@ -67,9 +70,6 @@ independent of `StateTransitionSpec`.
   the call-store helpers.
 * `Cslib.DataStructure.WordRAM.AddressSpace.DSCode.not_readsWidth_mapSimulates`: basis simulations
   do not introduce CPU-register-width reads.
-* `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.mapSimulates`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.toStandard`: zero-overhead basis
-  transport (including `Basis.exact` to `Basis.standard`).
 * `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.toAmortized`,
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.steps_amortized`,
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.seq_amortized`: adaptive-client
@@ -433,8 +433,9 @@ private theorem codeExec_addressSpaces_eq
 `.state` bank `st : WordRAM.AddressSpace`: every demonic `grow` fill halts from
 `Data.init (C.opStore o st)` at a machine state whose `.state` bank is `st'` and whose `.output`
 bank decodes to `a`, and `n` is the least `CodeExec` worst-case step budget witnessing such a
-pinned exit. No abstract state, step relation, representation invariant, or cost bound appears in
-this judgment. -/
+pinned exit. Note that `CodeExec ... (· = y) n` pins the full terminal machine state `y`, including
+CPU registers and any `.grow`-allocated `.state` cells under demonic fill. No abstract state, step
+relation, representation invariant, or cost bound appears in this judgment. -/
 @[expose] def StepExec (C : StateTransitionImpl P D w stateWidth s₀) :
     Execution D WordRAM.AddressSpace ℕ :=
   fun st o a st' n =>
