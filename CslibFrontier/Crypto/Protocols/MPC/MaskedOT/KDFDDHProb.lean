@@ -11,6 +11,12 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridChallenge
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # One masked transfer over the fair-coin DDH transfer under a sampled setup: the library games
@@ -36,6 +42,11 @@ transfer `F.ddhOTProbProtocol n d`, when the group description `d` is drawn from
   most the advantage of the one distinguisher
   `F.roundEnvToDDHDistinguisher (F.padTransferEnv H samplePads S₂ E)` between `F.ddhRealGame` and
   `F.ddhRandomGame` under `setup`, the games of `F.DDH`, plus `14 / 2 ^ n`.
+* `F.isPPTOn_kdfPadsProb`, `F.isPPT_padHidingEnv`, `F.isPPT_padTransferEnv`: uniform strict-PPT
+  certificates for the fair-coin pad sampler and for both composed distinguishers on any uniform
+  strict-PPT two-stage round environment `E : F.MaskedOTDDHProbRoundEnv`.
+* `SecureKDF.negligible_bind_padHiding` and `DDH.negligible_bind_padTransfer`: asymptotic
+  negligibility corollaries applying `F.SecureKDF` and `F.DDH` through those certificates.
 
 In both bounds the absolute value of the game advantage is outside the expectation over the setup
 and the environment, and the distinguisher runs the environment itself; the additive terms are
@@ -47,8 +58,9 @@ statement is claimed.
 
 ## What is not proved
 
-* No efficiency certificate: neither distinguisher is shown to be uniform strict PPT, so neither
-  `F.SecureKDF` nor `F.DDH` is applied here (#6045).
+* No plain-model `ProtocolFamily.SemiHonestSecure` theorem for Yao's protocol over
+  `F.ddhOTProbProtocol` is proved here: wiring `Yao.kdfDDHDrawnTransferEnv` into
+  `F.MaskedOTDDHProbRoundEnv.IsPPT` remains open (#6045).
 * The hypotheses on the environment are about the challenges in its support: the corrupted slots
   are the receiver `{1}`, and for the pad-hiding term the receiver's output has the length
   `msgLen n` of the derived keys. `Composition.ForallChallenge` supplies them for the environments
@@ -61,12 +73,22 @@ statement is claimed.
   DDH transfer, as an environment of `maskedOT` with the ideal pad transfer.
 * `Cslib.Crypto.PrimeOrderGroupFamily.padTransferEnv`: the same environment followed by the masked
   transfer up to its pad transfer, as an environment of the DDH transfer.
+* `Cslib.Crypto.PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv.toRoundEnv`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv.IsPPT`: two-stage stateful round
+  environments of `maskedOT` composed over `F.ddhOTProbProtocol` and their uniform strict-PPT
+  predicate.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_kdfPadsProb_le`
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_padHiding_le_kdf`
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_padTransfer_le_ddh`
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_kdfPadsProb_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_kdfPadsProb`
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_padHiding_le_kdf`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_padHidingEnv`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.SecureKDF.negligible_bind_padHiding`
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_padTransfer_le_ddh`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_padTransferEnv`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_bind_padTransfer`
 
 ## References
 
@@ -166,9 +188,10 @@ and its guessing stage simulates the rest of the masked transfer and runs the gi
       (fun _ J q => (F.ddhOTProbProtocol n d).realJointProg noOracleWorld J q)
       (fun _ => S₂ n d) c.coalition c.query c.guess 0
 
-/-- Step towards [LindellPinkas2009], Theorem 7, not the cited result (#6045): the pad-hiding term
-is at most a key-derivation advantage plus `4 / 2 ^ n`; no efficiency certificate for the
-distinguisher is proved and `F.SecureKDF` is not applied.
+/-- Step towards [LindellPinkas2009], Theorem 7, not the cited result (#6045): concrete bound at a
+fixed security parameter; no efficiency hypothesis on `E` is required here (`isPPT_padHidingEnv`
+and `SecureKDF.negligible_bind_padHiding` certify the distinguisher and apply `F.SecureKDF` for a
+uniform strict-PPT two-stage `E : F.MaskedOTDDHProbRoundEnv`).
 
 Let the group description `d` be drawn from `setup n` and let `E n d` be an environment program
 whose challenges, at every `d` that `setup n` can draw, are masked transfers with the corrupted
@@ -239,9 +262,10 @@ theorem advantage_bind_padHiding_le_kdf (setup : ℕ → PMF F.Desc)
     exact congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun z => by
       cases z <;> rfl))
 
-/-- Step towards [LindellPinkas2009], Theorem 7, not the cited result (#6045): the pad-transfer
-term is a DDH advantage up to `14 / 2 ^ n`; no efficiency certificate for the distinguisher is
-proved and `F.DDH` is not applied.
+/-- Step towards [LindellPinkas2009], Theorem 7, not the cited result (#6045): concrete bound at a
+fixed security parameter; no efficiency hypothesis on `E` is required here (`isPPT_padTransferEnv`
+and `DDH.negligible_bind_padTransfer` certify the distinguisher and apply `F.DDH` for a uniform
+strict-PPT two-stage `E : F.MaskedOTDDHProbRoundEnv`).
 
 Let the group description `d` be drawn from `setup n` and let `E n d` be an environment program
 whose challenges are masked transfers with the corrupted slots `{1}`, and let the sender's pads be
@@ -313,5 +337,573 @@ theorem advantage_bind_padTransfer_le_ddh (setup : ℕ → PMF F.Desc)
   simpa only [heval, bind_elim_bind_roundGame] using
     F.advantage_bind_roundGame_ddhOTProb_le setup n (S₂ n) hS₂
       (F.padTransferEnv H samplePads S₂ E) hsupp
+
+/-! ### Uniform strict-PPT certificates and asymptotic bounds -/
+
+open Turing.MultiTapeTM in
+/-- Sampling the fair-coin pads `F.kdfPadsProb n d` and encoding both group elements is uniform
+strict PPT whenever `n` and `d` are computable in polynomial time. -/
+theorem isPPTOn_kdfPadsProb {γ : Type} {enc : γ ↪ List Bool}
+    {n : γ → ℕ} {d : γ → F.Desc}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hd : ComputableInPolyTime d enc F.encDesc) :
+    IsPPTOn enc (encProd encBits encBits) fun a =>
+      (fun r => (F.encode (d a) r.1, F.encode (d a) r.2)) <$> F.kdfPadsProb (n a) (d a) := by
+  have hprog : IsPPTOn enc (encProd encBits encBits) (fun a => do
+      let b₀ ← F.sampleExpBits (n a) (d a)
+      let b₁ ← F.sampleExpBits (n a) (d a)
+      pure (F.encode (d a) ((BitString.binaryValue b₀ : ZMod (F.order (d a))) • F.generator (d a)),
+        F.encode (d a)
+          ((BitString.binaryValue b₁ : ZMod (F.order (d a))) • F.generator (d a)))) := by
+    have _ := F.isPPTOn_sampleExpBits hn hd
+    realize_ppt
+  exact hprog.congr fun a => by
+    simp only [kdfPadsProb, pmf_norm]
+
+/-- A two-stage stateful round environment for `maskedOT` composed over `F.ddhOTProbProtocol` with
+bit-string values: `choose n d` either decides a bit (`.inl b`) or pauses at a challenged transfer
+with a saved state word (`.inr ch`), and `guess n d state r` finishes a receiver-corrupting (`{1}`)
+challenge from the saved state, the corrupted receiver's composed view tuple, and both parties'
+outputs. -/
+structure MaskedOTDDHProbRoundEnv where
+  /-- First stage: decide a bit or emit a paused challenge and saved state word. -/
+  choose : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ MaskedOTChallengeChoice)
+  /-- Second stage on a receiver-corrupting (`{1}`) challenge: guess a bit from the saved state,
+  the corrupted receiver's composed view tuple, and both parties' outputs. -/
+  guess : (n : ℕ) → (d : F.Desc) → List Bool →
+    ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn (List Bool))
+        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
+        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+          (maskedOTSchedule (F.Carrier d) (List Bool))) i) ×
+      ((i : Fin 2) → OTOut (List Bool) i) → ProbComp Bool
+
+variable {F} in
+/-- The `Composition.RoundChallenge`-valued environment induced by a two-stage
+`MaskedOTDDHProbRoundEnv`. Non-receiver coalitions default to `pure false`. -/
+@[expose] def MaskedOTDDHProbRoundEnv.toRoundEnv (E : F.MaskedOTDDHProbRoundEnv)
+    (n : ℕ) (d : F.Desc) :
+    ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
+      (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+        (maskedOTSchedule (F.Carrier d) (List Bool)))
+      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))) :=
+  (Sum.map id fun ch =>
+    { op := ()
+      coalition := ch.coalition
+      query := ch.query
+      guess := fun r =>
+        if h : ch.coalition = ({1} : Finset (Fin 2)) then
+          E.guess n d ch.state (fun s => r.1 ⟨s.val, h.symm ▸ s.property⟩, r.2)
+        else pure false }) <$> E.choose n d
+
+variable {F} in
+open Turing.MultiTapeTM in
+/-- A two-stage round environment of `maskedOT` over `F.ddhOTProbProtocol` is uniform strict PPT
+when its first stage is uniform strict PPT on `(1ⁿ, d)` and its receiver-challenge guessing stage
+is uniform strict PPT on `encMaskedOTDDHProbGuessInput F encBits`. -/
+structure MaskedOTDDHProbRoundEnv.IsPPT (E : F.MaskedOTDDHProbRoundEnv) : Prop where
+  /-- The first stage is uniform strict PPT on `(1ⁿ, d)`. -/
+  choose : IsPPTOn (encProd encUnary F.encDesc) (encSum encBool encMaskedOTChallengeChoice)
+    fun p => E.choose p.1 p.2
+  /-- The receiver-challenge guessing stage is uniform strict PPT on
+  `encMaskedOTDDHProbGuessInput F encBits`. -/
+  guess : IsPPTOn (encMaskedOTDDHProbGuessInput F encBits) encBool
+    fun y => E.guess y.secParam y.desc y.state
+      (singletonView y.view,
+        Fin.cases (motive := fun i => OTOut (List Bool) i) () (fun _ => y.output))
+
+/-- Assemble a corrupted receiver's composed view of `maskedOT` over `ddhOTProbProtocol` from its
+receiver view `v₁` of `maskedOT` and its simulated receiver view `v_ddh` of `ddhOTProbProtocol`. -/
+private def composeReceiverView (d : F.Desc)
+    (v₁ : PartyView (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+      (maskedOTSchedule (F.Carrier d) (List Bool)) 1)
+    (v_ddh : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (ddhOTSchedule (F.Carrier d)) 1) :
+    PartyView (OTIn (List Bool))
+      (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
+      (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+        (maskedOTSchedule (F.Carrier d) (List Bool))) 1 where
+  input := v₁.input
+  coins := ((), (fun s hs => (show s = 1 from hs) ▸ v_ddh.coins, ()))
+  received := (v_ddh.received.1, v_ddh.received.2.1, v_ddh.received.2.2.1, v₁.received.2.1, ())
+
+/-- Build a singleton-receiver `OTIn` family from a choice bit `σ`. -/
+private def otInSingleton1 {M : Type} (σ : Bool) (s : ({1} : Finset (Fin 2))) : OTIn M s.val :=
+  @Eq.rec (Fin 2) 1 (fun j _ => OTIn M j) σ s.val (Finset.mem_singleton.mp s.property).symm
+
+/-- Build a singleton-receiver `OTOut` family from a receiver output `m`. -/
+private def otOutSingleton1 {M : Type} (m : M) (s : ({1} : Finset (Fin 2))) : OTOut M s.val :=
+  @Eq.rec (Fin 2) 1 (fun j _ => OTOut M j) m s.val (Finset.mem_singleton.mp s.property).symm
+
+/-- The two-stage `MaskedOTRoundEnv` obtained from `E : F.MaskedOTDDHProbRoundEnv` by expanding
+each receiver-corrupting challenge with the pad-transfer simulator `S₂_recv`. -/
+private noncomputable def padHidingRoundEnv
+    (S₂_recv : SimulatorFamily F.ddhOTProbFamily {1})
+    (E : F.MaskedOTDDHProbRoundEnv) : F.MaskedOTRoundEnv where
+  choose := E.choose
+  guess n d st r := do
+    let v₁ := r.1 ⟨1, Finset.mem_singleton_self 1⟩
+    let v_sub ← S₂_recv n d
+      (otInSingleton1 v₁.input)
+      (otOutSingleton1 (v₁.received.1 1 rfl))
+    E.guess n d st
+      (singletonView (F.composeReceiverView d v₁ (v_sub ⟨1, Finset.mem_singleton_self 1⟩)), r.2)
+
+/-- Two composed receiver views for `maskedOT` over `ddhOTSchedule` coincide when their choice bit,
+receiver coin bits, and four received messages coincide. -/
+private theorem maskedOTDDHProbReceiverView_ext {d : F.Desc}
+    {in₁ in₂ : Bool}
+    {c₁ c₂ : (s : Fin 2) → s = 1 → DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s}
+    {m₀₁ m₀₂ : (1 : Fin 2) = 1 → F.Carrier d}
+    {m₁₁ m₁₂ : (1 : Fin 2) = 0 → F.Carrier d × F.Carrier d}
+    {m₂₁ m₂₂ : (1 : Fin 2) = 1 → (F.Carrier d × F.Carrier d) × (F.Carrier d × F.Carrier d)}
+    {m₃₁ m₃₂ : (1 : Fin 2) = 1 → List Bool × List Bool}
+    (hin : in₁ = in₂) (hbits : c₁ 1 rfl = c₂ 1 rfl)
+    (hm₀ : m₀₁ rfl = m₀₂ rfl) (hm₂ : m₂₁ rfl = m₂₂ rfl) (hm₃ : m₃₁ rfl = m₃₂ rfl) :
+    (⟨in₁, ((), (c₁, ())), (m₀₁, m₁₁, m₂₁, m₃₁, ())⟩ : PartyView (OTIn (List Bool))
+      (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
+      (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+        (maskedOTSchedule (F.Carrier d) (List Bool))) 1) =
+    ⟨in₂, ((), (c₂, ())), (m₀₂, m₁₂, m₂₂, m₃₂, ())⟩ :=
+  PartyView.ext hin
+    (Prod.ext rfl (Prod.ext (funext fun t => funext fun ht => by
+      obtain rfl : t = 1 := ht
+      exact hbits) rfl))
+    (Prod.ext (Round.received_message_ext fun _ => hm₀)
+      (Prod.ext (Round.received_message_eq_of_ne (show (1 : Fin 2) ≠ 0 by decide) _ _)
+        (Prod.ext (Round.received_message_ext fun _ => hm₂)
+          (Prod.ext (Round.received_message_ext fun _ => hm₃) rfl))))
+
+open Turing.MultiTapeTM in
+/-- `padHidingRoundEnv` is uniform strict PPT whenever `S₂_recv` and `E` are. -/
+private theorem isPPT_padHidingRoundEnv
+    {S₂_recv : SimulatorFamily F.ddhOTProbFamily {1}}
+    (hS₂ : S₂_recv.IsPPT F.ddhOTEncoding)
+    {E : F.MaskedOTDDHProbRoundEnv} (hE : E.IsPPT) :
+    (F.padHidingRoundEnv S₂_recv E).IsPPT where
+  choose := hE.choose
+  guess := by
+    obtain ⟨W, hW, hWeq⟩ :=
+      hE.guess.exists_bool_factor (encMaskedOTDDHProbGuessInput_apply F encBits)
+    let encG := F.encMaskedOTReceiverGuessInput
+    let encV := encDPi fun i : ({1} : Finset (Fin 2)) => F.ddhOTEncoding.view.enc i
+    have hvw : ComputableInPolyTime
+        (fun y : F.MaskedOTReceiverGuessInput =>
+          F.maskedOTReceiverViewWords y.desc (y.views ⟨1, Finset.mem_singleton_self 1⟩))
+        encG encMaskedOTReceiverViewWords :=
+      (encMaskedOTReceiverGuessInput_views_polyTime F .id').of_enc_eq fun _ => rfl
+    let toSimInput (y : F.MaskedOTReceiverGuessInput) : SimInput F.ddhOTProbFamily {1} :=
+      ⟨y.secParam, y.desc, otInSingleton1 (y.views ⟨1, Finset.mem_singleton_self 1⟩).input,
+        otOutSingleton1 ((y.views ⟨1, Finset.mem_singleton_self 1⟩).received.1 1 rfl)⟩
+    have hsim := hS₂.preprocess <| encSimInput_mk_polyTime F.ddhOTEncoding
+      (encMaskedOTReceiverGuessInput_secParam_polyTime F .id')
+      (encMaskedOTReceiverGuessInput_desc_polyTime F .id')
+      (((ComputableInPolyTime.pi fun _ : ({1} : Finset (Fin 2)) =>
+          (encMaskedOTReceiverViewWords_choiceBit_polyTime hvw).encoding_comp).encoding_comp)
+        |>.of_enc_eq fun y =>
+          F.ddhOTEncoding.input.encCoalition_singleton y.secParam y.desc 1 (toSimInput y).inputs)
+      (((ComputableInPolyTime.pi fun _ : ({1} : Finset (Fin 2)) =>
+          encMaskedOTReceiverViewWords_pad_polyTime hvw).encoding_comp).of_enc_eq fun y =>
+        F.ddhOTEncoding.output.encCoalition_singleton y.secParam y.desc 1 (toSimInput y).outputs)
+    have hpadView : ComputableInPolyTime (fun p : F.MaskedOTReceiverGuessInput ×
+          ((i : ({1} : Finset (Fin 2))) → DDHOTViewWords i) =>
+          (p.2 ⟨1, Finset.mem_singleton_self 1⟩ : DDHOTReceiverViewWords))
+        (encProd encG encV) encDDHOTReceiverViewWords :=
+      (ComputableInPolyTime.dpi_apply (fun i : ({1} : Finset (Fin 2)) => F.ddhOTEncoding.view.enc i)
+        ⟨1, Finset.mem_singleton_self 1⟩).comp (ComputableInPolyTime.snd encG encV)
+    have _ := hvw.comp (ComputableInPolyTime.fst encG encV)
+    have _ : ComputableInPolyTime (fun p : F.MaskedOTReceiverGuessInput ×
+          ((i : ({1} : Finset (Fin 2))) → DDHOTViewWords i) => p.1.outputs 1)
+        (encProd encG encV) encBits :=
+      ((encMaskedOTReceiverGuessInput_outputs_polyTime F .id').comp
+        (ComputableInPolyTime.fst encG encV)).of_enc_eq fun _ => rfl
+    have hcont : IsPPTOn (encProd encG encV) encBool (fun p =>
+        let vw := F.maskedOTReceiverViewWords p.1.desc (p.1.views ⟨1, Finset.mem_singleton_self 1⟩)
+        let pv : DDHOTReceiverViewWords := p.2 ⟨1, Finset.mem_singleton_self 1⟩
+        W (p.1.secParam, p.1.desc, p.1.state, encMaskedOTDDHProbReceiverViewWords
+          ⟨⟨vw.choiceBit, pv.coinBits, pv.firstMessage, pv.ephemeral₀, pv.body₀, pv.ephemeral₁,
+            pv.body₁⟩, vw.message₀, vw.message₁⟩, p.1.outputs 1)) :=
+      hW.preprocess (by realize_ppt)
+    refine (hsim.bind_pair hcont).congr fun y => ?_
+    simp only [padHidingRoundEnv, toSimInput, pmf_norm]
+    refine congrArg (PMF.bind _) (funext fun v_sub => ?_)
+    have heq := hWeq ⟨y.secParam, y.desc, y.state,
+      F.composeReceiverView y.desc (y.views ⟨1, Finset.mem_singleton_self 1⟩)
+        (v_sub ⟨1, Finset.mem_singleton_self 1⟩), y.outputs 1⟩
+    rw [show Fin.cases (motive := fun i => OTOut (List Bool) i) () (fun _ => y.outputs 1) =
+        y.outputs from funext fun i => by fin_cases i <;> rfl] at heq
+    exact congrArg ProbComp.eval heq.symm
+
+open Turing.MultiTapeTM in
+/-- **Uniform strict-PPT certificate for `padHidingEnv`:** when the key-derivation function `H` is
+polynomial time, the receiver branch of `S₂` is a uniform strict-PPT simulator for
+`F.ddhOTEncoding` (for example `F.ddhOTReceiverSimProb`), and `E : F.MaskedOTDDHProbRoundEnv` is
+uniform strict PPT, the key-derivation distinguisher
+`F.roundEnvToKDFDistinguisher H (F.padHidingEnv H samplePads S₂ E.toRoundEnv)` is uniform strict
+PPT (`KDFDistinguisher.IsPPT`). No hypothesis is required on `samplePads` or on `S₂` at coalitions
+other than `{1}`. -/
+theorem isPPT_padHidingEnv {H : F.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hS₂ : SimulatorFamily.IsPPT (P := F.ddhOTProbFamily) F.ddhOTEncoding
+      (fun n d => S₂ n d {1}))
+    {E : F.MaskedOTDDHProbRoundEnv} (hE : E.IsPPT) :
+    (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H samplePads S₂ E.toRoundEnv)).IsPPT := by
+  have hbase := F.isPPT_roundEnvToKDFDistinguisher hH
+    (F.isPPT_padHidingRoundEnv hS₂ hE)
+  refine hbase.congr fun k => ?_
+  simp only [roundEnvToKDFDistinguisher, padHidingEnv, MaskedOTDDHProbRoundEnv.toRoundEnv,
+    MaskedOTRoundEnv.toRoundEnv, padHidingRoundEnv, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun e => ?_)
+  cases e with
+  | inl b => rfl
+  | inr ch =>
+    by_cases hc : ch.coalition = ({1} : Finset (Fin 2))
+    · simp only [Sum.map_inr, hc, ↓reduceDIte, maskedOTPadTest, composeDistinguisher,
+        maskedOT, expandSimSteps, pmf_norm]
+      let d := k.groupParameters
+      have hsub : subCoalition (Function.Embedding.refl (Fin 2)) ch.coalition = {1} :=
+        (Finset.ext fun _ => mem_subCoalition).trans hc
+      let mv := maskedOTReceiverView ch.choiceBit k.leftPublic
+        (maskedOTSimMsg ch.choiceBit (F.kdfMask H d k.leftPublic (otOutputs ch.query 1))
+          (BitString.listXor k.key.length
+            [k.key, if ch.choiceBit then (ch.query 0).1 else (ch.query 0).2]))
+      have hbody : ∀ (K J : Finset (Fin 2)) (hK : K = {1}) (hJ : J = {1})
+          (hJK : J = subCoalition (Function.Embedding.refl (Fin 2)) K),
+          (ProbComp.eval (S₂ k.secParam d J
+            (fun s => maskedOTQuery s.val (ch.query s.val,
+              (singletonView mv ⟨s.val, hJ ▸ s.property⟩).coins))
+            (fun s => (singletonView mv ⟨s.val, hJ ▸ s.property⟩).received.1 s.val rfl))).bind
+            (fun v_sub => ProbComp.eval (E.guess k.secParam d ch.state
+              (fun i : ({1} : Finset (Fin 2)) =>
+                ⟨ch.query i.val, ((singletonView mv i).coins,
+                    pushTupleRestrict (Function.Embedding.refl (Fin 2)) K
+                      (fun s => (v_sub ⟨s.val, hJK.symm ▸ s.property⟩).coins)
+                      ⟨i.val, hK.symm ▸ i.property⟩, ()),
+                  Schedule.Received.append
+                    (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) K
+                      (ddhOTSchedule (F.Carrier d))
+                      (fun s => (v_sub ⟨s.val, hJK.symm ▸ s.property⟩).received)
+                      ⟨i.val, hK.symm ▸ i.property⟩)
+                    ((singletonView mv i).received.2.1, ())⟩, otOutputs ch.query))) =
+          (ProbComp.eval (S₂ k.secParam d {1}
+            (otInSingleton1 ch.choiceBit) (otOutSingleton1 k.leftPublic))).bind fun v_sub =>
+            ProbComp.eval (E.guess k.secParam d ch.state
+              (singletonView (F.composeReceiverView d mv (v_sub ⟨1, Finset.mem_singleton_self 1⟩)),
+                otOutputs ch.query)) := by
+        rintro K J rfl rfl -
+        rw [show (fun s : ({1} : Finset (Fin 2)) =>
+              maskedOTQuery s.val (ch.query s.val, (singletonView mv s).coins)) =
+              otInSingleton1 ch.choiceBit from funext fun ⟨s, hs⟩ => by
+                obtain rfl := Finset.mem_singleton.mp hs
+                rfl,
+          show (fun s : ({1} : Finset (Fin 2)) => (singletonView mv s).received.1 s.val rfl) =
+              otOutSingleton1 k.leftPublic from funext fun ⟨s, hs⟩ => by
+                obtain rfl := Finset.mem_singleton.mp hs
+                rfl]
+        refine congrArg (PMF.bind _) (funext fun v_sub => congrArg (fun x => ProbComp.eval
+          (E.guess k.secParam d ch.state (x, otOutputs ch.query))) (funext fun ⟨i, hi⟩ => ?_))
+        obtain rfl := Finset.mem_singleton.mp hi
+        exact F.maskedOTDDHProbReceiverView_ext rfl rfl rfl rfl rfl
+      exact (hbody ch.coalition (subCoalition (Function.Embedding.refl (Fin 2)) ch.coalition)
+        hc hsub rfl).symm
+    · simp only [Sum.map_inr, hc, ↓reduceDIte]
+
+open Turing.MultiTapeTM in
+/-- Under `F.SecureKDF setup H msgLen`, for a polynomial-time key-derivation function `H`, a uniform
+strict-PPT pad-transfer receiver simulator `S₂ · · {1}` (such as `F.ddhOTReceiverSimProb`), and a
+uniform strict-PPT two-stage round environment `E : F.MaskedOTDDHProbRoundEnv` whose challenges
+corrupt the receiver `{1}` with receiver outputs of length `msgLen n`, the fair-coin pad-hiding
+advantage is negligible. Step toward [LindellPinkas2009], Theorem 7 (#6045), not the cited
+result. -/
+theorem SecureKDF.negligible_bind_padHiding {F : PrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
+    (hKDF : F.SecureKDF setup H msgLen)
+    (hH_pt : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
+      (Cslib.BitString.sampleList (msgLen n)))
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hS₂ : SimulatorFamily.IsPPT (P := F.ddhOTProbFamily) F.ddhOTEncoding
+      (fun n d => S₂ n d {1}))
+    (hH_len : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
+    {E : F.MaskedOTDDHProbRoundEnv} (hE_ppt : E.IsPPT)
+    (hE_supp : ∀ n, ∀ d ∈ (setup n).support, ∀ ch,
+      Sum.inr ch ∈ (ProbComp.eval (E.choose n d)).support →
+      ch.coalition = ({1} : Finset (Fin 2)) ∧
+        (if ch.choiceBit then ch.message₁ else ch.message₀).length = msgLen n) :
+    Negligible fun n =>
+      Game.advantage
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind (Sum.elim PMF.pure fun c =>
+          (ProbComp.eval (idealJoint (otFunctionality (List Bool)) c.coalition
+            (Sm n d c.coalition) c.query)).bind fun r =>
+              ProbComp.eval (composeDistinguisher
+                (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)) (fun _ => S₂ n d)
+                c.coalition c.query c.guess r)))
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind (Sum.elim PMF.pure fun c =>
+          ((maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)).realJoint
+            (otWorld (F.Carrier d)) c.coalition c.query).bind fun r =>
+              ProbComp.eval (composeDistinguisher
+                (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)) (fun _ => S₂ n d)
+                c.coalition c.query c.guess r))) := by
+  have hkdf := hKDF _ (F.isPPT_padHidingEnv hH_pt F.kdfPadsProb S₂ hS₂ hE_ppt)
+  have hle : ∀ n,
+      Game.advantage
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind (Sum.elim PMF.pure fun c =>
+          (ProbComp.eval (idealJoint (otFunctionality (List Bool)) c.coalition
+            (Sm n d c.coalition) c.query)).bind fun r =>
+              ProbComp.eval (composeDistinguisher
+                (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)) (fun _ => S₂ n d)
+                c.coalition c.query c.guess r)))
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind (Sum.elim PMF.pure fun c =>
+          ((maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)).realJoint
+            (otWorld (F.Carrier d)) c.coalition c.query).bind fun r =>
+              ProbComp.eval (composeDistinguisher
+                (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)) (fun _ => S₂ n d)
+                c.coalition c.query c.guess r))) ≤
+      Game.advantage
+        (F.kdfRealGame setup H
+          (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂ E.toRoundEnv)) n)
+        (F.kdfIdealGame setup msgLen
+          (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂ E.toRoundEnv)) n) +
+        4 / 2 ^ n := fun n => by
+    rw [Game.advantage_comm (F.kdfRealGame _ _ _ _)]
+    exact F.advantage_bind_padHiding_le_kdf setup H msgLen n (Sm n) (hSm n) S₂
+      (hH_len n) E.toRoundEnv fun d hd c hc => by
+        rw [MaskedOTDDHProbRoundEnv.toRoundEnv, ProbComp.eval_map, PMF.support_map] at hc
+        rcases hc with ⟨_ | ch, hch, ⟨⟩⟩
+        exact hE_supp n d hd ch hch
+  negligible using hle
+
+open Turing.MultiTapeTM in
+/-- **Uniform strict-PPT certificate for `padTransferEnv`:** when the key-derivation function `H` is
+polynomial time, the pad sampler `samplePads` is uniform strict PPT (for example `F.kdfPadsProb`
+via `F.isPPTOn_kdfPadsProb`), and `E : F.MaskedOTDDHProbRoundEnv` is uniform strict PPT, the DDH
+distinguisher `F.roundEnvToDDHDistinguisher (F.padTransferEnv H samplePads S₂ E.toRoundEnv)` is
+uniform strict PPT (`DDHDistinguisher.IsPPT`). No hypothesis is required on `S₂`, because
+`maskedOT` has no oracle round after the pad transfer so `S₂` is never invoked. -/
+theorem isPPT_padTransferEnv {H : F.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    {samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d)}
+    (hsamp : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
+      fun p => (fun r => (F.encode p.2 r.1, F.encode p.2 r.2)) <$> samplePads p.1 p.2)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    {E : F.MaskedOTDDHProbRoundEnv} (hE : E.IsPPT) :
+    (F.roundEnvToDDHDistinguisher (F.padTransferEnv H samplePads S₂ E.toRoundEnv)).IsPPT := by
+  obtain ⟨W, hW, hWeq⟩ := hE.guess.exists_bool_factor (encMaskedOTDDHProbGuessInput_apply F encBits)
+  let encP := encProd F.encDDHInput encMaskedOTChallengeChoice
+  let encT := encProd encBits (encProd encBits encBits)
+  have hchoose := hE.choose.preprocess
+    (prepare := fun x : F.DDHInput => (x.secParam, x.groupParameters)) (by realize_ppt)
+  have hpads := hsamp.preprocess (input := encP)
+    (prepare := fun p : F.DDHInput × MaskedOTChallengeChoice =>
+      (p.1.secParam, p.1.groupParameters)) (by realize_ppt)
+  have hbase : IsPPTOn F.encDDHInput encT (fun x => do
+      let bBits ← F.sampleExpBits x.secParam x.groupParameters
+      let rBits ← F.sampleExpBits x.secParam x.groupParameters
+      let sBits ← F.sampleExpBits x.secParam x.groupParameters
+      pure (bBits, rBits, sBits)) := by
+    have _ := F.isPPTOn_sampleExpBits (F.encDDHInput_secParam_polyTime .id')
+      (F.encDDHInput_groupParameters_polyTime .id')
+    realize_ppt
+  have hcont : IsPPTOn (encProd (encProd encP (encProd encBits encBits)) encT) encBool
+      (fun ⟨⟨⟨x, ch⟩, p₀, p₁⟩, bBits, rBits, sBits⟩ =>
+      let d := x.groupParameters
+      let c₀ := BitString.listXor (H (d, p₀)).length [H (d, p₀), ch.message₀]
+      let c₁ := BitString.listXor (H (d, p₁)).length [H (d, p₁), ch.message₁]
+      let ckey := H (d, if ch.choiceBit then p₁ else p₀)
+      W (x.secParam, d, ch.state, encMaskedOTDDHProbReceiverViewWords
+          ⟨F.ddhOTReceiverViewWordsOf x p₀ p₁ ch.choiceBit bBits rBits sBits, c₀, c₁⟩,
+        BitString.listXor ckey.length [ckey, if ch.choiceBit then c₁ else c₀])) :=
+    hW.preprocess (by realize_ppt)
+  have hflag : ComputableInPolyTime (fun p : F.DDHInput × MaskedOTChallengeChoice =>
+      decide ((if p.2.corruptSender then false else p.2.corruptReceiver) = true)) encP encBool := by
+    realize_ppt
+  refine (hchoose.bind_pair (IsPPTOn.sumElimSnd
+    (ComputableInPolyTime.snd F.encDDHInput encBool).isPPTOn
+    (IsPPTOn.ite hflag (hpads.bind_pair
+      ((hbase.preprocess (ComputableInPolyTime.fst encP (encProd encBits encBits)).fst').bind_pair
+        hcont))
+      (ComputableInPolyTime.const false).isPPTOn))).congr fun x => ?_
+  simp only [roundEnvToDDHDistinguisher, padTransferEnv, MaskedOTDDHProbRoundEnv.toRoundEnv,
+    pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun e => ?_)
+  cases e with
+  | inl b => simp only [Sum.map_inl, Sum.elim_inl, pmf_norm, id]
+  | inr ch =>
+    simp only [Sum.map_inr, Sum.elim_inr, composeRoundEnvProg, maskedOT, roundEnvProg, pmf_norm]
+    have hpi : ProbComp.eval (OracleComp.pi (Fin.cases
+        (motive := fun i => ProbComp (MaskedOTCoins (F.Carrier x.groupParameters) i))
+        (samplePads x.secParam x.groupParameters) (fun _ => pure ()))) =
+        (ProbComp.eval (samplePads x.secParam x.groupParameters)).bind
+          (fun pads => PMF.pure (Fin.cons (α := MaskedOTCoins (F.Carrier x.groupParameters))
+            pads (fun _ => ()))) := by
+      rw [OracleComp.pi_succ, ProbComp.eval_bind]
+      refine congrArg (PMF.bind _) (funext fun pads => (ProbComp.eval_map _ _).trans <|
+        (congrArg (PMF.map (Fin.cons pads)) (ProbComp.eval_pi_pure
+          (α := fun i : Fin 1 => MaskedOTCoins (F.Carrier x.groupParameters) i.succ)
+          (fun _ => ()))).trans (PMF.pure_map (f := Fin.cons pads) _))
+    rw [hpi, PMF.bind_bind]
+    simp only [PMF.pure_bind]
+    have hsub : ∀ K : Finset (Fin 2), subCoalition (Function.Embedding.refl (Fin 2)) K = K :=
+      fun _ => Finset.ext fun _ => mem_subCoalition
+    by_cases hc : ch.coalition = ({1} : Finset (Fin 2))
+    · obtain ⟨hcs, hcr⟩ := ch.coalition_eq_receiver_iff.mp hc
+      simp only [hcs, hcr, Bool.false_eq_true, ↓reduceIte, hsub, hc, ↓reduceDIte,
+        ddhOTProbReduction, ddhOTReductionWithCoinsOf, roundDistinguisher, kernelProg,
+        maskedOTQuery, maskedOTMsg, maskedOTOutput, pmf_norm]
+      refine congrArg (PMF.bind _) (funext fun pads => congrArg (PMF.bind _) (funext fun bBits =>
+        congrArg (PMF.bind _) (funext fun rBits => congrArg (PMF.bind _) (funext fun sBits => ?_))))
+      let d := x.groupParameters
+      let b : ZMod (F.order d) := (BitString.binaryValue bBits : ZMod (F.order d))
+      let e := (BitString.binaryValue rBits : ZMod (F.order d)) • F.generator d +
+        (BitString.binaryValue sBits : ZMod (F.order d)) • x.leftPublic
+      let pσ := (e, b • e + if ch.choiceBit then pads.2 else pads.1)
+      let po := (x.rightPublic,
+        x.candidateShared - b • x.rightPublic + if ch.choiceBit then pads.1 else pads.2)
+      have hheq := hWeq ⟨x.secParam, d, ch.state,
+        ⟨ch.choiceBit, ((), (fun t ht => by obtain rfl : t = 1 := ht; exact bBits, ())),
+          (fun _ => x.leftPublic, fun h => absurd h (by simp [Function.Embedding.refl_apply]),
+            fun _ => if ch.choiceBit then (po, pσ) else (pσ, po),
+            fun _ => (F.kdfMask H d pads.1 ch.message₀, F.kdfMask H d pads.2 ch.message₁), ())⟩,
+        F.kdfMask H d (if ch.choiceBit then pads.2 else pads.1)
+          (if ch.choiceBit then F.kdfMask H d pads.2 ch.message₁
+           else F.kdfMask H d pads.1 ch.message₀)⟩
+      refine congrArg ProbComp.eval
+        ((congrArg W ?_).trans (hheq.symm.trans (congrArg (E.guess x.secParam d ch.state) ?_)))
+      · refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext
+          (congrArg encMaskedOTDDHProbReceiverViewWords
+            (congrArg (fun pv => MaskedOTDDHProbReceiverViewWords.mk pv _ _)
+              (F.ddhOTReceiverViewWordsOf_eq x pads.1 pads.2 ch.choiceBit bBits rBits sBits)))
+          (by cases ch.choiceBit <;> rfl))))
+      · refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun i => by fin_cases i <;> rfl)
+        obtain rfl := Finset.mem_singleton.mp hi
+        exact F.maskedOTDDHProbReceiverView_ext rfl rfl rfl rfl rfl
+    · have hflag_false : (if ch.corruptSender then false else ch.corruptReceiver) = false :=
+        Bool.eq_false_iff.mpr fun h => hc (ch.coalition_eq_receiver_iff.mpr (by
+          cases hcs : ch.corruptSender <;> simp_all))
+      simp only [hflag_false, Bool.false_eq_true, ↓reduceIte, hsub, hc, ↓reduceDIte,
+        ProbComp.eval_pure, PMF.bind_const]
+
+open Turing.MultiTapeTM in
+/-- Under `F.DDH setup`, for a polynomial-time key-derivation function `H`, a uniform strict-PPT
+pad sampler `samplePads` (such as `F.kdfPadsProb` via `F.isPPTOn_kdfPadsProb`), and a uniform
+strict-PPT two-stage round environment `E : F.MaskedOTDDHProbRoundEnv` whose challenges corrupt the
+receiver `{1}`, the pad-transfer advantage is negligible when `S₂ n d {1} = F.ddhOTReceiverSimProb
+n d`. Step toward [LindellPinkas2009], Theorem 7 (#6045), not the cited result. -/
+theorem DDH.negligible_bind_padTransfer {F : PrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup)
+    {H : F.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    {samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d)}
+    (hsamp : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
+      fun p => (fun r => (F.encode p.2 r.1, F.encode p.2 r.2)) <$> samplePads p.1 p.2)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
+    {E : F.MaskedOTDDHProbRoundEnv} (hE_ppt : E.IsPPT)
+    (hE_supp : ∀ n d ch, Sum.inr ch ∈ (ProbComp.eval (E.choose n d)).support →
+      ch.coalition = ({1} : Finset (Fin 2))) :
+    Negligible fun n =>
+      Game.advantage
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind (Sum.elim PMF.pure fun c =>
+          (composeRoundEnv (maskedOT (F.kdfMask H d) (F.kdfMask H d) (samplePads n d))
+            (otWorld (F.Carrier d)) noOracleWorld (fun _ => F.ddhOTProbProtocol n d)
+            (fun _ => S₂ n d) c.coalition c.query c.guess 0).bind
+              (roundGame fun op J q =>
+                ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ n d J) q))))
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind (Sum.elim PMF.pure fun c =>
+          (composeRoundEnv (maskedOT (F.kdfMask H d) (F.kdfMask H d) (samplePads n d))
+            (otWorld (F.Carrier d)) noOracleWorld (fun _ => F.ddhOTProbProtocol n d)
+            (fun _ => S₂ n d) c.coalition c.query c.guess 0).bind
+              (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q))) := by
+  have hB := hDDH _ (F.isPPT_padTransferEnv hH hsamp S₂ hE_ppt)
+  negligible using fun n => F.advantage_bind_padTransfer_le_ddh setup H samplePads n S₂ (hS₂ n)
+    E.toRoundEnv fun d c hc => by
+      rw [MaskedOTDDHProbRoundEnv.toRoundEnv, ProbComp.eval_map, PMF.support_map] at hc
+      rcases hc with ⟨_ | ch, hch, ⟨⟩⟩
+      exact hE_supp n d ch hch
+
+open Turing.MultiTapeTM in
+/-- Non-vacuity witness for `MaskedOTDDHProbRoundEnv.IsPPT`, `isPPT_padHidingEnv`,
+`isPPT_padTransferEnv`, `SecureKDF.negligible_bind_padHiding`, and
+`DDH.negligible_bind_padTransfer` using an input-reading environment across security parameters
+`n` and group parameters `d`. -/
+private example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (hKDF : F.SecureKDF setup (fun p => List.replicate 1 (p.2.headD false)) (fun _ => 1))
+    (hDDH : F.DDH setup)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim
+      (F.kdfMask (fun p => List.replicate 1 (p.2.headD false)) d) (F.kdfPadsProb n d)
+      (Cslib.BitString.sampleList 1))
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) :
+    let H : F.Desc × List Bool → List Bool := fun p => [p.2.headD false]
+    let E : F.MaskedOTDDHProbRoundEnv :=
+      { choose := fun n d =>
+          let b := (F.encDesc d).headD false
+          pure (.inr ⟨false, true, [b], [!b], decide (n % 2 = 1), [b]⟩)
+        guess := fun _ _ st r =>
+          let out : List Bool := r.2 1
+          pure (out == st) }
+    E.IsPPT ∧
+    (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂ E.toRoundEnv)).IsPPT ∧
+    (F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb S₂ E.toRoundEnv)).IsPPT := by
+  let H : F.Desc × List Bool → List Bool := fun p => [p.2.headD false]
+  let E : F.MaskedOTDDHProbRoundEnv :=
+    { choose := fun n d =>
+        let b := (F.encDesc d).headD false
+        pure (.inr ⟨false, true, [b], [!b], decide (n % 2 = 1), [b]⟩)
+      guess := fun _ _ st r =>
+        let out : List Bool := r.2 1
+        pure (out == st) }
+  have hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits := by
+    realize_ppt [H]
+  have hE : E.IsPPT :=
+    { choose := by realize_ppt [E]
+      guess := by
+        have h1 : ComputableInPolyTime
+            (fun y : F.MaskedOTDDHProbGuessInput (List Bool) => y.output == y.state)
+            (encMaskedOTDDHProbGuessInput F encBits) encBool := by
+          realize_ppt
+        exact h1.isPPTOn }
+  have hS₂_ppt : SimulatorFamily.IsPPT (P := F.ddhOTProbFamily) F.ddhOTEncoding
+      (fun n d => S₂ n d {1}) := by
+    have heq : (fun n d => S₂ n d {1}) = F.ddhOTReceiverSimProb :=
+      funext fun n => funext fun d => hS₂ n d
+    rw [heq]
+    exact F.isPPT_ddhOTReceiverSimProb
+  have hsamp := F.isPPTOn_kdfPadsProb (ComputableInPolyTime.fst encUnary F.encDesc)
+    (ComputableInPolyTime.snd encUnary F.encDesc)
+  have _ := SecureKDF.negligible_bind_padHiding hKDF hH Sm hSm S₂ hS₂_ppt
+    (fun _ _ _ _ => rfl) hE (fun n d _ ch hch => by
+      rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hch
+      obtain rfl := Sum.inr.inj hch
+      refine ⟨(MaskedOTChallengeChoice.coalition_eq_receiver_iff _).mpr ⟨rfl, rfl⟩, ?_⟩
+      cases decide (n % 2 = 1) <;> rfl)
+  have _ := DDH.negligible_bind_padTransfer hDDH hH hsamp S₂ hS₂ hE (fun n d ch hch => by
+    rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hch
+    obtain rfl := Sum.inr.inj hch
+    exact (MaskedOTChallengeChoice.coalition_eq_receiver_iff _).mpr ⟨rfl, rfl⟩)
+  exact ⟨hE, F.isPPT_padHidingEnv hH F.kdfPadsProb S₂ hS₂_ppt hE,
+    F.isPPT_padTransferEnv hH hsamp S₂ hE⟩
 
 end Cslib.Crypto.PrimeOrderGroupFamily
