@@ -296,10 +296,15 @@ private theorem branch_eq_zero_of_kernel (hc : c.isLC = true) {s : ℂ} (hre : s
     simpa only [map_sum, map_mul, map_ratCast, map_zero, Pi.zero_apply] using this
   have hsum := congrArg Complex.re hT
   rw [Complex.re_sum, Complex.zero_re] at hsum
-  simp only [fun b => (re_mul_conj_of_row hc b (hrow b)).1, ← Finset.mul_sum] at hsum
-  exact (re_mul_conj_of_row hc b (hrow b)).2.2 ((Finset.sum_eq_zero_iff_of_nonneg
-    fun b _ => (re_mul_conj_of_row hc b (hrow b)).2.1).1
-      ((mul_eq_zero.1 hsum).resolve_left hre) b (Finset.mem_univ _))
+  have H := fun b => re_mul_conj_of_row hc b (hrow b)
+  simp only [fun b => (H b).1, ← Finset.mul_sum] at hsum
+  have hnn : ∀ b ∈ Finset.univ, 0 ≤ ((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2 +
+      ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2 := fun b _ => by
+    obtain ⟨-, h, -⟩ := H b
+    exact h
+  obtain ⟨-, -, hzero⟩ := H b
+  exact hzero ((Finset.sum_eq_zero_iff_of_nonneg hnn).1
+    ((mul_eq_zero.1 hsum).resolve_left hre) b (Finset.mem_univ _))
 
 /-- A nonzero vector whose branch voltages and currents vanish is a kernel vector of `s E - F` at
 every `s`, so the characteristic polynomial of a lossless netlist is then `0`. -/
@@ -347,15 +352,24 @@ private theorem eval_charPoly (c : Netlist) (t : ℚ) :
     eval_sub, eval_mul, eval_C, eval_X, Matrix.of_apply]
   ring
 
-/-- A `1 H` inductor and a `1 F` capacitor in parallel: `χ (0) = -1` and `χ (1) = -2`
-(`χ = -(1 + s²)`), so `χ ≠ 0` and its natural frequencies `± i` lie on the imaginary axis. -/
+/-- A `1 H` inductor and a `1 F` capacitor in parallel (a tank): `χ (1) = -2` (checked below), and
+`χ (0) = -1`, so `χ ≠ 0` and every natural frequency lies on the imaginary axis. -/
 private example {s : ℂ}
     (hs : aeval s (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly = 0) :
     s.re = 0 := by
   have h :
       (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly.eval 0 = -1 := by
-    rw [eval_charPoly]; erw [Matrix.det_fin_three]; decide +kernel
+    rw [eval_charPoly]
+    erw [Matrix.det_fin_three]
+    decide +kernel
   exact re_eq_zero_of_aeval_charPoly (by decide) (fun h0 => by rw [h0] at h; simp at h) hs
+
+/-- The tank's `χ (1) = -2`, the value quoted above. -/
+private example :
+    (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly.eval 1 = -2 := by
+  rw [eval_charPoly]
+  erw [Matrix.det_fin_three]
+  decide +kernel
 
 /-- Two `1 H` inductors in parallel (an inductor-only loop): `χ (0) = 0` and `χ (1) = 2`
 (`χ = 2 s`, odd), a natural frequency at `0` with `χ ≠ 0`. "An LC network has even order" is
@@ -364,7 +378,11 @@ private example :
     (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly.eval 0 = 0 ∧
       (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly.eval 1 = 2 := by
   rw [eval_charPoly, eval_charPoly]
-  constructor <;> erw [Matrix.det_fin_three] <;> decide +kernel
+  constructor
+  · erw [Matrix.det_fin_three]
+    decide +kernel
+  · erw [Matrix.det_fin_three]
+    decide +kernel
 
 end Netlist
 
