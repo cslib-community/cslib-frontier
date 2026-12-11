@@ -18,17 +18,22 @@ register_result "pgv64-group1-compression-security" where
   sources := [
     { paper := BlackRogawayShrimpton2002,
       theorem := "Lemma 3.3, Lemma 6.3, and Section 2 fixed-target preimage discussion",
-      locator := "Full version (May 31, 2002): Section 2 (p. 8), Section 3 Lemma 3.3 (p. 9), \
-        Section 6 Lemma 6.3 (p. 12), and Figures 1–3 (pp. 3–5)" }
+      locator := "Full version (May 31, 2002, SHA-256 251d9bd6): Section 2 (printed pp. 7–8 / \
+        PDF pp. 9–10), Section 3 Lemma 3.3 (printed p. 9 / PDF p. 11), Section 6 Lemma 6.3 \
+        (printed p. 12 / PDF p. 14), and Figures 1–3 (printed pp. 3–5 / PDF pp. 5–7)" }
   ]
   theorems := [
     Cslib.IdealCipher.pgvGroup1_collision_le,
     Cslib.IdealCipher.pgvGroup1_preimage_le,
     Cslib.IdealCipher.pgvGroup1_inversion_le
   ]
-  review := .recorded
-  reviewNote := "Statements compared against the May 31, 2002 BRS full version by the author; \
-    independent non-author verification pending."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against BlackRogawayShrimpton2002 May 31, 2002 full version \
+    (https://web.cs.ucdavis.edu/~rogaway/papers/hash.pdf, SHA-256 251d9bd6: Figs. 1–3 \
+    printed pp. 3–5, §2 printed pp. 7–8, §3 Lemma 3.3 printed p. 9, §6 Lemma 6.3 printed \
+    p. 12). Opened PGVScheme, pgvCompress, pgvGroup1, collides, collisionGame, \
+    pgvPreimageGame, pgvInversionGame, and all three theorems."
   scope := "Over any finite additive commutative group B of exponent 2 (∀ x : B, x + x = 0). \
     Models randomized adaptive adversaries (ProbOracleComp) making at most Q forward and inverse \
     ideal-cipher queries (IsQueryBounded Q). Deviations from BlackRogawayShrimpton2002: (1) \
@@ -48,8 +53,9 @@ register_result "pgv64-group2-fixed-iv-security" where
   sources := [
     { paper := BlackRogawayShrimpton2002,
       theorem := "Theorems 4.1 and 6.4",
-      locator := "Full version (May 31, 2002): Section 4 Theorem 4.1 (p. 10), Section 6 Theorem \
-        6.4 (p. 12), Definitions 2.1 and 2.3 (p. 7), and Figures 1–3 (pp. 3–5)" }
+      locator := "Full version (May 31, 2002, SHA-256 251d9bd6): Section 4 Theorem 4.1 (printed \
+        p. 10 / PDF p. 12), Section 6 Theorem 6.4 (printed p. 12 / PDF p. 14), Definitions 2.1 \
+        and 2.3 (printed p. 7 / PDF p. 9), and Figures 1–3 (printed pp. 3–5 / PDF pp. 5–7)" }
   ]
   theorems := [
     Cslib.IdealCipher.pgvMD_collision_le_of_keyArg,
@@ -58,9 +64,13 @@ register_result "pgv64-group2-fixed-iv-security" where
     Cslib.IdealCipher.pgvGroup2_fixedIV_preimage_le,
     Cslib.IdealCipher.pgvGroup2_fixedIV_inversion_le
   ]
-  review := .recorded
-  reviewNote := "Statements compared against the May 31, 2002 BRS full version by the author; \
-    independent non-author verification pending."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against BlackRogawayShrimpton2002 May 31, 2002 full version \
+    (https://web.cs.ucdavis.edu/~rogaway/papers/hash.pdf, SHA-256 251d9bd6: Figs. 1–3 \
+    printed pp. 3–5, §2 Defs. 2.1 & 2.3 printed p. 7, §4 Thm 4.1 printed p. 10, §6 Thm 6.4 \
+    printed p. 12). Opened pgvMD, pgvGroup2, pgvMDCollisionGame, pgvMDPreimageGame, \
+    pgvMDInversionGame, and all five theorems."
   scope := "Over any finite additive commutative group B (no exponent-2 assumption needed here), \
     for randomized adaptive adversaries (ProbOracleComp) making at most Q ideal-cipher queries and \
     outputting messages of at most L blocks under unpadded fixed-IV Merkle–Damgård iteration \
@@ -80,8 +90,9 @@ register_result "pgv64-broken-and-freestart-attacks" where
   sources := [
     { paper := BlackRogawayShrimpton2002,
       theorem := "Section 1 classification attacks, Section 4 free-start attacks, and Appendix A",
-      locator := "Full version (May 31, 2002): Section 1 (p. 2), Figures 1–2 (pp. 3–4), Section 4 \
-        (p. 9), Figure 6 and Appendix A (p. 14)" }
+      locator := "Full version (May 31, 2002, SHA-256 251d9bd6): Section 1 (printed p. 2 / PDF \
+        p. 4), Figures 1–2 (printed pp. 3–4 / PDF pp. 5–6), Section 4 (printed p. 9 / PDF \
+        p. 11), Figure 6 and Appendix A (printed p. 14 / PDF p. 16)" }
   ]
   theorems := [
     Cslib.IdealCipher.pgvBroken_all44_attacked,
@@ -91,9 +102,13 @@ register_result "pgv64-broken-and-freestart-attacks" where
     Cslib.IdealCipher.card_pgvBroken_families,
     Cslib.IdealCipher.mem_pgvBroken_iff
   ]
-  review := .recorded
-  reviewNote := "Statements compared against the May 31, 2002 BRS full version by the author; \
-    independent non-author verification pending."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against BlackRogawayShrimpton2002 May 31, 2002 full version \
+    (https://web.cs.ucdavis.edu/~rogaway/papers/hash.pdf, SHA-256 251d9bd6: §1 printed p. 2, \
+    Figs. 1–2 printed pp. 3–4, §4 printed p. 9, Fig. 6 & App. A printed p. 14). Opened \
+    pgvBroken, the 7 attack families, pgvGroup2, collisionGame, pgvMDCollisionGame, and all \
+    primary + corollary theorems."
   scope := "Over any nontrivial ([Nontrivial B]) finite additive commutative group B (exponent 2 \
     ∀ x : B, x + x = 0 for pgvBroken_all44_attacked; arbitrary finite nontrivial AddCommGroup for \
     pgvGroup2_freeStart_broken). Each of the 44 schemes in pgvBroken (partitioned into 7 \
@@ -111,8 +126,10 @@ register_result "pgv64-ideal-cipher-classification" where
     { paper := BlackRogawayShrimpton2002,
       theorem := "Figures 1–3, Lemma 3.3, Section 4 (Theorem 4.1), Section 6 (Lemma 6.3 and \
         Theorem 6.4), Figure 6, and Appendix A",
-      locator := "Full version (May 31, 2002): Figures 1–3 (pp. 3–5), Section 3 Lemma 3.3 (p. 9), \
-        Section 4 (pp. 9–10), Section 6 (p. 12), Figure 6 and Appendix A (p. 14)" }
+      locator := "Full version (May 31, 2002, SHA-256 251d9bd6): Figures 1–3 (printed pp. 3–5 / \
+        PDF pp. 5–7), Section 3 Lemma 3.3 (printed p. 9 / PDF p. 11), Section 4 (printed \
+        pp. 9–10 / PDF pp. 11–12), Section 6 (printed p. 12 / PDF p. 14), Figure 6 and \
+        Appendix A (printed p. 14 / PDF p. 16)" }
   ]
   theorems := [
     Cslib.IdealCipher.pgv_brs_classification
@@ -124,9 +141,12 @@ register_result "pgv64-ideal-cipher-classification" where
     Cslib.IdealCipher.card_pgvBroken_eq_44,
     Cslib.IdealCipher.pgv_partition_complete
   ]
-  review := .recorded
-  reviewNote := "Combined classification entry checked against the May 31, 2002 BRS full version \
-    by the author; independent non-author verification pending."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against BlackRogawayShrimpton2002 May 31, 2002 full version \
+    (https://web.cs.ucdavis.edu/~rogaway/papers/hash.pdf, SHA-256 251d9bd6: Figs. 1–3 \
+    printed pp. 3–5, §3 Lemma 3.3 p. 9, §4 pp. 9–10, §6 p. 12, Fig. 6 & App. A p. 14). \
+    Opened pgv_brs_classification and all 5 partition corollaries."
   scope := "Packages the 6-clause ideal-cipher classification over any nontrivial ([Nontrivial B]) \
     finite additive commutative group B of exponent 2: group-1 free-start compression collision \
     and inversion resistance (Lemma 3.3 without f^E(h,m)=h₀ and Lemma 6.3), group-2 2-query \
