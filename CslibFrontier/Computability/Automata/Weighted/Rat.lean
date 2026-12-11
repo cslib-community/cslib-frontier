@@ -29,8 +29,7 @@ padding from `Nc.Tape.ProgRun`).
 
 ## Main results
 
-* `RatLe.add`, `RatLe.mul`, `RatLe.kstar`, `RatLe.smul`, `RatLe.comap`, `RatLe.shift`,
-  `RatLe.hadamard`, `RatLe.sum`.
+* `RatLe.add`, `RatLe.mul`, `RatLe.kstar`, `RatLe.smul`, `RatLe.comap`, `RatLe.shift`, `RatLe.sum`.
 * `RatLe.letter`: single-letter series has dimension at most `2`.
 * `RatLe.normal`: normal form with one initial and one final state matching on non-empty words.
 * `RatLe.idle`: dimension increases by at most `1` under trailing idle padding.
@@ -86,13 +85,6 @@ theorem shift {n : ℕ} {f : Series F Ω} (u : List Ω) (hf : RatLe n f) :
     RatLe n (fun o => f (u ++ o)) := by
   obtain ⟨Q, _, r, h1, rfl⟩ := hf
   exact ⟨Q, _, r.shift u, h1, funext (r.shift_series u)⟩
-
-theorem hadamard {n m : ℕ} {f g : Series F Ω} (hf : RatLe n f) (hg : RatLe m g) :
-    RatLe (n * m) (f * g) := by
-  obtain ⟨Q₁, _, r₁, h1, rfl⟩ := hf
-  obtain ⟨Q₂, _, r₂, h2, rfl⟩ := hg
-  exact ⟨Q₁ × Q₂, inferInstance, r₁.hadamard r₂,
-    by rw [Fintype.card_prod]; exact Nat.mul_le_mul h1 h2, funext (r₁.hadamard_series r₂)⟩
 
 theorem one : RatLe 1 (Series.one : Series F Ω) := by
   refine ⟨Unit, inferInstance, ⟨1, 0, 1⟩, by simp, ?_⟩

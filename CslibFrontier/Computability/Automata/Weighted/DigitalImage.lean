@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.Weighted.Transducer
-public import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Computability.WangTile.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -49,7 +50,7 @@ resolution `k` by the average-preserving WFA `repOfGrid k P`.
   gradients on `[0, 1]²`.
 * `shiftLeftX`, `shiftHalfX`: 2-state length-preserving WFTs for 1-pixel cyclic shift (carry
   transducer) and cyclic half-image shift (output-balanced transducer).
-* `sierpinskiDA`: 2-state `DA.FinAcc` for the bi-level Sierpiński gasket (§10.2).
+* `sierpinskiDA`: 2-state `DA.FinAcc` for the bi-level Sierpiński gasket.
 
 ## Main results
 
@@ -73,7 +74,8 @@ resolution `k` by the average-preserving WFA `repOfGrid k P`.
 
 ## References
 
-* [K. Culik II and J. Kari, *Digital Images and Formal Languages*][CulikKari1997], pp. 599–616.
+* [K. Culik II and J. Kari, *Digital Images and Formal Languages*][CulikKari1997],
+  Vol. 3, Ch. 10, pp. 599–616.
 -/
 
 public section
@@ -375,7 +377,7 @@ theorem render_shift {Q : Type*} [Fintype Q] (r : Rep F Quadrant Q) (u : List Qu
         ⟨decodeY u * 2 ^ k + y.val, subsquare_coord_lt (decodeY_lt u) y.isLt⟩ := by
   rw [render, Rep.shift_series, pixelAddress_append, render]
 
-/-- **Multiresolution block-sum consistency** ([CulikKari1997], §10.3): for an average-preserving
+/-- **Multiresolution block-sum consistency** ([CulikKari1997]): for an average-preserving
 image `f`, summing the `2 ^ d × 2 ^ d` subpixels of `(x, y)` at resolution `j + d` yields
 `4 ^ d * render f j x y`. -/
 theorem sum_render_subsquare {f : Series F Quadrant} (hf : f.IsAveragePreserving)
@@ -403,16 +405,17 @@ theorem sum_render_subsquare {f : Series F Quadrant} (hf : f.IsAveragePreserving
   congr 1
   apply pixelAddress_eq_of_decode_eq (by simp) (by simp) (by simp)
 
-/-- **Global integral invariance** ([CulikKari1997], §10.3): the sum of all `4 ^ k` pixels of an
+/-- **Global integral invariance** ([CulikKari1997]): the sum of all `4 ^ k` pixels of an
 average-preserving image at resolution `k` equals `4 ^ k * f []`. -/
 theorem sum_render_eq {f : Series F Quadrant} (hf : f.IsAveragePreserving) (k : ℕ) :
     ∑ x : Fin (2 ^ k), ∑ y : Fin (2 ^ k), render f k x y = (4 : F) ^ k * f [] := by
   have h := sum_render_subsquare hf 0 k ⟨0, by decide⟩ ⟨0, by decide⟩
   simpa [render, pixelAddress] using h
 
-/-- **Coarser-resolution uniqueness**: over a field of characteristic `≠ 2`, two average-preserving
-images that agree at resolution `k` agree at every coarser resolution `j ≤ k`. -/
-theorem render_eq_of_le {K : Type*} [Field K] [NeZero (2 : K)]
+/-- **Coarser-resolution uniqueness**: over an integral domain with `(2 : K) ≠ 0`, two
+average-preserving images that agree at resolution `k` agree at every coarser resolution
+`j ≤ k`. -/
+theorem render_eq_of_le {K : Type*} [CommRing K] [IsDomain K] [NeZero (2 : K)]
     {f g : Series K Quadrant} (hf : f.IsAveragePreserving) (hg : g.IsAveragePreserving)
     {j k : ℕ} (hjk : j ≤ k) (hk : render f k = render g k) :
     render f j = render g j := by
@@ -425,7 +428,6 @@ theorem render_eq_of_le {K : Type*} [Field K] [NeZero (2 : K)]
   have : NeZero (Fintype.card Quadrant : K) := ⟨h4⟩
   funext x y
   refine hf.eq_of_eq_on_length hg (k := k) (fun u hu => ?_) (by simp [hjk])
-  have haddr := pixelAddress_decode u
   have hx : decodeX u < 2 ^ k := hu ▸ decodeX_lt u
   have hy : decodeY u < 2 ^ k := hu ▸ decodeY_lt u
   have hu' : u = pixelAddress k ⟨decodeX u, hx⟩ ⟨decodeY u, hy⟩ :=
@@ -453,12 +455,11 @@ theorem render_flipH {Q : Type*} [Fintype Q] (r : Rep F Quadrant Q) (k : ℕ) (x
       render r.series k ⟨2 ^ k - 1 - x.val, decode_sub_lt x⟩ y :=
   render_comap_eq r Quadrant.flipH k x y _ y
     (by
-      rw [decodeX, List.map_map, show Quadrant.xBit ∘ Quadrant.flipH = (!·) ∘ Quadrant.xBit from
-        funext fun q => by cases q <;> rfl, ← List.map_map, map_xBit_pixelAddress,
-        binaryValue_map_not_binaryWord])
+      simp only [← binaryValue_map_not_binaryWord x, ← map_xBit_pixelAddress k x y, decodeX,
+        List.map_map, Function.comp_def, Quadrant.xBit_flipH])
     (by
-      rw [decodeY, List.map_map, show Quadrant.yBit ∘ Quadrant.flipH = Quadrant.yBit from
-        funext fun q => by cases q <;> rfl, map_yBit_pixelAddress, binaryValue_binaryWord])
+      simp [decodeY, List.map_map, Function.comp_def, map_yBit_pixelAddress,
+        binaryValue_binaryWord])
 
 /-- Vertical reflection on rendered pixels via `Rep.comap Quadrant.flipV`. -/
 theorem render_flipV {Q : Type*} [Fintype Q] (r : Rep F Quadrant Q) (k : ℕ) (x y : Fin (2 ^ k)) :
@@ -466,12 +467,11 @@ theorem render_flipV {Q : Type*} [Fintype Q] (r : Rep F Quadrant Q) (k : ℕ) (x
       render r.series k x ⟨2 ^ k - 1 - y.val, decode_sub_lt y⟩ :=
   render_comap_eq r Quadrant.flipV k x y x _
     (by
-      rw [decodeX, List.map_map, show Quadrant.xBit ∘ Quadrant.flipV = Quadrant.xBit from
-        funext fun q => by cases q <;> rfl, map_xBit_pixelAddress, binaryValue_binaryWord])
+      simp [decodeX, List.map_map, Function.comp_def, map_xBit_pixelAddress,
+        binaryValue_binaryWord])
     (by
-      rw [decodeY, List.map_map, show Quadrant.yBit ∘ Quadrant.flipV = (!·) ∘ Quadrant.yBit from
-        funext fun q => by cases q <;> rfl, ← List.map_map, map_yBit_pixelAddress,
-        binaryValue_map_not_binaryWord])
+      simp only [← binaryValue_map_not_binaryWord y, ← map_yBit_pixelAddress k x y, decodeY,
+        List.map_map, Function.comp_def, Quadrant.yBit_flipV])
 
 /-- Transposition on rendered pixels via `Rep.comap Quadrant.transpose`. -/
 theorem render_transpose {Q : Type*} [Fintype Q] (r : Rep F Quadrant Q) (k : ℕ)
@@ -479,11 +479,11 @@ theorem render_transpose {Q : Type*} [Fintype Q] (r : Rep F Quadrant Q) (k : ℕ
     render (r.comap Quadrant.transpose).series k x y = render r.series k y x :=
   render_comap_eq r Quadrant.transpose k x y y x
     (by
-      rw [decodeX, List.map_map, show Quadrant.xBit ∘ Quadrant.transpose = Quadrant.yBit from
-        funext fun q => by cases q <;> rfl, map_yBit_pixelAddress, binaryValue_binaryWord])
+      simp [decodeX, List.map_map, Function.comp_def, map_yBit_pixelAddress,
+        binaryValue_binaryWord])
     (by
-      rw [decodeY, List.map_map, show Quadrant.yBit ∘ Quadrant.transpose = Quadrant.xBit from
-        funext fun q => by cases q <;> rfl, map_xBit_pixelAddress, binaryValue_binaryWord])
+      simp [decodeY, List.map_map, Function.comp_def, map_xBit_pixelAddress,
+        binaryValue_binaryWord])
 
 /-- 90° counterclockwise rotation on rendered pixels via `Rep.comap Quadrant.rot90CCW`:
 pixel `(x, y)` in the rotated image samples `(y, 2 ^ k - 1 - x)` of the original image. -/
@@ -493,12 +493,11 @@ theorem render_rot90CCW {Q : Type*} [Fintype Q] (r : Rep F Quadrant Q) (k : ℕ)
       render r.series k y ⟨2 ^ k - 1 - x.val, decode_sub_lt x⟩ :=
   render_comap_eq r Quadrant.rot90CCW k x y y _
     (by
-      rw [decodeX, List.map_map, show Quadrant.xBit ∘ Quadrant.rot90CCW = Quadrant.yBit from
-        funext fun q => by cases q <;> rfl, map_yBit_pixelAddress, binaryValue_binaryWord])
+      simp [decodeX, List.map_map, Function.comp_def, map_yBit_pixelAddress,
+        binaryValue_binaryWord])
     (by
-      rw [decodeY, List.map_map, show Quadrant.yBit ∘ Quadrant.rot90CCW = (!·) ∘ Quadrant.xBit from
-        funext fun q => by cases q <;> rfl, ← List.map_map, map_xBit_pixelAddress,
-        binaryValue_map_not_binaryWord])
+      simp only [← binaryValue_map_not_binaryWord x, ← map_xBit_pixelAddress k x y, decodeY,
+        List.map_map, Function.comp_def, Quadrant.yBit_rot90CCW])
 
 end Rendering
 
@@ -511,7 +510,7 @@ abbrev GridState (k : ℕ) : Type :=
   Σ j : Fin (k + 1), Fin (2 ^ j.val) × Fin (2 ^ j.val)
 
 /-- Root node (depth `0`, pixel `(0, 0)`) of the depth-`k` quadtree. -/
-@[expose] def rootGridState (k : ℕ) : GridState k :=
+private def rootGridState (k : ℕ) : GridState k :=
   ⟨⟨0, Nat.zero_lt_succ k⟩, (⟨0, Nat.zero_lt_one⟩, ⟨0, Nat.zero_lt_one⟩)⟩
 
 private theorem gridState_eq {k : ℕ} {j₁ j₂ : Fin (k + 1)} (hj : j₁ = j₂)
@@ -524,7 +523,7 @@ private theorem gridState_eq {k : ℕ} {j₁ j₂ : Fin (k + 1)} (hj : j₁ = j�
 
 /-- Deterministic quadtree transition: descend into child quadrant `q` below depth `k`, and
 self-loop at depth-`k` leaves. -/
-@[expose] def stepGridState {k : ℕ} (s : GridState k) (q : Quadrant) : GridState k :=
+private def stepGridState {k : ℕ} (s : GridState k) (q : Quadrant) : GridState k :=
   match s with
   | ⟨j, (x, y)⟩ =>
     if hj : j.val < k then
@@ -541,7 +540,7 @@ self-loop at depth-`k` leaves. -/
       ⟨j, (x, y)⟩
 
 /-- Evaluate a `2 ^ k × 2 ^ k` grid on a length-`k` quadrant word (and `0` on other lengths). -/
-@[expose] def evalGrid (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) (w : List Quadrant) : K :=
+private def evalGrid (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) (w : List Quadrant) : K :=
   if h : w.length = k then
     P ⟨decodeX w, h ▸ decodeX_lt w⟩ ⟨decodeY w, h ▸ decodeY_lt w⟩
   else 0
@@ -554,7 +553,7 @@ private theorem evalGrid_of_length {k : ℕ} (P : Fin (2 ^ k) → Fin (2 ^ k) �
 /-- Canonical multiresolution completion of a finite `2 ^ k × 2 ^ k` picture `P`: words of length
 `≥ k` read their length-`k` prefix (piecewise-constant upsampling), and words of length `< k`
 average over their length-`k` extensions (block-average downsampling). -/
-@[expose] def gridSeries (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) : Series K Quadrant :=
+def gridSeries (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) : Series K Quadrant :=
   fun w =>
     if k ≤ w.length then
       evalGrid k P (w.take k)
@@ -562,9 +561,17 @@ average over their length-`k` extensions (block-average downsampling). -/
       ((4 : K) ^ (k - w.length))⁻¹ *
         ∑ v : Fin (k - w.length) → Quadrant, evalGrid k P (w ++ List.ofFn v)
 
+/-- On words of length `≥ k`, `gridSeries k P` evaluates `P` at the length-`k` prefix. -/
+theorem gridSeries_of_le_length (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K)
+    {w : List Quadrant} (hw : k ≤ w.length) :
+    gridSeries k P w =
+      P ⟨decodeX (w.take k), by simpa [List.length_take_of_le hw] using decodeX_lt (w.take k)⟩
+        ⟨decodeY (w.take k), by simpa [List.length_take_of_le hw] using decodeY_lt (w.take k)⟩ := by
+  simp only [gridSeries, hw, ↓reduceIte, evalGrid_of_length P (List.length_take_of_le hw)]
+
 /-- Finite quadtree WFA realizing a `2 ^ k × 2 ^ k` picture `P` at resolution `k`, with
 piecewise-constant upsampling and block-average downsampling. -/
-@[expose] def repOfGrid (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) :
+def repOfGrid (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) :
     Rep K Quadrant (GridState k) where
   lam s := if s = rootGridState k then 1 else 0
   mu q := Matrix.of fun s s' => if stepGridState s q = s' then 1 else 0
@@ -623,11 +630,6 @@ theorem repOfGrid_series (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) (w : 
     simp only [hlen, le_refl, hk, ↓reduceIte, List.take_of_length_le (le_of_eq hlen)]
   · rw [foldl_stepGridState_of_le k w (by omega), pixelAddress_decode]
 
-private theorem sum_ofFn_eq_of_eq {n m : ℕ} (h : n = m) (g : List Quadrant → K) :
-    (∑ v : Fin n → Quadrant, g (List.ofFn v)) = ∑ v : Fin m → Quadrant, g (List.ofFn v) := by
-  subst h
-  rfl
-
 /-- Unified formula for `gridSeries k P u` whenever `u.length ≤ k`. -/
 private theorem gridSeries_of_le (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K)
     (u : List Quadrant) (hu : u.length ≤ k) :
@@ -638,11 +640,25 @@ private theorem gridSeries_of_le (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → 
   · have hsub : k - u.length = 0 := by omega
     rw [gridSeries]
     simp only [hk, ↓reduceIte]
-    rw [sum_ofFn_eq_of_eq hsub (fun l => evalGrid k P (u ++ l)), hsub, pow_zero, inv_one, one_mul,
-      Fintype.sum_unique]
+    generalize hm : k - u.length = m
+    obtain rfl : m = 0 := hm ▸ hsub
     simp [List.take_of_length_le hu]
   · rw [gridSeries]
     simp only [hk, ↓reduceIte]
+
+/-- On words of length `≤ k`, `gridSeries k P` averages `P` over all length-`k` extensions. -/
+theorem gridSeries_of_length_le (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K)
+    {w : List Quadrant} (hw : w.length ≤ k) :
+    gridSeries k P w =
+      ((4 : K) ^ (k - w.length))⁻¹ *
+        ∑ v : Fin (k - w.length) → Quadrant,
+          P ⟨decodeX (w ++ List.ofFn v),
+              by simpa [Nat.add_sub_of_le hw] using decodeX_lt (w ++ List.ofFn v)⟩
+            ⟨decodeY (w ++ List.ofFn v),
+              by simpa [Nat.add_sub_of_le hw] using decodeY_lt (w ++ List.ofFn v)⟩ := by
+  rw [gridSeries_of_le k P w hw]
+  congr 1
+  exact Finset.sum_congr rfl fun v _ => evalGrid_of_length P (by simp; omega)
 
 /-- The canonical multiresolution completion `gridSeries k P` is average-preserving whenever
 `(2 : K) ≠ 0`. -/
@@ -682,7 +698,8 @@ theorem gridSeries_isAveragePreserving [NeZero (2 : K)]
       rw [hsub, pow_succ', mul_inv, ← mul_assoc, mul_inv_cancel₀ h4, one_mul]
     rw [hpow]
     congr 1
-    rw [sum_ofFn_eq_of_eq hsub (fun l => evalGrid k P (w ++ l))]
+    generalize hm : k - w.length = m
+    obtain rfl : m = (k - (w.length + 1)) + 1 := hm ▸ hsub
     symm
     refine (Fintype.sum_equiv
       (Fin.consEquiv fun _ : Fin ((k - (w.length + 1)) + 1) => Quadrant).symm
@@ -692,7 +709,7 @@ theorem gridSeries_isAveragePreserving [NeZero (2 : K)]
         rw [List.ofFn_succ, List.append_assoc, List.singleton_append]; rfl)).trans
       (Fintype.sum_prod_type _)
 
-/-- **`repOfGrid k P` is average-preserving** ([CulikKari1997], §10.3): every state of the finite
+/-- **`repOfGrid k P` is average-preserving** ([CulikKari1997]): every state of the finite
 quadtree WFA satisfies the eigenvalue-4 condition `∑ q, mu q *ᵥ gam = 4 • gam`. -/
 theorem repOfGrid_isAveragePreserving [NeZero (2 : K)]
     (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) :
@@ -806,7 +823,7 @@ section Ramp
 
 variable {K : Type*} [Field K]
 
-/-- Two-state WFA for the horizontal linear gradient `x` on `[0, 1]²` ([CulikKari1997], §10.3).
+/-- Two-state WFA for the horizontal linear gradient `x` on `[0, 1]²` ([CulikKari1997]).
 State `false` represents the constant image `1`; state `true` represents the linear ramp `x`. -/
 @[expose] def rampX : Rep K Quadrant Bool where
   lam b := if b then 1 else 0
@@ -875,7 +892,7 @@ section Shifts
 
 variable {F : Type*} [CommRing F]
 
-/-- Two-state carry WFT ([CulikKari1997], §10.5) shifting a `2 ^ k × 2 ^ k` image cyclically left
+/-- Two-state carry WFT ([CulikKari1997]) shifting a `2 ^ k × 2 ^ k` image cyclically left
 by 1 pixel (`(x, y) ↦ ((x + 1) % 2 ^ k, y)`). State `c : Bool` tracks the carry out of the current
 bit position. -/
 @[expose] def shiftLeftX : Rep F (Quadrant × Quadrant) Bool where
@@ -971,7 +988,7 @@ theorem shiftLeftX_series {u v : List Quadrant} (hlen : u.length = v.length) :
       · rintro (h | h) <;> omega
   split_ifs with h1 h2 h3 h4 h5 <;> simp_all
 
-/-- **Cyclic 1-pixel horizontal shift** ([CulikKari1997], §10.5): at every resolution `k`,
+/-- **Cyclic 1-pixel horizontal shift** ([CulikKari1997]): at every resolution `k`,
 `shiftLeftX` shifts the rendered image left by 1 pixel modulo `2 ^ k`. -/
 theorem render_shiftLeftX (f : Series F Quadrant) (k : ℕ) (x y : Fin (2 ^ k)) :
     render ((shiftLeftX (F := F)).applySeries f) k x y =
@@ -1094,7 +1111,7 @@ section BiLevelSierpinski
 
 variable {F : Type*} [CommRing F]
 
-/-- Two-state deterministic finite automaton ([CulikKari1997], §10.2) recognizing quadtree
+/-- Two-state deterministic finite automaton ([CulikKari1997]) recognizing quadtree
 addresses with no `Quadrant.ne` symbol: the bi-level Sierpiński gasket. -/
 @[expose] def sierpinskiDA : DA.FinAcc Bool Quadrant where
   start := true
@@ -1121,7 +1138,7 @@ private lemma binaryWord_getElem_rev {k n i : ℕ} (hn : n < 2 ^ k) (hi : i < k)
   rw [List.getElem_reverse] at h1
   simpa [hlen, lowBits] using h1
 
-/-- **Bi-level Sierpiński gasket rendering** ([CulikKari1997], §10.2–10.3): embedding
+/-- **Bi-level Sierpiński gasket rendering** ([CulikKari1997]): embedding
 `sierpinskiDA` via `Rep.ofDA` assigns `1` to pixel `(x, y)` iff `x &&& y = 0` and `0` otherwise. -/
 theorem render_sierpinskiDA (k : ℕ) (x y : Fin (2 ^ k)) :
     render (Rep.ofDA (F := F) sierpinskiDA).series k x y =

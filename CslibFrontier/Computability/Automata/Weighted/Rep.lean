@@ -26,15 +26,14 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Tape.Rep`.
 
 * `Cslib.Automata.Weighted.Series`, `Series.mul`, `Series.one`, `Series.kstar`.
 * `Cslib.Automata.Weighted.Rep`, `Rep.tail`, `Rep.series`, `Rep.add`, `Rep.smul`, `Rep.comap`,
-  `Rep.shift`, `Rep.hadamard`, `Rep.mul`, `Rep.star`.
+  `Rep.shift`, `Rep.mul`, `Rep.star`.
 
 ## Main results
 
 * `Rep.tail_append`: the weights along a concatenation of words.
-* `Rep.add_series`, `Rep.smul_series`, `Rep.comap_series`, `Rep.shift_series`,
-  `Rep.hadamard_series`, `Rep.mul_series`, `Rep.star_series`: closure of linear
-  representations under sum, scalar multiplication, alphabet comap, left word shift,
-  Hadamard product, Cauchy product, and Kleene star over non-empty factors.
+* `Rep.add_series`, `Rep.smul_series`, `Rep.comap_series`, `Rep.shift_series`, `Rep.mul_series`,
+  `Rep.star_series`: closure of linear representations under sum, scalar multiplication, alphabet
+  comap, left word shift, Cauchy product, and Kleene star over non-empty factors.
 -/
 
 public section
@@ -183,31 +182,6 @@ theorem shift_series (u : List Ω) (r : Rep F Ω Q) (o : List Ω) :
   | nil => rfl
   | cons a u ih =>
     simpa [List.foldl_cons, tail, Matrix.dotProduct_mulVec] using ih (v ᵥ* r.mu a)
-
-/-- Hadamard (pointwise) product of two linear representations via the Kronecker product. -/
-@[expose] def hadamard (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) : Rep F Ω (Q₁ × Q₂) where
-  lam p := r₁.lam p.1 * r₂.lam p.2
-  mu a := Matrix.of fun p p' => r₁.mu a p.1 p'.1 * r₂.mu a p.2 p'.2
-  gam p := r₁.gam p.1 * r₂.gam p.2
-
-theorem hadamard_tail (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) (o : List Ω) (p : Q₁ × Q₂) :
-    (r₁.hadamard r₂).tail o p = r₁.tail o p.1 * r₂.tail o p.2 := by
-  induction o generalizing p with
-  | nil => rfl
-  | cons a o ih =>
-    rw [tail, tail, tail]
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, ih]
-    rw [Finset.sum_mul_sum]
-    exact Finset.sum_congr rfl fun q₁ _ => Finset.sum_congr rfl fun q₂ _ =>
-      mul_mul_mul_comm _ _ _ _
-
-theorem hadamard_series (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) (o : List Ω) :
-    (r₁.hadamard r₂).series o = r₁.series o * r₂.series o := by
-  rw [series, series, series]
-  simp only [dotProduct, Fintype.sum_prod_type, hadamard_tail]
-  rw [Finset.sum_mul_sum]
-  exact Finset.sum_congr rfl fun q₁ _ => Finset.sum_congr rfl fun q₂ _ =>
-    mul_mul_mul_comm _ _ _ _
 
 /-- Cauchy product of two linear representations. -/
 @[expose] def mul (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) : Rep F Ω (Q₁ ⊕ Q₂) where
