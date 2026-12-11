@@ -7,45 +7,67 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.HybridModel
+public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Active Separation for Uncompiled 2PC AND and Mandatory `F_CT` Counterexample
+# Active Separation, Mandatory `F_CT` Counterexample, and `SharedMul` Instantiations
 
-This module establishes two concrete negative security theorems motivating the full
-`(F_CT, F_Com, F_ZK, Ω)`-hybrid Goldreich–Micali–Wigderson compiler:
+This module instantiates the idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid compiler step
+(`CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW`) on `twoPartyMulProtocol` and
+`multiPartyMulProtocol`, and proves two negative separations demonstrating why uncompiled and
+coin-tossing-free protocols fail malicious security (compare
+`CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSeparation` for the UC-model
+2-party AND active-OT-table-flip break):
 
-1. **Concrete 2-party AND protocol built on `twoPartyMulProtocol`** (`twoPartyAndProtocol`):
-   wraps `twoPartyMulProtocol`'s `ot14Spec` shared-multiplication step with two share-opening
-   message rounds to compute `x 0 && x 1`. We prove `perfectSemiHonestPrivate_twoPartyAnd`
-   (exact semi-honest privacy against every coalition `I : Finset (Fin 2)`).
-2. **Active OT-input-flipping attack on uncompiled `twoPartyAndProtocol`** (`otFlipAdversary`,
-   `uncompiled_twoPartyAnd_advantage_eq_one`): without the GMW compiler, a corrupted sender
-   `C = {0}` flipping its `ot14Spec` table forces honest party `1` to output `true` on input
-   `(false, false)` with probability `1`, achieving **exact distinguishing advantage `1`**
-   against every ideal `AbortSimulator`.
-3. **Necessity of `F_CT` (omitting coin-tossing breaks security)** (`biasedCoinAdversary`,
-   `noCT_breaks_twoPartyMul`): even with `F_Com` and `F_ZK` active, omitting `F_CT` allows a
-   corrupted party `0` in `twoPartyMulProtocol` to fix its coin tape to `false` while passing
-   every `F_ZK` proof with probability `1`, forcing honest party `1` to output `some false` with
-   probability `1` versus at most `1/2` in the ideal world (distinguishing advantage `≥ 1/2`
-   against every `AbortSimulator`).
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.twoPartyAndFunctionality`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.twoPartyAndOptFunctionality`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.twoPartyAndProtocol`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.twoPartyAndSim`: concrete 2-party Boolean AND
+  protocol in the `ot14Spec`-hybrid model built directly on `twoPartyMulProtocol`'s coin sampler
+  and OT multiplication step.
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.otFlipAdversary`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.biasedCoinAdversary`: concrete active adversaries
+  witnessing the uncompiled OT-flip attack and the `F_CT`-omission coin-fixing attack.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_twoPartyMul_malicious_secure`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_multiPartyMul_malicious_secure`: idealized
+  `(F_CT, F_Com, F_ZK^Ω)`-hybrid malicious-with-abort security for `twoPartyMulProtocol`
+  ([Goldreich2004], §7.3.3 Construction 7.3.7) and `multiPartyMulProtocol m` (§7.5.2.2 Construction
+  7.5.8; assuming `Ω` authenticates `sharedMulWorld 2` outputs to `F_ZK^Ω` per §7.5.3).
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.perfectSemiHonestPrivate_twoPartyAnd`: exact
+  semi-honest privacy of `twoPartyAndProtocol`.
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.uncompiled_twoPartyAnd_advantage_eq_one`: without the
+  compiler, `otFlipAdversary` achieves distinguishing advantage `1` against every `AbortSimulator`.
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.noCT_breaks_twoPartyMul`: without `F_CT`,
+  `biasedCoinAdversary` achieves distinguishing advantage at least `1 / 2` against every
+  `AbortSimulator`.
+
+## Scope
+
+* All positive security theorems here live in the idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid model
+  of `CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.HybridModel` rather than plain-model or
+  OT-hybrid GMW87 (`#1212`).
 
 ## References
 
-- O. Goldreich, S. Micali, and A. Wigderson, *How to play ANY mental game*, Proceedings of the
+* O. Goldreich, S. Micali, and A. Wigderson, *How to play ANY mental game*, Proceedings of the
   19th Annual ACM Symposium on Theory of Computing (STOC '87), pp. 218–229, ACM (1987),
   doi:10.1145/28395.28420 [GoldreichMicaliWigderson1987].
-- O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*, Cambridge University
-  Press (2004), Section 7.3.3 (Construction 7.3.7, pp. 643–644, cited via
-  CslibFrontier.Crypto.Protocols.MPC.SharedMul),
-  doi:10.1017/CBO9780511721656 [Goldreich2004].
+* O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*, Cambridge University
+  Press (2004), Section 7.3.3 (Construction 7.3.7, pp. 643–644), Section 7.5.2.2 (Construction
+  7.5.8, pp. 703–705), and Section 7.5.3, doi:10.1017/CBO9780511721656 [Goldreich2004].
 -/
 
 public section
@@ -56,7 +78,33 @@ open Cslib Cslib.ProbComp Cslib.Crypto Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.Malicious Cslib.Probability
 open scoped ENNReal NNReal
 
-/-! ### Concrete 2-Party AND-Gate Protocol Built on `twoPartyMulProtocol` -/
+/-! ### Idealized `(F_CT, F_Com, F_ZK^Ω)`-Hybrid Instantiations on `SharedMul` -/
+
+/-- Exact idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid malicious-with-abort security of
+`twoPartyMulProtocol` in `ot14World` for `sharedMulFunctionality 2` (motivated by [Goldreich2004],
+Section 7.3.3 Construction 7.3.7). -/
+theorem idealHybrid_twoPartyMul_malicious_secure :
+    PerfectMaliciousSecure .withAbort 2 (idealHybridRealModel twoPartyMulProtocol ot14World)
+      (OptFunctionality.ofTotalFunctionality (fun _ => (false, false))
+        (sharedMulFunctionality 2)) :=
+  idealHybrid_perfectMaliciousSecure twoPartyMulProtocol ot14World (sharedMulFunctionality 2)
+    _ (optAgreesOnSome_ofTotalFunctionality _ _) twoPartyMulSim
+    (fun I _ => perfectSemiHonestPrivate_twoPartyMul I)
+
+/-- Exact idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid malicious-with-abort security of
+`multiPartyMulProtocol m` in `sharedMulWorld 2` for `sharedMulFunctionality m` (motivated by
+[Goldreich2004], Section 7.5.2.2 Construction 7.5.8; assumes `sharedMulWorld 2` authenticates its
+outputs to `F_ZK^Ω` per Section 7.5.3). -/
+theorem idealHybrid_multiPartyMul_malicious_secure (m : ℕ) [NeZero m] :
+    PerfectMaliciousSecure .withAbort m
+      (idealHybridRealModel (multiPartyMulProtocol m) (sharedMulWorld 2))
+      (OptFunctionality.ofTotalFunctionality (fun _ => (false, false))
+        (sharedMulFunctionality m)) :=
+  idealHybrid_perfectMaliciousSecure (multiPartyMulProtocol m) (sharedMulWorld 2)
+    (sharedMulFunctionality m) _ (optAgreesOnSome_ofTotalFunctionality _ _)
+    (multiPartyMulSim m) (fun I _ => perfectSemiHonestPrivate_multiPartyMul m I)
+
+/-! ### Concrete 2-Party AND Protocol Built on `twoPartyMulProtocol` -/
 
 /-- Ideal 2-party Boolean conjunction functionality delivering `x 0 && x 1` to both parties. -/
 @[expose] def twoPartyAndFunctionality :
@@ -64,7 +112,7 @@ open scoped ENNReal NNReal
   Functionality.ofDeterministic (fun x _ => x 0 && x 1)
 
 /-- Lifted `OptFunctionality` for 2-party AND with default refusal input `false`. -/
-@[expose] noncomputable def twoPartyAndOptFunctionality :
+noncomputable def twoPartyAndOptFunctionality :
     OptFunctionality (Fin 2) (fun _ => Bool) (fun _ => Bool) :=
   OptFunctionality.ofTotalFunctionality (fun _ => false) twoPartyAndFunctionality
 
@@ -75,36 +123,29 @@ abbrev twoPartyAndSchedule : Schedule 2 ot14Spec :=
    .message 0 1 Bool,
    .message 1 0 Bool]
 
-/-- Embed single-bit AND inputs into `twoPartyMulProtocol` pairs: party `0` holds `(a, false)`
-and party `1` holds `(false, b)` so `(a + false) * (false + b) = a && b`. -/
-@[expose] def andToMulPair (i : Fin 2) (b : Bool) : Bool × Bool :=
+private def andToMulPair (i : Fin 2) (b : Bool) : Bool × Bool :=
   Fin.cases (b, false) (fun _ => (false, b)) i
 
-/-- Round-0 `ot14Spec` query for `twoPartyAndProtocol`, delegating directly to
-`twoPartyMulQuery` from `CslibFrontier.Crypto.Protocols.MPC.SharedMul`. -/
-@[expose] def twoPartyAndQuery (s : Fin (ot14Spec.arity ()))
+private def twoPartyAndQuery (s : Fin (ot14Spec.arity ()))
     (st : Bool × Fin.cases Bool (fun _ => Unit) (Function.Embedding.refl (Fin 2) s)) :
     ot14Spec.Query () s :=
   let (x, c) := st
   twoPartyMulQuery s (andToMulPair s x, c)
 
-/-- Round-1 message `0 → 1`: party `0` sends its additive share `c₀`. -/
-@[expose] def twoPartyAndSend0
+private def twoPartyAndSend0
     (st : (Bool × Fin.cases Bool (fun _ : Fin 1 => Unit) (0 : Fin 2)) ×
       (Round.oracle (spec := ot14Spec) () (Function.Embedding.refl (Fin 2))).Received 0) : Bool :=
   let ((_, c₀), _) := st
   c₀
 
-/-- Round-2 message `1 → 0`: party `1` sends its additive share `c₁` received from `ot14Spec`. -/
-@[expose] def twoPartyAndSend1
+private def twoPartyAndSend1
     (st : ((Bool × Fin.cases Bool (fun _ : Fin 1 => Unit) (1 : Fin 2)) ×
         (Round.oracle (spec := ot14Spec) () (Function.Embedding.refl (Fin 2))).Received 1) ×
       (Round.message (spec := ot14Spec) (0 : Fin 2) (1 : Fin 2) Bool).Received 1) : Bool :=
   let ((_, otRecv), _) := st
   otRecv (1 : Fin 2) rfl
 
-/-- Final output reconstruction for `twoPartyAndProtocol`: each party XORs `c₀` and `c₁`. -/
-@[expose] def twoPartyAndOutput (i : Fin 2)
+private def twoPartyAndOutput (i : Fin 2)
     (st : (((Bool × Fin.cases Bool (fun _ : Fin 1 => Unit) i) ×
         (Round.oracle (spec := ot14Spec) () (Function.Embedding.refl (Fin 2))).Received i) ×
       (Round.message (spec := ot14Spec) (0 : Fin 2) (1 : Fin 2) Bool).Received i) ×
@@ -115,7 +156,7 @@ and party `1` holds `(false, b)` so `(a + false) * (false + b) = a && b`. -/
 
 /-- Concrete 2-party AND-gate protocol in the `ot14Spec`-hybrid model built directly on
 `twoPartyMulProtocol`'s coin sampler and OT multiplication step plus share reconstruction. -/
-@[expose] noncomputable def twoPartyAndProtocol :
+noncomputable def twoPartyAndProtocol :
     Protocol 2 ot14Spec twoPartyAndSchedule
       (fun _ => Bool) (Fin.cases Bool (fun _ => Unit)) (fun _ => Bool) where
   sampleCoins := twoPartyMulSampleCoins
@@ -125,9 +166,7 @@ and party `1` holds `(false, b)` so `(a + false) * (false + b) = a && b`. -/
         (.message twoPartyAndSend1
           (.done twoPartyAndOutput)))
 
-/-- Reconstruct party `i`'s complete `PartyView` in `twoPartyAndProtocol` from its input `xi`,
-the common AND output `y`, and party `0`'s share `c₀`. -/
-@[expose] def twoPartyAndView (i : Fin 2) (xi y c₀ : Bool) :
+private def twoPartyAndView (i : Fin 2) (xi y c₀ : Bool) :
     PartyView (fun _ => Bool) (Fin.cases Bool (fun _ => Unit)) twoPartyAndSchedule i where
   input := xi
   coins := twoPartyMulCoins c₀ i
@@ -137,9 +176,8 @@ the common AND output `y`, and party `0`'s share `c₀`. -/
      Round.deliverMessage (xor c₀ y) i,
      ())
 
-/-- Semi-honest coalition simulator for `twoPartyAndProtocol`: samples one uniform share `c₀` and
-reconstructs each corrupted party's view from its input and the common output `y`. -/
-@[expose] noncomputable def twoPartyAndSim (I : Finset (Fin 2)) :
+/-- Semi-honest coalition simulator for `twoPartyAndProtocol`. -/
+noncomputable def twoPartyAndSim (I : Finset (Fin 2)) :
     CoalitionSimulator twoPartyAndSchedule
       (fun _ => Bool) (Fin.cases Bool (fun _ => Unit)) (fun _ => Bool) I :=
   fun xI yI => do
@@ -156,10 +194,8 @@ private theorem evalWith_twoPartyAndProtocol (x : Fin 2 → Bool) :
     twoPartyAndProtocol.evalWith ot14World x =
       (PMF.uniformOfFintype Bool).map fun c₀ =>
         (fun i => twoPartyAndView i (x i) (x 0 && x 1) c₀, fun _ => x 0 && x 1) := by
-  rw [Protocol.evalWith_eq]
-  have hcoins : ProbComp.eval (OracleComp.pi twoPartyAndProtocol.sampleCoins) =
-      (PMF.uniformOfFintype Bool).map twoPartyMulCoins := eval_pi_twoPartyMulCoins
-  rw [hcoins]
+  rw [Protocol.evalWith_eq, show ProbComp.eval (OracleComp.pi twoPartyAndProtocol.sampleCoins) =
+    (PMF.uniformOfFintype Bool).map twoPartyMulCoins from eval_pi_twoPartyMulCoins]
   simp only [pmf_norm, twoPartyAndProtocol, ot14World, Steps.evalWith_oracle,
     Steps.evalWith_message, Steps.evalWith_done, Protocol.outputOfView, Steps.outputAt]
   refine congrArg (PMF.map · (PMF.uniformOfFintype Bool)) (funext fun c₀ => ?_)
@@ -172,31 +208,22 @@ private theorem evalWith_twoPartyAndProtocol (x : Fin 2 → Bool) :
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
   · fin_cases i
     · refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ rfl)))
-      · refine Round.received_oracle_ext fun s hs => ?_
-        fin_cases s
-        · rfl
-        · contradiction
+      · refine Round.received_oracle_ext fun s _ => ?_
+        fin_cases s <;> first | rfl | contradiction
       · exact Round.received_message_eq_of_ne (by decide) _ _
       · exact Round.received_message_ext fun _ => hres
     · refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ rfl)))
-      · refine Round.received_oracle_ext fun s hs => ?_
-        fin_cases s
-        · contradiction
-        · exact hres
+      · refine Round.received_oracle_ext fun s _ => ?_
+        fin_cases s <;> first | contradiction | exact hres
       · exact Round.received_message_ext fun _ => rfl
       · exact Round.received_message_eq_of_ne (by decide) _ _
-  · fin_cases i
-    · change xor c₀ (ot14Answer (fun s => twoPartyAndQuery s
-        (x ((Function.Embedding.refl (Fin 2)) s),
-          twoPartyMulCoins c₀ ((Function.Embedding.refl (Fin 2)) s))) 1) = (x 0 && x 1)
-      rw [hres]; cases c₀ <;> cases (x 0 && x 1) <;> rfl
-    · change xor c₀ (ot14Answer (fun s => twoPartyAndQuery s
-        (x ((Function.Embedding.refl (Fin 2)) s),
-          twoPartyMulCoins c₀ ((Function.Embedding.refl (Fin 2)) s))) 1) = (x 0 && x 1)
-      rw [hres]; cases c₀ <;> cases (x 0 && x 1) <;> rfl
+  · fin_cases i <;>
+      · simp only [twoPartyAndOutput, twoPartyAndSend0, twoPartyAndSend1, Round.deliverMessage,
+          Round.deliverOracle]
+        rw [hres]
+        cases c₀ <;> cases (x 0 && x 1) <;> rfl
 
-/-- **Perfect semi-honest privacy of `twoPartyAndProtocol`**: exact equality of ideal and real
-joint distributions against every static coalition `I : Finset (Fin 2)`. -/
+/-- Exact semi-honest privacy of `twoPartyAndProtocol`. -/
 theorem perfectSemiHonestPrivate_twoPartyAnd :
     PerfectSemiHonestPrivate twoPartyAndProtocol ot14World
       twoPartyAndFunctionality twoPartyAndSim := by
@@ -208,143 +235,117 @@ theorem perfectSemiHonestPrivate_twoPartyAnd :
 
 /-! ### Active OT-Input-Flipping Attack Against Uncompiled `twoPartyAndProtocol` -/
 
-/-- Flipped OT query submitted by corrupted party `0` in `otFlipAdversary`. -/
-@[expose] def otFlipQuery (c₀ : Bool) (s : Fin (ot14Spec.arity ()))
+private def otFlipQuery (c₀ : Bool) (s : Fin (ot14Spec.arity ()))
     (hs : Function.Embedding.refl (Fin 2) s ∈ ({0} : Finset (Fin 2))) :
     Option (ot14Spec.Query () s) :=
   Fin.cases
     (fun _ => some (fun idx => !(twoPartyAndQuery 0 (false, c₀) idx)))
     (fun j hj => absurd hj (by fin_cases j; decide)) s hs
 
-/-- Active OT-input-flipping adversary at `C = {0}` against **uncompiled** `twoPartyAndProtocol`:
-flips every entry of its `ot14Spec` sender table (`!twoPartyAndQuery ...`), then opens `c₀`
-honestly in Round 1, forcing honest party `1` to reconstruct `xor c₀ (!c₀) = true`. -/
-@[expose] noncomputable def otFlipAdversary :
+/-- Active OT-input-flipping adversary at `C = {0}` against uncompiled `twoPartyAndProtocol`. -/
+noncomputable def otFlipAdversary :
     UncompiledAdversary twoPartyAndProtocol ({0} : Finset (Fin 2)) Unit where
   State := Bool
   init _ rC := PMF.pure (rC ⟨0, by decide⟩)
   strategy :=
     .oracle
-      (fun c₀ => PMF.pure (fun _ => true, otFlipQuery c₀, c₀))
+      (fun c₀ => PMF.pure (fun _ => true, fun s hs => (otFlipQuery c₀ s hs).map (·, ()), c₀))
       (fun _ => PMF.pure ())
       (fun c₀ _ => PMF.pure c₀)
       (.message
-        (fun c₀ => PMF.pure (fun _ => true, fun _ => some c₀, c₀))
+        (fun c₀ => PMF.pure (fun _ => true, fun _ => some (c₀, ()), c₀))
         (fun _ => PMF.pure ())
         (fun c₀ _ => PMF.pure c₀)
         (.message
-          (fun c₀ => PMF.pure (fun _ => true, fun hs => absurd hs (by decide), c₀))
+          (fun c₀ => PMF.pure (fun _ => true, fun h => absurd h.1 (by decide), c₀))
           (fun _ => PMF.pure ())
           (fun c₀ _ => PMF.pure c₀)
           (.done fun _ => PMF.pure (fun _ => true, ()))))
 
 /-- Concrete attack input `(false, false)` for the active 2PC AND separation. -/
-@[expose] def andAttackInput : Fin 2 → Bool := fun _ => false
+def andAttackInput : Fin 2 → Bool := fun _ => false
 
 /-- Distinguisher checking whether honest party `1` outputs `some true`. -/
-@[expose] noncomputable def andAttackDistinguisher :
+noncomputable def andAttackDistinguisher :
     ExecutionOutcome (Fin 2) (fun _ => Bool) ({0} : Finset (Fin 2)) Unit → Game :=
   fun o => PMF.pure (decide (o.honestOut 1 (by decide) = some true))
 
 private theorem uncompiled_otFlip_eval :
     (uncompiledRealExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
         otFlipAdversary andAttackInput).bind andAttackDistinguisher = PMF.pure true := by
-  dsimp only [uncompiledRealExec]
-  have hcoins : ProbComp.eval (OracleComp.pi twoPartyAndProtocol.sampleCoins) =
-      (PMF.uniformOfFintype Bool).map twoPartyMulCoins := eval_pi_twoPartyMulCoins
-  rw [hcoins, PMF.bind_map, PMF.bind_bind]
-  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun c₀ _ => ?_).trans
-    (PMF.bind_const _ _)
-  have hall : allCorruptTrue ({0} : Finset (Fin 2)) (fun _ => true) = true := by decide
-  have hm0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
-  have hm1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hslot : ∀ s : Fin 2,
-      (if hs : (Function.Embedding.refl (Fin 2)) s ∈ ({0} : Finset (Fin 2)) then
-        otFlipQuery c₀ s hs
-      else some (twoPartyAndQuery s
-        (andAttackInput ((Function.Embedding.refl (Fin 2)) s),
-          twoPartyMulCoins c₀ ((Function.Embedding.refl (Fin 2)) s)))).isSome := by
-    intro s; fin_cases s <;> rfl
-  have hq : (fun s : Fin 2 =>
-      (if hs : (Function.Embedding.refl (Fin 2)) s ∈ ({0} : Finset (Fin 2)) then
-        otFlipQuery c₀ s hs
-      else some (twoPartyAndQuery s
-        (andAttackInput ((Function.Embedding.refl (Fin 2)) s),
-          twoPartyMulCoins c₀ ((Function.Embedding.refl (Fin 2)) s)))).get
-        (hslot s)) =
-      Fin.cases (fun idx => !(twoPartyAndQuery 0 (false, c₀) idx))
-        (fun _ => twoPartyAndQuery 1 (false, ())) := by
-    funext s; fin_cases s <;> rfl
-  change ((PMF.pure c₀).bind fun stA =>
-    uncompiledSteps twoPartyAndProtocol.steps ot14World
-      (fun i => (andAttackInput i, twoPartyMulCoins c₀ i))
-      otFlipAdversary.strategy stA).bind andAttackDistinguisher = PMF.pure true
-  rw [PMF.pure_bind]
+  rw [uncompiledRealExec_eq, show ProbComp.eval (OracleComp.pi twoPartyAndProtocol.sampleCoins) =
+    (PMF.uniformOfFintype Bool).map twoPartyMulCoins from eval_pi_twoPartyMulCoins,
+    PMF.bind_map, PMF.bind_bind]
+  refine (PMF.bind_congr_on_support _ _ _ fun c₀ _ => ?_).trans (PMF.bind_const _ _)
+  dsimp only [Function.comp_def]
+  rw [show otFlipAdversary.init (({0} : Finset (Fin 2)).restrict andAttackInput)
+      (({0} : Finset (Fin 2)).restrict (twoPartyMulCoins c₀)) = PMF.pure c₀ from rfl]
   dsimp only [otFlipAdversary, twoPartyAndProtocol]
-  rw [uncompiledSteps_oracle, PMF.pure_bind]
+  rw [PMF.pure_bind, execSteps_oracle, PMF.pure_bind]
   dsimp only
-  rw [dite_eq_left ⟨hall, hslot⟩, hq]
-  simp only [ot14World, ProbComp.eval_pure, PMF.pure_bind, uncompiledSteps_message,
-    uncompiledSteps_done, PMF.pure_map, hall, hm0, hm1, ↓reduceDIte, ↓reduceIte,
-    andAttackDistinguisher, twoPartyAndOutput, twoPartyAndSend1]
-  cases c₀ <;> rfl
-
-private theorem ideal_twoPartyAnd_never_true
-    (S : AbortSimulator (Fin 2) (fun _ => Bool) (fun _ => Bool) ({0} : Finset (Fin 2)) Unit) :
-    (idealWithAbort twoPartyAndOptFunctionality ({0} : Finset (Fin 2)) S
-        andAttackInput).bind andAttackDistinguisher = PMF.pure false := by
-  dsimp only [idealWithAbort, twoPartyAndOptFunctionality, OptFunctionality.ofTotalFunctionality,
-    twoPartyAndFunctionality, Functionality.ofDeterministic]
-  rw [PMF.bind_bind]
-  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun p _ => ?_).trans
-    (PMF.bind_const _ _)
-  rcases p with ⟨t'C, st⟩
-  simp only [ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun q _ => ?_).trans
-    (PMF.bind_const _ _)
-  rcases q with ⟨deliv, a⟩
-  dsimp only [andAttackDistinguisher]
-  have h1 : (patchOptInput ({0} : Finset (Fin 2)) andAttackInput t'C 1).getD false = false := by
-    rw [patchOptInput_notMem _ _ _ (by decide)]
-    rfl
-  have hand : ((patchOptInput ({0} : Finset (Fin 2)) andAttackInput t'C 0).getD false &&
-      (patchOptInput ({0} : Finset (Fin 2)) andAttackInput t'C 1).getD false) = false := by
-    rw [h1, Bool.and_false]
-  have hne : ({0} : Finset (Fin 2)).Nonempty := ⟨0, by decide⟩
-  simp only [hne, ↓reduceIte, hand]
-  cases deliv 1 (by decide) <;> rfl
+  simp only [verifyUncompiled_eq]
+  split_ifs with hall
+  · have hq : (fun s => (resolveGuard (Function.Embedding.refl (Fin 2) s ∈ ({0} : Finset (Fin 2)))
+        (twoPartyAndQuery s (andAttackInput (Function.Embedding.refl (Fin 2) s),
+          twoPartyMulCoins c₀ (Function.Embedding.refl (Fin 2) s)))
+        (fun hs => (otFlipQuery c₀ s hs).map (·, ()))
+        (fun _ _ => true)).get (hall.2 s)) =
+        Fin.cases (fun idx => !(twoPartyAndQuery 0 (false, c₀) idx))
+          (fun _ => twoPartyAndQuery 1 (false, ())) := by
+      funext s; fin_cases s <;> rfl
+    rw [hq]
+    have h01 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) ∧ (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by
+      decide
+    simp only [ot14World, ProbComp.eval_pure, PMF.pure_bind, execSteps_message, execSteps_done,
+      PMF.pure_map, verifyUncompiled_eq, allCorruptTrue_eq_true_iff, resolveGuard,
+      twoPartyAndSend1, h01, false_and, not_false_eq_true, implies_true, and_true,
+      Option.isSome_some, Option.get_some, ↓reduceDIte, ↓reduceIte]
+    refine (congrArg (PMF.bind · andAttackDistinguisher) (dite_eq_left ?_)).trans ?_
+    · exact ⟨trivial, rfl⟩
+    · simp only [PMF.pure_bind, andAttackDistinguisher, twoPartyAndOutput]
+      cases c₀ <;> rfl
+  · exfalso
+    refine hall ⟨by simp, fun s => ?_⟩
+    fin_cases s <;> rfl
 
 /-- **Active OT-Input-Flipping Separation (`advantage = 1`)**: against uncompiled
-`twoPartyAndProtocol`, the OT-table-flipping adversary `otFlipAdversary` achieves exact
-distinguishing advantage `1` against every ideal `AbortSimulator`. -/
+`twoPartyAndProtocol`, `otFlipAdversary` achieves exact distinguishing advantage `1` against every
+ideal `AbortSimulator`. -/
 theorem uncompiled_twoPartyAnd_advantage_eq_one
     (S : AbortSimulator (Fin 2) (fun _ => Bool) (fun _ => Bool) ({0} : Finset (Fin 2)) Unit) :
-    maliciousAdvantage
-      (uncompiledRealExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
-        otFlipAdversary andAttackInput)
-      (idealWithAbort twoPartyAndOptFunctionality ({0} : Finset (Fin 2)) S andAttackInput)
-      andAttackDistinguisher = 1 := by
-  rw [maliciousAdvantage, uncompiled_otFlip_eval, ideal_twoPartyAnd_never_true]
-  apply NNReal.eq
-  rw [Game.coe_advantage]
-  simp [Game.succProbability]
+    Game.advantage
+      ((uncompiledRealExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
+        otFlipAdversary andAttackInput).bind andAttackDistinguisher)
+      ((idealWithAbort twoPartyAndOptFunctionality ({0} : Finset (Fin 2)) S andAttackInput).bind
+        andAttackDistinguisher) = 1 := by
+  have hideal : (idealWithAbort twoPartyAndOptFunctionality ({0} : Finset (Fin 2)) S
+      andAttackInput).bind andAttackDistinguisher = PMF.pure false := by
+    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun o ho => ?_).trans
+      (PMF.bind_const _ _)
+    obtain ⟨t'C, hdet⟩ :=
+      exists_effectiveInput_of_mem_support_idealWithAbort_deterministic ho
+    dsimp only [andAttackDistinguisher]
+    by_cases hy : o.honestOut 1 (by decide) = some true
+    · have := hdet 1 (by decide) true hy
+      simp [andAttackInput] at this
+    · simp [hy]
+  rw [uncompiled_otFlip_eval, hideal]
+  exact Game.advantage_pure_of_ne (by decide)
 
 /-! ### Mandatory `F_CT` Counterexample: Omitting Coin-Tossing Breaks `twoPartyMulProtocol` -/
 
 /-- Lifted `OptFunctionality` for 2-party shared multiplication with default refusal
 `(false, false)`. -/
-@[expose] noncomputable def twoPartyMulOptFunctionality :
+noncomputable def twoPartyMulOptFunctionality :
     OptFunctionality (Fin 2) (fun _ => Bool × Bool) (fun _ => Bool) :=
   OptFunctionality.ofTotalFunctionality (fun _ => (false, false)) (sharedMulFunctionality 2)
 
 /-- Concrete input `((false, false), (false, false))` for the `F_CT`-omission counterexample. -/
-@[expose] def mulNoCTInput : Fin 2 → Bool × Bool := fun _ => (false, false)
+def mulNoCTInput : Fin 2 → Bool × Bool := fun _ => (false, false)
 
-/-- Active adversary against `twoPartyMulProtocol` in the **flawed `(F_Com, F_ZK, Ω)`-hybrid
-compiler without `F_CT`**: commits true input `(false, false)` AND fixes its coin tape to
-`c₀ := false` (instead of uniform `Bool`), then runs `honestRoundStrategy` so every `F_ZK` proof
-passes with probability `1`. -/
-@[expose] noncomputable def biasedCoinAdversary :
+/-- Active adversary against `twoPartyMulProtocol` omitting `F_CT` (`biasedCoinAdversary`): fixes
+party `0`'s coin tape to `false` while passing every `F_ZK^Ω` proof with probability `1`. -/
+noncomputable def biasedCoinAdversary :
     ActiveAdversaryNoCT twoPartyMulProtocol ({0} : Finset (Fin 2)) Unit where
   State := (i : ({0} : Finset (Fin 2))) →
     (Bool × Bool) × Fin.cases Bool (fun _ => Unit) i.val ×
@@ -357,76 +358,27 @@ passes with probability `1`. -/
   phase3 := honestRoundStrategy twoPartyMulProtocol.steps ({0} : Finset (Fin 2))
 
 /-- Distinguisher checking whether honest party `1` outputs `some false`. -/
-@[expose] noncomputable def mulNoCTDistinguisher :
+noncomputable def mulNoCTDistinguisher :
     ExecutionOutcome (Fin 2) (fun _ => Bool) ({0} : Finset (Fin 2)) Unit → Game :=
   fun o => PMF.pure (decide (o.honestOut 1 (by decide) = some false))
-
-private theorem realSteps_honest_twoPartyMul
-    (rHon : (i : Fin 2) → Fin.cases Bool (fun _ => Unit) i) :
-    let x' := patchInput ({0} : Finset (Fin 2)) mulNoCTInput (fun j => mulNoCTInput j.val)
-    let rEff := patchInput ({0} : Finset (Fin 2)) rHon (fun j => twoPartyMulCoins false j.val)
-    (realSteps twoPartyMulProtocol.steps ot14World x' rEff (fun _ xi ri => (xi, ri))
-        (honestRoundStrategy twoPartyMulProtocol.steps ({0} : Finset (Fin 2)))
-        (fun i => (mulNoCTInput i.val, twoPartyMulCoins false i.val,
-          (mulNoCTInput i.val, twoPartyMulCoins false i.val)))).bind mulNoCTDistinguisher =
-      PMF.pure true := by
-  intro x' rEff
-  have hx' : x' = mulNoCTInput := patchInput_restrict ({0} : Finset (Fin 2)) mulNoCTInput
-  have hrEff : rEff = twoPartyMulCoins false := by
-    funext i; fin_cases i
-    · exact patchInput_mem _ _ _ (by decide)
-    · rfl
-  have hst : (fun i : ({0} : Finset (Fin 2)) =>
-      (mulNoCTInput i.val, twoPartyMulCoins false i.val,
-        (mulNoCTInput i.val, twoPartyMulCoins false i.val))) =
-      fun i : ({0} : Finset (Fin 2)) => (x' i.val, rEff i.val, (x' i.val, rEff i.val)) := by
-    funext i; rw [hx', hrEff]
-  rw [hst, realSteps_honestRoundStrategy, hx', hrEff]
-  simp only [twoPartyMulProtocol, ot14World, Steps.evalWith_oracle, Steps.evalWith_done,
-    ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, mulNoCTDistinguisher, Steps.outputAt]
-  rfl
-
-private theorem realHybridExecNoCT_biasedCoin_eval :
-    (realHybridExecNoCT twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
-        biasedCoinAdversary mulNoCTInput).bind mulNoCTDistinguisher = PMF.pure true := by
-  dsimp only [realHybridExecNoCT, biasedCoinAdversary]
-  rw [PMF.pure_bind]
-  have hcom : ∀ i : ({0} : Finset (Fin 2)), (some (Finset.restrict _ mulNoCTInput i)).isSome :=
-    fun _ => rfl
-  rw [dite_eq_left hcom, PMF.bind_bind]
-  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rHon _ => ?_).trans
-    (PMF.bind_const _ _)
-  exact realSteps_honest_twoPartyMul rHon
 
 private theorem sharedMulFunctionality2_y1_false_le (x : Fin 2 → Bool × Bool) :
     (ProbComp.eval (sharedMulFunctionality 2 x)).toOuterMeasure {y | y 1 = false} ≤
       (2 : ℝ≥0∞)⁻¹ := by
   classical
+  let t : Bool := (∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2)
   have hunif : ProbComp.eval (sharedMulFunctionality 2 x) =
-      (PMF.uniformOfFintype Bool).map fun c₀ =>
-        completeShares 2 ((∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2)) (fun _ => c₀) := by
-    rw [sharedMulFunctionality, sampleAdditiveShares, ProbComp.eval_map, ProbComp.eval_uniform,
-      ← PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) Bool).symm, PMF.map_comp]
-    rfl
-  rw [hunif, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, tsum_bool]
-  set t : Bool := (∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2)
-  have heval (c₀ : Bool) : completeShares 2 t (fun _ => c₀) 1 = t + c₀ := by
+      (PMF.uniformOfFintype Bool).map fun c₀ => completeShares 2 t (fun _ => c₀) := by
+    rw [sharedMulFunctionality, sampleAdditiveShares, ProbComp.eval_map, ProbComp.eval_uniform]
+    relabel_uniform (Equiv.funUnique (Fin 1) Bool).symm
+  rw [hunif, PMF.toOuterMeasure_map_apply]
+  refine (PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun c₁ h₁ c₂ h₂ => ?_).trans
+    (by simp)
+  have heq : ∀ c₀, completeShares 2 t (fun _ => c₀) 1 = t + c₀ := fun c₀ => by
     change completeShares 2 t (fun _ => c₀) (⊤ : Fin 2) = t + c₀
-    rw [completeShares_top]
-    simp [BooleanRing.sub_eq_add]
-  have hpre : (fun c₀ : Bool => completeShares 2 t (fun _ => c₀)) ⁻¹' {y | y 1 = false} =
-      {c₀ : Bool | t + c₀ = false} := by
-    ext c₀; exact Iff.of_eq (congrArg (· = false) (heval c₀))
-  rw [hpre]
-  cases t
-  · have h0 : false ∈ {c₀ : Bool | false + c₀ = false} := rfl
-    have h1 : true ∉ {c₀ : Bool | false + c₀ = false} := by decide
-    rw [Set.indicator_of_mem h0, Set.indicator_of_notMem h1, add_zero, PMF.uniformOfFintype_apply]
-    simp
-  · have h0 : false ∉ {c₀ : Bool | true + c₀ = false} := by decide
-    have h1 : true ∈ {c₀ : Bool | true + c₀ = false} := rfl
-    rw [Set.indicator_of_notMem h0, Set.indicator_of_mem h1, zero_add, PMF.uniformOfFintype_apply]
-    simp
+    rw [completeShares_top]; simp [BooleanRing.sub_eq_add]
+  rw [Set.mem_preimage, Set.mem_ofPred_eq, heq] at h₁ h₂
+  cases t <;> cases c₁ <;> cases c₂ <;> simp_all
 
 private theorem ideal_twoPartyMul_honest1_false_le
     (S : AbortSimulator (Fin 2) (fun _ => Bool × Bool) (fun _ => Bool)
@@ -435,83 +387,65 @@ private theorem ideal_twoPartyMul_honest1_false_le
         mulNoCTInput).bind mulNoCTDistinguisher) true ≤ (2 : ℝ≥0∞)⁻¹ := by
   dsimp only [idealWithAbort, twoPartyMulOptFunctionality, OptFunctionality.ofTotalFunctionality]
   rw [PMF.bind_bind]
-  refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun p _ => ?_
-  rcases p with ⟨t'C, st⟩
-  let xEff : Fin 2 → Bool × Bool :=
-    fun i => (patchOptInput ({0} : Finset (Fin 2)) mulNoCTInput t'C i).getD (false, false)
-  rw [PMF.bind_bind]
-  calc
-    ((ProbComp.eval (sharedMulFunctionality 2 xEff)).bind fun y =>
-        ((S.decideDelivery st fun i => y i.val).map fun ⟨deliv, a⟩ =>
-          (⟨fun i hi => if ({0} : Finset (Fin 2)).Nonempty then
-              if deliv i hi then some (y i) else none
-            else some (y i), a⟩ :
-            ExecutionOutcome (Fin 2) (fun _ => Bool) ({0} : Finset (Fin 2)) Unit)).bind
-          mulNoCTDistinguisher) true
-      ≤ (ProbComp.eval (sharedMulFunctionality 2 xEff)).toOuterMeasure {y | y 1 = false} := by
-        rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
-        refine tsum_le_tsum fun y => ?_
-        by_cases hy : y 1 = false
-        · have hy' : y ∈ {y : Fin 2 → Bool | y 1 = false} := hy
-          rw [Set.indicator_of_mem hy']
-          exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
-        · have hy' : y ∉ {y : Fin 2 → Bool | y 1 = false} := hy
-          rw [Set.indicator_of_notMem hy', nonpos_iff_eq_zero]
-          refine mul_eq_zero_of_right _ ?_
-          rw [PMF.bind_map, PMF.bind_apply, tsum_eq_zero_iff]
-          intro q
-          refine mul_eq_zero_of_right _ ?_
-          rcases q with ⟨deliv, a⟩
-          have hne : ({0} : Finset (Fin 2)).Nonempty := ⟨0, by decide⟩
-          dsimp only [mulNoCTDistinguisher, Function.comp_def]
-          simp only [hne, ↓reduceIte]
-          by_cases hd : deliv 1 (by decide) = true
-          · simp [hd, hy]
-          · simp [hd]
-    _ ≤ (2 : ℝ≥0∞)⁻¹ := sharedMulFunctionality2_y1_false_le xEff
+  refine PMF.bind_apply_le_on_support _ fun ⟨t'C, st⟩ _ => ?_
+  dsimp only
+  rw [PMF.bind_bind, ← PMF.toOuterMeasure_apply_singleton]
+  refine le_trans ?_ (sharedMulFunctionality2_y1_false_le fun i =>
+    (patchOptInput {0} mulNoCTInput t'C i).getD (false, false))
+  rw [PMF.toOuterMeasure_apply_singleton, PMF.bind_apply, PMF.toOuterMeasure_apply]
+  refine tsum_le_tsum fun y => ?_
+  by_cases hy : y 1 = false
+  · rw [Set.indicator_of_mem hy]
+    exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
+  · rw [Set.indicator_of_notMem (by simpa using hy)]
+    simp only [nonpos_iff_eq_zero, mul_eq_zero]
+    right
+    rw [PMF.bind_map, PMF.bind_apply, tsum_eq_zero_iff]
+    intro ⟨deliv, _⟩
+    simp [mulNoCTDistinguisher, hy]
 
-/-- **Mandatory `F_CT` Counterexample**: omitting `F_CT` from the GMW compiler breaks malicious
-security of the perfectly semi-honest private protocol `twoPartyMulProtocol`, giving
-distinguishing advantage at least `1 / 2` against every ideal `AbortSimulator`. -/
+/-- **Mandatory `F_CT` Counterexample**: omitting `F_CT` from the compiler breaks malicious
+security of `twoPartyMulProtocol`, giving distinguishing advantage at least `1 / 2` against every
+ideal `AbortSimulator`. -/
 theorem noCT_breaks_twoPartyMul
     (S : AbortSimulator (Fin 2) (fun _ => Bool × Bool) (fun _ => Bool)
       ({0} : Finset (Fin 2)) Unit) :
     (1 / 2 : ℝ≥0) ≤
-      maliciousAdvantage
-        (realHybridExecNoCT twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
-          biasedCoinAdversary mulNoCTInput)
-        (idealWithAbort twoPartyMulOptFunctionality ({0} : Finset (Fin 2)) S mulNoCTInput)
-        mulNoCTDistinguisher := by
-  rw [maliciousAdvantage, realHybridExecNoCT_biasedCoin_eval, ← NNReal.coe_le_coe,
-    Game.coe_advantage]
-  have htrue : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by simp [Game.succProbability]
-  have hle_enn := ideal_twoPartyMul_honest1_false_le S
-  have hle : (Game.succProbability
+      Game.advantage
+        ((realHybridExecNoCT twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+          biasedCoinAdversary mulNoCTInput).bind mulNoCTDistinguisher)
+        ((idealWithAbort twoPartyMulOptFunctionality ({0} : Finset (Fin 2)) S mulNoCTInput).bind
+          mulNoCTDistinguisher) := by
+  have hreal : (realHybridExecNoCT twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+      biasedCoinAdversary mulNoCTInput).bind mulNoCTDistinguisher = PMF.pure true := by
+    rw [realHybridExecNoCT_eq]
+    dsimp only [biasedCoinAdversary]
+    rw [PMF.pure_bind]
+    dsimp only
+    split_ifs with hcom
+    · rw [PMF.bind_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun rHon _ => ?_).trans (PMF.bind_const _ _)
+      have hr : patchInput ({0} : Finset (Fin 2)) rHon (fun j => twoPartyMulCoins false j.val) =
+          twoPartyMulCoins false := by
+        funext i; fin_cases i <;> [exact patchInput_mem _ _ _ (by decide); rfl]
+      simp only [Option.get_some]
+      rw [patchInput_restrict, hr]
+      dsimp only [Finset.restrict]
+      rw [realSteps_honestRoundStrategy]
+      simp only [pmf_norm, twoPartyMulProtocol, twoPartyMulQuery, twoPartyMulOutput, ot14World,
+        twoPartyMulResidual, twoPartyMulCoins, boolPairToFin4, fin4ToBoolPair,
+        Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt,
+        mulNoCTDistinguisher, mulNoCTInput]
+      rfl
+    · exfalso; exact hcom fun _ => rfl
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
+  have hsucc : Game.succProbability
       ((idealWithAbort twoPartyMulOptFunctionality ({0} : Finset (Fin 2)) S
-        mulNoCTInput).bind mulNoCTDistinguisher) : ℝ) ≤ 1 / 2 := by
-    rw [Game.coe_succProbability]
-    have hto := ENNReal.toReal_mono (by simp : (2 : ℝ≥0∞)⁻¹ ≠ ⊤) hle_enn
-    simpa [ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div] using hto
-  rw [htrue]
-  have hhalf : ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 := by norm_num
-  rw [hhalf]
-  have hsub : (1 : ℝ) / 2 ≤ 1 - (Game.succProbability
-      ((idealWithAbort twoPartyMulOptFunctionality ({0} : Finset (Fin 2)) S
-        mulNoCTInput).bind mulNoCTDistinguisher) : ℝ) := by linarith
-  exact hsub.trans (le_abs_self _)
-
-/-- Corollary: omitting `F_CT` violates `ε`-statistical malicious security of
-`twoPartyMulProtocol` for every `ε < 1 / 2`. -/
-theorem noCT_not_closeTo_twoPartyMul
-    (S : AbortSimulator (Fin 2) (fun _ => Bool × Bool) (fun _ => Bool)
-      ({0} : Finset (Fin 2)) Unit) {ε : ℝ≥0} (hε : ε < 1 / 2) :
-    ¬ CloseTo
-      (realHybridExecNoCT twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
-        biasedCoinAdversary mulNoCTInput)
-      (idealWithAbort twoPartyMulOptFunctionality ({0} : Finset (Fin 2)) S mulNoCTInput) ε := by
-  intro hclose
-  have hadv := Game.advantage_bind_le_of_closeTo hclose mulNoCTDistinguisher
-  have hlow := noCT_breaks_twoPartyMul S
-  exact not_lt_of_ge (hlow.trans hadv) hε
+        mulNoCTInput).bind mulNoCTDistinguisher) ≤ (1 / 2 : ℝ≥0) := by
+    rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
+    simpa [ENNReal.coe_inv] using ideal_twoPartyMul_honest1_false_le S
+  have hsub := tsub_le_tsub_left hsucc (1 : ℝ≥0)
+  have h12 : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := by ext; norm_num
+  rwa [h12] at hsub
 
 end Cslib.Crypto.Protocols.MPC.MaliciousGMW
