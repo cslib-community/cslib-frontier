@@ -68,6 +68,7 @@ open Probability Turing.MultiTapeTM
 Phase 1 makes no query, chooses `(msg₀ n pk, msg₁ n pk)` and saves the public key `pk` as its
 state. Phase 2 queries the decryption oracle once on `maul n pk ct` and outputs whether the reply
 is `target n pk`; it reads only a reply prefix one bit longer than `target n pk`. -/
+@[expose]
 def maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
     CCA2AdversaryOf Msg where
@@ -111,7 +112,9 @@ theorem runWith_maulAdversary_guess {Msg State : Type} (msg₀ msg₁ : ℕ → 
       PMF.pure (decide (reply = target n pk), s) := by
   simp only [maulAdversary, runWith_norm, hquery, pmf_norm, List.take_length_succ_beq]
 
-private theorem maulAdversary_choose {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+/-- Phase 1 of `maulAdversary` makes no query, chooses `(msg₀ n pk, msg₁ n pk)`, and saves `pk`
+as its state. -/
+theorem maulAdversary_choose {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
     (n : ℕ) (pk : List Bool) :
     (maulAdversary msg₀ msg₁ maul target).choose n pk = pure ((msg₀ n pk, msg₁ n pk), pk) :=
