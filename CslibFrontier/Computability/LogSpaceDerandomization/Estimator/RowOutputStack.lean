@@ -447,8 +447,91 @@ read the clamped row, and administrative requests return signed zero. -/
   | _ => digit zeroDig
 
 open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
+/-- Native call certificates for the requests of a retained score read. Retention
+may replay an older producing group. The exposure and numeric calls read the
+current clamped row, and the idle request supplies signed zero. -/
+structure ScoreRowCalls (m walk capacity N K : ℕ) (q : KeptVisitInput)
+    (node : SourceTour.Node K) (place precision : ℕ)
+    (native : Request e capacity → Prop) : Prop where
+  /-- Read the retained ordinal in an addressed group of the recovered source. -/
+  retention : ∀ address : Option OrdinalRequest,
+    (∀ a, address = some a → ∃ f, SourceTour.retainedAddress node = some f ∧
+      a.lag ≤ f.groupLag ∧ (a.replay q).validCandidate m walk capacity N = true) →
+    native (.inl (.inr (.inl address)))
+  /-- Return signed zero without a row read. -/
+  idle : native (.inl (.inr (.inr (.inl (.inr none)))))
+  /-- Read the clamped first coordinate at a place used by the exposure test. -/
+  coordinate : ∀ i < compatibleCapacity capacity 1 0, ∀ j ≤ precision,
+    native (.inl (.inr (.inr (clampedReadRoute (some i) ⟨0, j⟩ true))))
+  /-- Read the padded rank at a place used by the exposure test. -/
+  rank : ∀ j ≤ precision, native (.inl (.inr (.inr (finalRankRoute false j))))
+  /-- Evaluate the score expression at the selected ordinal and digit place. -/
+  numeric : ∀ i < compatibleCapacity capacity 1 0, native (.inr (.inl ⟨i, place⟩))
+
+open Cslib.LogSpaceEstimation TerminalFrame in
+/-- The canonical row replies preserve the cursor and callback state. -/
+theorem scoreRowReply_state {S ι : Type} (e : NumExpr RowOutputInput)
+    (m walk capacity N : ℕ) (q : KeptVisitInput) (keep : ℕ → ℕ → Bool)
+    (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (r : Request e capacity) (s : S) :
+    (scoreRowReply e m walk capacity N q keep x pos r s).2 = s := by
+  unfold scoreRowReply
+  split
+  · rename_i address
+    cases address with
+    | none => rfl
+    | some a =>
+      rw [TerminalFrame.run_ordinalRetentionReply_some m walk capacity N q a s keep _ rfl
+        (fun _ _ => rfl)]
+      rfl
+  all_goals rfl
+
+open Cslib.LogSpaceEstimation TerminalFrame in
+/-- Changing the certificate for each row request preserves the route coverage. -/
+theorem ScoreRowCalls.imp {m walk capacity N K : ℕ} {q : KeptVisitInput}
+    {node : SourceTour.Node K} {place precision : ℕ} {native other : Request e capacity → Prop}
+    (calls : ScoreRowCalls m walk capacity N K q node place precision native)
+    (h : ∀ r, native r → other r) :
+    ScoreRowCalls m walk capacity N K q node place precision other where
+  retention address haddr := h _ (calls.retention address haddr)
+  idle := h _ calls.idle
+  coordinate i hi j hj := h _ (calls.coordinate i hi j hj)
+  rank j hj := h _ (calls.rank j hj)
+  numeric i hi := h _ (calls.numeric i hi)
+
+open Cslib.LogSpaceEstimation TerminalFrame in
+/-- A legal suspended score frame has the certificate for its requested row call. -/
+theorem ScoreRowCalls.saved {m walk capacity N K : ℕ} {q : KeptVisitInput}
+    {node : SourceTour.Node K} {place precision : ℕ} {native : Request e capacity → Prop}
+    (calls : ScoreRowCalls m walk capacity N K q node place precision native)
+    (c : RowAccessClass) (θ : ℝ) (b : ℕ) :
+    let score := scoreProc e m walk capacity N K c θ b precision
+    ∀ {z r}, score.Saves ((q, node), place) z r → native r := by
+  intro score z r saved
+  obtain ⟨_, bound⟩ := scoreProc_saves_bound e m walk capacity N K c θ b precision
+  obtain ⟨source, rfl, next⟩ := bound saved
+  cases source with
+  | retention address =>
+    obtain ⟨f, hf, lag, hlag, valid, _⟩ := next
+    apply calls.retention address
+    intro a ha
+    rcases valid with rfl | ⟨i, he, hv⟩
+    · cases ha
+    · have ea : a = ⟨lag, i⟩ := (Option.some.inj (ha.symm.trans he))
+      exact ⟨f, hf, ea.symm ▸ hlag, ea.symm ▸ hv⟩
+  | idle => exact calls.idle
+  | exposure i read =>
+    obtain ⟨hi, hread, _⟩ := next
+    rcases hread with rfl | ⟨which, j, hj, rfl⟩
+    · exact calls.idle
+    · cases which
+      · exact calls.coordinate i hi j hj
+      · exact calls.rank j hj
+  | digit i => exact calls.numeric i next.1
+
+open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
 /-- Score-reader calls agree with the canonical row replies. Only the requests
-actually saved by the procedure require a native call certificate. -/
+actually saved by the procedure require a native call certificate. The run carries
+an untouched word register alongside the row state. -/
 theorem scoreProc_row_calls {α Par S ι : Type} {capacity : ℕ}
     {e : NumExpr RowOutputInput} {encA : α ↪ List Bool} {encPar : Par ↪ List Bool}
     {encS : S ↪ List Bool}
@@ -460,56 +543,36 @@ theorem scoreProc_row_calls {α Par S ι : Type} {capacity : ℕ}
     (need : Request e capacity → ℕ) {AnswerOk : OrdinalStack.Reply capacity → Prop} :
     let score := scoreProc e m walk capacity N K c θ b precision
     let reply := scoreRowReply e m walk capacity N q keep x pos
-    let count := compatibleCapacity capacity 1 0
     let digit := scoreRowDigit e m walk capacity N K c θ b precision q node place keep x pos
     let native (r : Request e capacity) := Calls P.body P.encFrame encS a W waiting
       (((r, none), none), s) (need r) (reply r s) AnswerOk
-    (∀ address : Option OrdinalRequest,
-      (∀ a, address = some a → ∃ f, SourceTour.retainedAddress node = some f ∧
-        a.lag ≤ f.groupLag ∧ (a.replay q).validCandidate m walk capacity N = true) →
-      native (.inl (.inr (.inl address)))) →
-    native (.inl (.inr (.inr (.inl (.inr none))))) →
-    (∀ i < count, ∀ j ≤ precision,
-      native (.inl (.inr (.inr (clampedReadRoute (some i) ⟨0, j⟩ true))))) →
-    (∀ j ≤ precision, native (.inl (.inr (.inr (finalRankRoute false j))))) →
-    (∀ i < count, native (.inr (.inl ⟨i, place⟩))) →
+    ScoreRowCalls m walk capacity N K q node place precision native →
     let input := ((q, node), place)
-    score.raw.RunsTo input reply (score.start input, none) s (digit, s) ∧
+    let readRow := fun r (state : ℕ × S) => (reply r state.2).map id (state.1, ·)
+    (∀ word d, d = digit →
+      score.raw.RunsTo input readRow (score.start input, none) (word, s) (d, word, s)) ∧
       ∀ z r, score.Saves input z r → (reply r s).2 = s ∧ native r := by
-  intro score reply count digit native group idle coord rank numeric input
-  refine ⟨scoreProc_runsTo_of_row e m walk capacity N K c hθ b precision q node place reply s
-    keep x pos (fun _ => rfl) rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl), ?_⟩
-  obtain ⟨_, bound⟩ := scoreProc_saves_bound e m walk capacity N K c θ b precision
-  intro z r saved
-  obtain ⟨source, rfl, next⟩ := bound saved
-  cases source with
-  | retention address =>
-    obtain ⟨f, hf, lag, hlag, valid, _⟩ := next
-    refine ⟨?_, group address ?_⟩
-    · cases address with
-      | none => rfl
-      | some a =>
-        change ((TerminalFrame.ordinalRetentionReply m walk capacity N q
+  intro score reply digit native calls input readRow
+  refine ⟨?_, ?_⟩
+  · intro word d hd
+    subst d
+    refine scoreProc_runsTo_of_row e m walk capacity N K c hθ b precision q node place readRow
+      (word, s) keep x pos ?_ rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+    intro address
+    cases address with
+    | none => rfl
+    | some a =>
+      change ((ordinalRetentionReply m walk capacity N q
+        (fun req i live => (i.elim false (keep (q.producingGroup - req.lag)), live)) (some a) s).map
+        (fun answer => (.inr (.inl answer) : OrdinalStack.Reply capacity)) id).map id
+        (word, ·) = (ordinalRetentionReply m walk capacity N q
           (fun req i live => (i.elim false (keep (q.producingGroup - req.lag)), live))
-          (some a) s).map
-            (fun answer => (.inr (.inl answer) : OrdinalStack.Reply capacity)) id).2 = s
-        rw [TerminalFrame.run_ordinalRetentionReply_some m walk capacity N q a s keep _ rfl
-          (fun _ _ => rfl)]
-        rfl
-    · intro a ha
-      rcases valid with rfl | ⟨i, he, hv⟩
-      · cases ha
-      · have ea : a = ⟨lag, i⟩ := (Option.some.inj (ha.symm.trans he))
-        exact ⟨f, hf, ea.symm ▸ hlag, ea.symm ▸ hv⟩
-  | idle => exact ⟨rfl, idle⟩
-  | exposure i read =>
-    obtain ⟨hi, hread, _⟩ := next
-    rcases hread with rfl | ⟨which, j, hj, rfl⟩
-    · exact ⟨rfl, idle⟩
-    · cases which
-      · exact ⟨rfl, coord i hi j hj⟩
-      · exact ⟨rfl, rank j hj⟩
-  | digit i => exact ⟨rfl, numeric i next.1⟩
+          (some a) (word, s)).map (fun answer => .inr (.inl answer)) id
+      rw [run_ordinalRetentionReply_some m walk capacity N q a s keep _ rfl (fun _ _ => rfl),
+        run_ordinalRetentionReply_some m walk capacity N q a (word, s) keep _ rfl (fun _ _ => rfl)]
+      rfl
+  · intro z r saved
+    exact ⟨scoreRowReply_state e m walk capacity N q keep x pos r s, calls.saved c θ b saved⟩
 
 open Cslib.LogSpaceEstimation Cslib.RowCompression TerminalFrame in
 /-- The immediate frames of a retained score read are bounded by the owning row's
