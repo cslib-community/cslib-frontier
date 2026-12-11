@@ -438,12 +438,15 @@ theorem input_noise_le (s : ResidualStage HP P J) (children : ReserveOutputChild
       (fun σ x y => s.walkSteps children steps j σ x y -
         rowSliceMean s.sourceMask s.terminalMask (s.input children j) x y) ≤
       32 * walkContraction J ^ (2 * steps j) * s.payment :=
-  estimatedResidualInput_noise_le HP
-    (_root_.Matrix.FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
-    s.direction s.roles s.horizon s.level s.sourceExponent s.midpointExponent s.terminalExponent
-    s.bins.lastBin s.source_in_horizon s.sourceSuffix s.midpointSuffix s.terminalSuffix
-    s.bins.binExponent s.correctionRank s.bounded s.bins.cap s.bins.cap_nonneg
-    (s.bins.bounded_grid_range s.cutoffs) children.raw children.prep children.maximum j (steps j)
+  (noise s.roles.source s.roles.terminal s.roles.source_terminal
+    (side P s.sourceExponent) (side P s.terminalExponent)
+    (side_le P s.sourceExponent) (side_le P s.terminalExponent)
+    (CopyPadding.identifier s.direction s.sourceSuffix)
+    (CopyPadding.identifier s.direction s.terminalSuffix)
+    (mul_nonneg (Nat.cast_nonneg P) (rate_pos s.sourceExponent).le) (steps j)
+    (s.input children j)).trans
+    (mul_le_mul_of_nonneg_left (s.input_moment_le children j)
+      (mul_nonneg (by norm_num) (pow_nonneg (walkContraction_pos J).le _)))
 
 end ResidualStage
 
