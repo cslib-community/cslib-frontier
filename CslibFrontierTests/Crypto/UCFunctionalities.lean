@@ -631,7 +631,6 @@ open scoped NNReal
 private inductive BroadcastFaultMode
   | equivocating
   | tampering
-  deriving DecidableEq
 
 private def recordFaultyPoll {n : ℕ} (v : Bool) (s : BroadcastAuditState n Bool) :
     Option (BroadcastOutput Bool) × BroadcastAuditState n Bool :=
