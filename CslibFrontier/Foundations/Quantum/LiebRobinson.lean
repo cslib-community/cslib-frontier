@@ -1199,7 +1199,8 @@ private theorem bhv_local_evolution_truncation_nonneg
           have hnotB : ¬ H.supp k ⊆ B := (Finset.mem_filter.mp hk).2.1
           obtain ⟨v_out, hv_supp, _⟩ := Finset.not_subset.mp hnotB
           have hdist_k : ((ℓ - r : ℕ) : ℕ∞) ≤ setEdist G X (H.supp k) :=
-            le_setEdist_of_not_subset_graphBall G hnotB (H.diam_le k)
+            le_trans (Nat.cast_le.mpr (by omega))
+              (le_setEdist_of_not_subset_graphBall G hnotB (H.diam_le k))
           have hlr : ‖commutator (heisenbergEvol Hloc.hamiltonian s A) (H.term k)‖ ≤
               2 * ‖A‖ * ‖H.term k‖ * ((H.supp k).card : ℝ) *
                 Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ)) := by
