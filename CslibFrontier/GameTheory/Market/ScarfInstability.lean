@@ -118,15 +118,18 @@ noncomputable def scarfExcessDemand (p : Fin 3 → ℝ) (j : Fin 3) : ℝ :=
 private lemma fin3_sum_cyclic {α : Type*} [AddCommMonoid α] (f : Fin 3 → α) (i : Fin 3) :
     ∑ g : Fin 3, f g = f i + f (i + 1) + f (i - 1) := by
   rw [Fin.sum_univ_three]
-  fin_cases i <;> dsimp only
-  · have h1 : (0 : Fin 3) + 1 = 1 := by decide
+  fin_cases i
+  · change f 0 + f 1 + f 2 = f 0 + f ((0 : Fin 3) + 1) + f ((0 : Fin 3) - 1)
+    have h1 : (0 : Fin 3) + 1 = 1 := by decide
     have h2 : (0 : Fin 3) - 1 = 2 := by decide
     rw [h1, h2]
-  · have h1 : (1 : Fin 3) + 1 = 2 := by decide
+  · change f 0 + f 1 + f 2 = f 1 + f ((1 : Fin 3) + 1) + f ((1 : Fin 3) - 1)
+    have h1 : (1 : Fin 3) + 1 = 2 := by decide
     have h2 : (1 : Fin 3) - 1 = 0 := by decide
     rw [h1, h2]
     ac_rfl
-  · have h1 : (2 : Fin 3) + 1 = 0 := by decide
+  · change f 0 + f 1 + f 2 = f 2 + f ((2 : Fin 3) + 1) + f ((2 : Fin 3) - 1)
+    have h1 : (2 : Fin 3) + 1 = 0 := by decide
     have h2 : (2 : Fin 3) - 1 = 1 := by decide
     rw [h1, h2]
     ac_rfl
@@ -221,7 +224,7 @@ theorem scarfMarket_demandSet_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (Fin
         exact fun h => absurd h (not_or.2 (fin3_sub_one_ne i))
       rw [h1, h2, h3, mul_zero, add_zero]
       have hden : p i + p (i + 1) ≠ 0 := (add_pos (hp i) (hp (i + 1))).ne'
-      exact le_of_eq (by field_simp; ring)
+      exact le_of_eq (by field_simp)
     · have hor : g = i ∨ g = i + 1 := by
         by_contra hnot
         simp only [scarfMarket_proportion, hnot, ↓reduceIte] at hg
@@ -246,7 +249,7 @@ theorem scarfMarket_excessDemand_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (
     rw [scarfDemand_apply, ite_eq_left_iff]
     exact fun h => absurd (Or.inl rfl) h
   have h2 : scarfDemand p (j - 1) j = p (j - 1) / (p (j - 1) + p j) := by
-    rw [scarfDemand_apply, ite_eq_left_iff, sub_add_cancel]
+    rw [scarfDemand_apply, sub_add_cancel, ite_eq_left_iff]
     exact fun h => absurd (Or.inr rfl) h
   have h3 : scarfDemand p (j + 1) j = 0 := by
     rw [scarfDemand_apply, ite_eq_right_iff]
@@ -318,40 +321,40 @@ theorem isWalrasianEquilibrium_scarfExcessDemand_iff {p : Fin 3 → ℝ} :
       (∀ j, 0 < p j) ∧ p 0 = p 1 ∧ p 1 = p 2 := by
   constructor
   · intro heq
-    refine ⟨heq.1, ?_, ?_⟩
-    · have hz := satisfiesWalrasLaw_scarfExcessDemand.eq_zero_of_isWalrasianEquilibrium heq
-      have h1 := congrFun hz 1
-      rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 1, sub_eq_zero] at h1
-      have h1add : (1 : Fin 3) + 1 = 2 := by decide
-      have h1sub : (1 : Fin 3) - 1 = 0 := by decide
-      rw [h1add, h1sub] at h1
-      have hinv : (p 1 + p 2)⁻¹ = (p 0 + p 1)⁻¹ :=
-        mul_left_cancel₀ (heq.1 1).ne' (by simpa only [div_eq_mul_inv] using h1)
-      have hsum : p 1 + p 2 = p 0 + p 1 := inv_inj.1 hinv
-      linarith
-    · have hz := satisfiesWalrasLaw_scarfExcessDemand.eq_zero_of_isWalrasianEquilibrium heq
-      have h0 := congrFun hz 0
-      rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 0, sub_eq_zero] at h0
-      have h0add : (0 : Fin 3) + 1 = 1 := by decide
-      have h0sub : (0 : Fin 3) - 1 = 2 := by decide
-      rw [h0add, h0sub] at h0
-      have hinv : (p 0 + p 1)⁻¹ = (p 2 + p 0)⁻¹ :=
-        mul_left_cancel₀ (heq.1 0).ne' (by simpa only [div_eq_mul_inv] using h0)
-      have hsum : p 0 + p 1 = p 2 + p 0 := inv_inj.1 hinv
-      linarith
+    have hz := satisfiesWalrasLaw_scarfExcessDemand.eq_zero_of_isWalrasianEquilibrium heq
+    have h1 := congrFun hz 1
+    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 1, sub_eq_zero] at h1
+    have h1add : (1 : Fin 3) + 1 = 2 := by decide
+    have h1sub : (1 : Fin 3) - 1 = 0 := by decide
+    rw [h1add, h1sub] at h1
+    have hinv1 : (p 1 + p 2)⁻¹ = (p 0 + p 1)⁻¹ :=
+      mul_left_cancel₀ (heq.1 1).ne' (by simpa only [div_eq_mul_inv] using h1)
+    have hsum1 : p 1 + p 2 = p 0 + p 1 := inv_inj.1 hinv1
+    have h0 := congrFun hz 0
+    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 0, sub_eq_zero] at h0
+    have h0add : (0 : Fin 3) + 1 = 1 := by decide
+    have h0sub : (0 : Fin 3) - 1 = 2 := by decide
+    rw [h0add, h0sub] at h0
+    have hinv0 : (p 0 + p 1)⁻¹ = (p 2 + p 0)⁻¹ :=
+      mul_left_cancel₀ (heq.1 0).ne' (by simpa only [div_eq_mul_inv] using h0)
+    have hsum0 : p 0 + p 1 = p 2 + p 0 := inv_inj.1 hinv0
+    exact ⟨heq.1, by linarith, by linarith⟩
   · rintro ⟨hp, h01, h12⟩
     refine ⟨hp, fun j => ?_⟩
     rw [scarfExcessDemand_eq_sub hp j]
-    fin_cases j <;> dsimp only
-    · have h0add : (0 : Fin 3) + 1 = 1 := by decide
+    fin_cases j
+    · change p 0 / (p 0 + p ((0 : Fin 3) + 1)) - p 0 / (p ((0 : Fin 3) - 1) + p 0) ≤ 0
+      have h0add : (0 : Fin 3) + 1 = 1 := by decide
       have h0sub : (0 : Fin 3) - 1 = 2 := by decide
       rw [h0add, h0sub, h01, h12, sub_self]
       exact le_rfl
-    · have h1add : (1 : Fin 3) + 1 = 2 := by decide
+    · change p 1 / (p 1 + p ((1 : Fin 3) + 1)) - p 1 / (p ((1 : Fin 3) - 1) + p 1) ≤ 0
+      have h1add : (1 : Fin 3) + 1 = 2 := by decide
       have h1sub : (1 : Fin 3) - 1 = 0 := by decide
       rw [h1add, h1sub, h01, h12, sub_self]
       exact le_rfl
-    · have h2add : (2 : Fin 3) + 1 = 0 := by decide
+    · change p 2 / (p 2 + p ((2 : Fin 3) + 1)) - p 2 / (p ((2 : Fin 3) - 1) + p 2) ≤ 0
+      have h2add : (2 : Fin 3) + 1 = 0 := by decide
       have h2sub : (2 : Fin 3) - 1 = 1 := by decide
       rw [h2add, h2sub, h01, h12, sub_self]
       exact le_rfl
@@ -395,7 +398,7 @@ theorem locallyLipschitzOn_scarfExcessDemand :
   set box : Set (Fin 3 → ℝ) := Set.Icc (fun _ => m / 2) (fun _ => 2 * M)
   have hbox_nhd : box ∈ 𝓝[posOrthant (Fin 3)] p₀ := nhdsWithin_le_nhds <| pi_Icc_mem_nhds
     (fun g => by linarith [inf'_le p₀ (mem_univ g)])
-    (fun g => by linarith [le_sup' p₀ (mem_univ g)])
+    (fun g => by linarith [hm, inf'_le p₀ (mem_univ g), le_sup' p₀ (mem_univ g)])
   set K_r : ℝ := 8 * M / m ^ 2
   have hmM : m ≤ M :=
     (inf'_le p₀ (mem_univ (0 : Fin 3))).trans (le_sup' p₀ (mem_univ (0 : Fin 3)))
@@ -526,14 +529,17 @@ private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀) (hP�
   refine ⟨fun j => (div_le_iff₀ hS₀).2 ?_, fun j => ?_⟩
   · rw [Fin.sum_univ_three] at hsum
     rw [Fin.prod_univ_three] at hprod
-    fin_cases j <;> dsimp only
-    · have hmul : q 1 * q 2 ≤ q 1 ^ 2 + q 2 ^ 2 := by
+    fin_cases j
+    · change P₀ ≤ q 0 * S₀
+      have hmul : q 1 * q 2 ≤ q 1 ^ 2 + q 2 ^ 2 := by
         nlinarith [sq_nonneg (q 1 - q 2), mul_pos (hq 1) (hq 2)]
       nlinarith [hq 0, sq_nonneg (q 0)]
-    · have hmul : q 0 * q 2 ≤ q 0 ^ 2 + q 2 ^ 2 := by
+    · change P₀ ≤ q 1 * S₀
+      have hmul : q 0 * q 2 ≤ q 0 ^ 2 + q 2 ^ 2 := by
         nlinarith [sq_nonneg (q 0 - q 2), mul_pos (hq 0) (hq 2)]
       nlinarith [hq 1, sq_nonneg (q 1)]
-    · have hmul : q 0 * q 1 ≤ q 0 ^ 2 + q 1 ^ 2 := by
+    · change P₀ ≤ q 2 * S₀
+      have hmul : q 0 * q 1 ≤ q 0 ^ 2 + q 1 ^ 2 := by
         nlinarith [sq_nonneg (q 0 - q 1), mul_pos (hq 0) (hq 1)]
       nlinarith [hq 2, sq_nonneg (q 2)]
   · exact Real.le_sqrt_of_sq_le
@@ -578,7 +584,8 @@ theorem existsUnique_scarf_tatonnement {p₀ : Fin 3 → ℝ} (hp₀ : p₀ ∈ 
   have hp_ode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p :=
     fun t ht => hasDerivAt_pi.1 (hpd t ht)
   refine ⟨p, hp0, hp_ode, fun t ht => hKU (hpK t ht), fun q hq0 hq_ode hq_pos => ?_⟩
-  exact eqOn_Ici_of_isContinuousTatonnementOn locallyLipschitzOn_scarfExcessDemand
+  exact eqOn_Ici_of_isContinuousTatonnementOn (α := fun _ => (1 : ℝ))
+    locallyLipschitzOn_scarfExcessDemand
     (fun s hs g => by simpa only [one_mul] using hq_ode s hs g) hq_pos
     (fun s hs g => by simpa only [one_mul] using hp_ode s hs g) (fun t ht => hKU (hpK t ht))
     (hq0.trans hp0.symm)
@@ -614,18 +621,19 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
   have hprod_lim : ∏ j : Fin 3, pStar j = ∏ j : Fin 3, p 0 j := by
     rw [Fin.prod_univ_three]
     refine tendsto_nhds_unique (((hp_lim 0).mul (hp_lim 1)).mul (hp_lim 2)) ?_
-    exact tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht =>
-      (by rw [← Fin.prod_univ_three, scarf_prod_const hode hp ht]).symm)
+    refine tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => ?_)
+    symm
+    rw [← Fin.prod_univ_three, scarf_prod_const hode hp ht]
   have hP0_pos : 0 < ∏ j : Fin 3, p 0 j := prod_pos fun j _ => hp 0 le_rfl j
   have hpStar_pos : pStar ∈ posOrthant (Fin 3) := fun j => by
     refine lt_of_le_of_ne (hp_nn j) ?_
     intro hj
     have hzero : ∏ k : Fin 3, pStar k = 0 := by
       rw [Fin.prod_univ_three]
-      fin_cases j <;> dsimp only
-      · rw [hj, zero_mul, zero_mul]
-      · rw [hj, mul_zero, zero_mul]
-      · rw [hj, mul_zero]
+      fin_cases j
+      · rw [show pStar 0 = 0 from hj, zero_mul, zero_mul]
+      · rw [show pStar 1 = 0 from hj, mul_zero, zero_mul]
+      · rw [show pStar 2 = 0 from hj, mul_zero]
     linarith [hprod_lim]
   have hcurve : IsIntegralCurveOn p (fun _ => scarfExcessDemand) (Set.Ici 0) := fun t ht =>
     (hasDerivAt_pi.2 (hode t ht)).hasDerivWithinAt
@@ -638,17 +646,18 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     rw [Fin.sum_univ_three]
     refine tendsto_nhds_unique
       ((((hp_lim 0).pow 2).add ((hp_lim 1).pow 2)).add ((hp_lim 2).pow 2)) ?_
-    exact tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht =>
-      (by rw [← Fin.sum_univ_three, scarf_sum_sq_const hode hp ht]).symm)
-  rw [Fin.sum_univ_three, h01, h12] at hsum_lim
-  rw [Fin.prod_univ_three, h01, h12] at hprod_lim
+    refine tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => ?_)
+    symm
+    rw [← Fin.sum_univ_three, scarf_sum_sq_const hode hp ht]
+  rw [Fin.sum_univ_three, Fin.sum_univ_three, h01, h12] at hsum_lim
+  rw [Fin.prod_univ_three, Fin.prod_univ_three, h01, h12] at hprod_lim
   have hcubic : (p 0 0 ^ 2 + p 0 1 ^ 2 + p 0 2 ^ 2) ^ 3 =
       27 * (p 0 0 ^ 2 * p 0 1 ^ 2 * p 0 2 ^ 2) := by
     have hs : p 0 0 ^ 2 + p 0 1 ^ 2 + p 0 2 ^ 2 = 3 * pStar 2 ^ 2 := by linarith
     have hp_cube : p 0 0 ^ 2 * p 0 1 ^ 2 * p 0 2 ^ 2 = (pStar 2 ^ 2) ^ 3 := by
       calc p 0 0 ^ 2 * p 0 1 ^ 2 * p 0 2 ^ 2
           = (p 0 0 * p 0 1 * p 0 2) ^ 2 := by ring
-        _ = (pStar 2 * pStar 2 * pStar 2) ^ 2 := by rw [← hprod_lim, Fin.prod_univ_three]
+        _ = (pStar 2 * pStar 2 * pStar 2) ^ 2 := by rw [← hprod_lim]
         _ = (pStar 2 ^ 2) ^ 3 := by ring
     rw [hs, hp_cube]
     ring
