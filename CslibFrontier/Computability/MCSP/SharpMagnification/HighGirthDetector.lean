@@ -1006,7 +1006,9 @@ private theorem moderateHash_coll_div_le {n m b g r : ℕ} (hn : 1 ≤ n) (hb : 
 open Classical in
 /-- CLY22 Theorem 3.4: explicit moderate-shrinkage linear `B₂` almost-universal hash family of
 circuit size at most `2 * n` from a high-girth 1-detector combined with modulo-group coordinate
-sampling. -/
+sampling. Non-trivial shrinkage (`m + b < n`) with collision probability strictly below `1` holds
+for instance at `n = 210, m = 42, b = 60, d = 10, g = 3, r = 10` (output length `102 < 210`,
+collision probability `1 / 201 + exp (-10 / 7) < 1`). -/
 theorem exists_moderateHashB2 {n m b d g r : ℕ}
     (hn : 1 ≤ n) (hb : 1 ≤ b) (hbn : b ≤ n)
     (hg : 3 ≤ g) (hEdm : n ≤ d * m / 2)

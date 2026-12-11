@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Owner-Lookup Metadata Program for `BlockPoolState`
@@ -94,19 +95,16 @@ private theorem ownerOf_p_top_bounds {bp : BlockPoolState} (hcv : bp.CoreValid) 
   have hns := bp.nSide_eq
   unfold BlockPoolState.rem at hns
   have hrem := Nat.mod_lt bp.nSide hK_pos
-  have hp_lt_mul : p < (bp.bFull + 1) * bp.K := by
-    rw [Nat.add_one_mul]
+  have hp_lt_mul : p < (bp.bFull + 1) * bp.K := by stride_omega
+  have hdiv_le : p / bp.K ≤ bp.bFull := by
+    have : p / bp.K < bp.bFull + 1 := by stride_omega
     omega
-  have hdiv_le : p / bp.K ≤ bp.bFull :=
-    Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hK_pos).mpr hp_lt_mul)
   rcases lt_or_eq_of_le hdiv_le with hlt | heq
   · have hlt' := hcv.effBlk_lt_bFull hlt (p % bp.K)
     exact ⟨hlt'.le, Or.inl hlt'⟩
   · have hmod_rem : p % bp.K < bp.rem := by
-      have := Nat.div_add_mod p bp.K
-      rw [heq, Nat.mul_comm] at this
       unfold BlockPoolState.rem
-      omega
+      stride_omega [Nat.mul_comm bp.K (p / bp.K)]
     rw [heq, hcv.effBlk_bFull]
     exact ⟨le_rfl, Or.inr hmod_rem⟩
 
@@ -148,13 +146,8 @@ private theorem ownerOf_bounds {p : ℕ} {L : BlockPoolLayout} {bp : BlockPoolSt
     hP_top.2, fun ht1 => ?_, fun ht2 => ?_, fun hn1 hn2 => ?_⟩
   · have hP_lt := hlt_top (by omega)
     have hsb := hcv.slab_bwd P hP_lt ht1
-    have hoff := Nat.mod_lt p hcv.K_pos
-    have hq_le : (bp.blkMeta2 P + 1) * bp.K ≤ bp.q (bp.blkMeta1 P) * bp.K :=
-      Nat.mul_le_mul_right _ hsb.2.1
-    rw [Nat.add_one_mul] at hq_le
-    refine ⟨hP_lt, hrep.M_eq ▸ hsb.1, ?_⟩
-    unfold BlockPoolState.bktCount
-    omega
+    have := hcv.K_pos
+    refine ⟨hP_lt, hrep.M_eq ▸ hsb.1, by unfold BlockPoolState.bktCount; stride_omega⟩
   · have hP_lt := hlt_top (by omega)
     have hac := hcv.act_bwd P hP_lt ht2
     have hcur_le := (hcv.bkt_bounds (bp.blkMeta1 P) hac.1).2.2.2.2
@@ -231,14 +224,7 @@ private theorem ownerOfTailProg_framedTriple {w tIdx : ℕ} {L : BlockPoolLayout
   rw [hq_eq] at hr_q
   rw [hrep.bkt_head _ hb_lt] at hr_hd
   unfold ownerOfTailProg
-  refine (show Memory.FramedTriple w s₀ _ (2 + (2 + (2 + (2 + 0)))) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  dsimp only
-  refine Memory.FramedTriple.call_eq hr_b Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_rk Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_q Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_hd Set.Subset.rfl ?_
-  apply Memory.FramedTriple.pure
+  framed_triple
   refine ⟨?_, rfl⟩
   rw [hspec.2.2.2.2.2.2, ← hK]
   unfold circOffset
@@ -270,20 +256,15 @@ private theorem ownerOfActProg_framedTriple {w p : ℕ} {L : BlockPoolLayout} {b
   rw [Nat.add_zero] at hr0
   rw [hq_eq] at hr0
   unfold ownerOfActProg
-  dsimp only
-  refine (show Memory.FramedTriple w s₀ _ (2 + (2 + 8)) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hr_m1 Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr3 Set.Subset.rfl ?_
-  refine show Memory.FramedTriple w s₀ _ 8 ∅ _ from
-    Memory.FramedTriple.ite (fun hlt => ?_) (fun hge => ?_)
+  refine (Memory.FramedTriple.mono (c := 2 + (2 + 8)) ?_ (by decide) fun _ _ => id)
+  iterate 2 framed_triple_step
+  refine Memory.FramedTriple.ite (fun hlt => ?_) (fun hge => ?_)
   · have hlt' : p % bp.K < bp.actCur (bp.blkMeta1 P) := by
       simpa only [BlockPoolState.actCode, BlockPoolState.actCur, ← hK] using hlt
-    refine (show Memory.FramedTriple w s₀ _ (2 + 0) ∅ _ from ?_).mono (by decide) fun _ _ h => h
-    refine Memory.FramedTriple.call_eq hr0 Set.Subset.rfl ?_
-    apply Memory.FramedTriple.pure
-    exact ⟨by unfold BlockPoolState.ownerOf
-              rw [ite_eq_right ht1, ite_eq_left ht2, ite_eq_left hlt', ← hK], rfl⟩
+    framed_triple
+    exact ⟨by
+      unfold BlockPoolState.ownerOf
+      rw [ite_eq_right ht1, ite_eq_left ht2, ite_eq_left hlt', ← hK], rfl⟩
   · have hge' : ¬p % bp.K < bp.actCur (bp.blkMeta1 P) := by
       simpa only [BlockPoolState.actCode, BlockPoolState.actCur, ← hK] using hge
     rw [← hK]
@@ -318,30 +299,24 @@ theorem ownerOfProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPool
   rw [htg_eq] at hr_tag
   rw [hm2_eq] at hr_m2
   unfold ownerOfProg
-  dsimp only
-  refine (show Memory.FramedTriple w s₀ _ (4 + (2 + (2 + 12))) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq heff' Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_tag Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_m2 Set.Subset.rfl ?_
-  refine show Memory.FramedTriple w s₀ _ 12 ∅ _ from
-    Memory.FramedTriple.ite (fun ht1 => ?_) (fun ht1 => ?_)
+  refine (Memory.FramedTriple.mono (c := 4 + (2 + (2 + 12))) ?_ (by decide) fun _ _ => id)
+  iterate 3 framed_triple_step
+  refine Memory.FramedTriple.ite (fun ht1 => ?_) fun ht1 =>
+    Memory.FramedTriple.ite (fun ht2 => ?_) fun ht2 => ?_
   · have hm1_eq : readPacked L.blkBase L.ptrBits L.w s₀.mem (4 * P + 1) = bp.blkMeta1 P :=
       hrep.blkMeta1 P (hbd.2.2.2.1 ht1).1
     rw [hm1_eq] at hr_m1
-    refine (show Memory.FramedTriple w s₀ _ (2 + 0) ∅ _ from ?_).mono (by decide) fun _ _ h => h
-    refine Memory.FramedTriple.call_eq hr_m1 Set.Subset.rfl ?_
-    apply Memory.FramedTriple.pure
-    exact ⟨by unfold BlockPoolState.ownerOf
-              rw [ite_eq_left ht1, ← hK], rfl⟩
-  · refine Memory.FramedTriple.ite (fun ht2 => ?_) (fun ht2 => ?_)
-    · exact ownerOfActProg_framedTriple hval hfr hrep hcv hp ht1 ht2 hbd
-    · rw [← hK]
-      exact (ownerOfTailProg_framedTriple hval hfr hrep hcv (hbd.2.2.2.2.2 ht1 ht2).2.2).mono
-        (by decide) fun r s ⟨hr, hs⟩ => ⟨by
-          unfold BlockPoolState.ownerOf
-          rw [ite_eq_right ht1, ite_eq_right ht2]
-          exact hr, hs⟩
+    framed_triple
+    exact ⟨by
+      unfold BlockPoolState.ownerOf
+      rw [ite_eq_left ht1, ← hK], rfl⟩
+  · exact ownerOfActProg_framedTriple hval hfr hrep hcv hp ht1 ht2 hbd
+  · rw [← hK]
+    exact (ownerOfTailProg_framedTriple hval hfr hrep hcv (hbd.2.2.2.2.2 ht1 ht2).2.2).mono
+      (by decide) fun r s ⟨hr, hs⟩ => ⟨by
+        unfold BlockPoolState.ownerOf
+        rw [ite_eq_right ht1, ite_eq_right ht2]
+        exact hr, hs⟩
 
 private theorem ownerOf_tailOwner_12_le {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
     12 * L.K ≤ 16 * L.M * L.K := by

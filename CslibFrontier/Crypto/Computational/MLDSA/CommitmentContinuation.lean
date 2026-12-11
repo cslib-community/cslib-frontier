@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Quantum.Oracle.QueryDisturbance
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.MeanInequalitiesPow
 
 /-!
@@ -281,10 +282,8 @@ theorem mean_verify_gap_le (s : Level) (H : Xofs) (A : PublicMatrix s)
   · intro y off
     simp only [score, SignedMatrixTrial.newDigestWin, SignedMatrixTrial.wins, Xofs.winsForgery,
       SignedMatrixTrial.repeatsDigest, not_not.mp off]
-  · simpa only [δ, ENNReal.toReal_mul, ENNReal.toReal_ofNat] using
-      ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp) finite)
-        ((H.prob_verify_changes_at_maskCommitment_le s A m D pk f).trans'
-          (μ.toOuterMeasure_mono fun y hy => ⟨replacement y, hy.1⟩))
+  · ennreal_to_real using (H.prob_verify_changes_at_maskCommitment_le s A m D pk f).trans'
+      (μ.toOuterMeasure.mono (s₁ := bad) fun y hy => ⟨replacement y, hy⟩)
 
 /-- For any remaining adaptive program, changing the digest at one fresh mask commitment changes
 the probability of a verified fresh-digest strong forgery by at most the coherent-query, signing
@@ -331,10 +330,10 @@ theorem mean_expansionContinuation_gap_le (C : QuantumSigningForger) (s : Level)
         mean_verify_gap_le s H A m D replacement keys.publicKey f history)
     hash calls d log tape).trans (by linarith)
   intro row q
-  simpa only [δ, ENNReal.toReal_mul, ENNReal.toReal_ofNat] using
-    ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp) finite)
-      ((prob_row_changes H s A m D keys.secretKey q row).trans'
-        (μ.toOuterMeasure_mono fun y hy => ⟨replacement y, hy.1⟩))
+  have h := prob_row_changes H s A m D keys.secretKey q row
+  dsimp only at h
+  ennreal_to_real at h
+  exact h.trans' (PMF.toOuterMeasure_toReal_mono μ fun y hy => ⟨replacement y, hy⟩)
 
 /-- Running the resumed comparison at the initial device with independent mask-expansion
 rows gives the fresh-digest game in the original forgery bound, including failed key

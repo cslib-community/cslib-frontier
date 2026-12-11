@@ -8,6 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Tactic.LogSpace
 
 /-! # FO(TC) ⊆ NL clients -/
 
@@ -125,9 +128,41 @@ theorem realize_nonReach (M : Ordered.Structure G) :
 /-- `nonReach` lies outside the positive fragment. -/
 example : ¬ TC.Positive nonReach true := fun h => Bool.false_ne_true h.1
 
-/-- **Directed non-reachability is in native `NL`**, through the inductive-counting block for
-negated closures. -/
+/-- **Directed non-reachability is in native `NL`**, via structural closure of `NL` under
+complement (`NL = coNL`). -/
 example : NonReach.encodedLanguage vocabulary ∈ NL encStructure :=
   TCDefinable.encodedLanguage_mem_NL ⟨nonReach, realize_nonReach⟩ vocabulary
+
+/-! ### Direct `reflTransGen_mem_NL` boundary and client checks -/
+
+/-- `reflTransGen_mem_NL` directly closes `NL` under polynomial-domain reachability; checking the
+successor-step relation on `{0, …, n - 1}` yields `0`-to-`n - 1` reachability in `NL`. -/
+example :
+    {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} ∈ NL Turing.MultiTapeTM.encUnary :=
+  reflTransGen_mem_NL .id (.const 0) (by logspace)
+    (L_subset_NL ⟨fun p => decide (p.2.1 + 1 = p.2.2), by logspace, fun _ => by simp⟩)
+
+/-- Boundary checks on `reflTransGen_mem_NL`'s target predicate: empty domain `n = 0` fails,
+singleton `n = 1` holds by reflexivity (`s = t = 0`), and `n = 3` holds via `0 → 1 → 2`. -/
+example :
+    0 ∉ {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} ∧
+    1 ∈ {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} ∧
+    3 ∈ {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} :=
+  ⟨fun h => Nat.not_lt_zero 0 h.1, ⟨Nat.zero_lt_one, Nat.zero_lt_one, .refl⟩,
+    ⟨by decide, by decide,
+      (Relation.ReflTransGen.single ⟨by decide, by decide, rfl⟩).tail
+        ⟨by decide, by decide, rfl⟩⟩⟩
 
 end Cslib.Tests.TransitiveClosureNL

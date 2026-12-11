@@ -41,7 +41,7 @@ public import Mathlib.Order.Defs.LinearOrder
 
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.Convex.Caratheodory
 import Mathlib.Analysis.Convex.Combination
@@ -58,6 +58,7 @@ import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -261,10 +262,7 @@ private theorem sqNorm_pos_of_ne_zero {x : Fin d → K} (hx : x ≠ 0) : 0 < sqN
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem sqNorm_add_smul (q u : Fin d → K) (t : K) :
     sqNorm (q + t • u) = sqNorm q + 2 * t * dotProduct q u + t * t * sqNorm u := by
-  simp only [sqNorm, dotProduct, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  have hterm : ∀ j : Fin d, (q j + t * u j) * (q j + t * u j) =
-      q j * q j + 2 * t * (q j * u j) + t * t * (u j * u j) := fun j => by ring
-  simp_rw [hterm, Finset.sum_add_distrib, ← Finset.mul_sum]
+  sum_ring [sqNorm, dotProduct, Pi.add_apply, Pi.smul_apply]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem sqNorm_add_eq (a b : Fin d → K) :
@@ -280,14 +278,12 @@ omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem dotProduct_sum_right {ι : Type*} (s : Finset ι) (q : Fin d → K)
     (f : ι → Fin d → K) :
     dotProduct q (∑ i ∈ s, f i) = ∑ i ∈ s, dotProduct q (f i) := by
-  simp only [dotProduct, Finset.sum_apply, Finset.mul_sum]
-  exact Finset.sum_comm
+  sum_ring [dotProduct, Finset.sum_apply]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem dotProduct_smul_right (q x : Fin d → K) (c : K) :
     dotProduct q (c • x) = c * dotProduct q x := by
-  simp only [dotProduct, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [dotProduct, Pi.smul_apply]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem dotProduct_sub_right (q x y : Fin d → K) :
@@ -301,23 +297,7 @@ omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem gramMatrix_sqNorm_eq {ι : Type*} [Fintype ι] (u : ι → Fin d → K) (c : ι → K) :
     sqNorm (∑ a : ι, c a • u a) =
       dotProduct c ((Matrix.of fun a b : ι => dotProduct (u a) (u b)).mulVec c) := by
-  simp only [sqNorm, dotProduct, Matrix.mulVec, Matrix.of_apply, Finset.sum_apply, Pi.smul_apply,
-    smul_eq_mul]
-  calc ∑ j : Fin d, (∑ a : ι, c a * u a j) * (∑ b : ι, c b * u b j)
-      = ∑ j : Fin d, ∑ a : ι, ∑ b : ι, c a * (u a j * u b j * c b) := by
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = ∑ a : ι, ∑ b : ι, ∑ j : Fin d, c a * (u a j * u b j * c b) := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-    _ = ∑ a : ι, c a * ∑ b : ι, (∑ j : Fin d, u a j * u b j) * c b := by
-        refine Finset.sum_congr rfl fun a _ => ?_
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun b _ => ?_
-        rw [Finset.sum_mul, Finset.mul_sum]
+  sum_ring [sqNorm, dotProduct, Matrix.mulVec, Matrix.of_apply, Finset.sum_apply, Pi.smul_apply]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem affine_ext_sum_and_vec {k : ℕ} (v : Fin k → Fin d → K)
@@ -342,14 +322,8 @@ private theorem affine_ext_sum_and_vec {k : ℕ} (v : Fin k → Fin d → K)
       rw [← Finset.sum_attach T (fun i => ext i • v i)]
       exact Finset.sum_congr rfl fun a _ => by simp [ext, a.property]
     change ext s₀ • v s₀ + ∑ i ∈ T, ext i • v i = _
-    rw [h0, hT, sub_smul, Finset.sum_smul]
     funext j
-    simp only [Pi.add_apply, Pi.sub_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-    have hrew : ∑ a : T, c a * (v a.val j - v s₀ j) =
-        ∑ a : T, (c a * v a.val j - c a * v s₀ j) :=
-      Finset.sum_congr rfl fun _ _ => mul_sub _ _ _
-    rw [hrew, Finset.sum_sub_distrib]
-    ring
+    sum_ring [h0, hT, Pi.add_apply, Pi.sub_apply, Finset.sum_apply, Pi.smul_apply]
   exact ⟨hsum, hvec⟩
 
 private theorem gramMatrix_mulVecLin_injective {k : ℕ} (v : Fin k → Fin d → K)
@@ -433,9 +407,7 @@ private theorem pythagoras_of_affine_proj {k : ℕ} {v : Fin k → Fin d → K} 
     have h1 : ∑ i ∈ S, (β i - α i) * (v i t - v s₀ t) =
         (∑ i ∈ S, β i * v i t - ∑ i ∈ S, α i * v i t) -
           (∑ i ∈ S, β i - ∑ i ∈ S, α i) * v s₀ t := by
-      rw [sub_mul, Finset.sum_mul, Finset.sum_mul, ← Finset.sum_sub_distrib,
-        ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      sum_ring
     rw [h1, hsum_β, hsum_α, sub_self, zero_mul, sub_zero]
   have hdot : dotProduct q (y - q) = 0 := by
     rw [hy_sub, dotProduct_sum_right]
@@ -966,11 +938,7 @@ theorem kirchberger_separation (A B : Finset (Fin d → K)) :
         have hdot : dotProduct (fun j : Fin d => (t₁ • v₁ + t₂ • v₂) j.castSucc) (e i).val =
             t₁ * dotProduct (fun j : Fin d => v₁ j.castSucc) (e i).val +
               t₂ * dotProduct (fun j : Fin d => v₂ j.castSucc) (e i).val := by
-          simp only [dotProduct, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul,
-            Finset.sum_add_distrib]
-          rw [Finset.mul_sum, Finset.mul_sum]
-          exact congrArg₂ (· + ·) (Finset.sum_congr rfl fun _ _ => by ring)
-            (Finset.sum_congr rfl fun _ _ => by ring)
+          sum_ring [dotProduct, Pi.add_apply, Pi.smul_apply]
         split_ifs at hv₁ hv₂ ⊢ <;>
         · simp only [Set.mem_ofPred_eq] at hv₁ hv₂ ⊢
           rw [hdot, Pi.add_apply, Pi.smul_apply, Pi.smul_apply, smul_eq_mul, smul_eq_mul]
@@ -1438,8 +1406,7 @@ theorem tverberg_partition {r : ℕ} (hr : 1 ≤ r)
             pHat i (finProdFinEquiv.symm idx).snd) =
             ((1 : K) / (r : K) * pHat i (finProdFinEquiv.symm idx).snd) *
               ∑ k : Fin r, v k (finProdFinEquiv.symm idx).fst := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun _ _ => by ring
+          sum_ring
         rw [hfac, hv_sum, mul_zero]
       rw [hzero_sum]
       refine sum_smul_mem_convexHull (fun k _ => ⟨k, rfl⟩)
@@ -1457,10 +1424,8 @@ theorem tverberg_partition {r : ℕ} (hr : 1 ≤ r)
         have hidx := congrFun hzero_eq (finProdFinEquiv (a, b))
         simp only [Pi.zero_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hidx
         calc ∑ k : Fin r, (∑ i ∈ P k, w i * pHat i b) * v k a
-            = ∑ k : Fin r, ∑ i ∈ P k, w i * (v k a * pHat i b) :=
-              Finset.sum_congr rfl fun k _ => by
-                rw [Finset.sum_mul]
-                exact Finset.sum_congr rfl fun _ _ => by ring
+            = ∑ k : Fin r, ∑ i ∈ P k, w i * (v k a * pHat i b) := by
+              sum_ring
           _ = ∑ k : Fin r, ∑ i ∈ P k, w i * (v (col i) a * pHat i b) :=
               Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun i hi => by
                 rw [(Finset.mem_filter.mp hi).right]
@@ -1663,18 +1628,13 @@ theorem exists_injective_no_tverberg_partition (K : Type u) [Field K] [LinearOrd
               Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _
       linarith
     · push Not at hsum_le
-      have hex_j₀ : ∃ j₀ : Fin d, (1 : K) / ((2 * (d + 1) : ℕ) : K) < z j₀ := by
-        by_contra hall
-        push Not at hall
-        have hle : ∑ t : Fin d, z t ≤ (d : K) * ((1 : K) / ((2 * (d + 1) : ℕ) : K)) :=
-          (Finset.sum_le_sum fun t _ => hall t).trans (by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
-        have hlt1 : (d : K) * ((1 : K) / ((2 * (d + 1) : ℕ) : K)) < 1 := by
-          rw [mul_one_div, div_lt_one (Nat.cast_pos.mpr (by omega))]
-          have : d < 2 * (d + 1) := by omega
-          exact_mod_cast this
-        linarith
-      obtain ⟨j₀, hj₀⟩ := hex_j₀
+      obtain ⟨j₀, -, hj₀⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := Finset.univ)
+        (f := z) (c := (1 : K) / ((2 * (d + 1) : ℕ) : K)) <| by
+          have hlt1 : (d : K) * ((1 : K) / ((2 * (d + 1) : ℕ) : K)) < 1 := by
+            rw [mul_one_div, div_lt_one (Nat.cast_pos.mpr (by omega))]
+            exact_mod_cast show d < 2 * (d + 1) by omega
+          rw [Finset.card_univ, Fintype.card_fin]
+          linarith
       refine tverberg_cluster_pigeonhole hr hPdisj j₀.succ fun k => ?_
       by_contra hno
       push Not at hno
@@ -2144,18 +2104,7 @@ private theorem fmSat_elimLast_of_exists {n : ℕ} (cs : List (FMConstraint (n +
     have hcomb : ∑ i : Fin n, (a * u.coeff i.castSucc + b * l.coeff i.castSucc) * x' i =
         a * (∑ i : Fin n, u.coeff i.castSucc * x' i + b * y) +
           b * (∑ i : Fin n, l.coeff i.castSucc * x' i + l.coeff (Fin.last n) * y) := by
-      simp_rw [add_mul, Finset.sum_add_distrib, mul_add, Finset.mul_sum]
-      have h1 : ∑ i : Fin n, a * u.coeff i.castSucc * x' i =
-          ∑ i : Fin n, a * (u.coeff i.castSucc * x' i) :=
-        Finset.sum_congr rfl fun _ _ => by ring
-      have h2 : ∑ i : Fin n, b * l.coeff i.castSucc * x' i =
-          ∑ i : Fin n, b * (l.coeff i.castSucc * x' i) :=
-        Finset.sum_congr rfl fun _ _ => by ring
-      rw [h1, h2]
-      have hcancel : a * (b * y) + b * (l.coeff (Fin.last n) * y) = 0 := by
-        dsimp only [a]
-        ring
-      linarith
+      sum_ring [a]
     rw [hcomb]
     cases hls : l.strict <;> cases hus : u.strict <;>
       simp only [hls, hus, Bool.false_or, Bool.true_or, Bool.false_eq_true, ↓reduceIte] at hl hu ⊢
@@ -2880,13 +2829,11 @@ private theorem exists_zonotope_fiber_open_bounds_noncoloop {m d' : ℕ}
   have hc_proj : ∀ j : Fin d', ∑ i, c i * (V' i j.castSucc : ℚ) = 0 := by
     intro j
     have h1 : ∑ i, c i * (V' i j.castSucc : ℚ) = (∑ i, c₀ i * (V' i j.castSucc : ℚ)) / s := by
-      rw [Finset.sum_div]
-      refine Finset.sum_congr rfl fun i _ => by dsimp only [c]; ring
+      sum_ring [c]
     rw [h1, hc₀_proj j, zero_div]
   have hc_last : ∑ i, c i * (V' i (Fin.last d') : ℚ) = 1 := by
     have h1 : ∑ i, c i * (V' i (Fin.last d') : ℚ) = s / s := by
-      dsimp only [s]; rw [Finset.sum_div]
-      refine Finset.sum_congr rfl fun i _ => by dsimp only [c]; ring
+      sum_ring [s, c]
     rw [h1, div_self hc₀_last]
   let cs := zonotopeFiberConstraints V' t x' true
   let cs₁ := fmElimMany cs
@@ -3048,12 +2995,8 @@ private theorem minorGcd_applyMat_dvd {m d : ℕ} (U : Matrix (Fin d) (Fin d) �
             ((∏ c : Fin k, U (eC c) (f c)) * (∏ c : Fin k, V (eI (σ c)) (f c))) := by
       refine Finset.sum_congr rfl fun σ _ => ?_
       rw [hstep1 σ, Units.smul_def, zsmul_eq_mul, Int.cast_id, Finset.mul_sum]
-    rw [hstep2, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun f _ => ?_
-    rw [Matrix.det_apply, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    simp only [Matrix.of_apply, Units.smul_def, zsmul_eq_mul, Int.cast_id]
-    ring
+    rw [hstep2]
+    sum_ring [Matrix.det_apply, Matrix.of_apply, Units.smul_def, zsmul_eq_mul, Int.cast_id]
   rw [hdet_exp]
   refine Finset.dvd_sum fun f _ => dvd_mul_of_dvd_right ?_ _
   by_cases hinj : Function.Injective f
@@ -3152,11 +3095,7 @@ private theorem applyMat_linComb_iff {m d : ℕ} {U Uinv : Matrix (Fin d) (Fin d
     refine Finset.sum_congr rfl fun k _ => by ring
   · intro heq j
     rw [hmulQ U]
-    simp_rw [heq, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp_rw [applyMat, hmulQ U, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k _ => by ring
+    sum_ring [heq, applyMat, hmulQ U]
 
 private theorem inZonotope_applyMat_iff {m d : ℕ} {U Uinv : Matrix (Fin d) (Fin d) ℤ}
     (_ : U * Uinv = 1) (hUinvU : Uinv * U = 1)
@@ -3984,16 +3923,13 @@ private theorem lastBasis_mem_span_iff {m d' : ℕ} (V' : Fin m → Fin (d' + 1)
       refine Fin.lastCases ?_ ?_ j
       · simp only [↓reduceIte]
         have h1 : ∑ i : Fin m, c i / s * (V' i (Fin.last d') : ℚ) = s / s := by
-          dsimp only [s]
-          rw [Finset.sum_div]
-          exact Finset.sum_congr rfl fun _ _ => by ring
+          sum_ring [s]
         rw [h1, div_self hc_last]
       · intro j'
         simp only [(Fin.castSucc_lt_last j').ne, ↓reduceIte]
         have h1 : ∑ i : Fin m, c i / s * (V' i j'.castSucc : ℚ) =
             (∑ i : Fin m, c i * (V' i j'.castSucc : ℚ)) / s := by
-          rw [Finset.sum_div]
-          exact Finset.sum_congr rfl fun _ _ => by ring
+          sum_ring
         rw [h1, hc_proj j', zero_div]
     change eL ∈ _
     rw [← heL_comb]

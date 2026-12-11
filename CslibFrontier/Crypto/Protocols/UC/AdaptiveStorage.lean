@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Write-once non-erasing storage and coin exposure for adaptive UC
@@ -51,7 +52,8 @@ worktapes from [Canetti2020] §7.1.1:
 * `Cslib.Crypto.Protocols.UC.recordCoins`, `recordCoinsFrom`: non-intrusive `ProbComp.unifFin`
   tape instrumentation preserving execution distributions and query budgets.
 * `Cslib.Crypto.Protocols.UC.PartyActivationRecord`, `WriteOnceState`, `WriteOnceView`,
-  `AdaptiveProtocol.withWriteOnce`: write-once per-party tape and coin-exposure protocol wrapper.
+  `firstLoggedCoin`, `AdaptiveProtocol.withWriteOnce`: write-once per-party tape, coin extraction,
+  and coin-exposure protocol wrapper.
 * `Cslib.Crypto.Protocols.UC.WriteOnceState.TapePrefix`, `WriteOnceRouterRel`: per-party prefix
   ordering on tapes and router state projection relation.
 * `Cslib.Crypto.Protocols.UC.mapNetRAdversary`, `projectWriteOnceReport`, `projectWriteOnceNetR`,
@@ -69,7 +71,8 @@ worktapes from [Canetti2020] §7.1.1:
   `mem_support_closeEval_adaptiveRouter_withWriteOnce_tapePrefix`: prefix monotonicity of
   per-party write-once tapes across party calls, network calls, corruptions, and router runs.
 * `Cslib.Crypto.Protocols.UC.AdaptiveProtocol.PolyBounded.withWriteOnce`,
-  `AdaptiveAdversary.PolyBounded.mapNetR`, `mapNetRAdversary_comp`,
+  `mapNetRAdversary_machine_isBounded`, `AdaptiveAdversary.PolyBounded.mapNetR`,
+  `mapNetRAdversary_comp`,
   `runFrom_adaptiveRouter_withWriteOnce_noCorrupt`, `adaptiveExec_withWriteOnce_project`,
   `adaptiveExec_withWriteOnce_erasing`, `adaptiveExec_withWriteOnce_erasing_eq`: call-budget
   preservation, compositionality, and exact execution equivalence under honest/uncorrupted runs,
@@ -225,6 +228,17 @@ structure WriteOnceView (In Out View : Type) : Type where
   /-- Complete append-only activation and coin tape (`some` iff `.nonErasing`). -/
   tape : Option (List (PartyActivationRecord In Out View))
   deriving DecidableEq, Repr
+
+/-- Extract the natural-number value of the first `ProbComp.unifFin` draw recorded in the first
+activation record of a write-once party tape. -/
+@[expose] def firstLoggedCoin
+    (tape : Option (List (PartyActivationRecord In Out View))) : Option ℕ :=
+  match tape with
+  | some (rec_ :: _) =>
+    match rec_.coins with
+    | ⟨_, r⟩ :: _ => some r.val
+    | [] => none
+  | _ => none
 
 /-- Per-party prefix monotonicity relation on `WriteOnceState`: every party's tape in `s₁` is a
 prefix of its tape in `s₂`. -/
@@ -453,16 +467,25 @@ theorem mapNetRAdversary_comp
     rw [OracleComp.interpret_map, ProbOracleComp.interpret_query, Functor.map_map]
     rfl
 
+/-- Pointwise call-budget preservation for `mapNetRAdversary` at a fixed security parameter `κ` and
+call budget `q`. -/
+theorem mapNetRAdversary_machine_isBounded
+    (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
+    {A : AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR} {κ q : ℕ}
+    (hA : (A.machine κ).IsBounded q) :
+    ((mapNetRAdversary f A).machine κ).IsBounded q := by
+  refine ⟨hA.1, fun q' s => ?_⟩
+  refine OracleComp.IsCostBounded.interpret (fun x => ?_) (hA.2 q' s)
+  rcases x with _ | _
+  · exact OracleComp.IsCostBounded.query _
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+
 /-- Transforming network replies in an adversary preserves its call budget identically. -/
 theorem AdaptiveAdversary.PolyBounded.mapNetR
     (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
     {A : AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR} {pA : Polynomial ℕ}
-    (hA : A.PolyBounded pA) : (mapNetRAdversary f A).PolyBounded pA := fun κ => by
-  refine ⟨(hA κ).1, fun q s => ?_⟩
-  refine OracleComp.IsCostBounded.interpret (fun x => ?_) ((hA κ).2 q s)
-  rcases x with k | nq
-  · exact OracleComp.IsCostBounded.query _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+    (hA : A.PolyBounded pA) : (mapNetRAdversary f A).PolyBounded pA := fun κ =>
+  mapNetRAdversary_machine_isBounded f (hA κ)
 
 /-- Project a `CorruptionReport (WriteOnceView In Out View)` down to a `CorruptionReport View`
 matching target memory mode `mem` by discarding the write-once tape and either keeping projected
@@ -644,16 +667,12 @@ private theorem RouterSim.honest_party {α γ₁ γ₂ : Type} (hsim : RouterSim
           pure (wrap₂ p.fst (P₂.recordSnapshot κ p.snd rs₂.corrupted rs₂.trace))) >>= k₂) := by
   by_cases hi : i ∈ rs₁.corrupted
   · have hi₂ : i ∈ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-    simp only [hi, hi₂, ↓reduceIte]
-    erw [pure_bind, pure_bind]
+    uc_norm [hi, hi₂, ↓reduceIte]
     exact hcont none rs₁ rs₂ hR
   · have hi₂ : i ∉ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-    simp only [hi, hi₂, ↓reduceIte]
-    conv_lhs => erw [bind_assoc]
-    conv_rhs => erw [bind_assoc]
-    exact hsim.handle_eq (.inl (i, x)) rs₁ rs₂ (fun p => pure (wrap₁ p.fst p.snd) >>= k₁)
-      (fun p => pure (wrap₂ p.fst p.snd) >>= k₂) hR fun out rs₁' rs₂' hR' => by
-        erw [pure_bind, pure_bind]; exact hcont out rs₁' rs₂' hR'
+    uc_norm [hi, hi₂, ↓reduceIte]
+    exact hsim.handle_eq (.inl (i, x)) rs₁ rs₂ (fun p => k₁ (wrap₁ p.fst p.snd))
+      (fun p => k₂ (wrap₂ p.fst p.snd)) hR fun out rs₁' rs₂' hR' => hcont out rs₁' rs₂' hR'
 
 private theorem RouterSim.net_step {β : Type} (hsim : RouterSim P₁ P₂ κ ρ R)
     (mode : CorruptionMode) (C₀ : Finset (Fin n)) (q : AdaptiveNetQ n In NetQ)
@@ -665,36 +684,32 @@ private theorem RouterSim.net_step {β : Type} (hsim : RouterSim P₁ P₂ κ ρ
     (hcont : ∀ r rs₁' rs₂', R rs₁' rs₂' → k₁ (r, rs₁') = k₂ (r, rs₂')) :
     ((adaptiveRouter mode P₁ κ C₀).runFrom (ρ <$> ProbOracleComp.query (Sum.inr q)) rs₁ >>= k₁) =
       ((adaptiveRouter mode P₂ κ C₀).runFrom (ProbOracleComp.query (Sum.inr q)) rs₂ >>= k₂) := by
-  erw [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_query, bind_map_left]
-  dsimp only [adaptiveRouter, StateT.run]
+  uc_norm [adaptiveRouter, StateT.run]
   cases q with
   | party i x =>
     by_cases hi : i ∈ rs₁.corrupted
     · have hi₂ : i ∈ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      conv_lhs => erw [bind_assoc]
-      conv_rhs => erw [bind_assoc]
+      uc_norm [hi, hi₂, ↓reduceIte]
       exact hsim.handle_eq (.inl (i, x)) rs₁ rs₂
-        (fun p => pure (AdaptiveNetR.party p.fst, p.snd) >>= fun a => k₁ (Prod.map ρ id a))
-        (fun p => pure (AdaptiveNetR.party p.fst, p.snd) >>= k₂) hR fun out rs₁' rs₂' hR' => by
-          erw [pure_bind, pure_bind]; rw [Prod.map, hsim.party_eq]; exact hcont _ _ _ hR'
+        (fun p => k₁ (Prod.map ρ id (AdaptiveNetR.party p.fst, p.snd)))
+        (fun p => k₂ (AdaptiveNetR.party p.fst, p.snd)) hR fun out rs₁' rs₂' hR' => by
+          rw [Prod.map, hsim.party_eq]; exact hcont _ _ _ hR'
     · have hi₂ : i ∉ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-      simp only [hi, hi₂, ↓reduceIte, pure_bind, Prod.map, id_eq, hsim.party_eq]
+      uc_norm [hi, hi₂, ↓reduceIte, hsim.party_eq]
       exact hcont _ rs₁ rs₂ hR
   | corrupt i =>
     have hc := hq i rfl
     have hi₂ : i ∈ rs₂.corrupted ↔ i ∈ rs₁.corrupted := by rw [hsim.corrupted_eq hR]
     cases mode <;> by_cases hi : i ∈ rs₁.corrupted <;>
-      simp only [hi, hi₂, ↓reduceIte, pure_bind, Prod.map, id_eq, hc.none_eq, hc.report_eq i hR,
+      simp only [hi, hi₂, ↓reduceIte, pure_bind, hc.none_eq, hc.report_eq i hR,
         hc.report_eq i (hc.onCorrupt i hR)] <;>
       first | exact hcont _ _ _ hR | exact hcont _ _ _ (hc.onCorrupt i hR)
   | net nq =>
-    conv_lhs => erw [bind_assoc]
-    conv_rhs => erw [bind_assoc]
+    uc_norm
     exact hsim.handle_eq (.inr nq) rs₁ rs₂
-      (fun p => pure (AdaptiveNetR.net p.fst, p.snd) >>= fun a => k₁ (Prod.map ρ id a))
-      (fun p => pure (AdaptiveNetR.net p.fst, p.snd) >>= k₂) hR fun r rs₁' rs₂' hR' => by
-        erw [pure_bind, pure_bind]; rw [Prod.map, hsim.net_eq]; exact hcont _ _ _ hR'
+      (fun p => k₁ (Prod.map ρ id (AdaptiveNetR.net p.fst, p.snd)))
+      (fun p => k₂ (AdaptiveNetR.net p.fst, p.snd)) hR fun r rs₁' rs₂' hR' => by
+        rw [Prod.map, hsim.net_eq]; exact hcont _ _ _ hR'
 
 private theorem runFrom_adaptiveExecMachine_mapNetR {α : Type} (mode : CorruptionMode)
     (hsim : RouterSim P₁ P₂ κ ρ R) (hcor : CorruptSim P₁ P₂ κ ρ R)

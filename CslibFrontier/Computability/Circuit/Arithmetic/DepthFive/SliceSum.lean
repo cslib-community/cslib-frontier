@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.PathMatrix
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # Sums over the exponent vectors of a bidegree
@@ -67,12 +68,9 @@ theorem card_varV (hcard : (Finset.univ.filter fun t => p.isV t).card = p.k) :
 
 theorem card_varU (hcard : (Finset.univ.filter fun t => p.isV t).card = p.k) :
     p.varU.card = p.u := by
-  have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin p.n)))
-    (fun t => p.isV t)
   have hm : (Finset.univ.filter fun t => ¬ p.isV t).card = p.m := by
-    have := p.hkm
-    rw [hcard, Finset.card_univ, Fintype.card_fin] at h
-    omega
+    rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hcard, ← p.hkm,
+      Nat.add_sub_cancel_left]
   rw [Params.u, ← hm]
   exact card_filter_fst fun t => ¬ p.isV t
 

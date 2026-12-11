@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Logics.Propositional.CNF.ParityTests
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -153,9 +154,8 @@ theorem encodeTestTuple_lt {m : ℕ} {γ : List (ℕ × Bool)} (hγ : ∀ p ∈ 
   rcases γ with _ | ⟨p, tl⟩
   · simp only [encodeTestTuple, List.map_nil, Nat.ofDigits_nil, List.length_nil,
       candidateTupleCount_zero_right, zero_lt_one]
-  · have hp : p.1 < m := hγ p List.mem_cons_self
-    simpa only [encodeTestTuple, candidateTupleCount, List.length_map] using
-      Nat.ofDigits_lt_base_pow_length_of_pos (B := 2 * m) (by omega)
+  · simpa only [encodeTestTuple, candidateTupleCount, List.length_map] using
+      Nat.ofDigits_lt_base_pow_length_of_pos (B := 2 * m)
         ((p :: tl).map fun q => 2 * q.1 + q.2.toNat) (fun a ha => by
           obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
           have := hγ q hq; have := Bool.toNat_le q.2; omega)
@@ -167,7 +167,7 @@ theorem decodeTestTuple_encodeTestTuple {m : ℕ} {γ : List (ℕ × Bool)} (hγ
   have hi_lt : γ[i].1 < m := hγ γ[i] (List.getElem_mem h2)
   have hm0 : m ≠ 0 := by omega
   have hdig : Cslib.Radix.digit (2 * m) (encodeTestTuple m γ) i = 2 * γ[i].1 + γ[i].2.toNat := by
-    rw [encodeTestTuple, Cslib.Radix.digit_ofDigits (B := 2 * m) (by omega)
+    rw [encodeTestTuple, Cslib.Radix.digit_ofDigits (B := 2 * m)
       (γ.map fun p => 2 * p.1 + p.2.toNat)
       (fun a ha => by
         obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
@@ -192,7 +192,7 @@ theorem encodeTestTuple_decodeTestTuple {m P j : ℕ} (hj : j < candidateTupleCo
     intro i _ h2
     have hi : i < P := by simpa only [List.length_ofFn] using h2
     have hdig : Cslib.Radix.digit (2 * m) (Nat.ofDigits (2 * m) (List.ofFn x)) i = x ⟨i, hi⟩ := by
-      rw [Cslib.Radix.digit_ofDigits hB (List.ofFn x)
+      rw [Cslib.Radix.digit_ofDigits (List.ofFn x)
         (fun a ha => by obtain ⟨r, rfl⟩ := List.mem_ofFn.mp ha; exact hx r)
         i (by simp only [List.length_ofFn]; exact hi), List.getElem_ofFn]
     simp only [decodeTestTuple, List.getElem_map, List.getElem_range, hm0, ↓reduceIte, hdig,
@@ -266,18 +266,14 @@ abbrev encTestPairs : List (ℕ × Bool) ↪ List Bool :=
       omega
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool => step q.1.1 q.1.2) encQ encState := by
-    have hmod2m : ComputableInPolyTime
-        (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool => q.1.2.1 % (2 * q.1.1)) encQ encNat :=
-      ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
-    have hd : ComputableInPolyTime
+    have _ := ComputableInPolyTime.binary_to_unary_bounded
+      (ComputableInPolyTime.binary_div' (by polytime : ComputableInPolyTime
         (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool =>
-          if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) encQ encNat := by
-      fun_prop
-    have hdigitIdx := ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_div' hd (.const 2)) (by fun_prop) fun q =>
-      hd_le q.1.1 q.1.2.1
-    have hbit := ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.binary_mod' hd (.const 2)) (.const 1)
+          if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) encQ encNat) (.const 2))
+      (by polytime) fun q => hd_le q.1.1 q.1.2.1
+    have _ : ComputableInPolyTime (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool =>
+        decide ((if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) % 2 = 1)) encQ encBool :=
+      ComputableInPolyTime.decide_eq' (encB := encNat) (by polytime) (.const 1)
     polytime [step]
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBool) (encL := encBits) (encB := encState) (encP := encUnary)
@@ -387,19 +383,27 @@ theorem count_true_materializeTestRow_decodeTestTuple_le (m P j : ℕ) :
 
 /-! ### Streaming `(2m)^P` min-count selector and `3n`-round greedy loop -/
 
-/-- Live streaming accumulator: `(m, P)`, `rows`, and optional `(bestRow, bestVal)`. -/
-abbrev SelectBestAcc : Type := (ℕ × ℕ) × (List (List Bool) × Option (List Bool × ℕ))
+/-- Live streaming accumulator: `(m, P)` dimensions, retained `rows`, and optional
+`(bestRow, bestVal)` incumbent. -/
+structure SelectBestAcc where
+  /-- Parity-test width and tuple length `(m, P)`. -/
+  dims : ℕ × ℕ
+  /-- Existing parity-test rows. -/
+  rows : List (List Bool)
+  /-- Best `(row, count)` found so far, if any. -/
+  best : Option (List Bool × ℕ)
+  deriving DecidableEq
 
 /-- Callback body of `IndexFold.run` for candidate index `j`, replacing the incumbent only on
 strict improvement `candVal < best.2` ([OpenAI2026ETH], Lemma 6.2, p. 42). -/
 def selectBestStep (countSys : List (List Bool) → ℕ)
     (state : ℕ × SelectBestAcc) : SelectBestAcc :=
-  let (j, ((m, P), (rows, bestOpt))) := state
+  let (j, ⟨(m, P), rows, bestOpt⟩) := state
   let candRow := materializeTestRow m (decodeTestTuple m P j)
   let candVal := countSys (rows ++ [candRow])
   let nextBest := bestOpt.elim (some (candRow, candVal)) fun best =>
     if decide (candVal < best.2) then some (candRow, candVal) else some best
-  ((m, P), (rows, nextBest))
+  ⟨(m, P), rows, nextBest⟩
 
 /-- Stream `j ∈ 0 .. (2 * m) ^ P - 1` via `Cslib.GenericRAM.IndexFold.run`: when the candidate
 space is nonempty (`0 < candidateTupleCount m P`), select the first candidate parity-test row in
@@ -408,9 +412,9 @@ enumeration order attaining the minimum of `countSys (rows ++ [h_γ])`; if
 `List.replicate m false`. -/
 def selectBestTestRow (countSys : List (List Bool) → ℕ)
     (m P : ℕ) (rows : List (List Bool)) : List Bool :=
-  let (_, (_, (_, bestOpt))) := IndexFold.run (selectBestStep countSys) (candidateTupleCount m P)
-    ((m, P), (rows, none))
-  bestOpt.elim (List.replicate m false) Prod.fst
+  let (_, acc) := IndexFold.run (selectBestStep countSys) (candidateTupleCount m P)
+    ⟨(m, P), rows, none⟩
+  acc.best.elim (List.replicate m false) Prod.fst
 
 /-- Prefix sequence of rows after `i` greedy rounds from `initRows`. -/
 def greedyParityRowsAt (countSys : List (List Bool) → ℕ)
@@ -438,8 +442,8 @@ theorem greedyParityRowsAt_succ (countSys : List (List Bool) → ℕ)
 
 private theorem run_selectBestStep_params (countSys : List (List Bool) → ℕ)
     (m P k : ℕ) (rows : List (List Bool)) :
-    (IndexFold.run (selectBestStep countSys) k ((m, P), (rows, none))).2.1 = (m, P) ∧
-      (IndexFold.run (selectBestStep countSys) k ((m, P), (rows, none))).2.2.1 = rows := by
+    (IndexFold.run (selectBestStep countSys) k ⟨(m, P), rows, none⟩).2.dims = (m, P) ∧
+      (IndexFold.run (selectBestStep countSys) k ⟨(m, P), rows, none⟩).2.rows = rows := by
   induction k with
   | zero => exact ⟨rfl, rfl⟩
   | succ k ih =>
@@ -449,7 +453,7 @@ private theorem run_selectBestStep_spec (countSys : List (List Bool) → ℕ)
     (m P : ℕ) (rows : List (List Bool)) :
     ∀ {k : ℕ}, 0 < k →
       ∃ jStar < k,
-        (IndexFold.run (selectBestStep countSys) k ((m, P), (rows, none))).2.2.2 =
+        (IndexFold.run (selectBestStep countSys) k ⟨(m, P), rows, none⟩).2.best =
           some (materializeTestRow m (decodeTestTuple m P jStar),
             countSys (rows ++ [materializeTestRow m (decodeTestTuple m P jStar)])) ∧
         (∀ j < k,
@@ -466,7 +470,7 @@ private theorem run_selectBestStep_spec (countSys : List (List Bool) → ℕ)
         fun j hj => by rw [show j = 0 by omega], fun _ hj => by omega⟩
     · obtain ⟨jStar, hjStar_lt, hopt, hle, hlt⟩ := ih hkpos
       have hparams := run_selectBestStep_params countSys m P k rows
-      have hidx := IndexFold.run_index (selectBestStep countSys) k ((m, P), (rows, none))
+      have hidx := IndexFold.run_index (selectBestStep countSys) k ⟨(m, P), rows, none⟩
       let candRowK := materializeTestRow m (decodeTestTuple m P k)
       let candValK := countSys (rows ++ [candRowK])
       let bestVal := countSys (rows ++ [materializeTestRow m (decodeTestTuple m P jStar)])
@@ -703,10 +707,13 @@ theorem numPassing_greedyParityRows_fin {n P : ℕ} (φ : CNF (Fin n))
 
 /-! ### Encodings for native `IndexFold` certificates -/
 
-/-- Binary encoding of the live streaming accumulator `((m, P), (rows, bestOpt))`. -/
-def encSelectBestAcc : SelectBestAcc ↪ List Bool :=
-  encProd (encProd encUnary encUnary)
-    (encProd (encList encBits) (encSilentOption (encProd encBits encNat)))
+/-- Encoding of `SelectBestAcc` as `(dims, (rows, best))`: framed unary pair `(m, P)`
+(`encProd encUnary encUnary`), framed bit-rows (`encList encBits`), and silent-optional
+`(row, count)` (`encSilentOption (encProd encBits encNat)`). -/
+enc_structure encSelectBestAcc : SelectBestAcc where
+  dims : (encProd encUnary encUnary),
+  rows : (encList encBits),
+  best : (encSilentOption (encProd encBits encNat))
 
 /-- Input encoding for `selectBestTestRow` (and outer-loop state): unary `(m, P)` and `rows`. -/
 def encSelectBestIn : (ℕ × ℕ × List (List Bool)) ↪ List Bool :=
@@ -730,37 +737,35 @@ open Finset Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
 
 /-- Candidate test row decoded and materialized from an `IndexFold` state `(j, acc)`. -/
 @[expose] def candRowOfState (s : ℕ × SelectBestAcc) : List Bool :=
-  let (j, ((m, P), _)) := s
+  let (j, ⟨(m, P), _, _⟩) := s
   materializeTestRow m (decodeTestTuple m P j)
 
 theorem computableInPolyTime_candRowOfState :
     ComputableInPolyTime candRowOfState (encProd encNat encSelectBestAcc) encBits := by
-  polytime [candRowOfState, encSelectBestAcc]
+  polytime [candRowOfState]
 
 attribute [local fun_prop] computableInPolyTime_candRowOfState
 
 /-- Existing parity-test rows extended with the candidate row at `IndexFold` state `s`. -/
 @[expose] def augCandidateRows (s : ℕ × SelectBestAcc) : List (List Bool) :=
-  let (_, (_, (rows, _))) := s
-  rows ++ [candRowOfState s]
+  s.2.rows ++ [candRowOfState s]
 
 theorem computableInPolyTime_augCandidateRows :
     ComputableInPolyTime augCandidateRows (encProd encNat encSelectBestAcc) (encList encBits) := by
-  polytime [augCandidateRows, encSelectBestAcc]
+  polytime [augCandidateRows]
 
 /-- Update `SelectBestAcc` after evaluating the candidate score `p.2` at `IndexFold` state `p.1`. -/
 @[expose] def finishSelectBestStep (p : (ℕ × SelectBestAcc) × ℕ) : SelectBestAcc :=
   let (s, candVal) := p
-  let (_, (mP, (rows, bestOpt))) := s
   let candRow := candRowOfState s
-  let nextBest := bestOpt.elim (some (candRow, candVal)) fun best =>
+  let nextBest := s.2.best.elim (some (candRow, candVal)) fun best =>
     if decide (candVal < best.2) then some (candRow, candVal) else some best
-  (mP, (rows, nextBest))
+  ⟨s.2.dims, s.2.rows, nextBest⟩
 
 theorem computableInPolyTime_finishSelectBestStep :
     ComputableInPolyTime finishSelectBestStep
       (encProd (encProd encNat encSelectBestAcc) encNat) encSelectBestAcc := by
-  polytime [finishSelectBestStep, encSelectBestAcc]
+  polytime [finishSelectBestStep]
 
 /-- Native callback certificate for one candidate step `selectBestStep countSys`. -/
 noncomputable def selectBestStepCertificate {countSys : List (List Bool) → ℕ}
@@ -781,18 +786,18 @@ private theorem computableInPolyTime_selectBestCountIn :
   polytime [selectBestCountIn, encSelectBestIn]
 
 private def selectBestInitIn (a : ℕ × ℕ × List (List Bool)) : SelectBestAcc :=
-  ((a.1, a.2.1), (a.2.2, none))
+  ⟨(a.1, a.2.1), a.2.2, none⟩
 
 private theorem computableInPolyTime_selectBestInitIn :
     ComputableInPolyTime selectBestInitIn encSelectBestIn encSelectBestAcc := by
-  polytime [selectBestInitIn, encSelectBestIn, encSelectBestAcc]
+  polytime [selectBestInitIn, encSelectBestIn]
 
 private def extractSelectBestRow (r : ℕ × SelectBestAcc) : List Bool :=
-  r.2.2.2.elim (List.replicate r.2.1.1 false) Prod.fst
+  r.2.best.elim (List.replicate r.2.dims.1 false) Prod.fst
 
 private theorem computableInPolyTime_extractSelectBestRow :
     ComputableInPolyTime extractSelectBestRow (encProd encNat encSelectBestAcc) encBits := by
-  polytime [extractSelectBestRow, encSelectBestAcc]
+  polytime [extractSelectBestRow]
 
 /-- Native streaming machine certificate for `selectBestTestRow` via `IndexFold.certificate`, for a
 fixed counter `(countSys, cCount)` supplied before runtime inputs `(m, P, rows)`. -/
@@ -872,16 +877,16 @@ theorem length_encSelectBestAcc_run_le (countSys : List (List Bool) → ℕ)
     (hV : ∀ j < k,
       (encNat (countSys (rows ++ [materializeTestRow m (decodeTestTuple m P j)]))).length ≤ V) :
     (encSelectBestAcc
-      (IndexFold.run (selectBestStep countSys) k ((m, P), (rows, none))).2).length ≤
+      (IndexFold.run (selectBestStep countSys) k ⟨(m, P), rows, none⟩).2).length ≤
       6 * m + 2 * P + 2 * (encList encBits rows).length + V + 6 := by
   have hparams := run_selectBestStep_params countSys m P k rows
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
-  · enc_len [IndexFold.run_zero, encSelectBestAcc]
+  · enc_len [IndexFold.run_zero, encSelectBestAcc_apply, encSelectBestAccFields]
   · obtain ⟨jStar, hjStar_lt, hopt, _, _⟩ := run_selectBestStep_spec countSys m P rows hkpos
     have hv := hV jStar hjStar_lt
-    rcases r : IndexFold.run (selectBestStep countSys) k ((m, P), (rows, none)) with ⟨_, _, _, _⟩
+    rcases r : IndexFold.run (selectBestStep countSys) k ⟨(m, P), rows, none⟩ with ⟨_, ⟨_, _, _⟩⟩
     simp only [r] at hparams hopt ⊢; rcases hparams with ⟨rfl, rfl⟩; subst hopt
-    enc_len [encSelectBestAcc, length_materializeTestRow]
+    enc_len [encSelectBestAcc_apply, encSelectBestAccFields, length_materializeTestRow]
 
 end Cslib.Logic.PL.CNF
 

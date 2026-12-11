@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -332,22 +334,16 @@ theorem succProbability_kolmogorovOneSided_le_of_generator {t : ℕ → ℕ} {m 
   let p_succ := (kolmogorovOneSidedGame t (fun _ => g_err) H m true).toReal
   have hc1 := uniformList_threshold_accept_ge ht k g_err (fun y => ProbComp.eval (H y))
   have hc2 := generator_threshold_accept_le hm hB3 hent k g_err hlow (fun y => ProbComp.eval (H y))
-  have hdiff :
-      ((kolmogorovThresholdGame H (BitString.uniformList m) (m - k - g_err) true).toReal) -
-        ((kolmogorovThresholdGame H (pG.map List.ofFn) (m - k - g_err) true).toReal) ≤ εPRG := by
-    rw [Game.coe_advantage, abs_sub_comm, Game.coe_succProbability, Game.coe_succProbability]
-      at hadv
-    exact (le_abs_self _).trans hadv
-  have hadv' :
-      (((BitString.uniformList m).bind fun y => (ProbComp.eval (H y)).map fun v =>
-          decide (m - k - g_err ≤ v)) true).toReal -
-        (((pG.map List.ofFn).bind fun y => (ProbComp.eval (H y)).map fun v =>
-          decide (m - k - g_err ≤ v)) true).toReal ≤ εPRG := by
-    simpa [kolmogorovThresholdGame, PMF.monad_bind_eq_bind] using hdiff
+  have hadv' := (Game.sub_le_coe_advantage_of_le
+    (g₁ := kolmogorovThresholdGame H (BitString.uniformList m) (m - k - g_err))
+    (g₂ := kolmogorovThresholdGame H (pG.map List.ofFn) (m - k - g_err)) le_rfl le_rfl).trans
+    (Game.advantage_comm _ _ ▸ hadv)
   have hp1 : (((BitString.uniformList m).bind fun y => (ProbComp.eval (H y)).map fun v =>
       decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)) true).toReal = p_succ :=
     rfl
   rw [hp1] at hc1 hc2
+  simp only [Game.coe_succProbability, kolmogorovThresholdGame, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.map, Function.comp_def] at hadv' hc1 hc2
   have hcomb : (1 + (2 : ℝ) ^ ((m : ℝ) - (B - 3))) * (1 - p_succ) ≥
       1 / (m : ℝ) - (2 : ℝ) ^ (-(k : ℝ)) - εPRG := by linarith
   have hpow : (0 : ℝ) < 1 + (2 : ℝ) ^ ((m : ℝ) - (B - 3)) := by positivity
@@ -465,17 +461,16 @@ g n`, `constZeroHeuristic` wins `kolmogorovOneSidedGame` with probability `1`. -
 theorem succProbability_kolmogorovOneSided_largeWindow_eq_one {t g : ℕ → ℕ} {n : ℕ}
     (ht : n + 1 ≤ t n) (hg : maxComplexity n ≤ g n) :
     Game.succProbability (kolmogorovOneSidedGame t g constZeroHeuristic n) = 1 := by
-  have heval : kolmogorovOneSidedGame t g constZeroHeuristic n = PMF.pure true := by
-    simp only [kolmogorovOneSidedGame, constZeroHeuristic, ProbComp.eval_pure, pmf_norm,
-      PMF.pure_bind]
-    refine (PMF.bind_congr_on_support _ _ _ fun x hx => ?_).trans (PMF.bind_const _ _)
-    have hlen := BitString.length_of_mem_support_uniformList hx
-    have htx : x.length + 1 ≤ t x.length := hlen ▸ ht
-    have hle := timeBoundedNat_le_length_add htx
-    rw [hlen] at hle
-    have hsub : timeBoundedNat t x - g n = 0 := Nat.sub_eq_zero_of_le (hle.trans hg)
-    simp [hsub]
-  simp [heval, Game.succProbability]
+  simp only [kolmogorovOneSidedGame, constZeroHeuristic, ProbComp.eval_pure, pmf_norm,
+    PMF.pure_bind]
+  refine Game.succProbability_bind_eq_of_support _ fun x hx =>
+    Game.succProbability_eq_one_iff.mpr ?_
+  have hlen := BitString.length_of_mem_support_uniformList hx
+  have htx : x.length + 1 ≤ t x.length := hlen ▸ ht
+  have hle := timeBoundedNat_le_length_add htx
+  rw [hlen] at hle
+  have hsub : timeBoundedNat t x - g n = 0 := Nat.sub_eq_zero_of_le (hle.trans hg)
+  simp [hsub]
 
 /-- **One-sided window-boundary refutation:** `kolmogorovOneSidedGame t g` cannot satisfy
 `Game.SuccWithin` below `1` over any `{Within}` admitting `constZeroHeuristic` when
@@ -523,34 +518,31 @@ theorem succProbability_familyInversionGame_liuPassCore_zeroTime_eq_one {t : ℕ
     Game.succProbability (ProbComp.eval
       (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t)
         liuPassZeroTimeInverter n)) = 1 := by
-  have heval : ProbComp.eval
-      (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t)
-        liuPassZeroTimeInverter n) = PMF.pure true := by
-    simp only [OneWayReindex.familyInversionGame, liuPassZeroTimeInverter, ProbComp.eval_bind,
-      ProbComp.eval_pure, BitString.eval_sampleList]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun x _ => ?_).trans
-      (PMF.bind_const _ _)
-    have hcore : liuPassCore t n x =
-        encProd encUnary (encSilentOption encBits) (decodeLen n x, none) := by
-      simp [liuPassCore, ht0, DescriptionMethod.universalTMRunFor_zero]
-    have hlen_und : (Cslib.Encoding.undelimit (liuPassCore t n x)).length = decodeLen n x := by
-      rw [hcore, encProd_apply, Cslib.Encoding.undelimit_delimit_append, encUnary_apply,
-        List.length_replicate]
-    set cand := BitString.binaryWord (lenWidth n) (decodeLen n x)
-    have hlt : decodeLen n x < 2 ^ lenWidth n :=
-      lt_of_le_of_lt (decodeLen_le n x)
-        (by rw [lenWidth]; exact Nat.lt_pow_succ_log_self (by norm_num) (maxComplexity n))
-    have hcand_len : cand.length = lenWidth n := BitString.length_binaryWord hlt
-    have hcand_le : cand.length ≤ inputSchedule n := by
-      rw [hcand_len]; dsimp [inputSchedule]; omega
-    have hdec_cand : decodeLen n (cand.take (inputSchedule n)) = decodeLen n x := by
-      rw [List.take_of_length_le hcand_le, decodeLen, List.take_of_length_le hcand_len.le,
-        BitString.boundedBinaryValue_eq, BitString.binaryValue_binaryWord,
-        Nat.min_eq_right (decodeLen_le n x)]
-    have hcore_cand : liuPassCore t n (cand.take (inputSchedule n)) = liuPassCore t n x := by
-      rw [liuPassCore, hdec_cand, ht0, DescriptionMethod.universalTMRunFor_zero, ← hcore]
-    simp [hlen_und, cand, hcore_cand]
-  simp [heval, Game.succProbability]
+  simp only [OneWayReindex.familyInversionGame, liuPassZeroTimeInverter, ProbComp.eval_bind,
+    ProbComp.eval_pure, BitString.eval_sampleList]
+  refine Game.succProbability_bind_eq_of_support _ fun x _ =>
+    Game.succProbability_eq_one_iff.mpr ?_
+  have hcore : liuPassCore t n x =
+      encProd encUnary (encSilentOption encBits) (decodeLen n x, none) := by
+    simp [liuPassCore, ht0, DescriptionMethod.universalTMRunFor_zero]
+  have hlen_und : (Cslib.Encoding.undelimit (liuPassCore t n x)).length = decodeLen n x := by
+    rw [hcore, encProd_apply, Cslib.Encoding.undelimit_delimit_append, encUnary_apply,
+      List.length_replicate]
+  set cand := BitString.binaryWord (lenWidth n) (decodeLen n x)
+  have hlt : decodeLen n x < 2 ^ lenWidth n :=
+    lt_of_le_of_lt (decodeLen_le n x) (Nat.lt_pow_succ_log_self (by norm_num) (maxComplexity n))
+  have hcand_len : cand.length = lenWidth n := BitString.length_binaryWord hlt
+  have hcand_le : cand.length ≤ inputSchedule n := by
+    rw [hcand_len]
+    dsimp [inputSchedule]
+    omega
+  have hdec_cand : decodeLen n (cand.take (inputSchedule n)) = decodeLen n x := by
+    rw [List.take_of_length_le hcand_le, decodeLen, List.take_of_length_le hcand_len.le,
+      BitString.boundedBinaryValue_eq, BitString.binaryValue_binaryWord,
+      Nat.min_eq_right (decodeLen_le n x)]
+  have hcore_cand : liuPassCore t n (cand.take (inputSchedule n)) = liuPassCore t n x := by
+    rw [liuPassCore, hdec_cand, ht0, DescriptionMethod.universalTMRunFor_zero, ← hcore]
+  simp [hlen_und, cand, hcore_cand]
 
 /-- **Arbitrary-`{Within}` degenerate-clock refutation on `liuPassCore`:** when `t n = 0`,
 `OneWayReindex.familyInversionGame inputSchedule (liuPassCore t)` cannot satisfy `Game.SuccWithin`

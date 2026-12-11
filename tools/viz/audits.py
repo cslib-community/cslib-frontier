@@ -8,9 +8,16 @@ from __future__ import annotations
 import dataclasses
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Iterable
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.append(_TOOLS_DIR)
+
+from _md_links import strip_md_links as _strip_md_links  # noqa: E402
 
 
 @dataclasses.dataclass(frozen=True)
@@ -22,6 +29,7 @@ class Book:
     authors: str
     edition: str
     exercises_path: str | None = None
+    bib_key: str | None = None
 
 
 # Curated registry of source-pinned textbook audits under `results/`.
@@ -162,6 +170,19 @@ BOOKS: tuple[Book, ...] = (
 
 BOOKS_BY_KEY: dict[str, Book] = {b.key: b for b in BOOKS}
 
+# These indexes start from citations in the library, so they cannot supply coverage denominators.
+CITATION_INDEXES: tuple[Book, ...] = (
+    Book(
+        key="katz-lindell",
+        path="results/katz-lindell-2020.md",
+        title="Katz–Lindell (2020), Introduction to Modern Cryptography",
+        short_title="Katz–Lindell (2020)",
+        authors="Jonathan Katz and Yehuda Lindell",
+        edition="3rd ed. (2020, CRC Press)",
+        bib_key="KatzLindell2020",
+    ),
+)
+
 # Canonical item kinds.
 KINDS: list[str] = ["Definition", "Theorem", "Lemma", "Exercise"]
 
@@ -258,8 +279,54 @@ _KIND_IN_TEXT = re.compile(
 
 _CODE = re.compile(r"`([A-Za-z_][\w.'₀-₉]*)`")
 _BOLD = re.compile(r"\*\*([^*]+)\*\*")
-_MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _SEP_ROW = re.compile(r"^\|[\s:|-]+\|?$")
+_WORD_CHAR_RE = re.compile(r"\w")
+_OPEN_PROMPTS_RE = re.compile(r"open\s+research\s+prompts", re.IGNORECASE)
+_SEG_ONLY_SEP_RE = re.compile(r"^(?:,\s*|\band\s+)$", re.IGNORECASE)
+_LEAD_PUNCT_RE = re.compile(r"^\s*[:—–,-]\s*")
+_SKIP_PREFIX_RE = re.compile(
+    r"(?:Theorem|Lemma|Proposition|Claim|Corollary|Def\.?|Definition|Section|Example|"
+    r"beyond|from|see|of|in|as|audit|row|to|§)$",
+    re.IGNORECASE,
+)
+
+
+def _strip_trailing_list_sep(seg: str) -> str:
+    """Strip a single trailing `;`, `,`, or word `and` separator in O(1) time without ReDoS."""
+    s = seg.rstrip()
+    if s.endswith((";", ",")):
+        return s[:-1].strip()
+    if s.endswith("and") and (len(s) == 3 or not _WORD_CHAR_RE.match(s[-4])):
+        return s[:-3].strip()
+    return s.strip()
+
+
+def _strip_trailing_routine_boilerplate(seg_note: str) -> str:
+    """Strip trailing `Also routine:`, `Routine:`, or `Open research prompts...:` in O(n) time."""
+    s = seg_note.rstrip()
+    body = s[:-1].rstrip() if s.endswith(":") else s
+    cut: int | None = None
+    last_colon = body.rfind(":")
+    om = _OPEN_PROMPTS_RE.search(body, last_colon + 1)
+    if om:
+        cut = om.start()
+    if body.lower().endswith("routine"):
+        pos = len(body) - len("routine")
+        j = pos
+        while j > 0 and body[j - 1].isspace():
+            j -= 1
+        if j < pos and j >= 4 and body[j - 4 : j].lower() == "also":
+            pos = j - 4
+        if cut is None or pos < cut:
+            cut = pos
+    if cut is None:
+        return seg_note.strip()
+    k = cut
+    while k > 0 and body[k - 1].isspace():
+        k -= 1
+    if k > 0 and body[k - 1] == ".":
+        cut = k - 1
+    return body[:cut].strip()
 _CH_HEADING = re.compile(
     r"^##\s+(?:Chapter\s+(\d+)(?:\s+exercises)?(?:\s*[:–—-]\s*(.*))?|"
     r"Theory\s+exercises:\s*Chapter\s+(\d+)(?:\s*[:–—-]\s*(.*))?|"
@@ -422,7 +489,7 @@ def _strip_outer_parens(s: str) -> str:
 
 def _clean_note(text: str, limit: int = 240) -> str:
     """Clean markdown links/formatting from an audit note into a concise rationale string."""
-    s = _MD_LINK.sub(r"\1", text)
+    s = _strip_md_links(text)
     s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
     s = re.sub(r"\s+", " ", s).strip()
     s = s.lstrip(".:;—–- ").strip()
@@ -613,23 +680,28 @@ def _parse_routine_inline(
     rows: list[Row] = []
     # Arora–Barak style starts with `§<n>`; Goldreich style starts with `<ch>.<n>`.
     if re.match(r"^§\s*\d", cleaned):
-        tok_re = re.compile(r"(?<!\w)§\s*(\d+(?:\([^)]+\))?(?:[a-z])?)")
+        tok_re = re.compile(r"(?<!\w)§\s*(\d+(?:\([^()\n]+\))?(?:[a-z])?)")
         is_section_style = True
     else:
         ch_esc = re.escape(str(chapter))
         tok_re = re.compile(
-            rf"(?<![\w.])({ch_esc}\.\d+(?:\([^)]+\))?)(?=\s|$|[.,;:—–\-(])"
+            rf"(?<![\w.])({ch_esc}\.\d+(?:\([^()\n]+\))?)(?=\s|$|[.,;:—–\-(])"
         )
         is_section_style = False
 
     raw_matches = _find_top_level_matches(cleaned, tok_re)
-    # Filter out prose back-references like "Theorem 2.13", "Def. 8.4", "from 5.6(5)".
-    skip_prefix = re.compile(
-        r"(?:Theorem|Lemma|Proposition|Claim|Corollary|Def\.?|Definition|Section|Example|"
-        r"beyond|from|see|of|in|as|audit|row|to|§)\s*$",
-        re.IGNORECASE,
-    )
-    matches = [m for m in raw_matches if not skip_prefix.search(cleaned[: m.start()])]
+    # Filter out prose back-references like "Theorem 2.13", "Def. 8.4", "from 5.6(5)" in O(n) time.
+    matches: list[re.Match[str]] = []
+    scan_i = 0
+    last_non_ws = 0
+    for m in raw_matches:
+        start = m.start()
+        while scan_i < start:
+            if not cleaned[scan_i].isspace():
+                last_non_ws = scan_i + 1
+            scan_i += 1
+        if not _SKIP_PREFIX_RE.search(cleaned, max(0, last_non_ws - 15), last_non_ws):
+            matches.append(m)
     if not matches:
         return []
 
@@ -641,20 +713,18 @@ def _parse_routine_inline(
         end = matches[idx + 1].start() if idx + 1 < len(matches) else len(cleaned)
         seg = cleaned[m.end(): end].strip()
         # Strip trailing list separators.
-        seg_stripped = re.sub(r"^(?:,\s*|\band\s+)$", "", seg, flags=re.IGNORECASE).strip()
+        if not seg or seg in (",", ";", "and"):
+            pending_ids.append(tok)
+            continue
+        seg_stripped = _SEG_ONLY_SEP_RE.sub("", seg).strip()
         if not seg_stripped or seg_stripped in (",", ";", "and"):
             pending_ids.append(tok)
             continue
         # Remove leading/trailing list punctuation and outer parens around a rationale.
-        seg_note = re.sub(r"(?:[;,]\s*|\s*\band\s*)$", "", seg).strip()
-        seg_note = re.sub(r"^\s*[:—–,-]\s*", "", seg_note).strip()
+        seg_note = _strip_trailing_list_sep(seg)
+        seg_note = _LEAD_PUNCT_RE.sub("", seg_note).strip()
         # Strip trailing transitional boilerplate like "Also routine:" or "Open research prompts..."
-        seg_note = re.sub(
-            r"(?:\.\s*)?(?:Also\s+routine|Open\s+research\s+prompts[^:]*|Routine)\s*:?\s*$",
-            "",
-            seg_note,
-            flags=re.IGNORECASE,
-        ).strip()
+        seg_note = _strip_trailing_routine_boilerplate(seg_note)
         ids = pending_ids + [tok]
         pending_ids = []
         groups.append((ids, seg_note))
@@ -1084,7 +1154,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
     """
     head_proc = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", ref],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=30,
     )
     head_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
     cache_key = (str(repo.resolve()), head_sha, book.key)
@@ -1098,7 +1168,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
         ["git", "-C", str(repo), "log", "--first-parent", "--diff-merges=first-parent",
          "--no-renames", "--reverse", "--format=COMMIT %H %ct", "--raw", "--no-abbrev",
          ref, "--", *paths],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=120,
     )
     if log_proc.returncode != 0:
         return []
@@ -1129,7 +1199,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
             return cached
         p = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "blob", blob_sha],
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=30,
         )
         parsed = {
             r.id: r for r in parse(p.stdout, book=book.key, source_path=source_path)

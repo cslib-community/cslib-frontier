@@ -134,7 +134,6 @@ theorem exec_clearAt {w base len : ℕ} (baseReg lenReg : Fin 34)
   have hstep₁ : ∃ s₁, ExecWithin w (ram[ addr ← baseReg; limit ← baseReg + lenReg ] :
       Code .standard 34) x s₁ 2 ∧
       s₁ = (x.set addr (x.regs baseReg)).set limit (x.regs baseReg + x.regs lenReg) := by
-    refine WP.exists_execWithin ?_
     wram_exec [hla, hfit]
     rfl
   obtain ⟨s₁, he₁, rfl⟩ := hstep₁
@@ -184,7 +183,6 @@ theorem exec_initBaseRegsFromCSR {w bOff : ℕ} (inst : SparseInstance) (x : Dat
     (hfit : Fits w (bOff + 7 * inst.m + 5 * inst.r + inst.numEdges + 8)) :
     ∃ y, ExecWithin w initBaseRegsFromCSR x y 16 ∧
       BaseRegs inst bOff y ∧ y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec [initBaseRegsFromCSR, h1, h2, hrm, hrr, hrE, hbOff]
   refine ⟨?_, rfl⟩
   constructor <;> wram_simp [h0, h1, h2, hrm, hrr, hrE, hbOff] <;> omega

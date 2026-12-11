@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.Hermite
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import CslibFrontier.Foundations.RingTheory.Polynomial.Hermite
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Topology.Algebra.Order.Polynomial
@@ -544,13 +545,7 @@ private theorem exists_bezout_upper {k : ℕ} {ρ : Fin k → ℝ} (hρ_pos : �
   let B₀ : ℝ[X] := B %ₘ D
   have hB₀_lt : B₀.natDegree < 2 * k + 1 :=
     hD_deg ▸ Polynomial.natDegree_modByMonic_lt B hD_monic hD_ne_one
-  refine ⟨B₀ * Pneg ^ 2, ?_, ⟨B₀, mul_comm _ _⟩, ?_⟩
-  · calc (B₀ * Pneg ^ 2).natDegree
-        ≤ B₀.natDegree + (Pneg ^ 2).natDegree := Polynomial.natDegree_mul_le
-      _ ≤ 2 * k + 2 * k := by
-          rw [hPneg_monic.natDegree_pow, hPneg_deg]
-          omega
-      _ = 4 * k := by omega
+  refine ⟨B₀ * Pneg ^ 2, by nat_degree, ⟨B₀, mul_comm _ _⟩, ?_⟩
   · refine ⟨-(A + (B /ₘ D) * Pneg ^ 2), ?_⟩
     have hmod : B₀ + D * (B /ₘ D) = B := Polynomial.modByMonic_add_div B D
     have hAB' : A * D + B * Pneg ^ 2 = 1 := hAB
@@ -649,8 +644,7 @@ private theorem markovKreinUpper_eq_of_spec {k : ℕ} {ρ : Fin k → ℝ} (hρ_
   by_contra hne
   have hdeg_le := Polynomial.natDegree_le_of_dvd hall_dvd (sub_ne_zero.mpr hne)
   have hbig_deg := natDegree_X_mul_pos_sq_neg_sq ρ
-  have hsub_deg : (p - U).natDegree ≤ 4 * k :=
-    le_trans (natDegree_sub_le p U) (max_le hp_deg hU_deg)
+  have hsub_deg : (p - U).natDegree ≤ 4 * k := by nat_degree
   omega
 
 /-- Existence and uniqueness of the canonical degree-`≤ 4k` Markov–Krein upper sandwich
@@ -733,12 +727,8 @@ private theorem markovKreinUpper_natDegree_le (k : ℕ) : (markovKreinUpper k).n
   (markovKreinUpper_spec k).left
 
 private theorem markovKreinLower_natDegree_le (k : ℕ) : (markovKreinLower k).natDegree ≤ 4 * k := by
-  rw [markovKreinLower]
-  refine le_trans (natDegree_sub_le _ _) (max_le (by simp only [natDegree_one, Nat.zero_le]) ?_)
-  refine le_trans natDegree_comp_le ?_
-  have hnegX : (-X : ℝ[X]).natDegree = 1 := by simp only [natDegree_neg, natDegree_X]
-  rw [hnegX, mul_one]
-  exact markovKreinUpper_natDegree_le k
+  have _ := markovKreinUpper_natDegree_le k
+  nat_degree [markovKreinLower]
 
 /-- Value at the origin: `(markovKreinUpper k).eval 0 = 1`. -/
 theorem markovKreinUpper_eval_zero (k : ℕ) : (markovKreinUpper k).eval 0 = 1 :=

@@ -13,19 +13,17 @@ public import CslibFrontier.Crypto.Protocols.FRI.Soundness
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF.UniformBound
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
 /-!
-# Smooth & Binary Batched FRI Round-0 Soundness, Affine Correlated Agreement, and BCS Composition
+# Smooth Batched FRI Round-0 Soundness, Affine Correlated Agreement, and BCS Composition
 
 This module proves unconditional round-by-round soundness
 (`Cslib.Crypto.Protocols.BCS.IOPRoundByRoundSoundness` — initialization on false tuples,
 preservation on good transitions, and terminal rejection), marginal challenge projections, and
 unconditional round-`0` unweighted affine-word escape upper bounds for the `(params.m + 2)`-round
 smooth batched FRI IOP `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP` (with per-round folding arity
-`l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2`) and its binary 2-to-1 specialization
-`Cslib.Crypto.Protocols.FRI.friBatchIOP`
+`l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2`, including binary 2-to-1 schedules via `FRISmoothParams.binary`)
 ([BenSassonCarmonIshaiKoppartySaraf2020], accepted *Journal of the ACM* 2023 manuscript,
 Section 8.2 on printed pp. 36–40 and Section 8.2.1 on printed pp. 41–43), together with conditional
 whole-protocol uniform escape and two-channel BCS random-oracle composition steps
@@ -33,8 +31,8 @@ whole-protocol uniform escape and two-channel BCS random-oracle composition step
 
 ## Summary of the round-by-round invariant and round-0 probability bounds
 
-1. **Smooth & binary round-by-round invariant (`friSmoothBatchDoomed`, `friSmoothBatchGoodStep`,
-   `friSmoothBatchIOP_rbrSound`, and binary corollaries).**
+1. **Smooth round-by-round invariant (`friSmoothBatchDoomed`, `friSmoothBatchGoodStep`,
+   `friSmoothBatchIOP_rbrSound`).**
    `friSmoothBatchIOP_rbrSound` establishes initialization on any false tuple
    `stmt ∉ params.batchProximityLang t e` (`init_doomed`), preservation of `friSmoothBatchDoomed`
    on good round transitions (`step_doomed`), and terminal verifier rejection (`iopVerify = false`)
@@ -69,8 +67,7 @@ whole-protocol uniform escape and two-channel BCS random-oracle composition step
    `friSmoothBatchBCS_romSoundness_bound_of_escape`,
    `FRI.friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape`) still require escape
    estimates (`WeightedCurveGapBound`) for the remaining `m` folding rounds alongside the query
-   bound. All binary `FRIParams` theorems are proved as short corollaries via `FRIParams.toSmooth`
-   and `friBatchIOP_eq_friSmoothBatchIOP`.
+   bound.
 
 ## Scope and relationship to the source theorems
 
@@ -96,7 +93,7 @@ whole-protocol uniform escape and two-channel BCS random-oracle composition step
   displayed `(m + 1 / 2) ^ 7 / (3 * ρ ^ (3 / 2))` expression (not uniformly smaller at small `mJ`,
   and Eq. (1.3) uses `min(η, √ρ / 20)` whereas `smoothBatchRound0Escape_of_johnson_eta` uses `η`
   directly).
-* **Whole-protocol summed IOP soundness:** Full summed interactive smooth and binary batched FRI
+* **Whole-protocol summed IOP soundness:** Full summed interactive smooth batched FRI
   soundness (in the setting of JACM Lemma 8.2 / Section 8.2.1 and Theorem 8.3) is completed in
   `CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness`; exact correspondence with the paper's
   displayed constants remains open on `#5968`.
@@ -105,27 +102,22 @@ whole-protocol uniform escape and two-channel BCS random-oracle composition step
 
 * `Cslib.Crypto.Protocols.FRI.friBatchTailTranscript`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchDoomed`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothBatchGoodStep`,
-  `Cslib.Crypto.Protocols.FRI.friBatchDoomed`,
-  `Cslib.Crypto.Protocols.FRI.friBatchGoodStep`: transcript-tail projection and smooth / binary
+  `Cslib.Crypto.Protocols.FRI.friSmoothBatchGoodStep`: transcript-tail projection and smooth
   round-by-round doomed and good-step predicates.
 * `Cslib.Crypto.Protocols.FRI.FRIBatchRound0GapBound`,
   `Cslib.Crypto.Protocols.FRI.FRIBatchRound0Escape`,
   `Cslib.Crypto.Protocols.FRI.SmoothBatchRound0GapBound`,
   `Cslib.Crypto.Protocols.FRI.SmoothBatchRound0Escape`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothBatchJohnsonRound0Bound` (and binary counterparts
-  `BatchRound0GapBound`, `BatchRound0Escape`, `friBatchJohnsonRound0Bound`): code-parameterized,
-  smooth, and binary integer / `ℝ≥0∞` round-`0` unweighted affine-word escape contracts and
-  explicit-constant Johnson round-`0` budget.
-* `Cslib.Crypto.Protocols.FRI.friSmoothBatchRBRError` &
-  `Cslib.Crypto.Protocols.FRI.friBatchRBRError`: uniform per-round escape error combining round-`0`
-  batching escape `ε_batch` with `friSmoothRBRError` / `friRBRError`.
+  `Cslib.Crypto.Protocols.FRI.friSmoothBatchJohnsonRound0Bound`: code-parameterized and smooth
+  integer / `ℝ≥0∞` round-`0` unweighted affine-word escape contracts and explicit-constant Johnson
+  round-`0` budget.
+* `Cslib.Crypto.Protocols.FRI.friSmoothBatchRBRError`: uniform per-round escape error combining
+  round-`0` batching escape `ε_batch` with `friSmoothRBRError`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_rbrSound` &
-  `Cslib.Crypto.Protocols.FRI.friBatchIOP_rbrSound`: unconditional `IOPRoundByRoundSoundness` for
-  smooth and binary batched FRI.
+* `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_rbrSound`: unconditional `IOPRoundByRoundSoundness`
+  for smooth batched FRI.
 * `Cslib.Crypto.Protocols.FRI.uniformOfFintype_friBatchChal_map_batchCoeffs`,
   `Cslib.Crypto.Protocols.FRI.uniformOfFintype_friBatchChal_map_toFRIChal`,
   `Cslib.Crypto.Protocols.FRI.toOuterMeasure_uniform_friBatchChal_batchCoeffs`,
@@ -133,7 +125,7 @@ whole-protocol uniform escape and two-channel BCS random-oracle composition step
   `Cslib.Crypto.Protocols.FRI.toOuterMeasure_not_friSmoothBatchGoodStep_cons`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchQueryRound_escape_le`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitRound_escape_le_of_weightedCurveGap`: marginal
-  challenge laws and 1-line smooth tail escape reductions (with binary corollaries).
+  challenge laws and 1-line smooth tail escape reductions.
 * `Cslib.Crypto.Protocols.FRI.friBatchRound0Escape_of_gapBound`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchRound0_escape_le_of_escape`,
   `Cslib.Crypto.Protocols.FRI.smoothBatchRound0GapBound_of_unique`,
@@ -143,10 +135,10 @@ whole-protocol uniform escape and two-channel BCS random-oracle composition step
   `Cslib.Crypto.Protocols.FRI.smoothBatchRound0GapBound_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.smoothBatchRound0Escape_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.smoothBatchRound0Escape_of_johnson_eta`: unconditional round-`0`
-  batching discharges across all four regimes (with binary corollaries).
+  batching discharges across all four regimes.
 * `Cslib.Crypto.Protocols.FRI.friSmoothBatchRBREscape_of_escape`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchBCS_romSoundness_bound_of_escape`,
-  `FRI.friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape` (and binary corollaries):
+  `FRI.friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape`:
   conditional uniform per-round escape and adaptive two-channel BCS ROM composition steps.
 
 ## References
@@ -784,396 +776,5 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape
       isCostBounded_bcsMTCost_friSmoothBatchVerifyROM params t encSym x prf (hops x prf hmem))
 
 end SmoothUniformRBRAndBCSROM
-
-/-! ### Section 5: Binary 2-to-1 Batched FRI Definitions, Bridges, and Corollaries -/
-
-section BinaryBatchCorollaries
-
-variable {F : Type} [Field F]
-
-/-- **Batched FRI round-by-round doomed-state predicate** at agreement upper bound `B : ℕ`. -/
-@[expose] def friBatchDoomed [DecidableEq F] (params : FRIParams F) (t B : ℕ)
-    (stmt : FRIBatchStmt F params.d t) :
-    List (OracleTable params.d F × FRIBatchChal F params.d params.q t) → Prop
-  | [] =>
-    ∀ (D' : Finset (Fin (2 ^ params.d))) (v₀ : OracleTable params.d F),
-      v₀ ∈ params.initialCode →
-      ∀ v : Fin t → OracleTable params.d F,
-        (∀ j, v j ∈ params.initialCode) →
-        (∀ s ∈ D', stmt.base s = v₀ s ∧ ∀ j, stmt.terms j s = v j s) →
-        D'.card ≤ B
-  | (_, c₀) :: rest =>
-    friDoomed params B (stmt.eval c₀.batchCoeffs) (friBatchTailTranscript rest)
-
-/-- **Batched FRI round-by-round good-step predicate**. -/
-@[expose] def friBatchGoodStep [DecidableEq F] (params : FRIParams F) (t B : ℕ)
-    (stmt : FRIBatchStmt F params.d t)
-    (pref : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
-    (π : OracleTable params.d F) (c : FRIBatchChal F params.d params.q t) : Prop :=
-  if pref.length ≤ params.m + 1 then
-    friBatchDoomed params t B stmt (pref ++ [(π, c)])
-  else
-    True
-
-/-- **Polymorphic integer round-0 batching proximity-gap contract** (specialization of
-`FRIBatchRound0GapBound` to `params.initialCode`). -/
-abbrev BatchRound0GapBound [Fintype F] [DecidableEq F] (params : FRIParams F)
-    (t e B_batch : ℕ) : Prop :=
-  FRIBatchRound0GapBound params.initialCode t e B_batch
-
-theorem BatchRound0GapBound.mono [Fintype F] [DecidableEq F] {params : FRIParams F}
-    {t e B₁ B₂ : ℕ} (h : BatchRound0GapBound params t e B₁) (hle : B₁ ≤ B₂) :
-    BatchRound0GapBound params t e B₂ :=
-  FRIBatchRound0GapBound.mono h hle
-
-/-- **Polymorphic `ℝ≥0∞` round-0 batching escape contract** (specialization of
-`FRIBatchRound0Escape` to `params.initialCode`). -/
-abbrev BatchRound0Escape [Fintype F] [DecidableEq F] (params : FRIParams F)
-    (t e : ℕ) (ε_batch : ℝ≥0∞) : Prop :=
-  FRIBatchRound0Escape params.initialCode t e ε_batch
-
-theorem BatchRound0Escape.mono [Fintype F] [DecidableEq F] {params : FRIParams F}
-    {t e : ℕ} {ε₁ ε₂ : ℝ≥0∞} (h : BatchRound0Escape params t e ε₁) (hle : ε₁ ≤ ε₂) :
-    BatchRound0Escape params t e ε₂ :=
-  FRIBatchRound0Escape.mono h hle
-
-/-- Explicit Siegel integer round-`0` batching budget for `(t + 1)`-word binary FRI in the Johnson
-regime with multiplicity slack `mJ`: `(1800 * (mJ + 1) ^ 6 * (2 ^ params.d) ^ 3) / params.dim 0`.
--/
-abbrev friBatchJohnsonRound0Bound (params : FRIParams F) (mJ : ℕ) : ℕ :=
-  friSmoothBatchJohnsonRound0Bound params.toSmooth mJ
-
-/-- Uniform per-round escape error for `(params.m + 2)`-round `friBatchIOP`. -/
-noncomputable abbrev friBatchRBRError [Fintype F] (params : FRIParams F) (ε_batch : ℝ≥0∞)
-    (e B_commit : ℕ) : ℝ≥0∞ :=
-  friSmoothBatchRBRError params.toSmooth ε_batch e B_commit
-
-/-- Exact equivalence between binary `friBatchDoomed` and smooth `friSmoothBatchDoomed` at
-`params.toSmooth`. -/
-theorem friBatchDoomed_iff_friSmoothBatchDoomed [DecidableEq F] (params : FRIParams F) (t B : ℕ)
-    (stmt : FRIBatchStmt F params.d t)
-    (pref : List (OracleTable params.d F × FRIBatchChal F params.d params.q t)) :
-    friBatchDoomed params t B stmt pref ↔
-      friSmoothBatchDoomed params.toSmooth t B stmt pref := by
-  cases pref with
-  | nil => simp only [friBatchDoomed, friSmoothBatchDoomed, params.toSmooth_initialCode]
-  | cons head rest =>
-    exact friDoomed_iff_friSmoothDoomed params B (stmt.eval head.2.batchCoeffs)
-      (friBatchTailTranscript rest)
-
-/-- Exact equivalence between binary `friBatchGoodStep` and smooth `friSmoothBatchGoodStep` at
-`params.toSmooth`. -/
-theorem friBatchGoodStep_iff_friSmoothBatchGoodStep [DecidableEq F] (params : FRIParams F) (t B : ℕ)
-    (stmt : FRIBatchStmt F params.d t)
-    (pref : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
-    (π : OracleTable params.d F) (c : FRIBatchChal F params.d params.q t) :
-    friBatchGoodStep params t B stmt pref π c ↔
-      friSmoothBatchGoodStep params.toSmooth t B stmt pref π c := by
-  simp only [friBatchGoodStep, friSmoothBatchGoodStep, friBatchDoomed_iff_friSmoothBatchDoomed]
-
-private theorem batchRound0GapBound_iff_smooth [Fintype F] [DecidableEq F] (params : FRIParams F)
-    (t e B_batch : ℕ) :
-    BatchRound0GapBound params t e B_batch ↔
-      SmoothBatchRound0GapBound params.toSmooth t e B_batch := by
-  simp only [BatchRound0GapBound, SmoothBatchRound0GapBound, params.toSmooth_initialCode]
-
-private theorem batchRound0Escape_iff_smooth [Fintype F] [DecidableEq F] (params : FRIParams F)
-    (t e : ℕ) (ε_batch : ℝ≥0∞) :
-    BatchRound0Escape params t e ε_batch ↔ SmoothBatchRound0Escape params.toSmooth t e ε_batch := by
-  simp only [BatchRound0Escape, SmoothBatchRound0Escape, params.toSmooth_initialCode]
-
-/-- For `e < 2 ^ d`, the empty prefix is doomed at `B = 2 ^ d - e - 1` if and only if
-`stmt ∉ params.batchProximityLang t e`. -/
-theorem friBatchDoomed_nil_iff_not_mem_batchProximityLang [DecidableEq F] (params : FRIParams F)
-    (t : ℕ) (stmt : FRIBatchStmt F params.d t) {e : ℕ} (he : e < 2 ^ params.d) :
-    friBatchDoomed params t (2 ^ params.d - e - 1) stmt [] ↔
-      stmt ∉ params.batchProximityLang t e := by
-  rw [friBatchDoomed_iff_friSmoothBatchDoomed, ← params.toSmooth_batchProximityLang]
-  exact friSmoothBatchDoomed_nil_iff_not_mem_batchProximityLang params.toSmooth t stmt he
-
-/-- On the empty prefix `[]`, `friBatchGoodStep` holds at challenge `c` if and only if no codeword
-`c' ∈ params.initialCode` agrees with `stmt.eval c.batchCoeffs` on more than `B` coordinates. -/
-theorem friBatchGoodStep_nil_iff [DecidableEq F] (params : FRIParams F) (t B : ℕ)
-    (stmt : FRIBatchStmt F params.d t) (π : OracleTable params.d F)
-    (c : FRIBatchChal F params.d params.q t) :
-    friBatchGoodStep params t B stmt [] π c ↔
-      ∀ c' ∈ params.initialCode,
-        (Finset.univ.filter fun s : Fin (2 ^ params.d) =>
-          stmt.eval c.batchCoeffs s = c' s).card ≤ B := by
-  rw [friBatchGoodStep_iff_friSmoothBatchGoodStep, ← params.toSmooth_initialCode]
-  exact friSmoothBatchGoodStep_nil_iff params.toSmooth t B stmt π c
-
-/-- On any non-empty prefix `(π₀, c₀) :: rest`, `friBatchGoodStep` reduces unconditionally to
-single-word `friGoodStep` on `stmt.eval c₀.batchCoeffs` and `friBatchTailTranscript rest`. -/
-@[simp]
-theorem friBatchGoodStep_cons [DecidableEq F] (params : FRIParams F) (t B : ℕ)
-    (stmt : FRIBatchStmt F params.d t) (π₀ : OracleTable params.d F)
-    (c₀ : FRIBatchChal F params.d params.q t)
-    (rest : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
-    (π : OracleTable params.d F) (c : FRIBatchChal F params.d params.q t) :
-    friBatchGoodStep params t B stmt ((π₀, c₀) :: rest) π c ↔
-      friGoodStep params B (stmt.eval c₀.batchCoeffs)
-        (friBatchTailTranscript rest) π c.toFRIChal := by
-  rw [friBatchGoodStep_iff_friSmoothBatchGoodStep, friSmoothBatchGoodStep_cons,
-    ← friGoodStep_iff_friSmoothGoodStep]
-
-/-- **Unconditional round-by-round soundness invariant for `friBatchIOP`** (corollary of
-`friSmoothBatchIOP_rbrSound`). -/
-theorem friBatchIOP_rbrSound [DecidableEq F] (params : FRIParams F) (t e : ℕ) :
-    IOPRoundByRoundSoundness (friBatchIOP params t) (params.batchProximityLang t e)
-      (friBatchDoomed params t (2 ^ params.d - e - 1))
-      (friBatchGoodStep params t (2 ^ params.d - e - 1)) where
-  init_doomed stmt hnot :=
-    (friBatchDoomed_iff_friSmoothBatchDoomed params t _ stmt []).mpr
-      ((friSmoothBatchIOP_rbrSound params.toSmooth t e).init_doomed stmt
-        (by rwa [params.toSmooth_batchProximityLang]))
-  step_doomed stmt pref π c hdoom hgood :=
-    (friBatchDoomed_iff_friSmoothBatchDoomed params t _ stmt _).mpr
-      ((friSmoothBatchIOP_rbrSound params.toSmooth t e).step_doomed stmt pref π c
-        ((friBatchDoomed_iff_friSmoothBatchDoomed params t _ stmt pref).mp hdoom)
-        ((friBatchGoodStep_iff_friSmoothBatchGoodStep params t _ stmt pref π c).mp hgood))
-  reject_of_doomed stmt oracles chals hdoomed := by
-    rw [friBatchIOP_eq_friSmoothBatchIOP]
-    exact (friSmoothBatchIOP_rbrSound params.toSmooth t e).reject_of_doomed stmt oracles chals
-      ((friBatchDoomed_iff_friSmoothBatchDoomed params t _ stmt _).mp hdoomed)
-
-/-- Exact reduction of any non-empty prefix escape probability in `friBatchIOP`
-(`pref = (π₀, c₀) :: rest`) to the corresponding single-word `friIOP` escape probability. -/
-theorem toOuterMeasure_not_friBatchGoodStep_cons [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t B : ℕ) (stmt : FRIBatchStmt F params.d t)
-    (π₀ : OracleTable params.d F) (c₀ : FRIBatchChal F params.d params.q t)
-    (rest : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
-    (π : OracleTable params.d F) :
-    (PMF.uniformOfFintype (FRIBatchChal F params.d params.q t)).toOuterMeasure
-        {c | ¬ friBatchGoodStep params t B stmt ((π₀, c₀) :: rest) π c} =
-      (PMF.uniformOfFintype (FRIChal F params.d params.q)).toOuterMeasure
-        {c' | ¬ friGoodStep params B (stmt.eval c₀.batchCoeffs)
-          (friBatchTailTranscript rest) π c'} := by
-  simp only [friBatchGoodStep_iff_friSmoothBatchGoodStep, friGoodStep_iff_friSmoothGoodStep]
-  exact toOuterMeasure_not_friSmoothBatchGoodStep_cons params.toSmooth t B stmt π₀ c₀ rest π
-
-/-- **Unconditional query-round escape bound for `friBatchIOP`** (corollary of
-`friSmoothBatchQueryRound_escape_le`). -/
-theorem friBatchQueryRound_escape_le [Fintype F] [DecidableEq F] (params : FRIParams F) (t B : ℕ)
-    (stmt : FRIBatchStmt F params.d t)
-    (pref : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
-    (hlen : pref.length = params.m + 1) (π : OracleTable params.d F)
-    (hdoomed : friBatchDoomed params t B stmt pref) :
-    (PMF.uniformOfFintype (FRIBatchChal F params.d params.q t)).toOuterMeasure
-        {c | ¬ friBatchGoodStep params t B stmt pref π c} ≤
-      ((B : ℝ≥0∞) / (2 ^ params.d : ℝ≥0∞)) ^ params.q := by
-  simp only [friBatchGoodStep_iff_friSmoothBatchGoodStep]
-  exact friSmoothBatchQueryRound_escape_le params.toSmooth t B stmt pref hlen π
-    ((friBatchDoomed_iff_friSmoothBatchDoomed params t B stmt pref).mp hdoomed)
-
-/-- **Conditional step (batched folding-round escape bound assuming `WeightedLineGapBound`)**
-(corollary of `friSmoothBatchCommitRound_escape_le_of_weightedCurveGap`). -/
-theorem friBatchCommitRound_escape_le_of_weightedLineGap [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {B B_commit : ℕ}
-    (hgap : WeightedLineGapBound params B B_commit)
-    (stmt : FRIBatchStmt F params.d t)
-    (pref : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
-    (hpos : 1 ≤ pref.length) (hle : pref.length ≤ params.m) (π : OracleTable params.d F)
-    (hdoomed : friBatchDoomed params t B stmt pref) :
-    (PMF.uniformOfFintype (FRIBatchChal F params.d params.q t)).toOuterMeasure
-        {c | ¬ friBatchGoodStep params t B stmt pref π c} ≤
-      (B_commit : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
-  simp only [friBatchGoodStep_iff_friSmoothBatchGoodStep]
-  exact friSmoothBatchCommitRound_escape_le_of_weightedCurveGap params.toSmooth t
-    ((weightedLineGapPerRound_iff_weightedCurveGapPerRound params B _).mp hgap) stmt pref hpos hle
-    π ((friBatchDoomed_iff_friSmoothBatchDoomed params t B stmt pref).mp hdoomed)
-
-/-- Convert an integer `BatchRound0GapBound` budget `B_batch` into `BatchRound0Escape`. -/
-theorem batchRound0Escape_of_gapBound [Fintype F] [DecidableEq F] (params : FRIParams F)
-    {t e B_batch : ℕ} (hgap : BatchRound0GapBound params t e B_batch) :
-    BatchRound0Escape params t e ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) :=
-  friBatchRound0Escape_of_gapBound params.initialCode hgap
-
-/-- **Conditional step (round-0 batching escape bound assuming `BatchRound0Escape`)**. -/
-theorem friBatchRound0_escape_le_of_escape [Fintype F] [DecidableEq F] (params : FRIParams F)
-    (t : ℕ) {e : ℕ} {ε_batch : ℝ≥0∞} (hescape : BatchRound0Escape params t e ε_batch)
-    {stmt : FRIBatchStmt F params.d t} (hnot : stmt ∉ params.batchProximityLang t e)
-    (π : OracleTable params.d F) :
-    (PMF.uniformOfFintype (FRIBatchChal F params.d params.q t)).toOuterMeasure
-        {c | ¬ friBatchGoodStep params t (2 ^ params.d - e - 1) stmt [] π c} ≤ ε_batch := by
-  simp only [friBatchGoodStep_iff_friSmoothBatchGoodStep]
-  exact friSmoothBatchRound0_escape_le_of_escape params.toSmooth t
-    ((batchRound0Escape_iff_smooth params t e ε_batch).mp hescape)
-    (by rwa [params.toSmooth_batchProximityLang]) π
-
-/-- **Unconditional unique-decoding `BatchRound0GapBound`** (corollary of
-`smoothBatchRound0GapBound_of_unique`). -/
-theorem batchRound0GapBound_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ}
-    (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d) :
-    BatchRound0GapBound params t e (2 ^ params.d) :=
-  (batchRound0GapBound_iff_smooth params t e _).mpr
-    (smoothBatchRound0GapBound_of_unique params.toSmooth t
-      (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using huniq))
-
-/-- **Unconditional unique-decoding `BatchRound0Escape` upper bound** (corollary of
-`smoothBatchRound0Escape_of_unique`). -/
-theorem batchRound0Escape_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ}
-    (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d) :
-    BatchRound0Escape params t e ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) :=
-  (batchRound0Escape_iff_smooth params t e _).mpr
-    (smoothBatchRound0Escape_of_unique params.toSmooth t
-      (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using huniq))
-
-/-- **Unconditional explicit-parameter Johnson `BatchRound0GapBound`** (corollary of
-`smoothBatchRound0GapBound_of_johnson_discrete`). -/
-theorem batchRound0GapBound_of_johnson_discrete [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e m₀ D₀ B_batch : ℕ}
-    (hm₀ : 1 ≤ m₀)
-    (hk_le : params.dim 0 ≤ 2 ^ params.d - e)
-    (hinterp : 2 ^ params.d * (m₀ * (m₀ + 1) / 2) <
-      #(Sudan.monomials (params.dim 0 - 1) D₀))
-    (hroot : D₀ < m₀ * (2 ^ params.d - e))
-    (hbound : ProximityGap.johnsonCurveBound (2 ^ params.d) m₀
-      (params.dim 0 - 1) D₀ 1 (2 ^ params.d) ≤ B_batch) :
-    BatchRound0GapBound params t e B_batch :=
-  (batchRound0GapBound_iff_smooth params t e B_batch).mpr
-    (smoothBatchRound0GapBound_of_johnson_discrete params.toSmooth t hm₀
-      (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using hk_le)
-      (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using hinterp)
-      hroot
-      (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using hbound))
-
-/-- **Unconditional explicit-parameter Johnson `BatchRound0Escape` upper bound** (corollary of
-`smoothBatchRound0Escape_of_johnson_discrete`). -/
-theorem batchRound0Escape_of_johnson_discrete [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e m₀ D₀ B_batch : ℕ}
-    (hm₀ : 1 ≤ m₀)
-    (hk_le : params.dim 0 ≤ 2 ^ params.d - e)
-    (hinterp : 2 ^ params.d * (m₀ * (m₀ + 1) / 2) <
-      #(Sudan.monomials (params.dim 0 - 1) D₀))
-    (hroot : D₀ < m₀ * (2 ^ params.d - e))
-    (hbound : ProximityGap.johnsonCurveBound (2 ^ params.d) m₀
-      (params.dim 0 - 1) D₀ 1 (2 ^ params.d) ≤ B_batch) :
-    BatchRound0Escape params t e ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) :=
-  batchRound0Escape_of_gapBound params
-    (batchRound0GapBound_of_johnson_discrete params t hm₀ hk_le hinterp hroot hbound)
-
-/-- **Original explicit-constant Johnson `BatchRound0GapBound`** (corollary of
-`smoothBatchRound0GapBound_of_johnson`). -/
-theorem batchRound0GapBound_of_johnson [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ))) :
-    BatchRound0GapBound params t e (friBatchJohnsonRound0Bound params mJ) := by
-  simpa only [batchRound0GapBound_iff_smooth] using smoothBatchRound0GapBound_of_johnson
-    params.toSmooth t hmJ (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using he)
-
-/-- **Original explicit-constant Johnson `BatchRound0Escape` upper bound** (corollary of
-`smoothBatchRound0Escape_of_johnson`). -/
-theorem batchRound0Escape_of_johnson [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ))) :
-    BatchRound0Escape params t e
-      (ENNReal.ofReal
-        (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-          (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ)))) := by
-  simpa only [batchRound0Escape_iff_smooth, params.toSmooth_dim (Nat.zero_le _)] using
-    smoothBatchRound0Escape_of_johnson params.toSmooth t hmJ
-      (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using he)
-
-/-- **Original explicit-constant `η`-gap Johnson `BatchRound0Escape` upper bound** (corollary of
-`smoothBatchRound0Escape_of_johnson_eta`). -/
-theorem batchRound0Escape_of_johnson_eta [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ} {η : ℝ} (hη : 0 < η)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - η) :
-    BatchRound0Escape params t e
-      (ENNReal.ofReal
-        (115200 * ((2 ^ params.d : ℝ) ^ 2) /
-          (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (η ^ 6) * (Fintype.card F : ℝ)))) := by
-  simpa only [batchRound0Escape_iff_smooth, params.toSmooth_dim (Nat.zero_le _)] using
-    smoothBatchRound0Escape_of_johnson_eta params.toSmooth t hη
-      (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using he)
-
-/-- **Conditional step (uniform batched FRI round-by-round escape bound assuming `BatchRound0Escape`
-and `WeightedLineGapBound`)** (corollary of `friSmoothBatchRBREscape_of_escape`). -/
-theorem friBatchRBREscape_of_escape [Fintype F] [DecidableEq F] (params : FRIParams F) (t : ℕ)
-    {e B_commit : ℕ} {ε_batch : ℝ≥0∞}
-    (hbatch : BatchRound0Escape params t e ε_batch)
-    (hgap : WeightedLineGapBound params (2 ^ params.d - e - 1) B_commit) :
-    ∀ stmt ∉ params.batchProximityLang t e, ∀ pref π,
-      friBatchDoomed params t (2 ^ params.d - e - 1) stmt pref →
-      (PMF.uniformOfFintype (FRIBatchChal F params.d params.q t)).toOuterMeasure
-        {c | ¬ friBatchGoodStep params t (2 ^ params.d - e - 1) stmt pref π c} ≤
-      friBatchRBRError params ε_batch e B_commit := by
-  intro stmt hnot pref π hdoomed
-  simp only [friBatchGoodStep_iff_friSmoothBatchGoodStep]
-  exact friSmoothBatchRBREscape_of_escape params.toSmooth t
-    ((batchRound0Escape_iff_smooth params t e ε_batch).mp hbatch)
-    ((weightedLineGapPerRound_iff_weightedCurveGapPerRound params _ _).mp hgap)
-    stmt (by rwa [params.toSmooth_batchProximityLang]) pref π
-    ((friBatchDoomed_iff_friSmoothBatchDoomed params t _ stmt pref).mp hdoomed)
-
-/-- **Conditional step (adaptive two-channel BCS-FRI ROM soundness for `friBatchIOP` assuming
-`BatchRound0Escape` and `WeightedLineGapBound`)** (corollary of
-`friSmoothBatchBCS_romSoundness_bound_of_escape`). -/
-theorem friBatchBCS_romSoundness_bound_of_escape [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e B_commit : ℕ} {ε_batch : ℝ≥0∞}
-    (hbatch : BatchRound0Escape params t e ε_batch)
-    (hgap : WeightedLineGapBound params (2 ^ params.d - e - 1) B_commit)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
-      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
-    {t_FS Q_MT : ℕ}
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friBatchIOP params t) encSym (params.batchProximityLang t e) P) Q_MT) :
-    bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-          (friBatchRBRError params ε_batch e B_commit +
-            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  rw [friBatchIOP_eq_friSmoothBatchIOP, ← params.toSmooth_batchProximityLang] at hMT ⊢
-  exact friSmoothBatchBCS_romSoundness_bound_of_escape params.toSmooth t
-    ((batchRound0Escape_iff_smooth params t e ε_batch).mp hbatch)
-    ((weightedLineGapPerRound_iff_weightedCurveGapPerRound params _ _).mp hgap) hdec σ hFS hMT
-
-/-- **Conditional step (adaptive two-channel BCS-FRI ROM soundness for `friBatchIOP` with separate
-prover/verifier Merkle budgets assuming `BatchRound0Escape` and `WeightedLineGapBound`)**
-(corollary of `friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape`). -/
-theorem friBatchBCS_romSoundness_bound_of_prover_verifier_of_escape [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e B_commit : ℕ} {ε_batch : ℝ≥0∞}
-    (hbatch : BatchRound0Escape params t e ε_batch)
-    (hgap : WeightedLineGapBound params (2 ^ params.d - e - 1) B_commit)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
-      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
-    {t_MT t_FS L_path : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
-    bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-          (friBatchRBRError params ε_batch e B_commit +
-            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
-        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
-              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  rw [friBatchIOP_eq_friSmoothBatchIOP, ← params.toSmooth_batchProximityLang,
-    ← params.toSmooth_proofOracleQueries]
-  exact friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape params.toSmooth t
-    ((batchRound0Escape_iff_smooth params t e ε_batch).mp hbatch)
-    ((weightedLineGapPerRound_iff_weightedCurveGapPerRound params _ _).mp hgap) hdec σ hMT hFS hops
-
-end BinaryBatchCorollaries
 
 end Cslib.Crypto.Protocols.FRI

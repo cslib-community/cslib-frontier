@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.MeasureTheory.Integral.Bochner.Basic
 
 /-!
@@ -83,9 +84,8 @@ theorem starCone_sum_offDiag_inner_le {V κ : Type*} [Fintype V]
       ∑ p ∈ s.offDiag, ⟪‖b p.1‖⁻¹ • b p.1, ‖b p.2‖⁻¹ • b p.2⟫ := by
   classical
   set k : ℝ := (s.card : ℝ)
-  have hk3 : (3 : ℝ) ≤ k := Nat.ofNat_le_cast.mpr hs
-  have hk_pos : 0 < k := by linarith
-  have hk1 : 0 ≤ k - 1 := by linarith
+  have hk_pos : 0 < k := by cast_linarith
+  have hk1 : 0 ≤ k - 1 := by cast_linarith
   have hM_pos : 0 < ‖M‖ := zero_lt_one.trans_le hM1
   have hM_sq_pos : 0 < ‖M‖ ^ 2 := sq_pos_of_pos hM_pos
   set w : EuclideanSpace ℝ V := ‖M‖⁻¹ • M
@@ -320,9 +320,7 @@ theorem measureReal_straddlesOn_le_of_sum_angle {V : Type*} [Fintype V]
           (Finset.sum_div _ _ _).symm
       _ ≤ ((s.card : ℝ) * ((s.card : ℝ) - 1) * θ_avg) / π :=
           div_le_div_of_nonneg_right hangle pi_pos.le
-  have hk1_pos : (0 : ℝ) < (s.card : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ s.card := by exact_mod_cast hs
-    linarith
+  have hk1_pos : (0 : ℝ) < (s.card : ℝ) - 1 := by cast_linarith
   have hcomb := (le_div_iff₀ pi_pos).mp (hint_le.trans hsum_prob)
   rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
   nlinarith

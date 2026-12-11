@@ -1433,8 +1433,8 @@ theorem blackPebblingPrice_le_rank_add_one_orPebblingCNF
     (hpreds : ∀ u v, G.Adj u v → u ∈ preds v)
     {t : Cslib.DecisionTree (V × Bool) (Cslib.Logic.PL.Clause (V × Bool))}
     (ht : t.FindsFalsifiedClause (orPebblingCNF verts preds sink)) :
-    Cslib.Pebbling.blackPebblingPrice G sink ≤ t.rank + 1 :=
-  Cslib.Pebbling.blackPebblingPrice_le
+    Cslib.Pebbling.blackPebblingPrice G sink ≤ t.rank + 1 := by
+  exact_mod_cast Cslib.Pebbling.blackPebblingPrice_le
     (blackPebblable_of_findsFalsifiedClause_orPebblingCNF hpreds ht)
 
 /-- The black pebbling price of `sink` is at most `d.strahler + 1` for every tree-like Resolution
@@ -1450,29 +1450,38 @@ theorem blackPebblingPrice_le_strahler_add_one_orPebblingCNF
     blackPebblingPrice_le_rank_add_one_orPebblingCNF hpreds d.findsFalsifiedClause_toDecisionTree
   rwa [← d.strahler_eq_rank_toDecisionTree] at hprice
 
-/-- Every tree-like Resolution refutation `d` of `orPebblingCNF verts preds sink` satisfies
-`2 ^ blackPebblingPrice G sink ≤ d.size + 1`
-[BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004]. -/
+/-- Every tree-like Resolution refutation `d` of `orPebblingCNF verts preds sink` certifies that
+`blackPebblingPrice G sink` is finite and satisfies `2 ^ (blackPebblingPrice G sink).toNat ≤
+d.size + 1` [BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004]. -/
 theorem two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
     {V : Type*} [DecidableEq V] {G : Digraph V}
     {verts : List V} {preds : V → List V} {sink : V}
     (hpreds : ∀ u v, G.Adj u v → u ∈ preds v)
     (d : (orPebblingCNF verts preds sink).Derivation []) :
-    2 ^ Cslib.Pebbling.blackPebblingPrice G sink ≤ d.size + 1 := by
-  have hle := blackPebblingPrice_le_strahler_add_one_orPebblingCNF hpreds d
-  exact (Nat.pow_le_pow_right (by omega) hle).trans d.two_pow_strahler_add_one_le
+    Cslib.Pebbling.blackPebblingPrice G sink ≠ ⊤ ∧
+      2 ^ (Cslib.Pebbling.blackPebblingPrice G sink).toNat ≤ d.size + 1 := by
+  have hle : Cslib.Pebbling.blackPebblingPrice G sink ≤ ((d.strahler + 1 : ℕ) : ℕ∞) := by
+    exact_mod_cast blackPebblingPrice_le_strahler_add_one_orPebblingCNF hpreds d
+  refine ⟨ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle, ?_⟩
+  exact (Nat.pow_le_pow_right (by omega) (ENat.toNat_le_of_le_natCast hle)).trans
+    d.two_pow_strahler_add_one_le
 
 /-- Every DPLL decision tree `t` finding a falsified clause of `orPebblingCNF verts preds sink`
-has at least `2 ^ (blackPebblingPrice G sink - 1)` leaves [BenSassonImpagliazzoWigderson2004]. -/
+certifies that `blackPebblingPrice G sink` is finite and has at least
+`2 ^ ((blackPebblingPrice G sink).toNat - 1)` leaves [BenSassonImpagliazzoWigderson2004]. -/
 theorem two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
     {V : Type*} [DecidableEq V] {G : Digraph V}
     {verts : List V} {preds : V → List V} {sink : V}
     (hpreds : ∀ u v, G.Adj u v → u ∈ preds v)
     {t : Cslib.DecisionTree (V × Bool) (Cslib.Logic.PL.Clause (V × Bool))}
     (ht : t.FindsFalsifiedClause (orPebblingCNF verts preds sink)) :
-    2 ^ (Cslib.Pebbling.blackPebblingPrice G sink - 1) ≤ t.leafCount := by
-  have hle := blackPebblingPrice_le_rank_add_one_orPebblingCNF hpreds ht
-  have hsub : Cslib.Pebbling.blackPebblingPrice G sink - 1 ≤ t.rank := by omega
+    Cslib.Pebbling.blackPebblingPrice G sink ≠ ⊤ ∧
+      2 ^ ((Cslib.Pebbling.blackPebblingPrice G sink).toNat - 1) ≤ t.leafCount := by
+  have hle : Cslib.Pebbling.blackPebblingPrice G sink ≤ ((t.rank + 1 : ℕ) : ℕ∞) := by
+    exact_mod_cast blackPebblingPrice_le_rank_add_one_orPebblingCNF hpreds ht
+  refine ⟨ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle, ?_⟩
+  have hle_nat := ENat.toNat_le_of_le_natCast hle
+  have hsub : (Cslib.Pebbling.blackPebblingPrice G sink).toNat - 1 ≤ t.rank := by omega
   exact (Nat.pow_le_pow_right (by omega) hsub).trans t.two_pow_rank_le_leafCount
 
 /-- Base-case DPLL leaf lower bound at `h = 0`: every vertex clause is satisfied by `fun _ => true`
@@ -1515,10 +1524,13 @@ theorem two_pow_le_size_add_one_pyramidOrPebblingCNF {h : ℕ}
     have h2 := d.two_mul_leafCount_toDecisionTree
     omega
   | succ h' =>
-    have hlb := two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
+    have hlb := (two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
       (G := Cslib.Pebbling.pyramid (h' + 1))
-      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) d
-    rwa [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h')] at hlb
+      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) d).2
+    rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h'),
+      show ((h' + 1 : ℕ) : ℕ∞) + 2 = ((h' + 1 + 2 : ℕ) : ℕ∞) by norm_cast,
+      ENat.toNat_natCast] at hlb
+    exact hlb
 
 /-- DPLL search-tree leaf lower bound on Cook's height-`h` pyramid `Π_h`: for every `h : ℕ`, every
 decision tree `t` finding a falsified clause of `pyramidOrPebblingCNF h` satisfies
@@ -1531,67 +1543,16 @@ theorem two_pow_le_leafCount_pyramidOrPebblingCNF {h : ℕ}
   cases h with
   | zero => exact two_le_leafCount_pyramidOrPebblingCNF_zero ht
   | succ h' =>
-    have hlb := two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
+    have hlb := (two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
       (G := Cslib.Pebbling.pyramid (h' + 1))
-      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) ht
-    rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h')] at hlb
+      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) ht).2
+    rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h'),
+      show ((h' + 1 : ℕ) : ℕ∞) + 2 = ((h' + 1 + 2 : ℕ) : ℕ∞) by norm_cast,
+      ENat.toNat_natCast] at hlb
     have hsub : h' + 1 + 2 - 1 = h' + 1 + 1 := by omega
     rwa [hsub] at hlb
 
 section RelabelTransfers
-
-private theorem clause_width_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) (c : Clause V) :
-    (c.relabel f).width = c.width := by
-  unfold Clause.width Clause.relabel
-  have himg : (c.map (Prod.map f id)).toFinset = c.toFinset.image (Prod.map f id) := by
-    ext x
-    simp only [List.mem_toFinset, List.mem_map, Finset.mem_image]
-  rw [himg]
-  refine Finset.card_image_of_injective _ ?_
-  intro lit₁ lit₂ hEq
-  cases lit₁ with
-  | mk v₁ b₁ =>
-    cases lit₂ with
-    | mk v₂ b₂ =>
-      simp only [Prod.map_apply, id_eq, Prod.mk.injEq] at hEq
-      exact Prod.ext (hf hEq.1) hEq.2
-
-private theorem isProof_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) {φ : CNF V} {ls : List (Clause V)}
-    (hproof : φ.IsProof ls) :
-    (φ.relabel f).IsProof (ls.map (Clause.relabel f)) := by
-  induction hproof with
-  | nil => exact CNF.IsProof.nil
-  | mem _ hc ih =>
-    exact CNF.IsProof.mem ih (List.mem_map_of_mem hc)
-  | resolvent v _ hc₁ hc₂ hpos hneg ih =>
-    rw [List.map_cons, Clause.relabel_resolvent hf]
-    refine CNF.IsProof.resolvent (f v) ih
-      (List.mem_map_of_mem hc₁) (List.mem_map_of_mem hc₂) ?_ ?_
-    · exact List.mem_map_of_mem (f := Prod.map f id) hpos
-    · exact List.mem_map_of_mem (f := Prod.map f id) hneg
-
-private theorem refutableInSize_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) {φ : CNF V} {s : ℕ}
-    (h : φ.RefutableInSize s) :
-    (φ.relabel f).RefutableInSize s := by
-  rcases h with ⟨ls, hproof, hnil, hlen⟩
-  refine ⟨ls.map (Clause.relabel f), isProof_relabel_of_injective hf hproof, ?_, ?_⟩
-  · exact List.mem_map.mpr ⟨[], hnil, rfl⟩
-  · simpa only [List.length_map] using hlen
-
-private theorem refutableInWidth_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) {φ : CNF V} {w : ℕ}
-    (h : φ.RefutableInWidth w) :
-    (φ.relabel f).RefutableInWidth w := by
-  rcases h with ⟨ls, hproof, hnil, hwid⟩
-  refine ⟨ls.map (Clause.relabel f), isProof_relabel_of_injective hf hproof, ?_, ?_⟩
-  · exact List.mem_map.mpr ⟨[], hnil, rfl⟩
-  · intro c hc
-    rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
-    rw [clause_width_relabel_of_injective hf]
-    exact hwid c₀ hc₀
 
 private theorem treeLike_size_lb_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
     {f : V → W} (hf : Function.Injective f) {φ : CNF V} {B : ℕ}
@@ -1737,10 +1698,10 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
   · exact (List.length_map _).trans hlen
   · intro c hc
     rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
-    rw [clause_width_relabel_of_injective e.injective]
+    rw [Clause.width_relabel e.injective]
     exact hwid c₀ hc₀
-  · exact refutableInSize_relabel_of_injective e.injective hsize
-  · exact refutableInWidth_relabel_of_injective e.injective hrwid
+  · exact hsize.relabel e
+  · exact hrwid.relabel e
   · exact treeLike_size_lb_relabel_of_injective e.injective htree
   · exact dpll_leafCount_lb_relabel_of_injective e.injective hdpll
 

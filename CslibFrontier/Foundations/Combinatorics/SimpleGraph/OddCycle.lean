@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.LovaszTheta
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Complex
 
 /-!
@@ -112,8 +113,7 @@ private theorem cos_pi_div_pos {n : ℕ} (hn : 3 ≤ n) : 0 < cos (π / n) := by
   · have : 0 < π / n := div_pos pi_pos hn'
     linarith [pi_pos]
   · rw [div_lt_div_iff₀ hn' two_pos]
-    have : (3 : ℝ) ≤ n := by exact_mod_cast hn
-    nlinarith [pi_pos]
+    cast_nlinarith [pi_pos]
 
 /-! ### The umbrella for the complement of an odd cycle -/
 
@@ -157,15 +157,11 @@ private theorem cos_oddCycle_step {m : ℕ} {j : ℤ}
   have hN0 : N ≠ 0 := by rw [hN]; positivity
   have hNm : N = 2 * m + 1 := by rw [hN]; push_cast; ring
   rcases h with ⟨q, hq⟩ | ⟨q, hq⟩
-  · have hj : (j : ℝ) = N * q + 1 := by
-      have : (j : ℝ) - 1 = N * q := by rw [hN]; exact_mod_cast hq
-      linarith
+  · have hj : (j : ℝ) = N * q + 1 := by rw [hN]; cast_linarith
     have harg : (π - π / N) * j = (π - π / N) + ((m * q : ℤ) : ℝ) * (2 * π) := by
       rw [hj]; push_cast; field_simp; rw [hNm]; ring
     rw [harg, cos_add_int_mul_two_pi, cos_pi_sub]
-  · have hj : (j : ℝ) = N * q - 1 := by
-      have : (j : ℝ) + 1 = N * q := by rw [hN]; exact_mod_cast hq
-      linarith
+  · have hj : (j : ℝ) = N * q - 1 := by rw [hN]; cast_linarith
     have harg : (π - π / N) * j = -(π - π / N) + ((m * q : ℤ) : ℝ) * (2 * π) := by
       rw [hj]; push_cast; field_simp; rw [hNm]; ring
     rw [harg, cos_add_int_mul_two_pi, cos_neg, cos_pi_sub]
@@ -243,7 +239,6 @@ private theorem cos_two_pi_mul_div_ge {n k : ℕ} (hodd : Odd n) (hn : 3 ≤ n) 
   have hn' : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   have key : ∀ i : ℕ, 2 * i + 1 ≤ n → -cos (π / n) ≤ cos (2 * π * i / n) := by
     intro i hi
-    have hi' : (2 * i + 1 : ℝ) ≤ n := by exact_mod_cast hi
     rw [← cos_pi_sub]
     apply cos_le_cos_of_nonneg_of_le_pi (by positivity)
     · have : 0 < π / n := div_pos pi_pos hn'
@@ -251,7 +246,7 @@ private theorem cos_two_pi_mul_div_ge {n k : ℕ} (hodd : Odd n) (hn : 3 ≤ n) 
     · have : π - π / n = π * (n - 1) / n := by field_simp
       rw [this]
       apply div_le_div_of_nonneg_right _ hn'.le
-      nlinarith [pi_pos]
+      cast_nlinarith [pi_pos]
   obtain ⟨m, rfl⟩ := hodd
   by_cases h : 2 * k + 1 ≤ 2 * m + 1
   · exact key k h

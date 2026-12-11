@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Honest-Committer Step Kernels and Pre-Sampling Reductions for `UCJointStateCRS`
@@ -632,26 +633,18 @@ private theorem jucIdealSimStep_presample_deliverOpen (F : PrimeOrderGroupFamily
   intro step
   refine presample_indep_step _ (fun _ _ hm => ?_) fun r => by
     dsimp only [step, jucIdealSimStepWithPMFs, jucIdealSlotNet]
-  dsimp only [step, jucIdealSimStepWithPMFs, jucIdealSlotNet] at hm
-  rw [PMF.mem_support_map_iff] at hm
-  rcases hm with ⟨⟨reply, sl', cs?⟩, hm, heq⟩
-  cases heq
+  supp_cases hm [step, jucIdealSimStepWithPMFs, jucIdealSlotNet] with
+    ⟨⟨reply, sl', cs?⟩, hm, -, rfl⟩
   refine jucIdealSimRead_upd_preserves F desc j j stRaw fSt (sl', cs?) fun _ sl₁ hsl => ?_
   subst hsl
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    cases hm.2.1
-  · simp only [h1, ↓reduceIte] at hm
-    split at hm
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      cases hm.2.1
+  rcases hm with ⟨-, hm⟩ | ⟨-, hm⟩
+  · cases hm
+  · split at hm
+    · supp_cases hm
     · split_ifs at hm
-      all_goals
-        simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        cases hm.2.1
+      all_goals supp_cases hm
       all_goals rfl
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      cases hm.2.1
+    · supp_cases hm
 
 private theorem jucIdealSimStep_presample_read (F : PrimeOrderGroupFamily) (desc : F.Desc) {m : ℕ}
     (C : Finset (Fin 2)) (dR : Fin m → PMF (ZMod (F.order desc))) (j : Fin m)

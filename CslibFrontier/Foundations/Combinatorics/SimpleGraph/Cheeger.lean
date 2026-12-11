@@ -12,9 +12,9 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.SimpleGraph.Density
 public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
 import CslibFrontier.Probability.MarkovChain.Conductance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -391,11 +391,8 @@ theorem two_div_totalVol_le_conductance [Nontrivial V] (hconn : G.Connected) :
   obtain ⟨d, -, hdS, hdS'⟩ := p.exists_boundary_dart (S : Set V) huS (mem_compl.1 hwS)
   have hmem : (d.fst, d.snd) ∈ G.interedges S Sᶜ :=
     G.mk_mem_interedges_iff.2 ⟨hdS, mem_compl.2 hdS', d.adj⟩
-  have hcard1 : (1 : ℝ) ≤ #(G.interedges S Sᶜ) :=
-    Nat.one_le_cast.2 (Finset.card_pos.2 ⟨_, hmem⟩)
-  have h2' : 2 * (G.vol S : ℝ) ≤ G.totalVol := by exact_mod_cast h2
   rw [div_mul_eq_mul_div, div_le_iff₀ htot_pos]
-  nlinarith
+  cast_nlinarith [Finset.card_pos.2 ⟨_, hmem⟩]
 
 /-- On at least two vertices with no isolated vertices, `G` is connected iff `0 < h_G`
 ([Chung1997], §2.2, p. 24). -/
@@ -682,9 +679,7 @@ theorem normSpectralGap_top (hn : 2 ≤ Fintype.card V) :
     (⊤ : SimpleGraph V).normSpectralGap = (Fintype.card V : ℝ) / (Fintype.card V - 1) := by
   have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1 (by omega)
   have htop_ne : (⊤ : SimpleGraph V) ≠ ⊥ := top_ne_bot
-  have hd_pos : (0 : ℝ) < (Fintype.card V : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ Fintype.card V := by exact_mod_cast hn
-    linarith
+  have hd_pos : (0 : ℝ) < (Fintype.card V : ℝ) - 1 := by cast_linarith
   have hd_nat : ∀ v : V, ((⊤ : SimpleGraph V).degree v : ℝ) = (Fintype.card V : ℝ) - 1 :=
     fun v => by simp [Nat.cast_sub (show 1 ≤ Fintype.card V by omega)]
   have hray : ∀ f : V → ℝ,
@@ -842,8 +837,7 @@ private theorem degWalk_eq_conductance_and_spectralGap (hG : G ≠ ⊥) :
     · refine (G.le_conductance_iff hG).2 fun S hpos h2 => ?_
       have hhalf : (∑ v ∈ S, (π v).toReal) ≤ 1 / 2 := by
         rw [hmass, hvol_eq, htot_eq, div_le_div_iff₀ hW_pos zero_lt_two]
-        have : (2 * G.vol S : ℝ) ≤ G.totalVol := by exact_mod_cast h2
-        linarith
+        cast_linarith
       have hle := P.conductance_mul_le π hhalf
       rw [MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ disjoint_compl_right,
         G.sum_adjWeight_interedges, hmass, hvol_eq, htot_eq, mul_div_assoc',
@@ -1178,8 +1172,7 @@ theorem algConnectivity_le_two_mul_isoperimetricNum :
         have hA_pos : (0 : ℝ) < #A := Nat.cast_pos.2 hA_ne.card_pos
         have hhalf : ∑ v ∈ A, (π v).toReal ≤ 1 / 2 := by
           rw [hmass, div_le_div_iff₀ hcard_pos zero_lt_two]
-          have : (2 * #A : ℝ) ≤ Fintype.card V := by exact_mod_cast hA_2
-          linarith
+          cast_linarith
         have hA_mass_pos : 0 < ∑ v ∈ A, (π v).toReal := by rw [hmass]; positivity
         have hrat := (le_div_iff₀ hA_mass_pos).2 (P.conductance_mul_le π hhalf)
         rw [hcut, le_div_iff₀ (mul_pos hA_pos hΔ_pos)] at hrat

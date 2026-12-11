@@ -68,9 +68,9 @@ private theorem emitFields_exec {w r k : ℕ} [NeZero k] (out one : Fin r) (fiel
       Block.HoldsList (d.regs out) (List.ofFn fun i => d.regs (fields i)) z.mem ∧
       (∀ i ≠ out, z.regs i = d.regs i) ∧
       ∀ a, a < d.regs out ∨ d.regs out + k ≤ a → z.mem a = d.mem a := by
-  obtain ⟨u, he, hm, hc, hf⟩ :=
-    storeCursor_exec out one fields d hne hfields ho (hw.of_le (by omega))
   have hk := Nat.pos_of_ne_zero (NeZero.ne k)
+  obtain ⟨u, he, hm, hc, hf⟩ :=
+    storeCursor_exec (w := w) out one fields d hne hfields ho (by fits)
   have hadd : u.regs out + u.regs one = d.regs out + k := by rw [hc, hf _ hne, ho]; omega
   have inc := Exec.bin (x := u) (d := out) (f := .add) (hadd ▸ hw)
   refine ⟨_, (by omega : 2 * k - 1 + 1 = 2 * k) ▸ he.seq inc, ?_, ?_, ?_, ?_⟩
@@ -104,8 +104,7 @@ private theorem append_exec {w r n : ℕ} (g : Fin 9 ↪ Fin r) (x : Option (Fin
     · exact Exec.branch_pos hc (Exec.copy (x := d) (d := g 7) (s := g 7))
     · simp [acceptedRecord]
     · exact Block.holdsList_nil _ _
-    · intro i hi
-      simp [Function.update_of_ne (ne hi)]
+    · exact fun i hi => Function.update_of_ne (ne hi) _ _
     · exact fun _ _ => rfl
   | true =>
     have hco : ¬(Cond.eq (g 8) (g 3)).Holds d := by
@@ -148,8 +147,8 @@ theorem queryAndAppend_exec {w r limit budget : ℕ} (g : Fin 9 ↪ Fin r) (b : 
       ∀ j < limit, j < d.regs (g 7) ∨ d.regs (g 7) + words.length ≤ j → z.mem j = d.mem j := by
   intro words
   have hin (i : Fin b.length) : b.base + i.val < limit := by omega
-  have haddr (i : Fin b.length) : Fits w (b.base + i.val) := hw.of_le (hin i).le
-  obtain ⟨a, hab, pa, ham, har, haf, hcall⟩ := withCandidate_exec ask I hp haddr hm hx hy
+  obtain ⟨a, hab, pa, ham, har, haf, hcall⟩ :=
+    withCandidate_exec (w := w) ask I hp (fun i => by fits [hin i]) hm hx hy
   obtain ⟨z, oracle, hq, hbudget, hbit, hqr, hqm⟩ :=
     hask.run (exchangeCandidate I y x) a (hab hb) pa.base ham
   have pr {i : Fin 9} (hi : i ≠ 5) : a.regs (g i) = d.regs (g i) :=
@@ -177,7 +176,7 @@ theorem queryAndAppend_exec {w r limit budget : ℕ} (g : Fin 9 ↪ Fin r) (b : 
   obtain ⟨e, t, he, ht, hc, hew, her, hef⟩ := append_exec g x y (indep (exchangeCandidate I y x)) m
     (fun i hi => (mregs (by decide) (by decide)).trans (hp.removed i hi))
     ((mregs (by decide) (by decide)).trans hp.added) ((mregs (by decide) (by decide)).trans hp.zero)
-    ((mregs (by decide) (by decide)).trans hp.one) mresult (mout ▸ hw.of_le hcap)
+    ((mregs (by decide) (by decide)).trans hp.one) mresult (by fits [mout])
   refine ⟨e, ?_,
     by simpa [mout] using hc, by simpa [mout] using hew, ?_,
     fun j h₅ h₇ h₈ => (her j h₇).trans (mregs h₅ h₈), ?_⟩
