@@ -13,12 +13,12 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.Trace
+import CslibFrontier.Foundations.RepresentationTheory.SL2CentralInvolution
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Matrix.Basis
 import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import CslibFrontier.Foundations.RepresentationTheory.SL2CentralInvolution
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.LinearAlgebra.Matrix.Kronecker

@@ -78,7 +78,7 @@ convolution flattening and centered trilinear mixing, building directly on the z
 * `Cslib.frobInner`: Hilbert–Schmidt / Frobenius matrix inner product `(Aᴴ * B).trace`.
 * `Cslib.UnitaryFourierSystem`: finite unitary matrix representation family resolving the regular
   character.
-* `Cslib.unitarizeMatrixRep`: Weyl unitarization of a matrix representation.
+* `Cslib.unitarizeMatrixRep`, `Cslib.repToMatrixHom`: Weyl unitarization and basis matrix hom.
 
 ## Main results
 
@@ -849,6 +849,25 @@ theorem trace_unitarizeMatrixRep {G 𝕜 : Type*} [Group G] [Fintype G] [RCLike 
 
 end WeylUnitarization
 
+/-- Matrix representation of a `Representation K G (Fin d → K)` in the standard basis. -/
+@[expose] noncomputable def repToMatrixHom {K G : Type*} [CommRing K] [Monoid G] {d : ℕ}
+    (ρ : Representation K G (Fin d → K)) : G →* Matrix (Fin d) (Fin d) K where
+  toFun g := LinearMap.toMatrix (Pi.basisFun K (Fin d)) (Pi.basisFun K (Fin d)) (ρ g)
+  map_one' := by
+    rw [map_one]
+    exact LinearMap.toMatrix_one (Pi.basisFun K (Fin d))
+  map_mul' g h := by
+    rw [map_mul]
+    exact LinearMap.toMatrix_mul (Pi.basisFun K (Fin d)) (ρ g) (ρ h)
+
+/-- Trace of `repToMatrixHom ρ g` equals `ρ.character g`. -/
+theorem trace_repToMatrixHom {K G : Type*} [Field K] [Monoid G] {d : ℕ}
+    (ρ : Representation K G (Fin d → K)) (g : G) :
+    (repToMatrixHom ρ g).trace = ρ.character g := by
+  change (LinearMap.toMatrix (Pi.basisFun K (Fin d)) (Pi.basisFun K (Fin d)) (ρ g)).trace =
+    LinearMap.trace K (Fin d → K) (ρ g)
+  exact (LinearMap.trace_eq_matrix_trace K (Pi.basisFun K (Fin d)) (ρ g)).symm
+
 private theorem regularChar_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K]
     [Group G] [Fintype G] [DecidableEq G] (hcard : (Fintype.card G : K) ≠ 0)
     {r : ℕ} {d : Fin r → ℕ}
@@ -897,22 +916,20 @@ theorem exists_unitaryFourierSystem_complex (G : Type*) [Group G] [Fintype G] :
     Cslib.RepresentationTheory.CharactersAndMackey.schur_second_orthogonality_and_class_functions
       hcard C
   refine ⟨r, d,
-    { rep := fun i => unitarizeMatrixRep (MatrixFourier.matrixRepStd (C.rep i))
+    { rep := fun i => unitarizeMatrixRep (repToMatrixHom (C.rep i))
       weight := fun i => (d i : ℂ)
-      unitary := fun i g => unitarizeMatrixRep_unitary (MatrixFourier.matrixRepStd (C.rep i)) g
+      unitary := fun i g => unitarizeMatrixRep_unitary (repToMatrixHom (C.rep i)) g
       regularChar_one := by
         have htr : ∀ i : Fin r,
-            (unitarizeMatrixRep (MatrixFourier.matrixRepStd (C.rep i)) 1).trace =
-              (C.rep i).character 1 :=
-          fun i => by rw [trace_unitarizeMatrixRep, MatrixFourier.trace_matrixRepOfBasis]
+            (unitarizeMatrixRep (repToMatrixHom (C.rep i)) 1).trace = (C.rep i).character 1 :=
+          fun i => by rw [trace_unitarizeMatrixRep, trace_repToMatrixHom]
         simp_rw [htr]
         have hreg := regularChar_of_completeIrrepSystem hcard C 1
         simpa only [↓reduceIte] using hreg
       regularChar_ne_one := fun g hg => by
         have htr : ∀ i : Fin r,
-            (unitarizeMatrixRep (MatrixFourier.matrixRepStd (C.rep i)) g).trace =
-              (C.rep i).character g :=
-          fun i => by rw [trace_unitarizeMatrixRep, MatrixFourier.trace_matrixRepOfBasis]
+            (unitarizeMatrixRep (repToMatrixHom (C.rep i)) g).trace = (C.rep i).character g :=
+          fun i => by rw [trace_unitarizeMatrixRep, trace_repToMatrixHom]
         simp_rw [htr]
         have hreg := regularChar_of_completeIrrepSystem hcard C g
         simpa only [hg, ↓reduceIte] using hreg },
@@ -926,12 +943,12 @@ theorem plancherel_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K
     (f h : G → K) :
     (Fintype.card G : K) * ∑ g : G, f g * h g =
       ∑ i : Fin r, (d i : K) *
-        (fourierMat (MatrixFourier.matrixRepStd (S.rep i)) f *
-          fourierMat (MatrixFourier.matrixRepStd (S.rep i)) (fun g => h g⁻¹)).trace := by
+        (fourierMat (repToMatrixHom (S.rep i)) f *
+          fourierMat (repToMatrixHom (S.rep i)) (fun g => h g⁻¹)).trace := by
   classical
   have hterm : ∀ i : Fin r, (d i : K) *
-      (fourierMat (MatrixFourier.matrixRepStd (S.rep i)) f *
-        fourierMat (MatrixFourier.matrixRepStd (S.rep i)) (fun g => h g⁻¹)).trace =
+      (fourierMat (repToMatrixHom (S.rep i)) f *
+        fourierMat (repToMatrixHom (S.rep i)) (fun g => h g⁻¹)).trace =
       ∑ x : G, ∑ y : G, (d i : K) * (f x * h y * (S.rep i).character (x * y⁻¹)) := by
     intro i
     simp only [fourierMat]
@@ -940,7 +957,7 @@ theorem plancherel_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K
     rw [Matrix.mul_sum, Matrix.trace_sum, Finset.mul_sum]
     refine Fintype.sum_equiv (Equiv.inv G) _ _ fun y => ?_
     simp only [Equiv.inv_apply, inv_inv, Matrix.smul_mul, Matrix.mul_smul, Matrix.trace_smul,
-      smul_eq_mul, ← map_mul, MatrixFourier.trace_matrixRepOfBasis]
+      smul_eq_mul, ← map_mul, trace_repToMatrixHom]
     ring
   simp_rw [hterm]
   rw [Finset.sum_comm]
