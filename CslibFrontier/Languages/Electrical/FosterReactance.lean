@@ -22,12 +22,12 @@ when its phasor port behaviour (`Netlist.PhasorPortBehavior` of
 every solution has port voltage `z` times its port current: each port current has exactly one port
 voltage, the convention of `Netlist.exists_impedance_of_unique` for DC port behaviours. A
 rational impedance `F` (`Cslib.Electrical.Immittance`) is **realized** by the one-port
-(`Netlist.RealizesImpedance`) when `c` has impedance `F (s)` at every `s` with `Re s ≥ 0` and
-`den (s) ≠ 0`, except at finitely many points (an internal resonance on the imaginary axis can
-leave the driven netlist without a unit-current solution there). The weaker this hypothesis, the
-stronger the impossibility results below.
+(`Netlist.RealizesImpedance`) when its denominator polynomial is nonzero and `c` has impedance
+`F (s)` at every `s` with `Re s ≥ 0` and `den (s) ≠ 0`, except at finitely many points (an
+internal resonance on the imaginary axis can leave the driven netlist without a unit-current
+solution there). The weaker this hypothesis, the stronger the impossibility results below.
 
-## The reactance slope (a part of Foster's reactance theorem)
+## The reactance slope
 
 For a lossless netlist (`Netlist.isLC`: capacitors and inductors with positive values), the energy
 identity `z = s Σ_L L |i|² + conj(s) Σ_C C |v|²` of a unit-current solution
@@ -50,9 +50,10 @@ For a realization of `F` and a positive frequency `ω` with `den (i ω) ≠ 0`:
   (`Netlist.RealizesImpedance.reactance_lt`): `X` is monotone, and if it is constant on the band
   its derivative `0` forces `X = 0` there.
 
-This is the monotonicity part of Foster's reactance theorem, with the bound `X' ≥ |X| / ω`; the
-classical statement adds that the poles and zeros of `F` are simple and alternate on the imaginary
-axis, which needs the partial-fraction (synthesis) form and is not proved here
+Monotonicity of the reactance is part of Foster's reactance theorem as usually stated (cited from
+memory, unchecked; see References). The bound `X' ≥ |X| / ω` and its proof are not taken from a
+source. The classical statement adds that the poles and zeros of `F` are simple and alternate on
+the imaginary axis, which needs the partial-fraction (synthesis) form and is not proved here
 (cslib-community/cslib-frontier#11877). `CslibFrontier.Languages.Electrical.LosslessBank` proves
 the monotonicity for one explicit family, parallel banks of series L–C branches.
 
@@ -301,7 +302,7 @@ private theorem hasDerivAt_im_axis {f : ℂ → ℂ} {d : ℂ} {ω : ℝ} (hf : 
   have := imCLM.hasFDerivAt.comp_hasDerivAt ω h2
   simpa [Function.comp_def] using this
 
-/-! ### Foster's reactance theorem -/
+/-! ### The reactance slope bound -/
 
 namespace Netlist
 
@@ -330,7 +331,7 @@ theorem RealizesImpedance.re_eval_eq_zero (hc : c.isLC = true) (hR : c.RealizesI
   simp only [ofReal_zero, zero_mul, add_zero] at hlim
   exact tendsto_nhds_unique hlim (tendsto_const_nhds.congr' (hev.mono fun t ht => ht.symm))
 
-/-- **Foster's slope bound.** For a lossless realization of `F` and `ω > 0` with
+/-- **Reactance slope bound.** For a lossless realization of `F` and `ω > 0` with
 `den (i ω) ≠ 0`, the reactance `X (ω') = Im F (i ω')` is differentiable at `ω` with
 `X' (ω) ≥ |X (ω)| / ω`. -/
 theorem RealizesImpedance.exists_hasDerivAt_reactance (hc : c.isLC = true)
