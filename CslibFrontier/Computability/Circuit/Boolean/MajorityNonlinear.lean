@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Data.Nat.Digits.Defs
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
-import CslibFrontier.Foundations.Data.Nat.Choose.Factorization
+import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 

@@ -73,9 +73,13 @@ encodings (`encQRInput`).
 
 ## References
 
+* [D. Boneh, C. Gentry, M. Hamburg, *Space-Efficient Identity Based Encryption Without
+  Pairings*][BonehGentryHamburg2007], Section 2.1, Definition 2.2, pp. 3–4 (author full version;
+  two-world PPT quadratic residuosity assumption).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
   Section 15.4 (Sections 15.4.1–15.4.3, Proposition 15.23 and Definition 15.27: quadratic
-  residues modulo a prime and a composite, and the quadratic residuosity assumption).
+  residues modulo a prime and a composite, and the quadratic residuosity assumption; locator not
+  verified).
 -/
 
 @[expose] public section
@@ -446,10 +450,11 @@ noncomputable def qrIdealGame (setup : ℕ → PMF ModulusDesc)
   let y ← PMF.uniformOfFintype (positiveNonresidues d.p d.q)
   ProbComp.eval (adversary n (d.p * d.q, y.val.val.val))
 
-/-- The computational quadratic residuosity assumption ([KatzLindell2020], Section 15.4.3;
-locator not independently inspected in the 3rd-edition PDF): no uniform strict PPT distinguisher
-can distinguish a random quadratic residue in `QR_N` from a random quadratic nonresidue in
-`QNR_N^{+1}` given `N = p * q`, relative to the arbitrary modulus law `setup`. -/
+/-- The computational quadratic residuosity assumption ([BonehGentryHamburg2007], Section 2.1,
+Definition 2.2, pp. 3–4 of the author full version): no uniform strict PPT distinguisher can
+distinguish a random quadratic residue in `QR_N` from a random quadratic nonresidue in
+`QNR_N^{+1}` given `N = p * q`, relative to the arbitrary modulus law `setup` (in place of a
+PPT equal-size prime generator `RSAgen`). -/
 def QuadraticResiduosityHard (setup : ℕ → PMF ModulusDesc) : Prop :=
   Game.Indistinguishable
     (fun adversary n => qrRealGame setup adversary n)
@@ -466,8 +471,8 @@ def qrEulerTest (N y a b : ℕ) : Bool :=
     y ^ (a / 2) % (if a = 0 then 1 else a) = 1)
 
 /-- Explicit PPT reduction from quadratic residuosity distinguishing to integer factoring
-([KatzLindell2020], Section 15.4): given `(N, y)`, run the factoring algorithm `F n N` to obtain
-`(a, b)` and test Euler's criterion modulo `a`. -/
+([KatzLindell2020], Section 15.4; locator not verified): given `(N, y)`, run the factoring
+algorithm `F n N` to obtain `(a, b)` and test Euler's criterion modulo `a`. -/
 def factorToQR (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp Bool := do
   let ab ← F n Ny.1
   return qrEulerTest Ny.1 Ny.2 ab.1 ab.2

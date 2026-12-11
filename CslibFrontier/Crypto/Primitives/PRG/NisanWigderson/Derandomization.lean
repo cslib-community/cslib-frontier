@@ -428,8 +428,9 @@ theorem abs_card_div_sub_card_div_lt (D : Design ℓ n a m) {f : BooleanFunction
     have hr (r : Fin 0 → Bool) : test r = test Fin.elim0 := congrArg test (Subsingleton.elim _ _)
     rcases hb : test Fin.elim0 with _ | _ <;> simp [hr, hb, hε]
   -- the strict agreement bound of the reconstruction, from the slack
-  have hslack : 1 / (s : ℝ) < ε / m := by
-    rw [div_lt_div_iff₀ hs0 (by exact_mod_cast hm0)]; linarith
+  have hslack : 1 < (ε / m) * s := by
+    rw [div_mul_eq_mul_div, one_lt_div (by exact_mod_cast hm0)]
+    exact hm
   have hhard (S' : ℕ) (hS' : S' ≤ S + 1) (g : BooleanFunction n)
       (hg : complexity interpretation (single g) ≤ S' + m * (2 ^ a * (2 * a + 3) + 1) + 1) :
       (#{x | g x = f x} : ℝ) / 2 ^ n < 1 / 2 + ε / m :=

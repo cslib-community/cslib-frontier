@@ -585,7 +585,8 @@ private lemma normal_sylow_of_card_prime_lt {G : Type*} [Group G] [Finite G] {r 
     · rw [hr_eq, Nat.mod_eq_of_lt hrs] at hns_mod; exact absurd hns_mod hr.ne_one
   refine ⟨Q, sylow_normal_of_card_one Q hns1, fun hbot => ?_, fun htop => ?_⟩
   · rw [hbot, Subgroup.card_bot] at hQ_card; exact hs.ne_one hQ_card.symm
-  · rw [htop, Subgroup.card_top, hcard] at hQ_card; nlinarith [hr.two_le, hs.pos]
+  · rw [htop, Subgroup.card_top, hcard] at hQ_card
+    exact (lt_mul_of_one_lt_left hs.pos hr.one_lt).ne hQ_card.symm
 
 /-- Every finite group of order `p * q` or `p ^ 2 * q` (distinct primes `p, q`) has a nontrivial
 proper normal Sylow subgroup (`P : Sylow r G` for `r ∈ {p, q}`). -/
@@ -624,9 +625,9 @@ theorem exists_normal_sylow_of_card_pq_or_p2q (G : Type*) [Group G] [Finite G]
       have hr_cases : r = 0 ∨ r = 1 ∨ r = 2 := by omega
       rcases hr_cases with rfl | rfl | rfl
       · rw [pow_zero] at hr_eq
-        have hp2_ge2 : 2 ≤ p ^ 2 := by nlinarith [hp.two_le]
-        have hnt := hne_bot_top (by rw [hQ_card]; exact hq.one_lt)
-          (by rw [hQ_card, hp2q]; nlinarith [hq.pos])
+        have hnt := hne_bot_top (hQ_card.symm ▸ hq.one_lt) (by
+          rw [hQ_card, hp2q]
+          exact lt_mul_of_one_lt_left hq.pos (Nat.one_lt_pow two_ne_zero hp.one_lt))
         exact ⟨q, Or.inr rfl, Q, sylow_normal_of_card_one Q hr_eq, hnt.left, hnt.right⟩
       · rw [pow_one] at hr_eq
         rw [hr_eq, Nat.mod_eq_of_lt hlt] at hnq_mod
@@ -634,14 +635,17 @@ theorem exists_normal_sylow_of_card_pq_or_p2q (G : Type*) [Group G] [Finite G]
       · rw [hr_eq] at hnq_mod
         have hq_dvd_p2_sub : q ∣ p ^ 2 - 1 := by
           have := Nat.div_add_mod (p ^ 2) q
-          have : 1 ≤ p ^ 2 := by nlinarith [hp.two_le]
+          have : 1 ≤ p ^ 2 := Nat.one_le_pow 2 p hp.pos
           exact ⟨p ^ 2 / q, by omega⟩
         have hfac : p ^ 2 - 1 = (p - 1) * (p + 1) := by
-          have h := Nat.sq_sub_sq p 1; rw [one_pow, mul_comm] at h; exact h
+          have h := Nat.sq_sub_sq p 1
+          rw [one_pow, mul_comm] at h
+          exact h
         rw [hfac] at hq_dvd_p2_sub
         have hq_nd_pm1 : ¬ q ∣ p - 1 := fun h => by
-          have hpm1_pos : 0 < p - 1 := by have := hp.two_le; omega
-          have := Nat.le_of_dvd hpm1_pos h; omega
+          have hpm1_pos : 0 < p - 1 := Nat.sub_pos_of_lt hp.one_lt
+          have := Nat.le_of_dvd hpm1_pos h
+          omega
         have hq_dvd_pp1 : q ∣ p + 1 := (hq.dvd_mul.mp hq_dvd_p2_sub).resolve_left hq_nd_pm1
         have hq_le_pp1 : q ≤ p + 1 := Nat.le_of_dvd (Nat.succ_pos p) hq_dvd_pp1
         have hq_eq : q = p + 1 := by omega
@@ -654,10 +658,12 @@ theorem exists_normal_sylow_of_card_pq_or_p2q (G : Type*) [Group G] [Finite G]
         have hq3 : q = 3 := by omega
         subst hp2 hq3
         have hG12 : Fintype.card G = 12 := by
-          rw [← Nat.card_eq_fintype_card, hp2q]; norm_num
+          rw [← Nat.card_eq_fintype_card, hp2q]
+          norm_num
         have hnq4 : sylowCount G 3 = 4 := by
-          rw [sylowCount_eq_card_sylow G 3, hr_eq]; norm_num
-        have hP4 : Nat.card P = 4 := by rw [hP_card]; norm_num
+          rw [sylowCount_eq_card_sylow G 3, hr_eq]
+          norm_num
+        have hP4 : Nat.card P = 4 := hP_card.trans (by norm_num)
         have hexp3 : maxPrimePowExp 3 12 = 1 :=
           maxPrimePowExp_eq_of_factor (p := 3) (a := 1) (m := 4) (by decide) (by decide)
         have hexp2 : maxPrimePowExp 2 12 = 2 :=
@@ -683,14 +689,14 @@ theorem exists_normal_sylow_of_card_pq_or_p2q (G : Type*) [Group G] [Finite G]
               have hS₂f := Finset.mem_filter.mp (Finset.mem_coe.mp hS₂)
               let Q₁ := subgrpOfCarrierFinset S₁ hS₁f.right.right
               let Q₂ := subgrpOfCarrierFinset S₂ hS₂f.right.right
-              have hQ₁3 : Nat.card Q₁ = 3 := by
-                change Nat.card {z : G // z ∈ S₁} = 3
-                rw [Nat.card_eq_fintype_card, Fintype.card_coe, hS₁f.right.left, hG12, hexp3,
-                  pow_one]
-              have hQ₂3 : Nat.card Q₂ = 3 := by
-                change Nat.card {z : G // z ∈ S₂} = 3
-                rw [Nat.card_eq_fintype_card, Fintype.card_coe, hS₂f.right.left, hG12, hexp3,
-                  pow_one]
+              have hQcard : ∀ (S : Finset G) (hS : S ∈ sylowFinsets G 3),
+                  Nat.card (subgrpOfCarrierFinset S (Finset.mem_filter.mp hS).right.right) = 3 :=
+                fun S hS => by
+                  change Nat.card {z : G // z ∈ S} = 3
+                  rw [Nat.card_eq_fintype_card, Fintype.card_coe,
+                    (Finset.mem_filter.mp hS).right.left, hG12, hexp3, pow_one]
+              have hQ₁3 : Nat.card Q₁ = 3 := hQcard S₁ (Finset.mem_coe.mp hS₁)
+              have hQ₂3 : Nat.card Q₂ = 3 := hQcard S₂ (Finset.mem_coe.mp hS₂)
               have hdvd : Nat.card (Q₁ ⊓ Q₂ : Subgroup G) ∣ 3 :=
                 hQ₁3 ▸ Subgroup.card_dvd_of_le inf_le_left
               have hge2 : 2 ≤ Nat.card (Q₁ ⊓ Q₂ : Subgroup G) := by
@@ -706,7 +712,7 @@ theorem exists_normal_sylow_of_card_pq_or_p2q (G : Type*) [Group G] [Finite G]
               have hQ12 : Q₁ = Q₂ :=
                 (Subgroup.eq_of_le_of_card_ge inf_le_left (by rw [hinf3, hQ₁3])).symm.trans
                   (Subgroup.eq_of_le_of_card_ge inf_le_right (by rw [hinf3, hQ₂3]))
-              apply hneS; ext z; exact SetLike.ext_iff.mp hQ12 z
+              exact hneS (Finset.ext fun z => SetLike.ext_iff.mp hQ12 z)
           have hdisj_all : ∀ S ∈ sylowFinsets G 2, Disjoint S U := by
             intro S hS
             rw [Finset.disjoint_left]
@@ -715,38 +721,31 @@ theorem exists_normal_sylow_of_card_pq_or_p2q (G : Type*) [Group G] [Finite G]
             rcases Finset.mem_biUnion.mp hxU with ⟨T, hT, hxT⟩
             have hx_ne : x ≠ 1 := (Finset.mem_erase.mp hxT).left
             obtain ⟨Q', hTQ'⟩ := mem_sylowFinsets_iff_exists_sylow.mp hT
-            have hxP' : x ∈ (P' : Subgroup G) := by
-              have : x ∈ (S : Set G) := hxS; rwa [hSP'] at this
-            have hxQ' : x ∈ (Q' : Subgroup G) := by
-              have : x ∈ (T : Set G) := (Finset.mem_erase.mp hxT).right; rwa [hTQ'] at this
-            have hP'4 : Nat.card P' = 4 := by
-              rw [(sylow_card_of_factor hp_nd_q hp2q P').left]; norm_num
-            have hQ'3 : Nat.card Q' = 3 := by
-              have h := (sylow_card_of_factor hq_nd_p2 hcard_q Q').left
-              rwa [pow_one] at h
-            have hd4 : orderOf x ∣ 4 := by
-              have hordP : orderOf (⟨x, hxP'⟩ : P') ∣ Nat.card P' := by
-                rw [Nat.card_eq_fintype_card]; exact orderOf_dvd_card
-              rw [hP'4] at hordP
-              rwa [← Subgroup.orderOf_coe (⟨x, hxP'⟩ : P')] at hordP
-            have hd3 : orderOf x ∣ 3 := by
-              have hordQ : orderOf (⟨x, hxQ'⟩ : Q') ∣ Nat.card Q' := by
-                rw [Nat.card_eq_fintype_card]; exact orderOf_dvd_card
-              rw [hQ'3] at hordQ
-              rwa [← Subgroup.orderOf_coe (⟨x, hxQ'⟩ : Q')] at hordQ
+            have hord_dvd : ∀ {H : Subgroup G} {k : ℕ}, x ∈ H → Nat.card H = k → orderOf x ∣ k :=
+              fun {H} {k} hxH hHc => by
+                have hord : orderOf (⟨x, hxH⟩ : H) ∣ Nat.card H :=
+                  (Nat.card_eq_fintype_card (α := H)).symm ▸ orderOf_dvd_card
+                rw [hHc, ← Subgroup.orderOf_coe (⟨x, hxH⟩ : H)] at hord
+                exact hord
+            have hxP' : x ∈ (P' : Subgroup G) := SetLike.mem_coe.mp (hSP' ▸ Finset.mem_coe.mpr hxS)
+            have hxQ' : x ∈ (Q' : Subgroup G) :=
+              SetLike.mem_coe.mp (hTQ' ▸ Finset.mem_coe.mpr (Finset.mem_erase.mp hxT).right)
+            have hd4 : orderOf x ∣ 4 :=
+              hord_dvd hxP' ((sylow_card_of_factor hp_nd_q hp2q P').left.trans (by norm_num))
+            have hd3 : orderOf x ∣ 3 :=
+              hord_dvd hxQ' ((sylow_card_of_factor hq_nd_p2 hcard_q Q').left.trans (pow_one 3))
             exact hx_ne (orderOf_eq_one_iff.mp (Nat.dvd_one.mp (Nat.dvd_gcd hd4 hd3)))
           have huniq : ∀ S ∈ sylowFinsets G 2, S = Finset.univ \ U := by
             intro S hS
             have hsub : S ⊆ Finset.univ \ U := fun x hx =>
               Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, Finset.disjoint_left.mp (hdisj_all S hS) hx⟩
-            have hSc : S.card = 4 := by
-              rw [(Finset.mem_filter.mp hS).right.left, hG12, hexp2]; norm_num
+            have hSc : S.card = 4 :=
+              (Finset.mem_filter.mp hS).right.left.trans (by rw [hG12, hexp2]; norm_num)
             have hUc : (Finset.univ \ U).card = 4 := by
               rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, hG12, hU_card]
             exact Finset.eq_of_subset_of_card_le hsub (by rw [hSc, hUc])
-          have hge1 : 1 ≤ sylowCount G 2 := by
-            rw [sylowCount_eq_card_sylow G 2]
-            exact Nat.card_pos_iff.mpr ⟨⟨P⟩, inferInstance⟩
+          have hge1 : 1 ≤ sylowCount G 2 :=
+            (sylowCount_eq_card_sylow G 2).symm ▸ Nat.card_pos_iff.mpr ⟨⟨P⟩, inferInstance⟩
           have hle1 : sylowCount G 2 ≤ 1 :=
             Finset.card_le_one.mpr fun S₁ hS₁ S₂ hS₂ => (huniq S₁ hS₁).trans (huniq S₂ hS₂).symm
           omega
@@ -757,12 +756,12 @@ theorem exists_normal_sylow_of_card_pq_or_p2q (G : Type*) [Group G] [Finite G]
       have hnp_mod : Nat.card (Sylow p G) % p = 1 := by
         have h := card_sylow_modEq_one p G
         rwa [Nat.ModEq, Nat.mod_eq_of_lt hp.one_lt] at h
-      have hnp1 : Nat.card (Sylow p G) = 1 := by
-        rcases hq.eq_one_or_self_of_dvd _ hnp_dvd with h1 | hq_eq
-        · exact h1
-        · rw [hq_eq, Nat.mod_eq_of_lt hgt] at hnp_mod; exact absurd hnp_mod hq.ne_one
-      have hnt := hne_bot_top (by rw [hP_card]; nlinarith [hp.two_le])
-        (by rw [hP_card, hp2q]; nlinarith [hq.two_le, hp.pos])
+      have hnp1 : Nat.card (Sylow p G) = 1 :=
+        (hq.eq_one_or_self_of_dvd _ hnp_dvd).resolve_right fun hq_eq =>
+          hq.ne_one (by rwa [hq_eq, Nat.mod_eq_of_lt hgt] at hnp_mod)
+      have hnt := hne_bot_top (hP_card.symm ▸ Nat.one_lt_pow two_ne_zero hp.one_lt) (by
+        rw [hP_card, hp2q]
+        exact lt_mul_of_one_lt_right (pow_pos hp.pos 2) hq.one_lt)
       exact ⟨p, Or.inl rfl, P, sylow_normal_of_card_one P hnp1, hnt.left, hnt.right⟩
 
 /-- No finite group of order `p * q` or `p ^ 2 * q` (distinct primes `p, q`) is simple. -/
@@ -2125,8 +2124,8 @@ theorem not_isCohomologous2_schurCocycleD8_schurCocycleQ8 :
     generalize Multiplicative.toAdd b₂ = p₂
     rcases p₁ with ⟨a₁, d₁⟩
     rcases p₂ with ⟨a₂, d₂⟩
-    fin_cases c₁ <;> fin_cases a₁ <;> fin_cases d₁ <;>
-      fin_cases c₂ <;> fin_cases a₂ <;> fin_cases d₂ <;> decide
+    revert c₁ a₁ d₁ c₂ a₂ d₂
+    decide
 
 /-- Computable group isomorphism `SchreierExt 1 schurCocycleQ8 ≃* QuaternionGroup 2`. -/
 @[expose] def schurExtQ8MulEquiv :
@@ -2169,8 +2168,8 @@ theorem not_isCohomologous2_schurCocycleD8_schurCocycleQ8 :
     generalize Multiplicative.toAdd b₂ = p₂
     rcases p₁ with ⟨a₁, d₁⟩
     rcases p₂ with ⟨a₂, d₂⟩
-    fin_cases c₁ <;> fin_cases a₁ <;> fin_cases d₁ <;>
-      fin_cases c₂ <;> fin_cases a₂ <;> fin_cases d₂ <;> decide
+    revert c₁ a₁ d₁ c₂ a₂ d₂
+    decide
 
 /-- Schur's `D_8` and `Q_8` central extensions are non-isomorphic as abstract groups (`5 ≠ 1`
 elements of order `2`). -/

@@ -62,10 +62,6 @@ A client of `Composition.ForallChallenge`, `composeRoundEnvProg`, `Protocol.real
   `maskedOTToDDHProbDistinguisher`, and `roundEnvToDDHDistinguisher` (discharging `F.DDH setup`),
   plus a boundary witness confirming `maskedOTDDHProbReceiverViewWords` preserves unreduced raw
   coin bit strings (`[]` vs `[false]`).
-
-`CslibFrontierTests/Crypto/YaoLabelLength.lean` applies the evaluator bound
-`Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul` and discharges its hypotheses
-on the garbling scheme for a scheme of the library.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -193,8 +189,8 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
       ((s : Fin 2) → OTOut (List Bool) s) → ProbComp Bool) :=
   (F.advantage_bind_roundGame_kdfMaskedOT_le_kdf setup H msgLen n (fun d => F.kdfPadsProb n d)
     (fun d k => F.advantage_bind_kdfPadsProb_le n d k) Sm hSm
-    (fun _ d => pure (.inr ⟨(), {1}, q, g d⟩)) hH
-    (fun d c hc => by
+    (fun _ d => pure (.inr ⟨(), {1}, q, g d⟩)) (fun d _ => hH d)
+    (fun d _ c hc => by
       rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hc
       obtain rfl := Sum.inr.inj hc
       exact ⟨rfl, hq⟩) :
@@ -237,8 +233,8 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hH : ∀ d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n) (b : Bool) :=
-  F.advantage_bind_padHiding_le_kdf setup H msgLen n Sm hSm S₂ hH (fun _ _ => pure (.inl b))
-    fun d c hc => by
+  F.advantage_bind_padHiding_le_kdf setup H msgLen n Sm hSm S₂ (fun d _ => hH d)
+    (fun _ _ => pure (.inl b)) fun d _ c hc => by
       rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hc
       cases hc
 

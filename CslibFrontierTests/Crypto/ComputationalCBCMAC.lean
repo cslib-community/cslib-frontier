@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.LastBlockMask
+import CslibFrontier.Crypto.Negligible.Dyadic
 
 /-!
 # Ordinary-Import Client Tests for Computational CBC-MAC and Length-Prepended CBC-MAC
@@ -42,8 +42,7 @@ namespace CslibFrontierTests.Crypto.ComputationalCBCMAC
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
-  boundedBlockWordValid_spec nonemptyBlockWordValid_spec
-  computableInPolyTime_boundedBlockWordValid)
+  nonemptyBlockWordValid_spec)
 open scoped NNReal
 
 /-! ### 1. Concrete Word-Level Evaluations and Model Boundaries -/
@@ -68,6 +67,21 @@ example :
     cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true, false]) =
       cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true, false]) :=
   cbcMacFamily_append_congr xnorFamily (by decide) (by decide) (by decide)
+
+-- Only the final block is masked. Extra mask bits are ignored.
+example : PRF.xorLastBlockWord 2 [true, false, true] [true, true, false, true] =
+    [true, true, true, true] := by decide
+
+-- The same-cap construction is secure on nonempty aligned CBC-MAC inputs.
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
+        (nonemptyBlockWordValid id (fun _ => 2)) PRF.xorLastBlockWord (cbcMacFamily F) A n))
+      (fun A n => ProbComp.eval
+        (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 2)) id A n))
+      (IsOraclePPT (Operation := Unit) encBool) :=
+  (hF.prefixFreePRF_cbcMac (.const 2)).xorLastBlockWord_indistinguishable
+    .id' (.const 2) .id' negligible_inv_two_pow
 
 -- Empty-message (`0`-block) and 1-block evaluations of `prependLengthWord` and
 -- `lengthPrependedCbcMacFamily` at `n = 2`: `[]` prepends `0^2 = [false, false]`, while a 1-block
@@ -498,66 +512,23 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   have hsuf := hF.macSufCmaOn_lengthPrependedCbcMac hL
   exact ⟨hF.prfOn_lengthPrependedCbcMac hL, hsuf, (macSufCmaOn_iff_macEufCmaOn _ _).mp hsuf⟩
 
--- The generic prefix-free composition accepts an empty input at positive block width.
-private def positivePrependValid (n : ℕ) (word : List Bool) : Bool :=
-  decide (0 < n) && boundedBlockWordValid id id n word
-
-example : positivePrependValid 2 [] = true ∧ positivePrependValid 0 [] = false := by decide
+-- The length prefix handles empty messages at positive width, including cap zero.
+example :
+    PRF.positiveBlockDomain id (boundedBlockWordValid id id) 0 [] = false ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 0)) 2 [] = true ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 0)) 2 [false, false] = false ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 2)) 1 [false, false] = true := by
+  decide
 
 example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
-    PseudorandomFunctionOn positivePrependValid id (lengthPrependedCbcMacFamily F) ∧
+    PseudorandomFunctionOn (PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 2))) id
+      (lengthPrependedCbcMacFamily F) ∧
     (lengthPrependedCbcMacFamily F [false, true] []).length = 2 := by
-  have hBlock := hF.prefixFreePRF_cbcMac (ℓ := fun n => n + 1) (by polytime)
-  have hDomain : ComputableInPolyTime (fun p => positivePrependValid p.1 p.2)
-      (encProd encUnary encBits) encBool := by
-    have hBounded := computableInPolyTime_boundedBlockWordValid
-      ComputableInPolyTime.id' ComputableInPolyTime.id'
-    polytime [positivePrependValid]
-  have hEncode : ComputableInPolyTime (fun p : ℕ × List Bool => prependLengthWord p.1 p.2)
-      (encProd encUnary encBits) encBits := by polytime [prependLengthWord]
-  have aligned n word (hw : positivePrependValid n word = true) :
-      0 < n ∧ n ∣ word.length ∧ word.length ≤ n * n := by
-    simp only [positivePrependValid, Bool.and_eq_true, decide_eq_true_eq] at hw
-    exact ⟨hw.1, boundedBlockWordValid_spec.mp hw.2⟩
-  have hTarget n word (hw : positivePrependValid n word = true) :
-      nonemptyBlockWordValid id (fun n => n + 1) n (prependLengthWord n word) = true := by
-    obtain ⟨hn, ha, hlen⟩ := aligned n word hw
-    simp only [nonemptyBlockWordValid_spec, id_eq, prependLengthWord, List.length_append,
-      BitString.length_lowBits]
-    refine ⟨by omega, dvd_add (dvd_refl n) ha, ?_⟩
-    simpa only [Nat.add_mul, Nat.one_mul, Nat.add_comm] using Nat.add_le_add_left hlen n
-  have hPrefix n : PRF.IsPrefixFreeEncoding
-      (fun word : {w // positivePrependValid n w = true} => prependLengthWord n word.val) := by
-    apply PRF.IsPrefixFreeEncoding.iff_forall_prefix.mpr
-    constructor
-    · intro word hnil
-      have hlen := congrArg List.length hnil
-      simp only [prependLengthWord, List.length_append, BitString.length_lowBits,
-        List.length_nil] at hlen
-      have hn := (aligned n word.val word.property).1
-      omega
-    · intro x y hpre
-      change prependLengthWord n x.val <+: prependLengthWord n y.val at hpre
-      obtain ⟨_, hx, hxb⟩ := aligned n x.val x.property
-      obtain ⟨_, hy, hyb⟩ := aligned n y.val y.property
-      have hcount (word : List Bool) (h : word.length ≤ n * n) :
-          word.length / n < 2 ^ n :=
-        (Nat.div_le_of_le_mul h).trans_lt Nat.lt_two_pow_self
-      have takeHeader (word : List Bool) : (prependLengthWord n word).take n =
-          BitString.lowBits n (word.length / n) := by
-        rw [prependLengthWord, List.take_append_of_le_length (by simp),
-          List.take_of_length_le (by simp)]
-      have hheaders := hpre.take n
-      rw [takeHeader, takeHeader] at hheaders
-      have heq := BitString.lowBits_injective_of_lt (hcount _ hxb) (hcount _ hyb)
-        (hheaders.eq_of_length (by simp))
-      apply Subtype.ext
-      have hlen : x.val.length = y.val.length := by
-        rw [← Nat.div_mul_cancel hx, ← Nat.div_mul_cancel hy, heq]
-      have hword := hpre.eq_of_length (by simp only [prependLengthWord, List.length_append,
-        BitString.length_lowBits, hlen])
-      simpa only [prependLengthWord, heq, List.append_cancel_left_eq] using hword
-  have hPRF := hBlock.precompose_prefixFreeEncoding hDomain hEncode hTarget hPrefix
+  have hBlock := hF.prefixFreePRF_cbcMac (ℓ := fun _ => 2 + 1) (by polytime)
+  have hcap : ∀ᶠ n in Filter.atTop, 0 < id n → 2 < 2 ^ id n :=
+    (Filter.eventually_ge_atTop 2).mono fun n hn _ =>
+      hn.trans_lt Nat.lt_two_pow_self
+  have hPRF := hBlock.precompose_prependLengthWord .id' hcap
   exact ⟨hPRF, hPRF.length_eq [false, true] [] (by decide)⟩
 
 -- A bitwise client specializes the generalized block guard to the CBC-MAC guard and

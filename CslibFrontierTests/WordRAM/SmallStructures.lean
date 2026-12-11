@@ -228,17 +228,22 @@ example : ∃ y traces, DataStructure.Executes ((program 2 8).ExecOp 8) adaptive
     change 4 ≤ 4 ∧ (0 < 4 ∧ Fits 8 1) ∧ 1 ≤ 4 ∧ True
     decide)
 
-/-- Run the actual structured interpreter repeatedly, retaining persistent memory. -/
-def runCalls : List Operation → Data 14 → Option (Data 14 × List ℕ × ℕ)
+/-- Run the actual structured interpreter repeatedly, retaining persistent memory and recording
+prefix-sum query answers. -/
+def runCalls : List (DataStructure.PrefixSums.Op ℕ) → Data 14 → Option (Data 14 × List ℕ × ℕ)
   | [], x => some (x, [], 0)
-  | o :: os, x => do
-    let (y, answer, cost) ← (program 2 8).eval 8 4 o x
+  | .add i δ :: os, x => do
+    let (y, (), cost) ← (program 2 8).eval 8 4 (.add i δ) x
+    let (z, answers, time) ← runCalls os y
+    pure (z, answers, cost + time)
+  | .sum i :: os, x => do
+    let (y, answer, cost) ← (program 2 8).eval 8 4 (.sum i) x
     let (z, answers, time) ← runCalls os y
     pure (z, answer :: answers, cost + time)
 
 /-- Boundary prefixes and both children are exercised on real machine execution. -/
 example : ((runCalls [.sum 0, .add 0 2, .add 2 3, .sum 1, .sum 3, .sum 4]
-    (zeroData 2 10)).map fun r => r.2.1) = some [0, 0, 0, 2, 5, 5] := by decide +kernel
+    (zeroData 2 10)).map fun r => r.2.1) = some [0, 2, 5, 5] := by decide +kernel
 
 /-- Out-of-range operations and overflowing updates are excluded by the specification, and the
 bounded-word machine faults when an actual aggregate addition overflows. -/

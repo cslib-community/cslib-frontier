@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.GameTheory.Mechanism.PriorityOrder
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -18,9 +19,9 @@ In a single-minded multi-unit auction ([Nisan2007], §9.3.5.4, p. 221; [Vickrey1
 identical items are sold to bidders `i : ι`, each wanting at most one item (`xᵢ ∈ {0, 1}` with
 `∑ᵢ xᵢ ≤ k`, `multiUnitFeasible k`).
 
-Ordering bidders by bid with ties broken in favour of smaller indices (`Beats`, `rank`), the
-top-`k` allocation rule (`allocation k`) awards one item to each bidder with 0-indexed
-`rank b i < k`. On nonnegative bids:
+Ordering bidders by bid with ties broken in favour of smaller indices (`PriorityOrder.Beats`,
+`PriorityOrder.rank`), the top-`k` allocation rule (`allocation k`) awards one item to each bidder
+with 0-indexed `PriorityOrder.rank b i < k`. On nonnegative bids:
 
 1. **Welfare maximization and uniform `(k + 1)`-st price truthfulness** ([Nisan2007], §9.3.5.4,
    p. 221): `allocation k` maximizes reported welfare `∑ᵢ bᵢ xᵢ` over `multiUnitFeasible k`
@@ -49,8 +50,6 @@ contrasting `nextBidMechanism` counterexample is original and not taken from tha
 
 * `SingleParameter.MultiUnit.multiUnitFeasible`:
   `{x : ι → ℝ | (∀ i, x i = 0 ∨ x i = 1) ∧ ∑ i, x i ≤ k}`.
-* `SingleParameter.MultiUnit.Beats`, `SingleParameter.MultiUnit.rank`: tie-broken strict comparison
-  and 0-indexed rank from the top.
 * `SingleParameter.MultiUnit.Wins`, `SingleParameter.MultiUnit.allocation`: top-`k` winning
   predicate and 0-1 allocation rule.
 * `SingleParameter.MultiUnit.bidAtRank`: the `(r + 1)`-st highest bid (clamped at `0`, and `0` when
@@ -88,6 +87,8 @@ public section
 
 namespace Cslib.GameTheory.SingleParameter.MultiUnit
 
+open Cslib.GameTheory.PriorityOrder
+
 variable {ι : Type*}
 
 /-- Feasible allocations of `k` identical items to unit-demand bidders: 0-1 vectors summing to at
@@ -101,94 +102,15 @@ theorem mem_multiUnitFeasible [Fintype ι] {k : ℕ} {x : ι → ℝ} :
 
 section Order
 
-variable [LinearOrder ι]
+variable [LinearOrder ι] [Fintype ι]
 
-/-- Bidder `j` strictly beats bidder `i` on bid profile `b`: either `b i < b j`, or `b i = b j` and
-`j < i` (ties broken in favour of smaller indices, matching `Vickrey.Wins`). -/
-@[expose] def Beats (b : ι → ℝ) (j i : ι) : Prop :=
-  b i < b j ∨ (b i = b j ∧ j < i)
-
-theorem beats_irrefl (b : ι → ℝ) (i : ι) : ¬ Beats b i i := by
-  rintro (h | ⟨-, h⟩) <;> exact lt_irrefl _ h
-
-theorem beats_trans {b : ι → ℝ} {x y z : ι} (hxy : Beats b x y) (hyz : Beats b y z) :
-    Beats b x z := by
-  rcases hxy with h1 | ⟨he1, hl1⟩ <;> rcases hyz with h2 | ⟨he2, hl2⟩
-  · exact Or.inl (h2.trans h1)
-  · exact Or.inl (he2 ▸ h1)
-  · exact Or.inl (he1.symm ▸ h2)
-  · exact Or.inr ⟨he2.trans he1, hl1.trans hl2⟩
-
-theorem beats_trichotomous {b : ι → ℝ} {i j : ι} (hij : i ≠ j) :
-    Beats b i j ∨ Beats b j i := by
-  rcases lt_trichotomy (b i) (b j) with hlt | heq | hgt
-  · exact Or.inr (Or.inl hlt)
-  · rcases lt_or_gt_of_ne hij with h | h
-    · exact Or.inl (Or.inr ⟨heq.symm, h⟩)
-    · exact Or.inr (Or.inr ⟨heq, h⟩)
-  · exact Or.inl (Or.inl hgt)
-
-theorem le_of_beats {b : ι → ℝ} {j i : ι} (h : Beats b j i) : b i ≤ b j := by
-  exact h.elim le_of_lt fun h => h.1.le
-
-theorem le_of_not_beats {b : ι → ℝ} {j i : ι} (h : ¬ Beats b j i) : b j ≤ b i := by
-  exact not_lt.1 fun hlt => h (Or.inl hlt)
-
-variable [Fintype ι]
-
-open Classical in
-/-- The 0-indexed rank of bidder `i` from the top on bid profile `b`: the number of bidders `j`
-with `Beats b j i`. -/
-noncomputable def rank (b : ι → ℝ) (i : ι) : ℕ :=
-  (Finset.univ.filter fun j => Beats b j i).card
-
-open Classical in
-theorem rank_def (b : ι → ℝ) (i : ι) :
-    rank b i = (Finset.univ.filter fun j => Beats b j i).card := by
-  rfl
-
-open Classical in
-theorem rank_lt_card (b : ι → ℝ) (i : ι) : rank b i < Fintype.card ι := by
-  rw [rank, ← Finset.card_univ]
-  exact Finset.card_lt_card (Finset.filter_ssubset.2 ⟨i, Finset.mem_univ i, beats_irrefl b i⟩)
-
-open Classical in
-theorem rank_lt_of_beats {b : ι → ℝ} {i j : ι} (h : Beats b i j) : rank b i < rank b j := by
-  refine Finset.card_lt_card ((Finset.ssubset_iff_of_subset fun m hm => ?_).2
-    ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, h⟩,
-      fun hi => beats_irrefl b i (Finset.mem_filter.1 hi).2⟩)
-  exact Finset.mem_filter.2 ⟨Finset.mem_univ m, beats_trans (Finset.mem_filter.1 hm).2 h⟩
-
-theorem beats_iff_rank_lt {b : ι → ℝ} {i j : ι} : Beats b i j ↔ rank b i < rank b j := by
-  refine ⟨rank_lt_of_beats, fun hlt => ?_⟩
-  have hij : i ≠ j := fun h => by subst h; exact lt_irrefl _ hlt
-  rcases beats_trichotomous hij with h | h
-  · exact h
-  · exact absurd (rank_lt_of_beats h) (not_lt.2 hlt.le)
-
-theorem rank_injective (b : ι → ℝ) : Function.Injective (rank b) := fun _ _ heq =>
-  by_contra fun hij => (beats_trichotomous hij).elim
-    (fun h => (heq ▸ rank_lt_of_beats h).false)
-    (fun h => (heq ▸ rank_lt_of_beats h).false)
-
-theorem image_rank_eq_range (b : ι → ℝ) :
-    Finset.univ.image (rank b) = Finset.range (Fintype.card ι) := by
-  refine Finset.eq_of_subset_of_card_le (fun r hr => ?_) ?_
-  · obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hr
-    exact Finset.mem_range.2 (rank_lt_card b i)
-  · rw [Finset.card_range, Finset.card_image_of_injective _ (rank_injective b), Finset.card_univ]
-
-theorem exists_rank_eq {b : ι → ℝ} {r : ℕ} (hr : r < Fintype.card ι) : ∃ i, rank b i = r := by
-  simpa only [Finset.mem_image, Finset.mem_univ, true_and] using
-    ((image_rank_eq_range b).symm ▸ Finset.mem_range.2 hr : r ∈ Finset.univ.image (rank b))
-
-/-- Bidder `i` wins one of the `k` identical items iff `rank b i < k`. -/
+/-- Bidder `i` wins one of the `k` identical items iff `PriorityOrder.rank b i < k`. -/
 @[expose] def Wins (k : ℕ) (b : ι → ℝ) (i : ι) : Prop :=
   rank b i < k
 
 theorem wins_one_iff {b : ι → ℝ} {i : ι} : Wins 1 b i ↔ Vickrey.Wins b i := by
   classical
-  rw [Wins, Nat.lt_one_iff, rank, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  rw [Wins, Nat.lt_one_iff, rank, rankIn, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
   refine ⟨fun h j _ => ⟨le_of_not_beats (h (Finset.mem_univ j)), fun hlt =>
     (le_of_not_beats (h (Finset.mem_univ j))).lt_of_ne fun heq =>
       h (Finset.mem_univ j) (Or.inr ⟨heq.symm, hlt⟩)⟩, ?_⟩
@@ -225,18 +147,9 @@ theorem isBinary_allocation (k : ℕ) : IsBinary (allocation (ι := ι) k) :=
 open Classical in
 theorem card_wins (k : ℕ) (b : ι → ℝ) :
     (Finset.univ.filter fun i => Wins k b i).card = min k (Fintype.card ι) := by
-  have hinj : Set.InjOn (rank b) ↑(Finset.univ.filter fun i => Wins k b i) :=
-    (rank_injective b).injOn
-  rw [← Finset.card_image_of_injOn hinj]
-  have himg : (Finset.univ.filter fun i => Wins k b i).image (rank b) =
-      Finset.range (min k (Fintype.card ι)) := by
-    ext r
-    rw [Finset.mem_image, Finset.mem_range, lt_min_iff]
-    refine ⟨fun ⟨i, hi, hr⟩ => ⟨hr ▸ (Finset.mem_filter.1 hi).2, hr ▸ rank_lt_card b i⟩,
-      fun ⟨hrk, hrn⟩ => ?_⟩
-    obtain ⟨i, hi⟩ := exists_rank_eq (b := b) hrn
-    exact ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, hi.trans_lt hrk⟩, hi⟩
-  rw [himg, Finset.card_range]
+  rw [← Finset.card_univ]
+  convert card_filter_rankIn_lt b Finset.univ k
+  rfl
 
 open Classical in
 theorem sum_allocation (k : ℕ) (b : ι → ℝ) :
@@ -262,7 +175,7 @@ theorem isWelfareMaximizing_allocation (k : ℕ) :
   · refine Finset.sum_le_sum fun i _ => ?_
     rw [allocation_eq_one_iff.2 ((rank_lt_card b i).trans_le hnk)]
     exact mul_le_mul_of_nonneg_left (hy01 i).2 (hb i)
-  · obtain ⟨ik, hik⟩ := exists_rank_eq (b := b) hkn
+  · obtain ⟨ik, hik⟩ := exists_rank_eq (s := b) hkn
     set p := b ik
     have hp0 : 0 ≤ p := hb ik
     have hpt : ∀ i, (b i - p) * y i ≤ (b i - p) * allocation k b i := by
@@ -332,7 +245,7 @@ theorem criticalBid_allocation_of_wins {k : ℕ} {b : ι → ℝ} (hb : 0 ≤ b)
     have h0 : allocation k (Function.update b i 0) i = 1 :=
       allocation_eq_one_iff.2 ((rank_lt_card _ i).trans_le hnk)
     exact le_antisymm (criticalBid_le le_rfl h0) (criticalBid_nonneg _ b i)
-  · obtain ⟨ik, hik⟩ := exists_rank_eq (b := b) hkn
+  · obtain ⟨ik, hik⟩ := exists_rank_eq (s := b) hkn
     rw [bidAtRank_eq_of_rank_nonneg hb hik]
     have hbeat_i : Beats b i ik := beats_iff_rank_lt.2 (hik ▸ hw)
     have hi_ne_ik : i ≠ ik := fun h => beats_irrefl b i (h ▸ hbeat_i)
@@ -445,32 +358,10 @@ theorem nextBidMechanism_isDSIC_of_card_le_one (k : ℕ) (hn : Fintype.card ι �
   have ha : ∀ c : ι → ℝ, allocation k c i = if 0 < k then 1 else 0 := fun c => by
     have hsub : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.1 hn
     have hr0 : rank c i = 0 := by
-      rw [rank, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+      rw [rank, rankIn, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
       exact fun j _ hjb => beats_irrefl c i (hsub.elim j i ▸ hjb)
     simp only [allocation, Wins, hr0]
   simp only [Mechanism.utility, hp0, nextBidMechanism_allocation, ha, sub_zero, le_rfl]
-
-open Classical in
-/-- If bidder `i`'s bid strictly exceeds every other bid, `rank b i = 0`. -/
-theorem rank_eq_zero_of_gt {b : ι → ℝ} {i : ι} (h : ∀ j, j ≠ i → b j < b i) :
-    rank b i = 0 := by
-  rw [rank, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  exact fun j _ hjb => (le_of_beats hjb).not_gt (h j fun he => beats_irrefl b i (he ▸ hjb))
-
-open Classical in
-/-- If `top` strictly outbids `second` and `second` strictly outbids everyone else,
-`rank b second = 1`. -/
-theorem rank_eq_one_of_between {b : ι → ℝ} {top second : ι} (htop : b second < b top)
-    (hother : ∀ j, j ≠ second → j ≠ top → b j < b second) :
-    rank b second = 1 := by
-  have hfilt : (Finset.univ.filter fun j => Beats b j second) = {top} := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-    refine ⟨fun hjb => ?_, fun h => h ▸ Or.inl htop⟩
-    by_contra hjt
-    have hjs : j ≠ second := fun he => beats_irrefl b second (he ▸ hjb)
-    exact (le_of_beats hjb).not_gt (hother j hjs hjt)
-  rw [rank, hfilt, Finset.card_singleton]
 
 open Classical in
 /-- **Charging the `j`-th highest bidder the `(j + 1)`-st highest bid is not DSIC** (original; not

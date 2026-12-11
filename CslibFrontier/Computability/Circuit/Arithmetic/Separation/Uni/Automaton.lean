@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Util
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Run
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.ProgRun
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Exact
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

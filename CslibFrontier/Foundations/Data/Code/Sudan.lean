@@ -27,7 +27,8 @@ where `P` agrees with `w`; when there are more than `D` of them it is zero, so `
 polynomial in `Y` over `F[X]`. The number of such roots is at most the `Y`-degree of `Q`, which is
 at most `D / (k - 1)` for `k ≥ 2`.
 
-The decoder `Cslib.Code.sudan` returns the roots `P` of the elimination interpolant
+The `noncomputable` decoder specification `Cslib.Code.sudan` takes the roots `P` (via
+`Polynomial.roots`) of the `noncomputable` least-`Y`-degree interpolant specification
 `Cslib.Code.Sudan.interpolant α w (k - 1) D` that have degree less than `k` and agree with `w` at
 more than `D` points. Because `Cslib.Code.Sudan.interpolant` searches `Y`-degrees up to
 `D / (k - 1)`, completeness (`Cslib.Code.mem_sudan_iff`) requires positive weight `k - 1 ≥ 1`, that
@@ -42,15 +43,17 @@ from agreement `D + 1 ≈ √(2 * (k - 1) * n)` (`Cslib.Code.mem_sudan_iff_of_lt
 goes beyond half the minimum distance when the rate `k / n` is small: asymptotically, below
 `3 - 2 * √2 ≈ 0.17`.
 
-This module proves the correctness of the decoder only: `Cslib.Code.sudan` computes the interpolant
-by elimination (`Cslib.Code.Sudan.interpolant`) and takes its roots in `F[X][Y]` noncomputably
-(`Polynomial.roots`), which in the literature are found in polynomial time by factoring bivariate
-polynomials; no running time is formalized here.
+This module proves algebraic correctness and list-size bounds for a `noncomputable` mathematical
+specification of Sudan's decoder only: `Cslib.Code.sudan` combines the `noncomputable` interpolant
+specification `Cslib.Code.Sudan.interpolant` (via `Cslib.Code.Sudan.minDegPoly`) with
+noncomputable root extraction (`Polynomial.roots`). Executable interpolation, root finding, and
+running-time bounds are open in #13700.
 
 ## Main definitions
 
-* `Cslib.Code.sudan`: Sudan's list decoder, built from the explicit elimination interpolant
-  `Cslib.Code.Sudan.interpolant`.
+* `Cslib.Code.sudan`: `noncomputable` mathematical specification of Sudan's list decoder, built
+  from `Cslib.Code.Sudan.interpolant` (`Sudan.minDegPoly`) and `Polynomial.roots` (executable root
+  finding and running-time bounds are open in #13700).
 
 ## Main results
 
@@ -84,11 +87,13 @@ open Finset Polynomial
 
 variable {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
 
-/-- *Sudan's list decoder* for dimension `k` and weighted degree `D` with evaluation points `α`: the
-roots `P` of the least-`Y`-degree Sudan interpolant `Sudan.interpolant α w (k - 1) D` for the
-received word `w`, as a polynomial in `Y`, that have degree less than `k` and agree with `w` at more
-than `D` points. Completeness (`mem_sudan_iff`) assumes `k ≥ 2` so that the weight `k - 1` is
-positive; the roots are taken noncomputably via `Polynomial.roots`. -/
+/-- `noncomputable` mathematical specification of *Sudan's list decoder* for dimension `k` and
+weighted degree `D` with evaluation points `α`: the roots `P` (via `Polynomial.roots`) of the
+`noncomputable` least-`Y`-degree Sudan interpolant specification `Sudan.interpolant α w (k - 1) D`
+(defined via `Sudan.minDegPoly`) for the received word `w`, as a polynomial in `Y`, that have
+degree less than `k` and agree with `w` at more than `D` points. Completeness (`mem_sudan_iff`)
+assumes `k ≥ 2` so that the weight `k - 1` is positive; executable root finding and running-time
+bounds are open in #13700. -/
 noncomputable def sudan (α w : ι → F) (k D : ℕ) : Finset F[X] :=
   {P ∈ (Sudan.interpolant α w (k - 1) D).roots.toFinset |
     P.degree < k ∧ D < #{i | P.eval (α i) = w i}}
@@ -119,10 +124,12 @@ theorem mem_sudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
   have hQ := Sudan.isInterpolant_interpolant α w (by omega) hn
   exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα (by nat_degree) hP2), hP1, hP2⟩
 
-/-- **Sudan's list decoding of Reed–Solomon codes** [Sudan1997]. With distinct points, `k ≥ 2` and
-`2 * (k - 1) * n < (D + 1) * (D + 2)`, Sudan's decoder lists exactly the polynomials of degree less
-than `k` that agree with the received word at more than `D` points; by `card_sudan_mul_le` there are
-at most `D / (k - 1)` of them. -/
+/-- **Algebraic correctness of Sudan's list-decoding specification** (after [Sudan1997]). With
+distinct points, `k ≥ 2` and `2 * (k - 1) * n < (D + 1) * (D + 2)`, the `noncomputable`
+specification `sudan` lists exactly the polynomials of degree less than `k` that agree with the
+received word at more than `D` points; by `card_sudan_mul_le` there are at most `D / (k - 1)` of
+them. This proves algebraic correctness only; executable root finding and running-time bounds are
+open in #13700. -/
 theorem mem_sudan_iff_of_lt (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : 2 * (k - 1) * Fintype.card ι < (D + 1) * (D + 2)) :
     P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by

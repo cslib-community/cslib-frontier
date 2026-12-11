@@ -135,7 +135,7 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
       ∃ Ψ : ESO.Sentence v.powerLanguage, ∀ a : EncodedStructure,
         v.WellFormed a → 2 ≤ a.1 →
         (a ∈ K ↔ letI := v.powerStructure a (a.1 ^ k); Ψ.Realize (Fin (a.1 ^ k))) := by
-  rcases hNP with ⟨p, V, hVpoly, hV⟩
+  rcases mem_NP.1 hNP with ⟨p, V, hVpoly, hV⟩
   obtain ⟨t₀, _, ht₀, -, m, State, hfin, tm, htm⟩ :=
     computableInPolyTime_strictVerifier encStructure p hVpoly
   let _ := Fintype.ofFinite State
@@ -145,7 +145,7 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
   refine ⟨k, hk, har, v.npPowerSentence tm, fun a ha h2 => ?_⟩
   have hB := hpow a ha h2
   rw [v.realize_npPowerSentence tm ha (by enc_len at hB ⊢),
-    hV.exists_strictVerifier_eq_true_iff]
+    exists_strictVerifier_eq_true_iff hV]
   refine ⟨fun ⟨w, hw⟩ => ?_, fun ⟨L, _, hsat⟩ => ?_⟩
   · obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
       (show t₀ _ ≤ a.1 ^ k - 1 by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢)

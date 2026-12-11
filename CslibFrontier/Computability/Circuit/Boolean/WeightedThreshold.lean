@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
-public import CslibFrontier.Computability.Circuit.Program
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Computability.Circuit.Program
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -38,6 +38,9 @@ does not assert an algorithm for evaluating rationally encoded circuits.
 * `Cslib.Circuits.Boolean.WeightedThreshold.ofThresholdOp`,
   `Cslib.Circuits.Boolean.WeightedThreshold.ofThreshold`: embedding of the unweighted threshold
   basis.
+* `Cslib.Circuits.Boolean.WeightedThreshold.weightedInterpretation`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.wireWeight`: generic wire-weight aggregation and
+  scalar-activation evaluation for any real-weight signature.
 * `Cslib.Circuits.Boolean.WeightedThreshold.lineWeight`,
   `Cslib.Circuits.Boolean.WeightedThreshold.inputWeight`,
   `Cslib.Circuits.Boolean.WeightedThreshold.gateWeight`: aggregated wire coefficients of a gate.
@@ -110,34 +113,77 @@ instance preserves_ofThreshold :
 
 variable {n g : ℕ}
 
+/-- Boolean interpretation of a signature whose operations apply `activate op` to the real-weighted
+sum of their Boolean arguments. -/
+abbrev weightedInterpretation {σ : Signature} (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ)
+    (activate : σ.Op → ℝ → Bool) : Interpretation σ Bool :=
+  fun op x => activate op (∑ a, weight op a * (x a).toNat)
+
+/-- The combined coefficient of an actual wire in a line of a weighted signature, summing all
+argument slots that read `wire`. -/
+def wireWeight {σ : Signature} (line : Line σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (wire : Wire n g) : ℝ :=
+  ∑ a with line.wires a = wire, weight line.op a
+
+/-- A weighted line's sum splits into its aggregated input and gate contributions. -/
+private theorem sum_weight_mul_toNat {σ : Signature} (line : Line σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (x : Fin n → Bool) (z : Fin g → Bool) :
+    ∑ a, weight line.op a * (Wire.elim x z (line.wires a)).toNat =
+      (∑ i, wireWeight line weight (.input i) * (x i).toNat) +
+      ∑ j, wireWeight line weight (.gate j) * (z j).toNat := by
+  have hfiber : ∑ a, weight line.op a * ((Wire.elim x z (line.wires a)).toNat : ℝ) =
+      ∑ wire, wireWeight line weight wire * ((Wire.elim x z wire).toNat : ℝ) := by
+    rw [← sum_fiberwise univ line.wires]
+    refine sum_congr rfl fun wire _ => ?_
+    rw [wireWeight, sum_mul]
+    exact sum_congr rfl fun a ha => by rw [(mem_filter.mp ha).2]
+  rw [hfiber, ← (Wire.equiv n g).symm.sum_comp (fun wire =>
+    wireWeight line weight wire * ((Wire.elim x z wire).toNat : ℝ)), Fintype.sum_sum_type]
+  rfl
+
+/-- A gate of a weighted program has zero coefficient on its own output and on later gates. -/
+private theorem wireWeight_gate_eq_zero_of_le {σ : Signature} (p : Program σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (gate prior : Fin g) (h : gate ≤ prior) :
+    wireWeight (p.lines gate) weight (.gate prior) = 0 :=
+  sum_eq_zero fun a ha =>
+    (not_lt_of_ge h (p.lt_of_lines_wires_eq_gate gate a prior (mem_filter.mp ha).2)).elim
+
+/-- A gate's weighted sum over gate values reads only the gates before it: if its coefficients
+vanish from `gate` on, two valuations agreeing before `gate` give the same sum. Instantiate `w`
+with `gateWeight p gate` and `gateWeight_eq_zero_of_le p gate`. -/
+theorem sum_mul_toNat_congr_of_lt {w : Fin g → ℝ} {gate : Fin g}
+    (hw : ∀ j, gate ≤ j → w j = 0) {u v : Fin g → Bool} (h : ∀ j < gate, u j = v j) :
+    ∑ j, w j * (u j).toNat = ∑ j, w j * (v j).toNat := by
+  refine sum_congr rfl fun j _ => ?_
+  by_cases hj : j < gate
+  · rw [h j hj]
+  · rw [hw j (le_of_not_gt hj), zero_mul, zero_mul]
+
+/-- The dense gate equation for any real-weight scalar-activation signature, evaluated on any
+gate valuation `v` agreeing with the program before `gate`. -/
+theorem eval_weighted_gate_eq_of_forall_lt {σ : Signature} (p : Program σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (activate : σ.Op → ℝ → Bool)
+    (x : Fin n → Bool) (gate : Fin g) {v : Fin g → Bool}
+    (hv : ∀ j < gate, p.eval (weightedInterpretation weight activate) x j = v j) :
+    p.eval (weightedInterpretation weight activate) x gate =
+      activate (p.lines gate).op
+        ((∑ i, wireWeight (p.lines gate) weight (.input i) * (x i).toNat) +
+        ∑ j, wireWeight (p.lines gate) weight (.gate j) * (v j).toNat) := by
+  rw [← p.lines_eval, Line.eval]
+  dsimp only [Function.comp_apply, weightedInterpretation]
+  rw [sum_weight_mul_toNat,
+    sum_mul_toNat_congr_of_lt (wireWeight_gate_eq_zero_of_le p weight gate) hv]
+
 /-- The combined coefficient of an actual wire, summing all slots that read it. -/
 def lineWeight (line : Line signature n g) (wire : Wire n g) : ℝ :=
   ∑ a with line.wires a = wire, line.op.weight a
-
-/-- Regrouping argument slots by actual wire preserves their weighted sum. -/
-private theorem sum_lineWeight_mul (line : Line signature n g) (values : Wire n g → ℝ) :
-    ∑ a, line.op.weight a * values (line.wires a) =
-      ∑ wire, lineWeight line wire * values wire := by
-  rw [← sum_fiberwise univ line.wires (fun a => line.op.weight a * values (line.wires a))]
-  apply sum_congr rfl
-  intro wire _
-  rw [lineWeight, sum_mul]
-  apply sum_congr rfl
-  intro a ha
-  rw [(mem_filter.mp ha).2]
 
 /-- A line's value splits into its aggregated input and gate contributions. -/
 theorem line_eval_eq (line : Line signature n g) (x : Fin n → Bool) (z : Fin g → Bool) :
     line.eval interpretation x z = decide (line.op.threshold ≤
       (∑ i, lineWeight line (.input i) * (x i).toNat) +
-      ∑ j, lineWeight line (.gate j) * (z j).toNat) := by
-  unfold Line.eval interpretation
-  dsimp only [Function.comp_apply]
-  congr 2
-  rw [sum_lineWeight_mul line (fun wire => (Wire.elim x z wire).toNat)]
-  rw [← (Wire.equiv n g).symm.sum_comp (fun wire =>
-    lineWeight line wire * ((Wire.elim x z wire).toNat : ℝ)), Fintype.sum_sum_type]
-  rfl
+      ∑ j, lineWeight line (.gate j) * (z j).toNat) :=
+  congrArg (fun t => decide (line.op.threshold ≤ t)) (sum_weight_mul_toNat line Op.weight x z)
 
 /-- The direct coefficient of an original input in a program gate. -/
 def inputWeight (p : Program signature n g) (gate : Fin g) (input : Fin n) : ℝ :=
@@ -158,30 +204,16 @@ theorem eval_gate_eq (p : Program signature n g) (x : Fin n → Bool) (gate : Fi
 
 /-- A gate has zero coefficient on its own output and on later gate outputs. -/
 theorem gateWeight_eq_zero_of_le (p : Program signature n g) (gate prior : Fin g)
-    (h : gate ≤ prior) : gateWeight p gate prior = 0 := by
-  unfold gateWeight lineWeight
-  apply sum_eq_zero
-  intro a ha
-  exact (not_lt_of_ge h (p.lt_of_lines_wires_eq_gate gate a prior (mem_filter.mp ha).2)).elim
-
-/-- A gate's weighted sum over gate values reads only the gates before it: if its coefficients
-vanish from `gate` on, two valuations agreeing before `gate` give the same sum. Instantiate `w`
-with `gateWeight p gate` and `gateWeight_eq_zero_of_le p gate`. -/
-theorem sum_mul_toNat_congr_of_lt {w : Fin g → ℝ} {gate : Fin g}
-    (hw : ∀ j, gate ≤ j → w j = 0) {u v : Fin g → Bool} (h : ∀ j < gate, u j = v j) :
-    ∑ j, w j * (u j).toNat = ∑ j, w j * (v j).toNat := by
-  refine sum_congr rfl fun j _ => ?_
-  by_cases hj : j < gate
-  · rw [h j hj]
-  · rw [hw j (le_of_not_gt hj), zero_mul, zero_mul]
+    (h : gate ≤ prior) : gateWeight p gate prior = 0 :=
+  wireWeight_gate_eq_zero_of_le p Op.weight gate prior h
 
 /-- The dense gate equation, evaluated on any valuation `v` of the gates that agrees with the
 program before `gate`. -/
 theorem eval_gate_eq_of_forall_lt (p : Program signature n g) (x : Fin n → Bool) (gate : Fin g)
     {v : Fin g → Bool} (hv : ∀ j < gate, p.eval interpretation x j = v j) :
     p.eval interpretation x gate = decide ((p.lines gate).op.threshold ≤
-      (∑ i, inputWeight p gate i * (x i).toNat) + ∑ j, gateWeight p gate j * (v j).toNat) := by
-  rw [eval_gate_eq, sum_mul_toNat_congr_of_lt (gateWeight_eq_zero_of_le p gate) hv]
+      (∑ i, inputWeight p gate i * (x i).toNat) + ∑ j, gateWeight p gate j * (v j).toNat) :=
+  eval_weighted_gate_eq_of_forall_lt p Op.weight (fun op t => decide (op.threshold ≤ t)) x gate hv
 
 /-- The gates with a nonzero aggregated direct-input coefficient. Gates that depend on inputs
 only through earlier gates are not counted. -/

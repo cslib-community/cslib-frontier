@@ -268,6 +268,8 @@ private theorem isAverageCaseHard_genEncodedSlice_of {L : Language Bool} {b : �
   have hbase : IsAverageCaseHard (encodedSlice L m N₀) (2 ^ (σ + 2)) :=
     isAverageCaseHard_encodedSlice_of hm1 (by rwa [hbl]) (by rwa [hbl]) (by rwa [hbl])
       (by rwa [hbl])
+  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos _)] at hbase
+  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos σ)]
   intro g hg
   by_contra hcon
   push Not at hcon
@@ -1682,7 +1684,7 @@ theorem MA_subset_ioNP_of_frequently_two_pow_le_complexity
             encBits_apply]
       rwa [hlen_pre] at h
   let D : Set α := {a | ∃ w : List Bool, w.length = q.eval (enc a).length ∧ f (a, w) = true}
-  refine ⟨D, ⟨q, f, hf, fun _ => Iff.rfl⟩,
+  refine ⟨D, mem_NP.2 ⟨q, f, hf, fun _ => Iff.rfl⟩,
     (hfreq.and_eventually hsurj).mono fun N ⟨hN, hN_inh⟩ =>
       ⟨hN_inh, fun a ha => ⟨fun haA => ?_, fun haD => ?_⟩⟩⟩
   · subst ha
