@@ -53,8 +53,10 @@ Everything is nonuniform: the circuits are arbitrary De Morgan circuits, sizes a
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.IsHardCoreMeasure`: a hard-core measure of density `δ` against
-  circuits of size `s` with advantage `ε`.
+* `Cslib.Circuits.Boolean.IsHardCoreMeasureFor`: a hard-core measure of density `δ` against an
+  arbitrary class `C` of Boolean functions with advantage `ε`.
+* `Cslib.Circuits.Boolean.IsHardCoreMeasure`: specialization of `IsHardCoreMeasureFor` to De Morgan
+  circuits of size at most `s`.
 
 ## Main results
 
@@ -80,26 +82,32 @@ open Finset
 
 variable {n : ℕ}
 
-/-- A *hard-core measure* `M` of density `δ` for `f` against circuits of size `s` with advantage
-`ε` [Impagliazzo1995]: its weights lie in `[0, 1]`, its total mass is at least `δ 2 ^ n`, and every
-Boolean function of De Morgan circuit complexity at most `s` agrees with `f` on at most a
-`1 / 2 + ε` fraction of its mass. -/
-structure IsHardCoreMeasure (f : BooleanFunction n) (s : ℕ) (δ ε : ℝ) (M : BitString n → ℝ) :
-    Prop where
+/-- A *hard-core measure* `M` of density `δ` for `f` against a class `C` of Boolean functions with
+advantage `ε` [Impagliazzo1995]: its weights lie in `[0, 1]`, its total mass is at least
+`δ 2 ^ n`, and every function in `C` agrees with `f` on at most a `1 / 2 + ε` fraction of its
+mass. -/
+structure IsHardCoreMeasureFor (f : BooleanFunction n) (C : BooleanFunction n → Prop) (δ ε : ℝ)
+    (M : BitString n → ℝ) : Prop where
   /-- Every weight is a probability. -/
   mem_Icc : ∀ x, M x ∈ Set.Icc (0 : ℝ) 1
   /-- The measure has density at least `δ`. -/
   mul_two_pow_le_sum : δ * 2 ^ n ≤ ∑ x, M x
-  /-- Every function computed with at most `s` gates agrees with `f` on at most a `1 / 2 + ε`
-  fraction of the mass. -/
-  sum_agree_le : ∀ g : BooleanFunction n, complexity interpretation (single g) ≤ s →
+  /-- Every function in `C` agrees with `f` on at most a `1 / 2 + ε` fraction of the mass. -/
+  sum_agree_le : ∀ g : BooleanFunction n, C g →
     ∑ x with g x = f x, M x ≤ (1 / 2 + ε) * ∑ x, M x
 
 /-- The total mass of a measure is at most the number of inputs. -/
-theorem IsHardCoreMeasure.sum_le {f : BooleanFunction n} {s : ℕ} {δ ε : ℝ}
-    {M : BitString n → ℝ} (hM : IsHardCoreMeasure f s δ ε M) : ∑ x, M x ≤ 2 ^ n := by
+theorem IsHardCoreMeasureFor.sum_le {f : BooleanFunction n} {C : BooleanFunction n → Prop}
+    {δ ε : ℝ} {M : BitString n → ℝ} (hM : IsHardCoreMeasureFor f C δ ε M) :
+    ∑ x, M x ≤ 2 ^ n := by
   calc ∑ x, M x ≤ ∑ _x : BitString n, (1 : ℝ) := sum_le_sum fun x _ => (hM.mem_Icc x).2
     _ = 2 ^ n := by simp
+
+/-- A *hard-core measure* `M` of density `δ` for `f` against circuits of size `s` with advantage
+`ε` [Impagliazzo1995]: specializes `IsHardCoreMeasureFor` to De Morgan circuits of complexity at
+most `s`. -/
+abbrev IsHardCoreMeasure (f : BooleanFunction n) (s : ℕ) (δ ε : ℝ) (M : BitString n → ℝ) : Prop :=
+  IsHardCoreMeasureFor f (fun g => complexity interpretation (single g) ≤ s) δ ε M
 
 section Boosting
 
