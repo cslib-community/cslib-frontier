@@ -7,13 +7,14 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -814,254 +815,59 @@ private def roCommitDeliverEnv :
     let out ← ProbOracleComp.query (spec := ROExecSpec) (.inl (1, .query))
     return decide (out = some .receipt)
 
-private theorem computableInPolyTime_deliverCommitRequest :
-    ComputableInPolyTime
-      (fun w : List Bool =>
-        roCommitRealNetPort.query
-          (.inr (.inl (.deliverCommit (extractROCommit
-            (roCommitRealNetPort.replyDecoder.decode w))))))
-      encBits encBits := by
-  have hraw : ComputableInPolyTime
-      (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0)
-      roCommitRawNetPort.reply encNat := by
-    let encOptNat := encOption encNat
-    let encRawSum := encSum encOptNat (encOption (encProd encBool encNat))
-    have hgetNat : ComputableInPolyTime (fun o : Option ℕ => o.getD 0) encOptNat encNat :=
-      (ComputableInPolyTime.optionGetD encNat).comp
-        (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const 0))
-    have hgetSum : ComputableInPolyTime
-        (fun o : Option (Option ℕ ⊕ Option ROCommitQuery) => o.getD (.inr none))
-        (encOption encRawSum) encRawSum :=
-      (ComputableInPolyTime.optionGetD encRawSum).comp
-        (ComputableInPolyTime.id'.prod
-          (ComputableInPolyTime.const (Sum.inr none : Option ℕ ⊕ Option ROCommitQuery)))
-    have h1 := (ComputableInPolyTime.sumElim hgetNat (ComputableInPolyTime.const 0)).comp hgetSum
-    have h2 := h1.comp (ComputableInPolyTime.of_eq (fun r => by
-      cases r with
-      | ack => rfl
-      | commitMsg c => cases c <;> rfl
-      | openMsg o => cases o <;> rfl) :
-        ComputableInPolyTime
-          (fun r : ROCommitNetR => match r with
-            | .ack => none
-            | .commitMsg c => some (.inl c)
-            | .openMsg o => some (.inr o))
-          roCommitRawNetPort.reply (encOption encRawSum))
-    have hfun : (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0) =
-        (fun o : Option (Option ℕ ⊕ Option ROCommitQuery) =>
-          (o.getD (.inr none)).elim (fun c => c.getD 0) (fun _ => 0)) ∘
-        (fun r : ROCommitNetR => match r with
-          | .ack => none
-          | .commitMsg c => some (.inl c)
-          | .openMsg o => some (.inr o)) := funext fun r => by
-      cases r with
-      | ack => rfl
-      | commitMsg c => cases c <;> rfl
-      | openMsg o => rfl
-    rwa [hfun]
+private theorem isPPT_roCommitDeliverEnv :
+    roCommitDeliverEnv.IsPPT fcomPartyPort roCommitRealNetPort := by
+  have : Finite CommitmentOutput := finite_commitmentOutput
   have hext : ComputableInPolyTime extractROCommit roCommitRealNetPort.reply encNat := by
-    have h : ComputableInPolyTime
-        (Sum.elim (fun _ : Option CommitmentOutput => 0)
-          (Sum.elim
-            (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0)
-            (fun _ : RoutedNetR ℕ ℕ => 0)))
-        roCommitRealNetPort.reply encNat :=
-      ComputableInPolyTime.sumElim
-        (ComputableInPolyTime.const (encIn := fcomPartyPort.reply) 0)
-        (ComputableInPolyTime.sumElim hraw
-          (ComputableInPolyTime.const (encIn := roIdealNetPort.reply) 0))
-    have hfun : extractROCommit = Sum.elim (fun _ => 0) (Sum.elim
+    let rawToSum : ROCommitNetR → Option (Option ℕ ⊕ Option ROCommitQuery)
+      | .ack => none
+      | .commitMsg c => some (.inl c)
+      | .openMsg o => some (.inr o)
+    have hrawToSum : ComputableInPolyTime rawToSum roCommitRawNetPort.reply
+        (encOption (encSum (encOption encNat) (encOption (encProd encBool encNat)))) :=
+      .of_eq fun r => by cases r <;> rfl
+    have hraw : ComputableInPolyTime
         (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0)
-        (fun _ => 0)) := funext fun r => by
-      cases r with
-      | inl _ => rfl
-      | inr r =>
-        cases r with
-        | inl r =>
+        roCommitRawNetPort.reply encNat := by
+      have h : (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0) =
+          fun r => ((rawToSum r).getD (.inr none)).elim (fun o => o.getD 0) (fun _ => 0) :=
+        funext fun r => by
           cases r with
           | ack => rfl
           | commitMsg c => cases c <;> rfl
           | openMsg _ => rfl
-        | inr _ => rfl
-    rwa [hfun]
-  have hmk : ComputableInPolyTime
-      (fun c : ℕ => (Sum.inr (Sum.inl (PlainNetQ.deliverCommit c)) : ROCommitRoutedQ))
-      encNat roCommitRealNetPort.query := by
-    have hrawQ : ComputableInPolyTime (fun c : ℕ => (PlainNetQ.deliverCommit c : ROCommitNetQ))
-        encNat roCommitRawNetPort.query :=
-      (ComputableInPolyTime.of_eq (fun x => by
-        rcases x with b | (_ | _)
-        · cases b <;> rfl
-        · rfl
-        · rfl) :
-        ComputableInPolyTime ROCommitNetQ.equivSum.symm _ roCommitRawNetPort.query).comp
-        ((ComputableInPolyTime.sumInr encBool _).comp
-          (ComputableInPolyTime.sumInl encNat (encProd encBool encNat)))
-    exact (ComputableInPolyTime.sumInr fcomPartyPort.query _).comp
-      ((ComputableInPolyTime.sumInl roCommitRawNetPort.query roIdealNetPort.query).comp hrawQ)
-  exact (hmk.comp (hext.comp roCommitRealNetPort.replyDecoder.computableInPolyTime)).encoding_comp
-
-private def deliverCommitQueryOfReply (w : List Bool) :
-    (Fin 2 × CommitmentInput) ⊕ ROCommitRoutedQ :=
-  .inr (.inr (.inl (.deliverCommit (extractROCommit (roCommitRealNetPort.replyDecoder.decode w)))))
-
-private theorem isPPT_roCommitDeliverEnv :
-    roCommitDeliverEnv.IsPPT fcomPartyPort roCommitRealNetPort := by
-  let iE := WordInterface.exec fcomPartyPort roCommitRealNetPort
-  have hreqInr (q : ROCommitRoutedQ) : iE.request (.inr q) = roCommitRealNetPort.query q := rfl
-  have hchInr (q : ROCommitRoutedQ) : iE.channel (.inr q) = (Sum.inr () : iE.Channel) := rfl
-  have hrb : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
-    fun_prop
-  let qStep q (e : EnvParam) := iE.reply q <$> ProbOracleComp.lowerWith iE e.replyBound
-    (ProbOracleComp.query (spec := ROExecSpec) q)
-  have mkQ q : IsOraclePPTOn encEnvParam encBits (qStep q) :=
-    iE.isOraclePPTOn_lowerWith_query (.const _) (.const _) hrb
-  let deliverStep (p : EnvParam × List Bool) :=
-    iE.reply (deliverCommitQueryOfReply p.2) <$> ProbOracleComp.lowerWith iE p.1.replyBound
-      (ProbOracleComp.query (spec := ROExecSpec) (deliverCommitQueryOfReply p.2))
-  have hch : ComputableInPolyTime
-      (fun p : EnvParam × List Bool => iE.channel (deliverCommitQueryOfReply p.2))
-      (encProd encEnvParam encBits) (encFinite iE.Channel) := by
-    have hfun : (fun p : EnvParam × List Bool => iE.channel (deliverCommitQueryOfReply p.2)) =
-        fun _ => (Sum.inr () : iE.Channel) := funext fun p => hchInr _
-    rw [hfun]
-    exact ComputableInPolyTime.const (Sum.inr () : iE.Channel)
-  have hreq : ComputableInPolyTime
-      (fun p : EnvParam × List Bool => iE.request (deliverCommitQueryOfReply p.2))
-      (encProd encEnvParam encBits) encBits := by
-    have hfun : (fun p : EnvParam × List Bool => iE.request (deliverCommitQueryOfReply p.2)) =
-        (fun w : List Bool => roCommitRealNetPort.query
-          (.inr (.inl (.deliverCommit (extractROCommit
-            (roCommitRealNetPort.replyDecoder.decode w)))))) ∘ Prod.snd :=
-      funext fun p => hreqInr _
-    rw [hfun]
-    exact computableInPolyTime_deliverCommitRequest.comp
-      (ComputableInPolyTime.snd encEnvParam encBits)
-  have hdeliver : IsOraclePPTOn (encProd encEnvParam encBits) encBits deliverStep :=
-    iE.isOraclePPTOn_lowerWith_query hch hreq
-      (hrb.comp (ComputableInPolyTime.fst encEnvParam encBits))
-  let f (w : List Bool) := decide (fcomPartyPort.replyDecoder.decode w = some .receipt)
-  have hfin : ComputableInPolyTime f encBits encBool := by
-    have : Finite CommitmentOutput := finite_commitmentOutput
-    exact (ComputableInPolyTime.of_finite (encIn := fcomPartyPort.reply) (encOut := encBool)
-      fun o => decide (o = some .receipt)).comp fcomPartyPort.replyDecoder.computableInPolyTime
-  have h3 := hdeliver.bind_with
-    (second := fun p _ => f <$> qStep (.inl (1, .query)) p.1)
-    (((mkQ (.inl (1, .query))).map hfin).preprocess
-      ((ComputableInPolyTime.fst encEnvParam encBits).comp
-        (ComputableInPolyTime.fst (encProd encEnvParam encBits) encBits)))
-  have h2 := ((mkQ (.inr (.inr (.inl .readCommit)))).bind_with
-    (second := fun e w => deliverStep (e, w) >>= fun _ => f <$> qStep (.inl (1, .query)) e)
-    h3).preprocess (ComputableInPolyTime.fst encEnvParam encBits)
-  have hdecNet (r : ROCommitRoutedR) :
-      deliverCommitQueryOfReply (iE.reply (.inr (.inr (.inl .readCommit))) r) =
-        .inr (.inr (.inl (.deliverCommit (extractROCommit r)))) := by
-    dsimp only [deliverCommitQueryOfReply]
-    change Sum.inr (Sum.inr (Sum.inl (PlainNetQ.deliverCommit
-      (extractROCommit (roCommitRealNetPort.replyDecoder.decode
-        (roCommitRealNetPort.reply r)))))) = _
-    rw [roCommitRealNetPort.replyDecoder.decode_enc]
-  have hdecParty (out : Option CommitmentOutput) :
-      f (iE.reply (.inl (1, .query)) out) = decide (out = some .receipt) := by
-    dsimp only [f]
-    change decide (fcomPartyPort.replyDecoder.decode (fcomPartyPort.reply out) = some .receipt) = _
-    rw [fcomPartyPort.replyDecoder.decode_enc]
-  have hdel (e : EnvParam) (r : ROCommitRoutedR) :
-      deliverStep (e, iE.reply (.inr (.inr (.inl .readCommit))) r) =
-        iE.reply (.inr (.inr (.inl (.deliverCommit (extractROCommit r))))) <$>
-          ProbOracleComp.lowerWith iE e.replyBound
-            (ProbOracleComp.query (spec := ROExecSpec)
-              (.inr (.inr (.inl (.deliverCommit (extractROCommit r)))))) := by
-    dsimp only [deliverStep]
-    rw [hdecNet r]
-  refine ((mkQ (.inl (0, .commit true))).bind_with
-    (second := fun e _ => qStep (.inr (.inr (.inl .readCommit))) e >>=
-      fun w => deliverStep (e, w) >>= fun _ => f <$> qStep (.inl (1, .query)) e)
-    h2).congr fun e _ o t => congrArg (fun p => ProbOracleComp.runWith o p t) ?_
-  simp only [roCommitDeliverEnv, qStep, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure, map_eq_bind_pure_comp,
-    bind_assoc, pure_bind, Function.comp_apply]
-  congr 1
-  funext _
-  congr 1
-  funext r
-  rw [hdel e r]
-  simp only [ProbOracleComp.lowerWith, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-    Function.comp_apply, hdecParty]
-  rfl
-
-private def roIdealState (κ : ℕ) (s : ROCommitSimState) (f : ValComState Bool) :
-    (execMachine fcom.toProtocol (roCommitSim id id) κ ∅).State := (s, f)
+      rw [h]
+      realize_ppt
+    have h : extractROCommit = Sum.elim (fun _ => 0) (Sum.elim
+        (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0)
+        (fun _ => 0)) := funext fun r => by
+      rcases r with _ | (r | _)
+      · rfl
+      · cases r with
+        | ack => rfl
+        | commitMsg c => cases c <;> rfl
+        | openMsg _ => rfl
+      · rfl
+    rw [h]
+    realize_ppt
+  have hdel (c : ℕ) :
+      roCommitRealNetPort.query (.inr (.inl (.deliverCommit c))) =
+        true :: false :: true :: false :: encNat c := rfl
+  simp only [Environment.IsPPT, roCommitDeliverEnv, WordInterface.exec, WordInterface.sum,
+    WordInterface.net, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
+    Sum.map, Sum.elim_inl, Sum.elim_inr, hdel]
+  realize_ppt
 
 private theorem eval_exec_fcom_roCommitDeliverEnv (κ : ℕ) (z : List Bool) :
     ProbComp.eval (exec fcom.toProtocol (roCommitSim id id) ∅ roCommitDeliverEnv κ z) =
       PMF.pure true := by
-  have hInit : (execMachine fcom.toProtocol (roCommitSim id id) κ ∅).init =
-      pure (roIdealState κ {} .idle) := rfl
-  have hStep1 : ((execMachine fcom.toProtocol (roCommitSim id id) κ ∅).handle
-      (.inl (0, .commit true))).run (roIdealState κ {} .idle) =
-      pure (none, roIdealState κ {} (.committed true false)) := rfl
-  have hStep2 : ((execMachine fcom.toProtocol (roCommitSim id id) κ ∅).handle
-      (.inr (.inr (.inl .readCommit)))).run (roIdealState κ {} (.committed true false)) =
-      (fun h : ℕ =>
-        ((.inr (.inl (.commitMsg (some h))) : ROCommitRoutedR),
-          roIdealState κ { simCommit := some h } (.committed true false))) <$>
-        ProbOracleComp.sample (dyadicSample id κ) := by
-    change Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter (∅ : Finset (Fin 2)) (fcom.toProtocol κ ∅)).runFrom
-        (liftNet (((roCommitSim id id κ ∅).handle (.inr (.inl .readCommit))).run {}))
-        (.committed true false) = _
-    simp only [roCommitSim, StateT.run, liftNet, queryNet, Finset.notMem_empty, ↓reduceIte]
-    erw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
-      Machine.runFrom_query]
-    change Equiv.prodAssoc _ _ _ <$>
-      (pure (Sum.inr (some ValComOutput.receipt), ValComState.committed true false) >>= _) = _
-    erw [pure_bind, Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-      Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left]
-    rfl
-  have hStep3 (h : ℕ) : ((execMachine fcom.toProtocol (roCommitSim id id) κ ∅).handle
-      (.inr (.inr (.inl (.deliverCommit h))))).run
-        (roIdealState κ { simCommit := some h } (.committed true false)) =
-      pure ((.inr (.inl .ack) : ROCommitRoutedR),
-        roIdealState κ { simCommit := some h, recState := .committed h }
-          (.committed true true)) := by
-    change Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter (∅ : Finset (Fin 2)) (fcom.toProtocol κ ∅)).runFrom
-        (liftNet (((roCommitSim id id κ ∅).handle (.inr (.inl (.deliverCommit h)))).run
-          { simCommit := some h }))
-        (.committed true false) = _
-    simp only [roCommitSim, StateT.run, liftNet, queryNet, Finset.notMem_empty, ↓reduceIte]
-    erw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
-      Machine.runFrom_query]
-    change Equiv.prodAssoc _ _ _ <$>
-      (pure (Sum.inr none, ValComState.committed true true) >>= _) = _
-    erw [pure_bind, Machine.liftRightProgram_pure, Machine.runFrom_pure]
-    rfl
-  have hStep4 (h : ℕ) : ((execMachine fcom.toProtocol (roCommitSim id id) κ ∅).handle
-      (.inl (1, .query))).run
-        (roIdealState κ { simCommit := some h, recState := .committed h } (.committed true true)) =
-      pure (some .receipt,
-        roIdealState κ { simCommit := some h, recState := .committed h } (.committed true true)) :=
-    rfl
-  have hexec : exec fcom.toProtocol (roCommitSim id id) ∅ roCommitDeliverEnv κ z =
-      (dyadicSample id κ >>= fun _ => pure true) := by
-    simp only [exec, Machine.run, Machine.link, roCommitDeliverEnv, hInit,
-      Machine.runFrom_bind, Machine.runFrom_query,
-      Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
-      pure_bind, map_bind]
-    rw [hStep1]
-    simp only [Machine.closeProgram_pure, pure_bind]
-    rw [hStep2]
-    simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
-    refine bind_congr fun h => ?_
-    simp only [extractROCommit]
-    rw [hStep3 h]
-    simp only [Machine.closeProgram_pure, pure_bind]
-    rw [hStep4 h]
-    simp only [Machine.closeProgram_pure, pure_bind, Machine.runFrom_pure, map_pure]
-    rfl
-  rw [hexec]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+  rw [← ROCommitmentInternal.g2_to_ideal id id (Finset.notMem_empty 0) roCommitDeliverEnv κ z]
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  simp only [roCommitDeliverEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, ROCommitmentInternal.g2Step, Finset.notMem_empty, h10,
+    Bool.false_eq_true, ↓reduceIte, ValComState.committed, PMF.map, Function.comp_apply,
+    PMF.bind_bind, PMF.pure_bind, extractROCommit, decide_true, PMF.bind_const]
 
 example :
     (∀ (κ : ℕ) (z : List Bool),
