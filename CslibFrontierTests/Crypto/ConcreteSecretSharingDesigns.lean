@@ -230,7 +230,6 @@ example :
 /-! ### 4. Symmetric `Or.inl` and `Or.inr` branches of `threshold_two_two_candidate_separation` -/
 
 example :
-    letI : Fact (Nat.Prime 5) := ⟨by decide⟩
     let assignConst : Fin 3 → Finset (Fin 2) := fun _ => {0}
     let S := additiveUniformAccessScheme 1 (ZMod 5)
     let P := PMF.uniformOfFintype (Fin 1 → ZMod 5)
@@ -279,7 +278,6 @@ example :
   exact zero_ne_one h0
 
 example :
-    letI : Fact (Nat.Prime 5) := ⟨by decide⟩
     let assignFull : Fin 3 → Finset (Fin 2) := fun _ => {0, 1}
     let S := additiveUniformAccessScheme 1 (ZMod 5)
     let P := PMF.uniformOfFintype (Fin 1 → ZMod 5)
