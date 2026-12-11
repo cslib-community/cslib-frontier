@@ -917,16 +917,17 @@ theorem encard_reachable_surfaceCfg_le [Fintype StackSym] [Fintype State]
 
 /-- Exponential form: the number of reachable surface configurations under work space `s` is at
 most `(n + 2) * a * 2 ^ (c * s)` with constants `a, c` depending only on `k`, `StackSym`, and
-`State`. -/
-theorem encard_reachable_surfaceCfg_le_pow [Finite StackSym] [Finite State]
-    (M : AuxPDA k Bool StackSym State) :
-    ∃ a c : ℕ, ∀ (input : List Bool) (s : ℕ), M.RunsInSpace input s →
+`State` (uniformly over all `M : AuxPDA k Bool StackSym State`). -/
+theorem encard_reachable_surfaceCfg_le_pow (k : ℕ) (StackSym State : Type*)
+    [Finite StackSym] [Finite State] :
+    ∃ a c : ℕ, ∀ (M : AuxPDA k Bool StackSym State) (input : List Bool) (s : ℕ),
+      M.RunsInSpace input s →
       (Set.range fun p : M.ComputationPath input => p.last.surface).encard ≤
         (input.length + 2) * a * 2 ^ (c * s) := by
   have : Fintype StackSym := Fintype.ofFinite StackSym
   have : Fintype State := Fintype.ofFinite State
   obtain ⟨a₀, c₀, hpow⟩ := Turing.storageBound_le_pow (Symbol := Bool) (State := State) (k := k)
-  refine ⟨(Fintype.card StackSym + 1) * 3 * a₀, c₀ * k, fun input s hs => ?_⟩
+  refine ⟨(Fintype.card StackSym + 1) * 3 * a₀, c₀ * k, fun _ input s hs => ?_⟩
   refine (encard_reachable_surfaceCfg_le hs).trans ?_
   have hle : surfaceCfgBound StackSym State k input.length (k * s) ≤
       (input.length + 2) * ((Fintype.card StackSym + 1) * 3 * a₀) * 2 ^ (c₀ * k * s) := by
