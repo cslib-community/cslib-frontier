@@ -16,9 +16,9 @@ import CslibFrontier.Probability.PMF.Bind
 # Shifted-Key Dual-Mode DDH 1-out-of-2 OT Core: Fixed-CRS Execution Plumbing
 
 Publicly re-exports `DualMode` and `Protocol` for the shifted-key variant of the dual-mode DDH
-cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5), confines the internal step
-evaluators and machine plumbing (`evalFotSimProg`, `pvwIdealFromInit`, `pvwFixedStep`,
-`pvwIdealStep`, `paramInitMachine`, `otState_receiverOutput_exists`) to
+cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5; locator not verified), confines
+the internal step evaluators and machine plumbing (`evalFotSimProg`, `pvwIdealFromInit`,
+`pvwFixedStep`, `pvwIdealStep`, `paramInitMachine`, `otState_receiverOutput_exists`) to
 `Cslib.Crypto.Protocols.UC.PVWOTInternal`, and supplies the fixed-CRS reduction
 `eval_exec_pvwOTProtocolIdeal_eq_fixedCRS` in the single-session local
 $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
@@ -43,8 +43,8 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
-  OT protocol, and DDH instantiation).
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified; dual-mode
+  cryptosystems, generic UC OT protocol, and DDH instantiation).
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: local CRS
   functionality $\mathcal{F}_{\mathrm{crs}}$.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
@@ -169,7 +169,7 @@ theorem evalFotSimProg_query_inl_of_mem {C : Finset (Fin 2)} {i : Fin 2} (hi : i
 
 /-- Typed closed step of `pvwFixedCRSMachine` (with concrete state type `PVWState`). -/
 @[expose] noncomputable def pvwFixedStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : PVWCRS) (C : Finset (Fin 2)) (q) (st : PVWState) :
+    (crs : CRSTriple) (C : Finset (Fin 2)) (q) (st : PVWState) :
     PMF (PVWExecSpec q × PVWState) :=
   Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle q).run st)
 
@@ -239,16 +239,16 @@ private abbrev fcrsMach (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc
 
 private noncomputable def evalPVWFcrs {α : Type} (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2))
-    (p : ProbOracleComp (partySpec 2 Unit PVWCRS) α) (crs : PVWCRS) : PMF (α × PVWCRS) :=
+    (p : ProbOracleComp (partySpec 2 Unit CRSTriple) α) (crs : CRSTriple) : PMF (α × CRSTriple) :=
   Machine.closeEval ((fcrsMach F d κ C).runFrom (liftParty p) (crs : (fcrsMach F d κ C).State))
 
 private theorem evalPVWFcrs_pure {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (a : α) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (a : α) (crs : CRSTriple) :
     evalPVWFcrs F d κ C (pure a) crs = PMF.pure (a, crs) := rfl
 
 private theorem evalPVWFcrs_bind {α β : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (p : ProbOracleComp (partySpec 2 Unit PVWCRS) α)
-    (k : α → ProbOracleComp (partySpec 2 Unit PVWCRS) β) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (p : ProbOracleComp (partySpec 2 Unit CRSTriple) α)
+    (k : α → ProbOracleComp (partySpec 2 Unit CRSTriple) β) (crs : CRSTriple) :
     evalPVWFcrs F d κ C (p >>= k) crs =
       (evalPVWFcrs F d κ C p crs).bind fun x => evalPVWFcrs F d κ C (k x.1) x.2 := by
   let M := fcrsMach F d κ C
@@ -259,7 +259,7 @@ private theorem evalPVWFcrs_bind {α β : Type} (F : DecodablePrimeOrderGroupFam
       (Machine.closeEval_bind _ _))
 
 private theorem evalPVWFcrs_sample {α : Type} (F : DecodablePrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (sp : ProbComp α) (crs : PVWCRS) :
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (sp : ProbComp α) (crs : CRSTriple) :
     evalPVWFcrs F d κ C (ProbOracleComp.sample sp) crs = sp.eval.map (·, crs) := by
   let M := fcrsMach F d κ C
   let s : M.State := crs
@@ -269,8 +269,8 @@ private theorem evalPVWFcrs_sample {α : Type} (F : DecodablePrimeOrderGroupFami
       ((Machine.closeEval_map _ _).trans (congrArg (PMF.map _) (Machine.closeEval_sample sp))))
 
 private theorem evalPVWFcrs_query_of_notMem (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (crs : PVWCRS) :
-    evalPVWFcrs F d κ C (ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (i, ())) crs =
+    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (crs : CRSTriple) :
+    evalPVWFcrs F d κ C (ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (i, ())) crs =
       PMF.pure (some crs, crs) := by
   let M := fcrsMach F d κ C
   let s : M.State := crs
@@ -295,7 +295,7 @@ private theorem closeEval_stateT_map {S α β : Type} (f : α → β)
   rw [StateT.run_map, Machine.closeEval_map]
 
 private theorem fixedCRS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OTInput Bool) (st : PVWState) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OTInput Bool) (st : PVWState) (crs : CRSTriple) :
     Machine.closeEval (((corruptRouter C (pvwOTProtocolIdeal F d κ C)).handle (.inl (i, x))).run
         (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle (.inl (i, x))).run (st, crs)) := by
@@ -330,7 +330,7 @@ private theorem fixedCRS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
         simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
 
 private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (nq : PVWNetQ) (st : PVWState) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (nq : PVWNetQ) (st : PVWState) (crs : CRSTriple) :
     Machine.closeEval (((corruptRouter C (pvwOTProtocolIdeal F d κ C)).handle
         (.inr (.inr (.inl nq)))).run (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
@@ -340,7 +340,7 @@ private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
   let H := pvwOTHybridAtIdeal F (d κ) C; let hst : H.State := st
   have hL : Machine.closeEval (((corruptRouter C P).handle (.inr (.inr (.inl nq)))).run ps) =
       (evalPVWFcrs F d κ C ((H.handle (.inr nq)).run hst) crs).map
-        (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × PVWCRS))) := by
+        (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × CRSTriple))) := by
     change Machine.closeEval ((Sum.inr <$> P.handle (.inr (.inl nq))).run ps) = _
     rw [closeEval_stateT_map]
     have h2 : Machine.closeEval ((P.handle (.inr (.inl nq))).run ps) =
@@ -353,7 +353,7 @@ private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
     rw [h2, PMF.map_comp]; rfl
   refine hL.trans ?_
   change (evalPVWFcrs F d κ C (((pvwOTHybridAtIdeal F (d κ) C).handle (.inr nq)).run st) crs).map
-    (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × PVWCRS))) =
+    (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × CRSTriple))) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
         (.inr (.inr (.inl nq)))).run (st, crs))
   dsimp only [pvwOTHybridAtIdeal, fixedCRSWithSample, paramInitMachine, pvwFixedCRSMachine,
@@ -385,14 +385,14 @@ private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
         simp only [evalPVWFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
 
 private theorem fixedCRS_step_fcrs (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 Unit Unit) (st : PVWState) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 Unit Unit) (st : PVWState) (crs : CRSTriple) :
     Machine.closeEval (((corruptRouter C (pvwOTProtocolIdeal F d κ C)).handle
         (.inr (.inr (.inr q)))).run (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
         (.inr (.inr (.inr q)))).run (st, crs)) := by
   let M := fcrsMach F d κ C; let s : M.State := crs
   let P := pvwOTProtocolIdeal F d κ C; let ps : P.State := (st, crs)
-  let stH : (hybridWrap (NQ := RoutedNetQ 2 Unit Unit) (NR := RoutedNetR PVWCRS PVWCRS)
+  let stH : (hybridWrap (NQ := RoutedNetQ 2 Unit Unit) (NR := RoutedNetR CRSTriple CRSTriple)
       (pvwOTHybridIdeal F d κ C)).State := st
   let F0 := (fcrs 2 (pvwRealCRS F.toPrimeOrderGroupFamily d)).toProtocol κ C
   let s0 : F0.State := crs
@@ -405,7 +405,7 @@ private theorem fixedCRS_step_fcrs (F : DecodablePrimeOrderGroupFamily) (d : ℕ
       M.runFrom ((fun r => (Sum.inr r, stH)) <$> ProbOracleComp.query (.inr q)) s) = _
     rw [Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_map, Machine.closeEval_map,
       PMF.map_comp]; rfl
-  let r : RoutedNetR PVWCRS PVWCRS := match q with
+  let r : RoutedNetR CRSTriple CRSTriple := match q with
     | .inl (i, ()) => .inl (if i ∈ C then some crs else none)
     | .inr () => .inr crs
   have hm : Machine.closeEval ((M.handle (.inr q)).run s) = PMF.pure (r, s) := by

@@ -196,18 +196,19 @@ Two places keep projections, as standing exceptions:
   ([#1764](https://github.com/cslib-community/cslib-frontier/issues/1764)). Use projections there,
   or bind the hypothesis in the theorem's own signature.
 
-`scripts/check_projection_chains.py` counts the chains of depth 2 or more in each module's public
-statements and public definition bodies — dotted chains (`c.1.2`), nested or mixed
-`Prod.fst`/`Prod.snd` applications (`Prod.fst (Prod.snd p)`), and projections chained through a
-`let`-bound projection alias (`let rest := p.2; rest.1`) — leaving out proofs, these two
-exceptions, point-free composition (`Prod.fst ∘ Prod.snd`), and named accessors. CI fails a pull
-request when a module it changes has more chains than its entry in
-`scripts/projection_chains_baseline.json`, or than it had at the merge base unless the pull request
-raises the entry; a new module starts at 0. Removing chains needs no baseline edit, which keeps
-pull requests from colliding on neighbouring lines of the baseline in the merge queue; a periodic
-`--update-baseline --all` prunes stale entries. Edit the baseline only to raise an entry on
-purpose, as for a moved module (`--update-baseline --allow-increase`). `--list PREFIX` shows the
-remaining chains of an area.
+`scripts/frontier_lint.py projections` checks chains of depth 2 or more in each module's public
+statements and public definition bodies against compiled `.olean` outputs — dotted chains (`c.1.2`),
+nested or mixed `Prod`/`PProd`/`Sigma`/`PSigma` `.fst`/`.snd` applications (`Prod.fst (Prod.snd p)`),
+and projections chained through a `let`-bound projection alias (`let rest := p.2; rest.1`) — leaving
+out proofs (including term-mode proof fields via `Meta.isProof`), these two exceptions, point-free
+composition (`Prod.fst ∘ Prod.snd`), and named accessors. `scripts/projection_chains_baseline.json`
+records each baselined `(declaration, chain)` entry; CI fails a pull request when a module it
+changes introduces an unbaselined chain or re-introduces one over a stale baseline entry (checked
+against `$BASE`), or when the baseline increases relative to `$BASE` (honoring renames); a new
+module starts at 0. Removing chains needs no baseline edit, which keeps pull requests from
+colliding on neighbouring lines of the baseline in the merge queue; a periodic
+`--update-baseline --all` prunes stale entries. `--list PREFIX` shows the remaining chains of an
+area.
 
 **Readable encodings** ([#1656](https://github.com/cslib-community/cslib-frontier/issues/1656)).
 An encoding is part of what a statement claims, so statements show it; they should not make the

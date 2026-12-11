@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import CslibFrontier.Crypto.Negligible.Basic
@@ -725,14 +726,11 @@ theorem realIdealAE_of_indcca_of_ciphertextIntegrity {E : SymmetricCipher} (hcca
   obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
   obtain ⟨decBound, hdecBoundPoly, hdecBound⟩ := E.exists_decryption_length_bound
   have hred := isOraclePPT_aeToCCAAdversary hctBoundPoly hdecBoundPoly hadversary
-  obtain ⟨cq, dq, hqbounds⟩ := hred.query_bounds
-  let Q : ℕ → ℕ := fun n => cq * (n + 2) ^ dq
-  have hQPoly : ComputableInPolyTime Q encUnary encUnary := by
-    dsimp only [Q]; fun_prop
+  obtain ⟨Q, hQPoly, -, hqbounds⟩ := hred.exists_computable_queryBound
   have hq (n : ℕ) : IsDecryptionQueryBounded (aeToCCAAdversary ctBound decBound adversary n [])
       (Q n) :=
     isDecryptionQueryBounded_of_isQueryBounded <| by
-      simpa only [Q, List.length_nil, Nat.add_zero] using (hqbounds n []).1
+      simpa only [List.length_nil, Nat.add_zero] using (hqbounds n []).1
   have hccaNeg := hcca _ hred
   have hciNeg := hci.negligible
     (ccaToCIAdversary ctBound Q true (aeToCCAAdversary ctBound decBound adversary))
