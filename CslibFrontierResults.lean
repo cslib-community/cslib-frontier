@@ -389,6 +389,7 @@ import CslibFrontierResults.Entries.EvolutionaryStability
 import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
 import CslibFrontierResults.Entries.BooleanAggregation
 import CslibFrontierResults.Entries.SemanticPolynomialCalculus
+import CslibFrontierResults.Entries.ExpansionPseudoReduction
 import CslibFrontierResults.Entries.SL2F4OreCommutator
 import CslibFrontierResults.Entries.LupanovRectifier
 import CslibFrontierResults.Entries.IrregularMooreBound
