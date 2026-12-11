@@ -12,20 +12,21 @@ import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Cut
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Consolidate
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Fibonacci Heap with Handles: Initialization and Operation Specifications
 
-This file proves the exact-Word-RAM specifications for initialization (`allocSpan`, `initSetup`,
-`incCur`), all five priority-queue operations (`isEmptyCode`, `getCode`, `insertCode`,
-`decreaseKeyCode`, `extractMinCode`), and the unified dispatcher (`dispatchCode`) of the key–value
-Fibonacci heap with handles defined in
+This file proves the exact-Word-RAM specifications for initialization (`allocSpan`, `initSetup`),
+all five priority-queue operations (`isEmptyCode`, `getCode`, `insertCode`, `decreaseKeyCode`,
+`extractMinCode`), and the unified dispatcher (`dispatchCode`) of the key–value Fibonacci heap
+with handles defined in
 `CslibFrontier/DataStructure/PriorityQueue/WordRAM/FibonacciHeap/MinPQ/Program.lean`.
 
 ## Main results
 
 * `Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.allocSpan_exec`,
-  `initSetup_exec`, `incCur_eval`: `O(1)` span allocation and zeroed-memory initialization.
+  `initSetup_exec`: `O(1)` span allocation and zeroed-memory initialization.
 * `Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.isEmptyCode_exec`,
   `getCode_exec`, `insertCode_exec`, `decreaseKeyCode_exec`, `extractMinCode_exec`:
   per-operation correctness, memory framing, and amortized instruction bounds against `AllocRep`.
@@ -99,20 +100,23 @@ private theorem freeStack_idx_cons {α : Type*} (a : α) (l : List α) (j : ℕ)
     f42 FibonacciHeap.argK = argK := by
   decide
 
-/-! ## Initialization: `incCur_eval`, `allocSpan_exec`, `initSetup_exec` -/
+private theorem f42_ne_scratch (j : Fin rFib) (hj : FibonacciHeap.inputReg j = false) :
+    f42 j ≠ argV ∧ f42 j ≠ freshReg ∧ f42 j ≠ freeTopReg ∧ f42 j ≠ s0 ∧ f42 j ≠ outValReg := by
+  have hj_in := inputReg_f42_of_false j hj
+  exact ⟨fun e => Bool.noConfusion (e ▸ hj_in),
+    fun e => freshReg_notMem_range ⟨j, e⟩,
+    fun e => freeTopReg_notMem_range ⟨j, e⟩,
+    fun e => Bool.noConfusion (e ▸ hj_in),
+    fun e => outValReg_notMem_range ⟨j, e⟩⟩
 
-theorem incCur_eval {w : ℕ} {x : Data rMinPQ} (h1 : x.regs oneReg = 1)
-    (hfit : Fits w (x.regs curReg + 1)) :
-    (Op.exactBin .add curReg curReg oneReg).eval w x =
-      some (x.set curReg (x.regs curReg + 1)) := by
-  rw [Op.eval_exactBin]
-  simp only [BinOp.evalExact, h1, Option.bind_some]
-  exact Data.put_of_fits hfit
+/-! ## Initialization: `allocSpan_exec`, `initSetup_exec` -/
 
 section Ops
 
 variable {n_max U V w base : ℕ}
 
+/-- `allocSpan` computes the `base` and `base + space n_max` frontier registers in at most
+`15` `Basis.exact` instructions without modifying memory. -/
 theorem allocSpan_exec (hS : Fits w (base + space n_max))
     {x : Data rMinPQ} (hx : x.Bounded w) (hfr : x.regs outerFrontierReg = base)
     (hpar : ∀ j : Fin 1, x.regs (![nReg] j) = ![n_max] j) :
@@ -139,6 +143,8 @@ theorem allocSpan_exec (hS : Fits w (base + space n_max))
     rw [Subsingleton.elim j 0]
     wram_simp [hn_fib]
 
+/-- `initSetup` initializes an empty `MinPQ` representation from zeroed memory in at most
+`18` `Basis.exact` instructions with non-positive potential. -/
 theorem initSetup_exec {x₁ : Data rMinPQ}
     (hx₁ : x₁.Bounded w) (hb₁ : x₁.regs baseReg = base)
     (hfr₁ : x₁.regs outerFrontierReg = base + space n_max)
@@ -187,26 +193,42 @@ theorem initSetup_exec {x₁ : Data rMinPQ}
 
 /-! ## Operation specifications: `isEmptyCode`, `getCode`, `insertCode`, `decreaseKeyCode` -/
 
+private theorem AllocRep.of_extend
+    {s' : PriorityQueue.MinPQ.AllocState n_max} {x₀ : Data rMinPQ} {y_fib : Data rFib}
+    (hby : (y_fib.extend f42 x₀).Bounded w)
+    (hinv : FibonacciHeap.FibInv n_max U w base (PriorityQueue.MinPQ.toIndexed s'.entries) y_fib)
+    (hwf : s'.WellFormed)
+    (hfr : x₀.regs outerFrontierReg = base + space n_max)
+    (hfb : x₀.regs freeBaseReg = base + FibonacciHeap.space n_max + n_max)
+    (hfresh : x₀.regs freshReg = s'.fresh)
+    (htop : x₀.regs freeTopReg = s'.freeList.length)
+    (hmod : Modifies (Block.mk base (FibonacciHeap.space n_max)).footprint x₀.mem y_fib.mem)
+    (hok : ∀ {h u v}, s'.entries h = some (u, v) → EntryInv n_max U V base x₀ h u v)
+    (hfree : ∀ (i : ℕ) (hi : i < s'.freeList.length),
+      x₀.mem (base + FibonacciHeap.space n_max + n_max + (s'.freeList.length - 1 - i)) =
+        (s'.freeList[i]).val) :
+    AllocRep n_max U V w base s' (y_fib.extend f42 x₀) where
+  bounded := hby
+  fibInv := (Data.comap_extend f42_injective y_fib x₀).symm ▸ hinv
+  wellFormed := hwf
+  regs_outerFrontier := by wram_simp [hfr]
+  regs_freeBase := by wram_simp [hfb]
+  regs_fresh := by wram_simp [hfresh]
+  regs_freeTop := by wram_simp [htop]
+  entry_ok hsh := (hok hsh).of_mem_eq (hmod _ (notMem_fib_footprint_of_ge (Nat.le_add_right _ _)))
+  mem_free i hi := (hmod _ (notMem_fib_footprint_of_ge (by omega))).trans (hfree i hi)
+
 private theorem AllocRep.extend_unchanged
     {s : PriorityQueue.MinPQ.AllocState n_max} {x : Data rMinPQ} {y_fib : Data rFib}
     (hrep : AllocRep n_max U V w base s x) (hby : (y_fib.extend f42 x).Bounded w)
     (hinv : FibonacciHeap.FibInv n_max U w base (PriorityQueue.MinPQ.toIndexed s.entries) y_fib)
     (hmod : Modifies (Block.mk base (FibonacciHeap.space n_max)).footprint x.mem y_fib.mem) :
-    AllocRep n_max U V w base s (y_fib.extend f42 x) where
-  bounded := hby
-  fibInv := by
-    rw [Data.comap_extend f42_injective]
-    exact hinv
-  wellFormed := hrep.wellFormed
-  regs_outerFrontier := by wram_simp [hrep.regs_outerFrontier]
-  regs_freeBase := by wram_simp [hrep.regs_freeBase]
-  regs_fresh := by wram_simp [hrep.regs_fresh]
-  regs_freeTop := by wram_simp [hrep.regs_freeTop]
-  entry_ok hsh :=
-    (hrep.entry_ok hsh).of_mem_eq (hmod _ (notMem_fib_footprint_of_ge (Nat.le_add_right _ _)))
-  mem_free i hi :=
-    (hmod _ (notMem_fib_footprint_of_ge (by omega))).trans (hrep.mem_free i hi)
+    AllocRep n_max U V w base s (y_fib.extend f42 x) :=
+  AllocRep.of_extend hby hinv hrep.wellFormed hrep.regs_outerFrontier hrep.regs_freeBase
+    hrep.regs_fresh hrep.regs_freeTop hmod hrep.entry_ok hrep.mem_free
 
+/-- `isEmptyCode` tests whether the priority queue is empty in at most `3` amortized
+instructions, preserving `AllocRep` and memory framing. -/
 theorem isEmptyCode_exec
     {s : PriorityQueue.MinPQ.AllocState n_max} {x : Data rMinPQ}
     (hrep : AllocRep n_max U V w base s x) :
@@ -229,6 +251,8 @@ theorem isEmptyCode_exec
   · rw [potential_extend]
     exact hpot_fib
 
+/-- `getCode` looks up handle `h` and its satellite value in at most `11` amortized
+instructions, preserving `AllocRep` and memory framing. -/
 theorem getCode_exec
     {s : PriorityQueue.MinPQ.AllocState n_max} {x : Data rMinPQ}
     (h : Fin n_max) (hrep : AllocRep n_max U V w base s x) (hv_reg : x.regs argV = h.val) :
@@ -240,7 +264,6 @@ theorem getCode_exec
       t + potential y ≤ 11 + potential x := by
   have hS := hrep.fits_stop
   have hsp := space_eq_fib_add n_max
-  -- Run the inner `getKeyCode` and lift its result into the extended state.
   obtain ⟨y_fib, t1, he_fib, hdec_fib, hinv_fib, hmod_fib, hpot_fib⟩ :=
     FibonacciHeap.getKeyCode_exec h hrep.fibInv hv_reg
   simp only [PQCode.decode, FibonacciHeap.code, PriorityQueue.MinPQ.toIndexed_apply,
@@ -251,15 +274,11 @@ theorem getCode_exec
   have hy_v : y_fib.regs FibonacciHeap.argV = h.val := (he_fib.regs_eq (by decide)).trans hv_reg
   have hfinish {y : Data rMinPQ} {t₂ : ℕ} (ht : t₂ ≤ 4) (hby : y.Bounded w)
       (hreg_y : ∀ i : Fin rMinPQ, inputReg i = false → y.regs i = (y_fib.extend f42 x).regs i)
-      (hmem_y : y.mem = (y_fib.extend f42 x).mem)
-      (hdec_y : decode (n_max := n_max) (U := U) (V := V) (.get h) y.regs =
-        some (PriorityQueue.MinPQ.stepAlloc s (.get h)).2) :
-      decode (n_max := n_max) (U := U) (V := V) (.get h) y.regs =
-        some (PriorityQueue.MinPQ.stepAlloc s (.get h)).2 ∧
+      (hmem_y : y.mem = (y_fib.extend f42 x).mem) :
       AllocRep n_max U V w base (PriorityQueue.MinPQ.stepAlloc s (.get h)).1 y ∧
       Modifies (Block.mk base (space n_max)).footprint x.mem y.mem ∧
       (t₂ + t1) + potential y ≤ 11 + potential x :=
-    ⟨hdec_y, hrep1.supported hreg_y (fun a _ => congrFun hmem_y a) hby,
+    ⟨hrep1.supported hreg_y (fun a _ => congrFun hmem_y a) hby,
       hmem_y ▸ modifies_of_fib hmod_fib, by
         rw [potential_supported hreg_y, potential_extend]
         change t1 + FibonacciHeap.potential y_fib ≤ 7 + potential x at hpot_fib
@@ -268,39 +287,31 @@ theorem getCode_exec
   unfold getCode
   wram_call he_fib canonical f42_injective
   refine WP.bounded hrep1.bounded ?_
-  -- Branch on whether handle `h` is present in `s.entries`.
   cases hsh : s.entries h with
   | none =>
     simp only [hsh, Option.map_none] at hdec_fib
-    have hfl0 : y_fib.regs FibonacciHeap.outFlag = 0 := by
-      by_contra hne
-      simp only [hne, ↓reduceIte] at hdec_fib
-      nomatch hdec_fib
-    wram_exec * [hbase_fib.regs_zeroP, hfl0]
-    intro hby
-    refine hfinish (by omega) hby (regs_set_of_inputReg (by decide) _) rfl ?_
-    wram_simp [decode, PriorityQueue.MinPQ.stepAlloc, hsh, hfl0]
-    rfl
+    by_cases hfl0 : y_fib.regs FibonacciHeap.outFlag = 0
+    · wram_exec * [hbase_fib.regs_zeroP, hfl0]
+      intro hby
+      refine ⟨?_, hfinish (by omega) hby (regs_set_of_inputReg (by decide) _) rfl⟩
+      wram_simp [decode, PriorityQueue.MinPQ.stepAlloc, hsh, hfl0]
+      rfl
+    · simp [hfl0] at hdec_fib
   | some uv =>
     rcases uv with ⟨u, v⟩
     simp only [hsh, Option.map_some] at hdec_fib
-    have hfl_ne : y_fib.regs FibonacciHeap.outFlag ≠ 0 := by
-      intro h0
-      simp only [h0, ↓reduceIte] at hdec_fib
-      nomatch hdec_fib
-    have hok_eq : y_fib.regs FibonacciHeap.outK = u := by
-      simp only [hfl_ne, ↓reduceIte] at hdec_fib
-      exact Option.some.inj (Option.some.inj hdec_fib)
-    have hm_v : y_fib.mem (base + FibonacciHeap.space n_max + h.val) = v :=
-      (hrep1.entry_ok hsh).mem_val
-    wram_exec * [hbase_fib.regs_zeroP, hbase_fib.regs_frontierReg, hm_v, hfl_ne]
-    intro hby
-    refine hfinish (by omega) hby
-      (fun i hi => (regs_set_of_inputReg (r := outValReg) (by decide) _ i hi).trans
-        (regs_set_of_inputReg (r := s0) (by decide) _ i hi))
-      rfl ?_
-    wram_simp [decode, PriorityQueue.MinPQ.stepAlloc, hsh, hfl_ne, hok_eq]
-    rfl
+    by_cases hfl0 : y_fib.regs FibonacciHeap.outFlag = 0
+    · simp [hfl0] at hdec_fib
+    · simp only [hfl0, ↓reduceIte, Option.some.injEq] at hdec_fib
+      have hm_v : y_fib.mem (base + FibonacciHeap.space n_max + h.val) = v :=
+        (hrep1.entry_ok hsh).mem_val
+      wram_exec * [hbase_fib.regs_zeroP, hbase_fib.regs_frontierReg, hm_v, hfl0]
+      intro hby
+      refine ⟨?_, hfinish (by omega) hby
+        (fun i hi => (regs_set_of_inputReg (r := outValReg) (by decide) _ i hi).trans
+          (regs_set_of_inputReg (r := s0) (by decide) _ i hi)) rfl⟩
+      wram_simp [decode, PriorityQueue.MinPQ.stepAlloc, hsh, hfl0, hdec_fib]
+      rfl
 
 /-- Postcondition of `allocHandleBranch` capturing the allocated handle `h`, updated free-list
 `freeList'`, bump watermark `fresh'`, and resulting machine state `x1`. -/
@@ -311,7 +322,6 @@ private structure AllocHandlePost (n_max w base u v : ℕ)
   entry_none : s.entries h = none
   wellFormed : (PriorityQueue.MinPQ.AllocState.mk
     (Function.update s.entries h (some (u, v))) freeList' fresh').WellFormed
-  exec : ExecWithin w allocHandleBranch x x1 5
   bounded : x1.Bounded w
   mem_eq : x1.mem = x.mem
   regs_argV : x1.regs argV = h.val
@@ -327,7 +337,8 @@ private theorem allocHandleBranch_exec {u v : ℕ}
     {s : PriorityQueue.MinPQ.AllocState n_max} {x : Data rMinPQ}
     (hrep : AllocRep n_max U V w base s x)
     (hsz : PriorityQueue.MinPQ.size s.entries < n_max) :
-    ∃ h freeList' fresh' x1, AllocHandlePost n_max w base u v s x h freeList' fresh' x1 := by
+    ∃ h freeList' fresh' x1, ExecWithin w allocHandleBranch x x1 5 ∧
+      AllocHandlePost n_max w base u v s x h freeList' fresh' x1 := by
   have hfit_stop := hrep.fits_stop
   have hz0 := hrep.zeroP_eq
   have ho1 := hrep.oneP_eq
@@ -337,7 +348,8 @@ private theorem allocHandleBranch_exec {u v : ℕ}
   obtain ⟨hwf_le, _, _, _, hwf_sum⟩ := hrep.wellFormed
   obtain ⟨h, freeList', fresh', halloc, hh_none, hwf'⟩ :=
     PriorityQueue.MinPQ.allocHandle_spec hrep.wellFormed hsz u v
-  refine ⟨h, freeList', fresh', ?_⟩
+  have hsp := space_eq_fib_add n_max
+  refine ⟨h, freeList', fresh', WP.exists_execWithin (WP.bounded hrep.bounded ?_)⟩
   -- Split on whether `s.freeList` is empty (bump `freshReg`) or nonempty (pop `freeStack`).
   rcases hfl : s.freeList with _ | ⟨hd, tl⟩
   · have hfr_lt : s.fresh < n_max := by
@@ -347,56 +359,32 @@ private theorem allocHandleBranch_exec {u v : ℕ}
     simp only [PriorityQueue.MinPQ.allocHandle, hfl, hfr_lt, ↓reduceDIte,
       Option.some.injEq, Prod.mk.injEq] at halloc
     obtain ⟨rfl, rfl, rfl⟩ := halloc
-    have hsp := space_lower n_max
-    obtain ⟨x1, he, hb1, hm1, hv1, hfr1, htop1, hregs1⟩ :
-        ∃ x1, ExecWithin w allocHandleBranch x x1 5 ∧
-          x1.Bounded w ∧ x1.mem = x.mem ∧ x1.regs argV = s.fresh ∧
-          x1.regs freshReg = s.fresh + 1 ∧ x1.regs freeTopReg = 0 ∧
-          (∀ i : Fin rMinPQ, i ≠ argV → i ≠ freshReg → i ≠ freeTopReg → i ≠ s0 →
-            x1.regs i = x.regs i) := by
-      refine WP.exists_execWithin (WP.bounded hrep.bounded ?_)
-      wram_exec * [allocHandleBranch, hfl, List.length_nil]
-      intro hb1
-      refine ⟨by omega, hb1, rfl, by wram_simp, by wram_simp, ?_,
-        fun i h1 h2 _ _ => by wram_simp [h1, h2]⟩
-      wram_simp [htop, hfl]
-      rfl
-    exact ⟨x1, halloc_eq, hh_none, hwf', he, hb1, hm1, hv1, hfr1, htop1, hregs1,
+    wram_exec * [allocHandleBranch, hfl, List.length_nil]
+    intro hb1
+    exact ⟨by omega, halloc_eq, hh_none, hwf', hb1, rfl, by wram_simp, by wram_simp,
+      by wram_simp [htop, hfl], fun i h1 h2 _ _ => by wram_simp [h1, h2],
       fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
   · have halloc_eq := halloc
     simp only [PriorityQueue.MinPQ.allocHandle, hfl, Option.some.injEq, Prod.mk.injEq] at halloc
     obtain ⟨rfl, rfl, rfl⟩ := halloc
-    have htop_eq : x.regs freeTopReg = tl.length + 1 := by
-      rw [htop, hfl, List.length_cons]
+    have htop_eq : x.regs freeTopReg = tl.length + 1 := by rw [htop, hfl, List.length_cons]
     have htl_lt : tl.length < n_max := by
       rw [hfl, List.length_cons] at hwf_sum
       omega
     have hm_top : x.mem (base + FibonacciHeap.space n_max + n_max + tl.length) = hd.val := by
-      have h0 : 0 < s.freeList.length := by
-        simp only [hfl, List.length_cons]
-        omega
       simpa only [hfl, List.length_cons, Nat.add_sub_cancel, Nat.sub_zero,
-        List.getElem_cons_zero] using hrep.mem_free 0 h0
-    have hsp := space_eq_fib_add n_max
-    obtain ⟨x1, he, hb1, hm1, hv1, hfr1, htop1, hregs1⟩ :
-        ∃ x1, ExecWithin w allocHandleBranch x x1 5 ∧
-          x1.Bounded w ∧ x1.mem = x.mem ∧ x1.regs argV = hd.val ∧
-          x1.regs freshReg = s.fresh ∧ x1.regs freeTopReg = tl.length ∧
-          (∀ i : Fin rMinPQ, i ≠ argV → i ≠ freshReg → i ≠ freeTopReg → i ≠ s0 →
-            x1.regs i = x.regs i) := by
-      refine WP.exists_execWithin (WP.bounded hrep.bounded ?_)
-      wram_exec * [allocHandleBranch, hm_top]
-      intro hb1
-      exact ⟨by omega, hb1, rfl, by wram_simp, by wram_simp [hfresh], by wram_simp,
-        fun i h1 _ h3 h4 => by wram_simp [h1, h3, h4]⟩
-    refine ⟨x1, halloc_eq, hh_none, hwf', he, hb1, hm1, hv1, hfr1, htop1, hregs1, fun i hi => ?_⟩
-    have hi' : i + 1 < s.freeList.length := by
+        List.getElem_cons_zero] using hrep.mem_free 0 (by simp [hfl])
+    wram_exec * [allocHandleBranch, hm_top]
+    intro hb1
+    refine ⟨by omega, halloc_eq, hh_none, hwf', hb1, rfl, by wram_simp, by wram_simp [hfresh],
+      by wram_simp, fun i h1 _ h3 h4 => by wram_simp [h1, h3, h4], fun i hi => ?_⟩
+    have hfree_i := hrep.mem_free (i + 1) (by
       simp only [hfl, List.length_cons]
-      omega
-    have hfree_i := hrep.mem_free (i + 1) hi'
-    simp only [hfl, freeStack_idx_cons, List.getElem_cons_succ] at hfree_i
-    exact hfree_i
+      omega)
+    simpa only [hfl, freeStack_idx_cons, List.getElem_cons_succ] using hfree_i
 
+/-- `insertCode` allocates a fresh or recycled handle, stores satellite value `v`, and inserts
+key `u` into the inner Fibonacci heap in at most `129` amortized instructions. -/
 theorem insertCode_exec {u v : ℕ}
     {s : PriorityQueue.MinPQ.AllocState n_max} {x : Data rMinPQ}
     (hrep : AllocRep n_max U V w base s x)
@@ -411,100 +399,77 @@ theorem insertCode_exec {u v : ℕ}
   have hfit_stop := hrep.fits_stop
   have hsp := space_eq_fib_add n_max
   obtain ⟨hsz, hu_lt, hv_lt⟩ := hv
-  -- Step 1: allocate a fresh or recycled handle `h` and frame unchanged input registers.
-  obtain ⟨h, freeList', fresh', x1, hpost⟩ := allocHandleBranch_exec (u := u) (v := v) hrep hsz
+  -- Step 1: allocate handle `h` and write `val[h] ← v` into intermediate state `x2`.
+  obtain ⟨h, freeList', fresh', x1, hexec1, hpost⟩ :=
+    allocHandleBranch_exec (u := u) (v := v) hrep hsz
   have hh_lt := h.isLt
   have hvb := hrep.valBase_eq
-  have hfr := hrep.regs_outerFrontier
-  have hfb := hrep.regs_freeBase
   have hx1_regs := hpost.regs_other
   have hx1_vb : x1.regs valBaseReg = base + FibonacciHeap.space n_max := by regs_frame
   have hx1_inVal : x1.regs inValReg = v := by regs_frame
   have hx1_k : x1.regs argK = u := by regs_frame
-  -- Step 2: execute `allocHandleBranch` and write `val[h] ← v` into state `x2`.
   change WP w insertCode x fun y t => _
   unfold insertCode
-  wram_call hpost.exec
+  wram_call hexec1
   wram_exec *
-  let x2 := (x1.set s0 (base + FibonacciHeap.space n_max + h.val)).write
-    (base + FibonacciHeap.space n_max + h.val) v
-  have hb1 := hpost.bounded
-  have hb2 : x2.Bounded w := by
-    dsimp only [x2]
-    have : Fits w v := hval_reg ▸ hrep.bounded.1 inValReg
-    wram_bounded
-    fits
-  -- Step 3: re-establish `FibInv` on `x2.comap f42` and execute inner `FibonacciHeap.insertCode`.
+  set va := base + FibonacciHeap.space n_max + h.val
+  let x2 := (x1.set s0 va).write va v
+  have hb2 : x2.Bounded w :=
+    (hpost.bounded.set (by fits)).write (hval_reg ▸ hrep.bounded.1 inValReg)
+  -- Step 2: lift `FibInv` to `x2.comap f42` and execute inner `FibonacciHeap.insertCode`.
   have hreg2 : ∀ j : Fin rFib, FibonacciHeap.inputReg j = false →
       (x2.comap f42).regs j = (x.comap f42).regs j := fun j hj => by
-    have hj_in := inputReg_f42_of_false j hj
-    have h1 : f42 j ≠ argV := fun e => Bool.noConfusion (e ▸ hj_in)
-    have h2 : f42 j ≠ freshReg := fun e => freshReg_notMem_range ⟨j, e⟩
-    have h3 : f42 j ≠ freeTopReg := fun e => freeTopReg_notMem_range ⟨j, e⟩
-    have h4 : f42 j ≠ s0 := fun e => Bool.noConfusion (e ▸ hj_in)
+    obtain ⟨h1, h2, h3, h4, _⟩ := f42_ne_scratch j hj
     wram_simp [x2, h4, hx1_regs (f42 j) h1 h2 h3 h4]
   have hm1 := hpost.mem_eq
   have hmem2_fib : ∀ a ∈ (Block.mk base (FibonacciHeap.space n_max)).footprint,
-      (x2.comap f42).mem a = (x.comap f42).mem a := by
-    dsimp only [x2]
-    mem_frame
-  have hinv2 := FibonacciHeap.FibInv.supported hreg2 hmem2_fib (hb2.comap f42) hrep.fibInv
+      (x2.comap f42).mem a = (x.comap f42).mem a := fun a ha => by
+    have hne : a ≠ va := fun e => notMem_fib_footprint_of_ge (Nat.le_add_right _ _) (e ▸ ha)
+    simp only [x2, Data.comap_mem, Data.write_mem, Data.set_mem, Function.update_of_ne hne, hm1]
   obtain ⟨y_fib, t_fib, he_fib, hinv_fib, hmod_fib, hpot_fib⟩ :=
-    FibonacciHeap.insertCode_exec h u hinv2
+    FibonacciHeap.insertCode_exec h u
+      (FibonacciHeap.FibInv.supported hreg2 hmem2_fib (hb2.comap f42) hrep.fibInv)
       ⟨by simp only [PriorityQueue.MinPQ.toIndexed_apply, hpost.entry_none, Option.map_none],
-        hu_lt.le⟩
-      (by wram_simp [x2, hpost.regs_argV]) (by wram_simp [x2, hx1_k])
+        hu_lt.le⟩ (by wram_simp [x2, hpost.regs_argV]) (by wram_simp [x2, hx1_k])
   wram_call he_fib canonical f42_injective
   have hy_v : y_fib.regs FibonacciHeap.argV = h.val :=
     (he_fib.regs_eq (by decide)).trans (by wram_simp [x2, hpost.regs_argV])
-  -- Step 4: output `outV ← argV` and reconstruct `AllocRep` and potential bound.
+  -- Step 3: output `outV ← argV` and reconstruct `AllocRep` via `AllocRep.of_extend`.
   refine WP.bounded ((he_fib.rename f42_injective).bounded hb2) ?_
   wram_exec *
   intro hby
   have hreg_y3 := regs_set_of_inputReg (x := y_fib.extend f42 x2) (r := outV) (by decide) h.val
-  have hmod_x2 : Modifies (Block.mk base (space n_max)).footprint x.mem x2.mem :=
-    hm1 ▸ Modifies.write_of_owns (owns_val_addr hh_lt) v
-  refine ⟨?_, ?_, FibonacciHeap.modifies_block_trans hmod_x2 (modifies_of_fib hmod_fib), ?_⟩
+  refine ⟨?_, ?_,
+    FibonacciHeap.modifies_block_trans (hm1 ▸ Modifies.write_of_owns (owns_val_addr hh_lt) v)
+      (modifies_of_fib hmod_fib), ?_⟩
   · wram_simp [decode, PriorityQueue.MinPQ.stepAlloc, hpost.alloc_eq, hh_lt, Fin.eta]
     rfl
   · simp only [PriorityQueue.MinPQ.stepAlloc, hpost.alloc_eq]
-    refine AllocRep.supported hreg_y3 (fun _ _ => rfl) hby
-      { bounded := (he_fib.rename f42_injective).bounded hb2
-        fibInv := by
-          dsimp only
-          rw [Data.comap_extend f42_injective,
-            PriorityQueue.MinPQ.toIndexed_update_some s.entries h u v]
-          exact hinv_fib
-        wellFormed := hpost.wellFormed
-        regs_outerFrontier := by
-          wram_simp [x2]
-          regs_frame
-        regs_freeBase := by
-          wram_simp [x2]
-          regs_frame
-        regs_fresh := by wram_simp [x2, hpost.regs_fresh]
-        regs_freeTop := by wram_simp [x2, hpost.regs_freeTop]
-        entry_ok := fun {h' u' v'} hsh' => by
-          rcases eq_or_ne h' h with rfl | hne
-          · simp only [Function.update_self, Option.some.injEq, Prod.mk.injEq] at hsh'
-            obtain ⟨rfl, rfl⟩ := hsh'
-            refine ⟨hu_lt, hv_lt, ?_⟩
-            dsimp only [x2]
-            mem_frame
-          · simp only [Function.update_of_ne hne] at hsh'
-            have := Fin.val_ne_of_ne hne
-            refine (hrep.entry_ok hsh').of_mem_eq ?_
-            dsimp only [x2]
-            mem_frame
-        mem_free := fun i hi => by
-          have := hpost.mem_free i hi
-          dsimp only [x2]
-          mem_frame }
+    refine AllocRep.supported hreg_y3 (fun _ _ => rfl) hby (AllocRep.of_extend
+      ((he_fib.rename f42_injective).bounded hb2)
+      (by simpa only [PriorityQueue.MinPQ.toIndexed_update_some] using hinv_fib)
+      hpost.wellFormed
+      (by wram_simp [x2, hx1_regs outerFrontierReg (by decide) (by decide) (by decide) (by decide),
+        hrep.regs_outerFrontier])
+      (by wram_simp [x2, hx1_regs freeBaseReg (by decide) (by decide) (by decide) (by decide),
+        hrep.regs_freeBase])
+      (by wram_simp [x2, hpost.regs_fresh]) (by wram_simp [x2, hpost.regs_freeTop]) hmod_fib
+      (fun {h' u' v'} hsh' => by
+        rcases eq_or_ne h' h with rfl | hne
+        · obtain ⟨rfl, rfl⟩ := Option.some.inj (by simpa only [Function.update_self] using hsh')
+          exact ⟨hu_lt, hv_lt,
+            by simp only [x2, va, Data.write_mem, Data.set_mem, Function.update_self]⟩
+        · refine (hrep.entry_ok (by simpa only [Function.update_of_ne hne] using hsh')).of_mem_eq ?_
+          update_simp [x2, va] using congrFun hm1 _)
+      (fun i hi => by
+        update_simp [x2, va] using (congrFun hm1 _).trans (hpost.mem_free i hi)))
   · rw [potential_supported hreg_y3, potential_extend]
     have hpot2 : potential x2 = potential x := FibonacciHeap.potential_supported hreg2
     change t_fib + FibonacciHeap.potential y_fib ≤ 121 + potential x2 at hpot_fib
     omega
 
+/-- `decreaseKeyCode` lowers handle `h`'s key to `u'` in at most `330` amortized instructions,
+preserving satellite values, `AllocRep`, and memory framing. -/
 theorem decreaseKeyCode_exec
     {s : PriorityQueue.MinPQ.AllocState n_max} {x : Data rMinPQ}
     (h : Fin n_max) (u' : ℕ) (hrep : AllocRep n_max U V w base s x)
@@ -524,32 +489,22 @@ theorem decreaseKeyCode_exec
       ⟨⟨u, by simp only [PriorityQueue.MinPQ.toIndexed_apply, hsh, Option.map_some], hu'_le⟩,
         hu'_lt.le⟩ hv_reg hk_reg
   have he := he_fib.rename f42_injective
-  have hmem_ge a (ha : base + FibonacciHeap.space n_max ≤ a) :
-      (y_fib.extend f42 x).mem a = x.mem a :=
-    hmod_fib a (notMem_fib_footprint_of_ge ha)
   have hwf' :=
     (PriorityQueue.MinPQ.stepAlloc_refines_spec (U := U) (V := V) hrep.wellFormed
       (.decreaseKey h u') ⟨u, v, hsh, hu'_le⟩).2
   refine ⟨y_fib.extend f42 x, t, he, rfl, ?_, modifies_of_fib hmod_fib, ?_⟩
   · simp only [PriorityQueue.MinPQ.stepAlloc, hsh] at hwf' ⊢
-    exact
-      { bounded := he.bounded hrep.bounded
-        fibInv := by
-          rw [Data.comap_extend f42_injective, PriorityQueue.MinPQ.toIndexed_update_some]
-          exact hinv_fib
-        wellFormed := hwf'
-        regs_outerFrontier := by wram_simp [hrep.regs_outerFrontier]
-        regs_freeBase := by wram_simp [hrep.regs_freeBase]
-        regs_fresh := by wram_simp [hrep.regs_fresh]
-        regs_freeTop := by wram_simp [hrep.regs_freeTop]
-        entry_ok := fun {h' u₁ v₁} hsh' => by
-          rcases eq_or_ne h' h with rfl | hne
-          · simp only [Function.update_self, Option.some.injEq, Prod.mk.injEq] at hsh'
-            obtain ⟨rfl, rfl⟩ := hsh'
-            exact ⟨hu'_lt, he_old.val_lt, (hmem_ge _ (Nat.le_add_right _ _)).trans he_old.mem_val⟩
-          · simp only [Function.update_of_ne hne] at hsh'
-            exact (hrep.entry_ok hsh').of_mem_eq (hmem_ge _ (Nat.le_add_right _ _))
-        mem_free := fun i hi => (hmem_ge _ (by omega)).trans (hrep.mem_free i hi) }
+    refine AllocRep.of_extend (he.bounded hrep.bounded)
+      (by simpa only [PriorityQueue.MinPQ.toIndexed_update_some] using hinv_fib) hwf'
+      hrep.regs_outerFrontier hrep.regs_freeBase hrep.regs_fresh hrep.regs_freeTop hmod_fib
+      (fun {h' u₁ v₁} hsh' => by
+        rcases eq_or_ne h' h with rfl | hne
+        · simp only [Function.update_self, Option.some.injEq, Prod.mk.injEq] at hsh'
+          obtain ⟨rfl, rfl⟩ := hsh'
+          exact ⟨hu'_lt, he_old.val_lt, he_old.mem_val⟩
+        · simp only [Function.update_of_ne hne] at hsh'
+          exact hrep.entry_ok hsh')
+      hrep.mem_free
   · rw [potential_extend]
     exact hpot_fib
 
@@ -585,79 +540,65 @@ private theorem extractMin_pushFree_wp
       potential y = FibonacciHeap.potential y_fib := by
   have hfit_stop := hrep.fits_stop
   have hsp := space_eq_fib_add n_max
-  have hfr := hrep.regs_outerFrontier
-  have hfb := hrep.regs_freeBase
-  have hfresh := hrep.regs_fresh
-  have htop := hrep.regs_freeTop
-  obtain ⟨hwf_le, _, _, _, hwf_sum⟩ := hrep.wellFormed
-  have hh_lt := h.isLt
+  obtain ⟨_, _, _, _, hwf_sum⟩ := hrep.wellFormed
   have hsz_pos : 1 ≤ PriorityQueue.MinPQ.size s.entries :=
     Finset.card_pos.mpr ⟨h, PriorityQueue.MinPQ.mem_dom_iff.mpr ⟨u, v, hsh⟩⟩
   have hfl_lt : s.freeList.length < n_max := by omega
-  have hmem1_ge a (ha : base + FibonacciHeap.space n_max ≤ a) : y_fib.mem a = x.mem a :=
+  have hmem_ge a (ha : base + FibonacciHeap.space n_max ≤ a) : y_fib.mem a = x.mem a :=
     hmod_fib a (notMem_fib_footprint_of_ge ha)
   have hm_v : y_fib.mem (base + FibonacciHeap.space n_max + h.val) = v :=
-    (hmem1_ge _ (Nat.le_add_right _ _)).trans (hrep.entry_ok hsh).mem_val
-  have hwf' :=
-    (PriorityQueue.MinPQ.stepAlloc_refines_spec (U := U) (V := V)
-      hrep.wellFormed .extractMin trivial).2
+    (hmem_ge _ (Nat.le_add_right _ _)).trans (hrep.entry_ok hsh).mem_val
+  have hwf' := (PriorityQueue.MinPQ.stepAlloc_refines_spec (U := U) (V := V)
+    hrep.wellFormed .extractMin trivial).2
   have hbase_fib := fibBaseRegs hinv_fib
   -- Execute the non-empty branch reading `val[h]` and pushing `h` onto `freeStack`.
   refine WP.bounded hb1 ?_
-  wram_exec * [hbase_fib.regs_zeroP, hbase_fib.regs_oneP,
+  wram_exec * [hrep.regs_freeBase, hrep.regs_freeTop, hbase_fib.regs_zeroP, hbase_fib.regs_oneP,
     hbase_fib.regs_frontierReg, hm_v, hfl_ne]
   intro hby
   set x1 := y_fib.extend f42 x
+  set fa := base + FibonacciHeap.space n_max + n_max + s.freeList.length
+  let y1 := ((((x1.set s0 (base + FibonacciHeap.space n_max + h.val)).set outValReg v).set s0
+    fa).write fa h.val).set freeTopReg (s.freeList.length + 1)
   have hreg_fib : ∀ j : Fin rFib, FibonacciHeap.inputReg j = false →
-      (((((x1.set s0 (base + FibonacciHeap.space n_max + h.val)).set outValReg v).set s0
-        (base + FibonacciHeap.space n_max + n_max + s.freeList.length)).write
-        (base + FibonacciHeap.space n_max + n_max + s.freeList.length) h.val).set
-        freeTopReg (s.freeList.length + 1)).regs (f42 j) = (x1.comap f42).regs j := fun j hj => by
-    have hj_in := inputReg_f42_of_false j hj
-    have h1 : f42 j ≠ freeTopReg := fun e => freeTopReg_notMem_range ⟨j, e⟩
-    have h2 : f42 j ≠ s0 := fun e => Bool.noConfusion (e ▸ hj_in)
-    have h3 : f42 j ≠ outValReg := fun e => outValReg_notMem_range ⟨j, e⟩
-    wram_simp [x1, h1, h2, h3]
+      (y1.comap f42).regs j = (x1.comap f42).regs j := fun j hj => by
+    obtain ⟨_, _, h1, h2, h3⟩ := f42_ne_scratch j hj
+    wram_simp [y1, x1, h1, h2, h3]
   have hmem_fib : ∀ a ∈ (Block.mk base (FibonacciHeap.space n_max)).footprint,
-      Function.update y_fib.mem (base + FibonacciHeap.space n_max + n_max + s.freeList.length)
-        h.val a = y_fib.mem a := by
-    mem_frame
+      Function.update y_fib.mem fa h.val a = y_fib.mem a := by mem_frame
   -- Reconstruct `AllocRep` after removing `h` and pushing it onto `freeList`.
   simp only [PriorityQueue.MinPQ.stepAlloc, hfm'] at hwf' ⊢
   refine ⟨by omega, ?_, ?_,
-    Modifies.write_of_owns (owns_free_addr (base := base) hfl_lt) h.val, ?_⟩
-  · wram_simp [x1, decode, hfl_ne, hov_eq, hok_eq, hh_lt, Fin.eta]
+    Modifies.write_of_owns (owns_free_addr (base := base) hfl_lt) h.val,
+    by simpa only [x1, potential, Data.comap_extend f42_injective]
+      using FibonacciHeap.potential_supported hreg_fib⟩
+  · wram_simp [x1, decode, hfl_ne, hov_eq, hok_eq, h.isLt, Fin.eta]
     rfl
-  · exact
-      { bounded := hby
-        fibInv := FibonacciHeap.FibInv.supported hreg_fib hmem_fib (hby.comap f42) (by
-          dsimp only
-          rw [Data.comap_extend f42_injective, PriorityQueue.MinPQ.toIndexed_update_none]
-          exact hinv_fib)
-        wellFormed := hwf'
-        regs_outerFrontier := by wram_simp [x1, hfr]
-        regs_freeBase := by wram_simp [x1, hfb]
-        regs_fresh := by wram_simp [x1, hfresh]
-        regs_freeTop := by wram_simp [List.length_cons]
-        entry_ok := fun {h' u' v'} hsh' => by
-          rcases eq_or_ne h' h with rfl | hne
-          · simp only [Function.update_self, reduceCtorEq] at hsh'
-          · simp only [Function.update_of_ne hne] at hsh'
-            have := h'.isLt
-            refine (hrep.entry_ok hsh').of_mem_eq ?_
-            dsimp only [x1]
-            mem_frame
-        mem_free := by
-          rintro (_ | j) hi
-          · wram_simp [List.length_cons, Nat.add_sub_cancel, Nat.sub_zero, List.getElem_cons_zero]
-          · simp only [List.length_cons] at hi
-            have hm' := hrep.mem_free j (by omega)
-            rw [freeStack_idx_cons, List.getElem_cons_succ]
-            dsimp only [x1]
-            mem_frame }
-  · unfold potential
-    rw [FibonacciHeap.potential_supported hreg_fib, Data.comap_extend f42_injective]
+  · exact {
+      bounded := hby
+      fibInv := FibonacciHeap.FibInv.supported hreg_fib hmem_fib (hby.comap f42)
+        (by simpa only [x1, Data.comap_extend f42_injective,
+          PriorityQueue.MinPQ.toIndexed_update_none] using hinv_fib)
+      wellFormed := hwf'
+      regs_outerFrontier := by wram_simp [x1, hrep.regs_outerFrontier]
+      regs_freeBase := by wram_simp [x1, hrep.regs_freeBase]
+      regs_fresh := by wram_simp [x1, hrep.regs_fresh]
+      regs_freeTop := by wram_simp [List.length_cons]
+      entry_ok := fun {h' u' v'} hsh' => by
+        rcases eq_or_ne h' h with rfl | hne
+        · simp only [Function.update_self, reduceCtorEq] at hsh'
+        · refine (hrep.entry_ok (by simpa only [Function.update_of_ne hne] using hsh')).of_mem_eq ?_
+          update_simp [x1, fa] using hmem_ge _ (Nat.le_add_right _ _)
+      mem_free := by
+        rintro (_ | j) hi
+        · wram_simp [fa, List.length_cons, Nat.add_sub_cancel, List.getElem_cons_zero]
+        · have hj := Nat.lt_of_succ_lt_succ hi
+          rw [freeStack_idx_cons, List.getElem_cons_succ]
+          update_simp [x1, fa] using (hmem_ge _ (by omega)).trans (hrep.mem_free j hj) }
 
+/-- `extractMinCode` extracts the minimum entry (returning `(u, v, h)` and recycling `h` onto
+`freeStack` when non-empty) in at most `418 * (Nat.log 2 (size s.entries) + 1)` amortized
+instructions. -/
 theorem extractMinCode_exec
     {s : PriorityQueue.MinPQ.AllocState n_max} {x : Data rMinPQ}
     (hrep : AllocRep n_max U V w base s x) :
@@ -681,43 +622,34 @@ theorem extractMinCode_exec
   rcases hfm : IndexedMinPQ.findMin (PriorityQueue.MinPQ.toIndexed s.entries) with _ | ⟨h, u⟩
   · simp only [PQCode.decode, FibonacciHeap.code, indexedMinPQSpec, IndexedMinPQ.step,
       StateTransitionSpec.stepFn, hfm] at hdec_fib hinv_fib
-    have hfl0 : y_fib.regs FibonacciHeap.outFlag = 0 := by
-      by_contra hne
-      simp only [hne, ↓reduceIte] at hdec_fib
-      by_cases hlt : y_fib.regs FibonacciHeap.outV < n_max <;>
-        simp only [hlt, ↓reduceDIte] at hdec_fib <;> nomatch hdec_fib
-    have hbase_fib := fibBaseRegs hinv_fib
-    refine WP.bounded hb1 ?_
-    wram_exec * [hbase_fib.regs_zeroP, hfl0]
-    intro hby
-    have hreg_y := regs_set_of_inputReg (x := y_fib.extend f42 x) (r := s0) (by decide) 0
-    have hfm' : PriorityQueue.MinPQ.findMin s.entries = none := by
-      simp only [PriorityQueue.MinPQ.findMin, hfm]
-    refine ⟨?_, ?_, modifies_of_fib hmod_fib, ?_⟩
-    · wram_simp [decode, PriorityQueue.MinPQ.stepAlloc, hfm', hfl0]
-      rfl
-    · simp only [PriorityQueue.MinPQ.stepAlloc, hfm']
-      exact (hrep.extend_unchanged hb1 hinv_fib hmod_fib).supported hreg_y (fun _ _ => rfl) hby
-    · rw [potential_supported hreg_y, potential_extend]
-      omega
+    by_cases hfl0 : y_fib.regs FibonacciHeap.outFlag = 0
+    · refine WP.bounded hb1 ?_
+      wram_exec * [(fibBaseRegs hinv_fib).regs_zeroP, hfl0]
+      intro hby
+      have hreg_y := regs_set_of_inputReg (x := y_fib.extend f42 x) (r := s0) (by decide) 0
+      have hfm' : PriorityQueue.MinPQ.findMin s.entries = none :=
+        by simp only [PriorityQueue.MinPQ.findMin, hfm]
+      refine ⟨?_, ?_, modifies_of_fib hmod_fib, ?_⟩
+      · wram_simp [decode, PriorityQueue.MinPQ.stepAlloc, hfm', hfl0]
+        rfl
+      · simp only [PriorityQueue.MinPQ.stepAlloc, hfm']
+        exact (hrep.extend_unchanged hb1 hinv_fib hmod_fib).supported hreg_y (fun _ _ => rfl) hby
+      · rw [potential_supported hreg_y, potential_extend]
+        omega
+    · by_cases hlt : y_fib.regs FibonacciHeap.outV < n_max <;> simp [hfl0, hlt] at hdec_fib
   · obtain ⟨v, hsh, hfm', _⟩ := PriorityQueue.MinPQ.findMin_eq_some_of_indexed hfm
     simp only [PQCode.decode, FibonacciHeap.code, indexedMinPQSpec, IndexedMinPQ.step,
       StateTransitionSpec.stepFn, hfm] at hdec_fib hinv_fib
-    have hfl_ne : y_fib.regs FibonacciHeap.outFlag ≠ 0 := by
-      intro h0
-      simp only [h0, ↓reduceIte] at hdec_fib
-      nomatch hdec_fib
-    simp only [hfl_ne, ↓reduceIte] at hdec_fib
-    have hlt_ov : y_fib.regs FibonacciHeap.outV < n_max := by
-      by_contra hge
-      simp only [hge, ↓reduceDIte] at hdec_fib
-      nomatch hdec_fib
-    simp only [hlt_ov, ↓reduceDIte, Option.some.injEq, Prod.mk.injEq, Fin.ext_iff] at hdec_fib
-    wram_call (extractMin_pushFree_wp hrep hinv_fib hmod_fib hsh hfm' hfl_ne hdec_fib.1
-        hdec_fib.2 hb1)
-      with y t2 ⟨ht2, hdec_y, hrep_y, hmod2, hpot_y⟩
-    exact ⟨hdec_y, hrep_y, FibonacciHeap.modifies_block_trans (modifies_of_fib hmod_fib) hmod2,
-      by omega⟩
+    by_cases hfl0 : y_fib.regs FibonacciHeap.outFlag = 0
+    · simp [hfl0] at hdec_fib
+    · by_cases hlt : y_fib.regs FibonacciHeap.outV < n_max
+      · simp only [hfl0, hlt, ↓reduceIte, ↓reduceDIte, Option.some.injEq,
+          Prod.mk.injEq, Fin.ext_iff] at hdec_fib
+        wram_call (extractMin_pushFree_wp hrep hinv_fib hmod_fib hsh hfm' hfl0 hdec_fib.1
+          hdec_fib.2 hb1) with y t2 ⟨ht2, hdec_y, hrep_y, hmod2, hpot_y⟩
+        exact ⟨hdec_y, hrep_y, FibonacciHeap.modifies_block_trans (modifies_of_fib hmod_fib) hmod2,
+          by omega⟩
+      · simp [hfl0, hlt] at hdec_fib
 
 /-! ## Unified dispatcher (`dispatchCode_exec_raw`, `dispatchCode_exec`) -/
 
@@ -782,6 +714,8 @@ theorem dispatchCode_exec_raw
     simp only [charge, tExt]
     omega
 
+/-- Unified dispatcher `dispatchCode` implements all five `MinPQ` operations under the
+clamped `argMatch` convention within `charge n_max e o` amortized instructions. -/
 theorem dispatchCode_exec
     {e : PriorityQueue.MinPQ.State n_max} {x : Data rMinPQ}
     (o : PriorityQueue.MinPQ.Op n_max) (hr : Rep n_max U V w base e x)

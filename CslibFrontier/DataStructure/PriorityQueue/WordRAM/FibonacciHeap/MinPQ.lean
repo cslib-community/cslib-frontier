@@ -25,7 +25,7 @@ specification `Cslib.DataStructure.PriorityQueue.minPQSpec` (returning an opaque
   calling convention (`encode`, `argMatch`, `decode`), and the structured representation invariants
   `AllocRep` and `Rep`.
 * `CslibFrontier/DataStructure/PriorityQueue/WordRAM/FibonacciHeap/MinPQ/Ops.lean`:
-  initialization (`allocSpan_exec`, `initSetup_exec`, `incCur_eval`), per-operation execution and
+  initialization (`allocSpan_exec`, `initSetup_exec`), per-operation execution and
   amortized potential specifications (`isEmptyCode_exec`, `getCode_exec`, `insertCode_exec`,
   `decreaseKeyCode_exec`, `extractMinCode_exec`), and unified dispatcher proofs
   (`dispatchCode_exec_raw`, `dispatchCode_exec`).

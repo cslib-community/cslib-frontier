@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Program
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Ops
+import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Ops
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
@@ -179,10 +179,14 @@ def impl :
   potential_supported hreg _ _ := potential_supported hreg
   clear_nodup := by decide
   params_not_clear := by decide
-  incCur_eval := incCur_eval
-  span_exec := allocSpan_exec hS
-  setup_exec := initSetup_exec
-  step_exec := dispatchCode_exec
+  incCur_eval h1 hfit := by
+    dsimp only [subroutineCode] at h1 hfit ⊢
+    rw [Op.eval_exactBin]
+    simp only [BinOp.evalExact, h1, Option.bind_some]
+    exact Data.put_of_fits hfit
+  span_exec := by exact allocSpan_exec hS
+  setup_exec := by exact initSetup_exec
+  step_exec := by exact dispatchCode_exec
 
 /-- The fixed native suffix preserves the heap representation and its amortized potential. -/
 def resultRecoding :
