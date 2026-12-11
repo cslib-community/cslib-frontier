@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic
 import CslibFrontier.Foundations.Data.BitString.Prefix
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -198,7 +199,7 @@ private theorem eval_intThresholdIterAdd (op : IntThreshold.Op) (x : BitString o
     change (Threshold.iteratedAddVal (op.arity + 1) W
         (fun p => (thrLitLayer op.arity).eval Threshold.interpretation x
           (maskWire op W offset p))).testBit W = _
-    rw [hval, IntThreshold.Op.testBit_eq_decide_le (by rw [pow_succ]; omega)]
+    rw [hval, Nat.testBit_eq_decide_le (by rw [pow_succ]; omega)]
     exact decide_eq_decide.mpr (by omega)
 
 private theorem bounds_thrLitLayer (n : ℕ) :

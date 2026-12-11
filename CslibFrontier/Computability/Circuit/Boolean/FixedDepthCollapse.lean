@@ -87,9 +87,6 @@ consequences for `P`, `PSPACE`, and `NEXP` [Williams2014], [BeigelTarui1994], [V
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.iUnion_TC0Depth`, `Cslib.Circuits.Boolean.iUnion_TC0WiresDepth`,
-  `Cslib.Circuits.Boolean.iUnion_AC0ModDepth`: unions over fixed depth recover `TC0`, `TC0Wires`,
-  and `AC0Mod m`.
 * `Cslib.Circuits.Boolean.PPoly_eq_TC0Depth_of_circuitEvalLanguage_mem`,
   `Cslib.Circuits.Boolean.PPoly_eq_TC0WiresDepth_of_circuitEvalLanguage_mem`,
   `Cslib.Circuits.Boolean.PPoly_eq_AC0ModDepth_of_circuitEvalLanguage_mem`:

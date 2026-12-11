@@ -53,8 +53,9 @@ via `EasyWitness` yields the joint uniform and fixed-level circuit collapses und
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.NCPoly_subset_PPoly`, `NCPoly_eq_iUnion_AC`, `NCPoly_eq_iUnion_TC`,
-  `NCPoly_eq_iUnion_weightedThreshold`: basic equalities and containment in `P/poly`.
+* `Cslib.Circuits.Boolean.NCPoly_subset_PPoly`, `Cslib.Circuits.Boolean.NCPoly_eq_iUnion_TC`,
+  `Cslib.Circuits.Boolean.NCPoly_eq_iUnion_weightedThreshold`: polylogarithmic-depth hierarchy
+  equalities and containment in `P/poly`.
 * `Cslib.Circuits.Boolean.PPoly_eq_NC_of_circuitEvalLanguage_mem_NC`,
   `Cslib.Circuits.Boolean.exists_PPoly_eq_NC_of_P_subset_NCPoly`,
   `Cslib.Circuits.Boolean.P_subset_NCPoly_iff_PPoly_eq_NCPoly`: fixed-level `P/poly = NC k₀`
