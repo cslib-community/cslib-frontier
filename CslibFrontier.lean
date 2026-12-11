@@ -2895,6 +2895,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.VertexCoverPa
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Computability.Distributed.SelfStabilization.Basic
 public import CslibFrontier.Logics.SecondOrder.Reduction
+public import CslibFrontier.Crypto.Protocols.BulletproofIPA.Concrete
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceHelpers
 public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionRealization
@@ -3433,6 +3434,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Cut
 public import CslibFrontier.Tactic.FinIndex.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
+public import CslibFrontier.Crypto.Protocols.PietrzakVDF.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.Diameter
 public import CslibFrontier.Probability.MarkovChain.RotationMap
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Amplification
@@ -9563,6 +9565,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Mon
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Concrete
 public import CslibFrontier.Logics.FirstOrder.Atom
+public import CslibFrontier.Crypto.Protocols.KZG.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CounterChart
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
