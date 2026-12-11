@@ -12,17 +12,14 @@ public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.RepresentationTheory.Irreducible
 public import Mathlib.RepresentationTheory.Subrepresentation
 
-import CslibFrontier.Foundations.GroupTheory.HallSubgroupsAndPSL2Dichotomy
 import CslibFrontier.Foundations.GroupTheory.SL2Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.CharP.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.GroupTheory.Index
 import Mathlib.GroupTheory.OrderOfElement
-import Mathlib.GroupTheory.SpecificGroups.Cyclic
 import Mathlib.GroupTheory.Sylow
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import Mathlib.LinearAlgebra.Projectivization.PSL.PSL2
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -32,8 +29,9 @@ import Mathlib.Tactic.Ring
 This module establishes the finite-field order divisibility of `SL₂(F)` and the subgroup and
 representation-theoretic properties of its central involution subgroup `Z(SL₂(F)) = {-1, 1}`,
 building on `CslibFrontier.Foundations.GroupTheory.SL2Basic` (`card_sl2`,
-`sl2_neg_one_ne_one_iff`, `mem_center_sl2_iff`) and `HallSubgroupsAndPSL2Dichotomy` with zero
-`Real` or `Complex` dependencies (`assert_not_exists Real`, `assert_not_exists Complex`).
+`sl2_neg_one_ne_one_iff`, `mem_center_sl2_iff`) and Mathlib's
+`Matrix.ProjectiveSpecialLinearGroup.rank_two_simple'` with zero `Real` or `Complex` dependencies
+(`assert_not_exists Real`, `assert_not_exists Complex`).
 
 ## Main definitions
 
@@ -54,29 +52,29 @@ building on `CslibFrontier.Foundations.GroupTheory.SL2Basic` (`card_sl2`,
 2. **Central involution `-1` and unique-involution subgroup properties:**
    * `Cslib.RepresentationTheory.SL2CentralInvolution.orderOf_neg_one_sl2`:
      `orderOf (-1 : SL₂(F)) = 2` whenever `(2 : F) ≠ 0`.
-   * `Cslib.RepresentationTheory.SL2CentralInvolution.center_sl2_eq_zpowers_neg_one`:
-     `Z(SL₂(F)) = ⟨-1⟩` over any integral domain `F`.
-   * `Cslib.RepresentationTheory.SL2CentralInvolution.eq_one_or_neg_one_of_sq_eq_one`: `-1` is the
-     unique involution in `SL₂(F)` over any integral domain `F` with `(2 : F) ≠ 0`
-     (`g ^ 2 = 1 ↔ g = 1 ∨ g = -1`).
+   * `Cslib.RepresentationTheory.SL2CentralInvolution.eq_one_or_neg_one_of_sq_eq_one` and
+     `Cslib.RepresentationTheory.SL2CentralInvolution.orderOf_eq_two_iff_eq_neg_one`: `-1` is the
+     unique involution (equivalently, unique element of order `2`) in `SL₂(F)` over any integral
+     domain `F` with `(2 : F) ≠ 0`.
    * `Cslib.RepresentationTheory.SL2CentralInvolution.sl2_neg_one_mem_of_even_card`,
      `Cslib.RepresentationTheory.SL2CentralInvolution.disjoint_center_iff_not_two_dvd_card`, and
      `Cslib.RepresentationTheory.SL2CentralInvolution.eq_top_of_sup_center_eq_top`: every even-order
-     finite subgroup of `SL₂(F)` (for any integral domain `F`) contains `-1`, and `Z(SL₂(F))` admits
-     no proper supplement (hence no subgroup complement) over every finite field `F`.
+     finite subgroup of `SL₂(F)` (for any integral domain `F`) contains `-1`, a finite subgroup has
+     trivial intersection with `Z(SL₂(F))` iff its order is odd (when `(2 : F) ≠ 0`), and
+     `Z(SL₂(F))` admits no proper supplement (`H ⊔ Z = ⊤ → H = ⊤`) over every integral domain `F`.
 3. **Normal-subgroup trichotomy and representation parity decomposition:**
    * `Cslib.RepresentationTheory.SL2CentralInvolution.normal_subgroup_sl2_trichotomy`: for every
-     finite field `F` with `4 ≤ Fintype.card F`, every normal subgroup of `SL₂(F)` is `⊥`,
-     `Z(SL₂(F))`, or `⊤`.
-   * `Cslib.RepresentationTheory.SL2CentralInvolution.injective_iff_apply_neg_one_ne_one`: for
-     `4 ≤ Fintype.card F` and `ringChar F ≠ 2`, a homomorphism `φ : SL₂(F) →* H` is injective
-     if and only if `φ (-1) ≠ 1`.
+     field `F` with `∃ a : F, a ≠ 0 ∧ a ^ 2 ≠ 1` (i.e. every field other than `𝔽₂` and `𝔽₃`), every
+     normal subgroup of `SL₂(F)` is `⊥`, `Z(SL₂(F))`, or `⊤`.
+   * `Cslib.RepresentationTheory.SL2CentralInvolution.injective_iff_apply_neg_one_ne_one`: for every
+     field `F` with `(2 : F) ≠ 0` (including `𝔽₃` and infinite fields), a monoid homomorphism
+     `φ : SL₂(F) →* H` is injective if and only if `φ (-1) ≠ 1`.
    * `Cslib.RepresentationTheory.SL2CentralInvolution.isCompl_evenSubrep_oddSubrep`,
      `isIrreducible_neg_one_eq_id_or_neg_id`, and `isIrreducible_injective_iff_neg_one_eq_neg_id`:
      direct-sum decomposition `V = V₊ ⊕ V₋` of any `K`-representation (`(2 : K) ≠ 0`), dichotomy
      `ρ (-1) = ±id` for every irreducible `K`-representation (over any field `K`, including
      characteristic `2`), and equivalence between faithfulness and `ρ (-1) = -id` for irreducible
-     representations.
+     representations over fields `F` and `K` with `(2 : F) ≠ 0` and `(2 : K) ≠ 0`.
 -/
 
 assert_not_exists Real
@@ -89,25 +87,6 @@ namespace Cslib.RepresentationTheory.SL2CentralInvolution
 open scoped BigOperators Matrix
 
 /-! ### 1. Finite-field order divisibility of `SL₂(F)` -/
-
-private theorem ringChar_prime_of_finite_field (F : Type*) [Field F] [Finite F] :
-    (ringChar F).Prime := by
-  have hcp : CharP F (ringChar F) := ringChar.charP F
-  rcases CharP.char_is_prime_or_zero F (ringChar F) with hp | h0
-  · exact hp
-  · exfalso
-    rw [h0] at hcp
-    have : CharZero F := CharP.charP_to_charZero F
-    exact (Infinite.of_injective (Nat.cast : ℕ → F) Nat.cast_injective).not_finite inferInstance
-
-private theorem odd_card_of_ringChar_ne_two (F : Type*) [Field F] [Finite F]
-    (h2 : ringChar F ≠ 2) : Odd (Nat.card F) := by
-  let : Fintype F := Fintype.ofFinite F
-  have hp : (ringChar F).Prime := ringChar_prime_of_finite_field F
-  have hp_odd : Odd (ringChar F) := hp.odd_of_ne_two h2
-  obtain ⟨n, _, hcard⟩ := FiniteField.card F (ringChar F)
-  rw [Nat.card_eq_fintype_card, hcard]
-  exact hp_odd.pow
 
 /-- For every finite field `F`, `3 ∣ Nat.card (Matrix.SpecialLinearGroup (Fin 2) F)`. -/
 theorem three_dvd_card_sl2 (F : Type*) [Field F] [Finite F] :
@@ -135,9 +114,7 @@ theorem eight_dvd_card_sl2_of_ringChar_ne_two (F : Type*) [Field F] [Finite F]
     8 ∣ Nat.card (Matrix.SpecialLinearGroup (Fin 2) F) := by
   let : Fintype F := Fintype.ofFinite F
   rw [Cslib.GroupTheory.card_sl2 F]
-  have hodd := odd_card_of_ringChar_ne_two F h2
-  rw [Nat.card_eq_fintype_card] at hodd
-  obtain ⟨k, hk⟩ := hodd
+  obtain ⟨k, hk⟩ := Nat.odd_iff.mpr (FiniteField.odd_card_of_char_ne_two h2)
   have hsq : (2 * k + 1) ^ 2 - 1 = 4 * (k * (k + 1)) := by
     have h1 : 1 ≤ (2 * k + 1) ^ 2 := Nat.one_le_pow 2 (2 * k + 1) (by omega)
     zify [h1]
@@ -161,9 +138,7 @@ theorem twentyFour_dvd_card_sl2_of_ringChar_ne_two (F : Type*) [Field F] [Finite
 
 private theorem neg_one_mul_self_sl2 (F : Type*) [CommRing F] :
     (-1 : Matrix.SpecialLinearGroup (Fin 2) F) * (-1) = 1 := by
-  apply Subtype.ext
-  rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_neg,
-    Matrix.SpecialLinearGroup.coe_one, neg_mul_neg, mul_one]
+  rw [neg_mul_neg, mul_one]
 
 private theorem neg_one_sq_sl2 (F : Type*) [CommRing F] :
     (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ^ 2 = 1 := by
@@ -174,32 +149,21 @@ theorem orderOf_neg_one_sl2 (F : Type*) [CommRing F] (h2 : (2 : F) ≠ 0) :
     orderOf (-1 : Matrix.SpecialLinearGroup (Fin 2) F) = 2 :=
   orderOf_eq_prime (neg_one_sq_sl2 F) ((Cslib.GroupTheory.sl2_neg_one_ne_one_iff F).mpr h2)
 
-/-- `(-1 : SL₂(F))` belongs to the center `Z(SL₂(F))` over any commutative ring `F`. -/
-theorem neg_one_mem_center_sl2 (F : Type*) [CommRing F] :
+private theorem neg_one_mem_center_sl2 (F : Type*) [CommRing F] :
     (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ∈
-      Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) := by
-  rw [Subgroup.mem_center_iff]
-  intro g
-  apply Subtype.ext
-  rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul,
-    Matrix.SpecialLinearGroup.coe_neg, Matrix.SpecialLinearGroup.coe_one, Matrix.mul_neg,
-    Matrix.neg_mul, Matrix.mul_one, Matrix.one_mul]
+      Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) :=
+  Subgroup.mem_center_iff.mpr fun g => by rw [mul_neg, neg_mul, mul_one, one_mul]
 
-/-- The center `Z(SL₂(F))` equals the cyclic subgroup `Subgroup.zpowers (-1)`. -/
-theorem center_sl2_eq_zpowers_neg_one (F : Type*) [CommRing F] [IsDomain F] :
-    Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) = Subgroup.zpowers (-1) := by
-  ext g
-  rw [Cslib.GroupTheory.mem_center_sl2_iff, Subgroup.mem_zpowers_iff]
-  constructor
-  · rintro (rfl | rfl)
-    · exact ⟨0, zpow_zero _⟩
-    · exact ⟨1, zpow_one _⟩
-  · rintro ⟨k, rfl⟩
-    rcases Int.even_or_odd' k with ⟨m, rfl | rfl⟩
-    · left
-      rw [zpow_mul, zpow_ofNat, neg_one_sq_sl2, one_zpow]
-    · right
-      rw [zpow_add, zpow_mul, zpow_ofNat, neg_one_sq_sl2, one_zpow, one_mul, zpow_one]
+private def sl2Rot (F : Type*) [CommRing F] : Matrix.SpecialLinearGroup (Fin 2) F :=
+  ⟨!![0, -1; 1, 0], by simp [Matrix.det_fin_two]⟩
+
+private theorem sl2Rot_mul_self (F : Type*) [CommRing F] :
+    sl2Rot F * sl2Rot F = -1 := by
+  apply Subtype.ext
+  rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_neg,
+    Matrix.SpecialLinearGroup.coe_one]
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [sl2Rot, Matrix.mul_apply, Fin.sum_univ_two]
 
 private theorem cayley_hamilton_two {R : Type*} [CommRing R] (A : Matrix (Fin 2) (Fin 2) R) :
     A * A - (A 0 0 + A 1 1) • A + (A 0 0 * A 1 1 - A 0 1 * A 1 0) • (1 : Matrix (Fin 2) (Fin 2) R) =
@@ -323,89 +287,48 @@ theorem disjoint_center_iff_not_two_dvd_card {F : Type*} [CommRing F] [IsDomain 
         orderOf_dvd_natCard (⟨-1, hgH⟩ : H)
       rwa [hord] at hdvd
 
-private theorem center_sl2_eq_bot_of_ringChar_eq_two {F : Type*} [Field F]
-    (h2 : ringChar F = 2) :
-    Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) = ⊥ := by
-  have h20 : (2 : F) = 0 := by
-    simpa only [Nat.cast_ofNat] using (ringChar.spec F 2).mpr (h2 ▸ dvd_rfl)
-  have h1 : (-1 : Matrix.SpecialLinearGroup (Fin 2) F) = 1 := by
-    by_contra hne
-    exact (Cslib.GroupTheory.sl2_neg_one_ne_one_iff F).mp hne h20
-  rw [eq_bot_iff]
-  intro g hg
-  rcases (Cslib.GroupTheory.mem_center_sl2_iff g).mp hg with rfl | rfl
-  · exact Subgroup.mem_bot.mpr rfl
-  · exact Subgroup.mem_bot.mpr h1
-
-/-- **Non-splitting of `Z(SL₂(F))`:** over every finite field `F`, `Z(SL₂(F))` admits no proper
+/-- **Non-splitting of `Z(SL₂(F))`:** over every integral domain `F`, `Z(SL₂(F))` admits no proper
 supplement (`H ⊔ Z = ⊤ → H = ⊤`, hence `Z ≤ Φ(SL₂(F))` and `Z` has no subgroup complement;
-in characteristic `2`, `Z = ⊥` trivially, while in odd characteristic `Z = {±1}` is a nontrivial
+in characteristic `2`, `Z = ⊥` trivially, while for `(2 : F) ≠ 0`, `Z = {±1}` is a nontrivial
 non-split central extension). -/
-theorem eq_top_of_sup_center_eq_top {F : Type*} [Field F] [Finite F]
+theorem eq_top_of_sup_center_eq_top {F : Type*} [CommRing F] [IsDomain F]
     (H : Subgroup (Matrix.SpecialLinearGroup (Fin 2) F))
     (hsup : H ⊔ Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) = ⊤) :
     H = ⊤ := by
-  by_cases h2 : ringChar F = 2
-  · rwa [center_sl2_eq_bot_of_ringChar_eq_two h2, sup_bot_eq] at hsup
-  · let : Fintype F := Fintype.ofFinite F
-    let Z := Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F)
-    let π := QuotientGroup.mk' Z
-    have hmap : H.map π = ⊤ := by
-      rw [eq_top_iff]
-      intro q _
-      obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective q
-      have hg : g ∈ H ⊔ Z := hsup.symm ▸ Subgroup.mem_top g
-      obtain ⟨h, hh, z, hz, hhz⟩ := Subgroup.mem_sup_of_normal_right.mp hg
-      refine ⟨h, hh, ?_⟩
-      change π h = π g
-      have hz1 : π z = 1 := (QuotientGroup.eq_one_iff z).mpr hz
-      conv_rhs => rw [← hhz, map_mul, hz1, mul_one]
-    have hdvd_psl : Nat.card (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) ∣ Nat.card H := by
-      have hcard_top :
-          Nat.card (H.map π) = Nat.card (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) := by
-        rw [hmap]
-        exact Nat.card_congr
-          (Subgroup.topEquiv (G := Matrix.ProjectiveSpecialLinearGroup (Fin 2) F)).toEquiv
-      rw [← hcard_top]
-      exact Subgroup.card_map_dvd H π
-    have hc := Cslib.GroupTheory.HallAndPSL2.card_center_sl2_and_psl2 F
-    have hcard_Z : Nat.card Z = 2 := by
-      simpa only [Z, h2, ↓reduceIte] using hc.left
-    have hmul : Nat.card (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) * Nat.card Z =
-        Nat.card (Matrix.SpecialLinearGroup (Fin 2) F) := by
-      have hidx := Subgroup.index_mul_card Z
-      rw [Subgroup.index_eq_card] at hidx
-      exact hidx
-    have h8 := eight_dvd_card_sl2_of_ringChar_ne_two F h2
-    have h2_psl : 2 ∣ Nat.card (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) := by
-      rw [← hmul, hcard_Z] at h8
-      rcases h8 with ⟨k, hk⟩
-      refine ⟨2 * k, ?_⟩
-      omega
-    have hneg_mem : (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ∈ H :=
-      sl2_neg_one_mem_of_even_card H (h2_psl.trans hdvd_psl)
-    have hZ_le : Z ≤ H := by
-      intro g hg
-      rcases (Cslib.GroupTheory.mem_center_sl2_iff g).mp hg with rfl | rfl
-      · exact H.one_mem
-      · exact hneg_mem
-    rw [← hsup]
-    exact (sup_eq_left.mpr hZ_le).symm
+  obtain ⟨h, hh, z, hz, hhz⟩ :=
+    Subgroup.mem_sup_of_normal_right.mp (hsup.symm ▸ Subgroup.mem_top (sl2Rot F))
+  have hsq : h * h = -1 := by
+    have hcomm : h * z = z * h := Subgroup.mem_center_iff.mp hz h
+    have hz2 : z * z = 1 := by
+      rcases (Cslib.GroupTheory.mem_center_sl2_iff z).mp hz with rfl | rfl
+      · exact one_mul 1
+      · exact neg_one_mul_self_sl2 F
+    calc
+      h * h = (h * h) * (z * z) := by rw [hz2, mul_one]
+      _ = h * (h * z) * z := by simp only [mul_assoc]
+      _ = h * (z * h) * z := by rw [hcomm]
+      _ = (h * z) * (h * z) := by simp only [mul_assoc]
+      _ = sl2Rot F * sl2Rot F := by rw [hhz]
+      _ = -1 := sl2Rot_mul_self F
+  have hZ_le : Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) ≤ H := fun g hg => by
+    rcases (Cslib.GroupTheory.mem_center_sl2_iff g).mp hg with rfl | rfl
+    · exact H.one_mem
+    · exact hsq ▸ H.mul_mem hh hh
+  exact (sup_eq_left.mpr hZ_le).symm.trans hsup
 
 /-! ### 3. Normal-subgroup trichotomy and faithfulness via `-1` -/
 
-/-- **Normal-subgroup trichotomy for `SL₂(F)` (`4 ≤ |F|`):** over any finite field `F` with
-`4 ≤ Fintype.card F`, every normal subgroup of `SL₂(F)` is `⊥`, `Z(SL₂(F))`, or `⊤`. -/
-theorem normal_subgroup_sl2_trichotomy {F : Type*} [Field F] [Fintype F]
-    (h4 : 4 ≤ Fintype.card F) (N : Subgroup (Matrix.SpecialLinearGroup (Fin 2) F))
+/-- **Normal-subgroup trichotomy for `SL₂(F)`:** over any field `F` admitting an element `a ≠ 0`
+with `a ^ 2 ≠ 1` (i.e. every field other than `𝔽₂` and `𝔽₃`), every normal subgroup of `SL₂(F)` is
+`⊥`, `Z(SL₂(F))`, or `⊤`. -/
+theorem normal_subgroup_sl2_trichotomy {F : Type*} [Field F]
+    (hF : ∃ a : F, a ≠ 0 ∧ a ^ 2 ≠ 1) (N : Subgroup (Matrix.SpecialLinearGroup (Fin 2) F))
     [N.Normal] :
     N = ⊥ ∨ N = Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) ∨ N = ⊤ := by
   let Z := Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F)
   let π := QuotientGroup.mk' Z
-  obtain ⟨hsimple_iff, _, _, _, _⟩ :=
-    Cslib.GroupTheory.HallAndPSL2.psl2_and_sl2_finite_field_dichotomy F
   have hsimple : IsSimpleGroup (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) :=
-    hsimple_iff.mpr h4
+    Matrix.ProjectiveSpecialLinearGroup.rank_two_simple' hF
   have hnorm_map : (N.map π).Normal := Subgroup.Normal.map ‹N.Normal› π QuotientGroup.mk_surjective
   rcases hsimple.eq_bot_or_eq_top_of_normal (N.map π) with hbot | htop
   · have hle_Z : N ≤ Z := by
@@ -444,29 +367,69 @@ theorem normal_subgroup_sl2_trichotomy {F : Type*} [Field F] [Fintype F]
       exact hmul ▸ Subgroup.mul_mem _ (Subgroup.mem_sup_left hnN) (Subgroup.mem_sup_right hdiv)
     exact eq_top_of_sup_center_eq_top N hsup
 
-/-- For any finite field `F` with `4 ≤ Fintype.card F` and `ringChar F ≠ 2`, a monoid
+/-- For any field `F` with `(2 : F) ≠ 0` (including `𝔽₃` and infinite fields), a monoid
 homomorphism `φ : SL₂(F) →* H` is injective if and only if `φ (-1) ≠ 1`. -/
-theorem injective_iff_apply_neg_one_ne_one {F H : Type*} [Field F] [Fintype F] [Monoid H]
-    (h4 : 4 ≤ Fintype.card F) (h2 : ringChar F ≠ 2)
-    (φ : Matrix.SpecialLinearGroup (Fin 2) F →* H) :
+theorem injective_iff_apply_neg_one_ne_one {F H : Type*} [Field F] [Monoid H]
+    (h2 : (2 : F) ≠ 0) (φ : Matrix.SpecialLinearGroup (Fin 2) F →* H) :
     Function.Injective φ ↔ φ (-1) ≠ 1 := by
-  have hne1 : (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ≠ 1 :=
-    (Cslib.GroupTheory.sl2_neg_one_ne_one_iff F).mpr (Ring.two_ne_zero h2)
   constructor
   · intro hinj h1
-    exact hne1 (hinj (h1.trans (map_one φ).symm))
+    exact ((Cslib.GroupTheory.sl2_neg_one_ne_one_iff F).mpr h2) (hinj (h1.trans (map_one φ).symm))
   · intro hne
     rw [← MonoidHom.ker_eq_bot_iff]
-    rcases normal_subgroup_sl2_trichotomy h4 φ.ker with hbot | hZ | htop
-    · exact hbot
-    · exfalso
-      have hmem : (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ∈ φ.ker :=
-        hZ ▸ neg_one_mem_center_sl2 F
-      exact hne (MonoidHom.mem_ker.mp hmem)
-    · exfalso
-      have hmem : (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ∈ φ.ker :=
-        htop ▸ Subgroup.mem_top _
-      exact hne (MonoidHom.mem_ker.mp hmem)
+    by_cases hF : ∃ a : F, a ≠ 0 ∧ a ^ 2 ≠ 1
+    · rcases normal_subgroup_sl2_trichotomy hF φ.ker with hbot | hZ | htop
+      · exact hbot
+      · exact absurd (MonoidHom.mem_ker.mp (hZ ▸ neg_one_mem_center_sl2 F)) hne
+      · exact absurd (MonoidHom.mem_ker.mp (htop ▸ Subgroup.mem_top _)) hne
+    · rw [eq_bot_iff]
+      intro g hg
+      by_contra hg1
+      refine hne (MonoidHom.mem_ker.mp ?_)
+      have hall : ∀ a : F, a = 0 ∨ a = 1 ∨ a = -1 := fun a =>
+        (eq_or_ne a 0).imp_right fun ha => sq_eq_one_iff.mp (by_contra fun hne2 => hF ⟨a, ha, hne2⟩)
+      have h2m1 : (2 : F) = -1 := ((hall 2).resolve_left h2).resolve_left fun h =>
+        one_ne_zero (by grind : (1 : F) = 0)
+      have htr1 : ∀ x ∈ φ.ker, x.val 0 0 + x.val 1 1 = 1 →
+          (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ∈ φ.ker := fun x hx h1 => by
+        have hch := cayley_hamilton_two x.val
+        rw [(Matrix.det_fin_two x.val).symm.trans x.property, h1, one_smul, one_smul] at hch
+        have hx2 : x.val * x.val = x.val - 1 := sub_eq_zero.mp ((sub_add _ _ _).symm.trans hch)
+        have hx3 : x * x * x = -1 := Subtype.ext <| by
+          rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul,
+            Matrix.SpecialLinearGroup.coe_neg, Matrix.SpecialLinearGroup.coe_one,
+            hx2, Matrix.sub_mul, Matrix.one_mul, hx2, sub_sub_cancel_left]
+        exact hx3 ▸ φ.ker.mul_mem (φ.ker.mul_mem hx hx) hx
+      rcases hall (g.val 0 0 + g.val 1 1) with h0 | h1 | hm1
+      · have hch := cayley_hamilton_two g.val
+        rw [(Matrix.det_fin_two g.val).symm.trans g.property, h0, zero_smul, sub_zero,
+          one_smul] at hch
+        have hg2 : g * g = -1 := Subtype.ext <| by
+          simpa only [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_neg,
+            Matrix.SpecialLinearGroup.coe_one] using eq_neg_of_add_eq_zero_left hch
+        exact hg2 ▸ φ.ker.mul_mem hg hg
+      · exact htr1 g hg h1
+      · refine htr1 _ (φ.ker.mul_mem hg ((MonoidHom.normal_ker φ).conj_mem g hg (sl2Rot F))) ?_
+        have hSinv : (sl2Rot F)⁻¹ = -sl2Rot F :=
+          inv_eq_of_mul_eq_one_right (by rw [mul_neg, sl2Rot_mul_self, neg_neg])
+        have hcalc : (g * (sl2Rot F * g * (sl2Rot F)⁻¹)).val 0 0 +
+            (g * (sl2Rot F * g * (sl2Rot F)⁻¹)).val 1 1 =
+            2 * (g.val 0 0 * g.val 1 1) - g.val 0 1 ^ 2 - g.val 1 0 ^ 2 := by
+          rw [hSinv, Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul,
+            Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_neg]
+          simp [sl2Rot, Matrix.mul_apply, Matrix.vecMul, dotProduct, Fin.sum_univ_two]
+          ring
+        have hdet : g.val 0 0 * g.val 1 1 - g.val 0 1 * g.val 1 0 = 1 :=
+          (Matrix.det_fin_two g.val).symm.trans g.property
+        have hne_id : ¬ (g.val 0 0 = 1 ∧ g.val 0 1 = 0 ∧ g.val 1 0 = 0 ∧ g.val 1 1 = 1) :=
+          fun ⟨ha, hb, hc, hd⟩ => hg1 <| Subgroup.mem_bot.mpr <| Subtype.ext <| by
+            ext i j
+            fin_cases i <;> fin_cases j <;> simp [ha, hb, hc, hd]
+        have ha := hall (g.val 0 0)
+        have hb := hall (g.val 0 1)
+        have hc := hall (g.val 1 0)
+        rw [hcalc]
+        grind [one_ne_zero (α := F)]
 
 /-! ### 4. Central-twist (`Z`-even / `Z`-odd) decomposition in representation theory -/
 
@@ -545,6 +508,14 @@ private theorem apply_neg_one_comm {F K V : Type*} [CommRing F] [CommRing K]
     rfl
   rw [h1, hcomm, h2]
 
+private theorem apply_neg_one_involutive {F K V : Type*} [CommRing F] [CommRing K]
+    [AddCommGroup V] [Module K V]
+    (ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) V) (v : V) :
+    ρ (-1) (ρ (-1) v) = v := by
+  have h := LinearMap.congr_fun (congrArg ρ (neg_one_mul_self_sl2 F)) v
+  simpa only [map_mul, mul_apply_eq_comp, map_one, Module.End.one_eq_id,
+    LinearMap.comp_apply, LinearMap.id_apply] using h
+
 /-- The `Z`-even (`+1`-eigenspace of `-1`) subrepresentation of `ρ`. -/
 @[expose] def evenSubrep {F K V : Type*} [CommRing F] [CommRing K]
     [AddCommGroup V] [Module K V]
@@ -589,10 +560,6 @@ theorem isCompl_evenSubrep_oddSubrep {F K V : Type*} [CommRing F] [Field K]
     [AddCommGroup V] [Module K V] (h2 : (2 : K) ≠ 0)
     (ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) V) :
     IsCompl (evenSubrep ρ) (oddSubrep ρ) := by
-  have hsq : ∀ v : V, ρ (-1) (ρ (-1) v) = v := fun v => by
-    have h := LinearMap.congr_fun (congrArg ρ (neg_one_mul_self_sl2 F)) v
-    simpa only [map_mul, mul_apply_eq_comp, map_one, Module.End.one_eq_id,
-      LinearMap.comp_apply, LinearMap.id_apply] using h
   refine ⟨?_, ?_⟩
   · rw [disjoint_iff, eq_bot_iff]
     intro v ⟨hv_even, hv_odd⟩
@@ -610,10 +577,10 @@ theorem isCompl_evenSubrep_oddSubrep {F K V : Type*} [CommRing F] [Field K]
     let vOdd : V := (2 : K)⁻¹ • (v - ρ (-1) v)
     have hev : vEven ∈ evenSubrep ρ := by
       change ρ (-1) vEven = vEven
-      simp only [vEven, map_smul, map_add, hsq, add_comm]
+      simp only [vEven, map_smul, map_add, apply_neg_one_involutive, add_comm]
     have hod : vOdd ∈ oddSubrep ρ := by
       change ρ (-1) vOdd = -vOdd
-      simp only [vOdd, map_smul, map_sub, hsq, ← smul_neg, neg_sub]
+      simp only [vOdd, map_smul, map_sub, apply_neg_one_involutive, ← smul_neg, neg_sub]
     have hsum : vEven + vOdd = v := by
       simp only [vEven, vOdd, ← smul_add, add_add_sub_cancel]
       rw [← two_smul K v, smul_smul, inv_mul_cancel₀ h2, one_smul]
@@ -623,23 +590,18 @@ theorem isCompl_evenSubrep_oddSubrep {F K V : Type*} [CommRing F] [Field K]
 
 /-- Over any field `K` (including characteristic `2`, without assuming `(2 : K) ≠ 0`), every
 irreducible representation of `SL₂(F)` acts on `-1` either as `+id` (factoring through
-`SL₂(F) ⧸ Subgroup.zpowers (-1)`, which equals `PSL₂(F)` over any integral domain `F`) or as `-id`
-(spinor/odd). -/
+`PSL₂(F) = SL₂(F) ⧸ Z(SL₂(F))` over any integral domain `F`) or as `-id` (spinor/odd). -/
 theorem isIrreducible_neg_one_eq_id_or_neg_id {F K V : Type*} [CommRing F] [Field K]
     [AddCommGroup V] [Module K V]
     (ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) V)
     (hirr : Representation.IsIrreducible ρ) :
     ρ (-1) = LinearMap.id ∨ ρ (-1) = -LinearMap.id := by
-  have hsq : ∀ v : V, ρ (-1) (ρ (-1) v) = v := fun v => by
-    have h := LinearMap.congr_fun (congrArg ρ (neg_one_mul_self_sl2 F)) v
-    simpa only [map_mul, mul_apply_eq_comp, map_one, Module.End.one_eq_id,
-      LinearMap.comp_apply, LinearMap.id_apply] using h
   rcases hirr.eq_bot_or_eq_top (evenSubrep ρ) with hbot | htop
   · right
     ext v
     have hev : v + ρ (-1) v ∈ evenSubrep ρ := by
       change ρ (-1) (v + ρ (-1) v) = v + ρ (-1) v
-      rw [map_add, hsq, add_comm]
+      rw [map_add, apply_neg_one_involutive, add_comm]
     rw [hbot] at hev
     have h0 : v + ρ (-1) v = 0 := (Submodule.mem_bot K).mp hev
     exact eq_neg_of_add_eq_zero_right h0
@@ -648,16 +610,16 @@ theorem isIrreducible_neg_one_eq_id_or_neg_id {F K V : Type*} [CommRing F] [Fiel
     have hv : v ∈ evenSubrep ρ := htop.symm ▸ trivial
     exact hv
 
-/-- **Faithfulness criterion for irreducible `SL₂(F)`-representations:** when `4 ≤ Fintype.card F`,
-`ringChar F ≠ 2`, and `(2 : K) ≠ 0`, an irreducible `K`-representation `ρ` of `SL₂(F)` is faithful
-(`Function.Injective ρ`) if and only if `ρ (-1) = -id`. -/
-theorem isIrreducible_injective_iff_neg_one_eq_neg_id {F K V : Type*} [Field F] [Fintype F]
+/-- **Faithfulness criterion for irreducible `SL₂(F)`-representations:** for any fields `F` and `K`
+with `(2 : F) ≠ 0` and `(2 : K) ≠ 0`, an irreducible `K`-representation `ρ` of `SL₂(F)` is faithful
+(`Function.Injective ⇑ρ`) if and only if `ρ (-1) = -id`. -/
+theorem isIrreducible_injective_iff_neg_one_eq_neg_id {F K V : Type*} [Field F]
     [Field K] [AddCommGroup V] [Module K V]
-    (h4 : 4 ≤ Fintype.card F) (hF2 : ringChar F ≠ 2) (hK2 : (2 : K) ≠ 0)
+    (hF2 : (2 : F) ≠ 0) (hK2 : (2 : K) ≠ 0)
     (ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) V)
     (hirr : Representation.IsIrreducible ρ) :
     Function.Injective ⇑ρ ↔ ρ (-1) = -LinearMap.id := by
-  rw [injective_iff_apply_neg_one_ne_one h4 hF2 ρ]
+  rw [injective_iff_apply_neg_one_ne_one hF2 ρ]
   have hne : (-LinearMap.id : V →ₗ[K] V) ≠ LinearMap.id := by
     intro heq
     have hbot_ne_top : (⊥ : Subrepresentation ρ) ≠ ⊤ := hirr.bot_ne_top
