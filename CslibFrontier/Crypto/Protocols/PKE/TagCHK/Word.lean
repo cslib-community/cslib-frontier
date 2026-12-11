@@ -8,19 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
-public import CslibFrontier.Crypto.Computational.WordSignature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+public import CslibFrontier.Crypto.Computational.WordSignature.OneTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Computational.Signature.Bridge
 import CslibFrontier.Crypto.Game.HiddenBit
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.PKE.TagCHK
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -47,10 +39,6 @@ ciphertext cannot bypass `Encryption.cca2Phase2Oracle`'s exact-word challenge re
 
 ## Main definitions
 
-* `Cslib.Crypto.WordSignatureScheme.oneTimeSigningPairOracle`,
-  `Cslib.Crypto.WordSignatureScheme.sufOneTimeGame`,
-  `Cslib.Crypto.WordSignatureScheme.OneTimeSUFCMA`: strong (fresh-pair) one-time chosen-message
-  unforgeability on arbitrary bit-string messages.
 * `Cslib.Crypto.Protocols.TagPKE.encTagEncryptInput`,
   `Cslib.Crypto.Protocols.TagPKE.encTagDecryptInput`: named input encodings for tag-based
   encryption and decryption.
@@ -71,8 +59,6 @@ ciphertext cannot bypass `Encryption.cca2Phase2Oracle`'s exact-word challenge re
 
 ## Main results
 
-* `Cslib.Crypto.WordSignatureScheme.OneTimeSUFCMA.negligible`: negligible strong one-time forgery
-  probability for every strict oracle-PPT forger.
 * `Cslib.Crypto.Protocols.WordTagPKE.SelTagCCA.negligible`: negligible selective-tag guessing
   advantage for every strict oracle-PPT `WordSelTagAdversary`.
 * `Cslib.Crypto.Protocols.TagPKE.word_correct`: decryption correctness of the word-level CHK scheme
@@ -103,95 +89,14 @@ ciphertext cannot bypass `Encryption.cca2Phase2Oracle`'s exact-word challenge re
 
 public section
 
-namespace Cslib.Crypto
+namespace Cslib.Crypto.Protocols
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal
-
-/-! ### Strong one-time unforgeability for `WordSignatureScheme` -/
-
-namespace WordSignatureScheme
-
-/-- One-time pair-logging signing oracle on arbitrary bit strings: answers at most the first
-signing query using `S.sign sk` and records the returned `(msg, sig)` pair, returning `[]` without
-signing or recording on every later query. -/
-@[expose] def oneTimeSigningPairOracle (S : WordSignatureScheme) (sk : List Bool)
-    (request : Unit × List Bool) : StateT (List (List Bool × List Bool)) ProbComp (List Bool) :=
-  fun queried =>
-    if queried.isEmpty then do
-      let sig ← S.sign sk request.2
-      return (sig, [(request.2, sig)])
-    else
-      return ([], queried)
-
-/-- The strong (fresh-pair) one-time signature forgery experiment on arbitrary bit-string messages
-([BonehShoup2023], Section 13.1.1, Attack Game 13.2, p. 530, and Chapter 14, Definition 14.2,
-p. 584, at `q = 1`): sample `(pk, sk) ← S.keyGen n`, run the adaptive forger on `(n, pk)` with
-oracle access to `S.oneTimeSigningPairOracle sk`, and accept when the forger outputs a valid
-`(msg, sig)` pair distinct from the queried `(msg, sig)` pair (if any). -/
-@[expose] def sufOneTimeGame (S : WordSignatureScheme) (adversary : Forger) (n : ℕ) :
-    ProbComp Bool := do
-  let keys ← S.keyGen n
-  let out ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (S.oneTimeSigningPairOracle keys.2)) (adversary n keys.1)).run []
-  let (msg, sig) := out.1
-  return !out.2.contains out.1 && S.verify keys.1 msg sig
-
-/-- Strong (fresh-pair) existential unforgeability under one-time adaptive chosen-message attack
-(`OneTimeSUFCMA`) on arbitrary bit-string messages against uniform strict oracle-PPT forgers
-([BonehShoup2023], Section 13.1.1, Attack Game 13.2, p. 530, and Chapter 14, Definition 14.2,
-p. 584, at `q = 1`). As for `WordSignatureScheme.EUFCMA`, messages are arbitrary bit strings
-(`List Bool`) and adversaries are uniform strict oracle-PPT forgers. -/
-@[expose] def OneTimeSUFCMA (S : WordSignatureScheme) : Prop :=
-  Game.Indistinguishable
-    (fun adversary n => ProbComp.eval (S.sufOneTimeGame adversary n))
-    (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encProd encBits encBits))
-
-/-- Strong one-time unforgeability gives negligible forgery probability for every oracle-PPT
-forger. -/
-theorem OneTimeSUFCMA.negligible {S : WordSignatureScheme} (h : S.OneTimeSUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    Negligible (fun n => Game.succProbability (ProbComp.eval (S.sufOneTimeGame adversary n))) :=
-  Game.Indistinguishable.negligible_succProbability h adversary hadversary
-
-private theorem sufOneTimeGame_eq_oneTimeSufCmaExperiment (S : WordSignatureScheme)
-    (adversary : Forger) (n : ℕ) :
-    ProbComp.eval (S.sufOneTimeGame adversary n) =
-      ProbComp.eval ((S.toScheme n).oneTimeSufCmaExperiment (adversary.toTyped n)) := by
-  symm
-  simp only [Signature.Scheme.oneTimeSufCmaExperiment, forgeExperiment, sufOneTimeGame,
-    toScheme_keyGen, toScheme_sign, toScheme_verify, ProbComp.eval_bind, ProbComp.eval_pure]
-  congr 1 with ⟨pk, sk⟩ : 1
-  dsimp only
-  have hrun := Forger.eval_runLogWith_rename_state (adversary n pk) (fun w => w)
-    ((Signer.ofSign S.sign).oneTime sk) (S.oneTimeSigningPairOracle sk) List.reverse
-    fun request log => by
-      have hd : (default : List Bool) = [] := rfl
-      cases log with
-      | nil =>
-        simp [ProbOracleComp.logOracle, Signer.oneTime_nil, Signer.ofSign_apply,
-          oneTimeSigningPairOracle, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
-      | cons head tail =>
-        simp [ProbOracleComp.logOracle, Signer.oneTime_cons, oneTimeSigningPairOracle,
-          ProbComp.eval_pure, hd]
-  simp only [List.reverse_nil] at hrun
-  change ((ProbComp.eval (ProbOracleComp.runLogWith ((adversary.toTyped n) pk)
-    ((Signer.ofSign S.sign).oneTime sk))).bind _) = _
-  rw [← hrun, PMF.bind_map]
-  congr 1 with ⟨⟨msg, sig⟩, log⟩ : 1
-  simp only [Function.comp_apply, freshPair, List.contains_reverse]
-  cases S.verify pk msg sig <;> simp [List.contains_eq_mem]
-
-end WordSignatureScheme
-
-/-! ### Word-level tag-based public-key bit encryption and selective-tag weak CCA -/
-
-namespace Protocols
-
 open Cslib.Encoding (delimit undelimit dropDelimited undelimit_delimit_append
   dropDelimited_delimit_append)
+open scoped NNReal
+
+/-! ### Word-level tag-based public-key bit encryption and selective-tag weak CCA -/
 
 /-- Input `(1ⁿ, pk, tag, μ)` of word-level tag-based bit encryption: unary security parameter `n`,
 public key `pk`, tag `tag`, and bit `μ`. The first three parts are framed; `μ` sits unframed at the
@@ -205,8 +110,8 @@ framed; `ct` sits unframed at the tail. -/
 abbrev TagPKE.encTagDecryptInput : ℕ × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
   encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))
 
-/-- A uniform word-level tag-based public-key bit encryption family ([Kiltz2006], Section 3.2):
-keys, tags, and ciphertext bodies are bit strings (`List Bool`). -/
+/-- A uniform word-level tag-based public-key bit encryption family ([Kiltz2006], Section 3.2,
+pp. 586–588 in LNCS 3876): keys, tags, and ciphertext bodies are bit strings (`List Bool`). -/
 structure WordTagPKE where
   /-- Sample a public key and secret key `(pk, sk)` at security parameter `n`. -/
   keyGen : ℕ → ProbComp (List Bool × List Bool)
@@ -241,10 +146,10 @@ structure IsEfficient (T : WordTagPKE) : Prop where
 end WordTagPKE
 
 /-- A uniform two-phase selective-tag weak chosen-ciphertext adversary on bit words ([Kiltz2006],
-Section 3.2): it commits to the challenge tag and initial state before seeing `pk`, then runs
-`phase1` and `phase2` with `WordOracleComp Unit` access to the tag-restricted decryption oracle
-(encoding query `(tag', ct')` as `delimit tag' ++ ct'` and reply `Option Bool` via
-`encSilentOption encBool`). -/
+Section 3.2, pp. 586–588 in LNCS 3876): it commits to the challenge tag and initial state before
+seeing `pk`, then runs `phase1` and `phase2` with `WordOracleComp Unit` access to the
+tag-restricted decryption oracle (encoding query `(tag', ct')` as `delimit tag' ++ ct'` and reply
+`Option Bool` via `encSilentOption encBool`). -/
 structure WordSelTagAdversary where
   /-- Commit to `(challengeTag, st0)` at unary security parameter `n` before seeing `pk`. -/
   commit : ℕ → ProbComp (List Bool × List Bool)
@@ -277,8 +182,9 @@ returns `encSilentOption encBool (T.decrypt n sk pk qTag qCt)`. -/
   let qCt := dropDelimited request.2
   pure (if qTag == tag then [] else encSilentOption encBool (T.decrypt n sk pk qTag qCt), s)
 
-/-- Word-level selective-tag weak CCA experiment ([Kiltz2006], Section 3.2): outputs whether the
-adversary guessed the uniform hidden bit encrypted under its committed challenge tag. -/
+/-- Word-level selective-tag weak CCA experiment ([Kiltz2006], Section 3.2, p. 587 in LNCS 3876):
+outputs whether the adversary guessed the uniform hidden bit encrypted under its committed
+challenge tag. -/
 @[expose] noncomputable def selTagGame (T : WordTagPKE) (A : WordSelTagAdversary) (n : ℕ) :
     Experiment := do
   let (tag, st0) ← A.commit n
@@ -320,44 +226,25 @@ end WordTagPKE
 
 namespace TagPKE
 
-private enc_structure encWordCHKCiphertext :
+private dec_structure encWordCHKCiphertext decWordCHKCiphertext :
     CHKCiphertext (List Bool) (List Bool) (List Bool) where
-  vk : encBits,
-  ct : encBits,
-  sig : encBits
-
-private def decCHKCiphertext (w : List Bool) :
-    CHKCiphertext (List Bool) (List Bool) (List Bool) :=
-  let r₁ := dropDelimited w
-  ⟨undelimit w, undelimit r₁, dropDelimited r₁⟩
-
-private theorem decCHKCiphertext_enc (c : CHKCiphertext (List Bool) (List Bool) (List Bool)) :
-    decCHKCiphertext (encWordCHKCiphertext c) = c := by
-  rcases c with ⟨vk, ct, sig⟩
-  simp [decCHKCiphertext, undelimit_delimit_append, dropDelimited_delimit_append]
+  vk : Decoder.bits,
+  ct : Decoder.bits,
+  sig : Decoder.bits
 
 /-- Checked canonical decoder for `CHKCiphertext` words: returns `some c` if and only if `w` is
 the exact framed encoding `encWordCHKCiphertext c`, rejecting malformed framing. -/
-private def decCHKCiphertext? (w : List Bool) :
+private abbrev decCHKCiphertext? (w : List Bool) :
     Option (CHKCiphertext (List Bool) (List Bool) (List Bool)) :=
-  let c := decCHKCiphertext w
-  if delimit c.vk ++ (delimit c.ct ++ c.sig) == w then some c else none
-
-private theorem decCHKCiphertext?_enc (c : CHKCiphertext (List Bool) (List Bool) (List Bool)) :
-    decCHKCiphertext? (encWordCHKCiphertext c) = some c := by
-  dsimp only [decCHKCiphertext?]
-  rw [decCHKCiphertext_enc]
-  simp
+  (PartialDecoder.ofDecoder decWordCHKCiphertext).decode w
 
 private theorem eq_enc_of_decCHKCiphertext?_eq_some {w : List Bool}
     {c : CHKCiphertext (List Bool) (List Bool) (List Bool)}
     (h : decCHKCiphertext? w = some c) :
-    w = encWordCHKCiphertext c ∧ c = decCHKCiphertext w := by
-  dsimp only [decCHKCiphertext?] at h
-  split_ifs at h with heq
-  simp only [Option.some.injEq] at h
-  subst h
-  exact ⟨(beq_iff_eq.mp heq).symm, rfl⟩
+    w = encWordCHKCiphertext c ∧ c = decWordCHKCiphertext.decode w := by
+  have hw : encWordCHKCiphertext c = w :=
+    ((PartialDecoder.ofDecoder decWordCHKCiphertext).decode_eq_some_iff w c).mp h
+  exact ⟨hw.symm, by rw [← hw, decWordCHKCiphertext.decode_enc]⟩
 
 /-- Saved state passed across phases of `wordCca2ToSelTag`: the one-time key pair `(vk, skOts)` and
 the optional Phase 1 output of the underlying 1CCA adversary. -/
@@ -366,39 +253,13 @@ private structure SelTagState where
   skOts : List Bool
   choice : Option (Encryption.ChoiceOut Bool)
 
-private enc_structure encSelTagState : SelTagState where
-  vk : encBits,
-  skOts : encBits,
-  choice : (encSilentOption (Encryption.encChoiceOut encBool))
+private def choiceOutDecoder : Decoder (Encryption.encChoiceOut encBool) :=
+  Decoder.pair (Decoder.pair Decoder.bool Decoder.bool) Decoder.bits
 
-private def decBool (w : List Bool) : Bool := w == encBool true
-
-@[simp] private theorem decBool_list (b : Bool) : decBool [b] = b := by
-  cases b <;> rfl
-
-private def decOptionChoice (w : List Bool) : Option (Encryption.ChoiceOut Bool) :=
-  if w.isEmpty then none
-  else
-    let rest := w.tail
-    let pair := undelimit rest
-    some ((decBool (undelimit pair), decBool (dropDelimited pair)), dropDelimited rest)
-
-private def decSelTagState (w : List Bool) : SelTagState :=
-  let r₁ := dropDelimited w
-  ⟨undelimit w, undelimit r₁, decOptionChoice (dropDelimited r₁)⟩
-
-private theorem decOptionChoice_enc (o : Option (Encryption.ChoiceOut Bool)) :
-    decOptionChoice (encSilentOption (Encryption.encChoiceOut encBool) o) = o := by
-  rcases o with _ | ⟨⟨m₀, m₁⟩, st⟩
-  · rfl
-  · simp [decOptionChoice, Encryption.encChoiceOut, encProd, encBits, encBool]
-
-private theorem decSelTagState_enc (st : SelTagState) :
-    decSelTagState (encSelTagState st) = st := by
-  rcases st with ⟨vk, skOts, choice⟩
-  rw [encSelTagState_apply]
-  simp only [decSelTagState, encProd_apply, encBits_apply, undelimit_delimit_append,
-    dropDelimited_delimit_append, decOptionChoice_enc]
+private dec_structure encSelTagState decSelTagState : SelTagState where
+  vk : Decoder.bits,
+  skOts : Decoder.bits,
+  choice : (Decoder.option choiceOutDecoder)
 
 /-- Caller input `(1ⁿ, vk, pk, sk)` for Phase 1 latching in `wordCca2ToForger`. -/
 private structure ForgerRun1Input where
@@ -462,36 +323,6 @@ private enc_structure encForgerAfterSignInput : ForgerAfterSignInput where
   ct : encBits,
   sig : encBits
 
-@[local fun_prop] private theorem computableInPolyTime_decBool :
-    ComputableInPolyTime decBool encBits encBool := by
-  realize_ppt [decBool]
-
-@[local fun_prop] private theorem computableInPolyTime_decCHKCiphertext :
-    ComputableInPolyTime decCHKCiphertext encBits encWordCHKCiphertext := by
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
-  realize_ppt [decCHKCiphertext]
-
-@[local fun_prop] private theorem computableInPolyTime_decCHKCiphertext? :
-    ComputableInPolyTime decCHKCiphertext? encBits (encSilentOption encWordCHKCiphertext) := by
-  have := ComputableInPolyTime.delimit
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
-  realize_ppt [decCHKCiphertext?]
-
-@[local fun_prop] private theorem computableInPolyTime_decOptionChoice :
-    ComputableInPolyTime decOptionChoice encBits
-      (encSilentOption (Encryption.encChoiceOut encBool)) := by
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
-  realize_ppt [decOptionChoice]
-
-@[local fun_prop] private theorem computableInPolyTime_decSelTagState :
-    ComputableInPolyTime decSelTagState encBits encSelTagState := by
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
-  realize_ppt [decSelTagState]
-
 /-- Word-level CHK key generation: sample `(pk, sk) ← T.keyGen n` and store `delimit sk ++ pk` as
 the secret key so decryption can supply both `sk` and `pk` to `T.decrypt`. -/
 @[expose] def wordKeyGen (T : WordTagPKE) (n : ℕ) : ProbComp (List Bool × List Bool) := do
@@ -530,10 +361,13 @@ private theorem wordDecrypt_eq_match (T : WordTagPKE) (OTS : WordSignatureScheme
         if OTS.verify c.vk c.ct c.sig then
           T.decrypt n (undelimit skWord) (dropDelimited skWord) (encodeVK n c.vk) c.ct
         else none := by
-  dsimp only [wordDecrypt, decCHKCiphertext?, decCHKCiphertext]
-  by_cases hcan : (delimit (undelimit cWord) ++
-      (delimit (undelimit (dropDelimited cWord)) ++ dropDelimited (dropDelimited cWord)) ==
-      cWord) = true
+  dsimp only [wordDecrypt, decCHKCiphertext?, PartialDecoder.ofDecoder, PartialDecoder.checked,
+    decWordCHKCiphertext, Decoder.map, Decoder.pair, Decoder.bits, Option.elim_some, id_eq]
+  rw [encWordCHKCiphertext_apply]
+  simp only [encProd_apply, encBits_apply]
+  by_cases hcan : delimit (undelimit cWord) ++
+      (delimit (undelimit (dropDelimited cWord)) ++ dropDelimited (dropDelimited cWord)) =
+      cWord
   · simp [hcan]
   · simp [hcan]
 
@@ -590,20 +424,11 @@ theorem computableInPolyTime_wordDecrypt {T : WordTagPKE} (OTS : WordSignatureSc
 
 /-! ### Concrete typed instances at parameter `n` -/
 
-private def tagPkeAt (T : WordTagPKE) (n : ℕ) :
+private abbrev tagPkeAt (T : WordTagPKE) (n : ℕ) :
     TagPKE (List Bool) (List Bool) (List Bool) (List Bool) where
   keyGen := T.keyGen n
   encrypt := T.encrypt n
   decrypt := T.decrypt n
-
-private theorem tagPkeAt_keyGen (T : WordTagPKE) (n : ℕ) :
-    (tagPkeAt T n).keyGen = T.keyGen n := rfl
-
-private theorem tagPkeAt_encrypt (T : WordTagPKE) (n : ℕ) :
-    (tagPkeAt T n).encrypt = T.encrypt n := rfl
-
-private theorem tagPkeAt_decrypt (T : WordTagPKE) (n : ℕ) :
-    (tagPkeAt T n).decrypt = T.decrypt n := rfl
 
 /-- Phase 1 of the lifted `BitCCA2Adversary` at parameter `n`: runs `A.choose n pk`, forwarding
 canonically framed `CHKCiphertext` queries to the typed decryption oracle and rejecting malformed
@@ -689,7 +514,7 @@ private theorem run_concreteBitAdv_phase1 (T : WordTagPKE) (OTS : WordSignatureS
     simp
   | some c =>
     cases hv : OTS.verify c.vk c.ct c.sig <;>
-      simp [cca2Decrypt, tagPkeAt_decrypt, WordSignatureScheme.toScheme_verify,
+      simp [cca2Decrypt, WordSignatureScheme.toScheme_verify,
         undelimit_delimit_append, dropDelimited_delimit_append, hv]
 
 private theorem run_concreteBitAdv_phase2_ne (T : WordTagPKE) (OTS : WordSignatureScheme)
@@ -730,7 +555,7 @@ private theorem run_concreteBitAdv_phase2_ne (T : WordTagPKE) (OTS : WordSignatu
     · have hneq : q.2 ≠ delimit c.vk ++ (delimit c.ct ++ c.sig) := fun heq =>
         heqc (encWordCHKCiphertext.injective (hw.symm.trans heq))
       cases hv : OTS.verify c'.vk c'.ct c'.sig <;>
-        simp [heqc, hneq, cca2Decrypt, tagPkeAt_decrypt, WordSignatureScheme.toScheme_verify,
+        simp [heqc, hneq, cca2Decrypt, WordSignatureScheme.toScheme_verify,
           undelimit_delimit_append, dropDelimited_delimit_append, hv]
 
 private theorem eval_guessBit_cca2Game_eq (T : WordTagPKE) (OTS : WordSignatureScheme)
@@ -741,7 +566,7 @@ private theorem eval_guessBit_cca2Game_eq (T : WordTagPKE) (OTS : WordSignatureS
       ProbComp.eval ((tagPkeAt T n).cca2Game (OTS := OTS.toScheme n) (encodeVK n)
         (concreteBitAdv A n)) := by
   simp only [Experiment.eval_guessBit, Encryption.cca2Game, Encryption.cca2GameOn, cca2Game,
-    wordKeyGen, wordEncrypt, cca2Encrypt, ↓reduceIte, tagPkeAt_keyGen, tagPkeAt_encrypt,
+    wordKeyGen, wordEncrypt, cca2Encrypt, ↓reduceIte,
     WordSignatureScheme.toScheme_keyGen, WordSignatureScheme.toScheme_sign, ProbComp.eval_uniform,
     pmf_norm]
   rw [PMF.bind_comm (PMF.uniformOfFintype Bool) (ProbComp.eval (T.keyGen n))]
@@ -804,7 +629,7 @@ private def selTagSimValid (OTS : WordSignatureScheme) (vk w : List Bool) : Bool
 
 private def selTagSimQuery (encodeVK : ℕ → List Bool → List Bool) (n : ℕ) (w : List Bool) :
     Unit × List Bool :=
-  let c := decCHKCiphertext w
+  let c := decWordCHKCiphertext.decode w
   ((), delimit (encodeVK n c.vk) ++ c.ct)
 
 private def selTagSimOracle (OTS : WordSignatureScheme)
@@ -827,11 +652,11 @@ noncomputable def wordCca2ToSelTag (OTS : WordSignatureScheme)
     let kOts ← OTS.keyGen n
     return (encodeVK n kOts.1, encSelTagState ⟨kOts.1, kOts.2, none⟩)
   phase1 n st pk := do
-    let s := decSelTagState st
+    let s := decSelTagState.decode st
     let choice ← ProbOracleComp.simulate (selTagSimOracle OTS encodeVK n s.vk) (A.choose n pk)
     return encSelTagState ⟨s.vk, s.skOts, some choice⟩
   phase2 n st ct :=
-    let s := decSelTagState st
+    let s := decSelTagState.decode st
     match s.choice with
     | none => pure false
     | some choice => do
@@ -844,6 +669,27 @@ noncomputable def wordCca2ToSelTag (OTS : WordSignatureScheme)
             (A.guess n (Encryption.ChoiceOut.state choice)
               (encWordCHKCiphertext ⟨s.vk, ct, σ⟩))
 
+private theorem isOraclePPTOn_simulate_selTagSimOracle {α β : Type}
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {OTS : WordSignatureScheme} {encodeVK : ℕ → List Bool → List Bool}
+    (hencodeVK : ComputableInPolyTime (fun p : ℕ × List Bool => encodeVK p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    {nOf : α → ℕ} {vkOf : α → List Bool}
+    (hnOf : ComputableInPolyTime nOf encIn encUnary)
+    (hvkOf : ComputableInPolyTime vkOf encIn encBits)
+    {prog : α → WordOracleComp Unit β}
+    (hprog : IsOraclePPTOn (Operation := Unit) encIn encOut prog) :
+    IsOraclePPTOn (Operation := Unit) encIn encOut
+      (fun a => ProbOracleComp.simulate (selTagSimOracle OTS encodeVK (nOf a) (vkOf a))
+        (prog a)) := by
+  have := OTS.verify_polyTime
+  have := (PartialDecoder.ofDecoder decWordCHKCiphertext).computable
+  have := ComputableInPolyTime.delimit
+  exact hprog.simulate_guardedQueries (operationEncoding := encFinEnum Unit)
+    (valid := fun p => selTagSimValid OTS (vkOf p.1) p.2.2)
+    (encode := fun p => selTagSimQuery encodeVK (nOf p.1) p.2.2)
+    (by realize_ppt [selTagSimValid]) (by realize_ppt [selTagSimQuery])
+
 private theorem isOraclePPTOn_selTagPhase2Branch {OTS : WordSignatureScheme}
     {encodeVK : ℕ → List Bool → List Bool}
     (hencodeVK : ComputableInPolyTime (fun p : ℕ × List Bool => encodeVK p.1 p.2)
@@ -852,46 +698,36 @@ private theorem isOraclePPTOn_selTagPhase2Branch {OTS : WordSignatureScheme}
     IsOraclePPTOn (Operation := Unit)
       (encProd Encryption.encGuessInput (Encryption.encChoiceOut encBool)) encBool
       (fun p : (ℕ × List Bool × List Bool) × Encryption.ChoiceOut Bool => do
-        let σ ← ProbOracleComp.sample (OTS.sign (decSelTagState p.1.2.1).skOts p.1.2.2)
+        let σ ← ProbOracleComp.sample (OTS.sign (decSelTagState.decode p.1.2.1).skOts p.1.2.2)
         if Encryption.ChoiceOut.msg₀ p.2 == Encryption.ChoiceOut.msg₁ p.2 then
           ProbOracleComp.sample (ProbComp.uniform Bool)
         else
           (· ^^ Encryption.ChoiceOut.msg₀ p.2) <$>
-            ProbOracleComp.simulate (selTagSimOracle OTS encodeVK p.1.1 (decSelTagState p.1.2.1).vk)
+            ProbOracleComp.simulate
+              (selTagSimOracle OTS encodeVK p.1.1 (decSelTagState.decode p.1.2.1).vk)
               (A.guess p.1.1 (Encryption.ChoiceOut.state p.2)
-                (encWordCHKCiphertext ⟨(decSelTagState p.1.2.1).vk, p.1.2.2, σ⟩))) := by
+                (encWordCHKCiphertext ⟨(decSelTagState.decode p.1.2.1).vk, p.1.2.2, σ⟩))) := by
   have := OTS.sign_ppt
-  have := OTS.verify_polyTime
   have := ComputableInPolyTime.delimit
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
   let E := encProd (encProd Encryption.encGuessInput (Encryption.encChoiceOut encBool)) encBits
   have hprep : ComputableInPolyTime
       (fun p : ((ℕ × List Bool × List Bool) × Encryption.ChoiceOut Bool) × List Bool =>
         (p.1.1.1, Encryption.ChoiceOut.state p.1.2,
-          delimit (decSelTagState p.1.1.2.1).vk ++ (delimit p.1.1.2.2 ++ p.2)))
+          delimit (decSelTagState.decode p.1.1.2.1).vk ++ (delimit p.1.1.2.2 ++ p.2)))
       E Encryption.encGuessInput := by
     realize_ppt [Encryption.ChoiceOut.state]
-  have hguessIn : IsOraclePPTOn (Operation := Unit) E encBool
-      (fun p => A.guess p.1.1.1 (Encryption.ChoiceOut.state p.1.2)
-        (encWordCHKCiphertext ⟨(decSelTagState p.1.1.2.1).vk, p.1.1.2.2, p.2⟩)) :=
-    hA.guess.preprocess hprep
-  have hsim2 : IsOraclePPTOn (Operation := Unit) E encBool
-      (fun p => ProbOracleComp.simulate
-        (selTagSimOracle OTS encodeVK p.1.1.1 (decSelTagState p.1.1.2.1).vk)
-        (A.guess p.1.1.1 (Encryption.ChoiceOut.state p.1.2)
-          (encWordCHKCiphertext ⟨(decSelTagState p.1.1.2.1).vk, p.1.1.2.2, p.2⟩))) :=
-    hguessIn.simulate_guardedQueries (operationEncoding := encFinEnum Unit)
-      (valid := fun p => selTagSimValid OTS (decSelTagState p.1.1.1.2.1).vk p.2.2)
-      (encode := fun p => selTagSimQuery encodeVK p.1.1.1.1 p.2.2)
-      (by realize_ppt [selTagSimValid]) (by realize_ppt [selTagSimQuery])
+  have hsim2 := isOraclePPTOn_simulate_selTagSimOracle (OTS := OTS) hencodeVK
+    (nOf := fun p : ((ℕ × List Bool × List Bool) × Encryption.ChoiceOut Bool) × List Bool =>
+      p.1.1.1)
+    (vkOf := fun p => (decSelTagState.decode p.1.1.2.1).vk)
+    (by realize_ppt) (by realize_ppt) (hA.guess.preprocess hprep)
   have hsim2_xor := hsim2.map_with (output := encBool)
     (f := fun p b => b ^^ Encryption.ChoiceOut.msg₀ p.1.2)
     (by realize_ppt [Encryption.ChoiceOut.msg₀])
   have hsign : IsOraclePPTOn (Operation := Unit)
       (encProd Encryption.encGuessInput (Encryption.encChoiceOut encBool)) encBits
       (fun p : (ℕ × List Bool × List Bool) × Encryption.ChoiceOut Bool =>
-        ProbOracleComp.sample (OTS.sign (decSelTagState p.1.2.1).skOts p.1.2.2)) := by
+        ProbOracleComp.sample (OTS.sign (decSelTagState.decode p.1.2.1).skOts p.1.2.2)) := by
     realize_ppt
   exact hsign.bind_with (IsOraclePPTOn.cond
     (by realize_ppt [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁])
@@ -905,10 +741,6 @@ theorem isPPT_wordCca2ToSelTag {OTS : WordSignatureScheme}
     {A : Encryption.CCA2Adversary} (hA : A.IsPPT) :
     (wordCca2ToSelTag OTS encodeVK A).IsPPT := by
   have := OTS.keyGen_ppt
-  have := OTS.verify_polyTime
-  have := ComputableInPolyTime.delimit
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
   refine ⟨?_, ?_, ?_⟩
   · realize_ppt [wordCca2ToSelTag]
   · have hchoose : IsOraclePPTOn (Operation := Unit) Encryption.encGuessInput
@@ -916,18 +748,14 @@ theorem isPPT_wordCca2ToSelTag {OTS : WordSignatureScheme}
         (fun p : ℕ × List Bool × List Bool => A.choose p.1 p.2.2) :=
       hA.choose.on.preprocess (prepare := fun p : ℕ × List Bool × List Bool => (p.1, p.2.2))
         (by realize_ppt)
-    have hsim : IsOraclePPTOn (Operation := Unit) Encryption.encGuessInput
-        (Encryption.encChoiceOut encBool)
-        (fun p : ℕ × List Bool × List Bool =>
-          ProbOracleComp.simulate (selTagSimOracle OTS encodeVK p.1 (decSelTagState p.2.1).vk)
-            (A.choose p.1 p.2.2)) :=
-      hchoose.simulate_guardedQueries (operationEncoding := encFinEnum Unit)
-        (valid := fun p => selTagSimValid OTS (decSelTagState p.1.2.1).vk p.2.2)
-        (encode := fun p => selTagSimQuery encodeVK p.1.1 p.2.2)
-        (by realize_ppt [selTagSimValid]) (by realize_ppt [selTagSimQuery])
+    have hsim := isOraclePPTOn_simulate_selTagSimOracle (OTS := OTS) hencodeVK
+      (nOf := fun p : ℕ × List Bool × List Bool => p.1)
+      (vkOf := fun p => (decSelTagState.decode p.2.1).vk)
+      (by realize_ppt) (by realize_ppt) hchoose
     exact (hsim.map_with (output := encBits)
       (f := fun (p : ℕ × List Bool × List Bool) (choice : Encryption.ChoiceOut Bool) =>
-        encSelTagState ⟨(decSelTagState p.2.1).vk, (decSelTagState p.2.1).skOts, some choice⟩)
+        encSelTagState
+          ⟨(decSelTagState.decode p.2.1).vk, (decSelTagState.decode p.2.1).skOts, some choice⟩)
       (by realize_ppt)).of_eq fun p => by
         dsimp only [wordCca2ToSelTag]
         exact (bind_pure_comp (m := WordOracleComp Unit) _ _).symm
@@ -935,20 +763,21 @@ theorem isPPT_wordCca2ToSelTag {OTS : WordSignatureScheme}
         (fun _ => pure false) := by
       realize_ppt
     have hopt := IsOraclePPTOn.optionElim
-      (opt := fun p : ℕ × List Bool × List Bool => (decSelTagState p.2.1).choice)
+      (opt := fun p : ℕ × List Bool × List Bool => (decSelTagState.decode p.2.1).choice)
       (onSome := fun p choice => do
-        let σ ← ProbOracleComp.sample (OTS.sign (decSelTagState p.2.1).skOts p.2.2)
+        let σ ← ProbOracleComp.sample (OTS.sign (decSelTagState.decode p.2.1).skOts p.2.2)
         if Encryption.ChoiceOut.msg₀ choice == Encryption.ChoiceOut.msg₁ choice then
           ProbOracleComp.sample (ProbComp.uniform Bool)
         else
           (· ^^ Encryption.ChoiceOut.msg₀ choice) <$>
-            ProbOracleComp.simulate (selTagSimOracle OTS encodeVK p.1 (decSelTagState p.2.1).vk)
+            ProbOracleComp.simulate
+              (selTagSimOracle OTS encodeVK p.1 (decSelTagState.decode p.2.1).vk)
               (A.guess p.1 (Encryption.ChoiceOut.state choice)
-                (encWordCHKCiphertext ⟨(decSelTagState p.2.1).vk, p.2.2, σ⟩)))
+                (encWordCHKCiphertext ⟨(decSelTagState.decode p.2.1).vk, p.2.2, σ⟩)))
       (by realize_ppt) hnone (isOraclePPTOn_selTagPhase2Branch (OTS := OTS) hencodeVK hA)
     exact hopt.congr fun p _ _ _ => by
       dsimp only [wordCca2ToSelTag]
-      cases (decSelTagState p.2.1).choice <;> rfl
+      cases (decSelTagState.decode p.2.1).choice <;> rfl
 
 private theorem run_selTagSim_eq (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool) (n : ℕ) (vk sk pk : List Bool)
@@ -989,7 +818,7 @@ private theorem run_selTagSim_eq (T : WordTagPKE) (OTS : WordSignatureScheme)
           beq_eq_false_iff_ne.mpr hvk, Bool.not_false, hv, Bool.and_self, ↓reduceIte,
           ProbOracleComp.run_query, undelimit_delimit_append, dropDelimited_delimit_append, ← hc,
           ProbOracleComp.run_map, WordSignatureScheme.toScheme_verify, hvk, restrictedDec,
-          tagPkeAt_decrypt, map_pure]
+          map_pure]
         by_cases htag : encodeVK n c.vk = encodeVK n vk
         · simp [htag]
         · simp [htag]
@@ -1002,11 +831,11 @@ private theorem eval_wordSelTagGame_eq (T : WordTagPKE) (OTS : WordSignatureSche
       ProbComp.eval ((tagPkeAt T n).selTagGame
         (TagPKE.cca2ToSelTag (OTS := OTS.toScheme n) (encodeVK n) (concreteBitAdv A n))) := by
   simp only [WordTagPKE.selTagGame, TagPKE.selTagGame, wordCca2ToSelTag, cca2ToSelTag,
-    concreteBitPhase1, concreteBitPhase2, tagPkeAt_keyGen, tagPkeAt_encrypt,
+    concreteBitPhase1, concreteBitPhase2,
     WordSignatureScheme.toScheme_keyGen, WordSignatureScheme.toScheme_sign,
     ProbOracleComp.run_bind, ProbOracleComp.run_pure, pmf_norm]
   peel_binds kOts k
-  simp only [decSelTagState_enc, OracleComp.interpret_bind, OracleComp.interpret_pure,
+  simp only [decSelTagState.decode_enc, OracleComp.interpret_bind, OracleComp.interpret_pure,
     StateT.run_bind, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind]
   have hp1 := congrArg ProbComp.eval
@@ -1045,8 +874,9 @@ private def forgerSimReply (T : WordTagPKE) (OTS : WordSignatureScheme)
     encSilentOption encBool (T.decrypt n sk pk (encodeVK n c.vk) c.ct)
   else []
 
-private def forgerLatch1Oracle (T : WordTagPKE) (OTS : WordSignatureScheme)
+private def forgerLatchOracle (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool) (n : ℕ) (vk pk sk : List Bool)
+    (bad : CHKCiphertext (List Bool) (List Bool) (List Bool) → Bool)
     (q : Unit × List Bool) : StateT (Option (List Bool × List Bool)) ProbComp (List Bool) :=
   fun found =>
     match decCHKCiphertext? q.2 with
@@ -1055,8 +885,7 @@ private def forgerLatch1Oracle (T : WordTagPKE) (OTS : WordSignatureScheme)
       pure (forgerSimReply T OTS encodeVK n vk sk pk c,
         match found with
         | some pair => some pair
-        | none =>
-          if c.vk == vk && OTS.verify vk c.ct c.sig then some (c.ct, c.sig) else none)
+        | none => if bad c then some (c.ct, c.sig) else none)
 
 private def forgerRun1 (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool) (A : Encryption.CCA2Adversary)
@@ -1064,24 +893,9 @@ private def forgerRun1 (T : WordTagPKE) (OTS : WordSignatureScheme)
     ProbComp (Encryption.ChoiceOut Bool × Option (List Bool × List Bool)) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (forgerLatch1Oracle T OTS encodeVK p.n p.vk p.pk p.sk))
+      (forgerLatchOracle T OTS encodeVK p.n p.vk p.pk p.sk
+        (fun c => c.vk == p.vk && OTS.verify p.vk c.ct c.sig)))
     (A.choose p.n p.pk)).run none
-
-private def forgerLatch2Oracle (T : WordTagPKE) (OTS : WordSignatureScheme)
-    (encodeVK : ℕ → List Bool → List Bool) (n : ℕ) (pk sk : List Bool)
-    (c : CHKCiphertext (List Bool) (List Bool) (List Bool))
-    (q : Unit × List Bool) : StateT (Option (List Bool × List Bool)) ProbComp (List Bool) :=
-  fun found =>
-    match decCHKCiphertext? q.2 with
-    | none => pure ([], found)
-    | some c' =>
-      pure (forgerSimReply T OTS encodeVK n c.vk sk pk c',
-        match found with
-        | some pair => some pair
-        | none =>
-          if c'.vk == c.vk && OTS.verify c.vk c'.ct c'.sig && !(c' == c) then
-            some (c'.ct, c'.sig)
-          else none)
 
 private def forgerRun2 (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool) (A : Encryption.CCA2Adversary)
@@ -1089,7 +903,9 @@ private def forgerRun2 (T : WordTagPKE) (OTS : WordSignatureScheme)
     ProbComp (Bool × Option (List Bool × List Bool)) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (forgerLatch2Oracle T OTS encodeVK p.n p.pk p.sk p.challenge))
+      (forgerLatchOracle T OTS encodeVK p.n p.challenge.vk p.pk p.sk
+        (fun c' => c'.vk == p.challenge.vk && OTS.verify p.challenge.vk c'.ct c'.sig &&
+          !(c' == p.challenge))))
     (A.guess p.n p.state (encWordCHKCiphertext p.challenge))).run none
 
 private def forgerAfterSign (T : WordTagPKE) (OTS : WordSignatureScheme)
@@ -1113,10 +929,10 @@ private noncomputable def forgerTail (T : WordTagPKE) (OTS : WordSignatureScheme
     ⟨p.n, p.vk, p.pk, p.sk, p.choice, ct, σ⟩)
 
 /-- The word-level strong one-time signature forger built from a word-level 1CCA bit adversary `A`:
-samples `(pk, sk) ← T.keyGen n`, runs Phase 1 with `forgerLatch1Oracle` (outputting any valid
+samples `(pk, sk) ← T.keyGen n`, runs Phase 1 with `forgerLatchOracle` (outputting any valid
 signature under `vk` immediately with zero signing queries), and otherwise encrypts a uniform bit
 under `encodeVK n vk`, queries the signing oracle once on the challenge body (truncating the reply
-to `sigBound n ct.length`), runs Phase 2 with `forgerLatch2Oracle` when `m₀ ≠ m₁`, and outputs the
+to `sigBound n ct.length`), runs Phase 2 with `forgerLatchOracle` when `m₀ ≠ m₁`, and outputs the
 first latched forgery or `(ct, σ)` if none occurs. -/
 noncomputable def wordCca2ToForger (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool) (sigBound : ℕ → ℕ → ℕ)
@@ -1137,23 +953,21 @@ private theorem length_forgerSimReply_le (T : WordTagPKE) (OTS : WordSignatureSc
 
 private theorem forgerLatch_resource_bound (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool) (n : ℕ) (vk pk sk : List Bool)
-    (isBad : CHKCiphertext (List Bool) (List Bool) (List Bool) → Bool)
+    (bad : CHKCiphertext (List Bool) (List Bool) (List Bool) → Bool)
     (req : Unit × List Bool) (state : Option (List Bool × List Bool))
     (result : List Bool × Option (List Bool × List Bool))
-    (hresult : result ∈ (ProbComp.eval (match decCHKCiphertext? req.2 with
-      | none => pure ([], state)
-      | some c =>
-        pure (forgerSimReply T OTS encodeVK n vk sk pk c,
-          match state with
-          | some pair => some pair
-          | none => if isBad c then some (c.ct, c.sig) else none))).support) :
+    (hresult : result ∈
+      (ProbComp.eval (forgerLatchOracle T OTS encodeVK n vk pk sk bad req state)).support) :
     True ∧ result.1.length ≤
         2 + (encSilentOption (encProd encBits encBits)
-          (some ((decCHKCiphertext req.2).ct, (decCHKCiphertext req.2).sig))).length ∧
+          (some ((decWordCHKCiphertext.decode req.2).ct,
+            (decWordCHKCiphertext.decode req.2).sig))).length ∧
       (encSilentOption (encProd encBits encBits) result.2).length ≤
         (encSilentOption (encProd encBits encBits) state).length +
           (2 + (encSilentOption (encProd encBits encBits)
-            (some ((decCHKCiphertext req.2).ct, (decCHKCiphertext req.2).sig))).length) := by
+            (some ((decWordCHKCiphertext.decode req.2).ct,
+              (decWordCHKCiphertext.decode req.2).sig))).length) := by
+  dsimp only [forgerLatchOracle] at hresult
   cases hdec : decCHKCiphertext? req.2 with
   | none =>
     rw [hdec] at hresult
@@ -1184,18 +998,17 @@ private theorem isPPTOn_forgerRun1 {T : WordTagPKE} {OTS : WordSignatureScheme}
       (forgerRun1 T OTS encodeVK A) := by
   have := hT.decrypt
   have := OTS.verify_polyTime
-  have := ComputableInPolyTime.delimit
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
+  have := (PartialDecoder.ofDecoder decWordCHKCiphertext).computable
   exact (hA.choose.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (input := encForgerRun1Input)
     (stateEncoding := encSilentOption (encProd encBits encBits))
-    (handler := fun p => forgerLatch1Oracle T OTS encodeVK p.n p.vk p.pk p.sk)
+    (handler := fun p => forgerLatchOracle T OTS encodeVK p.n p.vk p.pk p.sk
+      (fun c => c.vk == p.vk && OTS.verify p.vk c.ct c.sig))
     (prepare := fun p => (p.n, p.pk)) (initial := fun _ => none)
     (resources := fun _ w =>
       2 + (encSilentOption (encProd encBits encBits)
-        (some ((decCHKCiphertext w).ct, (decCHKCiphertext w).sig))).length)
-    (by realize_ppt) (by realize_ppt [forgerLatch1Oracle, forgerSimReply]) (by realize_ppt)
+        (some ((decWordCHKCiphertext.decode w).ct, (decWordCHKCiphertext.decode w).sig))).length)
+    (by realize_ppt) (by realize_ppt [forgerLatchOracle, forgerSimReply]) (by realize_ppt)
     (fun _ _ => True) (fun _ => trivial) (by realize_ppt) fun a req state _ result hresult =>
       forgerLatch_resource_bound T OTS encodeVK a.n a.vk a.pk a.sk _ req state result hresult).congr
     fun _ => rfl
@@ -1210,19 +1023,19 @@ private theorem isPPTOn_forgerRun2 {T : WordTagPKE} {OTS : WordSignatureScheme}
       (forgerRun2 T OTS encodeVK A) := by
   have := hT.decrypt
   have := OTS.verify_polyTime
-  have := ComputableInPolyTime.delimit
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
+  have := (PartialDecoder.ofDecoder decWordCHKCiphertext).computable
   exact (hA.guess.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (input := encForgerRun2Input)
     (stateEncoding := encSilentOption (encProd encBits encBits))
-    (handler := fun p => forgerLatch2Oracle T OTS encodeVK p.n p.pk p.sk p.challenge)
+    (handler := fun p => forgerLatchOracle T OTS encodeVK p.n p.challenge.vk p.pk p.sk
+      (fun c' => c'.vk == p.challenge.vk && OTS.verify p.challenge.vk c'.ct c'.sig &&
+        !(c' == p.challenge)))
     (prepare := fun p => (p.n, p.state, encWordCHKCiphertext p.challenge))
     (initial := fun _ => none)
     (resources := fun _ w =>
       2 + (encSilentOption (encProd encBits encBits)
-        (some ((decCHKCiphertext w).ct, (decCHKCiphertext w).sig))).length)
-    (by realize_ppt) (by realize_ppt [forgerLatch2Oracle, forgerSimReply]) (by realize_ppt)
+        (some ((decWordCHKCiphertext.decode w).ct, (decWordCHKCiphertext.decode w).sig))).length)
+    (by realize_ppt) (by realize_ppt [forgerLatchOracle, forgerSimReply]) (by realize_ppt)
     (fun _ _ => True) (fun _ => trivial) (by realize_ppt) fun a req state _ result hresult =>
       forgerLatch_resource_bound T OTS encodeVK a.n a.challenge.vk a.pk a.sk _ req state result
         hresult).congr
@@ -1235,43 +1048,9 @@ private theorem isPPTOn_forgerAfterSign {T : WordTagPKE} {OTS : WordSignatureSch
     {A : Encryption.CCA2Adversary} (hA : A.IsPPT) :
     IsPPTOn encForgerAfterSignInput (encProd encBits encBits)
       (forgerAfterSign T OTS encodeVK A) := by
-  have hid := ComputableInPolyTime.id' (encIn := encForgerAfterSignInput)
-  have hchoice := encForgerAfterSignInput_choice_polyTime hid
-  have hct := encForgerAfterSignInput_ct_polyTime hid
-  have hsig := encForgerAfterSignInput_sig_polyTime hid
-  have hprep2 : ComputableInPolyTime
-      (fun p : ForgerAfterSignInput =>
-        ForgerRun2Input.mk p.n p.pk p.sk ⟨p.vk, p.ct, p.sig⟩ (Encryption.ChoiceOut.state p.choice))
-      encForgerAfterSignInput encForgerRun2Input :=
-    encForgerRun2Input_mk_polyTime
-      (encForgerAfterSignInput_n_polyTime hid)
-      (encForgerAfterSignInput_pk_polyTime hid)
-      (encForgerAfterSignInput_sk_polyTime hid)
-      (encWordCHKCiphertext_mk_polyTime (encForgerAfterSignInput_vk_polyTime hid) hct hsig)
-      ((ComputableInPolyTime.snd (encProd encBool encBool) encBits).comp hchoice)
-  have h2' := (isPPTOn_forgerRun2 (OTS := OTS) hT hencodeVK hA).preprocess hprep2
-  have hcond : ComputableInPolyTime
-      (fun p : ForgerAfterSignInput =>
-        Encryption.ChoiceOut.msg₀ p.choice == Encryption.ChoiceOut.msg₁ p.choice)
-      encForgerAfterSignInput encBool :=
-    (ComputableInPolyTime.of_finite (fun p : Bool × Bool => p.1 == p.2)).comp
-      ((ComputableInPolyTime.fst (encProd encBool encBool) encBits).comp hchoice)
-  have hfst := ComputableInPolyTime.fst encForgerAfterSignInput
-    (encProd encBool (encSilentOption (encProd encBits encBits)))
-  have hsnd := ComputableInPolyTime.snd encForgerAfterSignInput
-    (encProd encBool (encSilentOption (encProd encBits encBits)))
-  have hgetD : ComputableInPolyTime
-      (fun q : ForgerAfterSignInput × (Bool × Option (List Bool × List Bool)) =>
-        q.2.2.getD (q.1.ct, q.1.sig))
-      (encProd encForgerAfterSignInput
-        (encProd encBool (encSilentOption (encProd encBits encBits))))
-      (encProd encBits encBits) :=
-    ComputableInPolyTime.optionGetDWithInput
-      ((ComputableInPolyTime.snd encBool (encSilentOption (encProd encBits encBits))).comp hsnd)
-      ((encForgerAfterSignInput_ct_polyTime hfst).prod
-        (encForgerAfterSignInput_sig_polyTime hfst))
-  have hbranch2 := h2'.map_with (f := fun p x => x.2.getD (p.ct, p.sig)) hgetD
-  exact IsPPTOn.cond hcond (hct.prod hsig).isPPTOn hbranch2
+  have := isPPTOn_forgerRun2 (OTS := OTS) hT hencodeVK hA
+  realize_ppt [forgerAfterSign, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
+    Encryption.ChoiceOut.state]
 
 private theorem isOraclePPTOn_forgerTail {T : WordTagPKE} {OTS : WordSignatureScheme}
     {encodeVK : ℕ → List Bool → List Bool} {sigBound : ℕ → ℕ → ℕ}
@@ -1302,22 +1081,29 @@ theorem isOraclePPT_wordCca2ToForger {T : WordTagPKE} {OTS : WordSignatureScheme
   have := isOraclePPTOn_forgerTail (OTS := OTS) hT hencodeVK hsigBound hA
   realize_ppt [wordCca2ToForger]
 
-private theorem runState_concreteBitAdv_phase1 (T : WordTagPKE) (OTS : WordSignatureScheme)
-    (encodeVK : ℕ → List Bool → List Bool) (A : Encryption.CCA2Adversary) (n : ℕ)
-    (vk pk sk : List Bool)
+private theorem runState_simulate_forgerLatch {α : Type} (T : WordTagPKE)
+    (OTS : WordSignatureScheme) (encodeVK : ℕ → List Bool → List Bool)
+    (n : ℕ) (vk pk sk : List Bool)
+    (bad : CHKCiphertext (List Bool) (List Bool) (List Bool) → Bool)
+    (prog : WordOracleComp Unit α)
     (O : CHKCiphertext (List Bool) (List Bool) (List Bool) →
       StateT (Option (List Bool × List Bool)) ProbComp (Option Bool))
     (hO : ∀ c found, O c found =
       pure (if c.vk = vk then none
         else if OTS.verify c.vk c.ct c.sig then T.decrypt n sk pk (encodeVK n c.vk) c.ct
         else none,
-        found.elim
-          (if c.vk == vk && OTS.verify vk c.ct c.sig then some (c.ct, c.sig) else none)
-          some)) :
-    ((concreteBitPhase1 A n pk).runState O).run none =
-      forgerRun1 T OTS encodeVK A ⟨n, vk, pk, sk⟩ := by
-  simp only [concreteBitPhase1, forgerRun1, ProbOracleComp.runState,
-    ProbOracleComp.interpret_simulate]
+        found.elim (if bad c then some (c.ct, c.sig) else none) some)) :
+    ((ProbOracleComp.simulate
+      (fun q : Unit × List Bool =>
+        match decCHKCiphertext? q.2 with
+        | none => pure []
+        | some c => encSilentOption encBool <$> ProbOracleComp.query c)
+      prog).runState O).run none =
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          (forgerLatchOracle T OTS encodeVK n vk pk sk bad))
+        prog).run none := by
+  simp only [ProbOracleComp.runState, ProbOracleComp.interpret_simulate]
   congr 2
   funext q
   cases q with
@@ -1327,14 +1113,14 @@ private theorem runState_concreteBitAdv_phase1 (T : WordTagPKE) (OTS : WordSigna
     dsimp only [OracleComp.sumHandler]
     cases hdec : decCHKCiphertext? req.2 with
     | none =>
-      simp only [forgerLatch1Oracle, hdec, OracleComp.interpret_pure]
+      simp only [forgerLatchOracle, hdec, OracleComp.interpret_pure]
       rfl
     | some c =>
       dsimp only
       simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query]
       change ((encSilentOption encBool <$> O c).run found) = _
       rw [StateT.run_map]
-      simp only [StateT.run, hO, map_pure, forgerLatch1Oracle, forgerSimReply, hdec]
+      simp only [StateT.run, hO, map_pure, forgerLatchOracle, forgerSimReply, hdec]
       congr 1
       ext
       · by_cases hvk : c.vk = vk
@@ -1365,31 +1151,10 @@ private theorem eval_runState_concreteBitAdv_phase2_ne (T : WordTagPKE) (OTS : W
       ((concreteBitPhase2 A n choice c).runState O).run none =
       Prod.map (· ^^ Encryption.ChoiceOut.msg₀ choice) id <$>
         forgerRun2 T OTS encodeVK A ⟨n, pk, sk, c, Encryption.ChoiceOut.state choice⟩ := by
-    simp only [concreteBitPhase2, hne, ↓reduceIte, forgerRun2, ProbOracleComp.runState,
-      OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_simulate]
-    congr 3
-    funext q
-    cases q with
-    | inl m => rfl
-    | inr req =>
-      funext found
-      dsimp only [OracleComp.sumHandler]
-      cases hdec : decCHKCiphertext? req.2 with
-      | none =>
-        simp only [forgerLatch2Oracle, hdec, OracleComp.interpret_pure]
-        rfl
-      | some c' =>
-        dsimp only
-        simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query]
-        change ((encSilentOption encBool <$> O c').run found) = _
-        rw [StateT.run_map]
-        simp only [StateT.run, hO, map_pure, forgerLatch2Oracle, forgerSimReply, hdec]
-        congr 1
-        ext
-        · by_cases hvk : c'.vk = c.vk
-          · simp [hvk]
-          · cases OTS.verify c'.vk c'.ct c'.sig <;> simp [hvk]
-        · cases found <;> rfl
+    simp only [concreteBitPhase2, hne, ↓reduceIte, forgerRun2, ProbOracleComp.runState_map,
+      StateT.run_map]
+    exact congrArg (Prod.map (· ^^ Encryption.ChoiceOut.msg₀ choice) id <$> ·)
+      (runState_simulate_forgerLatch T OTS encodeVK n c.vk pk sk _ _ O hO)
   rw [heq, ProbComp.eval_map, PMF.map_comp]
   rfl
 
@@ -1424,18 +1189,20 @@ private theorem eval_wordForgerGame_eq (T : WordTagPKE) (OTS : WordSignatureSche
     WordSignatureScheme.toScheme_keyGen, WordSignatureScheme.toScheme_sign,
     WordSignatureScheme.toScheme_verify]
   refine PMF.bind_congr_on_support _ _ _ fun kOts hkOts => congrArg (PMF.map _) ?_
-  simp only [Forger.toTyped, wordCca2ToForger, cca2ToForger, tagPkeAt_keyGen, tagPkeAt_encrypt,
+  simp only [Forger.toTyped, wordCca2ToForger, cca2ToForger,
     OracleComp.interpret_bind, interpret_toTyped_sample, ProbOracleComp.runLogWith,
     ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, StateT.run_bind, StateT.run_lift,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   peel_binds k
-  rw [runState_concreteBitAdv_phase1 T OTS encodeVK A n kOts.1 k.1 k.2 _ fun c found => by
-    dsimp only [WordSignatureScheme.toScheme, tagPkeAt]
-    congr 1
-    refine Prod.ext rfl ?_
-    cases found with
-    | some _ => rfl
-    | none => by_cases hvk : c.vk = kOts.1 <;> simp [hvk]]
+  rw [show ((concreteBitPhase1 A n k.1).runState _).run none =
+      forgerRun1 T OTS encodeVK A ⟨n, kOts.1, k.1, k.2⟩ from
+    runState_simulate_forgerLatch T OTS encodeVK n kOts.1 k.1 k.2 _ (A.choose n k.1) _
+      fun c found => by
+        dsimp only [WordSignatureScheme.toScheme]
+        refine congrArg pure (Prod.ext rfl ?_)
+        cases found
+        · by_cases hvk : c.vk = kOts.1 <;> simp [hvk]
+        · rfl]
   peel_binds hit1Out
   rcases hit1Out with ⟨choice, _ | pair⟩
   · simp only [Option.elim_none, forgerTail, forgerAfterSign, OracleComp.interpret_bind,
@@ -1446,8 +1213,8 @@ private theorem eval_wordForgerGame_eq (T : WordTagPKE) (OTS : WordSignatureSche
       ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind, PMF.bind_map, PMF.pure_bind]
     peel_binds μ ct
     refine PMF.bind_congr_on_support _ _ _ fun σ hσ => ?_
-    dsimp only [Function.comp_apply, List.nil_append]
-    rw [List.take_of_length_le (hsigBound n kOts hkOts ct σ hσ)]
+    simp only [Function.comp_apply, List.nil_append,
+      List.take_of_length_le (hsigBound n kOts hkOts ct σ hσ)]
     by_cases hmsg : Encryption.ChoiceOut.msg₀ choice = Encryption.ChoiceOut.msg₁ choice
     · simp only [hmsg, beq_self_eq_true, ↓reduceIte, concreteBitPhase2,
         ProbOracleComp.runState_sample, StateT.run_lift, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -1463,19 +1230,16 @@ private theorem eval_wordForgerGame_eq (T : WordTagPKE) (OTS : WordSignatureSche
               ProbComp.eval_pure])).trans ?_
       rw [← PMF.bind_map, eval_runState_concreteBitAdv_phase2_ne T OTS encodeVK A n k.1 k.2
         choice hmsg ⟨kOts.1, ct, σ⟩ _ fun c' found => by
-          dsimp only [WordSignatureScheme.toScheme, tagPkeAt]
-          congr 1
-          refine Prod.ext rfl ?_
-          cases found with
-          | some _ => rfl
-          | none =>
-            by_cases hneq : c' = ⟨kOts.1, ct, σ⟩
+          dsimp only [WordSignatureScheme.toScheme]
+          refine congrArg pure (Prod.ext rfl ?_)
+          cases found
+          · by_cases hneq : c' = ⟨kOts.1, ct, σ⟩
             · simp [hneq]
             · by_cases hvk : c'.vk = kOts.1
               · simp [hvk, hneq]
-              · simp [hvk]]
-      simp only [PMF.bind_map]
-      rfl
+              · simp [hvk]
+          · rfl]
+      exact PMF.bind_map _ _ _
   · simp only [Option.elim_some, OracleComp.interpret_pure, ProbOracleComp.runState_pure,
       StateT.run_pure, ProbComp.eval_pure]
 
@@ -1546,105 +1310,6 @@ theorem word_indcca2 {T : WordTagPKE} {OTS : WordSignatureScheme}
     exact h2.le.trans (mul_le_mul_of_nonneg_left hbound zero_le)
   negligible using hle
 
-/-! ### Inline non-vacuity and model-boundary witnesses -/
-
-/-- Plaintext-exposing word-level tag-based bit encryption (used to witness non-vacuity of
-`WordTagPKE.SelTagCCA` and `word_correct` / framing-rejection checks). -/
-private def plaintextTagPKE : WordTagPKE where
-  keyGen _ := pure ([], [])
-  encrypt _ _ _ μ := pure [μ]
-  decrypt _ _ _ _ ct := match ct with | [b] => some b | _ => none
-
-private theorem plaintextTagPKE_correct : plaintextTagPKE.Correct := by
-  intro n keys _ tag μ ct hct
-  simp only [plaintextTagPKE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-  subst hct
-  rfl
-
-/-- Trivial always-accepting word signature scheme (used to witness non-vacuity of
-`WordSignatureScheme.OneTimeSUFCMA` and `word_correct`). -/
-private def trivialOTS : WordSignatureScheme where
-  keyGen _ := pure ([], [])
-  sign _ _ := pure []
-  verify _ _ _ := true
-  keyGen_ppt := by realize_ppt
-  sign_ppt := by realize_ppt
-  verify_polyTime := by realize_ppt
-  verify_sign := fun _ _ _ _ _ _ _ => rfl
-
-/-- Explicit strict oracle-PPT selective-tag adversary reading the leaked plaintext bit. -/
-private def leakSelTagAdv : WordSelTagAdversary where
-  commit _ := pure ([], [])
-  phase1 _ st _ := pure st
-  phase2 _ _ ct := pure (ct.headD false)
-
-private theorem isPPT_leakSelTagAdv : leakSelTagAdv.IsPPT where
-  commit := by realize_ppt [leakSelTagAdv]
-  phase1 := by realize_ppt [leakSelTagAdv]
-  phase2 := by realize_ppt [leakSelTagAdv]
-
-/-- Non-vacuity witness for `WordTagPKE.SelTagCCA`: the plaintext-exposing tag-based scheme
-`plaintextTagPKE` fails `SelTagCCA` against the strict oracle-PPT adversary `leakSelTagAdv`
-(guessing advantage `1 / 2` at every security parameter). -/
-private theorem not_selTagCCA_plaintextTagPKE : ¬ plaintextTagPKE.SelTagCCA := by
-  intro h
-  have hneg := h.negligible leakSelTagAdv isPPT_leakSelTagAdv
-  have hval : (fun n => Game.guessingAdvantage (ProbComp.eval (plaintextTagPKE.selTagGame
-      leakSelTagAdv n))) = fun _ => (1 : ℝ≥0) / 2 := funext fun n => by
-    have heval : ProbComp.eval (plaintextTagPKE.selTagGame leakSelTagAdv n) = PMF.pure true := by
-      simp only [WordTagPKE.selTagGame, plaintextTagPKE, leakSelTagAdv, OracleComp.interpret_pure,
-        StateT.run_pure, pmf_norm, List.headD_cons, beq_self_eq_true]
-      exact PMF.bind_const (ProbComp.eval (ProbComp.uniform Bool)) (PMF.pure true)
-    apply NNReal.coe_injective
-    rw [heval, Game.coe_guessingAdvantage]
-    simp [Game.succProbability]
-    norm_num
-  rw [hval] at hneg
-  exact not_negligible_const (by positivity) hneg
-
-/-- Explicit 0-query strict oracle-PPT forger outputting `([], [])`. -/
-private def zeroQueryForger : Forger := fun _ _ => pure ([], [])
-
-private theorem isOraclePPT_zeroQueryForger :
-    IsOraclePPT (encProd encBits encBits) zeroQueryForger := by
-  apply IsOraclePPTOn.isOraclePPT
-  realize_ppt [zeroQueryForger]
-
-/-- Non-vacuity witness for `WordSignatureScheme.OneTimeSUFCMA`: the always-accepting signature
-scheme `trivialOTS` fails `OneTimeSUFCMA` against the 0-query strict oracle-PPT forger
-`zeroQueryForger` (forgery probability `1` at every security parameter). -/
-private theorem not_oneTimeSUFCMA_trivialOTS : ¬ trivialOTS.OneTimeSUFCMA := by
-  intro h
-  have hneg := h.negligible zeroQueryForger isOraclePPT_zeroQueryForger
-  have hval : (fun n => Game.succProbability (ProbComp.eval (trivialOTS.sufOneTimeGame
-      zeroQueryForger n))) = fun _ => 1 := funext fun n => by
-    have heval : ProbComp.eval (trivialOTS.sufOneTimeGame zeroQueryForger n) = PMF.pure true := by
-      simp [WordSignatureScheme.sufOneTimeGame, trivialOTS, zeroQueryForger,
-        OracleComp.interpret_pure, StateT.run_pure, pmf_norm]
-    simp [heval, Game.succProbability]
-  rw [hval] at hneg
-  exact not_negligible_const one_ne_zero hneg
-
-/-- Boundary witness: `wordDecrypt` recovers honestly encrypted bits via `word_correct` on
-canonically framed ciphertexts and rejects malformed framing (`[]`, which lacks delimiters) even
-when the signature verifier always accepts (`trivialOTS`). -/
-private example :
-    (∀ μ : Bool,
-      ∀ cWord ∈ (ProbComp.eval
-          (wordEncrypt plaintextTagPKE trivialOTS (fun _ vk => vk) 0 [] μ)).support,
-        wordDecrypt plaintextTagPKE trivialOTS (fun _ vk => vk) 0 (delimit [] ++ []) cWord =
-          some μ) ∧
-    decCHKCiphertext? [] = none ∧
-    wordDecrypt plaintextTagPKE trivialOTS (fun _ vk => vk) 0 (delimit [] ++ []) [] = none := by
-  have hk : ([], delimit [] ++ []) ∈ (ProbComp.eval (wordKeyGen plaintextTagPKE 0)).support := by
-    simp [wordKeyGen, plaintextTagPKE, ProbComp.eval_pure]
-  refine ⟨fun μ cWord hc => word_correct trivialOTS (fun _ vk => vk) plaintextTagPKE_correct 0
-      ([], delimit [] ++ []) hk μ cWord hc, ?_, ?_⟩
-  · decide
-  · decide
-
 end TagPKE
 
-end Protocols
-
-end Cslib.Crypto
+end Cslib.Crypto.Protocols
