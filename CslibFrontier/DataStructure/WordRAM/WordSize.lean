@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 
-import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
@@ -77,9 +76,9 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 * `Cslib.DataStructure.WordRAM.WordSize.adjustDynamicProgram`, `dynamicProgramToStandard`,
   `bidirDynamicRep`, `adjustDynamicCertificate`: fixed-memory `DynamicProgram` and
   `DynamicCertificate` wrappers.
-* `Cslib.DataStructure.WordRAM.WordSize.fixedInitSetup`, `adjustSubroutineCode`,
-  `adjustStateTransition`: fixed-parameter `(w₁, w₂, srcBase, space)` deterministic
-  `SubroutineCode` and `StateTransitionImpl` wrappers.
+* `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCode`, `adjustStateTransition`:
+  fixed-parameter `(w₁, w₂, srcBase, space)` deterministic `SubroutineCode` and
+  `StateTransitionImpl` wrappers.
 
 ## Main results
 
@@ -1254,17 +1253,6 @@ end Bounds
 end DynamicCert
 
 /-! ## §3. Fixed-parameter deterministic `SubroutineCode` and `StateTransitionImpl` -/
-
-/-- Build the fixed-parameter `(w₁, w₂, srcBase, space)` compiled `initSetup` body for a
-deterministic adjusted subroutine. Materializes `w₁`, `srcBase`, `srcBase + space`, and
-`packedWords (space + srcBase) w₁ w₂` via `loadWordConstCode` (AST size and step overhead scale as
-`Θ(log(space + srcBase) + log w₁)`). Uniform runtime `initSetup` lifting is tracked on `#13297`.
--/
-@[expose] def fixedInitSetup (isExact : Bool) (C w₁ w₂ srcBase space : ℕ) {r_ds k_init : ℕ}
-    (baseReg frontierReg : Fin r_ds) (initParams : Fin k_init → Fin r_ds)
-    (initSetup : Code (wordBasis isExact) r_ds) : Code .exact (bidirRegs r_ds C) :=
-  fixedInitSetupWith (3 * C) w₁ w₂ srcBase space (compileCode isExact C) baseReg frontierReg
-    initParams initSetup
 
 /-- Fixed-parameter `(w₁, w₂, srcBase, space)` deterministic wrapper compiling
 `P : SubroutineCode (wordBasis isExact) r_ds k_init` onto `bidirRegs r_ds C` registers over

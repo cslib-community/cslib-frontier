@@ -768,7 +768,7 @@ private noncomputable abbrev mkAdjRand (isExact : Bool) (w₁ w₂ C a : ℕ) (h
   adjustRandStateTransition (C := C) (a := a) (base := 1) (w₂ := w₂)
     (sixRegRandCert isExact w₁ hw₁) [] [5] hw₂ hC hw₁_fit
     (show Fits w₁ (2 + 0) from fits_of_lt_four hw₁ (by decide)) hfit
-    (fun j => j.elim0) ⟨fun j₁ => j₁.elim0, fun j => j.elim0, fun j => j.elim0⟩
+    (fun j => j.elim0) (fun j => j.elim0) (fun j => j.elim0)
     (fun _ h => by simp [sixRegRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ _ _ h => by simp [sixRegRandSub, sixRegDetSub] at h)
     (fun _ _ _ h => by simp [h 5 (by simp)])
@@ -901,8 +901,8 @@ example :
       (by decide) (by decide) (by decide)
       (show Fits 5 (1 + 1) by decide) (show Fits 3 (1 + packedWords (1 + 1) 5 3) by decide)
       (fun _ => show Fits 5 1 by decide)
-      ⟨fun _ _ _ => rfl, fun _ h => by dsimp [sevenRegRandSub, sevenRegDetSub] at h; omega,
-        fun _ h => by dsimp [sevenRegRandSub, sevenRegDetSub] at h; omega⟩
+      (fun _ h => by dsimp [sevenRegRandSub, sevenRegDetSub] at h; omega)
+      (fun _ h => by dsimp [sevenRegRandSub, sevenRegDetSub] at h; omega)
       (fun i h => by fin_cases i <;> simp [sevenRegRandSub, sevenRegDetSub] at h ⊢)
       (fun i h => by simp only [List.mem_singleton] at h; subst h; rfl)
       (fun _ _ _ _ => show Fits 3 2 by decide)
@@ -1073,7 +1073,7 @@ private noncomputable abbrev mkAdjObliv (isExact : Bool) (w₁ w₂ C a : ℕ) (
   adjustObliviousSequence (C := C) (a := a) (base := 1) (w₂ := w₂)
     (sixRegOblivCert isExact w₁ hw₁) [] [5] hw₂ hC hw₁_fit
     (show Fits w₁ (2 + 0) from fits_of_lt_four hw₁ (by decide)) hfit
-    (fun j => j.elim0) ⟨fun j₁ => j₁.elim0, fun j => j.elim0, fun j => j.elim0⟩
+    (fun j => j.elim0) (fun j => j.elim0) (fun j => j.elim0)
     (fun _ h => by simp [sixRegRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ _ _ _ h => by simp [sixRegRandSub, sixRegDetSub] at h)
     (fun _ => ⟨trivial, trivial⟩) (fun _ => ⟨⟨trivial, trivial⟩, trivial⟩)

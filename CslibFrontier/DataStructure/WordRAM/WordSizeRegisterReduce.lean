@@ -51,15 +51,16 @@ open Cslib.DataStructure.WordRAM.RegisterReduce (InitParamsCompat SubroutineLayo
 
 universe u v z
 
-/-- Transport `InitParamsCompat` onto the upper caller-facing single-word lanes. -/
-theorem subInitParamsCompat {B : Basis} {r d k_init srcBase space base packedSpace : ℕ}
+/-- Transport parameter-aliasing consistency onto the upper caller-facing single-word lanes,
+where every lane register is disjoint from `subBaseReg r d` and `subFrontierReg r d`. -/
+theorem subInitParamsCompat {B B' : Basis} {r d k_init base packedSpace : ℕ}
     {P : SubroutineCode B r k_init} {params : Fin k_init → ℕ}
-    (hcompat : InitParamsCompat P srcBase space params)
-    {P' : SubroutineCode .exact (multiRegs r d + r) k_init}
+    (hpar : ∀ j₁ j₂, P.initParams j₁ = P.initParams j₂ → params j₁ = params j₂)
+    {P' : SubroutineCode B' (multiRegs r d + r) k_init}
     (hb : P'.baseReg = subBaseReg r d) (hf : P'.frontierReg = subFrontierReg r d)
     (hp : P'.initParams = fun j => lane r d (P.initParams j)) :
     InitParamsCompat P' base packedSpace params := by
-  refine ⟨fun j₁ j₂ h => hcompat.1 j₁ j₂ ?_, fun j h => ?_, fun j h => ?_⟩
+  refine ⟨fun j₁ j₂ h => hpar j₁ j₂ ?_, fun j h => ?_, fun j h => ?_⟩
   · rw [hp] at h
     exact Fin.natAdd_injective r (multiRegs r d) h
   · rw [hp, hb] at h
@@ -281,7 +282,7 @@ abbrev adjustAndReduceStateTransition {isExact : Bool}
     (laneArgMatch_of_inPairs cert.encode_matches hin_cov)
     (laneInput_lift_only hin_only)
     (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
-    (subInitParamsCompat hcompat rfl rfl rfl)
+    (subInitParamsCompat hcompat.1 rfl rfl rfl)
     hfit_total
     (fun _ hfr hpar => fixedAllocSpanPhys_exec (liftSubroutineLayout (3 * C) L) hfit_end hpar_base
       hfr hpar)
