@@ -69,8 +69,7 @@ variable {K : Type u} {n m k : ℕ}
 
 namespace SwitchGadget
 
-/-- Ordered, duplicate-free list of DAG edges `(u, v)` gated by Boolean variable `r : Fin m`. -/
-def gatedList (G : GatedDAG K n m k) (r : Fin m) :
+private def gatedList (G : GatedDAG K n m k) (r : Fin m) :
     List (Fin (k + 2) × Fin (k + 2)) :=
   (List.finRange (k + 2) ×ˢ List.finRange (k + 2)).filter fun p =>
     match G.edge p.1 p.2 with
@@ -80,8 +79,7 @@ def gatedList (G : GatedDAG K n m k) (r : Fin m) :
 private theorem nodup_gatedList (G : GatedDAG K n m k) (r : Fin m) : (gatedList G r).Nodup :=
   ((List.nodup_finRange (k + 2)).product (List.nodup_finRange (k + 2))).filter _
 
-/-- Membership characterization for `gatedList G r`. -/
-theorem mem_gatedList_iff (G : GatedDAG K n m k) (r : Fin m)
+private theorem mem_gatedList_iff (G : GatedDAG K n m k) (r : Fin m)
     (p : Fin (k + 2) × Fin (k + 2)) :
     p ∈ gatedList G r ↔ ∃ wt, G.edge p.1 p.2 = some (wt, some r) := by
   dsimp only [gatedList]
@@ -157,8 +155,7 @@ def gatedEdge (G : GatedDAG K n m k) (r : Fin m) (l : Fin (segCount G r)) :
     Fin (k + 2) × Fin (k + 2) :=
   (gatedList G r)[l.val]
 
-/-- Every indexed gated edge belongs to `gatedList G r`. -/
-theorem gatedEdge_mem (G : GatedDAG K n m k) (r : Fin m) (l : Fin (segCount G r)) :
+private theorem gatedEdge_mem (G : GatedDAG K n m k) (r : Fin m) (l : Fin (segCount G r)) :
     gatedEdge G r l ∈ gatedList G r :=
   List.getElem_mem l.isLt
 
@@ -166,14 +163,6 @@ theorem gatedEdge_mem (G : GatedDAG K n m k) (r : Fin m) (l : Fin (segCount G r)
 theorem gatedEdge_spec (G : GatedDAG K n m k) (r : Fin m) (l : Fin (segCount G r)) :
     ∃ wt, G.edge (gatedEdge G r l).1 (gatedEdge G r l).2 = some (wt, some r) :=
   (mem_gatedList_iff G r _).1 (gatedEdge_mem G r l)
-
-/-- Every gated edge respects the topological order on `G`. -/
-theorem gatedEdge_lt (G : GatedDAG K n m k) (r : Fin m) (l : Fin (segCount G r)) :
-    (gatedEdge G r l).1.val < (gatedEdge G r l).2.val := by
-  obtain ⟨wt, h⟩ := gatedEdge_spec G r l
-  exact G.acyclic _ _ (by
-    rw [h]
-    rfl)
 
 /-- Distinct indices in `gatedList G r` yield distinct gated edges. -/
 theorem gatedEdge_inj_same (G : GatedDAG K n m k) (r : Fin m)
@@ -211,12 +200,21 @@ def findGatedIdx (G : GatedDAG K n m k) (r : Fin m)
     some ⟨(gatedList G r).idxOf p, h⟩
   else none
 
-/-- Looking up an edge present in `gatedList G r` recovers its unique index. -/
-theorem findGatedIdx_eq_some (G : GatedDAG K n m k) (r : Fin m)
-    {p : Fin (k + 2) × Fin (k + 2)} (hp : p ∈ gatedList G r) :
+/-- Looking up an edge of `G` gated by `r` recovers its unique index in `gatedEdge G r`. -/
+theorem findGatedIdx_of_edge (G : GatedDAG K n m k) {r : Fin m}
+    {p : Fin (k + 2) × Fin (k + 2)} {wt : Fin n ⊕ K}
+    (he : G.edge p.1 p.2 = some (wt, some r)) :
     ∃ l : Fin (segCount G r), findGatedIdx G r p = some l ∧ gatedEdge G r l = p := by
+  have hp : p ∈ gatedList G r := (mem_gatedList_iff G r p).2 ⟨wt, he⟩
   have hlt : (gatedList G r).idxOf p < segCount G r := List.idxOf_lt_length_of_mem hp
   exact ⟨⟨(gatedList G r).idxOf p, hlt⟩, dite_eq_left hlt, List.getElem_idxOf hlt⟩
+
+/-- Looking up `gatedEdge G r l` recovers its index `l`. -/
+theorem findGatedIdx_gatedEdge (G : GatedDAG K n m k) (r : Fin m) (l : Fin (segCount G r)) :
+    findGatedIdx G r (gatedEdge G r l) = some l := by
+  obtain ⟨wt, he⟩ := gatedEdge_spec G r l
+  obtain ⟨l', hf, hl'⟩ := findGatedIdx_of_edge G he
+  rwa [gatedEdge_inj_same G r hl'] at hf
 
 end SwitchGadget
 
@@ -275,13 +273,6 @@ theorem card_hcVertex (k m : ℕ) (sc : Fin m → ℕ) :
   rw [Fintype.ofEquiv_card]
   simp only [Fintype.card_sum, Fintype.card_unit, Fintype.card_fin, Fintype.card_prod,
     Fintype.card_sigma]
-  omega
-
-/-- Every compiled switch-gadget graph has at least `11` vertices, ruling out short cycles. -/
-theorem eleven_le_card_hcVertex (G : GatedDAG K n m k) :
-    11 ≤ Fintype.card (HCVertex k m (segCount G)) := by
-  rw [card_hcVertex]
-  have := G.pos
   omega
 
 end SwitchGadget
@@ -414,11 +405,6 @@ weight `Sum.elim X C w`). -/
     (x y : HCVertex k m (segCount G)) : Prop :=
   (hcEdgeLabel G x y).isSome
 
-instance instDecidableHcAllow [Zero K] [One K] (G : GatedDAG K n m k) (x y) :
-    Decidable (hcAllow G x y) := by
-  unfold hcAllow
-  infer_instance
-
 end SwitchGadget
 
 /-- Weighted adjacency matrix of the switch-gadget graph over `MvPolynomial (Fin n) K`. -/
@@ -464,15 +450,10 @@ theorem hcMatrix_eq_zero_of_not_allow [CommSemiring K]
     rw [hl] at h
     exact absurd rfl h
 
-/-- Any unit-labeled edge has entry `1` in `hcMatrix G`. -/
-theorem hcMatrix_eq_one_of_label_one [CommSemiring K]
-    {x y : HCVertex k m (segCount G)} (h : hcEdgeLabel G x y = some (.inr 1)) :
-    hcMatrix G x y = 1 := by
-  rw [hcMatrix_eq_of_label G h]
-  simp only [Sum.elim_inr, map_one]
-
+/-- The source endpoint of `G.src` in `HCVertex` is `.src`. -/
 theorem dagSrcV_src : dagSrcV (sc := segCount G) G.src = .src := rfl
 
+/-- The source endpoint of internal node `G.internal i` in `HCVertex` is `.dagOut i`. -/
 theorem dagSrcV_internal (i : Fin k) :
     dagSrcV (sc := segCount G) (G.internal i) = .dagOut i := by
   dsimp only [dagSrcV, internal]
@@ -481,6 +462,7 @@ theorem dagSrcV_internal (i : Fin k) :
     dsimp only
     omega))
 
+/-- The destination endpoint of internal node `G.internal i` in `HCVertex` is `.dagIn i`. -/
 theorem dagDstV_internal (i : Fin k) :
     dagDstV (sc := segCount G) (G.internal i) = .dagIn i := by
   dsimp only [dagDstV, internal]
@@ -489,48 +471,17 @@ theorem dagDstV_internal (i : Fin k) :
     dsimp only
     omega))
 
+/-- The source endpoint of `G.snk` in `HCVertex` is `.snk`. -/
 theorem dagSrcV_snk : dagSrcV (sc := segCount G) G.snk = .snk := by
   dsimp only [dagSrcV, snk, Fin.last]
   rw [dite_eq_right (by omega), dite_eq_right (by omega)]
 
+/-- The destination endpoint of `G.snk` in `HCVertex` is `.snk`. -/
 theorem dagDstV_snk : dagDstV (sc := segCount G) G.snk = .snk := by
   dsimp only [dagDstV, snk, Fin.last]
   rw [dite_eq_right (by omega), dite_eq_right (by omega)]
 
-theorem dagSrcV_inj_of_le {u₁ u₂ : Fin (k + 2)} (hu₁ : u₁.val ≤ k) (hu₂ : u₂.val ≤ k)
-    (h : dagSrcV (sc := segCount G) u₁ = dagSrcV (sc := segCount G) u₂) : u₁ = u₂ := by
-  dsimp only [dagSrcV] at h
-  by_cases h1 : u₁.val = 0 <;> by_cases h2 : u₂.val = 0
-  · exact Fin.ext (h1.trans h2.symm)
-  · rw [dite_eq_left h1, dite_eq_right h2, dite_eq_left hu₂] at h
-    cases h
-  · rw [dite_eq_right h1, dite_eq_left hu₁, dite_eq_left h2] at h
-    cases h
-  · rw [dite_eq_right h1, dite_eq_left hu₁, dite_eq_right h2, dite_eq_left hu₂] at h
-    have hv := congrArg Fin.val (HCVertex.dagOut.inj h)
-    dsimp only at hv
-    exact Fin.ext (by omega)
-
-theorem dagSrcV_ne_varSw (u : Fin (k + 2)) (r : Fin m) (l : Fin (segCount G r))
-    (p : Fin 3) : dagSrcV (sc := segCount G) u ≠ .varSw r l p := by
-  dsimp only [dagSrcV]
-  split_ifs <;> intro h <;> cases h
-
-theorem dagDstV_ne_varSw (v : Fin (k + 2)) (r : Fin m) (l : Fin (segCount G r))
-    (p : Fin 3) : dagDstV (sc := segCount G) v ≠ .varSw r l p := by
-  dsimp only [dagDstV]
-  split_ifs <;> intro h <;> cases h
-
-theorem varBot_ne_varSpine (r r' : Fin m) (j : Fin (max 1 (segCount G r') + 1)) :
-    varBot (sc := segCount G) G.pos r ≠ .varSpine r' j := by
-  dsimp only [varBot]
-  split_ifs <;> intro h <;> cases h
-
-theorem varBot_ne_varSw (r r' : Fin m) (l : Fin (segCount G r')) (p : Fin 3) :
-    varBot (sc := segCount G) G.pos r ≠ .varSw r' l p := by
-  dsimp only [varBot]
-  split_ifs <;> intro h <;> cases h
-
+/-- When `segCount G r = 0`, every spine index of variable diamond `r` is `0` or `spineLast r`. -/
 theorem spine_eq_zero_or_last {r : Fin m} (h0 : segCount G r = 0)
     (j : Fin (max 1 (segCount G r) + 1)) : j = 0 ∨ j = spineLast r :=
   if hj0 : j.val = 0 then Or.inl (Fin.ext hj0)
@@ -538,6 +489,13 @@ theorem spine_eq_zero_or_last {r : Fin m} (h0 : segCount G r = 0)
     have := j.isLt
     simp only [Fin.val_last]
     omega))
+
+/-- The first and last spine vertices of variable diamond `r` are distinct. -/
+theorem zero_ne_spineLast (r : Fin m) :
+    (0 : Fin (max 1 (segCount G r) + 1)) ≠ spineLast r := fun h => by
+  have hval := congrArg Fin.val h
+  simp only [Fin.val_zero, Fin.val_last] at hval
+  omega
 
 /-- A valid Hamiltonian cycle in the switch-gadget graph: a single cycle on all vertices using
 only syntactically allowed edges `hcAllow G`. -/

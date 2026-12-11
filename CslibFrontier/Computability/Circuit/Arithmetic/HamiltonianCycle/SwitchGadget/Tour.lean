@@ -238,7 +238,7 @@ private theorem finRange_eq_cons_of_pos (N : ℕ) (hN : 0 < N) :
     rw [List.finRange_succ]
     rfl
 
-private theorem sum_map_ite_const {β : Type} (L : List β) (p : β → Bool) (c₁ c₂ : ℕ) :
+private theorem sum_map_ite_const {β : Type*} (L : List β) (p : β → Bool) (c₁ c₂ : ℕ) :
     (L.map fun x => if p x then c₁ else c₂).sum + c₂ * (L.filter p).length =
       c₁ * (L.filter p).length + c₂ * L.length := by
   induction L with
@@ -260,6 +260,16 @@ end ListHelpers
 section TourConstruction
 
 variable {K : Type u} {n m k : ℕ} (G : GatedDAG K n m k)
+
+private theorem varBot_ne_varSpine (r r' : Fin m) (j : Fin (max 1 (segCount G r') + 1)) :
+    varBot (sc := segCount G) G.pos r ≠ .varSpine r' j := by
+  dsimp only [varBot]
+  split_ifs <;> intro h <;> cases h
+
+private theorem varBot_ne_varSw (r r' : Fin m) (l : Fin (segCount G r')) (p : Fin 3) :
+    varBot (sc := segCount G) G.pos r ≠ .varSw r' l p := by
+  dsimp only [varBot]
+  split_ifs <;> intro h <;> cases h
 
 /-- Target vertex segment emitted for the destination `v` of a DAG edge along `chainNodes S`. -/
 private def dagTargetSeg {sc : Fin m → ℕ} (v : Fin (k + 2)) : List (HCVertex k m sc) :=
@@ -446,8 +456,7 @@ private theorem mem_tourList (α : Fin m → Bool) (S : Finset (Fin k))
     by_cases hused : isUsedEdge G S (gatedEdge G r l) = true
     · refine mem_tourList_of_dagEdge G α S (of_decide_eq_true hused) (List.mem_append_left _ ?_)
       obtain ⟨wt, he⟩ := gatedEdge_spec G r l
-      obtain ⟨l', hf, hl'⟩ := findGatedIdx_eq_some G r (gatedEdge_mem G r l)
-      obtain rfl : l' = l := gatedEdge_inj_same G r hl'
+      have hf := findGatedIdx_gatedEdge G r l
       rw [he]
       dsimp only
       rw [hf]
@@ -505,7 +514,7 @@ private theorem length_dagTour (S : Finset (Fin k)) :
     rcases he : G.edge p.1 p.2 with _ | ⟨wt, _ | r⟩
     · rfl
     · rfl
-    · obtain ⟨l, hf, _⟩ := findGatedIdx_eq_some G r ((mem_gatedList_iff G r p).2 ⟨wt, he⟩)
+    · obtain ⟨l, hf, _⟩ := findGatedIdx_of_edge G he
       dsimp only
       rw [hf]
       rfl
@@ -632,7 +641,7 @@ private theorem length_varTour (α : Fin m → Bool) (S : Finset (Fin k))
         rcases he : G.edge p.1 p.2 with _ | ⟨wt, _ | r⟩
         · exact Bool.noConfusion (he ▸ hsome)
         · exact Bool.noConfusion (he ▸ hsome)
-        · obtain ⟨l, _, hl⟩ := findGatedIdx_eq_some G r ((mem_gatedList_iff G r p).2 ⟨wt, he⟩)
+        · obtain ⟨l, _, hl⟩ := findGatedIdx_of_edge G he
           exact ⟨r, l, hl.symm ▸ hp_in, hl⟩
     · intro r₁ _ r₂ _ hne
       change Disjoint _ _
@@ -669,6 +678,12 @@ private theorem tourList_nodup (α : Fin m → Bool) (S : Finset (Fin k))
 section ChainAndWeight
 
 variable [CommSemiring K]
+
+private theorem hcMatrix_eq_one_of_label_one
+    {x y : HCVertex k m (segCount G)} (h : hcEdgeLabel G x y = some (.inr 1)) :
+    hcMatrix G x y = 1 := by
+  rw [hcMatrix_eq_of_label G h]
+  simp only [Sum.elim_inr, map_one]
 
 /-- Every edge of `masterBlock G S i ++ [nextMaster i]` has label `some (.inr 1)`. -/
 private theorem isChain_masterBlock (S : Finset (Fin k)) (i : Fin k) :
@@ -922,8 +937,7 @@ private theorem dagEdgeBody_chain_and_prod (α : Fin m → Bool) {u v : Fin (k +
         rw [hedge])⟩
   | some r =>
     have hαr : α r = true := hact_g r rfl
-    obtain ⟨l, hf, hl⟩ :=
-      findGatedIdx_eq_some G r (p := (u, v)) ((mem_gatedList_iff G r (u, v)).2 ⟨wt, hedge⟩)
+    obtain ⟨l, hf, hl⟩ := findGatedIdx_of_edge G (p := (u, v)) hedge
     have hwt_eq : gatedEdgeWeight G r l = wt := gatedEdgeWeight_eq G hl hedge
     have hlab0 : hcEdgeLabel G (dagSrcV u) (.varSw r l 0) = some wt := by
       rcases hu_cases with rfl | ⟨i, rfl⟩
@@ -1090,9 +1104,7 @@ theorem extractAssign_buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not]
     intro h
-    have hv := congrArg Fin.val (eq_of_heq (HCVertex.varSpine.inj h).2)
-    simp only [Fin.val_last, Fin.val_zero] at hv
-    omega
+    exact (zero_ne_spineLast G r) (eq_of_heq (HCVertex.varSpine.inj h).2).symm
 
 omit [CommSemiring K] in
 /-- Extracting the active internal-vertex set from `buildTourPerm G α S` recovers `S`. -/
