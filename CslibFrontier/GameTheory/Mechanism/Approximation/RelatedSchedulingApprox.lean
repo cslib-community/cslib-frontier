@@ -83,16 +83,19 @@ No machine-model running-time claim is made in this module (the polynomial-time 
   equivalence `Fin (Fintype.card α) ≃ α` breaking ties by `LinearOrder α`.
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.jobLB`, `makespanLB`, `makespanLBOf`: sorted and
   unsorted lower-bound estimates `T_j` and `T_LB` ([Lavi2007], (12.2)–(12.3), p. 306).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.fracJobWork`, `fracLoadSorted`, `fracWork`:
-  fractional allocation and machine loads ([Lavi2007], Definition 12.4, p. 306).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.coupledRoundAlloc`, `coupledRoundMechanism`:
-  coupled uniform-threshold randomized rounding and its expected-load Archer–Tardos mechanism
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.jobBefore`, `fracJobWork`, `fracLoadSorted`,
+  `fracWork`: cumulative prior job weight, fractional allocation, and machine loads ([Lavi2007],
+  Definition 12.4, p. 306).
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.firstFracMachine`, `firstFracRatio`,
+  `coupledRoundSorted`, `coupledRoundAlloc`, `coupledRoundMechanism`: split-machine helper,
+  coupled uniform-threshold randomized rounding, and its expected-load Archer–Tardos mechanism
   ([Lavi2007], Definition 12.7, p. 307).
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.greedyRoundAlloc`: deterministic natural rounding
   of the fractional schedule ([Lavi2007], Exercise 12.3, p. 328).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.aasAlloc`, `aasWork`, `aasMechanism`:
-  Andelman–Azar–Sorani virtual-speed greedy algorithm and mechanism ([Lavi2007], Definition 12.9,
-  p. 308).
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.aasExponent`, `aasVirtualSpeedFrom`,
+  `prefixSumNat`, `aasNextEnd`, `aasEndIdx`, `aasAssignSorted`, `aasAllocFrom`, `aasAlloc`,
+  `aasWork`, `aasMechanism`: Andelman–Azar–Sorani virtual-speed rounding, greedy capacity
+  assignment, and resulting mechanism ([Lavi2007], Definition 12.9, p. 308).
 
 ## Main results
 
@@ -2760,7 +2763,8 @@ private theorem work_aasAllocFrom_bounds {M J : Type*} [Fintype M] [LinearOrder 
     rwa [show cap (ed.symm i) = T * d i from hcap_i] at hpos'
 
 /-- **Theorem 12.11 (`5`-approximation, makespan-lower-bound form)** ([Lavi2007], §12.2.1,
-pp. 308–309): `aasAlloc w c` achieves makespan at most `5 * makespanLBOf w c`. -/
+pp. 308–309): `aasAlloc w c` achieves makespan at most `5 * makespanLBOf w c` (the polynomial-time
+clause is omitted and tracked under `#7789`). -/
 theorem relatedMakespan_aasAlloc_le_makespanLBOf {M J : Type*} [Fintype M] [LinearOrder M]
     [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ}
     (hc : c ∈ posCosts) :
@@ -2798,9 +2802,11 @@ theorem relatedMakespan_aasAlloc_le_makespanLBOf {M J : Type*} [Fintype M] [Line
     · have hdi : d i = (8 / 5 : ℝ) * s i := by simp [d, aasVirtualSpeedFrom, hi0]
       have h0 := hb0 hi0
       change work w (aasAllocFrom w i₀ s) i ≤ (5 / 4 : ℝ) * (Td * d i) at h0
-      rw [hdi] at h0; linarith
+      rw [hdi] at h0
+      linarith
     · have hdi_le : d i ≤ s i := aasVirtualSpeedFrom_le_of_ne hs hi0
-      have h1 := hbne hi0; change work w (aasAllocFrom w i₀ s) i ≤ 2 * (Td * d i) at h1
+      have h1 := hbne hi0
+      change work w (aasAllocFrom w i₀ s) i ≤ 2 * (Td * d i) at h1
       have h2 : Td * d i ≤ Td * s i := mul_le_mul_of_nonneg_left hdi_le hTd0
       linarith
   calc c i * work w (aasAllocFrom w i₀ s) i
@@ -2811,7 +2817,8 @@ theorem relatedMakespan_aasAlloc_le_makespanLBOf {M J : Type*} [Fintype M] [Line
 
 /-- **Theorem 12.11 (`5`-approximation)** ([Lavi2007], §12.2.1, pp. 308–309):
 `aasAlloc w c` achieves makespan at most `5 * optRelatedMakespan w c` (proved via
-`relatedMakespan_aasAlloc_le_makespanLBOf` and `makespanLBOf_le_optRelatedMakespan`). -/
+`relatedMakespan_aasAlloc_le_makespanLBOf` and `makespanLBOf_le_optRelatedMakespan`; the
+polynomial-time clause is omitted and tracked under `#7789`). -/
 theorem relatedMakespan_aasAlloc_le {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ} (hc : c ∈ posCosts) :
     relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c :=
