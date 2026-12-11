@@ -193,13 +193,13 @@ theorem PartyRun.truncate_queries_subset {P : ROMKeyAgreement Query Digest Msg K
 /-! ### Logged-Execution Helpers for `Cslib.ProbOracleComp.runLog` -/
 
 /-- `runLog` on `pure` against a deterministic oracle `H` produces an empty query log. -/
-private theorem eval_runLog_pure {α : Type} (H : Query → Digest) (a : α) :
+theorem eval_runLog_pure {α : Type} (H : Query → Digest) (a : α) :
     ProbComp.eval ((pure a : ProbOracleComp (ROSpec Query Digest) α).runLog
       fun q => pure (H q)) = PMF.pure (a, []) := by
   simp [ProbOracleComp.runLog]
 
 /-- `runLog` on a single query against deterministic `H` logs `(q, H q)`. -/
-private theorem eval_runLog_query (H : Query → Digest) (q : Query) :
+theorem eval_runLog_query (H : Query → Digest) (q : Query) :
     ProbComp.eval
         ((ProbOracleComp.query q : ProbOracleComp (ROSpec Query Digest) Digest).runLog
           fun q => pure (H q)) =
@@ -207,7 +207,7 @@ private theorem eval_runLog_query (H : Query → Digest) (q : Query) :
   simp [ProbOracleComp.runLog, StateT.run]
 
 /-- `runLog` on a bind mapped to `Prod.fst` forgets the query log cleanly. -/
-private theorem eval_runLog_bind_map_fst {α β : Type} (H : Query → Digest)
+theorem eval_runLog_bind_map_fst {α β : Type} (H : Query → Digest)
     (p : ProbOracleComp (ROSpec Query Digest) α)
     (f : α → ProbOracleComp (ROSpec Query Digest) β) :
     (ProbComp.eval ((p >>= f).runLog fun q => pure (H q))).map Prod.fst =
@@ -253,7 +253,7 @@ private theorem eval_runLog_bind_map_fst {α β : Type} (H : Query → Digest)
           else E = E0
 
 /-- Updating a cache at `x` with `some d` inserts `x` into `roCacheDom`. -/
-private theorem roCacheDom_update_some [Fintype Query] [DecidableEq Query]
+theorem roCacheDom_update_some [Fintype Query] [DecidableEq Query]
     (E : ROCache Query Digest) (x : Query) (d : Digest) :
     roCacheDom (Function.update E x (some d)) = insert x (roCacheDom E) := by
   ext z
@@ -263,7 +263,7 @@ private theorem roCacheDom_update_some [Fintype Query] [DecidableEq Query]
   · simp [hne]
 
 /-- Updating an `H`-consistent cache with `H x` preserves oracle agreement. -/
-private theorem roAgreesCache_update [DecidableEq Query]
+theorem roAgreesCache_update [DecidableEq Query]
     (H : Query → Digest) (E : ROCache Query Digest) (x : Query) (hE : roAgreesCache H E) :
     roAgreesCache H (Function.update E x (some (H x))) := by
   intro y d hy
@@ -723,7 +723,7 @@ private theorem fiber_sum_split_query {α : Type*} [Fintype Query] [DecidableEq 
       simp [hnot]
 
 /-- Split a full-execution prefix-fiber sum on `E0` by the answer `H q = d`. -/
-private theorem fullPrefix_fiber_split_query (P : ROMKeyAgreement Query Digest Msg Key)
+theorem fullPrefix_fiber_split_query (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Fintype Msg]
     [Fintype P.StateA] [Fintype P.StateB]
     (k : ℕ) (hk : k ≤ P.rounds) (T_k : Fin k → Msg)
@@ -797,7 +797,7 @@ private noncomputable def prefixPot (P : ROMKeyAgreement Query Digest Msg Key)
 
 /-- Single-phase potential submartingale: if every query made by `pick` has conditional probability
 at least `δ` of lying in `Q_A ∪ Q_B`, then `E[|(Q_A ∪ Q_B) ∩ E| - δ * |E|]` never decreases. -/
-private theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query Digest Msg Key)
+theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
     [Fintype Msg] [Fintype P.StateA] [Fintype P.StateB]
     (k : ℕ) (hk : k ≤ P.rounds) (T_k : Fin k → Msg)

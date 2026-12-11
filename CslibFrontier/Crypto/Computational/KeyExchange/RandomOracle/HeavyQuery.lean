@@ -162,7 +162,7 @@ theorem heavyQueryEve_markov_tail (P : ROMKeyAgreement Query Digest Msg Key)
   exact hmarkov.trans (heavyQueryEve_expected_queries_le P δ hδ)
 
 /-- Posterior key probability always lies in `[0, 1]`. -/
-private theorem alicePosteriorKeyProb_bounds (P : ROMKeyAgreement Query Digest Msg Key)
+theorem alicePosteriorKeyProb_bounds (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
     [DecidableEq Msg] [Fintype P.StateA] [DecidableEq P.StateA] [DecidableEq Key]
     (E : ROCache Query Digest) (T : Fin P.rounds → Msg) (k : Key) :
