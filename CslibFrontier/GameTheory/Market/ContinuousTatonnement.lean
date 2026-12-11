@@ -367,7 +367,6 @@ private lemma tatonnementLyapunov_zero_const_on_Icc {Z : (G → ℝ) → G → �
         simp only [sub_zero, Nat.reduceSub, pow_one]
         push_cast
         field_simp [(hα g).ne']
-        ring
       have hsum := (HasDerivWithinAt.fun_sum fun g _ => hterm g).const_mul (1 / 2 : ℝ)
       have h0 : (1 / 2 : ℝ) * ∑ g : G, 2 * (γ t g * Z (γ t) g) = 0 := by
         have hwt := hW (hγU t (Ico_subset_Icc_self ht))
@@ -764,12 +763,16 @@ private lemma isLocallyNonsatiated_cobbDouglasUtility [Nonempty G] {α : G → �
     simp only [cobbDouglasUtility_eq_prod]
     rw [← mul_prod_erase univ (fun g => b g ^ α g) (mem_univ g₀),
       ← mul_prod_erase univ (fun g => b' g ^ α g) (mem_univ g₀)]
+    have hprod_le : ∏ g ∈ univ.erase g₀, b g ^ α g ≤ ∏ g ∈ univ.erase g₀, b' g ^ α g := by
+      refine Finset.induction_on (univ.erase g₀) (by simp) fun g s hg ih => ?_
+      rw [prod_insert hg, prod_insert hg]
+      exact mul_le_mul (hlt_coord g).le ih
+        (Finset.prod_induction (fun k => b k ^ α k) (fun t => 0 ≤ t)
+          (fun _ _ => mul_nonneg) zero_le_one fun k _ => Real.rpow_nonneg (hb k) (α k))
+        (Real.rpow_nonneg (add_pos_of_nonneg_of_pos (hb g) (half_pos hε)).le (α g))
     calc b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b g ^ α g
         ≤ b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
-          mul_le_mul_of_nonneg_left
-            (Finset.prod_le_prod (fun g _ => Real.rpow_nonneg (hb g) (α g))
-              fun g _ => (hlt_coord g).le)
-            (Real.rpow_nonneg (hb g₀) (α g₀))
+          mul_le_mul_of_nonneg_left hprod_le (Real.rpow_nonneg (hb g₀) (α g₀))
       _ < b' g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
           mul_lt_mul_of_pos_right (hlt_coord g₀)
             (prod_pos fun g _ =>
@@ -1057,8 +1060,8 @@ private lemma CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonem
   set c : ℝ := w_min * e_min * r₀
   have hc : 0 < c := by positivity
   refine ⟨c / (2 * W_max), by positivity, fun q hq hsum g hqg => ?_⟩
-  obtain ⟨k, hr₀_le⟩ := cobbDouglas_exists_coord_ge hR hα (fun l => inf'_le α (mem_univ l))
-    hsum hq
+  obtain ⟨k, hr₀_le⟩ := cobbDouglas_exists_coord_ge hR hα (α_min := α_min)
+    (fun l => inf'_le α (mem_univ l)) hsum hq
   obtain ⟨i₀⟩ := ‹Nonempty I›
   have hterm_ge : c ≤ E.weight i₀ g * expenditure q (E.endowment i₀) := by
     have hwi : w_min ≤ E.weight i₀ g :=
