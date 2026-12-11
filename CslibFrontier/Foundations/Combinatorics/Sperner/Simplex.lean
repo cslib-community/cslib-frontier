@@ -25,9 +25,10 @@ import Mathlib.Algebra.BigOperators.Ring.Nat
 This file proves the classical `d`-dimensional Sperner lemma in its parity form
 [Sperner1928] (pp. 265–272; Hilfssatz and Satz, pp. 267–268) on the Freudenthal / Kuhn
 triangulation of the `N`-subdivided standard `d`-simplex `Δ_d(N)`, represented in cumulative
-order-simplex coordinates `0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N` converted to barycentric lattice
-coordinates `Fin (d + 1) → ℕ` summing to `N`. Whereas [Sperner1928] treats general simplicial
-subdivisions of a simplex, this module specializes to the Kuhn triangulation of `Δ_d(N)`.
+order-simplex coordinates `0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N` converted to barycentric
+lattice coordinates `Fin (d + 1) → ℕ` summing to `N`. Whereas [Sperner1928] treats general
+simplicial subdivisions of a simplex, this module specializes to the Kuhn triangulation of
+`Δ_d(N)`.
 
 For the Kuhn triangulation of the hypergrid `∏ i, [0, N i]`, see
 `CslibFrontier/Foundations/Combinatorics/Sperner/Kuhn.lean`. Note that `IsSpernerColoring` here
@@ -250,9 +251,9 @@ theorem KuhnSimplex.vertex_diff_le_one {d N : ℕ} (σ : KuhnSimplex d N)
   rw [abs_le]
   omega
 
-/-- A coloring `c : (Fin (d + 1) → ℕ) → Fin (d + 1)` satisfies the **classical Sperner boundary
-condition** on `Δ_d(N)` if every vertex `v` with `∑ i, v i = N` receives a colour `c v` whose
-barycentric coordinate `v (c v)` is nonzero (equivalently, `v i = 0 → c v ≠ i`). -/
+/-- A coloring `c : (Fin (d + 1) → ℕ) → Fin (d + 1)` satisfies the **classical Sperner
+boundary condition** on `Δ_d(N)` if every vertex `v` with `∑ i, v i = N` receives a colour `c v`
+whose barycentric coordinate `v (c v)` is nonzero (equivalently, `v i = 0 → c v ≠ i`). -/
 @[expose] def IsSpernerColoring (d N : ℕ) (c : (Fin (d + 1) → ℕ) → Fin (d + 1)) : Prop :=
   ∀ v : Fin (d + 1) → ℕ, (∑ i, v i = N) → v (c v) ≠ 0
 
