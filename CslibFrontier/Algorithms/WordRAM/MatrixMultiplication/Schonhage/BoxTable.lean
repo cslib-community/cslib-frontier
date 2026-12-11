@@ -59,7 +59,7 @@ open Finset Cslib.Algorithms.MatrixMultiplication.Schonhage
 @[expose] def cubeDigit {L : ℕ} (π : Cube L) (k : Fin L) : ℕ :=
   match π k with
   | .star => 10
-  | .term lam => (Encoding.termDigits.symm lam).val
+  | .term lam => (DigitCodes.termDigits.symm lam).val
 
 /-- Extend the real cube digits by zero outside its finite input span. -/
 @[expose] def rawCubeDigit {L : ℕ} (π : Cube L) (k : ℕ) : ℕ :=
@@ -74,7 +74,7 @@ open Finset Cslib.Algorithms.MatrixMultiplication.Schonhage
 theorem cubeDigit_le_ten {L : ℕ} (π : Cube L) (k : Fin L) : cubeDigit π k ≤ 10 := by
   cases h : π k with
   | star => simp [cubeDigit, h]
-  | term lam => simpa only [cubeDigit, h] using (Encoding.termDigits.symm lam).isLt.le
+  | term lam => simpa only [cubeDigit, h] using (DigitCodes.termDigits.symm lam).isLt.le
 
 @[simp] theorem rawCubeDigit_fin {L : ℕ} (π : Cube L) (k : Fin L) :
     rawCubeDigit π k.val = cubeDigit π k := by simp [rawCubeDigit, k.isLt]
@@ -91,7 +91,7 @@ theorem rawCubeDigit_le_ten {L : ℕ} (π : Cube L) (k : ℕ) : rawCubeDigit π 
   cases h : π k with
   | star => simp [cubeDigit, h]
   | term lam =>
-    have hlt := (Encoding.termDigits.symm lam).isLt
+    have hlt := (DigitCodes.termDigits.symm lam).isLt
     simp [cubeDigit, h, Nat.ne_of_lt hlt]
 
 /-- Nine denotes precisely a fixed P0 term. -/
@@ -101,11 +101,11 @@ theorem rawCubeDigit_le_ten {L : ℕ} (π : Cube L) (k : ℕ) : rawCubeDigit π 
   | star => simp [cubeDigit, h]
   | term lam =>
     simp only [cubeDigit, h, CubeSymbol.term.injEq]
-    refine ⟨fun hh => ?_, fun hh => by simp [hh, Encoding.termDigits]⟩
+    refine ⟨fun hh => ?_, fun hh => by simp [hh, DigitCodes.termDigits]⟩
     calc
-      lam = Encoding.termDigits (Encoding.termDigits.symm lam) :=
-        (Encoding.termDigits.apply_symm_apply lam).symm
-      _ = Encoding.termDigits 9 := congrArg Encoding.termDigits (Fin.ext hh)
+      lam = DigitCodes.termDigits (DigitCodes.termDigits.symm lam) :=
+        (DigitCodes.termDigits.apply_symm_apply lam).symm
+      _ = DigitCodes.termDigits 9 := congrArg DigitCodes.termDigits (Fin.ext hh)
       _ = .P0 := by decide
 
 /-- Native prefix completion is the ordinary little-endian weighted digit sum. -/
@@ -140,8 +140,8 @@ theorem lookupCompletion_rawCubeDigit {L : ℕ} (π : Cube L) :
   refine sum_congr rfl fun k _ => ?_
   rw [rawCubeDigit_fin]
   cases h : π k with
-  | star => simp [cubeDigit, Cube.starsToP0, h, Encoding.termDigits]
-  | term lam => simp [cubeDigit, Cube.starsToP0, h, (Encoding.termDigits.symm lam).isLt.ne]
+  | star => simp [cubeDigit, Cube.starsToP0, h, DigitCodes.termDigits]
+  | term lam => simp [cubeDigit, Cube.starsToP0, h, (DigitCodes.termDigits.symm lam).isLt.ne]
 
 private theorem count_rawCubeDigit {L : ℕ} (π : Cube L) (p : ℕ → Prop) [DecidablePred p] :
     Nat.count (fun i => p (rawCubeDigit π i)) L =
