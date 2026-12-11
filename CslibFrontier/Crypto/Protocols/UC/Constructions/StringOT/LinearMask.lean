@@ -9,16 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
-public import CslibFrontier.Crypto.Protocols.UC.Machine
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Dimension.RankNullity
-import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -34,8 +29,8 @@ string OT (`CslibFrontier/Crypto/Protocols/UC/Constructions/StringOT/Realize.lea
 * `Cslib.Crypto.Protocols.UC.StringOT.IsSurjOn`: full-row-rank condition on unrevealed coordinates.
 * `Cslib.Crypto.Protocols.UC.StringOT.GoodMatrices`: disjoint-support non-collapsing property for
   `(H₀, H₁)`.
-* `Cslib.Crypto.Protocols.UC.StringOT.affSet`, `fibSet`, `sampleFinset`: affine cosets, linear
-  fibers, and unit-cost uniform sampling on nonempty finite sets.
+* `Cslib.Crypto.Protocols.UC.StringOT.affSet`, `fibSet`: affine cosets and linear fibers for
+  mask-preimage sampling.
 
 ## Main results
 
@@ -47,8 +42,6 @@ string OT (`CslibFrontier/Crypto/Protocols/UC/Constructions/StringOT/Realize.lea
 * `Cslib.Crypto.Protocols.UC.StringOT.uniform_fibSet_eq_bind_insert`,
   `uniform_affSet_eq_bind_insert`, `uniform_mask_disintegrate`: exact coset and fiber
   disintegration laws.
-* `Cslib.Crypto.Protocols.UC.StringOT.closeTo_eval_run_kernel`, `closeTo_step_of_exact`,
-  `closeTo_bind_split_event`, `advantage_le_of_closeTo`: budgeted kernel statistical closeness.
 -/
 
 public section
@@ -60,19 +53,7 @@ open Cslib.BitString.LinearHash
 open Cslib.Probability
 open scoped Matrix NNReal ENNReal
 
-/-! ### Boolean-ring isomorphism to `ZMod 2` and systematic branch matrices -/
-
-/-- Ring isomorphism between the Boolean ring `Bool` and `ZMod 2`. -/
-private def boolEquivZMod2 : Bool ≃+* ZMod 2 where
-  toFun b := if b then 1 else 0
-  invFun x := decide (x = 1)
-  left_inv b := by cases b <;> decide
-  right_inv x := by fin_cases x <;> rfl
-  map_mul' a b := by cases a <;> cases b <;> decide
-  map_add' a b := by cases a <;> cases b <;> decide
-
-private theorem boolEquivZMod2_eq_zero_iff (b : Bool) : boolEquivZMod2 b = 0 ↔ b = false := by
-  cases b <;> decide
+/-! ### Systematic branch matrices -/
 
 /-- Systematic branch matrix `[I_l | H | 0]` (`false`) or `[0 | H | I_l]` (`true`). -/
 @[expose] def branchMat (b : Bool) (l M : ℕ) (H : Fin l → BitString M) :
@@ -233,119 +214,53 @@ theorem isSurjOn_branchMat_empty (b : Bool) (l M : ℕ) (H : Fin l → BitString
     have h2 : ¬ (l + M + j.val < l + M) := by omega
     simp [x, h1, h2]
 
-private def restrictedZMod2Mat {l N : ℕ} (A : Fin l → BitString N) (S : Finset (Fin N)) :
-    Matrix (Fin l) (Fin N) (ZMod 2) :=
-  Matrix.of fun j i => if i ∈ S then 0 else boolEquivZMod2 (A j i)
-
-private theorem isSurjOn_iff_surj_mulVecLin {l N : ℕ} (A : Fin l → BitString N)
-    (S : Finset (Fin N)) :
-    IsSurjOn A S ↔ Function.Surjective (restrictedZMod2Mat A S).mulVecLin := by
-  have hmul (x : BitString N) :
-      boolEquivZMod2 ∘ LinearHash.hash A (maskAt S x) =
-        (restrictedZMod2Mat A S).mulVec (boolEquivZMod2 ∘ x) := by
-    funext j
-    simp only [Function.comp_apply, LinearHash.hash, dotProduct, Matrix.mulVec,
-      restrictedZMod2Mat, Matrix.of_apply, map_sum, map_mul]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    by_cases hi : i ∈ S
-    · simp [maskAt, hi, boolEquivZMod2]
-    · simp [maskAt, hi]
-  constructor
-  · intro h y
-    obtain ⟨x, hx⟩ := h (boolEquivZMod2.symm ∘ y)
-    dsimp only at hx
-    refine ⟨boolEquivZMod2 ∘ x, ?_⟩
-    change (restrictedZMod2Mat A S).mulVec (boolEquivZMod2 ∘ x) = y
-    rw [← hmul x, hx]
-    funext j
-    simp
-  · intro h y
-    obtain ⟨x, hx⟩ := h (boolEquivZMod2 ∘ y)
-    refine ⟨boolEquivZMod2.symm ∘ x, funext fun j => ?_⟩
-    dsimp only
-    apply boolEquivZMod2.injective
-    have hxj := congrFun (hmul (boolEquivZMod2.symm ∘ x)) j
-    have hcomp : boolEquivZMod2 ∘ (boolEquivZMod2.symm ∘ x) = x := by
-      funext i
-      simp
-    rw [hcomp] at hxj
-    exact hxj.trans (congrFun hx j)
-
-private theorem surj_mulVecLin_iff_ker_transpose_bot {l N : ℕ}
-    (M : Matrix (Fin l) (Fin N) (ZMod 2)) :
-    Function.Surjective M.mulVecLin ↔ LinearMap.ker Mᵀ.mulVecLin = ⊥ := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have h1 : Function.Surjective M.mulVecLin ↔
-      Module.finrank (ZMod 2) (LinearMap.range M.mulVecLin) = l := by
-    constructor
-    · intro h
-      rw [LinearMap.range_eq_top.mpr h, finrank_top, Module.finrank_fin_fun]
-    · intro h
-      exact LinearMap.range_eq_top.mp
-        (Submodule.eq_top_of_finrank_eq (by rw [h, Module.finrank_fin_fun]))
-  have h2 : Module.finrank (ZMod 2) (LinearMap.range M.mulVecLin) =
-      Module.finrank (ZMod 2) (LinearMap.range Mᵀ.mulVecLin) := by
-    rw [Matrix.finrank_range_mulVecLin, Matrix.finrank_range_mulVecLin, Matrix.rank_transpose]
-  have h3 := LinearMap.finrank_range_add_finrank_ker Mᵀ.mulVecLin
-  simp only [Module.finrank_fin_fun] at h3
-  rw [h1, h2]
-  constructor
-  · intro hr
-    have hk : Module.finrank (ZMod 2) (LinearMap.ker Mᵀ.mulVecLin) = 0 := by omega
-    exact Submodule.finrank_eq_zero.mp hk
-  · intro hk
-    rw [hk, finrank_bot, add_zero] at h3
-    exact h3
-
 /-- Rank criterion over `GF(2)`: `A` is surjective outside `S` iff every nonzero row combination
 has a `true` entry outside `S`. -/
 private theorem isSurjOn_iff_forall_ne_zero {l N : ℕ}
     (A : Fin l → BitString N) (S : Finset (Fin N)) :
     IsSurjOn A S ↔ ∀ u : BitString l, u ≠ 0 → ∃ i : Fin N, i ∉ S ∧ (∑ j, u j * A j i) = true := by
-  rw [isSurjOn_iff_surj_mulVecLin, surj_mulVecLin_iff_ker_transpose_bot]
+  let H : Matrix (Fin l) (Fin N) Bool := Matrix.of fun j i => if i ∈ S then false else A j i
+  have hmul : (fun x : BitString N => LinearHash.hash A (maskAt S x)) = H.mulVecLin := by
+    funext x j
+    simp only [LinearHash.hash, dotProduct, Matrix.mulVecLin_apply, Matrix.mulVec, H,
+      Matrix.of_apply]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    by_cases hi : i ∈ S <;> simp [maskAt, hi, Bool.mul_eq_and]
+  have htop_iff : LinearMap.range H.mulVecLin = ⊤ ↔ orthogonal (LinearMap.range H.mulVecLin) = ⊥ :=
+    ⟨fun h => (Submodule.eq_bot_iff _).mpr fun y hy => funext fun j => by
+        have hdot := mem_orthogonal.mp hy (Pi.single j 1) (h.symm ▸ Submodule.mem_top)
+        rw [single_dotProduct, one_mul] at hdot
+        exact hdot,
+     fun h => by
+        rw [← orthogonal_orthogonal_bool (LinearMap.range H.mulVecLin), h]
+        ext y
+        simp [mem_orthogonal]⟩
+  have horth : orthogonal (LinearMap.range H.mulVecLin) = LinearMap.ker H.transpose.mulVecLin := by
+    simpa [Matrix.transpose_transpose] using orthogonal_range_transpose_mulVecLin H.transpose
+  rw [IsSurjOn, hmul, ← LinearMap.range_eq_top, htop_iff, horth, Submodule.eq_bot_iff]
   constructor
   · intro hker u hu
-    have hu' : boolEquivZMod2 ∘ u ≠ 0 := fun h => hu <| funext fun j =>
-      (boolEquivZMod2_eq_zero_iff (u j)).mp (congrFun h j)
-    have hne : (restrictedZMod2Mat A S)ᵀ.mulVec (boolEquivZMod2 ∘ u) ≠ 0 := fun h =>
-      hu' ((Submodule.eq_bot_iff _).mp hker (boolEquivZMod2 ∘ u) h)
-    obtain ⟨i, hi⟩ : ∃ i : Fin N, (restrictedZMod2Mat A S)ᵀ.mulVec (boolEquivZMod2 ∘ u) i ≠ 0 := by
+    have hne : H.transpose.mulVec u ≠ 0 := fun h => hu (hker u h)
+    obtain ⟨i, hi⟩ : ∃ i : Fin N, H.transpose.mulVec u i ≠ false := by
       by_contra! hall
       exact hne (funext hall)
-    have hiS : i ∉ S := fun hmem => hi (by
-      simp [Matrix.mulVec, dotProduct, restrictedZMod2Mat, hmem])
+    have hiS : i ∉ S := fun hmem =>
+      hi (by simp [Matrix.mulVec, dotProduct, H, hmem, Bool.mul_eq_and])
     refine ⟨i, hiS, ?_⟩
-    have hval : (restrictedZMod2Mat A S)ᵀ.mulVec (boolEquivZMod2 ∘ u) i =
-        boolEquivZMod2 (∑ j, u j * A j i) := by
-      simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, restrictedZMod2Mat,
-        Matrix.of_apply, hiS, ↓reduceIte, Function.comp_apply, map_sum, map_mul]
+    have hval : H.transpose.mulVec u i = ∑ j, u j * A j i := by
+      simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, H, Matrix.of_apply, hiS,
+        ↓reduceIte]
       exact Finset.sum_congr rfl fun j _ => mul_comm _ _
-    rw [hval] at hi
-    cases hsum : (∑ j, u j * A j i)
-    · exfalso
-      rw [hsum] at hi
-      exact hi rfl
-    · rfl
-  · intro h
-    rw [Submodule.eq_bot_iff]
-    intro v hv
-    by_contra hv0
-    let u : BitString l := boolEquivZMod2.symm ∘ v
-    have hu0 : u ≠ 0 := fun hu => hv0 <| funext fun j => by
-      have hj := congrFun hu j
-      have hz : boolEquivZMod2 (u j) = 0 := by
-        rw [hj]
-        rfl
-      simpa [u] using hz
+    exact Bool.eq_true_of_not_eq_false (hval ▸ hi)
+  · intro h u hu
+    by_contra hu0
     obtain ⟨i, hiS, hi1⟩ := h u hu0
-    have hvi : (restrictedZMod2Mat A S)ᵀ.mulVec v i = 0 := congrFun hv i
-    have hval : (restrictedZMod2Mat A S)ᵀ.mulVec v i = boolEquivZMod2 (∑ j, u j * A j i) := by
-      simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, restrictedZMod2Mat,
-        Matrix.of_apply, hiS, ↓reduceIte, map_sum, map_mul, u, Function.comp_apply,
-        RingEquiv.apply_symm_apply]
+    have hvi : H.transpose.mulVec u i = false := congrFun hu i
+    have hval : H.transpose.mulVec u i = ∑ j, u j * A j i := by
+      simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, H, Matrix.of_apply, hiS,
+        ↓reduceIte]
       exact Finset.sum_congr rfl fun j _ => mul_comm _ _
-    rw [hval, hi1] at hvi
-    exact absurd hvi (by decide)
+    simp [hi1, hval] at hvi
 
 /-! ### Disjoint-support non-collapsing matrices and `2^{-(κ + 1)}` failure bound -/
 
@@ -544,10 +459,6 @@ private theorem hash_add {l N : ℕ} (A : Fin l → BitString N) (x y : BitStrin
   funext j
   simp [LinearHash.hash, dotProduct_add]
 
-theorem add_self_bitString {N : ℕ} (x : BitString N) : x + x = 0 := by
-  funext i
-  exact Bool.xor_self (x i)
-
 private theorem card_fibSet_eq_card_kerSet {l N : ℕ} {A : Fin l → BitString N}
     {S : Finset (Fin N)} (hsurj : IsSurjOn A S) (k : BitString N) (y : BitString l) :
     (fibSet A S k y).card = (kerSet A S).card := by
@@ -558,8 +469,7 @@ private theorem card_fibSet_eq_card_kerSet {l N : ℕ} {A : Fin l → BitString 
     refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i hi => ?_⟩
     simp [r₀, maskAt, hi, Bool.add_eq_xor]
   have hr₀_hash : LinearHash.hash A r₀ = y := by
-    rw [show r₀ = k + maskAt S x₀ from rfl, hash_add, hx₀, add_comm y, ← add_assoc,
-      add_self_bitString, zero_add]
+    rw [show r₀ = k + maskAt S x₀ from rfl, hash_add, hx₀, add_comm y, BitString.add_cancel_left]
   refine Finset.card_bij (fun r _ => r + r₀) (fun r hr => ?_) (fun r₁ _ r₂ _ h => ?_)
     (fun z hz => ?_)
   · simp only [fibSet, affSet, kerSet, Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
@@ -567,17 +477,15 @@ private theorem card_fibSet_eq_card_kerSet {l N : ℕ} {A : Fin l → BitString 
     · have h1 := hr.1 i hi
       have h2 := (Finset.mem_filter.mp hr₀_aff).2 i hi
       simp [Pi.add_apply, h1, h2, Bool.add_eq_xor, Bool.zero_eq_false]
-    · rw [hash_add, hr.2, hr₀_hash, add_self_bitString]
-  · have h' := congrArg (· + r₀) h
-    simpa only [add_assoc, add_self_bitString, add_zero] using h'
-  · refine ⟨z + r₀, ?_, ?_⟩
-    · simp only [fibSet, affSet, kerSet, Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-      refine ⟨fun i hi => ?_, ?_⟩
-      · have h1 := hz.1 i hi
-        have h2 := (Finset.mem_filter.mp hr₀_aff).2 i hi
-        simp [Pi.add_apply, h1, h2]
-      · rw [hash_add, hz.2, hr₀_hash, zero_add]
-    · simp only [add_assoc, add_self_bitString, add_zero]
+    · rw [hash_add, hr.2, hr₀_hash, BitString.add_self]
+  · simpa only [BitString.add_cancel_right] using congrArg (· + r₀) h
+  · refine ⟨z + r₀, ?_, BitString.add_cancel_right z r₀⟩
+    simp only [fibSet, affSet, kerSet, Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
+    refine ⟨fun i hi => ?_, ?_⟩
+    · have h1 := hz.1 i hi
+      have h2 := (Finset.mem_filter.mp hr₀_aff).2 i hi
+      simp [Pi.add_apply, h1, h2]
+    · rw [hash_add, hz.2, hr₀_hash, zero_add]
 
 theorem fibSet_nonempty {l N : ℕ} {A : Fin l → BitString N} {S : Finset (Fin N)}
     (hsurj : IsSurjOn A S) (k : BitString N) (y : BitString l) :
@@ -694,192 +602,13 @@ theorem uniform_mask_disintegrate {l M : ℕ} (b : Bool) (m seed : List Bool)
           fun r => f (List.ofFn (ofList l m + y)) r := by
     refine Probability.PMF.bind_congr_on_support _ _ _ fun y _ =>
       Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-    have hr' : r ∈ fibSet A S k y := by
-      by_contra hnot
-      simp [PMF.mem_support_iff, PMF.uniformOfFinset_apply, hnot] at hr
-    have hhash : LinearHash.hash A r = y := (Finset.mem_filter.mp hr').2
-    rw [maskMsg_ofFn, hhash]
+    have hr' : r ∈ fibSet A S k y := (PMF.mem_support_uniformOfFinset_iff _ _).mp hr
+    rw [maskMsg_ofFn, (Finset.mem_filter.mp hr').2]
   rw [h1, ← Probability.PMF.uniformOfFintype_bind_add_left (ofList l m), uniformList, PMF.bind_map]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ct _ => ?_
-  have hcancel : ofList l m + (ofList l m + ct) = ct := by
-    rw [← add_assoc, add_self_bitString, zero_add]
-  have hcomm : ofList l (List.ofFn ct) + ofList l m = ofList l m + ct := by
-    rw [ofList_ofFn, add_comm]
   dsimp only [Function.comp_apply]
-  rw [hcancel, hcomm]
-
-/-- Sample uniformly from a nonempty finite set in one `ProbComp` query. -/
-@[expose] noncomputable def sampleFinset {α : Type}
-    (A : Finset α) (hA : A.Nonempty) : ProbComp α :=
-  Subtype.val <$> @ProbComp.uniform {x // x ∈ A} _ hA.to_subtype
-
-theorem eval_sampleFinset {α : Type}
-    (A : Finset α) (hA : A.Nonempty) :
-    (sampleFinset A hA).eval = PMF.uniformOfFinset A hA := by
-  have hneInst : Nonempty {x // x ∈ A} := hA.to_subtype
-  unfold sampleFinset
-  rw [ProbComp.eval_map, @ProbComp.eval_uniform _ _ hneInst]
-  ext a
-  rw [PMF.map_apply, PMF.uniformOfFinset_apply]
-  by_cases ha : a ∈ A
-  · rw [tsum_eq_single (⟨a, ha⟩ : {x // x ∈ A})]
-    · simp [PMF.uniformOfFintype_apply, ha]
-    · intro x hx
-      have hne : a ≠ x.val := fun h => hx (Subtype.ext h.symm)
-      simp [hne]
-  · simp only [ha, ↓reduceIte]
-    refine tsum_eq_zero_iff.mpr fun x => ?_
-    have hne : a ≠ x.val := fun h => ha (h ▸ x.prop)
-    simp [hne]
-
-theorem sampleFinset_isQueryBounded {α : Type}
-    (A : Finset α) (hA : A.Nonempty) :
-    OracleComp.IsQueryBounded (sampleFinset A hA) 1 := by
-  have _ : Nonempty {x // x ∈ A} := hA.to_subtype
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
-
-/-! ### Budgeted kernel statistical closeness for closed machine runs -/
-
-private theorem closeTo_closeEval_runFrom_kernel
-    {ιE : Type} {E : ιE → Type} {α β : Type}
-    (M₁ M₂ : Machine OracleSpec.empty E)
-    (Inv : M₂.State → Prop) (μ : M₂.State → PMF M₁.State)
-    (budget : M₂.State → ℝ≥0∞)
-    (prog : ProbOracleComp E α) (s : M₂.State) (hs : Inv s)
-    (f : α × M₁.State → PMF β) (g : α × M₂.State → PMF β)
-    (hfg : ∀ a s', Inv s' → CloseTo ((μ s').bind fun t => f (a, t)) (g (a, s')) (budget s'))
-    (hstep : ∀ (q : ιE) (s' : M₂.State)
-      (k₁ : E q × M₁.State → PMF β) (k₂ : E q × M₂.State → PMF β), Inv s' →
-      (∀ r s'', Inv s'' →
-        CloseTo ((μ s'').bind fun t => k₁ (r, t)) (k₂ (r, s'')) (budget s'')) →
-      CloseTo ((μ s').bind fun t => (Machine.closeEval ((M₁.handle q).run t)).bind k₁)
-        ((Machine.closeEval ((M₂.handle q).run s')).bind k₂) (budget s')) :
-    CloseTo ((μ s).bind fun t => (Machine.closeEval (M₁.runFrom prog t)).bind f)
-      ((Machine.closeEval (M₂.runFrom prog s)).bind g) (budget s) := by
-  induction prog using OracleComp.induction generalizing s with
-  | pure a =>
-    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
-    exact hfg a s hs
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    have hl : ((μ s).bind fun t =>
-          (Machine.closeEval (M₁.runFrom (OracleComp.query q >>= cont) t)).bind f) =
-        (μ s).bind fun t => (Machine.closeEval (M₁.runFrom (OracleComp.query q) t)).bind fun p =>
-          (Machine.closeEval (M₁.runFrom (cont p.1) p.2)).bind f := by
-      congr 1
-      funext t
-      rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.bind_bind]
-    have hr : ((Machine.closeEval (M₂.runFrom (OracleComp.query q >>= cont) s)).bind g) =
-        (Machine.closeEval (M₂.runFrom (OracleComp.query q) s)).bind fun p =>
-          (Machine.closeEval (M₂.runFrom (cont p.1) p.2)).bind g := by
-      rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.bind_bind]
-    rw [hl, hr]
-    rcases q with k | q
-    · have hl1 (t : M₁.State) :
-          Machine.closeEval (M₁.runFrom (OracleComp.query (Sum.inl k)) t) =
-            (PMF.uniformOfFintype (Fin (k + 1))).map fun a => (a, t) := by
-        rw [Machine.runFrom_query_inl, Machine.closeEval_map, Machine.closeEval_sample,
-          ProbComp.eval_unifFin]
-      have hr1 : Machine.closeEval (M₂.runFrom (OracleComp.query (Sum.inl k)) s) =
-          (PMF.uniformOfFintype (Fin (k + 1))).map fun a => (a, s) := by
-        rw [Machine.runFrom_query_inl, Machine.closeEval_map, Machine.closeEval_sample,
-          ProbComp.eval_unifFin]
-      have hl' : ((μ s).bind fun t =>
-          (Machine.closeEval (M₁.runFrom (OracleComp.query (Sum.inl k)) t)).bind fun p =>
-            (Machine.closeEval (M₁.runFrom (cont p.1) p.2)).bind f) =
-          (PMF.uniformOfFintype (Fin (k + 1))).bind fun a =>
-            (μ s).bind fun t => (Machine.closeEval (M₁.runFrom (cont a) t)).bind f := by
-        simp only [hl1, PMF.bind_map]
-        pmf_swap
-      have hr' : ((Machine.closeEval (M₂.runFrom (OracleComp.query (Sum.inl k)) s)).bind fun p =>
-            (Machine.closeEval (M₂.runFrom (cont p.1) p.2)).bind g) =
-          (PMF.uniformOfFintype (Fin (k + 1))).bind fun a =>
-            (Machine.closeEval (M₂.runFrom (cont a) s)).bind g := by
-        rw [hr1, PMF.bind_map]
-        rfl
-      rw [hl', hr']
-      exact CloseTo.bind_right _ fun a _ => ih a s hs
-    · have hq1 (t : M₁.State) :
-          M₁.runFrom (OracleComp.query (Sum.inr q)) t = (M₁.handle q).run t :=
-        Machine.runFrom_query M₁ q t
-      have hq2 : M₂.runFrom (OracleComp.query (Sum.inr q)) s = (M₂.handle q).run s :=
-        Machine.runFrom_query M₂ q s
-      simp only [hq1, hq2]
-      exact hstep q s _ _ hs fun r s'' hs'' => ih r s'' hs''
-
-theorem closeTo_eval_run_kernel
-    {ιE : Type} {E : ιE → Type} {α : Type}
-    (M₁ M₂ : Machine OracleSpec.empty E)
-    (Inv : M₂.State → Prop) (μ : M₂.State → PMF M₁.State)
-    (budget : M₂.State → ℝ≥0∞) (δ : ℝ≥0∞) (prog : ProbOracleComp E α)
-    (hinit : M₁.init.eval = M₂.init.eval.bind μ)
-    (hInv : ∀ s ∈ M₂.init.eval.support, Inv s ∧ budget s ≤ δ)
-    (hstep : ∀ (q : ιE) (s' : M₂.State)
-      (k₁ : E q × M₁.State → PMF α) (k₂ : E q × M₂.State → PMF α), Inv s' →
-      (∀ r s'', Inv s'' →
-        CloseTo ((μ s'').bind fun t => k₁ (r, t)) (k₂ (r, s'')) (budget s'')) →
-      CloseTo ((μ s').bind fun t => (Machine.closeEval ((M₁.handle q).run t)).bind k₁)
-        ((Machine.closeEval ((M₂.handle q).run s')).bind k₂) (budget s')) :
-    CloseTo (M₁.run prog).eval (M₂.run prog).eval δ := by
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval, hinit, PMF.bind_bind]
-  refine CloseTo.bind_right _ fun s hs => ?_
-  obtain ⟨hI, hle⟩ := hInv s hs
-  have h := closeTo_closeEval_runFrom_kernel M₁ M₂ Inv μ budget prog s hI
-    (PMF.pure ∘ Prod.fst) (PMF.pure ∘ Prod.fst)
-    (fun a s' _ => by
-      dsimp only [Function.comp_apply]
-      rw [PMF.bind_const]
-      exact (CloseTo.refl _).mono zero_le)
-    hstep
-  exact h.mono hle
-
-theorem closeTo_step_of_exact
-    {ιE : Type} {E : ιE → Type} {β : Type}
-    {M₁ M₂ : Machine OracleSpec.empty E} {Inv : M₂.State → Prop} {μ : M₂.State → PMF M₁.State}
-    {budget : M₂.State → ℝ≥0∞} {q : ιE} {s' : M₂.State}
-    {k₁ : E q × M₁.State → PMF β} {k₂ : E q × M₂.State → PMF β}
-    (heq : (μ s').bind (fun t => Machine.closeEval ((M₁.handle q).run t)) =
-      (Machine.closeEval ((M₂.handle q).run s')).bind fun y => (μ y.2).map (y.1, ·))
-    (hkeep : ∀ y ∈ (Machine.closeEval ((M₂.handle q).run s')).support,
-      Inv y.2 ∧ budget y.2 ≤ budget s')
-    (hk : ∀ r s'', Inv s'' →
-      CloseTo ((μ s'').bind fun t => k₁ (r, t)) (k₂ (r, s'')) (budget s'')) :
-    CloseTo ((μ s').bind fun t => (Machine.closeEval ((M₁.handle q).run t)).bind k₁)
-      ((Machine.closeEval ((M₂.handle q).run s')).bind k₂) (budget s') := by
-  rw [← PMF.bind_bind, heq, PMF.bind_bind]
-  refine CloseTo.bind_right _ fun y hy => ?_
-  rw [PMF.bind_map]
-  obtain ⟨hI, hle⟩ := hkeep y hy
-  exact (hk y.1 y.2 hI).mono hle
-
-theorem closeTo_bind_split_event {γ β : Type*} (p : PMF γ) (Good : Set γ)
-    {f g : γ → PMF β} (hgood : ∀ x ∈ Good, CloseTo (f x) (g x) 0) :
-    CloseTo (p.bind f) (p.bind g) (p.toOuterMeasure Goodᶜ) := fun E => by
-  rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply,
-    ← tsum_add]
-  refine tsum_le_tsum fun x => ?_
-  by_cases hx : x ∈ Good
-  · have hfg := hgood x hx E
-    rw [add_zero] at hfg
-    simp only [Set.indicator_of_notMem (Set.notMem_compl_iff.mpr hx), add_zero]
-    exact mul_le_mul_right hfg (p x)
-  · simp only [Set.indicator_of_mem (Set.mem_compl hx)]
-    calc p x * (f x).toOuterMeasure E
-        ≤ p x * 1 := mul_le_mul_right (PMF.toOuterMeasure_le_one (f x) E) (p x)
-      _ = p x := mul_one _
-      _ ≤ p x * (g x).toOuterMeasure E + p x := le_add_self
-
-theorem advantage_le_of_closeTo {g₁ g₂ : Game} {ε : ℝ≥0}
-    (h : CloseTo g₁ g₂ (ε : ℝ≥0∞)) : Game.advantage g₁ g₂ ≤ ε := by
-  rw [← NNReal.coe_le_coe, Game.coe_advantage]
-  have h1 : (g₁.succProbability : ℝ) = (g₁.toOuterMeasure {true}).toReal := by
-    simp [Game.succProbability]
-  have h2 : (g₂.succProbability : ℝ) = (g₂.toOuterMeasure {true}).toReal := by
-    simp [Game.succProbability]
-  rw [h1, h2]
-  have hreal : (ε : ℝ≥0∞) = ENNReal.ofReal (ε : ℝ) := ENNReal.ofReal_coe_nnreal.symm
-  rw [hreal] at h
-  exact h.abs_toReal_sub_le ε.coe_nonneg {true}
+  rw [BitString.add_cancel_left, ofList_ofFn]
+  simp only [add_comm (ofList l m) ct]
+  rfl
 
 end Cslib.Crypto.Protocols.UC.StringOT

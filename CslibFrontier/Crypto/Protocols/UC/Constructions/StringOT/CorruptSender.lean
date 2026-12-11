@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimCore
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Exact Simulation of `stringOTProtocol` for Corrupted Sender (`0 ∈ C`)
@@ -89,16 +91,16 @@ theorem eval_exec_bothCorrupt (len : ℕ → ℕ) {C : Finset (Fin 2)}
       simp only [stringOTHybrid, stringOTSim, simDeliverCipher, h0, decide_true, Bool.true_or,
         ↓reduceIte, StateT.run, liftDynParty_pure, ProbOracleComp.runWith_pure, PMF.pure_map,
         PMF.pure_bind]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      uc_norm
     | corruptCipher _ =>
       simp only [stringOTHybrid, stringOTSim, h1, not_true_eq_false, decide_false, Bool.and_false,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte, StateT.run, liftDynParty_pure,
         ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      uc_norm
     | abort =>
       simp only [stringOTHybrid, stringOTSim, h1, decide_true, Bool.true_or, ↓reduceIte, StateT.run,
         liftDynParty_pure, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      uc_norm
   · exact step_bothCorrupt_sub len κ h0 h1 sid sq sS sF
 
 /-! ### Case 2: Corrupted sender, honest receiver (`0 ∈ C ∧ 1 ∉ C`) -/
@@ -156,31 +158,6 @@ private theorem stepCS_pure {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
   rcases Prod.mk.inj hs with ⟨rfl, rfl⟩
   exact hI'
 
-private theorem invCorruptSender_abort_ready_iff {l M : ℕ} (hpos : 0 < 2 * l + M)
-    {sS : StringOTSimState (2 * l + M)} {sF : FixedLenOTState}
-    (hI : InvCorruptSender l M sS sF) :
-    (sF.ot.receiverChoice.isSome = true ∧ sS.recvCipher.isSome = true ∧
-      ∃ bits, pollSubState (realOfIdealCorruptSender sS sF).2 (2 * l + M) = .ready bits) ↔
-      (sS.allDelivered = true ∧ sS.recvCipher.isSome = true) := by
-  constructor
-  · rintro ⟨_, hrc, bits, hp⟩
-    exact ⟨allDelivered_of_pollSubState_ready
-      (fun i => by simp [realOfIdealCorruptSender, i.isLt])
-      (fun i => by simp [realOfIdealCorruptSender, i.isLt]) hp, hrc⟩
-  · rintro ⟨hdel, hrc⟩
-    have hall := (allDelivered_eq_true_iff sS).mp hdel
-    have hrcF := (hI.sub_del_imp ⟨0, hpos⟩ (hall ⟨0, hpos⟩)).2
-    refine ⟨hrcF, hrc, _, pollSubState_eq_ready (bits := fun i =>
-      match sF.ot.receiverChoice with
-      | some b => ((sS.sub i).senderMsgs.map (·.select b)).getD false
-      | none => false) fun i hi => ?_⟩
-    have hdi := hall ⟨i, hi⟩
-    have hna : (sS.sub i).aborted = false :=
-      Bool.eq_false_iff.mpr fun ha => hI.sub_not_both ⟨i, hi⟩ ⟨hdi, ha⟩
-    obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp (hI.sub_del_imp ⟨i, hi⟩ hdi).1
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hrcF
-    simp [realOfIdealCorruptSender, hi, OTState.receiverOutput, hna, hdi, hm, hb]
-
 private theorem step_corruptSender_party_query (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∉ C) {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (hI : InvCorruptSender (len κ) (stringOTHashInput len κ) sS sF) :
@@ -234,32 +211,8 @@ private theorem step_corruptSender_party_query (len : ℕ → ℕ) (κ : ℕ) {C
           hI.idealDel_eq, hd, hsm, hch]
         congr 2
         cases b <;> rfl
-  rw [realStep_inl]
-  simp only [h1, ↓reduceIte, stringOTHybrid, show (1 : Fin 2) ≠ 0 by decide, StateT.run,
-    realOfIdealCorruptSender]
-  by_cases ho : sS.outerAborted = true
-  · simp only [ho, ↓reduceIte] at hq ⊢
-    simp only [liftDynParty_pure]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    rw [hq]
-  · simp only [ho, Bool.false_eq_true, ↓reduceIte] at hq ⊢
-    change (Machine.closeEval ((eagerDynRouter C).runFrom
-      (liftDynParty (pollBitOTLoop (stringOTCount len κ) >>= _)) _)).map _ = _
-    rw [liftDynParty_bind]
-    erw [Machine.runFrom_bind]
-    rw [runFrom_eagerDynRouter_pollBitOTLoop h1]
-    erw [pure_bind]
-    rw [show (fun sid => if sid < stringOTCount len κ then
-        { sS.sub sid with receiverChoice := sF.ot.receiverChoice } else sS.sub sid) =
-        (realOfIdealCorruptSender sS sF).2 from rfl, ← hq]
-    cases pollSubState (realOfIdealCorruptSender sS sF).2 (stringOTCount len κ) with
-    | aborted | pending =>
-      simp only [liftDynParty_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    | ready bits =>
-      cases sF.ot.receiverChoice <;> cases sS.recvCipher <;> (
-        simp only [liftDynParty_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map])
+  exact (realStep_party1_query len κ h1 (realOfIdealCorruptSender sS sF)).trans
+    (congrArg (fun r => PMF.pure (r, _)) hq)
 
 private theorem step_corruptSender_party (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (i : Fin 2) (x : OTInput (List Bool))
@@ -319,7 +272,7 @@ private theorem step_corruptSender_corruptCipher (len : ℕ → ℕ) (κ : ℕ) 
       rw [realStep_outer]
       simp only [stringOTHybrid, StateT.run, realOfIdealCorruptSender, hcond, ↓reduceIte,
         liftDynParty_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      uc_norm
       simp [hrc', hoa', hsub', hrcF']
     by_cases hdel : sS.allDelivered = true
     · have hnoAb : sS.idealAborted = false :=
@@ -385,7 +338,7 @@ private theorem step_corruptSender_corruptCipher (len : ℕ → ℕ) (κ : ℕ) 
     · rw [realStep_outer]
       simp only [stringOTHybrid, StateT.run, realOfIdealCorruptSender, hcond, Bool.false_eq_true,
         ↓reduceIte, liftDynParty_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      uc_norm
 
 private theorem step_corruptSender_abort (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∉ C) {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
@@ -394,42 +347,39 @@ private theorem step_corruptSender_abort (len : ℕ → ℕ) (κ : ℕ) {C : Fin
   have hpos : 0 < stringOTCount len κ := by
     simp only [stringOTCount, stringOTHashInput]
     omega
-  by_cases ho : sS.outerAborted = true
-  · exact stepCS_pure (.inr (.inl .ack)) sS sF
-      (by simp [idealStep_inr, stringOTSim, h1, ho, ProbOracleComp.runWith_pure])
-      (realStep_outer_abort_noop len κ C (by simp [realOfIdealCorruptSender, ho])) hI
-  · have hnoOut : sS.outerAborted = false := Bool.eq_false_iff.mpr ho
-    have hguard : ((1 : Fin 2) ∈ C || sS.outerAborted) = false := by simp [h1, hnoOut]
-    have hiff := invCorruptSender_abort_ready_iff hpos hI
-    by_cases hready : (sS.allDelivered && sS.recvCipher.isSome) = true
-    · obtain ⟨hrcF, hrcS, _, hp⟩ := hiff.mpr (Bool.and_eq_true _ _ |>.mp hready)
-      exact stepCS_pure (.inr (.inl .ack)) sS sF
-        (by simp [idealStep_inr, stringOTSim, hguard, hready, ProbOracleComp.runWith_pure])
-        (realStep_outer_abort_of_ready len κ h1 hnoOut hrcF hrcS hp) hI
-    · have hnotBoth : ¬ (sS.allDelivered = true ∧ sS.recvCipher.isSome = true) :=
-        fun h => hready (Bool.and_eq_true _ _ |>.mpr h)
-      have hnd : sS.idealDelivered = false :=
-        Bool.eq_false_iff.mpr fun h => by
-          obtain ⟨_, hall, hrc⟩ := hI.del_iff.mp h
-          exact hnotBoth ⟨hall, hrc⟩
-      have hreal (sF' : FixedLenOTState) (hrc' : sF'.ot.receiverChoice = sF.ot.receiverChoice) :
-          realStep len κ C (.inr (.inr (.outer .abort))) (realOfIdealCorruptSender sS sF) =
-            PMF.pure (.inr (.inl .ack),
-              realOfIdealCorruptSender { sS with outerAborted := true } sF') := by
-        simpa [realOfIdealCorruptSender, hrc'] using
-          realStep_outer_abort_of_not_ready len κ h1 (s := realOfIdealCorruptSender sS sF)
-            hnoOut fun h => hnotBoth (hiff.mp h)
-      exact stepCS_pure (.inr (.inl .ack))
-        { sS with outerAborted := true, idealAborted := true }
-        { sF with ot := { sF.ot with aborted := true } }
-        (idealStep_outer_abort_not_ready len κ hguard (Bool.eq_false_iff.mpr hready)
-          hnd hI.idealDel_eq hI.idealAb_eq)
-        (hreal { sF with ot := { sF.ot with aborted := true } } rfl)
-        { hI with
-          idealDel_eq := hI.idealDel_eq, idealAb_eq := rfl, not_both := by simp [hnd]
-          ab_iff := by simp, del_iff := by simp [hnd]
-          del_msgs := fun h => by simp [hnd] at h
-          not_del_msgs := fun _ => hI.not_del_msgs hnd }
+  have hstep := step_honestRecv_outer_abort len κ h1
+    (fun s => PMF.pure (realOfIdealCorruptSender s.1 s.2))
+    (InvCorruptSender (len κ) (stringOTHashInput len κ)) hI.idealDel_eq hI.idealAb_eq
+    (fun h => let ⟨_, hall, hrc⟩ := hI.del_iff.mp h; ⟨hall, hrc⟩)
+    (fun t ht => by
+      rw [PMF.mem_support_pure_iff] at ht
+      subst ht
+      rfl)
+    (fun t ht => by
+      rw [PMF.mem_support_pure_iff] at ht
+      subst ht
+      exact honestRecv_abort_ready_iff (sF := sF)
+        (fun i => by simp [realOfIdealCorruptSender, i.isLt])
+        (fun i => by simp [realOfIdealCorruptSender, i.isLt]) fun hdel => by
+          have hall := (allDelivered_eq_true_iff sS).mp hdel
+          have hrcF := (hI.sub_del_imp ⟨0, hpos⟩ (hall ⟨0, hpos⟩)).2
+          refine ⟨hrcF, fun i => match sF.ot.receiverChoice with
+            | some b => ((sS.sub i).senderMsgs.map (·.select b)).getD false
+            | none => false, fun i hi => ?_⟩
+          have hdi := hall ⟨i, hi⟩
+          have hna : (sS.sub i).aborted = false :=
+            Bool.eq_false_iff.mpr fun ha => hI.sub_not_both ⟨i, hi⟩ ⟨hdi, ha⟩
+          obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp (hI.sub_del_imp ⟨i, hi⟩ hdi).1
+          obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hrcF
+          simp [realOfIdealCorruptSender, hi, OTState.receiverOutput, hna, hdi, hm, hb])
+    (by simp [realOfIdealCorruptSender])
+    hI fun hnd =>
+      { hI with
+        idealDel_eq := hI.idealDel_eq, idealAb_eq := rfl, not_both := by simp [hnd]
+        ab_iff := by simp, del_iff := by simp [hnd]
+        del_msgs := fun h => by simp [hnd] at h
+        not_del_msgs := fun _ => hI.not_del_msgs hnd }
+  simpa only [StepCS, PMF.pure_bind, PMF.pure_map] using hstep
 
 private theorem step_corruptSender_sub_in (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (sid : ℕ) (i : Fin 2) (x : OTInput Bool)
@@ -438,40 +388,34 @@ private theorem step_corruptSender_sub_in (len : ℕ → ℕ) (κ : ℕ) {C : Fi
     StepCS len κ C (.inr (.inr (.sub sid (.inl (i, x))))) sS sF := by
   rcases (show i = 0 ∨ i = 1 by fin_cases i <;> simp) with rfl | rfl
   · let sub' := Function.update sS.sub sid (fotBoolInput 0 x (sS.sub sid)).2
-    have hdelEq (j : ℕ) : (sub' j).delivered = (sS.sub j).delivered := by
-      by_cases hj : j = sid
-      · simpa [sub', hj] using fotBoolInput_delivered 0 x (sS.sub j)
-      · simp [sub', Function.update_of_ne hj]
-    have habEq (j : ℕ) : (sub' j).aborted = (sS.sub j).aborted := by
-      by_cases hj : j = sid
-      · simpa [sub', hj] using fotBoolInput_aborted 0 x (sS.sub j)
-      · simp [sub', Function.update_of_ne hj]
-    have hrcEq (j : ℕ) : (sub' j).receiverChoice = (sS.sub j).receiverChoice := by
-      by_cases hj : j = sid
-      · simpa [sub', hj] using fotBoolInput_receiverChoice_of_zero x (sS.sub j)
-      · simp [sub', Function.update_of_ne hj]
+    have hdelEq := update_sub_field_eq OTState.delivered sS.sub sid _ (fotBoolInput_delivered 0 x _)
+    have habEq := update_sub_field_eq OTState.aborted sS.sub sid _ (fotBoolInput_aborted 0 x _)
+    have hrcEq := update_sub_field_eq OTState.receiverChoice sS.sub sid _
+      (fotBoolInput_receiverChoice_of_zero x _)
     have hsmMono (j : ℕ) (hj : (sS.sub j).senderMsgs.isSome = true) :
         (sub' j).senderMsgs = (sS.sub j).senderMsgs := by
       by_cases heq : j = sid
-      · simpa [sub', heq] using fotBoolInput_senderMsgs_mono x hj
-      · simp [sub', Function.update_of_ne heq]
+      · subst heq
+        update_simp using fotBoolInput_senderMsgs_mono x hj
+      · update_simp
     have hallEq : ({ sS with sub := sub' }.allDelivered) = sS.allDelivered := by
-      simp [StringOTSimState.allDelivered, hdelEq]
+      simp [StringOTSimState.allDelivered, sub', hdelEq]
     refine stepCS_pure (.inr (.inr (.inl (fotBoolInput 0 x (sS.sub sid)).1)))
       { sS with sub := sub' } sF
       (by simp [idealStep_inr, stringOTSim, h0, ProbOracleComp.runWith_pure, sub']) ?_
       { hI with
         sub_rc_none := fun j => (hrcEq j).trans (hI.sub_rc_none j)
         sub_not_both := fun j => by
-          rw [hdelEq, habEq]
+          rw [show (sub' j.val).delivered = (sS.sub j.val).delivered from hdelEq j.val,
+            show (sub' j.val).aborted = (sS.sub j.val).aborted from habEq j.val]
           exact hI.sub_not_both j
         sub_del_imp := fun j hj => by
-          rw [hdelEq] at hj
+          rw [show (sub' j.val).delivered = (sS.sub j.val).delivered from hdelEq j.val] at hj
           obtain ⟨hsm, hrc⟩ := hI.sub_del_imp j hj
           rw [hsmMono j.val hsm]
           exact ⟨hsm, hrc⟩
         ab_iff := by
-          simp only [habEq]
+          simp only [sub', habEq]
           exact hI.ab_iff
         del_iff := hallEq.symm ▸ hI.del_iff
         del_msgs := fun hd => by
@@ -509,30 +453,25 @@ private theorem invCorruptSender_sub_abort_pres {l M : ℕ}
         sub := Function.update sS.sub sid { sS.sub sid with aborted := true }
         idealAborted := true }
       { sF with ot := { sF.ot with aborted := true } } := by
-  have hdelEq (j : ℕ) :
-      (Function.update sS.sub sid { sS.sub sid with aborted := true } j).delivered =
-        (sS.sub j).delivered := by
-    by_cases hj : j = sid
-    · simp [hj]
-    · simp [Function.update_of_ne hj]
+  have hdelEq := update_sub_field_eq OTState.delivered sS.sub sid
+    { sS.sub sid with aborted := true } rfl
   exact
     { hI with
       idealAb_eq := rfl
       not_both := by simp [hnotDel]
-      sub_rc_none := fun j => by
-        by_cases hj : j = sid
-        · simp [hj, hI.sub_rc_none sid]
-        · simp [Function.update_of_ne hj, hI.sub_rc_none j]
+      sub_rc_none := fun j =>
+        (update_sub_field_eq OTState.receiverChoice sS.sub sid
+          { sS.sub sid with aborted := true } rfl j).trans (hI.sub_rc_none j)
       sub_not_both := fun j => by
         by_cases hj : j.val = sid
-        · simp [hj, hnd]
-        · simp [Function.update_of_ne hj, hI.sub_not_both j]
+        · update_simp
+          simp [hnd]
+        · update_simp using hI.sub_not_both j
       sub_del_imp := fun j hj => by
         rw [hdelEq] at hj
         by_cases heq : j.val = sid
         · simp [heq, hnd] at hj
-        · simp only [Function.update_of_ne heq]
-          exact hI.sub_del_imp j hj
+        · update_simp using hI.sub_del_imp j hj
       ab_iff := by
         simp only [true_iff]
         exact Or.inr ⟨⟨sid, hlt⟩, by simp⟩
@@ -551,17 +490,11 @@ private theorem realStep_cs_sub_eq (len : ℕ → ℕ) (κ : ℕ) (C : Finset (F
       (.ack, if sid < stringOTCount len κ then
         { v with receiverChoice := sF.ot.receiverChoice } else v)) :
     realStep len κ C (.inr (.inr (.sub sid (.inr bq)))) (realOfIdealCorruptSender sS sF) =
-      PMF.pure (.inr (.inr (.inr .ack)), realOfIdealCorruptSender sS' sF') := by
-  rw [realStep_sub, routedPure_inr, hbq]
-  dsimp only
-  congr 1
-  refine Prod.ext rfl (Prod.ext (by simp [realOfIdealCorruptSender, hrcS', hoa', hrcF'])
-    (funext fun j => ?_))
-  by_cases hj : j = sid
-  · subst hj
-    by_cases hlt : j < stringOTCount len κ <;>
-      simp [realOfIdealCorruptSender, hlt, hsub', hrcF']
-  · simp [realOfIdealCorruptSender, Function.update_of_ne hj, hsub', hrcF']
+      PMF.pure (.inr (.inr (.inr .ack)), realOfIdealCorruptSender sS' sF') :=
+  realStep_sub_backdoor_of_proj len κ C sid bq
+    (by simp [realOfIdealCorruptSender, hrcS', hoa', hrcF']) hbq fun j => by
+      by_cases hj : j = sid <;> by_cases hlt : j < stringOTCount len κ <;>
+        simp only [realOfIdealCorruptSender, hlt, ↓reduceIte, hsub', hrcF'] <;> update_simp
 
 private theorem step_corruptSender_sub_abort (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∉ C) (sid : ℕ)
@@ -604,17 +537,12 @@ private theorem step_corruptSender_sub_abort (len : ℕ → ℕ) (κ : ℕ) {C :
             simp_all
           rwa [hsF, hsS] at hpres
       · have habF : sS.idealAborted = false := Bool.eq_false_iff.mpr hab
-        refine stepCS_pure (.inr (.inr (.inr .ack)))
+        exact stepCS_pure (.inr (.inr (.inr .ack)))
           { sS with sub := subAb, idealAborted := true }
-          { sF with ot := { sF.ot with aborted := true } } ?_
+          { sF with ot := { sF.ot with aborted := true } }
+          (idealStep_sub_abort_trig len κ h1 sid hlt hnd hI.idealDel_eq hnotDel habF)
           (realStep_cs_sub_eq len κ C sid .abort rfl rfl rfl rfl hbq)
           (invCorruptSender_sub_abort_pres hI sid hnd hlt hnotDel)
-        rw [idealStep_inr]
-        simp only [stringOTSim, hnd, Bool.false_eq_true, ↓reduceIte, hlt, decide_true, h1,
-          not_false_eq_true, hnotDel, habF, Bool.not_false, Bool.and_self,
-          ProbOracleComp.runWith_bind]
-        rw [runWith_idealBackdoor]
-        simp [fotFixedLenBackdoor, hI.idealDel_eq, hnotDel, ProbOracleComp.runWith_pure, subAb, hnd]
     · have hne (j : Fin (stringOTCount len κ)) : j.val ≠ sid := fun h => hlt (h ▸ j.isLt)
       have hallEq : ({ sS with sub := subAb }.allDelivered) = sS.allDelivered := by
         simp only [StringOTSimState.allDelivered, subAb]
@@ -666,31 +594,28 @@ private theorem invCorruptSender_sub_deliver_base {l M : ℕ}
       { sS with
         sub := Function.update sS.sub sid { sS.sub sid with delivered := true }
         idealDelivered := idDel } sF' := by
-  have habEq (j : ℕ) :
-      (Function.update sS.sub sid { sS.sub sid with delivered := true } j).aborted =
-        (sS.sub j).aborted := by
-    by_cases hj : j = sid
-    · simp [hj]
-    · simp [Function.update_of_ne hj]
+  have habEq := update_sub_field_eq OTState.aborted sS.sub sid
+    { sS.sub sid with delivered := true } rfl
   exact
     { hI with
       msgLen_eq := hml
       idealDel_eq := hdelF
       idealAb_eq := habF
       not_both := hnb
-      sub_rc_none := fun j => by
-        by_cases hj : j = sid
-        · simp [hj, hI.sub_rc_none sid]
-        · simp [Function.update_of_ne hj, hI.sub_rc_none j]
+      sub_rc_none := fun j =>
+        (update_sub_field_eq OTState.receiverChoice sS.sub sid
+          { sS.sub sid with delivered := true } rfl j).trans (hI.sub_rc_none j)
       sub_not_both := fun j => by
         by_cases hj : j.val = sid
-        · simp [hj, hna]
-        · simp [Function.update_of_ne hj, hI.sub_not_both j]
+        · update_simp
+          simp [hna]
+        · update_simp using hI.sub_not_both j
       sub_del_imp := fun j hj => by
         rw [hrc']
         by_cases heq : j.val = sid
-        · simp [heq, hsmT, hrcF]
-        · simp only [Function.update_of_ne heq] at hj ⊢
+        · update_simp
+          exact ⟨hsmT, hrcF⟩
+        · update_simp at hj ⊢
           exact hI.sub_del_imp j hj
       ab_iff := by
         simp only [habEq]
@@ -789,15 +714,8 @@ private theorem step_corruptSender_sub_deliver_active (len : ℕ → ℕ) (κ : 
       dsimp only [s1] at ht'
       simp [ht', ProbOracleComp.runWith_pure, s1]
     · rintro ⟨ho, hall1, _⟩
-      have hnoAb : sS.idealAborted = false :=
-        Bool.eq_false_iff.mpr fun ha => by
-          rcases hI.ab_iff.mp ha with ho' | ⟨j, hj⟩
-          · simp [ho'] at ho
-          · have hdj := (allDelivered_eq_true_iff s1).mp hall1 j
-            by_cases heq : j.val = sid
-            · simp [heq, hna] at hj
-            · simp only [s1, Function.update_of_ne heq] at hdj
-              exact hI.sub_not_both j ⟨hdj, hj⟩
+      have hnoAb := idealAborted_false_of_allDelivered_update sid ho hna hI.ab_iff hI.sub_not_both
+        hall1
       rw [hall1, show s1.outerAborted = false from ho, show s1.idealDelivered = false from hnotDel,
         show s1.idealAborted = false from hnoAb] at htrig
       simp at htrig

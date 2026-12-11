@@ -56,8 +56,7 @@ plugs directly into `UC.composeDyn` and `UC.composeHetFamily`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.fitOTMessages_select`, `Cslib.Crypto.Protocols.UC.fitOTMessages_eq`:
-  width-normalization specifications.
+* `Cslib.Crypto.Protocols.UC.fitOTMessages_eq`: width-normalization specification.
 * `Cslib.Crypto.Protocols.UC.fotFixedLen_polyBounded`: zero oracle-call budget for `fotFixedLen`.
 
 ## References
