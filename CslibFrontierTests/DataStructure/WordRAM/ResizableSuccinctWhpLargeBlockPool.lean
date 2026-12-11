@@ -16,8 +16,7 @@ import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
-`ResizableSuccinctWhpTestSupport` via plain `import` (`0` `public import`s, `0` unused `private`
-declarations) to test:
+`ResizableSuccinctWhpTestSupport` via plain `import` to test:
 1. `BlockPoolSysLayout.Valid` via `Valid.of_ico` on `testSysL` (`w = 14`, metadata `[0, 2294)`,
    direct pair array `[2300, 2412)`).
 2. Full operational chain `bpSysInitProg` → `bpAppendProg` (twice) → `bpWriteAtProg` →
@@ -141,8 +140,7 @@ theorem bpSys_chain_facts :
   have hft₁ := bpSysInitProg_framedTriple wellFormed_seedMem valid_testSysL
     (inFrontier_testSysL (by decide)) hio₀
   obtain ⟨hw₁, f₁, hinv₁, hbmo₁, _⟩ := hft₁.post
-  have hbp₀ : BlockPoolState.empty testSysL.mp.M testSysL.mp.K testSysL.mp.maxSlabs = bp₀ := rfl
-  rw [hbp₀] at hinv₁
+  change testSysL.StateInv bp₀ 0 chainS₁.mem at hinv₁
   have hft₂ := bpAppendProg_framedTriple hw₁ valid_testSysL (f₁ ▸ inFrontier_testSysL (by decide))
     hinv₁ (by simp [testSysL, SlotIoLayout.AppendCap, directSlotIo, bp₀, BlockPoolState.empty])
     (b := 1) (q := 42) (v := 7) (by decide) (by decide) (by decide) (by decide)
@@ -151,8 +149,7 @@ theorem bpSys_chain_facts :
   obtain ⟨hbal₁, hM₁, hK₁, hms₁, hn₁_eq, hbc₁_eq, _⟩ :=
     (BlockPoolState.empty_balanced (M := 2) (K := 64) (maxSlabs := 2)
       (by decide) (by decide)).stepAppend_spec.{0} (b := 1) (by decide) (by decide)
-  have hbc₁ : bp₁.bktCount 1 = 1 := by
-    simpa [bp₀, bp₁, BlockPoolState.bktCount, BlockPoolState.empty] using hbc₁_eq
+  have hbc₁ : bp₁.bktCount 1 = 1 := hbc₁_eq.trans (by decide)
   have hns₁ : bp₁.nSide = 1 := by simpa [bp₀, bp₁, BlockPoolState.empty] using hn₁_eq
   obtain ⟨_, _, _, _, _, hbc₂_eq, _⟩ :=
     hbal₁.stepAppend_spec.{0} (b := 1) (hM₁.symm ▸ by decide)
