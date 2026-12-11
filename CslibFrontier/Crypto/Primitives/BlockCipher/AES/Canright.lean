@@ -37,6 +37,18 @@ RTL, `X2S · inv8 · A2X` plus `{63}`, is the AES S-box of FIPS 197 on every byt
 (`Cslib.Crypto.AES.Canright.sbox_eq`), and that the inverse cipher's path, `X2A · inv8 · S2X` after
 adding `{63}`, inverts it (`Cslib.Crypto.AES.Canright.invSbox_sbox`). As a consequence `inv8` is
 the inversion of `GF(2⁸)` in the basis `A2X` maps to (`Cslib.Crypto.AES.Canright.inv8_mvm`).
+`mvm` reads only the low 8 bits of `v` (`Cslib.Crypto.AES.Canright.mvm_mod`), so the forward
+statements hold for every natural number.
+
+## Main definitions
+
+* `Cslib.Crypto.AES.Canright.mul2`, `mul4`, `squareScale`, `inv4`, `inv8`, `mvm`, `A2X`, `X2A`,
+  `X2S`, `S2X`, `Cslib.Crypto.AES.Canright.sbox`, `Cslib.Crypto.AES.Canright.invSbox`.
+
+## Main results
+
+* `Cslib.Crypto.AES.Canright.sbox_eq`, `Cslib.Crypto.AES.Canright.invSbox_sbox`,
+  `Cslib.Crypto.AES.Canright.sbox_invSbox`, `Cslib.Crypto.AES.Canright.inv8_mvm`.
 
 ## References
 
@@ -73,7 +85,7 @@ def scaleOmega (g : ℕ) : ℕ := mk2 (bit g 1 + bit g 0) (bit g 1)
 /-- Squaring in `GF(2²)` (`aes_square_gf2p2`): the two bits swap. -/
 def square2 (g : ℕ) : ℕ := mk2 (bit g 0) (bit g 1)
 
-/-- The high half `[3:2]` and the low half `[1:0]` of a 4-bit value, and the converse. -/
+/-- The high half `[3:2]` of a 4-bit value. -/
 def hi4 (g : ℕ) : ℕ := (g >>> 2) % 4
 
 /-- The low half `[1:0]` of a 4-bit value. -/
@@ -143,21 +155,39 @@ def sbox (x : ℕ) : ℕ := mvm (inv8 (mvm x A2X)) X2S ^^^ 0x63
 /-- The inverse S-box of `aes_sbox_canright.sv` (`op_i = CIPH_INV`). -/
 def invSbox (x : ℕ) : ℕ := mvm (inv8 (mvm (x ^^^ 0x63) S2X)) X2A
 
-/-- **Canright's S-box, as written in OpenTitan's RTL, is the AES S-box** on every byte. -/
-theorem sbox_eq {x : ℕ} (hx : x < 256) : sbox x = AES.sbox x := by
+/-- `mvm` reads only the low 8 bits of `v`. -/
+theorem mvm_mod (v : ℕ) (M : List ℕ) : mvm v M = mvm (v % 256) M := by
+  unfold mvm
+  congr 1
+  funext acc j
+  rw [show (256 : ℕ) = 2 ^ 8 from rfl, Nat.testBit_mod_two_pow]
+  simp [show 7 - j < 8 by omega]
+
+/-- **Canright's S-box, as written in OpenTitan's RTL, is the AES S-box**, on every byte (and on
+every natural number, through its low 8 bits). -/
+theorem sbox_eq (x : ℕ) : sbox x = AES.sbox x := by
   have h : (List.range 256).all (fun n => sbox n == AES.sbox n) = true := by decide +kernel
-  simpa using List.all_eq_true.1 h x (List.mem_range.2 hx)
+  have hx := Nat.mod_lt x (by omega : 0 < 256)
+  rw [sbox, mvm_mod x, AES.sbox_mod x, ← sbox]
+  simpa using List.all_eq_true.1 h (x % 256) (List.mem_range.2 hx)
 
 /-- **The inverse cipher's path inverts the S-box** on every byte. -/
 theorem invSbox_sbox {x : ℕ} (hx : x < 256) : invSbox (AES.sbox x) = x := by
   have h : (List.range 256).all (fun n => invSbox (AES.sbox n) == n) = true := by decide +kernel
   simpa using List.all_eq_true.1 h x (List.mem_range.2 hx)
 
+/-- The S-box after the inverse cipher's path is the identity on every byte. -/
+theorem sbox_invSbox {x : ℕ} (hx : x < 256) : AES.sbox (invSbox x) = x := by
+  have h : (List.range 256).all (fun n => AES.sbox (invSbox n) == n) = true := by decide +kernel
+  simpa using List.all_eq_true.1 h x (List.mem_range.2 hx)
+
 /-- **`inv8` inverts in `GF(2⁸)`**: in the basis that `A2X` maps to, `inv8` is the AES field's
 inversion (with `0 ↦ 0`). -/
-theorem inv8_mvm {x : ℕ} (hx : x < 256) : inv8 (mvm x A2X) = mvm (AES.inv x) A2X := by
+theorem inv8_mvm (x : ℕ) : inv8 (mvm x A2X) = mvm (AES.inv x) A2X := by
   have h : (List.range 256).all (fun n => inv8 (mvm n A2X) == mvm (AES.inv n) A2X) = true := by
     decide +kernel
-  simpa using List.all_eq_true.1 h x (List.mem_range.2 hx)
+  have hx := Nat.mod_lt x (by omega : 0 < 256)
+  rw [mvm_mod x, AES.inv_mod x]
+  simpa using List.all_eq_true.1 h (x % 256) (List.mem_range.2 hx)
 
 end Cslib.Crypto.AES.Canright

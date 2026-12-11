@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Resource-indexed concrete security of Boolean experiments
@@ -50,8 +48,6 @@ This module provides:
 
 ## Main results
 
-* `Cslib.Probability.IsOraclePPT.exists_computable_queryBound`: extract a unary polynomial-time
-  computable, polynomially bounded query schedule from `IsOraclePPT`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.of_reduction`,
   `Cslib.Crypto.Game.SuccWithin.of_reduction`: transfer concrete security across resource-mapping
   reductions.
@@ -80,29 +76,6 @@ This module provides:
 -/
 
 public section
-
-namespace Cslib.Probability
-
-open Turing.MultiTapeTM
-
-/-- Extract an explicit unary polynomial-time computable, polynomially bounded schedule `Q : ℕ → ℕ`
-bounding both external query counts and request lengths of an `IsOraclePPT` program at
-`n + aux.length`. -/
-theorem IsOraclePPT.exists_computable_queryBound {Operation β : Type} [DecidableEq Operation]
-    {output : β ↪ List Bool} {program : ℕ → List Bool → WordOracleComp Operation β}
-    (h : IsOraclePPT output program) :
-    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧ PolynomiallyBounded Q ∧
-      ∀ n aux, (program n aux).IsQueryBounded (Q (n + aux.length)) ∧
-        (program n aux).QueriesSatisfy fun request =>
-          request.2.length ≤ Q (n + aux.length) := by
-  obtain ⟨c, d, hbounds⟩ := h.query_bounds
-  let Q : ℕ → ℕ := fun m => c * (m + 2) ^ d
-  have hcomp : ComputableInPolyTime Q encUnary encUnary := by unfold Q; polytime
-  have hpoly : PolynomiallyBounded Q :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 2)).pow d)
-  exact ⟨Q, hcomp, hpoly, hbounds⟩
-
-end Cslib.Probability
 
 namespace Cslib.Crypto.Game
 
