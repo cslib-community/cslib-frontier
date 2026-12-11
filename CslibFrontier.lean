@@ -13359,6 +13359,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Rows
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkInit
+public import CslibFrontier.Crypto.Computational.MAC.EncryptedBirthday
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.FixedCoordinates
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixRank
