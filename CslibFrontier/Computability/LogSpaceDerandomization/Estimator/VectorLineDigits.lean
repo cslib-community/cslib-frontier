@@ -11,6 +11,10 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Dete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MidpointRewardDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ParentRewardDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorEstimateDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorPrefixSum
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorCallSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 
 /-!
 # Vector line digits in a common unit
@@ -25,7 +29,7 @@ public section
 namespace Matrix.HierarchyParams.H4RankEnvironment
 
 open Cslib Cslib.Probability Cslib.SignedDigitStream Cslib.StreamArithmetic
-open Matrix.FourthRootHierarchyParams
+open Matrix.FourthRootHierarchyParams Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
 /-- Select the numbered line and return a digit in unit `2 ^ (c + r)`.
 The detector uses the supplied predecessor list and its score streams.
@@ -70,5 +74,83 @@ theorem VecCallData.lineDigit_value {m : ℕ} (a : VecCallData)
     by_cases hmid : (VecKind.reward.lineAt m i).1 = true
     · simp only [lineDigit, h, ite_eq_left hmid]
     · simp only [lineDigit, h, ite_eq_right hmid, hdelay]
+
+/-- The scored row and precision of a vector detector's order-statistic call.
+The row port is zero at entry. The traversal supplies each actual score port. -/
+structure DetectorRankCall (m : ℕ) where
+  /-- Score task in the environment and clock of the selected walk term. -/
+  score : RowCallData m
+  /-- Digit place in the detector's unit interval. -/
+  place : ℕ
+
+variable {m : ℕ}
+
+noncomputable section
+
+/-- Frame the score row before the binary precision. -/
+enc_structure encDetectorRankCall : DetectorRankCall m where
+  score : (encRowCallData (m := m)), place : encNat
+
+namespace DetectorRankCall
+
+/-- The detector has one line. Before the common-unit delay expires, that
+line supplies zero locally. Its rank otherwise runs in the selected score row. -/
+def ofLine (scale : ℕ) (call : VecGroupDigitCall) : Option (DetectorRankCall m) :=
+  let v := call.request.context
+  match v.task.kind with
+  | .reward => none
+  | .detector i =>
+    if call.line = 0 ∧ scale ≤ call.request.place then
+      some ⟨v.scoreCall i 0, call.request.place - scale⟩
+    else none
+
+/-- Reconstruct the detector rank address in its caller's register budget. -/
+theorem budget_ofLine {X : Type} {e : X ↪ List Bool} {V : X → ℕ}
+    {call : X → VecGroupDigitCall} {scale : X → ℕ}
+    (hc : ComputableInSpace call e encVecGroupDigitCall V)
+    (hs : ComputableInSpace scale e encNat V) :
+    ComputableInSpace (fun x => ofLine (m := m) (scale x) (call x))
+      e (encOption encDetectorRankCall) V := by
+  let req := encVecGroupDigitCall_request_budget hc
+  let vec := encVecLineDigitCall_context_budget req
+  let tag := budget_vecKindIndex (encVecTaskData_kind_budget (encVecCallData_task_budget vec))
+  let t := encVecLineDigitCall_place_budget req
+  let index := encVecGroupDigitCall_line_budget hc
+  let active := budget_boolAnd (budget_natEq index (budget_const 0)) (budget_natLe hs t)
+  let score := VecCallData.budget_scoreCall (m := m) vec (budget_optionGetD 0 tag) (budget_const 0)
+  refine (budget_ite (budget_boolAnd (budget_optionIsSome tag) active)
+    (budget_optionSome (encDetectorRankCall_mk_budget score (budget_natSub t hs)))
+    (budget_const none)).of_enc_eq ?_
+  intro x
+  cases h : (call x).request.context.task.kind <;> simp [ofLine, h]
+
+/-- The rank call preserves the earlier vector's clock. In particular a
+detector entered from a vector group spends at least that group's slack. -/
+theorem clock_ofLine {scale : ℕ} {line : VecGroupDigitCall} {q : DetectorRankCall m}
+    (h : ofLine scale line = some q) : q.score.clock = line.request.context.clock := by
+  cases kind : line.request.context.task.kind with
+  | reward => simp [ofLine, kind] at h
+  | detector i =>
+    by_cases valid : line.line = 0 ∧ scale ≤ line.request.place
+    · simp only [ofLine, kind, ite_eq_left valid, Option.some.injEq] at h
+      rw [← h]
+      rfl
+    · simp [ofLine, kind, valid] at h
+
+/-- Reading the guarded rank address at line zero implements exactly the
+common-unit delay on a detector rank stream. -/
+theorem read_ofLine (scale : ℕ) (line : VecGroupDigitCall) {i : ℕ}
+    (hkind : line.request.context.task.kind = .detector i) (hline : line.line = 0)
+    (read : DetectorRankCall m → Dig) :
+    (ofLine scale line).elim zeroDig read =
+      delayDigit scale (fun j => read ⟨line.request.context.scoreCall i 0, j⟩)
+        line.request.place := by
+  by_cases h : scale ≤ line.request.place
+  · simp [ofLine, hkind, hline, h, delayDigit, not_lt.mpr h]
+  · simp [ofLine, hkind, hline, h, delayDigit, Nat.lt_of_not_ge h]
+
+end DetectorRankCall
+
+end
 
 end Matrix.HierarchyParams.H4RankEnvironment

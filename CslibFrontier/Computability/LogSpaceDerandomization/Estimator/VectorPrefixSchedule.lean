@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorPrefixCombine
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorLineDigits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystemEval
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CallBudget
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
@@ -318,6 +320,122 @@ noncomputable def VectorPrefixContext.readLeaf {S : Type} (p : VectorPrefixConte
   | .digit => (p.operandPlan walk).elim (zeroDig, s) fun o =>
       a.groupOperandAnswer P m x line o .digit s
   | _ => (zeroDig, s)
+
+namespace VectorPrefixContext
+
+variable {m : ℕ}
+
+/-- The current prefix context, the owning vector, and the field modulus.
+The modulus is binary and the table clock in the prefix context is unary. -/
+noncomputable abbrev encDetectorLineRegisters :=
+  encPair encVectorPrefixContext (encPair encVecCallData encNat)
+
+/-- A ready detector digit looks up the score rank after replaying its walk.
+The vector operand controller performs the cursor test before issuing the digit
+request. The score row uses the environment and clock reached by that walk. -/
+noncomputable def detectorRankAddress (walk scale : ℕ)
+    (p : VectorPrefixContext) (vector : VecCallData) (modulus : ℕ) :
+    Option (DetectorRankCall m) :=
+  match p.call with
+  | .digit => (p.operandPlan walk).bind fun plan =>
+    DetectorRankCall.ofLine scale (plan.target vector modulus)
+  | _ => none
+
+/-- Replaying the walk and recovering the rank address uses the live register budget. -/
+theorem detectorRankAddress_space (walk scale : ℕ) :
+    ComputableInSpace
+      (fun (p, vector, modulus) => detectorRankAddress (m := m) walk scale p vector modulus)
+      encDetectorLineRegisters (encOption encDetectorRankCall)
+      fun x => (encDetectorLineRegisters x).length := by
+  let input := encPair encVecCallData encNat
+  let current := fst encVectorPrefixContext input
+  let plan := budget_operandPlan walk current
+  let tag := encVectorPrefixRequest_call_budget (encVectorPrefixContext_request_budget current)
+  let valid := budget_finite (encC := encBool) (fun q : VectorPrefixCall => match q with
+    | .digit => true
+    | _ => false) tag
+  let read := snd input encVecGroupDigitPlan
+  let call := VecGroupDigitPlan.budget_target read (fst input encVecGroupDigitPlan).fst'
+    (fst input encVecGroupDigitPlan).snd'
+  let target := DetectorRankCall.budget_ofLine (m := m) call (budget_const scale)
+  have pick := optionElimSnd (budget_const none) target
+  refine (budget_ite valid (budget_comp_linear pick
+    (budget_prod (snd encVectorPrefixContext input) plan)) (budget_const none)).of_enc_eq ?_
+  rintro ⟨p, vector, modulus⟩
+  cases h : p.call <;> cases hp : p.operandPlan walk <;> simp [detectorRankAddress, h, hp]
+
+/-- Every detector rank request spends the vector group's slack. Its row
+retains the lower walk clock recovered from the saved operand. -/
+theorem detectorRankAddress_clock_add_slack_le (walk scale : ℕ)
+    {p : VectorPrefixContext} {vector : VecCallData} {modulus : ℕ} {q : DetectorRankCall m}
+    (h : detectorRankAddress walk scale p vector modulus = some q) :
+    q.score.clock + p.slack ≤ p.clock := by
+  cases tag : p.call <;> simp only [detectorRankAddress, tag] at h <;> try cases h
+  obtain ⟨plan, hp, hq⟩ := Option.bind_eq_some_iff.mp h
+  rw [DetectorRankCall.clock_ofLine hq, VecGroupDigitPlan.target_clock]
+  exact vectorOperandPlan_clock_add_slack_le p.clock walk p.slack p.place p.pending hp
+
+section
+variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+  (walk scale : ℕ) (route : DetectorRankCall m → Q) (idle : Q) (zero : B)
+  (routeSpace : ComputableInSpace route encDetectorRankCall eq
+    fun x => (encDetectorRankCall x).length)
+
+private noncomputable def detectorAddress (x : VectorPrefixContext × VecCallData × ℕ) :=
+  detectorRankAddress (m := m) walk scale x.1 x.2.1 x.2.2
+
+/-- Turn the detector digit leaf into one scored-stack call. A digit before
+the line's delay or a missing plan returns zero without suspending. The request
+encoder may use a tag alone and recover the address from the waiting frame. -/
+noncomputable def detectorRankProc : Proc encDetectorLineRegisters eq eb eb :=
+  let address := detectorRankAddress_space (m := m) walk scale
+  let ask := budget_comp_linear (optionElim idle routeSpace) address
+  (Proc.ask (fun x => (detectorAddress (m := m) walk scale x).elim idle route)
+    Prod.snd ask (snd _ eb)).guard zero (budget_optionIsSome address)
+
+/-- The controller forwards the rank result and its state. Off the detector
+line it returns the signed zero and preserves the caller's state. -/
+theorem detectorRankProc_runsTo {S : Type} (p : VectorPrefixContext)
+    (vector : VecCallData) (modulus : ℕ) (oracle : Q → S → B × S) (s : S) :
+    let proc := detectorRankProc (eb := eb) walk scale route idle zero routeSpace
+    let x := (p, vector, modulus)
+    proc.raw.RunsTo x oracle (proc.start x, none) s
+      ((detectorRankAddress walk scale p vector modulus).elim (zero, s)
+        (fun addr => oracle (route addr) s)) := by
+  intro proc x
+  have ran := proc.runsTo_raw x oracle s
+  suffices eq : (proc.script x).run oracle s =
+      (detectorAddress (m := m) walk scale x).elim (zero, s)
+        (fun addr => oracle (route addr) s) by
+    exact eq ▸ ran
+  dsimp only [proc, detectorRankProc]
+  rw [Proc.run_guard]
+  change (if (detectorAddress (m := m) walk scale x).isSome then _ else _) = _
+  cases h : detectorAddress (m := m) walk scale x with
+  | none => rfl
+  | some addr =>
+    simp only [Option.isSome_some, ↓reduceIte, Option.elim_some]
+    change oracle ((detectorAddress (m := m) walk scale x).elim idle route) s = _
+    rw [h]
+    rfl
+
+/-- A detector rank suspends an empty local frame and issues its replayed
+request. The common stack still pays for the framing and the request tag. -/
+theorem detectorRankProc_saves (p : VectorPrefixContext) (vector : VecCallData) (modulus : ℕ) :
+    let proc := detectorRankProc (eb := eb) walk scale route idle zero routeSpace
+    ∀ z q, proc.Saves (p, vector, modulus) z q →
+      (proc.enc z).length = 0 ∧
+        ∃ addr, detectorRankAddress walk scale p vector modulus = some addr ∧
+          q = route addr := by
+  intro proc z q saved
+  let address := detectorAddress (m := m) walk scale (p, vector, modulus)
+  change (if address.isSome then q = address.elim idle route else False) at saved
+  cases h : address with
+  | none => simp [h] at saved
+  | some addr => exact ⟨rfl, addr, h, by simpa [h] using saved⟩
+
+end
+end VectorPrefixContext
 
 namespace VectorPrefixRequest
 

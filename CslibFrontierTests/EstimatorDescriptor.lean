@@ -1605,6 +1605,42 @@ example :
       (child false 1).readLeaf v 3 3 1 0 readDigit 7 = (zeroDig, 7) := by
   decide
 
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+  Cslib.SignedDigitStream Cslib.StreamArithmetic in
+-- A detector line enters an earlier score row after the walk and line delays.
+-- One digit before the line begins, the reader is skipped and the cursor stays put.
+example :
+    let vector : VecCallData := ⟨⟨1, 0, [], 1, .detector 2⟩, 8, env⟩
+    let ctx (place : ℕ) : VectorPrefixContext :=
+      ⟨8, 3, place, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
+    let read (place state : ℕ) := (toDig 1, state + place + 1)
+    let route := DetectorRankCall.place (m := 3)
+    let routeSpace := encDetectorRankCall_place_budget (budget_id
+      (enc := encDetectorRankCall (m := 3)) (.refl _))
+    let proc := VectorPrefixContext.detectorRankProc (eb := encDig) 1 2 route 0 zeroDig routeSpace
+    let selected := (ctx 35).detectorRankAddress (m := 3) 1 2 vector 11
+    selected.any (fun q => q.score.clock < 8 && (match q.score.task.kind with
+      | .score i => i == 2
+      | _ => false) && q.score.port == 0 && q.place == 1) = true ∧
+      (proc.script (ctx 35, vector, 11)).run read 7 = (toDig 1, 9) ∧
+      (proc.script (ctx 33, vector, 11)).run read 7 = (zeroDig, 7) := by
+  intro vector ctx read route routeSpace proc selected
+  refine ⟨?_, ?_, ?_⟩
+  · decide +kernel
+  · have eq := (proc.runsTo_raw (ctx 35, vector, 11) read 7).unique
+      (VectorPrefixContext.detectorRankProc_runsTo 1 2 route 0 zeroDig routeSpace
+        (ctx 35) vector 11 read 7)
+    have hp : selected.map DetectorRankCall.place = some 1 := by decide +kernel
+    obtain ⟨addr, found, place⟩ := Option.map_eq_some_iff.mp hp
+    rw [eq, show (ctx 35).detectorRankAddress 1 2 vector 11 = some addr from found]
+    simpa [route, place] using (show read 1 7 = (toDig 1, 9) from rfl)
+  · have eq := (proc.runsTo_raw (ctx 33, vector, 11) read 7).unique
+      (VectorPrefixContext.detectorRankProc_runsTo 1 2 route 0 zeroDig routeSpace
+        (ctx 33) vector 11 read 7)
+    have hn : ((ctx 33).detectorRankAddress (m := 3) 1 2 vector 11).isNone := by decide +kernel
+    rw [eq, Option.isNone_iff_eq_none.mp hn]
+    rfl
+
 open Cslib.SignedDigitStream Cslib.StreamArithmetic in
 -- A rejected row makes no read, and a wide output reads only the row at the requested place.
 example :
