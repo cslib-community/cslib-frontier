@@ -4158,6 +4158,7 @@ public import CslibFrontier.Probability.ShiftMixture
 public import CslibFrontier.Algorithms.WordRAM.CYK
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotMono
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
+public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.OnlinePrivacy
 public import CslibFrontier.Foundations.Analysis.ODE.CommonDrive
 public import CslibFrontier.Crypto.Computational.OneWay.Repeated
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
@@ -4816,6 +4817,7 @@ public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Det
 public import CslibFrontier.Algorithms.Lean.Palindrome.Eertree
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Memory
+public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Eval
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Contraction
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.Closure
 public import CslibFrontier.Computability.Circuit.Cyclic
@@ -11998,6 +12000,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded
 public import CslibFrontier.Foundations.Combinatorics.Matroid.MasonLogConcavity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
 public import CslibFrontier.Computability.WangTile.OfTM0
+public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Triples
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentDecomposition
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
 public import CslibFrontier.Foundations.Data.BitString.Power
@@ -13904,6 +13907,7 @@ public import CslibFrontier.Probability.PMF.UniformEval
 public import CslibFrontier.Probability.HoeffdingStep
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingTime
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Basic
+public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.MacCheck
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Catalogue
 public import CslibFrontier.Algorithms.Matching.Tutte
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingExponents
