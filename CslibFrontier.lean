@@ -6001,6 +6001,7 @@ public import CslibFrontier.Foundations.Analysis.Lattice.Covolume
 public import CslibFrontier.GameTheory.Strategic.Universality.Realize
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.ColumnPattern
+public import CslibFrontier.Languages.Electrical.PhasorCircuit
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceSteps
 public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
