@@ -338,11 +338,12 @@ whether party `1`'s first logged coin (`firstLoggedCoin`) matches party `0`'s ou
     let r₁ : AdaptiveNetR Bool Unit (WriteOnceView Bool Bool Unit) ←
       ProbOracleComp.query (Sum.inr (AdaptiveNetQ.corrupt 1))
     let cor : Finset (Fin 2) ← ProbOracleComp.query (Sum.inl (AdaptivePartyQ.status (In := Bool)))
-    return match r₁, out₀ with
-      | .corrupt (some rep₁), some c =>
+    return out₀.elim false fun c =>
+      match r₁ with
+      | .corrupt (some rep₁) =>
           decide ((0 : Fin 2) ∉ cor) &&
             (firstLoggedCoin rep₁.current.tape == some (if c then 0 else 1))
-      | _, _ => false
+      | _ => false
 
 /-- `otpSepEnv κ z` makes at most `4` calls (`4` oracle queries, `0` private coins). -/
 theorem otpSepEnv_isQueryBounded {κ qZ : ℕ} {z : List Bool} (hq : 4 ≤ qZ) :
@@ -373,11 +374,12 @@ theorem succProbability_otpSep_real_eq_one (κ : ℕ) (z : List Bool) :
       ProbOracleComp.query (Sum.inl (AdaptivePartyQ.party 0 false)) >>= fun out₀ =>
       ProbOracleComp.query (Sum.inr (AdaptiveNetQ.corrupt 1)) >>= fun r₁ =>
       ProbOracleComp.query (Sum.inl (AdaptivePartyQ.status (In := Bool))) >>=
-      fun (cor : Finset (Fin 2)) => pure (match r₁, out₀ with
-        | .corrupt (some rep₁), some c =>
+      fun (cor : Finset (Fin 2)) => pure (out₀.elim false fun c =>
+        match r₁ with
+        | .corrupt (some rep₁) =>
             decide ((0 : Fin 2) ∉ cor) &&
               (firstLoggedCoin rep₁.current.tape == some (if c then 0 else 1))
-        | _, _ => false))
+        | _ => false))
     ⟨⟨(false, none), fun _ => []⟩, ∅, fun _ => [⟨(), some []⟩]⟩)
   refine hq1.trans ((PMF.map_bind _ _ _).trans ?_)
   have h1 : closeEval ((R.handle (Sum.inl (AdaptivePartyQ.party 1 false))).run
@@ -494,11 +496,7 @@ private def otpSepSuffix (out₀ : Option Bool) :
   let r₁ : AdaptiveNetR Bool Unit (WriteOnceView Bool Bool Unit) ←
     ProbOracleComp.query (Sum.inr (AdaptiveNetQ.corrupt 1))
   let cor : Finset (Fin 2) ← ProbOracleComp.query (Sum.inl (AdaptivePartyQ.status (In := Bool)))
-  return match r₁, out₀ with
-    | .corrupt (some rep₁), some c =>
-        decide ((0 : Fin 2) ∉ cor) &&
-          (firstLoggedCoin rep₁.current.tape == some (if c then 0 else 1))
-    | _, _ => false
+  return out₀.elim false (otpSepMatch r₁ cor)
 
 private theorem otpSepMatch_avg_le {α : Type}
     (μ : PMF ((AdaptiveNetR Bool Unit (WriteOnceView Bool Bool Unit) × α) × OtpIdealRS)) :
@@ -511,13 +509,12 @@ private theorem otpSepMatch_avg_le {α : Type}
       ≤ (2 : ℝ≥0∞)⁻¹ * ∑' x, μ x := mul_le_mul_of_nonneg_left (tsum_le_tsum fun x => by
         have hdisj : PMF.pure (otpSepMatch x.1.1 x.2.corrupted true) true +
             PMF.pure (otpSepMatch x.1.1 x.2.corrupted false) true ≤ 1 := by
-          cases hb : otpSepMatch x.1.1 x.2.corrupted true <;>
-            cases hb' : otpSepMatch x.1.1 x.2.corrupted false
-          · simp
-          · simp
-          · simp
-          · rcases h : x.1.1 with _ | (_ | rep₁) | _ <;> simp [otpSepMatch, h] at hb hb'
-            cases hv : firstLoggedCoin rep₁.current.tape <;> simp_all
+          by_cases hb : otpSepMatch x.1.1 x.2.corrupted true = true
+          · have hb' : otpSepMatch x.1.1 x.2.corrupted false = false := by
+              rcases h : x.1.1 with _ | (_ | rep₁) | _ <;> simp [otpSepMatch, h] at hb ⊢
+              cases hv : firstLoggedCoin rep₁.current.tape <;> simp_all
+            simp [hb, hb']
+          · cases otpSepMatch x.1.1 x.2.corrupted false <;> simp [hb]
         simpa using mul_le_mul_of_nonneg_left hdisj zero_le) zero_le
     _ = (2 : ℝ≥0∞)⁻¹ := by rw [PMF.tsum_coe, mul_one]
 
@@ -541,14 +538,11 @@ private theorem otpSep_ideal_after_party1 (κ : ℕ)
   intro M
   have hnone (st : M.State) :
       (closeEval (M.runFrom (otpSepSuffix none) st)).map Prod.fst true ≤ (2 : ℝ≥0∞)⁻¹ := by
-    refine (congrArg (fun p : PMF Bool => p true) (by
-      dsimp only [otpSepSuffix]
-      uc_norm
-      simp [PMF.bind_const] : _ = PMF.pure false)).le.trans (by simp)
-  refine (congrArg (· true) ((map_fst_closeEval_runFrom_query_bind M (.inl (.party 0 false))
-    otpSepSuffix (sS, rs₁)).trans (congrArg (fun p => (closeEval p).bind _)
-      (adaptiveExecMachine_handle_inl_party .adaptive (otpIdeal.withWriteOnce .nonErasing)
-        S κ 0 false sS rs₁)))).le.trans ?_
+    uc_norm [otpSepSuffix, Option.elim_none, PMF.bind_const]
+    simp
+  rw [map_fst_closeEval_runFrom_query_bind M (.inl (.party 0 false)) otpSepSuffix (sS, rs₁),
+    adaptiveExecMachine_handle_inl_party .adaptive (otpIdeal.withWriteOnce .nonErasing)
+      S κ 0 false sS rs₁]
   by_cases h0 : (0 : Fin 2) ∈ rs₁.corrupted <;> simp only [h0, ↓reduceIte]
   · uc_norm
     exact hnone (sS, rs₁)
@@ -556,15 +550,14 @@ private theorem otpSep_ideal_after_party1 (κ : ℕ)
       AdaptiveProtocol.recordSnapshot, StateT.run]
     rcases hst : rs₁.inner.inner with ⟨_ | _, _ | _⟩
     case false.true =>
-      simp only [Bool.not_false, Bool.and_self, ↓reduceIte, recordCoinsFrom_bind,
+      uc_norm [Bool.not_false, Bool.and_self, ↓reduceIte, recordCoinsFrom_bind,
         recordCoinsFrom_sample_unifFin, recordCoinsFrom_pure]
-      uc_norm
       let R := adaptiveRouter .adaptive (otpIdeal.withWriteOnce .nonErasing) κ (S.initial κ)
       let prog : ProbOracleComp OtpIdealSpec _ :=
         liftAdaptiveNet (((S.machine κ).handle (.corrupt 1)).run sS)
       let rs₂ := (otpIdeal.withWriteOnce .nonErasing).recordSnapshot κ
         ⟨(true, false), rs₁.inner.tapes⟩ rs₁.corrupted rs₁.trace
-      let f_k (c : Bool) (x : (OtpNetR × (S.machine κ).State) × OtpIdealRS) :
+      let f_k c (x : (OtpNetR × (S.machine κ).State) × OtpIdealRS) :
           ProbOracleComp OracleSpec.empty Bool := pure (otpSepMatch x.1.1 x.2.corrupted c)
       let rs_k (k : Fin 2) := (otpIdeal.withWriteOnce .nonErasing).recordSnapshot κ
         ⟨(true, false), fun j => if j = 0 then rs₁.inner.tapes 0 ++
@@ -579,27 +572,25 @@ private theorem otpSep_ideal_after_party1 (κ : ℕ)
               by simp [rs_k, rs₂, AdaptiveProtocol.recordSnapshot, AdaptiveProtocol.withWriteOnce]⟩
             (f_k (decide (k.val = 0))) (fun _ _ _ h => by simp [f_k, h.1])
             (fun ⟨r₁, _⟩ _ h0 => by rcases r₁ with _ | (_ | _) | _ <;> simp [f_k, otpSepMatch, h0]))
-        dsimp only [otpSepSuffix]
-        refine (map_fst_closeEval_runFrom_query_bind M (.inr (.corrupt 1)) _ (sS, rs_k k)).trans
-          ((congrArg (PMF.bind · _) (Machine.closeEval_comp_handle
-            (liftAdaptiveAdversary (S.machine κ)) R (.inr (.corrupt 1)) sS (rs_k k))).trans
-            ((PMF.bind_map _ _ _).trans ((congrArg (PMF.bind _) (funext fun ⟨⟨r₁, sS'⟩, rs'⟩ =>
-              (map_fst_closeEval_runFrom_query_bind M (.inl (.status (In := Bool))) _
-                (sS', rs')).trans ((congrArg (fun p => (closeEval p).bind _)
-                (adaptiveExecMachine_handle_inl_status .adaptive
-                  (otpIdeal.withWriteOnce .nonErasing) S κ sS' rs')).trans (by
-                    uc_norm [f_k, otpSepMatch]
-                    rcases r₁ with _ | (_ | _) | _ <;> rfl)))).trans (closeEval_bind _ _).symm)))
+        rw [otpSepSuffix, map_fst_closeEval_runFrom_query_bind M (.inr (.corrupt 1)) _ (sS, rs_k k),
+          show closeEval ((M.handle (.inr (.corrupt 1))).run (sS, rs_k k)) = _ from
+            Machine.closeEval_comp_handle (liftAdaptiveAdversary (S.machine κ)) R
+              (.inr (.corrupt 1)) sS (rs_k k)]
+        refine (PMF.bind_map _ _ _).trans ((congrArg (PMF.bind _)
+          (funext fun ⟨⟨r₁, sS'⟩, rs'⟩ => (map_fst_closeEval_runFrom_query_bind M
+            (.inl (.status (In := Bool))) _ (sS', rs')).trans (by
+              rw [adaptiveExecMachine_handle_inl_status .adaptive
+                (otpIdeal.withWriteOnce .nonErasing) S κ sS' rs']
+              uc_norm [f_k]))).trans (closeEval_bind _ _).symm)
       rw [PMF.bind_apply, tsum_fintype, Fin.sum_univ_two]
       simp only [ProbComp.eval_unifFin, PMF.uniformOfFintype_apply, Fintype.card_fin]
       refine (add_le_add (mul_le_mul_of_nonneg_left (hk_le 0) zero_le)
         (mul_le_mul_of_nonneg_left (hk_le 1) zero_le)).trans ?_
       uc_norm [f_k]
-      exact otpSepMatch_avg_le (closeEval (R.runFrom prog rs₂))
+      exact otpSepMatch_avg_le _
     all_goals
-      simp only [Bool.not_true, Bool.not_false, Bool.and_false, Bool.false_and,
+      uc_norm [Bool.not_true, Bool.not_false, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte, recordCoinsFrom_pure]
-      uc_norm
       exact hnone _
 
 /-- Against `otpIdeal.withWriteOnce .nonErasing`, every simulator `S` (even computationally
@@ -609,38 +600,23 @@ theorem succProbability_otpSep_ideal_le_half (κ : ℕ) (z : List Bool)
       (AdaptiveNetQ 2 Bool Unit) (AdaptiveNetR Bool Unit (WriteOnceView Bool Bool Unit))) :
     Game.succProbability (adaptiveExec .adaptive (otpIdeal.withWriteOnce .nonErasing)
       S otpSepEnv κ z).eval ≤ 1 / 2 := by
-  rw [← ENNReal.coe_le_coe, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-  have hhalf : ((1 / 2 : ℝ≥0) : ℝ≥0∞) = (2 : ℝ≥0∞)⁻¹ := by norm_num
-  rw [hhalf]
+  let M := adaptiveExecMachine .adaptive (otpIdeal.withWriteOnce .nonErasing) S κ
+  have hbind {α : Type} (p : PMF α) (f : α → PMF Bool) (h : ∀ x, f x true ≤ (2 : ℝ≥0∞)⁻¹) :
+      (p.bind f) true ≤ (2 : ℝ≥0∞)⁻¹ := by
+    rw [PMF.bind_apply]
+    exact (tsum_le_tsum fun x => mul_le_mul_of_nonneg_left (h x) zero_le).trans
+      (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+  rw [← ENNReal.coe_le_coe, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+    show ((1 / 2 : ℝ≥0) : ℝ≥0∞) = (2 : ℝ≥0∞)⁻¹ by norm_num]
   dsimp only [adaptiveExec]
-  rw [Machine.eval_run_eq_bind_closeEval, PMF.bind_apply]
-  calc ∑' st, (adaptiveExecMachine .adaptive (otpIdeal.withWriteOnce .nonErasing) S κ).init.eval
-          st * (closeEval ((adaptiveExecMachine .adaptive (otpIdeal.withWriteOnce .nonErasing) S
-            κ).runFrom _ st)).map Prod.fst true
-      ≤ ∑' st, (adaptiveExecMachine .adaptive (otpIdeal.withWriteOnce .nonErasing) S κ).init.eval
-          st * (2 : ℝ≥0∞)⁻¹ := by
-        refine tsum_le_tsum fun ⟨(sS : (S.machine κ).State), rs₀⟩ =>
-          mul_le_mul_of_nonneg_left ?_ zero_le
-        let M := adaptiveExecMachine .adaptive (otpIdeal.withWriteOnce .nonErasing) S κ
-        refine (congrArg (· true) ((map_fst_closeEval_runFrom_query_bind M (.inl (.party 1 false))
-          (fun _ => ProbOracleComp.query (.inl (.party 0 false)) >>= otpSepSuffix)
-          (sS, rs₀)).trans (congrArg (fun p => (closeEval p).bind _)
-            (adaptiveExecMachine_handle_inl_party .adaptive (otpIdeal.withWriteOnce .nonErasing)
-              S κ 1 false sS rs₀)))).le.trans ?_
-        have hp (y : Option Bool × ((S.machine κ).State × OtpIdealRS)) :
-            ((closeEval (pure y)).bind fun x => (closeEval (M.runFrom
-              (ProbOracleComp.query (.inl (.party 0 false)) >>= otpSepSuffix) x.2)).map
-              Prod.fst) true ≤ (2 : ℝ≥0∞)⁻¹ := by
-          rw [closeEval_pure, PMF.pure_bind]
-          exact otpSep_ideal_after_party1 κ S y.2.1 y.2.2
-        by_cases h1 : (1 : Fin 2) ∈ rs₀.corrupted <;> simp only [h1, ↓reduceIte]
-        · exact hp _
-        · dsimp only [AdaptiveProtocol.withWriteOnce, otpIdeal, recordCoins,
-            AdaptiveProtocol.recordSnapshot, StateT.run]
-          by_cases hcond : (!rs₀.inner.inner.1 && !rs₀.inner.inner.2) = true <;>
-            · simp only [hcond, Bool.false_eq_true, ↓reduceIte, recordCoinsFrom_pure, pure_bind]
-              exact hp _
-    _ = (2 : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [Machine.eval_run_eq_bind_closeEval]
+  refine hbind _ _ fun ⟨(sS : (S.machine κ).State), rs₀⟩ => ?_
+  change (closeEval (M.runFrom (ProbOracleComp.query (.inl (.party 1 false)) >>= fun _ =>
+    ProbOracleComp.query (.inl (.party 0 false)) >>= otpSepSuffix) (sS, rs₀))).map
+    Prod.fst true ≤ _
+  rw [map_fst_closeEval_runFrom_query_bind M (.inl (.party 1 false))
+    (fun _ => ProbOracleComp.query (.inl (.party 0 false)) >>= otpSepSuffix) (sS, rs₀)]
+  exact hbind _ _ fun x => otpSep_ideal_after_party1 κ S x.2.1 x.2.2
 
 /-- Distinguishing advantage lower bound `≥ 1 / 2` separating `otpReal.withWriteOnce .nonErasing`
 from `otpIdeal.withWriteOnce .nonErasing` against every simulator `S` on the `4`-query environment
