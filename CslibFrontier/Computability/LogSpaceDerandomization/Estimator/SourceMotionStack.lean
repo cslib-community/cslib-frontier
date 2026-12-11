@@ -17735,14 +17735,10 @@ noncomputable abbrev scoredTallyRowSystem :=
   ScoreStack.system (scope := tallyScope) dispatcher row p.walk N classify θ b precision
     replayRow (place ∘ Prod.fst) hcontext placeSpace
 
-/-- The two actual terminal frames of a guarded read use relative-place credit.
-The digit callback receives the full absolute-place allowance and its additional workspace. -/
-theorem scoredTerminal_replayedProbe_charge
+/-- The scored terminal frames retained across a tally's score read. The tally
+saves its raw state, and the probe saves its incoming request and one phase bit. -/
+noncomputable def scoredTerminal_replayedTallyFrames
     (z : raw.Z) (q : ScoreTerminalTour.Request (Node K) (Candidate K)) :
-    let dispatcher := ScoreTerminalTour.RoutedTally.systemWithReplay
-      (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
-        (budget_const zeroDig) localScoreSpace init hinit select hselect raw
-    let placeSpace := budget_comp_linear (g := place) hplace (fst encTPar (encScoredQuery K))
     let scoping := scoredTallyRowSystem ec e row replayRow hcontext place hplace p N
       classify θ b precision raw init hinit select hselect hplaceBound rowScope
     let readContext := replayRow ∘ Prod.fst ∘ Prod.snd
@@ -17751,19 +17747,47 @@ theorem scoredTerminal_replayedProbe_charge
       (K := K) replayRow hcontext
     let terminal := withScoredTerminalEvaluator ec e F scoping readContext contextSpace
       forwardProc p rounds N depth hN hdepth classify θ b precision
-    let lift := scoredTerminalBaseFrame ec e F scoping readContext contextSpace forwardProc
-      p rounds N depth hN hdepth classify θ b precision
-    let embed := ScoreStack.embedTourFrame (tourScope := tallyScope) dispatcher row p.walk N
-      classify θ b precision
-      replayRow (place ∘ Prod.fst) hcontext placeSpace
-    let tallyFrame := ScoreTerminalTour.RoutedTally.tallyFrameWithReplay
-      (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
-        (budget_const zeroDig) localScoreSpace init hinit select hselect raw
-    let probeFrame := ScoreTerminalTour.RoutedTally.probeFrameWithReplay
-      (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
-        (budget_const zeroDig) localScoreSpace init hinit select hselect raw
-    let suspend := lift (embed (tallyFrame z))
-    let phase (b : Bool) := lift (embed (probeFrame q b))
+    terminal.Frame × (Bool → terminal.Frame) :=
+  let dispatcher := ScoreTerminalTour.RoutedTally.systemWithReplay
+    (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
+      (budget_const zeroDig) localScoreSpace init hinit select hselect raw
+  let placeSpace := budget_comp_linear (g := place) hplace (fst encTPar (encScoredQuery K))
+  let scoping := scoredTallyRowSystem ec e row replayRow hcontext place hplace p N
+    classify θ b precision raw init hinit select hselect hplaceBound rowScope
+  let readContext := replayRow ∘ Prod.fst ∘ Prod.snd
+  let contextSpace := scoredRowRoot_space (encTallyParams :=
+    ScoreTerminalTour.RoutedTally.encParams encTPar (encNode K) (encCandidate K))
+    (K := K) replayRow hcontext
+  let lift := scoredTerminalBaseFrame ec e F scoping readContext contextSpace forwardProc
+    p rounds N depth hN hdepth classify θ b precision
+  let embed := ScoreStack.embedTourFrame (tourScope := tallyScope) dispatcher row p.walk N
+    classify θ b precision
+    replayRow (place ∘ Prod.fst) hcontext placeSpace
+  let tallyFrame := ScoreTerminalTour.RoutedTally.tallyFrameWithReplay
+    (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
+      (budget_const zeroDig) localScoreSpace init hinit select hselect raw
+  let probeFrame := ScoreTerminalTour.RoutedTally.probeFrameWithReplay
+    (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
+      (budget_const zeroDig) localScoreSpace init hinit select hselect raw
+  (lift (embed (tallyFrame z)), fun b => lift (embed (probeFrame q b)))
+
+/-- The two actual terminal frames of a guarded read use relative-place credit.
+The digit callback receives the full absolute-place allowance and its additional workspace. -/
+theorem scoredTerminal_replayedProbe_charge
+    (z : raw.Z) (q : ScoreTerminalTour.Request (Node K) (Candidate K)) :
+    let scoping := scoredTallyRowSystem ec e row replayRow hcontext place hplace p N
+      classify θ b precision raw init hinit select hselect hplaceBound rowScope
+    let readContext := replayRow ∘ Prod.fst ∘ Prod.snd
+    let contextSpace := scoredRowRoot_space (encTallyParams :=
+      ScoreTerminalTour.RoutedTally.encParams encTPar (encNode K) (encCandidate K))
+      (K := K) replayRow hcontext
+    let terminal := withScoredTerminalEvaluator ec e F scoping readContext contextSpace
+      forwardProc p rounds N depth hN hdepth classify θ b precision
+    let frames := scoredTerminal_replayedTallyFrames ec e F row replayRow hcontext
+      place hplace forwardProc p rounds N depth hN hdepth classify θ b precision
+      raw init hinit select hselect hplaceBound rowScope z q
+    let suspend := frames.1
+    let phase := frames.2
     let probeCredit := max ((terminal.encFrame (phase false)).length + 1)
       ((terminal.encFrame (phase true)).length + 1)
     let localCharge := (terminal.encFrame suspend).length + 1 + probeCredit
@@ -17774,8 +17798,12 @@ theorem scoredTerminal_replayedProbe_charge
       (raw.enc z).length + (encScoredQuery K q).length + 1 ≤ 330 * (offset + 1) + B →
       baseCharge + (D * (t + 4 - offset) + extra) ≤
         D * (t + 4) + 2 * B + 4 * Nat.card terminal.κ + 685 + extra := by
-  intro dispatcher placeSpace scoping readContext contextSpace terminal lift embed tallyFrame
-    probeFrame suspend phase probeCredit localCharge baseCharge
+  intro scoping readContext contextSpace terminal frames suspend phase probeCredit localCharge
+    baseCharge
+  let dispatcher := ScoreTerminalTour.RoutedTally.systemWithReplay
+    (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
+      (budget_const zeroDig) localScoreSpace init hinit select hselect raw
+  let placeSpace := budget_comp_linear (g := place) hplace (fst encTPar (encScoredQuery K))
   let tallyKind : dispatcher.κ := false
   let probeKind : dispatcher.κ := true
   have ht := scoredTerminal_tour_saved_length_le (tourScope := tallyScope) ec e F dispatcher row
@@ -18809,6 +18837,99 @@ theorem nativeRankTally_retained_runsTo {α C : Type} {ea : α ↪ List Bool}
     (fun x => (replayRoot_valid rounds depth x.owner).2.2)
     memory ordinal exposed params word cursor count cardinality
 
+/-- Bound the native tally's saved queries and replies in terms of the normalized
+row clock. A motion query also carries the guarded graph's legality certificate,
+and a digit query releases credit proportional to the suffix already traversed. -/
+theorem nativeRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
+    (m : ℕ) (F : PairedTimeLayerFamily ea) (p : EstimatorParams)
+    (rounds N K depth k : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth) :
+    let tally := nativeRankTally m p rounds N K depth F.dIn k hN hdepth
+    ∃ B : ℕ, ∀ (params : RankTallyParams m),
+      let owner := replayRoot rounds depth params.owner
+      let base := TerminalFrame.stackClock p rounds N owner [] + (encNat (k + 1)).length + 1
+      let absolute := B * base + 246 * params.place
+      (∀ n ≤ k, (encScoredAnswer K (some (.inl n))).length ≤ absolute) ∧
+      ∀ (a : α) (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
+        (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
+        (exposed : ℕ × Node K → Bool) {z : tally.Z} {askq},
+        tally.Saves params z askq → ∀ word cursor : ℕ,
+        let motion := SourceTour.graph p rounds N owner moves.left moves.back F a
+        let retained :=
+          (retainedGraph p rounds N owner moves.left moves.back F a ordinal).guardMarks exposed
+        (tally.enc z).length + (encScoredQuery K askq).length + 1 ≤ absolute ∧
+        (encScoredAnswer K
+          (ScoreTerminalTour.reply retained params.place read (transitionReply retained)
+            askq (word, cursor)).1).length ≤ absolute ∧
+        (∀ {r}, scoredMotionQuery askq = some r →
+          r.Normalized ∧ (∀ node i, r = .pre node (.motion i) →
+            Legal p rounds N F.dIn owner node ∧ Candidate.motion i ∈ motion.cands node)) ∧
+        ∀ {origin offset}, ScoreTerminalTour.digitOffset params.place askq word =
+          some (origin, offset) →
+          word = 0 ∧ offset ≤ params.place + 4 ∧
+          (tally.enc z).length + (encScoredQuery K askq).length + 1 ≤
+            330 * (offset + 1) + B * base := by
+  intro tally
+  obtain ⟨C, bounds⟩ := SourceTour.scoredTally_guarded_saved_bounds F p rounds N K depth
+    (RankTallyParams.root (m := m) rounds depth) RankTallyParams.place (fun _ => k)
+    (RankTallyParams.root_space rounds depth) RankTallyParams.place_space
+    RankTallyParams.place_bound (budget_const k) hN hdepth
+    (fun x => (replayRoot_valid rounds depth x.owner).1)
+    (fun x => (replayRoot_valid rounds depth x.owner).2.1)
+    (fun x => (replayRoot_valid rounds depth x.owner).2.2)
+  let d := Nat.card Dig
+  refine ⟨30 * C + 18 * d + 1600, ?_⟩
+  intro params owner base absolute
+  let clock := TerminalFrame.stackClock p rounds N owner [] + 1
+  let countBits := (encNat (k + 1)).length
+  have room : (30 * C + 18 * d + 1600) * base ≥
+      30 * (C * clock) + 18 * d + 4 * countBits + 1600 := by
+    have hclock : clock ≤ base := by dsimp only [clock, base]; omega
+    have hcount : countBits ≤ base := by dsimp only [countBits, base]; omega
+    have hpos : 0 < base := by dsimp only [base]; omega
+    have hc := Nat.mul_le_mul_left (30 * C) hclock
+    have hd := Nat.le_mul_of_pos_right (18 * d) hpos
+    have hb := Nat.mul_le_mul_left 4 hcount
+    have hs := Nat.mul_le_mul_left 1600 (Nat.succ_le_of_lt hpos)
+    rw [Nat.mul_one] at hs
+    rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc 30]
+    simp only [Nat.mul_assoc] at hc
+    omega
+  have countSize : (encNat k).length ≤ countBits :=
+    Turing.MultiTapeTM.length_encNat_mono (Nat.le_succ _)
+  constructor
+  · intro n hn
+    simp only [encScoredAnswer, ScoreTerminalTour.encAnswer, encOption_some, List.length_cons,
+      length_encSum, Sum.elim_inl]
+    have := (Turing.MultiTapeTM.length_encNat_mono hn).trans countSize
+    dsimp only [absolute]
+    omega
+  intro a moves read ordinal exposed z askq hsave word cursor motion retained
+  let accept := SourceTour.exposedSourceGuard p rounds N owner ordinal exposed
+  have hg : retained = motion.guardSteps accept :=
+    SourceTour.retainedGraph_guardMarks p rounds N owner moves.left moves.back F a ordinal exposed
+  obtain ⟨frame, reply, route, digit⟩ := (bounds a params).2 moves read accept hsave word cursor
+  have hreply : (encScoredAnswer K
+      (ScoreTerminalTour.reply (motion.guardSteps accept) params.place read
+        (transitionReply (motion.guardSteps accept)) askq (word, cursor)).1).length ≤
+      absolute := by
+    change _ ≤ max (5 + 4 * (C * clock) + 2 * (20 * (params.place + 6) + d) + 2)
+      ((encNat k).length + 2) at reply
+    apply reply.trans (max_le ?_ ?_) <;> dsimp only [absolute] <;> omega
+  refine ⟨?_, ?_, route, ?_⟩
+  · change (tally.enc z).length + (encScoredQuery K askq).length + 1 ≤
+      30 + 4 * countBits +
+      6 * (5 + 4 * (C * clock) + 2 * (20 * (params.place + 6) + d)) +
+      3 * (5 + 2 * (C * clock) + 2 * (params.place + 11 + d)) at frame
+    dsimp only [absolute]
+    omega
+  · rw [hg]
+    exact hreply
+  · intro origin offset found
+    obtain ⟨clear, offsetLe, charge⟩ := digit found
+    change (tally.enc z).length + (encScoredQuery K askq).length + 1 ≤
+      330 * (offset + 1) + (24 * (C * clock) + 18 * d + 4 * countBits) at charge
+    exact ⟨clear, offsetLe, by omega⟩
+
 variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Bool}
   (ec : C ↪ List Bool) (e : NumExpr RowOutputInput) {m K capacity : ℕ}
   (F : PairedTimeLayerFamily ea)
@@ -18844,6 +18965,85 @@ local notation "nativeRootSpace" =>
 local notation "nativeTerminal" =>
   withScoredTerminalEvaluator ec e F nativeRow nativeRoot nativeRootSpace
     forward p rounds N depth hN hdepth classify θ b precision
+
+/-- The native tally's suspended frame and the probe's two waiting frames on
+the terminal evaluator. Both use the same scoped dispatcher as the tally. -/
+noncomputable def nativeScoredRank_tallyFrames (z : (nativeTally).Z)
+    (askq : ScoreTerminalTour.Request (Node K) (Candidate K)) :
+    (nativeTerminal).Frame × (Bool → (nativeTerminal).Frame) :=
+  scoredTerminal_replayedTallyFrames ec e F row replayRow hcontext
+    RankTallyParams.place RankTallyParams.place_space forward p rounds N depth hN hdepth
+    classify θ b precision nativeTally (RankTallyParams.initial ∘ cap)
+    (RankTallyParams.initial_space cap hcap) RankTallyParams.select RankTallyParams.select_space
+    RankTallyParams.place_bound RankTallyParams.scope z askq
+
+/-- Charge the frames that a native tally saves while invoking a digit callback.
+The offset pays for the numerical part of the tally and probe frames. The
+caller must release the remaining charge between its structural rank and the
+reader's rank. The reader keeps its own structural and absolute digit credit. -/
+theorem nativeScoredRank_tally_digit_charge :
+    let terminal := nativeTerminal
+    let raw := nativeTally
+    ∃ B : ℕ, ∀ (params : RankTallyParams m) (_a : α) (_moves : PairedRowMotion m K)
+      (_read : Node K → ℕ → ℕ → Dig)
+      (_ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
+      (_exposed : ℕ × Node K → Bool) {z : raw.Z} {askq},
+      raw.Saves params z askq → ∀ {word origin offset},
+      ScoreTerminalTour.digitOffset params.place askq word = some (origin, offset) →
+      let owner := replayRoot rounds depth params.owner
+      let base := TerminalFrame.stackClock p rounds N owner [] + (encNat (k + 1)).length + 1
+      let (tallyFrame, probeFrame) := nativeScoredRank_tallyFrames ec e F row replayRow hcontext
+        forward p rounds N depth hN hdepth classify θ b precision k cap hcap z askq
+      word = 0 ∧ offset ≤ params.place + 4 ∧
+      ∀ D A parent child extra : ℕ, 660 ≤ D →
+        B * base + A * child ≤ A * parent →
+        (terminal.encFrame tallyFrame).length + 1 +
+          max ((terminal.encFrame (probeFrame false)).length + 1)
+            ((terminal.encFrame (probeFrame true)).length + 1) +
+          (D * (params.place + 4 - offset) + (A * child + extra)) ≤
+            D * (params.place + 4) + (A * parent + extra) := by
+  intro terminal raw
+  obtain ⟨C, bounds⟩ := nativeRankTally_saved_bounds m F p rounds N K depth k hN hdepth
+  let framing := 4 * Nat.card terminal.κ + 685
+  refine ⟨2 * C + framing, ?_⟩
+  intro params a moves read ordinal exposed z askq hsave word origin offset found owner base
+  dsimp only
+  let frames := nativeScoredRank_tallyFrames ec e F row replayRow hcontext forward
+    p rounds N depth hN hdepth classify θ b precision k cap hcap z askq
+  obtain ⟨_, _, _, digitBound⟩ := (bounds params).2 a moves read ordinal exposed hsave word 0
+  obtain ⟨clear, offsetLe, rawCharge⟩ := digitBound found
+  have localCharge := scoredTerminal_replayedProbe_charge ec e F row replayRow hcontext
+    RankTallyParams.place RankTallyParams.place_space forward p rounds N depth hN hdepth
+    classify θ b precision nativeTally (RankTallyParams.initial ∘ cap)
+    (RankTallyParams.initial_space cap hcap) RankTallyParams.select RankTallyParams.select_space
+    RankTallyParams.place_bound RankTallyParams.scope z askq
+  refine ⟨clear, offsetLe, ?_⟩
+  intro D A parent child extra hD release
+  let reserve := A * child + extra
+  have phases : (terminal.encFrame frames.1).length + 1 +
+      max ((terminal.encFrame (frames.2 false)).length + 1)
+        ((terminal.encFrame (frames.2 true)).length + 1) ≤
+      2 * ((raw.enc z).length + (encScoredQuery K askq).length + 1) +
+        4 * Nat.card terminal.κ + 25 := localCharge.1
+  have cost := (Nat.add_le_add_right phases (D * (params.place + 4 - offset) + reserve)).trans
+    (localCharge.2 params.place offset D (C * base) reserve offsetLe hD rawCharge)
+  have positive : 0 < base := by dsimp only [base]; omega
+  have frameFits : 2 * (C * base) + 4 * Nat.card terminal.κ + 685 ≤
+      (2 * C + framing) * base := by
+    have overhead := Nat.le_mul_of_pos_right framing positive
+    rw [Nat.add_mul, Nat.mul_assoc]
+    change 4 * Nat.card terminal.κ + 685 ≤ framing * base at overhead
+    clear phases localCharge cost
+    omega
+  have release' : (2 * C + framing) * base + reserve ≤ A * parent + extra := by
+    change _ + (A * child + extra) ≤ _
+    rw [← Nat.add_assoc]
+    exact Nat.add_le_add_right release extra
+  have room : D * (params.place + 4) + 2 * (C * base) + 4 * Nat.card terminal.κ + 685 + reserve ≤
+      D * (params.place + 4) + (A * parent + extra) := by
+    have paid := (Nat.add_le_add_right frameFits reserve).trans release'
+    simpa only [← Nat.add_assoc] using Nat.add_le_add_left paid (D * (params.place + 4))
+  exact cost.trans room
 
 /-- Run both rank passes over the native scored source traversal. The request precision
 comes from the rank marker, and each tally starts in the row determined by the ordinary calls. -/

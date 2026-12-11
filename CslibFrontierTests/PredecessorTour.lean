@@ -855,6 +855,91 @@ example (encK : Node ↪ List Bool) (encI : Idx ↪ List Bool) :
   · exact (inverseProbe_runsTo flipTour 0 (fun _ _ _ => d) flipOracle probe a 0 0 d
       (0, false) rfl (fun _ _ _ => rfl)).1
 
+open Cslib.StreamArithmetic in
+open ScoreTerminalTour ScoreTerminalTour.RoutedTally ComputableInSpace in
+-- Exercise the physical stack at relative offset zero. The same saved request
+-- succeeds only when the callback reads digit four from the matching live cursor.
+example (encK : Node ↪ List Bool) (encI : Idx ↪ List Bool)
+    (tally : RawProc encUnit (ScoreTerminalTour.encRequest Node Idx encK encI)
+      (ScoreTerminalTour.encAnswer encK) (ScoreTerminalTour.encAnswer encK)) :
+    let readDigit (cursor : Bool) : Dig := if cursor then toDig 1 else toDig 0
+    let place : Unit → ℕ := fun _ => 0
+    let readAt : Unit → Node → Bool → ℕ → Dig := fun _ _ cursor j =>
+      if j = 4 then readDigit cursor else toDig 0
+    let other : Unit → ScoreTerminalTour.Request Node Idx → ℕ × Bool →
+        ScoreTerminalTour.Answer Node × (ℕ × Bool) := fun _ _ state => (none, state)
+    let encRegisters := encDigitInput encUnit encK encBool
+    let encLeaf := encOtherInput encUnit encK encI encBool
+    let hplace := budget_const (encIn := encUnit) (encB := encNat) 0
+    let hdigit : ComputableInSpace (fun x => readAt x.1 x.2.1.1 x.2.2 (place x.1 + 4 - x.2.1.2))
+        encRegisters (encFinite Dig) (fun x => (encRegisters x).length) :=
+      by
+        let live := snd encUnit (encPair (encPair encK encNat) encBool)
+        let digitPlace := budget_natSub (budget_const 4) live.fst'.snd'
+        refine (budget_ite (budget_natEq digitPlace (budget_const 4))
+          (budget_comp_linear (of_finite (encB := encFinite Dig) readDigit) live.snd')
+          (budget_const (toDig 0))).of_enc_eq ?_
+        intro input
+        simp [readAt, place]
+    let hother : ComputableInSpace (fun x => other x.1 x.2.1 x.2.2) encLeaf
+        (encPair (ScoreTerminalTour.encAnswer encK) (encPair encNat encBool))
+        (fun x => (encLeaf x).length) :=
+      budget_prod (budget_const none)
+        (snd encUnit (encPair (ScoreTerminalTour.encRequest Node Idx encK encI)
+          (encPair encNat encBool))).snd'
+    let sys := system (encA := encUnit) hplace hdigit hother (fun _ : Unit => ())
+      (budget_const ()) tally
+    let origin : Node := .start 0
+    let q : ScoreTerminalTour.Request Node Idx := .pre
+      (.score origin (.pending 0 0 (toDig 1))) (.score .read)
+    let entry : Call Node Idx := .inr (.inl q)
+    let spent := 2 * (encCall encK encI entry).length + 7
+    let W := spent + 20
+    ∀ word : ℕ, ∀ cursor : Bool, word ≤ 1 →
+      Calls sys.body sys.encFrame (encPair encNat encBool) () W []
+        (((entry, none), none), (word, cursor)) spent
+        (.inl (if word = 0 ∧ cursor = true then some (.inr (.score origin (.suffix 0 0)))
+          else none), (word, cursor)) := by
+  intro readDigit place readAt other encRegisters encLeaf hplace hdigit hother sys origin q entry
+    spent W word cursor hword
+  have hs : (encPair encNat encBool (word, cursor)).length ≤ W := by
+    have length := Turing.MultiTapeTM.length_encNat_mono hword
+    have one : (encNat 1).length = 1 := rfl
+    cases cursor <;> simp only [length_encPair, encBool_apply, List.length_cons,
+      List.length_nil] <;> dsimp only [W] <;> omega
+  have hcallback (tag : ProbeRequest) :
+      (sys.encFrame (.inr (.inr tag), none)).length ≤ W := by
+    have bound := (length_encFinite_lt tag).le
+    change (encPair (encCall encK encI) (encOption sys.encZ) (.inr (.inr tag), none)).length ≤ W
+    simp only [length_encPair, encOption_none, List.length_nil]
+    have framed : (encCall encK encI (.inr (.inr tag))).length =
+        (encFinite ProbeRequest tag).length + 2 := rfl
+    rw [framed]
+    have card : Nat.card ProbeRequest = 2 := by
+      rw [Nat.card_eq_fintype_card]
+      decide
+    rw [card] at bound
+    dsimp only [W, spent]
+    omega
+  have hprobe (phase : Bool) :
+      (sys.encFrame (probeFrame hplace hdigit hother (budget_const ()) tally q phase)).length
+        ≤ W :=
+    (Nat.le_succ _).trans ((probe_charge hplace hdigit hother (budget_const ()) tally q phase).trans
+      (Nat.le_add_right ..))
+  have run := probe_calls (motion := fun _ : Unit => flipTour)
+    hplace hdigit hother (budget_const ()) tally (a := ()) (l := []) (W := W)
+    origin 0 0 (toDig 1) (word, cursor) flipOracle hs hcallback hprobe
+  change Calls sys.body sys.encFrame (encPair encNat encBool) () W []
+    (((entry, none), none), (word, cursor)) spent _ at run
+  have hr : ScoreTerminalTour.reply flipTour 0 (readAt ()) flipOracle q (word, cursor) =
+      ((if word = 0 ∧ cursor = true then some (.inr (.score origin (.suffix 0 0))) else none),
+        (word, cursor)) := by
+    have hw : word = 0 ∨ word = 1 := by omega
+    rcases hw with rfl | rfl <;> cases cursor <;> rfl
+  rw [show (let p : Unit := (); reply flipTour (place p) (readAt p) flipOracle q (word, cursor))
+    = _ from hr] at run
+  exact run
+
 private def flipStart : Option ℕ → Frame Node Idx
   | none => ⟨.out, 2, 0, .start 0, .exit⟩
   | some tok => ⟨.chk true, 2, tok, .rdy [], .enter⟩
