@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -40,9 +39,9 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
   when all replies fit in `L`).
 * **UC execution transfer and sharpness**: `ucWordGame` and `ucWordRunGame` lift these exact and
   `qZ * δ` tail transfers to `ucGame` and `Computational.ReplyCap` / `Computational.sampled`, and
-  `sharpnessEnv` / `sharpnessUcTest` give `1`-query distinguishers achieving advantage `= 1` at
-  every `limit ≤ L` against an `(L + 1)`-bit reply (for arbitrary corruption set `C` and auxiliary
-  input `aux`).
+  `exists_wordInterfaceLoweredGame_truncation_sharpness` / `exists_ucWordGame_truncation_sharpness`
+  provide `1`-query distinguishers achieving advantage `= 1` at every cap `limit ≤ L` against an
+  `(L + 1)`-bit reply (for arbitrary corruption set `C` and auxiliary input `aux`).
 
 ## Main definitions
 
@@ -59,14 +58,6 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
 * `Cslib.Crypto.Protocols.UC.ucWordGame`,
   `Cslib.Crypto.Protocols.UC.ucWordDummyGame`,
   `Cslib.Crypto.Protocols.UC.ucWordRunGame`: word-lowered concrete `Game` adapters for UC execution.
-* `Cslib.Crypto.Protocols.UC.WordInterface.sharpnessPort`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.sharpnessBoolPort`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.sharpnessOracle`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.sharpnessEnv`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.sharpnessUcProtocol`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.sharpnessUcAdv`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.sharpnessUcTest`: `1`-query `(L + 1)`-bit sharpness
-  witnesses.
 
 ## Main results
 
@@ -92,9 +83,10 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
   `Cslib.Crypto.Protocols.UC.ucWordRun_sampled_indistinguishableWithin_of_replyCap`:
   concrete UC word-to-typed transfers under exact, tail-bounded, and `Computational.ReplyCap`
   reply caps.
-* `Cslib.Crypto.Protocols.UC.WordInterface.advantage_sharpnessEnv`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.advantage_uc_sharpnessEnv`: exact advantage `= 1` on
-  `1` query for every cap `limit ≤ L`, via `Game.IndistinguishableWithin.not_of_lt`.
+* `Cslib.Crypto.Protocols.UC.WordInterface.exists_wordInterfaceLoweredGame_truncation_sharpness`,
+  `Cslib.Crypto.Protocols.UC.WordInterface.exists_ucWordGame_truncation_sharpness`: exact `= 1`
+  advantage and concrete `IndistinguishableWithin` refutation on `1` query for every cap
+  `limit ≤ L`.
 -/
 
 public section
@@ -268,8 +260,8 @@ theorem closeTo_runWith_lowerWith_of_inv {ι α σ : Type} {E : ι → Type}
       (ProbOracleComp.runWith (I.encodeOracle oracle) (program.lowerWith I limit) s)
       (Q * δ) := by
   rw [runWith_encodeOracle_lowerWith]
-  intro E
-  let preE : Set (α × (σ × Bool)) := Prod.map id Prod.fst ⁻¹' E
+  intro A
+  let preE : Set (α × (σ × Bool)) := Prod.map id Prod.fst ⁻¹' A
   have hbound := ProbOracleComp.toOuterMeasure_runWith_le_of_good
     (flaggedOracle I limit oracle) (flaggedTruncOracle I limit oracle)
     (fun st : σ × Bool => inv st.1 ∧ st.2 = true) preE preE
@@ -854,8 +846,7 @@ section Sharpness
 
 namespace Crypto.Protocols.UC.WordInterface
 
-/-- Minimal `WordPort Unit (List Bool)` carrying raw bitstrings as replies. -/
-@[expose] def sharpnessPort : WordPort Unit (List Bool) where
+private def sharpnessPort : WordPort Unit (List Bool) where
   query := Turing.MultiTapeTM.encUnit
   queryDecoder := {
     decode := fun _ => ()
@@ -867,8 +858,7 @@ namespace Crypto.Protocols.UC.WordInterface
   reply := Turing.MultiTapeTM.encBits
   replyDecoder := Turing.MultiTapeTM.Decoder.bits
 
-/-- Minimal `WordPort Unit Bool` carrying a single bit on the party port. -/
-@[expose] def sharpnessBoolPort : WordPort Unit Bool where
+private def sharpnessBoolPort : WordPort Unit Bool where
   query := Turing.MultiTapeTM.encUnit
   queryDecoder := {
     decode := fun _ => ()
@@ -880,40 +870,33 @@ namespace Crypto.Protocols.UC.WordInterface
   reply := Turing.MultiTapeTM.encBool
   replyDecoder := Turing.MultiTapeTM.Decoder.bool
 
-/-- Deterministic oracle returning `List.replicate (L + 1) true` (encoded length `L + 1`). -/
-@[expose] noncomputable def sharpnessOracle (L : ℕ) : (q : Unit) → StateT PUnit PMF (List Bool)
+private noncomputable def sharpnessOracle (L : ℕ) : (q : Unit) → StateT PUnit PMF (List Bool)
   | (), s => PMF.pure (List.replicate (L + 1) true, s)
 
-/-- Minimal `1`-query distinguisher checking whether the received reply has length `L + 1`. -/
-@[expose] def sharpnessEnv (L : ℕ) :
+private def sharpnessEnv (L : ℕ) :
     ℕ → List Bool → ProbOracleComp (netSpec Unit (List Bool)) Bool :=
   fun _ _ => (fun r => decide (r.length = L + 1)) <$> ProbOracleComp.query ()
 
-/-- `sharpnessEnv L` makes at most `1` external query (`ProbOracleComp.IsQueryBounded`). -/
-theorem sharpnessEnv_isQueryBounded (L κ : ℕ) (aux : List Bool) :
+private theorem sharpnessEnv_isQueryBounded (L κ : ℕ) (aux : List Bool) :
     (sharpnessEnv L κ aux).IsQueryBounded 1 := by
   unfold sharpnessEnv
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query ())
 
-/-- `sharpnessEnv L` makes at most `1` total call (`OracleComp.IsQueryBounded`). -/
-theorem sharpnessEnv_totalCallsBounded (L κ : ℕ) (aux : List Bool) :
+private theorem sharpnessEnv_totalCallsBounded (L κ : ℕ) (aux : List Bool) :
     OracleComp.IsQueryBounded (sharpnessEnv L κ aux) 1 := by
   unfold sharpnessEnv
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (OracleComp.IsCostBounded.query (Sum.inr ()))
 
-/-- Under `typedOracleGame`, `sharpnessEnv L` outputs `true` with probability `1`. -/
-theorem typedOracleGame_sharpnessEnv (L κ : ℕ) (aux : List Bool) :
+private theorem typedOracleGame_sharpnessEnv (L κ : ℕ) (aux : List Bool) :
     typedOracleGame (fun _ => sharpnessOracle L) (fun _ => PMF.pure PUnit.unit) aux
         (sharpnessEnv L) κ =
       PMF.pure true := by
   simp [typedOracleGame, sharpnessEnv, sharpnessOracle, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query]
 
-/-- Under `wordInterfaceLoweredGame` with any truncation cap `limit ≤ L`, `sharpnessEnv L` outputs
-`false` with probability `1`. -/
-theorem wordInterfaceLoweredGame_sharpnessEnv_eq_false (L : ℕ) {limit : ℕ} (hlim : limit ≤ L)
-    (κ : ℕ) (aux : List Bool) :
+private theorem wordInterfaceLoweredGame_sharpnessEnv_eq_false (L : ℕ) {limit : ℕ}
+    (hlim : limit ≤ L) (κ : ℕ) (aux : List Bool) :
     wordInterfaceLoweredGame (WordInterface.net sharpnessPort)
         (fun _ => (WordInterface.net sharpnessPort).encodeOracle (sharpnessOracle L))
         (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux (sharpnessEnv L) κ =
@@ -930,11 +913,7 @@ theorem wordInterfaceLoweredGame_sharpnessEnv_eq_false (L : ℕ) {limit : ℕ} (
   have hne : min limit (L + 1) ≠ L + 1 := by omega
   simp [hdec, hne]
 
-/-- **Sharpness of the `L`-bit reply cap (`1`-query distinguisher)**: for every `limit ≤ L`, the
-`1`-query distinguisher `sharpnessEnv L` achieves distinguishing advantage `= 1` between
-`typedOracleGame` and `wordInterfaceLoweredGame` at `limit`. Compose directly with
-`Game.IndistinguishableWithin.not_of_lt` to refute any concrete bound `< 1`. -/
-theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L)
+private theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L)
     (κ : ℕ) (aux : List Bool) :
     Game.advantage
       (typedOracleGame (fun _ => sharpnessOracle L) (fun _ => PMF.pure PUnit.unit) aux
@@ -946,8 +925,38 @@ theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L)
   rw [typedOracleGame_sharpnessEnv, wordInterfaceLoweredGame_sharpnessEnv_eq_false L hlim]
   simp [Game.advantage, Game.succProbability, NNReal.nnDist_eq]
 
-/-- Minimal single-party protocol returning `List.replicate (L + 1) true` on the network port. -/
-@[expose] def sharpnessUcProtocol (L : ℕ) : Protocol 1 Unit Bool Unit (List Bool) :=
+/-- **Sharpness of the `L`-bit reply cap (`1`-query oracle distinguisher)**: for every reply
+length `L` and auxiliary input `aux`, there exist a `WordInterface`, stateful oracle, and `1`-query
+distinguisher `A` (`WithinOracleQueries aux` and total calls `OracleComp.IsQueryBounded`) that
+attains distinguishing advantage `= 1` for every truncation cap `limit ≤ L`, refuting any concrete
+error bound strictly below `1`. -/
+theorem exists_wordInterfaceLoweredGame_truncation_sharpness (L : ℕ) (aux : List Bool) :
+    ∃ (I : WordInterface (netSpec Unit (List Bool)))
+      (oracle : (q : Unit) → StateT PUnit PMF (List Bool))
+      (A : ℕ → List Bool → ProbOracleComp (netSpec Unit (List Bool)) Bool),
+      (∀ κ, WithinOracleQueries aux κ 1 A) ∧
+      (∀ κ, OracleComp.IsQueryBounded (A κ aux) 1) ∧
+      ∀ {limit : ℕ}, limit ≤ L → ∀ κ,
+        Game.advantage
+          (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) aux A κ)
+          (wordInterfaceLoweredGame I (fun _ => I.encodeOracle oracle)
+            (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux A κ) = 1 ∧
+        ∀ ε : ℕ → ℕ → ℝ≥0, (∃ κ', ε κ' 1 < 1) →
+          ¬ Game.IndistinguishableWithin
+            (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) aux)
+            (wordInterfaceLoweredGame I (fun _ => I.encodeOracle oracle)
+              (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux)
+            (WithinOracleQueries aux) ε := by
+  refine ⟨WordInterface.net sharpnessPort, sharpnessOracle L, sharpnessEnv L,
+    fun κ => sharpnessEnv_isQueryBounded L κ aux,
+    fun κ => sharpnessEnv_totalCallsBounded L κ aux, fun hlim κ => ?_⟩
+  refine ⟨advantage_sharpnessEnv L hlim κ aux, ?_⟩
+  rintro ε ⟨κ', hlt⟩
+  exact Game.IndistinguishableWithin.not_of_lt κ' 1 (sharpnessEnv L)
+    (sharpnessEnv_isQueryBounded L κ' aux)
+    (by simpa only [advantage_sharpnessEnv L hlim κ' aux] using hlt)
+
+private def sharpnessUcProtocol (L : ℕ) : Protocol 1 Unit Bool Unit (List Bool) :=
   fun _ _ => {
     State := PUnit
     init := pure PUnit.unit
@@ -955,8 +964,7 @@ theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L)
       | .inl _ => fun s => pure (none, s)
       | .inr _ => fun s => pure (List.replicate (L + 1) true, s) }
 
-/-- Minimal pass-through adversary forwarding its query to the network backdoor. -/
-@[expose] def sharpnessUcAdv : ExecAdversary 1 Unit Bool Unit (List Bool) Unit (List Bool) :=
+private def sharpnessUcAdv : ExecAdversary 1 Unit Bool Unit (List Bool) Unit (List Bool) :=
   fun _ _ => {
     State := PUnit
     init := pure PUnit.unit
@@ -966,16 +974,13 @@ theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L)
       | .inl _ => pure []
       | .inr bits => pure bits }
 
-/-- Minimal `1`-query UC test bundle for arbitrary corruption set `C` and auxiliary input `aux`. -/
-@[expose] def sharpnessUcTest (L : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
+private def sharpnessUcTest (L : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
     UCTest 1 Unit Bool Unit (List Bool) where
   corrupted := C
   env _ _ := (fun r => decide (r.length = L + 1)) <$> queryAdv ()
   aux := aux
 
-/-- `sharpnessUcTest L C aux` satisfies `ucWithinCalls κ 1` (single adversary query, zero samples).
--/
-theorem sharpnessUcTest_ucWithinCalls (L κ : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
+private theorem sharpnessUcTest_ucWithinCalls (L κ : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
     ucWithinCalls κ 1 (sharpnessUcTest L C aux) := by
   unfold ucWithinCalls sharpnessUcTest queryAdv
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -987,16 +992,16 @@ private theorem sharpnessUc_bind_map {β : Type} (L κ : ℕ) (C : Finset (Fin 1
       (execOracle (sharpnessUcProtocol L) sharpnessUcAdv κ C (.inr ()) s).map
         (fun p => f p.1)) =
       PMF.pure (f (List.replicate (L + 1) true)) := by
+  let s0 : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).State :=
+    (PUnit.unit, PUnit.unit)
   have hinit : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).init.eval =
-      PMF.pure (PUnit.unit, PUnit.unit) := rfl
+      PMF.pure s0 := rfl
   have hstep : ∀ s : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).State,
       execOracle (sharpnessUcProtocol L) sharpnessUcAdv κ C (.inr ()) s =
         PMF.pure (List.replicate (L + 1) true, s) := fun ⟨⟨⟩, ⟨⟩⟩ => rfl
-  simp only [hinit, hstep, PMF.pure_map]
-  erw [PMF.pure_bind]
+  rw [hinit, PMF.pure_bind, hstep s0, PMF.pure_map]
 
-/-- Under `ucGame`, `sharpnessUcTest L C aux` outputs `true` with probability `1`. -/
-theorem ucGame_sharpnessUcTest (L κ : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
+private theorem ucGame_sharpnessUcTest (L κ : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
     ucGame (sharpnessUcProtocol L) sharpnessUcAdv (sharpnessUcTest L C aux) κ = PMF.pure true := by
   rw [ucGame_eq_bind_execOracle]
   simp only [sharpnessUcTest, queryAdv, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
@@ -1004,9 +1009,7 @@ theorem ucGame_sharpnessUcTest (L κ : ℕ) (C : Finset (Fin 1)) (aux : List Boo
   refine (sharpnessUc_bind_map L κ C (fun r => decide (r.length = L + 1))).trans ?_
   simp
 
-/-- Under `ucWordGame` with any truncation cap `limit ≤ L`, `sharpnessUcTest L C aux` outputs
-`false` with probability `1`. -/
-theorem ucWordGame_sharpnessUcTest_eq_false (L : ℕ) {limit : ℕ} (hlim : limit ≤ L) (κ : ℕ)
+private theorem ucWordGame_sharpnessUcTest_eq_false (L : ℕ) {limit : ℕ} (hlim : limit ≤ L) (κ : ℕ)
     (C : Finset (Fin 1)) (aux : List Bool) :
     ucWordGame (WordPort.party (n := 1) sharpnessBoolPort) sharpnessPort (fun _ => limit)
       (sharpnessUcProtocol L) sharpnessUcAdv (sharpnessUcTest L C aux) κ = PMF.pure false := by
@@ -1026,11 +1029,7 @@ theorem ucWordGame_sharpnessUcTest_eq_false (L : ℕ) {limit : ℕ} (hlim : limi
   simp [WordInterface.exec, WordInterface.sum, WordInterface.net, sharpnessPort,
     Turing.MultiTapeTM.encBits_apply, List.take_replicate, hdec, hne]
 
-/-- **UC `1`-query sharpness of the `L`-bit reply cap**: for every `limit ≤ L`, corruption set `C`,
-and auxiliary input `aux`, the `1`-call test `sharpnessUcTest L C aux` achieves distinguishing
-advantage `= 1` between `ucGame` and `ucWordGame`. Compose directly with
-`Game.IndistinguishableWithin.not_of_lt` to refute any concrete bound `< 1`. -/
-theorem advantage_uc_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L) (κ : ℕ)
+private theorem advantage_uc_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L) (κ : ℕ)
     (C : Finset (Fin 1)) (aux : List Bool) :
     Game.advantage
       (ucGame (sharpnessUcProtocol L) sharpnessUcAdv (sharpnessUcTest L C aux) κ)
@@ -1039,6 +1038,35 @@ theorem advantage_uc_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L) (
       1 := by
   rw [ucGame_sharpnessUcTest, ucWordGame_sharpnessUcTest_eq_false L hlim]
   simp [Game.advantage, Game.succProbability, NNReal.nnDist_eq]
+
+/-- **UC `1`-query sharpness of the `L`-bit reply cap**: for every reply length `L`, corruption set
+`C`, and auxiliary input `aux`, there exist UC word ports, protocol, adversary, and `1`-call
+environment bundle `test` (`ucWithinCalls κ 1 test`) achieving distinguishing advantage `= 1`
+between `ucGame` and `ucWordGame` for every truncation cap `limit ≤ L`, refuting any concrete error
+bound strictly below `1`. -/
+theorem exists_ucWordGame_truncation_sharpness (L : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
+    ∃ (party : WordPort (Fin 1 × Unit) (Option Bool))
+      (adv : WordPort Unit (List Bool))
+      (π : Protocol 1 Unit Bool Unit (List Bool))
+      (A : ExecAdversary 1 Unit Bool Unit (List Bool) Unit (List Bool))
+      (test : UCTest 1 Unit Bool Unit (List Bool)),
+      test.corrupted = C ∧
+      test.aux = aux ∧
+      (∀ κ, ucWithinCalls κ 1 test) ∧
+      ∀ {limit : ℕ}, limit ≤ L → ∀ κ,
+        Game.advantage (ucGame π A test κ) (ucWordGame party adv (fun _ => limit) π A test κ) =
+          1 ∧
+        ∀ ε : ℕ → ℕ → ℝ≥0, (∃ κ', ε κ' 1 < 1) →
+          ¬ Game.IndistinguishableWithin (ucGame π A) (ucWordGame party adv (fun _ => limit) π A)
+            ucWithinCalls ε := by
+  refine ⟨WordPort.party (n := 1) sharpnessBoolPort, sharpnessPort, sharpnessUcProtocol L,
+    sharpnessUcAdv, sharpnessUcTest L C aux, rfl, rfl,
+    fun κ => sharpnessUcTest_ucWithinCalls L κ C aux, fun hlim κ => ?_⟩
+  refine ⟨advantage_uc_sharpnessEnv L hlim κ C aux, ?_⟩
+  rintro ε ⟨κ', hlt⟩
+  exact Game.IndistinguishableWithin.not_of_lt κ' 1 (sharpnessUcTest L C aux)
+    (sharpnessUcTest_ucWithinCalls L κ' C aux)
+    (by simpa only [advantage_uc_sharpnessEnv L hlim κ' C aux] using hlt)
 
 end Crypto.Protocols.UC.WordInterface
 
