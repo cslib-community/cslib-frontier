@@ -28,8 +28,8 @@ and dynamic-programming exact leaf-minimal small-subformula canonicalizer (`buil
 
 ## Main definitions
 
-* `nnfSimplify`, `nnfLeafCountVar`, `nnfRestrict`, `nnfRename`: constant-folding simplification,
-  per-variable leaf counts, syntactic restriction, and variable renaming on `DMFormula`.
+* `nnfSimplify`, `nnfRestrict`, `nnfRename`: constant-folding simplification, syntactic
+  restriction, and variable renaming on `DMFormula`.
 * `NnfTok`, `encNnfTok`, `encNnfToks`, `nnfToTokens`, `simplifyNnfToks`, `restrictNnfToks`,
   `evalNnfToks`: Polish-prefix NNF token representation, constant-folding simplification,
   restriction, and stack evaluation.
@@ -96,47 +96,14 @@ theorem nnfSimplify_isConstOrNoConst {n : ℕ} (F : DMFormula n) :
   | and _ _ ihA ihB => exact ihA.mkAndConst ihB
   | or _ _ ihA ihB => exact ihA.mkOrConst ihB
 
-/-- Number of leaves of a `DMFormula n` labelled by `i`. -/
-@[expose]
-def nnfLeafCountVar {n : ℕ} (i : Fin n) : DMFormula n → ℕ
-  | .const _ => 0
-  | .lit j _ => if j = i then 1 else 0
-  | .and A B => nnfLeafCountVar i A + nnfLeafCountVar i B
-  | .or A B => nnfLeafCountVar i A + nnfLeafCountVar i B
-
-private theorem nnfLeafCountVar_mkAndConst_le {n : ℕ} (i : Fin n) (A B : DMFormula n) :
-    nnfLeafCountVar i (DMFormula.mkAndConst A B) ≤ nnfLeafCountVar i A + nnfLeafCountVar i B := by
-  cases A with
-  | const c => cases c <;> simp [DMFormula.mkAndConst, nnfLeafCountVar]
-  | lit _ _ | and _ _ | or _ _ =>
-    cases B with
-    | const d => cases d <;> simp [DMFormula.mkAndConst, nnfLeafCountVar]
-    | lit _ _ | and _ _ | or _ _ => simp [DMFormula.mkAndConst, nnfLeafCountVar]
-
-private theorem nnfLeafCountVar_mkOrConst_le {n : ℕ} (i : Fin n) (A B : DMFormula n) :
-    nnfLeafCountVar i (DMFormula.mkOrConst A B) ≤ nnfLeafCountVar i A + nnfLeafCountVar i B := by
-  cases A with
-  | const c => cases c <;> simp [DMFormula.mkOrConst, nnfLeafCountVar]
-  | lit _ _ | and _ _ | or _ _ =>
-    cases B with
-    | const d => cases d <;> simp [DMFormula.mkOrConst, nnfLeafCountVar]
-    | lit _ _ | and _ _ | or _ _ => simp [DMFormula.mkOrConst, nnfLeafCountVar]
-
-theorem nnfLeafCountVar_simplify_le {n : ℕ} (i : Fin n) (F : DMFormula n) :
-    nnfLeafCountVar i (nnfSimplify F) ≤ nnfLeafCountVar i F := by
+theorem occ_nnfSimplify_le {n : ℕ} (i : Fin n) (F : DMFormula n) :
+    (nnfSimplify F).occ i ≤ F.occ i := by
   induction F with
   | const _ | lit _ _ => exact le_rfl
   | and _ _ ihA ihB =>
-    exact (nnfLeafCountVar_mkAndConst_le i _ _).trans (by simp only [nnfLeafCountVar]; omega)
+    exact (DMFormula.occ_mkAndConst_le i _ _).trans (by simp only [DMFormula.occ_and]; omega)
   | or _ _ ihA ihB =>
-    exact (nnfLeafCountVar_mkOrConst_le i _ _).trans (by simp only [nnfLeafCountVar]; omega)
-
-theorem sum_nnfLeafCountVar {n : ℕ} (F : DMFormula n) :
-    ∑ i : Fin n, nnfLeafCountVar i F = F.leafSize := by
-  induction F with
-  | const _ => simp [nnfLeafCountVar]
-  | lit _ _ => simp [nnfLeafCountVar]
-  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfLeafCountVar, Finset.sum_add_distrib, ihA, ihB]
+    exact (DMFormula.occ_mkOrConst_le i _ _).trans (by simp only [DMFormula.occ_or]; omega)
 
 /-- Internal Polish-prefix token for negation-normal-form formulas:
 `tag = 0` is `lit varIdx true` (`¬x_i`), `1` is `lit varIdx false` (`x_i`), `2` is `const false`,
@@ -463,20 +430,20 @@ private theorem isConstOrNoConst_nnfRename {n m : ℕ} (σ : Fin n → Fin m) {F
     (h : F.IsConstOrNoConst) : (nnfRename σ F).IsConstOrNoConst :=
   h.imp (fun ⟨c, hc⟩ => ⟨c, hc ▸ rfl⟩) (noConst_nnfRename σ)
 
-private theorem exists_of_nnfLeafCountVar_nnfRename_ne_zero {n m : ℕ} (σ : Fin n → Fin m)
-    {F : DMFormula n} {i : Fin m} (h : nnfLeafCountVar i (nnfRename σ F) ≠ 0) :
-    ∃ j : Fin n, σ j = i ∧ nnfLeafCountVar j F ≠ 0 := by
+private theorem exists_of_occ_nnfRename_ne_zero {n m : ℕ} (σ : Fin n → Fin m)
+    {F : DMFormula n} {i : Fin m} (h : (nnfRename σ F).occ i ≠ 0) :
+    ∃ j : Fin n, σ j = i ∧ F.occ j ≠ 0 := by
   induction F with
-  | const _ => simp [nnfRename, nnfLeafCountVar] at h
+  | const _ => simp [nnfRename] at h
   | lit j _ =>
-    exact ⟨j, by simpa [nnfRename, nnfLeafCountVar] using h, by simp [nnfLeafCountVar]⟩
+    exact ⟨j, by simpa [nnfRename] using h, by simp⟩
   | and A B ihA ihB | or A B ihA ihB =>
-    simp only [nnfRename, nnfLeafCountVar] at h
-    by_cases hA : nnfLeafCountVar i (nnfRename σ A) ≠ 0
+    simp only [nnfRename, DMFormula.occ_and, DMFormula.occ_or] at h
+    by_cases hA : (nnfRename σ A).occ i ≠ 0
     · obtain ⟨j, hj, hc⟩ := ihA hA
-      exact ⟨j, hj, by simp only [nnfLeafCountVar]; omega⟩
+      exact ⟨j, hj, by simp only [DMFormula.occ_and, DMFormula.occ_or]; omega⟩
     · obtain ⟨j, hj, hc⟩ := ihB (by omega)
-      exact ⟨j, hj, by simp only [nnfLeafCountVar]; omega⟩
+      exact ⟨j, hj, by simp only [DMFormula.occ_and, DMFormula.occ_or]; omega⟩
 
 /-- Truth table of an `NnfTok` list on `v` variables in `BitString.enumList v` order
 (length `2 ^ v`). -/
@@ -883,6 +850,18 @@ private theorem mem_buildMinNnfTableUpTo_mono {v cap L₁ L₂ : ℕ}
     · rw [buildMinNnfTableUpTo_step_eq hcap (by omega) (by omega)]
       exact List.mem_append_left _ (ih (by omega) (by omega))
 
+private theorem mem_buildMinNnfTable_const {v cap : ℕ}
+    (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (c : Bool) :
+    ⟨List.replicate (2 ^ v) c, 0, [⟨if c then 3 else 2, 0⟩]⟩ ∈ buildMinNnfTable v cap := by
+  cases v with
+  | zero =>
+    have hlen : ((minNnfBase 0).eraseDupsBy fun a b => decide (a.tt = b.tt)).length ≤ cap :=
+      List.eraseDupsBy_sublist.length_le.trans (by simp [minNnfBase]; omega)
+    simpa [buildMinNnfTable, List.take_of_length_le hlen] using mem_eraseDupsBy_minNnfBase_const 0 c
+  | succ v =>
+    exact mem_buildMinNnfTableUpTo_mono hcap le_rfl (Nat.succ_pos v) le_rfl
+      (buildMinNnfTableUpTo_one (Nat.succ_pos v) hcap ▸ mem_eraseDupsBy_minNnfBase_const (v + 1) c)
+
 private theorem exists_mem_buildMinNnfTableUpTo_of_cand {v cap L : ℕ}
     (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (hL1 : 1 ≤ L) (hLv : L < v)
     {cand : MinNnfEntry}
@@ -1018,25 +997,25 @@ private theorem find?_buildMinNnfTable_eq_some {v cap : ℕ} {e : MinNnfEntry} {
     subst hi; rfl
 
 private theorem nnfToTokens_rename_eq {n m : ℕ} (σ : Fin n → Fin m) (F : DMFormula n)
-    (f : ℕ → ℕ) (hf : ∀ i : Fin n, nnfLeafCountVar i F ≠ 0 → f i.val = (σ i).val) :
+    (f : ℕ → ℕ) (hf : ∀ i : Fin n, F.occ i ≠ 0 → f i.val = (σ i).val) :
     (nnfToTokens F).map (fun t => if t.tag = 0 || t.tag = 1 then ⟨t.tag, f t.varIdx⟩ else t) =
       nnfToTokens (nnfRename σ F) := by
   induction F with
   | const c => cases c <;> rfl
   | lit i p =>
-    have hi := hf i (by simp [nnfLeafCountVar])
+    have hi := hf i (by simp)
     cases p <;> simp [nnfToTokens, nnfRename, hi]
   | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.map_cons, List.map_append, nnfRename]
-    rw [ihA fun i hi => hf i (by simp only [nnfLeafCountVar]; omega),
-      ihB fun i hi => hf i (by simp only [nnfLeafCountVar]; omega)]; rfl
+    rw [ihA fun i hi => hf i (by simp only [DMFormula.occ_and, DMFormula.occ_or]; omega),
+      ihB fun i hi => hf i (by simp only [DMFormula.occ_and, DMFormula.occ_or]; omega)]; rfl
 
-theorem nnfLeafCountVar_eq_zero_of_not_mem_vars {n : ℕ} {F : DMFormula n} {i : Fin n}
-    (hi : i.val ∉ varsOfNnfToks (nnfToTokens F)) : nnfLeafCountVar i F = 0 := by
+theorem occ_eq_zero_of_not_mem_vars {n : ℕ} {F : DMFormula n} {i : Fin n}
+    (hi : i.val ∉ varsOfNnfToks (nnfToTokens F)) : F.occ i = 0 := by
   induction F with
   | const _ => rfl
   | lit j p =>
-    simp only [nnfLeafCountVar]
+    simp only [DMFormula.occ_lit]
     split_ifs with hji
     · subst hji
       exfalso; apply hi; rw [mem_varsOfNnfToks_iff]
@@ -1050,7 +1029,8 @@ theorem nnfLeafCountVar_eq_zero_of_not_mem_vars {n : ℕ} {F : DMFormula n} {i :
       obtain ⟨t, ht, htag, hv⟩ := mem_varsOfNnfToks_iff.1 hmem
       exact hi <| mem_varsOfNnfToks_iff.2 ⟨t, by
         rcases hX t ht with h | h <;> simp [nnfToTokens, h], htag, hv⟩
-    simp only [nnfLeafCountVar, ihA (hsub fun _ h => Or.inl h), ihB (hsub fun _ h => Or.inr h)]
+    simp only [DMFormula.occ_and, DMFormula.occ_or, ihA (hsub fun _ h => Or.inl h),
+      ihB (hsub fun _ h => Or.inr h)]
 
 private theorem formulaSize_eval_le_dm {n : ℕ} (F : DMFormula n) :
     Boolean.formulaSize F.eval ≤ F.leafSize := by
@@ -1058,27 +1038,27 @@ private theorem formulaSize_eval_le_dm {n : ℕ} (F : DMFormula n) :
   exact formulaSize_le fun x => DMFormula.eval_toFormula F x
 
 private theorem leafSizeIn_toFormula_eq_sum {n : ℕ} (S : Finset (Fin n)) (F : DMFormula n) :
-    F.toFormula.leafSizeIn S = ∑ i ∈ S, nnfLeafCountVar i F := by
+    F.toFormula.leafSizeIn S = ∑ i ∈ S, F.occ i := by
   induction F with
-  | const _ => simp [DMFormula.toFormula, nnfLeafCountVar]
+  | const _ => simp [DMFormula.toFormula]
   | lit j p =>
     have h1 : (DMFormula.lit j p).toFormula.leafSizeIn S = if j ∈ S then 1 else 0 := by
       cases p <;> simp [DMFormula.toFormula]
-    rw [h1]; simp only [nnfLeafCountVar]; rw [Finset.sum_ite_eq S j]
+    rw [h1]; simp only [DMFormula.occ_lit]; rw [Finset.sum_ite_eq S j]
   | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [DMFormula.toFormula, Formula.leafSizeIn_and, Formula.leafSizeIn_or,
-      ihA, ihB, nnfLeafCountVar, Finset.sum_add_distrib]
+      ihA, ihB, DMFormula.occ_and, DMFormula.occ_or, Finset.sum_add_distrib]
 
-private theorem nnfLeafCountVar_eq_zero_of_leafSizeIn_eq {n : ℕ} {S : Finset (Fin n)}
+private theorem occ_eq_zero_of_leafSizeIn_eq {n : ℕ} {S : Finset (Fin n)}
     {F : DMFormula n} (h : F.toFormula.leafSizeIn S = F.leafSize)
-    {i : Fin n} (hi : i ∉ S) : nnfLeafCountVar i F = 0 := by
-  rw [leafSizeIn_toFormula_eq_sum, ← sum_nnfLeafCountVar F] at h
-  have hcompl : ∑ j ∈ Sᶜ, nnfLeafCountVar j F = 0 := by
-    have := Finset.sum_add_sum_compl S (fun j => nnfLeafCountVar j F); omega
+    {i : Fin n} (hi : i ∉ S) : F.occ i = 0 := by
+  rw [leafSizeIn_toFormula_eq_sum, ← F.sum_occ_eq_leafSize] at h
+  have hcompl : ∑ j ∈ Sᶜ, F.occ j = 0 := by
+    have := Finset.sum_add_sum_compl S (fun j => F.occ j); omega
   exact Finset.sum_eq_zero_iff.1 hcompl i (Finset.mem_compl.2 hi)
 
-theorem dependsOn_nnf_of_leafCount_zero {n : ℕ} {S : Finset (Fin n)} {F : DMFormula n}
-    (h : ∀ i : Fin n, i ∉ S → nnfLeafCountVar i F = 0) : DependsOn F.eval S := by
+theorem dependsOn_nnf_of_occ_zero {n : ℕ} {S : Finset (Fin n)} {F : DMFormula n}
+    (h : ∀ i : Fin n, i ∉ S → F.occ i = 0) : DependsOn F.eval S := by
   intro x y hxy
   induction F with
   | const _ => simp
@@ -1086,18 +1066,20 @@ theorem dependsOn_nnf_of_leafCount_zero {n : ℕ} {S : Finset (Fin n)} {F : DMFo
     simp only [DMFormula.eval_lit]
     by_cases hj : j ∈ S
     · rw [hxy j hj]
-    · have := h j hj; simp [nnfLeafCountVar] at this
+    · have := h j hj; simp at this
   | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [DMFormula.eval_and, DMFormula.eval_or]
-    rw [ihA (fun i hi => by have := h i hi; simp only [nnfLeafCountVar] at this; omega),
-      ihB (fun i hi => by have := h i hi; simp only [nnfLeafCountVar] at this; omega)]
+    rw [ihA (fun i hi => by
+        have := h i hi; simp only [DMFormula.occ_and, DMFormula.occ_or] at this; omega),
+      ihB (fun i hi => by
+        have := h i hi; simp only [DMFormula.occ_and, DMFormula.occ_or] at this; omega)]
 
-/-- **Exact small-subformula canonicalization theorem**: for `1 ≤ v`,
-`(2 * v + 5) ^ (2 * v + 1) ≤ cap`, and any `G : DMFormula n` with `G.leafSize ≤ v`,
-looking up `nnfToTokens G` in `buildMinNnfTable v cap` returns a constant or constant-free
-`DMFormula n` computing `G.eval` with **exact** minimum leaf size `Boolean.formulaSize G.eval`,
-mentioning only variables already in `varsOfNnfToks (nnfToTokens G)`. -/
-theorem canonWithTable_spec {n v cap : ℕ} (hv : 1 ≤ v)
+/-- **Exact small-subformula canonicalization theorem**: for `(2 * v + 5) ^ (2 * v + 1) ≤ cap` and
+any `G : DMFormula n` with `G.leafSize ≤ v`, looking up `nnfToTokens G` in `buildMinNnfTable v cap`
+returns a constant or constant-free `DMFormula n` computing `G.eval` with **exact** minimum leaf
+size `Boolean.formulaSize G.eval`, mentioning only variables already in
+`varsOfNnfToks (nnfToTokens G)`. -/
+theorem canonWithTable_spec {n v cap : ℕ}
     (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (G : DMFormula n) (hGv : G.leafSize ≤ v) :
     ∃ H : DMFormula n,
       canonWithTable v (buildMinNnfTable v cap) (nnfToTokens G) = nnfToTokens H ∧
@@ -1105,52 +1087,49 @@ theorem canonWithTable_spec {n v cap : ℕ} (hv : 1 ≤ v)
       H.eval = G.eval ∧
       H.leafSize = Boolean.formulaSize G.eval ∧
       H.IsConstOrNoConst ∧
-      ∀ i : Fin n, nnfLeafCountVar i H ≠ 0 → i.val ∈ varsOfNnfToks (nnfToTokens G) := by
+      ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ varsOfNnfToks (nnfToTokens G) := by
   set vs := varsOfNnfToks (nnfToTokens G) with hvs_def
   have hvs_len : vs.length ≤ v :=
     ((length_varsOfNnfToks_le (nnfToTokens G)).trans_eq (leafCountToks_nnfToTokens G)).trans hGv
-  let locMap : Fin n → Fin v := fun i =>
-    if h : vs.idxOf i.val < v then ⟨vs.idxOf i.val, h⟩ else ⟨0, hv⟩
-  have hlocMap_mem : ∀ i : Fin n, i.val ∈ vs → (locMap i).val = vs.idxOf i.val := fun i hi => by
-    simp [locMap, (List.idxOf_lt_length_of_mem hi).trans_le hvs_len]
-  let Gloc : DMFormula v := nnfRename locMap G
-  have hGloc_toks : renameNnfToks vs (nnfToTokens G) = nnfToTokens Gloc :=
-    nnfToTokens_rename_eq locMap G (fun idx => vs.idxOf idx) fun i hi =>
-      (hlocMap_mem i (by_contra fun hnot => hi (nnfLeafCountVar_eq_zero_of_not_mem_vars hnot))).symm
   by_cases hvs_emp : vs = []
-  · have hG0 : G.leafSize = 0 := (sum_nnfLeafCountVar G).symm.trans <|
-      Finset.sum_eq_zero fun i _ => nnfLeafCountVar_eq_zero_of_not_mem_vars
+  · have hG0 : G.leafSize = 0 := G.sum_occ_eq_leafSize.symm.trans <|
+      Finset.sum_eq_zero fun i _ => occ_eq_zero_of_not_mem_vars
         ((hvs_def.symm.trans hvs_emp).symm ▸ List.not_mem_nil)
     obtain ⟨c, hc⟩ := (nnfSimplify_isConstOrNoConst G).leafSize_eq_zero_iff.1
       (Nat.le_zero.1 ((leafSize_nnfSimplify_le G).trans_eq hG0))
     have hGev : G.eval = fun _ => c := funext fun x => (eval_nnfSimplify G x).symm.trans (hc ▸ rfl)
-    have hGloc_tt := nnfTruthTable_eq_of_eval_eq (A := Gloc) (B := .const c)
-      (funext fun y => by simp [Gloc, eval_nnfRename, hGev])
-    obtain ⟨e, he_mem, he_tt, he_sz⟩ :=
-      exists_mem_buildMinNnfTable_le hv hcap (.const c : DMFormula v) (by simp)
-    obtain ⟨Ge, hGe_tok, hGe_tt, hGe_sz, _, hGe_cf⟩ :=
-      validMinEntry_buildMinNnfTableUpTo hv e he_mem
-    have he0 : e.leafSz = 0 := Nat.le_zero.1 (by simpa using he_sz)
-    obtain ⟨d, rfl⟩ := hGe_cf.leafSize_eq_zero_iff.1 (hGe_sz.symm.trans he0)
-    obtain rfl : d = c :=
-      congrFun (eval_eq_of_nnfTruthTable_eq (hGe_tt.symm.trans he_tt)) (fun _ => false)
-    have hfind := find?_buildMinNnfTable_eq_some he_mem (he_tt.trans hGloc_tt.symm)
-    refine ⟨.const d, ?_,
-      by simp only [canonLeafSize, ← hvs_def, hGloc_toks, hfind, hGev, formulaSize_const, he0],
-      hGev.symm, by simp [hGev, formulaSize_const], Or.inl ⟨d, rfl⟩,
-      fun _ hi => by simp [nnfLeafCountVar] at hi⟩
-    simp only [canonWithTable, ← hvs_def, hGloc_toks, hfind, hGe_tok]
-    cases d <;> rfl
+    have hren : renameNnfToks vs (nnfToTokens G) = nnfToTokens G :=
+      (List.map_congr_left fun t ht => by
+        have hnot : (t.tag = 0 || t.tag = 1) = false := Bool.eq_false_iff.2 fun h =>
+          List.not_mem_nil ((hvs_def.symm.trans hvs_emp) ▸ mem_varsOfNnfToks_iff.2
+            ⟨t, ht, by simpa only [Bool.or_eq_true, decide_eq_true_eq] using h, rfl⟩)
+        simp [renameTok, hnot]).trans (List.map_id _)
+    have htt : nnfTruthTable v (nnfToTokens G) = List.replicate (2 ^ v) c := by
+      rw [nnfTruthTable, ← BitString.length_enumList v, List.map_eq_replicate_iff]
+      exact fun a _ => by rw [evalNnfToks_eq G (fun i => a.getD i.val false) a (fun _ => rfl), hGev]
+    have hfind := find?_buildMinNnfTable_eq_some (mem_buildMinNnfTable_const hcap c) htt.symm
+    refine ⟨.const c, ?_,
+      by simp only [canonLeafSize, ← hvs_def, hren, hfind, hGev, formulaSize_const],
+      hGev.symm, by simp [hGev, formulaSize_const], Or.inl ⟨c, rfl⟩, fun _ hi => by simp at hi⟩
+    simp only [canonWithTable, ← hvs_def, hren, hfind]
+    cases c <;> rfl
   · obtain ⟨v0, _, hvs_cons⟩ := List.exists_cons_of_ne_nil hvs_emp
+    have hv : 1 ≤ v := by rw [hvs_cons] at hvs_len; simp at hvs_len; omega
+    let locMap : Fin n → Fin v := fun i =>
+      if h : vs.idxOf i.val < v then ⟨vs.idxOf i.val, h⟩ else ⟨0, hv⟩
+    have hlocMap_mem (i : Fin n) (hi : i.val ∈ vs) : (locMap i).val = vs.idxOf i.val := by
+      simp [locMap, (List.idxOf_lt_length_of_mem hi).trans_le hvs_len]
+    let Gloc : DMFormula v := nnfRename locMap G
+    have hGloc_toks : renameNnfToks vs (nnfToTokens G) = nnfToTokens Gloc :=
+      nnfToTokens_rename_eq locMap G (fun idx => vs.idxOf idx) fun i hi =>
+        (hlocMap_mem i (by_contra fun hnot => hi (occ_eq_zero_of_not_mem_vars hnot))).symm
     have hv0_lt : v0 < n :=
       mem_varsOfNnfToks_of_nnfToTokens ((hvs_def.symm.trans hvs_cons).symm ▸ List.mem_cons_self ..)
-    let globMap : Fin v → Fin n := fun j =>
-      if h : j.val < vs.length then
-        ⟨vs[j.val], mem_varsOfNnfToks_of_nnfToTokens (List.getElem_mem h)⟩
-      else ⟨v0, hv0_lt⟩
+    let globMap : Fin v → Fin n := fun j => if h : j.val < vs.length then
+      ⟨vs[j.val], mem_varsOfNnfToks_of_nnfToTokens (List.getElem_mem h)⟩ else ⟨v0, hv0_lt⟩
     let S : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i.val ∈ vs
-    have hG_dep : DependsOn G.eval S := dependsOn_nnf_of_leafCount_zero fun i hi =>
-      nnfLeafCountVar_eq_zero_of_not_mem_vars (by simpa [S, ← hvs_def] using hi)
+    have hG_dep : DependsOn G.eval S := dependsOn_nnf_of_occ_zero fun i hi =>
+      occ_eq_zero_of_not_mem_vars (by simpa [S, ← hvs_def] using hi)
     have hpull (F : DMFormula v) (hF : F.eval = Gloc.eval) : (nnfRename globMap F).eval = G.eval :=
       funext fun x => (eval_nnfRename _ _ _).trans <| (congrFun hF _).trans <|
         (eval_nnfRename _ _ _).trans <| hG_dep fun i hi => congrArg x <| Fin.ext <| by
@@ -1174,27 +1153,24 @@ theorem canonWithTable_spec {n v cap : ℕ} (hv : 1 ≤ v)
       le_antisymm (by omega) ((hH_ev ▸ formulaSize_eval_le_dm _).trans_eq (leafSize_nnfRename _ _))
     let Sloc : Finset (Fin v) := Finset.univ.filter fun j : Fin v => j.val < vs.length
     have hGe_inSloc : Ge.toFormula.leafSizeIn Sloc = Ge.leafSize := by
-      have hGloc_dep : DependsOn Gloc.eval Sloc := fun y₁ y₂ hy => by
-        rw [eval_nnfRename, eval_nnfRename]
-        exact hG_dep fun i hi => hy (locMap i) (by
-          have himem : i.val ∈ vs := by simpa [S] using hi
-          simp [Sloc, hlocMap_mem i himem, List.idxOf_lt_length_of_mem himem])
-      have hGe_min : Ge.leafSize = Boolean.formulaSize Gloc.eval :=
-        le_antisymm (by
-          obtain ⟨F1, hF1c, hF1sz⟩ := exists_computes_leafSize_eq Gloc.eval
-          have hKc := hpull (DMFormula.ofFormula F1)
-            (funext fun y => (DMFormula.eval_ofFormula F1 y).trans (hF1c y))
-          exact hGe_sz_eq ▸ (hKc ▸ formulaSize_eval_le_dm _).trans
-            ((leafSize_nnfRename _ _).trans_le
-              ((DMFormula.leafSize_ofFormula_le F1).trans_eq hF1sz)))
-          (hGe_ev_Gloc ▸ formulaSize_eval_le_dm Ge)
+      have hGloc_dep : DependsOn Gloc.eval Sloc := fun _ _ hy => (eval_nnfRename _ _ _).trans <|
+        (hG_dep fun i hi => hy (locMap i) (by
+          have him : i.val ∈ vs := by simpa [S] using hi
+          simp [Sloc, hlocMap_mem i him, List.idxOf_lt_length_of_mem him])).trans
+        (eval_nnfRename _ _ _).symm
+      have hGe_min : Ge.leafSize = Boolean.formulaSize Gloc.eval := le_antisymm (by
+        obtain ⟨F1, hF1c, hF1sz⟩ := exists_computes_leafSize_eq Gloc.eval
+        have hKc := hpull (DMFormula.ofFormula F1) (funext fun y =>
+          (DMFormula.eval_ofFormula F1 y).trans (hF1c y))
+        exact hGe_sz_eq ▸ (hKc ▸ formulaSize_eval_le_dm _).trans ((leafSize_nnfRename _ _).trans_le
+          ((DMFormula.leafSize_ofFormula_le F1).trans_eq hF1sz)))
+        (hGe_ev_Gloc ▸ formulaSize_eval_le_dm Ge)
       simpa only [DMFormula.leafSize_toFormula] using leafSizeIn_eq_leafSize_of_dependsOn hGloc_dep
         (F := Ge.toFormula)
         (fun y => (DMFormula.eval_toFormula Ge y).trans (congrFun hGe_ev_Gloc y))
         ((DMFormula.leafSize_toFormula Ge).trans hGe_min)
-    have hGe_vars_lt : ∀ j : Fin v, nnfLeafCountVar j Ge ≠ 0 → j.val < vs.length := fun j hj =>
-      by_contra fun hnot =>
-        hj (nnfLeafCountVar_eq_zero_of_leafSizeIn_eq hGe_inSloc (by simp [Sloc, hnot]))
+    have hGe_vars_lt (j : Fin v) (hj : Ge.occ j ≠ 0) : j.val < vs.length :=
+      by_contra fun h => hj (occ_eq_zero_of_leafSizeIn_eq hGe_inSloc (by simp [Sloc, h]))
     have hfind := find?_buildMinNnfTable_eq_some he_mem he_tt_Gloc
     refine ⟨nnfRename globMap Ge, ?_,
       by simp only [canonLeafSize, ← hvs_def, hGloc_toks, hfind, hGe_sz, hGe_sz_eq],
@@ -1203,7 +1179,7 @@ theorem canonWithTable_spec {n v cap : ℕ} (hv : 1 ≤ v)
     · simp only [canonWithTable, ← hvs_def, hGloc_toks, hfind, hGe_tok]
       exact nnfToTokens_rename_eq globMap Ge (fun idx => vs.getD idx 0) fun j hj => by
         simp [globMap, hGe_vars_lt j hj, List.getD_eq_getElem?_getD]
-    · obtain ⟨j, rfl, hj⟩ := exists_of_nnfLeafCountVar_nnfRename_ne_zero globMap hi
+    · obtain ⟨j, rfl, hj⟩ := exists_of_occ_nnfRename_ne_zero globMap hi
       simp [globMap, hGe_vars_lt j hj]
 
 private theorem mkBinNnfToks_bounds (isOr : Bool) {M : ℕ} (h11 : 11 ≤ M)
@@ -1227,7 +1203,7 @@ private theorem mkBinNnfToks_bounds (isOr : Bool) {M : ℕ} (h11 : 11 ≤ M)
       · exact hconst _ (by decide)
       · exact (List.mem_append.1 ht').elim (ha t) (hb t)
 
-private theorem simplifyNnfStep_foldl_bounds (l : List NnfTok) {M : ℕ} (h11 : 11 ≤ M)
+theorem simplifyNnfStep_bounds (l : List NnfTok) {M : ℕ} (h11 : 11 ≤ M)
     (hl : ∀ t ∈ l, (encNnfTok t).length ≤ M) :
     ∀ (stk : List (List NnfTok)),
       (∀ a ∈ stk, ∀ t ∈ a, (encNnfTok t).length ≤ M) →
@@ -1276,22 +1252,13 @@ private theorem simplifyNnfStep_foldl_bounds (l : List NnfTok) {M : ℕ} (h11 : 
     exact ⟨by simp only [List.foldl_cons, List.length_cons]; omega,
       by simp only [List.foldl_cons, List.length_cons]; omega, h3⟩
 
-theorem simplifyNnfStep_bounds (l : List NnfTok) (B : ℕ)
-    (hl : ∀ t ∈ l, (encNnfTok t).length ≤ B) :
-    ∀ (stk : List (List NnfTok)),
-      (∀ a ∈ stk, ∀ t ∈ a, (encNnfTok t).length ≤ B + 11) →
-      let res := l.foldl simplifyNnfStep stk
-      res.length ≤ stk.length + l.length ∧
-      (res.map List.length).sum ≤ (stk.map List.length).sum + l.length ∧
-      ∀ a ∈ res, ∀ t ∈ a, (encNnfTok t).length ≤ B + 11 :=
-  simplifyNnfStep_foldl_bounds l (by omega) fun t ht => (hl t ht).trans (by omega)
-
 theorem length_simplifyNnfToks_le (toks : List NnfTok) :
     (simplifyNnfToks toks).length ≤ max 1 toks.length := by
   unfold simplifyNnfToks
   set B := listMax (fun t => (encNnfTok t).length) toks
-  obtain ⟨_, h2, _⟩ := simplifyNnfStep_bounds toks.reverse B
-    (fun t ht => le_listMax (f := fun t => (encNnfTok t).length) (List.mem_reverse.1 ht))
+  obtain ⟨_, h2, _⟩ := simplifyNnfStep_bounds toks.reverse (M := B + 11) (by omega)
+    (fun t ht => (le_listMax (f := fun t => (encNnfTok t).length)
+      (List.mem_reverse.1 ht)).trans (by omega))
     [] (fun _ h => by simp at h)
   cases h : toks.reverse.foldl simplifyNnfStep [] with
   | nil => simp
@@ -1304,7 +1271,7 @@ theorem length_simplifyNnfToks_le (toks : List NnfTok) :
 theorem mem_simplifyNnfToks_enc_le_of_eleven (toks : List NnfTok) {M : ℕ}
     (h11 : 11 ≤ M) (hM : ∀ t ∈ toks, (encNnfTok t).length ≤ M) :
     ∀ t ∈ simplifyNnfToks toks, (encNnfTok t).length ≤ M := by
-  obtain ⟨_, _, h3⟩ := simplifyNnfStep_foldl_bounds toks.reverse h11
+  obtain ⟨_, _, h3⟩ := simplifyNnfStep_bounds toks.reverse h11
     (fun t ht => hM t (List.mem_reverse.1 ht)) [] (fun _ h => by simp at h)
   intro t ht
   unfold simplifyNnfToks at ht

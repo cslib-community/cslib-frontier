@@ -57,6 +57,7 @@ public section
 namespace Cslib.Circuits.Formula.Hastad
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString Finset Function
+open scoped BigOperators
 
 variable {n : ℕ}
 
@@ -104,6 +105,32 @@ namespace DMFormula
     (and φ₁ φ₂).leafSize = φ₁.leafSize + φ₂.leafSize := rfl
 @[simp] theorem leafSize_or (φ₁ φ₂ : DMFormula n) :
     (or φ₁ φ₂).leafSize = φ₁.leafSize + φ₂.leafSize := rfl
+
+/-- Number of literal leaves of `φ` labelled by variable `v`. -/
+@[expose] def occ (v : Fin n) : DMFormula n → ℕ
+  | const _ => 0
+  | lit i _ => if i = v then 1 else 0
+  | and φ₁ φ₂ => occ v φ₁ + occ v φ₂
+  | or φ₁ φ₂ => occ v φ₁ + occ v φ₂
+
+@[simp] theorem occ_const (v : Fin n) (c : Bool) : (const c : DMFormula n).occ v = 0 := rfl
+
+@[simp] theorem occ_lit (v i : Fin n) (pos : Bool) :
+    (lit i pos).occ v = if i = v then 1 else 0 := rfl
+
+@[simp] theorem occ_and (v : Fin n) (φ₁ φ₂ : DMFormula n) :
+    (and φ₁ φ₂).occ v = φ₁.occ v + φ₂.occ v := rfl
+
+@[simp] theorem occ_or (v : Fin n) (φ₁ φ₂ : DMFormula n) :
+    (or φ₁ φ₂).occ v = φ₁.occ v + φ₂.occ v := rfl
+
+/-- The sum of variable occurrence counts across all variables equals `leafSize`. -/
+theorem sum_occ_eq_leafSize (φ : DMFormula n) : ∑ v : Fin n, φ.occ v = φ.leafSize := by
+  induction φ with
+  | const _ => simp
+  | lit i pos => simp [occ_lit]
+  | and _ _ ih₁ ih₂ => simp [sum_add_distrib, ih₁, ih₂]
+  | or _ _ ih₁ ih₂ => simp [sum_add_distrib, ih₁, ih₂]
 
 /-- Total tree node count, strictly positive and strictly decreasing on proper subformulas. -/
 private def nodeSize : DMFormula n → ℕ
@@ -385,6 +412,24 @@ theorem leafSize_mkAndConst_le (φ ψ : DMFormula n) :
 
 theorem leafSize_mkOrConst_le (φ ψ : DMFormula n) :
     (mkOrConst φ ψ).leafSize ≤ φ.leafSize + ψ.leafSize := by
+  cases φ with
+  | const b => cases b <;> simp [mkOrConst]
+  | lit _ _ | and _ _ | or _ _ =>
+    cases ψ with
+    | const b₂ => cases b₂ <;> simp [mkOrConst]
+    | lit _ _ | and _ _ | or _ _ => simp [mkOrConst]
+
+theorem occ_mkAndConst_le (v : Fin n) (φ ψ : DMFormula n) :
+    (mkAndConst φ ψ).occ v ≤ φ.occ v + ψ.occ v := by
+  cases φ with
+  | const b => cases b <;> simp [mkAndConst]
+  | lit _ _ | and _ _ | or _ _ =>
+    cases ψ with
+    | const b₂ => cases b₂ <;> simp [mkAndConst]
+    | lit _ _ | and _ _ | or _ _ => simp [mkAndConst]
+
+theorem occ_mkOrConst_le (v : Fin n) (φ ψ : DMFormula n) :
+    (mkOrConst φ ψ).occ v ≤ φ.occ v + ψ.occ v := by
   cases φ with
   | const b => cases b <;> simp [mkOrConst]
   | lit _ _ | and _ _ | or _ _ =>

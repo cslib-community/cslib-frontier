@@ -23,6 +23,8 @@ An average raised to the power `2 ^ m` is at most the average of the `2 ^ m`-th 
 
 * `Finset.pow_two_pow_expect_le_expect_pow_two_pow`: `(𝔼 f) ^ (2 ^ m) ≤ 𝔼 f ^ (2 ^ m)`.
 * `Fintype.expect_expect_update_pi`: `𝔼 s, 𝔼 a, F (update s i a) = 𝔼 s, F s`.
+* `Fintype.expect_comp_embedding`: pulling back a uniform function `κ → α` along an embedding
+  `emb : ι ↪ κ` preserves uniform averages.
 -/
 
 public section
@@ -70,5 +72,18 @@ theorem expect_expect_update_pi [DecidableEq ι] {X : ι → Type*} [∀ i, Fint
       · have : IsEmpty (∀ j, X j) := ⟨fun s ↦ h.false (s i)⟩
         simp
       · exact Fintype.expect_comp_fst F
+
+/-- Pulling back a uniformly random function `κ → α` along an embedding `emb : ι ↪ κ` preserves
+uniform averages. -/
+theorem expect_comp_embedding {κ α : Type*} [Fintype κ] [DecidableEq ι] [DecidableEq κ]
+    [Fintype α] [Nonempty α] (emb : ι ↪ κ) (f : (ι → α) → M) :
+    𝔼 z : κ → α, f (z ∘ emb) = 𝔼 y : ι → α, f y := by
+  classical
+  let e : {k : κ // k ∈ Set.range emb} ≃ ι := (Equiv.ofInjective emb emb.injective).symm
+  have h (z : κ → α) : z ∘ emb = fun i => z (e.symm i).val := rfl
+  simp_rw [h]
+  rw [Fintype.expect_restrict_coordinates (p := (· ∈ Set.range emb))
+      (fun y : {k : κ // k ∈ Set.range emb} → α => f fun i => y (e.symm i))]
+  convert Fintype.expect_comp_arrowCongr e f
 
 end Fintype

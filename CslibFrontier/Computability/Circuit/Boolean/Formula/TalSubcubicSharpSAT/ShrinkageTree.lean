@@ -14,8 +14,8 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomR
 
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -28,9 +28,9 @@ import Mathlib.Tactic.Ring
 Computable read-once macro-tree decomposition (`nnfDecomp`, `macroTreeDecompToks`,
 `reassembleMacroTree`), exact integer conditional-expectation greedy variable selection
 (`chooseFreeSet`, `chooseFreeSetCap`) with McDiarmid tail bounds (`chooseFreeSet_spec`), and
-radix-sort key injectivity, sorted run-length deduplication, and weighted brute-force branching
-(`toksKey`, `dedupSorted`, `bruteForceWeighted`) supporting Tal's deterministic
-subexponential-savings `#FormulaSAT` algorithm for subcubic De Morgan formulas.
+radix-sort key injectivity and sorted run-length deduplication (`toksKey`, `dedupSorted`)
+supporting Tal's deterministic subexponential-savings `#FormulaSAT` algorithm for subcubic De
+Morgan formulas.
 
 ## Main definitions
 
@@ -40,9 +40,8 @@ subexponential-savings `#FormulaSAT` algorithm for subcubic De Morgan formulas.
 * `ChooseFreeState`, `chooseFreeStep`, `chooseFreeSet`, `chooseFreeStepCap`, `chooseFreeSetCap`:
   deterministic conditional-expectation free-set selector using exact integer-scaled expectations
   and binomial tails.
-* `toksKey`, `dedupRun`, `dedupSorted`, `WeightedNode`, `branchWeightedStep`,
-  `branchWeightedPass`, `bruteForceWeighted`: self-delimiting radix-sort keys, streaming
-  run-length deduplication, and weighted brute-force branching.
+* `toksKey`, `dedupRun`, `dedupSorted`: self-delimiting radix-sort keys and streaming run-length
+  deduplication.
 
 ## Main results
 
@@ -52,9 +51,8 @@ subexponential-savings `#FormulaSAT` algorithm for subcubic De Morgan formulas.
 * `chooseFreeSet_spec`, `chooseFreeSetCap_eq`: McDiarmid tail and bad-branch count guarantee for
   deterministic greedy variable selection.
 * `evalBits_toksKey_inj`, `encList_dedupRun`, `dedupSorted_weighted_sum`,
-  `dedupSorted_mem_and_cnt`, `length_dedupSorted_le`, `branchWeightedStep_bounds`,
-  `bruteForceWeighted_le_sum`: key injectivity, deduplication invariants, and weighted
-  brute-force bounds.
+  `dedupSorted_mem_and_cnt`, `length_dedupSorted_le`: key injectivity and deduplication
+  invariants.
 
 ## References
 
@@ -117,13 +115,13 @@ private theorem MacroTree.eval_flattenWith {n : ℕ} (f : DMFormula n → DMForm
     rw [ihL fun G hG => h G (by simp [MacroTree.leaves, hG]),
       ihR fun G hG => h G (by simp [MacroTree.leaves, hG])]
 
-private theorem MacroTree.nnfLeafCountVar_flattenWith {n : ℕ} (f : DMFormula n → DMFormula n)
+private theorem MacroTree.occ_flattenWith {n : ℕ} (f : DMFormula n → DMFormula n)
     (i : Fin n) (M : MacroTree n) :
-    nnfLeafCountVar i (M.flattenWith f) = (M.leaves.map fun G => nnfLeafCountVar i (f G)).sum := by
+    (M.flattenWith f).occ i = (M.leaves.map fun G => (f G).occ i).sum := by
   induction M with
   | leaf _ => simp [MacroTree.flattenWith, MacroTree.leaves]
   | and _ _ ihL ihR | or _ _ ihL ihR =>
-    simp [MacroTree.flattenWith, MacroTree.leaves, nnfLeafCountVar, ihL, ihR]
+    simp [MacroTree.flattenWith, MacroTree.leaves, ihL, ihR]
 
 /-- Computable heavy-spine split on `DMFormula n` directly returning either a branch
 `C'[u₁ ∘ u₂]` (`C'.leafSize ≤ k`, `u₁.leafSize > k`, `u₂.leafSize > k`) or a single cut
@@ -153,19 +151,19 @@ private def nnfHeavySpine {n : ℕ} (k : ℕ) : DMFormula n → DMContext n → 
       let C1 := C.comp (.orLeft .hole u₂)
       if C.leafSize + u₂.leafSize ≤ k then nnfHeavySpine k u₁ C1 else .cut C1 u₁
 
-private def nnfContextLeafCountVar {n : ℕ} (i : Fin n) : DMContext n → ℕ
+private def dmContextOcc {n : ℕ} (i : Fin n) : DMContext n → ℕ
   | .hole => 0
-  | .andLeft C G => nnfContextLeafCountVar i C + nnfLeafCountVar i G
-  | .andRight F C => nnfLeafCountVar i F + nnfContextLeafCountVar i C
-  | .orLeft C G => nnfContextLeafCountVar i C + nnfLeafCountVar i G
-  | .orRight F C => nnfLeafCountVar i F + nnfContextLeafCountVar i C
+  | .andLeft C G => dmContextOcc i C + G.occ i
+  | .andRight F C => F.occ i + dmContextOcc i C
+  | .orLeft C G => dmContextOcc i C + G.occ i
+  | .orRight F C => F.occ i + dmContextOcc i C
 
-private theorem nnfLeafCountVar_plug {n : ℕ} (i : Fin n) (C : DMContext n) (H : DMFormula n) :
-    nnfLeafCountVar i (C.plug H) = nnfContextLeafCountVar i C + nnfLeafCountVar i H := by
+private theorem occ_plug {n : ℕ} (i : Fin n) (C : DMContext n) (H : DMFormula n) :
+    (C.plug H).occ i = dmContextOcc i C + H.occ i := by
   induction C with
-  | hole => simp [DMContext.plug, nnfContextLeafCountVar]
+  | hole => simp [DMContext.plug, dmContextOcc]
   | andLeft _ _ ih | andRight _ _ ih | orLeft _ _ ih | orRight _ _ ih =>
-    simp only [DMContext.plug, nnfLeafCountVar, nnfContextLeafCountVar, ih]; omega
+    simp only [DMContext.plug, DMFormula.occ_and, DMFormula.occ_or, dmContextOcc, ih]; omega
 
 private theorem nnfHeavySpine_spec {n k : ℕ} (hk : 1 ≤ k) :
     ∀ (u : DMFormula n) (C : DMContext n),
@@ -253,27 +251,26 @@ private theorem mux_macroTree_spec {n k : ℕ} {F H : DMFormula n} {C' : DMConte
     {Tmid : MacroTree n} (hFeq : F = C'.plug H) (hC' : C'.leafSize ≤ 2 * k)
     (hsz : ∀ G ∈ Tmid.leaves, G.leafSize ≤ 2 * k)
     (hev : ∀ x : BitString n, Tmid.eval x = H.eval x)
-    (hvar : ∀ i : Fin n, (Tmid.leaves.map (nnfLeafCountVar i)).sum ≤ 2 * nnfLeafCountVar i H) :
+    (hvar : ∀ i : Fin n, (Tmid.leaves.map (DMFormula.occ i)).sum ≤ 2 * H.occ i) :
     let M : MacroTree n :=
       .or (.and Tmid (.leaf (nnfSimplify (C'.plug (.const true)))))
         (.leaf (nnfSimplify (C'.plug (.const false))))
     (∀ G ∈ M.leaves, G.leafSize ≤ 2 * k) ∧
     (∀ x : BitString n, M.eval x = F.eval x) ∧
-    (∀ i : Fin n, (M.leaves.map (nnfLeafCountVar i)).sum ≤ 2 * nnfLeafCountVar i F) := by
+    (∀ i : Fin n, (M.leaves.map (DMFormula.occ i)).sum ≤ 2 * F.occ i) := by
   have hB_sz : ∀ c : Bool, (nnfSimplify (C'.plug (.const c))).leafSize ≤ 2 * k := fun c =>
     (leafSize_nnfSimplify_le _).trans (by simp; omega)
   have hBi : ∀ (c : Bool) (i : Fin n),
-      nnfLeafCountVar i (nnfSimplify (C'.plug (.const c))) ≤ nnfContextLeafCountVar i C' :=
-    fun c i => (nnfLeafCountVar_simplify_le i _).trans
-      (by simp only [nnfLeafCountVar_plug, nnfLeafCountVar, Nat.add_zero, le_refl])
+      (nnfSimplify (C'.plug (.const c))).occ i ≤ dmContextOcc i C' :=
+    fun c i => (occ_nnfSimplify_le i _).trans
+      (by simp only [occ_plug, DMFormula.occ_const, Nat.add_zero, le_refl])
   refine ⟨fun G hG => ?_, fun x => ?_, fun i => ?_⟩
   · simp only [MacroTree.leaves, List.mem_append, List.mem_singleton] at hG
     rcases hG with (h1 | rfl) | rfl
     exacts [hsz G h1, hB_sz true, hB_sz false]
   · rw [hFeq, C'.eval_plug_eq_or_and]
     simp [MacroTree.eval, eval_nnfSimplify, hev x]
-  · have hFi : nnfLeafCountVar i F = nnfContextLeafCountVar i C' + nnfLeafCountVar i H := by
-      rw [hFeq, nnfLeafCountVar_plug]
+  · have hFi : F.occ i = dmContextOcc i C' + H.occ i := by rw [hFeq, occ_plug]
     have hb0 := hBi false i
     have hb1 := hBi true i
     have hv := hvar i
@@ -288,7 +285,7 @@ private theorem nnfDecompAux_spec {n k : ℕ} (hk : 1 ≤ k) :
       (∀ x : BitString n, M.eval x = F.eval x) ∧
       (F.leafSize ≤ k → M.leaves.length ≤ 1) ∧
       (k < F.leafSize → 2 * k * (M.leaves.length + 2) ≤ 6 * F.leafSize) ∧
-      (∀ i : Fin n, (M.leaves.map (nnfLeafCountVar i)).sum ≤ 2 * nnfLeafCountVar i F) := by
+      (∀ i : Fin n, (M.leaves.map (DMFormula.occ i)).sum ≤ 2 * F.occ i) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -331,11 +328,11 @@ private theorem nnfDecompAux_spec {n k : ℕ} (hk : 1 ≤ k) :
         have hmid_ev : ∀ x, Tmid.eval x =
             (if isOr then DMFormula.or u₁ u₂ else .and u₁ u₂).eval x := fun x => by
           cases isOr <;> simp [Tmid, MacroTree.eval, hev₁ x, hev₂ x]
-        have hmid_var : ∀ i, (Tmid.leaves.map (nnfLeafCountVar i)).sum ≤
-            2 * nnfLeafCountVar i (if isOr then DMFormula.or u₁ u₂ else .and u₁ u₂) := fun i => by
+        have hmid_var : ∀ i, (Tmid.leaves.map (DMFormula.occ i)).sum ≤
+            2 * (if isOr then DMFormula.or u₁ u₂ else .and u₁ u₂).occ i := fun i => by
           have h1 := hvar₁ i
           have h2 := hvar₂ i
-          cases isOr <;> simp [Tmid, MacroTree.leaves, nnfLeafCountVar] <;> omega
+          cases isOr <;> simp [Tmid, MacroTree.leaves] <;> omega
         obtain ⟨hsz, hev, hvar⟩ := mux_macroTree_spec heq (by omega) hmid_sz hmid_ev hmid_var
         refine ⟨hsz, hev, fun _ => by omega, fun _ => ?_, hvar⟩
         have h1 := hlen₁ hu₁
@@ -363,7 +360,7 @@ theorem nnfDecomp_spec {n k : ℕ} (hk : 1 ≤ k) (F : DMFormula n) :
     (∀ G ∈ M.leaves, G.leafSize ≤ 2 * k) ∧
     (∀ x : BitString n, M.eval x = F.eval x) ∧
     k * M.leaves.length ≤ 3 * F.leafSize + k ∧
-    (∀ i : Fin n, (M.leaves.map (nnfLeafCountVar i)).sum ≤ 2 * nnfLeafCountVar i F) := by
+    (∀ i : Fin n, (M.leaves.map (DMFormula.occ i)).sum ≤ 2 * F.occ i) := by
   obtain ⟨hsz, hev, hle, hgt, hvar⟩ := nnfDecompAux_spec hk F.leafSize F le_rfl
   refine ⟨hsz, hev, ?_, hvar⟩
   dsimp only [nnfDecomp]
@@ -568,10 +565,9 @@ private theorem heavySpineToks_match {n k : ℕ} :
   | and u₁ u₂ ih₁ ih₂ | or u₁ u₂ ih₁ ih₂ =>
     intro C m hm
     obtain ⟨m', rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ m by simp [nnfToTokens] at hm; omega)
-    have hlen1 : (nnfToTokens u₁).length ≤ m' := by
-      simp only [nnfToTokens, List.cons_append, List.length_cons, List.length_append] at hm; omega
-    have hlen2 : (nnfToTokens u₂).length ≤ m' := by
-      simp only [nnfToTokens, List.cons_append, List.length_cons, List.length_append] at hm; omega
+    have hlen : (nnfToTokens u₁).length ≤ m' ∧ (nnfToTokens u₂).length ≤ m' := by
+      simp only [nnfToTokens, List.cons_append, List.length_cons, List.length_append] at hm
+      omega
     rw [Function.iterate_succ_apply]
     dsimp only [spineWalkStep, nnfToTokens, List.cons_append]
     simp only [Bool.false_eq_true, ↓reduceIte, decide_true, Bool.true_or, Bool.or_true,
@@ -585,28 +581,22 @@ private theorem heavySpineToks_match {n k : ℕ} :
     · have hbf : (decide (k < u₁.leafSize) && decide (k < u₂.leafSize)) = false := by
         by_cases h1 : k < u₁.leafSize <;> by_cases h2 : k < u₂.leafSize <;> simp_all
       simp only [hboth, hbf, Bool.false_eq_true, ↓reduceIte]
-      by_cases h1 : u₁.leafSize ≤ k
-      · simp only [h1, ↓reduceIte]
-        by_cases hsum : C.leafSize + u₁.leafSize ≤ k
-        · simp only [hsum, ↓reduceIte]
-          first
+      by_cases h1 : u₁.leafSize ≤ k <;> simp only [h1, ↓reduceIte]
+      · split_ifs with hsum
+        · first
           | simpa only [ctxToPair_comp, ctxToPair, List.nil_append, List.append_nil] using
-              ih₂ (C.comp (.andRight u₁ .hole)) m' hlen2
+              ih₂ (C.comp (.andRight u₁ .hole)) m' hlen.2
           | simpa only [ctxToPair_comp, ctxToPair, List.nil_append, List.append_nil] using
-              ih₂ (C.comp (.orRight u₁ .hole)) m' hlen2
-        · simp only [hsum, ↓reduceIte]
-          rw [spineWalkStep_done k _ rfl]
+              ih₂ (C.comp (.orRight u₁ .hole)) m' hlen.2
+        · rw [spineWalkStep_done k _ rfl]
           simp [ctxToPair_comp, ctxToPair]
-      · simp only [h1, ↓reduceIte]
-        by_cases hsum : C.leafSize + u₂.leafSize ≤ k
-        · simp only [hsum, ↓reduceIte]
-          first
+      · split_ifs with hsum
+        · first
           | simpa only [ctxToPair_comp, ctxToPair, List.nil_append, List.append_nil] using
-              ih₁ (C.comp (.andLeft .hole u₂)) m' hlen1
+              ih₁ (C.comp (.andLeft .hole u₂)) m' hlen.1
           | simpa only [ctxToPair_comp, ctxToPair, List.nil_append, List.append_nil] using
-              ih₁ (C.comp (.orLeft .hole u₂)) m' hlen1
-        · simp only [hsum, ↓reduceIte]
-          rw [spineWalkStep_done k _ rfl]
+              ih₁ (C.comp (.orLeft .hole u₂)) m' hlen.1
+        · rw [spineWalkStep_done k _ rfl]
           simp [ctxToPair_comp, ctxToPair]
 
 /-- Iterative worklist step for `macroTreeDecompToks`. -/
@@ -663,31 +653,35 @@ private theorem macroDecompStep_emit_prefix (k : ℕ) (hdr : List MacroTok)
     rw [ih (fun x hx => hhdr x (List.mem_cons_of_mem _ hx)) (out ++ [t]),
       List.append_assoc, List.singleton_append]
 
+private abbrev muxTail {n : ℕ} (C' : DMContext n) : List MacroTok :=
+  [⟨0, nnfToTokens (nnfSimplify (C'.plug (.const true)))⟩,
+   ⟨0, nnfToTokens (nnfSimplify (C'.plug (.const false)))⟩]
+
 private theorem macroDecompStep_emit_mux {n k : ℕ} (C' : DMContext n)
-    (hC' : C'.leafSize ≤ 2 * k) (hdr midWork midOut out rest : List MacroTok)
-    (hhdr : ∀ t ∈ hdr, t.tag ≠ 0 ∨ leafCountToks t.comp ≤ 2 * k)
-    (sm : ℕ)
-    (hmid : (macroDecompStep k)^[sm]
-      (out ++ hdr, midWork ++ [⟨0, nnfToTokens (nnfSimplify (C'.plug (.const true)))⟩,
-        ⟨0, nnfToTokens (nnfSimplify (C'.plug (.const false)))⟩] ++ rest) =
-      (out ++ hdr ++ midOut, [⟨0, nnfToTokens (nnfSimplify (C'.plug (.const true)))⟩,
-        ⟨0, nnfToTokens (nnfSimplify (C'.plug (.const false)))⟩] ++ rest)) :
-    let tail : List MacroTok :=
-      [⟨0, nnfToTokens (nnfSimplify (C'.plug (.const true)))⟩,
-       ⟨0, nnfToTokens (nnfSimplify (C'.plug (.const false)))⟩]
-    (macroDecompStep k)^[2 + (sm + hdr.length)] (out, hdr ++ (midWork ++ tail ++ rest)) =
-      (out ++ hdr ++ midOut ++ tail, rest) := by
-  intro tail
-  have htail : ∀ t ∈ tail, t.tag ≠ 0 ∨ leafCountToks t.comp ≤ 2 * k := fun t ht => by
-    simp only [tail, List.mem_cons, List.not_mem_nil, or_false] at ht
+    (hC' : C'.leafSize ≤ 2 * k) (F : DMFormula n) (T : MacroTree n)
+    (hdr midWork midOut out rest : List MacroTok)
+    (hhdr : ∀ t ∈ hdr, t.tag ≠ 0 ∨ leafCountToks t.comp ≤ 2 * k) (sm : ℕ)
+    (hmid : (macroDecompStep k)^[sm] (out ++ hdr, midWork ++ muxTail C' ++ rest) =
+      (out ++ hdr ++ midOut, muxTail C' ++ rest))
+    (h1 : macroDecompStep k (out, ⟨0, nnfToTokens F⟩ :: rest) =
+      (out, hdr ++ (midWork ++ muxTail C' ++ rest)))
+    (hs : 2 + (sm + hdr.length) + 1 ≤ max 1 (20 * F.leafSize - 10))
+    (hmt : out ++ hdr ++ midOut ++ muxTail C' = out ++ macroTreeToTokens T) :
+    ∃ s ≤ max 1 (20 * F.leafSize - 10),
+      (macroDecompStep k)^[s] (out, ⟨0, nnfToTokens F⟩ :: rest) =
+        (out ++ macroTreeToTokens T, rest) := by
+  have htail : ∀ t ∈ muxTail C', t.tag ≠ 0 ∨ leafCountToks t.comp ≤ 2 * k := fun t ht => by
+    simp only [muxTail, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl <;>
       exact Or.inr (by
         rw [leafCountToks_nnfToTokens]
         exact (leafSize_nnfSimplify_le _).trans (by simp; omega))
-  rw [Function.iterate_add_apply, Function.iterate_add_apply,
-    macroDecompStep_emit_prefix k hdr hhdr out (midWork ++ tail ++ rest), hmid,
-    show (2 : ℕ) = tail.length from rfl,
-    macroDecompStep_emit_prefix k tail htail (out ++ hdr ++ midOut) rest]
+  refine ⟨2 + (sm + hdr.length) + 1, hs, ?_⟩
+  rw [Function.iterate_add_apply, Function.iterate_one, h1, Function.iterate_add_apply,
+    Function.iterate_add_apply,
+    macroDecompStep_emit_prefix k hdr hhdr out (midWork ++ muxTail C' ++ rest), hmid,
+    show (2 : ℕ) = (muxTail C').length from rfl,
+    macroDecompStep_emit_prefix k (muxTail C') htail (out ++ hdr ++ midOut) rest, hmt]
 
 private theorem macroDecompStep_exact_nnf {n k : ℕ} (hk : 1 ≤ k) :
     ∀ (fuel : ℕ) (F : DMFormula n), F.leafSize ≤ fuel →
@@ -698,8 +692,7 @@ private theorem macroDecompStep_exact_nnf {n k : ℕ} (hk : 1 ≤ k) :
   intro fuel
   induction fuel with
   | zero =>
-    intro F hF out rest
-    exact ⟨1, le_max_left _ _, by
+    exact fun F hF out rest => ⟨1, le_max_left _ _, by
       simp [macroDecompStep, nnfDecompAux, macroTreeToTokens, leafCountToks_nnfToTokens,
         show F.leafSize ≤ 2 * k by omega]⟩
   | succ fuel ih =>
@@ -707,25 +700,8 @@ private theorem macroDecompStep_exact_nnf {n k : ℕ} (hk : 1 ≤ k) :
     by_cases hsmall : F.leafSize ≤ 2 * k
     · exact ⟨1, le_max_left _ _, by
         simp [macroDecompStep, nnfDecompAux, hsmall, macroTreeToTokens, leafCountToks_nnfToTokens]⟩
-    · have hsp_spec := nnfHeavySpine_spec hk F .hole (by simp)
-        (by simp only [DMContext.leafSize_hole, Nat.zero_add]; omega)
+    · have hsp_spec := nnfHeavySpine_spec hk F .hole (by simp) (by simp; omega)
       have hwalk := heavySpineToks_match (k := k) F .hole (nnfToTokens F).length le_rfl
-      have hctx (C' : DMContext n) :
-          simplifyNnfToks ((ctxToPair C').1 ++ [⟨2, 0⟩] ++ (ctxToPair C').2) =
-            nnfToTokens (nnfSimplify (C'.plug (.const false))) ∧
-          simplifyNnfToks ((ctxToPair C').1 ++ [⟨3, 0⟩] ++ (ctxToPair C').2) =
-            nnfToTokens (nnfSimplify (C'.plug (.const true))) :=
-        ⟨by simpa using simplifyNnfToks_ctx_const C' false rfl rfl,
-         by simpa using simplifyNnfToks_ctx_const C' true rfl rfl⟩
-      have h1step : macroDecompStep k (out, ⟨0, nnfToTokens F⟩ :: rest) =
-          let sp := heavySpineToks k (nnfToTokens F)
-          let b0 := simplifyNnfToks (sp.ctxL ++ [⟨2, 0⟩] ++ sp.ctxR)
-          let b1 := simplifyNnfToks (sp.ctxL ++ [⟨3, 0⟩] ++ sp.ctxR)
-          if sp.isBranch then
-            (out, ⟨2, []⟩ :: ⟨1, []⟩ :: (if sp.isOr then ⟨2, []⟩ else ⟨1, []⟩) ::
-              ⟨0, sp.u1⟩ :: ⟨0, sp.u2⟩ :: ⟨0, b1⟩ :: ⟨0, b0⟩ :: rest)
-          else (out, ⟨2, []⟩ :: ⟨1, []⟩ :: ⟨0, sp.u1⟩ :: ⟨0, b1⟩ :: ⟨0, b0⟩ :: rest) := by
-        simp [macroDecompStep, leafCountToks_nnfToTokens, hsmall]
       dsimp only [nnfDecompAux]
       rw [ite_eq_right hsmall]
       cases hres : nnfHeavySpine k F .hole with
@@ -734,65 +710,46 @@ private theorem macroDecompStep_exact_nnf {n k : ℕ} (hk : 1 ≤ k) :
         obtain ⟨heq, hC', hu₁, hu₂⟩ := hsp_spec
         obtain ⟨_, hbr, hor, hL, hR, hu1_eq, hu2_eq⟩ := hwalk
         have hFleaf : F.leafSize = C'.leafSize + u₁.leafSize + u₂.leafSize := by
-          change F = _ at heq
-          rw [heq, DMContext.leafSize_plug]
-          cases isOr <;> simp <;> omega
-        let opTok : MacroTok := if isOr then ⟨2, []⟩ else ⟨1, []⟩
-        let hdr : List MacroTok := [⟨2, []⟩, ⟨1, []⟩, opTok]
-        let tail : List MacroTok :=
-          [⟨0, nnfToTokens (nnfSimplify (C'.plug (.const true)))⟩,
-           ⟨0, nnfToTokens (nnfSimplify (C'.plug (.const false)))⟩]
+          change F = _ at heq; rw [heq, DMContext.leafSize_plug]; cases isOr <;> simp <;> omega
+        let hdr : List MacroTok := [⟨2, []⟩, ⟨1, []⟩, if isOr then ⟨2, []⟩ else ⟨1, []⟩]
+        let t₁ := macroTreeToTokens (nnfDecompAux k fuel u₁)
+        let t₂ := macroTreeToTokens (nnfDecompAux k fuel u₂)
         obtain ⟨s₁, hs₁, hit₁⟩ :=
-          ih u₁ (by omega) (out ++ hdr) (⟨0, nnfToTokens u₂⟩ :: (tail ++ rest))
-        obtain ⟨s₂, hs₂, hit₂⟩ := ih u₂ (by omega)
-          (out ++ hdr ++ macroTreeToTokens (nnfDecompAux k fuel u₁)) (tail ++ rest)
-        have hmid : (macroDecompStep k)^[s₂ + s₁]
-            (out ++ hdr, [⟨0, nnfToTokens u₁⟩, ⟨0, nnfToTokens u₂⟩] ++ tail ++ rest) =
-            (out ++ hdr ++ (macroTreeToTokens (nnfDecompAux k fuel u₁) ++
-              macroTreeToTokens (nnfDecompAux k fuel u₂)), tail ++ rest) := by
-          rw [Function.iterate_add_apply, List.append_assoc]
-          exact (congrArg _ hit₁).trans (hit₂.trans (by simp [List.append_assoc]))
-        have hmux := macroDecompStep_emit_mux C' (by omega) hdr
-          [⟨0, nnfToTokens u₁⟩, ⟨0, nnfToTokens u₂⟩]
-          (macroTreeToTokens (nnfDecompAux k fuel u₁) ++
-            macroTreeToTokens (nnfDecompAux k fuel u₂)) out rest
-          (fun t ht => by
-            simp only [hdr, List.mem_cons, List.not_mem_nil, or_false] at ht
-            rcases ht with rfl | rfl | rfl <;> first | exact Or.inl (by decide) |
-              exact Or.inl (by cases isOr <;> decide)) (s₂ + s₁) hmid
-        refine ⟨1 + 3 + s₁ + s₂ + 2, by omega, ?_⟩
-        rw [show 1 + 3 + s₁ + s₂ + 2 = (2 + (s₂ + s₁ + hdr.length)) + 1 from
-              (by omega : 1 + 3 + s₁ + s₂ + 2 = 2 + (s₂ + s₁ + 3) + 1),
-          Function.iterate_add_apply, Function.iterate_one, h1step]
-        dsimp only [ctxToPair] at hbr hor hL hR hu1_eq hu2_eq
-        simp only [heavySpineToks, hbr, hor, hL, hR, hu1_eq, hu2_eq, ↓reduceIte,
-          (hctx C').1, (hctx C').2]
-        exact hmux.trans (by cases isOr <;> simp [hdr, opTok, macroTreeToTokens, List.append_assoc])
+          ih u₁ (by omega) (out ++ hdr) (⟨0, nnfToTokens u₂⟩ :: (muxTail C' ++ rest))
+        obtain ⟨s₂, hs₂, hit₂⟩ := ih u₂ (by omega) (out ++ hdr ++ t₁) (muxTail C' ++ rest)
+        refine macroDecompStep_emit_mux C' (by omega) F _ hdr
+          [⟨0, nnfToTokens u₁⟩, ⟨0, nnfToTokens u₂⟩] (t₁ ++ t₂) out rest
+          (fun t ht => Or.inl (by
+            rcases (by simpa [hdr] using ht) with rfl | rfl | rfl <;> cases isOr <;> decide))
+          (s₂ + s₁)
+          (by rw [Function.iterate_add_apply, List.append_assoc, List.cons_append,
+                List.cons_append, List.nil_append, hit₁, hit₂, List.append_assoc])
+          (by dsimp only [ctxToPair] at hbr hor hL hR hu1_eq hu2_eq
+              simp [macroDecompStep, leafCountToks_nnfToTokens, hsmall, heavySpineToks, hbr, hor,
+                hL, hR, hu1_eq, hu2_eq, hdr, muxTail,
+                by simpa using simplifyNnfToks_ctx_const C' false rfl rfl,
+                by simpa using simplifyNnfToks_ctx_const C' true rfl rfl])
+          (by simp only [hdr, List.length_cons, List.length_nil]; omega)
+          (by cases isOr <;> simp [hdr, muxTail, t₁, t₂, macroTreeToTokens, List.append_assoc])
       | cut C' v =>
         rw [hres] at hsp_spec hwalk
         obtain ⟨heq, hClo, hChi⟩ := hsp_spec
         obtain ⟨_, hbr, hL, hR, hv_eq⟩ := hwalk
         have hFleaf : F.leafSize = C'.leafSize + v.leafSize := by
-          change F = _ at heq
-          rw [heq, DMContext.leafSize_plug]
+          change F = _ at heq; rw [heq, DMContext.leafSize_plug]
         let hdr : List MacroTok := [⟨2, []⟩, ⟨1, []⟩]
-        let tail : List MacroTok :=
-          [⟨0, nnfToTokens (nnfSimplify (C'.plug (.const true)))⟩,
-           ⟨0, nnfToTokens (nnfSimplify (C'.plug (.const false)))⟩]
-        obtain ⟨sv, hsv, hitv⟩ := ih v (by omega) (out ++ hdr) (tail ++ rest)
-        have hmux := macroDecompStep_emit_mux C' hChi hdr [⟨0, nnfToTokens v⟩]
+        obtain ⟨sv, hsv, hitv⟩ := ih v (by omega) (out ++ hdr) (muxTail C' ++ rest)
+        refine macroDecompStep_emit_mux C' hChi F _ hdr [⟨0, nnfToTokens v⟩]
           (macroTreeToTokens (nnfDecompAux k fuel v)) out rest
-          (fun t ht => by
-            simp only [hdr, List.mem_cons, List.not_mem_nil, or_false] at ht
-            rcases ht with rfl | rfl <;> exact Or.inl (by decide)) sv hitv
-        refine ⟨1 + 2 + sv + 2, by omega, ?_⟩
-        rw [show 1 + 2 + sv + 2 = (2 + (sv + hdr.length)) + 1 from
-              (by omega : 1 + 2 + sv + 2 = 2 + (sv + 2) + 1),
-          Function.iterate_add_apply, Function.iterate_one, h1step]
-        dsimp only [ctxToPair] at hbr hL hR hv_eq
-        simp only [heavySpineToks, hbr, hL, hR, hv_eq, Bool.false_eq_true, ↓reduceIte,
-          (hctx C').1, (hctx C').2]
-        exact hmux.trans (by simp [hdr, macroTreeToTokens, List.append_assoc])
+          (fun t ht => Or.inl (by rcases (by simpa [hdr] using ht) with rfl | rfl <;> decide))
+          sv (by simpa [List.append_assoc] using hitv)
+          (by dsimp only [ctxToPair] at hbr hL hR hv_eq
+              simp [macroDecompStep, leafCountToks_nnfToTokens, hsmall, heavySpineToks, hbr, hL, hR,
+                hv_eq, hdr, muxTail,
+                by simpa using simplifyNnfToks_ctx_const C' false rfl rfl,
+                by simpa using simplifyNnfToks_ctx_const C' true rfl rfl])
+          (by simp only [hdr, List.length_cons, List.length_nil]; omega)
+          (by simp [hdr, muxTail, macroTreeToTokens, List.append_assoc])
 
 theorem macroTreeDecompToks_eq {n k : ℕ} (hk : 1 ≤ k) (F : DMFormula n) :
     macroTreeDecompToks k (nnfToTokens F) = macroTreeToTokens (nnfDecomp k F) := by
@@ -877,23 +834,23 @@ theorem leafSize_nnfRestrict_le {n : ℕ} (ρ : PartialAssignment (Fin n)) (G : 
   | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [nnfRestrict, DMFormula.leafSize_and, DMFormula.leafSize_or]; omega
 
-theorem nnfLeafCountVar_nnfRestrict_eq_zero {n : ℕ} (ρ : PartialAssignment (Fin n))
+theorem occ_nnfRestrict_eq_zero {n : ℕ} (ρ : PartialAssignment (Fin n))
     {i : Fin n} (hi : ρ i ≠ none) (G : DMFormula n) :
-    nnfLeafCountVar i (nnfRestrict ρ G) = 0 := by
+    (nnfRestrict ρ G).occ i = 0 := by
   induction G with
-  | const _ => simp [nnfRestrict, nnfLeafCountVar]
+  | const _ => simp [nnfRestrict]
   | lit j _ =>
     by_cases hji : j = i
     · subst hji
       cases hρ : ρ j with
       | none => exact absurd hρ hi
-      | some _ => simp [nnfRestrict, hρ, nnfLeafCountVar]
-    · cases hρ : ρ j <;> simp [nnfRestrict, hρ, nnfLeafCountVar, hji]
-  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, nnfLeafCountVar, ihA, ihB]
+      | some _ => simp [nnfRestrict, hρ]
+    · cases hρ : ρ j <;> simp [nnfRestrict, hρ, hji]
+  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, ihA, ihB]
 
-private theorem nnfLeafCountVar_pos_of_mem_varsOfNnfToks {n u : ℕ} (hult : u < n)
+private theorem occ_pos_of_mem_varsOfNnfToks {n u : ℕ} (hult : u < n)
     (F : DMFormula n) (hu : u ∈ varsOfNnfToks (nnfToTokens F)) :
-    0 < nnfLeafCountVar ⟨u, hult⟩ F := by
+    0 < F.occ ⟨u, hult⟩ := by
   rw [mem_varsOfNnfToks_iff] at hu
   obtain ⟨t, ht, htg, htu⟩ := hu
   induction F with
@@ -902,16 +859,16 @@ private theorem nnfLeafCountVar_pos_of_mem_varsOfNnfToks {n u : ℕ} (hult : u <
   | lit j p =>
     cases p <;> simp only [nnfToTokens, List.mem_singleton] at ht <;> subst ht <;>
       · have hji : j = ⟨u, hult⟩ := Fin.ext htu
-        simp [nnfLeafCountVar, hji]
+        simp [hji]
   | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.mem_cons, List.mem_append] at ht
     rcases ht with rfl | hA | hB
     · simp at htg
     · have := ihA hA
-      simp only [nnfLeafCountVar]
+      simp only [DMFormula.occ_and, DMFormula.occ_or]
       omega
     · have := ihB hB
-      simp only [nnfLeafCountVar]
+      simp only [DMFormula.occ_and, DMFormula.occ_or]
       omega
 
 /-- Reassemble one `MacroTok` under `rho` using canonicalizer `table`. -/
@@ -929,7 +886,7 @@ def reassembleMacroTree (v : ℕ) (table : List MinNnfEntry)
     (rho : List (ℕ × Bool)) (mt : List MacroTok) : List NnfTok :=
   simplifyNnfToks (mt.flatMap (reassembleMacroTok v table rho))
 
-theorem reassembleMacroTree_spec {n v cap : ℕ} (hv : 1 ≤ v)
+theorem reassembleMacroTree_spec {n v cap : ℕ}
     (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap)
     (ρ : PartialAssignment (Fin n)) (rho : List (ℕ × Bool))
     (hrho : ∀ i : Fin n, (rho.find? fun p => decide (p.1 = i.val)).map Prod.snd = ρ i)
@@ -939,7 +896,7 @@ theorem reassembleMacroTree_spec {n v cap : ℕ} (hv : 1 ≤ v)
       (∀ x : BitString n, H.eval x = M.eval (ρ.fill x)) ∧
       H.leafSize ≤ (M.leaves.map fun G => Boolean.formulaSize (G.eval ∘ ρ.fill)).sum ∧
       H.IsConstOrNoConst ∧
-      ∀ i : Fin n, nnfLeafCountVar i H ≠ 0 → ρ i = none := by
+      ∀ i : Fin n, H.occ i ≠ 0 → ρ i = none := by
   classical
   have hleaf : ∀ G : DMFormula n, G.leafSize ≤ v →
       ∃ HG : DMFormula n,
@@ -947,19 +904,19 @@ theorem reassembleMacroTree_spec {n v cap : ℕ} (hv : 1 ≤ v)
           nnfToTokens HG ∧
         HG.eval = G.eval ∘ ρ.fill ∧
         HG.leafSize = Boolean.formulaSize (G.eval ∘ ρ.fill) ∧
-        ∀ i : Fin n, nnfLeafCountVar i HG ≠ 0 → ρ i = none := by
+        ∀ i : Fin n, HG.occ i ≠ 0 → ρ i = none := by
     intro G hGv
     let Gr := nnfSimplify (nnfRestrict ρ G)
     have hGr_ev : Gr.eval = G.eval ∘ ρ.fill := funext fun x =>
       (eval_nnfSimplify _ x).trans (eval_nnfRestrict ρ G x)
-    obtain ⟨HG, hHG_tok, _, hHG_ev, hHG_sz, _, hHG_vars⟩ := canonWithTable_spec hv hcap Gr
+    obtain ⟨HG, hHG_tok, _, hHG_ev, hHG_sz, _, hHG_vars⟩ := canonWithTable_spec hcap Gr
       ((leafSize_nnfSimplify_le _).trans ((leafSize_nnfRestrict_le ρ G).trans hGv))
     refine ⟨HG, by rw [restrictNnfToks_eq ρ rho hrho G]; exact hHG_tok,
       hHG_ev.trans hGr_ev, hHG_sz.trans (congrArg Boolean.formulaSize hGr_ev), fun i hi => ?_⟩
     by_contra hne
-    have h0 : nnfLeafCountVar i Gr = 0 := Nat.le_zero.1 <|
-      (nnfLeafCountVar_simplify_le i _).trans (by rw [nnfLeafCountVar_nnfRestrict_eq_zero ρ hne G])
-    have hpos := nnfLeafCountVar_pos_of_mem_varsOfNnfToks i.isLt Gr (hHG_vars i hi)
+    have h0 : Gr.occ i = 0 := Nat.le_zero.1 <|
+      (occ_nnfSimplify_le i _).trans (by rw [occ_nnfRestrict_eq_zero ρ hne G])
+    have hpos := occ_pos_of_mem_varsOfNnfToks i.isLt Gr (hHG_vars i hi)
     simp only [Fin.eta] at hpos; omega
   let pick (G : DMFormula n) : DMFormula n :=
     if h : G.leafSize ≤ v then Classical.choose (hleaf G h) else G
@@ -995,10 +952,10 @@ theorem reassembleMacroTree_spec {n v cap : ℕ} (hv : 1 ≤ v)
         simp only [pick, hGv, ↓reduceDIte]
         exact (Classical.choose_spec (hleaf G hGv)).2.2.1,
     nnfSimplify_isConstOrNoConst raw, fun i hi => ?_⟩
-  have hraw_ne : nnfLeafCountVar i raw ≠ 0 := by
-    have := nnfLeafCountVar_simplify_le i raw; omega
-  rw [MacroTree.nnfLeafCountVar_flattenWith] at hraw_ne
-  obtain ⟨c, hc, hne0⟩ : ∃ c ∈ M.leaves.map (fun G => nnfLeafCountVar i (pick G)), c ≠ 0 := by
+  have hraw_ne : raw.occ i ≠ 0 := by
+    have := occ_nnfSimplify_le i raw; omega
+  rw [MacroTree.occ_flattenWith] at hraw_ne
+  obtain ⟨c, hc, hne0⟩ : ∃ c ∈ M.leaves.map (fun G => (pick G).occ i), c ≠ 0 := by
     by_contra hall; push Not at hall; exact hraw_ne (List.sum_eq_zero hall)
   obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hc
   have hGv := hMsz G hG
@@ -1449,22 +1406,14 @@ private theorem chooseFreeStep_pot_le {v a n' B_X mLo : ℕ}
     have hrem_eq : rem = vs'.length + 1 := by simpa using hlen.symm
     have hmart := condPot_martingale (v := v) (a := a) (n' := n') (B_X := B_X) (mLo := mLo)
       (c := c) (rem := vs'.length) (by omega) table comps (hdisj u (List.mem_cons_self ..))
-    have hmin_le : ∀ {pIn pOut P : ℕ}, pIn + (2 ^ a - 1) * pOut = 2 ^ a * P →
-        (if pIn ≤ pOut then pIn else pOut) ≤ P := fun {pIn pOut P} h => by
-      have h2a : 1 ≤ 2 ^ a := Nat.one_le_two_pow
-      have h1a : 2 ^ a = 1 + (2 ^ a - 1) := by omega
-      split_ifs with hle
-      · refine Nat.le_of_mul_le_mul_left ?_ (Nat.two_pow_pos a)
-        calc 2 ^ a * pIn = (1 + (2 ^ a - 1)) * pIn := by rw [← h1a]
-          _ = pIn + (2 ^ a - 1) * pIn := by rw [Nat.add_mul, Nat.one_mul]
-          _ ≤ pIn + (2 ^ a - 1) * pOut := Nat.add_le_add_left (Nat.mul_le_mul_left _ hle) _
-          _ = 2 ^ a * P := h
-      · refine Nat.le_of_mul_le_mul_left ?_ (Nat.two_pow_pos a)
-        calc 2 ^ a * pOut = (1 + (2 ^ a - 1)) * pOut := by rw [← h1a]
-          _ = pOut + (2 ^ a - 1) * pOut := by rw [Nat.add_mul, Nat.one_mul]
-          _ ≤ pIn + (2 ^ a - 1) * pOut := Nat.add_le_add_right (Nat.le_of_not_le hle) _
-          _ = 2 ^ a * P := h
-    have hstep_le := hmin_le hmart
+    have hstep_le :
+        (if condPot v table a n' B_X mLo comps ((u, true) :: dec) (c + 1) vs'.length ≤
+            condPot v table a n' B_X mLo comps ((u, false) :: dec) c vs'.length
+          then condPot v table a n' B_X mLo comps ((u, true) :: dec) (c + 1) vs'.length
+          else condPot v table a n' B_X mLo comps ((u, false) :: dec) c vs'.length) ≤
+        condPot v table a n' B_X mLo comps dec c (vs'.length + 1) := by
+      have h1a : 2 ^ a = 1 + (2 ^ a - 1) := by have := Nat.one_le_two_pow (n := a); omega
+      split_ifs <;> nlinarith
     have hcomb : ∀ (b : Bool),
         let c1 := c + b.toNat
         condPot v table a n' B_X mLo comps ((u, b) :: dec) c1 vs'.length ≤
@@ -1497,14 +1446,8 @@ private theorem chooseFreeStep_pot_le {v a n' B_X mLo : ℕ}
         (fun h => Or.inr (List.mem_cons_of_mem _ h)),
         fun w hw => (List.mem_cons.1 hw).elim (fun h => h.symm ▸ ⟨b, hfu⟩) (hfind1 w),
         hpot1.trans hle_b⟩
-      dsimp only [c1] at hfu hc1 ⊢
-      cases b
-      · simp only [Bool.toNat_false, Nat.add_zero] at hfu hc1 ⊢
-        simp only [List.filter_cons, hfu, Bool.false_eq_true, ↓reduceIte] at hc1 ⊢
-        exact hc1
-      · simp only [Bool.toNat_true] at hfu hc1 ⊢
-        simp only [List.filter_cons, hfu, ↓reduceIte, List.length_cons] at hc1 ⊢
-        omega
+      rw [List.filter_cons, hfu]
+      cases b <;> simpa [c1, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hc1
     simp only [List.foldl_cons, chooseFreeStep, hrem_eq, Nat.add_sub_cancel]
     split_ifs with hle
     · exact hcomb true (by simpa [hle] using hstep_le)
@@ -1571,92 +1514,6 @@ private theorem partialOfFixList_update_ne {n : ℕ} {fixVars : List ℕ}
     rw [update_of_ne hne]
   · rfl
 
-private theorem hasBoundedDifferences_eq_of_zero {ι : Type*} [Finite ι] [DecidableEq ι]
-    {f : (ι → Bool) → ℝ} {c : ι → ℝ} (hf : Probability.HasBoundedDifferences f c)
-    (hc : ∀ i, c i = 0) (x y : ι → Bool) : f x = f y := by
-  have := Fintype.ofFinite ι
-  have haux : ∀ (s : Finset ι) (w : ι → Bool), (∀ i, i ∉ s → w i = y i) → f w = f y := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty =>
-      intro w hw
-      congr 1
-      funext i
-      exact hw i (Finset.notMem_empty i)
-    | insert j s _ ih =>
-      intro w hw
-      have hstep : f (update w j (y j)) = f w := by
-        have h := hf w j (y j)
-        rw [hc j] at h
-        exact sub_eq_zero.1 (abs_nonpos_iff.1 h)
-      rw [← hstep]
-      refine ih _ fun i hi => ?_
-      by_cases hij : i = j
-      · subst hij
-        update_simp
-      · update_simp
-        exact hw i (by simp [hij, hi])
-  exact haux Finset.univ x fun i hi => absurd (Finset.mem_univ i) hi
-
-private theorem card_piFinset_ite_singleton {κ : Type*} [Fintype κ] [DecidableEq κ]
-    (C : Finset κ) (target : ∀ j : κ, j ∈ C → Bool) :
-    #(Fintype.piFinset fun j : κ =>
-      if h : j ∈ C then ({target j h} : Finset Bool) else Finset.univ) =
-      2 ^ (Fintype.card κ - #C) := by
-  rw [Fintype.card_piFinset]
-  have hpt : ∀ j : κ, #(if h : j ∈ C then ({target j h} : Finset Bool) else Finset.univ) =
-      if j ∈ Cᶜ then 2 else 1 := fun j => by by_cases hj : j ∈ C <;> simp [hj]
-  simp_rw [hpt]
-  rw [Finset.prod_ite_mem, Finset.univ_inter, Finset.prod_const, Finset.card_compl]
-
-/-- Uniform expectation over `κ → Bool` is preserved under pullback along any injection
-`emb : ι ↪ κ`. -/
-private theorem expect_comp_emb {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
-    [DecidableEq κ] (emb : ι ↪ κ) (g : (ι → Bool) → ℝ) :
-    𝔼 z : (κ → Bool), g (z ∘ emb) = 𝔼 y : (ι → Bool), g y := by
-  classical
-  let img : Finset κ := Finset.univ.map emb
-  have hcard_img : #img = Fintype.card ι := by simp [img]
-  have hle : Fintype.card ι ≤ Fintype.card κ := hcard_img ▸ Finset.card_le_univ img
-  have hfiber : ∀ y : ι → Bool,
-      #(Finset.univ.filter fun z : κ → Bool => z ∘ emb = y) =
-        2 ^ (Fintype.card κ - Fintype.card ι) := fun y => by
-    let target (j : κ) (h : j ∈ img) : Bool := y (Finset.mem_map.1 h).choose
-    have hfilt : Finset.univ.filter (fun z : κ → Bool => z ∘ emb = y) =
-        Fintype.piFinset fun j : κ => if h : j ∈ img then {target j h} else Finset.univ := by
-      ext z
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset]
-      constructor
-      · intro hz j
-        split_ifs with hj
-        · simp only [Finset.mem_singleton, target]
-          refine (congrArg z ?_).symm.trans (congrFun hz _)
-          exact (Finset.mem_map.1 hj).choose_spec.2
-        · exact Finset.mem_univ _
-      · intro hz
-        funext i
-        have hi : emb i ∈ img := Finset.mem_map.2 ⟨i, Finset.mem_univ i, rfl⟩
-        have hzi := hz (emb i)
-        simp only [hi, ↓reduceDIte, Finset.mem_singleton, target] at hzi
-        have hch : (Finset.mem_map.1 hi).choose = i :=
-          emb.injective (Finset.mem_map.1 hi).choose_spec.2
-        simpa [Function.comp_apply, hch] using hzi
-    rw [hfilt, card_piFinset_ite_singleton img target, hcard_img]
-  rw [Finset.expect_eq_sum_div_card, Finset.expect_eq_sum_div_card]
-  simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-  rw [← Finset.sum_fiberwise_of_maps_to (g := fun z : κ → Bool => z ∘ emb) (t := Finset.univ)
-    (fun _ _ => Finset.mem_univ _)]
-  have hsum : ∑ y : ι → Bool, ∑ z ∈ Finset.univ.filter (fun z : κ → Bool => z ∘ emb = y),
-      g (z ∘ emb) = (2 ^ (Fintype.card κ - Fintype.card ι) : ℝ) * ∑ y : ι → Bool, g y := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [Finset.sum_congr rfl (fun z hz => by rw [(Finset.mem_filter.1 hz).2]),
-      Finset.sum_const, nsmul_eq_mul, hfiber y]
-    norm_cast
-  rw [hsum, show (2 ^ Fintype.card κ : ℝ) =
-    (2 ^ (Fintype.card κ - Fintype.card ι) : ℝ) * (2 ^ Fintype.card ι : ℝ) by
-      rw [← pow_add, Nat.sub_add_cancel hle], mul_div_mul_left _ _ (by positivity)]
-
 /-- **McDiarmid bounded-differences tail bound** for `f(z) = ∑ G ∈ M.leaves, formulaSize (G ↾ z)`
 on the uniform cube `BitString fixVars.length`: directly specializes
 `Cslib.BitString.card_filter_expect_add_le_le` using component size `≤ v` and total variable
@@ -1665,10 +1522,10 @@ private theorem card_filter_bad_fix_le {n v dMax L : ℕ} (M : MacroTree n)
     (hMsz : ∀ G ∈ M.leaves, G.leafSize ≤ v)
     (fixVars : List ℕ) (hfix_lt : ∀ u ∈ fixVars, u < n)
     (hdeg : ∀ j : Fin fixVars.length,
-      (M.leaves.map (nnfLeafCountVar ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum ≤
+      (M.leaves.map (DMFormula.occ ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum ≤
         2 * dMax)
     (hsum_deg : ∑ j : Fin fixVars.length,
-      (M.leaves.map (nnfLeafCountVar ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum ≤
+      (M.leaves.map (DMFormula.occ ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum ≤
         2 * L)
     {t : ℝ} (ht : 0 ≤ t) :
     let score : BitString fixVars.length → ℝ := fun z =>
@@ -1679,58 +1536,44 @@ private theorem card_filter_bad_fix_le {n v dMax L : ℕ} (M : MacroTree n)
         Real.exp (-(2 * t ^ 2 / ((v : ℝ) ^ 2 * (4 * (dMax : ℝ) * (L : ℝ))))) := by
   intro score
   let cnt (j : Fin fixVars.length) : ℕ :=
-    (M.leaves.map (nnfLeafCountVar ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum
+    (M.leaves.map (DMFormula.occ ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum
   let c : Fin fixVars.length → ℝ := fun j => (v : ℝ) * (cnt j : ℝ)
   have hbd :
       Probability.HasBoundedDifferences (α := fun _ : Fin fixVars.length => Bool) score c := by
     intro z j b
     let u : Fin n := ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩
-    have hcomp_step : ∀ G : DMFormula n, G.leafSize ≤ v →
+    have hcomp_step (G : DMFormula n) (hGv : G.leafSize ≤ v) :
         |(Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars (update z j b)).fill) : ℝ) -
           (Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill) : ℝ)| ≤
-          (v : ℝ) * (nnfLeafCountVar u G : ℝ) := fun G hGv => by
-      by_cases h0 : nnfLeafCountVar u G = 0
+          (v : ℝ) * (G.occ u : ℝ) := by
+      by_cases h0 : G.occ u = 0
       · have hfeq : G.eval ∘ (partialOfFixList n fixVars (update z j b)).fill =
             G.eval ∘ (partialOfFixList n fixVars z).fill := funext fun x =>
-          dependsOn_nnf_of_leafCount_zero (S := ({u}ᶜ : Finset (Fin n)))
+          dependsOn_nnf_of_occ_zero (S := ({u}ᶜ : Finset (Fin n)))
+            (fun i hi => (show i = u by simpa using hi) ▸ h0)
             (fun i hi => by
-              have hiu : i = u := by simpa using hi
-              exact hiu ▸ h0)
-            (fun i hi => by
-              have hiu : i.val ≠ fixVars[j.val] := fun h => by
-                simp [u, Fin.ext_iff, h] at hi
-              simp only [PartialAssignment.fill, partialOfFixList_update_ne z j b hiu])
-        rw [hfeq, sub_self, abs_zero, h0, Nat.cast_zero, mul_zero]
-      · have hle : ∀ w : BitString fixVars.length,
-            (Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars w).fill) : ℝ) ≤ v :=
-          fun w => by
-            exact_mod_cast ((formulaSize_comp_fill_le_simplifyRestrict (fun _ => rfl) _).trans
-              (leafSize_simplifyRestrict_le _ G)).trans hGv
-        have h1 : (1 : ℝ) ≤ nnfLeafCountVar u G := by exact_mod_cast Nat.pos_of_ne_zero h0
+              simp only [PartialAssignment.fill, partialOfFixList_update_ne z j b
+                (fun h => (Finset.mem_compl.1 hi) (Finset.mem_singleton.2 (Fin.ext h)))])
+        simp [hfeq, h0]
+      · have hle (w : BitString fixVars.length) :
+            (Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars w).fill) : ℝ) ≤ v := by
+          exact_mod_cast ((formulaSize_comp_fill_le_simplifyRestrict (fun _ => rfl) _).trans
+            (leafSize_simplifyRestrict_le _ G)).trans hGv
+        have h1 : (1 : ℝ) ≤ G.occ u := by exact_mod_cast Nat.pos_of_ne_zero h0
         rw [abs_le]
         constructor <;> nlinarith [hle (update z j b), hle z, Nat.cast_nonneg (α := ℝ) v,
           Nat.cast_nonneg (α := ℝ)
             (Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)),
           Nat.cast_nonneg (α := ℝ)
             (Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars (update z j b)).fill))]
-    have hlist : ∀ Gs : List (DMFormula n), (∀ G ∈ Gs, G.leafSize ≤ v) →
-        |((Gs.map fun G =>
-            Boolean.formulaSize
-              (G.eval ∘ (partialOfFixList n fixVars (update z j b)).fill)).sum : ℝ) -
-          ((Gs.map fun G =>
-            Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum : ℝ)| ≤
-          (v : ℝ) * ((Gs.map (nnfLeafCountVar u)).sum : ℝ) := fun Gs => by
-      induction Gs with
-      | nil => exact fun _ => by simp
-      | cons G Gs ih =>
-        intro hGsz
-        have hs := hcomp_step G (hGsz G (List.mem_cons_self ..))
-        have hi := ih fun G' hG' => hGsz G' (List.mem_cons_of_mem _ hG')
-        simp only [List.map_cons, List.sum_cons, Nat.cast_add]
-        have htri (a₁ a₂ b₁ b₂ : ℝ) : |(a₁ + a₂) - (b₁ + b₂)| ≤ |a₁ - b₁| + |a₂ - b₂| :=
-          (show (a₁ + a₂) - (b₁ + b₂) = (a₁ - b₁) + (a₂ - b₂) by ring) ▸ abs_add_le _ _
-        exact (htri _ _ _ _).trans (by linarith)
-    simpa only [score, c, cnt, u] using hlist M.leaves hMsz
+    have hsum_fin (g : DMFormula n → ℕ) :
+        ((M.leaves.map g).sum : ℝ) = ∑ k : Fin M.leaves.length, (g M.leaves[k.val] : ℝ) := by
+      rw [Nat.cast_list_sum, List.map_map, ← List.sum_ofFn]
+      exact congrArg List.sum <| List.ext_getElem (by simp) fun i h₁ h₂ => by simp
+    dsimp only [score, c, cnt]
+    rw [hsum_fin, hsum_fin, hsum_fin, ← Finset.sum_sub_distrib, Finset.mul_sum]
+    exact (Finset.abs_sum_le_sum_abs _ _).trans <|
+      Finset.sum_le_sum fun k _ => hcomp_step M.leaves[k.val] (hMsz _ (List.getElem_mem k.isLt))
   have hsum_c : ∑ j : Fin fixVars.length, c j ^ 2 ≤
       (v : ℝ) ^ 2 * (4 * (dMax : ℝ) * (L : ℝ)) := by
     calc ∑ j : Fin fixVars.length, c j ^ 2
@@ -1738,15 +1581,12 @@ private theorem card_filter_bad_fix_le {n v dMax L : ℕ} (M : MacroTree n)
           Finset.sum_le_sum fun j _ => by
             have hd : (cnt j : ℝ) ≤ 2 * (dMax : ℝ) := by exact_mod_cast hdeg j
             dsimp only [c]
-            rw [mul_pow, sq (cnt j : ℝ)]
-            calc (v : ℝ) ^ 2 * ((cnt j : ℝ) * (cnt j : ℝ))
-                ≤ (v : ℝ) ^ 2 * (2 * (dMax : ℝ) * (cnt j : ℝ)) := by gcongr
-              _ = (v : ℝ) ^ 2 * (2 * (dMax : ℝ)) * (cnt j : ℝ) := by ring
+            calc ((v : ℝ) * (cnt j : ℝ)) ^ 2 = (v : ℝ) ^ 2 * (cnt j : ℝ) * (cnt j : ℝ) := by ring
+              _ ≤ (v : ℝ) ^ 2 * (2 * (dMax : ℝ)) * (cnt j : ℝ) := by gcongr
       _ = (v : ℝ) ^ 2 * (2 * (dMax : ℝ)) * ∑ j : Fin fixVars.length, (cnt j : ℝ) :=
           (Finset.mul_sum _ _ _).symm
       _ ≤ (v : ℝ) ^ 2 * (2 * (dMax : ℝ)) * (2 * (L : ℝ)) := by
-          gcongr
-          exact_mod_cast hsum_deg
+          gcongr; exact_mod_cast hsum_deg
       _ = (v : ℝ) ^ 2 * (4 * (dMax : ℝ) * (L : ℝ)) := by ring
   by_cases h0 : ∑ j : Fin fixVars.length, c j ^ 2 = 0
   · by_cases ht0 : t = 0
@@ -1758,11 +1598,10 @@ private theorem card_filter_bad_fix_le {n v dMax L : ℕ} (M : MacroTree n)
     · have hc0 : ∀ j : Fin fixVars.length, c j = 0 := fun j =>
         sq_eq_zero_iff.1 <| (Finset.sum_eq_zero_iff_of_nonneg (fun i _ => sq_nonneg (c i))).1
           h0 j (Finset.mem_univ j)
-      have hconst := hasBoundedDifferences_eq_of_zero hbd hc0
       have hempty : Finset.univ.filter (fun z : BitString fixVars.length =>
           (𝔼 y, score y) + t ≤ score z) = ∅ :=
         Finset.filter_eq_empty_iff.2 fun z _ => by
-          rw [Finset.expect_congr rfl fun y _ => hconst y z,
+          rw [Finset.expect_congr rfl fun y _ => hbd.eq_of_zero hc0 y z,
             Finset.expect_const Finset.univ_nonempty]
           linarith [lt_of_le_of_ne ht (Ne.symm ht0)]
       rw [hempty, Finset.card_empty, Nat.cast_zero]
@@ -1907,7 +1746,7 @@ private theorem coordWeight_nil_div {a : ℕ} (u : ℕ) (o : Option Bool) :
 /-- Shared ternary-sum expansion of `compExpScaled`: evaluates every code in `ternEnum us.length`
 via `canonWithTable_spec` and lifts the `List.sum` into `Finset.sum` over
 `Fin us.length → Option Bool`. -/
-private theorem compExpScaled_eq_sum_pi {n v cap a : ℕ} (hv : 1 ≤ v)
+private theorem compExpScaled_eq_sum_pi {n v cap a : ℕ}
     (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (dec : List (ℕ × Bool))
     (G : DMFormula n) (hGv : G.leafSize ≤ v) :
     let us := varsOfNnfToks (nnfToTokens G)
@@ -1931,7 +1770,7 @@ private theorem compExpScaled_eq_sum_pi {n v cap a : ℕ} (hv : 1 ≤ v)
     let Gr := nnfSimplify (nnfRestrict (partialOfTern n us t) G)
     have hGr_ev : Gr.eval = G.eval ∘ (partialOfTern n us t).fill := funext fun x =>
       (eval_nnfSimplify _ x).trans (eval_nnfRestrict _ G x)
-    obtain ⟨_, _, hsz, _, _, _, _⟩ := canonWithTable_spec hv hcap Gr
+    obtain ⟨_, _, hsz, _, _, _, _⟩ := canonWithTable_spec hcap Gr
       ((leafSize_nnfSimplify_le _).trans ((leafSize_nnfRestrict_le _ G).trans hGv))
     rw [hsz, hGr_ev]
   unfold compExpScaled; dsimp only
@@ -1953,102 +1792,40 @@ private theorem compExpScaled_eq_sum_pi {n v cap a : ℕ} (hv : 1 ≤ v)
 /-- **Start-of-scan identity for `compExpScaled`**: at `dec = []`,
 `(compExpScaled v table a [] (nnfToTokens G) : ℝ)` equals
 `2 ^ ((a + 1) * v) * 𝔼_{R_{2^{-a}}}[L(G ↾ ρ)]`. -/
-private theorem compExpScaled_nil_eq_rpWeight {n v cap a : ℕ} (hv : 1 ≤ v)
+private theorem compExpScaled_nil_eq_rpWeight {n v cap a : ℕ}
     (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (G : DMFormula n) (hGv : G.leafSize ≤ v) :
     (compExpScaled v (buildMinNnfTable v cap) a [] (nnfToTokens G) : ℝ) =
       (2 ^ ((a + 1) * v) : ℝ) *
         ∑ ρ : PartialAssignment (Fin n),
           rpWeight (1 / (2 ^ a : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ) := by
-  classical
   let us : List ℕ := varsOfNnfToks (nnfToTokens G)
   have hus_nd : us.Nodup := nodup_varsOfNnfToks (nnfToTokens G)
   let emb : Fin us.length ↪ Fin n :=
     ⟨fun j => ⟨us[j.val], mem_varsOfNnfToks_of_nnfToTokens (List.getElem_mem j.isLt)⟩,
-      fun j₁ j₂ h => List.nodup_iff_injective_getElem.1 hus_nd (congrArg Fin.val h)⟩
-  let S : Finset (Fin n) := Finset.univ.map emb
-  have hS_dep : DependsOn G.eval S := dependsOn_nnf_of_leafCount_zero fun i hi =>
-    nnfLeafCountVar_eq_zero_of_not_mem_vars fun hmem => hi <|
-      Finset.mem_map.2 ⟨⟨us.idxOf i.val, List.idxOf_lt_length_of_mem hmem⟩, Finset.mem_univ _,
+      fun _ _ h => List.nodup_iff_injective_getElem.1 hus_nd (congrArg Fin.val h)⟩
+  have hS_dep : DependsOn G.eval (Finset.univ.map emb) := dependsOn_nnf_of_occ_zero fun i hi =>
+    occ_eq_zero_of_not_mem_vars fun hmem => hi <| Finset.mem_map.2
+      ⟨⟨us.idxOf i.val, List.idxOf_lt_length_of_mem hmem⟩, Finset.mem_univ _,
         Fin.ext (List.getElem_idxOf _)⟩
-  have hproj_eval : ∀ ρ : PartialAssignment (Fin n),
+  have hproj (ρ : PartialAssignment (Fin n)) :
       G.eval ∘ ρ.fill = G.eval ∘ (partialOfTern n us (List.ofFn (codeOfOpt ∘ (ρ ∘ emb)))).fill :=
-    fun ρ => funext fun x => hS_dep fun i hi => by
+    funext fun x => hS_dep fun i hi => by
       obtain ⟨j, -, rfl⟩ := Finset.mem_map.1 hi
       have hmem : (emb j).val ∈ us := List.getElem_mem j.isLt
       simp only [PartialAssignment.fill, partialOfTern_ofFn, hmem, ↓reduceDIte,
         Function.comp_apply, show (⟨us.idxOf (emb j).val, _⟩ : Fin us.length) = j from
           Fin.ext (hus_nd.idxOf_getElem j.val j.isLt)]
-  have hfiber : ∀ q : Fin us.length → Option Bool,
-      ∑ ρ ∈ Finset.univ.filter (fun ρ : PartialAssignment (Fin n) => ρ ∘ emb = q),
-        rpWeight (1 / (2 ^ a : ℝ)) ρ =
-        ∏ j : Fin us.length, rpCoordWeight (1 / (2 ^ a : ℝ)) (q j) := fun q => by
-    let allowed : Fin n → Finset (Option Bool) := fun i =>
-      if h : i.val ∈ us then {q ⟨us.idxOf i.val, List.idxOf_lt_length_of_mem h⟩} else Finset.univ
-    have hmemS : ∀ i : Fin n, i ∈ S ↔ i.val ∈ us := fun i =>
-      ⟨fun hi => by
-        obtain ⟨j, -, rfl⟩ := Finset.mem_map.1 hi
-        exact List.getElem_mem j.isLt,
-       fun hi => Finset.mem_map.2 ⟨⟨us.idxOf i.val, List.idxOf_lt_length_of_mem hi⟩,
-        Finset.mem_univ _, Fin.ext (List.getElem_idxOf _)⟩⟩
-    have hfilt : Finset.univ.filter (fun ρ : PartialAssignment (Fin n) => ρ ∘ emb = q) =
-        Fintype.piFinset allowed := by
-      ext ρ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset, allowed]
-      constructor
-      · intro hρ i
-        split_ifs with hi
-        · simp only [Finset.mem_singleton]
-          have hch := congrFun hρ ⟨us.idxOf i.val, List.idxOf_lt_length_of_mem hi⟩
-          rw [Function.comp_apply,
-            show emb ⟨us.idxOf i.val, List.idxOf_lt_length_of_mem hi⟩ = i from
-              Fin.ext (List.getElem_idxOf _)] at hch
-          exact hch
-        · exact Finset.mem_univ _
-      · intro hρ
-        funext j
-        have hmem : (emb j).val ∈ us := List.getElem_mem j.isLt
-        have hρj := hρ (emb j)
-        simp only [hmem, ↓reduceDIte, Finset.mem_singleton] at hρj
-        rw [show (⟨us.idxOf (emb j).val, List.idxOf_lt_length_of_mem hmem⟩ : Fin us.length) = j
-          from Fin.ext (hus_nd.idxOf_getElem j.val j.isLt)] at hρj
-        exact hρj
-    rw [hfilt]
-    unfold rpWeight
-    rw [(Finset.prod_univ_sum allowed (fun _ o => rpCoordWeight (1 / (2 ^ a : ℝ)) o)).symm]
-    calc ∏ i : Fin n, ∑ o ∈ allowed i, rpCoordWeight (1 / (2 ^ a : ℝ)) o
-        = ∏ i : Fin n, if i ∈ S then
-            rpCoordWeight (1 / (2 ^ a : ℝ))
-              (partialOfTern n us (List.ofFn (codeOfOpt ∘ q)) i) else 1 :=
-          Finset.prod_congr rfl fun i _ => by
-            dsimp only [allowed]
-            by_cases h1 : i.val ∈ us
-            · simp only [h1, (hmemS i).2 h1, ↓reduceDIte, ↓reduceIte, Finset.sum_singleton,
-                partialOfTern_ofFn]
-            · simp only [h1, (hmemS i).not.2 h1, ↓reduceDIte, ↓reduceIte]
-              exact sum_rpCoordWeight _
-      _ = ∏ i ∈ S, rpCoordWeight (1 / (2 ^ a : ℝ))
-            (partialOfTern n us (List.ofFn (codeOfOpt ∘ q)) i) := by
-          rw [Finset.prod_ite_mem, Finset.univ_inter]
-      _ = ∏ j : Fin us.length, rpCoordWeight (1 / (2 ^ a : ℝ)) (q j) := by
-          rw [Finset.prod_map]
-          refine Finset.prod_congr rfl fun j _ => ?_
-          have hmem : (emb j).val ∈ us := List.getElem_mem j.isLt
-          simp only [partialOfTern_ofFn, hmem, ↓reduceDIte]
-          congr 2
-          exact Fin.ext (hus_nd.idxOf_getElem j.val j.isLt)
-  rw [compExpScaled_eq_sum_pi (a := a) hv hcap [] G hGv]
+  rw [compExpScaled_eq_sum_pi (a := a) hcap [] G hGv]
   congr 1
-  rw [← Finset.sum_fiberwise_of_maps_to (g := fun ρ : PartialAssignment (Fin n) => ρ ∘ emb)
-    (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
-  refine (Finset.sum_congr rfl fun q _ => ?_).symm
   simp_rw [coordWeight_nil_div]
-  rw [← hfiber q, Finset.sum_mul]
-  exact Finset.sum_congr rfl fun ρ hρ => by rw [hproj_eval ρ, (Finset.mem_filter.1 hρ).2]
+  rw [← sum_rpWeight_mul_comp_embedding (1 / (2 ^ a : ℝ)) emb fun q =>
+    (Boolean.formulaSize (G.eval ∘ (partialOfTern n us (List.ofFn (codeOfOpt ∘ q))).fill) : ℝ)]
+  exact Finset.sum_congr rfl fun ρ _ => by rw [hproj ρ]
 
 /-- **End-of-scan identity for `compExpScaled`**: when every variable in `us` is decided in `dec`
 (`rawJ = free`, `rawFix = fixed`),
 `(compExpScaled v table a dec (nnfToTokens G) : ℝ) = 2 ^ ((a + 1) * v) * 𝔼_{z}[L(G ↾ z)]`. -/
-private theorem compExpScaled_final_eq_expect {n v cap a : ℕ} (hv : 1 ≤ v)
+private theorem compExpScaled_final_eq_expect {n v cap a : ℕ}
     (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap)
     (dec : List (ℕ × Bool)) (vLight : List ℕ)
     (hdec : ∀ u ∈ vLight, ∃ b : Bool, dec.find? (fun p => decide (p.1 = u)) = some (u, b))
@@ -2069,65 +1846,50 @@ private theorem compExpScaled_final_eq_expect {n v cap a : ℕ} (hv : 1 ≤ v)
     if h : j ∈ Sfix then some (y ⟨j, h⟩) else none
   have hlift_inj : Function.Injective lift := fun _ _ h => funext fun ⟨j, hj⟩ => by
     simpa [lift, hj] using congrFun h j
-  have hdec_wt : ∀ (j : Fin us.length) (o : Option Bool),
+  have hdec_wt (j : Fin us.length) (o : Option Bool) :
       (coordWeight a dec us[j.val] (codeOfOpt o) : ℝ) / (2 ^ (a + 1) : ℝ) =
         if j ∈ Sfix then (if o.isSome then 1 / 2 else 0) else (if o = none then 1 else 0) := by
-    intro j o
     obtain ⟨b, hb⟩ := hdec us[j.val] (hG_vars _ (List.getElem_mem j.isLt))
-    have hj_iff : j ∈ Sfix ↔ b = false := by
+    have hj : j ∈ Sfix ↔ b = false := by
       simp only [Sfix, rawFix, Finset.mem_filter, Finset.mem_univ, true_and, List.mem_filter,
         hG_vars _ (List.getElem_mem j.isLt), hb]
       cases b <;> simp
-    cases b
-    · rw [ite_eq_left (hj_iff.2 rfl)]
-      cases o with
-      | none => simp [coordWeight, hb, codeOfOpt]
-      | some c =>
-        cases c <;>
-          simp only [coordWeight, hb, codeOfOpt, Option.isSome_some, ↓reduceIte,
-            one_ne_zero, OfNat.ofNat_ne_zero, Nat.cast_pow, Nat.cast_ofNat, pow_succ] <;>
-          field_simp
-    · rw [ite_eq_right (by simp [hj_iff])]
-      cases o with
-      | none =>
-        simp only [coordWeight, hb, codeOfOpt, ↓reduceIte, Nat.cast_pow, Nat.cast_ofNat]
-        exact div_self (by positivity)
-      | some c => cases c <;> simp [coordWeight, hb, codeOfOpt]
-  have hsum_lift : ∀ F : (Fin us.length → Option Bool) → ℝ,
+    cases b <;> cases o with
+    | none => simp [coordWeight, hb, codeOfOpt, hj]
+    | some c =>
+      cases c <;> simp [coordWeight, hb, codeOfOpt, hj, pow_succ] <;> field_simp
+  have hsum_lift (F : (Fin us.length → Option Bool) → ℝ) :
       ∑ q : Fin us.length → Option Bool,
           (∏ j : Fin us.length, (coordWeight a dec us[j.val] (codeOfOpt (q j)) : ℝ) /
             (2 ^ (a + 1) : ℝ)) * F q =
-        𝔼 y : ({j // j ∈ Sfix} → Bool), F (lift y) := fun F => by
-    rw [Finset.expect_eq_sum_div_card, Finset.sum_div]
-    have hcard : (Fintype.card ({j // j ∈ Sfix} → Bool) : ℝ) = 2 ^ #Sfix := by
-      simp [Fintype.card_bool]
-    have hzero : ∀ q : Fin us.length → Option Bool, q ∉ Finset.univ.image lift →
-        (∏ j : Fin us.length, (coordWeight a dec us[j.val] (codeOfOpt (q j)) : ℝ) /
-          (2 ^ (a + 1) : ℝ)) * F q = 0 := fun q hq => by
-      have hex : ∃ j : Fin us.length, (j ∈ Sfix ∧ q j = none) ∨ (j ∉ Sfix ∧ q j ≠ none) := by
-        by_contra hall
-        push Not at hall
-        refine hq <| Finset.mem_image.2
-          ⟨fun ⟨j, hj⟩ => (q j).get (Option.isSome_iff_ne_none.2 ((hall j).1 hj)),
-           Finset.mem_univ _, funext fun j => ?_⟩
-        by_cases hj : j ∈ Sfix <;> simp [lift, hj, (hall j).2]
-      obtain ⟨j, hj⟩ := hex
-      refine (mul_eq_zero_of_left (Finset.prod_eq_zero (Finset.mem_univ j) ?_) _)
-      rw [hdec_wt]
-      rcases hj with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp [h1, h2]
-    rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image lift))
-        (fun q _ hq => hzero q hq),
-      Finset.sum_image (fun _ _ _ _ h => hlift_inj h)]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    have hprod : ∏ j : Fin us.length,
-        (coordWeight a dec us[j.val] (codeOfOpt (lift y j)) : ℝ) / (2 ^ (a + 1) : ℝ) =
-        (1 / 2 : ℝ) ^ #Sfix := by
-      trans ∏ j : Fin us.length, if j ∈ Sfix then (1 / 2 : ℝ) else 1
-      · exact Finset.prod_congr rfl fun j _ => by
-          rw [hdec_wt]
-          by_cases hj : j ∈ Sfix <;> simp [lift, hj]
-      · rw [Finset.prod_ite_mem, Finset.univ_inter, Finset.prod_const]
-    rw [hprod, Finset.card_univ, hcard, one_div, inv_pow, div_eq_inv_mul]
+        𝔼 y : ({j // j ∈ Sfix} → Bool), F (lift y) := by
+    rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image lift)) fun q _ hq => ?_,
+      Finset.sum_image fun _ _ _ _ h => hlift_inj h, Finset.expect_eq_sum_div_card, Finset.sum_div]
+    · refine Finset.sum_congr rfl fun y _ => ?_
+      have hprod : ∏ j : Fin us.length,
+          (coordWeight a dec us[j.val] (codeOfOpt (lift y j)) : ℝ) / (2 ^ (a + 1) : ℝ) =
+          (1 / 2 : ℝ) ^ #Sfix := by
+        simp_rw [hdec_wt]
+        calc ∏ j : Fin us.length,
+              (if j ∈ Sfix then (if (lift y j).isSome then (1 / 2 : ℝ) else 0)
+               else (if lift y j = none then 1 else 0))
+            = ∏ j : Fin us.length, if j ∈ Sfix then (1 / 2 : ℝ) else 1 :=
+              Finset.prod_congr rfl fun j _ => by by_cases hj : j ∈ Sfix <;> simp [lift, hj]
+          _ = (1 / 2 : ℝ) ^ #Sfix := by
+              rw [Finset.prod_ite_mem, Finset.univ_inter, Finset.prod_const]
+      rw [hprod, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
+      simp [div_eq_inv_mul]
+    · by_contra hne
+      have hall : ∀ j : Fin us.length, (j ∈ Sfix → (q j).isSome) ∧ (j ∉ Sfix → q j = none) := by
+        intro j
+        have hne_j :
+            (coordWeight a dec us[j.val] (codeOfOpt (q j)) : ℝ) / (2 ^ (a + 1) : ℝ) ≠ 0 :=
+          fun hz => hne (mul_eq_zero_of_left (Finset.prod_eq_zero (Finset.mem_univ j) hz) _)
+        rw [hdec_wt] at hne_j
+        by_cases hj : j ∈ Sfix <;> simp_all [Option.isSome_iff_ne_none]
+      exact hq <| Finset.mem_image.2 ⟨fun ⟨j, hj⟩ => (q j).get ((hall j).1 hj),
+        Finset.mem_univ _,
+        funext fun j => by by_cases hj : j ∈ Sfix <;> simp [lift, hj, (hall j).2]⟩
   let emb : {j // j ∈ Sfix} ↪ Fin rawFix.length :=
     ⟨fun ⟨j, hj⟩ =>
         ⟨rawFix.idxOf us[j.val], List.idxOf_lt_length_of_mem (by simpa [Sfix] using hj)⟩,
@@ -2138,12 +1900,12 @@ private theorem compExpScaled_final_eq_expect {n v cap a : ℕ} (hv : 1 ≤ v)
         dsimp only
         rw [← List.getElem_idxOf h1, ← List.getElem_idxOf h2]
         simp only [hval]⟩
-  rw [compExpScaled_eq_sum_pi hv hcap dec G hGv, hsum_lift, ← expect_comp_emb emb]
+  rw [compExpScaled_eq_sum_pi hcap dec G hGv, hsum_lift, ← Fintype.expect_comp_embedding emb]
   refine congrArg _ <| Finset.expect_congr rfl fun z _ =>
     congrArg (Nat.cast ∘ Boolean.formulaSize) <|
-    funext fun x => dependsOn_nnf_of_leafCount_zero
+    funext fun x => dependsOn_nnf_of_occ_zero
       (S := Finset.univ.filter fun i : Fin n => i.val ∈ us)
-      (fun i hi => nnfLeafCountVar_eq_zero_of_not_mem_vars (by simpa [us] using hi))
+      (fun i hi => occ_eq_zero_of_not_mem_vars (by simpa [us] using hi))
       fun i hi => by
         have hmem : i.val ∈ varsOfNnfToks (nnfToTokens G) := by simpa [us] using hi
         simp only [PartialAssignment.fill, partialOfTern_ofFn, hmem, ↓reduceDIte, lift,
@@ -2164,55 +1926,44 @@ private theorem binomTailScaled_init_le_exp {a n' mLo : ℕ} (hn' : 1 ≤ n')
   classical
   unfold binomTailScaled
   simp only [Nat.sub_self, Nat.mul_zero, pow_zero, one_mul, Nat.sub_zero, sum_take_binomRow_eq]
-  set p : ℝ := 1 / ((2 ^ a : ℕ) : ℝ)
+  set p : ℝ := 1 / (2 ^ a : ℝ)
   have h2a_ge1 : 1 ≤ 2 ^ a := Nat.one_le_two_pow
-  have hp1 : p ≤ 1 := by
-    dsimp only [p]
-    rw [div_le_one (by positivity)]
-    exact_mod_cast h2a_ge1
-  have h1mp : 1 - p = ((2 ^ a - 1 : ℕ) : ℝ) / ((2 ^ a : ℕ) : ℝ) := by
-    dsimp only [p]
-    rw [Nat.cast_sub h2a_ge1, Nat.cast_one]
-    field_simp
+  have hp1 : p ≤ 1 := (div_le_one (by positivity)).2 (by exact_mod_cast h2a_ge1)
+  have h1mp : 1 - p = ((2 ^ a - 1 : ℕ) : ℝ) / (2 ^ a : ℝ) := by
+    rw [Nat.cast_sub h2a_ge1, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+    dsimp only [p]; field_simp
   have hhoef := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n' (by omega)
     (by positivity : 0 ≤ p) hp1 (by positivity : (0 : ℝ) ≤ (n' : ℝ) * p / 2)
   have hsub : ∑ i ∈ Finset.range mLo, (n'.choose i : ℝ) * p ^ i * (1 - p) ^ (n' - i) ≤
       ∑ i ∈ (Finset.range (n' + 1)).filter
         (fun i : ℕ => (n' : ℝ) * p / 2 ≤ (n' : ℝ) * p - (i : ℝ)),
         (n'.choose i : ℝ) * p ^ i * (1 - p) ^ (n' - i) := by
-    refine Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => ?_) (fun _ _ _ => ?_)
-    · have him : i < mLo := Finset.mem_range.1 hi
-      have hmLo_le : mLo ≤ n' := hmLo.trans (Nat.div_le_self _ _)
-      refine Finset.mem_filter.2 ⟨Finset.mem_range.2 (by omega), ?_⟩
-      have hm_r : (mLo : ℝ) ≤ (n' : ℝ) / (2 * ((2 ^ a : ℕ) : ℝ)) := by
-        rw [le_div_iff₀ (by positivity)]
+    refine Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => ?_)
+      (fun _ _ _ => mul_nonneg (mul_nonneg (Nat.cast_nonneg _) (by positivity))
+        (pow_nonneg (by linarith) _))
+    have him : i < mLo := Finset.mem_range.1 hi
+    have hmLo_le : mLo ≤ n' := hmLo.trans (Nat.div_le_self _ _)
+    refine Finset.mem_filter.2 ⟨Finset.mem_range.2 (by omega), ?_⟩
+    have hm_r : (mLo : ℝ) ≤ (n' : ℝ) * p / 2 := by
+      have : (mLo : ℝ) * (2 * (2 ^ a : ℝ)) ≤ n' := by
         exact_mod_cast (Nat.mul_le_mul_right _ hmLo).trans (Nat.div_mul_le_self n' _)
-      have hnp : (n' : ℝ) * p / 2 = (n' : ℝ) / (2 * ((2 ^ a : ℕ) : ℝ)) := by
-        dsimp only [p]
-        field_simp
-      cast_linarith [him.le, hm_r, hnp]
-    · have h1mp_nn : 0 ≤ 1 - p := by linarith
-      positivity
+      dsimp only [p]; field_simp at this ⊢; linarith
+    cast_linarith [him.le, hm_r]
   have hscale : ((∑ i ∈ Finset.range mLo, n'.choose i * (2 ^ a - 1) ^ (n' - i) : ℕ) : ℝ) =
       (2 ^ (a * n') : ℝ) * ∑ i ∈ Finset.range mLo,
         (n'.choose i : ℝ) * p ^ i * (1 - p) ^ (n' - i) := by
     rw [Finset.mul_sum, Nat.cast_sum]
     refine Finset.sum_congr rfl fun i hi => ?_
     have hi_le : i ≤ n' := (Finset.mem_range.1 hi).le.trans (hmLo.trans (Nat.div_le_self _ _))
-    have h2pow : (2 ^ (a * n') : ℝ) =
-        (((2 ^ a : ℕ) : ℝ)) ^ i * (((2 ^ a : ℕ) : ℝ)) ^ (n' - i) := by
-      rw [← pow_add, Nat.add_sub_of_le hi_le, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul]
-    have hne1 : (((2 ^ a : ℕ) : ℝ)) ^ i ≠ 0 := by positivity
-    have hne2 : (((2 ^ a : ℕ) : ℝ)) ^ (n' - i) ≠ 0 := by positivity
-    rw [h1mp, h2pow]
+    rw [h1mp, show (2 ^ (a * n') : ℝ) = (2 ^ a : ℝ) ^ i * (2 ^ a : ℝ) ^ (n' - i) by
+      rw [← pow_add, Nat.add_sub_of_le hi_le, ← pow_mul]]
     dsimp only [p]
     rw [one_div, inv_pow, div_pow, Nat.cast_mul, Nat.cast_pow]
     field_simp
   rw [hscale]
   rw [show -2 * ((n' : ℝ) * p / 2) ^ 2 / (n' : ℝ) = -((n' : ℝ) / (2 * ((2 ^ a : ℕ) : ℝ) ^ 2)) by
     have : (n' : ℝ) ≠ 0 := by positivity
-    dsimp only [p]
-    field_simp] at hhoef
+    dsimp only [p]; push_cast; field_simp] at hhoef
   exact mul_le_mul_of_nonneg_left (hsub.trans hhoef) (by positivity)
 
 /-- Trimming `rawJ` down to `J = rawJ.take mLo` only expands the fixed-variable list from
@@ -2239,7 +1990,7 @@ private theorem expect_formulaSize_mono_fixList {n : ℕ} (G : DMFormula n)
           _ = fixVars[fixVars.idxOf rawFix[r₂.val]]'(List.idxOf_lt_length_of_mem h2) := by
               simp only [hval]
           _ = rawFix[r₂.val] := List.getElem_idxOf _⟩
-  rw [← expect_comp_emb emb]
+  rw [← Fintype.expect_comp_embedding emb]
   refine Finset.expect_le_expect fun z _ => ?_
   exact_mod_cast (by
     have hext : (partialOfFixList n fixVars z).Extends (partialOfFixList n rawFix (z ∘ emb)) := by
@@ -2262,76 +2013,6 @@ private theorem expect_formulaSize_mono_fixList {n : ℕ} (G : DMFormula n)
     exact formulaSize_comp_fill_le _ _ :
       Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill) ≤
         Boolean.formulaSize (G.eval ∘ (partialOfFixList n rawFix (z ∘ emb)).fill))
-
-private theorem chooseFreeSet_bad_card_le {n k dMax L_cur B_X L_next : ℕ}
-    (M : MacroTree n) (H : DMFormula n)
-    (hMsz : ∀ G ∈ M.leaves, G.leafSize ≤ 2 * k)
-    (hMvar : ∀ i : Fin n, (M.leaves.map (nnfLeafCountVar i)).sum ≤ 2 * nnfLeafCountVar i H)
-    (hHL : H.leafSize ≤ L_cur)
-    (vLight fixVars : List ℕ) (hv_lt : ∀ u ∈ vLight, u < n)
-    (hfix_nd : fixVars.Nodup) (hfix_sub : ∀ u ∈ fixVars, u ∈ vLight)
-    (hH_deg : ∀ j : Fin vLight.length,
-      nnfLeafCountVar ⟨vLight[j.val], hv_lt _ (List.getElem_mem j.isLt)⟩ H ≤ dMax)
-    (hexp_lt :
-      𝔼 z : BitString fixVars.length,
-          ((M.leaves.map fun G =>
-            Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum : ℝ) <
-        (B_X : ℝ))
-    (hLnext : B_X ≤ L_next) :
-    (#{z : BitString fixVars.length |
-        L_next < (M.leaves.map fun G =>
-          Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum} : ℝ) ≤
-      2 ^ fixVars.length *
-        Real.exp (-(2 * ((L_next : ℝ) - (B_X : ℝ)) ^ 2 /
-          ((2 * k : ℝ) ^ 2 * (4 * (dMax : ℝ) * (L_cur : ℝ))))) := by
-  classical
-  have hfix_lt : ∀ u ∈ fixVars, u < n := fun u hu => hv_lt u (hfix_sub u hu)
-  have hdeg_fix : ∀ j : Fin fixVars.length,
-      (M.leaves.map (nnfLeafCountVar ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum ≤
-        2 * dMax := fun j => by
-    have hmem := hfix_sub _ (List.getElem_mem j.isLt)
-    have hidx := List.idxOf_lt_length_of_mem hmem
-    have hdeg_H := hH_deg ⟨vLight.idxOf fixVars[j.val], hidx⟩
-    rw [show (⟨vLight[vLight.idxOf fixVars[j.val]]'hidx, hv_lt _ (List.getElem_mem hidx)⟩ : Fin n) =
-        ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩ from Fin.ext (List.getElem_idxOf _)]
-      at hdeg_H
-    exact (hMvar _).trans (Nat.mul_le_mul_left 2 hdeg_H)
-  have hsum_deg_fix : ∑ j : Fin fixVars.length,
-      (M.leaves.map (nnfLeafCountVar ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩)).sum ≤
-        2 * L_cur := by
-    let emb : Fin fixVars.length ↪ Fin n :=
-      ⟨fun j => ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩, fun _ _ h =>
-        List.nodup_iff_injective_getElem.1 hfix_nd (congrArg Fin.val h)⟩
-    calc _ ≤ 2 * ∑ j : Fin fixVars.length, nnfLeafCountVar (emb j) H := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_le_sum fun j _ => hMvar (emb j)
-      _ ≤ 2 * ∑ i : Fin n, nnfLeafCountVar i H := Nat.mul_le_mul_left 2 <| by
-          rw [← Finset.sum_map Finset.univ emb (fun i => nnfLeafCountVar i H)]
-          exact Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-      _ ≤ 2 * L_cur := by
-          rw [sum_nnfLeafCountVar]
-          exact Nat.mul_le_mul_left 2 hHL
-  have hmc := card_filter_bad_fix_le (v := 2 * k) M hMsz fixVars hfix_lt hdeg_fix
-    hsum_deg_fix (by cast_linarith [hLnext] : (0 : ℝ) ≤ (L_next : ℝ) - (B_X : ℝ))
-  have hsub_bad :
-      (Finset.univ.filter fun z : BitString fixVars.length =>
-          L_next < (M.leaves.map fun G =>
-            Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum) ⊆
-      (Finset.univ.filter fun z : BitString fixVars.length =>
-          (𝔼 y : BitString fixVars.length,
-            ((M.leaves.map fun G =>
-              Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars y).fill)).sum : ℝ)) +
-            ((L_next : ℝ) - (B_X : ℝ)) ≤
-            ((M.leaves.map fun G =>
-              Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum : ℝ)) :=
-    fun z hz => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-      have hzr : (L_next : ℝ) < ((M.leaves.map fun G =>
-        Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum : ℝ) := by
-        exact_mod_cast hz
-      linarith
-  rw [show ((2 * k : ℕ) : ℝ) = 2 * (k : ℝ) by norm_num] at hmc
-  exact (Nat.cast_le.2 (Finset.card_le_card hsub_bad)).trans hmc
 
 private theorem take_filter_partition {α : Type*} [DecidableEq α] {l : List α} (hnd : l.Nodup)
     (p : α → Bool) {m : ℕ} (hm : m ≤ (l.filter p).length) :
@@ -2360,7 +2041,7 @@ private theorem take_filter_partition {α : Type*} [DecidableEq α] {l : List α
 /-- **Master deterministic free-set + McDiarmid round theorem (`chooseFreeSet_spec`)**:
 for any `k ≥ 1`, sufficiently large canonicalizer table cap, duplicate-free light-variable list
 `vLight`, and formula `H` whose expected post-restriction macro-tree leaf-size sum satisfies
-`3 * ∑_{G ∈ M.leaves} 𝔼_{R_{2^{-a}}}[L(G ↾ ρ)] < B_X` and whose binomial lower-tail bound is
+`2 * ∑_{G ∈ M.leaves} 𝔼_{R_{2^{-a}}}[L(G ↾ ρ)] < B_X` and whose binomial lower-tail bound is
 at most `1 / 4`, `chooseFreeSet` deterministically partitions `vLight` into `J` (size `mLo`) and
 `fixVars` (size `vLight.length - mLo`) with McDiarmid concentration for the post-restriction
 leaf-size sum over `BitString fixVars.length`.
@@ -2373,11 +2054,11 @@ theorem chooseFreeSet_spec {n k cap a dMax L_cur B_X mLo : ℕ}
     (vLight : List ℕ) (hv_nd : vLight.Nodup) (hv_lt : ∀ u ∈ vLight, u < n)
     (hmLo : mLo ≤ vLight.length / (2 * 2 ^ a))
     (H : DMFormula n) (hHL : H.leafSize ≤ L_cur)
-    (hH_vars : ∀ i : Fin n, nnfLeafCountVar i H ≠ 0 → i.val ∈ vLight)
+    (hH_vars : ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ vLight)
     (hH_deg : ∀ j : Fin vLight.length,
-      nnfLeafCountVar ⟨vLight[j.val], hv_lt _ (List.getElem_mem j.isLt)⟩ H ≤ dMax)
+      H.occ ⟨vLight[j.val], hv_lt _ (List.getElem_mem j.isLt)⟩ ≤ dMax)
     (hexp_lt :
-      3 * ((nnfDecomp k H).leaves.map fun G =>
+      2 * ((nnfDecomp k H).leaves.map fun G =>
           ∑ ρ : PartialAssignment (Fin n),
             rpWeight (1 / (2 ^ a : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ)).sum <
         (B_X : ℝ))
@@ -2401,106 +2082,106 @@ theorem chooseFreeSet_spec {n k cap a dMax L_cur B_X mLo : ℕ}
           ((2 * k : ℝ) ^ 2 * (4 * (dMax : ℝ) * (L_cur : ℝ)))))) := by
   classical
   intro M table res J fixVars
-  have hv1 : 1 ≤ 2 * k := by omega
   have hn'_pos : 1 ≤ vLight.length := Nat.pos_of_ne_zero fun h0 => by norm_num [h0] at hbinom_le
-  have hBX_pos : (0 : ℝ) < B_X := lt_of_le_of_lt (mul_nonneg (by positivity) <|
-    List.sum_nonneg fun _ hx => by
-      obtain ⟨G, _, rfl⟩ := List.mem_map.1 hx
-      exact Finset.sum_nonneg fun ρ _ => mul_nonneg (rpWeight_nonneg (by positivity)
-        (div_le_one_of_le₀ (by exact_mod_cast (Nat.one_le_two_pow (n := a))) (by positivity)) ρ)
-        (Nat.cast_nonneg _)) hexp_lt
   obtain ⟨hMsz, _, _, hMvar⟩ := nnfDecomp_spec hk H
-  have hM_vars : ∀ G ∈ M.leaves, ∀ u ∈ varsOfNnfToks (nnfToTokens G), u ∈ vLight :=
-    fun G hG u hu => by
-    have hult : u < n := mem_varsOfNnfToks_of_nnfToTokens hu
-    have hpos := (nnfLeafCountVar_pos_of_mem_varsOfNnfToks hult G hu).trans_le
-      (List.le_sum_of_mem (List.mem_map.2 ⟨G, hG, rfl⟩))
-    have := hMvar ⟨u, hult⟩
-    exact hH_vars ⟨u, hult⟩ (by dsimp only [M] at hpos; omega)
+  have hM_vars (G : DMFormula n) (hG : G ∈ M.leaves) (u : ℕ)
+      (hu : u ∈ varsOfNnfToks (nnfToTokens G)) : u ∈ vLight := by
+    have hult := mem_varsOfNnfToks_of_nnfToTokens hu
+    have := (occ_pos_of_mem_varsOfNnfToks hult G hu).trans_le
+      ((List.le_sum_of_mem (List.mem_map.2 ⟨G, hG, rfl⟩)).trans (hMvar ⟨u, hult⟩))
+    exact hH_vars ⟨u, hult⟩ (by omega)
   set comps := macroLeafComps (macroTreeToTokens M)
   have htot_eq (dec : List (ℕ × Bool)) (f : DMFormula n → ℝ)
       (hf : ∀ G ∈ M.leaves, (compExpScaled (2 * k) table a dec (nnfToTokens G) : ℝ) =
         (2 ^ ((a + 1) * (2 * k)) : ℝ) * f G) :
       (totalExpScaled (2 * k) table a dec comps : ℝ) =
         (2 ^ ((a + 1) * (2 * k)) : ℝ) * (M.leaves.map f).sum := by
-    unfold totalExpScaled
-    rw [show comps = M.leaves.map nnfToTokens from macroLeafComps_toTokens M, List.map_map,
-      Nat.cast_list_sum, List.map_map, ← List.sum_map_mul_left]
+    rw [totalExpScaled, show comps = M.leaves.map nnfToTokens from macroLeafComps_toTokens M,
+      List.map_map, Nat.cast_list_sum, List.map_map, ← List.sum_map_mul_left]
     exact congrArg List.sum (List.map_congr_left hf)
-  have hpot_init_lt :
-      condPot (2 * k) table a vLight.length B_X mLo comps [] 0 vLight.length <
-        B_X * 2 ^ ((a + 1) * (2 * k)) * 2 ^ (a * vLight.length) := by
+  have hpot_init_lt : condPot (2 * k) table a vLight.length B_X mLo comps [] 0 vLight.length <
+      B_X * 2 ^ ((a + 1) * (2 * k)) * 2 ^ (a * vLight.length) := by
     rw [← Nat.cast_lt (α := ℝ)]
-    unfold condPot
-    push_cast
-    rw [htot_eq [] _ fun G hG => compExpScaled_nil_eq_rpWeight hv1 hcap G (hMsz G hG)]
+    simp only [condPot, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    rw [htot_eq [] _ fun G hG => compExpScaled_nil_eq_rpWeight hcap G (hMsz G hG)]
     have hbin := (binomTailScaled_init_le_exp hn'_pos hmLo).trans
       (mul_le_mul_of_nonneg_left hbinom_le (by positivity))
-    nlinarith [mul_pos hBX_pos (by positivity :
-        (0 : ℝ) < (2 ^ ((a + 1) * (2 * k)) : ℝ) * (2 ^ (a * vLight.length) : ℝ)),
-      mul_le_mul_of_nonneg_left hbin
-        (by positivity : (0 : ℝ) ≤ 2 * (B_X : ℝ) * (2 ^ ((a + 1) * (2 * k)) : ℝ))]
+    nlinarith [show (0 : ℝ) < (2 ^ ((a + 1) * (2 * k)) : ℝ) * 2 ^ (a * vLight.length) by positivity,
+      mul_le_mul_of_nonneg_left hbin (by positivity : (0 : ℝ) ≤ 2 * B_X * 2 ^ ((a + 1) * (2 * k)))]
   set foldRes := vLight.foldl (chooseFreeStep (2 * k) table a vLight.length B_X mLo comps)
     ⟨[], 0, vLight.length⟩
-  obtain ⟨_, hcnt_eq, _, hdec_all, hpot_le⟩ :=
-    chooseFreeStep_pot_le (v := 2 * k) (n' := vLight.length) (B_X := B_X) (mLo := mLo)
-      table comps vLight ⟨[], 0, vLight.length⟩ hv_nd rfl le_rfl (fun _ _ _ h => by simp at h)
-  have hpot_final_lt : condPot (2 * k) table a vLight.length B_X mLo comps foldRes.dec
-      foldRes.freeCount 0 < _ := lt_of_le_of_lt hpot_le hpot_init_lt
-  set rawJ := vLight.filter fun u =>
+  obtain ⟨_, hcnt_eq, _, hdec_all, hpot_le⟩ := chooseFreeStep_pot_le (v := 2 * k)
+    (n' := vLight.length) (B_X := B_X) (mLo := mLo) table comps vLight ⟨[], 0, vLight.length⟩
+    hv_nd rfl le_rfl (fun _ _ _ h => by simp at h)
+  have hpot_final_lt := lt_of_le_of_lt hpot_le hpot_init_lt
+  let pFree (u : ℕ) : Bool :=
     match foldRes.dec.find? fun p => decide (p.1 = u) with | some (_, true) => true | _ => false
   set rawFix := vLight.filter fun u =>
     match foldRes.dec.find? fun p => decide (p.1 = u) with | some (_, false) => true | _ => false
-  have hrawJ_len : mLo ≤ rawJ.length := by
-    have hcnt : foldRes.freeCount = rawJ.length := by simpa [rawJ] using hcnt_eq
+  have hrawJ_len : mLo ≤ (vLight.filter pFree).length := by
     by_contra hlt
-    have htail :
-        binomTailScaled a vLight.length foldRes.freeCount 0 mLo = 2 ^ (a * vLight.length) := by
-      unfold binomTailScaled binomRow
-      simp only [Nat.sub_zero, Function.iterate_zero, id_eq]
-      cases hsub : mLo - foldRes.freeCount with | zero => omega | succ _ => simp
+    have hcnt : foldRes.freeCount = (vLight.filter pFree).length := by simpa [pFree] using hcnt_eq
+    have htail : binomTailScaled a vLight.length foldRes.freeCount 0 mLo =
+        2 ^ (a * vLight.length) := by
+      cases hsub : mLo - foldRes.freeCount with
+      | zero => omega
+      | succ _ => simp [binomTailScaled, binomRow, hsub]
     unfold condPot at hpot_final_lt
     rw [htail] at hpot_final_lt
-    have := Nat.mul_pos (Nat.mul_pos (Nat.pos_of_ne_zero (by exact_mod_cast hBX_pos.ne'))
-      (Nat.two_pow_pos ((a + 1) * (2 * k)))) (Nat.two_pow_pos (a * vLight.length))
     nlinarith
   obtain ⟨hJ_len, hfix_len, hJ_nd, hfix_nd, hJ_disj, hJ_or_fix⟩ :=
-    take_filter_partition hv_nd (fun u => match foldRes.dec.find? fun p => decide (p.1 = u) with
-      | some (_, true) => true | _ => false) hrawJ_len
-  have hrawFix_sub : ∀ u ∈ rawFix, u ∈ fixVars := fun u hu => by
+    take_filter_partition hv_nd pFree hrawJ_len
+  have hrawFix_sub (u : ℕ) (hu : u ∈ rawFix) : u ∈ fixVars := by
     obtain ⟨hv, hdecF⟩ := List.mem_filter.1 hu
     refine ((hJ_or_fix u).2 hv).resolve_left fun hJ => ?_
-    have hdecT : (match foldRes.dec.find? (fun p => decide (p.1 = u)) with
-        | some (_, true) => true | _ => false) = true :=
-      (List.mem_filter.1 (List.mem_of_mem_take hJ)).2
     obtain ⟨b, hb⟩ := hdec_all u hv
-    change foldRes.dec.find? _ = _ at hb
-    cases b <;> simp [hb] at hdecT hdecF
-  have hexpect_list (Gs : List (DMFormula n)) :
-      (𝔼 z : BitString fixVars.length, ((Gs.map fun G =>
-        Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum : ℝ)) =
-      (Gs.map fun G => 𝔼 z : BitString fixVars.length,
-        (Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill) : ℝ)).sum :=
+    have hdecT := (List.mem_filter.1 (List.mem_of_mem_take hJ)).2
+    cases b <;> simp [pFree, show foldRes.dec.find? _ = _ from hb] at hdecT hdecF
+  have hexpect_list (f : DMFormula n → BitString fixVars.length → ℕ) (Gs : List (DMFormula n)) :
+      (𝔼 z, ((Gs.map fun G => f G z).sum : ℝ)) = (Gs.map fun G => 𝔼 z, (f G z : ℝ)).sum :=
     Gs.rec (by simp [Finset.expect_const_zero]) fun _ _ ih => by
       simp only [List.map_cons, List.sum_cons, Nat.cast_add, Finset.expect_add_distrib, ih]
-  have hexp_final_lt : 𝔼 z : BitString fixVars.length,
-      ((M.leaves.map fun G =>
-        Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum : ℝ) < B_X := by
+  have hexp_final_lt : 𝔼 z : BitString fixVars.length, ((M.leaves.map fun G =>
+      Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill)).sum : ℝ) < B_X := by
     have hW_lt : (totalExpScaled (2 * k) table a foldRes.dec comps : ℝ) <
-        B_X * (2 ^ ((a + 1) * (2 * k)) : ℝ) := by
-      unfold condPot at hpot_final_lt
+        B_X * 2 ^ ((a + 1) * (2 * k)) := by
       exact_mod_cast Nat.lt_of_mul_lt_mul_right (Nat.lt_of_add_right_lt hpot_final_lt)
-    rw [htot_eq foldRes.dec _ fun G hG => compExpScaled_final_eq_expect hv1 hcap foldRes.dec vLight
+    rw [htot_eq foldRes.dec _ fun G hG => compExpScaled_final_eq_expect hcap foldRes.dec vLight
       hdec_all G (hMsz G hG) (hM_vars G hG)] at hW_lt
-    rw [hexpect_list M.leaves]
+    rw [hexpect_list (fun G z => Boolean.formulaSize (G.eval ∘
+      (partialOfFixList n fixVars z).fill)) M.leaves]
     have hmono := List.sum_le_sum fun G (_ : G ∈ M.leaves) =>
       expect_formulaSize_mono_fixList G (hv_nd.filter _) hrawFix_sub
     nlinarith [show (0 : ℝ) < 2 ^ ((a + 1) * (2 * k)) by positivity]
-  exact ⟨hJ_len, hfix_len, hJ_nd, hfix_nd, hJ_disj, hJ_or_fix, fun L_next hLnext =>
-    chooseFreeSet_bad_card_le M H hMsz hMvar hHL vLight fixVars hv_lt hfix_nd
-      (fun u hu => (List.mem_filter.1 hu).1) hH_deg hexp_final_lt hLnext⟩
+  refine ⟨hJ_len, hfix_len, hJ_nd, hfix_nd, hJ_disj, hJ_or_fix, fun L_next hLnext => ?_⟩
+  have hfix_sub : ∀ u ∈ fixVars, u ∈ vLight := fun u hu => (List.mem_filter.1 hu).1
+  have hfix_lt : ∀ u ∈ fixVars, u < n := fun u hu => hv_lt u (hfix_sub u hu)
+  let emb : Fin fixVars.length ↪ Fin n :=
+    ⟨fun j => ⟨fixVars[j.val], hfix_lt _ (List.getElem_mem j.isLt)⟩, fun _ _ h =>
+      List.nodup_iff_injective_getElem.1 hfix_nd (congrArg Fin.val h)⟩
+  have hdeg_fix (j : Fin fixVars.length) :
+      (M.leaves.map (DMFormula.occ (emb j))).sum ≤ 2 * dMax := by
+    have hidx := List.idxOf_lt_length_of_mem (hfix_sub _ (List.getElem_mem j.isLt))
+    refine (hMvar _).trans (Nat.mul_le_mul_left 2 ?_)
+    convert hH_deg ⟨vLight.idxOf fixVars[j.val], hidx⟩ using 2
+    exact Fin.ext (List.getElem_idxOf hidx).symm
+  have hsum_deg_fix : ∑ j : Fin fixVars.length,
+      (M.leaves.map (DMFormula.occ (emb j))).sum ≤ 2 * L_cur :=
+    calc _ ≤ 2 * ∑ j : Fin fixVars.length, H.occ (emb j) :=
+          (Finset.mul_sum Finset.univ (fun j => H.occ (emb j)) 2).symm ▸
+            Finset.sum_le_sum fun j _ => hMvar (emb j)
+      _ ≤ 2 * ∑ i : Fin n, H.occ i := Nat.mul_le_mul_left 2 <|
+          (Finset.sum_map Finset.univ emb H.occ).symm ▸
+            Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+      _ ≤ 2 * L_cur := H.sum_occ_eq_leafSize.symm ▸ Nat.mul_le_mul_left 2 hHL
+  have hmc := card_filter_bad_fix_le (v := 2 * k) M hMsz fixVars hfix_lt hdeg_fix hsum_deg_fix
+    (by cast_linarith [hLnext] : (0 : ℝ) ≤ (L_next : ℝ) - B_X)
+  refine (Nat.cast_le.2 (Finset.card_le_card fun z hz => ?_)).trans
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hmc)
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
+  linarith [show (L_next : ℝ) < _ from Nat.cast_lt.2 hz]
 
-/-! ### Radix-sort keys, run-length deduplication, and weighted brute-force branching -/
+/-! ### Radix-sort keys and run-length deduplication -/
 
 /-- Self-delimiting bit-vector key `encNnfToks toks ++ [true]` for LSB radix sort. -/
 @[expose]
@@ -2704,105 +2385,5 @@ theorem length_dedupSorted_le (L : List KeyTok) : (dedupSorted L).length ≤ L.l
           simp only [dedupEmit, dedupNext, hk, ↓reduceIte, List.length_singleton,
             Option.isSome_some] at h1 ⊢; omega
   simpa [dedupSorted] using hrun L none
-
-/-- Weighted active formula node used in brute-force `#SAT` doubling passes. -/
-structure WeightedNode where
-  /-- Remaining active variable indices to branch on. -/
-  vars : List ℕ
-  /-- Prefix-token NNF formula representation. -/
-  toks : List NnfTok
-  /-- Multiplicity weight carried by this formula node. -/
-  weight : ℕ
-  deriving DecidableEq
-
-/-- Branch one `WeightedNode` on its head active variable. -/
-@[expose]
-def branchWeightedStep (p : WeightedNode) : List WeightedNode :=
-  match p.vars with
-  | [] => [p]
-  | v :: vs =>
-      [⟨vs, restrictNnfToks [(v, false)] p.toks, p.weight⟩,
-       ⟨vs, restrictNnfToks [(v, true)] p.toks, p.weight⟩]
-
-/-- Apply `branchWeightedStep` across a list of weighted nodes. -/
-@[expose]
-def branchWeightedPass (L : List WeightedNode) : List WeightedNode :=
-  L.flatMap branchWeightedStep
-
-/-- Weighted brute-force `#SAT` over `steps` variable-branching passes. -/
-@[expose]
-def bruteForceWeighted (steps : ℕ) (L : List WeightedNode) : ℕ :=
-  ((branchWeightedPass^[steps] L).map fun q =>
-    if evalNnfToks [] q.toks then q.weight else 0).sum
-
-theorem branchWeightedStep_bounds (p : WeightedNode) :
-    (branchWeightedStep p).length ≤ 2 ∧
-    ∀ q ∈ branchWeightedStep p,
-      q.vars.length ≤ p.vars.length ∧ (∀ u ∈ q.vars, u ∈ p.vars) ∧
-      q.toks.length ≤ max 1 p.toks.length ∧
-      (∀ t ∈ q.toks, (encNnfTok t).length ≤
-        listMax (fun x => (encNnfTok x).length) p.toks + 11) ∧
-      q.weight = p.weight := by
-  cases hvs : p.vars with
-  | nil =>
-    refine ⟨by simp [branchWeightedStep, hvs], fun q hq => ?_⟩
-    rw [show q = p by simpa [branchWeightedStep, hvs] using hq, hvs]
-    exact ⟨le_rfl, fun _ h => h, by omega,
-      fun t ht => (le_listMax (f := fun x => (encNnfTok x).length) ht).trans (by omega), rfl⟩
-  | cons v vs =>
-    refine ⟨by simp [branchWeightedStep, hvs], fun q hq => ?_⟩
-    have hsubst_b : ∀ b : Bool,
-        let r := restrictNnfToks [(v, b)] p.toks
-        r.length ≤ max 1 p.toks.length ∧
-        ∀ t ∈ r, (encNnfTok t).length ≤ listMax (fun x => (encNnfTok x).length) p.toks + 11 :=
-      fun b => ⟨(length_simplifyNnfToks_le _).trans (by simp),
-        mem_simplifyNnfToks_enc_le_of_eleven _ (by omega) fun t ht => by
-          obtain ⟨t₀, ht₀, rfl⟩ := List.mem_map.1 ht
-          have h0 := le_listMax (f := fun x => (encNnfTok x).length) ht₀
-          unfold substTok
-          by_cases htag : (t₀.tag = 0 || t₀.tag = 1) = true
-          · simp only [htag, ↓reduceIte]
-            cases ([(v, b)].find? fun q => decide (q.1 = t₀.varIdx)) with
-            | none => simp only; omega
-            | some q =>
-              by_cases hb : (q.2 == decide (t₀.tag = 1)) = true <;>
-                simp only [hb, ↓reduceIte, Bool.false_eq_true, length_encNnfTok, Nat.size_zero] <;>
-                omega
-          · simp only [htag, Bool.false_eq_true, ↓reduceIte]; omega⟩
-    simp only [branchWeightedStep, hvs, List.mem_cons, List.not_mem_nil, or_false] at hq
-    rcases hq with rfl | rfl <;>
-    · obtain ⟨h1, h2⟩ := hsubst_b _
-      exact ⟨by simp, fun u hu => List.mem_cons_of_mem _ hu, h1, h2, rfl⟩
-
-theorem bruteForceWeighted_le_sum (m : ℕ) (L : List WeightedNode) :
-    bruteForceWeighted m L ≤ (L.map (·.weight)).sum * 2 ^ m := by
-  have hinv : ∀ k (W : List WeightedNode),
-      ((branchWeightedPass^[k] W).map (·.weight)).sum ≤ (W.map (·.weight)).sum * 2 ^ k := by
-    intro k; induction k with
-    | zero => intro _; simp
-    | succ k ih =>
-      intro W; rw [Function.iterate_succ_apply']
-      have hstep : ∀ l : List WeightedNode,
-          ((branchWeightedPass l).map (·.weight)).sum ≤ 2 * (l.map (·.weight)).sum := fun l => by
-        induction l with
-        | nil => simp [branchWeightedPass]
-        | cons a _ ihx =>
-          simp only [branchWeightedPass, List.flatMap_cons, List.map_append, List.sum_append,
-            List.map_cons, List.sum_cons] at ihx ⊢
-          cases hvs : a.vars <;> simp only [branchWeightedStep, hvs, List.map_cons, List.map_nil,
-            List.sum_cons, List.sum_nil, Nat.add_zero] <;> omega
-      have := hstep (branchWeightedPass^[k] W); have := ih W
-      rw [show (W.map (·.weight)).sum * 2 ^ (k + 1) = 2 * ((W.map (·.weight)).sum * 2 ^ k) by
-        rw [pow_succ]; ring]; omega
-  have hle : bruteForceWeighted m L ≤ ((branchWeightedPass^[m] L).map (·.weight)).sum := by
-    unfold bruteForceWeighted
-    have haux : ∀ l : List WeightedNode,
-        (l.map fun q => if evalNnfToks [] q.toks then q.weight else 0).sum ≤
-          (l.map (·.weight)).sum := fun l => by
-      induction l with
-      | nil => rfl
-      | cons _ _ ih => simp only [List.map_cons, List.sum_cons]; split_ifs <;> omega
-    exact haux _
-  exact hle.trans (hinv m L)
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT
