@@ -256,4 +256,100 @@ set_option linter.unusedSimpArgs false in
 example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
   fin_index [left, right]
 
+/-! Fast paths (goal-only and filtered-hypothesis) with unrelated quantified context clutter. -/
+
+example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (_hQ : ∀ x y : ℕ, x + y = y + x)
+    (i : Fin a) (j : Fin b) : left (b := b) i ≠ right j := by
+  fin_index [left, right]
+
+example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (i j : Fin b)
+    (hij : i < j) (_hdep : right (a := a) i = right i) :
+    right (a := a) i < right j := by
+  fin_index [right]
+
+/-! Nested `ite` and dependent `dite` with contradictory branches. -/
+
+/-- A nested `ite` ladder. -/
+@[expose] def ladder (i : Fin 6) : Fin 10 :=
+  if i.val = 0 then ⟨8, by omega⟩
+  else if i.val = 1 then ⟨9, by omega⟩
+  else ⟨i.val, by omega⟩
+
+/-- A nested dependent `dite` whose outer branch is always taken for `i : Fin n`. -/
+@[expose] def nestedDep (n : ℕ) (i : Fin (n + 2)) : Fin (n + 2) :=
+  if h1 : i.val < n + 2 then
+    if h2 : i.val = 0 then ⟨1, by omega⟩ else ⟨i.val, h1⟩
+  else ⟨0, by omega⟩
+
+example (i : Fin 6) (h : 2 ≤ i.val) : ladder i ≠ ⟨8, by omega⟩ ∧ ladder i ≠ ⟨9, by omega⟩ := by
+  fin_index [ladder]
+
+example (n : ℕ) (i : Fin (n + 2)) : (nestedDep n i).val ≠ 0 := by
+  fin_index [nestedDep]
+
+example (n : ℕ) (i : Fin (n + 2)) (h : (if i.val = 0 then 5 else i.val) = 0) : False := by
+  fin_index
+
+/-! `linter.unusedSimpArgs` parity: lemma, local `let`, and reducible `abbrev` arguments used
+only in a skipped hypothesis must not spuriously warn, while macro-expanded unused entries must
+still warn. -/
+
+private abbrev leftAlias {a b : ℕ} (i : Fin a) : Fin (a + b + 1) := left (b := b) i
+
+#guard_msgs in
+example {r : ℕ} {f : Fin r → Fin 16} (_hf : ∀ i, (f i).val = i.val + 7)
+    (k : Fin r) (_h_extra : (f k).val = k.val + 7) (a b : Fin 5) (hab : a.val < b.val) :
+    a < b := by
+  fin_index [_hf]
+
+#guard_msgs in
+example (i : Fin 162) (a b : Fin 5) (hab : a.val < b.val) : a < b := by
+  let q : Fin 27 := ⟨i.val / 6, by omega⟩
+  have _hq : q.val = i.val / 6 := rfl
+  fin_index [q]
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) (_h : (leftAlias (b := b) i).val = i.val)
+    (x y : Fin 5) (hxy : x.val < y.val) : x < y := by
+  fin_index [leftAlias]
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) (_h : (leftAlias (b := b) i).val = i.val)
+    (x y : Fin 5) (hxy : x.val < y.val) : x < y := by
+  fin_index [left]
+
+/--
+warning: This `fin_index` list entry is unused:
+  right
+-/
+#guard_msgs (substring := true) in
+example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (i : Fin a) :
+    left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index [left, right]
+
+local macro "fin_index_macro " "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| fin_index [$xs,*])
+
+/--
+warning: This `fin_index` list entry is unused:
+  right
+-/
+#guard_msgs (substring := true) in
+example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index_macro [left, right]
+
+/-! Outer metavariables bypass speculative fast paths and preserve fallback behavior. -/
+
+example (n : ℕ) (i : Fin n) : ∃ m : ℕ, m = i.val ∧ i.castSucc < Fin.last n := by
+  refine ⟨?m, ?heq, ?hlt⟩
+  case hlt => fin_index
+  case heq => rfl
+
+example (a b : ℕ) (i : Fin a) : ∃ k : ℕ, k = i.val ∧ left (b := b) i ≠ ⟨a, by omega⟩ := by
+  refine ⟨?k, ?heq, ?hne⟩
+  case hne =>
+    have _hm : ?k = ?k := rfl
+    fin_index [left]
+  case heq => rfl
+
 end FinIndexTest
