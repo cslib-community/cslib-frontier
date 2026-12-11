@@ -122,7 +122,7 @@ whenever small `1 / M` random restrictions damage `Φ` with probability `< 1 / 2
 every `k`-DNF to decision-tree depth `sbiHeight M k b` with `max w (3 * sbiHeight M k b) ≤ r / 2`,
 every `Res(k)` refutation of `toCNF Φ` has at least `2 ^ (b - 1)` lines. -/
 theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
-    (hw : 8 ≤ w) (hM : 1 ≤ M) (hb : 1 ≤ b)
+    (hw : 6 ≤ w) (hM : 1 ≤ M) (hb : 1 ≤ b)
     (Φ : Fin m → WClause n w)
     (hexp : ∀ I : Finset (Fin m), 1 ≤ I.card → I.card ≤ r →
       (2 * w - 3) * I.card < 2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card)
@@ -133,7 +133,7 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
   have hr : 2 ≤ r := by
     have h1 : w ≤ max w (3 * sbiHeight M k b) := le_max_left w _
     have h2 : w ≤ r / 2 := h1.trans hdepth
-    have h3 : 8 ≤ r / 2 := hw.trans h2
+    have h3 : 6 ≤ r / 2 := hw.trans h2
     omega
   by_contra hlt_s
   push Not at hlt_s
@@ -200,7 +200,7 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
     exact (List.toFinset_card_le c).trans hlen_c
   have hwidth_ref : ((toCNF Φ).restrictBy ρ).RefutableInWidth (max w (3 * sbiHeight M k b)) :=
     ResK.exists_refutableInWidth_restrictBy_of_decisionTree hpf hbot hcw hdt
-  exact not_refutableInWidth_restrictBy_of_goodRestrict (by omega) hr Φ hexp ρ hgood
+  exact not_refutableInWidth_restrictBy_of_goodRestrict hw hr Φ hexp ρ hgood
     (hwidth_ref.mono hdepth)
 
 /-! ### Parameter tuning and asymptotic `Res(k)` lower bounds -/
