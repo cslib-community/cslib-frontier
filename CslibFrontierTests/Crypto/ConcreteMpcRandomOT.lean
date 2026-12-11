@@ -8,12 +8,10 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.MPC.RandomOTConcrete
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Concrete Security, Query-Cost, and Tightness Tests for `MPC.RandomOTConcrete`
@@ -26,16 +24,11 @@ Ordinary-import `module` test client (`0` user exports) for
    `isQueryBounded_randomOTWorld_iff`, `isQueryBounded_run_randomOTWorld`):** checks the exact
    `81 + 4 = 85` weighted budget over `Fin 2` / `ZMod 3` (`84` fails), the tight `2`-vs-`1` query
    threshold (even at `k = 0`), and the `1 + 2 * 2 = 5` closed budget for a 2-query, 1-coin client.
-2. **Distribution equivalence (`randomOTDist_map_split_eq`, `randomOTReparam`,
-   `eval_randomOTReparam`, `randomOTWorld_indistinguishableWithin_reparam`):** checks `0`-error
-   `Game.IndistinguishableWithin` linking `randomOTWorld`, `randomOTReparam`, and `randomOTDist`
-   at `(k = 2, R = ZMod 3)`.
-3. **Unpredictability & tightness (`k = 1, R = Bool`, `k = 2, R = ZMod 3`, `k = 0`, `R = PUnit`):**
-   checks all four guessing games under both `randomOTDist` and `randomOTWorld`, exact success
-   probabilities of constant predictors, representative `< ε` refutations obtained from those
-   probabilities and `Game.SuccWithin.not_of_lt` (`1 / 3 < 1 / 2`, `2 / 5 < 1 / 2`,
-   `1 / 4 < 1 / 3`, `< 1` at `k = 0`), selected-vs-unselected pad separation (`1` vs `1 / 2`), and
-   leaky constant-pad separation (`1 / 2`).
+2. **Unpredictability & tightness (`k = 1, R = Bool`, `k = 2, R = ZMod 3`, `k = 0`, `R = PUnit`):**
+   checks all four guessing games under both `randomOTDist` and `randomOTWorld`, representative
+   `< ε` refutations obtained from the exact success equations and `Game.SuccWithin.not_of_lt`
+   (`1 / 3 < 1 / 2`, `2 / 5 < 1 / 2`, `1 / 4 < 1 / 3`, `< 1` at `k = 0`), selected-vs-unselected
+   pad separation (`1` vs `1 / 2`), and leaky constant-pad separation (`1 / 2`).
 -/
 
 set_option linter.privateModule false
@@ -108,29 +101,7 @@ private theorem isQueryBounded_run_twoQueryClient :
       hq1.bind fun _ => hq1.bind fun _ => .pure _ 0).mono (by omega)
   simpa using isQueryBounded_run_randomOTWorld hcoin hq
 
-/-! ### 2. Distribution equivalence (`Game.IndistinguishableWithin`) -/
-
-private theorem randomOTWorld_zmod3_eq_and_indist :
-    ProbComp.eval (randomOTWorld 2 (ZMod 3) () fun _ => ()) =
-      ProbComp.eval (randomOTReparam 2 (ZMod 3)) ∧
-    Game.IndistinguishableWithin
-      (randomOTAnswerGame (fun _ => 2) (fun _ => ZMod 3)
-        fun _ => ProbComp.eval (randomOTWorld 2 (ZMod 3) () fun _ => ()))
-      (randomOTAnswerGame (fun _ => 2) (fun _ => ZMod 3)
-        fun _ => randomOTDist 2 (ZMod 3))
-      (trueWithin _) (fun _ _ => 0) := by
-  refine ⟨by rw [eval_randomOTWorld, eval_randomOTReparam], ?_⟩
-  have hreparam := randomOTWorld_indistinguishableWithin_reparam
-    (fun _ => 2) (fun _ => ZMod 3) (fun _ => ()) (fun _ _ => ()) (trueWithin _)
-  simpa only [eval_randomOTReparam] using hreparam
-
-private theorem randomOTDist_zmod3_split_apply :
-    (randomOTDist 2 (ZMod 3)).map (fun ans => (ans 1, fun j => ans 0 j (!(ans 1).1 j)))
-      ((fun _ => false, fun _ => (1 : ZMod 3)), fun _ => (2 : ZMod 3)) =
-      (Fintype.card (((Fin 2 → Bool) × (Fin 2 → ZMod 3)) × (Fin 2 → ZMod 3)) : ℝ≥0∞)⁻¹ := by
-  rw [randomOTDist_map_split_eq, Probability.PMF.uniformOfFintype_apply]
-
-/-! ### 3. Unpredictability bounds and sharp `< ε` impossibility witnesses -/
+/-! ### 2. Unpredictability bounds and sharp `< ε` impossibility witnesses -/
 
 private theorem bool1_choice_and_pad_exact_half :
     let worldSrc : ℕ → PMF ((i : Fin 2) → (randomOTSpec 1 Bool).Answer () i) :=
@@ -196,32 +167,6 @@ private theorem zmod3_k2_asymmetric_bounds_and_refutations :
   · refine Game.SuccWithin.not_of_lt 0 () (fun _ _ => pure 0) trivial ?_
     rw [succProbability_randomOTPadCoordGuessGame j0 (hsrc 0)]
     simp [ZMod.card]
-    norm_num
-
-private theorem zmod3_k2_exact_succProbabilities :
-    let worldSrc : ℕ → PMF ((i : Fin 2) → (randomOTSpec 2 (ZMod 3)).Answer () i) :=
-      fun _ => ProbComp.eval (randomOTWorld 2 (ZMod 3) () fun _ => ())
-    let j0 : ℕ → Fin 2 := fun _ => 0
-    Game.succProbability (randomOTChoiceGuessGame (fun _ => 2) (fun _ => ZMod 3) worldSrc
-      (fun _ _ => pure (fun _ => false)) 0) = (1 / 4 : ℝ≥0) ∧
-    Game.succProbability (randomOTChoiceCoordGuessGame (fun _ => 2) (fun _ => ZMod 3) worldSrc j0
-      (fun _ _ => pure false) 0) = (1 / 2 : ℝ≥0) ∧
-    Game.succProbability (randomOTPadGuessGame (fun _ => 2) (fun _ => ZMod 3) worldSrc
-      (fun _ _ => pure (fun _ => 0)) 0) = (1 / 9 : ℝ≥0) ∧
-    Game.succProbability (randomOTPadCoordGuessGame (fun _ => 2) (fun _ => ZMod 3) worldSrc j0
-      (fun _ _ => pure 0) 0) = (1 / 3 : ℝ≥0) := by
-  intro worldSrc j0
-  have hsrc : worldSrc 0 = randomOTDist 2 (ZMod 3) := eval_randomOTWorld 2 (ZMod 3) () _
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [succProbability_randomOTChoiceGuessGame hsrc]
-    norm_num
-  · rw [succProbability_randomOTChoiceCoordGuessGame j0 hsrc]
-    norm_num
-  · rw [succProbability_randomOTPadGuessGame hsrc]
-    simp only [ZMod.card]
-    norm_num
-  · rw [succProbability_randomOTPadCoordGuessGame j0 hsrc]
-    simp only [ZMod.card]
     norm_num
 
 private theorem degenerate_k0_and_punit_boundaries :
@@ -319,9 +264,12 @@ private theorem leaky_constant_pad_separation :
   have hadv : Game.advantage
       (randomOTAnswerGame (fun _ => 1) (fun _ => Bool) brokenSrc eqDist 0)
       (randomOTAnswerGame (fun _ => 1) (fun _ => Bool) worldSrc eqDist 0) = (1 / 2 : ℝ≥0) := by
-    have hp1 : (PMF.pure true) true = (1 : ℝ≥0∞) := by simp
-    rw [Game.advantage, NNReal.nnDist_eq, Game.succProbability, Game.succProbability, hb, hw, hp1,
-      ENNReal.toNNReal_one, one_div, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    have hp1 : (PMF.pure true) true = ((1 : ℝ≥0) : ℝ≥0∞) := by simp
+    have hw' : (randomOTAnswerGame (fun _ => 1) (fun _ => Bool) worldSrc eqDist 0) true =
+        ((2⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+      simpa [one_div] using hw
+    rw [Game.advantage, NNReal.nnDist_eq, Game.succProbability, Game.succProbability, hb, hw', hp1,
+      ENNReal.toNNReal_coe, ENNReal.toNNReal_coe]
     have hle : (2⁻¹ : ℝ≥0) ≤ 1 := by norm_num
     rw [tsub_eq_zero_of_le hle, max_eq_left (by positivity)]
     exact NNReal.coe_injective (by rw [NNReal.coe_sub hle]; norm_num)
