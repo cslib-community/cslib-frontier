@@ -10,20 +10,19 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete Call Budgets, Latch Soundness, Non-Interference, and Sharpness for `SubmitLatch`
+# Concrete Call Budgets, Latch Soundness, and Pre-Finalization Non-Interference for `SubmitLatch`
 
 This module is **original library infrastructure** (no cited theorem) building on the shared
 honest-submitter write-once latch relation `SubmitLatchRel`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatch.lean`). It packages the canonical
 one-shot submit-latch ideal functionality `fsubmitLatch` in the static-corruption pull-based UC
-execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`) and establishes four concrete
+execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`) and establishes three concrete
 properties over arbitrary static corruption sets `C : Finset (Fin n)` and `{Resource : Type*}`-
 polymorphic resource predicates `Within`:
 
@@ -33,58 +32,46 @@ polymorphic resource predicates `Within`:
    `released = true → outcome.isSome` across arbitrary `execMachine` runs, and ensures that when
    `submitter ∉ C` every `read` output equals `.latched (some m)` for the recorded submission.
 2. **Concrete latch-immutability soundness (`submitLatchSoundnessGame_eq_pure_false`,
-   `succWithin_submitLatchSoundnessGame`) & `2`-query non-vacuity sharpness
-   (`succProbability_submitLatchOverwrite_eq_one`).** `fsubmitLatchGuard` instruments `fsubmitLatch`
-   with a `violated` flag checking all four latch-safety clauses (submission immutability, outcome
-   immutability, honest-submitter outcome validity, and no release before latching). With write-once
-   protection enabled (`allowOverwrite = false`), `submitLatchSoundnessGame` evaluates to
-   `PMF.pure false` for every adversary `A` and corruption set `C`, giving `Game.SuccWithin ... 0`.
-   Removing write-once submission protection (`allowOverwrite = true`) allows the `2`-query
-   environment `submitLatchOverwriteEnv` to raise `violated` with probability `1` for every
-   adversary `A` whenever `submitter ∉ C` and `m₀ ≠ m₁`.
+   `succWithin_submitLatchSoundnessGame`).** `fsubmitLatchGuard` instruments `fsubmitLatch` with a
+   `violated` flag checking all four latch-safety clauses (`SubmitLatchGuardState.badTransition`:
+   submission immutability, outcome immutability, honest-submitter outcome validity, and no release
+   before latching). With write-once protection enabled (`allowOverwrite = false`),
+   `submitLatchSoundnessGame` evaluates to `PMF.pure false` for every adversary `A` and corruption
+   set `C`, giving `Game.SuccWithin ... 0`; setting `allowOverwrite = true` drops the write-once
+   submission guard so callers can exercise non-vacuity of `badTransition`.
 3. **Pre-finalization non-interference (`exec_fsubmitLatchChallenge_preFinalize_eq`,
-   `indistinguishableWithin_fsubmitLatchChallenge_preFinalize`) & `3`-query post-finalize sharpness
-   (`eval_exec_submitLatchFinalizeDist`, `advantage_fsubmitLatchChallenge_eq_one`).** In the
-   left-or-right wrapper `fsubmitLatchChallenge`, holding back `.finalize` (`finalizeEnabled =
-   false`) yields identical executions across worlds `b = false` and `b = true` for every adversary
-   `A` and every corruption set `C` (including `submitter ∈ C`). Enabling `.finalize`
-   (`finalizeEnabled = true`) gives exact distinguishing advantage `1` at `3` queries via
-   `submitLatchFinalizeDist` whenever `submitter ∉ C` and `m₀ ≠ m₁`.
-4. **Behavioral sharpness separations (`advantage_fsubmitLatch_vs_overwritable_eq_one`,
-   `advantage_fsubmitLatch_vs_earlyRelease_eq_one`).** `submitLatchResubmitDist` (`4` queries)
-   separates `fsubmitLatch` from `fsubmitLatchOverwritable` with exact advantage `1` for
-   `submitter ∉ C` and `m₀ ≠ m₁`, and `submitLatchEarlyReleaseDist` (`2` queries) separates
-   `fsubmitLatch` from `fsubmitLatchEarlyRelease` with exact advantage `1` for every corruption set
-   `C`. Callers refute any bound `< 1` directly via `Game.IndistinguishableWithin.not_of_lt` or
-   `Game.SuccWithin.not_of_lt`.
+   `indistinguishableWithin_fsubmitLatchChallenge_preFinalize`).** In the left-or-right wrapper
+   `fsubmitLatchChallenge`, holding back `.finalize` (`finalizeEnabled = false`) yields identical
+   executions across worlds `b = false` and `b = true` for every adversary `A` and every corruption
+   set `C` (including `submitter ∈ C`), giving concrete `0`-error indistinguishability over
+   arbitrary `{Resource : Type*}` and `Within`.
 
 ## Scope and model conventions
 
 All statements live in the statistical, unbounded-local-computation, fixed-`n`-party,
 static-corruption, pull-only UC port model (#6043, #11047). Concrete zero-error bounds hold for all
 adversaries, environments, and `{Resource : Type*}`-indexed predicates `Within`, and carry no
-running-time assumptions. Query bounds on attack environments use `OracleComp.IsQueryBounded` (total
-calls, matching `ucWithinCalls`).
+running-time assumptions.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.SubmitLatchInput`, `Cslib.Crypto.Protocols.UC.SubmitLatchOutput`,
   `Cslib.Crypto.Protocols.UC.SubmitLatchBackQ`, `Cslib.Crypto.Protocols.UC.SubmitLatchBackR`,
-  `Cslib.Crypto.Protocols.UC.SubmitLatchState`, `Cslib.Crypto.Protocols.UC.fsubmitLatch`: ports,
-  state, transitions, and canonical one-shot submit-latch ideal functionality.
-* `Cslib.Crypto.Protocols.UC.SubmitLatchGuardState`, `Cslib.Crypto.Protocols.UC.fsubmitLatchGuard`,
-  `Cslib.Crypto.Protocols.UC.submitLatchSoundnessGame`,
-  `Cslib.Crypto.Protocols.UC.submitLatchOverwriteEnv`: instrumented latch-safety monitor, concrete
-  one-sided soundness game, and `2`-query non-vacuity attack.
+  `Cslib.Crypto.Protocols.UC.SubmitLatchState`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchState.onInput`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchState.onBackdoor`,
+  `Cslib.Crypto.Protocols.UC.fsubmitLatch`: ports, state, transitions, and canonical one-shot
+  submit-latch ideal functionality.
+* `Cslib.Crypto.Protocols.UC.SubmitLatchGuardState`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchGuardState.badTransition`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchGuardState.onInput`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchGuardState.onBackdoor`,
+  `Cslib.Crypto.Protocols.UC.fsubmitLatchGuard`,
+  `Cslib.Crypto.Protocols.UC.submitLatchSoundnessGame`: instrumented latch-safety monitor and
+  concrete one-sided soundness game.
 * `Cslib.Crypto.Protocols.UC.SubmitLatchChallengeInput`,
-  `Cslib.Crypto.Protocols.UC.fsubmitLatchChallenge`,
-  `Cslib.Crypto.Protocols.UC.submitLatchFinalizeDist`: left-or-right pre-finalization wrapper and
-  `3`-query post-finalize distinguisher.
-* `Cslib.Crypto.Protocols.UC.fsubmitLatchOverwritable`,
-  `Cslib.Crypto.Protocols.UC.submitLatchResubmitDist`,
-  `Cslib.Crypto.Protocols.UC.fsubmitLatchEarlyRelease`,
-  `Cslib.Crypto.Protocols.UC.submitLatchEarlyReleaseDist`: broken overwritable and early-release
-  variants with `4`-query and `2`-query exact distinguishers.
+  `Cslib.Crypto.Protocols.UC.SubmitLatchState.challengeInput`,
+  `Cslib.Crypto.Protocols.UC.fsubmitLatchChallenge`: left-or-right pre-finalization wrapper.
 
 ## Main results
 
@@ -94,18 +81,11 @@ calls, matching `ucWithinCalls`).
   `Cslib.Crypto.Protocols.UC.fsubmitLatch_honest_read_eq_submitted`: multi-step `SubmitLatchRel`
   and honest-submitter validity across arbitrary `execMachine` executions.
 * `Cslib.Crypto.Protocols.UC.submitLatchSoundnessGame_eq_pure_false`,
-  `Cslib.Crypto.Protocols.UC.succWithin_submitLatchSoundnessGame`,
-  `Cslib.Crypto.Protocols.UC.succProbability_submitLatchOverwrite_eq_one`: concrete `0`-error latch
-  soundness over arbitrary `{Resource : Type*}` and `= 1` non-vacuity separation at `2` queries.
+  `Cslib.Crypto.Protocols.UC.succWithin_submitLatchSoundnessGame`: concrete `0`-error latch
+  soundness over arbitrary `{Resource : Type*}`.
 * `Cslib.Crypto.Protocols.UC.exec_fsubmitLatchChallenge_preFinalize_eq`,
-  `Cslib.Crypto.Protocols.UC.indistinguishableWithin_fsubmitLatchChallenge_preFinalize`,
-  `Cslib.Crypto.Protocols.UC.eval_exec_submitLatchFinalizeDist`,
-  `Cslib.Crypto.Protocols.UC.advantage_fsubmitLatchChallenge_eq_one`: pre-finalization
-  non-interference (`0` error, arbitrary `C`) and exact `= 1` post-finalize sharpness at `3`
-  queries.
-* `Cslib.Crypto.Protocols.UC.advantage_fsubmitLatch_vs_overwritable_eq_one`,
-  `Cslib.Crypto.Protocols.UC.advantage_fsubmitLatch_vs_earlyRelease_eq_one`: exact `= 1`
-  re-submission overwrite and release-before-submit boundary separations.
+  `Cslib.Crypto.Protocols.UC.indistinguishableWithin_fsubmitLatchChallenge_preFinalize`:
+  pre-finalization non-interference (`0` error, arbitrary `C`).
 
 ## References
 
@@ -328,7 +308,7 @@ theorem fsubmitLatch_honest_read_eq_submitted {n : ℕ} {M AdvQ AdvR α : Type}
       have hout₀ : st₀.2.outcome = none := by rw [hinit]
       exact ⟨hrelFlag, hrel.honest_outcome_of_none hhon hout₀ hout⟩
 
-/-! ### Concrete latch-immutability soundness (`Game.SuccWithin`) and non-vacuity sharpness -/
+/-! ### Concrete latch-immutability soundness (`Game.SuccWithin`) -/
 
 /-- State of the instrumented latch-safety monitor `fsubmitLatchGuard`. -/
 structure SubmitLatchGuardState (M : Type) : Type where
@@ -497,73 +477,7 @@ theorem succWithin_submitLatchSoundnessGame {Resource : Type*} (n : ℕ) (submit
     Game.SuccWithin (submitLatchSoundnessGame n submitter M false A) Within (fun _ _ => 0) :=
   fun κ _ test _ => by simp [submitLatchSoundnessGame_eq_pure_false, Game.succProbability]
 
-/-- Two-query non-vacuity environment: `submitter` submits `m₀`, then submits `m₁`, and returns
-`true`. -/
-@[expose] def submitLatchOverwriteEnv {n : ℕ} {M AdvQ AdvR : Type} (submitter : Fin n)
-    (m₀ m₁ : M) : Environment n (SubmitLatchInput M) (SubmitLatchOutput M) AdvQ AdvR :=
-  fun _ _ => do
-    let _ ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) submitter (.submit m₀)
-    let _ ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) submitter (.submit m₁)
-    pure true
-
-/-- `submitLatchOverwriteEnv` uses at most `2` total calls (`ucWithinCalls κ 2`). -/
-theorem submitLatchOverwriteEnv_isQueryBounded {n : ℕ} {M AdvQ AdvR : Type} (submitter : Fin n)
-    (m₀ m₁ : M) (κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded
-      (submitLatchOverwriteEnv (AdvQ := AdvQ) (AdvR := AdvR) submitter m₀ m₁ κ z) 2 := by
-  dsimp only [submitLatchOverwriteEnv, queryParty]
-  have h₁ : OracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := execSpec n (SubmitLatchInput M) (SubmitLatchOutput M)
-        AdvQ AdvR) (.inl (submitter, .submit m₀))) 1 :=
-    OracleComp.IsCostBounded.query _
-  have h₂ : OracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := execSpec n (SubmitLatchInput M) (SubmitLatchOutput M)
-        AdvQ AdvR) (.inl (submitter, .submit m₁))) 1 :=
-    OracleComp.IsCostBounded.query _
-  exact (h₁.bind fun _ => h₂.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-
-/-- **Non-vacuity sharpness of `submitLatchSoundnessGame`:** once write-once submission protection
-is removed (`allowOverwrite = true`), `submitLatchOverwriteEnv submitter m₀ m₁` raises `violated`
-with exact probability `1` for **every adversary `A`** whenever `submitter ∉ C` and `m₀ ≠ m₁`. -/
-theorem succProbability_submitLatchOverwrite_eq_one {n : ℕ} {M AdvQ AdvR : Type} [DecidableEq M]
-    (submitter : Fin n) (A : ExecAdversary n (SubmitLatchInput M) (SubmitLatchOutput M)
-      (SubmitLatchBackQ M) (SubmitLatchBackR M) AdvQ AdvR)
-    {C : Finset (Fin n)} (hs : submitter ∉ C) {m₀ m₁ : M} (hne : m₀ ≠ m₁)
-    (κ : ℕ) (z : List Bool) :
-    Game.succProbability (submitLatchSoundnessGame n submitter M true A
-      ⟨C, submitLatchOverwriteEnv submitter m₀ m₁, z⟩ κ) = 1 := by
-  rw [Game.succProbability_eq_one_iff]
-  dsimp only [submitLatchSoundnessGame]
-  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => ?_
-  rcases st₀ with ⟨sA, sF⟩
-  have hP := (mem_support_execMachine_init hst₀).2
-  supp_cases hP [IdealFunctionality.toProtocol, fsubmitLatchGuard]
-  have hstep : ∀ (m : M) (sF : SubmitLatchGuardState M)
-      (cont : (execSpec n (SubmitLatchInput M) (SubmitLatchOutput M) AdvQ AdvR)
-          (Sum.inl (submitter, .submit m)) →
-        ProbOracleComp (execSpec n (SubmitLatchInput M) (SubmitLatchOutput M) AdvQ AdvR) Bool),
-      Machine.closeEval
-          ((execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C).runFrom
-            (queryParty (AdvQ := AdvQ) (AdvR := AdvR) submitter (.submit m) >>= cont) (sA, sF)) =
-        Machine.closeEval
-          ((execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C).runFrom
-            (cont (sF.onInput true submitter submitter (.submit m)).1)
-            (sA, (sF.onInput true submitter submitter (.submit m)).2)) := by
-    intro m sF cont
-    refine Machine.closeEval_runFrom_query_pure
-      (execMachine (fsubmitLatchGuard n submitter M true).toProtocol A κ C)
-      (Sum.inl (submitter, .submit m)) (sA, sF) _ _ cont ?_
-    rw [execMachine_handle_inl_of_notMem (fsubmitLatchGuard n submitter M true).toProtocol A κ C hs
-      (.submit m) (sA, sF)]
-    uc_norm [IdealFunctionality.toProtocol, fsubmitLatchGuard, StateT.run]
-  dsimp only [submitLatchOverwriteEnv]
-  simp only [decide_eq_false hs]
-  rw [hstep m₀, hstep m₁]
-  uc_norm
-  refine congrArg PMF.pure ?_
-  simp [SubmitLatchGuardState.onInput, SubmitLatchGuardState.badTransition, bne_iff_ne, hne.symm]
-
-/-! ### Pre-finalization non-interference and post-finalize sharpness -/
+/-! ### Pre-finalization non-interference -/
 
 /-- Party inputs of `fsubmitLatchChallenge`: `submitter` offers a challenge pair `(m₀, m₁)` and
 any party queries `read`. -/
@@ -715,292 +629,5 @@ theorem indistinguishableWithin_fsubmitLatchChallenge_preFinalize {Resource : Ty
     dsimp only [ucGame]
     rw [exec_fsubmitLatchChallenge_preFinalize_eq n submitter M A test.corrupted test.env
       κ test.aux, Game.advantage_self]
-
-/-- Three-query post-finalize distinguisher for `fsubmitLatchChallenge`: `submitter` submits
-`(m₀, m₁)`, the adversary calls `finalize`, and then `poll` checks whether `outcome = some
-(some m₀)`. -/
-@[expose] def submitLatchFinalizeDist {n : ℕ} {M : Type} [DecidableEq M] (submitter : Fin n)
-    (m₀ m₁ : M) :
-    Environment n (SubmitLatchChallengeInput M) (SubmitLatchOutput M)
-      (RoutedNetQ n (SubmitLatchChallengeInput M) (SubmitLatchBackQ M))
-      (RoutedNetR (SubmitLatchOutput M) (SubmitLatchBackR M)) :=
-  fun _ _ => do
-    let _ ← queryParty submitter (.submitPair m₀ m₁)
-    let _ ← queryAdv (.inr .finalize)
-    let r ← queryAdv (.inr .poll)
-    pure <| decide (r = .inr (.status true (some (some m₀)) false))
-
-/-- `submitLatchFinalizeDist` uses at most `3` total calls (`ucWithinCalls κ 3`). -/
-theorem submitLatchFinalizeDist_isQueryBounded {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) (m₀ m₁ : M) (κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (submitLatchFinalizeDist submitter m₀ m₁ κ z) 3 := by
-  dsimp only [submitLatchFinalizeDist, queryParty, queryAdv]
-  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-
-private theorem closeEval_corruptRouter_queryParty_pure {n : ℕ} {In Out BackQ BackR α : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    {onIn : Fin n → In → F.State → Option Out × F.State}
-    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
-    (i : Fin n) (x : In) (s : F.State)
-    (cont : (protocolSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR))
-      (Sum.inl (i, x)) → ProbOracleComp (protocolSpec n In Out (RoutedNetQ n In BackQ)
-      (RoutedNetR Out BackR)) α) :
-    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-      (queryParty i x >>= cont) s) =
-      Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-        (cont (if i ∈ C then (none, s) else onIn i x s).1)
-        (if i ∈ C then (none, s) else onIn i x s).2) :=
-  Machine.closeEval_runFrom_query_pure (corruptRouter C (F.toProtocol κ C))
-    (Sum.inl (i, x)) s _ _ cont
-    (congrArg Machine.closeEval (F.corruptRouter_handle_inl_run_pure κ C hIn i x s))
-
-private theorem closeEval_corruptRouter_queryAdv_inr_pure {n : ℕ} {In Out BackQ BackR α : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    {onIn : Fin n → In → F.State → Option Out × F.State}
-    {onBack : BackQ → F.State → BackR × F.State}
-    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
-    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
-    (bq : BackQ) (s : F.State)
-    (cont : (protocolSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR))
-      (Sum.inr (Sum.inr bq)) → ProbOracleComp (protocolSpec n In Out (RoutedNetQ n In BackQ)
-      (RoutedNetR Out BackR)) α) :
-    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-      (queryAdv (Sum.inr bq) >>= cont) s) =
-      Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-        (cont (.inr (onBack bq s).1)) (onBack bq s).2) := by
-  refine Machine.closeEval_runFrom_query_pure (corruptRouter C (F.toProtocol κ C))
-    (Sum.inr (Sum.inr bq)) s _ _ cont ?_
-  rw [F.corruptRouter_handle_inr_run_pure κ C hIn hBack (Sum.inr bq) s]
-  exact congrArg (fun p => Machine.closeEval (pure p)) (routedPure_inr C onIn onBack bq s)
-
-/-- Exact evaluation of `submitLatchFinalizeDist` against `fsubmitLatchChallenge n submitter M true
-b` and `dummyAdversary` for arbitrary corruption set `C`. When `submitter ∈ C`, `finalize` is a
-no-op and both worlds output `PMF.pure false`; when `submitter ∉ C`, world `false` outputs `true`
-and world `true` outputs `decide (m₀ = m₁)`. -/
-theorem eval_exec_submitLatchFinalizeDist {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) (m₀ m₁ : M) (b : Bool) (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    (exec (fsubmitLatchChallenge n submitter M true b).toProtocol (dummyAdversary n _ _) C
-      (submitLatchFinalizeDist submitter m₀ m₁) κ z).eval =
-      PMF.pure (decide (submitter ∉ C) && (!b || decide (m₀ = m₁))) := by
-  let F := fsubmitLatchChallenge n submitter M true b
-  let onIn := fun i x (s : SubmitLatchState M) => s.challengeInput submitter i b x
-  let onBack := fun q (s : SubmitLatchState M) => s.onBackdoor q
-  let s₀ : F.State := ({ submitterCorrupt := decide (submitter ∈ C) } : SubmitLatchState M)
-  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ (ProbComp.eval_pure s₀)]
-  dsimp only [submitLatchFinalizeDist]
-  rw [closeEval_corruptRouter_queryParty_pure F κ C (onIn := onIn) (fun _ _ _ => rfl),
-    closeEval_corruptRouter_queryAdv_inr_pure F κ C (onIn := onIn) (onBack := onBack)
-      (fun _ _ _ => rfl) (fun _ _ => rfl),
-    closeEval_corruptRouter_queryAdv_inr_pure F κ C (onIn := onIn) (onBack := onBack)
-      (fun _ _ _ => rfl) (fun _ _ => rfl)]
-  uc_norm
-  by_cases hs : submitter ∈ C <;> cases b <;> by_cases hm : m₀ = m₁ <;>
-    simp [s₀, onIn, onBack, SubmitLatchState.challengeInput, SubmitLatchState.onInput,
-      SubmitLatchState.onBackdoor, hs, hm, Ne.symm]
-
-/-- **Post-finalize sharpness (`= 1`):** once `.finalize` is enabled (`finalizeEnabled = true`),
-`submitLatchFinalizeDist` achieves exact distinguishing advantage `1` in `3` queries whenever
-`submitter ∉ C` and `m₀ ≠ m₁`. -/
-theorem advantage_fsubmitLatchChallenge_eq_one {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) {C : Finset (Fin n)} (hs : submitter ∉ C) {m₀ m₁ : M} (hne : m₀ ≠ m₁)
-    (κ : ℕ) (z : List Bool) :
-    advantage (fsubmitLatchChallenge n submitter M true false).toProtocol
-      (fsubmitLatchChallenge n submitter M true true).toProtocol
-      (dummyAdversary n _ _) (dummyAdversary n _ _) C
-      (submitLatchFinalizeDist submitter m₀ m₁) κ z = 1 := by
-  rw [advantage, eval_exec_submitLatchFinalizeDist, eval_exec_submitLatchFinalizeDist]
-  simp only [hs, not_false_eq_true, decide_true, Bool.true_and,
-    Bool.not_false, Bool.true_or, Bool.not_true, hne, decide_false, Bool.false_or]
-  exact Game.advantage_pure_of_ne (by decide)
-
-/-! ### Exact `= 1` sharpness separations: re-submission overwrite & release-before-submit -/
-
-/-- Broken variant of `fsubmitLatch` that omits the `submitted.isNone` write-once guard on
-`.submit`, allowing `submitter` to overwrite `submitted` while `outcome` is `none`. -/
-@[expose] def fsubmitLatchOverwritable (n : ℕ) (submitter : Fin n) (M : Type) :
-    IdealFunctionality n (SubmitLatchInput M) (SubmitLatchOutput M)
-      (SubmitLatchBackQ M) (SubmitLatchBackR M) where
-  State := SubmitLatchState M
-  init := (fsubmitLatch n submitter M).init
-  onInput i x s := pure <| match x with
-    | .submit m =>
-      if i = submitter ∧ s.outcome.isNone then (none, { s with submitted := some m })
-      else (none, s)
-    | .read => s.onInput submitter i .read
-  onBackdoor := (fsubmitLatch n submitter M).onBackdoor
-
-/-- Four-query distinguisher separating `fsubmitLatch` from `fsubmitLatchOverwritable`: `submitter`
-submits `m₀`, then submits `m₁`, the adversary calls `finalize`, and `poll` tests whether the
-latched outcome kept `m₀`. -/
-@[expose] def submitLatchResubmitDist {n : ℕ} {M : Type} [DecidableEq M] (submitter : Fin n)
-    (m₀ m₁ : M) :
-    Environment n (SubmitLatchInput M) (SubmitLatchOutput M)
-      (RoutedNetQ n (SubmitLatchInput M) (SubmitLatchBackQ M))
-      (RoutedNetR (SubmitLatchOutput M) (SubmitLatchBackR M)) :=
-  fun _ _ => do
-    let _ ← queryParty submitter (.submit m₀)
-    let _ ← queryParty submitter (.submit m₁)
-    let _ ← queryAdv (.inr .finalize)
-    let r ← queryAdv (.inr .poll)
-    pure <| decide (r = .inr (.status true (some (some m₀)) false))
-
-/-- `submitLatchResubmitDist` uses at most `4` total calls (`ucWithinCalls κ 4`). -/
-theorem submitLatchResubmitDist_isQueryBounded {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) (m₀ m₁ : M) (κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (submitLatchResubmitDist submitter m₀ m₁ κ z) 4 := by
-  dsimp only [submitLatchResubmitDist, queryParty, queryAdv]
-  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-
-private theorem eval_exec_resubmitDist_pure {n : ℕ} {M : Type} [DecidableEq M]
-    (F : IdealFunctionality n (SubmitLatchInput M) (SubmitLatchOutput M)
-      (SubmitLatchBackQ M) (SubmitLatchBackR M))
-    (submitter : Fin n) (m₀ m₁ : M) (C : Finset (Fin n)) (κ : ℕ) (z : List Bool)
-    (s₀ : F.State)
-    (onIn : Fin n → SubmitLatchInput M → F.State → Option (SubmitLatchOutput M) × F.State)
-    (onBack : SubmitLatchBackQ M → F.State → SubmitLatchBackR M × F.State)
-    (hInit : F.init κ C = pure s₀)
-    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
-    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s)) :
-    (exec F.toProtocol (dummyAdversary n _ _) C
-      (submitLatchResubmitDist submitter m₀ m₁) κ z).eval =
-      let s₁ := if submitter ∈ C then s₀ else (onIn submitter (.submit m₀) s₀).2
-      let s₂ := if submitter ∈ C then s₁ else (onIn submitter (.submit m₁) s₁).2
-      let s₃ := (onBack .finalize s₂).2
-      PMF.pure (decide ((onBack .poll s₃).1 = .status true (some (some m₀)) false)) := by
-  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _
-    (ProbComp.eval_pure s₀ ▸ congrArg ProbComp.eval hInit)]
-  dsimp only [submitLatchResubmitDist]
-  rw [closeEval_corruptRouter_queryParty_pure F κ C hIn,
-    closeEval_corruptRouter_queryParty_pure F κ C hIn,
-    closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack,
-    closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack]
-  uc_norm
-  by_cases hs : submitter ∈ C <;> simp [hs]
-
-private theorem eval_exec_fsubmitLatch_resubmitDist {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) (m₀ m₁ : M) (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    (exec (fsubmitLatch n submitter M).toProtocol (dummyAdversary n _ _) C
-      (submitLatchResubmitDist submitter m₀ m₁) κ z).eval =
-      PMF.pure (decide (submitter ∉ C)) := by
-  rw [eval_exec_resubmitDist_pure (fsubmitLatch n submitter M) submitter m₀ m₁ C κ z
-    { submitterCorrupt := decide (submitter ∈ C) }
-    (fun i x s => s.onInput submitter i x) (fun q s => s.onBackdoor q)
-    rfl (fun _ _ _ => rfl) (fun _ _ => rfl)]
-  by_cases hs : submitter ∈ C <;>
-    simp [SubmitLatchState.onInput, SubmitLatchState.onBackdoor, hs]
-
-private theorem eval_exec_fsubmitLatchOverwritable_resubmitDist {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) (m₀ m₁ : M) (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    (exec (fsubmitLatchOverwritable n submitter M).toProtocol (dummyAdversary n _ _) C
-      (submitLatchResubmitDist submitter m₀ m₁) κ z).eval =
-      PMF.pure (decide (submitter ∉ C) && decide (m₁ = m₀)) := by
-  rw [eval_exec_resubmitDist_pure (fsubmitLatchOverwritable n submitter M) submitter m₀ m₁ C κ z
-    { submitterCorrupt := decide (submitter ∈ C) }
-    (fun i x s => match x with
-      | .submit m =>
-        if i = submitter ∧ s.outcome.isNone then (none, { s with submitted := some m })
-        else (none, s)
-      | .read => s.onInput submitter i .read)
-    (fun q s => s.onBackdoor q) rfl (fun _ _ _ => rfl) (fun _ _ => rfl)]
-  by_cases hs : submitter ∈ C <;> simp [SubmitLatchState.onBackdoor, hs]
-
-/-- **Re-submission sharpness (`= 1`):** whenever `submitter ∉ C` and `m₀ ≠ m₁`,
-`submitLatchResubmitDist` separates `fsubmitLatch` from `fsubmitLatchOverwritable` with exact
-distinguishing advantage `1` in `4` queries. -/
-theorem advantage_fsubmitLatch_vs_overwritable_eq_one {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) {C : Finset (Fin n)} (hs : submitter ∉ C) {m₀ m₁ : M} (hne : m₀ ≠ m₁)
-    (κ : ℕ) (z : List Bool) :
-    advantage (fsubmitLatch n submitter M).toProtocol
-      (fsubmitLatchOverwritable n submitter M).toProtocol
-      (dummyAdversary n _ _) (dummyAdversary n _ _) C
-      (submitLatchResubmitDist submitter m₀ m₁) κ z = 1 := by
-  rw [advantage, eval_exec_fsubmitLatch_resubmitDist,
-    eval_exec_fsubmitLatchOverwritable_resubmitDist]
-  simp only [hs, not_false_eq_true, decide_true, Bool.true_and, hne.symm, decide_false]
-  exact Game.advantage_pure_of_ne (by decide)
-
-/-- Broken variant of `fsubmitLatch` that omits the `s.outcome.isSome` guard on `.release`,
-allowing `released := true` before any outcome is latched. -/
-@[expose] def fsubmitLatchEarlyRelease (n : ℕ) (submitter : Fin n) (M : Type) :
-    IdealFunctionality n (SubmitLatchInput M) (SubmitLatchOutput M)
-      (SubmitLatchBackQ M) (SubmitLatchBackR M) where
-  State := SubmitLatchState M
-  init := (fsubmitLatch n submitter M).init
-  onInput := (fsubmitLatch n submitter M).onInput
-  onBackdoor q s := pure <| match q with
-    | .release => (.ack, { s with released := true })
-    | q => s.onBackdoor q
-
-/-- Two-query distinguisher for the release-before-submit boundary: invokes `.release` before any
-submission or finalization, then checks via `.poll` whether `released` became `true`. -/
-@[expose] def submitLatchEarlyReleaseDist (n : ℕ) (M : Type) [DecidableEq M] :
-    Environment n (SubmitLatchInput M) (SubmitLatchOutput M)
-      (RoutedNetQ n (SubmitLatchInput M) (SubmitLatchBackQ M))
-      (RoutedNetR (SubmitLatchOutput M) (SubmitLatchBackR M)) :=
-  fun _ _ => do
-    let _ ← queryAdv (.inr .release)
-    let r ← queryAdv (.inr .poll)
-    pure <| decide (r = .inr (.status false none true))
-
-/-- `submitLatchEarlyReleaseDist` uses at most `2` total calls (`ucWithinCalls κ 2`). -/
-theorem submitLatchEarlyReleaseDist_isQueryBounded (n : ℕ) (M : Type) [DecidableEq M]
-    (κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (submitLatchEarlyReleaseDist n M κ z) 2 := by
-  dsimp only [submitLatchEarlyReleaseDist, queryAdv]
-  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-
-private theorem eval_exec_earlyReleaseDist_pure {n : ℕ} {M : Type} [DecidableEq M]
-    (F : IdealFunctionality n (SubmitLatchInput M) (SubmitLatchOutput M)
-      (SubmitLatchBackQ M) (SubmitLatchBackR M))
-    (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) (s₀ : F.State)
-    (onIn : Fin n → SubmitLatchInput M → F.State → Option (SubmitLatchOutput M) × F.State)
-    (onBack : SubmitLatchBackQ M → F.State → SubmitLatchBackR M × F.State)
-    (hInit : F.init κ C = pure s₀)
-    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
-    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s)) :
-    (exec F.toProtocol (dummyAdversary n _ _) C
-      (submitLatchEarlyReleaseDist n M) κ z).eval =
-      PMF.pure (decide ((onBack .poll (onBack .release s₀).2).1 = .status false none true)) := by
-  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _
-    (ProbComp.eval_pure s₀ ▸ congrArg ProbComp.eval hInit)]
-  dsimp only [submitLatchEarlyReleaseDist]
-  rw [closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack,
-    closeEval_corruptRouter_queryAdv_inr_pure F κ C hIn hBack]
-  uc_norm
-  simp
-
-/-- **Release-before-submit sharpness (`= 1`):** for **every** corruption set `C : Finset (Fin n)`,
-`submitLatchEarlyReleaseDist` separates `fsubmitLatch` from `fsubmitLatchEarlyRelease` with exact
-distinguishing advantage `1` in `2` queries. -/
-theorem advantage_fsubmitLatch_vs_earlyRelease_eq_one {n : ℕ} {M : Type} [DecidableEq M]
-    (submitter : Fin n) (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    advantage (fsubmitLatch n submitter M).toProtocol
-      (fsubmitLatchEarlyRelease n submitter M).toProtocol
-      (dummyAdversary n _ _) (dummyAdversary n _ _) C
-      (submitLatchEarlyReleaseDist n M) κ z = 1 := by
-  rw [advantage,
-    eval_exec_earlyReleaseDist_pure (fsubmitLatch n submitter M) C κ z
-      { submitterCorrupt := decide (submitter ∈ C) }
-      (fun i x s => s.onInput submitter i x) (fun q s => s.onBackdoor q)
-      rfl (fun _ _ _ => rfl) (fun _ _ => rfl),
-    eval_exec_earlyReleaseDist_pure (fsubmitLatchEarlyRelease n submitter M) C κ z
-      { submitterCorrupt := decide (submitter ∈ C) }
-      (fun i x s => s.onInput submitter i x)
-      (fun q s => match q with
-        | .release => (.ack, { s with released := true })
-        | q => s.onBackdoor q)
-      rfl (fun _ _ _ => rfl) (fun _ _ => rfl)]
-  simp only [SubmitLatchState.onBackdoor, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-    decide_true]
-  exact Game.advantage_pure_of_ne (by simp)
 
 end Cslib.Crypto.Protocols.UC
