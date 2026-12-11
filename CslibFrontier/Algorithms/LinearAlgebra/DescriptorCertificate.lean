@@ -287,7 +287,6 @@ system. -/
     simp only [realOfRows_mul, realOfRows_add]
     exact realOfRows_eq_one (h.1.1.1.2)
 
-
 /-- The state matrix of the decoupling is the matrix of the checked `DecouplingCert.A`. -/
 theorem A_toDecoupling (h : c.check N E F = true) :
     (toDecoupling (m := m) (G := G) (b := b) h).A = realOfRows c.k c.k c.A := by
