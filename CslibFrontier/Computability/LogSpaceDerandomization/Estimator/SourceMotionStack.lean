@@ -18772,6 +18772,56 @@ vector digit registers. The waiting context supplies the unary table-clock bound
 abbrev encDetectorRegisters :=
   encPair (encPair encUnary encNat) VectorPrefixContext.encDetectorLineRegisters
 
+/-- Frame the unary tally roof before the enclosing row and the replayed detector address. -/
+abbrev encScopedDetectorRegisters (m : ℕ) :=
+  encPair encUnary (encPair (encContext (m := m)) (encDetectorRankCall (m := m)))
+
+/-- Admit the walked detector row before entering its native rank. The enclosing row
+supplies the modulus and exponent roof, and the detector supplies the digit place. -/
+def enterDetector (rounds precisionRoof : ℕ) (parent : Context m) (call : DetectorRankCall m) :
+    Option (RankTallyParams m) :=
+  (enterScopedRow rounds parent call.score).map fun owner =>
+    ⟨precisionRoof, call.place, owner⟩
+
+/-- Build the detector tally parameters within the enclosing frame's register budget. -/
+theorem enterDetector_inSpace (rounds : ℕ) :
+    ComputableInSpace (fun (roof, parent, call) => enterDetector rounds roof parent call)
+      (encScopedDetectorRegisters m) (encOption (encRankTallyParams (m := m)))
+      fun x => (encScopedDetectorRegisters m x).length := by
+  let ec := encContext (m := m)
+  let ed := encDetectorRankCall (m := m)
+  let roof := fst encUnary (encPair ec ed)
+  let input := snd encUnary (encPair ec ed)
+  let addr := encDetectorRankCall_score_budget input.snd'
+  let digit := encDetectorRankCall_place_budget input.snd'
+  let context := budget_comp_linear (enterScopedRow_inSpace (m := m) rounds)
+    (budget_prod input.fst' addr)
+  let regs := encPair encUnary encNat
+  let make := encRankTallyParams_mk_budget (fst regs ec).fst' (fst regs ec).snd' (snd regs ec)
+  exact (budget_comp_linear (optionElimSnd (budget_const none) (budget_optionSome make))
+    (budget_prod (budget_prod roof digit) context)).of_enc_eq fun ⟨roof, parent, call⟩ => by
+      cases h : enterScopedRow rounds parent call.score <;>
+        simp [enterDetector, h]
+
+/-- Every admitted detector rank has the requested clock and environment at port zero.
+The tally's own root guard leaves this scope unchanged. -/
+theorem enterDetector_root (rounds depth precisionRoof : ℕ)
+    {parent : Context m} {call : DetectorRankCall m} {params : RankTallyParams m}
+    (hdepth : 20 + 8 * rounds ≤ depth)
+    (h : enterDetector rounds precisionRoof parent call = some params) :
+    params.place = min call.place precisionRoof ∧
+      params.owner.row = some (Row.ofCall call.score) ∧
+      params.owner.rowBudget < parent.rowBudget ∧
+      replayRoot rounds depth params.owner = params.owner := by
+  unfold enterDetector at h
+  obtain ⟨owner, found, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨rfl, hclock, _, henv, hgroup, hkind, _, _⟩ :=
+    (enterScopedRow_eq_some_iff rounds).mp found
+  refine ⟨rfl, rfl, ?_, replayRoot_of_valid rounds depth henv hgroup ?_⟩
+  · rw [Context.rowBudget_ofCall _ call.score rfl]
+    exact hclock
+  · exact fun r hr => (hkind r hr).trans hdepth
+
 /-- Start the score rank in the detector's replayed row and retain the original
 modulus. A missing earlier digit leaves no tally to run. -/
 def detector (walk scale precisionRoof exponentRoof : ℕ)

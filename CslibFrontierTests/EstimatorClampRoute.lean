@@ -129,6 +129,52 @@ example :
       3 0 3 1 3 .auxiliary 1 8 10 input (1, false) oracle (fun _ => rfl)
       (fun _ => zeroDig) none (fun _ _ h => (Nat.one_ne_zero h).elim)
 
+open Cslib.Probability in
+-- A detector's scope replays the lower row at its last group. A frame cannot
+-- replace its owner with a row at the same clock or start the tally at a nonzero port.
+example (σ : Environment 11 3) :
+    let task : RowTaskData 3 := ⟨⟨1, 0, 1, 1, 1, [], []⟩, 1, .score 2, false⟩
+    let call : RowCallData 3 := ⟨task, 3, ofEnv σ, 0⟩
+    let owner : Context 3 := ⟨11, 27, some (Row.ofCall {call with clock := 7})⟩
+    let next : Context 3 := {owner with row := some (Row.ofCall call)}
+    let oversized : RowCallData 3 := {call with task := {task with stage := 9}}
+    SourceTour.enterScopedRow 3 owner call = some next ∧
+      SourceTour.enterScopedRow 3 owner {call with clock := 7} = none ∧
+      SourceTour.enterScopedRow 3 owner {call with port := 1} = none ∧
+      SourceTour.enterScopedRow 3 owner oversized = none := by
+  intro task call owner next oversized
+  have henv : next.ValidEnvironment := ⟨by change Nat.Prime 11; decide, fun row hr => by
+    have eq : Row.ofCall call = row := Option.mem_some_iff.mp hr
+    subst row
+    exact ⟨σ, rfl⟩⟩
+  have hgroup : next.ValidGroup :=
+    (Context.validGroup_iff_of_row (c := next) (r := Row.ofCall call) rfl).mpr (by
+      change 1 < 2
+      decide)
+  have hkind : next.KindBound 3 44 := by
+    intro row hr
+    have eq : Row.ofCall call = row := Option.mem_some_iff.mp hr
+    subst row
+    change 22 ≤ 44
+    decide
+  have hexp : next.exponentAllowance ≤ owner.exponentAllowance := by
+    change 4 ≤ 8
+    decide
+  have hframe : next.frameAllowance ≤ owner.frameAllowance := by
+    change task.frameCost + RowTaskData.frameRate 3 * 3 ≤
+      task.frameCost + RowTaskData.frameRate 3 * 7
+    exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (by decide)) _
+  refine ⟨(SourceTour.enterScopedRow_eq_some_iff 3).mpr
+    ⟨rfl, by change 3 < 7; decide, rfl, henv, hgroup, hkind, hexp, hframe⟩, ?_, ?_, ?_⟩
+  · rfl
+  · rfl
+  · cases h : SourceTour.enterScopedRow 3 owner oversized with
+    | none => rfl
+    | some row =>
+      obtain ⟨rfl, _, _, _, _, _, he, _⟩ := (SourceTour.enterScopedRow_eq_some_iff 3).mp h
+      change 12 ≤ 8 at he
+      omega
+
 section ScoreStackChecks
 
 open Cslib.StreamArithmetic Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace

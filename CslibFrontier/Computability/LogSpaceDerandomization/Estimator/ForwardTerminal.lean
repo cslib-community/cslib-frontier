@@ -12513,6 +12513,121 @@ theorem replayRoot_of_call (rounds depth : ℕ) {c : Context m} {call : RowCallD
     subst r
     exact hkind
 
+/-- Frame the enclosing row before the addressed call, whose clock is binary. -/
+abbrev encScopedRowInput (m : ℕ) :=
+  encPair (encContext (m := m)) (encRowCallData (m := m))
+
+private def scopedRowCall (c : Context m) (call : RowCallData m) : Option (RowCallData m) :=
+  if call.clock < c.rowBudget ∧ call.port = 0 then some call else none
+
+private def scopedCandidate (c : Context m) (call : RowCallData m) : Context m :=
+  { c with row := (scopedRowCall c call).map Row.ofCall }
+
+private def scopedRowFits (rounds : ℕ) (c next : Context m) : Bool :=
+  replayReady rounds (20 + 8 * rounds) next &&
+    (decide (next.exponentAllowance ≤ c.exponentAllowance) &&
+      decide (next.frameAllowance ≤ c.frameAllowance))
+
+/-- Enter an addressed lower row at port zero. Replay admits only strict clock drops
+and checks the field environment, task depth and register allowances against the caller.
+A rejected scope leaves no lower-row call to run. -/
+def enterScopedRow (rounds : ℕ) (c : Context m) (call : RowCallData m) : Option (Context m) :=
+  let next := scopedCandidate c call
+  if (scopedRowCall c call).isSome && scopedRowFits rounds c next then some next else none
+
+/-- An admitted scope preserves the caller's modulus and roof, installs the addressed
+row at its last producing group, and satisfies the replay invariants. -/
+theorem enterScopedRow_eq_some_iff (rounds : ℕ) {c next : Context m} {call : RowCallData m} :
+    enterScopedRow rounds c call = some next ↔
+      next = {c with row := some (Row.ofCall call)} ∧
+        call.clock < c.rowBudget ∧ call.port = 0 ∧ next.ValidEnvironment ∧ next.ValidGroup ∧
+        next.KindBound rounds (20 + 8 * rounds) ∧
+        next.exponentAllowance ≤ c.exponentAllowance ∧
+        next.frameAllowance ≤ c.frameAllowance := by
+  by_cases h : call.clock < c.rowBudget ∧ call.port = 0
+  · simp only [enterScopedRow, scopedCandidate, scopedRowCall, ite_eq_left h, Option.map_some,
+      Option.isSome_some, Bool.true_and]
+    split <;> rename_i fits
+    · rw [Option.some.injEq]
+      have hgood := fits
+      simp only [scopedRowFits, Bool.and_eq_true, decide_eq_true_eq, replayReady_iff] at hgood
+      constructor
+      · rintro rfl
+        exact ⟨rfl, h.1, h.2, hgood.1.1, hgood.1.2.1, hgood.1.2.2, hgood.2.1, hgood.2.2⟩
+      · exact fun h => h.1.symm
+    · simp only [reduceCtorEq, false_iff]
+      rintro ⟨rfl, _, _, henv, hgroup, hkind, hexp, hframe⟩
+      apply fits
+      simp only [scopedRowFits, Bool.and_eq_true, decide_eq_true_eq, replayReady_iff]
+      exact ⟨⟨henv, hgroup, hkind⟩, hexp, hframe⟩
+  · simp only [enterScopedRow, scopedRowCall, ite_eq_right h, Option.isSome_none, Bool.false_and,
+      Bool.false_eq_true, ite_false, reduceCtorEq, false_iff]
+    exact fun ⟨_, hclock, hport, _⟩ => h ⟨hclock, hport⟩
+
+private theorem scopedCandidate_space :
+    ComputableInSpace (fun x : Context m × RowCallData m => scopedCandidate x.1 x.2)
+      (encScopedRowInput m) encContext fun x => (encScopedRowInput m x).length := by
+  let ec := encContext (m := m)
+  let er := encRowCallData (m := m)
+  let parent := fst ec er
+  let call := snd ec er
+  let clock := budget_comp_linear (rowBudget_inSpace m) parent
+  let room := budget_natLt (encRowCallData_clock_budget call) (budget_unaryToNat clock)
+  let port := budget_natEq (encRowCallData_port_budget call) (budget_const 0)
+  have hc : ComputableInSpace (fun x : Context m × RowCallData m => scopedRowCall x.1 x.2)
+      (encScopedRowInput m) (encOption er) fun x => (encScopedRowInput m x).length := by
+    refine (budget_ite (budget_boolAnd room port) (budget_optionSome call)
+      (budget_const none)).of_enc_eq ?_
+    rintro ⟨c, r⟩
+    simp [scopedRowCall]
+  apply Context.budget_replaceRow parent hc
+  have bound := clock.length_le
+  simp only [encUnary_apply, List.length_replicate] at bound
+  refine (BigOLe.of_le fun ⟨c, r⟩ => ?_).trans bound
+  by_cases h : r.clock < c.rowBudget ∧ r.port = 0
+  · simpa only [scopedRowCall, ite_eq_left h, Option.map_some, Option.getD_some] using h.1.le
+  · simp only [scopedRowCall, ite_eq_right h, Option.map_none, Option.getD_none, Nat.zero_le]
+
+private theorem contextAllowances_space :
+    ComputableInSpace (fun c : Context m => (c.exponentAllowance, c.frameAllowance))
+      encContext (encPair encNat encNat) fun c => (encContext c).length := by
+  let row := budget_id (enc := encRow (m := m)) (.refl _)
+  let task := encRow_task_budget row
+  let budget := budget_unaryToNat (encKeptVisitInput_budget_budget (encRow_query_budget row))
+  let exponent := budget_natAdd (RowTaskData.budget_maxExponent task) budget
+  let frame := budget_natAdd (RowTaskData.budget_frameCost task)
+    (budget_natMul (budget_const (RowTaskData.frameRate m)) budget)
+  let read := optionElim (0, 0) (budget_prod exponent frame)
+  refine (budget_comp_linear read
+    (encContext_row_budget (budget_id (enc := encContext (m := m)) (.refl _)))).of_enc_eq ?_
+  intro c
+  cases h : c.row <;> simp [Context.exponentAllowance, Context.frameAllowance,
+    Row.frameAllowance, h]
+
+/-- The guarded scope transition uses linear register space. Only a smaller clock is
+converted to unary, including on malformed requests. -/
+theorem enterScopedRow_inSpace (rounds : ℕ) :
+    ComputableInSpace (fun x : Context m × RowCallData m => enterScopedRow rounds x.1 x.2)
+      (encScopedRowInput m) (encOption encContext) fun x => (encScopedRowInput m x).length := by
+  let ec := encContext (m := m)
+  let er := encRowCallData (m := m)
+  let parent := fst ec er
+  let call := snd ec er
+  let clock := budget_comp_linear (rowBudget_inSpace m) parent
+  let room := budget_natLt (encRowCallData_clock_budget call) (budget_unaryToNat clock)
+  let port := budget_natEq (encRowCallData_port_budget call) (budget_const 0)
+  let target := scopedCandidate_space (m := m)
+  let old := budget_comp_linear contextAllowances_space parent
+  let next := budget_comp_linear contextAllowances_space target
+  let valid := budget_comp_linear (replayReady_inSpace m rounds (20 + 8 * rounds)) target
+  let fits := budget_boolAnd valid
+    (budget_boolAnd (budget_natLe next.fst' old.fst') (budget_natLe next.snd' old.snd'))
+  refine (budget_ite (budget_boolAnd (budget_boolAnd room port) fits)
+    (budget_optionSome target) (budget_const none)).of_enc_eq ?_
+  rintro ⟨c, r⟩
+  by_cases h : r.clock < c.rowBudget ∧ r.port = 0 <;>
+    simp [enterScopedRow, scopedRowCall, scopedRowFits, h]
+
 /-- Normalization preserves an active row with positive clock. Its fallback
 context has no active row. -/
 theorem replayRoot_eq_of_pos (rounds depth : ℕ) {root : Context m}

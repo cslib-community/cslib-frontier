@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorVisitSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
@@ -489,6 +490,40 @@ private noncomputable def RowTaskData.suffixWidth (τ : RowTaskData m) : ℕ :=
 exponents, and the total encoded length of its two suffixes. -/
 noncomputable def RowTaskData.frameCost (τ : RowTaskData m) : ℕ :=
   (encNat τ.maxExponent).length + τ.suffixWidth
+
+/-- Compute the largest exponent without expanding any of its binary registers. -/
+theorem RowTaskData.budget_maxExponent {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
+    {task : α → RowTaskData m} (ht : ComputableInSpace task enc encRowTaskData S) :
+    ComputableInSpace (fun x => (task x).maxExponent) enc encNat S := by
+  let frame := encRowTaskData_frame_budget ht
+  have maxSpace {a b : α → ℕ} (ha : ComputableInSpace a enc encNat S)
+      (hb : ComputableInSpace b enc encNat S) :
+      ComputableInSpace (fun x => max (a x) (b x)) enc encNat S :=
+    (budget_ite (budget_natLe ha hb) hb ha).of_enc_eq fun x => by
+      by_cases h : a x ≤ b x
+      · simp [h]
+      · simp [h, max_eq_left (Nat.le_of_not_ge h)]
+  exact maxSpace (encRowTaskData_stage_budget ht)
+    (maxSpace (encRowFrameData_u_budget frame)
+      (maxSpace (encRowFrameData_a_budget frame) (encRowFrameData_t_budget frame)))
+
+private theorem lengthOfEncoding_space {α : Type} (e : α ↪ List Bool) :
+    ComputableInSpace (fun x => (e x).length) e encNat fun x => (e x).length :=
+  (of_inO ComputableInO.lengthNat).of_encIn_eq e fun _ => rfl
+
+/-- Compute the frame allowance's fixed part from the encoded exponents and suffixes. -/
+theorem RowTaskData.budget_frameCost {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
+    {task : α → RowTaskData m} (ht : ComputableInSpace task enc encRowTaskData S) :
+    ComputableInSpace (fun x => (task x).frameCost) enc encNat S := by
+  let frame := encRowTaskData_frame_budget ht
+  exact budget_natAdd
+    (budget_comp_linear (g := fun n : ℕ => (encNat n).length)
+      (lengthOfEncoding_space encNat) (budget_maxExponent ht))
+    (budget_natAdd
+      (budget_comp_linear (g := fun l : List ℕ => (encList encNat l).length)
+        (lengthOfEncoding_space (encList encNat)) (encRowFrameData_ss_budget frame))
+      (budget_comp_linear (g := fun l : List ℕ => (encList encNat l).length)
+        (lengthOfEncoding_space (encList encNat)) (encRowFrameData_st_budget frame)))
 
 /-- A unit of clock pays for binary exponent growth and two framed suffix symbols. -/
 noncomputable def RowTaskData.frameRate (m : ℕ) : ℕ := 4 * (encNat m).length + 4
