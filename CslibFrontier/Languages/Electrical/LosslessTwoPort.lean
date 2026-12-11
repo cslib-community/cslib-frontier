@@ -11,20 +11,22 @@ public import CslibFrontier.Languages.Electrical.PhasorCircuit
 public import CslibFrontier.Languages.Electrical.Scattering
 
 /-!
-# Lossless two-ports between resistive terminations: Feldtkeller's equation
+# Lossless two-ports between resistive terminations: the power balance `|Γ_in|² + G_T = 1`
 
 On the imaginary axis `s = i ω`, a lossless netlist (`Cslib.Electrical.Netlist.isLC`) absorbs no
 average power at its ports: `Re Σ_k V_k conj(J_k) = 0` for every phasor port behaviour
 (`Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero` of
 `CslibFrontier.Languages.Electrical.PhasorCircuit`). Two consequences:
 
-* **Feldtkeller's equation in power form** (`Netlist.PhasorPortBehavior.feldtkeller`). A lossless
+* **The power balance** (`Netlist.PhasorPortBehavior.feldtkeller`; the name Feldtkeller's
+  equation is cited from memory, unchecked). A lossless
   two-port driven at port `0` by a source `E` with internal resistance `R_S`
   (`V₀ = E - R_S J₀`) and loaded at port `1` by `R_L` (`V₁ = -R_L J₁`) satisfies
   `|E - 2 R_S J₀|² + 4 R_S R_L |J₁|² = |E|²`, that is `|Γ_in|² + G_T = 1` with the input
   reflection coefficient `Γ_in = (E - 2 R_S J₀) / E = (Z_in - R_S) / (Z_in + R_S)` and the
-  transducer gain `G_T = 4 R_S R_L |J₁|² / |E|²`, the ratio of the load power to the available
-  power `|E|² / (4 R_S)`. Unequal terminations are allowed. Hence `G_T ≤ 1`
+  transducer gain `G_T = 4 R_S R_L |J₁|² / |E|²`, the ratio of the load power `R_L |J₁|² / 2` to
+  the available power `|E|² / (8 R_S)` for peak phasors (`R_L |J₁|²` and `|E|² / (4 R_S)` for
+  RMS phasors; the ratio is the same). Unequal terminations are allowed. Hence `G_T ≤ 1`
   (`Netlist.PhasorPortBehavior.transducerGain_le`): a specification demanding more than the
   available power is impossible for a lossless network.
 * **Norm-preserving scattering** (`Netlist.norm_mulVec_eq_of_isLC`). If every port behaviour that
@@ -61,7 +63,8 @@ namespace Netlist
 
 variable {c : Netlist} {n : ℕ} {ports : Fin n → Port}
 
-/-- **Feldtkeller's equation, in power form.** A lossless two-port at `s = i ω`, driven at port
+/-- **The power balance of a lossless two-port** (Feldtkeller's equation; the attribution is cited
+from memory). A lossless two-port at `s = i ω`, driven at port
 `0` by a source `E` with internal resistance `R_S` (`V₀ = E - R_S I₀`) and loaded at port `1` by
 `R_L` (`V₁ = -R_L I₁`), satisfies
 
@@ -69,7 +72,7 @@ variable {c : Netlist} {n : ℕ} {ports : Fin n → Port}
 
 Dividing by `|E|²`: `|Γ_in|² + G_T = 1`, with the input reflection coefficient
 `Γ_in = (Z_in - R_S)/(Z_in + R_S) = (E - 2 R_S I₀)/E` and the transducer gain
-`G_T = P_L / P_avail = 4 R_S R_L |I₁|² / |E|²`. -/
+`G_T = P_L / P_avail = 4 R_S R_L |I₁|² / |E|²` (the same ratio for peak and RMS phasors). -/
 theorem PhasorPortBehavior.feldtkeller (hc : c.isLC = true) {ports : Fin 2 → Port} {ω : ℝ}
     {V J : Fin 2 → ℂ} (h : c.PhasorPortBehavior ports (ω * I) V J) {E : ℂ} {RS RL : ℝ}
     (hS : V 0 = E - RS * J 0) (hL : V 1 = -(RL * J 1)) :
@@ -81,7 +84,7 @@ theorem PhasorPortBehavior.feldtkeller (hc : c.isLC = true) {ports : Fin 2 → P
   linear_combination (-4 * RS) * h0
 
 /-- **A lossless two-port has transducer gain at most `1`**: `4 R_S R_L |I₁|² ≤ |E|²`, the power
-in the load is at most the available power `|E|² / (4 R_S)` of the source. -/
+in the load is at most the available power of the source. -/
 theorem PhasorPortBehavior.transducerGain_le (hc : c.isLC = true) {ports : Fin 2 → Port}
     {ω : ℝ} {V J : Fin 2 → ℂ} (h : c.PhasorPortBehavior ports (ω * I) V J) {E : ℂ} {RS RL : ℝ}
     (hS : V 0 = E - RS * J 0) (hL : V 1 = -(RL * J 1)) :
@@ -136,6 +139,28 @@ private example {c : Netlist} (hc : c.isLC = true) {ports : Fin 2 → Port} {ω 
     simp [Fin.sum_univ_two]
   rw [h] at h1
   linarith
+
+/-- A positive witness: a `1 H` series inductor between the ports `(1, 0)` and `(2, 0)` has, at
+every `s`, the port behaviour `V = (s, 0)`, `J = (1, -1)` (port 1 short-circuited). -/
+private example (s : ℂ) :
+    PhasorPortBehavior ⟨2, 0, [⟨1, 2, .inductor 1⟩]⟩ ![⟨1, 0⟩, ⟨2, 0⟩] s ![s, 0] ![1, -1] := by
+  refine ⟨![s, 0, 1, -1], ![1, 1, -1], ⟨fun k => ?_, fun b => ?_⟩, fun k => ?_⟩
+  · fin_cases k <;> erw [Fin.sum_univ_three] <;> simp +decide [Branch.incidence, portNode]
+  · fin_cases b
+    · change s - 0 = s * ((1 : ℚ) : ℂ) * 1
+      push_cast
+      ring
+    · change (1 : ℂ) = ((1 : ℚ) : ℂ) * (1 - 0)
+      push_cast
+      ring
+    · change (-1 : ℂ) = ((1 : ℚ) : ℂ) * (-1 - 0)
+      push_cast
+      ring
+  · fin_cases k
+    · change s = s - 0 ∧ (1 : ℂ) = 1
+      simp
+    · change (0 : ℂ) = 0 - 0 ∧ (-1 : ℂ) = -1
+      simp
 
 end Netlist
 
