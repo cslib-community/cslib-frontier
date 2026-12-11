@@ -16,19 +16,20 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
+import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Fin.Tuple.Embedding
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -88,9 +89,27 @@ cannot reuse `replayConfig_pt` from
 `CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/Replay/Oracle.lean` because
 polynomial replay overhead would destroy the exponential rate `δ`; it instead uses a linear-time
 `MultiTapeTM` trace controller.
-For the zero-error case (which is part of [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]),
+For the zero-error case (which is part of [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016],
+ITCS 2016, Definition 2 and Theorem 3; cf. ECCC TR15-148, Section 3.2),
 `ZeroErrorFineGrainedOracleReduction.exists_good_coins` requires a single halting coin sequence
-within the step and aggregate query budgets rather than an expected-time bound.
+within the step and aggregate query budgets rather than an expected-time bound (a strictly weaker
+hypothesis via Markov's inequality, making the transfer theorems stronger).
+
+**Source-to-Lean mapping.** In [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016,
+pp. 261–270):
+* `NETH` and `NSETH` (Section 1; Theorem 1 context) are stated for `3`-taut and `k`-taut (`k`-DNF
+  tautologies) in `NTIME` on RAMs, here formalized equivalently as `CoNondetDecidableInExpTime` on
+  `ThreeSAT` / `KSAT k` with `2 ^ (δ * n) * poly(L)` native `MultiTapeTM` verifiers.
+* `FineGrainedOracleReduction` and `ZeroErrorFineGrainedOracleReduction` correspond to Definition 1
+  (`≤_FGR`) and Definition 2 / Theorem 3 (randomized / zero-error fine-grained reductions; cf. ECCC
+  TR15-148, Sections 3.1–3.2, Definitions 3.1–3.2), instantiated here for a single exponential-rate
+  `MultiTapePTM` reduction at rate `δ` (`O(2 ^ (δ * μA a) * poly(|encA a|))`) against a target
+  query-verification budget `T_B` rather than quantifying over all `ε > 0` for general RAM time
+  bounds `(T_1, T_2)`.
+* The four simulation headlines formalize the constructive `(N ∩ coN)TIME` transfer of Lemma 2
+  (and its zero-error extension used for Theorems 2 and 3) unconditionally on native multi-tape
+  Turing machines, transferring rate `δ` to every `δ' > δ` (`0 ≤ δ'`) given a polynomial-time
+  unary parameter `μA`.
 
 ## Main definitions
 
@@ -223,61 +242,6 @@ theorem NondetDecidableInTimeO.mem_NTIME {t : ℕ → ℕ}
     dsimp only at h1
     exact_mod_cast h1
 
-/-- Every deterministic decider within `O(T a)` (when `|enc a| ≤ T a`) is nondeterministic with
-an empty witness `ℓ _ = 0`. -/
-theorem DecidableInTimeO.nondetDecidableInTimeO (h : DecidableInTimeO A enc T)
-    (hL : ∀ a, ((enc a).length : ℝ) ≤ T a) :
-    NondetDecidableInTimeO A enc T := by
-  obtain ⟨g, t, c, hg, hA, ht⟩ := h.exists_computableInO
-  have hT_nn : ∀ a, 0 ≤ T a := fun a => (Nat.cast_nonneg _).trans (hL a)
-  refine ⟨fun _ => 0, fun p => g p.1, _, _, _, _, c + 4, ComputableInO.constZero 0,
-    hg.comp (ComputableInO.fst enc encBits), fun a w hw => ?_, fun a => ?_⟩
-  · have hwnil : w = [] := List.length_eq_zero_iff.mp hw
-    simp only [hwnil, length_encProd, encBits, Function.Embedding.refl_apply, List.length_nil,
-      add_zero]
-    have h1 := hL a
-    have h2 := ht a
-    have h3 := hT_nn a
-    cast_linarith [h1, h2, h3]
-  · simp only [hA]
-    exact ⟨fun hg' => ⟨[], rfl, hg'⟩, fun ⟨_, _, hg'⟩ => hg'⟩
-
-/-- Complementing a deterministic decider preserves `DecidableInTimeO` when `0 ≤ T a`. -/
-private theorem DecidableInTimeO.compl (h : DecidableInTimeO A enc T) (hT : ∀ a, 0 ≤ T a) :
-    DecidableInTimeO Aᶜ enc T := by
-  obtain ⟨g, t, c, hg, hA, ht⟩ := h.exists_computableInO
-  refine (DecidableInTimeO.of_computableInO hg.not'
-    (fun a => by simp [hA])
-    (fun a => le_rfl : ∀ a, ((t a : ℕ) : ℝ) ≤ _)).mono (c + 1) (fun a => ?_) hT
-  have h1 := ht a
-  have h2 := hT a
-  cast_linarith [h1, h2]
-
-private theorem enc_length_le_two_rpow_mul_pow {μ : α → ℕ} {δ : ℝ} (hδ : 0 ≤ δ) (e : ℕ) (a : α) :
-    ((enc a).length : ℝ) ≤ 2 ^ (δ * μ a) * ((enc a).length + 1) ^ (max e 1) := by
-  have h1 := pow_le_two_rpow_mul_pow (L := (enc a).length) (d := 1) (e := max e 1)
-    (mul_nonneg hδ (Nat.cast_nonneg (μ a))) (le_max_right e 1)
-  rw [pow_one] at h1
-  linarith only [h1]
-
-/-- Deterministic exponential time implies nondeterministic exponential time (`δ ≥ 0`). -/
-theorem DecidableInExpTime.nondetDecidableInExpTime {μ : α → ℕ} {δ : ℝ} (hδ : 0 ≤ δ)
-    (h : DecidableInExpTime A enc μ δ) :
-    NondetDecidableInExpTime A enc μ δ := by
-  obtain ⟨e, h⟩ := h
-  refine ⟨max e 1, (h.mono 1 (fun a => (two_rpow_mul_pow_le_two_rpow_mul_pow le_rfl
-    (le_max_left e 1)).trans (by simp)) fun _ => by positivity).nondetDecidableInTimeO
-    (enc_length_le_two_rpow_mul_pow hδ e)⟩
-
-/-- Deterministic exponential time implies co-nondeterministic exponential time (`δ ≥ 0`). -/
-theorem DecidableInExpTime.coNondetDecidableInExpTime {μ : α → ℕ} {δ : ℝ} (hδ : 0 ≤ δ)
-    (h : DecidableInExpTime A enc μ δ) :
-    CoNondetDecidableInExpTime A enc μ δ := by
-  obtain ⟨e, h⟩ := h
-  refine ⟨max e 1, ((h.compl fun _ => by positivity).mono 1
-    (fun a => (two_rpow_mul_pow_le_two_rpow_mul_pow le_rfl (le_max_left e 1)).trans (by simp))
-    fun _ => by positivity).nondetDecidableInTimeO (enc_length_le_two_rpow_mul_pow hδ e)⟩
-
 /-- Every one-sided `RP`-error solver (`noErr = 0`, `yesErr < 1`) yields a nondeterministic
 decider in the exact same time bound. -/
 theorem SolvesWithErrorInTimeO.nondetDecidableInTimeO {ε : ℝ} {h0 : 0 ≤ ε} {h1 : ε < 1}
@@ -312,13 +276,44 @@ theorem SolvesWithErrorInTimeO.coNondetDecidableInTimeO {ε : ℝ} {h0 : 0 ≤ �
   rw [hof] at hc
   exact hc.nondetDecidableInTimeO
 
+/-- Every deterministic decider within `O(T a)` (when `|enc a| ≤ T a`) is nondeterministic with
+an empty witness `ℓ _ = 0`. -/
+theorem DecidableInTimeO.nondetDecidableInTimeO (h : DecidableInTimeO A enc T)
+    (hL : ∀ a, ((enc a).length : ℝ) ≤ T a) :
+    NondetDecidableInTimeO A enc T :=
+  (((solvesWithErrorInTimeO_deterministic_iff hL).mpr
+    (solvesPromiseInTimeO_ofSet_iff.mpr h)).mono_error
+      (ErrorModel.deterministic_le
+        (ErrorModel.oneSidedRP 0 le_rfl (by norm_num)))).nondetDecidableInTimeO
+
+/-- Deterministic exponential time implies nondeterministic exponential time (`δ ≥ 0`). -/
+theorem DecidableInExpTime.nondetDecidableInExpTime {μ : α → ℕ} {δ : ℝ} (hδ : 0 ≤ δ)
+    (h : DecidableInExpTime A enc μ δ) :
+    NondetDecidableInExpTime A enc μ δ :=
+  let ⟨e, he⟩ := (solvesPromiseInExpTime_ofSet_iff.mpr h).solvesWithErrorInExpTime hδ
+    (ErrorModel.oneSidedRP 0 le_rfl (by norm_num))
+  ⟨e, he.nondetDecidableInTimeO⟩
+
+/-- Deterministic exponential time implies co-nondeterministic exponential time (`δ ≥ 0`). -/
+theorem DecidableInExpTime.coNondetDecidableInExpTime {μ : α → ℕ} {δ : ℝ} (hδ : 0 ≤ δ)
+    (h : DecidableInExpTime A enc μ δ) :
+    CoNondetDecidableInExpTime A enc μ δ :=
+  let ⟨e, he⟩ := (solvesPromiseInExpTime_ofSet_iff.mpr h).solvesWithErrorInExpTime hδ
+    (ErrorModel.oneSidedCoRP 0 le_rfl (by norm_num))
+  ⟨e, he.coNondetDecidableInTimeO⟩
+
 end ParameterizedClasses
 
 /-! ### Part 2: `NETH`, `NSETH`, and deterministic implications -/
 
 /-- **Nondeterministic Exponential Time Hypothesis (`NETH`)**
-[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]: for some `δ > 0`, `3`-SAT cannot be refuted
-in nondeterministic time `2 ^ (δ * n) * poly(L)`.
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Section 1; Theorem 1 context):
+for some `δ > 0`, `3`-SAT cannot be refuted in nondeterministic time `2 ^ (δ * n) * poly(L)`.
+
+In the source, `¬NETH` is stated on RAMs as `∀ ε > 0, 3-taut ∈ NTIME[2^(εn)]` for `3`-DNF
+tautologies (`3`-taut, dual to `3`-SAT); here `NETH` is formulated equivalently as
+`CoNondetDecidableInExpTime` on `ThreeSAT` with native `MultiTapeTM` verifiers and polynomial
+input-length overhead `poly(L)`.
 
 **Refutation status.** Refuted on `main` by `Cslib.Complexity.CountingNativeEndpoint.not_ETH` via
 `Cslib.Complexity.ETH_of_NETH`. -/
@@ -326,8 +321,13 @@ in nondeterministic time `2 ^ (δ * n) * poly(L)`.
   ∃ δ : ℝ, 0 < δ ∧ ¬CoNondetDecidableInExpTime ThreeSAT encCNF CNF.numVars δ
 
 /-- **Nondeterministic Strong Exponential Time Hypothesis (`NSETH`)**
-[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]: for every `ε > 0`, some width `k` has
-`k`-SAT outside `coNTIME(2 ^ ((1 - ε) * n) * poly(L))`.
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Section 1): for every `ε > 0`,
+some width `k` has `k`-SAT outside `coNTIME(2 ^ ((1 - ε) * n) * poly(L))`.
+
+In the source, `NSETH` is stated on RAMs as `∀ ε > 0, ∃ k, k-taut ∉ NTIME[2^(n(1-ε))]` for `k`-DNF
+tautologies (`k`-taut, the complement of `k`-SAT); here it is formulated equivalently via
+`CoNondetDecidableInExpTime` on `KSAT k` with native `MultiTapeTM` verifiers and polynomial
+input-length overhead `poly(L)`.
 
 **Refutation status.** Refuted on `main` by `Cslib.Complexity.CountingNativeEndpoint.not_SETH` via
 `Cslib.Complexity.SETH_of_NSETH`. -/
@@ -1020,83 +1020,6 @@ private noncomputable def verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SLn SV
         decide ((MultiTapePTM.ofDeterministic tmVn).runClosedCoins ticksV (delimit q ++ cert) =
           [true])
 
-/-- Two-state zip transducer deciding exact equality of two bit strings in linear time. -/
-private def eqBitsZip : ZipTransducer Bool where
-  q₀ := true
-  step q xy := (q && decide (xy.1 = xy.2), [])
-  final q := [q]
-  length_step_le _ _ := by simp
-  length_final_le _ := by simp
-
-private theorem eqBitsZip_run (q : Bool) (u v : List Bool) :
-    eqBitsZip.run q u v = [q && decide (u = v)] := by
-  induction u generalizing q v with
-  | nil =>
-    cases v with
-    | nil => simp [eqBitsZip]
-    | cons b v =>
-      rw [ZipTransducer.run_nil_cons]
-      have h0 : eqBitsZip.step q (none, some b) = (false, []) := by
-        cases q <;> simp [eqBitsZip]
-      rw [h0, List.nil_append]
-      induction v with
-      | nil => simp [eqBitsZip]
-      | cons c v ihv =>
-        rw [ZipTransducer.run_nil_cons]
-        have h1 : eqBitsZip.step false (none, some c) = (false, []) := by simp [eqBitsZip]
-        rw [h1, List.nil_append]; exact ihv
-  | cons a u ih =>
-    cases v with
-    | nil =>
-      rw [ZipTransducer.run_cons_nil]
-      have h0 : eqBitsZip.step q (some a, none) = (false, []) := by
-        cases q <;> simp [eqBitsZip]
-      rw [h0, List.nil_append, ih false []]
-      simp
-    | cons b v =>
-      rw [ZipTransducer.run_cons_cons]
-      have h0 : eqBitsZip.step q (some a, some b) = (q && decide (a = b), []) := by
-        simp [eqBitsZip]
-      rw [h0, List.nil_append, ih (q && decide (a = b)) v]
-      cases q <;> cases a <;> cases b <;> simp
-
-private theorem computableInDegree_eqBits :
-    ComputableInDegree (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encProd encBits encBits) encBool 1 1 :=
-  eqBitsZip.computableInDegree fun p => by
-    rw [encBool_apply, encBits_apply, encBits_apply]
-    change [decide (p.1 = p.2)] = eqBitsZip.run true p.1 p.2
-    simpa only [Bool.true_and] using (eqBitsZip_run true p.1 p.2).symm
-
-/-- One-state transducer mapping a bit string `w` to `List.replicate w.length true ++ [false]`. -/
-private def unaryTermTransducer : Transducer Bool Unit where
-  q₀ := ()
-  step _ _ := ((), [true])
-  final _ := [false]
-  length_step_le _ _ := by simp
-  length_final_le _ := by simp
-
-private theorem unaryTermTransducer_run (w : List Bool) :
-    unaryTermTransducer.run () w = List.replicate w.length true ++ [false] := by
-  induction w with
-  | nil => rfl
-  | cons b w ih =>
-    simp only [Transducer.run, unaryTermTransducer, List.length_cons, List.replicate_succ,
-      List.cons_append, List.nil_append]
-    exact congrArg (true :: ·) ih
-
-private theorem computableInDegree_unaryTerm :
-    ComputableInDegree (fun w : List Bool => List.replicate w.length true ++ [false])
-      encBits encBits 1 1 := by
-  have hts := unaryTermTransducer.computableInTimeAndSpace (encIn := encBits) (encOut := encBits)
-    (f := fun w => List.replicate w.length true ++ [false]) fun w => by
-      rw [encBits_apply, encBits_apply]
-      change _ = unaryTermTransducer.run () w
-      exact (unaryTermTransducer_run w).symm
-  exact ComputableInDegree.of_bounds
-    ⟨8, fun w => by simp only [encBits_apply, pow_one]; omega⟩
-    ⟨4, fun w => by simp only [encBits_apply, pow_one]; omega⟩ hts
-
 private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SLn SVn : Type}
     [Finite SLy] [Finite SVy] [Finite SLn] [Finite SVn]
     (requireDet : Bool)
@@ -1131,7 +1054,19 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
   have hr1 := hdrp haux
   have hticksL := hund hr1
   have hticksV := hdrp hr1
-  have hlenW := comp1 computableInDegree_unaryTerm hcert
+  have heqBits : ComputableInDegree (fun p : List Bool × List Bool => decide (p.1 = p.2))
+      (encProd encBits encBits) encBool 1 1 :=
+    Internal.NativeCompiler.wordEqT.computableInDegree fun p =>
+      (Internal.NativeCompiler.wordEqT_run_q₀ p.1 p.2).symm
+  have hlenBits : ComputableInDegree List.length encBits encUnary 1 1 :=
+    ComputableInDegree.of_bounds ⟨8, fun _ => by simp only [encBits_apply, pow_one]; omega⟩
+      ⟨0, fun _ => by simp⟩ ComputableInTimeAndSpace.length_bits
+  have hunaryTerm :
+      ComputableInDegree (fun w : List Bool => List.replicate w.length true ++ [false])
+        encBits encBits 1 1 :=
+    ComputableInDegree.bitsAppend (hlenBits.of_enc_eq fun _ => rfl)
+      (ComputableInDegree.const ([false] : List Bool)) le_rfl le_rfl
+  have hlenW := comp1 hunaryTerm hcert
   have hpairQC :=
     ((hq.prod hcert).of_enc_eq (encOut := encBits) fun _ => rfl).mono (d' := 1) (e' := 1)
   have ofFin {γ₁ γ₂ : Type} {enc₁ : γ₁ ↪ List Bool} {enc₂ : γ₂ ↪ List Bool} [Finite γ₁]
@@ -1141,10 +1076,10 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
       (tmL : MultiTapeTM kL Bool SL) (tmV : MultiTapeTM kV Bool SV) :=
     comp1 (ofFin (enc₁ := encProd encBool encBool) (enc₂ := encBool)
       fun p : Bool × Bool => p.1 && p.2)
-      ((comp1 computableInDegree_eqBits
+      ((comp1 heqBits
         ((comp1 (MultiTapePTM.computableInDegree_runClosedCoins (.ofDeterministic tmL))
           (hticksL.prod hq)).prod hlenW)).prod
-       (comp1 computableInDegree_eqBits
+       (comp1 heqBits
         ((comp1 (MultiTapePTM.computableInDegree_runClosedCoins (.ofDeterministic tmV))
           (hticksV.prod hpairQC)).prod
           ((ComputableInDegree.const ([true] : List Bool)).mono (d' := 1) (e' := 1)))))
@@ -1153,7 +1088,7 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
       (h₁ : ComputableInDegree f₁ encTraceTokenEmb encBool 1 1)
       (h₂ : ComputableInDegree f₂ encTraceTokenEmb encBool 1 1) :=
     comp1 (ofFin (enc₁ := encProd encBool (encProd encBool encBool))
-      (enc₂ := encBool) fun p : Bool × Bool × Bool => if p.1 then p.2.1 else p.2.2)
+      (enc₂ := encBool) fun (c, x, y) => if c then x else y)
       (hc.prod (h₁.prod h₂))
   have hcoinOk := comp1 (ofFin (enc₁ := encBool) (enc₂ := encBool)
     fun b => (!requireDet) || (!b)) hcoin
@@ -1617,28 +1552,14 @@ private theorem signOK_update (pos : ℤ) (sg d : SignType) (h : SignOK pos sg) 
       refine ⟨fun _ => rfl, fun hneg => ?_⟩
       cases d <;> simp at hneg <;> omega
 
-private theorem tapeOfList_append_singleton (l : List Bool) (b : Bool) :
-    Function.update (tapeOfList l) (l.length : ℤ) (some b) = tapeOfList (l ++ [b]) := by
-  funext z
-  rcases z with n | n
-  · simp only [Int.ofNat_eq_natCast, Function.update_apply, Nat.cast_inj]
-    split_ifs with h
-    · subst h
-      simp [tapeOfList_ofNat]
-    · rcases lt_or_gt_of_ne h with hlt | hgt
-      · simp [tapeOfList_ofNat, List.getElem?_append_left hlt]
-      · simp [tapeOfList_ofNat, List.getElem?_eq_none hgt.le,
-          List.getElem?_eq_none (show (l ++ [b]).length ≤ n by simp; omega)]
-  · simp [tapeOfList]
-
 private theorem tapeOfList_erase_last (l : List Bool) (b : Bool) :
     Function.update (tapeOfList (l ++ [b])) (l.length : ℤ) none = tapeOfList l := by
-  rw [← tapeOfList_append_singleton, Function.update_idem,
+  rw [Turing.tapeOfList_append_single, Function.update_idem,
     Function.update_eq_self_iff.mpr (by simp [tapeOfList_ofNat])]
 
 private theorem tapeOfList_singleton (b : Bool) :
     Function.update (fun _ : ℤ => (none : Option Bool)) 0 (some b) = tapeOfList [b] := by
-  simpa [tapeOfList_nil] using tapeOfList_append_singleton [] b
+  simpa [tapeOfList_nil] using (Turing.tapeOfList_append_single [] b).symm
 
 private theorem tapeOfList_answerSymbol (ch : Channel Bool) :
     tapeOfList ch.answer ch.answerPos = ch.answerSymbol := by
@@ -1655,35 +1576,24 @@ private theorem simCfg_step_idle {k : ℕ} {State : Type} {input : List Bool}
     (idleAct (qW, qM) (aW, aM) (ancW, aM) (trW, trM) em st').apply
       (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out) =
     simCfg cfg st'
-      (match qW with | none => qTape | some v => Function.update qTape qPos v) (qPos + qM)
-      (match aW with | none => aTape | some v => Function.update aTape aPos v)
-      (match ancW with | none => ancTape | some v => Function.update ancTape aPos v)
+      (qW.elim qTape (Function.update qTape qPos)) (qPos + qM)
+      (aW.elim aTape (Function.update aTape aPos))
+      (ancW.elim ancTape (Function.update ancTape aPos))
       (aPos + aM)
-      (match trW with | none => trTape | some v => Function.update trTape trPos v) (trPos + trM)
+      (trW.elim trTape (Function.update trTape trPos)) (trPos + trM)
       (out ++ em.toList) := by
   refine Cfg.ext rfl (by simp [Action.apply, idleAct, mkAct, simCfg]) ?_ ?_ rfl
   · funext i
     simp only [Action.apply, idleAct, mkAct, simCfg]
-    by_cases h0 : i.val < k
-    · simp [h0]
-    · by_cases h1 : i.val = k
-      · cases qW <;> simp [h1]
-      · by_cases h2 : i.val = k + 1
-        · cases aW <;> simp [h2]
-        · by_cases h3 : i.val = k + 2
-          · cases ancW <;> simp [h3]
-          · cases trW <;> simp [h0, h1, h2, h3]
+    split_ifs
+    · rfl
+    · cases qW <;> rfl
+    · cases aW <;> rfl
+    · cases ancW <;> rfl
+    · cases trW <;> rfl
   · funext i
     simp only [Action.apply, idleAct, mkAct, simCfg]
-    by_cases h0 : i.val < k
-    · simp [h0]
-    · by_cases h1 : i.val = k
-      · simp [h1]
-      · by_cases h2 : i.val = k + 1
-        · simp [h2]
-        · by_cases h3 : i.val = k + 2
-          · simp [h3]
-          · simp [h0, h1, h2, h3]
+    split_ifs <;> simp
 
 private theorem simStateCfg_step_local {k : ℕ} {State : Type} {input : List Bool}
     {cfg : Config k Bool State Unit input} {st : SimState State}
@@ -1698,26 +1608,20 @@ private theorem simStateCfg_step_local {k : ℕ} {State : Type} {input : List Bo
     (by simp [Action.apply, mkAct, simCfg])
   · funext i
     simp only [Action.apply, mkAct, simStateCfg, simCfg, Config.step, nop]
-    by_cases h0 : i.val < k
-    · simp [h0]
-    · by_cases h1 : i.val = k
-      · cases sym () <;> simp [h1, tapeOfList_append_singleton]
-      · by_cases h2 : i.val = k + 1
-        · simp [h2]
-        · by_cases h3 : i.val = k + 2
-          · simp [h3]
-          · simp [h0, h1, h2, h3]
+    split_ifs
+    · rfl
+    · cases sym () <;> simp [Turing.tapeOfList_append_single]
+    · rfl
+    · rfl
+    · rfl
   · funext i
     simp only [Action.apply, mkAct, simStateCfg, simCfg, Config.step, nop]
-    by_cases h0 : i.val < k
-    · simp [h0]
-    · by_cases h1 : i.val = k
-      · cases sym () <;> simp [h1]
-      · by_cases h2 : i.val = k + 1
-        · simp [h2]
-        · by_cases h3 : i.val = k + 2
-          · simp [h3]
-          · simp [h0, h1, h2, h3]
+    split_ifs
+    · rfl
+    · cases sym () <;> simp
+    · rfl
+    · rfl
+    · rfl
 
 private theorem simCfg_qSym {k : ℕ} {State : Type} {input : List Bool}
     {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
@@ -1776,10 +1680,33 @@ private theorem simStateCfg_answerSymbols {k : ℕ} {State : Type} {input : List
   funext ⟨⟩
   exact simCfg_aSym.trans (tapeOfList_answerSymbol (cfg.channels ()))
 
-private theorem runFrom_succ_step {k : ℕ} {State : Type} {input : List Bool}
-    (tm : MultiTapeTM k Bool State) (c : Cfg k Bool State input) (n : ℕ) :
-    tm.runFrom c (n + 1) = tm.runFrom (tm.step c) n := by
-  rw [Nat.add_comm, MultiTapeTM.runFrom_add _ 1 n, MultiTapeTM.runFrom_one]
+/-- One transition step of `simTM` evaluated on `simCfg`. -/
+private theorem simTM_step_eq {k : ℕ} {State : Type} {input : List Bool}
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {st : SimState State}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {out : List Bool} :
+    (simTM machine target).step
+      (simCfg cfg (some st) qTape qPos aTape ancTape aPos trTape trPos out) =
+    (simTMTr machine target st cfg.tapes.inputSymbol
+      (simCfg cfg (some st) qTape qPos aTape ancTape aPos trTape trPos out).workTapeSymbols).apply
+      (simCfg cfg (some st) qTape qPos aTape ancTape aPos trTape trPos out) := by
+  rw [MultiTapeTM.step_of_state rfl, simTM_tr, simCfg_inputSymbol]
+
+/-- One rejecting transition step of `simTM` halts with output `[false]`. -/
+private theorem simTM_step_reject {k : ℕ} {State : Type} {input : List Bool}
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {st : SimState State}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ}
+    (htr : simTMTr machine target st cfg.tapes.inputSymbol
+      (simCfg cfg (some st) qTape qPos aTape ancTape aPos trTape trPos []).workTapeSymbols =
+      rejectAct) :
+    let c := (simTM machine target).step
+      (simCfg cfg (some st) qTape qPos aTape ancTape aPos trTape trPos [])
+    c.state = none ∧ c.output = [false] := by
+  rw [MultiTapeTM.step_of_state rfl, simTM_tr, simCfg_inputSymbol, htr]
+  exact rejectAct_apply _ rfl
 
 /-- Extracting a contiguous subslice `mid` of a tape-slice invariant for `pre ++ mid ++ suf`. -/
 private theorem tape_slice_mid {trTape : ℤ → Option Bool} {p p' : ℤ} {l pre mid suf : List Bool}
@@ -1807,20 +1734,18 @@ private theorem runFrom_rewindAns {k : ℕ} {State : Type} {input : List Bool}
   | zero =>
     have ha0 : aPos = 0 := Int.natAbs_eq_zero.mp hn
     subst ha0
-    rw [zero_add, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    simp only [simTM_tr, simTMTr, simCfg_ancSym, anchorTapeFn, ↓reduceIte]
-    rw [simCfg_step_idle]
-    simp only [SignType.coe_zero, add_zero]
+    rw [zero_add, MultiTapeTM.runFrom_one, simTM_step_eq]
+    simp only [simTMTr, simCfg_ancSym, anchorTapeFn, ↓reduceIte, nop, simCfg_step_idle,
+      Option.elim, SignType.coe_zero, add_zero, Option.toList_none, List.append_nil]
     congr 1
     funext z
     by_cases hz : z = 0 <;> simp [hz, haTape]
   | succ m ih =>
     have hne : aPos ≠ 0 := fun h0 => by simp [h0] at hn
-    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-    simp only [simTM_tr, simTMTr, simCfg_ancSym, anchorTapeFn, hne, ↓reduceIte,
-      reduceCtorEq]
-    rw [simCfg_step_idle]
-    simp only [SignType.coe_zero, add_zero]
+    rw [MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+    simp only [simTMTr, simCfg_ancSym, anchorTapeFn, ite_eq_right hne, reduceCtorEq, ↓reduceIte,
+      nop, simCfg_step_idle, Option.elim, SignType.coe_zero, add_zero, Option.toList_none,
+      List.append_nil]
     rcases lt_or_gt_of_ne hne with hlt | hgt
     · have hsg' : sg = -1 := hsg.2 hlt
       subst hsg'
@@ -1845,20 +1770,17 @@ private theorem runFrom_rewindQueryLoop {k : ℕ} {State : Type} {input : List B
       trTape trPos [] := by
   induction idx with
   | zero =>
-    rw [zero_add, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hqnone : tapeOfList q ((0 : ℕ) - 1 : ℤ) = none := rfl
-    simp only [simTM_tr, simTMTr, simCfg_qSym, hqnone]
-    rw [simCfg_step_idle]
-    simp
+    have hqnone : tapeOfList q (-1) = none := rfl
+    rw [zero_add, MultiTapeTM.runFrom_one, simTM_step_eq]
+    simp [simTMTr, simCfg_qSym, hqnone, nop, simCfg_step_idle]
   | succ j ih =>
-    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
     have hqsome : tapeOfList q (((j + 1 : ℕ) : ℤ) - 1) = some q[j] := by
       have hj : j < q.length := by omega
-      have heq : (((j + 1 : ℕ) : ℤ) - 1) = (j : ℤ) := by omega
-      rw [heq, tapeOfList_ofNat, List.getElem?_eq_getElem hj]
-    simp only [simTM_tr, simTMTr, simCfg_qSym, hqsome]
-    rw [simCfg_step_idle]
-    simp only [SignType.coe_zero, add_zero]
+      rw [show (((j + 1 : ℕ) : ℤ) - 1) = (j : ℤ) by omega, tapeOfList_ofNat,
+        List.getElem?_eq_getElem hj]
+    rw [MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+    simp only [simTMTr, simCfg_qSym, hqsome, nop, simCfg_step_idle, Option.elim,
+      SignType.coe_zero, add_zero, Option.toList_none, List.append_nil]
     rw [show (((j + 1 : ℕ) : ℤ) - 1) + ((-1 : SignType) : ℤ) = (j : ℤ) - 1 by
       change (((j + 1 : ℕ) : ℤ) - 1) + (-1) = (j : ℤ) - 1; omega]
     exact ih (by omega)
@@ -1875,21 +1797,17 @@ private theorem runFrom_clearQueryLoop {k : ℕ} {State : Type} {input : List Bo
       aTape ancTape aPos trTape trPos [] := by
   induction q using List.reverseRecOn with
   | nil =>
-    simp only [List.length_nil, zero_add]
-    rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hqnone : tapeOfList ([] : List Bool) ((0 : ℕ) - 1 : ℤ) = none := rfl
-    simp only [simTM_tr, simTMTr, simCfg_qSym, hqnone]
-    rw [simCfg_step_idle]
-    simp [tapeOfList_nil]
+    rw [List.length_nil, zero_add, MultiTapeTM.runFrom_one, simTM_step_eq]
+    simp [simTMTr, simCfg_qSym, nop, simCfg_step_idle, tapeOfList_nil]
   | append_singleton q b ih =>
-    simp only [List.length_append, List.length_singleton]
-    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
     have heq : (((q.length + 1 : ℕ) : ℤ) - 1) = (q.length : ℤ) := by omega
     have hqsome : tapeOfList (q ++ [b]) (((q.length + 1 : ℕ) : ℤ) - 1) = some b := by
-      rw [heq, tapeOfList_ofNat]; simp
-    simp only [simTM_tr, simTMTr, simCfg_qSym, hqsome]
-    rw [simCfg_step_idle]
-    simp only [SignType.coe_zero, add_zero]
+      rw [heq, tapeOfList_ofNat]
+      simp
+    simp only [List.length_append, List.length_singleton]
+    rw [MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+    simp only [simTMTr, simCfg_qSym, hqsome, nop, simCfg_step_idle, Option.elim,
+      SignType.coe_zero, add_zero, Option.toList_none, List.append_nil]
     rw [heq, tapeOfList_erase_last]
     exact ih
 
@@ -1907,25 +1825,20 @@ private theorem runFrom_skipCert {k : ℕ} {State : Type} {input : List Bool}
   induction aux generalizing trPos with
   | nil =>
     rw [delimit_nil] at haux ⊢
-    simp only [List.length_singleton]
-    rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
     have htr : trTape trPos = some false := by simpa using haux 0 (by simp)
-    simp only [simTM_tr, simTMTr, simCfg_trSym, htr]
-    rw [simCfg_step_idle]
-    simp
+    rw [List.length_singleton, MultiTapeTM.runFrom_one, simTM_step_eq]
+    simp [simTMTr, simCfg_trSym, htr, nop, simCfg_step_idle]
   | cons b aux ih =>
     rw [delimit_cons] at haux ⊢
     have htr0 : trTape trPos = some true := by simpa using haux 0 (by simp)
     have htr1 : trTape (trPos + 1) = some b := by simpa using haux 1 (by simp)
     simp only [List.length_cons]
-    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-    simp only [simTM_tr, simTMTr, simCfg_trSym, htr0]
-    rw [simCfg_step_idle]
-    simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil, add_zero]
-    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-    simp only [simTM_tr, simTMTr, simCfg_trSym, htr1]
-    rw [simCfg_step_idle]
-    simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil, add_zero]
+    rw [MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+    simp only [simTMTr, simCfg_trSym, htr0, nop, simCfg_step_idle, Option.elim,
+      SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil, add_zero]
+    rw [MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+    simp only [simTMTr, simCfg_trSym, htr1, nop, simCfg_step_idle, Option.elim,
+      SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil, add_zero]
     have htail := tape_slice_mid haux (pre := [true, b]) (mid := delimit aux) (suf := [])
       (by simp) (p' := trPos + 1 + 1) (by simp; omega)
     exact (ih htail).trans (by congr 1; omega)
@@ -1955,21 +1868,17 @@ private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
     have htr0 : trTape trPos = some false := by simpa using hframe 0 (by simp)
     by_cases hdrop : qBuf.drop idx = []
     · have hlen : idx = qBuf.length := Nat.le_antisymm hidx (List.drop_eq_nil_iff.mp hdrop)
-      have hqnone : tapeOfList qBuf idx = none := by simp [tapeOfList_ofNat, hlen]
       simp only [hdrop, ↓reduceIte]
-      rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-      simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr0, hqnone]
-      rw [simCfg_step_idle]
-      simp [hlen]
+      rw [MultiTapeTM.runFrom_one, simTM_step_eq]
+      simp [simTMTr, simCfg_trSym, simCfg_qSym, htr0, nop, simCfg_step_idle, hlen]
     · have hlt : idx < qBuf.length :=
         Nat.lt_of_not_ge fun hge => hdrop (List.drop_eq_nil_of_le hge)
       have hqsome : tapeOfList qBuf idx = some qBuf[idx] := by
         rw [tapeOfList_ofNat, List.getElem?_eq_getElem hlt]
       simp only [hdrop, ↓reduceIte]
       refine ⟨1, le_rfl, ?_⟩
-      rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-      simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr0, hqsome]
-      exact rejectAct_apply _ rfl
+      rw [MultiTapeTM.runFrom_one]
+      exact simTM_step_reject (by simp [simTMTr, simCfg_trSym, simCfg_qSym, htr0, hqsome])
   | cons b qExp ih =>
     rw [delimit_cons] at hframe ⊢
     have htr0 : trTape trPos = some true := by simpa using hframe 0 (by simp)
@@ -1980,19 +1889,16 @@ private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
           trTape trPos []) =
       simCfg cfg (some (.matchBit next outV)) (tapeOfList qBuf) idx aTape ancTape aPos
         trTape (trPos + 1) [] := by
-      rw [MultiTapeTM.step_of_state rfl]
-      simp only [simTM_tr, simTMTr, simCfg_trSym, htr0]
-      rw [simCfg_step_idle]
-      simp
+      rw [simTM_step_eq]
+      simp [simTMTr, simCfg_trSym, htr0, nop, simCfg_step_idle]
     cases hq : qBuf[idx]? with
     | none =>
       have hdrop : qBuf.drop idx = [] := List.drop_eq_nil_of_le (List.getElem?_eq_none_iff.mp hq)
       have hqnone : tapeOfList qBuf idx = none := by rw [tapeOfList_ofNat, hq]
       simp only [hdrop, reduceCtorEq, ↓reduceIte]
       refine ⟨2, by omega, ?_⟩
-      rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-      simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqnone]
-      exact rejectAct_apply _ rfl
+      rw [MultiTapeTM.runFrom_succ_eq_step, hstep1, MultiTapeTM.runFrom_one]
+      exact simTM_step_reject (by simp [simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqnone])
     | some c =>
       obtain ⟨hlt, hcq⟩ := List.getElem?_eq_some_iff.mp hq
       have hqsome : tapeOfList qBuf idx = some c := by rw [tapeOfList_ofNat, hq]
@@ -2004,12 +1910,10 @@ private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
               trTape trPos []) 2 =
           simCfg cfg (some (.matchTag next outV)) (tapeOfList qBuf) (idx + 1 : ℕ) aTape ancTape
             aPos trTape (trPos + (2 : ℕ)) [] := by
-          rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-          simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqsome,
-            ↓reduceIte]
-          rw [simCfg_step_idle]
-          simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil,
-            add_zero, Nat.cast_add, Nat.cast_one]
+          rw [MultiTapeTM.runFrom_succ_eq_step, hstep1, MultiTapeTM.runFrom_one, simTM_step_eq]
+          simp only [simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqsome, ↓reduceIte, nop,
+            simCfg_step_idle, Option.elim, SignType.coe_zero, SignType.coe_one, Option.toList_none,
+            List.append_nil, add_zero, Nat.cast_add, Nat.cast_one]
           congr 1
           omega
         have hrec := ih (trPos := trPos + (2 : ℕ)) (idx := idx + 1) (by omega)
@@ -2028,10 +1932,8 @@ private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
       · have hne : c :: qBuf.drop (idx + 1) ≠ b :: qExp := fun h => hbc (List.cons.inj h).1.symm
         simp only [hne, ↓reduceIte]
         refine ⟨2, by omega, ?_⟩
-        rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-        simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqsome, hbc,
-          ↓reduceIte]
-        exact rejectAct_apply _ rfl
+        rw [MultiTapeTM.runFrom_succ_eq_step, hstep1, MultiTapeTM.runFrom_one]
+        exact simTM_step_reject (by simp [simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqsome, hbc])
 
 /-- One step from `.dispatch` reading tag `b` moves to `.localCoin` (`false`) or `.queryCoin`
 (`true`) while advancing `trPos` by `1`. -/
@@ -2046,10 +1948,8 @@ private theorem step_dispatch_tag {k : ℕ} {State : Type} {input : List Bool}
       (if b then .queryCoin cfg.tapes.state (OutView.ofList cfg.tapes.output) sg
         else .localCoin cfg.tapes.state (OutView.ofList cfg.tapes.output) sg)
       trTape (trPos + 1) := by
-  rw [MultiTapeTM.step_of_state rfl]
   cases b <;>
-    simp only [simTM_tr, simTMTr, simCfg_trSym, htr0, Bool.false_eq_true, ↓reduceIte] <;>
-    rw [simCfg_step_idle] <;> simp
+    simp [simTM_step_eq, simTMTr, simCfg_trSym, htr0, nop, simCfg_step_idle]
 
 /-- Main amortized linear-time correctness theorem for `simTM` on any valid token list `ts`. -/
 private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
@@ -2069,11 +1969,10 @@ private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
   induction ts generalizing cfg sg trPos with
   | nil =>
     refine ⟨1, by omega, ?_⟩
-    rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
     have hnone : trTape trPos = none := by simpa [encTraceList] using hstop
-    simp only [simTM_tr, simTMTr, simCfg_trSym, hnone]
-    rw [simCfg_step_idle]
-    exact ⟨rfl, by simp [simCfg, traceMatchesFrom, OutView.ofList_eq_one_iff]⟩
+    rw [MultiTapeTM.runFrom_one, simTM_step_eq]
+    simp only [simTMTr, simCfg_trSym, hnone, nop, simCfg_step_idle]
+    simp [simCfg, traceMatchesFrom, OutView.ofList_eq_one_iff]
   | cons tok ts ih =>
     have hlen_cons : (encTraceList (tok :: ts)).length =
         (encTraceToken tok).length + (encTraceList ts).length := by simp [encTraceList]
@@ -2098,10 +1997,9 @@ private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
     | none =>
       rw [hs] at hstep1
       refine ⟨2, by omega, ?_⟩
-      rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
+      rw [MultiTapeTM.runFrom_succ_eq_step, hstep1, MultiTapeTM.runFrom_one]
       rcases tok with _ | ⟨_, _, _, _⟩ <;>
-        simp only [tag, Bool.false_eq_true, ↓reduceIte, simTM_tr, simTMTr,
-          traceMatchesFrom, hs] <;> exact rejectAct_apply _ rfl
+        simpa only [traceMatchesFrom, hs] using simTM_step_reject (by simp [tag, simTMTr])
     | some st =>
       rw [hs] at hstep1
       cases htrM : machine.tr st cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
@@ -2120,9 +2018,10 @@ private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
           cases sym () <;> simp [Config.step]
         refine ⟨t' + 1 + 1, by omega, ?_⟩
         dsimp only
-        rw [runFrom_succ_step, hstep1, runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-        simp only [simTM_tr, simTMTr, simCfg_inputSymbol, simCfg_trSym, htr1,
-          simCfg_srcWork, simStateCfg_answerSymbols, simCfg_ancSym, htrM]
+        rw [MultiTapeTM.runFrom_succ_eq_step, hstep1, MultiTapeTM.runFrom_succ_eq_step,
+          simTM_step_eq]
+        simp only [simTMTr, simCfg_trSym, htr1, simCfg_srcWork, simStateCfg_answerSymbols,
+          simCfg_ancSym, htrM]
         rw [simStateCfg_step_local,
           if_congr (by simp [anchorTapeFn] :
             (anchorTapeFn (cfg.channels ()).answerPos = some true) ↔
@@ -2152,18 +2051,16 @@ private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
             (tapeOfList (cfg.channels ()).queryBuffer) 0 (fun _ => none) anchorTapeFn 0
             trTape (trPos + 2) [] := by
           dsimp only [tPre]
-          rw [runFrom_succ_step, hstep1, runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-          simp only [simTM_tr, simTMTr, simCfg_inputSymbol, simCfg_trSym, htr1,
-            simCfg_srcWork, simStateCfg_answerSymbols, htrM]
-          rw [simCfg_step_idle]
-          simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil,
-            add_zero, show trPos + 1 + 1 = trPos + 2 by omega]
-          rw [MultiTapeTM.runFrom_add, runFrom_rewindAns hsg haTape_zero, runFrom_succ_step,
-            MultiTapeTM.step_of_state rfl]
-          simp only [simTM_tr, simTMTr]
-          rw [simCfg_step_idle]
-          simp only [SignType.coe_neg, SignType.coe_one, SignType.coe_zero, add_zero,
-            Option.toList_none, List.append_nil, ← sub_eq_add_neg]
+          rw [MultiTapeTM.runFrom_succ_eq_step, hstep1, MultiTapeTM.runFrom_succ_eq_step,
+            simTM_step_eq]
+          simp only [simTMTr, simCfg_trSym, htr1, simCfg_srcWork, simStateCfg_answerSymbols, htrM,
+            nop, simCfg_step_idle, Option.elim, SignType.coe_zero, SignType.coe_one,
+            Option.toList_none, List.append_nil, add_zero, show trPos + 1 + 1 = trPos + 2 by omega]
+          rw [MultiTapeTM.runFrom_add, runFrom_rewindAns hsg haTape_zero,
+            MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+          simp only [simTMTr, nop, simCfg_step_idle, Option.elim, SignType.coe_neg,
+            SignType.coe_one, SignType.coe_zero, add_zero, Option.toList_none, List.append_nil,
+            ← sub_eq_add_neg]
           exact runFrom_rewindQueryLoop le_rfl
         have hframe_q := tape_slice_mid htr (pre := [true, coin']) (mid := delimit q)
           (suf := [ans] ++ delimit aux ++ encTraceList ts)
@@ -2200,16 +2097,14 @@ private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
           dsimp only
           rw [MultiTapeTM.runFrom_add _ (tPre + _ + _), MultiTapeTM.runFrom_add _ (tPre + _),
             MultiTapeTM.runFrom_add _ tPre, hpre, hqeq, hmatch,
-            runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-          simp only [simTM_tr, simTMTr, simCfg_trSym, htr_ans]
-          rw [simCfg_step_idle]
-          simp only [SignType.coe_zero, SignType.coe_one, add_zero, tapeOfList_singleton,
+            MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+          simp only [simTMTr, simCfg_trSym, htr_ans, nop, simCfg_step_idle, Option.elim,
+            SignType.coe_zero, SignType.coe_one, add_zero, tapeOfList_singleton,
             Option.toList_none, List.append_nil]
-          rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-          simp only [simTM_tr, simTMTr]
-          rw [simCfg_step_idle]
-          simp only [SignType.coe_neg, SignType.coe_one, SignType.coe_zero, add_zero,
-            Option.toList_none, List.append_nil, ← sub_eq_add_neg]
+          rw [MultiTapeTM.runFrom_succ_eq_step, simTM_step_eq]
+          simp only [simTMTr, nop, simCfg_step_idle, Option.elim, SignType.coe_neg,
+            SignType.coe_one, SignType.coe_zero, add_zero, Option.toList_none, List.append_nil,
+            ← sub_eq_add_neg]
           rw [MultiTapeTM.runFrom_add, runFrom_clearQueryLoop, runFrom_skipCert hframe_aux]
           simp only [traceMatchesFrom, hs, htrM, hqeq, decide_true, Bool.true_and]
           convert And.intro hst' hout' using 4 <;>
@@ -2221,12 +2116,12 @@ private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
           simpa only [traceMatchesFrom, hs, htrM, decide_eq_false hqeq, Bool.false_and] using
             And.intro hst hout
       all_goals
+        dsimp only [coin] at htr1 htrM
         refine ⟨2, by omega, ?_⟩
-        rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-        simp only [tag, coin, Bool.false_eq_true, ↓reduceIte, simTM_tr, simTMTr,
-          simCfg_inputSymbol, simCfg_trSym, htr1, simCfg_srcWork, simStateCfg_answerSymbols,
-          htrM, traceMatchesFrom, hs]
-        exact rejectAct_apply _ rfl
+        rw [MultiTapeTM.runFrom_succ_eq_step, hstep1, MultiTapeTM.runFrom_one]
+        simp only [traceMatchesFrom, hs, htrM]
+        exact simTM_step_reject (by
+          simp [tag, simTMTr, simCfg_trSym, htr1, simCfg_srcWork, simStateCfg_answerSymbols, htrM])
 
 private theorem runFrom_simTM {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State Unit) (target : Bool)
@@ -2254,16 +2149,13 @@ private theorem runFrom_simTM {k : ℕ} {State : Type}
       | cast j =>
         simp only [Action.apply, idleAct, mkAct, wordsCfg, simCfg, MultiTapeMachine.initialConfig,
           Cfg.init, nop, Fin.snoc_castSucc, Fin.val_castSucc, tapeOfList_nil]
-        by_cases h0 : j.val < k
-        · simp [h0]
-        · by_cases h1 : j.val = k
-          · simp [h1]
-          · by_cases h2 : j.val = k + 1
-            · simp [h2]
-            · have h3 : j.val = k + 2 := by omega
-              simp only [h3, ↓reduceIte]
-              funext z
-              by_cases hz : z = 0 <;> simp [hz, anchorTapeFn]
+        split_ifs
+        · rfl
+        · rfl
+        · rfl
+        · funext z
+          by_cases hz : z = 0 <;> simp [hz, anchorTapeFn]
+        · omega
     · funext i
       simp only [Action.apply, idleAct, mkAct, wordsCfg, simCfg, MultiTapeMachine.initialConfig,
         Cfg.init, nop]
@@ -2381,14 +2273,6 @@ end OracleTraceSim
 
 /-! #### Adaptive deterministic & zero-error fine-grained Turing reductions and transfer theorems -/
 
-private theorem list_sum_map_ite_eq_filterMap {α γ : Type*} (l : List α)
-    (p : α → Bool) (q : α → γ) (f : γ → ℝ) :
-    (l.map fun x => if p x then f (q x) else 0).sum =
-      ((l.filterMap fun x => if p x then some (q x) else none).map f).sum := by
-  induction l with
-  | nil => simp
-  | cons x xs ih => cases h : p x <;> simp [h, ih]
-
 private theorem sum_oracleQueryLog_replicate_false {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
     (fuel : ℕ) (input : List Bool) (f : List Bool → ℝ) :
@@ -2399,17 +2283,25 @@ private theorem sum_oracleQueryLog_replicate_false {k : ℕ} {State : Type}
           f (machine.pendingRequest (machine.replayPrefix input
             (machine.oracleReplies g fuel input) i))
         else 0).sum := by
-  rw [oracleQueryLog_replicate_false]
-  exact (list_sum_map_ite_eq_filterMap (List.range fuel) _ _
-    (fun qa : List Bool × Bool => f qa.1)).symm
+  rw [oracleQueryLog_replicate_false, List.sum_map_filterMap]
+  refine congrArg List.sum (List.map_congr_left fun i _ => ?_)
+  dsimp only
+  split_ifs <;> rfl
 
 open Classical in
 /-- An adaptive deterministic fine-grained Turing reduction from `(A, encA, μA)` to `(B, encB)` at
 exponential rate `δ` with aggregate query verification budget `T_B`
-[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], stated directly through the canonical
-coin-fixed oracle replay API (`Turing.MultiTapePTM.oracleReplies`, `replayConfig`, `replayPrefix`,
-`replayOutput`, `pendingQuery`, `pendingRequest` in
-`CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/Replay/Oracle.lean`). -/
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Definition 1, `≤_FGR`; cf. ECCC
+TR15-148, Section 3.1 / Definition 3.1), stated directly through the canonical coin-fixed oracle
+replay API (`Turing.MultiTapePTM.oracleReplies`, `replayConfig`, `replayPrefix`, `replayOutput`,
+`pendingQuery`, `pendingRequest` in
+`CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/Replay/Oracle.lean`).
+
+**Formal differences from Definition 1.** The source defines `(L_1, T_1) ≤_FGR (L_2, T_2)` on RAMs
+by quantifying over every `ε > 0` to obtain `δ > 0` and a deterministic oracle machine running in
+time `T_1(n)^{1-δ}` with query bound `∑_q (T_2(|q|))^{1-ε} ≤ T_1(n)^{1-δ}`. Here we fix a single
+multi-tape oracle machine at exponential rate `δ` (`O(2 ^ (δ * μA a) * poly(|encA a|))`) against a
+target query-verification budget `T_B` (already encoding any `1 - ε` savings in `B`). -/
 structure FineGrainedOracleReduction {α β : Type} (A : Set α) (encA : α ↪ List Bool)
     (μA : α → ℕ) (B : Set β) (encB : β ↪ List Bool) (T_B : β → ℝ) (δ : ℝ) where
   /-- Number of work tapes of the oracle machine. -/
@@ -2455,13 +2347,20 @@ structure FineGrainedOracleReduction {α β : Type} (A : Set α) (encA : α ↪ 
 open Classical in
 /-- An adaptive **zero-error** (Las Vegas) fine-grained Turing reduction from `(A, encA, μA)` to
 `(B, encB)` at exponential rate `δ` with aggregate query verification budget `T_B`
-[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], stated on canonical `Turing.MultiTapePTM`
-via `Turing.MultiTapePTM.runConfigFromCoins` and `oracleQueryLog`:
-every halted coin run against `B`'s oracle outputs the exact indicator of `A` (zero error),
-every query asked along any coin run is a valid `encB`-encoding, and every instance `a` admits a
-single halting coin sequence (`exists_good_coins`) of length at most `stepBound a` with aggregate
-`T_B`-cost within `O(2 ^ (δ * μA a) * poly(|encA a|))` (an existential good-run condition rather
-than an expected-time bound). -/
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Definition 2, `≤_rFGR^s`, and
+Theorem 3 discussion of deterministic and zero-error probabilistic fine-grained reductions; cf.
+ECCC TR15-148, Section 3.2 / Definition 3.2), stated on canonical `Turing.MultiTapePTM` via
+`Turing.MultiTapePTM.runConfigFromCoins` and `oracleQueryLog`: every halted coin run against `B`'s
+oracle outputs the exact indicator of `A` (zero error), every query asked along any coin run is a
+valid `encB`-encoding, and every instance `a` admits a single halting coin sequence
+(`exists_good_coins`) of length at most `stepBound a` with aggregate `T_B`-cost within
+`O(2 ^ (δ * μA a) * poly(|encA a|))`.
+
+**Formal differences from Definition 2 / Theorem 3.** The source states probabilistic fine-grained
+reductions on RAMs across all `ε > 0` for general time bounds `(T_1, T_2)`. Here we fix a single
+multi-tape `MultiTapePTM` at exponential rate `δ`, and `exists_good_coins` requires only one good
+halting coin sequence within budget rather than an expected-time bound (strictly weaker as a
+hypothesis by Markov's inequality, making the transfer theorems stronger). -/
 structure ZeroErrorFineGrainedOracleReduction {α β : Type} (A : Set α) (encA : α ↪ List Bool)
     (μA : α → ℕ) (B : Set β) (encB : β ↪ List Bool) (T_B : β → ℝ) (δ : ℝ) where
   /-- Number of work tapes of the oracle machine. -/
@@ -2784,15 +2683,15 @@ private theorem oracleExecTrace_replicate_of_halted {k : ℕ} {State : Type} {in
           exact ⟨List.cons_prefix_cons.mpr ⟨rfl, hp⟩, heq⟩
 
 private theorem length_encTraceList_liftTraceWithAux_le {β : Type} (encB : β ↪ List Bool)
-    (T_B : β → ℝ) (auxOf : List Bool → Bool → List Bool) (C_q : ℕ)
+    (T_B : β → ℝ) (auxOf : List Bool → Bool → List Bool) (C_agg C_q : ℕ)
     (haux : ∀ q ans,
       (2 * (auxOf q ans).length + 6 : ℝ) ≤
-        (C_q : ℝ) * (Function.extend encB T_B (fun _ => (0 : ℝ)) q + 1))
+        (C_agg : ℝ) * Function.extend encB T_B (fun _ => (0 : ℝ)) q + (2 * C_q : ℝ))
     (l : List (Bool ⊕ (Bool × List Bool × Bool))) :
     ((encTraceList (liftTraceWithAux auxOf l)).length : ℝ) ≤
-      (C_q : ℝ) * (((l.filterMap fun | .inl _ => none | .inr (_, q, a) => some (q, a)).map
+      (C_agg : ℝ) * (((l.filterMap fun | .inl _ => none | .inr (_, q, a) => some (q, a)).map
         fun qa => Function.extend encB T_B (fun _ => (0 : ℝ)) qa.1).sum) +
-      ((C_q + 2 : ℕ) : ℝ) * l.length +
+      ((2 * C_q + 2 : ℕ) : ℝ) * l.length +
       2 * ((l.map fun | .inl _ => 0 | .inr (_, q, _) => q.length).sum : ℕ) := by
   induction l with
   | nil => simp [liftTraceWithAux, encTraceList]
@@ -2999,25 +2898,87 @@ private theorem traceVerifier_sound {α β : Type} {encA : α ↪ List Bool} {en
         simp [encB.injective.mem_set_image, hy_mem])
   exact hsound a _ hdet hfin.1 hfin.2
 
-private theorem trace_frame_len_bound {tsLen rawLen qSum stepB C_q c e lenA expV C_tr : ℕ}
+/-- Packaged query certificate `(cert, ticksL, ticksV)` for a single oracle query `y`, formatted
+as `delimit cert ++ delimit ticksL ++ ticksV`. -/
+private def packCert {β : Type} (encB : β ↪ List Bool) (cL cV : ℕ) (Tℓ : β → ℕ)
+    (Tv : β × List Bool → ℕ) (y : β) (cert : List Bool) : List Bool :=
+  delimit cert ++ delimit (List.replicate (cL * ((encB y).length + Tℓ y + 1)) false) ++
+    List.replicate (cV * (Tv (y, cert) + 1)) false
+
+/-- Per-query length multiplier for `packCert` under witness-length/verifier constants. -/
+private def queryCoeff (cL_len cL cV cB : ℕ) : ℕ :=
+  (4 * cL_len + 4 * cL + 2 * cV + 4) * (cB + 1) + (4 * cL_len + 4 * cL + 2 * cV + 14)
+
+/-- Soundness of `packCert`: clocked `tmL` and `tmV` accept a valid `(y, cert)` certificate. -/
+private theorem packCert_ok {β : Type} {encB : β ↪ List Bool}
+    {kL kV : ℕ} {SL SV : Type} {cL cV : ℕ} {ℓ₀ Tℓ Sℓ : β → ℕ}
+    {V₀ : β × List Bool → Bool} {Tv Sv : β × List Bool → ℕ}
+    {tmL : MultiTapeTM kL Bool SL} {tmV : MultiTapeTM kV Bool SV}
+    (htmL : ∀ y, tmL.ComputesInTimeAndSpace (encB y) (List.replicate (ℓ₀ y) true ++ [false])
+      (cL * ((encB y).length + Tℓ y + 1)) (cL * ((encB y).length + Sℓ y + 1)))
+    (htmV : ∀ p, tmV.ComputesInTimeAndSpace (encProd encB encBits p) (encBool (V₀ p))
+      (cV * (Tv p + 1)) (cV * (Sv p + 1)))
+    (y : β) (cert : List Bool) (hcert : cert.length = ℓ₀ y ∧ V₀ (y, cert) = true) :
+    let aux := packCert encB cL cV Tℓ Tv y cert
+    (MultiTapePTM.ofDeterministic tmL).runClosedCoins (undelimit (dropDelimited aux))
+        (encB y) = List.replicate (undelimit aux).length true ++ [false] ∧
+    (MultiTapePTM.ofDeterministic tmV).runClosedCoins (dropDelimited (dropDelimited aux))
+        (delimit (encB y) ++ undelimit aux) = [true] := by
+  simp only [packCert, List.append_assoc, undelimit_delimit_append,
+    dropDelimited_delimit_append, MultiTapePTM.runClosedCoins_ofDeterministic,
+    List.length_replicate]
+  refine ⟨((htmL y).runFrom_of_le le_rfl).2.trans (by rw [hcert.1]), ?_⟩
+  simpa only [encProd_apply, encBits_apply, encBool_apply, hcert.2] using
+    ((htmV (y, cert)).runFrom_of_le le_rfl).2
+
+/-- Length bound for `packCert` in terms of `T_B y`, covering both `cB = 0` (`C_agg = 0`) and
+positive-constant (`-1 ≤ T_B y`) regimes without requiring `0 ≤ T_B y`. -/
+private theorem packCert_len_le {β : Type} {encB : β ↪ List Bool} {T_B : β → ℝ}
+    {cL_len cL cV cB C_agg C_q : ℕ} {ℓ₀ Tℓ : β → ℕ} {Tv : β × List Bool → ℕ}
+    (hLen : ∀ y, (encUnary (ℓ₀ y)).length ≤ cL_len * (Tℓ y + 1))
+    (htB : ∀ y w, w.length = ℓ₀ y → ((encB y).length + Tℓ y + Tv (y, w) : ℝ) ≤ cB * T_B y + cB)
+    (hCq : queryCoeff cL_len cL cV cB ≤ C_q)
+    (hmode : (C_agg = 0 ∧ cB = 0) ∨ (C_agg = C_q ∧ ∀ y, -1 ≤ T_B y))
+    (y : β) (cert : List Bool) (hcl : cert.length = ℓ₀ y) :
+    (2 * (packCert encB cL cV Tℓ Tv y cert).length + 6 : ℝ) ≤
+      (C_agg : ℝ) * T_B y + (2 * C_q : ℝ) := by
+  have hclen : cert.length ≤ cL_len * (Tℓ y + 1) := by
+    simpa only [hcl, encUnary_apply, List.length_replicate] using hLen y
+  have h1 : 2 * (packCert encB cL cV Tℓ Tv y cert).length + 6 ≤
+      (4 * cL_len + 4 * cL + 2 * cV + 4) * ((encB y).length + Tℓ y + Tv (y, cert)) +
+        (4 * cL_len + 4 * cL + 2 * cV + 14) := by
+    simp only [packCert, List.length_append, length_delimit, List.length_replicate]
+    nlinarith
+  have ht := htB y cert hcl
+  dsimp only [queryCoeff] at hCq
+  rcases hmode with ⟨rfl, rfl⟩ | ⟨rfl, hTB⟩
+  · cast_nlinarith
+  · have hTB_y := hTB y
+    cast_nlinarith
+
+private theorem trace_frame_len_bound {tsLen rawLen qSum stepB C_agg C_q c e lenA expV C_tr : ℕ}
     {δ agg : ℝ}
-    (hts : (tsLen : ℝ) ≤ (C_q : ℝ) * agg + ((C_q + 2 : ℕ) : ℝ) * rawLen + 2 * (qSum : ℝ))
+    (hCagg : C_agg ≤ C_q)
+    (hts : (tsLen : ℝ) ≤ (C_agg : ℝ) * agg + ((2 * C_q + 2 : ℕ) : ℝ) * rawLen + 2 * (qSum : ℝ))
     (hagg : agg ≤ c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c)
     (hstep : (stepB : ℝ) ≤ c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c)
     (hraw : rawLen ≤ stepB) (hq : qSum ≤ stepB)
     (hexp : (2 : ℝ) ^ δ ≤ (2 : ℝ) ^ expV)
-    (hCtr : 2 * (2 * C_q + 4) * (2 * c) + 2 ≤ C_tr) :
+    (hCtr : 2 * (3 * C_q + 4) * (2 * c) + 2 ≤ C_tr) :
     2 * tsLen + 1 ≤ C_tr * 2 ^ expV * (lenA + 1) ^ e := by
-  have hbase1 : (1 : ℝ) ≤ (lenA : ℝ) + 1 := by cast_linarith
-  have h2pow_pos : (1 : ℝ) ≤ (2 : ℝ) ^ expV := by exact_mod_cast Nat.one_le_two_pow
   have hdom : (2 : ℝ) ^ δ * ((lenA : ℝ) + 1) ^ e ≤ (2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e :=
     mul_le_mul_of_nonneg_right hexp (by positivity)
-  have h1dom : (1 : ℝ) ≤ (2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e :=
-    one_le_mul_of_one_le_of_one_le h2pow_pos (one_le_pow₀ hbase1)
-  have hlen1 : (tsLen : ℝ) ≤ (2 * C_q + 4) * (c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c) := by
-    cast_nlinarith
+  have h1dom : (1 : ℝ) ≤ (2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e := by
+    simpa only [Real.rpow_natCast] using one_le_two_rpow_mul_pow (L := lenA) (e := e)
+      (Nat.cast_nonneg expV)
+  have hS_nn : (0 : ℝ) ≤ c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c := by positivity
   have hS2 : c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c ≤
-      (2 * c : ℝ) * ((2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e) := by
+      2 * c * ((2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e) :=
+    le_two_mul_mul_of_le_mul_add le_rfl hdom h1dom
+  have hlen1 : (tsLen : ℝ) ≤ (3 * C_q + 4) * (c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c) := by
+    have hagg' : (C_agg : ℝ) * agg ≤ (C_q : ℝ) * (c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c) :=
+      (mul_le_mul_of_nonneg_left hagg (Nat.cast_nonneg _)).trans
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast hCagg) hS_nn)
     cast_nlinarith
   have hR : ((2 * tsLen + 1 : ℕ) : ℝ) ≤
       ((C_tr * 2 ^ expV * (lenA + 1) ^ e : ℕ) : ℝ) := by
@@ -3035,46 +2996,35 @@ private theorem simulate_oracle_time_bound
     ((lenA + (TexpV + (expFullV + 1) * ℓV) + (2 * lenA + 1 + ℓV) : ℕ) : ℝ) ≤
       (K_tot : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ E_tot) + K_tot := by
   intro E_tot K_tot
-  have hbase1 : (1 : ℝ) ≤ (lenA : ℝ) + 1 := by cast_linarith
-  have hP1 : ((lenA : ℝ) + 1) ^ dexp ≤ ((lenA : ℝ) + 1) ^ E_tot :=
-    pow_le_pow_right₀ hbase1 ((le_max_left _ _).trans (Nat.le_succ _))
-  have hP2 : ((lenA : ℝ) + 1) ^ (dExpLen + e) ≤ ((lenA : ℝ) + 1) ^ E_tot :=
-    pow_le_pow_right₀ hbase1
-      (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e); omega)
-  have hP3 : ((lenA : ℝ) + 1) ^ e ≤ ((lenA : ℝ) + 1) ^ E_tot :=
-    pow_le_pow_right₀ hbase1
-      (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e); omega)
-  have hP4 : ((lenA : ℝ) + 1) ≤ ((lenA : ℝ) + 1) ^ E_tot := by
-    simpa only [pow_one] using pow_le_pow_right₀ hbase1 (show 1 ≤ E_tot by omega)
-  have h2ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ (δ' * μV) :=
-    Real.one_le_rpow (by norm_num) (mul_nonneg hδ'_nn (Nat.cast_nonneg _))
+  have hx : 0 ≤ δ' * μV := mul_nonneg hδ'_nn (Nat.cast_nonneg _)
   set Z : ℝ := (2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ E_tot
-  have hZ_nn : (0 : ℝ) ≤ Z := by positivity
   have hTexp_Z : (TexpV : ℝ) ≤ Cexp * Z := by
-    have h2 : ((lenA : ℝ) + 1) ^ dexp ≤ Z :=
-      hP1.trans (le_mul_of_one_le_left (by positivity) h2ge1)
+    have h1 := pow_le_two_rpow_mul_pow (L := lenA) hx (e := E_tot)
+      ((le_max_left _ _).trans (Nat.le_succ _))
     cast_nlinarith
-  have hmul_Z : ((expFullV : ℝ) + 1) * (ℓV : ℝ) ≤ ((cExpLen : ℝ) + 1) * M_ℓ * Z := by
-    have hd1 : (1 : ℝ) ≤ ((lenA : ℝ) + 1) ^ dExpLen := one_le_pow₀ hbase1
-    have h1 : ((expFullV : ℝ) + 1) ≤ ((cExpLen : ℝ) + 1) * ((lenA : ℝ) + 1) ^ dExpLen := by
-      cast_linarith
-    have h2 := mul_le_mul h1 hℓR (Nat.cast_nonneg _) (by positivity)
-    refine h2.trans ?_
-    have hrw : ((cExpLen : ℝ) + 1) * ((lenA : ℝ) + 1) ^ dExpLen *
-        ((M_ℓ : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ e)) =
-        ((cExpLen : ℝ) + 1) * M_ℓ *
-          ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ (dExpLen + e)) := by
-      rw [pow_add]
-      ring
-    rw [hrw]
-    exact mul_le_mul_of_nonneg_left
-      (mul_le_mul_of_nonneg_left hP2 (by positivity)) (by positivity)
+  have hlen_Z : (lenA : ℝ) ≤ Z := by
+    have h1 := pow_le_two_rpow_mul_pow (L := lenA) hx (d := 1) (e := E_tot) (by omega)
+    rw [pow_one] at h1
+    linarith
   have hℓ_Z : (ℓV : ℝ) ≤ (M_ℓ : ℝ) * Z :=
     hℓR.trans (mul_le_mul_of_nonneg_left
-      (mul_le_mul_of_nonneg_left hP3 (by positivity)) (Nat.cast_nonneg _))
-  have hlen_Z : (lenA : ℝ) ≤ Z := by
-    have := hP4.trans (le_mul_of_one_le_left (by positivity) h2ge1)
-    linarith
+      (two_rpow_mul_pow_le_two_rpow_mul_pow le_rfl
+        (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e); omega))
+      (Nat.cast_nonneg _))
+  have hmul_Z : ((expFullV : ℝ) + 1) * (ℓV : ℝ) ≤ ((cExpLen : ℝ) + 1) * M_ℓ * Z := by
+    have hd1 : (1 : ℝ) ≤ ((lenA : ℝ) + 1) ^ dExpLen := one_le_pow₀ (by cast_linarith)
+    have h1 : ((expFullV : ℝ) + 1) ≤ ((cExpLen : ℝ) + 1) * ((lenA : ℝ) + 1) ^ dExpLen := by
+      cast_linarith
+    have hprod := (mul_le_mul h1 hℓR (Nat.cast_nonneg _) (by positivity)).trans_eq (by
+      rw [pow_add]
+      ring :
+        ((cExpLen : ℝ) + 1) * ((lenA : ℝ) + 1) ^ dExpLen *
+          ((M_ℓ : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ e)) =
+        ((cExpLen : ℝ) + 1) * M_ℓ * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ (dExpLen + e)))
+    exact hprod.trans (mul_le_mul_of_nonneg_left
+      (two_rpow_mul_pow_le_two_rpow_mul_pow le_rfl
+        (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e); omega))
+      (by positivity))
   dsimp only [K_tot]
   cast_nlinarith
 
@@ -3082,7 +3032,6 @@ open Classical in
 private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {A : Set α} {B : Set β} {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
     (hμ_pt : ComputableInPolyTime μA encA encUnary)
-    (hTB_nn : ∀ y, 0 ≤ T_B y)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B)
     (hB_no : CoNondetDecidableInTimeO B encB T_B)
@@ -3133,13 +3082,21 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
       traceMatchesMachine machine target (encA p.1) ts &&
       ts.all (verifyOneToken requireDet tmLy tmVy tmLn tmVn)
   obtain ⟨pRat, qRat, _, hexp_ge, hexp_le⟩ := exists_rat_exp_approx hδ_lt hδ'_nn
-  let qC (cL_len cL cV cB : ℕ) :=
-    (4 * cL_len + 4 * cL + 2 * cV + 4) * (cB + 1) + (4 * cL_len + 4 * cL + 2 * cV + 14)
-  let C_q := qC cLy_len cLy cVy cy + qC cLn_len cLn cVn cn + 6
-  let C_tr := 2 * (2 * C_q + 4) * (2 * c) + 2
+  let C_q := queryCoeff cLy_len cLy cVy cy + queryCoeff cLn_len cLn cVn cn + 6
+  let C_agg := if cy = 0 ∧ cn = 0 then 0 else C_q
+  let C_tr := 2 * (3 * C_q + 4) * (2 * c) + 2
   let expFn : α → ℕ := fun a => pRat * μA a / qRat + 1
   let expFull : α → ℕ := fun a => expFn a + e * Nat.size ((encA a).length + 1) + Nat.size C_tr
   let ℓ : α → ℕ := fun a => 2 ^ expFull a
+  have hTB_ge : ¬(cy = 0 ∧ cn = 0) → ∀ y, -1 ≤ T_B y := fun hne y => by
+    by_cases hcy : 0 < cy
+    · have h := hty y (List.replicate (ℓy y) false) (List.length_replicate ..)
+      have : (0 : ℝ) < cy := by exact_mod_cast hcy
+      cast_nlinarith
+    · have hcn : 0 < cn := by omega
+      have h := htn y (List.replicate (ℓn y) false) (List.length_replicate ..)
+      have : (0 : ℝ) < cn := by exact_mod_cast hcn
+      cast_nlinarith
   have hExpFull_pt : ComputableInPolyTime expFull encA encUnary := by
     have hdiv : ComputableInPolyTime (fun a => pRat * μA a / qRat) encA encUnary :=
       (ComputableInPolyTime.unary_div_const qRat).comp (by polytime)
@@ -3181,35 +3138,13 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
     obtain ⟨coins, hcoins_le, hcoins_det, hhalt, hout, hagg⟩ := hcomplete a ha
     let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
     let raw := (oracleExecTrace machine g coins (machine.initialConfig (encA a))).1
-    let packCert (cL cV : ℕ) (Tℓ : β → ℕ) (Tv : β × List Bool → ℕ) (y : β) (cert : List Bool) :=
-      delimit cert ++ delimit (List.replicate (cL * ((encB y).length + Tℓ y + 1)) false) ++
-        List.replicate (cV * (Tv (y, cert) + 1)) false
     let auxOf (q : List Bool) (_ : Bool) : List Bool :=
       if hq : ∃ y : β, encB y = q then
         let y := hq.choose
-        if hy : y ∈ B then packCert cLy cVy Tℓy Tvy y (Classical.choose ((hBy y).mp hy))
-        else packCert cLn cVn Tℓn Tvn y (Classical.choose ((hBn y).mp hy))
+        if hy : y ∈ B then packCert encB cLy cVy Tℓy Tvy y (Classical.choose ((hBy y).mp hy))
+        else packCert encB cLn cVn Tℓn Tvn y (Classical.choose ((hBn y).mp hy))
       else []
     let ts := liftTraceWithAux auxOf raw
-    have hpack_ok {kL kV : ℕ} {SL SV : Type} {cL cV : ℕ} {ℓ₀ Tℓ Sℓ : β → ℕ}
-        {V₀ : β × List Bool → Bool} {Tv Sv : β × List Bool → ℕ}
-        {tmL : MultiTapeTM kL Bool SL} {tmV : MultiTapeTM kV Bool SV}
-        (htmL : ∀ y, tmL.ComputesInTimeAndSpace (encB y) (List.replicate (ℓ₀ y) true ++ [false])
-          (cL * ((encB y).length + Tℓ y + 1)) (cL * ((encB y).length + Sℓ y + 1)))
-        (htmV : ∀ p, tmV.ComputesInTimeAndSpace (encProd encB encBits p) (encBool (V₀ p))
-          (cV * (Tv p + 1)) (cV * (Sv p + 1)))
-        (y : β) (cert : List Bool) (hcert : cert.length = ℓ₀ y ∧ V₀ (y, cert) = true) :
-        let aux := packCert cL cV Tℓ Tv y cert
-        (MultiTapePTM.ofDeterministic tmL).runClosedCoins (undelimit (dropDelimited aux))
-            (encB y) = List.replicate (undelimit aux).length true ++ [false] ∧
-        (MultiTapePTM.ofDeterministic tmV).runClosedCoins (dropDelimited (dropDelimited aux))
-            (delimit (encB y) ++ undelimit aux) = [true] := by
-      simp only [packCert, List.append_assoc, undelimit_delimit_append,
-        dropDelimited_delimit_append, MultiTapePTM.runClosedCoins_ofDeterministic,
-        List.length_replicate]
-      refine ⟨((htmL y).runFrom_of_le le_rfl).2.trans (by rw [hcert.1]), ?_⟩
-      simpa only [encProd_apply, encBits_apply, encBool_apply, hcert.2] using
-        ((htmV (y, cert)).runFrom_of_le le_rfl).2
     have htok_all : ts.all (verifyOneToken requireDet tmLy tmVy tmLn tmVn) = true := by
       rw [List.all_eq_true]
       intro tok htok
@@ -3237,41 +3172,36 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
         by_cases hyB : y ∈ B <;>
           simp only [hyB, hans_eq, decide_true, decide_false, ↓reduceDIte, Bool.false_eq_true,
             ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, ← hy_eq]
-        · exact hpack_ok htmLy htmVy y _ (Classical.choose_spec ((hBy y).mp hyB))
-        · exact hpack_ok htmLn htmVn y _ (Classical.choose_spec ((hBn y).mp hyB))
-    have hpack_len {cL_len cL cV cB : ℕ} {ℓ₀ Tℓ : β → ℕ} {Tv : β × List Bool → ℕ}
-        (hLen : ∀ y, (encUnary (ℓ₀ y)).length ≤ cL_len * (Tℓ y + 1))
-        (htB : ∀ y w, w.length = ℓ₀ y → ((encB y).length + Tℓ y + Tv (y, w) : ℝ) ≤ cB * T_B y + cB)
-        (hCq : qC cL_len cL cV cB ≤ C_q) (y : β) (cert : List Bool) (hcl : cert.length = ℓ₀ y) :
-        (2 * (packCert cL cV Tℓ Tv y cert).length + 6 : ℝ) ≤ (C_q : ℝ) * (T_B y + 1) := by
-      have hTB0 : 0 ≤ T_B y := hTB_nn y
-      have hclen : cert.length ≤ cL_len * (Tℓ y + 1) := by
-        simpa only [hcl, encUnary_apply, List.length_replicate] using hLen y
-      have h1 : 2 * (packCert cL cV Tℓ Tv y cert).length + 6 ≤
-          (4 * cL_len + 4 * cL + 2 * cV + 4) * ((encB y).length + Tℓ y + Tv (y, cert)) +
-            (4 * cL_len + 4 * cL + 2 * cV + 14) := by
-        simp only [packCert, List.length_append, length_delimit, List.length_replicate]
-        nlinarith
-      have ht := htB y cert hcl
-      dsimp only [qC] at hCq
-      cast_nlinarith
+        · exact packCert_ok htmLy htmVy y _ (Classical.choose_spec ((hBy y).mp hyB))
+        · exact packCert_ok htmLn htmVn y _ (Classical.choose_spec ((hBn y).mp hyB))
     have haux_len_le (q : List Bool) (ans : Bool) :
         (2 * (auxOf q ans).length + 6 : ℝ) ≤
-          (C_q : ℝ) * (Function.extend encB T_B (fun _ => (0 : ℝ)) q + 1) := by
+          (C_agg : ℝ) * Function.extend encB T_B (fun _ => (0 : ℝ)) q + (2 * C_q : ℝ) := by
       by_cases hq : ∃ y : β, encB y = q
       · set y := hq.choose with hy_def
         have hy_eq : encB y = q := hq.choose_spec
         have hq_ext : Function.extend encB T_B (fun _ => (0 : ℝ)) q = T_B y := by
           rw [← hy_eq, encB.injective.extend_apply]
         simp only [auxOf, hq, ↓reduceDIte, ← hy_def, hq_ext]
-        by_cases hyB : y ∈ B <;> simp only [hyB, ↓reduceDIte]
-        · exact hpack_len hLy_len hty (by omega) y _ (Classical.choose_spec ((hBy y).mp hyB)).1
-        · exact hpack_len hLn_len htn (by omega) y _ (Classical.choose_spec ((hBn y).mp hyB)).1
+        by_cases hzero : cy = 0 ∧ cn = 0
+        · have hCagg0 : C_agg = 0 := by simp [C_agg, hzero]
+          by_cases hyB : y ∈ B <;> simp only [hyB, ↓reduceDIte]
+          · exact packCert_len_le hLy_len hty (by omega)
+              (Or.inl ⟨hCagg0, hzero.1⟩) y _ (Classical.choose_spec ((hBy y).mp hyB)).1
+          · exact packCert_len_le hLn_len htn (by omega)
+              (Or.inl ⟨hCagg0, hzero.2⟩) y _ (Classical.choose_spec ((hBn y).mp hyB)).1
+        · have hCagg1 : C_agg = C_q := by simp [C_agg, hzero]
+          by_cases hyB : y ∈ B <;> simp only [hyB, ↓reduceDIte]
+          · exact packCert_len_le hLy_len hty (by omega)
+              (Or.inr ⟨hCagg1, hTB_ge hzero⟩) y _ (Classical.choose_spec ((hBy y).mp hyB)).1
+          · exact packCert_len_le hLn_len htn (by omega)
+              (Or.inr ⟨hCagg1, hTB_ge hzero⟩) y _ (Classical.choose_spec ((hBn y).mp hyB)).1
       · simp only [auxOf, hq, ↓reduceDIte, List.length_nil, Nat.cast_zero, mul_zero, zero_add,
           Function.extend_apply' _ _ _ hq]
         have : 6 ≤ C_q := by omega
         cast_linarith
-    have hts_len_R := length_encTraceList_liftTraceWithAux_le encB T_B auxOf C_q haux_len_le raw
+    have hts_len_R :=
+      length_encTraceList_liftTraceWithAux_le encB T_B auxOf C_agg C_q haux_len_le raw
     rw [oracleExecTrace_filterMap_eq_oracleQueryLogFrom] at hts_len_R
     have hq_sum : (raw.map fun | .inl _ => 0 | .inr (_, q, _) => q.length).sum ≤ stepBound a := by
       have h := sum_queryLength_oracleExecTrace_le machine g coins (machine.initialConfig (encA a))
@@ -3279,9 +3209,10 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
       exact h.trans hcoins_le
     have hframe_le : (delimit (encTraceList ts)).length ≤ ℓ a := by
       rw [length_delimit]
-      exact (trace_frame_len_bound hts_len_R hagg (hstep a)
-        ((length_oracleExecTrace_le machine g coins (machine.initialConfig (encA a))).trans
-          hcoins_le) hq_sum (hexp_ge (μA a)) le_rfl).trans (hℓ_ge a)
+      exact (trace_frame_len_bound (by dsimp only [C_agg]; split_ifs <;> omega) hts_len_R hagg
+        (hstep a) ((length_oracleExecTrace_le machine g coins
+          (machine.initialConfig (encA a))).trans hcoins_le)
+        hq_sum (hexp_ge (μA a)) le_rfl).trans (hℓ_ge a)
     let w := delimit (encTraceList ts) ++
       List.replicate (ℓ a - (delimit (encTraceList ts)).length) false
     refine ⟨w, by simp only [w, List.length_append, List.length_replicate]; omega, ?_⟩
@@ -3308,7 +3239,7 @@ open Classical in
 private theorem simulate_fineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
-    (hμ_pt : ComputableInPolyTime μA encA encUnary) (hTB_nn : ∀ y, 0 ≤ T_B y)
+    (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : FineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool) :
@@ -3324,7 +3255,7 @@ private theorem simulate_fineGrainedOracleReduction {α β : Type}
     let hrep := replayConfig_oracleReplies_eq_oracleExecTrace_replicate_false
       R.machine g (R.stepBound a) (encA a)
     ⟨hrep.1.symm.trans (R.halts_and_decides a).1, hrep.2.symm.trans (R.halts_and_decides a).2⟩
-  refine simulate_oracle_reduction_core hμ_pt hTB_nn hδ_lt hδ'_nn hB_yes hB_no
+  refine simulate_oracle_reduction_core hμ_pt hδ_lt hδ'_nn hB_yes hB_no
     R.machine true target R.stepBound_le ?_ ?_ ?_
   · intro a coins hdet
     dsimp only
@@ -3364,13 +3295,13 @@ open Classical in
 private theorem simulate_zeroErrorFineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
-    (hμ_pt : ComputableInPolyTime μA encA encUnary) (hTB_nn : ∀ y, 0 ≤ T_B y)
+    (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool) :
     NondetDecidableInExpTime {a | MultiTapeTM.indicator A a = target} encA μA δ' := by
   have := R.finite_state
-  refine simulate_oracle_reduction_core hμ_pt hTB_nn hδ_lt hδ'_nn hB_yes hB_no
+  refine simulate_oracle_reduction_core hμ_pt hδ_lt hδ'_nn hB_yes hB_no
     R.machine false target R.stepBound_le ?_
     (fun a coins q _ hq => R.queries_valid_all a coins q hq) ?_
   · intro a coins _
@@ -3387,29 +3318,41 @@ private theorem simulate_zeroErrorFineGrainedOracleReduction {α β : Type}
         R.zero_error_sound a coins hhalt, ha], hagg⟩
 
 /-- **Unconditional constructive `NTIME` simulation of adaptive deterministic fine-grained Turing
-reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]: if `A` has an adaptive
-deterministic fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ`,
-then `A` is in `NondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`). -/
+reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Lemma 2, "Fine-grained
+reductions transfer savings for `(N ∩ coN)TIME`", used in Theorem 2): if `A` has an adaptive
+deterministic fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ`, then
+`A` is in `NondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
+
+**Formal differences.** Formalizes the constructive `NTIME` half of Lemma 2 directly on native
+multi-tape Turing machines (`MultiTapeTM`/`MultiTapePTM`) for a single exponential-rate reduction
+`δ → δ'` (given a polynomial-time unary parameter `μA`) rather than general RAM time bounds
+`(T_1, T_2)`, with zero polynomial blowup in the step or aggregate query budget. -/
 theorem nondetDecidableInExpTime_of_fineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
-    (hμ_pt : ComputableInPolyTime μA encA encUnary) (hTB_nn : ∀ y, 0 ≤ T_B y)
+    (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : FineGrainedOracleReduction A encA μA B encB T_B δ) :
     NondetDecidableInExpTime A encA μA δ' := by
   classical
   have hset : {a | MultiTapeTM.indicator A a = true} = A := by ext a; simp [MultiTapeTM.indicator]
-  exact hset ▸ simulate_fineGrainedOracleReduction hμ_pt hTB_nn hδ_lt hδ'_nn hB_yes hB_no R true
+  exact hset ▸ simulate_fineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn hB_yes hB_no R true
 
 /-- **Unconditional constructive `coNTIME` simulation of adaptive deterministic fine-grained Turing
-reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]: if `A` has an adaptive
-deterministic fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ`,
-then `A` is in `CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`). -/
+reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Lemma 2, "Fine-grained
+reductions transfer savings for `(N ∩ coN)TIME`", used in Theorem 2): if `A` has an adaptive
+deterministic fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ`, then
+`A` is in `CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
+
+**Formal differences.** Formalizes the constructive `coNTIME` half of Lemma 2 directly on native
+multi-tape Turing machines (`MultiTapeTM`/`MultiTapePTM`) for a single exponential-rate reduction
+`δ → δ'` (given a polynomial-time unary parameter `μA`) rather than general RAM time bounds
+`(T_1, T_2)`, with zero polynomial blowup in the step or aggregate query budget. -/
 theorem coNondetDecidableInExpTime_of_fineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
-    (hμ_pt : ComputableInPolyTime μA encA encUnary) (hTB_nn : ∀ y, 0 ≤ T_B y)
+    (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : FineGrainedOracleReduction A encA μA B encB T_B δ) :
@@ -3417,17 +3360,23 @@ theorem coNondetDecidableInExpTime_of_fineGrainedOracleReduction {α β : Type}
   classical
   have hset : {a | MultiTapeTM.indicator A a = false} = Aᶜ := by ext a; simp [MultiTapeTM.indicator]
   change NondetDecidableInExpTime Aᶜ encA μA δ'
-  exact hset ▸ simulate_fineGrainedOracleReduction hμ_pt hTB_nn hδ_lt hδ'_nn hB_yes hB_no R false
+  exact hset ▸ simulate_fineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn hB_yes hB_no R false
 
 /-- **Unconditional constructive `NTIME` simulation of adaptive zero-error fine-grained Turing
-reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]: if `A` has an adaptive
-zero-error fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (with one
-good halting coin sequence per instance, `ZeroErrorFineGrainedOracleReduction.exists_good_coins`),
-then `A` is in `NondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`). -/
+reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, zero-error extension
+of Lemma 2 underlying Theorem 3): if `A` has an adaptive zero-error fine-grained Turing reduction
+to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (with one good halting coin sequence per instance,
+`ZeroErrorFineGrainedOracleReduction.exists_good_coins`), then `A` is in `NondetDecidableInExpTime`
+at every rate `δ' > δ` (`0 ≤ δ'`).
+
+**Formal differences.** Formalizes the zero-error `NTIME` transfer on native `MultiTapeTM` /
+`MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a polynomial-time unary
+parameter `μA`), using the strictly weaker single-good-run hypothesis `exists_good_coins` in place
+of an expected-time Las Vegas bound on RAMs. -/
 theorem nondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
-    (hμ_pt : ComputableInPolyTime μA encA encUnary) (hTB_nn : ∀ y, 0 ≤ T_B y)
+    (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) :
@@ -3435,17 +3384,23 @@ theorem nondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction {α β :
   classical
   have hset : {a | MultiTapeTM.indicator A a = true} = A := by ext a; simp [MultiTapeTM.indicator]
   exact hset ▸
-    simulate_zeroErrorFineGrainedOracleReduction hμ_pt hTB_nn hδ_lt hδ'_nn hB_yes hB_no R true
+    simulate_zeroErrorFineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn hB_yes hB_no R true
 
 /-- **Unconditional constructive `coNTIME` simulation of adaptive zero-error fine-grained Turing
-reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]: if `A` has an adaptive
-zero-error fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (with one
-good halting coin sequence per instance, `ZeroErrorFineGrainedOracleReduction.exists_good_coins`),
-then `A` is in `CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`). -/
+reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, zero-error extension
+of Lemma 2 underlying Theorem 3): if `A` has an adaptive zero-error fine-grained Turing reduction
+to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (with one good halting coin sequence per instance,
+`ZeroErrorFineGrainedOracleReduction.exists_good_coins`), then `A` is in
+`CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
+
+**Formal differences.** Formalizes the zero-error `coNTIME` transfer on native `MultiTapeTM` /
+`MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a polynomial-time unary
+parameter `μA`), using the strictly weaker single-good-run hypothesis `exists_good_coins` in place
+of an expected-time Las Vegas bound on RAMs. -/
 theorem coNondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
-    (hμ_pt : ComputableInPolyTime μA encA encUnary) (hTB_nn : ∀ y, 0 ≤ T_B y)
+    (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) :
@@ -3454,7 +3409,7 @@ theorem coNondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction {α β
   have hset : {a | MultiTapeTM.indicator A a = false} = Aᶜ := by ext a; simp [MultiTapeTM.indicator]
   change NondetDecidableInExpTime Aᶜ encA μA δ'
   exact hset ▸
-    simulate_zeroErrorFineGrainedOracleReduction hμ_pt hTB_nn hδ_lt hδ'_nn hB_yes hB_no R false
+    simulate_zeroErrorFineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn hB_yes hB_no R false
 
 end OracleTrace
 
