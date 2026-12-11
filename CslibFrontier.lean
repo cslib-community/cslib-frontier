@@ -1447,6 +1447,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Computability.Complexity.Classes.Advice.OneBit
 public import CslibFrontier.Probability.IID.Fintype
 public import CslibFrontier.Probability.SmallBias.ViolaLowDegree
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.WilliamsNCAndPPoly
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.OTConversions
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.Quantitative
 public import CslibFrontier.Logics.SecondOrder.Horn.LeastFixedPoint
@@ -5221,6 +5222,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Arithmetic
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Bivariate
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Basic
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.SubexpBounds
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Partition
@@ -7148,6 +7150,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteEvaluatorCorrect
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationOracle
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerify
 public import CslibFrontier.Foundations.Data.Int.Residue
 public import CslibFrontier.Algorithms.ExactTriangle.FailureAccounting
 public import CslibFrontier.Crypto.Protocols.VOLE.Native
@@ -11365,6 +11368,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Scoins
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.AndreevLanguageAndWilliams
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import CslibFrontier.Computability.BranchingProgram.Space
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
