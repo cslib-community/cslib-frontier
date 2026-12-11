@@ -1,19 +1,22 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Languages.Probabilistic.Oracle
-public import CslibFrontier.Probability.PMF.TwoBranch
+import CslibFrontier.Languages.Probabilistic.ExpectReal
+import CslibFrontier.Languages.Probabilistic.Oracle
+import CslibFrontier.Probability.PMF.TwoBranch
+import Mathlib.Tactic.NormNum
+
+set_option linter.privateModule false
 
 /-! The shared PMF success rule applies directly to probabilistic-program clients, without a
 graph-algorithm import or a second ProbComp-specific probability API. -/
 
-public section
 
 namespace CslibFrontierTests.ProbCompEvent
 
@@ -71,3 +74,31 @@ example (later : Bool → ProbComp Bool) :
     ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp, Function.comp_def] using h
 
 end CslibFrontierTests.ProbCompEvent
+
+namespace CslibFrontierTests.ProbCompExpectReal
+
+open Cslib
+
+/-- A fair two-point draw gives scores `-3` and `1` after the continuation. -/
+example :
+    ProbComp.expectReal
+      (do
+        let i ← ProbComp.unifFin 1
+        pure (i == 0))
+      (fun b => if b then -3 else 1) = -1 := by
+  rw [ProbComp.expectReal_bind]
+  simp only [ProbComp.expectReal_pure]
+  rw [ProbComp.expectReal_eq_tsum, tsum_fintype, Fin.sum_univ_two, ProbComp.eval_unifFin]
+  norm_num [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+
+/-- The selected coordinate can have a different type from the other coordinate. -/
+example :
+    let programs : (i : Fin 2) → ProbComp (Fin.cases Bool (fun _ => ℕ) i) :=
+      Fin.cons (pure true) (fun _ => pure (7 : ℕ))
+    ProbComp.expectReal (OracleComp.pi programs)
+      (fun v => -((show ℕ from v (0 : Fin 1).succ) : ℝ)) = -7 := by
+  intro programs
+  exact (ProbComp.expectReal_pi_coord programs (0 : Fin 1).succ
+    (fun n => -((show ℕ from n) : ℝ))).trans (ProbComp.expectReal_pure (7 : ℕ) _)
+
+end CslibFrontierTests.ProbCompExpectReal

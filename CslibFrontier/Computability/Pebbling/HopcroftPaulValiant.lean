@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
@@ -113,31 +114,10 @@ private lemma hasDerivWithinAt_div_log {a x : ℝ} (ha : 1 < a) (hx : x ∈ inte
     rw [one_mul, mul_inv_cancel₀ hx0]
   exact (hsimp ▸ h).hasDerivWithinAt
 
-private lemma div_log_monoOn :
-    MonotoneOn (fun x : ℝ => x / Real.log x) (Set.Ici 4) := by
-  have hconv : Convex ℝ (Set.Ici (4 : ℝ)) := convex_Ici 4
-  have hlog_pos : ∀ x ∈ Set.Ici (4 : ℝ), 0 < Real.log x := fun x hx =>
-    Real.log_pos (by linarith [Set.mem_Ici.1 hx])
-  have hcont : ContinuousOn (fun x : ℝ => x / Real.log x) (Set.Ici 4) :=
-    continuousOn_id.div (Real.continuousOn_log.mono fun x hx => by
-      have := Set.mem_Ici.1 hx
-      simp only [Set.mem_compl_iff, Set.mem_singleton_iff]
-      linarith)
-      (fun x hx => (hlog_pos x hx).ne')
-  refine monotoneOn_of_hasDerivWithinAt_nonneg hconv hcont
-    (fun x hx => hasDerivWithinAt_div_log (by norm_num) hx) fun x hx => ?_
-  rw [interior_Ici] at hx
-  have hx4 : 4 < x := hx
-  have h1 : 1 < Real.log x := by real_log [show Real.exp 1 < x by linarith [Real.exp_one_lt_three]]
-  exact div_nonneg (by linarith) (sq_nonneg _)
-
 private lemma div_logb_two_monoOn :
-    MonotoneOn (fun x : ℝ => x / Real.logb 2 x) (Set.Ici 4) := by
-  intro x hx y hy hxy
-  dsimp only
-  rw [div_log_eq_div_logb_mul, div_log_eq_div_logb_mul]
-  exact mul_le_mul_of_nonneg_left (div_log_monoOn hx hy hxy)
-    (Real.log_pos one_lt_two).le
+    MonotoneOn (fun x : ℝ => x / Real.logb 2 x) (Set.Ici 4) :=
+  (Real.div_logb_monoOn one_lt_two).mono fun _ hx =>
+    Real.exp_one_lt_three.le.trans (by linarith [Set.mem_Ici.1 hx])
 
 private lemma div_logb_two_concaveOn :
     ConcaveOn ℝ (Set.Ici 8) (fun x : ℝ => x / Real.logb 2 x) := by

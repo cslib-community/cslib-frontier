@@ -40,3 +40,36 @@ example :
       intro t ht
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       rcases ht with rfl | rfl <;> exact .fvar _)
+
+-- Negative witnesses: free variables and dangling bound indices are rejected.
+example : SKI.ofLambda? (Term.fvar (0 : Nat)) = none := rfl
+example : SKI.ofLambda? (Term.bvar 0 : Term Nat) = none := rfl
+
+-- Positive witness: compiling `λx. x x` yields a combinator reducing back to `λx. x x`.
+example : ∃ c : SKI, SKI.ofLambda? ((Term.app (.bvar 0) (.bvar 0)).abs : Term Nat) = some c ∧
+    Relation.ReflTransGen Term.FullBeta (c.toLambda : Term Nat)
+      (Term.app (.bvar 0) (.bvar 0)).abs := by
+  have h : (SKI.ofLambda? ((Term.app (.bvar 0) (.bvar 0)).abs : Term Nat)).isSome := by
+    rw [SKI.ofLambda?_isSome_iff]
+    exact ⟨.abs ∅ _ fun x _ => .app (.fvar x) (.fvar x), by simp⟩
+  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
+  exact ⟨c, hc, SKI.toLambda_ofLambda? hc⟩
+
+-- Extensional `I`, `K`, `S` weak-reduction laws for `ofLambda? ∘ toLambda` via `toSKI_correct`.
+open scoped SKI in
+example (x : SKI) :
+    ∃ c, SKI.ofLambda? (SKI.I.toLambda : Term Nat) = some c ∧ (c ⬝ x) ↠ x :=
+  ⟨.I, rfl, SKI.MRed.I x⟩
+
+open scoped SKI in
+example (x y : SKI) :
+    ∃ c, SKI.ofLambda? (SKI.K.toLambda : Term Nat) = some c ∧ (c ⬝ x ⬝ y) ↠ x :=
+  ⟨(&0 : SKI.Polynomial 2).toSKI, rfl,
+    (&0 : SKI.Polynomial 2).toSKI_correct [x, y] rfl⟩
+
+open scoped SKI in
+example (x y z : SKI) :
+    ∃ c, SKI.ofLambda? (SKI.S.toLambda : Term Nat) = some c ∧
+      (c ⬝ x ⬝ y ⬝ z) ↠ x ⬝ z ⬝ (y ⬝ z) :=
+  ⟨((&0 ⬝' &2) ⬝' (&1 ⬝' &2) : SKI.Polynomial 3).toSKI, rfl,
+    ((&0 ⬝' &2) ⬝' (&1 ⬝' &2) : SKI.Polynomial 3).toSKI_correct [x, y, z] rfl⟩
