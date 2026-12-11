@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence
+import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -33,7 +34,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence
 
 open Finset Cslib.CompressedSensing
-open scoped BigOperators
+open scoped BigOperators ENNReal
 
 /-! ### 1. Sparsity, best `s`-term error, Stechkin tail, and shell-partition witnesses -/
 
@@ -179,9 +180,8 @@ OMP at `s = 2` (`2 * 2 = 1 + μ⁻¹`). -/
 theorem witness_simplex_etf_recovery_vs_sharp_failure :
     let A := simplexSensingMatrix 2
     let x1 : Fin 4 → ℝ := ![2, 0, 0, 0]
-    0 ≤ mutualCoherence A ∧
-      mutualCoherence A ≤ 1 ∧
-      mutualCoherence A = 1 / 3 ∧
+    mutualCoherence A ≤ 1 ∧
+      mutualCoherence A = (1 : ℝ≥0∞) / 3 ∧
       HasRIP A 1 0 ∧
       HasRIP A 2 (1 / 3) ∧
       (∀ xHat, IsBasisPursuitSol A (A.mulVec x1) xHat → xHat = x1) ∧
@@ -195,18 +195,20 @@ theorem witness_simplex_etf_recovery_vs_sharp_failure :
   let A := simplexSensingMatrix 2
   let x1 : Fin 4 → ℝ := ![2, 0, 0, 0]
   obtain ⟨hunit, hμ, _, hnotNSP, _⟩ := simplexSensingMatrix_sharp_failure (s := 2) (by decide)
-  have hμ_val : mutualCoherence A = 1 / 3 := by
-    have hnum : 2 * ((2 : ℕ) : ℝ) - 1 = 3 := by norm_num
-    simpa only [A, hnum] using hμ
+  have hμ_val : mutualCoherence A = (1 : ℝ≥0∞) / 3 := by
+    simpa only [A, show (2 * 2 - 1 : ℕ) = 3 from rfl, Nat.cast_ofNat] using hμ
+  have hμ_toReal : (mutualCoherence A).toReal = 1 / 3 := by
+    rw [hμ_val, ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat]
   have hrip1 : HasRIP A 1 0 := by
     simpa only [Nat.cast_one, sub_self, zero_mul] using
       hasRIP_of_mutualCoherence (s := 1) hunit (by decide)
   have hrip2 : HasRIP A 2 (1 / 3) := by
     have h := hasRIP_of_mutualCoherence (s := 2) hunit (by decide)
-    have hc : (((2 : ℕ) : ℝ) - 1) * mutualCoherence A = 1 / 3 := by rw [hμ_val]; norm_num
+    have hc : (((2 : ℕ) : ℝ) - 1) * (mutualCoherence A).toReal = 1 / 3 := by
+      rw [hμ_toReal]; norm_num
     rwa [hc] at h
-  have hcond : 2 * ((1 : ℕ) : ℝ) * mutualCoherence A < 1 + mutualCoherence A := by
-    rw [hμ_val]; norm_num
+  have hcond : 2 * ((1 : ℕ) : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A :=
+    (two_mul_mutualCoherence_lt_iff hunit.hasNonzeroCols).mpr (by rw [hμ_toReal]; norm_num)
   have hsp1 : IsSparse 1 x1 := by
     refine ⟨{0}, by decide, fun j hj => ?_⟩
     fin_cases j
@@ -215,7 +217,7 @@ theorem witness_simplex_etf_recovery_vs_sharp_failure :
     · rfl
     · rfl
   have _ := hasL1RobustNSP_of_mutualCoherence (s := 1) hunit hcond
-  refine ⟨mutualCoherence_nonneg A, mutualCoherence_le_one A, hμ_val, hrip1, hrip2,
+  refine ⟨(mutualCoherence_le_one_iff A).mpr hunit.hasNonzeroCols, hμ_val, hrip1, hrip2,
     fun xHat hsol => basisPursuit_unique_of_mutualCoherence hunit hcond hsp1 hsol,
     ompRun_exact_recovery hunit hcond hsp1,
     leastSquaresOnSupport_spec A {0} (A.mulVec x1),
@@ -229,12 +231,110 @@ theorem witness_simplex_sharp_failure_s1_and_s0_boundary :
       ompRun A (A.mulVec (0 : Fin 2 → ℝ)) 0 = 0 := by
   dsimp only
   obtain ⟨hunit, hμ, _, hnotNSP, _⟩ := simplexSensingMatrix_sharp_failure (s := 1) (by decide)
-  have h1 : 1 / (2 * ((1 : ℕ) : ℝ) - 1) = 1 := by norm_num
-  have hμ1 : mutualCoherence (simplexSensingMatrix 1) = 1 := hμ.trans h1
-  have hcond0 : 2 * ((0 : ℕ) : ℝ) * mutualCoherence (simplexSensingMatrix 1) <
-      1 + mutualCoherence (simplexSensingMatrix 1) := by rw [hμ1]; norm_num
+  have hμ1 : mutualCoherence (simplexSensingMatrix 1) = 1 := by
+    simpa only [show (2 * 1 - 1 : ℕ) = 1 from rfl, Nat.cast_one, div_one] using hμ
+  have hcond0 : 2 * ((0 : ℕ) : ℝ≥0∞) * mutualCoherence (simplexSensingMatrix 1) <
+      1 + mutualCoherence (simplexSensingMatrix 1) := by
+    rw [hμ1, Nat.cast_zero, mul_zero, zero_mul]
+    norm_num
   have hsp0 : IsSparse 0 (0 : Fin 2 → ℝ) := ⟨∅, le_rfl, fun _ _ => rfl⟩
   exact ⟨hunit, hμ1, hnotNSP, ompRun_exact_recovery hunit hcond0 hsp0⟩
+
+/-- Boundary witnesses separating zero-column matrices (`μ = ⊤ ≠ 0`, `¬ (μ ≤ 1)`, including the
+`1 × 1` zero matrix) from an orthonormal dictionary (`μ = 0`), a `1 × 1` nonzero matrix (`μ = 0`),
+and a parallel non-unit dictionary (`μ = 1`). -/
+theorem witness_mutualCoherence_zero_col_vs_orthonormal :
+    let Z : Matrix (Fin 2) (Fin 2) ℝ := 0
+    let B : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of ![![1, 0], ![0, 0]]
+    let Z₁ : Matrix (Fin 1) (Fin 1) ℝ := Matrix.of ![![0]]
+    let U₁ : Matrix (Fin 1) (Fin 1) ℝ := Matrix.of ![![3]]
+    let I : Matrix (Fin 2) (Fin 2) ℝ := 1
+    let P : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of ![![2, 2], ![0, 0]]
+    (mutualCoherence Z = ⊤ ∧ mutualCoherence Z ≠ 0 ∧ ¬ (mutualCoherence Z ≤ 1)) ∧
+      (mutualCoherence B = ⊤ ∧ mutualCoherence B ≠ 0 ∧ ¬ (mutualCoherence B ≤ 1)) ∧
+      (mutualCoherence Z₁ = ⊤ ∧ mutualCoherence Z₁ ≠ 0 ∧ ¬ (mutualCoherence Z₁ ≤ 1)) ∧
+      (HasNonzeroCols U₁ ∧ mutualCoherence U₁ = 0 ∧ mutualCoherence U₁ ≤ 1) ∧
+      (HasNonzeroCols I ∧ mutualCoherence I = 0 ∧ mutualCoherence I ≤ 1) ∧
+      (HasNonzeroCols P ∧ mutualCoherence P = 1 ∧ mutualCoherence P ≤ 1) := by
+  dsimp only
+  let Z : Matrix (Fin 2) (Fin 2) ℝ := 0
+  let B : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of ![![1, 0], ![0, 0]]
+  let Z₁ : Matrix (Fin 1) (Fin 1) ℝ := Matrix.of ![![0]]
+  let U₁ : Matrix (Fin 1) (Fin 1) ℝ := Matrix.of ![![3]]
+  let I : Matrix (Fin 2) (Fin 2) ℝ := 1
+  let P : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of ![![2, 2], ![0, 0]]
+  have hZnot : ¬ HasNonzeroCols Z := fun h => by
+    have h0 := h 0
+    simp only [Z, Matrix.zero_apply, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
+      Finset.sum_const_zero, lt_self_iff_false] at h0
+  have hZtop : mutualCoherence Z = ⊤ := (mutualCoherence_eq_top_iff Z).mpr hZnot
+  have hBnot : ¬ HasNonzeroCols B := fun h => by
+    have h1 := h 1
+    simp only [B, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
+      Matrix.cons_val_one] at h1
+    norm_num at h1
+  have hBtop : mutualCoherence B = ⊤ := (mutualCoherence_eq_top_iff B).mpr hBnot
+  have hZ₁not : ¬ HasNonzeroCols Z₁ := fun h => by
+    have h0 := h 0
+    simp only [Z₁, Fin.sum_univ_one, Matrix.of_apply, Matrix.cons_val_zero] at h0
+    norm_num at h0
+  have hZ₁top : mutualCoherence Z₁ = ⊤ := (mutualCoherence_eq_top_iff Z₁).mpr hZ₁not
+  have hU₁cols : HasNonzeroCols U₁ := fun j => by
+    fin_cases j
+    simp only [U₁, Fin.sum_univ_one, Matrix.of_apply, Matrix.cons_val_zero]
+    norm_num
+  have hU₁0 : mutualCoherence U₁ = 0 := by
+    classical
+    simp only [mutualCoherence, hU₁cols, ↓reduceIte]
+    have hemp : (Finset.univ : Finset (Fin 1)).offDiag = ∅ := by decide
+    rw [hemp, Finset.sup_empty]
+    rfl
+  have hIcols : HasNonzeroCols I := fun j => by
+    fin_cases j <;> simp only [I, Fin.sum_univ_two, Matrix.one_apply] <;> norm_num
+  have hI0 : mutualCoherence I = 0 := by
+    classical
+    simp only [mutualCoherence, hIcols, ↓reduceIte]
+    refine le_antisymm (Finset.sup_le fun p hp => ?_) zero_le
+    have hpne : p.1 ≠ p.2 := (Finset.mem_offDiag.mp hp).2.2
+    have hci : colInner I p.1 p.2 = 0 := by
+      rcases p with ⟨j, k⟩
+      fin_cases j <;> fin_cases k
+      · exact absurd rfl hpne
+      · simp only [colInner, I, Fin.sum_univ_two, Matrix.one_apply]; norm_num
+      · simp only [colInner, I, Fin.sum_univ_two, Matrix.one_apply]; norm_num
+      · exact absurd rfl hpne
+    simp only [hci, abs_zero, zero_div, ENNReal.ofReal_zero, le_rfl]
+  have hPcols : HasNonzeroCols P := fun j => by
+    fin_cases j <;>
+      simp only [P, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
+        Matrix.cons_val_one] <;> norm_num
+  have hP1 : mutualCoherence P = 1 := by
+    classical
+    refine le_antisymm ((mutualCoherence_le_one_iff P).mpr hPcols) ?_
+    simp only [mutualCoherence, hPcols, ↓reduceIte]
+    have hmem : ((0 : Fin 2), (1 : Fin 2)) ∈ (Finset.univ : Finset (Fin 2)).offDiag := by decide
+    have hle := Finset.le_sup (f := fun p : Fin 2 × Fin 2 =>
+      ENNReal.ofReal (|colInner P p.1 p.2| /
+        (Real.sqrt (colInner P p.1 p.1) * Real.sqrt (colInner P p.2 p.2)))) hmem
+    have hP : ∀ j k : Fin 2, colInner P j k = 4 := fun j k => by
+      fin_cases j <;> fin_cases k <;>
+        simp only [colInner, P, Fin.sum_univ_two, Matrix.of_apply,
+          Matrix.cons_val_zero, Matrix.cons_val_one] <;> norm_num
+    have hval : |colInner P 0 1| /
+        (Real.sqrt (colInner P 0 0) * Real.sqrt (colInner P 1 1)) = 1 := by
+      rw [hP 0 1, hP 0 0, hP 1 1, Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 4)]
+      norm_num
+    rw [hval, ENNReal.ofReal_one] at hle
+    exact hle
+  exact ⟨⟨hZtop, by rw [hZtop]; exact ENNReal.top_ne_zero,
+      fun h => hZnot ((mutualCoherence_le_one_iff Z).mp h)⟩,
+    ⟨hBtop, by rw [hBtop]; exact ENNReal.top_ne_zero,
+      fun h => hBnot ((mutualCoherence_le_one_iff B).mp h)⟩,
+    ⟨hZ₁top, by rw [hZ₁top]; exact ENNReal.top_ne_zero,
+      fun h => hZ₁not ((mutualCoherence_le_one_iff Z₁).mp h)⟩,
+    ⟨hU₁cols, hU₁0, (mutualCoherence_le_one_iff U₁).mpr hU₁cols⟩,
+    ⟨hIcols, hI0, (mutualCoherence_le_one_iff I).mpr hIcols⟩,
+    ⟨hPcols, hP1, (mutualCoherence_le_one_iff P).mpr hPcols⟩⟩
 
 end CslibFrontierTests.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence
 
@@ -243,19 +343,20 @@ end CslibFrontierTests.Foundations.Analysis.CompressedSensing.NullSpaceAndCohere
 namespace CslibFrontierTests.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery
 
 open Finset Cslib.CompressedSensing
-open scoped BigOperators
+open scoped BigOperators ENNReal
 
 private lemma simplex2_hasRIP2 : HasRIP (simplexSensingMatrix 2) 2 (1 / 3) := by
   set A := simplexSensingMatrix 2
   obtain ⟨hunit, hμ, _, _, _⟩ := simplexSensingMatrix_sharp_failure (s := 2) (by decide)
-  have hμ_val : mutualCoherence A = 1 / 3 := by
-    have hnum : 2 * ((2 : ℕ) : ℝ) - 1 = 3 := by norm_num
-    simpa only [A, hnum] using hμ
+  have hμ_val : (mutualCoherence A).toReal = 1 / 3 := by
+    have hμ' : mutualCoherence A = (1 : ℝ≥0∞) / 3 := by
+      simpa only [A, show (2 * 2 - 1 : ℕ) = 3 from rfl, Nat.cast_ofNat] using hμ
+    rw [hμ', ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat]
   have h := hasRIP_of_mutualCoherence (s := 2) hunit (by decide)
-  have hc : ((2 : ℕ) - 1 : ℝ) * mutualCoherence A = 1 / 3 := by
+  have hc : ((2 : ℕ) - 1 : ℝ) * (mutualCoherence A).toReal = 1 / 3 := by
     rw [hμ_val]
     norm_num
-  change HasRIP A 2 (((2 : ℕ) - 1 : ℝ) * mutualCoherence A) at h
+  change HasRIP A 2 (((2 : ℕ) - 1 : ℝ) * (mutualCoherence A).toReal) at h
   rwa [hc] at h
 
 private lemma one_third_lt_inv_sqrt_two : (1 / 3 : ℝ) < 1 / Real.sqrt 2 := by
@@ -422,10 +523,14 @@ theorem witness_iht_contraction :
   obtain ⟨hunit3, hμ3, _, _, _⟩ := simplexSensingMatrix_sharp_failure (s := 3) (by decide)
   have hrip3 : HasRIP A₃ 3 (2 / 5) := by
     have h := hasRIP_of_mutualCoherence (s := 3) hunit3 (by decide)
-    have hc : ((3 : ℕ) - 1 : ℝ) * mutualCoherence A₃ = 2 / 5 := by
-      rw [hμ3]
+    have hμ3_real : (mutualCoherence A₃).toReal = 1 / 5 := by
+      have hμ' : mutualCoherence A₃ = (1 : ℝ≥0∞) / 5 := by
+        simpa only [A₃, show (2 * 3 - 1 : ℕ) = 5 from rfl, Nat.cast_ofNat] using hμ3
+      rw [hμ', ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat]
+    have hc : ((3 : ℕ) - 1 : ℝ) * (mutualCoherence A₃).toReal = 2 / 5 := by
+      rw [hμ3_real]
       norm_num
-    change HasRIP A₃ 3 (((3 : ℕ) - 1 : ℝ) * mutualCoherence A₃) at h
+    change HasRIP A₃ 3 (((3 : ℕ) - 1 : ℝ) * (mutualCoherence A₃).toReal) at h
     rwa [hc] at h
   have hsp3 : IsSparse 1 x₃ := by
     refine ⟨{0}, by decide, fun j hj => ?_⟩
@@ -452,10 +557,14 @@ theorem witness_cosamp_contraction :
   obtain ⟨hunit6, hμ6, _, _, _⟩ := simplexSensingMatrix_sharp_failure (s := 6) (by decide)
   have hrip4 : HasRIP A₆ 4 (3 / 11) := by
     have h := hasRIP_of_mutualCoherence (s := 4) hunit6 (by decide)
-    have hc : ((4 : ℕ) - 1 : ℝ) * mutualCoherence A₆ = 3 / 11 := by
-      rw [hμ6]
+    have hμ6_real : (mutualCoherence A₆).toReal = 1 / 11 := by
+      have hμ' : mutualCoherence A₆ = (1 : ℝ≥0∞) / 11 := by
+        simpa only [A₆, show (2 * 6 - 1 : ℕ) = 11 from rfl, Nat.cast_ofNat] using hμ6
+      rw [hμ', ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat]
+    have hc : ((4 : ℕ) - 1 : ℝ) * (mutualCoherence A₆).toReal = 3 / 11 := by
+      rw [hμ6_real]
       norm_num
-    change HasRIP A₆ 4 (((4 : ℕ) - 1 : ℝ) * mutualCoherence A₆) at h
+    change HasRIP A₆ 4 (((4 : ℕ) - 1 : ℝ) * (mutualCoherence A₆).toReal) at h
     rwa [hc] at h
   have hsp6 : IsSparse 1 x₆ :=
     ⟨{0}, by decide, fun j hj => by
@@ -471,6 +580,7 @@ end CslibFrontierTests.Foundations.Analysis.CompressedSensing.SharpRIPAndIterati
 namespace CslibFrontierTests.Foundations.Analysis.CompressedSensing.WelchAndDeVoreCoherence
 
 open Cslib.CompressedSensing
+open scoped ENNReal
 
 /-! ### 1. Welch coherence lower bound and ETF equality on `simplexSensingMatrix 2` -/
 
@@ -478,22 +588,27 @@ open Cslib.CompressedSensing
 `welch_le_mutualCoherence` and satisfying `mutualCoherence_eq_welch_iff_etf`. -/
 example :
     let A := simplexSensingMatrix 2
-    Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1))) ≤ mutualCoherence A ∧
+    ENNReal.ofReal (Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1)))) ≤ mutualCoherence A ∧
       A * A.transpose = ((4 : ℝ) / 3) • (1 : Matrix (Fin 3) (Fin 3) ℝ) ∧
       ∀ j k : Fin 4, j ≠ k →
         |colInner A j k| = Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1))) := by
   dsimp only
   let A := simplexSensingMatrix 2
   obtain ⟨hunit, hμ, _, _, _⟩ := simplexSensingMatrix_sharp_failure (s := 2) (by decide)
-  have hμ_val : mutualCoherence A = Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1))) := by
-    have h1 : (1 : ℝ) / (2 * ((2 : ℕ) : ℝ) - 1) = 1 / 3 := by norm_num
-    have h2 : Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1))) = 1 / 3 := by
-      have : ((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1)) = (1 / 3) ^ 2 := by norm_num
-      rw [this, Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 3)]
-    exact (hμ.trans h1).trans h2.symm
+  have hμ_val : mutualCoherence A =
+      ENNReal.ofReal (Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1)))) := by
+    have h1 : mutualCoherence A = (1 : ℝ≥0∞) / 3 := by
+      simpa only [A, show (2 * 2 - 1 : ℕ) = 3 from rfl, Nat.cast_ofNat] using hμ
+    have h2 : ENNReal.ofReal (Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1)))) =
+        (1 : ℝ≥0∞) / 3 := by
+      have hsq : ((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1)) = (1 / 3) ^ 2 := by norm_num
+      rw [hsq, Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 3)]
+      simpa only [Nat.cast_one, Nat.cast_ofNat] using ENNReal.ofReal_div_natCast 1 3 (by decide)
+    exact h1.trans h2.symm
   have h4 : ((2 * 2 : ℕ) : ℝ) = 4 := by norm_num
   have h3 : ((2 * 2 - 1 : ℕ) : ℝ) = 3 := by norm_num
-  have hwelch : Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1))) ≤ mutualCoherence A := by
+  have hwelch : ENNReal.ofReal (Real.sqrt (((4 : ℝ) - 3) / ((3 : ℝ) * ((4 : ℝ) - 1)))) ≤
+      mutualCoherence A := by
     have h := welch_le_mutualCoherence hunit (by decide : 2 * 2 - 1 < 2 * 2)
     simpa only [h4, h3] using h
   have hetf := (mutualCoherence_eq_welch_iff_etf hunit (by decide : 2 * 2 - 1 < 2 * 2)).mp (by
@@ -508,10 +623,10 @@ example :
     (devoreBinaryMatrix 5 1 0 0 = 0 ∨ devoreBinaryMatrix 5 1 0 0 = 1) ∧
       HasUnitCols (devoreMatrix 4 1) ∧
       HasUnitCols (devoreMatrix 5 1) ∧
-      mutualCoherence (devoreMatrix 2 1) = (1 : ℝ) / 2 ∧
-      mutualCoherence (devoreMatrix 3 2) = (2 : ℝ) / 3 ∧
-      mutualCoherence (devoreMatrix 5 1) ≤ (1 : ℝ) / 5 ∧
-      mutualCoherence (devoreMatrix 5 1) = (1 : ℝ) / 5 ∧
+      mutualCoherence (devoreMatrix 2 1) = (1 : ℝ≥0∞) / 2 ∧
+      mutualCoherence (devoreMatrix 3 2) = (2 : ℝ≥0∞) / 3 ∧
+      mutualCoherence (devoreMatrix 5 1) ≤ (1 : ℝ≥0∞) / 5 ∧
+      mutualCoherence (devoreMatrix 5 1) = (1 : ℝ≥0∞) / 5 ∧
       HasRIP (devoreMatrix 5 1) 2 (((2 : ℝ) - 1) * 1 / 5) ∧
       HasNullSpaceProperty (devoreMatrix 5 1) 2 ∧
       ∀ x : Fin (5 ^ (1 + 1)) → ℝ, IsSparse 2 x →
@@ -537,7 +652,7 @@ example :
 with `μ = 2 / 7`, RIP `2 / 7`, `HasNullSpaceProperty`, and exact `ompRun` recovery
 (`2 * 2 * 2 = 8 < 9 = 7 + 2`). -/
 example :
-    mutualCoherence (devoreMatrix 7 2) = (2 : ℝ) / 7 ∧
+    mutualCoherence (devoreMatrix 7 2) = (2 : ℝ≥0∞) / 7 ∧
       HasRIP (devoreMatrix 7 2) 2 (((2 : ℝ) - 1) * 2 / 7) ∧
       HasNullSpaceProperty (devoreMatrix 7 2) 2 ∧
       ∀ x : Fin (7 ^ (2 + 1)) → ℝ, IsSparse 2 x →

@@ -8,11 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Init
-import CslibFrontier.Computability.WordRAM.WordSize.Compile
-import CslibFrontier.Computability.WordRAM.WordSize.Oversample
-import CslibFrontier.Computability.WordRAM.WordSize.Randomized
 import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable
-import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 
 /-!
 # Plain-import regression witnesses for randomized Word-RAM word-size lifting

@@ -736,19 +736,21 @@ private theorem rSim_loop_enter {α β : Type*} {n w₂ L' : ℕ} {Rel₁ : α �
 private theorem rSim_loop_geometric_expect {r n w₂ L' pc : ℕ} {p : RProgram .exact n}
     {Rel RelS : RData r → RData n → Prop} {cond : Cond r} {cond' : Cond n} {body' : RCode .exact n}
     {I Q : RData r → Prop} {μ_body : RData r → PMF (RData r)} {B_tgt p_exit : ℝ≥0∞}
-    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hp_pos : 0 < p_exit)
     (hsub : ∀ z u, RelS z u → Rel z u ∧ u.frontier ≤ L' ∧
       (cond'.Holds u.toData ↔ cond.Holds z.toData))
-    (hinv : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z.toData →
       p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
     (hbody : ∀ z, I z → cond.Holds z.toData → ∀ u, RelS z u →
       RSim w₂ L' RelS body' u (μ_body z) B_tgt)
     (hp : p.Contains pc ((RCode.loop cond' body').assemble pc)) (N : ℕ) :
-    ∀ k ≤ N, ∀ z u, RLoopStateInv cond I Q z → RelS z u →
+    ∀ k ≤ N, ∀ z u, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q z → RelS z u →
       supExpectedStepsWithin w₂ p k (.running ⟨pc, u⟩) ≤
         (if cond.Holds z.toData then (B_tgt + 2) / p_exit else 0) + 2 +
-          ∑' y, loopExitRPMF cond μ_body z y * ⨆ (v : RData n) (_ : Rel y v),
+          ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y *
+            ⨆ (v : RData n) (_ : Rel y v),
             supExpectedStepsWithin w₂ p N (.running ⟨pc + (RCode.loop cond' body').size, v⟩) := by
   have hsucc_const {m : ℕ} {s t : RState n}
       (hs : ∀ f, stepRandResizable w₂ f p (.running s) = pure (.running t)) :
@@ -775,29 +777,32 @@ private theorem rSim_loop_geometric_expect {r n w₂ L' pc : ℕ} {p : RProgram 
       have hrest : (∑' y, μ_body z y * ⨆ v, ⨆ (_ : RelS y v), supExpectedStepsWithin w₂ p k
           (.running ⟨pc + 2 + body'.size, v⟩)) ≤ 1 +
           ((∑' y, μ_body z y * if cond.Holds y.toData then M else 0) + 2 +
-            ∑' y, loopExitRPMF cond μ_body z y * K y) :=
+            ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y) :=
         (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun y hy =>
           iSup₂_le fun v hv => (supExpectedStepsWithin_le_of_const fun _ =>
             stepRandResizable_jump (s := ⟨pc + 2 + body'.size, v⟩) hp.loop_back).trans
               (add_le_add le_rfl
               (ihk (Nat.le_of_succ_le hk) y v (hinv z hi hc y hy) hv))).trans_eq (by
-            rw [loopExitRPMF_of_holds hp_pos hp_top hinv hp_exit hi hc,
+            rw [Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hi hc,
               Cslib.Probability.PMF.tsum_bind_mul]
             simp_rw [mul_add, Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
               mul_one,
               ENNReal.tsum_mul_right, (μ_body z).tsum_coe, one_mul]
             rfl)
-      have hdrift := pmf_rdata_step_drift_bound (μ_body z) cond (C := B_tgt + 2)
-        hp_pos hp_top (hp_exit z hi hc)
+      have hdrift := Probability.PMF.loopStep_drift_bound (μ_body z)
+        (fun u => cond.Holds u.toData) (C := B_tgt + 2) hp_pos (hp_exit z hi hc)
       calc supExpectedStepsWithin w₂ p (k + 1) (.running ⟨pc, u⟩)
           ≤ 1 + (B_tgt + (1 + ((∑' y, μ_body z y * if cond.Holds y.toData then M else 0) + 2 +
-              ∑' y, loopExitRPMF cond μ_body z y * K y))) :=
+              ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y))) :=
             h1.trans (add_le_add le_rfl (hb.trans (add_le_add le_rfl hrest)))
         _ = (B_tgt + 2 + ∑' y, μ_body z y * if cond.Holds y.toData then M else 0) + 2 +
-              ∑' y, loopExitRPMF cond μ_body z y * K y := by rw [← one_add_one_eq_two]; ac_rfl
-        _ ≤ M + 2 + ∑' y, loopExitRPMF cond μ_body z y * K y :=
+              ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y := by
+            rw [← one_add_one_eq_two]; ac_rfl
+        _ ≤ M + 2 +
+              ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y :=
             add_le_add (add_le_add hdrift le_rfl) le_rfl
-    · simp only [hc, ↓reduceIte, zero_add, loopExitRPMF_of_not_holds hc,
+    · simp only [show ¬cond.Holds z.toData from hc, ↓reduceIte, zero_add]
+      rw [Probability.PMF.loopExit_of_not_holds (cond := fun u : RData r => cond.Holds u.toData) hc,
         Cslib.Probability.PMF.tsum_pure_mul]
       refine ((hsucc_const (m := k) (s := ⟨pc, u⟩) fun _ =>
           stepRandResizable_branch_neg (s := ⟨pc, u⟩)
@@ -814,30 +819,35 @@ private theorem haltedReachSet_loop_geometric {r n w₂ pc : ℕ} {Rel RelS : RD
     {μ_body : RData r → PMF (RData r)} {p_exit : ℝ≥0∞} {p : RProgram .exact n}
     {E : Set (RCfg n)} {src : RData r} {x : RData n}
     (hp : p.Contains pc ((RCode.loop cond' body').assemble pc))
-    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hp_pos : 0 < p_exit)
     (hsub : ∀ z u, RelS z u → Rel z u ∧ (cond'.Holds u.toData ↔ cond.Holds z.toData))
-    (hinv : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z.toData →
       p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
     (hbody : ∀ z, I z → cond.Holds z.toData → ∀ u, RelS z u →
       (∑' y, μ_body z y * ⨅ (v : RData n) (_ : RelS y v),
         haltedReachSet w₂ p E (pc + 2 + body'.size) v) ≤ haltedReachSet w₂ p E (pc + 2) u)
-    (hsrc : RLoopStateInv cond I Q src) (hx : RelS src x) :
-    (∑' y, loopExitRPMF cond μ_body src y * ⨅ (v : RData n) (_ : Rel y v),
+    (hsrc : Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q src) (hx : RelS src x) :
+    (∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body src y *
+      ⨅ (v : RData n) (_ : Rel y v),
       haltedReachSet w₂ p E (pc + (RCode.loop cond' body').size) v) ≤
       haltedReachSet w₂ p E pc x := by
   set H_e := fun y => ⨅ (v : RData n) (_ : Rel y v),
     haltedReachSet w₂ p E (pc + (RCode.loop cond' body').size) v
   set H_l := fun y => ⨅ (v : RData n) (_ : RelS y v), haltedReachSet w₂ p E pc v
-  have hiter : ∀ K z, RLoopStateInv cond I Q z → (∑' y, loopIterRPMF cond μ_body K z y * H_l y) ≤
+  have hiter : ∀ K z, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q z →
+      (∑' y, Probability.PMF.loopIter (fun u => cond.Holds u.toData) μ_body K z y * H_l y) ≤
       H_l z := by
     intro K
     induction K with
-    | zero => simp [loopIterRPMF]
+    | zero => simp [Probability.PMF.loopIter_zero]
     | succ K ihK =>
       intro z hzi
       rcases hzi with ⟨hc, hi⟩ | ⟨hc, _⟩
-      · rw [loopIterRPMF_succ, loopStepRPMF_of_holds hc, Cslib.Probability.PMF.tsum_bind_mul]
+      · rw [Probability.PMF.loopIter_succ,
+          Probability.PMF.loopStep_of_holds (cond := fun u : RData r => cond.Holds u.toData) hc,
+          Cslib.Probability.PMF.tsum_bind_mul]
         exact (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun y hy =>
           ihK y (hinv z hi hc y hy)).trans (le_iInf₂ fun u hzu =>
             (tsum_le_tsum fun y => mul_le_mul_right (le_iInf₂ fun v hv =>
@@ -849,15 +859,20 @@ private theorem haltedReachSet_loop_geometric {r n w₂ pc : ℕ} {Rel RelS : RD
                 (haltedReachSet_le_of_const (s := ⟨pc, u⟩) (s₁ := ⟨pc + 2, u⟩) fun _ =>
                   stepRandResizable_branch_pos (s := ⟨pc, u⟩) hp.head
                     ((hsub z u hzu).2.mpr hc))))
-      · rw [loopIterRPMF_of_not_holds hc, Cslib.Probability.PMF.tsum_pure_mul]
-  simp_rw [loopExitRPMF_apply_of_hasSum (hasSum_loopExitRDensity hp_pos hp_top hinv hp_exit hsrc),
-    ENNReal.iSup_mul]
+      · rw [Probability.PMF.loopIter_of_not_holds
+            (cond := fun u : RData r => cond.Holds u.toData) hc,
+          Cslib.Probability.PMF.tsum_pure_mul]
+  have hsum := Probability.PMF.hasSum_loopExitDensity
+    (cond := fun u : RData r => cond.Holds u.toData) hp_pos hinv hp_exit hsrc
+  simp_rw [Probability.PMF.loopExit_apply_of_hasSum hsum, ENNReal.iSup_mul]
   have hswap : (∑' y, ⨆ K, (Set.indicator {z | ¬cond.Holds z.toData}
-        (loopIterRPMF cond μ_body K src) y) * H_e y) =
+        (Probability.PMF.loopIter (fun u => cond.Holds u.toData) μ_body K src) y) * H_e y) =
       ⨆ K, ∑' y, (Set.indicator {z | ¬cond.Holds z.toData}
-        (loopIterRPMF cond μ_body K src) y) * H_e y :=
+        (Probability.PMF.loopIter (fun u => cond.Holds u.toData) μ_body K src) y) * H_e y :=
     ENNReal.tsum_iSup_of_monotone fun y _ _ hK =>
-      mul_le_mul_of_nonneg_right (loopIterRPMF_indicator_mono cond μ_body src y hK) zero_le
+      mul_le_mul_of_nonneg_right
+        (Probability.PMF.loopIter_indicator_mono (fun u => cond.Holds u.toData) μ_body src y hK)
+        zero_le
   refine (hswap.trans_le (iSup_le fun K => (tsum_le_tsum fun y => ?_).trans
     (hiter K src hsrc))).trans (iInf₂_le x hx)
   by_cases hcy : ¬cond.Holds y.toData
@@ -880,25 +895,29 @@ private theorem haltedReachSet_loop_geometric {r n w₂ pc : ℕ} {Rel RelS : RD
 private theorem rSim_loop_geometric {r n w₂ L' : ℕ} {Rel RelS : RData r → RData n → Prop}
     {cond : Cond r} {cond' : Cond n} {body' : RCode .exact n} {I Q : RData r → Prop}
     {μ_body : RData r → PMF (RData r)} {B_tgt p_exit : ℝ≥0∞} {src : RData r} {x : RData n}
-    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hp_pos : 0 < p_exit)
     (hsub : ∀ z u, RelS z u → Rel z u ∧ u.frontier ≤ L' ∧
       (cond'.Holds u.toData ↔ cond.Holds z.toData))
-    (hinv : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z.toData →
       p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
     (hbody : ∀ z, I z → cond.Holds z.toData → ∀ u, RelS z u →
       RSim w₂ L' RelS body' u (μ_body z) B_tgt)
-    (hsrc : RLoopStateInv cond I Q src) (hx : RelS src x) :
-    RSim w₂ L' Rel (.loop cond' body') x (loopExitRPMF cond μ_body src)
+    (hsrc : Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q src) (hx : RelS src x) :
+    RSim w₂ L' Rel (.loop cond' body') x
+      (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body src)
       ((B_tgt + 2) / p_exit + 2) := fun {p pc} hp => by
   refine ⟨fun T_hor hct => ?_,
-    fun N => (rSim_loop_geometric_expect hp_pos hp_top hsub hinv hp_exit hbody hp N N le_rfl
+    fun N => (rSim_loop_geometric_expect hp_pos hsub hinv hp_exit hbody hp N N le_rfl
       src x hsrc hx).trans (add_le_add (add_le_add (by split_ifs <;> simp) le_rfl) le_rfl),
-    fun E hE => haltedReachSet_loop_geometric hp hp_pos hp_top
+    fun E hE => haltedReachSet_loop_geometric hp hp_pos
       (fun z u h => ⟨(hsub z u h).1, (hsub z u h).2.2⟩) hinv hp_exit
       (fun z hi hc u hzu => (hbody z hi hc u hzu hp.loop_body).2.2 E hE) hsrc hx⟩
-  have hmain : ∀ k ≤ T_hor, ∀ z u, RLoopStateInv cond I Q z → RelS z u →
-      (∀ y ∈ (loopExitRPMF cond μ_body z).support, ∀ v, Rel y v →
+  have hmain : ∀ k ≤ T_hor, ∀ z u,
+      Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q z → RelS z u →
+      (∀ y ∈ (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z).support,
+        ∀ v, Rel y v →
         DemonicSafeWithin w₂ L' T_hor p ⟨pc + (RCode.loop cond' body').size, v⟩) →
       DemonicSafeWithin w₂ L' k p ⟨pc, u⟩ := fun k => by
     induction k using Nat.strong_induction_on with
@@ -912,14 +931,15 @@ private theorem rSim_loop_geometric {r n w₂ L' : ℕ} {Rel RelS : RData r → 
             demonicSafeWithin_of_pure (hsub y v hv).2.1
               (fun _ => stepRandResizable_jump hp.loop_back) fun _ k₂ hk₂ =>
               ihk k₂ (by omega) (by omega) y v (hinv z hi hc y hy) hv fun w hw =>
-                hcz w (by rw [loopExitRPMF_of_holds hp_pos hp_top hinv hp_exit hi hc]
+                hcz w (by rw [Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hi hc]
                           exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy, hw⟩)
       · refine demonicSafeWithin_of_pure hfr
           (fun _ => stepRandResizable_branch_neg hp.head (mt hiff.mp hc)) fun _ _ _ =>
           demonicSafeWithin_of_pure hfr
             (fun _ => stepRandResizable_jump hp.loop_exit) fun _ _ _ => by
             simpa [RCode.size, Nat.add_assoc] using
-              (hcz z (by simp [loopExitRPMF_of_not_holds hc]) u hrel).anti (by omega)
+              (hcz z (by rw [Probability.PMF.loopExit_of_not_holds
+                (cond := fun u : RData r => cond.Holds u.toData) hc]; simp) u hrel).anti (by omega)
   exact hmain T_hor le_rfl src x hsrc hx hct
 
 private theorem rSim_rand_step {m n w₂ L' : ℕ} {Rel : RData m → RData n → Prop}
@@ -994,10 +1014,10 @@ private theorem execRCodeDist_le_haltedReachSet {n w₂ L_peak pc : ℕ} {c : RC
       le_trans (ihl y hy hp) (haltedReachSet_le_of_const (s := ⟨j + body.size, y⟩) (s₁ := ⟨pc, y⟩)
         fun _ => stepRandResizable_jump (s := ⟨j + body.size, y⟩) hback))
       (le_trans (ihb hbody) (haltedReachSet_le_of_const (s := ⟨pc, x⟩) (s₁ := ⟨j, x⟩) hstep))
-  | loop_geometric _ _ hp_pos hp_top _ _ hinv hp_exit _ hx ihb =>
+  | loop_geometric _ _ hp_pos _ _ _ hinv hp_exit _ hx ihb =>
     simpa only [iInf_iInf_eq_left] using haltedReachSet_loop_geometric (w₂ := w₂) (E := E)
       (Rel := fun y v => v = y) (RelS := fun y v => v = y)
-      hp hp_pos hp_top (fun _ _ h => h ▸ ⟨rfl, Iff.rfl⟩) hinv hp_exit
+      hp hp_pos (fun _ _ h => h ▸ ⟨rfl, Iff.rfl⟩) hinv hp_exit
       (fun z hi hc u hzu => by simpa only [iInf_iInf_eq_left, hzu] using ihb z hi hc hp.loop_body)
       hx rfl
 
@@ -1764,11 +1784,11 @@ private theorem rSingle_rSim {isExact : Bool} {r base S_peak w₁ w₂ n : ℕ}
     exact fun S_out hSo hfitO x hxb hr => rSingle_loopIter true cond body
       (hb.frontier_le.trans hSo) (fun y hy => (hl y hy).frontier_le.trans hSo) hc hr
       (ihb S_out hSo hfitO x hxb hr) fun y hy => ihl y hy S_out hSo hfitO
-  | @loop_geometric L_pk cond body I Q μ_body T_body B_body p_exit x₁ hp_pos hp_top hb hB hinv
+  | @loop_geometric L_pk cond body I Q μ_body T_body B_body p_exit x₁ hp_pos _ hb hB hinv
       hp_exit hfr hx ihb =>
     intro S_out hSo hfitO x hxb hr
     rw [compileRCodeSingleWithRand_loop, RCode.rename]
-    refine rSim_mono (rSim_loop_geometric hp_pos hp_top
+    refine rSim_mono (rSim_loop_geometric hp_pos
       (RelS := fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
         (∀ j < base, v.mem j = x.mem j) ∧ y.frontier ≤ L_pk)
       (fun z u ⟨h1, h2, h3, h4⟩ => ⟨⟨h1, h2, h3⟩, hfr_of (h4.trans hSo) h2, rSingle_cond_iff _ h2⟩)
@@ -1787,13 +1807,15 @@ private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w�
     {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
     (cond : Cond r) (body : RCode (wordBasis isExact) r) {I Q : RData r → Prop}
     {μ_body : RData r → PMF (RData r)} {T_body : RData r → ℝ≥0∞} {B_body p_exit : ℝ≥0∞}
-    {x₀ : RData r} (hSo : L_pk ≤ S_out) (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    {x₀ : RData r} (hSo : L_pk ≤ S_out) (hp_pos : 0 < p_exit)
     (hpost : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, y.frontier ≤ L_pk)
     (hB : ∀ z, I z → cond.Holds z.toData → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z.toData →
       p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
-    (hx : RLoopStateInv cond I Q x₀) (hfr0 : x₀.frontier ≤ L_pk)
+    (hx : Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q x₀)
+    (hfr0 : x₀.frontier ≤ L_pk)
     (ihb : ∀ z, I z → cond.Holds z.toData → ∀ u, u.Bounded w₂ →
       RMultiRel r (3 * oversampleCap C a) base w₁ w₂ z (u.comap f) →
       RSim w₂ (base + packedWords S_out w₁ w₂)
@@ -1808,7 +1830,8 @@ private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w�
     RSim w₂ (base + packedWords S_out w₁ w₂)
       (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
         ∀ j < base, v.mem j = x.mem j)
-      ((rMultiLoopCode C a false cond body).rename f) x (loopExitRPMF cond μ_body x₀)
+      ((rMultiLoopCode C a false cond body).rename f) x
+      (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body x₀)
       ((randMultiStepFactor C a maxBits : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) -
         (6 * D + 5 : ℕ)) := by
   let D := 3 * oversampleCap C a
@@ -1818,7 +1841,7 @@ private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w�
     exact_mod_cast randMultiStepFactor_ge_cond C a maxBits
   have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 :=
     hFcond.trans (by rw [← one_add_one_eq_two, mul_add, mul_one]; exact le_self_add)
-  refine fun {p pc} hp => rSim_mono (rSim_loop_geometric hp_pos hp_top
+  refine fun {p pc} hp => rSim_mono (rSim_loop_geometric hp_pos
     (cond' := (Cond.eq (Fin.castAdd 1 (multiCondReg r D))
       (Fin.castAdd 1 (multiOneReg r D))).rename f)
     (Rel := fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
@@ -1945,11 +1968,11 @@ private theorem rMulti_rSim_core {isExact : Bool} {C a r base S_peak w₁ w₂ m
       (fun x b r => rSim_mono ((ihb hbits S_out hSo hfitO).1 x b r) le_rfl
         fun y _ _ h => ⟨y, rfl, h⟩)
       fun y hy _ e => e ▸ (ihl y hy hbits S_out hSo hfitO).2 true cond body rfl
-  | @loop_geometric _ cond body _ _ _ _ B_body p_exit _ hp_pos hp_top hb hB hinv hp_exit hfr
+  | @loop_geometric _ cond body _ _ _ _ B_body p_exit _ hp_pos _ hb hB hinv hp_exit hfr
       hx ihb =>
     intro S_out hSo hfitO
     have hfr0 := hx.elim (fun ⟨hc, hi⟩ => (hb _ hi hc).frontier_le) (fun ⟨hc, hq⟩ => hfr _ hc hq)
-    have hinner := rMulti_loopGeometric hf hw₂ cond body hSo hp_pos hp_top
+    have hinner := rMulti_loopGeometric hf hw₂ cond body hSo hp_pos
       (fun z hi hc => (hb z hi hc).post_frontier_le) hB hinv hp_exit hx hfr0
       (fun z hi hc => (ihb z hi hc hbits S_out hSo hfitO).1)
     exact rMulti_loopPre hf hw₂ false cond body hframe (hfr0.trans hSo)

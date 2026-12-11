@@ -7,56 +7,184 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Probabilistic.Repeat
-public import CslibFrontier.Crypto.Computational.Basic
-public import CslibFrontier.Crypto.Computational.Pseudoentropy.ExtractionSchedule
 public import Cslib.Foundations.Data.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Crypto.Computational.Basic
+public import CslibFrontier.Languages.Probabilistic.LinearHash
+public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Probability.EntropyExtraction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.EntropyExtraction
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
-# Repeated extraction with public side information
+# Repetition schedule and repeated extraction with public side information
 
-Sample a list of observation-label pairs, hash its labels, and retain the observations and the
-complete independent hash seed. Labels may be arbitrary finite values, including observations
-or saved sampler seeds. Boolean labels retain their ordinary word-based PPT interface.
+This module defines the polynomial repetition schedule, the abstract repeated extraction
+experiment with public side information, and the shared executable Boolean-matrix extractor used
+by all three components of the pseudoentropy construction.
 
-The exact product law and conditional-entropy extraction bound are shared by all three parts of
-the pseudoentropy construction. The ideal experiment preserves the original public marginal.
-
-The statistical statements quantify over every randomized finite-output test of the complete
-output, including every Boolean test, with no computational restriction. This uses the existing
-finite-PMF metric without requiring a metric on the infinite ambient type of lists.
+Repeating `32 * (n + 1) * informationBits^2 * (inverseSlack + 1)^2` times makes the concentration
+error exponentially small while reserving two entropy slacks for leftover hashing. `extractLabels`
+samples a list of observation-label pairs, hashes its labels under an arbitrary two-universal
+family, and retains all observations and the complete hash seed. `extractMatrixLabels`
+instantiates this with a fresh Boolean matrix at runtime dimensions.
 
 ## Main definitions
 
-* `extractLabels`: hash sampled labels under a fresh seed, keeping observations and the seed.
-* `extractLabelsReal`, `extractLabelsIdeal`: the repeated real experiment and its ideal
-  public-marginal counterpart.
+* `Cslib.Crypto.Pseudoentropy.ExtractionSchedule.count`,
+  `Cslib.Crypto.Pseudoentropy.ExtractionSchedule.slack`,
+  `Cslib.Crypto.Pseudoentropy.ExtractionSchedule.error`: polynomially computable repetition and
+  entropy budgets and their common negligible bound.
+* `Cslib.Crypto.Pseudoentropy.extractLabels`, `Cslib.Crypto.Pseudoentropy.extractLabelsReal`,
+  `Cslib.Crypto.Pseudoentropy.extractLabelsIdeal`: repeated extraction and its public-marginal
+  ideal counterpart.
+* `Cslib.Crypto.Pseudoentropy.extractMatrixLabels`,
+  `Cslib.Crypto.Pseudoentropy.extractMatrixLabelsIdeal`: executable Boolean-matrix extraction and
+  its ideal comparison program.
 
 ## Main results
 
-* `eval_replicate_extractLabels`: exact agreement with the finite product experiment.
-* `eval_replicate_extractLabels_map_pair`: transport the complete experiment from a sampling law.
-* `extractLabels_dist_bind_le`: conditional entropy bounds every randomized finite-output test.
-* `extractLabels_indistinguishable`: statistical security for the common repetition schedule.
-* `isPPTOn_extractLabels`, `isPPTOn_extractLabels_list`: strict PPT with raw or framed labels.
+* `Cslib.Crypto.Pseudoentropy.ExtractionSchedule.error_le`,
+  `Cslib.Crypto.Pseudoentropy.ExtractionSchedule.error_negligible`: entropy budget and negligible
+  decay of the common extraction error.
+* `Cslib.Crypto.Pseudoentropy.eval_replicate_extractLabels`,
+  `Cslib.Crypto.Pseudoentropy.eval_replicate_extractLabels_map_pair`: exact agreement with the
+  finite product experiment.
+* `Cslib.Crypto.Pseudoentropy.extractLabels_dist_bind_le`,
+  `Cslib.Crypto.Pseudoentropy.extractLabels_indistinguishable`: conditional-entropy and
+  statistical extraction bounds.
+* `Cslib.Crypto.Pseudoentropy.isPPTOn_extractLabels`,
+  `Cslib.Crypto.Pseudoentropy.isPPTOn_extractLabels_list`,
+  `Cslib.Crypto.Pseudoentropy.isPPTOn_extractMatrixLabels`: strict PPT certificates.
+* `Cslib.Crypto.Pseudoentropy.eval_extractMatrixLabels`,
+  `Cslib.Crypto.Pseudoentropy.eval_extractMatrixLabelsIdeal_append`: exact finite matrix laws.
 
 ## References
 
 * Thomas Holenstein, *Pseudorandom Generators from One-Way Functions: A Simple Construction for
-  Any Hardness*, TCC 2006, Section 3.3 and Section 5, Games 0--2.
-  [Holenstein2006].
+  Any Hardness*, TCC 2006, Section 3.3 and Section 5, Games 0--2. [Holenstein2006].
   The statistical bound uses the seed-information concentration variant documented in
-  `CslibFrontier.Probability.EntropyExtraction`.
+  `CslibFrontier.Probability.EntropyExtraction`, and the executable extractor uses the shared
+  Boolean-matrix family in place of finite-field hashing.
 
-Adapted from the cslib `crypto` branch at
-`5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the shared nonnegative game API.
+Adapted from the cslib `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using typed
+certificates and the shared nonnegative game API.
 -/
+
+@[expose] public section
+
+namespace Cslib.Crypto.Pseudoentropy.ExtractionSchedule
+
+open Turing.MultiTapeTM
+open scoped NNReal
+
+/-- A polynomial number of copies, fixed independently of the sequence distinguisher. -/
+def count (n sourceBits inverseSlack : ℕ) : ℕ :=
+  32 * (n + 1) * (sourceBits + n + 2) ^ 2 * (inverseSlack + 1) ^ 2
+
+/-- Integer entropy slack for concentration; extraction reserves twice this amount. -/
+def slack (n sourceBits inverseSlack : ℕ) : ℕ :=
+  8 * (n + 1) * (sourceBits + n + 2) ^ 2 * (inverseSlack + 1)
+
+/-- The repetition count is available in unary with polynomial cost. -/
+theorem isPolyTime_count {α : Type} {input : α ↪ List Bool} {n sourceBits inverseSlack : α → ℕ}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hsource : ComputableInPolyTime sourceBits input encUnary)
+    (hslack : ComputableInPolyTime inverseSlack input encUnary) :
+    ComputableInPolyTime (fun a => count (n a) (sourceBits a) (inverseSlack a))
+      input encUnary := by
+  fun_prop [count]
+
+/-- The integer slack is available in unary with polynomial cost. -/
+theorem isPolyTime_slack {α : Type} {input : α ↪ List Bool} {n sourceBits inverseSlack : α → ℕ}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hsource : ComputableInPolyTime sourceBits input encUnary)
+    (hslack : ComputableInPolyTime inverseSlack input encUnary) :
+    ComputableInPolyTime (fun a => slack (n a) (sourceBits a) (inverseSlack a))
+      input encUnary := by
+  fun_prop [slack]
+
+attribute [program_certificate] isPolyTime_count isPolyTime_slack
+
+/-- Reserving two slacks costs exactly `1 / (2 * (inverseSlack + 1))` bits per sample. -/
+theorem two_slack_eq (n sourceBits inverseSlack : ℕ) :
+    2 * (slack n sourceBits inverseSlack : ℝ) =
+      count n sourceBits inverseSlack / (2 * (inverseSlack + 1)) := by
+  apply (eq_div_iff (by positivity : (2 * ((inverseSlack : ℝ) + 1)) ≠ 0)).mpr
+  unfold count slack
+  push_cast
+  ring
+
+/-- One common exponential bound covers concentration and leftover hashing. -/
+noncomputable def error (n : ℕ) : ℝ≥0 :=
+  ⟨2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n, by positivity⟩
+
+/-- The explicit extraction error is negligible. -/
+theorem error_negligible : Negligible error := by
+  let r : ℝ≥0 := ⟨Real.exp (-4), (Real.exp_pos _).le⟩
+  have hr : r < 1 := NNReal.coe_lt_coe.mp (Real.exp_lt_one_iff.mpr (by norm_num))
+  have hle (n : ℕ) : (error n : ℝ) ≤ 2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n := by
+    change 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n ≤
+      2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n
+    rw [show -4 * ((n : ℝ) + 1) = n * (-4) + (-4) by ring, Real.exp_add, Real.exp_natCast_mul,
+      ← mul_assoc]
+    exact le_rfl
+  negligible using hle
+
+private theorem slack_ge (n sourceBits inverseSlack : ℕ) :
+    2 * n + 1 ≤ slack n sourceBits inverseSlack := by
+  have hproduct : 1 ≤ (sourceBits + n + 2) ^ 2 * (inverseSlack + 1) :=
+    Nat.succ_le_of_lt (by positivity)
+  calc
+    2 * n + 1 ≤ 8 * (n + 1) := by lia
+    _ = 8 * (n + 1) * 1 := by ring
+    _ ≤ 8 * (n + 1) * ((sourceBits + n + 2) ^ 2 * (inverseSlack + 1)) :=
+      Nat.mul_le_mul_left _ hproduct
+    _ = slack n sourceBits inverseSlack := by unfold slack; ring
+
+/-- This schedule extracts below the density by two slacks with negligible error. The output
+length is an ordinary natural number; the density occurs only in the correctness premise. -/
+theorem error_le (n sourceBits inverseSlack outputBits : ℕ) (density : ℝ)
+    (hlength : outputBits + 2 * (slack n sourceBits inverseSlack : ℝ) ≤
+      count n sourceBits inverseSlack * density) :
+    2 * Real.exp (-2 * (slack n sourceBits inverseSlack : ℝ) ^ 2 /
+        (count n sourceBits inverseSlack * (sourceBits + n + 2 : ℕ) ^ 2)) +
+      Real.sqrt ((2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
+        (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)))) / 2 ≤
+      (error n : ℝ) := by
+  have hexponent : -2 * (slack n sourceBits inverseSlack : ℝ) ^ 2 /
+      (count n sourceBits inverseSlack * (sourceBits + n + 2 : ℕ) ^ 2) =
+        -4 * ((n : ℝ) + 1) := by
+    apply (div_eq_iff (by unfold count; positivity)).mpr
+    unfold slack count
+    push_cast
+    ring
+  have hslack : 2 * (n : ℝ) + 1 ≤ slack n sourceBits inverseSlack := by
+    exact_mod_cast slack_ge n sourceBits inverseSlack
+  have hroot : Real.sqrt ((2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
+      (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)))) ≤
+        (1 / 2 : ℝ) ^ n := by
+    real_log [hlength, hslack]
+  rw [hexponent]
+  change _ ≤ 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n
+  have hnonneg : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ n := by positivity
+  linarith
+
+end Cslib.Crypto.Pseudoentropy.ExtractionSchedule
+
+end
 
 @[expose] public section
 
@@ -346,3 +474,133 @@ theorem seededHash_replicate_indistinguishable {Label Seed : ℕ → Type}
     List.map_id_fun', id_eq, seededHash_eq_bind]
 
 end Cslib.Crypto.Pseudoentropy
+
+end
+
+@[expose] public section
+
+namespace Cslib.Crypto.Pseudoentropy
+
+open Probability BitString Turing.MultiTapeTM
+
+/-- Hash prepared labels with a fresh matrix, retaining the observations and full seed. -/
+noncomputable def extractMatrixLabels {Observation Label : Type} (inputBits outputBits : ℕ)
+    (prepare : List Label → List Bool) (samples : List (Observation × Label)) :
+    ProbComp (List Observation × List Bool × List Bool) :=
+  extractLabels (BitString.sampleList (outputBits * inputBits))
+    (fun seed labels => LinearHash.wordHash outputBits seed
+      (listRow inputBits 0 (prepare labels))) samples
+
+/-- The hash-seed component of an extraction result `(observations, seed, digest)`. -/
+abbrev extractedSeed {Obs Seed Digest : Type*} (r : Obs × Seed × Digest) : Seed := r.2.1
+
+/-- The hash-digest component of an extraction result `(observations, seed, digest)`. -/
+abbrev extractedDigest {Obs Seed Digest : Type*} (r : Obs × Seed × Digest) : Digest := r.2.2
+
+/-- Every result preserves the observations and has the declared seed and digest lengths. -/
+theorem extractMatrixLabels_result {Observation Label : Type} (inputBits outputBits : ℕ)
+    (prepare : List Label → List Bool) (samples : List (Observation × Label))
+    {result : List Observation × List Bool × List Bool}
+    (hresult : result ∈ (ProbComp.eval
+      (extractMatrixLabels inputBits outputBits prepare samples)).support) :
+    result.1 = samples.map Prod.fst ∧ (extractedSeed result).length = outputBits * inputBits ∧
+      (extractedDigest result).length = outputBits := by
+  simp only [extractMatrixLabels, extractLabels, bind_pure_comp, ProbComp.eval_map,
+    BitString.eval_sampleList, PMF.mem_support_map_iff] at hresult
+  obtain ⟨seed, hseed, rfl⟩ := hresult
+  exact ⟨rfl, mem_support_uniformList_iff.mp hseed, LinearHash.length_wordHash _ _ _⟩
+
+/-- The comparison experiment preserves the observations and samples independent seed and bits. -/
+noncomputable def extractMatrixLabelsIdeal {Observation : Type} (source : ProbComp Observation)
+    (count inputBits outputBits : ℕ) : ProbComp (List Observation × List Bool × List Bool) := do
+  let observations ← OracleComp.replicate count source
+  let seed ← BitString.sampleList (outputBits * inputBits)
+  let bits ← BitString.sampleList outputBits
+  return (observations, seed, bits)
+
+/-- Runtime dimensions and a certified preparation function give an ordinary PPT program. -/
+theorem isPPTOn_extractMatrixLabels {α Observation Label : Type} {input : α ↪ List Bool}
+    {observation : Observation ↪ List Bool} {label : Label ↪ List Bool}
+    {inputBits outputBits : α → ℕ} {prepare : α → List Label → List Bool}
+    {samples : α → List (Observation × Label)}
+    (hinput : ComputableInPolyTime inputBits input encUnary)
+    (houtput : ComputableInPolyTime outputBits input encUnary)
+    (hprepare : ComputableInPolyTime (fun pair => prepare pair.1 pair.2)
+      (encProd input (encList label)) encBits)
+    (hsamples : ComputableInPolyTime samples input
+      (encList (encProd observation label))) :
+    IsPPTOn input
+      (encProd (encList observation) (encProd encBits encBits))
+      (fun a => extractMatrixLabels (inputBits a) (outputBits a) (prepare a) (samples a)) := by
+  unfold extractMatrixLabels
+  ppt
+
+attribute [program_certificate hsamples] isPPTOn_extractMatrixLabels
+
+/-- Word matrix sampling and hashing exactly realize the finite extraction experiment. -/
+theorem eval_extractMatrixLabels {Observation Label : Type} (inputBits outputBits : ℕ)
+    (prepare : List Label → List Bool) (samples : List (Observation × Label)) :
+    ProbComp.eval (extractMatrixLabels inputBits outputBits prepare samples) =
+      (ProbComp.eval (extractLabels (ProbComp.uniform (BitString (outputBits * inputBits)))
+        (fun seed labels => LinearHash.hash (blocksEquiv (m := outputBits) (k := inputBits) seed)
+          (ofList inputBits (prepare labels))) samples)).map
+            (fun result =>
+              (result.1, List.ofFn (extractedSeed result),
+                List.ofFn (extractedDigest result))) := by
+  have hrow (word : List Bool) : listRow inputBits 0 word =
+      List.ofFn (ofList inputBits word) :=
+    listRow_eq_ofFn inputBits (0 : Fin 1) word
+  simp only [pmf_norm, extractMatrixLabels, extractLabels, bind_pure_comp, ProbComp.eval_uniform,
+    eval_sampleList, uniformList, hrow, LinearHash.wordHash_eq_ofFn, ofList_ofFn, blocksEquiv_apply]
+
+/-- The ideal word program agrees with the finite ideal distribution, retaining the full seed. -/
+theorem eval_extractMatrixLabelsIdeal {Observation : Type} (source : ProbComp Observation)
+    (count inputBits outputBits : ℕ) :
+    ProbComp.eval (extractMatrixLabelsIdeal source count inputBits outputBits) =
+      (extractLabelsIdeal (Output := BitString outputBits) source count
+        (ProbComp.uniform (BitString (outputBits * inputBits)))).map
+          (fun result =>
+            (result.1, List.ofFn (extractedSeed result), List.ofFn (extractedDigest result))) := by
+  simp only [extractMatrixLabelsIdeal, ProbComp.eval_bind, ProbComp.eval_pure,
+    extractLabelsIdeal, ProbComp.eval_uniform, eval_sampleList, uniformList,
+    Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind]
+  simp only [pmf_norm]
+
+/-- In the ideal experiment, the public matrix seed and digest together form one uniform word.
+The continuation may depend on all retained observations. -/
+theorem eval_extractMatrixLabelsIdeal_bind {Observation Output : Type}
+    (source : ProbComp Observation) (count inputBits outputBits : ℕ)
+    (next : List Observation → List Bool → ProbComp Output) :
+    ProbComp.eval (do
+      let result ← extractMatrixLabelsIdeal source count inputBits outputBits
+      next result.1 (extractedSeed result ++ extractedDigest result)) =
+        ProbComp.eval (do
+          let observations ← OracleComp.replicate count source
+          let bits ← BitString.sampleList (outputBits * inputBits + outputBits)
+          next observations bits) := by
+  simp only [extractMatrixLabelsIdeal, ProbComp.eval_bind, ProbComp.eval_pure,
+    BitString.eval_sampleList]
+  rw [uniformList_add]
+  simp only [pmf_norm]
+
+/-- An independently uniform ideal hash can be sampled after processing the observations. -/
+theorem eval_extractMatrixLabelsIdeal_append {Observation : Type}
+    (source : ProbComp Observation) (count inputBits outputBits : ℕ)
+    (next : List Observation → ProbComp (List Bool)) :
+    ProbComp.eval (do
+      let result ← extractMatrixLabelsIdeal source count inputBits outputBits
+      (fun front => front ++ (extractedSeed result ++ extractedDigest result)) <$>
+        next result.1) =
+        ProbComp.eval (do
+          let observations ← OracleComp.replicate count source
+          let front ← next observations
+          let suffix ← BitString.sampleList (outputBits * inputBits + outputBits)
+          return front ++ suffix) := by
+  rw [eval_extractMatrixLabelsIdeal_bind source count inputBits outputBits
+    (fun observations suffix => (fun front => front ++ suffix) <$> next observations)]
+  simp only [pmf_norm, BitString.eval_sampleList]
+  pmf_swap
+
+end Cslib.Crypto.Pseudoentropy
+
+end

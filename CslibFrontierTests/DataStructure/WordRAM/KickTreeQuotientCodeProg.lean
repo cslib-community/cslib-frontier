@@ -160,7 +160,8 @@ private theorem testWrapKeyVal_ge_two : 2 ≤ testWrapKeyVal := by
 
 private theorem test_fit32 : Fits testW (10 + headerWords + 32 * seedSpace 0 testW testN) := by
   have h32 : 32 ≤ numHashSeeds 0 := (by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds 0)
-  have hmul := mul_seedSpace_le (c := 0) (w := testW) (n_max := testN) le_rfl h32
+  have hmul := mul_seedSpace_le (c := 0) (w := testW) (n_max := testN) (by unfold testW; omega)
+    le_rfl h32
   have hdiv : testN / testW ≤ testN := Nat.div_le_self _ _
   have hpow : 2 ^ testW = testN * 2 ^ 66 := by
     unfold testW testN kickThreshold

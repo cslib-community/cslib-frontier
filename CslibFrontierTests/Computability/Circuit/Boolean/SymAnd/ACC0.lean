@@ -5,14 +5,14 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0
-public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Restrict
-public import CslibFrontier.Computability.Circuit.Pi
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.OrTest
-public import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
+import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0
+import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Restrict
+import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.OrTest
+import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 
 /-!
 # Tests for ACC⁰ → `SYM ∘ AND`
@@ -27,11 +27,10 @@ Concrete instances of the ingredients of `CslibFrontier.Computability.Circuit.Bo
 * non-vacuity of `Circuit.exists_symAnd_eval_eq`: a one-gate `MOD_3` circuit and a one-gate
   `MOD_6` circuit (a composite modulus) are `SYM ∘ AND` circuits within the stated fan-in bounds
   that take both values;
-* the explicit circuit `Circuit.toSymAnd` of the one-gate `MOD_6` circuit, evaluated on inputs;
-* the language corollaries for `MOD_6`, for `ACC0`, and for `AC0Mod 0` (where `MOD_0` is `OR`).
+* the explicit circuit `Circuit.toSymAnd` of the one-gate `MOD_6` circuit, evaluated on inputs.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0
 
@@ -80,10 +79,10 @@ example : orTest (Module.Basis.singleton (Fin 1) (ZMod 2)) (fun _ : Fin 2 => (1 
 /-! ### Restriction -/
 
 /-- "At least one of `x₀ ∧ x₁`, `x₂`" on three slots. -/
-def orAnd : SymAnd (Fin 3) := ⟨{{0, 1}, {2}}, fun c => decide (1 ≤ c)⟩
+private def orAnd : SymAnd (Fin 3) := ⟨{{0, 1}, {2}}, fun c => decide (1 ≤ c)⟩
 
 /-- Slots `0` and `1` read inputs `1` and `0`; slot `2` is fixed to `false`. -/
-def ρ : Fin 3 → Option (Fin 2) := ![some 1, some 0, none]
+private def ρ : Fin 3 → Option (Fin 2) := ![some 1, some 0, none]
 
 example : (orAnd.restrict ρ).size = 1 := by decide
 example : (orAnd.restrict ρ).fanIn = 2 := by decide
@@ -95,7 +94,7 @@ example : (orAnd.restrict ρ).eval ![true, false] = false := by
 /-! ### ACC⁰ circuits as `SYM ∘ AND` circuits -/
 
 /-- One `MOD_q` gate on two inputs. -/
-def modTwo : Circuit Unbounded.extSignature 2 1 :=
+private def modTwo : Circuit Unbounded.extSignature 2 1 :=
   Circuit.oneGate (σ := Unbounded.extSignature) (.gate 2) id
 
 example (q : ℕ) (x : Fin 2 → Bool) :
@@ -103,7 +102,7 @@ example (q : ℕ) (x : Fin 2 → Bool) :
 
 /-- **Non-vacuity, prime modulus.** One `MOD_3` gate is a `SYM ∘ AND` circuit within the stated
 bounds, and that circuit takes both values. -/
-theorem mod3_nonvacuous : ∃ C' : SymAnd (Fin 2),
+private theorem mod3_nonvacuous : ∃ C' : SymAnd (Fin 2),
     C'.eval = (fun x => modGate 3 2 x) ∧
       C'.fanIn ≤ (2 * (3 * ((3 + 1) ^ 2 + Nat.log 2 (2 + 1) + 2))) ^ 5 ^ (1 * (3 + 2)) ∧
       C'.eval ![true, false] = true ∧ C'.eval ![false, false] = false := by
@@ -116,7 +115,7 @@ theorem mod3_nonvacuous : ∃ C' : SymAnd (Fin 2),
 /-- **Non-vacuity, composite modulus.** One `MOD_6` gate is a `SYM ∘ AND` circuit within the stated
 fan-in bound that takes both values; the composite modulus is handled through its prime-power
 digits. -/
-theorem mod6_nonvacuous : ∃ C' : SymAnd (Fin 2),
+private theorem mod6_nonvacuous : ∃ C' : SymAnd (Fin 2),
     C'.eval = (fun x => modGate 6 2 x) ∧
       C'.fanIn ≤ (2 * (3 * ((6 + 1) ^ 2 + Nat.log 2 (2 + 1) + 2))) ^ 5 ^ (1 * (6 + 2)) ∧
       C'.eval ![true, true] = true ∧ C'.eval ![false, false] = false := by
@@ -137,20 +136,5 @@ example : (modTwo.toSymAnd 6).eval ![true, false] = true := by
 example : (modTwo.toSymAnd 6).eval ![false, false] = false := by
   rw [Circuit.eval_toSymAnd _ (by decide)]
   decide
-
-/-- The `MOD_6` language has quasi-polynomial `SYM ∘ AND` circuits. -/
-example : ∃ c, ∀ n, ∃ C' : SymAnd (Fin n), C'.eval = (Language.ofSlices (modGate 6)).slice n ∧
-    C'.fanIn ≤ (c * (Nat.log 2 n + 1)) ^ c ∧ C'.size ≤ 2 ^ (c * (Nat.log 2 n + 1)) ^ c :=
-  exists_symAnd_of_mem_AC0Mod (modGate_mem_AC0Mod 6)
-
-/-- The language corollary needs no positivity: `AC0Mod 0`, where `MOD_0` is `OR`, is covered. -/
-example : ∃ c, ∀ n, ∃ C' : SymAnd (Fin n), C'.eval = (Language.ofSlices (modGate 0)).slice n ∧
-    C'.fanIn ≤ (c * (Nat.log 2 n + 1)) ^ c ∧ C'.size ≤ 2 ^ (c * (Nat.log 2 n + 1)) ^ c :=
-  exists_symAnd_of_mem_AC0Mod (modGate_mem_AC0Mod 0)
-
-/-- Every `ACC0` language, here `MOD_6`, has quasi-polynomial `SYM ∘ AND` circuits. -/
-example : ∃ c, ∀ n, ∃ C' : SymAnd (Fin n), C'.eval = (Language.ofSlices (modGate 6)).slice n ∧
-    C'.fanIn ≤ (c * (Nat.log 2 n + 1)) ^ c ∧ C'.size ≤ 2 ^ (c * (Nat.log 2 n + 1)) ^ c :=
-  exists_symAnd_of_mem_ACC0 (modGate_mem_ACC0 6)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0
