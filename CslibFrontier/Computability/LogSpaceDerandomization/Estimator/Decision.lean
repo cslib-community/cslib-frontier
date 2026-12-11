@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Endp
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.EnvironmentCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPrime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardBound
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.BitString.MajorityVote
 

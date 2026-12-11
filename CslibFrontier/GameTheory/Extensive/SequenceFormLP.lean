@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Extensive.SequenceForm
 public import Mathlib.Order.Bounds.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Linarith
@@ -540,14 +541,12 @@ theorem isMixedNash_toCostGame_iff_isSeqNash [∀ i, Fintype (H i)] [∀ i, Deci
       have hdev := hnash false hμ'
       rw [T.toCostGame_expectedCost, T.toCostGame_expectedCost, neg_le_neg_iff,
         evalMixed_eq_seqPayoffMat, evalMixed_eq_seqPayoffMat] at hdev
-      simpa only [Function.update_self, Function.update_of_ne (by decide : (true : Bool) ≠ false),
-        hplan'] using hdev
+      update_simp using hplan' ▸ hdev
     · obtain ⟨μ', hμ', hplan'⟩ := exists_mixed_of_isRealizationPlan (hpr true) hy'
       have hdev := hnash true hμ'
       rw [T.toCostGame_expectedCost, T.toCostGame_expectedCost, neg_le_neg_iff,
         evalMixed_eq_seqPayoffMat, evalMixed_eq_seqPayoffMat] at hdev
-      simpa only [Function.update_self, Function.update_of_ne (by decide : (false : Bool) ≠ true),
-        hplan'] using hdev
+      update_simp using hplan' ▸ hdev
   · have hsum_s : ∑ b, (Pi.single (M := fun _ => ℝ) s (1 : ℝ)) b = ∑ b, μ i b := by
       rw [sum_eq_single s (fun _ _ hb => Pi.single_eq_of_ne hb _) (fun h => absurd (mem_univ s) h),
         Pi.single_eq_same, (hmix i).sum_eq_one]

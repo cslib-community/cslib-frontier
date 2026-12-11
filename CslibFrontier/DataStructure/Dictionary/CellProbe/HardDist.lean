@@ -1224,8 +1224,7 @@ private theorem sampleHardDist_eq_uniformOfFintype_map {U V n : ℕ} (hU : 2 * n
   let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
   simp only [sampleHardDist]
-  relabel_uniform
-    (Equiv.prodAssoc (Fin (2 * n) ↪ Fin U) (Fin (2 * n) → Fin V) (Equiv.Perm (Fin n))).symm
+  relabel_uniform (Equiv.prodAssoc _ _ _).symm
 
 theorem insertQueryDeleteDist_eq_uniformOfFintype_map {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
     letI : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩

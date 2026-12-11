@@ -8,11 +8,9 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.BudgetTuples
 public import CslibFrontier.Computability.PolyTime.BudgetTuples
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Foundations.Data.List.FlatMapRange
 
@@ -117,25 +115,22 @@ private theorem isChain_range_of {R : ℕ → ℕ → Prop} {n : ℕ} (h : ∀ m
 /-! ### The cursor -/
 
 /-- A state of the cursor: the node, the point, the exponents and the group. -/
-abbrev State : Type := ℕ × ℕ × List ℕ × ℕ
-
-/-- The node index of a cursor state. -/
-abbrev State.node (s : State) : ℕ := s.1
-
-/-- The interpolation point index of a cursor state. -/
-abbrev State.point (s : State) : ℕ := s.2.1
-
-/-- The exponent tuple of a cursor state. -/
-abbrev State.exps (s : State) : List ℕ := s.2.2.1
-
-/-- The group index of a cursor state. -/
-abbrev State.group (s : State) : ℕ := s.2.2.2
+structure State where
+  /-- The node index of a cursor state. -/
+  node : ℕ
+  /-- The interpolation point index of a cursor state. -/
+  point : ℕ
+  /-- The exponent tuple of a cursor state. -/
+  exps : List ℕ
+  /-- The group index of a cursor state. -/
+  group : ℕ
+  deriving @[expose] DecidableEq, Inhabited
 
 variable (ws : ℕ → List ℕ) (ps : ℕ → ℕ) (T n r : ℕ)
 
 /-- The children of one exponent tuple: one per group. -/
 @[expose] def groupBlock (t k : ℕ) (β : List ℕ) : List State :=
-  (List.range r).map fun g => (t, k, β, g)
+  (List.range r).map fun g => ⟨t, k, β, g⟩
 
 /-- The children of one point: the exponent tuples of weight below `ps t`, in lexicographic
 order. -/
@@ -146,25 +141,25 @@ order. -/
 @[expose] def nodeBlock (t : ℕ) : List State :=
   (List.range n).flatMap (pointBlock ws ps r t)
 
-/-- **The children of an active call**, as indices `(t, k, β, g)`: nested from the node outwards,
+/-- **The children of an active call**, as indices `⟨t, k, β, g⟩`: nested from the node outwards,
 for the nodes `t < T`, the points `k < n`, the exponent tuples of weight below `ps t` and the
 groups `g < r`. -/
 @[expose] def cursorList : List State :=
   (List.range T).flatMap (nodeBlock ws ps n r)
 
 /-- The first index. -/
-@[expose] def cursorStart : State := (0, 0, List.replicate (ws 0).length 0, 0)
+@[expose] def cursorStart : State := ⟨0, 0, List.replicate (ws 0).length 0, 0⟩
 
 /-- **The successor of an index**: the next group, else the next exponent tuple, else the next
 point, else the next node, with the inner indices reset to their first values. -/
 @[expose] def cursorNext (s : State) : Option State :=
-  if s.group + 1 < r then some (s.node, s.point, s.exps, s.group + 1)
+  if s.group + 1 < r then some ⟨s.node, s.point, s.exps, s.group + 1⟩
   else
     match budgetNext (ws s.node) (ps s.node) s.exps with
-    | some β => some (s.node, s.point, β, 0)
+    | some β => some ⟨s.node, s.point, β, 0⟩
     | none =>
-      if s.point + 1 < n then some (s.node, s.point + 1, List.replicate (ws s.node).length 0, 0)
-      else if s.node + 1 < T then some (s.node + 1, 0, List.replicate (ws (s.node + 1)).length 0, 0)
+      if s.point + 1 < n then some ⟨s.node, s.point + 1, List.replicate (ws s.node).length 0, 0⟩
+      else if s.node + 1 < T then some ⟨s.node + 1, 0, List.replicate (ws (s.node + 1)).length 0, 0⟩
       else none
 
 variable {ws ps T n r}
@@ -175,12 +170,12 @@ variable (hr : 0 < r) (hn : 0 < n) (hps : ∀ t, 0 < ps t) (hws : ∀ t, ∀ w �
 include hr
 
 theorem head?_groupBlock (t k : ℕ) (β : List ℕ) :
-    (groupBlock r t k β).head? = some (t, k, β, 0) := by
+    (groupBlock r t k β).head? = some ⟨t, k, β, 0⟩ := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr.ne'
   simp [groupBlock, List.range_succ_eq_map]
 
 theorem getLast?_groupBlock (t k : ℕ) (β : List ℕ) :
-    (groupBlock r t k β).getLast? = some (t, k, β, r - 1) := by
+    (groupBlock r t k β).getLast? = some ⟨t, k, β, r - 1⟩ := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr.ne'
   simp [groupBlock, List.range_succ, List.getLast?_map]
 
@@ -191,7 +186,7 @@ theorem groupBlock_ne_nil (t k : ℕ) (β : List ℕ) : groupBlock r t k β ≠ 
 include hps hws
 
 theorem head?_pointBlock (t k : ℕ) :
-    (pointBlock ws ps r t k).head? = some (t, k, List.replicate (ws t).length 0, 0) := by
+    (pointBlock ws ps r t k).head? = some ⟨t, k, List.replicate (ws t).length 0, 0⟩ := by
   rw [pointBlock, List.head?_flatMap]
   rw [show budgetTuples (ws t) (ps t) =
       List.replicate (ws t).length 0 :: (budgetTuples (ws t) (ps t)).tail from
@@ -199,7 +194,7 @@ theorem head?_pointBlock (t k : ℕ) :
     head?_groupBlock hr]
 
 theorem getLast?_pointBlock (t k : ℕ) : ∃ β, (pointBlock ws ps r t k).getLast? =
-    some (t, k, β, r - 1) ∧ budgetNext (ws t) (ps t) β = none := by
+    some ⟨t, k, β, r - 1⟩ ∧ budgetNext (ws t) (ps t) β = none := by
   obtain ⟨β, hβ⟩ : ∃ β, (budgetTuples (ws t) (ps t)).getLast? = some β := by
     refine Option.ne_none_iff_exists'.mp fun h => ?_
     have := head?_budgetTuples (hws t) (hps t)
@@ -234,7 +229,7 @@ theorem isChain_pointBlock (t k : ℕ) :
 include hn
 
 theorem head?_nodeBlock (t : ℕ) :
-    (nodeBlock ws ps n r t).head? = some (t, 0, List.replicate (ws t).length 0, 0) :=
+    (nodeBlock ws ps n r t).head? = some ⟨t, 0, List.replicate (ws t).length 0, 0⟩ :=
   (List.head?_flatMap_range hn (pointBlock_ne_nil hr hps hws t 0)).trans
     (head?_pointBlock hr hps hws t 0)
 
@@ -243,7 +238,7 @@ theorem nodeBlock_ne_nil (t : ℕ) : nodeBlock ws ps n r t ≠ [] := by
   simp
 
 theorem getLast?_nodeBlock (t : ℕ) : ∃ β, (nodeBlock ws ps n r t).getLast? =
-    some (t, n - 1, β, r - 1) ∧ budgetNext (ws t) (ps t) β = none := by
+    some ⟨t, n - 1, β, r - 1⟩ ∧ budgetNext (ws t) (ps t) β = none := by
   obtain ⟨β, hβ, hnone⟩ := getLast?_pointBlock hr hps hws t (n - 1)
   refine ⟨β, ?_, hnone⟩
   rw [nodeBlock, List.getLast?_flatMap_range hn (pointBlock_ne_nil hr hps hws t _), hβ]
@@ -327,18 +322,19 @@ end Walk
 /-- One step of the cursor, from the counts `(T, n, r)`, the current node's weights and budget, and
 the next node's number of modes: `cursorNext` with the data of the nodes read off. -/
 @[expose] def cursorStep (T n r : ℕ) (wt : List ℕ) (pt nextLen : ℕ) (s : State) : Option State :=
-  if s.group + 1 < r then some (s.node, s.point, s.exps, s.group + 1)
+  if s.group + 1 < r then some ⟨s.node, s.point, s.exps, s.group + 1⟩
   else
     (budgetNext wt pt s.exps).elim
-      (if s.point + 1 < n then some (s.node, s.point + 1, List.replicate wt.length 0, 0)
-        else if s.node + 1 < T then some (s.node + 1, 0, List.replicate nextLen 0, 0) else none)
-      fun β => some (s.node, s.point, β, 0)
+      (if s.point + 1 < n then some ⟨s.node, s.point + 1, List.replicate wt.length 0, 0⟩
+        else if s.node + 1 < T then some ⟨s.node + 1, 0, List.replicate nextLen 0, 0⟩ else none)
+      fun β => some ⟨s.node, s.point, β, 0⟩
 
 /-- The cursor is its step at the current node. -/
 theorem cursorNext_eq_cursorStep (ws : ℕ → List ℕ) (ps : ℕ → ℕ) (T n r : ℕ) (s : State) :
-    cursorNext ws ps T n r s = cursorStep T n r (ws s.1) (ps s.1) (ws (s.1 + 1)).length s := by
+    cursorNext ws ps T n r s = cursorStep T n r (ws s.node) (ps s.node)
+      (ws (s.node + 1)).length s := by
   unfold cursorNext cursorStep
-  split_ifs <;> cases budgetNext (ws s.1) (ps s.1) s.2.2.1 <;> rfl
+  split_ifs <;> cases budgetNext (ws s.node) (ps s.node) s.exps <;> rfl
 
 open Turing.MultiTapeTM
 
@@ -346,9 +342,11 @@ open Turing.MultiTapeTM
 number of modes in unary, and the state with its exponents in binary. -/
 abbrev StepInput : Type := ((ℕ × ℕ × ℕ) × (List ℕ × ℕ × ℕ)) × State
 
-/-- The encoding of a state. -/
-@[expose] def encState : State ↪ List Bool :=
-  encProd encUnary (encProd encUnary (encProd (encList encNat) encUnary))
+/-- Encoding of `ChildCursor.State`, encoding `(node, point, exps, group)` in field order as
+`encProd encUnary (encProd encUnary (encProd (encList encNat) encUnary))` (`node`, `point`, and
+`group` in unary; `exps` in binary). -/
+enc_structure encState : State where
+  node : encUnary, point : encUnary, exps : (encList encNat), group : encUnary
 
 /-- The encoding of `StepInput`. -/
 @[expose] def encStepInput : StepInput ↪ List Bool :=
@@ -360,49 +358,28 @@ theorem computableInPolyTime_cursorStep :
     ComputableInPolyTime (fun x : StepInput =>
       cursorStep x.1.1.1 x.1.1.2.1 x.1.1.2.2 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2) encStepInput
       (encSilentOption encState) := by
-  let e := encStepInput
-  have hT : ComputableInPolyTime (fun x : StepInput => x.1.1.1) e encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun x : StepInput => x.1.1.2.1) e encUnary := by fun_prop
-  have hr : ComputableInPolyTime (fun x : StepInput => x.1.1.2.2) e encUnary := by fun_prop
-  have hwt : ComputableInPolyTime (fun x : StepInput => x.1.2.1) e (encList encNat) := by fun_prop
-  have hpt : ComputableInPolyTime (fun x : StepInput => x.1.2.2.1) e encNat := by fun_prop
-  have hnext : ComputableInPolyTime (fun x : StepInput => x.1.2.2.2) e encUnary := by fun_prop
-  have ht : ComputableInPolyTime (fun x : StepInput => x.2.1) e encUnary := by fun_prop
-  have hk : ComputableInPolyTime (fun x : StepInput => x.2.2.1) e encUnary := by fun_prop
-  have hβ : ComputableInPolyTime (fun x : StepInput => x.2.2.2.1) e (encList encNat) := by fun_prop
-  have hg : ComputableInPolyTime (fun x : StepInput => x.2.2.2.2) e encUnary := by fun_prop
-  have hsome {f : StepInput → State} (hf : ComputableInPolyTime f e encState) :
-      ComputableInPolyTime (fun x => some (f x)) e (encSilentOption encState) :=
-    (ComputableInPolyTime.optionSome encState).comp hf
-  have hmk {t k g : StepInput → ℕ} {β : StepInput → List ℕ}
-      (h1 : ComputableInPolyTime t e encUnary) (h2 : ComputableInPolyTime k e encUnary)
-      (h3 : ComputableInPolyTime β e (encList encNat)) (h4 : ComputableInPolyTime g e encUnary) :
-      ComputableInPolyTime (fun x => ((t x, k x, β x, g x) : State)) e encState := by
-    unfold encState; exact h1.prod (h2.prod (h3.prod h4))
-  have hsucc {f : StepInput → ℕ} (hf : ComputableInPolyTime f e encUnary) :
-      ComputableInPolyTime (fun x => f x + 1) e encUnary :=
-    ComputableInPolyTime.unary_add' hf (.const 1)
-  have hbudget := computableInPolyTime_budgetNext.comp
-    (show ComputableInPolyTime (fun x : StepInput => (x.1.2.1, x.1.2.2.1, x.2.2.2.1)) e
-      encBudgetInput by unfold encBudgetInput; exact hwt.prod (hpt.prod hβ))
-  have hzeros {f : StepInput → ℕ} (hf : ComputableInPolyTime f e encUnary) :
-      ComputableInPolyTime (fun x => List.replicate (f x) 0) e (encList encNat) :=
-    ComputableInPolyTime.replicate hf (.const 0)
+  have hbudget : ComputableInPolyTime (fun x : StepInput =>
+      budgetNext x.1.2.1 x.1.2.2.1 x.2.exps) encStepInput (encSilentOption (encList encNat)) :=
+    computableInPolyTime_budgetNext.comp
+      (g := fun x : StepInput => (x.1.2.1, x.1.2.2.1, x.2.exps))
+      (by unfold encBudgetInput encStepInput; fun_prop)
   have hfallback : ComputableInPolyTime (fun x : StepInput =>
-      if x.2.2.1 + 1 < x.1.1.2.1 then
-        some ((x.2.1, x.2.2.1 + 1, List.replicate x.1.2.1.length 0, 0) : State)
-      else if x.2.1 + 1 < x.1.1.1 then
-        some ((x.2.1 + 1, 0, List.replicate x.1.2.2.2 0, 0) : State)
-      else none) e (encSilentOption encState) := by fun_prop
+      if x.2.point + 1 < x.1.1.2.1 then
+        some (⟨x.2.node, x.2.point + 1, List.replicate x.1.2.1.length 0, 0⟩ : State)
+      else if x.2.node + 1 < x.1.1.1 then
+        some (⟨x.2.node + 1, 0, List.replicate x.1.2.2.2 0, 0⟩ : State)
+      else none) encStepInput (encSilentOption encState) := by
+    unfold encStepInput
+    fun_prop
   have hbody : ComputableInPolyTime (fun p : StepInput × List ℕ =>
-      some ((p.1.2.1, p.1.2.2.1, p.2, 0) : State)) (encProd e (encList encNat))
-      (encSilentOption encState) := by fun_prop
+      some (⟨p.1.2.node, p.1.2.point, p.2, 0⟩ : State)) (encProd encStepInput (encList encNat))
+      (encSilentOption encState) := by
+    unfold encStepInput
+    fun_prop
   have helim := ComputableInPolyTime.optionElimWithInput
-    (body := fun x β => some ((x.2.1, x.2.2.1, β, 0) : State)) hbudget hfallback hbody
-  have h := ComputableInPolyTime.ite' (ComputableInPolyTime.unary_lt' (hsucc hg) hr)
-    (hsome (hmk ht hk hβ (hsucc hg))) helim
-  refine h.of_enc_eq fun x => ?_
-  simp only [cursorStep, decide_eq_true_eq, Function.comp_apply]
+    (body := fun x β => some (⟨x.2.node, x.2.point, β, 0⟩ : State)) hbudget hfallback hbody
+  unfold cursorStep encStepInput at helim ⊢
+  fun_prop
 
 /-! ### Accumulating the values of the children -/
 
@@ -450,18 +427,18 @@ include hmul in
 /-- Before the last group, the product over the groups accumulates. -/
 private theorem runAcc_groups (val : State → S) (t k : ℕ) (β : List ℕ) (j : ℕ) (hj : j + 1 ≤ r)
     (acc : Acc S) :
-    (runAcc ws ps r mul add one zero val ((List.range j).map fun g => (t, k, β, g)) acc).2 =
+    (runAcc ws ps r mul add one zero val ((List.range j).map fun g => ⟨t, k, β, g⟩) acc).2 =
         acc.2 ∧
-      φ (runAcc ws ps r mul add one zero val ((List.range j).map fun g => (t, k, β, g)) acc).1 =
-        φ acc.1 * ((List.range j).map fun g => φ (val (t, k, β, g))).prod := by
+      φ (runAcc ws ps r mul add one zero val ((List.range j).map fun g => ⟨t, k, β, g⟩) acc).1 =
+        φ acc.1 * ((List.range j).map fun g => φ (val ⟨t, k, β, g⟩)).prod := by
   induction j with
   | zero => simp [runAcc]
   | succ j ih =>
     obtain ⟨h1, h2⟩ := ih (by omega)
     have hsplit : runAcc ws ps r mul add one zero val
-        ((List.range (j + 1)).map fun g => (t, k, β, g)) acc =
-        absorbAt ws ps r mul add one zero (t, k, β, j) (runAcc ws ps r mul add one zero val
-          ((List.range j).map fun g => (t, k, β, g)) acc) (val (t, k, β, j)) := by
+        ((List.range (j + 1)).map fun g => ⟨t, k, β, g⟩) acc =
+        absorbAt ws ps r mul add one zero ⟨t, k, β, j⟩ (runAcc ws ps r mul add one zero val
+          ((List.range j).map fun g => ⟨t, k, β, g⟩) acc) (val ⟨t, k, β, j⟩) := by
       simp only [runAcc, List.range_succ, List.map_append, List.map_singleton, List.foldl_append,
         List.foldl_cons, List.foldl_nil]
     rw [hsplit]
@@ -475,24 +452,23 @@ include hmul hadd in
 stored. -/
 private theorem runAcc_groupBlock (hr : 0 < r) (val : State → S) (t k : ℕ) (β : List ℕ)
     (acc : Acc S) :
-    ∃ q, φ q = φ acc.2.1 + φ acc.1 * ((List.range r).map fun g => φ (val (t, k, β, g))).prod ∧
+    ∃ q, φ q = φ acc.2.1 + φ acc.1 * ((List.range r).map fun g => φ (val ⟨t, k, β, g⟩)).prod ∧
       runAcc ws ps r mul add one zero val (groupBlock r t k β) acc =
         if (budgetNext (ws t) (ps t) β).isNone then (one, zero, acc.2.2 ++ [q])
         else (one, q, acc.2.2) := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr.ne'
   obtain ⟨h1, h2⟩ := runAcc_groups ws ps (r + 1) mul add one zero φ hmul val t k β r le_rfl acc
   set mid := runAcc ws ps (r + 1) mul add one zero val
-    ((List.range r).map fun g => (t, k, β, g)) acc
-  refine ⟨add acc.2.1 (mul mid.1 (val (t, k, β, r))), ?_, ?_⟩
+    ((List.range r).map fun g => ⟨t, k, β, g⟩) acc
+  refine ⟨add acc.2.1 (mul mid.1 (val ⟨t, k, β, r⟩)), ?_, ?_⟩
   · rw [hadd, hmul, h2, List.range_succ, List.map_append, List.prod_append, List.map_singleton,
       List.prod_singleton, mul_assoc]
   · have hsplit : runAcc ws ps (r + 1) mul add one zero val (groupBlock (r + 1) t k β) acc =
-        absorbAt ws ps (r + 1) mul add one zero (t, k, β, r) mid (val (t, k, β, r)) := by
+        absorbAt ws ps (r + 1) mul add one zero ⟨t, k, β, r⟩ mid (val ⟨t, k, β, r⟩) := by
       simp only [groupBlock, runAcc, mid, List.range_succ, List.map_append, List.map_singleton,
         List.foldl_append, List.foldl_cons, List.foldl_nil]
     rw [hsplit]
-    simp only [absorbAt, State.node, State.exps, Acc.prod, Acc.sum, Acc.stored, lt_irrefl,
-      ↓reduceIte, h1]
+    simp only [absorbAt, Acc.prod, Acc.sum, Acc.stored, lt_irrefl, ↓reduceIte, h1]
 
 include hmul hadd hone in
 /-- Over a list of tuples whose last one alone has no successor, the sum over the tuples is
@@ -500,7 +476,7 @@ stored. -/
 private theorem runAcc_tuples (hr : 0 < r) (val : State → S) (t k : ℕ) (B : List (List ℕ))
     (hB : B ≠ []) (hsome : ∀ β ∈ B.dropLast, (budgetNext (ws t) (ps t) β).isSome)
     (hlast : (budgetNext (ws t) (ps t) (B.getLast hB)).isNone) (sm : S) (V : List S) :
-    ∃ q, φ q = φ sm + (B.map fun β => ((List.range r).map fun g => φ (val (t, k, β, g))).prod).sum ∧
+    ∃ q, φ q = φ sm + (B.map fun β => ((List.range r).map fun g => φ (val ⟨t, k, β, g⟩)).prod).sum ∧
       runAcc ws ps r mul add one zero val (B.flatMap (groupBlock r t k)) (one, sm, V) =
         (one, zero, V ++ [q]) := by
   induction B generalizing sm with
@@ -529,7 +505,7 @@ private theorem runAcc_tuples (hr : 0 < r) (val : State → S) (t k : ℕ) (B : 
 the groups. -/
 @[expose] def sumAt (val : State → S) (t k : ℕ) : R :=
   ((budgetTuples (ws t) (ps t)).map fun β =>
-    ((List.range r).map fun g => φ (val (t, k, β, g))).prod).sum
+    ((List.range r).map fun g => φ (val ⟨t, k, β, g⟩)).prod).sum
 
 include hmul hadd hone
 
@@ -603,7 +579,7 @@ theorem sumAt_eq_sum_filter {M : Type*} [Fintype M] [DecidableEq M] {ms : List M
     (hms : ms.Nodup) (hcover : ∀ Z, Z ∈ ms) {w : M → ℕ} (hw : ∀ Z, 0 < w Z) (val : State → S)
     (t k : ℕ) (hwt : ws t = ms.map w) (F : (M → ℕ) → R)
     (hF : ∀ l ∈ budgetTuples (ws t) (ps t),
-      ((List.range r).map fun g => φ (val (t, k, l, g))).prod = F (ofList ms l)) :
+      ((List.range r).map fun g => φ (val ⟨t, k, l, g⟩)).prod = F (ofList ms l)) :
     sumAt ws ps r φ val t k = ∑ β ∈ ({β ∈ Fintype.piFinset fun _ => Finset.range (ps t) |
       ∑ Z, w Z * β Z < ps t} : Finset (M → ℕ)), F β := by
   rw [sum_filter_weight_lt_eq hms hcover hw (ps t) F, sumAt, ← hwt]

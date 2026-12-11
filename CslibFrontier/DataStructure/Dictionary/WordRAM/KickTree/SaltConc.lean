@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc
 public import CslibFrontier.Probability.KWiseIndependent.SaltSearch
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -485,11 +485,7 @@ private theorem six_mul_mConc_mul_ell_le_nMax {c n_max : ℕ} (hth : kickThresho
   have hD_le : 4 * Dynamic.logLogFactor n_max ≤ slabScale n_max :=
     (four_mul_le_two_pow_pred (Dynamic.logLogFactor n_max) (by omega)).trans
       (Nat.pow_le_pow_right two_pos (by omega))
-  have hn_L12 : (slabScale n_max) ^ 12 ≤ n_max := by
-    have hF : 1 ≤ SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-    calc (slabScale n_max) ^ 12 = 1 * (slabScale n_max) ^ 12 := (Nat.one_mul _).symm
-      _ ≤ SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_right _ hF
-      _ ≤ n_max := numFac_mul_scale_pow12_le hth
+  have hn_L12 : (slabScale n_max) ^ 12 ≤ n_max := slabScale_pow12_le_nMax hth
   have hpow_le : 6 * (slabScale n_max) ^ 3 ≤ 4 * (slabScale n_max) ^ 12 := by
     have hL_ge : 2 ≤ slabScale n_max := by
       unfold slabScale
@@ -523,9 +519,9 @@ private theorem saltConc_moment_budget {c n_max : ℕ} (hth : kickThreshold c �
     have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
     positivity
   have h6m_le : 6 * (mConc c n_max : ℝ) ≤ μ := by
-    dsimp only [μ]
     rw [le_div_iff₀ hD_r]
-    exact_mod_cast six_mul_mConc_mul_ell_le_nMax hth
+    dsimp only [D]
+    cast_linarith [six_mul_mConc_mul_ell_le_nMax hth]
   refine ⟨hD_pos, by linarith, hμ_pos, by
     dsimp only [μ]
     field_simp [hD_r.ne']
@@ -596,7 +592,7 @@ private theorem saltBitLenSum_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_m
   have hI_le : (#Buckets : ℝ) ≤
       (4 * (n_max : ℝ) / ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ)) *
         ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ) :=
-    ((by exact_mod_cast hB_card : (#Buckets : ℝ) ≤ 2 * n_max).trans (by linarith)).trans_eq
+    (by cast_linarith : (#Buckets : ℝ) ≤ 4 * n_max).trans_eq
       (salt_mu_mul_D_eq n_max hD_pos).symm
   have hd := dens_sum_log_minValidSalt_gt_le (one_le_mConc c n_max) hD_pos
     (sMaxKick_bounds hth).2.1 hh_ind le_rfl (one_le_z2CapKick c n_max) Buckets

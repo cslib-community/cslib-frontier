@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Kolmogorov.Conditional
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The Conditional Time-Bounded Kolmogorov Complexity Problem (`MINcKT`)
@@ -202,25 +199,15 @@ theorem check_eq_true_iff {i : Instance} {p : List Bool} :
 @[fun_prop]
 theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd enc encBits) encBool := by
-  open ComputableInPolyTime in
-  let encPairBits := encProd encBits encBits
-  let encPairUnary := encProd encUnary encUnary
-  have htuple := Instance.computableInPolyTime_toTuple.comp (fst enc encBits)
-  have hxy := (fst encPairBits encPairUnary).comp htuple
-  have hts := (snd encPairBits encPairUnary).comp htuple
-  have hstr := (fst encBits encBits).comp hxy
-  have hcond := (snd encBits encBits).comp hxy
-  have htime := (fst encUnary encUnary).comp hts
-  have hsize := (snd encUnary encUnary).comp hts
-  have hp := snd enc encBits
-  have hlen := (encoding_length encBits).comp hp
-  have hrun := computableInPolyTime_condUniversalTMRunFor.comp (hp.prod (hcond.prod htime))
-  have hsome := (optionSome encBits).comp hstr
-  have hle : ComputableInPolyTime
-      (fun ip : Instance × List Bool => decide (ip.2.length ≤ ip.1.size))
-      (encProd enc encBits) encBool :=
-    unary_le.comp (hlen.prod hsize)
-  exact bool_and.comp (hle.prod (hrun.decide_eq' hsome))
+  have := Instance.computableInPolyTime_toTuple
+  exact (by polytime : ComputableInPolyTime
+      (fun q : ((List Bool × List Bool) × (ℕ × ℕ)) × List Bool =>
+        decide (q.2.length ≤ q.1.2.2) &&
+          decide (condUniversalTMRunFor q.2 q.1.1.2 q.1.2.1 = some q.1.1.1))
+      (encProd (encProd (encProd encBits encBits) (encProd encUnary encUnary)) encBits)
+      encBool).comp
+    (g := fun ip : Instance × List Bool => (((ip.1.string, ip.1.cond), (ip.1.time, ip.1.size)),
+      ip.2)) (by polytime)
 
 /-- **`MINcKT` is in `NP`** (conditional analogue of [Hirahara, Definition 9][Hirahara2018]): a
 witness for `(x, y, 1^t, 1^s)` is a binary program `p` of length at most `s ≤ |(x, y, 1^t, 1^s)|`,
@@ -265,15 +252,9 @@ in polynomial time. -/
 theorem computableInPolyTime_toInstance {t s : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary) :
-    ComputableInPolyTime (toInstance t s) (encProd encBits encBits) MINcKT.enc := by
-  open ComputableInPolyTime in
-  have hx := fst encBits encBits
-  have hlen := length_bits_comp hx
-  have hid : ComputableInPolyTime (fun xy : List Bool × List Bool => xy)
-      (encProd encBits encBits) (encProd encBits encBits) := id'
-  have h := MINcKT.Instance.computableInPolyTime_mk.comp
-    (hid.prod ((ht.comp hlen).prod (hs.comp hlen)))
-  exact h
+    ComputableInPolyTime (toInstance t s) (encProd encBits encBits) MINcKT.enc :=
+  MINcKT.Instance.computableInPolyTime_mk.comp
+    (g := fun xy : List Bool × List Bool => (xy, (t xy.1.length, s xy.1.length))) (by polytime)
 
 /-- Whenever `t` and `s` are computable in polynomial time in unary, `MINcKTAt t s` is
 polynomial-time many-one reducible to `MINcKT`. -/

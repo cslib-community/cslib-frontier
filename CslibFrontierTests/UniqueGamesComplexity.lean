@@ -18,7 +18,7 @@ Kernel-checked checks (no `native_decide`) exercising
 
 * `GapUniqueGames (Fin L) 1 s ∈ PromiseP` for `0 < L` (`gapUniqueGames_one_mem_PromiseP_of_pos`,
   `gapUniqueGames_one_mem_PromiseP`) and `isUniqueGame_mem_P`, `satisfiable_uniqueGame_mem_P`;
-* the `L = 0` empty-alphabet separation (`gapUniqueGames_zero_yes`, `gapUniqueGames_zero_no`,
+* the `L = 0` empty-alphabet boundary (`gapUniqueGames_zero_yes`, `gapUniqueGames_zero_no`,
   `not_satisfiable_fin_zero`, `gapUniqueGames_zero_mem_PromiseP`);
 * positive, negative, and non-unique `Fin L` instances showing `(solve (List.finRange L) ·).isSome`
   separates satisfiable unique games from unsatisfiable unique games (`GapUniqueGames (Fin 3) 1 s`)
@@ -50,19 +50,25 @@ example (L : ℕ) :
         P (Graph.encoding (encPi (encFinEnum (Fin L)))) :=
   ⟨isUniqueGame_mem_P L, satisfiable_uniqueGame_mem_P L⟩
 
-/-- Over `Fin 0`, an edgeless graph is vacuously a yes-instance of `GapUniqueGames (Fin 0) 1 s`,
-no no-instances exist, yet the graph is not satisfiable. -/
-example (s : ℝ) :
-    let g : Graph (Fin 0 → Fin 0) := ⟨1, []⟩
-    g ∈ (GapUniqueGames (Fin 0) 1 s).yes ∧
-      (GapUniqueGames (Fin 0) 1 s).no = ∅ ∧
-      ¬ (g.toGraph permutationEval).Satisfiable ∧
+/-- Over `Fin 0`, neither an edgeless graph nor a graph with a nonempty edge set is satisfiable
+or a yes-instance of `GapUniqueGames (Fin 0) 1 s`; both have `unsatVal = 1` (satisfaction value
+`0`) and are no-instances for `0 ≤ s < 1`. -/
+example {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s < 1) :
+    let gEmpty : Graph (Fin 0 → Fin 0) := ⟨1, []⟩
+    let gLoop : Graph (Fin 0 → Fin 0) := ⟨1, [⟨0, 0, id⟩]⟩
+    gEmpty ∉ (GapUniqueGames (Fin 0) 1 s).yes ∧
+      gLoop ∉ (GapUniqueGames (Fin 0) 1 s).yes ∧
+      gLoop ∈ (GapUniqueGames (Fin 0) 1 s).no ∧
+      1 - (gLoop.toGraph permutationEval).unsatVal = 0 ∧
+      ¬ (gEmpty.toGraph permutationEval).Satisfiable ∧
+      ¬ (gLoop.toGraph permutationEval).Satisfiable ∧
       GapUniqueGames (Fin 0) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin 0)))) := by
-  refine ⟨?_, gapUniqueGames_zero_no s, not_satisfiable_fin_zero _,
+  refine ⟨?_, ?_, ?_, ?_, not_satisfiable_fin_zero _, not_satisfiable_fin_zero _,
     gapUniqueGames_zero_mem_PromiseP s⟩
-  rw [gapUniqueGames_zero_yes]
-  intro d hd
-  cases hd
+  · simp [gapUniqueGames_zero_yes]
+  · simp [gapUniqueGames_zero_yes]
+  · simp [gapUniqueGames_zero_no, hs0, hs1]
+  · simp [ConstraintGraph.unsatVal_eq_one_of_isEmpty]
 
 /-- Rotation by one on three labels. -/
 def rot3 : Fin 3 → Fin 3 := fun a => a + 1

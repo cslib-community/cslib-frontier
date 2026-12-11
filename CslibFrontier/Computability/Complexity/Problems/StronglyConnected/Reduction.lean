@@ -173,32 +173,13 @@ private theorem reachesOut_rows (hB : I.n ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ 
       (11, [I.n, I.s, I.t, i₀, 0]) (24, regs)
       ((List.range I.n).flatMap fun u => (List.range I.n).map (entry I u)) ∧
       ∀ x ∈ regs, x ≤ B := by
-  have hreg : ∀ {u v : ℕ}, u ≤ I.n → v ≤ I.n → ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v], z ≤ B :=
-    fun hu hv => I.regs_le hB (hu.trans hB) (hv.trans hB)
-  have hcode₁ : writer.CodeAt 11 (forCode 11 3 (reg 0) 14 24) := codeAt_of_prefix ⟨_, rfl⟩
-  have hcode₂ : writer.CodeAt 14 (forCode 14 4 (reg 0) 17 13) := codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-    (o := fun u => (List.range I.n).map (entry I u)) hcode₁
-    (fun u regs => ∃ x, regs = [I.n, I.s, I.t, u, x] ∧ u ≤ I.n ∧ x ≤ I.n) hB
-    (by
-      rintro u regs ⟨x, rfl, hu, hx⟩
-      exact ⟨rfl, rfl, by simp, hreg hu hx⟩)
-    (by
-      rintro u hu regs ⟨x, rfl, -, hx⟩
-      obtain ⟨regs', hreach, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-        (o := fun v => [entry I u v]) hcode₂
-        (fun v regs => regs = [I.n, I.s, I.t, u, v] ∧ v ≤ I.n) hB
-        (by
-          rintro v regs ⟨rfl, hv⟩
-          exact ⟨rfl, rfl, by simp, hreg hu.le hv⟩)
-        (by
-          rintro v hv regs ⟨rfl, -⟩
-          exact ⟨_, reachesOut_entry I hB hu hv, rfl, hreg hu.le hv.le, by simp, by omega⟩)
-        [I.n, I.s, I.t, u, x] (hreg hu.le hx) ⟨by simp, by omega⟩
-      refine ⟨_, ?_, rfl, hreg hu.le le_rfl, I.n, by simp, by omega, le_rfl⟩
-      rwa [← List.map_eq_flatMap] at hreach)
-    [I.n, I.s, I.t, i₀, 0] (hreg hi₀ (Nat.zero_le _)) ⟨0, by simp, by omega, by omega⟩
-  exact ⟨_, hreach, hreg le_rfl hx⟩
+  simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
+    (fun u v => [I.n, I.s, I.t, u, v]) (fun u v => [entry I u v])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun hu hv => I.regs_le hB (hu.trans hB) (hv.trans hB))
+    (fun u hu v hv => reachesOut_entry I hB hu hv)
+    (I.regs_le hB (hi₀.trans hB) (Nat.zero_le _))
 
 /-- **The digraph is computed in logarithmic space** from the encoded instance. -/
 theorem computableInLogSpace_ofSTCON : ComputableInLogSpace ofSTCON encSTCON encDigraph := by

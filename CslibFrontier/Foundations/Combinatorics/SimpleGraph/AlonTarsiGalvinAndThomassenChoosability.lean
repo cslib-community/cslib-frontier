@@ -18,6 +18,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAcceptance
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Data.Fintype.EquivFin
@@ -445,21 +446,6 @@ theorem coeff_arcOutdeg_orientationPoly (R : Type*) [CommRing R] {V : Type u} [F
   rw [hfilt_eq, sum_neg_one_pow_card_eq_sub R (eulerianSubdigraphs D),
     evenEulerianCount, oddEulerianCount]
 
-private lemma totalDegree_prod_sub_X_le {V : Type u} (S : Finset (V × V)) :
-    (∏ e ∈ S, (MvPolynomial.X e.fst - MvPolynomial.X e.snd : MvPolynomial V ℤ)).totalDegree ≤
-      S.card := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp [MvPolynomial.totalDegree_one]
-  | insert e S he ih =>
-    rw [Finset.prod_insert he, Finset.card_insert_of_notMem he]
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    have hlin :
-        (MvPolynomial.X e.fst - MvPolynomial.X e.snd : MvPolynomial V ℤ).totalDegree ≤ 1 :=
-      (MvPolynomial.totalDegree_sub _ _).trans
-        (max_le (MvPolynomial.totalDegree_X e.fst).le (MvPolynomial.totalDegree_X e.snd).le)
-    omega
-
 /-- Alon–Tarsi orientation list-coloring theorem (`[AlonTarsi1992]`): if an orientation `D` of `G`
 has `evenEulerianCount D ≠ oddEulerianCount D`, then `G` is `(D.arcOutdeg + 1)`-choosable. -/
 theorem alon_tarsi_isSizeChoosable {V : Type u} [Fintype V] [DecidableEq V] {G : SimpleGraph V}
@@ -471,7 +457,9 @@ theorem alon_tarsi_isSizeChoosable {V : Type u} [Fintype V] [DecidableEq V] {G :
   have ht : P.coeff t ≠ 0 := by
     rw [coeff_arcOutdeg_orientationPoly ℤ D]
     exact sub_ne_zero.2 (Nat.cast_injective.ne hne)
-  have hdeg_le : P.totalDegree ≤ D.arcFinset.card := totalDegree_prod_sub_X_le D.arcFinset
+  have hdeg_le : P.totalDegree ≤ D.arcFinset.card := by
+    dsimp only [P, orientationPoly]
+    total_degree
   have ht_deg : t.degree = D.arcFinset.card := by
     have hfib := Finset.card_eq_sum_card_fiberwise (s := D.arcFinset)
       (t := (Finset.univ : Finset V)) (f := Prod.fst) (fun _ _ => Finset.mem_univ _)
@@ -954,15 +942,9 @@ private lemma bipCompleteGraph_listColoring_of_shared {k r : ℕ}
       · subst hi2
         exact Finset.mem_image.2 ⟨i₁, Finset.mem_erase.2 ⟨hne, Finset.mem_univ _⟩, by simp [cL]⟩
       · exact Finset.mem_image.2 ⟨i, Finset.mem_erase.2 ⟨hi2, Finset.mem_univ _⟩, rfl⟩
-    calc (Finset.univ.image cL).card
-        ≤ ((Finset.univ.erase i₂).image cL).card := Finset.card_le_card hsub
-      _ ≤ (Finset.univ.erase i₂).card := Finset.card_image_le
-      _ = k - 1 := by
-          rw [Finset.card_erase_of_mem (Finset.mem_univ i₂), Finset.card_univ, Fintype.card_fin]
-  refine completeBipartiteGraph_listColoring_of_left L cL hcL_mem fun j => Finset.card_pos.1 ?_
-  have h1 := Finset.le_card_sdiff (Finset.univ.image cL) (L (Sum.inr j))
-  have h2 := hL (Sum.inr j)
-  omega
+    finset_card [Finset.univ.image cL, (Finset.univ.erase i₂).image cL, {i₂}]
+  refine completeBipartiteGraph_listColoring_of_left L cL hcL_mem fun j => by
+    finset_card [L (Sum.inr j), Finset.univ.image cL, hL (Sum.inr j)]
 
 private lemma bipCompleteGraph_listColoring_of_disjoint {k r : ℕ} (hr : r < k ^ k)
     {L : Fin k ⊕ Fin r → Finset ℕ} (hL : ∀ x, k ≤ (L x).card)

@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Nonuniform.Advice
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Security against adversaries with advice
@@ -121,14 +119,9 @@ theorem IndistinguishableWithAdvice.map {advice : ℕ → List Bool} {X Y : ℕ 
     (hf : ComputableInPolyTime (fun (n, word) => f n word) (encProd encUnary encBits) encBits) :
     IndistinguishableWithAdvice advice (fun n => (X n).map (f n)) (fun n => (Y n).map (f n)) := by
   intro test htest
-  have hprepare : ComputableInPolyTime
-      (fun input : (ℕ × List Bool) × List Bool => (input.1, f input.1.1 input.2))
-      encAdvisedInput encAdvisedInput :=
-    (ComputableInPolyTime.fst _ _).prod
-      (hf.comp (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod (.snd _ _)))
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map,
     Function.comp_def] using
-    h (fun input => test (input.1, f input.1.1 input.2)) (htest.preprocess hprepare)
+    h (fun input => test (input.1, f input.1.1 input.2)) (htest.preprocess (by realize_ppt))
 
 /-- Every ensemble is nonuniformly indistinguishable from itself. -/
 theorem NonuniformlyIndistinguishable.refl (X : ℕ → PMF (List Bool)) :
@@ -195,9 +188,7 @@ theorem not_computationallyIndistinguishable_pure_uniformList (target : ℕ → 
       (fun n => BitString.uniformList (length n)) := by
   intro h
   refine not_negligible_const (c := 1 / 2) (by norm_num) (negligible_of_eventually_le
-    (h (fun _ word => pure (word.headD false))
-      (((ComputableInPolyTime.headD false).comp
-        (ComputableInPolyTime.snd encUnary encBits)).isPPTOn)) ?_)
+    (h (fun _ word => pure (word.headD false)) (by realize_ppt)) ?_)
   filter_upwards [hlength] with n hn
   have hreal : distinguishingGame (PMF.pure (target n)) (fun word => pure (word.headD false)) =
       PMF.pure ((target n).headD false) := by

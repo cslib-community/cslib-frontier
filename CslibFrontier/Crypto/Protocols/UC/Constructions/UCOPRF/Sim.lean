@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Protocol
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
@@ -423,36 +424,32 @@ theorem runWith_simQueryStatus_foprf (F : DecodablePrimeOrderGroupFamily)
 /-! ### Simulator call budget -/
 
 private theorem simEnsureH1_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
-    (x : List Bool) (c : OPRFSimCore F) : (simEnsureH1 F x c).IsQueryBounded 1 := by
+    (x : List Bool) (c : OPRFSimCore F) : OracleComp.IsQueryBounded (simEnsureH1 F x c) 1 := by
   unfold simEnsureH1; cases c.h1Trapdoor.lookup x with
-  | some _ => exact OracleComp.IsCostBounded.pure _ 1
-  | none =>
-    exact ((Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F c.desc)).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  | some _ => exact .pure _ 1
+  | none => exact (Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F c.desc)).bind_pure
 
 private theorem simSampleH2_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (x u : List Bool) (c : OPRFSimCore F) :
-    (simSampleH2 F outBits κ x u c).IsQueryBounded 1 :=
-  ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    OracleComp.IsQueryBounded (simSampleH2 F outBits κ x u c) 1 :=
+  (Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind_pure
 
 private theorem simHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (q : OPRFROQuery F) (c : OPRFSimCore F) :
-    (simHandleRO F outBits κ C q c).IsQueryBounded 3 := by
+    OracleComp.IsQueryBounded (simHandleRO F outBits κ C q c) 3 := by
   cases q with
   | hashGroup d x =>
     dsimp only [simHandleRO]; split_ifs
-    · exact ((simEnsureH1_isQueryBounded F x c).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    · exact (simEnsureH1_isQueryBounded F x c).bind_pure.mono (by omega)
     · cases c.h1Other.lookup (.hashGroup d x) with
-      | some _ => exact OracleComp.IsCostBounded.pure _ 3
+      | some _ => exact .pure _ 3
       | none =>
-        exact ((Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F d)).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        exact (Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F d)).bind_pure.mono
+          (by omega)
   | hashOut x u =>
     dsimp only [simHandleRO]
     cases c.h2Cache.lookup (x, u) with
-    | some _ => exact OracleComp.IsCostBounded.pure _ 3
+    | some _ => exact .pure _ 3
     | none =>
       dsimp only; split_ifs
       · exact ((simEnsureH1_isQueryBounded F x c).bind fun (_, c₁) =>
@@ -463,7 +460,7 @@ private theorem simHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFamily) 
               | status _ => exact simSampleH2_isQueryBounded F outBits κ x u c₁
               | evalResult val => cases val with
                 | none => exact simSampleH2_isQueryBounded F outBits κ x u c₁
-                | some _ => exact OracleComp.IsCostBounded.pure _ 1).mono (by omega)
+                | some _ => exact .pure _ 1).mono (by omega)
       · exact (simSampleH2_isQueryBounded F outBits κ x u c).mono (by omega)
       · refine ((simEnsureH1_isQueryBounded F x c).bind (m := 2) fun (_, c₁) => ?_).mono (by omega)
         dsimp only; split_ifs
@@ -473,7 +470,7 @@ private theorem simHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFamily) 
               | none => exact simSampleH2_isQueryBounded F outBits κ x u c₁
               | some v => cases v with
                 | params _ => exact simSampleH2_isQueryBounded F outBits κ x u c₁
-                | value _ => exact OracleComp.IsCostBounded.pure _ 1
+                | value _ => exact .pure _ 1
             · exact simSampleH2_isQueryBounded F outBits κ x u c₁).mono (by omega)
         · exact (simSampleH2_isQueryBounded F outBits κ x u c₁).mono (by omega)
       · exact (simSampleH2_isQueryBounded F outBits κ x u c).mono (by omega)
@@ -481,38 +478,35 @@ private theorem simHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFamily) 
 private theorem simWithCore_isQueryBounded {α : Type} (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (fallback : α) {B : ℕ}
     {k : OPRFStatus F.Desc → OPRFSimCore F → SimProg F (α × OPRFSimCore F)}
-    (hk : ∀ st c, (k st c).IsQueryBounded B) (s : OPRFSimState F) :
-    (simWithCore F C fallback k s).IsQueryBounded (B + 3) := by
-  have hst : (simQueryStatus F).IsQueryBounded 1 := by
+    (hk : ∀ st c, OracleComp.IsQueryBounded (k st c) B) (s : OPRFSimState F) :
+    OracleComp.IsQueryBounded (simWithCore F C fallback k s) (B + 3) := by
+  have hst : OracleComp.IsQueryBounded (simQueryStatus F) 1 := by
     unfold simQueryStatus
-    exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun r => by
+    exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_zero_right fun r => by
       cases r with
-      | inl _ => exact OracleComp.IsCostBounded.pure _ 0
-      | inr r => cases r <;> exact OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  have hinit : ∀ st, (simInitCore F st s).IsQueryBounded 1 := fun st => by
+      | inl _ => exact .pure _ 0
+      | inr r => cases r <;> exact .pure _ 0
+  have hinit : ∀ st, OracleComp.IsQueryBounded (simInitCore F st s) 1 := fun st => by
     unfold simInitCore; cases s.core with
-    | some _ => exact OracleComp.IsCostBounded.pure _ 1
+    | some _ => exact .pure _ 1
     | none =>
-      exact ((Machine.isQueryBounded_sample
-        (ProbComp.isQueryBounded_uniform (ZMod (F.order st.param)))).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  have hsync : ∀ st c, (simSyncBlinded F C st c).IsQueryBounded 1 := fun st c => by
+      exact (Machine.isQueryBounded_sample
+        (ProbComp.isQueryBounded_uniform (ZMod (F.order st.param)))).bind_pure
+  have hsync : ∀ st c, OracleComp.IsQueryBounded (simSyncBlinded F C st c) 1 := fun st c => by
     unfold simSyncBlinded; split_ifs
-    · exact OracleComp.IsCostBounded.pure _ 1
+    · exact .pure _ 1
     · cases c.simBlinded with
-      | some _ => exact OracleComp.IsCostBounded.pure _ 1
+      | some _ => exact .pure _ 1
       | none =>
-        exact ((Machine.isQueryBounded_sample
-          (sampleUnitElem_isQueryBounded F c.desc)).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact OracleComp.IsCostBounded.pure _ 1
+        exact (Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F c.desc)).bind_pure
+    · exact .pure _ 1
   unfold simWithCore
   refine (hst.bind (m := B + 2) fun opt => ?_).mono (by omega)
   cases opt with
-  | none => exact OracleComp.IsCostBounded.pure _ (B + 2)
+  | none => exact .pure _ (B + 2)
   | some st =>
-    exact ((hinit st).bind fun c₀ => (hsync st c₀).bind fun c₁ =>
-      (hk st c₁).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    exact ((hinit st).bind fun c₀ => (hsync st c₀).bind fun c₁ => (hk st c₁).bind_pure).mono
+      (by omega)
 
 /-- `oprfSim F outBits` has constant polynomial call budget `Polynomial.C 6`. -/
 theorem oprfSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) :
@@ -522,7 +516,7 @@ theorem oprfSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ 
   rcases q with _ | (netQ | (⟨i, roQ⟩ | roQ))
   · exact OracleComp.IsCostBounded.pure _ 6
   · refine (simWithCore_isQueryBounded F C _ (B := 1) (fun st c => ?_) s).mono (by omega)
-    have hnet : (simHandleNet F C st netQ c).IsQueryBounded 1 := by
+    have hnet : OracleComp.IsQueryBounded (simHandleNet F C st netQ c) 1 := by
       cases netQ with
       | readParams | readBlinded | readResponse => exact OracleComp.IsCostBounded.pure _ 1
       | deliverToServer a =>
@@ -533,19 +527,16 @@ theorem oprfSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ 
         | some _ =>
           dsimp only; split_ifs
           all_goals first
-            | exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            | exact OracleComp.IsCostBounded.pure _ 1
-    exact (hnet.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+            | exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure
+            | exact .pure _ 1
+    exact hnet.bind_pure
   · by_cases hi : i ∈ C
     · simp only [oprfSim, StateT.run, oprfSimHandle, hi, ↓reduceIte]
-      exact simWithCore_isQueryBounded F C _ (B := 3) (fun _ c =>
-        ((simHandleRO_isQueryBounded F outBits s.secParam C roQ c).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)) s
+      exact simWithCore_isQueryBounded F C _ (B := 3)
+        (fun _ c => (simHandleRO_isQueryBounded F outBits s.secParam C roQ c).bind_pure) s
     · simp only [oprfSim, StateT.run, oprfSimHandle, hi, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 6
-  · exact simWithCore_isQueryBounded F C _ (B := 3) (fun _ c =>
-      ((simHandleRO_isQueryBounded F outBits s.secParam C roQ c).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)) s
+      exact .pure _ 6
+  · exact simWithCore_isQueryBounded F C _ (B := 3)
+      (fun _ c => (simHandleRO_isQueryBounded F outBits s.secParam C roQ c).bind_pure) s
 
 end Cslib.Crypto.Protocols.UC.OPRF

@@ -9,16 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Prefix.Basic
 public import Mathlib.Order.Lattice.Nat
--- `import all`: reads private gate-depth lemmas `wireDepths_gate_id` and `wireDepths_gate_mul`.
-import all CslibFrontier.Computability.Circuit.Prefix.Basic
-import CslibFrontier.Computability.Circuit.Basic
-import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Circuit.Program
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!
@@ -195,23 +188,15 @@ private theorem segmentWidth_pos (k d h : ℕ) : 1 ≤ segmentWidth k d h := by
       have := ih (d + 1 - min (d + 1) (k - 1))
       omega
 
-private theorem sum_Ico_one_succ_shift {M : Type*} [AddCommMonoid M] {l : ℕ} (hl : 1 ≤ l)
+/-- Peels off the `i = 1` term from `∑ i ∈ Finset.Ico 1 (l + 1), g (n + 1 - i)` and shifts the
+remaining indices down by `1`. -/
+theorem sum_Ico_one_succ_shift {M : Type*} [AddCommMonoid M] {l : ℕ} (hl : 1 ≤ l)
     (n : ℕ) (g : ℕ → M) :
     ∑ i ∈ Finset.Ico 1 (l + 1), g (n + 1 - i) =
       g n + ∑ j ∈ Finset.Ico 1 l, g (n - j) := by
-  have hins : Finset.Ico 1 (l + 1) = insert 1 (Finset.Ico 2 (l + 1)) := by
-    ext x; simp only [Finset.mem_Ico, Finset.mem_insert]; omega
-  rw [hins, Finset.sum_insert (by simp only [Finset.mem_Ico]; omega), Nat.add_sub_cancel]
-  congr 1
-  refine Finset.sum_bij (fun i _ => i - 1) ?_ ?_ ?_ ?_
-  · intro i hi; simp only [Finset.mem_Ico] at hi ⊢; omega
-  · intro i₁ hi₁ i₂ hi₂ heq; simp only [Finset.mem_Ico] at hi₁ hi₂; omega
-  · intro j hj
-    simp only [Finset.mem_Ico] at hj
-    exact ⟨j + 1, by simp only [Finset.mem_Ico]; omega, Nat.add_sub_cancel _ _⟩
-  · intro i hi
-    simp only [Finset.mem_Ico] at hi
-    rw [show n + 1 - i = n - (i - 1) by omega]
+  rw [Finset.sum_eq_sum_Ico_succ_bot (by omega : 1 < l + 1), Nat.add_sub_cancel,
+    ← Finset.sum_Ico_add' (fun i => g (n + 1 - i)) 1 l 1]
+  simp only [Nat.succ_sub_succ_eq_sub]
 
 private theorem segmentWidth_mono_left (k : ℕ) :
     ∀ d h : ℕ, segmentWidth k d h ≤ segmentWidth k (d + 1) h := by
@@ -656,7 +641,9 @@ private theorem sum_Ico_sub_eq_sum_range {R : Type*} [AddCommMonoid R] (f : ℕ 
   refine Finset.sum_congr rfl fun m _ => ?_
   rw [Nat.add_sub_cancel_left, show D - (a + m) - 1 = D - (a + 1) - m by omega]
 
-private theorem diagSum_recurrence {R : Type*} [CommSemiring R] {k D : ℕ}
+/-- Order-`k` linear recurrence for the diagonal sum `∑_{d=0}^D f d (D - d)` of any two-parameter
+sequence `f` satisfying `f 0 h = 1` and the Sergeev segment-width recurrence. -/
+theorem diagSum_recurrence {R : Type*} [CommSemiring R] {k D : ℕ}
     (hk : 2 ≤ k) (hD : k ≤ D) (f : ℕ → ℕ → R)
     (hf0 : ∀ h, f 0 h = 1)
     (hfrec : ∀ d h, f (d + 1) (h + 1) =
@@ -741,13 +728,8 @@ private theorem diagSum_recurrence {R : Type*} [CommSemiring R] {k D : ℕ}
         (m := j) (n := k - 1) (k := D) (by omega) (by omega)]
       exact sum_Ico_sub_eq_sum_range f (by omega)
     rw [Finset.sum_congr rfl hmerge]
-    refine Finset.sum_bij (fun j _ => j + 1) ?_ ?_ ?_ ?_
-    · intro j hj; simp only [Finset.mem_Ico] at hj ⊢; omega
-    · intro j₁ _ j₂ _ heq; omega
-    · intro i hi
-      simp only [Finset.mem_Ico] at hi
-      exact ⟨i - 1, by simp only [Finset.mem_Ico]; omega, by omega⟩
-    · intro _ _; rfl
+    simpa only [show k - 1 + 1 = k by omega] using
+      Finset.sum_Ico_add' (fun i => ∑ m ∈ Finset.range (D - i + 1), f m (D - i - m)) 1 (k - 1) 1
   have hk_cast : ((k - 1 : ℕ) : R) = ((k - 2 : ℕ) : R) + 1 := by
     rw [show k - 1 = (k - 2) + 1 by omega, Nat.cast_add, Nat.cast_one]
   rw [hk_cast, ← hfub]
@@ -1898,7 +1880,7 @@ private theorem exists_optimalPrefixCircuit_of_segmentWidths {N k D : ℕ} (hk :
 
 /-- The ripple-carry circuit: `N - 1` segments of width one give an optimal fanout-`k` universal
 prefix circuit of depth `N - 1`. -/
-private theorem exists_rippleOptimalPrefixCircuit {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤ N) :
+theorem exists_rippleOptimalPrefixCircuit {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤ N) :
     ∃ c : PrefixCircuit N, IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = N - 1 :=
   exists_optimalPrefixCircuit_of_segmentWidths hk hN (fun _ => 1)
     (fun d _ => ⟨le_rfl, segmentWidth_pos k d _⟩)

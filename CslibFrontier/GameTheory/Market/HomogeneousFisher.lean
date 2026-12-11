@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Calculus.FDeriv.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -287,17 +288,12 @@ theorem IsEisenbergKKT.mem_demandSet [Fintype G] [DecidableEq G] {M : FisherMark
   have hL_eq : L i (y - x i) =
       (M.utility i (x i) / M.budget i) *
         ((expenditure π y - ∑ g : G, lam i g * y g) - M.budget i) := by
+    have hlam0 : ∑ g : G, lam i g * x i g = 0 := sum_eq_zero fun g _ => hkkt.nonneg_slackness i g
     rw [continuousLinearMap_apply_eq_sum]
     simp_rw [hgrad, mul_assoc, ← mul_sum]
     congr 1
-    simp only [Pi.sub_apply]
-    have h1 : ∑ g : G, (π g - lam i g) * (y g - x i g) =
-        (expenditure π y - ∑ g : G, lam i g * y g) -
-          (expenditure π (x i) - ∑ g : G, lam i g * x i g) := by
-      simp only [expenditure_eq_sum, ← sum_sub_distrib]
-      exact sum_congr rfl fun g _ => by ring
-    have hlam0 : ∑ g : G, lam i g * x i g = 0 := sum_eq_zero fun g _ => hkkt.nonneg_slackness i g
-    rw [h1, hexp, hlam0, sub_zero]
+    rw [← hexp, ← sub_zero (expenditure π (x i)), ← hlam0]
+    sum_ring [Pi.sub_apply, expenditure_eq_sum]
   have hlamy_nn : 0 ≤ ∑ g : G, lam i g * y g :=
     sum_nonneg fun g _ => mul_nonneg (hkkt.lam_nonneg i g) (hy.1 g)
   have hbracket_nonpos : (expenditure π y - ∑ g : G, lam i g * y g) - M.budget i ≤ 0 := by
@@ -648,17 +644,14 @@ variable {I G : Type*} [Fintype G]
 theorem isHomogeneousDegOne_linearUtility (v : G → ℝ) :
     IsHomogeneousDegOne (linearUtility v) := by
   intro b _ c _
-  simp only [linearUtility_eq_sum, Pi.smul_apply, smul_eq_mul, mul_sum]
-  exact sum_congr rfl fun g _ => by ring
+  sum_ring [linearUtility_eq_sum, Pi.smul_apply]
 
 /-- Linear utility `linearUtility v` is concave on `ℝ_+^G`. -/
 theorem concaveOn_linearUtility (v : G → ℝ) :
     ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (linearUtility v) := by
   refine ⟨fun x hx y hy a b ha hb _ g => add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hb (hy g)),
     fun x _ y _ a b _ _ _ => le_of_eq ?_⟩
-  simp only [linearUtility_eq_sum, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_add,
-    sum_add_distrib, mul_sum]
-  congr 1 <;> exact sum_congr rfl fun g _ => by ring
+  sum_ring [linearUtility_eq_sum, Pi.add_apply, Pi.smul_apply]
 
 /-- Linear utility `linearUtility v` is Fréchet differentiable everywhere. -/
 theorem differentiableAt_linearUtility (v b : G → ℝ) :

@@ -18,8 +18,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Public coins emulate a count over private coins
@@ -324,14 +327,11 @@ theorem value_le (B Z K μ : ℕ) (hBK : B ≤ K) (hμ : 0 < μ) (V : List Bool 
             exact (evalRat_le_one true (shape B Z g)
               fun _ => Nat.cast_le.2 (Bool.toNat_le _)).trans
               (le_add_of_le_of_nonneg h1 (by positivity))
-          · have hle : (2 : ℚ) ^ κ * countFrom g V (p ++ List.ofFn m) ≤
-                μ * 2 ^ ((List.ofFn c).count true) * N := by
-              exact_mod_cast not_lt.1 fun h => hm (mem_filter.2 ⟨mem_univ m, h⟩)
-            have hle' : (μ : ℚ) ^ verifierMoves g * countFrom g V (p ++ List.ofFn m) /
+          · have hle' : (μ : ℚ) ^ verifierMoves g * countFrom g V (p ++ List.ofFn m) /
                 2 ^ ((List.ofFn c).count true) ≤ μ ^ (verifierMoves g + 1) * N / 2 ^ κ := by
               rw [div_le_div_iff₀ (by positivity) (by positivity), pow_succ]
-              linarith [mul_le_mul_of_nonneg_left hle
-                (pow_nonneg (Nat.cast_nonneg (α := ℚ) μ) (verifierMoves g))]
+              cast_nlinarith [not_lt.1 fun h => hm (mem_filter.2 ⟨mem_univ m, h⟩),
+                pow_nonneg (Nat.cast_nonneg (α := ℚ) μ) (verifierMoves g)]
             linarith [ih _ (hbB.trans hBK) (p ++ List.ofFn m)]
         · rw [decide_eq_false hloc, Bool.toNat_false, Nat.cast_zero, zero_mul]
           exact add_nonneg hsum_nonneg (by positivity)
@@ -422,11 +422,9 @@ theorem one_sub_le_value (B Z K : ℕ) (hBK : B ≤ K) (hZ : B + K ≤ Z) (V : L
               rw [sum_comm]
               refine sum_congr rfl fun β _ => ?_
               rw [← sum_filter, sum_const, smul_eq_mul, mul_comm]
-      obtain ⟨β, hβ, hβU⟩ : ∃ β ∈ range (B + 1), 2 ^ κ ≤ (B + 1) * (2 ^ β * #(U β)) := by
-        by_contra! hcon
-        have h1 := sum_lt_sum_of_nonempty nonempty_range_add_one hcon
-        rw [← mul_sum, sum_const, card_range, smul_eq_mul] at h1
-        exact h1.not_ge (Nat.mul_le_mul_left (B + 1) hsumU)
+      obtain ⟨β, hβ, hβU⟩ : ∃ β ∈ range (B + 1), 2 ^ κ ≤ (B + 1) * (2 ^ β * #(U β)) :=
+        exists_le_of_card_mul_le_sum nonempty_range_add_one <| by
+          rw [card_range, ← mul_sum]; exact Nat.mul_le_mul_left (B + 1) hsumU
       have hβB : β ≤ B := Nat.lt_succ_iff.1 (mem_range.1 hβ)
       let S : Finset (Fin (n + Z) → Bool) :=
         (U β ×ˢ (univ.filter fun z : Fin Z → Bool =>
@@ -477,8 +475,7 @@ theorem one_sub_le_value (B Z K : ℕ) (hBK : B ≤ K) (hZ : B + K ≤ Z) (V : L
       refine le_trans ?_ (sum_le_sum fun r _ => hpt r)
       rw [sum_sub_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
         Fintype.card_fin, nsmul_eq_mul, sum_boole, filter_mem_eq_inter, univ_inter]
-      push_cast
-      nlinarith
+      cast_nlinarith
     · rw [countFrom_prover] at hN
       obtain ⟨y, -, hy⟩ := exists_mem_eq_sup univ univ_nonempty
         fun y : Fin n → Bool => countFrom g V (p ++ List.ofFn y)
@@ -584,10 +581,7 @@ theorem computableInPolyTime_check {γ : Type} {encIn : γ ↪ List Bool}
   have hbound : PolyBounded (fun x => (encIn x).length)
       (fun x => 2 * ((encUnary (B x)).length + (encUnary (κ x)).length) +
         4 * ((encBits (p x)).length + (encGameShape (g x)).length + (encBits (w x)).length) + 8) :=
-    (((PolyBounded.const 2).mul (hB.polyBounded_length.add hκ.polyBounded_length)).add
-      ((PolyBounded.const 4).mul
-        ((hp.polyBounded_length.add hg.polyBounded_length).add hw.polyBounded_length))).add
-        (.const 8)
+    by growth_poly
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encCheckParam) (encB := encCheckState)
     (encA := encProd encGamePlayer encUnary) (encL := encGameShape)

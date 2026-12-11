@@ -13,8 +13,9 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.List.Count
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -811,13 +812,8 @@ theorem functionalPigeonhole_treelike_two_pow_bounds {m n : ℕ} (hnm : n < m) :
     Derivation.exists_size_le_two_pow_functionalPigeonhole hnm⟩
 
 private theorem eventually_logb_two_gt (M : ℝ) :
-    ∀ᶠ n : ℕ in Filter.atTop, M < Real.logb 2 (n : ℝ) := by
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
-  have htend : Filter.Tendsto (fun n : ℕ => Real.log (n : ℝ)) Filter.atTop Filter.atTop :=
-    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
-  filter_upwards [htend.eventually_gt_atTop (M * Real.log 2)] with n hn
-  rw [Real.logb, lt_div_iff₀ hlog2]
-  exact hn
+    ∀ᶠ n : ℕ in Filter.atTop, M < Real.logb 2 (n : ℝ) :=
+  ((Real.tendsto_logb_atTop one_lt_two).comp tendsto_natCast_atTop_atTop).eventually_gt_atTop M
 
 private theorem eventually_logb_lower_aux {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in Filter.atTop,
@@ -873,10 +869,9 @@ private theorem eventually_logb_lower_aux {ε : ℝ} (hε : 0 < ε) :
       exact mul_le_mul_of_nonneg_right hinv.le hn_pos.le
     linarith
   have hlog_base : (1 - ε' / 2) * Real.logb 2 (n : ℝ) ≤ Real.logb 2 ((n + 1 - h : ℕ) : ℝ) := by
-    have h1 : Real.logb 2 ((n : ℝ) / (K' : ℝ)) ≤ Real.logb 2 ((n + 1 - h : ℕ) : ℝ) :=
-      Real.logb_le_logb_of_le (by norm_num) (div_pos hn_pos hK'_real_pos) hbase_real
-    rw [Real.logb_div hn_pos.ne' hK'_real_pos.ne'] at h1
-    linarith
+    have hpos : (0 : ℝ) < ((n + 1 - h : ℕ) : ℝ) :=
+      (div_pos hn_pos hK'_real_pos).trans_le hbase_real
+    real_log [Real.logb, hlogK_le, hbase_real]
   have hpow_log : Real.logb 2 (((n + 1 - h) ^ h : ℕ) : ℝ) =
       (h : ℝ) * Real.logb 2 ((n + 1 - h : ℕ) : ℝ) := by
     rw [Nat.cast_pow, Real.logb_pow]
@@ -903,40 +898,18 @@ private theorem eventually_logb_upper_aux {ε : ℝ} (hε : 0 < ε) :
   have hM := eventually_logb_two_gt (max 1 (4 / ε))
   filter_upwards [hM, Filter.eventually_ge_atTop 2] with n hlogn hn
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-  have hn1_pos : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
   have h4_le : 4 ≤ ε * Real.logb 2 (n : ℝ) := by
     have hgt : 4 / ε < Real.logb 2 (n : ℝ) := lt_of_le_of_lt (le_max_right _ _) hlogn
     have hlt := (div_lt_iff₀ hε).1 hgt
     linarith
-  have h6_le : Real.logb 2 (6 : ℝ) ≤ 3 := by
-    have hle : (6 : ℝ) ≤ (2 : ℝ) ^ (3 : ℕ) := by norm_num
-    calc Real.logb 2 (6 : ℝ) ≤ Real.logb 2 ((2 : ℝ) ^ (3 : ℕ)) :=
-          Real.logb_le_logb_of_le (by norm_num) (by norm_num) hle
-      _ = 3 := by rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num)]; ring
-  have hn1_le : ((n + 1 : ℕ) : ℝ) ≤ 2 * (n : ℝ) := by
-    have : n + 1 ≤ 2 * n := by omega
-    exact_mod_cast this
-  have hlog_n1 : Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ 1 + Real.logb 2 (n : ℝ) := by
-    calc Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ Real.logb 2 (2 * (n : ℝ)) :=
-          Real.logb_le_logb_of_le (by norm_num) hn1_pos hn1_le
-      _ = Real.logb 2 2 + Real.logb 2 (n : ℝ) := Real.logb_mul (by norm_num) hn_pos.ne'
-      _ = 1 + Real.logb 2 (n : ℝ) := by rw [Real.logb_self_eq_one (by norm_num)]
-  have hexpand : Real.logb 2 ((6 * (n + 1) ^ n : ℕ) : ℝ) =
-      Real.logb 2 (6 : ℝ) + (n : ℝ) * Real.logb 2 ((n + 1 : ℕ) : ℝ) := by
-    rw [Nat.cast_mul, Nat.cast_pow, Real.logb_mul (by norm_num) (pow_pos hn1_pos n).ne',
-      Real.logb_pow]
-    norm_cast
-  rw [hexpand]
-  have h1 : (n : ℝ) * Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ (n : ℝ) + (n : ℝ) * Real.logb 2 (n : ℝ) := by
-    nlinarith
-  have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by
-    have : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-    linarith
-  have h3 : 4 * (n : ℝ) ≤ ε * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by
-    calc 4 * (n : ℝ) ≤ (ε * Real.logb 2 (n : ℝ)) * (n : ℝ) :=
-          mul_le_mul_of_nonneg_right h4_le hn_pos.le
-      _ = ε * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by ring
-  linarith
+  have hn1_le : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by cast_linarith
+  have hupper : Real.logb 2 ((6 * (n + 1) ^ n : ℕ) : ℝ) ≤
+      3 + (n : ℝ) + (n : ℝ) * Real.logb 2 (n : ℝ) := by
+    have h6 : (6 : ℝ) ≤ (2 : ℝ) ^ 3 := by norm_num
+    push_cast
+    real_log [Real.logb, h6, hn1_le]
+  have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by cast_linarith
+  nlinarith [mul_le_mul_of_nonneg_right h4_le hn_pos.le]
 
 /-- **Sharp `2 ^ ((1 - ε) n log₂ n)` lower bound for `PHP^m_n`** (uniformly in `m > n`): for
 every `ε > 0`, eventually in `n`, every tree-like resolution refutation of `PHP^m_n` (`m > n`)

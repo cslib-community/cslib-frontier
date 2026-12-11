@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
-import CslibFrontier.Foundations.Quantum.Measurement.Basis
+import CslibFrontier.Foundations.Quantum.Measurement.Readout
 import CslibFrontier.Foundations.Quantum.Pauli
 
 /-! Mixed-state POVM readout through ordinary module imports: biased mixtures, noncommuting

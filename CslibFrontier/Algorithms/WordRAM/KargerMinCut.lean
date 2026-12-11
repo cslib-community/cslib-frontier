@@ -255,14 +255,14 @@ theorem singleSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ} (hn : 2 ≤ n
       y.regs activeK = n ∧ y.regs targetT = 2 := by
   have hws := fits_workspace_of_logWidth_three hn hw
   have hm1 : (Data.init (r := 16) (n :: flattenMatrix W)).mem 1 = n := rfl
-  wram_exec [singleSetup, hm1]
+  wram_exec * [singleSetup, hm1]
   exact ⟨rfl, by wram_simp⟩
 
 theorem singlePost_exec {w wb : ℕ} {x : Data 16} (hwBase : x.regs wBase = wb)
     (h1 : Fits w 1) (hwb1 : Fits w (wb + 1)) :
     ∃ y : Data 16, Exec w singlePost x y 3 ∧
       y.mem = x.mem ∧ y.regs val1 = x.mem (wb + 1) := by
-  wram_exec [singlePost, hwBase]
+  wram_exec * [singlePost]
   exact ⟨rfl, by wram_simp⟩
 
 /-- **A single trial runs `karger`.** At word size `w ≥ logWidth 3 n` with
@@ -511,9 +511,9 @@ theorem ampTrialPost_exec {w wb i R : ℕ} {x : Data 22}
       y.regs trialIdx = i + 1 ∧
       y.regs bestVal =
         (if i = 0 then x.mem (wb + 1) else min (x.mem (wb + 1)) (x.regs bestVal)) := by
-  wram_exec -split [ampTrialPost, hwb]
+  wram_exec * -split [ampTrialPost, hwb]
   wram_call (minUpdate_exec (by decide) (by wram_simp)) with s₂ ⟨hm2, hbv2, hfr⟩
-  wram_exec [hfr one (by decide), hfr trialIdx (by decide), hti]
+  wram_exec * [hfr one (by decide), hfr trialIdx (by decide)]
   exact ⟨hm2, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, by wram_simp, by wram_simp [hbv2, hti]⟩
 
@@ -546,7 +546,7 @@ theorem ampTrialBody_law {w sb n R i : ℕ} {W : Fin n → Fin n → ℕ} {mem�
     wram_call (copyMatrixCode_exec hinv.regs_srcBase hinv.regs_wBase hinv.regs_matLen
       le_rfl h1 hwEnd hinv.src_matrix) with y_cp ⟨hmat_cp, hmod_cp,
         hwb_cp, hdb_cp, _, hn_cp, _, _, _, _⟩
-    wram_exec [hn_cp, hinv.regs_nOrig]
+    wram_exec * [hn_cp, hinv.regs_nOrig]
     wram_call (computeDegreesAndTotalAt_exec hr22
       (by wram_simp; exact hwb_cp) (by wram_simp; exact hdb_cp.trans hinv.regs_dBase)
       (by wram_simp) (by wram_simp) (le_refl n) (Or.inl (by omega)) h1 hwEnd hdEnd htot hmat_cp)
@@ -625,10 +625,9 @@ theorem ampCore_law {w sb n R : ℕ} {W : Fin n → Fin n → ℕ} {x : Data 22}
         ram[val1 ← nOrig * nOrig; matLen ← val1; wBase ← srcBase + matLen;
             dBase ← wBase + matLen; trialIdx ← #0; bestVal ← #0] x s₆ 6 ∧
       AmpInv w sb n R 0 W x.mem s₆ := by
-    wram_exec [hsb, hnOrig]
-    refine ⟨by wram_simp [hsb], by wram_simp, ?_, by wram_simp [hnOrig], by wram_simp,
-      by wram_simp [hnumT], by wram_simp, hsrc_mat, Modifies.refl _ _⟩
-    wram_simp; omega
+    wram_exec *
+    refine ⟨by wram_simp [hsb], by wram_simp, by wram_simp; omega, by wram_simp [hnOrig],
+      by wram_simp, by wram_simp [hnumT], by wram_simp, hsrc_mat, Modifies.refl _ _⟩
   have hloop := ampLoop_law (mem₀ := x.mem) hR hn hW h1 hdEnd hR_fit htot R 0 s₆
     (Nat.zero_add R) hinv₀
   rw [ite_eq_left rfl] at hloop
@@ -678,7 +677,7 @@ theorem amplifiedSetup_exec {w R n : ℕ} {W : Fin n → Fin n → ℕ}
   have hws := fits_workspace_of_logWidth_three hn hw
   have hm1 : (Data.init (r := 22) (R :: n :: flattenMatrix W)).mem 1 = R := rfl
   have hm2 : (Data.init (r := 22) (R :: n :: flattenMatrix W)).mem 2 = n := rfl
-  wram_exec [amplifiedSetup, hm1, hm2]
+  wram_exec * [amplifiedSetup, hm1, hm2]
   exact ⟨rfl, by wram_simp⟩
 
 /-- **`amplifiedCode` runs amplified Karger.** At word size `w ≥ logWidth 3 n` with `1 ≤ R`,
@@ -814,14 +813,13 @@ theorem highProbSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ}
   have hhp_fit := fits_highProbTrials_of_logWidth_three hn hw
   have hlog_lt : Nat.log 2 n < n := Nat.log_lt_self 2 (by omega)
   have hmul_le : n * (n - 1) ≤ n * n := Nat.mul_le_mul_left n (Nat.sub_le n 1)
-  have hdiv_le : n * (n - 1) / 2 ≤ n * (n - 1) := Nat.div_le_self _ _
   have hshr : (n * (n - 1)) >>> 1 = n * (n - 1) / 2 := by rw [Nat.shiftRight_eq_div_pow, pow_one]
   have hhp_eq : n * (n - 1) / 2 * (Nat.log 2 n + 2) = highProbTrials n := rfl
   have hm1 : (Data.init (r := 22) (n :: flattenMatrix W)).mem 1 = n := rfl
-  wram_exec [highProbSetup, hm1]
+  wram_exec * [highProbSetup, hm1]
   wram_call (logLoop_exec (w := w) (n := n) (by omega) (by wram_simp) (by wram_simp) (by wram_simp)
     (by wram_simp) (by fits) (by fits)) with s₅ ⟨hm5, ho5, hn5, hidx5⟩
-  wram_exec [ho5, hn5, hidx5, hshr, hhp_eq]
+  wram_exec * [hshr, hhp_eq]
   exact ⟨hm5, by wram_simp [hn5]⟩
 
 /-- The setup's `4 log₂ n + 13` instructions, the `highProbTrials n` trials'
