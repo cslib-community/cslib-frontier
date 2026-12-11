@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fin.Tuple.Sort
-public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Data.Fintype.Prod
 
 /-!
 # Four-pass column sort
@@ -159,6 +159,9 @@ theorem align_apply {d : ℕ} (a b : Fin c) (k : Fin d) :
     align c d (a, finProdFinEquiv (k, b)) =
       (b, Fin.cast (Nat.mul_comm c d) (finProdFinEquiv (a, k))) := by
   simp [align]
+
+private example : deal 2 2 (0, 1) = (1, 0) ∧ deal 2 2 (1, 2) = (0, 3) := by decide
+private example : align 2 2 (1, 0) = (0, 2) ∧ align 2 2 (1, 3) = (1, 3) := by decide
 
 private theorem spread {d : ℕ} (x : Grid c (d * c) → α) (a b : Fin c)
     (i j : Fin (d * c)) (hij : i.val + c ≤ j.val) :
