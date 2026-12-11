@@ -43,9 +43,9 @@ register_result "kirshner-samorodnitsky-moment-and-tail" where
     ksGamma, and the upper tail bound Pr[|f| ≥ ‖f‖₂ exp(|ι|(τ(w/|ι|, y) - h(w/|ι|)/2))] ≤ \
     exp(|ι|(h(y) - log 2)) for 0 < w, 2 w ≤ |ι|, f ≠ 0, and 0 ≤ y ≤ 1/2 (Theorem 1.5 eq. (6); \
     the hypothesis 0 < w and f ≠ 0 rule out the printed degree-0/y=0 counterexample f ≡ 1, and \
-    dens_gt_le_exp_binEntropy_sub_log_two drops f ≠ 0 for the strict event). Lower bounds showing \
-    near-tightness for Krawtchouk polynomials (second parts of Theorem 1.3 and Theorem 1.5) are \
-    not formalized here."
+    dens_gt_le_exp_binEntropy_sub_log_two drops both 0 < w and f ≠ 0 for the strict event). Lower \
+    bounds showing near-tightness for Krawtchouk polynomials (second parts of Theorem 1.3 and \
+    Theorem 1.5) are not formalized here."
 
 register_result "saglam-linear-codes-beyond-gv" where
   title := "Binary linear codes exceeding the Gilbert–Varshamov bound by Ω(n)"

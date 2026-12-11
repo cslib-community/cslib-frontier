@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky
 public import CslibFrontier.Foundations.Data.Code.OddCircuitFourier
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
@@ -21,6 +20,7 @@ import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Sqrt
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
 /-!
 # Fourier estimates for the punctured Hamming ball
@@ -101,13 +101,6 @@ theorem sum_charSum_sq (B : Finset (ι → ZMod 2)) :
     have hneg : -x' = x' := funext fun i => ZMod.neg_eq_self_mod_two _
     rw [← sub_eq_zero (a := x), sub_eq_add_neg, hneg]
   simp [heq, hx]
-
-/-- `μ̂ = charSum B / |B|` is the Fourier expansion with coefficients `1 / |B|` on `B`. -/
-theorem charSum_div_card_eq (B : Finset (ι → ZMod 2)) (y : ι → ZMod 2) :
-    charSum B y / #B = ∑ x, (if x ∈ B then (#B : ℝ)⁻¹ else 0) * (-1 : ℝ) ^ (y ⬝ᵥ x).val := by
-  simp only [ite_mul, zero_mul]
-  rw [sum_ite_mem, Finset.univ_inter, charSum, sum_div]
-  exact sum_congr rfl fun x _ => by ring
 
 end Parseval
 
@@ -357,7 +350,7 @@ theorem moment_le_puncturedBall (hw0 : 0 < w) (hwn : 2 * w < n) {c K : ℝ} (hc0
   intro B
   obtain ⟨hV, hdegB, hpar, hsq⟩ := puncturedBall_facts (n := n) hw0 (by omega)
   let f : (Fin n → Bool) → ℝ := fun y => charSum B (fun i => BitString.bitEquiv.symm (y i)) / #B
-  have hKS := BitString.expect_abs_pow_three_le_of_lowDegree (ι := Fin n) hw0 (by simpa using hwn)
+  have hKS := BitString.expect_abs_pow_three_le_of_lowDegree (ι := Fin n) (by simpa using hwn.le)
     (charSum_div_card_comp_mem_lowDegree hdegB)
   have hcardB : (Fintype.card (Fin n → Bool) : ℝ) = 2 ^ n := by simp
   have hE3 : (Finset.univ.expect fun y => |f y| ^ 3) = (∑ y, |charSum B y / #B| ^ 3) / 2 ^ n := by
@@ -469,42 +462,46 @@ theorem tail_le_puncturedBall (hw0 : 0 < w) {ε K : ℝ} (hε : 0 < ε)
   have hnpos : (0 : ℝ) < n := hε2pos.trans_le hnε
   have hwn' : (2 * w : ℝ) < n := by linarith only [hρ, mul_pos hε hnpos]
   have hwn : 2 * w < n := by exact_mod_cast hwn'
-  obtain ⟨hV, hdegB, hpar, hsq⟩ := puncturedBall_facts (n := n) hw0 (by omega)
+  obtain ⟨-, hdegB, hpar, hsq⟩ := puncturedBall_facts (n := n) hw0 (by omega)
   have hn2 : (2 : ℝ) ≤ n := by exact_mod_cast (show 2 ≤ n by omega)
-  have hlg : 1 ≤ logb 2 n := by rw [le_logb_iff_rpow_le one_lt_two hnpos, rpow_one]; exact hn2
-  have hKpos : 0 < K := hε2pos.trans_le hK
+  have hlg : 1 ≤ logb 2 n := by
+    rw [le_logb_iff_rpow_le one_lt_two hnpos, rpow_one]
+    exact hn2
   have hwpos : (0 : ℝ) < w := zero_lt_one.trans_le hw1
   have hlgpos : 0 < logb 2 n := zero_lt_one.trans_le hlg
-  have hu0 : 0 < logb 2 n / w := div_pos hlgpos hwpos
   have huK : logb 2 n / w ≤ ε ^ 2 / 2 := by
     have h1 : logb 2 n / w ≤ 1 / K := by
-      rw [div_le_div_iff₀ hwpos hKpos, one_mul, mul_comm]; exact hKw
+      rw [div_le_div_iff₀ hwpos (hε2pos.trans_le hK), one_mul, mul_comm]
+      exact hKw
     exact h1.trans ((one_div_le_one_div_of_le hε2pos hK).trans_eq (one_div_div _ _))
   have hnu : 1 / (n : ℝ) ≤ logb 2 n / w := by
     rw [div_le_div_iff₀ hnpos hwpos, one_mul]
     linarith only [hwn', hw1, mul_le_mul_of_nonneg_right hlg hnpos.le]
-  have hεhalf : ε < 1 / 2 :=
-    sub_pos.mp (pos_of_mul_pos_left (hwpos.trans_le hρ) hnpos.le)
-  have hε1 : ε ^ 2 < 1 / 4 := (pow_lt_pow_left₀ hεhalf hε.le two_ne_zero).trans_eq (by norm_num)
+  have hε1 : ε ^ 2 < 1 / 4 :=
+    (pow_lt_pow_left₀ (sub_pos.mp (pos_of_mul_pos_left (hwpos.trans_le hρ) hnpos.le)) hε.le
+      two_ne_zero).trans_eq (by norm_num)
   set y : ℝ := (⌈n * (logb 2 n / w)⌉₊ : ℝ) / n
   have hky1 : logb 2 n / w ≤ y := by
-    rw [le_div_iff₀ hnpos, mul_comm]; exact Nat.le_ceil _
+    rw [le_div_iff₀ hnpos, mul_comm]
+    exact Nat.le_ceil _
   have hky2 : y ≤ 2 * (logb 2 n / w) := by
     rw [div_le_iff₀ hnpos]
-    have hceil := Nat.ceil_lt_add_one (mul_nonneg hnpos.le hu0.le)
+    have hceil := Nat.ceil_lt_add_one (mul_nonneg hnpos.le (div_pos hlgpos hwpos).le)
     rw [div_le_iff₀ hnpos] at hnu
     linarith only [hceil, hnu]
-  have hy0 : 0 < y := hu0.trans_le hky1
+  have hy0 : 0 < y := (div_pos hlgpos hwpos).trans_le hky1
   have hyε : y ≤ ε ^ 2 :=
     hky2.trans
       ((mul_le_mul_of_nonneg_left huK zero_le_two).trans_eq (mul_div_cancel₀ _ two_ne_zero))
-  have hρ0 : 0 ≤ (w : ℝ) / n := div_nonneg hwpos.le hnpos.le
-  have hρε : (w : ℝ) / n ≤ 1 / 2 - ε := by rw [div_le_iff₀ hnpos]; exact hρ
-  -- Apply the unconditional Kirshner–Samorodnitsky tail bound via the `ZMod 2` ↔ `Bool` bridge
+  have hρε : (w : ℝ) / n ≤ 1 / 2 - ε := by
+    rw [div_le_iff₀ hnpos]
+    exact hρ
   let f : (Fin n → Bool) → ℝ := fun z => charSum B (fun i => BitString.bitEquiv.symm (z i)) / #B
-  have hKS := BitString.dens_gt_le_exp_binEntropy_sub_log_two (ι := Fin n) hw0
-    (by simpa using hwn) (charSum_div_card_comp_mem_lowDegree hdegB) hy0.le
-    (by simpa only [Fintype.card_fin] using hyε.trans (sq_le_half_sub_sqrt hε.le hρ0 hρε))
+  have hKS := BitString.dens_gt_le_exp_binEntropy_sub_log_two (ι := Fin n) (by simpa using hwn.le)
+    (charSum_div_card_comp_mem_lowDegree hdegB) hy0.le
+    (by
+      simpa only [Fintype.card_fin] using
+        hyε.trans (sq_le_half_sub_sqrt hε.le (by positivity) hρε))
   have hcardB : (Fintype.card (Fin n → Bool) : ℝ) = 2 ^ n := by simp
   have hnormf : lpNorm 2 f = √((#B : ℝ)⁻¹) := by
     dsimp only [f]
@@ -514,29 +511,17 @@ theorem tail_le_puncturedBall (hw0 : 0 < w) {ε K : ℝ} (hε : 0 < ε)
   have hwy : log n ≤ w * y :=
     (log_le_logb_two (one_le_two.trans hn2)).trans ((mul_div_cancel₀ _ hwpos.ne').symm.trans_le
       (mul_le_mul_of_nonneg_left hky1 hwpos.le))
-  have hthr := threshold_le hn2 hρ0 (hρε.trans_lt (sub_lt_self _ hε)) hy0.le
+  have hthr := threshold_le hn2 (by positivity) (hρε.trans_lt (sub_lt_self _ hε)) hy0.le
     (hyε.trans (hε1.le.trans (by norm_num))) hwy hsq
-  refine le_trans ?_ (exp_binEntropy_le_rpow hwpos hlgpos
+  refine le_trans (le_trans ?_ hKS) (exp_binEntropy_le_rpow hwpos hlgpos
     (huK.trans ((div_le_iff₀ two_pos).mpr (hε1.le.trans (by norm_num)))) hky1 hky2
     (hyε.trans_lt (hε1.trans (by norm_num))) hnpos.le)
-  refine le_trans ?_ hKS
-  -- Relate the `ZMod 2` count to the `Bool` density
-  have hcard_eq :
-      #{z : Fin n → ZMod 2 | 1 / (n : ℝ) < |charSum B z / #B|} =
-        #{z : Fin n → Bool | 1 / (n : ℝ) < |f z|} := by
-    refine card_bij (fun z _ => fun i => BitString.bitEquiv (z i))
-      (fun z hz => by
-        simp only [mem_filter, Finset.mem_univ, true_and, f] at hz ⊢
-        simpa using hz)
-      (fun z₁ _ z₂ _ h => funext fun i => BitString.bitEquiv.injective (congrFun h i))
-      (fun z hz => ⟨fun i => BitString.bitEquiv.symm (z i), by
-        simp only [mem_filter, Finset.mem_univ, true_and, f] at hz ⊢
-        exact hz, funext fun i => by simp⟩)
-  have hdens_eq :
-      ((#{z : Fin n → Bool | 1 / (n : ℝ) < |f z|} : ℝ) / 2 ^ n) =
-        (dens ({z : Fin n → Bool | 1 / (n : ℝ) < |f z|} : Finset _) : ℝ) := by
-    rw [Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, hcardB]
-  rw [hcard_eq, hdens_eq]
+  have hcard_eq : #{z : Fin n → ZMod 2 | 1 / (n : ℝ) < |charSum B z / #B|} =
+      #{z : Fin n → Bool | 1 / (n : ℝ) < |f z|} :=
+    card_equiv (Equiv.piCongrRight fun _ => BitString.bitEquiv.toEquiv) fun z => by simp [f]
+  rw [hcard_eq, show ((#{z : Fin n → Bool | 1 / (n : ℝ) < |f z|} : ℝ) / 2 ^ n) =
+      (dens ({z : Fin n → Bool | 1 / (n : ℝ) < |f z|} : Finset _) : ℝ) by
+        rw [Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, hcardB]]
   exact_mod_cast dens_le_dens fun z hz => by
     simp only [mem_filter, Finset.mem_univ, true_and] at hz ⊢
     exact hthr.trans_lt hz

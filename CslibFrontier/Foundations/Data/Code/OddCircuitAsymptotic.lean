@@ -100,32 +100,22 @@ private theorem tail_term_le {n w V τ δ ζ K : ℝ} (hV : 0 < V) (hn : 0 < n) 
     (hlg : 0 < logb 2 n) (hw : K * logb 2 n ≤ w) (hK : 16 / (ζ * δ) ^ 2 ≤ K) :
     V * exp τ * (2 : ℝ) ^ (-n + 2 * n * (logb 2 n / w) * logb 2 (exp 1 * w / logb 2 n)) ≤ 1 := by
   have hζδ : 0 < ζ * δ := mul_pos hζ0 hδ
-  have hK0 : 0 < K := lt_of_lt_of_le (by positivity) hK
-  have hw0 : 0 < w := lt_of_lt_of_le (by positivity) hw
+  have hw0 : 0 < w := lt_of_lt_of_le (mul_pos (lt_of_lt_of_le (by positivity) hK) hlg) hw
   set u := logb 2 n / w with hu
   have hu0 : 0 < u := by positivity
   have huK : u ≤ (ζ * δ) ^ 2 / 16 := by
-    have h1 : u ≤ 1 / K := by
-      rw [hu, div_le_div_iff₀ hw0 hK0]; linarith
-    have h2 : 1 / K ≤ 1 / (16 / (ζ * δ) ^ 2) := one_div_le_one_div_of_le (by positivity) hK
-    rw [one_div_div] at h2
-    linarith
+    rw [hu, div_le_div_iff₀ hw0 (by norm_num)]
+    have hK' : 16 ≤ K * (ζ * δ) ^ 2 := by rwa [div_le_iff₀ (sq_pos_of_pos hζδ)] at hK
+    nlinarith [mul_le_mul_of_nonneg_right hw (sq_nonneg (ζ * δ))]
   have hsq : √u ≤ ζ * δ / 4 := by real_log [huK]
   have hlu := mul_log_exp_one_div_le hu0
   have hn1 : 1 < n := (log_pos_iff hn.le).1 <| by
     rwa [logb, div_pos_iff_of_pos_right (log_pos one_lt_two)] at hlg
   rw [two_rpow_tail_eq hn1 hw0, ← hu]
   have h2nu : 2 * n * (u * log (exp 1 / u)) ≤ ζ * (n * log 2 - log V) := by
-    have h1 : 2 * n * (u * log (exp 1 / u)) ≤ 4 * n * √u := by nlinarith
-    have h2 : 4 * n * √u ≤ ζ * δ * n := by nlinarith
     have h3 : ζ * (δ * n) ≤ ζ * (n * log 2 - log V) := mul_le_mul_of_nonneg_left hR hζ0.le
-    linarith
-  have hlog_neg : log V + τ + n * (2 * u * log (exp 1 / u) - log 2) ≤ 0 := by linarith
-  have hrew : V * exp τ * exp (n * (2 * u * log (exp 1 / u) - log 2)) =
-      exp (log V + τ + n * (2 * u * log (exp 1 / u) - log 2)) := by
-    rw [exp_add, exp_add, exp_log hV]
-  rw [hrew]
-  exact exp_le_one_iff.2 hlog_neg
+    nlinarith
+  real_log [h2nu, hτ]
 
 /-- Some power of two puts `τ = V / 2 ^ m` in `[(1 - ζ) R / 2, (1 - ζ) R)` when
 `0 < (1 - ζ) R ≤ V`. -/
