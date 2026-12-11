@@ -378,25 +378,36 @@ end CslibFrontierTests.QueryReplaySupplierChunk
 
 namespace CslibFrontierTests.NodeReply
 
-open Turing MultiTapePTM.BlockComputation NativeBlockCodec
+open Turing MultiTapeTM MultiTapePTM.BlockComputation NativeBlockCodec
 
-private def leafArgs : NodeReply.Args := ((0, 0, []), (2 ^ 14, 2, 7))
+-- `InitialVector.encArgs` and `NodeReply.encArgs` preserve the exact former tuple encodings.
+example (a : InitialVector.Args) :
+    InitialVector.encArgs a =
+      encProd encNat (encProd encNat encNat) (a.limit, a.chunkWidth, a.length) :=
+  rfl
 
-example : InitialVector.values QueryReplayGate.reader code (2 ^ 14, 2, 7) =
+example (a : NodeReply.Args) :
+    NodeReply.encArgs a =
+      encProd ImplicitPath.encWalkArgs InitialVector.encArgs (a.address, a.vector) :=
+  rfl
+
+private def leafArgs : NodeReply.Args := ⟨⟨0, 0, []⟩, ⟨2 ^ 14, 2, 7⟩⟩
+
+example : InitialVector.values QueryReplayGate.reader code ⟨2 ^ 14, 2, 7⟩ =
     [3, 0, 0, 0, 0, 0, 0] := by decide
-example : InitialVector.values QueryReplayGate.reader code (1, 2, 1000000000) = [3] := by decide
-example : InitialVector.values QueryReplayGate.reader code (0, 2, 1000000000) = [] := by decide
+example : InitialVector.values QueryReplayGate.reader code ⟨1, 2, 1000000000⟩ = [3] := by decide
+example : InitialVector.values QueryReplayGate.reader code ⟨0, 2, 1000000000⟩ = [] := by decide
 example : NodeReply.reply QueryReplayGate.reader code leafArgs =
     ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, []), (0, 2, 7)) =
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, []⟩, ⟨0, 2, 7⟩⟩ =
     ⟨2, []⟩ := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0]), (2 ^ 14, 2, 7)) =
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, [0]⟩, ⟨2 ^ 14, 2, 7⟩⟩ =
     ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [4]), (2 ^ 14, 2, 7)) =
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, [4]⟩, ⟨2 ^ 14, 2, 7⟩⟩ =
     ⟨0, []⟩ := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0, 0]), (2 ^ 14, 2, 7)) =
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, [0, 0]⟩, ⟨2 ^ 14, 2, 7⟩⟩ =
     ⟨0, []⟩ := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 0, []), (1, 2, 1000000000)) =
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 0, []⟩, ⟨1, 2, 1000000000⟩⟩ =
     ⟨0, []⟩ := by decide
 
 end CslibFrontierTests.NodeReply
