@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BranchingProgram.WidthBPSharpSAT
+public import CslibFrontier.Computability.BranchingProgram.WidthBP
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.SumIndicator
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -38,7 +38,7 @@ arbitrary variable permutations `π`) and proves three original results:
    `w`, a single polynomial-time multi-tape Turing machine computes `P.satCount` on every
    `k`-pass fixed-order `WidthBPInstance` with `P.width ≤ w` via a base-`w` pull dynamic program
    over `w ^ (k - 1)` pass-boundary state tuples.
-3. **Monochromatic rectangle cover and exponential width lower bound on `BitString.dotProduct`**
+3. **Monochromatic rectangle cover and exponential width lower bound on `dotProduct`**
    (`WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered`,
    `two_pow_le_width_pow_of_kPassOrdered_dotProduct`): any `k`-pass fixed-order `WidthBPInstance`
    on `m + m` inputs admits a cover of `BitString m × BitString m` by at most
@@ -63,7 +63,7 @@ arbitrary variable permutations `π`) and proves three original results:
 * `Cslib.BranchingPrograms.WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered`:
   monochromatic rectangle cover of size `≤ 2 * (max 1 P.width) ^ (2 * k - 1)` (for `k ≥ 1`).
 * `Cslib.BranchingPrograms.two_pow_le_width_pow_of_kPassOrdered_dotProduct`: unconditional
-  `2 ^ m ≤ 2 * (max 1 P.width) ^ (2 * k - 1)` width lower bound on `BitString.dotProduct`.
+  `2 ^ m ≤ 2 * (max 1 P.width) ^ (2 * k - 1)` width lower bound on `dotProduct`.
 -/
 
 public section
@@ -378,60 +378,6 @@ private theorem sorted_pass_split (n : ℕ) {pass : List WidthBPStep}
 
 /-! ### Base-`w` tuple encoding and `k`-pass pull-DP exact `#SAT` -/
 
-private def decodeDigit (w code p : ℕ) : ℕ :=
-  (code / w ^ p) % w
-
-private def encodeDigits (w : ℕ) : ℕ → (ℕ → ℕ) → ℕ
-  | 0, _ => 0
-  | k + 1, f => f 0 + w * encodeDigits w k fun i => f (i + 1)
-
-private theorem encodeDigits_congr {w : ℕ} :
-    ∀ (m : ℕ) {f₁ f₂ : ℕ → ℕ}, (∀ p < m, f₁ p = f₂ p) →
-      encodeDigits w m f₁ = encodeDigits w m f₂
-  | 0, _, _, _ => rfl
-  | m + 1, f₁, f₂, hf => by
-    simp only [encodeDigits, hf 0 (Nat.zero_lt_succ m)]
-    congr 2; exact encodeDigits_congr m fun p hp => hf (p + 1) (Nat.succ_lt_succ hp)
-
-private theorem encodeDigits_lt {w : ℕ} (k : ℕ) {f : ℕ → ℕ} (hf : ∀ p < k, f p < w) :
-    encodeDigits w k f < w ^ k := by
-  induction k generalizing f with
-  | zero => simp only [encodeDigits, pow_zero, Nat.zero_lt_one]
-  | succ k ih =>
-    simp only [encodeDigits, pow_succ']
-    have h0 : f 0 < w := hf 0 (Nat.zero_lt_succ k)
-    have hrest : encodeDigits w k (fun i => f (i + 1)) + 1 ≤ w ^ k :=
-      ih fun p hp => hf (p + 1) (Nat.succ_lt_succ hp)
-    have hmul := Nat.mul_le_mul_left w hrest
-    nlinarith
-
-private theorem decodeDigit_encodeDigits {w : ℕ} (k : ℕ) {f : ℕ → ℕ}
-    (hf : ∀ p < k, f p < w) {p : ℕ} (hp : p < k) :
-    decodeDigit w (encodeDigits w k f) p = f p := by
-  induction k generalizing f p with
-  | zero => omega
-  | succ k ih =>
-    have h0 : f 0 < w := hf 0 (Nat.zero_lt_succ k)
-    cases p with
-    | zero =>
-      simp only [decodeDigit, encodeDigits, pow_zero, Nat.div_one, Nat.add_mul_mod_self_left,
-        Nat.mod_eq_of_lt h0]
-    | succ p =>
-      simp only [decodeDigit, encodeDigits, pow_succ']
-      rw [← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ (Nat.zero_lt_of_lt h0),
-        Nat.div_eq_of_lt h0, Nat.zero_add]
-      exact ih (fun i hi => hf (i + 1) (Nat.succ_lt_succ hi)) (Nat.lt_of_succ_lt_succ hp)
-
-private theorem encodeDigits_decodeDigit {w : ℕ} (k : ℕ) {code : ℕ} (hc : code < w ^ k) :
-    encodeDigits w k (decodeDigit w code) = code := by
-  induction k generalizing code with
-  | zero => simp only [pow_zero] at hc; simp only [encodeDigits]; omega
-  | succ k ih =>
-    simp only [encodeDigits, decodeDigit, pow_zero, Nat.div_one]
-    have hshift : (fun i => (code / w ^ (i + 1)) % w) = decodeDigit w (code / w) :=
-      funext fun i => by simp only [decodeDigit, pow_succ', ← Nat.div_div_eq_div_mul]
-    rw [hshift, ih (Nat.div_lt_of_lt_mul (by simpa only [pow_succ'] using hc)), Nat.mod_add_div]
-
 private theorem foldl_congr_mem {α β : Type*} {f g : β → α → β} {l : List α} {init : β}
     (h : ∀ b, ∀ a ∈ l, f b a = g b a) : l.foldl f init = l.foldl g init := by
   induction l generalizing init with
@@ -459,18 +405,20 @@ private def passTailStep (w₀ n : ℕ) (pass : List WidthBPStep) (u : ℕ) : �
 
 private def advanceCode (k w : ℕ) (P : WidthBPInstance) (passes : List (List WidthBPStep))
     (i : ℕ) (bit : Bool) (u : ℕ) : ℕ :=
-  encodeDigits w k fun p => passBucketStep P.width (passes.getD p []) i bit (decodeDigit w u p)
+  Nat.ofDigits w (List.ofFn fun p : Fin k =>
+    passBucketStep P.width (passes.getD p.val []) i bit (Cslib.Radix.digit w u p.val))
 
 private def tailCode (k w : ℕ) (P : WidthBPInstance) (passes : List (List WidthBPStep))
     (u : ℕ) : ℕ :=
-  encodeDigits w k fun p => passTailStep P.width P.numInputs (passes.getD p []) (decodeDigit w u p)
+  Nat.ofDigits w (List.ofFn fun p : Fin k =>
+    passTailStep P.width P.numInputs (passes.getD p.val []) (Cslib.Radix.digit w u p.val))
 
 private def kPassStartF (w : ℕ) (P : WidthBPInstance) (bnd : ℕ) : ℕ → ℕ
   | 0 => P.startState % P.width
-  | p + 1 => decodeDigit w bnd p
+  | p + 1 => Cslib.Radix.digit w bnd p
 
 private def kPassInitCode (k w : ℕ) (P : WidthBPInstance) (bnd : ℕ) : ℕ :=
-  encodeDigits w k (kPassStartF w P bnd)
+  Nat.ofDigits w (List.ofFn fun p : Fin k => kPassStartF w P bnd p.val)
 
 private def kPassInitDP (k w : ℕ) (P : WidthBPInstance) (bnd : ℕ) : List ℕ :=
   (List.range (w ^ k)).map fun v => if v == kPassInitCode k w P bnd then 1 else 0
@@ -486,13 +434,14 @@ private def kPassFinalize (k w : ℕ) (P : WidthBPInstance) (passes : List (List
     (bnd : ℕ) (dp : List ℕ) : ℕ :=
   ((List.range (w ^ k)).map fun u =>
     let u' := tailCode k w P passes u
-    let okBnd := (List.range (k - 1)).all fun p => decodeDigit w u' p == decodeDigit w bnd p
-    let okAcc := P.acceptStates.any (· == decodeDigit w u' (k - 1))
+    let okBnd := (List.range (k - 1)).all fun p =>
+      Cslib.Radix.digit w u' p == Cslib.Radix.digit w bnd p
+    let okAcc := P.acceptStates.any (· == Cslib.Radix.digit w u' (k - 1))
     if okBnd && okAcc then dp.getD u 0 else 0).sum
 
 private def kPassCountForBnd (k w : ℕ) (P : WidthBPInstance) (passes : List (List WidthBPStep))
     (bnd : ℕ) : ℕ :=
-  if (List.range (k - 1)).all (fun p => decide (decodeDigit w bnd p < P.width)) then
+  if (List.range (k - 1)).all (fun p => decide (Cslib.Radix.digit w bnd p < P.width)) then
     kPassFinalize k w P passes bnd
       (((kPassDPStep k w (P, passes))^[P.numInputs] (0, kPassInitDP k w P bnd)).2)
   else 0
@@ -531,17 +480,18 @@ private theorem evalSteps_passPrefix_snoc {w₀ i : ℕ} (passes : List (List Wi
     rw [hlast, Fin.snoc_last]
 
 private theorem kPassDPStep_spec {k w : ℕ} (P : WidthBPInstance)
-    (hw₀ : 1 ≤ P.width) (hwle : P.width ≤ w) (passes : List (List WidthBPStep))
+    (hwle : P.width ≤ w) (passes : List (List WidthBPStep))
     (startF : ℕ → ℕ) (hstart : ∀ p < k, startF p < P.width) (i : ℕ) :
-    let initCode := encodeDigits w k startF
+    let initCode := Nat.ofDigits w (List.ofFn fun p : Fin k => startF p.val)
     let dp0 := (List.range (w ^ k)).map fun v => if v == initCode then 1 else 0
     ((kPassDPStep k w (P, passes))^[i] (0, dp0)).1 = i ∧
     ((kPassDPStep k w (P, passes))^[i] (0, dp0)).2.length = w ^ k ∧
     ∀ v < w ^ k,
       ((kPassDPStep k w (P, passes))^[i] (0, dp0)).2.getD v 0 =
         #{x : BitString i |
-          encodeDigits w k (fun p =>
-            WidthBPInstance.evalSteps P.width (passPrefix passes i p) x (startF p)) = v} := by
+          Nat.ofDigits w (List.ofFn fun p : Fin k =>
+            WidthBPInstance.evalSteps P.width (passPrefix passes i p.val) x (startF p.val)) =
+              v} := by
   intro initCode dp0
   induction i with
   | zero =>
@@ -550,7 +500,8 @@ private theorem kPassDPStep_spec {k w : ℕ} (P : WidthBPInstance)
     rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map, List.length_range] using hv),
       List.getElem_map, List.getElem_range]
     simp only [passPrefix, List.range_zero, List.flatMap_nil, WidthBPInstance.evalSteps,
-      List.foldl_nil, show encodeDigits w k startF = initCode from rfl]
+      List.foldl_nil, show Nat.ofDigits w (List.ofFn fun p : Fin k => startF p.val) = initCode
+        from rfl]
     by_cases hv0 : v = initCode
     · subst hv0
       simp only [beq_self_eq_true, ↓reduceIte, filter_true, card_univ, Fintype.card_unique]
@@ -565,18 +516,19 @@ private theorem kPassDPStep_spec {k w : ℕ} (P : WidthBPInstance)
     rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map, List.length_range] using hv),
       List.getElem_map, List.getElem_range]
     let codeI (x : BitString i) : ℕ :=
-      encodeDigits w k fun p =>
-        WidthBPInstance.evalSteps P.width (passPrefix passes i p) x (startF p)
-    have hdig_lt (x : BitString i) (p : ℕ) (hp : p < k) :
-        WidthBPInstance.evalSteps P.width (passPrefix passes i p) x (startF p) < w :=
-      (WidthBPStep.foldl_nextState_lt hw₀ _ _ (hstart p hp)).trans_le hwle
+      Nat.ofDigits w (List.ofFn fun p : Fin k =>
+        WidthBPInstance.evalSteps P.width (passPrefix passes i p.val) x (startF p.val))
+    have hdig_lt (x : BitString i) (p : Fin k) :
+        WidthBPInstance.evalSteps P.width (passPrefix passes i p.val) x (startF p.val) < w :=
+      (WidthBPStep.foldl_nextState_lt _ _ (hstart p.val p.isLt)).trans_le hwle
     have hsnoc (x : BitString i) (bit : Bool) :
-        encodeDigits w k (fun p =>
-          WidthBPInstance.evalSteps P.width (passPrefix passes (i + 1) p)
-            (Fin.snoc x bit) (startF p)) =
+        Nat.ofDigits w (List.ofFn fun p : Fin k =>
+          WidthBPInstance.evalSteps P.width (passPrefix passes (i + 1) p.val)
+            (Fin.snoc x bit) (startF p.val)) =
           advanceCode k w P passes i bit (codeI x) :=
-      encodeDigits_congr k fun p hp => by
-        rw [evalSteps_passPrefix_snoc, decodeDigit_encodeDigits k (hdig_lt x) hp]
+      congrArg (Nat.ofDigits w) (List.ofFn_inj.2 (funext fun p => by
+        rw [evalSteps_passPrefix_snoc, Cslib.Radix.digit_eq_div_pow_mod,
+          Nat.ofDigits_ofFn_div_mod _ (hdig_lt x) p]))
     have hbit (bit : Bool) :
         ∑ u ∈ Finset.range (w ^ k),
           (if (advanceCode k w P passes i bit u == v) = true then st.2.getD u 0 else 0) =
@@ -586,7 +538,7 @@ private theorem kPassDPStep_spec {k w : ℕ} (P : WidthBPInstance)
           ∑ u ∈ Finset.range (w ^ k),
             if advanceCode k w P passes i bit u = v then #{x : BitString i | codeI x = u} else 0 :=
         sum_congr rfl fun u hu => by simp only [hdp u (mem_range.1 hu), beq_iff_eq]; rfl
-      rw [heq, sum_range_ite_card_fiber (fun x => encodeDigits_lt k (hdig_lt x)),
+      rw [heq, sum_range_ite_card_fiber (fun x => Nat.ofDigits_ofFn_lt _ (hdig_lt x)),
         Finset.card_filter]
     rw [List.sum_map_range_eq_sum_range, sum_add_distrib, hbit false, hbit true, add_comm,
       ← Fintype.sum_bool (f := fun b =>
@@ -626,6 +578,129 @@ private theorem evalSteps_passesPrefix_succ {n w : ℕ} (passes : List (List Wid
   simp only [List.range_succ, List.map_append, List.map_singleton, List.flatten_append,
     List.flatten_singleton, WidthBPInstance.evalSteps, List.foldl_append]
 
+private theorem evalSteps_passes_eq_of_boundary {n w m : ℕ} (passes : List (List WidthBPStep))
+    (x : BitString n) (s₀ : ℕ) (g : ℕ → ℕ) (hg0 : g 0 = s₀)
+    (hstep : ∀ p < m, WidthBPInstance.evalSteps w (passes.getD p []) x (g p) = g (p + 1)) :
+    ∀ p ≤ m, WidthBPInstance.evalSteps w
+      (((List.range p).map fun q => passes.getD q []).flatten) x s₀ = g p := by
+  intro p hp
+  induction p with
+  | zero =>
+    simpa only [List.range_zero, List.map_nil, List.flatten_nil,
+      WidthBPInstance.evalSteps, List.foldl_nil] using hg0.symm
+  | succ p ih =>
+    rw [evalSteps_passesPrefix_succ, ih (by omega), hstep p (by omega)]
+
+private theorem kPassCountForBnd_eq {k w : ℕ} {P : WidthBPInstance}
+    (hw0 : P.width ≠ 0) (hwle : P.width ≤ w) (hk0 : k ≠ 0) (hk : P.IsKPassOrdered k)
+    {bnd : ℕ} (hbnd : bnd < w ^ (k - 1)) :
+    let passes := splitPasses P.steps
+    let bndCodeOf (x : BitString P.numInputs) : ℕ :=
+      Nat.ofDigits w (List.ofFn fun p : Fin (k - 1) =>
+        WidthBPInstance.evalSteps P.width
+          (((List.range (p.val + 1)).map fun q => passes.getD q []).flatten) x
+          (P.startState % P.width))
+    kPassCountForBnd k w P passes bnd =
+      #{x ∈ univ.filter (fun x : BitString P.numInputs => P.eval x = true) |
+        bndCodeOf x = bnd} := by
+  intro passes bndCodeOf
+  have hw1 : 1 ≤ P.width := Nat.pos_of_ne_zero hw0
+  have hk1 : 1 ≤ k := Nat.pos_of_ne_zero hk0
+  let bndState (x : BitString P.numInputs) (p : ℕ) : ℕ :=
+    WidthBPInstance.evalSteps P.width (((List.range p).map fun q => passes.getD q []).flatten) x
+      (P.startState % P.width)
+  have hbnd_lt (x : BitString P.numInputs) (p : ℕ) : bndState x p < P.width :=
+    WidthBPStep.foldl_nextState_lt _ _ (Nat.mod_lt _ hw1)
+  have hdig_bnd (x : BitString P.numInputs) (p : Fin (k - 1)) :
+      Cslib.Radix.digit w (bndCodeOf x) p.val = bndState x (p.val + 1) :=
+    (Cslib.Radix.digit_eq_div_pow_mod ..).trans <|
+      Nat.ofDigits_ofFn_div_mod _ (fun q => (hbnd_lt x (q.val + 1)).trans_le hwle) p
+  rw [Finset.filter_filter, kPassCountForBnd]
+  by_cases hvalid :
+      (List.range (k - 1)).all fun p => decide (Cslib.Radix.digit w bnd p < P.width)
+  · rw [ite_eq_left hvalid]
+    have hstart : ∀ p < k, kPassStartF w P bnd p < P.width
+      | 0, _ => Nat.mod_lt _ hw1
+      | p + 1, hp =>
+        of_decide_eq_true (List.all_eq_true.1 hvalid p (List.mem_range.2 (by omega)))
+    let prefCode (x : BitString P.numInputs) : ℕ := Nat.ofDigits w (List.ofFn fun p : Fin k =>
+      WidthBPInstance.evalSteps P.width (passPrefix passes P.numInputs p.val) x
+        (kPassStartF w P bnd p.val))
+    have hdp : ∀ u < w ^ k,
+        ((kPassDPStep k w (P, passes))^[P.numInputs] (0, kPassInitDP k w P bnd)).2.getD u 0 =
+          #{x : BitString P.numInputs | prefCode x = u} :=
+      (kPassDPStep_spec P hwle passes (kPassStartF w P bnd) hstart P.numInputs).2.2
+    have hlt_all (x : BitString P.numInputs) (q : Fin k) :
+        WidthBPInstance.evalSteps P.width (passPrefix passes P.numInputs q.val) x
+          (kPassStartF w P bnd q.val) < P.width :=
+      WidthBPStep.foldl_nextState_lt _ _ (hstart q.val q.isLt)
+    have htail_eq (x : BitString P.numInputs) (p : Fin k) :
+        Cslib.Radix.digit w (tailCode k w P passes (prefCode x)) p.val =
+          WidthBPInstance.evalSteps P.width (passes.getD p.val []) x
+            (kPassStartF w P bnd p.val) := by
+      have hdec (q : Fin k) : Cslib.Radix.digit w (prefCode x) q.val =
+          WidthBPInstance.evalSteps P.width (passPrefix passes P.numInputs q.val) x
+            (kPassStartF w P bnd q.val) :=
+        (Cslib.Radix.digit_eq_div_pow_mod ..).trans <|
+          Nat.ofDigits_ofFn_div_mod _ (fun r => (hlt_all x r).trans_le hwle) q
+      rw [tailCode, Cslib.Radix.digit_eq_div_pow_mod, Nat.ofDigits_ofFn_div_mod _ (fun q =>
+          show passTailStep .. < w from
+            (WidthBPStep.foldl_nextState_lt _ _ (hdec q ▸ hlt_all x q)).trans_le hwle) p,
+        hdec p, ← evalSteps_pass_eq_tail]
+    have hmatch (x : BitString P.numInputs) :
+        (((List.range (k - 1)).all (fun p =>
+            Cslib.Radix.digit w (tailCode k w P passes (prefCode x)) p ==
+              Cslib.Radix.digit w bnd p)) &&
+          P.acceptStates.any (· ==
+            Cslib.Radix.digit w (tailCode k w P passes (prefCode x)) (k - 1))) = true ↔
+          P.eval x = true ∧ bndCodeOf x = bnd := by
+      have hstart_bnd : ∀ p < k, kPassStartF w P (bndCodeOf x) p = bndState x p
+        | 0, _ => rfl
+        | p + 1, hp => hdig_bnd x ⟨p, by omega⟩
+      have hbnd_iff :
+          ((List.range (k - 1)).all fun p =>
+            Cslib.Radix.digit w (tailCode k w P passes (prefCode x)) p ==
+              Cslib.Radix.digit w bnd p) = true ↔ bndCodeOf x = bnd := by
+        rw [List.all_eq_true]
+        refine ⟨fun hall => ?_, fun h => ?_⟩
+        · have heq := evalSteps_passes_eq_of_boundary (m := k - 1) passes x
+            (P.startState % P.width) (kPassStartF w P bnd) rfl fun p hp => by
+              rw [← htail_eq x ⟨p, by omega⟩]
+              exact beq_iff_eq.1 (hall p (List.mem_range.2 hp))
+          refine (congrArg (Nat.ofDigits w) (List.ofFn_inj.2 (funext fun p =>
+            heq (p.val + 1) p.isLt))).trans ?_
+          rw [Nat.ofDigits_ofFn_eq_sum]
+          simp only [kPassStartF]
+          rw [Fin.sum_univ_eq_sum_range (fun p => Cslib.Radix.digit w bnd p * w ^ p)]
+          simpa only [Nat.mul_comm, Nat.mod_eq_of_lt hbnd] using
+            Cslib.Radix.sum_digit_mul_pow w bnd (k - 1)
+        · subst h
+          intro p hp
+          rw [List.mem_range] at hp
+          rw [beq_iff_eq, htail_eq x ⟨p, by omega⟩, hstart_bnd p (by omega),
+            ← evalSteps_passesPrefix_succ]
+          exact (hdig_bnd x ⟨p, hp⟩).symm
+      rw [Bool.and_eq_true, hbnd_iff, and_comm]
+      refine and_congr_left ?_
+      rintro rfl
+      rw [htail_eq x ⟨k - 1, by omega⟩, hstart_bnd (k - 1) (by omega)]
+      dsimp only [bndState, WidthBPInstance.eval]
+      rw [← evalSteps_passesPrefix_succ, Nat.sub_add_cancel hk1, flatten_range_splitPasses hk,
+        ite_eq_right hw0]
+    dsimp only [kPassFinalize]
+    rw [List.sum_map_range_eq_sum_range,
+      sum_congr rfl fun u hu => by rw [hdp u (mem_range.1 hu)],
+      sum_range_ite_card_fiber (code := prefCode)
+        (fun x => Nat.ofDigits_ofFn_lt _ fun p => (hlt_all x p).trans_le hwle)]
+    congr 1
+    ext x
+    simp only [mem_filter, mem_univ, true_and, hmatch]
+  · rw [ite_eq_right hvalid]
+    refine (Finset.card_eq_zero.2 (Finset.filter_eq_empty_iff.2 ?_)).symm
+    rintro x _ ⟨_, rfl⟩
+    exact hvalid (List.all_eq_true.2 fun p hp =>
+      decide_eq_true (hdig_bnd x ⟨p, List.mem_range.1 hp⟩ ▸ hbnd_lt x (p + 1)))
+
 private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
     (hwle : P.width ≤ w) (hk : P.IsKPassOrdered k) :
     kPassSatCount k w P = P.satCount := by
@@ -643,113 +718,18 @@ private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
       · simp only [hacc, ↓reduceIte, filter_true, card_univ, Fintype.card_fun, Fintype.card_bool,
           Fintype.card_fin]
       · simp only [hacc, Bool.false_eq_true, ↓reduceIte, filter_false, card_empty]
-    · have hk1 : 1 ≤ k := Nat.pos_of_ne_zero hk0
-      rw [ite_eq_right (by simpa only [beq_iff_eq] using hk0)]
+    · rw [ite_eq_right (by simpa only [beq_iff_eq] using hk0)]
       set passes := splitPasses P.steps
-      have hflat_k : ((List.range k).map fun p => passes.getD p []).flatten = P.steps :=
-        flatten_range_splitPasses hk
-      let bndState (x : BitString P.numInputs) (p : ℕ) : ℕ :=
-        WidthBPInstance.evalSteps P.width (((List.range p).map fun q => passes.getD q []).flatten) x
-          (P.startState % P.width)
-      have hbnd_lt (x : BitString P.numInputs) (p : ℕ) : bndState x p < P.width :=
-        WidthBPStep.foldl_nextState_lt hw1 _ _ (Nat.mod_lt _ hw1)
       let bndCodeOf (x : BitString P.numInputs) : ℕ :=
-        encodeDigits w (k - 1) fun p => bndState x (p + 1)
-      have hforBnd (bnd : ℕ) (hbnd : bnd < w ^ (k - 1)) :
-          kPassCountForBnd k w P passes bnd =
-            #{x ∈ univ.filter (fun x : BitString P.numInputs => P.eval x = true) |
-              bndCodeOf x = bnd} := by
-        rw [Finset.filter_filter, kPassCountForBnd]
-        by_cases hvalid : (List.range (k - 1)).all fun p => decide (decodeDigit w bnd p < P.width)
-        · rw [ite_eq_left hvalid]
-          have hstart : ∀ p < k, kPassStartF w P bnd p < P.width := fun p hp => by
-            cases p with
-            | zero => exact Nat.mod_lt _ hw1
-            | succ p => exact of_decide_eq_true (List.all_eq_true.1 hvalid p
-                (List.mem_range.2 (by omega)))
-          let prefCode (x : BitString P.numInputs) : ℕ := encodeDigits w k fun p =>
-            WidthBPInstance.evalSteps P.width (passPrefix passes P.numInputs p) x
-              (kPassStartF w P bnd p)
-          have hdp : ∀ u < w ^ k,
-              ((kPassDPStep k w (P, passes))^[P.numInputs] (0, kPassInitDP k w P bnd)).2.getD u 0 =
-                #{x : BitString P.numInputs | prefCode x = u} :=
-            (kPassDPStep_spec P hw1 hwle passes (kPassStartF w P bnd) hstart P.numInputs).2.2
-          have hlt_all (x : BitString P.numInputs) (q : ℕ) (hq : q < k) :
-              WidthBPInstance.evalSteps P.width (passPrefix passes P.numInputs q) x
-                (kPassStartF w P bnd q) < P.width :=
-            WidthBPStep.foldl_nextState_lt hw1 _ _ (hstart q hq)
-          have htail_eq (x : BitString P.numInputs) (p : ℕ) (hp : p < k) :
-              decodeDigit w (tailCode k w P passes (prefCode x)) p =
-                WidthBPInstance.evalSteps P.width (passes.getD p []) x (kPassStartF w P bnd p) := by
-            have hdec (q : ℕ) (hq : q < k) :=
-              decodeDigit_encodeDigits k (fun r hr => (hlt_all x r hr).trans_le hwle) hq
-            unfold tailCode
-            rw [decodeDigit_encodeDigits k (fun q hq => by
-                unfold passTailStep
-                exact (WidthBPStep.foldl_nextState_lt hw1 _ _
-                  (hdec q hq ▸ hlt_all x q hq)).trans_le hwle) hp,
-              hdec p hp, ← evalSteps_pass_eq_tail]
-          have hmatch (x : BitString P.numInputs) :
-              (((List.range (k - 1)).all (fun p =>
-                  decodeDigit w (tailCode k w P passes (prefCode x)) p == decodeDigit w bnd p)) &&
-                P.acceptStates.any (· ==
-                  decodeDigit w (tailCode k w P passes (prefCode x)) (k - 1))) = true ↔
-                P.eval x = true ∧ bndCodeOf x = bnd := by
-            have hstart_bnd (p : ℕ) (hp : p < k) :
-                kPassStartF w P (bndCodeOf x) p = bndState x p := by
-              cases p with
-              | zero => rfl
-              | succ p =>
-                exact decodeDigit_encodeDigits (k - 1)
-                  (fun q _ => (hbnd_lt x (q + 1)).trans_le hwle) (by omega)
-            have hbnd_iff :
-                ((List.range (k - 1)).all fun p =>
-                  decodeDigit w (tailCode k w P passes (prefCode x)) p == decodeDigit w bnd p) =
-                  true ↔ bndCodeOf x = bnd := by
-              rw [List.all_eq_true]
-              refine ⟨fun hall => ?_, fun h => ?_⟩
-              · have heq : ∀ p ≤ k - 1, bndState x p = kPassStartF w P bnd p := fun p hp => by
-                  induction p with
-                  | zero => rfl
-                  | succ p ihp =>
-                    dsimp only [bndState]
-                    rw [evalSteps_passesPrefix_succ]
-                    change WidthBPInstance.evalSteps P.width (passes.getD p []) x (bndState x p) = _
-                    rw [ihp (by omega), ← htail_eq x p (by omega)]
-                    exact beq_iff_eq.1 (hall p (List.mem_range.2 (by omega)))
-                exact (encodeDigits_congr (k - 1) fun p hp => heq (p + 1) (by omega)).trans
-                  (encodeDigits_decodeDigit (k - 1) hbnd)
-              · subst h
-                intro p hp
-                rw [List.mem_range] at hp
-                rw [beq_iff_eq, htail_eq x p (by omega), hstart_bnd p (by omega),
-                  ← evalSteps_passesPrefix_succ]
-                exact (decodeDigit_encodeDigits (k - 1)
-                  (fun q _ => (hbnd_lt x (q + 1)).trans_le hwle) hp).symm
-            rw [Bool.and_eq_true, hbnd_iff, and_comm]
-            refine and_congr_left ?_
-            rintro rfl
-            rw [htail_eq x (k - 1) (by omega), hstart_bnd (k - 1) (by omega)]
-            dsimp only [bndState, WidthBPInstance.eval]
-            rw [← evalSteps_passesPrefix_succ, Nat.sub_add_cancel hk1, hflat_k, ite_eq_right hw0]
-          dsimp only [kPassFinalize]
-          rw [List.sum_map_range_eq_sum_range,
-            sum_congr rfl fun u hu => by rw [hdp u (mem_range.1 hu)],
-            sum_range_ite_card_fiber (code := prefCode)
-              (fun x => encodeDigits_lt k fun p hp => (hlt_all x p hp).trans_le hwle)]
-          congr 1
-          ext x
-          simp only [mem_filter, mem_univ, true_and, hmatch]
-        · rw [ite_eq_right hvalid]
-          refine (Finset.card_eq_zero.2 (Finset.filter_eq_empty_iff.2 ?_)).symm
-          rintro x _ ⟨_, rfl⟩
-          exact hvalid (List.all_eq_true.2 fun p hp => decide_eq_true <| by
-            rw [decodeDigit_encodeDigits (k - 1) (fun q _ => (hbnd_lt x (q + 1)).trans_le hwle)
-              (List.mem_range.1 hp)]
-            exact hbnd_lt x (p + 1))
-      rw [List.sum_map_range_eq_sum_range, sum_congr rfl fun bnd hb => hforBnd bnd (mem_range.1 hb),
-        ← Finset.card_eq_sum_card_fiberwise (fun x _ =>
-          mem_range.2 (encodeDigits_lt (k - 1) fun p _ => (hbnd_lt x (p + 1)).trans_le hwle))]
+        Nat.ofDigits w (List.ofFn fun p : Fin (k - 1) =>
+          WidthBPInstance.evalSteps P.width
+            (((List.range (p.val + 1)).map fun q => passes.getD q []).flatten) x
+            (P.startState % P.width))
+      rw [List.sum_map_range_eq_sum_range,
+        sum_congr rfl fun bnd hb => kPassCountForBnd_eq hw0 hwle hk0 hk (mem_range.1 hb),
+        ← Finset.card_eq_sum_card_fiberwise (f := bndCodeOf) (fun x _ => mem_range.2
+          (Nat.ofDigits_ofFn_lt _ fun _ =>
+            (WidthBPStep.foldl_nextState_lt _ _ (Nat.mod_lt _ hw1)).trans_le hwle))]
       rfl
 
 /-! #### Polynomial-time computability of `kPassSatCount` -/
@@ -892,17 +872,22 @@ private theorem computableInPolyTime_passTailStep (u_const : ℕ) :
     (fun _ h => (List.mem_filter.1 h).1) (u₀ := u_const) (j := j)
   enc_len [encQ]
 
-private theorem computableInPolyTime_encodeDigits (w : ℕ) {α : Type} {encA : α ↪ List Bool} :
-    ∀ (m : ℕ) (f : α → ℕ → ℕ),
-      (∀ p < m, ComputableInPolyTime (fun x => f x p) encA encNat) →
-      ComputableInPolyTime (fun x => encodeDigits w m (f x)) encA encNat := fun m => by
-  induction m with
-  | zero => intro _ _; polytime [encodeDigits]
-  | succ m ih =>
-    intro f hf
-    have h0 := hf 0 (Nat.zero_lt_succ m)
-    have hrest := ih (fun x i => f x (i + 1)) fun p hp => hf (p + 1) (Nat.succ_lt_succ hp)
-    polytime [encodeDigits]
+private theorem computableInPolyTime_ofDigits_ofFn (w : ℕ) {α : Type} {encA : α ↪ List Bool} :
+    ∀ (m : ℕ) (f : α → Fin m → ℕ),
+      (∀ p : Fin m, ComputableInPolyTime (fun x => f x p) encA encNat) →
+      ComputableInPolyTime (fun x => Nat.ofDigits w (List.ofFn (f x))) encA encNat
+  | 0, _, _ => by
+    simp only [List.ofFn_zero, Nat.ofDigits_nil]
+    polytime
+  | m + 1, f, hf => by
+    have h0 := hf 0
+    have hrest := computableInPolyTime_ofDigits_ofFn w m (fun x p => f x p.succ)
+      fun p => hf p.succ
+    have hfun : (fun x => Nat.ofDigits w (List.ofFn (f x))) =
+        fun x => f x 0 + w * Nat.ofDigits w (List.ofFn fun p => f x p.succ) :=
+      funext fun x => Nat.ofDigits_ofFn_succ w (f x)
+    rw [hfun]
+    polytime
 
 private theorem computableInPolyTime_advanceCode (k w : ℕ) (bit : Bool) (u : ℕ) :
     ComputableInPolyTime
@@ -911,8 +896,8 @@ private theorem computableInPolyTime_advanceCode (k w : ℕ) (bit : Bool) (u : �
       (encProd (encProd encWidthBPInstance (encList (encList encWidthBPStep))) encUnary)
       encNat := by
   unfold advanceCode
-  refine computableInPolyTime_encodeDigits w k _ fun p _ => ?_
-  have hstep := computableInPolyTime_passBucketStep (decodeDigit w u p) bit
+  refine computableInPolyTime_ofDigits_ofFn w k _ fun p => ?_
+  have hstep := computableInPolyTime_passBucketStep (Cslib.Radix.digit w u p.val) bit
   polytime
 
 private theorem computableInPolyTime_tailCode (k w u : ℕ) :
@@ -920,8 +905,8 @@ private theorem computableInPolyTime_tailCode (k w u : ℕ) :
       (fun q : WidthBPInstance × List (List WidthBPStep) => tailCode k w q.1 q.2 u)
       (encProd encWidthBPInstance (encList (encList encWidthBPStep))) encNat := by
   unfold tailCode
-  refine computableInPolyTime_encodeDigits w k _ fun p _ => ?_
-  have hstep := computableInPolyTime_passTailStep (decodeDigit w u p)
+  refine computableInPolyTime_ofDigits_ofFn w k _ fun p => ?_
+  have hstep := computableInPolyTime_passTailStep (Cslib.Radix.digit w u p.val)
   polytime
 
 private theorem computableInPolyTime_kPassDPStep (k w : ℕ) :
@@ -931,6 +916,8 @@ private theorem computableInPolyTime_kPassDPStep (k w : ℕ) :
       (encProd (encProd encWidthBPInstance (encList (encList encWidthBPStep)))
         (encProd encUnary (encList encNat)))
       (encProd encUnary (encList encNat)) := by
+  let encQ := encProd (encProd encWidthBPInstance (encList (encList encWidthBPStep)))
+    (encProd encUnary (encList encNat))
   unfold kPassDPStep
   have h2 : ComputableInPolyTime
       (fun q : (WidthBPInstance × List (List WidthBPStep)) × (ℕ × List ℕ) =>
@@ -938,8 +925,7 @@ private theorem computableInPolyTime_kPassDPStep (k w : ℕ) :
           ((List.range (w ^ k)).map fun u =>
             (if advanceCode k w q.1.1 q.1.2 q.2.1 false u == v then q.2.2.getD u 0 else 0) +
             (if advanceCode k w q.1.1 q.1.2 q.2.1 true u == v then q.2.2.getD u 0 else 0)).sum)
-      (encProd (encProd encWidthBPInstance (encList (encList encWidthBPStep)))
-        (encProd encUnary (encList encNat))) (encList encNat) := by
+      encQ (encList encNat) := by
     refine ComputableInPolyTime.mapConst (List.range (w ^ k)) fun v _ =>
       ComputableInPolyTime.binary_sum.comp
         (ComputableInPolyTime.mapConst (List.range (w ^ k)) fun u _ => ?_)
@@ -953,16 +939,9 @@ private theorem kPassDPStep_sum_le (k w : ℕ) (par : WidthBPInstance × List (L
     (kPassDPStep k w par st).2.length = w ^ k ∧
     (kPassDPStep k w par st).2.sum ≤ 2 * st.2.sum := by
   simp only [kPassDPStep, List.length_map, List.length_range, true_and]
-  have hite (a c : ℕ) :
-      ∑ v ∈ Finset.range (w ^ k), (if a == v then c else 0) ≤ c := by
-    have heq : ∑ v ∈ Finset.range (w ^ k), (if a == v then c else 0) =
-        ((List.range (w ^ k)).map fun v => if v = a then c else 0).sum := by
-      rw [List.sum_map_range_eq_sum_range]
-      exact sum_congr rfl fun v _ => by
-        by_cases hav : a = v
-        · subst hav; simp
-        · simp [hav, Ne.symm hav]
-    rw [heq, List.sum_map_range_ite_eq]; split_ifs <;> omega
+  have hite (a c : ℕ) : ∑ v ∈ Finset.range (w ^ k), (if a == v then c else 0) ≤ c := by
+    simp only [beq_iff_eq, Finset.sum_ite_eq, Finset.mem_range]
+    split_ifs <;> omega
   rw [List.sum_map_range_eq_sum_range]
   simp_rw [List.sum_map_range_eq_sum_range]
   rw [Finset.sum_comm]
@@ -995,17 +974,20 @@ private theorem computableInPolyTime_kPassFinalize (k w bnd : ℕ) :
     (computableInPolyTime_tailCode k w u).comp (ComputableInPolyTime.fst _ _)
   have hdig (p : ℕ) : ComputableInPolyTime
       (fun q : (WidthBPInstance × List (List WidthBPStep)) × List ℕ =>
-        decodeDigit w (tailCode k w q.1.1 q.1.2 u) p) encQ encNat := by
-    unfold decodeDigit; polytime
+        Cslib.Radix.digit w (tailCode k w q.1.1 q.1.2 u) p) encQ encNat := by
+    simp_rw [Cslib.Radix.digit_eq_div_pow_mod]
+    polytime
   have hokBnd : ComputableInPolyTime
       (fun q : (WidthBPInstance × List (List WidthBPStep)) × List ℕ =>
         (List.range (k - 1)).all fun p =>
-          decodeDigit w (tailCode k w q.1.1 q.1.2 u) p == decodeDigit w bnd p) encQ encBool :=
+          Cslib.Radix.digit w (tailCode k w q.1.1 q.1.2 u) p ==
+            Cslib.Radix.digit w bnd p) encQ encBool :=
     ComputableInPolyTime.allConst (List.range (k - 1)) fun p _ =>
       ComputableInPolyTime.beq (hdig p) (by polytime)
   have hokAcc : ComputableInPolyTime
       (fun q : (WidthBPInstance × List (List WidthBPStep)) × List ℕ =>
-        q.1.1.acceptStates.any (· == decodeDigit w (tailCode k w q.1.1 q.1.2 u) (k - 1)))
+        q.1.1.acceptStates.any
+          (· == Cslib.Radix.digit w (tailCode k w q.1.1 q.1.2 u) (k - 1)))
       encQ encBool :=
     ComputableInPolyTime.anyWithInput (by polytime)
       (ComputableInPolyTime.beq (by polytime) ((hdig (k - 1)).comp (ComputableInPolyTime.fst _ _)))
@@ -1018,21 +1000,17 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
   have hs := computableInPolyTime_splitPasses
   have hvalid : ComputableInPolyTime
       (fun P : WidthBPInstance =>
-        (List.range (k - 1)).all fun p => decide (decodeDigit w bnd p < P.width))
+        (List.range (k - 1)).all fun p => decide (Cslib.Radix.digit w bnd p < P.width))
       encWidthBPInstance encBool :=
     ComputableInPolyTime.allConst (List.range (k - 1)) fun _ _ => by polytime
   have hinitCode : ComputableInPolyTime (fun P : WidthBPInstance => kPassInitCode k w P bnd)
       encWidthBPInstance encNat :=
-    computableInPolyTime_encodeDigits w k _ fun p _ => by
-      cases p <;> dsimp only [kPassStartF] <;> polytime
+    computableInPolyTime_ofDigits_ofFn w k _ fun p => by
+      rcases p with ⟨_ | p, _⟩ <;> dsimp only [kPassStartF] <;> polytime
   have hdp0 : ComputableInPolyTime (fun P : WidthBPInstance => kPassInitDP k w P bnd)
-      encWidthBPInstance (encList encNat) := by
-    unfold kPassInitDP
-    refine ComputableInPolyTime.mapConst (List.range (w ^ k)) fun v _ => ?_
-    have hbeq : ComputableInPolyTime (fun P : WidthBPInstance => v == kPassInitCode k w P bnd)
-        encWidthBPInstance encBool :=
-      ComputableInPolyTime.beq (by polytime) hinitCode
-    polytime
+      encWidthBPInstance (encList encNat) :=
+    ComputableInPolyTime.mapConst (List.range (w ^ k)) fun v _ =>
+      (ComputableInPolyTime.beq (by polytime) hinitCode).ite (by polytime) (by polytime)
   have hiter : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         (kPassDPStep k w (P, splitPasses P.steps))^[P.numInputs] (0, kPassInitDP k w P bnd))
@@ -1042,7 +1020,8 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
     have h_n : ComputableInPolyTime (fun P : WidthBPInstance => P.numInputs)
         encWidthBPInstance encUnary := by polytime
     have hB : PolyBounded (fun P => (encWidthBPInstance P).length) B := by
-      dsimp only [B]; growth_poly [h_n]
+      dsimp only [B]
+      growth_poly [h_n]
     refine ComputableInPolyTime.iterateWith (by polytime) h_n (by polytime)
       (computableInPolyTime_kPassDPStep k w) hB fun P i hi => ?_
     have hinv : ∀ j : ℕ,
@@ -1051,21 +1030,15 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
       induction j with
       | zero =>
         simp only [Function.iterate_zero, id_eq, kPassInitDP, List.length_map, List.length_range,
-          pow_zero, true_and]
-        have hsum : ((List.range (w ^ k)).map fun v =>
-            if v == kPassInitCode k w P bnd then 1 else 0).sum =
-            if kPassInitCode k w P bnd < w ^ k then 1 else 0 := by
-          simpa only [beq_iff_eq] using
-            List.sum_map_range_ite_eq (w ^ k) (kPassInitCode k w P bnd) 1
-        rw [hsum]
+          pow_zero, true_and, List.sum_map_range_eq_sum_range, beq_iff_eq, Finset.sum_ite_eq',
+          Finset.mem_range]
         split_ifs <;> omega
       | succ j ihj =>
         obtain ⟨hj1, hj2, hjsum⟩ := ihj
         rw [Function.iterate_succ_apply']
         obtain ⟨hl, hs'⟩ := kPassDPStep_sum_le k w (P, splitPasses P.steps) hj2
-        refine ⟨by simp only [kPassDPStep, hj1], hl, hs'.trans ?_⟩
-        rw [pow_succ']
-        exact Nat.mul_le_mul_left 2 hjsum
+        exact ⟨by simp only [kPassDPStep, hj1], hl,
+          hs'.trans ((Nat.mul_le_mul_left 2 hjsum).trans_eq (pow_succ' 2 j).symm)⟩
     obtain ⟨h1, h2, hsum⟩ := hinv i
     have hlist_bd :
         (encList encNat ((kPassDPStep k w (P, splitPasses P.steps))^[i]
@@ -1078,7 +1051,8 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
       omega
     enc_len [B, h1]
   have hfin := computableInPolyTime_kPassFinalize k w bnd
-  unfold kPassCountForBnd; polytime
+  unfold kPassCountForBnd
+  polytime
 
 private theorem computableInPolyTime_kPassSatCount (k w : ℕ) :
     ComputableInPolyTime (kPassSatCount k w) encWidthBPInstance encNat := by
@@ -1150,16 +1124,11 @@ theorem WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered {
       (∀ x y : BitString m, ∃ i, x ∈ A i ∧ y ∈ B i) ∧
       (∀ i, ∀ x ∈ A i, ∀ y ∈ B i, P.eval (hn ▸ Fin.append x y) = c i) := by
   classical
-  by_cases htriv : P.width = 0 ∨ k = 0
-  · obtain ⟨b, hb⟩ : ∃ b, ∀ x, P.eval x = b := by
-      rcases htriv with hw0 | hk0
-      · exact ⟨false, fun _ => by simp only [WidthBPInstance.eval, hw0, ↓reduceIte]⟩
-      · subst hk0
-        by_cases hw0 : P.width = 0
-        · exact ⟨false, fun _ => by simp only [WidthBPInstance.eval, hw0, ↓reduceIte]⟩
-        · exact ⟨P.acceptStates.any (· == P.startState % P.width), fun _ => by
-            simp only [WidthBPInstance.eval, hw0, steps_eq_nil_of_isKPassOrdered_zero hk,
-              ↓reduceIte, WidthBPInstance.evalSteps, List.foldl_nil]⟩
+  have hconst (b : Bool) (hb : ∀ x, P.eval x = b) :
+      ∃ (ι : Type) (_ : Fintype ι) (A B : ι → Finset (BitString m)) (c : ι → Bool),
+        Fintype.card ι ≤ (if k = 0 then 1 else 2 * (max 1 P.width) ^ (2 * k - 1)) ∧
+        (∀ x y : BitString m, ∃ i, x ∈ A i ∧ y ∈ B i) ∧
+        (∀ i, ∀ x ∈ A i, ∀ y ∈ B i, P.eval (hn ▸ Fin.append x y) = c i) := by
     refine ⟨Unit, inferInstance, fun _ => univ, fun _ => univ, fun _ => b, ?_,
       fun _ _ => ⟨(), mem_univ _, mem_univ _⟩, fun _ _ _ _ _ => hb _⟩
     simp only [Fintype.card_unit]
@@ -1168,7 +1137,13 @@ theorem WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered {
     · have : 1 ≤ (max 1 P.width) ^ (2 * k - 1) :=
         Nat.one_le_pow _ _ (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 P.width))
       omega
-  obtain ⟨hw0, hk0⟩ := not_or.1 htriv
+  by_cases hw0 : P.width = 0
+  · exact hconst false fun _ => by simp only [WidthBPInstance.eval, hw0, ↓reduceIte]
+  by_cases hk0 : k = 0
+  · subst hk0
+    exact hconst (P.acceptStates.any (· == P.startState % P.width)) fun _ => by
+      simp only [WidthBPInstance.eval, hw0, steps_eq_nil_of_isKPassOrdered_zero hk,
+        ↓reduceIte, WidthBPInstance.evalSteps, List.foldl_nil]
   have hw1 : 1 ≤ P.width := Nat.pos_of_ne_zero hw0
   have hk1 : 1 ≤ k := Nat.pos_of_ne_zero hk0
   set w := P.width
@@ -1176,11 +1151,11 @@ theorem WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered {
   let leftEval (p : ℕ) (x : BitString m) (s : Fin w) : Fin w :=
     ⟨((passes.getD p []).filter fun st => decide (st.var < m)).foldl
         (fun u st => st.nextState w (WidthBPInstance.evalVar x st.var) u) s.val,
-      WidthBPStep.foldl_nextState_lt hw1 _ _ s.isLt⟩
+      WidthBPStep.foldl_nextState_lt _ _ s.isLt⟩
   let rightEval (p : ℕ) (y : BitString m) (s : Fin w) : Fin w :=
     ⟨((passes.getD p []).filter fun st => decide (m ≤ st.var)).foldl
         (fun u st => st.nextState w (WidthBPInstance.evalVar y (st.var - m)) u) s.val,
-      WidthBPStep.foldl_nextState_lt hw1 _ _ s.isLt⟩
+      WidthBPStep.foldl_nextState_lt _ _ s.isLt⟩
   have hpass_xy (p : ℕ) (x y : BitString m) (s : Fin w) :
       WidthBPInstance.evalSteps w (passes.getD p []) (hn ▸ Fin.append x y) s.val =
         (rightEval p y (leftEval p x s)).val := by
@@ -1194,13 +1169,14 @@ theorem WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered {
       have := of_decide_eq_true (List.mem_filter.1 h).2
       rw [evalVar_cast_append hn, ite_eq_right (by omega)]
   let s₀ : Fin w := ⟨P.startState % w, Nat.mod_lt _ hw1⟩
-  let prevState (τ : Fin (k - 1) → Fin w × Fin w) (r : ℕ) (hr : r < k) : Fin w :=
-    if h : r = 0 then s₀ else (τ ⟨r - 1, by omega⟩).2
+  let prevState (τ : Fin (k - 1) → Fin w × Fin w) : ℕ → Fin w
+    | 0 => s₀
+    | r + 1 => if h : r < k - 1 then (τ ⟨r, h⟩).2 else s₀
   let ι := (Fin (k - 1) → Fin w × Fin w) × Fin w × Bool
   let A (t : ι) : Finset (BitString m) :=
     univ.filter fun x =>
-      (∀ p : Fin (k - 1), leftEval p.val x (prevState t.1 p.val (by omega)) = (t.1 p).1) ∧
-      leftEval (k - 1) x (prevState t.1 (k - 1) (by omega)) = t.2.1
+      (∀ p : Fin (k - 1), leftEval p.val x (prevState t.1 p.val) = (t.1 p).1) ∧
+      leftEval (k - 1) x (prevState t.1 (k - 1)) = t.2.1
   let B (t : ι) : Finset (BitString m) :=
     univ.filter fun y =>
       (∀ p : Fin (k - 1), rightEval p.val y (t.1 p).1 = (t.1 p).2) ∧
@@ -1213,15 +1189,17 @@ theorem WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered {
   · intro x y
     let run (r : ℕ) : Fin w :=
       ⟨WidthBPInstance.evalSteps w (((List.range r).map fun p => passes.getD p []).flatten)
-          (hn ▸ Fin.append x y) s₀.val, WidthBPStep.foldl_nextState_lt hw1 _ _ s₀.isLt⟩
+          (hn ▸ Fin.append x y) s₀.val, WidthBPStep.foldl_nextState_lt _ _ s₀.isLt⟩
     let τ : Fin (k - 1) → Fin w × Fin w := fun p =>
       (leftEval p.val x (run p.val), rightEval p.val y (leftEval p.val x (run p.val)))
     let sLast : Fin w := leftEval (k - 1) x (run (k - 1))
     let out : Bool := P.acceptStates.any (· == (rightEval (k - 1) y sLast).val)
-    have hprev (r : ℕ) (hr : r < k) : prevState τ r hr = run r := by
+    have hprev (r : ℕ) (hr : r < k) : prevState τ r = run r := by
       cases r with
       | zero => exact Fin.ext rfl
       | succ r =>
+        have hr' : r < k - 1 := by omega
+        simp only [prevState, hr', ↓reduceDIte, τ]
         exact (Fin.ext ((evalSteps_passesPrefix_succ passes _ s₀.val r).trans
           (hpass_xy r x y (run r)))).symm
     exact ⟨(τ, sLast, out),
@@ -1231,15 +1209,10 @@ theorem WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered {
   · rintro ⟨τ, sLast, out⟩ x hx y hy
     obtain ⟨hx_pre, hx_last⟩ := (mem_filter.1 hx).2
     obtain ⟨hy_pre, hy_last⟩ := (mem_filter.1 hy).2
-    have hstate : ∀ r (hr : r ≤ k - 1),
-        WidthBPInstance.evalSteps w (((List.range r).map fun p => passes.getD p []).flatten)
-          (hn ▸ Fin.append x y) s₀.val = (prevState τ r (by omega)).val := fun r hr => by
-      induction r with
-      | zero => rfl
-      | succ r ihr =>
-        rw [evalSteps_passesPrefix_succ, ihr (by omega), hpass_xy r x y (prevState τ r (by omega)),
-          hx_pre ⟨r, by omega⟩, hy_pre ⟨r, by omega⟩]
-        simp only [prevState, Nat.succ_ne_zero, ↓reduceDIte, Nat.add_sub_cancel]
+    have hstate := evalSteps_passes_eq_of_boundary (m := k - 1) passes (hn ▸ Fin.append x y) s₀.val
+      (fun r => (prevState τ r).val) rfl fun p hp => by
+        rw [hpass_xy p x y (prevState τ p), hx_pre ⟨p, hp⟩, hy_pre ⟨p, hp⟩]
+        simp only [prevState, hp, ↓reduceDIte]
     have hfin : WidthBPInstance.evalSteps w P.steps (hn ▸ Fin.append x y) s₀.val =
         (rightEval (k - 1) y sLast).val := by
       conv_lhs => rw [← flatten_range_splitPasses hk, show k = (k - 1) + 1 by omega]
@@ -1248,9 +1221,10 @@ theorem WidthBPInstance.exists_monochromatic_rectangle_cover_of_isKPassOrdered {
     exact (congrArg (fun u => P.acceptStates.any (· == u)) hfin).trans hy_last
 
 /-- **Exponential width lower bound for fixed-order `k`-pass branching programs computing
-`BitString.dotProduct`**: any `WidthBPInstance` on `m + m` inputs that is `k`-pass ordered in the
+`dotProduct`**: any `WidthBPInstance` on `m + m` inputs that is `k`-pass ordered in the
 fixed natural variable order `0 ≤ 1 ≤ …` and computes `(x, y) ↦ x ⬝ᵥ y` satisfies
-`2 ^ m ≤ 2 * (max 1 P.width) ^ (2 * k - 1)` (giving `P.width ≥ 2 ^ (m - 1)` for `k = 1`). -/
+`2 ^ m ≤ 2 * (max 1 P.width) ^ (2 * k - 1)` (giving `P.width ≥ 2 ^ (m - 1)` for `k = 1`,
+`m ≥ 1`). -/
 theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
     (P : WidthBPInstance) (hn : P.numInputs = m + m) (hk : P.IsKPassOrdered k)
     (hP : ∀ x y : BitString m, P.eval (hn ▸ Fin.append x y) = x ⬝ᵥ y) :

@@ -21,7 +21,7 @@ over finite monoids [BarringtonTherien1988] (including Barrington's width-5 perm
 over `Equiv.Perm (Fin 5)` [Barrington1989]). General deterministic `BranchingProgram` Nečiporuk
 bounds live in `CslibFrontier.Computability.BranchingProgram.Nechiporuk`.
 
-Fixing all inputs outside a variable block `B : Finset (Fin n)` collapses the `ℓ_B + 1` maximal
+Fixing all inputs outside a variable block `B : Finset ι` collapses the `ℓ_B + 1` maximal
 contiguous runs of instructions querying outside `B` into a single tuple in `M ^ (ℓ_B + 1)`, so
 the number of distinct subfunctions of `f` on `B` is at most `|M| ^ (ℓ_B + 1)`
 (`card_subfunctions_le_pow_monoidProgram`). Combining this across the `m` disjoint `2 t`-bit
@@ -58,15 +58,15 @@ namespace Cslib.BranchingPrograms
 
 open Finset Cslib.BitString Cslib.Circuits.Boolean
 
-private def outsideSegs {n : ℕ} {M : Type*} [Monoid M] (B : Finset (Fin n)) (z : BitString n) :
-    List (Instruction (Fin n) Bool M) → M × List M
+private def outsideSegs {ι M : Type*} [DecidableEq ι] [Monoid M] (B : Finset ι) (z : ι → Bool) :
+    List (Instruction ι Bool M) → M × List M
   | [] => (1, [])
   | I :: l =>
     let p := outsideSegs B z l
     if I.var ∈ B then (1, p.1 :: p.2) else (I.eval z * p.1, p.2)
 
-private theorem length_outsideSegs {n : ℕ} {M : Type*} [Monoid M] (B : Finset (Fin n))
-    (z : BitString n) (l : List (Instruction (Fin n) Bool M)) :
+private theorem length_outsideSegs {ι M : Type*} [DecidableEq ι] [Monoid M] (B : Finset ι)
+    (z : ι → Bool) (l : List (Instruction ι Bool M)) :
     (outsideSegs B z l).2.length = l.countP fun I => decide (I.var ∈ B) := by
   induction l with
   | nil => rfl
@@ -76,8 +76,8 @@ private theorem length_outsideSegs {n : ℕ} {M : Type*} [Monoid M] (B : Finset 
     · simp only [hI, ↓reduceIte, decide_true, List.length_cons, ih]
     · simp only [hI, ↓reduceIte, decide_false, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ih]
 
-private def evalWithSegs {n : ℕ} {M : Type*} [Monoid M] (B : Finset (Fin n)) (x : BitString n) :
-    List (Instruction (Fin n) Bool M) → M × List M → M
+private def evalWithSegs {ι M : Type*} [DecidableEq ι] [Monoid M] (B : Finset ι) (x : ι → Bool) :
+    List (Instruction ι Bool M) → M × List M → M
   | [], (m₀, _) => m₀
   | I :: l, (m₀, ms) =>
     if I.var ∈ B then
@@ -87,8 +87,8 @@ private def evalWithSegs {n : ℕ} {M : Type*} [Monoid M] (B : Finset (Fin n)) (
     else
       evalWithSegs B x l (m₀, ms)
 
-private theorem evalWithSegs_mul_left {n : ℕ} {M : Type*} [Monoid M] (B : Finset (Fin n))
-    (x : BitString n) (l : List (Instruction (Fin n) Bool M)) (g m₀ : M) (ms : List M) :
+private theorem evalWithSegs_mul_left {ι M : Type*} [DecidableEq ι] [Monoid M] (B : Finset ι)
+    (x : ι → Bool) (l : List (Instruction ι Bool M)) (g m₀ : M) (ms : List M) :
     evalWithSegs B x l (g * m₀, ms) = g * evalWithSegs B x l (m₀, ms) := by
   induction l generalizing m₀ ms with
   | nil => rfl
@@ -100,8 +100,8 @@ private theorem evalWithSegs_mul_left {n : ℕ} {M : Type*} [Monoid M] (B : Fins
       | cons m₁ ms' => dsimp only; rw [mul_assoc g m₀ (I.eval x), mul_assoc g]
     · exact ih m₀ ms
 
-private theorem evalWithSegs_outsideSegs {n : ℕ} {M : Type*} [Monoid M] (B : Finset (Fin n))
-    (x z : BitString n) (l : List (Instruction (Fin n) Bool M)) :
+private theorem evalWithSegs_outsideSegs {ι M : Type*} [DecidableEq ι] [Monoid M] (B : Finset ι)
+    (x z : ι → Bool) (l : List (Instruction ι Bool M)) :
     evalWithSegs B x l (outsideSegs B z l) = (l.map (·.eval (B.piecewise x z))).prod := by
   induction l with
   | nil => rfl
@@ -113,22 +113,22 @@ private theorem evalWithSegs_outsideSegs {n : ℕ} {M : Type*} [Monoid M] (B : F
         Finset.piecewise_eq_of_notMem _ _ _ hI]
 
 /-- Original finite-monoid specialization of the Nečiporuk subfunction counting step
-([Nechiporuk1966], [Jukna, Section 15.1][Jukna2012]): if `P : MonoidProgram (Fin n) Bool M`
+([Nechiporuk1966], [Jukna, Section 15.1][Jukna2012]): if `P : MonoidProgram ι Bool M`
 decides `f` over a finite monoid `M`, then on any variable block `B` queried by `ℓ_B` instructions
 of `P`, `#(BitString.subfunctions f B) ≤ |M| ^ (ℓ_B + 1)`. -/
-theorem card_subfunctions_le_pow_monoidProgram {n : ℕ} {M : Type*} [Monoid M] [Fintype M]
-    (P : MonoidProgram (Fin n) Bool M) {S : Set M} {f : BooleanFunction n}
-    (hP : P.Decides S f) (B : Finset (Fin n)) :
+theorem card_subfunctions_le_pow_monoidProgram {ι M : Type*} [Fintype ι] [DecidableEq ι]
+    [Monoid M] [Fintype M] (P : MonoidProgram ι Bool M) {S : Set M} {f : (ι → Bool) → Bool}
+    (hP : P.Decides S f) (B : Finset ι) :
     #(BitString.subfunctions f B) ≤
       Fintype.card M ^ ((P.toList.countP fun I => decide (I.var ∈ B)) + 1) := by
   classical
   let ℓ := P.toList.countP fun I => decide (I.var ∈ B)
-  let tup : BitString n → (Fin (ℓ + 1) → M) := fun z i =>
+  let tup : (ι → Bool) → (Fin (ℓ + 1) → M) := fun z i =>
     let p := outsideSegs B z P.toList
     Fin.cases p.1 (fun j => p.2[j.val]'(j.isLt.trans_eq (length_outsideSegs B z P.toList).symm)) i
-  let decode : (Fin (ℓ + 1) → M) → BooleanFunction n := fun t x =>
+  let decode : (Fin (ℓ + 1) → M) → ((ι → Bool) → Bool) := fun t x =>
     decide (evalWithSegs B x P.toList (t 0, List.ofFn fun j : Fin ℓ => t j.succ) ∈ S)
-  have hdecode (z : BitString n) : decode (tup z) = fun x => f (B.piecewise x z) := by
+  have hdecode (z : ι → Bool) : decode (tup z) = fun x => f (B.piecewise x z) := by
     funext x
     have hsegs :
         (tup z 0, List.ofFn fun j : Fin ℓ => tup z j.succ) = outsideSegs B z P.toList := by

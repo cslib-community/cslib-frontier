@@ -10476,6 +10476,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
 public import CslibFrontier.Logics.Propositional.Resolution.RandomCNF
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 public import CslibFrontier.Computability.MCSP.Magnification.MergeTree.Circuit
+public import CslibFrontier.Computability.BranchingProgram.WidthBP
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Computability.Circuit.Boolean.ProductPhaseBilinear.PolygonConvexity
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Sparse

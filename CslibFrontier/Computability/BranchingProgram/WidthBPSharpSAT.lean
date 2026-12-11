@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import Cslib.Computability.Languages.Slice
-public import Cslib.Foundations.Data.BitString
-public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
+public import CslibFrontier.Computability.BranchingProgram.WidthBP
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -20,6 +19,7 @@ import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.Qu
 import CslibFrontier.Computability.Complexity.FineGrained.ContractionCircuitCounting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
 import CslibFrontier.Tactic.LinarithCast
@@ -28,22 +28,18 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Encoded width-`w` branching programs, De Morgan compilation, `#SAT`, and `E^NP` transfer
+# De Morgan compilation, exact `#SAT`, and `E^NP` transfer for width-`w` branching programs
 
-This module introduces a canonical encoded layered width-`w` branching-program model
-(`WidthBPStep`, `WidthBPInstance` via `enc_structure`) and proves three original results:
+Building on the canonical encoded `WidthBPInstance` model in
+`CslibFrontier.Computability.BranchingProgram.WidthBP`, this module proves two original results:
 
-1. **Faithful bridge from `MonoidProgram` over `Function.End (Fin w)`**
-   (`WidthBPInstance.ofMonoidProgram`, `WidthBPInstance.eval_ofMonoidProgram`): single-start-state
-   acceptance `{g | g s₀ ∈ A}` for `MonoidProgram`s over `Function.End (Fin w)` transfers with
-   identical input arity, width, and length.
-2. **Closed-form De Morgan circuit compiler and native `MultiTapeTM` polynomial-space exact
+1. **Closed-form De Morgan circuit compiler and native `MultiTapeTM` polynomial-space exact
    `#SAT`** (`compileWidthBP`, `size_compileWidthBP_le_six_mul`, `size_compileWidthBP_le`,
    `eval_compileWidthBP`, `satCount_compileWidthBP`, `exists_widthBP_sharpSatCounter`): compiles
    any `P : WidthBPInstance` in polynomial time to an equivalent De Morgan circuit of size
    `O(w * ⌈log₂(w + 2)⌉ * (L + 1) + 1)` (at most `6 * w * ⌈log₂ w⌉ * (L + 1)` gates for `w ≥ 2`),
    feeding directly into `ContractionCounting.exists_booleanCircuitSatCounter` [OpenAI2026ETH].
-3. **`E^NP` all-width transfer corollary** (`exists_mem_ENP_frequently_widthBP_length_gt`): an
+2. **`E^NP` all-width transfer corollary** (`exists_mem_ENP_frequently_widthBP_length_gt`): an
    original transfer corollary of the already-registered
    `Cslib.Complexity.exists_mem_ENP_frequently_lt_circuitComplexity` ([Williams2010],
    [Williams2014], relying internally on the contraction counter of the non-peer-reviewed
@@ -59,23 +55,11 @@ This module introduces a canonical encoded layered width-`w` branching-program m
 
 ## Main definitions
 
-* `Cslib.BranchingPrograms.WidthBPStep`, `Cslib.BranchingPrograms.encWidthBPStep`,
-  `Cslib.BranchingPrograms.WidthBPInstance`, `Cslib.BranchingPrograms.encWidthBPInstance`:
-  canonical encoded layered width-`w` branching programs (`numInputs` and `width` in unary).
-* `Cslib.BranchingPrograms.WidthBPInstance.evalVar`,
-  `Cslib.BranchingPrograms.WidthBPStep.nextState`,
-  `Cslib.BranchingPrograms.WidthBPInstance.evalSteps`,
-  `Cslib.BranchingPrograms.WidthBPInstance.eval`,
-  `Cslib.BranchingPrograms.WidthBPInstance.satCount`,
-  `Cslib.BranchingPrograms.WidthBPInstance.ofMonoidProgram`: total evaluation, exact `#SAT` count,
-  and faithful bridge from single-start-state `MonoidProgram`s over `Function.End (Fin w)`.
 * `Cslib.BranchingPrograms.compileWidthBP`: polynomial-time De Morgan circuit compiler of size
   `O(w * ⌈log₂(w + 2)⌉ * (L + 1) + 1)`.
 
 ## Main results
 
-* `Cslib.BranchingPrograms.WidthBPInstance.eval_ofMonoidProgram`: semantic faithfulness of the
-  `MonoidProgram` bridge.
 * `Cslib.BranchingPrograms.size_compileWidthBP_le_six_mul`,
   `Cslib.BranchingPrograms.size_compileWidthBP_le`, `Cslib.BranchingPrograms.eval_compileWidthBP`,
   `Cslib.BranchingPrograms.satCount_compileWidthBP`: size upper bounds, semantic correctness, and
@@ -98,188 +82,6 @@ namespace Cslib.BranchingPrograms
 
 open Finset Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
   Turing.MultiTapeTM Filter
-
-/-- One instruction of an encoded layered width-`w` branching program: query bit `var` and apply
-transition table `mapFalse` (if `false`) or `mapTrue` (if `true`). -/
-structure WidthBPStep where
-  /-- Binary-encoded input variable index queried at this step. -/
-  var : ℕ
-  /-- Transition table when the queried bit is `false` (entries reduced modulo `width`). -/
-  mapFalse : List ℕ
-  /-- Transition table when the queried bit is `true` (entries reduced modulo `width`). -/
-  mapTrue : List ℕ
-
-instance : Inhabited WidthBPStep := ⟨⟨0, [], []⟩⟩
-
-/-- Canonical field-tuple encoding of `WidthBPStep`. -/
-enc_structure encWidthBPStep : WidthBPStep where
-  var : encNat, mapFalse : (encList encNat), mapTrue : (encList encNat)
-
-/-- Encoded layered width-`w` branching program instance: `numInputs` and `width` in unary,
-`startState` in binary, `acceptStates` as a framed list of binary state indices, and `steps` as a
-framed list of `WidthBPStep`s executed in order from `startState`. -/
-structure WidthBPInstance where
-  /-- Number of Boolean input bits (unary-encoded). -/
-  numInputs : ℕ
-  /-- State-space width `w` (unary-encoded). -/
-  width : ℕ
-  /-- Initial state index (reduced modulo `width`). -/
-  startState : ℕ
-  /-- List of accepting state indices; since states reached by `eval` lie in `0, …, width - 1`,
-  entries `≥ width` are never matched (unlike `startState`, `mapFalse`, and `mapTrue`, which are
-  reduced modulo `width`). -/
-  acceptStates : List ℕ
-  /-- Sequence of transition steps executed from `startState`. -/
-  steps : List WidthBPStep
-
-instance : Inhabited WidthBPInstance := ⟨⟨0, 0, 0, [], []⟩⟩
-
-/-- Canonical field-tuple encoding of `WidthBPInstance`. -/
-enc_structure encWidthBPInstance : WidthBPInstance where
-  numInputs : encUnary, width : encUnary, startState : encNat,
-  acceptStates : (encList encNat), steps : (encList encWidthBPStep)
-
-/-- Total bit lookup on `x : BitString n` (out-of-range indices `v ≥ n` read `false`). -/
-@[expose] def WidthBPInstance.evalVar {n : ℕ} (x : BitString n) (v : ℕ) : Bool :=
-  if hv : v < n then x ⟨v, hv⟩ else false
-
-/-- One state transition of a `WidthBPStep` modulo `w`. When `w = 0`, `Nat.mod_zero` leaves the
-looked-up entry unreduced; `WidthBPInstance.eval` guards `width = 0` separately. -/
-@[expose] def WidthBPStep.nextState (w : ℕ) (st : WidthBPStep) (b : Bool) (s : ℕ) : ℕ :=
-  (if b then st.mapTrue else st.mapFalse).getD s 0 % w
-
-/-- State reached by folding `steps` from initial state `s₀` on input `x`, reducing each transition
-modulo `w` (when `steps = []`, `s₀` is returned unreduced). -/
-@[expose] def WidthBPInstance.evalSteps {n : ℕ} (w : ℕ) (steps : List WidthBPStep)
-    (x : BitString n) (s₀ : ℕ) : ℕ :=
-  steps.foldl (fun s st => st.nextState w (WidthBPInstance.evalVar x st.var) s) s₀
-
-/-- Folding `WidthBPStep.nextState w` over any step list preserves `s < w` whenever `1 ≤ w`. -/
-theorem WidthBPStep.foldl_nextState_lt {w : ℕ} (hw : 1 ≤ w) (f : WidthBPStep → Bool)
-    (l : List WidthBPStep) {s : ℕ} (hs : s < w) :
-    l.foldl (fun u st => st.nextState w (f st) u) s < w := by
-  induction l generalizing s with
-  | nil => exact hs
-  | cons _ _ ih => exact ih (Nat.mod_lt _ hw)
-
-/-- Boolean evaluation of a `WidthBPInstance` on `x : BitString P.numInputs`: returns `false` if
-`P.width = 0`, otherwise simulates `P.steps` from `P.startState % P.width` and accepts iff the
-final state belongs to `P.acceptStates` (entries `≥ P.width` in `acceptStates` are ignored). -/
-@[expose] def WidthBPInstance.eval (P : WidthBPInstance) (x : BitString P.numInputs) : Bool :=
-  if P.width = 0 then false
-  else
-    let fin := WidthBPInstance.evalSteps P.width P.steps x (P.startState % P.width)
-    P.acceptStates.any (· == fin)
-
-/-- Exact number of satisfying inputs of `P : WidthBPInstance`. -/
-@[expose] def WidthBPInstance.satCount (P : WidthBPInstance) : ℕ :=
-  #{x : BitString P.numInputs | P.eval x = true}
-
-open Classical in
-/-- Faithful bridge from a single-start-state `MonoidProgram (Fin n) Bool (Function.End (Fin w))`
-to a `WidthBPInstance` of the same input arity, width, and length. Since `(f * g) s = f (g s)` in
-`Function.End`, `P.toList` is reversed so the last instruction acts first. -/
-@[expose] noncomputable def WidthBPInstance.ofMonoidProgram {n w : ℕ}
-    (P : MonoidProgram (Fin n) Bool (Function.End (Fin w)))
-    (s₀ : Fin w) (A : Set (Fin w)) : WidthBPInstance where
-  numInputs := n
-  width := w
-  startState := s₀.val
-  acceptStates := (List.finRange w).filterMap fun s => if s ∈ A then some s.val else none
-  steps := P.toList.reverse.map fun I =>
-    { var := I.var.val
-      mapFalse := (List.finRange w).map fun s => (I.select false s).val
-      mapTrue := (List.finRange w).map fun s => (I.select true s).val }
-
-/-- `WidthBPInstance.ofMonoidProgram` preserves the input arity `n`. -/
-@[simp] theorem WidthBPInstance.ofMonoidProgram_numInputs {n w : ℕ}
-    (P : MonoidProgram (Fin n) Bool (Function.End (Fin w))) (s₀ : Fin w) (A : Set (Fin w)) :
-    (WidthBPInstance.ofMonoidProgram P s₀ A).numInputs = n := rfl
-
-/-- `WidthBPInstance.ofMonoidProgram` preserves the state-space width `w`. -/
-@[simp] theorem WidthBPInstance.ofMonoidProgram_width {n w : ℕ}
-    (P : MonoidProgram (Fin n) Bool (Function.End (Fin w))) (s₀ : Fin w) (A : Set (Fin w)) :
-    (WidthBPInstance.ofMonoidProgram P s₀ A).width = w := rfl
-
-/-- `WidthBPInstance.ofMonoidProgram` preserves the program length `P.toList.length`. -/
-@[simp] theorem WidthBPInstance.ofMonoidProgram_steps_length {n w : ℕ}
-    (P : MonoidProgram (Fin n) Bool (Function.End (Fin w))) (s₀ : Fin w) (A : Set (Fin w)) :
-    (WidthBPInstance.ofMonoidProgram P s₀ A).steps.length = P.toList.length := by
-  simp only [ofMonoidProgram, List.length_map, List.length_reverse]
-
-private theorem evalSteps_ofMonoidProgram {n w : ℕ} (x : BitString n)
-    (l : List (Instruction (Fin n) Bool (Function.End (Fin w)))) (s₀ : Fin w) :
-    WidthBPInstance.evalSteps w
-        (l.reverse.map fun I =>
-          { var := I.var.val
-            mapFalse := (List.finRange w).map fun s => (I.select false s).val
-            mapTrue := (List.finRange w).map fun s => (I.select true s).val })
-        x s₀.val =
-      ((l.map (·.eval x)).prod s₀).val := by
-  induction l with
-  | nil => rfl
-  | cons I l ih =>
-    simp only [WidthBPInstance.evalSteps, List.reverse_cons, List.map_append, List.map_cons,
-      List.map_nil, List.foldl_append, List.foldl_cons, List.foldl_nil, List.prod_cons]
-    change WidthBPStep.nextState w _ (WidthBPInstance.evalVar x I.var.val)
-      (WidthBPInstance.evalSteps w _ x s₀.val) = _
-    rw [ih]
-    let cur : Fin w := (l.map (·.eval x)).prod s₀
-    have hvar : WidthBPInstance.evalVar x I.var.val = x I.var := by
-      simp only [WidthBPInstance.evalVar, I.var.isLt, ↓reduceDIte, Fin.eta]
-    rw [hvar, WidthBPStep.nextState]
-    have htbl :
-        (if x I.var then (List.finRange w).map fun s => (I.select true s).val
-         else (List.finRange w).map fun s => (I.select false s).val) =
-        (List.finRange w).map fun s => (I.select (x I.var) s).val := by
-      cases x I.var <;> rfl
-    have hlen : cur.val < ((List.finRange w).map fun s => (I.select (x I.var) s).val).length := by
-      simp only [List.length_map, List.length_finRange, cur.isLt]
-    rw [htbl, List.getD_eq_getElem _ _ hlen, List.getElem_map, List.getElem_finRange]
-    exact Nat.mod_eq_of_lt (I.select (x I.var) cur).isLt
-
-/-- `WidthBPInstance.ofMonoidProgram P s₀ A` evaluates to `true` iff `P.eval x s₀ ∈ A`. -/
-theorem WidthBPInstance.eval_ofMonoidProgram {n w : ℕ}
-    (P : MonoidProgram (Fin n) Bool (Function.End (Fin w))) (s₀ : Fin w) (A : Set (Fin w))
-    (x : BitString n) :
-    (WidthBPInstance.ofMonoidProgram P s₀ A).eval x = true ↔ P.eval x s₀ ∈ A := by
-  classical
-  have hw : w ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt s₀.isLt)
-  simp only [WidthBPInstance.eval, ofMonoidProgram, hw, ↓reduceIte, Nat.mod_eq_of_lt s₀.isLt]
-  rw [evalSteps_ofMonoidProgram, ← MonoidProgram.eval_eq_prod]
-  simp only [List.any_eq_true, List.mem_filterMap, List.mem_finRange, true_and, beq_iff_eq]
-  constructor
-  · rintro ⟨a, ⟨s, hs⟩, hval⟩
-    by_cases hmem : s ∈ A
-    · simp only [hmem, ↓reduceIte, Option.some.injEq] at hs
-      have heq : s = P.eval x s₀ := Fin.ext (hs.trans hval)
-      rwa [← heq]
-    · simp only [hmem, ↓reduceIte, reduceCtorEq] at hs
-  · intro hmem
-    exact ⟨(P.eval x s₀).val, ⟨P.eval x s₀, by simp only [hmem, ↓reduceIte]⟩, rfl⟩
-
-/-! #### Boundary witnesses for `WidthBPInstance` -/
-
--- Width 0 always evaluates to `false`, even with `0 ∈ acceptStates`.
-private example :
-    ({ numInputs := 1, width := 0, startState := 0, acceptStates := [0],
-       steps := [] } : WidthBPInstance).eval (fun _ => false) = false := rfl
-
--- Width 1 reduces `startState` modulo 1 to state 0 and accepts when `0 ∈ acceptStates`.
-private example :
-    ({ numInputs := 1, width := 1, startState := 5, acceptStates := [0],
-       steps := [] } : WidthBPInstance).eval (fun _ => true) = true := rfl
-
--- Entries `≥ width` in `acceptStates` are ignored (unlike `startState`, which is reduced mod `w`).
-private example :
-    ({ numInputs := 1, width := 2, startState := 2, acceptStates := [2],
-       steps := [] } : WidthBPInstance).eval (fun _ => false) = false := rfl
-
--- Out-of-range variable indices read `false` (selecting `mapFalse`).
-private example :
-    ({ numInputs := 1, width := 2, startState := 0, acceptStates := [1],
-       steps := [{ var := 5, mapFalse := [1, 1], mapTrue := [0, 0] }] } : WidthBPInstance).eval
-      (fun _ => true) = true := rfl
 
 /-! #### Closed-form De Morgan circuit compiler for `WidthBPInstance` -/
 
@@ -442,22 +244,6 @@ private theorem bpEqWire_lt {n w b base s : ℕ} (hbase : 2 ≤ base) (hs : s < 
       exact Nat.mul_le_mul_right b hs
     omega
 
-private theorem isCodeFrom_flatMap_range {n base k c : ℕ}
-    {f : ℕ → List (Boolean.Op × List ℕ)}
-    (hlen : ∀ i < k, (f i).length = c)
-    (hcode : ∀ i < k, Program.IsCodeFrom Boolean.signature n (base + i * c) (f i)) :
-    Program.IsCodeFrom Boolean.signature n base ((List.range k).flatMap f) := by
-  induction k with
-  | zero => rw [List.range_zero, List.flatMap_nil]; trivial
-  | succ k ih =>
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Program.isCodeFrom_append,
-      List.length_flatMap_of_forall_length_eq (k := c)
-        (fun i hi => hlen i (Nat.lt_succ_of_lt (List.mem_range.1 hi))),
-      List.length_range]
-    exact ⟨ih (fun i hi => hlen i (Nat.lt_succ_of_lt hi))
-        (fun i hi => hcode i (Nat.lt_succ_of_lt hi)),
-      hcode k (Nat.lt_succ_self k)⟩
-
 private theorem isCodeFrom_bpNegGates {n w b startMod t base : ℕ}
     (hbase : 2 + t * bpStepGateCount w b ≤ base) :
     Program.IsCodeFrom Boolean.signature n base (bpNegGates n w b startMod t) := by
@@ -472,7 +258,7 @@ private theorem isCodeFrom_bpNegGates {n w b startMod t base : ℕ}
 private theorem isCodeFrom_bpMintermGates {n w b startMod t base : ℕ}
     (ht : 2 + t * bpStepGateCount w b ≤ base) :
     Program.IsCodeFrom Boolean.signature n (base + b) (bpMintermGates n w b startMod t base) := by
-  refine isCodeFrom_flatMap_range (c := b)
+  refine Program.isCodeFrom_flatMap_range (K := b)
     (fun _ _ => by simp only [bpMintermOne, List.length_map, List.length_range]) fun s _ => ?_
   refine Program.isCodeFrom_of_getElem fun r hr => ?_
   rw [bpMintermOne, List.length_map, List.length_range] at hr
@@ -489,7 +275,7 @@ private theorem isCodeFrom_bpMintermGates {n w b startMod t base : ℕ}
 private theorem isCodeFrom_bpTabGates {n w b base : ℕ} (hbase : 2 ≤ base)
     (tbl : List ℕ) {tabBase : ℕ} (htab : base + b + w * b ≤ tabBase) :
     Program.IsCodeFrom Boolean.signature n tabBase (bpTabGates n w b base tbl tabBase) := by
-  refine isCodeFrom_flatMap_range (c := w)
+  refine Program.isCodeFrom_flatMap_range (K := w)
     (fun _ _ => by simp only [bpTabRow, List.length_map, List.length_range]) fun r _ => ?_
   refine Program.isCodeFrom_of_getElem fun s hs => ?_
   rw [bpTabRow, List.length_map, List.length_range] at hs
@@ -513,7 +299,7 @@ private theorem isCodeFrom_bpMuxGates {n w b base : ℕ} (hw : 1 ≤ w) (hbase :
   change Program.IsCodeFrom Boolean.signature n muxBase ((Boolean.Op.not, _) :: _)
   rw [Program.isCodeFrom_cons]
   refine ⟨⟨rfl, fun i hi => by rw [List.mem_singleton] at hi; subst hi; split_ifs <;> omega⟩, ?_⟩
-  refine isCodeFrom_flatMap_range (c := 3) (fun _ _ => rfl) fun r hr => ?_
+  refine Program.isCodeFrom_flatMap_range (K := 3) (fun _ _ => rfl) fun r hr => ?_
   have hrw : r * w + w ≤ b * w := by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right w hr
   simp only [bpMuxBit]
   rw [Program.isCodeFrom_cons, Program.isCodeFrom_cons, Program.isCodeFrom_cons]
@@ -694,52 +480,36 @@ private theorem getD_evalCode_binScan (isOr : Bool) {m initWire : ℕ}
         (val.length + m - 1) false =
       (List.range m).foldl (fun acc j => fn acc (rhsVal j)) (val.getD initWire false) := by
   intro op fn
-  have hgen : ∀ k ≤ m, 1 ≤ k →
-      (evalCode Boolean.interpretation false val
-        ((List.range k).map fun j =>
-          (op, [if j == 0 then initWire else val.length + j - 1, rhsWire j]))).getD
-          (val.length + k - 1) false =
-        (List.range k).foldl (fun acc j => fn acc (rhsVal j)) (val.getD initWire false) := by
-    intro k hk hk1
-    induction k with
-    | zero => omega
-    | succ k ih =>
-      rw [List.range_succ, List.map_append, List.map_singleton, evalCode_append_singleton,
-        List.foldl_append, List.foldl_cons, List.foldl_nil]
-      set pref := evalCode Boolean.interpretation false val ((List.range k).map _)
-      have hplen : pref.length = val.length + k := by
-        dsimp only [pref]; rw [length_evalCode, List.length_map, List.length_range]
-      rw [show val.length + (k + 1) - 1 = pref.length by omega,
-        List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
-      have hprev : pref.getD (if k == 0 then initWire else val.length + k - 1) false =
-          (List.range k).foldl (fun acc j => fn acc (rhsVal j)) (val.getD initWire false) := by
-        rcases eq_or_ne k 0 with rfl | hk0
-        · simp only [beq_self_eq_true, ↓reduceIte, List.range_zero, List.foldl_nil]
-          exact getD_evalCode_of_lt _ _ _ _ hinit_lt
-        · rw [ite_eq_right (by simpa only [beq_iff_eq] using hk0)]
-          exact ih (by omega) (Nat.pos_of_ne_zero hk0)
-      have hrhs : pref.getD (rhsWire k) false = rhsVal k :=
-        (getD_evalCode_of_lt _ _ _ _ (hrhs_lt k (by omega))).trans (hrhs_eq k (by omega))
-      have hstep : Boolean.interpretation op
-          (fun a => ([if k == 0 then initWire else val.length + k - 1, rhsWire k][a.val]?.elim
-            false (pref.getD · false))) =
-          fn (pref.getD (if k == 0 then initWire else val.length + k - 1) false)
-            (pref.getD (rhsWire k) false) := by
-        cases isOr <;> rfl
-      rw [hstep, hprev, hrhs]
-  exact hgen m le_rfl hm
-
-private theorem foldl_and_eq_all {α : Type*} (l : List α) (f : α → Bool) (init : Bool) :
-    l.foldl (fun acc a => acc && f a) init = (init && l.all f) := by
-  induction l generalizing init with
-  | nil => simp only [List.foldl_nil, List.all_nil, Bool.and_true]
-  | cons a l ih => simp only [List.foldl_cons, List.all_cons, ih, Bool.and_assoc]
-
-private theorem foldl_or_eq_any {α : Type*} (l : List α) (f : α → Bool) (init : Bool) :
-    l.foldl (fun acc a => acc || f a) init = (init || l.any f) := by
-  induction l generalizing init with
-  | nil => simp only [List.foldl_nil, List.any_nil, Bool.or_false]
-  | cons a l ih => simp only [List.foldl_cons, List.any_cons, ih, Bool.or_assoc]
+  induction m with
+  | zero => omega
+  | succ m ih =>
+    rw [List.range_succ, List.map_append, List.map_singleton, evalCode_append_singleton,
+      List.foldl_append, List.foldl_cons, List.foldl_nil]
+    set pref := evalCode Boolean.interpretation false val ((List.range m).map _)
+    have hplen : pref.length = val.length + m := by
+      dsimp only [pref]
+      rw [length_evalCode, List.length_map, List.length_range]
+    rw [show val.length + (m + 1) - 1 = pref.length by omega,
+      List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
+    have hprev : pref.getD (if m == 0 then initWire else val.length + m - 1) false =
+        (List.range m).foldl (fun acc j => fn acc (rhsVal j)) (val.getD initWire false) := by
+      rcases eq_or_ne m 0 with rfl | hm0
+      · simp only [beq_self_eq_true, ↓reduceIte, List.range_zero, List.foldl_nil]
+        exact getD_evalCode_of_lt _ _ _ _ hinit_lt
+      · rw [ite_eq_right (by simpa only [beq_iff_eq] using hm0)]
+        exact ih (Nat.pos_of_ne_zero hm0)
+          (fun j hj => hrhs_lt j (Nat.lt_succ_of_lt hj))
+          (fun j hj => hrhs_eq j (Nat.lt_succ_of_lt hj))
+    have hrhs : pref.getD (rhsWire m) false = rhsVal m :=
+      (getD_evalCode_of_lt _ _ _ _ (hrhs_lt m (Nat.lt_succ_self m))).trans
+        (hrhs_eq m (Nat.lt_succ_self m))
+    have hstep : Boolean.interpretation op
+        (fun a => ([if m == 0 then initWire else val.length + m - 1, rhsWire m][a.val]?.elim
+          false (pref.getD · false))) =
+        fn (pref.getD (if m == 0 then initWire else val.length + m - 1) false)
+          (pref.getD (rhsWire m) false) := by
+      cases isOr <;> rfl
+    rw [hstep, hprev, hrhs]
 
 private theorem getD_evalCode_bpNegGates {n w b startMod t : ℕ} {val : List Bool}
     (hlen : val.length = n + (2 + t * bpStepGateCount w b))
@@ -811,7 +581,7 @@ private theorem getD_evalCode_bpMintermGates {n w b startMod t base : ℕ} {val 
       simp only [hlen₁, Nat.add_assoc]
     simp only [Bool.false_eq_true, ↓reduceIte] at hscan
     rw [heq_gates, show n + base + b + s * b + b - 1 = val₁.length + b - 1 by omega, hscan,
-      getD_of_prefix hpref (by omega), hcTrue, foldl_and_eq_all, Bool.true_and,
+      getD_of_prefix hpref (by omega), hcTrue, foldl_and_eq_and_all, Bool.true_and,
       Bool.eq_iff_iff, List.all_eq_true, decide_eq_true_eq]
     constructor
     · intro hall
@@ -870,7 +640,7 @@ private theorem getD_evalCode_orScan {n w : ℕ} {val : List Bool}
       · rw [hwires_eq s hs, hp, Bool.and_true]
       · rw [hcFalse, Bool.eq_false_iff.2 hp, Bool.and_false])
   simp only [↓reduceIte] at hscan'
-  rw [← hlen, hscan', hcFalse, foldl_or_eq_any, Bool.false_or, Bool.eq_iff_iff, List.any_eq_true]
+  rw [← hlen, hscan', hcFalse, List.foldl_or_eq, Bool.false_or, Bool.eq_iff_iff, List.any_eq_true]
   constructor
   · rintro ⟨s, _, hsp⟩
     obtain ⟨heq, hp⟩ := Bool.and_eq_true_iff.1 hsp
@@ -946,53 +716,127 @@ private theorem getD_evalCode_bpMuxGates {n w b base : ℕ} {val : List Bool} {x
     (evalCode Boolean.interpretation false val (bpMuxGates n w b base st)).getD
         (n + (base + b + 3 * w * b + 3 * r + 3)) false =
       (if WidthBPInstance.evalVar x st.var then sT else sF).testBit r := by
-  let falseBase := base + b + w * b; let trueBase := falseBase + b * w
-  let muxBase := trueBase + b * w; let varWire := if st.var < n then st.var else n
-  have hvar_lt : varWire < val.length := by dsimp only [varWire]; split_ifs <;> omega
+  let falseBase := base + b + w * b
+  let trueBase := falseBase + b * w
+  let muxBase := trueBase + b * w
+  let varWire := if st.var < n then st.var else n
+  have hfb : falseBase = base + b + w * b := rfl
+  have htb : trueBase = falseBase + b * w := rfl
+  have hmb : muxBase = trueBase + b * w := rfl
+  have h3 : 3 * w * b = 3 * (b * w) := by ring
+  have hbw : b * w = w * b := Nat.mul_comm b w
+  have hvar_lt : varWire < val.length := by
+    dsimp only [varWire]
+    split_ifs <;> omega
   have hvar_val : val.getD varWire false = WidthBPInstance.evalVar x st.var := by
-    dsimp only [varWire, WidthBPInstance.evalVar]; split_ifs with hlt
+    dsimp only [varWire, WidthBPInstance.evalVar]
+    split_ifs with hlt
     · exact hinputs ⟨st.var, hlt⟩
     · exact hcFalse
   rw [bpMuxGates, ← List.singleton_append, evalCode_append]
   set val₀ := evalCode Boolean.interpretation false val [(Boolean.Op.not, [varWire])]
   have hpre0 : val <+: val₀ := prefix_evalCode ..
   have hlen₀ : val₀.length = n + (muxBase + 1) := by
-    dsimp only [val₀, muxBase, trueBase, falseBase]
-    rw [length_evalCode, hlen, List.length_singleton]; omega
+    rw [length_evalCode, hlen, List.length_singleton]
+    omega
   have hnot_val : val₀.getD (n + muxBase) false = !(WidthBPInstance.evalVar x st.var) := by
-    rw [show n + muxBase = val.length by dsimp only [muxBase, trueBase, falseBase]; omega,
-      evalCode_singleton_getD]
-    change (!(val.getD varWire false)) = _; rw [hvar_val]
-  have h3 : 3 * w * b = 3 * (b * w) := by ring
-  have hbw : b * w = w * b := Nat.mul_comm b w
-  rw [getD_evalCode_flatMap_range (c := 3) hr (fun _ _ => rfl) (by
-      dsimp only [muxBase, trueBase, falseBase] at hlen₀ ⊢; omega)]
+    rw [show n + muxBase = val.length by omega, evalCode_singleton_getD]
+    change (!(val.getD varWire false)) = _
+    rw [hvar_val]
+  rw [getD_evalCode_flatMap_range (c := 3) hr (fun _ _ => rfl) (by omega)]
   set val₁ := evalCode Boolean.interpretation false val₀
     ((List.range r).flatMap (bpMuxBit n w b base st))
   have hpre1 : val₀ <+: val₁ := prefix_evalCode ..
   have hlen₁ : val₁.length = n + (muxBase + 1 + 3 * r) := by
-    dsimp only [val₁]
     rw [length_evalCode, hlen₀,
       List.length_flatMap_of_forall_length_eq (k := 3) (fun _ _ => rfl), List.length_range]
     omega
-  have hrw : r * w + w ≤ b * w := by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right w hr
+  have hrw : r * w + w ≤ b * w := by
+    rw [← Nat.succ_mul]
+    exact Nat.mul_le_mul_right w hr
   have hite := getD_evalCode_iteGates (val := val₁) (wSel := varWire) (wNotSel := n + muxBase)
     (wT := n + trueBase + r * w + w - 1) (wF := n + falseBase + r * w + w - 1)
-    (by omega) (by dsimp only [muxBase, trueBase, falseBase] at hlen₁ ⊢; omega)
+    (by omega) (by omega)
     (by rw [getD_of_prefix hpre1 (by omega), getD_of_prefix (hpre0.trans hpre1) hvar_lt,
           hnot_val, hvar_val])
-  rw [show n + (base + b + 3 * w * b + 3 * r + 3) = val₁.length + 2 by
-      dsimp only [muxBase, trueBase, falseBase] at hlen₁ ⊢; omega]
   have hbit_eq : bpMuxBit n w b base st r =
       [(Boolean.Op.and, [varWire, n + trueBase + r * w + w - 1]),
        (Boolean.Op.and, [n + muxBase, n + falseBase + r * w + w - 1]),
        (Boolean.Op.or, [val₁.length, val₁.length + 1])] := by
     simp only [bpMuxBit, hlen₁, varWire, muxBase, trueBase, falseBase]
-  rw [hbit_eq, hite, getD_of_prefix (hpre0.trans hpre1) hvar_lt, hvar_val,
-    getD_of_prefix (hpre0.trans hpre1) (by dsimp only [trueBase, falseBase] at hlen ⊢; omega),
-    getD_of_prefix (hpre0.trans hpre1) (by dsimp only [falseBase] at hlen ⊢; omega),
-    hT r hr, hF r hr]
+  rw [show n + (base + b + 3 * w * b + 3 * r + 3) = val₁.length + 2 by omega,
+    hbit_eq, hite, getD_of_prefix (hpre0.trans hpre1) hvar_lt, hvar_val,
+    getD_of_prefix (hpre0.trans hpre1) (by omega),
+    getD_of_prefix (hpre0.trans hpre1) (by omega), hT r hr, hF r hr]
   cases WidthBPInstance.evalVar x st.var <;> rfl
+
+private theorem getD_evalCode_bpStepGates {n w b startMod t cur : ℕ} {val : List Bool}
+    {x : BitString n} (hw : 1 ≤ w) (hwb : w ≤ 2 ^ b)
+    (hlen : val.length = n + (2 + t * bpStepGateCount w b))
+    (hinputs : ∀ i : Fin n, val.getD i.val false = x i)
+    (hcFalse : val.getD n false = false) (hcTrue : val.getD (n + 1) false = true)
+    (hcur_lt : cur < w)
+    (hcur : ∀ r < b, val.getD (bpStateWire n w b startMod t r) false = cur.testBit r)
+    (st : WidthBPStep) {r : ℕ} (hr : r < b) :
+    (evalCode Boolean.interpretation false val (bpStepGates n w b startMod st t)).getD
+        (bpStateWire n w b startMod (t + 1) r) false =
+      (st.nextState w (WidthBPInstance.evalVar x st.var) cur).testBit r := by
+  let base := 2 + t * bpStepGateCount w b
+  let falseBase := base + b + w * b
+  let trueBase := falseBase + b * w
+  unfold bpStepGates
+  rw [evalCode_append, evalCode_append, evalCode_append, evalCode_append]
+  obtain ⟨hv2_len, hpre2, hv2_eq⟩ := getD_evalCode_bpNegMinterm hlen hcTrue hwb hcur_lt hcur
+  set v2 := evalCode Boolean.interpretation false
+    (evalCode Boolean.interpretation false val (bpNegGates n w b startMod t))
+    (bpMintermGates n w b startMod t base)
+  set v3 := evalCode Boolean.interpretation false v2 (bpTabGates n w b base st.mapFalse falseBase)
+  have hpre3 : v2 <+: v3 := prefix_evalCode ..
+  have hv3_len : v3.length = n + trueBase := by
+    rw [length_evalCode, hv2_len, length_bpTabGates]
+    omega
+  set v4 := evalCode Boolean.interpretation false v3 (bpTabGates n w b base st.mapTrue trueBase)
+  have hpre4 : v3 <+: v4 := prefix_evalCode ..
+  have hv4_len : v4.length = n + (base + b + w * b + b * w + b * w) := by
+    rw [length_evalCode, hv3_len, length_bpTabGates]
+    omega
+  have hval3 : val <+: v3 := hpre2.trans hpre3
+  have hval4 : val <+: v4 := hval3.trans hpre4
+  have hmux := getD_evalCode_bpMuxGates (x := x) hw st hv4_len
+    (fun i => (getD_of_prefix hval4 (by omega) false).trans (hinputs i))
+    ((getD_of_prefix hval4 (by omega) false).trans hcFalse)
+    (fun j hj => by
+      have hmul : (j + 1) * w ≤ b * w := Nat.mul_le_mul_right w hj
+      rw [Nat.succ_mul] at hmul
+      rw [getD_of_prefix hpre4 (by omega)]
+      exact getD_evalCode_bpTabGates hw (by omega) le_rfl hv2_len
+        ((getD_of_prefix hpre2 (by omega) false).trans hcFalse) hcur_lt hv2_eq _ hj)
+    (fun j hj => getD_evalCode_bpTabGates hw (by omega) (Nat.le_add_right _ _) hv3_len
+      ((getD_of_prefix hval3 (by omega) false).trans hcFalse) hcur_lt
+      (fun s hs => (getD_of_prefix hpre3
+        (by rw [hv2_len]; exact bpEqWire_lt (by omega : 2 ≤ base) hs) false).trans (hv2_eq s hs))
+      _ hj) hr
+  exact hmux.trans (congrArg (fun u : ℕ => u.testBit r)
+    (by cases WidthBPInstance.evalVar x st.var <;> rfl))
+
+private theorem getD_evalCode_bpFinalGates {n w b startMod L cur : ℕ} {val : List Bool}
+    (hw : 1 ≤ w) (hwb : w ≤ 2 ^ b)
+    (hlen : val.length = n + (2 + L * bpStepGateCount w b))
+    (hcFalse : val.getD n false = false) (hcTrue : val.getD (n + 1) false = true)
+    (hcur_lt : cur < w)
+    (hcur : ∀ r < b, val.getD (bpStateWire n w b startMod L r) false = cur.testBit r)
+    (acc : List ℕ) :
+    (evalCode Boolean.interpretation false val (bpFinalGates n w b startMod L acc)).getD
+        (n + (2 + L * bpStepGateCount w b) + b + w * b + w - 1) false =
+      acc.any (· == cur) := by
+  let fBase := 2 + L * bpStepGateCount w b
+  unfold bpFinalGates
+  rw [evalCode_append, evalCode_append]
+  obtain ⟨hu2_len, hpre_u2, hu2_eq⟩ := getD_evalCode_bpNegMinterm hlen hcTrue hwb hcur_lt hcur
+  rw [show n + fBase + b + w * b + w - 1 = n + (fBase + b + w * b) + w - 1 by omega]
+  exact getD_evalCode_orScan (wireOf := bpEqWire n b fBase) (pred := fun s => acc.any (· == s))
+    hw (by omega) hu2_len ((getD_of_prefix hpre_u2 (by omega) false).trans hcFalse)
+    (fun s hs => hu2_len.symm ▸ bpEqWire_lt (by omega : 2 ≤ fBase) hs) hcur_lt hu2_eq
 
 /-- Semantic correctness of `compileWidthBP`: the compiled De Morgan circuit evaluates to `P.eval`
 on every input `x : BitString P.numInputs`. -/
@@ -1022,10 +866,10 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
     have hpre_T {u} (hu : v₀ <+: u) : u.getD (P.numInputs + 1) false = true := by
       rw [getD_of_prefix hu (by omega)]
       simp [v₀]
+    let stepGates (k : ℕ) := ((P.steps.take k).zipIdx).flatMap fun p =>
+      bpStepGates P.numInputs P.width b (P.startState % P.width) p.1 p.2
     have hsteps : ∀ k ≤ P.steps.length,
-        let vk := evalCode Boolean.interpretation false v₀
-          (((P.steps.take k).zipIdx).flatMap fun p =>
-            bpStepGates P.numInputs P.width b (P.startState % P.width) p.1 p.2)
+        let vk := evalCode Boolean.interpretation false v₀ (stepGates k)
         vk.length = P.numInputs + (2 + k * bpStepGateCount P.width b) ∧
         ∀ r < b,
           vk.getD (bpStateWire P.numInputs P.width b (P.startState % P.width) k r) false =
@@ -1034,7 +878,7 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
       fun k hk => by
       induction k with
       | zero =>
-        simp only [List.take_zero, List.zipIdx_nil, List.flatMap_nil]
+        simp only [stepGates, List.take_zero, List.zipIdx_nil, List.flatMap_nil]
         rw [evalCode_nil]
         simp only [Nat.zero_mul, Nat.add_zero, WidthBPInstance.evalSteps, List.foldl_nil,
           hv₀_len, true_and, bpStateWire]
@@ -1047,15 +891,11 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
         let st := P.steps[k]'(by omega)
         have htake : P.steps.take (k + 1) = P.steps.take k ++ [st] :=
           List.take_succ_eq_append_getElem (by omega)
-        set vk := evalCode Boolean.interpretation false v₀
-          (((P.steps.take k).zipIdx).flatMap fun p =>
-            bpStepGates P.numInputs P.width b (P.startState % P.width) p.1 p.2)
-        have hstep_eq : evalCode Boolean.interpretation false v₀
-            (((P.steps.take (k + 1)).zipIdx).flatMap fun p =>
-              bpStepGates P.numInputs P.width b (P.startState % P.width) p.1 p.2) =
+        set vk := evalCode Boolean.interpretation false v₀ (stepGates k)
+        have hstep_eq : evalCode Boolean.interpretation false v₀ (stepGates (k + 1)) =
             evalCode Boolean.interpretation false vk
               (bpStepGates P.numInputs P.width b (P.startState % P.width) st k) := by
-          simp only [htake, List.zipIdx_append, List.length_take,
+          simp only [stepGates, htake, List.zipIdx_append, List.length_take,
             Nat.min_eq_left (by omega : k ≤ P.steps.length), List.zipIdx_cons, List.zipIdx_nil,
             Nat.zero_add, List.flatMap_append, List.flatMap_singleton, vk]
           exact evalCode_append ..
@@ -1063,66 +903,16 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
         rw [hstep_eq]
         refine ⟨by rw [length_evalCode, hlen_k, length_bpStepGates]; ring, fun r hr => ?_⟩
         rw [htake, WidthBPInstance.evalSteps, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        set cur := WidthBPInstance.evalSteps P.width (P.steps.take k) x (P.startState % P.width)
-        have hcur_lt : cur < P.width := WidthBPStep.foldl_nextState_lt hw1 _ _ (Nat.mod_lt _ hw1)
-        let base := 2 + k * bpStepGateCount P.width b
-        let falseBase := base + b + P.width * b
-        let trueBase := falseBase + b * P.width
-        unfold bpStepGates
-        rw [evalCode_append, evalCode_append, evalCode_append, evalCode_append]
         have hpre_vk : v₀ <+: vk := prefix_evalCode ..
-        obtain ⟨hv2_len, hpre_v2, hv2_eq⟩ :=
-          getD_evalCode_bpNegMinterm hlen_k (hpre_T hpre_vk) hwb hcur_lt hcur_k
-        set v2 := evalCode Boolean.interpretation false
-          (evalCode Boolean.interpretation false vk
-            (bpNegGates P.numInputs P.width b (P.startState % P.width) k))
-          (bpMintermGates P.numInputs P.width b (P.startState % P.width) k base)
-        set v3 := evalCode Boolean.interpretation false v2
-          (bpTabGates P.numInputs P.width b base st.mapFalse falseBase)
-        have hpre_v3 : v2 <+: v3 := prefix_evalCode ..
-        have hv3_len : v3.length = P.numInputs + trueBase := by
-          rw [length_evalCode, hv2_len, length_bpTabGates]
-          omega
-        set v4 := evalCode Boolean.interpretation false v3
-          (bpTabGates P.numInputs P.width b base st.mapTrue trueBase)
-        have hpre_v4 : v3 <+: v4 := prefix_evalCode ..
-        have hv4_len : v4.length =
-            P.numInputs + (base + b + P.width * b + b * P.width + b * P.width) := by
-          rw [length_evalCode, hv3_len, length_bpTabGates]
-          omega
-        have hpre3 : v₀ <+: v3 := (hpre_vk.trans hpre_v2).trans hpre_v3
-        have hpre4 : v₀ <+: v4 := hpre3.trans hpre_v4
-        have hmux := getD_evalCode_bpMuxGates (x := x) hw1 st hv4_len (hpre_in hpre4) (hpre_F hpre4)
-          (fun j hj => by
-            have hmul : (j + 1) * P.width ≤ b * P.width := Nat.mul_le_mul_right P.width hj
-            rw [Nat.succ_mul] at hmul
-            rw [getD_of_prefix hpre_v4 (by omega)]
-            exact getD_evalCode_bpTabGates hw1 (by omega) le_rfl hv2_len
-              (hpre_F (hpre_vk.trans hpre_v2)) hcur_lt hv2_eq _ hj)
-          (fun j hj => getD_evalCode_bpTabGates hw1 (by omega) (Nat.le_add_right _ _) hv3_len
-            (hpre_F hpre3) hcur_lt
-            (fun s hs =>
-              (getD_of_prefix hpre_v3
-                (by rw [hv2_len]; exact bpEqWire_lt (by omega : 2 ≤ base) hs) false).trans
-                (hv2_eq s hs))
-            _ hj) hr
-        exact hmux.trans (congrArg (fun u : ℕ => u.testBit r)
-          (by cases WidthBPInstance.evalVar x st.var <;> rfl))
+        exact getD_evalCode_bpStepGates hw1 hwb hlen_k (hpre_in hpre_vk) (hpre_F hpre_vk)
+          (hpre_T hpre_vk) (WidthBPStep.foldl_nextState_lt _ _ (Nat.mod_lt _ hw1)) hcur_k st hr
     obtain ⟨hlen_L, hcur_L⟩ := hsteps P.steps.length le_rfl
-    rw [List.take_length] at hlen_L hcur_L
-    let fBase := 2 + P.steps.length * bpStepGateCount P.width b
-    unfold bpFinalGates
-    rw [evalCode_append, evalCode_append]
-    obtain ⟨hu2_len, hpre_u2, hu2_eq⟩ :=
-      getD_evalCode_bpNegMinterm hlen_L (hpre_T (prefix_evalCode ..)) hwb
-        (WidthBPStep.foldl_nextState_lt hw1 _ P.steps (Nat.mod_lt _ hw1)) hcur_L
-    rw [show P.numInputs + fBase + b + P.width * b + P.width - 1 =
-        P.numInputs + (fBase + b + P.width * b) + P.width - 1 by omega]
-    exact getD_evalCode_orScan (wireOf := bpEqWire P.numInputs b fBase)
-      (pred := fun s => P.acceptStates.any (· == s)) hw1 (by omega) hu2_len
-      (hpre_F ((prefix_evalCode ..).trans hpre_u2))
-      (fun s hs => hu2_len.symm ▸ bpEqWire_lt (by omega : 2 ≤ fBase) hs)
-      (WidthBPStep.foldl_nextState_lt hw1 _ P.steps (Nat.mod_lt _ hw1)) hu2_eq
+    simp only [stepGates, List.take_length] at hlen_L hcur_L
+    have hpre_L : v₀ <+: evalCode Boolean.interpretation false v₀
+        (P.steps.zipIdx.flatMap fun p =>
+          bpStepGates P.numInputs P.width b (P.startState % P.width) p.1 p.2) := prefix_evalCode ..
+    exact getD_evalCode_bpFinalGates hw1 hwb hlen_L (hpre_F hpre_L) (hpre_T hpre_L)
+      (WidthBPStep.foldl_nextState_lt _ _ (Nat.mod_lt _ hw1)) hcur_L P.acceptStates
 
 /-- Exact `#SAT` preservation of `compileWidthBP`. -/
 theorem satCount_compileWidthBP (P : WidthBPInstance) :
@@ -1324,7 +1114,7 @@ private theorem eval_eq_const_of_width_le_one {P : WidthBPInstance} (hw : P.widt
   · refine ⟨P.acceptStates.any (· == 0), fun x => ?_⟩
     simp only [WidthBPInstance.eval, h1, Nat.one_ne_zero, ↓reduceIte]
     have hlt : WidthBPInstance.evalSteps 1 P.steps x (P.startState % 1) < 1 :=
-      WidthBPStep.foldl_nextState_lt (w := 1) le_rfl (fun st => WidthBPInstance.evalVar x st.var)
+      WidthBPStep.foldl_nextState_lt (w := 1) (fun st => WidthBPInstance.evalVar x st.var)
         P.steps (Nat.mod_lt _ Nat.zero_lt_one)
     rw [Nat.lt_one_iff.1 hlt]
 
