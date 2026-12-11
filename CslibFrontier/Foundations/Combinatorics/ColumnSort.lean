@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fin.Tuple.Sort
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Four-pass column sort
@@ -220,36 +219,68 @@ private theorem crossing (hc : c ≤ r) (x : Grid c (2 * r * c) → α)
   rw [Nat.mul_comm r c]
   omega
 
-private def staggerAt (z : Grid c (2 * r * c)) : Grid c (2 * r * c) :=
-  if h : z.2.val < r * c then
-    if z.1.val = 0 then z else
-      (z.1, ⟨z.2.val + r * c, by have := Nat.mul_assoc 2 r c; omega⟩)
-  else if k : z.1.val + 1 < c then
-    (⟨z.1.val + 1, k⟩, back (r * c) z.2)
-  else (⟨0, by have := z.1.isLt; omega⟩, z.2)
+/-- Map aligned positions to their slots in the final pass. Block zero contains the two end
+halves in their original order. -/
+@[expose] def stagger (c r : ℕ) : Equiv.Perm (Grid c (2 * r * c)) where
+  toFun z :=
+    if h : z.2.val < r * c then
+      if z.1.val = 0 then z else
+        (z.1, ⟨z.2.val + r * c, by have := Nat.mul_assoc 2 r c; omega⟩)
+    else if k : z.1.val + 1 < c then
+      (⟨z.1.val + 1, k⟩, ⟨z.2.val - r * c, (Nat.sub_le _ _).trans_lt z.2.isLt⟩)
+    else (⟨0, by have := z.1.isLt; omega⟩, z.2)
+  invFun z :=
+    if z.1.val = 0 then
+      if z.2.val < r * c then z
+      else (⟨c - 1, by have := z.1.isLt; omega⟩, z.2)
+    else if h : z.2.val < r * c then
+      (⟨z.1.val - 1, by have := z.1.isLt; omega⟩,
+        ⟨z.2.val + r * c, by have := Nat.mul_assoc 2 r c; omega⟩)
+    else (z.1, ⟨z.2.val - r * c, (Nat.sub_le _ _).trans_lt z.2.isLt⟩)
+  left_inv := fun ⟨a, i⟩ => by
+    have he : 2 * r * c = 2 * (r * c) := Nat.mul_assoc ..
+    have ha := a.isLt
+    have hi := i.isLt
+    by_cases h1 : i.val < r * c
+    · by_cases h2 : a.val = 0
+      · simp [h1, h2]
+      · simp [h1, h2, show ¬ i.val + r * c < r * c by omega]
+    · by_cases h2 : a.val + 1 < c
+      · simp [h1, h2, show i.val - r * c < r * c by omega, Prod.ext_iff, Fin.ext_iff]
+        omega
+      · simp [h1, h2, Prod.ext_iff, Fin.ext_iff]
+        omega
+  right_inv := fun ⟨a, i⟩ => by
+    have he : 2 * r * c = 2 * (r * c) := Nat.mul_assoc ..
+    have ha := a.isLt
+    have hi := i.isLt
+    by_cases h1 : a.val = 0
+    · by_cases h2 : i.val < r * c
+      · simp [h1, h2]
+      · simp [h1, h2, show ¬ c - 1 + 1 < c by omega, Prod.ext_iff, Fin.ext_iff]
+    · by_cases h2 : i.val < r * c
+      · simp [h1, h2, show ¬ i.val + r * c < r * c by omega, show a.val - 1 + 1 < c by omega,
+          Prod.ext_iff, Fin.ext_iff]
+        omega
+      · simp [h1, h2, show i.val - r * c < r * c by omega, Prod.ext_iff, Fin.ext_iff]
+        omega
+
+private example : stagger 2 2 (0, 1) = (0, 1) ∧ stagger 2 2 (0, 5) = (1, 1) ∧
+    stagger 2 2 (1, 1) = (1, 5) ∧ stagger 2 2 (1, 5) = (0, 5) := by decide
 
 /-- Within each staggered block the two layouts give the same order. -/
 private theorem stagger_le (u v : Grid c (2 * r * c))
-    (h : (staggerAt u).1 = (staggerAt v).1) :
-    (staggerAt u).2 ≤ (staggerAt v).2 ↔ toLex u ≤ toLex v := by
+    (h : (stagger c r u).1 = (stagger c r v).1) :
+    (stagger c r u).2 ≤ (stagger c r v).2 ↔ toLex u ≤ toLex v := by
   have he : 2 * r * c = 2 * (r * c) := Nat.mul_assoc ..
   rw [Prod.Lex.toLex_le_toLex]
-  simp only [staggerAt, back] at h ⊢
+  simp only [stagger, Equiv.coe_fn_mk] at h ⊢
   split_ifs at * <;> simp only [Fin.ext_iff, Fin.le_def, Fin.lt_def] at h ⊢ <;> omega
-
-/-- Map aligned positions to their slots in the final pass. Block zero contains the two end
-halves in their original order. -/
-noncomputable def stagger (c r : ℕ) : Equiv.Perm (Grid c (2 * r * c)) :=
-  Equiv.ofBijective staggerAt <| (Fintype.bijective_iff_injective_and_card _).mpr ⟨by
-    intro u v h
-    have e := congrArg Prod.fst h
-    exact toLex.injective (le_antisymm ((stagger_le _ _ e).1 (by rw [h]))
-      ((stagger_le _ _ e.symm).1 (by rw [h]))), rfl⟩
 
 /-- All remaining inversions after pass three lie in one staggered block per inversion. -/
 private theorem afterThree (hc : c ≤ r) (x : Grid c (2 * r * c) → α)
     (u v : Grid c (2 * r * c)) (hle : toLex u ≤ toLex v)
-    (hne : (staggerAt u).1 ≠ (staggerAt v).1) :
+    (hne : (stagger c r u).1 ≠ (stagger c r v).1) :
     pass (firstTwo x) u ≤ pass (firstTwo x) v := by
   obtain ⟨a, i⟩ := u
   obtain ⟨b, j⟩ := v
@@ -260,7 +291,7 @@ private theorem afterThree (hc : c ≤ r) (x : Grid c (2 * r * c) → α)
     obtain ⟨he, hhi, hlo⟩ := crossing hc x hab ((hl'.trans_lt inv).trans_le hk')
     change a.val + 1 = b.val at he
     apply hne
-    simp only [staggerAt, dite_eq_left (by omega : j.val < r * c),
+    simp only [stagger, Equiv.coe_fn_mk, dite_eq_left (by omega : j.val < r * c),
       dite_eq_right (by omega : ¬ i.val < r * c), dite_eq_left (by omega : a.val + 1 < c),
       ite_eq_right (by omega : ¬ b.val = 0)]
     exact Fin.ext he
@@ -288,7 +319,7 @@ private theorem cleanup (y : Grid c n → α) (g : Equiv.Perm (Grid c n))
     exact hi'.trans ((hy a b (ha'.trans (h.trans hb')) (by rwa [ha, hb])).trans hj')
 
 /-- Four parallel column-sorting passes interleaved with `deal`, `align`, and `stagger`. -/
-@[expose] noncomputable def fourPass (x : Grid c (2 * r * c) → α) : Grid c (2 * r * c) → α :=
+@[expose] def fourPass (x : Grid c (2 * r * c) → α) : Grid c (2 * r * c) → α :=
   pass (pass (pass (pass x ∘ deal c (2 * r)) ∘ align c (2 * r)) ∘ (stagger c r).symm) ∘
     stagger c r
 
