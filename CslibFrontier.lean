@@ -3636,6 +3636,7 @@ public import CslibFrontier.Probability.Coding.SetSeparator
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Schedule
 public import CslibFrontier.Foundations.BooleanAnalysis.Peres
+public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.AEImpliesCCA
 public import CslibFrontier.Probability.BoundedDifferences
 public import CslibFrontier.Foundations.Data.List.EraseDupsBy
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad.ParityCorrelation
@@ -6298,6 +6299,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Linear.LowerBound
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Paddable
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
 public import CslibFrontier.Algorithms.PlantedClique.Eigenvector
+public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.CPA
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalCoercive
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Hintikka
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.ConvDrawings
@@ -7172,6 +7174,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
 public import CslibFrontier.Computability.QueryComplexity.Midrijanis
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Degree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
+public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Reductions
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.SavitchWalk
 public import CslibFrontier.DataStructure.BTree.Comparisons.Insert
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Memory
@@ -9837,6 +9840,7 @@ public import CslibFrontier.Probability.CorrelatedSampling.Embedding
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearComposition
 public import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
 public import CslibFrontier.Computability.Complexity.Problems.SetSplitting
+public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.IntegrityAndCCA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSequence
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
