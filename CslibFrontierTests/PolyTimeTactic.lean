@@ -681,6 +681,20 @@ example (pred : ℕ × ℕ → Bool)
   fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
   polytime
 
+-- Regression: upstream constants such as `BEq.beq`, `Decidable.decide`, and `List.idxOf` stay
+-- unfoldable inside `certifiedProgramConstants`, so `List.idxOf` on a product type still unifies
+-- `instBEqProd` with `instBEqOfDecidableEq` alongside `==` and `decide (...)`.
+example :
+    ComputableInPolyTime
+      (fun p : List (ℕ × Bool) × (ℕ × Bool) =>
+        if p.2 == (0, false) || decide (p.2.1 = 0) then p.1.idxOf p.2 else p.1.length)
+      (encProd (encList (encProd encUnary encBool)) (encProd encUnary encBool)) encUnary := by
+  polytime
+
+example {α : Type} (enc : α ↪ List Bool) (e : ℕ) :
+    ComputableInPolyTime (fun a => 2 * (2 * ((enc a).length + 1)) ^ e) enc encUnary := by
+  polytime
+
 -- Negative tests: `polytimeUnaryToBinary` terminates cleanly on uncertified binary functions and
 -- does not speculatively bind an unassigned output encoding metavariable to `encNat`.
 example (_opaqueFn : ℕ → ℕ) : True := by

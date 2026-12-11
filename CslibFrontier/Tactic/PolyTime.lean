@@ -202,13 +202,6 @@ private meta def withProgramBody {α : Type} (program : Expr) (k : Expr → Meta
     let program ← Core.betaReduce (← etaExpand program)
     lambdaTelescope program fun _ body => k body.consumeMData
 
-open Lean in
-/-- Strip leading universal binders to inspect the head constant of a declaration's conclusion. -/
-private meta partial def conclusionHeadName? (type : Expr) : Option Name :=
-  match type.consumeMData with
-  | .forallE _ _ b _ => conclusionHeadName? b
-  | e => e.getAppFn.constName?
-
 open Lean Meta Elab Tactic in
 /-- Low-priority fallback decomposing binary `*` and `decide (_ = _)` only after `fun_prop`
 (`90%`), `PPT`/`fstWithEncoding` (`80%`), and `pi_apply'` (`75%`) cannot close the compound
@@ -227,7 +220,7 @@ private meta def polytimeCombinator : TacticM Unit := withMainContext <|
       if ← isConcreteEncoding stmt.outputEncoding ``encNat then
         return some (``ComputableInPolyTime.binary_mul', false)
     else if body.isAppOfArity ``Decidable.decide 2 &&
-        (body.getAppArgs[0]!).consumeMData.isAppOfArity ``Eq 3 then
+        (body.getAppArgs[0]!).consumeMData.headBeta.isAppOfArity ``Eq 3 then
       return some (``ComputableInPolyTime.decide_eq', true)
     return none
   let some (rule, eagerLeft) := rule? | throwError "not a supported binary combinator"
@@ -293,8 +286,8 @@ private meta def plainConditionalRules? (target : Expr) : MetaM (Option (Array N
     let target := (← instantiateMVars target).consumeMData
     let some stmt := parsePolyTimeStatement? target | return none
     withProgramBody stmt.program fun body => do
-      let body ← if body.isAppOf ``ite then pure body else whnfR body
-      unless body.isAppOf ``ite do return none
+      let body ← if body.isAppOfArity ``ite 5 then pure body else whnfR body
+      unless body.isAppOfArity ``ite 5 do return none
       let condition ← whnfR body.getAppArgs[1]!
       let boolean := condition.isAppOfArity ``Eq 3 &&
         condition.getAppArgs[0]!.isConstOf ``Bool &&
@@ -366,8 +359,9 @@ private meta def isRawFamilyName : Name → Bool
   | .anonymous => false
 
 open Lean in
-/-- Whether `name` belongs to an upstream library root that never declares `Turing.MultiTapeTM`
-raw-family constants, allowing `rawImportClosure` to skip scanning its exported symbol list. -/
+/-- Whether a module name belongs to an upstream library root that never declares
+`Turing.MultiTapeTM` raw-family constants, allowing `rawImportClosure` to skip scanning its
+exported symbol list and `certifiedProgramConstants` to leave upstream definitions unfoldable. -/
 private meta def isUpstreamModule : Name → Bool
   | .str .anonymous s =>
     s == "Init" || s == "Std" || s == "Lean" || s == "Mathlib" || s == "Batteries" ||
@@ -485,8 +479,6 @@ private meta structure CachedPlainFunProp where
 
 open Lean in
 private meta structure PlainRuleCache where
-  premises : Std.HashMap Name Bool := {}
-  properties : Std.HashMap Name Bool := {}
   /-- The file's shared classifications of imported declarations, when this invocation may use
   them; see `importedRuleCacheExt`. -/
   shared : Option (IO.Ref ImportedRuleCache) := none
@@ -588,22 +580,21 @@ private meta def importedClassificationsStable : MetaM Bool := do
     forallTelescopeReducing info.type fun _ body => return body.isProp
 
 open Lean Meta in
-/-- Classify a declaration, reusing the invocation's memo and, for an imported declaration, the
-file's shared classifications. A declaration from a module whose import closure declares no
-raw-family constant needs no inspection. -/
-private meta def classifyRule (name : Name) (memo : PlainRuleCache → Std.HashMap Name Bool)
-    (shared : ImportedRuleCache → Std.HashMap Name Bool)
+/-- Classify a declaration, reusing the invocation's `localRules` cache and, for an imported
+declaration, the file's shared classifications. A declaration from a module whose import closure
+declares no raw-family constant needs no inspection. -/
+private meta def classifyRule (name : Name)
+    (lookup : ImportedRuleCache → Std.HashMap Name Bool)
     (record : ImportedRuleCache → Bool → ImportedRuleCache) (classify : MetaM Bool) :
     MetaM Bool := do
   let env ← getEnv
   let some state := rawPremiseCache.getState env | classify
-  if let some result := (memo state).get? name then return result
   let modIdx? := env.getModuleIdxFor? name
   let cache? := match state.shared, modIdx? with
     | some cache, some _ => some cache
     | _, _ => state.localRules
   let some cache := cache? | classify
-  if let some result := (shared (← cache.get)).get? name then return result
+  if let some result := (lookup (← cache.get)).get? name then return result
   let mayUseRaw := match modIdx? with
     | some i => (rawImportClosureExt.getState env).get.getD env.header.moduleNames[i.toNat]! true
     | none => true
@@ -623,7 +614,7 @@ open Lean Meta in
 /-- Inspect a registered rule's hypotheses, including reducible proposition aliases. -/
 private meta def hasRawPremise (name : Name) : MetaM Bool := do
   let some info := (← getEnv).find? name | return true
-  classifyRule name (·.premises) (·.premises)
+  classifyRule name (·.premises)
     (fun cache result => { cache with premises := cache.premises.insert name result })
     (typeHasRawPremise info.type)
 
@@ -631,7 +622,7 @@ open Lean Meta in
 /-- Recognize raw properties themselves, including full-arity reducible aliases. -/
 private meta def isRawProperty (name : Name) : MetaM Bool := do
   let some info := (← getEnv).find? name | return true
-  classifyRule name (·.properties) (·.properties)
+  classifyRule name (·.properties)
     (fun cache result => { cache with properties := cache.properties.insert name result })
     (forallTelescope info.type fun xs _ => do
       rawTransitionPremise (mkAppN (← mkConstWithLevelParams name) xs))
@@ -717,22 +708,37 @@ private meta def getPlainFunPropTables : MetaM (GeneralTheorems × Option FunPro
   return (morTheorems, funPropDecls?)
 
 open Lean Meta in
+/-- Build a pre-filter for local hypotheses that could match `target`. Always skips non-`Prop`
+declarations when `target` is a `Prop`; when `reducibleOnly` is true, also skips declarations
+whose non-reducible conclusion head differs from `target`'s non-reducible head constant. -/
+private meta def mkLocalHypFilter (target : Expr) (reducibleOnly : Bool) :
+    MetaM (LocalDecl → MetaM Bool) := do
+  let targetIsProp ← isProp target
+  let targetHead? ←
+    if reducibleOnly then
+      match target.getAppFn.constName? with
+      | some h => if !(← isReducible h) then pure (some h) else pure none
+      | none => pure none
+    else
+      pure none
+  return fun decl => do
+    if decl.isImplementationDetail then return false
+    if targetIsProp then
+      unless ← isProp decl.type do return false
+    if let some targetHead := targetHead? then
+      if let some declHead := Cslib.Tactic.conclusionHeadName? decl.type then
+        if declHead != targetHead && !(← isReducible declHead) then return false
+    return true
+
+open Lean Meta in
 /-- Retain Aesop's local application alternatives and priority, excluding only rules which would
 start raw search from a plain goal. Adapted from `Aesop.BuiltinRules.applyHyps` (Jannis Limperg). -/
 meta def Internal.applyLocalCertificates : Aesop.RuleTac := fun input => input.goal.withContext do
   let target := (← instantiateMVars (← input.goal.getType)).consumeMData
-  let targetIsProp ← isProp target
-  let targetHead? ← match target.getAppFn.constName? with
-    | some h => if !(← isReducible h) then pure (some h) else pure none
-    | none => pure none
+  let mayMatch ← mkLocalHypFilter target (input.options.applyHypsTransparency == .reducible)
   let mut applications := #[]
   for decl in ← getLCtx do
-    if decl.isImplementationDetail then continue
-    if targetIsProp then
-      unless ← isProp decl.type do continue
-    if let some targetHead := targetHead? then
-      if let some declHead := conclusionHeadName? decl.type then
-        if declHead != targetHead && !(← isReducible declHead) then continue
+    unless ← mayMatch decl do continue
     let saved ← saveState
     let app? ← try
       let app ← Aesop.BuiltinRules.applyHyp decl.fvarId input.goal
@@ -824,17 +830,9 @@ reducible transparency only so non-matching hypotheses never unfold program defi
 argument must be determined by the requested type; implications with missing evidence fail. -/
 private meta def knownLocalCertificate (target : Expr) : MetaM (Option Expr) := do
   let target := (← instantiateMVars target).consumeMData
-  let targetIsProp ← isProp target
-  let targetHead? ← match target.getAppFn.constName? with
-    | some h => if !(← isReducible h) then pure (some h) else pure none
-    | none => pure none
+  let mayMatch ← mkLocalHypFilter target true
   for decl in ← getLCtx do
-    if decl.isImplementationDetail then continue
-    if targetIsProp then
-      unless ← isProp decl.type do continue
-    if let some targetHead := targetHead? then
-      if let some declHead := conclusionHeadName? decl.type then
-        if declHead != targetHead && !(← isReducible declHead) then continue
+    unless ← mayMatch decl do continue
     let saved ← saveState
     let proof? ← withReducible <| Cslib.Tactic.matchLocalCertificate decl.toExpr target
     if proof?.isSome then return proof?
@@ -959,15 +957,13 @@ meta def Internal.withFailureHint (tacticName : String) (action : TacticM Unit) 
         one attempted route:\n{message}")
     | .internal .. => throw ex
 
-open Lean Meta Mathlib.Meta.FunProp in
-/-- Whether `type`, under universal binders and metadata, is `Prop` or an encoding
+open Lean in
+/-- Whether `type`, under universal binders and metadata, returns `Prop` or an encoding
 `α ↪ List Bool`. -/
-private meta partial def isEncodingOrPropType : Expr → Bool
+private meta partial def isEncodingOrPropType (type : Expr) : Bool :=
+  match type.consumeMData with
   | .forallE _ _ b _ => isEncodingOrPropType b
-  | .mdata _ b => isEncodingOrPropType b
-  | e =>
-    e.isProp || (e.isAppOfArity ``Function.Embedding 2 &&
-      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool)
+  | e => e.isProp || Cslib.Tactic.returnsEncoding e
 
 open Lean Meta Mathlib.Meta.FunProp in
 /-- Collect non-upstream semireducible program definitions referenced in `target` that already
@@ -984,11 +980,14 @@ private meta def certifiedProgramConstants (target : Expr) : MetaM (Array Name) 
   let mut localHeads : Std.HashSet Name := {}
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
-    if let some stmt := parsePolyTimeStatement? decl.type then
+    if let some stmt := parsePolyTimeStatement? (← instantiateMVars decl.type) then
       if let some h ← withProgramBody stmt.program fun body => pure body.getAppFn.constName? then
         localHeads := localHeads.insert h
   let candidates := target.foldConsts ({} : Std.HashSet Name) fun n acc =>
-    if isUpstreamModule n then acc else acc.insert n
+    match env.getModuleIdxFor? n with
+    | some idx =>
+      if isUpstreamModule env.header.moduleNames[idx.toNat]! then acc else acc.insert n
+    | none => acc.insert n
   let mut blocked : Array Name := #[]
   for n in candidates do
     if n == ``ComputableInPolyTime then continue
@@ -1010,7 +1009,7 @@ private meta def funPropWithPlainBoundaryCore (maxSteps : Nat)
     (cache : Simp.Cache := {}) : TacticM Simp.Cache := do
   withMainContext do
     let goal ← getMainGoal
-    let target ← goal.getType
+    let target ← instantiateMVars (← goal.getType)
     let blocked ← certifiedProgramConstants target
     Cslib.Tactic.withEncodingGuard (extraBlocked := blocked) do
       let disch : Expr → MetaM (Option Expr) := fun e => do
@@ -1080,13 +1079,8 @@ private meta def isUncertifiedProjOfCondOrCtor (env : Environment) (body : Expr)
   let body := stripLetAndMData body
   let proj? : Option (Name × Name × Expr) := match body with
     | .proj structName idx s =>
-      match getStructureInfo? env structName with
-      | some sinfo =>
-        match sinfo.fieldNames[idx]? with
-        | some fieldName =>
-          (getProjFnForField? env structName fieldName).map fun projFn => (projFn, structName, s)
-        | none => none
-      | none => none
+      ((getStructureInfo? env structName).bind (·.getProjFn? idx)).map fun projFn =>
+        (projFn, structName, s)
     | _ => match body.getAppFn.constName? with
       | some fn => match env.getProjectionFnInfo? fn with
         | some info =>
@@ -1545,7 +1539,8 @@ and fall back to the `PolyTime` Aesop rule set. -/
     | `(tactic| polytime [$hints,*]) => hints.getElems
     | _ => #[]
   withMainContext do prepareCertificateGoal hints
-  let blocked ← withMainContext do certifiedProgramConstants (← getMainTarget)
+  let blocked ← withMainContext do
+    certifiedProgramConstants (← instantiateMVars (← getMainTarget))
   Internal.withFailureHint "polytime" <| Internal.withPlainRuleMemo <|
       Cslib.Tactic.withEncodingGuard (extraBlocked := blocked) do
     Internal.withFunPropFastPath polytimeFastEligible polytimeFastAttempt do
