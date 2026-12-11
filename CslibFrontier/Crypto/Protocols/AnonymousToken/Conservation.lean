@@ -41,7 +41,10 @@ Here the commitment is any function `com : Nullifier → Context → ℕ → Ope
 tag is any `tag : Commitment → ℕ → Target`, and the certifier is any
 `S : Signature.Scheme PK SK Target Sig`. Targets use the two-stage encoder `Credit.target com tag`,
 and semantic notes reuse `Credit.Note`. The concrete KP800 and MQ instantiations live alongside
-this module in `KP800Layout.lean`, `ACTMQ.lean`, and `ACTMQPolyTime.lean` (tracked under #7068).
+this module in `CslibFrontier/Crypto/Protocols/AnonymousToken/KP800Layout.lean`,
+`CslibFrontier/Crypto/Protocols/AnonymousToken/ACTMQ.lean`, and
+`CslibFrontier/Crypto/Protocols/AnonymousToken/ACTMQPolyTime.lean` (remaining composition and
+extraction work is tracked under #7068).
 The game is a permissive modeling choice. It omits the range checks (V4,
 and `T ≥ 1` at issuance), and every amount `T`, debit `d` and refund `x'` comes from the
 adversary's request. In the draft, `T` is agreed out of band and is the issuer's own input, and the
@@ -696,7 +699,7 @@ def extractedConservationAccept [DecidableEq Context]
 /-- The extracted VOLE-ACT credit-conservation experiment, original to this library (the source
 draft states no security game): the adversary submits requests whose witnesses are given in the
 clear, and wins if the accepted transcript overspends `run.targetCtx`. The error of extracting
-those witnesses from VOLEitH proofs is outside this model. -/
+those witnesses from VOLEitH proofs is outside this model (tracked under #7068). -/
 def extractedConservationExperiment
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     (com : Nullifier → Context → ℕ → Opening → Commitment)
@@ -977,7 +980,7 @@ credit-conservation game yields either a target existential forgery via
 forger's run, measured by `bindingExperiment S (Credit.target com tag) (noteForger com tag S A)`;
 both terms have coefficient one. For `tag = Prod.mk` the second term is bounded by commitment
 binding in `bindingExperiment_prod_mk_le_commitment`. The error of extracting witnesses from
-VOLEitH proofs is outside this model. -/
+VOLEitH proofs is outside this model (tracked under #7068). -/
 theorem extractedConservationExperiment_succProbability_le
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment] [DecidableEq Target]
     [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]

@@ -31,7 +31,8 @@ seed bits fool programs of length `2 ^ k n`, width `2 ^ a` and error `2 ^ (-d)`.
 length `R` and error `ε`, this is the seed length `O(log (w R / ε) log R)` of Nisan's generator
 [Nisan1992], [Arora and Barak, Theorem 16.48][AroraBarak07] (locator not verified), [Vadhan,
 Section 8.2.1][Vadhan2012], the parametrized seed length of [Hatami and Hoza, Theorem
-3.8][HatamiHoza2024], which the remark after that theorem attributes to Nisan as well.
+3.8][HatamiHoza2024] (locator not verified), which the remark after that theorem attributes to
+Nisan as well.
 
 ## Main definitions
 

@@ -66,7 +66,7 @@ client blinding key `α : (ZMod q)ˣ`, and server blinding key `β : (ZMod q)ˣ`
   Huberman–Franklin–Hogg (1999) were not consulted at source and are mentioned only as background
   context. This is a standalone formalization of the finite-set algebraic core and idealized
   `PMF` invariance identities (no asymptotic adversary complexity, computational reductions, or
-  `CslibFrontierResults/` registration).
+  `CslibFrontierResults/` registration; computational security reductions are tracked under #5293).
 
 ## Main definitions
 

@@ -89,7 +89,9 @@ paper. The results are algebraic identities and exact equalities of distribution
 receiver's uniform secret. They hold against a sender with unbounded computing power and concern
 one message of one execution.
 
-The privacy of the sender's messages is **not** proved, for either protocol. It is computational:
+The privacy of the sender's messages is **not** proved, for either protocol (tracked under #5293;
+see `CslibFrontier/Crypto/Protocols/MPC/DDHOT.lean` for the Bellare–Micali encryption and
+receiver-privacy module). It is computational:
 the module shows only which group element a cheating receiver would have to compute, the discrete
 logarithm of `u` or the value `a • A`. There is no hardness assumption, no reduction, no random
 oracle, and no simulation-based or composable security statement. The key-derivation function `H`

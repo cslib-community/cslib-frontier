@@ -44,8 +44,8 @@ Toeplitz hash family, seeds of `O(n k)` bits fool programs on `2 ^ k n` bits
 (`CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits`): for width `w`, length `R` and error `ε` this is
 the seed length `O(log (w R / ε) log R)` of Nisan's theorem [Arora and Barak, Theorem
 16.48][AroraBarak07] (locator not verified), [Vadhan, Section 8.2.1][Vadhan2012]; in this
-parametrized form it is the seed length of [Hatami and Hoza, Theorem 3.8][HatamiHoza2024], which
-the remark after that theorem attributes to Nisan as well.
+parametrized form it is the seed length of [Hatami and Hoza, Theorem 3.8][HatamiHoza2024]
+(locator not verified), which the remark after that theorem attributes to Nisan as well.
 
 ## Proof
 
