@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Randomized
 public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 import CslibFrontier.Computability.WordRAM.Resizable.RandomizedRename
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Event -- shake: keep
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.FinIndex
@@ -439,128 +439,6 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
 
 /-! ## Adaptive-adversary resizable lifting (`compileRCodeRand`) -/
 
-private noncomputable def haltedReachSet {B : Basis} {n : ℕ} (w : ℕ) (p : RProgram B n)
-    (E : Set (RCfg n)) (pc : ℕ) (y : RData n) : ℝ≥0∞ :=
-  ⨅ adv : RAdv n, ⨆ t : ℕ, (evalRandDemonic w adv p t ⟨pc, y⟩).toOuterMeasure E
-
-private theorem evalRandDemonic_toOuterMeasure_mono {B : Basis} {n : ℕ} (w : ℕ) (adv : RAdv n)
-    (p : RProgram B n) (s : RState n) {E : Set (RCfg n)} (hE : E ⊆ RCfg.haltedSet n) :
-    Monotone fun t => (evalRandDemonic w adv p t s).toOuterMeasure E := by
-  intro a b hab
-  simp_rw [PMF.toOuterMeasure_apply]
-  refine tsum_le_tsum fun cfg => ?_
-  by_cases hc : cfg ∈ E
-  · obtain ⟨v, d, rfl⟩ := hE hc
-    simpa [Set.indicator_of_mem hc] using evalRandDemonic_halted_mono w adv p s v d hab
-  · simp [Set.indicator_of_notMem hc]
-
-private theorem haltedReachSet_le_of_pure {B : Basis} {n w : ℕ} {p : RProgram B n}
-    {E : Set (RCfg n)} {s : RState n} {s' : (RState n → ℕ → ℕ) → RState n}
-    (hstep : ∀ f, stepRandResizable w f p (.running s) = pure (.running (s' f))) :
-    (⨅ f, haltedReachSet w p E (s' f).pc (s' f).data) ≤ haltedReachSet w p E s.pc s.data :=
-  le_iInf fun adv => (iInf_le _ (adv 0)).trans ((iInf_le _ (adv.shift 1)).trans
-    (iSup_le fun t => le_iSup_of_le (t + 1) (by
-      simp [evalRandDemonic, runRandResizable_succ, hstep (adv 0)])))
-
-private theorem haltedReachSet_le_of_const {B : Basis} {n w : ℕ} {p : RProgram B n}
-    {E : Set (RCfg n)} {s s₁ : RState n}
-    (hstep : ∀ f, stepRandResizable w f p (.running s) = pure (.running s₁)) :
-    haltedReachSet w p E s₁.pc s₁.data ≤ haltedReachSet w p E s.pc s.data :=
-  (le_iInf fun _ => le_rfl).trans (haltedReachSet_le_of_pure hstep)
-
-private theorem haltedReachSet_le_of_rand {B : Basis} {n w pc : ℕ} {p : RProgram B n}
-    {E : Set (RCfg n)} (hE : E ⊆ RCfg.haltedSet n) {x : RData n} {dst src : Fin n}
-    (hp : p[pc]? = some (.rand dst src)) (hfit : Fits w (x.regs src)) :
-    (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
-        haltedReachSet w p E (pc + 1) (x.set dst k.val)) ≤
-      haltedReachSet w p E pc x := by
-  refine le_iInf fun adv => ?_
-  calc _ ≤ ∑' k, (ProbComp.unifFin (x.regs src)).eval k *
-        ⨆ t, (evalRandDemonic w (adv.shift 1) p t ⟨pc + 1, x.set dst k.val⟩).toOuterMeasure E :=
-        tsum_le_tsum fun k => mul_le_mul_right (iInf_le _ (adv.shift 1)) _
-    _ = ⨆ t, ∑' k, (ProbComp.unifFin (x.regs src)).eval k *
-        (evalRandDemonic w (adv.shift 1) p t ⟨pc + 1, x.set dst k.val⟩).toOuterMeasure E := by
-        simp_rw [ENNReal.mul_iSup]
-        exact ENNReal.tsum_iSup_of_monotone fun k _ _ hab =>
-          mul_le_mul_right (evalRandDemonic_toOuterMeasure_mono w _ _ _ hE hab) _
-    _ = ⨆ t, (evalRandDemonic w adv p (t + 1) ⟨pc, x⟩).toOuterMeasure E :=
-        iSup_congr fun t => by
-          simp [evalRandDemonic, runRandResizable_succ,
-            stepRandResizable_rand_of_fits (s := ⟨pc, x⟩) hp hfit,
-            ProbComp.eval_bind, PMF.toOuterMeasure_bind_apply]
-    _ ≤ _ := iSup_le fun t => le_iSup (fun k =>
-      (evalRandDemonic w adv p k ⟨pc, x⟩).toOuterMeasure E)
-        (t + 1)
-
-private theorem rDemonicExec_le_haltedReachSet {B : Basis} {n w L_peak k pc : ℕ} {c : RCode B n}
-    {x : RData n} {P : RData n → Prop} (h : RDemonicExec w L_peak c x k P) {p : RProgram B n}
-    (hp : p.Contains pc (c.assemble pc)) {E : Set (RCfg n)} (hE : E ⊆ RCfg.haltedSet n) :
-    (⨅ (y : RData n) (_ : P y), haltedReachSet w p E (pc + c.size) y) ≤
-      haltedReachSet w p E pc x := by
-  induction h generalizing pc with
-  | skip _ hx => exact iInf₂_le _ hx
-  | @op o x₀ y₀ _ _ he hp_y =>
-    exact (iInf₂_le _ hp_y).trans
-      (haltedReachSet_le_of_const (s := ⟨pc, x₀⟩) (s₁ := ⟨pc + 1, y₀⟩) fun _ =>
-        stepRandResizable_op (s := ⟨pc, x₀⟩) hp.head he)
-  | @grow d x₀ P _ hfit hp_y =>
-    let nextS := fun (f : RState n → ℕ → ℕ) =>
-      RState.mk (pc + 1) ⟨Function.update x₀.regs d x₀.frontier,
-        advGrowMem w (f ⟨pc, x₀⟩) x₀.frontier 1 x₀.mem, x₀.frontier + 1⟩
-    have hst : ∀ f, stepRandResizable w f p (.running ⟨pc, x₀⟩) = pure (.running (nextS f)) :=
-      fun f => stepRandResizable_grow_of_fits (w := w) (advStep := f) (s := ⟨pc, x₀⟩) hp.head hfit
-    exact le_trans (le_iInf fun f => iInf₂_le (α := ℝ≥0∞) (nextS f).data
-        (hp_y _ (demonicGrow_advGrowMem w (f ⟨pc, x₀⟩) _ _ _)))
-      (haltedReachSet_le_of_pure (s := ⟨pc, x₀⟩) (s' := nextS) hst)
-  | @shrink x₀ P _ hk hp_y =>
-    let nextS : RState n := ⟨pc + 1, ⟨x₀.regs, clear x₀.mem (x₀.frontier - 1) 1, x₀.frontier - 1⟩⟩
-    exact le_trans (iInf₂_le _ hp_y) (haltedReachSet_le_of_const (s := ⟨pc, x₀⟩) (s₁ := nextS)
-      fun _ => stepRandResizable_shrink_of_pos (s := ⟨pc, x₀⟩) hp.head hk)
-  | rand _ hfit hp_y =>
-    exact ((ProbComp.expect_const (ProbComp.unifFin _) _).symm.trans_le
-      (tsum_le_tsum fun j => mul_le_mul_right (iInf₂_le _ (hp_y j.val j.is_le)) _)).trans
-      (haltedReachSet_le_of_rand hE hp.head hfit)
-  | seq _ _ ih₁ ih₂ =>
-    exact (le_iInf₂ fun y hy => by
-      simpa [RCode.size, Nat.add_assoc] using ih₂ y hy hp.seq_right).trans (ih₁ hp.append_left)
-  | @branch_pos cond pos neg x₀ _ _ hc _ ih =>
-    have hpc : pc + (neg.size + pos.size + 2) = pc + neg.size + 2 + pos.size := by omega
-    rw [RCode.size, hpc]
-    exact le_trans (ih hp.branch_pos)
-      (haltedReachSet_le_of_const (s := ⟨pc, x₀⟩) (s₁ := ⟨pc + neg.size + 2, x₀⟩) fun _ =>
-        stepRandResizable_branch_pos (s := ⟨pc, x₀⟩) hp.branch_head hc)
-  | @branch_neg cond pos neg x₀ _ _ hc _ ih =>
-    have hsz : pc + (RCode.branch cond pos neg).size = pc + neg.size + pos.size + 2 := by
-      rw [RCode.size]; omega
-    refine (le_iInf₂ fun y hy => le_trans (iInf₂_le y hy) (by
-      rw [hsz]
-      exact haltedReachSet_le_of_const (s := ⟨pc + 1 + neg.size, y⟩)
-        (s₁ := ⟨pc + neg.size + pos.size + 2, y⟩) fun _ =>
-          stepRandResizable_jump (s := ⟨pc + 1 + neg.size, y⟩) hp.branch_jump)).trans
-      (le_trans (ih hp.branch_neg) (haltedReachSet_le_of_const (s := ⟨pc, x₀⟩) (s₁ := ⟨pc + 1, x₀⟩)
-        fun _ => stepRandResizable_branch_neg (s := ⟨pc, x₀⟩) hp.branch_head hc))
-  | @loop_exit cond body x₀ P₀ _ hc hp_y =>
-    have hsz : pc + (RCode.loop cond body).size = pc + body.size + 3 := by rw [RCode.size]; omega
-    exact le_trans (iInf₂_le _ hp_y) (le_trans (by
-      rw [hsz]
-      exact haltedReachSet_le_of_const (s := ⟨pc + 1, x₀⟩) (s₁ := ⟨pc + body.size + 3, x₀⟩)
-        fun _ => stepRandResizable_jump (s := ⟨pc + 1, x₀⟩) hp.loop_exit)
-      (haltedReachSet_le_of_const (s := ⟨pc, x₀⟩) (s₁ := ⟨pc + 1, x₀⟩) fun _ =>
-        stepRandResizable_branch_neg (s := ⟨pc, x₀⟩) hp.head hc))
-  | @loopUntil_exit cond body x₀ P₀ _ hc hp_y =>
-    exact le_trans (iInf₂_le _ hp_y) (haltedReachSet_le_of_const (s := ⟨pc, x₀⟩)
-      (s₁ := ⟨pc + body.size + 2, x₀⟩) fun _ =>
-        stepRandResizable_branch_pos (s := ⟨pc, x₀⟩) hp.head hc)
-  | @loop_iter cond body x₀ T₁ T₂ Q₀ P₀ hc _ _ ihb ihl
-  | @loopUntil_iter cond body x₀ T₁ T₂ Q₀ P₀ hc _ _ ihb ihl =>
-    obtain ⟨j, hstep, hbody, hback⟩ := hp.loop_iteration (w := w) (by constructor; exact hc)
-    exact (le_iInf₂ fun y hy => le_trans (ihl y hy hp)
-      (haltedReachSet_le_of_const (s := ⟨j + body.size, y⟩) (s₁ := ⟨pc, y⟩) fun _ =>
-        stepRandResizable_jump (s := ⟨j + body.size, y⟩) hback)).trans
-      (le_trans (ihb hbody) (haltedReachSet_le_of_const (s := ⟨pc, x₀⟩) (s₁ := ⟨j, x₀⟩) hstep))
-  | mono _ _ hPQ ih =>
-    exact (le_iInf₂ fun y hy => iInf₂_le y (hPQ y hy)).trans (ih hp)
-
 private def RSim {α : Type*} {n : ℕ} (w₂ L' : ℕ) (Rel : α → RData n → Prop) (c' : RCode .exact n)
     (x : RData n) (μ : PMF α) (T' : ℝ≥0∞) : Prop :=
   ∀ {p : RProgram .exact n} {pc : ℕ}, p.Contains pc (c'.assemble pc) →
@@ -609,7 +487,7 @@ private theorem rSim_of_demonic {α : Type*} {n w₂ L' k : ℕ} {Rel : α → R
    fun N => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
      h.supExpectedStepsWithin_assemble hp,
    fun E hE => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
-     rDemonicExec_le_haltedReachSet h hp hE⟩
+     h.le_haltedReachSet_assemble hp hE⟩
 
 private theorem rSim_to_rSimPred {r n w₂ L' : ℕ} {Rel : RData r → RData n → Prop}
     {c' : RCode .exact n} {x : RData n} {μ : PMF (RData r)} {P : RData r → Prop} {T' : ℝ≥0∞}
@@ -752,14 +630,7 @@ private theorem rSim_loop_geometric_expect {r n w₂ L' pc : ℕ} {p : RProgram 
           ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y *
             ⨆ (v : RData n) (_ : Rel y v),
             supExpectedStepsWithin w₂ p N (.running ⟨pc + (RCode.loop cond' body').size, v⟩) := by
-  have hsucc_const {m : ℕ} {s t : RState n}
-      (hs : ∀ f, stepRandResizable w₂ f p (.running s) = pure (.running t)) :
-      supExpectedStepsWithin w₂ p (m + 1) (.running s) ≤
-        1 + supExpectedStepsWithin w₂ p m (.running t) :=
-    iSup_le fun adv => by
-      rw [expectedStepsWithinAdv_running_succ, hs, ProbComp.expect_pure]
-      exact add_le_add le_rfl (le_iSup (fun a => expectedStepsWithinAdv w₂ a p m (.running t))
-        (adv.shift 1))
+  let g : RData r → Prop := fun u => cond.Holds u.toData
   set M := (B_tgt + 2) / p_exit
   set K := fun y => ⨆ (v : RData n) (_ : Rel y v),
     supExpectedStepsWithin w₂ p N (.running ⟨pc + (RCode.loop cond' body').size, v⟩)
@@ -771,126 +642,44 @@ private theorem rSim_loop_geometric_expect {r n w₂ L' pc : ℕ} {p : RProgram 
     obtain ⟨hrel, _, hiff⟩ := hsub z u hzu
     rcases hzi with ⟨hc, hi⟩ | ⟨hc, _⟩
     · simp only [hc, ↓reduceIte]
-      have h1 := hsucc_const (m := k) (s := ⟨pc, u⟩) fun _ =>
-        stepRandResizable_branch_pos (s := ⟨pc, u⟩) hp.head (hiff.mpr hc)
+      have h1 := ExecRCodeDist.supExpectedStepsWithin_succ_le_of_const (w := w₂) (n := k)
+        (s := ⟨pc, u⟩) fun _ => stepRandResizable_branch_pos (s := ⟨pc, u⟩) hp.head (hiff.mpr hc)
       have hb := (hbody z hi hc u hzu hp.loop_body).2.1 k
       have hrest : (∑' y, μ_body z y * ⨆ v, ⨆ (_ : RelS y v), supExpectedStepsWithin w₂ p k
           (.running ⟨pc + 2 + body'.size, v⟩)) ≤ 1 +
-          ((∑' y, μ_body z y * if cond.Holds y.toData then M else 0) + 2 +
-            ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y) :=
+          ((∑' y, μ_body z y * if g y then M else 0) + 2 +
+            ∑' y, Probability.PMF.loopExit g μ_body z y * K y) :=
         (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun y hy =>
           iSup₂_le fun v hv => (supExpectedStepsWithin_le_of_const fun _ =>
             stepRandResizable_jump (s := ⟨pc + 2 + body'.size, v⟩) hp.loop_back).trans
-              (add_le_add le_rfl
-              (ihk (Nat.le_of_succ_le hk) y v (hinv z hi hc y hy) hv))).trans_eq (by
+              (add_le_add le_rfl (ihk (Nat.le_of_succ_le hk) y v (hinv z hi hc y hy) hv))).trans_eq
+          (by
             rw [Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hi hc,
               Cslib.Probability.PMF.tsum_bind_mul]
-            simp_rw [mul_add, Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-              mul_one,
-              ENNReal.tsum_mul_right, (μ_body z).tsum_coe, one_mul]
+            simp_rw [mul_add, tsum_add, mul_one, ENNReal.tsum_mul_right,
+              (μ_body z).tsum_coe, one_mul]
             rfl)
-      have hdrift := Probability.PMF.loopStep_drift_bound (μ_body z)
-        (fun u => cond.Holds u.toData) (C := B_tgt + 2) hp_pos (hp_exit z hi hc)
+      have hdrift := Probability.PMF.loopStep_drift_bound (μ_body z) g (C := B_tgt + 2)
+        hp_pos (hp_exit z hi hc)
       calc supExpectedStepsWithin w₂ p (k + 1) (.running ⟨pc, u⟩)
-          ≤ 1 + (B_tgt + (1 + ((∑' y, μ_body z y * if cond.Holds y.toData then M else 0) + 2 +
-              ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y))) :=
+          ≤ 1 + (B_tgt + (1 + ((∑' y, μ_body z y * if g y then M else 0) + 2 +
+              ∑' y, Probability.PMF.loopExit g μ_body z y * K y))) :=
             h1.trans (add_le_add le_rfl (hb.trans (add_le_add le_rfl hrest)))
-        _ = (B_tgt + 2 + ∑' y, μ_body z y * if cond.Holds y.toData then M else 0) + 2 +
-              ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y := by
+        _ = (B_tgt + 2 + ∑' y, μ_body z y * if g y then M else 0) + 2 +
+              ∑' y, Probability.PMF.loopExit g μ_body z y * K y := by
             rw [← one_add_one_eq_two]; ac_rfl
-        _ ≤ M + 2 +
-              ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y * K y :=
+        _ ≤ M + 2 + ∑' y, Probability.PMF.loopExit g μ_body z y * K y :=
             add_le_add (add_le_add hdrift le_rfl) le_rfl
     · simp only [show ¬cond.Holds z.toData from hc, ↓reduceIte, zero_add]
-      rw [Probability.PMF.loopExit_of_not_holds (cond := fun u : RData r => cond.Holds u.toData) hc,
-        Cslib.Probability.PMF.tsum_pure_mul]
-      refine ((hsucc_const (m := k) (s := ⟨pc, u⟩) fun _ =>
-          stepRandResizable_branch_neg (s := ⟨pc, u⟩)
-        hp.head (mt hiff.mp hc)).trans (add_le_add le_rfl
-          (supExpectedStepsWithin_le_of_const fun _ =>
+      rw [Probability.PMF.loopExit_of_not_holds (cond := g) hc, Cslib.Probability.PMF.tsum_pure_mul]
+      refine ((ExecRCodeDist.supExpectedStepsWithin_succ_le_of_const (w := w₂) (n := k)
+        (s := ⟨pc, u⟩) fun _ => stepRandResizable_branch_neg (s := ⟨pc, u⟩) hp.head
+          (mt hiff.mp hc)).trans (add_le_add le_rfl (supExpectedStepsWithin_le_of_const fun _ =>
           stepRandResizable_jump (s := ⟨pc + 1, u⟩) hp.loop_exit))).trans ?_
       rw [← add_assoc, one_add_one_eq_two]
       exact add_le_add le_rfl (le_iSup₂_of_le u hrel (by
         simpa [RCode.size, Nat.add_assoc] using
           supExpectedStepsWithin_mono w₂ p _ (Nat.le_of_succ_le hk)))
-
-private theorem haltedReachSet_loop_geometric {r n w₂ pc : ℕ} {Rel RelS : RData r → RData n → Prop}
-    {cond : Cond r} {cond' : Cond n} {body' : RCode .exact n} {I Q : RData r → Prop}
-    {μ_body : RData r → PMF (RData r)} {p_exit : ℝ≥0∞} {p : RProgram .exact n}
-    {E : Set (RCfg n)} {src : RData r} {x : RData n}
-    (hp : p.Contains pc ((RCode.loop cond' body').assemble pc))
-    (hp_pos : 0 < p_exit)
-    (hsub : ∀ z u, RelS z u → Rel z u ∧ (cond'.Holds u.toData ↔ cond.Holds z.toData))
-    (hinv : ∀ z, I z → cond.Holds z.toData →
-      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
-    (hp_exit : ∀ z, I z → cond.Holds z.toData →
-      p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
-    (hbody : ∀ z, I z → cond.Holds z.toData → ∀ u, RelS z u →
-      (∑' y, μ_body z y * ⨅ (v : RData n) (_ : RelS y v),
-        haltedReachSet w₂ p E (pc + 2 + body'.size) v) ≤ haltedReachSet w₂ p E (pc + 2) u)
-    (hsrc : Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q src) (hx : RelS src x) :
-    (∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body src y *
-      ⨅ (v : RData n) (_ : Rel y v),
-      haltedReachSet w₂ p E (pc + (RCode.loop cond' body').size) v) ≤
-      haltedReachSet w₂ p E pc x := by
-  set H_e := fun y => ⨅ (v : RData n) (_ : Rel y v),
-    haltedReachSet w₂ p E (pc + (RCode.loop cond' body').size) v
-  set H_l := fun y => ⨅ (v : RData n) (_ : RelS y v), haltedReachSet w₂ p E pc v
-  have hiter : ∀ K z, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q z →
-      (∑' y, Probability.PMF.loopIter (fun u => cond.Holds u.toData) μ_body K z y * H_l y) ≤
-      H_l z := by
-    intro K
-    induction K with
-    | zero => simp [Probability.PMF.loopIter_zero]
-    | succ K ihK =>
-      intro z hzi
-      rcases hzi with ⟨hc, hi⟩ | ⟨hc, _⟩
-      · rw [Probability.PMF.loopIter_succ,
-          Probability.PMF.loopStep_of_holds (cond := fun u : RData r => cond.Holds u.toData) hc,
-          Cslib.Probability.PMF.tsum_bind_mul]
-        exact (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun y hy =>
-          ihK y (hinv z hi hc y hy)).trans (le_iInf₂ fun u hzu =>
-            (tsum_le_tsum fun y => mul_le_mul_right (le_iInf₂ fun v hv =>
-              le_trans (iInf₂_le v hv)
-                (haltedReachSet_le_of_const (s := ⟨pc + 2 + body'.size, v⟩) (s₁ := ⟨pc, v⟩)
-                  fun _ => stepRandResizable_jump
-                    (s := ⟨pc + 2 + body'.size, v⟩) hp.loop_back)) _).trans
-              (le_trans (hbody z hi hc u hzu)
-                (haltedReachSet_le_of_const (s := ⟨pc, u⟩) (s₁ := ⟨pc + 2, u⟩) fun _ =>
-                  stepRandResizable_branch_pos (s := ⟨pc, u⟩) hp.head
-                    ((hsub z u hzu).2.mpr hc))))
-      · rw [Probability.PMF.loopIter_of_not_holds
-            (cond := fun u : RData r => cond.Holds u.toData) hc,
-          Cslib.Probability.PMF.tsum_pure_mul]
-  have hsum := Probability.PMF.hasSum_loopExitDensity
-    (cond := fun u : RData r => cond.Holds u.toData) hp_pos hinv hp_exit hsrc
-  simp_rw [Probability.PMF.loopExit_apply_of_hasSum hsum, ENNReal.iSup_mul]
-  have hswap : (∑' y, ⨆ K, (Set.indicator {z | ¬cond.Holds z.toData}
-        (Probability.PMF.loopIter (fun u => cond.Holds u.toData) μ_body K src) y) * H_e y) =
-      ⨆ K, ∑' y, (Set.indicator {z | ¬cond.Holds z.toData}
-        (Probability.PMF.loopIter (fun u => cond.Holds u.toData) μ_body K src) y) * H_e y :=
-    ENNReal.tsum_iSup_of_monotone fun y _ _ hK =>
-      mul_le_mul_of_nonneg_right
-        (Probability.PMF.loopIter_indicator_mono (fun u => cond.Holds u.toData) μ_body src y hK)
-        zero_le
-  refine (hswap.trans_le (iSup_le fun K => (tsum_le_tsum fun y => ?_).trans
-    (hiter K src hsrc))).trans (iInf₂_le x hx)
-  by_cases hcy : ¬cond.Holds y.toData
-  · rw [Set.indicator_of_mem hcy]
-    have hexit_sz : pc + (RCode.loop cond' body').size = pc + body'.size + 3 := by
-      rw [RCode.size]; omega
-    have hstep1 (u : RData n) : haltedReachSet w₂ p E (pc + (RCode.loop cond' body').size) u ≤
-        haltedReachSet w₂ p E (pc + 1) u := by
-      rw [hexit_sz]
-      exact haltedReachSet_le_of_const (s := ⟨pc + 1, u⟩) (s₁ := ⟨pc + body'.size + 3, u⟩)
-        fun _ => stepRandResizable_jump (s := ⟨pc + 1, u⟩) hp.loop_exit
-    exact mul_le_mul_right (le_iInf₂ fun u hzu =>
-      (iInf₂_le u (hsub y u hzu).1).trans ((hstep1 u).trans
-        (haltedReachSet_le_of_const (s := ⟨pc, u⟩) (s₁ := ⟨pc + 1, u⟩) fun _ =>
-          stepRandResizable_branch_neg (s := ⟨pc, u⟩) hp.head (mt (hsub y u hzu).2.mp hcy)))) _
-  · rw [Set.indicator_of_notMem (show y ∉ {z : RData r | ¬cond.Holds z.toData} from hcy),
-      zero_mul]
-    exact zero_le
 
 private theorem rSim_loop_geometric {r n w₂ L' : ℕ} {Rel RelS : RData r → RData n → Prop}
     {cond : Cond r} {cond' : Cond n} {body' : RCode .exact n} {I Q : RData r → Prop}
@@ -911,7 +700,7 @@ private theorem rSim_loop_geometric {r n w₂ L' : ℕ} {Rel RelS : RData r → 
   refine ⟨fun T_hor hct => ?_,
     fun N => (rSim_loop_geometric_expect hp_pos hsub hinv hp_exit hbody hp N N le_rfl
       src x hsrc hx).trans (add_le_add (add_le_add (by split_ifs <;> simp) le_rfl) le_rfl),
-    fun E hE => haltedReachSet_loop_geometric hp hp_pos
+    fun E hE => ExecRCodeDist.haltedReachSet_loop_geometric hp hp_pos
       (fun z u h => ⟨(hsub z u h).1, (hsub z u h).2.2⟩) hinv hp_exit
       (fun z hi hc u hzu => (hbody z hi hc u hzu hp.loop_body).2.2 E hE) hsrc hx⟩
   have hmain : ∀ k ≤ T_hor, ∀ z u,
@@ -974,53 +763,6 @@ private theorem rSim_rand_step {m n w₂ L' : ℕ} {Rel : RData m → RData n �
       rw [huc hreg j]
       exact mul_le_mul_right (iInf₂_le (x.set d' j.val) (hset ⟨j.val, hreg ▸ j.isLt⟩)) _⟩
 
-private theorem execRCodeDist_le_haltedReachSet {n w₂ L_peak pc : ℕ} {c : RCode .exact n}
-    {x : RData n} {μ : PMF (RData n)} {T' : ℝ≥0∞} (h : ExecRCodeDist w₂ c x μ T' L_peak)
-    {p : RProgram .exact n} (hp : p.Contains pc (c.assemble pc)) {E : Set (RCfg n)}
-    (hE : E ⊆ RCfg.haltedSet n) :
-    (∑' y, μ y * haltedReachSet w₂ p E (pc + c.size) y) ≤ haltedReachSet w₂ p E pc x := by
-  induction h generalizing pc with
-  | of_demonicExec hd =>
-    simpa [Cslib.Probability.PMF.tsum_pure_mul] using rDemonicExec_le_haltedReachSet hd hp hE
-  | @rand _ d s x _ hfit =>
-    rw [Cslib.Probability.PMF.tsum_map_mul]
-    exact haltedReachSet_le_of_rand hE hp.head hfit
-  | mono _ _ ih | mono_peak _ _ ih => exact ih hp
-  | @seq _ c₁ c₂ _ μ₁ μ₂ _ _ _ _ ih₁ ih₂ =>
-    rw [Cslib.Probability.PMF.tsum_bind_mul]
-    exact (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy => by
-      simpa [RCode.size, Nat.add_assoc] using ih₂ y hy hp.seq_right).trans (ih₁ hp.append_left)
-  | @branch_pos _ _ pos neg x _ _ hc _ ih =>
-    have hpc : pc + (neg.size + pos.size + 2) = pc + neg.size + 2 + pos.size := by omega
-    rw [RCode.size, hpc]
-    exact le_trans (ih hp.branch_pos)
-      (haltedReachSet_le_of_const (s := ⟨pc, x⟩) (s₁ := ⟨pc + neg.size + 2, x⟩) fun _ =>
-        stepRandResizable_branch_pos (s := ⟨pc, x⟩) hp.branch_head hc)
-  | @branch_neg _ cond pos neg x _ _ hc _ ih =>
-    have hsz : pc + (RCode.branch cond pos neg).size = pc + neg.size + pos.size + 2 := by
-      rw [RCode.size]; omega
-    exact le_trans (tsum_le_tsum fun y => mul_le_mul_right (by
-      rw [hsz]
-      exact haltedReachSet_le_of_const (s := ⟨pc + 1 + neg.size, y⟩)
-        (s₁ := ⟨pc + neg.size + pos.size + 2, y⟩) fun _ =>
-          stepRandResizable_jump (s := ⟨pc + 1 + neg.size, y⟩) hp.branch_jump) _)
-      (le_trans (ih hp.branch_neg) (haltedReachSet_le_of_const (s := ⟨pc, x⟩) (s₁ := ⟨pc + 1, x⟩)
-        fun _ => stepRandResizable_branch_neg (s := ⟨pc, x⟩) hp.branch_head hc))
-  | @loop_iter _ _ body x μ₁ _ _ _ hc _ _ ihb ihl
-  | @loopUntil_iter _ _ body x μ₁ _ _ _ hc _ _ ihb ihl =>
-    obtain ⟨j, hstep, hbody, hback⟩ := hp.loop_iteration (w := w₂) (by constructor; exact hc)
-    rw [Cslib.Probability.PMF.tsum_bind_mul]
-    exact le_trans (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy =>
-      le_trans (ihl y hy hp) (haltedReachSet_le_of_const (s := ⟨j + body.size, y⟩) (s₁ := ⟨pc, y⟩)
-        fun _ => stepRandResizable_jump (s := ⟨j + body.size, y⟩) hback))
-      (le_trans (ihb hbody) (haltedReachSet_le_of_const (s := ⟨pc, x⟩) (s₁ := ⟨j, x⟩) hstep))
-  | loop_geometric _ _ hp_pos _ _ _ hinv hp_exit _ hx ihb =>
-    simpa only [iInf_iInf_eq_left] using haltedReachSet_loop_geometric (w₂ := w₂) (E := E)
-      (Rel := fun y v => v = y) (RelS := fun y v => v = y)
-      hp hp_pos (fun _ _ h => h ▸ ⟨rfl, Iff.rfl⟩) hinv hp_exit
-      (fun z hi hc u hzu => by simpa only [iInf_iInf_eq_left, hzu] using ihb z hi hc hp.loop_body)
-      hx rfl
-
 private theorem rSim_of_execRCodeDist_rename_exact {m n w₂ L_peak : ℕ} {f : Fin m → Fin n}
     (hf : f.Injective) {c : RCode .exact m} {x : RData n} {μ : PMF (RData m)} {T' : ℝ≥0∞}
     (h : ExecRCodeDist w₂ c (x.comap f) μ T' L_peak) :
@@ -1028,7 +770,7 @@ private theorem rSim_of_execRCodeDist_rename_exact {m n w₂ L_peak : ℕ} {f : 
   have hr := h.rename hf
   refine ⟨fun T_hor hc => hr.demonicSafeWithin_assemble le_rfl hp fun u hu => ?_,
     fun N => (hr.supExpectedStepsWithin_assemble hp N).trans_eq <| congrArg (T' + ·) ?_,
-    fun E hE => (le_of_eq ?_).trans (execRCodeDist_le_haltedReachSet hr hp hE)⟩
+    fun E hE => (le_of_eq ?_).trans (hr.le_haltedReachSet_assemble hp hE)⟩
   · supp_cases hu with ⟨y, hy, rfl⟩
     exact hc y hy _ rfl
   · rw [Cslib.Probability.PMF.tsum_map_mul]; simp only [iSup_iSup_eq_left]
@@ -1612,14 +1354,6 @@ private theorem rMulti_rSimPred {isExact : Bool} {C a r base S_peak w₁ w₂ ma
       fun isU cond body heq x b r hs => rSim_mono ((ih hbits).2 isU cond body heq x b r hs)
         (tsub_le_tsub_right hle sC) fun _ _ _ ⟨y, hy, h⟩ => ⟨y, hPQ y hy, h⟩⟩
 
-private theorem rSingle_cond_iff {r base w₁ w₂ n : ℕ} {f : Fin (rSingleRegs r) → Fin n}
-    (cond : Cond r) {y : RData r} {u : RData n} (hru : RSingleRel r base w₁ w₂ y (u.comap f)) :
-    ((cond.rename (Fin.castAdd 3 ∘ singleReg r)).rename f).Holds u.toData ↔ cond.Holds y.toData :=
-      by
-  have hre (i : Fin r) : u.toData.regs (f (Fin.castAdd 3 (singleReg r i))) = y.toData.regs i :=
-    hru.data_rel.reg_eq i
-  cases cond <;> simp only [Cond.rename, Cond.Holds, Function.comp_apply, hre]
-
 private theorem rSingle_of_demonic {isExact : Bool} {r base L_pk S_out k w₁ w₂ n : ℕ}
     {f : Fin (rSingleRegs r) → Fin n} (hf : f.Injective) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
     (hSo : L_pk ≤ S_out) (hfitO : Fits w₂ (base + packedWords S_out w₁ w₂))
@@ -1685,10 +1419,10 @@ private theorem rSingle_loopIter {isExact : Bool} {r base S_out w₁ w₂ n : �
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, compileRCodeSingleWithRand_loop,
         RCode.rename] at hc ⊢
-      exact .loop ((rSingle_cond_iff cond hr).mpr hc)
+      exact .loop (((Cond.holds_rename _ _).trans (rSingleCond_holds hr cond)).mpr hc)
     | true =>
       simp only [↓reduceIte, compileRCodeSingleWithRand_loopUntil, RCode.rename] at hc ⊢
-      exact .loopUntil (mt (rSingle_cond_iff cond hr).mp hc)
+      exact .loopUntil (mt ((Cond.holds_rename _ _).trans (rSingleCond_holds hr cond)).mp hc)
   exact fun {p pc} hp => rSim_mono (rSim_loop_enter
     (hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx₀ le_rfl) base) hent
     (fun y hy u ⟨_, hur, _⟩ =>
@@ -1767,14 +1501,16 @@ private theorem rSingle_rSim {isExact : Bool} {r base S_peak w₁ w₂ n : ℕ}
     intro S_out hSo hfitO x hxb hr
     rw [compileRCodeSingleWithRand_branch, RCode.rename]
     exact rSim_mono (rSim_branch_pos (hfr_of (hb.frontier_le.trans hSo) hr)
-        ((rSingle_cond_iff _ hr).mpr hc) (ih S_out hSo hfitO x hxb hr))
+        (((Cond.holds_rename _ _).trans (rSingleCond_holds hr _)).mpr hc)
+        (ih S_out hSo hfitO x hxb hr))
       (by rw [mul_add, mul_one]; exact add_le_add le_rfl (by norm_num [rSingleStepFactor]))
       fun _ _ _ h => h
   | branch_neg hc hb ih =>
     intro S_out hSo hfitO x hxb hr
     rw [compileRCodeSingleWithRand_branch, RCode.rename]
     exact rSim_mono (rSim_branch_neg (hfr_of (hb.frontier_le.trans hSo) hr)
-        (mt (rSingle_cond_iff _ hr).mp hc) (ih S_out hSo hfitO x hxb hr))
+        (mt ((Cond.holds_rename _ _).trans (rSingleCond_holds hr _)).mp hc)
+        (ih S_out hSo hfitO x hxb hr))
       (by rw [mul_add]; exact add_le_add le_rfl (by norm_num [rSingleStepFactor])) fun _ _ _ h => h
   | @loop_iter _ cond body _ _ _ _ _ hc hb hl ihb ihl =>
     exact fun S_out hSo hfitO x hxb hr => rSingle_loopIter false cond body
@@ -1791,7 +1527,8 @@ private theorem rSingle_rSim {isExact : Bool} {r base S_peak w₁ w₂ n : ℕ}
     refine rSim_mono (rSim_loop_geometric hp_pos
       (RelS := fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
         (∀ j < base, v.mem j = x.mem j) ∧ y.frontier ≤ L_pk)
-      (fun z u ⟨h1, h2, h3, h4⟩ => ⟨⟨h1, h2, h3⟩, hfr_of (h4.trans hSo) h2, rSingle_cond_iff _ h2⟩)
+      (fun z u ⟨h1, h2, h3, h4⟩ => ⟨⟨h1, h2, h3⟩, hfr_of (h4.trans hSo) h2,
+        (Cond.holds_rename _ _).trans (rSingleCond_holds h2 _)⟩)
       hinv hp_exit
       (fun z hi hc u ⟨hub, hur, hum, _⟩ => rSim_mono (ihb z hi hc S_out hSo hfitO u hub hur)
         (mul_le_mul_right (hB z hi hc) _) fun y hy v ⟨hvb, hvr, hvm⟩ =>

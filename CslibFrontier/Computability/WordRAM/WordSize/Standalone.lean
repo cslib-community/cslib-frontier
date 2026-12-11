@@ -92,6 +92,10 @@ the source program (and `0` when none appear).
   `Cslib.WordRAM.WordSize.compileProgram_executesBounded_of_lt`,
   `Cslib.WordRAM.WordSize.RunsBounded.mapSimulates`,
   `Cslib.WordRAM.WordSize.ExecutesBounded.mapSimulates`
+* `Cslib.WordRAM.WordSize.rSingleCond_holds`,
+  `Cslib.WordRAM.WordSize.rSingle_set_reg`,
+  `Cslib.WordRAM.WordSize.rBidir_unpackAllRegs_exec`,
+  `Cslib.WordRAM.WordSize.rBidir_packAllRegs_exec`
 * `Cslib.WordRAM.WordSize.compileRCodeSingleWithRand_exec`,
   `Cslib.WordRAM.WordSize.compileRCodeSingle_exec`,
   `Cslib.WordRAM.WordSize.compileRCodeMultiWithRand_exec`,
@@ -854,18 +858,13 @@ def compileRCodeSingle (isExact : Bool) {r : ℕ} :
         (compileRCodeSingleWithRand isExact f body) := by
   conv_lhs => unfold compileRCodeSingleWithRand
 
-private theorem rSingleCond_holds {r base w₁ w₂ : ℕ} {src : RData r}
+/-- A source condition matches its single-word renamed condition under `RSingleRel`. -/
+theorem rSingleCond_holds {r base w₁ w₂ : ℕ} {src : RData r}
     {tgt : RData (rSingleRegs r)} (hrel : RSingleRel r base w₁ w₂ src tgt) (t : Cond r) :
     (t.rename (Fin.castAdd 3 ∘ singleReg r)).Holds tgt.toData ↔ t.Holds src.toData := by
-  match t with
-  | .eq a b =>
-    change tgt.regs (Fin.castAdd 3 (singleReg r a)) = tgt.regs (Fin.castAdd 3 (singleReg r b)) ↔ _
-    rw [show tgt.regs (Fin.castAdd 3 (singleReg r a)) = src.regs a from hrel.data_rel.reg_eq a,
-      show tgt.regs (Fin.castAdd 3 (singleReg r b)) = src.regs b from hrel.data_rel.reg_eq b]; rfl
-  | .lt a b =>
-    change tgt.regs (Fin.castAdd 3 (singleReg r a)) < tgt.regs (Fin.castAdd 3 (singleReg r b)) ↔ _
-    rw [show tgt.regs (Fin.castAdd 3 (singleReg r a)) = src.regs a from hrel.data_rel.reg_eq a,
-      show tgt.regs (Fin.castAdd 3 (singleReg r b)) = src.regs b from hrel.data_rel.reg_eq b]; rfl
+  cases t <;> simp only [Cond.rename, Cond.Holds, Function.comp_apply,
+    show ∀ i, tgt.toData.regs (Fin.castAdd 3 (singleReg r i)) = src.toData.regs i from
+      hrel.data_rel.reg_eq]
 
 private theorem rSingleSetupResize_exec {r base w₁ w₂ L_peak : ℕ} {src : RData r}
     {tgt : RData (rSingleRegs r)} (hrel : RSingleRel r base w₁ w₂ src tgt)
