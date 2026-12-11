@@ -45,8 +45,7 @@ open Graph.RotationCertificate Graph.RotationSystem Turing.MultiTapeTM
 
 variable {Rel : Type} {F : CSP Rel ℕ}
 
-/-- Every original edge position occurs on the black side and no other name is introduced. -/
-theorem mem_vars_blackConstraints (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
+private theorem mem_vars_blackConstraints (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (F : CSP Rel ℕ) (v : ℕ) :
     v ∈ (blackConstraints arity sem F).vars ↔ v < F.occurrences.length := by
   simp only [CSP.vars, blackConstraints, List.mem_flatMap, List.mem_map]
@@ -72,8 +71,7 @@ theorem blackConstraints_scopes_nodup (arity : Rel → ℕ) (sem : Rel → List 
     (List.mem_zipIdx_iff_getElem?.mp (List.mem_filter.mp he).1)
   simpa only [hr] using (blackScope_bounds (F := F) ⟨entry.2, hi⟩).1
 
-/-- Different original constraint positions have disjoint black scopes. -/
-theorem nodup_vars_blackConstraints (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
+private theorem nodup_vars_blackConstraints (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (F : CSP Rel ℕ) : (blackConstraints arity sem F).vars.Nodup := by
   let entries := F.zipIdx.filter fun entry => !entry.1.scope.isEmpty
   have hnd : entries.Nodup := ((List.nodup_zipIdx_map_snd F).of_map).filter _

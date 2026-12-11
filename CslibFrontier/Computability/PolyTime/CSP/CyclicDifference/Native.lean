@@ -32,13 +32,11 @@ open Graph.RotationCertificate
 
 variable {Rel : Type}
 
-/-- Constant-size parity lookup, with a total width-three fallback. -/
-@[expose] def smallEvenTable (n : ℕ) : Table :=
+private def smallEvenTable (n : ℕ) : Table :=
   if n = 0 then evenTable 0 else if n = 1 then evenTable 1
   else if n = 2 then evenTable 2 else evenTable 3
 
-/-- Scope of one chain cell. The row index and fresh offset are internally unary. -/
-@[expose] def chainScope (fresh first : ℕ) (rest : List ℕ) (i : ℕ) : List ℕ :=
+private def chainScope (fresh first : ℕ) (rest : List ℕ) (i : ℕ) : List ℕ :=
   if rest.length ≤ 2 then first :: rest else
     [if i = 0 then first else fresh + (i - 1), rest.getD i 0,
       if i + 2 = rest.length then rest.getD (i + 1) 0 else fresh + i]
@@ -62,8 +60,7 @@ private theorem chainScope_step (fresh first b c d : ℕ) (rest : List ℕ) (i :
     simp only [show i + 1 + 2 = rest.length + 1 + 1 + 1 + 1 ↔
       i + 2 = rest.length + 1 + 1 + 1 by omega, Nat.add_assoc, Nat.add_comm 1 i]
 
-/-- Exact bounded-map implementation of the recursive chain tail. -/
-theorem parityChainTail_eq_map (fresh first : ℕ) (rest : List ℕ) :
+private theorem parityChainTail_eq_map (fresh first : ℕ) (rest : List ℕ) :
     parityChainTail fresh first rest =
       (List.range (max 1 (rest.length - 1))).map fun i => Constraint.mk
         (smallEvenTable (min 3 (rest.length + 1))) (chainScope fresh first rest i) := by
@@ -85,11 +82,9 @@ theorem parityChainTail_eq_map (fresh first : ℕ) (rest : List ℕ) :
       exact congrArg (Constraint.mk (smallEvenTable 3))
         (chainScope_step fresh first b c d rest i hb).symm
 
-/-- Framed unary fresh offset, framed binary first name and binary remaining scope. -/
-abbrev encParityTail := encProd encUnary (encProd encNat (encList encNat))
+private abbrev encParityTail := encProd encUnary (encProd encNat (encList encNat))
 
-/-- Ordinary native polynomial-time construction of an arbitrary long parity chain tail. -/
-theorem computableInPolyTime_parityChainTail :
+private theorem computableInPolyTime_parityChainTail :
     ComputableInPolyTime (fun p : ℕ × ℕ × List ℕ => parityChainTail p.1 p.2.1 p.2.2)
       encParityTail (encCSP encTable encNat) := by
   have _ : ComputableInPolyTime smallEvenTable encUnary encTable := by

@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Replacement
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Linear combinatorial size of fixed-gadget replacement

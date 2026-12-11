@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.CrossTailTransposition
 import CslibFrontier.Computability.PolyTime.CSP.BoundaryRotation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Foundations.Data.Nat.BinarySize
-import Mathlib.Data.List.Rotate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
 # A bounded positioned adjacent value transposition

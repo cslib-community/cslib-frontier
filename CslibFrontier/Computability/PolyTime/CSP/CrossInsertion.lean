@@ -10,14 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendAcceptance
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal
 import CslibFrontier.Computability.PolyTime.CSP.BoundaryAppend
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Relabel
-import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Operations
-import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import Mathlib.Data.Sum.Basic
-import Mathlib.Logic.Function.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Native disjoint insertion of an ordered CROSS

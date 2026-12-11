@@ -369,12 +369,10 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (I : State Rel) (js s :
 private theorem budget_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p : State Rel × List ℕ =>
       (encProd (encState encRel) (encList encNat) p).length) (scheduleBudget g encRel) := by
-  have hm := encState_body_occurrences_length_polyTime encRel
-    (ComputableInPolyTime.fst (encState encRel) (encList encNat))
+  have _ : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
+      (encProd (encState encRel) (encList encNat)) encUnary := by polytime
   unfold scheduleBudget
-  dsimp only
-  growth_poly [ComputableInPolyTime.fst (encState encRel) (encList encNat),
-    (ComputableInPolyTime.length_list encNat).comp (ComputableInPolyTime.snd (encState encRel) _)]
+  growth_poly
 
 
 /-- Execute every raw binary request in plain polynomial time. The actual framed schedule

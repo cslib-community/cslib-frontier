@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.PlanarCompiler
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Native certified compilation from fixed construction trees

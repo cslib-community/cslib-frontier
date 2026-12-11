@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceInitialization
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataRuns
 import CslibFrontier.Computability.PolyTime.CSP.BoundaryAppend
-import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.PolyTime
@@ -31,22 +29,14 @@ valuation using the representative of each collapsed run and sets unused names t
 
 public section
 
-namespace Cslib.Complexity.CSP.OrderedBoundary
-
-open Graph Turing.MultiTapeTM
-
-/-- Construct the complete numeric atom/probe table in plain polynomial time from a unary
-argument count. Binary arithmetic never supplies the range clock. -/
-theorem computableInPolyTime_atomBoundaryCertificate :
-    ComputableInPolyTime atomBoundaryCertificate encUnary encRotationCertificate := by
-  polytime [atomBoundaryCertificate, atomBoundaryEntry]
-
-end Cslib.Complexity.CSP.OrderedBoundary
-
 namespace Cslib.Complexity.CSP.CrossInsertion
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP OrderedBoundary Graph Turing.MultiTapeTM Cslib.BitString
 open Cslib.AdjacentSortTrace
+
+private theorem computableInPolyTime_atomBoundaryCertificate :
+    ComputableInPolyTime atomBoundaryCertificate encUnary encRotationCertificate := by
+  polytime [atomBoundaryCertificate, atomBoundaryEntry]
 
 variable {Rel : Type}
 

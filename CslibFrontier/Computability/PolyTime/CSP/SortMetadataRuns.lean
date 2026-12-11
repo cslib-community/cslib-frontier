@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Computability.PolyTime.CSP.MetadataRuns
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.SortedCount
-import Mathlib.Data.List.Pairwise
 import CslibFrontier.Tactic.PolyTime
 
 /-!

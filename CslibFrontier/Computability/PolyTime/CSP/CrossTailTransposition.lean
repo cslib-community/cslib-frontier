@@ -14,8 +14,6 @@ import CslibFrontier.Computability.PolyTime.CSP.BoundaryRotation
 import CslibFrontier.Computability.PolyTime.CSP.BoundaryFusion
 import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import Mathlib.Data.List.Rotate
-
 import Mathlib.Data.List.GetD
 
 /-!

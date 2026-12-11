@@ -12,7 +12,6 @@ import CslibFrontier.Computability.PolyTime.CSP.BoundaryFusion
 import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
-import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Tactic.EncLen
