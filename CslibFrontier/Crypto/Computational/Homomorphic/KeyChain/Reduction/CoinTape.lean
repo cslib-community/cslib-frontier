@@ -65,14 +65,14 @@ The test receives the original public artifact and its own independent suffix of
     (evaluateTest : (ℕ × List (List Bool) × List (List (List Bool))) → List Bool → Bool)
     (n encCoins capacity : ℕ) (state challenge tape : List Bool) : Bool :=
   let context := linkStateDecoder.decode state
-  if context.1 then
-    let (before, predecessor, targetKey, after, cut) := context.2
-    let target := (targetKey, List.replicate predecessor.2.length false)
-    let linkCoins := ((before.length + after.length + 1) * capacity - 1) * encCoins
+  if context.active then
+    let target := (context.challengePk, List.replicate context.predecessor.2.length false)
+    let linkCoins := ((context.before.length + context.after.length + 1) * capacity - 1) * encCoins
     let links := spliceEncryptedKeyLinkCoins evaluateEncrypt n encCoins capacity
-      before predecessor target after cut challenge (tape.take linkCoins)
-    evaluateTest (n, (before ++ predecessor :: target :: after).map Prod.fst, links)
-      (tape.drop linkCoins)
+      context.before context.predecessor target context.after context.bitIndex challenge
+      (tape.take linkCoins)
+    evaluateTest (n, (context.before ++ context.predecessor :: target :: context.after).map
+      Prod.fst, links) (tape.drop linkCoins)
   else false
 
 /-- Exact replay on a valid active context. The test law is required only on public artifacts
