@@ -28,12 +28,12 @@ import Mathlib.Tactic.GCongr
 /-!
 # `E ^ NP ⊄ ACC⁰` at polynomial size
 
-A step toward Williams's lower bound for `E ^ NP` ([Williams2014], Theorem 1.2, Section 5), and
-not that theorem: `E ^ NP` is not contained in `ACC⁰`, the class of polynomial size. Williams's
-Theorem 1.2 is stronger in size: for every depth `d` and modulus `m` there are an `ε > 0` and a
-language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε` with `MOD_m` gates (open under
-#889). Here the size is polynomial, and a single language has no such circuits of any depth or
-modulus. The proof is assembled from:
+The polynomial-size single-language separation `E ^ NP ⊄ ACC⁰`: some language in `E ^ NP` has no
+polynomial-size constant-depth `AC⁰[m]` circuits for any depth `d` and modulus `m ≥ 2`. The
+stronger exponential size-depth tradeoff for `E ^ NP` ([Williams2014], Theorem 1.2), ruling out
+depth-`d`, size-`2 ^ (n ^ ε)` `AC⁰[m]` circuits for each `(d, m)`, is proved in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff`. The proof here is assembled
+from:
 
 * the quasilinear succinct reduction of `NTIME (2 ^ n)` to 3-SAT with a polynomial-time clause
   function (`Cslib.Complexity.CookLevin.Quasilinear.exists_polySuccinctReduction`,
@@ -220,15 +220,15 @@ public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 0 < m) {s : ℕ �
     congrFun (hWc y) 0
   simpa only [hWC] using hno W (hWd.trans (Nat.le_succ _)) hlen
 
-/-- A step toward [Williams2014], Theorem 1.2, at polynomial size, and not that theorem: some
-language in `E ^ NP` has no polynomial-size circuits of any constant depth over negation,
-unbounded fan-in conjunction and disjunction, and `MOD_m` gates, for any modulus `m ≥ 2`.
-Williams's Theorem 1.2 is an exponential size-depth tradeoff: for every depth `d` and modulus `m`
-there are an `ε > 0` and a language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε`
-with `MOD_m` gates (open under #889). This theorem has polynomial size instead, and one language
-for every depth and modulus. If `E ^ NP ⊆ ACC⁰`, the witness language
-of the reduction of `exists_hard_formula`, which is in `E ^ NP`, has small `AC⁰[m]` circuits, and
-with the instance hardwired they compute a satisfying assignment of its formula. -/
+/-- **Polynomial-size single-language separation `E ^ NP ⊄ ACC⁰`**: some language in `E ^ NP` has
+no polynomial-size circuits of any constant depth over negation, unbounded fan-in conjunction and
+disjunction, and `MOD_m` gates, for any modulus `m ≥ 2`. For Williams's exponential size-depth
+tradeoff ([Williams2014], Theorem 1.2), which rules out depth-`d`, size-`2 ^ (n ^ ε)` `AC⁰[m]`
+circuits for each `(d, m)`, see `exists_mem_ENP_exp_size_depth_lower_bound` in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff`. If `E ^ NP ⊆ ACC⁰`, the
+witness language of the reduction of `exists_hard_formula`, which is in `E ^ NP`, has small
+`AC⁰[m]` circuits, and with the instance hardwired they compute a satisfying assignment of its
+formula. -/
 public theorem not_forall_ENP_mem_ACC0 :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits → L ∈ ACC0 := by
   intro hall
@@ -267,21 +267,9 @@ public theorem not_forall_ENP_mem_ACC0 :
           omega
       _ ≤ cB * (x.length + 1) ^ kB := hB_le _
       _ ≤ 2 ^ Nat.nthRoot r_w x.length := hN₀ _ hx
-  have hfalse := hno W hWd hlen
-  have hsat := SAT.eval_witnessBit (show R.formula x ∈ SAT from (R.mem_iff x).1 hxH)
-  have hEq : (R.formula x).eval (fun v => W.eval (Unbounded.extInterpretation (modGate m))
-      (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) =
-      (R.formula x).eval (fun v => SAT.witnessBit (R.formula x, v)) := by
-    refine CNF.eval_congr fun v hv => ?_
-    obtain ⟨c, hc, b, hvb⟩ := CNF.mem_vars.1 hv
-    rw [CookLevin.Quasilinear.PolySuccinctReduction.formula, List.mem_map] at hc
-    obtain ⟨i, -, rfl⟩ := hc
-    have hlt := R.clause_lt x i _ hvb
-    refine Bool.eq_iff_iff.2
-      ((hWe _).trans ((R.delimit_append_mem_witnessLanguage_iff x _).trans ?_))
-    rw [BitString.ofFn_ofList (Cslib.BitString.length_binaryWord hlt),
-      Cslib.BitString.binaryValue_binaryWord]
-  rw [hEq, hsat] at hfalse
-  exact Bool.noConfusion hfalse
+  have htrue := R.eval_formula_of_agree_witnessBit hxH
+    (f := fun v => W.eval (Unbounded.extInterpretation (modGate m)) v 0) fun v =>
+      (hWe v).trans (R.delimit_append_mem_witnessLanguage_iff x v)
+  exact Bool.noConfusion (htrue.symm.trans (hno W hWd hlen))
 
 end Cslib.Circuits.Boolean.SymAnd

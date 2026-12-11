@@ -51,7 +51,7 @@ noncomputable def majorityInputOracle {n : ℕ} (x : BitString n)
 private def validRequests (n : ℕ) (words : List (List Bool)) : List (List Bool) :=
   words.filter fun word => decide (ofBits word < n)
 
-private def readBit (word : List Bool) : WordOracleComp Unit (List Bool) :=
+private def readBit (word : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), word)
 
 private def decideReplies (k : ℕ) (δ : ℚ) (n : ℕ) (replies : List (List Bool)) : Bool :=
@@ -59,7 +59,7 @@ private def decideReplies (k : ℕ) (δ : ℚ) (n : ℕ) (replies : List (List B
 
 /-- The strict-majority sampler on a binary length header. Padded samples count as zero
 and require no oracle request. -/
-noncomputable def majorityDirectAccess (k : ℕ) (δ : ℚ) (n : ℕ) : WordOracleComp Unit Bool :=
+noncomputable def majorityDirectAccess (k : ℕ) (δ : ℚ) (n : ℕ) : FunctionOracleComp Unit Bool :=
   if n = 0 then pure false else do
     let words ← ProbOracleComp.sample (OracleComp.replicate k (sampleList (Nat.log 2 n + 1)))
     decideReplies k δ n <$> (validRequests n words).mapM readBit
@@ -170,7 +170,7 @@ private theorem majorityDirectAccess_acceptProb {n k : ℕ} [NeZero n] {δ : ℚ
 clock polynomial in the binary input length and a constant probe bound. It accepts members
 with probability at least two thirds and accepts far inputs with probability at most one third. -/
 theorem exists_majorityDirectAccess {δ : ℝ} (hδ : 0 < δ) :
-    ∃ (k : ℕ) (t : ℕ → ℕ) (program : ℕ → WordOracleComp Unit Bool),
+    ∃ (k : ℕ) (t : ℕ → ℕ) (program : ℕ → FunctionOracleComp Unit Bool),
       PolyBounded (fun n => (encNat n).length) t ∧
       ComputesOracleInTimeAndQueriesOn encNat encBool t (fun _ => k) program ∧
       (∀ n (x : BitString n), strictMajority n x = true →

@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.WordOracle
+public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.FunctionOracle
 public import CslibFrontier.Foundations.Control.Monad.StateT
 
 /-!
@@ -33,7 +33,7 @@ open Turing.MultiTapeTM
 
 public section
 
-namespace CslibFrontierTests.Crypto.MLKEMWordOracle
+namespace CslibFrontierTests.Crypto.MLKEMFunctionOracle
 
 /-- Messages and ciphertexts of length `n`, no coins; encryption and decryption are identities. -/
 def echoPKE : WordPKE where
@@ -97,9 +97,9 @@ def dk : MLKEMTransform.DecapsKey (List Bool) (List Bool) (List Bool) (List Bool
 /-- The challenge ciphertext is refused with the empty word, whatever the caches. -/
 example (st : MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
       (List Bool)) :
-    ProbComp.eval (mlkemCcaWordOracle echoPKE (fun _ => 0) (fun _ => 2) (fun _ => 1) 2 dk
+    ProbComp.eval (mlkemCcaFunctionOracle echoPKE (fun _ => 0) (fun _ => 2) (fun _ => 1) 2 dk
       [true, false] (.decaps, [true, false]) st) = PMF.pure ([], st) := by
-  simp [mlkemCcaWordOracle, StateT.pure_apply]
+  simp [mlkemCcaFunctionOracle, StateT.pure_apply]
 
 /-- A word longer than `ctLen 2 = 2` is rejected with the empty word, without an oracle call. -/
 example : mlkemDecapsWord echoPKE (fun _ => 1) 2 dk [true, true, true] = pure none := by
@@ -110,7 +110,7 @@ answer is the key cached for `J(z, [false])`, read to `keyLen 2 = 1` bit. -/
 example (k : Bool) :
     let cache : MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
         (List Bool) := { jCache := [(([true, true], [false]), [k])] }
-    ProbComp.eval (mlkemCcaWordOracle echoPKE (fun _ => 0) (fun _ => 2) (fun _ => 1) 2 dk
+    ProbComp.eval (mlkemCcaFunctionOracle echoPKE (fun _ => 0) (fun _ => 2) (fun _ => 1) 2 dk
       [true, false] (.decaps, [false]) cache) =
       PMF.pure (encSilentOption encBits (some [k]), cache) := by
   cases k <;> rfl
@@ -118,7 +118,7 @@ example (k : Bool) :
 /-! ### The reduction wrapper -/
 
 /-- An adversary that queries `G` on its challenge word and reports whether the reply is empty. -/
-def queryChallengeG (_ : ℕ) (challenge : List Bool) : WordOracleComp MLKEMWordOp Bool :=
+def queryChallengeG (_ : ℕ) (challenge : List Bool) : FunctionOracleComp MLKEMWordOp Bool :=
   (fun r : List Bool => r.isEmpty) <$> (List.take 1 <$>
     ProbOracleComp.query (spec := fun _ : MLKEMWordOp × List Bool => List Bool)
       (MLKEMWordOp.G, challenge))
@@ -135,6 +135,6 @@ example : IsOraclePPT encBool (mlkemToFoWordAdversary echoPKE (fun _ _ => []) (f
     (ComputableInPolyTime.const 0) ComputableInPolyTime.id' ComputableInPolyTime.id'
     isOraclePPT_queryChallengeG
 
-end CslibFrontierTests.Crypto.MLKEMWordOracle
+end CslibFrontierTests.Crypto.MLKEMFunctionOracle
 
 end

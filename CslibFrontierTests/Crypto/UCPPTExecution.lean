@@ -187,7 +187,7 @@ theorem coinStore_corruptRouter_branches (κ : ℕ) (b : Bool) :
 /-- Concrete routed poll evaluation on `corruptRouter {1} (coinStore.toProtocol κ {1})`: an
 adversary-routed poll at corrupted party `1` returns `Sum.inl (some s)` without modifying state. -/
 theorem coinStore_corruptRouter_adv_poll_eval (κ : ℕ) (b : Bool) (s : List Bool) :
-    ProbOracleComp.runWith emptyWordOracle
+    ProbOracleComp.runWith emptyFunctionOracle
         (ProbOracleComp.lowerWith WordInterface.empty 0
           (((corruptRouter ({1} : Finset (Fin 2)) (coinStore.toProtocol κ {1})).handle
             (Sum.inr (.inl ((1 : Fin 2), b)))).run s)) () =
@@ -197,7 +197,7 @@ theorem coinStore_corruptRouter_adv_poll_eval (κ : ℕ) (b : Bool) (s : List Bo
   have hev : ((coinStore.onInput (1 : Fin 2) b).run s').eval =
       PMF.pure ((some s : Option (List Bool)), s') :=
     coinStore_onInput_one_eval b s
-  change ProbOracleComp.runWith emptyWordOracle
+  change ProbOracleComp.runWith emptyFunctionOracle
       (ProbOracleComp.lowerWith WordInterface.empty 0
         (Prod.map Sum.inl id <$>
           ProbOracleComp.sample ((coinStore.onInput (1 : Fin 2) b).run s'))) () = _
@@ -505,7 +505,7 @@ private def relayHybridCert :
         WordInterface.net, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
       rfl
     let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
-        WordOracleComp (WordInterface.net coinPartyPort).Channel (List Bool × List Bool) :=
+        FunctionOracleComp (WordInterface.net coinPartyPort).Channel (List Bool × List Bool) :=
       fun ch x => wordHandle relayHybrid (WordInterface.net coinPartyPort) iP
         (fun _ _ => unaryCodec) x.1 (ch, x.2.1.2) x.2.2
     refine (IsOraclePPTOn.finite_cases (branch := branch) htag ?_).congr

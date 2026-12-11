@@ -93,7 +93,7 @@ private theorem isQueryBounded_plantedQuery_step (H : List Bool → List Bool �
 private theorem isQueryBounded_run_plantedHandler (S : SignatureScheme)
     (H : List Bool → List Bool → List Bool) (depth : ℕ → ℕ)
     (n : ℕ) (k : List Bool) (keys : List (List Bool × List Bool)) (i bound : ℕ) {α : Type}
-    (prog : WordOracleComp Unit α) (signed : List (ℕ × List Bool)) :
+    (prog : FunctionOracleComp Unit α) (signed : List (ℕ × List Bool)) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
         (plantedHandler S H depth n k keys i bound)) prog).run signed).IsQueryBounded

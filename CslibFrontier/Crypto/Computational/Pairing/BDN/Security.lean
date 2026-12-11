@@ -56,7 +56,7 @@ forger and every key in the support of `schnorrSigKeyGen`.
 * `Cslib.Crypto.BDN.KoskWordForger`, `Cslib.Crypto.BDN.KoskWordForger.IsOraclePPT`: uniform
   strict oracle-PPT word-level KOSK forger interface over the BLS `Sign`/`H₀` channels.
 * `Cslib.Crypto.BDN.koskAggKeyWord`, `Cslib.Crypto.BDN.koskWordVerify`,
-  `Cslib.Crypto.BDN.koskWordOracle`, `Cslib.Crypto.BDN.koskWordGame`,
+  `Cslib.Crypto.BDN.koskFunctionOracle`, `Cslib.Crypto.BDN.koskWordGame`,
   `Cslib.Crypto.BDN.KoskWordUnforgeable`: word-level unweighted KOSK verification and adaptive ROM
   unforgeability game.
 * `Cslib.Crypto.BDN.koskToBlsWord`: explicit uniform strict oracle-PPT reduction from word-level
@@ -137,7 +137,7 @@ native BLS channels (`false` = `Sign`, `true` = `H₀`), and outputting a `KoskW
 co-signer secret keys directly (proof-of-possession registration and verification are not
 formalized here). -/
 abbrev KoskWordForger (P : PairingGroupFamily) : Type :=
-  ℕ → (d : P.G₀.Desc) → List Bool → WordOracleComp Bool KoskWordOutput
+  ℕ → (d : P.G₀.Desc) → List Bool → FunctionOracleComp Bool KoskWordOutput
 
 /-- A word-level KOSK forger is uniform strict oracle-PPT when one oracle-PPT program handles
 `encKoskWordInput P` and outputs `encKoskWordOutput`. -/
@@ -231,7 +231,7 @@ theorem koskWordVerify_honest (P : DecodablePairingGroupFamily) (d : P.G₀.Desc
 /-- Stateful oracle for the word-level KOSK unweighted multi-signature game, maintaining
 `(cache, signed)` over the native BLS signing channel (`false`) and shared random oracle `H₀`
 (`true`). -/
-@[expose] noncomputable def koskWordOracle (P : DecodablePairingGroupFamily) (n : ℕ)
+@[expose] noncomputable def koskFunctionOracle (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (sk : List Bool) :
     Bool × List Bool →
       StateT (List (List Bool × P.G₀.Carrier d) × List (List Bool)) PMF (List Bool)
@@ -245,7 +245,7 @@ theorem koskWordVerify_honest (P : DecodablePairingGroupFamily) (d : P.G₀.Desc
 /-- Adaptive word-level ROM KOSK unweighted multi-signature game (intermediate model step after
 [Boldyreva2003]; proof-of-possession registration/verification and plain-public-key forking from
 [BonehDrijversNeven2018] are not formalized here): samples native BLS keys at `description n`,
-runs `A` with `Sign` and `H₀` via `koskWordOracle`, evaluates `H₀(out.msg)`, and accepts when
+runs `A` with `Sign` and `H₀` via `koskFunctionOracle`, evaluates `H₀(out.msg)`, and accepts when
 `koskWordVerify` holds and `out.msg` was never queried to `Sign`. -/
 @[expose] noncomputable def koskWordGame (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -253,7 +253,7 @@ runs `A` with `Sign` and `H₀` via `koskWordOracle`, evaluates `H₀(out.msg)`,
   let d := description n
   let (pk, sk) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
   let (out, (cache, signed)) ←
-    ProbOracleComp.runWith (koskWordOracle P n d sk) (A n d pk) ([], [])
+    ProbOracleComp.runWith (koskFunctionOracle P n d sk) (A n d pk) ([], [])
   let (hStar, _) ← ROMSignature.oracle (P.G₀.Carrier d) out.msg cache
   return koskWordVerify P d pk (P.G₀.encode d hStar) out && !signed.contains out.msg
 
@@ -344,7 +344,7 @@ channels, queries `H₀(out.msg)` (capped by `P.G₀.elemLenBound d`), and outpu
 single-signer BLS signature `mult⁻¹ • (sig - ∑ sk • h)`. -/
 noncomputable def koskToBlsWord (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) (A : KoskWordForger P.toPairingGroupFamily) :
-    ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool) :=
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun n pk => do
     let d := description n
     let out ← A n d pk
@@ -365,11 +365,11 @@ theorem isOraclePPT_koskToBlsWord (P : DecodablePairingGroupFamily)
       (by realize_ppt)
   realize_ppt [koskToBlsWord]
 
-/-! ### Exact correspondence with `koskWordOracle` and `BDN.koskToBls` -/
+/-! ### Exact correspondence with `koskFunctionOracle` and `BDN.koskToBls` -/
 
-private theorem runLogged_routeWord_map_koskWordOracle
+private theorem runLogged_routeWord_map_koskFunctionOracle
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
-    (sk : List Bool) (prog : WordOracleComp Bool (List Bool × List Bool)) :
+    (sk : List Bool) (prog : FunctionOracleComp Bool (List Bool × List Bool)) :
     let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
     (ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) sk)
         (runLoggedForger (routeWordProgram digestEnc prog)) []).map
@@ -377,25 +377,25 @@ private theorem runLogged_routeWord_map_koskWordOracle
         let (out, cache) := res
         let (msig, pairs) := out
         (msig, cache, pairs.map Prod.fst)) =
-      ProbOracleComp.runWith (koskWordOracle P n d sk) prog ([], []) := by
+      ProbOracleComp.runWith (koskFunctionOracle P n d sk) prog ([], []) := by
   intro digestEnc
   rw [runWith_world_runLoggedForger, run_interpret_routeWordProgram]
   congr 1
   funext ⟨op, word⟩ ⟨cache, signed⟩
   cases op with
   | false =>
-    simp only [koskWordOracle, wordQuery, handler, forgerWorldImpl, OracleComp.sumHandler,
+    simp only [koskFunctionOracle, wordQuery, handler, forgerWorldImpl, OracleComp.sumHandler,
       interp_norm, StateT.run, pmf_norm]
   | true =>
-    simp only [koskWordOracle, wordQuery, digestEnc, interp_norm]
+    simp only [koskFunctionOracle, wordQuery, digestEnc, interp_norm]
     simp only [handler, Functor.map, StateT.map, pmf_norm]
     rfl
 
-private theorem runWith_koskWordOracle_liftRight {β : Type}
+private theorem runWith_koskFunctionOracle_liftRight {β : Type}
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (α : ZMod (P.G₀.order d)) (p : OracleComp RawWordSpec β)
     (st : List (List Bool × P.G₀.Carrier d) × List (List Bool)) :
-    ProbOracleComp.runWith (koskWordOracle P n d (P.G₁.toFamily.encScalar d α))
+    ProbOracleComp.runWith (koskFunctionOracle P n d (P.G₁.toFamily.encScalar d α))
         (OracleComp.liftRight p) st =
       (OracleComp.interpret (handler (P.toPairingGroupFamily.blsTypedROMScheme d) α)
         (OracleComp.interpret
@@ -415,12 +415,12 @@ private theorem runWith_koskWordOracle_liftRight {β : Type}
   funext ⟨op, word⟩ ⟨cache, signed⟩
   cases op with
   | false =>
-    simp only [koskWordOracle, forgerWorldImpl, DecodablePairingGroupFamily.blsNativeROMScheme,
+    simp only [koskFunctionOracle, forgerWorldImpl, DecodablePairingGroupFamily.blsNativeROMScheme,
       PairingGroupFamily.blsTypedROMScheme, handler, interp_norm, StateT.run, pmf_norm,
       PMF.bind_const, hsk, P.G₀.smul_encode]
     simp only [Functor.map, StateT.map, pmf_norm]
   | true =>
-    simp only [koskWordOracle, handler, interp_norm, pmf_norm]
+    simp only [koskFunctionOracle, handler, interp_norm, pmf_norm]
     simp only [Functor.map, StateT.map, pmf_norm]
 
 /-- **Exact joint-law equality between `koskToBlsWord` and `BDN.koskToBls`**: for every
@@ -476,7 +476,7 @@ theorem runWith_koskToBlsWord_eq_koskToBls (P : DecodablePairingGroupFamily)
          let (msig, st) := res
          ((msig.1, P.G₀.encode (description n) msig.2), st))) := by
   dsimp only
-  have hlog := runLogged_routeWord_map_koskWordOracle P n (description n)
+  have hlog := runLogged_routeWord_map_koskFunctionOracle P n (description n)
     (P.G₁.toFamily.encScalar (description n) α)
     (koskToBlsWord P description
       (fun _ _ pk => do
@@ -488,8 +488,8 @@ theorem runWith_koskToBlsWord_eq_koskToBls (P : DecodablePairingGroupFamily)
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, BitString.eval_sampleList,
     pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  rw [runWith_koskWordOracle_liftRight]
-  simp only [interp_norm, runWith_norm, StateT.run, koskWordOracle, handler, pmf_norm]
+  rw [runWith_koskFunctionOracle_liftRight]
+  simp only [interp_norm, runWith_norm, StateT.run, koskFunctionOracle, handler, pmf_norm]
   simp only [Functor.map, StateT.map, Bind.bind, StateT.bind, Pure.pure, StateT.pure, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun res _ => ?_
   rcases res with ⟨out, cache, signed⟩
@@ -524,12 +524,12 @@ theorem succProbability_koskWordGame_le_bls (P : DecodablePairingGroupFamily)
         ((P.blsNativeROMScheme n d).verify (P.G₁.encode d (α • P.G₁.generator d))
           res.1.1 res.1.2)).run res.2.1).bind fun ver =>
         PMF.pure (ver.1 && !res.2.2.contains res.1.1))
-    (runLogged_routeWord_map_koskWordOracle P n d (P.G₁.toFamily.encScalar d α)
+    (runLogged_routeWord_map_koskFunctionOracle P n d (P.G₁.toFamily.encScalar d α)
       (koskToBlsWord P description A n (P.G₁.encode d (α • P.G₁.generator d))))
   rw [PMF.bind_map] at hlog
   refine le_trans ?_ (le_of_eq (congrArg (fun μ : PMF Bool => μ true) hlog.symm))
   dsimp only [koskToBlsWord, d]
-  simp only [ProbOracleComp.runWith_bind, runWith_norm, koskWordOracle, pmf_norm]
+  simp only [ProbOracleComp.runWith_bind, runWith_norm, koskFunctionOracle, pmf_norm]
   refine PMF.bind_apply_mono_on_support _ true fun ⟨out, cache, signed⟩ _ => ?_
   refine PMF.bind_apply_mono_on_support _ true fun hh hhs => ?_
   have hlook := (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _
