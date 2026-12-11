@@ -14,7 +14,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.OneOutEveryArity
 import CslibFrontier.Computability.Communication.OneOutLowerBound
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Push
+import CslibFrontier.Foundations.Data.Nat.Clog
 
 /-!
 # Agreement on many inputs and formula depth
@@ -144,14 +144,6 @@ theorem partialFormulaDepth_agreement_le [NeZero n] [NeZero k] (f : BitString n 
   rw [← natCast_partialFormulaDepth_eq_ecomplexity, ← natCast_partialFormulaDepth_agreement] at h
   exact_mod_cast h
 
-/-- The Karchmer–Wigderson game of a partial function is total. -/
-theorem kwRelation_total (x : {x // f x = some true}) (y : {y // f y = some false}) :
-    ∃ i, kwRelation f x y i := by
-  by_contra h
-  push Not at h
-  have hxy : x.val = y.val := funext fun i => by simpa [kwRelation] using h i
-  simpa [hxy, y.property] using x.property
-
 /-- `f⁻¹(b)` has at most `2ⁿ` elements. -/
 private theorem card_preimage_le (b : Bool) :
     Fintype.card {x // f x = some b} ≤ 2 ^ n :=
@@ -192,8 +184,7 @@ private theorem partialFormulaDepth_one (f : BitString 1 → Option Bool) :
 /-- The logarithmic term used for both formula-depth lower bounds, at widths `n ≥ 2`. -/
 private theorem formulaDepth_log_loss_le (hn : 2 ≤ n) :
     Nat.clog 2 n + 3 * Nat.clog 2 (n + 1) + 3 ≤ 11 * Nat.log 2 n := by
-  have hlog : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 :=
-    Nat.clog_le_of_le_pow (Nat.succ_le_of_lt (Nat.lt_pow_succ_log_self one_lt_two n))
+  have hlog := Nat.clog_two_succ_le_log_succ n
   have hpos := Nat.log_pos one_lt_two hn
   have hclog : Nat.clog 2 n ≤ Nat.clog 2 (n + 1) := Nat.clog_mono_right 2 (Nat.le_succ n)
   omega

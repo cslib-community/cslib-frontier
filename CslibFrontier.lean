@@ -13894,6 +13894,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleFindi
 public import CslibFrontier.Foundations.Order.BoundedPotential.ApproximateProduct
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
+public import CslibFrontier.Computability.Communication.Protocol.Depth
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.CappedNet

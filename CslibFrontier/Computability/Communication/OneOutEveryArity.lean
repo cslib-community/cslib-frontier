@@ -14,6 +14,8 @@ import CslibFrontier.Computability.Communication.OneOutLowerBound
 import CslibFrontier.Foundations.Data.Fintype.EmbeddingExtend
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.GCongr
+import CslibFrontier.Foundations.Data.Nat.Clog
+import CslibFrontier.Computability.Communication.Protocol.Depth
 
 /-!
 # The one-out-of-`k` lower bound at every arity
@@ -175,19 +177,17 @@ private theorem ecomplexityFun_le_two_mul_oneOut_of_card_left_le_two [Fintype X]
       _ ≤ _ := by gcongr
   · rw [not_le, Order.lt_one_iff] at h
     obtain ⟨p, hp, hd⟩ := ecomplexity_le_iff (k := 0) |>.mp h.le
-    cases p with
-    | output answer =>
-      obtain ⟨ex⟩ := Function.Embedding.nonempty_of_card_le (by simpa using hkX :
-        Fintype.card (Fin k) ≤ Fintype.card X)
-      obtain ⟨ey⟩ := Function.Embedding.nonempty_of_card_le (by simpa using hkY :
-        Fintype.card (Fin k) ≤ Fintype.card Y)
-      rw [h, mul_zero]
-      refine ecomplexityFun_le_iff (k := 0) |>.mpr ⟨.output answer.value, ?_, le_rfl⟩
-      funext x y
-      simpa [Relation, eq_comm] using
-        hp (ex.setValue answer.index x) trivial (ey.setValue answer.index y) trivial
-    | alice => simp at hd
-    | bob => simp at hd
+    obtain ⟨answer, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp
+      (Nat.eq_zero_of_le_zero hd)
+    obtain ⟨ex⟩ := Function.Embedding.nonempty_of_card_le (by simpa using hkX :
+      Fintype.card (Fin k) ≤ Fintype.card X)
+    obtain ⟨ey⟩ := Function.Embedding.nonempty_of_card_le (by simpa using hkY :
+      Fintype.card (Fin k) ≤ Fintype.card Y)
+    rw [h, mul_zero]
+    refine ecomplexityFun_le_iff (k := 0) |>.mpr ⟨.output answer.value, ?_, le_rfl⟩
+    funext x y
+    simpa [Relation, eq_comm] using
+      hp (ex.setValue answer.index x) trivial (ey.setValue answer.index y) trivial
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, Boolean communication.** For `F` on
 finite nonempty types with `|X|, |Y| ≤ 2ⁿ`, `n ≥ 1`, and `1 ≤ k ≤ min {|X|, |Y|}`,
@@ -210,7 +210,7 @@ theorem ecomplexityFun_le_mul_oneOut [Fintype X] [Fintype Y]
     have : Nonempty X := Fintype.card_pos_iff.mp (hk.trans_le hkX)
     have : Nonempty Y := Fintype.card_pos_iff.mp (hk.trans_le hkY)
     have hlog : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 :=
-      Nat.clog_le_of_le_pow (Nat.succ_le_of_lt (Nat.lt_pow_succ_log_self one_lt_two n))
+      Nat.clog_two_succ_le_log_succ n
     have hpos := Nat.log_pos one_lt_two (show 2 ≤ n from by have := NeZero.pos n; omega)
     have h := ecomplexity_le_mul_oneOut (R := fun x y z => F x y = z)
       (fun x y => ⟨_, rfl⟩) hX hY hkX hkY

@@ -111,6 +111,13 @@ in `f⁻¹(0)`, and they must name a coordinate where the two differ. -/
     {x // f x = some true} → {y // f y = some false} → Fin n → Prop :=
   fun x y i => DiffersAt x.val y.val i
 
+/-- The Karchmer–Wigderson game of a partial function is total. -/
+theorem kwRelation_total (x : {x // f x = some true}) (y : {y // f y = some false}) :
+    ∃ i, kwRelation f x y i := by
+  have hne : x.val ≠ y.val := fun hxy => by simpa [hxy, y.property] using x.property
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
+  exact ⟨i, hi⟩
+
 /-- A formula computing `f` gives a protocol for its Karchmer–Wigderson game with at most as many
 bits as the formula has AND and OR gates on a path. -/
 theorem exists_kwProtocol_of_computesPartial [NeZero n] {F : Formula signature n}
