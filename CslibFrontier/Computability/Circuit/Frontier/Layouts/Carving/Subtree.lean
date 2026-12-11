@@ -360,7 +360,7 @@ private theorem exists_binTree_iter [Finite V] [Finite E] {G : Multigraph V E}
     (hstrad : straddleBound ρ₀ ≤ 3 / 20)
     (large : 5 * (vertexOverlap 3 (R + 1) : ℝ) / (1 / 10000) ^ 2 < Nat.card V)
     {β : ℝ} (hβ : 134 / 1000 ≤ β) :
-    ∀ (k : ℕ) {α : ℝ} (_hα : α ≤ 11 / 25) (_hpeel : 3 * stepAlpha k α ≤ β) (Y : Set V),
+    ∀ (k : ℕ) {α : ℝ}, α ≤ 11 / 25 → 3 * stepAlpha k α ≤ β → ∀ (Y : Set V),
       (Y.ncard : ℝ) ≤ α * Nat.card V → ((G.edgeCut Y).ncard : ℝ) ≤ β * Nat.card V →
       ∃ o : Option (BinTree V), HasBoundedBinTree G (β * Nat.card V) Y o := by
   have hh_pos : (0 : ℝ) < Nat.card V := lt_of_le_of_lt (by positivity) large

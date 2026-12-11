@@ -158,9 +158,9 @@ theorem endIn_mem {G : Multigraph V E} {Y : Set V} {e : E} (he : e ∈ G.edgeCut
   · exact hs
   · tauto
 
-/-- For `e ∈ G.edgeCut Y`, `e` is incident to `endIn G Y e`. -/
-theorem mem_incidenceSet_endIn {G : Multigraph V E} {Y : Set V} {e : E}
-    (_he : e ∈ G.edgeCut Y) : e ∈ G.incidenceSet (endIn G Y e) := by
+/-- `e` is incident to `endIn G Y e`. -/
+theorem mem_incidenceSet_endIn (G : Multigraph V E) (Y : Set V) (e : E) :
+    e ∈ G.incidenceSet (endIn G Y e) := by
   rcases endIn_eq_src_or_tgt G Y e with h | h
   · exact Or.inl h.symm
   · exact Or.inr h.symm
@@ -188,18 +188,18 @@ private theorem ncard_edgeCut_inter_le_of_ncard_le_one [Finite V] [Finite E] {G 
   refine ncard_le_ncard_of_injOn (endIn G T) ?_ ?_ (toFinite _)
   · rintro e ⟨he, hsD, htD, hp⟩
     have hwT := endIn_mem he
-    have hwinc := mem_incidenceSet_endIn he
+    have hwinc := mem_incidenceSet_endIn G T e
     have hwD : endIn G T e ∈ D := by
       rcases hwinc with h | h <;> rw [← h] <;> assumption
     exact ⟨hwD, hwT, (ncard_pos (toFinite _)).mpr ⟨e, hwinc, hp⟩⟩
   · rintro e₁ ⟨he₁, hs₁, ht₁, hp₁⟩ e₂ ⟨he₂, -, -, hp₂⟩ heq
     have hwT := endIn_mem he₁
-    have hwinc₁ := mem_incidenceSet_endIn he₁
+    have hwinc₁ := mem_incidenceSet_endIn G T e₁
     have hwD : endIn G T e₁ ∈ D := by
       rcases hwinc₁ with h | h <;> rw [← h] <;> assumption
     have hwinc₂ : e₂ ∈ G.incidenceSet (endIn G T e₁) := by
       rw [heq]
-      exact mem_incidenceSet_endIn he₂
+      exact mem_incidenceSet_endIn G T e₂
     exact (ncard_le_one (toFinite _)).mp (hle _ hwD hwT) _ ⟨hwinc₁, hp₁⟩ _ ⟨hwinc₂, hp₂⟩
 
 /-- **Restricted single-threshold cut-to-straddle injection.** Let `D : Set V` consist of vertices
@@ -438,7 +438,7 @@ theorem sum_ncard_incidence_edgeCut [Finite E] {G : Multigraph V E} (X : Set V) 
     _ = ∑ _e ∈ (G.edgeCut X).toFinset, 1 := Finset.sum_congr rfl fun e he => by
       have heCut := mem_toFinset.mp he
       have hm := endIn_mem heCut
-      have hinc := mem_incidenceSet_endIn heCut
+      have hinc := mem_incidenceSet_endIn G X e
       have hsingleton : (Finset.univ.filter fun x : X => e ∈ G.incidenceSet x.val) =
           {⟨endIn G X e, hm⟩} := by
         ext x

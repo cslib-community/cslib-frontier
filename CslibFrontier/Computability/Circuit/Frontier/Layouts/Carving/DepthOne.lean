@@ -550,7 +550,7 @@ private theorem ncard_endIn_lifted_eq_sum_cutWeight {Ω : Type*} [Finite E]
       constructor
       · rintro ⟨heCut, x, hxS, heqx⟩
         have hm := endIn_mem heCut
-        have hinc := mem_incidenceSet_endIn heCut
+        have hinc := mem_incidenceSet_endIn G X e
         have hxeq : x = ⟨endIn G X e, hm⟩ := Subtype.ext heqx
         subst hxeq
         exact ⟨⟨endIn G X e, hm⟩, hxS, hinc, heCut⟩
