@@ -40,20 +40,16 @@ private theorem exists_binary_code (s : ℕ) (hs : 1 ≤ s) :
     (ι := Fin (32 * s)) (β := fun _ => Bool) (q := 2)
     (fun _ => Fintype.card_bool) (Nat.succ_pos s)
   simp only [Fintype.card_fin, Nat.add_one_sub_one, one_pow, mul_one] at hsize
+  have pow_double (r : ℕ) : (2 : ℕ) ^ r * 2 ^ r = 2 ^ (2 * r) := by
+    rw [← pow_add, two_mul]
+  have hmul : (2 : ℕ) ^ (8 * s) * 2 ^ (8 * s) = 2 ^ (16 * s) := by
+    rw [pow_double]; congr 1; omega
+  have hsq : (2 : ℕ) ^ (16 * s) * 2 ^ (16 * s) = 2 ^ (32 * s) := by
+    rw [pow_double]; congr 1; omega
   have hb : (∑ j ∈ Finset.range (s + 1), (32 * s).choose j) ≤ 2 ^ (16 * s) := by
     have hpow : (2 ^ (8 * s) : ℕ) ^ 4 = 2 ^ (32 * s) := by
-      rw [← pow_mul]
-      congr 1
-      omega
+      rw [show (4 : ℕ) = 2 + 2 by rfl, pow_add, pow_two, hmul, hsq]
     have hvol := Code.c_mul_sum_choose_mul_le hpow.le hpow.le
-    have hmul : (2 : ℕ) ^ (8 * s) * 2 ^ (8 * s) = 2 ^ (16 * s) := by
-      rw [← pow_add]
-      congr 1
-      omega
-    have hsq : (2 : ℕ) ^ (16 * s) * 2 ^ (16 * s) = 2 ^ (32 * s) := by
-      rw [← pow_add]
-      congr 1
-      omega
     have hbound : (∑ j ∈ Finset.range (s + 1), (32 * s).choose j) * 2 ^ (16 * s) ≤
         2 ^ (16 * s) * 2 ^ (16 * s) := by
       rw [hsq]
@@ -68,7 +64,7 @@ private theorem exists_binary_code (s : ℕ) (hs : 1 ≤ s) :
     exact Nat.le_of_mul_le_mul_right hbound (by positivity)
   refine ⟨C, ?_, fun a ha b hb hab => ?_⟩
   · apply Nat.le_of_mul_le_mul_right (c := 2 ^ (16 * s)) _ (by positivity)
-    calc 2 ^ (16 * s) * 2 ^ (16 * s) = 2 ^ (32 * s) := by rw [← pow_add]; congr 1; omega
+    calc 2 ^ (16 * s) * 2 ^ (16 * s) = 2 ^ (32 * s) := hsq
       _ ≤ C.card * ∑ j ∈ Finset.range (s + 1), (32 * s).choose j := hsize
       _ ≤ C.card * 2 ^ (16 * s) := Nat.mul_le_mul_left _ hb
   · exact_mod_cast Code.le_minDist_iff.mp hmin a ha b hb hab

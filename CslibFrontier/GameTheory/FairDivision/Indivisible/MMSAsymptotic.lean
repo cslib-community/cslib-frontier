@@ -135,23 +135,29 @@ theorem low_target_le (k : ℕ) : 17 * k * k ≤ 68 * k * k * k := by
   · have hk1 : 1 ≤ k := by omega
     nlinarith [Nat.mul_le_mul_left (k * k) hk1]
 
+/-- The X and Y items of one label together weigh H. -/
+theorem matched_lowWeight (k : ℕ) (j : Fin (2 * k)) :
+    lowWeight k (.inl j) + lowWeight k (.inr (.inl j)) = 17 * k * k :=
+  Nat.add_sub_of_le (x_weight_le_target k j)
+
+/-- The adjustment U is at most the high bundle target T. -/
+theorem adjustment_le_target (k : ℕ) : 7 * k * k * k - k * k / 2 ≤ 68 * k * k * k :=
+  (Nat.sub_le _ _).trans (by gcongr; decide)
+
 /-- Total low weight is three k copies of H. -/
 theorem lowWeight_total (k : ℕ) : (∑ g : LowGood k, lowWeight k g) = 51 * k * k * k := by
-  have he (j : Fin (2 * k)) :
-      k * (6 * k + j.val) + (17 * k * k - k * (6 * k + j.val)) = 17 * k * k := by
-    have hx := x_weight_le_target k j
-    omega
   simp only [LowGood, Fintype.sum_sum_type, lowWeight]
   rw [← add_assoc, ← Finset.sum_add_distrib]
+  have he (j : Fin (2 * k)) :
+      k * (6 * k + j.val) + (17 * k * k - k * (6 * k + j.val)) = 17 * k * k :=
+    matched_lowWeight k j
   simp only [he, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   ring
 
 /-- The common total weight is exactly nT, including all dummy goods. -/
 theorem weight_total (k d : ℕ) :
     (∑ g : Good k d, weight k d g) = (2 * k + 2 + d) * (68 * k * k * k) := by
-  have hu : 7 * k * k * k - k * k / 2 ≤ 68 * k * k * k := by
-    have hh := Nat.sub_le (7 * k * k * k) (k * k / 2)
-    nlinarith
+  have hu := adjustment_le_target k
   have hp := Nat.sub_add_cancel hu
   have hz := low_target_le k
   have hzc := Nat.sub_add_cancel hz
@@ -197,28 +203,38 @@ theorem lowWeight_range (k : ℕ) (g : LowGood k) :
   · simp only [lowWeight]
     constructor <;> nlinarith
 
-/-- The concrete weights are positive uniformly in the number of dummy items. -/
-theorem weight_lower (k d : ℕ) (hk : 0 < k) (g : Good k d) :
-    6 * k * k ≤ weight k d g := by
-  have hk1 : 1 ≤ k := hk
-  have hcube : k * k ≤ k * k * k := by nlinarith
-  rcases g with g | j | j | j
-  · exact (lowWeight_range k g).1
-  · simp only [weight]
-    have hz := low_target_le k
-    have hh := Nat.sub_add_cancel hz
+/-- Each high item has auxiliary weight at least 51k³. -/
+theorem high_weight_lower (k d : ℕ) (hk : 0 < k) (h : HighGood k d) :
+    51 * (k : ℤ) ^ 3 ≤ weight k d (.inr h) := by
+  have hk' : (1 : ℤ) ≤ k := by exact_mod_cast hk
+  have hk2 : (k : ℤ) ^ 2 ≤ (k : ℤ) ^ 3 := by nlinarith [sq_nonneg (k : ℤ)]
+  rcases h with j | j | j
+  · have hs := low_target_le k
+    simp only [weight, Nat.cast_sub hs]
+    push_cast
     nlinarith
-  · simp only [weight]
+  · have hb : ((7 * k * k * k - k * k / 2 : ℕ) : ℤ) ≤ 7 * (k : ℤ) ^ 3 := by
+      exact_mod_cast (show 7 * k * k * k - k * k / 2 ≤ 7 * k ^ 3 from
+        (Nat.sub_le _ _).trans (by ring_nf; exact le_rfl))
+    simp only [weight]
     split_ifs
-    · have hu : 7 * k * k * k - k * k / 2 ≤ 68 * k * k * k := by
-        have hh : 7 * k * k * k ≤ 68 * k * k * k := by nlinarith
-        omega
-      have hs := Nat.sub_add_cancel hu
-      have hh := Nat.sub_le (7 * k * k * k) (k * k / 2)
+    · rw [Nat.cast_sub (adjustment_le_target k)]
+      push_cast
       nlinarith
-    · nlinarith
+    · push_cast
+      nlinarith [Nat.cast_nonneg (α := ℤ) (7 * k * k * k - k * k / 2)]
   · simp only [weight]
+    push_cast
     nlinarith
+
+private theorem weight_lower (k d : ℕ) (hk : 0 < k) (g : Good k d) :
+    6 * k * k ≤ weight k d g := by
+  rcases g with g | h
+  · exact (lowWeight_range k g).1
+  · have hk' : (1 : ℤ) ≤ k := by exact_mod_cast hk
+    have hb : 6 * (k : ℤ) * k ≤ 51 * (k : ℤ) ^ 3 := by
+      nlinarith [mul_nonneg (sq_nonneg (k : ℤ)) (sub_nonneg.mpr hk')]
+    exact_mod_cast hb.trans (high_weight_lower k d hk h)
 
 /-- Item corrections lie between -k and 1, including Q's correction -k. -/
 theorem correction_bounds (k d : ℕ) (hk : 0 < k) (S : Finset (Fin (2 * k)))
@@ -226,23 +242,23 @@ theorem correction_bounds (k d : ℕ) (hk : 0 < k) (S : Finset (Fin (2 * k)))
   rcases g with (j | j | j) | j | j | j <;>
     simp [correction] <;> omega
 
-/-- The actual goods construction has strictly positive integer item values. -/
-theorem goodsValue_pos (k d : ℕ) (hk : 0 < k) (S : Finset (Fin (2 * k)))
-    (g : Good k d) : 0 < goodsValue k d S g := by
+private theorem item_values_pos (k d : ℕ) (hk : 0 < k) (S : Finset (Fin (2 * k)))
+    (g : Good k d) : 0 < goodsValue k d S g ∧ 0 < choreCost k d S g := by
   have hw : 6 * (k : ℤ) * k ≤ weight k d g := by exact_mod_cast weight_lower k d hk g
   have hc := correction_bounds k d hk S g
   have hp : (0 : ℤ) < k := by exact_mod_cast hk
-  simp only [goodsValue]
-  nlinarith
+  constructor <;> simp only [goodsValue, choreCost] <;> nlinarith
+
+/-- The actual goods construction has strictly positive integer item values. -/
+theorem goodsValue_pos (k d : ℕ) (hk : 0 < k) (S : Finset (Fin (2 * k)))
+    (g : Good k d) : 0 < goodsValue k d S g :=
+  (item_values_pos k d hk S g).1
 
 /-- Reversing corrections also gives strictly positive integer chore costs. -/
 theorem choreCost_pos (k d : ℕ) (hk : 0 < k) (S : Finset (Fin (2 * k)))
-    (g : Good k d) : 0 < choreCost k d S g := by
-  have hw : 6 * (k : ℤ) * k ≤ weight k d g := by exact_mod_cast weight_lower k d hk g
-  have hc := correction_bounds k d hk S g
-  have hp : (0 : ℤ) < k := by exact_mod_cast hk
-  simp only [choreCost]
-  nlinarith
+    (g : Good k d) : 0 < choreCost k d S g :=
+  (item_values_pos k d hk S g).2
+
 private theorem singleton_weight (k : ℕ) (hk : 0 < k) (g : LowGood k) :
     lowWeight k g = 17 * k * k ↔ ∃ h : Fin k, g = Sum.inr (Sum.inr h) := by
   have hkk : 0 < k * k := Nat.mul_pos hk hk
@@ -257,47 +273,49 @@ private theorem singleton_weight (k : ℕ) (hk : 0 < k) (g : LowGood k) :
     nlinarith
   · simp [lowWeight]
 
-private theorem pair_weight (k : ℕ) (hk : 0 < k) (a b : LowGood k) :
-    lowWeight k a + lowWeight k b = 17 * k * k ↔
-      ∃ j : Fin (2 * k),
-        (a = Sum.inl j ∧ b = Sum.inr (Sum.inl j)) ∨
-        (b = Sum.inl j ∧ a = Sum.inr (Sum.inl j)) := by
-  have hkk : 0 < k * k := Nat.mul_pos hk hk
-  have xy (a b : Fin (2 * k)) :
-      k * (6 * k + a.val) + (17 * k * k - k * (6 * k + b.val)) = 17 * k * k ↔ a = b := by
-    have hb := x_range k b
-    have hh := Nat.sub_add_cancel (x_weight_le_target k b)
-    constructor
-    · intro he
-      apply Fin.ext
+private theorem pair_weight (k : ℕ) (hk : 0 < k) (a b : LowGood k)
+    (he : lowWeight k a + lowWeight k b = 17 * k * k) :
+    ∃ j : Fin (2 * k),
+      (a = Sum.inl j ∧ b = Sum.inr (Sum.inl j)) ∨
+      (b = Sum.inl j ∧ a = Sum.inr (Sum.inl j)) := by
+  have lower (g : LowGood k) := (lowWeight_range k g).1
+  have bound (g : LowGood k) (hg : 17 * k * k ≤ lowWeight k g) (f : LowGood k) :
+      17 * k * k < lowWeight k g + lowWeight k f := by
+    nlinarith [lower f, Nat.mul_pos hk hk]
+  have noG (a b : LowGood k) (h : lowWeight k a + lowWeight k b = 17 * k * k) :
+      ∀ j : Fin k, a ≠ Sum.inr (Sum.inr j) := by
+    rintro j rfl
+    exact (ne_of_gt (bound _ (by exact le_rfl) _)) h
+  have hna := noG a b he
+  have hnb := noG b a (Nat.add_comm _ _ ▸ he)
+  have matched (i j : Fin (2 * k))
+      (h : lowWeight k (.inl i) + lowWeight k (.inr (.inl j)) = 17 * k * k) :
+      i = j := by
+    have hj := matched_lowWeight k j
+    simp only [lowWeight] at h hj
+    exact Fin.ext (by nlinarith)
+  rcases a with a | a | a
+  · rcases b with b | b | b
+    · have ha := (x_range k a).2
+      have hb := (x_range k b).2
+      simp only [lowWeight] at he
+      exfalso
       nlinarith
-    · rintro rfl
-      omega
-  rcases a with a | a | a <;> rcases b with b | b | b
-  · have ha := x_range k a
-    have hb := x_range k b
-    simp [lowWeight]
-    nlinarith
-  · simpa [lowWeight, eq_comm] using xy a b
-  · simp [lowWeight, Nat.ne_of_gt hk]
-  · simpa [lowWeight, Nat.add_comm, eq_comm] using xy b a
-  · have ha := x_range k a
-    have hb := x_range k b
-    have hsa := Nat.sub_add_cancel (x_weight_le_target k a)
-    have hsb := Nat.sub_add_cancel (x_weight_le_target k b)
-    simp [lowWeight]
-    nlinarith
-  · have ha := x_range k a
-    have hsa := Nat.sub_add_cancel (x_weight_le_target k a)
-    simp [lowWeight]
-    nlinarith
-  · simp [lowWeight, Nat.ne_of_gt hk]
-  · have hb := x_range k b
-    have hsb := Nat.sub_add_cancel (x_weight_le_target k b)
-    simp [lowWeight]
-    nlinarith
-  · simp [lowWeight]
-    nlinarith
+    · obtain rfl := matched a b he
+      exact ⟨a, Or.inl ⟨rfl, rfl⟩⟩
+    · exact (hnb b rfl).elim
+  · rcases b with b | b | b
+    · obtain rfl := matched b a (Nat.add_comm _ _ ▸ he)
+      exact ⟨b, Or.inr ⟨rfl, rfl⟩⟩
+    · have ha := matched_lowWeight k a
+      have hb := matched_lowWeight k b
+      have hxa := (x_range k a).2
+      have hxb := (x_range k b).2
+      simp only [lowWeight] at he ha hb
+      exfalso
+      nlinarith
+    · exact (hnb b rfl).elim
+  · exact (hna a rfl).elim
 
 /-- Every weight-H subset of low goods is a singleton G or matched X/Y.
 The converse is included, so there are no missing low-bundle configurations. -/
@@ -331,28 +349,25 @@ theorem low_bundle_rigidity (k : ℕ) (hk : 0 < k) (B : Finset (LowGood k)) :
       exact Or.inl ⟨h, rfl⟩
     · obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.mp hc
       rw [Finset.sum_pair hab] at he
-      obtain ⟨j, hj | hj⟩ := (pair_weight k hk a b).mp he
+      obtain ⟨j, hj | hj⟩ := pair_weight k hk a b he
       · exact Or.inr ⟨j, by rw [hj.1, hj.2]⟩
       · exact Or.inr ⟨j, by rw [hj.1, hj.2, Finset.pair_comm]⟩
   · rintro (⟨h, rfl⟩ | ⟨j, rfl⟩)
     · simp [lowWeight]
-    · have hr := x_range k j
-      rw [Finset.sum_pair (by simp)]
-      simp only [lowWeight]
-      have hh := Nat.sub_add_cancel (x_weight_le_target k j)
-      omega
+    · rw [Finset.sum_pair (by simp)]
+      exact matched_lowWeight k j
 
 
 /-- The source's label 2h+a_h for a bit at coordinate h. -/
-@[expose] def labelIndex {k : ℕ} (a : Fin k → Bool) (h : Fin k) : Fin (2 * k) :=
+private def labelIndex {k : ℕ} (a : Fin k → Bool) (h : Fin k) : Fin (2 * k) :=
   ⟨2 * h.val + if a h then 1 else 0, by split_ifs <;> omega⟩
 
 /-- Every bit string selects exactly one label from each consecutive pair. -/
-@[expose] def labelSet {k : ℕ} (a : Fin k → Bool) : Finset (Fin (2 * k)) :=
+def labelSet {k : ℕ} (a : Fin k → Bool) : Finset (Fin (2 * k)) :=
   Finset.univ.image (labelIndex a)
 
 /-- Labels of distinct coordinates are distinct, independently of the bits. -/
-theorem labelIndex_injective {k : ℕ} (a : Fin k → Bool) :
+private theorem labelIndex_injective {k : ℕ} (a : Fin k → Bool) :
     Function.Injective (labelIndex a) := by
   intro h j he
   apply Fin.ext
@@ -365,13 +380,13 @@ theorem card_labelSet {k : ℕ} (a : Fin k → Bool) : (labelSet a).card = k := 
   simp [labelSet, Finset.card_image_of_injective, labelIndex_injective]
 
 /-- Two labels agree precisely when both their coordinate and bit agree. -/
-theorem labelIndex_eq_iff {k : ℕ} (a b : Fin k → Bool) (h j : Fin k) :
+private theorem labelIndex_eq_iff {k : ℕ} (a b : Fin k → Bool) (h j : Fin k) :
     labelIndex a h = labelIndex b j ↔ h = j ∧ a h = b j := by
   cases ha : a h <;> cases hb : b j <;>
     simp [labelIndex, ha, hb, Fin.ext_iff] <;> omega
 
 /-- Membership in another word's label set compares the bit at the same coordinate. -/
-theorem labelIndex_mem_iff {k : ℕ} (a b : Fin k → Bool) (h : Fin k) :
+private theorem labelIndex_mem_iff {k : ℕ} (a b : Fin k → Bool) (h : Fin k) :
     labelIndex a h ∈ labelSet b ↔ a h = b h := by
   simp only [labelSet, Finset.mem_image, Finset.mem_univ, true_and, labelIndex_eq_iff]
   constructor
@@ -401,7 +416,7 @@ theorem labelSet_sdiff_card {k : ℕ} (a b : Fin k → Bool) :
   rw [he, Finset.card_image_of_injective _ (labelIndex_injective a)]
 
 /-- Equation (1): the label sum for a balanced binary word. -/
-theorem sum_labelSet {k : ℕ} (a : Fin k → Bool)
+private theorem sum_labelSet {k : ℕ} (a : Fin k → Bool)
     (ha : (Finset.univ.filter fun h => a h).card = k / 2) :
     (∑ j ∈ labelSet a, j.val) = k * (k - 1) + k / 2 := by
   have hs : (∑ h : Fin k, h.val) * 2 = k * (k - 1) := by
@@ -494,9 +509,7 @@ private theorem witness_weight (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k
       68 * (k : ℤ) * k * k := by
   have hcast : (∑ j ∈ S, (k : ℤ) * (6 * k + j.val)) =
       ((7 * k * k * k - k * k / 2 : ℕ) : ℤ) := by exact_mod_cast hU
-  have hu : 7 * k * k * k - k * k / 2 ≤ 68 * k * k * k := by
-    have hh := Nat.sub_le (7 * k * k * k) (k * k / 2)
-    nlinarith
+  have hu := adjustment_le_target k
   have hz := low_target_le k
   rw [witness_high]
   rcases i with j | j | j

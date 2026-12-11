@@ -14,9 +14,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -36,7 +34,7 @@ The proportional share also equals MMS: each type's total value/cost is n times
 - `population_hardness`: actual positive instances with exact MMS, proportional
   equality, uniform inverse-log-squared loss and a logarithmic excess of items.
 - `inverse_polynomial_lt_gap`: every Cn⁻ε is eventually smaller than the loss
-  for every real ε>0 and C≥0.
+  for every real ε > 0 and every real C.
 - `no_inverse_polynomial_guarantee`: actual goods and chores counterexamples to
   inverse-polynomial approximation errors for all sufficiently large populations.
 -/

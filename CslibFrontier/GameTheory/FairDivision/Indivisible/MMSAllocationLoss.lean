@@ -103,30 +103,28 @@ private theorem matched_outside_distinguished {k d : ℕ} (hk : 0 < k) (a : Allo
     (j : Fin (2 * k)) :
     (a (.inl (.inl j)) = P k d ∨ a (.inl (.inl j)) = Q k d) ↔
       (a (.inl (.inr (.inl j))) = P k d ∨ a (.inl (.inr (.inl j))) = Q k d) := by
-  have hz (t : Fin (2 * k)) :
-      a (.inl (.inl j)) = .inl t ↔ a (.inl (.inr (.inl j))) = .inl t := by
-    have h := z_lows hk a ha hw t
-    have hx : a (.inl (.inl j)) = .inl t ↔ Sum.inl j ∈ lows a (.inl t) := by simp [lows]
-    have hy : a (.inl (.inr (.inl j))) = .inl t ↔ Sum.inr (Sum.inl j) ∈ lows a (.inl t) := by
-      simp [lows]
+  have outside (i : HighGood k d) (hp : i ≠ P k d) (hq : i ≠ Q k d) :
+      a (.inl (.inl j)) = i ↔ a (.inl (.inr (.inl j))) = i := by
+    have hx : a (.inl (.inl j)) = i ↔ Sum.inl j ∈ lows a i := by simp [lows]
+    have hy : a (.inl (.inr (.inl j))) = i ↔ Sum.inr (Sum.inl j) ∈ lows a i :=
+      by simp [lows]
     rw [hx, hy]
-    rcases h with ⟨s, hs⟩ | ⟨s, hs⟩ <;> simp [hs, eq_comm]
-  have hd (t : Fin d) : a (.inl (.inl j)) ≠ .inr (.inr t) ∧
-      a (.inl (.inr (.inl j))) ≠ .inr (.inr t) := by
-    have h := d_lows hk a ha hw t
-    have hx : Sum.inl j ∉ lows a (.inr (.inr t)) := by simp [h]
-    have hy : Sum.inr (Sum.inl j) ∉ lows a (.inr (.inr t)) := by simp [h]
-    simpa [lows] using And.intro hx hy
-  rcases hx : a (.inl (.inl j)) with x | x | x
-  · have hy := (hz x).mp hx
-    simp [hy, P, Q]
-  · fin_cases x <;> simp only [P, Q] <;>
-      rcases hy : a (.inl (.inr (.inl j))) with y | y | y
-    all_goals first
-      | exact False.elim (by have := (hz y).mpr hy; simp [hx] at this)
-      | exact False.elim ((hd y).2 hy)
-      | fin_cases y <;> simp
-  · exact False.elim ((hd x).1 hx)
+    rcases i with t | t | t
+    · rcases z_lows hk a ha hw t with ⟨s, hs⟩ | ⟨s, hs⟩ <;> simp [hs, eq_comm]
+    · fin_cases t
+      · exact (hp rfl).elim
+      · exact (hq rfl).elim
+    · simp [d_lows hk a ha hw t]
+  apply not_iff_not.mp
+  simp only [not_or]
+  constructor
+  · intro ⟨hp, hq⟩
+    have he := (outside _ hp hq).mp rfl
+    exact ⟨he ▸ hp, he ▸ hq⟩
+  · intro ⟨hp, hq⟩
+    have he := (outside _ hp hq).mpr rfl
+    exact ⟨he ▸ hp, he ▸ hq⟩
+
 
 private def xs {k d : ℕ} (a : Allocation k d) (i : HighGood k d) : Finset (Fin (2 * k)) :=
   assignmentFiber (fun j => a (.inl (.inl j))) i
@@ -217,55 +215,40 @@ private theorem distinguished_y_count {k d : ℕ} (hk : 0 < k) (a : Allocation k
     (ha : ∀ h, a (.inr h) = h)
     (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3) :
     (ys a (P k d)).card + (ys a (Q k d)).card ≤ k := by
-  have hpair (j : Fin (2 * k)) := matched_outside_distinguished hk a ha hw j
-  have he (j : Fin (2 * k)) :
-      (if a (.inl (.inl j)) = P k d then (k * (6 * k + j.val) : ℤ) else 0) +
-      (if a (.inl (.inl j)) = Q k d then (k * (6 * k + j.val) : ℤ) else 0) +
-      (if a (.inl (.inr (.inl j))) = P k d then
-        ((17 * k * k - k * (6 * k + j.val) : ℕ) : ℤ) else 0) +
-      (if a (.inl (.inr (.inl j))) = Q k d then
-        ((17 * k * k - k * (6 * k + j.val) : ℕ) : ℤ) else 0) =
-      17 * (k : ℤ) * k * ((if a (.inl (.inr (.inl j))) = P k d then 1 else 0) +
-        (if a (.inl (.inr (.inl j))) = Q k d then 1 else 0)) := by
-    have hm (i : HighGood k d) (w : ℤ) :
-        (if i = P k d then w else 0) + (if i = Q k d then w else 0) =
-          if i = P k d ∨ i = Q k d then w else 0 := by
-      by_cases hp : i = P k d
-      · have hq : i ≠ Q k d := by rw [hp]; simp [P, Q]
-        rw [ite_eq_left hp, ite_eq_right hq, ite_eq_left (Or.inl hp), add_zero]
-      · simp [hp]
-    rw [add_assoc _ (if a (.inl (.inr (.inl j))) = P k d then _ else _) _]
-    rw [hm, hm, hm, Nat.cast_sub (x_weight_le_target k j)]
-    push_cast
-    by_cases hy : a (.inl (.inr (.inl j))) = P k d ∨ a (.inl (.inr (.inl j))) = Q k d
-    · simp only [ite_eq_left ((hpair j).mpr hy), ite_eq_left hy]
-      ring
-    · simp only [ite_eq_right (fun hx => hy ((hpair j).mp hx)), ite_eq_right hy, add_zero, mul_zero]
-  have hes := congrArg (fun f : Fin (2 * k) → ℤ => ∑ j, f j) (funext he)
-  simp only [Finset.sum_add_distrib, ← Finset.mul_sum] at hes
-  have hy (i : HighGood k d) :
-      (∑ j : Fin (2 * k), if a (.inl (.inr (.inl j))) = i then (1 : ℤ) else 0) = (ys a i).card := by
-    simp [ys, assignmentFiber]
-  rw [hy, hy] at hes
+  let X := xs a (P k d) ∪ xs a (Q k d)
+  let Y := ys a (P k d) ∪ ys a (Q k d)
+  have hXY : X = Y := by
+    ext j
+    simpa only [X, Y, Finset.mem_union, xs, ys, mem_assignmentFiber] using
+      matched_outside_distinguished hk a ha hw j
+  have disjoint_fibers (f : Fin (2 * k) → HighGood k d) :
+      Disjoint (assignmentFiber f (P k d)) (assignmentFiber f (Q k d)) := by
+    refine Finset.disjoint_left.mpr fun j hp hq => ?_
+    have he := (mem_assignmentFiber.mp hp).symm.trans (mem_assignmentFiber.mp hq)
+    simp [P, Q] at he
+  have hX : Disjoint (xs a (P k d)) (xs a (Q k d)) := disjoint_fibers _
+  have hY : Disjoint (ys a (P k d)) (ys a (Q k d)) := disjoint_fibers _
+  have hpaired :
+      (∑ j ∈ X, (lowWeight k (.inl j) : ℤ)) +
+      (∑ j ∈ Y, (lowWeight k (.inr (.inl j)) : ℤ)) = Y.card * (17 * (k : ℤ) * k) := by
+    rw [hXY, ← Finset.sum_add_distrib]
+    simp only [← Nat.cast_add, matched_lowWeight, Nat.cast_mul, Nat.cast_ofNat,
+      Finset.sum_const, nsmul_eq_mul]
+  dsimp only [X, Y] at hpaired
+  rw [Finset.sum_union hX, Finset.sum_union hY, Finset.card_union_of_disjoint hY] at hpaired
   have hP := low_weight_fixed a ha hw (P k d)
   have hQ := low_weight_fixed a ha hw (Q k d)
   rw [low_sum] at hP hQ
-  have hu : 7 * k * k * k - k * k / 2 ≤ 68 * k * k * k := by
-    have := Nat.sub_le (7 * k * k * k) (k * k / 2)
-    nlinarith
   simp only [P, Q, weight, Fin.val_zero, Fin.val_one, ite_true, ite_false,
-    Nat.one_ne_zero, Nat.cast_sub hu] at hP hQ
+    Nat.one_ne_zero, Nat.cast_sub (adjustment_le_target k)] at hP hQ
   push_cast at hP hQ
-  simp only [lowWeight, xs, ys, assignmentFiber, Finset.sum_filter] at hP hQ
-  push_cast at hP hQ
-  have hg (i : HighGood k d) : (0 : ℤ) ≤ ∑ _j ∈ gs a i, (17 * k * k : ℕ) := by positivity
-  have hgp := hg (P k d)
-  have hgq := hg (Q k d)
-  push_cast at hgp hgq
+  have hg (i : HighGood k d) :
+      (0 : ℤ) ≤ ∑ j ∈ gs a i, (lowWeight k (.inr (.inr j)) : ℤ) := by positivity
   have hk' : (0 : ℤ) < k := by exact_mod_cast hk
-  have hb : ((ys a (P k d)).card : ℤ) + (ys a (Q k d)).card ≤ k := by
-    nlinarith [sq_pos_of_pos hk']
-  exact_mod_cast hb
+  exact_mod_cast (show ((ys a (P k d)).card : ℤ) + (ys a (Q k d)).card ≤ k by
+    push_cast at hpaired
+    nlinarith [hg (P k d), hg (Q k d), sq_pos_of_pos hk'])
+
 
 private theorem sdiff_bound {α : Type*} [DecidableEq α] (S X Y : Finset α) :
     (S \ X).card ≤ (S \ (X ∪ Y)).card + Y.card := by
@@ -334,31 +317,9 @@ private theorem low_correction_le {k d : ℕ} (a : Allocation k d)
     exact (Finset.card_le_card (by intro j hj; exact (Finset.mem_filter.mp hj).2)).trans_eq hS
   omega
 
-private theorem high_weight_lower (k d : ℕ) (hk : 0 < k) (h : HighGood k d) :
-    51 * (k : ℤ) ^ 3 ≤ weight k d (.inr h) := by
+private theorem le_cube {k : ℕ} (hk : 0 < k) : (k : ℤ) ≤ (k : ℤ) ^ 3 := by
   have hk' : (1 : ℤ) ≤ k := by exact_mod_cast hk
-  have hk2 : (k : ℤ) ^ 2 ≤ (k : ℤ) ^ 3 := by nlinarith [sq_nonneg (k : ℤ)]
-  rcases h with j | j | j
-  · have hs := low_target_le k
-    simp only [weight, Nat.cast_sub hs]
-    push_cast
-    nlinarith
-  · have hu : 7 * k * k * k - k * k / 2 ≤ 68 * k * k * k := by
-      have := Nat.sub_le (7 * k * k * k) (k * k / 2)
-      nlinarith
-    have hb : ((7 * k * k * k - k * k / 2 : ℕ) : ℤ) ≤ 7 * (k : ℤ) ^ 3 := by
-      have := Nat.sub_le (7 * k * k * k) (k * k / 2)
-      exact_mod_cast (show 7 * k * k * k - k * k / 2 ≤ 7 * k ^ 3 by nlinarith)
-    simp only [weight]
-    split_ifs
-    · rw [Nat.cast_sub hu]
-      push_cast
-      nlinarith
-    · push_cast
-      nlinarith [Nat.cast_nonneg (α := ℤ) (7 * k * k * k - k * k / 2)]
-  · simp only [weight]
-    push_cast
-    nlinarith
+  nlinarith [sq_nonneg ((k : ℤ) - 1)]
 
 private theorem goods_high_surjective {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (S : HighGood k d → Finset (Fin (2 * k))) (hS : ∀ i, (S i).card = k)
@@ -383,7 +344,7 @@ private theorem goods_high_surjective {k d : ℕ} (hk : 0 < k) (a : Allocation k
     Finset.sum_add_distrib, ← Finset.mul_sum] at h
   change 204 * (k : ℤ) ^ 3 - l ≤ 3 * (∑ g ∈ lows a i, (lowWeight k g : ℤ)) + _ at h
   have hk' : (1 : ℤ) ≤ k := by exact_mod_cast hk
-  have hcub : (k : ℤ) ≤ (k : ℤ) ^ 3 := by nlinarith [sq_nonneg ((k : ℤ) - 1)]
+  have hcub := le_cube hk
   nlinarith
 
 private theorem chores_high_injective {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
@@ -406,7 +367,7 @@ private theorem chores_high_injective {k d : ℕ} (hk : 0 < k) (a : Allocation k
   have cj := (correction_bounds k d hk (S i) (.inr j)).2
   have hi := hv i
   have hk' : (1 : ℤ) ≤ k := by exact_mod_cast hk
-  have hcub : (k : ℤ) ≤ (k : ℤ) ^ 3 := by nlinarith [sq_nonneg ((k : ℤ) - 1)]
+  have hcub := le_cube hk
   change _ ≤ ∑ g ∈ assignmentFiber a i, choreCost k d (S i) g at hb
   simp only [choreCost] at hb hi
   nlinarith
@@ -462,13 +423,14 @@ private theorem fixed_weights {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
   have hk' : (0 : ℤ) < k := by exact_mod_cast hk
   have htar : (k : ℤ) ∣ 68 * (k : ℤ) ^ 3 :=
     dvd_mul_of_dvd_right (dvd_pow_self (k : ℤ) (by decide : 3 ≠ 0)) 68
-  have heq (hb : ∀ i, 68 * (k : ℤ) ^ 3 ≤ W i) : ∀ i, W i = 68 * (k : ℤ) ^ 3 := by
-    intro i
-    have hh := Finset.sum_eq_sum_iff_of_le (s := Finset.univ) (fun j _ => hb j)
-    have hs : (∑ _i : HighGood k d, 68 * (k : ℤ) ^ 3) = ∑ i, W i := by simpa using ht.symm
-    exact ((hh.mp hs) i (Finset.mem_univ i)).symm
+  have hs : (∑ _i : HighGood k d, 68 * (k : ℤ) ^ 3) = ∑ i, W i := by
+    simpa using ht.symm
+  have heq {f g : HighGood k d → ℤ} (hle : ∀ i, f i ≤ g i) (hsum : ∑ i, f i = ∑ i, g i)
+      (i : HighGood k d) : f i = g i :=
+    (Finset.sum_eq_sum_iff_of_le (fun j (_ : j ∈ Finset.univ) => hle j)).mp
+      hsum i (Finset.mem_univ i)
   rcases hv with hv | hv
-  · apply heq
+  · suffices hb : ∀ i, 68 * (k : ℤ) ^ 3 ≤ W i from fun i => (heq hb hs i).symm
     intro i
     by_contra hn
     have hv := hv i
@@ -487,10 +449,7 @@ private theorem fixed_weights {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
       change 3 * W i - _ ≤ 204 * (k : ℤ) ^ 3 + l at hv
       have hc := hstep i
       nlinarith
-    intro i
-    have hh := Finset.sum_eq_sum_iff_of_le (s := Finset.univ) (fun j _ => hb j)
-    have hs : (∑ i, W i) = ∑ _i : HighGood k d, 68 * (k : ℤ) ^ 3 := by simpa using ht
-    exact (hh.mp hs) i (Finset.mem_univ i)
+    exact heq hb hs.symm
 
 private theorem reindex_bundle {k d : ℕ} (a : Allocation k d) (e : HighGood k d ≃ HighGood k d)
     (i : HighGood k d) : assignmentFiber (e.symm ∘ a) i = assignmentFiber a (e i) := by

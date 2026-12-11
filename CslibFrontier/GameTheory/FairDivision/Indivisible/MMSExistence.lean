@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.MaximinShare
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSPopulation
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -36,8 +35,6 @@ counterexamples suffice to refute the guarantee over real additive instances.
 -/
 
 public section
-
-open scoped BigOperators
 
 namespace Cslib.GameTheory.FairDivision.Indivisible
 
