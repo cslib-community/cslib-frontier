@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -38,8 +39,9 @@ instructions with probability at least `1 - n_max ^ (-c)` in fixed-capacity hash
      `RandCfg.halted (y.regs out) y` in the clocked flat-machine distribution
      `evalRand w (c.program out) (B + 1) ⟨0, x⟩`.
    - In `HighProbStateTransitionImpl`, each step `o : D.Op` from a coupled distribution
-     `ν : PMF (CoupledState Seed D.State r_ds)` produces a transition kernel
-     `μ_step : CoupledState Seed D.State r_ds → PMF (CoupledState Seed D.State r_ds × ℕ)` coupled
+     `ν : PMF (CoupledState Seed D.State (Data r_ds))` produces a transition kernel
+     `μ_step : CoupledState Seed D.State (Data r_ds) →
+     PMF (CoupledState Seed D.State (Data r_ds) × ℕ)` coupled
      with `ExecRand w P.code t.data (m_step t)` via
      `(μ_step t).map (fun p => (p.1.data, p.2)) = (m_step t).eval`, realizing `D.step`, `decode`,
      `rep`, and `Modifies (Block.mk base space).footprint` on every supported branch while bounding
@@ -117,18 +119,6 @@ open scoped ENNReal
 section PartialHorizon
 
 variable {B : Basis} {r : ℕ}
-
-/-- Complementary lower bound for discrete `PMF` outer measure: if `p.toOuterMeasure s ≤ δ`, then
-`1 - δ ≤ p.toOuterMeasure sᶜ`. -/
-theorem _root_.Cslib.Probability.PMF.one_sub_le_toOuterMeasure_compl {α : Type*}
-    (p : PMF α) (s : Set α) {δ : ℝ≥0∞} (hδ : p.toOuterMeasure s ≤ δ) :
-    1 - δ ≤ p.toOuterMeasure sᶜ := by
-  have hsum := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal p s
-  refine tsub_le_iff_right.mpr ?_
-  calc
-    1 = p.toOuterMeasure s + p.toOuterMeasure sᶜ := hsum.symm
-    _ ≤ δ + p.toOuterMeasure sᶜ := by gcongr
-    _ = p.toOuterMeasure sᶜ + δ := add_comm _ _
 
 private theorem one_sub_le_toOuterMeasure_le {α : Type*} (p : PMF α) (f : α → ℕ) (n : ℕ)
     {δ : ℝ≥0∞} (hδ : p.toOuterMeasure {a | n < f a} ≤ δ) :
@@ -361,6 +351,7 @@ end Cslib.WordRAM
 namespace Cslib.DataStructure.WordRAM.Randomized
 
 open Cslib.WordRAM Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
@@ -371,7 +362,7 @@ maximum single-operation body instruction count `maxSteps` observed across all e
 structure WhpSeqOutcome (Seed : Type) (D : StateTransitionSpec.{u, v, z}) (r : ℕ) :
     Type (max u v z) where
   /-- Current coupled `(seed, state, data)` configuration. -/
-  current : CoupledState Seed D.State r
+  current : CoupledState Seed D.State (Data r)
   /-- Accumulated input-output transcript of operations executed so far. -/
   transcript : List (Sigma D.Result)
   /-- Maximum single-operation executed instruction count across all steps so far. -/
@@ -379,14 +370,14 @@ structure WhpSeqOutcome (Seed : Type) (D : StateTransitionSpec.{u, v, z}) (r : �
 
 /-- Initialize a `WhpSeqOutcome` from a `CoupledState` with empty transcript and `maxSteps = 0`. -/
 @[expose] def WhpSeqOutcome.ofCoupled {Seed : Type} {D : StateTransitionSpec.{u, v, z}} {r : ℕ}
-    (t : CoupledState Seed D.State r) : WhpSeqOutcome Seed D r where
+    (t : CoupledState Seed D.State (Data r)) : WhpSeqOutcome Seed D r where
   current := t
   transcript := []
   maxSteps := 0
 
 /-- Append one operation outcome `(q, a, n)` to `tr : WhpSeqOutcome`. -/
 @[expose] def WhpSeqOutcome.appendStep {Seed : Type} {D : StateTransitionSpec.{u, v, z}} {r : ℕ}
-    (tr : WhpSeqOutcome Seed D r) (o : D.Op) (q : CoupledState Seed D.State r)
+    (tr : WhpSeqOutcome Seed D r) (o : D.Op) (q : CoupledState Seed D.State (Data r))
     (a : D.Result o) (n : ℕ) : WhpSeqOutcome Seed D r where
   current := q
   transcript := tr.transcript ++ [⟨o, a⟩]
@@ -484,19 +475,20 @@ structure HighProbStateTransitionImpl {B : Basis} {r_ds k_init : ℕ}
   (`False` by default; `True` for oblivious functional certificates built via `ofFn`). -/
   singleState : Prop := False
   /-- Coupled one-step execution of `P.code` for any admissible operation `o` from a coupled
-  distribution `ν : PMF (CoupledState Seed D.State r_ds)` with seed marginal bounded by
+  distribution `ν : PMF (CoupledState Seed D.State (Data r_ds))` with seed marginal bounded by
   `seedSlack * seedLaw`: produces a structured execution `ExecRand w P.code t.data (m_step t)` and
   coupled step-count kernel `μ_step` matching `(m_step t).eval`, realizing `D.step`, `decode`,
   `ghostRep (ghostStep g o)`, and `Modifies` on every branch, preserving the seed marginal and
   single-state invariant, and bounding `(ν.bind μ_step).toOuterMeasure {p | worstCaseTime < p.2}`
   by `failureProb`. -/
-  step_exec : ∀ (g : Ghost) (o : D.Op) (ν : PMF (CoupledState Seed D.State r_ds)),
+  step_exec : ∀ (g : Ghost) (o : D.Op) (ν : PMF (CoupledState Seed D.State (Data r_ds))),
     (singleState → ∃ s, ∀ t ∈ ν.support, t.state = s) →
     (∀ θ, (ν.map CoupledState.seed) θ ≤ seedSlack * seedLaw θ) →
     (∀ t ∈ ν.support,
       D.valid t.state o ∧ ghostRep g t.seed t.state t.data ∧ argMatch o t.data.regs) →
-    ∃ (m_step : CoupledState Seed D.State r_ds → ProbComp (Data r_ds × ℕ))
-      (μ_step : CoupledState Seed D.State r_ds → PMF (CoupledState Seed D.State r_ds × ℕ)),
+    ∃ (m_step : CoupledState Seed D.State (Data r_ds) → ProbComp (Data r_ds × ℕ))
+      (μ_step : CoupledState Seed D.State (Data r_ds) →
+        PMF (CoupledState Seed D.State (Data r_ds) × ℕ)),
       (∀ t ∈ ν.support,
         ExecRand w P.code t.data (m_step t) ∧
         (μ_step t).map (fun p => (p.1.data, p.2)) = (m_step t).eval ∧
@@ -531,7 +523,8 @@ end Cslib.DataStructure.WordRAM.Randomized
 namespace Cslib.DataStructure.WordRAM.StateTransitionImpl
 
 open Cslib.WordRAM
-open Cslib.DataStructure.WordRAM.Randomized (CoupledState HighProbStateTransitionImpl)
+open Cslib.DataStructure.WordRAM.Randomized (HighProbStateTransitionImpl)
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
@@ -539,6 +532,91 @@ universe u v z
 variable {B : Basis} {r_ds k_init w base : ℕ}
   {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
   {params : Fin k_init → ℕ} {s₀ : D.State}
+
+private theorem toHighProb_setup_exec (C : StateTransitionImpl P D w base params s₀)
+    {x₁ : Data r_ds} (hx₁ : x₁.Bounded w) (hb : x₁.regs P.baseReg = base)
+    (hfr : x₁.regs P.frontierReg = base + C.space)
+    (hpar : ∀ j, x₁.regs (P.initParams j) = params j)
+    (hz : ∀ a ∈ (Block.mk base C.space).footprint, x₁.mem a = 0) :
+    ∃ (m₀ : ProbComp (Data r_ds × ℕ)) (ν₀ : PMF (Unit × Data r_ds)),
+      ExecRand w P.initSetup x₁ m₀ ∧
+      OracleComp.IsQueryBounded m₀ 0 ∧
+      (∀ z ∈ m₀.support, z.2 ≤ C.setupTime) ∧
+      ν₀.map Prod.snd = (Prod.fst <$> m₀).eval ∧
+      (∀ θ, (ν₀.map Prod.fst) θ ≤ 1 * (PMF.pure ()) θ) ∧
+      ∀ p ∈ ν₀.support,
+        p.2.regs P.frontierReg = base + C.space ∧
+        C.rep s₀ p.2 ∧
+        Modifies (Block.mk base C.space).footprint x₁.mem p.2.mem := by
+  obtain ⟨y, ⟨n₀, hn₀, he⟩, hfr', hrep, _, hmod⟩ := C.setup_exec hx₁ hb hfr hpar hz
+  refine ⟨pure (y, n₀), PMF.pure ((), y), he.execRand, .pure _ 0, ?_, ?_, ?_, ?_⟩
+  · intro z hz
+    supp_cases hz
+    exact hn₀
+  · simp [ProbComp.eval_pure]
+  · intro θ
+    cases θ
+    simp
+  · intro p hp
+    supp_cases hp
+    exact ⟨hfr', hrep, hmod⟩
+
+private theorem toHighProb_step_exec (C : StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime)
+    (o : D.Op) (ν : PMF (CoupledState Unit D.State (Data r_ds)))
+    (hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs) :
+    ∃ (m_step : CoupledState Unit D.State (Data r_ds) → ProbComp (Data r_ds × ℕ))
+      (μ_step : CoupledState Unit D.State (Data r_ds) →
+        PMF (CoupledState Unit D.State (Data r_ds) × ℕ)),
+      (∀ t ∈ ν.support,
+        ExecRand w P.code t.data (m_step t) ∧
+        (μ_step t).map (fun p => (p.1.data, p.2)) = (m_step t).eval ∧
+        ∀ p ∈ (μ_step t).support,
+          ∃ a : D.Result o,
+            D.step t.state o p.1.state a ∧
+            C.decode o p.1.data.regs = some a ∧
+            C.rep p.1.state p.1.data ∧
+            Modifies (Block.mk base C.space).footprint t.data.mem p.1.data.mem) ∧
+      (∀ θ', (((ν.bind μ_step).map Prod.fst).map CoupledState.seed) θ' ≤ 1 * (PMF.pure ()) θ') ∧
+      (False → ∃ s', ∀ p ∈ (ν.bind μ_step).support, p.1.state = s') ∧
+      (ν.bind μ_step).toOuterMeasure {p | worstCaseTime < p.2} ≤ 0 := by
+  classical
+  let hasInv : CoupledState Unit D.State (Data r_ds) → Prop := fun t =>
+    D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs
+  have hwit : ∀ t, ∃ q : Data r_ds × D.State × ℕ,
+      ∀ ht : hasInv t, ∃ a : D.Result o,
+        Exec w P.code t.data q.1 q.2.2 ∧
+        D.step t.state o q.2.1 a ∧
+        C.decode o q.1.regs = some a ∧
+        C.rep q.2.1 q.1 ∧
+        Modifies (Block.mk base C.space).footprint t.data.mem q.1.mem ∧
+        q.2.2 + C.potential q.1 ≤ C.charge t.state o + C.potential t.data := by
+    intro t
+    by_cases ht : hasInv t
+    · obtain ⟨y, s', a, n, h⟩ := C.step_exec o ht.2.1 ht.1 ht.2.2
+      exact ⟨(y, s', n), fun _ => ⟨a, h⟩⟩
+    · exact ⟨(t.data, t.state, 0), fun h => absurd h ht⟩
+  choose q hq using hwit
+  refine ⟨fun t => pure ((q t).1, (q t).2.2),
+    fun t => PMF.pure (⟨(), (q t).2.1, (q t).1⟩, (q t).2.2), ?_, ?_, nofun, ?_⟩
+  · intro t ht_mem
+    obtain ⟨a, he, hstep, hdec, hrep', hmod, _⟩ := hq t (hsupp t ht_mem)
+    refine ⟨he.execRand, by simp [ProbComp.eval_pure], fun p hp => ?_⟩
+    supp_cases hp
+    exact ⟨a, hstep, hdec, hrep', hmod⟩
+  · intro θ'
+    cases θ'
+    simp [PMF.map_bind]
+  · refine le_of_eq (Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+      fun p hp hlt => ?_)
+    supp_cases hp with ⟨t, ht_mem, rfl⟩
+    obtain ⟨a, _, _, _, _, hpot_ineq⟩ := hq t (hsupp t ht_mem)
+    have hpot1 := hpot (q t).1
+    have hpot2 := hpot t.data
+    have hc_le : C.charge t.state o ≤ worstCaseTime := hcharge (hsupp t ht_mem).1
+    change worstCaseTime < (q t).2.2 at hlt
+    omega
 
 /-- Canonical embedding of an unamortized deterministic `StateTransitionImpl` (`potential = 0` and
 uniform per-operation step bound `worstCaseTime`) into `HighProbStateTransitionImpl` with
@@ -572,63 +650,15 @@ noncomputable def toHighProb (C : StateTransitionImpl P D w base params s₀)
   params_not_clear := C.params_not_clear
   incCur_eval := C.incCur_eval
   span_exec := C.span_exec
-  setup_exec hx₁ hb hfr hpar hz := by
-    obtain ⟨y, ⟨n₀, hn₀, he⟩, hfr', hrep, _, hmod⟩ := C.setup_exec hx₁ hb hfr hpar hz
-    refine ⟨pure (y, n₀), PMF.pure ((), y), he.execRand, .pure _ 0, ?_, ?_, ?_, ?_⟩
-    · intro z hz
-      supp_cases hz
-      exact hn₀
-    · simp [ProbComp.eval_pure]
-    · intro θ
-      cases θ
-      simp
-    · intro p hp
-      supp_cases hp
-      exact ⟨hfr', hrep, hmod⟩
-  step_exec _ o ν _ _ hsupp := by
-    classical
-    let hasInv : CoupledState Unit D.State r_ds → Prop := fun t =>
-      D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs
-    have hwit : ∀ t, ∃ q : Data r_ds × D.State × ℕ,
-        ∀ ht : hasInv t, ∃ a : D.Result o,
-          Exec w P.code t.data q.1 q.2.2 ∧
-          D.step t.state o q.2.1 a ∧
-          C.decode o q.1.regs = some a ∧
-          C.rep q.2.1 q.1 ∧
-          Modifies (Block.mk base C.space).footprint t.data.mem q.1.mem ∧
-          q.2.2 + C.potential q.1 ≤ C.charge t.state o + C.potential t.data := by
-      intro t
-      by_cases ht : hasInv t
-      · obtain ⟨y, s', a, n, h⟩ := C.step_exec o ht.2.1 ht.1 ht.2.2
-        exact ⟨(y, s', n), fun _ => ⟨a, h⟩⟩
-      · exact ⟨(t.data, t.state, 0), fun h => absurd h ht⟩
-    choose q hq using hwit
-    refine ⟨fun t => pure ((q t).1, (q t).2.2),
-      fun t => PMF.pure (⟨(), (q t).2.1, (q t).1⟩, (q t).2.2), ?_, ?_, nofun, ?_⟩
-    · intro t ht_mem
-      obtain ⟨a, he, hstep, hdec, hrep', hmod, _⟩ := hq t (hsupp t ht_mem)
-      refine ⟨he.execRand, by simp [ProbComp.eval_pure], fun p hp => ?_⟩
-      supp_cases hp
-      exact ⟨a, hstep, hdec, hrep', hmod⟩
-    · intro θ'
-      cases θ'
-      simp [PMF.map_bind]
-    · refine le_of_eq ?_
-      rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-      rintro p hp hlt
-      supp_cases hp with ⟨t, ht_mem, rfl⟩
-      obtain ⟨a, _, _, _, _, hpot_ineq⟩ := hq t (hsupp t ht_mem)
-      have hpot1 := hpot (q t).1
-      have hpot2 := hpot t.data
-      have hc_le : C.charge t.state o ≤ worstCaseTime := hcharge (hsupp t ht_mem).1
-      change worstCaseTime < (q t).2.2 at hlt
-      omega
+  setup_exec hx₁ hb hfr hpar hz := C.toHighProb_setup_exec hx₁ hb hfr hpar hz
+  step_exec _ o ν _ _ hsupp := C.toHighProb_step_exec worstCaseTime hpot hcharge o ν hsupp
 
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
 
 namespace Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl
 
 open Cslib.WordRAM Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
@@ -746,7 +776,7 @@ noncomputable abbrev ofFnGhost {stepFn : (s : D.State) → (o : D.Op) → D.Stat
     obtain ⟨s, hs⟩ := hsingle trivial
     obtain ⟨t₀, ht₀⟩ := ν.support_nonempty
     have hv : D.valid s o := hs t₀ ht₀ ▸ (hsupp t₀ ht₀).1
-    let proj : CoupledState Seed D.State r_ds → Seed × Data r_ds := fun t => (t.seed, t.data)
+    let proj : CoupledState Seed D.State (Data r_ds) → Seed × Data r_ds := fun t => (t.seed, t.data)
     let ν_det : PMF (Seed × Data r_ds) := ν.map proj
     have hseed_det : ∀ θ, (ν_det.map Prod.fst) θ ≤ seedSlack * seedLaw θ := fun θ => by
       rw [PMF.map_comp]; exact hseed θ
@@ -756,7 +786,7 @@ noncomputable abbrev ofFnGhost {stepFn : (s : D.State) → (o : D.Op) → D.Stat
       exact ⟨hs t ht ▸ (hsupp t ht).2.1, (hsupp t ht).2.2⟩
     obtain ⟨m_det, μ_det, hstep_det, hseed_det', hfail_det⟩ :=
       step_exec g o ν_det hv hseed_det hsupp_det
-    let liftOut : (Seed × Data r_ds) × ℕ → CoupledState Seed D.State r_ds × ℕ :=
+    let liftOut : (Seed × Data r_ds) × ℕ → CoupledState Seed D.State (Data r_ds) × ℕ :=
       fun q => (⟨q.1.1, (D.stepFn s o).1, q.1.2⟩, q.2)
     let m_step := fun t => m_det (proj t)
     let μ_step := fun t => (μ_det (proj t)).map liftOut
@@ -866,8 +896,8 @@ theorem step_exec_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
           Modifies (Block.mk base C.space).footprint p.2.mem (stepData q).mem) ∧
       (∀ θ', (((ν.bind μ_step).map Prod.fst).map Prod.fst) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (ν.bind μ_step).toOuterMeasure {q | C.worstCaseTime < q.2} ≤ C.failureProb := by
-  let lift : C.Seed × Data r_ds → CoupledState C.Seed D.State r_ds := fun p => ⟨p.1, s, p.2⟩
-  let ν_rel : PMF (CoupledState C.Seed D.State r_ds) := ν.map lift
+  let lift : C.Seed × Data r_ds → CoupledState C.Seed D.State (Data r_ds) := fun p => ⟨p.1, s, p.2⟩
+  let ν_rel : PMF (CoupledState C.Seed D.State (Data r_ds)) := ν.map lift
   have hsingle : C.singleState → ∃ s', ∀ t ∈ ν_rel.support, t.state = s' := fun _ =>
     ⟨s, fun t ht => by supp_cases ht [ν_rel, lift] with ⟨_, _, rfl⟩; rfl⟩
   have hseed_rel : ∀ θ, (ν_rel.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ := fun θ => by
@@ -879,7 +909,7 @@ theorem step_exec_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
     exact ⟨hv, (hsupp p hp).1, (hsupp p hp).2⟩
   obtain ⟨m_rel, μ_rel, hstep_rel, hseed_rel', _, hfail_rel⟩ :=
     C.step_exec g o ν_rel hsingle hseed_rel hsupp_rel
-  let projOut : CoupledState C.Seed D.State r_ds × ℕ → (C.Seed × Data r_ds) × ℕ :=
+  let projOut : CoupledState C.Seed D.State (Data r_ds) × ℕ → (C.Seed × Data r_ds) × ℕ :=
     fun p => ((p.1.seed, p.1.data), p.2)
   let m_step := fun p => m_rel (lift p)
   let μ_step := fun p => (μ_rel (lift p)).map projOut
@@ -1095,6 +1125,7 @@ end Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl
 namespace Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl
 
 open Cslib.WordRAM Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
@@ -1136,20 +1167,21 @@ theorem initClear_exec (C : HighProbStateTransitionImpl P D w base params s₀) 
 /-! ### Per-operation with-high-probability worst-case bounds (`step_whp`, `step_whp_ofFn`) -/
 
 /-- **Per-operation with-high-probability worst-case halting bound (`step_whp`).**
-From any reachable coupled state distribution `ν : PMF (CoupledState C.Seed D.State r_ds)` at
+From any reachable coupled state distribution `ν : PMF (CoupledState C.Seed D.State (Data r_ds))` at
 deterministic ghost state `g : C.Ghost`, preparing arguments for any admissible operation `o` and
 running `P.code.program out` is fault-free across all horizons, transitions to a valid coupled
 distribution `ν_next` preserving the seed marginal and `ghostRep (C.ghostStep g o)`, and halts
 within deterministic horizon `C.worstCaseTime + 1` in `evalRand` with probability at least
 `1 - C.failureProb`. -/
 theorem step_whp (C : HighProbStateTransitionImpl P D w base params s₀)
-    {g : C.Ghost} (out : Fin r_ds) (o : D.Op) (ν : PMF (CoupledState C.Seed D.State r_ds))
+    {g : C.Ghost} (out : Fin r_ds) (o : D.Op) (ν : PMF (CoupledState C.Seed D.State (Data r_ds)))
     (hv : ∀ t ∈ ν.support, D.valid t.state o)
     (hseed : ∀ θ, (ν.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hrep : ∀ t ∈ ν.support, C.ghostRep g t.seed t.state t.data)
     (hsingle : C.singleState → ∃ s, ∀ t ∈ ν.support, t.state = s := by intro h; cases h) :
-    ∃ (m_op : CoupledState C.Seed D.State r_ds → ProbComp (Data r_ds × ℕ))
-      (μ_op : CoupledState C.Seed D.State r_ds → PMF (CoupledState C.Seed D.State r_ds × ℕ)),
+    ∃ (m_op : CoupledState C.Seed D.State (Data r_ds) → ProbComp (Data r_ds × ℕ))
+      (μ_op : CoupledState C.Seed D.State (Data r_ds) →
+        PMF (CoupledState C.Seed D.State (Data r_ds) × ℕ)),
       (∀ t ∈ ν.support,
         let x_in := C.prepare o t.data
         RandFaultFree w (P.code.program out) ⟨0, x_in⟩ ∧
@@ -1173,7 +1205,7 @@ theorem step_whp (C : HighProbStateTransitionImpl P D w base params s₀)
         (ν.bind fun t =>
           evalRand w (P.code.program out) (C.worstCaseTime + 1)
             ⟨0, C.prepare o t.data⟩).toOuterMeasure
-          {cfg | ∃ (t : CoupledState C.Seed D.State r_ds) (q : CoupledState C.Seed D.State r_ds)
+          {cfg | ∃ (t q : CoupledState C.Seed D.State (Data r_ds))
               (a : D.Result o),
             t ∈ ν.support ∧
             cfg = .halted (q.data.regs out) q.data ∧
@@ -1182,9 +1214,9 @@ theorem step_whp (C : HighProbStateTransitionImpl P D w base params s₀)
             C.ghostRep (C.ghostStep g o) q.seed q.state q.data ∧
             q.data.Bounded w ∧
             Modifies (Block.mk base C.space).footprint t.data.mem q.data.mem} := by
-  let prepMap : CoupledState C.Seed D.State r_ds → CoupledState C.Seed D.State r_ds :=
+  let prepMap : CoupledState C.Seed D.State (Data r_ds) → CoupledState C.Seed D.State (Data r_ds) :=
     fun t => ⟨t.seed, t.state, C.prepare o t.data⟩
-  let ν_prep : PMF (CoupledState C.Seed D.State r_ds) := ν.map prepMap
+  let ν_prep : PMF (CoupledState C.Seed D.State (Data r_ds)) := ν.map prepMap
   have hsingle_prep : C.singleState → ∃ s, ∀ t' ∈ ν_prep.support, t'.state = s := fun hd =>
     let ⟨s, hs⟩ := hsingle hd
     ⟨s, fun t' ht' => by supp_cases ht' [ν_prep] with ⟨t, ht, rfl⟩; exact hs t ht⟩
@@ -1216,7 +1248,7 @@ theorem step_whp (C : HighProbStateTransitionImpl P D w base params s₀)
     obtain ⟨hm_t, heval_t, hp_t⟩ :=
       hstep (prepMap t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)
     let Q_t : Data r_ds → Prop := fun y =>
-      ∃ (q : CoupledState C.Seed D.State r_ds) (a : D.Result o),
+      ∃ (q : CoupledState C.Seed D.State (Data r_ds)) (a : D.Result o),
         q.data = y ∧ D.step t.state o q.state a ∧ C.decode o q.data.regs = some a ∧
         C.ghostRep (C.ghostStep g o) q.seed q.state q.data ∧ q.data.Bounded w ∧
         Modifies (Block.mk base C.space).footprint t.data.mem q.data.mem
@@ -1256,8 +1288,8 @@ theorem step_whp_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
           C.ghostRep (C.ghostStep g o) q.1 (D.stepFn s o).1 q.2 ∧
           q.2.Bounded w ∧
           Modifies (Block.mk base C.space).footprint p.2.mem q.2.mem} := by
-  let lift : C.Seed × Data r_ds → CoupledState C.Seed D.State r_ds := fun p => ⟨p.1, s, p.2⟩
-  let ν_rel : PMF (CoupledState C.Seed D.State r_ds) := ν.map lift
+  let lift : C.Seed × Data r_ds → CoupledState C.Seed D.State (Data r_ds) := fun p => ⟨p.1, s, p.2⟩
+  let ν_rel : PMF (CoupledState C.Seed D.State (Data r_ds)) := ν.map lift
   have hs₀ : ∀ t ∈ ν_rel.support, t.state = s := fun t ht => by
     supp_cases ht [ν_rel, lift] with ⟨_, _, rfl⟩; rfl
   obtain ⟨_, _, _, _, _, _, hwhp⟩ := C.step_whp out o ν_rel (fun t ht => hs₀ t ht ▸ hv)
@@ -1283,6 +1315,7 @@ end Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl
 namespace Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl
 
 open Cslib.WordRAM Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
@@ -1296,12 +1329,12 @@ variable {B : Basis} {r_ds k_init w base : ℕ}
 
 /-- Extract coupled state from an operational step outcome `((coupledState, res), steps)`. -/
 abbrev whpState {Seed : Type} {State : Type u} {r_ds : ℕ} {Res : Type v}
-    (p : (CoupledState Seed State r_ds × Res) × ℕ) : CoupledState Seed State r_ds :=
+    (p : (CoupledState Seed State (Data r_ds) × Res) × ℕ) : CoupledState Seed State (Data r_ds) :=
   p.1.1
 
 /-- Extract operation result from an operational step outcome `((coupledState, res), steps)`. -/
 abbrev whpRes {Seed : Type} {State : Type u} {r_ds : ℕ} {Res : Type v}
-    (p : (CoupledState Seed State r_ds × Res) × ℕ) : Res :=
+    (p : (CoupledState Seed State (Data r_ds) × Res) × ℕ) : Res :=
   p.1.2
 
 /-- Operational multi-step trajectory execution relation for `C : HighProbStateTransitionImpl`.
@@ -1317,10 +1350,10 @@ inductive ExecWhpSteps (C : HighProbStateTransitionImpl P D w base params s₀) 
       C.ExecWhpSteps out [] τ τ
   | cons {o : D.Op} {ops : List D.Op}
       {τ τ_final : PMF (WhpSeqOutcome C.Seed D r_ds)}
-      (m_op : CoupledState C.Seed D.State r_ds → ProbComp (Data r_ds × ℕ))
+      (m_op : CoupledState C.Seed D.State (Data r_ds) → ProbComp (Data r_ds × ℕ))
       (μ_step :
-        CoupledState C.Seed D.State r_ds →
-          PMF ((CoupledState C.Seed D.State r_ds × D.Result o) × ℕ))
+        CoupledState C.Seed D.State (Data r_ds) →
+          PMF ((CoupledState C.Seed D.State (Data r_ds) × D.Result o) × ℕ))
       (hstep : ∀ t ∈ (τ.map WhpSeqOutcome.current).support,
         let x_in := C.prepare o t.data
         RandFaultFree w (P.code.program out) ⟨0, x_in⟩ ∧
@@ -1344,9 +1377,9 @@ inductive ExecWhpSteps (C : HighProbStateTransitionImpl P D w base params s₀) 
 
 private theorem toOuterMeasure_appendStep_gt_le {Seed : Type} {D : StateTransitionSpec.{u, v, z}}
     {r_ds B : ℕ} (τ : PMF (WhpSeqOutcome Seed D r_ds)) (o : D.Op)
-    (μ_step : CoupledState Seed D.State r_ds →
-      PMF ((CoupledState Seed D.State r_ds × D.Result o) × ℕ))
-    (μ_op : CoupledState Seed D.State r_ds → PMF (CoupledState Seed D.State r_ds × ℕ))
+    (μ_step : CoupledState Seed D.State (Data r_ds) →
+      PMF ((CoupledState Seed D.State (Data r_ds) × D.Result o) × ℕ))
+    (μ_op : CoupledState Seed D.State (Data r_ds) → PMF (CoupledState Seed D.State (Data r_ds) × ℕ))
     (hproj : ∀ t, (μ_step t).map (fun p => (p.1.1, p.2)) = μ_op t) :
     (τ.bind fun tr => (μ_step tr.current).map fun p =>
       tr.appendStep o p.1.1 p.1.2 p.2).toOuterMeasure {tr | B < tr.maxSteps} ≤
@@ -1407,8 +1440,8 @@ theorem steps_whp (C : HighProbStateTransitionImpl P D w base params s₀)
     obtain ⟨p₀, hp₀⟩ := (μ_op t₀).support_nonempty
     have : Nonempty (D.Result o) := ⟨Classical.choose ((hstep_o t₀ ht₀).2.2.2.2 p₀ hp₀)⟩
     let μ_step :
-        CoupledState C.Seed D.State r_ds →
-          PMF ((CoupledState C.Seed D.State r_ds × D.Result o) × ℕ) :=
+        CoupledState C.Seed D.State (Data r_ds) →
+          PMF ((CoupledState C.Seed D.State (Data r_ds) × D.Result o) × ℕ) :=
       fun t => (μ_op t).map fun p =>
         if hp : t ∈ ν.support ∧ p ∈ (μ_op t).support then
           ((p.1, Classical.choose ((hstep_o t hp.1).2.2.2.2 p hp.2)), p.2)
@@ -1451,7 +1484,7 @@ theorem steps_whp (C : HighProbStateTransitionImpl P D w base params s₀)
     refine ⟨τ_final, .cons m_op μ_step (fun t ht => ?_) hex_rest, hseed_final, hrep_final, ?_⟩
     · obtain ⟨hff, hm, hev, hreach, hq⟩ := hstep_o t ht
       refine ⟨hff, hm, ?_, hreach, fun p' hp' => ?_⟩
-      · have hfn : (fun p : (CoupledState C.Seed D.State r_ds × D.Result o) × ℕ =>
+      · have hfn : (fun p : (CoupledState C.Seed D.State (Data r_ds) × D.Result o) × ℕ =>
             (p.1.1.data, p.2)) = (fun p => (p.1.data, p.2)) ∘ (fun p => (p.1.1, p.2)) := rfl
         rw [hfn, ← PMF.map_comp, hproj t, hev]
       · supp_cases hp' [μ_step] with ⟨p, hp, rfl⟩
@@ -1510,11 +1543,10 @@ theorem seq_whp (C : HighProbStateTransitionImpl P D w base params s₀)
     ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, s₀, p.2⟩
   have hcur₀ : τ₀.map WhpSeqOutcome.current = ν₀.map (fun p => ⟨p.1, s₀, p.2⟩) := by
     dsimp only [τ₀]; rw [PMF.map_comp]; rfl
-  have hzero_max : τ₀.toOuterMeasure {tr | C.worstCaseTime < tr.maxSteps} = 0 := by
-    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    rintro tr htr hlt
-    supp_cases htr [τ₀] with ⟨_, _, rfl⟩
-    exact Nat.not_lt_zero _ hlt
+  have hzero_max : τ₀.toOuterMeasure {tr | C.worstCaseTime < tr.maxSteps} = 0 :=
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun tr htr hlt => by
+      supp_cases htr [τ₀] with ⟨_, _, rfl⟩
+      exact Nat.not_lt_zero _ hlt
   obtain ⟨τ_final, hex, hseed_final, hrep_final, hfail⟩ := C.steps_whp out ops τ₀
     (fun t ht => by rw [hcur₀] at ht; supp_cases ht with ⟨_, _, rfl⟩; exact hv)
     (fun θ => by rw [hcur₀, PMF.map_comp]; exact hseed₀ θ)

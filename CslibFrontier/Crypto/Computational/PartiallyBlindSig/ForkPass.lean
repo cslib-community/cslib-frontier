@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -20,6 +19,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 
 /-!
@@ -139,11 +139,7 @@ noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d 
 theorem isPPTOn_pbsSampledTranscript (F : PrimeOrderGroupFamily) :
     IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits encUnary))) encPbsForkTranscript
       (fun p => pbsSampledTranscript F p.1 p.2.1 p.2.2.1 p.2.2.2) := by
-  have := F.isPPTOn_pbsSampleSignerCoins
-  have := ComputableInPolyTime.natBits
-  have := ComputableInPolyTime.bitsToNat
-  have := ComputableInPolyTime.binary_sub
-  have := ComputableInPolyTime.binary_mod
+  have _ := F.isPPTOn_pbsSampleSignerCoins
   realize_ppt [pbsSampledTranscript]
 
 /-- Typed simulator law induced by `pbsSampleSignerCoins`. -/
@@ -185,9 +181,7 @@ private theorem toPbsSignatureWord_mem_pbsSampleSignerCoins (F : PrimeOrderGroup
       ⟨scW.u, scW.s, scW.d,
         ((ofBits (List.ofFn c) + (F.order d - ofBits scW.s % F.order d)) %
           F.order d).bits⟩ := by
-  simp only [pbsSampleSignerCoins, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsc
-  obtain ⟨u, _, s, _, dv, _, rfl⟩ := hsc
+  supp_cases hsc [pbsSampleSignerCoins] with ⟨u, -, s, -, dv, -, rfl⟩
   have hsub : ((F.challengeEmbedding d hm c - (s : ZMod (F.order d))).val).bits =
       ((ofBits (List.ofFn c) + (F.order d - s % F.order d)) % F.order d).bits := by
     have hmod : (ofBits (List.ofFn c) + (F.order d - s % F.order d)) % F.order d =
@@ -357,12 +351,7 @@ private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
     IsPPTOn encPbsForkPassInput (encProd (encProd encBits encBits) encSchnorrForkState)
       (pbsForkRun machine c e keyC keyD) := by
-  have hhandler : IsPPTOn
-      (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encSchnorrForkState))
-      (encProd encBits encSchnorrForkState)
-      (fun (caller, request, state) => pure (pbsForkStep caller.banks request state)) := by
-    have := computableInPolyTime_pbsForkStep
-    realize_ppt
+  have _ := computableInPolyTime_pbsForkStep
   refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
     (input := encPbsForkPassInput) (operationEncoding := encBool)
     (stateEncoding := encSchnorrForkState)
@@ -372,12 +361,11 @@ private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
     (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
     (resources := fun caller word =>
       60 * ((encPbsForkPassInput caller).length + word.length + 1))
-    (by fun_prop) hhandler (ComputableInPolyTime.const _)
-    (fun caller state => PbsForkInvariant caller.banks state) (fun _ _ => by simp)
-    (by fun_prop) ?_
+    (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (fun caller state => PbsForkInvariant caller.banks state)
+    (fun _ _ => by simp) (by fun_prop) ?_
   intro caller request state hstate result hresult
-  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-  subst hresult
+  supp_cases hresult
   obtain ⟨hinv, hreply, hgrowth⟩ :=
     forkInvariant_pbsForkStep caller.banks request state hstate
   have hbanks : (encPbsForkBanks caller.banks).length ≤

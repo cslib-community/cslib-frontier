@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.GameTheory.LoadBalancing.IdlePadding
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -522,12 +523,9 @@ private theorem expectedMakespan_relatedMixedLowerNE_ge_quarter_of_ballsIntoBins
 /-- Shared threshold bound for `k ≥ 16`: `e < log k` and `1 < log (log k)`. -/
 private theorem exp_one_lt_log_of_sixteen_le {k : ℕ} (hk : 16 ≤ k) :
     Real.exp 1 < Real.log (k : ℝ) ∧ 1 < Real.log (Real.log (k : ℝ)) := by
-  have hlog16 : Real.log (16 : ℝ) = 4 * Real.log 2 := by
-    rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.log_pow]; norm_num
-  have hx : Real.exp 1 < Real.log (k : ℝ) :=
-    (by linarith [Real.log_two_gt_d9, Real.exp_one_lt_d9] : Real.exp 1 < Real.log (16 : ℝ)).trans_le
-      (Real.log_le_log (by norm_num) (by exact_mod_cast hk))
-  exact ⟨hx, Real.log_exp 1 ▸ Real.log_lt_log (Real.exp_pos 1) hx⟩
+  have hx : Real.exp 1 < Real.log (k : ℝ) := by
+    real_log [show (16 : ℝ) ≤ k by exact_mod_cast hk, Real.log_two_gt_d9, Real.exp_one_lt_d9]
+  exact ⟨hx, by real_log [hx]⟩
 
 /-- Shared threshold verification for `B = k ^ (18 * k)` and `d = ⌊4 * k * log k / log (log k)⌋₊`
 when `k ≥ 16`. -/
@@ -581,48 +579,25 @@ private theorem ballsIntoBins_params_of_ge_sixteen {k : ℕ} (hk : 16 ≤ k) :
     -- Suffices to compare `3^a * (2 * d)^d ≤ B * a^d` via logarithms.
     suffices hpow : 3 ^ a * 2 ^ d * d ^ d ≤ B * a ^ d from
       (Nat.mul_le_mul_left _ (Nat.factorial_le_pow d)).trans hpow
-    have hlog_lhs_le : Real.log ((3 : ℝ) ^ a * (2 : ℝ) ^ d * (d : ℝ) ^ d) ≤
-        Real.log ((B : ℝ) * (a : ℝ) ^ d) := by
-      rw [Real.log_mul (by positivity) (by positivity),
-        Real.log_mul (by positivity) (by positivity),
-        Real.log_mul (by positivity) (by positivity),
-        Real.log_pow, Real.log_pow, Real.log_pow, Real.log_pow]
-      have hlogB : Real.log (B : ℝ) = (18 * (k : ℝ)) * x := by
-        simp only [B, Nat.cast_pow, Real.log_pow]
-        push_cast; ring
-      rw [hlogB]
-      -- Term 1: `a * log 3 ≤ 2 * k * x`.
-      have hterm1 : (a : ℝ) * Real.log 3 ≤ 2 * (k : ℝ) * x := by
-        have hlog3 : Real.log 3 ≤ x := Real.log_le_log (by norm_num) (by linarith)
-        cast_nlinarith only [hlog3, show a ≤ 2 * k by omega,
-          Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 3)]
-      -- Term 2: `d * (log 2 + log d - log a) ≤ 16 * k * x`.
-      have hterm2 :
-          (d : ℝ) * Real.log 2 + (d : ℝ) * Real.log (d : ℝ) - (d : ℝ) * Real.log (a : ℝ) ≤
-            16 * (k : ℝ) * x := by
-        have hrew :
-            (d : ℝ) * Real.log 2 + (d : ℝ) * Real.log (d : ℝ) - (d : ℝ) * Real.log (a : ℝ) =
-              (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ)) := by
-          rw [Real.log_div (by positivity) ha_pos.ne', Real.log_mul (by norm_num) hd_pos_r.ne']
-          ring
-        have hratio_le : 2 * (d : ℝ) / (a : ℝ) ≤ 8 * x := by
-          have hd_le_4kx : (d : ℝ) ≤ 4 * (k : ℝ) * x :=
-            hd_le_real.trans (div_le_self (by positivity) hy_gt1.le)
-          rw [div_le_iff₀ ha_pos]; cast_nlinarith only [hd_le_4kx, hx_pos, show k ≤ a by omega]
-        have hlog_ratio : Real.log (2 * (d : ℝ) / (a : ℝ)) ≤ 4 * y := by
-          have h1 := Real.log_le_log (by positivity) hratio_le
-          have hlog8 : Real.log 8 ≤ 3 := by
-            rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.log_pow, Nat.cast_ofNat]
-            linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-          rw [Real.log_mul (by norm_num) hx_pos.ne'] at h1; linarith
-        rw [hrew]
-        calc (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ))
-            ≤ (d : ℝ) * (4 * y) := mul_le_mul_of_nonneg_left hlog_ratio hd_pos_r.le
-          _ ≤ (4 * (k : ℝ) * x / y) * (4 * y) :=
-            mul_le_mul_of_nonneg_right hd_le_real (by positivity)
-          _ = 16 * (k : ℝ) * x := by field_simp [hy_pos.ne']; ring
-      linarith
-    exact_mod_cast (Real.log_le_log_iff (by positivity) (by positivity)).mp hlog_lhs_le
+    have hterm1 : (a : ℝ) * Real.log 3 ≤ 2 * (k : ℝ) * x := by
+      have hlog3 : Real.log 3 ≤ x := Real.log_le_log (by norm_num) (by linarith)
+      cast_nlinarith only [hlog3, show a ≤ 2 * k by omega,
+        Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 3)]
+    have hratio_le : 2 * (d : ℝ) / (a : ℝ) ≤ 8 * x := by
+      have hd_le_4kx : (d : ℝ) ≤ 4 * (k : ℝ) * x :=
+        hd_le_real.trans (div_le_self (by positivity) hy_gt1.le)
+      rw [div_le_iff₀ ha_pos]; cast_nlinarith only [hd_le_4kx, hx_pos, show k ≤ a by omega]
+    have hlog_ratio : Real.log (2 * (d : ℝ) / (a : ℝ)) ≤ 4 * y := by
+      real_log [y, hratio_le,
+        show Real.log 2 ≤ 1 by linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]]
+    have hterm2 : (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ)) ≤ 16 * (k : ℝ) * x :=
+      calc (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ))
+          ≤ (d : ℝ) * (4 * y) := mul_le_mul_of_nonneg_left hlog_ratio hd_pos_r.le
+        _ ≤ (4 * (k : ℝ) * x / y) * (4 * y) :=
+          mul_le_mul_of_nonneg_right hd_le_real (by positivity)
+        _ = 16 * (k : ℝ) * x := by field_simp [hy_pos.ne']; ring
+    exact_mod_cast (show (3 : ℝ) ^ a * (2 : ℝ) ^ d * (d : ℝ) ^ d ≤ (B : ℝ) * (a : ℝ) ^ d by
+      real_log [B, x, hterm1, hterm2])
   exact ⟨hB2, hd_ge_2a, h2d_le_aB, hcond, hd_ge_3⟩
 
 /-- Opaque helper for the replication factor `k ^ (18 * k)` to keep kernel reduction from
@@ -653,16 +628,10 @@ private theorem log_card_relatedMixedLowerMachine_le {k B : ℕ} [NeZero B] (hk 
   have hM : (Fintype.card (RelatedMixedLowerMachine k (k ^ (18 * k))) : ℝ) ≤
       2 ^ (k + 1) * (k : ℝ) ^ k * (k : ℝ) ^ (18 * k) := by
     exact_mod_cast card_relatedMixedLowerMachine_le k _
-  calc _ ≤ Real.log (2 ^ (k + 1) * (k : ℝ) ^ k * (k : ℝ) ^ (18 * k)) :=
-        Real.log_le_log (Nat.cast_pos.mpr Fintype.card_pos) hM
-    _ = ((k : ℝ) + 1) * Real.log 2 + 19 * k * Real.log k := by
-        rw [Real.log_mul (by positivity) (by positivity),
-          Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow, Real.log_pow]
-        push_cast; ring
-    _ ≤ 21 * k * Real.log k := by
-        have hkx : 0 ≤ (k : ℝ) * Real.log k :=
-          mul_nonneg (Nat.cast_nonneg k) (Real.log_nonneg (by cast_linarith only [hk]))
-        linarith [Real.add_mul_log_two_le (d := 1) (x := k) (by exact_mod_cast hk) zero_le_one]
+  have hcard_pos : (0 : ℝ) < Fintype.card (RelatedMixedLowerMachine k (k ^ (18 * k))) :=
+    Nat.cast_pos.mpr Fintype.card_pos
+  have hk_r : (2 : ℝ) ≤ k := by exact_mod_cast hk
+  real_log [hM, Real.add_mul_log_two_le (d := 1) (x := k) hk_r zero_le_one]
 
 /-- **Asymptotic step shared by the `(k, k ^ (18 * k))` family and its padding**: if `k ≥ 16`,
 `B = k ^ (18 * k) ≤ X`, `log X ≤ C * k * log k` and `c * C ≤ 3 / 4`, then
@@ -684,11 +653,9 @@ private theorem mul_log_div_log_log_log_mul_le {k B X : ℕ} [NeZero B] {c C opt
   set y : ℝ := Real.log x
   have hx_gt1 : 1 < x := by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
   -- `k < log X` from `log X ≥ log B = 18 * k * log k`, hence `log (log k) < log (log (log X))`.
-  have hlogB : Real.log B = 18 * k * x := by
-    simp only [hB, Nat.cast_pow, Real.log_pow, Nat.cast_mul, Nat.cast_ofNat]
-    ring
-  have hBX_log := Real.log_le_log (Nat.cast_pos.mpr (NeZero.pos B)) (Nat.cast_le.mpr hBX)
-  have hk_lt : (k : ℝ) < Real.log X := by nlinarith only [hk_real, hBX_log, hx_gt1, hlogB]
+  have hk_lt : (k : ℝ) < Real.log X := by
+    have : (k : ℝ) ^ (18 * k) ≤ X := by exact_mod_cast hB ▸ hBX
+    real_log [this, show 1 < Real.log (k : ℝ) from hx_gt1]
   have hy_lt : y < Real.log (Real.log (Real.log X)) :=
     Real.log_lt_log (by linarith) (Real.log_lt_log (by linarith) hk_lt)
   have hratio : Real.log X / Real.log (Real.log (Real.log X)) ≤ C * k * x / y :=
@@ -826,25 +793,18 @@ theorem exists_relatedMixedNash_makespan_ge_log_div_log_log_log {m : ℕ} [NeZer
     suffices hsmall : Real.log (m : ℝ) / Real.log (Real.log (Real.log (m : ℝ))) ≤ 3200 by
       linarith
     have hm_pos : (0 : ℝ) < m := by positivity
-    have hlog2 := Real.log_two_gt_d9
-    have hlog2' := Real.log_two_lt_d9
-    have hlog_pow (n : ℕ) : Real.log ((2 : ℝ) ^ n) = n * Real.log 2 := by
-      rw [Real.log_pow]
     by_cases hm20 : m ≤ 2 ^ 20
-    · have hlo := Real.log_le_log (by norm_num)
-        (show (2 : ℝ) ^ 4 ≤ m by exact_mod_cast (by omega : 2 ^ 4 ≤ m))
-      have hhi := Real.log_le_log hm_pos (show (m : ℝ) ≤ 2 ^ 20 by exact_mod_cast hm20)
-      rw [hlog_pow] at hlo hhi
-      exact log_div_log_log_log_le (a := 2.7725) (b := 13.87) (by norm_num)
-        (by cast_linarith only [hlo, hlog2]) (by cast_linarith only [hhi, hlog2']) (by norm_num)
+    · exact log_div_log_log_log_le (a := 2.7725) (b := 13.87) (by norm_num)
+        (by real_log [show (2 : ℝ) ^ 4 ≤ m by exact_mod_cast (by omega : 2 ^ 4 ≤ m),
+          Real.log_two_gt_d9])
+        (by real_log [show (m : ℝ) ≤ 2 ^ 20 by exact_mod_cast hm20, Real.log_two_lt_d9])
+        (by norm_num)
     · -- `log m ≤ log (Mfn 16) ≤ 21 * 16 * log 16 = 1344 * log 2`.
-      have hlo := Real.log_le_log (by norm_num)
-        (show (2 : ℝ) ^ 20 ≤ m by exact_mod_cast (by omega : 2 ^ 20 ≤ m))
       have hhi := (Real.log_le_log hm_pos (Nat.cast_le.mpr hlarge.le)).trans
         (log_card_relatedMixedLowerMachine_le (k := 16) (by norm_num) (relatedMixedRep_eq 16))
-      rw [show ((16 : ℕ) : ℝ) = 2 ^ 4 by norm_num, hlog_pow] at hhi
-      rw [hlog_pow] at hlo
       exact log_div_log_log_log_le (a := 13.86) (b := 932) (by norm_num)
-        (by cast_linarith only [hlo, hlog2]) (by cast_linarith only [hhi, hlog2']) (by norm_num)
+        (by real_log [show (2 : ℝ) ^ 20 ≤ m by exact_mod_cast (by omega : 2 ^ 20 ≤ m),
+          Real.log_two_gt_d9])
+        (by real_log [hhi, Real.log_two_lt_d9]) (by norm_num)
 
 end Cslib.GameTheory.LoadBalancingGame

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Linarith
 
@@ -266,23 +266,10 @@ theorem exists_balanced_three_way_split (tr : ℕ → CPUState r × (ℕ → ℕ
   have hLR : L < R := by
     have := length_ge_two_of_internalLoads_pos p w tr hE
     omega
-  let S : Finset ℕ := (Finset.Ico L R).filter fun t => (internalLoads p w tr L t).card ≤ E / 2
-  have hLmem : L ∈ S :=
-    Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨le_rfl, hLR⟩, by simp [internalLoads]⟩
-  let tMid := S.max' ⟨L, hLmem⟩
-  have htMem : tMid ∈ S := Finset.max'_mem S ⟨L, hLmem⟩
-  simp only [S, Finset.mem_filter, Finset.mem_Ico] at htMem
-  obtain ⟨⟨hLt, htR⟩, hE1⟩ := htMem
-  have hE1_succ : E / 2 + 1 ≤ (internalLoads p w tr L (tMid + 1)).card := by
-    by_cases ht1 : tMid + 1 < R
-    · by_contra hle
-      have hle' := Finset.le_max' S (tMid + 1) (by
-        simp only [S, Finset.mem_filter, Finset.mem_Ico]
-        exact ⟨⟨by omega, ht1⟩, by omega⟩)
-      omega
-    · rw [show tMid + 1 = R by omega]
-      change E / 2 + 1 ≤ E
-      omega
+  obtain ⟨tMid, hLt, htR, hE1, hE1_not⟩ :=
+    Nat.exists_and_not_succ (P := fun t => (internalLoads p w tr L t).card ≤ E / 2)
+      hLR.le (by simp [internalLoads]) (show ¬ E ≤ E / 2 by omega)
+  have hE1_succ : E / 2 + 1 ≤ (internalLoads p w tr L (tMid + 1)).card := by omega
   have hsub1 := internalLoads_mono p w tr (L₁ := L) (L₂ := L) (R₁ := R) (R₂ := tMid + 1)
     le_rfl (by omega)
   have hsub2 := internalLoads_mono p w tr (L₁ := L) (L₂ := tMid + 1) (R₁ := R) (R₂ := R)

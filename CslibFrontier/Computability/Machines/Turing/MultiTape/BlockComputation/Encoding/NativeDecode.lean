@@ -10,15 +10,16 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Data.List.Induction
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native decoding of runtime-width Boolean block labels
@@ -89,25 +90,18 @@ theorem wordLength_inSpace : ComputableInSpace List.length encBits encNat
 private theorem wordTake_inSpace : ComputableInSpace
     (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encNat) encBits
     (fun p => (encProd encBits encNat p).length) := by
-  have hw := fst encBits encNat
-  have hn := snd encBits encNat
-  have hrev := budget_comp_linear bitsReverse hw
-  have hlen := budget_comp_linear wordLength_inSpace hw
-  have hdrop := budget_comp_linear bitsDrop
-    (budget_prod hrev (budget_natSub hlen hn))
-  refine (budget_comp_linear bitsReverse hdrop).of_enc_eq ?_
-  intro p
-  rw [← List.reverse_take, List.reverse_reverse]
+  refine (budget_comp_linear bitsReverse (budget_comp_linear bitsDrop
+    (f := fun p : List Bool × ℕ => (p.1.reverse, p.1.length - p.2)) (by space))).of_enc_eq
+    fun p => by rw [← List.reverse_take, List.reverse_reverse]
 
 /-- Slice a runtime bit word using binary offset and count, in linear encoded-input space. -/
 theorem slice_inSpace : ComputableInSpace
     (fun p : List Bool × ℕ × ℕ => (p.1.drop p.2.1).take p.2.2)
     (encProd encBits (encProd encNat encNat)) encBits
-    (fun p => (encProd encBits (encProd encNat encNat) p).length) := by
-  have hw := fst encBits (encProd encNat encNat)
-  have hn := snd encBits (encProd encNat encNat)
-  exact budget_comp_linear wordTake_inSpace
-    (budget_prod (budget_comp_linear bitsDrop (budget_prod hw hn.fst')) hn.snd')
+    (fun p => (encProd encBits (encProd encNat encNat) p).length) :=
+  budget_comp_linear wordTake_inSpace
+    (budget_prod (budget_comp_linear bitsDrop
+      (f := fun p : List Bool × ℕ × ℕ => (p.1, p.2.1)) (by space)) (by space))
 
 /-- Numeric fields use the direct charged binary-word normalization machine. -/
 theorem readNat_inSpace : ComputableInSpace
@@ -116,34 +110,33 @@ theorem readNat_inSpace : ComputableInSpace
     (fun p => (encProd encBits (encProd encNat encNat) p).length) :=
   budget_comp_linear (of_inO ComputableInO.bitsToNat) slice_inSpace
 
-private abbrev Scan := Bool × Bool × List ℕ
-private abbrev encScan : Scan ↪ List Bool := encProd encBool (encProd encBool (encList encNat))
+private structure Scan where
+  hasFirst : Bool
+  firstBit : Bool
+  acc : List ℕ
+
+/-- Pending-bit flag, buffered first bit and reversed decoded cell codes, in that order; the first
+two fields are framed. -/
+private enc_structure encScan : Scan where
+  hasFirst : encBool, firstBit : encBool, acc : (encList encNat)
 
 private def scan (q : Scan) (bit : Bool) : Scan :=
-  if q.1 then (false, false, cellCode q.2.1 bit :: q.2.2) else (true, bit, q.2.2)
+  if q.hasFirst then ⟨false, false, cellCode q.firstBit bit :: q.acc⟩
+  else ⟨true, bit, q.acc⟩
 
 private theorem scan_inSpace : ComputableInSpace (fun p : Scan × Bool => scan p.1 p.2)
     (encProd encScan encBool) encScan (fun p => (encProd encScan encBool p).length) := by
-  have hq := fst encScan encBool
-  have hbit := snd encScan encBool
-  have hfirst := hq.snd'.fst'
-  have hacc := hq.snd'.snd'
-  have hcode := budget_finite (encC := encNat) (fun p : Bool × Bool => cellCode p.1 p.2)
-    (budget_prod hfirst hbit)
-  exact budget_ite hq.fst'
-    (budget_prod (budget_const false)
-      (budget_prod (budget_const false) (budget_cons hcode hacc)))
-    (budget_prod (budget_const true) (budget_prod hbit hacc))
+  space [scan, cellCode]
 
 private theorem scan_length (q : Scan) (bit : Bool) :
-    (encList encNat (scan q bit).2.2).length ≤ (encList encNat q.2.2).length + 5 := by
+    (encList encNat (scan q bit).acc).length ≤ (encList encNat q.acc).length + 5 := by
   rcases q with ⟨a, b, acc⟩
   cases a <;> cases b <;> cases bit <;>
     simp [scan, cellCode, encList_cons, show Nat.bits 2 = [false, true] from rfl]
 
 private theorem scan_fold_length (word : List Bool) (q : Scan) :
-    (encList encNat (word.foldl scan q).2.2).length ≤
-      (encList encNat q.2.2).length + 5 * word.length := by
+    (encList encNat (word.foldl scan q).acc).length ≤
+      (encList encNat q.acc).length + 5 * word.length := by
   induction word generalizing q with
   | nil => simp
   | cons bit word ih =>
@@ -152,12 +145,12 @@ private theorem scan_fold_length (word : List Bool) (q : Scan) :
     enc_len [List.foldl_cons]
 
 private theorem scan_fold_cells (word : List Bool) (acc : List ℕ) :
-    (word.foldl scan (false, false, acc)).2.2 = (cells word).reverse ++ acc := by
+    (word.foldl scan ⟨false, false, acc⟩).acc = (cells word).reverse ++ acc := by
   induction word using List.twoStepInduction generalizing acc with
   | nil => rfl
   | singleton bit => rfl
   | cons_cons first second word ih _ =>
-    change (word.foldl scan (false, false, cellCode first second :: acc)).2.2 =
+    change (word.foldl scan ⟨false, false, cellCode first second :: acc⟩).acc =
       (cellCode first second :: cells word).reverse ++ acc
     rw [ih]
     simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
@@ -167,22 +160,20 @@ theorem cells_inSpace : ComputableInSpace cells encBits (encList encNat)
     (fun word => word.length) := by
   have hl : ComputableInSpace (fun word : List Bool => word) encBits encBits
       (fun word => word.length) := of_inO ComputableInDegree.id'.inO_one
-  have hinit : ComputableInSpace (fun _ : List Bool => ((false, false, []) : Scan)) encBits
+  have hinit : ComputableInSpace (fun _ : List Bool => (⟨false, false, []⟩ : Scan)) encBits
       encScan (fun word => word.length) := budget_const _
   have hstate (word : List Bool) (i : ℕ) (hi : i ≤ word.length) :
-      (encScan ((word.take i).foldl scan (false, false, []))).length ≤ 6 + 5 * word.length := by
-    have h := scan_fold_length (word.take i) (false, false, [])
+      (encScan ((word.take i).foldl scan ⟨false, false, []⟩)).length ≤ 6 + 5 * word.length := by
+    have h := scan_fold_length (word.take i) ⟨false, false, []⟩
     simp only [encList_nil, List.length_nil, List.length_take] at h
-    enc_len [encScan, List.length_singleton]
+    enc_len [encScan_apply, encScanFields, List.length_singleton]
   have hspace (word : List Bool) (i : ℕ) (hi : i < word.length) :
-      (encProd encScan encBool ((word.take i).foldl scan (false, false, []), word[i])).length ≤
+      (encProd encScan encBool ((word.take i).foldl scan ⟨false, false, []⟩, word[i])).length ≤
         20 * (word.length + 1) := by
     have h := hstate word i hi.le
-    rw [length_encProd]
-    simp only [encBool_apply, List.length_singleton]
-    omega
+    enc_len [List.length_singleton]
   have hf := ComputableInSpace.foldl hl hinit scan_inSpace hspace hstate
-  have hout := budget_comp_linear (listReverse encNat) hf.snd'.snd'
+  have hout := budget_comp_linear (listReverse encNat) (encScan_acc_budget hf)
   refine hout.weaken (.of_le_linear 100 100 fun _ => by
     simp only [encBits_apply]
     omega) |>.of_enc_eq ?_
@@ -259,75 +250,55 @@ abbrev encArgs : (ℕ × List Bool) ↪ List Bool := encProd encNat encBits
 theorem trackOffset_inSpace : ComputableInSpace
     (fun p : ℕ × List Bool => trackOffset k s p.1) encArgs encNat
     (fun p => (encArgs p).length) := by
-  have hb := fst encNat encBits
-  have hsize := budget_comp_linear natSize hb
-  exact budget_natAdd (budget_const (1 + (s + 1).size))
-    (budget_natMul (budget_const (k + 1)) hsize)
+  space [trackOffset]
 
 private theorem payload_inSpace (e : Q ≃ Fin s) : ComputableInSpace
     (fun p : ℕ × List Bool => payload (k := k) e p.1 p.2) encArgs encRawResult
     (fun p => (encArgs p).length) := by
   classical
-  have hb := fst encNat encBits
-  have hw := snd encNat encBits
-  have hsize := budget_comp_linear natSize hb
-  have hstateRead := budget_comp_linear readNat_inSpace
-    (budget_prod hw (budget_prod (budget_const 1)
-      (budget_const (s + 1).size)))
-  have hstate := budget_comp_linear (state_inSpace e) hstateRead
-  have hheads := pi_linear (Index := Option (Fin k)) fun i =>
-    budget_natMod (budget_comp_linear readNat_inSpace
-      (budget_prod hw (budget_prod
-        (budget_natAdd (budget_const (1 + (s + 1).size))
-          (budget_natMul (budget_const ((finSuccEquiv k).symm i).val) hsize))
-        hsize))) hb
-  have htrack0 := budget_comp_linear (bitsGetD false)
-    (budget_prod hw (trackOffset_inSpace (k := k) (s := s)))
-  have htrack1 := budget_comp_linear (bitsGetD false)
-    (budget_prod hw (budget_natSucc (trackOffset_inSpace (k := k) (s := s))))
-  have htrack := budget_finite (encC := encFinite OutputSummary)
-    (fun q : Bool × Bool => if q.2 then .other else if q.1 then .accept else .empty)
-    (budget_prod htrack0 htrack1)
-  have hwindowSize := budget_natMul (budget_const (encB := encNat) 6) hb
-  have hcells := pi_linear (Index := Fin k) fun i =>
-    budget_comp_linear cells_inSpace (budget_comp_linear slice_inSpace
-      (budget_prod hw (budget_prod
-        (budget_natAdd (budget_natAdd (trackOffset_inSpace (k := k) (s := s))
-          (budget_const 2))
-          (budget_natMul (budget_const i.val) hwindowSize)) hwindowSize)))
-  exact (budget_prod hstate (budget_prod hheads (budget_prod htrack hcells))).of_enc_eq
-    fun _ => rfl
+  have := state_inSpace e
+  have := trackOffset_inSpace (k := k) (s := s)
+  have := budget_comp_linear (encIn := encArgs) readNat_inSpace
+    (f := fun p : ℕ × List Bool => (p.2, 1, (s + 1).size)) (by space)
+  have hheads : ComputableInSpace (fun p : ℕ × List Bool => (payload (k := k) e p.1 p.2).2.1)
+      encArgs (encPi (Index := Option (Fin k)) encNat) (fun p => (encArgs p).length) :=
+    pi_linear fun i => by
+      dsimp only [payload]
+      have := budget_comp_linear (encIn := encArgs) readNat_inSpace
+        (f := fun p : ℕ × List Bool =>
+          (p.2, 1 + (s + 1).size + ((finSuccEquiv k).symm i).val * p.1.size, p.1.size)) (by space)
+      space
+  have hcells : ComputableInSpace (fun p : ℕ × List Bool => (payload (k := k) e p.1 p.2).2.2.2)
+      encArgs (encPi (Index := Fin k) (encList encNat)) (fun p => (encArgs p).length) :=
+    pi_linear fun i => by
+      dsimp only [payload]
+      exact budget_comp_linear cells_inSpace (budget_comp_linear (encIn := encArgs) slice_inSpace
+        (f := fun p : ℕ × List Bool =>
+          (p.2, trackOffset k s p.1 + 2 + i.val * (6 * p.1), 6 * p.1)) (by space))
+  dsimp only [payload] at hheads hcells
+  unfold encRawResult
+  space [payload]
 
 /-- Uniform native parser. Zero width, malformed length and FAIL all return `none`. -/
 theorem parse_inSpace (e : Q ≃ Fin s) : ComputableInSpace (parse (k := k) e) encArgs
     (encSilentOption encRawResult) (fun p => (encArgs p).length) := by
-  have hb := fst encNat encBits
-  have hw := snd encNat encBits
-  have hsize := budget_comp_linear natSize hb
-  have hwidth := budget_natAdd
-    (budget_natAdd (budget_const (1 + (s + 1).size))
-      (budget_natMul (budget_const (k + 1)) hsize))
-    (budget_natAdd (budget_const 2)
-      (budget_natMul (budget_const (6 * k)) hb))
-  have hlength := budget_comp_linear wordLength_inSpace hw
-  have hbad := budget_finite (encC := encBool) (fun q : Bool × Bool => q.1 || !q.2)
-    (budget_prod (budget_natIsZero hb) (budget_natEq hlength hwidth))
-  have htag : ComputableInSpace (fun p : ℕ × List Bool => p.2.headD false) encArgs encBool
-      (fun p => (encArgs p).length) :=
-    budget_comp_linear (of_inO (.of_linear (ListEncoding.headD false))) hw
-  have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encRawResult (k := k) (Q := Q))
-      (enc := encSilentOption (encRawResult (k := k) (Q := Q)))).inO_one)
-        (payload_inSpace (k := k) e)
-  have hnone : ComputableInSpace (fun _ : ℕ × List Bool =>
-      (none : Option (RawResult k Q))) encArgs (encSilentOption encRawResult)
-      (fun p => (encArgs p).length) := budget_const none
-  refine (budget_ite hbad hnone (budget_ite htag hsome hnone)).of_enc_eq ?_
-  intro p
-  have hwidth : 1 + (s + 1).size + (k + 1) * p.1.size + (2 + 6 * k * p.1) =
-      width k s p.1 := by rw [width_eq]; omega
-  simp only [parse, hwidth, Bool.or_eq_true, Bool.not_eq_true', Bool.decide_iff,
-    decide_eq_false_iff_not]
+  have := budget_comp_linear (encIn := encArgs)
+    (of_inO (.of_linear (ListEncoding.headD (enc₁ := encBool) (enc := encBits) false)))
+    (snd encNat encBits)
+  have := payload_inSpace (k := k) e
+  have hwidth (p : ℕ × List Bool) :
+      width k s p.1 = 1 + (s + 1).size + (k + 1) * p.1.size + (2 + 6 * k * p.1) := by
+    rw [width_eq]
+    omega
+  refine (by space : ComputableInSpace
+    (fun p : ℕ × List Bool =>
+      if (p.1 = 0 || !decide (p.2.length =
+          1 + (s + 1).size + (k + 1) * p.1.size + (2 + 6 * k * p.1))) then
+        none
+      else if p.2.headD false then some (payload (k := k) e p.1 p.2) else none)
+    encArgs (encSilentOption encRawResult) fun p => (encArgs p).length).of_enc_eq fun p => by
+      simp only [parse, ← hwidth p, Bool.or_eq_true, Bool.not_eq_true', Bool.decide_iff,
+        decide_eq_false_iff_not]
 
 private theorem cellOfCode_cellCode (first second : Bool) :
     cellOfCode (cellCode first second) = if first then some second else none := by

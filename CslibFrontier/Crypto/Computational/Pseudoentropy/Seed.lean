@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform seeds for samplable pseudoentropy pairs
@@ -74,9 +74,7 @@ theorem exists_observationBound (pair : SamplablePair) :
       ∀ n observation, observation ∈ ((pair.joint n).map Prod.fst).support →
         (pair.encode n observation).length ≤ bound n := by
   obtain ⟨c, d, hbound⟩ := (pair.efficient.map (.fst encBits encBool)).length_le
-  refine ⟨fun n => c * (n + 1) ^ d,
-    (ComputableInPolyTime.const c).unary_mul'
-      (ComputableInPolyTime.unary_succ.trans (.unary_pow d)), ?_⟩
+  refine ⟨fun n => c * (n + 1) ^ d, by polytime, ?_⟩
   intro n observation hobservation
   have hsupported : pair.encode n observation ∈ (ProbComp.eval
       (Prod.fst <$> pair.sample n)).support := by
@@ -106,8 +104,7 @@ computability or sampling assumption. -/
 theorem exists_seedRealization (pair : SamplablePair) : Nonempty (SeedRealization pair) := by
   obtain ⟨c, d, evaluate, hefficient, hrealize⟩ := pair.efficient.exists_seeded_evaluator
   refine ⟨{ length := fun n => c * (n + 1) ^ d
-            length_isPolyTime := (ComputableInPolyTime.const c).unary_mul'
-              (ComputableInPolyTime.unary_succ.trans (.unary_pow d))
+            length_isPolyTime := by polytime
             evaluate := evaluate
             efficient := hefficient
             distribution := ?_ }⟩

@@ -155,7 +155,7 @@ theorem walk_union_apply (f : V → ℝ) (v : V) :
 
 /-- **The spectral expansion of a union** is at most the average of the spectral expansions of
 the two multigraphs, weighted by their degrees. -/
-theorem spectralExpansion_union_le [Fintype V] :
+theorem spectralExpansion_union_le [Fintype V] [Nonempty (D ⊕ E)] :
     (G.union H).spectralExpansion ≤
       (Fintype.card D * G.spectralExpansion + Fintype.card E * H.spectralExpansion) /
         (Fintype.card D + Fintype.card E) := by
@@ -164,10 +164,11 @@ theorem spectralExpansion_union_le [Fintype V] :
   refine spectralExpansion_le (by positivity) fun f hf ↦ ?_
   set d : ℝ := (Fintype.card D : ℝ)
   set e : ℝ := (Fintype.card E : ℝ)
-  rcases (by positivity : (0 : ℝ) ≤ d + e).eq_or_lt with hde | hde
-  · have hw (v : V) : (G.union H).walk f v = 0 := by rw [walk_union_apply, ← hde, div_zero]
-    simp only [hw, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, expect_const_zero]
-    positivity
+  have hde : (0 : ℝ) < d + e := by
+    have : 0 < Fintype.card (D ⊕ E) := Fintype.card_pos
+    rw [Fintype.card_sum] at this
+    simp only [d, e]
+    exact_mod_cast this
   have hw (v : V) : (G.union H).walk f v = d / (d + e) * G.walk f v + e / (d + e) * H.walk f v := by
     rw [walk_union_apply]
     ring
@@ -246,7 +247,7 @@ theorem walk_addLoops_apply (f : V → ℝ) (v : V) :
 
 /-- **Adding self-loops** to a multigraph of degree `|D|`, `|E|` at every vertex, gives spectral
 expansion at most `(|D| λ(G) + |E|) / (|D| + |E|)`. -/
-theorem spectralExpansion_addLoops_le [Fintype V] :
+theorem spectralExpansion_addLoops_le [Fintype V] [Nonempty (D ⊕ E)] :
     (G.addLoops E).spectralExpansion ≤
       (Fintype.card D * G.spectralExpansion + Fintype.card E) /
         (Fintype.card D + Fintype.card E) := by

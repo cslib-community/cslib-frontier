@@ -4,17 +4,24 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Pebbling.Pyramid
 import CslibFrontier.Computability.Pebbling.BinaryTree
+import CslibFrontier.Computability.Pebbling.Descending
+import CslibFrontier.Computability.Pebbling.Words
+import Mathlib.Tactic.FinCases
 
 /-!
-# Black pebbling of pyramids and complete binary trees
+# Black pebbling: pyramids, binary trees, descending walks, and Savitch words
 
-Concrete instances of the pebbling prices. The pyramid of height `2` and the complete binary tree
-of height `3` meet their prices, and each fails with one pebble fewer, so the lower bounds are not
-vacuous. A source has price `1`, and a run is written out explicitly as a sanity check on the
-game itself.
+Concrete instances of the pebbling prices for pyramids and complete binary trees (meeting prices
+and failing with one pebble fewer), an explicit run, evaluating a descending computation along a
+pebbling walk via `tableStep`, and Savitch's midpoint recursion on indicator words.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Pebbling
 
@@ -55,18 +62,20 @@ example : blackPebblingPrice (completeBinaryTree 3) ⟨[true], by decide⟩ = 4 
   blackPebblingPrice_completeBinaryTree _ (by decide)
 
 /-- The two sources of `Π_1`. -/
-def left : PyramidVertex 1 := ⟨0, 0, by decide⟩
+private def left : PyramidVertex 1 := ⟨0, 0, by decide⟩
 
 /-- The right source of `Π_1`. -/
-def right : PyramidVertex 1 := ⟨0, 1, by decide⟩
+private def right : PyramidVertex 1 := ⟨0, 1, by decide⟩
 
 /-- An explicit three-pebble run on `Π_1`: pebble both sources, then the sink. -/
 example : (blackPebbleGame (pyramid 1) 3).MTr ∅
     [.place left, .place right, .place (PyramidVertex.top 1)]
     {PyramidVertex.top 1, right, left} := by
   refine .stepL ⟨.place fun u hu => ?_, by decide⟩ <|
-    .stepL ⟨.place fun u hu => ?_, by decide⟩ <|
-    .stepL ⟨.place fun u hu => ?_, by decide⟩ .refl
+    .stepL ⟨.place fun u hu => ?_, (Finset.card_insert_le _ _).trans (by simp)⟩ <|
+    .stepL ⟨.place fun u hu => ?_,
+      (Finset.card_insert_le _ _).trans
+        (Nat.succ_le_succ ((Finset.card_insert_le _ _).trans (by simp)))⟩ .refl
   all_goals simp only [pyramid_adj, left, right, PyramidVertex.top] at hu
   · omega
   · omega
@@ -74,3 +83,93 @@ example : (blackPebbleGame (pyramid 1) 3).MTr ∅
     omega
 
 end CslibFrontierTests.Pebbling
+
+namespace CslibFrontierTests.PebblingDescending
+
+open Cslib.BitString Cslib.Pebbling Cslib.Pebbling.Descending
+
+/-- Children `i - 1` and `i - 2`. -/
+private def child (i : ℕ) (a : Fin 2) : ℕ := if a = 0 then i - 1 else i - 2
+
+/-- Each gate adds its two arguments. -/
+private def gates (_ : ℕ) (x : Fin 2 → ℕ) : ℕ := x 0 + x 1
+
+/-- The values of the computation. -/
+private def value (i : ℕ) : ℕ := [1, 2, 3, 5].getD i 0
+
+/-- The walk of indicator words. -/
+private def walk (j : ℕ) : List Bool :=
+  [[false, false, false, false], [true, false, false, false], [true, true, false, false],
+    [true, true, true, false], [false, true, true, false], [false, true, true, true],
+    [false, false, true, true], [false, false, false, true]].getD j []
+
+/-- The tables along the walk, with room for three entries. -/
+private def tables : ℕ → List (ℕ × ℕ)
+  | 0 => []
+  | j + 1 => tableStep child gates 1 3 (walk j) (walk (j + 1)) (tables j)
+
+private theorem child_lt : ∀ i, 0 < i → ∀ a, child i a < i := by
+  intro i hi a
+  unfold child
+  split_ifs <;> omega
+
+private theorem value_succ :
+    ∀ i, 0 < i → i < 4 → value i = gates i fun a => value (child i a) := by
+  have h : ∀ i < 4, 0 < i → value i = gates i fun a => value (child i a) := by decide
+  exact fun i hi h4 => h i h4 hi
+
+-- Every step of the walk is a legal move with at most three pebbles, and it ends at `{3}`.
+private theorem walk_legal : ∀ j < 7, walk j = walk (j + 1) ∨
+    wordStep (ready child) 3 (walk j) (walk (j + 1)) = true := by
+  decide
+
+private theorem walk_end : walk 7 = indicatorList ({3} : Finset (Fin 4)) := by
+  rw [indicatorList_singleton]
+  decide
+
+-- The correctness theorem returns the value of index `3`.
+example : (tables 7).lookup 3 = some 5 :=
+  lookup_eq_of_tableStep (N := 4) child gates 1 child_lt rfl value_succ walk tables 7
+    (by decide) rfl walk_legal rfl (fun _ _ => rfl) (v := 3) walk_end
+
+-- The same value, computed directly; the table never holds more than three entries.
+example : (tables 7).lookup 3 = some 5 ∧ ∀ j ≤ 7, (tables j).length ≤ 3 := by
+  decide
+
+-- The dependency graph is a DAG of in-degree at most two.
+example : WellFounded (graph (N := 4) child).Adj ∧
+    ∀ v : Fin 4, {u | (graph child).Adj u v}.ncard ≤ 2 :=
+  ⟨wellFounded_graph child child_lt, ncard_graph_adj_le child⟩
+
+end CslibFrontierTests.PebblingDescending
+
+namespace CslibFrontierTests.PebblingWords
+
+open Cslib.BitString Cslib.Pebbling Cslib.Reachability
+
+/-- The path `0 → 1`. -/
+private def path : Digraph (Fin 2) where
+  Adj u v := u = 0 ∧ v = 1
+
+/-- Vertex `1` is ready when bit `0` is set; vertex `0` is a source. -/
+private def ready (w : List Bool) (i : ℕ) : Bool := i != 1 || w.getD 0 false
+
+private theorem ready_iff (C : Finset (Fin 2)) (i : Fin 2) :
+    ready (indicatorList C) i = true ↔ ∀ u, path.Adj u i → u ∈ C := by
+  have h0 := getD_indicatorList C 0
+  simp only [Fin.val_zero] at h0
+  simp only [ready, h0]
+  fin_cases i <;> simp [path]
+
+-- Two pebbles suffice for vertex `1`.
+example : BlackPebblable path 2 1 :=
+  (reach_wordStep_iff_blackPebblable ready_iff).1 (by rw [indicatorList_singleton]; decide)
+
+-- One pebble does not.
+example : ¬ BlackPebblable path 1 1 := fun h => by
+  have := (reach_wordStep_iff_blackPebblable ready_iff).2 h
+  rw [indicatorList_singleton] at this
+  revert this
+  decide
+
+end CslibFrontierTests.PebblingWords

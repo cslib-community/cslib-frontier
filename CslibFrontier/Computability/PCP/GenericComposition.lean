@@ -214,7 +214,7 @@ theorem le_unsatVal_compose [Fintype E] [Nonempty Γ]
 
 omit [Fintype Q] in
 /-- A positive rejection bound and perfect completeness preserve satisfiability. -/
-theorem satisfiable_compose_iff [Finite E] [Finite Q] [Nonempty α] [Nonempty Γ]
+theorem satisfiable_compose_iff [Finite E] [Finite Q] [Nonempty Γ]
     (hcomplete : T.IsComplete) {decode : (I → Γ) → α} {δ : ℝ}
     (hsound : T.Sound decode δ) (hδ : 0 < δ) (G : ConstraintGraph V E α) :
     (T.compose G).Satisfiable ↔ G.Satisfiable := by

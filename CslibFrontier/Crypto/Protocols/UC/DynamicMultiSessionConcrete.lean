@@ -39,9 +39,8 @@ oracle query and private random sample** on every execution path (unlike
 
 * `Cslib.Crypto.Protocols.UC.StaticDynRouterWithin`: `Resource := ℕ` predicate bounding total calls
   of `absorbDynHybrid test.corrupted ρ test.env κ test.aux` by `b`.
-* `Cslib.Crypto.Protocols.UC.dynSessionUnitBound`,
-  `Cslib.Crypto.Protocols.UC.dynSessionHopBound`: explicit concrete single-session and single-hop
-  distinguisher call-budget formulas.
+* `Cslib.Crypto.Protocols.UC.dynSessionHopBound`: explicit concrete single-hop
+  distinguisher call-budget formula built from `Cslib.Crypto.Protocols.UC.ucSessionUnitBound`.
 
 ## Main results
 
@@ -83,15 +82,10 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR BackQ BackR : Type}
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁)) → Prop :=
   fun κ b test => OracleComp.IsQueryBounded (absorbDynHybrid test.corrupted ρ test.env κ test.aux) b
 
-/-- Per-activation call budget dominating both `corruptRouter C (π κ C)` and
-`execMachine φ S κ C`. -/
-@[expose] def dynSessionUnitBound (qπ qφ qD : ℕ) : ℕ :=
-  qπ + ((qD + 1) * (qφ + 1) + qφ)
-
 /-- Total-call budget of each single-hop distinguisher `dynSessionHopEnv` when `absorbDynHybrid`
 satisfies `OracleComp.IsQueryBounded · b`. -/
 @[expose] def dynSessionHopBound (b qπ qφ qD : ℕ) : ℕ :=
-  ucAbsorbBound b ((b + 1) * dynSessionUnitBound qπ qφ qD)
+  ucAbsorbBound b ((b + 1) * ucSessionUnitBound qπ qφ qD)
 
 /-- Pointwise concrete call-budget transfer for `absorbDynHybrid C ρ Z κ z`. -/
 theorem isQueryBounded_absorbDynHybrid_concrete {SID : Type}
@@ -129,12 +123,12 @@ theorem isQueryBounded_dynSessionHopEnv_concrete {SID : Type} [DecidableEq SID]
   · rcases hcond with ⟨rfl, rfl⟩
     simp only [↓reduceIte, and_self]
     have hreal : ∀ _ : Fin (b + 1),
-        (corruptRouter C (π κ' C)).IsBounded (dynSessionUnitBound qπ qφ qD) := fun _ =>
-      (isBounded_routeCorrupt C hπ).mono (by dsimp [dynSessionUnitBound]; omega)
+        (corruptRouter C (π κ' C)).IsBounded (ucSessionUnitBound qπ qφ qD) := fun _ =>
+      (isBounded_routeCorrupt C hπ).mono (by dsimp [ucSessionUnitBound]; omega)
     have hideal : ∀ _ : Fin (b + 1),
-        (execMachine φ S κ' C).IsBounded (dynSessionUnitBound qπ qφ qD) := fun _ =>
+        (execMachine φ S κ' C).IsBounded (ucSessionUnitBound qπ qφ qD) := fun _ =>
       ((Machine.isBounded_liftRight (partySpec n SubIn SubOut) hS).comp
-        (isBounded_routeCorrupt C hφ)).mono (by dsimp [dynSessionUnitBound]; omega)
+        (isBounded_routeCorrupt C hφ)).mono (by dsimp [ucSessionUnitBound]; omega)
     exact SSP.isQueryBounded_hybridDistinguisher _ _ j₀ hreal hideal
       (SSP.isQueryBounded_link_allocMachine b _ hb)
   · simp only [hcond, ↓reduceIte]

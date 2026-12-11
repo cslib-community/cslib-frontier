@@ -18,11 +18,12 @@ Johnson's algorithm (`Cslib.Logic.PL.johnson`) on formulas over variables number
 numbers, encoded as for `Cslib.Complexity.SAT`, is polynomial-time
 (`Cslib.Complexity.computableInPolyTime_johnson_encCNF`); its output is the list of variables it
 sets to `true`. Hence one polynomial-time algorithm satisfies, on every formula whose clauses
-have at least `k` distinct literals, at least the proportion `1 - 2 ^ -k` of the clauses, and at
-least `1 - 2 ^ -k` times the largest proportion an assignment satisfies, `1 - unsatVal`
+have at least `k` distinct literals, at least the `1 - 2 ^ -k` integer clause bound, and on every
+nonempty formula (`φ ≠ []`), at least the proportion `1 - 2 ^ -k` of the clauses and at least
+`1 - 2 ^ -k` times the largest proportion an assignment satisfies, `1 - unsatVal`
 (`Cslib.Complexity.exists_polyTime_maxSAT_approx`) [Johnson1974]
 [Williamson and Shmoys, Sections 5.1–5.2][WilliamsonShmoys2011]. For MAX-E3SAT with three
-distinct variables per clause this is a `7 / 8`-approximation
+distinct variables per clause this is a `7 / 8`-approximation on nonempty formulas
 (`Cslib.Complexity.exists_polyTime_maxExactThreeSAT_approx`), the constructive counterpart of
 `Cslib.Logic.PL.CNF.IsExactThreeDistinct.unsatVal_le_one_eighth`. Håstad showed that `7 / 8` is
 optimal unless `P = NP` [Hastad2001]; that hardness result is not formalized here.
@@ -60,29 +61,31 @@ theorem computableInPolyTime_johnson_encCNF :
 
 /-- **A polynomial-time approximation algorithm for MAX-SAT**: one polynomial-time algorithm,
 whose output lists the variables to set to `true`, satisfies on every formula whose clauses have
-at least `k` distinct literals at least the proportion `1 - 2 ^ -k` of the clauses, and at least
-`1 - 2 ^ -k` times the largest proportion an assignment satisfies. -/
+at least `k` distinct literals at least the proportion `1 - 2 ^ -k` of the clauses, and on every
+nonempty such formula at least `1 - 2 ^ -k` times the largest proportion an assignment satisfies.
+-/
 theorem exists_polyTime_maxSAT_approx :
     ∃ A : CNF ℕ → List ℕ, ComputableInPolyTime A encCNF (encList encNat) ∧
       ∀ (k : ℕ) (φ : CNF ℕ), (∀ c ∈ φ, k ≤ c.toFinset.card) →
         2 ^ k * φ.countUnsat (fun v => decide (v ∈ A φ)) ≤ φ.length ∧
-        (1 - (2 : ℝ)⁻¹ ^ k) * (1 - φ.unsatVal) ≤
-          1 - (φ.countUnsat (fun v => decide (v ∈ A φ)) : ℝ) / φ.length :=
+        (φ ≠ [] → (1 - (2 : ℝ)⁻¹ ^ k) * (1 - φ.unsatVal) ≤
+          1 - (φ.countUnsat (fun v => decide (v ∈ A φ)) : ℝ) / φ.length) :=
   ⟨johnson, computableInPolyTime_johnson_encCNF, fun _ _ hk =>
     ⟨two_pow_mul_countUnsat_johnsonAssignment_le_length hk,
-      one_sub_inv_two_pow_mul_le_johnsonAssignment hk⟩⟩
+      fun hφne => one_sub_inv_two_pow_mul_le_johnsonAssignment hφne hk⟩⟩
 
 /-- **A polynomial-time `7 / 8`-approximation algorithm for MAX-E3SAT**: on every formula with
 three distinct variables per clause, one polynomial-time algorithm satisfies at least `7 / 8` of
-the clauses, and at least `7 / 8` times the largest proportion an assignment satisfies. -/
+the clauses, and on every nonempty such formula at least `7 / 8` times the largest proportion an
+assignment satisfies. -/
 theorem exists_polyTime_maxExactThreeSAT_approx :
     ∃ A : CNF ℕ → List ℕ, ComputableInPolyTime A encCNF (encList encNat) ∧
       ∀ φ : CNF ℕ, φ.IsExactThreeDistinct →
         8 * φ.countUnsat (fun v => decide (v ∈ A φ)) ≤ φ.length ∧
-        7 / 8 * (1 - φ.unsatVal) ≤
-          1 - (φ.countUnsat (fun v => decide (v ∈ A φ)) : ℝ) / φ.length :=
+        (φ ≠ [] → 7 / 8 * (1 - φ.unsatVal) ≤
+          1 - (φ.countUnsat (fun v => decide (v ∈ A φ)) : ℝ) / φ.length) :=
   ⟨johnson, computableInPolyTime_johnson_encCNF, fun _ hφ =>
     ⟨hφ.eight_mul_countUnsat_johnsonAssignment_le,
-      hφ.seven_div_eight_mul_le_johnsonAssignment⟩⟩
+      fun hφne => hφ.seven_div_eight_mul_le_johnsonAssignment hφne⟩⟩
 
 end Cslib.Complexity

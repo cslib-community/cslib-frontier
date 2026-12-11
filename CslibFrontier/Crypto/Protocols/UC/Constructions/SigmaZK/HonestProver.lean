@@ -249,7 +249,7 @@ theorem advantage_sigmaZK_honestProver [DecidableRel cfg.rel] [DecidableEq X] [D
       oneShot_pure ⟨hvC, hp, hv⟩ rfl rfl
     rcases q with ⟨i, inp⟩ | _ | oq | _
     · fin_cases i
-      · simp only [Fin.zero_eta, Fin.isValue, realNormStep, idealStep, h0, ↓reduceIte]
+      · simp only [Fin.zero_eta, Fin.isValue, realNormStep, realStepOf, idealStep, h0, ↓reduceIte]
         cases inp <;> [skip; exact hstay]
         cases p with
         | idle =>
@@ -265,7 +265,7 @@ theorem advantage_sigmaZK_honestProver [DecidableRel cfg.rel] [DecidableEq X] [D
         | _ =>
           simp only [repHonest, proverStmtNorm, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
           exact hstay
-      · simp only [Fin.mk_one, Fin.isValue, realNormStep, idealStep, Fin.reduceEq]
+      · simp only [Fin.mk_one, Fin.isValue, realNormStep, realStepOf, idealStep, Fin.reduceEq]
         by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
         cases inp <;> [exact hstay; skip]
         cases v with
@@ -284,19 +284,19 @@ theorem advantage_sigmaZK_honestProver [DecidableRel cfg.rel] [DecidableEq X] [D
     · exact hstay
     · cases oq with
       | initChallenge =>
-        simp only [realNormStep, idealStep, repHonest_verifier]
+        simp only [realNormStep, realStepOf, idealStep, repHonest_verifier]
         by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
         cases v <;> [skip; exact hstay; exact hstay; exact hstay]
         refine Or.inl ⟨fun _ hy => ?_, by simp [repHonest, PMF.map_comp, Function.comp_def]⟩
         rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨e, _, rfl⟩
         exact ⟨⟨fun h1' => (h1 h1').elim, hp, trivial⟩, rfl⟩
       | readCommit =>
-        simp only [realNormStep, idealStep, h0, ↓reduceIte]
+        simp only [realNormStep, realStepOf, idealStep, h0, ↓reduceIte]
         exact commitStep_oneShot cfg κ C hhvzk hp _ _
           (fun _ _ hrel' hst _ => ⟨⟨hvC, hrel', verifierStmtInv_of_stmt_eq hst hv⟩, rfl⟩)
           (fun _ _ hst => by simp only [Prod.map_apply, id_eq, repHonest, hst])
       | deliverCommit x' t' =>
-        simp only [realNormStep, idealStep, repHonest_verifier]
+        simp only [realNormStep, realStepOf, idealStep, repHonest_verifier]
         by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
         cases v <;> [exact hstay; skip; exact hstay; exact hstay]
         simp only [h0, ↓reduceIte]
@@ -309,11 +309,11 @@ theorem advantage_sigmaZK_honestProver [DecidableRel cfg.rel] [DecidableEq X] [D
         · exact ⟨⟨hvC, hrel', trivial⟩, rfl⟩
       | readResp =>
         obtain ⟨hrel, hst, hsp, hsim⟩ := ensureProverRespNormVal_spec cfg p v fc
-        simp only [realNormStep, idealStep, h0, ↓reduceIte, hsim]
+        simp only [realNormStep, realStepOf, idealStep, h0, ↓reduceIte, hsim]
         exact oneShot_pure ⟨hvC, hrel hp, verifierStmtInv_of_stmt_eq hst hv⟩ hsp
           (by simp only [repHonest, hst])
       | deliverResp z' =>
-        simp only [realNormStep, idealStep, repHonest_verifier]
+        simp only [realNormStep, realStepOf, idealStep, repHonest_verifier]
         by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
         cases v <;> [exact hstay; exact hstay; skip; exact hstay]
         rename_i e x' t'

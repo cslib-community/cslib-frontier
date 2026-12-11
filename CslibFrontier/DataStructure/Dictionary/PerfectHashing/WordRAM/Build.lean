@@ -14,8 +14,10 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -214,10 +216,8 @@ private theorem half_le_toOuterMeasure_map_of_bad_le_half {w₀ : ℕ}
     finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)
   let μ₀ : PMF (Fin (2 ^ (w₀ - 1))) := PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1)))
   have hhalf : (2⁻¹ : ℝ≥0∞) ≤ μ₀.toOuterMeasure badᶜ := by
-    have hcompl := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal μ₀ bad
-    have hle : (2⁻¹ : ℝ≥0∞) + 2⁻¹ ≤ 2⁻¹ + μ₀.toOuterMeasure badᶜ := by
-      rw [ENNReal.inv_two_add_inv_two, ← hcompl]; exact add_le_add hbad le_rfl
-    exact (ENNReal.add_le_add_iff_left (by norm_num)).mp hle
+    have h := Cslib.Probability.PMF.one_sub_le_toOuterMeasure_compl μ₀ bad hbad
+    rwa [ENNReal.sub_eq_of_eq_add (by simp) ENNReal.inv_two_add_inv_two.symm] at h
   have hpush : μ₀.toOuterMeasure badᶜ ≤
       ((PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map f).toOuterMeasure E := by
     have hμ : μ₀ = (PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map e :=
@@ -614,7 +614,8 @@ private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
   have hx0_inv : I (x.set bOk 0) :=
     ⟨by regs_frame, by regs_frame, hx.hframe⟩
   have hinv_step : ∀ z, I z → (Cond.eq bOk bZero).Holds z →
-      ∀ y ∈ (μ_body z).support, LoopStateInv (.eq bOk bZero) I Q y := fun z hz _ y hy => by
+      ∀ y ∈ (μ_body z).support, PMF.LoopStateInv (Cond.eq bOk bZero).Holds I Q y :=
+    fun z hz _ y hy => by
     obtain ⟨hyI, hybit, seed, hsd, hcnt, hok⟩ := h_supp z hz y hy
     rcases hybit with h0' | h1'
     · exact Or.inl ⟨by simp [Cond.Holds, hyI.base.h0, h0'], hyI⟩
@@ -624,19 +625,18 @@ private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (B_body := ((82 * keys.length + 32 : ℕ) : ℝ≥0∞))
     (fun z hz _ => h_dist z hz) (fun _ _ _ => le_rfl) hinv_step (fun z hz _ => h_half z hz)
     (Or.inl ⟨by wram_simp [Cond.Holds, hx.base.h0], hx0_inv⟩)
-  have hq : ∀ u ∈ (loopExitPMF (.eq bOk bZero) μ_body (x.set bOk 0)).support, Q u := fun u hu =>
-    (mem_support_loopExitPMF (by norm_num) (by norm_num) hinv_step (fun z hz _ => h_half z hz)
+  let μ_exit := PMF.loopExit (Cond.eq bOk bZero).Holds μ_body (x.set bOk 0)
+  have hq : ∀ u ∈ μ_exit.support, Q u := fun u hu =>
+    (PMF.mem_support_loopExit (by norm_num) hinv_step (fun z hz _ => h_half z hz)
       (Or.inl ⟨by wram_simp [Cond.Holds, hx.base.h0], hx0_inv⟩) hu).1.2
-  choose! seed hsd hcnt hsq using fun u (hu : u ∈ (loopExitPMF
-      (.eq bOk bZero) μ_body (x.set bOk 0)).support) => (hq u hu).2
-  choose! g hg_exec hg_base hg_2 hg_p1 hg_fr using fun u (hu : u ∈ (loopExitPMF
-      (.eq bOk bZero) μ_body (x.set bOk 0)).support) =>
+  choose! seed hsd hcnt hsq using fun u (hu : u ∈ μ_exit.support) => (hq u hu).2
+  choose! g hg_exec hg_base hg_2 hg_p1 hg_fr using fun u (hu : u ∈ μ_exit.support) =>
     topLevelPhase_post hw₀ hw hfit_in hfit_out hdisj hkeys (hq u hu).1 (hsd u hu) (hcnt u hu)
   have hrest := ExecCodeDist.seq_const hloop
     (μ₂ := fun u => PMF.pure (g u)) (T₂ := fun _ => ((60 * keys.length + 23 : ℕ) : ℝ≥0∞))
     (B₂ := ((60 * keys.length + 23 : ℕ) : ℝ≥0∞))
     (fun u hu => ExecCodeDist.of_execWithin (hg_exec u hu)) (fun _ _ => le_rfl)
-  refine ⟨(loopExitPMF (.eq bOk bZero) μ_body (x.set bOk 0)).bind (fun u => PMF.pure (g u)),
+  refine ⟨μ_exit.bind (fun u => PMF.pure (g u)),
     (hinit.seq_pure hrest).mono (by rw [div_inv_two_eq_two_mul]; push_cast; ring_nf; exact le_rfl),
     fun y hy => by
       supp_cases hy with ⟨u, hu, rfl⟩
@@ -899,9 +899,7 @@ private theorem buildOneBucket_empty_step {w w₀ inBase outBase : ℕ}
   have hw0_j : (canonicalTable keys topSeed secSeeds).width keys jFin = 0 := by
     simp [Table.width, hcard0]
   have hup_out : ∀ a, a < outBase + 3 + 3 * u.regs bJ ∨ outBase + 3 + 3 * u.regs bJ + 2 < a →
-      v.mem a = u.mem a := fun a ha => by
-    rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
+      v.mem a = u.mem a := fun a ha => by update_simp [hvm]
   have hhdr_lt : 3 + 3 * u.regs bJ + 2 < headerSize (topBits w₀ keys.length) := by wram_omega
   have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by wram_omega
   refine ⟨v, hv, hvj, ⟨hvbase, by omega,
@@ -919,13 +917,11 @@ private theorem buildOneBucket_empty_step {w w₀ inBase outBase : ℕ}
           exact ⟨hinj, (hup_out _ (by omega)).trans hp0, (hup_out _ (by omega)).trans hp1,
             (hup_out _ (by omega)).trans hp2, fun s hs => (hup_out _ (by omega)).trans (hps s hs)⟩
         · obtain rfl : k = jFin := Fin.ext hkeq
-          exact ⟨fun x hx => absurd (Finset.card_pos.mpr ⟨x, hx⟩) (by omega),
-            by rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-                Function.update_self, Table.wordAt_bucket_relOffset, ite_eq_left hcard0],
-            by rw [hvm, Function.update_of_ne (by omega), Function.update_self,
-                Table.wordAt_bucket_secBits, ite_eq_left hcard0],
-            by rw [hvm, Function.update_self, Table.wordAt_bucket_secSeed, ite_eq_left hcard0],
-            fun s hs => by rw [hw0_j] at hs; omega⟩⟩⟩⟩
+          refine ⟨fun x hx => absurd (Finset.card_pos.mpr ⟨x, hx⟩) (by omega), ?_, ?_, ?_,
+            fun s hs => by rw [hw0_j] at hs; omega⟩ <;>
+            simp only [Table.wordAt_bucket_relOffset, Table.wordAt_bucket_secBits,
+              Table.wordAt_bucket_secSeed, ite_eq_left hcard0] <;>
+            update_simp [hvm]⟩⟩⟩
 
 private theorem wordAt_slot_congr_update_secSeed {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
     (topSeed : Fin (2 ^ (w₀ - 1)))
@@ -1040,19 +1036,19 @@ private theorem bucket_curr_established_of_update {w₀ outBase : ℕ}
   exact ⟨fun x hx y hy hxy => hinj (hbuck_eq ▸ hx) (hbuck_eq ▸ hy) (by
       have hval := congrArg Fin.val hxy
       dsimp only [Table.secHash, T₁, canonicalTable] at hval; rwa [hsec_sd] at hval),
-    by rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_self, T₁.wordAt_bucket_relOffset (keys := keys) jFin,
-        ite_eq_right hcard_ne]; rfl,
-    by rw [hvm, Function.update_of_ne (by omega), Function.update_self,
-        T₁.wordAt_bucket_secBits (keys := keys) jFin, ite_eq_right hcard_ne],
+    by
+      rw [T₁.wordAt_bucket_relOffset (keys := keys) jFin, ite_eq_right hcard_ne]
+      update_simp [hvm],
+    by
+      rw [T₁.wordAt_bucket_secBits (keys := keys) jFin, ite_eq_right hcard_ne]
+      update_simp [hvm],
     by rw [hvm, Function.update_self, T₁.wordAt_bucket_secSeed (keys := keys) jFin,
         ite_eq_right hcard_ne]; exact congrArg Fin.val hsec_sd.symm,
     fun s hs => by
       have hs' : s < 2 ^ secBits w₀ (topBucketList keys topSeed jFin.val).length := by
         rwa [canonicalTable_width_eq_of_ne hnd topSeed _ jFin hne] at hs
       have hrel1 : T₁.relOffset keys jFin = T₀.relOffset keys jFin := rfl
-      rw [hrel1, hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), ← hrel1]
+      update_simp [hvm]
       exact slot_eq_wordAt_of_secTryInsert T₁ jFin hs
         (by simpa [T₁, canonicalTable, hsec_sd, hrel1] using (hsl s hs').1)
         (by simpa [T₁, canonicalTable, hsec_sd, hrel1] using (hsl s hs').2)⟩
@@ -1094,9 +1090,7 @@ private theorem bucketInv_update_nonempty {w₀ inBase outBase : ℕ}
       hrel_eq ▸ T₀.headerSize_le_relOffset keys jFin
     wram_omega
   have hup_out : ∀ a, a < outBase + 3 + 3 * u.regs bJ ∨ outBase + 3 + 3 * u.regs bJ + 2 < a →
-      v.mem a = z.mem a := fun a ha => by
-    rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
+      v.mem a = z.mem a := fun a ha => by update_simp [hvm]
   have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by wram_omega
   exact ⟨hvbase, by omega,
     ⟨(hup_out _ (by omega)).trans ((hzf _ (by omega)).trans hu.hglob.1),
@@ -1151,7 +1145,7 @@ private theorem secBucketLoop_execCodeDist {w w₀ outBase relOff sliceBase : �
       Set.InjOn (multiplyShift w₀ M sd) (L.toFinset : Set (Fin (2 ^ w₀))) ∧
       SecSlotsAt M sd L outBase relOff z.mem
   have htrial : ∀ z, Is z → ∃ μ, ExecCodeDist w secTrialCode z μ (21 * 2 ^ M + 10 : ℕ) ∧
-      (∀ y ∈ μ.support, LoopStateInv (.eq bOk bZero) Is Qs y) ∧
+      (∀ y ∈ μ.support, PMF.LoopStateInv (Cond.eq bOk bZero).Holds Is Qs y) ∧
       (2⁻¹ : ℝ≥0∞) ≤ μ.toOuterMeasure {y | ¬(Cond.eq bOk bZero).Holds y} := fun z ⟨hzreg, hzf⟩ => by
     obtain ⟨μ, hdist, hsupp, hhalf⟩ := secTrialCode_execCodeDist hw₀ hw hnd hne hfit_blk hfit_slice
       hdisj hslice (by regs_frame) hzf
@@ -1166,17 +1160,17 @@ private theorem secBucketLoop_execCodeDist {w w₀ outBase relOff sliceBase : �
     · obtain ⟨hinj, hsl⟩ := hyok h1'
       exact Or.inr ⟨by simp [Cond.Holds, hy0, h1'], ⟨hyreg', hyf⟩, sd, hsd, hinj, hsl⟩
   choose! μ_s h_sd h_si h_sh using htrial
-  have hstart_inv : LoopStateInv (.eq bOk bZero) Is Qs u₃ :=
+  have hstart_inv : PMF.LoopStateInv (Cond.eq bOk bZero).Holds Is Qs u₃ :=
     Or.inl ⟨by simp [Cond.Holds, hsec.h0, hok0], fun _ _ _ _ _ _ _ => rfl, hfr0⟩
   have hloop := ExecCodeDist.loop_geometric Is Qs (p_exit := 2⁻¹) (by norm_num) (by norm_num)
     (μ_body := μ_s) (T_body := fun _ => ((21 * 2 ^ M + 10 : ℕ) : ℝ≥0∞))
     (B_body := ((21 * 2 ^ M + 10 : ℕ) : ℝ≥0∞))
     (fun z hz _ => h_sd z hz) (fun _ _ _ => le_rfl) (fun z hz _ => h_si z hz)
     (fun z hz _ => h_sh z hz) hstart_inv
-  refine ⟨loopExitPMF (.eq bOk bZero) μ_s u₃,
+  refine ⟨PMF.loopExit (Cond.eq bOk bZero).Holds μ_s u₃,
     hloop.mono (by rw [div_inv_two_eq_two_mul]; push_cast; ring_nf; exact le_rfl), fun z hz => ?_⟩
   obtain ⟨⟨_, ⟨hzreg, hzf⟩, sd, hsd, hinj, hsl⟩, _⟩ :=
-    mem_support_loopExitPMF (by norm_num) (by norm_num) (fun w hw _ => h_si w hw)
+    PMF.mem_support_loopExit (by norm_num) (fun w hw _ => h_si w hw)
       (fun w hw _ => h_sh w hw) hstart_inv hz
   exact ⟨hzreg, hzf, sd, hsd, hinj, hsl⟩
 

@@ -150,90 +150,82 @@ theorem exec_inputSetupCode (inst : Instance) {w : ℕ} (hw : inst.FitsWidth w) 
     rwa [Instance.spaceBound, hnum_eq, hnQ_def] at hsp
   have hleft_sp := input_left_space_le inst.d inst.s nL nR nQ (highPeak inst.s inst.queries)
   have hf_if : Fits w (6 + 2 * (nL + nR) + nQ) := hsp'.of_le (by omega)
-  -- Exact word-size facts for the pointer arithmetic, so `wram_exec` finds them by assumption.
-  obtain ⟨hf_2nL, hf_L, hf_2nR, hf_R⟩ : Fits w (nL + nL) ∧ Fits w (6 + (nL + nL)) ∧
-      Fits w (nR + nR) ∧ Fits w (6 + 2 * nL + (nR + nR)) := by
-    refine ⟨?_, ?_, ?_, ?_⟩ <;> exact hf_if.of_le (by omega)
+  have h51 : 5 + 2 * (nL + nR) + nQ + 1 = initFree := by omega
   -- Header decode
   dsimp only [x] at hx0 hm1 hm2 hm3 hm4 hm5
   simp only [exists_and_left]
-  wram_exec [inputSetupCode, hx0, hm1, hm2, hm3, hm5]
+  wram_exec * [inputSetupCode, hx0, hm1, hm2, hm3, hm5, h51]
   refine WP.name fun u₀ hu₀ => ?_
-  obtain ⟨hu₀d, hu₀s, hu₀fr, hu₀cdp, hu₀cdl, hu₀qc, hu₀mem⟩ :
-      u₀.regs Reg.dim = inst.d ∧ u₀.regs Reg.thresh = inst.s ∧ u₀.regs Reg.free = initFree ∧
-      u₀.regs Reg.entryPtr = 6 ∧ u₀.regs Reg.entryCount = inst.leftEntries.length ∧
-      u₀.regs Reg.queryCount = inst.queries.length ∧ u₀.mem = x.mem := by
-    rw [hu₀]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
-    all_goals wram_simp
-    omega
   -- Build left input trie
   obtain ⟨u₁, free₁, fnF, he_bL, hu₁_sav, hu₁_fr, hlo_L, hhi_L, htrF, hf_eq, hfr_L, hreg_L⟩ :=
-    exec_buildInputTrie (W := inst.weightSum) inst.leftEntries u₀ hu₀d hu₀cdp hu₀cdl hu₀fr
-      (by omega) (by omega)
+    exec_buildInputTrie (entryPtr := 6) (free := initFree) (W := inst.weightSum) inst.leftEntries u₀
+      (by wram_simp [hu₀]) (by wram_simp [hu₀]) (by wram_simp [hu₀])
+      (by wram_simp [hu₀]) (by omega) (by omega)
       (fun p hp => by
-        rw [hu₀mem, show 6 + 2 * p = 2 * p + 5 + 1 by omega]
-        simpa only [x, Instance.encode, List.cons_append, List.nil_append, List.append_assoc,
-          Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_cons_succ] using
+        rw [hu₀, show 6 + 2 * p = 2 * p + 5 + 1 by omega]
+        simpa only [Data.set_mem, Instance.encode, List.cons_append, List.nil_append,
+          List.append_assoc, Data.init_mem_succ, List.getD_eq_getElem?_getD,
+          List.getElem?_cons_succ] using
           getD_encodeEntries_append inst.leftEntries _ hp)
       (Nat.le_add_right _ _) hval (by rw [hnL_def, hif]; exact hsp'.of_le hleft_sp)
+  wram_call he_bL
+  subst hu₀
   rw [hnL_def, hif] at hhi_L
   -- Prepare right input trie
-  obtain ⟨u₂, he_pR, hu₂_tF, hu₂_cdp, hu₂_cdl, hu₂_mem⟩ : ∃ u₂,
-      ExecWithin w inputPrepRightCode u₁ u₂ 5 ∧ u₂.regs Reg.trieF = initFree ∧
-      u₂.regs Reg.entryPtr = 6 + 2 * nL ∧ u₂.regs Reg.entryCount = inst.rightEntries.length ∧
-      u₂.mem = u₁.mem := by
-    have hu₁_m4 : u₁.mem 4 = inst.rightEntries.length := by
-      rw [hfr_L 4 (Or.inl (by omega)), hu₀mem, hm4]
-    have hu₁_cdl : u₁.regs Reg.entryCount = nL := by rw [← hnL_def]; regs_frame
-    have hu₁_cdp : u₁.regs Reg.entryPtr = 6 := by regs_frame
-    wram_exec [inputPrepRightCode, hu₁_sav, hu₁_cdl, hu₁_cdp, hu₁_m4]
-    refine ⟨rfl, ?_, rfl, rfl⟩
-    wram_simp; omega
+  have hu₁_m4 : u₁.mem 4 = inst.rightEntries.length := by
+    rw [hfr_L 4 (Or.inl (by omega))]
+    exact hm4
+  have hu₁_cdl : u₁.regs Reg.entryCount = nL := by
+    rw [← hnL_def]
+    regs_frame
+  have h2nL : 6 + (nL + nL) = 6 + 2 * nL := by omega
+  wram_exec * [inputPrepRightCode, hu₁_cdl, hu₁_m4, h2nL]
+  refine WP.name fun u₂ hu₂ => ?_
   -- Build right input trie
   obtain ⟨u₃, baseFree, fnG, he_bR, hu₃_sav, hu₃_fr, hlo_R, hhi_R, htrG, hg_eq, hfr_R, hreg_R⟩ :=
-    exec_buildInputTrie (W := inst.weightSum) inst.rightEntries u₂ (by regs_frame) hu₂_cdp
-      hu₂_cdl (by regs_frame) (by omega) (by omega)
+    exec_buildInputTrie (entryPtr := 6 + 2 * nL) (free := free₁) (W := inst.weightSum)
+      inst.rightEntries u₂
+      (by rw [hu₂]; regs_frame) (by wram_simp [hu₂]) (by wram_simp [hu₂])
+      (by wram_simp [hu₂, hu₁_fr]) (by omega) (by omega)
       (fun p hp => by
-        rw [hu₂_mem, hfr_L _ (Or.inl (by omega)), hfr_L _ (Or.inl (by omega)), hu₀mem,
+        subst hu₂
+        dsimp only [Data.set_mem]
+        rw [hfr_L _ (Or.inl (by omega)), hfr_L _ (Or.inl (by omega)),
           show 6 + 2 * nL + 2 * p + 1 = 2 * p + 1 + 2 * nL + 5 + 1 by omega,
           show 6 + 2 * nL + 2 * p = 2 * p + 2 * nL + 5 + 1 by omega]
-        simpa only [x, Instance.encode, List.cons_append, List.nil_append, List.append_assoc,
-          Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_cons_succ, hnL_def,
-          length_encodeEntries, le_add_iff_nonneg_left, zero_le, List.getElem?_append_right,
-          add_tsub_cancel_right] using
+        simpa only [Data.set_mem, Instance.encode, List.cons_append, List.nil_append,
+          List.append_assoc, Data.init_mem_succ, List.getD_eq_getElem?_getD,
+          List.getElem?_cons_succ, hnL_def, length_encodeEntries, le_add_iff_nonneg_left,
+          zero_le, List.getElem?_append_right, add_tsub_cancel_right] using
           getD_encodeEntries_append inst.rightEntries (inst.queries.map setMask) hp)
       (Nat.le_add_left _ _) hval
       (by rw [hnR_def]; exact hsp'.of_le (input_right_space_le (by omega)))
+  wram_call he_bR
+  subst hu₂
   rw [hnR_def] at hhi_R
   -- Prepare solveFromTries
-  obtain ⟨u₄, he_pS, hu₄_tG, hu₄_qp, hu₄_mem⟩ : ∃ u₄, ExecWithin w inputPrepSolveCode u₃ u₄ 3 ∧
-      u₄.regs Reg.trieG = free₁ ∧ u₄.regs Reg.queryPtr = 6 + 2 * inst.numEntries ∧
-      u₄.mem = u₃.mem := by
-    have hu₃_cdl : u₃.regs Reg.entryCount = nR := by rw [← hnR_def]; regs_frame
-    have hu₃_cdp : u₃.regs Reg.entryPtr = 6 + 2 * nL := by regs_frame
-    wram_exec [inputPrepSolveCode, hu₃_sav, hu₃_cdl, hu₃_cdp]
-    refine ⟨rfl, ?_, rfl⟩
-    wram_simp [hnum_eq]; omega
+  have hu₃_cdl : u₃.regs Reg.entryCount = nR := by
+    rw [← hnR_def]
+    regs_frame
+  wram_exec * [inputPrepSolveCode, hu₃_cdl]
   have hbf_le := input_bf_le hhi_L hhi_R
-  refine WP.of_execWithin he_bL <| WP.of_execWithin (he_pR.seq (he_bR.seq he_pS))
-    ⟨by omega, ?_, ?_, baseFree,
-    by regs_frame, (Nat.zero_lt_succ _).trans_le hlo_R, initFree,
-    by regs_frame, free₁, hu₄_tG, hu₄_qp,
-    by regs_frame,
-    by omega, fun j hj => ?_, fnF, ?_, fnG,
-    by rwa [hu₄_mem], hf_eq, hg_eq,
-    hnQ_def ▸ hsp'.of_le (by dsimp only [solveSpace]; omega)⟩
-  · regs_frame
-  · regs_frame
-  · rw [hu₄_mem, hfr_R _ (Or.inl (by omega)), hu₂_mem, hfr_L _ (Or.inl (by omega)), hu₀mem,
-      hnum_eq, show 6 + 2 * (nL + nR) + j = j + 2 * nR + 2 * nL + 5 + 1 by omega]
-    simp only [x, Instance.encode, List.cons_append, List.nil_append, List.append_assoc,
+  refine ⟨by regs_frame, by regs_frame, baseFree, by regs_frame,
+    (Nat.zero_lt_succ _).trans_le hlo_R, initFree, by regs_frame, free₁, by wram_simp, ?_,
+    by regs_frame, by omega, fun j hj => ?_, fnF, ?_, fnG,
+    htrG, hf_eq, hg_eq, hnQ_def ▸ hsp'.of_le (by dsimp only [solveSpace]; omega)⟩
+  · wram_simp [hnum_eq]
+    omega
+  · dsimp only [Data.set_mem]
+    rw [hfr_R _ (Or.inl (by omega))]
+    dsimp only [Data.set_mem]
+    rw [hfr_L _ (Or.inl (by omega)), hnum_eq,
+      show 6 + 2 * (nL + nR) + j = j + 2 * nR + 2 * nL + 5 + 1 by omega]
+    simp only [Data.set_mem, Instance.encode, List.cons_append, List.nil_append, List.append_assoc,
       Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_cons_succ, hnL_def, hnR_def,
       length_encodeEntries, le_add_iff_nonneg_left, zero_le, List.getElem?_append_right,
       add_tsub_cancel_right, List.length_map, hj, getElem?_pos, List.getElem_map, Option.getD_some]
-  · rw [hu₄_mem]
-    refine (htrF.congr_below fun a ha => ?_).mono_bound (by omega)
-    rw [hfr_R a (Or.inl ha), hu₂_mem]
+  · exact (htrF.congr_below fun a ha => by
+      dsimp only [Data.set_mem]
+      exact hfr_R a (Or.inl ha)).mono_bound (by omega)
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

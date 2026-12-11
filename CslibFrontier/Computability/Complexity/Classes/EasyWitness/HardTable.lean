@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLengthVerifier
 public import CslibFrontier.Computability.MCSP.NP
 import Mathlib.Data.Set.Finite.List
 
@@ -28,6 +29,8 @@ many instances, and each has a witness of some size
 * `Cslib.Complexity.EasyWitness.lt_complexity_tableFunction_of_take`: a hard witness is a hard
   table.
 * `Cslib.Complexity.EasyWitness.exists_large_hard`: hard instances of unbounded length.
+* `Cslib.Complexity.EasyWitness.ExactLengthVerifier.exists_large_hard`: the same for the
+  truth-table witnesses of a verifier.
 
 ## References
 
@@ -85,5 +88,38 @@ theorem exists_large_hard {H : Set (List Bool)} {E : List Bool → ℕ → Prop}
   by_contra hlt
   have hmx : m x ≤ hfin.toFinset.sup m := Finset.le_sup (f := m) (by simpa using hlt)
   exact hx (hEmono _ _ _ (hmx.trans ((le_max_right _ _).trans (hs _ _))) (hm x hxH))
+
+/-- **Instances of a verifier without small witness circuits have unbounded length.** Suppose
+that for every `c` some `x` has a witness that `V` accepts, but none made of the first `ℓ x` bits of
+the truth table of a function with at most `s c x` gates, where `ℓ = V.witnessLen`, `s` is monotone
+in `c` and `c ≤ s c x`. Then for every `c` and `N₀` such an `x` has length at least `N₀` and no such
+witness of size `s c x`. -/
+theorem ExactLengthVerifier.exists_large_hard (V : ExactLengthVerifier) {s : ℕ → List Bool → ℕ}
+    (hs : ∀ c x, c ≤ s c x) (hsmono : ∀ c c' x, c ≤ c' → s c x ≤ s c' x)
+    (hfail : ∀ c : ℕ, ∃ x y : List Bool, y.length = V.witnessLen x ∧ V.verify (x, y) = true ∧
+      ∀ f : BooleanFunction (Nat.clog 2 (V.witnessLen x)),
+        complexity interpretation (single f) ≤ s c x →
+        V.verify (x, (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen x)) ≠ true)
+    (c N₀ : ℕ) :
+    ∃ x : List Bool, (∃ y, y.length = V.witnessLen x ∧ V.verify (x, y) = true) ∧
+      N₀ ≤ x.length ∧
+      ∀ f : BooleanFunction (Nat.clog 2 (V.witnessLen x)),
+        complexity interpretation (single f) ≤ s c x →
+        ¬ V.verify (x, (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen x)) = true := by
+  obtain ⟨x, hxH, hxN, hx⟩ := EasyWitness.exists_large_hard
+    (H := {x | ∃ y, y.length = V.witnessLen x ∧ V.verify (x, y) = true})
+    (E := fun x s => ∃ f : BooleanFunction (Nat.clog 2 (V.witnessLen x)),
+      complexity interpretation (single f) ≤ s ∧
+        V.verify (x, (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen x)) = true)
+    (fun x ⟨y, hy, hVy⟩ => by
+      obtain ⟨T, hT, hTy⟩ := exists_take_eq hy
+      refine ⟨_, MCSP.tableFunction _ T, le_rfl, ?_⟩
+      rw [MCSP.ofFn_truthTable_tableFunction hT, hTy]
+      exact hVy)
+    (fun _ _ _ hs ⟨f, hf, hfV⟩ => ⟨f, hf.trans hs, hfV⟩) hs hsmono
+    (fun c => by
+      obtain ⟨x, y, hy, hVy, hx⟩ := hfail c
+      exact ⟨x, ⟨y, hy, hVy⟩, fun ⟨f, hf, hfV⟩ => hx f hf hfV⟩) c N₀
+  exact ⟨x, hxH, hxN, fun f hf hfV => hx ⟨f, hf, hfV⟩⟩
 
 end Cslib.Complexity.EasyWitness

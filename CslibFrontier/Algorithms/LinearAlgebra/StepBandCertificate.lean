@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.StepResponse
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Data.List.GetD
 
@@ -46,7 +47,7 @@ output at `tₖ` then lies within `g rₖ` of `C (x∞ + cₖ)`.
 
 Between grid points the derivative of `y` is `C A z t = C exp (t A) (B v)`, so the decay
 certificate bounds it by `√(γ e^{-2 α tₖ} (B v)ᵀ P (B v)) ≤ sₖ` on `[tₖ, ∞)`; the check uses
-`expLower`, a rational lower bound for `e^{2 α tₖ}`. The row bounds must contain both endpoint
+`Real.expLower`, a rational lower bound for `e^{2 α tₖ}`. The row bounds must contain both endpoint
 enclosures widened by `sₖ h / 2`. After `t_N`, `|y t - C x∞| ≤ g ‖z t‖_P ≤ g (‖c_N‖_P + r_N)`,
 checked through squares.
 
@@ -284,10 +285,8 @@ theorem Encloses.le_of_maxLe {b : StepBand} (h : b.Encloses y) {M : ℚ} (hM : b
 private theorem abs_sub_le_of_row {r : BandRow} {yf ε : ℚ} {x : ℝ}
     (h1 : yf - ε ≤ r.lo) (h2 : r.hi ≤ yf + ε) (hx : (r.lo : ℝ) ≤ x ∧ x ≤ r.hi) :
     |x - yf| ≤ ε := by
-  have h1 : ((yf - ε : ℚ) : ℝ) ≤ r.lo := by exact_mod_cast h1
-  have h2 : (r.hi : ℝ) ≤ ((yf + ε : ℚ) : ℝ) := by exact_mod_cast h2
-  push_cast at h1 h2
-  rw [abs_le]; constructor <;> linarith [hx.1, hx.2]
+  rw [abs_le]
+  constructor <;> cast_linarith only [h1, h2, hx.1, hx.2]
 
 /-- **Settling, from the band.** If `b` encloses `y` and `b.settles yf ε Ts`, then
 `|y t - yf| ≤ ε` for every `t ≥ Ts`. -/
@@ -566,7 +565,7 @@ structure StepBandCert where
   g : ℚ
   /-- The Taylor order `K`. -/
   order : ℕ
-  /-- The number of terms of `expLower` in the slope checks. -/
+  /-- The number of terms of `Real.expLower` in the slope checks. -/
   expTerms : ℕ
   /-- The data at the grid times, one per row of the band. -/
   points : List GridPoint
@@ -603,7 +602,7 @@ its check runs, so a failed check skips the arithmetic of the later ones. -/
     ⟨"the slope bound must be nonnegative", "0", "s", fun _ => ⟨0, q.s, false⟩⟩,
     ⟨"the slope bound must cover the slope bound of the decay certificate",
       "γ (B v)ᵀ P (B v)", "s² expLower (2 α t)", fun _ =>
-        ⟨c.slopeEnergy G v, q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t), false⟩⟩,
+        ⟨c.slopeEnergy G v, q.s ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * b.t), false⟩⟩,
     ⟨"the row's lower bound must fit the enclosure at the start of the step",
       "lo + s h / 2", "y(t) - g r", fun _ => ⟨b.lo + w (), y₁ () - c.g * q.r, false⟩⟩,
     ⟨"the row's lower bound must fit the enclosure at the end of the step",
@@ -625,7 +624,7 @@ theorem stepOk_iff (b b' : BandRow) (q q' : GridPoint) : c.stepOk G v o b b' q q
     0 < b'.t - b.t ∧ 0 ≤ q'.r - q.r ∧
     2 * (quadForm n c.decay.P (vecLin n 1 (-1) (taylor n G.A (b'.t - b.t) c.order q.c).1 q'.c) +
         quadForm n c.decay.P (taylor n G.A (b'.t - b.t) c.order q.c).2) ≤ (q'.r - q.r) ^ 2 ∧
-    0 ≤ q.s ∧ c.slopeEnergy G v ≤ q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t) ∧
+    0 ≤ q.s ∧ c.slopeEnergy G v ≤ q.s ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * b.t) ∧
     b.lo + q.s * (b'.t - b.t) / 2 ≤ c.yinf G o + outDev G o q.c - c.g * q.r ∧
     b.lo + q.s * (b'.t - b.t) / 2 ≤ c.yinf G o + outDev G o q'.c - c.g * q'.r ∧
     c.yinf G o + outDev G o q.c + c.g * q.r ≤ b.hi - q.s * (b'.t - b.t) / 2 ∧
@@ -785,7 +784,8 @@ private theorem hasDerivWithinAt_Yc {t : ℝ} (ht : 0 ≤ t) :
 omit hF in
 /-- The slope bound on `[t, ∞)`. -/
 private theorem abs_slope_le {t s : ℝ} {tq sq : ℚ} (htq : (tq : ℝ) = t) (ht : 0 ≤ t)
-    (hs : 0 ≤ sq) (hchk : c.slopeEnergy G v ≤ sq ^ 2 * expLower c.expTerms (2 * c.decay.α * tq))
+    (hs : 0 ≤ sq)
+    (hchk : c.slopeEnergy G v ≤ sq ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * tq))
     (hst : (sq : ℝ) = s) {σ : ℝ} (hσ : t ≤ σ) :
     |(G.toSystem.C *ᵥ (exp (σ • G.toSystem.A) *ᵥ (G.toSystem.B *ᵥ realOfList m v))) o| ≤ s := by
   subst htq hst
@@ -841,8 +841,7 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
   have hz' : energyNorm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
     have := taylorStep_nrm_le hF hI c.order hh.le hz hδ hchk
     rw [← zc_add, htt] at this
-    push_cast at this
-    linarith
+    cast_linarith only [this]
   have hlt : (b.t : ℝ) ≤ b'.t := by exact_mod_cast (show b.t ≤ b'.t by linarith)
   refine ⟨hlt, fun t ht => ?_, hz'⟩
   have e₁ := abs_Yc_sub_le hF hI hγ hg (o := o) hz
@@ -864,22 +863,12 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
     abs_of_nonneg (sub_nonneg.2 ht.1 : (0 : ℝ) ≤ t - b.t)] at m₁
   rw [Real.norm_eq_abs, Real.norm_eq_abs,
     abs_of_nonneg (sub_nonneg.2 ht.2 : (0 : ℝ) ≤ b'.t - t)] at m₂
-  have hl₁ : ((b.lo + q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) ≤
-      ((c.yinf G o + outDev G o q.c - c.g * q.r : ℚ) : ℝ) := by exact_mod_cast hl₁
-  have hl₂ : ((b.lo + q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) ≤
-      ((c.yinf G o + outDev G o q'.c - c.g * q'.r : ℚ) : ℝ) := by exact_mod_cast hl₂
-  have hu₁ : ((c.yinf G o + outDev G o q.c + c.g * q.r : ℚ) : ℝ) ≤
-      ((b.hi - q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) := by exact_mod_cast hu₁
-  have hu₂ : ((c.yinf G o + outDev G o q'.c + c.g * q'.r : ℚ) : ℝ) ≤
-      ((b.hi - q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) := by exact_mod_cast hu₂
-  push_cast at hl₁ hl₂ hu₁ hu₂ e₁ e₂
   rw [abs_le] at e₁ e₂ m₁ m₂
-  have hs' : (0 : ℝ) ≤ q.s := by exact_mod_cast hs
   rcases le_total (t - b.t) ((b'.t - b.t) / 2) with hc | hc
-  · have : (q.s : ℝ) * (t - b.t) ≤ q.s * (b'.t - b.t) / 2 := by nlinarith
-    constructor <;> linarith [e₁.1, e₁.2, m₁.1, m₁.2]
-  · have : (q.s : ℝ) * (b'.t - t) ≤ q.s * (b'.t - b.t) / 2 := by nlinarith
-    constructor <;> linarith [e₂.1, e₂.2, m₂.1, m₂.2]
+  · have : (q.s : ℝ) * (t - b.t) ≤ q.s * (b'.t - b.t) / 2 := by cast_nlinarith only [hs, hc]
+    constructor <;> cast_linarith only [hl₁, hu₁, e₁.1, e₁.2, m₁.1, m₁.2, this]
+  · have : (q.s : ℝ) * (b'.t - t) ≤ q.s * (b'.t - b.t) / 2 := by cast_nlinarith only [hs, hc]
+    constructor <;> cast_linarith only [hl₂, hu₂, e₂.1, e₂.2, m₂.1, m₂.2, this]
 
 omit hX in
 /-- An accepted last row bounds the response from its time on. -/
@@ -905,10 +894,9 @@ private theorem tail_encl {b : BandRow} {q : GridPoint}
     (mul_le_mul_of_nonneg_left hn hg')
   have e₁ := hgc _ h₁ h₃
   have e₂ := hgc _ h₂ h₄
-  push_cast at e₁ e₂
   rw [abs_le] at hout
   simp only [Yc]
-  constructor <;> nlinarith [hout.1, hout.2]
+  constructor <;> cast_nlinarith only [e₁, e₂, hout.1, hout.2]
 
 /-- The induction along the rows. -/
 private theorem rows_encl : ∀ {rows : List BandRow} {pts : List GridPoint} {b : BandRow}
@@ -1265,7 +1253,7 @@ variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o :
   decide (0 < h) && decide (0 ≤ δ) && decide (0 < q.D) && decide (0 < q'.D) &&
     tayOkZ n z.A z.a z.P z.p c.order h q.c q.D q'.c q'.D δ &&
     decide (0 ≤ q.s) &&
-    decide (c.slopeEnergy G v ≤ q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t)) &&
+    decide (c.slopeEnergy G v ≤ q.s ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * b.t)) &&
     decide (b.lo + w ≤ y₁ - c.g * q.r) && decide (b.lo + w ≤ y₂ - c.g * q'.r) &&
     decide (y₁ + c.g * q.r ≤ b.hi - w) && decide (y₂ + c.g * q'.r ≤ b.hi - w)
 
