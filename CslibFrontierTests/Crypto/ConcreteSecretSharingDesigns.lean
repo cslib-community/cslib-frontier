@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.DesignsConcrete
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases
@@ -190,7 +191,8 @@ private theorem biased_zmod2_statisticallyPrivate :
   let kToB : (Fin 1 → ZMod 2) → Bool := fun f => f 0 == 1
   have hleft : Function.LeftInverse kToB bToK := fun b => by cases b <;> decide
   have hright : Function.RightInverse kToB bToK := fun f => by
-    ext i; fin_cases i
+    ext i
+    fin_cases i
     rcases (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) (f 0) with hf0 | hf0 <;>
       simp [bToK, kToB, hf0]
   have hdistB : dist biasedKeyZMod2 (PMF.uniformOfFintype (Fin 1 → ZMod 2)) ≤ (3 / 10 : ℝ) := by
@@ -360,43 +362,34 @@ example :
       Game.succProbability (game guess3 0) = (5 : ℝ≥0)⁻¹ ∧
       ¬ Game.SuccWithin game WithinConstOrAffineGuess (fun _ _ => (6 : ℝ≥0)⁻¹) := by
   intro d S guess3 game
+  have hP :
+      PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5) ∈
+        (S.composeDesign d).sources := by
+    change PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5) ∈
+      ({PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5)} : Set _)
+    exact Set.mem_singleton _
+  have hs : ¬ (S.composeDesign d).access.authorized {1} := by
+    change ¬ (AccessStructure.threshold (Fin 2) 2).authorized {1}
+    decide
   have hup := accessScheme_guess_succWithin (fun _ => S.composeDesign d)
     (fun _ => PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5))
-    (fun _ => by
-      change PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5) ∈
-        ({PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5)} : Set _)
-      exact Set.mem_singleton _)
-    (fun _ => {1})
-    (fun _ => by change ¬ (AccessStructure.threshold (Fin 2) 2).authorized {1}; decide)
-    WithinConstOrAffineGuess
+    (fun _ => hP) (fun _ => {1}) (fun _ => hs) WithinConstOrAffineGuess
   have hg3 : WithinConstOrAffineGuess 0 0 guess3 :=
     ⟨3, fun _ _ => by simp [guess3]⟩
   have hprob : Game.succProbability (game guess3 0) = (5 : ℝ≥0)⁻¹ := by
-    have htrue : game guess3 0 true = (5 : ℝ≥0∞)⁻¹ := by
-      simp only [game, guess3, AccessScheme.viewDist, AccessStructure.viewDistOf, PMF.map_comp,
-        Function.comp_def, PMF.bind_apply]
-      rw [tsum_eq_single (3 : ZMod 5)]
-      · simp only [decide_true, PMF.map_apply, ↓reduceIte, PMF.uniformOfFintype_apply,
-          ZMod.card, Nat.cast_ofNat]
-        rw [tsum_fintype, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-            (ENNReal.natCast_ne_top _), mul_one]
-      · intro x hx
-        simp [Ne.symm hx]
+    have htrue := (S.composeDesign d).bind_viewDist_map_decide_eq_true_of_not_authorized
+      hP hs (guess3 0)
+    change game guess3 0 true = (Fintype.card (ZMod 5) : ℝ≥0∞)⁻¹ at htrue
     rw [Game.succProbability, htrue]
-    norm_num [ENNReal.toNNReal_ofNat]
+    norm_num [ZMod.card, ENNReal.toNNReal_ofNat]
   refine ⟨hup, hprob, Game.SuccWithin.not_of_lt 0 0 guess3 hg3 ?_⟩
   rw [hprob]
   norm_num
 
 private theorem additive_zmod5_threshold2 :
     (additiveUniformAccessScheme 1 (ZMod 5)).access = AccessStructure.threshold (Fin 2) 2 := by
-  ext s
-  simp only [additiveUniformAccessScheme_access, additiveAccessStructure_authorized_iff,
-    AccessStructure.threshold_authorized_iff]
-  have hle : s.card ≤ (Finset.univ : Finset (Fin 2)).card := s.card_le_univ
-  simp only [Finset.card_univ, Fintype.card_fin] at hle
-  exact ⟨fun h => by simp [h], fun h => Finset.eq_univ_of_card s (by rw [Fintype.card_fin]; omega)⟩
+  rw [additiveUniformAccessScheme_access]
+  rfl
 
 example :
     let assignConst : Fin 3 → Finset (Fin 2) := fun _ => {0}
