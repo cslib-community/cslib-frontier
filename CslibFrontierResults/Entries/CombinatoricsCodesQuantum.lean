@@ -27,11 +27,7 @@ register_result "bgk-1d-magic-square-shallow-advantage" where
       theorem := "Definition 1, Theorem 2, Lemma 3, Theorem 4, and Lemmas 6–8 (1D Magic Square \
         shallow quantum advantage)",
       locator := "arXiv:1904.01502v1 (2 Apr 2019, 55 pp., SHA-256 cc631943), Sections II.B–II.C, \
-        pp. 10–18" },
-    { paper := BravyiGossetKonig2018,
-      theorem := "Section 1 and Theorems 1–2 (2D shallow-circuit advantage framework)",
-      locator := "arXiv:1704.00690v1 (3 Apr 2017, 23 pp., SHA-256 7b7c6331), §1 pp. 1–3 and §3 \
-        Thms. 1–2 pp. 9–10" }
+        pp. 9–18 (Def. 1–Lemma 8 on pp. 10–18)" }
   ]
   theorems := [
     Cslib.Quantum.bgkCircuit_measure_accepts_eq_one,
@@ -48,11 +44,10 @@ register_result "bgk-1d-magic-square-shallow-advantage" where
   review := .agentReviewed
   reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
     review) against BravyiGossetKonigTomamichel2020 https://arxiv.org/pdf/1904.01502v1 (55 pp., \
-    SHA-256 cc631943, §II.B Def. 1 pp. 10–11, Thm. 2 p. 11, Lemma 3 pp. 11–13; §II.C Thm. 4 \
-    p. 13, Lemma 6 p. 15, Lemma 7 p. 16, Lemma 8 pp. 17–18) and BravyiGossetKonig2018 \
-    https://arxiv.org/pdf/1704.00690v1 (23 pp., SHA-256 7b7c6331, §1 pp. 1–3, §3 Thms. 1–2 \
-    pp. 9–10). Paywalled Mermin1990 and Peres1990 moved out of sources as historical credit for \
-    the magic-square game. Verified bgkCircuit_measure_accepts_eq_one, \
+    SHA-256 cc631943, §II.B–II.C pp. 9–18: Def. 1 pp. 10–11, Thm. 2 p. 11, Lemma 3 pp. 11–13; \
+    §II.C Thm. 4 p. 13, Lemma 6 p. 15, Lemma 7 p. 16, Lemma 8 pp. 17–18). BravyiGossetKonig2018 \
+    (2D HLF framework, not formalized here) and paywalled Mermin1990 and Peres1990 moved out of \
+    sources as background credit. Verified bgkCircuit_measure_accepts_eq_one, \
     bgkCoherentCircuit_measure_accepts_eq_one, bgk_booleanCircuit_depth_lower_bound, \
     bgk_booleanCircuit_avg_win_le, bgk_randomizedBooleanCircuit_avg_win_le, and all 3 lightcone \
     corollaries."
@@ -61,17 +56,18 @@ register_result "bgk-1d-magic-square-shallow-advantage" where
     input-independent depth-6 arity-5 circuit solve the relation with probability 1, whereas \
     any fan-in-2 De Morgan Boolean circuit (or randomized distribution thereof) of depth d has \
     uniform average win probability at most 8/9 + 4 * (2^d)^2 / (9 * (N - 1)), forcing \
-    N <= 4 * 4^d + 1 for exact solution. Historical magic-square game credit: Mermin (1990) and \
-    Peres (1990) (paywalled, not in sources)."
+    N <= 4 * 4^d + 1 for exact solution. Background credit: Bravyi–Gosset–König (2018; 2D \
+    Hidden Linear Function problem not formalized here), Mermin (1990), and Peres (1990) \
+    (not in sources)."
 
 register_result "dias-da-silva-hamidoune-restricted-sumsets" where
   title := "Alon-Nathanson-Ruzsa and Dias da Silva-Hamidoune restricted sumset lower bounds"
   topic := "combinatorics"
   sources := [
     { paper := AlonNathansonRuzsa1996,
-      theorem := "Proposition 1.2, Theorem 1.3, Theorem 2.1, Theorem 3.2, and Theorem 3.3",
-      locator := "Author copy anrf3.pdf (Princeton, 13 pp., SHA-256 aca9b870), §1 p. 2, §2 \
-        pp. 2–4, and §3 pp. 6–7" },
+      theorem := "Theorem 1.3, Theorem 2.1, and Theorem 3.3",
+      locator := "Author copy anrf3.pdf (Princeton, 13 pp., SHA-256 aca9b870), §1 p. 2 (Thm. \
+        1.3), §2 pp. 2–4 (Thm. 2.1), and §3 p. 7 (Thm. 3.3)" },
     { paper := AlonNathansonRuzsa1995,
       theorem := "Theorem 1 and Theorem 2 (Erdős–Heilbronn polynomial method)",
       locator := "Author copy annr3.pdf (Princeton, 7 pp., SHA-256 828752d1), pp. 3–5 (Thm. 1 \
@@ -98,17 +94,18 @@ register_result "dias-da-silva-hamidoune-restricted-sumsets" where
   review := .agentReviewed
   reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
     review) against AlonNathansonRuzsa1996 https://web.math.princeton.edu/~nalon/PDFS/anrf3.pdf \
-    (13 pp., SHA-256 aca9b870, §1 Prop. 1.2 & Thm. 1.3 p. 2, §2 Thm. 2.1 pp. 2–4, §3 Thms. \
-    3.2–3.3 pp. 6–7) and AlonNathansonRuzsa1995 \
-    https://web.math.princeton.edu/~nalon/PDFS/annr3.pdf (7 pp., SHA-256 828752d1, Thm. 1 \
-    pp. 3–4, Thm. 2 p. 5). Paywalled DiasDaSilvaHamidoune1994 (original exterior-algebra proof) \
-    and historical Erdős–Heilbronn credit moved out of sources. Verified all 8 primary theorems \
-    and 6 corollaries."
+    (13 pp., SHA-256 aca9b870, §1 Thm. 1.3 p. 2, §2 Thm. 2.1 pp. 2–4, §3 Thm. 3.3 p. 7) and \
+    AlonNathansonRuzsa1995 https://web.math.princeton.edu/~nalon/PDFS/annr3.pdf (7 pp., SHA-256 \
+    828752d1, Thm. 1 pp. 3–4, Thm. 2 p. 5). Paywalled DiasDaSilvaHamidoune1994 (original \
+    exterior-algebra proof) and historical Erdős–Heilbronn credit moved out of sources. \
+    Verified all 8 primary theorems and 6 corollaries."
   scope := "Over any field of prime characteristic p or characteristic 0 (generalizing the \
     papers' Z/pZ statements), proves the general Alon-Nathanson-Ruzsa polynomial-restricted \
     sumset bound via Combinatorial Nullstellensatz and deduces the Erdős-Heilbronn and k-fold \
     Dias da Silva-Hamidoune lower bounds min(p, k * |A| - k^2 + 1) together with weighted \
-    variants and exact composite ZMod n characterizations. Historical credit: Dias da \
+    variants and exact composite ZMod n characterizations. The 2-set case is covered by \
+    AlonNathansonRuzsa1995 Theorem 1; the general (k + 1)-set Proposition 1.2 and Theorem 3.2 \
+    of AlonNathansonRuzsa1996 are not formalized here. Historical credit: Dias da \
     Silva–Hamidoune (1994, paywalled) and the Erdős–Heilbronn conjecture."
 
 register_result "alon-list-snevily-latin-transversals" where
@@ -186,11 +183,11 @@ register_result "ellenberg-gijswijt-cap-set-bound" where
   topic := "combinatorics"
   sources := [
     { paper := EllenbergGijswijt2017,
-      theorem := "Proposition 2, Theorem 4, and Corollary 5",
+      theorem := "Theorem 4 (prime-field 3-AP case) and Corollary 5",
       locator := "arXiv:1605.09223v1 (30 May 2016, 4 pp., SHA-256 3cd77dda), pp. 2–3" },
     { paper := BlasiakChurchCohnGrochowNaslundSawinUmans2017,
-      theorem := "Theorem A', Definition 3.1, Proposition 4.8, and Theorem 4.14 (prime-field \
-        case)",
+      theorem := "Definition 3.1, Proposition 4.8, and Theorem A' / Theorem 4.14 (prime-field \
+        monomial-count bound)",
       locator := "Discrete Analysis 2017:3 / arXiv:1605.06702v4 (14 Jan 2017, 27 pp., SHA-256 \
         c93f9682), §1 p. 2, §3 p. 5, §4.2 pp. 15–18, and §4.4 pp. 22–23" }
   ]
@@ -208,18 +205,19 @@ register_result "ellenberg-gijswijt-cap-set-bound" where
   review := .agentReviewed
   reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
     review) against EllenbergGijswijt2017 https://arxiv.org/pdf/1605.09223v1 (4 pp., SHA-256 \
-    3cd77dda, Prop. 2 p. 2, Thm. 4 pp. 2–3, Cor. 5 p. 3) and \
-    BlasiakChurchCohnGrochowNaslundSawinUmans2017 https://arxiv.org/pdf/1605.06702v4 (27 pp., \
-    SHA-256 c93f9682, §1 Thm. A' p. 2, §3 Def. 3.1 p. 5, §4.2 Lemma 4.7 pp. 15–16 & Prop. 4.8 \
-    p. 18, §4.4 Thm. 4.14 pp. 22–23). Pellegrino1970 moved out of sources as historical credit \
-    for the 20-cap in (ZMod 3)^4. Verified all 5 primary theorems and 2 corollaries."
+    3cd77dda, Thm. 4 pp. 2–3, Cor. 5 p. 3) and BlasiakChurchCohnGrochowNaslundSawinUmans2017 \
+    https://arxiv.org/pdf/1605.06702v4 (27 pp., SHA-256 c93f9682, §1 Thm. A' p. 2, §3 Def. 3.1 \
+    p. 5, §4.2 Lemma 4.7 pp. 15–16 & Prop. 4.8 p. 18, §4.4 Thm. 4.14 pp. 22–23). Pellegrino1970 \
+    moved out of sources as historical credit for the 20-cap in (ZMod 3)^4. Verified all 5 \
+    primary theorems and 2 corollaries."
   scope := "Specialized to prime fields ZMod p (rather than general prime-power fields F_q). \
     Bounds tri-colored sum-free sets for every prime p >= 2 and ThreeAPFree subsets of \
     (ZMod p)^n for every odd prime p by 3 * lowDegMonomialCount p n, giving division-free \
-    20^n * m <= 3 * (19p)^n for tri-colored sum-free sets (universal rational-free base vs \
-    BCCGNU's J(q)^n), 5625^n * |A|^3 <= 27 * 117649^n on (ZMod 3)^n, and 25^n * |A| <= \
-    3 * (23p)^n universally, paired with Pellegrino's 20-cap in (ZMod 3)^4 (historical credit: \
-    Pellegrino 1970, not in sources) and 20^m product-cap lower bounds."
+    20^n * m <= 3 * (19p)^n for tri-colored sum-free sets (universal rational-free factor \
+    19/20 = 0.95 vs BCCGNU's e^{-δ} ≈ 0.94494 and J(q)^n), 5625^n * |A|^3 <= 27 * 117649^n on \
+    (ZMod 3)^n, and 25^n * |A| <= 3 * (23p)^n universally, paired with Pellegrino's 20-cap in \
+    (ZMod 3)^4 (historical credit: Pellegrino 1970, not in sources) and 20^m product-cap lower \
+    bounds."
 
 register_result "croot-lev-pach-zmod4-three-ap-free" where
   title := "Croot-Lev-Pach exponential 3-AP-free bound in (Z/4Z)^n"

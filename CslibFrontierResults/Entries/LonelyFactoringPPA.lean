@@ -48,9 +48,9 @@ register_result "buresh-oppenheim-sqrt-neg-one-factoring-ppa" where
   topic := "search problems"
   sources := [
     { paper := Jerabek2016,
-      theorem := "Theorem 3.4, Definition 4.4, Lemma 4.5 (FacRoot_{-1} in PPA), and Example 4.6",
-      locator := "arXiv:1207.5220v3 (28 Jul 2015, 24 pp., SHA-256 83df89e1), §1 p. 1, §3 Thm. \
-        3.4 p. 8, and §4.2 Def. 4.4 / Lemma 4.5 / Ex. 4.6 p. 16" }
+      theorem := "Definition 4.4 and Lemma 4.5 (FacRoot_{-1} in PPA)",
+      locator := "arXiv:1207.5220v3 (28 Jul 2015, 24 pp., SHA-256 83df89e1), §1 p. 1 and §4.2 \
+        Def. 4.4 / Lemma 4.5 p. 16" }
   ]
   theorems := [
     Cslib.Complexity.NontrivialFactorRel_searchReducible_SqCongruenceRel,
@@ -62,15 +62,15 @@ register_result "buresh-oppenheim-sqrt-neg-one-factoring-ppa" where
   review := .agentReviewed
   reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
     review) against Jerabek2016 https://arxiv.org/pdf/1207.5220v3 (24 pp., SHA-256 83df89e1, \
-    §1 p. 1, §3 Thm. 3.4 p. 8, §4.2 Def. 4.4, Lemma 4.5, Ex. 4.6 p. 16). Unpublished \
-    BureshOppenheim2006 (UToronto URL 404) moved out of sources as historical credit (also cited \
-    in Jerabek §1 p. 1 and §4.2 p. 16). Verified SqrtNegOneOrFactor, NontrivialFactorRel, \
-    SqCongruenceRel, and all 5 theorems."
+    §1 p. 1, §4.2 Def. 4.4 & Lemma 4.5 p. 16). Unpublished BureshOppenheim2006 (UToronto URL \
+    404) moved out of sources as historical credit (also cited in Jerabek §1 p. 1 and §4.2 \
+    p. 16). Verified SqrtNegOneOrFactor, NontrivialFactorRel, SqCongruenceRel, and all 5 \
+    theorems."
   scope := "Formalizes the deterministic a = -1, N ≡ 1 [MOD 4] special case of square-root or \
     factoring in PPA (Buresh-Oppenheim 2006; summarized in Jeřábek 2016): \
     SqrtNegOneOrFactor ∈ PPA encNat on binary natural numbers, forcing a proper factor whenever \
     -1 is a non-square in ZMod N (including Blum semiprimes N = p * q with p ≡ q ≡ 3 [MOD 4]) \
     and recovering a square root of -1 when N = p ≡ 1 [MOD 4] is prime, together with the Levin \
     reduction NontrivialFactorRel_searchReducible_SqCongruenceRel. General modular square-root \
-    factoring in PPA for arbitrary odd N and Jacobi symbol (a / N) = 1 and randomized reductions \
-    from general factoring are not formalized here."
+    factoring in PPA for arbitrary odd N and Jacobi symbol (a / N) = 1 (Jeřábek Theorem 3.4) \
+    and randomized reductions from general factoring are not formalized here."

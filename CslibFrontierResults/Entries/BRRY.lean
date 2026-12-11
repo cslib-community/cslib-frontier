@@ -41,6 +41,5 @@ register_result "brry-regular-robp-prg" where
     proves its distributional security (Generator.Secure) at error (2 ^ d)⁻¹ against ordered \
     regular read-once branching programs of width w and length 2 ^ k (using \
     Regular.totalWeight_le_half_sq from BranchingProgram/Regular.lean for BRRY Lemma 5 in the \
-    UW author copy / Lemma 4 in ECCC TR10-035). Scope is distributional PRG security only \
-    (makes no claim about uniform logspace or MultiTapeTM evaluation complexity, matching \
-    PRG/INW.lean)."
+    UW author copy). Scope is distributional PRG security only (makes no claim about uniform \
+    logspace or MultiTapeTM evaluation complexity, matching PRG/INW.lean)."

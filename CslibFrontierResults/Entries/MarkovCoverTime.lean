@@ -21,10 +21,9 @@ register_result "akllr-random-walk-commute-and-cover-time" where
       locator := "UC Berkeley Memo UCB/ERL M79/54 (Aug 1979, 8 pp., SHA-256 f29765eb), §2 \
         printed p. 2 (PDF p. 4)" },
     { paper := LevinPeres2017,
-      theorem := "Proposition 10.7 (Commute Time Identity) and Theorem 11.5 (Spanning Tree Bound \
-        for Cover Time)",
-      locator := "2nd ed. mcmt2e.pdf (UOregon, 461 pp., SHA-256 9ef39f94), §10.3 printed p. 132 \
-        (PDF p. 148) and §11.4 printed pp. 154–155 (PDF pp. 170–171)" }
+      theorem := "Theorem 11.5 (outer spanning-tree cover-time bound t_cov ≤ 2(n - 1)|E|)",
+      locator := "2nd ed. mcmt2e.pdf (UOregon, 461 pp., SHA-256 9ef39f94), §11.4 printed \
+        pp. 154–155 (PDF pp. 170–171)" }
   ]
   theorems := [
     Cslib.Probability.MarkovChain.commuteTime_randomWalk_le_of_adj,
@@ -37,11 +36,12 @@ register_result "akllr-random-walk-commute-and-cover-time" where
     review) against AleliunasEtAl1979 \
     https://www2.eecs.berkeley.edu/Pubs/TechRpts/1979/Archive/ERL-m-79-54.pdf (8 pp., SHA-256 \
     f29765eb, §2 Lemma 2 & Thm. 4 printed p. 2 / PDF p. 4) and LevinPeres2017 \
-    https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf (461 pp., SHA-256 9ef39f94, §10.3 Prop. \
-    10.7 printed p. 132 / PDF p. 148, §11.4 Thm. 11.5 printed pp. 154–155 / PDF pp. 170–171). \
-    Verified visitTime, commuteTime, coverTime, and all 4 registered theorems."
+    https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf (461 pp., SHA-256 9ef39f94, §11.4 Thm. \
+    11.5 printed pp. 154–155 / PDF pp. 170–171). Verified visitTime, commuteTime, coverTime, \
+    and all 4 registered theorems."
   scope := "Simple random walk G.randomWalk on finite connected SimpleGraph V with exact \
     ℝ≥0∞-valued tail-sum visit, commute, and cover times (visitTime, commuteTime, coverTime). \
     Proves subadditivity visitTime_insert_le, Markov's inequality mul_coverSurvival_le_coverTime, \
     the sharp adjacent commute-time bound ≤ 2 |E|, and the spanning-tree cover-time bound \
-    ≤ 2 |E| (|V| - 1) from any start vertex s."
+    ≤ 2 |E| (|V| - 1) from any start vertex s. Electrical-network effective resistance and the \
+    exact commute-time identity (LevinPeres2017 Proposition 10.7) are not formalized here."

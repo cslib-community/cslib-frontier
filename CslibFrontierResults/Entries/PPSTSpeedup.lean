@@ -73,4 +73,5 @@ register_result "ppst-dtime-sigma-four-speedup" where
     every t : ℕ → ℕ with no time-constructibility hypothesis and without assuming t n ≥ n \
     (the explicit n + term absorbs linear input reading). \
     DTIME_mul_logStar_subset_SigmaFourTIME_id derives the linear-time corollary \
-    DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ SigmaKTIME 4 encBits id."
+    DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ SigmaKTIME 4 encBits id. Theorem 4.3's \
+    strict linear-time separation Δ_0(n) ⊊ Σ_{1,2}(n) is not formalized here."
