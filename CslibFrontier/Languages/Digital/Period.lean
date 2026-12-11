@@ -104,8 +104,10 @@ private theorem companion_mulVec_last (y : Fin n → Bool) (hn : 0 < n) :
 `C ^ n + sum_{j < n} c_j C ^ j = 0` for `C = companion n c`. In Fibonacci form the register holds
 consecutive terms of a sequence satisfying the recurrence, which gives the identity on every
 state. -/
-theorem aeval_companion_sum (hn : 0 < n) :
+theorem aeval_companion_sum :
     companion n c ^ n + ∑ j ∈ Finset.range n, (c j : Bool) • companion n c ^ j = 0 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · ext i; exact Fin.elim0 i
   set C := companion n c
   -- a matrix that kills every vector is zero
   suffices H : ∀ x : Fin n → Bool,
@@ -161,17 +163,37 @@ private theorem map_polyOfCode {p : ℕ} (hn : p.log2 = n) (hn0 : 0 < n) :
     rfl
 
 /-- **The Fibonacci companion matrix of a code `p` of degree `n` satisfies `p`** over the bits. -/
-theorem aeval_companion {p : ℕ} (hn : p.log2 = n) (hn0 : 0 < n) :
+theorem aeval_companion {p : ℕ} (hn : p.log2 = n) :
     aeval (companion n p.testBit) ((polyOfCode p).map BitString.bitEquiv.toRingHom) = 0 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn0
+  · -- p.log2 = 0 implies p = 0 or p = 1. But wait, if n = 0, matrix is Fin 0.
+    -- Actually, if p.log2 = 0, then p < 2. But polyOfCode requires p.
+    -- Let's check how polyOfCode behaves or use map_polyOfCode.
+    -- Wait, if n = 0, p.log2 = 0, polyOfCode 0 = X^0 = 1 or similar.
+    -- Let's see map_polyOfCode.
+    have hp : p = 0 ∨ p = 1 := by
+      -- log2 p = 0 -> p < 2
+      have := Nat.log2_eq_zero_iff.1 hn
+      omega
+    rcases hp with rfl | rfl
+    · ext i; exact Fin.elim0 i
+    · ext i; exact Fin.elim0 i
   rw [map_polyOfCode hn hn0, map_add, map_pow, aeval_X, map_sum]
   simp only [map_mul, aeval_C, map_pow, aeval_X, Algebra.algebraMap_eq_smul_one, smul_mul_assoc,
     one_mul]
-  exact aeval_companion_sum hn0
+  exact aeval_companion_sum
 
 /-- **The Galois companion matrix**, the transpose, also satisfies `p`. -/
-theorem aeval_companion_transpose {p : ℕ} (hn : p.log2 = n) (hn0 : 0 < n) :
+theorem aeval_companion_transpose {p : ℕ} (hn : p.log2 = n) :
     aeval (companion n p.testBit)ᵀ ((polyOfCode p).map BitString.bitEquiv.toRingHom) = 0 := by
-  rw [aeval_eq_sum_range, ← transpose_zero, ← aeval_companion hn hn0, aeval_eq_sum_range,
+  rcases Nat.eq_zero_or_pos n with rfl | hn0
+  · have hp : p = 0 ∨ p = 1 := by
+      have := Nat.log2_eq_zero_iff.1 hn
+      omega
+    rcases hp with rfl | rfl
+    · ext i; exact Fin.elim0 i
+    · ext i; exact Fin.elim0 i
+  rw [aeval_eq_sum_range, ← transpose_zero, ← aeval_companion hn, aeval_eq_sum_range,
     transpose_sum]
   exact Finset.sum_congr rfl fun j _ => by rw [transpose_smul, transpose_pow]
 
