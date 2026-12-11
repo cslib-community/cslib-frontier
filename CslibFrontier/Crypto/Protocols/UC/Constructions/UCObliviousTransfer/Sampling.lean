@@ -166,9 +166,12 @@ private theorem fixedCRSS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ
       simp only [Machine.closeEval_map, Machine.closeEval_sample, PMF.map_comp, Function.comp_def]
       rfl
     | choose b =>
-      rw [evalPVWFcrs_guard_sample _ κ C 1 crs _ _ (pvwStep_ocrs_irrel_inl F (d κ) κ C crs i _ st)
+      rw [evalPVWFcrs_guard_sample (pvwCRS F.toPrimeOrderGroupFamily d) κ C 1 crs _
+        (fun o => pvwStep F (d κ) κ C o (.inl (i, .choose b)) st)
+        (fun hc => pvwStep_ocrs_irrel_inl F (d κ) κ C crs i (.choose b) st hc)
         (fun hc => by
-          have hi0 : i ≠ 0 := fun h0 => by simp [h0] at hc
+          have hi0 : i ≠ 0 := fun h0 => by
+            simp only [h0, decide_true, Bool.or_true, Bool.true_or, Bool.true_eq_false] at hc
           exact (show i = 1 by fin_cases i <;> [exact (hi0 rfl).elim; rfl]) ▸ hi)]
       simp only [Machine.closeEval_map, Machine.closeEval_sample, PMF.map_comp, Function.comp_def]
       rfl
@@ -216,9 +219,10 @@ private theorem fixedCRSS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ
     simp only [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_map, PMF.map_comp,
       Function.comp_def]
   | deliverPK pk =>
-    rw [evalPVWFcrs_guard_sample _ κ C 0 crs _ _
-      (pvwStep_ocrs_irrel_inr F (d κ) κ C crs (.deliverPK pk) st)
-      (fun hc hm => by simp [hm] at hc)]
+    rw [evalPVWFcrs_guard_sample (pvwCRS F.toPrimeOrderGroupFamily d) κ C 0 crs _
+      (fun o => pvwStep F (d κ) κ C o (.inr (.deliverPK pk)) st)
+      (fun hc => pvwStep_ocrs_irrel_inr F (d κ) κ C crs (.deliverPK pk) st hc)
+      (fun hc hm => by simp only [hm, decide_true, Bool.true_or, Bool.true_eq_false] at hc)]
     simp only [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_map, PMF.map_comp,
       Function.comp_def]
 
@@ -452,7 +456,7 @@ private theorem closeTo_pure_step {F : DecodablePrimeOrderGroupFamily} {desc : F
     {k₁ k₂ : R × PVWState → PMF β}
     (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁))
-    (hb : pvwSampleBudget C κ st' = pvwSampleBudget C κ st := rfl) :
+    (hb : pvwSampleBudget C κ st' = pvwSampleBudget C κ st := by rfl) :
     CloseTo ((Machine.closeEval (ProbOracleComp.sample (pure (r, sanitizePVWState
         (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc) st')))).bind k₁)
       ((Machine.closeEval (pure (r, st'))).bind k₂) (pvwSampleBudget C κ st) := by
@@ -465,7 +469,7 @@ private theorem closeTo_net_step {F : DecodablePrimeOrderGroupFamily} {desc : F.
     {k₁ k₂ : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWState → PMF β}
     (hk : ∀ a s₁ s₂, s₁ = s₂ ∧ PVWCanonInv F desc s₂ →
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁))
-    (hb : pvwSampleBudget C κ st' = pvwSampleBudget C κ st := rfl) :
+    (hb : pvwSampleBudget C κ st' = pvwSampleBudget C κ st := by rfl) :
     CloseTo ((Machine.closeEval (ProbOracleComp.sample ((fun p =>
         ((.inr (.inl p.1) : RoutedNetR (OTOutput Bool) PVWFullNetR), p.2)) <$>
         (pure (r, sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
@@ -508,10 +512,11 @@ private theorem closeTo_fixedCRSS_choose {β : Type} (F : DecodablePrimeOrderGro
       (pvwSampleBudget C κ st) := by
   dsimp only
   set crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z with hcrsDef
-  have hcrs := pvwClampCRS_crsOfExponents F.toPrimeOrderGroupFamily desc α y z
+  have hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc) crs = crs :=
+    pvwClampCRS_crsOfExponents F.toPrimeOrderGroupFamily desc α y z
   let stR (r : ZMod (F.order desc)) : PVWState :=
-    { st with recvChoice :=
-      some ⟨b, r.val, pvwChoosePK F.toPrimeOrderGroupFamily desc crs b r.val⟩ }
+    { st with
+      recvChoice := some ⟨b, r.val, pvwChoosePK F.toPrimeOrderGroupFamily desc crs b r.val⟩ }
   have hL : (Machine.closeEval (((pvwFixedCRSMachineSampled F desc crs κ C).handle
         (.inl (i, .choose b))).run st)).bind k₁ =
       ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.map
@@ -558,7 +563,8 @@ private theorem closeTo_fixedCRSS_deliverPK_ok {β : Type} (F : DecodablePrimeOr
       (pvwSampleBudget C κ st) := by
   dsimp only
   set crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z with hcrsDef
-  have hcrs := pvwClampCRS_crsOfExponents F.toPrimeOrderGroupFamily desc α y z
+  have hcrs : pvwClampCRS (F.toPrimeOrderGroupFamily.elemLenBound desc) crs = crs :=
+    pvwClampCRS_crsOfExponents F.toPrimeOrderGroupFamily desc α y z
   obtain ⟨A, B, rfl⟩ := exists_encode_of_deliverPK_ok hst hok
   have hcl := pvwClampRecvMsg_encode F.toPrimeOrderGroupFamily desc A B
   let pkE : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
