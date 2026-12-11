@@ -162,11 +162,14 @@ theorem descriptorTermProc_saves {q : DescriptorTermQuery} {z : descriptorTermPr
 private theorem descriptorTermProc_some_bounds {q : DescriptorTermQuery}
     {z : descriptorTermProc.Z} {b : Bool} {t : ℕ}
     (h : descriptorTermProc.Saves q z (some (b, t))) :
-    (descriptorTermProc.enc z).length ≤ (NumNode.main descriptorProductExpr).slack + 64 * q.place ∧
-      t ≤ q.place + 20 := by
+    (descriptorTermProc.enc z).length + 64 * t ≤
+      (NumNode.main descriptorProductExpr).slack + 64 * q.place ∧ t ≤ q.place + 20 := by
   obtain ⟨_, hs⟩ := descriptorTermProc_saves h
-  obtain ⟨_, _, hlen, hplace⟩ := NumNode.length_saves_some_le hs
-  exact ⟨(Nat.le_add_right _ _).trans hlen, (le_max_left _ _).trans hplace⟩
+  obtain ⟨child, hchild, hlen, hplace⟩ := NumNode.length_saves_some_le hs
+  have clock : child.clock = t := by
+    cases b <;> cases hchild <;> rfl
+  rw [clock] at hlen
+  exact ⟨hlen, (le_max_left _ _).trans hplace⟩
 
 /-- A comparison tag with no payload, or a right tag followed by a multiplication request. -/
 abbrev encComparedTermRequest : Unit ⊕ Option (Bool × ℕ) ↪ List Bool := encSum encUnit encNumReq
@@ -248,8 +251,8 @@ theorem run_comparedDescriptorTermProc {S : Type} (q : DescriptorTermQuery) (sam
   · simp [he, descriptorTermDigit]
 
 /-- Comparison saves an empty frame. Each multiplication request saves one tag and a frame
-whose length is bounded by a fixed constant plus `64 * q.place`. Live operand places are at
-most `q.place + 20`. -/
+whose length is bounded by a fixed constant plus `64 * q.place`. A live operand
+keeps its digit place in the budget by charging `64 * t` of this bound to its child. -/
 theorem comparedDescriptorTermProc_saves {q : DescriptorTermQuery}
     {z : comparedDescriptorTermProc.Z} {r : Unit ⊕ Option (Bool × ℕ)}
     (h : comparedDescriptorTermProc.Saves q z r) :
@@ -258,7 +261,9 @@ theorem comparedDescriptorTermProc_saves {q : DescriptorTermQuery}
         ∃ req, r = .inr req ∧
           (comparedDescriptorTermProc.enc z).length ≤ (NumNode.main descriptorProductExpr).slack +
             64 * q.place + 1 ∧
-          ∀ b t, req = some (b, t) → t ≤ q.place + 20) := by
+          ∀ b t, req = some (b, t) → t ≤ q.place + 20 ∧
+            (comparedDescriptorTermProc.enc z).length + 64 * t ≤
+              (NumNode.main descriptorProductExpr).slack + 64 * q.place + 1) := by
   change (if q.enabled then compareThenTerm.Saves q z r else False) at h
   by_cases he : q.enabled
   · refine ⟨he, ?_⟩
@@ -268,14 +273,22 @@ theorem comparedDescriptorTermProc_saves {q : DescriptorTermQuery}
     · exact .inl h
     · obtain ⟨req, hs, rfl⟩ :
           ∃ req, descriptorTermProc.Saves q frame req ∧ r = .inr req := hs
-      refine .inr ⟨req, rfl, ?_, fun b t hreq => (descriptorTermProc_some_bounds (hreq ▸ hs)).2⟩
       change (comparedDescriptorTermProc.enc z).length = (descriptorTermProc.enc frame).length + 1
         at hlen
       rw [hlen]
-      apply Nat.add_le_add_right
       cases req with
-      | none => exact NumNode.length_saves_none_le (descriptorTermProc_saves hs).2
-      | some req => exact (descriptorTermProc_some_bounds hs).1
+      | none =>
+        exact .inr ⟨none, rfl,
+          Nat.add_le_add_right (NumNode.length_saves_none_le (descriptorTermProc_saves hs).2) 1,
+          by simp⟩
+      | some req =>
+        obtain ⟨b, t⟩ := req
+        obtain ⟨hpay, hplace⟩ := descriptorTermProc_some_bounds hs
+        refine .inr ⟨some (b, t), rfl,
+          Nat.add_le_add_right ((Nat.le_add_right ..).trans hpay) 1, ?_⟩
+        rintro _ _ eq
+        cases eq
+        exact ⟨hplace, by omega⟩
   · simp only [he, Bool.false_eq_true, ↓reduceIte] at h
 
 private theorem streamVal_descriptorProduct (coefficient value : ℕ → Dig)

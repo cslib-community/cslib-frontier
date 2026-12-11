@@ -700,7 +700,7 @@ theorem contribution_charge (m l K N D : ℕ) :
       (encContributionRequest K (.inl (q.compare K))).length + 1 ≤ _
     rw [hf, Nat.zero_add]
     exact (hC hq hi).trans (Nat.mul_le_mul_right _ (le_max_left ..))
-  · have hs' := length_contributionOperand_le K ho
+  · have hs' := length_contributionOperand_le K (fun b t hreq => (ho b t hreq).1)
     have he := Nat.le_mul_of_pos_right overhead q.candidate.slack_pos
     have ht := Nat.mul_le_mul_left 65 hp
     change (comparedDescriptorTermProc.enc z).length +
@@ -20804,7 +20804,9 @@ private theorem run_contributionController {S : Type} (m l K N rate : ℕ)
 /-- A suspended contribution charges its encoded frame, stack delimiter and twice the child
 request length to the incoming request and the current row's slack. Its child is the candidate
 equality for this descriptor or a multiplication request. A multiplication request carrying a
-digit place passes the operand guard in the child trace. -/
+digit place passes the operand guard in the child trace. The relative bound pays for
+the same physical frame and a child address encoded as a displacement from the caller.
+It reserves the child's digit credit without relying on the absolute place cap. -/
 private theorem system_contribution_call_charge (l N rate : ℕ) :
     let sys := system P l N rate read hread
     let k := contributionKind P (hread := hread) l N rate
@@ -20824,7 +20826,11 @@ private theorem system_contribution_call_charge (l N rate : ℕ) :
               r.query.producingGroup + call.descriptor))))) ∨
           ∃ op, req = .inl (.inr op) ∧
             ∀ b t, op = some (b, t) → t ≤ call.place + 20 ∧
-              legalOperand l N rate (sys.par ((req, saved :: waiting), a)) = true) := by
+              legalOperand l N rate (sys.par ((req, saved :: waiting), a)) = true ∧
+              (sys.encFrame saved).length + 1 + 2 * (encOption encIndexedDigitOffset
+                (IndexedDigitOffset.ofRequest call.place (some (if b then 1 else 0, t)))).length +
+                66 * t ≤ 2 * (encRoute K (.inr (.inl call))).length + C * r.slack +
+                  66 * call.place) := by
   let sys := system P l N rate read hread
   let k := contributionKind P (hread := hread) l N rate
   let scheduled := scheduledContributionProc l K N rate Parameters.row Parameters.position
@@ -20835,7 +20841,8 @@ private theorem system_contribution_call_charge (l N rate : ℕ) :
     (encCall_signal_budget (budget_parameterSelected m K))
   let _ := sys.finite
   let overhead := 2 * Nat.card sys.κ + 4
-  refine ⟨2 * D + overhead, fun {call waiting a z req} hs => ?_⟩
+  let extra := (NumNode.main descriptorProductExpr).slack + 100
+  refine ⟨2 * D + overhead + extra, fun {call waiting a z req} hs => ?_⟩
   let arg := sys.par ((.inr (.inl call), waiting), a)
   let saved : sys.Frame := (.inr (.inl call), some ⟨k, z⟩)
   change ∃ request, (if (arg.forward.context.row.isSome && arg.call.isSome) then
@@ -20854,23 +20861,23 @@ private theorem system_contribution_call_charge (l N rate : ℕ) :
       (contributionProc K).Saves q z request else False) at hs
     split at hs
     · rename_i hg
-      refine ⟨r, rfl, ?_, ?_, ?_⟩
-      · simpa only [Parameters.position, hr, hsel] using hg
-      · have hf : (sys.encFrame saved).length =
+      have frameLength : (sys.encFrame saved).length =
             2 * (encRoute K (.inr (.inl call))).length + 2 * (encFinite sys.κ k).length +
               (scheduled.enc z).length + 3 := sys.length_encFrame_some (.inr (.inl call)) k z
-        have htag : (encFinite sys.κ k).length ≤ Nat.card sys.κ :=
-          (length_encFinite_lt k).le
-        have hconst : 2 * Nat.card sys.κ + 4 ≤ overhead * r.query.slack :=
-          Nat.le_mul_of_pos_right overhead r.query.slack_pos
-        change (scheduled.enc z).length + (encContributionRequest K request).length + 1 ≤
+      have htag : (encFinite sys.κ k).length ≤ Nat.card sys.κ :=
+        (length_encFinite_lt k).le
+      have hconst : 2 * Nat.card sys.κ + 4 ≤ overhead * r.query.slack :=
+        Nat.le_mul_of_pos_right overhead r.query.slack_pos
+      refine ⟨r, rfl, ?_, ?_, ?_⟩
+      · simpa only [Parameters.position, hr, hsel] using hg
+      · change (scheduled.enc z).length + (encContributionRequest K request).length + 1 ≤
           D * arg.row.query.slack at hlocal
         rw [hr] at hlocal
         have hlen : (encRoute K (.inl request)).length =
             (encContributionRequest K request).length + 1 := rfl
         change (sys.encFrame saved).length + 1 + 2 * (encRoute K (.inl request)).length ≤
-          2 * (encRoute K (.inr (.inl call))).length + (2 * D + overhead) * r.query.slack
-        rw [hf, hlen, Nat.add_mul, Nat.mul_assoc]
+          2 * (encRoute K (.inr (.inl call))).length + (2 * D + overhead + extra) * r.query.slack
+        rw [frameLength, hlen, Nat.add_mul, Nat.add_mul, Nat.mul_assoc]
         omega
       · obtain ⟨child, hchild, rfl⟩ : ∃ child,
             comparedDescriptorTermProc.Saves q.term z child ∧
@@ -20883,12 +20890,42 @@ private theorem system_contribution_call_charge (l N rate : ℕ) :
           subst op
           have hplace : q.term.place ≤ call.place := by
             simp [q, Row.contributionInput, Parameters.position, hsel]
-          have ht' := (hb b t rfl).trans (Nat.add_le_add_right hplace 20)
-          refine ⟨ht', ?_⟩
-          change (arg.forward.context.row.isSome && arg.call.isSome &&
-            arg.row.acceptsContribution l K N rate arg.position &&
-            decide (t ≤ arg.selected.place + 20)) = true
-          simp [hrow, hc, hg, hsel, ht']
+          obtain ⟨hlook, hbudget⟩ := hb b t rfl
+          have ht' := hlook.trans (Nat.add_le_add_right hplace 20)
+          refine ⟨ht', ?_, ?_⟩
+          · change (arg.forward.context.row.isSome && arg.call.isSome &&
+              arg.row.acceptsContribution l K N rate arg.position &&
+              decide (t ≤ arg.selected.place + 20)) = true
+            simp [hrow, hc, hg, hsel, ht']
+          · let index : ℕ := if b then 1 else 0
+            let distance := (t - call.place) + (call.place - t)
+            have address := IndexedDigitOffset.length_ofRequest call.place index t distance
+              (by dsimp only [distance]; omega) (by dsimp only [distance]; omega)
+            have hindex : index.size ≤ 1 := by cases b <;> decide
+            have hdistance : distance.size ≤ distance := by
+              rw [← length_encNat_eq_size]
+              exact length_encNat_le_self _
+            let bits := (encOption encIndexedDigitOffset
+              (IndexedDigitOffset.ofRequest call.place (some (index, t)))).length
+            have localPay : (scheduled.enc z).length + 64 * t ≤
+                (NumNode.main descriptorProductExpr).slack + 64 * call.place + 1 := by
+              change (scheduled.enc z).length + 64 * t ≤ _ at hbudget
+              exact hbudget.trans (by omega)
+            have addressPay : bits ≤ distance + 7 := by
+              change bits ≤ 2 * index.size + distance.size + 5 at address
+              omega
+            have relativePay : (scheduled.enc z).length + 2 * bits + 66 * t ≤
+                extra + 66 * call.place := by
+              dsimp only [distance] at addressPay
+              dsimp only [extra]
+              omega
+            have extraFits : extra ≤ extra * r.query.slack :=
+              Nat.le_mul_of_pos_right _ r.query.slack_pos
+            change (sys.encFrame saved).length + 1 + 2 * bits + 66 * t ≤
+              2 * (encRoute K (.inr (.inl call))).length + (2 * D + overhead + extra) *
+                r.query.slack + 66 * call.place
+            rw [frameLength, Nat.add_mul, Nat.add_mul]
+            omega
     · exact hs.elim
 
 private def bandTier (tier : Fin 64) : Fin 2048 :=
@@ -21181,7 +21218,8 @@ private theorem system_expression_transition (l N rate : ℕ)
   exact ⟨hbase.symm ▸ hv, by omega, by omega⟩
 
 /-- Every suspended contribution pays for its full frame by a decrease in the combined
-stack rank. The forward evaluator's `system_candidate_base` supplies the replay law. -/
+stack rank. The relative bound for a live operand also reserves the child's digit credit.
+The forward evaluator's `system_candidate_base` supplies the replay law. -/
 theorem system_contribution_transition (l N rate : ℕ)
     (hbase : ∀ a pair (waiting : List P.Frame),
       (P.par ((.candidate (some (.inr pair)), waiting), a)).base =
@@ -21197,7 +21235,12 @@ theorem system_contribution_transition (l N rate : ℕ)
       (sys.proc kind).Saves parent z req →
       child.forward.base.ValidGroup ∧ child.rank < parent.rank ∧
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
-          2 * (encRoute K (.inr (.inl call))).length + C * parent.rank := by
+          2 * (encRoute K (.inr (.inl call))).length + C * parent.rank ∧
+        ∀ (b : Bool) (t : ℕ), req = .inl (.inr (some (b, t))) →
+          let offset := IndexedDigitOffset.ofRequest call.place (some (if b then 1 else 0, t))
+          (sys.encFrame saved).length + 1 + 2 * (encOption encIndexedDigitOffset offset).length +
+              C * child.rank + 66 * t ≤
+            2 * (encRoute K (.inr (.inl call))).length + C * parent.rank + 66 * call.place := by
   let sys := system P l N rate read hread
   let kind := contributionKind P (hread := hread) l N rate
   obtain ⟨C, hC⟩ := system_contribution_call_charge P (hread := hread) l N rate
@@ -21231,11 +21274,23 @@ theorem system_contribution_transition (l N rate : ℕ)
   rw [Nat.mul_add] at hpay
   change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length ≤
     2 * (encRoute K (.inr (.inl call))).length + C * r.slack at hcost
-  refine ⟨hc.symm ▸ hvalid, ?_⟩
-  change child.rank < parent.rank ∧
-    (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
+  refine ⟨hc.symm ▸ hvalid, ?_, ?_, ?_⟩
+  · change child.rank < parent.rank
+    omega
+  · change (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
       2 * (encRoute K (.inr (.inl call))).length + C * parent.rank
-  exact ⟨by omega, by omega⟩
+    omega
+  · intro b t operand offset
+    rcases hroute with hc | ⟨op, hreq, hrelative⟩
+    · rw [operand] at hc
+      cases hc
+    · have h := (hrelative b t (by rw [hreq] at operand; cases operand; rfl)).2.2
+      change (sys.encFrame saved).length + 1 + 2 * (encOption encIndexedDigitOffset offset).length +
+          66 * t ≤ 2 * (encRoute K (.inr (.inl call))).length + C * r.slack + 66 * call.place at h
+      change (sys.encFrame saved).length + 1 + 2 * (encOption encIndexedDigitOffset offset).length +
+          C * child.rank + 66 * t ≤
+        2 * (encRoute K (.inr (.inl call))).length + C * parent.rank + 66 * call.place
+      omega
 
 /-- The shared controller that resolves an earlier clamped row address. -/
 def previousKind (l N rate : ℕ) : (system P l N rate read hread).κ := Sum.inr .previous
@@ -27581,8 +27636,9 @@ noncomputable def systemMeaning (rate : ℕ) :
         contradiction
       · change some (Sum.inr .contribution) = some k at hk
         cases hk
+        obtain ⟨valid, drop, payment, _⟩ := contribution.choose_spec hvalid hs
         exact ⟨contribution.choose, priorFits ((Nat.le_max_left ..).trans (Nat.le_max_right ..)),
-          contribution.choose_spec hvalid hs⟩
+          valid, drop, payment⟩
       · rcases increment with ⟨op | ordinal, call⟩
         · cases op
           · change some (Sum.inr (.row false)) = some k at hk
