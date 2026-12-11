@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.BorderConstantDepth
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
+import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 import Mathlib.Algebra.CharZero.Infinite
 
 /-!
