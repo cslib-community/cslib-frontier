@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.Formula
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
-public import CslibFrontier.Computability.Circuit.DecomposableFormula
 public import CslibFrontier.Computability.Circuit.Formula.NodeCount
 public import CslibFrontier.Computability.Circuit.Unfolding
 public import Mathlib.Data.Nat.Log

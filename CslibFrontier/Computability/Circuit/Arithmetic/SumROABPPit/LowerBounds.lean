@@ -31,8 +31,11 @@ Shpilka–Volkovich generator `svGen α K` [ShpilkaVolkovich2015] over **every**
 
 ## Main results
 
+- `cauchyLoewnerH1_vanishes_svGen_one`, `cauchyLoewnerH1_base_vanishes_svGen_one`: unconditional
+  vanishing of `cauchyLoewnerH1` on `svGen α 1` over any commutative ring `R` and base-ring
+  descent `R →ₐ S`.
 - `tight_svGen_single_w2`: exact single-ROABP tightness `K*(1, 2) = 2` for `n ≥ 3` over any
-  field `E` with injective `α : Fin n → E` (base-field descent to `F[x]` also exported).
+  field `E` with injective `α : Fin n → E`.
 - `f2FourVarSeparator_vanishes_svGen_one_and_hit_two`: base-`ZMod 2` 4-variable width-2 ROABP
   vanishing on `svGen gf4Nodes 1` over `GF4 = AdjoinRoot f2Quad` and hit by `svGen gf4Nodes 2`.
 - `lagrange_h1_sv2_identity`: characteristic-free identity
@@ -116,10 +119,8 @@ private theorem aeval_lagrangeBasis_triple {E R : Type*} [CommRing E] [CommRing 
 
 private theorem aeval_C_eq_C_eval {E : Type*} [CommRing E] (p : E[X]) (a : E) :
     Polynomial.aeval (Polynomial.C a) p = Polynomial.C (p.eval a) := by
-  induction p using Polynomial.induction_on' with
-  | add p q hp hq => rw [map_add, Polynomial.eval_add, map_add, hp, hq]
-  | monomial k c =>
-    simp [Polynomial.aeval_monomial, Polynomial.eval_monomial, Polynomial.algebraMap_eq]
+  simpa only [Algebra.ofId_apply, Polynomial.algebraMap_eq, Polynomial.coe_aeval_eq_eval] using
+    Polynomial.aeval_algHom_apply (Algebra.ofId E E[X]) a p
 
 /-- Width-2 multilinear ROABP layer block evaluating `cauchyLoewnerH1 a b c` at positions `0, 1, 2`.
 -/

@@ -33,12 +33,9 @@ preservation without pulling in circuit-level or determinant/permanent modules.
 
 ## Main results
 
-* `Cslib.Circuits.Formula.varSupport_gate₂`, `Cslib.Circuits.Formula.varSupport_mkAdd`,
-  `Cslib.Circuits.Formula.varSupport_mkMul`, `Cslib.Circuits.Formula.varSupport_mkZero`:
-  variable-support equations for binary and arithmetic formula constructors.
-* `Cslib.Circuits.Formula.isSM_mkAdd`, `Cslib.Circuits.Formula.isSM_mkMul`,
-  `Cslib.Circuits.Formula.isSM_mkZero`: preservation of syntactic multilinearity under arithmetic
-  formula constructors.
+* `Cslib.Circuits.Formula.varSupport_gate₂`: variable-support union equation for binary gates.
+* `Cslib.Circuits.Formula.isSM_mkAdd`, `Cslib.Circuits.Formula.isSM_mkMul`: preservation of
+  syntactic multilinearity under addition and variable-disjoint multiplication.
 -/
 
 public section
