@@ -13,9 +13,12 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.NormNum
@@ -23,22 +26,50 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete security, finite counting lower bounds, and batch separations for correlation robustness
 
-Complements `Cslib.Crypto.CorrelationRobust` with information-theoretic and polynomial-time
-impossibility results:
+Complements `Cslib.Crypto.CorrelationRobust` with original information-theoretic and
+polynomial-time impossibility results and computable `0`-coin distinguishing separations
+(complementing [IshaiKilianNissimPetrank2003], §5, Definition 1):
 
-* `bruteForceAdversary` and `sub_le_advantage_bruteForceAdversary`: universal finite counting
-  attack against arbitrary `H : Fin m → K → L`, achieving advantage at least `1 - |K| / |L| ^ m`
-  and `1 - 2 ^ k / 2 ^ m` on `atLevel hash k m`.
-* `bruteForceDistinguisher` and `exists_ppt_distinguisher_twoPow_ge`: explicit PPT realization at
-  exponential batch size `m k = 2 ^ k` (using `ComputableInPolyTime.bitsEnumList_of_polyBounded`),
-  establishing the impossibility of batch correlation robustness at `m k = 2 ^ k` for every
-  polynomial-time hash.
-* `shiftCoherentDistinguisher`, `isPPT_shiftCoherentDistinguisher`,
-  `sub_le_advantage_shiftCoherentDistinguisher`, and `not_correlationRobust_of_shiftCoherent`:
-  polynomial-time `IsPPT` attack breaking `𝔽₂`-affine / shift-coherent hashes (and hashes depending
-  only on input length as a special case) with advantage at least `1 - 2 / 2 ^ (m k)` at every level
-  `k` where `hash` is shift-coherent; shift coherence at infinitely many levels refutes
-  `CorrelationRobust`.
+## Main definitions
+
+* `Cslib.Crypto.CorrelationRobust.bruteForceAdversary`,
+  `Cslib.Crypto.CorrelationRobust.bruteForceDistinguisher`: universal finite counting attack and
+  its exponential-batch (`m k = 2 ^ k`) list-enumeration realization.
+* `Cslib.Crypto.CorrelationRobust.shiftCoherentDistinguisher`: polynomial-time `IsPPT` attack
+  breaking `𝔽₂`-affine / shift-coherent word hashes.
+* `Cslib.Crypto.CorrelationRobust.smallImageDistinguisher`: computable `0`-coin distinguisher
+  testing `p.2 0 ∈ S` against small-image coordinate hashes (effective even at `m = 1` or large
+  `|K|`).
+* `Cslib.Crypto.CorrelationRobust.affineDiffDistinguisher`: computable `2`-query `0`-coin
+  distinguisher testing `y 0 - y 1 = φ (t 0 - t 1) + d` against additive/affine families.
+* `Cslib.Crypto.CorrelationRobust.sameInputEqOutputDistinguisher`: computable `2`-query `0`-coin
+  collision distinguisher testing `(t 0 = t 1 ∧ y 0 = y 1)` against families with `H 0 = H 1`.
+
+## Main results
+
+* `Cslib.Crypto.CorrelationRobust.sub_le_advantage_bruteForceAdversary`,
+  `Cslib.Crypto.CorrelationRobust.exists_ppt_distinguisher_twoPow_ge`: universal finite lower
+  bound `1 - |K| / |L| ^ m` and explicit PPT impossibility at batch size `m k = 2 ^ k`.
+* `Cslib.Crypto.CorrelationRobust.isPPT_shiftCoherentDistinguisher`,
+  `Cslib.Crypto.CorrelationRobust.sub_le_advantage_shiftCoherentDistinguisher`,
+  `Cslib.Crypto.CorrelationRobust.not_correlationRobust_of_shiftCoherent`: polynomial-time attack
+  achieving advantage at least `1 - 2 / 2 ^ (m k)` against shift-coherent hashes.
+* `Cslib.Crypto.CorrelationRobust.advantage_smallImage_eq`: exact `1 - |S| / |L|` advantage when
+  `H 0` takes values in `S`.
+* `Cslib.Crypto.CorrelationRobust.advantage_affineDiff_eq`: exact `1 - |L|⁻¹` `2`-query break on
+  additive/affine families `H 0 x = φ x + c₀`, `H 1 x = φ x + c₁` (separating `m = 1` bijective
+  uniformity from `m ≥ 2`).
+* `Cslib.Crypto.CorrelationRobust.advantage_sameHash_eq`,
+  `Cslib.Crypto.CorrelationRobust.advantage_atLevel_sameInputEqOutputDistinguisher`: exact
+  `(|L| - 1) / (|K| * |L|)` collision advantage against any single-function family `H 0 = H 1`,
+  yielding `1 / 2 ^ (k + 1)` against `atLevel hash k (m + 2)`.
+
+## References
+
+* [Y. Ishai, J. Kilian, K. Nissim, E. Petrank, *Extending Oblivious Transfers
+  Efficiently*][IshaiKilianNissimPetrank2003], §5, Definition 1 (for the correlation-robustness
+  definition; all concrete bounds, PPT attacks, and separations here are original library
+  infrastructure).
 -/
 
 public section
@@ -282,5 +313,167 @@ theorem not_correlationRobust_of_shiftCoherent {hash : List Bool → Bool}
     rw [← NNReal.coe_inj, NNReal.coe_sub (by norm_num)]
     norm_num
   simpa only [hhalfEq] using sub_le_advantage_shiftCoherentDistinguisher (fun _ => 2) k hk
+
+/-! ### Computable `0`-coin small-image, affine, and single-hash separations -/
+
+section StructuralSeparations
+
+open Cslib.Probability.PMF
+
+/-- Computable `0`-coin distinguisher checking whether the first output lies in a subset `S`. -/
+noncomputable def smallImageDistinguisher {m : ℕ} (K : Type) {L : Type} [DecidableEq L]
+    (S : Finset L) : Adversary (m + 1) K L :=
+  fun p => pure (decide (p.2 0 ∈ S))
+
+/-- Computable `2`-query `0`-coin distinguisher checking `y 0 - y 1 = φ (t 0 - t 1) + d`. -/
+noncomputable def affineDiffDistinguisher {m : ℕ} {K L : Type} [Sub K] [Add L] [Sub L]
+    [DecidableEq L] (φ : K → L) (d : L) : Adversary (m + 2) K L :=
+  fun p => pure (decide (p.2 0 - p.2 1 = φ (p.1 0 - p.1 1) + d))
+
+/-- Computable `2`-query `0`-coin collision distinguisher checking `(t 0 = t 1 ∧ y 0 = y 1)`. -/
+noncomputable def sameInputEqOutputDistinguisher {m : ℕ} {K L : Type}
+    [DecidableEq K] [DecidableEq L] : Adversary (m + 2) K L :=
+  fun p => pure (decide (p.1 0 = p.1 1 ∧ p.2 0 = p.2 1))
+
+/-- **Small-image concrete exact advantage:** whenever `H 0` takes values inside `S : Finset L`,
+`smallImageDistinguisher` achieves exact advantage `1 - |S| / |L|` (remaining nontrivial at
+`m = 1` or large `|K|` where `sub_le_advantage_bruteForceAdversary` collapses below `0`). -/
+theorem advantage_smallImage_eq {m : ℕ} {K L : Type}
+    [Fintype K] [Nonempty K] [Add K] [Fintype L] [Nonempty L] [DecidableEq L]
+    (H : Fin (m + 1) → K → L) (S : Finset L) (himg : ∀ x : K, H 0 x ∈ S) :
+    advantage H (smallImageDistinguisher K S) =
+      1 - (S.card : ℝ≥0) / (Fintype.card L : ℝ≥0) := by
+  have hreal : realGame H (smallImageDistinguisher K S) = PMF.pure true := by
+    simp only [realGame, smallImageDistinguisher, himg, decide_true, pmf_norm,
+      ProbComp.eval_uniform, PMF.bind_const]
+  have hprob : (idealGame (smallImageDistinguisher (m := m) K S)) true =
+      (S.card : ℝ≥0∞) * (Fintype.card L : ℝ≥0∞)⁻¹ := by
+    simp only [idealGame, smallImageDistinguisher, pmf_norm, ProbComp.eval_uniform]
+    refine bind_apply_of_forall _ fun _ => ?_
+    have hmap : ((PMF.uniformOfFintype (Fin (m + 1) → L)).bind fun u =>
+        PMF.pure (decide (u 0 ∈ S))) =
+        (PMF.uniformOfFintype L).bind fun y => PMF.pure (decide (y ∈ S)) := by
+      rw [← uniformOfFintype_pi_map_eval (π := fun _ : Fin (m + 1) => L) 0, PMF.bind_map]
+      rfl
+    rw [hmap, bind_pure_decide_apply_true, toOuterMeasure_uniformOfFintype]
+    have hfilt : Finset.univ.filter (fun x : L => x ∈ ({y : L | y ∈ S} : Set L)) = S := by
+      ext x
+      simp
+    rw [hfilt]
+  have hideal : Game.succProbability (idealGame (smallImageDistinguisher (m := m) K S)) =
+      (S.card : ℝ≥0) / (Fintype.card L : ℝ≥0) := by
+    rw [div_eq_mul_inv]
+    ennreal_to_nnreal [Game.succProbability] using hprob
+  rw [advantage, hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+
+/-- **Affine / additive `2`-query exact break (`1 - |L|⁻¹`):** if `H 0 x = φ x + c₀` and
+`H 1 x = φ x + c₁` for an additive homomorphism `φ : K →+ L`, `affineDiffDistinguisher φ (c₀ - c₁)`
+achieves exact advantage `1 - |L|⁻¹` (separating `realGame_oneQuery_eq_idealGame_of_bijective` on
+bijective maps `id` from `m ≥ 2`). -/
+theorem advantage_affineDiff_eq {m : ℕ} {K L : Type}
+    [AddGroup K] [Fintype K] [Nonempty K]
+    [AddCommGroup L] [Fintype L] [Nonempty L] [DecidableEq L]
+    (H : Fin (m + 2) → K → L) (φ : K →+ L) (c₀ c₁ : L)
+    (h0 : ∀ x : K, H 0 x = φ x + c₀) (h1 : ∀ x : K, H 1 x = φ x + c₁) :
+    advantage H (affineDiffDistinguisher φ (c₀ - c₁)) = 1 - (Fintype.card L : ℝ≥0)⁻¹ := by
+  let D : Adversary (m + 2) K L := affineDiffDistinguisher φ (c₀ - c₁)
+  have hreal : realGame H D = PMF.pure true := by
+    have hpt : ∀ (s : K) (t : Fin (m + 2) → K),
+        H 0 (t 0 + s) - H 1 (t 1 + s) = φ (t 0 - t 1) + (c₀ - c₁) := fun s t => by
+      rw [h0, h1, map_add, map_add, map_sub]
+      abel
+    simp only [realGame, D, affineDiffDistinguisher, pmf_norm, ProbComp.eval_uniform, hpt,
+      decide_true, PMF.bind_const]
+  have hinner : ∀ rhs : L,
+      ((PMF.uniformOfFintype (Fin (m + 2) → L)).bind fun u =>
+        PMF.pure (decide (u 0 - u 1 = rhs))) true = (Fintype.card L : ℝ≥0∞)⁻¹ := fun rhs => by
+    rw [bind_uniformOfFintype_pi_pair (Fin.zero_ne_one : (0 : Fin (m + 2)) ≠ 1)
+      (fun u₀ u₁ => PMF.pure (decide (u₀ - u₁ = rhs))), PMF.bind_comm]
+    refine PMF.bind_apply_of_forall _ fun u₁ => ?_
+    have heq (u₀ : L) : (u₀ - u₁ = rhs) ↔ (rhs + u₁ = u₀) := by
+      constructor <;> intro h <;> rw [← h] <;> abel
+    simp_rw [heq]
+    exact uniformOfFintype_bind_decide_eq_apply_true (rhs + u₁)
+  have hprob : (idealGame D) true = (Fintype.card L : ℝ≥0∞)⁻¹ := by
+    simp only [idealGame, D, affineDiffDistinguisher, pmf_norm, ProbComp.eval_uniform]
+    exact PMF.bind_apply_of_forall _ fun t => hinner (φ (t 0 - t 1) + (c₀ - c₁))
+  have hideal : Game.succProbability (idealGame D) = (Fintype.card L : ℝ≥0)⁻¹ := by
+    ennreal_to_nnreal [Game.succProbability] using hprob
+  rw [advantage, hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+
+/-- **Single-hash input-collision break:** for any family `H : Fin (m + 2) → K → L` with
+`H 0 = H 1` (including `CorrelationRobust.atLevel` single-hash families),
+`sameInputEqOutputDistinguisher` achieves exact advantage `(|L| - 1) / (|K| * |L|)`. -/
+theorem advantage_sameHash_eq {m : ℕ} {K L : Type}
+    [Fintype K] [Nonempty K] [DecidableEq K] [Add K]
+    [Fintype L] [Nonempty L] [DecidableEq L]
+    (H : Fin (m + 2) → K → L) (hsame : H 0 = H 1) :
+    advantage H (sameInputEqOutputDistinguisher (m := m) (K := K) (L := L)) =
+      ((Fintype.card L : ℝ≥0) - 1) / ((Fintype.card K : ℝ≥0) * Fintype.card L) := by
+  let D := sameInputEqOutputDistinguisher (m := m) (K := K) (L := L)
+  have hrealP : (realGame H D) true = (Fintype.card K : ℝ≥0∞)⁻¹ := by
+    simp only [realGame, D, sameInputEqOutputDistinguisher, pmf_norm, ProbComp.eval_uniform]
+    refine PMF.bind_apply_of_forall _ fun s => ?_
+    have hcoinc : (fun t : Fin (m + 2) → K =>
+        PMF.pure (decide (t 0 = t 1 ∧ H 0 (t 0 + s) = H 1 (t 1 + s)))) =
+        fun t => PMF.pure (decide (t 0 = t 1)) := by
+      funext t
+      by_cases ht : t 0 = t 1 <;> simp [ht, hsame]
+    rw [hcoinc]
+    exact eval_uniformOfFintype_pi_eq_pair (Fin.zero_ne_one : (0 : Fin (m + 2)) ≠ 1)
+  have hidealP : (idealGame D) true =
+      (Fintype.card K : ℝ≥0∞)⁻¹ * (Fintype.card L : ℝ≥0∞)⁻¹ := by
+    simp only [idealGame, D, sameInputEqOutputDistinguisher, pmf_norm, ProbComp.eval_uniform]
+    rw [PMF.bind_apply]
+    have hrow : ∀ t : Fin (m + 2) → K,
+        ((PMF.uniformOfFintype (Fin (m + 2) → L)).bind fun u =>
+          PMF.pure (decide (t 0 = t 1 ∧ u 0 = u 1))) true =
+          if t 0 = t 1 then (Fintype.card L : ℝ≥0∞)⁻¹ else 0 := fun t => by
+      by_cases ht : t 0 = t 1
+      · simp only [ht, true_and, ↓reduceIte]
+        exact eval_uniformOfFintype_pi_eq_pair (Fin.zero_ne_one : (0 : Fin (m + 2)) ≠ 1)
+      · simp [ht, PMF.bind_const]
+    simp_rw [hrow, mul_ite, mul_zero]
+    have hsum : (∑' t : Fin (m + 2) → K,
+        if t 0 = t 1 then (PMF.uniformOfFintype (Fin (m + 2) → K)) t * (Fintype.card L : ℝ≥0∞)⁻¹
+        else 0) =
+        ((PMF.uniformOfFintype (Fin (m + 2) → K)).bind fun t =>
+          PMF.pure (decide (t 0 = t 1))) true * (Fintype.card L : ℝ≥0∞)⁻¹ := by
+      rw [PMF.bind_apply, ← ENNReal.tsum_mul_right]
+      refine tsum_congr fun t => ?_
+      by_cases ht : t 0 = t 1 <;> simp [ht]
+    rw [hsum, eval_uniformOfFintype_pi_eq_pair (Fin.zero_ne_one : (0 : Fin (m + 2)) ≠ 1)]
+  have hreal : Game.succProbability (realGame H D) = (Fintype.card K : ℝ≥0)⁻¹ := by
+    ennreal_to_nnreal [Game.succProbability] using hrealP
+  have hideal : Game.succProbability (idealGame D) =
+      (Fintype.card K : ℝ≥0)⁻¹ * (Fintype.card L : ℝ≥0)⁻¹ := by
+    ennreal_to_nnreal [Game.succProbability] using hidealP
+  have hcardL : (1 : ℝ≥0) ≤ Fintype.card L := by exact_mod_cast Fintype.card_pos (α := L)
+  have hle' : (Fintype.card K : ℝ≥0)⁻¹ * (Fintype.card L : ℝ≥0)⁻¹ ≤
+      (Fintype.card K : ℝ≥0)⁻¹ :=
+    mul_le_of_le_one_right zero_le (inv_le_one_of_one_le₀ hcardL)
+  have hle : Game.succProbability (idealGame D) ≤ Game.succProbability (realGame H D) := by
+    rw [hreal, hideal]
+    exact hle'
+  rw [advantage, Game.advantage_eq_tsub_of_le hle, hreal, hideal]
+  have hneK : (Fintype.card K : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := K)
+  have hneL : (Fintype.card L : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := L)
+  rw [← NNReal.coe_inj, NNReal.coe_sub hle', NNReal.coe_div, NNReal.coe_sub hcardL]
+  push_cast
+  field_simp [hneK, hneL]
+
+/-- Every single-hash family `atLevel hash k (m + 2)` achieves exact `2`-query collision
+advantage `1 / 2 ^ (k + 1)` against `sameInputEqOutputDistinguisher`. -/
+theorem advantage_atLevel_sameInputEqOutputDistinguisher (hash : List Bool → Bool) (k m : ℕ) :
+    advantage (atLevel hash k (m + 2)) sameInputEqOutputDistinguisher =
+      (2 ^ (k + 1) : ℝ≥0)⁻¹ := by
+  rw [advantage_sameHash_eq _ rfl, BitString.card, Fintype.card_bool]
+  have htwo : (2 : ℝ≥0) - 1 = 1 := by
+    rw [← NNReal.coe_inj, NNReal.coe_sub (by norm_num)]
+    norm_num
+  push_cast
+  rw [htwo, one_div, pow_succ]
+
+end StructuralSeparations
 
 end Cslib.Crypto.CorrelationRobust
