@@ -7,7 +7,6 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.Ligero.Params
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Foundations.Data.Hamming
 public import CslibFrontier.Probability.PMF.Uniform
@@ -17,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -43,6 +43,8 @@ relation bad events (`nearBadEvent`) with uninterpreted residual/target function
   with `reedSolomon α k` on at least `|ι| - e` coordinates.
 * `Cslib.Crypto.Protocols.Ligero.farBadEvent`: pre-response exceptional challenge set in the far
   case (`∃ v ∈ reedSolomon α k, hammingDist (affineComb u₀ U c) v ≤ e`).
+* `Cslib.Crypto.Protocols.Ligero.johnsonThreshold`: exact integer `ceil(sqrt((2 * k - 1) * n))`
+  threshold for the combinatorial Johnson mask-list bound.
 * `Cslib.Crypto.Protocols.Ligero.johnsonMaskList`: finite list of degree-`<(2*k - 1)` Reed-Solomon
   codewords on a fixed agreement domain `S ⊆ ι` agreeing with committed mask row `uMask` on at
   least `johnsonThreshold S.card k` coordinates.
@@ -54,6 +56,11 @@ relation bad events (`nearBadEvent`) with uninterpreted residual/target function
 * `Cslib.Crypto.Protocols.Ligero.farBadEvent_prob_le`,
   `Cslib.Crypto.Protocols.Ligero.card_passingCols_far_le`: far-case probabilistic affine UDR
   exception bound (`≤ |ι| / |F|`) and deterministic passing-column bound (`≤ |ι| - e - 1`).
+* `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_le_iff`,
+  `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_sq_ge`,
+  `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_le_of_le`,
+  `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_mono_left`: Galois characterization, lower
+  square bound, upper bound under `2 * k - 1 ≤ n`, and monotonicity of `johnsonThreshold`.
 * `Cslib.Crypto.Protocols.Ligero.card_johnsonMaskList_le`,
   `Cslib.Crypto.Protocols.Ligero.card_johnsonMaskList_le_card`,
   `Cslib.Crypto.Protocols.Ligero.card_agree_le_of_notMem_johnsonMaskList`: Cauchy-Schwarz
@@ -151,6 +158,53 @@ theorem card_passingCols_far_le [Fintype ι] [DecidableEq F] {m e k : ℕ} {α :
   omega
 
 end AffineUDRBridge
+
+/-- Exact integer `ceil(sqrt((2 * k - 1) * n))` for the combinatorial Johnson mask-list bound. -/
+def johnsonThreshold (n k : ℕ) : ℕ :=
+  let m := (2 * k - 1) * n
+  let s := Nat.sqrt m
+  if s * s = m then s else s + 1
+
+/-- Galois equivalence characterizing `johnsonThreshold n k`: `johnsonThreshold n k ≤ a` iff
+`(2 * k - 1) * n ≤ a ^ 2`. -/
+theorem johnsonThreshold_le_iff {n k a : ℕ} :
+    johnsonThreshold n k ≤ a ↔ (2 * k - 1) * n ≤ a ^ 2 := by
+  dsimp only [johnsonThreshold]
+  set m := (2 * k - 1) * n
+  set s := Nat.sqrt m
+  rw [sq]
+  split_ifs with heq
+  · rw [← heq]
+    constructor
+    · intro h
+      exact Nat.mul_le_mul h h
+    · intro h
+      nlinarith
+  · have hlt : s * s < m := lt_of_le_of_ne (Nat.sqrt_le m) heq
+    have hlt' : m < (s + 1) * (s + 1) := Nat.lt_succ_sqrt m
+    constructor
+    · intro h
+      exact le_trans hlt'.le (Nat.mul_le_mul h h)
+    · intro h
+      nlinarith
+
+/-- The threshold `a = johnsonThreshold n k` satisfies `(2 * k - 1) * n ≤ a ^ 2`. -/
+theorem johnsonThreshold_sq_ge (n k : ℕ) :
+    (2 * k - 1) * n ≤ (johnsonThreshold n k) ^ 2 :=
+  johnsonThreshold_le_iff.mp le_rfl
+
+/-- Whenever `2 * k - 1 ≤ n`, `johnsonThreshold n k ≤ n`. -/
+theorem johnsonThreshold_le_of_le {n k : ℕ} (h : 2 * k - 1 ≤ n) :
+    johnsonThreshold n k ≤ n :=
+  johnsonThreshold_le_iff.mpr (by
+    rw [sq]
+    exact Nat.mul_le_mul_right n h)
+
+/-- Monotonicity of `johnsonThreshold n k` in domain size `n`. -/
+theorem johnsonThreshold_mono_left {n₁ n₂ k : ℕ} (h : n₁ ≤ n₂) :
+    johnsonThreshold n₁ k ≤ johnsonThreshold n₂ k :=
+  johnsonThreshold_le_iff.mpr
+    ((Nat.mul_le_mul_left (2 * k - 1) h).trans (johnsonThreshold_sq_ge n₂ k))
 
 section CombinatorialJohnsonMaskList
 
@@ -603,22 +657,41 @@ private example :
     (Nat.choose 3 2 : ℝ≥0∞) / (Nat.choose 5 2 : ℝ≥0∞) ≤ ((3 : ℝ≥0∞) / (5 : ℝ≥0∞)) ^ 2 :=
   choose_div_choose_le_pow (by decide) (by decide)
 
--- Non-vacuous far-case witness over any finite field `F` (`ι = Fin 2`, `k = 1`, `e = 0`).
+-- Non-vacuous far-case witness over any finite field `F` (`ι = Fin 2`, `k = 1`, `e = 0`) with
+-- strictly positive bad-event probability (`![1] ∈ farBadEvent`) bounded above by `2 / |F|`.
 private example {F : Type*} [Field F] [Fintype F] [DecidableEq F] :
     let α : Fin 2 → F := ![0, 1]
     let u₀ : Fin 2 → F := ![0, 1]
-    let U : Fin 1 → Fin 2 → F := fun _ _ => 0
-    (uniformOfFintype (Fin 1 → F)).toOuterMeasure (farBadEvent α 1 0 u₀ U) ≤
-      (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
-  have hα : Function.Injective (![0, 1] : Fin 2 → F) := by
+    let U : Fin 1 → Fin 2 → F := fun _ => ![1, 0]
+    0 < (uniformOfFintype (Fin 1 → F)).toOuterMeasure (farBadEvent α 1 0 u₀ U) ∧
+      (uniformOfFintype (Fin 1 → F)).toOuterMeasure (farBadEvent α 1 0 u₀ U) ≤
+        (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
+  let α : Fin 2 → F := ![0, 1]
+  let u₀ : Fin 2 → F := ![0, 1]
+  let U : Fin 1 → Fin 2 → F := fun _ => ![1, 0]
+  have hα : Function.Injective α := by
     intro i j hij
     fin_cases i <;> fin_cases j
     · rfl
     · exact absurd hij zero_ne_one
     · exact absurd hij.symm zero_ne_one
     · rfl
-  have hfar : ¬ HasInterleavedAgreement (![0, 1] : Fin 2 → F) 1 0
-      (![0, 1] : Fin 2 → F) (fun (_ : Fin 1) (_ : Fin 2) => (0 : F)) := by
+  have hmem : (![1] : Fin 1 → F) ∈ farBadEvent α 1 0 u₀ U := by
+    refine ⟨fun _ => (1 : F), ?_, ?_⟩
+    · refine mem_reedSolomon.mpr ⟨Polynomial.C 1, ?_, funext fun _ => Polynomial.eval_C⟩
+      exact lt_of_le_of_lt Polynomial.degree_C_le (by decide)
+    · have heq : affineComb u₀ U ![1] = fun _ => (1 : F) := by
+        funext i
+        fin_cases i <;> simp [affineComb, u₀, U]
+      rw [heq, hammingDist_self]
+  have hpos : 0 < (uniformOfFintype (Fin 1 → F)).toOuterMeasure (farBadEvent α 1 0 u₀ U) := by
+    classical
+    rw [toOuterMeasure_uniformOfFintype]
+    have hcard : 0 < (Finset.univ.filter fun c : Fin 1 → F => c ∈ farBadEvent α 1 0 u₀ U).card :=
+      Finset.card_pos.mpr ⟨![1], Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmem⟩⟩
+    exact ENNReal.mul_pos (Nat.cast_pos.mpr hcard).ne'
+      (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _))
+  have hfar : ¬ HasInterleavedAgreement α 1 0 u₀ U := by
     rintro ⟨D', hD', v₀, hv₀, _, _, hag⟩
     have hD'univ : D' = Finset.univ := Finset.eq_univ_of_card D' (by
       have hle := Finset.card_le_univ D'
@@ -633,11 +706,11 @@ private example {F : Type*} [Field F] [Fintype F] [DecidableEq F] :
     have h0 := (hag 0 (hD'univ ▸ Finset.mem_univ 0)).1
     have h1 := (hag 1 (hD'univ ▸ Finset.mem_univ 1)).1
     rw [Polynomial.eq_C_of_natDegree_eq_zero hp_const] at h0 h1
-    simp only [Polynomial.eval_C, Matrix.cons_val_zero, Matrix.cons_val_one] at h0 h1
+    simp only [Polynomial.eval_C, u₀, Matrix.cons_val_zero, Matrix.cons_val_one] at h0 h1
     exact zero_ne_one (h0.trans h1.symm)
-  simpa only [Fintype.card_fin, show ((Nat.succ 1 : ℕ) : ℝ≥0∞) = (2 : ℝ≥0∞) from rfl] using
-    farBadEvent_prob_le hα (by decide : 2 * 0 + 1 ≤ Fintype.card (Fin 2))
-      (![0, 1] : Fin 2 → F) (fun (_ : Fin 1) (_ : Fin 2) => (0 : F)) hfar
+  exact ⟨hpos, by
+    simpa only [Fintype.card_fin, show ((Nat.succ 1 : ℕ) : ℝ≥0∞) = (2 : ℝ≥0∞) from rfl] using
+      farBadEvent_prob_le hα (by decide : 2 * 0 + 1 ≤ Fintype.card (Fin 2)) u₀ U hfar⟩
 
 end ParallelRepetitionAndQueries
 
