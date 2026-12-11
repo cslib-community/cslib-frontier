@@ -245,21 +245,10 @@ theorem bufDeleteGenProg_spec {c U V w n_max base ep rKey : ℕ}
   obtain ⟨hfr, hmc, hvp, hrep', hrw⟩ :=
     bufDeleteRtProg_spec hv_rt (mkBufRt_memRep_iff.mp hrep) hv (rKey := rKey)
   unfold bufDeleteGenProg
-  have hrw_gen : Memory.RWConfined
-      ((mkBufRt c U V w n_max base ep).childSet ∪ (mkBufRt c U V w n_max base ep).metaSet)
-      (mkBufRt c U V w n_max base ep).metaSet s
-      (mkBufRtGenProg ((mkWhpCoreParams c U V w n_max, base), ep) >>= fun rt =>
-        bufDeleteRtProg (rt, rKey)) :=
-    bufBindMkRt_rwConfined henv hrw
-  obtain ⟨hst_g, -, hmc_g, hvp_g⟩ :=
-    bufBindMkRt_spec (rtProg := fun rt => bufDeleteRtProg (rt, rKey)) henv hep rfl rfl hmc hvp
-  refine ⟨hst_g ▸ hfr, hmc_g, hvp_g, ?_, ?_⟩
-  · rw [hst_g]
-    exact mkBufRt_memRep_iff.mpr hrep'
-  · exact bufEpFrame_of_rwConfined henv.2.1 hep hrw_gen (fun _ ha => Or.inl (Or.inr ha))
-      (BufRt.ItemsTailFrame.of_disjoint hv_rt.hw_pos
-        ((disjoint_hcm_items hv_rt).mono_left fun _ ha => Or.inr ha)
-        fun _ ha => hrw_gen.mem_eq_of_not_mem ha)
+  exact bufBindMkRt_mut_spec henv hep (fun _ ha => Or.inl (Or.inr ha)) hfr hmc hvp hrep' hrw
+    (BufRt.ItemsTailFrame.of_disjoint hv_rt.hw_pos
+      ((disjoint_hcm_items hv_rt).mono_left fun _ ha => Or.inr ha)
+      fun _ ha => hrw.mem_eq_of_not_mem ha)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

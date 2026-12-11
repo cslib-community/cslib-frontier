@@ -196,9 +196,22 @@ example {α : Type} {enc : α ↪ List Bool}
 private theorem d23_honest_completeness_nonvacuous (n width : ℕ) (msg : List Bool)
     (store : List (List Bool × BitString width)) :
     ∃ (pk : List Bool) (vks : List (List Bool)) (shares : List ℕ)
-      (replies : List FROSTShareReply) (R : schnorrGroups.Carrier d23) (c : BitString width)
+      (replies : List FROSTShareReply) (rhoBits : List (BitString width))
+      (R : schnorrGroups.Carrier d23) (c : BitString width)
       (store' : List (List Bool × BitString width)),
       (pk, vks, shares) ∈ (ProbComp.eval (schnorrGroups.frostKeyGen n d23 3 2)).support ∧
+      replies.map FROSTShareReply.party = [0, 2] ∧
+      rhoBits.length = replies.length ∧
+      (∀ p ∈ replies.zip rhoBits,
+        store'.lookup
+            (schnorrGroups.frostBindPayload d23 pk p.1.party msg
+              (replies.map fun r => (r.party, r.commit))) = some p.2 ∧
+          schnorrGroups.frostVerifyShareWord d23 p.1.commit (ofBits (List.ofFn p.2))
+            (frostLagrangeWeight (schnorrGroups.order d23) [0, 2] p.1.party)
+            (ofBits (List.ofFn c)) (vks.getD p.1.party []) p.1.response = true) ∧
+      schnorrGroups.encode d23 R = schnorrGroups.frostGroupCommitWord
+        schnorrDecodableGroups.isElem d23
+        ((replies.zip rhoBits).map fun p => (p.1.commit, ofBits (List.ofFn p.2))) ∧
       store'.lookup (schnorrGroups.frostSigPayload d23 (schnorrGroups.encode d23 R) pk msg) =
         some c ∧
       ProbOracleComp.runWith (frostLazyROM width)
@@ -212,10 +225,11 @@ private theorem d23_honest_completeness_nonvacuous (n width : ℕ) (msg : List B
     (ProbOracleComp.runWith (frostLazyROM width)
       (schnorrGroups.frostSignSession schnorrDecodableGroups.isElem n d23 3 2 width
         pk [] shares (encFROSTSignReq ⟨[0, 2], msg, []⟩)) store).support_nonempty
-  obtain ⟨replies, R, c, -, hlook, -, hver⟩ :=
+  obtain ⟨replies, rhoBits, R, c, -, hparties, hrhoLen, hbindVer, hRword, hlook, hver⟩ :=
     schnorrGroups.frost_honest_completeness schnorrDecodableGroups.isElem_eq_true_iff
-      n d23 3 2 width (by decide) (by decide : 3 < schnorrGroups.order d23)
+      n d23 3 2 width (by decide : 3 < schnorrGroups.order d23)
       hkey (by decide : frostQuorumValid 3 2 [0, 2] = true) msg hsig
-  exact ⟨pk, vks, shares, replies, R, c, store', hkey, hlook, hver⟩
+  exact ⟨pk, vks, shares, replies, rhoBits, R, c, store', hkey, hparties, hrhoLen, hbindVer,
+    hRword, hlook, hver⟩
 
 end CslibFrontierTests.Crypto.FROSTScheme

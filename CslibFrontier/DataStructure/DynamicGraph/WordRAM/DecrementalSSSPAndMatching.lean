@@ -4870,7 +4870,7 @@ private theorem esFinalize_potential_le {n mCap capD WMax w base : ℕ}
         (Nat.sub_le (capD + 1) (esDistOf n base y v))
       have h1 := hsl.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos capD))
       rw [hw]
-      nlinarith
+      nlinarith only [h1, h2]
     calc _ ≤ ∑ v : Fin n, 3 * (inLists v).length * (capD + 1) :=
           Finset.sum_le_sum fun v _ => hterm v
       _ = 3 * (∑ v : Fin n, (inLists v).length) * (capD + 1) := by
@@ -4880,7 +4880,10 @@ private theorem esFinalize_potential_le {n mCap capD WMax w base : ℕ}
   have hm1 := Nat.mul_le_mul_left (esVertCredit n) hv_le
   have hm2 := Nat.mul_le_mul_left (esOutCredit n) ho_le
   have hm3 := Nat.mul_le_mul_left esInCredit hi_le
-  nlinarith
+  have hring : esVertCredit n * (n * (capD + 1)) + esOutCredit n * (mCap * (capD + 1)) +
+      esInCredit * (3 * mCap * (capD + 1)) =
+      (esVertCredit n * n + (esOutCredit n + 3 * esInCredit) * mCap) * (capD + 1) := by ring
+  omega
 
 private theorem esFinalize_init_relax0 {n mCap capD WMax w base : ℕ} {source : Fin n}
     (hSpace : Fits w (base + evenShiloachSpace n mCap))
@@ -5025,8 +5028,8 @@ private theorem esFinalizeCode_exec {n mCap capD WMax w base : ℕ} {source : Fi
           by simp, fun _ => ⟨hR4.dist_source, hR4.dist_le, hR4.tri, hR4.q_spec,
             hR4.cur_split⟩⟩,
           hF4.mod, ?_⟩
-        simp only [evenShiloachCharge, hD_s, Nat.sub_zero]
-        nlinarith
+        simp only [evenShiloachCharge, hD_s, Nat.sub_zero, esInCredit] at hpot_y htal ⊢
+        nlinarith only [hpot_y, htal]
 private theorem esDispatchCode_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
     (hSpace : Fits w (base + evenShiloachSpace n mCap))
     (hVal : Fits w (2 * capD + WMax + n + mCap + 8))
@@ -7355,6 +7358,12 @@ private theorem nsSqrtKeep_ne (i r : Fin rNS)
     rcases hr with hr | hr | hr | hr | hr <;>
     first | (rw [hr] at h; exact absurd h (by decide)) | exact absurd hr (by decide)
 
+private theorem nsSqrt_two_le_succ (m : ℕ) : Nat.sqrt (2 * m) ≤ m + 1 := by
+  by_contra h
+  have h1 : m + 2 ≤ Nat.sqrt (2 * m) := by omega
+  have h2 := (Nat.mul_le_mul h1 h1).trans (Nat.sqrt_le (2 * m))
+  nlinarith only [h2]
+
 private theorem nsSqrtLoop_exec {n mCap w base : ℕ} (hVal : Fits w (4 * n + 4 * mCap + 32))
     {x : Data rNS} (hbr : NSBaseRegs n mCap base x) (hmc_le : x.regs nsMCur ≤ mCap)
     (d : ℕ) (z : Data rNS) (hdS : d ≤ Nat.sqrt (2 * x.regs nsMCur)) (hzb : z.Bounded w)
@@ -7382,11 +7391,7 @@ private theorem nsSqrtLoop_exec {n mCap w base : ℕ} (hVal : Fits w (4 * n + 4 
     have hlt : d < S := by omega
     have hsq_le : (d + 1) * (d + 1) ≤ 2 * x.regs nsMCur :=
       (Nat.mul_le_mul (by omega : d + 1 ≤ S) (by omega : d + 1 ≤ S)).trans hS_sq
-    have hS_le : S ≤ x.regs nsMCur + 1 := by
-      by_contra h
-      have h1 : x.regs nsMCur + 2 ≤ S := by omega
-      have h2 := (Nat.mul_le_mul h1 h1).trans hS_sq
-      nlinarith
+    have hS_le : S ≤ x.regs nsMCur + 1 := nsSqrt_two_le_succ _
     have hbrz : NSBaseRegs n mCap base z :=
       nsBaseRegs_of_eq hbr (fun i hi => hzreg i (Or.inl (by omega)))
     have hstep : ∃ z₁, ExecWithin w (ram_exact[
@@ -7423,11 +7428,7 @@ private theorem nsRecomputeDeltaCode_exec {n mCap w base : ℕ}
     y.regs nsMEpoch = x.regs nsMCur ∧ y.regs nsDelta = Nat.sqrt (2 * x.regs nsMCur) + 1 ∧
     (∀ i : Fin rNS, i = nsArg0 ∨ i = nsArg1 ∨ i = nsArg2 → y.regs i = x.regs i) := by
   let S := Nat.sqrt (2 * x.regs nsMCur)
-  have hS_le : S ≤ x.regs nsMCur + 1 := by
-    by_contra h
-    have h1 : x.regs nsMCur + 2 ≤ S := by omega
-    have h2 := (Nat.mul_le_mul h1 h1).trans (Nat.sqrt_le (2 * x.regs nsMCur))
-    nlinarith
+  have hS_le : S ≤ x.regs nsMCur + 1 := nsSqrt_two_le_succ _
   suffices hwp : WP w nsRecomputeDeltaCode x fun y t =>
       t ≤ 7 * S + 10 ∧ y.Bounded w ∧ y.mem = x.mem ∧ NSBaseRegs n mCap base y ∧
       y.regs nsMCur = x.regs nsMCur ∧ y.regs nsMatchCnt = x.regs nsMatchCnt ∧
@@ -8077,7 +8078,7 @@ private theorem nsMarkov_low_deg {n mCap base : ℕ}
     rw [hdel]
     exact Nat.lt_succ_sqrt (2 * x.regs nsMEpoch)
   dsimp only [k] at hsum_ge
-  nlinarith
+  nlinarith only [hsum_ge, hsq, hle]
 private theorem nsUnmatch_mateInv {n mCap base : ℕ}
     {handles : Fin mCap → Option (UndirectedEdge n)} {mate : Fin n → Option (Fin n)}
     {x y : Data rNS} {a b : Fin n} (hab : mate a = some b)
@@ -9151,7 +9152,7 @@ private theorem nsDelta_le_mCap {mEpoch mCap : ℕ} (hle : mEpoch ≤ 2 * mCap +
     by_contra h
     have h1 : 2 * mCap + 4 ≤ Nat.sqrt (2 * mEpoch) := by omega
     have h2 := (Nat.mul_le_mul h1 h1).trans (Nat.sqrt_le (2 * mEpoch))
-    nlinarith
+    nlinarith only [h2, hle]
   omega
 
 private theorem NSActiveInv.surrogateSwap {n mCap w base : ℕ}
@@ -10065,12 +10066,6 @@ private theorem nsShrinkRebuild_final_deg_ok {n mCap base : ℕ}
       have := hhi_ok hf
       omega
 
-private theorem nsSqrt_two_le_succ (m : ℕ) : Nat.sqrt (2 * m) ≤ m + 1 := by
-  by_contra h
-  have h1 : m + 2 ≤ Nat.sqrt (2 * m) := by omega
-  have h2 := (Nat.mul_le_mul h1 h1).trans (Nat.sqrt_le (2 * m))
-  nlinarith
-
 private theorem nsDelta_le_sqrt_bound {mEpoch mCard : ℕ} (hle : mEpoch ≤ 2 * mCard + 2) :
     Nat.sqrt (2 * mEpoch) + 1 ≤ 2 * Nat.sqrt (2 * mCard) + 3 := by
   have hsq : Nat.sqrt (2 * mEpoch) ≤ 2 * Nat.sqrt (2 * mCard) + 2 := by
@@ -10078,7 +10073,7 @@ private theorem nsDelta_le_sqrt_bound {mEpoch mCard : ℕ} (hle : mEpoch ≤ 2 *
     have h1 : 2 * Nat.sqrt (2 * mCard) + 3 ≤ Nat.sqrt (2 * mEpoch) := by omega
     have h2 := (Nat.mul_le_mul h1 h1).trans (Nat.sqrt_le (2 * mEpoch))
     have h3 := Nat.lt_succ_sqrt (2 * mCard)
-    nlinarith
+    nlinarith only [h2, h3, hle]
   omega
 
 private theorem nsShrinkRebuild_initInv {n mCap w base : ℕ}
@@ -12292,7 +12287,8 @@ theorem neimanSolomonResultRecoding_ready {s x o y m}
   have ht1 : y.regs nsTag1 = x.regs nsTag1 := he.regs_eq (by decide)
   have ht0 : y.regs nsTag0 = x.regs nsTag0 := he.regs_eq (by decide)
   change neimanSolomonArgMatch o x.regs at harg; change nsNativeResultReady o y
-  cases o <;> simp_all [neimanSolomonArgMatch, nsNativeResultReady]
+  cases o <;> simp only [neimanSolomonArgMatch, nsNativeResultReady, ht0, ht1] at harg ⊢ <;>
+    first | exact harg | exact ⟨harg.1, harg.2.1⟩
 
 end NeimanSolomonInterface
 

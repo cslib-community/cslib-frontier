@@ -71,8 +71,9 @@ namespace NAESAT
 def verifier (x : CNF ℕ × List Bool) : Bool := x.1.evalNAE (SAT.assignment x.1 x.2)
 
 /-- First-occurrence certificates also encode all NAE assignments. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier NAESAT := by
-  refine IsVerifier.of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ NAESAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
   exact ⟨φ.vars.map τ, by simpa using SAT.length_vars_le φ, fun k =>
     (CNF.evalNAE_congr fun _ hv => SAT.assignment_vars_map_append φ τ _ hv).trans hτ⟩
 
@@ -95,7 +96,7 @@ theorem computableInPolyTime_verifier :
 
 /-- Unrestricted NAE satisfiability belongs to NP. -/
 theorem mem_NP : NAESAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end NAESAT
 

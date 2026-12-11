@@ -23,8 +23,9 @@ This file connects state-free oblivious-sequence specifications
    runtime initialization parameters `params`. It provides:
    - fresh zeroed-memory initialization (`initFresh_exec`) and dirty-memory clearing initialization
      (`initClear_exec`);
-   - multi-step distributional execution `ExecSteps` across any admissible oblivious sequence
-     `ops : List S.Op`;
+   - parametric multi-step distributional execution `ExecStepsBy` (with monotonicity lemma
+     `ExecStepsBy.mono_step`) specialized to `ExecSteps` across any admissible oblivious
+     sequence `ops : List S.Op`;
    - end-to-end expected-time and distributional correctness theorems `seq_expected` and
      `seq_expected_clear` certifying both `S.Contract ops (ν_final.map SeqOutcome.transcript)` and
      the total expected instruction bound;
@@ -80,14 +81,16 @@ namespace Cslib.DataStructure.WordRAM.Randomized
 
 /-! ## Multi-operation distributional execution -/
 
-/-- Multi-operation distributional execution relation across an oblivious sequence
-`ops : List S.Op`.
+/-- `ExecStepsBy step P S Latent w base space encode decode ops ν ν_final T_ops`: multi-operation
+distributional execution relation across an oblivious sequence `ops : List S.Op`, parameterized
+over its single-operation execution predicate `step` (`ExecSteps` instantiates `step` with
+`ExecCodeDist w`).
 At each operation `o`, `t.data` and the encoded arguments are word-bounded (`Fits w`), arguments
-are delivered via `P.prepare encode o`, `P.code` executes under
-`ExecCodeDist` preserving `Data.Bounded w`, the observation `q.result` is decoded from
-`q.data.regs`, memory outside `[base, base + space)` is preserved, and `⟨o, q.result⟩` is appended
-to the accumulated transcript. -/
-inductive ExecSteps {B : Basis} {r_ds k_init : ℕ}
+are delivered via `P.prepare encode o`, `P.code` executes under `step` preserving `Data.Bounded w`,
+the observation `q.result` is decoded from `q.data.regs`, memory outside `[base, base + space)` is
+preserved, and `⟨o, q.result⟩` is appended to the accumulated transcript. -/
+inductive ExecStepsBy {B : Basis} {r_ds k_init : ℕ}
+    (step : Code B r_ds → Data r_ds → PMF (Data r_ds) → ℝ≥0∞ → Prop)
     (P : SubroutineCode B r_ds k_init)
     (S : DataStructure.ObliviousSequenceSpec.{u, v})
     (Latent : Type z) (w base space : ℕ)
@@ -96,7 +99,7 @@ inductive ExecSteps {B : Basis} {r_ds k_init : ℕ}
     List S.Op → PMF (SeqOutcome Latent S.Result (Data r_ds)) →
       PMF (SeqOutcome Latent S.Result (Data r_ds)) → ℝ≥0∞ → Prop where
   | nil (ν : PMF (SeqOutcome Latent S.Result (Data r_ds))) :
-      ExecSteps P S Latent w base space encode decode [] ν ν 0
+      ExecStepsBy step P S Latent w base space encode decode [] ν ν 0
   | cons {o : S.Op} {ops : List S.Op}
       {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))}
       {μ_step :
@@ -106,17 +109,86 @@ inductive ExecSteps {B : Basis} {r_ds k_init : ℕ}
         t.data.Bounded w ∧
         (∀ i, P.input i = true → Fits w (encode o i)) ∧
         (P.prepare encode o t.data).Bounded w ∧
-        ExecCodeDist w P.code (P.prepare encode o t.data)
+        step P.code (P.prepare encode o t.data)
           ((μ_step t).map StepOutcome.data) (T_step t) ∧
         ∀ q ∈ (μ_step t).support,
           q.data.Bounded w ∧
           decode o q.data.regs = some q.result ∧
           Modifies (Block.mk base space).footprint t.data.mem q.data.mem) →
-      ExecSteps P S Latent w base space encode decode ops
+      ExecStepsBy step P S Latent w base space encode decode ops
         (ν.bind fun t => (μ_step t).map (t.appendStep o))
         ν_final T_rest →
-      ExecSteps P S Latent w base space encode decode (o :: ops) ν ν_final
+      ExecStepsBy step P S Latent w base space encode decode (o :: ops) ν ν_final
         ((∑' t, ν t * T_step t) + T_rest)
+
+/-- Lift an `ExecStepsBy` derivation along a pointwise implication between step predicates. -/
+theorem ExecStepsBy.mono_step {B : Basis} {r_ds k_init : ℕ}
+    {step₁ step₂ : Code B r_ds → Data r_ds → PMF (Data r_ds) → ℝ≥0∞ → Prop}
+    {P : SubroutineCode B r_ds k_init}
+    {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base space : ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    {ops : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))} {T_ops : ℝ≥0∞}
+    (h : ExecStepsBy step₁ P S Latent w base space encode decode ops ν ν_final T_ops)
+    (himp : ∀ {c x μ T}, step₁ c x μ T → step₂ c x μ T) :
+    ExecStepsBy step₂ P S Latent w base space encode decode ops ν ν_final T_ops := by
+  induction h with
+  | nil ν => exact .nil ν
+  | cons hs _ ih =>
+    exact .cons (fun t ht => let ⟨a, b, c, d, e⟩ := hs t ht; ⟨a, b, c, himp d, e⟩) ih
+
+/-- Multi-operation distributional execution relation across an oblivious sequence
+`ops : List S.Op`, instantiating `ExecStepsBy` with `ExecCodeDist w`. -/
+abbrev ExecSteps {B : Basis} {r_ds k_init : ℕ}
+    (P : SubroutineCode B r_ds k_init)
+    (S : DataStructure.ObliviousSequenceSpec.{u, v})
+    (Latent : Type z) (w base space : ℕ)
+    (encode : S.Op → Fin r_ds → ℕ)
+    (decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)) :
+    List S.Op → PMF (SeqOutcome Latent S.Result (Data r_ds)) →
+      PMF (SeqOutcome Latent S.Result (Data r_ds)) → ℝ≥0∞ → Prop :=
+  ExecStepsBy (ExecCodeDist w) P S Latent w base space encode decode
+
+/-- Alias for `ExecStepsBy.nil` specialized to `ExecSteps`. -/
+theorem ExecSteps.nil {B : Basis} {r_ds k_init : ℕ}
+    {P : SubroutineCode B r_ds k_init}
+    {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base space : ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    (ν : PMF (SeqOutcome Latent S.Result (Data r_ds))) :
+    ExecSteps P S Latent w base space encode decode [] ν ν 0 :=
+  ExecStepsBy.nil ν
+
+/-- Alias for `ExecStepsBy.cons` specialized to `ExecSteps`. -/
+theorem ExecSteps.cons {B : Basis} {r_ds k_init : ℕ}
+    {P : SubroutineCode B r_ds k_init}
+    {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base space : ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    {o : S.Op} {ops : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))}
+    {μ_step :
+      SeqOutcome Latent S.Result (Data r_ds) → PMF (StepOutcome Latent (S.Result o) (Data r_ds))}
+    {T_step : SeqOutcome Latent S.Result (Data r_ds) → ℝ≥0∞} {T_rest : ℝ≥0∞}
+    (hstep : ∀ t ∈ ν.support,
+      t.data.Bounded w ∧
+      (∀ i, P.input i = true → Fits w (encode o i)) ∧
+      (P.prepare encode o t.data).Bounded w ∧
+      ExecCodeDist w P.code (P.prepare encode o t.data)
+        ((μ_step t).map StepOutcome.data) (T_step t) ∧
+      ∀ q ∈ (μ_step t).support,
+        q.data.Bounded w ∧
+        decode o q.data.regs = some q.result ∧
+        Modifies (Block.mk base space).footprint t.data.mem q.data.mem)
+    (hrest : ExecSteps P S Latent w base space encode decode ops
+      (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final T_rest) :
+    ExecSteps P S Latent w base space encode decode (o :: ops) ν ν_final
+      ((∑' t, ν t * T_step t) + T_rest) :=
+  ExecStepsBy.cons hstep hrest
 
 /-- `ExecSteps` preserves `Data.Bounded w` on every state in the support of `ν_final` whenever
 every state in the support of `ν` is word-bounded. -/
@@ -174,9 +246,8 @@ theorem ExecSteps.mapSimulates {B B' : Basis} {r_ds k_init : ℕ}
   induction h with
   | nil ν => exact .nil ν
   | cons hstep _ ih =>
-    refine .cons (fun t ht => ?_) ih
-    obtain ⟨hbdd, hfit, hprep, he, hq⟩ := hstep t ht
-    exact ⟨hbdd, hfit, hprep, he.mapSimulates φ, hq⟩
+    exact .cons (fun t ht =>
+      let ⟨hbdd, hfit, hprep, he, hq⟩ := hstep t ht; ⟨hbdd, hfit, hprep, he.mapSimulates φ, hq⟩) ih
 
 end Cslib.DataStructure.WordRAM.Randomized
 
@@ -370,10 +441,23 @@ theorem initClear_exec (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
   · obtain ⟨hbdd_t, hfr_t, hmod_t⟩ := hsupp t ht
     exact ⟨hbdd_t, hfr_t, by simpa only [Finset.union_self] using hmod₂.trans hmod_t⟩
 
-private theorem bounded_map_ofLatentState (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
-    {ν₀ : PMF (LatentState C.Latent (Data r_ds))} (hinv : C.initInv ν₀) :
-    ∀ t ∈ (ν₀.map (SeqOutcome.ofLatentState (Result := S.Result))).support, t.data.Bounded w :=
-  fun _ ht => let ⟨u, hu, hut⟩ := (PMF.mem_support_map_iff ..).mp ht; hut ▸ C.bounded hinv u hu
+private theorem seq_expected_of_init (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
+    {c_init : Code B r_ds} {T_init : ℝ≥0∞} {x : Data r_ds} (ops : List S.Op) (hv : S.ValidOpSeq ops)
+    (hinit : ∃ ν₀ : PMF (LatentState C.Latent (Data r_ds)),
+      ExecCodeDist w c_init x (ν₀.map LatentState.data) T_init ∧ C.initInv ν₀) :
+    ∃ (ν₀ : PMF (LatentState C.Latent (Data r_ds)))
+      (ν_final : PMF (SeqOutcome C.Latent S.Result (Data r_ds))) (T_ops : ℝ≥0∞),
+      ExecCodeDist w c_init x (ν₀.map LatentState.data) T_init ∧
+      C.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
+      (∀ t ∈ ν_final.support, t.data.Bounded w) ∧
+      S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
+      T_init + T_ops ≤
+        T_init + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) := by
+  obtain ⟨ν₀, he_init, hinv⟩ := hinit
+  obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hinv
+  exact ⟨ν₀, ν_final, T_ops, he_init, hex,
+    hex.bounded (SeedCoupled.forall_support_map_ofLatentState (C.bounded hinv)),
+    hcontract, (add_le_add le_rfl hcost).trans_eq (add_assoc _ _ _).symm⟩
 
 /-- **End-to-end expected-time and distributional correctness theorem from fresh initialization
 (`seq_expected`).**
@@ -395,11 +479,9 @@ theorem seq_expected (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
       (∀ t ∈ ν_final.support, t.data.Bounded w) ∧
       S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
       C.initTime + T_ops ≤
-        C.initTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) := by
-  obtain ⟨ν₀, he_init, hinv, _⟩ := C.initFresh_exec hx hfr hpar hz
-  obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hinv
-  exact ⟨ν₀, ν_final, T_ops, he_init, hex, hex.bounded (C.bounded_map_ofLatentState hinv),
-    hcontract, (add_le_add le_rfl hcost).trans_eq (add_assoc _ _ _).symm⟩
+        C.initTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) :=
+  let ⟨ν₀, he, hinv, _⟩ := C.initFresh_exec hx hfr hpar hz
+  C.seq_expected_of_init ops hv ⟨ν₀, he, hinv⟩
 
 /-- **End-to-end expected-time and distributional correctness theorem from dirty memory
 (`seq_expected_clear`).** -/
@@ -415,11 +497,9 @@ theorem seq_expected_clear (C : ObliviousSequenceImpl.{u, v, z} P S w base param
       (∀ t ∈ ν_final.support, t.data.Bounded w) ∧
       S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
       C.initClearTime + T_ops ≤
-        C.initClearTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) := by
-  obtain ⟨ν₀, he_init, hinv, _⟩ := C.initClear_exec hx hfr hpar
-  obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hinv
-  exact ⟨ν₀, ν_final, T_ops, he_init, hex, hex.bounded (C.bounded_map_ofLatentState hinv),
-    hcontract, (add_le_add le_rfl hcost).trans_eq (add_assoc _ _ _).symm⟩
+        C.initClearTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) :=
+  let ⟨ν₀, he, hinv, _⟩ := C.initClear_exec hx hfr hpar
+  C.seq_expected_of_init ops hv ⟨ν₀, he, hinv⟩
 
 end ObliviousSequenceImpl
 
@@ -448,14 +528,13 @@ private theorem toObliviousSequenceImpl_setup_exec
         t.data.Bounded w ∧ t.data.regs P.frontierReg = base + C.space ∧
         Modifies (Block.mk base C.space).footprint x₁.mem t.data.mem := by
   obtain ⟨ν₀, he, hseed, hsupp⟩ := C.setup_exec hx₁ hb hfr hpar hz
-  refine ⟨ν₀.map fun p => ⟨⟨p.1, s₀, []⟩, p.2⟩,
-    he.congr_dist (by rw [PMF.map_comp]; rfl) le_rfl,
-    SeedCoupled.traceInitInv_map_init hseed fun p hp =>
-      let ⟨_, hrep, hpot, _⟩ := hsupp p hp; ⟨hrep, hpot⟩,
-    fun _ ht => ?_⟩
-  obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-  obtain ⟨hfr', hrep, _, hmod⟩ := hsupp p hp
-  exact ⟨C.bounded hrep, hfr', hmod⟩
+  obtain ⟨hmarg, hinv, hpost⟩ := SeedCoupled.traceInit_lift
+    (sc := .unconditional C.seedLaw C.seedSlack)
+    (fun d => d.Bounded w ∧ d.regs P.frontierReg = base + C.space ∧
+      Modifies (Block.mk base C.space).footprint x₁.mem d.mem)
+    hseed fun p hp =>
+      let ⟨hfr', hrep, hpot, hmod⟩ := hsupp p hp; ⟨hrep, hpot, C.bounded hrep, hfr', hmod⟩
+  exact ⟨_, he.congr_dist hmarg le_rfl, hinv, hpost⟩
 
 private theorem toObliviousSequenceImpl_steps_exec
     (C : StateTransitionImpl P D w base params s₀)
@@ -497,7 +576,8 @@ private theorem toObliviousSequenceImpl_steps_exec
 `ObliviousSequenceImpl` realizing `D.toObliviousSequenceSpec s₀`, given a state-independent
 operation charge bound `opCharge : D.Op → ℕ` such that
 `∀ s o, D.valid s o → C.charge s o ≤ opCharge o`. -/
-@[expose] noncomputable def toObliviousSequenceImpl (C : StateTransitionImpl P D w base params s₀)
+@[expose, simps -fullyApplied space initPotential charge]
+noncomputable def toObliviousSequenceImpl (C : StateTransitionImpl P D w base params s₀)
     (opCharge : D.Op → ℕ := C.charge s₀)
     (hcharge : ∀ s o, D.valid s o → C.charge s o ≤ opCharge o := by intros; exact le_rfl) :
     ObliviousSequenceImpl.{v, z, max u v z} P (D.toObliviousSequenceSpec s₀) w base params where
@@ -520,20 +600,5 @@ operation charge bound `opCharge : D.Op → ℕ` such that
     exact C.toObliviousSequenceImpl_setup_exec hx₁ hb hfr hpar hz
   steps_exec ops ν₀ hv hinv := by
     exact C.toObliviousSequenceImpl_steps_exec opCharge hcharge ops ν₀ hv hinv
-
-@[simp]
-theorem toObliviousSequenceImpl_space (C : StateTransitionImpl P D w base params s₀)
-    (opCharge) (hcharge) :
-    (C.toObliviousSequenceImpl opCharge hcharge).space = C.space := by rfl
-
-@[simp]
-theorem toObliviousSequenceImpl_initPotential (C : StateTransitionImpl P D w base params s₀)
-    (opCharge) (hcharge) :
-    (C.toObliviousSequenceImpl opCharge hcharge).initPotential = C.initPotential := by rfl
-
-@[simp]
-theorem toObliviousSequenceImpl_charge (C : StateTransitionImpl P D w base params s₀)
-    (opCharge) (hcharge) :
-    (C.toObliviousSequenceImpl opCharge hcharge).charge = opCharge := by rfl
 
 end Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl

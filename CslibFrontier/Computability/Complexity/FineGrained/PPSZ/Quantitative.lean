@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.NumberTheory.ZetaValues
 
 /-!
@@ -67,17 +64,20 @@ theorem pi_sq_div_six_mul_le_mu_div (hk : 2 ≤ k) :
   have hscaled : HasSum (fun j : ℕ => (1 : ℝ) / (k * ((j : ℝ) + 1) ^ 2))
       (Real.pi ^ 2 / (6 * k)) := by
     simpa only [← div_eq_inv_mul, div_div, mul_comm (k : ℝ)] using hzeta.mul_left (k : ℝ)⁻¹
+  have hkR : (2 : ℝ) ≤ k := by exact_mod_cast hk
   have hsum_rhs : Summable fun j : ℕ =>
       1 / (((j : ℝ) + 1) * (((k : ℝ) - 1) * ((j : ℝ) + 1) + 1)) := by
     refine ((summable_mu hk).div_const ((k : ℝ) - 1)).congr fun j => ?_
-    have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
+    have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith only [hkR]
     rw [div_div]
     congr 1
     field_simp
   rw [← hscaled.tsum_eq]
   refine hscaled.summable.tsum_le_tsum (fun j => one_div_le_one_div_of_le ?_ ?_) hsum_rhs
-  · exact mul_pos (by positivity) (by cast_nlinarith [j.cast_nonneg (α := ℝ)])
-  · cast_nlinarith [j.cast_nonneg (α := ℝ)]
+  · have hj0 : (0 : ℝ) ≤ j := j.cast_nonneg
+    exact mul_pos (by linarith only [hj0]) (by nlinarith only [hkR, hj0])
+  · have hj0 : (0 : ℝ) ≤ j := j.cast_nonneg
+    nlinarith only [hkR, hj0]
 
 /-- Elementary sum-of-powers inequality `m ^ 2 * a ^ (m - 1) ≤ (∑ j < m, a ^ j) ^ 2` for `a ≥ 0`
 and `m ≥ 1`. -/
@@ -123,8 +123,9 @@ private theorem sum_one_sub_pow_le (m : ℕ) (hm : 1 ≤ m) {a : ℝ} (ha0 : 0 �
 private theorem one_sub_Q_le (hk : 3 ≤ k) {r : ℝ}
     (hr0 : ((k : ℝ) - 2) / ((k : ℝ) - 1) ≤ r) (hr1 : r ≤ 1) (d : ℕ) :
     1 - Q k d r ≤ (((k : ℝ) - 1) * (1 - r)) ^ d := by
+  have hkR : (3 : ℝ) ≤ k := by exact_mod_cast hk
   have hr_mem : r ∈ Icc (0 : ℝ) 1 :=
-    ⟨le_trans (div_nonneg (by cast_linarith) (by cast_linarith)) hr0, hr1⟩
+    ⟨le_trans (div_nonneg (by linarith only [hkR]) (by linarith only [hkR])) hr0, hr1⟩
   induction d with
   | zero => rw [Q_zero, sub_zero, pow_zero]
   | succ d ih =>
@@ -132,13 +133,17 @@ private theorem one_sub_Q_le (hk : 3 ≤ k) {r : ℝ}
     set q := Q k d r
     have hq : q ∈ Icc (0 : ℝ) 1 := Q_mem_Icc hr_mem
     have hbern := one_add_mul_le_pow
-      (show (-2 : ℝ) ≤ -(1 - r) * (1 - q) by nlinarith [hq.1, hq.2, hr_mem.1, hr_mem.2]) (k - 1)
+      (show (-2 : ℝ) ≤ -(1 - r) * (1 - q) by
+        have : (1 - r) * (1 - q) ≤ 1 :=
+          (mul_le_mul_of_nonneg_left (sub_le_self 1 hq.1) (sub_nonneg.mpr hr_mem.2)).trans
+            (by linarith only [hr_mem.1])
+        linarith only [this]) (k - 1)
     rw [Nat.cast_sub (by omega : 1 ≤ k), Nat.cast_one,
       show 1 + -(1 - r) * (1 - q) = r + (1 - r) * q by ring] at hbern
     calc 1 - (r + (1 - r) * q) ^ (k - 1)
-        ≤ ((k : ℝ) - 1) * (1 - r) * (1 - q) := by linarith
+        ≤ ((k : ℝ) - 1) * (1 - r) * (1 - q) := by linarith only [hbern]
       _ ≤ ((k : ℝ) - 1) * (1 - r) * (((k : ℝ) - 1) * (1 - r)) ^ d :=
-          mul_le_mul_of_nonneg_left ih (by cast_nlinarith)
+          mul_le_mul_of_nonneg_left ih (mul_nonneg (by linarith only [hkR]) (sub_nonneg.mpr hr1))
       _ = (((k : ℝ) - 1) * (1 - r)) ^ (d + 1) := (pow_succ' ..).symm
 
 /-- Pointwise convergence bound on `[0, r_c)`:
@@ -163,9 +168,12 @@ private theorem R_sub_Q_le_exp (hk : 3 ≤ k) {r : ℝ}
     simpa only [pow_zero] using
       single_le_sum (fun j _ => pow_nonneg ha0 j) (mem_range.mpr hm1)
   have h1rA : (1 - r) * A = 1 := by
-    have hgeom : (1 - a) * A = 1 - a ^ m := by linarith [geom_sum_mul_neg a m]
+    have hgeom : (1 - a) * A = 1 - a ^ m := by linarith only [geom_sum_mul_neg a m]
     have hrel : (1 - r) * (1 - a ^ m) = 1 - a := by rw [ha_pow]; ring
-    nlinarith
+    exact mul_left_cancel₀ (sub_ne_zero.mpr ha1.ne') (by
+      calc (1 - a) * ((1 - r) * A) = (1 - r) * ((1 - a) * A) := by ring
+        _ = (1 - r) * (1 - a ^ m) := by rw [hgeom]
+        _ = (1 - a) * 1 := by rw [hrel, mul_one])
   set lam : ℝ := m * a ^ (m - 1) * (1 - r)
   have hlam0 : 0 ≤ lam := mul_nonneg (by positivity) (sub_nonneg.mpr hr_mem.2)
   -- induction on `t`: `R k r - Q k t r ≤ lam ^ t`
@@ -176,7 +184,8 @@ private theorem R_sub_Q_le_exp (hk : 3 ≤ k) {r : ℝ}
       rw [Q_succ]
       set b : ℝ := r + (1 - r) * Q k t r
       have hb0 : 0 ≤ b := (add_one_sub_mul_mem_Icc hr_mem (Q_mem_Icc hr_mem)).1
-      have hba : b ≤ a := by nlinarith [Q_le_R (k := k) hr_mem t, hr_mem.2]
+      have hba : b ≤ a := add_le_add_right
+        (mul_le_mul_of_nonneg_left (Q_le_R (k := k) hr_mem t) (sub_nonneg.mpr hr_mem.2)) r
       have hsum : ∑ j ∈ range m, a ^ j * b ^ (m - 1 - j) ≤ m * a ^ (m - 1) := by
         refine (sum_le_card_nsmul _ _ _ fun j hj => ?_).trans_eq
           (by rw [card_range, nsmul_eq_mul])
@@ -211,8 +220,7 @@ private theorem R_sub_Q_le_exp (hk : 3 ≤ k) {r : ℝ}
         rw [← hmcast, show (k : ℝ) - 2 = (m : ℝ) - 1 by linarith]
         field_simp
         ring
-      rw [heq]
-      nlinarith [h1rA]
+      rw [heq, sub_mul, mul_assoc, h1rA, mul_one, one_mul]
     rwa [hlhs]
   have hlam_exp : lam ^ 2 ≤ Real.exp (-((m : ℝ) * (((k : ℝ) - 2) / ((k : ℝ) - 1) - r))) := by
     refine hlam_sq.trans ?_
@@ -250,23 +258,23 @@ strengthening [Paturi, Pudlák, Saks, and Zane, Lemma 8 (p. 351)][PaturiPudlakSa
 for all `k ≥ 3` and `d ≥ 1`, `mu k / (k - 1) - qbar k d ≤ 3 / (d (k - 1))`. -/
 private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
     mu k / ((k : ℝ) - 1) - qbar k d ≤ 3 / (d * ((k : ℝ) - 1)) := by
+  have hkR : (3 : ℝ) ≤ k := by exact_mod_cast hk
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have hm_pos : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
+  have hm_pos : (0 : ℝ) < (k : ℝ) - 1 := by linarith only [hkR]
   set rc : ℝ := ((k : ℝ) - 2) / ((k : ℝ) - 1)
-  have hrc0 : 0 ≤ rc := div_nonneg (by cast_linarith) hm_pos.le
-  have hrc1 : rc ≤ 1 := (div_le_one hm_pos).mpr (by linarith)
+  have hrc0 : 0 ≤ rc := div_nonneg (by linarith only [hkR]) hm_pos.le
+  have hrc1 : rc ≤ 1 := (div_le_one hm_pos).mpr (by linarith only [hkR])
   have hint_R : IntervalIntegrable (R k) volume 0 1 :=
     (continuousOn_R hk).intervalIntegrable_of_Icc zero_le_one
   have hint_Q : IntervalIntegrable (Q k d) volume 0 1 := (continuous_Q k d).intervalIntegrable 0 1
   have hsub : IntervalIntegrable (fun r => R k r - Q k d r) volume 0 1 := hint_R.sub hint_Q
+  have hrc_mem : rc ∈ Set.uIcc (0 : ℝ) 1 := by
+    rw [Set.uIcc_of_le zero_le_one]
+    exact ⟨hrc0, hrc1⟩
   have hint_0rc : IntervalIntegrable (fun r => R k r - Q k d r) volume 0 rc :=
-    hsub.mono_set (by
-      rw [Set.uIcc_of_le hrc0, Set.uIcc_of_le zero_le_one]
-      exact Icc_subset_Icc le_rfl hrc1)
+    hsub.mono_set (Set.uIcc_subset_uIcc Set.left_mem_uIcc hrc_mem)
   have hint_rc1 : IntervalIntegrable (fun r => R k r - Q k d r) volume rc 1 :=
-    hsub.mono_set (by
-      rw [Set.uIcc_of_le hrc1, Set.uIcc_of_le zero_le_one]
-      exact Icc_subset_Icc hrc0 le_rfl)
+    hsub.mono_set (Set.uIcc_subset_uIcc hrc_mem Set.right_mem_uIcc)
   have hsplit : mu k / ((k : ℝ) - 1) - qbar k d =
       (∫ r in (0 : ℝ)..rc, (R k r - Q k d r)) + ∫ r in rc..1, (R k r - Q k d r) := by
     rw [← integral_R (by omega), qbar, ← intervalIntegral.integral_sub hint_R hint_Q,
@@ -280,7 +288,7 @@ private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
     have hle : ∫ r in (0 : ℝ)..rc, (R k r - Q k d r) ≤
         ∫ r in (0 : ℝ)..rc, Real.exp (-(c * (rc - r))) := by
       refine intervalIntegral.integral_mono_ae_restrict hrc0 hint_0rc hrhs ?_
-      have hne : ∀ᵐ r ∂volume, r ≠ rc := by rw [ae_iff]; simp
+      have hne : ∀ᵐ r ∂volume, r ≠ rc := ae_iff.mpr (by simp)
       filter_upwards [ae_restrict_of_ae hne, ae_restrict_mem measurableSet_Icc] with r hrne hrI
       exact R_sub_Q_le_exp hk hrI.1 (lt_of_le_of_ne hrI.2 hrne) d
     have hderiv : ∀ r ∈ Set.uIcc (0 : ℝ) rc,
@@ -288,7 +296,8 @@ private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
           (Real.exp (-(c * (rc - r)))) r := fun r _ => by
       have h1 : HasDerivAt (fun x : ℝ => -(c * (rc - x))) c r := by
         convert ((hasDerivAt_id' r).const_mul c).sub_const (c * rc) using 1
-        · ext x; ring
+        · ext x
+          ring
         · ring
       convert h1.exp.const_mul c⁻¹ using 1
       field_simp
@@ -297,17 +306,21 @@ private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
     refine hle.trans ?_
     have : c⁻¹ * Real.exp (-(c * rc)) ≥ 0 := by positivity
     calc c⁻¹ - c⁻¹ * Real.exp (-(c * rc)) ≤ c⁻¹ := by linarith
-      _ = 2 / (d * ((k : ℝ) - 1)) := by simp only [c]; field_simp
+      _ = 2 / (d * ((k : ℝ) - 1)) := inv_div _ _
   -- `[rc, 1]`: bounded by `∫ ((k - 1) (1 - r)) ^ d = 1 / ((k - 1) (d + 1)) ≤ 1 / (d (k - 1))`
   have hB : ∫ r in rc..1, (R k r - Q k d r) ≤ 1 / (d * ((k : ℝ) - 1)) := by
     have hle : ∫ r in rc..1, (R k r - Q k d r) ≤ ∫ r in rc..1, (((k : ℝ) - 1) * (1 - r)) ^ d :=
       intervalIntegral.integral_mono_on hrc1 hint_rc1
-        (Continuous.intervalIntegrable (by fun_prop) rc 1) fun r hr => by
-          rw [R_eq_one hk hr.1 hr.2]; exact one_sub_Q_le hk hr.1 hr.2 d
-    rw [integral_mul_one_sub_pow hm_pos d,
-      show ((k : ℝ) - 1) * (1 - rc) = 1 by simp only [rc]; field_simp; ring, one_pow] at hle
-    exact hle.trans (one_div_le_one_div_of_le (by positivity) (by cast_nlinarith))
-  linarith [show 2 / ((d : ℝ) * ((k : ℝ) - 1)) + 1 / (d * ((k : ℝ) - 1)) =
+        (Continuous.intervalIntegrable (by fun_prop) rc 1) fun r hr =>
+          (R_eq_one hk hr.1 hr.2).symm ▸ one_sub_Q_le hk hr.1 hr.2 d
+    have hmul1 : ((k : ℝ) - 1) * (1 - rc) = 1 := by
+      rw [mul_sub, mul_one, mul_div_cancel₀ _ hm_pos.ne']
+      ring
+    rw [integral_mul_one_sub_pow hm_pos d, hmul1, one_pow] at hle
+    exact hle.trans (one_div_le_one_div_of_le (mul_pos hd_pos hm_pos)
+      (mul_comm ((k : ℝ) - 1) ((d : ℝ) + 1) ▸
+        mul_le_mul_of_nonneg_right (by linarith) hm_pos.le))
+  linarith only [hsplit, hA, hB, show 2 / ((d : ℝ) * ((k : ℝ) - 1)) + 1 / (d * ((k : ℝ) - 1)) =
     3 / (d * ((k : ℝ) - 1)) by ring]
 
 /-- **PPSZ forcing-rate bound (Lemma 8)**
@@ -316,10 +329,12 @@ private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
 `mu k / (k - 1) - qbar k d ≤ ε_k^(d)` where `ε_k^(d) = 3 / ((d - 1) (k - 2) + 2)`. -/
 theorem mu_div_sub_qbar_le_eps (hk : 3 ≤ k) (hd : 1 ≤ d) :
     mu k / ((k : ℝ) - 1) - qbar k d ≤ 3 / (((d : ℝ) - 1) * ((k : ℝ) - 2) + 2) := by
+  have hkR : (3 : ℝ) ≤ k := by exact_mod_cast hk
+  have hdR : (1 : ℝ) ≤ d := by exact_mod_cast hd
   refine (mu_div_sub_qbar_le_three_div_mul hk hd).trans ?_
   gcongr
-  · cast_nlinarith
-  · cast_linarith
+  · nlinarith only [hkR, hdR]
+  · nlinarith only [hkR, hdR]
 
 /-- At `k = 2`, the PPSZ depth recursion has closed form `Q 2 d r = 1 - (1 - r) ^ d`. -/
 private theorem Q_two (d : ℕ) (r : ℝ) : Q 2 d r = 1 - (1 - r) ^ d := by

@@ -1,13 +1,16 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 
-import CslibFrontier.Computability.PCP.Approximation.IndependentSet
 import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
+import CslibFrontier.Computability.PCP.Approximation.GapLin
+import CslibFrontier.Computability.PCP.Approximation.IndependentSet
+import CslibFrontier.Computability.PCP.Approximation.MaxCSP.UpperBounds
 
 /-!
 # Tests: inapproximability of graph problems, and Generalized Geography
@@ -197,3 +200,96 @@ example (st : GeneralizedGeography.Play) :
   rfl
 
 end CslibFrontierTests.GapGraphsGeography
+
+/-! ### GapLin, GapTwoCSP, GapVertexCoverFraction, and HamPathAny witnesses -/
+
+namespace CslibFrontierTests.GapLin
+
+open Cslib.Complexity Cslib.Logic.PL
+
+/-- The clause `x₀ ∨ ¬x₀ ∨ x₁` is satisfied by every assignment, so four of its seven equations
+hold, even though a variable repeats. -/
+example (σ : ℕ → Bool) :
+    (GapLin.clauseEquations [(0, true), (0, false), (1, true)]).countSat σ = 4 := by
+  rw [GapLin.countSat_clauseEquations]
+  cases h : σ 0 <;> simp [Clause.eval, Literal.eval, h]
+
+/-- The all-false assignment falsifies `x₀ ∨ x₁ ∨ x₂`, and none of its seven equations hold. -/
+example :
+    (GapLin.clauseEquations [(0, true), (1, true), (2, true)]).countSat (fun _ => false) = 0 := by
+  rw [GapLin.countSat_clauseEquations]
+  simp [Clause.eval, Literal.eval]
+
+end CslibFrontierTests.GapLin
+
+namespace CslibFrontierTests.GapTwoCSPUpperBounds
+
+open Cslib Cslib.Complexity Cslib.PCP Cslib.PCP.Encoded
+
+/-- A well-formed loop forbidding every pair of labels: every labelling violates it. -/
+private def unsatGraph : Graph (Bool → Bool → Bool) := ⟨1, [⟨0, 0, fun _ _ => false⟩]⟩
+
+example : unsatGraph ∈ ((GapTwoCSP Bool (1 - 1 / 2)).restrict {g | g.WellFormed}).no := by
+  refine ⟨(mem_no_GapTwoCSP (by norm_num)).2 ?_, (Graph.isWellFormed_eq_true _).1 rfl⟩
+  have h := (unsatGraph.toGraph id).inv_card_le_unsatVal fun ⟨σ, hσ⟩ => by
+    simpa [ConstraintGraph.Satisfies, Graph.toGraph, unsatGraph] using hσ ⟨0, by decide⟩
+  have h1 : (1 : ℝ) ≤ (unsatGraph.toGraph id).unsatVal := by simpa [unsatGraph] using h
+  linarith
+
+example : (⟨1, [⟨0, 0, fun a b => a == b⟩]⟩ : Graph (Bool → Bool → Bool)) ∈
+    ((GapTwoCSP Bool (1 - 1 / 2)).restrict {g | g.WellFormed}).yes :=
+  ⟨mem_yes_GapTwoCSP.2 ⟨fun _ => true, fun i => by
+    simp [ConstraintGraph.Satisfies, Graph.toGraph]⟩, (Graph.isWellFormed_eq_true _).1 rfl⟩
+
+end CslibFrontierTests.GapTwoCSPUpperBounds
+
+namespace CslibFrontierTests.GapVertexCoverFraction
+
+open Cslib.Complexity
+
+-- A yes-instance: a cover of no vertices suffices without edges.
+example : (⟨[0], []⟩ : Graph) ∈ (GapVertexCoverFraction (2 / 3) (3 / 4)).yes := by
+  have h := Graph.vertexCoverNum_le_of_mem_VertexCover (G := ⟨[0], []⟩) (k := 0)
+    (mem_VertexCover_iff.2 ⟨∅, by simp, by simp [Graph.toSimpleGraph_adj], by simp⟩)
+  change ((Graph.vertexCoverNum ⟨[0], []⟩ : ℕ) : ℝ) ≤ _
+  rw [Nat.le_zero.1 h]
+  norm_num
+
+end CslibFrontierTests.GapVertexCoverFraction
+
+namespace CslibFrontierTests.HamPathAny
+
+open Cslib.Complexity
+
+/-- The path `0 - 1 - 2` is a Hamiltonian path, although its edges are listed as `(1, 0)` and
+`(2, 1)`: the problem is undirected. -/
+example : (⟨[0, 1, 2], [(1, 0), (2, 1)]⟩ : Graph) ∈ HamPathAny :=
+  mem_HamPathAny_iff.2
+    ⟨[0, 1, 2], by decide, by simp, by simp, by simp [Graph.toSimpleGraph_adj]⟩
+
+/-- Empty-graph convention: a graph without declared vertices has no Hamiltonian path. -/
+example : (⟨[], []⟩ : Graph) ∉ HamPathAny :=
+  HamPathAny.notMem_of_vertices_eq_nil rfl
+
+/-- A single vertex has a Hamiltonian path of length zero. -/
+example : (⟨[7], []⟩ : Graph) ∈ HamPathAny :=
+  HamPathAny.mem_of_vertices_eq_singleton rfl
+
+/-- Two vertices without edges have no Hamiltonian path. A self-loop does not help: simple graphs
+have no loops. -/
+example : (⟨[0, 1], [(0, 0)]⟩ : Graph) ∉ HamPathAny := by
+  rw [mem_HamPathAny_iff]
+  rintro ⟨p, hnd, hcov, -, hch⟩
+  match p, hnd, hcov, hch with
+  | [], _, hcov, _ => simpa using (hcov 0).2 (by simp)
+  | [a], _, hcov, _ =>
+    have h0 := (hcov 0).2 (by simp)
+    have h1 := (hcov 1).2 (by simp)
+    simp only [List.mem_singleton] at h0 h1
+    omega
+  | _ :: _ :: _, _, _, hch =>
+    simp only [List.isChain_cons_cons, Graph.toSimpleGraph_adj] at hch
+    simp at hch
+    omega
+
+end CslibFrontierTests.HamPathAny

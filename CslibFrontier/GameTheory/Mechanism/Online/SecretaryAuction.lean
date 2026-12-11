@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
+import CslibFrontier.GameTheory.Mechanism.PriorityOrder
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -110,56 +111,18 @@ variable {ι : Type*} [LinearOrder ι] {T : ℕ}
 
 /-- Strict value-priority relation: higher value wins, ties broken by smaller agent index
 (independent of departure times). -/
-private def ValBeats (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
-  (θ j).value < (θ i).value ∨ ((θ j).value = (θ i).value ∧ i < j)
-
-private theorem valBeats_irrefl (θ : ι → AgentType (Fin T)) (i : ι) : ¬ ValBeats θ i i := by
-  rintro (h | ⟨_, h⟩) <;> exact lt_irrefl _ h
-
-private theorem valBeats_trans {θ : ι → AgentType (Fin T)} {i j k : ι}
-    (h1 : ValBeats θ i j) (h2 : ValBeats θ j k) : ValBeats θ i k := by
-  rcases h1 with h1 | ⟨he1, hl1⟩ <;> rcases h2 with h2 | ⟨he2, hl2⟩
-  · exact Or.inl (h2.trans h1)
-  · exact Or.inl (he2 ▸ h1)
-  · exact Or.inl (he1.symm ▸ h2)
-  · exact Or.inr ⟨he2.trans he1, hl1.trans hl2⟩
-
-private theorem valBeats_le {θ : ι → AgentType (Fin T)} {i j : ι} (h : ValBeats θ i j) :
-    (θ j).value ≤ (θ i).value := by
-  rcases h with h | ⟨h, _⟩ <;> exact h.le
-
-/-- Lexicographic minimizer on a nonempty finset `S` with key `f : ι → β`, breaking ties by
-smallest index `i : ι`. -/
-private theorem exists_lex_min {β : Type*} [LinearOrder β] (f : ι → β) {S : Finset ι}
-    (hS : S.Nonempty) :
-    ∃ w ∈ S, ∀ j ∈ S, j ≠ w → f w < f j ∨ (f w = f j ∧ w < j) := by
-  classical
-  obtain ⟨m, hm_mem, hm_min⟩ := Finset.exists_min_image S f hS
-  set M := S.filter fun j => f j = f m
-  have hM : M.Nonempty := ⟨m, Finset.mem_filter.mpr ⟨hm_mem, rfl⟩⟩
-  set w := M.min' hM
-  obtain ⟨hwS, hwf⟩ := Finset.mem_filter.mp (Finset.min'_mem M hM)
-  refine ⟨w, hwS, fun j hj hne => ?_⟩
-  have hle : f w ≤ f j := hwf ▸ hm_min j hj
-  rcases lt_or_eq_of_le hle with hlt | heq
-  · exact Or.inl hlt
-  · have hjM : j ∈ M := Finset.mem_filter.mpr ⟨hj, heq.symm.trans hwf⟩
-    exact Or.inr ⟨heq, lt_of_le_of_ne (Finset.min'_le M j hjM) (Ne.symm hne)⟩
+private abbrev ValBeats (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
+  PriorityOrder.Beats (fun k => (θ k).value) i j
 
 /-- Every nonempty finite set of agents has a unique `ValBeats`-maximum. -/
 private theorem exists_topVal (θ : ι → AgentType (Fin T)) {S : Finset ι} (hS : S.Nonempty) :
-    ∃ w ∈ S, ∀ j ∈ S, j ≠ w → ValBeats θ w j := by
-  obtain ⟨w, hw, hmin⟩ := exists_lex_min (fun j => -(θ j).value) hS
-  refine ⟨w, hw, fun j hj hne => ?_⟩
-  rcases hmin j hj hne with hlt | ⟨heq, hlt⟩
-  · exact Or.inl (neg_lt_neg_iff.mp hlt)
-  · exact Or.inr ⟨(neg_inj.mp heq).symm, hlt⟩
+    ∃ w ∈ S, ∀ j ∈ S, j ≠ w → ValBeats θ w j :=
+  PriorityOrder.exists_beats_max (fun k => (θ k).value) hS
 
 private theorem topVal_unique {θ : ι → AgentType (Fin T)} {S : Finset ι} {w₁ w₂ : ι}
     (hw₁ : w₁ ∈ S) (h1 : ∀ j ∈ S, j ≠ w₁ → ValBeats θ w₁ j)
-    (hw₂ : w₂ ∈ S) (h2 : ∀ j ∈ S, j ≠ w₂ → ValBeats θ w₂ j) : w₁ = w₂ := by
-  by_contra hne
-  exact valBeats_irrefl θ w₁ (valBeats_trans (h1 w₂ hw₂ (Ne.symm hne)) (h2 w₁ hw₁ hne))
+    (hw₂ : w₂ ∈ S) (h2 : ∀ j ∈ S, j ≠ w₂ → ValBeats θ w₂ j) : w₁ = w₂ :=
+  by_contra fun hne => PriorityOrder.beats_asymm (h1 w₂ hw₂ (Ne.symm hne)) (h2 w₁ hw₁ hne)
 
 /-- Unique `ValBeats`-maximum of a nonempty finset `S`. -/
 private noncomputable def topVal (θ : ι → AgentType (Fin T)) {S : Finset ι}
@@ -182,33 +145,21 @@ private theorem value_le_topVal (θ : ι → AgentType (Fin T)) {S : Finset ι} 
     {j : ι} (hj : j ∈ S) : (θ j).value ≤ (θ (topVal θ hS)).value := by
   rcases eq_or_ne j (topVal θ hS) with rfl | hne
   · exact le_rfl
-  · exact valBeats_le (topVal_beats θ hS hj hne)
+  · exact PriorityOrder.le_of_beats (s := fun k => (θ k).value) (topVal_beats θ hS hj hne)
 
 /-- Strict earliest-arrival relation: strictly earlier arrival wins, ties broken by smaller index
 (independent of values and departures). -/
-private def ArrBefore (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
-  (θ i).arrival < (θ j).arrival ∨ ((θ i).arrival = (θ j).arrival ∧ i < j)
-
-private theorem arrBefore_irrefl (θ : ι → AgentType (Fin T)) (i : ι) : ¬ ArrBefore θ i i := by
-  rintro (h | ⟨_, h⟩) <;> exact lt_irrefl _ h
-
-private theorem arrBefore_trans {θ : ι → AgentType (Fin T)} {i j k : ι}
-    (h1 : ArrBefore θ i j) (h2 : ArrBefore θ j k) : ArrBefore θ i k := by
-  rcases h1 with h1 | ⟨he1, hl1⟩ <;> rcases h2 with h2 | ⟨he2, hl2⟩
-  · exact Or.inl (h1.trans h2)
-  · exact Or.inl (he2 ▸ h1)
-  · exact Or.inl (he1.symm ▸ h2)
-  · exact Or.inr ⟨he1.trans he2, hl1.trans hl2⟩
+private abbrev ArrBefore (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
+  PriorityOrder.Beats (fun k => OrderDual.toDual (θ k).arrival) i j
 
 private theorem exists_firstArr (θ : ι → AgentType (Fin T)) {Q : Finset ι} (hQ : Q.Nonempty) :
     ∃ w ∈ Q, ∀ j ∈ Q, j ≠ w → ArrBefore θ w j :=
-  exists_lex_min (fun j => (θ j).arrival) hQ
+  PriorityOrder.exists_beats_max (fun k => OrderDual.toDual (θ k).arrival) hQ
 
 private theorem firstArr_unique {θ : ι → AgentType (Fin T)} {Q : Finset ι} {w₁ w₂ : ι}
     (hw₁ : w₁ ∈ Q) (h1 : ∀ j ∈ Q, j ≠ w₁ → ArrBefore θ w₁ j)
-    (hw₂ : w₂ ∈ Q) (h2 : ∀ j ∈ Q, j ≠ w₂ → ArrBefore θ w₂ j) : w₁ = w₂ := by
-  by_contra hne
-  exact arrBefore_irrefl θ w₁ (arrBefore_trans (h1 w₂ hw₂ (Ne.symm hne)) (h2 w₁ hw₁ hne))
+    (hw₂ : w₂ ∈ Q) (h2 : ∀ j ∈ Q, j ≠ w₂ → ArrBefore θ w₂ j) : w₁ = w₂ :=
+  by_contra fun hne => PriorityOrder.beats_asymm (h1 w₂ hw₂ (Ne.symm hne)) (h2 w₁ hw₁ hne)
 
 private noncomputable def firstArr (θ : ι → AgentType (Fin T)) {Q : Finset ι}
     (hQ : Q.Nonempty) : ι :=
@@ -768,7 +719,7 @@ theorem secretaryMechanism_accepting_outcome {k : ℕ} (hk : 1 ≤ k)
     refine firstArr_eq_of_before θ hQ hwQ ?_
     intro j hj hne
     obtain ⟨hj_after, hj_val⟩ := (Finset.mem_filter.mp hj).2
-    exact hw_first j hj_after hj_val hne
+    exact (hw_first j hj_after hj_val hne).imp id fun ⟨heq, hlt⟩ => ⟨heq.symm, hlt⟩
   have hout := auction3Outcome_eq_some_accepting hk htr hτ_eq hS htop habs hQ hfa
   refine ⟨secretaryPolicy_alloc_eq_some hout, secretaryMechanism_payment_eq hout, fun i hi => ?_⟩
   simp [secretaryPolicy, secretaryMechanism, hout, hi]
@@ -812,7 +763,7 @@ private theorem transition_invariance_of_agree {k : ℕ} {t : Fin T} {θ θ' : �
     have hjS : j ∈ arrivedBy θ τ := hSeq ▸ hj
     have hjeq := hagree j (.inl ((Finset.mem_filter.mp hjS).2.trans hτt))
     have hb := topVal_beats θ hS hjS hne
-    simpa only [ValBeats, hjeq, hwEq, wStar] using hb
+    simpa only [ValBeats, PriorityOrder.Beats, hjeq, hwEq, wStar] using hb
   exact ⟨htr', hS', hτ', hSeq, htop', hwEq⟩
 
 /-- Helper for causality: if `secretaryPolicy k` allocates to `i` at period `t` under `θ`, then
@@ -860,14 +811,14 @@ private theorem secretaryPolicy_alloc_of_agree {k : ℕ} {t : Fin T} {θ θ' : �
       apply firstArr_eq_of_before θ' hQ' hiQ'
       intro j hj hne
       rcases lt_or_ge t (θ' j).arrival with hgt | hle
-      · exact Or.inl (hieq ▸ ht_eq ▸ hgt)
+      · exact Or.inl (OrderDual.toDual_lt_toDual.2 (hieq ▸ ht_eq ▸ hgt))
       · have hjeq := hagree j (.inr hle)
         have hjQ : j ∈ Finset.univ.filter fun x =>
             τ < (θ x).arrival ∧ (θ wStar).value ≤ (θ x).value :=
           Finset.mem_filter.mpr ⟨Finset.mem_univ _,
             hjeq ▸ (Finset.mem_filter.mp hj).2.1,
             hwEq ▸ hjeq ▸ (Finset.mem_filter.mp hj).2.2⟩
-        simpa only [ArrBefore, hieq, hjeq] using firstArr_before θ hQ hjQ hne
+        simpa only [ArrBefore, PriorityOrder.Beats, hieq, hjeq] using firstArr_before θ hQ hjQ hne
     have hout' := auction3Outcome_eq_some_accepting hk htr' hτ' hS' htop' (hwEq ▸ habs) hQ' hfa'
     have hres := secretaryPolicy_alloc_eq_some hout'
     rwa [← hieq, ← ht_eq] at hres
@@ -1082,12 +1033,14 @@ theorem secretaryMechanism_isDSICNoEarlyArrival (k : ℕ) :
                   simp only [← hwEq, θ_t, Function.update_of_ne hne] at this
                   exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, this⟩
                 have hb := firstArr_before θ hQ hjQ hne
-                simp only [ArrBefore, θ_t, Function.update_self, Function.update_of_ne hne]
+                simp only [ArrBefore, PriorityOrder.Beats, OrderDual.toDual_lt_toDual,
+                  OrderDual.toDual_inj, θ_t, Function.update_self, Function.update_of_ne hne]
+                  at hb ⊢
                 rcases hb with hlt | ⟨heq, hji⟩
                 · exact Or.inl (lt_of_le_of_lt ha hlt)
                 · rcases lt_or_eq_of_le ha with hlt | heqa
                   · exact Or.inl (heq ▸ hlt)
-                  · exact Or.inr ⟨heqa.trans heq, hji⟩
+                  · exact Or.inr ⟨heq.trans heqa.symm, hji⟩
               have hout' := auction3Outcome_eq_some_accepting hk htr' hτ' hS' htop'
                 (hwEq ▸ habs) hQ' hfa'
               have hu' : (secretaryMechanism k).utility (firstArr θ hQ) θ_true θ_t =
