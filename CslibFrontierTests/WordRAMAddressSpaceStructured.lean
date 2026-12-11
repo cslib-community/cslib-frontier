@@ -148,8 +148,8 @@ private theorem copyGrow_halts_peak {w : ℕ} {s : AddressSpaceStore CopyPort}
     rw [← hμ0]
     refine CodeExecPeak.loop_invariant (copyInv s) (fun _ => n) (fun x => n - x.regs 0) ?_
       (fun _ => copyGrow_body ha hb hpre) ?_
-    · rintro x ⟨i, _, _, hi, _, hinp, _, hfront, _⟩ _ t
-      cases t <;> simp [hinp, hfront, hi, n]
+    · rintro _ t
+      cases t <;> simp [x2, x1, Data.set, Data.init, hbuf0, n]
     · refine ⟨0, 0, 0, Nat.zero_le _, ?_, rfl, rfl, hbuf0, fun _ h => absurd h (Nat.not_lt_zero _)⟩
       ext k
       match k with
@@ -183,7 +183,7 @@ private theorem copyGrow_uniform :
 
 example :
     UniformSolves .standard 5 copyAllowed copySpec (fun _ s => 6 * (s .inp).frontier + 5) :=
-  copyGrow_uniform.mapOp Basis.additiveHomStandard
+  copyGrow_uniform.mapSimulates (.ofHom Basis.additiveHomStandard)
 
 example (w : ℕ) (n : ℕ) (hw : Fits w (n + 1)) :
     copyGrowCode.program.SolvesRandAt w
@@ -285,7 +285,27 @@ example (w : ℕ) (s : AddressSpaceStore Unit) :
   runRand_eq_pure_halted_iff.mp fun _ =>
     ⟨s, rfl, by simp [runRand, stepRand, stepWith, State.init, Data.init]⟩
 
-example {ι : Type} [DecidableEq ι] {σ : AddressSpaceSig ι} :
+example :
+    UniformSolvesRand .additive 5 copyAllowed copySpec
+      (fun _ s => ((6 * (s .inp).frontier + 5 : ℕ) : ENNReal)) :=
+  let ⟨hadm, p, hp⟩ := copyGrow_uniform
+  ⟨hadm, p, fun w => Program.SolvesAt.toSolvesRandAt fun s hb ⟨ha, hpre⟩ => hp w s ha hb hpre⟩
+
+example :
+    UniformSolvesRand (ι := ULift.{1} Unit) (σ := fun _ => .readOnly) .standard 2
+      (fun w _ => 1 ≤ w) ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ _ => 3) :=
+  ⟨fun _ _ _ => ⟨1, le_rfl⟩, [.op (.const 0 1), .rand 1 0, .halt], fun w =>
+    Program.SolvesRandAt.of_haltedWithin fun s _ ⟨hw, _⟩ adv cfg hcfg => by
+      have hfit : Fits w 1 := fits_one (by omega)
+      simp only [evalRand, runRand, stepRand, stepWith, Op.eval, State.init, Data.init, Data.put,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, hfit, ↓reduceIte, pure_bind, Data.set,
+        Function.update_self, ← PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.bind_assoc,
+        PFunctor.FreeM.pure_bind, ProbComp.support_eval,
+        Cslib.OracleComp.mem_supportWith_freeMBind_iff] at hcfg
+      obtain ⟨_, -, hk⟩ := hcfg
+      exact ⟨s, Cslib.OracleComp.eq_of_mem_supportWith_pure hk, rfl⟩⟩
+
+example {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     ¬ UniformSolvesRand .standard 0 (fun _ _ => False)
       (⟨fun _ => True, fun _ _ => True⟩ : ProblemSpec σ) (fun _ _ => 0) := by
   rintro ⟨hadm, -⟩
@@ -293,5 +313,82 @@ example {ι : Type} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     fun _ => ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
   obtain ⟨_, h⟩ := hadm _ hb trivial
   exact h
+
+private def exactSubCode : Code bitSig .exact 2 :=
+  .seq (.op (.const 0 3)) <|
+  .seq (.op (.const 1 1)) <|
+  .op (.alu (.bin .sub) 0 ![0, 1])
+
+example (s : AddressSpaceStore Unit) :
+    CodeExecPeak 4 (exactSubCode.mapSimulates Basis.Simulates.exactStandard) (.init s)
+      (fun y _ => y.regs 0 = 2) 3 := by
+  let x1 : Data Unit 2 := (Data.init s).set 0 3
+  let x2 : Data Unit 2 := x1.set 1 1
+  let x3 : Data Unit 2 := x2.set 0 2
+  have hex : CodeExecPeak 4 exactSubCode (.init s) (fun y _ => y.regs 0 = 2) 3 := by
+    refine .seq (n₂ := 2) (mid := fun y _ => y = x1)
+      (.op (y := x1) (by simp [Op.eval, Data.init, x1, Data.put, Fits]) rfl) ?_
+    rintro _ _ rfl
+    refine .seq (n₂ := 1) (mid := fun y _ => y = x2)
+      (.op (y := x2) (by simp [Op.eval, x1, x2, Data.put, Fits]) rfl) ?_
+    rintro _ _ rfl
+    exact .op (y := x3)
+      (by simp [Op.eval, Cslib.WordRAM.StandardOp.evalExact, x1, x2, x3, Data.set, Data.put, Fits])
+      (by simp [x3, Data.set])
+  exact hex.mapSimulates Basis.Simulates.exactStandard
+
+example : ¬ exactSubCode.ReadsWidth ∧ ¬ exactSubCode.program.ReadsWidth ∧
+    ¬ (exactSubCode.mapSimulates Basis.Simulates.exactStandard).ReadsWidth ∧
+    (Code.op (σ := bitSig) (B := .exact) (r := 1) (.alu .width 0 Fin.elim0)).ReadsWidth ∧
+    ((Code.op (σ := bitSig) (B := .exact) (r := 1) (.alu .width 0 Fin.elim0)).assemble 0).ReadsWidth
+      :=
+  ⟨by decide, (Code.readsWidth_program _).not.mpr (by decide),
+    fun h => absurd (Code.readsWidth_of_mapSimulates .exactStandard h) (by decide),
+    by decide, (Code.readsWidth_assemble _ 0).mpr (by decide)⟩
+
+private def exactRandULiftProg : Program (ι := ULift.{1} Unit) (fun _ => .readOnly) .exact 2 :=
+  [ .op (.const 0 1)
+  , .rand 1 0
+  , .op (.alu (.bin .sub) 1 ![0, 1])
+  , .halt
+  ]
+
+private theorem exactRandULift_solves (w : ℕ) (hw : 1 ≤ w) :
+    exactRandULiftProg.SolvesRandAt w ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ => 4) :=
+  Program.SolvesRandAt.of_haltedWithin fun s _ _ adv cfg hcfg => by
+    have hfit : Fits w 1 := fits_one (by omega)
+    have hfit0 : Fits w 0 := Fits.of_le hfit (Nat.zero_le 1)
+    simp only [evalRand, exactRandULiftProg, runRand, stepRand, stepWith, State.init,
+      List.getElem?_cons_zero, List.getElem?_cons_succ, hfit, ↓reduceIte, pure_bind,
+      ← PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.bind_assoc, PFunctor.FreeM.pure_bind,
+      ProbComp.support_eval, Cslib.OracleComp.mem_supportWith_freeMBind_iff, Op.eval, Data.init,
+      Data.put, Data.set, Function.update_self] at hcfg
+    obtain ⟨k, -, hk⟩ := hcfg
+    fin_cases k <;>
+      exact ⟨s, by simpa [Cslib.WordRAM.StandardOp.evalExact, hfit, hfit0, Data.set,
+        Data.put] using hk, rfl⟩
+
+example :
+    (exactRandULiftProg.mapSimulates Basis.Simulates.exactStandard).SolvesRandAt 1
+      ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ => 4) ∧
+    UniformSolvesRand (ι := ULift.{1} Unit) (σ := fun _ => .readOnly) .standard 2
+      (fun w _ => 1 ≤ w) ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ _ => 4) := by
+  have hunif : UniformSolvesRand (ι := ULift.{1} Unit) (σ := fun _ => .readOnly) .exact 2
+      (fun w _ => 1 ≤ w) ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ _ => 4) :=
+    ⟨fun _ _ _ => ⟨1, le_rfl⟩, exactRandULiftProg, fun w s hb ⟨hw, _⟩ =>
+      exactRandULift_solves w hw s hb trivial⟩
+  exact ⟨(exactRandULift_solves 1 le_rfl).mapSimulates .exactStandard,
+    hunif.mapSimulates .exactStandard⟩
+
+example (s : AddressSpaceStore (ULift.{1} Unit)) (hb : s.Bounded) :
+    expectedTime 1 exactRandULiftProg (.init s) =
+      ⨆ adv : Adv (ULift.{1} Unit) 2, ∑' t : ℕ,
+        (evalRand 1 adv exactRandULiftProg t (.init s)).toOuterMeasure
+          {cfg | ∃ u, cfg = .next u} := by
+  have hle : expectedTime 1 exactRandULiftProg (.init s) ≤ 4 :=
+    (exactRandULift_solves 1 le_rfl s hb trivial).1
+  have hff : RandFaultFree 1 exactRandULiftProg (.init s) :=
+    fun _ _ hf => absurd (expectedTime_eq_top_of_fault hf) (ne_top_of_le_ne_top (by simp) hle)
+  exact hff.expectedTime_eq_tsum_next
 
 end CslibFrontierTests.WordRAMAddressSpaceStructured

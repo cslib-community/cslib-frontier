@@ -13,7 +13,7 @@ import all CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import all CslibFrontier.Crypto.Primitives.Garbling.OutputSimulatable
 import all CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import all CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
-import all CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
+import all CslibFrontier.Crypto.Primitives.PRF.PMAC0.Security
 
 /-!
 # Encoding word-preservation tests for symmetric primitives and garbling
@@ -21,7 +21,7 @@ import all CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
 Checked `rfl` equalities verifying that private `enc_structure` encodings in
 `Encryption.PlaintextIntegrity`, `Garbling.PointPermute.Efficient`,
 `Garbling.PointPermute.Simulator`, `Garbling.OutputSimulatable`, and
-`PRF.PMAC0.DigestReduction` match their former nested `encProd` tuple encodings bit-for-bit.
+`PRF.PMAC0.Security` match their former nested `encProd` tuple encodings bit-for-bit.
 -/
 
 namespace CslibFrontierTests.Crypto.Primitives.EncGuards

@@ -45,9 +45,9 @@ A client without `module`, or using `import all` for that API, has broader acces
 establish usability for ordinary clients. Intentional internal, metaprogramming and axiom tests
 keep their documented access.
 
-For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. An instance in the library suffices. Add other tests only for a specific risk that neither the proof nor a library caller covers, or where another rule requires one.
+For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. A library instance or inline `private example` suffices; do not create a new 1-to-1 per-module test file for ordinary formalizations (see [What belongs in CslibFrontierTests](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
-After adding a library file, run `lake exe mk_all` to regenerate the aggregate. New tests belong in `CslibFrontierTests/` and are included by a Lake glob. Any test reading committed files with `include_str` records their SHA-256 hashes in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`) rather than adding library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test module's cache trace), so regenerating a fixture updates and rebuilds that test module (see [build and files](../../policy/build-and-files.md)). At a local validation checkpoint:
+After adding a library file, run `lake exe mk_all` to regenerate the aggregate. Reserve new files under `CslibFrontierTests/` for permanent regression, automation, encoding, executable, assumption, or manual-example tests (and genuine standalone boundary or temporary public-API usability clients; built via a Lake glob). Any test reading committed files with `include_str` records their SHA-256 hashes in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`) rather than adding library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test module's cache trace), so regenerating a fixture updates and rebuilds that test module (see [build and files](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)). At a local validation checkpoint:
 
 ```bash
 scripts/check.sh --focused          # defer unchanged global Axioms leaf to CI
