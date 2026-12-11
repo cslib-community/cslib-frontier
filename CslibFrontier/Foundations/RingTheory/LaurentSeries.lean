@@ -15,7 +15,7 @@ public import Mathlib.RingTheory.LaurentSeries
 # Laurent polynomials as Laurent series and base change
 
 A Laurent polynomial in `T` is read as a Laurent series in `X` with the same coefficients
-(`LaurentPolynomial.toLaurentSeries`, and over any semiring
+(`Cslib.ForMathlib.LaurentPolynomial.toLaurentSeries`, and over any semiring
 `Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial`), every Laurent series agrees with a Laurent
 polynomial below any given power (`LaurentSeries.exists_laurentPolynomial_coeff_eq`,
 `Cslib.RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt`), and any ring homomorphism
@@ -24,14 +24,14 @@ lifts coefficientwise to formal Laurent series while preserving injectivity
 
 ## Main definitions
 
-* `LaurentPolynomial.toLaurentSeries`: the ring homomorphism `R[T;T⁻¹] →+* R⸨X⸩`.
+* `Cslib.ForMathlib.LaurentPolynomial.toLaurentSeries`: the ring homomorphism `R[T;T⁻¹] →+* R⸨X⸩`.
 * `Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial`: the canonical ring homomorphism
   `R[T;T⁻¹] →+* R⸨X⸩` over any semiring.
 * `Cslib.RingTheory.LaurentSeries.mapHom`: the coefficientwise ring homomorphism `K⸨X⸩ →+* L⸨X⸩`.
 
 ## Main results
 
-* `LaurentPolynomial.coeff_toLaurentSeries`: it keeps the coefficients.
+* `Cslib.ForMathlib.LaurentPolynomial.coeff_toLaurentSeries`: it keeps the coefficients.
 * `LaurentSeries.exists_laurentPolynomial_coeff_eq`: truncation of a Laurent series.
 * `Cslib.RingTheory.LaurentSeries.coeff_ofLaurentPolynomial`,
   `Cslib.RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt`.
@@ -43,7 +43,7 @@ public section
 
 open scoped LaurentPolynomial LaurentSeries
 
-namespace LaurentPolynomial
+namespace Cslib.ForMathlib.LaurentPolynomial
 
 variable {R : Type*} [CommSemiring R]
 
@@ -63,16 +63,16 @@ noncomputable def toLaurentSeries : R[T;T⁻¹] →+* R⸨X⸩ :=
     rw [map_add, HahnSeries.coeff_add, hp, hq, AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
   | C_mul_T n a =>
     classical
-    rw [← single_eq_C_mul_T, toLaurentSeries, AddMonoidAlgebra.liftNCRingHom_single,
-      AddMonoidAlgebra.coeff_single, Finsupp.single_apply, HahnSeries.C_apply,
-      HahnSeries.coeff_single_zero_mul]
+    rw [← LaurentPolynomial.single_eq_C_mul_T, toLaurentSeries,
+      AddMonoidAlgebra.liftNCRingHom_single, AddMonoidAlgebra.coeff_single, Finsupp.single_apply,
+      HahnSeries.C_apply, HahnSeries.coeff_single_zero_mul]
     change a * (HahnSeries.single n (1 : R)).coeff i = _
     rw [HahnSeries.coeff_single]
     by_cases h : i = n
     · simp [h]
     · simp [h, Ne.symm h]
 
-end LaurentPolynomial
+end Cslib.ForMathlib.LaurentPolynomial
 
 namespace LaurentSeries
 
@@ -80,14 +80,15 @@ variable {R : Type*} [CommRing R]
 
 /-- Every Laurent series agrees below any given power with a Laurent polynomial. -/
 theorem exists_laurentPolynomial_coeff_eq (c : R⸨X⸩) (n : ℤ) :
-    ∃ c' : R[T;T⁻¹], ∀ i < n, (LaurentPolynomial.toLaurentSeries c').coeff i = c.coeff i := by
+    ∃ c' : R[T;T⁻¹], ∀ i < n,
+      (Cslib.ForMathlib.LaurentPolynomial.toLaurentSeries c').coeff i = c.coeff i := by
   classical
   refine ⟨.ofCoeff <| Finsupp.onFinset (Finset.Ico c.order n)
     (fun i => if i < n then c.coeff i else 0) fun i hi => ?_, fun i hi => ?_⟩
   · split_ifs at hi with h
     · exact Finset.mem_Ico.2 ⟨not_lt.1 fun h' => hi (HahnSeries.coeff_eq_zero_of_lt_order h'), h⟩
     · exact absurd rfl hi
-  · rw [LaurentPolynomial.coeff_toLaurentSeries]
+  · rw [Cslib.ForMathlib.LaurentPolynomial.coeff_toLaurentSeries]
     simp [hi]
 
 end LaurentSeries

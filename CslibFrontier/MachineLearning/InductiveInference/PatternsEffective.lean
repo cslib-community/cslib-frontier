@@ -162,7 +162,8 @@ theorem computablePred_mem_language :
       (primrec_canonical.comp (Primrec.fst.comp Primrec.fst))).to_comp
       (Primrec.snd.comp Primrec.fst).to_comp
   refine (ComputablePred.exists_mem_list (p := fun q g ↦ MatchesWith q.1 q.2 g)
-    (hne.and heq) (Primrec.list_sections.comp (Primrec.list_replicate.comp
+    (ForMathlib.ComputablePred.and hne heq)
+    (Primrec.list_sections.comp (Primrec.list_replicate.comp
       (Primrec.list_length.comp Primrec.fst)
       (primrec_infixes.comp Primrec.snd))).to_comp).of_eq fun q ↦ ?_
   exact mem_language_iff_exists.symm
