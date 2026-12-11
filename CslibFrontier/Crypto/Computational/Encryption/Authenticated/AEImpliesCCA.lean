@@ -24,8 +24,8 @@ import CslibFrontier.Tactic.PMFSwap
 
 This module proves that authenticated encryption implies adaptive chosen-ciphertext security, in
 both the multi-query (`AE ⇒ CCA`) and one-time (`1AE ⇒ 1CCA`) settings, together with the
-quantitative bounds (9.3') and (9.4') in the decryption-query budget `Qd`
-([BonehShoup2023], Section 9.2.3, Theorem 9.1, printed pp. 363–365).
+quantitative bounds (9.3') and (9.4') (dyadic-index variants of equations (9.3) and (9.4)) in the
+decryption-query budget `Qd` ([BonehShoup2023], Section 9.2.3, Theorem 9.1, printed pp. 363–365).
 
 ## Main results
 
@@ -119,7 +119,7 @@ private noncomputable def ccaBadStepOn (reveal : Bool) (n : ℕ) (k : List Bool)
       PMF.pure ([], ⟨st.queried, false⟩)
 
 private theorem run_ccaBadStepOn_map (reveal : Bool) (n : ℕ) (k : List Bool) (bit : Bool)
-    (program : WordOracleComp Bool Bool) (st : CCABadState) :
+    (program : FunctionOracleComp Bool Bool) (st : CCABadState) :
     (ProbOracleComp.runWith (CCABadState.badLens.latch (E.ccaBadStepOn allow reveal n k bit))
         program st).map (Prod.map id CCABadState.queried) =
       ProbOracleComp.runWith
@@ -161,7 +161,7 @@ private theorem identicalUntilBad_ccaBadStepOn (n : ℕ) (k : List Bool) (bit : 
 `j ∈ Finset.range Qd` of the CI winning probability under `ProbOracleComp.plantedHandler`. -/
 private theorem bad_ccaBadStepOn_le_sum_planted {α : Type}
     (n : ℕ) (k : List Bool) (bit : Bool)
-    {program : WordOracleComp Bool α} {Qd : ℕ}
+    {program : FunctionOracleComp Bool α} {Qd : ℕ}
     (hq : IsDecryptionQueryBounded program Qd) (queried : List (List Bool)) :
     (ProbOracleComp.runWith (CCABadState.badLens.latch (E.ccaBadStepOn allow false n k bit))
         program ⟨queried, false⟩).toOuterMeasure {x | CCABadState.badLens.Bad x.2} ≤

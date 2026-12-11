@@ -95,7 +95,7 @@ where `false` is the encryption channel and `true` is the decryption channel): e
 makes at most `Qe` encryption-oracle queries (`(false, _)`), while allowing arbitrary random-coin
 queries and decryption-oracle queries ([BonehShoup2023], Section 9.2.3, Theorem 9.1,
 printed p. 363). -/
-abbrev IsEncryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (Qe : ℕ) : Prop :=
+abbrev IsEncryptionQueryBounded {α : Type} (program : FunctionOracleComp Bool α) (Qe : ℕ) : Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req : Bool × List Bool => if req.1 then 0 else 1))
     program Qe
@@ -103,7 +103,7 @@ abbrev IsEncryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (
 /-- Every total-query bound `program.IsQueryBounded Q` implies the encryption-query bound
 `IsEncryptionQueryBounded program Q`. -/
 theorem isEncryptionQueryBounded_of_isQueryBounded {α : Type}
-    {program : WordOracleComp Bool α} {Q : ℕ}
+    {program : FunctionOracleComp Bool α} {Q : ℕ}
     (hq : program.IsQueryBounded Q) :
     IsEncryptionQueryBounded program Q :=
   OracleComp.IsCostBounded.of_le hq fun
@@ -114,7 +114,7 @@ theorem isEncryptionQueryBounded_of_isQueryBounded {α : Type}
 makes at most `Qd` decryption-oracle queries (`(true, _)`), while allowing arbitrary random-coin
 queries and encryption-oracle queries. This is the budget `Q_d` of [BonehShoup2023], Section 9.2.3,
 Theorem 9.1, printed p. 363. -/
-abbrev IsDecryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (Qd : ℕ) : Prop :=
+abbrev IsDecryptionQueryBounded {α : Type} (program : FunctionOracleComp Bool α) (Qd : ℕ) : Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req : Bool × List Bool => if req.1 then 1 else 0))
     program Qd
@@ -122,7 +122,7 @@ abbrev IsDecryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (
 /-- Every total-query bound `program.IsQueryBounded Q` implies the decryption-query bound
 `IsDecryptionQueryBounded program Q`. -/
 theorem isDecryptionQueryBounded_of_isQueryBounded {α : Type}
-    {program : WordOracleComp Bool α} {Q : ℕ}
+    {program : FunctionOracleComp Bool α} {Q : ℕ}
     (hq : program.IsQueryBounded Q) :
     IsDecryptionQueryBounded program Q :=
   OracleComp.IsCostBounded.of_le hq fun
@@ -232,7 +232,7 @@ theorem ccaOneTimeRejectGame_eq_on (E : SymmetricCipher) :
 reject all decryption queries `(true, _)` with `[]`, and forward valid left-or-right encryption
 queries `(false, req)` to the external CPA encryption oracle (truncating replies to `ctBound`). -/
 noncomputable def ccaToCPAHandler (n ctBound : ℕ) (request : Bool × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) :=
+    StateT Unit (FunctionOracleComp Unit) (List Bool) :=
   fun _ =>
     if request.1 then
       pure ([], ())
@@ -392,7 +392,7 @@ record `ProbOracleComp.PlantedState (List Bool)`.
   its first `ctBound` bits), and any other encryption query returns `[]`; neither changes `state`.
 -/
 noncomputable def ccaToCIHandler (n ctBound : ℕ) (bit : Bool) (request : Bool × List Bool) :
-    StateT (ProbOracleComp.PlantedState (List Bool)) (WordOracleComp Unit) (List Bool) :=
+    StateT (ProbOracleComp.PlantedState (List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun state =>
     if state.hasCaptured then
       pure ([], state)
@@ -505,9 +505,9 @@ theorem isOraclePPT_ccaToCIHiddenBitAdversary {ctBound Qd : ℕ → ℕ}
 /-! ### Encryption-Query Preservation for Theorem 9.1 Reductions -/
 
 private theorem isQueryBounded_run_ccaHandler {S Operation' : Type}
-    (handler : Bool × List Bool → StateT S (WordOracleComp Operation') (List Bool))
+    (handler : Bool × List Bool → StateT S (FunctionOracleComp Operation') (List Bool))
     (hhandler : ∀ req s, (handler req s).IsQueryBounded (if req.1 then 0 else 1))
-    {program : WordOracleComp Bool Bool} {Qe : ℕ}
+    {program : FunctionOracleComp Bool Bool} {Qe : ℕ}
     (hq : IsEncryptionQueryBounded program Qe) (init : S) :
     ((OracleComp.interpret
       (OracleComp.sumHandler

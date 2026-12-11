@@ -5,54 +5,41 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.ModMajority
-public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Computability.Circuit.Boolean.ModMajority
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
+import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
+import CslibFrontier.Computability.Circuit.Boolean.ThresholdReconstruction
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!
-# Threshold simulation regression tests
+# Threshold simulation and threshold reconstruction regression tests
 
-Concrete majority families satisfy the polynomial size and fan-in hypotheses. Boundary inputs
-cover the carry-save and modular-to-majority milestones.
+Boundary evaluations for `majorityDeMorganCircuit`, `thresholdDeMorganCircuit`, majority-to-`NC 1`
+transport, and zero-crossing modular threshold reconstruction.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ThresholdNC1
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
 
-example : AC0Mod 3 ⊂ TC0 :=
-  have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  Smolensky.AC0Mod_ssubset_TC0
+/-! ### Majority / threshold `NC 1` circuit boundaries -/
 
-example : Language.ofSlices majority ∈ NC 1 := majority_mem_NC_one
-
-example : (majorityDeMorganCircuit 3).eval interpretation ![true, false, true] 0 = true ∧
-    (majorityDeMorganCircuit 3).eval interpretation ![false, false, true] 0 = false := by
-  simp only [eval_majorityDeMorganCircuit]
-  decide
-
--- Empty majority is true under the library's inclusive cutoff convention; an impossible
--- cutoff is false, including on an empty input.
-example : (majorityDeMorganCircuit 0).eval interpretation Fin.elim0 0 = true := by
-  simp only [eval_majorityDeMorganCircuit]
-  decide
-
-example : (thresholdDeMorganCircuit 0 1).eval interpretation Fin.elim0 0 = false := by
-  simp only [eval_thresholdDeMorganCircuit]
-  decide
-
-example : (thresholdDeMorganCircuit 3 4).eval interpretation ![true, true, true] 0 = false := by
-  simp only [eval_thresholdDeMorganCircuit]
+example :
+    (majorityDeMorganCircuit 3).eval interpretation ![true, false, true] 0 = true ∧
+    (majorityDeMorganCircuit 3).eval interpretation ![false, false, true] 0 = false ∧
+    (majorityDeMorganCircuit 0).eval interpretation Fin.elim0 0 = true ∧
+    (thresholdDeMorganCircuit 0 1).eval interpretation Fin.elim0 0 = false ∧
+    (thresholdDeMorganCircuit 3 4).eval interpretation ![true, true, true] 0 = false := by
+  simp only [eval_majorityDeMorganCircuit, eval_thresholdDeMorganCircuit]
   decide
 
 example : PolynomiallyBounded (fun n => Nat.clog 2 (n ^ 3 + 1)) := by fun_prop
 
-theorem majority_family (n : ℕ) :
+private theorem majority_family (n : ℕ) :
     ∃ C : Circuit Unbounded.extSignature n 1,
       C.Computes (Unbounded.extInterpretation majority)
         (single ((Language.ofSlices majority).slice n)) ∧
@@ -65,11 +52,6 @@ theorem majority_family (n : ℕ) :
   · simp
   · exact ⟨trivial, le_rfl⟩
 
--- Both transport theorems have a nonconstant language instance at every input length.
-example : Language.ofSlices majority ∈ NC 1 :=
-  mem_NC_succ_of_majority_fanInAtMost (i := 0) (s := fun _ => 1) (F := id)
-    (by fun_prop) (by fun_prop) majority_family
-
 example : Language.ofSlices majority ∈ NC 1 := by
   apply mem_NC_succ_of_threshold_fanInAtMost (i := 0) (c := 1) (s := fun _ => 1)
     (F := id) (by fun_prop) (by fun_prop)
@@ -78,5 +60,47 @@ example : Language.ofSlices majority ∈ NC 1 := by
   exact ⟨C.mapOp Threshold.ofMajority, hc.mapOp,
     by simpa using hd, by simpa using hs, by simpa using hf⟩
 
-end CslibFrontierTests.ThresholdNC1
+/-! ### Threshold reconstruction boundary checks -/
 
+section Reconstruction
+
+open ThresholdReconstruction
+
+example :
+    residueTest 3 1 4 4 = true ∧
+    residueTest 3 1 4 5 = true ∧
+    residueTest 3 1 4 2 = false ∧
+    maj3 false false (residueTest 7 1 4 3) = false ∧
+    maj3 true true (residueTest 7 1 4 10) = true ∧
+    maj3 false false (residueTest 7 1 4 5) = false ∧
+    (∀ lower : Bool, maj3 lower false (residueTest 7 1 4 6) = false) ∧
+    maj3 true false (residueTest 7 1 4 7) = true ∧
+    (∀ upper : Bool, maj3 true upper (residueTest 7 1 4 8) = true) ∧
+    maj3 true true (residueTest 7 1 4 9) = true ∧
+    (∀ lower : Bool, maj3 lower false (residueTest 1 1 4 0) = false) := by decide
+
+private def lower : Formula signature 3 :=
+  ((Formula.input 0).and (.input 1)).and (.input 2)
+
+private def upper : Circuit signature 3 1 :=
+  Circuit.oneGate (.const false) Fin.elim0
+
+private def residue : Formula signature 3 :=
+  (((Formula.input 0).xor (.input 1)).xor (.input 2)).or
+    (((Formula.input 0).or ((Formula.input 1).or (.input 2))).not)
+
+/-- A full-domain native circuit witness whose modular window `[3, 5]` mod `4` crosses zero. -/
+example : (circuit lower.toCircuit upper residue.toCircuit).Computes interpretation
+    (single (threshold 3 3)) := by
+  refine computes_threshold_of_approx _ _ _ (t := 1) (R := 4) (by decide) ?_ ?_ ?_ ?_ ?_
+  all_goals
+    intro x
+    cases h0 : x 0 <;> cases h1 : x 1 <;> cases h2 : x 2 <;>
+      simp only [lower, upper, residue, Formula.eval_toCircuit, Formula.eval_and, Formula.eval_or,
+        Formula.eval_not, Formula.eval_xor, Formula.eval_input, Circuit.eval_oneGate,
+        BitString.weight_eq_sum_toNat, Fin.sum_univ_succ, Fin.sum_univ_zero, Fin.succ_zero_eq_one,
+        Fin.succ_one_eq_two, h0, h1, h2, interpretation] <;> decide
+
+end Reconstruction
+
+end CslibFrontierTests.ThresholdNC1

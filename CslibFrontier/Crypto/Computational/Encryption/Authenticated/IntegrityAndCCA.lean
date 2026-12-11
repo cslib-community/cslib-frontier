@@ -180,7 +180,7 @@ theorem isPPTOn_run_loggingEncryptionOracle (E : SymmetricCipher)
     {logEntry : List Bool → List Bool → List Bool}
     (hlogEntry : ComputableInPolyTime (fun p : List Bool × List Bool => logEntry p.1 p.2)
       (encProd encBits encBits) encBits)
-    {adversary : ℕ → List Bool → WordOracleComp Unit β}
+    {adversary : ℕ → List Bool → FunctionOracleComp Unit β}
     (hadversary : IsOraclePPT encOut adversary) :
     IsPPTOn (encProd encUnary encBits) (encProd encOut (encList encBits))
       (fun caller : ℕ × List Bool =>
@@ -390,7 +390,7 @@ theorem OneTimeCiphertextIntegrity.of_negligible {E : SymmetricCipher}
 /-- Stateful filter handler that forwards at most one valid `n`-bit CI encryption query to an
 external multi-query CI encryption oracle (truncating replies to `ctBound`). -/
 noncomputable def ciOneTimeFilterHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     if !alreadyQueried && (request.2.length == n) then
       (fun ct => (ct, true)) <$> (List.take ctBound <$> ProbOracleComp.query ((), request.2))
@@ -531,10 +531,6 @@ noncomputable def ccaGameOn (E : SymmetricCipher) (allow : List (List Bool) → 
       (E.ccaOracleOn allow n k bit)) (adversary n [])).run []
   return out.1
 
-private theorem ccaOracle_eq_on (E : SymmetricCipher) :
-    E.ccaOracle = E.ccaOracleOn (fun _ => true) :=
-  rfl
-
 /-- Running an oracle-PPT CCA adversary against `ccaOracleOn allow` is uniformly strict PPT in
 `(n, k)` for each challenge bit `bit` when the policy is computable in polynomial time. -/
 private theorem isPPTOn_run_ccaOracleOn (E : SymmetricCipher) {allow : List (List Bool) → Bool}
@@ -582,9 +578,8 @@ theorem isPPTOn_run_ccaOracle (E : SymmetricCipher) {adversary : CCAAdversary}
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (E.ccaOracle caller.1 caller.2 bit)) (adversary caller.1 [])).run []) := by
-  rw [ccaOracle_eq_on]
-  exact E.isPPTOn_run_ccaOracleOn (by fun_prop) hadversary bit
+            (E.ccaOracle caller.1 caller.2 bit)) (adversary caller.1 [])).run []) :=
+  E.isPPTOn_run_ccaOracleOn (allow := fun _ => true) (by fun_prop) hadversary bit
 
 /-- The adaptive CCA experiment is uniformly strict PPT in the unary security parameter. -/
 @[program_certificate, fun_prop]
@@ -708,7 +703,7 @@ def OneTimeINDCCA (E : SymmetricCipher) : Prop :=
 `decBound n ct`) and at most one valid `n`-bit encryption query `(false, req)` (truncating replies
 to `ctBound`) to an external multi-query CCA oracle. -/
 noncomputable def ccaOneTimeFilterHandler (n ctBound : ℕ) (decBound : ℕ → List Bool → ℕ)
-    (request : Bool × List Bool) : StateT Bool (WordOracleComp Bool) (List Bool) :=
+    (request : Bool × List Bool) : StateT Bool (FunctionOracleComp Bool) (List Bool) :=
   fun alreadyEncrypted =>
     if request.1 then
       (fun reply => (reply, alreadyEncrypted)) <$>

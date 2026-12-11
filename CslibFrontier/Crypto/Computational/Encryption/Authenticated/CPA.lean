@@ -80,8 +80,8 @@ following [BonehShoup2023], Section 2.2 (Attack Game 2.1 and Definition 2.2), Se
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 2.2 (p. 16), Section 5.3 (pp. 181–182), Exercise 5.10(a)
-  (p. 211), and Section 9.1.1 (p. 360).
+  Version 0.6][BonehShoup2023], Section 2.2 (p. 16), Section 2.3.2 (Definition 2.10, p. 31),
+  Section 5.3 (pp. 181–182), Exercise 5.10(a) (p. 211), and Section 9.1.1 (p. 360).
 -/
 
 @[expose] public section
@@ -94,12 +94,12 @@ open scoped NNReal ENNReal
 /-- An adaptive ciphertext-integrity adversary receives the unary security parameter and an
 auxiliary word, queries an encryption oracle on chosen messages, and outputs a candidate
 ciphertext. -/
-abbrev CIAdversary := ℕ → List Bool → WordOracleComp Unit (List Bool)
+abbrev CIAdversary := ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- An adaptive chosen-ciphertext distinguisher receives the unary security parameter and an
 auxiliary word, queries a left-or-right encryption oracle (`false`) and a decryption oracle
 (`true`), and outputs a distinguishing bit. -/
-abbrev CCAAdversary := ℕ → List Bool → WordOracleComp Bool Bool
+abbrev CCAAdversary := ℕ → List Bool → FunctionOracleComp Bool Bool
 
 /-- A uniform symmetric cipher on `n`-bit messages at security parameter `n`, with strict
 probabilistic polynomial-time key generation and encryption, deterministic polynomial-time
@@ -111,10 +111,10 @@ A source cipher defined over `(K, M, C)` ([BonehShoup2023], Section 2.3.2, Defin
 printed p. 31) decrypts only words of `C`. It is encoded with `ctSpace n` deciding `C` at
 parameter `n` and with `decrypt` rejecting every other word, which
 `decrypt_eq_none_of_ctSpace_eq_false` requires. The integrity and chosen-ciphertext games then
-match the source's games on `C` (`ciGame` and `ccaOracle` say how). Both fields have defaults,
-every word and its trivial proof, for a cipher whose decryption is meant for all words.
-Definition 2.10 also requires `C` to be efficiently recognizable; `ctSpace` carries no complexity
-certificate, since no theorem here needs one. -/
+match the source's games on `C` (`ciGame` and `ccaOracle` in `Authenticated.IntegrityAndCCA` say
+how). Both fields have defaults, every word and its trivial proof, for a cipher whose decryption is
+meant for all words. Definition 2.10 also requires `C` to be efficiently recognizable; `ctSpace`
+carries no complexity certificate, since no theorem here needs one. -/
 structure SymmetricCipher where
   /-- Sample a symmetric secret key `k` at unary security parameter `n`. -/
   keyGen : ℕ → ProbComp (List Bool)
@@ -383,7 +383,7 @@ def OneTimeINDCPA (E : SymmetricCipher) : Prop :=
 /-- Stateful filter handler that forwards at most one valid `n`-bit CPA query to an external
 multi-query CPA encryption oracle (truncating replies to `ctBound`). -/
 noncomputable def cpaOneTimeFilterHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2
@@ -404,7 +404,7 @@ noncomputable def cpaLimitToOneQuery (ctBound : ℕ → ℕ) (adversary : Oracle
       (adversary n [])).run false
     return out.1
 
-/-- Running a `WordOracleComp Unit` adversary through a single-query `Bool`-state filter oracle
+/-- Running a `FunctionOracleComp Unit` adversary through a single-query `Bool`-state filter oracle
 that forwards a request when `!alreadyQueried && accept n req`, truncates the oracle reply to
 `ctBound n` bits, and applies a polynomial-time postprocessing map `post` preserves strict
 oracle-PPT admissibility (`IsOraclePPT`). -/
@@ -415,7 +415,7 @@ theorem isOraclePPT_oneTimeFilter {β : Type} {encOut : β ↪ List Bool}
       (encProd encUnary encBits) encBool)
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     (hpost : ComputableInPolyTime post encBits encBits)
-    {adversary : ℕ → List Bool → WordOracleComp Unit β}
+    {adversary : ℕ → List Bool → FunctionOracleComp Unit β}
     (hadversary : IsOraclePPT encOut adversary) :
     IsOraclePPT encOut (fun n _ => do
       let out ← (OracleComp.interpret

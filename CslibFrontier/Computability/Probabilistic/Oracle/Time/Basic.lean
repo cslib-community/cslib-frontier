@@ -37,7 +37,7 @@ open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapeTM
 execution at step `t a`. -/
 @[expose] def ComputesOracleInTimeOn {Operation α β : Type} [DecidableEq Operation]
     (input : α ↪ List Bool) (output : β ↪ List Bool) (t : α → ℕ)
-    (program : α → WordOracleComp Operation β) : Prop :=
+    (program : α → FunctionOracleComp Operation β) : Prop :=
   Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (machine : Turing.MultiTapePTM k Bool Control Operation),
     ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
@@ -51,7 +51,7 @@ execution at step `t a`. -/
 `(n, aux.length)`. -/
 @[expose] def ComputesOracleInTime {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (t : ℕ → ℕ → ℕ)
-    (program : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
+    (program : ℕ → List Bool → FunctionOracleComp Operation β) : Prop :=
   ComputesOracleInTimeOn (encProd encUnary encBits) output
     (fun input => t input.1 input.2.length) (fun input => program input.1 input.2)
 
@@ -59,7 +59,7 @@ execution at step `t a`. -/
 `t a` steps and makes at most `q a` external queries on every execution path. -/
 @[expose] def ComputesOracleInTimeAndQueriesOn {Operation α β : Type} [DecidableEq Operation]
     (input : α ↪ List Bool) (output : β ↪ List Bool) (t q : α → ℕ)
-    (program : α → WordOracleComp Operation β) : Prop :=
+    (program : α → FunctionOracleComp Operation β) : Prop :=
   ComputesOracleInTimeOn input output t program ∧
     ∀ a, (program a).IsQueryBounded (q a)
 
@@ -67,7 +67,7 @@ execution at step `t a`. -/
 auxiliary word. -/
 @[expose] def ComputesOracleInTimeAndQueries {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (t q : ℕ → ℕ → ℕ)
-    (program : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
+    (program : ℕ → List Bool → FunctionOracleComp Operation β) : Prop :=
   ComputesOracleInTime output t program ∧
     ∀ n aux, (program n aux).IsQueryBounded (q n aux.length)
 
