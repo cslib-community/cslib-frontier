@@ -59,7 +59,7 @@ deterministic evaluator on a fresh fair block. The recorded seed identifies the 
 private theorem selected_test_law (bit : Bool) (n : ℕ) (qK qE qCh qGu : ℕ → ℕ)
     (artifact : List (List Bool) × List (List (List Bool)))
     (law : ∀ tape : List Bool, tape.length = qCh n + (qE n + qGu n) →
-      ModLeveledGuessInput.withTestArgs evalCh evalE bit ((n, artifact), qCh n, qE n, tape)
+      ModLeveledGuessInput.withTestArgs evalCh evalE bit ⟨(n, artifact), qCh n, qE n, tape⟩
         fun c e g => ∀ call ∈ [GameCall.choose c, .encrypt e, .guess g],
           call.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
     ProbComp.eval (publicKeyGame E adv bit n artifact) =
@@ -190,7 +190,7 @@ theorem choice_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : 
     (law : ∀ t : List Bool,
         t.length = (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1.choiceBudget →
       ∀ a ∈ ModLeveledGameParameters.choiceCalls evalK evalE
-        ((ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, pk, t),
+        ⟨(ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, pk, t⟩,
         a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
     let p := (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1
     ProbComp.eval ((modLeveledAdversary E i D C adv).choose n pk) =
@@ -204,7 +204,7 @@ theorem choice_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : 
       a.2 seed) n (qK n) (D n * qK n + (D n * C n * qE n + qCh n)) pk hkey
   · intro enabled
     obtain ⟨first, hf, htag⟩ : ∃ first : List Bool, first.length = i n ∧
-        ModLeveledGameParameters.selectorTag (p.primitive, first, pad, pad) = (true, false) := by
+        ModLeveledGameParameters.selectorTag ⟨p.primitive, first, pad, pad⟩ = (true, false) := by
       rcases enabled with h | ⟨first, hf, h₀, h₁⟩
       · exact ⟨pad, hpad, by simp [ModLeveledGameParameters.selectorTag, p, metadata,
           ModLeveledGameParameters.sampleInput, ModLeveledGameParameters.prepare, h]⟩
@@ -219,19 +219,20 @@ theorem choice_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : 
       omega
     have h := law (first ++ (pad ++ (pad ++ t))) hw
     change ∀ a ∈ ModLeveledGameParameters.choiceCalls evalK evalE
-      (p, pk, first ++ (pad ++ (pad ++ t))), _ at h
+      ⟨p, pk, first ++ (pad ++ (pad ++ t))⟩, _ at h
     have tag : ModLeveledGameParameters.selectorTag
-        (ModLeveledGameParameters.selectorInput (p, pk, first ++ (pad ++ (pad ++ t)))) =
+        (ModLeveledGameParameters.selectorInput ⟨p, pk, first ++ (pad ++ (pad ++ t))⟩) =
         (true, false) := by
       change ModLeveledGameParameters.selectorTag
-        (p.primitive, (first ++ (pad ++ (pad ++ t))).take (i n),
+        ⟨p.primitive, (first ++ (pad ++ (pad ++ t))).take (i n),
           (((first ++ (pad ++ (pad ++ t))).drop (i n)).take (i n)),
-          ((((first ++ (pad ++ (pad ++ t))).drop (i n)).drop (i n)).take (i n))) = _
+          ((((first ++ (pad ++ (pad ++ t))).drop (i n)).drop (i n)).take (i n))⟩ = _
       simpa only [List.take_left' hf, List.drop_left' hf, List.take_left' hpad,
         List.drop_left' hpad] using htag
-    have cut : ModLeveledGameParameters.zeroInput (p, pk, first ++ (pad ++ (pad ++ t))) =
-        (p, pk, t) := by
-      change (p, pk, (((first ++ (pad ++ (pad ++ t))).drop (i n)).drop (i n)).drop (i n)) = _
+    have cut : ModLeveledGameParameters.zeroInput ⟨p, pk, first ++ (pad ++ (pad ++ t))⟩ =
+        ⟨p, pk, t⟩ := by
+      change (⟨p, pk, (((first ++ (pad ++ (pad ++ t))).drop (i n)).drop (i n)).drop (i n)⟩ :
+        ModLeveledGameParameters.ChoiceInput) = _
       simp only [List.drop_left' hf, List.drop_left' hpad]
     simp only [ModLeveledGameParameters.choiceCalls, tag, cut, ite_true, Bool.false_eq_true,
       ite_false, List.forall_mem_append, List.forall_mem_map, List.forall_mem_singleton] at h
@@ -249,8 +250,8 @@ private theorem active_guess_law (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (
     (hlen : before.length + after.length + 1 = D n) (hcut : cut < pred.2.length)
     (hcap : ∀ k ∈ before ++ pred :: after, k.2.length ≤ C n)
     (law : ∀ t : List Bool, t.length = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) →
-      ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh (metadata i D C qK qE qCh qGu n,
-        false :: bit :: Scheme.activeLinkState before pred pk after cut, ct, t),
+      ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh ⟨metadata i D C qK qE qCh qGu n,
+        false :: bit :: Scheme.activeLinkState before pred pk after cut, ct, t⟩,
         a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
     ProbComp.eval (E.guessLink (publicKeyGame E adv bit) n
         (Scheme.activeLinkState before pred pk after cut) ct) =
@@ -275,7 +276,7 @@ private theorem active_guess_law (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (
   have calls (s t : List Bool) (hs : s.length = front) (ht : t.length = tail) :
       (∀ a ∈ spliceEncryptionCalls n (qE n) (C n) before pred target after cut s,
         (GameCall.encrypt a).samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) ∧
-      ModLeveledGuessInput.withTestArgs evalCh evalE bit ((n, art s), qCh n, qE n, t)
+      ModLeveledGuessInput.withTestArgs evalCh evalE bit ⟨(n, art s), qCh n, qE n, t⟩
         (fun c e g => ∀ a ∈ [GameCall.choose c, .encrypt e, .guess g],
           a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) := by
     have all := law (s ++ t) (by rw [List.length_append, hs, ht, size])
@@ -324,7 +325,7 @@ theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : L
     (hchoice : choice ∈ (ProbComp.eval ((modLeveledAdversary E i D C adv).choose n pk)).support)
     (law : ∀ t : List Bool, t.length = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) →
       ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh
-        ((ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, choice.2, ct, t),
+        ⟨(ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, choice.2, ct, t⟩,
         a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
     let p := (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1
     ProbComp.eval ((modLeveledAdversary E i D C adv).guess n choice.2 ct) =
@@ -336,7 +337,7 @@ theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : L
       (hc : c ∈ (ProbComp.eval
         ((E.modLinkAdversary i D C (publicKeyGame E adv bit)).choose n pk)).support)
       (hl : ∀ t : List Bool, t.length = budget →
-        ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh (p, false :: bit :: c.2, ct, t),
+        ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh ⟨p, false :: bit :: c.2, ct, t⟩,
           a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
       ProbComp.eval (E.guessLink (publicKeyGame E adv bit) n c.2 ct) =
         (BitString.uniformList budget).map (Scheme.guessLinkCoins evalE
@@ -363,7 +364,7 @@ theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : L
     have hlaw : ProbComp.eval (adv.guess n chosen.2 (false :: ct)) =
         (BitString.uniformList (qGu n)).map (evalGu (n, chosen.2, false :: ct)) :=
       h (.guess (ModLeveledGuessInput.directArg
-        (p, true :: false :: chosen.2, ct, List.replicate budget false)))
+        ⟨p, true :: false :: chosen.2, ct, List.replicate budget false⟩))
         (by simp [ModLeveledGuessInput.guessCalls, tagLeveledChoice, p, metadata])
     have hfits : qGu n ≤ budget := by dsimp [budget, leveledGuessCoinBudget]; omega
     rw [← BitString.uniformList_take hfits, PMF.map_comp] at hlaw

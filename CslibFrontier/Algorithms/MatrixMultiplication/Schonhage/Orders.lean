@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Levels
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Pruned
 public import Mathlib.Algebra.Order.Ring.Rat
 import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
 
@@ -252,27 +252,23 @@ used in [AlmanWilliams2026, equations (5) and (7)]. -/
 theorem beta_ratio {L m : ℕ} (hmL : m ≤ L) (d : ℕ) (hd1 : 1 ≤ d) (hd : d ≤ m) :
     (beta L m d : ℚ) / (beta L m (d - 1) : ℚ)
       = 9 * ((m : ℚ) - (d : ℚ) + 1) / ((L : ℚ) - (m : ℚ) + (d : ℚ)) := by
-  have hm : (m : ℚ) ≤ L := mod_cast hmL
-  have hd0 : (1 : ℚ) ≤ d := mod_cast hd1
   have hbeta : (0 : ℚ) < beta L m (d - 1) := mod_cast beta_pos hmL (d - 1)
   have hnat := congrArg (Nat.cast : ℕ → ℚ) (Equation5.ratio_nat hmL d hd1 hd)
   push_cast [Nat.cast_sub hmL, Nat.cast_sub hd] at hnat
-  rw [div_eq_div_iff hbeta.ne' (by linarith), hnat]
+  rw [div_eq_div_iff hbeta.ne' (by cast_linarith only [hmL, hd1]), hnat]
 
 /-- At `L = 19 * m` and `1 ≤ d ≤ m`, the ratio of consecutive `beta` values is bounded above
 by `9 * m / (18 * m + 1)`, which is strictly below `1 / 2`. All divisions here are in `ℚ`. -/
 theorem beta_ratio_lt_half (m d : ℕ) (hd1 : 1 ≤ d) (hd : d ≤ m) :
     (beta (19 * m) m d : ℚ) / (beta (19 * m) m (d - 1) : ℚ) ≤ 9 * (m : ℚ) / (18 * (m : ℚ) + 1)
       ∧ 9 * (m : ℚ) / (18 * (m : ℚ) + 1) < 1 / 2 := by
-  have hm : (1 : ℚ) ≤ m := mod_cast hd1.trans hd
-  have hd0 : (1 : ℚ) ≤ d := mod_cast hd1
   refine ⟨?_, ?_⟩
   · -- The numerator is at most `9m` and the denominator at least `18m + 1`, because `d ≥ 1`.
     rw [beta_ratio (by omega) d hd1 hd]
-    push_cast
-    exact div_le_div₀ (by positivity) (by linarith) (by positivity) (by linarith)
+    exact div_le_div₀ (by positivity) (by cast_linarith only [hd1]) (by positivity)
+      (by cast_linarith only [hd1])
   · rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
-    linarith
+    cast_linarith only [hd1, hd]
 
 /-- For `d ≤ m` and `L = 19 * m`, the order count satisfies `2 ^ d * beta L m d ≤ M L m`. This
 is the division-free geometric bound from [AlmanWilliams2026, equation (5)]. -/

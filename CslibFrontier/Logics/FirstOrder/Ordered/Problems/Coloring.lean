@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Logics.FirstOrder.Problems.Coloring
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -399,7 +400,7 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
     have ha := hact_ne2 L x
     refine ⟨orGate_in1_ne _ _ hin ha, orGate_g0_ne_g1 _ _ hin ha,
       hout ▸ orGate_g0_ne_out _ _ hin ha, hout ▸ orGate_g1_ne_out _ _ hin ha, fun x' hx' => ?_⟩
-    have hlt (y : Fin M.size) : y < x ↔ y ≤ x' := by rw [Fin.lt_def, Fin.le_def]; omega
+    have hlt (y : Fin M.size) : y < x ↔ y ≤ x' := by fin_index
     have hio : inp P L x = out P L x' := by simp only [inp, out, hlt]
     exact hio ▸ (orGate_in0_ne _ _ hin ha).symm
   -- The combined intra-gate / successor edge `g0 ~ out` of either chain of clause `c`.
@@ -489,7 +490,7 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
       split_ifs <;> decide
     · fo_simp [guardOriginToZero1, guardOrigin0] at hp
       rcases hp with ⟨⟨hu0, hu1⟩, hv1⟩
-      have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by rw [Fin.lt_def, hv1]; exact Nat.not_lt_zero _
+      have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by fin_index
       have hin0 : inp False (litPos (v cPay0)) (v cPay1) = 1 := by simp [inp, hnlt]
       have hv := orGate_in0_ne _ _ (hinp_ne2 False (litPos (v cPay0)) (v cPay1))
         (hact_ne2 (litPos (v cPay0)) (v cPay1))
@@ -527,8 +528,7 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
       rcases hp with ⟨hc, hu1, hv1⟩
       have hin0 : inp (∃ y, litPos (v cPay0) y) (litNeg (v cPay0)) (v cPay1) =
           out False (litPos (v cPay0)) (u cPay1) := by
-        have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by
-          rw [Fin.lt_def, hv1]; exact Nat.not_lt_zero _
+        have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by fin_index
         have hle (y : Fin M.size) : y ≤ u cPay1 := hu1 ▸ hle_max y
         simp [inp, out, hnlt, hle]
       have hv := orGate_in0_ne _ _ (hinp_ne2 (∃ y, litPos (v cPay0) y) (litNeg (v cPay0)) (v cPay1))
@@ -640,10 +640,7 @@ private theorem satisfiable_of_colorable (M : Structure FO.cnf)
       have hlink : col (mkVertex out c x) ≠ col (mkVertex g0 c ⟨k + 1, hk⟩) :=
         (hedge h0o c ⟨k + 1, hk⟩ c x (by
           fo_simp [gateG0OutFormula, mkVertex]
-          refine .inr ⟨fun h => ?_, rfl⟩
-          have hv := congrArg Fin.val h
-          change k + 1 = k at hv
-          omega)).symm
+          exact .inr ⟨by fin_index [x], rfl⟩)).symm
       rcases hgate ⟨k + 1, hk⟩ (hbool hout c x) hlink hout' with hprev | hact'
       · exact ih (by omega) hprev
       · exact .inr ⟨_, hact'⟩

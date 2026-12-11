@@ -15,6 +15,7 @@ public import Cslib.Computability.Circuit.Boolean.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multi-Party Boolean Circuit Evaluation in the Shared-Multiplication Hybrid Model
@@ -141,9 +142,7 @@ private theorem map_shareInputBits_uniform (m n : ℕ) (x_s : BitString n) :
     (PMF.uniformOfFintype (Fin n → Fin (m - 1) → Bool)).map (shareInputBits m n x_s) =
       ProbComp.eval (ProbComp.sampleAdditiveShares m x_s) := by
   simp only [ProbComp.sampleAdditiveShares, ProbComp.eval_map, ProbComp.eval_uniform]
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.piComm (fun (_ : Fin n) (_ : Fin (m - 1)) => Bool)),
-    PMF.map_comp]
-  rfl
+  relabel_uniform (Equiv.piComm (fun (_ : Fin n) (_ : Fin (m - 1)) => Bool))
 
 private theorem map_restrict_shareInputBits_uniform (m n : ℕ) [NeZero m]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (x_s : BitString n) :

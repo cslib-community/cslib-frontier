@@ -10,21 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Randomized counter mode from a uniform pseudorandom function
@@ -170,14 +162,10 @@ theorem computableInPolyTime_ctrWordCounter {α : Type} {input : α ↪ List Boo
     (hn : ComputableInPolyTime n input encUnary) (hiv : ComputableInPolyTime iv input encBits)
     (hj : ComputableInPolyTime j input encUnary) :
     ComputableInPolyTime (fun a => ctrWordCounter (n a) (iv a) (j a)) input encBits := by
-  have hvalue : ComputableInPolyTime (fun a => BitString.lsbValue (iv a)) input encNat := by
-    simp only [BitString.lsbValue_eq_binaryValue_reverse]
-    exact ComputableInPolyTime.bitsBinaryValue.comp
-      ((ComputableInPolyTime.bitsReverse).comp hiv)
-  unfold ctrWordCounter
-  exact ComputableInPolyTime.bitsLow hn
-    (ComputableInPolyTime.binary_add' hvalue
-      ((ComputableInPolyTime.unary_to_binary).comp hj))
+  simp only [ctrWordCounter, BitString.lsbValue_eq_binaryValue_reverse]
+  exact ComputableInPolyTime.bitsLow hn (by realize_ppt)
+
+attribute [local fun_prop] computableInPolyTime_ctrWordCounter
 
 /-- The keystream is computable in polynomial time from the family's evaluator. -/
 theorem computableInPolyTime_ctrWordKeystream {family : List Bool → List Bool → List Bool}
@@ -190,11 +178,7 @@ theorem computableInPolyTime_ctrWordKeystream {family : List Bool → List Bool 
     ComputableInPolyTime (fun a => ctrWordKeystream family (n a) (k a) (iv a) (blocks a))
       input encBits := by
   unfold ctrWordKeystream
-  refine ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary)
-    (ComputableInPolyTime.range.comp hblocks) ?_
-  exact hpoly.comp ((hk.comp (ComputableInPolyTime.fst _ _)).prod
-    (computableInPolyTime_ctrWordCounter (hn.comp (ComputableInPolyTime.fst _ _))
-      (hiv.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _)))
+  exact ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt) (by realize_ppt)
 
 /-- The keystream as a function of `(n, k, iv, blocks)` is computable in polynomial time. -/
 private theorem computableInPolyTime_ctrWordKeystream_tuple
@@ -306,31 +290,16 @@ theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     IsOraclePPTOn (Operation := Unit) input encBits
       (fun a => ctrKeystreamQueries (n a) (iv a) (blocks a)) := by
-  let EStep := encProd input (encProd encUnary encBits)
-  have hnStep : ComputableInPolyTime (fun pair : α × (ℕ × List Bool) => n pair.1) EStep encUnary :=
-    hn.comp (ComputableInPolyTime.fst _ _)
-  have hquery : IsOraclePPTOn (Operation := Unit) EStep encBits
-      (fun pair : α × (ℕ × List Bool) => List.take (n pair.1) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), ctrWordCounter (n pair.1) (iv pair.1) pair.2.1)) :=
-    IsOraclePPTOn.query_take ()
-      (computableInPolyTime_ctrWordCounter hnStep (hiv.comp (ComputableInPolyTime.fst _ _))
-        (by dsimp only [EStep]; fun_prop))
-      hnStep
-  have hcallbackInput := ComputableInPolyTime.id' (encIn := encProd EStep encBits)
-  have hcounter := ComputableInPolyTime.unary_add' hcallbackInput.fst'.snd'.fst'
-    (ComputableInPolyTime.const 1)
-  have houtput := ComputableInPolyTime.bitsAppend hcallbackInput.fst'.snd'.snd'
-    hcallbackInput.snd'
-  have hstep : IsOraclePPTOn EStep (encProd encUnary encBits)
-      (fun pair : α × (ℕ × List Bool) => ctrKeystreamStep (n pair.1) (iv pair.1) pair.2) :=
-    hquery.map_with (f := fun pair block => (pair.2.1 + 1, pair.2.2 ++ block))
-      (hcounter.prod houtput)
-  have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
+  have _ : ComputableInPolyTime
+      (fun p : ℕ × List Bool × ℕ => ctrWordCounter p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encUnary)) encBits :=
+    computableInPolyTime_ctrWordCounter (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := IsOraclePPTOn.iterateWith_of_bounded_growth
     (stateEncoding := encProd encUnary encBits)
     (initial := fun _ => ((0 : ℕ), ([] : List Bool))) (count := blocks)
     (step := fun a state => ctrKeystreamStep (n a) (iv a) state)
-    hblocks (ComputableInPolyTime.const _) hstep (growth := fun a => n a + 2) (by growth_poly)
+    hblocks (ComputableInPolyTime.const _) (by realize_ppt [ctrKeystreamStep])
+    (growth := fun a => n a + 2) (by growth_poly)
     (fun a state next hnext => by
       obtain ⟨block, hblock, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hblock
@@ -338,7 +307,7 @@ theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
       simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
         List.length_append]
       omega)
-  exact hloop.map (ComputableInPolyTime.snd _ _)
+  realize_ppt [ctrKeystreamQueries]
 
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT adversary,
 `ctrToPrfDistinguisher adversary bit` is uniform strict oracle PPT. -/

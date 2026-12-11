@@ -219,37 +219,29 @@ private def reverseEvals (v : Control k State) (store : ∀ s : Stack k, List (A
       ⟨some .reverse, v, store⟩
       (some (haltList (machine q₀ transition)
         (List.append (α := Bool) (store .reversed).reverse (store .output))))
-      ((store .reversed).length + 1) := by
-  cases hr : store .reversed with
-  | nil =>
+      ((store .reversed).length + 1) :=
+  match hr : store .reversed with
+  | [] =>
     have hs : (TM2.step (program q₀ transition)) ⟨some .reverse, v, store⟩ =
-        some (haltList (machine q₀ transition) (store .output)) := by
-      change some (TM2.stepAux (program q₀ transition .reverse) v store) = _
-      exact congrArg some (stepAux_reverse_nil q₀ transition v store ha hr)
-    change StateTransition.EvalsToInTime _ _
-      (some (haltList (machine q₀ transition) (store .output))) 1
-    exact .cons hs (.refl _ _)
-  | cons b bs =>
+        some (haltList (machine q₀ transition) (store .output)) :=
+      congrArg some (stepAux_reverse_nil q₀ transition v store ha hr)
+    StateTransition.EvalsToInTime.cons hs (.refl _ _)
+  | b :: bs =>
     let store' := Function.update (Function.update store .reversed bs) .output (b :: store .output)
-    have ha' : ∀ s ∈ auxiliaries k, store' s = [] := by
-      intro s hs
+    have ha' : ∀ s ∈ auxiliaries k, store' s = [] := fun s hs => by
       have hne := (mem_auxiliaries s).mp hs
       simpa only [store', Function.update_of_ne hne.1, Function.update_of_ne hne.2] using ha s hs
     have hs : (TM2.step (program q₀ transition)) ⟨some .reverse, v, store⟩ =
         some ⟨some .reverse, { v with symbol := some b }, store'⟩ := by
       change some (TM2.stepAux (program q₀ transition .reverse) v store) = _
       rw [stepAux_reverse, hr]
-    have hrec := reverseEvals { v with symbol := some b } store' ha'
-    have hrev : store' .reversed = bs := by simp [store']
-    have hout : store' .output = b :: store .output := by grind
-    rw [hrev, hout] at hrec
-    rw [List.reverse_cons]
-    have hw : List.append (α := Bool) (bs.reverse ++ [b]) (store .output) =
-        List.append (α := Bool) bs.reverse (b :: store .output) :=
-      List.append_assoc (α := Bool) bs.reverse [b] (store .output)
-    rw [hw]
-    change StateTransition.EvalsToInTime _ _ _ (bs.length + 1 + 1)
-    exact .cons hs hrec
+    let hrec := reverseEvals { v with symbol := some b } store' ha'
+    cast (by
+      have hrev : store' .reversed = bs := by simp [store']
+      have hout : store' .output = b :: store .output := by grind
+      simp only [hrev, hout, List.append_eq, List.reverse_cons, List.append_assoc,
+        List.singleton_append, List.length_cons])
+      (StateTransition.EvalsToInTime.cons hs hrec)
 termination_by (store .reversed).length
 decreasing_by simp_wf; rw [hr]; exact Nat.lt_succ_self _
 
@@ -259,8 +251,8 @@ private def cleanEvals (v : Control k State) (store : ∀ s : Stack k, List (Alp
       ⟨some .clean, v, store⟩
       (some (haltList (machine q₀ transition)
         (List.append (α := Bool) (store .reversed).reverse (store .output))))
-      (auxiliaryLength store + (store .reversed).length + 2) := by
-  cases hb : auxiliaryBusy store with
+      (auxiliaryLength store + (store .reversed).length + 2) :=
+  match hb : auxiliaryBusy store with
   | false =>
     have ha := (auxiliaryBusy_eq_false_iff store).mp hb
     have hs : (TM2.step (program q₀ transition)) ⟨some .clean, v, store⟩ =
@@ -268,33 +260,42 @@ private def cleanEvals (v : Control k State) (store : ∀ s : Stack k, List (Alp
       change some (TM2.stepAux clean v store) = _
       rw [stepAux_clean, hb, poppedStore_eq_of_not_busy store hb]
       rfl
-    exact (StateTransition.EvalsToInTime.cons hs (reverseEvals q₀ transition _ store ha)).mono
-      (by omega)
+    (StateTransition.EvalsToInTime.cons hs (reverseEvals q₀ transition _ store ha)).mono (by omega)
   | true =>
     let store' := poppedStore (auxiliaries k) store
-    have hrev : store' .reversed = store .reversed := by simp [store', poppedStore]
-    have hout : store' .output = store .output := by simp [store', poppedStore]
     have hs : (TM2.step (program q₀ transition)) ⟨some .clean, v, store⟩ =
         some ⟨some .clean, { v with busy := true }, store'⟩ := by
       change some (TM2.stepAux clean v store) = _
       rw [stepAux_clean, hb]
       rfl
-    have hrec := cleanEvals { v with busy := true } store'
-    rw [hrev, hout] at hrec
-    have hlt := auxiliaryLength_popped_lt store hb
-    exact (StateTransition.EvalsToInTime.cons hs hrec).mono (by dsimp only [store'] at *; omega)
+    let hrec := cleanEvals { v with busy := true } store'
+    have hrev : store' .reversed = store .reversed := by simp [store', poppedStore]
+    have hout : store' .output = store .output := by simp [store', poppedStore]
+    have hEq : StateTransition.EvalsToInTime (TM2.step (program q₀ transition))
+          ⟨some .clean, v, store⟩
+          (some (haltList (machine q₀ transition)
+            (List.append (α := Bool) (store' .reversed).reverse (store' .output))))
+          (auxiliaryLength store' + (store' .reversed).length + 2 + 1) =
+        StateTransition.EvalsToInTime (TM2.step (program q₀ transition))
+          ⟨some .clean, v, store⟩
+          (some (haltList (machine q₀ transition)
+            (List.append (α := Bool) (store .reversed).reverse (store .output))))
+          (auxiliaryLength store' + (store .reversed).length + 2 + 1) := by
+      rw [hrev, hout]
+    (hEq ▸ StateTransition.EvalsToInTime.cons hs hrec).mono (by
+      have hlt := auxiliaryLength_popped_lt store hb
+      dsimp only [store'] at *
+      omega)
 termination_by auxiliaryLength store
 decreasing_by exact auxiliaryLength_popped_lt store hb
 
 /-- Configuration form of `cleanEvals`, allowing arbitrary finite control and stack contents. -/
-def cleanupEvals (cfg : (machine q₀ transition).Cfg) (hl : cfg.l = some .clean) :
+def cleanupEvals : ∀ (cfg : (machine q₀ transition).Cfg), cfg.l = some .clean →
     StateTransition.EvalsToInTime (machine q₀ transition).step cfg
       (some (haltList (machine q₀ transition)
         (List.append (α := Bool) (cfg.stk .reversed).reverse (cfg.stk .output))))
-      (auxiliaryLength cfg.stk + (cfg.stk .reversed).length + 2) := by
-  cases cfg with | mk l v store =>
-    cases hl
-    exact cleanEvals q₀ transition v store
+      (auxiliaryLength cfg.stk + (cfg.stk .reversed).length + 2)
+  | ⟨_, v, store⟩, rfl => cleanEvals q₀ transition v store
 
 /-- Auxiliary storage depends only on auxiliary stacks. -/
 private theorem auxiliaryLength_congr {store store' : ∀ s : Stack k, List (Alphabet s)}

@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Inversion
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
@@ -261,12 +261,11 @@ theorem succProbability_inversionGameOn_le_of_imp {f : List Bool → List Bool}
     (adversary : Inverter) :
     Game.succProbability (ProbComp.eval (inversionGameOn f valid₁ adversary n)) ≤
       Game.succProbability (ProbComp.eval (inversionGameOn f valid₂ adversary n)) := by
-  refine Game.succProbability_mono ?_
   simp only [inversionGameOn, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  refine PMF.bind_apply_mono_on_support _ _ fun x hx =>
-    PMF.bind_apply_mono_on_support _ _ fun x' _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun x hx =>
+    Game.succProbability_bind_mono_on_support _ fun x' _ => ?_
   cases hwin : (valid₁ n x' && f x' == f x)
-  · simp
+  · simp [Game.succProbability]
   · simp only [Bool.and_eq_true, beq_iff_eq] at hwin
     simp [h x x' (BitString.mem_support_uniformList_iff.mp hx) hwin.1 hwin.2, hwin.2]
 

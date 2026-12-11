@@ -44,6 +44,65 @@ The residual arity `n` is a static parameter; no uniform binary-arity runtime bo
     (c.swapSuccessors (2 * (F.occurrences.length + n + 1))
       (c.successor.idxOf (2 * (F.occurrences.length + n))))
 
+omit [DecidableEq V] in
+private theorem identifyFirstTwo_o_var (F : CSP Rel V) {n : ℕ} (v : Fin (n + 2) → V) :
+    (appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
+      (fun i : Fin (n + 2) => v i.rev) (Sum.inr (Fin.last (n + 1)))).var = v 0 := by
+  have he : (appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
+      (fun i : Fin (n + 2) => v i.rev) (Sum.inr (Fin.last (n + 1)))).var =
+      v (Fin.last (n + 1)).rev :=
+    congrArg (fun record => record.2.2)
+      (record_appendOfFnOccurrenceEquiv_inr (F.map (fun c => Constraint.mk (some c.rel) c.scope))
+        none (fun i : Fin (n + 2) => v i.rev) (Fin.last (n + 1)))
+  rw [he]
+  apply congrArg v
+  apply Fin.ext
+  simp [Fin.rev]
+
+omit [DecidableEq V] in
+private theorem identifyFirstTwo_p_var (F : CSP Rel V) {n : ℕ} (v : Fin (n + 2) → V) :
+    (appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
+      (fun i : Fin (n + 2) => v i.rev) (Sum.inr ⟨n, by omega⟩)).var = v 1 := by
+  have he : (appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
+      (fun i : Fin (n + 2) => v i.rev) (Sum.inr ⟨n, by omega⟩)).var =
+      v (⟨n, by omega⟩ : Fin (n + 2)).rev :=
+    congrArg (fun record => record.2.2)
+      (record_appendOfFnOccurrenceEquiv_inr (F.map (fun c => Constraint.mk (some c.rel) c.scope))
+        none (fun i : Fin (n + 2) => v i.rev) ⟨n, by omega⟩)
+  rw [he]
+  apply congrArg v
+  fin_index
+
+omit [DecidableEq V] in
+private theorem identifyFirstTwo_succ (F : CSP Rel V) {n : ℕ} (v : Fin (n + 2) → V) :
+    argumentSuccessor
+      (appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
+        (fun i : Fin (n + 2) => v i.rev) (Sum.inr ⟨n, by omega⟩)) =
+    appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
+      (fun i : Fin (n + 2) => v i.rev) (Sum.inr (Fin.last (n + 1))) := by
+  rw [argumentSuccessor_appendOfFnOccurrenceEquiv_inr]
+  apply congrArg (fun i => appendOfFnOccurrenceEquiv _ none _ (Sum.inr i))
+  fin_index [val_finRotate]
+
+omit [DecidableEq W] in
+private theorem identifyFirstTwo_kernel {F : CSP Rel V} {n : ℕ} {v : Fin (n + 2) → V} {f : V → W}
+    (hk : ∀ a ∈ F.vars ++ List.ofFn v, ∀ b ∈ F.vars ++ List.ofFn v,
+      f a = f b ↔ Function.update id (v 1) (v 0) a = Function.update id (v 1) (v 0) b) :
+    let B : CSP (Option Rel) V := F.map (fun c => Constraint.mk (some c.rel) c.scope)
+    let scope : Fin (n + 2) → V := fun i => v i.rev
+    let S : CSP (Option Rel) V := B ++ [Constraint.mk none (List.ofFn scope)]
+    let o : S.Occurrence := appendOfFnOccurrenceEquiv B none scope (Sum.inr (Fin.last (n + 1)))
+    let p : S.Occurrence := appendOfFnOccurrenceEquiv B none scope (Sum.inr ⟨n, by omega⟩)
+    ∀ a ∈ S.vars, ∀ b ∈ S.vars,
+      f a = f b ↔ Function.update id p.var o.var a = Function.update id p.var o.var b := by
+  intro B scope S o p a ha b hb
+  have hsource : S = probeBody F (List.ofFn v) := by
+    simp only [S, B, scope, probeBody, List.reverse_ofFn]
+  rw [identifyFirstTwo_o_var F v, identifyFirstTwo_p_var F v]
+  apply hk
+  · simpa only [hsource, vars_probeBody, List.mem_append, List.mem_reverse] using ha
+  · simpa only [hsource, vars_probeBody, List.mem_append, List.mem_reverse] using hb
+
 /-- Identify the first two boundary labels and remove the first marker. The actual body
 is exactly relabeled by `f`; the target boundary is precisely the mapped source tail. -/
 noncomputable def Witness.identifyFirstTwoOfFn {F : CSP Rel V} {n : ℕ}
@@ -52,58 +111,31 @@ noncomputable def Witness.identifyFirstTwoOfFn {F : CSP Rel V} {n : ℕ}
     (hk : ∀ a ∈ F.vars ++ List.ofFn v, ∀ b ∈ F.vars ++ List.ofFn v,
       f a = f b ↔ Function.update id (v 1) (v 0) a = Function.update id (v 1) (v 0) b)
     (hn : (List.ofFn (fun i : Fin (n + 1) => f (v i.succ))).Nodup) :
-    Witness (F.relabel f) (List.ofFn (fun i : Fin (n + 1) => f (v i.succ))) := by
+    Witness (F.relabel f) (List.ofFn (fun i : Fin (n + 1) => f (v i.succ))) :=
   let B : CSP (Option Rel) V := F.map (fun c => Constraint.mk (some c.rel) c.scope)
   let scope : Fin (n + 2) → V := fun i => v i.rev
   let S : CSP (Option Rel) V := B ++ [Constraint.mk none (List.ofFn scope)]
   let o : S.Occurrence := appendOfFnOccurrenceEquiv B none scope (Sum.inr (Fin.last (n + 1)))
   let p : S.Occurrence := appendOfFnOccurrenceEquiv B none scope (Sum.inr ⟨n, by omega⟩)
-  have ho : o.var = v 0 := by
-    have he := congrArg (fun record => record.2.2)
-      (record_appendOfFnOccurrenceEquiv_inr B none scope (Fin.last (n + 1)))
-    change o.var = scope (Fin.last (n + 1)) at he
-    rw [he]
-    apply congrArg v
-    apply Fin.ext
-    simp [Fin.rev]
-  have hp : p.var = v 1 := by
-    have he := congrArg (fun record => record.2.2)
-      (record_appendOfFnOccurrenceEquiv_inr B none scope ⟨n, by omega⟩)
-    change p.var = scope ⟨n, by omega⟩ at he
-    rw [he]
-    apply congrArg v
-    fin_index
-  have hne : o.var ≠ p.var := by rwa [ho, hp]
-  have hsucc : argumentSuccessor p = o := by
-    rw [argumentSuccessor_appendOfFnOccurrenceEquiv_inr]
-    apply congrArg (fun i => appendOfFnOccurrenceEquiv B none scope (Sum.inr i))
-    fin_index [val_finRotate]
-  have hsource : S = probeBody F (List.ofFn v) := by
+  let hne : o.var ≠ p.var := by
+    rwa [identifyFirstTwo_o_var F v, identifyFirstTwo_p_var F v]
+  let hsource : S = probeBody F (List.ofFn v) := by
     simp only [S, B, scope, probeBody, List.reverse_ofFn]
-  have hkernel : ∀ a ∈ S.vars, ∀ b ∈ S.vars,
-      f a = f b ↔ Function.update id p.var o.var a = Function.update id p.var o.var b := by
-    intro a ha b hb
-    rw [ho, hp]
-    apply hk
-    · simpa only [hsource, vars_probeBody, List.mem_append, List.mem_reverse] using ha
-    · simpa only [hsource, vars_probeBody, List.mem_append, List.mem_reverse] using hb
-  have hs : verifyRotationCertificate S w.certificate = true := by
-    rw [hsource]
-    exact w.probe_accepted
-  have hrot := ((verifyRotationCertificate_eq_true_iff S w.certificate).mp hs).choose
+  let hkernel := identifyFirstTwo_kernel hk
+  let hs : verifyRotationCertificate S w.certificate = true := by
+    rw [hsource]; exact w.probe_accepted
+  let hrot := ((verifyRotationCertificate_eq_true_iff S w.certificate).mp hs).choose
   let c := identifyConsecutiveCertificate S f o p hne hkernel w.certificate hrot
-  have ht := verifyRotationCertificate_identifyConsecutiveCertificate S f o p hne hkernel
-    hsucc w.certificate hrot hs
-  have hmap : (List.ofFn v).map f =
-      f (v 0) :: List.ofFn (fun i : Fin (n + 1) => f (v i.succ)) := by
-    rw [List.ofFn_succ, List.map_cons, List.map_ofFn]
-    rfl
-  have hprobe : verifyRotationCertificate (probeBody (F.relabel f)
-      (f (v 0) :: List.ofFn (fun i : Fin (n + 1) => f (v i.succ)))) c = true := by
-    rw [← hmap, ← probeBody_relabel, ← hsource]
-    exact ht
-  exact Witness.ofProbe hn _ (verifyRotationCertificate_restrictPrefix_probe_cons
-    (F.relabel f) (f (v 0)) (List.ofFn (fun i : Fin (n + 1) => f (v i.succ))) c hprobe)
+  Witness.ofProbe hn _ (verifyRotationCertificate_restrictPrefix_probe_cons
+    (F.relabel f) (f (v 0)) (List.ofFn (fun i : Fin (n + 1) => f (v i.succ))) c <| by
+      have ht := verifyRotationCertificate_identifyConsecutiveCertificate S f o p hne hkernel
+        (identifyFirstTwo_succ F v) w.certificate hrot hs
+      have hmap : (List.ofFn v).map f =
+          f (v 0) :: List.ofFn (fun i : Fin (n + 1) => f (v i.succ)) := by
+        rw [List.ofFn_succ, List.map_cons, List.map_ofFn]
+        rfl
+      rw [← hmap, ← probeBody_relabel, ← hsource]
+      exact ht)
 
 /-- The general boundary identification emits the literal outgoing swap and bounded
 prefix restriction. Its hypotheses are exactly those of the existing constructor. -/

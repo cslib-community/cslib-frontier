@@ -160,7 +160,11 @@ private theorem testWrapKeyVal_ge_two : 2 ≤ testWrapKeyVal := by
 
 private theorem test_fit32 : Fits testW (10 + headerWords + 32 * seedSpace 0 testW testN) := by
   have h32 : 32 ≤ numHashSeeds 0 := (by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds 0)
-  have hmul := mul_seedSpace_le (c := 0) (w := testW) (n_max := testN) le_rfl h32
+  have hmul := mul_seedSpace_le (c := 0) (w := testW) (n_max := testN)
+    (by
+      unfold testW
+      omega)
+    le_rfl h32
   have hdiv : testN / testW ≤ testN := Nat.div_le_self _ _
   have hpow : 2 ^ testW = testN * 2 ^ 66 := by
     unfold testW testN kickThreshold
@@ -238,9 +242,9 @@ private theorem test_seedRepMem :
 private theorem testThetaMem_top_zero (idx : Fin 32)
     (i : Fin (cTabKick 0 + 1)) (j : Fin (dTabKick 0)) (ch : Fin (2 ^ SuccinctWhp.bCharWhp testN)) :
     (testThetaMem idx).top i j ch = ⟨0, Nat.two_pow_pos _⟩ := by
-  have hrep := test_seedRepMem idx
+  obtain ⟨_, htop, _⟩ := test_seedRepMem idx
   apply Fin.ext
-  rw [← hrep.2.1 i j ch]
+  rw [← htop i j ch]
   dsimp only [testState]
   have hflat_lt :
       (j.val * (cTabKick 0 + 1) + i.val) * 2 ^ SuccinctWhp.bCharWhp testN + ch.val <
@@ -268,9 +272,9 @@ private theorem testThetaMem_bot_eq (idx : Fin 32)
     (j : Fin (dTabKick 0)) (ch : Fin (2 ^ SuccinctWhp.bCharWhp testN)) :
     (testThetaMem idx).bot j ch = (testTheta idx).bot j ch := by
   have ⟨hb_ge, hb_lt, _⟩ := test_bChar_bounds
-  have hrep := test_seedRepMem idx
+  obtain ⟨_, _, hbot⟩ := test_seedRepMem idx
   apply Fin.ext
-  rw [← hrep.2.2 j ch]
+  rw [← hbot j ch]
   change readPacked (seedBase 0 testW testN 10 idx.val + testOffBot) (SuccinctWhp.bCharWhp testN)
     testW testMem (j.val * 2 ^ SuccinctWhp.bCharWhp testN + ch.val) =
     if j.val = 0 ∧ ch.val = 0 then 1 % 2 ^ SuccinctWhp.bCharWhp testN else 0
@@ -294,9 +298,7 @@ private theorem testThetaMem_bot_eq (idx : Fin 32)
   by_cases hjc : j.val = 0 ∧ ch.val = 0
   · rw [ite_eq_left hjc, hjc.1, hjc.2, Nat.zero_mul, Nat.add_zero]
     unfold readPacked readBitSlice wordOffset bitOffset
-    simp only [Nat.zero_div, Nat.zero_mod, Nat.zero_mul, Nat.add_zero, Nat.sub_zero,
-      min_eq_left hb_lt.le, Nat.sub_self, pow_zero, Nat.and_zero, Nat.zero_shiftLeft,
-      Nat.xor_zero, Nat.shiftRight_zero, testMem_offBot idx.isLt, Nat.and_two_pow_sub_one_eq_mod]
+    simp [min_eq_left hb_lt.le, testMem_offBot idx.isLt, Nat.and_two_pow_sub_one_eq_mod]
   · rw [ite_eq_right hjc]
     set m := j.val * 2 ^ SuccinctWhp.bCharWhp testN + ch.val
     have hm_pos : 0 < m := by
@@ -390,25 +392,33 @@ theorem test_evalAuxKey_and_caps :
   rw [test_evalSingleSeed 24 _ _ _ hcap, test_evalSingleSeed 24 _ _ _ hcub,
     test_evalSingleSeed 24 _ _ _ htag, test_evalSingleSeed 24 _ _ _ hbch]
 
-private theorem test_prog_specs :
-    let uWrap : Fin testU := ⟨testWrapKeyVal, testWrapKey_lt_U⟩
-    let ekWrap := encodeKey 0 testU testN testTheta uWrap
-    Memory.FramedTriple testW testState (evalAuxKeyProg 0 testU testW 2 testN 10 uWrap.val)
-      (4 * singleEvalCost 0) ∅ (fun r t => r = ⟨1, 1, 1, 1⟩ ∧ t = testState) ∧
-    Memory.FramedTriple testW testState (encodeKeyProg 0 testU testW 2 testN 10 uWrap.val)
-      (28 * singleEvalCost 0) ∅ (fun r t => r = ekWrap ∧ t = testState) ∧
-    Memory.FramedTriple testW testState (decodeKeyProg 0 testU testW 2 testN 10 ekWrap)
-      (28 * singleEvalCost 0) ∅ (fun r t => r = uWrap.val ∧ t = testState) := by
-  intro uWrap ekWrap
-  have hauxEq : evalAuxKey 0 testU 2 testN testTheta uWrap = ⟨1, 1, 1, 1⟩ :=
+/-- Concrete wrap-boundary input key `testWrapKeyVal` as an element of `Fin testU`. -/
+abbrev testWrapKey : Fin testU := ⟨testWrapKeyVal, testWrapKey_lt_U⟩
+
+/-- Encoded coordinates of `testWrapKey` under `testTheta`. -/
+abbrev testWrapEncoded : EncodedKey := encodeKey 0 testU testN testTheta testWrapKey
+
+private structure TestProgSpecs : Prop where
+  auxSpec : Memory.FramedTriple testW testState
+    (evalAuxKeyProg 0 testU testW 2 testN 10 testWrapKey.val)
+    (4 * singleEvalCost 0) ∅ (fun r t => r = ⟨1, 1, 1, 1⟩ ∧ t = testState)
+  encSpec : Memory.FramedTriple testW testState
+    (encodeKeyProg 0 testU testW 2 testN 10 testWrapKey.val)
+    (28 * singleEvalCost 0) ∅ (fun r t => r = testWrapEncoded ∧ t = testState)
+  decSpec : Memory.FramedTriple testW testState
+    (decodeKeyProg 0 testU testW 2 testN 10 testWrapEncoded)
+    (28 * singleEvalCost 0) ∅ (fun r t => r = testWrapKey.val ∧ t = testState)
+
+private theorem test_prog_specs : TestProgSpecs := by
+  have hauxEq : evalAuxKey 0 testU 2 testN testTheta testWrapKey = ⟨1, 1, 1, 1⟩ :=
     test_evalAuxKey_and_caps.2
-  have haux := evalAuxKeyProg_spec test_witness test_seedRep le_rfl uWrap
+  have haux := evalAuxKeyProg_spec test_witness test_seedRep le_rfl testWrapKey
   have hdec := decodeKeyProg_spec test_witness test_seedRep le_rfl
-    (valid_encodeKey le_rfl testTheta uWrap)
-  have hrt : decodeKey 0 testU testN testTheta ekWrap = uWrap.val :=
-    decodeKey_encodeKey 0 testU testN testTheta uWrap
+    (valid_encodeKey le_rfl testTheta testWrapKey)
+  have hrt : decodeKey 0 testU testN testTheta testWrapEncoded = testWrapKey.val :=
+    decodeKey_encodeKey 0 testU testN testTheta testWrapKey
   exact ⟨haux.mono le_rfl fun _ _ ⟨hr, ht⟩ => ⟨hr.trans hauxEq, ht⟩,
-    encodeKeyProg_spec test_witness test_seedRep le_rfl uWrap,
+    encodeKeyProg_spec test_witness test_seedRep le_rfl testWrapKey,
     hdec.mono le_rfl fun _ _ ⟨hr, ht⟩ => ⟨hr.trans hrt, ht⟩⟩
 
 private theorem test_encEncodedKey_fits {ek : EncodedKey} (hval : ek.Valid testU testN) :
@@ -514,10 +524,9 @@ private theorem runEmittedNonZero {α β : Type} {f : α → Memory.Prog β} {in
   have hne : y ≠ x := by
     intro heq
     have hxOut : x.regs (res outIdx) = 0 := by
-      have hout_lt := outIdx.isLt
-      dsimp only [x, mkTestData, res, tmp, frontier]
-      rw [dite_eq_right (Nat.not_lt.mpr (Nat.le_add_right _ _)),
-        ite_eq_right (Fin.ne_of_val_ne (show inN + outIdx.val ≠ inN + (outN + n + 1) by omega))]
+      have hneIdx : res outIdx ≠ frontier := htf (Fin.castAdd (n + 1) outIdx)
+      dsimp only [x, mkTestData, res, tmp, frontier] at hneIdx ⊢
+      rw [dite_eq_right (Nat.not_lt.mpr (Nat.le_add_right _ _)), ite_eq_right hneIdx]
     exact hneOut ((houtEq outIdx).symm.trans (by rw [heq, hxOut]))
   refine ⟨r, C, frontier, res, code, x, y, hnw, ?_, ?_, houtEq, hne⟩
   · rw [hstX, hcost, Nat.add_zero] at hex
@@ -530,8 +539,6 @@ and `decodeKeyGenProg` on the non-degenerate `U > n_max`, `k = 2`, non-zero hash
 wrap-boundary witness (`bWrap = 1`, `cLocal = 1`, `sPref = 1`, `quot = 1`, `capHash = 1`),
 verifying `¬ReadsWidth`, read-only state preservation, decoded outputs, and `y ≠ x`. -/
 theorem test_realizes_endToEnd :
-    let uWrap : Fin testU := ⟨testWrapKeyVal, testWrapKey_lt_U⟩
-    let ekWrap := encodeKey 0 testU testN testTheta uWrap
     (∃ (r C : ℕ) (frontier : Fin r) (outReg : Fin 4 → Fin r)
       (code : Code .exact r) (x y : Data r),
       ¬code.ReadsWidth ∧
@@ -544,53 +551,51 @@ theorem test_realizes_endToEnd :
       ¬code.ReadsWidth ∧
       ExecWithin testW code x y (C * (28 * singleEvalCost 0 + 1)) ∧
       memoryState frontier y = testState ∧
-      (∀ j, y.regs (outReg j) = encEncodedKey ekWrap j) ∧
+      (∀ j, y.regs (outReg j) = encEncodedKey testWrapEncoded j) ∧
       y ≠ x) ∧
     (∃ (r C : ℕ) (frontier : Fin r) (outReg : Fin 1 → Fin r)
       (code : Code .exact r) (x y : Data r),
       ¬code.ReadsWidth ∧
       ExecWithin testW code x y (C * (28 * singleEvalCost 0 + 1)) ∧
       memoryState frontier y = testState ∧
-      (∀ j, y.regs (outReg j) = wordWords uWrap.val j) ∧
+      (∀ j, y.regs (outReg j) = wordWords testWrapKey.val j) ∧
       y ≠ x) := by
-  intro uWrap ekWrap
   let qenv := mkQEnv 0 testU testW 2 testN 10
   have hqEnv : QuotientEnv testW qenv testState :=
     quotientEnv_of_seedPrefixRep le_rfl testN_lt_pow testN_le_testU testU_lt_pow.le
       test_fit32 test_seedRep
   have hqFit := fits_encQEnv (k := 2) le_rfl testN_lt_pow testN_le_testU testU_lt_pow.le test_fit32
-  have huWrapFit : Fits testW uWrap.val := uWrap.isLt.trans testU_lt_pow
-  have hEncWrapFit : ∀ j, Fits testW (appendWords encQEnv wordWords (qenv, uWrap.val) j) :=
+  have huWrapFit : Fits testW testWrapKey.val := testWrapKey.isLt.trans testU_lt_pow
+  have hEncWrapFit : ∀ j, Fits testW (appendWords encQEnv wordWords (qenv, testWrapKey.val) j) :=
     fits_appendWords encQEnv wordWords hqFit (fun _ => huWrapFit)
-  have hValWrap := valid_encodeKey le_rfl testTheta uWrap
-  have hEkWrapFit : ∀ j, Fits testW (appendWords encQEnv encEncodedKey (qenv, ekWrap) j) :=
+  have hValWrap := valid_encodeKey le_rfl testTheta testWrapKey
+  have hEkWrapFit :
+      ∀ j, Fits testW (appendWords encQEnv encEncodedKey (qenv, testWrapEncoded) j) :=
     fits_appendWords encQEnv encEncodedKey hqFit (test_encEncodedKey_fits hValWrap)
   have hSpecs := test_prog_specs
-  have hCoords := test_encode_wrap_coords
-  have hAuxRun := runEmittedNonZero realizes_evalAuxKeyGen (qenv, uWrap.val)
+  obtain ⟨_, _, _, _, hbWrapEq, _⟩ := test_encode_wrap_coords
+  have hAuxRun := runEmittedNonZero realizes_evalAuxKeyGen (qenv, testWrapKey.val)
     (4 * singleEvalCost 0) ⟨1, 1, 1, 1⟩ (0 : Fin 4) hEncWrapFit
-    ⟨hqEnv, test_keyLe uWrap.isLt⟩ hSpecs.1
-    (memoryCost_evalAuxKeyProg 0 testU testW 2 testN 10 uWrap.val testState)
+    ⟨hqEnv, test_keyLe testWrapKey.isLt⟩ hSpecs.auxSpec
+    (memoryCost_evalAuxKeyProg 0 testU testW 2 testN 10 testWrapKey.val testState)
     (by
       rw [encAuxKeyHashes_coord_0]
       decide)
-  have hEncRun := runEmittedNonZero realizes_encodeKeyGen (qenv, uWrap.val)
-    (28 * singleEvalCost 0) ekWrap (2 : Fin 5) hEncWrapFit
-    ⟨hqEnv, test_keyLe uWrap.isLt⟩ hSpecs.2.1
-    (memoryCost_encodeKeyProg 0 testU testW 2 testN 10 uWrap.val testState)
+  have hEncRun := runEmittedNonZero realizes_encodeKeyGen (qenv, testWrapKey.val)
+    (28 * singleEvalCost 0) testWrapEncoded (2 : Fin 5) hEncWrapFit
+    ⟨hqEnv, test_keyLe testWrapKey.isLt⟩ hSpecs.encSpec
+    (memoryCost_encodeKeyProg 0 testU testW 2 testN 10 testWrapKey.val testState)
     (by
-      rw [encEncodedKey_coord_2]
-      dsimp only [ekWrap]
-      rw [hCoords.2.2.2.2.1]
+      rw [encEncodedKey_coord_2, hbWrapEq]
       decide)
-  have huWrapPos : uWrap.val ≠ 0 := by
+  have huWrapPos : testWrapKey.val ≠ 0 := by
     have := testWrapKeyVal_ge_two
     change testWrapKeyVal ≠ 0
     omega
-  have hDecRun := runEmittedNonZero realizes_decodeKeyGen (qenv, ekWrap)
-    (28 * singleEvalCost 0) uWrap.val (0 : Fin 1) hEkWrapFit
-    ⟨0, testU, 2, testN, 10, test_witness, hValWrap⟩ hSpecs.2.2
-    (memoryCost_decodeKeyProg 0 testU testW 2 testN 10 ekWrap testState)
+  have hDecRun := runEmittedNonZero realizes_decodeKeyGen (qenv, testWrapEncoded)
+    (28 * singleEvalCost 0) testWrapKey.val (0 : Fin 1) hEkWrapFit
+    ⟨0, testU, 2, testN, 10, test_witness, hValWrap⟩ hSpecs.decSpec
+    (memoryCost_decodeKeyProg 0 testU testW 2 testN 10 testWrapEncoded testState)
     huWrapPos
   exact ⟨hAuxRun, hEncRun, hDecRun⟩
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Potential
 
 /-!
@@ -70,15 +71,10 @@ private theorem isQueryBounded_run_counterHandler (S : IndexedSignatureScheme)
   unfold counterHandler
   by_cases hj : j < S.capacity n
   · simp only [hj, ↓reduceIte]
-    have hq : ProbOracleComp.IsQueryBounded
-        (spec := fun _ : Unit × List Bool => List Bool)
-        (List.take (bound n req.2.length) <$>
-          ProbOracleComp.query ((), encProd encUnary encBits (j, req.2))) 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    rw [← bind_pure_comp, bind_assoc]
+    rw [← bind_pure_comp, bind_assoc, show S.capacity n - j = (S.capacity n - (j + 1)) + 1 by omega]
     simp only [pure_bind]
-    have hsub : 1 + (S.capacity n - (j + 1)) = S.capacity n - j := by omega
-    exact (hq.bind fun sig => hk (encProd encUnary encBits (j, sig), j + 1)).mono hsub.le
+    exact ProbOracleComp.isCostBounded_query_map_bind fun sig =>
+      hk (encProd encUnary encBits (j, sig), j + 1)
   · simp only [hj, ↓reduceIte, pure_bind]
     exact hk ([], j)
 
@@ -90,7 +86,7 @@ theorem counterForger_isQueryBounded_capacity (S : IndexedSignatureScheme)
   unfold counterForger
   have hrun := isQueryBounded_run_counterHandler S bound n (adversary n pk) 0
   rw [Nat.sub_zero] at hrun
-  exact (hrun.bind fun _ => .pure _ 0).mono (by omega)
+  exact hrun.bind_pure
 
 /-- Every `q`-query counter forger compiles to a `(min q (S.capacity n))`-query indexed forger. -/
 theorem counterForger_isQueryBounded (S : IndexedSignatureScheme)
@@ -108,9 +104,7 @@ theorem counterForger_isQueryBounded (S : IndexedSignatureScheme)
         exact isQueryBounded_counterHandler_step bound n req j
       · simp only [hj, ↓reduceIte, StateT.run]
         exact .pure _ 1
-    have hrun := ProbOracleComp.IsCostBounded.run_interpret hhandler hq 0
-    unfold counterForger
-    exact (hrun.bind fun _ => .pure _ 0).mono (by omega)
+    exact (ProbOracleComp.IsCostBounded.run_interpret hhandler hq 0).bind_pure
   · rw [min_eq_right (Nat.le_of_not_le hmin)]
     exact S.counterForger_isQueryBounded_capacity bound adversary n pk
 

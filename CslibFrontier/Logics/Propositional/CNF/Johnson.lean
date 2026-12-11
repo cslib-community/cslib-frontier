@@ -14,7 +14,6 @@ public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 public import CslibFrontier.Logics.Propositional.Resolution
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Johnson's algorithm for MAX-SAT
@@ -359,28 +358,30 @@ theorem two_mul_countUnsat_johnsonAssignment_le {φ : CNF V} (hφ : ∀ c ∈ φ
 
 /-! ### Approximation ratios -/
 
-/-- **Approximation ratio**: if every clause has at least `k` distinct literals, the proportion of
-the clauses that Johnson's algorithm satisfies is at least `1 - 2 ^ -k` times the largest
-proportion that an assignment satisfies, `1 - φ.unsatVal`. -/
-theorem one_sub_inv_two_pow_mul_le_johnsonAssignment {k : ℕ} {φ : CNF V}
+/-- **Approximation ratio**: on a nonempty formula whose clauses each have at least `k` distinct
+literals, the proportion of clauses that Johnson's algorithm satisfies is at least `1 - 2 ^ -k`
+times the largest proportion that an assignment satisfies, `1 - φ.unsatVal`. -/
+theorem one_sub_inv_two_pow_mul_le_johnsonAssignment {k : ℕ} {φ : CNF V} (hφne : φ ≠ [])
     (hk : ∀ c ∈ φ, k ≤ c.toFinset.card) :
     (1 - (2 : ℝ)⁻¹ ^ k) * (1 - φ.unsatVal) ≤
       1 - (φ.countUnsat (johnsonAssignment φ) : ℝ) / φ.length :=
-  CNF.one_sub_inv_two_pow_mul_le_of_two_pow_mul_countUnsat_le
+  CNF.one_sub_inv_two_pow_mul_le_of_two_pow_mul_countUnsat_le hφne
     (two_pow_mul_countUnsat_johnsonAssignment_le_length hk)
 
-/-- **The `7 / 8` approximation ratio** for MAX-E3SAT with three distinct variables per clause. -/
+/-- **The `7 / 8` approximation ratio** for MAX-E3SAT on nonempty formulas with three distinct
+variables per clause. -/
 theorem CNF.IsExactThreeDistinct.seven_div_eight_mul_le_johnsonAssignment {φ : CNF V}
-    (hφ : φ.IsExactThreeDistinct) :
+    (hφne : φ ≠ []) (hφ : φ.IsExactThreeDistinct) :
     7 / 8 * (1 - φ.unsatVal) ≤ 1 - (φ.countUnsat (johnsonAssignment φ) : ℝ) / φ.length := by
-  convert one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 3)
+  convert one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 3) hφne
     (fun _ hc => (hφ.card_toFinset_eq hc).ge) using 2
   norm_num
 
-/-- **The `1 / 2` approximation ratio** for MAX-SAT on formulas without empty clauses. -/
-theorem one_div_two_mul_le_johnsonAssignment {φ : CNF V} (hφ : ∀ c ∈ φ, c ≠ []) :
+/-- **The `1 / 2` approximation ratio** for MAX-SAT on nonempty formulas without empty clauses. -/
+theorem one_div_two_mul_le_johnsonAssignment {φ : CNF V} (hφne : φ ≠ [])
+    (hφ : ∀ c ∈ φ, c ≠ []) :
     1 / 2 * (1 - φ.unsatVal) ≤ 1 - (φ.countUnsat (johnsonAssignment φ) : ℝ) / φ.length := by
-  convert one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 1)
+  convert one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 1) hφne
     (fun c hc => Finset.one_le_card.2 ⟨_, List.mem_toFinset.2 (List.head_mem (hφ c hc))⟩) using 2
   norm_num
 

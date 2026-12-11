@@ -17,6 +17,9 @@ import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Factorial.BigOperators
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Interval sum and factorial product bounds
@@ -26,15 +29,25 @@ Telescoping and factorial-product identities over finite integer intervals `Fins
 
 * `Finset.sum_Ico_inv_sq_le`: telescoping Basel-tail bound
   `∑ k ∈ Ico a b, 1 / (k : ℝ) ^ 2 ≤ 1 / ((a : ℝ) - 1)` for `2 ≤ a`.
+* `Finset.sum_inv_sq_le_two`: Basel partial-sum bound `∑ d ∈ s, 1 / (d : ℝ) ^ 2 ≤ 2` for any
+  `s : Finset ℕ` of positive naturals.
 * `Finset.prod_Ico_sub_eq_factorial`: `∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r)!`.
 * `Finset.prod_abs_sub_range_eq_factorial`: integer-grid Lagrange denominator identity
   `∏ j ∈ (range m).erase r, |(r : ℝ) - j| = r! * (m - 1 - r)!` for `r < m`.
+* `Finset.prod_abs_sq_sub_Ico_eq_factorial`: quadratic-grid Lagrange denominator identity
+  `2 * r ^ 2 * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - j ^ 2| = (d - r)! * (d + r)!`
+  for `1 ≤ r ≤ d`.
+* `Nat.factorial_sq_le_sub_mul_add`: factorial monotonicity
+  `d! * d! ≤ (d - r)! * (d + r)!` for `r ≤ d`.
 
 ## Main results
 
-* `Finset.sum_Ico_inv_sq_le`: telescoping inverse-square tail bound over `Ico a b`.
-* `Finset.prod_Ico_sub_eq_factorial`, `Finset.prod_abs_sub_range_eq_factorial`: factorial
-  identities for integer-grid distance products.
+* `Finset.sum_Ico_inv_sq_le`, `Finset.sum_inv_sq_le_two`: telescoping inverse-square tail and
+  finite-set bounds.
+* `Finset.prod_Ico_sub_eq_factorial`, `Finset.prod_abs_sub_range_eq_factorial`,
+  `Finset.prod_abs_sq_sub_Ico_eq_factorial`: factorial identities for integer-grid and
+  quadratic-grid distance products.
+* `Nat.factorial_sq_le_sub_mul_add`: `d! * d! ≤ (d - r)! * (d + r)!` for `r ≤ d`.
 -/
 
 public section
@@ -64,6 +77,22 @@ theorem sum_Ico_inv_sq_le {a b : ℕ} (ha : 2 ≤ a) :
     linarith [sum_le_sum hterm]
   · rw [Ico_eq_empty_of_le hba.le, sum_empty]
     exact div_nonneg zero_le_one (by cast_linarith only [ha])
+
+/-- Basel partial-sum bound: for any finite set `s` of positive naturals,
+`∑ d ∈ s, 1 / (d : ℝ) ^ 2 ≤ 2`. -/
+theorem sum_inv_sq_le_two {s : Finset ℕ} (hs : ∀ d ∈ s, 1 ≤ d) :
+    ∑ d ∈ s, (1 : ℝ) / ((d : ℝ) ^ 2) ≤ 2 := by
+  set M := s.sup id + 1
+  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun d hd =>
+    mem_Ico.mpr ⟨hs d hd, Nat.lt_succ_of_le (Finset.le_sup (f := id) hd)⟩) fun _ _ _ =>
+      by positivity) ?_
+  by_cases hM : M ≤ 1
+  · rw [Ico_eq_empty (by omega), sum_empty]
+    norm_num
+  · rw [sum_eq_sum_Ico_succ_bot (by omega : 1 < M)]
+    have htail := Finset.sum_Ico_inv_sq_le (a := 2) (b := M) (le_refl 2)
+    norm_num at htail ⊢
+    linarith
 
 /-- Product of integer distances above `r` in `Ico (r + 1) m`:
 `∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r)!`. -/
@@ -106,4 +135,71 @@ theorem prod_abs_sub_range_eq_factorial {m r : ℕ} (hr : r < m) :
       ← Nat.cast_prod, prod_Ico_sub_eq_factorial]
   rw [h1, h2]
 
+/-- Quadratic-grid Lagrange denominator identity: for `1 ≤ r ≤ d`,
+`2 * r ^ 2 * ∏ j ∈ (Ico 1 (d + 1)).erase r, |r ^ 2 - j ^ 2| = (d - r)! * (d + r)!`. -/
+theorem prod_abs_sq_sub_Ico_eq_factorial {d r : ℕ} (hr1 : 1 ≤ r) (hrd : r ≤ d) :
+    2 * (r : ℝ) ^ 2 * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - (j : ℝ) ^ 2| =
+      ((d - r).factorial : ℝ) * ((d + r).factorial : ℝ) := by
+  have hfac : ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - (j : ℝ) ^ 2| =
+      (∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) - (j : ℝ)|) *
+        ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ)) := by
+    rw [← prod_mul_distrib]
+    exact prod_congr rfl fun j _ => by
+      rw [show (r : ℝ) ^ 2 - (j : ℝ) ^ 2 = ((r : ℝ) - (j : ℝ)) * ((j : ℝ) + (r : ℝ)) by ring,
+        abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (j : ℝ) + (r : ℝ))]
+  have hsub : (r : ℝ) * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) - (j : ℝ)| =
+      (r.factorial : ℝ) * ((d - r).factorial : ℝ) := by
+    have hins : insert 0 ((Ico 1 (d + 1)).erase r) = (range (d + 1)).erase r := by
+      ext j; simp only [mem_insert, mem_erase, mem_Ico, mem_range]; omega
+    have h0 : (0 : ℕ) ∉ (Ico 1 (d + 1)).erase r := by simp only [mem_erase, mem_Ico]; omega
+    have h1 := prod_abs_sub_range_eq_factorial (show r < d + 1 by omega)
+    rw [Nat.add_sub_cancel] at h1
+    rw [← h1, ← hins, prod_insert h0, Nat.cast_zero, sub_zero, abs_of_nonneg (Nat.cast_nonneg r)]
+  have hadd : (r.factorial : ℝ) * ((2 * (r : ℝ)) *
+        ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ))) = ((d + r).factorial : ℝ) := by
+    have hmul : (2 * (r : ℝ)) * ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ)) =
+        ∏ j ∈ Ico 1 (d + 1), ((j : ℝ) + (r : ℝ)) := by
+      rw [show (2 * (r : ℝ)) = (r : ℝ) + (r : ℝ) by ring]
+      exact mul_prod_erase (Ico 1 (d + 1)) (fun j => (j : ℝ) + (r : ℝ))
+        (mem_Ico.mpr ⟨hr1, by omega⟩)
+    rw [hmul, prod_congr rfl fun j _ => (Nat.cast_add j r).symm,
+      prod_Ico_add' (fun k : ℕ => (k : ℝ)) 1 (d + 1) r, add_comm 1 r,
+      show d + 1 + r = d + r + 1 by omega,
+      show (r.factorial : ℝ) = ∏ k ∈ Ico 1 (r + 1), (k : ℝ) by
+        rw [← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial],
+      prod_Ico_consecutive (fun k => (k : ℝ)) (by omega) (by omega),
+      ← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial]
+  have hmul_r : (r.factorial : ℝ) * (2 * (r : ℝ) ^ 2 *
+      ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - (j : ℝ) ^ 2|) =
+      (r.factorial : ℝ) * (((d - r).factorial : ℝ) * ((d + r).factorial : ℝ)) := by
+    rw [hfac, show (r.factorial : ℝ) * (2 * (r : ℝ) ^ 2 * ((∏ j ∈ (Ico 1 (d + 1)).erase r,
+        |(r : ℝ) - (j : ℝ)|) * ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ)))) =
+        ((r : ℝ) * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) - (j : ℝ)|) *
+        ((r.factorial : ℝ) * (2 * (r : ℝ) * ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ))))
+      by ring, hsub, hadd]
+    ring
+  exact mul_left_cancel₀ (by positivity : (r.factorial : ℝ) ≠ 0) hmul_r
+
 end Finset
+
+namespace Nat
+
+/-- Factorial monotonicity around a midpoint: `d! * d! ≤ (d - r)! * (d + r)!` for `r ≤ d`. -/
+theorem factorial_sq_le_sub_mul_add {d r : ℕ} (hrd : r ≤ d) :
+    d.factorial * d.factorial ≤ (d - r).factorial * (d + r).factorial := by
+  induction r with
+  | zero => simp only [Nat.sub_zero, Nat.add_zero, le_refl]
+  | succ k ih =>
+    have hsub : (d - k).factorial = (d - k) * (d - (k + 1)).factorial := by
+      rw [show d - k = (d - (k + 1)) + 1 by omega, Nat.factorial_succ]
+    have hadd : (d + (k + 1)).factorial = (d + k + 1) * (d + k).factorial := by
+      rw [show d + (k + 1) = (d + k) + 1 by omega, Nat.factorial_succ]
+    refine le_trans (ih (by omega)) ?_
+    rw [hsub, hadd]
+    calc (d - k) * (d - (k + 1)).factorial * (d + k).factorial
+        = (d - k) * ((d - (k + 1)).factorial * (d + k).factorial) := by ring
+      _ ≤ (d + k + 1) * ((d - (k + 1)).factorial * (d + k).factorial) :=
+          Nat.mul_le_mul_right _ (by omega)
+      _ = (d - (k + 1)).factorial * ((d + k + 1) * (d + k).factorial) := by ring
+
+end Nat

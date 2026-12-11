@@ -12,14 +12,12 @@ public import CslibFrontier.Logics.RealArithmetic.TokenEvaluationPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Basic.Sign.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time syntax validation for real-arithmetic formula words
@@ -202,13 +200,11 @@ private theorem inspectToken_arity_le (token : FormulaToken) : (inspectToken tok
 /-- Syntax validation runs in polynomial time uniformly in the raw bit word. -/
 theorem validFormulaWord_polyTime :
     ComputableInPolyTime validFormulaWord encBits encBool := by
-  let encTokens := encList encFormulaToken
-  have harity := (fst encUnary encBool).comp inspectToken_polyTime
-  have hshape := RecursiveEncoding.isTree_polyTime harity inspectToken_arity_le
-  have hvalid := (snd encUnary encBool).comp inspectToken_polyTime
-  have hall := allWith (hvalid.comp (snd encUnit encFormulaToken)) (const ()) id'
-  exact optionElimWithInput formulaTokensDecoder.computable (const false)
-    ((bool_and' hshape hall).comp (snd encBits encTokens))
+  have := RecursiveEncoding.isTree_polyTime ((fst encUnary encBool).comp inspectToken_polyTime)
+    inspectToken_arity_le
+  have := inspectToken_polyTime
+  have := formulaTokensDecoder.computable
+  polytime [validFormulaWord]
 
 /-- Preserve a valid formula word and replace a malformed word with the encoding of falsity. -/
 @[expose] def normalizeFormulaWord (word : List Bool) : List Bool :=
@@ -323,24 +319,23 @@ theorem formulaSubtreeSizeAt_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => formulaSubtreeSizeAt p.1 p.2)
       (encProd encBits encNat) (encSilentOption encNat) := by
   let encTokens := encList encFormulaToken
-  have ht := formulaWordTokens_polyTime.comp (fst encBits encNat)
-  have hi := snd encBits encNat
-  have hcap := binary_min_unary' ((length_list encFormulaToken).comp ht) hi
+  have := formulaWordTokens_polyTime
+  have := inspectToken_polyTime
+  have hcap : ComputableInPolyTime (fun p : List Bool × ℕ => min (formulaWordTokens p.1).length p.2)
+      (encProd encBits encNat) encUnary :=
+    binary_min_unary' (by polytime) (snd encBits encNat)
   have hdrop : ComputableInPolyTime (fun p : List Bool × ℕ => (formulaWordTokens p.1).drop p.2)
       (encProd encBits encNat) encTokens := by
-    refine (listDropWithInput ht hcap).of_enc_eq ?_
-    rintro ⟨word, index⟩
-    apply congrArg encTokens
+    refine (listDropWithInput (list := fun p : List Bool × ℕ => formulaWordTokens p.1)
+      (by polytime) hcap).of_enc_eq fun ⟨word, index⟩ => congrArg encTokens ?_
     change (formulaWordTokens word).drop index =
       (formulaWordTokens word).drop (min (formulaWordTokens word).length index)
     rcases le_total index (formulaWordTokens word).length with h | h
     · rw [Nat.min_eq_right h]
     · rw [Nat.min_eq_left h, List.drop_length, List.drop_eq_nil_of_le h]
-  have harity := (fst encUnary encBool).comp inspectToken_polyTime
-  have hsplit := (RecursiveEncoding.splitTree_polyTime harity inspectToken_arity_le).comp hdrop
-  have hsize := unary_to_binary.comp ((length_list encFormulaToken).comp (fst encTokens encTokens))
-  exact hsplit.optionMapWithInput
-    (hsize.comp (snd (encProd encBits encNat) (encProd encTokens encTokens)))
+  exact ((RecursiveEncoding.splitTree_polyTime
+    (by polytime : ComputableInPolyTime (fun t => (inspectToken t).1) encFormulaToken encUnary)
+    inspectToken_arity_le).comp hdrop).optionMapWithInput (by polytime)
 
 /-- The immediate child indices of a connective in the prefix stream of the total formula
 view, in operand order. Leaf tokens and positions outside the stream have no children. -/
@@ -390,18 +385,10 @@ The result is a framed list of up to two binary child positions. -/
 theorem formulaWordChildIndices_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => formulaWordChildIndices p.1 p.2)
       (encProd encBits encNat) (encList encNat) := by
-  let input := encProd encBits encNat
-  have htoken := inspectToken_polyTime.comp formulaWordTokenAt_polyTime
-  have harity := (fst encUnary encBool).comp htoken
-  have hfirst := binary_add' (snd encBits encNat) (const 1)
-  have hspan := formulaSubtreeSizeAt_polyTime.comp ((fst encBits encNat).prod hfirst)
-  have hleft := hfirst.comp (fst input encNat)
-  have hright := binary_add' hleft (snd input encNat)
-  have hchildren := hspan.optionElimWithInput
-    (body := fun p span => [p.2 + 1, p.2 + 1 + span])
-    (const []) (cons' hleft (cons' hright (const [])))
-  exact ite_decide (unary_decide_eq harity (const 1)) (cons' hfirst (const []))
-    (ite_decide (unary_decide_eq harity (const 2)) hchildren (const []))
+  have := inspectToken_polyTime
+  have := formulaWordTokenAt_polyTime
+  have := formulaSubtreeSizeAt_polyTime
+  polytime [formulaWordChildIndices]
 
 /-- A comparison gate's arithmetic query. -/
 structure FormulaComparisonRequest where
@@ -555,12 +542,11 @@ to the frontier prefix token view. -/
 theorem encTerm_formulaWordGateTerm_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => encTerm p.1.length (formulaWordGateTerm p.1 p.2))
       (encProd encBits encNat) encBits := by
-  have hterm : ComputableInPolyTime FormulaComparisonRequest.termWord
-      encFormulaComparisonRequest encBits := by fun_prop
-  have h := formulaWordComparisonRequest_polyTime.optionElimWithInput
-    (body := fun _ request => request.termWord) (const (encTerm 0 (.const 0)))
-    (hterm.comp (snd (encProd encBits encNat) encFormulaComparisonRequest))
-  exact h.of_enc_eq fun p => congrArg encBits (encTerm_formulaWordGateTerm p.1 p.2)
+  have := formulaWordComparisonRequest_polyTime
+  exact (by polytime : ComputableInPolyTime
+      (fun p : List Bool × ℕ => (formulaWordComparisonRequest p.1 p.2).elim
+        (encTerm 0 (.const 0)) (·.termWord)) (encProd encBits encNat) encBits).of_enc_eq
+    fun p => congrArg encBits (encTerm_formulaWordGateTerm p.1 p.2)
 
 /-- The common length budget for gate terms, including the encoded constant zero in unused
 slots. -/
@@ -636,13 +622,11 @@ theorem formulaWordComparisonResidue_polyTime {α : Type} {input : α ↪ List B
     (hpoint : ComputableInPolyTime point input (encList encNat)) :
     ComputableInPolyTime (fun a => formulaWordComparisonResidue (word a) (index a)
       (modulus a) (point a)) input (encSilentOption encNat) := by
-  have hrequest := formulaWordComparisonRequest_polyTime.comp (hword.prod hindex)
-  have hcontext := fst input encFormulaComparisonRequest
-  have hterm : ComputableInPolyTime FormulaComparisonRequest.termWord
-      encFormulaComparisonRequest encBits := by fun_prop
-  exact hrequest.optionElimWithInput (const none)
-    (Term.evalTermWord_polyTime (hp.comp hcontext) (fun a => hpos a.1)
-      (hpoint.comp hcontext) (hterm.comp (snd input encFormulaComparisonRequest)))
+  have := formulaWordComparisonRequest_polyTime
+  exact (by polytime : ComputableInPolyTime
+      (fun a => formulaWordComparisonRequest (word a) (index a)) input
+      (encSilentOption encFormulaComparisonRequest)).optionElimWithInput (const none)
+    (Term.evalTermWord_polyTime (by polytime) (fun a => hpos a.1) (by polytime) (by polytime))
 
 /-- Evaluate the indexed gate's arithmetic term at the supplied residues. Unused slots
 give zero, and missing coordinates are read as zero. -/
@@ -697,14 +681,10 @@ theorem formulaWordComparisonAnswer_polyTime {α : Type} {input : α ↪ List Bo
     (hsign : ComputableInPolyTime sign input encSign) :
     ComputableInPolyTime (fun a => formulaWordComparisonAnswer (word a) (index a) (sign a))
       input encBool := by
-  have hrequest := formulaWordComparisonRequest_polyTime.comp (hword.prod hindex)
-  have hstrict : ComputableInPolyTime FormulaComparisonRequest.isStrict
-      encFormulaComparisonRequest encBool := by fun_prop
+  have := formulaWordComparisonRequest_polyTime
   have htest := of_finite (encIn := encProd encSign encBool) (encOut := encBool)
     (fun p : SignType × Bool => decide (p.1 = if p.2 then -1 else 0))
-  exact hrequest.optionElimWithInput (const false)
-    (htest.comp ((hsign.comp (fst input encFormulaComparisonRequest)).prod
-      (hstrict.comp (snd input encFormulaComparisonRequest))))
+  polytime [formulaWordComparisonAnswer, FormulaComparisonRequest.requestedSign]
 
 /-- Read the comparison request of a serialized subformula, retaining its exact term word. -/
 theorem formulaWordComparisonRequest_of_prefix {n : ℕ} {word : List Bool} (p : Formula n)
@@ -778,22 +758,14 @@ theorem formulaWordGateValueWithAnswer_polyTime {α : Type} {input : α ↪ List
       (encProd input encNat) encBool) :
     ComputableInPolyTime (fun a => formulaWordGateValueWithAnswer (word a) (index a)
       (answer a) (value a)) input encBool := by
-  have ht := formulaWordTokenAt_polyTime.comp (hword.prod hindex)
-  have hc := formulaWordChildIndices_polyTime.comp (hword.prod hindex)
-  have hl := hvalue.comp (id'.prod (listGetD_binary 0 hc (const 0)))
-  have hr := hvalue.comp (id'.prod (listGetD_binary 0 hc (const 1)))
-  have hlen := (length_list encNat).comp hc
-  have hone := unary_beq hlen (const 1)
-  have htwo := unary_beq hlen (const 2)
-  have hnot := bool_and' hone (bool_not.comp hl)
-  have hand := bool_and' htwo (bool_and' hl hr)
-  have hor := bool_and' htwo (bool_or' hl hr)
-  have hcomparison := optionIsSome (comparisonRequest_polyTime.comp ht)
-  have hnotTag := ht.decide_eq' (const FormulaToken.not)
-  have handTag := ht.decide_eq' (const FormulaToken.and)
-  have horTag := ht.decide_eq' (const FormulaToken.or)
-  exact hcomparison.ite' hanswer
-    (ite_decide hnotTag hnot (ite_decide handTag hand (ite_decide horTag hor (const false))))
+  have := formulaWordTokenAt_polyTime
+  have := formulaWordChildIndices_polyTime
+  have := comparisonRequest_polyTime
+  have hc : ComputableInPolyTime (fun a => formulaWordChildIndices (word a) (index a))
+      input (encList encNat) := by polytime
+  have h0 := listGetD_binary (encA := encNat) 0 hc (const 0)
+  have h1 := listGetD_binary (encA := encNat) 0 hc (const 1)
+  polytime [formulaWordGateValueWithAnswer, gateValueWithAnswer]
 
 /-- Evaluate one Boolean gate of the total formula view. Comparison gates ask for the sign
 of their encoded term. Connectives read the supplied values at their child indices.

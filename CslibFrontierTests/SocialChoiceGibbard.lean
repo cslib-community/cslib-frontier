@@ -13,7 +13,6 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -402,14 +401,14 @@ theorem not_isSDStrategyProof_pluralityUniform : ¬ pluralityUniform.IsSDStrateg
   have hcond : ∀ x : Fin 3, (x = 1 ∨ (plurTruth 0).Prefers x 1) ↔ x = 0 ∨ x = 1 := fun x => by
     simp only [plurTruth, Matrix.cons_val_zero, r012, ofScore_prefers]
     fin_cases x <;> decide
-  have hmass_truth : Lottery.upperMass (plurTruth 0) (pluralityUniform plurTruth) 1 = 2 / 3 := by
-    unfold Lottery.upperMass
+  have hmass_truth : upperMass (plurTruth 0) (pluralityUniform plurTruth) 1 = 2 / 3 := by
+    unfold upperMass
     rw [Finset.sum_filter, Fin.sum_univ_three]
     simp only [hcond, pluralityUniform, hWtruth, Finset.mem_univ, ite_true, Finset.card_univ,
       Fintype.card_fin]
     norm_num
-  have hmass_lie : Lottery.upperMass (plurTruth 0) (pluralityUniform plurLie) 1 = 1 := by
-    unfold Lottery.upperMass
+  have hmass_lie : upperMass (plurTruth 0) (pluralityUniform plurLie) 1 = 1 := by
+    unfold upperMass
     rw [Finset.sum_filter, Fin.sum_univ_three]
     simp only [hcond, pluralityUniform, hWlie, Finset.mem_singleton, Finset.card_singleton]
     norm_num

@@ -61,20 +61,12 @@ private theorem fingerprints_mem_NP_encUnary {S : Set (List Bool)} (hS : S ∈ N
       V (x.2.1, x.2.2)
   have hcheck :
       ComputableInPolyTime check (encProd encUnary (encProd encBits encBits)) encBool := by
-    let encIn := encProd encUnary (encProd encBits encBits)
-    have hfp : ComputableInPolyTime
-        (fun x : ℕ × (List Bool × List Bool) => Tally.fingerprint x.2.1 x.1.unpair.2.unpair.1)
-        encIn encUnary :=
-      computableInPolyTime_fingerprint (by polytime) (by polytime)
-    have h1 : ComputableInPolyTime
-        (fun x : ℕ × (List Bool × List Bool) =>
-          decide (Tally.fingerprint x.2.1 x.1.unpair.2.unpair.1 = x.1)) encIn encBool :=
-      ComputableInPolyTime.decide_eq' hfp (by polytime)
-    have h2 : ComputableInPolyTime
-        (fun x : ℕ × (List Bool × List Bool) => decide (x.2.2.length = p.eval x.2.1.length))
-        encIn encBool :=
-      ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (by polytime)
-    exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' h1 h2) (by polytime)
+    have _ := computableInPolyTime_fingerprint
+      (encIn := encProd encUnary (encProd encBits encBits))
+      (u := fun x : ℕ × (List Bool × List Bool) => x.2.1)
+      (m := fun x : ℕ × (List Bool × List Bool) => x.1.unpair.2.unpair.1)
+      (by polytime) (by polytime)
+    polytime [check]
   refine mem_NP_of_check (p := 2 * Polynomial.X + 1 + p)
     (Decoder.pair Decoder.bits Decoder.bits) hcheck (fun c uw h => ?_) (fun c hc => ?_)
   · simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
