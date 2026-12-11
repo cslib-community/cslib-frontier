@@ -132,32 +132,44 @@ theorem copyWeightedRootProc_runsTo {S : Type} (primary enabled : Bool) (rounds 
     let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
     let proc := copyWeightedRootProc primary rounds
     ∀ (oracle : Option e.OperandCall → S → Dig × S),
-      (enabled = true → ∀ q live,
-        oracle q live = ScheduledNode.answer root t 0
+      (enabled = true → ∀ z q, proc.Saves (enabled, ctx) z q →
+        oracle q s = ScheduledNode.answer root t 0
           (fun input j state => (CopyWeightedInput.readDigit value detector input j, state))
-          q live) →
+          q s) →
       proc.raw.RunsTo (enabled, ctx) oracle (proc.start (enabled, ctx), none) s
         (if enabled then copyWeightedDigits primary rounds value detector t else zeroDig, s) := by
   intro e ctx root proc oracle agree
-  have run := proc.runsTo_raw (enabled, ctx) oracle s
-  suffices result : (proc.script (enabled, ctx)).run oracle s =
-      (if enabled then copyWeightedDigits primary rounds value detector t else zeroDig, s) by
-    exact result ▸ run
-  dsimp only [proc, copyWeightedRootProc]
-  rw [Proc.run_guard]
   cases enabled with
-  | false => rfl
+  | false =>
+    have run := proc.runsTo_raw (false, ctx) oracle s
+    suffices result : (proc.script (false, ctx)).run oracle s = (zeroDig, s) by
+      exact result ▸ run
+    dsimp only [proc, copyWeightedRootProc]
+    rw [Proc.run_guard]
+    rfl
   | true =>
-    have oracleEq : oracle = ScheduledNode.answer root t 0
-        (fun i j state => (CopyWeightedInput.readDigit value detector i j, state)) := by
-      funext q live
-      exact agree rfl q live
-    rw [oracleEq, Proc.script_comap]
-    change ((ScheduleContext.proc root).script ctx).run
-      (ScheduledNode.answer root ctx.place ctx.outer
-        (fun i j state => (CopyWeightedInput.readDigit value detector i j, state))) s = _
-    rw [ScheduleContext.run_proc root ctx rfl ht (Nat.zero_le _)]
-    exact NumCtx.run_eq_dig (CopyWeightedInput.readDigit value detector) (fun _ _ => rfl) _
+    let read := CopyWeightedInput.readDigit value detector
+    let answer := ScheduledNode.answer root t 0 (fun i j (state : S) => (read i j, state))
+    have restored (q : Option e.OperandCall) : (answer q s).2 = s := by
+      cases q with
+      | none => rfl
+      | some r =>
+        exact congrArg Prod.snd (NumCtx.run_eq_dig read (fun _ _ => rfl)
+          (r.context ⟨root.val, t, 0⟩))
+    have run := proc.runsTo_raw (true, ctx) answer s
+    have result : (proc.script (true, ctx)).run answer s =
+        (copyWeightedDigits primary rounds value detector t, s) := by
+      dsimp only [proc, copyWeightedRootProc]
+      rw [Proc.run_guard, Proc.script_comap]
+      change ((ScheduleContext.proc root).script ctx).run
+        (ScheduledNode.answer root ctx.place ctx.outer (fun i j state => (read i j, state))) s = _
+      rw [ScheduleContext.run_proc root ctx rfl ht (Nat.zero_le _)]
+      exact NumCtx.run_eq_dig read (fun _ _ => rfl) _
+    rw [result] at run
+    exact (run.congr (Inv := fun live => live = s) (by
+      intro z q live saved eqState
+      subst live
+      exact ⟨(agree rfl z q saved).symm, restored q⟩) rfl).1
 
 open NumExpr Turing.MultiTapeTM in
 /-- Each outgoing copy request descends in the numeric schedule and fits the unary

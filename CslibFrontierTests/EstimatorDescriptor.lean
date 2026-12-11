@@ -3403,7 +3403,7 @@ example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
       (fun _ : Unit => 3) (budget_const 3) t previous () []).1
   exact ⟨selected 9 false, selected 9 true, selected 0 true⟩
 
-open Cslib.SignedDigitStream NumExpr Turing.MultiTapeTM in
+open Cslib.SignedDigitStream NumExpr Turing.MultiTapeTM Matrix.FourthRootHierarchyParams in
 -- A rejected copy answers zero even if a numeric callback would change the shared state.
 example :
     let e := copyWeightedExpr false concreteParams.k
