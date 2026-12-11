@@ -19,8 +19,9 @@ permissions:
 jobs:
   class-inclusions:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test class inclusion builder
         run: python3 -B -m unittest discover -s tools/class_inclusions -p 'test_*.py'
       - name: Test documentation compaction and site shell assembly

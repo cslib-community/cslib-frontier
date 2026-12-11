@@ -7,14 +7,14 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Path
+public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Tree
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Laws
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.Sum
 public import Mathlib.Logic.Embedding.Basic
-public import Mathlib.Tactic.DeriveFintype
+import Mathlib.Tactic.DeriveFintype
 import Mathlib.Tactic.FinCases
 
 /-!

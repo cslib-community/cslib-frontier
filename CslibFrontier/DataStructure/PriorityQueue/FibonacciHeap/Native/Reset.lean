@@ -12,10 +12,13 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Memory
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Read
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Native `Memory.Prog` wrapper layer and sparse `O(touchedLen + 1)` Fibonacci heap reset
@@ -487,24 +490,24 @@ private word_enc_structure resetEnvWords : ResetEnv where
   heapBase : wordWords,
   touchedBase : wordWords
 
-private def resetStep (x : ResetEnv × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst x
-  let i := Prod.snd x
+private instance : WordEncoding ResetEnv := ⟨3, resetEnvWords⟩
+
+private def resetBody (x : ResetEnv × ℕ) : Memory.Prog Unit := do
+  let (env, i) := x
   let v ← Memory.read (env.touchedBase + i)
   Memory.write (env.heapBase + 7 * env.capacity + v) 0
-  pure (i + 1)
 
-private def resetStepSafe (w : ℕ) (x : ResetEnv × ℕ) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let i := Prod.snd x
-  Fits w (env.heapBase + (9 * env.capacity + 5)) ∧ Fits w (i + 1) ∧
+private def resetBodySafe (w : ℕ) (x : ResetEnv × ℕ) (s : Memory.State) : Prop :=
+  let (env, i) := x
+  Fits w (env.heapBase + (9 * env.capacity + 5)) ∧
     env.touchedBase + i < s.frontier ∧ s.mem (env.touchedBase + i) < env.capacity
 
-private theorem realizes_resetStep : Realizes .exact
-    resetStep (appendWords resetEnvWords wordWords) wordWords resetStepSafe (fun _ _ => 0) := by
+private theorem realizes_resetBody : Realizes .exact
+    resetBody WordEncoding.encode WordEncoding.encode resetBodySafe (fun _ _ => 0) := by
+  unfold resetBody
   realize
   all_goals
-    rcases h with ⟨hfh, hi, hfr, hval⟩
+    rcases h with ⟨hfh, hfr, hval⟩
     have hfront := hmem.frontier_fits
     fits
 
@@ -530,7 +533,7 @@ structure ResetSafe (w : ℕ) (args : ResetArgs) (s : Memory.State) : Prop where
 /-- Resets a Fibonacci heap in `O(touchedLen + 1)` memory operations by clearing `inHeap` on
 `touched` entries and zeroing the four scalar counters `minRoot`, `numRoots`, `numMarked`, `sz`. -/
 def resetProg (args : ResetArgs) : Memory.Prog Unit := do
-  let _ ← iterate resetStep ⟨args.capacity, args.heapBase, args.touchedBase⟩ args.touchedLen 0
+  forRangeProg resetBody ⟨args.capacity, args.heapBase, args.touchedBase⟩ args.touchedLen
   Memory.write (args.heapBase + 9 * args.capacity + 1) 0
   Memory.write (args.heapBase + 9 * args.capacity + 2) 0
   Memory.write (args.heapBase + 9 * args.capacity + 3) 0
@@ -542,16 +545,14 @@ private theorem reset_iter_spec {w : ℕ} {args : ResetArgs} {s : Memory.State}
     (h : ResetSafe w args s) :
     let env : ResetEnv := ⟨args.capacity, args.heapBase, args.touchedBase⟩
     let addr i := args.heapBase + 7 * args.capacity + s.mem (args.touchedBase + i)
-    iterationSafe resetStep resetStepSafe w env args.touchedLen 0 s ∧
-      Memory.FramedTriple w s (iterate resetStep env args.touchedLen 0) (2 * args.touchedLen)
+    forRangeSafe resetBody resetBodySafe w env args.touchedLen s ∧
+      Memory.FramedTriple w s (forRangeProg resetBody env args.touchedLen) (2 * args.touchedLen)
         {a | ∃ i < args.touchedLen, a = addr i}
-        fun _ t => t.frontier = s.frontier ∧ ∀ i < args.touchedLen, t.mem (addr i) = 0 := by
+        fun () t => t.frontier = s.frontier ∧ ∀ i < args.touchedLen, t.mem (addr i) = 0 := by
   intro env addr
-  refine Memory.FramedTriple.iterate
-    (fun k i t => i = k ∧ t.frontier = s.frontier ∧ ∀ j < k, t.mem (addr j) = 0)
-    ⟨rfl, rfl, by simp⟩ ?_ (fun _ _ hr _ => hr.2)
-  intro k hk i t ⟨hi, hfr, hdone⟩ hframe
-  subst i
+  refine forRangeProg_framed
+    (fun k t => t.frontier = s.frontier ∧ ∀ j < k, t.mem (addr j) = 0)
+    ⟨rfl, by simp⟩ (fun k hk t ⟨hfr, hdone⟩ hframe => ?_) fun _ hr _ => hr
   have halloc := lt_of_lt_of_le (Nat.add_lt_add_left hk args.touchedBase) h.touchedAllocated
   have hval := h.touchedLt k hk
   have hread : t.mem (args.touchedBase + k) = s.mem (args.touchedBase + k) := by
@@ -561,30 +562,28 @@ private theorem reset_iter_spec {w : ℕ} {args : ResetArgs} {s : Memory.State}
     dsimp only [addr] at he
     rcases h.touchedDisjointInHeap k hk with hd | hd <;> omega
   have hheap := h.heapAllocated
-  refine ⟨⟨h.heapFit, h.touchedFit.of_le (by omega), hfr ▸ halloc,
-    by simpa only [env, hread] using hval⟩, ?_⟩
-  unfold resetStep
-  apply Memory.FramedTriple.read_bind (hfr ▸ halloc)
+  refine ⟨⟨h.heapFit, hfr ▸ halloc, by simpa only [env, hread] using hval⟩, ?_⟩
+  unfold resetBody
   dsimp only [env]
-  rw [hread]
-  refine Memory.FramedTriple.write_bind_of_mem (by omega) (fits_zero w) ?_ ?_
-  · exact ⟨k, hk, rfl⟩
-  apply Memory.FramedTriple.pure
-  refine ⟨rfl, hfr, fun j hj => ?_⟩
-  change Function.update t.mem (addr k) 0 (addr j) = 0
-  by_cases he : addr j = addr k
-  · rw [he, Function.update_self]
-  · have hjk := ne_of_apply_ne addr he
-    rw [Function.update_of_ne he, hdone j (by omega)]
+  framed_triple
+  · exact ⟨k, hk, hread ▸ rfl⟩
+  · refine ⟨hfr, fun j hj => ?_⟩
+    change Function.update t.mem (args.heapBase + 7 * args.capacity + t.mem (args.touchedBase + k))
+      0 (addr j) = 0
+    rw [hread]
+    by_cases he : addr j = addr k
+    · rw [he, Function.update_self]
+    · have hjk := ne_of_apply_ne addr he
+      rw [Function.update_of_ne he, hdone j (by omega)]
 
 /-- Uniform exact-basis realization of `resetProg` with zero extra local work. -/
 theorem realizes_resetProg : Realizes .exact
     resetProg resetArgsWords (WordEncoding.encode (α := Unit)) ResetSafe (fun _ _ => 0) := by
-  realize [realizes_resetStep]
+  realize [realizes_forRangeProg realizes_resetBody (fun _ _ => by prog_cost [resetBody])]
+  · exact (reset_iter_spec h).1
   all_goals
-    first
-    | exact iterationSafe_imp (reset_iter_spec h).1 (fun _ => rfl) (fun _ _ hs => hs)
-    | exact h.heapFit.of_le (by omega)
+    have := h.heapFit
+    fits
 
 /-- Specification of `resetProg`: clears all touched `inHeap` entries and zeroes the four
 header scalars, restoring an empty framed Fibonacci heap with zero potential in `O(touchedLen + 1)`
@@ -621,7 +620,7 @@ theorem resetProg_spec {w K : ℕ} (args : ResetArgs) {s : Memory.State}
     ⟨hfh_fit, hfit_tl, ht_fr, hfh_fr, hvals, hdisj⟩
   let env : ResetEnv := ⟨args.capacity, args.heapBase, args.touchedBase⟩
   let addr i := args.heapBase + 7 * args.capacity + s.mem (args.touchedBase + i)
-  let s₁ := (Memory.spec 0).clientState s (iterate resetStep env args.touchedLen 0)
+  let s₁ := (Memory.spec 0).clientState s (forRangeProg resetBody env args.touchedLen)
   let header := args.heapBase + 9 * args.capacity + 1
   obtain ⟨_, hloop⟩ := reset_iter_spec hsafe
   obtain ⟨_, _, hfr₁, hmod₁, hcleared⟩ := hloop.realization_of_frontier_eq

@@ -23,9 +23,9 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.S
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexStars
 import CslibFrontier.Foundations.Topology.RelativeComponents
-import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
+import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
-import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap

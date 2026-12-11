@@ -49,8 +49,7 @@ theorem natDegree_f : f.natDegree = 4 := by
   rfl
 
 /-- `f` is monic. -/
-theorem monic_f : f.Monic :=
-  monic_of_ne_zero (f_eq_polyOfBits ▸ polyOfBits_ne_zero_of_mem (by simp))
+theorem monic_f : f.Monic := f_eq_polyOfBits ▸ monic_polyOfBits_append_true _
 
 /-! ### The impulse response -/
 
@@ -102,11 +101,6 @@ theorem genFun_seq :
     reverse_mul_mk_galoisSeq_one monic_f (by rw [natDegree_f]; norm_num), natDegree_f]
 
 /-! ### The Galois orbit and the period -/
-
-/-- The coefficient list of the monomial `X ^ k`. -/
-private theorem polyOfBits_replicate_append_true (k : ℕ) :
-    polyOfBits (List.replicate k false ++ [true]) = (X ^ k : (ZMod 2)[X]) := by
-  simp [polyOfBits_append, BitString.bitEquiv_symm_true]
 
 /-- `X ^ (k + 1) - 1` vanishes modulo `f` exactly when the remainder `modBits` of
 `1 + X ^ (k + 1)` does. -/

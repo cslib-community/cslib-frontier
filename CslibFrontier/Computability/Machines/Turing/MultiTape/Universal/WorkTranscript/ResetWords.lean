@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Refresh
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.FinCases
 
@@ -68,9 +69,7 @@ private theorem decodedReadCfg_boundedWorkWords {g s f r : ℕ}
       (decodedReadCfg layout.guess layout.decoded c (2 * d.tapes) bits).workTapes := by
   have ht := tapes_le d
   have hb := small_le_roundWordLimit d
-  have hwidth : (encUnary (2 * d.tapes)).length ≤ roundWordLimit d := by
-    simp only [encUnary_apply, List.length_replicate]
-    omega
+  have hwidth : (encUnary (2 * d.tapes)).length ≤ roundWordLimit d := by enc_len
   have hraw : bits.length ≤ roundWordLimit d := by omega
   obtain ⟨_, hcompute⟩ := encodeReadWord_computable
   have hflagged : (encodeReadWord bits).length ≤ roundWordLimit d := by

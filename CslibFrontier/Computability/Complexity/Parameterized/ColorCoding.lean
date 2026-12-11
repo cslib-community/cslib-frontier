@@ -12,13 +12,9 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
 public import CslibFrontier.Computability.Complexity.Problems.LongPath
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.FineGrained.Padding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -309,28 +305,16 @@ private theorem computableInPolyTime_entryCapped :
         ColorCoding.entryCapped q.input.graph (colorOf q.input.graph q.input.colors) q.table
           q.mask)
       ColorCoding.encStepInput (encList encNat) := by
-  have hmU : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ => q.1.mask)
-      (encProd ColorCoding.encStepInput encNat) encUnary := by fun_prop
-  have hmB := unary_to_binary.comp hmU
-  have hcap := binary_min_unary' hmU
-    (by fun_prop : ComputableInPolyTime
-      (fun q : ColorCoding.StepInput × ℕ => colorOf q.1.input.graph q.1.input.colors q.2)
-      (encProd ColorCoding.encStepInput encNat) encNat)
-  have hpow := binary_two_pow.comp hcap
-  have hrow := listGetD_binary (encA := encList encNat) []
-    (by fun_prop : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ => q.1.table)
-      (encProd ColorCoding.encStepInput encNat) ColorCoding.encTable)
-    (binary_sub' hmB hpow)
-  have hany := anyWithInput
-    (test := fun (q : ColorCoding.StepInput × ℕ) u => q.1.input.graph.adjBool u q.2) hrow <|
-    Graph.computableInPolyTime_adjBool_comp
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (ColorCoding.StepInput × ℕ) × ℕ => p.1.1.input.graph)
-        (encProd (encProd ColorCoding.encStepInput encNat) encNat) encGraph)
-      (snd _ _) ((snd _ _).comp (fst _ _))
-  unfold ColorCoding.entryCapped
-  exact filterWithInput (by fun_prop)
-    (bool_and' (binary_testBit hmB hcap) (bool_or.comp ((beq hmB hpow).prod hany)))
+  let enc := encProd ColorCoding.encStepInput encNat
+  have hmask : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ => q.1.mask) enc encNat :=
+    unary_to_binary.comp (by polytime)
+  have _ := beq hmask (by polytime : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ =>
+      2 ^ min q.1.mask (colorOf q.1.input.graph q.1.input.colors q.2)) enc encNat)
+  have _ : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ =>
+      q.1.table.getD (q.1.mask - 2 ^ min q.1.mask (colorOf q.1.input.graph q.1.input.colors q.2))
+        []) enc (encList encNat) :=
+    listGetD_binary (encA := encList encNat) [] (by polytime) (by polytime)
+  polytime [ColorCoding.entryCapped]
 
 open ComputableInPolyTime in
 /-- The table on `N` color sets, for `N` in unary (`ColorCoding.TableInput`), is polynomial-time. -/
@@ -339,25 +323,21 @@ theorem ColorCoding.computableInPolyTime_table :
       (fun x : TableInput => table x.graph (colorOf x.graph x.colors) x.numSets)
       encTableInput encTable := by
   simp only [table_eq_foldl]
-  have hstep : ComputableInPolyTime
-      (fun q : (TableInput × List (List ℕ)) × ℕ =>
-        q.1.2 ++ [entryCapped q.1.1.graph (colorOf q.1.1.graph q.1.1.colors) q.1.2 q.2])
-      (encProd (encProd encTableInput encTable) encUnary) encTable :=
-    listAppend' (snd' (fst _ _)) (cons' (computableInPolyTime_entryCapped.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (TableInput × List (List ℕ)) × ℕ => (⟨q.1.1, q.1.2, q.2⟩ : StepInput))
-        (encProd (encProd encTableInput encTable) encUnary) encStepInput)) (const []))
   have hV : ComputableInPolyTime (fun x : TableInput => x.graph.distinctVertices)
-      encTableInput (encList encNat) := by fun_prop
+      encTableInput (encList encNat) := by polytime
   refine foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
-    (const []) ⟨range.comp (by fun_prop), hstep, inferInstance, inferInstance⟩
+    (const []) ⟨range.comp (by polytime), ?_, inferInstance, inferInstance⟩
     (growth := fun x => 2 * (encList encNat x.graph.distinctVertices).length + 1)
     ⟨((PolyBounded.const 2).mul hV.polyBounded_length).add (.const 1), fun x T m _ => ?_⟩
-  simp only [encTable, encList_append, List.length_append, encList_cons, encList_nil,
-    List.append_nil, length_delimit]
-  have := length_encList_sublist encNat
-    (l₁ := entryCapped x.graph (colorOf x.graph x.colors) T m) List.filter_sublist
-  omega
+  · have _ := computableInPolyTime_entryCapped.comp (by polytime : ComputableInPolyTime
+      (fun q : (TableInput × List (List ℕ)) × ℕ => (⟨q.1.1, q.1.2, q.2⟩ : StepInput))
+      (encProd (encProd encTableInput encTable) encUnary) encStepInput)
+    polytime
+  · simp only [encTable, encList_append, List.length_append, encList_cons, encList_nil,
+      List.append_nil, length_delimit]
+    have := length_encList_sublist encNat
+      (l₁ := entryCapped x.graph (colorOf x.graph x.colors) T m) List.filter_sublist
+    omega
 
 /-- The padded test of the dynamic programming: whether the table on `numSets` color sets has a
 nonempty entry at the color set `numSets - 1`. -/
@@ -392,40 +372,24 @@ theorem colorfulPathBool_eq_true_iff (x : ColorfulPathInstance) :
     simpa only [Nat.min_eq_right hkn] using
       List.ne_nil_of_mem ((ColorCoding.mem_table_getD hlt).2 hv)
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_colorfulPathPad :
     ComputableInPolyTime
       (fun y : ColorfulPathInstance × ℕ => y.1.length == 0 ||
         (decide (y.1.length ≤ y.1.graph.distinctVertices.length) &&
           ColorCoding.lastEntryNonempty ⟨y.1.graph, y.1.colors, y.2⟩))
       (encProd encColorfulPathInstance encUnary) encBool := by
-  have hk : ComputableInPolyTime (fun y : ColorfulPathInstance × ℕ => y.1.length)
-      (encProd encColorfulPathInstance encUnary) encNat := by fun_prop
-  have hn := (length_list_binary encNat).comp
-    (Graph.computableInPolyTime_distinctVertices.comp
-      (by fun_prop : ComputableInPolyTime (fun y : ColorfulPathInstance × ℕ => y.1.graph)
-        (encProd encColorfulPathInstance encUnary) encGraph))
-  have htab := ColorCoding.computableInPolyTime_table.comp
-    (by fun_prop : ComputableInPolyTime
+  have _ := ColorCoding.computableInPolyTime_table.comp
+    (by polytime : ComputableInPolyTime
       (fun y : ColorfulPathInstance × ℕ =>
         (⟨y.1.graph, y.1.colors, y.2⟩ : ColorCoding.TableInput))
       (encProd encColorfulPathInstance encUnary) ColorCoding.encTableInput)
-  have hget := (listGetD (encA := encList encNat) []).comp
-    (htab.prod (unary_sub' (snd _ _) (const 1)))
-  exact bool_or.comp ((beq hk (const 0)).prod
-    (bool_and' (binary_le' hk hn) (bool_not.comp ((listIsEmpty (encA := encNat)).comp hget))))
+  polytime [ColorCoding.lastEntryNonempty]
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_colorfulPathExponent :
     ComputableInPolyTime
       (fun x : ColorfulPathInstance => min x.graph.distinctVertices.length x.length)
       encColorfulPathInstance encUnary :=
-  binary_min_unary'
-    ((length_list encNat).comp
-      (Graph.computableInPolyTime_distinctVertices.comp
-        (by fun_prop : ComputableInPolyTime (fun x : ColorfulPathInstance => x.graph)
-          encColorfulPathInstance encGraph)))
-    (by fun_prop)
+  ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
 
 end
 

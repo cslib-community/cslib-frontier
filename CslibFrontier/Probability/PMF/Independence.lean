@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Independent observables of a PMF
@@ -84,12 +85,9 @@ variable [Fintype β] [Nonempty β] {ν : PMF Ω} {X : Ω → α} {Y : Ω → β
 
 /-- The second observable of `IndepUniform ν X Y` is uniform. -/
 theorem map_snd (h : IndepUniform ν X Y) : ν.map Y = PMF.uniformOfFintype β := by
-  have hY : ν.map Y = (ν.map fun ω => (X ω, Y ω)).map Prod.snd := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hY, h.map_pair_eq, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def]
-  exact (congrArg (ν.map X).bind (funext fun _ => PMF.map_id _)).trans (PMF.bind_const _ _)
+  have hY : ν.map Y = (ν.map fun ω => (X ω, Y ω)).map Prod.snd := by pmf_swap
+  rw [hY, h.map_pair_eq]
+  pmf_swap
 
 /-- **Shift criterion.** Under the uniform law on a finite additive group `Ω`, suppose that
 translating by `shift c` leaves the observable `X` unchanged and adds `c` to the observable `Y`.
@@ -101,26 +99,17 @@ theorem of_shift {Ω : Type*} [Fintype Ω] [AddGroup Ω] [AddGroup β]
     IndepUniform (PMF.uniformOfFintype Ω) X Y := by
   refine ⟨?_⟩
   calc (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))
-      = (PMF.uniformOfFintype β).bind (fun _ =>
-          (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))) :=
-        (PMF.bind_const _ _).symm
-    _ = (PMF.uniformOfFintype β).bind (fun c =>
-          (PMF.uniformOfFintype Ω).map (fun ω => (X (ω + shift c), Y (ω + shift c)))) := by
-        congr 1 with c : 1
-        conv_lhs => rw [← uniformOfFintype_map_add_right (shift c), PMF.map_comp]
-        rfl
-    _ = (PMF.uniformOfFintype Ω).bind (fun ω =>
-          (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c))) := by
-        simp_rw [hX, hY, ← PMF.bind_pure_comp]
-        exact PMF.bind_comm _ _ _
-    _ = ((PMF.uniformOfFintype Ω).map X).bind (fun x =>
-          (PMF.uniformOfFintype β).map (fun c => (x, c))) := by
-        rw [PMF.bind_map]
-        congr 1 with ω : 1
-        change (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c)) =
-          (PMF.uniformOfFintype β).map (fun c => (X ω, c))
-        conv_rhs => rw [← uniformOfFintype_map_add_left (Y ω), PMF.map_comp]
-        rfl
+      = (PMF.uniformOfFintype β).bind fun c =>
+          ((PMF.uniformOfFintype Ω).map (· + shift c)).map fun ω => (X ω, Y ω) := by
+        simp_rw [uniformOfFintype_map_add_right]
+        pmf_swap
+    _ = (PMF.uniformOfFintype Ω).bind fun ω =>
+          ((PMF.uniformOfFintype β).map (Y ω + ·)).map (X ω, ·) := by
+        simp only [PMF.map_comp, Function.comp_def, hX, hY]
+        pmf_swap
+    _ = _ := by
+        simp_rw [uniformOfFintype_map_add_left]
+        pmf_swap
 
 end IndepUniform
 

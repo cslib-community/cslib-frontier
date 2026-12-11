@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 public import CslibFrontier.Probability.Uniform.Translate
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Module
 
@@ -154,10 +154,8 @@ choices. -/
 private theorem map_ddhOTReceiverMsg_smul (g : G) (c : ZMod q) :
     ((PMF.uniformOfFintype (ZMod q)).map fun b => ddhOTReceiverMsg g true b (c • g)) =
       (PMF.uniformOfFintype (ZMod q)).map fun b => ddhOTReceiverMsg g false b (c • g) := by
-  conv_lhs => rw [← PMF.uniformOfFintype_map_sub_left c, PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun b => ?_)
-  rw [Function.comp_apply,
-    show ddhOTReceiverMsg g true (c - b) (c • g) = (c • g - (c - b) • g, (c - b) • g) from rfl,
+  relabel_uniform ← (c - ·) with b
+  rw [show ddhOTReceiverMsg g true (c - b) (c • g) = (c • g - (c - b) • g, (c - b) • g) from rfl,
     show ddhOTReceiverMsg g false b (c • g) = (b • g, c • g - b • g) from rfl, sub_smul,
     sub_sub_cancel]
 
@@ -234,9 +232,8 @@ the choice. -/
 theorem map_coReceiverMsg [NeZero q] (g : G) (a c : ZMod q) :
     (PMF.uniformOfFintype (ZMod q)).map (coReceiverMsg g (a • g) c) =
       (PMF.uniformOfFintype (ZMod q)).map fun k => k • g := by
-  conv_rhs => rw [← PMF.uniformOfFintype_map_add_left (c * a), PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun k => ?_)
-  simp only [coReceiverMsg, Function.comp_def, smul_smul, add_smul]
+  relabel_uniform (c * a + ·) with k
+  simp only [coReceiverMsg, smul_smul, add_smul]
 
 end ChouOrlandi
 

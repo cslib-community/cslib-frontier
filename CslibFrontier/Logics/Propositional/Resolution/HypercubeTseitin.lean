@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Foundations.BooleanAnalysis.EdgeIsoperimetry
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -231,10 +231,8 @@ theorem card_edgeCut_hypercubeEnds_ge {d : ℕ} (hd : 1 ≤ d) {S : Finset (Fin 
   have hsub : (#S : ℝ) * (d : ℝ) - (#S : ℝ) * Real.logb 2 (#S : ℝ) ≤
       (#(Multigraph.edgeCut (hypercubeEnds d) S) : ℝ) := by
     rw [Finset.sum_add_distrib] at hsum_add; linarith
-  have hd1 : ((d - 1 : ℕ) : ℝ) + 1 = (d : ℝ) := by exact_mod_cast Nat.sub_add_cancel hd
   have hreal : (#S : ℝ) ≤ (#(Multigraph.edgeCut (hypercubeEnds d) S) : ℝ) := by
-    have hSnn : (0 : ℝ) ≤ (#S : ℝ) := Nat.cast_nonneg _
-    nlinarith
+    cast_nlinarith [Nat.sub_add_cancel hd]
   exact_mod_cast hreal
 
 /-- The `d`-dimensional hypercube `Q_d` is connected for every `d ≥ 1`. -/
@@ -327,15 +325,9 @@ theorem hypercubeTseitin_size_ge {d s : ℕ} (hd : 6 ≤ d)
   have hexp := Tseitin.exp_le_of_refutableInSize (connected_hypercubeEnds (by omega))
     (fun v => (card_incidence_hypercubeEnds d v).le) hN hke hs
   refine le_trans (Real.exp_le_exp.2 ?_) hexp
-  have heR : (2 ^ d : ℝ) / 3 ≤ (Multigraph.minBalancedCut (hypercubeEnds d) : ℝ) := by
-    have : ((2 ^ d : ℕ) : ℝ) ≤ (3 * Multigraph.minBalancedCut (hypercubeEnds d) : ℕ) := by
-      exact_mod_cast hcut
-    push_cast at this; linarith
-  have h8R : 8 * ((d : ℝ) + 2) ≤ (2 ^ d : ℝ) := by
-    have : (8 * (d + 2) : ℕ) ≤ (2 ^ d : ℕ) := h8
-    exact_mod_cast this
   have hdiff : (5 / 24 : ℝ) * (2 ^ d : ℝ) ≤
-      (Multigraph.minBalancedCut (hypercubeEnds d) : ℝ) - d - 2 := by linarith
+      (Multigraph.minBalancedCut (hypercubeEnds d) : ℝ) - d - 2 := by
+    cast_linarith
   have hpow : (2 : ℝ) ^ d = 2 * (2 : ℝ) ^ (d - 1) := by
     cases d with | zero => omega | succ d => rw [pow_succ']; rfl
   have hd_pos : (0 : ℝ) < (d : ℝ) := by positivity

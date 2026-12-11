@@ -202,9 +202,9 @@ theorem satisfiable_addTrivial_iff :
 variable [Fintype V] [Fintype D] [Fintype D']
 
 /-- **Adding edges with constraints that always hold** scales the value by
-`|D| / (|D| + |D'|)`: the constraint graph of `R.addTrivial H` is the union of that of `R` with
-`|V| |D'|` edges that are always satisfied. -/
-theorem unsatVal_addTrivial :
+`|D| / (|D| + |D'|)` whenever a labelling exists: the constraint graph of `R.addTrivial H` is the
+union of that of `R` with `|V| |D'|` edges that are always satisfied. -/
+theorem unsatVal_addTrivial [Nonempty (V → α)] :
     (R.addTrivial H).toConstraintGraph.unsatVal =
       Fintype.card D / (Fintype.card D + Fintype.card D') * R.toConstraintGraph.unsatVal := by
   rw [addTrivial, toConstraintGraph_union, ConstraintGraph.unsatVal_comap_equiv,
@@ -238,8 +238,8 @@ theorem satisfiable_addLoops_iff :
   R.satisfiable_addTrivial_iff _
 
 /-- **Adding self-loops** with constraints that always hold scales the value by
-`|D| / (|D| + |E|)`. -/
-theorem unsatVal_addLoops [Fintype V] [Fintype D] [Fintype E] :
+`|D| / (|D| + |E|)` whenever a labelling exists. -/
+theorem unsatVal_addLoops [Fintype V] [Fintype D] [Fintype E] [Nonempty (V → α)] :
     (R.addLoops E).toConstraintGraph.unsatVal =
       Fintype.card D / (Fintype.card D + Fintype.card E) * R.toConstraintGraph.unsatVal :=
   R.unsatVal_addTrivial _

@@ -246,11 +246,11 @@ For a renamed execution without a surrounding preparation and continuation, use
 `Exec.rename_post` or `ExecWithin.rename_post`. They return the postcondition on the callee
 bank and the unchanged outside registers; the first retains an exact instruction count.
 
-The Chan–He traversal's record helpers are another `Exec.rename_post` client.
-[`Traversal.WordStack.pushRecord_exec` and `popRecord_exec`](https://github.com/cslib-community/cslib-frontier/blob/8609e5ae206693e3c35a920ba2cf24ef76135d26/Complexity/Algorithms/WordRAM/ThreeSum/ChanHe/TraversalStack.lean#L225)
-move a fixed register bank through the traversal's own nine-register word stack in exactly
-`9*n+1` and `14*n+1` instructions. They are local to the hand-stepped traversal, not a library
-stack API; the library's bounded stack is `Stack.Memory`, run natively by `Stack.Native`.
+The Chan–He traversal moves seven-word records between registers and a stack whose live length
+counts individual words. Each transfer positions a cursor and uses the standard consecutive
+record stores or loads. A nonempty record of `k` words costs exactly `2*k+3` instructions to
+push or pop, including the length update. The zero-word case costs one instruction.
+[Native record transfer proofs](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/ChanHe/TraversalStack.lean)
 
 Each worklist transition, in the catalogue traversal and in the visitor, begins by popping one
 entry with `pop_entry`, which changes memory only inside the reserved stack and keeps the

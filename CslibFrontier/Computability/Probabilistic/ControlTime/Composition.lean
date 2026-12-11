@@ -1,0 +1,430 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Probabilistic.ControlTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
+import CslibFrontier.Computability.Probabilistic.PPT.Clock
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Probability.PMF.Bind
+
+/-!
+# Finite-control timed composition and polynomial envelopes
+
+Extends `Cslib.Probability.ComputesInControlTimeOn`
+(`CslibFrontier.Computability.Probabilistic.ControlTime`) with machine-dimension-preserving
+composition combinators so concrete reductions explicitly track tape counts, control-state
+cardinalities, and halting step schedules (`#5285`).
+
+## Main definitions
+
+* `Cslib.Probability.ControlTime.ControlProfile`: length-indexed step profile together with finite
+  tape and control-state bounds.
+* `Cslib.Probability.ControlTime.stepEnvelope`, `Cslib.Probability.ControlTime.gluePoly`,
+  `Cslib.Probability.ControlTime.seqTime`: monotone envelopes, polynomial glue bounds, and
+  sequential step composition.
+* `Cslib.Probability.ControlTime.compOverheadStates`: fixed constant state overhead added by
+  buffered sequential composition (`Turing.MultiTapePTM.comp`).
+* `Cslib.Probability.ControlTime.WithinControlProfile`,
+  `Cslib.Probability.ControlTime.WithinControlProfileUpTo`: concrete finite-control profile and
+  length-capped scalar budget predicates.
+
+## Main results
+
+* `Cslib.Probability.ControlTime.gluePoly_mono_right`: monotonicity of `gluePoly c d`.
+* `Cslib.Probability.ComputesInControlTimeOn.congr`,
+  `Cslib.Probability.ComputesInControlTimeOn.length_le`,
+  `Cslib.Probability.ComputesInControlTimeOn.bind`,
+  `Cslib.Probability.ComputesInControlTimeOn.bind_seqTime`: quantitative composition laws tracking
+  tapes, control states, and step schedules.
+* `Cslib.Probability.ControlTime.exists_computesInControlTimeOn_of_computableInTimeAndSpace`,
+  `Cslib.Probability.ControlTime.exists_computesInControlTimeOn_of_isPPTOn`,
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_of_isPPTOn`,
+  `Cslib.Probability.ControlTime.exists_keep_ppt_controlTime`: extract finite-control
+  realizations from deterministic and uniform strict PPT certificates.
+* `Cslib.Probability.ControlTime.exists_keep_controlTime`,
+  `Cslib.Probability.ControlTime.exists_pure_controlTime`,
+  `Cslib.Probability.ControlTime.exists_prepare_controlTime`: constant-control overhead bounds for
+  deterministic glue stages.
+
+## References
+
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 7.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 3.11.
+-/
+
+public section
+
+namespace Cslib.Probability.ControlTime
+
+open Turing.MultiTapeTM
+
+/-- Concrete length-indexed finite-control resource profile: maximum tape count, finite-control
+state cardinality, and encoded-input-length step schedule `profile`. -/
+structure ControlProfile where
+  /-- Maximum number of machine tapes. -/
+  tapes : ℕ
+  /-- Maximum cardinality of the finite control state space. -/
+  states : ℕ
+  /-- Step schedule indexed by encoded input length. -/
+  profile : ℕ → ℕ
+
+/-- Monotone envelope `max_{k ≤ m} T k` of a step profile `T`. -/
+@[expose] def stepEnvelope (T : ℕ → ℕ) (m : ℕ) : ℕ :=
+  Finset.sup (Finset.range (m + 1)) T
+
+/-- Polynomial bound `c * (m + 1) ^ d` charged for fixed polynomial-time glue. -/
+@[expose] def gluePoly (c d m : ℕ) : ℕ :=
+  c * (m + 1) ^ d
+
+/-- Step charge `2 * t₁ m + t₂ (t₁ m) + 4` of running a length-`m` stage within `t₁` steps
+followed by a stage within `t₂` steps of its (at most `t₁ m`-bit) intermediate output. -/
+@[expose] def seqTime (t₁ t₂ : ℕ → ℕ) (m : ℕ) : ℕ :=
+  2 * t₁ m + t₂ (t₁ m) + 4
+
+/-- Fixed control-state overhead added by buffered machine composition (`MultiTapePTM.comp`). -/
+noncomputable def compOverheadStates : ℕ :=
+  Nat.card MarkWorkState + Nat.card RewindWorkState
+
+theorem le_stepEnvelope (T : ℕ → ℕ) {k m : ℕ} (h : k ≤ m) : T k ≤ stepEnvelope T m :=
+  Finset.le_sup (Finset.mem_range.mpr (Nat.lt_succ_of_le h))
+
+theorem stepEnvelope_mono (T : ℕ → ℕ) : Monotone (stepEnvelope T) := fun _ _ h =>
+  Finset.sup_mono (Finset.range_mono (Nat.succ_le_succ h))
+
+theorem stepEnvelope_le {T : ℕ → ℕ} {m t : ℕ} (h : ∀ k ≤ m, T k ≤ t) : stepEnvelope T m ≤ t :=
+  Finset.sup_le fun k hk => h k (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))
+
+theorem stepEnvelope_const (t m : ℕ) : stepEnvelope (fun _ => t) m = t :=
+  Finset.sup_const ⟨0, Finset.mem_range.mpr (Nat.succ_pos m)⟩ t
+
+theorem gluePoly_mono {c d c' d' m m' : ℕ} (hc : c ≤ c') (hd : d ≤ d') (hm : m ≤ m') :
+    gluePoly c d m ≤ gluePoly c' d' m' :=
+  Nat.mul_le_mul hc (le_trans (Nat.pow_le_pow_left (Nat.succ_le_succ hm) d)
+    (Nat.pow_le_pow_right (Nat.succ_pos m') hd))
+
+/-- Monotonicity of `gluePoly c d` in its length argument. -/
+theorem gluePoly_mono_right (c d : ℕ) : Monotone (gluePoly c d) := fun _ _ h =>
+  gluePoly_mono le_rfl le_rfl h
+
+theorem seqTime_mono {t₁ t₂ : ℕ → ℕ} (h₁ : Monotone t₁) (h₂ : Monotone t₂) :
+    Monotone (seqTime t₁ t₂) := fun _ _ h => by
+  have := h₁ h
+  have := h₂ this
+  simp only [seqTime]
+  omega
+
+theorem seqTime_le {t₁ t₂ t₁' t₂' : ℕ → ℕ} (h₁ : ∀ m, t₁ m ≤ t₁' m) (h₂ : ∀ m, t₂ m ≤ t₂' m)
+    (h₂' : Monotone t₂') (m : ℕ) : seqTime t₁ t₂ m ≤ seqTime t₁' t₂' m := by
+  have := h₁ m
+  have := (h₂ (t₁ m)).trans (h₂' (h₁ m))
+  simp only [seqTime]
+  omega
+
+theorem polynomiallyBounded_stepEnvelope {T : ℕ → ℕ} (hT : PolynomiallyBounded T) :
+    PolynomiallyBounded (stepEnvelope T) := by
+  obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp hT
+  refine PolynomiallyBounded.of_forall_le c d fun m => stepEnvelope_le fun k hk => ?_
+  exact le_trans (hle k) (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hk) d))
+
+theorem polynomiallyBounded_gluePoly (c d : ℕ) : PolynomiallyBounded (gluePoly c d) :=
+  (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow d)
+
+theorem polynomiallyBounded_seqTime {t₁ t₂ : ℕ → ℕ} (h₁ : PolynomiallyBounded t₁)
+    (h₂ : PolynomiallyBounded t₂) : PolynomiallyBounded (seqTime t₁ t₂) :=
+  (((PolynomiallyBounded.const 2).mul h₁).add (h₂.comp h₁)).add (.const 4)
+
+/-- Every polynomially bounded function lies below some `gluePoly c d` with `1 ≤ c` and `1 ≤ d`. -/
+theorem exists_le_gluePoly {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
+    ∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ m, f m ≤ gluePoly c d m := by
+  obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp hf
+  exact ⟨c + 1, d + 1, Nat.le_add_left 1 c, Nat.le_add_left 1 d, fun m =>
+    le_trans (hle m) (gluePoly_mono (Nat.le_succ c) (Nat.le_succ d) le_rfl)⟩
+
+/-- A program runs within the finite-control profile `b : ControlProfile` (at most `b.tapes`
+work tapes, `b.states` control states, and `b.profile |(input a)|` halting steps). -/
+@[expose] def WithinControlProfile {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (_n : ℕ) (b : ControlProfile) (program : α → ProbComp β) : Prop :=
+  ComputesInControlTimeOn input output b.tapes b.states
+    (fun a => b.profile (input a).length) program
+
+/-- A program satisfies scalar finite-control budget `b : StageControlBudget` up to input length
+`maxLen n`. -/
+@[expose] def WithinControlProfileUpTo {α β : Type} (input : α ↪ List Bool)
+    (output : β ↪ List Bool) (maxLen : ℕ → ℕ) (n : ℕ) (b : StageControlBudget)
+    (program : α → ProbComp β) : Prop :=
+  ∃ T : ℕ → ℕ, (∀ m ≤ maxLen n, T m ≤ b.steps) ∧
+    ComputesInControlTimeOn input output b.tapes b.states (fun a => T (input a).length) program
+
+end Cslib.Probability.ControlTime
+
+namespace Cslib.Probability
+
+open Turing Turing.MultiTapeTM Turing.MultiTapePTM MultiTapeMachine ControlTime
+
+namespace ComputesInControlTimeOn
+
+variable {α β γ : Type} {input : α ↪ List Bool} {middle : β ↪ List Bool}
+  {output : γ ↪ List Bool} {tapes states tapes₁ tapes₂ states₁ states₂ : ℕ}
+  {t t₁ : α → ℕ} {program program' : α → ProbComp γ}
+
+/-- Distributional equality preserves the realizing finite-control machine and budget. -/
+theorem congr (h : ComputesInControlTimeOn input output tapes states t program)
+    (heq : ∀ a, ProbComp.eval (program a) = ProbComp.eval (program' a)) :
+    ComputesInControlTimeOn input output tapes states t program' := by
+  rcases h with ⟨k, State, hfin, machine, hk, hs, hmachine⟩
+  refine ⟨k, State, hfin, machine, hk, hs, fun a => ?_⟩
+  exact ⟨(congrArg (PMF.map output) (heq a)).symm.trans (hmachine a).1, (hmachine a).2⟩
+
+/-- Every supported encoded output has length at most the step budget `t a`. -/
+theorem length_le (h : ComputesInControlTimeOn input output tapes states t program) (a : α)
+    {result : γ} (hresult : result ∈ (ProbComp.eval (program a)).support) :
+    (output result).length ≤ t a :=
+  h.computesInTimeOn.length_le a hresult
+
+/-- Sequence two finite-control halting realizations, charging additive tapes `+ 2`, additive
+control states `+ compOverheadStates`, and `2 * t₁ a + t₂' a + 4` steps. -/
+theorem bind {first : α → ProbComp β} {second : β → ProbComp γ} {t₂ : β → ℕ} {t₂' : α → ℕ}
+    (hfirst : ComputesInControlTimeOn input middle tapes₁ states₁ t₁ first)
+    (hsecond : ComputesInControlTimeOn middle output tapes₂ states₂ t₂ second)
+    (ht₂ : ∀ a b, b ∈ (ProbComp.eval (first a)).support → t₂ b ≤ t₂' a) :
+    ComputesInControlTimeOn input output (tapes₂ + tapes₁ + 2)
+      (states₁ + states₂ + compOverheadStates) (fun a => 2 * t₁ a + t₂' a + 4)
+      (fun a => do
+        let b ← first a
+        second b) := by
+  obtain ⟨k₁, State₁, hfin₁, m₁, hk₁, hs₁, hm₁⟩ := hfirst
+  obtain ⟨k₂, State₂, hfin₂, m₂, hk₂, hs₂, hm₂⟩ := hsecond
+  have hcard : Nat.card (State₁ ⊕ ((MarkWorkState ⊕ RewindWorkState) ⊕ State₂)) ≤
+      states₁ + states₂ + compOverheadStates := by
+    simp only [Nat.card_sum, compOverheadStates]
+    omega
+  refine ⟨k₂ + k₁ + 2, _, inferInstance, m₂.comp m₁ true, by omega, hcard, fun a => ?_⟩
+  obtain ⟨hout₁, hhalt₁⟩ := hm₁ a
+  have hhalt₂ : ∀ word ∈ (ProbComp.eval (m₁.runClosed (t₁ a) (input a))).support,
+      ∀ final ∈ (ProbComp.eval
+        (m₂.runClosedConfigFrom (t₂' a) (m₂.initialConfig word))).support,
+        final.tapes.state = none := by
+    intro word hword final hfinal
+    obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hout₁ ▸ hword)
+    rw [m₂.eval_runClosedConfigFrom_eq_of_halted _ (ht₂ a b hb) (hm₂ b).2] at hfinal
+    exact (hm₂ b).2 final hfinal
+  have hstep : 2 * t₁ a + t₂' a + 4 = t₁ a + (t₁ a + 4 + t₂' a) := by omega
+  dsimp only
+  rw [hstep]
+  refine ⟨?_, comp_halted m₁ m₂ true (input a) (t₁ a) (t₂' a) hhalt₁ hhalt₂⟩
+  rw [eval_comp m₁ m₂ true (input a) (t₁ a) (t₂' a) hhalt₁ hhalt₂, ProbComp.eval_bind, PMF.map_bind]
+  change (ProbComp.eval (first a)).bind (fun b => (ProbComp.eval (second b)).map output) =
+    (ProbComp.eval (m₁.runClosed (t₁ a) (input a))).bind
+      (fun word => ProbComp.eval (m₂.runClosed (t₂' a) word))
+  rw [← hout₁, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun b hb => ?_
+  dsimp only [Function.comp_def]
+  rw [m₂.eval_runClosed_eq_of_halted (middle b) (ht₂ a b hb) (hm₂ b).2]
+  exact (hm₂ b).1
+
+/-- Sequential composition of finite-control length-indexed budgets when the second step profile
+is monotone. -/
+theorem bind_seqTime {first : α → ProbComp β} {second : β → ProbComp γ} {t₁ t₂ : ℕ → ℕ}
+    (ht₂ : Monotone t₂)
+    (h₁ : ComputesInControlTimeOn input middle tapes₁ states₁
+      (fun a => t₁ (input a).length) first)
+    (h₂ : ComputesInControlTimeOn middle output tapes₂ states₂
+      (fun b => t₂ (middle b).length) second) :
+    ComputesInControlTimeOn input output (tapes₂ + tapes₁ + 2)
+      (states₁ + states₂ + compOverheadStates) (fun a => seqTime t₁ t₂ (input a).length)
+      (fun a => first a >>= second) :=
+  h₁.bind h₂ fun a _ hb => ht₂ (h₁.length_le a hb)
+
+end ComputesInControlTimeOn
+
+namespace ControlTime
+
+/-- Lift a deterministic time-and-space computation to a finite-control halting realization. -/
+theorem exists_computesInControlTimeOn_of_computableInTimeAndSpace {α β : Type}
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {f : α → β} {t s : α → ℕ}
+    (h : ComputableInTimeAndSpace f input output t s) :
+    ∃ tapes states : ℕ,
+      ComputesInControlTimeOn input output tapes states t (fun a => pure (f a)) := by
+  obtain ⟨k, State, hfinite, tm, htm⟩ := h
+  refine ⟨k, Nat.card State, k, State, hfinite, ofDeterministic tm, le_rfl, le_rfl, fun a => ?_⟩
+  obtain ⟨⟨u, hu, hout⟩, htime, -⟩ := htm a
+  have hhalt : (tm.runFrom (tm.initCfg (input a)) (t a)).state = none :=
+    runsInTime_iff_halted.mp htime
+  have heq : tm.runFrom (tm.initCfg (input a)) u = tm.runFrom (tm.initCfg (input a)) (t a) := by
+    rcases le_total u (t a) with hut | htu
+    · exact (tm.runFrom_eq_of_halt _ hut hu).symm
+    · exact tm.runFrom_eq_of_halt _ htu hhalt
+  refine ⟨?_, ?_⟩
+  · rw [ProbComp.eval_pure, PMF.pure_map, eval_runClosed_ofDeterministic, ← heq, hout]
+  · intro final hfinal
+    change final ∈ (ProbComp.eval
+      ((ofDeterministic tm).runClosedConfigFrom (t a)
+        ((ofDeterministic tm).initialConfig (input a)))).support at hfinal
+    rw [eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
+    exact hfinal ▸ hhalt
+
+private lemma computesInControlTimeOn_prepend_tidy {α κ β : Type} {input : α ↪ List Bool}
+    {keepEnc : κ ↪ List Bool} {right : β ↪ List Bool} {keep : α → κ}
+    {program : α → ProbComp β} {tk tp : α → ℕ} {tapes₂ states₂ : ℕ}
+    {k₁ : ℕ} {State₁ : Type} [Finite State₁] (tm : MultiTapeTM k₁ Bool State₁) {sk : α → ℕ}
+    (htm : ∀ a,
+      tm.ComputesTidilyInTimeAndSpace (input a) (delimit (keepEnc (keep a))) (tk a) (sk a))
+    (hprog : ComputesInControlTimeOn input right tapes₂ states₂ tp program) :
+    ComputesInControlTimeOn input (encProd keepEnc right) (k₁ + tapes₂)
+      (Nat.card State₁ + states₂) (fun a => tk a + tp a)
+      (fun a => (fun b => (keep a, b)) <$> program a) := by
+  obtain ⟨k₂, State₂, _, m₂, hk₂, hs₂, hm₂⟩ := hprog
+  let e₁ : Fin k₁ ↪ Fin (max k₁ k₂) := Fin.castLEEmb (le_max_left k₁ k₂)
+  let e₂ : Fin k₂ ↪ Fin (max k₁ k₂) := Fin.castLEEmb (le_max_right k₁ k₂)
+  have hcard : Nat.card (State₁ ⊕ State₂) ≤ Nat.card State₁ + states₂ := by
+    rw [Nat.card_sum]
+    omega
+  refine ⟨max k₁ k₂, State₁ ⊕ State₂, inferInstance,
+    (ofDeterministic (tm.extendTapes e₁)).seq (m₂.extendTapes e₂), by omega, hcard,
+    fun a => ?_⟩
+  have hprep : MultiTapeTM.runFrom (tm := tm.extendTapes e₁)
+      ((tm.extendTapes e₁).initCfg (input a)) (tk a) =
+      wordsCfg (input a) none (fun _ => []) (delimit (keepEnc (keep a))) :=
+    ComputesTidilyInTimeAndSpace.runFrom_initCfg_eq
+      (ComputesTidilyInTimeAndSpace.extendTapes (htm a) e₁)
+  have hsrc : ∀ final ∈ ((m₂.extendTapes e₂).runClosedConfigFrom (tp a)
+      (MultiTapeMachine.initialConfig (m₂.extendTapes e₂) (input a))).eval.support,
+      final.tapes.state = none := by
+    intro final hmem
+    have hcfg := MultiTapeMachine.initialConfig_extendTapes m₂ e₂ (input a)
+    have hrun := MultiTapeMachine.runConfigFrom_embed m₂ e₂
+      (fun choices => choices <$> ProbComp.uniform Bool) (fun _ _ => rfl) Empty.elim
+      (MultiTapeMachine.initialConfig m₂ (input a)) (fun _ _ => none) (fun _ => 0) (tp a)
+    change final ∈ (ProbComp.eval (MultiTapeMachine.runConfigFrom (m₂.extendTapes e₂)
+      (fun choices => choices <$> ProbComp.uniform Bool) Empty.elim (tp a)
+      (MultiTapeMachine.initialConfig (m₂.extendTapes e₂) (input a)))).support at hmem
+    rw [hcfg, hrun, ProbComp.eval_map, PMF.mem_support_map_iff] at hmem
+    obtain ⟨orig, horig, rfl⟩ := hmem
+    exact (hm₂ a).2 orig horig
+  refine ⟨?_, seq_prependOutput_halted (tm.extendTapes e₁) (m₂.extendTapes e₂) (input a) _ (tk a)
+    (tp a) hprep hsrc⟩
+  rw [eval_seq_prependOutput (tm.extendTapes e₁) (m₂.extendTapes e₂) (input a) _ (tk a) (tp a)
+    hprep hsrc, runClosed_extendTapes, ← (hm₂ a).1, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
+  simp only [Function.comp_def, Encoding.encProd_apply]
+
+/-- **Finite-control retention of polynomial-time data.** Pairing `keep a` adds only constant
+work-tape count `tapes₀`, constant control states `states₀`, and polynomial steps `gluePoly c d`. -/
+theorem exists_keep_controlTime {α κ : Type} {input : α ↪ List Bool} {keepEnc : κ ↪ List Bool}
+    {keep : α → κ} (hkeep : ComputableInPolyTime keep input keepEnc) :
+    ∃ tapes₀ states₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {β : Type} {right : β ↪ List Bool}
+      {program : α → ProbComp β} {tapes₂ states₂ : ℕ} {tp : α → ℕ},
+      ComputesInControlTimeOn input right tapes₂ states₂ tp program →
+      ComputesInControlTimeOn input (encProd keepEnc right) (tapes₀ + tapes₂)
+        (states₀ + states₂) (fun a => gluePoly c d (input a).length + tp a)
+        (fun a => (fun b => (keep a, b)) <$> program a) := by
+  have hdel : ComputableInPolyTime (fun a => delimit (keepEnc (keep a))) input encBits :=
+    ComputableInPolyTime.delimit.comp (ComputableInPolyTime.of_enc_eq hkeep fun _ => rfl)
+  obtain ⟨t, s, ht, hs, hcomp⟩ := hdel.exists_bounds
+  obtain ⟨c₀, k₁, State₁, _, tm, htidy⟩ :=
+    ComputableInTimeAndSpace.exists_computableTidilyInTimeAndSpace hcomp
+  obtain ⟨c, d, hc, hd, hle⟩ := exists_le_gluePoly
+    ((((PolynomiallyBounded.const 2).mul ht).add ((PolynomiallyBounded.const 3).mul hs)).add
+      (PolynomiallyBounded.const c₀))
+  refine ⟨k₁, Nat.card State₁, c, d, hc, hd, fun hprog => ?_⟩
+  exact (computesInControlTimeOn_prepend_tidy tm (fun a => htidy a) hprog).mono le_rfl le_rfl
+    fun a => Nat.add_le_add_right (hle _) _
+
+/-- **Finite-control deterministic glue.** A polynomial-time function runs as a pure program within
+constant tapes, constant control states, and `gluePoly c d` steps. -/
+theorem exists_pure_controlTime {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    {f : α → β} (hf : ComputableInPolyTime f input output) :
+    ∃ tapes₀ states₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ComputesInControlTimeOn input output tapes₀ states₀ (fun a => gluePoly c d (input a).length)
+        (fun a => pure (f a)) := by
+  obtain ⟨t, _, ht, _, hcomp⟩ := hf.exists_bounds
+  obtain ⟨c, d, hc, hd, hle⟩ := exists_le_gluePoly ht
+  obtain ⟨tapes₀, states₀, htime⟩ :=
+    exists_computesInControlTimeOn_of_computableInTimeAndSpace hcomp
+  exact ⟨tapes₀, states₀, c, d, hc, hd, htime.mono le_rfl le_rfl fun a => hle _⟩
+
+/-- **Finite-control preparation of an adversary stage.** Preprocessing with a polynomial-time
+`prepare` adds only constant tapes, constant control states, and `2 * gluePoly c d + stepEnvelope`
+steps. -/
+theorem exists_prepare_controlTime {α β : Type} {input : α ↪ List Bool} {middle : β ↪ List Bool}
+    {prepare : α → β} (hprep : ComputableInPolyTime prepare input middle) :
+    ∃ tapes₀ states₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {γ : Type} {output : γ ↪ List Bool}
+      {program : β → ProbComp γ} {tapesp statesp : ℕ} {T : ℕ → ℕ},
+      ComputesInControlTimeOn middle output tapesp statesp (fun b => T (middle b).length) program →
+      ComputesInControlTimeOn input output (tapesp + tapes₀ + 2)
+        (states₀ + statesp + compOverheadStates)
+        (fun a => 2 * gluePoly c d (input a).length +
+          stepEnvelope T (gluePoly c d (input a).length) + 4)
+        (fun a => program (prepare a)) := by
+  obtain ⟨t, _, ht, _, hcomp⟩ := hprep.exists_bounds
+  obtain ⟨c, d, hc, hd, hle⟩ := exists_le_gluePoly ht
+  obtain ⟨tapes₀, states₀, hpure⟩ :=
+    exists_computesInControlTimeOn_of_computableInTimeAndSpace hcomp
+  refine ⟨tapes₀, states₀, c, d, hc, hd,
+    fun {γ} {output} {program} {tapesp} {statesp} {T} hprog => ?_⟩
+  have hpure' := hpure.mono le_rfl le_rfl fun a => hle _
+  exact (hpure'.bind hprog fun a b hb => by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hb
+    rw [hb]
+    exact le_stepEnvelope T (hpure'.length_le a
+      (by rw [ProbComp.eval_pure, PMF.mem_support_pure_iff]))).congr fun a => by simp
+
+/-- Every uniform strict PPT program admits fixed finite-control dimensions `(tapes, states)` and
+polynomial step bound `gluePoly c d`. -/
+theorem exists_computesInControlTimeOn_of_isPPTOn {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {program : α → ProbComp β} (h : IsPPTOn input output program) :
+    ∃ tapes states c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ComputesInControlTimeOn input output tapes states
+        (fun a => gluePoly c d (input a).length) program := by
+  obtain ⟨k, State, hfinite, machine, c, d, hout, hhalt⟩ := IsPPTOn.exists_halting_machine h
+  refine ⟨k, Nat.card State, c + 1, d + 1, Nat.le_add_left 1 c, Nat.le_add_left 1 d,
+    k, State, hfinite, machine, le_rfl, le_rfl, fun a => ?_⟩
+  have hle : c * ((input a).length + 1) ^ d ≤ gluePoly (c + 1) (d + 1) (input a).length :=
+    gluePoly_mono (Nat.le_succ c) (Nat.le_succ d) le_rfl
+  exact ⟨(hout a).trans (machine.eval_runClosed_eq_of_halted (input a) hle (hhalt (input a))).symm,
+    fun final hmem => (hhalt (input a)) final (by
+      rwa [machine.eval_runClosedConfigFrom_eq_of_halted _ hle (hhalt (input a))] at hmem)⟩
+
+/-- Every uniform strict PPT program satisfies `WithinControlProfile` for some fixed
+`(tapes, states)` and polynomially bounded step profile across all security parameters `n`. -/
+theorem exists_withinControlProfile_of_isPPTOn {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {program : α → ProbComp β} (h : IsPPTOn input output program) :
+    ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
+      ∀ n, WithinControlProfile input output n b program := by
+  obtain ⟨tapes, states, c, d, -, -, hc⟩ := exists_computesInControlTimeOn_of_isPPTOn h
+  exact ⟨⟨tapes, states, gluePoly c d⟩, polynomiallyBounded_gluePoly c d, fun _ => hc⟩
+
+/-- Realize `(fun a => (fun b => (a, b)) <$> program a)` with finite control and `2 * gluePoly`
+steps for any uniform strict PPT `program`. -/
+theorem exists_keep_ppt_controlTime {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {program : α → ProbComp β}
+    (hprog : IsPPTOn input output program) :
+    ∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ComputesInControlTimeOn input (encProd input output) t₀ s₀
+        (fun a => 2 * gluePoly c d (input a).length)
+        (fun a => (fun b => (a, b)) <$> program a) := by
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_computesInControlTimeOn_of_isPPTOn hprog
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
+    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
+  refine ⟨t₂ + t₁, s₂ + s₁, c₁ + c₂, d₁ + d₂, by omega, by omega, ?_⟩
+  refine (h2 h1).mono le_rfl le_rfl fun a => ?_
+  have h₁_le := gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂)
+    (le_refl (input a).length)
+  have h₂_le := gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁)
+    (le_refl (input a).length)
+  omega
+
+end ControlTime
+
+end Cslib.Probability

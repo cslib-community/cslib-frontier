@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingConsist
 import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDiagonal
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearityReduction
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # The linearity branch of the Pauli braiding game
@@ -96,12 +97,10 @@ theorem rejection_pauliBraidingLinearityStrategy_le
     (Probability.PMF.uniformOfFintype Bool)
     (fun b => law.map (PauliBraidingSeed.linearity b)) S.answers basis
   rw [← game.answersWinProb_pullbackSeed law (PauliBraidingSeed.linearity basis) S.answers,
-    Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
-    ENNReal.toReal_ofNat] at h
-  have hdecode := winProb_fixedBasis_le G special decode S basis
-  change (2 : ℝ)⁻¹ * (1 - (game.pullbackSeed law (.linearity basis)).commutingWinProb S) ≤
+    Probability.PMF.uniformOfFintype_bool_apply_toReal] at h
+  change (1 / 2 : ℝ) * (1 - (game.pullbackSeed law (.linearity basis)).commutingWinProb S) ≤
     1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S at h
-  linarith
+  linarith [winProb_fixedBasis_le G special decode S basis]
 
 variable [Module ℚ≥0 𝒜] [PosSMulMono ℚ≥0 𝒜]
   (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)

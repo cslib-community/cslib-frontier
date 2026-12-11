@@ -7,14 +7,30 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Basic
-public import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Rate
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.CharP.Defs
-import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Monomial
-import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Systematic
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Fintype.Prod
+public import Mathlib.LinearAlgebra.LinearIndependent.Defs
+public import Mathlib.Logic.Embedding.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
+import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
+import CslibFrontier.Tactic.NatDegree
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.CharP.Two
+import Mathlib.Algebra.Order.Ring.Pow
+import Mathlib.Algebra.Polynomial.BigOperators
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.EquivFin
+import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.FieldTheory.Finite.Polynomial
+import Mathlib.LinearAlgebra.Dimension.Constructions
+import Mathlib.LinearAlgebra.Dual.Lemmas
+import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
+import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -43,24 +59,171 @@ subcodes of the lifted Reed–Solomon codes of [GuoKoppartySudan2013]; this is n
 The information set and the extension are chosen noncomputably; no efficient procedure for
 finding them is claimed.
 
+## Main definitions
+
+* `Cslib.LineCode.HighRate.retainedDimension`: the number `A ^ m - (A - 1) ^ m`.
+* `Cslib.LineCode.HighRate.packingCopies`: the number of copies used to pack source bits.
+
 ## Main results
 
+* `Cslib.LineCode.exists_card_info_eq_of_linearIndependent`: linearly independent functions with
+  line parity span a line code with `Fintype.card ι` information symbols.
+* `Cslib.LineCode.HighRate.card_exists_eq_retainedDimension`,
+  `Cslib.LineCode.HighRate.retainedDimension_pos`,
+  `Cslib.LineCode.HighRate.retainedDimension_rate`: dimension and denominator-free rate bound.
+* `Cslib.LineCode.HighRate.sum_prod_add_mul_pow_eq_zero`: monomials with small rotated degree sum
+  to zero on every affine line.
 * `Cslib.LineCode.HighRate.sum_prod_digits_eq_zero`: line sums of the retained monomials vanish.
 * `Cslib.LineCode.HighRate.exists_lineCode`: the high-rate line code.
+* `Cslib.LineCode.HighRate.le_packingCopies_mul`,
+  `Cslib.LineCode.HighRate.mul_packingCopies_mul_le`,
+  `Cslib.LineCode.HighRate.nonempty_embedding_packingCopies`: packing source bits into copies.
 
 ## References
 
 * [A. Guo, S. Kopparty, M. Sudan, *New affine-invariant codes from lifting*][GuoKoppartySudan2013]
-* Adapted from MassProduction/HighRate/Code.lean, MassProduction/HighRate/DigitMonomials.lean,
-  MassProduction/HighRate/Residue.lean and MassProduction/HighRate/LineParity.lean in
+* Adapted from MassProduction/HighRate/{Code,CodePacking,DigitMonomials,LineParity,Packing,
+  PolynomialSupport,Rate,Residue,Systematic}.lean and MassProduction/LowDegree.lean in
   [S. Schlesinger, *Boolean circuit mass production formalization*][Schlesinger2026MassProduction].
 -/
 
 public section
 
-namespace Cslib.LineCode.HighRate
+namespace Cslib.LineCode
 
 open Finset
+
+section Systematic
+
+variable {K : Type*} [Field K] [Fintype K] [DecidableEq K] {ℓ : ℕ}
+
+/-- If `f : ι → (Fin ℓ → K) → K` is linearly independent and every `f i` has line parity, there
+is a line code on `K ^ ℓ` with exactly `Fintype.card ι` information symbols. (The code built in
+the proof is spanned by the `f i`; the statement records only its size.) -/
+theorem exists_card_info_eq_of_linearIndependent {ι : Type*} [Fintype ι]
+    (f : ι → (Fin ℓ → K) → K) (hf : LinearIndependent K f)
+    (hsum : ∀ i u v, v ≠ 0 → ∑ c ∈ (univ : Finset K).erase 0, f i (u + c • v) = f i u) :
+    ∃ C : LineCode K ℓ, C.info.card = Fintype.card ι := by
+  classical
+  let row : (Fin ℓ → K) → ι → K := fun x i => f i x
+  have hrow : Submodule.span K (Set.range row) = ⊤ :=
+    span_flip_eq_top_iff_linearIndependent.mpr hf
+  obtain ⟨S, -, -, hS, hli⟩ :=
+    exists_linearIndepOn_extension (linearIndepOn_empty K row) (Set.empty_subset Set.univ)
+  have hspan : ⊤ ≤ Submodule.span K (Set.range fun x : S => row x) := by
+    rw [← hrow, ← Set.image_eq_range, ← Set.image_univ]
+    exact Submodule.span_le.mpr hS
+  -- The rows of the points of `S` form a basis `B`; a codeword is a functional applied to rows.
+  let B := Module.Basis.mk hli hspan
+  refine ⟨{ info := S.toFinset
+            extend := fun data y => B.constr K (fun x => data x) (row y)
+            extend_eq := fun data u hu => ?_
+            sum_extend := fun data u v hv => ?_ }, ?_⟩
+  · rw [← Module.Basis.mk_apply hli hspan ⟨u, Set.mem_toFinset.mp hu⟩, Module.Basis.constr_basis]
+  · have hrow_sum : row u = ∑ c ∈ (univ : Finset K).erase 0, row (u + c • v) := by
+      funext i
+      rw [Finset.sum_apply]
+      exact (hsum i u v hv).symm
+    rw [hrow_sum, map_sum]
+  · rw [Set.toFinset_card, ← Module.finrank_eq_card_basis B, Module.finrank_fintype_fun_eq_card]
+
+end Systematic
+
+namespace HighRate
+
+/-! ### Dimension and rate -/
+
+/-- The number `A ^ m - (A - 1) ^ m` of words of length `m` over an alphabet of `A` letters that
+contain a given letter. -/
+@[expose] def retainedDimension (A m : ℕ) : ℕ :=
+  A ^ m - (A - 1) ^ m
+
+/-- Exactly `retainedDimension (Fintype.card α) m` words `w : Fin m → α` contain the letter
+`a`. -/
+theorem card_exists_eq_retainedDimension (α : Type*) [Fintype α] [DecidableEq α] (a : α)
+    (m : ℕ) :
+    Fintype.card {w : Fin m → α // ∃ j, w j = a} = retainedDimension (Fintype.card α) m := by
+  have hcompl := Fintype.card_subtype_compl fun w : Fin m → α => ∃ j, w j = a
+  have havoid : Fintype.card {w : Fin m → α // ¬∃ j, w j = a} = (Fintype.card α - 1) ^ m := by
+    simp only [not_exists]
+    rw [Fintype.card_congr (Equiv.subtypePiEquivPi (p := fun _ b => ¬b = a)), Fintype.card_pi,
+      prod_const, card_univ, Fintype.card_fin, Fintype.card_subtype_compl fun b : α => b = a,
+      Fintype.card_subtype_eq]
+  rw [havoid, Fintype.card_fun, Fintype.card_fin] at hcompl
+  have hle : Fintype.card {w : Fin m → α // ∃ j, w j = a} ≤ Fintype.card α ^ m := by
+    simpa only [Fintype.card_fun, Fintype.card_fin] using
+      Fintype.card_subtype_le fun w : Fin m → α => ∃ j, w j = a
+  rw [retainedDimension]
+  omega
+
+/-- The dimension `retainedDimension A m` is positive when `0 < A` and `0 < m`. -/
+theorem retainedDimension_pos {A m : ℕ} (hA : 0 < A) (hm : 0 < m) : 0 < retainedDimension A m :=
+  Nat.sub_pos_of_lt (Nat.pow_lt_pow_left (Nat.sub_lt hA one_pos) hm.ne')
+
+/-- **Rate bound.** If `0 < m` and `P * (A - 1) ≤ m`, then `retainedDimension A m` is at least a
+`P / (P + 1)` fraction of `A ^ m`: `P * A ^ m ≤ (P + 1) * retainedDimension A m`. -/
+theorem retainedDimension_rate (A m P : ℕ) (hm : 0 < m) (hmP : P * (A - 1) ≤ m) :
+    P * A ^ m ≤ (P + 1) * retainedDimension A m := by
+  rcases Nat.eq_zero_or_pos A with rfl | hA
+  · simp [zero_pow hm.ne']
+  have hle : (A - 1) ^ m ≤ A ^ m := Nat.pow_le_pow_left (Nat.sub_le A 1) m
+  -- Bernoulli's inequality: `(A - 1) ^ m + m * (A - 1) ^ (m - 1) ≤ A ^ m`.
+  have hbern := pow_add_mul_le_add_pow (a := A - 1) (b := 1) (Nat.zero_le _) (Nat.zero_le _) m
+  rw [mul_one, Nat.sub_add_cancel hA, Nat.cast_id] at hbern
+  have hmiss : P * (A - 1) ^ m ≤ retainedDimension A m := by
+    calc P * (A - 1) ^ m = P * (A - 1) * (A - 1) ^ (m - 1) := by
+          rw [mul_assoc, ← pow_succ', Nat.sub_add_cancel hm]
+      _ ≤ m * (A - 1) ^ (m - 1) := Nat.mul_le_mul_right _ hmP
+      _ ≤ retainedDimension A m := by
+          rw [retainedDimension]
+          omega
+  calc P * A ^ m = P * retainedDimension A m + P * (A - 1) ^ m := by
+        rw [← mul_add, retainedDimension, Nat.sub_add_cancel hle]
+    _ ≤ P * retainedDimension A m + retainedDimension A m := Nat.add_le_add_left hmiss _
+    _ = (P + 1) * retainedDimension A m := by ring
+
+/-! ### Monomials on affine lines -/
+
+section Monomial
+
+open Polynomial
+
+variable {K : Type*} [Field K] [Fintype K]
+
+/-- **Frobenius twist.** Let `K` have `2 ^ (r + s)` elements. If the exponents `e i`, rotated by
+`s` binary digits, have total `∑ i, (2 ^ r * (e i % 2 ^ s) + e i / 2 ^ s)` below
+`Fintype.card K - 1`, then the values of the monomial `∏ i, X i ^ e i` on the affine line
+`x ↦ u + x • v` sum to zero. -/
+theorem sum_prod_add_mul_pow_eq_zero [CharP K 2] {ι : Type*} [Fintype ι] {r s : ℕ}
+    (hK : Fintype.card K = 2 ^ (r + s)) (u v : ι → K) (e : ι → ℕ)
+    (he : ∑ i, (2 ^ r * (e i % 2 ^ s) + e i / 2 ^ s) < Fintype.card K - 1) :
+    ∑ x : K, ∏ i, (u i + x * v i) ^ e i = 0 := by
+  -- Substitute `x = y ^ 2 ^ r`, a bijection with inverse `x ↦ x ^ 2 ^ s`.
+  have hbij : Function.Bijective fun y : K => y ^ 2 ^ r := by
+    refine Finite.injective_iff_bijective.mp
+      (Function.LeftInverse.injective (g := fun y : K => y ^ 2 ^ s) fun y => ?_)
+    change (y ^ 2 ^ r) ^ 2 ^ s = y
+    rw [← pow_mul, ← pow_add, ← hK, FiniteField.pow_card]
+  let P : K[X] := ∏ i, (C (u i) + C (v i) * X ^ 2 ^ r) ^ (e i % 2 ^ s) *
+    (C (u i ^ 2 ^ s) + C (v i ^ 2 ^ s) * X) ^ (e i / 2 ^ s)
+  have hP (y : K) : ∏ i, (u i + y ^ 2 ^ r * v i) ^ e i = P.eval y := by
+    simp only [P, eval_prod, eval_mul, eval_pow, eval_add, eval_C, eval_X]
+    refine Finset.prod_congr rfl fun i _ => ?_
+    conv_lhs => rw [← Nat.mod_add_div (e i) (2 ^ s), pow_add, pow_mul, add_pow_char_pow,
+      mul_pow, ← pow_mul, ← pow_add, ← hK, FiniteField.pow_card]
+    ring
+  have hdeg : P.natDegree ≤ ∑ i, (2 ^ r * (e i % 2 ^ s) + e i / 2 ^ s) := by
+    nat_degree
+    exact Finset.sum_le_sum fun _ _ => le_of_eq (by ring)
+  rw [← hbij.sum_comp]
+  simp only [hP]
+  exact FiniteField.sum_eval_eq_zero_of_natDegree_lt (hdeg.trans_lt he)
+
+end Monomial
+
+/-! ### High-rate line code -/
+
+section Code
 
 variable {K : Type*} [Field K] [Fintype K] {ℓ : ℕ}
 
@@ -150,4 +313,44 @@ theorem exists_lineCode [DecidableEq K] [CharP K 2] (h m : ℕ) (hℓ : ℓ ≤ 
   rw [card_exists_eq_retainedDimension, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
     pow_mul]
 
-end Cslib.LineCode.HighRate
+end Code
+
+/-! ### Packing source bits into copies of a code -/
+
+/-- The number `S / (k * b) + 1` of copies of a code with `k` information symbols of `b` bits
+used to store `S` source bits. -/
+@[expose] def packingCopies (S k b : ℕ) : ℕ :=
+  S / (k * b) + 1
+
+/-- If `0 < k` and `0 < b`, then `packingCopies S k b` copies with `k` information symbols of `b`
+bits hold `S` bits: `S ≤ packingCopies S k b * k * b`. -/
+theorem le_packingCopies_mul (S k b : ℕ) (hk : 0 < k) (hb : 0 < b) :
+    S ≤ packingCopies S k b * k * b := by
+  rw [packingCopies, mul_assoc, add_mul, one_mul]
+  exact (Nat.lt_div_mul_add (Nat.mul_pos hk hb)).le
+
+/-- **Storage bound.** If a code with `k` information symbols has `N` symbols with
+`P * N ≤ (P + 1) * k`, then `packingCopies S k b` copies of it, with `b` bits per symbol, occupy
+`packingCopies S k b * N * b` bits, and
+`P * (packingCopies S k b * N * b) ≤ (P + 1) * S + P * (N * b)`: the storage exceeds `(P + 1) / P`
+times the `S` source bits by at most one copy. -/
+theorem mul_packingCopies_mul_le (S k N b P : ℕ) (hrate : P * N ≤ (P + 1) * k) :
+    P * (packingCopies S k b * N * b) ≤ (P + 1) * S + P * (N * b) := by
+  calc P * (packingCopies S k b * N * b)
+        = S / (k * b) * (P * N) * b + P * (N * b) := by rw [packingCopies]; ring
+    _ ≤ S / (k * b) * ((P + 1) * k) * b + P * (N * b) := by gcongr
+    _ = (P + 1) * (S / (k * b) * (k * b)) + P * (N * b) := by ring
+    _ ≤ (P + 1) * S + P * (N * b) := by gcongr; exact Nat.div_mul_le_self S (k * b)
+
+/-- If `I` is nonempty and `0 < b`, the `S` source bits embed into the bits of the information
+symbols `I` of `packingCopies S (Fintype.card I) b` code copies. -/
+theorem nonempty_embedding_packingCopies {I : Type*} [Fintype I] (S b : ℕ)
+    (hI : 0 < Fintype.card I) (hb : 0 < b) :
+    Nonempty (Fin S ↪ Fin (packingCopies S (Fintype.card I) b) × I × Fin b) := by
+  apply Function.Embedding.nonempty_of_card_le
+  simpa only [Fintype.card_fin, Fintype.card_prod, mul_assoc] using
+    le_packingCopies_mul S (Fintype.card I) b hI hb
+
+end HighRate
+
+end Cslib.LineCode

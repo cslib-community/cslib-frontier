@@ -16,9 +16,7 @@ public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPol
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import Cslib.Computability.Languages.Slice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Asymptotics.Defs
 
 /-!
@@ -81,12 +79,10 @@ theorem computableInPolyTime_primeDisperserBits :
       (encProd encUnary encBits) encBool := by
   simpa only [Function.comp_def, primeDisperserBits] using
     computableInPolyTime_traceSymCoords.comp
-      ((((computableInPolyTime_powerMulTable.comp
-            (computableInPolyTime_shoupIrreducibleBits.comp
-              (computableInPolyTime_primeDeg.comp (fst encUnary encBits)))).prod
-          (by fun_prop)).prod
-        (computableInPolyTime_primeSymDeg.comp (fst encUnary encBits))).prod
-      (snd encUnary encBits))
+      (g := fun p : ℕ × List Bool =>
+        (((powerMulTable (shoupIrreducibleBits (primeDeg p.1)), p.1 / primeDeg p.1),
+          primeSymDeg p.1), p.2))
+      (by polytime)
 
 /-- The raw bit-list evaluator for `primeDisperser` is computable in polynomial time. -/
 @[fun_prop]
@@ -94,14 +90,8 @@ theorem computableInPolyTime_primeDisperser :
     ComputableInPolyTime
       (fun x : List Bool => primeDisperser x.length (BitString.ofList x.length x))
       encBits encBool := by
-  have heq :
-      (fun x : List Bool => primeDisperser x.length (BitString.ofList x.length x)) =
-        fun x : List Bool => primeDisperserBits x.length x := by
-    funext x
-    simp only [primeDisperser, BitString.ofFn_ofList rfl]
-  rw [heq]
-  simpa only [Function.comp_def, id_eq] using
-    computableInPolyTime_primeDisperserBits.comp (length_bits.prod id')
+  simp only [primeDisperser, BitString.ofFn_ofList rfl]
+  polytime
 
 /-- The language of the unconditional prime-degree Shoup affine disperser: its slice at length
 `N` is `primeDisperser N`. -/

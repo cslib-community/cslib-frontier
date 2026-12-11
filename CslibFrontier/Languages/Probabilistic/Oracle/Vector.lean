@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.SuppCases
+import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 /-!
 # Running and counting queries of `OracleComp.pi` and `OracleComp.replicate`
@@ -107,9 +108,9 @@ theorem simulate_mapM {Query₁ Query₂ β γ : Type} {spec₁ : Query₁ → T
     {spec₂ : Query₂ → Type} (h : (q : Query₁) → ProbOracleComp spec₂ (spec₁ q))
     (f : β → ProbOracleComp spec₁ γ) (l : List β) :
     ProbOracleComp.simulate h (l.mapM f) = l.mapM fun b => ProbOracleComp.simulate h (f b) := by
-  induction l with
-  | nil => simp
-  | cons b l ih => simp [List.mapM_cons, ih]
+  have hom : IsMonadHom (ProbOracleComp spec₁) (ProbOracleComp spec₂) (simulate h) :=
+    .mk' (simulate_pure h) (simulate_bind h)
+  exact hom.map_listMapM f l
 
 /-- Running a tuple of external queries against a deterministic oracle returns the tuple of
 answers. -/

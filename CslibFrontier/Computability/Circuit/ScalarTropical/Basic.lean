@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Tropical.Recession
 public import Cslib.Computability.Circuit.Basic
 public import Cslib.Computability.Circuit.Program
 public import Cslib.Computability.Circuit.Signature
@@ -20,12 +21,10 @@ public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Filter.AtTopBot.Field
 import Mathlib.Topology.Algebra.Order.Field
 import Mathlib.Topology.Order.Lattice
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -49,10 +48,10 @@ such as directed spanning trees or bipartite matchings are not yet formalized he
 in issue #12171):
 1. **Pruning & recession homogenization (`recession_eq_target`):** dead `extId` branches are
    eliminated syntactically by `genInterp`, and any STC computing a positively homogeneous target
-   `target` on `ℝ_{≥ 0}^N` up to raywise sublinear additive error `ApproxRaywise` (including exact
-   computation, bounded additive error, and `o(‖x‖₁)` additive error) produces a nonempty finite
-   generator set `S_out ⊆ ℝ_{≥ 0}^N` whose exact extremum of linear forms equals `target` on
-   `ℝ_{≥ 0}^N`.
+   `target` on `ℝ_{≥ 0}^N` up to raywise sublinear additive error `Tropical.ApproxRaywise`
+   (including exact computation, bounded additive error, and `o(‖x‖₁)` additive error) produces a
+   nonempty finite generator set `S_out ⊆ ℝ_{≥ 0}^N` whose exact extremum of linear forms equals
+   `target` on `ℝ_{≥ 0}^N`.
 2. **Generic `ℓ₀`-support balanced `+`-gate descent (`exists_balancedAddGate`):** for any vector
    `v₀ ∈ S_out` with `k = |supp(v₀)| ≥ 3`, descending through the DAG reaches a binary addition
    gate `j ∈ addGateSet` (counted by `Program.cost addCost` via `card_addGateSet`) with positive
@@ -66,7 +65,6 @@ in issue #12171):
 * `Cslib.Circuits.ScalarTropical.Op`, `Cslib.Circuits.ScalarTropical.signature`
 * `Cslib.Circuits.ScalarTropical.interpretation`, `Cslib.Circuits.ScalarTropical.evalCircuit`
 * `Cslib.Circuits.ScalarTropical.addCost`, `Cslib.Circuits.ScalarTropical.addGateSet`
-* `Cslib.Circuits.ScalarTropical.ApproxRaywise`
 * `Cslib.Circuits.ScalarTropical.NonemptyVecs`, `Cslib.Circuits.ScalarTropical.genInterp`,
   `Cslib.Circuits.ScalarTropical.wireGen`
 * `Cslib.Circuits.ScalarTropical.vecSupport`, `Cslib.Circuits.ScalarTropical.BalancedAssignment`
@@ -74,10 +72,6 @@ in issue #12171):
 ## Main results
 
 * `Cslib.Circuits.ScalarTropical.card_addGateSet`
-* `Cslib.Circuits.ScalarTropical.ApproxRaywise.of_exact`,
-  `Cslib.Circuits.ScalarTropical.ApproxRaywise.of_boundedError`,
-  `Cslib.Circuits.ScalarTropical.ApproxRaywise.of_sublinearL1`,
-  `Cslib.Circuits.ScalarTropical.ApproxRaywise.mapInputs`
 * `Cslib.Circuits.ScalarTropical.trace_recession_tendsto`,
   `Cslib.Circuits.ScalarTropical.recession_eq_target`
 * `Cslib.Circuits.ScalarTropical.exists_balancedAddGate`
@@ -135,28 +129,13 @@ theorem ExtMode.evalFinset_mul_pos {α : Type*} (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) (f : α → ℝ) {c : ℝ} (hc : 0 < c) :
     mode.evalFinset s hs (fun a => c * f a) = c * mode.evalFinset s hs f := by
   cases mode with
-  | max =>
-    dsimp only [ExtMode.evalFinset]
-    apply le_antisymm
-    · refine Finset.sup'_le hs _ fun a ha => ?_
-      exact mul_le_mul_of_nonneg_left (Finset.le_sup' f ha) hc.le
-    · obtain ⟨a, ha, h⟩ := Finset.exists_mem_eq_sup' hs f
-      rw [h]
-      exact Finset.le_sup' (fun b => c * f b) ha
-  | min =>
-    dsimp only [ExtMode.evalFinset]
-    apply le_antisymm
-    · obtain ⟨a, ha, h⟩ := Finset.exists_mem_eq_inf' hs f
-      rw [h]
-      exact Finset.inf'_le (fun b => c * f b) ha
-    · refine Finset.le_inf' hs _ fun a ha => ?_
-      exact mul_le_mul_of_nonneg_left (Finset.inf'_le f ha) hc.le
+  | max => exact (map_finset_sup' (OrderIso.mulLeft₀ c hc) hs f).symm
+  | min => exact (map_finset_inf' (OrderIso.mulLeft₀ c hc) hs f).symm
 
 theorem ExtMode.evalFinset_div_pos {α : Type*} (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) (f : α → ℝ) {c : ℝ} (hc : 0 < c) :
     mode.evalFinset s hs (fun a => f a / c) = mode.evalFinset s hs f / c := by
-  have h := mode.evalFinset_mul_pos hs f (inv_pos.mpr hc)
-  simpa only [div_eq_inv_mul] using h
+  simpa only [div_eq_inv_mul] using mode.evalFinset_mul_pos hs f (inv_pos.mpr hc)
 
 private theorem ExtMode.evalFinset_add {α β : Type*} (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) {t : Finset β} (ht : t.Nonempty)
@@ -232,27 +211,6 @@ private theorem ExtMode.evalFinset_biUnion_opt {α β : Type*} [DecidableEq β] 
       simp only [hu] at hya
       exact (Finset.inf'_le _ ha).trans_eq (by simp [ExtMode.evalFinset, hu]) |>.trans
         (Finset.inf'_le f hya)
-
-private theorem ExtMode.tendsto_evalFinset {α : Type*} (mode : ExtMode)
-    {s : Finset α} (hs : s.Nonempty) {f : α → ℝ → ℝ} {l : α → ℝ}
-    (hf : ∀ a ∈ s, Tendsto (f a) atTop (nhds (l a))) :
-    Tendsto (fun M => mode.evalFinset s hs (fun a => f a M)) atTop
-      (nhds (mode.evalFinset s hs l)) := by
-  induction hs using Finset.Nonempty.cons_induction with
-  | singleton a =>
-    simpa only [ExtMode.evalFinset_singleton] using hf a (Finset.mem_singleton_self a)
-  | cons a t hat ht ih =>
-    have ha : Tendsto (f a) atTop (nhds (l a)) := hf a (Finset.mem_cons_self a t)
-    have hrest := ih (fun b hb => hf b (Finset.mem_cons_of_mem hb))
-    cases mode with
-    | max =>
-      dsimp only [ExtMode.evalFinset] at hrest ⊢
-      simp_rw [Finset.sup'_cons ht]
-      exact ha.max hrest
-    | min =>
-      dsimp only [ExtMode.evalFinset] at hrest ⊢
-      simp_rw [Finset.inf'_cons ht]
-      exact ha.min hrest
 
 /-! ### Scalar tropical circuit signature, semantics, and gate counts -/
 
@@ -342,111 +300,6 @@ theorem card_addGateSet {N g : ℕ} (P : Program signature N g) :
   rw [Program.cost_eq_sum, addGateSet, Finset.card_filter]
   refine Finset.sum_congr rfl fun j _ => ?_
   cases (P.lines j).op <;> rfl
-
-/-! ### Raywise sublinear approximation (`o(‖x‖₁)`, bounded error, exact) -/
-
-/-- A circuit `C` approximates `target` with sublinear raywise additive error on `ℝ_{≥ 0}^N` when
-it evaluates to a finite real number at every `x ≥ 0` and satisfies
-`lim_{M → +∞} |f(M · x) - target(M · x)| / M = 0` for every `x ≥ 0`. -/
-@[expose] def ApproxRaywise (mode : ExtMode) (rule : ZeroIdRule) {N : ℕ}
-    (C : Circuit signature N 1) (target : (Fin N → ℝ) → ℝ) : Prop :=
-  (∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) → (evalCircuit mode rule C x).isSome) ∧
-  (∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) →
-    Tendsto
-      (fun M : ℝ =>
-        |(evalCircuit mode rule C (fun i => M * x i)).getD 0 - target (fun i => M * x i)| / M)
-      atTop (nhds 0))
-
-/-- Exact computation on `ℝ_{≥ 0}^N` implies `ApproxRaywise`. -/
-theorem ApproxRaywise.of_exact {mode : ExtMode} {rule : ZeroIdRule} {N : ℕ}
-    {C : Circuit signature N 1} {target : (Fin N → ℝ) → ℝ}
-    (h : ∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) → evalCircuit mode rule C x = some (target x)) :
-    ApproxRaywise mode rule C target := by
-  refine ⟨fun x hx => by rw [h x hx]; rfl, fun x hx => ?_⟩
-  refine (tendsto_const_nhds (x := (0 : ℝ))).congr' ?_
-  filter_upwards [eventually_ge_atTop (0 : ℝ)] with M hM
-  have hMx : ∀ i, 0 ≤ M * x i := fun i => mul_nonneg hM (hx i)
-  rw [h _ hMx]
-  simp
-
-/-- Bounded additive error `|f(x) - target(x)| ≤ B` on `ℝ_{≥ 0}^N` implies `ApproxRaywise`. -/
-theorem ApproxRaywise.of_boundedError {mode : ExtMode} {rule : ZeroIdRule} {N : ℕ}
-    {C : Circuit signature N 1} {target : (Fin N → ℝ) → ℝ} (B : ℝ)
-    (hfin : ∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) → (evalCircuit mode rule C x).isSome)
-    (herr : ∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) →
-      |(evalCircuit mode rule C x).getD 0 - target x| ≤ B) :
-    ApproxRaywise mode rule C target := by
-  refine ⟨hfin, fun x hx => ?_⟩
-  have hzero : Tendsto (fun _ : ℝ => (0 : ℝ)) atTop (nhds 0) := tendsto_const_nhds
-  have htop : Tendsto (fun M : ℝ => B / M) atTop (nhds 0) := by
-    simpa only [div_eq_mul_inv, mul_zero] using
-      (tendsto_const_nhds (x := B)).mul tendsto_inv_atTop_zero
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' hzero htop ?_ ?_
-  · filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-    exact div_nonneg (abs_nonneg _) hM.le
-  · filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-    exact div_le_div_of_nonneg_right (herr _ fun i => mul_nonneg hM.le (hx i)) hM.le
-
-/-- Sublinear `o(‖x‖₁)` additive error on `ℝ_{≥ 0}^N` implies `ApproxRaywise`. -/
-theorem ApproxRaywise.of_sublinearL1 {mode : ExtMode} {rule : ZeroIdRule} {N : ℕ}
-    {C : Circuit signature N 1} {target : (Fin N → ℝ) → ℝ}
-    (hfin : ∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) → (evalCircuit mode rule C x).isSome)
-    (herr : ∀ ε : ℝ, 0 < ε → ∃ R : ℝ, ∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) →
-      R ≤ ∑ i : Fin N, x i →
-        |(evalCircuit mode rule C x).getD 0 - target x| ≤ ε * ∑ i : Fin N, x i) :
-    ApproxRaywise mode rule C target := by
-  refine ⟨hfin, fun x hx => ?_⟩
-  by_cases hsum : ∑ i : Fin N, x i = 0
-  · have hx0 : ∀ i, x i = 0 := fun i =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun j _ => hx j).mp hsum i (Finset.mem_univ i)
-    have hconst : ∀ M : ℝ, (fun i => M * x i) = 0 := fun M => by
-      funext i; simp [hx0 i]
-    have hlim : Tendsto
-        (fun M : ℝ => |(evalCircuit mode rule C 0).getD 0 - target 0| / M) atTop (nhds 0) := by
-      simpa only [div_eq_mul_inv, mul_zero] using
-        (tendsto_const_nhds (x := |(evalCircuit mode rule C 0).getD 0 - target 0|)).mul
-          tendsto_inv_atTop_zero
-    exact hlim.congr fun M => by simp only [hconst M]
-  · have hSpos : 0 < ∑ i : Fin N, x i :=
-      lt_of_le_of_ne (Finset.sum_nonneg fun i _ => hx i) (Ne.symm hsum)
-    rw [Metric.tendsto_atTop]
-    intro ε hε
-    obtain ⟨R, hR⟩ := herr (ε / (2 * ∑ i : Fin N, x i)) (by positivity)
-    refine ⟨max 1 (R / ∑ i : Fin N, x i), fun M hM => ?_⟩
-    have hMpos : 0 < M := lt_of_lt_of_le zero_lt_one (le_trans (le_max_left _ _) hM)
-    have hMR : R ≤ M * ∑ i : Fin N, x i := by
-      have h1 : R / ∑ i : Fin N, x i ≤ M := le_trans (le_max_right _ _) hM
-      exact (div_le_iff₀ hSpos).mp h1
-    have hsumM : ∑ i : Fin N, M * x i = M * ∑ i : Fin N, x i := by
-      rw [← Finset.mul_sum]
-    have hb := hR (fun i => M * x i) (fun i => mul_nonneg hMpos.le (hx i)) (by rwa [hsumM])
-    rw [hsumM] at hb
-    rw [Real.dist_eq, sub_zero, abs_of_nonneg (div_nonneg (abs_nonneg _) hMpos.le)]
-    have hdiv :
-        |(evalCircuit mode rule C (fun i => M * x i)).getD 0 - target (fun i => M * x i)| / M ≤
-          ε / 2 := by
-      rw [div_le_iff₀ hMpos]
-      calc |(evalCircuit mode rule C (fun i => M * x i)).getD 0 - target (fun i => M * x i)|
-          ≤ ε / (2 * ∑ i : Fin N, x i) * (M * ∑ i : Fin N, x i) := hb
-        _ = ε / 2 * M := by field_simp [hSpos.ne']
-    linarith
-
-/-- Precomposing inputs preserves `ApproxRaywise`. -/
-theorem ApproxRaywise.mapInputs {mode : ExtMode} {rule : ZeroIdRule} {N N' : ℕ}
-    {C : Circuit signature N 1} {target : (Fin N → ℝ) → ℝ} (f : Fin N → Fin N')
-    (h : ApproxRaywise mode rule C target) :
-    ApproxRaywise mode rule (C.mapInputs f) (fun x => target (x ∘ f)) := by
-  have hev : ∀ x : Fin N' → ℝ,
-      evalCircuit mode rule (C.mapInputs f) x = evalCircuit mode rule C (x ∘ f) := by
-    intro x
-    simp [evalCircuit, Circuit.eval, Program.trace, Function.comp_def]
-  refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-  · rw [hev]
-    exact h.1 (x ∘ f) fun i => hx (f i)
-  · have := h.2 (x ∘ f) fun i => hx (f i)
-    exact this.congr fun M => by
-      rw [hev]
-      rfl
 
 /-! ### Finite generator-set semantics and recession homogenization -/
 
@@ -741,18 +594,21 @@ private theorem hasRecession_ext (mode : ExtMode) (rule : ZeroIdRule) {N r : ℕ
     injection hS with hSeq
     subst hSeq
     set live : Finset (Fin (r + 1)) := Finset.univ.filter fun i => (g i).isSome
-    have htd := ExtMode.tendsto_evalFinset mode hne (f := fun i M => (v i M).getD 0 / M)
-      (l := fun i => match g i with
-        | some Si => mode.evalFinset Si.val Si.property fun y => ∑ k : Fin N, y k * x k
-        | none => 0) fun i hi => by
+    let lim : Fin (r + 1) → ℝ := fun i => match g i with
+      | some Si => mode.evalFinset Si.val Si.property fun y => ∑ k : Fin N, y k * x k
+      | none => 0
+    have hli : ∀ i ∈ live, Tendsto (fun M => (v i M).getD 0 / M) atTop (nhds (lim i)) := by
+      intro i hi
       obtain ⟨Si, hwi⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp hi).2
-      simpa only [hwi] using (hv i).2 Si hwi
+      simpa only [lim, hwi] using (hv i).2 Si hwi
+    have htd : Tendsto (fun M => mode.evalFinset live hne fun i => (v i M).getD 0 / M) atTop
+        (nhds (mode.evalFinset live hne lim)) := by
+      cases mode with
+      | max => exact Tendsto.finset_sup'_nhds_apply hne hli
+      | min => exact Tendsto.finset_inf'_nhds_apply hne hli
     have htd' : Tendsto
         (fun M : ℝ => (interpretation mode rule (.ext r) fun a => v a M).getD 0 / M) atTop
-        (nhds (mode.evalFinset live hne fun i =>
-          match g i with
-          | some Si => mode.evalFinset Si.val Si.property fun y => ∑ k : Fin N, y k * x k
-          | none => 0)) := by
+        (nhds (mode.evalFinset live hne lim)) := by
       refine htd.congr' ?_
       filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
       simp only [interpretation, evalExt, hfilt M, live, hne, ↓reduceDIte, Option.getD_some]
@@ -761,7 +617,8 @@ private theorem hasRecession_ext (mode : ExtMode) (rule : ZeroIdRule) {N r : ℕ
     convert ExtMode.evalFinset_biUnion_opt mode hne g (fun i hi => (Finset.mem_filter.mp hi).2) _
       (fun y => ∑ i : Fin N, y i * x i)
     · cases g _ <;> rfl
-    · cases g _ <;> rfl
+    · dsimp only [lim]
+      cases g _ <;> rfl
     · obtain ⟨i, hi⟩ := hne
       obtain ⟨Si, hSi⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp hi).2
       obtain ⟨u, hu⟩ := Si.property
@@ -839,38 +696,17 @@ theorem recession_eq_target {mode : ExtMode} {rule : ZeroIdRule} {N : ℕ}
     {C : Circuit signature N 1} {target : (Fin N → ℝ) → ℝ}
     (hhom : ∀ M : ℝ, 0 < M → ∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) →
       target (fun i => M * x i) = M * target x)
-    (happrox : ApproxRaywise mode rule C target) :
+    (hfin : ∀ x ∈ Tropical.nonnegCone N, (evalCircuit mode rule C x).isSome)
+    (happrox : Tropical.ApproxRaywise (Tropical.nonnegCone N)
+      (fun x => (evalCircuit mode rule C x).getD 0) target) :
     ∃ S : NonemptyVecs N, wireGen rule C.program (C.outputs 0) = some S ∧
       ∀ x : Fin N → ℝ, (∀ i, 0 ≤ x i) →
         mode.evalFinset S.val S.property (fun y => ∑ i : Fin N, y i * x i) = target x := by
   have ⟨his, htend⟩ := trace_recession_tendsto mode rule C.program (C.outputs 0)
-  have hlive : (wireGen rule C.program (C.outputs 0)).isSome = true := by
-    rw [← his 0]
-    exact happrox.1 0 fun _ => le_refl 0
-  cases hgen : wireGen rule C.program (C.outputs 0) with
-  | none => simp [hgen] at hlive
-  | some S =>
-    refine ⟨S, rfl, fun x hx => ?_⟩
-    have h1 := htend S hgen x
-    have h2 : Tendsto
-        (fun M : ℝ =>
-          (evalCircuit mode rule C (fun i => M * x i)).getD 0 / M)
-        atTop (nhds (target x)) := by
-      have hdiff : Tendsto
-          (fun M : ℝ =>
-            |(evalCircuit mode rule C (fun i => M * x i)).getD 0 / M - target x|)
-          atTop (nhds 0) := by
-        refine (happrox.2 x hx).congr' ?_
-        filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-        rw [hhom M hM x hx, ← abs_of_pos hM, ← abs_div, abs_of_pos hM, sub_div,
-          mul_div_cancel_left₀ _ hM.ne']
-      rw [Metric.tendsto_atTop] at hdiff ⊢
-      intro ε hε
-      obtain ⟨M₀, hM₀⟩ := hdiff ε hε
-      exact ⟨M₀, fun M hM => by
-        have := hM₀ M hM
-        simpa only [Real.dist_eq, sub_zero, abs_abs] using this⟩
-    exact tendsto_nhds_unique h1 h2
+  obtain ⟨S, hgen⟩ := Option.isSome_iff_exists.mp <|
+    (his 0).symm.trans (hfin 0 fun _ => le_refl 0)
+  exact ⟨S, hgen, happrox.eq_of_tendsto (fun x hx M hM => hhom M hM x hx)
+    fun x _ => htend S hgen x⟩
 
 /-! ### Support and generic `ℓ₀`-support balanced `+`-gate descent -/
 

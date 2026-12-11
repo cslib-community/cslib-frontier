@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Computability.Distributed.ApproxAgreement.TrimmedMidpoint
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Basic
+public import CslibFrontier.Computability.Distributed.Byzantine.Basic
 public import Mathlib.Algebra.Order.Archimedean.Basic
 import CslibFrontier.Computability.Distributed.AsyncByzantine.Impossibility
+import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
 import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -64,10 +65,9 @@ computing process-dependent halting horizons `H = ⌈log_c(δ(V) / ε)⌉` from 
 
 ## Main definitions
 
-* `Cslib.Distributed.ApproxAgreement.SyncProtocol`: deterministic synchronous protocol over a
-  value domain `V`.
-* `Cslib.Distributed.ApproxAgreement.SyncProtocol.SolvesUnitSyncApproxAgreement`: unit-interval
-  (`x k ∈ [0, 1]`), fixed-horizon (`R`-round) synchronous `ε`-approximate Byzantine agreement.
+* `Cslib.Distributed.ApproxAgreement.SolvesUnitSyncApproxAgreement`: unit-interval
+  (`x k ∈ [0, 1]`), fixed-horizon (`R`-round) synchronous `ε`-approximate Byzantine agreement for
+  `Cslib.Distributed.Byzantine.SyncProtocol P K K S M`.
 * `Cslib.Distributed.ApproxAgreement.syncApproxProtocol`: fixed-horizon synchronous iterative
   `multisetMidTrim` protocol (`3 * t < Fintype.card P`), after Algorithm $S_0$ of
   [DolevLynchPinterStarkWeihl1986].
@@ -87,7 +87,7 @@ computing process-dependent halting horizons `H = ⌈log_c(δ(V) / ε)⌉` from 
   `Cslib.Distributed.ApproxAgreement.syncApproxProtocol_abs_decision_sub_le`: arbitrary-interval
   convex-hull validity and `(hi - lo) / 2 ^ R` contraction of `syncApproxProtocol` for
   `3 * t < Fintype.card P`.
-* `Cslib.Distributed.ApproxAgreement.SyncProtocol.not_solvesUnitSyncApproxAgreement`: unit-interval
+* `Cslib.Distributed.ApproxAgreement.not_solvesUnitSyncApproxAgreement`: unit-interval
   synchronous impossibility for `2 ≤ Fintype.card P ≤ 3 * t` and `ε < 1`.
 * `Cslib.Distributed.ApproxAgreement.exists_solvesUnitSyncApproxAgreement_iff`: sharp threshold
   `Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P` for `SolvesUnitSyncApproxAgreement` (`0 < ε < 1`).
@@ -115,8 +115,9 @@ public section
 namespace Cslib.Distributed.ApproxAgreement
 
 open Cslib Cslib.ωSequence Cslib.Distributed.AsyncByzantine
+open Cslib.Distributed.Byzantine (SyncProtocol)
 
-/-! ### Shared multi-round contraction engine and 3-partition helper -/
+/-! ### Shared multi-round contraction engine -/
 
 section SharedEngine
 
@@ -195,117 +196,14 @@ private lemma exists_one_div_two_pow_le {K : Type*} [Field K] [LinearOrder K]
   obtain ⟨R, hR⟩ := exists_pow_lt_of_lt_one hε (by norm_num : (1 / 2 : K) < 1)
   exact ⟨R, one_div_pow (2 : K) R ▸ hR.le⟩
 
-/-- Split `P` (`2 ≤ |P| ≤ 3 * t`) into three residue-modulo-`3` groups of size at most `t` each,
-with designated witnesses in groups `0` and `2` (group `1` may be empty when `|P| = 2`). -/
-private lemma exists_three_group_fn {P : Type*} [Fintype P] {t : ℕ}
-    (h2 : 2 ≤ Fintype.card P) (h3 : Fintype.card P ≤ 3 * t) :
-    ∃ (g : P → Fin 3) (a c : P),
-      (∀ k : Fin 3, (Finset.univ.filter fun i => g i = k).card ≤ t) ∧
-      g a = 0 ∧ g c = 2 := by
-  classical
-  let e := Fintype.equivFin P
-  let g : P → Fin 3 := fun i => ⟨2 * (e i : ℕ) % 3, Nat.mod_lt _ (by omega)⟩
-  refine ⟨g, e.symm ⟨0, by omega⟩, e.symm ⟨1, by omega⟩, fun k => ?_, ?_, ?_⟩
-  · calc (Finset.univ.filter fun i => g i = k).card
-        ≤ (Finset.range t).card := Finset.card_le_card_of_injOn (fun i => (e i : ℕ) / 3) ?_ ?_
-      _ = t := Finset.card_range t
-    · exact fun i _ =>
-        Finset.mem_coe.2 (Finset.mem_range.2 (Nat.div_lt_of_lt_mul ((e i).isLt.trans_le h3)))
-    · rintro i hi j hj (hij : (e i : ℕ) / 3 = (e j : ℕ) / 3)
-      simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq, g,
-        Fin.ext_iff] at hi hj
-      exact e.injective (Fin.ext (by omega))
-  · exact Fin.ext (by simp only [g, Equiv.apply_symm_apply, Fin.val_zero, Nat.mul_zero])
-  · exact Fin.ext (by simp only [g, Equiv.apply_symm_apply]; omega)
-
 end SharedEngine
 
 /-! ### Part 1: Synchronous approximate Byzantine agreement (`3 * t < |P|`) -/
 
-/-- A deterministic synchronous message-passing protocol on the complete graph of processes `P`
-with inputs and outputs in `V` (extending `Cslib.Distributed.Byzantine.Protocol` from `Bool` to an
-arbitrary value domain `V`). -/
-structure SyncProtocol (P V State Msg : Type*) where
-  /-- Initial state of process `i` on input `v : V`. -/
-  init : P → V → State
-  /-- `send r i s j`: message sent by process `i` in state `s` to `j` in round `r + 1`. -/
-  send : ℕ → P → State → P → Msg
-  /-- `update r i s m`: state of `i` after round `r + 1` upon receiving `m j` from each `j`. -/
-  update : ℕ → P → State → (P → Msg) → State
-  /-- Output value read off from state `s` of process `i`. -/
-  output : P → State → V
+section SyncSpec
 
-namespace SyncProtocol
-
-variable {P V S M : Type*} [DecidableEq P] (π : SyncProtocol P V S M)
-
-/-- State of process `i` after `r` synchronous rounds on input vector `x` when processes in `F` are
-faulty and faulty `j` sends `adv r j i` to `i` in round `r + 1`. -/
-@[expose] def state (F : Finset P) (adv : ℕ → P → P → M) (x : P → V) : ℕ → P → S
-  | 0, i => π.init i (x i)
-  | r + 1, i => π.update r i (state F adv x r i)
-      (fun j => if j ∈ F then adv r j i else π.send r j (state F adv x r j) i)
-
-/-- Output decision of process `i` after `R` rounds. -/
-@[expose] def decision (F : Finset P) (adv : ℕ → P → P → M) (x : P → V) (R : ℕ) (i : P) : V :=
-  π.output i (π.state F adv x R i)
-
-/-- State after `r` rounds against a *rushing* adversary `strat` that inspects the global state
-after round `r` before choosing faulty round-`(r + 1)` messages. -/
-@[expose] def adaptiveState (F : Finset P) (strat : ℕ → (P → S) → P → P → M) (x : P → V) :
-    ℕ → P → S
-  | 0, i => π.init i (x i)
-  | r + 1, i => π.update r i (adaptiveState F strat x r i)
-      (fun j => if j ∈ F then strat r (adaptiveState F strat x r) j i
-        else π.send r j (adaptiveState F strat x r j) i)
-
-/-- A rushing adversary in a deterministic synchronous run is equivalent to the fixed message table
-of messages it sends along that run. -/
-theorem adaptiveState_eq_state (F : Finset P) (strat : ℕ → (P → S) → P → P → M) (x : P → V) :
-    ∀ r, π.adaptiveState F strat x r =
-      π.state F (fun r j i => strat r (π.adaptiveState F strat x r) j i) x r
-  | 0 => rfl
-  | r + 1 => funext fun i => by
-    simp only [adaptiveState, state, ← adaptiveState_eq_state F strat x r]
-
-omit [DecidableEq P] in
-/-- Run of `π` on a covering network `(label, input, nbr)`. -/
-@[expose] def coverState {N : Type*} (label : N → P) (input : N → V) (nbr : N → P → N) :
-    ℕ → N → S
-  | 0, a => π.init (label a) (input a)
-  | r + 1, a => π.update r (label a) (coverState label input nbr r a)
-      (fun j => π.send r j (coverState label input nbr r (nbr a j)) (label a))
-
-/-- **Covering lemma** for value-domain synchronous protocols
-([Fischer, Lynch and Merritt][FischerLynchMerritt1985]). -/
-theorem state_eq_coverState {N : Type*} (label : N → P) (input : N → V) (nbr : N → P → N)
-    (F : Finset P) (adv : ℕ → P → P → M) (x : P → V) (e : P → N)
-    (hlabel : ∀ i ∉ F, label (e i) = i) (hinput : ∀ i ∉ F, input (e i) = x i)
-    (hnbr : ∀ i ∉ F, ∀ j ∉ F, nbr (e i) j = e j)
-    (hadv : ∀ r, ∀ i ∉ F, ∀ j ∈ F,
-      adv r j i = π.send r j (π.coverState label input nbr r (nbr (e i) j)) i) :
-    ∀ r, ∀ i ∉ F, π.state F adv x r i = π.coverState label input nbr r (e i)
-  | 0, i, hi => by simp only [state, coverState, hlabel i hi, hinput i hi]
-  | r + 1, i, hi => by
-    simp only [state, coverState, hlabel i hi]
-    congr 1
-    · exact state_eq_coverState label input nbr F adv x e hlabel hinput hnbr hadv r i hi
-    · funext j
-      split_ifs with hj
-      · exact hadv r i hi j hj
-      · rw [state_eq_coverState label input nbr F adv x e hlabel hinput hnbr hadv r j hj,
-          hnbr i hi j hj]
-
-/-- Zero-communication protocol in which each process outputs its own input. -/
-@[expose] def ownInput (P V : Type*) : SyncProtocol P V V PUnit where
-  init _ v := v
-  send _ _ _ _ := .unit
-  update _ _ s _ := s
-  output _ s := s
-
-section Spec
-
-variable {K : Type*} [Field K] [LinearOrder K] (πK : SyncProtocol P K S M)
+variable {P K S M : Type*} [DecidableEq P] [Field K] [LinearOrder K]
+  (πK : SyncProtocol P K K S M)
 
 /-- Unit-interval, fixed-horizon synchronous `ε`-approximate Byzantine agreement (a
 `[0, 1]`-bounded, fixed-round milestone step toward `#7116`, after Section 3 and Section 7, p. 516
@@ -325,16 +223,16 @@ structure SolvesUnitSyncApproxAgreement (t R : ℕ) (ε : K) : Prop where
     (∀ k ∉ F, x k ∈ Set.Icc 0 1) →
     ∀ i ∉ F, ∀ j ∉ F, |πK.decision F adv x R i - πK.decision F adv x R j| ≤ ε
 
-theorem SolvesUnitSyncApproxAgreement.mono {πK : SyncProtocol P K S M} {t t' R : ℕ} {ε ε' : K}
-    (h : πK.SolvesUnitSyncApproxAgreement t R ε) (ht : t' ≤ t) (hε : ε ≤ ε') :
-    πK.SolvesUnitSyncApproxAgreement t' R ε' where
+theorem SolvesUnitSyncApproxAgreement.mono {πK : SyncProtocol P K K S M} {t t' R : ℕ} {ε ε' : K}
+    (h : SolvesUnitSyncApproxAgreement πK t R ε) (ht : t' ≤ t) (hε : ε ≤ ε') :
+    SolvesUnitSyncApproxAgreement πK t' R ε' where
   validity F hF := h.validity F (hF.trans ht)
   agreement F hF adv x hx i hi j hj := (h.agreement F (hF.trans ht) adv x hx i hi j hj).trans hε
 
 /-- Unit-interval fixed-horizon synchronous approximate agreement guarantees also hold against
 rushing adversaries. -/
-theorem SolvesUnitSyncApproxAgreement.adaptive {πK : SyncProtocol P K S M} {t R : ℕ} {ε : K}
-    (h : πK.SolvesUnitSyncApproxAgreement t R ε) {F : Finset P} (hF : F.card ≤ t)
+theorem SolvesUnitSyncApproxAgreement.adaptive {πK : SyncProtocol P K K S M} {t R : ℕ} {ε : K}
+    (h : SolvesUnitSyncApproxAgreement πK t R ε) {F : Finset P} (hF : F.card ≤ t)
     (strat : ℕ → (P → S) → P → P → M) (x : P → K) (hx : ∀ k ∉ F, x k ∈ Set.Icc 0 1) :
     (∀ lo hi, (∀ k ∉ F, x k ∈ Set.Icc lo hi) →
       ∀ i ∉ F, πK.output i (πK.adaptiveState F strat x R i) ∈ Set.Icc lo hi) ∧
@@ -346,64 +244,38 @@ theorem SolvesUnitSyncApproxAgreement.adaptive {πK : SyncProtocol P K S M} {t R
 
 theorem solvesUnitSyncApproxAgreement_ownInput [IsStrictOrderedRing K] [Subsingleton P]
     (t R : ℕ) {ε : K} (hε : 0 ≤ ε) :
-    (ownInput P K).SolvesUnitSyncApproxAgreement t R ε := by
-  have hstate (F adv) (x : P → K) (r) : ∀ i, (ownInput P K).state F adv x r i = x i := by
+    SolvesUnitSyncApproxAgreement (SyncProtocol.ownInput P K) t R ε := by
+  have hstate (F adv) (x : P → K) (r) :
+      ∀ i, (SyncProtocol.ownInput P K).state F adv x r i = x i := by
     induction r with | zero => exact fun _ => rfl | succ _ ih => exact ih
   refine ⟨fun F _ adv x _ _ _ hIcc i hi => ?_, fun _ _ _ _ _ i _ j _ =>
     by simpa only [Subsingleton.elim i j, sub_self, abs_zero] using hε⟩
-  rw [decision, hstate]
+  rw [SyncProtocol.decision, hstate]
   exact hIcc i hi
 
 /-- **Covering impossibility for unit-interval synchronous `ε`-approximate Byzantine agreement**
 (`ε < 1`): if `P` splits into three groups of size at most `t` with witnesses `a` in group `0` and
-`c` in group `2`, no protocol achieves `SolvesUnitSyncApproxAgreement t R ε` for `ε < 1` (in
+`c` in group `2`, no protocol achieves `SolvesUnitSyncApproxAgreement πK t R ε` for `ε < 1` (in
 particular for `ε < 1 / 2`), adapting [Fischer, Lynch and Merritt][FischerLynchMerritt1985]. -/
 theorem not_solvesUnitSyncApproxAgreement_of_partition [Fintype P] [IsStrictOrderedRing K]
     {t R : ℕ} {ε : K} (hε : ε < 1) (g : P → Fin 3)
     (hcard : ∀ k : Fin 3, (Finset.univ.filter fun i => g i = k).card ≤ t)
     {a c : P} (ha : g a = 0) (hc : g c = 2) :
-    ¬ πK.SolvesUnitSyncApproxAgreement t R ε := by
+    ¬ SolvesUnitSyncApproxAgreement πK t R ε := by
   intro h
-  let bitVal : Bool → K := fun b => if b then 1 else 0
-  have hbit_Icc (b : Bool) : bitVal b ∈ Set.Icc (0 : K) 1 := by cases b <;> simp [bitVal]
-  let cross : P → P → Bool := fun i j => decide ((g i = 0 ∧ g j = 2) ∨ (g i = 2 ∧ g j = 0))
-  let nbr : P × Bool → P → P × Bool := fun p j => (j, p.2 ^^ cross p.1 j)
-  let cover := πK.coverState Prod.fst (bitVal ∘ Prod.snd) nbr
-  let grp : Fin 3 → Finset P := fun k => Finset.univ.filter fun i => g i = k
-  let adv : (P → Bool) → ℕ → P → P → M := fun σ r j i =>
-    πK.send r j (cover r (nbr (i, σ i) j)) i
-  have hmem (k j) : j ∉ grp k ↔ g j ≠ k := by simp [grp]
-  have key (k : Fin 3) (σ : P → Bool)
-      (hσ : ∀ i j, g i ≠ k → g j ≠ k → (σ i ^^ cross i j) = σ j) (i : P) (hi : g i ≠ k) :
-      πK.decision (grp k) (adv σ) (bitVal ∘ σ) R i = πK.output i (cover R (i, σ i)) := by
-    rw [decision, state_eq_coverState πK Prod.fst (bitVal ∘ Prod.snd) nbr (grp k) (adv σ)
-      (bitVal ∘ σ) (fun i => (i, σ i)) (fun _ _ => rfl) (fun _ _ => rfl) ?_
-      (fun _ _ _ _ _ => rfl) R i ((hmem k i).mpr hi)]
-    exact fun i' hi' j' hj' =>
-      Prod.ext rfl (hσ i' j' ((hmem k i').mp hi') ((hmem k j').mp hj'))
-  have hconst (k : Fin 3) (b : Bool) (i : P) (hi : g i ≠ k)
-      (hcross : ∀ i j, g i ≠ k → g j ≠ k → cross i j = false) :
-      πK.output i (cover R (i, b)) = bitVal b := by
-    have hm := h.validity (grp k) (hcard k) (adv fun _ => b) (bitVal ∘ fun _ => b) (bitVal b)
-      (bitVal b) (fun _ _ => hbit_Icc b) (fun _ _ => ⟨le_rfl, le_rfl⟩) i ((hmem k i).mpr hi)
-    rw [key k (fun _ => b) (fun i j hi hj => by simp [hcross i j hi hj]) i hi] at hm
-    exact le_antisymm hm.2 hm.1
-  -- Group `0` faulty, all inputs `0`: convex hull `[0, 0]` forces `C₀` to output `0`.
-  have h₀ := hconst 0 false c (by rw [hc]; decide) fun i j hi hj => by simp [cross, hi, hj]
-  -- Group `2` faulty, all inputs `1`: convex hull `[1, 1]` forces `A₁` to output `1`.
-  have h₂ := hconst 2 true a (by rw [ha]; decide) fun i j hi hj => by simp [cross, hi, hj]
-  -- Group `1` faulty, group `0` input `1`, group `2` input `0`: `A₁` and `C₀` disagree by `1`.
-  have hfin : ∀ u v : Fin 3, u ≠ 1 → v ≠ 1 →
-      (decide (u = 0) ^^ decide ((u = 0 ∧ v = 2) ∨ (u = 2 ∧ v = 0))) = decide (v = 0) := by
-    decide
-  let σ₁ : P → Bool := fun i => decide (g i = 0)
-  have h₁ := h.agreement (grp 1) (hcard 1) (adv σ₁) (bitVal ∘ σ₁)
-    (fun k _ => hbit_Icc (σ₁ k))
-    a ((hmem 1 a).mpr (by rw [ha]; decide)) c ((hmem 1 c).mpr (by rw [hc]; decide))
-  rw [key 1 σ₁ (fun i j hi hj => hfin _ _ hi hj) a (by rw [ha]; decide),
-    key 1 σ₁ (fun i j hi hj => hfin _ _ hi hj) c (by rw [hc]; decide)] at h₁
-  simp only [σ₁, ha, hc, Fin.reduceEq, decide_true, decide_false, h₂, h₀, bitVal,
-    ↓reduceIte, Bool.false_eq_true, sub_zero, abs_one] at h₁
+  obtain ⟨adv₀, adv₁, adv₂, hst₂, hst₀⟩ := πK.exists_hexagon_adv g (0 : K) 1
+  have hmem (k j) : j ∉ ({i | g i = k} : Finset P) ↔ g j ≠ k := by simp
+  have h₀ := h.validity _ (hcard 0) adv₀ (fun _ => 0) 0 0
+    (fun _ _ => ⟨le_rfl, zero_le_one⟩) (fun _ _ => ⟨le_rfl, le_rfl⟩) c ((hmem 0 c).2 (by simp [hc]))
+  have h₂ := h.validity _ (hcard 2) adv₂ (fun _ => 1) 1 1
+    (fun _ _ => ⟨zero_le_one, le_rfl⟩) (fun _ _ => ⟨le_rfl, le_rfl⟩) a ((hmem 2 a).2 (by simp [ha]))
+  have h₁ := h.agreement _ (hcard 1) adv₁ (fun j => if g j = 0 then (1 : K) else 0)
+    (fun _ _ => by split_ifs <;> simp) a ((hmem 1 a).2 (by simp [ha]))
+    c ((hmem 1 c).2 (by simp [hc]))
+  have hc0 := le_antisymm h₀.2 h₀.1
+  have ha1 := le_antisymm h₂.2 h₂.1
+  simp only [SyncProtocol.decision] at hc0 ha1 h₁
+  rw [← hst₀ R a ha, ← hst₂ R c hc, ha1, hc0, sub_zero, abs_one] at h₁
   linarith
 
 /-- **No unit-interval synchronous `ε`-approximate Byzantine agreement for `2 ≤ |P| ≤ 3 * t` and
@@ -413,13 +285,11 @@ theorem not_solvesUnitSyncApproxAgreement_of_partition [Fintype P] [IsStrictOrde
 `SolvesUnitSyncApproxAgreement` (including `|P| = 2` via an empty middle group). -/
 theorem not_solvesUnitSyncApproxAgreement [Fintype P] [IsStrictOrderedRing K]
     {t R : ℕ} {ε : K} (h2 : 2 ≤ Fintype.card P) (h3 : Fintype.card P ≤ 3 * t) (hε : ε < 1) :
-    ¬ πK.SolvesUnitSyncApproxAgreement t R ε := by
-  obtain ⟨g, a, c, hcard, ha, hc⟩ := exists_three_group_fn h2 h3
-  exact πK.not_solvesUnitSyncApproxAgreement_of_partition hε g hcard ha hc
+    ¬ SolvesUnitSyncApproxAgreement πK t R ε := by
+  obtain ⟨g, a, c, hcard, ha, hc⟩ := Byzantine.exists_three_partition h2 h3
+  exact not_solvesUnitSyncApproxAgreement_of_partition πK hε g hcard ha hc
 
-end Spec
-
-end SyncProtocol
+end SyncSpec
 
 /-- **Fixed-horizon synchronous iterative trimmed-midpoint protocol** (step after the nonterminating
 Algorithm $S_0$ in Section 3, p. 506 of
@@ -428,7 +298,7 @@ in place of `f_{t, t}` and evaluated at a caller-chosen horizon `R` rather than 
 input-dependent halting tag): in each round every process broadcasts its current estimate, collects
 the `|P|` values received, and moves to `multisetMidTrim t`. -/
 @[expose] def syncApproxProtocol (P K : Type*) [Fintype P] [Field K] [LinearOrder K] (t : ℕ) :
-    SyncProtocol P K K K where
+    SyncProtocol P K K K K where
   init _ v := v
   send _ _ s _ := s
   update _ _ _ m := multisetMidTrim t (Finset.univ.val.map m)
@@ -497,7 +367,7 @@ theorem syncApproxProtocol_abs_decision_sub_le {t : ℕ} (h3t : 3 * t < Fintype.
 `SolvesUnitSyncApproxAgreement t R ε`. -/
 theorem solvesUnitSyncApproxAgreement_syncApprox {t R : ℕ} {ε : K}
     (h3t : 3 * t < Fintype.card P) (hR : (1 : K) / 2 ^ R ≤ ε) :
-    (syncApproxProtocol P K t).SolvesUnitSyncApproxAgreement t R ε where
+    SolvesUnitSyncApproxAgreement (syncApproxProtocol P K t) t R ε where
   validity _ hF adv x _ _ _ hIcc _ hiF :=
     syncApproxProtocol_decision_mem_Icc h3t hF adv x hIcc R hiF
   agreement _ hF adv x hx _ hiF _ hjF :=
@@ -512,23 +382,23 @@ accuracy `0 < ε < 1`, a deterministic synchronous protocol on `P` solving
 `SolvesUnitSyncApproxAgreement t R ε` for some fixed horizon `R` exists **if and only if**
 `Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P`. The degenerate `|P| ≤ 1` branch is witnessed by
 `SyncProtocol.ownInput`; `3 * t < |P|` sufficiency is witnessed by `syncApproxProtocol`; and
-necessity for `2 ≤ |P| ≤ 3 * t` follows from `SyncProtocol.not_solvesUnitSyncApproxAgreement`
+necessity for `2 ≤ |P| ≤ 3 * t` follows from `not_solvesUnitSyncApproxAgreement`
 adapting [Fischer, Lynch and Merritt][FischerLynchMerritt1985]. -/
 theorem exists_solvesUnitSyncApproxAgreement_iff.{u} (P : Type*) (K : Type u)
     [Fintype P] [DecidableEq P]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K] [Archimedean K]
     (t : ℕ) {ε : K} (hε0 : 0 < ε) (hε1 : ε < 1) :
-    (∃ (S M : Type u) (π : SyncProtocol P K S M) (R : ℕ),
-      π.SolvesUnitSyncApproxAgreement t R ε) ↔
+    (∃ (S M : Type u) (π : SyncProtocol P K K S M) (R : ℕ),
+      SolvesUnitSyncApproxAgreement π t R ε) ↔
       Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P := by
   constructor
   · rintro ⟨S, M, π, R, hsol⟩
     by_contra! h
-    exact π.not_solvesUnitSyncApproxAgreement (by omega) h.2 hε1 hsol
+    exact not_solvesUnitSyncApproxAgreement π (by omega) h.2 hε1 hsol
   · rintro (h1 | h3t)
     · have : Subsingleton P := Fintype.card_le_one_iff_subsingleton.mp h1
       exact ⟨K, PUnit.{u + 1}, SyncProtocol.ownInput P K, 0,
-        SyncProtocol.solvesUnitSyncApproxAgreement_ownInput t 0 hε0.le⟩
+        solvesUnitSyncApproxAgreement_ownInput t 0 hε0.le⟩
     · obtain ⟨R, hR⟩ := exists_one_div_two_pow_le hε0
       exact ⟨K, K, syncApproxProtocol P K t, R, solvesUnitSyncApproxAgreement_syncApprox h3t hR⟩
 
@@ -858,7 +728,7 @@ theorem not_solvesUnitAsyncApproxAgreement_of_partition [Fintype P] [IsStrictOrd
 theorem not_solvesUnitAsyncApproxAgreement [Fintype P] [IsStrictOrderedRing K]
     {t : ℕ} {ε : K} (h2 : 2 ≤ Fintype.card P) (h3 : Fintype.card P ≤ 3 * t) (hε : ε < 1) :
     ¬ πK.SolvesUnitAsyncApproxAgreement t ε := by
-  obtain ⟨g, a₀, c₀, hcard, ha₀, hc₀⟩ := exists_three_group_fn h2 h3
+  obtain ⟨g, a₀, c₀, hcard, ha₀, hc₀⟩ := Byzantine.exists_three_partition h2 h3
   let grp : Fin 3 → Finset P := fun k => Finset.univ.filter fun i => g i = k
   have hdisj : ∀ k₁ k₂ : Fin 3, k₁ ≠ k₂ → Disjoint (grp k₁) (grp k₂) := fun k₁ k₂ hne =>
     Finset.disjoint_filter.mpr fun _ _ h₁ h₂ => hne (h₁.symm.trans h₂)

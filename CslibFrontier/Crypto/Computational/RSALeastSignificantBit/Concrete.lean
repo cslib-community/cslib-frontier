@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.RSAHalfPredicate
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Quantitative average-case RSA least-significant-bit and half-predicate bounds
@@ -23,9 +25,10 @@ quantitative average-case union bounds relating `Cslib.Crypto.rsaInversionGame` 
 
 Resource model and source conventions:
 * **Original full-residue bound vs. Katz–Lindell Theorem 12.31 and Boneh–Shoup Exercise 12.21:**
-  Katz–Lindell Theorem 12.31 (Section 12.5.3, pp. 443–445) bounds unit-LSB prediction by `1/2 +`
-  negligible error, and Boneh–Shoup Exercise 12.21 (pp. 519–520) addresses exact always-correct
-  half-predicate prediction. Here we prove a quantitative union bound over `N.size ≤ maxBits`
+  Katz–Lindell Theorem 12.31 (Section 12.5.3, pp. 443–445; locator not verified) bounds unit-LSB
+  prediction by `1/2 +` negligible error, and Boneh–Shoup Exercise 12.21 (pp. 519–520) addresses
+  exact always-correct half-predicate prediction. Here we prove a quantitative union bound over
+  `N.size ≤ maxBits`
   doubling queries on full residues `Fin N`:
   `1 ≤ succProbability (rsaInversionGame gen A n) + maxBits * (1 - succProbability predGame)`,
   yielding `succProbability predGame ≤ 1 - (1 - ε_rsa) / maxBits` in the high-accuracy regime
@@ -52,7 +55,7 @@ Resource model and source conventions:
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 12.5.3, Theorem 12.31, pp. 443–445.
+  Section 12.5.3, Theorem 12.31, pp. 443–445 (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Exercise 12.21, pp. 519–520.
 -/
@@ -107,12 +110,8 @@ private theorem eval_mapM_cons_apply {α β : Type} (f : α → ProbComp β)
     ProbComp.eval ((a :: list).mapM f) (y :: ys) =
       ProbComp.eval (f a) y * ProbComp.eval (list.mapM f) ys := by
   rw [List.mapM_cons]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply,
-    List.cons.injEq]
-  rw [tsum_eq_single y (fun b hb => by simp [hb.symm])]
-  congr 1
-  rw [tsum_eq_single ys (fun bs hbs => by simp [hbs.symm])]
-  simp
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+  exact Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => List.cons.inj h
 
 private theorem one_le_eval_mapM_add_sum_false {α : Type}
     (f : α → ProbComp Bool) (g : α → Bool) :
@@ -304,13 +303,7 @@ private theorem one_le_succProbability_of_desc_bound
         _ = _ := by rw [mul_add, mul_left_comm]
     · simp only [PMF.mem_support_iff, not_not] at hmem
       simp [hmem]
-  have hnn := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)⟩) henn
-  rw [ENNReal.toNNReal_one, ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast] at hnn
-  simpa only [Game.failProbability_eq] using hnn
+  ennreal_to_nnreal [Game.failProbability_eq, Game.succProbability] using henn
 
 private theorem succProbability_le_of_one_le_add_mul {s r : ℝ≥0} {m : ℕ}
     (hs1 : s ≤ 1) (hm : 0 < m) (h1 : (1 : ℝ≥0) ≤ r + (m : ℝ≥0) * (1 - s)) :
