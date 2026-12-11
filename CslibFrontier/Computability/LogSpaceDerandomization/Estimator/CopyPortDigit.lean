@@ -11,7 +11,8 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Curs
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorMaxExpr
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorCallSpace
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
-public import CslibFrontier.Computability.StreamArithmetic.NumProc
+public import CslibFrontier.Computability.StreamArithmetic.NumSchedule
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcGuard
 
 /-!
 # Port digits of a copy descriptor
@@ -19,7 +20,8 @@ public import CslibFrontier.Computability.StreamArithmetic.NumProc
 A contributing copy descriptor reads the earlier row at the parent of its source. At that
 parent it also obtains the source detectors used for the copy weight. A primary copy
 uses weight one, so its arithmetic expression has no detector leaves. The same weighted
-product is used for the parent line of a reward vector.
+product is used for the parent line of a reward vector. The guarded numeric root
+reuses the signed-digit schedule and charges its local frame and outgoing request.
 
 ## Main results
 
@@ -96,14 +98,90 @@ private def copyWeightExpr (primary : Bool) (rounds : ℕ) : NumExpr CopyWeighte
 def copyWeightedExpr (primary : Bool) (rounds : ℕ) : NumExpr CopyWeightedInput :=
   .mul (.leaf .value) (copyWeightExpr primary rounds)
 
-private def operand (value : ℕ → Dig) (detector : ℕ → ℕ → Dig) : CopyWeightedInput → ℕ → Dig
+/-- Interpret the value and indexed detector leaves of the copy expression. -/
+def CopyWeightedInput.readDigit (value : ℕ → Dig) (detector : ℕ → ℕ → Dig) :
+    CopyWeightedInput → ℕ → Dig
   | .value => value
   | .detector i => detector i
 
 /-- Multiply an earlier value by the copy weight, preserving the value's output unit. -/
 noncomputable def copyWeightedDigits (primary : Bool) (rounds : ℕ) (value : ℕ → Dig)
     (detector : ℕ → ℕ → Dig) (t : ℕ) : Dig :=
-  NumCtx.dig (operand value detector) ⟨.main (copyWeightedExpr primary rounds), t, 0⟩
+  NumCtx.dig (CopyWeightedInput.readDigit value detector)
+    ⟨.main (copyWeightedExpr primary rounds), t, 0⟩
+
+open NumExpr Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
+/-- Start the existing copy expression when the descriptor has selected a parent and
+an earlier row. A rejected copy answers zero without any numeric or lower-row requests. -/
+noncomputable def copyWeightedRootProc (primary : Bool) (rounds : ℕ) :
+    let e := copyWeightedExpr primary rounds
+    Proc (encPair encBool (encScheduleContext e)) (encScheduledRequest e) encDig encDig :=
+  let e := copyWeightedExpr primary rounds
+  let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
+  ((ScheduleContext.proc root).comap Prod.snd
+    (snd encBool (encScheduleContext e))).guard zeroDig (fst encBool (encScheduleContext e))
+
+open NumExpr Turing.MultiTapeTM in
+/-- The guarded root produces the same signed digit as the copy expression. The child
+answers specify the existing arithmetic tree, with both value and detector leaves read
+at the parent cursor. If the root is disabled it makes no assumptions on those answers. -/
+theorem copyWeightedRootProc_runsTo {S : Type} (primary enabled : Bool) (rounds cap t : ℕ)
+    (ht : t ≤ cap) (value : ℕ → Dig) (detector : ℕ → ℕ → Dig) (s : S) :
+    let e := copyWeightedExpr primary rounds
+    let ctx := ScheduleContext.root e cap t
+    let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
+    let proc := copyWeightedRootProc primary rounds
+    ∀ (oracle : Option e.OperandCall → S → Dig × S),
+      (enabled = true → ∀ q live,
+        oracle q live = ScheduledNode.answer root t 0
+          (fun input j state => (CopyWeightedInput.readDigit value detector input j, state))
+          q live) →
+      proc.raw.RunsTo (enabled, ctx) oracle (proc.start (enabled, ctx), none) s
+        (if enabled then copyWeightedDigits primary rounds value detector t else zeroDig, s) := by
+  intro e ctx root proc oracle agree
+  have run := proc.runsTo_raw (enabled, ctx) oracle s
+  suffices result : (proc.script (enabled, ctx)).run oracle s =
+      (if enabled then copyWeightedDigits primary rounds value detector t else zeroDig, s) by
+    exact result ▸ run
+  dsimp only [proc, copyWeightedRootProc]
+  rw [Proc.run_guard]
+  cases enabled with
+  | false => rfl
+  | true =>
+    have oracleEq : oracle = ScheduledNode.answer root t 0
+        (fun i j state => (CopyWeightedInput.readDigit value detector i j, state)) := by
+      funext q live
+      exact agree rfl q live
+    rw [oracleEq, Proc.script_comap]
+    change ((ScheduleContext.proc root).script ctx).run
+      (ScheduledNode.answer root ctx.place ctx.outer
+        (fun i j state => (CopyWeightedInput.readDigit value detector i j, state))) s = _
+    rw [ScheduleContext.run_proc root ctx rfl ht (Nat.zero_le _)]
+    exact NumCtx.run_eq_dig (CopyWeightedInput.readDigit value detector) (fun _ _ => rfl) _
+
+open NumExpr Turing.MultiTapeTM in
+/-- Each outgoing copy request descends in the numeric schedule and fits the unary
+cap. A disabled root cannot suspend. The charge includes the local saved state and
+twice the encoded operand request. -/
+theorem copyWeightedRootProc_charge (primary : Bool) (rounds : ℕ) :
+    let e := copyWeightedExpr primary rounds
+    let proc := copyWeightedRootProc primary rounds
+    ∃ C : ℕ, ∀ {enabled : Bool} {cap t : ℕ} {q : Option e.OperandCall} {z : proc.Z},
+      t + e.height * gapBound e ≤ cap →
+      proc.Saves (enabled, ScheduleContext.root e cap t) z q →
+      enabled = true ∧ ((ScheduleContext.root e cap t).step q).Legal cap (gapBound e) ∧
+        ((ScheduleContext.root e cap t).step q).rank < (ScheduleContext.root e cap t).rank ∧
+        (proc.enc z).length + 2 * (encScheduledRequest e q).length ≤ 66 * cap + C := by
+  intro e proc
+  obtain ⟨C, charge⟩ := ScheduleContext.saved_call_charge e
+  refine ⟨C, fun {enabled cap t q z} room saved => ?_⟩
+  let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
+  let ctx := ScheduleContext.root e cap t
+  change (if enabled then (ScheduleContext.proc root).Saves ctx z q else False) at saved
+  cases enabled with
+  | false => exact False.elim saved
+  | true =>
+    exact ⟨rfl, charge (ScheduleContext.root_legal e room) rfl saved⟩
 
 /-- The weighted digits represent a row port or a reward at the parent in its original unit.
 Detector streams need only agree for a nonprimary copy. -/
@@ -117,7 +195,7 @@ theorem copyWeightedDigits_value {P : ℕ} (i : Fin (concreteParams.m + 1))
     U * streamVal (fun t =>
       (copyWeightedDigits (decide (i = 0)) concreteParams.k value detector t).val) =
         copyWeightFn i (maxVec V concreteParams.k σ z) * v := by
-  let a o := streamVal fun t => (operand value detector o t).val
+  let a o := streamVal fun t => (CopyWeightedInput.readDigit value detector o t).val
   let W := copyWeightExpr (decide (i = 0)) concreteParams.k
   have hw : W.Valid a ∧ W.eval a = copyWeightFn i (maxVec V concreteParams.k σ z) := by
     by_cases hi : i = 0

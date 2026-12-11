@@ -91,6 +91,57 @@ noncomputable def Desc.portDigits {α : Type} {enc : α ↪ List Bool} (D : Desc
         (fun l => read.vector (call.sourceDetectorCall l) parent)
     else fun _ => zeroDig
 
+open NumExpr Turing.MultiTapeTM in
+/-- The guarded numeric root reads the copy row and source detectors at the entered
+parent. Rejection by the source symbol or descriptor prelude returns the prescribed
+zero digit without consulting those lower computations. -/
+theorem Desc.copyPortDigit_runsTo {α S : Type} {enc : α ↪ List Bool}
+    (D : Desc concreteParams.m) (F : PairedTimeLayerFamily enc) (a : α) (c : ℕ)
+    (p : EstimatorParams) (τ : RowTaskData concreteParams.m) (N M d P : ℕ) (σ : EnvData 3)
+    (x : ℕ) (read : DescriptorRead concreteParams.m) {i j : Fin (concreteParams.m + 1)}
+    (hk : D.kind = .copy i j) (cap t : ℕ) (ht : t ≤ cap) (s : S) :
+    let first := D.firstRowCall p τ concreteParams.k N M d P σ
+    let move := copyEnter concreteParams.m i x
+    let e := copyWeightedExpr (decide (i = 0)) concreteParams.k
+    let ctx := ScheduleContext.root e cap t
+    let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
+    let args := (move.1 && first.isSome, ctx)
+    let proc := copyWeightedRootProc (decide (i = 0)) concreteParams.k
+    ∀ (oracle : Option e.OperandCall → S → Dig × S),
+      (∀ child, move.1 = true → first = some child → child.clock + d ≤ M → ∀ q live,
+        oracle q live = ScheduledNode.answer root t 0
+          (fun input k state =>
+            (CopyWeightedInput.readDigit (read.row child move.2)
+              (fun l => read.vector (child.sourceDetectorCall l) move.2) input k, state))
+          q live) →
+      proc.raw.RunsTo args oracle (proc.start args, none) s
+        (D.portDigits F a c p τ N M d P σ x read t, s) := by
+  intro first move e ctx root args proc oracle agree
+  let value := first.elim (fun _ => zeroDig) fun child => read.row child move.2
+  let detector := first.elim (fun _ _ => zeroDig) fun child l =>
+    read.vector (child.sourceDetectorCall l) move.2
+  have ran := copyWeightedRootProc_runsTo (decide (i = 0)) args.1 concreteParams.k cap t
+    ht value detector s oracle (by
+      intro enabled
+      obtain ⟨entered, present⟩ := Bool.and_eq_true_iff.mp enabled
+      obtain ⟨child, hchild⟩ := Option.isSome_iff_exists.mp present
+      have lower := D.firstRowCall_budget_add_slack_le p τ concreteParams.k N M d P σ hchild
+      simpa only [value, detector, hchild, Option.elim_some] using
+        agree child entered hchild lower)
+  have digit : D.portDigits F a c p τ N M d P σ x read t =
+      if args.1 then copyWeightedDigits (decide (i = 0)) concreteParams.k value detector t
+        else zeroDig := by
+    change D.portDigits F a c p τ N M d P σ x read t =
+      if move.1 && first.isSome then
+        copyWeightedDigits (decide (i = 0)) concreteParams.k value detector t else zeroDig
+    unfold Desc.portDigits
+    rw [hk]
+    change (if move.1 then first.elim (fun _ => zeroDig) (fun child =>
+      copyWeightedDigits (decide (i = 0)) concreteParams.k (read.row child move.2)
+        (fun l => read.vector (child.sourceDetectorCall l) move.2)) else fun _ => zeroDig) t = _
+    cases move.1 <;> cases hf : first <;> simp [hf, value, detector]
+  exact digit.symm ▸ ran
+
 /-- The exact descriptor's operand is read directly from the base port. -/
 theorem Desc.portDigits_of_exact {α : Type} {enc : α ↪ List Bool}
     (D : Desc concreteParams.m) (F : PairedTimeLayerFamily enc) (a : α) (c : ℕ)

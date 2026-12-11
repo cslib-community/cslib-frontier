@@ -3402,3 +3402,15 @@ example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
       0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
       (fun _ : Unit => 3) (budget_const 3) t previous () []).1
   exact ⟨selected 9 false, selected 9 true, selected 0 true⟩
+
+open Cslib.SignedDigitStream NumExpr Turing.MultiTapeTM in
+-- A rejected copy answers zero even if a numeric callback would change the shared state.
+example :
+    let e := copyWeightedExpr false concreteParams.k
+    let ctx := ScheduleContext.root e 2 1
+    let k := copyWeightedRootProc false concreteParams.k
+    let read : Option e.OperandCall → ℕ → Dig × ℕ := fun _ s => (toDig 1, s + 1)
+    k.raw.RunsTo (false, ctx) read (k.start (false, ctx), none) 5 (zeroDig, 5) := by
+  dsimp only
+  exact copyWeightedRootProc_runsTo false false concreteParams.k 2 1 (by decide)
+    (fun _ => toDig 1) (fun _ _ => toDig 1) 5 _ (by simp)
