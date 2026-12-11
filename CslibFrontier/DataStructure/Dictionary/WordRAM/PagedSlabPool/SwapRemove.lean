@@ -13,7 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PagedSlabPool.View
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Paged Slab Pool: Swap-Remove and Tail-Page Reclamation
@@ -137,11 +137,10 @@ private structure SwapSlotUpdate (c : SlabPoolConfig) (g : ℕ → ℕ × ℕ) (
       v.ar (v.cp (cl * c.maxPages + ((sl cl).length - 1) / (g cl).1) * c.pageCells +
         ((sl cl).length - 1) % (g cl).1 * (g cl).2 + j)
   owner_keep : ∀ cl' < c.numClasses, ∀ k' < (sl cl').length, (cl' ≠ cl ∨ k' ≠ k) →
-    k' < (Function.update sl cl (swapRemove (sl cl) k) cl').length →
     ow' (v.cp (cl' * c.maxPages + k' / (g cl').1) * c.maxSlabsPerPage + k' % (g cl').1) =
       v.ow (v.cp (cl' * c.maxPages + k' / (g cl').1) * c.maxSlabsPerPage + k' % (g cl').1)
   cell_keep : ∀ cl' < c.numClasses, ∀ k' < (sl cl').length, (cl' ≠ cl ∨ k' ≠ k) →
-    k' < (Function.update sl cl (swapRemove (sl cl) k) cl').length → ∀ j < (g cl').2,
+    ∀ j < (g cl').2,
     ar' (v.cp (cl' * c.maxPages + k' / (g cl').1) * c.pageCells +
         k' % (g cl').1 * (g cl').2 + j) =
       v.ar (v.cp (cl' * c.maxPages + k' / (g cl').1) * c.pageCells +
@@ -204,12 +203,13 @@ private theorem framedTriple_copyCellLoop {v : SlabView} {srcBase dstBase sc : �
     (hdst_lt j hj)).mono le_rfl fun () t' ⟨hfr', hwf', hv'⟩ => ?_
   refine ⟨hfr'.trans hfr_t, hwf', Function.update ar' (dstBase + j) (ar' (srcBase + j)),
     hv', fun idx hidx hne => ?_, fun j' hj' => ?_⟩
-  · rw [Function.update_of_ne (hne j (Nat.lt_succ_self j))]
+  · update_simp [hne j (Nat.lt_succ_self j)]
     exact hkeep idx hidx (fun j' hj' => hne j' (Nat.lt_succ_of_lt hj'))
   · by_cases hji : j' = j
     · subst hji
-      rw [Function.update_self, hkeep _ (hsrc_lt j' hj) (fun k hk => hdisj j' hj k (hk.trans hj))]
-    · rw [Function.update_of_ne (by omega)]
+      update_simp
+      exact hkeep _ (hsrc_lt j' hj) (fun k hk => hdisj j' hj k (hk.trans hj))
+    · update_simp
       exact hcopy j' (by omega)
 
 private theorem slabPoolRep_swapRemove_act_zero {v : SlabView} {m : ℕ → ℕ} {cl k : ℕ}
@@ -350,11 +350,11 @@ private theorem slabPoolRep_swapRemove_slots {v : SlabView} {m : ℕ → ℕ} {c
     have hcp_k' := hcp_eq cl' hcl' _ (div_lt_classPages hk'_old)
     have hpg_k' := hv.physPage_lt hrep hcl' hk'_old
     refine ⟨hslot.owner_lt, hslot.cells_length, ?_, hslot.cell_lt, fun j hj => ?_⟩
-    · rw [hupd.owner_keep cl' hcl' k' hk'_old (not_and_or.mp hreloc) hk',
+    · rw [hupd.owner_keep cl' hcl' k' hk'_old (not_and_or.mp hreloc),
         ← hv.ow_eq _ (slab_owner_idx_lt hgeom hcl' hpg_k'), ← hcp_k']
       exact hslot.owner_eq
     · have hj_sc : j < (g cl').2 := hslot.cells_length ▸ hj
-      rw [hupd.cell_keep cl' hcl' k' hk'_old (not_and_or.mp hreloc) hk' j hj_sc,
+      rw [hupd.cell_keep cl' hcl' k' hk'_old (not_and_or.mp hreloc) j hj_sc,
         ← hv.ar_eq _ (slab_arena_idx_lt hgeom hcl' hpg_k' hj_sc), ← hcp_k']
       exact hslot.cell_eq j hj
 
@@ -375,28 +375,25 @@ private theorem slabPoolRep_swapRemove_view {v : SlabView} {m m' : ℕ → ℕ} 
   have hcp_eq := SlabView.cp_eq_of_rep hrep hv
   have hinj := SlabView.cp_inj_of_rep hrep hcp_eq
   have hpred := classPages_pred (hgeom.spp_pos cl hcl) (Nat.zero_lt_of_lt hk)
+  have hp_old : ∀ cl' p,
+      p < classPages (Function.update sl cl (swapRemove (sl cl) k) cl').length (g cl').1 →
+      p < classPages (sl cl').length (g cl').1 := by
+    intro cl' p hp
+    by_cases h : cl' = cl
+    · subst h
+      simp only [Function.update_self, swapRemove_length] at hp
+      rw [hpred]
+      split_ifs at * <;> omega
+    · simpa [Function.update_of_ne h] using hp
   refine SlabPoolRep.congr_view hgeom hm'
     (slabPoolRep_swapRemove_pool hrep hgeom hv hcl hk) (fun cl' hcl' => ?_)
-    (fun c1 hc1 c2 hc2 p1 hp1 p2 hp2 => hinj c1 hc1 c2 hc2 p1 ?_ p2 ?_)
+    (fun c1 hc1 c2 hc2 p1 hp1 p2 hp2 =>
+      hinj c1 hc1 c2 hc2 p1 (hp_old c1 p1 hp1) p2 (hp_old c2 p2 hp2))
     (slabPoolRep_swapRemove_slots (v := v) hrep hgeom hv hcl hk hcp_eq hupd)
   · by_cases h : cl' = cl
     · subst h
       simp [Function.update_self, swapRemove_length]
     · simp [Function.update_of_ne h, (hv.cc_eq cl' hcl').symm.trans (hrep.clsCount_eq cl' hcl')]
-  · by_cases h : c1 = cl
-    · subst h
-      simp only [Function.update_self, swapRemove_length] at hp1
-      dsimp only
-      rw [hpred]
-      split_ifs at * <;> omega
-    · simpa [Function.update_of_ne h] using hp1
-  · by_cases h : c2 = cl
-    · subst h
-      simp only [Function.update_self, swapRemove_length] at hp2
-      dsimp only
-      rw [hpred]
-      split_ifs at * <;> omega
-    · simpa [Function.update_of_ne h] using hp2
 
 private theorem swapRemove_copy_preserves {a : SlabRemoveArgs} {v : SlabView} {m : ℕ → ℕ}
     {ar' : ℕ → ℕ} (hrep : SlabPoolRep a.cfg g sl m) (hgeom : GeomValid a.cfg g)
@@ -533,16 +530,16 @@ private theorem framedTriple_swapRemoveSlabProg_copy {a : SlabRemoveArgs} {v : S
     exact ⟨by simp [swapRemoveRet, hlt1, kLast, hlast_own_eq], hfr₂.trans hfr₁, hwf₂, _, ar', hv₂,
       fun _ => by simp [pgLast, kLast, hspp, Function.update_self],
       fun _ j hj => by simpa [hspp, hsc] using hcopy j (hsc ▸ hj),
-      fun _ hcl' _ hk' hne _ =>
+      fun _ hcl' _ hk' hne =>
         (swapRemove_copy_preserves hrep hgeom hv hcl hspp hsc hk hkeep' hcl' hk' hne).1,
-      fun _ hcl' _ hk' hne _ =>
+      fun _ hcl' _ hk' hne =>
         (swapRemove_copy_preserves hrep hgeom hv hcl hspp hsc hk hkeep' hcl' hk' hne).2⟩
   · -- Removing the last slot itself requires no relocation writes.
     have hlt1 : ¬(a.k + 1 < (sl a.cl).length) := by omega
     rw [ite_eq_right hlt]
     refine (FramedTriple.pure ⟨by simp [swapRemoveRet, hlt1], rfl, hwf, v.ow, v.ar, hv,
-      fun h => absurd h hlt1, fun h => absurd h hlt1, fun _ _ _ _ _ _ => rfl,
-      fun _ _ _ _ _ _ _ _ => rfl⟩ : Memory.FramedTriple _ _ _ 0 _ _).mono
+      fun h => absurd h hlt1, fun h => absurd h hlt1, fun _ _ _ _ _ => rfl,
+      fun _ _ _ _ _ _ _ => rfl⟩ : Memory.FramedTriple _ _ _ 0 _ _).mono
       (Nat.zero_le _) fun _ _ => id
 
 private theorem framedTriple_swapRemoveSlabProg_reclaim {v : SlabView} {sLast pgLast : ℕ}
@@ -604,7 +601,8 @@ private theorem framedTriple_swapRemoveSlabProg_tail {a : SlabRemoveArgs} {v : S
       s'.frontier = s.frontier ∧ Memory.WellFormed w s' := by
   obtain ⟨ow', ar', hv₁, hupd⟩ := hcopy.ex_maps
   have hkLast_lt_pb : (sl a.cl).length - 1 < 2 ^ a.cfg.ptrBits := by
-    have := slab_cnt_lt_of_div (hspp ▸ hspp_pos) (hspp ▸ hspp_le) hpLast_lt
+    have := ((Nat.div_lt_iff_lt_mul (hspp ▸ hspp_pos)).mp hpLast_lt).trans_le
+      (Nat.mul_le_mul_left _ (hspp ▸ hspp_le))
     exact lt_of_lt_of_le (by omega) (le_of_lt henv.maxSlabs_lt)
   -- Decrement `clsCount[a.cl]` and conditionally reclaim the now-empty tail page.
   obtain ⟨_, s₂, -, -, hw1, -, hfr₂, hwf₂, hv₂⟩ :=
@@ -612,7 +610,7 @@ private theorem framedTriple_swapRemoveSlabProg_tail {a : SlabRemoveArgs} {v : S
   have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
   have hfh_lt : v.fh < 2 ^ a.cfg.ptrBits :=
     lt_of_le_of_lt (hv.fh_eq ▸ (PoolInv.freeHead_le hrep.poolInv).trans
-      (poolInv_bp_le hrep.poolInv)) henv.maxPages_lt
+      hrep.poolInv.bp_le) henv.maxPages_lt
   obtain ⟨_, s₃, -, -, hrec, -, hfr₃, hwf₃, hv₃⟩ :=
     (framedTriple_swapRemoveSlabProg_reclaim henv hwf₂ hall₂ hv₂ hpgLast_lt hfh_lt).exists_eq
   dsimp only [SlabSlot.off, SlabSlot.bits] at hw1
@@ -649,10 +647,7 @@ theorem framedTriple_swapRemoveSlabProg {w : ℕ} {a : SlabRemoveArgs} {g : ℕ 
   have hv : SlabView.Matches c v s.mem := SlabView.ofMem_matches c s.mem
   have hspp_pos := hgeom.spp_pos a.cl hcl
   have hspp_le := hgeom.spp_le a.cl hcl
-  have hmul_le := hgeom.cells_le a.cl hcl
-  have hsc_div : a.sc ≤ c.pageCells / a.spp := by
-    rw [hspp, hsc]
-    stride_omega
+  have hsc_div : a.sc ≤ c.pageCells / a.spp := hspp ▸ hsc ▸ hgeom.sc_le_div hcl
   have hkLast_lt : (sl a.cl).length - 1 < (sl a.cl).length :=
     Nat.sub_lt (Nat.zero_lt_of_lt hk) Nat.one_pos
   have hpLast_lt : ((sl a.cl).length - 1) / a.spp < c.maxPages :=
@@ -715,6 +710,25 @@ private theorem realizes_copyCellLoop :
     fun _ _ _ _ _ ⟨N, hcw, hw, hcb, hsrc, hdst, hN, hfit⟩ k hk _ =>
       ⟨N, hcw, hw, hcb, hsrc k hk, hdst k hk, (hsrc k hk).trans hN, (hdst k hk).trans hN, hfit⟩
 
+private theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
+    (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp)
+    (hcap : Fits w (maxPages * pageCells)) :
+    Fits w (pg * pageCells + s % spp * sc) := by
+  by_cases hpc : pageCells = 0
+  · have : sc = 0 := by
+      rw [hpc, Nat.zero_div] at hsc
+      exact Nat.eq_zero_of_le_zero hsc
+    simp only [hpc, this, Nat.mul_zero, Nat.add_zero]
+    exact Nat.two_pow_pos w
+  · by_cases hsc0 : sc = 0
+    · simp only [hsc0, Nat.mul_zero, Nat.add_zero]
+      exact lt_trans (Nat.mul_lt_mul_of_pos_right hpg (Nat.pos_of_ne_zero hpc)) hcap
+    · have hmul : spp * sc ≤ pageCells :=
+        Nat.mul_comm sc spp ▸ (Nat.le_div_iff_mul_le hspp).mp hsc
+      have h2 : s % spp * sc < pageCells :=
+        (Nat.mul_lt_mul_of_pos_right (Nat.mod_lt s hspp) (Nat.pos_of_ne_zero hsc0)).trans_le hmul
+      exact lt_trans (by simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hpg h2) hcap
+
 /-- Uniform parameter-free `Realizes .exact` certificate for `swapRemoveSlabProg`. -/
 theorem realizes_swapRemoveSlabProg :
     Realizes .exact swapRemoveSlabProg slabRemoveArgsWords WordEncoding.encode
@@ -725,18 +739,29 @@ theorem realizes_swapRemoveSlabProg :
     | exact h.w_eq | exact h.w_pos | exact h.ptrBits_le
     | exact ⟨d.cfg.maxPages, h.maxPages_lt, by omega, h.freeNextEnd_fits⟩
     | exact h.fits.wordFits 0 rfl
-    | exact h.clsCountSafe (by omega)
-    | exact h.clsPageSafe (mul_add_lt_mul_of_lt (by omega) (by omega))
-    | exact h.ownerSafe
-        (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
+    | (refine h.slotSafe .clsCount ?_
+       dsimp only [SlabSlot.len]
+       omega)
+    | (refine h.slotSafe .clsPage ?_
+       dsimp only [SlabSlot.len]
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega))
+    | (refine h.slotSafe .owner ?_
+       dsimp only [SlabSlot.len]
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega)
+         (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
     | exact ⟨d.cfg.maxPages * d.cfg.pageCells, h.w_eq, h.w_pos, h.cellBits_le,
         fun j hj => slab_arena_idx_lt_total (by omega) (by omega) (by omega) hj,
         fun j hj => slab_arena_idx_lt_total (by omega) (by omega) (by omega) hj,
         h.arenaCap_fits, by simpa only [← h.w_eq, SlabPoolConfig.region] using h.fits 6⟩
-    | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
-    | exact lt_trans
-        (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
-        h.maxSlabs_fits
+    | (refine lt_trans ?_ h.clsPageCap_fits
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega))
+    | (refine lt_trans ?_ h.maxSlabs_fits
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega)
+         (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
     | exact slab_arena_base_fits (by omega) (by omega) (by omega) h.arenaCap_fits
     | fits [h.maxPages_fits, h.maxSlabs_fits]
     | omega

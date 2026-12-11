@@ -99,6 +99,15 @@ private abbrev allocPageCount (g : ℕ → ℕ × ℕ) (sl : ℕ → List SlabEn
   if cl' = cl then classPages ((sl cl).length + 1) (g cl).1
   else classPages (sl cl').length (g cl').1
 
+private theorem activePagesView_congr_count {cp : ℕ → ℕ} {lenA lenB : ℕ → ℕ}
+    (hlen : ∀ cl', lenA cl' = lenB cl') :
+    activePagesView c lenA cp = activePagesView c lenB cp := by
+  ext x
+  simp only [activePagesView, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
+  constructor <;> rintro ⟨cl, hcl, q, hq, rfl⟩ <;> refine ⟨cl, hcl, q, ?_, rfl⟩
+  · rwa [← hlen cl]
+  · rwa [hlen cl]
+
 /-- Intermediate state established after acquiring (or reusing) the target page `pg` for a new
 slab in class `cl`, before writing the slab owner and incremented class count. -/
 private structure AllocPagePost (w : ℕ) (c : SlabPoolConfig) (g : ℕ → ℕ × ℕ)
@@ -327,7 +336,7 @@ private theorem slab_alloc_getPage_fresh {s : Memory.State} {cl spp : ℕ}
     (hcp₂ _ hcp_idx).trans (Function.update_self _ _ _), fun cl' hcl' k' hk' => ?_,
     fun i hi => (hv₂.ar_eq i hi).trans (har₁ i hi),
     fun i hi => (hv₂.ow_eq i hi).trans (hown₁ i hi)⟩
-  · have hbp_le := poolInv_bp_le hpool₁
+  · have hbp_le := hpool₁.bp_le
     rw [slab_alloc_activePages_eq hrep hgeom hcl hspp hmod hp_lt hcp₁ hcp₂,
       ← (SlabView.ofMem_matches c s₂.mem).fh_eq, ← (SlabView.ofMem_matches c s₂.mem).bp_eq,
       hv₂.fh_eq, hv₂.bp_eq]
@@ -358,13 +367,13 @@ private theorem slab_alloc_getPage_reuse {s : Memory.State} {cl spp : ℕ}
       (((c.base, c.clsPageOff), (c.ptrBits, c.w)), cl * c.maxPages + (sl cl).length / spp))
       9 c.footprint fun pg s' => AllocPagePost w c g sl s cl spp pg s' := by
   have hp_lt_cp : (sl cl).length / (g cl).1 < classPages (sl cl).length (g cl).1 :=
-    classPages_lt_of_mod_ne_zero (hgeom.spp_pos cl hcl) (hspp ▸ hmod)
+    div_lt_classPages_of_mod_ne_zero (hgeom.spp_pos cl hcl) (hspp ▸ hmod)
   have hp_lt : (sl cl).length / spp < c.maxPages :=
     hspp ▸ lt_of_lt_of_le hp_lt_cp (hrep.classPages_le_maxPages hcl)
   have hcp_idx : cl * c.maxPages + (sl cl).length / spp < c.numClasses * c.maxPages := by nlinarith
   have hpg_lt : readPacked (c.base + c.clsPageOff) c.ptrBits c.w s.mem
       (cl * c.maxPages + (sl cl).length / spp) < c.maxPages := by
-    refine poolInv_mem_lt hrep.poolInv ?_
+    refine hrep.poolInv.mem_lt ?_
     simp only [activePages, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
     exact ⟨cl, hcl, (sl cl).length / (g cl).1, hp_lt_cp, by rw [← hspp]⟩
   have hr := framedTriple_slabRead .clsPage henv hall hcp_idx
@@ -446,7 +455,7 @@ private theorem slabPoolRep_alloc_slot_old {v : SlabView} {m : ℕ → ℕ} {cl 
       omega
     · exact hk_old
   have hpg_lt : v.cp (cl' * c.maxPages + k' / (g cl').1) < c.maxPages := by
-    refine poolInv_mem_lt hpool ?_
+    refine hpool.mem_lt ?_
     simp only [activePagesView, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
     exact ⟨cl', hcl', k' / (g cl').1, (hcp_len cl') ▸ div_lt_classPages hk'_sl, rfl⟩
   have hinj_sl' : ClsPageInj c (fun cl => classPages (sl' cl).length (g cl).1) v.cp :=
@@ -604,10 +613,11 @@ theorem framedTriple_allocSlabProg {w : ℕ} {a : SlabAllocArgs} {g : ℕ → �
   have hp_lt : (sl a.cl).length / a.spp < a.cfg.maxPages := by
     by_cases hm : (sl a.cl).length % a.spp = 0
     · exact div_lt_maxPages_of_total hcl hspp hspp_pos hm (hquota hm)
-    · exact hspp ▸ lt_of_lt_of_le (classPages_lt_of_mod_ne_zero hspp_pos (hspp ▸ hm))
+    · exact hspp ▸ lt_of_lt_of_le (div_lt_classPages_of_mod_ne_zero hspp_pos (hspp ▸ hm))
         (hrep.classPages_le_maxPages hcl)
   have hcnt_lt : (sl a.cl).length < a.cfg.maxPages * a.cfg.maxSlabsPerPage :=
-    slab_cnt_lt_of_div (hspp ▸ hspp_pos) (hspp ▸ hspp_le) hp_lt
+    ((Nat.div_lt_iff_lt_mul (hspp ▸ hspp_pos)).mp hp_lt).trans_le
+      (Nat.mul_le_mul_left _ (hspp ▸ hspp_le))
   -- Read `clsCount[a.cl]`, acquire/reuse the target page, and finish with owner/count writes.
   dsimp only [allocSlabProg]
   rw [ite_eq_left ⟨hcl, hspp ▸ hspp_pos, hspp ▸ hspp_le⟩]
@@ -645,14 +655,25 @@ theorem realizes_allocSlabProg :
   all_goals first
     | exact h.w_eq | exact h.w_pos | exact h.ptrBits_le | exact h.maxPages_lt
     | exact h.fits.wordFits 0 rfl | exact h.fits.wordFits 1 rfl | exact h.freeNextEnd_fits
-    | exact h.clsCountSafe (by omega)
-    | exact h.clsPageSafe (mul_add_lt_mul_of_lt (by omega) (by omega))
-    | exact h.ownerSafe
-        (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
-    | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
-    | exact lt_trans
-        (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
-        h.maxSlabs_fits
+    | (refine h.slotSafe .clsCount ?_
+       dsimp only [SlabSlot.len]
+       omega)
+    | (refine h.slotSafe .clsPage ?_
+       dsimp only [SlabSlot.len]
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega))
+    | (refine h.slotSafe .owner ?_
+       dsimp only [SlabSlot.len]
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega)
+         (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
+    | (refine lt_trans ?_ h.clsPageCap_fits
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega))
+    | (refine lt_trans ?_ h.maxSlabs_fits
+       rw [Nat.mul_comm]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega)
+         (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
     | fits [h.maxPages_fits, h.maxSlabs_fits]
     | omega
 

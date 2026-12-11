@@ -125,26 +125,7 @@ class-page table `cp`. -/
     ∀ p₁ < pageCount cl₁, ∀ p₂ < pageCount cl₂,
     cp (cl₁ * c.maxPages + p₁) = cp (cl₂ * c.maxPages + p₂) → cl₁ = cl₂ ∧ p₁ = p₂
 
-theorem activePagesView_congr_count {c : SlabPoolConfig} {cp : ℕ → ℕ} {lenA lenB : ℕ → ℕ}
-    (hlen : ∀ cl', lenA cl' = lenB cl') :
-    activePagesView c lenA cp = activePagesView c lenB cp := by
-  ext x
-  simp only [activePagesView, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
-  constructor <;> rintro ⟨cl, hcl, q, hq, rfl⟩ <;> refine ⟨cl, hcl, q, ?_, rfl⟩
-  · rwa [← hlen cl]
-  · rwa [hlen cl]
-
-/-! ## `PoolInv` and Index-Bound Helpers -/
-
-theorem poolInv_bp_le {cap : ℕ} {act : Finset ℕ} {fh bp : ℕ} {next : ℕ → ℕ}
-    (hpool : PoolInv cap act fh bp next) : bp ≤ cap := by
-  rcases hpool with ⟨_, _, _, _, hbp, _⟩
-  exact hbp
-
-theorem poolInv_mem_lt {cap : ℕ} {act : Finset ℕ} {fh bp : ℕ} {next : ℕ → ℕ}
-    (hpool : PoolInv cap act fh bp next) {x : ℕ} (hx : x ∈ act) : x < cap := by
-  rcases hpool with ⟨_, _, _, hact, hbp, _⟩
-  exact lt_of_lt_of_le (hact x hx) hbp
+/-! ## View and Index-Bound Helpers -/
 
 section ViewLemmas
 
@@ -165,7 +146,7 @@ theorem SlabPoolRep.physPage_lt (hrep : SlabPoolRep c g sl m)
     {cl k : ℕ} (hcl : cl < c.numClasses) (hk : k < (sl cl).length) :
     readPacked (c.base + c.clsPageOff) c.ptrBits c.w m (cl * c.maxPages + k / (g cl).1) <
       c.maxPages := by
-  refine poolInv_mem_lt hrep.poolInv ?_
+  refine hrep.poolInv.mem_lt ?_
   simp only [activePages, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
   exact ⟨cl, hcl, k / (g cl).1, div_lt_classPages hk, rfl⟩
 
@@ -176,7 +157,7 @@ private theorem SlabView.cp_le_maxPages
     ∀ cl < c.numClasses, classPages (sl cl).length (g cl).1 ≤ c.maxPages := by
   intro cl hcl
   have hcard : #(activePagesView c (fun cl => classPages (sl cl).length (g cl).1) v.cp) ≤
-      c.maxPages := hpool.card_le.trans (poolInv_bp_le hpool)
+      c.maxPages := hpool.card_le.trans hpool.bp_le
   have hid : #(Finset.range (classPages (sl cl).length (g cl).1)) =
       classPages (sl cl).length (g cl).1 := Finset.card_range _
   have hinj_cl : Set.InjOn (fun p => v.cp (cl * c.maxPages + p))
@@ -219,7 +200,7 @@ theorem SlabPoolRep.poolInv_view (hrep : SlabPoolRep c g sl m) (hv : SlabView.Ma
     PoolInv c.maxPages (activePages c g sl m) v.fh v.bp v.fn := by
   rw [← hv.fh_eq, ← hv.bp_eq]
   exact hrep.poolInv.congr_next
-    (fun x hx _ => hv.fn_eq x (lt_of_lt_of_le hx (poolInv_bp_le hrep.poolInv)))
+    (fun x hx _ => hv.fn_eq x (lt_of_lt_of_le hx hrep.poolInv.bp_le))
 
 theorem SlabPoolRep.congr_view (hgeom : GeomValid c g) (hm : SlabView.Matches c v m)
     (hpool : PoolInv c.maxPages
@@ -230,7 +211,7 @@ theorem SlabPoolRep.congr_view (hgeom : GeomValid c g) (hm : SlabView.Matches c 
       SlabSlotRep c v.ow v.ar (v.cp (cl * c.maxPages + k / (g cl).1)) (k % (g cl).1) (g cl).2
         (sl cl)[k]) :
     SlabPoolRep c g sl m := by
-  have hbp_le := poolInv_bp_le hpool
+  have hbp_le := hpool.bp_le
   have hcp_le := SlabView.cp_le_maxPages hpool hinj
   have hcp_eq : ∀ cl < c.numClasses, ∀ p < classPages (sl cl).length (g cl).1,
       readPacked (c.base + c.clsPageOff) c.ptrBits c.w m (cl * c.maxPages + p) =
@@ -253,7 +234,7 @@ theorem SlabPoolRep.congr_view (hgeom : GeomValid c g) (hm : SlabView.Matches c 
     have hmul_le := hgeom.cells_le cl hcl
     have hp_lt := div_lt_classPages (spp := (g cl).1) hk
     have hpg_lt : v.cp (cl * c.maxPages + k / (g cl).1) < c.maxPages := by
-      refine poolInv_mem_lt hpool ?_
+      refine hpool.mem_lt ?_
       simp only [activePagesView, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
       exact ⟨cl, hcl, k / (g cl).1, hp_lt, rfl⟩
     have hs_lt : k % (g cl).1 < (g cl).1 := Nat.mod_lt k hspp_pos
@@ -281,7 +262,7 @@ theorem SlabView.cp_inj_of_rep (hrep : SlabPoolRep c g sl m)
   fun c1 hc1 c2 hc2 p1 hp1 p2 hp2 heq => hrep.clsPage_inj c1 hc1 c2 hc2 p1 hp1 p2 hp2
     ((hcp_eq c1 hc1 p1 hp1).trans (heq.trans (hcp_eq c2 hc2 p2 hp2).symm))
 
-theorem SlabView.Matches.physPage_lt (hrep : SlabPoolRep c g sl m) (hv : SlabView.Matches c v m)
+theorem SlabView.Matches.physPage_lt (hv : SlabView.Matches c v m) (hrep : SlabPoolRep c g sl m)
     {cl k : ℕ} (hcl : cl < c.numClasses) (hk : k < (sl cl).length) :
     v.cp (cl * c.maxPages + k / (g cl).1) < c.maxPages := by
   rw [← hv.cp_eq _ (hrep.clsPage_idx_lt hcl hk)]
@@ -475,37 +456,12 @@ theorem framedTriple_slabWrite {w : ℕ} {c : SlabPoolConfig} {v : SlabView}
 
 /-! ## Word-RAM Realization Safety Helpers -/
 
-theorem slab_cnt_lt_of_div {cnt spp maxP maxS : ℕ} (hspp_pos : 0 < spp)
-    (hspp_le : spp ≤ maxS) (hp : cnt / spp < maxP) : cnt < maxP * maxS := by
-  have h1 : cnt < maxP * spp := by stride_omega
-  stride_omega
-
-theorem mul_add_lt_mul_of_lt {a A b B : ℕ} (ha : a < A) (hb : b < B) :
-    a * B + b < A * B := by stride_omega
-
 theorem slab_arena_idx_lt_total {pg s spp sc pageCells maxPages j : ℕ}
     (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp) (hj : j < sc) :
     pg * pageCells + s % spp * sc + j < maxPages * pageCells := by
   have hmul : spp * sc ≤ pageCells := by stride_omega
   have h2 : s % spp * sc + j < pageCells := by stride_omega
   stride_omega
-
-theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
-    (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp)
-    (hcap : Fits w (maxPages * pageCells)) :
-    Fits w (pg * pageCells + s % spp * sc) := by
-  by_cases hpc : pageCells = 0
-  · have : sc = 0 := by
-      rw [hpc, Nat.zero_div] at hsc
-      exact Nat.eq_zero_of_le_zero hsc
-    simp only [hpc, this, Nat.mul_zero, Nat.add_zero]
-    exact Nat.two_pow_pos w
-  · by_cases hsc0 : sc = 0
-    · simp only [hsc0, Nat.mul_zero, Nat.add_zero]
-      exact lt_trans (mul_add_lt_mul_of_lt hpg (Nat.pos_of_ne_zero hpc)) hcap
-    · have hmul : spp * sc ≤ pageCells := by stride_omega
-      have h2 : s % spp * sc < pageCells := by stride_omega
-      exact lt_trans (mul_add_lt_mul_of_lt hpg h2) hcap
 
 section EnvSafety
 
@@ -522,28 +478,11 @@ theorem SlabPoolEnv.freeNextEnd_fits (h : SlabPoolEnv w c) :
     Fits w (c.base + c.freeNextOff + packedWords c.maxPages c.ptrBits w) := by
   simpa only [h.w_eq, SlabPoolConfig.region] using h.fits 2
 
-theorem SlabPoolEnv.clsCountSafe (h : SlabPoolEnv w c) {cl : ℕ} (hcl : cl < c.numClasses) :
-    ∃ N', w = c.w ∧ 0 < w ∧ c.ptrBits ≤ w ∧ cl < N' ∧
-      c.base + c.clsCountOff + packedWords N' c.ptrBits w < 2 ^ w :=
-  h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 3 rfl hcl
-
-theorem SlabPoolEnv.clsPageSafe (h : SlabPoolEnv w c) {idx : ℕ}
-    (hidx : idx < c.numClasses * c.maxPages) :
-    ∃ N', w = c.w ∧ 0 < w ∧ c.ptrBits ≤ w ∧ idx < N' ∧
-      c.base + c.clsPageOff + packedWords N' c.ptrBits w < 2 ^ w :=
-  h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl hidx
-
-theorem SlabPoolEnv.ownerSafe (h : SlabPoolEnv w c) {idx : ℕ}
-    (hidx : idx < c.maxPages * c.maxSlabsPerPage) :
-    ∃ N', w = c.w ∧ 0 < w ∧ c.ownerBits ≤ w ∧ idx < N' ∧
-      c.base + c.ownerOff + packedWords N' c.ownerBits w < 2 ^ w :=
-  h.fits.packedSafe h.w_eq.symm h.w_pos h.ownerBits_le 5 rfl hidx
-
-theorem SlabPoolEnv.arenaSafe (h : SlabPoolEnv w c) {idx : ℕ}
-    (hidx : idx < c.maxPages * c.pageCells) :
-    ∃ N', w = c.w ∧ 0 < w ∧ c.cellBits ≤ w ∧ idx < N' ∧
-      c.base + c.arenaOff + packedWords N' c.cellBits w < 2 ^ w :=
-  h.fits.packedSafe h.w_eq.symm h.w_pos h.cellBits_le 6 rfl hidx
+theorem SlabPoolEnv.slotSafe (h : SlabPoolEnv w c) (sl : SlabSlot) {idx : ℕ}
+    (hidx : idx < sl.len c) :
+    ∃ N', w = c.w ∧ 0 < w ∧ sl.bits c ≤ w ∧ idx < N' ∧
+      c.base + sl.off c + packedWords N' (sl.bits c) w < 2 ^ w :=
+  h.fits.packedSafe h.w_eq.symm h.w_pos (sl.bits_le h) sl.reg (sl.reg_eq c) hidx
 
 end EnvSafety
 

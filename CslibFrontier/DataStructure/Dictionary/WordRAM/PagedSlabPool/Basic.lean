@@ -145,7 +145,7 @@ theorem div_eq_classPages_of_mod_eq_zero {cnt spp : ℕ} (hspp : 0 < spp)
     omega
 
 /-- When `cnt` is not a multiple of `spp`, its quotient lies strictly below `classPages cnt spp`. -/
-theorem classPages_lt_of_mod_ne_zero {cnt spp : ℕ} (hspp : 0 < spp)
+theorem div_lt_classPages_of_mod_ne_zero {cnt spp : ℕ} (hspp : 0 < spp)
     (hmod : cnt % spp ≠ 0) : cnt / spp < classPages cnt spp := by
   have h0 : cnt ≠ 0 := by
     intro h
@@ -449,6 +449,12 @@ structure GeomValid (c : SlabPoolConfig) (g : ℕ → ℕ × ℕ) : Prop where
   /-- Every valid class's slabs fit within `c.pageCells` cells per page. -/
   cells_le : ∀ cl < c.numClasses, (g cl).1 * (g cl).2 ≤ c.pageCells
 
+theorem GeomValid.sc_le_div {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
+    (hgeom : GeomValid c g) {cl : ℕ} (hcl : cl < c.numClasses) :
+    (g cl).2 ≤ c.pageCells / (g cl).1 :=
+  (Nat.le_div_iff_mul_le (hgeom.spp_pos cl hcl)).mpr
+    (Nat.mul_comm _ _ ▸ hgeom.cells_le cl hcl)
+
 /-- Total pages allocated across size classes `0 .. n - 1`. -/
 @[expose] def totalPages (n : ℕ) (g : ℕ → ℕ × ℕ) (sl : ℕ → List SlabEntry) : ℕ :=
   ∑ cl ∈ Finset.range n, classPages (sl cl).length (g cl).1
@@ -529,9 +535,8 @@ theorem SlabPoolRep.card_activePages_eq_totalPages (hrep : SlabPoolRep c g sl m)
 theorem SlabPoolRep.classPages_le_maxPages (hrep : SlabPoolRep c g sl m)
     {cl : ℕ} (hcl : cl < c.numClasses) :
     classPages (sl cl).length (g cl).1 ≤ c.maxPages := by
-  have hcard : #(activePages c g sl m) ≤ c.maxPages := by
-    rcases hrep.poolInv with ⟨_, _, _, _, hbp, _⟩
-    exact hrep.poolInv.card_le.trans hbp
+  have hcard : #(activePages c g sl m) ≤ c.maxPages :=
+    hrep.poolInv.card_le.trans hrep.poolInv.bp_le
   rw [hrep.card_activePages_eq_totalPages] at hcard
   exact (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hcl)).trans hcard
 
@@ -591,9 +596,8 @@ theorem SlabPoolRep.congr_mem (hw : 0 < c.w) (hgeom : GeomValid c g)
       hrep.clsPage_inj cl₁ h1 cl₂ h2 p₁ hp1 p₂ hp2 (by
         rw [hcp_eq cl₁ h1 p₁ hp1, hcp_eq cl₂ h2 p₂ hp2, heq]),
     fun cl hcl k hk => ?_⟩
-  · rcases hrep.poolInv with ⟨_, _, _, _, hbp_le, _⟩
-    rw [← hact_eq, ← hag.fh_eq, ← hag.bp_eq]
-    exact hrep.poolInv.congr_next (fun x hx _ => hag.fn_eq x (lt_of_lt_of_le hx hbp_le))
+  · rw [← hact_eq, ← hag.fh_eq, ← hag.bp_eq]
+    exact hrep.poolInv.congr_next (fun x hx _ => hag.fn_eq x (lt_of_lt_of_le hx hrep.poolInv.bp_le))
   · have hslot := hrep.slot_rep cl hcl k hk
     have hspp_pos := hgeom.spp_pos cl hcl
     have hspp_le := hgeom.spp_le cl hcl
@@ -604,8 +608,7 @@ theorem SlabPoolRep.congr_mem (hw : 0 < c.w) (hgeom : GeomValid c g)
           (cl * c.maxPages + k / (g cl).1) ∈ activePages c g sl m₁ := by
         simp only [activePages, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
         exact ⟨cl, hcl, k / (g cl).1, div_lt_classPages hk, rfl⟩
-      rcases hrep.poolInv with ⟨_, _, _, hact, hbp_le, _⟩
-      exact lt_of_lt_of_le (hact _ hm) hbp_le
+      exact hrep.poolInv.mem_lt hm
     have hs_lt : k % (g cl).1 < (g cl).1 := Nat.mod_lt k hspp_pos
     have hown_idx : readPacked (c.base + c.clsPageOff) c.ptrBits c.w m₁
         (cl * c.maxPages + k / (g cl).1) * c.maxSlabsPerPage + k % (g cl).1 <
