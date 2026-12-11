@@ -40,7 +40,8 @@ Formalizes Shmyrev's bid-polytope convex program ([Shmyrev2009]) and the Birnbau
    `LinearFisherMarket.IsEquilibrium` from `CslibFrontier/GameTheory/Market/EisenbergGale.lean`
    are equivalent (`isMinOn_shmyrevObjective_iff_isShmyrevKKT`,
    `isMinOn_shmyrevObjective_iff_isEquilibrium`, `isEquilibrium_iff_isMinOn_shmyrevObjective`),
-   with a general-supply rescaling corollary (`isEquilibrium_of_isMinOn_shmyrevObjective_mul_supply`).
+   with a general-supply rescaling corollary
+   (`isEquilibrium_of_isMinOn_shmyrevObjective_mul_supply`).
 3. **Proportional response as KL mirror descent (`ProportionalResponse`):**
    The proportional response update `proportionalResponseStep M b` (with zero-denominator boundary
    fallback keeping `bidPolytope M` invariant) preserves `bidPolytope M` and exact bid support,
@@ -54,9 +55,10 @@ Formalizes Shmyrev's bid-polytope convex program ([Shmyrev2009]) and the Birnbau
    By the log-sum inequality, `shmyrevObjective M` is `1`-smooth relative to negative entropy
    (`shmyrevObjective_relativeSmooth`), yielding per-step objective monotonicity
    (`shmyrevObjective_proportionalResponseStep_le`) and the Birnbaum–Devanur–Xiao convergence bound
-   `shmyrevObjective M (proportionalResponse M b₀ T) - shmyrevObjective M bStar ≤ bidKL bStar b₀ / T`
-   (`shmyrevObjective_proportionalResponse_le_div`, and `totalBudget * log |G| / T` from uniform
-   bids `uniformBids M` via `shmyrevObjective_proportionalResponse_uniformBids_le`).
+   `shmyrevObjective M (proportionalResponse M b₀ T) - shmyrevObjective M bStar ≤`
+   `bidKL bStar b₀ / T` (`shmyrevObjective_proportionalResponse_le_div`, and
+   `totalBudget * log |G| / T` from uniform bids `uniformBids M` via
+   `shmyrevObjective_proportionalResponse_uniformBids_le`).
 
 ## Main definitions
 
@@ -1494,7 +1496,8 @@ theorem shmyrevObjective_proportionalResponseStep_le {M : LinearFisherMarket I G
 /-- **Birnbaum–Devanur–Xiao `O(1/T)` objective convergence** ([BirnbaumDevanurXiao2011],
 Theorem 3 / Theorem 10): for any initial bid `b₀ ∈ bidPolytope M` and comparator
 `bStar ∈ bidPolytope M` with `supp(bStar) ⊆ supp(b₀)`, and any horizon `T > 0`,
-`shmyrevObjective M (proportionalResponse M b₀ T) - shmyrevObjective M bStar ≤ bidKL bStar b₀ / T`. -/
+`shmyrevObjective M (proportionalResponse M b₀ T) - shmyrevObjective M bStar ≤`
+`bidKL bStar b₀ / T`. -/
 theorem shmyrevObjective_proportionalResponse_le_div {M : LinearFisherMarket I G}
     {b₀ bStar : I → G → ℝ} (hb₀ : b₀ ∈ bidPolytope M) (hbStar : bStar ∈ bidPolytope M)
     (hsupp : ∀ i g, 0 < bStar i g → 0 < b₀ i g) {T : ℕ} (hT : 0 < T) :
@@ -1571,7 +1574,8 @@ theorem shmyrevObjective_proportionalResponse_le_div {M : LinearFisherMarket I G
         bregmanDiv_bidNegEntropy_eq_bidKL hbStar.1 (hb_mem T).1 (hsupp_star T)]
       exact bidKL_nonneg hbStar.1 (hb_mem T).1 (hsupp_star T))
     hstep
-  simp only [x, u, b, proportionalResponse_zero, shmyrevObjectiveEuc, ofBidSpace_toBidSpace] at hconv
+  simp only [x, u, b, proportionalResponse_zero, shmyrevObjectiveEuc,
+    ofBidSpace_toBidSpace] at hconv
   rw [bregmanDiv_bidNegEntropy_eq_bidKL hbStar.1 hb₀.1 hsupp, mul_one] at hconv
   exact hconv
 

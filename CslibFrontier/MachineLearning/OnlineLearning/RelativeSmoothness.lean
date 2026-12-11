@@ -24,7 +24,8 @@ Proves the **no-Lipschitz Bregman mirror descent** convergence rate for convex o
 
 When the mirror descent step `IsOMDStep K gradψ η (gradf x) x x'` uses step size `0 < η` with
 `η * L ≤ 1` and nonnegative Bregman divergences, the three-point identity yields both:
-* **Per-step objective monotonicity** (`bregman_relative_smooth_mono_step`): `f (x (t + 1)) ≤ f (x t)`.
+* **Per-step objective monotonicity** (`bregman_relative_smooth_mono_step`):
+  `f (x (t + 1)) ≤ f (x t)`.
 * **Three-point optimality progress** (`bregman_relative_smooth_step_le`):
   `η * (f (x (t + 1)) - f u) ≤ bregmanDiv ψ gradψ u (x t) - bregmanDiv ψ gradψ u (x (t + 1))`.
 * **`O(1/T)` last-iterate convergence** (`bregman_relative_smooth_convergence_le`,
@@ -44,7 +45,7 @@ When the mirror descent step `IsOMDStep K gradψ η (gradf x) x x'` uses step si
   `Cslib.MachineLearning.OnlineLearning.OCO.bregman_relative_smooth_antitone`: descent monotonicity
   along iterates.
 * `Cslib.MachineLearning.OnlineLearning.OCO.bregman_relative_smooth_convergence_le`,
-  `Cslib.MachineLearning.OnlineLearning.OCO.bregman_relative_smooth_convergence_le_of_isRelativelySmoothOn`:
+  `bregman_relative_smooth_convergence_le_of_isRelativelySmoothOn`:
   `O(1/T)` last-iterate objective convergence rate.
 
 ## References
@@ -178,7 +179,7 @@ theorem bregman_relative_smooth_convergence_le {K : Set E} {ψ : E → ℝ} {gra
   rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul,
     sum_range_sub_adj (fun t => bregmanDiv ψ gradψ u (x t)) T] at hsum
   have hden : 0 < (T : ℝ) * η := mul_pos (Nat.cast_pos.mpr hT) hη
-  rw [le_div_iff₀ hden, mul_comm (f (x T) - f u), ← mul_assoc]
+  rw [le_div_iff₀ hden, mul_comm (f (x T) - f u), mul_assoc]
   linarith
 
 /-- Global `IsRelativelySmoothOn` specialization of `bregman_relative_smooth_convergence_le`

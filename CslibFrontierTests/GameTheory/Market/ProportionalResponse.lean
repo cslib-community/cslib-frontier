@@ -115,7 +115,8 @@ theorem prBidStar_isMinOn_and_isEquilibrium :
     ext i g
     fin_cases i <;> fin_cases g <;> norm_num [prBidStar, prPriceStar, prAllocStar]
   rw [shmyrevPrice_prBidStar, hx_eq] at heq_div
-  have hfp := prBidStar_isShmyrevKKT.proportionalResponseStep_eq prMarket2x2_nondegenerate.budget_pos
+  have hfp :=
+    prBidStar_isShmyrevKKT.proportionalResponseStep_eq prMarket2x2_nondegenerate.budget_pos
   exact ⟨hmin, heq_div, hfp⟩
 
 theorem uniformBids_prMarket2x2 :
