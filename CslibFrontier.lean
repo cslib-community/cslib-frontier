@@ -3107,6 +3107,7 @@ public import CslibFrontier.MachineLearning.PACLearning.Realizable
 public import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.DefinedGraph
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Concentration
+public import CslibFrontier.Probability.MarkovChain.MixingLowerBound
 public import CslibFrontier.Crypto.Protocols.MPC.InputConsistency
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Rice
 public import CslibFrontier.Foundations.Topology.FirstContact
@@ -12520,6 +12521,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.FirstOrderString
 public import CslibFrontier.Probability.PMF.MultiplyHigh
 public import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Words
+public import CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
 public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.HierarchyCollapse
