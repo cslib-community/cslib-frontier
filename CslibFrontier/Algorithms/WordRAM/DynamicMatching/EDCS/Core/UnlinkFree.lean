@@ -109,7 +109,7 @@ private theorem exec_dlUnlink_edcs {P : Params}
   obtain ⟨hmem, _⟩ := edcs_dl_addrs_ok hhdr hw hp1_lo hp1_hi hp1_val hp2_lo hp2_hi hp2_val
     hp3_lo hp3_hi hp3_val hp_lo hpn_le hnh_le hh_hi
   obtain ⟨y, e, by_, rry, hdl', fm⟩ := exec_dlUnlinkCode hv_ne hb h0 h1 hv_reg
-    hh_reg hv_lt h.isLt hmem hxs_lt hdl
+    hh_reg hv_lt hmem hxs_lt hdl
   have hfm_out : ∀ a, a ≠ hBase + v → ¬(pBase ≤ a ∧ a < nBase + P.maxEdges) →
       y.mem a = x.mem a := fun a ha1 ha2 =>
     fm a ha1 (fun k hk => by have := hxs_lt k (List.mem_append_left _ hk); omega)
@@ -385,7 +385,7 @@ theorem exec_unlinkAndFreeGCode {P : Params} {w base : ℕ} (hw : Fits w (P.word
       have := (hp.free_iff h hh_lt_bump).mpr ⟨i, hi, heq⟩
       omega
   have hft_lt_bump : x.mem (base + sFreeTop) < x.mem (base + sBump) :=
-    lt_of_injOn_range_not_mem hp.freeTop_le hh_lt_bump hp.freeStack_lt hp.freeStack_nodup hnot_fs
+    lt_of_injOn_range_not_mem hh_lt_bump hp.freeStack_lt hp.freeStack_nodup hnot_fs
   have hft_lt : x.mem (base + sFreeTop) < P.maxEdges := lt_of_lt_of_le hft_lt_bump hp.bump_le
   have hft_lt9 : x.mem (base + 9) < P.maxEdges := hft_lt
   have hng_pos : 1 ≤ x.mem (base + sNumG) :=

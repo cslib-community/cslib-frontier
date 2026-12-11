@@ -56,27 +56,28 @@ open Cslib.WordRAM
 
 /-! ## Finite-Range Pigeonhole and Potential Sum Identities -/
 
-/-- If `len ≤ cap` and `f : ℕ → ℕ` maps `[0, len)` injectively into `[0, cap) \ {v}` for some
-`v < cap`, then `len < cap`. -/
+/-- If `f : ℕ → ℕ` maps `[0, len)` injectively into `[0, cap) \ {v}` for some `v < cap`, then
+`len < cap`. -/
 theorem lt_of_injOn_range_not_mem {cap len v : ℕ} {f : ℕ → ℕ}
-    (hle : len ≤ cap) (hv : v < cap)
+    (hv : v < cap)
     (hlt : ∀ i < len, f i < cap)
     (hinj : ∀ i j, i < len → j < len → f i = f j → i = j)
     (hnot : ∀ i < len, f i ≠ v) : len < cap := by
   by_contra hge
-  have heq : len = cap := by omega
+  have hcap : cap ≤ len := Nat.le_of_not_lt hge
   let S : Finset ℕ := (Finset.range cap).image f
   have hScard : S.card = cap := by
     rw [Finset.card_image_of_injOn, Finset.card_range]
     intro i hi j hj hf
-    exact hinj i j (heq ▸ Finset.mem_range.mp hi) (heq ▸ Finset.mem_range.mp hj) hf
+    exact hinj i j (lt_of_lt_of_le (Finset.mem_range.mp hi) hcap)
+      (lt_of_lt_of_le (Finset.mem_range.mp hj) hcap) hf
   have hSsub : S ⊆ Finset.range cap := fun x hx => by
     obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hx
-    exact Finset.mem_range.mpr (hlt i (heq ▸ Finset.mem_range.mp hi))
+    exact Finset.mem_range.mpr (hlt i (lt_of_lt_of_le (Finset.mem_range.mp hi) hcap))
   have hSeq : S = Finset.range cap :=
     Finset.eq_of_subset_of_card_le hSsub (by rw [Finset.card_range, hScard])
   obtain ⟨i, hi, hfi⟩ := Finset.mem_image.mp (hSeq ▸ Finset.mem_range.mpr hv)
-  exact hnot i (heq ▸ Finset.mem_range.mp hi) hfi
+  exact hnot i (lt_of_lt_of_le (Finset.mem_range.mp hi) hcap) hfi
 
 section SumUpdateAlgebra
 
@@ -150,7 +151,7 @@ structure StackInv (cap len : ℕ) (stack flag : ℕ → ℕ) : Prop where
 private theorem StackInv.len_lt_of_flag_zero {cap len : ℕ} {stack flag : ℕ → ℕ}
     (hs : StackInv cap len stack flag) {v : ℕ} (hv : v < cap) (h0 : flag v = 0) :
     len < cap :=
-  lt_of_injOn_range_not_mem hs.len_le hv (fun i hi => (hs.mem_valid i hi).1) hs.nodup
+  lt_of_injOn_range_not_mem hv (fun i hi => (hs.mem_valid i hi).1) hs.nodup
     fun i hi heq => by
       have := (hs.flag_iff v hv).2.mpr ⟨i, hi, heq⟩
       omega
@@ -314,7 +315,7 @@ structure ActInv (cap cnt : ℕ) (act actPos deg : ℕ → ℕ) : Prop where
 theorem ActInv.cnt_lt_of_pos_zero {cap cnt : ℕ} {act actPos deg : ℕ → ℕ}
     (ha : ActInv cap cnt act actPos deg) {v : ℕ} (hv : v < cap) (h0 : actPos v = 0) :
     cnt < cap :=
-  lt_of_injOn_range_not_mem ha.cnt_le hv (fun i hi => (ha.act_valid i hi).1)
+  lt_of_injOn_range_not_mem hv (fun i hi => (ha.act_valid i hi).1)
     (fun i j hi hj heq => by
       obtain ⟨_, hpi, _⟩ := ha.act_valid i hi
       obtain ⟨_, hpj, _⟩ := ha.act_valid j hj
@@ -515,7 +516,7 @@ theorem exec_actRemCode {w base actPtr posPtr cntSlot cap v aBase pBase : ℕ}
     (base := base) (ptrSlot := actPtr) (v := posV) (val := lastV)
     (idx := rVal3) (idxSrc := rVal3) (valReg := rVal2)
     (by decide) (by decide) (by decide) (by decide) b5 rv5 h1_5 hrv2_5
-    (ha_fit.of_le (by omega)) hact_fit (by rw [hab5]; exact ha_fit.of_le (by omega))
+    hact_fit (by rw [hab5]; exact ha_fit.of_le (by omega))
   rw [hab5] at ma7 fm7
   have h1_7 : x7.regs rOne = 1 := (rr67 rOne (by decide) (by decide)).trans h1_5
   have e8 := exec_addOne_step (w := w) (dst := rVal3) hrv3_7 h1_7 (ha_fit.of_le (by omega))

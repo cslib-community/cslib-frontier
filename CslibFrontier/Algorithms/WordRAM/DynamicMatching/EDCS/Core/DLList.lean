@@ -466,8 +466,7 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
       (base := base) (ptrSlot := prevPtr) (aBase := pBase) (v := y₀) (val := h + 1)
       (idx := rVal) (idxSrc := rVal) (valReg := rVal2) (thenCode := ram[ rVal ← rVal ])
       (by decide) (by decide) (by decide) (by decide) b5 h0_5 (hrv5.trans hhd_eq) h1_5 hrv2_5
-      hpb5 (hmem.fit_prevArr.of_le (by omega)) hmem.fit_prevPtr
-      (hmem.fit_prevArr.of_le (by omega))
+      hpb5 hmem.fit_prevPtr (hmem.fit_prevArr.of_le (by omega))
     have hframe6 : ∀ a, a ≠ hBase + v → a ≠ pBase + h → a ≠ nBase + h → a ≠ pBase + y₀ →
         x6.mem a = x.mem a := fun a h1 h2 h3 h4 => (fm6 a h4).trans (hframe5 a h1 h2 h3)
     have hdl : DLChain (x6.mem (hBase + v)) (fun k => x6.mem (pBase + k))
@@ -502,8 +501,7 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
 theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBase nBase : ℕ}
     {vReg : Fin 48} (hv_ne : vReg ∉ [rPtr, rVal, rVal2])
     {x : Data 48} (hb : x.regs rBase = base) (h0 : x.regs rZero = 0) (h1 : x.regs rOne = 1)
-    (hv_reg : x.regs vReg = v) (hh_reg : x.regs rH = h)
-    (hv_lt : v < cap) (hh_lt : h < maxE)
+    (hv_reg : x.regs vReg = v) (hh_reg : x.regs rH = h) (hv_lt : v < cap)
     (hmem : DLMemSpec w base headPtr prevPtr nextPtr cap maxE hBase pBase nBase x.mem)
     {pre suf : List ℕ} (hxs_lt : ∀ k ∈ pre ++ h :: suf, k < maxE)
     (hc : DLChain (x.mem (hBase + v)) (fun k => x.mem (pBase + k)) (fun k => x.mem (nBase + k))
@@ -515,6 +513,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
         (pre ++ suf) ∧
       (∀ a, a ≠ hBase + v →
         (∀ k ∈ pre, a ≠ nBase + k) → (∀ k ∈ suf, a ≠ pBase + k) → y.mem a = x.mem a) := by
+  have hh_lt : h < maxE := hxs_lt h (by simp)
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hv_ne
   obtain ⟨hv_ptr, hv_val, hv_val2⟩ := hv_ne
   obtain ⟨hnd_pre, hnd_cons, hdisj_ps⟩ := List.nodup_append.mp hc.nodup
@@ -571,8 +570,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
         (base := base) (ptrSlot := nextPtr) (aBase := nBase) (v := p) (val := x.mem (nBase + h))
         (idx := rVal3) (idxSrc := rVal) (valReg := rVal2) (thenCode := storeArr headPtr vReg rVal2)
         (by decide) (by decide) (by decide) (by decide) b2 h0_2 (hrv1_2.trans hp_p1) h1_2 rv2
-        (hm2 ▸ hmem.next_ptr) (hmem.fit_nextArr.of_le (by omega)) hmem.fit_nextPtr
-        (hmem.fit_nextArr.of_le (by omega))
+        (hm2 ▸ hmem.next_ptr) hmem.fit_nextPtr (hmem.fit_nextArr.of_le (by omega))
       have hframe3 : ∀ c, c ≠ nBase + p → x3.mem c = x.mem c :=
         fun c hc => (fm3 c hc).trans (congrFun hm2 c)
       refine ⟨x3, e3.mono (by omega), b3, rr3,
@@ -620,8 +618,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
         (base := base) (ptrSlot := prevPtr) (aBase := pBase) (v := y₀) (val := x.mem (pBase + h))
         (idx := rVal3) (idxSrc := rVal2) (valReg := rVal) (thenCode := ram[ rVal2 ← rVal2 ])
         (by decide) (by decide) (by decide) (by decide) b3 h0_3 (hrv2_3.trans hn_y0) h1_3 hrv1_3
-        hpb3 (hmem.fit_prevArr.of_le (by omega)) hmem.fit_prevPtr
-        (hmem.fit_prevArr.of_le (by omega))
+        hpb3 hmem.fit_prevPtr (hmem.fit_prevArr.of_le (by omega))
       refine ⟨y, e4.mono (by omega), by_,
         fun i hi1 _ hi3 => rry i hi1 hi3, ?_, fun a ha => fmy a (ha y₀ (by simp))⟩
       intro k hk

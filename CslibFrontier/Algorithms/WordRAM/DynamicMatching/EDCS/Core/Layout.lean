@@ -691,7 +691,7 @@ theorem exec_subOne_storeArr_step {w base ptrSlot v val : ℕ}
     {idx idxSrc valReg : Fin 48} {x : Data 48}
     (hidx_p : idx ≠ rPtr) (hidx_b : idx ≠ rBase) (hval_p : valReg ≠ rPtr) (hval_i : valReg ≠ idx)
     (hb : x.regs rBase = base) (hs : x.regs idxSrc = v + 1) (h1 : x.regs rOne = 1)
-    (hval : x.regs valReg = val) (hfit_v : Fits w v) (hfit_s : Fits w (base + ptrSlot))
+    (hval : x.regs valReg = val) (hfit_s : Fits w (base + ptrSlot))
     (hfit_a : Fits w (x.mem (base + ptrSlot) + v)) :
     ∃ x' y, ExecWithin w (ram[ idx ← idxSrc - rOne ] : Code .standard 48) x x' 1 ∧
       ExecWithin w (storeArr ptrSlot idx valReg) x' y 5 ∧
@@ -700,7 +700,8 @@ theorem exec_subOne_storeArr_step {w base ptrSlot v val : ℕ}
       y.mem (x.mem (base + ptrSlot) + v) = val ∧
       (∀ a, a ≠ x.mem (base + ptrSlot) + v → y.mem a = x.mem a) := by
   have e1 : ExecWithin w (ram[ idx ← idxSrc - rOne ] : Code .standard 48) x (x.set idx v) 1 := by
-    simpa using exec_subOne_step (dst := idx) hs h1 (by simpa using hfit_v)
+    simpa using exec_subOne_step (dst := idx) hs h1
+      (by simpa using hfit_a.of_le (Nat.le_add_left _ _))
   obtain ⟨y, e2, by_, rry, my, fmy⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := ptrSlot) (idxVal := v) (val := val) (idx := idx) (src := valReg)
     (x := x.set idx v) hidx_p hval_p (by simp [Data.set, hidx_b.symm, hb]) (by simp [Data.set])
@@ -714,7 +715,7 @@ theorem exec_branch_eqZero_neg_subOne_storeArr {w base ptrSlot aBase v val : ℕ
     (hidx_p : idx ≠ rPtr) (hidx_b : idx ≠ rBase) (hval_p : valReg ≠ rPtr) (hval_i : valReg ≠ idx)
     (hb : x.regs rBase = base) (h0 : x.regs rZero = 0) (hs : x.regs idxSrc = v + 1)
     (h1 : x.regs rOne = 1) (hval : x.regs valReg = val) (hptr : x.mem (base + ptrSlot) = aBase)
-    (hfit_v : Fits w v) (hfit_s : Fits w (base + ptrSlot)) (hfit_a : Fits w (aBase + v)) :
+    (hfit_s : Fits w (base + ptrSlot)) (hfit_a : Fits w (aBase + v)) :
     ∃ y, ExecWithin w
       (.branch (.eq idxSrc rZero) thenCode
         (.seq (ram[ idx ← idxSrc - rOne ]) (storeArr ptrSlot idx valReg))) x y 8 ∧
@@ -725,7 +726,7 @@ theorem exec_branch_eqZero_neg_subOne_storeArr {w base ptrSlot aBase v val : ℕ
     rw [Cond.holds_eq, hs, h0]
     omega
   obtain ⟨_, y, e1, e2, by_, hidx, rry, my, fmy⟩ := exec_subOne_storeArr_step
-    hidx_p hidx_b hval_p hval_i hb hs h1 hval hfit_v hfit_s (hptr ▸ hfit_a)
+    hidx_p hidx_b hval_p hval_i hb hs h1 hval hfit_s (hptr ▸ hfit_a)
   rw [hptr] at my fmy
   exact ⟨y, (e1.seq e2).branch_neg hnc, by_, hidx, rry, my, fmy⟩
 
