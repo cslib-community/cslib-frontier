@@ -1802,7 +1802,7 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
       ∀ {AnswerOk : OrdinalStack.Reply K → Prop},
       (∀ i, X.Occurs i → ∀ s, X.Inv s → AnswerOk (.inr (.inr (X.value i s).1))) →
       (∀ d : Dig, AnswerOk (.inr (.inr (.inr d)))) →
-      entry.ordinal < count → limit + 24 ≤ rate * row.slack →
+      entry.ordinal < count → limit + 24 ≤ rate * ((init a).rowBudget + 1) →
       limit ≤ cap a → (NumNode.main e).leaf? = none →
       Inv state → (encState state).length ≤ W → fuel ≤ W →
       factor * (D * (max (capacity + 1) live + 1) + 1) ≤ W →
@@ -1814,7 +1814,8 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
         route.replay = address.map rawInputStep →
         (base).kind route = some (ContributionStack.clampKind (P) (hread := hoperand) l N rate) →
         let i := (base).par ((route, stack), a)
-        i.clampedEntry = some ⟨address, call⟩ → X.Occurs i → i.forward.context.row =
+        i.clampedEntry = some ⟨address, call⟩ → i.placeReady = true →
+        X.Occurs i → i.forward.context.row =
           some (address.elim row fun c => {row with query := {row.query with ordinal := c}}) →
         X.value i state = (.inr (digits.read address call.signal call.place), state)) →
       let stream : RetentionInputDigits ι := ⟨digits.coordinate, digits.defaultDigit⟩
@@ -1880,7 +1881,8 @@ theorem system_exposure_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputIn
       ∀ {AnswerOk : OrdinalStack.Reply K → Prop},
       (∀ i, X.Occurs i → ∀ s, X.Inv s → AnswerOk (.inr (.inr (X.value i s).1))) →
       Inv state → factor * (D * (max (capacity + 1) live + 1) + 1) ≤ W →
-      limit + 24 ≤ rate * row.slack → row.query.producingGroup < groups row.query.budget →
+      limit + 24 ≤ rate * ((init a).rowBudget + 1) →
+      row.query.producingGroup < groups row.query.budget →
       (∀ y i, |streamVal fun j => (digits.coordinate y i j).val| ≤ 1) →
       root.forward.context.row = some row →
       (∀ address (call : RowSignalRead) (route : Route K) (stack : List (base).Frame),
@@ -1888,7 +1890,8 @@ theorem system_exposure_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputIn
         route.replay = address.map rawInputStep →
         (base).kind route = some (ContributionStack.clampKind (P) (hread := hoperand) l N rate) →
         let i := (base).par ((route, stack), a)
-        i.clampedEntry = some ⟨address, call⟩ → X.Occurs i → i.forward.context.row =
+        i.clampedEntry = some ⟨address, call⟩ → i.placeReady = true →
+        X.Occurs i → i.forward.context.row =
           some (address.elim row fun c => {row with query := {row.query with ordinal := c}}) →
         X.value i state = (.inr (digits.read address call.signal call.place), state)) →
       ∀ (ordinal : ℕ) (input : RowOutputInput) (j : ℕ), ordinal < count → j ≤ limit →

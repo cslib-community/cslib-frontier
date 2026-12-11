@@ -642,6 +642,24 @@ example {enc : Unit ↪ List Bool}
       (replayWaiting P 0 1 32 [(defaultRead, none)]).2 = none :=
   ⟨rfl, rfl, rfl, rfl⟩
 
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- The padded rank and its statistic reserve different lookaheads under the same ceiling.
+example :
+    let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
+    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], 123⟩
+    let root (t : ℕ) : Parameters 3 1 :=
+      ⟨inv, finalRankRoute false t, none, none⟩
+    let statistic (t : ℕ) (ready : Bool) : Parameters 3 1 :=
+      ⟨inv, relativeStatisticRoute 100 t, none, some ⟨t, ready⟩⟩
+    (root 100).finalRankReady 1 false = true ∧
+      (root 101).finalRankReady 1 false = false ∧
+      (statistic 120 true).finalRankReady 1 true = true ∧
+      (statistic 121 true).finalRankReady 1 true = false ∧
+      (statistic 120 false).finalRankReady 1 true = false := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic Turing.MultiTapeTM in
 -- A rejected candidate skips the digit reader. An admitted first coordinate keeps the
 -- replayed address and requests signal zero even if the entry arrived with signal one.
