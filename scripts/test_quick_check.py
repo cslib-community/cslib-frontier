@@ -1950,21 +1950,40 @@ class NativeLeanTests(unittest.TestCase):
 
 
 class PrePrTests(unittest.TestCase):
+    _git_env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def _git(self, root: Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, env=self._git_env, check=True, capture_output=True, text=True,
+        ).stdout
+
     def _init_repo(self, root: Path) -> str:
-        for cmd in (
-            ["git", "init", "-q"],
-            ["git", "config", "user.email", "t@example.com"],
-            ["git", "config", "user.name", "t"],
-        ):
-            subprocess.run(cmd, cwd=root, check=True)
+        self._git(root, "init", "-q")
+        self._git(root, "config", "user.email", "t@example.com")
+        self._git(root, "config", "user.name", "t")
         (root / "CslibFrontier").mkdir(parents=True)
         (root / "CslibFrontier/Mod.lean").write_text("theorem t : True := trivial\n")
-        subprocess.run(["git", "add", "."], cwd=root, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=root, check=True)
-        subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=root, check=True)
-        return subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True,
-        ).stdout.strip()
+        self._git(root, "add", ".")
+        self._git(root, "commit", "-q", "-m", "base")
+        self._git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        return self._git(root, "rev-parse", "HEAD").strip()
+
+    @staticmethod
+    def _write_tool(path: Path, mtime: float) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\n")
+        path.chmod(0o755)
+        os.utime(path, (mtime, mtime))
+        return path
+
+    @staticmethod
+    def _write_build_outputs(root: Path, rel: str, mtime: float, *, ilean: bool = True) -> None:
+        stem = root / ".lake/build/lib/lean" / Path(rel)
+        stem.parent.mkdir(parents=True, exist_ok=True)
+        for ext in ((".olean", ".ilean") if ilean else (".olean",)):
+            out = stem.with_suffix(ext)
+            out.write_bytes(b"")
+            os.utime(out, (mtime, mtime))
 
     def test_pre_pr_rejects_incompatible_flags(self):
         for flag in ("--lint-only", "--focused", "--no-full-fallback"):
@@ -1978,24 +1997,24 @@ class PrePrTests(unittest.TestCase):
             root = Path(tmp)
             base_sha = self._init_repo(root)
             (root / "CslibFrontier/Mod.lean").write_text("theorem t : True := trivial\n-- edit\n")
+            (root / "CslibFrontier/New.lean").write_text("theorem n : True := trivial\n")
             (root / "AGENTS.md").write_text("# Instructions\n")
 
             seen_checks: list[tuple[str, list[str]]] = []
             seen_advisories: list[tuple[str, list[str]]] = []
+            real_run = subprocess.run
 
             def fake_run_check(_root, command, label, **_kwargs):
                 seen_checks.append((label, command))
                 return 0
 
-            real_run = subprocess.run
-
             def fake_subproc(command, **kwargs):
                 if command and command[0] == "git":
-                    return real_run(command, **kwargs)
+                    return real_run(command, env=self._git_env, **{k: v for k, v in kwargs.items() if k != "env"})
                 seen_advisories.append((command[2], command))
                 return subprocess.CompletedProcess(command, 0, stdout="Long proof notice\n", stderr="")
 
-            # Unbuilt tree: runs source-only changed_files + hygiene, skips built tools, surfaces advisories.
+            # Unbuilt tree: source-only changed_files + hygiene, skips built tools, warns on untracked file.
             buf = io.StringIO()
             with patch.object(quick, "run_check", side_effect=fake_run_check), \
                  patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
@@ -2003,7 +2022,9 @@ class PrePrTests(unittest.TestCase):
                 rc = quick.run_pre_pr(root, "origin/main")
             self.assertEqual(rc, 0)
             out = buf.getvalue()
-            self.assertIn(f"Pre-PR check against merge base {base_sha}; 1 changed Lean file(s).", out)
+            self.assertIn(f"Pre-PR check against merge base {base_sha}; 2 changed Lean file(s).", out)
+            self.assertIn("note  proof_lengths.py --base omits 1 untracked CslibFrontier/ file(s)", out)
+            self.assertIn("CslibFrontier/New.lean", out)
             self.assertIn("Long proof notice", out)
             self.assertIn("skip  dead code", out)
             self.assertIn("skip  mk_all --check", out)
@@ -2016,13 +2037,60 @@ class PrePrTests(unittest.TestCase):
             self.assertIn("CslibFrontier/Mod.lean", seen_checks[0][1])
             self.assertEqual([s for s, _ in seen_advisories], ["scripts/proof_lengths.py"])
 
-            # Built tree + packages + fresh frontier_lint binary: invokes all checks and propagates failure.
-            (root / ".lake/build/lib/lean").mkdir(parents=True)
+            # Fresh packages + binaries, but missing `.ilean` on New.lean: parallel_defs runs, dead-code skips.
             (root / ".lake/packages").mkdir(parents=True)
-            (root / ".lake/build/bin").mkdir(parents=True)
-            fbin = root / ".lake/build/bin/frontier_lint"
-            fbin.write_text("#!/bin/sh\n")
-            fbin.chmod(0o755)
+            (root / "scripts").mkdir(parents=True)
+            (root / "scripts/FrontierLint.lean").write_text("-- src\n")
+            (root / "scripts/MkAll.lean").write_text("-- src\n")
+            future = max(
+                (root / "CslibFrontier/Mod.lean").stat().st_mtime,
+                (root / "scripts/FrontierLint.lean").stat().st_mtime,
+            ) + 10
+            fl_bin = self._write_tool(root / ".lake/build/bin/frontier_lint", future)
+            mk_bin = self._write_tool(root / ".lake/build/bin/mk_all", future)
+            self._write_build_outputs(root, "CslibFrontier/Mod.lean", future, ilean=True)
+            self._write_build_outputs(root, "CslibFrontier/New.lean", future, ilean=False)
+
+            seen_checks.clear()
+            seen_advisories.clear()
+            with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", io.StringIO()):
+                rc = quick.run_pre_pr(root, "origin/main")
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                [lbl for lbl, _ in seen_checks],
+                ["source hygiene (changed files)", "mk_all --check", "changed-file lints (--source-only)"],
+            )
+            self.assertEqual(seen_checks[1][1], ["lake", "env", str(mk_bin), "--check"])
+            self.assertEqual([s for s, _ in seen_advisories], ["scripts/proof_lengths.py", "scripts/parallel_defs.py"])
+
+            # Stale `.olean` on Mod.lean skips both dead-code and parallel_defs; stale mk_all skips mk_all.
+            stale = (root / "CslibFrontier/Mod.lean").stat().st_mtime - 10
+            self._write_build_outputs(root, "CslibFrontier/New.lean", future, ilean=True)
+            self._write_build_outputs(root, "CslibFrontier/Mod.lean", stale, ilean=True)
+            os.utime(fl_bin, (stale, stale))
+            os.utime(mk_bin, (stale, stale))
+            seen_checks.clear()
+            seen_advisories.clear()
+            buf = io.StringIO()
+            with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", buf):
+                rc = quick.run_pre_pr(root, "origin/main")
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                [lbl for lbl, _ in seen_checks],
+                ["source hygiene (changed files)", "changed-file lints (--source-only)"],
+            )
+            self.assertIn("skip  mk_all --check", buf.getvalue())
+            self.assertIn("skip  dead code", buf.getvalue())
+            self.assertIn("skip  parallel definitions", buf.getvalue())
+
+            # Fresh outputs + fresh tools run dead-code (blocking) + pure-imports & parallel_defs (advisory).
+            self._write_build_outputs(root, "CslibFrontier/Mod.lean", future, ilean=True)
+            os.utime(fl_bin, (future, future))
+            os.utime(mk_bin, (future, future))
             seen_checks.clear()
             seen_advisories.clear()
 
@@ -2037,17 +2105,60 @@ class PrePrTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertEqual(
                 [lbl for lbl, _ in seen_checks],
-                [
-                    "source hygiene (changed files)",
-                    "changed-file lints (--no-build-check)",
-                    "dead code (changed files)",
-                    "mk_all --check",
-                ],
+                ["source hygiene (changed files)", "mk_all --check", "changed-file lints (--source-only)", "dead code (changed files)"],
             )
             self.assertEqual(
                 [s for s, _ in seen_advisories],
-                ["scripts/proof_lengths.py", "scripts/parallel_defs.py"],
+                ["scripts/frontier_lint.py", "scripts/proof_lengths.py", "scripts/parallel_defs.py"],
             )
+
+    def test_pre_pr_edge_cases_deletions_empty_metadata_advisory_and_base_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_repo(root)
+            (root / ".lake/packages").mkdir(parents=True)
+            mk_bin = self._write_tool(root / ".lake/build/bin/mk_all", (root / "CslibFrontier/Mod.lean").stat().st_mtime + 5)
+
+            # Empty diff skips everything cleanly.
+            buf = io.StringIO()
+            with patch("sys.stdout", buf):
+                self.assertEqual(quick.run_pre_pr(root, "origin/main"), 0)
+            self.assertIn("0 changed Lean file(s)", buf.getvalue())
+            self.assertIn("skip  mk_all --check (no changed .lean files)", buf.getvalue())
+
+            # Metadata-only diff runs check_hygiene with --check-metadata and skips Lean checks.
+            (root / "AGENTS.md").write_text("# Instructions\n")
+            seen: list[list[str]] = []
+            with patch.object(quick, "run_check", side_effect=lambda _r, cmd, _lbl, **_k: seen.append(cmd) or 0), \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(quick.run_pre_pr(root, "origin/main"), 0)
+            self.assertEqual(len(seen), 1)
+            self.assertIn("--check-metadata", seen[0])
+            (root / "AGENTS.md").unlink()
+
+            # Deletion-only .lean PR still runs mk_all --check and propagates non-zero exit.
+            (root / "CslibFrontier/Mod.lean").unlink()
+            seen.clear()
+            with patch.object(quick, "run_check", side_effect=lambda _r, cmd, _lbl, **_k: seen.append(cmd) or 1), \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(quick.run_pre_pr(root, "origin/main"), 1)
+            self.assertEqual(seen, [["lake", "env", str(mk_bin), "--check"]])
+
+            # _run_advisory warns on non-zero exit and OSError without failing run_pre_pr.
+            buf = io.StringIO()
+            with patch.object(quick.subprocess, "run", return_value=subprocess.CompletedProcess(["x"], 2, stdout="", stderr="boom")), \
+                 patch("sys.stdout", buf):
+                quick._run_advisory(root, ["x"], "demo advisory")
+            self.assertIn("warn  demo advisory exited 2:\nboom", buf.getvalue())
+            buf = io.StringIO()
+            with patch.object(quick.subprocess, "run", side_effect=OSError("missing bin")), \
+                 patch("sys.stdout", buf):
+                quick._run_advisory(root, ["x"], "demo advisory")
+            self.assertIn("warn  demo advisory: missing bin", buf.getvalue())
+
+            # _resolve_merge_base failure returns 1 cleanly.
+            with patch("sys.stderr", io.StringIO()):
+                self.assertEqual(quick.run_pre_pr(root, "refs/heads/does-not-exist"), 1)
 
 
 if __name__ == "__main__":
