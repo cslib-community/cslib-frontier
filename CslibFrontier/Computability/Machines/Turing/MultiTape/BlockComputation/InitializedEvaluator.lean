@@ -97,15 +97,15 @@ omit [Finite Q] in
 /-- Decode only returned active evaluator banks; incomplete or suspended states give no decision. -/
 @[expose] def outcome (e : Q ≃ Fin s) : ScheduleSearch.Args × State k Q → Option Bool
   | (args, .inr (.inl q)) =>
-    let (_, _, _, _, m, _, _) := q.reader
     RootDecision.classify k e (args.blockWidth,
       Cslib.TreeEval.Ary.Packed.RawController.Output.decode
-        ⟨⟨Encoding.width k s args.blockWidth, m, q.params.modulus, q.params.width, 0⟩,
-          q.state.bank⟩)
+        ⟨⟨Encoding.width k s args.blockWidth, q.reader.chunkWidth, q.params.modulus,
+          q.params.width, 0⟩, q.state.bank⟩)
   | _ => none
 
 open Cslib.TreeEval.Ary.Packed in
-open scoped ScheduleSearch RawController RawController.Query RawController.Output in
+open scoped ScheduleSearch ConcreteSupplier RawController RawController.Query
+  RawController.Output in
 /-- Returned-bank extraction and header-only root classification are native. -/
 theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) e)
     (encProd ScheduleSearch.encArgs encState) (encSilentOption encBool)

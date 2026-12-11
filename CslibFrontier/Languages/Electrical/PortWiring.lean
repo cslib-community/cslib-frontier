@@ -198,12 +198,6 @@ private theorem law_append_iff {e : Element} {a b m m' : ℕ} (he : e.check a m 
     e.Law v i (fun _ => Fin.append φ ψ) w s t ↔ e.Law v i (fun _ => φ) w s t := by
   cases e <;> simp_all [Element.Law, Element.check, potential_append_left]
 
-private theorem sum_split {a b d : ℕ} (h : d = a + b) (f : Fin d → ℝ) :
-    ∑ x, f x = ∑ x : Fin a, f ⟨x, by omega⟩ + ∑ y : Fin b, f ⟨a + y, by omega⟩ := by
-  subst h
-  rw [Fin.sum_univ_add]
-  rfl
-
 private theorem forall_split {a b d : ℕ} (h : d = a + b) (P : Fin d → Prop) :
     (∀ x, P x) ↔ (∀ x : Fin a, P ⟨x, by omega⟩) ∧ ∀ y : Fin b, P ⟨a + y, by omega⟩ := by
   subst h
@@ -213,19 +207,19 @@ private theorem forall_split {a b d : ℕ} (h : d = a + b) (P : Fin d → Prop) 
 /-- The currents of the branches of `c` among the branch currents of `c.withPorts ports`. -/
 private def innerCurrents (ports : Fin n → Port) (i : Fin (c.withPorts ports).branches.length → ℝ)
     (b : Fin c.branches.length) : ℝ :=
-  i ⟨b, by rw [length_withPorts]; omega⟩
+  i ⟨b, lt_length_withPorts ports b⟩
 
 /-- The currents of the port branches among the branch currents of `c.withPorts ports`. -/
 private def portCurrents (ports : Fin n → Port) (i : Fin (c.withPorts ports).branches.length → ℝ)
     (j : Fin n) : ℝ :=
-  i ⟨c.branches.length + j, by rw [length_withPorts]; omega⟩
+  i ⟨c.branches.length + j, add_lt_length_withPorts ports j⟩
 
 private theorem terminalCurrent_withPorts (ports : Fin n → Port)
     (i : Fin (c.withPorts ports).branches.length → ℝ) (x : ℕ) :
     (c.withPorts ports).terminalCurrent i x =
       c.terminalCurrent (innerCurrents ports i) x -
         Port.injection ports (portCurrents ports i) x := by
-  rw [terminalCurrent, sum_split (length_withPorts ports), terminalCurrent, Port.injection,
+  rw [terminalCurrent, sum_withPorts ports, terminalCurrent, Port.injection,
     sub_eq_add_neg, ← Finset.sum_neg_distrib]
   congr 1
   · refine Finset.sum_congr rfl fun b _ => ?_
