@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ScanAct
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.Reindex
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg

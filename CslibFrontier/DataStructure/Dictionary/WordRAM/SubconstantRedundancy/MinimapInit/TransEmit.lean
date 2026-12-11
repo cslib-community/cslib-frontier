@@ -49,6 +49,10 @@ formalization infrastructure.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.relocTargetPure_eq_slot`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.relocTarget_props`: pointwise
+  relocation target evaluation on surviving slots, upper bound, and movement-count bound via
+  `DynamicMatching.relocDist_replace_le`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.memoryCost_transEmitRow_pos`:
   step cost positivity for `transEmitRowProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_transEmitRow`: uniform
@@ -253,9 +257,10 @@ private theorem realizes_buildTargetStep :
         env.mm.nLeaf := (Nat.div_lt_iff_lt_mul hv.nLeaf_pos).mpr (by
       dsimp only [MinimapBaseSubEnv.mm] at hsub_ak ⊢
       omega)
-    obtain ⟨_, _, hul, hnl, _, hcu, _, _, _, hsb, hbe, hwp, _, hnp, hid1, h6w⟩ := hv.roundFacts
+    obtain ⟨_, _, hul, hnl, _, hcu, _, _, h2s, hsb, hbe, hwp, _, hnp, hid1, _⟩ := hv.roundFacts
     have hse := hv.subEntryBits_le_w
-    have := two_add_two_mul_lt_pow h6w
+    have := (by omega : 2 + 2 * env.rep.slotBits ≤ 3 * env.rep.slotBits).trans_lt
+      (hv.three_slotBits_le_w.trans_lt Nat.lt_two_pow_self)
     have := hv.two_nLeaf_lt_slotBits.trans_le (Nat.pow_le_pow_right two_pos hsb)
     have := env.writeEndBit_le_endBit
     have := hv.elem_entry_lt hsub hr
@@ -323,7 +328,9 @@ noncomputable def relocTargetPure {U' n' : ℕ}
     else 0
   else 0
 
-private theorem relocTargetPure_eq_slot {U' n' : ℕ} (scheme : DynamicMatching.Scheme U' n')
+/-- Pointwise specification of `relocTargetPure` on any surviving element `a` after replacing
+position `rOld` of `S` with `xNew`. -/
+theorem relocTargetPure_eq_slot {U' n' : ℕ} (scheme : DynamicMatching.Scheme U' n')
     (S : { T : Finset (Fin U') // T.card = n' }) (rOld : Fin n') {xNew : Fin U'}
     (hxNew : xNew ∉ S.val.erase (S.val.orderEmbOfFin S.property rOld))
     {a : Fin U'} (ha_er : a ∈ S.val.erase (S.val.orderEmbOfFin S.property rOld)) :
@@ -562,7 +569,9 @@ private theorem buildTargetLoopProg_ft {X : ℕ} {env : MinimapBaseSubEnv} {args
     fun _ t ⟨_, hwft, hfrt, hbt, hdt⟩ _ =>
       ⟨hwft, hfrt, fun dst hdst => by simpa [Fin.isLt] using hbt dst hdst, hdt⟩
 
-private theorem relocTarget_props {U' n' : ℕ} (scheme : DynamicMatching.Scheme U' n')
+/-- Uniform target bound (`≤ n'`) and active-destination cardinality bound
+(`≤ 4 * DynamicMatching.rounds scheme S.val + 6`) for `relocTargetPure`. -/
+theorem relocTarget_props {U' n' : ℕ} (scheme : DynamicMatching.Scheme U' n')
     (S : { T : Finset (Fin U') // T.card = n' }) (rOld : Fin n') {xNew : Fin U'}
     (hxNew : xNew ∉ S.val.erase (S.val.orderEmbOfFin S.property rOld)) :
     (∀ dst < n', relocTargetPure scheme S rOld hxNew dst ≤ n') ∧
@@ -645,7 +654,7 @@ theorem memoryCost_transEmitRow_pos (d : MinimapBaseSubEnv × TransEmitArgs) (s 
       (hsub : args.subIdx < env.chooseUn) (hro : args.rOld < env.mm.nLeaf) (hx : Fin env.mm.uLeaf)
       (hv : env.Valid X s.frontier), env.mm.w = w ∧
       args.row < env.chooseUn * env.mm.nLeaf * env.mm.uLeaf ∧
-      args.newSub < env.chooseUn ∧ args.newRankX < env.mm.nLeaf ∧
+      args.newRankX < env.mm.nLeaf ∧
       ElemTabRep env.scan.elem s.mem ∧ MinimapTablesRep env.mm X scheme s.mem ∧
       let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
         ⟨args.subIdx, hv.chooseUn_eq ▸ hsub⟩
@@ -668,7 +677,7 @@ theorem realizes_transEmitRow :
     all_goals
       clear hwords
       rcases d with ⟨env, args⟩
-      obtain ⟨⟨X, scheme, hsub, hro, hx, hv, hew, hrow, _, _, helem, htab, hxNew, hrel⟩, hwf⟩ := h
+      obtain ⟨⟨X, scheme, hsub, hro, hx, hv, hew, hrow, _, helem, htab, hxNew, hrel⟩, hwf⟩ := h
       subst hew
       let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
         ⟨args.subIdx, hv.chooseUn_eq ▸ hsub⟩
@@ -693,8 +702,9 @@ theorem realizes_transEmitRow :
         hv.two_nLeaf_lt_slotBits).trans_le (Nat.pow_le_pow_right two_pos hv.three_slotBits_le_w)
       have hsm := (Nat.le_mul_of_pos_left _ (by omega : 0 < 2 * env.mm.nLeaf + 1)).trans_lt
         ((Nat.le_add_left _ args.newRankX).trans_lt hm_pow)
-      obtain ⟨_, _, _, _, _, hcu, _, _, _, hsb, hbe, hwp, _, _, _, h6w⟩ := hv.roundFacts
-      have := two_add_two_mul_lt_pow h6w
+      obtain ⟨_, _, _, _, _, hcu, _, _, h2s, hsb, hbe, hwp, _, _, _, _⟩ := hv.roundFacts
+      have := (by omega : 2 + 2 * env.rep.slotBits ≤ 3 * env.rep.slotBits).trans_lt
+        (hv.three_slotBits_le_w.trans_lt Nat.lt_two_pow_self)
       have := env.writeEndBit_le_endBit
       have := hv.three_slotBits_le_w
       have := Nat.le_mul_of_pos_right (args.row * (2 * env.mm.nLeaf) + args.rOld)
@@ -987,7 +997,6 @@ theorem rowTransRep_of_emit {env : MinimapBaseSubEnv}
     emitRelocPure_len_le_card.trans ((Nat.mul_le_mul_left 2 hprop.2).trans_eq (by ring)),
     fun t ht => ?_, fun slots₀ reg₀ a ha => ?_⟩
   · have hlt := emitRelocPure_code_lt hprop.1 ht
-    have h2n : out.1 ≤ 2 * env.mm.nLeaf := emitRelocPure_len_le
     rw [hcode t ht, Nat.div_lt_iff_lt_mul (by omega : 0 < env.mm.nLeaf),
       Nat.div_lt_iff_lt_mul (by omega : 0 < 4)]
     nlinarith
@@ -1001,14 +1010,10 @@ theorem rowTransRep_of_emit {env : MinimapBaseSubEnv}
         dsimp only [b', b] at hbb ⊢
         rw [htar, ite_eq_left hbb]
       rw [emitRelocPure_spec_zero hprop.1 slots₀ reg₀ b' (Fin.isLt _) hz, hbb]
-    · have hp : 0 < relocTargetPure scheme S rOld hxNew b' := by
+    · have htar' : relocTargetPure scheme S rOld hxNew b' = 1 + b := by
         dsimp only [b', b] at hbb ⊢
         rw [htar, ite_eq_right hbb]
-        omega
-      have hsub_eq : relocTargetPure scheme S rOld hxNew b' - 1 = b := by
-        dsimp only [b', b] at hbb ⊢
-        rw [htar, ite_eq_right hbb]
-        omega
-      rw [emitRelocPure_spec hprop.1 slots₀ reg₀ b' (Fin.isLt _) hp, hsub_eq]
+      rw [emitRelocPure_spec hprop.1 slots₀ reg₀ b' (Fin.isLt _) (by omega),
+        show relocTargetPure scheme S rOld hxNew b' - 1 = b by omega]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy

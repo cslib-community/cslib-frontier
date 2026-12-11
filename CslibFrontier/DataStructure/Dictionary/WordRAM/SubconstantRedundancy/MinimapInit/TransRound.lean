@@ -50,7 +50,7 @@ intermediate formalization infrastructure.
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.transRow_lt`,
   `base_tablesEnd_le_writeEnd`, `transSub_entry_lt`, `transMeta_entry_lt`, `reloc_row_lt`,
-  `reloc_entry_bd`, `two_add_two_mul_lt_pow`, `writeBitsAt_base_step`, `rowRelocEnv_valid`,
+  `reloc_entry_bd`, `writeBitsAt_base_step`, `rowRelocEnv_valid`,
   `transSub_disj_reloc`, `transMeta_disj_reloc`: layout bounds, `RelocEmitEnv.Valid` witness, and
   pairwise slice disjointness for transition-row slices.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.memoryCost_transRunRoundStep_pos`,
@@ -134,15 +134,6 @@ abbrev rowRelocEnv (env : MinimapBaseSubEnv) (row : ℕ) : RelocEmitEnv where
 theorem base_tablesEnd_le_writeEnd (env : MinimapBaseSubEnv) :
     mmTablesEndOff env.mm env.rep ≤ env.writeEndBit :=
   ((le_max_left _ _).trans (le_max_left _ _)).trans ((le_max_left _ _).trans (le_max_left _ _))
-
-/-- For every machine word width `w ≥ 6`, `2 + 2 * w < 2 ^ w`. -/
-theorem two_add_two_mul_lt_pow {w : ℕ} (hw : 6 ≤ w) : 2 + 2 * w < 2 ^ w := by
-  induction hw with
-  | refl => decide
-  | @step m hm ih =>
-    have : 2 ≤ 2 ^ m := (by decide : 2 ≤ 2 ^ 6).trans (Nat.pow_le_pow_right two_pos hm)
-    rw [Nat.pow_succ]
-    omega
 
 private theorem reloc_lo_ge_tables {X fr : ℕ} {env : MinimapBaseSubEnv} (hv : env.Valid X fr) :
     env.mm.mmTabBitOff ≤ env.rep.relocOff := by
@@ -252,7 +243,6 @@ theorem reloc_entry_bd {X fr row j : ℕ} {env : MinimapBaseSubEnv} (hv : env.Va
   have hm := StrideOmega.mul_add_le_of_lt (s := 2 + 2 * env.rep.slotBits) hj
   have hrl := reloc_row_lt hv hrow
   have hro := hv.relocOff_eq
-  have h2s := hv.two_le_slotBits hv.nLeaf_pos
   have htb := (base_tablesEnd_le_writeEnd env).trans env.writeEndBit_le_endBit
   dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
   rw [Nat.add_mul]
@@ -329,7 +319,9 @@ private theorem realizes_transCommitStep :
     have hmul_rel := Nat.le_mul_of_pos_right (row * (2 * env.mm.nLeaf) + r)
       (Nat.add_pos_left (by decide : 0 < 2) (2 * env.rep.slotBits))
     have hmul_buf := Nat.le_mul_of_pos_right r (Nat.lt_of_lt_of_le (by decide) h2s)
-    have h2w : 2 + 2 * env.mm.w < 2 ^ env.mm.w := two_add_two_mul_lt_pow hv.six_le_w
+    have h2w : 2 + 2 * env.rep.slotBits < 2 ^ env.mm.w :=
+      (by omega : 2 + 2 * env.rep.slotBits ≤ 3 * env.rep.slotBits).trans_lt
+        (hv.three_slotBits_le_w.trans_lt Nat.lt_two_pow_self)
     have hlt_pow := hv.two_nLeaf_lt_slotBits.trans_le (Nat.pow_le_pow_right two_pos hsb_w)
     have hwe_fits : env.writeEndBit < 2 ^ env.mm.w := hwe_le.trans_lt hbe_fits
     have hfr_we := hv.frontier_writeEnd

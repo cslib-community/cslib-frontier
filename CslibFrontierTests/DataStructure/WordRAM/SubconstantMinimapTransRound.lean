@@ -16,9 +16,10 @@ import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
 
 Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` execution for
 `transRunRoundLoopProg` (at `row = 0`) and `transEmitRowProg` (at canonical row
-`transRow testBaseEnv 0 0 1 = 1`) on `U' = 4, n' = 2, idBits = 2, chooseUn = 6, X = 2` with
-replacement `(subIdx = 0, rOld = 0, xNew = 1)`, certifying nonzero writes, `RowTransRep` via
-`rowTransRep_of_emit` and `RowTransRep.congr`, `y.mem ≠ x.mem`, `y ≠ x`, and `y.mem 80 = 42`.
+`transRow testBaseEnv 0 1 1 = 5`) on `U' = 4, n' = 2, idBits = 2, chooseUn = 6, X = 2` with
+relocating replacement `(subIdx = 0, rOld = 1, xNew = 1)`, certifying nonzero writes, `0 < out.1`,
+the concrete micro-op write in `relocTab[5, 0]`, `RowTransRep` via `rowTransRep_of_emit` and
+`RowTransRep.congr`, `y.mem ≠ x.mem`, `y ≠ x`, and `y.mem 80 = 42`.
 -/
 
 set_option linter.privateModule false
@@ -71,7 +72,9 @@ private theorem roundMem0_80 : roundMem0 80 = 42 := by
     writeSlice_outside (totalBits := 3224) (by decide) (by decide) (by decide) (by decide)]
   decide
 
-private theorem roundMem0_elem : ElemTabRep testBaseEnv.scan.elem roundMem0 := fun si r => by
+private theorem elemTabRep_of_memReads {mem : ℕ → ℕ}
+    (hmem : ∀ j < 12, readBitsAt 5 (3200 + j * 2) 2 64 mem = elemEntryVal j) :
+    ElemTabRep testBaseEnv.scan.elem mem := fun si r => by
   have hch : testScanEnv.elem.base.ctx.env.uLeaf.choose testScanEnv.elem.base.ctx.env.nLeaf = 6 :=
     by decide
   have hsi : si.val < 6 := hch ▸ si.isLt
@@ -79,14 +82,19 @@ private theorem roundMem0_elem : ElemTabRep testBaseEnv.scan.elem roundMem0 := f
   have hlt : si.val * 2 + r.val < 12 := by omega
   have hdiv : (si.val * 2 + r.val) / 2 = si.val := by omega
   have hmod : (si.val * 2 + r.val) % 2 = r.val := by omega
-  dsimp only [roundMem0, testBaseEnv, testScanEnv, testElemEnv]
-  rw [readBitsAt_writeSlice_disjoint (by decide) (Or.inl (by omega)),
-    readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by omega)),
-    readBitsAt_writeSlice_disjoint (by decide) (Or.inl (by omega)),
-    readBitsAt_writeSlice_self (by decide) (fun j _ => elemEntryVal_lt j) hlt]
-  dsimp only [elemEntryVal]
-  simp only [hdiv, hmod, hsi, ↓reduceDIte]
-  rfl
+  have h := hmem (si.val * 2 + r.val) hlt
+  dsimp only [elemEntryVal] at h
+  simp only [hdiv, hmod, hsi, ↓reduceDIte] at h
+  dsimp only [testBaseEnv, testScanEnv, testElemEnv]
+  exact h
+
+private theorem roundMem0_elem : ElemTabRep testBaseEnv.scan.elem roundMem0 :=
+  elemTabRep_of_memReads fun j hj => by
+    dsimp only [roundMem0]
+    rw [readBitsAt_writeSlice_disjoint (by decide) (Or.inl (by omega)),
+      readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by omega)),
+      readBitsAt_writeSlice_disjoint (by decide) (Or.inl (by omega)),
+      readBitsAt_writeSlice_self (by decide) (fun k _ => elemEntryVal_lt k) hj]
 
 private theorem roundMem0_sch (i : Fin testBaseEnv.mm.uLeaf) :
     IsPermSlice testBaseEnv.mm.streamBase
@@ -290,30 +298,42 @@ private theorem subTabVal_lt (j : ℕ) : subTabVal j < 2 ^ 8 := by
 private theorem powKVal_lt (r : ℕ) (hr : r < 3) : testInitMm.spillRadix ^ r < 2 ^ 16 := by
   interval_cases r <;> decide
 
-private noncomputable abbrev sPrime0 : { S : Finset (Fin 4) // S.card = 2 } :=
-  let S₀ := (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
-  ⟨insert (1 : Fin 4) (S₀.val.erase (S₀.val.orderEmbOfFin S₀.property ⟨0, by decide⟩)),
-    test_S0_props.2.2.2.1 ▸ (by decide : ({1, 3} : Finset (Fin 4)).card = 2)⟩
+private theorem test_S1_props :
+    let S₀ := (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
+    let a₁ := S₀.val.orderEmbOfFin S₀.property ⟨1, by decide⟩
+    (2 : Fin 4) ∈ S₀.val.erase a₁ ∧ insert (1 : Fin 4) (S₀.val.erase a₁) = {1, 2} ∧
+      (1 : Fin 4) ∉ S₀.val.erase a₁ := by
+  intro S₀ a₁
+  have her : S₀.val.erase a₁ = ({2} : Finset (Fin 4)) := by
+    rw [show a₁ = 3 from test_S0_props.2.2.1, test_S0_props.1]
+    decide
+  rw [her]
+  exact ⟨by decide, by decide, by decide⟩
 
-private theorem test_1_mem_sPrime0 : (1 : Fin 4) ∈ sPrime0.val := by
-  rw [show sPrime0.val = ({1, 3} : Finset (Fin 4)) from test_S0_props.2.2.2.1]
+private noncomputable abbrev sPrime1 : { S : Finset (Fin 4) // S.card = 2 } :=
+  let S₀ := (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
+  ⟨insert (1 : Fin 4) (S₀.val.erase (S₀.val.orderEmbOfFin S₀.property ⟨1, by decide⟩)),
+    test_S1_props.2.1 ▸ (by decide : ({1, 2} : Finset (Fin 4)).card = 2)⟩
+
+private theorem test_1_mem_sPrime1 : (1 : Fin 4) ∈ sPrime1.val := by
+  rw [show sPrime1.val = ({1, 2} : Finset (Fin 4)) from test_S1_props.2.1]
   decide
 
-private noncomputable def relocSlot0 (r : Fin 2) : ℕ :=
-  (DynamicMatching.matching testScheme sPrime0.val sPrime0.property.le
-    ⟨if r = 0 then (1 : Fin 4) else (3 : Fin 4), by
-      have hset : sPrime0.val = ({1, 3} : Finset (Fin 4)) := test_S0_props.2.2.2.1
+private noncomputable def relocSlot5 (r : Fin 2) : ℕ :=
+  (DynamicMatching.matching testScheme sPrime1.val sPrime1.property.le
+    ⟨if r = 0 then (2 : Fin 4) else (1 : Fin 4), by
+      have hset : sPrime1.val = ({1, 2} : Finset (Fin 4)) := test_S1_props.2.1
       rw [hset]
       fin_cases r <;> decide⟩).val
 
 private noncomputable def emitMem0 : ℕ → ℕ :=
-  writeBitsAt 5 1258 4 64
-    (writeBitsAt 5 1248 4 64
+  writeBitsAt 5 1418 4 64
+    (writeBitsAt 5 1408 4 64
       (writeSlice 5 3200 2 64 elemEntryVal 12
         (writeSlice 5 248 8 64 subTabVal 24
           (writeSlice 5 200 16 64 (fun r => testInitMm.spillRadix ^ r) 3 baseSentinelMem)))
-      (relocSlot0 0))
-    (relocSlot0 1)
+      (relocSlot5 0))
+    (relocSlot5 1)
 
 private theorem emitMem0_wf : Memory.WellFormed 64 ⟨emitMem0, 90⟩ :=
   ⟨(by decide : Fits 64 90), fun a => by
@@ -324,32 +344,23 @@ private theorem emitMem0_wf : Memory.WellFormed 64 ⟨emitMem0, 90⟩ :=
           (writeSlice_lt_two_pow (by decide)
             (writeSlice_lt_two_pow (by decide) (fun x => by
               dsimp only [baseSentinelMem]
-              split_ifs <;> decide)))) (relocSlot0 0)) (relocSlot0 1) a⟩
+              split_ifs <;> decide)))) (relocSlot5 0)) (relocSlot5 1) a⟩
 
 private theorem emitMem0_80 : emitMem0 80 = 42 := by
   dsimp only [emitMem0]
-  rw [writeBitsAt_outside (totalBits := 1262) (by decide) (by decide) _ _ (by decide),
-    writeBitsAt_outside (totalBits := 1252) (by decide) (by decide) _ _ (by decide),
+  rw [writeBitsAt_outside (totalBits := 1422) (by decide) (by decide) _ _ (by decide),
+    writeBitsAt_outside (totalBits := 1412) (by decide) (by decide) _ _ (by decide),
     writeSlice_outside (totalBits := 3224) (by decide) (by decide) (by decide) (by decide),
     writeSlice_outside (totalBits := 440) (by decide) (by decide) (by decide) (by decide),
     writeSlice_outside (totalBits := 248) (by decide) (by decide) (by decide) (by decide)]
   decide
 
-private theorem emitMem0_elem : ElemTabRep testBaseEnv.scan.elem emitMem0 := fun si r => by
-  dsimp only [emitMem0, testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm,
-    MinimapScanEnv.elem, MinimapElemEnv.base, MinimapInitEnv.ctx, MinimapTablesCtx.env] at *
-  have hch : Nat.choose 4 2 = 6 := by decide
-  have hsi : si.val < 6 := hch ▸ si.isLt
-  have hr : r.val < 2 := r.isLt
-  have hlt : si.val * 2 + r.val < 12 := by omega
-  have hdiv : (si.val * 2 + r.val) / 2 = si.val := by omega
-  have hmod : (si.val * 2 + r.val) % 2 = r.val := by omega
-  rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by omega)),
-    readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by omega)),
-    readBitsAt_writeSlice_self (by decide) (fun j _ => elemEntryVal_lt j) hlt]
-  dsimp only [elemEntryVal]
-  simp only [hdiv, hmod, hsi, ↓reduceDIte]
-  rfl
+private theorem emitMem0_elem : ElemTabRep testBaseEnv.scan.elem emitMem0 :=
+  elemTabRep_of_memReads fun j hj => by
+    dsimp only [emitMem0]
+    rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by omega)),
+      readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by omega)),
+      readBitsAt_writeSlice_self (by decide) (fun k _ => elemEntryVal_lt k) hj]
 
 private theorem emitMem0_tables : MinimapTablesRep testBaseEnv.mm 2 testScheme emitMem0 :=
   { testScanValid.toEnvValid with
@@ -383,7 +394,7 @@ private theorem emitMem0_tables : MinimapTablesRep testBaseEnv.mm 2 testScheme e
       rw [dite_eq_left hlt, hsi', hu']
       rfl }
 
-private theorem emitMem0_transSub1_zero : readBitsAt 5 444 4 64 emitMem0 = 0 := by
+private theorem emitMem0_transSub5_zero : readBitsAt 5 460 4 64 emitMem0 = 0 := by
   dsimp only [emitMem0]
   rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide)),
     readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide)),
@@ -393,76 +404,134 @@ private theorem emitMem0_transSub1_zero : readBitsAt 5 444 4 64 emitMem0 = 0 := 
   dsimp only [baseSentinelMem, readBitsAt, readBitSlice]
   decide
 
-private theorem emitMem0_reloc1
+private theorem emitMem0_reloc5
     (hxn : (1 : Fin 4) ∉
       ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩).val.erase
         (((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩).val.orderEmbOfFin
-          ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩).property ⟨0, by decide⟩)) :
+          ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩).property ⟨1, by decide⟩)) :
     ∀ r : Fin testBaseEnv.mm.nLeaf,
       readBitsAt testBaseEnv.mm.streamBase (testBaseEnv.rep.relocOff +
-        (1 * (2 * testBaseEnv.mm.nLeaf) + r.val) * (2 + 2 * testBaseEnv.rep.slotBits))
+        (5 * (2 * testBaseEnv.mm.nLeaf) + r.val) * (2 + 2 * testBaseEnv.rep.slotBits))
         testBaseEnv.rep.slotBits testBaseEnv.mm.w emitMem0 =
       (DynamicMatching.matching testScheme
         (insert (1 : Fin 4)
           (((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩).val.erase _))
         (sPrime_card_eq ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩).property
-          ⟨0, by decide⟩ hxn).le
+          ⟨1, by decide⟩ hxn).le
         (sPrimeElemEquiv ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩)
-          ⟨0, by decide⟩ hxn r)).val := fun r => by
+          ⟨1, by decide⟩ hxn r)).val := fun r => by
   have hsp : (sPrimeElemEquiv ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩)
-      ⟨0, by decide⟩ hxn r).val = if r = 0 then (1 : Fin 4) else (3 : Fin 4) := by
+      ⟨1, by decide⟩ hxn r).val = if r = 0 then (2 : Fin 4) else (1 : Fin 4) := by
     rw [sPrimeElemEquiv_apply_val]
     fin_cases r <;> dsimp only
+    · rw [ite_eq_right (by decide)]
+      exact test_S0_props.2.1
     · rfl
-    · rw [ite_eq_right (by decide), ite_eq_right (by decide), test_S0_props.2.2.1]
   dsimp only [emitMem0, testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm,
     testInitRep, MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapScanEnv.elem,
     MinimapElemEnv.base, MinimapInitEnv.ctx, MinimapTablesCtx.env, MinimapTablesCtx.layout]
   fin_cases r
-  · change readBitsAt 5 1248 4 64 _ = _
+  · change readBitsAt 5 1408 4 64 _ = _
     rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide)),
-      readBitsAt_writeBitsAt_self 5 1248 4 64 _ (show relocSlot0 0 < 2 ^ 4 from
+      readBitsAt_writeBitsAt_self 5 1408 4 64 _ (show relocSlot5 0 < 2 ^ 4 from
         (Fin.isLt _).trans (by decide))]
-    exact congrArg Fin.val (congrArg (DynamicMatching.matching testScheme sPrime0.val
-      sPrime0.property.le) (Subtype.ext hsp.symm))
-  · change readBitsAt 5 1258 4 64 _ = _
-    rw [readBitsAt_writeBitsAt_self 5 1258 4 64 _ (show relocSlot0 1 < 2 ^ 4 from
+    exact congrArg Fin.val (congrArg (DynamicMatching.matching testScheme sPrime1.val
+      sPrime1.property.le) (Subtype.ext hsp.symm))
+  · change readBitsAt 5 1418 4 64 _ = _
+    rw [readBitsAt_writeBitsAt_self 5 1418 4 64 _ (show relocSlot5 1 < 2 ^ 4 from
       (Fin.isLt _).trans (by decide))]
-    exact congrArg Fin.val (congrArg (DynamicMatching.matching testScheme sPrime0.val
-      sPrime0.property.le) (Subtype.ext hsp.symm))
+    exact congrArg Fin.val (congrArg (DynamicMatching.matching testScheme sPrime1.val
+      sPrime1.property.le) (Subtype.ext hsp.symm))
+
+private theorem matching_max_eq_zero {S : Finset (Fin 4)} (hcard : S.card = 2)
+    {a b : Fin 4} (hS : S = {a, b}) (hab : a < b) (hb : b ∈ S) :
+    DynamicMatching.matching testScheme S hcard.le ⟨b, hb⟩ = 0 := by
+  have hrm : DynamicMatching.roundMatchOpt (U' := 4) (n' := 2) (Equiv.refl (Fin 6))
+      S Finset.univ b = some 0 := by
+    rw [DynamicMatching.roundMatchOpt_eq_some_iff]
+    refine ⟨hb, Finset.mem_univ _, .inl ⟨Fin.lt_def.mpr b.isLt, fun z hz hlt => ?_⟩⟩
+    dsimp only [Equiv.refl_apply] at hlt
+    rcases hz with ⟨a', ha', rfl⟩ | ⟨b', _, rfl⟩
+    · rw [hS] at ha'
+      simp only [Finset.mem_insert, Finset.mem_singleton] at ha'
+      rcases ha' with rfl | rfl <;>
+        exact absurd hlt (Fin.not_lt.mpr (Fin.le_def.mpr (by dsimp; omega)))
+    · exact Fin.le_def.mpr (by have := b'.isLt; dsimp; omega)
+  exact Fin.ext <| congrArg Fin.val <| Option.some.inj <|
+    (DynamicMatching.matching_apply testScheme S hcard.le ⟨b, hb⟩).symm.trans <|
+      (congrFun (DynamicMatching.matchOpt_eq_matchOptOn testScheme S) b).trans
+        (DynamicMatching.matchOptOn_eq_some_of_roundMatchOpt testScheme S Finset.univ
+          (i := 0) (b := (0 : Fin 2)) (by decide)
+          (by simpa [DynamicMatching.stateAt_zero] using hrm))
+
+private theorem emit_out_pos :
+    let S₀ := (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
+    let hxn : (1 : Fin 4) ∉ S₀.val.erase (S₀.val.orderEmbOfFin S₀.property ⟨1, by decide⟩) :=
+      test_S1_props.2.2
+    0 < (emitRelocPure 2 (relocTargetPure testScheme S₀ ⟨1, by decide⟩ hxn)).1 := by
+  intro S₀ hxn
+  have h2_mem : (2 : Fin 4) ∈ S₀.val := by rw [test_S0_props.1]; decide
+  have h3_mem : (3 : Fin 4) ∈ S₀.val := by rw [test_S0_props.1]; decide
+  have hS0_3 := matching_max_eq_zero S₀.property test_S0_props.1 (by decide) h3_mem
+  have hm2 : (DynamicMatching.matching testScheme S₀.val S₀.property.le ⟨2, h2_mem⟩).val = 1 := by
+    have hlt := (DynamicMatching.matching testScheme S₀.val S₀.property.le ⟨2, h2_mem⟩).isLt
+    have hne : (DynamicMatching.matching testScheme S₀.val S₀.property.le ⟨2, h2_mem⟩).val ≠ 0 := by
+      intro hv
+      have hinj := (DynamicMatching.matching testScheme S₀.val S₀.property.le).injective
+        ((Fin.ext hv).trans hS0_3.symm)
+      exact absurd (congrArg (fun x => x.val.val) hinj) (by simp)
+    omega
+  have hs1 : sPrime1.val = ({1, 2} : Finset (Fin 4)) := test_S1_props.2.1
+  have hm2' := congrArg Fin.val <|
+    matching_max_eq_zero sPrime1.property hs1 (by decide) (by rw [hs1]; decide)
+  have htar := relocTargetPure_eq_slot testScheme S₀ ⟨1, by decide⟩ hxn test_S1_props.1
+  change relocTargetPure testScheme S₀ ⟨1, by decide⟩ hxn _ = _ at htar
+  rw [hm2', hm2] at htar
+  have ht0 : relocTargetPure testScheme S₀ ⟨1, by decide⟩ hxn 0 = 2 := by simpa using htar
+  have hprop := (relocTarget_props testScheme S₀ ⟨1, by decide⟩ hxn).1
+  let slots : ℕ → ℕ := fun k => if k = 0 then 10 else 20
+  have hsp := emitRelocPure_spec hprop slots 0 0 (by decide) (by omega)
+  rw [ht0] at hsp
+  change (evalRelocOps 2 _ (emitRelocPure 2 (relocTargetPure testScheme S₀ ⟨1, by decide⟩ hxn)).1
+    0 (slots, 0)).1 0 = 20 at hsp
+  by_contra hz
+  rw [show (emitRelocPure 2 (relocTargetPure testScheme S₀ ⟨1, by decide⟩ hxn)).1 = 0 by omega]
+    at hsp
+  exact absurd hsp (by simp [evalRelocOps, slots])
 
 /-- Concrete native `ExecWithin 64` (`¬ReadsWidth`) test for `transEmitRowProg` on `testBaseEnv`
-at canonical row `transRow testBaseEnv 0 0 1 = 1`, certifying `transSub[1]`, `transMeta[1]`,
-`relocTab[1]`, `RowTransRep` (via `rowTransRep_of_emit` and `RowTransRep.congr`), `y.mem ≠ x.mem`,
-`y ≠ x`, and `y.mem 80 = 42`. -/
+at canonical row `transRow testBaseEnv 0 1 1 = 5`, certifying `transSub[5]`, `transMeta[5]`,
+`0 < out.1`, the concrete micro-op write in `relocTab[5, 0]`, `RowTransRep` (via
+`rowTransRep_of_emit` and `RowTransRep.congr`), `y.mem ≠ x.mem`, `y ≠ x`, and `y.mem 80 = 42`. -/
 example :
     let S₀ := (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
-    let hxn : (1 : Fin 4) ∉ S₀.val.erase (S₀.val.orderEmbOfFin S₀.property ⟨0, by decide⟩) :=
-      test_S0_props.2.2.2.2
-    let newSub := (Cslib.BitString.subsetEquiv 4 2 sPrime0).val
-    let newRankX := ((sPrime0.val.orderIsoOfFin sPrime0.property).symm
-      ⟨(1 : Fin 4), test_1_mem_sPrime0⟩).val
-    let row := transRow testBaseEnv 0 0 1
-    let inp : MinimapBaseSubEnv × TransEmitArgs := (testBaseEnv, ⟨0, 0, row, newSub, newRankX⟩)
-    let out := emitRelocPure 2 (relocTargetPure testScheme S₀ ⟨0, by decide⟩ hxn)
-    let sx := DynamicMatching.matching testScheme sPrime0.val sPrime0.property.le
-      ⟨(1 : Fin 4), test_1_mem_sPrime0⟩
+    let hxn : (1 : Fin 4) ∉ S₀.val.erase (S₀.val.orderEmbOfFin S₀.property ⟨1, by decide⟩) :=
+      test_S1_props.2.2
+    let newSub := (Cslib.BitString.subsetEquiv 4 2 sPrime1).val
+    let newRankX := ((sPrime1.val.orderIsoOfFin sPrime1.property).symm
+      ⟨(1 : Fin 4), test_1_mem_sPrime1⟩).val
+    let row := transRow testBaseEnv 0 1 1
+    let inp : MinimapBaseSubEnv × TransEmitArgs := (testBaseEnv, ⟨0, 1, row, newSub, newRankX⟩)
+    let out := emitRelocPure 2 (relocTargetPure testScheme S₀ ⟨1, by decide⟩ hxn)
+    let sx := DynamicMatching.matching testScheme sPrime1.val sPrime1.property.le
+      ⟨(1 : Fin 4), test_1_mem_sPrime1⟩
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r) (src : Fin 26 → Fin r)
       (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.regs ∘ src = WordEncoding.encode inp ∧ memoryState frontier x = s₀ ∧
-      row = 1 ∧ ExecWithin 64 c x y (C * (memoryCost (transEmitRowProg inp) s₀ + 1)) ∧
-      readBitsAt 5 444 4 64 y.mem = newSub ∧ newSub ≠ 0 ∧
-      readBitsAt 5 644 12 64 y.mem = newRankX + 5 * (sx.val + 5 * out.1) ∧
-      (∀ t < out.1, readBitsAt 5 (1248 + t * 10) 10 64 y.mem = out.2 t) ∧
-      RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨1, by decide⟩ hxn y.mem ∧
-      RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨1, by decide⟩ hxn
+      row = 5 ∧ ExecWithin 64 c x y (C * (memoryCost (transEmitRowProg inp) s₀ + 1)) ∧
+      readBitsAt 5 460 4 64 y.mem = newSub ∧ newSub ≠ 0 ∧
+      readBitsAt 5 692 12 64 y.mem = newRankX + 5 * (sx.val + 5 * out.1) ∧
+      0 < out.1 ∧ readBitsAt 5 1408 10 64 y.mem = out.2 0 ∧
+      (∀ t < out.1, readBitsAt 5 (1408 + t * 10) 10 64 y.mem = out.2 t) ∧
+      RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩ hxn y.mem ∧
+      RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩ hxn
         (writeBitsAt 5 4800 64 64 y.mem 99) ∧
       y.mem ≠ x.mem ∧ y ≠ x ∧ y.mem 80 = 42 := by
   intro S₀ hxn newSub newRankX row inp out sx
-  have hrow_eq : row = 1 := by decide
-  have hrel := emitMem0_reloc1 hxn
+  have hrow_eq : row = 5 := by decide
+  have hrel := emitMem0_reloc5 hxn
   have hft := transEmitRowProg_ft (X := 2) (env := testBaseEnv)
-    (args := ⟨0, 0, row, newSub, newRankX⟩) (scheme := testScheme) (rOld := ⟨0, by decide⟩)
+    (args := ⟨0, 1, row, newSub, newRankX⟩) (scheme := testScheme) (rOld := ⟨1, by decide⟩)
     (xNew := ⟨1, by decide⟩) (s := ⟨emitMem0, 90⟩) testBaseValid emitMem0_wf (by decide) rfl
     (by decide) emitMem0_elem emitMem0_tables hxn (Fin.isLt _) (Fin.isLt _) hrel
   have hinp : ∀ i, Fits testBaseEnv.mm.w (WordEncoding.encode inp i) := fits_prod testBaseEnv_fits
@@ -471,7 +540,7 @@ example :
   obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_transEmitRow
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w inp ⟨emitMem0, 90⟩ hinp
     emitMem0_wf ⟨2, testScheme, by decide, by decide, ⟨1, by decide⟩, testBaseValid, rfl,
-      by decide, Fin.isLt _, Fin.isLt _, emitMem0_elem, emitMem0_tables, hxn, hrel⟩ hft.validHistory
+      by decide, Fin.isLt _, emitMem0_elem, emitMem0_tables, hxn, hrel⟩ hft.validHistory
   rw [(rfl : testBaseEnv.mm.w = 64)] at hex
   have hmy : y.mem = ((Memory.spec 64).clientState ⟨emitMem0, 90⟩ (transEmitRowProg inp)).mem :=
     congrArg Memory.State.mem hm
@@ -479,23 +548,24 @@ example :
   dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm, testInitRep,
     MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hts_p htm_p hcd_p
   rw [hrow_eq] at hts_p htm_p hcd_p
-  have hts : readBitsAt 5 444 4 64 y.mem = newSub :=
-    (congrArg (readBitsAt 5 444 4 64 ·) hmy).trans hts_p
-  have htm : readBitsAt 5 644 12 64 y.mem = newRankX + 5 * (sx.val + 5 * out.1) :=
-    (congrArg (readBitsAt 5 644 12 64 ·) hmy).trans htm_p
-  have hcd : ∀ t < out.1, readBitsAt 5 (1248 + t * 10) 10 64 y.mem = out.2 t := fun t ht => by
+  have hts : readBitsAt 5 460 4 64 y.mem = newSub :=
+    (congrArg (readBitsAt 5 460 4 64 ·) hmy).trans hts_p
+  have htm : readBitsAt 5 692 12 64 y.mem = newRankX + 5 * (sx.val + 5 * out.1) :=
+    (congrArg (readBitsAt 5 692 12 64 ·) hmy).trans htm_p
+  have hcd : ∀ t < out.1, readBitsAt 5 (1408 + t * 10) 10 64 y.mem = out.2 t := fun t ht => by
     have h1 := hcd_p t ht
-    rw [show 1208 + (1 * (2 * 2) + t) * (2 + 2 * 4) = 1248 + t * 10 from by omega] at h1
-    exact (congrArg (readBitsAt 5 (1248 + t * 10) 10 64 ·) hmy).trans h1
-  have hrep : RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨1, by decide⟩
+    rw [show 1208 + (5 * (2 * 2) + t) * (2 + 2 * 4) = 1408 + t * 10 from by omega] at h1
+    exact (congrArg (readBitsAt 5 (1408 + t * 10) 10 64 ·) hmy).trans h1
+  have hout_pos : 0 < out.1 := emit_out_pos
+  have hrep : RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩
       hxn y.mem := by
     refine rowTransRep_of_emit hxn hts htm fun t ht => ?_
     dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm, testInitRep,
       MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, transRow]
-    rw [show 1208 + (((0 * 2 + 0) * 4 + 1) * (2 * 2) + t) * (2 + 2 * 4) = 1248 + t * 10
+    rw [show 1208 + (((0 * 2 + 1) * 4 + 1) * (2 * 2) + t) * (2 + 2 * 4) = 1408 + t * 10
       from by omega]
     exact hcd t ht
-  have hrep_upd : RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨1, by decide⟩
+  have hrep_upd : RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩
       hxn (writeBitsAt 5 4800 64 64 y.mem 99) := by
     refine hrep.congr ⟨?_, ?_, fun t ht => ?_⟩
     all_goals
@@ -506,16 +576,16 @@ example :
     · have ht4 : t < 4 := ht
       exact readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by omega)) y.mem 99
   have hns_nz : newSub ≠ 0 := fun h0 => by
-    have hsp : sPrime0 = S₀ := (Cslib.BitString.subsetEquiv 4 2).injective (Fin.ext (h0.trans
+    have hsp : sPrime1 = S₀ := (Cslib.BitString.subsetEquiv 4 2).injective (Fin.ext (h0.trans
       (congrArg Fin.val ((Cslib.BitString.subsetEquiv 4 2).apply_symm_apply ⟨0, by decide⟩)).symm))
-    have hmem : (1 : Fin 4) ∈ S₀.val := hsp ▸ test_1_mem_sPrime0
-    exact absurd (test_S0_props.1 ▸ hmem) (by decide)
+    exact absurd (test_S0_props.1 ▸ (hsp ▸ test_1_mem_sPrime1 : (1 : Fin 4) ∈ S₀.val)) (by decide)
   have hmn : y.mem ≠ x.mem := fun heq => hns_nz (hts.symm.trans
-    ((congrArg (readBitsAt 5 444 4 64 ·) (heq.trans (congrArg Memory.State.mem hms))).trans
-      emitMem0_transSub1_zero))
-  have h80 : y.mem 80 = 42 := (congrFun hmy 80).trans
-    ((hft.modifies.2 80 (by decide) not_mem_baseWriteRegion_80).trans emitMem0_80)
+    ((congrArg (readBitsAt 5 460 4 64 ·) (heq.trans (congrArg Memory.State.mem hms))).trans
+      emitMem0_transSub5_zero))
   exact ⟨⟨emitMem0, 90⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hrow_eq, hex, hts,
-    hns_nz, htm, hcd, hrep, hrep_upd, hmn, fun heq => hmn (congrArg Data.mem heq), h80⟩
+    hns_nz, htm, hout_pos, hcd 0 hout_pos, hcd, hrep, hrep_upd, hmn,
+    fun heq => hmn (congrArg Data.mem heq),
+    (congrFun hmy 80).trans ((hft.modifies.2 80 (by decide) not_mem_baseWriteRegion_80).trans
+      emitMem0_80)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapTransRound
