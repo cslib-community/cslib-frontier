@@ -34,7 +34,6 @@ import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
 import CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Fixed-Depth `TC⁰`, `TC0Wires`, and `ACC⁰` Collapse Theorems
@@ -71,13 +70,13 @@ consequences for `P`, `PSPACE`, and `NEXP` [Williams2014], [BeigelTarui1994], [V
    proves that `NEXP ⊆ TC0` (equivalently `NEXP ⊆ TC0Wires`) collapses
    `NEXP = EXP = PSPACE = PP = PH = Σ₂^P = MA` for every instance encoding `enc`, and forces a
    single fixed depth `d*` with `PPoly = TC0WiresDepth d*`, `TC0 = TC0WiresDepth d*`, and
-   `NEXP ⊆ TC0WiresDepth d*` (hence also `TC0Depth d*` via `TC0WiresDepth_subset_TC0Depth`).
+   `NEXP ⊆ TC0WiresDepth d*` (hence also `TC0Depth d*` via `ConstDepthWiresAt.subset_constDepthAt`).
 5. **Yao–Beigel–Tarui uniform-exponent `SYM ∘ AND` collapse
    (`exists_fixed_symAnd_exponent_of_circuitEvalLanguage_mem_ACC0`,
    `PSPACE_collapse_of_PSPACE_subset_ACC0`):**
    if `circuitEvalLanguage ∈ ACC0`, then there is a single uniform exponent `E₀ : ℕ` (independent of
    the language) such that every `L ∈ PPoly` has depth-2 `SymAnd` circuits of fan-in
-   `≤ c * (log₂ (n + 2)) ^ E₀` and size `≤ 2 ^ (c * (log₂ (n + 2)) ^ E₀)`.
+   `≤ c * (Nat.log 2 n + 1) ^ E₀` and size `≤ 2 ^ (c * (Nat.log 2 n + 1) ^ E₀)`.
 
 ## Main definitions
 
@@ -176,7 +175,9 @@ theorem iUnion_TC0WiresDepth : (⋃ d, TC0WiresDepth d) = TC0Wires :=
 theorem iUnion_AC0ModDepth (m : ℕ) : (⋃ d, AC0ModDepth m d) = AC0Mod m :=
   iUnion_constDepthAt _
 
-theorem TC0WiresDepth_subset_TC0Depth (d : ℕ) : TC0WiresDepth d ⊆ TC0Depth d :=
+/-- Every language in `ConstDepthWiresAt I d` belongs to `ConstDepthAt I d`. -/
+theorem ConstDepthWiresAt.subset_constDepthAt {σ : Signature} {I : Interpretation σ Bool}
+    (d : ℕ) : ConstDepthWiresAt I d ⊆ ConstDepthAt I d :=
   fun _ ⟨s, hs, hC⟩ => ⟨s, hs, fun n =>
     let ⟨C, hc, hd, hsz, _⟩ := hC n
     ⟨C, hc, hd, hsz⟩⟩
@@ -194,7 +195,7 @@ private theorem TC0Depth_subset_PPoly (d : ℕ) : TC0Depth d ⊆ PPoly :=
   (TC0Depth_subset_TC0 d).trans TC0_subset_PPoly
 
 private theorem TC0WiresDepth_subset_PPoly (d : ℕ) : TC0WiresDepth d ⊆ PPoly :=
-  (TC0WiresDepth_subset_TC0Depth d).trans (TC0Depth_subset_PPoly d)
+  (ConstDepthWiresAt.subset_constDepthAt d).trans (TC0Depth_subset_PPoly d)
 
 private theorem AC0ModDepth_subset_PPoly (m d : ℕ) : AC0ModDepth m d ⊆ PPoly :=
   ((iUnion_AC0ModDepth m ▸ Set.subset_iUnion (AC0ModDepth m) d).trans
@@ -350,7 +351,7 @@ private theorem pspace_chain_of_PSPACE_eq_MA {α : Type} {enc : α ↪ List Bool
 /-- **Full collapse from `NEXP ⊆ TC⁰`** (equivalently `NEXP ⊆ TC0Wires`, via `TC0_eq_TC0Wires`):
 if every bit-string language in `NEXP` belongs to `TC0`, then there is a single fixed depth `d*`
 such that `PPoly = TC0 = TC0WiresDepth d*` and every bit-string language in `NEXP` belongs to
-`TC0WiresDepth d*` (hence also `TC0Depth d*` via `TC0WiresDepth_subset_TC0Depth`), and
+`TC0WiresDepth d*` (hence also `TC0Depth d*` via `ConstDepthWiresAt.subset_constDepthAt`), and
 simultaneously `NEXP = EXP = PSPACE = PP = PH = Σ₂^P = MA` for every instance encoding `enc`. -/
 theorem NEXP_collapse_of_NEXP_subset_TC0
     (h : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ TC0) :
@@ -383,14 +384,14 @@ theorem NEXP_collapse_of_NEXP_subset_TC0
 /-- **Uniform-exponent `SYM ∘ AND` collapse of `P/poly` when `circuitEvalLanguage ∈ ACC⁰`**
 [BeigelTarui1994], [Williams2014]: if `circuitEvalLanguage ∈ ACC0`, then there is a single fixed
 exponent `E₀ : ℕ` (independent of `L`) such that every `L ∈ PPoly` is computed by depth-2
-`SymAnd` circuits of fan-in at most `c * (Nat.log 2 (n + 2)) ^ E₀` and size at most
-`2 ^ (c * (Nat.log 2 (n + 2)) ^ E₀)`. -/
+`SymAnd` circuits of fan-in at most `c * (Nat.log 2 n + 1) ^ E₀` and size at most
+`2 ^ (c * (Nat.log 2 n + 1) ^ E₀)`. -/
 theorem exists_fixed_symAnd_exponent_of_circuitEvalLanguage_mem_ACC0
     (hEval : circuitEvalLanguage ∈ ACC0) :
     ∃ E₀ : ℕ, ∀ L ∈ PPoly, ∃ c : ℕ, ∀ n : ℕ,
       ∃ C : SymAnd (Fin n), C.eval = L.slice n ∧
-        C.fanIn ≤ c * (Nat.log 2 (n + 2)) ^ E₀ ∧
-        C.size ≤ 2 ^ (c * (Nat.log 2 (n + 2)) ^ E₀) := by
+        C.fanIn ≤ c * (Nat.log 2 n + 1) ^ E₀ ∧
+        C.size ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ E₀) := by
   obtain ⟨m, hm2, hEval_m⟩ := mem_ACC0_iff.1 hEval
   rw [← iUnion_AC0ModDepth, Set.mem_iUnion] at hEval_m
   obtain ⟨d₀, hd₀⟩ := hEval_m
@@ -400,37 +401,28 @@ theorem exists_fixed_symAnd_exponent_of_circuitEvalLanguage_mem_ACC0
   rw [hPPoly_eq] at hL
   obtain ⟨s, hs, hC⟩ := hL
   obtain ⟨e, he⟩ := (PolynomiallyBounded.id.add hs).exists_clog_le_mul_log
-  let K : ℕ := 6 * ((m + 1) ^ 2 + 2 * e + 2)
+  let K : ℕ := 6 * ((m + 1) ^ 2 + e + 2)
   refine ⟨K ^ E₀, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨C', hC'eval, hC'fan, hC'size⟩ := C.exists_symAnd_eval_eq (by omega : 0 < m)
-  have hlog_pos : 1 ≤ Nat.log 2 (n + 2) :=
-    (Nat.le_log_iff_pow_le (by norm_num) (by omega)).2 (by omega)
-  have hlog_n : Nat.log 2 n ≤ Nat.log 2 (n + 2) := Nat.log_mono_right (by omega)
   have hlog : Nat.log 2 (n + C.size) ≤ e * (Nat.log 2 n + 1) :=
     (Nat.log_mono_right (by omega)).trans ((Nat.log_le_clog 2 _).trans (he n))
-  have hlog' : Nat.log 2 (n + C.size) ≤ 2 * e * Nat.log 2 (n + 2) := by
-    have : Nat.log 2 n + 1 ≤ 2 * Nat.log 2 (n + 2) := by omega
-    calc Nat.log 2 (n + C.size) ≤ e * (Nat.log 2 n + 1) := hlog
-      _ ≤ e * (2 * Nat.log 2 (n + 2)) := Nat.mul_le_mul_left e this
-      _ = 2 * e * Nat.log 2 (n + 2) := by ring
-  have hbase : 2 * (3 * ((m + 1) ^ 2 + Nat.log 2 (n + C.size) + 2)) ≤ K * Nat.log 2 (n + 2) := by
-    have h1 : (m + 1) ^ 2 ≤ (m + 1) ^ 2 * Nat.log 2 (n + 2) :=
-      Nat.le_mul_of_pos_right _ hlog_pos
-    have h2 : 2 ≤ 2 * Nat.log 2 (n + 2) := by omega
+  have hbase : 2 * (3 * ((m + 1) ^ 2 + Nat.log 2 (n + C.size) + 2)) ≤ K * (Nat.log 2 n + 1) := by
+    have h1 : (m + 1) ^ 2 ≤ (m + 1) ^ 2 * (Nat.log 2 n + 1) :=
+      Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
     dsimp only [K]
     nlinarith
-  have hKpos : 1 ≤ K * Nat.log 2 (n + 2) :=
-    Nat.mul_pos (by dsimp only [K]; omega) hlog_pos
+  have hKpos : 1 ≤ K * (Nat.log 2 n + 1) :=
+    Nat.mul_pos (by dsimp only [K]; omega) (Nat.succ_pos _)
   have hexp : 5 ^ (C.depth * (m + 2)) ≤ E₀ :=
     Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right (m + 2) hCd)
   have hfan_le :
       (2 * (3 * ((m + 1) ^ 2 + Nat.log 2 (n + C.size) + 2))) ^ 5 ^ (C.depth * (m + 2)) ≤
-        K ^ E₀ * (Nat.log 2 (n + 2)) ^ E₀ := by
+        K ^ E₀ * (Nat.log 2 n + 1) ^ E₀ := by
     calc (2 * (3 * ((m + 1) ^ 2 + Nat.log 2 (n + C.size) + 2))) ^ 5 ^ (C.depth * (m + 2))
-        ≤ (K * Nat.log 2 (n + 2)) ^ 5 ^ (C.depth * (m + 2)) := Nat.pow_le_pow_left hbase _
-      _ ≤ (K * Nat.log 2 (n + 2)) ^ E₀ := Nat.pow_le_pow_right hKpos hexp
-      _ = K ^ E₀ * (Nat.log 2 (n + 2)) ^ E₀ := Nat.mul_pow K _ E₀
+        ≤ (K * (Nat.log 2 n + 1)) ^ 5 ^ (C.depth * (m + 2)) := Nat.pow_le_pow_left hbase _
+      _ ≤ (K * (Nat.log 2 n + 1)) ^ E₀ := Nat.pow_le_pow_right hKpos hexp
+      _ = K ^ E₀ * (Nat.log 2 n + 1) ^ E₀ := Nat.mul_pow K _ E₀
   refine ⟨C', funext fun x => by simpa only [hC'eval, single_apply] using congrFun (hCc x) 0,
     hC'fan.trans hfan_le, hC'size.trans (Nat.pow_le_pow_right (by norm_num) hfan_le)⟩
 

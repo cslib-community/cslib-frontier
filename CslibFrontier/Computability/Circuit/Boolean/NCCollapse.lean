@@ -15,11 +15,9 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space
-import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EXPEqMA
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
@@ -38,9 +36,9 @@ of the `AC`, `TC`, and arbitrary real-weight `WeightedThreshold` polylogarithmic
 in `P/poly` (`NCPoly_subset_PPoly`).
 
 Hardwiring the framed De Morgan circuit prefix `evalPrefix C` into a De Morgan circuit family for
-`circuitEvalLanguage ∈ P` (`UniversalSimulation.lean`) via `wordConstCircuit` (`2` constant
-gates, depth `+ 1`) proves that **`circuitEvalLanguage ∈ NC k₀` collapses all of `P/poly` and
-`NC/poly` down to the single fixed level `NC k₀`** (`PPoly_eq_NC_of_circuitEvalLanguage_mem_NC`,
+`circuitEvalLanguage ∈ P` (`UniversalSimulation.lean`) via `substituteCircuit` and `prependInputs`
+(`2` constant gates, depth `+ 1`) proves that **`circuitEvalLanguage ∈ NC k₀` collapses `P/poly`
+and `NC/poly` down to the single fixed level `NC k₀`** (`PPoly_eq_NC_of_circuitEvalLanguage_mem_NC`,
 valid for every `k₀ : ℕ`, including `k₀ = 0`). In particular, `P ⊆ NC/poly ↔ P/poly = NC/poly`
 (`P_subset_NCPoly_iff_PPoly_eq_NCPoly`).
 
@@ -135,43 +133,15 @@ private theorem width_realOpToInt_le (op : WeightedThreshold.Op) :
     (realOpToInt op).width ≤ (op.arity + 2) ^ 2 := by
   obtain ⟨hw, ht, -⟩ :=
     (SmallWeights.exists_small_real_threshold op.weight op.threshold).choose_spec.choose_spec
-  have hwB (i : Fin (realOpToInt op).arity) :
-      |(realOpToInt op).weight i| ≤ ((SmallWeights.weightBound op.arity + 1 : ℕ) : ℤ) := by
-    change |(SmallWeights.exists_small_real_threshold op.weight op.threshold).choose i| ≤ _
-    have := hw i
-    push_cast
-    linarith
-  have hbB : |(realOpToInt op).bias| ≤ ((SmallWeights.weightBound op.arity + 1 : ℕ) : ℤ) := by
-    let t := (SmallWeights.exists_small_real_threshold op.weight op.threshold).choose_spec.choose
-    change |t - 1| ≤ _
-    have htri := abs_sub t 1
-    have h1 : |(1 : ℤ)| = 1 := by decide
-    push_cast
-    linarith
-  refine ((realOpToInt op).width_le hwB hbB).trans (Nat.size_le.mpr ?_)
-  change (2 * op.arity + 2) * (SmallWeights.weightBound op.arity + 1 + 1) < 2 ^ (op.arity + 2) ^ 2
-  rcases h : op.arity with _ | k'
-  · decide
-  · have hfac : (k' + 1 + 1).factorial ≤ 2 ^ ((k' + 2) * (k' + 2)) :=
-      (Nat.factorial_le_pow _).trans
-        (by rw [pow_mul]; exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le _)
-    have hpow2 : 2 ^ 1 ≤ 2 ^ ((k' + 2) * (k' + 2)) :=
-      Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    have h2 : SmallWeights.weightBound (k' + 1) + 2 ≤ 2 ^ (1 + (k' + 2) * (k' + 2)) := by
-      rw [SmallWeights.weightBound, pow_add, pow_one]
-      omega
-    have h4 : 2 * (k' + 1) + 2 ≤ 2 ^ (k' + 2) := by
-      have : k' + 1 < 2 ^ (k' + 1) := Nat.lt_two_pow_self
-      rw [pow_succ]
-      omega
-    calc (2 * (k' + 1) + 2) * (SmallWeights.weightBound (k' + 1) + 1 + 1)
-        ≤ 2 ^ (k' + 2) * 2 ^ (1 + (k' + 2) * (k' + 2)) := Nat.mul_le_mul h4 h2
-      _ = 2 ^ ((k' + 2) + (1 + (k' + 2) * (k' + 2))) := (pow_add ..).symm
-      _ < 2 ^ ((k' + 3) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
-
-private noncomputable def realOpToDeMorgan (op : WeightedThreshold.Op) :
-    Circuit Boolean.signature op.arity 1 :=
-  (realOpToInt op).deMorganCircuit
+  refine ((realOpToInt op).width_le (B := SmallWeights.weightBound op.arity + 1)
+    (fun i => (hw i).trans (by push_cast; linarith)) ?_).trans
+    (Nat.size_le.mpr (SmallWeights.mul_weightBound_add_lt_two_pow op.arity le_rfl))
+  let t := (SmallWeights.exists_small_real_threshold op.weight op.threshold).choose_spec.choose
+  change |t - 1| ≤ ((SmallWeights.weightBound op.arity + 1 : ℕ) : ℤ)
+  have htri := abs_sub t 1
+  have h1 : |(1 : ℤ)| = 1 := by decide
+  push_cast
+  linarith
 
 /-- Deduplicate repeated argument wires of a real-weight threshold gate via `lineWeight`. -/
 private noncomputable def dedupRealLine {n g : ℕ} (line : Line WeightedThreshold.signature n g) :
@@ -220,77 +190,59 @@ private theorem depth_dedupRealLine_le {n g : ℕ} (line : Line WeightedThreshol
   obtain ⟨a, ha⟩ := List.mem_ofFn.mp (List.mem_dedup.mp (List.get_mem _ i))
   simpa only [dedupRealLine, ← ha] using Nat.le_sub_one_of_lt (line.wireDepth_lt_depth depths a)
 
-private theorem arity_mapLines_dedupRealLine_le {n g : ℕ}
-    (p : Program WeightedThreshold.signature n g) (k : Fin g) :
-    ((p.mapLines dedupRealLine).lines k).op.arity ≤ n + g := by
-  induction p with
-  | empty => exact k.elim0
-  | @gate g p line ih =>
-    induction k using Fin.lastCases with
-    | last =>
-      rw [Program.mapLines_gate, Program.lines_gate_last, Line.mapWires_op]
-      exact ((List.nodup_dedup _).length_le_card.trans_eq Wire.card).trans (Nat.le_succ _)
-    | cast k =>
-      rw [Program.mapLines_gate, Program.lines_gate_castSucc, Line.mapWires_op]
-      exact (ih k).trans (Nat.le_succ _)
-
 private theorem weightedThreshold_polylogDepth_subset_NC_succ (i : ℕ) :
     PolylogDepth WeightedThreshold.interpretation i ⊆ NC (i + 1) := by
   rintro L ⟨c, s, hs, hC⟩
-  let K : ℕ → ℕ := fun n => n + s n
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log
-    (s := fun n => (K n + 2) ^ 2 + 2) (by dsimp only [K]; fun_prop)
-  refine ⟨c * (14 * e + 9), fun n => s n * (70 * (K n + 1) * ((K n + 2) ^ 2 + 2) ^ 2),
-    by dsimp only [K]; fun_prop, fun n => ?_⟩
+    (s := fun n => (n + s n + 2) ^ 2 + 2) (by fun_prop)
+  refine ⟨c * (14 * e + 9), fun n => s n * (70 * (n + s n + 1) * ((n + s n + 2) ^ 2 + 2) ^ 2),
+    by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
-  let D : Circuit Boolean.signature n 1 :=
-    (C.mapLines dedupRealLine).simulate realOpToDeMorgan
+  let M := C.mapLines dedupRealLine
+  let impl : ∀ op : WeightedThreshold.Op, Circuit Boolean.signature op.arity 1 :=
+    fun op => (realOpToInt op).deMorganCircuit
   have hcomp (op : WeightedThreshold.Op) :
-      (realOpToDeMorgan op).Computes Boolean.interpretation
-        (single (WeightedThreshold.interpretation op)) := fun x =>
-    funext fun j => by
+      (impl op).Computes Boolean.interpretation (single (WeightedThreshold.interpretation op)) :=
+    fun x => funext fun j => by
       rw [Subsingleton.elim j 0]
       exact ((realOpToInt op).eval_deMorganCircuit x).trans (realOpToInt_eval op x)
-  have harity (k : Fin (C.mapLines dedupRealLine).size) :
-      ((C.mapLines dedupRealLine).program.lines k).op.arity ≤ K n :=
-    (arity_mapLines_dedupRealLine_le C.program k).trans (Nat.add_le_add_left hCs n)
-  refine ⟨D, fun x => ?_, ?_, ?_⟩
-  · have hsim := Circuit.eval_simulate (C.mapLines dedupRealLine) realOpToDeMorgan hcomp
-    have hded := Circuit.eval_mapLines eval_dedupRealLine C
-    exact (congrFun hsim x).trans ((congrFun hded x).trans (hCc x))
-  · have hstep (k : Fin (C.mapLines dedupRealLine).size) :
-        (realOpToDeMorgan ((C.mapLines dedupRealLine).program.lines k).op).depth ≤
-          (14 * e + 9) * (Nat.log 2 n + 1) := by
-      set op := ((C.mapLines dedupRealLine).program.lines k).op
-      have ha : op.arity ≤ K n := harity k
-      have hw : (realOpToInt op).width ≤ (op.arity + 2) ^ 2 := width_realOpToInt_le op
-      have harity_eq : (realOpToInt op).arity = op.arity := rfl
+  have harity (k : Fin M.size) : (M.program.lines k).op.arity ≤ n + s n :=
+    (Program.arity_lines_mapLines_le (f := dedupRealLine) (B := id) monotone_id
+      (fun _ => (List.nodup_dedup _).length_le_card.trans_eq Wire.card) C.program k).trans
+      (Nat.add_le_add_left hCs n)
+  refine ⟨M.simulate impl, fun x =>
+    (congrFun (Circuit.eval_simulate M impl hcomp) x).trans
+      ((congrFun (Circuit.eval_mapLines eval_dedupRealLine C) x).trans (hCc x)), ?_, ?_⟩
+  · have hstep (k : Fin M.size) :
+        (impl (M.program.lines k).op).depth ≤ (14 * e + 9) * (Nat.log 2 n + 1) := by
+      set op := (M.program.lines k).op
+      have ha : op.arity ≤ n + s n := harity k
+      have hw : (realOpToInt op).width ≤ (n + s n + 2) ^ 2 :=
+        (width_realOpToInt_le op).trans (by gcongr)
       have h1 : Nat.clog 2 ((realOpToInt op).width + 2) ≤ e * (Nat.log 2 n + 1) :=
-        (Nat.clog_mono_right 2 (Nat.add_le_add_right (hw.trans (by gcongr)) 2)).trans (he n)
-      have h2 : Nat.clog 2 ((realOpToInt op).arity + 1) ≤ e * (Nat.log 2 n + 1) :=
-        (Nat.clog_mono_right 2 (show (realOpToInt op).arity + 1 ≤ (K n + 2) ^ 2 + 2 by
-          rw [harity_eq]; nlinarith)).trans (he n)
+        (Nat.clog_mono_right 2 (Nat.add_le_add_right hw 2)).trans (he n)
+      have h2 : Nat.clog 2 (op.arity + 1) ≤ e * (Nat.log 2 n + 1) :=
+        (Nat.clog_mono_right 2 (show op.arity + 1 ≤ (n + s n + 2) ^ 2 + 2 by nlinarith)).trans
+          (he n)
       have hd := (realOpToInt op).depth_deMorganCircuit_le
       change (realOpToInt op).deMorganCircuit.depth ≤ _
+      change (realOpToInt op).deMorganCircuit.depth ≤
+        9 + 2 * Nat.clog 2 ((realOpToInt op).width + 2) + 12 * Nat.clog 2 (op.arity + 1) at hd
       nlinarith
-    have hdepth := (Circuit.depth_simulate_le (C.mapLines dedupRealLine) realOpToDeMorgan).trans
-      (((C.mapLines dedupRealLine).depthWith_le_mul_depth hstep).trans
-        (Nat.mul_le_mul_left _ ((Circuit.depth_mapLines_le depth_dedupRealLine_le C).trans hCd)))
-    exact hdepth.trans_eq (by ring)
-  · dsimp only [D]
-    rw [Circuit.size_simulate, Program.cost_eq_sum]
-    have hle : ∑ k : Fin (C.mapLines dedupRealLine).size,
-        (realOpToDeMorgan ((C.mapLines dedupRealLine).program.lines k).op).size ≤
-        C.size * (70 * (K n + 1) * ((K n + 2) ^ 2 + 2) ^ 2) := by
-      refine (Finset.sum_le_card_nsmul _ _ _ fun k _ => ?_).trans_eq
-        (by rw [card_univ, Fintype.card_fin, smul_eq_mul, Circuit.size_mapLines])
-      set op := ((C.mapLines dedupRealLine).program.lines k).op
-      have ha : op.arity ≤ K n := harity k
-      have hw : (realOpToInt op).width ≤ (K n + 2) ^ 2 :=
-        (width_realOpToInt_le op).trans (by gcongr)
-      exact (realOpToInt op).size_deMorganCircuit_le.trans
-        (by change 70 * (op.arity + 1) * ((realOpToInt op).width + 2) ^ 2 ≤ _; gcongr)
-    exact hle.trans (Nat.mul_le_mul_right _ hCs)
+    exact ((Circuit.depth_simulate_le M impl).trans
+      ((M.depthWith_le_mul_depth hstep).trans
+        (Nat.mul_le_mul_left _ ((Circuit.depth_mapLines_le depth_dedupRealLine_le C).trans
+          hCd)))).trans_eq (by ring)
+  · rw [Circuit.size_simulate, Program.cost_eq_sum]
+    refine ((Finset.sum_le_card_nsmul _ _ _ fun k _ => ?_).trans_eq
+      (by rw [card_univ, Fintype.card_fin, smul_eq_mul, Circuit.size_mapLines])).trans
+      (Nat.mul_le_mul_right _ hCs)
+    have ha : (M.program.lines k).op.arity ≤ n + s n := harity k
+    have hw : (realOpToInt (M.program.lines k).op).width ≤ (n + s n + 2) ^ 2 :=
+      (width_realOpToInt_le _).trans (by gcongr)
+    refine (realOpToInt (M.program.lines k).op).size_deMorganCircuit_le.trans ?_
+    change 70 * ((M.program.lines k).op.arity + 1) * _ ≤ _
+    gcongr
 
 /-- **`NC/poly = THR/poly`**: arbitrary real-weight linear threshold gates do not change
 polylogarithmic depth. -/
@@ -305,32 +257,20 @@ theorem NCPoly_eq_iUnion_weightedThreshold :
 
 /-! ### Prefix hardwiring over the De Morgan basis -/
 
-/-- Hardwire the first `p.length` inputs of a De Morgan circuit `U` to `p` using
-`wordConstCircuit` (`2` shared constant gates, depth `+ 1`). -/
+/-- Hardwire the first `p.length` inputs of a De Morgan circuit `U` to `p` via
+`substituteCircuit (prependInputs ...)` (`2` shared constant gates, depth `+ 1`). -/
 private def hardwireDeMorgan {n : ℕ} (p : List Bool) (U : Circuit signature (p.length + n) 1) :
     Circuit signature n 1 :=
-  U.comp ((wordConstCircuit n fun i : Fin p.length => p[i]).append (Circuit.wiring signature id))
+  U.comp (substituteCircuit (prependInputs (n := n) fun i : Fin p.length => p[i]))
 
 private theorem eval_hardwireDeMorgan {n : ℕ} (p : List Bool)
     (U : Circuit signature (p.length + n) 1) (x : BitString n) :
     (hardwireDeMorgan p U).eval interpretation x =
       U.eval interpretation (BitString.ofList (p.length + n) (p ++ List.ofFn x)) := by
-  rw [hardwireDeMorgan, Circuit.eval_comp, Circuit.eval_append, eval_wordConstCircuit,
-    Circuit.eval_wiring, BitString.ofList_append rfl (List.length_ofFn), BitString.ofList_ofFn]
+  rw [hardwireDeMorgan, Circuit.eval_comp, eval_substituteCircuit, substitute_prependInputs,
+    BitString.ofList_append rfl List.length_ofFn, BitString.ofList_ofFn]
   congr 1
   exact congrArg (Fin.append · x) <| funext fun i => by simp [BitString.ofList]
-
-private theorem size_hardwireDeMorgan {n : ℕ} (p : List Bool)
-    (U : Circuit signature (p.length + n) 1) :
-    (hardwireDeMorgan p U).size = U.size + 2 := by
-  simp only [hardwireDeMorgan, Circuit.size_comp, Circuit.size_append, size_wordConstCircuit,
-    Circuit.size_wiring, add_zero, Nat.add_comm]
-
-private theorem depth_hardwireDeMorgan_le {n : ℕ} (p : List Bool)
-    (U : Circuit signature (p.length + n) 1) :
-    (hardwireDeMorgan p U).depth ≤ U.depth + 1 := by
-  have := depth_wordConstCircuit_le n (fun i : Fin p.length => p[i])
-  circuit_bound [hardwireDeMorgan]
 
 private theorem hardwireDeMorgan_computes_eval {n : ℕ} (C : Circuit signature n 1)
     (U : Circuit signature ((evalPrefix C).length + n) 1)
@@ -384,12 +324,13 @@ theorem PPoly_eq_NC_of_circuitEvalLanguage_mem_NC {k₀ : ℕ}
         exact Nat.pow_le_pow_left hlogN k₀
       have hbase : 1 ≤ (Nat.log 2 n + 1) ^ k₀ := Nat.one_le_pow k₀ _ (Nat.succ_pos _)
       calc (hardwireDeMorgan (evalPrefix (Cfam n)) U).depth
-          ≤ U.depth + 1 := depth_hardwireDeMorgan_le _ _
+          ≤ U.depth + 1 :=
+            (Circuit.depth_comp_le U _).trans (Nat.add_le_add_left (depth_substituteCircuit_le _) _)
         _ ≤ cU * (Nat.log 2 N + 1) ^ k₀ + 1 := Nat.add_le_add_right hUd 1
         _ ≤ cU * ((e + 1) ^ k₀ * (Nat.log 2 n + 1) ^ k₀) + (Nat.log 2 n + 1) ^ k₀ :=
             Nat.add_le_add (Nat.mul_le_mul_left cU hpow) hbase
         _ = (cU * (e + 1) ^ k₀ + 1) * (Nat.log 2 n + 1) ^ k₀ := by ring
-    · rw [size_hardwireDeMorgan]
+    · rw [hardwireDeMorgan, Circuit.size_comp, size_substituteCircuit, Nat.add_comm]
       exact Nat.add_le_add_right ((hUs.trans (hsE N)).trans
         (Nat.mul_le_mul_left cE (Nat.pow_le_pow_left (Nat.add_le_add_right hNle 1) dE))) 2
   exact ⟨hsub.antisymm (NC_subset_PPoly k₀),
