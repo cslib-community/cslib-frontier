@@ -161,8 +161,8 @@ in its producing group. The comparison requests validity and individual catalyti
   `SourceTour.PairedStack.budget_replayContext` replays nested source requests with
   one row context and at most one pending product query.
 * `ContributionStack.system_previous_value` resolves the previous ordinal or default
-  on the shared stack. `ContributionStack.system_clampedGroup_values` certifies the
-  group’s retention bits and clamped reads from the same atomic row operands.
+  on the shared stack. `ContributionStack.systemWithNativeOperands_clampedGroup_values`
+  certifies retention and clamped reads from the native candidate and arithmetic procedures.
 * `ContributionStack.system_forward_transition` and
   `ContributionStack.system_contribution_transition` charge the saved frames and child requests
   to decreases in the combined stack rank.
@@ -26273,6 +26273,13 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
   have hstate' : result.2 = out.2 := Prod.ext h.2 hmemory
   rwa [hanswer, hstate'] at terminal
 
+private theorem resolveEndpoint_at_boundary {i : Invocation m K} (root : Context m)
+    (p : EstimatorParams) (rounds N v : ℕ) (boundary : i.request.keepsScope = false)
+    (hv : v < root.modulus) : i.resolveEndpoint root p rounds N v = some v := by
+  unfold Invocation.resolveEndpoint
+  rw [DescEndpointMap.scanStack_stop _ _ _ _ _ _ _ _ (by simp only [boundary, Bool.not_false])]
+  simp [Option.filter, hv]
+
 open Classical in
 /-- The shared comparison visits the selected endpoint on either side in the scope of its
 catalytic phase. The boolean answer tests equality of present endpoints, and the full comparison
@@ -26393,9 +26400,8 @@ theorem system_candidateEquality_value (rate : ℕ) {a : α} {B n : ℕ}
       rfl
     have hresolve (v : ℕ) (hv : v < (init a).modulus) :
         child.forward.resolveEndpoint (init a) p rounds N v = some v := by
-      unfold Invocation.resolveEndpoint
-      rw [hrequest, DescEndpointMap.scanStack_stop _ _ _ _ _ _ _ _ rfl]
-      simp [Option.filter, hv]
+      exact resolveEndpoint_at_boundary (m := m) (K := K) (i := child.forward) (init a) p rounds N v
+        (by rw [hrequest]; rfl) hv
     have h := hvisit reqEq action right haction stack live hc htarget hscope
       hlive.1 hlive.2 hresolve
     cases reqEq with
@@ -26419,6 +26425,8 @@ theorem system_representative_value (rate : ℕ) {a : α} {ι : Type}
       (∀ stack : List sys.Frame,
         let child := sys.par ((.inl (.inl (.candidate (some (.inl index)))), stack), a)
         A.Occurs child → child.forward.context.row = some r → child.forward.action = .test →
+        (∀ v < (init a).modulus,
+          child.forward.resolveEndpoint (init a) p rounds N v = some v) →
         A.value child state = (comparisonReply ((positions index).isSome, 0), state)) →
       (∀ j < index, ∀ stack : List sys.Frame,
         let child := sys.par ((.inl (.inl (.candidate (some (.inr (index, j))))), stack), a)
@@ -26462,7 +26470,16 @@ theorem system_representative_value (rate : ℕ) {a : α} {ι : Type}
     rw [he]
     have htarget : (i.forward.base.step p rounds N (rawInputStep (K := K) index)).row = some r :=
       Context.row_rawInputStep m (K := K) (p := p) (rounds := rounds) (N := N) index hrow
-    exact (hpresence _ hc htarget rfl).symm
+    let presence : Request K := .candidate (some (.inl index))
+    have boundary : i.forward.request.keepsScope = false := rfl
+    have scope := forward_child_resolve F m l K N b ηBits rounds p widths hw hwidth init hinit
+      depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
+      rate (.retention (.inl ())) presence rfl rfl (fun _ => rfl)
+      (a := a) waiting (route, some ⟨tag, z⟩) rfl
+    have resolve (v : ℕ) (hv : v < (init a).modulus) :=
+      (scope v hv).trans (resolveEndpoint_at_boundary (m := m) (K := K) (i := i.forward)
+        (init a) p rounds N v boundary hv)
+    exact (hpresence _ hc htarget rfl resolve).symm
   · refine ⟨?_, rfl⟩
     rw [he]
     exact (hequality j hj _ hc hrow).symm
@@ -27173,7 +27190,7 @@ open Classical in
 The current group needs candidate tests and input digits at present representatives,
 the native floor, and the preceding clamped default. Rank operands and expression
 arithmetic then run on the shared stack. -/
-theorem system_clampedGroup_values (rate readRate : ℕ) {a : α} {ι : Type} {mask : Finset ι}
+private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {mask : Finset ι}
     {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRow mask Δ)
     (increment : ℕ → ι → Fin 2 → ℕ → Dig) (r : Row m) (state : ℕ × VertexMemory)
     (hrate : readRate + clampedUpdateOverhead m l N ≤ rate)
@@ -27199,6 +27216,8 @@ theorem system_clampedGroup_values (rate readRate : ℕ) {a : α} {ι : Type} {m
         let child := sys.par ((.inl (.inl (.candidate (some (.inl c)))), stack), a)
         A.Occurs child → child.forward.context.row = some (indexed c) →
         child.forward.action = .test →
+        (∀ v < (init a).modulus,
+          child.forward.resolveEndpoint (init a) p rounds N v = some v) →
         A.value child state = (comparisonReply ((cand c).isSome, 0), state)) →
       (∀ c < count, ∀ k < c, OnRow c (.inl (.inl (.candidate (some (.inr (c, k))))))
         (.inl (.inr (.inr (decide (cand k ≠ none ∧ cand k = cand c)))))) →
@@ -27853,6 +27872,206 @@ private theorem systemWithNativeOperands_descriptorDigit_value (rate ζBits marg
   rfl
 
 open Classical in
+/-- Perform the two canonical candidate tests in the native estimator. The presence
+check uses a fresh endpoint scope. Catalytic comparison also preserves both shared
+registers. Earlier list accesses reuse their previously computed retention bits. -/
+private theorem nativeCandidateTests_value (rate ζBits margin scale : ℕ)
+    {limit : α → ℕ}
+    (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
+    (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
+    {readValue :
+      (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
+    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+      (encPair encDig encState)
+      fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
+    {a : α} {B digitBits : ℕ} {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
+    (X : CandidateRow mask Δ) (increment : ℕ → ι → Fin 2 → ℕ → Dig)
+    (vertex : ι ↪ ℕ) (r : Row concreteParams.m)
+    (cursor : ℕ) (memory : VertexCatState B digitBits)
+    (hwidths : widths a = vertexWidths B digitBits)
+    (hvertex : ∀ z, vertex z < 2 ^ digitBits)
+    (hfield : F.dim a ≤ (init a).modulus) (hroof : (init a).roof = p.roof)
+    (model : DescriptorRead concreteParams.m)
+    (hg : r.query.producingGroup < groups r.query.budget) :
+    let sys := systemWithNativeOperands (P) F l N rate p.walk ζBits margin scale b ηBits
+      limit hlimit hlimitSize readValue hvalue
+    let state := (cursor, VertexMemory.ofState memory)
+    let M := r.query.budget
+    let group := r.query.producingGroup
+    let n := NormalizedMoments.compatibleCapacity K (groups M)
+    let Y := ClampedRowDigits.candidateRow X K b ηBits M increment
+    let modulus := (init a).modulus
+    let countAt := descriptorCandidateCount concreteParams.m l K N (groups M)
+    let row (g i : ℕ) : Row concreteParams.m := {r with query := ⟨M, g, i⟩}
+    let DAt g j := Desc.ofNat concreteParams.m N (dyadicSlack (groups M) g) j
+    let cand := Y.cand n group
+    (∀ g ≤ group, Y.count n g = countAt g) →
+    (∀ g ≤ group, ∀ j < descCount concreteParams.m l N (dyadicSlack (groups M) g),
+      (DAt g j).encodedEndpoint F a p r.task N M (dyadicSlack (groups M) g) modulus
+        r.environment cursor model.position =
+          (Y.cand n g (CandidateRow.oldLen n g + j)).map vertex) →
+    ∀ (A : sys.Meaning a), A.Inv state →
+      (∀ g < group, ∀ k < countAt g, ∀ (stack : List sys.Frame) (live : ℕ × VertexMemory),
+        let child := sys.par ((.inl (.inl (.kept (.inl (some k)))), stack), a)
+        A.Inv live → live.1 = cursor →
+        A.Occurs child → child.forward.context.row = some (row g k) →
+        A.value child live = (.inl (.inr (.inr (Y.keep g k))), live)) →
+      (∀ g ≤ group, ∀ j < descCount concreteParams.m l N (dyadicSlack (groups M) g),
+        (DAt g j).kind ≠ .exact →
+        ∀ (action : CandidateEndpointAction)
+          (stack : List sys.Frame) (live : ℕ × VertexMemory),
+          let child := sys.par ((.inl (.inl (.visit (.inr j))), stack), a)
+          A.Inv live → live.1 = cursor →
+          A.Occurs child → child.forward.context.row = some (row g j) →
+          child.forward.action = action →
+          (∀ v < modulus, child.forward.resolveEndpoint (init a) p rounds N v = some v) →
+          let out := (Y.cand n g (CandidateRow.oldLen n g + j)).elim ((false, 0), live.2)
+            (fun z => action.runNative (widths a) (vertex z) live.2)
+          A.value child live = (comparisonReply out.1, live.1, out.2)) →
+      (∀ c < countAt group, ∀ stack : List sys.Frame,
+        let child := sys.par ((.inl (.inl (.candidate (some (.inl c)))), stack), a)
+        A.Occurs child → child.forward.context.row = some (row group c) →
+        child.forward.action = .test →
+        (∀ v < modulus, child.forward.resolveEndpoint (init a) p rounds N v = some v) →
+        A.value child state = (comparisonReply ((cand c).isSome, 0), state)) ∧
+      ∀ c < countAt group, ∀ k < countAt group, ∀ stack : List sys.Frame,
+        let child := sys.par ((.inl (.inl (.candidate (some (.inr (c, k))))), stack), a)
+        A.Occurs child → child.forward.context.row = some (row group c) →
+        A.value child state = (.inl (.inr (.inr (decide (cand k ≠ none ∧ cand k = cand c)))),
+          state) := by
+  intro sys state M group n Y modulus countAt row DAt cand hcount hendpoint A hstate hkeep hdesc
+  let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
+  have hsupplied := exactOrRecursive_inSpace F N scale _
+    (floorOrSupplied_inSpace b ηBits readValue hvalue)
+  have hspace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
+    supplied hsupplied
+  have visitDescriptor (g : ℕ) (hg : g ≤ group) (j : ℕ)
+      (hj : j < descCount concreteParams.m l N (dyadicSlack (groups M) g))
+      (action : CandidateEndpointAction) (stack : List sys.Frame) (live : ℕ × VertexMemory)
+      (hl : A.Inv live) (hsource : live.1 = cursor) :
+      let child := sys.par ((.inl (.inl (.visit (.inr j))), stack), a)
+      A.Occurs child → child.forward.context.row = some (row g j) →
+      child.forward.action = action →
+      (∀ v < modulus, child.forward.resolveEndpoint (init a) p rounds N v = some v) →
+      let out := (Y.cand n g (CandidateRow.oldLen n g + j)).elim ((false, 0), live.2)
+        (fun z => action.runNative (widths a) (vertex z) live.2)
+      A.value child live = (comparisonReply out.1, live.1, out.2) := by
+    intro child ho hr ha hs out
+    by_cases hk : (DAt g j).kind = .exact
+    · let d := dyadicSlack (groups M) g
+      let endpoint := (Y.cand n g (CandidateRow.oldLen n g + j)).map vertex
+      have hencoded : (DAt g j).encodedEndpoint F a p r.task N M d modulus
+          r.environment cursor model.position = endpoint := hendpoint g hg j hj
+      have hkindAt : DescriptorTerminal.kindAt concreteParams.m j = none :=
+        (DescriptorTerminal.kindAt_eq_none_iff concreteParams.m N d j).2 hk
+      let c := child.forward.context
+      have hconstants : c.modulus = modulus ∧ c.roof = (init a).roof :=
+        Context.constants_reconstruct p rounds N init a (.visit (.inr j))
+          (stack.filterMap (projectFrame (P) l N rate))
+      have hp : {p with roof := c.roof} = p := by
+        rw [hconstants.2, hroof]
+      have hterminal : DescriptorTour.exactTerminal F a p N
+          ⟨r.task, c.roof, M, d, c.modulus, r.environment⟩ j live.1 =
+          endpoint.elim (false, live.1) (fun v => (true, v)) := by
+        rw [DescriptorTour.exactTerminal_eq_endpoint, hp, hconstants.1, hsource]
+        have he := (DAt g j).encodedEndpoint_of_exact (F := F) (a := a)
+          p r.task N M d modulus r.environment cursor model.position hk
+        exact congrArg (fun e : Option ℕ => e.elim (false, cursor) (fun v => (true, v)))
+          (he.symm.trans hencoded)
+      have hresolved : endpoint.bind (child.forward.resolveEndpoint (init a) p rounds N) =
+          endpoint := by
+        cases hz : Y.cand n g (CandidateRow.oldLen n g + j) with
+        | none => simp [endpoint, hz]
+        | some z =>
+          have he : (DAt g j).encodedEndpoint F a p r.task N M d modulus r.environment
+              cursor model.position = some (vertex z) := by simp [hencoded, endpoint, hz]
+          have hv := ((DAt g j).encodedEndpoint_eq_some_iff (F := F) (a := a)
+            p r.task N M d modulus r.environment cursor (vertex z) model.position).mp he
+          rw [ite_eq_left hk] at hv
+          obtain ⟨_, hv⟩ := hv
+          have hvBound :=
+            (DAt g j).exactVisit_bounds F a p r.task N M d modulus r.environment cursor hv
+          have hlt : vertex z < modulus := hvBound.1.trans_le hfield
+          simp [endpoint, hz, hs _ hlt]
+      have result := system_exactVisit_value F concreteParams.m l K N b ηBits rounds p
+        widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+        (hoperand := hspace) rate j hkindAt (row g j) live endpoint A stack ho hl hr hterminal
+      let observe (pos : Option ℕ) (act : CandidateEndpointAction) :=
+        pos.elim ((false, 0), live.2) (fun v => act.runNative (widths a) v live.2)
+      let resolved := endpoint.bind (child.forward.resolveEndpoint (init a) p rounds N)
+      change A.value child live =
+        (comparisonReply (observe resolved child.forward.action).1,
+          live.1, (observe resolved child.forward.action).2) at result
+      have hout : observe endpoint action = out := by
+        cases hz : Y.cand n g (CandidateRow.oldLen n g + j) <;>
+          simp [observe, endpoint, out, hz]
+      rw [show resolved = endpoint from hresolved, ha, hout] at result
+      exact result
+    · exact hdesc g hg j hj hk action stack live hl hsource ho hr ha hs
+  have visit (action : CandidateEndpointAction) (live : ℕ × VertexMemory)
+      (hl : A.Inv live) (hsource : live.1 = cursor) (c : ℕ) (hc : c < countAt group)
+      (req : Request K) (hreq : ForwardTerminal.kind concreteParams.m req = some .visitCandidate)
+      (stack : List sys.Frame) :
+      let child := sys.par ((.inl (.inl req), stack), a)
+      A.Occurs child → child.forward.context.row = some (row group c) →
+      child.forward.action = action →
+      (∀ v < modulus, child.forward.resolveEndpoint (init a) p rounds N v = some v) →
+      let out := observedCandidate (widths a) vertex action some live (cand c)
+      A.value child live = (comparisonReply out.1, out.2) := by
+    exact system_candidate_visit_rows_value F concreteParams.m l K N b ηBits rounds p
+      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      (hoperand := hspace) rate Y vertex r live action some hg hcount
+      (fun g _ k => ClampedRowDigits.candidateRow_keep_isRep X K b ηBits M increment g k)
+      A hl
+      (fun g hg k hk tail => hkeep g hg k hk tail live hl hsource)
+      (fun g hg j hj tail => visitDescriptor g hg j hj action tail live hl hsource)
+      group le_rfl c hc req hreq stack
+  constructor
+  · intro c hc stack child ho hr ha hs
+    have result := visit .test state hstate rfl c hc (.candidate (some (.inl c))) rfl
+      stack ho hr ha hs
+    change A.value child state = _ at result
+    cases h : cand c <;> simpa only [observedCandidate, h, Option.elim_none, Option.elim_some,
+      CandidateEndpointAction.runNative_test, Option.isSome_none, Option.isSome_some] using result
+  · intro c hc k hk stack child ho hr
+    let positions j := (cand j).map vertex
+    have hpositions (j v : ℕ) (hv : positions j = some v) : v < 2 ^ digitBits := by
+      obtain ⟨z, _, rfl⟩ := Option.map_eq_some_iff.mp hv
+      exact hvertex z
+    have valid : (row group c).query.validCandidate concreteParams.m l K N = true :=
+      (KeptVisitInput.validCandidate_iff concreteParams.m l K N _).2 ⟨hg, hc⟩
+    have eq := system_candidateEquality_value F concreteParams.m l K N b ηBits rounds p
+      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      (hoperand := hspace) rate c k positions (row group c) cursor memory hpositions
+      A stack hstate ho hr valid (by
+        intro req action right hreq tail live probe j target ho ht ha hl hsource hs answer
+        have hkindReq : ForwardTerminal.kind concreteParams.m (.compare req : Request K) =
+            some Kind.visitCandidate := by
+          simp [ForwardTerminal.kind, compareKind, hreq]
+        have hj : j < countAt group := by cases right <;> assumption
+        have value := visit action live hl hsource j hj (.compare req) hkindReq tail ho ht ha hs
+        have he : answer = observedCandidate (widths a) vertex action some live (cand j) := by
+          let typed := (positions j).elim ((false, 0), live.2)
+            (fun v => action.runNative (vertexWidths B digitBits) v live.2)
+          change (typed.1, live.1, typed.2) = _
+          cases hz : cand j <;>
+            simp only [typed, observedCandidate, positions, hz, Option.map_none, Option.map_some,
+              Option.elim_none, Option.elim_some, hwidths]
+        rw [he]
+        exact value)
+    have relate : (positions k ≠ none ∧ positions k = positions c) ↔
+        cand k ≠ none ∧ cand k = cand c := by
+      constructor
+      · rintro ⟨present, same⟩
+        exact ⟨fun h => present (by simp [positions, h]),
+          Option.map_injective vertex.injective same⟩
+      · rintro ⟨present, same⟩
+        exact ⟨by simpa only [positions, ne_eq, Option.map_eq_none_iff] using present,
+          congrArg (Option.map vertex) same⟩
+    change A.value child state = _ at eq
+    simpa only [relate] using eq
+
+open Classical in
 /-- Evaluate a canonical row-input digit using the native signed contribution controller.
 The candidate visits follow the retained lists using decisions from strictly earlier groups.
 Exact descriptor endpoints are read from the base machine. The other reads supply
@@ -27950,118 +28169,25 @@ theorem systemWithNativeOperands_rowInput_value (rate ζBits margin scale : ℕ)
     (floorOrSupplied_inSpace b ηBits readValue hvalue)
   have hspace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
     supplied hsupplied
-  have visitDescriptor (g : ℕ) (hg : g ≤ group) (j : ℕ)
-      (hj : j < descCount concreteParams.m l N (dyadicSlack (groups M) g))
-      (action : CandidateEndpointAction) (stack : List sys.Frame) (live : ℕ × VertexMemory)
-      (hl : A.Inv live) (hsource : live.1 = cursor) :
-      let child := sys.par ((.inl (.inl (.visit (.inr j))), stack), a)
-      A.Occurs child → child.forward.context.row = some (row g j) →
-      child.forward.action = action →
-      (∀ v < modulus, child.forward.resolveEndpoint (init a) p rounds N v = some v) →
-      let out := (Y.cand n g (CandidateRow.oldLen n g + j)).elim ((false, 0), live.2)
-        (fun z => action.runNative (widths a) (vertex z) live.2)
-      A.value child live = (comparisonReply out.1, live.1, out.2) := by
-    intro child ho hr ha hs out
-    by_cases hk : (DAt g j).kind = .exact
-    · let d := dyadicSlack (groups M) g
-      let endpoint := (Y.cand n g (CandidateRow.oldLen n g + j)).map vertex
-      have hencoded : (DAt g j).encodedEndpoint F a p r.task N M d modulus
-          r.environment cursor model.position = endpoint := hendpoint g hg j hj
-      have hkindAt : DescriptorTerminal.kindAt concreteParams.m j = none :=
-        (DescriptorTerminal.kindAt_eq_none_iff concreteParams.m N d j).2 hk
-      let c := child.forward.context
-      have hconstants : c.modulus = modulus ∧ c.roof = (init a).roof :=
-        Context.constants_reconstruct p rounds N init a (.visit (.inr j))
-          (stack.filterMap (projectFrame (P) l N rate))
-      have hp : {p with roof := c.roof} = p := by
-        rw [hconstants.2, hroof]
-      have hterminal : DescriptorTour.exactTerminal F a p N
-          ⟨r.task, c.roof, M, d, c.modulus, r.environment⟩ j live.1 =
-          endpoint.elim (false, live.1) (fun v => (true, v)) := by
-        rw [DescriptorTour.exactTerminal_eq_endpoint, hp, hconstants.1, hsource]
-        have he := (DAt g j).encodedEndpoint_of_exact (F := F) (a := a)
-          p r.task N M d modulus r.environment cursor model.position hk
-        exact congrArg (fun e : Option ℕ => e.elim (false, cursor) (fun v => (true, v)))
-          (he.symm.trans hencoded)
-      have hresolved : endpoint.bind (child.forward.resolveEndpoint (init a) p rounds N) =
-          endpoint := by
-        cases hz : Y.cand n g (CandidateRow.oldLen n g + j) with
-        | none => simp [endpoint, hz]
-        | some z =>
-          have he : (DAt g j).encodedEndpoint F a p r.task N M d modulus r.environment
-              cursor model.position = some (vertex z) := by simp [hencoded, endpoint, hz]
-          have hv := ((DAt g j).encodedEndpoint_eq_some_iff (F := F) (a := a)
-            p r.task N M d modulus r.environment cursor (vertex z) model.position).mp he
-          rw [ite_eq_left hk] at hv
-          obtain ⟨_, hv⟩ := hv
-          have hvBound :=
-            (DAt g j).exactVisit_bounds F a p r.task N M d modulus r.environment cursor hv
-          have hlt : vertex z < modulus := hvBound.1.trans_le hfield
-          simp [endpoint, hz, hs _ hlt]
-      have result := system_exactVisit_value F concreteParams.m l K N b ηBits rounds p
-        widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-        (hoperand := hspace) rate j hkindAt (row g j) live endpoint A stack ho hl hr hterminal
-      let observe (pos : Option ℕ) (act : CandidateEndpointAction) :=
-        pos.elim ((false, 0), live.2) (fun v => act.runNative (widths a) v live.2)
-      let resolved := endpoint.bind (child.forward.resolveEndpoint (init a) p rounds N)
-      change A.value child live =
-        (comparisonReply (observe resolved child.forward.action).1,
-          live.1, (observe resolved child.forward.action).2) at result
-      have hout : observe endpoint action = out := by
-        cases hz : Y.cand n g (CandidateRow.oldLen n g + j) <;>
-          simp [observe, endpoint, out, hz]
-      rw [show resolved = endpoint from hresolved, ha, hout] at result
-      exact result
-    · exact hdesc g hg j hj hk action stack live hl hsource ho hr ha hs
-  let positions k := (Y.cand n group k).map vertex
-  have hpositions (k v : ℕ) (hv : positions k = some v) : v < 2 ^ digitBits := by
-    obtain ⟨z, _, rfl⟩ := Option.map_eq_some_iff.mp hv
-    exact hvertex z
-  have hg := ((r.query.validCandidate_iff concreteParams.m l K N).mp hvalid).1
+  have bounds := (KeptVisitInput.validCandidate_iff concreteParams.m l K N _).1 hvalid
+  obtain ⟨_, compare⟩ := nativeCandidateTests_value F l K N b ηBits rounds p
+    widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+    rate ζBits margin scale hlimit hlimitSize (hvalue := hvalue) X increment vertex r cursor memory
+    hwidths hvertex hfield hroof model bounds.1 hcount hendpoint A hstate hkeep hdesc
   have hcompare (k : ℕ) (hk : k < old + count) (stack : List sys.Frame) :
       let child := sys.par ((.inl (.inl (.candidate (some (.inr (c, k))))), stack), a)
       A.Occurs child → child.forward.context.row = some r →
       A.value child state = (.inl (.inr (.inr (decide (Y.cand n group k = some y)))), state) := by
-    intro child hc hr
-    have eq := system_candidateEquality_value F concreteParams.m l K N b ηBits rounds p
-      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-      (hoperand := hspace) rate c k positions r cursor memory hpositions
-      A stack hstate hc hr hvalid (by
-        intro req action right hreq tail live probe j target ho ht ha hl hsource hs answer
-        have hkindReq : ForwardTerminal.kind concreteParams.m (.compare req : Request K) =
-            some Kind.visitCandidate := by
-          simp [ForwardTerminal.kind, compareKind, hreq]
-        have hj : j < old + count := by
-          cases right with
-          | false => exact hk
-          | true => exact ((r.query.validCandidate_iff concreteParams.m l K N).mp hvalid).2
-        have result := system_candidate_visit_rows_value F concreteParams.m l K N b ηBits rounds p
-          widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-          (hoperand := hspace) rate Y vertex r live action some hg hcount
-          (fun g _ k => ClampedRowDigits.candidateRow_keep_isRep X K b ηBits M increment g k)
-          A hl
-          (fun g hg k hk tail => hkeep g hg k hk tail live hl hsource)
-          (fun g hg j hj tail => visitDescriptor g hg j hj action tail live hl hsource)
-          group le_rfl j hj (.compare req) hkindReq tail ho ht ha hs
-        let out := (Y.cand n group j).elim ((false, 0), live.2)
-          (fun z => action.runNative (widths a) (vertex z) live.2)
-        have he : answer = (out.1, live.1, out.2) := by
-          let encoded := (positions j).elim ((false, 0), live.2)
-            (fun v => action.runNative (vertexWidths B digitBits) v live.2)
-          change (encoded.1, live.1, encoded.2) = _
-          cases hz : Y.cand n group j <;> simp [encoded, out, positions, hz, hwidths]
-        rw [he]
-        exact result)
-    have htest : (positions k ≠ none ∧ positions k = positions c) ↔
+    intro child occurs target
+    have result := compare c bounds.2 k hk stack occurs target
+    change A.value child state =
+      (.inl (.inr (.inr (decide
+        (Y.cand n group k ≠ none ∧ Y.cand n group k = Y.cand n group c)))), state) at result
+    have htest : (Y.cand n group k ≠ none ∧ Y.cand n group k = Y.cand n group c) ↔
         Y.cand n group k = some y := by
-      constructor
-      · intro hh
-        apply Option.map_injective vertex.injective
-        exact hh.2.trans (congrArg (Option.map vertex) hy)
-      · intro hh
-        simp [positions, hh, hy]
-    simp only [htest] at eq
-    exact eq
+      rw [hy]
+      exact ⟨And.right, fun hs => ⟨hs.symm ▸ Option.some_ne_none y, hs⟩⟩
+    simpa only [htest] using result
   refine system_rowInput_value F concreteParams.m l K N b ηBits rounds p
     widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
     (hoperand := hspace) rate X increment term index call r state y hnorm hy hincrement A waiting
@@ -28075,6 +28201,156 @@ theorem systemWithNativeOperands_rowInput_value (rate ζBits margin scale : ℕ)
     hy (hendpoint group le_rfl j hj) A stack hstate hc hr
     (fun _ => hcompare (old + j) (Nat.add_lt_add_left hj _))
     (fun hk hs hmatch u hu => hrecursive j hj hk hs hmatch t ht u hu)
+
+open Classical in
+/-- The native estimator computes one group's retention bits and clamped digits from
+its numbered descriptor streams. Only the earlier clamped row, earlier retention
+bits, and recursive descriptor visits and values remain as call hypotheses. -/
+theorem systemWithNativeOperands_clampedGroup_values (rate readRate ζBits margin scale : ℕ)
+    {limit : α → ℕ}
+    (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
+    (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
+    {readValue :
+      (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
+    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+      (encPair encDig encState)
+      fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
+    {a : α} {B digitBits : ℕ} {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
+    (X : CandidateRow mask Δ) (increment : ℕ → ι → Fin 2 → ℕ → Dig)
+    (vertex : ι ↪ ℕ) (r : Row concreteParams.m)
+    (cursor : ℕ) (memory : VertexCatState B digitBits)
+    (hwidths : widths a = vertexWidths B digitBits)
+    (hvertex : ∀ z, vertex z < 2 ^ digitBits)
+    (hfield : F.dim a ≤ (init a).modulus) (hroof : (init a).roof = p.roof)
+    (model : DescriptorRead concreteParams.m)
+    (hg : r.query.producingGroup < groups r.query.budget)
+    (hrate : readRate + clampedUpdateOverhead concreteParams.m l N ≤ rate)
+    (hretentionRate : retentionExpressionRate concreteParams.m l N b ηBits ≤ rate)
+    (hexponent : r.task.frame.a ≤ limit a) :
+    let sys := systemWithNativeOperands (P) F l N rate p.walk ζBits margin scale b ηBits
+      limit hlimit hlimitSize readValue hvalue
+    let state := (cursor, VertexMemory.ofState memory)
+    let M := r.query.budget
+    let group := r.query.producingGroup
+    let n := NormalizedMoments.compatibleCapacity K (groups M)
+    let Y := ClampedRowDigits.candidateRow X K b ηBits M increment
+    let modulus := (init a).modulus
+    let countAt := descriptorCandidateCount concreteParams.m l K N (groups M)
+    let row (g i : ℕ) : Row concreteParams.m := {r with query := ⟨M, g, i⟩}
+    let DAt g j := Desc.ofNat concreteParams.m N (dyadicSlack (groups M) g) j
+    let before := ClampedRowDigits.iterate X K b ηBits M increment group
+    let next := ClampedRowDigits.iterate X K b ηBits M increment (group + 1)
+    let count := descCount concreteParams.m l N r.slack
+    let old := CandidateRow.oldLen n group
+    let term (y : ι) (signal : Fin 2) (j : ℕ) :=
+      (DAt group j).contributionDigits F a p r.task N M r.slack modulus ζBits scale margin
+        r.environment cursor (vertex y) signal model
+    (∀ g ≤ group, Y.count n g = countAt g) →
+    (∀ g ≤ group, ∀ j < descCount concreteParams.m l N (dyadicSlack (groups M) g),
+      (DAt g j).encodedEndpoint F a p r.task N M (dyadicSlack (groups M) g) modulus
+        r.environment cursor model.position =
+          (Y.cand n g (CandidateRow.oldLen n g + j)).map vertex) →
+    (∀ y signal, increment group y signal =
+      descriptorIncrementDigit concreteParams.m l N r.slack (term y signal)) →
+    (∀ y signal,
+      |∑ j ∈ Finset.range count, streamVal (fun t => (term y signal j t).val)| ≤ 1) →
+    ∀ (A : sys.Meaning a), A.Inv state →
+      (∀ g < group, ∀ k < countAt g, ∀ (stack : List sys.Frame) (live : ℕ × VertexMemory),
+        let child := sys.par ((.inl (.inl (.kept (.inl (some k)))), stack), a)
+        A.Inv live → live.1 = cursor →
+        A.Occurs child → child.forward.context.row = some (row g k) →
+        A.value child live = (.inl (.inr (.inr (Y.keep g k))), live)) →
+      (∀ g ≤ group, ∀ j < descCount concreteParams.m l N (dyadicSlack (groups M) g),
+        (DAt g j).kind ≠ .exact →
+        ∀ (action : CandidateEndpointAction)
+          (stack : List sys.Frame) (live : ℕ × VertexMemory),
+          let child := sys.par ((.inl (.inl (.visit (.inr j))), stack), a)
+          A.Inv live → live.1 = cursor →
+          A.Occurs child → child.forward.context.row = some (row g j) →
+          child.forward.action = action →
+          (∀ v < modulus, child.forward.resolveEndpoint (init a) p rounds N v = some v) →
+          let out := (Y.cand n g (CandidateRow.oldLen n g + j)).elim ((false, 0), live.2)
+            (fun z => action.runNative (widths a) (vertex z) live.2)
+          A.value child live = (comparisonReply out.1, live.1, out.2)) →
+      (0 < group → ∀ (ordinal : Option ℕ),
+        (∀ k, ordinal = some k → k < old) →
+        ∀ (read : RowSignalRead) (stack : List sys.Frame),
+          let target := row (group - 1) (ordinal.getD 0)
+          let child := sys.par ((clampedReadRoute ordinal read, stack), a)
+          A.Occurs child → child.forward.context.row = some target →
+          2 * read.place ≤ rate * target.slack →
+          A.value child state = (.inr (before.read ordinal read.signal read.place), state)) →
+      (∀ c (signal : Fin 2) (y : ι) j, j < count → (DAt group j).kind ≠ .exact →
+        signal = (DAt group j).kind.signal → Y.cand n group (old + j) = some y →
+        ∀ t ≤ rate * r.slack, ∀ u ≤ t + 20, ∀ stack : List sys.Frame,
+          let operand := sys.par ((.inl (.inr (some (true, u))), stack), a)
+          A.Occurs operand → operand.forward.context.row = some (row group c) →
+          operand.call = some ⟨signal, j, t⟩ →
+          readValue ((operand, state), a) = ((DAt group j).portDigits F a scale p r.task N M
+            r.slack modulus r.environment cursor model u, state)) →
+      let OnRow (c : ℕ) (route : Route K) (reply : Reply K) := ∀ stack : List sys.Frame,
+        let i := sys.par ((route, stack), a)
+        A.Occurs i → i.forward.context.row = some (row group c) → A.value i state = (reply, state)
+      (∀ c < countAt group, OnRow c (.inl (.inl (.kept (.inl (some c)))))
+        (.inl (.inr (.inr (Y.keep group c))))) ∧
+      ∀ c ordinal (call : RowSignalRead) currentGroup, call.place ≤ readRate * r.slack →
+        OnRow c (clampedReadRoute ordinal call currentGroup)
+          (.inr (next.read ordinal call.signal call.place)) := by
+  intro sys state M group n Y modulus countAt row DAt before next count old term hcount
+    hendpoint hincrement hterm A hInv hkeep hdesc hprior hrecursive OnRow
+  let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
+  have hsupplied := exactOrRecursive_inSpace F N scale _
+    (floorOrSupplied_inSpace b ηBits readValue hvalue)
+  have hspace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
+    supplied hsupplied
+  have counts : X.count n group = countAt group := by
+    have this := hcount group le_rfl
+    change (ClampedRowDigits.candidateRow X K b ηBits M increment).count n group = _ at this
+    rw [ClampedRowDigits.candidateRow_eq, CandidateRow.count_eq] at this
+    rw [CandidateRow.count_eq]
+    exact this
+  obtain ⟨presence, compare⟩ := nativeCandidateTests_value F l K N b ηBits
+    rounds p widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+    rate ζBits margin scale hlimit hlimitSize (hvalue := hvalue) X increment vertex r cursor memory
+    hwidths hvertex hfield hroof model hg hcount hendpoint A hInv hkeep hdesc
+  let input := before.input K M group (increment group)
+  have hnorm (y : ι) (signal : Fin 2) :
+      |streamVal (fun t => (input.entry y signal t).val)| ≤ 1 := by
+    have hinc : |streamVal (fun t => (increment group y signal t).val)| ≤ 1 := by
+      rw [hincrement y signal, descriptorIncrementDigit_sum _ _ _ _ _ (hterm y signal)]
+      exact hterm y signal
+    change |streamVal (fun t => (retentionInputDigit (decide (group = 0)) r.slack
+      (before.lookup old y signal) (increment group y signal) t).val)| ≤ 1
+    exact retentionInputDigit_norm _ _ _ _ (fun _ =>
+      ClampedRowDigits.iterate_read_norm X K b ηBits M increment group _ signal) hinc
+  refine clampedGroupValues F concreteParams.m l K N b ηBits rounds p widths hw hwidth
+    init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hspace)
+    rate readRate X increment r state hrate hretentionRate A hInv hg counts hnorm presence
+    (fun c hc k hk => compare c hc k (hk.trans hc)) ?_ ?_ ?_
+  · intro c hc y hy call room stack child occurs target
+    have candidate : Y.cand n group c = some y := by
+      change (if IsRep (Y.cand n group) c then Y.cand n group c else none) = some y at hy
+      split at hy
+      · exact hy
+      · cases hy
+    have valid : (row group c).query.validCandidate concreteParams.m l K N = true :=
+      (KeptVisitInput.validCandidate_iff concreteParams.m l K N _).2 ⟨hg, hc⟩
+    have value := systemWithNativeOperands_rowInput_value F l K N b ηBits rounds p
+      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      rate ζBits margin scale hlimit hlimitSize (hvalue := hvalue) X increment vertex none call
+      (row group c) cursor memory y hwidths hvertex hfield hroof model valid hexponent
+      hcount candidate (hincrement y call.signal) (hterm y call.signal) hendpoint
+      A stack hInv occurs target room hkeep hdesc
+      (fun positive ordinal bounded t => hprior positive ordinal bounded ⟨call.signal, t⟩)
+      (hrecursive c call.signal y)
+    change A.value child state = _ at value
+    exact value
+  · intro c call stack room route hrow
+    exact systemWithNativeOperands_floor (P) F l N rate p.walk ζBits margin scale b ηBits
+      (hlimit := hlimit) (hlimitSize := hlimitSize) (hvalue := hvalue)
+      call a state stack (r := row group c) hrow room
+  · intro t positive stack target child occurs hrow room
+    exact hprior positive none (fun _ h => by cases h) ⟨0, t⟩ stack occurs hrow room
 
 end CanonicalContributions
 

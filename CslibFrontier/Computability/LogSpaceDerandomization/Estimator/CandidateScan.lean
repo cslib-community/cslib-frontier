@@ -301,6 +301,11 @@ def CandidateEndpointAction.runNative (w : VertexWidths) (a : CandidateEndpointA
     let updated := VertexMemory.step w p y (memory, bit)
     ((true, updated.2), updated.1)
 
+/-- The presence test accepts a reached endpoint and leaves the catalytic registers intact. -/
+theorem CandidateEndpointAction.runNative_test (w : VertexWidths) (y : ℕ)
+    (memory : VertexMemory) : runNative w .test y memory = ((true, 0), memory) := by
+  simp only [runNative]
+
 /-- A native endpoint action on an encoded catalytic state agrees with the typed action. -/
 theorem CandidateEndpointAction.runNative_ofState {B n : ℕ} (a : CandidateEndpointAction)
     (y : ℕ) (memory : VertexCatState B n) :

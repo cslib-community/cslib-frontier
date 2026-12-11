@@ -161,6 +161,16 @@ private theorem input_sum_bound (first : Bool) (d : ℕ) (previous increment : �
   rw [abs_mul, abs_of_nonneg hinv]
   linarith [mul_le_mul hc hinc (abs_nonneg _) (by norm_num : (0 : ℝ) ≤ 1)]
 
+/-- The input stream has value in `[-1, 1]` when both numbered operands do. -/
+theorem retentionInputDigit_norm (first : Bool) (d : ℕ) (previous increment : ℕ → Dig)
+    (hprev : first = false → |streamVal fun t => (previous t).val| ≤ 1)
+    (hinc : |streamVal fun t => (increment t).val| ≤ 1) :
+    |streamVal (fun t => (retentionInputDigit first d previous increment t).val)| ≤ 1 := by
+  have bound := input_sum_bound first d previous increment hprev hinc
+  unfold retentionInputDigit
+  rw [streamVal_sumDigits _ (by decide) bound]
+  exact bound
+
 /-- The input-digit procedure reads both streams in their clamp units and preserves the state.
 The first group needs no previous-entry replies. -/
 theorem run_retentionInputProc {S : Type} (q : RetentionInputQuery)
