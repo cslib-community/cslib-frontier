@@ -1884,6 +1884,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.GraphIsomorphism
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Size
 public import CslibFrontier.Computability.Circuit.Continuity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AdjMatrix
+public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.FastSATSimulation
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Errors
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.GraphCovering
 public import CslibFrontier.Computability.WordRAM.Signed.Compile
