@@ -60,7 +60,7 @@ theorem evalPure_pi {ι : Type*} {spec : OracleSpec ι} {m : ℕ} {β : Fin m �
     exact Fin.cons_self_tail (fun i => evalPure h (programs i))
 
 /-- `OracleComp.pi` of pure coordinate programs is `pure`. -/
-@[simp] theorem pi_pure {m : ℕ} {ι : Type*} {spec : OracleSpec ι} {α : Fin m → Type*}
+theorem pi_pure {m : ℕ} {ι : Type*} {spec : OracleSpec ι} {α : Fin m → Type*}
     (a : (i : Fin m) → α i) :
     OracleComp.pi (spec := spec) (fun i => pure (a i)) = pure a := by
   induction m with
