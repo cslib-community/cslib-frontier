@@ -345,17 +345,19 @@ private theorem saved_increment_group (m l N C : ℕ)
   | some r => exact ⟨rfl, .inl rfl⟩
 
 /-- A suspended descriptor request keeps the row's budget and group. The decoded index
-and place fit the summation bound. -/
+and place fit the summation bound, including the four-place backward displacement. -/
 theorem step_descriptor_bounds (m l N : ℕ) {p : RowInputContext} {q : RowInputRequest}
     {z : (proc m l N true).Z} (h : (proc m l N true).Saves p z q)
     (hq : q.call = .descriptor) :
     let child := p.step q
     child.call = .descriptor ∧ child.clock = p.clock ∧ child.group = p.group ∧
       child.operand < descCount m l N p.slack ∧
-      child.place ≤ p.place + descriptorSumWidth m l N p.slack + 4 := by
+      child.place ≤ p.place + descriptorSumWidth m l N p.slack + 4 ∧
+        p.place ≤ child.place + 4 := by
   obtain ⟨r, hr, rfl⟩ := h
   have hr' : (descriptorIncrementProc m l N).Saves (incrementParameters p) z r := hr
-  rcases ((descriptorIncrementProc_saves m l N).choose_spec hr').2 with rfl | ⟨i, hi, t, ht, hplace, _⟩
+  rcases ((descriptorIncrementProc_saves m l N).choose_spec hr').2 with
+    rfl | ⟨i, hi, t, ht, hplace, hback⟩
   · cases hq
   · have hoffset : (RowInputRequest.incrementAsk r).offset = r := rfl
     change (IndexedDigitOffset.decodeRequest p.place r) = some (i, t) at ht
@@ -363,7 +365,7 @@ theorem step_descriptor_bounds (m l N : ℕ) {p : RowInputContext} {q : RowInput
     change t ≤ p.place + descriptorSumWidth m l N p.slack + 4 at hplace
     dsimp only [step]
     rw [hoffset, ht, hq]
-    exact ⟨rfl, rfl, rfl, hi, hplace⟩
+    exact ⟨rfl, rfl, rfl, hi, hplace, hback⟩
 
 /-- Every arithmetic call releases at least one group-slack charge in the estimator stack.
 The local frame, saved child request and delimiter take space linear in that charge. -/

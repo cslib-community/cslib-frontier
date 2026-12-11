@@ -428,6 +428,28 @@ example {enc : Unit ↪ List Bool}
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
+-- A contribution uses the replayed place of the waiting increment. Its operand then
+-- inherits the same descriptor and signal. Missing owners and underflow reject the call.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let input := rowReadRoute (K := 1) false none ⟨1, 100⟩
+    let increment := rowInputChildRoute (K := 1) false 1 100 104
+    let early : Route 1 := .inr (relativeContributionCall 1 7 104 102)
+    let late : Route 1 := .inr (relativeContributionCall 1 7 104 109)
+    let invalid : Route 1 :=
+      .inr (.inr (.inr (.inr ⟨.relativeContribution false, 7⟩), ⟨1, 105⟩))
+    let digit := operandRoute (K := 1) 102 true 108
+    let stack : List (Frame P 0 1 32) := [(increment, none), (input, none)]
+    (parameters P 0 1 32 ((early, stack), ())).call = some ⟨1, 7, 102⟩ ∧
+      (parameters P 0 1 32 ((late, stack), ())).call = some ⟨1, 7, 109⟩ ∧
+      (parameters P 0 1 32 ((digit, (early, none) :: stack), ())).call = some ⟨1, 7, 102⟩ ∧
+      operand (parameters P 0 1 32 ((digit, (early, none) :: stack), ())) = some (true, 108) ∧
+      (parameters P 0 1 32 ((early, [(input, none)]), ())).call = none ∧
+      (parameters P 0 1 32 ((invalid, stack), ())).call = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+open ForwardTerminal ForwardTerminal.ContributionStack in
 -- Old-default replay subtracts one from the waiting threshold operand's place.
 example {enc : Unit ↪ List Bool}
     (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
