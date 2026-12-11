@@ -385,6 +385,28 @@ example {enc : Unit ↪ List Bool}
       ContributionStack.kind P input = some (.inr (.row false)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- Both input operands recover the place from the waiting input, including a backwards
+-- increment read. A waiting expression alone cannot own either request.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let owner : Route 1 :=
+      .inr (.inr (.inl (.expression (RowExprProgram.root (.size true))), ⟨0, 40⟩))
+    let input := operandExpressionRoute (K := 1) .input 1 40 45
+    let direct := rowReadRoute (K := 1) false (some 7) ⟨1, 45⟩
+    let previous := rowInputChildRoute (K := 1) true 1 45 47
+    let increment := rowInputChildRoute (K := 1) false 1 45 39
+    (replayWaiting P 0 1 4 [(previous, none), (input, none), (owner, none)]).2 = some 47 ∧
+      (replayWaiting P 0 1 4 [(increment, none), (input, none), (owner, none)]).2 = some 39 ∧
+      (replayWaiting P 0 1 4 [(previous, none), (owner, none)]).2 = none ∧
+      (replayWaiting P 0 1 4 [(increment, none), (owner, none)]).2 = none ∧
+      (replayWaiting P 0 1 4 [(previous, none), (direct, none)]).2 = some 47 ∧
+      previous.replay = none ∧ increment.replay = none ∧
+      ContributionStack.kind P previous = some (.inr .previous) ∧
+      ContributionStack.kind P increment = some (.inr (.row true)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.StreamArithmetic Turing.MultiTapeTM in
 -- A relative input with no waiting expression returns zero without querying the row.
