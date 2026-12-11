@@ -10,7 +10,6 @@ module
 public import CslibFrontierTests.AesMasked.SBox
 public import CslibFrontier.Languages.Digital.Lanes
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.SBox
-import Mathlib.Data.List.GetD
 
 /-!
 # Running OpenTitan's masked S-box netlist in lanes
