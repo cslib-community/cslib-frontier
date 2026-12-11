@@ -64,7 +64,7 @@ open _root_.Turing.MultiTapeTM ComputableInPolyTime
 @[expose] def rsPoint (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ : ℕ) (x : Fin n) : Fin (n * q) :=
   finProdFinEquiv (x, ⟨(c₀ + c₁ * x.val) % q, Nat.mod_lt _ hq⟩)
 
-theorem rsPoint_injective (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ : ℕ) :
+private theorem rsPoint_injective (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ : ℕ) :
     Function.Injective (rsPoint n hq c₀ c₁) := by
   intro x y h
   exact (Prod.ext_iff.mp (finProdFinEquiv.injective h)).1
@@ -137,7 +137,8 @@ private theorem concreteDesign_card_inter_le {n q : ℕ} (hq : q.Prime) (hnq : n
     Design (n * q) n 1 (q ^ 2) where
   block i :=
     let c := finProdFinEquiv.symm (Fin.cast (sq q) i)
-    Finset.univ.map ⟨rsPoint n hq.pos c.1.val c.2.val, rsPoint_injective n hq.pos c.1.val c.2.val⟩
+    Finset.univ.map ⟨rsPoint n hq.pos c.1.val c.2.val,
+      fun _ _ h => (Prod.ext_iff.mp (finProdFinEquiv.injective h)).1⟩
   card_block i := by simp
   card_inter_le hij := by exact concreteDesign_card_inter_le hq hnq hij
 
@@ -204,8 +205,7 @@ theorem overlapCoords_concreteDesign_eq {n q : ℕ} (hq : q.Prime) (hnq : n ≤ 
     simp only [S, Design.overlap, Finset.mem_filter, Finset.mem_univ, true_and,
       orderEmbOfFin_concreteDesign_block]
     change rsPoint n hq.pos ci.1.val ci.2.val x ∈ (concreteDesign n q hq hnq).block _ ↔ _
-    simp only [concreteDesign, Finset.mem_map, Finset.mem_univ, true_and,
-      Function.Embedding.coeFn_mk]
+    simp only [concreteDesign, Finset.mem_map, Finset.mem_univ, true_and]
     constructor
     · rintro ⟨y, hy⟩
       have hxy := Prod.ext_iff.mp (finProdFinEquiv.injective hy)
@@ -213,11 +213,7 @@ theorem overlapCoords_concreteDesign_eq {n q : ℕ} (hq : q.Prime) (hnq : n ≤ 
       subst hx
       exact (congrArg Fin.val hxy.2).symm
     · intro h
-      refine ⟨x, ?_⟩
-      dsimp only [rsPoint]
-      congr 2
-      ext
-      exact h.symm
+      exact ⟨x, congrArg finProdFinEquiv (Prod.ext rfl (Fin.ext h.symm))⟩
   have hL_nodup : (overlapCoords (concreteDesign n q hq hnq) i j).Nodup := by
     rw [overlapCoords, List.nodup_ofFn]
     intro r₁ r₂ h

@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Reconstruction
 public import CslibFrontier.Computability.Kolmogorov.MINKT
-public import CslibFrontier.Computability.Kolmogorov.MKtP
-public import CslibFrontier.Computability.Kolmogorov.MINKTStar
 import CslibFrontier.Computability.Kolmogorov.AverageCase
+import CslibFrontier.Computability.Kolmogorov.MKtP
 import CslibFrontier.Foundations.Data.BitString.List.Binary.Bits
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -43,19 +43,12 @@ Building on `PolyTimeNWScheme` and the self-referential reconstruction bounds in
    * on every `GapMINKT` (resp. `GapMKtP`, conditional `GapMINcKT`) NO-instance whose complexity
      exceeds the NW reconstruction threshold, at least an `α` fraction of seeds `z`
      cause `A (G(x; z)) = some false` (`nonBlackBox_gapMINKT_of_zeroErrorHeuristic`,
-     `nonBlackBox_gapMKtP_of_zeroErrorHeuristic`);
-   * repeating over `rep` independent seeds reduces one-sided NO-instance failure probability to at
-     most `(1 - α) ^ rep` while preserving zero error on YES-instances
-     (`repeatedSeed_amplification`).
-4. **Partial-string `MINKT*` extension:**
-   If a partial pattern `pat` of length `S.msgLen r` admits a consistent `x` in `MINKTStar`, that
-   witness `x` has compressible NW generator outputs
-   (`exists_consistent_generator_compressible_of_mem_MINKTStar`).
+     `nonBlackBox_uncond_gapMINKT_of_zeroErrorHeuristic`,
+     `nonBlackBox_gapMKtP_of_zeroErrorHeuristic`).
 
 ## References
 
 * [S. Hirahara, *Non-Black-Box Worst-Case to Average-Case Reductions within NP*][Hirahara2018]
-* [S. Hirahara, *NP-Hardness of Learning Programs and Partial MCSP*][Hirahara2022]
 * [Y. Liu, R. Pass, *On One-way Functions and Kolmogorov Complexity*][LiuPass2020]
 -/
 
@@ -189,30 +182,6 @@ theorem exists_levinKt_generator_le_of_mem_MINKT :
           (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + Nat.clog 2 T_out + c_gen : ℕ) := by
   obtain ⟨C, D, c_gen, hC, hD, hlist⟩ := S.exists_levinKt_generator_le_of_mem_MINKT_list
   exact ⟨C, D, c_gen, hC, hD, fun z hx => by simpa [BitString.ofList_ofFn] using hlist z hx⟩
-
-/-- **Partial-string `MINKT*` extension:** if `⟨pat, t_in, s_in⟩ ∈ MINKTStar` for a partial
-pattern `pat` of length `S.msgLen r`, then there exists a total string `x : BitString (S.msgLen r)`
-consistent with `pat` whose NW generator outputs are all compressible in `MINKT`. -/
-theorem exists_consistent_generator_compressible_of_mem_MINKTStar :
-    ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
-      ∀ {r t_in s_in : ℕ} {pat : List (Option Bool)},
-        pat.length = S.msgLen r →
-        (⟨pat, t_in, s_in⟩ : MINKTStar.Instance) ∈ MINKTStar →
-        ∃ x : BitString (S.msgLen r),
-          MINKTStar.Consistent pat (List.ofFn x) ∧
-          ∀ z : Fin (S.ℓ r) → Bool,
-            let k_t := Nat.clog 2 (t_in + 1)
-            let len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
-            let T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
-            timeBoundedAt T_out (List.ofFn (generator (S.D r) ((S.C r).encode x) z)) ≤
-              (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + c_gen : ℕ) := by
-  obtain ⟨C, D, c_gen, hC, hD, hmin⟩ := S.exists_timeBoundedAt_generator_le_of_mem_MINKT
-  refine ⟨C, D, c_gen, hC, hD, fun {r t_in s_in pat} hlen hpat => ?_⟩
-  obtain ⟨y, hcons, hy⟩ := hpat
-  have hylen : y.length = S.msgLen r := hcons.length_eq.symm.trans hlen
-  refine ⟨BitString.ofList (S.msgLen r) y, ?_, fun z => hmin z ?_⟩
-  · rwa [BitString.ofFn_ofList hylen]
-  · simpa [BitString.ofFn_ofList hylen, MINKT] using hy
 
 end PolyTimeNWScheme
 
@@ -491,12 +460,7 @@ theorem nonBlackBox_gapMKtP_of_zeroErrorHeuristic :
   · intro hyes hbound z
     obtain ⟨p_x, t_x, _, hp_run, hopt⟩ := exists_length_add_clog_eq_levinKtNat (List.ofFn x)
     have hs_in : p_x.length + Nat.clog 2 t_x ≤ s₁ := hopt ▸ levinKtNat_le_iff.mpr hyes
-    have hclog_succ : Nat.clog 2 (t_x + 1) ≤ Nat.clog 2 t_x + 1 := by
-      refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
-      rw [pow_succ']
-      have := Nat.le_pow_clog Nat.one_lt_two t_x
-      have := Nat.one_le_two_pow (n := Nat.clog 2 t_x)
-      omega
+    have hclog_succ : Nat.clog 2 (t_x + 1) ≤ Nat.clog 2 t_x + 1 := Nat.clog_succ_le 2 t_x
     have hmin_in : (⟨List.ofFn x, t_x, p_x.length⟩ : MINKT.Instance) ∈ MINKT :=
       timeBoundedAt_le_natCast_iff.mpr ⟨p_x, le_rfl, hp_run⟩
     have hT_mono :
@@ -529,40 +493,5 @@ theorem nonBlackBox_gapMKtP_of_zeroErrorHeuristic :
     exact not_lt_of_ge hbound hno
 
 end PolyTimeNWScheme
-
-/-- **Repeated-seed `coRP` error amplification:**
-When a single random seed `z` satisfies a predicate `P` (e.g. detecting a NO-instance
-`A (G(x; z)) = some false`) with density at least `α`, the fraction of `rep`-tuples of independent
-seeds (`Fin rep → Fin ℓ → Bool`) for which no seed satisfies `P` is at most `(1 - α) ^ rep`.
-(Zero false rejection on YES-instances where `∀ z, ¬ P z` is immediate separately.) -/
-theorem repeatedSeed_amplification {ℓ : ℕ} (P : (Fin ℓ → Bool) → Prop) [DecidablePred P]
-    {α : ℝ} (hdetect : α ≤ Finset.dens {z : Fin ℓ → Bool | P z}) (rep : ℕ) :
-    (Finset.dens {zs : Fin rep → (Fin ℓ → Bool) | ∀ i, ¬ P (zs i)} : ℝ) ≤ (1 - α) ^ rep := by
-  have hcomp_dens :
-      (Finset.dens {z : Fin ℓ → Bool | ¬ P z} : ℝ) ≤ 1 - α := by
-    have hsplit : (Finset.dens {z : Fin ℓ → Bool | P z} : ℝ) +
-        Finset.dens {z : Fin ℓ → Bool | ¬ P z} = 1 := by
-      norm_cast
-      simpa using Finset.dens_filter_add_dens_filter_not_eq_dens
-        (s := (Finset.univ : Finset (Fin ℓ → Bool))) P
-    linarith
-  have hpi :
-      ({zs : Fin rep → (Fin ℓ → Bool) | ∀ i, ¬ P (zs i)} : Finset _).card =
-        ({z : Fin ℓ → Bool | ¬ P z} : Finset _).card ^ rep := by
-    have heq :
-        ({zs : Fin rep → (Fin ℓ → Bool) | ∀ i, ¬ P (zs i)} : Finset _) =
-          Fintype.piFinset fun _ : Fin rep => {z : Fin ℓ → Bool | ¬ P z} := by
-      ext zs
-      simp
-    rw [heq, Fintype.card_piFinset, Finset.prod_const, Finset.card_fin]
-  have hdens_eq :
-      (Finset.dens {zs : Fin rep → (Fin ℓ → Bool) | ∀ i, ¬ P (zs i)} : ℝ) =
-        (Finset.dens {z : Fin ℓ → Bool | ¬ P z} : ℝ) ^ rep := by
-    rw [Finset.dens_eq_card_div_card, Finset.dens_eq_card_div_card, hpi]
-    simp only [Fintype.card_pi, Finset.prod_const, Finset.card_fin, NNRat.cast_div,
-      NNRat.cast_natCast, NNRat.cast_pow, Nat.cast_pow]
-    rw [div_pow, ← pow_mul]
-  rw [hdens_eq]
-  exact pow_le_pow_left₀ (by positivity) hcomp_dens rep
 
 end Cslib.Kolmogorov.KtNonBlackBox

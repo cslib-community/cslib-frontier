@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Kolmogorov.Conditional
+public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Reconstruction
-public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 

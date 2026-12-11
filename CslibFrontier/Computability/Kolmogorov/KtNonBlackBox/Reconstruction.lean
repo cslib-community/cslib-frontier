@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Kolmogorov.Conditional
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Codec
 public import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 public import CslibFrontier.Foundations.Data.BitString.Enumeration

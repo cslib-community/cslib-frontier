@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.BoundedHalting
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Distributional
-public import CslibFrontier.Computability.Kolmogorov.MINKT
-public import CslibFrontier.Computability.Kolmogorov.MKtP
+public import CslibFrontier.Computability.Complexity.Classes.EXP
+public import CslibFrontier.Computability.Kolmogorov.TimeBounded
+import CslibFrontier.Computability.Kolmogorov.MKtP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
@@ -429,28 +430,6 @@ end PaddedKt
 
 /-! ### Uniform `universalTM` distinguisher extraction -/
 
-private theorem descSizeBound_quadratic (k c n : ℕ) :
-    descSizeBound k (n + c) ≤
-      (2 * k + 2 * (c + 1) + 2 + (c + 1) * 3 * 3 ^ k * (10 * (c + 1) + 88 * k + 45)) *
-        (n + 1) ^ 2 := by
-  set Q := n + c
-  have hQ : Q ≤ (c + 1) * (n + 1) := by
-    dsimp only [Q]
-    nlinarith
-  have hn1 : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow 2 (n + 1) (Nat.succ_pos n)
-  have hn2 : n + 1 ≤ (n + 1) ^ 2 := Nat.le_self_pow (by decide) (n + 1)
-  have hleft : Q * 3 * 3 ^ k ≤ ((c + 1) * 3 * 3 ^ k) * (n + 1) := by
-    calc Q * 3 * 3 ^ k ≤ ((c + 1) * (n + 1)) * 3 * 3 ^ k := by gcongr
-      _ = ((c + 1) * 3 * 3 ^ k) * (n + 1) := by ring
-  have hright : 10 * Q + 88 * k + 45 ≤ (10 * (c + 1) + 88 * k + 45) * (n + 1) := by
-    have := Nat.succ_pos n
-    nlinarith
-  have hmul : (Q * 3 * 3 ^ k) * (10 * Q + 88 * k + 45) ≤
-      ((c + 1) * 3 * 3 ^ k * (10 * (c + 1) + 88 * k + 45)) * (n + 1) ^ 2 :=
-    (Nat.mul_le_mul hleft hright).trans_eq (by ring)
-  unfold descSizeBound
-  nlinarith
-
 /-- **Uniform `universalTM` distinguisher extraction from a polytime partial heuristic `H`:**
 given any polynomial-time evaluator `H : List Bool × ℕ → Option Bool` and unary polynomial padding
 bound `padBound : ℕ → ℕ`, there exist uniform constants `C_prog, C_time, D_time ≥ 1` such that
@@ -516,40 +495,34 @@ theorem exists_padded_distinguisher_of_polyTime
       show Fintype.card RewindWorkState = 2 by decide,
       show Fintype.card MarkWorkState = 2 by decide]
     omega
-  have hprog_len : prog.length ≤ max (C_prog_raw * 64) 1 * (θ.size + padExp.size + 1) ^ 2 :=
-    ((((descLen_desc_le eS_prog (fun q => (Fintype.equivFin S_comp q).isLt.trans_eq hcard)
-        tm_prog).trans (descSizeBound_quadratic (k₂ + 2) (Q₂ + 13) param.length)).trans
-      (Nat.mul_le_mul_left C_prog_raw
-        ((Nat.pow_le_pow_left (by omega : param.length + 1 ≤ 8 * (θ.size + padExp.size + 1))
-          2).trans_eq (by ring : (8 * (θ.size + padExp.size + 1)) ^ 2 =
-            64 * (θ.size + padExp.size + 1) ^ 2)))).trans_eq (Nat.mul_assoc _ _ _).symm).trans
+  have hprog_len : prog.length ≤ max (C_prog_raw * 64) 1 * (θ.size + padExp.size + 1) ^ 2 := by
+    have h1 := (descLen_desc_le eS_prog (fun q => (Fintype.equivFin S_comp q).isLt.trans_eq hcard)
+      tm_prog).trans (descSizeBound_quadratic (k₂ + 2) (Q₂ + 13) param.length)
+    have h2 : (param.length + 1) ^ 2 ≤ 64 * (θ.size + padExp.size + 1) ^ 2 :=
+      (Nat.pow_le_pow_left (by omega : param.length + 1 ≤ 8 * (θ.size + padExp.size + 1))
+        2).trans_eq (by ring)
+    exact ((h1.trans (Nat.mul_le_mul_left C_prog_raw h2)).trans_eq (Nat.mul_assoc _ _ _).symm).trans
       (Nat.mul_le_mul_right _ (le_max_left _ _))
   let L_in := 2 * (2 * θ.size + 1 + padExp.size) + 1 + m
   let T_body := c_nf * (C_H * 2 ^ (D_H * padExp) * (L_in + 1) ^ D_H + 1)
   let T_prog := ((param.length + 1) + (2 * m + 4)) + T_body + 4 * (param.length + m) + 9
   have hT_le : T_prog ≤ max (C_raw * 10 ^ D_time) 1 * (2 ^ padExp) ^ D_time *
       (m + θ.size + padExp.size + 1) ^ D_time := by
-    let X := m + θ.size + padExp.size + 1
-    let P := (2 ^ padExp) ^ D_time * (10 * X) ^ D_time
-    have hP1 : 1 ≤ P := Nat.mul_pos (Nat.pow_pos Nat.one_le_two_pow) (Nat.pow_pos (by omega))
-    have hX_le : 10 * X ≤ P :=
-      (Nat.le_self_pow (by omega) (10 * X)).trans
-        (Nat.le_mul_of_pos_left _ (Nat.pow_pos Nat.one_le_two_pow))
-    have hprod : 2 ^ (D_H * padExp) * (L_in + 1) ^ D_H ≤ P := Nat.mul_le_mul
-      ((by rw [Nat.mul_comm D_H, pow_mul] : 2 ^ (D_H * padExp) = (2 ^ padExp) ^ D_H).le.trans
-        (Nat.pow_le_pow_right Nat.one_le_two_pow (le_max_left _ _)))
-      ((Nat.pow_le_pow_left (by omega : L_in + 1 ≤ 10 * X) D_H).trans
-        (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
-    calc T_prog ≤ C_raw * P := by
-          have := Nat.mul_le_mul_left C_H hprod
-          dsimp only [T_prog, T_body, C_raw, X] at hX_le ⊢
-          nlinarith
-      _ = C_raw * 10 ^ D_time * (2 ^ padExp) ^ D_time * X ^ D_time := by
-          dsimp only [P]
-          rw [Nat.mul_pow]
-          ring
-      _ ≤ max (C_raw * 10 ^ D_time) 1 * (2 ^ padExp) ^ D_time * X ^ D_time :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (le_max_left _ _))
+    set X := m + θ.size + padExp.size + 1
+    set P := (2 ^ padExp) ^ D_time * (10 * X) ^ D_time
+    have hX_le : 10 * X ≤ P := (Nat.le_self_pow (by omega) _).trans
+      (Nat.le_mul_of_pos_left _ (Nat.pow_pos Nat.one_le_two_pow))
+    have hprod : 2 ^ (D_H * padExp) * (L_in + 1) ^ D_H ≤ P := by
+      rw [Nat.mul_comm D_H, pow_mul]
+      exact Nat.mul_le_mul (Nat.pow_le_pow_right Nat.one_le_two_pow (le_max_left _ _))
+        ((Nat.pow_le_pow_left (by omega : L_in + 1 ≤ 10 * X) D_H).trans
+          (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
+    have hP : T_prog ≤ C_raw * P := by
+      have := Nat.mul_le_mul_left C_H hprod
+      dsimp only [T_prog, T_body, C_raw, X] at hX_le ⊢
+      nlinarith
+    exact (hP.trans_eq (by dsimp only [P]; rw [Nat.mul_pow]; ring)).trans
+      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (le_max_left _ _)))
   refine ⟨prog, T_prog, hprog_len, hT_le, fun y => ?_⟩
   let a : (List Bool × ℕ) × List Bool := ((BoundedHalting.lenWord θ, padExp), List.ofFn y)
   have htm₁ : prep.table.toTM.ComputesTidilyInTimeAndSpace (List.ofFn y) (encIn a)
