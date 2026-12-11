@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Salted
-public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Det
+import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Salted
+import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Det
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.BindingPrograms
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
