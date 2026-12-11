@@ -13,20 +13,28 @@ public import CslibFrontier.Foundations.Data.Hamming
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueAffine
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Ring
 
 /-!
-# Conjecture-Free Ligero Soundness (UDR + Combinatorial Johnson + Parallel Repetitions)
+# Conjecture-Free Ligero Soundness Building Blocks (UDR + Combinatorial Johnson)
 
-Formalizes the single-repetition and `r_rep`-parallel-repetition Ligero soundness building blocks
-under the conjecture-free regime `UDR(U) + combinatorial Johnson(u_dot, u_quad)` on finite
-Reed-Solomon tableaux, without invoking capacity proximity-gap conjectures (advancing #643 and
-#5968). The affine unique-decoding-regime bridge delegates directly to
-`Cslib.Code.exists_uniqueMaximal_correlatedAgreement_affine_unique`, and the combinatorial
-Johnson list-size bound delegates directly to `Cslib.Code.card_filter_hammingDist_le_mul_le`.
+Formalizes abstract single-repetition and `r_rep`-parallel-repetition event and column-survival
+building blocks for conjecture-free Ligero soundness (`UDR(U) + combinatorial Johnson(u_dot,
+u_quad)`), without invoking capacity proximity-gap conjectures (step toward #643 and #5968; no
+compiled IOP verifier or extractor is defined here).
+
+**Relation to existing library modules:** `CslibFrontier/Crypto/Protocols/PolynomialCommitment/`
+(`LigeroProximity.lean`, `LigeroBatchIOP.lean`, `LigeroEvalIOP.lean`) and
+`CslibFrontier/Foundations/Data/Code/Interleaved.lean` treat linear-combination matrix proximity
+for `LigeroMatrixIOP`. This module complements them for affine combinations (`affineComb u₀ U c` via
+`Cslib.Code.exists_uniqueMaximal_correlatedAgreement_affine_unique`), combinatorial Johnson mask
+lists (`johnsonMaskList` via `Cslib.Code.card_filter_hammingDist_le_mul_le`), joint LDT +
+relation bad events (`nearBadEvent`) with uninterpreted residual/target functionals `(evalTarget,
+Δ)`, and parallel-repetition / hypergeometric column-query bounds.
 
 ## Main definitions
 
@@ -39,9 +47,7 @@ Johnson list-size bound delegates directly to `Cslib.Code.card_filter_hammingDis
   codewords on a fixed agreement domain `S ⊆ ι` agreeing with committed mask row `uMask` on at
   least `johnsonThreshold S.card k` coordinates.
 * `Cslib.Crypto.Protocols.Ligero.nearBadEvent`: pre-response exceptional challenge set in the near
-  case with independent witness-row dimension `m` and constraint count `nConstr` (covering both LDT
-  failure to reject `B = ι \ S` and mask-list collisions on any violated linear, copy, or quadratic
-  check).
+  case with independent witness-row dimension `m` and constraint count `nConstr`.
 
 ## Main results
 
@@ -51,27 +57,30 @@ Johnson list-size bound delegates directly to `Cslib.Code.card_filter_hammingDis
 * `Cslib.Crypto.Protocols.Ligero.card_johnsonMaskList_le`,
   `Cslib.Crypto.Protocols.Ligero.card_johnsonMaskList_le_card`,
   `Cslib.Crypto.Protocols.Ligero.card_agree_le_of_notMem_johnsonMaskList`: Cauchy-Schwarz
-  combinatorial Johnson mask-list size bound `M ≤ a - (2*k - 2) ≤ |S|` and agreement bound outside
-  the mask list.
+  combinatorial Johnson mask-list size bound `M ≤ a - (2*k - 2) ≤ |S|` and agreement bound
+  `≤ johnsonThreshold S.card k - 1` outside the mask list.
 * `Cslib.Crypto.Protocols.Ligero.nearBadEvent_prob_le`,
   `Cslib.Crypto.Protocols.Ligero.card_passingCols_ldt_nonmatch_le`,
   `Cslib.Crypto.Protocols.Ligero.card_passingCols_near_le`: near-case exception probability
-  `(|B| + M) / |F| ≤ |ι| / |F|` and deterministic passing-column upper bounds.
+  `≤ |ι| / |F|` and deterministic passing-column upper bounds.
 * `Cslib.Crypto.Protocols.Ligero.toOuterMeasure_forall_bad_le_pow`: `r_rep`-fold independent
   parallel repetition exponentiation `ε ^ r_rep`.
 * `Cslib.Crypto.Protocols.Ligero.toOuterMeasure_colQuery_withRep_le`,
   `Cslib.Crypto.Protocols.Ligero.toOuterMeasure_colQuery_distinct_le`,
-  `Cslib.Crypto.Protocols.Ligero.choose_div_choose_le_pow`: with-replacement and without-replacement
-  hypergeometric column-query bounds `C(g, t) / C(n, t) ≤ (g / n) ^ t`.
+  `Cslib.Crypto.Protocols.Ligero.choose_div_choose_le_pow`: with-replacement `(g / |ι|) ^ t` and
+  without-replacement `C(g, t) / C(|ι|, t)` column-query bounds plus `ℝ≥0∞` hypergeometric
+  monotonicity `C(g, t) / C(n, t) ≤ (g / n) ^ t`.
 
 ## References
 
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
-  Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017.
+  Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017 (locator not
+  verified).
 * [E. Ben-Sasson, D. Carmon, Y. Ishai, S. Kopparty, S. Saraf, *Proximity Gaps for Reed–Solomon
-  Codes*][BenSassonCarmonIshaiKoppartySaraf2020], JACM 2023.
+  Codes*][BenSassonCarmonIshaiKoppartySaraf2020], JACM 2023 (Theorem 1.6 / Section 6.3 via
+  `UniqueAffine.lean`).
 * [S. M. Johnson, *A New Upper Bound for Error-Correcting Codes*][Johnson1962],
-  IRE Trans. Inf. Theory, 1962.
+  IRE Trans. Inf. Theory, 1962 (locator not verified).
 -/
 
 public section
@@ -145,41 +154,12 @@ end AffineUDRBridge
 
 section CombinatorialJohnsonMaskList
 
-variable {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F] [Fintype F]
-
-private theorem johnsonThreshold_mono_left {n₁ n₂ k : ℕ} (h : n₁ ≤ n₂) :
-    LigeroLayout.johnsonThreshold n₁ k ≤ LigeroLayout.johnsonThreshold n₂ k := by
-  dsimp only [LigeroLayout.johnsonThreshold]
-  set m₁ := (2 * k - 1) * n₁
-  set m₂ := (2 * k - 1) * n₂
-  have hm : m₁ ≤ m₂ := Nat.mul_le_mul_left (2 * k - 1) h
-  set s₁ := Nat.sqrt m₁
-  set s₂ := Nat.sqrt m₂
-  have hs : s₁ ≤ s₂ := Nat.sqrt_le_sqrt hm
-  by_cases h1 : s₁ * s₁ = m₁
-  · by_cases h2 : s₂ * s₂ = m₂
-    · simp only [h1, h2, ↓reduceIte]
-      exact hs
-    · simp only [h1, h2, ↓reduceIte]
-      omega
-  · by_cases h2 : s₂ * s₂ = m₂
-    · simp only [h1, h2, ↓reduceIte]
-      have hlt : s₁ < s₂ := by
-        by_contra hge
-        have heq : s₁ = s₂ := by omega
-        have hsq : m₂ ≤ m₁ := by
-          rw [← h2, ← heq]
-          exact Nat.sqrt_le m₁
-        have hmEq : m₁ = m₂ := le_antisymm hm hsq
-        exact h1 (by rw [heq, h2, hmEq])
-      omega
-    · simp only [h1, h2, ↓reduceIte]
-      omega
+variable {F ι : Type*} [Field F] [DecidableEq F] [Fintype F]
 
 /-- The finite list of `RS[S, 2*k - 1]` codewords agreeing with `uMask` on at least
-`johnsonThreshold S.card k` positions of `S` (equivalently within Hamming distance
-`S.card - johnsonThreshold S.card k`). -/
-@[expose] noncomputable def johnsonMaskList (α : ι → F) (k : ℕ) (S : Finset ι)
+`johnsonThreshold S.card k` positions of `S` (i.e., `johnsonThreshold S.card k + hammingDist q
+uMask|_S ≤ S.card`). -/
+noncomputable def johnsonMaskList (α : ι → F) (k : ℕ) (S : Finset ι)
     (uMask : ι → F) : Finset (S → F) :=
   letI : DecidableEq S := Classical.decEq S
   letI : DecidablePred fun q : S → F =>
@@ -187,22 +167,30 @@ private theorem johnsonThreshold_mono_left {n₁ n₂ k : ℕ} (h : n₁ ≤ n�
     fun _ => Classical.propDecidable _
   (Finset.univ.filter fun q : S → F =>
     q ∈ reedSolomon (fun i : S => α i.val) (2 * k - 1)).filter fun q =>
-      hammingDist q (fun i : S => uMask i.val) ≤ S.card - LigeroLayout.johnsonThreshold S.card k
+      johnsonThreshold S.card k + hammingDist q (fun i : S => uMask i.val) ≤ S.card
 
-omit [Fintype ι] in
+/-- Membership characterization for `johnsonMaskList`. -/
+@[simp] theorem mem_johnsonMaskList {α : ι → F} {k : ℕ} {S : Finset ι} {uMask : ι → F}
+    {q : S → F} :
+    q ∈ johnsonMaskList α k S uMask ↔
+      q ∈ reedSolomon (fun i : S => α i.val) (2 * k - 1) ∧
+        johnsonThreshold S.card k + hammingDist q (fun i : S => uMask i.val) ≤ S.card := by
+  classical
+  simp only [johnsonMaskList, Finset.mem_filter, Finset.mem_univ, true_and]
+
 /-- **Combinatorial Johnson mask-list size bound**: for injective `α`, `1 ≤ k`, and
 `2 * k - 1 ≤ S.card`, the mask list `johnsonMaskList α k S uMask` has size at most
 `johnsonThreshold S.card k - (2 * k - 2)`. -/
 theorem card_johnsonMaskList_le {α : ι → F} (hα : Function.Injective α) {k : ℕ} (hk : 1 ≤ k)
     (S : Finset ι) (hS : 2 * k - 1 ≤ S.card) (uMask : ι → F) :
-    (johnsonMaskList α k S uMask).card ≤ LigeroLayout.johnsonThreshold S.card k - (2 * k - 2) := by
+    (johnsonMaskList α k S uMask).card ≤ johnsonThreshold S.card k - (2 * k - 2) := by
   classical
   set s := S.card
-  set a := LigeroLayout.johnsonThreshold s k
-  have ha_le : a ≤ s := LigeroLayout.johnsonThreshold_le_of_le hS
-  have ha_sq : (2 * k - 1) * s ≤ a ^ 2 := LigeroLayout.johnsonThreshold_sq_ge s k
+  set a := johnsonThreshold s k
+  have ha_le : a ≤ s := johnsonThreshold_le_of_le hS
+  have ha_sq : (2 * k - 1) * s ≤ a ^ 2 := johnsonThreshold_sq_ge s k
   have hαS : Function.Injective (fun i : S => α i.val) :=
-    fun x y hxy => Subtype.ext (hα hxy)
+    fun _ _ hxy => Subtype.ext (hα hxy)
   let rsS : Finset (S → F) :=
     Finset.univ.filter fun q => q ∈ reedSolomon (fun i : S => α i.val) (2 * k - 1)
   have hmin : ((s - (2 * k - 1) + 1 : ℕ) : ℕ∞) ≤ minDist (rsS : Set (S → F)) := by
@@ -210,69 +198,53 @@ theorem card_johnsonMaskList_le {α : ι → F} (hα : Function.Injective α) {k
       ext q
       simp only [rsS, Finset.mem_filter, Finset.mem_univ, true_and, SetLike.mem_coe]
     rw [hrs]
-    have hcard : Fintype.card S = s := Fintype.card_coe S
-    simpa only [hcard] using le_minDist_reedSolomon hαS (2 * k - 1)
+    simpa only [Fintype.card_coe] using le_minDist_reedSolomon hαS (2 * k - 1)
   have hj := card_filter_hammingDist_le_mul_le hmin (fun i : S => uMask i.val) (s - a)
-  have hcardS : Fintype.card S = s := Fintype.card_coe S
-  rw [hcardS] at hj
-  have hs_sub : s - (s - a) = a := Nat.sub_sub_self ha_le
-  have hd_sub : s - (s - (2 * k - 1) + 1) = 2 * k - 2 := by omega
-  have hnum : s - (2 * k - 1) + 1 - (s - a) = a - (2 * k - 2) := by omega
-  rw [hs_sub, hd_sub, hnum] at hj
+  rw [Fintype.card_coe, Nat.sub_sub_self ha_le,
+    show s - (s - (2 * k - 1) + 1) = 2 * k - 2 by omega,
+    show s - (2 * k - 1) + 1 - (s - a) = a - (2 * k - 2) by omega] at hj
   have hden : s ≤ a ^ 2 - s * (2 * k - 2) := by
     have hmul : s * (2 * k - 2) + s = (2 * k - 1) * s := by
-      have h1 : (2 * k - 2) + 1 = 2 * k - 1 := by omega
-      calc s * (2 * k - 2) + s = s * (2 * k - 2) + s * 1 := by rw [Nat.mul_one]
-        _ = s * ((2 * k - 2) + 1) := by rw [← Nat.mul_add]
-        _ = (2 * k - 1) * s := by rw [h1, Nat.mul_comm]
+      rw [← Nat.mul_add_one, show 2 * k - 2 + 1 = 2 * k - 1 by omega, Nat.mul_comm]
     omega
-  have hs_pos : 0 < s := by omega
-  have hLmul : (johnsonMaskList α k S uMask).card * s ≤ s * (a - (2 * k - 2)) := by
+  have hml : johnsonMaskList α k S uMask =
+      rsS.filter fun q => hammingDist q (fun i : S => uMask i.val) ≤ s - a := by
+    ext q
+    simp only [mem_johnsonMaskList, rsS, Finset.mem_filter, Finset.mem_univ, true_and]
+    exact and_congr_right fun _ => by
+      change a + hammingDist q (fun i : S => uMask i.val) ≤ s ↔
+        hammingDist q (fun i : S => uMask i.val) ≤ s - a
+      omega
+  have hLmul : (johnsonMaskList α k S uMask).card * s ≤ (a - (2 * k - 2)) * s := by
     calc (johnsonMaskList α k S uMask).card * s
         ≤ (johnsonMaskList α k S uMask).card * (a ^ 2 - s * (2 * k - 2)) :=
             Nat.mul_le_mul_left _ hden
-      _ ≤ s * (a - (2 * k - 2)) := by
-            have hml : johnsonMaskList α k S uMask =
-                rsS.filter fun q => hammingDist q (fun i : S => uMask i.val) ≤ s - a := by
-              ext q
-              simp only [johnsonMaskList, rsS, Finset.mem_filter, Finset.mem_univ, true_and, s, a]
-            rwa [hml]
-  rw [Nat.mul_comm s] at hLmul
-  exact Nat.le_of_mul_le_mul_right hLmul hs_pos
+      _ ≤ s * (a - (2 * k - 2)) := by rwa [hml]
+      _ = (a - (2 * k - 2)) * s := Nat.mul_comm _ _
+  exact Nat.le_of_mul_le_mul_right hLmul (by omega : 0 < s)
 
-omit [Fintype ι] in
 /-- Corollary: the combinatorial Johnson mask list has size at most `S.card`. -/
 theorem card_johnsonMaskList_le_card {α : ι → F} (hα : Function.Injective α) {k : ℕ} (hk : 1 ≤ k)
     (S : Finset ι) (hS : 2 * k - 1 ≤ S.card) (uMask : ι → F) :
     (johnsonMaskList α k S uMask).card ≤ S.card := by
   have h1 := card_johnsonMaskList_le hα hk S hS uMask
-  have h2 := LigeroLayout.johnsonThreshold_le_of_le hS
+  have h2 := johnsonThreshold_le_of_le hS
   omega
 
 /-- Any `RS[S, 2*k - 1]` codeword outside `johnsonMaskList α k S uMask` agrees with `uMask` on at
-most `johnsonThreshold (Fintype.card ι) k - 1` coordinates of `S`. -/
+most `johnsonThreshold S.card k - 1` coordinates of `S`. -/
 theorem card_agree_le_of_notMem_johnsonMaskList {α : ι → F} {k : ℕ} (S : Finset ι)
-    (hS : 2 * k - 1 ≤ S.card) (uMask : ι → F) {q : S → F}
+    (uMask : ι → F) {q : S → F}
     (hqRS : q ∈ reedSolomon (fun i : S => α i.val) (2 * k - 1))
     (hqNot : q ∉ johnsonMaskList α k S uMask) :
     (Finset.univ.filter fun i : S => q i = uMask i.val).card ≤
-      LigeroLayout.johnsonThreshold (Fintype.card ι) k - 1 := by
+      johnsonThreshold S.card k - 1 := by
   classical
-  have hdist_gt : S.card - LigeroLayout.johnsonThreshold S.card k <
-      hammingDist q (fun i : S => uMask i.val) := by
+  have hgt : S.card < johnsonThreshold S.card k + hammingDist q (fun i : S => uMask i.val) := by
     by_contra hle
-    have hle' : hammingDist q (fun i : S => uMask i.val) ≤
-        S.card - LigeroLayout.johnsonThreshold S.card k := Nat.le_of_not_lt hle
-    apply hqNot
-    simp only [johnsonMaskList, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨hqRS, hle'⟩
+    exact hqNot (mem_johnsonMaskList.mpr ⟨hqRS, Nat.le_of_not_lt hle⟩)
   have hsum := card_filter_eq_add_hammingDist q (fun i : S => uMask i.val)
   rw [Fintype.card_coe] at hsum
-  have ha_le : LigeroLayout.johnsonThreshold S.card k ≤ S.card :=
-    LigeroLayout.johnsonThreshold_le_of_le hS
-  have hmono : LigeroLayout.johnsonThreshold S.card k ≤
-      LigeroLayout.johnsonThreshold (Fintype.card ι) k :=
-    johnsonThreshold_mono_left (Finset.card_le_univ S)
   omega
 
 end CombinatorialJohnsonMaskList
@@ -343,7 +315,7 @@ private lemma card_filter_exists_affine_zero_le {κ : Type*} {m : ℕ} (I : Fins
 /-- **Near-case single-repetition exception bound**: when `(S, v₀, V)` is the maximal agreement
 set of `(u₀, U)` (so every `i ∉ S` has a discrepancy in `u₀` or `U`) and the decoded witness
 violates at least one of the `nConstr` equations (`∃ c, Δ c ≠ 0`), independent uniform challenges
-`(cLdt, cRel)` land in `nearBadEvent` with probability at most `(|B| + M) / |F| ≤ |ι| / |F|`. -/
+`(cLdt, cRel)` land in `nearBadEvent` with probability at most `|ι| / |F|`. -/
 theorem nearBadEvent_prob_le {m nConstr k : ℕ} {α : ι → F} (hα : Function.Injective α)
     (hk : 1 ≤ k) (S : Finset ι) (hS : 2 * k - 1 ≤ S.card)
     (u₀ v₀ : ι → F) (U V : Fin m → ι → F)
@@ -406,12 +378,25 @@ theorem nearBadEvent_prob_le {m nConstr k : ℕ} {α : ι → F} (hα : Function
     (P := fun p => p ∈ nearBadEvent α k S u₀ v₀ U V uMask evalTarget Δ)
     Fintype.card_pos hNat
 
+omit [Fintype ι] [DecidableEq ι] [DecidableEq F] [Fintype F] in
+private theorem eq_zero_of_mem_reedSolomon_zero {α : ι → F} {v : ι → F}
+    (hv : v ∈ reedSolomon α 0) : v = 0 := by
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hv
+  have hp0 : p = 0 := Polynomial.degree_eq_bot.mp (by
+    cases hdeg : p.degree with
+    | bot => rfl
+    | coe d =>
+      rw [hdeg, Nat.cast_zero] at hp
+      exact absurd (WithBot.coe_lt_coe.mp hp) (Nat.not_lt_zero d))
+  funext i
+  simp only [hp0, Polynomial.eval_zero, Pi.zero_apply]
+
 omit [Fintype F] [DecidableEq ι] in
 /-- **Non-matching LDT column bound**: whenever `(u₀, U)` agrees with `(v₀, V)` on `S`
 (`|ι| - e ≤ S.card`) and a claimed LDT codeword `pLdt ∈ RS[α, k]` differs from
 `affineComb v₀ V cLdt`, at most `e + k - 1` columns pass the LDT check. -/
 theorem card_passingCols_ldt_nonmatch_le {m e k : ℕ} {α : ι → F} (hα : Function.Injective α)
-    (hk : 1 ≤ k) (S : Finset ι) (hS_e : Fintype.card ι - e ≤ S.card)
+    (S : Finset ι) (hS_e : Fintype.card ι - e ≤ S.card)
     (u₀ v₀ : ι → F) (U V : Fin m → ι → F)
     (hv₀ : v₀ ∈ reedSolomon α k) (hV : ∀ j, V j ∈ reedSolomon α k)
     (hagree : ∀ i ∈ S, u₀ i = v₀ i ∧ ∀ j, U j i = V j i)
@@ -419,6 +404,13 @@ theorem card_passingCols_ldt_nonmatch_le {m e k : ℕ} {α : ι → F} (hα : Fu
     (hpNe : pLdt ≠ affineComb v₀ V cLdt) :
     (Finset.univ.filter fun i : ι => pLdt i = affineComb u₀ U cLdt i).card ≤ e + k - 1 := by
   classical
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · exfalso
+    have h0 : pLdt = 0 := eq_zero_of_mem_reedSolomon_zero hpLdt
+    have hv0 : v₀ = 0 := eq_zero_of_mem_reedSolomon_zero hv₀
+    have hV0 : ∀ j, V j = 0 := fun j => eq_zero_of_mem_reedSolomon_zero (hV j)
+    apply hpNe
+    simp only [h0, affineComb, hv0, hV0, smul_zero, Finset.sum_const_zero, add_zero]
   set vLdt := affineComb v₀ V cLdt
   have hvLdt : vLdt ∈ reedSolomon α k :=
     Submodule.add_mem _ hv₀ (Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ (cLdt j) (hV j))
@@ -426,12 +418,8 @@ theorem card_passingCols_ldt_nonmatch_le {m e k : ℕ} {α : ι → F} (hα : Fu
     (sub_ne_zero.mpr hpNe)
   have hEq_le : (Finset.univ.filter fun i : ι => pLdt i = vLdt i).card ≤ k - 1 := by
     have hsum := card_filter_eq_add_hammingDist pLdt vLdt
-    have hdist : hammingDist pLdt vLdt = hammingNorm (pLdt - vLdt) := by
-      rw [hammingDist, hammingNorm]
-      congr 1
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Pi.sub_apply, sub_ne_zero]
-    rw [hdist] at hsum
+    rw [hammingDist_comm, hammingDist_eq_hammingNorm, show -vLdt + pLdt = pLdt - vLdt by abel]
+      at hsum
     omega
   have hsplit : (Finset.univ.filter fun i : ι => pLdt i = affineComb u₀ U cLdt i) ⊆
       (Finset.univ.filter fun i : ι => pLdt i = vLdt i) ∪ (Finset.univ \ S) := by
@@ -452,8 +440,7 @@ theorem card_passingCols_ldt_nonmatch_le {m e k : ℕ} {α : ι → F} (hα : Fu
 relation target equation, the set of columns passing both LDT and the relation check has size at
 most `max (e + k - 1) (johnsonThreshold |ι| k - 1)`. -/
 theorem card_passingCols_near_le {m nConstr e k : ℕ} {α : ι → F} (hα : Function.Injective α)
-    (hk : 1 ≤ k) (S : Finset ι) (hS_e : Fintype.card ι - e ≤ S.card)
-    (hS_deg : 2 * k - 1 ≤ S.card)
+    (S : Finset ι) (hS_e : Fintype.card ι - e ≤ S.card)
     (u₀ v₀ : ι → F) (U V : Fin m → ι → F)
     (hv₀ : v₀ ∈ reedSolomon α k) (hV : ∀ j, V j ∈ reedSolomon α k)
     (hagree : ∀ i ∈ S, u₀ i = v₀ i ∧ ∀ j, U j i = V j i)
@@ -467,7 +454,7 @@ theorem card_passingCols_near_le {m nConstr e k : ℕ} {α : ι → F} (hα : Fu
         ∑ c : Fin nConstr, cRel c * Δ c = 0) :
     (Finset.univ.filter fun i : ι =>
         pLdt i = affineComb u₀ U cLdt i ∧ pRel i = uMask i + vRel i).card ≤
-      max (e + k - 1) (LigeroLayout.johnsonThreshold (Fintype.card ι) k - 1) := by
+      max (e + k - 1) (johnsonThreshold (Fintype.card ι) k - 1) := by
   classical
   set Pass := Finset.univ.filter fun i : ι =>
     pLdt i = affineComb u₀ U cLdt i ∧ pRel i = uMask i + vRel i
@@ -491,8 +478,12 @@ theorem card_passingCols_near_le {m nConstr e k : ℕ} {α : ι → F} (hα : Fu
       obtain ⟨poly, hdeg, hpoly⟩ := mem_reedSolomon.mp (Submodule.sub_mem _ hpRel hvRel)
       refine mem_reedSolomon.mpr ⟨poly, hdeg, funext fun i => ?_⟩
       simpa only [q, Pi.sub_apply] using congrFun hpoly i.val
-    have hcard_agree := card_agree_le_of_notMem_johnsonMaskList S hS_deg uMask hqRS
-      fun hqMem => hgood (Or.inr ⟨q, hqMem, htarget⟩)
+    have hcard_agree : (Finset.univ.filter fun i : S => q i = uMask i.val).card ≤
+        johnsonThreshold (Fintype.card ι) k - 1 := by
+      have h1 := card_agree_le_of_notMem_johnsonMaskList S uMask hqRS
+        fun hqMem => hgood (Or.inr ⟨q, hqMem, htarget⟩)
+      have h2 := johnsonThreshold_mono_left (k := k) (Finset.card_le_univ S)
+      omega
     have hPass_le : Pass.card ≤ (Finset.univ.filter fun i : S => q i = uMask i.val).card := by
       let φ : Pass → {i : S // q i = uMask i.val} := fun ⟨i, hi⟩ =>
         ⟨⟨i, hPass_sub hi⟩, by
@@ -508,7 +499,7 @@ theorem card_passingCols_near_le {m nConstr e k : ℕ} {α : ι → F} (hα : Fu
       intro i hi
       obtain ⟨_, ⟨hldt, _⟩⟩ := Finset.mem_filter.mp hi
       exact Finset.mem_filter.mpr ⟨Finset.mem_univ i, hldt⟩
-    have hldtLe := card_passingCols_ldt_nonmatch_le hα hk S hS_e u₀ v₀ U V hv₀ hV hagree
+    have hldtLe := card_passingCols_ldt_nonmatch_le hα S hS_e u₀ v₀ U V hv₀ hV hagree
       cLdt pLdt hpLdt hpEq
     exact ((Finset.card_le_card hsub).trans hldtLe).trans (le_max_left _ _)
 
@@ -563,52 +554,9 @@ theorem toOuterMeasure_colQuery_withRep_le {ι : Type*} [Fintype ι] [Nonempty �
     gcongr
   exact toOuterMeasure_forall_bad_le_pow (fun _ : Fin t => (Pass : Set ι)) hsingle
 
-private theorem choose_mul_pow_le : ∀ {g n : ℕ}, g ≤ n → ∀ t : ℕ,
-    Nat.choose g t * n ^ t ≤ g ^ t * Nat.choose n t := by
-  intro g n hgn t
-  induction t with
-  | zero => simp only [Nat.choose_zero_right, pow_zero, mul_one, le_rfl]
-  | succ t ih =>
-    by_cases hgt : g ≤ t
-    · have h0 : Nat.choose g (t + 1) = 0 := Nat.choose_eq_zero_of_lt (by omega)
-      rw [h0, zero_mul]
-      exact Nat.zero_le _
-    · have hnt : t < n := by omega
-      have hstep : (g - t) * n ≤ g * (n - t) := by
-        have h1 : g * t ≤ t * n := by
-          rw [Nat.mul_comm t n]
-          exact Nat.mul_le_mul_right t hgn
-        have h2 : (g - t) * n + t * n = g * n := by
-          rw [← Nat.add_mul, Nat.sub_add_cancel (by omega)]
-        have h3 : g * (n - t) + g * t = g * n := by
-          rw [← Nat.mul_add, Nat.sub_add_cancel (by omega)]
-        omega
-      have hmul : (Nat.choose g t * (g - t)) * (n ^ t * n) ≤
-          (g ^ t * g) * (Nat.choose n t * (n - t)) := by
-        calc (Nat.choose g t * (g - t)) * (n ^ t * n)
-            = (Nat.choose g t * n ^ t) * ((g - t) * n) := by ring
-          _ ≤ (g ^ t * Nat.choose n t) * (g * (n - t)) := Nat.mul_le_mul ih hstep
-          _ = (g ^ t * g) * (Nat.choose n t * (n - t)) := by ring
-      have hcg : Nat.choose g (t + 1) * (t + 1) = Nat.choose g t * (g - t) := by
-        simpa only [Nat.mul_comm] using Nat.choose_succ_right_eq g t
-      have hcn : Nat.choose n (t + 1) * (t + 1) = Nat.choose n t * (n - t) := by
-        simpa only [Nat.mul_comm] using Nat.choose_succ_right_eq n t
-      have hmul' : (Nat.choose g (t + 1) * n ^ (t + 1)) * (t + 1) ≤
-          (g ^ (t + 1) * Nat.choose n (t + 1)) * (t + 1) := by
-        calc (Nat.choose g (t + 1) * n ^ (t + 1)) * (t + 1)
-            = (Nat.choose g (t + 1) * (t + 1)) * (n ^ t * n) := by
-                rw [pow_succ]
-                ring
-          _ = (Nat.choose g t * (g - t)) * (n ^ t * n) := by rw [hcg]
-          _ ≤ (g ^ t * g) * (Nat.choose n t * (n - t)) := hmul
-          _ = (g ^ t * g) * (Nat.choose n (t + 1) * (t + 1)) := by rw [← hcn]
-          _ = (g ^ (t + 1) * Nat.choose n (t + 1)) * (t + 1) := by
-                rw [pow_succ]
-                ring
-      exact Nat.le_of_mul_le_mul_right hmul' (Nat.succ_pos t)
-
-/-- **Hypergeometric vs. with-replacement monotonicity**: for `g ≤ n` and `t ≤ n`,
-`C(g, t) / C(n, t) ≤ (g / n) ^ t` in `ℝ≥0∞`. -/
+/-- **Hypergeometric vs. with-replacement monotonicity (`ℝ≥0∞`)**: for `g ≤ n` and `t ≤ n`,
+`C(g, t) / C(n, t) ≤ (g / n) ^ t` in `ℝ≥0∞` (including the `n = g = t = 0` boundary where
+`(0 / 0) ^ 0 = 1`). Derived from `Nat.choose_mul_pow_le`. -/
 theorem choose_div_choose_le_pow {g n t : ℕ} (hgn : g ≤ n) (htn : t ≤ n) :
     (Nat.choose g t : ℝ≥0∞) / (Nat.choose n t : ℝ≥0∞) ≤
       ((g : ℝ≥0∞) / (n : ℝ≥0∞)) ^ t := by
@@ -626,21 +574,28 @@ theorem choose_div_choose_le_pow {g n t : ℕ} (hgn : g ≤ n) (htn : t ≤ n) :
     rw [ENNReal.div_le_iff_le_mul (Or.inl hcn0) (Or.inl hcn_top),
       div_eq_mul_inv, mul_right_comm, ← div_eq_mul_inv,
       ENNReal.le_div_iff_mul_le (Or.inl hnt0) (Or.inl hnt_top)]
-    exact_mod_cast choose_mul_pow_le hgn t
+    have hnat : Nat.choose g t * n ^ t ≤ g ^ t * Nat.choose n t := by
+      rw [Nat.mul_comm (g ^ t)]
+      exact Nat.choose_mul_pow_le hgn t
+    exact_mod_cast hnat
 
 /-- **Shared column-query bound (distinct without replacement)**: for a uniform `t`-subset `Q` of
-`ι` (matching Fisher-Yates distinct sampling) and any passing set `Pass` with `#Pass ≤ g`,
-`Pr[Q ⊆ Pass] ≤ C(g, t) / C(|ι|, t) ≤ (g / |ι|) ^ t`. -/
+`ι` and any passing set `Pass` with `#Pass ≤ g`, `Pr[Q ⊆ Pass] ≤ C(g, t) / C(|ι|, t)` (which
+composes with `choose_div_choose_le_pow` for `(g / |ι|) ^ t` when `g ≤ |ι|`). -/
 theorem toOuterMeasure_colQuery_distinct_le {ι : Type*} [Fintype ι]
     (Pass : Finset ι) {g t : ℕ} (hg : Pass.card ≤ g) (htn : t ≤ Fintype.card ι) :
     (uniformOfFinset (Finset.powersetCard t (Finset.univ : Finset ι))
-        (Finset.powersetCard_nonempty.mpr (by rw [Finset.card_univ]; exact htn))).toOuterMeasure
+        (Finset.powersetCard_nonempty.mpr (by
+          rw [Finset.card_univ]
+          exact htn))).toOuterMeasure
         {Q | Q ⊆ Pass} ≤
       (Nat.choose g t : ℝ≥0∞) / (Nat.choose (Fintype.card ι) t : ℝ≥0∞) := by
   classical
   let Dom := Finset.powersetCard t (Finset.univ : Finset ι)
   have hDom_ne : Dom.Nonempty :=
-    Finset.powersetCard_nonempty.mpr (by rw [Finset.card_univ]; exact htn)
+    Finset.powersetCard_nonempty.mpr (by
+      rw [Finset.card_univ]
+      exact htn)
   rw [toOuterMeasure_uniformOfFinset Dom hDom_ne, div_eq_mul_inv]
   have hDom_card : Dom.card = Nat.choose (Fintype.card ι) t := by
     rw [Finset.card_powersetCard, Finset.card_univ]
@@ -657,6 +612,42 @@ theorem toOuterMeasure_colQuery_distinct_le {ι : Type*} [Fintype ι]
 private example :
     (Nat.choose 3 2 : ℝ≥0∞) / (Nat.choose 5 2 : ℝ≥0∞) ≤ ((3 : ℝ≥0∞) / (5 : ℝ≥0∞)) ^ 2 :=
   choose_div_choose_le_pow (by decide) (by decide)
+
+-- Non-vacuous far-case witness over any finite field `F` (`ι = Fin 2`, `k = 1`, `e = 0`).
+private example {F : Type*} [Field F] [Fintype F] [DecidableEq F] :
+    let α : Fin 2 → F := ![0, 1]
+    let u₀ : Fin 2 → F := ![0, 1]
+    let U : Fin 1 → Fin 2 → F := fun _ _ => 0
+    (uniformOfFintype (Fin 1 → F)).toOuterMeasure (farBadEvent α 1 0 u₀ U) ≤
+      (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
+  have hα : Function.Injective (![0, 1] : Fin 2 → F) := by
+    intro i j hij
+    fin_cases i <;> fin_cases j
+    · rfl
+    · exact absurd hij zero_ne_one
+    · exact absurd hij.symm zero_ne_one
+    · rfl
+  have hfar : ¬ HasInterleavedAgreement (![0, 1] : Fin 2 → F) 1 0
+      (![0, 1] : Fin 2 → F) (fun (_ : Fin 1) (_ : Fin 2) => (0 : F)) := by
+    rintro ⟨D', hD', v₀, hv₀, _, _, hag⟩
+    have hD'univ : D' = Finset.univ := Finset.eq_univ_of_card D' (by
+      have hle := Finset.card_le_univ D'
+      simp only [Fintype.card_fin] at hD' hle ⊢
+      omega)
+    obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hv₀
+    have hp_const : p.natDegree = 0 := by
+      by_cases hp0 : p = 0
+      · simp only [hp0, Polynomial.natDegree_zero]
+      · have hlt := (Polynomial.natDegree_lt_iff_degree_lt hp0).mpr hp
+        omega
+    have h0 := (hag 0 (hD'univ ▸ Finset.mem_univ 0)).1
+    have h1 := (hag 1 (hD'univ ▸ Finset.mem_univ 1)).1
+    rw [Polynomial.eq_C_of_natDegree_eq_zero hp_const] at h0 h1
+    simp only [Polynomial.eval_C, Matrix.cons_val_zero, Matrix.cons_val_one] at h0 h1
+    exact zero_ne_one (h0.trans h1.symm)
+  simpa only [Fintype.card_fin, show ((Nat.succ 1 : ℕ) : ℝ≥0∞) = (2 : ℝ≥0∞) from rfl] using
+    farBadEvent_prob_le hα (by decide : 2 * 0 + 1 ≤ Fintype.card (Fin 2))
+      (![0, 1] : Fin 2 → F) (fun (_ : Fin 1) (_ : Fin 2) => (0 : F)) hfar
 
 end ParallelRepetitionAndQueries
 

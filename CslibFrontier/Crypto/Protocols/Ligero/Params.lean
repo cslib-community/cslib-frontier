@@ -12,56 +12,104 @@ public import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
 
 /-!
-# Ligero Tableau Layout, Merkle Padding-Leaf Predicate, and Parameter Bounds
+# Ligero Tableau Layout and Combinatorial-Johnson Crossover Bounds
 
-Formalizes the finite Reed-Solomon tableau geometry (`block`, `dblock = 2 * block - 1`,
-`blockExt = blockEnc - dblock`, `merkleDepth`), the Merkle padding-leaf predicate
-`isPaddingLeaf` identifying out-of-domain tree leaves (`p.blockExt ≤ idx.val`) that verifiers
-must reject, and the exact `rateInv ≥ 6` crossover showing that combinatorial Johnson on quadratic
-and dot mask words is dominated by the unique-decoding radius on the witness matrix (advancing
-#643 and #5968).
+Formalizes finite Reed-Solomon tableau sizing parameters (`block`, `dblock = 2 * block - 1`,
+`blockExt = blockEnc - dblock`, `merkleDepth`), the integer ceiling-square-root threshold
+`johnsonThreshold n k = ceil(sqrt((2 * k - 1) * n))` with its Galois equivalence
+`johnsonThreshold_le_iff`, and the exact `rateInv ≥ 6` crossover showing that combinatorial Johnson
+on quadratic and dot mask words is dominated by the unique-decoding radius on the witness matrix
+(`gMax_eq_gLdtFar_of_rate_ge_six`, advancing #643 and #5968).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Ligero.LigeroLayout`: finite Ligero Reed-Solomon tableau and hash/field
-  parameters.
-* `Cslib.Crypto.Protocols.Ligero.LigeroLayout.WellFormed`: exact structural constraints on
-  `(block, dblock, blockExt, merkleDepth, fieldCard)`.
-* `Cslib.Crypto.Protocols.Ligero.LigeroLayout.udrRadius`, `gLdtFar`, `gLdtNear`,
-  `johnsonThreshold`, `gJohnson`, `gMax`: exact integer decoding and column-survival counts.
-* `Cslib.Crypto.Protocols.Ligero.LigeroLayout.isPaddingLeaf`: predicate identifying out-of-domain
-  padded Merkle tree leaves `p.blockExt ≤ idx.val`.
+* `Cslib.Crypto.Protocols.Ligero.johnsonThreshold`: exact integer `ceil(sqrt((2 * k - 1) * n))`
+  for the combinatorial Johnson mask-list bound.
+* `Cslib.Crypto.Protocols.Ligero.LigeroLayout`: finite Ligero Reed-Solomon tableau parameters.
+* `Cslib.Crypto.Protocols.Ligero.LigeroLayout.WellFormed`: minimal structural constraints on
+  `(rateInv, nreq, rRep, blockEnc, block, dblock, blockExt, merkleDepth, fieldCard)`.
+* `Cslib.Crypto.Protocols.Ligero.LigeroLayout.udrRadius`, `gLdtFar`, `gLdtNear`, `gJohnson`,
+  `gMax`: exact integer decoding and column-survival counts.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_le_iff`,
+  `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_sq_ge`,
+  `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_le_of_le`,
+  `Cslib.Crypto.Protocols.Ligero.johnsonThreshold_mono_left`: Galois equivalence and derived
+  properties of `johnsonThreshold`.
 * `Cslib.Crypto.Protocols.Ligero.LigeroLayout.rateInv_mul_block_le_blockExt`:
   `p.rateInv * p.block ≤ p.blockExt`.
 * `Cslib.Crypto.Protocols.Ligero.LigeroLayout.two_mul_udrRadius_add_block_le`:
   `2 * p.udrRadius + p.block ≤ p.blockExt`.
 * `Cslib.Crypto.Protocols.Ligero.LigeroLayout.two_mul_block_sub_one_le_blockExt_sub_udrRadius`:
   discharges the RS uniqueness degree bound `2 * k - 1 ≤ n - e` whenever `3 ≤ p.rateInv`.
-* `Cslib.Crypto.Protocols.Ligero.LigeroLayout.johnsonThreshold_sq_ge`,
-  `Cslib.Crypto.Protocols.Ligero.LigeroLayout.johnsonThreshold_le_of_le`: integer ceiling-sqrt
-  properties of `johnsonThreshold`.
 * `Cslib.Crypto.Protocols.Ligero.LigeroLayout.gJohnson_le_gLdtFar_of_rate_ge_six`,
-  `Cslib.Crypto.Protocols.Ligero.LigeroLayout.gMax_eq_ldt_of_rate_ge_six`: exact `R_inv ≥ 6`
-  crossover proving combinatorial Johnson adds zero column-query overhead over unique decoding.
-* `Cslib.Crypto.Protocols.Ligero.LigeroLayout.exists_paddingLeaf_of_lt_pow`: existence of a
-  padding leaf whenever `blockExt < 2 ^ merkleDepth`.
+  `Cslib.Crypto.Protocols.Ligero.LigeroLayout.gMax_eq_gLdtFar_of_rate_ge_six`: exact `R_inv ≥ 6`
+  crossover proving `p.gMax = p.gLdtFar` (combinatorial Johnson adds zero column-query overhead
+  over unique decoding).
 
 ## References
 
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
-  Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017.
+  Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017 (locator not
+  verified).
 * [S. M. Johnson, *A New Upper Bound for Error-Correcting Codes*][Johnson1962],
-  IRE Trans. Inf. Theory, 1962.
+  IRE Trans. Inf. Theory, 1962 (locator not verified).
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.Ligero
 
-/-- Exact finite tableau and cryptographic sizing parameters for a Ligero + Sumcheck instance. -/
+/-- Exact integer `ceil(sqrt((2 * k - 1) * n))` for the combinatorial Johnson mask-list bound. -/
+@[expose] def johnsonThreshold (n k : ℕ) : ℕ :=
+  let m := (2 * k - 1) * n
+  let s := Nat.sqrt m
+  if s * s = m then s else s + 1
+
+/-- Galois equivalence characterizing `johnsonThreshold n k`: `johnsonThreshold n k ≤ a` iff
+`(2 * k - 1) * n ≤ a ^ 2`. -/
+theorem johnsonThreshold_le_iff {n k a : ℕ} :
+    johnsonThreshold n k ≤ a ↔ (2 * k - 1) * n ≤ a ^ 2 := by
+  dsimp only [johnsonThreshold]
+  set m := (2 * k - 1) * n
+  set s := Nat.sqrt m
+  rw [sq]
+  split_ifs with heq
+  · rw [← heq]
+    constructor
+    · intro h
+      exact Nat.mul_le_mul h h
+    · intro h
+      nlinarith
+  · have hlt : s * s < m := lt_of_le_of_ne (Nat.sqrt_le m) heq
+    have hlt' : m < (s + 1) * (s + 1) := Nat.lt_succ_sqrt m
+    constructor
+    · intro h
+      exact le_trans hlt'.le (Nat.mul_le_mul h h)
+    · intro h
+      nlinarith
+
+/-- The threshold `a = johnsonThreshold n k` satisfies `(2 * k - 1) * n ≤ a ^ 2`. -/
+theorem johnsonThreshold_sq_ge (n k : ℕ) :
+    (2 * k - 1) * n ≤ (johnsonThreshold n k) ^ 2 :=
+  johnsonThreshold_le_iff.mp le_rfl
+
+/-- Whenever `2 * k - 1 ≤ n`, `johnsonThreshold n k ≤ n`. -/
+theorem johnsonThreshold_le_of_le {n k : ℕ} (h : 2 * k - 1 ≤ n) :
+    johnsonThreshold n k ≤ n :=
+  johnsonThreshold_le_iff.mpr (by
+    rw [sq]
+    exact Nat.mul_le_mul_right n h)
+
+/-- Monotonicity of `johnsonThreshold n k` in domain size `n`. -/
+theorem johnsonThreshold_mono_left {n₁ n₂ k : ℕ} (h : n₁ ≤ n₂) :
+    johnsonThreshold n₁ k ≤ johnsonThreshold n₂ k :=
+  johnsonThreshold_le_iff.mpr
+    ((Nat.mul_le_mul_left (2 * k - 1) h).trans (johnsonThreshold_sq_ge n₂ k))
+
+/-- Exact finite tableau sizing parameters for a Ligero Reed-Solomon instance. -/
 structure LigeroLayout where
   /-- Inverse rate parameter `R_inv` on the extension domain (`blockExt ≥ rateInv * block`). -/
   rateInv : ℕ
@@ -81,17 +129,12 @@ structure LigeroLayout where
   merkleDepth : ℕ
   /-- Finite field cardinality `|K|`. -/
   fieldCard : ℕ
-  /-- Merkle / Fiat-Shamir hash digest bit-length `H`. -/
-  hashBits : ℕ
-  /-- Per-leaf hiding nonce bit-length `N`. -/
-  nonceBits : ℕ
   deriving DecidableEq, Repr
 
 namespace LigeroLayout
 
-/-- Exact structural well-formedness predicate matching the Ligero tableau constructor. -/
+/-- Minimal structural well-formedness predicate for a Ligero Reed-Solomon tableau. -/
 @[expose] def WellFormed (p : LigeroLayout) : Prop :=
-  0 < p.block ∧
   0 < p.nreq ∧
   0 < p.rRep ∧
   2 * p.nreq ≤ p.block ∧
@@ -101,15 +144,7 @@ namespace LigeroLayout
   p.blockExt = p.blockEnc - p.dblock ∧
   p.nreq ≤ p.blockExt ∧
   p.blockExt ≤ 2 ^ p.merkleDepth ∧
-  p.blockEnc ≤ p.fieldCard ∧
-  p.blockExt < p.fieldCard ∧
-  2 < p.fieldCard
-
-/-- Exact integer `ceil(sqrt((2 * k - 1) * n))` for the combinatorial Johnson mask-list bound. -/
-@[expose] def johnsonThreshold (n k : ℕ) : ℕ :=
-  let m := (2 * k - 1) * n
-  let s := Nat.sqrt m
-  if s * s = m then s else s + 1
+  p.blockEnc ≤ p.fieldCard
 
 /-- Unique-decoding radius `e = floor((n - k) / 2)` for `RS[n, k]`. -/
 @[expose] def udrRadius (p : LigeroLayout) : ℕ :=
@@ -134,7 +169,7 @@ namespace LigeroLayout
 /-- Exact tableau rate guarantee: `p.rateInv * p.block ≤ p.blockExt`. -/
 theorem rateInv_mul_block_le_blockExt {p : LigeroLayout} (h : p.WellFormed) :
     p.rateInv * p.block ≤ p.blockExt := by
-  rcases h with ⟨hblk, _, _, _, hdiv, hdblk, hlt, hext, _, _, _, _⟩
+  rcases h with ⟨hnreq, _, h2n, hdiv, hdblk, hlt, hext, _, _, _⟩
   have hmul : (2 + p.rateInv) * p.block ≤ p.blockEnc + 1 := by
     rw [hdiv]
     exact Nat.mul_div_le (p.blockEnc + 1) (2 + p.rateInv)
@@ -161,104 +196,59 @@ theorem two_mul_block_sub_one_le_blockExt_sub_udrRadius {p : LigeroLayout} (hwf 
   dsimp only [udrRadius]
   omega
 
-/-- The threshold `a = johnsonThreshold n k` satisfies `(2 * k - 1) * n ≤ a ^ 2`. -/
-theorem johnsonThreshold_sq_ge (n k : ℕ) :
-    (2 * k - 1) * n ≤ (johnsonThreshold n k) ^ 2 := by
-  dsimp only [johnsonThreshold]
-  set m := (2 * k - 1) * n
-  set s := Nat.sqrt m
-  by_cases heq : s * s = m
-  · simp only [heq, ↓reduceIte, sq]
-    exact le_rfl
-  · simp only [heq, ↓reduceIte, sq]
-    exact Nat.le_of_lt (Nat.lt_succ_sqrt m)
-
-/-- Whenever `2 * k - 1 ≤ n`, `johnsonThreshold n k ≤ n`. -/
-theorem johnsonThreshold_le_of_le {n k : ℕ} (h : 2 * k - 1 ≤ n) :
-    johnsonThreshold n k ≤ n := by
-  dsimp only [johnsonThreshold]
-  set m := (2 * k - 1) * n
-  set s := Nat.sqrt m
-  have hm_le : m ≤ n * n := Nat.mul_le_mul_right n h
-  have hs_sq : s * s ≤ n * n := (Nat.sqrt_le m).trans hm_le
-  have hs_le : s ≤ n := by nlinarith
-  by_cases heq : s * s = m
-  · simp only [heq, ↓reduceIte]
-    exact hs_le
-  · simp only [heq, ↓reduceIte]
-    have hlt : s < n := by
-      by_contra hge
-      have hsn : s = n := by omega
-      have hsq : n * n ≤ m := hsn ▸ Nat.sqrt_le m
-      exact heq (by
-        rw [hsn]
-        exact le_antisymm hsq hm_le)
-    omega
-
 /-- **Exact `R_inv ≥ 6` Crossover Theorem**: for any well-formed Ligero tableau with `6 ≤ rateInv`,
 the combinatorial Johnson threshold on `u_dot` and `u_quad` satisfies `gJohnson ≤ gLdtFar`, so
 combinatorial Johnson adds zero column-query overhead over unique decoding on `U`. -/
 theorem gJohnson_le_gLdtFar_of_rate_ge_six {p : LigeroLayout} (h : p.WellFormed)
     (hRate : 6 ≤ p.rateInv) : p.gJohnson ≤ p.gLdtFar := by
-  have hnk : 6 * p.block ≤ p.blockExt := by
-    have h1 := rateInv_mul_block_le_blockExt h
-    have h2 : 6 * p.block ≤ p.rateInv * p.block := Nat.mul_le_mul_right p.block hRate
-    exact h2.trans h1
-  have hblk : 0 < p.block := h.1
-  dsimp only [gJohnson, gLdtFar, udrRadius, johnsonThreshold]
-  set m := (2 * p.block - 1) * p.blockExt
-  set s := Nat.sqrt m
-  set a := p.blockExt - (p.blockExt - p.block) / 2
-  have ha2 : p.blockExt + p.block ≤ 2 * a := by omega
-  have hm_lt : m < a ^ 2 := by
-    have hm1 : 2 * p.block - 1 ≤ 2 * p.block := Nat.sub_le _ 1
-    have h4m : 4 * m ≤ 8 * p.block * p.blockExt := by
-      calc 4 * m = 4 * ((2 * p.block - 1) * p.blockExt) := rfl
-        _ ≤ 4 * (2 * p.block * p.blockExt) :=
+  have hnk : 6 * p.block ≤ p.blockExt :=
+    (Nat.mul_le_mul_right p.block hRate).trans (rateInv_mul_block_le_blockExt h)
+  have hblk : 0 < p.block := by
+    rcases h with ⟨hnreq, _, h2n, _⟩
+    omega
+  set a := p.blockExt - p.udrRadius
+  have ha2 : p.blockExt + p.block ≤ 2 * a := by
+    dsimp only [a, udrRadius]
+    omega
+  have hjle : johnsonThreshold p.blockExt p.block ≤ a := by
+    refine johnsonThreshold_le_iff.mpr ?_
+    have hm : 4 * ((2 * p.block - 1) * p.blockExt) ≤ 8 * p.block * p.blockExt := by
+      have hm1 : 2 * p.block - 1 ≤ 2 * p.block := Nat.sub_le _ 1
+      calc 4 * ((2 * p.block - 1) * p.blockExt)
+          ≤ 4 * (2 * p.block * p.blockExt) :=
             Nat.mul_le_mul_left 4 (Nat.mul_le_mul_right p.blockExt hm1)
         _ = 8 * p.block * p.blockExt := by linarith
     have h4a : (p.blockExt + p.block) * (p.blockExt + p.block) ≤ 4 * a ^ 2 := by nlinarith [sq a]
-    have hgap : 8 * p.block * p.blockExt < (p.blockExt + p.block) * (p.blockExt + p.block) := by
+    have hgap : 8 * p.block * p.blockExt ≤ (p.blockExt + p.block) * (p.blockExt + p.block) := by
       nlinarith
     omega
-  have hs_lt : s < a := Nat.sqrt_lt'.mpr hm_lt
-  by_cases heq : s * s = m
-  · simp only [heq, ↓reduceIte]
-    omega
-  · simp only [heq, ↓reduceIte]
-    omega
+  dsimp only [gJohnson, gLdtFar]
+  omega
 
-/-- Corollary: for `6 ≤ rateInv`, `gMax` reduces strictly to `max gLdtFar gLdtNear`. -/
-theorem gMax_eq_ldt_of_rate_ge_six {p : LigeroLayout} (h : p.WellFormed)
-    (hRate : 6 ≤ p.rateInv) : p.gMax = max p.gLdtFar p.gLdtNear := by
+/-- Corollary: for `6 ≤ rateInv`, `gLdtNear ≤ gLdtFar` and `gJohnson ≤ gLdtFar`, so `gMax`
+equals `gLdtFar`. -/
+theorem gMax_eq_gLdtFar_of_rate_ge_six {p : LigeroLayout} (h : p.WellFormed)
+    (hRate : 6 ≤ p.rateInv) : p.gMax = p.gLdtFar := by
+  have hnear : p.gLdtNear ≤ p.gLdtFar := by
+    have h2 := two_mul_udrRadius_add_block_le h (by omega)
+    dsimp only [gLdtNear, gLdtFar]
+    omega
+  have hjoh : p.gJohnson ≤ p.gLdtFar := gJohnson_le_gLdtFar_of_rate_ge_six h hRate
   dsimp only [gMax]
-  have hle : p.gJohnson ≤ max p.gLdtFar p.gLdtNear :=
-    (gJohnson_le_gLdtFar_of_rate_ge_six h hRate).trans (le_max_left _ _)
-  exact max_eq_left hle
+  rw [max_eq_left hnear, max_eq_left hjoh]
 
-/-! ### Merkle Padding-Leaf Predicate -/
-
-/-- Predicate identifying a binary Merkle leaf index outside `[0, blockExt)` (padding leaf). -/
-@[expose] def isPaddingLeaf (p : LigeroLayout) (idx : Fin (2 ^ p.merkleDepth)) : Prop :=
-  p.blockExt ≤ idx.val
-
-/-- Whenever `blockExt` is not a power of two (`blockExt < 2 ^ merkleDepth`), a concrete padding
-leaf exists in `Fin (2 ^ merkleDepth)` and must be rejected by the verifier's index check. -/
-theorem exists_paddingLeaf_of_lt_pow (p : LigeroLayout) (hlt : p.blockExt < 2 ^ p.merkleDepth) :
-    ∃ idx : Fin (2 ^ p.merkleDepth), p.isPaddingLeaf idx :=
-  ⟨⟨p.blockExt, hlt⟩, le_rfl⟩
-
--- Non-vacuous witness: small well-formed `rateInv = 6` layout (`blockExt = 12 < 16`).
+-- Non-vacuous witness: small well-formed `rateInv = 6` layout (`blockExt = 12`).
 private example :
-    ∃ p : LigeroLayout, p.WellFormed ∧ p.gMax = max p.gLdtFar p.gLdtNear ∧
-      (∃ idx : Fin (2 ^ p.merkleDepth), p.isPaddingLeaf idx) := by
+    ∃ p : LigeroLayout, p.WellFormed ∧ p.gMax = p.gLdtFar ∧
+      2 * p.block - 1 ≤ p.blockExt - p.udrRadius := by
   let p : LigeroLayout :=
     { rateInv := 6, nreq := 1, rRep := 1, blockEnc := 15, block := 2, dblock := 3
-      blockExt := 12, merkleDepth := 4, fieldCard := 17, hashBits := 256, nonceBits := 128 }
+      blockExt := 12, merkleDepth := 4, fieldCard := 17 }
   have hwf : p.WellFormed := by
     dsimp only [WellFormed, p]
     omega
-  exact ⟨p, hwf, gMax_eq_ldt_of_rate_ge_six hwf le_rfl, p.exists_paddingLeaf_of_lt_pow (by decide)⟩
+  exact ⟨p, hwf, gMax_eq_gLdtFar_of_rate_ge_six hwf le_rfl,
+    two_mul_block_sub_one_le_blockExt_sub_udrRadius hwf (by decide)⟩
 
 end LigeroLayout
 
