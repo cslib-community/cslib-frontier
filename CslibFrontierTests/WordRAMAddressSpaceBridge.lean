@@ -131,6 +131,6 @@ example :
       · simp [Op.eval, AddressSpace.pop?, hf]
       · simp [Data.setAddressSpace, hf, hp₁]
   exact (codeExecPeak_to_rDemonicExec (w := 4) (L_peak := 1) rfl (fun _ _ => rfl) hc
-    fun _ _ h => h.2).mono le_rfl fun _ ⟨⟨_, hf, _⟩, hz⟩ => ⟨hf, hz⟩
+    fun _ _ h _ _ => h.2).mono le_rfl fun _ ⟨⟨_, hf, _⟩, hz⟩ => ⟨hf, hz⟩
 
 end CslibFrontierTests.WordRAMAddressSpaceBridge

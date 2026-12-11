@@ -16,7 +16,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 
 An extendable prefix-free PRF acts as a computational universal hash. Evaluating a second,
 independently keyed PRF on its digest gives a PRF on bounded whole-block messages. This is
-[BonehShoup2023], v0.6, §6.5, printed pp. 230–231, in the strict word-oracle model. Both games
+[BonehShoup2023], v0.6, §6.5, printed pp. 231–232, in the strict word-oracle model. Both games
 give empty replies to malformed messages. The encrypted function accepts the empty word.
 The inner prefix-free PRF game accepts nonempty queries only.
 
@@ -24,8 +24,8 @@ The inner prefix-free PRF game accepts nonempty queries only.
 
 * `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable`: Theorem 6.5
   for word PRFs with independent uniform keys. It uses the single-pair route of Theorem 7.3.
-* `Cslib.Crypto.PRF.advantage_encrypted_le_of_delimiterRoom`: a conditional step toward (6.18)
-  using the batch delimiter bound from the proof of (7.9).
+* `Cslib.Crypto.PRF.advantage_encrypted_le_of_delimiterRoom_or_birthday`: the certified
+  pointwise step toward (6.18) when a delimiter is guaranteed or the birthday term is at least one.
 -/
 
 public section
@@ -57,7 +57,7 @@ private theorem multiQueryGame_guardBlockWidth {width ℓ : ℕ → ℕ}
   subst d
   simp [PRF.positiveBlockDomain, hPositive] at hu
 
-/-- Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 231, for uniform strict oracle-PPT
+/-- Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232, for uniform strict oracle-PPT
 word tests. The first PRF is prefix-free secure on nonempty inputs through the one-extra-block
 domain and extendable on the smaller domain. Its empty-word digest also has the declared width.
 The composition uses independent uniform `n`-bit keys, including when the message is empty.
@@ -122,42 +122,62 @@ theorem PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
     .id' hIn hValid (hPF.polyTime.comp (.snd encUnary (encProd encBits encBits))) hDigest
     ((PRF.isComputationalUHF_hashThenPRFWordHash_iff hDigest).mpr hRaw) hF
 
-/-- A conditional word-model step toward (6.18) of [BonehShoup2023], v0.6, §6.5, printed p. 231.
-At positive width and block cap, the alphabet must be at least as large as the query cap.
-The inner wrapper appends a common delimiter, and the first PRF's experiments accept nonempty
-queries through the enlarged cap. At width or cap zero no distinct valid messages can collide.
-The birthday term uses the exact unordered pair count.
-
-For strict oracle-PPT tests and polynomial-time unary schedules, certify the outer wrapper
-with `PRF.isOraclePPT_hashThenPRFWordReduction` and the inner wrapper with
-`UHF.isPrefixFreeOraclePPT_prefixFreeBatchReduction`. -/
-theorem PRF.advantage_encrypted_le_of_delimiterRoom
+/-- A conditional strict oracle-PPT word-model step toward (6.18) of [BonehShoup2023],
+v0.6, §6.5, printed p. 232. The bound applies when a delimiter is guaranteed at positive width
+and block cap, or when the exact birthday term is at least one. At width or cap zero only the
+empty message can be valid. The wrappers use at most the original query cap, with prefix-free
+inner queries relative to the domain of nonempty words through one extra block. At positive
+width and cap, the case above the alphabet with a birthday term below one remains open in #5801. -/
+theorem PRF.advantage_encrypted_le_of_delimiterRoom_or_birthday
     {width ℓ inLen outLen : ℕ → ℕ} {PF F : List Bool → List Bool → List Bool} (n : ℕ)
+    (hWidth : ComputableInPolyTime width encUnary encUnary)
+    (hCap : ComputableInPolyTime ℓ encUnary encUnary)
+    (hInPPT : ComputableInPolyTime inLen encUnary encUnary)
+    (hOutPPT : ComputableInPolyTime outLen encUnary encUnary)
+    (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => PF p.1 p.2)
+      (encProd encBits encBits) encBits)
     (hInner : ∀ key msg, key.length = n → PRF.boundedBlockWordValid width ℓ n msg = true →
       (PF key msg).length = inLen n)
-    (hOuter : ∀ key msg, msg.length = inLen key.length → (F key msg).length = outLen key.length)
+    (hOuter : ∀ key msg, key.length = n → msg.length = inLen n → (F key msg).length ≤ outLen n)
     (hExtend : PRF.IsBlockExtendableOn width (PRF.boundedBlockWordValid width ℓ) PF)
-    (A : OracleDistinguisher) (Q : ℕ) (hQ : (A n []).IsQueryBounded Q)
-    (hRoom : 0 < width n → 0 < ℓ n → Q ≤ 2 ^ width n) :
+    (A : OracleDistinguisher) (hA : IsOraclePPT encBool A) (Q : ℕ)
+    (hQ : (A n []).IsQueryBounded Q)
+    (hBound : (0 < width n → 0 < ℓ n → Q ≤ 2 ^ width n) ∨
+      1 ≤ Q.choose 2 / (2 : ℝ≥0) ^ inLen n) :
     let valid := PRF.boundedBlockWordValid width ℓ
     let extended := PRF.nonemptyBlockWordValid width (fun k => ℓ k + 1)
     let outer := PRF.hashThenPRFWordReduction id outLen valid (fun _ => PF) A
     let inner := UHF.prefixFreeBatchReduction width inLen (fun _ => Q)
       (PRF.positiveBlockDomain width valid)
       (fun p => PRF.hashThenPRFWordIdealQueries outLen valid A (p.1, []))
-    Game.advantage
-        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F A n))
-        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst) ≤
-      Game.advantage (ProbComp.eval (prfRealGame inLen F outer n))
-          (ProbComp.eval (prfIdealGame inLen outLen outer n)) +
-        (Game.advantage (ProbComp.eval (prfRealGameOn extended PF inner n))
-          (ProbComp.eval (prfIdealGameOn extended inLen inner n)) +
-          Q.choose 2 / (2 : ℝ≥0) ^ inLen n) := by
+    IsOraclePPT encBool outer ∧ (outer n []).IsQueryBounded Q ∧
+      IsPrefixFreeOraclePPT extended inLen inner ∧ (inner n []).IsQueryBounded Q ∧
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F A n))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst) ≤
+        Game.advantage (ProbComp.eval (prfRealGame inLen F outer n))
+            (ProbComp.eval (prfIdealGame inLen outLen outer n)) +
+          (Game.advantage (ProbComp.eval (prfRealGameOn extended PF inner n))
+            (ProbComp.eval (prfIdealGameOn extended inLen inner n)) +
+            Q.choose 2 / (2 : ℝ≥0) ^ inLen n) := by
   intro valid extended outer inner
+  have hValid := PRF.computableInPolyTime_boundedBlockWordValid hWidth hCap
+  have hCollect := (PRF.isPPTOn_hashThenPRFWordIdealQueries hOutPPT hValid hA).preprocess
+    (input := encProd encUnary encUnary)
+    ((ComputableInPolyTime.fst _ _).prod (ComputableInPolyTime.const []))
+  refine ⟨PRF.isOraclePPT_hashThenPRFWordReduction .id' hOutPPT hValid
+      (hEval.comp (.snd encUnary (encProd encBits encBits))) hA,
+    PRF.isQueryBounded_hashThenPRFWordReduction id outLen valid _ hQ,
+    UHF.isPrefixFreeOraclePPT_prefixFreeBatchReduction hWidth hInPPT (.const Q)
+      (PRF.computableInPolyTime_positiveBlockDomain hWidth hValid)
+      (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp (PRF.positiveBlockDomain_spec h).2).1)
+      hCollect,
+    UHF.isQueryBounded_prefixFreeBatchReduction _ _ _ _ _ _ _, ?_⟩
+  rcases hBound.symm with hBirthday | hRoom
+  · exact (Game.advantage_le_one _ _).trans ((hBirthday.trans le_add_self).trans le_add_self)
   refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id)
     valid (fun _ => PF) F n hInner
-    (fun key hashKey msg hk hh hv =>
-      hk ▸ (hOuter key _ (hk.symm ▸ hInner hashKey msg hh hv)).le) A).trans
+    (fun key hashKey msg hk hh hv => hOuter key _ hk (hInner hashKey msg hh hv)) A).trans
     (add_le_add le_rfl ?_)
   rw [PRF.multiQueryGame_hashThenPRFWordHash_eq _ n hInner]
   change Game.succProbability (UHF.multiQueryGame pure
