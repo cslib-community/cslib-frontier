@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.FairDivision.EFX
+public import CslibFrontier.GameTheory.FairDivision.Indivisible.Basic
+public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Tactic.CheckNatIntervals
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.Archimedean.Basic
@@ -24,18 +25,18 @@ import Mathlib.Tactic.FieldSimp
 Theorem 2 of [MahabadiRamakrishnanTarnawski2026], introduction PDF p. 3 and §4,
 PDF pp. 9–11: for every real `α > 2/3` some strictly positive additive four-agent,
 nine-good instance has no complete allocation that is both `α`-EFX and Pareto optimal.
-`ApproximateCounterexample.values K` is the exact table in §4, in order `x,y,a,b,c,d,e,p,q`.
+`ApproximateCounterexample.valuation K` is the exact table in §4, in order `x,y,a,b,c,d,e,p,q`.
 For every integer `K ≥ 6` the exclusion holds when `α > 2/3 + 1/K`.
 
 ## Main definitions
 
-* `ApproximateEFX`: the ordinary multiplicative relaxation, with a real factor and natural
-  item values; all goods in the envied bundle are tested.
-* `ApproximateCounterexample.values`: the paper's parameterized positive table.
+* `MonotoneValuation.IsApproximateEFX`: multiplicative EFX with a real factor and
+  natural-valued bundles.
+* `ApproximateCounterexample.valuation`: the paper's parameterized table.
 
 ## Main results
 
-* `ApproximateCounterexample.not_approximateEFX_and_paretoOptimal`: the parameterized exclusion.
+* `ApproximateCounterexample.not_isApproximateEFX_and_isParetoOptimal`: the parameterized exclusion.
 * `ApproximateCounterexample.exists_counterexample`: the arbitrary-real-factor endpoint.
 
 The proof uses symbolic certificates, not a bound on `K`: write `K = 6 + z` and check
@@ -49,41 +50,52 @@ the subsequent algebra proves validity for every `z ≥ 0`. No desired inequalit
 
 public section
 
-namespace Cslib.FairDivision
+namespace Cslib.GameTheory.FairDivision.Indivisible
 
 open Finset
 
-/-- Multiplicative approximate EFX with a real factor and nonnegative integral additive
-values. For a good actually in the envied bundle, natural subtraction is exact removal.
-This tests all goods, agreeing with the positive-good convention on positive instances. -/
-@[expose] def ApproximateEFX {Agent Good : Type*} [Fintype Good] [DecidableEq Agent]
-    (α : ℝ) (v : Agent → Good → ℕ) (a : Good → Agent) : Prop :=
-  ∀ i j g, i ≠ j → a g = j →
-    α * (bundleValue v a i j - v i g : ℕ) ≤ (bundleValue v a i i : ℝ)
+/-- Multiplicative approximate EFX for natural-valued bundles. The value remaining after
+removing any good from the envied bundle is multiplied by the real factor `α`. -/
+@[expose] def MonotoneValuation.IsApproximateEFX {n m : ℕ}
+    (V : MonotoneValuation n m ℕ) (α : ℝ) (A : BundleAllocation n m) : Prop :=
+  ∀ i j : Fin n, i ≠ j → ∀ g ∈ A.bundle j,
+    α * (V.val i (A.bundle j \ {g}) : ℝ) ≤ (V.val i (A.bundle i) : ℝ)
 
-/-- Weakening the approximation factor preserves approximate EFX. -/
-theorem ApproximateEFX.mono {Agent Good : Type*} [Fintype Good] [DecidableEq Agent]
-    {α β : ℝ} {v : Agent → Good → ℕ} {a : Good → Agent}
-    (h : ApproximateEFX α v a) (hβα : β ≤ α) : ApproximateEFX β v a := by
-  intro i j g hij hg
-  exact (mul_le_mul_of_nonneg_right hβα (Nat.cast_nonneg _)).trans (h i j g hij hg)
-
-/-- At factor one the multiplicative condition is exactly EFX. -/
-theorem approximateEFX_one_iff {Agent Good : Type*} [Fintype Good] [DecidableEq Agent]
-    (v : Agent → Good → ℕ) (a : Good → Agent) : ApproximateEFX 1 v a ↔ EFX v a := by
-  simp [ApproximateEFX, EFX]
+/-- Factor one gives the ordinary EFX condition. -/
+theorem MonotoneValuation.isApproximateEFX_one_iff {n m : ℕ}
+    (V : MonotoneValuation n m ℕ) (A : BundleAllocation n m) :
+    V.IsApproximateEFX 1 A ↔ V.IsEFX A := by
+  simp only [IsApproximateEFX, IsEFX, one_mul, Nat.cast_le]
+  exact ⟨fun h i j g hg => by
+    rcases eq_or_ne i j with rfl | hij
+    · exact V.mono i Finset.sdiff_subset
+    · exact h i j hij g hg,
+    fun h i j _ g hg => h i j g hg⟩
 
 namespace ApproximateCounterexample
 
 /-- Theorem 2's table, with goods ordered `x,y,a,b,c,d,e,p,q`. -/
-@[expose] def values (K : ℕ) : Fin 4 → Fin 9 → ℕ :=
-  ![![3*K,2*K+2,K,K,1,1,K,2,1], ![2*K+2,3*K,1,K,K,1,K,1,2],
+@[expose] def valuation (K : ℕ) : AdditiveValuation 4 9 ℕ where
+  weight := ![![3*K,2*K+2,K,K,1,1,K,2,1], ![2*K+2,3*K,1,K,K,1,K,1,2],
     ![3*K,2*K+2,1,1,K,K,K,2,1], ![2*K+2,3*K,K,1,1,K,K,1,2]]
+  weight_nonneg _ _ := Nat.zero_le _
 
 /-- All item values are positive throughout the parameter range. -/
 theorem values_pos {K : ℕ} (hK : 6 ≤ K) (i : Fin 4) (g : Fin 9) :
-    0 < values K i g := by
-  fin_cases i <;> fin_cases g <;> simp [values] <;> omega
+    0 < (valuation K).weight i g := by
+  fin_cases i <;> fin_cases g <;> simp [valuation] <;> omega
+
+private abbrev values (K : ℕ) := (valuation K).weight
+
+private abbrev Allocation := Fin 9 → Fin 4
+
+-- This form avoids constructing finsets during kernel evaluation of the certificate.
+private def bundleValue (v : Fin 4 → Fin 9 → ℕ) (a : Allocation) (i j : Fin 4) : ℕ :=
+  ∑ g, if a g = j then v i g else 0
+
+private theorem bundle_eq (K : ℕ) (a : Allocation) (i j : Fin 4) :
+    (valuation K).bundleVal i (BundleAllocation.ofAssignment a |>.bundle j) =
+      bundleValue (values K) a i j := (valuation K).bundleVal_ofAssignment a i j
 
 private def slope : Fin 4 → Fin 9 → ℕ :=
   ![![3,2,1,1,0,0,1,0,0], ![2,3,0,1,1,0,1,0,0],
@@ -91,7 +103,7 @@ private def slope : Fin 4 → Fin 9 → ℕ :=
 
 private theorem values_affine {K : ℕ} (hK : 6 ≤ K) (i : Fin 4) (g : Fin 9) :
     values K i g = values 6 i g + (K-6) * slope i g := by
-  fin_cases i <;> fin_cases g <;> simp [values, slope] <;> omega
+  fin_cases i <;> fin_cases g <;> simp [values, valuation, slope] <;> omega
 
 private theorem bundle_affine {K : ℕ} (hK : 6 ≤ K) (a : Fin 9 → Fin 4)
     (i j : Fin 4) :
@@ -119,8 +131,6 @@ private theorem removed_affine {K : ℕ} (hK : 6 ≤ K) (a : Fin 9 → Fin 4)
   rw [Nat.mul_sub_left_distrib]
   have hm := Nat.mul_le_mul_left (K-6) hs
   omega
-
-private abbrev Allocation := Fin 9 → Fin 4
 
 private def allocation (n : ℕ) : Allocation :=
   fun g => ⟨n / 4^g.val % 4, Nat.mod_lt _ (by decide)⟩
@@ -196,12 +206,23 @@ private instance (n : ℕ) : Decidable (verified n) := by
 
 private theorem violation_not_approximateEFX {K : ℕ} (hK : 6 ≤ K)
     {α : ℝ} (hα : 2 / 3 + 1 / (K : ℝ) < α) (a : Allocation)
-    (hv : violation a) : ¬ ApproximateEFX α (values K) a := by
+    (hv : violation a) :
+    ¬ (valuation K).toMonotoneValuation.IsApproximateEFX α
+      (BundleAllocation.ofAssignment a) := by
   simp only [violation, violates, utility_eq] at hv
   obtain ⟨i, g, _, hij, hr, h0, h1, h2⟩ := hv
   intro ha
-  have hfair := ha i (a g) g hij rfl
-  rw [removed_affine hK, bundle_affine hK] at hfair
+  have hg : g ∈ (BundleAllocation.ofAssignment a).bundle (a g) :=
+    BundleAllocation.mem_ofAssignment.mpr rfl
+  have hfair := ha i (a g) hij g hg
+  have hrem := (valuation K).bundleVal_sdiff_singleton_add (i := i) hg
+  rw [bundle_eq] at hrem
+  change _ + values K i g = bundleValue (values K) a i (a g) at hrem
+  have hrem' : (valuation K).bundleVal i
+      ((BundleAllocation.ofAssignment a).bundle (a g) \ {g}) =
+        bundleValue (values K) a i (a g) - values K i g := by omega
+  rw [AdditiveValuation.toMonotoneValuation_val, AdditiveValuation.toMonotoneValuation_val,
+    hrem', bundle_eq, removed_affine hK, bundle_affine hK] at hfair
   let u := bundleValue (values 6) a i i
   let t := bundleValue slope a i i
   let r := bundleValue (values 6) a i (a g) - values 6 i g
@@ -235,8 +256,13 @@ private theorem violation_not_approximateEFX {K : ℕ} (hK : 6 ≤ K)
   nlinarith [mul_nonneg (show 0 ≤ 18+3*z by positivity) (sub_nonneg.mpr hfair)]
 
 private theorem improves_dominates {K : ℕ} (hK : 6 ≤ K) (b a : Allocation)
-    (h : improves b a) : ParetoDominates (values K) b a := by
+    (h : improves b a) :
+    (∀ i, (valuation K).bundleVal i ((BundleAllocation.ofAssignment a).bundle i) ≤
+      (valuation K).bundleVal i ((BundleAllocation.ofAssignment b).bundle i)) ∧
+    ∃ i, (valuation K).bundleVal i ((BundleAllocation.ofAssignment a).bundle i) <
+      (valuation K).bundleVal i ((BundleAllocation.ofAssignment b).bundle i) := by
   simp only [improves, utility_eq] at h
+  simp only [bundle_eq]
   constructor
   · intro i
     rw [bundle_affine hK, bundle_affine hK]
@@ -248,33 +274,33 @@ private theorem improves_dominates {K : ℕ} (hK : 6 ≤ K) (b a : Allocation)
 
 check_nat_intervals verified_all for verified with 64 blocks of depth 12
 
-/-- For every integer `K ≥ 6`, every `α`-EFX allocation of Theorem 2's table, with
-`α > 2/3 + 1/K`, has an actual strict Pareto improvement. Source: §4, PDF pp. 9–11
-of [MahabadiRamakrishnanTarnawski2026]. All goods are assigned exactly once. -/
-theorem approximateEFX_has_pareto_improvement {K : ℕ} (hK : 6 ≤ K)
-    {α : ℝ} (hα : 2 / 3 + 1 / (K : ℝ) < α) (a : Fin 9 → Fin 4)
-    (ha : ApproximateEFX α (values K) a) : ∃ b, ParetoDominates (values K) b a := by
+/-- Theorem 2 of [MahabadiRamakrishnanTarnawski2026], submission PDF pp. 9–11.
+For each integer `K ≥ 6` and real factor `α > 2/3 + 1/K`, no allocation for the table is both
+`α`-EFX and Pareto optimal. -/
+theorem not_isApproximateEFX_and_isParetoOptimal {K : ℕ} (hK : 6 ≤ K)
+    {α : ℝ} (hα : 2 / 3 + 1 / (K : ℝ) < α) (A : BundleAllocation 4 9) :
+    ¬ ((valuation K).toMonotoneValuation.IsApproximateEFX α A ∧
+      (valuation K).toMonotoneValuation.IsParetoOptimal A) := by
+  rintro ⟨ha, hcomplete, hoptimal⟩
+  have hmem := BundleAllocation.mem_completeAllocationList_iff.mpr hcomplete
+  rw [BundleAllocation.completeAllocationList, List.mem_map] at hmem
+  obtain ⟨a, _, rfl⟩ := hmem
   have hid : allocation (finFunctionFinEquiv a).val = a :=
     finFunctionFinEquiv.symm_apply_apply a
   have hc := verified_all (finFunctionFinEquiv a)
   unfold verified at hc
   rw [hid] at hc
+  have hcontra (b : Allocation) (hb : improves b a) : False :=
+    hoptimal ⟨BundleAllocation.ofAssignment b, BundleAllocation.isComplete_ofAssignment b,
+      improves_dominates hK b a hb⟩
   rcases hc with hv | hb | ⟨b, _, hb⟩
-  · exact False.elim (violation_not_approximateEFX hK hα a hv ha)
-  · exact ⟨swapLarge a, improves_dominates hK _ _ hb⟩
-  · exact ⟨b, improves_dominates hK _ _ hb⟩
-
-/-- Theorem 2: the positive parameterized table admits no allocation that is both
-`α`-EFX and Pareto optimal. This does not assert nonexistence of `α`-EFX alone. -/
-theorem not_approximateEFX_and_paretoOptimal {K : ℕ} (hK : 6 ≤ K)
-    {α : ℝ} (hα : 2 / 3 + 1 / (K : ℝ) < α) (a : Fin 9 → Fin 4) :
-    ¬ (ApproximateEFX α (values K) a ∧ ParetoOptimal (values K) a) := by
-  rintro ⟨ha, hp⟩
-  exact hp (approximateEFX_has_pareto_improvement hK hα a ha)
+  · exact violation_not_approximateEFX hK hα a hv ha
+  · exact hcontra (swapLarge a) hb
+  · exact hcontra b hb
 
 /-- Archimedean choice supplies a valid integer parameter for every real factor above `2/3`.
 There is no restriction to rational approximation factors or to a fixed finite set of parameters. -/
-theorem exists_parameter {α : ℝ} (hα : 2 / 3 < α) :
+private theorem exists_parameter {α : ℝ} (hα : 2 / 3 < α) :
     ∃ K : ℕ, 6 ≤ K ∧ 2 / 3 + 1 / (K : ℝ) < α := by
   have hgap : 0 < α - 2 / 3 := by linarith
   obtain ⟨K, hK⟩ := exists_nat_gt (max 6 (1 / (α - 2 / 3)))
@@ -292,11 +318,13 @@ for which every complete allocation fails `α`-EFX or Pareto optimality. The con
 the integer-valued family of Theorem 2, so it also supplies ordinary rational or real valuations
 by the canonical embeddings; no normalization or computational resource convention is imposed. -/
 theorem exists_counterexample {α : ℝ} (hα : 2 / 3 < α) :
-    ∃ v : Fin 4 → Fin 9 → ℕ, (∀ i g, 0 < v i g) ∧
-      ∀ a, ¬ (ApproximateEFX α v a ∧ ParetoOptimal v a) := by
+    ∃ W : AdditiveValuation 4 9 ℕ, (∀ i g, 0 < W.weight i g) ∧
+      ∀ A : BundleAllocation 4 9,
+        ¬ (W.toMonotoneValuation.IsApproximateEFX α A ∧
+          W.toMonotoneValuation.IsParetoOptimal A) := by
   obtain ⟨K, hK, hαK⟩ := exists_parameter hα
-  exact ⟨values K, values_pos hK, not_approximateEFX_and_paretoOptimal hK hαK⟩
+  exact ⟨valuation K, values_pos hK, not_isApproximateEFX_and_isParetoOptimal hK hαK⟩
 
 end ApproximateCounterexample
 
-end Cslib.FairDivision
+end Cslib.GameTheory.FairDivision.Indivisible

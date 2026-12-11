@@ -652,24 +652,31 @@ section
 
 namespace CslibFrontierTests.FairDivision
 
-open Cslib.FairDivision Cslib.FairDivision.PositiveCounterexample
+open Cslib.GameTheory.FairDivision.Indivisible
+open PositiveCounterexample
 
-/-- Figure 2's allocation `(x,y,cdp,abq)`, as ownership of `x,y,a,b,c,d,p,q`. -/
-private def initial : Fin 8 → Fin 4 := ![0, 1, 3, 3, 2, 2, 2, 3]
+/-- Figure 2's allocation `(x,y,cdp,abq)`. -/
+private def initial : BundleAllocation 4 8 :=
+  BundleAllocation.ofAssignment ![0, 1, 3, 3, 2, 2, 2, 3]
 
 /-- Figure 2's dominating allocation `(x,bcq,yp,ad)`. -/
-private def improvement : Fin 8 → Fin 4 := ![0, 2, 3, 1, 1, 3, 2, 1]
+private def improvement : BundleAllocation 4 8 :=
+  BundleAllocation.ofAssignment ![0, 2, 3, 1, 1, 3, 2, 1]
 
-example : EFX values initial := by decide
+example : valuation.toMonotoneValuation.IsEFX initial := by decide
 
-private theorem improvement_dominates : ParetoDominates values improvement initial := by decide
+example : (fun i : Fin 4 => valuation.bundleVal i (initial.bundle i)) = ![7, 7, 8, 6] := by
+  decide
 
-example : (fun i : Fin 4 => bundleValue values initial i i) = ![7, 7, 8, 6] := by decide
-example : (fun i : Fin 4 => bundleValue values improvement i i) = ![7, 8, 8, 6] := by decide
+example : (fun i : Fin 4 => valuation.bundleVal i (improvement.bundle i)) = ![7, 8, 8, 6] := by
+  decide
 
-example : ¬ ParetoOptimal values initial := by
-  intro h
-  exact h ⟨improvement, improvement_dominates⟩
+example : ¬ valuation.toMonotoneValuation.IsParetoOptimal initial := by
+  rintro ⟨_, h⟩
+  apply h
+  refine ⟨improvement, BundleAllocation.isComplete_ofAssignment _, ?_, ?_⟩
+  · decide
+  · decide
 
 end CslibFrontierTests.FairDivision
 
@@ -681,38 +688,40 @@ section
 
 namespace CslibFrontierTests.FairDivision.Approximation
 
-open Cslib.FairDivision Cslib.FairDivision.ApproximateCounterexample
+open Cslib.GameTheory.FairDivision.Indivisible
+open ApproximateCounterexample
 
 /-- Complete allocation `(x,y,abcpq,de)` in the nine-good order. -/
-private def initial : Fin 9 → Fin 4 := ![0, 1, 2, 2, 2, 3, 3, 2, 2]
+private def initial : BundleAllocation 4 9 :=
+  BundleAllocation.ofAssignment ![0, 1, 2, 2, 2, 3, 3, 2, 2]
 
 /-- The paper's trade `(x,bce,yp,adq)`. -/
-private def improvement : Fin 9 → Fin 4 := ![0, 2, 3, 1, 1, 3, 1, 2, 3]
+private def improvement : BundleAllocation 4 9 :=
+  BundleAllocation.ofAssignment ![0, 2, 3, 1, 1, 3, 1, 2, 3]
 
-/-- At the smallest permitted parameter, the figure's allocation satisfies EFX. -/
-example : ApproximateEFX 1 (values 6) initial := by
-  apply (approximateEFX_one_iff _ _).mpr
+/-- The figure's allocation satisfies EFX at the smallest parameter. -/
+example : (valuation 6).toMonotoneValuation.IsApproximateEFX 1 initial := by
+  rw [MonotoneValuation.isApproximateEFX_one_iff]
   decide
 
-example : (fun i : Fin 4 => bundleValue (values 6) initial i i) = ![18, 18, 11, 12] := by
+example : (fun i : Fin 4 => (valuation 6).bundleVal i (initial.bundle i)) =
+    ![18, 18, 11, 12] := by decide
+
+example : (fun i : Fin 4 => (valuation 6).bundleVal i (improvement.bundle i)) =
+    ![18, 18, 16, 14] := by decide
+
+example : ¬ (valuation 6).toMonotoneValuation.IsParetoOptimal initial := by
+  rintro ⟨_, h⟩
+  apply h
+  refine ⟨improvement, BundleAllocation.isComplete_ofAssignment _, ?_, ?_⟩
+  · decide
+  · decide
+
+/-- Giving everything to one agent fails the factor-one removal test. -/
+example : ¬ (valuation 6).toMonotoneValuation.IsApproximateEFX 1
+    (BundleAllocation.ofAssignment (fun _ => 0)) := by
+  rw [MonotoneValuation.isApproximateEFX_one_iff]
   decide
-
-example : (fun i : Fin 4 => bundleValue (values 6) improvement i i) = ![18, 18, 16, 14] := by
-  decide
-
-/-- This is an actual strict Pareto improvement of the checked EFX allocation. -/
-private theorem improvement_dominates : ParetoDominates (values 6) improvement initial := by
-  decide
-
-example : ¬ ParetoOptimal (values 6) initial := by
-  intro h
-  exact h ⟨improvement, improvement_dominates⟩
-
-/-- Giving everything to one agent fails the ordinary factor-one removal test. -/
-example : ¬ ApproximateEFX 1 (values 6) (fun _ => 0) := by
-  intro h
-  have hc := h 1 0 0 (by decide) rfl
-  norm_num [bundleValue, values, Fin.sum_univ_succ] at hc
 
 end CslibFrontierTests.FairDivision.Approximation
 
