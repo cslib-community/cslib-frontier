@@ -9,41 +9,47 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Simplification
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
-public import Mathlib.Data.Nat.NthRoot.Defs
 
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import Mathlib.Tactic.Ring
 
 /-!
 # Prefix-token NNF engine and small-subformula canonicalizer for Tal (2015) `#FormulaSAT`
 
 Internal prefix-token negation-normal-form (NNF) representation, single-pass constant simplifier,
-dynamic-programming exact leaf-minimal small-subformula canonicalizer (`buildMinNnfTable`,
-`canonWithTable`), and algorithm parameter schedules (`talK`, `talA`, `talM`, `talStop`,
-`talGuardBool`) supporting
-`CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT`.
+and dynamic-programming exact leaf-minimal small-subformula canonicalizer (`buildMinNnfTable`,
+`canonWithTable`, `canonLeafSize`) supporting Tal's deterministic subexponential-savings
+`#FormulaSAT` algorithm for subcubic De Morgan formulas.
 
 ## Main definitions
 
-* `FormulaTok`, `deMorganTokens`, `encTalFormula`: internal Polish-prefix De Morgan formula
-  serialization and binary-tape encoding.
-* `NnfTok`, `nnfToTokens`, `simplifyNnfToks`, `restrictNnfToks`: prefix-token NNF engine and
-  constant-propagating restriction.
-* `buildMinNnfTable`, `canonWithTable`: exact leaf-minimal canonicalizer for small subformulas.
-* `talK`, `talA`, `talM`, `talStop`, `talGuardBool`: subcubic `#FormulaSAT` parameter schedules.
+* `nnfSimplify`, `nnfLeafCountVar`, `nnfRestrict`, `nnfRename`: constant-folding simplification,
+  per-variable leaf counts, syntactic restriction, and variable renaming on `DMFormula`.
+* `NnfTok`, `encNnfTok`, `encNnfToks`, `nnfToTokens`, `simplifyNnfToks`, `restrictNnfToks`,
+  `evalNnfToks`: Polish-prefix NNF token representation, constant-folding simplification,
+  restriction, and stack evaluation.
+* `MinNnfEntry`, `buildMinNnfTable`, `canonWithTable`, `canonLeafSize`: exact leaf-minimal
+  dynamic-programming canonicalizer for small subformulas.
 
 ## Main results
 
-* `le_length_encTalFormula`: encoding length lower bounds for `encTalFormula`.
-* `canonWithTable_spec`: soundness, minimality, and size guarantees for the dynamic-programming
-  canonicalizer.
+* `simplifyNnfToks_eq`, `evalNnfToks_eq`, `restrictNnfToks_eq`: token-level correctness of
+  simplification, evaluation, and syntactic restriction.
+* `canonWithTable_spec`: soundness, exact `Boolean.formulaSize` minimality, and variable-set
+  preservation for the dynamic-programming canonicalizer.
+* `simplifyNnfStep_bounds`, `length_simplifyNnfToks_le`, `mem_simplifyNnfToks_enc_le_of_eleven`:
+  length and encoding-width bounds for single-pass token simplification.
+
+## References
+
+* Avishay Tal, *#SAT Algorithms from Shrinkage*, Electronic Colloquium on Computational Complexity
+  (ECCC), TR15-114, 2015.
+* [J. Håstad, *The Shrinkage Exponent of de Morgan Formulas is 2*][Hastad1998]
 -/
 
 public section
@@ -54,257 +60,41 @@ open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula Cslib.Circuits.Formul
 open Turing.MultiTapeTM Finset Function
 open scoped BigOperators
 
-/-- Internal Polish-prefix token representing one node of a De Morgan `Formula signature n`:
-`tag = 0` is `input varIdx`, `1` is `const false`, `2` is `const true`, `3` is `not`,
-`4` is `and`, and `5` is `or` (with `varIdx = 0` on gate tokens). -/
-structure FormulaTok where
-  /-- Operator or leaf tag (`0` input, `1`/`2` const, `3` not, `4` and, `5` or). -/
-  tag : ℕ
-  /-- Variable index for input tokens (`0` for constants and gates). -/
-  varIdx : ℕ
-  deriving DecidableEq
-
-instance : Inhabited FormulaTok := ⟨⟨0, 0⟩⟩
-
-/-- Internal binary-tape encoding of `FormulaTok`: unary `tag` paired with binary `varIdx`. -/
-enc_structure encFormulaTok : FormulaTok where
-  tag : encUnary,
-  varIdx : encNat
-
-/-- Internal Polish-prefix token serialization of a De Morgan `Formula signature n`. -/
-@[expose]
-def deMorganTokens {n : ℕ} : Formula signature n → List FormulaTok
-  | .input i => [⟨0, i.val⟩]
-  | .gate op args =>
-    match op with
-    | .const false => [⟨1, 0⟩]
-    | .const true => [⟨2, 0⟩]
-    | .not => ⟨3, 0⟩ :: deMorganTokens (args 0)
-    | .and => ⟨4, 0⟩ :: deMorganTokens (args 0) ++ deMorganTokens (args 1)
-    | .or => ⟨5, 0⟩ :: deMorganTokens (args 0) ++ deMorganTokens (args 1)
-
-private theorem deMorganTokens_append_inj {n : ℕ} :
-    ∀ {F₁ F₂ : Formula signature n} {r₁ r₂ : List FormulaTok},
-      deMorganTokens F₁ ++ r₁ = deMorganTokens F₂ ++ r₂ → F₁ = F₂ ∧ r₁ = r₂ := by
-  intro F₁
-  induction F₁ with
-  | input i =>
-    intro F₂ r₁ r₂ h
-    cases F₂ with
-    | input j =>
-      simp only [deMorganTokens, List.singleton_append, List.cons.injEq,
-        FormulaTok.mk.injEq, true_and] at h
-      exact ⟨congrArg Formula.input (Fin.ext h.1), h.2⟩
-    | gate op₂ _ =>
-      cases op₂ with
-      | const c => cases c <;> simp [deMorganTokens] at h
-      | _ => simp [deMorganTokens] at h
-  | gate op₁ args₁ ih₁ =>
-    intro F₂ r₁ r₂ h
-    cases F₂ with
-    | input _ =>
-      cases op₁ with
-      | const c => cases c <;> simp [deMorganTokens] at h
-      | _ => simp [deMorganTokens] at h
-    | gate op₂ args₂ =>
-      cases op₁ <;> cases op₂
-      case const.const c₁ c₂ =>
-        cases c₁ <;> cases c₂ <;> simp only [deMorganTokens, List.singleton_append, List.cons.injEq,
-          FormulaTok.mk.injEq, true_and] at h
-        · exact ⟨congrArg (Formula.gate _) (funext fun j => j.elim0), h⟩
-        · exact absurd h.1 (by decide)
-        · exact absurd h.1 (by decide)
-        · exact ⟨congrArg (Formula.gate _) (funext fun j => j.elim0), h⟩
-      case not.not =>
-        simp only [deMorganTokens, List.cons_append, List.cons.injEq, true_and] at h
-        obtain ⟨h0, hr⟩ := ih₁ 0 h
-        exact ⟨by rw [gate_not_eq, gate_not_eq, h0], hr⟩
-      case and.and =>
-        simp only [deMorganTokens, List.cons_append, List.append_assoc,
-          List.cons.injEq, true_and] at h
-        obtain ⟨h0, hrest⟩ := ih₁ 0 h; obtain ⟨h1, hr⟩ := ih₁ 1 hrest
-        exact ⟨by rw [gate_and_eq, gate_and_eq, h0, h1], hr⟩
-      case or.or =>
-        simp only [deMorganTokens, List.cons_append, List.append_assoc,
-          List.cons.injEq, true_and] at h
-        obtain ⟨h0, hrest⟩ := ih₁ 0 h; obtain ⟨h1, hr⟩ := ih₁ 1 hrest
-        exact ⟨by rw [gate_or_eq, gate_or_eq, h0, h1], hr⟩
-      all_goals (try cases ‹Bool›) <;> simp [deMorganTokens] at h
-
-private theorem deMorganTokens_injective {n : ℕ} :
-    Function.Injective (deMorganTokens (n := n)) := fun _ _ h =>
-  (deMorganTokens_append_inj (r₁ := []) (r₂ := []) (by simpa using h)).1
-
-/-- Internal binary-tape encoding of De Morgan formulas `(Σ n, Formula signature n)`:
-the input count `n` in unary (`encUnary`), paired with the framed Polish-prefix token list
-`deMorganTokens F` (`encList encFormulaTok`, unary op-tag and binary variable index). -/
-def encTalFormula : (Σ n, Formula signature n) ↪ List Bool :=
-  ⟨fun x => encProd encUnary (encList encFormulaTok) (x.1, deMorganTokens x.2), by
-    rintro ⟨n₁, F₁⟩ ⟨n₂, F₂⟩ h
-    have hp := (encProd encUnary (encList encFormulaTok)).injective h
-    obtain ⟨hn, htoks⟩ := Prod.mk.inj hp
-    subst hn
-    exact congrArg (Sigma.mk _) (deMorganTokens_injective htoks)⟩
-
-theorem encTalFormula_apply (x : Σ n, Formula signature n) :
-    encTalFormula x = encProd encUnary (encList encFormulaTok) (x.1, deMorganTokens x.2) := by
-  rfl
-
-private theorem length_deMorganTokens {n : ℕ} (F : Formula signature n) :
-    (deMorganTokens F).length = F.leafSize + F.size := by
-  induction F with
-  | input i => simp [deMorganTokens]
-  | gate op args ih =>
-    cases op with
-    | const c =>
-      have heq : Formula.gate (Op.const c) args = Formula.const c :=
-        congrArg (Formula.gate _) (funext fun j => j.elim0)
-      rw [heq]
-      cases c <;> simp [deMorganTokens, Formula.const]
-    | not =>
-      rw [gate_not_eq]
-      have h0 := ih 0
-      change (⟨3, 0⟩ :: deMorganTokens (args 0)).length = _
-      simp only [List.length_cons, Formula.leafSize_not, Formula.size_not]
-      omega
-    | and =>
-      rw [gate_and_eq]
-      have h0 := ih 0
-      have h1 := ih 1
-      change (⟨4, 0⟩ :: deMorganTokens (args 0) ++ deMorganTokens (args 1)).length = _
-      simp only [List.cons_append, List.length_cons, List.length_append,
-        Formula.leafSize_and, Formula.size_and]
-      omega
-    | or =>
-      rw [gate_or_eq]
-      have h0 := ih 0
-      have h1 := ih 1
-      change (⟨5, 0⟩ :: deMorganTokens (args 0) ++ deMorganTokens (args 1)).length = _
-      simp only [List.cons_append, List.length_cons, List.length_append,
-        Formula.leafSize_or, Formula.size_or]
-      omega
-
-theorem le_length_encTalFormula (x : Σ n, Formula signature n) :
-    x.1 ≤ (encTalFormula x).length ∧
-      x.2.leafSize + x.2.size ≤ (encTalFormula x).length := by
-  rw [encTalFormula_apply, length_encProd]
-  dsimp only
-  rw [encUnary_apply, List.length_replicate]
-  have hlen := Turing.MultiTapeTM.length_le_length_encList encFormulaTok (deMorganTokens x.2)
-  rw [length_deMorganTokens] at hlen
-  omega
-
-/-- Constant-folding NNF conjunction constructor. -/
-@[expose]
-def nnfMkAnd {n : ℕ} : DMFormula n → DMFormula n → DMFormula n
-  | .const false, _ => .const false
-  | .const true, G => G
-  | _, .const false => .const false
-  | F, .const true => F
-  | F, G => .and F G
-
-/-- Constant-folding NNF disjunction constructor. -/
-@[expose]
-def nnfMkOr {n : ℕ} : DMFormula n → DMFormula n → DMFormula n
-  | .const true, _ => .const true
-  | .const false, G => G
-  | _, .const true => .const true
-  | F, .const false => F
-  | F, G => .or F G
-
 /-- Bottom-up constant-folding simplifier on `DMFormula`. -/
 @[expose]
 def nnfSimplify {n : ℕ} : DMFormula n → DMFormula n
   | .const c => .const c
   | .lit i neg => .lit i neg
-  | .and F G => nnfMkAnd (nnfSimplify F) (nnfSimplify G)
-  | .or F G => nnfMkOr (nnfSimplify F) (nnfSimplify G)
+  | .and F G => DMFormula.mkAndConst (nnfSimplify F) (nnfSimplify G)
+  | .or F G => DMFormula.mkOrConst (nnfSimplify F) (nnfSimplify G)
 
 theorem eval_nnfSimplify {n : ℕ} (F : DMFormula n) (x : BitString n) :
     (nnfSimplify F).eval x = F.eval x := by
   induction F with
-  | const _ => rfl
-  | lit _ _ => rfl
-  | and A B ihA ihB =>
-    simp only [nnfSimplify, DMFormula.eval_and, ← ihA, ← ihB]
-    cases nnfSimplify A with
-    | const c => cases c <;> simp [nnfMkAnd]
-    | lit _ _ | and _ _ | or _ _ =>
-      cases nnfSimplify B with
-      | const d => cases d <;> simp [nnfMkAnd]
-      | lit _ _ | and _ _ | or _ _ => simp [nnfMkAnd]
-  | or A B ihA ihB =>
-    simp only [nnfSimplify, DMFormula.eval_or, ← ihA, ← ihB]
-    cases nnfSimplify A with
-    | const c => cases c <;> simp [nnfMkOr]
-    | lit _ _ | and _ _ | or _ _ =>
-      cases nnfSimplify B with
-      | const d => cases d <;> simp [nnfMkOr]
-      | lit _ _ | and _ _ | or _ _ => simp [nnfMkOr]
-
-private theorem leafSize_nnfMkAnd_le {n : ℕ} (A B : DMFormula n) :
-    (nnfMkAnd A B).leafSize ≤ A.leafSize + B.leafSize := by
-  cases A with
-  | const c => cases c <;> simp [nnfMkAnd]
-  | lit _ _ | and _ _ | or _ _ =>
-    cases B with
-    | const d => cases d <;> simp [nnfMkAnd]
-    | lit _ _ | and _ _ | or _ _ => simp [nnfMkAnd]
-
-private theorem leafSize_nnfMkOr_le {n : ℕ} (A B : DMFormula n) :
-    (nnfMkOr A B).leafSize ≤ A.leafSize + B.leafSize := by
-  cases A with
-  | const c => cases c <;> simp [nnfMkOr]
-  | lit _ _ | and _ _ | or _ _ =>
-    cases B with
-    | const d => cases d <;> simp [nnfMkOr]
-    | lit _ _ | and _ _ | or _ _ => simp [nnfMkOr]
+  | const _ | lit _ _ => rfl
+  | and _ _ ihA ihB =>
+    simp [nnfSimplify, DMFormula.eval_mkAndConst, ihA, ihB]
+  | or _ _ ihA ihB =>
+    simp [nnfSimplify, DMFormula.eval_mkOrConst, ihA, ihB]
 
 theorem leafSize_nnfSimplify_le {n : ℕ} (F : DMFormula n) :
     (nnfSimplify F).leafSize ≤ F.leafSize := by
   induction F with
-  | const _ => exact le_rfl
-  | lit _ _ => exact le_rfl
-  | and A B ihA ihB =>
-    exact (leafSize_nnfMkAnd_le _ _).trans (by simp only [DMFormula.leafSize_and]; omega)
-  | or A B ihA ihB =>
-    exact (leafSize_nnfMkOr_le _ _).trans (by simp only [DMFormula.leafSize_or]; omega)
+  | const _ | lit _ _ => exact le_rfl
+  | and _ _ ihA ihB =>
+    exact (DMFormula.leafSize_mkAndConst_le _ _).trans
+      (by simp only [DMFormula.leafSize_and]; omega)
+  | or _ _ ihA ihB =>
+    exact (DMFormula.leafSize_mkOrConst_le _ _).trans
+      (by simp only [DMFormula.leafSize_or]; omega)
 
-theorem nnfSimplify_const_or_noConst {n : ℕ} (F : DMFormula n) :
-    (∃ c, nnfSimplify F = .const c) ∨ (nnfSimplify F).NoConst := by
+theorem nnfSimplify_isConstOrNoConst {n : ℕ} (F : DMFormula n) :
+    (nnfSimplify F).IsConstOrNoConst := by
   induction F with
   | const c => exact Or.inl ⟨c, rfl⟩
   | lit _ _ => exact Or.inr trivial
-  | and A B ihA ihB =>
-    simp only [nnfSimplify]
-    cases hA : nnfSimplify A with
-    | const c => cases c <;> [exact Or.inl ⟨false, rfl⟩; exact ihB]
-    | lit _ _ | and _ _ | or _ _ =>
-      have hAcf : (nnfSimplify A).NoConst := ihA.resolve_left fun ⟨_, hc⟩ => by
-        rw [hA] at hc; cases hc
-      rw [hA] at hAcf
-      cases hB : nnfSimplify B with
-      | const d => cases d <;> [exact Or.inl ⟨false, rfl⟩; exact Or.inr hAcf]
-      | lit _ _ | and _ _ | or _ _ =>
-        have hBcf : (nnfSimplify B).NoConst := ihB.resolve_left fun ⟨_, hd⟩ => by
-          rw [hB] at hd; cases hd
-        rw [hB] at hBcf
-        exact Or.inr ⟨hAcf, hBcf⟩
-  | or A B ihA ihB =>
-    simp only [nnfSimplify]
-    cases hA : nnfSimplify A with
-    | const c => cases c <;> [exact ihB; exact Or.inl ⟨true, rfl⟩]
-    | lit _ _ | and _ _ | or _ _ =>
-      have hAcf : (nnfSimplify A).NoConst := ihA.resolve_left fun ⟨_, hc⟩ => by
-        rw [hA] at hc; cases hc
-      rw [hA] at hAcf
-      cases hB : nnfSimplify B with
-      | const d => cases d <;> [exact Or.inr hAcf; exact Or.inl ⟨true, rfl⟩]
-      | lit _ _ | and _ _ | or _ _ =>
-        have hBcf : (nnfSimplify B).NoConst := ihB.resolve_left fun ⟨_, hd⟩ => by
-          rw [hB] at hd; cases hd
-        rw [hB] at hBcf
-        exact Or.inr ⟨hAcf, hBcf⟩
+  | and _ _ ihA ihB => exact ihA.mkAndConst ihB
+  | or _ _ ihA ihB => exact ihA.mkOrConst ihB
 
 /-- Number of leaves of a `DMFormula n` labelled by `i`. -/
 @[expose]
@@ -314,41 +104,39 @@ def nnfLeafCountVar {n : ℕ} (i : Fin n) : DMFormula n → ℕ
   | .and A B => nnfLeafCountVar i A + nnfLeafCountVar i B
   | .or A B => nnfLeafCountVar i A + nnfLeafCountVar i B
 
-private theorem nnfLeafCountVar_mkAnd_le {n : ℕ} (i : Fin n) (A B : DMFormula n) :
-    nnfLeafCountVar i (nnfMkAnd A B) ≤ nnfLeafCountVar i A + nnfLeafCountVar i B := by
+private theorem nnfLeafCountVar_mkAndConst_le {n : ℕ} (i : Fin n) (A B : DMFormula n) :
+    nnfLeafCountVar i (DMFormula.mkAndConst A B) ≤ nnfLeafCountVar i A + nnfLeafCountVar i B := by
   cases A with
-  | const c => cases c <;> simp [nnfMkAnd, nnfLeafCountVar]
+  | const c => cases c <;> simp [DMFormula.mkAndConst, nnfLeafCountVar]
   | lit _ _ | and _ _ | or _ _ =>
     cases B with
-    | const d => cases d <;> simp [nnfMkAnd, nnfLeafCountVar]
-    | lit _ _ | and _ _ | or _ _ => simp [nnfMkAnd, nnfLeafCountVar]
+    | const d => cases d <;> simp [DMFormula.mkAndConst, nnfLeafCountVar]
+    | lit _ _ | and _ _ | or _ _ => simp [DMFormula.mkAndConst, nnfLeafCountVar]
 
-private theorem nnfLeafCountVar_mkOr_le {n : ℕ} (i : Fin n) (A B : DMFormula n) :
-    nnfLeafCountVar i (nnfMkOr A B) ≤ nnfLeafCountVar i A + nnfLeafCountVar i B := by
+private theorem nnfLeafCountVar_mkOrConst_le {n : ℕ} (i : Fin n) (A B : DMFormula n) :
+    nnfLeafCountVar i (DMFormula.mkOrConst A B) ≤ nnfLeafCountVar i A + nnfLeafCountVar i B := by
   cases A with
-  | const c => cases c <;> simp [nnfMkOr, nnfLeafCountVar]
+  | const c => cases c <;> simp [DMFormula.mkOrConst, nnfLeafCountVar]
   | lit _ _ | and _ _ | or _ _ =>
     cases B with
-    | const d => cases d <;> simp [nnfMkOr, nnfLeafCountVar]
-    | lit _ _ | and _ _ | or _ _ => simp [nnfMkOr, nnfLeafCountVar]
+    | const d => cases d <;> simp [DMFormula.mkOrConst, nnfLeafCountVar]
+    | lit _ _ | and _ _ | or _ _ => simp [DMFormula.mkOrConst, nnfLeafCountVar]
 
 theorem nnfLeafCountVar_simplify_le {n : ℕ} (i : Fin n) (F : DMFormula n) :
     nnfLeafCountVar i (nnfSimplify F) ≤ nnfLeafCountVar i F := by
   induction F with
-  | const _ => exact le_rfl
-  | lit _ _ => exact le_rfl
-  | and A B ihA ihB =>
-    exact (nnfLeafCountVar_mkAnd_le i _ _).trans (by simp only [nnfLeafCountVar]; omega)
-  | or A B ihA ihB =>
-    exact (nnfLeafCountVar_mkOr_le i _ _).trans (by simp only [nnfLeafCountVar]; omega)
+  | const _ | lit _ _ => exact le_rfl
+  | and _ _ ihA ihB =>
+    exact (nnfLeafCountVar_mkAndConst_le i _ _).trans (by simp only [nnfLeafCountVar]; omega)
+  | or _ _ ihA ihB =>
+    exact (nnfLeafCountVar_mkOrConst_le i _ _).trans (by simp only [nnfLeafCountVar]; omega)
 
 theorem sum_nnfLeafCountVar {n : ℕ} (F : DMFormula n) :
     ∑ i : Fin n, nnfLeafCountVar i F = F.leafSize := by
   induction F with
   | const _ => simp [nnfLeafCountVar]
-  | lit j _ => simp [nnfLeafCountVar]
-  | and A B ihA ihB => simp [nnfLeafCountVar, Finset.sum_add_distrib, ihA, ihB]
-  | or A B ihA ihB => simp [nnfLeafCountVar, Finset.sum_add_distrib, ihA, ihB]
+  | lit _ _ => simp [nnfLeafCountVar]
+  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfLeafCountVar, Finset.sum_add_distrib, ihA, ihB]
 
 /-- Internal Polish-prefix token for negation-normal-form formulas:
 `tag = 0` is `lit varIdx true` (`¬x_i`), `1` is `lit varIdx false` (`x_i`), `2` is `const false`,
@@ -384,165 +172,6 @@ def nnfToTokens {n : ℕ} : DMFormula n → List NnfTok
   | .lit i false => [⟨1, i.val⟩]
   | .and F G => ⟨4, 0⟩ :: nnfToTokens F ++ nnfToTokens G
   | .or F G => ⟨5, 0⟩ :: nnfToTokens F ++ nnfToTokens G
-
-/-- Convert a De Morgan `Formula signature n` into an equivalent `DMFormula n` without constant
-folding (matching `formulaToksToNnf ∘ deMorganTokens`). -/
-@[expose]
-def nnfOfDeMorgan {n : ℕ} : Formula signature n → DMFormula n
-  | .input i => .lit i false
-  | .gate op args =>
-    match op with
-    | .const c => .const c
-    | .not => (nnfOfDeMorgan (args 0)).dual
-    | .and => .and (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))
-    | .or => .or (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))
-
-theorem eval_nnfOfDeMorgan {n : ℕ} (F : Formula signature n) (x : BitString n) :
-    (nnfOfDeMorgan F).eval x = F.eval interpretation x := by
-  induction F with
-  | input i => simp [nnfOfDeMorgan]
-  | gate op args ih =>
-    cases op with
-    | const c =>
-      have heq : Formula.gate (Op.const c) args = Formula.const c :=
-        congrArg (Formula.gate _) (funext fun j => j.elim0)
-      rw [heq, Formula.eval_const]; simp [nnfOfDeMorgan, Formula.const]
-    | not =>
-      rw [gate_not_eq, Formula.eval_not]
-      change (nnfOfDeMorgan (args 0)).dual.eval x = _
-      rw [DMFormula.eval_dual, ih 0]
-    | and =>
-      rw [gate_and_eq, Formula.eval_and]
-      change (DMFormula.and (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).eval x = _
-      simp [ih 0, ih 1]
-    | or =>
-      rw [gate_or_eq, Formula.eval_or]
-      change (DMFormula.or (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).eval x = _
-      simp [ih 0, ih 1]
-
-theorem leafSize_nnfOfDeMorgan {n : ℕ} (F : Formula signature n) :
-    (nnfOfDeMorgan F).leafSize = F.leafSize := by
-  induction F with
-  | input i => simp [nnfOfDeMorgan]
-  | gate op args ih =>
-    cases op with
-    | const c =>
-      have heq : Formula.gate (Op.const c) args = Formula.const c :=
-        congrArg (Formula.gate _) (funext fun j => j.elim0)
-      rw [heq]; simp [nnfOfDeMorgan, Formula.const]
-    | not =>
-      rw [gate_not_eq, Formula.leafSize_not]
-      change (nnfOfDeMorgan (args 0)).dual.leafSize = _
-      rw [DMFormula.leafSize_dual, ih 0]
-    | and =>
-      rw [gate_and_eq, Formula.leafSize_and]
-      change (DMFormula.and (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).leafSize = _
-      simp [ih 0, ih 1]
-    | or =>
-      rw [gate_or_eq, Formula.leafSize_or]
-      change (DMFormula.or (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).leafSize = _
-      simp [ih 0, ih 1]
-
-/-- Token-level negation corresponding to `DMFormula.dual`. -/
-@[expose]
-def negateNnfTok (t : NnfTok) : NnfTok :=
-  if t.tag = 0 then ⟨1, t.varIdx⟩
-  else if t.tag = 1 then ⟨0, t.varIdx⟩
-  else if t.tag = 2 then ⟨3, 0⟩
-  else if t.tag = 3 then ⟨2, 0⟩
-  else if t.tag = 4 then ⟨5, 0⟩
-  else ⟨4, 0⟩
-
-/-- De Morgan negation of a Polish-prefix `NnfTok` list. -/
-@[expose]
-def negateNnfToks (toks : List NnfTok) : List NnfTok :=
-  toks.map negateNnfTok
-
-/-- Token serialization commutes with NNF negation (`DMFormula.dual` ↔ `negateNnfToks`). -/
-theorem nnfToTokens_dual {n : ℕ} (F : DMFormula n) :
-    nnfToTokens F.dual = negateNnfToks (nnfToTokens F) := by
-  induction F with
-  | const c => cases c <;> rfl
-  | lit i p => cases p <;> rfl
-  | and A B ihA ihB =>
-    simp only [DMFormula.dual, nnfToTokens, negateNnfToks, List.map_cons, List.map_append,
-      negateNnfTok] at ihA ihB ⊢
-    rw [ihA, ihB]
-    rfl
-  | or A B ihA ihB =>
-    simp only [DMFormula.dual, nnfToTokens, negateNnfToks, List.map_cons, List.map_append,
-      negateNnfTok] at ihA ihB ⊢
-    rw [ihA, ihB]
-    rfl
-
-/-- Stack step converting Polish-prefix `FormulaTok` list to `NnfTok` list (right-to-left). -/
-@[expose]
-def toNnfStep (stk : List (List NnfTok)) (tok : FormulaTok) : List (List NnfTok) :=
-  if tok.tag = 0 then [⟨1, tok.varIdx⟩] :: stk
-  else if tok.tag = 1 then [⟨2, 0⟩] :: stk
-  else if tok.tag = 2 then [⟨3, 0⟩] :: stk
-  else if tok.tag = 3 then
-    match stk with
-    | a :: rest => negateNnfToks a :: rest
-    | [] => stk
-  else if tok.tag = 4 then
-    match stk with
-    | a :: b :: rest => (⟨4, 0⟩ :: a ++ b) :: rest
-    | _ => stk
-  else
-    match stk with
-    | a :: b :: rest => (⟨5, 0⟩ :: a ++ b) :: rest
-    | _ => stk
-
-/-- Translate a Polish-prefix `FormulaTok` stream into `NnfTok` via a stack fold. -/
-@[expose]
-def formulaToksToNnf (toks : List FormulaTok) : List NnfTok :=
-  (toks.reverse.foldl toNnfStep []).headD [⟨2, 0⟩]
-
-private theorem foldl_toNnfStep_eq {n : ℕ} (F : Formula signature n) (stk : List (List NnfTok)) :
-    (deMorganTokens F).reverse.foldl toNnfStep stk =
-      nnfToTokens (nnfOfDeMorgan F) :: stk := by
-  induction F generalizing stk with
-  | input i => rfl
-  | gate op args ih =>
-    cases op with
-    | const c =>
-      have heq : Formula.gate (Op.const c) args = Formula.const c :=
-        congrArg (Formula.gate _) (funext fun j => j.elim0)
-      rw [heq]
-      cases c <;> rfl
-    | not =>
-      rw [gate_not_eq]
-      change (⟨3, 0⟩ :: deMorganTokens (args 0)).reverse.foldl toNnfStep stk =
-        nnfToTokens (nnfOfDeMorgan (args 0)).dual :: stk
-      rw [List.reverse_cons, List.foldl_append, ih 0 stk, List.foldl_cons, List.foldl_nil]
-      simp only [toNnfStep, show (3 : ℕ) ≠ 0 by decide, show (3 : ℕ) ≠ 1 by decide,
-        show (3 : ℕ) ≠ 2 by decide, ↓reduceIte, nnfToTokens_dual]
-    | and =>
-      rw [gate_and_eq]
-      change (⟨4, 0⟩ :: deMorganTokens (args 0) ++ deMorganTokens (args 1)).reverse.foldl
-        toNnfStep stk =
-        nnfToTokens (DMFormula.and (nnfOfDeMorgan (args 0))
-          (nnfOfDeMorgan (args 1))) :: stk
-      rw [List.cons_append, List.reverse_cons, List.reverse_append, List.foldl_append,
-        List.foldl_append, ih 1 stk, ih 0 _, List.foldl_cons, List.foldl_nil]
-      simp only [toNnfStep, show (4 : ℕ) ≠ 0 by decide, show (4 : ℕ) ≠ 1 by decide,
-        show (4 : ℕ) ≠ 2 by decide, show (4 : ℕ) ≠ 3 by decide, ↓reduceIte, nnfToTokens]
-    | or =>
-      rw [gate_or_eq]
-      change (⟨5, 0⟩ :: deMorganTokens (args 0) ++ deMorganTokens (args 1)).reverse.foldl
-        toNnfStep stk =
-        nnfToTokens (DMFormula.or (nnfOfDeMorgan (args 0))
-          (nnfOfDeMorgan (args 1))) :: stk
-      rw [List.cons_append, List.reverse_cons, List.reverse_append, List.foldl_append,
-        List.foldl_append, ih 1 stk, ih 0 _, List.foldl_cons, List.foldl_nil]
-      simp only [toNnfStep, show (5 : ℕ) ≠ 0 by decide, show (5 : ℕ) ≠ 1 by decide,
-        show (5 : ℕ) ≠ 2 by decide, show (5 : ℕ) ≠ 3 by decide, show (5 : ℕ) ≠ 4 by decide,
-        ↓reduceIte, nnfToTokens]
-
-theorem formulaToksToNnf_eq {n : ℕ} (F : Formula signature n) :
-    formulaToksToNnf (deMorganTokens F) = nnfToTokens (nnfOfDeMorgan F) := by
-  rw [formulaToksToNnf, foldl_toNnfStep_eq]; rfl
 
 /-- Bottom-up constant simplification on Polish-prefix `NnfTok` lists. -/
 @[expose]
@@ -581,26 +210,26 @@ def simplifyNnfToks (toks : List NnfTok) : List NnfTok :=
   (toks.reverse.foldl simplifyNnfStep []).headD [⟨2, 0⟩]
 
 private theorem mkAndNnfToks_eq {n : ℕ} (A B : DMFormula n) :
-    mkAndNnfToks (nnfToTokens A) (nnfToTokens B) = nnfToTokens (nnfMkAnd A B) := by
+    mkAndNnfToks (nnfToTokens A) (nnfToTokens B) = nnfToTokens (DMFormula.mkAndConst A B) := by
   cases A <;> (try cases ‹Bool›) <;> cases B <;> (try cases ‹Bool›) <;>
-    simp [mkAndNnfToks, nnfToTokens, nnfMkAnd]
+    simp [mkAndNnfToks, nnfToTokens, DMFormula.mkAndConst]
 
 private theorem mkOrNnfToks_eq {n : ℕ} (A B : DMFormula n) :
-    mkOrNnfToks (nnfToTokens A) (nnfToTokens B) = nnfToTokens (nnfMkOr A B) := by
+    mkOrNnfToks (nnfToTokens A) (nnfToTokens B) = nnfToTokens (DMFormula.mkOrConst A B) := by
   cases A <;> (try cases ‹Bool›) <;> cases B <;> (try cases ‹Bool›) <;>
-    simp [mkOrNnfToks, nnfToTokens, nnfMkOr]
+    simp [mkOrNnfToks, nnfToTokens, DMFormula.mkOrConst]
 
 private theorem foldl_simplifyNnfStep_eq {n : ℕ} (F : DMFormula n) (stk : List (List NnfTok)) :
     (nnfToTokens F).reverse.foldl simplifyNnfStep stk =
       nnfToTokens (nnfSimplify F) :: stk := by
   induction F generalizing stk with
   | const c => cases c <;> rfl
-  | lit i p => cases p <;> rfl
-  | and A B ihA ihB =>
+  | lit _ p => cases p <;> rfl
+  | and _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.reverse_cons, List.reverse_append,
       List.foldl_append, ihB, ihA, List.foldl_cons, List.foldl_nil, simplifyNnfStep, ↓reduceIte,
       nnfSimplify, mkAndNnfToks_eq]
-  | or A B ihA ihB =>
+  | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.reverse_cons, List.reverse_append,
       List.foldl_append, ihB, ihA, List.foldl_cons, List.foldl_nil, simplifyNnfStep,
       show (5 : ℕ) ≠ 4 by decide, ↓reduceIte, nnfSimplify, mkOrNnfToks_eq]
@@ -633,19 +262,16 @@ private theorem foldl_evalNnfStep_eq {n : ℕ} (F : DMFormula n) (x : BitString 
   induction F generalizing stk with
   | const c => cases c <;> simp [nnfToTokens, evalNnfStep]
   | lit i p =>
-    cases p
+    cases p <;>
     · simp only [nnfToTokens, List.reverse_singleton, List.foldl_cons, List.foldl_nil,
         evalNnfStep, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte, hassign i, DMFormula.eval_lit]
       cases x i <;> rfl
-    · simp only [nnfToTokens, List.reverse_singleton, List.foldl_cons, List.foldl_nil,
-        evalNnfStep, ↓reduceIte, hassign i, DMFormula.eval_lit]
-      cases x i <;> rfl
-  | and A B ihA ihB =>
+  | and _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.reverse_cons, List.reverse_append,
       List.foldl_append, ihB, ihA, List.foldl_cons, List.foldl_nil, evalNnfStep,
       show (4 : ℕ) ≠ 0 by decide, show (4 : ℕ) ≠ 1 by decide, show (4 : ℕ) ≠ 2 by decide,
       show (4 : ℕ) ≠ 3 by decide, ↓reduceIte, DMFormula.eval_and]
-  | or A B ihA ihB =>
+  | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.reverse_cons, List.reverse_append,
       List.foldl_append, ihB, ihA, List.foldl_cons, List.foldl_nil, evalNnfStep,
       show (5 : ℕ) ≠ 0 by decide, show (5 : ℕ) ≠ 1 by decide, show (5 : ℕ) ≠ 2 by decide,
@@ -665,15 +291,12 @@ theorem leafCountToks_nnfToTokens {n : ℕ} (F : DMFormula n) :
     leafCountToks (nnfToTokens F) = F.leafSize := by
   induction F with
   | const c => cases c <;> simp [leafCountToks, nnfToTokens]
-  | lit i p => cases p <;> simp [leafCountToks, nnfToTokens]
-  | and A B ihA ihB =>
+  | lit _ p => cases p <;> simp [leafCountToks, nnfToTokens]
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [leafCountToks, nnfToTokens, List.cons_append, List.countP_cons, List.countP_append,
-      DMFormula.leafSize_and, show (4 : ℕ) ≠ 0 by decide, show (4 : ℕ) ≠ 1 by decide,
-      decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at ihA ihB ⊢
-    omega
-  | or A B ihA ihB =>
-    simp only [leafCountToks, nnfToTokens, List.cons_append, List.countP_cons, List.countP_append,
-      DMFormula.leafSize_or, show (5 : ℕ) ≠ 0 by decide, show (5 : ℕ) ≠ 1 by decide,
+      DMFormula.leafSize_and, DMFormula.leafSize_or,
+      show (4 : ℕ) ≠ 0 by decide, show (4 : ℕ) ≠ 1 by decide,
+      show (5 : ℕ) ≠ 0 by decide, show (5 : ℕ) ≠ 1 by decide,
       decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at ihA ihB ⊢
     omega
 
@@ -681,16 +304,12 @@ theorem length_nnfToTokens_of_noConst {n : ℕ} {F : DMFormula n}
     (h : F.NoConst) : (nnfToTokens F).length + 1 = 2 * F.leafSize := by
   induction F with
   | const _ => exact h.elim
-  | lit i p => cases p <;> simp [nnfToTokens]
-  | and A B ihA ihB =>
+  | lit _ p => cases p <;> simp [nnfToTokens]
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
     have hA := ihA h.1
     have hB := ihB h.2
-    simp only [nnfToTokens, List.length_cons, List.length_append, DMFormula.leafSize_and]
-    omega
-  | or A B ihA ihB =>
-    have hA := ihA h.1
-    have hB := ihB h.2
-    simp only [nnfToTokens, List.length_cons, List.length_append, DMFormula.leafSize_or]
+    simp only [nnfToTokens, List.length_cons, List.length_append, DMFormula.leafSize_and,
+      DMFormula.leafSize_or]
     omega
 
 /-- Distinct variables occurring in literal tokens of `toks`, in first-appearance order. -/
@@ -725,13 +344,7 @@ theorem mem_varsOfNnfToks_of_nnfToTokens {n : ℕ} {F : DMFormula n} {v : ℕ}
     cases c <;> simp only [nnfToTokens, List.mem_singleton] at ht <;> subst ht <;> simp at htag
   | lit i p =>
     cases p <;> simp only [nnfToTokens, List.mem_singleton] at ht <;> subst ht <;> exact i.isLt
-  | and A B ihA ihB =>
-    simp only [nnfToTokens, List.cons_append, List.mem_cons, List.mem_append] at ht
-    rcases ht with rfl | hA | hB
-    · simp at htag
-    · exact ihA hA
-    · exact ihB hB
-  | or A B ihA ihB =>
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.mem_cons, List.mem_append] at ht
     rcases ht with rfl | hA | hB
     · simp at htag
@@ -783,14 +396,13 @@ def nnfRestrict {n : ℕ} (ρ : PartialAssignment (Fin n)) : DMFormula n → DMF
 theorem eval_nnfRestrict {n : ℕ} (ρ : PartialAssignment (Fin n)) (F : DMFormula n)
     (x : BitString n) : (nnfRestrict ρ F).eval x = F.eval (ρ.fill x) := by
   induction F with
-  | const c => simp [nnfRestrict]
+  | const _ => simp [nnfRestrict]
   | lit i neg =>
     simp only [nnfRestrict, DMFormula.eval_lit]
     cases h : ρ i with
     | none => simp [PartialAssignment.fill_of_eq_none h]
     | some b => simp [PartialAssignment.fill_of_eq_some h]
-  | and A B ihA ihB => simp [nnfRestrict, ihA, ihB]
-  | or A B ihA ihB => simp [nnfRestrict, ihA, ihB]
+  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, ihA, ihB]
 
 private theorem map_substTok_nnfToTokens {n : ℕ} (ρ : PartialAssignment (Fin n))
     (rho : List (ℕ × Bool))
@@ -809,14 +421,9 @@ private theorem map_substTok_nnfToTokens {n : ℕ} (ρ : PartialAssignment (Fin 
       rcases p with ⟨v, b⟩
       rw [hfind] at hi
       cases neg <;> cases b <;> simp [nnfToTokens, substTok, hfind, nnfRestrict, ← hi]
-  | and A B ihA ihB =>
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.map_cons, List.map_append, substTok, nnfRestrict] at ihA ihB ⊢
-    rw [ihA, ihB]
-    rfl
-  | or A B ihA ihB =>
-    simp only [nnfToTokens, List.map_cons, List.map_append, substTok, nnfRestrict] at ihA ihB ⊢
-    rw [ihA, ihB]
-    rfl
+    rw [ihA, ihB]; rfl
 
 theorem restrictNnfToks_eq {n : ℕ} (ρ : PartialAssignment (Fin n))
     (rho : List (ℕ × Bool))
@@ -836,18 +443,40 @@ def nnfRename {n m : ℕ} (σ : Fin n → Fin m) : DMFormula n → DMFormula m
 theorem eval_nnfRename {n m : ℕ} (σ : Fin n → Fin m) (F : DMFormula n) (x : BitString m) :
     (nnfRename σ F).eval x = F.eval (x ∘ σ) := by
   induction F with
-  | const _ => simp [nnfRename]
-  | lit _ _ => simp [nnfRename]
-  | and _ _ ihA ihB => simp [nnfRename, ihA, ihB]
-  | or _ _ ihA ihB => simp [nnfRename, ihA, ihB]
+  | const _ | lit _ _ => simp [nnfRename]
+  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRename, ihA, ihB]
 
 private theorem leafSize_nnfRename {n m : ℕ} (σ : Fin n → Fin m) (F : DMFormula n) :
     (nnfRename σ F).leafSize = F.leafSize := by
   induction F with
-  | const _ => simp [nnfRename]
-  | lit _ _ => simp [nnfRename]
-  | and _ _ ihA ihB => simp [nnfRename, ihA, ihB]
-  | or _ _ ihA ihB => simp [nnfRename, ihA, ihB]
+  | const _ | lit _ _ => simp [nnfRename]
+  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRename, ihA, ihB]
+
+private theorem noConst_nnfRename {n m : ℕ} (σ : Fin n → Fin m) {F : DMFormula n}
+    (h : F.NoConst) : (nnfRename σ F).NoConst := by
+  induction F with
+  | const _ => exact h.elim
+  | lit _ _ => trivial
+  | and _ _ ihA ihB | or _ _ ihA ihB => exact ⟨ihA h.1, ihB h.2⟩
+
+private theorem isConstOrNoConst_nnfRename {n m : ℕ} (σ : Fin n → Fin m) {F : DMFormula n}
+    (h : F.IsConstOrNoConst) : (nnfRename σ F).IsConstOrNoConst :=
+  h.imp (fun ⟨c, hc⟩ => ⟨c, hc ▸ rfl⟩) (noConst_nnfRename σ)
+
+private theorem exists_of_nnfLeafCountVar_nnfRename_ne_zero {n m : ℕ} (σ : Fin n → Fin m)
+    {F : DMFormula n} {i : Fin m} (h : nnfLeafCountVar i (nnfRename σ F) ≠ 0) :
+    ∃ j : Fin n, σ j = i ∧ nnfLeafCountVar j F ≠ 0 := by
+  induction F with
+  | const _ => simp [nnfRename, nnfLeafCountVar] at h
+  | lit j _ =>
+    exact ⟨j, by simpa [nnfRename, nnfLeafCountVar] using h, by simp [nnfLeafCountVar]⟩
+  | and A B ihA ihB | or A B ihA ihB =>
+    simp only [nnfRename, nnfLeafCountVar] at h
+    by_cases hA : nnfLeafCountVar i (nnfRename σ A) ≠ 0
+    · obtain ⟨j, hj, hc⟩ := ihA hA
+      exact ⟨j, hj, by simp only [nnfLeafCountVar]; omega⟩
+    · obtain ⟨j, hj, hc⟩ := ihB (by omega)
+      exact ⟨j, hj, by simp only [nnfLeafCountVar]; omega⟩
 
 /-- Truth table of an `NnfTok` list on `v` variables in `BitString.enumList v` order
 (length `2 ^ v`). -/
@@ -859,11 +488,11 @@ theorem length_nnfTruthTable (v : ℕ) (toks : List NnfTok) :
     (nnfTruthTable v toks).length = 2 ^ v := by
   simp [nnfTruthTable, BitString.length_enumList]
 
-/-- Bitwise conjunction and disjunction of equal-length truth tables. -/
+/-- Bitwise conjunction of equal-length truth tables. -/
 @[expose]
 def ttAnd (a b : List Bool) : List Bool := List.zipWith (· && ·) a b
 
-/-- Bitwise OR of two truth-table bit lists. -/
+/-- Bitwise disjunction of equal-length truth tables. -/
 @[expose]
 def ttOr (a b : List Bool) : List Bool := List.zipWith (· || ·) a b
 
@@ -892,7 +521,7 @@ private theorem eval_eq_of_nnfTruthTable_eq {v : ℕ} {A B : DMFormula v}
     A.eval = B.eval := by
   funext x
   let a : List Bool := List.ofFn x
-  have ha : a ∈ BitString.enumList v := BitString.mem_enumList.2 (List.length_ofFn)
+  have ha : a ∈ BitString.enumList v := BitString.mem_enumList.2 List.length_ofFn
   obtain ⟨idx, hidx, haeq⟩ := List.mem_iff_getElem.1 ha
   have hget := congrArg (fun l : List Bool => l[idx]?) h
   simp only [nnfTruthTable, List.getElem?_map, List.getElem?_eq_getElem hidx, Option.map_some,
@@ -923,15 +552,18 @@ structure MinNnfEntry where
 
 instance : Inhabited MinNnfEntry := ⟨⟨[], 0, []⟩⟩
 
-/-- Binary-tape encoding of `MinNnfEntry`: truth table, unary leaf size, and token stream. -/
-enc_structure encMinNnfEntry : MinNnfEntry where
-  tt : encBits,
-  leafSz : encUnary,
-  toks : encNnfToks
+/-- Base entries (`const false`, `const true`, and all `2 * v` single-variable literals) for
+`buildMinNnfTable`. -/
+@[expose]
+def minNnfBase (v : ℕ) : List MinNnfEntry :=
+  [⟨List.replicate (2 ^ v) false, 0, [⟨2, 0⟩]⟩,
+   ⟨List.replicate (2 ^ v) true, 0, [⟨3, 0⟩]⟩] ++
+  (List.range v).flatMap fun j =>
+    [⟨nnfTruthTable v [⟨0, j⟩], 1, [⟨0, j⟩]⟩,
+     ⟨nnfTruthTable v [⟨1, j⟩], 1, [⟨1, j⟩]⟩]
 
 /-- One DP level `ℓ ≥ 2` of `buildMinNnfTable`: combine all pairs from sizes `ℓ₁ + ℓ₂ = ℓ`
-(`1 ≤ ℓ₁ < ℓ`), filter out truth tables already present in `seen`, deduplicate by truth table,
-and cap total table size at `cap`. -/
+(`1 ≤ ℓ₁ < ℓ`). -/
 @[expose]
 def minNnfLevelCandidates (seen : List MinNnfEntry) (ℓ : ℕ) : List MinNnfEntry :=
   (List.range ℓ).flatMap fun ℓ₁ =>
@@ -957,14 +589,7 @@ def minNnfStep (cap : ℕ) (seen : List MinNnfEntry) (ℓ : ℕ) : List MinNnfEn
 `cap` entries (`v = 2 * k` in the main algorithm). -/
 @[expose]
 def buildMinNnfTable (v cap : ℕ) : List MinNnfEntry :=
-  let base0 : List MinNnfEntry :=
-    [⟨List.replicate (2 ^ v) false, 0, [⟨2, 0⟩]⟩,
-     ⟨List.replicate (2 ^ v) true, 0, [⟨3, 0⟩]⟩]
-  let base1 : List MinNnfEntry :=
-    (List.range v).flatMap fun j =>
-      [⟨nnfTruthTable v [⟨0, j⟩], 1, [⟨0, j⟩]⟩,
-       ⟨nnfTruthTable v [⟨1, j⟩], 1, [⟨1, j⟩]⟩]
-  let init := ((base0 ++ base1).eraseDupsBy fun a b => decide (a.tt = b.tt)).take cap
+  let init := ((minNnfBase v).eraseDupsBy fun a b => decide (a.tt = b.tt)).take cap
   ((List.range (v + 1)).drop 2).foldl (minNnfStep cap) init
 
 /-- Look up the minimum-leaf canonical formula for `toks` (which mentions variables in `vars`,
@@ -978,11 +603,21 @@ def canonWithTable (v : ℕ) (table : List MinNnfEntry) (toks : List NnfTok) : L
   | some e => unrenameNnfToks vs e.toks
   | none => toks
 
+/-- Lookup just the leaf size in `table` for `toks` (used during conditional expectations). -/
+@[expose]
+def canonLeafSize (v : ℕ) (table : List MinNnfEntry) (toks : List NnfTok) : ℕ :=
+  let vs := varsOfNnfToks toks
+  let loc := renameNnfToks vs toks
+  let tt := nnfTruthTable v loc
+  match table.find? fun e => decide (e.tt = tt) with
+  | some e => e.leafSz
+  | none => leafCountToks toks
+
 /-- Every entry produced by `buildMinNnfTable v cap` represents a genuine `DMFormula v` whose
-truth table is `e.tt`, leaf size is `e.leafSz ≤ bound`, and form is `const` or `NoConst`. -/
+truth table is `e.tt`, leaf size is `e.leafSz ≤ bound`, and form is `IsConstOrNoConst`. -/
 private def ValidMinEntry (v bound : ℕ) (e : MinNnfEntry) : Prop :=
   ∃ G : DMFormula v, e.toks = nnfToTokens G ∧ e.tt = nnfTruthTable v (nnfToTokens G) ∧
-    e.leafSz = G.leafSize ∧ G.leafSize ≤ bound ∧ ((∃ c, G = .const c) ∨ G.NoConst)
+    e.leafSz = G.leafSize ∧ G.leafSize ≤ bound ∧ G.IsConstOrNoConst
 
 private theorem validMinEntry_mono {v b₁ b₂ : ℕ} (hb : b₁ ≤ b₂) {e : MinNnfEntry}
     (h : ValidMinEntry v b₁ e) : ValidMinEntry v b₂ e := by
@@ -1054,66 +689,37 @@ private theorem length_le_pow_of_nodup_valid {v L : ℕ} {l : List MinNnfEntry}
     (hnd : (l.map (·.tt)).Nodup) (hval : ∀ e ∈ l, ValidMinEntry v L e) :
     l.length ≤ (2 * v + 5) ^ (2 * L + 1) := by
   classical
-  let T := Σ len : Fin (2 * L + 2), Fin len.val → Fin (2 * v + 4)
   have hcode : ∀ i : Fin l.length, ∃ G : DMFormula v,
-      l[i.val].tt = nnfTruthTable v (nnfToTokens G) ∧ (nnfToTokens G).length < 2 * L + 2 := by
+      l[i.val].tt = nnfTruthTable v (nnfToTokens G) ∧ (nnfToTokens G).length ≤ 2 * L + 1 := by
     intro i
     obtain ⟨G, _, htt, _, hL, hcf⟩ := hval l[i.val] (List.getElem_mem i.isLt)
     refine ⟨G, htt, ?_⟩
     rcases hcf with ⟨c, rfl⟩ | hcf
     · cases c <;> simp [nnfToTokens]
-    · have := length_nnfToTokens_of_noConst hcf
-      omega
+    · have := length_nnfToTokens_of_noConst hcf; omega
   choose G hGtt hGlen using hcode
-  let enc : Fin l.length → T := fun i =>
-    ⟨⟨(nnfToTokens (G i)).length, hGlen i⟩, fun j => nnfTokCode v (nnfToTokens (G i))[j.val]⟩
-  have hinj : Function.Injective enc := by
-    intro i₁ i₂ heq
-    have hlen : (nnfToTokens (G i₁)).length = (nnfToTokens (G i₂)).length :=
-      congrArg (fun p : T => p.1.val) heq
+  let enc : Fin l.length → Fin (2 * L + 1) → Option (Fin (2 * v + 4)) := fun i j =>
+    (nnfToTokens (G i))[j.val]?.map (nnfTokCode v)
+  have hinj : Function.Injective enc := fun i₁ i₂ heq => by
     have htoks : nnfToTokens (G i₁) = nnfToTokens (G i₂) := by
-      refine List.ext_getElem hlen fun j hj₁ hj₂ => ?_
-      have hheq : HEq (enc i₁).2 (enc i₂).2 := (Sigma.mk.inj_iff.1 heq).2
-      have hcode_eq : nnfTokCode v (nnfToTokens (G i₁))[j] =
-          nnfTokCode v (nnfToTokens (G i₂))[j] := by
-        have happly : ∀ {m₁ m₂ : ℕ} {f₁ : Fin m₁ → Fin (2 * v + 4)} {f₂ : Fin m₂ → Fin (2 * v + 4)},
-            m₁ = m₂ → HEq f₁ f₂ → ∀ h₁ h₂, f₁ ⟨j, h₁⟩ = f₂ ⟨j, h₂⟩ := by
-          rintro _ _ f₁ f₂ rfl h _ _
-          cases eq_of_heq h
-          rfl
-        exact happly hlen hheq hj₁ hj₂
-      exact nnfTokCode_inj_on_valid
-        (mem_nnfToTokens_valid (G i₁) (List.getElem_mem hj₁))
-        (mem_nnfToTokens_valid (G i₂) (List.getElem_mem hj₂)) hcode_eq
+      refine List.ext_getElem? fun j => ?_
+      by_cases hj : j < 2 * L + 1
+      · have h := congrFun heq ⟨j, hj⟩
+        dsimp only [enc] at h
+        cases h1 : (nnfToTokens (G i₁))[j]? <;> cases h2 : (nnfToTokens (G i₂))[j]? <;>
+          simp only [h1, h2, Option.map_none, Option.map_some, reduceCtorEq,
+            Option.some.injEq] at h ⊢
+        exact nnfTokCode_inj_on_valid
+          (mem_nnfToTokens_valid (G i₁) (List.mem_of_getElem? h1))
+          (mem_nnfToTokens_valid (G i₂) (List.mem_of_getElem? h2)) h
+      · have := hGlen i₁; have := hGlen i₂
+        rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
     have htt_eq : l[i₁.val].tt = l[i₂.val].tt := by rw [hGtt i₁, hGtt i₂, htoks]
-    have hidx := List.nodup_iff_injective_getElem.1 hnd
-      (a₁ := ⟨i₁.val, by simp⟩) (a₂ := ⟨i₂.val, by simp⟩) (by simpa using htt_eq)
-    exact Fin.ext (congrArg (fun k : Fin (l.map (·.tt)).length => k.val) hidx)
-  have hcard : l.length ≤ Fintype.card T := by
-    simpa only [Fintype.card_fin] using Fintype.card_le_of_injective enc hinj
-  have hcardT : Fintype.card T ≤ (2 * v + 5) ^ (2 * L + 1) := by
-    dsimp only [T]
-    rw [Fintype.card_sigma]
-    have hpt : ∀ k : Fin (2 * L + 2),
-        Fintype.card (Fin k.val → Fin (2 * v + 4)) = (2 * v + 4) ^ k.val := fun k => by
-      simp [Fintype.card_fin]
-    simp_rw [hpt]
-    rw [Fin.sum_univ_eq_sum_range]
-    have hgeom : ∀ m : ℕ, ∑ k ∈ Finset.range (m + 1), (2 * v + 4) ^ k ≤ (2 * v + 5) ^ m := by
-      intro m
-      induction m with
-      | zero => simp
-      | succ m ih =>
-        rw [Finset.sum_range_succ]
-        have hle : (2 * v + 4) ^ (m + 1) ≤ (2 * v + 4) * (2 * v + 5) ^ m := by
-          rw [pow_succ']
-          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) m)
-        have hpow : (2 * v + 5) ^ (m + 1) = (2 * v + 4) * (2 * v + 5) ^ m + (2 * v + 5) ^ m := by
-          rw [pow_succ']
-          ring
-        omega
-    exact hgeom (2 * L + 1)
-  exact hcard.trans hcardT
+    exact Fin.ext <| congrArg (fun k : Fin (l.map (·.tt)).length => k.val) <|
+      List.nodup_iff_injective_getElem.1 hnd
+        (a₁ := ⟨i₁.val, by simp⟩) (a₂ := ⟨i₂.val, by simp⟩) (by simpa using htt_eq)
+  simpa [Fintype.card_fun, Fintype.card_option, Fintype.card_fin] using
+    Fintype.card_le_of_injective enc hinj
 
 private theorem nodup_map_tt_minNnfStep {cap ℓ : ℕ} {seen : List MinNnfEntry}
     (hnd : (seen.map (·.tt)).Nodup) :
@@ -1124,22 +730,17 @@ private theorem nodup_map_tt_minNnfStep {cap ℓ : ℕ} {seen : List MinNnfEntry
   refine ⟨hnd, List.nodup_map_eraseDupsBy (fun e : MinNnfEntry => e.tt) _,
     fun tt htt₁ tt' htt₂ heq => ?_⟩
   subst heq
-  rw [List.mem_map] at htt₂
-  obtain ⟨e, he, rfl⟩ := htt₂
+  obtain ⟨e, he, rfl⟩ := List.mem_map.1 htt₂
   have hf := (List.mem_filter.1 ((List.eraseDupsBy_sublist).subset he)).2
   rw [Bool.not_eq_true', List.any_eq_false] at hf
-  rw [List.mem_map] at htt₁
-  obtain ⟨s, hs, hstt⟩ := htt₁
-  have := hf s hs
-  simp [hstt] at this
+  obtain ⟨s, hs, hstt⟩ := List.mem_map.1 htt₁
+  simpa [hstt] using hf s hs
 
 private theorem validMinEntry_minNnfStep {v cap ℓ B : ℕ} (hℓB : ℓ ≤ B) {seen : List MinNnfEntry}
     (hseen : ∀ e ∈ seen, ValidMinEntry v B e) :
     ∀ e ∈ minNnfStep cap seen ℓ, ValidMinEntry v B e := by
   intro e he
-  have hmem := List.mem_of_mem_take he
-  rw [List.mem_append] at hmem
-  rcases hmem with h1 | h2
+  rcases List.mem_append.1 (List.mem_of_mem_take he) with h1 | h2
   · exact hseen e h1
   · have h3 := List.mem_filter.1 ((List.eraseDupsBy_sublist).subset h2)
     rw [minNnfLevelCandidates, List.mem_flatMap] at h3
@@ -1147,34 +748,24 @@ private theorem validMinEntry_minNnfStep {v cap ℓ B : ℕ} (hℓB : ℓ ≤ B)
     have hlt : ℓ₁ < ℓ := List.mem_range.1 hℓ₁r
     split_ifs at hcand with h0
     · simp at hcand
-    · rw [List.mem_flatMap] at hcand
-      obtain ⟨e₁, he₁, hcand⟩ := hcand
-      rw [List.mem_flatMap] at hcand
-      obtain ⟨e₂, he₂, hcand⟩ := hcand
+    · obtain ⟨e₁, he₁, hcand⟩ := List.mem_flatMap.1 hcand
+      obtain ⟨e₂, he₂, hcand⟩ := List.mem_flatMap.1 hcand
       have h1 := List.mem_filter.1 he₁
       have h2' := List.mem_filter.1 he₂
       obtain ⟨G₁, ht₁, htt₁, hl₁, _, hcf₁⟩ := hseen e₁ h1.1
       obtain ⟨G₂, ht₂, htt₂, hl₂, _, hcf₂⟩ := hseen e₂ h2'.1
-      have hl₁_eq : G₁.leafSize = ℓ₁ := by
-        have := of_decide_eq_true h1.2; omega
-      have hl₂_eq : G₂.leafSize = ℓ - ℓ₁ := by
-        have := of_decide_eq_true h2'.2; omega
-      have hcf1' : G₁.NoConst := hcf₁.resolve_left fun ⟨c, hc⟩ => by
-        subst hc; simp at hl₁_eq; omega
-      have hcf2' : G₂.NoConst := hcf₂.resolve_left fun ⟨c, hc⟩ => by
-        subst hc; simp at hl₂_eq; omega
+      have hl₁_eq : G₁.leafSize = ℓ₁ := by have := of_decide_eq_true h1.2; omega
+      have hl₂_eq : G₂.leafSize = ℓ - ℓ₁ := by have := of_decide_eq_true h2'.2; omega
+      have hcf1' : G₁.NoConst := hcf₁.noConst_of_one_le_leafSize (by omega)
+      have hcf2' : G₂.NoConst := hcf₂.noConst_of_one_le_leafSize (by omega)
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hcand
       rcases hcand with rfl | rfl
-      · refine ⟨G₁.and G₂, ?_, ?_, ?_, ?_, Or.inr ⟨hcf1', hcf2'⟩⟩
-        · simp [nnfToTokens, ht₁, ht₂]
-        · rw [htt₁, htt₂, ttAnd_nnfTruthTable]
-        · simp only [DMFormula.leafSize_and]; omega
-        · simp only [DMFormula.leafSize_and]; omega
-      · refine ⟨G₁.or G₂, ?_, ?_, ?_, ?_, Or.inr ⟨hcf1', hcf2'⟩⟩
-        · simp [nnfToTokens, ht₁, ht₂]
-        · rw [htt₁, htt₂, ttOr_nnfTruthTable]
-        · simp only [DMFormula.leafSize_or]; omega
-        · simp only [DMFormula.leafSize_or]; omega
+      · exact ⟨G₁.and G₂, by simp [nnfToTokens, ht₁, ht₂], by rw [htt₁, htt₂, ttAnd_nnfTruthTable],
+          by simp only [DMFormula.leafSize_and]; omega,
+          by simp only [DMFormula.leafSize_and]; omega, Or.inr ⟨hcf1', hcf2'⟩⟩
+      · exact ⟨G₁.or G₂, by simp [nnfToTokens, ht₁, ht₂], by rw [htt₁, htt₂, ttOr_nnfTruthTable],
+          by simp only [DMFormula.leafSize_or]; omega,
+          by simp only [DMFormula.leafSize_or]; omega, Or.inr ⟨hcf1', hcf2'⟩⟩
 
 private theorem nnfTruthTable_const (v : ℕ) (c : Bool) :
     nnfTruthTable v (nnfToTokens (.const c : DMFormula v)) = List.replicate (2 ^ v) c := by
@@ -1184,30 +775,35 @@ private theorem nnfTruthTable_const (v : ℕ) (c : Bool) :
   cases c <;> rfl
 
 private theorem validMinEntry_minNnfBase {v : ℕ} :
-    let base0 : List MinNnfEntry :=
-      [⟨List.replicate (2 ^ v) false, 0, [⟨2, 0⟩]⟩,
-       ⟨List.replicate (2 ^ v) true, 0, [⟨3, 0⟩]⟩]
-    let base1 : List MinNnfEntry :=
-      (List.range v).flatMap fun j =>
-        [⟨nnfTruthTable v [⟨0, j⟩], 1, [⟨0, j⟩]⟩,
-         ⟨nnfTruthTable v [⟨1, j⟩], 1, [⟨1, j⟩]⟩]
-    ∀ e ∈ base0 ++ base1, ValidMinEntry v 1 e := by
-  intro base0 base1 e hmem
-  rw [List.mem_append] at hmem
-  rcases hmem with h0 | h1
-  · simp only [base0, List.mem_cons, List.not_mem_nil, or_false] at h0
+    ∀ e ∈ minNnfBase v, ValidMinEntry v 1 e := by
+  intro e hmem
+  rcases List.mem_append.1 hmem with h0 | h1
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at h0
     rcases h0 with rfl | rfl
     · exact ⟨.const false, rfl, (nnfTruthTable_const v false).symm, by simp, by simp,
         Or.inl ⟨false, rfl⟩⟩
     · exact ⟨.const true, rfl, (nnfTruthTable_const v true).symm, by simp, by simp,
         Or.inl ⟨true, rfl⟩⟩
-  · rw [List.mem_flatMap] at h1
-    obtain ⟨j, hj, hmemj⟩ := h1
+  · obtain ⟨j, hj, hmemj⟩ := List.mem_flatMap.1 h1
     have hjv : j < v := List.mem_range.1 hj
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hmemj
     rcases hmemj with rfl | rfl
     · exact ⟨.lit ⟨j, hjv⟩ true, rfl, rfl, by simp, by simp, Or.inr trivial⟩
     · exact ⟨.lit ⟨j, hjv⟩ false, rfl, rfl, by simp, by simp, Or.inr trivial⟩
+
+private theorem mem_eraseDupsBy_minNnfBase_const (v : ℕ) (c : Bool) :
+    ⟨List.replicate (2 ^ v) c, 0, [⟨if c then 3 else 2, 0⟩]⟩ ∈
+      (minNnfBase v).eraseDupsBy (fun a b => decide (a.tt = b.tt)) := by
+  have hne : List.replicate (2 ^ v) true ≠ List.replicate (2 ^ v) false := fun h => by
+    have h0 := congrArg (·[0]?) h
+    simp [Nat.two_pow_pos v] at h0
+  cases c
+  · simp [minNnfBase, List.eraseDupsBy_cons]
+  · simp [minNnfBase, List.eraseDupsBy_cons, hne]
+
+private def buildMinNnfTableUpTo (v cap L : ℕ) : List MinNnfEntry :=
+  let init := ((minNnfBase v).eraseDupsBy fun a b => decide (a.tt = b.tt)).take cap
+  ((List.range (L + 1)).drop 2).foldl (minNnfStep cap) init
 
 private theorem foldl_minNnfStep_nodup {cap : ℕ} (ls : List ℕ) (acc : List MinNnfEntry)
     (hnd : (acc.map (·.tt)).Nodup) :
@@ -1225,13 +821,87 @@ private theorem foldl_minNnfStep_valid {v cap B : ℕ} (ls : List ℕ) (acc : Li
     exact ih _ (fun x hx => hls x (List.mem_cons_of_mem _ hx))
       (validMinEntry_minNnfStep (hls ℓ (List.mem_cons_self ..)) hacc)
 
-private theorem validMinEntry_buildMinNnfTable {v cap : ℕ} (hv : 1 ≤ v) :
-    ∀ e ∈ buildMinNnfTable v cap, ValidMinEntry v v e := by
-  refine foldl_minNnfStep_valid _ _ (fun ℓ hℓ => ?_) fun e he =>
-    validMinEntry_mono hv (validMinEntry_minNnfBase e
-      (List.eraseDupsBy_sublist.subset (List.mem_of_mem_take he)))
-  have := List.mem_range.1 (List.mem_of_mem_drop hℓ)
-  omega
+private theorem nodup_map_tt_buildMinNnfTableUpTo (v cap L : ℕ) :
+    ((buildMinNnfTableUpTo v cap L).map (·.tt)).Nodup :=
+  foldl_minNnfStep_nodup _ _ (((List.take_sublist cap _).map _).nodup
+    (List.nodup_map_eraseDupsBy (fun e : MinNnfEntry => e.tt) _))
+
+private theorem validMinEntry_buildMinNnfTableUpTo {v cap L : ℕ} (hL : 1 ≤ L) :
+    ∀ e ∈ buildMinNnfTableUpTo v cap L, ValidMinEntry v L e :=
+  foldl_minNnfStep_valid _ _
+    (fun _ hℓ => Nat.le_of_lt_succ (List.mem_range.1 (List.mem_of_mem_drop hℓ))) fun e he =>
+      validMinEntry_mono hL (validMinEntry_minNnfBase e
+        (List.eraseDupsBy_sublist.subset (List.mem_of_mem_take he)))
+
+private theorem buildMinNnfTableUpTo_one {v cap : ℕ} (hv : 1 ≤ v)
+    (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) :
+    buildMinNnfTableUpTo v cap 1 =
+      (minNnfBase v).eraseDupsBy fun a b => decide (a.tt = b.tt) := by
+  have hlen : ((minNnfBase v).eraseDupsBy fun a b => decide (a.tt = b.tt)).length ≤ cap :=
+    (length_le_pow_of_nodup_valid
+      (List.nodup_map_eraseDupsBy (fun e : MinNnfEntry => e.tt) _)
+      fun e he => validMinEntry_mono hv (validMinEntry_minNnfBase e
+        (List.eraseDupsBy_sublist.subset he))).trans hcap
+  exact List.take_of_length_le hlen
+
+private theorem buildMinNnfTableUpTo_step_eq {v cap L : ℕ}
+    (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (hL1 : 1 ≤ L) (hLv : L < v) :
+    let fresh := (minNnfLevelCandidates (buildMinNnfTableUpTo v cap L) (L + 1)).filter fun e =>
+      !((buildMinNnfTableUpTo v cap L).any fun s => decide (s.tt = e.tt))
+    buildMinNnfTableUpTo v cap (L + 1) =
+      buildMinNnfTableUpTo v cap L ++ (fresh.eraseDupsBy fun a b => decide (a.tt = b.tt)) := by
+  intro fresh
+  let dedup := fresh.eraseDupsBy fun a b => decide (a.tt = b.tt)
+  have hsucc : buildMinNnfTableUpTo v cap (L + 1) =
+      minNnfStep cap (buildMinNnfTableUpTo v cap L) (L + 1) := by
+    unfold buildMinNnfTableUpTo
+    rw [List.range_succ, List.drop_append_of_le_length (by rw [List.length_range]; omega),
+      List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [hsucc]
+  have hnd_full : ((buildMinNnfTableUpTo v cap L ++ dedup).map (·.tt)).Nodup := by
+    have h := nodup_map_tt_minNnfStep
+      (cap := (buildMinNnfTableUpTo v cap L ++ dedup).length) (ℓ := L + 1)
+      (nodup_map_tt_buildMinNnfTableUpTo v cap L)
+    rwa [minNnfStep, List.take_length] at h
+  have hval_full : ∀ e ∈ buildMinNnfTableUpTo v cap L ++ dedup, ValidMinEntry v v e := by
+    have h := validMinEntry_minNnfStep (v := v)
+      (cap := (buildMinNnfTableUpTo v cap L ++ dedup).length) (ℓ := L + 1) (B := v)
+      (seen := buildMinNnfTableUpTo v cap L) (by omega)
+      (fun e he => validMinEntry_mono hLv.le (validMinEntry_buildMinNnfTableUpTo hL1 e he))
+    rwa [minNnfStep, List.take_length] at h
+  exact List.take_of_length_le ((length_le_pow_of_nodup_valid hnd_full hval_full).trans hcap)
+
+private theorem mem_buildMinNnfTableUpTo_mono {v cap L₁ L₂ : ℕ}
+    (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (hL1 : 1 ≤ L₁) (hle : L₁ ≤ L₂) (hL2 : L₂ ≤ v)
+    {e : MinNnfEntry} (he : e ∈ buildMinNnfTableUpTo v cap L₁) :
+    e ∈ buildMinNnfTableUpTo v cap L₂ := by
+  induction L₂ with
+  | zero => omega
+  | succ L₂ ih =>
+    rcases Nat.eq_or_lt_of_le hle with rfl | hlt
+    · exact he
+    · rw [buildMinNnfTableUpTo_step_eq hcap (by omega) (by omega)]
+      exact List.mem_append_left _ (ih (by omega) (by omega))
+
+private theorem exists_mem_buildMinNnfTableUpTo_of_cand {v cap L : ℕ}
+    (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) (hL1 : 1 ≤ L) (hLv : L < v)
+    {cand : MinNnfEntry}
+    (hcand : cand ∈ minNnfLevelCandidates (buildMinNnfTableUpTo v cap L) (L + 1)) :
+    ∃ e ∈ buildMinNnfTableUpTo v cap (L + 1), e.tt = cand.tt ∧ e.leafSz ≤ L + 1 := by
+  by_cases halready : (buildMinNnfTableUpTo v cap L).any fun s => decide (s.tt = cand.tt)
+  · obtain ⟨s, hs, hstt⟩ := List.any_eq_true.1 halready
+    obtain ⟨_, _, _, _, hGLs, _⟩ := validMinEntry_buildMinNnfTableUpTo hL1 s hs
+    exact ⟨s, mem_buildMinNnfTableUpTo_mono hcap hL1 (Nat.le_succ L) hLv hs,
+      of_decide_eq_true hstt, by omega⟩
+  · have hfresh : cand ∈ (minNnfLevelCandidates (buildMinNnfTableUpTo v cap L) (L + 1)).filter
+        fun e => !((buildMinNnfTableUpTo v cap L).any fun s => decide (s.tt = e.tt)) :=
+      List.mem_filter.2 ⟨hcand, by simp [halready]⟩
+    obtain ⟨e, he, hre⟩ := List.exists_mem_eraseDupsBy
+      (r := fun a b : MinNnfEntry => decide (a.tt = b.tt)) hfresh
+    have he_tab : e ∈ buildMinNnfTableUpTo v cap (L + 1) :=
+      (buildMinNnfTableUpTo_step_eq hcap hL1 hLv).symm ▸ List.mem_append_right _ he
+    obtain ⟨_, _, _, _, hGL, _⟩ := validMinEntry_buildMinNnfTableUpTo (by omega) e he_tab
+    exact ⟨e, he_tab, hre.elim (fun h => h ▸ rfl) (fun h => (of_decide_eq_true h).symm), by omega⟩
 
 /-- Completeness of `buildMinNnfTable v cap` whenever `cap ≥ (2 * v + 5) ^ (2 * v + 1)` and
 `1 ≤ v`: every `G : DMFormula v` with `G.leafSize ≤ v` has a representative entry in the table
@@ -1241,84 +911,9 @@ private theorem exists_mem_buildMinNnfTable_le {v cap : ℕ} (hv : 1 ≤ v)
     ∀ (G : DMFormula v), G.leafSize ≤ v →
       ∃ e ∈ buildMinNnfTable v cap,
         e.tt = nnfTruthTable v (nnfToTokens G) ∧ e.leafSz ≤ G.leafSize := by
-  let base0 : List MinNnfEntry :=
-    [⟨List.replicate (2 ^ v) false, 0, [⟨2, 0⟩]⟩,
-     ⟨List.replicate (2 ^ v) true, 0, [⟨3, 0⟩]⟩]
-  let base1 : List MinNnfEntry :=
-    (List.range v).flatMap fun j =>
-      [⟨nnfTruthTable v [⟨0, j⟩], 1, [⟨0, j⟩]⟩,
-       ⟨nnfTruthTable v [⟨1, j⟩], 1, [⟨1, j⟩]⟩]
-  let rawInit := (base0 ++ base1).eraseDupsBy fun a b => decide (a.tt = b.tt)
-  have hrawInit_nd : (rawInit.map (·.tt)).Nodup :=
-    List.nodup_map_eraseDupsBy (fun e : MinNnfEntry => e.tt) (base0 ++ base1)
-  have hrawInit_val1 : ∀ e ∈ rawInit, ValidMinEntry v 1 e := fun e he =>
-    validMinEntry_minNnfBase e (List.eraseDupsBy_sublist.subset he)
-  have hrawInit_len : rawInit.length ≤ cap :=
-    (length_le_pow_of_nodup_valid hrawInit_nd fun e he =>
-      validMinEntry_mono hv (hrawInit_val1 e he)).trans hcap
-  let tab (L : ℕ) : List MinNnfEntry :=
-    ((List.range (L + 1)).drop 2).foldl (minNnfStep cap) (rawInit.take cap)
-  have htab_init : tab 1 = rawInit := by
-    change [].foldl (minNnfStep cap) (rawInit.take cap) = rawInit
-    exact List.take_of_length_le hrawInit_len
-  have htab_props : ∀ L, 1 ≤ L → L ≤ v →
-      ((tab L).map (·.tt)).Nodup ∧ (∀ e ∈ tab L, ValidMinEntry v L e) := fun L hL1 _ =>
-    ⟨foldl_minNnfStep_nodup _ _ (by rwa [List.take_of_length_le hrawInit_len]),
-      foldl_minNnfStep_valid _ _
-        (fun ℓ hℓ => Nat.le_of_lt_succ (List.mem_range.1 (List.mem_of_mem_drop hℓ)))
-        (by
-          rw [List.take_of_length_le hrawInit_len]
-          exact fun e he => validMinEntry_mono hL1 (hrawInit_val1 e he))⟩
-  have htab_step_eq : ∀ L, 1 ≤ L → L < v →
-      let fresh := (minNnfLevelCandidates (tab L) (L + 1)).filter fun e =>
-        !((tab L).any fun s => decide (s.tt = e.tt))
-      tab (L + 1) = tab L ++ (fresh.eraseDupsBy fun a b => decide (a.tt = b.tt)) := by
-    intro L hL1 hLv fresh
-    let dedup := fresh.eraseDupsBy fun a b => decide (a.tt = b.tt)
-    have hsucc : tab (L + 1) = minNnfStep cap (tab L) (L + 1) := by
-      dsimp only [tab]
-      rw [List.range_succ, List.drop_append_of_le_length (by rw [List.length_range]; omega),
-        List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rw [hsucc]
-    have hprops := htab_props L hL1 hLv.le
-    have hnd_full : ((tab L ++ dedup).map (·.tt)).Nodup := by
-      have h := nodup_map_tt_minNnfStep (cap := (tab L ++ dedup).length) (ℓ := L + 1) hprops.1
-      rwa [minNnfStep, List.take_length] at h
-    have hval_full : ∀ e ∈ tab L ++ dedup, ValidMinEntry v v e := by
-      have h := validMinEntry_minNnfStep (cap := (tab L ++ dedup).length) (ℓ := L + 1) (B := v)
-        (by omega) (fun e he => validMinEntry_mono hLv.le (hprops.2 e he))
-      rwa [minNnfStep, List.take_length] at h
-    exact List.take_of_length_le ((length_le_pow_of_nodup_valid hnd_full hval_full).trans hcap)
-  have htab_sub : ∀ {L₁ L₂ : ℕ}, 1 ≤ L₁ → L₁ ≤ L₂ → L₂ ≤ v → ∀ e ∈ tab L₁, e ∈ tab L₂ := by
-    intro L₁ L₂ hL1 hle hL2
-    induction L₂ with
-    | zero => omega
-    | succ L₂ ih =>
-      rcases Nat.eq_or_lt_of_le hle with rfl | hlt
-      · exact fun _ h => h
-      · intro e he
-        rw [htab_step_eq L₂ (by omega) (by omega)]
-        exact List.mem_append_left _ (ih (by omega) (by omega) e he)
-  have hcand_step : ∀ {L : ℕ} (hL1 : 1 ≤ L) (hLv : L < v) (cand : MinNnfEntry)
-      (hcand : cand ∈ minNnfLevelCandidates (tab L) (L + 1)),
-      ∃ e ∈ tab (L + 1), e.tt = cand.tt ∧ e.leafSz ≤ L + 1 := by
-    intro L hL1 hLv cand hcand
-    by_cases halready : (tab L).any fun s => decide (s.tt = cand.tt)
-    · obtain ⟨s, hs, hstt⟩ := List.any_eq_true.1 halready
-      obtain ⟨_, _, _, hGs, hGLs, _⟩ := (htab_props L hL1 hLv.le).2 s hs
-      exact ⟨s, htab_sub hL1 (Nat.le_succ L) hLv s hs, of_decide_eq_true hstt, by omega⟩
-    · have hfresh : cand ∈ (minNnfLevelCandidates (tab L) (L + 1)).filter fun e =>
-          !((tab L).any fun s => decide (s.tt = e.tt)) :=
-        List.mem_filter.2 ⟨hcand, by simp [halready]⟩
-      obtain ⟨e, he, hre⟩ := List.exists_mem_eraseDupsBy
-        (r := fun a b : MinNnfEntry => decide (a.tt = b.tt)) hfresh
-      have he_tab : e ∈ tab (L + 1) := by
-        rw [htab_step_eq L hL1 hLv]
-        exact List.mem_append_right _ he
-      obtain ⟨_, _, _, hGe, hGL, _⟩ := (htab_props (L + 1) (by omega) hLv).2 e he_tab
-      exact ⟨e, he_tab, hre.elim (fun h => h ▸ rfl) (fun h => (of_decide_eq_true h).symm), by omega⟩
   have hcomplete : ∀ L, 1 ≤ L → L ≤ v → ∀ (G : DMFormula v), G.leafSize ≤ L →
-      ∃ e ∈ tab L, e.tt = nnfTruthTable v (nnfToTokens G) ∧ e.leafSz ≤ G.leafSize := by
+      ∃ e ∈ buildMinNnfTableUpTo v cap L,
+        e.tt = nnfTruthTable v (nnfToTokens G) ∧ e.leafSz ≤ G.leafSize := by
     intro L hL1 hLv
     induction L with
     | zero => omega
@@ -1328,64 +923,37 @@ private theorem exists_mem_buildMinNnfTable_le {v cap : ℕ} (hv : 1 ≤ v)
           nnfTruthTable v (nnfToTokens G) :=
         nnfTruthTable_eq_of_eval_eq (funext (eval_nnfSimplify G))
       have hszG : (nnfSimplify G).leafSize ≤ G.leafSize := leafSize_nnfSimplify_le G
-      suffices h : ∃ e ∈ tab (L + 1),
+      suffices h : ∃ e ∈ buildMinNnfTableUpTo v cap (L + 1),
           e.tt = nnfTruthTable v (nnfToTokens (nnfSimplify G)) ∧
           e.leafSz ≤ (nnfSimplify G).leafSize by
         obtain ⟨e, he, htt, hsz⟩ := h
         exact ⟨e, he, htt.trans httG, hsz.trans hszG⟩
-      rcases nnfSimplify_const_or_noConst G with ⟨c, hc⟩ | hcf
+      rcases nnfSimplify_isConstOrNoConst G with ⟨c, hc⟩ | hcf
       · rw [hc]
-        have hmem_raw : ⟨List.replicate (2 ^ v) c, 0, [⟨if c then 3 else 2, 0⟩]⟩ ∈
-            base0 ++ base1 := by cases c <;> simp [base0]
-        obtain ⟨e, he, hre⟩ := List.exists_mem_eraseDupsBy
-          (r := fun a b : MinNnfEntry => decide (a.tt = b.tt)) hmem_raw
-        have htt_e : e.tt = List.replicate (2 ^ v) c :=
-          hre.elim (fun h => h ▸ rfl) (fun h => (of_decide_eq_true h).symm)
-        have hsz0 : e.leafSz = 0 := by
-          rcases List.mem_append.1 (List.eraseDupsBy_sublist.subset he) with hb0 | hb1
-          · simp only [base0, List.mem_cons, List.not_mem_nil, or_false] at hb0
-            rcases hb0 with rfl | rfl <;> rfl
-          · obtain ⟨j, hj, hmemj⟩ := List.mem_flatMap.1 hb1
-            have hlit_ne : ∀ neg : Bool,
-                nnfTruthTable v (nnfToTokens (.lit ⟨j, List.mem_range.1 hj⟩ neg)) ≠
-                  List.replicate (2 ^ v) c := fun neg heq => by
-              have hev := eval_eq_of_nnfTruthTable_eq (heq.trans (nnfTruthTable_const v c).symm)
-              have h0 := congrFun hev (fun _ => false)
-              have h1 := congrFun hev (fun _ => true)
-              cases neg <;> cases c <;> simp at h0 h1
-            simp only [List.mem_cons, List.not_mem_nil, or_false] at hmemj
-            rcases hmemj with rfl | rfl
-            · exact absurd htt_e (hlit_ne true)
-            · exact absurd htt_e (hlit_ne false)
-        exact ⟨e, htab_sub le_rfl hL1 hLv e (htab_init ▸ he),
-          htt_e.trans (nnfTruthTable_const v c).symm, by simp [hsz0]⟩
+        have he := buildMinNnfTableUpTo_one hv hcap ▸ mem_eraseDupsBy_minNnfBase_const v c
+        exact ⟨_, mem_buildMinNnfTableUpTo_mono hcap le_rfl hL1 hLv he,
+          (nnfTruthTable_const v c).symm, by simp⟩
       · have hHL : (nnfSimplify G).leafSize ≤ L + 1 := hszG.trans hGL
         generalize nnfSimplify G = H at hcf hHL ⊢
         rcases Nat.eq_or_lt_of_le hHL with hHeq | hHlt
         · by_cases hL0 : L = 0
           · subst hL0
-            cases H with
-            | const _ => exact hcf.elim
-            | and _ _ | or _ _ =>
-              have := hcf.1.one_le_leafSize
-              have := hcf.2.one_le_leafSize
-              simp at hHeq
-              omega
-            | lit i neg =>
-              have hmem_base : ⟨nnfTruthTable v (nnfToTokens (.lit i neg)), 1,
-                  nnfToTokens (.lit i neg)⟩ ∈ base0 ++ base1 :=
-                List.mem_append_right _ (List.mem_flatMap.2 ⟨i.val, List.mem_range.2 i.isLt,
-                  by cases neg <;> simp [nnfToTokens]⟩)
-              obtain ⟨e, he, hre⟩ := List.exists_mem_eraseDupsBy
-                (r := fun a b : MinNnfEntry => decide (a.tt = b.tt)) hmem_base
-              have htt_e : e.tt = nnfTruthTable v (nnfToTokens (.lit i neg)) :=
-                hre.elim (fun h => h ▸ rfl) (fun h => (of_decide_eq_true h).symm)
-              obtain ⟨_, _, _, hGe, hle1, _⟩ := hrawInit_val1 e he
-              exact ⟨e, htab_init ▸ he, htt_e, by simp; omega⟩
+            obtain ⟨i, neg, rfl⟩ :=
+              DMFormula.IsConstOrNoConst.eq_lit_of_leafSize_eq_one (Or.inr hcf) hHeq
+            have hmem_base : ⟨nnfTruthTable v (nnfToTokens (.lit i neg)), 1,
+                nnfToTokens (.lit i neg)⟩ ∈ minNnfBase v :=
+              List.mem_append_right _ (List.mem_flatMap.2 ⟨i.val, List.mem_range.2 i.isLt,
+                by cases neg <;> simp [nnfToTokens]⟩)
+            obtain ⟨e, he, hre⟩ := List.exists_mem_eraseDupsBy
+              (r := fun a b : MinNnfEntry => decide (a.tt = b.tt)) hmem_base
+            have he' : e ∈ buildMinNnfTableUpTo v cap 1 := buildMinNnfTableUpTo_one hv hcap ▸ he
+            obtain ⟨_, _, _, hGe, hle1, _⟩ := validMinEntry_buildMinNnfTableUpTo le_rfl e he'
+            exact ⟨e, he', hre.elim (fun h => h ▸ rfl) (fun h => (of_decide_eq_true h).symm),
+              by simp; omega⟩
           · have hL1' : 1 ≤ L := Nat.pos_of_ne_zero hL0
             have hbin : ∀ (isOr : Bool) (A B : DMFormula v),
                 A.NoConst → B.NoConst → A.leafSize + B.leafSize = L + 1 →
-                ∃ e ∈ tab (L + 1),
+                ∃ e ∈ buildMinNnfTableUpTo v cap (L + 1),
                   e.tt = nnfTruthTable v (nnfToTokens (if isOr then A.or B else A.and B)) ∧
                   e.leafSz ≤ (if isOr then A.or B else A.and B).leafSize := by
               intro isOr A B hAcf hBcf hsum
@@ -1393,8 +961,8 @@ private theorem exists_mem_buildMinNnfTable_le {v cap : ℕ} (hv : 1 ≤ v)
               have hB1 := hBcf.one_le_leafSize
               obtain ⟨e₁, he₁, htt₁, hsz₁⟩ := ih hL1' (by omega) A (by omega)
               obtain ⟨e₂, he₂, htt₂, hsz₂⟩ := ih hL1' (by omega) B (by omega)
-              obtain ⟨G₁, _, httG₁, hG₁sz, _, _⟩ := (htab_props L hL1' (by omega)).2 e₁ he₁
-              obtain ⟨G₂, _, httG₂, hG₂sz, _, _⟩ := (htab_props L hL1' (by omega)).2 e₂ he₂
+              obtain ⟨G₁, _, httG₁, hG₁sz, _, _⟩ := validMinEntry_buildMinNnfTableUpTo hL1' e₁ he₁
+              obtain ⟨G₂, _, httG₂, hG₂sz, _, _⟩ := validMinEntry_buildMinNnfTableUpTo hL1' e₂ he₂
               have hAB_tt : nnfTruthTable v (nnfToTokens (if isOr then G₁.or G₂ else G₁.and G₂)) =
                   nnfTruthTable v (nnfToTokens (if isOr then A.or B else A.and B)) := by
                 cases isOr <;> simp only [Bool.false_eq_true, ↓reduceIte]
@@ -1403,56 +971,38 @@ private theorem exists_mem_buildMinNnfTable_le {v cap : ℕ} (hv : 1 ≤ v)
               by_cases hstrict : e₁.leafSz + e₂.leafSz < L + 1
               · obtain ⟨e, he, htt, hsz⟩ := ih hL1' (by omega)
                   (if isOr then G₁.or G₂ else G₁.and G₂) (by cases isOr <;> simp <;> omega)
-                exact ⟨e, htab_sub hL1' (Nat.le_succ L) hLv e he, htt.trans hAB_tt,
-                  hsz.trans (by cases isOr <;> simp <;> omega)⟩
+                exact ⟨e, mem_buildMinNnfTableUpTo_mono hcap hL1' (Nat.le_succ L) hLv he,
+                  htt.trans hAB_tt, hsz.trans (by cases isOr <;> simp <;> omega)⟩
               · let cand : MinNnfEntry := if isOr then
                   ⟨ttOr e₁.tt e₂.tt, L + 1, ⟨5, 0⟩ :: e₁.toks ++ e₂.toks⟩
                 else ⟨ttAnd e₁.tt e₂.tt, L + 1, ⟨4, 0⟩ :: e₁.toks ++ e₂.toks⟩
-                have hcand : cand ∈ minNnfLevelCandidates (tab L) (L + 1) := by
-                  rw [minNnfLevelCandidates, List.mem_flatMap]
-                  refine ⟨e₁.leafSz, List.mem_range.2 (by omega), ?_⟩
-                  rw [ite_eq_right (by omega)]
-                  refine List.mem_flatMap.2 ⟨e₁, List.mem_filter.2 ⟨he₁, by simp⟩,
-                    List.mem_flatMap.2 ⟨e₂, List.mem_filter.2 ⟨he₂, by simp; omega⟩,
-                      by cases isOr <;> simp [cand]⟩⟩
-                obtain ⟨e, he, htt, hsz⟩ := hcand_step hL1' (by omega) cand hcand
+                have hcand : cand ∈ minNnfLevelCandidates (buildMinNnfTableUpTo v cap L) (L + 1) :=
+                  List.mem_flatMap.2 ⟨e₁.leafSz, List.mem_range.2 (by omega), by
+                    rw [ite_eq_right (by omega)]
+                    exact List.mem_flatMap.2 ⟨e₁, List.mem_filter.2 ⟨he₁, by simp⟩,
+                      List.mem_flatMap.2 ⟨e₂, List.mem_filter.2 ⟨he₂, by simp; omega⟩,
+                        by cases isOr <;> simp [cand]⟩⟩⟩
+                obtain ⟨e, he, htt, hsz⟩ :=
+                  exists_mem_buildMinNnfTableUpTo_of_cand hcap hL1' (by omega) hcand
                 refine ⟨e, he, htt.trans ?_, by cases isOr <;> simp <;> omega⟩
                 cases isOr <;> simp only [cand, Bool.false_eq_true, ↓reduceIte]
                 · rw [htt₁, htt₂, ttAnd_nnfTruthTable]
                 · rw [htt₁, htt₂, ttOr_nnfTruthTable]
             cases H with
             | const _ => exact hcf.elim
-            | lit _ _ =>
-              simp at hHeq
-              omega
+            | lit _ _ => simp at hHeq; omega
             | and A B => exact hbin false A B hcf.1 hcf.2 (by simpa using hHeq)
             | or A B => exact hbin true A B hcf.1 hcf.2 (by simpa using hHeq)
-        · have hL1' : 1 ≤ L := by
-            have := hcf.one_le_leafSize
-            omega
+        · have hL1' : 1 ≤ L := by have := hcf.one_le_leafSize; omega
           obtain ⟨e, he, htt, hsz⟩ := ih hL1' (by omega) H (by omega)
-          exact ⟨e, htab_sub hL1' (Nat.le_succ L) hLv e he, htt, hsz⟩
+          exact ⟨e, mem_buildMinNnfTableUpTo_mono hcap hL1' (Nat.le_succ L) hLv he, htt, hsz⟩
   exact hcomplete v hv le_rfl
-
-/-- Lookup just the leaf size in `table` for `toks` (used during conditional expectations). -/
-@[expose]
-def canonLeafSize (v : ℕ) (table : List MinNnfEntry) (toks : List NnfTok) : ℕ :=
-  let vs := varsOfNnfToks toks
-  let loc := renameNnfToks vs toks
-  let tt := nnfTruthTable v loc
-  match table.find? fun e => decide (e.tt = tt) with
-  | some e => e.leafSz
-  | none => leafCountToks toks
-
-private theorem nodup_map_tt_buildMinNnfTable (v cap : ℕ) :
-    ((buildMinNnfTable v cap).map (·.tt)).Nodup :=
-  foldl_minNnfStep_nodup _ _ (((List.take_sublist cap _).map _).nodup
-    (List.nodup_map_eraseDupsBy (fun e : MinNnfEntry => e.tt) _))
 
 private theorem find?_buildMinNnfTable_eq_some {v cap : ℕ} {e : MinNnfEntry} {tt : List Bool}
     (he_mem : e ∈ buildMinNnfTable v cap) (he_tt : e.tt = tt) :
     (buildMinNnfTable v cap).find? (fun e' => decide (e'.tt = tt)) = some e := by
-  have hnd := nodup_map_tt_buildMinNnfTable v cap
+  have hnd : ((buildMinNnfTable v cap).map (·.tt)).Nodup :=
+    nodup_map_tt_buildMinNnfTableUpTo v cap v
   cases hf : (buildMinNnfTable v cap).find? (fun e' => decide (e'.tt = tt)) with
   | none => exact absurd (decide_eq_true he_tt) (by simpa using List.find?_eq_none.1 hf e he_mem)
   | some e' =>
@@ -1461,10 +1011,10 @@ private theorem find?_buildMinNnfTable_eq_some {v cap : ℕ} {e : MinNnfEntry} {
       (of_decide_eq_true (List.find?_eq_some_iff_append.1 hf).1).trans he_tt.symm
     obtain ⟨i₁, hi₁, rfl⟩ := List.mem_iff_getElem.1 he'_mem
     obtain ⟨i₂, hi₂, rfl⟩ := List.mem_iff_getElem.1 he_mem
-    have hidx := List.nodup_iff_injective_getElem.1 hnd
-      (a₁ := ⟨i₁, by simp [hi₁]⟩) (a₂ := ⟨i₂, by simp [hi₂]⟩) (by simpa using he'_tt)
     have hi : i₁ = i₂ :=
-      congrArg (fun k : Fin ((buildMinNnfTable v cap).map (·.tt)).length => k.val) hidx
+      congrArg (fun k : Fin ((buildMinNnfTable v cap).map (·.tt)).length => k.val) <|
+        List.nodup_iff_injective_getElem.1 hnd
+          (a₁ := ⟨i₁, by simp [hi₁]⟩) (a₂ := ⟨i₂, by simp [hi₂]⟩) (by simpa using he'_tt)
     subst hi; rfl
 
 private theorem nnfToTokens_rename_eq {n m : ℕ} (σ : Fin n → Fin m) (F : DMFormula n)
@@ -1474,8 +1024,7 @@ private theorem nnfToTokens_rename_eq {n m : ℕ} (σ : Fin n → Fin m) (F : DM
   induction F with
   | const c => cases c <;> rfl
   | lit i p =>
-    have hne : nnfLeafCountVar i (.lit i p) ≠ 0 := by simp [nnfLeafCountVar]
-    have hi := hf i hne
+    have hi := hf i (by simp [nnfLeafCountVar])
     cases p <;> simp [nnfToTokens, nnfRename, hi]
   | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.map_cons, List.map_append, nnfRename]
@@ -1490,89 +1039,42 @@ theorem nnfLeafCountVar_eq_zero_of_not_mem_vars {n : ℕ} {F : DMFormula n} {i :
     simp only [nnfLeafCountVar]
     split_ifs with hji
     · subst hji
-      exfalso
-      apply hi
-      rw [mem_varsOfNnfToks_iff]
+      exfalso; apply hi; rw [mem_varsOfNnfToks_iff]
       cases p
       · exact ⟨⟨1, j.val⟩, by simp [nnfToTokens], Or.inr rfl, rfl⟩
       · exact ⟨⟨0, j.val⟩, by simp [nnfToTokens], Or.inl rfl, rfl⟩
     · rfl
-  | and A B ihA ihB =>
-    simp only [nnfLeafCountVar]
-    have hA : i.val ∉ varsOfNnfToks (nnfToTokens A) := fun h => hi (by
-      rw [mem_varsOfNnfToks_iff] at h ⊢
-      obtain ⟨t, ht, htag, hv⟩ := h
-      exact ⟨t, by simp [nnfToTokens, ht], htag, hv⟩)
-    have hB : i.val ∉ varsOfNnfToks (nnfToTokens B) := fun h => hi (by
-      rw [mem_varsOfNnfToks_iff] at h ⊢
-      obtain ⟨t, ht, htag, hv⟩ := h
-      exact ⟨t, by simp [nnfToTokens, ht], htag, hv⟩)
-    rw [ihA hA, ihB hB]
-  | or A B ihA ihB =>
-    simp only [nnfLeafCountVar]
-    have hA : i.val ∉ varsOfNnfToks (nnfToTokens A) := fun h => hi (by
-      rw [mem_varsOfNnfToks_iff] at h ⊢
-      obtain ⟨t, ht, htag, hv⟩ := h
-      exact ⟨t, by simp [nnfToTokens, ht], htag, hv⟩)
-    have hB : i.val ∉ varsOfNnfToks (nnfToTokens B) := fun h => hi (by
-      rw [mem_varsOfNnfToks_iff] at h ⊢
-      obtain ⟨t, ht, htag, hv⟩ := h
-      exact ⟨t, by simp [nnfToTokens, ht], htag, hv⟩)
-    rw [ihA hA, ihB hB]
-
-/-- Local transparent conversion `DMFormula n → Formula signature n`. -/
-private def nnfToDeMorgan {n : ℕ} : DMFormula n → Formula signature n
-  | .const c => Formula.const c
-  | .lit i false => Formula.input i
-  | .lit i true => (Formula.input i).not
-  | .and A B => (nnfToDeMorgan A).and (nnfToDeMorgan B)
-  | .or A B => (nnfToDeMorgan A).or (nnfToDeMorgan B)
-
-private theorem eval_nnfToDeMorgan {n : ℕ} (F : DMFormula n) (x : BitString n) :
-    (nnfToDeMorgan F).eval interpretation x = F.eval x := by
-  induction F with
-  | const c => simp [nnfToDeMorgan]
-  | lit i p => cases p <;> simp [nnfToDeMorgan]
-  | and A B ihA ihB => simp [nnfToDeMorgan, ihA, ihB]
-  | or A B ihA ihB => simp [nnfToDeMorgan, ihA, ihB]
-
-private theorem leafSize_nnfToDeMorgan {n : ℕ} (F : DMFormula n) :
-    (nnfToDeMorgan F).leafSize = F.leafSize := by
-  induction F with
-  | const c => simp [nnfToDeMorgan]
-  | lit i p => cases p <;> simp [nnfToDeMorgan]
-  | and A B ihA ihB => simp [nnfToDeMorgan, ihA, ihB]
-  | or A B ihA ihB => simp [nnfToDeMorgan, ihA, ihB]
+  | and A B ihA ihB | or A B ihA ihB =>
+    have hsub : ∀ {X : DMFormula n}, (∀ t ∈ nnfToTokens X, t ∈ nnfToTokens A ∨ t ∈ nnfToTokens B) →
+        i.val ∉ varsOfNnfToks (nnfToTokens X) := fun hX hmem => by
+      obtain ⟨t, ht, htag, hv⟩ := mem_varsOfNnfToks_iff.1 hmem
+      exact hi <| mem_varsOfNnfToks_iff.2 ⟨t, by
+        rcases hX t ht with h | h <;> simp [nnfToTokens, h], htag, hv⟩
+    simp only [nnfLeafCountVar, ihA (hsub fun _ h => Or.inl h), ihB (hsub fun _ h => Or.inr h)]
 
 private theorem formulaSize_eval_le_dm {n : ℕ} (F : DMFormula n) :
     Boolean.formulaSize F.eval ≤ F.leafSize := by
-  rw [← leafSize_nnfToDeMorgan F]
-  exact formulaSize_le fun x => eval_nnfToDeMorgan F x
+  rw [← DMFormula.leafSize_toFormula F]
+  exact formulaSize_le fun x => DMFormula.eval_toFormula F x
 
-private theorem leafSizeIn_nnfToDeMorgan_eq_sum {n : ℕ} (S : Finset (Fin n)) (F : DMFormula n) :
-    (nnfToDeMorgan F).leafSizeIn S = ∑ i ∈ S, nnfLeafCountVar i F := by
+private theorem leafSizeIn_toFormula_eq_sum {n : ℕ} (S : Finset (Fin n)) (F : DMFormula n) :
+    F.toFormula.leafSizeIn S = ∑ i ∈ S, nnfLeafCountVar i F := by
   induction F with
-  | const c => simp [nnfToDeMorgan, nnfLeafCountVar]
+  | const _ => simp [DMFormula.toFormula, nnfLeafCountVar]
   | lit j p =>
-    have h1 : (nnfToDeMorgan (DMFormula.lit j p)).leafSizeIn S = if j ∈ S then 1 else 0 := by
-      cases p <;> simp [nnfToDeMorgan]
-    rw [h1]
-    simp only [nnfLeafCountVar]
-    rw [Finset.sum_ite_eq S j]
-  | and A B ihA ihB =>
-    simp only [nnfToDeMorgan, Formula.leafSizeIn_and, ihA, ihB, nnfLeafCountVar,
-      Finset.sum_add_distrib]
-  | or A B ihA ihB =>
-    simp only [nnfToDeMorgan, Formula.leafSizeIn_or, ihA, ihB, nnfLeafCountVar,
-      Finset.sum_add_distrib]
+    have h1 : (DMFormula.lit j p).toFormula.leafSizeIn S = if j ∈ S then 1 else 0 := by
+      cases p <;> simp [DMFormula.toFormula]
+    rw [h1]; simp only [nnfLeafCountVar]; rw [Finset.sum_ite_eq S j]
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
+    simp only [DMFormula.toFormula, Formula.leafSizeIn_and, Formula.leafSizeIn_or,
+      ihA, ihB, nnfLeafCountVar, Finset.sum_add_distrib]
 
 private theorem nnfLeafCountVar_eq_zero_of_leafSizeIn_eq {n : ℕ} {S : Finset (Fin n)}
-    {F : DMFormula n} (h : (nnfToDeMorgan F).leafSizeIn S = F.leafSize)
+    {F : DMFormula n} (h : F.toFormula.leafSizeIn S = F.leafSize)
     {i : Fin n} (hi : i ∉ S) : nnfLeafCountVar i F = 0 := by
-  rw [leafSizeIn_nnfToDeMorgan_eq_sum, ← sum_nnfLeafCountVar F] at h
+  rw [leafSizeIn_toFormula_eq_sum, ← sum_nnfLeafCountVar F] at h
   have hcompl : ∑ j ∈ Sᶜ, nnfLeafCountVar j F = 0 := by
-    have hadd := Finset.sum_add_sum_compl S (fun j => nnfLeafCountVar j F)
-    omega
+    have := Finset.sum_add_sum_compl S (fun j => nnfLeafCountVar j F); omega
   exact Finset.sum_eq_zero_iff.1 hcompl i (Finset.mem_compl.2 hi)
 
 theorem dependsOn_nnf_of_leafCount_zero {n : ℕ} {S : Finset (Fin n)} {F : DMFormula n}
@@ -1580,17 +1082,13 @@ theorem dependsOn_nnf_of_leafCount_zero {n : ℕ} {S : Finset (Fin n)} {F : DMFo
   intro x y hxy
   induction F with
   | const _ => simp
-  | lit j p =>
+  | lit j _ =>
     simp only [DMFormula.eval_lit]
     by_cases hj : j ∈ S
     · rw [hxy j hj]
     · have := h j hj; simp [nnfLeafCountVar] at this
-  | and A B ihA ihB =>
-    simp only [DMFormula.eval_and]
-    rw [ihA (fun i hi => by have := h i hi; simp only [nnfLeafCountVar] at this; omega),
-      ihB (fun i hi => by have := h i hi; simp only [nnfLeafCountVar] at this; omega)]
-  | or A B ihA ihB =>
-    simp only [DMFormula.eval_or]
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
+    simp only [DMFormula.eval_and, DMFormula.eval_or]
     rw [ihA (fun i hi => by have := h i hi; simp only [nnfLeafCountVar] at this; omega),
       ihB (fun i hi => by have := h i hi; simp only [nnfLeafCountVar] at this; omega)]
 
@@ -1606,7 +1104,7 @@ theorem canonWithTable_spec {n v cap : ℕ} (hv : 1 ≤ v)
       canonLeafSize v (buildMinNnfTable v cap) (nnfToTokens G) = Boolean.formulaSize G.eval ∧
       H.eval = G.eval ∧
       H.leafSize = Boolean.formulaSize G.eval ∧
-      ((∃ c, H = .const c) ∨ H.NoConst) ∧
+      H.IsConstOrNoConst ∧
       ∀ i : Fin n, nnfLeafCountVar i H ≠ 0 → i.val ∈ varsOfNnfToks (nnfToTokens G) := by
   set vs := varsOfNnfToks (nnfToTokens G) with hvs_def
   have hvs_len : vs.length ≤ v :=
@@ -1614,298 +1112,120 @@ theorem canonWithTable_spec {n v cap : ℕ} (hv : 1 ≤ v)
   let locMap : Fin n → Fin v := fun i =>
     if h : vs.idxOf i.val < v then ⟨vs.idxOf i.val, h⟩ else ⟨0, hv⟩
   have hlocMap_mem : ∀ i : Fin n, i.val ∈ vs → (locMap i).val = vs.idxOf i.val := fun i hi => by
-    have hlt : vs.idxOf i.val < v := (List.idxOf_lt_length_of_mem hi).trans_le hvs_len
-    simp [locMap, hlt]
+    simp [locMap, (List.idxOf_lt_length_of_mem hi).trans_le hvs_len]
   let Gloc : DMFormula v := nnfRename locMap G
   have hGloc_toks : renameNnfToks vs (nnfToTokens G) = nnfToTokens Gloc :=
     nnfToTokens_rename_eq locMap G (fun idx => vs.idxOf idx) fun i hi =>
       (hlocMap_mem i (by_contra fun hnot => hi (nnfLeafCountVar_eq_zero_of_not_mem_vars hnot))).symm
   by_cases hvs_emp : vs = []
-  · have hdep : DependsOn G.eval (∅ : Finset (Fin n)) :=
-      dependsOn_nnf_of_leafCount_zero fun i _ =>
-        nnfLeafCountVar_eq_zero_of_not_mem_vars (by rw [← hvs_def, hvs_emp]; simp)
-    have hconst : ∃ c : Bool, ∀ x : BitString n, G.eval x = c := by
-      by_cases hn0 : n = 0
-      · subst hn0
-        exact ⟨G.eval Fin.elim0, fun x => congrArg G.eval (funext fun i => i.elim0)⟩
-      · exact ⟨G.eval (fun _ => false), fun x => hdep fun i hi => by simp at hi⟩
-    obtain ⟨c, hc⟩ := hconst
-    have hfs0 : Boolean.formulaSize G.eval = 0 := by
-      rw [show G.eval = fun _ => c from funext hc, formulaSize_const]
-    have hGloc_tt : nnfTruthTable v (nnfToTokens Gloc) =
-        nnfTruthTable v (nnfToTokens (.const c : DMFormula v)) :=
-      nnfTruthTable_eq_of_eval_eq (funext fun y => by simp [Gloc, eval_nnfRename, hc])
-    obtain ⟨e, he_mem, he_tt, he_sz⟩ := exists_mem_buildMinNnfTable_le hv hcap
-      (.const c : DMFormula v) (by simp)
-    obtain ⟨Ge, hGe_tok, hGe_tt, hGe_sz, _, hGe_cf⟩ := validMinEntry_buildMinNnfTable hv e he_mem
-    have hGe_const : Ge = .const c := by
-      rcases hGe_cf with ⟨d, rfl⟩ | hcf
-      · exact congrArg DMFormula.const (congrFun (eval_eq_of_nnfTruthTable_eq
-          (hGe_tt.symm.trans he_tt)) (fun _ => false))
-      · have := hcf.one_le_leafSize
-        simp at he_sz
-        omega
+  · have hG0 : G.leafSize = 0 := (sum_nnfLeafCountVar G).symm.trans <|
+      Finset.sum_eq_zero fun i _ => nnfLeafCountVar_eq_zero_of_not_mem_vars
+        ((hvs_def.symm.trans hvs_emp).symm ▸ List.not_mem_nil)
+    obtain ⟨c, hc⟩ := (nnfSimplify_isConstOrNoConst G).leafSize_eq_zero_iff.1
+      (Nat.le_zero.1 ((leafSize_nnfSimplify_le G).trans_eq hG0))
+    have hGev : G.eval = fun _ => c := funext fun x => (eval_nnfSimplify G x).symm.trans (hc ▸ rfl)
+    have hGloc_tt := nnfTruthTable_eq_of_eval_eq (A := Gloc) (B := .const c)
+      (funext fun y => by simp [Gloc, eval_nnfRename, hGev])
+    obtain ⟨e, he_mem, he_tt, he_sz⟩ :=
+      exists_mem_buildMinNnfTable_le hv hcap (.const c : DMFormula v) (by simp)
+    obtain ⟨Ge, hGe_tok, hGe_tt, hGe_sz, _, hGe_cf⟩ :=
+      validMinEntry_buildMinNnfTableUpTo hv e he_mem
+    have he0 : e.leafSz = 0 := Nat.le_zero.1 (by simpa using he_sz)
+    obtain ⟨d, rfl⟩ := hGe_cf.leafSize_eq_zero_iff.1 (hGe_sz.symm.trans he0)
+    obtain rfl : d = c :=
+      congrFun (eval_eq_of_nnfTruthTable_eq (hGe_tt.symm.trans he_tt)) (fun _ => false)
     have hfind := find?_buildMinNnfTable_eq_some he_mem (he_tt.trans hGloc_tt.symm)
-    refine ⟨.const c, ?_, ?_, funext fun x => by simp [hc x], by simp [hfs0], Or.inl ⟨c, rfl⟩,
-      fun i hi => by simp [nnfLeafCountVar] at hi⟩
-    · simp only [canonWithTable, ← hvs_def, hGloc_toks, hfind, hGe_tok, hGe_const]
-      cases c <;> rfl
-    · simp only [canonLeafSize, ← hvs_def, hGloc_toks, hfind, hfs0]
-      simp at he_sz
-      omega
-  · obtain ⟨v0, vs', hvs_cons⟩ := List.exists_cons_of_ne_nil hvs_emp
-    have hv0_lt : v0 < n := mem_varsOfNnfToks_of_nnfToTokens (by rw [← hvs_def, hvs_cons]; simp)
+    refine ⟨.const d, ?_,
+      by simp only [canonLeafSize, ← hvs_def, hGloc_toks, hfind, hGev, formulaSize_const, he0],
+      hGev.symm, by simp [hGev, formulaSize_const], Or.inl ⟨d, rfl⟩,
+      fun _ hi => by simp [nnfLeafCountVar] at hi⟩
+    simp only [canonWithTable, ← hvs_def, hGloc_toks, hfind, hGe_tok]
+    cases d <;> rfl
+  · obtain ⟨v0, _, hvs_cons⟩ := List.exists_cons_of_ne_nil hvs_emp
+    have hv0_lt : v0 < n :=
+      mem_varsOfNnfToks_of_nnfToTokens ((hvs_def.symm.trans hvs_cons).symm ▸ List.mem_cons_self ..)
     let globMap : Fin v → Fin n := fun j =>
       if h : j.val < vs.length then
         ⟨vs[j.val], mem_varsOfNnfToks_of_nnfToTokens (List.getElem_mem h)⟩
       else ⟨v0, hv0_lt⟩
-    have hglob_loc : ∀ i : Fin n, i.val ∈ vs → globMap (locMap i) = i := fun i hi => by
-      have hidx_lt : vs.idxOf i.val < vs.length := List.idxOf_lt_length_of_mem hi
-      have hloc : (locMap i).val = vs.idxOf i.val := hlocMap_mem i hi
-      ext
-      simp only [globMap, hloc, hidx_lt, ↓reduceDIte, List.getElem_idxOf]
     let S : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i.val ∈ vs
     have hG_dep : DependsOn G.eval S := dependsOn_nnf_of_leafCount_zero fun i hi =>
       nnfLeafCountVar_eq_zero_of_not_mem_vars (by simpa [S, ← hvs_def] using hi)
-    have hpull : ∀ (F : DMFormula v), F.eval = Gloc.eval → (nnfRename globMap F).eval = G.eval := by
-      intro F hF
-      funext x
-      simp only [eval_nnfRename, hF, Gloc]
-      exact hG_dep fun i hi => by
-        simp only [Function.comp_apply, hglob_loc i (by simpa [S] using hi)]
+    have hpull (F : DMFormula v) (hF : F.eval = Gloc.eval) : (nnfRename globMap F).eval = G.eval :=
+      funext fun x => (eval_nnfRename _ _ _).trans <| (congrFun hF _).trans <|
+        (eval_nnfRename _ _ _).trans <| hG_dep fun i hi => congrArg x <| Fin.ext <| by
+          have himem : i.val ∈ vs := by simpa [S] using hi
+          simp [globMap, hlocMap_mem i himem, List.idxOf_lt_length_of_mem himem]
     obtain ⟨Fmin, hFmin_comp, hFmin_sz⟩ := exists_computes_leafSize_eq G.eval
-    let Mloc : DMFormula v := nnfRename locMap (nnfOfDeMorgan Fmin)
-    have hMloc_sz : Mloc.leafSize = Boolean.formulaSize G.eval := by
-      rw [leafSize_nnfRename, leafSize_nnfOfDeMorgan, hFmin_sz]
-    have hMloc_ev : Mloc.eval = Gloc.eval := funext fun y => by
-      simp only [Mloc, Gloc, eval_nnfRename, eval_nnfOfDeMorgan]
-      exact hFmin_comp (y ∘ locMap)
+    let Mloc : DMFormula v := nnfRename locMap (DMFormula.ofFormula Fmin)
+    have hMloc_sz : Mloc.leafSize ≤ Boolean.formulaSize G.eval :=
+      (leafSize_nnfRename _ _).trans_le ((DMFormula.leafSize_ofFormula_le Fmin).trans_eq hFmin_sz)
+    have hMloc_ev : Mloc.eval = Gloc.eval := funext fun y =>
+      (eval_nnfRename _ _ y).trans <|
+        (DMFormula.eval_ofFormula Fmin _).trans <| (hFmin_comp _).trans (eval_nnfRename _ _ y).symm
     obtain ⟨e, he_mem, he_tt, he_sz⟩ := exists_mem_buildMinNnfTable_le hv hcap Mloc
-      (hMloc_sz.le.trans ((formulaSize_eval_le_dm G).trans hGv))
-    have he_tt_Gloc : e.tt = nnfTruthTable v (nnfToTokens Gloc) :=
-      he_tt.trans (nnfTruthTable_eq_of_eval_eq hMloc_ev)
-    obtain ⟨Ge, hGe_tok, hGe_tt, hGe_sz, _, hGe_cf⟩ := validMinEntry_buildMinNnfTable hv e he_mem
-    have hGe_ev_Gloc : Ge.eval = Gloc.eval :=
-      eval_eq_of_nnfTruthTable_eq (hGe_tt.symm.trans he_tt_Gloc)
-    let H : DMFormula n := nnfRename globMap Ge
-    have hH_ev : H.eval = G.eval := hpull Ge hGe_ev_Gloc
-    have hfs_le_H : Boolean.formulaSize G.eval ≤ H.leafSize :=
-      hH_ev ▸ formulaSize_eval_le_dm H
-    have hH_sz_Ge : H.leafSize = Ge.leafSize := leafSize_nnfRename globMap Ge
-    have hGe_sz_eq : Ge.leafSize = Boolean.formulaSize G.eval := by omega
+      (hMloc_sz.trans ((formulaSize_eval_le_dm G).trans hGv))
+    have he_tt_Gloc := he_tt.trans (nnfTruthTable_eq_of_eval_eq hMloc_ev)
+    obtain ⟨Ge, hGe_tok, hGe_tt, hGe_sz, _, hGe_cf⟩ :=
+      validMinEntry_buildMinNnfTableUpTo hv e he_mem
+    have hGe_ev_Gloc := eval_eq_of_nnfTruthTable_eq (hGe_tt.symm.trans he_tt_Gloc)
+    have hH_ev : (nnfRename globMap Ge).eval = G.eval := hpull Ge hGe_ev_Gloc
+    have hGe_sz_eq : Ge.leafSize = Boolean.formulaSize G.eval :=
+      le_antisymm (by omega) ((hH_ev ▸ formulaSize_eval_le_dm _).trans_eq (leafSize_nnfRename _ _))
     let Sloc : Finset (Fin v) := Finset.univ.filter fun j : Fin v => j.val < vs.length
-    have hGloc_dep : DependsOn Gloc.eval Sloc := fun y₁ y₂ hy => by
-      simp only [Gloc, eval_nnfRename]
-      exact hG_dep fun i hi => by
-        have himem : i.val ∈ vs := by simpa [S] using hi
-        have hlt : (locMap i).val < vs.length := by
-          rw [hlocMap_mem i himem]
-          exact List.idxOf_lt_length_of_mem himem
-        exact hy (locMap i) (by simp [Sloc, hlt])
-    have hGe_min : Ge.leafSize = Boolean.formulaSize Gloc.eval := by
-      refine le_antisymm ?_ (hGe_ev_Gloc ▸ formulaSize_eval_le_dm Ge)
-      rw [hGe_sz_eq]
-      obtain ⟨F1, hF1c, hF1sz⟩ := exists_computes_leafSize_eq Gloc.eval
-      let K : DMFormula n := nnfRename globMap (nnfOfDeMorgan F1)
-      have hKc : K.eval = G.eval :=
-        hpull (nnfOfDeMorgan F1) (funext fun y => (eval_nnfOfDeMorgan F1 y).trans (hF1c y))
-      have hKsz : K.leafSize = Boolean.formulaSize Gloc.eval := by
-        rw [leafSize_nnfRename, leafSize_nnfOfDeMorgan, hF1sz]
-      exact hKsz ▸ hKc ▸ formulaSize_eval_le_dm K
-    have hGe_inSloc : (nnfToDeMorgan Ge).leafSizeIn Sloc = Ge.leafSize := by
-      have h := leafSizeIn_eq_leafSize_of_dependsOn hGloc_dep (F := nnfToDeMorgan Ge)
-        (fun y => (eval_nnfToDeMorgan Ge y).trans (congrFun hGe_ev_Gloc y))
-        ((leafSize_nnfToDeMorgan Ge).trans hGe_min)
-      rwa [leafSize_nnfToDeMorgan] at h
+    have hGe_inSloc : Ge.toFormula.leafSizeIn Sloc = Ge.leafSize := by
+      have hGloc_dep : DependsOn Gloc.eval Sloc := fun y₁ y₂ hy => by
+        rw [eval_nnfRename, eval_nnfRename]
+        exact hG_dep fun i hi => hy (locMap i) (by
+          have himem : i.val ∈ vs := by simpa [S] using hi
+          simp [Sloc, hlocMap_mem i himem, List.idxOf_lt_length_of_mem himem])
+      have hGe_min : Ge.leafSize = Boolean.formulaSize Gloc.eval :=
+        le_antisymm (by
+          obtain ⟨F1, hF1c, hF1sz⟩ := exists_computes_leafSize_eq Gloc.eval
+          have hKc := hpull (DMFormula.ofFormula F1)
+            (funext fun y => (DMFormula.eval_ofFormula F1 y).trans (hF1c y))
+          exact hGe_sz_eq ▸ (hKc ▸ formulaSize_eval_le_dm _).trans
+            ((leafSize_nnfRename _ _).trans_le
+              ((DMFormula.leafSize_ofFormula_le F1).trans_eq hF1sz)))
+          (hGe_ev_Gloc ▸ formulaSize_eval_le_dm Ge)
+      simpa only [DMFormula.leafSize_toFormula] using leafSizeIn_eq_leafSize_of_dependsOn hGloc_dep
+        (F := Ge.toFormula)
+        (fun y => (DMFormula.eval_toFormula Ge y).trans (congrFun hGe_ev_Gloc y))
+        ((DMFormula.leafSize_toFormula Ge).trans hGe_min)
     have hGe_vars_lt : ∀ j : Fin v, nnfLeafCountVar j Ge ≠ 0 → j.val < vs.length := fun j hj =>
       by_contra fun hnot =>
         hj (nnfLeafCountVar_eq_zero_of_leafSizeIn_eq hGe_inSloc (by simp [Sloc, hnot]))
-    have hunren : unrenameNnfToks vs e.toks = nnfToTokens H := by
-      rw [hGe_tok]
-      refine nnfToTokens_rename_eq globMap Ge (fun idx => vs.getD idx 0) fun j hj => ?_
-      simp [globMap, hGe_vars_lt j hj, List.getD_eq_getElem?_getD]
     have hfind := find?_buildMinNnfTable_eq_some he_mem he_tt_Gloc
-    have hH_cf : (∃ c, H = .const c) ∨ H.NoConst :=
-      hGe_cf.imp (fun ⟨c, hc⟩ => ⟨c, by simp [H, hc, nnfRename]⟩) fun hcf => by
-        have hren : ∀ (F : DMFormula v), F.NoConst → (nnfRename globMap F).NoConst := by
-          intro F hF
-          induction F with
-          | const _ => exact hF.elim
-          | lit _ _ => trivial
-          | and _ _ ihA ihB | or _ _ ihA ihB => exact ⟨ihA hF.1, ihB hF.2⟩
-        exact hren Ge hcf
-    have hH_vars : ∀ i : Fin n, nnfLeafCountVar i H ≠ 0 → i.val ∈ vs := fun i hi => by
-      have haux : ∀ (F : DMFormula v),
-          (∀ j : Fin v, nnfLeafCountVar j F ≠ 0 → j.val < vs.length) →
-          nnfLeafCountVar i (nnfRename globMap F) ≠ 0 → i.val ∈ vs := by
-        intro F
-        induction F with
-        | const _ => intro _ h0; exact absurd h0 (by simp [nnfRename, nnfLeafCountVar])
-        | lit j _ =>
-          intro hlt hne
-          have hgi : globMap j = i := by simpa [nnfRename, nnfLeafCountVar] using hne
-          rw [← hgi]
-          simp [globMap, hlt j (by simp [nnfLeafCountVar])]
-        | and A B ihA ihB | or A B ihA ihB =>
-          intro hlt hne
-          simp only [nnfRename, nnfLeafCountVar] at hne
-          by_cases hA : nnfLeafCountVar i (nnfRename globMap A) ≠ 0
-          · exact ihA (fun j hj => hlt j (by simp only [nnfLeafCountVar]; omega)) hA
-          · exact ihB (fun j hj => hlt j (by simp only [nnfLeafCountVar]; omega)) (by omega)
-      exact haux Ge hGe_vars_lt hi
-    refine ⟨H, ?_, ?_, hH_ev, by omega, hH_cf, hH_vars⟩
-    · simpa only [canonWithTable, ← hvs_def, hGloc_toks, hfind] using hunren
-    · simp only [canonLeafSize, ← hvs_def, hGloc_toks, hfind, hGe_sz, hGe_sz_eq]
-
-/-- Block-size parameter `k = Θ(log n / log log n)` ensuring `2 ^ (2 k) ≤ n + 4`,
-`3 ^ (2 k) ≤ n + 16`, and `(4 k + 5) ^ (4 k + 1) ≤ n + 64` for large `n`. -/
-@[expose]
-def talK (n : ℕ) : ℕ :=
-  max 1 (Nat.log 2 (n + 4) / (32 * (Nat.log 2 (Nat.log 2 (n + 4) + 2) + 1)))
-
-/-- Per-round restriction exponent `a = max 1 (3 * log₂ k / 8)`, giving `p_step = 2 ^ (-a)`. -/
-@[expose]
-def talA (n : ℕ) : ℕ :=
-  max 1 (3 * Nat.log 2 (talK n) / 8)
-
-/-- Final surviving-variable target `m = (Nat.nthRoot q n) ^ 2 ≈ n ^ (2 / q)`. -/
-@[expose]
-def talM (q n : ℕ) : ℕ :=
-  (Nat.nthRoot q n) ^ 2
-
-/-- Shrinkage stop threshold `n_stop = 200 * m * k ^ 5`. -/
-@[expose]
-def talStop (q n : ℕ) : ℕ :=
-  200 * talM q n * (talK n) ^ 5
-
-/-- Computable Boolean check for the subcubic leaf-size bound
-`x.2.leafSize ^ q ≤ x.1 ^ (3 * q - 16)`. -/
-@[expose]
-def talGuardBool (q : ℕ) (x : Σ n, Formula signature n) : Bool :=
-  decide ((leafCountToks (formulaToksToNnf (deMorganTokens x.2))) ^ q ≤ x.1 ^ (3 * q - 16))
-
-theorem talGuardBool_eq_leafSize (q : ℕ) (x : Σ n, Formula signature n) :
-    talGuardBool q x = true ↔ x.2.leafSize ^ q ≤ x.1 ^ (3 * q - 16) := by
-  unfold talGuardBool
-  rw [formulaToksToNnf_eq, leafCountToks_nnfToTokens, leafSize_nnfOfDeMorgan, decide_eq_true_eq]
-
-theorem two_mul_talK_le_log (n : ℕ) :
-    2 * talK n ≤ Nat.log 2 (n + 4) := by
-  unfold talK
-  set ℓ := Nat.log 2 (n + 4)
-  have hℓ2 : 2 ≤ ℓ := by
-    have : 2 ^ 2 ≤ n + 4 := by omega
-    exact Nat.le_log_of_pow_le (by decide) this
-  set d := 32 * (Nat.log 2 (ℓ + 2) + 1)
-  have hd : 32 ≤ d := by dsimp [d]; omega
-  rcases le_total 1 (ℓ / d) with h | h
-  · rw [max_eq_right h]
-    have hdiv : ℓ / d ≤ ℓ / 32 := Nat.div_le_div_left hd (by omega)
-    omega
-  · rw [max_eq_left h]; omega
-
-theorem two_pow_two_mul_talK_le (n : ℕ) :
-    2 ^ (2 * talK n) ≤ n + 4 :=
-  (Nat.pow_le_pow_right (by decide) (two_mul_talK_le_log n)).trans
-    (Nat.pow_log_le_self 2 (by omega))
-
-private theorem four_mul_talK_le_log16 (n : ℕ) :
-    4 * talK n ≤ Nat.log 2 (n + 16) := by
-  unfold talK
-  set ℓ := Nat.log 2 (n + 4)
-  have hℓ16 : 4 ≤ Nat.log 2 (n + 16) :=
-    Nat.le_log_of_pow_le (by decide) (show 2 ^ 4 ≤ n + 16 by omega)
-  have hℓ_le : ℓ ≤ Nat.log 2 (n + 16) := Nat.log_mono_right (by omega)
-  set d := 32 * (Nat.log 2 (ℓ + 2) + 1)
-  have hd : 32 ≤ d := by dsimp [d]; omega
-  rcases le_total 1 (ℓ / d) with h | h
-  · rw [max_eq_right h]
-    have hdiv : ℓ / d ≤ ℓ / 32 := Nat.div_le_div_left hd (by omega)
-    omega
-  · rw [max_eq_left h]; omega
-
-theorem three_pow_two_mul_talK_le (n : ℕ) :
-    3 ^ (2 * talK n) ≤ n + 16 := by
-  calc 3 ^ (2 * talK n) ≤ 4 ^ (2 * talK n) := Nat.pow_le_pow_left (by decide) _
-    _ = (2 ^ 2) ^ (2 * talK n) := by norm_num
-    _ = 2 ^ (4 * talK n) := by rw [← pow_mul, show 2 * (2 * talK n) = 4 * talK n by ring]
-    _ ≤ 2 ^ Nat.log 2 (n + 16) := Nat.pow_le_pow_right (by decide) (four_mul_talK_le_log16 n)
-    _ ≤ n + 16 := Nat.pow_log_le_self 2 (by omega)
-
-theorem talK_le (n : ℕ) : talK n ≤ n + 4 := by
-  have h := two_pow_two_mul_talK_le n
-  have hlt : 2 * talK n < 2 ^ (2 * talK n) := Nat.lt_two_pow_self
-  omega
-
-private theorem talA_le_log (n : ℕ) : talA n ≤ max 1 (Nat.log 2 (talK n)) := by
-  unfold talA; omega
-
-theorem two_pow_talA_le (n : ℕ) : 2 ^ talA n ≤ 2 * talK n := by
-  have h1 : 1 ≤ talK n := le_max_left _ _
-  have ha := talA_le_log n
-  rcases le_total 1 (Nat.log 2 (talK n)) with h | h
-  · rw [max_eq_right h] at ha
-    calc 2 ^ talA n ≤ 2 ^ Nat.log 2 (talK n) := Nat.pow_le_pow_right (by decide) ha
-      _ ≤ talK n := Nat.pow_log_le_self 2 (by omega)
-      _ ≤ 2 * talK n := by omega
-  · rw [max_eq_left h] at ha
-    calc 2 ^ talA n ≤ 2 ^ 1 := Nat.pow_le_pow_right (by decide) ha
-      _ = 2 := rfl
-      _ ≤ 2 * talK n := by omega
-
-theorem encList_nnfToks_le_of_bound {stk : List (List NnfTok)} {M B : ℕ}
-    (hlen : (stk.map List.length).sum ≤ M) (hstk : stk.length ≤ M)
-    (htok : ∀ l ∈ stk, ∀ t ∈ l, (encNnfTok t).length ≤ B) :
-    (encList encNnfToks stk).length ≤ M * (2 * (M * (2 * B + 1)) + 1) := by
-  refine (length_encList_le encNnfToks stk (b := M * (2 * B + 1)) fun l hl => ?_).trans
-    (Nat.mul_le_mul_right _ hstk)
-  have hl_len : l.length ≤ M :=
-    (List.le_sum_of_mem (List.mem_map.2 ⟨l, hl, rfl⟩)).trans hlen
-  exact (length_encList_le encNnfTok l (b := B) (htok l hl)).trans
-    (Nat.mul_le_mul_right _ hl_len)
+    refine ⟨nnfRename globMap Ge, ?_,
+      by simp only [canonLeafSize, ← hvs_def, hGloc_toks, hfind, hGe_sz, hGe_sz_eq],
+      hH_ev, (leafSize_nnfRename globMap Ge).trans hGe_sz_eq,
+      isConstOrNoConst_nnfRename globMap hGe_cf, fun i hi => ?_⟩
+    · simp only [canonWithTable, ← hvs_def, hGloc_toks, hfind, hGe_tok]
+      exact nnfToTokens_rename_eq globMap Ge (fun idx => vs.getD idx 0) fun j hj => by
+        simp [globMap, hGe_vars_lt j hj, List.getD_eq_getElem?_getD]
+    · obtain ⟨j, rfl, hj⟩ := exists_of_nnfLeafCountVar_nnfRename_ne_zero globMap hi
+      simp [globMap, hGe_vars_lt j hj]
 
 private theorem mkBinNnfToks_bounds (isOr : Bool) {M : ℕ} (h11 : 11 ≤ M)
     {a b : List NnfTok}
     (ha : ∀ t ∈ a, (encNnfTok t).length ≤ M) (hb : ∀ t ∈ b, (encNnfTok t).length ≤ M) :
     let res := if isOr then mkOrNnfToks a b else mkAndNnfToks a b
     res.length ≤ a.length + b.length + 1 ∧ ∀ t ∈ res, (encNnfTok t).length ≤ M := by
-  have hconst : ∀ tag : ℕ, tag ≤ 5 → (encNnfTok ⟨tag, 0⟩).length ≤ M := fun tag ht => by
-    rw [length_encNnfTok]
-    simp only [Nat.size_zero]
-    omega
-  cases isOr
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨?_, fun t ht => ?_⟩
-    · unfold mkAndNnfToks
+  have hconst : ∀ tag ≤ 5, (encNnfTok ⟨tag, 0⟩).length ≤ M := fun tag ht => by
+    rw [length_encNnfTok]; simp only [Nat.size_zero]; omega
+  cases isOr <;> simp only [Bool.false_eq_true, ↓reduceIte, mkAndNnfToks, mkOrNnfToks] <;>
+  · refine ⟨by
       split_ifs <;>
-        (try simp only [List.length_cons, List.length_nil, List.length_append]) <;> omega
-    · unfold mkAndNnfToks at ht
-      split_ifs at ht
-      · rw [List.mem_singleton] at ht
-        exact ht ▸ hconst 2 (by omega)
-      · exact hb t ht
-      · rw [List.mem_singleton] at ht
-        exact ht ▸ hconst 2 (by omega)
-      · exact ha t ht
-      · rcases List.mem_cons.1 ht with rfl | ht'
-        · exact hconst 4 (by omega)
-        · exact (List.mem_append.1 ht').elim (ha t) (hb t)
-  · simp only [↓reduceIte]
-    refine ⟨?_, fun t ht => ?_⟩
-    · unfold mkOrNnfToks
-      split_ifs <;>
-        (try simp only [List.length_cons, List.length_nil, List.length_append]) <;> omega
-    · unfold mkOrNnfToks at ht
-      split_ifs at ht
-      · rw [List.mem_singleton] at ht
-        exact ht ▸ hconst 3 (by omega)
-      · exact hb t ht
-      · rw [List.mem_singleton] at ht
-        exact ht ▸ hconst 3 (by omega)
-      · exact ha t ht
-      · rcases List.mem_cons.1 ht with rfl | ht'
-        · exact hconst 5 (by omega)
-        · exact (List.mem_append.1 ht').elim (ha t) (hb t)
+        (try simp only [List.length_cons, List.length_nil, List.length_append]) <;> omega,
+      fun t ht => ?_⟩
+    split_ifs at ht
+    · exact (List.mem_singleton.1 ht) ▸ hconst _ (by decide)
+    · exact hb t ht
+    · exact (List.mem_singleton.1 ht) ▸ hconst _ (by decide)
+    · exact ha t ht
+    · rcases List.mem_cons.1 ht with rfl | ht'
+      · exact hconst _ (by decide)
+      · exact (List.mem_append.1 ht').elim (ha t) (hb t)
 
 private theorem simplifyNnfStep_foldl_bounds (l : List NnfTok) {M : ℕ} (h11 : 11 ≤ M)
     (hl : ∀ t ∈ l, (encNnfTok t).length ≤ M) :
@@ -1916,12 +1236,9 @@ private theorem simplifyNnfStep_foldl_bounds (l : List NnfTok) {M : ℕ} (h11 : 
       (res.map List.length).sum ≤ (stk.map List.length).sum + l.length ∧
       ∀ a ∈ res, ∀ t ∈ a, (encNnfTok t).length ≤ M := by
   induction l with
-  | nil =>
-    intro stk htok
-    exact ⟨le_rfl, le_rfl, htok⟩
+  | nil => intro stk htok; exact ⟨le_rfl, le_rfl, htok⟩
   | cons tok rest ih =>
     intro stk htok
-    have ht0 := hl tok (List.mem_cons_self ..)
     have hstep : (simplifyNnfStep stk tok).length ≤ stk.length + 1 ∧
         ((simplifyNnfStep stk tok).map List.length).sum ≤ (stk.map List.length).sum + 1 ∧
         ∀ a ∈ simplifyNnfStep stk tok, ∀ t ∈ a, (encNnfTok t).length ≤ M := by
@@ -1931,8 +1248,7 @@ private theorem simplifyNnfStep_foldl_bounds (l : List NnfTok) {M : ℕ} (h11 : 
             | _ => stk
           next.length ≤ stk.length + 1 ∧
           (next.map List.length).sum ≤ (stk.map List.length).sum + 1 ∧
-          ∀ c ∈ next, ∀ t ∈ c, (encNnfTok t).length ≤ M := by
-        intro isOr
+          ∀ c ∈ next, ∀ t ∈ c, (encNnfTok t).length ≤ M := fun isOr => by
         cases stk with
         | nil => exact ⟨Nat.le_succ _, Nat.le_succ _, htok⟩
         | cons a r =>
@@ -1953,16 +1269,12 @@ private theorem simplifyNnfStep_foldl_bounds (l : List NnfTok) {M : ℕ} (h11 : 
       · exact hbin true
       · refine ⟨by simp, by simp; omega, fun c hc t ht => ?_⟩
         rcases List.mem_cons.1 hc with rfl | hc'
-        · rw [List.mem_singleton] at ht
-          exact ht ▸ ht0
+        · exact (List.mem_singleton.1 ht) ▸ hl tok (List.mem_cons_self ..)
         · exact htok c hc' t ht
     obtain ⟨h1, h2, h3⟩ := ih (fun x hx => hl x (List.mem_cons_of_mem _ hx))
       (simplifyNnfStep stk tok) hstep.2.2
-    refine ⟨?_, ?_, h3⟩
-    · simp only [List.foldl_cons, List.length_cons]
-      omega
-    · simp only [List.foldl_cons, List.length_cons]
-      omega
+    exact ⟨by simp only [List.foldl_cons, List.length_cons]; omega,
+      by simp only [List.foldl_cons, List.length_cons]; omega, h3⟩
 
 theorem simplifyNnfStep_bounds (l : List NnfTok) (B : ℕ)
     (hl : ∀ t ∈ l, (encNnfTok t).length ≤ B) :
