@@ -59,7 +59,7 @@ variable {π : Type} (d : Desc) (look : π × ℕ → Option ℕ)
 
 /-- A step of the machine described by `d`, asking the oracle `look p` for the symbol under the
 input head at position `c.1.inputPos`, and appending the emitted symbol to the output `c.2`. -/
-def lookStep (p : π) (c : SCfg × List ℕ) : SCfg × List ℕ :=
+@[expose] def lookStep (p : π) (c : SCfg × List ℕ) : SCfg × List ℕ :=
   ((stepWith d c.1 (look (p, c.1.inputPos))).1,
     c.2 ++ (stepWith d c.1 (look (p, c.1.inputPos))).2.toList)
 
