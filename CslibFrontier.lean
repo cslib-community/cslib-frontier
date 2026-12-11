@@ -13383,7 +13383,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Boun
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveJointZero
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedStepCost
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Bounded
-public import CslibFrontier.Crypto.Primitives.PRP.StrongSwitchingConcrete
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Comparison
