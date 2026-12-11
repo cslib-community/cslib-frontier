@@ -15,6 +15,17 @@ public import CslibFrontier.Computability.Circuit.Quantum.Basic
 A sum of squared norms bounds the combined effect of a family of operations on a state.
 `Cslib.Quantum.sum_norm_sq_place_sub_kronecker_le` lifts such a bound on gate differences
 to a larger register, with an arbitrary finite reference system.
+
+## Main definitions
+
+* `Cslib.Quantum.SumSqBound` bounds the sum of squared output norms of a family of operators.
+
+## Main results
+
+* `Cslib.Quantum.SumSqBound.kronecker_one` and `Cslib.Quantum.SumSqBound.submatrix` preserve
+  the bound under extension by the identity and reindexing by an equivalence.
+* `Cslib.Quantum.sum_norm_sq_place_sub_kronecker_le` lifts a gate-difference bound to selected
+  wires with an untouched reference.
 -/
 
 public section
