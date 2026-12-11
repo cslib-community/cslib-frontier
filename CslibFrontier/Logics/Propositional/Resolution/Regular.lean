@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.DecisionTree.Prune
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -22,6 +23,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.CardEmbedding
@@ -1849,12 +1851,14 @@ private theorem resolve_xor_half_cl {V : Type*} [DecidableEq V] {st : List (RawS
       List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
     refine ⟨fun h => ?_, fun h => Or.inl (h.elim (fun heq => ⟨by simp [heq], by simp [heq]⟩)
       fun htl => ⟨by simp [htl], fun heq => hu lit htl (by rw [heq])⟩)⟩
-    rcases h with ⟨(rfl | rfl) | htl, hne⟩ | ⟨rfl | rfl, hne⟩ <;> simp_all
+    rcases h with ⟨(rfl | rfl) | htl, hne⟩ | ⟨rfl | rfl, hne⟩ <;>
+      first | exact absurd rfl hne | exact Or.inl rfl | exact Or.inr htl
   · simp only [↓reduceIte, hcl, hcr, xorFalseClause, xorTrueClause,
       List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
     refine ⟨fun h => ?_, fun h => Or.inr (h.elim (fun heq => ⟨by simp [heq], by simp [heq]⟩)
       fun htl => ⟨by simp [htl], fun heq => hu lit htl (by rw [heq])⟩)⟩
-    rcases h with ⟨rfl | rfl, hne⟩ | ⟨(rfl | rfl) | htl, hne⟩ <;> simp_all
+    rcases h with ⟨rfl | rfl, hne⟩ | ⟨(rfl | rfl) | htl, hne⟩ <;>
+      first | exact absurd rfl hne | exact Or.inl rfl | exact Or.inr htl
 
 private theorem resolve_xor_pair_raw {V : Type*} [DecidableEq V] {φ : CNF (V × Bool)}
     {st : List (RawStep (V × Bool))} (hval : RawValid φ st) {u : V}
@@ -1937,13 +1941,21 @@ private theorem resolve_xor_pair_raw {V : Type*} [DecidableEq V] {φ : CNF (V ×
       rawExtends_rawClause (rawExtends_trans hext₁₂ hext₂₃) hr₁_lt, Clause.mem_resolvent]
     simp only [hr₂_cl, hr₁_cl]
     constructor
-    · rintro (⟨rfl | hl, hne⟩ | ⟨rfl | hl, hne⟩) <;> simp_all
+    · rintro (⟨rfl | hl, hne⟩ | ⟨rfl | hl, hne⟩) <;>
+        first | exact absurd rfl hne | exact hl
     · intro hl
       exact Or.inl ⟨Or.inr hl, fun h => hu l hl (by rw [h])⟩
   · intro vs hp
     obtain ⟨hnd, hall⟩ := hr₃_path vs hp
     refine ⟨hnd, fun l hl => ?_⟩
-    rcases hall l hl with rfl | (rfl | h0 | ht) | (rfl | hf | h1) <;> tauto
+    rcases hall l hl with rfl | (rfl | h0 | ht) | (rfl | hf | h1)
+    · exact Or.inl rfl
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h0)))
+    · exact Or.inr (Or.inr (Or.inl ht))
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inl hf)
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h1)))
 
 private def HasXorFalsePair {h : ℕ}
     (st : List (RawStep (PyramidVertex h × Bool))) (v : PyramidVertex h) : Prop :=
@@ -2123,18 +2135,8 @@ private theorem build_vertices_raw {h : ℕ} (k : ℕ) :
       (Finset.nodup_toList _) fun v hv => (Finset.mem_filter.1 (Finset.mem_toList.1 hv)).2
     have hcard_eq : (Finset.univ.filter fun v : PyramidVertex h => v.level < k + 1).card =
         (Finset.univ.filter fun v : PyramidVertex h => v.level < k).card + levelVerts.length := by
-      have hdisj : Disjoint (Finset.univ.filter fun v : PyramidVertex h => v.level < k)
-          (Finset.univ.filter fun v : PyramidVertex h => v.level = k) := by
-        rw [Finset.disjoint_filter]
-        intro x _ hx1 hx2
-        omega
-      have hunion : (Finset.univ.filter fun v : PyramidVertex h => v.level < k + 1) =
-          (Finset.univ.filter fun v : PyramidVertex h => v.level < k) ∪
-            (Finset.univ.filter fun v : PyramidVertex h => v.level = k) := by
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_union, Finset.mem_univ, true_and]
-        omega
-      rw [hunion, Finset.card_union_of_disjoint hdisj, Finset.length_toList]
+      rw [Finset.length_toList]
+      exact Finset.card_filter_eq_add _ (fun _ _ => by omega) (fun _ _ _ => by omega)
     refine ⟨st', hval', by omega, fun v hv => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.1 hv with hlt | heq
     · exact hdone' v (Or.inl hlt)
@@ -3110,16 +3112,16 @@ private theorem pathGrid_shiftBlock_in_block_testBit {r : ℕ} (hr : 0 < r)
       subst hl
       rw [pathGrid_shiftBlock_of_ge P j δ ((j + 1) * r) le_rfl]
       by_cases hir : i < r
-      · have hnot : ¬ (j * r + i ≥ (j + 1) * r) := by nlinarith
+      · have hnot : ¬ (j * r + i ≥ (j + 1) * r) := by nlinarith only [hir]
         simp only [hir, hnot, and_false, decide_false, Bool.false_and, Bool.xor_false]
       · simp only [hir, false_and, decide_false, Bool.false_and, Bool.xor_false]
     | succ d ih =>
       intro l hd hj1 hj2 i
       have hlt_blk : l < (j + 1) * r := by omega
-      have hlt_top : l < 2 ^ (r - 2) * r := by nlinarith
+      have hlt_top : l < 2 ^ (r - 2) * r := by nlinarith only [hlt_blk, hj, hr]
       rw [pathGrid_step (shiftBlock P j δ) hlt_top, pathGrid_step P hlt_top]
       have hdiv : l / r = j := by
-        rw [Nat.div_eq_of_lt_le] <;> nlinarith
+        rw [Nat.div_eq_of_lt_le] <;> nlinarith only [hj1, hlt_blk]
       have hnext := ih (l + 1) (by omega) (by omega) (by omega) i
       have hmod : l = j * r + l % r := by
         have := Nat.div_add_mod l r
@@ -3168,7 +3170,7 @@ private theorem pathGrid_shiftBlock_of_le {r : ℕ} (hr : 0 < r)
     apply eq_of_forall_testBit_lt (pathGrid (shiftBlock P j δ) (j * r)).isLt
       (Nat.xor_lt_two_pow (pathGrid P (j * r)).isLt δ.isLt)
     intro i
-    rw [pathGrid_shiftBlock_in_block_testBit hr P hj δ (j * r) le_rfl (by nlinarith) i.val,
+    rw [pathGrid_shiftBlock_in_block_testBit hr P hj δ (j * r) le_rfl (by nlinarith only []) i.val,
       Nat.testBit_xor]
     have hge : i.val < r ∧ j * r + i.val ≥ j * r := ⟨i.isLt, Nat.le_add_right _ _⟩
     simp only [hge, and_self, decide_true, Bool.true_and]
@@ -3187,7 +3189,7 @@ private theorem pathGrid_shiftBlock_of_le {r : ℕ} (hr : 0 < r)
       | succ d ih =>
         intro k hd hk
         have hklt : k < j * r := by omega
-        have hktop : k < 2 ^ (r - 2) * r := by nlinarith
+        have hktop : k < 2 ^ (r - 2) * r := by nlinarith only [hklt, hj, hr]
         rw [pathGrid_step (shiftBlock P j δ) hktop, pathGrid_step P hktop]
         have hdiv : k / r ≠ j := by
           have : k / r < j := Nat.div_lt_of_lt_mul (by rwa [mul_comm])
@@ -4678,13 +4680,13 @@ private theorem pathGrid_reroutePath_topBlock {r : ℕ} (hr : 0 < r) (P : XorPat
       subst hl
       rw [pathGrid_reroutePath_of_ge P jStar y v_x _ le_rfl]
       by_cases hir : i < r
-      · have hnot : ¬ (jStar * r + i ≥ (jStar + 1) * r) := by nlinarith
+      · have hnot : ¬ (jStar * r + i ≥ (jStar + 1) * r) := by nlinarith only [hir]
         simp only [hir, hnot, and_false, ↓reduceIte]
       · simp only [hir, false_and, ↓reduceIte]
     | succ d ih =>
       intro l hd h1 h2 i
       have hlt_blk : l < (jStar + 1) * r := by omega
-      have hlt_top : l < 2 ^ (r - 2) * r := by nlinarith
+      have hlt_top : l < 2 ^ (r - 2) * r := by nlinarith only [hlt_blk, hj, hr]
       rw [pathGrid_step (reroutePath P jStar y v_x) hlt_top]
       have hstep : (reroutePath P jStar y v_x).steps ⟨l, hlt_top⟩ =
           Bool.xor ((pathGrid P ((jStar + 1) * r)).val.testBit (l % r)) (y.val.testBit (l % r)) :=
@@ -4692,7 +4694,7 @@ private theorem pathGrid_reroutePath_topBlock {r : ℕ} (hr : 0 < r) (P : XorPat
         simp only [reroutePath, not_le.2 hlt_blk, h1, ↓reduceIte]
       have hnext := ih (l + 1) (by omega) (by omega) (by omega) i
       have hmod : l = jStar * r + l % r := by
-        have hdiv : l / r = jStar := by rw [Nat.div_eq_of_lt_le] <;> nlinarith
+        have hdiv : l / r = jStar := by rw [Nat.div_eq_of_lt_le] <;> nlinarith only [h1, hlt_blk]
         have := Nat.div_add_mod l r
         rw [hdiv, mul_comm r jStar] at this
         omega
@@ -4727,7 +4729,7 @@ private theorem pathGrid_reroutePath_topBlock {r : ℕ} (hr : 0 < r) (P : XorPat
   apply Fin.ext
   apply eq_of_forall_testBit_lt (pathGrid (reroutePath P jStar y v_x) (jStar * r)).isLt y.isLt
   intro i
-  rw [hind _ (jStar * r) rfl le_rfl (by nlinarith) i.val]
+  rw [hind _ (jStar * r) rfl le_rfl (by nlinarith only []) i.val]
   have hge : i.val < r ∧ jStar * r + i.val ≥ jStar * r := ⟨i.isLt, Nat.le_add_right _ _⟩
   simp only [hge, and_self, ↓reduceIte]
 
@@ -4746,8 +4748,8 @@ private theorem pathGrid_reroutePath_col {r : ℕ} (hr : 0 < r) (P : XorPath r)
     | succ d ih =>
       intro l hd h1 h2
       have hlt_j : l < jStar * r := by omega
-      have hlt_j1 : l < (jStar + 1) * r := by nlinarith
-      have hlt_top : l < 2 ^ (r - 2) * r := by nlinarith
+      have hlt_j1 : l < (jStar + 1) * r := by nlinarith only [hlt_j]
+      have hlt_top : l < 2 ^ (r - 2) * r := by nlinarith only [hlt_j, hj, hr]
       rw [pathGrid_step (reroutePath P jStar y v_x) hlt_top]
       have hstep : (reroutePath P jStar y v_x).steps ⟨l, hlt_top⟩ = false := by
         by_cases h2r : 2 * r ≤ l
@@ -4762,12 +4764,12 @@ private theorem pathGrid_reroutePath_col {r : ℕ} (hr : 0 < r) (P : XorPath r)
 private theorem pathGrid_reroutePath_r {r : ℕ} (hr : 0 < r) (P : XorPath r)
     {jStar : ℕ} (hj2 : 2 ≤ jStar) (hj : jStar < 2 ^ (r - 2)) (y v_x : Fin (2 ^ r)) :
     pathGrid (reroutePath P jStar y v_x) r = mixMask r r v_x y := by
-  have hr_top : r < 2 ^ (r - 2) * r := by nlinarith
-  have hj_lt1 : r < (jStar + 1) * r := by nlinarith
-  have hj_lt0 : r < jStar * r := by nlinarith
+  have hr_top : r < 2 ^ (r - 2) * r := by nlinarith only [hj2, hj, hr]
+  have hj_lt1 : r < (jStar + 1) * r := by nlinarith only [hj2, hr]
+  have hj_lt0 : r < jStar * r := by nlinarith only [hj2, hr]
   have hr2 : ¬ 2 * r ≤ r := by omega
   rw [pathGrid_step (reroutePath P jStar y v_x) hr_top,
-    pathGrid_reroutePath_col hr P hj2 hj y v_x (r + 1) le_rfl (by nlinarith)]
+    pathGrid_reroutePath_col hr P hj2 hj y v_x (r + 1) le_rfl (by nlinarith only [hj2, hr])]
   have hstep : (reroutePath P jStar y v_x).steps ⟨r, hr_top⟩ =
       Bool.xor (y.val.testBit 0) (v_x.val.testBit 0) := by
     simp only [reroutePath, not_le.2 hj_lt1, not_le.2 hj_lt0, hr2, le_refl r, ↓reduceIte]
@@ -4813,13 +4815,13 @@ private theorem pathGrid_reroutePath_low {r : ℕ} (hr : 0 < r) (P : XorPath r)
     | succ d ih =>
       intro l hd h1 h2
       have hl_lt : l < r := by omega
-      have htop : l < 2 ^ (r - 2) * r := by nlinarith
+      have htop : l < 2 ^ (r - 2) * r := by nlinarith only [hl_lt, hj2, hj, hr]
       rw [pathGrid_step (reroutePath P jStar y v_x) htop,
         ih (l + 1) (by omega) (by omega) (by omega)]
       have hstep : (reroutePath P jStar y v_x).steps ⟨l, htop⟩ =
           Bool.xor (y.val.testBit l) (v_x.val.testBit l) := by
-        have hn1 : ¬ (jStar + 1) * r ≤ l := by nlinarith
-        have hn2 : ¬ jStar * r ≤ l := by nlinarith
+        have hn1 : ¬ (jStar + 1) * r ≤ l := by nlinarith only [hl_lt, hj2, hr]
+        have hn2 : ¬ jStar * r ≤ l := by nlinarith only [hl_lt, hj2, hr]
         have hn3 : ¬ 2 * r ≤ l := by omega
         have hn4 : ¬ r ≤ l := by omega
         simp only [reroutePath, hn1, hn2, hn3, hn4, h1, ↓reduceIte]
@@ -5193,18 +5195,11 @@ private theorem card_xorDagVertex_ge (r : ℕ) (hr10 : 10 ≤ r) :
 
 private theorem card_xorDagVertex_le (r : ℕ) (hr10 : 10 ≤ r) :
     Fintype.card (XorDagVertex r) + 2 ≤ 2 ^ (3 * r) := by
-  rw [card_xorDagVertex]
-  have hr_pow : r ≤ 2 ^ r := Nat.lt_two_pow_self.le
-  have h1 : 2 ^ (r - 2) * r ≤ 2 ^ (r - 2) * 2 ^ r := Nat.mul_le_mul_left _ hr_pow
-  have h2 : 2 ^ (r - 2) * r * 2 ^ r ≤ 2 ^ (3 * r - 2) := by
-    rw [show 3 * r - 2 = (r - 2) + r + r by omega, pow_add, pow_add]
-    exact Nat.mul_le_mul_right _ h1
-  have h3 : 2 ^ (3 * r) = 4 * 2 ^ (3 * r - 2) := by
-    have hr3 : 3 * r = (3 * r - 2) + 2 := by omega
-    rw [hr3, pow_add, mul_comm]; norm_num
-  have h4 : 2 ^ r ≤ 2 ^ (3 * r - 2) := Nat.pow_le_pow_right two_pos (by omega)
-  have h5 : 1 ≤ 2 ^ (3 * r - 2) := Nat.one_le_two_pow
-  rw [add_mul, one_mul]
+  rw [card_xorDagVertex, add_mul, one_mul]
+  have h1 : 2 ^ (r - 2) * r * 2 ^ r ≤ 2 ^ (3 * r - 2) := by nat_log
+  have h2 : 2 ^ r + (2 ^ r - 1) + 2 ≤ 2 ^ (3 * r - 2) :=
+    (Nat.add_le_add_right (Nat.add_le_add_left (Nat.sub_le _ _) _) _).trans (by nat_log)
+  have : (2 ^ (r - 2) * r * 2 ^ r) + (2 ^ r + (2 ^ r - 1) + 2) ≤ 2 ^ (3 * r) := by nat_log
   omega
 
 private theorem stoneBits_le (r : ℕ) (hr10 : 10 ≤ r) : stoneBits r ≤ 12 * r + 8 := by
@@ -5216,16 +5211,7 @@ private theorem stoneBits_le (r : ℕ) (hr10 : 10 ≤ r) : stoneBits r ≤ 12 * 
 private theorem two_pow_stoneBits_ge_bound (r : ℕ) :
     256 * (Fintype.card (XorDagVertex r) + 2) ^ 4 ≤ 2 ^ stoneBits r := by
   rw [stoneBits]
-  have hlog := Nat.le_pow_clog one_lt_two (Fintype.card (XorDagVertex r) + 2)
-  have h4 : (Fintype.card (XorDagVertex r) + 2) ^ 4 ≤
-      (2 ^ Nat.clog 2 (Fintype.card (XorDagVertex r) + 2)) ^ 4 :=
-    Nat.pow_le_pow_left hlog 4
-  rw [← pow_mul, mul_comm _ 4] at h4
-  calc 256 * (Fintype.card (XorDagVertex r) + 2) ^ 4
-      ≤ 2 ^ 8 * 2 ^ (4 * Nat.clog 2 (Fintype.card (XorDagVertex r) + 2)) :=
-        Nat.mul_le_mul_left 256 h4
-    _ = 2 ^ (4 * Nat.clog 2 (Fintype.card (XorDagVertex r) + 2) + 8) := by
-        rw [← pow_add, add_comm 8]
+  nat_log
 
 private theorem numeric_r10_bounds (r : ℕ) (hr10 : 10 ≤ r) :
     32 * Fintype.card (XorDagVertex r) ^ 2 ≤ 2 ^ stoneBits r ∧
@@ -5253,7 +5239,7 @@ private theorem numeric_r10_bounds (r : ℕ) (hr10 : 10 ≤ r) :
       exact (hNN.trans (by omega : N ^ 2 ≤ 32 * N ^ 2)).trans h32
     have hdiff := pow_sub_le_mul_pow (2 ^ stoneBits r) N (2 ^ r) hNm hW_pos
     have hmul : 2 * (2 ^ r * N) ≤ 2 ^ stoneBits r := by
-      have : 2 * (2 ^ r * N) ≤ 32 * N ^ 2 := by nlinarith
+      have : 2 * (2 ^ r * N) ≤ 32 * N ^ 2 := by nlinarith only [hWN]
       exact this.trans h32
     have hm_pow : (2 ^ stoneBits r) ^ (2 ^ r) =
         2 ^ stoneBits r * (2 ^ stoneBits r) ^ (2 ^ r - 1) := by
@@ -5275,41 +5261,17 @@ private theorem numeric_r10_bounds (r : ℕ) (hr10 : 10 ≤ r) :
           have hsub_le : (2 ^ stoneBits r - N) ^ (2 ^ r) ≤ (2 ^ stoneBits r) ^ (2 ^ r) :=
             Nat.pow_le_pow_left (Nat.sub_le _ _) _
           omega
-  · have hr_pow : 2 ^ r = 128 * 2 ^ (r - 7) := by
-      have : r = (r - 7) + 7 := by omega
-      rw [this, pow_add, mul_comm]
-      norm_num
-    have h28 : 28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r ≤ 2 ^ (3 * r) := by
-      have h1 : 28 * 2 ^ (r - 7) ≤ 2 ^ r := by omega
-      have hpow3 : 2 ^ (3 * r) = 2 ^ r * 2 ^ r * 2 ^ r := by
-        have : 3 * r = r + r + r := by omega
-        rw [this, pow_add, pow_add]
-      rw [hpow3]
-      exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1)
-    have hexp : 3 * r + 8 * 2 ^ (r - 7) ≤ N := by
+  · have hexp : 3 * r + 8 * 2 ^ (r - 7) ≤ N := by
       have hr2 : 2 ^ (2 * r) ≤ N := card_xorDagVertex_ge r hr10
-      have h3r_lem : ∀ m, 10 ≤ m → 3 * m ≤ 2 ^ m := by
-        intro m hm
-        induction m, hm using Nat.le_induction with
-        | base => norm_num
-        | succ k hk ih =>
-          rw [pow_succ']
-          have h4 : 4 ≤ 2 ^ k := by
-            have := Nat.pow_le_pow_right two_pos (by omega : 2 ≤ k)
-            exact (by norm_num : 4 ≤ 2 ^ 2).trans this
-          omega
-      have h3r : 3 * r ≤ 2 ^ r := h3r_lem r hr10
-      have h8t : 8 * 2 ^ (r - 7) ≤ 2 ^ r := by omega
-      have hadd : 2 ^ r + 2 ^ r ≤ 2 ^ (2 * r) := by
-        rw [two_mul, pow_add]
-        have : 2 ≤ 2 ^ r :=
-          (by norm_num : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega : 1 ≤ r))
-        nlinarith
+      have h3r : 3 * r ≤ 2 ^ r := by
+        have : r - 2 < 2 ^ (r - 2) := Nat.lt_two_pow_self
+        have : 2 ^ r = 4 * 2 ^ (r - 2) := by
+          rw [show r = (r - 2) + 2 by omega, pow_add, mul_comm]; norm_num
+        omega
+      have h8t : 8 * 2 ^ (r - 7) ≤ 2 ^ r := by nat_log
+      have hadd : 2 ^ r + 2 ^ r ≤ 2 ^ (2 * r) := by nat_log
       omega
-    calc 28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r * 2 ^ (8 * 2 ^ (r - 7))
-        ≤ 2 ^ (3 * r) * 2 ^ (8 * 2 ^ (r - 7)) := Nat.mul_le_mul_right _ h28
-      _ = 2 ^ (3 * r + 8 * 2 ^ (r - 7)) := (pow_add 2 _ _).symm
-      _ ≤ 2 ^ N := Nat.pow_le_pow_right two_pos hexp
+    nat_log
 
 private theorem card_le_card_prod_of_slices {γ α β : Type*} [Fintype α]
     (S : Finset γ) (e : γ → α × β) (he : Function.Injective e)
@@ -6645,8 +6607,8 @@ private theorem case1_mid_card_le {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r 
         exact Nat.mul_le_mul_left _ hm_pow
     _ ≤ 2 * (m.descFactorial (Fintype.card (NonLayer1 r hl1)) *
           (m - Fintype.card (NonLayer1 r hl1)).descFactorial (2 ^ r)) := by
-        have := Nat.mul_le_mul_left (m.descFactorial (Fintype.card (NonLayer1 r hl1))) hdesc_w
-        nlinarith
+        have hmul := Nat.mul_le_mul_left (m.descFactorial (Fintype.card (NonLayer1 r hl1))) hdesc_w
+        linarith only [hmul]
     _ = 2 * m.descFactorial N := by rw [← descFactorial_add_right, hcnl]
     _ = 2 * Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := by
         rw [Fintype.card_embedding_eq, Fintype.card_fin]
@@ -6772,12 +6734,9 @@ theorem two_pow_le_size_decisionDAG_binaryStoneCNF {r : ℕ} (hr10 : 10 ≤ r)
   have hcase1_bound : S_case1.card * 2 ^ (3 * t) ≤ 2 * Fintype.card Ω :=
     case1_card_bound hr10 hl1 hro hfind hD_le
   have ht8 : 8 ≤ t := Nat.pow_le_pow_right two_pos (by omega : 3 ≤ r - 7)
-  have h63_7 : 63 ≤ 2 ^ (7 * t) :=
-    (by norm_num : (63 : ℕ) ≤ 2 ^ (7 * 8)).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have h63_5 : 63 ≤ 2 ^ (5 * t) :=
-    (by norm_num : (63 : ℕ) ≤ 2 ^ (5 * 8)).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have h126_3 : 126 ≤ 2 ^ (3 * t) :=
-    (by norm_num : (126 : ℕ) ≤ 2 ^ (3 * 8)).trans (Nat.pow_le_pow_right two_pos (by omega))
+  have h63_7 : 63 ≤ 2 ^ (7 * t) := by nat_log
+  have h63_5 : 63 ≤ 2 ^ (5 * t) := by nat_log
+  have h126_3 : 126 ≤ 2 ^ (3 * t) := by nat_log
   have hS_dead63 : S_dead.card * 63 ≤ Fintype.card Ω :=
     (Nat.mul_le_mul_left S_dead.card h63_7).trans hdead_bound
   have hS_case263 : S_case2.card * 63 ≤ Fintype.card Ω :=
@@ -6803,7 +6762,7 @@ theorem two_pow_le_size_decisionDAG_binaryStoneCNF {r : ℕ} (hr10 : 10 ≤ r)
     have h3 : 0 < 2 ^ (2 ^ stoneBits r) := Nat.two_pow_pos (2 ^ stoneBits r)
     simp only [Ω, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
     exact Nat.mul_pos h1 (Nat.mul_pos h2 h3)
-  nlinarith
+  omega
 
 /-- **Regular Resolution exponential lower bound on XOR-DAG binary stone formulas**: for every
 `r ≥ 10`, any Regular Resolution refutation of `binaryStoneCNF` on `XorDagVertex r` has size at
@@ -6873,32 +6832,14 @@ theorem regular_ssubset_general :
     have hV_eq : V = N * q + 2 ^ q := by
       dsimp only [V, N, q]
       simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
-    have h1 : N * q ≤ 2 ^ (3 * r') * 2 ^ (r' + 2) := Nat.mul_le_mul hN_le hq_pow
-    have h2 : 2 ^ (3 * r') * 2 ^ (r' + 2) ≤ 2 ^ (12 * r' + 8) := by
-      rw [← pow_add]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    have h3 : 2 ^ q ≤ 2 ^ (12 * r' + 8) := Nat.pow_le_pow_right two_pos hq_le
-    have hpow9 : 2 ^ (12 * r' + 9) = 2 ^ (12 * r' + 8) + 2 ^ (12 * r' + 8) := by
-      rw [show 12 * r' + 9 = (12 * r' + 8) + 1 by omega, pow_succ']; ring
-    rw [hV_eq, hpow9]
-    exact Nat.add_le_add (h1.trans h2) h3
-  have hV1 : V + 1 ≤ 2 ^ (12 * r' + 10) := by
-    have hpow : 1 ≤ 2 ^ (12 * r' + 9) := Nat.one_le_two_pow
-    have hpow10 : 2 ^ (12 * r' + 10) = 2 ^ (12 * r' + 9) + 2 ^ (12 * r' + 9) := by
-      rw [show 12 * r' + 10 = (12 * r' + 9) + 1 by omega, pow_succ']; ring
-    omega
+    rw [hV_eq]
+    nat_log
+  have hV1 : V + 1 ≤ 2 ^ (12 * r' + 10) := by nat_log
   have hp_lt : p V < 2 ^ (2 ^ k) := by
     have hr'_eq : r' = k + 7 := by simp only [k]; omega
-    calc p V
-        ≤ c * (V + 1) ^ d := hpb V
-      _ ≤ 2 ^ cLog * (2 ^ (12 * r' + 10)) ^ d := by
-          exact Nat.mul_le_mul hc_le (Nat.pow_le_pow_left hV1 d)
-      _ = 2 ^ (cLog + d * (12 * r' + 10)) := by
-          rw [← pow_mul, mul_comm _ d, ← pow_add]
-      _ < 2 ^ (cLog + d * (12 * (k + 7) + 10) + 1) := by
-          rw [hr'_eq]
-          exact Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _)
-      _ ≤ 2 ^ (2 ^ k) := Nat.pow_le_pow_right two_pos hlt.le
+    have := hpb V
+    rw [hr'_eq] at hV1
+    nat_log
   have hlb : 2 ^ (2 ^ k) ≤ P.size :=
     two_pow_le_regularRefutableInSize_binaryStoneCNF hr10 ⟨P, hreg, le_rfl⟩
   exact hp_lt.trans_le hlb

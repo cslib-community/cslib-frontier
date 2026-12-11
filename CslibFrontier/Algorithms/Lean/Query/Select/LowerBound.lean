@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.Bounds.DistinctInputs
 import CslibFrontier.Algorithms.Lean.Query.Select.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Adversary
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -542,52 +543,6 @@ private theorem acyclic_not_antisymm {E : List (α × α)} (hE : Acyclic E) {a b
   · rfl
   · exact (hE a c hac (hcb.trans hba)).elim
 
-/-- Every nonempty finite subset of vertices has a minimal element under an acyclic edge list. -/
-private theorem exists_minimal_of_acyclic (T : Finset α) (E : List (α × α))
-    (hE : Acyclic E) (hne : T.Nonempty) :
-    ∃ m ∈ T, ∀ u ∈ T, u ≠ m → ¬ Reaches E u m := by
-  classical
-  induction T using Finset.induction_on with
-  | empty => exact (Finset.not_nonempty_empty hne).elim
-  | @insert a s ha ih =>
-    by_cases hs : s.Nonempty
-    · obtain ⟨m, hm, hmin⟩ := ih hs
-      by_cases ham : Reaches E a m
-      · refine ⟨a, Finset.mem_insert_self _ _, fun u hu hua hua' => ?_⟩
-        rcases Finset.mem_insert.mp hu with rfl | hus
-        · exact hua rfl
-        · by_cases hum : u = m
-          · subst hum; exact hua (acyclic_not_antisymm hE ham hua').symm
-          · exact hmin u hus hum (hua'.trans ham)
-      · refine ⟨m, Finset.mem_insert_of_mem hm, fun u hu hum hum' => ?_⟩
-        rcases Finset.mem_insert.mp hu with rfl | hus
-        · exact ham hum'
-        · exact hmin u hus hum hum'
-    · rw [Finset.not_nonempty_iff_eq_empty.mp hs]
-      exact ⟨a, Finset.mem_singleton_self _, fun u hu hua =>
-        (hua (Finset.mem_singleton.mp hu)).elim⟩
-
-/-- Topological sort of an acyclic edge list on a finite set `T`. -/
-private theorem exists_linearExtension (T : Finset α) (E : List (α × α))
-    (hE : Acyclic E) :
-    ∃ r : α → α → Prop, IsLinearOrder α r ∧
-      ∀ u v, u ∈ T → v ∈ T → (u, v) ∈ E → r u v := by
-  classical
-  induction hcard : T.card generalizing T with
-  | zero =>
-    obtain ⟨r₀, hr₀⟩ := exists_linearOrder α
-    exact ⟨r₀, hr₀, fun u _ hu => by rw [Finset.card_eq_zero.mp hcard] at hu; simp at hu⟩
-  | succ n ih =>
-    obtain ⟨m, hm, hmin⟩ := exists_minimal_of_acyclic T E hE (Finset.card_pos.mp (by omega))
-    obtain ⟨r', hr', hord⟩ := ih (T.erase m) (by finset_card)
-    refine ⟨moveToBot r' m, isLinearOrder_moveToBot r' m, fun u v hu hv huv => ?_⟩
-    rcases eq_or_ne u m with rfl | hum
-    · exact moveToBot_bot r' u v
-    · rcases eq_or_ne v m with rfl | hvm
-      · exact (hmin u hu hum (.single huv)).elim
-      · exact moveToBot_iff.mpr (Or.inr ⟨hvm, hord u v (Finset.mem_erase.mpr ⟨hum, hu⟩)
-          (Finset.mem_erase.mpr ⟨hvm, hv⟩) huv⟩)
-
 /-- A linear order `r` extending the strict comparisons `E` on `S` and placing all of `S` strictly
 below `Sᶜ` (ordered by `r₀` on `Sᶜ`). -/
 private def Extends (S : Finset α) (r₀ : α → α → Prop) (E : List (α × α))
@@ -604,16 +559,27 @@ private theorem exists_extends_split [DecidableEq α] {S L : Finset α} {r₀ : 
     (hES : ∀ u v, (u, v) ∈ E → u ∈ S ∧ v ∈ S ∧ u ≠ v) (hLS : L ⊆ S)
     (hdown : ∀ u v, (u, v) ∈ E → v ∈ L → u ∈ L) :
     ∃ r : α → α → Prop, Extends S r₀ E r ∧ ∀ x ∈ L, ∀ y ∈ S \ L, r x y := by
-  obtain ⟨rL, hrL, hordL⟩ := exists_linearExtension L E hE
-  obtain ⟨rH, hrH, hordH⟩ := exists_linearExtension (S \ L) E hE
+  have hE_acyc : Relation.Acyclic fun a b => (a, b) ∈ E := ⟨fun a h => by
+    obtain ⟨b, hab, hba⟩ := Relation.TransGen.head'_iff.mp h
+    exact hE a b hab hba⟩
+  obtain ⟨lt, hsto, hord⟩ := hE_acyc.exists_strictTotalOrder
+  let rE : α → α → Prop := fun a b => lt a b ∨ a = b
+  have hrE : IsLinearOrder α rE :=
+    { refl := fun _ => Or.inr rfl
+      trans := fun _ _ _ h1 h2 => h1.elim
+        (fun h => Or.inl (h2.elim (hsto.trans _ _ _ h) (· ▸ h))) (· ▸ h2)
+      antisymm := fun a b h1 h2 => h1.elim
+        (fun h => h2.elim (fun h' => (hsto.irrefl a (hsto.trans _ _ _ h h')).elim) Eq.symm) id
+      total := fun a b => or_iff_not_imp_left.2 fun h => or_iff_not_imp_left.2 fun h' =>
+        (hsto.trichotomous a b (fun hab => h (Or.inl hab)) h').symm }
   let tier : α → ℕ := fun x => if x ∈ L then 0 else if x ∈ S then 1 else 2
   let rel : ℕ → α → α → Prop
-    | 0 => rL
-    | 1 => rH
+    | 0 => rE
+    | 1 => rE
     | _ => r₀
   have : ∀ i, IsLinearOrder α (rel i)
-    | 0 => hrL
-    | 1 => hrH
+    | 0 => hrE
+    | 1 => hrE
     | _ + 2 => ‹IsLinearOrder α r₀›
   let r : α → α → Prop := tierOrderBy tier rel
   refine ⟨r, ⟨isLinearOrder_tierOrderBy tier rel, ?_, ?_, ?_⟩, ?_⟩
@@ -622,12 +588,11 @@ private theorem exists_extends_split [DecidableEq α] {S L : Finset α} {r₀ : 
     refine ⟨hne, ?_⟩
     by_cases hvL : v ∈ L
     · have huL : u ∈ L := hdown u v huv hvL
-      exact Or.inr ⟨by simp [tier, huL, hvL], by simp [tier, huL, rel, hordL u v huL hvL huv]⟩
+      exact Or.inr ⟨by simp [tier, huL, hvL], by simp [tier, huL, rel, rE, hord huv]⟩
     · by_cases huL : u ∈ L
       · exact Or.inl (by simp [tier, huL, hvL, hvS])
       · exact Or.inr ⟨by simp [tier, huL, hvL, huS, hvS],
-          by simp [tier, huL, huS, rel, hordH u v (Finset.mem_sdiff.mpr ⟨huS, huL⟩)
-            (Finset.mem_sdiff.mpr ⟨hvS, hvL⟩) huv]⟩
+          by simp [tier, huL, huS, rel, rE, hord huv]⟩
   · intro x hx z hz
     have hzL : z ∉ L := fun h => hz (hLS h)
     exact Or.inl (by simp only [tier, hx, hzL, hz, ↓reduceIte]; split_ifs <;> omega)

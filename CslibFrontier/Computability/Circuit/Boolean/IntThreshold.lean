@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce
-import CslibFrontier.Computability.Circuit.CompositionDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Integer threshold gates in logarithmic depth
@@ -171,8 +171,7 @@ private theorem val_eval_maskWord (i : Fin op.arity) (x : Fin op.arity → Bool)
     have h1 : op.absWeight i ≤ ∑ j, op.absWeight j :=
       Finset.single_le_sum (fun j _ => Nat.zero_le _) (Finset.mem_univ i)
     have h2 := op.lt_two_pow_width
-    have h3 : 2 ^ op.width ≤ 2 ^ (op.width + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
+    nat_log
   rw [val_equivFin_eq_sum]
   simp only [maskWord, Circuit.eval_pi, eval_bitCircuit]
   cases op.literal i x
@@ -184,10 +183,8 @@ private theorem val_eval_maskWord (i : Fin op.arity) (x : Fin op.arity → Bool)
 private def offset : ℕ := 2 ^ op.width - op.target.toNat
 
 private theorem offset_lt : op.offset < 2 ^ (op.width + 1) := by
-  have : 2 ^ op.width ≤ 2 ^ (op.width + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have : 0 < 2 ^ op.width := by positivity
   simp only [offset]
-  omega
+  nat_log
 
 /-- The constant word of the offset. -/
 private def offsetWord : Circuit Boolean.signature op.arity (op.width + 1) :=
@@ -210,8 +207,7 @@ private theorem val_eval_sumCircuit (x : Fin op.arity → Bool) :
       Finset.sum_le_sum fun i _ => by cases op.literal i x <;> simp
     have h2 := op.lt_two_pow_width
     have h3 : op.offset ≤ 2 ^ op.width := Nat.sub_le _ _
-    rw [pow_succ]
-    omega
+    nat_log
   rw [sumCircuit, val_eval_sumPairs, summands, List.map_append, List.sum_append, List.map_ofFn,
     List.sum_ofFn]
   simp only [Function.comp_apply, pairVal_eval_pairWithZero, val_eval_maskWord,
@@ -284,9 +280,6 @@ private theorem size_maskWord_le (i : Fin op.arity) : (op.maskWord i).size ≤ o
       ≤ ∑ _j : Fin (op.width + 1), 1 := Finset.sum_le_sum fun j _ => op.size_bitCircuit_le i j
     _ = op.width + 1 := by simp
 
-private theorem depth_maskWord_le (i : Fin op.arity) : (op.maskWord i).depth ≤ 1 :=
-  Circuit.depth_pi_le _ fun b => op.depth_bitCircuit_le i b
-
 private theorem size_sumCircuit_le :
     op.sumCircuit.size ≤ 21 * (op.width + 2) ^ 2 + 4 + op.arity * (op.width + 2) +
       (op.arity + 1) * (40 * (op.width + 1)) := by
@@ -309,7 +302,8 @@ private theorem depth_sumCircuit_le :
     intro C hC
     simp only [summands, List.mem_append, List.mem_ofFn, List.mem_singleton] at hC
     rcases hC with ⟨i, rfl⟩ | rfl
-    · exact (depth_pairWithZero_le _).trans (max_le (op.depth_maskWord_le i) le_rfl)
+    · have := op.depth_bitCircuit_le i
+      exact (depth_pairWithZero_le _).trans (max_le (by circuit_bound [maskWord]) le_rfl)
     · exact (depth_pairWithZero_le _).trans (max_le (depth_wordConstCircuit_le _ _) le_rfl)
   have hlen : op.summands.length = op.arity + 1 := by simp [summands]
   have h := depth_sumPairs_le _ hD
@@ -346,13 +340,8 @@ width. -/
 theorem depth_deMorganCircuit_le :
     op.deMorganCircuit.depth ≤
       9 + 2 * Nat.clog 2 (op.width + 2) + 12 * Nat.clog 2 (op.arity + 1) := by
-  simp only [deMorganCircuit]
-  split_ifs
-  · simp only [Circuit.depth_oneGate]
-    omega
-  · refine (Circuit.depth_comp_le _ _).trans ?_
-    simp only [Circuit.depth_wiring, zero_add]
-    exact op.depth_sumCircuit_le
+  have := op.depth_sumCircuit_le
+  circuit_bound [deMorganCircuit]
 
 /-- With weights and bias bounded by `B`, the width is at most the bit size of
 `(2 k + 2) (B + 1)`. -/

@@ -7,27 +7,42 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalPending
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalOutput
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalResources
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalTime
+public import CslibFrontier.Algorithms.ThreeSum.ChanHe.FromNumbers
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalFrames
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalVisit
+public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
-# Concrete worklist invariant for the native Chan–He traversal
+# Concrete output readback, resource bounds, and worklist invariant
 
-The invariant connects the reserved native stack, existing finite recursion, retained arrays,
-output-pointer table and fresh heap. Remaining work pays for both future output cells and future
-allocations. In particular, allocation bounds decrease with the mathematical work measure rather
-than granting an unbounded heap to each kernel call.
+This module packages the pointer-table and packed-array readback (`StoredNodes`,
+`OutputLayout`), the shared polynomial kernel envelope (`envelope`), uniform per-visit and
+per-root charged instruction and allocation bounds (`visitTime`, `rootTime`,
+`allocationSize`), the full worklist loop invariant (`Arena`, `Cursor`, `Cursor.Invariant`),
+and the polylogarithmic overhead estimates at the Chan–He recursion fuel (`work_fuel_le`,
+`visitTime_square_le`, `rootTime_fuel_square_le`).
 
 ## Main definitions
 
-* `Arena`: fixed caller parameters and disjoint stack/table/heap reservations.
-* `Cursor`: represented pending entries and the already emitted native pointers and nodes.
-* `Cursor.Invariant`: readback, frames, exact remaining output and concrete space reservations.
+* `StoredNodes`, `OutputLayout`: pointer-table and packed-array readback below the frontier.
+* `envelope`: shared polynomial bound covering both native kernel budgets.
+* `visitTime`, `rootTime`, `allocationSize`: uniform charged time and allocation bounds.
+* `Arena`, `Cursor`, `Cursor.Invariant`: fixed reservations and full loop-header invariant.
 
-These proof invariants are original and do not add a machine model or operational oracle.
+## Main results
+
+* `StoredNodes.congr`, `StoredNodes.frame`, `StoredNodes.append`: output readback preservation
+  and single-pointer table append.
+* `modulus_budget_le_envelope`, `node_budget_le_envelope`: concrete kernel budgets under
+  `envelope`.
+* `visit_cost_le`, `allocation_le`: uniform per-node visit time and heap-advance bounds.
+* `Cursor.Invariant.nonempty`, `Cursor.Invariant.finished`: loop guard and termination facts.
+* `work_fuel_le`, `visitTime_square_le`, `rootTime_fuel_square_le`: polylogarithmic charged
+  root overhead bounds.
+
+These output invariants, resource estimates, and worklist invariant definitions are original.
 -/
 
 @[expose] public section
@@ -35,7 +50,224 @@ These proof invariants are original and do not add a machine model or operationa
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
 
 open Cslib.WordRAM
+
+section Output
+
+/-! ### Exact memory output of native Chan–He traversal -/
+
+open Cslib.Algorithms.ThreeSum.ChanHe
+
+/-- The exact finite output table and its signed-encoded packed node arrays. -/
+structure StoredNodes (U N table : ℕ) (ns : List (ℕ × Node)) (mem : ℕ → ℕ) : Prop where
+  /-- The table contains exactly the native base pointers in emitted order. -/
+  pointers : Block.HoldsList table (ns.map Prod.fst) mem
+  /-- Every pointed-to word equals the existing mathematical packed array cell. -/
+  cells : ∀ i : Fin ns.length, (Block.mk ns[i.val].1 (4 * N)).Realizes mem
+    (fun u => Signed.encode (ns[i.val].2.oneArray U u.val))
+
+/-- The live output regions lie below a frontier, independently of their stored values.
+This bounds the table and payloads needed by later callers, not all temporary cells ever touched. -/
+structure OutputLayout (N table frontier : ℕ) (ns : List (ℕ × Node)) : Prop where
+  /-- The complete pointer table precedes the available workspace. -/
+  table_end : table + ns.length ≤ frontier
+  /-- Every emitted payload precedes the available workspace. -/
+  payload_end : ∀ i : Fin ns.length, ns[i.val].1 + 4 * N ≤ frontier
+
+/-- Empty traversal output imposes no pointed-to array obligations. -/
+theorem storedNodes_nil (U N table : ℕ) (mem : ℕ → ℕ) : StoredNodes U N table [] mem :=
+  ⟨Block.holdsList_nil table mem, fun i => Fin.elim0 i⟩
+
+/-- Pointer-table and packed-array readback survive a frame on all their live cells. -/
+theorem StoredNodes.congr {U N table : ℕ} {ns : List (ℕ × Node)} {before after : ℕ → ℕ}
+    (h : StoredNodes U N table ns before)
+    (ht : ∀ a, table ≤ a → a < table + ns.length → after a = before a)
+    (hc : ∀ i : Fin ns.length, ∀ u < 4 * N,
+      after (ns[i.val].1 + u) = before (ns[i.val].1 + u)) :
+    StoredNodes U N table ns after := by
+  refine ⟨h.pointers.frame (by simpa only [List.length_map] using ht), ?_⟩
+  intro i u
+  exact (hc i u.val u.isLt).trans (h.cells i u)
+
+/-- Keeping the prefix below the live frontier retains every table entry and packed payload. -/
+theorem StoredNodes.frame {U N table frontier : ℕ} {ns : List (ℕ × Node)}
+    {before after : ℕ → ℕ} (h : StoredNodes U N table ns before)
+    (hlayout : OutputLayout N table frontier ns)
+    (hframe : ∀ a < frontier, after a = before a) : StoredNodes U N table ns after := by
+  have ht := hlayout.table_end
+  refine ⟨?_, fun i => ?_⟩
+  · ram_keep h.pointers using hframe
+  · have hp := hlayout.payload_end i
+    ram_keep (h.cells i) using hframe
+
+/-- Appending one native pointer preserves all packed readback. The stored pointer lies below
+both the old arrays and the fresh array, so the actual store cannot overwrite array data. -/
+theorem StoredNodes.append {U N table p : ℕ} {ν : Node} {ns : List (ℕ × Node)}
+    {mem : ℕ → ℕ} (h : StoredNodes U N table ns mem)
+    (hnew : (Block.mk p (4 * N)).Realizes mem (fun u => Signed.encode (ν.oneArray U u.val)))
+    (hold : ∀ i : Fin ns.length, table + ns.length < ns[i.val].1)
+    (hp : table + ns.length < p) :
+    StoredNodes U N table (ns ++ [(p, ν)]) (Function.update mem (table + ns.length) p) := by
+  refine ⟨?_, ?_⟩
+  · simpa only [List.map_append, List.map_singleton, List.length_map] using
+      h.pointers.append_one p
+  · rintro ⟨i, hi⟩
+    by_cases hlt : i < ns.length
+    · rw [List.getElem_append_left hlt]
+      exact (h.cells ⟨i, hlt⟩).update_of_not_owns (fun ha => (hold ⟨i, hlt⟩).not_ge ha.1) p
+    · obtain rfl : i = ns.length :=
+        le_antisymm (Nat.le_of_lt_succ (by simpa using hi)) (not_lt.mp hlt)
+      intro u
+      change Function.update mem (table + ns.length) p
+          ((ns ++ [(p, ν)])[ns.length].1 + u.val) =
+        Signed.encode ((ns ++ [(p, ν)])[ns.length].2.oneArray U u.val)
+      simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton]
+      rw [Function.update_of_ne (by omega)]
+      exact hnew u
+
+end Output
+
+/-! ### Shared polynomial envelope for native traversal calls -/
+
+/-- One fixed polynomial in the heap, list, candidate, label, magnitude and output-size bounds. -/
+def envelope (H n m Λ U N : ℕ) : ℕ :=
+  65536 * (H + n + m ^ 2 + Λ + m + U + N + 100) ^ 4
+
+/-- The common envelope covers each size parameter and every smaller native word. -/
+theorem envelope_ge_sum (H n m Λ U N : ℕ) :
+    H + n + m ^ 2 + Λ + m + U + N + 100 ≤ envelope H n m Λ U N := by
+  have h := Nat.le_self_pow (by decide : 4 ≠ 0)
+    (H + n + m ^ 2 + Λ + m + U + N + 100)
+  dsimp only [envelope]
+  omega
+
+private theorem square_le_fourth {S : ℕ} (hS : 1 ≤ S) : S ^ 2 ≤ S ^ 4 := by
+  have hsq : 1 ≤ S ^ 2 := Nat.one_le_pow _ _ hS
+  calc S ^ 2 ≤ S ^ 2 * S ^ 2 := Nat.le_mul_of_pos_right _ hsq
+    _ = S ^ 4 := by ring
+
+private theorem cube_le_fourth {S : ℕ} (hS : 1 ≤ S) : S ^ 3 ≤ S ^ 4 := by
+  calc S ^ 3 ≤ S ^ 3 * S := Nat.le_mul_of_pos_right _ hS
+    _ = S ^ 4 := by ring
+
+/-- The exact selector envelope, including all copied source pointers and histogram addresses,
+is bounded by one polynomial in the runtime size bounds. -/
+theorem modulus_budget_le_envelope (x : Data 128) (H n m Λ U N : ℕ)
+    (hheap : x.regs heap ≤ H)
+    (hsrc : ∀ j, x.regs (arraySource j) + x.regs (arrayLength j) ≤ H)
+    (hlen : ∀ j, x.regs (arrayLength j) ≤ n)
+    (hm : x.regs limit ≤ m) (hΛ : x.regs digits ≤ Λ)
+    (hcard : x.regs primeCount ≤ m) (hbitmap : x.regs bitmap ≤ H) :
+    Modulus.budget ((modulusState x).comap kernel) ≤ envelope H n m Λ U N := by
+  let S := H + n + m ^ 2 + Λ + m + U + N + 100
+  have hS : 1 ≤ S := by dsimp [S]; omega
+  have hline : 7 * H + 3 * n + m ^ 2 + m + 100 ≤ 7 * S := by dsimp [S]; omega
+  have ha : 3 * n + 1 ≤ 3 * S := by dsimp [S]; omega
+  have hb : 3 * Λ + m + 1 ≤ 3 * S := by dsimp [S]; omega
+  have hprod : (3 * n + 1) ^ 2 * (3 * Λ + m + 1) ≤ 27 * S ^ 3 := by
+    calc (3 * n + 1) ^ 2 * (3 * Λ + m + 1)
+        ≤ (3 * S) ^ 2 * (3 * S) := Nat.mul_le_mul (Nat.pow_le_pow_left ha 2) hb
+      _ = 27 * S ^ 3 := by ring
+  have hns : x.regs (slot 2) + x.regs (slot 4) + x.regs (slot 6) ≤ 3 * n := by
+    have h₀ : x.regs (slot 2) ≤ n := hlen 0
+    have h₁ : x.regs (slot 4) ≤ n := hlen 1
+    have h₂ : x.regs (slot 6) ≤ n := hlen 2
+    omega
+  have hss : x.regs (slot 1) + x.regs (slot 3) + x.regs (slot 5) ≤ 3 * H := by
+    have h₀ : x.regs (slot 1) + x.regs (slot 2) ≤ H := hsrc 0
+    have h₁ : x.regs (slot 3) + x.regs (slot 4) ≤ H := hsrc 1
+    have h₂ : x.regs (slot 5) + x.regs (slot 6) ≤ H := hsrc 2
+    omega
+  have hbudget : Modulus.budget ((modulusState x).comap kernel) ≤
+      7 * H + 3 * n + (3 * n + 1) ^ 2 * (3 * Λ + m + 1) + m ^ 2 + m + 100 := by
+    change x.regs heap + x.regs (slot 2) + x.regs (slot 4) + x.regs (slot 6) +
+      x.regs heap + x.regs bitmap + x.regs (slot 1) + x.regs (slot 3) + x.regs (slot 5) +
+      (x.regs (slot 2) + x.regs (slot 4) + x.regs (slot 6) + 1) ^ 2 *
+        (3 * x.regs digits + x.regs primeCount + 1) + x.regs limit ^ 2 + x.regs limit + 100 ≤ _
+    have hp := Nat.mul_le_mul
+      (Nat.pow_le_pow_left (Nat.add_le_add_right hns 1) 2)
+      (show 3 * x.regs digits + x.regs primeCount + 1 ≤ 3 * Λ + m + 1 by omega)
+    have hsq := Nat.pow_le_pow_left hm 2
+    omega
+  have hsf : S ≤ S ^ 4 := Nat.le_self_pow (by decide) S
+  have hcf := cube_le_fourth hS
+  change _ ≤ 65536 * S ^ 4
+  omega
+
+/-- The node layout, including every allocated output/scratch cell and tag value, is covered
+uniformly for every selected product at most `m²`. -/
+theorem node_budget_le_envelope (x : Data 128) (H n m Λ U N M : ℕ)
+    (hheap : x.regs heap ≤ H) (hlen : ∀ j, x.regs (arrayLength j) ≤ n)
+    (hM : M ≤ m ^ 2) (hU : x.regs magnitude ≤ U) (hN : x.regs groups ≤ N) :
+    (recordLayout x M).budget ≤ envelope H n m Λ U N := by
+  let S := H + n + m ^ 2 + Λ + m + U + N + 100
+  have hS : 1 ≤ S := by dsimp [S]; omega
+  have hns : (recordLayout x M).total ≤ 3 * n := by
+    change x.regs (arrayLength 0) + x.regs (arrayLength 1) + x.regs (arrayLength 2) ≤ 3 * n
+    linarith [hlen 0, hlen 1, hlen 2]
+  have hinner : (recordLayout x M).base + (recordLayout x M).total + M +
+      (recordLayout x M).N + (recordLayout x M).U + 1 ≤ 3 * S := by
+    change x.regs heap + (recordLayout x M).total + M + x.regs groups +
+      x.regs magnitude + 1 ≤ 3 * S
+    dsimp only [S]; omega
+  calc (recordLayout x M).budget
+      ≤ 4096 * (3 * S) ^ 2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hinner 2)
+    _ = 36864 * S ^ 2 := by ring
+    _ ≤ 65536 * S ^ 4 := by have := square_le_fourth hS; omega
+
+/-! ### Charged bounds for the native Chan–He worklist -/
+
+/-- Both searches, the actual node program, argument delivery and the output-table store. -/
+def visitTime (n m N : ℕ) : ℕ :=
+  2 * (m + 1) * (102 * n + 15 * m ^ 2 + 102) +
+    300 * n + 15 * m ^ 2 + 15 * m + 12 * N + 386
+
+/-- Root setup and every possible transition, including empty and zero-fuel entries. -/
+def rootTime (f n m N : ℕ) : ℕ := 70 + Math.work f * (visitTime n m N + 316)
+
+/-- Three heavy count cells, three heavy buffers, four packed blocks, scratch and histogram. -/
+def allocationSize (n m N : ℕ) : ℕ := 3 + 6 * n + 4 * N + m ^ 2
+
+/-- The exact charged cost from the complete native visit is uniformly bounded. -/
+theorem visit_cost_le (x : Data 128) (n m N M : ℕ)
+    (hlen : ∀ j, x.regs (arrayLength j) ≤ n) (hm : x.regs limit ≤ m)
+    (hN : x.regs groups ≤ N) (hM : M ≤ m ^ 2) :
+    Modulus.cost ((modulusState x).comap kernel) +
+      66 * (recordLayout x M).total + 15 * M + 12 * x.regs groups + 277 ≤
+        visitTime n m N := by
+  have h₀ : x.regs (slot 2) ≤ n := hlen 0
+  have h₁ : x.regs (slot 4) ≤ n := hlen 1
+  have h₂ : x.regs (slot 6) ≤ n := hlen 2
+  have hp := Nat.mul_le_mul (Nat.add_le_add_right hm 1)
+    (show 34 * (x.regs (slot 2) + x.regs (slot 4) + x.regs (slot 6)) +
+        15 * x.regs limit ^ 2 + 102 ≤ 102 * n + 15 * m ^ 2 + 102 by
+      have := Nat.pow_le_pow_left hm 2
+      omega)
+  change 2 * ((x.regs limit + 1) *
+      (34 * (x.regs (slot 2) + x.regs (slot 4) + x.regs (slot 6)) +
+        15 * x.regs limit ^ 2 + 102) + 9) +
+      34 * (x.regs (slot 2) + x.regs (slot 4) + x.regs (slot 6)) +
+      15 * x.regs limit + 91 +
+      66 * (x.regs (slot 2) + x.regs (slot 4) + x.regs (slot 6)) +
+      15 * M + 12 * x.regs groups + 277 ≤ _
+  dsimp only [visitTime]
+  rw [Nat.mul_assoc]; omega
+
+/-- The actual next heap pointer advances by at most the uniform per-node allocation. -/
+theorem allocation_le (x : Data 128) (n m N M : ℕ)
+    (hlen : ∀ j, x.regs (arrayLength j) ≤ n) (hN : x.regs groups ≤ N)
+    (hM : M ≤ m ^ 2) :
+    (recordLayout x M).endpoint ≤ x.regs heap + allocationSize n m N := by
+  have h₀ : x.regs (slot 2) ≤ n := hlen 0
+  have h₁ : x.regs (slot 4) ≤ n := hlen 1
+  have h₂ : x.regs (slot 6) ≤ n := hlen 2
+  rw [recordLayout_endpoint]
+  dsimp only [allocationSize]; omega
+
+section Invariant
+
 open Cslib.Algorithms.ThreeSum.ChanHe (Node)
+
+/-! ### Concrete worklist invariant for the native Chan–He traversal -/
 
 /-- Fixed parameters and concrete memory reservations of a complete native root traversal. -/
 structure Arena where
@@ -186,4 +418,48 @@ theorem Cursor.Invariant.finished {a : Arena} {w : ℕ} {target : List Node}
   refine ⟨he, ?_⟩
   simpa only [he, List.map_nil, Math.output, List.flatMap_nil, List.append_nil] using h.exactOutput
 
+end Invariant
+
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
+
+end
+
+public section
+
+namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
+
+/-! ### Polylogarithmic traversal overhead on charged native instructions -/
+
+open Cslib.Algorithms.ThreeSum.ChanHe (fuel three_pow_fuel_le)
+
+/-- Full-tree work counts all native pops, not just emitted mathematical instances. -/
+theorem work_fuel_le (n : ℕ) : Math.work (fuel n) ≤ 3 * (2 * Nat.log 2 n + 2) ^ 5 := by
+  have he := pow_succ 3 (fuel n) ▸ Math.work_eq (fuel n)
+  have hb := Nat.mul_le_mul_right 3 (three_pow_fuel_le n)
+  omega
+
+/-- The concrete `N=2m²` visit cost has the desired input-times-candidate and cubic terms. -/
+theorem visitTime_square_le (n m : ℕ) :
+    visitTime n m (2 * m ^ 2) ≤ 1024 * ((n + 1) * (m + 1) + (m + 1) ^ 3) := by
+  dsimp only [visitTime]
+  nlinarith
+
+/-- The complete native root cost, including setup, all skipped calls and all stack/loop work,
+has only a polylogarithmic factor beyond `card*m + m³`. -/
+theorem rootTime_fuel_square_le (n card m : ℕ) :
+    rootTime (fuel n) card m (2 * m ^ 2) ≤
+      70 + 6144 * (2 * Nat.log 2 n + 2) ^ 5 *
+        ((card + 1) * (m + 1) + (m + 1) ^ 3) := by
+  let S := (card + 1) * (m + 1) + (m + 1) ^ 3
+  have hp : 0 < S := by positivity
+  have hvisit : visitTime card m (2 * m ^ 2) ≤ 1024 * S := visitTime_square_le card m
+  have hcost : visitTime card m (2 * m ^ 2) + 316 ≤ 2048 * S := by omega
+  calc rootTime (fuel n) card m (2 * m ^ 2)
+      ≤ 70 + (3 * (2 * Nat.log 2 n + 2) ^ 5) * (2048 * S) :=
+        Nat.add_le_add_left (Nat.mul_le_mul (work_fuel_le n) hcost) 70
+    _ = 70 + 6144 * (2 * Nat.log 2 n + 2) ^ 5 *
+        ((card + 1) * (m + 1) + (m + 1) ^ 3) := by dsimp only [S]; ring
+
+end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
+
+end

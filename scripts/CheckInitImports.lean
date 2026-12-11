@@ -51,13 +51,20 @@ def missingInitImports (modules : Array (Name × Array Import))
     name.getRoot == `CslibFrontier && name != `CslibFrontier &&
       !visited.contains name && !except.contains name
 
+/-- Report any modules missing a public-import path to `Cslib.Init` and return a POSIX-safe exit
+code (`0` when all modules pass, `1` when any fail, avoiding 8-bit exit-code wraparound when the
+count is a multiple of 256). -/
+def checkModules (modules : Array (Name × Array Import))
+    (except : List Name := exceptions) : IO UInt32 := do
+  let diff := missingInitImports modules except
+  unless diff.isEmpty do
+    IO.eprintln s!"error: the following modules do not publicly import `Cslib.Init`: {diff}"
+  return if diff.isEmpty then 0 else 1
+
 unsafe def main : IO UInt32 := do
   let searchPath ← addSearchPathFromEnv (← getBuiltinSearchPath (← findSysroot))
   searchPathRef.set searchPath
   withImportModules #[{ module := `CslibFrontier }] {} (trustLevel := 1024) fun env => do
     let modules := env.header.moduleNames.zip env.header.moduleData
       |>.map fun (name, data) => (name, data.imports)
-    let diff := missingInitImports modules
-    if diff.length > 0 then
-      IO.eprintln s!"error: the following modules do not publicly import `Cslib.Init`: {diff}"
-    return diff.length.toUInt32
+    checkModules modules

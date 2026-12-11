@@ -19,13 +19,16 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
 
+import github_prs
 import history as h
 
 HERE = Path(__file__).resolve().parent
@@ -84,16 +87,22 @@ def compile_census(repo: Path, lake: str = "lake") -> Path:
     The interpreter behind `lean --run` is far too slow for the dependency cones."""
     prefix = subprocess.run([lake, "env", "lean", "--print-prefix"], cwd=repo, check=True,
                             capture_output=True, text=True).stdout.strip()
+    if not prefix:
+        raise RuntimeError("lake env lean --print-prefix returned empty output")
     src = HERE / "LeanDecls.lean"
     key = hashlib.sha256(src.read_bytes() + prefix.encode()).hexdigest()[:16]
     exe = HERE / ".cache" / "bin" / f"viz_census-{key}"
     if exe.exists():
         return exe
     exe.parent.mkdir(parents=True, exist_ok=True)
-    c_file = exe.with_suffix(".c")
-    subprocess.run([lake, "env", "lean", "-c", str(c_file), str(src)], cwd=repo, check=True)
-    subprocess.run([str(Path(prefix) / "bin" / "leanc"), "-O2", "-o", str(exe), str(c_file)],
-                   check=True)
+    with tempfile.TemporaryDirectory(dir=exe.parent, prefix=f".tmp-viz_census-{key}-") as tmpdir:
+        tmp = Path(tmpdir)
+        c_file = tmp / f"viz_census-{key}.c"
+        tmp_exe = tmp / f"viz_census-{key}"
+        subprocess.run([lake, "env", "lean", "-c", str(c_file), str(src)], cwd=repo, check=True)
+        subprocess.run([str(Path(prefix) / "bin" / "leanc"), "-O2", "-o", str(tmp_exe), str(c_file)],
+                       check=True)
+        os.replace(tmp_exe, exe)
     for old in exe.parent.glob("viz_census-*"):
         if old != exe:
             old.unlink(missing_ok=True)
@@ -112,7 +121,15 @@ def run(repo: Path, lib_dir: Path, modules: list[str], results: list[dict],
     if proc.returncode:
         raise SystemExit(f"the Lean census failed:\n{proc.stderr or proc.stdout}")
     # `lean --run` may print elaboration messages before the report; the report is the last line.
-    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    lines = proc.stdout.strip().splitlines()
+    if not lines:
+        raise SystemExit(
+            f"the Lean census produced no output:\n{proc.stderr or '(empty stdout/stderr)'}"
+        )
+    try:
+        report = json.loads(lines[-1])
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"the Lean census produced invalid JSON ({e}):\n{lines[-1][:200]}") from e
     if report["missing"]:
         raise SystemExit(f"{len(report['missing'])} modules have no build outputs under {lib_dir} "
                          f"(first: {report['missing'][0]}); build the commit being visualized")
@@ -142,13 +159,17 @@ def load_previous(source: str | None) -> list[dict]:
     if not source:
         return []
     if source.startswith(("http://", "https://")):
-        try:
-            with urllib.request.urlopen(source, timeout=30) as r:
-                return json.load(r)["entries"]
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return []
-            raise
+        def request():
+            req = urllib.request.Request(source, headers={"User-Agent": "cslib-frontier-viz"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return json.load(r)["entries"]
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return []
+                raise
+
+        return github_prs.retry(request)
     p = Path(source)
     return json.loads(p.read_text())["entries"] if p.exists() else []
 

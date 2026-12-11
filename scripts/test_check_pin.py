@@ -133,13 +133,13 @@ class BumpNextPullRequestTests(unittest.TestCase):
 
     def test_only_lean_files_under_the_repair_roots(self) -> None:
         for path in ("CslibFrontier/notes.txt", "CslibFrontier/A.lean.orig",
-                     "CslibFrontierTests/run.sh", "CslibFrontierKiCadTests/Data/KiCad/rc2/rc2.cir",
+                     "CslibFrontierTests/run.sh", "CslibFrontierTests/Data/KiCad/rc2/rc2.cir",
                      "guide/CslibFrontierGuide/figure.svg", "CslibFrontier/lakefile.toml",
                      "CslibFrontier", "CslibFrontier.lean.bak", "guide/Main.lean"):
             with self.subTest(path=path):
                 self.assertFalse(check_pin.repair_path(path))
                 self.assertIn(path, check_pin.check_bump_next_pr(["CslibFrontier/A.lean", path])[0])
-        for path in ("CslibFrontier/A.lean", "CslibFrontierKiCadTests/Netlist.lean",
+        for path in ("CslibFrontier/A.lean", "CslibFrontierTests/KiCad/Netlist.lean",
                      "CslibFrontierResults.lean"):
             self.assertTrue(check_pin.repair_path(path), path)
 

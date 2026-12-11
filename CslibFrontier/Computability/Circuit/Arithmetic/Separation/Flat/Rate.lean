@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkProjection
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
@@ -230,10 +231,9 @@ theorem exists_two_rpow_lt_of_networkPolynomial (κ : ℕ) : ∃ m₀ : ℕ, ∀
       _ = 2 ^ (200 * r ^ 3) := by rw [← pow_add]; ring_nf
       _ ≤ 2 ^ B := Nat.pow_le_pow_right two_pos hr3
       _ ≤ m := Nat.pow_log_le_self 2 hm0.ne'
-  have hrR : (2 : ℝ) ≤ r := by exact_mod_cast (by omega : 2 ≤ r)
-  have hlow := hP (r ^ 2) (100 * r) m s (by nlinarith) (by omega)
-    (by push_cast; rw [Real.sqrt_sq (by linarith)]) hfit hs
-  rw [Nat.cast_pow, ← Real.rpow_natCast (r : ℝ) 2, ← Real.rpow_mul (by linarith),
+  have hlow := hP (r ^ 2) (100 * r) m s (by cast_nlinarith) (by omega)
+    (by push_cast; rw [Real.sqrt_sq (by cast_linarith)]) hfit hs
+  rw [Nat.cast_pow, ← Real.rpow_natCast (r : ℝ) 2, ← Real.rpow_mul (by cast_linarith),
     show ((2 : ℕ) : ℝ) * (3 / 2) = (3 : ℕ) by norm_num, Real.rpow_natCast] at hlow
   push_cast at hlow
   -- `log m ≤ 1600 r³ ≤ (12 r)³`, so `(log m)^{4/3} / 1600² ≤ (12 r)⁴ / 1600² ≤ r⁴`
@@ -249,13 +249,12 @@ theorem exists_two_rpow_lt_of_networkPolynomial (κ : ℕ) : ∃ m₀ : ℕ, ∀
   -- and `8 · 2 ^ (r⁴) ≤ 2 ^ (25 r⁴ / 4) ≤ 5 s`
   have h8 : (2 : ℝ) ^ ((r : ℝ) ^ 4 + 3) ≤ 5 * s :=
     (Real.rpow_le_rpow_of_exponent_le one_le_two
-      (by nlinarith [one_le_pow₀ (n := 4) (by linarith : (1 : ℝ) ≤ r)])).trans hlow
+      (by cast_nlinarith [one_le_pow₀ (n := 4) (by cast_linarith : (1 : ℝ) ≤ r)])).trans hlow
   rw [Real.rpow_add two_pos] at h8; norm_num at h8
   calc (2 : ℝ) ^ (Real.logb 2 m ^ (4 / 3 : ℝ) / 1600 ^ 2) ≤ 2 ^ ((r : ℝ) ^ 4) :=
         Real.rpow_le_rpow_of_exponent_le one_le_two (by
           rw [div_le_iff₀ (by norm_num)]
-          push_cast at hL4
-          nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) r) 4])
+          cast_nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) r) 4])
     _ < s := by linarith [Real.rpow_pos_of_pos two_pos ((r : ℝ) ^ 4)]
 
 /-- **The flat case for every family complete for grid sums** (Theorem E.11, p. 37, with

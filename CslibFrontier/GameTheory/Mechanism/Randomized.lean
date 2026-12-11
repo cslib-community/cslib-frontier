@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Topology.Algebra.InfiniteSum.Order
 import Mathlib.Topology.Algebra.InfiniteSum.Real
@@ -215,11 +216,8 @@ theorem IsUniversallyDSICOn.isTruthfulInExpectationOn [DecidableEq ι]
   have hs2 : R.SummableUtility i v (Function.update b i v) :=
     hsum i (Function.update b i v) v
       ((Function.forall_update_iff b fun j u => u ∈ V j).2 ⟨hv, fun j _ => hb j⟩) hv
-  refine hs1.tsum_le_tsum (fun M => ?_) hs2
-  by_cases hM : M ∈ R.dist.support
-  · exact mul_le_mul_of_nonneg_left (hR M hM i b v hb hv) ENNReal.toReal_nonneg
-  · rw [PMF.mem_support_iff, not_not] at hM
-    simp only [hM, ENNReal.toReal_zero, zero_mul, le_rfl]
+  exact Cslib.Probability.PMF.tsum_toReal_mul_mono_support R.dist hs1 hs2
+    fun M hM => hR M hM i b v hb hv
 
 /-- For finitely supported randomized mechanisms, universal truthfulness implies truthfulness in
 expectation with no extra summability hypothesis. -/

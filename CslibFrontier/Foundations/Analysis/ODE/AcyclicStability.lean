@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import Mathlib.LinearAlgebra.Matrix.Block
 import CslibFrontier.Foundations.Analysis.ODE.VariationOfConstants
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.FDeriv.WithLp
 import Mathlib.Topology.Instances.Matrix
@@ -287,9 +288,7 @@ private theorem mul_exp_neg_le {α β : ℝ} (h : α < β) (t : ℝ) :
   rw [le_div_iff₀ (mul_pos (Real.exp_pos 1) (sub_pos.2 h))]
   have h1 := Real.add_one_le_exp ((β - α) * t - 1)
   have h2 : Real.exp ((β - α) * t - 1) * (Real.exp 1 * Real.exp (-(β * t))) =
-      Real.exp (-(α * t)) := by
-    rw [← Real.exp_add, ← Real.exp_add]
-    ring_nf
+      Real.exp (-(α * t)) := by real_log
   calc t * Real.exp (-(β * t)) * (Real.exp 1 * (β - α)) =
         ((β - α) * t - 1 + 1) * (Real.exp 1 * Real.exp (-(β * t))) := by ring
     _ ≤ Real.exp ((β - α) * t - 1) * (Real.exp 1 * Real.exp (-(β * t))) := by gcongr
@@ -353,8 +352,7 @@ theorem norm_le_of_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁ ℝ} {K : Matr
     have hfs : ‖f s‖ ≤ k * (M₁ * Real.exp (-(α₁ * s)) * u₀) :=
       (norm_toLp_mulVec_le_of_sum_sq_le K hk hK _).trans (by gcongr; exact hd₁ s hs0)
     have hexp : Real.exp (-(α₂ * (t - s))) * Real.exp (-(α₁ * s)) ≤ Real.exp (-(β * t)) := by
-      rw [← Real.exp_add, Real.exp_le_exp]
-      nlinarith [mul_nonneg (sub_nonneg.2 (min_le_right α₁ α₂)) hts,
+      real_log [mul_nonneg (sub_nonneg.2 (min_le_right α₁ α₂)) hts,
         mul_nonneg (sub_nonneg.2 (min_le_left α₁ α₂)) hs0]
     calc ‖NormedSpace.exp ((t - s) • A) (f s)‖ ≤ M₂ * Real.exp (-(α₂ * (t - s))) * ‖f s‖ :=
           hE _ hts _

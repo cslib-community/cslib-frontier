@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.GroupTheory.Perm.SameCycleBound
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Combinatorics.SimpleGraph.Paths
 import Mathlib.Data.List.GetD

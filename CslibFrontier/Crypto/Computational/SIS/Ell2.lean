@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
@@ -199,13 +198,12 @@ private theorem sisAdvantage_le_of_imp {P Q : Matrix (Fin n) (Fin m) (ZMod q) �
         let A ← ProbComp.uniform (Matrix (Fin n) (Fin m) (ZMod q))
         let z ← S A
         return @decide (Q A z) (dQ A z)) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun A _ =>
-    PMF.bind_apply_mono_on_support _ _ fun z _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun A _ =>
+    Game.succProbability_bind_mono_on_support _ fun z _ => ?_
   by_cases h : P A z
-  · simp [h, himp A z h]
-  · simp [h]
+  · simp [Game.succProbability, h, himp A z h]
+  · simp [Game.succProbability, h]
 
 /-- Increasing the Euclidean norm bound cannot decrease a solver's `ℓ₂`-SIS advantage. -/
 theorem sisEll2Advantage_mono {β β' : ℝ} (hβ : β ≤ β')

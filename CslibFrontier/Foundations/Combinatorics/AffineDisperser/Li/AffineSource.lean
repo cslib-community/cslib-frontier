@@ -16,7 +16,6 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -24,6 +23,7 @@ import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Affine sources, conditioning, block decomposition, and disperser bridges
@@ -149,9 +149,9 @@ private theorem uniformAffine_eq_map_direction {n : ℕ} (A : AffineSubspace Boo
   let S := (Set.toFinite (A : Set (BitString n))).toFinset
   have : Nonempty S := ⟨⟨x₀, (Set.Finite.mem_toFinset _).mpr hx₀⟩⟩
   change PMF.uniformOfFinset S _ = _
-  rw [← uniformOfFintype_finset_map_val S,
-    ← uniformOfFintype_map_equiv (uniformAffine_direction_equiv A hx₀), PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun v => add_comm v.val x₀)
+  rw [← uniformOfFintype_finset_map_val S]
+  relabel_uniform (uniformAffine_direction_equiv A hx₀) with v
+  exact (add_comm v.val x₀).symm
 
 private theorem uniformAffine_mk'_eq_map {n : ℕ} (x₀ : BitString n)
     (V : Submodule Bool (BitString n)) [Fintype V] :
@@ -160,8 +160,8 @@ private theorem uniformAffine_mk'_eq_map {n : ℕ} (x₀ : BitString n)
   classical
   let e : V ≃ (AffineSubspace.mk' x₀ V).direction :=
     Equiv.subtypeEquivRight fun v => by rw [AffineSubspace.direction_mk']
-  rw [uniformAffine_eq_map_direction _ (AffineSubspace.self_mem_mk' x₀ V),
-    ← uniformOfFintype_map_equiv e, PMF.map_comp]; rfl
+  rw [uniformAffine_eq_map_direction _ (AffineSubspace.self_mem_mk' x₀ V)]
+  relabel_uniform e
 
 /-- Helper: a direct-sum decomposition `U ⊓ K = ⊥ ∧ U ⊔ K = V` gives a bijection `U × K ≃ V`. -/
 private noncomputable def isCompl_prodEquiv {ι : Type*}
@@ -236,16 +236,13 @@ theorem uniformAffine_map_of_isAffine {n m : ℕ} (A : AffineSubspace Bool (BitS
       rw [show x₀ + u.val + (0 + k.val) = u.val + k.val + x₀ by abel, h, hker, add_zero, add_comm]
       rfl
   rw [uniformAffine_eq_bind_add_of_isCompl A hx₀ hU_le inf_le_left ⟨hinf, hsup⟩,
-    PMF.map_bind, uniformAffine_mk'_eq_map x₀ U, PMF.bind_map,
-    uniformAffine_eq_map_direction A' hLx₀, ← uniformOfFintype_map_equiv eUA', PMF.map_comp]
-  rw [show PMF.map ((fun v : A'.direction => L x₀ + v.val) ∘ eUA') (PMF.uniformOfFintype U) =
-      (PMF.uniformOfFintype U).bind fun u => PMF.pure (L x₀ + hL.linearMap u.val) from rfl]
-  refine congrArg (PMF.bind _) (funext fun u => ?_)
-  dsimp only [Function.comp_def]
-  rw [uniformAffine_mk'_eq_map 0 K, PMF.map_comp, PMF.map_comp]
-  have hfun : ((L ∘ fun b => x₀ + u.val + b) ∘ fun v : K => 0 + v.val) =
+    uniformAffine_mk'_eq_map x₀ U, uniformAffine_eq_map_direction A' hLx₀]
+  relabel_uniform eUA' with u
+  rw [uniformAffine_mk'_eq_map 0 K, PMF.map_comp]
+  have hfun : ((fun x => L (x₀ + u.val + x)) ∘ fun v : K => 0 + v.val) =
       Function.const K (L x₀ + hL.linearMap u.val) := funext fun k => hL_add u k
-  rw [hfun]; exact PMF.map_const ..
+  rw [hfun]
+  exact PMF.map_const ..
 
 /-- An affine image of an affine source is an affine source whose dimension is the dimension of the
 pushed-forward subspace. -/
@@ -447,10 +444,8 @@ theorem affineBlockDecomposition {t r k : ℕ} {b : Fin t → ℕ}
   let P : C_flat → ∀ i : Fin t, PMF (BitString (b i)) := fun c i =>
     uniformAffine (AffineSubspace.mk' (x₀ i + (piBlocksLinearEquiv b c.val) i) (W i))
       ⟨_, AffineSubspace.self_mem_mk' _ _⟩
-  have hX_eq : X = (uniformAffine A_flat ⟨x₀_flat, hx₀_flat⟩).map (piBlocksLinearEquiv b) := by
-    rw [← hX_flat, PMF.map_comp,
-      show (⇑(piBlocksLinearEquiv b) ∘ ⇑(piBlocksLinearEquiv b).symm) = id from
-        funext (piBlocksLinearEquiv b).apply_symm_apply, PMF.map_id]
+  have hX_eq : X = (uniformAffine A_flat ⟨x₀_flat, hx₀_flat⟩).map (piBlocksLinearEquiv b) :=
+    (hX_flat ▸ map_map_eq_self X (piBlocksLinearEquiv b).apply_symm_apply).symm
   refine ⟨C_flat, inferInstance, PMF.uniformOfFintype C_flat, P,
     fun c i => ⟨finrank Bool (W i), blockSlice_codim_le V_flat eB (hdim_flat ▸ hr) i,
       _, _, by rw [AffineSubspace.direction_mk'], rfl⟩, ?_⟩

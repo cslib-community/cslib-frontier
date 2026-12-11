@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Computability.Partrec
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Clocked oracle programs with unbounded search
@@ -148,13 +149,11 @@ theorem mem_eval_iff {P : ClockedComp spec α} (hP : Stable o P) {a : α} :
     · simp at ha
     · exact ⟨k, by simpa [show b = a by simpa [eq_comm] using ha] using hr⟩
   · rintro ⟨k, hk⟩
-    classical
-    have hex : ∃ j, attempt o P j = Part.some (some a) := ⟨k, hP.mono hk le_rfl⟩
-    have hm : Nat.find hex ∈ Nat.rfind (fun k => Option.isSome <$> attempt o P k : ℕ →. Bool) :=
-      Nat.mem_rfind.2 ⟨by simp [Nat.find_spec hex], fun hj =>
-        (hP k a hk _).elim (fun h => absurd h (Nat.find_min hex hj)) fun h => by simp [h.2]⟩
-    refine Part.mem_bind_iff.2 ⟨_, hm, Part.mem_bind_iff.2 ⟨some a, ?_, Part.mem_some _⟩⟩
-    simp [Nat.find_spec hex]
+    obtain ⟨j, hj, hjmin⟩ :=
+      Nat.exists_least (P := (attempt o P · = .some (some a))) ⟨k, hP.mono hk le_rfl⟩
+    exact Part.mem_bind_iff.2 ⟨j, Nat.mem_rfind.2 ⟨by simp [hj], fun hlt =>
+      (hP k a hk _).elim (fun h => absurd h (hjmin _ hlt)) fun h => by simp [h.2]⟩,
+      Part.mem_bind_iff.2 ⟨some a, by simp [hj], Part.mem_some _⟩⟩
 
 theorem Stable.pure (a : α) : Stable o (pure a : ClockedComp spec α) := fun _ _ h _ =>
   Or.inl <| congrArg (Part.some ∘ some) (Option.some.inj (Part.mem_some_iff.1 h)).symm

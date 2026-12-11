@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPla
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.PlayMoves
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Norms
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.StartLoads
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FinCases
 
@@ -417,9 +418,7 @@ private theorem goodOutcome_of_length {n : Fin A → Fin A → ℕ} {o : MoveCha
           exact (Nat.pow_le_pow_left (hle ν) 2).trans hcs
       _ = (t * ub) *
           ∑ k, r * b * ∑ ν, ((FL.law l.kind).labelLength + (FL.law l.kind).length (ι k) ν) ^ 2 := by
-          simp only [mul_sum]
-          rw [sum_comm]
-          exact sum_congr rfl fun k _ => sum_congr rfl fun ν _ => by ring
+          sum_ring
       _ ≤ (t * ub) * ∑ _k : Fin (t * ub), FL.lengthBound := by
           gcongr with k
           exact FL.sum_length_sq_le l.kind (ι k)
