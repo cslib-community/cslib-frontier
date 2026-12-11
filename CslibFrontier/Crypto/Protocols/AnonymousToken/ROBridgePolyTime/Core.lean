@@ -1479,6 +1479,113 @@ private theorem eval_runState_simulate {Query Query' State α : Type}
   funext q st
   rw [← ProbOracleComp.eval_runState]
 
+/-- Shared word-to-typed bisimulation over `WordVOLETraceState d × State`: reduces `runWith`
+equivalence between any word-level handler `lhsHandler` and typed handler `rhsHandler` to their
+`.sign` branches whenever `.leaf` and `.fs` implement `memoizeLeafWord`/`memoizeFSWord` on the
+word side and `voleithMemoizeProg` on the typed side. -/
+private theorem runWith_romVOLEWord_bisim
+    {Stmt State α : Type} {encStmt : Stmt ↪ List Bool} (D : Decoder encStmt)
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (lhsHandler :
+      ROMWordOp × List Bool → StateT (WordVOLETraceState d × State) PMF (List Bool))
+    (rhsHandler :
+      ROMWordOp × List Bool →
+        StateT (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
+          Stmt (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) × State)
+          PMF (List Bool))
+    (hSignPres : ∀ arg roSt st,
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt →
+      ∀ a roSt' st', (a, (roSt', st')) ∈ (lhsHandler (.sign, arg) (roSt, st)).support →
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt')
+    (hSignSim : ∀ arg roSt st,
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt →
+      PMF.map (fun x => (x.1,
+        (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n x.2.1, x.2.2)))
+        (lhsHandler (.sign, arg) (roSt, st)) =
+      rhsHandler (.sign, arg)
+        (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt, st))
+    (hLeafLhs : ∀ arg roSt st,
+      lhsHandler (.leaf, arg) (roSt, st) =
+      PMF.map (fun outSt => (encProd encBits encBits outSt.1, ((outSt.2, roSt.2), st)))
+        (memoizeLeafWord d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1).eval)
+    (hFsLhs : ∀ arg roSt st,
+      lhsHandler (.fs, arg) (roSt, st) =
+      PMF.map (fun outSt => (outSt.1, ((roSt.1, outSt.2), st)))
+        (memoizeFSWord d comLen rowLen chalLen (fun w => encStmt (D.decode w)) n
+          (wordFSQueryDecoder.decode arg) roSt.2).eval)
+    (hLeafRhs : ∀ arg roSt st,
+      rhsHandler (.leaf, arg) (roSt, st) =
+      PMF.map (fun outSt =>
+        (encProd encBits encBits
+          (encBitString (sdLen n) outSt.1.seedOut, encBitString (comLen n) outSt.1.com),
+          (outSt.2, st)))
+        ((Protocols.VOLE.voleithMemoizeProg (Stmt := Stmt) (Chal := BitString (chalLen n))
+          (Sum.inl ((wordLeafQueryDecoder d).decode arg))).run roSt).eval)
+    (hFsRhs : ∀ arg roSt st,
+      rhsHandler (.fs, arg) (roSt, st) =
+      PMF.map (fun outSt => (encBitString (chalLen n) outSt.1, (outSt.2, st)))
+        ((Protocols.VOLE.voleithMemoizeProg (Stmt := Stmt) (Chal := BitString (chalLen n))
+          (Sum.inr (wordFSQueryToTyped d (comLen n) (rowLen n) D.decode
+            (wordFSQueryDecoder.decode arg)))).run roSt).eval)
+    (prog : WordOracleComp ROMWordOp α) (s0 : State) :
+    PMF.map (fun x => (x.1,
+      (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n x.2.1, x.2.2)))
+      (ProbOracleComp.runWith lhsHandler prog (([], []), s0)) =
+    ProbOracleComp.runWith rhsHandler prog (([], []), s0) := by
+  let represent := fun s : WordVOLETraceState d × State =>
+    (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n s.1, s.2)
+  let inv := fun s : WordVOLETraceState d × State =>
+    WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n s.1
+  have hBisim := ProbOracleComp.runWith_map_state_of_invariant lhsHandler rhsHandler represent inv
+    (fun ⟨op, arg⟩ ⟨roSt, st⟩ hs a ⟨roSt', st'⟩ ha => by
+      cases op with
+      | sign => exact hSignPres arg roSt st hs a roSt' st' ha
+      | leaf =>
+        rw [hLeafLhs] at ha
+        supp_cases ha
+        exact ⟨(memoizeLeafWord_support d sdLen comLen n
+          ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 ‹_›).1, hs.2⟩
+      | fs =>
+        rw [hFsLhs] at ha
+        supp_cases ha
+        exact ⟨hs.1, (memoizeFSWord_support d comLen rowLen chalLen
+          (fun w => encStmt (D.decode w)) (fun w => congrArg encStmt (D.decode_enc _))
+          n (wordFSQueryDecoder.decode arg) roSt.2 hs.2 ‹_›).1⟩)
+    (fun ⟨op, arg⟩ ⟨roSt, st⟩ hs => by
+      cases op with
+      | sign => exact hSignSim arg roSt st hs
+      | leaf =>
+        rw [hLeafLhs, hLeafRhs]
+        simp only [Protocols.VOLE.voleithMemoizeProg, StateT.run, OracleComp.sumHandler,
+          RandomOracle.zoomStateT, represent, repWordVOLETraceState, ProbComp.eval_bind,
+          ProbComp.eval_pure]
+        rw [← eval_memoizeLeafWord_eq d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1]
+        simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+        refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
+        have hlen := memoizeLeafWord_support d sdLen comLen n
+          ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 houtSt
+        simp only [encBitString_apply, BitString.ofFn_ofList hlen.2.1,
+          BitString.ofFn_ofList hlen.2.2.1]
+      | fs =>
+        rw [hFsLhs, hFsRhs]
+        simp only [Protocols.VOLE.voleithMemoizeProg, StateT.run, OracleComp.sumHandler,
+          RandomOracle.zoomStateT, represent, repWordVOLETraceState, ProbComp.eval_bind,
+          ProbComp.eval_pure]
+        rw [← eval_memoizeFSWord_eq D d comLen rowLen chalLen n
+          (wordFSQueryDecoder.decode arg) roSt.2 fun q0 d0 hmem => (hs.2 q0 d0 hmem).1]
+        simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+        refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
+        have hlen := memoizeFSWord_support d comLen rowLen chalLen
+          (fun w => encStmt (D.decode w)) (fun w => congrArg encStmt (D.decode_enc _))
+          n (wordFSQueryDecoder.decode arg) roSt.2 hs.2 houtSt
+        simp only [encBitString_apply, BitString.ofFn_ofList hlen.2.1])
+    prog (([], []), s0) (by simp [inv, WordTraceLenInv])
+  have hRep0 : represent (([], []), s0) = (([], []), s0) := by
+    simp [represent, repWordVOLETraceState, repWordLeafTrace, repWordFSTrace]
+  rwa [hRep0] at hBisim
+
 private theorem verifierRows_update {d L : ℕ} (rows : Fin (2 ^ d) → BitString L)
     (i : Fin (2 ^ d)) (r : BitString L) :
     FAEST.verifierRows (Function.update rows i r) i = FAEST.verifierRows rows i := by

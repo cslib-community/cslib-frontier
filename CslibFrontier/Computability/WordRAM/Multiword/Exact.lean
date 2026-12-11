@@ -122,10 +122,10 @@ private theorem radix_add_digit_fits {w : ℕ} (hw : 2 ≤ w) {a : ℕ}
   change radix w + a < 2 ^ w
   nlinarith
 
-private theorem value_lt_pow {β : ℕ} (hβ : 0 < β) {x : Data r} {ds : List (Fin r)}
+private theorem value_lt_pow {β : ℕ} {x : Data r} {ds : List (Fin r)}
     (hd : Bounded β x ds) : value β x ds < β ^ ds.length := by
   simpa only [value, List.length_map] using
-    Nat.ofDigits_lt_base_pow_length_of_pos hβ (ds.map x.regs) (List.forall_mem_map.mpr hd)
+    Nat.ofDigits_lt_base_pow_length_of_pos (ds.map x.regs) (List.forall_mem_map.mpr hd)
 
 private theorem value_append (β : ℕ) (x : Data r) (as bs : List (Fin r)) :
     value β x (as ++ bs) = value β x as + β ^ as.length * value β x bs := by
@@ -1360,7 +1360,7 @@ private theorem exec_shlFinish {w : ℕ} (inLo zeros outHi : List (Fin (r + 4)))
     (hzf i hi hni).trans (hfc.digit_regs hi (by simp))
   have hc_iff : z.regs carry = 0 ↔
       value (radix w) x inLo <<< x.regs total < radix w ^ outHi.length := by
-    have hlt_out := value_lt_pow (Nat.two_pow_pos (w / 2)) hzb
+    have hlt_out := value_lt_pow hzb
     rw [Nat.shiftLeft_eq]
     constructor
     · intro h0
@@ -1928,7 +1928,7 @@ private theorem exec_divAdjust {w k : ℕ} (hw : 2 ≤ w) (L : DivStepLayout r k
         obtain rfl := List.mem_singleton.mp hi
         exact List.mem_cons_of_mem _ List.mem_cons_self)⟩
 
-private theorem value_split_top2 {β k : ℕ} (hk : 2 ≤ k) (hβ : 0 < β) {x : Data (r + 4)}
+private theorem value_split_top2 {β k : ℕ} (hk : 2 ≤ k) {x : Data (r + 4)}
     {win : List (Fin (r + 4))} (hlen : win.length = k + 1) (hb : Bounded β x win) :
     let wHi := x.regs win[k]
     let wMid := x.regs win[k - 1]
@@ -1940,7 +1940,7 @@ private theorem value_split_top2 {β k : ℕ} (hk : 2 ≤ k) (hβ : 0 < β) {x :
       ← List.take_succ_eq_append_getElem (by omega), show k - 1 + 1 = k by omega]
     exact take_append_getElem_eq_self hlen
   have hlo : value β x (win.take (k - 1)) < β ^ (k - 1) := by
-    have := value_lt_pow hβ (bounded_mono hb (List.take_subset (k - 1) win))
+    have := value_lt_pow (bounded_mono hb (List.take_subset (k - 1) win))
     rwa [List.length_take_of_le (by omega)] at this
   have hval : value β x win = value β x (win.take (k - 1)) + (wHi * β + wMid) * β ^ (k - 1) := by
     conv_lhs => rw [← h1]
@@ -1951,13 +1951,13 @@ private theorem value_split_top2 {β k : ℕ} (hk : 2 ≤ k) (hβ : 0 < β) {x :
   · exact Nat.le_add_left _ _
   · linarith
 
-private theorem value_split_top1 {β k : ℕ} (hk : 1 ≤ k) (hβ : 0 < β) {x : Data (r + 4)}
+private theorem value_split_top1 {β k : ℕ} (hk : 1 ≤ k) {x : Data (r + 4)}
     {vs : List (Fin (r + 4))} (hlen : vs.length = k) (hb : Bounded β x vs) :
     x.regs vs[k - 1] * β ^ (k - 1) ≤ value β x vs ∧
       value β x vs < (x.regs vs[k - 1] + 1) * β ^ (k - 1) := by
   have h1 : vs.take (k - 1) ++ [vs[k - 1]] = vs := take_append_getElem_eq_self (by omega)
   have hlo : value β x (vs.take (k - 1)) < β ^ (k - 1) := by
-    have := value_lt_pow hβ (bounded_mono hb (List.take_subset (k - 1) vs))
+    have := value_lt_pow (bounded_mono hb (List.take_subset (k - 1) vs))
     rwa [List.length_take_of_le (by omega)] at this
   have hval : value β x vs = value β x (vs.take (k - 1)) + x.regs vs[k - 1] * β ^ (k - 1) := by
     conv_lhs => rw [← h1]
@@ -2074,10 +2074,10 @@ private theorem DivStepLayout.frame_keep {w k : ℕ} (L : DivStepLayout r k)
     hf.value_eq_of_digits hw_d hnw, hf.value_eq_of_digits hv_d hnv⟩
 
 private theorem top_limb_zero_of_lt {β k : ℕ} {ds : List (Fin (r + 4))} {x : Data (r + 4)}
-    (hβ : 0 < β) (hlen : ds.length = k + 1) (hb : Bounded β x ds) (hlt : value β x ds < β ^ k) :
+    (hlen : ds.length = k + 1) (hb : Bounded β x ds) (hlt : value β x ds < β ^ k) :
     x.regs (ds[k]'(by omega)) = 0 := by
   by_contra hne
-  have hsp := value_split_top1 (by omega : 1 ≤ k + 1) hβ hlen hb
+  have hsp := value_split_top1 (by omega : 1 ≤ k + 1) hlen hb
   have hge : β ^ k ≤ value β x ds := by
     simpa using (Nat.le_mul_of_pos_left (β ^ k) (Nat.pos_of_ne_zero hne)).trans hsp.1
   omega
@@ -2107,8 +2107,8 @@ private theorem exec_divDigitStep {w k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (L :
   set prod := L.prodLo ++ [L.prodHi]
   have hβ : 2 ≤ radix w := one_lt_radix hw
   have hd := L.written_disj
-  have hU2 := value_split_top2 hk (by omega) L.hwin_len hwin
-  have hV1 := value_split_top1 (by omega) (by omega) L.hv_len hv
+  have hU2 := value_split_top2 hk L.hwin_len hwin
+  have hV1 := value_split_top1 (by omega) L.hv_len hv
   obtain ⟨hq_lt, hq_le, hq_up⟩ := trial_quot_bounds hβ hv_norm hU_lt hU2.1 hU2.2 hV1.1 hV1.2
   have hV_pos : 0 < V := lt_of_lt_of_le (Nat.mul_pos (by omega) (Nat.pow_pos (by omega))) hV1.1
   have hdig := L.hall_digit
@@ -2170,14 +2170,14 @@ private theorem exec_divDigitStep {w k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (L :
     su4, hs₄peq, ← hs₄q, hs₄_exact, show s₅.regs carry = 0 by rw [hs₅]; wram_simp,
     add_zero] at hs₆eq
   have hb0 : s₆.regs carry = 0 :=
-    (borrow_eq_zero_iff (value_lt_pow (by omega) hs₆w) hs₆c hs₆eq).mpr (Nat.div_mul_le_self U V)
+    (borrow_eq_zero_iff (value_lt_pow hs₆w) hs₆c hs₆eq).mpr (Nat.div_mul_le_self U V)
   have hrem_eq : value (radix w) s₆ L.win = U % V := by
     have hmd := Nat.mod_add_div U V
     rw [hb0, zero_mul, add_zero] at hs₆eq
     linarith
-  have hV_lt : V < radix w ^ k := by simpa [L.hv_len] using value_lt_pow (by omega) hv
+  have hV_lt : V < radix w ^ k := by simpa [L.hv_len] using value_lt_pow hv
   have htop_zero : s₆.regs wHi = 0 :=
-    top_limb_zero_of_lt (by omega) L.hwin_len hs₆w (hrem_eq ▸ (Nat.mod_lt U hV_pos).trans hV_lt)
+    top_limb_zero_of_lt L.hwin_len hs₆w (hrem_eq ▸ (Nat.mod_lt U hV_pos).trans hV_lt)
   wram_exec
   have hq_s₆ : s₆.regs L.qHat = U / V :=
     (hf₆.digit_regs hq_d hd.qHat_not_win).trans
@@ -2303,7 +2303,7 @@ private theorem exec_divLoop {w k count : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
       nlinarith [hu uCur[j] (List.getElem_mem _)]
     have hV_pos : 0 < value (radix w) x v' :=
       lt_of_lt_of_le (Nat.mul_pos (by omega) (Nat.pow_pos (by omega)))
-        (value_split_top1 (by omega) (by omega) hv_len hv).1
+        (value_split_top1 (by omega) hv_len hv).1
     refine WP.exists_execWithin ?_
     dsimp only [divLoopCode]
     rw [dite_eq_left_of_eq_true (eq_true ⟨hwin_len ▸ Nat.lt_succ_self k, by omega⟩)]
@@ -2617,7 +2617,7 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
     hv_eq, value_eq_zero_of_forall fun i hi => (hs₂c_d (hv'_d i hi)).trans (hs₂0 i hi),
     hs₂c_d hs_dig, hs₂s, show (s₂.set carry 0).regs carry = 0 from rfl, add_zero, add_zero,
     hv'_len] at hs₃eq
-  have hv_sp := value_split_top1 (by omega) (by omega) hv_len
+  have hv_sp := value_split_top1 (by omega) hv_len
     (bounded_mono hv (List.take_subset _ _))
   simp only [v, List.getElem_take, hv_eq] at hv_sp
   have hpow : radix w * radix w ^ (k - 1) = radix w ^ k := by
@@ -2633,7 +2633,7 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
     rw [hc0, mul_zero, add_zero] at hs₃eq
     exact hs₃eq
   have hk_v' : k - 1 < v'.length := by omega
-  have hv'sp := value_split_top1 (by omega) (by omega) hv'_len hs₃v'
+  have hv'sp := value_split_top1 (by omega) hv'_len hs₃v'
   rw [hs₃v'_val] at hv'sp
   have htop_lt' : s * x.regs vTop < s₃.regs (v'[k - 1]'hk_v') + 1 :=
     Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt
@@ -2797,7 +2797,6 @@ private theorem divNorm_top_lt {w m n k s : ℕ} (hk : 2 ≤ k) (hkn : k ≤ n) 
     (hu_val : value (radix w) s₅ (dmUBuf m n) = s * value (radix w) x (divModDividend m n)) :
     value (radix w) s₅ ((dmUBuf m n).drop (m - k + 1)) <
       s * value (radix w) x (divModDivisor m n) := by
-  have hβp : 0 < radix w := Nat.two_pow_pos _
   set count := m - k + 1
   have hsp : value (radix w) s₅ (dmUBuf m n) =
       value (radix w) s₅ ((dmUBuf m n).take count) +
@@ -2805,9 +2804,9 @@ private theorem divNorm_top_lt {w m n k s : ℕ} (hk : 2 ≤ k) (hkn : k ≤ n) 
     conv_lhs => rw [← List.take_append_drop count (dmUBuf m n)]
     rw [value_append, List.length_take_of_le (by simp [dmUBuf, Schoolbook.registers]; omega)]
   have hu_lt : value (radix w) x (divModDividend m n) < radix w ^ m := by
-    have h := value_lt_pow hβp hu
+    have h := value_lt_pow hu
     rwa [show (divModDividend m n).length = m by simp [divModDividend, Schoolbook.registers]] at h
-  have hv_sp := value_split_top1 (by omega : 1 ≤ k) hβp
+  have hv_sp := value_split_top1 (by omega : 1 ≤ k)
     (show ((divModDivisor m n).take k).length = k by
       simp [divModDivisor, Schoolbook.registers, hkn])
     (bounded_mono hv (List.take_subset _ _))
@@ -3061,10 +3060,10 @@ private theorem exec_divSmall {w m n k : ℕ} (hk : k + 2 ≤ n) (hkm : ¬ k + 2
   have hult : value (radix w) x₀ (divModDividend m n) < value (radix w) x₀ (divModDivisor m n) := by
     have hβp : 0 < radix w := Nat.two_pow_pos _
     have hu_b : value (radix w) x₀ (divModDividend m n) < radix w ^ m := by
-      have hlt := value_lt_pow hβp hu
+      have hlt := value_lt_pow hu
       rwa [show (divModDividend m n).length = m by
         simp [divModDividend, Schoolbook.registers]] at hlt
-    have hv_sp := value_split_top1 (by omega : 1 ≤ k + 2) hβp
+    have hv_sp := value_split_top1 (by omega : 1 ≤ k + 2)
       (by simp [divModDivisor, Schoolbook.registers, hk])
       (bounded_mono hv (List.take_subset (k + 2) _))
     have hpow_le : radix w ^ m ≤ radix w ^ (k + 1) := Nat.pow_le_pow_right hβp (by omega)
@@ -3298,7 +3297,7 @@ private theorem subCode_exec_aux {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (3
   rw [value_congr fun i hi => hu₁d i (slice_isDigit _ i hi),
     value_congr fun i hi => hu₁d i (slice_isDigit _ i hi)] at hzeq
   have hzb_lt : value (radix w) z (binFlagOut d) < radix w ^ d := by
-    have hlt := value_lt_pow (show 0 < radix w from Nat.two_pow_pos _) hzb
+    have hlt := value_lt_pow hzb
     rwa [show (binFlagOut d).length = d by simp [binFlagOut, Schoolbook.registers]] at hlt
   have hu₁c0 : u₁.regs carry = 0 := rfl
   have hzeq' : value (radix w) z (binFlagOut d) + value (radix w) x (binFlagRight d) =

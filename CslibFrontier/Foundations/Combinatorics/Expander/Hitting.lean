@@ -175,8 +175,8 @@ theorem expect_ite_mem_walk_sq_le [Nonempty D] {B C : Finset V} {μ : ℝ} (hB :
   have hsplit (v : V) : (if v ∈ B then G.walk x v else 0) = (1 - ℓ) * (if v ∈ B then α else 0) +
       1 * (if v ∈ B then G.walk x v - (1 - ℓ) * α else 0) := by split_ifs <;> simp
   simp only [hsplit]
-  refine (Fintype.expect_add_sq_le (by linarith [G.spectralExpansion_le_one]) zero_le_one hμ
-    G.spectralExpansion_nonneg (expect_nonneg fun _ _ => sq_nonneg _) ?_ ?_).trans_eq (by ring)
+  refine (Fintype.expect_add_sq_le (A := 𝔼 v, x v ^ 2) (by linarith [G.spectralExpansion_le_one])
+    zero_le_one hμ G.spectralExpansion_nonneg ?_ ?_).trans_eq (by ring)
   · calc 𝔼 v, (if v ∈ B then α else 0) ^ 2 = dens B * α ^ 2 := by
           rw [← Fintype.expect_boole_mem B, expect_mul]
           exact expect_congr rfl fun _ _ => by split_ifs <;> simp

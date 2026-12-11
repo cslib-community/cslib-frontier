@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 
@@ -28,6 +29,8 @@ Reed–Solomon checks on a shared random tape.
   a quantitative rejection bound for the compiled wrapped coloring instance.
 * `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock` certifies strict
   oracle time from a unary layer request and a polynomial bound on the requested vertex count.
+* `Cslib.PCP.isCostBounded_wrappedDeBruijnCompiledAffineVerifier` bounds the shared tape and
+  the external word queries.
 -/
 
 public section
@@ -36,6 +39,27 @@ namespace Cslib.PCP
 
 open BinaryField Polynomial Probability
 open scoped ENNReal
+
+/-- The wrapped coloring verifier uses one Reed–Solomon tape at the selected modulus width
+and at most 277 external word queries, including all four subchecks and the comparisons.
+The query bound holds for arbitrary replies. -/
+theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier {A : Type}
+    (clockTail : A → List Bool) (k order : A → ℕ) (alphabet : A → List (List Bool))
+    (accepts : A → ℕ → List Bool → (Fin 3 → ℕ) → Bool) (a : A)
+    (labelingWidth quotientWidth : ℕ) (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    let prepare x := wrappedDeBruijnCompiledAffineInput (clockTail x) (k x) (order x)
+      (alphabet x) (accepts x) labelingWidth quotientWidth
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun x => (alphabet x).length) a)
+      (reedSolomonTapeBudget (prepare a).modulusTail.length * coinCost 1 + 277 * queryCost) := by
+  intro prepare
+  have hslots : (prepare a).slots.length = 18 := by
+    dsimp only [prepare]
+    rw [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+      List.length_ofFn]
+  simpa only [hslots, Nat.reduceAdd] using
+    isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck
+      prepare (fun x => (alphabet x).length) a coinCost queryCost
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The compiled wrapped coloring verifier is strict oracle PPT when the instance parameters
@@ -255,5 +279,31 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     obtain ⟨color, hcolor⟩ := (hstrong p.eval).mp
       ((eval_rootWords_iff_affineConstraintEval input constraint hrename p.eval).mpr hzero)
     exact hs ⟨color, fun v => (hcolor v).2⟩
+
+/-- The inverse-polylogarithmic bound in the compiled instance's consistency threshold
+is at most the paired verifier's rejection bound. The threshold uses the eighteen slots,
+the alphabet length, and the number of packed roots. -/
+theorem wrappedDeBruijnCompiledAffineInput_rejectionBound_le (clockTail : List Bool)
+    (k order : ℕ) (alphabet : List (List Bool)) (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool)
+    (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k order alphabet accepts
+      labelingWidth quotientWidth
+    let threshold := 100 * (18 * alphabet.length + 1) * (2 ^ (clockTail.length + k + 2) - 1)
+    (1 : ℝ≥0∞) / (380 * (2 * ((Nat.log 2 threshold + 2 : ℕ) : ℝ≥0∞)) ^ 10) ≤
+      1 / (((200 + 10 * input.slots.length : ℕ) : ℝ≥0∞) *
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (input.modulusTail.length - 5)) := by
+  dsimp only
+  simp only [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+    List.length_ofFn, BitString.length_enumList]
+  let points := 2 ^ (clockTail.length + k + 2)
+  have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
+  have hwidth := length_wrappedDeBruijnVerifierModulusTail (queries := 18)
+    (degree := alphabet.length) hpoints
+  apply ENNReal.div_le_div_left
+  have hfactor := reedSolomonEncoded_rejectionFactor_le
+    (wrappedDeBruijnVerifierModulusTail 18 alphabet.length points).length
+  rw [hwidth] at hfactor
+  rw [show ((200 + 10 * 18 : ℕ) : ℝ≥0∞) = 380 by norm_num, hwidth]
+  exact mul_le_mul_right hfactor (380 : ℝ≥0∞)
 
 end Cslib.PCP
