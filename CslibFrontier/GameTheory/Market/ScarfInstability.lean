@@ -447,6 +447,7 @@ private lemma scarf_sum_sq_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b S₀ :
           (2 * (γ t j * scarfExcessDemand (γ t) j)) (Ici t) t := fun j => by
         convert (hd_pi j).pow 2 using 1
         simp only [Nat.reduceSub, pow_one]
+        push_cast
         ring
       have hsum := HasDerivWithinAt.fun_sum fun j _ => hterm j
       have h0 : ∑ j : Fin 3, 2 * (γ t j * scarfExcessDemand (γ t) j) = 0 := by
