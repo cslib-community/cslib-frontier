@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -9,14 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Efficiency of the composed simulators of Yao's protocol in the plain model
@@ -354,42 +349,16 @@ private theorem garblerTransferWordsDet_polyTime {γ : Type} {enc : γ ↪ List 
     (hbs : ComputableInPolyTime bs enc (encList encBits)) :
     ComputableInPolyTime (fun a => garblerTransferWordsDet F (d a) (bs a)) enc
       (encProd encBits encBits) := by
-  have hget (k : ℕ) : ComputableInPolyTime (fun a => (bs a).getD k []) enc encBits := by polytime
-  have hddh : ComputableInPolyTime (fun a => encDDHOTSenderBitCoins
-      ⟨(bs a).getD 2 [], (bs a).getD 3 [], (bs a).getD 4 [], (bs a).getD 5 [],
-        (bs a).getD 6 []⟩) enc encBits :=
-    (encDDHOTSenderBitCoins_mk_polyTime (hget 2) (hget 3) (hget 4) (hget 5) (hget 6)).encoding_comp
-  have hpads : ComputableInPolyTime (fun a => encProd encBits encBits
-      (F.encode (d a) ((BitString.binaryValue ((bs a).getD 0 []) : ZMod (F.order (d a))) •
-          F.generator (d a)),
-        F.encode (d a) ((BitString.binaryValue ((bs a).getD 1 []) : ZMod (F.order (d a))) •
-          F.generator (d a)))) enc encBits :=
-    ((by fun_prop : ComputableInPolyTime _ enc encBits).prod (by fun_prop)).encoding_comp
-  have hcoins : ComputableInPolyTime (fun a => encProd encBits (encList encBits)
-      (encProd encBits encBits
-          (F.encode (d a) ((BitString.binaryValue ((bs a).getD 0 []) : ZMod (F.order (d a))) •
-              F.generator (d a)),
-            F.encode (d a) ((BitString.binaryValue ((bs a).getD 1 []) : ZMod (F.order (d a))) •
-              F.generator (d a))),
-        [encDDHOTSenderBitCoins ⟨(bs a).getD 2 [], (bs a).getD 3 [], (bs a).getD 4 [],
-          (bs a).getD 5 [], (bs a).getD 6 []⟩])) enc encBits :=
-    (hpads.prod (hddh.cons' (.const []))).encoding_comp
-  have hrecv : ComputableInPolyTime (fun a => encProd encBits encBits
-      (F.encode (d a) ((BitString.binaryValue ((bs a).getD 7 []) : ZMod (F.order (d a))) •
-          F.generator (d a)),
-        F.encode (d a)
-          ((BitString.binaryValue ((bs a).getD 2 []) : ZMod (F.order (d a))) • F.generator (d a) -
-            (BitString.binaryValue ((bs a).getD 7 []) : ZMod (F.order (d a))) •
-              F.generator (d a)))) enc encBits :=
-    ((by fun_prop : ComputableInPolyTime _ enc encBits).prod (by fun_prop)).encoding_comp
-  exact hcoins.prod hrecv
+  have := @encDDHOTSenderBitCoins_mk_polyTime
+  realize_ppt [garblerTransferWordsDet]
 
 /-- `garblerTransferWords` is uniform strict PPT on `(1ⁿ, d)`. -/
 private theorem isPPTOn_garblerTransferWords (F : PrimeOrderGroupFamily) :
     IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
-      (fun p => garblerTransferWords F p.1 p.2) :=
-  ((F.isPPTOn_sampleExpBits (.fst _ _) (.snd _ _)).replicate (.const 8)).map_with
-    (garblerTransferWordsDet_polyTime F ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _))
+      (fun p => garblerTransferWords F p.1 p.2) := by
+  have := @PrimeOrderGroupFamily.isPPTOn_sampleExpBits
+  have := @garblerTransferWordsDet_polyTime
+  realize_ppt [garblerTransferWords]
 
 /-- In one masked-DDH transfer for a corrupted sender, the composed simulator's view words have
 the same distribution as `garblerTransferWords F n d`. -/
@@ -444,22 +413,8 @@ private theorem garblerSimWord_polyTime {γ : Type} {enc : γ ↪ List Bool}
     ComputableInPolyTime
       (fun a => encPi encBits fun _ : ({0} : Finset (Fin 2)) =>
         encPlainViewWords (garblerPlainViewWords (x₀ a) (y₀ a) (coins a) (ts a))) enc encBits := by
-  have hfst : ComputableInPolyTime (fun a => (ts a).map Prod.fst) enc (encList encBits) := by
-    polytime
-  have hsnd : ComputableInPolyTime (fun a => (ts a).map Prod.snd) enc (encList encBits) := by
-    polytime
-  have hbatch : ComputableInPolyTime
-      (fun a => encProd encBits (encList encBits) ([], (ts a).map Prod.fst)) enc encBits :=
-    ((ComputableInPolyTime.const []).prod hfst).encoding_comp
-  have hcoinsWord : ComputableInPolyTime
-      (fun a => encProd encBits (encList encBits)
-        (coins a, [encProd encBits (encList encBits) ([], (ts a).map Prod.fst)])) enc encBits :=
-    (hcoins.prod (hbatch.cons' (.const []))).encoding_comp
-  have hrecv : ComputableInPolyTime (fun a => (ts a).map Prod.snd ++ [y₀ a]) enc
-      (encList encBits) :=
-    hsnd.listAppend' (hy₀.cons' (.const []))
-  exact (ComputableInPolyTime.pi fun _ =>
-    (encPlainViewWords_mk_polyTime hx₀ hcoinsWord hrecv).encoding_comp).encoding_comp
+  have := @encPlainViewWords_mk_polyTime
+  exact (ComputableInPolyTime.pi fun _ => by realize_ppt [garblerPlainViewWords]).encoding_comp
 
 /-- The encoded view word of the composed garbler simulator equals sampling `Gs.coins n (c n).fn`
 coins, replicating `garblerTransferWords` `(c n).evaluatorLen` times and formatting
@@ -514,9 +469,7 @@ private theorem eval_kdfDDHProbSim_garbler {Fn : Type} {Gs : Scheme Fn}
   simp only [ProbComp.eval_map, hrep, PMF.map_comp]
   refine congrArg (PMF.map · _) (funext fun ts => ?_)
   have hflat : (ts.map fun p : List Bool × List Bool => [p.2]).flatten = ts.map Prod.snd := by
-    induction ts with
-    | nil => rfl
-    | cons a l ih => simp only [List.map_cons, List.flatten_cons, List.singleton_append, ih]
+    induction ts <;> simp [*]
   simp only [Function.comp_def, List.map_map, hflat, show (0 : Fin 2) ≠ 1 by decide, dite_false,
     dite_true, List.nil_append, garblerPlainViewWords]
   rfl
@@ -545,33 +498,46 @@ theorem isPPT_kdfDDHProbSim_garbler {Fn : Type} {Gs : Scheme Fn} {encFn : Fn ↪
   let S₀ := SimInput (kdfDDHProbFamily Gs F H c) {0}
   have hx₀ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id') garblerMem
   have hy₀ := E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E .id') garblerMem
+  have hsec₀ : ComputableInPolyTime (fun x : S₀ => x.secParam) (encSimInput E) encUnary :=
+    encSimInput_secParam_polyTime E .id'
   have hcountCoins : ComputableInPolyTime (fun x : S₀ => Gs.coins x.secParam (c x.secParam).fn)
       (encSimInput E) encUnary :=
-    hcoins.comp ((encSimInput_secParam_polyTime E .id').prod
-      (encParams_fn_polyTime (hc.comp (encSimInput_secParam_polyTime E .id'))))
+    hcoins.comp (hsec₀.prod (encParams_fn_polyTime (hc.comp hsec₀)))
+  have hsec₁ : ComputableInPolyTime (fun p : S₀ × List Bool => p.1.secParam)
+      (encProd (encSimInput E) encBits) encUnary :=
+    encSimInput_secParam_polyTime E (.fst _ _)
+  have hdesc₁ : ComputableInPolyTime (fun p : S₀ × List Bool => p.1.desc)
+      (encProd (encSimInput E) encBits) F.encDesc :=
+    encSimInput_desc_polyTime E (.fst _ _)
   have hcountOT : ComputableInPolyTime (fun p : S₀ × List Bool => (c p.1.secParam).evaluatorLen)
       (encProd (encSimInput E) encBits) encUnary :=
-    encParams_evaluatorLen_polyTime (hc.comp (encSimInput_secParam_polyTime E (.fst _ _))) hinLen
+    encParams_evaluatorLen_polyTime (hc.comp hsec₁) hinLen
+  have htrans := isPPTOn_garblerTransferWords F
   have hrep : IsPPTOn (encProd (encSimInput E) encBits) (encList (encProd encBits encBits))
-      (fun p : S₀ × List Bool =>
-        OracleComp.replicate (c p.1.secParam).evaluatorLen
-          (garblerTransferWords F p.1.secParam p.1.desc)) :=
-    ((isPPTOn_garblerTransferWords F).preprocess
-      ((encSimInput_secParam_polyTime E (.fst _ _)).prod
-        (encSimInput_desc_polyTime E (.fst _ _)))).replicate hcountOT
+      (fun p : S₀ × List Bool => OracleComp.replicate (c p.1.secParam).evaluatorLen
+        (garblerTransferWords F p.1.secParam p.1.desc)) := by
+    realize_ppt
+  have hword : ComputableInPolyTime
+      (fun p : (S₀ × List Bool) × List (List Bool × List Bool) =>
+        encPi encBits fun _ : ({0} : Finset (Fin 2)) =>
+          encPlainViewWords (garblerPlainViewWords
+            (E.input.rep p.1.1.secParam p.1.1.desc 0 (p.1.1.inputs garblerMem))
+            (E.output.rep p.1.1.secParam p.1.1.desc 0 (p.1.1.outputs garblerMem))
+            p.1.2 p.2))
+      (encProd (encProd (encSimInput E) encBits) (encList (encProd encBits encBits))) encBits :=
+    garblerSimWord_polyTime (hx₀.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
+      (hy₀.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
+      ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)
   have hprog : IsPPTOn (encSimInput E) encBits
-      (fun x => BitString.sampleList (Gs.coins x.secParam (c x.secParam).fn) >>= fun coins =>
+      (fun x : S₀ => BitString.sampleList (Gs.coins x.secParam (c x.secParam).fn) >>= fun coins =>
         (fun ts => encPi encBits fun _ : ({0} : Finset (Fin 2)) =>
           encPlainViewWords (garblerPlainViewWords
             (E.input.rep x.secParam x.desc 0 (x.inputs garblerMem))
             (E.output.rep x.secParam x.desc 0 (x.outputs garblerMem))
             coins ts)) <$>
           OracleComp.replicate (c x.secParam).evaluatorLen
-            (garblerTransferWords F x.secParam x.desc)) :=
-    hcountCoins.sampleList.bind_with (hrep.map_with (garblerSimWord_polyTime
-      (hx₀.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
-      (hy₀.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)))
+            (garblerTransferWords F x.secParam x.desc)) := by
+    realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun x => ?_)
   rw [← eval_kdfDDHProbSim_garbler F H c T₁ Sm S₂ hT₁ hSm hS₂ x]
   simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
@@ -611,33 +577,8 @@ private theorem evaluatorTransferCT_polyTime {γ : Type} {enc : γ ↪ List Bool
     (hddh : ComputableInPolyTime ddh enc (encList encBits)) :
     ComputableInPolyTime (fun a => evaluatorTransferCT F (d a) (σ a) (padBits a) (ddh a))
       enc encBits := by
-  have hdget (k : ℕ) : ComputableInPolyTime (fun a => (ddh a).getD k []) enc encBits := by
-    polytime
-  have hpad : ComputableInPolyTime (fun a => F.encode (d a)
-      ((BitString.binaryValue (padBits a) : ZMod (F.order (d a))) • F.generator (d a)))
-      enc encBits := by fun_prop
-  have hc₁ : ComputableInPolyTime (fun a => F.encode (d a)
-      ((BitString.binaryValue ((ddh a).getD 2 []) : ZMod (F.order (d a))) • F.generator (d a) +
-        (BitString.binaryValue ((ddh a).getD 3 []) : ZMod (F.order (d a))) •
-          (BitString.binaryValue ((ddh a).getD 0 []) : ZMod (F.order (d a))) •
-            F.generator (d a))) enc encBits := by fun_prop
-  have hc₂ : ComputableInPolyTime (fun a => F.encode (d a)
-      ((BitString.binaryValue ((ddh a).getD 1 []) : ZMod (F.order (d a))) •
-        ((BitString.binaryValue ((ddh a).getD 2 []) : ZMod (F.order (d a))) • F.generator (d a) +
-          (BitString.binaryValue ((ddh a).getD 3 []) : ZMod (F.order (d a))) •
-            (BitString.binaryValue ((ddh a).getD 0 []) : ZMod (F.order (d a))) •
-              F.generator (d a)) +
-        (BitString.binaryValue (padBits a) : ZMod (F.order (d a))) • F.generator (d a)))
-      enc encBits :=
-    PrimeOrderGroupFamily.computableInPolyTime_encode_add hd (by fun_prop) hpad
-  have ho₁ : ComputableInPolyTime (fun a => F.encode (d a)
-      ((BitString.binaryValue ((ddh a).getD 4 []) : ZMod (F.order (d a))) •
-        F.generator (d a))) enc encBits := by fun_prop
-  have ho₂ : ComputableInPolyTime (fun a => F.encode (d a)
-      ((BitString.binaryValue ((ddh a).getD 5 []) : ZMod (F.order (d a))) •
-        F.generator (d a))) enc encBits := by fun_prop
-  exact (((hσ.ite' ho₁ hc₁).prod (hσ.ite' ho₂ hc₂)).prod
-    ((hσ.ite' hc₁ ho₁).prod (hσ.ite' hc₂ ho₂))).encoding_comp
+  have := @PrimeOrderGroupFamily.computableInPolyTime_encode_add
+  realize_ppt [evaluatorTransferCT]
 
 /-- Deterministic word assembly for one simulated receiver transfer from the choice bit `σ`, the
 received token `y`, two pad-exponent bit strings `pads`, a fresh uniform mask `u` and six DDH
@@ -679,42 +620,8 @@ private theorem evaluatorTransferWordsDet_polyTime {γ : Type} {enc : γ ↪ Lis
     (hddh : ComputableInPolyTime ddh enc (encList encBits)) :
     ComputableInPolyTime (fun a => evaluatorTransferWordsDet F H (d a) (σ a) (y a)
       (pads a) (u a) (ddh a)) enc (encProd encBits (encList encBits)) := by
-  have hpget (k : ℕ) : ComputableInPolyTime (fun a => (pads a).getD k []) enc encBits := by
-    polytime
-  have hdget (k : ℕ) : ComputableInPolyTime (fun a => (ddh a).getD k []) enc encBits := by
-    polytime
-  have hpadBits : ComputableInPolyTime
-      (fun a => if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) enc encBits :=
-    hσ.ite' (hpget 1) (hpget 0)
-  have hpad : ComputableInPolyTime (fun a => F.encode (d a)
-      ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
-        ZMod (F.order (d a))) • F.generator (d a))) enc encBits := by fun_prop
-  have hkey : ComputableInPolyTime (fun a => H (d a, F.encode (d a)
-      ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
-        ZMod (F.order (d a))) • F.generator (d a)))) enc encBits :=
-    hH.comp (hd.prod hpad)
-  have hmasked : ComputableInPolyTime (fun a =>
-      let key := H (d a, F.encode (d a)
-        ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
-          ZMod (F.order (d a))) • F.generator (d a)))
-      BitString.listXor key.length [key, y a]) enc encBits :=
-    ComputableInPolyTime.bitsXorWithInput (ComputableInPolyTime.length_bits.comp hkey)
-      (hkey.cons' (hy.cons' (.const [])))
-  have hct := evaluatorTransferCT_polyTime F hd hσ hpadBits hddh
-  have hmaskMsg : ComputableInPolyTime (fun a =>
-      let key := H (d a, F.encode (d a)
-        ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
-          ZMod (F.order (d a))) • F.generator (d a)))
-      let masked := BitString.listXor key.length [key, y a]
-      encProd encBits encBits (if σ a then (u a, masked) else (masked, u a))) enc encBits :=
-    (hσ.ite' (hu.prod hmasked) (hmasked.prod hu)).encoding_comp
-  have hcoins : ComputableInPolyTime (fun a =>
-      encProd encBits (encList encBits) ([], [(ddh a).getD 1 []])) enc encBits :=
-    ((ComputableInPolyTime.const []).prod ((hdget 1).cons' (.const []))).encoding_comp
-  have huMsg : ComputableInPolyTime (fun a => F.encode (d a)
-      ((BitString.binaryValue ((ddh a).getD 0 []) : ZMod (F.order (d a))) •
-        F.generator (d a))) enc encBits := by fun_prop
-  exact hcoins.prod (huMsg.cons' (hct.cons' (hmaskMsg.cons' (.const []))))
+  have := @evaluatorTransferCT_polyTime
+  realize_ppt [evaluatorTransferWordsDet]
 
 /-- `evaluatorTransferWords` is uniform strict PPT on `((1ⁿ, d), (σ, y))`. -/
 private theorem isPPTOn_evaluatorTransferWords (F : PrimeOrderGroupFamily)
@@ -724,30 +631,9 @@ private theorem isPPTOn_evaluatorTransferWords (F : PrimeOrderGroupFamily)
     IsPPTOn (encProd (encProd encUnary F.encDesc) (encProd encBool encBits))
       (encProd encBits (encList encBits))
       (fun ((n, d), item) => evaluatorTransferWords F H msgLen n d item) := by
-  let E₀ := encProd (encProd encUnary F.encDesc) (encProd encBool encBits)
-  have hbase : IsPPTOn E₀ (encList encBits)
-      (fun ((n, d), _) => OracleComp.replicate 2 (F.sampleExpBits n d)) :=
-    (F.isPPTOn_sampleExpBits ((ComputableInPolyTime.fst _ _).comp (.fst _ _))
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _))).replicate (.const 2)
-  have hu : IsPPTOn (encProd E₀ (encList encBits)) encBits
-      (fun (((n, _), _), _) => BitString.sampleList (msgLen n)) :=
-    (hmsgLen.comp (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).comp (.fst _ _))).sampleList
-  have hddh : IsPPTOn (encProd (encProd E₀ (encList encBits)) encBits) (encList encBits)
-      (fun ((((n, d), _), _), _) => OracleComp.replicate 6 (F.sampleExpBits n d)) :=
-    (F.isPPTOn_sampleExpBits
-      ((((ComputableInPolyTime.fst _ _).comp (.fst _ _)).comp (.fst _ _)).comp (.fst _ _))
-      ((((ComputableInPolyTime.snd _ _).comp (.fst _ _)).comp (.fst _ _)).comp (.fst _ _)))
-      |>.replicate (.const 6)
-  have hprog : IsPPTOn E₀ (encProd encBits (encList encBits))
-      (fun ((n, d), (σ, y)) => OracleComp.replicate 2 (F.sampleExpBits n d) >>= fun pads =>
-        BitString.sampleList (msgLen n) >>= fun u =>
-          (fun ddh => evaluatorTransferWordsDet F H d σ y pads u ddh) <$>
-            OracleComp.replicate 6 (F.sampleExpBits n d)) :=
-    hbase.bind_with (hu.bind_with (hddh.map_with (evaluatorTransferWordsDet_polyTime F hH
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))))
-  exact hprog.congr fun ((n, d), (σ, y)) => by
-    simp only [evaluatorTransferWords, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      ← PMF.bind_pure_comp, Function.comp_def]
+  have := @PrimeOrderGroupFamily.isPPTOn_sampleExpBits
+  have := @evaluatorTransferWordsDet_polyTime
+  realize_ppt [evaluatorTransferWords]
 
 /-- In one masked-DDH transfer for a corrupted receiver, the composed simulator's view words have
 the same distribution as `evaluatorTransferWords F H msgLen n d`. -/
@@ -831,29 +717,9 @@ private theorem evaluatorSimWord_polyTime {γ : Type} {enc : γ ↪ List Bool}
       (fun a => encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
         encPlainViewWords (evaluatorPlainViewWords (N a) (g a) (x₁ a) (V a) (ts a)))
       enc encBits := by
-  have hfst : ComputableInPolyTime (fun a => (ts a).map Prod.fst) enc (encList encBits) := by
-    polytime
-  have hflat : ComputableInPolyTime (fun a => ((ts a).map Prod.snd).flatten) enc
-      (encList encBits) :=
-    (ComputableInPolyTime.flatten encBits).comp (by polytime)
-  have hbatch : ComputableInPolyTime
-      (fun a => encProd encBits (encList encBits) ([], (ts a).map Prod.fst)) enc encBits :=
-    ((ComputableInPolyTime.const []).prod hfst).encoding_comp
-  have hcoins : ComputableInPolyTime
-      (fun a => encProd encBits (encList encBits)
-        ([], [encProd encBits (encList encBits) ([], (ts a).map Prod.fst)])) enc encBits :=
-    ((ComputableInPolyTime.const []).prod (hbatch.cons' (.const []))).encoding_comp
-  have hmsg : ComputableInPolyTime (fun a =>
-      let tokens := BitString.listRows (N a) ((V a).input.length / N a) (V a).input
-      encMessage ⟨(V a).fn, tokens.take (g a), (V a).decInfo⟩) enc encBits :=
-    (encMessage_mk_polyTime (by polytime) (by polytime) (by polytime)).encoding_comp
-  have hrecv : ComputableInPolyTime (fun a =>
-      let tokens := BitString.listRows (N a) ((V a).input.length / N a) (V a).input
-      encMessage ⟨(V a).fn, tokens.take (g a), (V a).decInfo⟩ ::
-        ((ts a).map Prod.snd).flatten) enc (encList encBits) :=
-    hmsg.cons' hflat
-  exact (ComputableInPolyTime.pi fun _ =>
-    (encPlainViewWords_mk_polyTime hx₁ hcoins hrecv).encoding_comp).encoding_comp
+  have := @encMessage_mk_polyTime
+  have := @encPlainViewWords_mk_polyTime
+  exact (ComputableInPolyTime.pi fun _ => by realize_ppt [evaluatorPlainViewWords]).encoding_comp
 
 /-- The encoded view word of the composed evaluator simulator equals running `S`, mapping
 `evaluatorTransferWords` over `evaluatorTransferItems` and formatting `evaluatorPlainViewWords`. -/
@@ -899,25 +765,22 @@ private theorem eval_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
   refine congrArg _ (funext fun V => ?_)
   let tokens := BitString.listRows (Gs.inLen (c n).fn) (V.input.length / Gs.inLen (c n).fn) V.input
   let x₁ : BitString (c n).evaluatorLen := xs evaluatorMem
-  have hitemsList :
-      (List.finRange (c n).evaluatorLen).map
+  have hitems :
+      (List.finRange (c n).evaluatorLen).mapM
           (fun t : Fin (c n).evaluatorLen =>
-            (x₁ t, tokens.getD ((c n).garblerLen + t) [])) =
-        evaluatorTransferItems (Gs.inLen (c n).fn) (c n).garblerLen (List.ofFn x₁) V := by
+            evaluatorTransferWords F H msgLen n d (x₁ t, tokens.getD ((c n).garblerLen + t) [])) =
+        (evaluatorTransferItems (Gs.inLen (c n).fn) (c n).garblerLen (List.ofFn x₁) V).mapM
+          (evaluatorTransferWords F H msgLen n d) := by
+    trans ((List.finRange (c n).evaluatorLen).map fun t : Fin (c n).evaluatorLen =>
+        (x₁ t, tokens.getD ((c n).garblerLen + t) [])).mapM
+        (evaluatorTransferWords F H msgLen n d)
+    · rw [List.mapM_map]; rfl
+    congr 1
     refine List.ext_getElem (by simp [evaluatorTransferItems, Params.evaluatorLen]) fun j h₁ _ => ?_
     have hj : j < (List.ofFn x₁).length := by simpa using h₁
     simp only [evaluatorTransferItems, List.getElem_map, List.getElem_finRange, List.getElem_range,
       Fin.cast_mk, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, List.getElem_ofFn,
       Option.getD_some, tokens]
-  have hitems :
-      (List.finRange (c n).evaluatorLen).mapM
-          (fun t : Fin (c n).evaluatorLen =>
-            evaluatorTransferWords F H msgLen n d
-              (x₁ t, tokens.getD ((c n).garblerLen + t) [])) =
-        (evaluatorTransferItems (Gs.inLen (c n).fn) (c n).garblerLen (List.ofFn x₁) V).mapM
-          (evaluatorTransferWords F H msgLen n d) := by
-    rw [← hitemsList, List.mapM_map]
-    rfl
   change ProbComp.eval (_ <$> (List.finRange (c n).evaluatorLen).mapM fun t =>
       evaluatorTransferWords F H msgLen n d
         (xs evaluatorMem t, tokens.getD ((c n).garblerLen + t) [])) = _
@@ -958,42 +821,48 @@ theorem isPPT_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
     (kdfDDHProbSim F H c T₁ Sm S₂ {1}).IsPPT (kdfDDHProbEncoding Gs F H c) := by
   let E := kdfDDHProbEncoding Gs F H c
   let S₁ := SimInput (kdfDDHProbFamily Gs F H c) {1}
+  let encS₁ := encSimInput (I := {1}) E
   have hx₁ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id') evaluatorMem
   have hy₁ :=
     E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E .id') evaluatorMem
-  have hS' : IsPPTOn (encSimInput E) encPrvView (fun x : S₁ =>
+  have hsec₀ := encSimInput_secParam_polyTime E (.id' (α := S₁))
+  let p₁ := ComputableInPolyTime.fst encS₁ encPrvView
+  let p₂ := p₁.comp (ComputableInPolyTime.fst _ (encProd encBool encBits))
+  let q₂ := p₁.comp (ComputableInPolyTime.fst _ (encList (encProd encBits (encList encBits))))
+  have hsec₁ := encSimInput_secParam_polyTime E p₁
+  have hsec₂ := encSimInput_secParam_polyTime E p₂
+  have hsecw := encSimInput_secParam_polyTime E q₂
+  have hS' : IsPPTOn encS₁ encPrvView (fun x : S₁ =>
       S x.secParam (E.output.rep x.secParam x.desc 1 (x.outputs evaluatorMem))
-        (Φ.phi (c x.secParam).fn)) :=
-    hS.preprocess ((encSimInput_secParam_polyTime E .id').prod (hy₁.prod
-      (hΦ.comp (encParams_fn_polyTime (hc.comp (encSimInput_secParam_polyTime E .id'))))))
-  have hitems : ComputableInPolyTime
-      (fun p : S₁ × PrvView =>
-        evaluatorTransferItems (Gs.inLen (c p.1.secParam).fn) (c p.1.secParam).garblerLen
-          (E.input.rep p.1.secParam p.1.desc 1 (p.1.inputs evaluatorMem)) p.2)
-      (encProd (encSimInput E) encPrvView) (encList (encProd encBool encBits)) :=
-    evaluatorTransferItems_polyTime
-      (hinLen.comp (encParams_fn_polyTime (hc.comp (encSimInput_secParam_polyTime E (.fst _ _)))))
-      (encParams_garblerLen_polyTime (hc.comp (encSimInput_secParam_polyTime E (.fst _ _))))
-      (hx₁.comp (.fst _ _)) (.snd _ _)
-  have hstep : IsPPTOn (encProd (encProd (encSimInput E) encPrvView) (encProd encBool encBits))
+        (Φ.phi (c x.secParam).fn)) := hS.preprocess
+    (hsec₀.prod (hy₁.prod (hΦ.comp (encParams_fn_polyTime (hc.comp hsec₀)))))
+  have hitems : ComputableInPolyTime (fun p : S₁ × PrvView =>
+      evaluatorTransferItems (Gs.inLen (c p.1.secParam).fn) (c p.1.secParam).garblerLen
+        (E.input.rep p.1.secParam p.1.desc 1 (p.1.inputs evaluatorMem)) p.2)
+      (encProd encS₁ encPrvView) (encList (encProd encBool encBits)) :=
+    evaluatorTransferItems_polyTime (hinLen.comp (encParams_fn_polyTime (hc.comp hsec₁)))
+      (encParams_garblerLen_polyTime (hc.comp hsec₁)) (hx₁.comp p₁) (.snd _ _)
+  have hstep : IsPPTOn (encProd (encProd encS₁ encPrvView) (encProd encBool encBits))
       (encProd encBits (encList encBits))
       (fun p : (S₁ × PrvView) × (Bool × List Bool) =>
         evaluatorTransferWords F H msgLen p.1.1.secParam p.1.1.desc p.2) :=
     (isPPTOn_evaluatorTransferWords F hH hmsgLen).preprocess
       (prepare := fun p : (S₁ × PrvView) × (Bool × List Bool) =>
         ((p.1.1.secParam, p.1.1.desc), p.2))
-      ((((encSimInput_secParam_polyTime E ((ComputableInPolyTime.fst _ _).comp (.fst _ _))).prod
-        (encSimInput_desc_polyTime E ((ComputableInPolyTime.fst _ _).comp (.fst _ _))))).prod
-        (.snd _ _))
-  have hmapM : IsPPTOn (encProd (encSimInput E) encPrvView)
-      (encList (encProd encBits (encList encBits)))
-      (fun p : S₁ × PrvView =>
-        (evaluatorTransferItems (Gs.inLen (c p.1.secParam).fn) (c p.1.secParam).garblerLen
-          (E.input.rep p.1.secParam p.1.desc 1 (p.1.inputs evaluatorMem)) p.2).mapM
-          (evaluatorTransferWords F H msgLen p.1.secParam p.1.desc)) :=
-    hstep.mapMWith hitems
+      ((hsec₂.prod (encSimInput_desc_polyTime E p₂)).prod (.snd _ _))
+  have hword : ComputableInPolyTime
+      (fun p : (S₁ × PrvView) × List (List Bool × List (List Bool)) =>
+        encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
+          encPlainViewWords (evaluatorPlainViewWords (Gs.inLen (c p.1.1.secParam).fn)
+            (c p.1.1.secParam).garblerLen
+            (E.input.rep p.1.1.secParam p.1.1.desc 1 (p.1.1.inputs evaluatorMem)) p.1.2 p.2))
+      (encProd (encProd encS₁ encPrvView) (encList (encProd encBits (encList encBits))))
+      encBits :=
+    evaluatorSimWord_polyTime (hinLen.comp (encParams_fn_polyTime (hc.comp hsecw)))
+      (encParams_garblerLen_polyTime (hc.comp hsecw))
+      (hx₁.comp q₂) ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)
   have hprog : IsPPTOn (encSimInput E) encBits
-      (fun x => S x.secParam (E.output.rep x.secParam x.desc 1 (x.outputs evaluatorMem))
+      (fun x : S₁ => S x.secParam (E.output.rep x.secParam x.desc 1 (x.outputs evaluatorMem))
         (Φ.phi (c x.secParam).fn) >>= fun V =>
         (fun ts => encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
           encPlainViewWords (evaluatorPlainViewWords (Gs.inLen (c x.secParam).fn)
@@ -1001,16 +870,8 @@ theorem isPPT_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
             V ts)) <$>
           (evaluatorTransferItems (Gs.inLen (c x.secParam).fn) (c x.secParam).garblerLen
             (E.input.rep x.secParam x.desc 1 (x.inputs evaluatorMem)) V).mapM
-            (evaluatorTransferWords F H msgLen x.secParam x.desc)) :=
-    hS'.bind_with (hmapM.map_with (evaluatorSimWord_polyTime
-      (hinLen.comp (encParams_fn_polyTime
-        (hc.comp (encSimInput_secParam_polyTime E
-          ((ComputableInPolyTime.fst _ _).comp (.fst _ _))))))
-      (encParams_garblerLen_polyTime
-        (hc.comp (encSimInput_secParam_polyTime E
-          ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))))
-      (hx₁.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)))
+            (evaluatorTransferWords F H msgLen x.secParam x.desc)) := by
+    realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun x => ?_)
   rw [← eval_kdfDDHProbSim_evaluator F H msgLen c Φ S T₁ Sm S₂ hT₁ hSm hS₂ x]
   simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]

@@ -6,11 +6,10 @@ Authors: Samuel Schlesinger
 
 module
 
-import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Asymptotic
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Probabilistic.UniformNat
 
 /-!
 # Tests for the asymptotic security and simulators of Yao's protocol in the plain model
@@ -71,15 +70,16 @@ example : ∀ k < 20, k ≤ 2 ^ (Nat.log 2 k + 1) ∧ 2 ^ (Nat.log 2 k + 1) ≤ 
 /-! ### Non-vacuity checks over `PointPermute.scheme` -/
 
 /-- One AND gate on two inputs: `n = 2`, `m = 1`, `q = 1`, reading wires `1` and `2`. -/
-def andGate : ValidCircuit := ⟨⟨2, 1, 1, fun _ => 1, fun _ => 2, fun _ => (· && ·)⟩, by decide⟩
+private def andGate : ValidCircuit :=
+  ⟨⟨2, 1, 1, fun _ => 1, fun _ => 2, fun _ => (· && ·)⟩, by decide⟩
 
 /-- The public parameters: the AND gate, with the garbler holding input `0` and the evaluator
 holding input `1` (`evaluatorLen = 1`). -/
-def andParams (family : List Bool → List Bool → List Bool) :
+private def andParams (family : List Bool → List Bool → List Bool) :
     Yao.Params (PointPermute.scheme family) := ⟨andGate, 1, (by decide : 1 ≤ 2)⟩
 
 /-- Point-and-permute garbling has tokens of `k + 2` bits at every parameter `k` and circuit. -/
-theorem hasTokenLength_pointPermute (family : List Bool → List Bool → List Bool) (k : ℕ)
+private theorem hasTokenLength_pointPermute (family : List Bool → List Bool → List Bool) (k : ℕ)
     (f : ValidCircuit) : (PointPermute.scheme family).HasTokenLength k f (k + 2) := by
   intro g hg
   obtain ⟨coins, -, rfl⟩ := (PointPermute.scheme family).mem_support_eval_garble_iff.mp hg
@@ -98,9 +98,7 @@ example (family : List Bool → List Bool → List Bool) (F : PrimeOrderGroupFam
   refine Yao.kdfDDHProbFamily_semiHonestSecure_empty rfl
     (PointPermute.scheme_isValid family).correct F (fun n => PMF.pure (d n))
     (fun (d', _) => List.replicate (Function.invFun d d' + 2) false) (fun n => n + 2)
-    (fun _ => andParams family) ?_ (fun n => hasTokenLength_pointPermute family n andGate)
-    (polynomiallyBounded_iff_le.mpr ⟨1, 0, fun _ => by
-      simp [andParams, Yao.Params.evaluatorLen, andGate, PointPermute.scheme]⟩) _
+    (fun _ => andParams family) ?_ (fun n => hasTokenLength_pointPermute family n andGate) _
   intro n d' hd' _
   obtain rfl : d' = d n := by simpa only [PMF.support_pure, Set.mem_singleton_iff] using hd'
   simp only [List.length_replicate, Function.leftInverse_invFun hd n]
