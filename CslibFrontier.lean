@@ -1748,6 +1748,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactMatrix
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Semantics
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Succinct
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransEmit
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable
