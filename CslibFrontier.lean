@@ -2258,6 +2258,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.D
 public import CslibFrontier.MachineLearning.OnlineLearning.DoublingTrick
 public import CslibFrontier.Probability.PlantedClique.Problem
 public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
+public import CslibFrontier.Computability.BranchingProgram.NechiporukAndSharpSAT
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB
 public import CslibFrontier.Foundations.Quantum.Algebra.TracialGNS
 public import CslibFrontier.Foundations.Combinatorics.HybridPrediction
