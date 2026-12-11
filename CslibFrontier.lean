@@ -10261,6 +10261,7 @@ public import CslibFrontier.Probability.RankDecoder
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Scan
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Operations
+public import CslibFrontier.Computability.Languages.RegularityConditions
 public import CslibFrontier.Computability.Circuit.Fusion.Homomorphism
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.XORCircuitToolkit
 public import CslibFrontier.Probability.PairwiseIndependentHash.ProductValidatedWords
