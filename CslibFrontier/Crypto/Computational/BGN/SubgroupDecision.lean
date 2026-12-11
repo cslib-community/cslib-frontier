@@ -11,11 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
 public import CslibFrontier.Crypto.Game.Experiment
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -341,15 +337,17 @@ law `setup` on factor descriptors: every uniform strict PPT distinguisher has ne
 in distinguishing a uniform element of the order-`q₁` subgroup from a uniform element of the full
 group `F.G.Carrier d` given only the public parameters `d`.
 
-This assumption is novel to this library: Boneh–Goh–Nissim (TCC 2005) define subgroup decision
-over an efficient composite-order bilinear group generator, whereas `setup` here is an arbitrary
-`ℕ → PMF (KeyDesc F)` producing distinct prime factors `(q₁, q₂)` with `q₁ * q₂ = F.G.order pub`,
-and distinguishers are uniform strict PPT machines on `encSubgroupDecisionInput F`. For efficient
-group-parameter generators `setup`, it matches Boneh–Goh–Nissim's Subgroup Decision assumption;
-the arbitrary `setup` lets degenerate or factor-leaking setups fail (see the `BGNSecurity`
-nonvacuity tests), and recovering a nontrivial factor `q₁` breaks the assumption by testing
-`q₁ • x = 0`. It is plausible for suitable generators because deciding subgroup membership of
-random elements reduces to factoring the composite order `q₁ * q₂`. -/
+This assumption is novel to this library: no source definition or locator has been checked for it
+(the bibliography has no entry for it). It is modelled on the Subgroup Decision assumption of
+Boneh–Goh–Nissim (TCC 2005) and is meant to match it for efficient group-parameter generators
+`setup`. Material differences: they define subgroup decision over an efficient composite-order
+bilinear group generator, whereas `setup` here is an arbitrary `ℕ → PMF (KeyDesc F)` producing
+distinct prime factors `(q₁, q₂)` with `q₁ * q₂ = F.G.order pub`, and distinguishers are uniform
+strict PPT machines on `encSubgroupDecisionInput F`. Because `setup` is arbitrary, degenerate or
+factor-leaking setups fail (see the `BGNSecurity` nonvacuity tests): recovering a nontrivial factor
+`q₁` breaks the assumption by testing `q₁ • x = 0`. It is plausible for suitable generators because
+no algorithm for subgroup decision better than factoring `q₁ * q₂` is known (Boneh–Goh–Nissim,
+TCC 2005), and factoring such moduli is believed hard. -/
 @[expose] def SubgroupDecisionHard (F : GroupFamily) (setup : ℕ → PMF (KeyDesc F)) : Prop :=
   Game.Indistinguishable (sdSubgroupGame F setup) (sdFullGame F setup)
     SubgroupDecisionDistinguisher.IsPPT

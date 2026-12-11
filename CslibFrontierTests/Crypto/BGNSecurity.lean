@@ -7,14 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.BGN.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.Uniform
-import Mathlib.Algebra.Algebra.Bilinear
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
