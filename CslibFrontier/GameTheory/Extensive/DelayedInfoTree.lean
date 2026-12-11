@@ -260,17 +260,17 @@ instance DelayedInfoSet.instFintype (L : ℕ) (i : Bool) : Fintype (DelayedInfoS
 abbrev DelayedAct (L : ℕ) : ∀ i : Bool, DelayedInfoSet L i → Type := fun _ _ => Bool
 
 private theorem finSnoc_lt {d : ℕ} (hist : Fin d → Bool) (a : Bool) (k : Fin (d + 1))
-    (hk : k.val < d) : Fin.snoc hist a k = hist ⟨k.val, hk⟩ :=
-  Fin.snoc_castSucc (p := hist) (x := a) (i := ⟨k.val, hk⟩)
+    (hk : k.val < d) : Fin.snoc (α := fun _ => Bool) hist a k = hist ⟨k.val, hk⟩ :=
+  Fin.snoc_castSucc (α := fun _ => Bool) (p := hist) (x := a) (i := ⟨k.val, hk⟩)
 
 private theorem finSnoc_eq_of_eq {d : ℕ} (hist : Fin d → Bool) (a : Bool) {k : Fin (d + 1)}
-    (hk : k.val = d) : Fin.snoc hist a k = a := by
+    (hk : k.val = d) : Fin.snoc (α := fun _ => Bool) hist a k = a := by
   have h : k = Fin.last d := Fin.ext hk
   rw [h, Fin.snoc_last]
 
 private theorem finSnoc_last {d : ℕ} (hist : Fin d → Bool) (a : Bool) :
-    Fin.snoc hist a ⟨d, Nat.lt_succ_self d⟩ = a :=
-  Fin.snoc_last (p := hist) (x := a)
+    Fin.snoc (α := fun _ => Bool) hist a ⟨d, Nat.lt_succ_self d⟩ = a :=
+  Fin.snoc_last (α := fun _ => Bool) (p := hist) (x := a)
 
 /-- Subtree of the depth-`L` alternating delayed-information binary game after history `hist`. -/
 @[expose] def delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
@@ -769,7 +769,7 @@ private theorem exists_node_delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bo
       · have hd1 : d + 1 ≤ h.depth := by omega
         let a : Bool := if ha : d < h.depth - 1 then h.visible ⟨d, ha⟩ else false
         have hvis1 : ∀ (k : Fin (h.depth - 1)) (hk : k.val < d + 1),
-            h.visible k = Fin.snoc hist a ⟨k.val, hk⟩ := fun k hk => by
+            h.visible k = Fin.snoc (α := fun _ => Bool) hist a ⟨k.val, hk⟩ := fun k hk => by
           by_cases hkd : k.val < d
           · rw [finSnoc_lt hist a ⟨k.val, hk⟩ hkd]
             exact hvis k hkd
