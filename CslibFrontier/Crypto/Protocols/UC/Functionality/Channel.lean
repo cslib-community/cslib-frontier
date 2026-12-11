@@ -91,9 +91,9 @@ differences are conventions of this library:
   when activated after its key arrives.
 * *No built-in liveness.* Delivery is adversary-scheduled; neither `fauth` nor `fsmt` guarantees
   that a message is ever released. A realization theorem does not give liveness; look for a
-  companion honest-run completeness theorem (for `padProtocol`, the library currently provides a
-  concrete end-to-end test in `CslibFrontierTests.Crypto.UCOTPSecureChannel` rather than a
-  general completeness theorem).
+  companion honest-run completeness theorem (for `padProtocol`, this is
+  `succProbability_padHybrid_honestDeliver_eq_one` in
+  `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Concrete.lean`).
 
 Multi-message, multi-session, and adaptive-corruption channel functionalities and push-based
 extensions are tracked in #8377; computational polynomial-time realizations are tracked in #6043.
