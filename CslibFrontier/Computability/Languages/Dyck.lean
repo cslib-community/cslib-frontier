@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Automata.MPDA.Basic
 public import CslibFrontier.Computability.Automata.MPDA.WellNested
-public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+public import Mathlib.Computability.ContextFreeGrammar
 import CslibFrontier.Computability.Automata.MPDA.OneHole
-import CslibFrontier.Computability.Languages.ContextFreeLanguage
+import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Dyck languages
@@ -195,12 +196,7 @@ theorem mem_dyckLanguage_iff_wellNested {α : Type*} {w : List (DyckSymbol α)} 
       | cons s rest =>
         simp only [DyckSymbol.toOpTrace_cons, List.cons.injEq, Prod.mk.injEq] at ht
         obtain ⟨⟨rfl, hsop⟩, hrest⟩ := ht
-        have hs : s = .opening γ := by
-          cases s with
-          | opening a =>
-            simp only [DyckSymbol.toStackOp, MPDA.Op.push.injEq] at hsop
-            exact congrArg DyckSymbol.opening hsop.2
-          | closing a => simp [DyckSymbol.toStackOp] at hsop
+        have hs : s = .opening γ := by cases s <;> cases hsop; rfl
         subst hs
         obtain ⟨u, tail, rfl, hu, htail⟩ := List.map_eq_append_iff.mp hrest
         cases tail with
@@ -208,12 +204,7 @@ theorem mem_dyckLanguage_iff_wellNested {α : Type*} {w : List (DyckSymbol α)} 
         | cons z v =>
           simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at htail
           obtain ⟨⟨rfl, hzop⟩, hv⟩ := htail
-          have hz : z = .closing γ := by
-            cases z with
-            | opening a => simp [DyckSymbol.toStackOp] at hzop
-            | closing a =>
-              simp only [DyckSymbol.toStackOp, MPDA.Op.pop.injEq] at hzop
-              exact congrArg DyckSymbol.closing hzop.2
+          have hz : z = .closing γ := by cases z <;> cases hzop; rfl
           subst hz
           exact .wrap_append γ (ih₁ hu) (ih₂ hv)
 
@@ -269,56 +260,33 @@ theorem language_dyckGrammar (α : Type*) [Fintype α] :
   ext w
   constructor
   · intro hw
-    rw [ContextFreeGrammar.mem_language_iff] at hw
-    obtain ⟨n, hn⟩ := hw.relatesInSteps
-    suffices ∀ n w,
-        Relation.RelatesInSteps (dyckGrammar α).Produces [.nonterminal ()] (w.map .terminal) n →
-        IsDyck w from this n w hn
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro w hn
-      rcases n with _ | m
-      · have h0 := hn.zero
-        cases w <;> simp at h0
-      · obtain ⟨u, hp, hrest⟩ := hn.succ'
-        obtain ⟨r, hr, -, rfl⟩ := ContextFreeGrammar.produces_nonterminal_iff.mp hp
-        simp only [dyckGrammar, Finset.mem_cons, Finset.mem_map, Finset.mem_univ,
-          true_and] at hr
-        rcases hr with rfl | ⟨a, rfl⟩
-        · have hnil := (ContextFreeGrammar.derives_map_terminal_iff (w := [])).mp
-            hrest.reflTransGen
-          have hw0 : w = [] := List.map_eq_nil_iff.mp hnil
-          subst hw0
-          exact .nil
-        · have h1 : Relation.RelatesInSteps (dyckGrammar α).Produces
-              ([.terminal (.opening a)] ++ ([.nonterminal ()] ++
-                ([.terminal (.closing a)] ++ [.nonterminal ()])))
-              (w.map .terminal) m := hrest
-          obtain ⟨z₀, z₁₂₃, k₀, k₁₂₃, hk₀, hz₀, hz₁₂₃, hw0⟩ :=
-            relatesInSteps_produces_append_split h1
-          obtain ⟨z₁, z₂₃, k₁, k₂₃, hk₁, hz₁, hz₂₃, rfl⟩ :=
-            relatesInSteps_produces_append_split hz₁₂₃
-          obtain ⟨z₂, z₃, k₂, k₃, hk₂, hz₂, hz₃, rfl⟩ :=
-            relatesInSteps_produces_append_split hz₂₃
-          have hz0 : z₀ = [.terminal (.opening a)] :=
-            (ContextFreeGrammar.derives_map_terminal_iff (w := [DyckSymbol.opening a])).mp
-              hz₀.reflTransGen
-          have hz2 : z₂ = [.terminal (.closing a)] :=
-            (ContextFreeGrammar.derives_map_terminal_iff (w := [DyckSymbol.closing a])).mp
-              hz₂.reflTransGen
-          subst hz0 hz2
-          obtain ⟨w₀, w₁₂₃, rfl, hw₀, hw₁₂₃⟩ := List.map_eq_append_iff.mp hw0
-          obtain ⟨w₁, w₂₃, rfl, hw₁, hw₂₃⟩ := List.map_eq_append_iff.mp hw₁₂₃
-          obtain ⟨w₂, w₃, rfl, hw₂, hw₃⟩ := List.map_eq_append_iff.mp hw₂₃
-          have heq0 : w₀ = [.opening a] :=
-            List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) hw₀
-          have heq2 : w₂ = [.closing a] :=
-            List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) hw₂
-          subst heq0 heq2
-          have hu : IsDyck w₁ := ih k₁ (by omega) w₁ (hw₁ ▸ hz₁)
-          have hv' : IsDyck w₃ := ih k₃ (by omega) w₃ (hw₃ ▸ hz₃)
-          simpa using IsDyck.wrap_append a hu hv'
+    let strip : List (Symbol (DyckSymbol α) Unit) → List (DyckSymbol α) :=
+      List.filterMap fun
+        | .terminal s => some s
+        | .nonterminal _ => none
+    have hrun : ∀ {v}, (dyckGrammar α).Derives [.nonterminal ()] v →
+        (dyckMPDA α).configLTS.MTr ⟨(), MPDA.Stacks.empty⟩
+          (DyckSymbol.toOpTrace (strip v)) ⟨(), MPDA.Stacks.empty⟩ := by
+      intro v hv
+      induction hv with
+      | refl => exact .refl
+      | tail _ hp ih =>
+        obtain ⟨r, hr, hrw⟩ := hp
+        obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
+        simp only [dyckGrammar, Finset.mem_cons, Finset.mem_map, Finset.mem_univ, true_and] at hr
+        rcases hr with rfl | ⟨a, ha⟩
+        · simpa [strip] using ih
+        · have hr' : r = ⟨(), [.terminal (.opening a), .nonterminal (),
+              .terminal (.closing a), .nonterminal ()]⟩ := ha.symm
+          subst hr'
+          obtain ⟨⟨⟨⟩, σ⟩, hp_run, hq_run⟩ := LTS.MTr.split (by simpa [strip] using ih)
+          have hloop : (dyckMPDA α).configLTS.MTr ⟨(), σ⟩
+              (DyckSymbol.toOpTrace [.opening a, .closing a]) ⟨(), σ⟩ :=
+            (MPDA.WellNested.pushPop (a := DyckSymbol.opening a) (b := DyckSymbol.closing a)
+              .nil .nil).configLTS_mTr (dyckMPDA_control_mTr [.opening a, .closing a]) σ
+          simpa [strip, List.append_assoc] using hp_run.comp _ (hloop.comp _ hq_run)
+    rw [dyckLanguage_eq_language_dyckMPDA]
+    exact accepts_dyckMPDA_iff.mpr (by simpa [strip] using hrun hw)
   · intro hw
     rw [ContextFreeGrammar.mem_language_iff]
     induction hw with
@@ -326,21 +294,15 @@ theorem language_dyckGrammar (α : Type*) [Fintype α] :
       exact ContextFreeGrammar.Produces.single <|
         ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨⟨(), []⟩, by simp [dyckGrammar], rfl, rfl⟩
     | wrap_append a _ _ ihu ihv =>
-      have h1 : (dyckGrammar α).Produces [.nonterminal ()]
-          [.terminal (.opening a), .nonterminal (), .terminal (.closing a), .nonterminal ()] :=
-        ContextFreeGrammar.produces_nonterminal_iff.mpr
-          ⟨⟨(), [.terminal (.opening a), .nonterminal (), .terminal (.closing a),
-            .nonterminal ()]⟩, by
+      refine ContextFreeGrammar.Produces.trans_derives (g := dyckGrammar α)
+        (ContextFreeGrammar.produces_nonterminal_iff.mpr
+          ⟨⟨(), [.terminal (.opening a), .nonterminal (), .terminal (.closing a), .nonterminal ()]⟩,
+            by
               simp only [dyckGrammar, Finset.mem_cons, Finset.mem_map, Finset.mem_univ, true_and]
-              exact Or.inr ⟨a, rfl⟩, rfl, rfl⟩
-      refine h1.trans_derives ?_
-      have hmid : (dyckGrammar α).Derives
-          ([.terminal (.opening a)] ++ [.nonterminal ()] ++
-            ([.terminal (.closing a)] ++ [.nonterminal ()]))
-          ([.terminal (.opening a)] ++ _ ++ ([.terminal (.closing a)] ++ _)) :=
-        (ContextFreeGrammar.Derives.append (.refl _) ihu).append
-          (ContextFreeGrammar.Derives.append (.refl _) ihv)
-      simpa [List.append_assoc] using hmid
+              exact Or.inr ⟨a, rfl⟩, rfl, rfl⟩) ?_
+      simpa [List.append_assoc] using
+        (ContextFreeGrammar.Derives.append (.refl [.terminal (.opening a)]) ihu).append
+          (ContextFreeGrammar.Derives.append (.refl [.terminal (.closing a)]) ihv)
 
 /-- Over any finite alphabet `α`, the Dyck language `dyckLanguage α` is context-free. -/
 theorem isContextFree_dyckLanguage (α : Type*) [Finite α] : (dyckLanguage α).IsContextFree := by

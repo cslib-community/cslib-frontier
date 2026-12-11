@@ -12,6 +12,7 @@ public import Cslib.Computability.Languages.LanguageHom
 public import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Languages.ContextFreeLanguage
 import CslibFrontier.Computability.Languages.RegularLanguage
+import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 
 /-!
 # The Chomsky–Schützenberger representation theorem
@@ -79,8 +80,6 @@ variable {α : Type*}
 
 private def stackOf (σ : List α) : MPDA.Stacks 1 α := fun _ => σ
 
-private theorem stackOf_nil : stackOf ([] : List α) = MPDA.Stacks.empty := rfl
-
 private theorem stackOf_inj {σ τ : List α} (h : stackOf σ = stackOf τ) : σ = τ :=
   congrFun h 0
 
@@ -126,46 +125,17 @@ private theorem dyckMPDA_mTr_closing {σ τ : List α} {a : α} {w : List (DyckS
     refine ⟨⟨(), stackOf σ'⟩, ?_, hrest⟩
     exact MPDA.configLTS_tr.mpr ⟨rfl, by simp [DyckSymbol.toStackOp, stackOf, update_stackOf]⟩
 
-private theorem dyckMPDA_mTr_push_reverse {σ : List α} (xs : List α) :
+private theorem dyckMPDA_mTr_map_opening {σ τ : List α} {xs : List α}
+    {w : List (DyckSymbol α)} :
     (dyckMPDA α).configLTS.MTr ⟨(), stackOf σ⟩
-      (DyckSymbol.toOpTrace (xs.reverse.map .opening)) ⟨(), stackOf (xs ++ σ)⟩ := by
-  induction xs with
-  | nil => exact .refl
+      (DyckSymbol.toOpTrace (xs.map .opening ++ w)) ⟨(), stackOf τ⟩ ↔
+    (dyckMPDA α).configLTS.MTr ⟨(), stackOf (xs.reverse ++ σ)⟩
+      (DyckSymbol.toOpTrace w) ⟨(), stackOf τ⟩ := by
+  induction xs generalizing σ with
+  | nil => simp
   | cons x xs ih =>
-    rw [List.reverse_cons, List.map_append, List.map_singleton, DyckSymbol.toOpTrace_append]
-    refine ih.comp _ ?_
-    exact (dyckMPDA_mTr_opening (w := [])).mpr .refl
-
-private theorem dyckMPDA_mTr_unique {c c₁ c₂ : MPDA.Config 1 Unit α}
-    {w : List (DyckSymbol α)}
-    (h₁ : (dyckMPDA α).configLTS.MTr c (DyckSymbol.toOpTrace w) c₁)
-    (h₂ : (dyckMPDA α).configLTS.MTr c (DyckSymbol.toOpTrace w) c₂) :
-    c₁ = c₂ := by
-  induction w generalizing c with
-  | nil =>
-    rw [← LTS.MTr.nil_eq _ h₁, ← LTS.MTr.nil_eq _ h₂]
-  | cons s rest ih =>
-    obtain ⟨d₁, ht₁, hr₁⟩ := LTS.MTr.cons_iff.mp h₁
-    obtain ⟨d₂, ht₂, hr₂⟩ := LTS.MTr.cons_iff.mp h₂
-    have hd : d₁ = d₂ := by
-      cases d₁ with | mk u₁ σ₁ =>
-      cases d₂ with | mk u₂ σ₂ =>
-      have hu : u₁ = u₂ := Subsingleton.elim u₁ u₂
-      subst hu
-      congr 1
-      have ha₁ := (MPDA.configLTS_tr.mp ht₁).2
-      have ha₂ := (MPDA.configLTS_tr.mp ht₂).2
-      cases s with
-      | opening a =>
-        simp only [DyckSymbol.toStackOp, MPDA.Op.apply_push] at ha₁ ha₂
-        exact ha₁.trans ha₂.symm
-      | closing a =>
-        simp only [DyckSymbol.toStackOp, MPDA.Op.apply_pop] at ha₁ ha₂
-        have h0 := congrFun (ha₁.symm.trans ha₂) 0
-        simp only [Function.update_self, List.cons.injEq, true_and] at h0
-        exact (eq_stackOf σ₁).trans (by rw [h0]; exact (eq_stackOf σ₂).symm)
-    subst hd
-    exact ih hr₁ hr₂
+    rw [List.map_cons, List.cons_append, dyckMPDA_mTr_opening, ih, List.reverse_cons,
+      List.append_assoc, List.singleton_append]
 
 private theorem dyckMPDA_mTr_append_stack {σ τ : List α} {w : List (DyckSymbol α)}
     (h : (dyckMPDA α).configLTS.MTr ⟨(), stackOf σ⟩ (DyckSymbol.toOpTrace w) ⟨(), stackOf τ⟩)
@@ -239,6 +209,10 @@ private theorem decodeSym_encodeSym (g : ContextFreeGrammar Symbol)
     decodeSym g (encodeSym g s hs) = s := by
   simp [decodeSym, encodeSym]
 
+private theorem decodeSym_inj {g : ContextFreeGrammar Symbol} {b₁ b₂ : BracketIdx g}
+    (h : decodeSym g b₁ = decodeSym g b₂) : b₁ = b₂ :=
+  (bracketEquiv g).symm.injective (Subtype.ext h)
+
 private noncomputable def csHom (g : ContextFreeGrammar Symbol) :
     _root_.Language.Hom (DyckSymbol (BracketIdx g)) Symbol :=
   _root_.Language.Hom.lift fun
@@ -262,12 +236,16 @@ private theorem csHom_closing_nonterminal (g : ContextFreeGrammar Symbol) (b : B
     csHom g [.closing b] = [] := by
   simp [csHom, _root_.Language.Hom.lift_eq_flatMap, h]
 
+private theorem csHom_cons_opening (g : ContextFreeGrammar Symbol) (b : BracketIdx g)
+    (w : List (DyckSymbol (BracketIdx g))) :
+    csHom g (.opening b :: w) = csHom g w := by
+  rw [_root_.Language.Hom.map_cons, csHom_opening, List.nil_append]
+
 private theorem csHom_map_opening (g : ContextFreeGrammar Symbol) (xs : List (BracketIdx g)) :
     csHom g (xs.map .opening) = [] := by
   induction xs with
   | nil => simp
-  | cons x xs ih =>
-    rw [List.map_cons, _root_.Language.Hom.map_cons, csHom_opening, List.nil_append, ih]
+  | cons x xs ih => rw [List.map_cons, csHom_cons_opening, ih]
 
 private noncomputable def encodeOutput (g : ContextFreeGrammar Symbol)
     (r : ContextFreeRule Symbol g.NT) (hr : r ∈ g.rules) : List (BracketIdx g) :=
@@ -321,6 +299,17 @@ private theorem isRegular_csRegLang (g : ContextFreeGrammar Symbol) :
   IsRegular.mul (IsRegular.singleton _)
     (IsRegular.kstar (IsRegular.of_finite (csBlocks g).finite_toSet))
 
+private theorem dyckMPDA_mTr_ruleBlock {g : ContextFreeGrammar Symbol}
+    {r : ContextFreeRule Symbol g.NT} {hr : r ∈ g.rules}
+    {σ τ : List (BracketIdx g)} {w : List (DyckSymbol (BracketIdx g))} :
+    (dyckMPDA (BracketIdx g)).configLTS.MTr ⟨(), stackOf σ⟩
+      (DyckSymbol.toOpTrace (ruleBlock g r hr ++ w)) ⟨(), stackOf τ⟩ ↔
+    ∃ σ', σ = encodeSym g (.nonterminal r.input) (mem_usedSymbols_input hr) :: σ' ∧
+      (dyckMPDA (BracketIdx g)).configLTS.MTr ⟨(), stackOf (encodeOutput g r hr ++ σ')⟩
+        (DyckSymbol.toOpTrace w) ⟨(), stackOf τ⟩ := by
+  rw [ruleBlock, List.cons_append, dyckMPDA_mTr_closing]
+  simp only [dyckMPDA_mTr_map_opening, List.reverse_reverse]
+
 private theorem derives_of_blocks_run {g : ContextFreeGrammar Symbol}
     {bs : List (List (DyckSymbol (BracketIdx g)))}
     (hbs : ∀ b ∈ bs, b ∈ csBlocks g) {σ : List (BracketIdx g)}
@@ -329,156 +318,115 @@ private theorem derives_of_blocks_run {g : ContextFreeGrammar Symbol}
     g.Derives (σ.map (decodeSym g)) ((csHom g bs.flatten).map .terminal) := by
   induction bs generalizing σ with
   | nil =>
-    have hσ : σ = [] := stackOf_inj (congrArg MPDA.Config.contents (LTS.MTr.nil_eq _ hrun))
-    subst hσ
+    obtain rfl : σ = [] := stackOf_inj (congrArg MPDA.Config.contents (LTS.MTr.nil_eq _ hrun))
     exact .refl []
   | cons b bs ih =>
-    rw [List.flatten_cons, DyckSymbol.toOpTrace_append] at hrun
-    obtain ⟨⟨⟨⟩, σ₁⟩, hb_run, hrest⟩ := LTS.MTr.split hrun
-    have hσ₁ : σ₁ = stackOf (σ₁ 0) := eq_stackOf σ₁
-    rw [hσ₁] at hb_run hrest
-    have hih := ih (fun x hx => hbs x (List.mem_cons_of_mem b hx)) hrest
-    rw [List.flatten_cons, _root_.Language.Hom.map_append, List.map_append]
-    rcases mem_csBlocks.mp (hbs b List.mem_cons_self) with ⟨x, ⟨a, hxa⟩, rfl⟩ | ⟨r, hr, rfl⟩
-    · obtain ⟨σ', rfl, hnil⟩ := dyckMPDA_mTr_closing.mp hb_run
-      have hEq : σ' = σ₁ 0 := stackOf_inj (congrArg MPDA.Config.contents (LTS.MTr.nil_eq _ hnil))
-      subst hEq
-      rw [csHom_closing_terminal g x hxa, List.map_cons, hxa, List.map_singleton,
-        List.singleton_append]
-      exact ContextFreeGrammar.Derives.append_left hih [.terminal a]
-    · obtain ⟨σ', rfl, hpush⟩ := dyckMPDA_mTr_closing.mp hb_run
-      have hpush_det :
-          (⟨(), stackOf (σ₁ 0)⟩ : MPDA.Config 1 Unit (BracketIdx g)) =
-          ⟨(), stackOf (encodeOutput g r hr ++ σ')⟩ :=
-        dyckMPDA_mTr_unique hpush (dyckMPDA_mTr_push_reverse (encodeOutput g r hr))
-      have hσ₁_eq : σ₁ 0 = encodeOutput g r hr ++ σ' :=
-        stackOf_inj (congrArg MPDA.Config.contents hpush_det)
-      rw [hσ₁_eq, List.map_append, map_decodeSym_encodeOutput] at hih
-      rw [csHom_ruleBlock, List.map_nil, List.nil_append, List.map_cons, decodeSym_encodeSym]
-      exact ContextFreeGrammar.Produces.trans_derives
-        ⟨r, hr, ContextFreeRule.Rewrites.head (σ'.map (decodeSym g))⟩ hih
+    obtain ⟨hb, hbs'⟩ := List.forall_mem_cons.mp hbs
+    rw [List.flatten_cons] at hrun ⊢
+    rw [_root_.Language.Hom.map_append, List.map_append]
+    rcases mem_csBlocks.mp hb with ⟨x, ⟨a, hxa⟩, rfl⟩ | ⟨r, hr, rfl⟩
+    · obtain ⟨σ', rfl, hrest⟩ := dyckMPDA_mTr_closing.mp hrun
+      simpa [csHom_closing_terminal g x hxa, hxa] using
+        ContextFreeGrammar.Derives.append_left (ih hbs' hrest) [.terminal a]
+    · obtain ⟨σ', rfl, hrest⟩ := dyckMPDA_mTr_ruleBlock.mp hrun
+      simpa [csHom_ruleBlock, decodeSym_encodeSym] using
+        ContextFreeGrammar.Produces.trans_derives
+          ⟨r, hr, ContextFreeRule.Rewrites.head (σ'.map (decodeSym g))⟩
+          (by simpa [map_decodeSym_encodeOutput] using ih hbs' hrest)
 
-private theorem exists_blocks_run_of_single {g : ContextFreeGrammar Symbol} :
-    ∀ (k : ℕ) (s : _root_.Symbol Symbol g.NT) (hs : s ∈ usedSymbols g) (w : List Symbol),
-      Relation.RelatesInSteps g.Produces [s] (w.map .terminal) k →
-      ∃ v ∈ (csBlocksLang g)∗,
-        (dyckMPDA (BracketIdx g)).configLTS.MTr ⟨(), stackOf [encodeSym g s hs]⟩
-          (DyckSymbol.toOpTrace v) ⟨(), stackOf []⟩ ∧
-        csHom g v = w := by
-  intro k
-  induction k using Nat.strong_induction_on with
-  | ind k ih =>
-    intro s hs w hsteps
-    cases s with
-    | terminal a =>
-      have hw : w = [a] := by
-        have h := (ContextFreeGrammar.derives_map_terminal_iff (w := [a])).mp hsteps.reflTransGen
-        exact List.map_injective_iff.mpr (fun _ _ => _root_.Symbol.terminal.inj) h
-      subst hw
-      have hmem : [DyckSymbol.closing (encodeSym g (.terminal a) hs)] ∈ csBlocks g :=
-        mem_csBlocks.mpr <|
-          Or.inl ⟨encodeSym g (.terminal a) hs, ⟨a, decodeSym_encodeSym g _ _⟩, rfl⟩
-      refine ⟨[DyckSymbol.closing (encodeSym g (.terminal a) hs)],
-        _root_.Language.mem_kstar.mpr ⟨[[DyckSymbol.closing (encodeSym g (.terminal a) hs)]],
-          by simp, fun _ hb => by
-            simp only [List.mem_singleton] at hb
-            subst hb
-            exact hmem⟩,
-        dyckMPDA_mTr_closing.mpr ⟨[], rfl, .refl⟩,
-        csHom_closing_terminal g _ (decodeSym_encodeSym g _ _)⟩
-    | nonterminal A =>
-      rcases k with _ | m
-      · have h0 := hsteps.zero
-        cases w <;> simp at h0
-      · obtain ⟨u, hp, hrest⟩ := hsteps.succ'
-        obtain ⟨r, hr, rfl, rfl⟩ := ContextFreeGrammar.produces_nonterminal_iff.mp hp
-        -- Lift the inductive hypothesis across every symbol of `r.output`.
-        have hlist : ∀ (xs : List (_root_.Symbol Symbol g.NT))
-            (hxs : ∀ x ∈ xs, x ∈ usedSymbols g) (u : List Symbol) (j : ℕ),
-            j ≤ m → Relation.RelatesInSteps g.Produces xs (u.map .terminal) j →
-            ∃ v ∈ (csBlocksLang g)∗,
-              (dyckMPDA (BracketIdx g)).configLTS.MTr
-                ⟨(), stackOf (xs.attach.map fun ⟨x, hx⟩ => encodeSym g x (hxs x hx))⟩
-                (DyckSymbol.toOpTrace v) ⟨(), stackOf []⟩ ∧
-              csHom g v = u := by
-          intro xs
-          induction xs with
-          | nil =>
-            intro _ u _ _ h0
-            have hu : u = [] := by
-              have h := (ContextFreeGrammar.derives_map_terminal_iff (w := [])).mp h0.reflTransGen
-              exact List.map_eq_nil_iff.mp h
-            subst hu
-            exact ⟨[], _root_.Language.mem_kstar.mpr ⟨[], rfl, by simp⟩, .refl, by simp⟩
-          | cons x rest ihxs =>
-            intro hxs u j hjm hstep
-            obtain ⟨z₁, z₂, j₁, j₂, hj, hz₁, hz₂, hmap⟩ :=
-              relatesInSteps_produces_append_split (u := [x]) (v := rest) hstep
-            obtain ⟨u₁, u₂, rfl, hu₁, hu₂⟩ := List.map_eq_append_iff.mp hmap
-            obtain ⟨v₁, hv₁, hrun₁, hhom₁⟩ :=
-              ih j₁ (by omega) x (hxs x List.mem_cons_self) u₁ (hu₁ ▸ hz₁)
-            obtain ⟨v₂, hv₂, hrun₂, hhom₂⟩ :=
-              ihxs (fun y hy => hxs y (List.mem_cons_of_mem x hy)) u₂ j₂ (by omega) (hu₂ ▸ hz₂)
-            refine ⟨v₁ ++ v₂, ?_, ?_, by rw [_root_.Language.Hom.map_append, hhom₁, hhom₂]⟩
-            · obtain ⟨bs₁, rfl, hbs₁⟩ := _root_.Language.mem_kstar.mp hv₁
-              obtain ⟨bs₂, rfl, hbs₂⟩ := _root_.Language.mem_kstar.mp hv₂
-              exact _root_.Language.mem_kstar.mpr ⟨bs₁ ++ bs₂, List.flatten_append.symm,
-                fun b hb => (List.mem_append.mp hb).elim (hbs₁ b) (hbs₂ b)⟩
-            · rw [DyckSymbol.toOpTrace_append]
-              let restEnc := rest.attach.map fun ⟨y, hy⟩ =>
-                encodeSym g y (hxs y (List.mem_cons_of_mem x hy))
-              have hrun₁' := dyckMPDA_mTr_append_stack hrun₁ restEnc
-              simpa [restEnc, Function.comp_def] using hrun₁'.comp _ hrun₂
-        obtain ⟨v, hv, hrun, hhom⟩ :=
-          hlist r.output (fun x hx => mem_usedSymbols_output hr hx) w m le_rfl hrest
-        have hrb_mem : ruleBlock g r hr ∈ csBlocks g :=
-          mem_csBlocks.mpr <| Or.inr ⟨r, hr, rfl⟩
-        refine ⟨ruleBlock g r hr ++ v, ?_, ?_, ?_⟩
-        · obtain ⟨bs, rfl, hbs⟩ := _root_.Language.mem_kstar.mp hv
-          exact _root_.Language.mem_kstar.mpr ⟨ruleBlock g r hr :: bs, rfl,
-            fun b hb => (List.mem_cons.mp hb).elim (· ▸ hrb_mem) (hbs b)⟩
-        · rw [DyckSymbol.toOpTrace_append]
-          have hrb_run :
-              (dyckMPDA (BracketIdx g)).configLTS.MTr
-                ⟨(), stackOf [encodeSym g (.nonterminal r.input) (mem_usedSymbols_input hr)]⟩
-                (DyckSymbol.toOpTrace (ruleBlock g r hr))
-                ⟨(), stackOf (encodeOutput g r hr)⟩ := by
-            rw [ruleBlock]
-            refine dyckMPDA_mTr_closing.mpr ⟨[], rfl, ?_⟩
-            simpa using dyckMPDA_mTr_push_reverse (σ := []) (encodeOutput g r hr)
-          have hinit_eq : encodeSym g (.nonterminal r.input) hs =
-              encodeSym g (.nonterminal r.input) (mem_usedSymbols_input hr) := rfl
-          rw [hinit_eq]
-          exact hrb_run.comp _ (by simpa [encodeOutput] using hrun)
-        · rw [_root_.Language.Hom.map_append, csHom_ruleBlock, List.nil_append, hhom]
+private theorem blocks_run_split {g : ContextFreeGrammar Symbol}
+    {bs : List (List (DyckSymbol (BracketIdx g)))}
+    (hbs : ∀ b ∈ bs, b ∈ csBlocks g) {σ₁ σ₂ : List (BracketIdx g)}
+    (hrun : (dyckMPDA (BracketIdx g)).configLTS.MTr ⟨(), stackOf (σ₁ ++ σ₂)⟩
+      (DyckSymbol.toOpTrace bs.flatten) ⟨(), stackOf []⟩) :
+    ∃ bs₁ bs₂, bs = bs₁ ++ bs₂ ∧
+      (dyckMPDA (BracketIdx g)).configLTS.MTr ⟨(), stackOf σ₁⟩
+        (DyckSymbol.toOpTrace bs₁.flatten) ⟨(), stackOf []⟩ ∧
+      (dyckMPDA (BracketIdx g)).configLTS.MTr ⟨(), stackOf σ₂⟩
+        (DyckSymbol.toOpTrace bs₂.flatten) ⟨(), stackOf []⟩ := by
+  induction bs generalizing σ₁ with
+  | nil =>
+    obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp <|
+      stackOf_inj (congrArg MPDA.Config.contents (LTS.MTr.nil_eq _ hrun))
+    exact ⟨[], [], rfl, .refl, .refl⟩
+  | cons b bs ih =>
+    rcases σ₁ with _ | ⟨y, σ₁'⟩
+    · exact ⟨[], b :: bs, rfl, .refl, hrun⟩
+    · obtain ⟨hb, hbs'⟩ := List.forall_mem_cons.mp hbs
+      rw [List.flatten_cons] at hrun
+      rcases mem_csBlocks.mp hb with ⟨x, _, rfl⟩ | ⟨r, hr, rfl⟩
+      · obtain ⟨_, hEq, hrest⟩ := dyckMPDA_mTr_closing.mp hrun
+        obtain ⟨rfl, rfl⟩ := List.cons.inj hEq
+        obtain ⟨bs₁, bs₂, rfl, h1, h2⟩ := ih hbs' hrest
+        exact ⟨[.closing y] :: bs₁, bs₂, rfl, dyckMPDA_mTr_closing.mpr ⟨σ₁', rfl, h1⟩, h2⟩
+      · obtain ⟨_, hEq, hrest⟩ := dyckMPDA_mTr_ruleBlock.mp hrun
+        obtain ⟨rfl, rfl⟩ := List.cons.inj hEq
+        obtain ⟨bs₁, bs₂, rfl, h1, h2⟩ := ih hbs' (σ₁ := encodeOutput g r hr ++ σ₁')
+          (by simpa [List.append_assoc] using hrest)
+        exact ⟨ruleBlock g r hr :: bs₁, bs₂, rfl, dyckMPDA_mTr_ruleBlock.mpr ⟨σ₁', rfl, h1⟩, h2⟩
+
+private theorem exists_blocks_run_of_derives {g : ContextFreeGrammar Symbol}
+    {σ : List (BracketIdx g)} {w : List Symbol}
+    (h : g.Derives (σ.map (decodeSym g)) (w.map .terminal)) :
+    ∃ bs : List (List (DyckSymbol (BracketIdx g))), (∀ b ∈ bs, b ∈ csBlocks g) ∧
+      (dyckMPDA (BracketIdx g)).configLTS.MTr ⟨(), stackOf σ⟩
+        (DyckSymbol.toOpTrace bs.flatten) ⟨(), stackOf []⟩ ∧
+      csHom g bs.flatten = w := by
+  generalize hu : σ.map (decodeSym g) = u at h
+  induction h using Relation.ReflTransGen.head_induction_on generalizing σ with
+  | refl =>
+    induction σ generalizing w with
+    | nil => exact ⟨[], by simp, .refl, (List.map_eq_nil_iff.mp hu.symm).symm⟩
+    | cons x σ' ih =>
+      rcases w with _ | ⟨a, w'⟩
+      · simp at hu
+      · obtain ⟨hxa, hrest⟩ := List.cons.inj hu
+        obtain ⟨bs, hbs, hrun, hhom⟩ := ih hrest
+        exact ⟨[.closing x] :: bs,
+          List.forall_mem_cons.mpr ⟨mem_csBlocks.mpr (Or.inl ⟨x, ⟨a, hxa⟩, rfl⟩), hbs⟩,
+          dyckMPDA_mTr_closing.mpr ⟨σ', rfl, hrun⟩,
+          by rw [List.flatten_cons, _root_.Language.Hom.map_append,
+            csHom_closing_terminal g x hxa, hhom, List.singleton_append]⟩
+  | head hp _ ih =>
+    obtain ⟨r, hr, hrw⟩ := hp
+    obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
+    obtain ⟨σ_p, _ | ⟨b_A, σ_q⟩, rfl, hσ_p, hrest⟩ :=
+      List.map_eq_append_iff.mp (hu.trans (by simpa [List.append_assoc] using hpq))
+    · simp at hrest
+    · obtain ⟨hb_A, hσ_q⟩ := List.cons.inj hrest
+      obtain rfl : b_A = encodeSym g (.nonterminal r.input) (mem_usedSymbols_input hr) :=
+        decodeSym_inj (hb_A.trans (decodeSym_encodeSym g _ _).symm)
+      obtain ⟨bs, hbs, hrun, hhom⟩ := ih (σ := σ_p ++ (encodeOutput g r hr ++ σ_q))
+        (by simp [hσ_p, hσ_q, map_decodeSym_encodeOutput])
+      obtain ⟨bs₁, bs₂, rfl, hrun₁, hrun₂⟩ := blocks_run_split hbs hrun
+      refine ⟨bs₁ ++ ruleBlock g r hr :: bs₂, ?_, ?_,
+        by simpa [List.flatten_append, csHom_ruleBlock] using hhom⟩
+      · simp only [List.forall_mem_append, List.forall_mem_cons] at hbs ⊢
+        exact ⟨hbs.1, mem_csBlocks.mpr (Or.inr ⟨r, hr, rfl⟩), hbs.2⟩
+      · rw [List.flatten_append, DyckSymbol.toOpTrace_append, List.flatten_cons]
+        exact (dyckMPDA_mTr_append_stack hrun₁ _).comp _
+          (dyckMPDA_mTr_ruleBlock.mpr ⟨σ_q, rfl, hrun₂⟩)
 
 private theorem language_eq_dyck_inter_csRegLang (g : ContextFreeGrammar Symbol) :
     g.language = (dyckLanguage (BracketIdx g) ⊓ csRegLang g).image (csHom g) := by
+  rw [dyckLanguage_eq_language_dyckMPDA]
   ext w
   rw [_root_.Language.mem_image]
   constructor
   · intro hw
-    obtain ⟨k, hk⟩ := (ContextFreeGrammar.mem_language_iff g w).mp hw |>.relatesInSteps
-    obtain ⟨v, hv, hrun, hhom⟩ :=
-      exists_blocks_run_of_single k (.nonterminal g.initial) (mem_usedSymbols_initial g) w hk
     let init := encodeSym g (.nonterminal g.initial) (mem_usedSymbols_initial g)
-    refine ⟨.opening init :: v, ⟨?_, ?_⟩, ?_⟩
-    · rw [dyckLanguage_eq_language_dyckMPDA]
-      exact accepts_dyckMPDA_iff.mpr (dyckMPDA_mTr_opening.mpr hrun)
-    · exact _root_.Language.mem_mul.mpr ⟨[.opening init], rfl, v, hv, rfl⟩
-    · rw [_root_.Language.Hom.map_cons, csHom_opening, List.nil_append, hhom]
-  · rintro ⟨x, ⟨hxD, hxK⟩, rfl⟩
-    obtain ⟨p, hp, v, hv, rfl⟩ := _root_.Language.mem_mul.mp hxK
-    have hp' : p = [.opening (encodeSym g (.nonterminal g.initial) (mem_usedSymbols_initial g))] :=
-      hp
-    subst hp'
+    obtain ⟨bs, hbs, hrun, hhom⟩ := exists_blocks_run_of_derives (σ := [init])
+      (by simpa [init, decodeSym_encodeSym] using (ContextFreeGrammar.mem_language_iff g w).mp hw)
+    exact ⟨.opening init :: bs.flatten,
+      ⟨accepts_dyckMPDA_iff.mpr (dyckMPDA_mTr_opening.mpr hrun),
+        _root_.Language.mem_mul.mpr
+          ⟨[.opening init], rfl, bs.flatten, _root_.Language.mem_kstar.mpr ⟨bs, rfl, hbs⟩, rfl⟩⟩,
+      by rw [csHom_cons_opening, hhom]⟩
+  · rintro ⟨_, ⟨hxD, hxK⟩, rfl⟩
+    obtain ⟨_, rfl, _, hv, rfl⟩ := _root_.Language.mem_mul.mp hxK
     obtain ⟨bs, rfl, hbs⟩ := _root_.Language.mem_kstar.mp hv
-    rw [dyckLanguage_eq_language_dyckMPDA] at hxD
-    have hrun := dyckMPDA_mTr_opening.mp (accepts_dyckMPDA_iff.mp hxD)
-    have hder := derives_of_blocks_run (fun b hb => hbs b hb) hrun
-    rw [ContextFreeGrammar.mem_language_iff, List.singleton_append, _root_.Language.Hom.map_cons,
-      csHom_opening, List.nil_append]
-    simpa [decodeSym_encodeSym] using hder
+    have hder := derives_of_blocks_run hbs (dyckMPDA_mTr_opening.mp (accepts_dyckMPDA_iff.mp hxD))
+    simpa [ContextFreeGrammar.mem_language_iff, csHom_cons_opening, decodeSym_encodeSym] using hder
 
 end Forward
 

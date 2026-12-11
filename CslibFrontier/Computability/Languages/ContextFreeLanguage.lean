@@ -7,10 +7,10 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate (Cslib, `Cslib/Computability/Languages/ContextFreeLanguage.lean`)
 
-public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+public import Mathlib.Computability.ContextFreeGrammar
 public import Cslib.Computability.Languages.LanguageHom
 public import Cslib.Computability.Languages.RegularLanguage
-public import Cslib.Foundations.Relation.RelatesInSteps
+import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 
 /-!
 # Closure properties of context-free languages
@@ -25,8 +25,6 @@ Theorem 4.2][AutebertBerstelBoasson1997].
 
 ## Main results
 
-* `Cslib.Language.relatesInSteps_produces_append_split`: step-counted decomposition of a
-  context-free derivation from a concatenated sentential form `u ++ v`.
 * `Cslib.Language.IsContextFree.image`: the image of a context-free language under a
   `Language.Hom` (including erasing and lengthening homomorphisms) is context-free.
 * `Cslib.Language.IsContextFree.inf_isRegular`: the intersection of a context-free language with a
@@ -43,39 +41,6 @@ public section
 namespace Cslib.Language
 
 open Automata Acceptor
-
-/-! ### Step-counted derivation splitting -/
-
-/-- A `k`-step context-free derivation from a concatenation `u ++ v` splits into independent
-derivations from `u` and `v` whose step counts sum to `k`. -/
-theorem relatesInSteps_produces_append_split {T : Type*} {g : ContextFreeGrammar T}
-    {u v w : List (Symbol T g.NT)} {k : ℕ}
-    (h : Relation.RelatesInSteps g.Produces (u ++ v) w k) :
-    ∃ x y k₁ k₂, k₁ + k₂ = k ∧
-      Relation.RelatesInSteps g.Produces u x k₁ ∧
-      Relation.RelatesInSteps g.Produces v y k₂ ∧
-      w = x ++ y := by
-  induction h with
-  | refl => exact ⟨u, v, 0, 0, rfl, .refl _, .refl _, rfl⟩
-  | tail _ _ _ _ hp ih =>
-    obtain ⟨x, y, k₁, k₂, rfl, hx, hy, rfl⟩ := ih
-    obtain ⟨r, hr, hrw⟩ := hp
-    obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-    rw [List.append_assoc, List.singleton_append, List.append_eq_append_iff] at hpq
-    rcases hpq with ⟨c, rfl, rfl⟩ | ⟨_ | ⟨d, c⟩, rfl, hc⟩
-    · refine ⟨x, c ++ r.output ++ q, k₁, k₂ + 1, by omega, hx,
-        .tail _ _ _ _ hy ⟨r, hr, ?_⟩, by simp⟩
-      simpa using ContextFreeRule.rewrites_of_exists_parts r c q
-    · rw [List.nil_append] at hc
-      subst hc
-      refine ⟨p, r.output ++ q, k₁, k₂ + 1, by omega, by simpa using hx,
-        .tail _ _ _ _ hy ⟨r, hr, ?_⟩, by simp⟩
-      simpa using ContextFreeRule.rewrites_of_exists_parts r [] q
-    · rw [List.cons_append, List.cons.injEq] at hc
-      obtain ⟨rfl, rfl⟩ := hc
-      refine ⟨p ++ r.output ++ c, y, k₁ + 1, k₂, by omega,
-        .tail _ _ _ _ hx ⟨r, hr, ?_⟩, hy, by simp⟩
-      simpa using ContextFreeRule.rewrites_of_exists_parts r p c
 
 /-! ### Closure under language homomorphisms -/
 
@@ -273,118 +238,54 @@ private theorem validChain_append (dfa : DA.FinAcc Q α) {g : ContextFreeGrammar
       | none => simp [ValidChain]
       | some t =>
         rcases t with ⟨p', A, q'⟩
-        simp only [List.cons_append, ValidChain, ih]
-        constructor
-        · rintro ⟨rfl, r, hr₁, hr₂⟩
-          exact ⟨r, ⟨rfl, hr₁⟩, hr₂⟩
-        · rintro ⟨r, ⟨rfl, hr₁⟩, hr₂⟩
-          exact ⟨rfl, r, hr₁, hr₂⟩
+        simp only [List.cons_append, ValidChain, ih, exists_and_left, and_assoc]
 
-private def StatesMatch (dfa : DA.FinAcc Q α) {g : ContextFreeGrammar α}
-    (rhs : List (Symbol α g.NT)) (qs : Fin (rhs.length + 1) → Q) : Prop :=
-  ∀ (i : Fin rhs.length) (a : α), rhs[i] = .terminal a → dfa.tr (qs i.castSucc) a = qs i.succ
+open Classical in
+private noncomputable def liftRHSs [Fintype Q] (dfa : DA.FinAcc Q α)
+    {g : ContextFreeGrammar α} :
+    Q → List (Symbol α g.NT) → Finset (Q × List (Symbol α (Option (Q × g.NT × Q))))
+  | p, [] => {(p, [])}
+  | p, .terminal a :: rest =>
+      (liftRHSs dfa (dfa.tr p a) rest).image fun ⟨q, u'⟩ => (q, .terminal a :: u')
+  | p, .nonterminal B :: rest =>
+      Finset.univ.biUnion fun q' : Q =>
+        (liftRHSs dfa q' rest).image fun ⟨q, u'⟩ =>
+          (q, .nonterminal (some (p, B, q')) :: u')
 
-private def buildRHS {g : ContextFreeGrammar α} (rhs : List (Symbol α g.NT))
-    (qs : Fin (rhs.length + 1) → Q) : List (Symbol α (Option (Q × g.NT × Q))) :=
-  List.ofFn fun i : Fin rhs.length =>
-    match rhs[i] with
-    | .terminal a => .terminal a
-    | .nonterminal B => .nonterminal (some (qs i.castSucc, B, qs i.succ))
-
-private theorem buildRHS_cons_terminal {g : ContextFreeGrammar α} (a : α)
-    (rest : List (Symbol α g.NT)) (qs : Fin ((Symbol.terminal a :: rest).length + 1) → Q) :
-    buildRHS (.terminal a :: rest) qs = .terminal a :: buildRHS rest (fun j => qs j.succ) := by
-  simp only [buildRHS, List.ofFn_succ, Fin.castSucc_succ, Fin.getElem_fin, Fin.val_zero,
-    Fin.val_succ, List.getElem_cons_zero, List.getElem_cons_succ]
-
-private theorem buildRHS_cons_nonterminal {g : ContextFreeGrammar α} (B : g.NT)
-    (rest : List (Symbol α g.NT)) (qs : Fin ((Symbol.nonterminal B :: rest).length + 1) → Q) :
-    buildRHS (.nonterminal B :: rest) qs =
-      .nonterminal (some (qs 0, B, qs 1)) :: buildRHS rest (fun j => qs j.succ) := by
-  simp only [buildRHS, List.ofFn_succ, Fin.castSucc_zero, Fin.succ_zero_eq_one,
-    Fin.castSucc_succ, Fin.getElem_fin, Fin.val_zero, Fin.val_succ, List.getElem_cons_zero,
-    List.getElem_cons_succ]
-
-private theorem buildRHS_map_forgetSym (g : ContextFreeGrammar α) (rhs : List (Symbol α g.NT))
-    (qs : Fin (rhs.length + 1) → Q) :
-    (buildRHS rhs qs).map (forgetSym g) = rhs := by
-  refine List.ext_getElem (by simp [buildRHS]) fun i hi _ => ?_
-  simp only [buildRHS, List.getElem_map, List.getElem_ofFn]
-  cases h : rhs[i] <;> simp [forgetSym]
-
-private theorem validChain_buildRHS (dfa : DA.FinAcc Q α) {g : ContextFreeGrammar α}
-    (rhs : List (Symbol α g.NT)) (qs : Fin (rhs.length + 1) → Q)
-    (hqs : StatesMatch dfa rhs qs) :
-    ValidChain dfa (qs 0) (qs (Fin.last rhs.length)) (buildRHS rhs qs) := by
-  induction rhs with
-  | nil => simp [buildRHS, ValidChain]
-  | cons s rest ih =>
-    have htail : StatesMatch dfa rest (fun j => qs j.succ) := fun j a hj => by
-      simpa using hqs j.succ a hj
-    have hrec := ih (fun j => qs j.succ) htail
-    cases s with
-    | terminal a =>
-      rw [buildRHS_cons_terminal]
-      have h0 : dfa.tr (qs 0) a = qs 1 := by
-        simpa using hqs 0 a rfl
-      simpa [ValidChain, h0] using hrec
-    | nonterminal B =>
-      rw [buildRHS_cons_nonterminal]
-      simpa [ValidChain] using hrec
-
-private theorem exists_buildRHS_of_validChain (dfa : DA.FinAcc Q α) {g : ContextFreeGrammar α}
-    {p q : Q} {u' : List (Symbol α (Option (Q × g.NT × Q)))} {rhs : List (Symbol α g.NT)}
-    (h : ValidChain dfa p q u') (hmap : u'.map (forgetSym g) = rhs) :
-    ∃ qs : Fin (rhs.length + 1) → Q,
-      qs 0 = p ∧ qs (Fin.last rhs.length) = q ∧ StatesMatch dfa rhs qs ∧
-      buildRHS rhs qs = u' := by
-  induction u' generalizing p rhs with
+private theorem mem_liftRHSs [Fintype Q] (dfa : DA.FinAcc Q α) {g : ContextFreeGrammar α}
+    {p q : Q} {rhs : List (Symbol α g.NT)} {u' : List (Symbol α (Option (Q × g.NT × Q)))} :
+    (q, u') ∈ liftRHSs dfa p rhs ↔ ValidChain dfa p q u' ∧ u'.map (forgetSym g) = rhs := by
+  classical
+  induction rhs generalizing p q u' with
   | nil =>
-    subst hmap
-    simp only [ValidChain] at h
-    exact ⟨fun _ => p, rfl, h, fun i => Fin.elim0 i, rfl⟩
+    cases u' with
+    | nil => simp only [liftRHSs, Finset.mem_singleton, Prod.mk.injEq, and_true, ValidChain,
+        List.map_nil]; exact eq_comm
+    | cons _ _ => simp [liftRHSs]
   | cons s rest ih =>
-    have hmap' : forgetSym g s :: rest.map (forgetSym g) = rhs := by simpa using hmap
-    subst hmap'
     cases s with
     | terminal a =>
-      obtain ⟨qs', h0, hlast, hmatch, hbuild⟩ := ih h rfl
-      let qs : Fin ((Symbol.terminal a :: rest.map (forgetSym g)).length + 1) → Q :=
-        Fin.cons p qs'
-      refine ⟨qs, rfl, ?_, ?_, ?_⟩
-      · simpa [qs, ← Fin.succ_last] using hlast
-      · intro i
-        refine Fin.cases ?_ ?_ i
-        · intro b hb
-          simp only [forgetSym, Fin.getElem_fin, Fin.val_zero, List.getElem_cons_zero,
-            Symbol.terminal.injEq] at hb
-          subst hb
-          simpa [qs] using h0.symm
-        · intro j b hb
-          exact hmatch j b (by simpa [forgetSym] using hb)
-      · rw [forgetSym, buildRHS_cons_terminal]
-        exact congrArg (Symbol.terminal a :: ·) (by simpa [qs] using hbuild)
-    | nonterminal o =>
-      cases o with
-      | none => simp [ValidChain] at h
-      | some t =>
-        rcases t with ⟨p', B, q'⟩
-        obtain ⟨rfl, hrest⟩ := h
-        obtain ⟨qs', h0, hlast, hmatch, hbuild⟩ := ih hrest rfl
-        let qs : Fin ((Symbol.nonterminal B :: rest.map (forgetSym g)).length + 1) → Q :=
-          Fin.cons p qs'
-        refine ⟨qs, rfl, ?_, ?_, ?_⟩
-        · simpa [qs, ← Fin.succ_last] using hlast
-        · intro i
-          refine Fin.cases ?_ ?_ i
-          · intro b hb
-            simp [forgetSym] at hb
-          · intro j b hb
-            exact hmatch j b (by simpa [forgetSym] using hb)
-        · rw [forgetSym, buildRHS_cons_nonterminal]
-          have h1 : qs 1 = q' := by simpa [qs] using h0
-          rw [h1]
-          exact congrArg (Symbol.nonterminal (some (p, B, q')) :: ·) (by simpa [qs] using hbuild)
+      simp only [liftRHSs, Finset.mem_image, Prod.exists, Prod.mk.injEq, ih]
+      refine ⟨fun ⟨_, _, ⟨hv, hm⟩, hq, hu⟩ => hq ▸ hu ▸ ⟨hv, by simp [forgetSym, hm]⟩,
+        fun ⟨hv, hm⟩ => ?_⟩
+      rcases u' with _ | ⟨b | _ | _, t⟩
+      · simp at hm
+      · simp only [List.map_cons, forgetSym, List.cons.injEq, Symbol.terminal.injEq] at hm
+        exact ⟨q, t, ⟨hm.1 ▸ hv, hm.2⟩, rfl, hm.1 ▸ rfl⟩
+      · simp [forgetSym] at hm
+      · simp [forgetSym] at hm
+    | nonterminal B =>
+      simp only [liftRHSs, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image,
+        Prod.exists, Prod.mk.injEq, ih]
+      refine ⟨fun ⟨q', _, _, ⟨hv, hm⟩, hq, hu⟩ => hq ▸ hu ▸ ⟨⟨rfl, hv⟩, by simp [forgetSym, hm]⟩,
+        fun ⟨hv, hm⟩ => ?_⟩
+      rcases u' with _ | ⟨_ | _ | ⟨p', C, q'⟩, t⟩
+      · simp at hm
+      · simp [forgetSym] at hm
+      · simp [ValidChain] at hv
+      · simp only [ValidChain, List.map_cons, forgetSym, List.cons.injEq,
+          Symbol.nonterminal.injEq] at hv hm
+        exact ⟨q', q, t, ⟨hv.2, hm.2⟩, rfl, hv.1 ▸ hm.1 ▸ rfl⟩
 
 open Classical in
 private noncomputable abbrev prodGrammar {Q : Type} [Fintype Q] (dfa : DA.FinAcc Q α)
@@ -394,21 +295,18 @@ private noncomputable abbrev prodGrammar {Q : Type} [Fintype Q] (dfa : DA.FinAcc
   rules :=
     ((Finset.univ.filter fun q : Q => q ∈ dfa.accept).image fun q =>
       ⟨none, [.nonterminal (some (dfa.start, g.initial, q))]⟩) ∪
-    (g.rules.biUnion fun r =>
-      (Finset.univ.filter fun qs : Fin (r.output.length + 1) → Q =>
-        StatesMatch dfa r.output qs).image fun qs =>
-          ⟨some (qs 0, r.input, qs (Fin.last r.output.length)), buildRHS r.output qs⟩)
+    (g.rules.biUnion fun r => Finset.univ.biUnion fun p : Q =>
+      (liftRHSs dfa p r.output).image fun ⟨q, u'⟩ => ⟨some (p, r.input, q), u'⟩)
 
 private theorem mem_prodGrammar_rules {Q : Type} [Fintype Q] {dfa : DA.FinAcc Q α}
     {g : ContextFreeGrammar α} {r' : ContextFreeRule α (Option (Q × g.NT × Q))} :
     r' ∈ (prodGrammar dfa g).rules ↔
       (∃ q ∈ dfa.accept, r' = ⟨none, [.nonterminal (some (dfa.start, g.initial, q))]⟩) ∨
-      (∃ r ∈ g.rules, ∃ qs : Fin (r.output.length + 1) → Q,
-        StatesMatch dfa r.output qs ∧
-        r' = ⟨some (qs 0, r.input, qs (Fin.last r.output.length)), buildRHS r.output qs⟩) := by
+      (∃ r ∈ g.rules, ∃ p q u', ValidChain dfa p q u' ∧ u'.map (forgetSym g) = r.output ∧
+        r' = ⟨some (p, r.input, q), u'⟩) := by
   classical
   simp only [prodGrammar, Finset.mem_union, Finset.mem_image, Finset.mem_filter, Finset.mem_univ,
-    true_and, Finset.mem_biUnion, eq_comm]
+    true_and, Finset.mem_biUnion, Prod.exists, mem_liftRHSs, and_assoc, eq_comm]
 
 private theorem validChain_and_derives_of_prodGrammar {Q : Type} [Fintype Q]
     {dfa : DA.FinAcc Q α} {g : ContextFreeGrammar α} {p q : Q}
@@ -422,23 +320,14 @@ private theorem validChain_and_derives_of_prodGrammar {Q : Type} [Fintype Q]
     obtain ⟨r', hr', hrw⟩ := hp
     obtain ⟨x, y, hxy, rfl⟩ := hrw.exists_parts
     rw [hxy] at hv hder
-    have hv' : ValidChain dfa p q (x ++ ([.nonterminal r'.input] ++ y)) := by
-      simpa [List.append_assoc] using hv
-    obtain ⟨r₁, hx, hmid⟩ := (validChain_append dfa).mp hv'
-    obtain ⟨r₂, hnt, hy⟩ := (validChain_append dfa).mp hmid
-    rcases mem_prodGrammar_rules.mp hr' with ⟨qf, _, rfl⟩ | ⟨r, hr, qs, hmatch, rfl⟩
-    · simp [ValidChain] at hnt
-    · simp only [ValidChain] at hnt
-      obtain ⟨rfl, rfl⟩ := hnt
-      have hvc : ValidChain dfa (qs 0) (qs (Fin.last r.output.length)) (buildRHS r.output qs) :=
-        validChain_buildRHS dfa r.output qs hmatch
-      refine ⟨?_, ?_⟩
+    obtain ⟨r₁, hx, hmid⟩ := (validChain_append dfa).mp (by simpa [List.append_assoc] using hv)
+    rcases mem_prodGrammar_rules.mp hr' with ⟨_, _, rfl⟩ | ⟨r, hr, p₁, q₁, u', hvc, hmap, rfl⟩
+    · simp [ValidChain] at hmid
+    · obtain ⟨rfl, hy⟩ := hmid
+      refine ⟨?_, hder.trans_produces ⟨r, hr, ?_⟩⟩
       · rw [List.append_assoc]
-        exact (validChain_append dfa).mpr ⟨qs 0, hx,
-          (validChain_append dfa).mpr ⟨qs (Fin.last r.output.length), hvc, hy⟩⟩
-      · refine hder.trans_produces ⟨r, hr, ?_⟩
-        simp only [List.map_append, List.map_cons, List.map_nil, forgetSym,
-          buildRHS_map_forgetSym]
+        exact (validChain_append dfa).mpr ⟨r₁, hx, (validChain_append dfa).mpr ⟨q₁, hvc, hy⟩⟩
+      · simp only [List.map_append, List.map_cons, List.map_nil, forgetSym, hmap]
         exact ContextFreeRule.rewrites_of_exists_parts r (x.map (forgetSym g))
           (y.map (forgetSym g))
 
@@ -450,8 +339,8 @@ private theorem exists_lift_of_derives {Q : Type} [Fintype Q] {dfa : DA.FinAcc Q
       (prodGrammar dfa g).Derives u' (w.map .terminal) := by
   induction h using Relation.ReflTransGen.head_induction_on with
   | refl =>
-    refine ⟨w.map .terminal, (validChain_map_terminal dfa p q w).mpr hmtr, ?_, .refl _⟩
-    simp [forgetSym]
+    exact ⟨w.map .terminal, (validChain_map_terminal dfa p q w).mpr hmtr, by simp [forgetSym],
+      .refl _⟩
   | head hp _ ih =>
     obtain ⟨u₁', hv₁, hmap₁, hder₁⟩ := ih
     obtain ⟨r, hr, hrw⟩ := hp
@@ -461,15 +350,12 @@ private theorem exists_lift_of_derives {Q : Type} [Fintype Q] {dfa : DA.FinAcc Q
     obtain ⟨mid', y', rfl, hmid', hy'⟩ := List.map_eq_append_iff.mp hrest'
     obtain ⟨p₁, hx, htail⟩ := (validChain_append dfa).mp hv₁
     obtain ⟨q₁, hmid_vc, hy⟩ := (validChain_append dfa).mp htail
-    obtain ⟨qs, h0, hlast, hmatch, hbuild⟩ := exists_buildRHS_of_validChain dfa hmid_vc hmid'
     have hrule : ContextFreeRule.mk (some (p₁, r.input, q₁)) mid' ∈ (prodGrammar dfa g).rules :=
-      mem_prodGrammar_rules.mpr <| Or.inr ⟨r, hr, qs, hmatch, by
-        ext <;> simp [h0, hlast, hbuild]⟩
-    refine ⟨x' ++ [.nonterminal (some (p₁, r.input, q₁))] ++ y', ?_, ?_, ?_⟩
+      mem_prodGrammar_rules.mpr <| Or.inr ⟨r, hr, p₁, q₁, mid', hmid_vc, hmid', rfl⟩
+    refine ⟨x' ++ [.nonterminal (some (p₁, r.input, q₁))] ++ y', ?_,
+      by simp [forgetSym, hx', hy'], ?_⟩
     · rw [List.append_assoc]
-      exact (validChain_append dfa).mpr ⟨p₁, hx,
-        (validChain_append dfa).mpr ⟨q₁, ⟨rfl, rfl⟩, hy⟩⟩
-    · simp [forgetSym, hx', hy']
+      exact (validChain_append dfa).mpr ⟨p₁, hx, (validChain_append dfa).mpr ⟨q₁, ⟨rfl, rfl⟩, hy⟩⟩
     · refine ContextFreeGrammar.Produces.trans_derives ⟨_, hrule, ?_⟩
         (by simpa [List.append_assoc] using hder₁)
       simpa [List.append_assoc] using
@@ -491,43 +377,27 @@ theorem IsContextFree.inf_isRegular {α : Type*} {L R : _root_.Language α}
   constructor
   · rintro (heq | ⟨r, hr, hinput, hder⟩)
     · cases w <;> simp at heq
-    · rcases mem_prodGrammar_rules.mp hr with ⟨qf, hqf, rfl⟩ | ⟨_, _, _, _, rfl⟩
+    · rcases mem_prodGrammar_rules.mp hr with ⟨qf, hqf, rfl⟩ | ⟨_, _, _, _, _, _, _, rfl⟩
       · have ⟨hvc, hgd⟩ := validChain_and_derives_of_prodGrammar hder
           (show ValidChain dfa dfa.start qf [.nonterminal (some (dfa.start, g.initial, qf))] from
             ⟨rfl, rfl⟩)
         have hmtr : dfa.mtr dfa.start w = qf := (validChain_map_terminal dfa dfa.start qf w).mp hvc
-        have hmap_w : (w.map (Symbol.terminal (N := Option (Q × g.NT × Q)))).map (forgetSym g) =
-            w.map .terminal := by simp [forgetSym]
-        rw [hmap_w] at hgd
-        exact ⟨hgd, hmtr ▸ hqf⟩
+        exact ⟨by simpa [forgetSym, Function.comp_def] using hgd, hmtr ▸ hqf⟩
       · simp at hinput
   · rintro ⟨hg, hacc⟩
-    obtain ⟨u', hvc, hmap, hder⟩ := exists_lift_of_derives (dfa := dfa) hg rfl
-    have hu' : u' = [.nonterminal (some (dfa.start, g.initial, dfa.mtr dfa.start w))] := by
-      cases u' with
-      | nil => simp at hmap
-      | cons s rest =>
-        have hrest : rest = [] := by
-          have := congrArg List.length hmap
-          simpa using this
-        subst hrest
-        cases s with
-        | terminal a => simp [forgetSym] at hmap
-        | nonterminal o =>
-          cases o with
-          | none => simp [ValidChain] at hvc
-          | some t =>
-            rcases t with ⟨p', A, q'⟩
-            simp only [ValidChain] at hvc
-            simp only [List.map_cons, List.map_nil, forgetSym, List.cons.injEq,
-              Symbol.nonterminal.injEq, and_true] at hmap
-            obtain ⟨rfl, rfl⟩ := hvc
-            subst hmap
-            rfl
-    subst hu'
-    right
-    refine ⟨⟨none, [.nonterminal (some (dfa.start, g.initial, dfa.mtr dfa.start w))]⟩,
-      mem_prodGrammar_rules.mpr (Or.inl ⟨dfa.mtr dfa.start w, hacc, rfl⟩), rfl, hder⟩
+    obtain ⟨u', hvc, hmap, hder⟩ := exists_lift_of_derives (dfa := dfa) (p := dfa.start) hg rfl
+    rcases u' with _ | ⟨s, _ | _⟩
+    · simp at hmap
+    · rcases s with _ | _ | ⟨p', A, q'⟩
+      · simp [forgetSym] at hmap
+      · simp [ValidChain] at hvc
+      · simp only [ValidChain, List.map_cons, List.map_nil, forgetSym, List.cons.injEq,
+          Symbol.nonterminal.injEq, and_true] at hvc hmap
+        obtain ⟨rfl, rfl⟩ := hvc
+        subst hmap
+        exact Or.inr ⟨⟨none, [.nonterminal (some (dfa.start, g.initial, dfa.mtr dfa.start w))]⟩,
+          mem_prodGrammar_rules.mpr (Or.inl ⟨dfa.mtr dfa.start w, hacc, rfl⟩), rfl, hder⟩
+    · simp at hmap
 
 end InterRegular
 
