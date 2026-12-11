@@ -143,8 +143,8 @@ Cited by [SetAgreement/AtomicSnapshot.lean](../CslibFrontier/Computability/Distr
 
 Thomas Attema, Serge Fehr, and Michael Klooß.
 "Fiat–Shamir Transformation of Multi-Round Interactive Proofs."
-*Theory of Cryptography — TCC 2022, Part I*, LNCS, 113–142, Springer, 2022 (bibliography key `AFK2022`). https://doi.org/10.1007/978-3-031-22318-1_5 . Bibliographic metadata only (`references.bib`); the raw PDF of TCC 2022 was not inspected locally and no internal theorem numbers or page locators are attributed here.
-Cited in [Defs.lean](../CslibFrontier/Crypto/Protocols/TreeSpecialSound/Defs.lean) and [Extractor.lean](../CslibFrontier/Crypto/Protocols/TreeSpecialSound/Extractor.lean) for multi-round `(k_1, ..., k_μ)` tree special soundness, the 1-round `k`-forking bound, the without-replacement recursive tree-finder `treeExtract`, and its deterministic presampling coupling `detExtract`.
+*Theory of Cryptography — TCC 2022, Part I*, LNCS 13747, 113–142, Springer, 2022 (bibliography key `AFK2022`). https://doi.org/10.1007/978-3-031-22318-1_5 . Bibliographic metadata only (`references.bib`); the raw PDF of TCC 2022 was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [Defs.lean](../CslibFrontier/Crypto/Protocols/TreeSpecialSound/Defs.lean) and [Extractor.lean](../CslibFrontier/Crypto/Protocols/TreeSpecialSound/Extractor.lean) for multi-round `(k₁, ..., k_μ)` transcript trees, the without-replacement recursive tree-finder `treeExtract`, and its single-round deterministic presampling coupling `detExtract`.
 
 <a id="aggarwal26"></a>
 ## aggarwal26
