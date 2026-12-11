@@ -1180,9 +1180,9 @@ private theorem sumsetStabilizer_cosetAP {q d m : ℕ} (hq : 2 ≤ q) (hd : 2 �
     exact hx
 
 /-- Unit-exact attainment of Kneser's inequality (and strict `d - 1` failure of Cauchy–Davenport)
-by unions of cosets of the order-`d` subgroup of `ZMod (q * d)` for all `q, d ≥ 2` and
+by unions of cosets of the order-`d` subgroup of `ZMod (q * d)` for all `d ≥ 2`, `r, s ≥ 1`, and
 `r + s ≤ q`. -/
-theorem exists_kneser_coset_ap_eq_zmod {q d r s : ℕ} (hq : 2 ≤ q) (hd : 2 ≤ d)
+theorem exists_kneser_coset_ap_eq_zmod {q d r s : ℕ} (hd : 2 ≤ d)
     (hr : 1 ≤ r) (hs : 1 ≤ s) (hrs : r + s ≤ q) :
     ∃ A B : Finset (ZMod (q * d)),
       #A = r * d ∧ #B = s * d ∧ #(A + B) = (r + s - 1) * d ∧
@@ -1190,6 +1190,7 @@ theorem exists_kneser_coset_ap_eq_zmod {q d r s : ℕ} (hq : 2 ≤ q) (hd : 2 �
       #(A + sumsetStabilizer (A + B)) + #(B + sumsetStabilizer (A + B)) =
         #(A + B) + #(sumsetStabilizer (A + B)) ∧
       #(A + B) + 1 < #A + #B := by
+  have hq : 2 ≤ q := by omega
   refine ⟨cosetAP q d r, cosetAP q d s, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact card_cosetAP hq (by omega)
   · exact card_cosetAP hq (by omega)
@@ -1224,7 +1225,7 @@ theorem exists_kneser_coset_ap_eq_zmod {q d r s : ℕ} (hq : 2 ≤ q) (hd : 2 �
     omega
 
 /-- Non-abelian failure in `S₃ = Equiv.Perm (Fin 3)` (order `6`): both two-sided stabilizer Kneser
-(`4 + 1 < 2 + 4`) and coset-expanded Kneser (`4 + 2 < 2 + 6`) fail. -/
+(`4 + 1 < 2 + 4`) and right-coset expansion by the left stabilizer `HL` (`4 + 2 < 2 + 6`) fail. -/
 theorem exists_nonabelian_twoSided_kneser_failure_perm3 :
     ∃ A B : Finset (Equiv.Perm (Fin 3)),
       A.Nonempty ∧ B.Nonempty ∧
@@ -1259,6 +1260,15 @@ theorem exists_nonabelian_left_right_kneser_failure_perm4 :
 @[expose] def IsFinsetAP {G : Type u} [AddCommMonoid G] [DecidableEq G]
     (A : Finset G) (a₀ d : G) : Prop :=
   A = (Finset.range #A).image fun i => a₀ + i • d
+
+private theorem card_eq_one_of_isFinsetAP_zero {G : Type u} [AddCommMonoid G] [DecidableEq G]
+    {A : Finset G} {a₀ : G} (hA : A.Nonempty) (hAp : IsFinsetAP A a₀ 0) : #A = 1 := by
+  have hsub : A ⊆ {a₀} := by
+    rw [hAp]
+    intro x hx
+    obtain ⟨_, _, rfl⟩ := mem_image.mp hx
+    simp
+  exact le_antisymm ((card_le_card hsub).trans_eq (card_singleton a₀)) hA.card_pos
 
 private theorem sumsetStabilizer_eq_zero_zmod_of_lt {p : ℕ} [Fact p.Prime]
     {S : Finset (ZMod p)} (hS : S.Nonempty) (hlt : #S < p) :
@@ -1323,9 +1333,9 @@ private theorem ap_image_add_ap_image {G : Type u} [AddCommGroup G] [DecidableEq
     abel
 
 /-- Exact sumset cardinality `#(A + B) = min p (#A + #B - 1)` for nonempty arithmetic progressions
-`A, B : Finset (ZMod p)` sharing a nonzero common difference `d`. -/
+`A, B : Finset (ZMod p)` sharing a common difference `d`. -/
 theorem card_add_of_isFinsetAP_zmod {p : ℕ} [Fact p.Prime] {A B : Finset (ZMod p)}
-    {a₀ b₀ d : ZMod p} (hA : A.Nonempty) (hB : B.Nonempty) (hd : d ≠ 0)
+    {a₀ b₀ d : ZMod p} (hA : A.Nonempty) (hB : B.Nonempty)
     (hAp : IsFinsetAP A a₀ d) (hBp : IsFinsetAP B b₀ d) :
     #(A + B) = min p (#A + #B - 1) := by
   have hr : 1 ≤ #A := Finset.card_pos.mpr hA
@@ -1335,20 +1345,26 @@ theorem card_add_of_isFinsetAP_zmod {p : ℕ} [Fact p.Prime] {A B : Finset (ZMod
     conv_lhs => rw [hAp, hBp]
     exact ap_image_add_ap_image hr hs a₀ b₀ d
   rw [hAB_eq]
-  by_cases hMp : M ≤ p
-  · rw [card_ap_image_zmod hd hMp, Nat.min_eq_right hMp]
-  · have hpM : p ≤ M := by omega
-    have hsub : ((Finset.range p).image fun k => (a₀ + b₀) + k • d) ⊆
-        (Finset.range M).image fun k => (a₀ + b₀) + k • d :=
-      image_subset_image (Finset.range_subset_range.mpr hpM)
-    have hge : p ≤ #((Finset.range M).image fun k => (a₀ + b₀) + k • d) := by
-      have hc := card_ap_image_zmod hd (le_refl p) (a₀ + b₀)
-      have hcard_le := card_le_card hsub
-      omega
-    have hle : #((Finset.range M).image fun k => (a₀ + b₀) + k • d) ≤ p :=
-      (card_le_univ _).trans_eq (ZMod.card p)
-    rw [Nat.min_eq_left hpM]
+  by_cases hd : d = 0
+  · subst hd
+    have hA1 : #A = 1 := card_eq_one_of_isFinsetAP_zero hA hAp
+    have hB1 : #B = 1 := card_eq_one_of_isFinsetAP_zero hB hBp
+    have hM1 : M = 1 := by omega
+    have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
+    rw [hM1, Finset.range_one, image_singleton, zero_nsmul, add_zero, card_singleton]
     omega
+  · by_cases hMp : M ≤ p
+    · rw [card_ap_image_zmod hd hMp, Nat.min_eq_right hMp]
+    · have hpM : p ≤ M := by omega
+      have hsub : ((Finset.range p).image fun k => (a₀ + b₀) + k • d) ⊆
+          (Finset.range M).image fun k => (a₀ + b₀) + k • d :=
+        image_subset_image (Finset.range_subset_range.mpr hpM)
+      have hge : p ≤ #((Finset.range M).image fun k => (a₀ + b₀) + k • d) :=
+        (card_ap_image_zmod hd (le_refl p) (a₀ + b₀)).symm.le.trans (card_le_card hsub)
+      have hle : #((Finset.range M).image fun k => (a₀ + b₀) + k • d) ≤ p :=
+        (card_le_univ _).trans_eq (ZMod.card p)
+      rw [Nat.min_eq_left hpM]
+      omega
 
 /-- **Vosper's Theorem, Part 1 (`#(A + B) = p - 1` complement characterization):** for nonempty
 `A, B : Finset (ZMod p)` with `#A + #B = p`, `#(A + B) = p - 1` iff `B = univ \ (z - A)` for some
@@ -1735,64 +1751,32 @@ private theorem vosper_sumset_ap_aux {p : ℕ} [Fact p.Prime] :
       have hB_shift : B = {b₁} + {0, d} := by
         rw [hBpair]
         ext x
-        rw [mem_insert, mem_singleton, mem_add]
-        refine ⟨fun hx => ?_, fun hx => ?_⟩
-        · rcases hx with hxb₁ | hxb₂
-          · rw [hxb₁]
-            exact ⟨b₁, mem_singleton_self b₁, 0, mem_insert_self 0 {d}, add_zero b₁⟩
-          · rw [hxb₂]
-            exact ⟨b₁, mem_singleton_self b₁, d,
-              mem_insert.mpr (Or.inr (mem_singleton_self d)), add_sub_cancel b₁ b₂⟩
-        · obtain ⟨u, hu, v, hv, rfl⟩ := hx
-          rw [mem_singleton.mp hu]
-          rcases mem_insert.mp hv with hv0 | hvd
-          · rw [hv0, add_zero]
-            exact Or.inl rfl
-          · rw [mem_singleton.mp hvd, add_sub_cancel]
-            exact Or.inr rfl
-      have hAB_shift : A + B = {b₁} + (A + {0, d}) := by
-        rw [hB_shift]
-        abel
+        simp [mem_add, d, eq_comm]
+      have hAB_shift : A + B = {b₁} + (A + {0, d}) := by rw [hB_shift]; abel
       have hadd_card : #(A + {0, d}) = #A + 1 := by
         have hc : #(A + B) = #(A + {0, d}) := by rw [hAB_shift, card_singleton_add]
         omega
-      have hA_lt_p : #A < p := by omega
-      obtain ⟨a₀, hApA⟩ := isFinsetAP_of_card_add_pair hAne hA_lt_p hd (by omega)
+      obtain ⟨a₀, hApA⟩ := isFinsetAP_of_card_add_pair hAne (by omega) hd (by omega)
       have hB_img : B = (Finset.range 2).image fun j => b₁ + j • d := by
-        rw [hBpair]
-        have hr2 : Finset.range 2 = {0, 1} := by decide
-        rw [hr2, image_insert, image_singleton, zero_nsmul, one_nsmul, add_zero,
-          add_sub_cancel]
+        rw [hBpair, show Finset.range 2 = {0, 1} by decide, image_insert, image_singleton]
+        simp [d]
       refine ⟨a₀ + b₁, d, hd, ?_⟩
       rw [IsFinsetAP, hcard_eq, hm, ← hm_eq2]
       conv_lhs => rw [hApA, hB_img]
       exact ap_image_add_ap_image (r := #A) (s := 2) (by omega) (by decide) a₀ b₁ d
-    · have ⟨b₀, hb₀⟩ := hBne
+    · obtain ⟨b₀, hb₀⟩ := hBne
       set B₁ := {-b₀} + B
       have h0B₁ : (0 : ZMod p) ∈ B₁ :=
         mem_add.mpr ⟨-b₀, mem_singleton_self _, b₀, hb₀, neg_add_cancel b₀⟩
       have hB₁_card : #B₁ = m := (card_singleton_add (-b₀) B).trans hm
-      have hAB₁_eq : A + B₁ = {-b₀} + (A + B) := by
-        dsimp only [B₁]
-        abel
-      have hAB₁_card : #(A + B₁) = #(A + B) := by
-        rw [hAB₁_eq, card_singleton_add]
+      have hAB₁_eq : A + B₁ = {-b₀} + (A + B) := by dsimp only [B₁]; abel
+      have hAB₁_card : #(A + B₁) = #(A + B) := by rw [hAB₁_eq, card_singleton_add]
       suffices hB₁_ap : ∃ s₁ d : ZMod p, d ≠ 0 ∧ IsFinsetAP (A + B₁) s₁ d by
         obtain ⟨s₁, d, hd, hAp₁⟩ := hB₁_ap
-        refine ⟨b₀ + s₁, d, hd, ?_⟩
         have hback : A + B = {b₀} + (A + B₁) := by
-          rw [hAB₁_eq]
-          ext x
-          refine ⟨fun hx => ?_, fun hx => ?_⟩
-          · exact mem_add.mpr ⟨b₀, mem_singleton_self b₀, -b₀ + x,
-              mem_add.mpr ⟨-b₀, mem_singleton_self (-b₀), x, hx, rfl⟩,
-              add_neg_cancel_left b₀ x⟩
-          · obtain ⟨u, hu, v, hv, rfl⟩ := mem_add.mp hx
-            obtain ⟨w, hw, z, hz, rfl⟩ := mem_add.mp hv
-            rw [mem_singleton.mp hu, mem_singleton.mp hw, add_neg_cancel_left]
-            exact hz
-        rw [hback]
-        exact isFinsetAP_singleton_add b₀ hAp₁
+          rw [hAB₁_eq, ← add_assoc, singleton_add_singleton, add_neg_cancel,
+            singleton_zero, zero_add]
+        exact ⟨b₀ + s₁, d, hd, hback ▸ isFinsetAP_singleton_add b₀ hAp₁⟩
       let B' : ZMod p → Finset (ZMod p) := fun e => B₁ ∩ ({-e} + A)
       by_cases hmid : ∃ e ∈ A, 2 ≤ #(B' e) ∧ #(B' e) < m
       · obtain ⟨e, _, he2, helt⟩ := hmid
@@ -1808,35 +1792,28 @@ private theorem vosper_sumset_ap_aux {p : ℕ} [Fact p.Prime] :
         have hBe_ne : (B' e).Nonempty := Finset.card_pos.mp (by omega)
         have hle_e : #(A_e + B' e) ≤ #(A + B₁) := card_le_card hsub_e
         have hcd_e := ZMod.cauchy_davenport hp_prime hAe_ne hBe_ne
-        have heq_card_e : #(A_e + B' e) = #(A + B₁) := by omega
-        have heq_set_e : A_e + B' e = A + B₁ :=
-          eq_of_subset_of_card_le hsub_e (by omega)
+        have heq_set_e : A_e + B' e = A + B₁ := eq_of_subset_of_card_le hsub_e (by omega)
         obtain ⟨s₁, d, hd, hAp_e⟩ := ih #(B' e) helt hAe2 rfl he2 (by omega) (by omega)
         exact ⟨s₁, d, hd, heq_set_e ▸ hAp_e⟩
       · exfalso
         push Not at hmid
         set A₀ := A.filter fun e => {e} + B₁ ⊆ A
         have h0_Be : ∀ e ∈ A, (0 : ZMod p) ∈ B' e := fun e he =>
-          mem_inter.mpr ⟨h0B₁, mem_add.mpr ⟨-e, mem_singleton_self (-e), e, he, neg_add_cancel e⟩⟩
+          mem_inter.mpr ⟨h0B₁, mem_add.mpr ⟨-e, mem_singleton_self _, e, he, neg_add_cancel e⟩⟩
         have hBe_dichot : ∀ e ∈ A \ A₀, B' e = {0} := by
           intro e he
           rcases mem_sdiff.mp he with ⟨heA, henotA₀⟩
-          have hnot_sub : ¬ ({e} + B₁ ⊆ A) := fun hsub =>
-            henotA₀ (mem_filter.mpr ⟨heA, hsub⟩)
           have hBe_lt : #(B' e) < m := by
             rw [← hB₁_card]
-            refine card_lt_card ⟨inter_subset_left, fun hB₁_sub => hnot_sub ?_⟩
+            refine card_lt_card
+              ⟨inter_subset_left, fun hB₁_sub => henotA₀ (mem_filter.mpr ⟨heA, ?_⟩)⟩
             intro x hx
             obtain ⟨b, hbB₁, rfl⟩ := by
-              simpa only [mem_add, mem_singleton, exists_eq_left] using hx
-            have hb_neg : b ∈ {-e} + A := (mem_inter.mp (hB₁_sub hbB₁)).right
+              simpa only [singleton_add, mem_vadd_finset, vadd_eq_add] using hx
             obtain ⟨a, haA, hnea⟩ := by
-              simpa only [mem_add, mem_singleton, exists_eq_left] using hb_neg
-            have heba : e + b = a := by
-              calc
-                e + b = e + (-e + a) := by rw [← hnea]
-                _ = a := add_neg_cancel_left e a
-            exact heba ▸ haA
+              simpa only [singleton_add, mem_vadd_finset, vadd_eq_add] using
+                (mem_inter.mp (hB₁_sub hbB₁)).right
+            exact (show e + b = a by rw [← hnea, add_neg_cancel_left]) ▸ haA
           have hle1 : #(B' e) < 2 := by
             by_contra hge2
             exact not_lt.mpr (hmid e heA (by omega)) hBe_lt
@@ -1845,39 +1822,33 @@ private theorem vosper_sumset_ap_aux {p : ℕ} [Fact p.Prime] :
         have hAsdiff_ne : (A \ A₀).Nonempty := by
           by_contra hemp
           have hAsubA₀ : A ⊆ A₀ := sdiff_eq_empty_iff_subset.mp (not_nonempty_iff_eq_empty.mp hemp)
-          have hAB₁_sub : A + B₁ ⊆ A := by
-            intro x hx
+          have hAB₁_sub : A + B₁ ⊆ A := fun x hx => by
             obtain ⟨a, haA, b, hbB₁, rfl⟩ := mem_add.mp hx
             exact (mem_filter.mp (hAsubA₀ haA)).right
               (mem_add.mpr ⟨a, mem_singleton_self a, b, hbB₁, rfl⟩)
           have hleA : #(A + B₁) ≤ #A := card_le_card hAB₁_sub
           omega
         set Bpos := B₁.erase 0
-        have hBpos_card : #Bpos = m - 1 := by
-          rw [card_erase_of_mem h0B₁, hB₁_card]
-        have hA_sub_AB₁ : A ⊆ A + B₁ := subset_add_left A h0B₁
+        have hBpos_card : #Bpos = m - 1 := by rw [card_erase_of_mem h0B₁, hB₁_card]
         have hAB₁_sdiff_card : #((A + B₁) \ A) = m - 1 := by
-          rw [card_sdiff_of_subset hA_sub_AB₁, hAB₁_card, hcard_eq, hm]
+          rw [card_sdiff_of_subset (subset_add_left A h0B₁), hAB₁_card, hcard_eq, hm]
           omega
         have hcoset_eq_sdiff : ∀ e ∈ A \ A₀, {e} + Bpos = (A + B₁) \ A := by
           intro e he
           have heA : e ∈ A := (mem_sdiff.mp he).left
-          have hBe0 : B' e = {0} := hBe_dichot e he
-          have hsub : {e} + Bpos ⊆ (A + B₁) \ A := by
-            intro x hx
+          have hsub : {e} + Bpos ⊆ (A + B₁) \ A := fun x hx => by
             obtain ⟨b, hb, rfl⟩ := by
-              simpa only [mem_add, mem_singleton, exists_eq_left] using hx
+              simpa only [singleton_add, mem_vadd_finset, vadd_eq_add] using hx
             rcases mem_erase.mp hb with ⟨hb_ne0, hbB₁⟩
             refine mem_sdiff.mpr ⟨mem_add.mpr ⟨e, heA, b, hbB₁, rfl⟩, fun hebA => hb_ne0 ?_⟩
             have hb_in : b ∈ B' e := mem_inter.mpr ⟨hbB₁,
-              mem_add.mpr ⟨-e, mem_singleton_self (-e), e + b, hebA, neg_add_cancel_left e b⟩⟩
-            exact mem_singleton.mp (hBe0 ▸ hb_in)
+              mem_add.mpr ⟨-e, mem_singleton_self _, e + b, hebA, neg_add_cancel_left e b⟩⟩
+            exact mem_singleton.mp (hBe_dichot e he ▸ hb_in)
           exact eq_of_subset_of_card_le hsub
             (by rw [card_singleton_add, hBpos_card, hAB₁_sdiff_card])
         have hBpos_ne : Bpos.Nonempty := Finset.card_pos.mp (by omega)
-        have hBpos_lt_p : #Bpos < p := by omega
         have hBpos_stab : sumsetStabilizer Bpos = {0} :=
-          sumsetStabilizer_eq_zero_zmod_of_lt hBpos_ne hBpos_lt_p
+          sumsetStabilizer_eq_zero_zmod_of_lt hBpos_ne (by omega)
         obtain ⟨e_star, he_star⟩ := hAsdiff_ne
         have hAsdiff_sing : A \ A₀ = {e_star} := by
           ext e
@@ -1890,123 +1861,78 @@ private theorem vosper_sumset_ap_aux {p : ℕ} [Fact p.Prime] :
             have hmem : e + b ∈ {e_star} + Bpos :=
               heq_coset ▸ mem_add.mpr ⟨e, mem_singleton_self e, b, hb, rfl⟩
             obtain ⟨b', hb', hb'_eq⟩ := by
-              simpa only [mem_add, mem_singleton, exists_eq_left] using hmem
-            have hgb : (e - e_star) + b = b' :=
-              add_left_cancel (a := e_star) (by rw [hb'_eq]; abel)
-            exact hgb ▸ hb'
+              simpa only [singleton_add, mem_vadd_finset, vadd_eq_add] using hmem
+            exact (add_left_cancel (a := e_star) (by rw [hb'_eq]; abel) : e - e_star + b = b') ▸ hb'
           rw [hBpos_stab, mem_singleton] at hstab_mem
           exact sub_eq_zero.mp hstab_mem
-        have he_star_A : e_star ∈ A := (mem_sdiff.mp he_star).left
         have hA_decomp : A = insert e_star A₀ := by
-          ext x
-          rw [mem_insert]
-          refine ⟨fun hx => ?_, fun hx => ?_⟩
-          · by_cases hxA₀ : x ∈ A₀
-            · exact Or.inr hxA₀
-            · exact Or.inl (mem_singleton.mp (hAsdiff_sing ▸ mem_sdiff.mpr ⟨hx, hxA₀⟩))
-          · rcases hx with rfl | hxA₀
-            · exact he_star_A
-            · exact (mem_filter.mp hxA₀).left
-        have hBpos_ge2 : 2 ≤ #Bpos := by omega
-        have ⟨b₁, hb₁⟩ := hBpos_ne
-        have hb₁_erase_pos : 0 < #(Bpos.erase b₁) := by
-          rw [card_erase_of_mem hb₁]
-          omega
-        obtain ⟨b₂, hb₂_er⟩ := Finset.card_pos.mp hb₁_erase_pos
-        rcases mem_erase.mp hb₂_er with ⟨hb₂_ne_b₁, hb₂_Bpos⟩
+          have : A₀ ∪ (A \ A₀) = A := union_sdiff_of_subset (filter_subset _ A)
+          rw [← this, hAsdiff_sing, union_singleton]
+        obtain ⟨b₁, hb₁, b₂, hb₂_Bpos, hb₁_ne_b₂⟩ := Finset.one_lt_card.mp (by omega : 1 < #Bpos)
         rcases mem_erase.mp hb₁ with ⟨hb₁_ne0, hb₁_B₁⟩
         rcases mem_erase.mp hb₂_Bpos with ⟨hb₂_ne0, hb₂_B₁⟩
-        have hA_b₁_sub : A + {0, b₁} ⊆ insert (e_star + b₁) A := by
-          intro x hx
+        have hA_b₁_sub : A + {0, b₁} ⊆ insert (e_star + b₁) A := fun x hx => by
           obtain ⟨a, haA, c, hc, rfl⟩ := mem_add.mp hx
           rcases mem_insert.mp hc with rfl | hcb₁
-          · rw [add_zero]
-            exact mem_insert_of_mem haA
+          · simpa only [add_zero] using mem_insert_of_mem haA
           · rw [mem_singleton.mp hcb₁]
-            rw [hA_decomp] at haA
-            rcases mem_insert.mp haA with hae | haA₀
-            · rw [hae]
-              exact mem_insert_self (e_star + b₁) A
+            rcases mem_insert.mp (hA_decomp ▸ haA) with rfl | haA₀
+            · exact mem_insert_self _ _
             · exact mem_insert_of_mem ((mem_filter.mp haA₀).right
                 (mem_add.mpr ⟨a, mem_singleton_self a, b₁, hb₁_B₁, rfl⟩))
-        have hA_b₁_card : #(A + {0, b₁}) ≤ #A + 1 :=
-          (card_le_card hA_b₁_sub).trans (card_insert_le _ _)
-        have hA_lt_p : #A < p := by omega
-        obtain ⟨s₁, hApA⟩ := isFinsetAP_of_card_add_pair hAne hA_lt_p hb₁_ne0 hA_b₁_card
+        obtain ⟨s₁, hApA⟩ := isFinsetAP_of_card_add_pair hAne (by omega) hb₁_ne0
+          ((card_le_card hA_b₁_sub).trans (card_insert_le _ _))
         set k := #A
-        have hk_le_p4 : k + 2 ≤ p - 2 := by omega
-        have hlast_notA : (s₁ + (k - 1) • b₁) + b₁ ∉ A := by
-          intro hmem
-          rw [hApA] at hmem
-          obtain ⟨j, hj, heq⟩ := mem_image.mp hmem
+        have hmem_lt : ∀ t < p, s₁ + t • b₁ ∈ A → t < k := fun t ht hmem => by
+          obtain ⟨j, hj, heq⟩ := mem_image.mp (hApA ▸ hmem)
           rw [mem_range] at hj
-          have heq' : s₁ + k • b₁ = s₁ + j • b₁ := by
-            have hk_eq : k = (k - 1) + 1 := by omega
-            calc
-              s₁ + k • b₁ = s₁ + ((k - 1) + 1) • b₁ := by rw [← hk_eq]
-              _ = (s₁ + (k - 1) • b₁) + b₁ := by rw [succ_nsmul, add_assoc]
-              _ = s₁ + j • b₁ := heq.symm
           have hinj := ap_injOn_zmod hb₁_ne0 (le_refl p) s₁
-            (mem_range.mpr (by omega)) (mem_range.mpr (by omega)) heq'
+            (mem_range.mpr (by omega)) (mem_range.mpr ht) heq
           omega
-        have hinit_in_A₀ : ∀ i : ℕ, i < k - 1 → s₁ + i • b₁ ∈ A₀ := by
-          intro i hi
-          have hiA : s₁ + i • b₁ ∈ A := by
-            rw [hApA]
-            exact mem_image.mpr ⟨i, mem_range.mpr (by omega), rfl⟩
-          by_contra hnotA₀
-          have heq_star : s₁ + i • b₁ = e_star :=
-            mem_singleton.mp (hAsdiff_sing ▸ mem_sdiff.mpr ⟨hiA, hnotA₀⟩)
-          have hlast_A : s₁ + (k - 1) • b₁ ∈ A := by
-            rw [hApA]
-            exact mem_image.mpr ⟨k - 1, mem_range.mpr (by omega), rfl⟩
+        have hlast_notA : (s₁ + (k - 1) • b₁) + b₁ ∉ A := fun hmem => by
+          have hrew : (s₁ + (k - 1) • b₁) + b₁ = s₁ + k • b₁ := by
+            rw [add_assoc, ← succ_nsmul, Nat.sub_add_cancel (by omega)]
+          exact absurd (hmem_lt k (by omega) (hrew ▸ hmem)) (lt_irrefl k)
+        have he_star_eq : e_star = s₁ + (k - 1) • b₁ := by
+          have hlast_A : s₁ + (k - 1) • b₁ ∈ A :=
+            hApA.symm ▸ mem_image.mpr ⟨k - 1, mem_range.mpr (by omega), rfl⟩
           have hlast_notA₀ : s₁ + (k - 1) • b₁ ∉ A₀ := fun hlA₀ =>
             hlast_notA ((mem_filter.mp hlA₀).right
               (mem_add.mpr ⟨_, mem_singleton_self _, b₁, hb₁_B₁, rfl⟩))
-          have hlast_star : s₁ + (k - 1) • b₁ = e_star :=
-            mem_singleton.mp (hAsdiff_sing ▸ mem_sdiff.mpr ⟨hlast_A, hlast_notA₀⟩)
+          exact (mem_singleton.mp (hAsdiff_sing ▸ mem_sdiff.mpr ⟨hlast_A, hlast_notA₀⟩)).symm
+        have hinit_in_A₀ : ∀ i < k - 1, s₁ + i • b₁ ∈ A₀ := fun i hi => by
+          have hiA : s₁ + i • b₁ ∈ A :=
+            hApA.symm ▸ mem_image.mpr ⟨i, mem_range.mpr (by omega), rfl⟩
+          by_contra hnotA₀
+          have heq_star : s₁ + i • b₁ = s₁ + (k - 1) • b₁ :=
+            (mem_singleton.mp (hAsdiff_sing ▸ mem_sdiff.mpr ⟨hiA, hnotA₀⟩)).trans he_star_eq
           have hinj := ap_injOn_zmod hb₁_ne0 (le_refl p) s₁
-            (mem_range.mpr (by omega)) (mem_range.mpr (by omega))
-            (heq_star.trans hlast_star.symm)
+            (mem_range.mpr (by omega)) (mem_range.mpr (by omega)) heq_star
           omega
         have : NeZero p := ⟨hp_prime.ne_zero⟩
         set r := (b₂ * b₁⁻¹).val
         have hr_lt_p : r < p := ZMod.val_lt _
         have hb₂_eq : b₂ = r • b₁ := by
           rw [nsmul_eq_mul, ZMod.natCast_zmod_val, inv_mul_cancel_right₀ hb₁_ne0]
-        have hr_ne0 : r ≠ 0 := by
-          intro hr0
-          rw [hr0, zero_nsmul] at hb₂_eq
-          exact hb₂_ne0 hb₂_eq
-        have hr_ne1 : r ≠ 1 := by
-          intro hr1
-          rw [hr1, one_nsmul] at hb₂_eq
-          exact hb₂_ne_b₁ hb₂_eq
-        have hr_ge2 : 2 ≤ r := by omega
+        have hr_ge2 : 2 ≤ r := by
+          have hr0 : r ≠ 0 := fun h => hb₂_ne0 (by rw [hb₂_eq, h, zero_nsmul])
+          have hr1 : r ≠ 1 := fun h => hb₁_ne_b₂ (by rw [hb₂_eq, h, one_nsmul])
+          omega
         by_cases hkr : k ≤ r
         · have hs₁_A₀ : s₁ ∈ A₀ := by
             simpa only [zero_nsmul, add_zero] using hinit_in_A₀ 0 (by omega)
-          have hmem : s₁ + b₂ ∈ A := (mem_filter.mp hs₁_A₀).right
-            (mem_add.mpr ⟨s₁, mem_singleton_self s₁, b₂, hb₂_B₁, rfl⟩)
-          rw [hb₂_eq, hApA] at hmem
-          obtain ⟨j, hj, heq⟩ := mem_image.mp hmem
-          rw [mem_range] at hj
-          have hinj := ap_injOn_zmod hb₁_ne0 (le_refl p) s₁
-            (mem_range.mpr (by omega)) (mem_range.mpr hr_lt_p) heq
-          omega
-        · have hsub_A₀ : s₁ + (k - r) • b₁ ∈ A₀ := hinit_in_A₀ (k - r) (by omega)
-          have hmem : (s₁ + (k - r) • b₁) + b₂ ∈ A := (mem_filter.mp hsub_A₀).right
-            (mem_add.mpr ⟨_, mem_singleton_self _, b₂, hb₂_B₁, rfl⟩)
-          have hsum_eq : (s₁ + (k - r) • b₁) + b₂ = s₁ + k • b₁ := by
-            rw [hb₂_eq, add_assoc, ← add_nsmul]
-            congr 2
-            omega
-          rw [hsum_eq, hApA] at hmem
-          obtain ⟨j, hj, heq⟩ := mem_image.mp hmem
-          rw [mem_range] at hj
-          have hinj := ap_injOn_zmod hb₁_ne0 (le_refl p) s₁
-            (mem_range.mpr (by omega)) (mem_range.mpr (by omega)) heq
-          omega
+          have hmem : s₁ + r • b₁ ∈ A := by
+            rw [← hb₂_eq]
+            exact (mem_filter.mp hs₁_A₀).right
+              (mem_add.mpr ⟨s₁, mem_singleton_self s₁, b₂, hb₂_B₁, rfl⟩)
+          exact absurd (hmem_lt r hr_lt_p hmem) (by omega)
+        · have hmem : s₁ + k • b₁ ∈ A := by
+            have hsum_eq : (s₁ + (k - r) • b₁) + b₂ = s₁ + k • b₁ := by
+              rw [hb₂_eq, add_assoc, ← add_nsmul, Nat.sub_add_cancel (by omega)]
+            rw [← hsum_eq]
+            exact (mem_filter.mp (hinit_in_A₀ (k - r) (by omega))).right
+              (mem_add.mpr ⟨_, mem_singleton_self _, b₂, hb₂_B₁, rfl⟩)
+          exact absurd (hmem_lt k (by omega) hmem) (lt_irrefl k)
 
 /-- **Vosper's Inverse Cauchy–Davenport Theorem (1956):** for `A, B : Finset (ZMod p)` with
 `2 ≤ #A`, `2 ≤ #B`, and `#(A + B) ≤ p - 2`, equality `#(A + B) = #A + #B - 1` holds if and only if
@@ -2017,13 +1943,13 @@ theorem vosper_zmod_iff {p : ℕ} [Fact p.Prime] {A B : Finset (ZMod p)}
       ∃ a₀ b₀ d : ZMod p, d ≠ 0 ∧ IsFinsetAP A a₀ d ∧ IsFinsetAP B b₀ d := by
   have hp_prime : p.Prime := Fact.out
   have hp2 : 2 ≤ p := hp_prime.two_le
-  refine ⟨fun heq => ?_, fun ⟨a₀, b₀, d, hd, hApA, hApB⟩ => ?_⟩
+  refine ⟨fun heq => ?_, fun ⟨a₀, b₀, d, _, hApA, hApB⟩ => ?_⟩
   · obtain ⟨s₀, d, hd, hApS⟩ := vosper_sumset_ap_aux #B hA rfl hB hAB heq
     obtain ⟨⟨a₀, hApA⟩, ⟨b₀, hApB⟩⟩ := vosper_of_sumset_isFinsetAP hA hB hAB heq hd hApS
     exact ⟨a₀, b₀, d, hd, hApA, hApB⟩
   · have hAne : A.Nonempty := Finset.card_pos.mp (by omega)
     have hBne : B.Nonempty := Finset.card_pos.mp (by omega)
-    have hc := card_add_of_isFinsetAP_zmod hAne hBne hd hApA hApB
+    have hc := card_add_of_isFinsetAP_zmod hAne hBne hApA hApB
     omega
 
 /-- Unit-exact necessity of `#(A + B) ≤ p - 2` in Vosper's theorem: for every prime `p ≥ 7`,
@@ -2032,8 +1958,8 @@ theorem vosper_zmod_iff {p : ℕ} [Fact p.Prime] {A B : Finset (ZMod p)}
 theorem exists_vosper_pred_non_ap_zmod {p : ℕ} [Fact p.Prime] (hp : 7 ≤ p) :
     ∃ A B : Finset (ZMod p),
       2 ≤ #A ∧ 2 ≤ #B ∧ #(A + B) = p - 1 ∧ #(A + B) = #A + #B - 1 ∧
-      (∀ a₀ d : ZMod p, d ≠ 0 → ¬ IsFinsetAP A a₀ d) ∧
-      (∀ b₀ d : ZMod p, d ≠ 0 → ¬ IsFinsetAP B b₀ d) := by
+      (∀ a₀ d : ZMod p, ¬ IsFinsetAP A a₀ d) ∧
+      (∀ b₀ d : ZMod p, ¬ IsFinsetAP B b₀ d) := by
   have : NeZero p := ⟨by omega⟩
   set A : Finset (ZMod p) := {0, 1, 3}
   set B : Finset (ZMod p) := univ \ A.image (fun a => 0 - a)
@@ -2066,8 +1992,12 @@ theorem exists_vosper_pred_non_ap_zmod {p : ℕ} [Fact p.Prime] (hp : 7 ≤ p) :
   have hBne : B.Nonempty := Finset.card_pos.mp (by omega)
   have hAB_pred : #(A + B) = p - 1 :=
     (vosper_card_add_eq_pred_iff hAne hBne (by omega)).mpr ⟨0, rfl⟩
-  have hnot_ap_A : ∀ a₀ d : ZMod p, d ≠ 0 → ¬ IsFinsetAP A a₀ d := by
-    intro a₀ d hd hAp
+  have hnot_ap_A : ∀ a₀ d : ZMod p, ¬ IsFinsetAP A a₀ d := by
+    intro a₀ d hAp
+    by_cases hd : d = 0
+    · subst hd
+      have := card_eq_one_of_isFinsetAP_zero hAne hAp
+      omega
     rw [IsFinsetAP, hAcard] at hAp
     have hsumA : ∑ x ∈ A, x = (4 : ZMod p) := by
       dsimp only [A]
@@ -2109,25 +2039,23 @@ theorem exists_vosper_pred_non_ap_zmod {p : ℕ} [Fact p.Prime] (hp : 7 ≤ p) :
                 _ = 4 - 4 := by rw [hmid_eq]
                 _ = 0 := sub_self 4)
         exact hnat_ne (by omega : 5 < p) (by omega : 0 < p) (by decide) h5
-  have hnot_ap_B : ∀ b₀ d : ZMod p, d ≠ 0 → ¬ IsFinsetAP B b₀ d := by
-    intro b₀ d hd hBp
+  have hnot_ap_B : ∀ b₀ d : ZMod p, ¬ IsFinsetAP B b₀ d := by
+    intro b₀ d hBp
+    by_cases hd : d = 0
+    · subst hd
+      have := card_eq_one_of_isFinsetAP_zero hBne hBp
+      omega
     have hcomp_eq : univ \ B = A.image Neg.neg := by
       ext x
       simp only [B, mem_sdiff, mem_univ, true_and, Classical.not_not, mem_image, zero_sub]
     have hcomp_ap := isFinsetAP_sdiff_univ_zmod hd hBp
     rw [hcomp_eq] at hcomp_ap
-    have hAneg_ne : (A.image Neg.neg).Nonempty := hAne.image _
-    have hneg_ap := isFinsetAP_image_neg hAneg_ne hcomp_ap
+    have hneg_ap := isFinsetAP_image_neg (hAne.image _) hcomp_ap
     have hneg_neg : (A.image Neg.neg).image Neg.neg = A := by
       ext x
-      refine ⟨fun hx => ?_, fun hx => ?_⟩
-      · obtain ⟨y, hy, rfl⟩ := mem_image.mp hx
-        obtain ⟨a, ha, rfl⟩ := mem_image.mp hy
-        rw [neg_neg]
-        exact ha
-      · exact mem_image.mpr ⟨-x, mem_image.mpr ⟨x, hx, rfl⟩, neg_neg x⟩
+      simp [mem_image]
     rw [hneg_neg] at hneg_ap
-    exact hnot_ap_A _ d hd hneg_ap
+    exact hnot_ap_A _ d hneg_ap
   exact ⟨A, B, by omega, by omega, hAB_pred, by omega, hnot_ap_A, hnot_ap_B⟩
 
 /-! ### Part 4. Scherk's (1955) Unique-Sum Theorem & Mann's (1942) Schnirelmann Density Theorem -/
@@ -2304,6 +2232,17 @@ private theorem add_mul_mem_of_closed {A : Finset ℕ} {b N : ℕ} (hb_pos : 1 �
     rw [heq] at hle ⊢
     exact hclosed (a + k * b) hprev hle
 
+private theorem add_inter_Icc_eq_left {A B : Finset ℕ} {k : ℕ} (hB0 : 0 ∈ B)
+    (hclosed : ∀ a ∈ A, ∀ b ∈ B, 1 ≤ b → a + b ≤ k → a + b ∈ A) :
+    (A + B) ∩ Icc 1 k = A ∩ Icc 1 k := by
+  refine Subset.antisymm (fun x hx => ?_) (inter_subset_inter (subset_add_left A hB0) Subset.rfl)
+  rcases mem_inter.mp hx with ⟨hxAB, hxIcc⟩
+  obtain ⟨u, huA, v, hvB, rfl⟩ := mem_add.mp hxAB
+  by_cases hv0 : v = 0
+  · rw [hv0, add_zero] at hxIcc ⊢
+    exact mem_inter.mpr ⟨huA, hxIcc⟩
+  · exact mem_inter.mpr ⟨hclosed u huA v hvB (by omega) (mem_Icc.mp hxIcc).right, hxIcc⟩
+
 /-- **Unified Dyson–Mann Schnirelmann Theorem (1942/1945)** in exact division-free `ℕ`: if
 `0 ∈ A`, `0 ∈ B`, `p ≤ q`, and `p * m ≤ q * (#(A ∩ Icc 1 m) + #(B ∩ Icc 1 m))` for all
 `m ∈ Icc 1 n`, then `p * m ≤ q * #((A + B) ∩ Icc 1 m)` for all `m ∈ Icc 1 n`. -/
@@ -2311,347 +2250,215 @@ theorem dyson_mann_schnirelmann_unified {n p q : ℕ} (hpq : p ≤ q) {A B : Fin
     (hA0 : 0 ∈ A) (hB0 : 0 ∈ B)
     (hden : ∀ m ∈ Icc 1 n, p * m ≤ q * (#(A ∩ Icc 1 m) + #(B ∩ Icc 1 m))) :
     ∀ m ∈ Icc 1 n, p * m ≤ q * #((A + B) ∩ Icc 1 m) := by
-  suffices hmain : ∀ N : ℕ, ∀ {A B : Finset ℕ}, 0 ∈ A → 0 ∈ B →
-      (∀ m ∈ Icc 1 N, p * m ≤ q * (#(A ∩ Icc 1 m) + #(B ∩ Icc 1 m))) →
-      ∀ m ∈ Icc 1 N, p * m ≤ q * #((A + B) ∩ Icc 1 m) from hmain n hA0 hB0 hden
-  intro N
-  induction N using Nat.strong_induction_on with
-  | ind N ihN =>
-    intro A B hA0 hB0 hden m hmIcc
-    rcases mem_Icc.mp hmIcc with ⟨hm1, hmN⟩
-    rcases lt_or_eq_of_le hmN with hmlt | rfl
-    · exact ihN m hmlt hA0 hB0
-        (fun t ht => hden t (mem_Icc.mpr ⟨(mem_Icc.mp ht).left, (mem_Icc.mp ht).right.trans hmN⟩))
-        m (mem_Icc.mpr ⟨hm1, le_rfl⟩)
-    · clear hmIcc hmN
-      suffices hinner : ∀ bn : ℕ, ∀ {A B : Finset ℕ}, 0 ∈ A → 0 ∈ B →
-          #(B ∩ Icc 1 m) = bn →
-          (∀ t ∈ Icc 1 m, p * t ≤ q * (#(A ∩ Icc 1 t) + #(B ∩ Icc 1 t))) →
-          p * m ≤ q * #((A + B) ∩ Icc 1 m) from hinner #(B ∩ Icc 1 m) hA0 hB0 rfl hden
-      clear hA0 hB0 hden A B
-      intro bn
-      induction bn using Nat.strong_induction_on with
-      | ind bn ihB =>
-        intro A B hA0 hB0 hbn hden
-        have hA_sub_AB : A ⊆ A + B := subset_add_left A hB0
-        have hA_le_AB : #(A ∩ Icc 1 m) ≤ #((A + B) ∩ Icc 1 m) :=
-          card_le_card (inter_subset_inter hA_sub_AB Subset.rfl)
-        set D := (A ∩ Icc 0 m).filter fun a =>
-          ∃ b ∈ B ∩ Icc 1 m, a + b ≤ m ∧ a + b ∉ A
-        rcases D.eq_empty_or_nonempty with hDemp | hDne
-        · have hclosed : ∀ a ∈ A, ∀ b ∈ B, 1 ≤ b → a + b ≤ m → a + b ∈ A := by
-            intro a ha b hb hb1 hab_le
-            by_contra hab_not
-            have haD : a ∈ D := mem_filter.mpr
+  suffices hmain : ∀ m : ℕ, ∀ {A B : Finset ℕ}, 0 ∈ A → 0 ∈ B →
+      (∀ t ∈ Icc 1 m, p * t ≤ q * (#(A ∩ Icc 1 t) + #(B ∩ Icc 1 t))) →
+      p * m ≤ q * #((A + B) ∩ Icc 1 m) from
+    fun m hm => hmain m hA0 hB0 fun t ht => hden t <|
+      mem_Icc.mpr ⟨(mem_Icc.mp ht).left, (mem_Icc.mp ht).right.trans (mem_Icc.mp hm).right⟩
+  intro m
+  induction m using Nat.strong_induction_on with
+  | ind m ihN =>
+    intro A B hA0 hB0 hden
+    suffices hinner : ∀ bn : ℕ, ∀ {A B : Finset ℕ}, 0 ∈ A → 0 ∈ B →
+        #(B ∩ Icc 1 m) = bn →
+        (∀ t ∈ Icc 1 m, p * t ≤ q * (#(A ∩ Icc 1 t) + #(B ∩ Icc 1 t))) →
+        p * m ≤ q * #((A + B) ∩ Icc 1 m) from hinner #(B ∩ Icc 1 m) hA0 hB0 rfl hden
+    clear hA0 hB0 hden A B
+    intro bn
+    induction bn using Nat.strong_induction_on with
+    | ind bn ihB =>
+      intro A B hA0 hB0 hbn hden
+      have hih_closed : ∀ {u : ℕ}, u < m →
+          (∀ a ∈ A, ∀ b ∈ B, 1 ≤ b → a + b ≤ u → a + b ∈ A) →
+          p * u ≤ q * #(A ∩ Icc 1 u) := fun {u} hu hcl => by
+        have hih := ihN u hu hA0 hB0 fun t ht =>
+          hden t (mem_Icc.mpr ⟨(mem_Icc.mp ht).left, (mem_Icc.mp ht).right.trans hu.le⟩)
+        rwa [add_inter_Icc_eq_left hB0 hcl] at hih
+      set D := (A ∩ Icc 0 m).filter fun a => ∃ b ∈ B ∩ Icc 1 m, a + b ≤ m ∧ a + b ∉ A
+      rcases D.eq_empty_or_nonempty with hDemp | hDne
+      · have hclosed : ∀ a ∈ A, ∀ b ∈ B, 1 ≤ b → a + b ≤ m → a + b ∈ A :=
+          fun a ha b hb hb1 hab_le => by_contra fun hab_not =>
+            notMem_empty a <| hDemp ▸ mem_filter.mpr
               ⟨mem_inter.mpr ⟨ha, mem_Icc.mpr ⟨Nat.zero_le a, by omega⟩⟩,
                 b, mem_inter.mpr ⟨hb, mem_Icc.mpr ⟨hb1, by omega⟩⟩, hab_le, hab_not⟩
-            rw [hDemp] at haD
-            exact notMem_empty a haD
-          suffices hpA : p * m ≤ q * #(A ∩ Icc 1 m) from
-            hpA.trans (Nat.mul_le_mul_left q hA_le_AB)
-          set Gaps := Icc 1 m \ A
-          rcases Gaps.eq_empty_or_nonempty with hGemp | hGne
-          · have hIcc_sub : Icc 1 m ⊆ A := sdiff_eq_empty_iff_subset.mp hGemp
-            have hA_all : #(A ∩ Icc 1 m) = m := by
-              rw [inter_eq_right.mpr hIcc_sub, Nat.card_Icc]
-              omega
-            rw [hA_all]
-            exact Nat.mul_le_mul_right m hpq
-          · set g := Gaps.max' hGne
-            have hg_mem : g ∈ Gaps := max'_mem Gaps hGne
-            rcases mem_sdiff.mp hg_mem with ⟨hgIcc, hg_notA⟩
-            rcases mem_Icc.mp hgIcc with ⟨hg1, hgm⟩
-            have htail_sub : Icc (g + 1) m ⊆ A := by
-              intro x hx
-              by_contra hx_notA
+        refine le_trans ?_ (Nat.mul_le_mul_left q <|
+          card_le_card (inter_subset_inter (subset_add_left A hB0) Subset.rfl))
+        set Gaps := Icc 1 m \ A
+        rcases Gaps.eq_empty_or_nonempty with hGemp | hGne
+        · have hA_all : #(A ∩ Icc 1 m) = m := by
+            rw [inter_eq_right.mpr (sdiff_eq_empty_iff_subset.mp hGemp), Nat.card_Icc]
+            omega
+          exact hA_all.symm ▸ Nat.mul_le_mul_right m hpq
+        · set g := Gaps.max' hGne
+          have hg_mem : g ∈ Gaps := max'_mem Gaps hGne
+          rcases mem_sdiff.mp hg_mem with ⟨hgIcc, hg_notA⟩
+          rcases mem_Icc.mp hgIcc with ⟨hg1, hgm⟩
+          have htail_card : #(A ∩ Icc (g + 1) m) = m - g := by
+            have htail_sub : Icc (g + 1) m ⊆ A := fun x hx => by_contra fun hx_notA => by
               rcases mem_Icc.mp hx with ⟨hxg1, hxm⟩
-              have hxG : x ∈ Gaps := mem_sdiff.mpr ⟨mem_Icc.mpr ⟨by omega, hxm⟩, hx_notA⟩
-              have hle := le_max' Gaps x hxG
+              have := le_max' Gaps x (mem_sdiff.mpr ⟨mem_Icc.mpr ⟨by omega, hxm⟩, hx_notA⟩)
               omega
-            have htail_card : #(A ∩ Icc (g + 1) m) = m - g := by
-              rw [inter_eq_right.mpr htail_sub, Nat.card_Icc]
-              omega
-            have hsplit_m := card_inter_Icc_split A hgm
-            rw [htail_card] at hsplit_m
-            have htail_ineq : p * (m - g) ≤ q * (m - g) := Nat.mul_le_mul_right (m - g) hpq
-            suffices hpg : p * g ≤ q * #(A ∩ Icc 1 g) by
-              have hpm : p * m = p * g + p * (m - g) := by
-                have hmg : g + (m - g) = m := by omega
-                calc
-                  p * m = p * (g + (m - g)) := by rw [hmg]
-                  _ = p * g + p * (m - g) := Nat.mul_add p g (m - g)
-              have hqm : q * #(A ∩ Icc 1 m) = q * #(A ∩ Icc 1 g) + q * (m - g) := by
-                rw [hsplit_m, Nat.mul_add]
-              omega
-            rcases (B ∩ Icc 1 g).eq_empty_or_nonempty with hBg_emp | hBg_ne
-            · have hden_g := hden g (mem_Icc.mpr ⟨hg1, hgm⟩)
-              rw [hBg_emp, card_empty, add_zero] at hden_g
-              exact hden_g
-            · set b := (B ∩ Icc 1 g).min' hBg_ne
-              have hb_mem : b ∈ B ∩ Icc 1 g := min'_mem _ hBg_ne
-              rcases mem_inter.mp hb_mem with ⟨hbB, hbIcc⟩
-              rcases mem_Icc.mp hbIcc with ⟨hb1, hbg⟩
-              have hb2 : 2 ≤ b := by
-                by_contra hb_lt2
-                have hb_eq1 : b = 1 := by omega
-                rw [hb_eq1] at hbB
-                have hg_inA : g ∈ A := by
-                  have h := add_mul_mem_of_closed (le_refl 1)
-                    (fun a ha hle => hclosed a ha 1 hbB (le_refl 1) hle) g hA0
-                    (by simpa only [mul_one, zero_add] using hgm)
-                  simpa only [mul_one, zero_add] using h
-                exact hg_notA hg_inA
-              have hBb1_zero : #(B ∩ Icc 1 (b - 1)) = 0 := by
-                rw [card_eq_zero, eq_empty_iff_forall_notMem]
-                intro x hx
+            rw [inter_eq_right.mpr htail_sub, Nat.card_Icc]
+            omega
+          suffices hpg : p * g ≤ q * #(A ∩ Icc 1 g) by
+            have hsplit := htail_card ▸ card_inter_Icc_split A hgm
+            have hpm : p * m = p * g + p * (m - g) := by
+              rw [← Nat.mul_add, Nat.add_sub_cancel' hgm]
+            have htail := Nat.mul_le_mul_right (m - g) hpq
+            rw [hsplit, Nat.mul_add, hpm]
+            omega
+          rcases (B ∩ Icc 1 g).eq_empty_or_nonempty with hBg_emp | hBg_ne
+          · simpa only [hBg_emp, card_empty, add_zero] using hden g (mem_Icc.mpr ⟨hg1, hgm⟩)
+          · set b := (B ∩ Icc 1 g).min' hBg_ne
+            have hb_mem : b ∈ B ∩ Icc 1 g := min'_mem _ hBg_ne
+            rcases mem_inter.mp hb_mem with ⟨hbB, hbIcc⟩
+            rcases mem_Icc.mp hbIcc with ⟨hb1, hbg⟩
+            have hb2 : 2 ≤ b := by_contra fun hb_lt2 => by
+              have hb1' : b = 1 := by omega
+              have := add_mul_mem_of_closed (le_refl 1)
+                (fun a ha hle => hclosed a ha 1 (hb1' ▸ hbB) (le_refl 1) hle) g hA0
+                (by simpa only [mul_one, zero_add] using hgm)
+              exact hg_notA (by simpa only [mul_one, zero_add] using this)
+            have hBb1_zero : #(B ∩ Icc 1 (b - 1)) = 0 :=
+              card_eq_zero.mpr <| eq_empty_iff_forall_notMem.mpr fun x hx => by
                 rcases mem_inter.mp hx with ⟨hxB, hxIcc⟩
                 rcases mem_Icc.mp hxIcc with ⟨hx1, hxb1⟩
-                have hxBg : x ∈ B ∩ Icc 1 g :=
-                  mem_inter.mpr ⟨hxB, mem_Icc.mpr ⟨hx1, by omega⟩⟩
-                have hle := min'_le _ x hxBg
+                have := min'_le (B ∩ Icc 1 g) x (mem_inter.mpr ⟨hxB, mem_Icc.mpr ⟨hx1, by omega⟩⟩)
                 omega
-              have hden_b1 : p * (b - 1) ≤ q * #(A ∩ Icc 1 (b - 1)) := by
-                have hd := hden (b - 1) (mem_Icc.mpr ⟨by omega, by omega⟩)
-                rwa [hBb1_zero, add_zero] at hd
-              let ψ : ℕ → ℕ := fun a => a + ((g - a) / b) * b
-              set S₀ := A ∩ Icc 0 (b - 1)
-              have hψ_sub : S₀.image ψ ⊆ A ∩ Icc (g - b + 1) g := by
-                intro y hy
-                obtain ⟨a, haS₀, rfl⟩ := mem_image.mp hy
-                rcases mem_inter.mp haS₀ with ⟨haA, haIcc⟩
-                have ha_lt_b : a < b := by
-                  have hle := (mem_Icc.mp haIcc).right
-                  omega
-                have hmul_le : ((g - a) / b) * b ≤ g - a := Nat.div_mul_le_self (g - a) b
-                have hψ_le_g : ψ a ≤ g := by dsimp only [ψ]; omega
-                have hlt_succ : g - a < ((g - a) / b + 1) * b := by
-                  rw [Nat.mul_comm _ b]
-                  exact Nat.lt_mul_div_succ (g - a) (by omega : 0 < b)
-                have hψ_ge : g - b + 1 ≤ ψ a := by
-                  have hexp : ((g - a) / b + 1) * b = ((g - a) / b) * b + b := Nat.succ_mul _ b
-                  dsimp only [ψ]
-                  omega
-                have hψ_A : ψ a ∈ A :=
-                  add_mul_mem_of_closed (by omega)
-                    (fun u hu hle => hclosed u hu b hbB (by omega) hle)
-                    ((g - a) / b) haA (hψ_le_g.trans hgm)
-                exact mem_inter.mpr ⟨hψ_A, mem_Icc.mpr ⟨hψ_ge, hψ_le_g⟩⟩
-              have hψ_inj : Set.InjOn ψ S₀ := by
-                intro a₁ ha₁ a₂ ha₂ heq
-                have hlt₁ : a₁ < b := by
-                  have hle := (mem_Icc.mp (mem_inter.mp ha₁).right).right
-                  omega
-                have hlt₂ : a₂ < b := by
-                  have hle := (mem_Icc.mp (mem_inter.mp ha₂).right).right
-                  omega
-                have hm := congrArg (· % b) heq
-                dsimp only [ψ] at hm
-                rwa [Nat.add_mul_mod_self_right, Nat.add_mul_mod_self_right,
-                  Nat.mod_eq_of_lt hlt₁, Nat.mod_eq_of_lt hlt₂] at hm
-              have hS₀_card : #S₀ = 1 + #(A ∩ Icc 1 (b - 1)) :=
-                card_inter_Icc_zero_split hA0 (b - 1)
-              have hblock_ge : 1 + #(A ∩ Icc 1 (b - 1)) ≤ #(A ∩ Icc (g - b + 1) g) := by
-                rw [← hS₀_card, ← card_image_of_injOn hψ_inj]
-                exact card_le_card hψ_sub
-              have hpb : p * b ≤ q * #(A ∩ Icc (g - b + 1) g) := by
-                have hpb_eq : p * b = p * (b - 1) + p := by
-                  have hb_eq : b = (b - 1) + 1 := by omega
-                  conv_lhs => rw [hb_eq, Nat.mul_succ]
-                have hqb : q * (1 + #(A ∩ Icc 1 (b - 1))) ≤ q * #(A ∩ Icc (g - b + 1) g) :=
-                  Nat.mul_le_mul_left q hblock_ge
-                have hqb_exp : q * (1 + #(A ∩ Icc 1 (b - 1))) = q + q * #(A ∩ Icc 1 (b - 1)) := by
-                  ring
-                omega
-              have hpgb : p * (g - b) ≤ q * #(A ∩ Icc 1 (g - b)) := by
-                by_cases hgb0 : g - b = 0
-                · rw [hgb0, mul_zero]
-                  exact Nat.zero_le _
-                · have hgb1 : 1 ≤ g - b := by omega
-                  have hgb_lt_m : g - b < m := by omega
-                  have hih_gb := ihN (g - b) hgb_lt_m hA0 hB0
-                    (fun t ht => hden t (mem_Icc.mpr
-                      ⟨(mem_Icc.mp ht).left, (mem_Icc.mp ht).right.trans (by omega)⟩))
-                    (g - b) (mem_Icc.mpr ⟨hgb1, le_rfl⟩)
-                  have hAB_eq_A : (A + B) ∩ Icc 1 (g - b) = A ∩ Icc 1 (g - b) := by
-                    refine Subset.antisymm ?_ (inter_subset_inter hA_sub_AB Subset.rfl)
-                    intro x hx
-                    rcases mem_inter.mp hx with ⟨hxAB, hxIcc⟩
-                    obtain ⟨u, huA, v, hvB, rfl⟩ := mem_add.mp hxAB
-                    have huv_le : u + v ≤ m := (mem_Icc.mp hxIcc).right.trans (by omega)
-                    by_cases hv0 : v = 0
-                    · rw [hv0, add_zero] at hxIcc ⊢
-                      exact mem_inter.mpr ⟨huA, hxIcc⟩
-                    · exact mem_inter.mpr
-                        ⟨hclosed u huA v hvB (by omega) huv_le, hxIcc⟩
-                  rwa [hAB_eq_A] at hih_gb
-              have hsplit_g := card_inter_Icc_split A (Nat.sub_le g b)
-              have hpg_eq : p * g = p * (g - b) + p * b := by
-                have hg_eq : g = (g - b) + b := by omega
-                conv_lhs => rw [hg_eq, Nat.mul_add]
-              have hqg_eq : q * #(A ∩ Icc 1 g) =
-                  q * #(A ∩ Icc 1 (g - b)) + q * #(A ∩ Icc (g - b + 1) g) := by
-                rw [hsplit_g, Nat.mul_add]
+            have hden_b1 : p * (b - 1) ≤ q * #(A ∩ Icc 1 (b - 1)) := by
+              simpa only [hBb1_zero, add_zero] using
+                hden (b - 1) (mem_Icc.mpr ⟨by omega, by omega⟩)
+            let ψ : ℕ → ℕ := fun a => a + ((g - a) / b) * b
+            set S₀ := A ∩ Icc 0 (b - 1)
+            have hψ_sub : S₀.image ψ ⊆ A ∩ Icc (g - b + 1) g := fun y hy => by
+              obtain ⟨a, haS₀, rfl⟩ := mem_image.mp hy
+              rcases mem_inter.mp haS₀ with ⟨haA, haIcc⟩
+              have hmul_le : ((g - a) / b) * b ≤ g - a := Nat.div_mul_le_self (g - a) b
+              have hlt_succ : g - a < ((g - a) / b + 1) * b :=
+                Nat.mul_comm _ b ▸ Nat.lt_mul_div_succ (g - a) (by omega)
+              have hexp : ((g - a) / b + 1) * b = ((g - a) / b) * b + b := Nat.succ_mul _ b
+              have ha_lt : a ≤ b - 1 := (mem_Icc.mp haIcc).right
+              have hψ_A : ψ a ∈ A :=
+                add_mul_mem_of_closed hb1 (fun u hu hle => hclosed u hu b hbB hb1 hle)
+                  ((g - a) / b) haA (by omega)
+              exact mem_inter.mpr ⟨hψ_A, mem_Icc.mpr
+                ⟨by dsimp only [ψ]; omega, by dsimp only [ψ]; omega⟩⟩
+            have hψ_inj : Set.InjOn ψ S₀ := fun a₁ ha₁ a₂ ha₂ heq => by
+              have hlt {a : ℕ} (ha : a ∈ S₀) : a < b :=
+                Nat.lt_of_le_pred hb1 (mem_Icc.mp (mem_inter.mp ha).right).right
+              have hm := congrArg (· % b) heq
+              dsimp only [ψ] at hm
+              rwa [Nat.add_mul_mod_self_right, Nat.add_mul_mod_self_right,
+                Nat.mod_eq_of_lt (hlt ha₁), Nat.mod_eq_of_lt (hlt ha₂)] at hm
+            have hblock_ge : 1 + #(A ∩ Icc 1 (b - 1)) ≤ #(A ∩ Icc (g - b + 1) g) := by
+              rw [← card_inter_Icc_zero_split hA0 (b - 1), ← card_image_of_injOn hψ_inj]
+              exact card_le_card hψ_sub
+            have hpb : p * b ≤ q * #(A ∩ Icc (g - b + 1) g) := by
+              have hpb_eq : p * b = p * (b - 1) + p := by
+                rw [← Nat.mul_add_one, Nat.sub_add_cancel hb1]
+              have hqb := Nat.mul_le_mul_left q hblock_ge
+              rw [Nat.mul_add, mul_one] at hqb
               omega
-        · set e := D.min' hDne
-          have he_mem : e ∈ D := min'_mem D hDne
-          rcases mem_filter.mp he_mem with ⟨heAIcc, b₀, hb₀Icc, heb₀_le, heb₀_notA⟩
-          have heA : e ∈ A := (mem_inter.mp heAIcc).left
-          have hmin_e : ∀ a ∈ A, a < e → ∀ b ∈ B, 1 ≤ b → a + b ≤ m → a + b ∈ A := by
-            intro a ha hale b hb hb1 hab_le
-            by_contra hab_not
-            have haD : a ∈ D := mem_filter.mpr
-              ⟨mem_inter.mpr ⟨ha, mem_Icc.mpr ⟨Nat.zero_le a, by omega⟩⟩,
-                b, mem_inter.mpr ⟨hb, mem_Icc.mpr ⟨hb1, by omega⟩⟩, hab_le, hab_not⟩
-            have hle := min'_le D a haD
+            have hpgb : p * (g - b) ≤ q * #(A ∩ Icc 1 (g - b)) :=
+              hih_closed (by omega) fun u hu v hv hv1 huv => hclosed u hu v hv hv1 (by omega)
+            have hpg_eq : p * g = p * (g - b) + p * b := by
+              rw [← Nat.mul_add, Nat.sub_add_cancel hbg]
+            rw [card_inter_Icc_split A (Nat.sub_le g b), Nat.mul_add, hpg_eq]
             omega
-          set A' := A ∪ B.image (fun b => b + e)
-          set B' := B.filter fun b => b + e ∈ A
-          have h0A' : 0 ∈ A' := subset_union_left hA0
-          have h0B' : 0 ∈ B' := mem_filter.mpr ⟨hB0, by simpa only [zero_add] using heA⟩
-          have hAB'_sub : A' + B' ⊆ A + B := by
-            intro z hz
-            obtain ⟨u, hu, v, hv, rfl⟩ := mem_add.mp hz
-            rcases mem_filter.mp hv with ⟨hvB, hveA⟩
-            rcases mem_union.mp hu with huA | huBe
-            · exact mem_add.mpr ⟨u, huA, v, hvB, rfl⟩
-            · obtain ⟨b, hbB, rfl⟩ := mem_image.mp huBe
-              exact mem_add.mpr ⟨v + e, hveA, b, hbB, by omega⟩
-          have hB'_lt_bn : #(B' ∩ Icc 1 m) < bn := by
-            rw [← hbn]
-            refine card_lt_card ⟨inter_subset_inter (filter_subset _ _) Subset.rfl, fun hsub => ?_⟩
-            have hb₀_in := hsub hb₀Icc
-            have hb₀_A : b₀ + e ∈ A := (mem_filter.mp (mem_inter.mp hb₀_in).left).right
-            rw [Nat.add_comm] at hb₀_A
-            exact heb₀_notA hb₀_A
-          have hden' : ∀ t ∈ Icc 1 m, p * t ≤ q * (#(A' ∩ Icc 1 t) + #(B' ∩ Icc 1 t)) := by
-            intro t htIcc
-            rcases mem_Icc.mp htIcc with ⟨ht1, htm⟩
-            have hB_split_For : ∀ u : ℕ,
-                #(B ∩ Icc 1 u) = #(B' ∩ Icc 1 u) + #((B \ B') ∩ Icc 1 u) := by
-              intro u
-              have hdisj : Disjoint (B' ∩ Icc 1 u) ((B \ B') ∩ Icc 1 u) :=
-                disjoint_sdiff_self_right.mono inter_subset_left inter_subset_left
-              have hunion : (B' ∩ Icc 1 u) ∪ ((B \ B') ∩ Icc 1 u) = B ∩ Icc 1 u := by
-                rw [← union_inter_distrib_right,
-                  union_sdiff_of_subset (filter_subset _ B)]
-              rw [← hunion, card_union_of_disjoint hdisj]
-            have hA_split_t : #(A' ∩ Icc 1 t) = #(A ∩ Icc 1 t) + #((A' \ A) ∩ Icc 1 t) := by
-              have hdisj : Disjoint (A ∩ Icc 1 t) ((A' \ A) ∩ Icc 1 t) :=
-                disjoint_sdiff_self_right.mono inter_subset_left inter_subset_left
-              have hunion : (A ∩ Icc 1 t) ∪ ((A' \ A) ∩ Icc 1 t) = A' ∩ Icc 1 t := by
-                rw [← union_inter_distrib_right, union_sdiff_of_subset subset_union_left]
-              rw [← hunion, card_union_of_disjoint hdisj]
-            have hshift_le_of : ∀ u : ℕ,
-                (∀ b ∈ (B \ B') ∩ Icc 1 u, b + e ≤ t) →
-                #((B \ B') ∩ Icc 1 u) ≤ #((A' \ A) ∩ Icc 1 t) := by
-              intro u hbound
-              rw [← card_image_of_injective _ (add_left_injective e)]
-              refine card_le_card fun y hy => ?_
-              obtain ⟨b, hb, rfl⟩ := mem_image.mp hy
+      · set e := D.min' hDne
+        rcases mem_filter.mp (min'_mem D hDne) with ⟨heAIcc, b₀, hb₀Icc, _, heb₀_notA⟩
+        have heA : e ∈ A := (mem_inter.mp heAIcc).left
+        have hmin_e : ∀ a ∈ A, a < e → ∀ b ∈ B, 1 ≤ b → a + b ≤ m → a + b ∈ A :=
+          fun a ha hale b hb hb1 hab_le => by_contra fun hab_not => by
+            have := min'_le D a (mem_filter.mpr
+              ⟨mem_inter.mpr ⟨ha, mem_Icc.mpr ⟨Nat.zero_le a, by omega⟩⟩,
+                b, mem_inter.mpr ⟨hb, mem_Icc.mpr ⟨hb1, by omega⟩⟩, hab_le, hab_not⟩)
+            omega
+        set A' := A ∪ B.image (· + e)
+        set B' := B.filter (· + e ∈ A)
+        have hAB'_sub : A' + B' ⊆ A + B := fun z hz => by
+          obtain ⟨u, hu, v, hv, rfl⟩ := mem_add.mp hz
+          rcases mem_filter.mp hv with ⟨hvB, hveA⟩
+          rcases mem_union.mp hu with huA | huBe
+          · exact mem_add.mpr ⟨u, huA, v, hvB, rfl⟩
+          · obtain ⟨b, hbB, rfl⟩ := mem_image.mp huBe
+            exact mem_add.mpr ⟨v + e, hveA, b, hbB, by omega⟩
+        have hB'_lt_bn : #(B' ∩ Icc 1 m) < bn := hbn ▸ card_lt_card
+          ⟨inter_subset_inter (filter_subset _ _) Subset.rfl, fun hsub =>
+            heb₀_notA <| Nat.add_comm b₀ e ▸
+              (mem_filter.mp (mem_inter.mp (hsub hb₀Icc)).left).right⟩
+        have hA_sub_A' : A ⊆ A' := subset_union_left
+        have hB'_sub : B' ⊆ B := filter_subset _ B
+        have hsub_split : ∀ {S T : Finset ℕ} (_ : S ⊆ T) (u : ℕ),
+            #(T ∩ Icc 1 u) = #(S ∩ Icc 1 u) + #((T \ S) ∩ Icc 1 u) := fun {S T} hST u => by
+          rw [← card_union_of_disjoint
+            (disjoint_sdiff_self_right.mono inter_subset_left inter_subset_left),
+            ← union_inter_distrib_right, union_sdiff_of_subset hST]
+        have hden' : ∀ t ∈ Icc 1 m, p * t ≤ q * (#(A' ∩ Icc 1 t) + #(B' ∩ Icc 1 t)) := by
+          intro t htIcc
+          rcases mem_Icc.mp htIcc with ⟨ht1, htm⟩
+          have hA_split_t := hsub_split hA_sub_A' t
+          have hshift_le_of : ∀ u : ℕ, (∀ b ∈ (B \ B') ∩ Icc 1 u, b + e ≤ t) →
+              #((B \ B') ∩ Icc 1 u) ≤ #((A' \ A) ∩ Icc 1 t) := fun u hbound => by
+            rw [← card_image_of_injective _ (add_left_injective e)]
+            refine card_le_card fun y hy => ?_
+            obtain ⟨b, hb, rfl⟩ := mem_image.mp hy
+            rcases mem_inter.mp hb with ⟨hb_sdiff, hbIcc⟩
+            rcases mem_sdiff.mp hb_sdiff with ⟨hbB, hbnotB'⟩
+            have hb1 : 1 ≤ b := (mem_Icc.mp hbIcc).left
+            exact mem_inter.mpr
+              ⟨mem_sdiff.mpr ⟨subset_union_right (mem_image.mpr ⟨b, hbB, rfl⟩),
+                fun hmem => hbnotB' (mem_filter.mpr ⟨hbB, hmem⟩)⟩,
+                mem_Icc.mpr ⟨by omega, hbound b hb⟩⟩
+          set T₂ := ((B \ B') ∩ Icc 1 t).filter (t < · + e)
+          rcases T₂.eq_empty_or_nonempty with hT₂emp | hT₂ne
+          · have hshift := hshift_le_of t fun b hb => by_contra fun hgt =>
+              notMem_empty b (hT₂emp ▸ mem_filter.mpr ⟨hb, by omega⟩)
+            have hBt := hsub_split hB'_sub t
+            exact (hden t htIcc).trans (Nat.mul_le_mul_left q (by omega))
+          · set b_star := T₂.min' hT₂ne
+            rcases mem_filter.mp (min'_mem T₂ hT₂ne) with ⟨hb_star_int, ht_lt_be⟩
+            rcases mem_inter.mp hb_star_int with ⟨hb_star_sdiff, hb_star_Icc⟩
+            have hb_starB : b_star ∈ B := (mem_sdiff.mp hb_star_sdiff).left
+            rcases mem_Icc.mp hb_star_Icc with ⟨hb_star1, hb_star_le_t⟩
+            set m₀ := b_star - 1
+            set k := t - b_star
+            have hshift_m₀ := hshift_le_of m₀ fun b hb => by_contra fun hgt => by
               rcases mem_inter.mp hb with ⟨hb_sdiff, hbIcc⟩
-              rcases mem_sdiff.mp hb_sdiff with ⟨hbB, hbnotB'⟩
-              have hbe_notA : b + e ∉ A := fun hmem =>
-                hbnotB' (mem_filter.mpr ⟨hbB, hmem⟩)
-              have hb1 : 1 ≤ b := (mem_Icc.mp hbIcc).left
-              exact mem_inter.mpr
-                ⟨mem_sdiff.mpr ⟨subset_union_right (mem_image.mpr ⟨b, hbB, rfl⟩), hbe_notA⟩,
-                  mem_Icc.mpr ⟨by omega, hbound b hb⟩⟩
-            set T₂ := ((B \ B') ∩ Icc 1 t).filter fun b => t < b + e
-            rcases T₂.eq_empty_or_nonempty with hT₂emp | hT₂ne
-            · have hshift_le : #((B \ B') ∩ Icc 1 t) ≤ #((A' \ A) ∩ Icc 1 t) :=
-                hshift_le_of t fun b hb => by
-                  by_contra hgt
-                  have hbT₂ : b ∈ T₂ := mem_filter.mpr ⟨hb, by omega⟩
-                  rw [hT₂emp] at hbT₂
-                  exact notMem_empty b hbT₂
-              have hBt := hB_split_For t
-              have hdent := hden t htIcc
-              have hsum_ge : #(A ∩ Icc 1 t) + #(B ∩ Icc 1 t) ≤
-                  #(A' ∩ Icc 1 t) + #(B' ∩ Icc 1 t) := by omega
-              exact hdent.trans (Nat.mul_le_mul_left q hsum_ge)
-            · set b_star := T₂.min' hT₂ne
-              have hb_star_mem : b_star ∈ T₂ := min'_mem T₂ hT₂ne
-              rcases mem_filter.mp hb_star_mem with ⟨hb_star_int, ht_lt_be⟩
-              rcases mem_inter.mp hb_star_int with ⟨hb_star_sdiff, hb_star_Icc⟩
-              have hb_starB : b_star ∈ B := (mem_sdiff.mp hb_star_sdiff).left
-              rcases mem_Icc.mp hb_star_Icc with ⟨hb_star1, hb_star_le_t⟩
-              set m₀ := b_star - 1
-              set k := t - b_star
-              have hm₀_le_t : m₀ ≤ t := by omega
-              have hshift_m₀_le : #((B \ B') ∩ Icc 1 m₀) ≤ #((A' \ A) ∩ Icc 1 t) :=
-                hshift_le_of m₀ fun b hb => by
-                  rcases mem_inter.mp hb with ⟨hb_sdiff, hbIcc⟩
-                  rcases mem_Icc.mp hbIcc with ⟨hb1, hbm₀⟩
-                  by_contra hgt
-                  have hbT₂ : b ∈ T₂ := mem_filter.mpr
-                    ⟨mem_inter.mpr ⟨hb_sdiff, mem_Icc.mpr ⟨hb1, by omega⟩⟩, by omega⟩
-                  have hle := min'_le T₂ b hbT₂
-                  omega
-              have hBm₀ := hB_split_For m₀
-              have hB'_mono : #(B' ∩ Icc 1 m₀) ≤ #(B' ∩ Icc 1 t) :=
-                card_le_card (inter_subset_inter Subset.rfl (Icc_subset_Icc_right hm₀_le_t))
-              have hden_m₀ : p * m₀ ≤ q * (#(A ∩ Icc 1 m₀) + #(B ∩ Icc 1 m₀)) := by
-                by_cases hm₀0 : m₀ = 0
-                · rw [hm₀0, mul_zero]
-                  exact Nat.zero_le _
-                · exact hden m₀ (mem_Icc.mpr ⟨by omega, by omega⟩)
-              have hk_lt_e : k < e := by omega
-              have hk_lt_m : k < m := by omega
-              have hAk_sub :
-                  (A ∩ Icc 0 k).image (fun a => a + b_star) ⊆ A ∩ Icc (m₀ + 1) t := by
-                intro y hy
-                obtain ⟨a, ha, rfl⟩ := mem_image.mp hy
-                rcases mem_inter.mp ha with ⟨haA, haIcc⟩
-                have ha_le_k : a ≤ k := (mem_Icc.mp haIcc).right
-                have hab_A : a + b_star ∈ A :=
-                  hmin_e a haA (by omega) b_star hb_starB hb_star1 (by omega)
-                exact mem_inter.mpr ⟨hab_A, mem_Icc.mpr ⟨by omega, by omega⟩⟩
-              have hAk_card : 1 + #(A ∩ Icc 1 k) ≤ #(A ∩ Icc (m₀ + 1) t) := by
-                rw [← card_inter_Icc_zero_split hA0 k,
-                  ← card_image_of_injective _ (add_left_injective b_star)]
-                exact card_le_card hAk_sub
-              have hsplit_At := card_inter_Icc_split A hm₀_le_t
-              have hpk : p * k ≤ q * #(A ∩ Icc 1 k) := by
-                by_cases hk0 : k = 0
-                · rw [hk0, mul_zero]
-                  exact Nat.zero_le _
-                · have hih_k := ihN k hk_lt_m hA0 hB0
-                    (fun u hu => hden u (mem_Icc.mpr
-                      ⟨(mem_Icc.mp hu).left, (mem_Icc.mp hu).right.trans (by omega)⟩))
-                    k (mem_Icc.mpr ⟨by omega, le_rfl⟩)
-                  have hAB_eq_Ak : (A + B) ∩ Icc 1 k = A ∩ Icc 1 k := by
-                    refine Subset.antisymm ?_ (inter_subset_inter hA_sub_AB Subset.rfl)
-                    intro x hx
-                    rcases mem_inter.mp hx with ⟨hxAB, hxIcc⟩
-                    obtain ⟨u, huA, v, hvB, rfl⟩ := mem_add.mp hxAB
-                    have huv_le_k : u + v ≤ k := (mem_Icc.mp hxIcc).right
-                    by_cases hv0 : v = 0
-                    · rw [hv0, add_zero] at hxIcc ⊢
-                      exact mem_inter.mpr ⟨huA, hxIcc⟩
-                    · exact mem_inter.mpr
-                        ⟨hmin_e u huA (by omega) v hvB (by omega) (by omega), hxIcc⟩
-                  rwa [hAB_eq_Ak] at hih_k
-              have hpt_eq : p * t = p * m₀ + p * k + p := by
-                have ht_eq : t = m₀ + k + 1 := by omega
-                calc
-                  p * t = p * (m₀ + k + 1) := by rw [← ht_eq]
-                  _ = p * m₀ + p * k + p := by ring
-              have hq_comb : q * (#(A ∩ Icc 1 m₀) + #(B ∩ Icc 1 m₀)) + q * #(A ∩ Icc 1 k) + q ≤
-                  q * (#(A' ∩ Icc 1 t) + #(B' ∩ Icc 1 t)) := by
-                have hsum_le :
-                    #(A ∩ Icc 1 m₀) + #(B ∩ Icc 1 m₀) + #(A ∩ Icc 1 k) + 1 ≤
-                      #(A' ∩ Icc 1 t) + #(B' ∩ Icc 1 t) := by omega
-                have hmul := Nat.mul_le_mul_left q hsum_le
-                have hexp :
-                    q * (#(A ∩ Icc 1 m₀) + #(B ∩ Icc 1 m₀) + #(A ∩ Icc 1 k) + 1) =
-                      q * (#(A ∩ Icc 1 m₀) + #(B ∩ Icc 1 m₀)) + q * #(A ∩ Icc 1 k) + q := by
-                  ring
-                rwa [hexp] at hmul
+              rcases mem_Icc.mp hbIcc with ⟨hb1, hbm₀⟩
+              have := min'_le T₂ b (mem_filter.mpr
+                ⟨mem_inter.mpr ⟨hb_sdiff, mem_Icc.mpr ⟨hb1, by omega⟩⟩, by omega⟩)
               omega
-          have hihB_res := ihB #(B' ∩ Icc 1 m) hB'_lt_bn h0A' h0B' rfl hden'
-          have hAB'_le : #((A' + B') ∩ Icc 1 m) ≤ #((A + B) ∩ Icc 1 m) :=
-            card_le_card (inter_subset_inter hAB'_sub Subset.rfl)
-          exact hihB_res.trans (Nat.mul_le_mul_left q hAB'_le)
+            have hBm₀ := hsub_split hB'_sub m₀
+            have hB'_mono : #(B' ∩ Icc 1 m₀) ≤ #(B' ∩ Icc 1 t) :=
+              card_le_card (inter_subset_inter Subset.rfl (Icc_subset_Icc_right (by omega)))
+            have hden_m₀ : p * m₀ ≤ q * (#(A ∩ Icc 1 m₀) + #(B ∩ Icc 1 m₀)) := by
+              rcases Nat.eq_zero_or_pos m₀ with hm₀0 | hm₀1
+              · simp [hm₀0]
+              · exact hden m₀ (mem_Icc.mpr ⟨hm₀1, by omega⟩)
+            have hAk_card : 1 + #(A ∩ Icc 1 k) ≤ #(A ∩ Icc (m₀ + 1) t) := by
+              rw [← card_inter_Icc_zero_split hA0 k,
+                ← card_image_of_injective _ (add_left_injective b_star)]
+              refine card_le_card fun y hy => ?_
+              obtain ⟨a, ha, rfl⟩ := mem_image.mp hy
+              rcases mem_inter.mp ha with ⟨haA, haIcc⟩
+              have ha_le_k : a ≤ k := (mem_Icc.mp haIcc).right
+              exact mem_inter.mpr ⟨hmin_e a haA (by omega) b_star hb_starB hb_star1 (by omega),
+                mem_Icc.mpr ⟨by omega, by omega⟩⟩
+            have hsplit_At := card_inter_Icc_split A (show m₀ ≤ t by omega)
+            have hpk : p * k ≤ q * #(A ∩ Icc 1 k) :=
+              hih_closed (by omega) fun u hu v hv hv1 huv =>
+                hmin_e u hu (by omega) v hv hv1 (by omega)
+            have hpt_eq : p * t = p * m₀ + p * k + p := by
+              rw [show t = m₀ + k + 1 by omega]
+              ring
+            have hq_comb := Nat.mul_le_mul_left q (show #(A ∩ Icc 1 m₀) + #(B ∩ Icc 1 m₀) +
+              #(A ∩ Icc 1 k) + 1 ≤ #(A' ∩ Icc 1 t) + #(B' ∩ Icc 1 t) by omega)
+            rw [Nat.mul_add, Nat.mul_add, mul_one] at hq_comb
+            omega
+        exact (ihB #(B' ∩ Icc 1 m) hB'_lt_bn (subset_union_left hA0)
+          (mem_filter.mpr ⟨hB0, by simpa only [zero_add] using heA⟩) rfl hden').trans
+          (Nat.mul_le_mul_left q (card_le_card (inter_subset_inter hAB'_sub Subset.rfl)))
 
 /-- **Mann's Schnirelmann Density Theorem (1942)** (`σ(A + B) ≥ min(1, σ(A) + σ(B))`) in exact
 division-free `ℕ`. -/
