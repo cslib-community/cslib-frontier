@@ -224,6 +224,7 @@ import CslibFrontierResults.Entries.MurtyLemkeTrap
 import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
+import CslibFrontierResults.Entries.TermRewritingCriticalPairs
 import CslibFrontierResults.Entries.DigitalGoodsBoundsCEPE
 import CslibFrontierResults.Entries.KaltofenFactorBound
 import CslibFrontierResults.Entries.ParityPTF
