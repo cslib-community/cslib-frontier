@@ -16,7 +16,6 @@ import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
 import all CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumPinsker
-import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 
 /-! # Anchoring the CHSH game -/
 
