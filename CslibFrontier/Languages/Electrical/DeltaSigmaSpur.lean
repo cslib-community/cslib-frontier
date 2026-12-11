@@ -31,14 +31,16 @@ offsets only; line amplitudes, and what the loop does with them, are outside thi
 
 ## Main results
 
-* `MASH.dft_output_eq_zero`: for every order `k ≥ 1`, `0 < M`, constant input `F`, start cycle
-  `n₀` and window of `L` periods, the transform of the output vanishes at the bins that are not
-  multiples of `L`: lines only at offsets `f_PFD · j / P`.
-* `MASH.dft_output_eq_zero_table`: Banerjee's Table 21.2 (p. 171). For orders 1 to 4 and a
-  fraction in lowest terms, the lines lie on the multiples of `f_PFD / (M · x)` with `x` the
-  table's sub-fractional denominator: `1` at order 1; `2` at order 2 for even `M`; `2`, `3` or
-  `6` at order 3 and `4`, `3` or `12` at order 4 as `M` has the factor 2, 3 or both; and `1`
-  (no sub-fractional spurs) when `M` has neither factor. The table gives the first
+* `MASH.dft_output_eq_zero`: from the reset state (all accumulators and registers zero), for
+  every order `k`, `0 < M`, constant input `F`, start cycle `n₀` and window of `L` periods,
+  the transform of the output vanishes at the bins that are not multiples of `L`: lines only
+  at offsets `f_PFD · j / P`.
+* `MASH.dft_output_eq_zero_table`: Banerjee's Table 21.2 (p. 171), containment half. From the
+  reset state, for orders 1 to 4 and a fraction in lowest terms, the lines can only lie on the
+  multiples of `f_PFD / (M · x)` with `x` the table's sub-fractional denominator: `1` at
+  order 1; `2` at order 2 for even `M`; `2`, `3` or `6` at order 3 and `4`, `3` or `12` at
+  order 4 as `M` has the factor 2, 3 or both; and `1` (no sub-fractional spurs) when `M` has
+  neither factor. The table gives the first
   sub-fractional offset as the fraction `1 / x` of `f_PFD / M`.
 
 That the sub-fractional lines do occur is a property of a particular output: by
@@ -58,37 +60,71 @@ namespace Cslib.Electrical.DeltaSigma.MASH
 
 open ZMod
 
-/-- **Lines only at `f_PFD · j / P`.** For every order `k ≥ 1`, `0 < M` and constant input `F`, let
-`P = MASH.period k (M / gcd F M)`, the period of the output (`MASH.output_add_period`). The
-discrete Fourier transform of a window of `N = L · P` consecutive outputs, starting at any cycle
-`n₀`, vanishes at every bin `j` that is not a multiple of `L`. With the outputs sampled at
-`f_PFD`, bin `j` is the offset `f_PFD · j / N`; so the spurs of the modulator lie at the offsets
-`f_PFD · j / P` only ([Banerjee2017], pp. 170–171). -/
-theorem dft_output_eq_zero {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 ≤ k) {N L : ℕ} [NeZero N]
+/-- The order-0 machine (no stages) outputs `0`, so its spectrum is `0`. -/
+private theorem dft_output_reset_zero (M F n₀ : ℕ) {N : ℕ} [NeZero N] (j : ZMod N) :
+    𝓕 (fun i : ZMod N ↦
+      ((runOutput (step M) (fun _ ↦ F) (reset 0) (n₀ + i.val) : ℤ) : ℂ)) j = 0 := by
+  have hs : ∀ n, runState (step M) (fun _ ↦ F) (reset 0) n = [] := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      change (step M F (runState (step M) (fun _ ↦ F) (reset 0) n)).2 = []
+      rw [ih]
+      rfl
+  have h0 : (fun i : ZMod N ↦
+      ((runOutput (step M) (fun _ ↦ F) (reset 0) (n₀ + i.val) : ℤ) : ℂ)) = 0 := by
+    funext i
+    change (((step M F (runState (step M) (fun _ ↦ F) (reset 0) (n₀ + i.val))).1 : ℤ) : ℂ) = 0
+    rw [hs, show (step M F []).1 = 0 from rfl, Int.cast_zero]
+  rw [h0, map_zero, Pi.zero_apply]
+
+/-- **Lines only at `f_PFD · j / P`.** For every order `k`, `0 < M` and constant input `F`, let
+`P = MASH.period k (M / gcd F M)`, the period of the output from the reset state (all
+accumulators and registers zero; `MASH.output_add_period`). The discrete Fourier transform of a
+window of `N = L · P` consecutive outputs of that run, starting at any cycle `n₀`, vanishes at
+every bin `j` that is not a multiple of `L`. With the outputs sampled at `f_PFD`, bin `j` is the
+offset `f_PFD · j / N`; so the spurs of the modulator can only lie at the offsets `f_PFD · j / P`
+([Banerjee2017], pp. 170–171). This is containment only: it does not say which of those lines
+are nonzero. (`0 < M` rules out Lean's `M / gcd 0 0 = 0`; order `0` has output `0`.) -/
+theorem dft_output_eq_zero {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} {N L : ℕ} [NeZero N]
     (hN : N = L * period k (M / Nat.gcd F M)) (n₀ : ℕ) (j : ZMod N) (hj : ¬ L ∣ j.val) :
     𝓕 (fun i : ZMod N ↦
-      ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + i.val) : ℤ) : ℂ)) j = 0 :=
-  dft_window_eq_zero
+      ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + i.val) : ℤ) : ℂ)) j = 0 := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · exact dft_output_reset_zero M F n₀ j
+  exact dft_window_eq_zero
     (z := fun n ↦ ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + n) : ℤ) : ℂ))
     (fun n ↦ by simp only [← add_assoc, output_add_period hM F hk (n₀ + n)]) hN j hj
 
-/-- **Sub-fractional spurs, Banerjee's Table 21.2** (p. 171). For orders `1 ≤ k ≤ 4` and a
-fraction `F / M` in lowest terms, let `x` be the table's entry: the product of `2` (order 2 or 3)
-or `4` (order 4) if `M` is even, and of `3` (order 3 or 4) if `3 ∣ M`. The transform of a window of
-`N = L · M · x` consecutive outputs vanishes at every bin that is not a multiple of `L`: the lines
-lie on the multiples of `f_PFD / (M · x)`. For `x = 1` (order 1, order 2 with `M` odd, and every
-order with `M` prime to 6) there are no sub-fractional spurs: only the multiples of `f_PFD / M`.
-The book reports the table from simulation and proves it in its appendix through the repeat
-lengths (Table 21.7, pp. 179–181); here it follows from `MASH.period_eq`. -/
-theorem dft_output_eq_zero_table {M F k : ℕ} (hM : 0 < M) (hF : Nat.Coprime F M) (hk1 : 1 ≤ k)
-    (hk4 : k ≤ 4) {N L : ℕ} [NeZero N]
+/-- **Sub-fractional spurs, Banerjee's Table 21.2** (p. 171), containment half. For orders
+`k ≤ 4`, any fraction `F / M` and the run from the reset state, let `x` be the table's entry: the
+product of `2` (order 2 or 3) or `4` (order 4) if `M` is even, and of `3` (order 3 or 4) if
+`3 ∣ M`. The transform of a window of `N = L · M · x` consecutive outputs vanishes at every bin
+that is not a multiple of `L`: the lines can only lie on the multiples of `f_PFD / (M · x)`. For
+`x = 1` (order 1, order 2 with `M` odd, and every order with `M` prime to 6) there are no
+sub-fractional spurs: only the multiples of `f_PFD / M`. For `F / M` in lowest terms this grid is
+the table's; for other `F` it is still a valid, coarser-than-needed grid (the period of
+`M / gcd F M` divides that of `M`). Whether a given line is nonzero is not decided here. The book
+reports the table from simulation and proves it in its appendix through the repeat lengths
+(Table 21.7, pp. 179–181); here it follows from `MASH.period_eq`. -/
+theorem dft_output_eq_zero_table {M F k : ℕ} (hk4 : k ≤ 4) {N L : ℕ} [NeZero N]
     (hN : N = L * (M * ((if 2 ∣ M then (if k = 4 then 4 else if 2 ≤ k then 2 else 1) else 1) *
       (if 3 ∣ M ∧ 3 ≤ k then 3 else 1))))
     (n₀ : ℕ) (j : ZMod N) (hj : ¬ L ∣ j.val) :
     𝓕 (fun i : ZMod N ↦
       ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + i.val) : ℤ) : ℂ)) j = 0 := by
-  refine dft_output_eq_zero hM F hk1 ?_ n₀ j hj
-  rw [hN, Nat.Coprime.gcd_eq_one hF, Nat.div_one, period_eq hk1 hk4, mul_assoc]
+  have hM : 0 < M := Nat.pos_of_ne_zero fun h => NeZero.ne N (by rw [hN, h]; simp)
+  rcases Nat.eq_zero_or_pos k with rfl | hk1
+  · exact dft_output_reset_zero M F n₀ j
+  -- the period of the reduced fraction divides that of `M`
+  obtain ⟨q, hq⟩ : period k (M / Nat.gcd F M) ∣ period k M :=
+    Nat.mul_dvd_mul (Nat.div_dvd_of_dvd (Nat.gcd_dvd_right F M))
+      (Nat.gcd_dvd_gcd_of_dvd_right _
+        (pow_dvd_pow_of_dvd (Nat.div_dvd_of_dvd (Nat.gcd_dvd_right F M)) k))
+  refine dft_output_eq_zero hM F (L := L * q) ?_ n₀ j fun h => hj ((dvd_mul_right L q).trans h)
+  rw [hN, ← mul_assoc M, ← period_eq hk1 hk4, hq]
+  ring
 
 /-- p. 170, `3/10` at third order (a repeat length of 20, not 10): the window of the first 20
 outputs, one period, has a nonzero line at an odd bin, an odd multiple of `f_PFD / 20`, because
