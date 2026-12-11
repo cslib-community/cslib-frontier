@@ -349,6 +349,7 @@ import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.BanditRegret
 import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SzemerediTrotter
+import CslibFrontierResults.Entries.EhrenfeuchtTestSet
 import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
 import CslibFrontierResults.Entries.InvertingOntoFunctionsMachines
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
