@@ -7,15 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
+public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Languages.Probabilistic.ZeroCoin
-import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 /-!
 # Concrete `Game.IndistinguishableWithin` multi-session UC composition and sharpness
@@ -475,9 +472,7 @@ theorem bernInitProto_isBounded {In NQ : Type} (L κ : ℕ) (C : Finset (Fin 1))
     (bernInitProto (In := In) (NQ := NQ) L κ C).IsBounded L := by
   refine ⟨?_, fun q b => by
     rcases q with p | u <;> exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le L)⟩
-  simpa only [bernInitProto, coinOutputProto, ProbComp.sampleZeroCoin, ProbComp.sampleBinaryNat,
-    OracleComp.isCostBounded_map_iff, Nat.mul_one] using
-    BitString.isCostBounded_sampleList (fun _ => 1) L
+  exact ProbComp.isQueryBounded_sampleZeroCoin L
 
 /-- `falseInitProto` makes `0` queries and draws `0` private coins. -/
 theorem falseInitProto_isBounded {In NQ : Type} (κ : ℕ) (C : Finset (Fin 1)) :

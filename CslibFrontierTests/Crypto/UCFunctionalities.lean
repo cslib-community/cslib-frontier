@@ -664,7 +664,9 @@ example (κ : ℕ) :
     rw [← ucDummyGame] at h
     dsimp only [adv, S, NQ₁, NR₁, NQ₂, NR₂] at h ⊢
     exact h.trans_eq (by norm_num [ucAbsorbBound])
-  exact ⟨hComp.1 κ ∅, hbound, by norm_num, hexact, by rw [hexact]; norm_num⟩
+  exact ⟨hComp.1 κ ∅, hbound, by norm_num, hexact, by
+    rw [hexact]
+    norm_num⟩
 
 /-- The transfers for an arbitrary admission predicate, with a resource `Bool × ℕ` that is not a
 call count and an admission that requires an empty corruption set in addition to a call budget.
@@ -704,9 +706,10 @@ example :
 
 /-- A two-hop chain through three distinct protocols: `bernStepProto 5` to `bernStepProto 6`
 (error `qZ / 32 + qZ / 64`, through `falseStepProto`) and `bernStepProto 6` to `falseStepProto`
-(error `qZ / 64`). For the dummy adversary, `compSim_trans_indistinguishableWithin` gives a
-simulator of call budget `ucCompSimBound 1 (ucCompSimBound 1 1) = 7`. For one call the first
-error is charged at `ucAbsorbBound 1 1 = 5` calls and the second at the intermediate simulator's
+(error `qZ / 64`). Chaining `compSim_indistinguishableWithin` with
+`Game.IndistinguishableWithin.trans` for the dummy adversary gives a simulator of call budget
+`ucCompSimBound 1 (ucCompSimBound 1 1) = 7`. For one call the first error is charged at
+`ucAbsorbBound 1 1 = 5` calls and the second at the intermediate simulator's
 `ucAbsorbBound 1 3 = 9` calls, for a total of `5 / 32 + 5 / 64 + 9 / 64 = 3 / 8 < 1`. -/
 example (κ : ℕ) :
     let S := compSim (dummyAdversary 1 NQ₁ NR₁)
@@ -721,10 +724,12 @@ example (κ : ℕ) :
       (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5) + (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 6)) :=
     (bernStepProto_dummy_indistinguishableWithin 5).trans
       (bernStepProto_dummy_indistinguishableWithin 6).symm
-  have hChain := compSim_trans_indistinguishableWithin dummy₁_isBounded h₁₂ dummy₁_isBounded
-    (bernStepProto_dummy_indistinguishableWithin 6) (dummyAdversary 1 NQ₁ NR₁) dummy₁_isBounded
-  refine ⟨hChain.1 κ ∅, ?_⟩
-  exact (hChain.2 κ 1 ⟨∅, askOnceEnv, []⟩ (askOnceEnv_withinCalls κ)).trans_eq
+  have ⟨hB₁, hG₁⟩ := compSim_indistinguishableWithin dummy₁_isBounded h₁₂
+    (dummyAdversary 1 NQ₁ NR₁) dummy₁_isBounded
+  have ⟨hB₂, hG₂⟩ := compSim_indistinguishableWithin dummy₁_isBounded
+    (bernStepProto_dummy_indistinguishableWithin 6) _ hB₁
+  refine ⟨hB₂ κ ∅, ?_⟩
+  exact ((hG₁.trans hG₂) κ 1 ⟨∅, askOnceEnv, []⟩ (askOnceEnv_withinCalls κ)).trans_eq
     (by norm_num [ucAbsorbBound, ucCompSimBound])
 
 /-- At `k = 2` and `L = 1` the exact advantage of one outer call is
@@ -748,7 +753,13 @@ example (S : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ N
       NNReal.coe_sub (pow_le_one₀ zero_le tsub_le_self), NNReal.coe_pow,
       NNReal.coe_sub (div_le_self zero_le_one (one_le_pow₀ one_le_two))]
     norm_num
-  refine ⟨hexact, by rw [hexact]; norm_num, by rw [hexact]; norm_num, fun hall => ?_⟩
+  refine ⟨hexact, by
+      rw [hexact]
+      norm_num,
+    by
+      rw [hexact]
+      norm_num,
+    fun hall => ?_⟩
   obtain ⟨L, -, hno⟩ := not_compose_factor_lt 2 (c := 3 / 2) (by norm_num)
   obtain ⟨S', hS'⟩ := hall L
   exact hno S' _ (by simp) hS'

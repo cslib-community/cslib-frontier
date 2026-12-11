@@ -47,8 +47,6 @@ static-corruption, pull-only UC port model (#6043, #11047).
   `qπ + ((qD + 1) * (qφ + 1) + qφ)` dominating a real and a simulated ideal session.
 * `Cslib.Crypto.Protocols.UC.ucAbsorbTest`, `Cslib.Crypto.Protocols.UC.ucAbsorbHybridTest`: the
   test with an adversary, respectively a hybrid protocol, absorbed into its environment.
-* `Cslib.Crypto.Protocols.UC.askOnceEnv`: the environment that calls party `0` once and outputs
-  its Boolean answer, shared by the sharpness witnesses of the concrete composition theorems.
 
 ## Main results
 
@@ -64,11 +62,6 @@ static-corruption, pull-only UC port model (#6043, #11047).
   dummy-to-general compilers for plain UC under `ucWithinCalls`.
 * `Cslib.Crypto.Protocols.UC.compose_dummy_indistinguishableWithin`: concrete single-session
   dummy-adversary UC composition under `ucWithinCalls`.
-* `Cslib.Crypto.Protocols.UC.compSim_trans_indistinguishableWithin`: two dummy-adversary
-  realizations chain for every adversary, with the second error charged at the budget of the
-  intermediate simulator.
-* `Cslib.Crypto.Protocols.UC.eval_exec_askOnceEnv_eq_dummy`: against `askOnceEnv` with no
-  corruption, every adversary gives the same output distribution as the dummy adversary.
 * `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_to_game`,
   `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_of_game`: general single-session bridges between
   `EmulatesDummyWithin` and dummy-adversary `Game.IndistinguishableWithin` under `ucWithinCalls`.
@@ -297,40 +290,6 @@ theorem compSim_indistinguishableWithin {n : ℕ}
         ucWithinCalls (fun κ qZ => ε κ (ucAbsorbBound qZ (qA κ))) :=
   ⟨fun κ C => (hA κ C).comp (hSD κ C), compSim_indistinguishableWithin_of_dummy hReal A hA⟩
 
-/-- **Two dummy-adversary realizations chain for every adversary.** Given dummy-adversary bounds
-`ε₁` for `π₁` against `π₂` with simulator `S₁₂` and `ε₂` for `π₂` against `π₃` with simulator
-`S₂₃`, every adversary `A` of call budget `qA κ` against `π₁` is simulated against `π₃` by
-`compSim S₂₃ (compSim S₁₂ A)`. The point of the statement is the bookkeeping that a direct use of
-`Game.IndistinguishableWithin.trans` leaves to the caller: the second hop runs against the
-intermediate simulator `compSim S₁₂ A`, so `ε₂` is charged at the absorbed budget of that
-simulator, `ucAbsorbBound qZ (ucCompSimBound (qD₁ κ) (qA κ))`, and the final simulator has budget
-`ucCompSimBound (qD₂ κ) (ucCompSimBound (qD₁ κ) (qA κ))`. Taking `A := S₁₂` in
-`compSim_indistinguishableWithin` gives the dummy-adversary chain directly. -/
-theorem compSim_trans_indistinguishableWithin {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ NetQ₃ NetR₃ AdvQ AdvR : Type}
-    {π₁ : Protocol n In Out NetQ₁ NetR₁} {π₂ : Protocol n In Out NetQ₂ NetR₂}
-    {π₃ : Protocol n In Out NetQ₃ NetR₃}
-    {S₁₂ : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
-      (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂)}
-    {S₂₃ : Adversary n (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂)
-      (RoutedNetQ n In NetQ₃) (RoutedNetR Out NetR₃)}
-    {qD₁ qD₂ qA : ℕ → ℕ} {ε₁ ε₂ : ℕ → ℕ → ℝ≥0}
-    (hS₁ : ∀ κ C, (S₁₂ κ C).IsBounded (qD₁ κ))
-    (h₁₂ : Game.IndistinguishableWithin (ucDummyGame π₁) (ucGame π₂ S₁₂) ucWithinCalls ε₁)
-    (hS₂ : ∀ κ C, (S₂₃ κ C).IsBounded (qD₂ κ))
-    (h₂₃ : Game.IndistinguishableWithin (ucDummyGame π₂) (ucGame π₃ S₂₃) ucWithinCalls ε₂)
-    (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
-    (∀ κ C, ((compSim S₂₃ (compSim S₁₂ A)) κ C).IsBounded
-        (ucCompSimBound (qD₂ κ) (ucCompSimBound (qD₁ κ) (qA κ)))) ∧
-      Game.IndistinguishableWithin (ucGame π₁ A) (ucGame π₃ (compSim S₂₃ (compSim S₁₂ A)))
-        ucWithinCalls
-        (fun κ qZ => ε₁ κ (ucAbsorbBound qZ (qA κ)) +
-          ε₂ κ (ucAbsorbBound qZ (ucCompSimBound (qD₁ κ) (qA κ)))) :=
-  have ⟨hB₁, hG₁⟩ := compSim_indistinguishableWithin hS₁ h₁₂ A hA
-  have ⟨hB₂, hG₂⟩ := compSim_indistinguishableWithin hS₂ h₂₃ (compSim S₁₂ A) hB₁
-  ⟨hB₂, hG₁.trans hG₂⟩
-
 /-- Concrete single-session plain-UC composition for dummy-adversary realizations: in the
 statistical, call-bounded port model (#6043, #11047), replacing subroutine `π` by `φ` inside a
 concrete hybrid protocol `ρ` (per-activation call budget `qρ κ`) yields `hybridSim S_D` with
@@ -352,51 +311,6 @@ theorem compose_dummy_indistinguishableWithin {n : ℕ}
   compose_dummy_indistinguishableWithin_of_transfer
     (mapRes := fun κ qZ => ucAbsorbBound qZ (qρ κ))
     (fun κ _ test hZ => ucWithinCalls_ucAbsorbHybridTest (hρ κ test.corrupted) hZ) hReal
-
-/-! ### A one-call test shared by sharpness witnesses -/
-
-/-- The environment that calls party `0` of a one-party protocol with Boolean outputs once and
-outputs its answer (`false` when the party gives none). It makes no adversary query. -/
-@[expose] def askOnceEnv {AdvQ AdvR : Type} : Environment 1 Unit Bool AdvQ AdvR := fun _ _ =>
-  (Option.getD · false) <$> ProbOracleComp.query (spec := execSpec 1 Unit Bool AdvQ AdvR)
-    (Sum.inl ((0 : Fin 1), ()))
-
-/-- `askOnceEnv` with no corruption is a one-call test. -/
-theorem askOnceEnv_withinCalls {AdvQ AdvR : Type} (κ : ℕ) :
-    ucWithinCalls κ 1 (⟨∅, askOnceEnv (AdvQ := AdvQ) (AdvR := AdvR), []⟩) :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (OracleComp.IsCostBounded.query
-      (spec := probOracleSpec (execSpec 1 Unit Bool AdvQ AdvR))
-      (Sum.inr (Sum.inl ((0 : Fin 1), ()))))
-
-/-- Against `askOnceEnv` with no corruption, the adversary only contributes its initial state,
-which the environment never reads: every adversary `S` gives the same output distribution as the
-dummy adversary, whatever the protocol and its network interface. -/
-theorem eval_exec_askOnceEnv_eq_dummy {NetQ NetR AdvQ AdvR : Type}
-    (π : Protocol 1 Unit Bool NetQ NetR)
-    (S : ExecAdversary 1 Unit Bool NetQ NetR AdvQ AdvR) (κ : ℕ) :
-    (exec π S ∅ askOnceEnv κ []).eval =
-      (exec π (dummyAdversary 1 _ _) ∅ askOnceEnv κ []).eval := by
-  rw [exec_eq_exec_dummy π S, exec_dummyAdversary, exec_dummyAdversary]
-  have habs :
-      absorbAdversary ∅ S askOnceEnv κ [] =
-        ProbOracleComp.sample (S κ ∅).init >>= fun _ => askOnceEnv κ [] := by
-    dsimp only [absorbAdversary, Machine.link, liftAdversary, askOnceEnv]
-    refine congrArg (ProbOracleComp.sample (S κ ∅).init >>= ·) (funext fun sS => ?_)
-    change Prod.fst <$> (Machine.liftRight (partySpec 1 Unit Bool) (S κ ∅)).runFrom
-        ((Option.getD · false) <$>
-          ProbOracleComp.query (spec := execSpec 1 Unit Bool AdvQ AdvR) (Sum.inl ((0 : Fin 1), ())))
-        sS = _
-    rw [Machine.runFrom_map, Machine.runFrom_query]
-    change Prod.fst <$> (Prod.map (Option.getD · false) _root_.id <$>
-        (StateT.lift (ProbOracleComp.query
-          (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))).run sS) = _
-    rw [StateT.run_lift]
-    simp [Functor.map_map, bind_pure_comp]
-  rw [habs, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
-  refine congrArg (corruptRouter ∅ (π κ ∅)).init.eval.bind (funext fun s => ?_)
-  rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom, ProbOracleComp.runWith_sample_bind,
-    PMF.bind_const]
 
 /-! ### Per-session budget and bridges with `EmulatesDummyWithin` -/
 

@@ -7,9 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Bool
 
 /-!
@@ -30,6 +32,7 @@ for every `c < k` there is an `L` with `c / 2 ^ L < 1 - (1 - 1 / 2 ^ L) ^ k`.
 
 ## Main results
 
+* `Cslib.ProbComp.isQueryBounded_sampleZeroCoin`: `sampleZeroCoin L` uses `L` private random bits.
 * `Cslib.ProbComp.eval_sampleZeroCoin_true`, `Cslib.ProbComp.eval_sampleZeroCoin_false`: the coin
   is `true` with probability `1 / 2 ^ L` and `false` with probability `1 - 1 / 2 ^ L`.
 * `Cslib.ProbComp.closeTo_eval_sampleZeroCoin_pure_false`: the coin is within statistical distance
@@ -38,7 +41,7 @@ for every `c < k` there is an `L` with `c / 2 ^ L < 1 - (1 - 1 / 2 ^ L) ^ k`.
   to first order.
 -/
 
-@[expose] public section
+public section
 
 open scoped ENNReal NNReal
 
@@ -50,6 +53,12 @@ open Probability
 `1 / 2 ^ L`. It uses `L` private random bits. -/
 noncomputable def sampleZeroCoin (L : ℕ) : ProbComp Bool :=
   (· == 0) <$> sampleBinaryNat L
+
+/-- `sampleZeroCoin L` draws `L` fair bits (`OracleComp.IsQueryBounded (sampleZeroCoin L) L`). -/
+theorem isQueryBounded_sampleZeroCoin (L : ℕ) :
+    OracleComp.IsQueryBounded (sampleZeroCoin L) L := by
+  simpa only [sampleZeroCoin, sampleBinaryNat, OracleComp.isCostBounded_map_iff, Nat.mul_one] using
+    BitString.isCostBounded_sampleList (fun _ => 1) L
 
 /-- The coin is `true` with probability exactly `1 / 2 ^ L`. -/
 theorem eval_sampleZeroCoin_true (L : ℕ) :
@@ -78,7 +87,9 @@ theorem eval_sampleZeroCoin_false (L : ℕ) :
 theorem closeTo_eval_sampleZeroCoin_pure_false (L : ℕ) :
     CloseTo (sampleZeroCoin L).eval (PMF.pure false) ((1 : ℝ≥0∞) / 2 ^ L) := by
   rw [closeTo_pure_iff]
-  have hcompl : ({false}ᶜ : Set Bool) = {true} := by ext b; cases b <;> simp
+  have hcompl : ({false}ᶜ : Set Bool) = {true} := by
+    ext b
+    cases b <;> simp
   rw [hcompl, PMF.toOuterMeasure_apply_singleton, eval_sampleZeroCoin_true]
 
 end Cslib.ProbComp

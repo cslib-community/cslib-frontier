@@ -7,9 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Languages.Probabilistic.ZeroCoin
 
@@ -53,6 +53,8 @@ the disjunction of the answers, and the one-call environment `askOnceEnv`.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.askOnceEnv`: the environment that calls party `0` once and outputs
+  its Boolean answer, shared by the sharpness witnesses of the concrete composition theorems.
 * `Cslib.Crypto.Protocols.UC.orRepeatHybrid`: the hybrid that calls its subroutine `k` times and
   returns the disjunction of the answers.
 * `Cslib.Crypto.Protocols.UC.bernStepProto`, `Cslib.Crypto.Protocols.UC.falseStepProto`: a
@@ -64,6 +66,8 @@ the disjunction of the answers, and the one-call environment `askOnceEnv`.
 
 * `Cslib.Crypto.Protocols.UC.compose_indistinguishableWithin`: concrete single-session composition
   against every adversary under `ucWithinCalls`, with the simulator's call budget.
+* `Cslib.Crypto.Protocols.UC.eval_exec_askOnceEnv_eq_dummy`: against `askOnceEnv` with no
+  corruption, every adversary gives the same output distribution as the dummy adversary.
 * `Cslib.Crypto.Protocols.UC.bernStepProto_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.advantage_compose_bernStep_eq`,
   `Cslib.Crypto.Protocols.UC.not_compose_factor_lt`: the factor `k` in the composed error is
@@ -113,6 +117,49 @@ theorem compose_indistinguishableWithin
     (compose_dummy_indistinguishableWithin hρ hReal) A hA
 
 /-! ### Sharpness of the composed error bound -/
+
+/-- The environment that calls party `0` of a one-party protocol with Boolean outputs once and
+outputs its answer (`false` when the party gives none). It makes no adversary query. -/
+@[expose] def askOnceEnv {AdvQ AdvR : Type} : Environment 1 Unit Bool AdvQ AdvR := fun _ _ =>
+  (Option.getD · false) <$> ProbOracleComp.query (spec := execSpec 1 Unit Bool AdvQ AdvR)
+    (Sum.inl ((0 : Fin 1), ()))
+
+/-- `askOnceEnv` with no corruption is a one-call test. -/
+theorem askOnceEnv_withinCalls {AdvQ AdvR : Type} (κ : ℕ) :
+    ucWithinCalls κ 1 (⟨∅, askOnceEnv (AdvQ := AdvQ) (AdvR := AdvR), []⟩) :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (OracleComp.IsCostBounded.query
+      (spec := probOracleSpec (execSpec 1 Unit Bool AdvQ AdvR))
+      (Sum.inr (Sum.inl ((0 : Fin 1), ()))))
+
+/-- Against `askOnceEnv` with no corruption, the adversary only contributes its initial state,
+which the environment never reads: every adversary `S` gives the same output distribution as the
+dummy adversary, whatever the protocol and its network interface. -/
+theorem eval_exec_askOnceEnv_eq_dummy {NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol 1 Unit Bool NetQ NetR)
+    (S : ExecAdversary 1 Unit Bool NetQ NetR AdvQ AdvR) (κ : ℕ) :
+    (exec π S ∅ askOnceEnv κ []).eval =
+      (exec π (dummyAdversary 1 _ _) ∅ askOnceEnv κ []).eval := by
+  rw [exec_eq_exec_dummy π S, exec_dummyAdversary, exec_dummyAdversary]
+  have habs :
+      absorbAdversary ∅ S askOnceEnv κ [] =
+        ProbOracleComp.sample (S κ ∅).init >>= fun _ => askOnceEnv κ [] := by
+    dsimp only [absorbAdversary, Machine.link, liftAdversary, askOnceEnv]
+    refine congrArg (ProbOracleComp.sample (S κ ∅).init >>= ·) (funext fun sS => ?_)
+    change Prod.fst <$> (Machine.liftRight (partySpec 1 Unit Bool) (S κ ∅)).runFrom
+        ((Option.getD · false) <$>
+          ProbOracleComp.query (spec := execSpec 1 Unit Bool AdvQ AdvR) (Sum.inl ((0 : Fin 1), ())))
+        sS = _
+    rw [Machine.runFrom_map, Machine.runFrom_query]
+    change Prod.fst <$> (Prod.map (Option.getD · false) _root_.id <$>
+        (StateT.lift (ProbOracleComp.query
+          (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))).run sS) = _
+    rw [StateT.run_lift]
+    simp only [Functor.map_map, bind_pure_comp, Prod.map_fst]
+  rw [habs, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
+  refine congrArg (corruptRouter ∅ (π κ ∅)).init.eval.bind (funext fun s => ?_)
+  rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom, ProbOracleComp.runWith_sample_bind,
+    PMF.bind_const]
 
 private def readUnitPartyBit : ProbOracleComp (partySpec 1 Unit Bool) Bool :=
   (Option.getD · false) <$> ProbOracleComp.query (spec := partySpec 1 Unit Bool) (0, ())
@@ -366,45 +413,6 @@ identically to `thresholdProto`. -/
 def falseCountProto : Protocol 1 Unit Bool Unit Unit :=
   countStepProto fun c => (false, c + 1)
 
-private theorem runWith_eq_of_add_lt {ιE : Type} {E : ιE → Type} {k : ℕ}
-    (o₁ o₂ : (q : ιE) → ℕ → PMF (E q × ℕ))
-    (ho : ∀ q (c : ℕ), c + 1 < k → o₁ q c = o₂ q c ∧
-      ∀ r c', (r, c') ∈ (o₂ q c).support → c' ≤ c + 1)
-    {α : Type} (prog : ProbOracleComp E α)
-    {m c : ℕ} (hm : OracleComp.IsQueryBounded prog m) (hcm : c + m < k) :
-    ProbOracleComp.runWith o₁ prog c = ProbOracleComp.runWith o₂ prog c := by
-  induction prog using ProbOracleComp.induction generalizing m c with
-  | pure a => rfl
-  | sample_bind i_coin cont ih =>
-    rw [ProbOracleComp.sample_unifFin] at hm
-    have ⟨hm₁, hm₂⟩ :=
-      (OracleComp.IsCostBounded.liftBind_iff (spec := probOracleSpec E)
-        (q := Sum.inl i_coin) (cont := cont)).mp hm
-    rcases m with _ | m
-    · exact absurd hm₁ (by simp)
-    · rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind]
-      exact congrArg ((ProbComp.unifFin i_coin).eval.bind)
-        (funext fun x => ih x (by simpa only [Nat.add_sub_cancel] using hm₂ x) (by omega))
-  | query_bind q cont ih =>
-    dsimp only [ProbOracleComp.query] at hm
-    have ⟨hm₁, hm₂⟩ :=
-      (OracleComp.IsCostBounded.liftBind_iff (spec := probOracleSpec E)
-        (q := Sum.inr q) (cont := cont)).mp hm
-    rcases m with _ | m
-    · exact absurd hm₁ (by simp)
-    · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_query]
-      have hstep := ho q c (by omega)
-      rw [hstep.1]
-      refine PMF.ext fun y => by
-        simp only [PMF.bind_apply]
-        refine tsum_congr fun p => ?_
-        by_cases hp : p ∈ (o₂ q c).support
-        · rw [ih p.1 (by simpa only [Nat.add_sub_cancel] using hm₂ p.1)
-            (lt_of_le_of_lt (Nat.add_le_add_right (hstep.2 p.1 p.2 hp) m) (by omega))]
-        · rw [PMF.mem_support_iff, not_not] at hp
-          simp [hp]
-
 /-- **Below-`k`-calls dummy indistinguishability (`0` error for `qZ < k`)**: against any
 dummy-adversary environment making fewer than `k` calls (`ucWithinCalls κ qZ` with `qZ < k`),
 `thresholdProto k` is identically distributed (`0` error) to `falseCountProto`. -/
@@ -419,20 +427,55 @@ theorem thresholdProto_dummy_indistinguishableWithin (k : ℕ) :
     rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
       ProbComp.eval_pure, PMF.pure_bind, PMF.pure_bind,
       Machine.closeEval_runFrom, Machine.closeEval_runFrom]
-    rw [runWith_eq_of_add_lt _ _ ?_ (test.env κ test.aux) hZ (by simpa only [zero_add] using hlt)]
-    · exact Game.advantage_self _
-    · intro q c hc
-      have hlt' : ¬ (k ≤ c + 1) := by omega
-      rcases q with ⟨i, _⟩ | ⟨⟨i, _⟩ | _⟩
-      · by_cases hi : i ∈ test.corrupted
-        · simp [hi, StateT.run_pure]
-        · simp [StateT.run, hi, hlt']
-      · by_cases hi : i ∈ test.corrupted
-        · simp only [routeNet, hi, ↓reduceIte, StateT.run_map]
-          simp [StateT.run, hlt']
-        · simp [routeNet, hi, StateT.run_pure]
-      · simp only [routeNet, StateT.run_map]
-        simp [StateT.run]
+    have hq : ProbOracleComp.IsQueryBounded (test.env κ test.aux) qZ :=
+      hZ.of_le fun q => by
+        rcases q with _ | _
+        · exact Nat.zero_le _
+        · exact le_rfl
+    let o₁ : (q : Fin 1 × Unit ⊕ RoutedNetQ 1 Unit Unit) → ℕ →
+        PMF (execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) q × ℕ) :=
+      fun q s => Machine.closeEval
+        (((corruptRouter test.corrupted
+          (countStepProto (fun c => (decide (k ≤ c + 1), c + 1)) κ test.corrupted)).handle q).run s)
+    let o₂ : (q : Fin 1 × Unit ⊕ RoutedNetQ 1 Unit Unit) → ℕ →
+        PMF (execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) q × ℕ) :=
+      fun q s => Machine.closeEval
+        (((corruptRouter test.corrupted
+          (countStepProto (fun c => (false, c + 1)) κ test.corrupted)).handle q).run s)
+    have hcomm :=
+      (ProbOracleComp.IsQueryBounded.run_interpret_bind_comm_of_invariant
+        o₁ (fun _ : Unit => o₂) (fun _ : ℕ => PMF.pure ()) id (fun rem c => c + rem < k)
+        (fun _ _ h => by omega)
+        (fun rem q s hinv => by
+          have hstep : o₁ q s = o₂ q s ∧ ∀ r c', (r, c') ∈ (o₂ q s).support → c' ≤ s + 1 := by
+            have hlt' : ¬ (k ≤ s + 1) := by omega
+            dsimp only [o₁, o₂, corruptRouter, countStepProto]
+            rcases q with ⟨i, _⟩ | ⟨⟨i, _⟩ | _⟩
+            · by_cases hi : i ∈ test.corrupted
+              · simp [hi, StateT.run_pure]
+              · simp [StateT.run, hi, hlt']
+            · by_cases hi : i ∈ test.corrupted
+              · simp only [routeNet, hi, ↓reduceIte, StateT.run_map]
+                simp [StateT.run, hlt']
+              · simp [routeNet, hi, StateT.run_pure]
+            · simp only [routeNet, StateT.run_map]
+              simp [StateT.run]
+          refine ⟨?_, fun ans s' hm' => ?_⟩
+          · simp only [hstep.1, PMF.pure_bind, PMF.map, id, Function.comp_def]
+          · rw [hstep.1] at hm'
+            have := hstep.2 ans s' hm'
+            omega)
+        hq (by omega : (0 : ℕ) + qZ < k)).1
+    have hrun : ProbOracleComp.runWith o₁ (test.env κ test.aux) 0 =
+        ProbOracleComp.runWith o₂ (test.env κ test.aux) 0 := by
+      rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
+      have hmap := congrArg (PMF.map Prod.snd) hcomm
+      simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.mk.eta,
+        PMF.bind_pure, id] using hmap
+    change Game.advantage ((ProbOracleComp.runWith o₁ (test.env κ test.aux) 0).map Prod.fst)
+      ((ProbOracleComp.runWith o₂ (test.env κ test.aux) 0).map Prod.fst) = 0
+    rw [hrun]
+    exact Game.advantage_self _
   · simp only [hlt, ↓reduceIte]
     exact Game.advantage_le_one _ _
 
@@ -467,7 +510,9 @@ private theorem eval_exec_compose_orRepeat_countStep {k : ℕ} (step : ℕ → B
   refine runWith_countStep_foldlM step
     (fun q t => Machine.closeEval
       (((corruptRouter ∅ (countStepProto step κ ∅)).handle (.inl q)).run t))
-    (fun c => by rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty _)]; rfl)
+    (fun c => by
+      rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty _)]
+      rfl)
     (List.finRange k) false 0
 
 private theorem foldl_falseCount_fst {k : ℕ} (l : List (Fin k)) (c : ℕ) :
