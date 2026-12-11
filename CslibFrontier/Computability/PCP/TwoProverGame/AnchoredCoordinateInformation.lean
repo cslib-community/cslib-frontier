@@ -136,6 +136,7 @@ private theorem aliceQuestionsGivenInfo_eq_bind_rest (t : Info)
   unfold aliceQuestionsGivenInfo
   rw [← PMF.map_bind, pi_bind_update
     (α := fun _ : Free => Option X) (fun i => aliceGivenMessage G.questions α (t.halves i)) j]
+  rfl
 
 omit [Fintype A] [Fintype B] in
 private theorem bobQuestionsGivenRest_eq_priorFiber (t : Info) (ht : t ∈ (infoLaw G α C).support)
