@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Eager Real Machine and Universal Straight-Line Simulator for `hComProtocol0`

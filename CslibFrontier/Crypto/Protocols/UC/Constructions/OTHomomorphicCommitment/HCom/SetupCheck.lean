@@ -8,16 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.LinearMask
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # GF(2) Linear Algebra, Greedy Pairing, and Soundness Bounds for OT-Based `fHCom`

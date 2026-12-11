@@ -14,8 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitm
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Product
 
 /-!
 # Unconditional `fotFixedLen`-Hybrid Protocol for `fHCom 0 cap`
