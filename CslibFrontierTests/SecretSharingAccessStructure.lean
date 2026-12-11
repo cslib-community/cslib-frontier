@@ -12,9 +12,7 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomnessBinary
 import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoPartyTightness
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
 import Mathlib.Tactic.NormNum
@@ -735,13 +733,10 @@ private theorem slope_nonzero : ∀ j, α j ≠ 0 := (Classical.choose_spec slop
 -- An actual literal-bit scheme reconstructs from parties 0 and 2 at n=3, b=2.
 example : ∃ scheme : AccessScheme (Fin 2 → Bool) (Key 3 V) (Fin 3) (fun _ => Fin 3 → Bool),
     ∀ m k, scheme.reconstruct {0, 2} (fun i => scheme.share k m i.val) = m := by
-  obtain ⟨scheme, haccess, _, _, _, _⟩ := binary_construction 3 2 (by decide) (by decide)
+  obtain ⟨scheme, haccess, _, _, _, _, _, _⟩ := binary_theorem4_1 3 2 (by decide) (by decide)
   refine ⟨scheme, fun m k => scheme.correct k m {0, 2} ?_⟩
   rw [haccess, AccessStructure.threshold_authorized_iff]
   decide
-
--- n=2,b=1 and n=3,b=1 lie outside the construction's field-size hypothesis.
-example : ¬ (2 < 2 ^ 1) ∧ ¬ (3 < 2 ^ 1) := by decide
 
 -- Only the owning side party sees a tag; both other parties receive ordinary shares.
 example (m i : V) : share α 1 m ⟨.inr 1, i⟩ = .inr i ∧

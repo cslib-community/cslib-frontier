@@ -134,17 +134,12 @@ theorem binary_string_separation (b : ℕ) (hb : 2 ≤ b) :
     rw [show sources T w = paddedSource T (ek.symm w) from PMF.map_equiv_apply _ _ _]
     exact (PMF.le_minEntropy_iff _).mp (hent T) _
   · intro ℓ hℓ ext
-    let e : (Fin ℓ → Bool) ≃ Bool × (Fin (ℓ - 1) → Bool) :=
-      (Equiv.cast (congrArg (fun n => Fin n → Bool) (by omega : ℓ = (ℓ - 1) + 1))).trans
-        (Fin.consEquiv (fun _ : Fin ((ℓ - 1) + 1) => Bool)).symm
-    obtain ⟨T, hT⟩ := padded_no_product_extractor (fun k : PaddedKey V => e (ext (ek k)))
-    have hm := PMF.dist_map_le ((sources T).map ext)
-      (PMF.uniformOfFintype (Fin ℓ → Bool)) e
-    rw [PMF.uniformOfFintype_map_equiv] at hm
+    have hcard : Fintype.card Branch = 3 := by decide
+    obtain ⟨T, hT⟩ := OddSources.no_string_extractor
+      ({Branch.central} : Finset Branch) (by decide) (by decide) (by decide)
+      ℓ hℓ (fun k => ext (ek (pad k)))
     refine ⟨T, ?_⟩
-    have hT' : (1 : ℝ) / 6 ≤ dist (((sources T).map ext).map e)
-        (PMF.uniformOfFintype (Bool × (Fin (ℓ - 1) → Bool))) := by
-      simpa only [sources, PMF.map_comp, Function.comp_def] using hT
-    exact hT'.trans hm
+    simpa only [hcard, Nat.cast_ofNat, show (2 : ℝ) * 3 = 6 by norm_num,
+      sources, paddedSource_eq_map, PMF.map_comp, Function.comp_def, source] using hT
 
 end Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness

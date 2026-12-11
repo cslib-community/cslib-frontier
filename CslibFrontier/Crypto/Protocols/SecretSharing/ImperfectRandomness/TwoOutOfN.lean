@@ -36,7 +36,6 @@ no bit-operation running time is asserted.
 * `share_expect`, `unauthorized_privacy`: exact single-share multiplicities and joint privacy.
 * `binary_theorem4_1`: existence with the four guarantees of Theorem 4.1, including literal
   message and share bits and tight extraction error.
-* `binary_construction`: the correctness/privacy and size/entropy part of this bundle.
 * `binary_index_parameters`: the actual binary-field hypotheses
   for applying the generic odd-branch extraction lower bound and tight upper bound.
 
@@ -318,7 +317,7 @@ The source laws are unchanged by message/share encoding. Extraction items 3–4 
 from this intermediate theorem; `binary_theorem4_1` includes all four items. The generic
 complementary-branch hypotheses are discharged by the branch counts, and
 `binary_index_parameters`. -/
-theorem binary_construction (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
+private theorem binary_construction (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
     let V := GaloisField 2 b
     let : Fintype V := Fintype.ofFinite _
     ∃ scheme : AccessScheme (Fin b → Bool) (Key n V) (Fin n)

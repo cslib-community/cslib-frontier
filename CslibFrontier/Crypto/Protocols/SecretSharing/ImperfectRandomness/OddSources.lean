@@ -326,16 +326,11 @@ theorem no_string_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (ℓ : ℕ) (hℓ : 0 < ℓ) (ext : Key B I → (Fin ℓ → Bool)) :
     ∃ T : Finset I, (1 : ℝ) / (2 * Fintype.card B) ≤
       dist ((source A hA hAc T).map ext) (PMF.uniformOfFintype (Fin ℓ → Bool)) := by
-  let e : (Fin ℓ → Bool) ≃ Bool × (Fin (ℓ - 1) → Bool) :=
-    (Equiv.cast (congrArg (fun n => Fin n → Bool) (by omega : ℓ = (ℓ - 1) + 1))).trans
-      (Fin.consEquiv (fun _ : Fin ((ℓ - 1) + 1) => Bool)).symm
-  obtain ⟨T, hT⟩ := no_bit_extractor A hA hAc hodd (fun k => (e (ext k)).1)
+  let j : Fin ℓ := ⟨0, hℓ⟩
+  obtain ⟨T, hT⟩ := no_bit_extractor A hA hAc hodd (fun k => ext k j)
   have hm := PMF.dist_map_le ((source A hA hAc T).map ext)
-    (PMF.uniformOfFintype (Fin ℓ → Bool)) (Prod.fst ∘ e)
-  have hu : (PMF.uniformOfFintype (Fin ℓ → Bool)).map (Prod.fst ∘ e) =
-      PMF.uniformOfFintype Bool := by
-    rw [← PMF.map_comp, PMF.uniformOfFintype_map_equiv, PMF.uniformOfFintype_prod_map_fst]
-  rw [hu, PMF.map_comp] at hm
+    (PMF.uniformOfFintype (Fin ℓ → Bool)) (fun w => w j)
+  rw [PMF.uniformOfFintype_pi_map_eval (π := fun _ => Bool) j, PMF.map_comp] at hm
   exact ⟨T, hT.trans hm⟩
 
 /-- Number of source keys whose index lies in `S`. -/

@@ -179,17 +179,6 @@ theorem no_bit_extractor [Fintype V] [DecidableEq V] [Nonempty V]
   rw [hc] at hT
   exact ⟨T, by norm_num at hT ⊢; exact hT⟩
 
-/-- Failure for one output bit also rules out extraction to any nonempty product of bits. -/
-theorem no_product_extractor [Fintype V] [DecidableEq V] [Nonempty V]
-    {O : Type*} [Fintype O] [Nonempty O] (ext : Key V → Bool × O) :
-    ∃ T : Finset V, (1 : ℝ) / 6 ≤
-      dist ((source T).map ext) (PMF.uniformOfFintype (Bool × O)) := by
-  obtain ⟨T, hT⟩ := no_bit_extractor (fun k => (ext k).1)
-  have hmap := PMF.dist_map_le ((source T).map ext)
-    (PMF.uniformOfFintype (Bool × O)) Prod.fst
-  rw [PMF.map_comp, PMF.uniformOfFintype_prod_map_fst] at hmap
-  exact ⟨T, hT.trans hmap⟩
-
 /-- The source-class separation: one fixed scheme is perfectly correct and perfectly private
 for every source, while each deterministic bit extractor fails on one of those sources.
 The finite-field formulation is Section 3 of [Aggarwal2026STOC], before the bit encoding
@@ -298,14 +287,6 @@ theorem alphabet_cardinalities [Fintype V] {b : ℕ} (hV : Fintype.card V = 2 ^ 
   simp [PaddedKey, Share, OddSources.card_key, Fintype.card_option, Fintype.card_sum,
     hbranch, hV, pow_add]
   constructor <;> omega
-
-/-- The same lower bound applies to every output with at least one bit. -/
-theorem padded_no_product_extractor [Fintype V] [DecidableEq V] [Nonempty V]
-    {O : Type*} [Fintype O] [Nonempty O] (ext : PaddedKey V → Bool × O) :
-    ∃ T : Finset V, (1 : ℝ) / 6 ≤
-      dist ((paddedSource T).map ext) (PMF.uniformOfFintype (Bool × O)) := by
-  obtain ⟨T, hT⟩ := no_product_extractor (ext ∘ pad)
-  exact ⟨T, by simpa only [paddedSource_eq_map, PMF.map_comp] using hT⟩
 
 /-- Exact alphabet sizes and the source-class separation of [Aggarwal2026STOC], Theorem 1.1.
 The alphabets are finite-field alphabets of the indicated cardinalities, before choosing
