@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-public import CslibFrontier.Computability.Circuit.Evaluation
 public import Mathlib.Order.PiLex
 import Mathlib.Order.Fin.Tuple
 import Mathlib.Tactic.Ring

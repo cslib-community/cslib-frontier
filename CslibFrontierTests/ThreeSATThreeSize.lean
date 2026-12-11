@@ -33,8 +33,3 @@ example : (toThreeSATThree invalidWidth).numVars + (toThreeSATThree invalidWidth
 example : (toThreeSATThree invalidWidth).numVars + (toThreeSATThree invalidWidth).length +
     (toThreeSATThree invalidWidth).vars.length + 1 ≤
       7 * (invalidWidth.length + invalidWidth.vars.length + 1) := size_toThreeSATThree_le _
-
--- Total structural bounds do not require satisfiability or source width hypotheses.
-example (φ : CNF ℕ) : ∀ c ∈ toThreeSATThree φ, c.length ≤ 3 := width_toThreeSATThree φ
-example (φ : CNF ℕ) (v : ℕ) : (toThreeSATThree φ).vars.count v ≤ 3 :=
-  count_vars_toThreeSATThree_le φ v

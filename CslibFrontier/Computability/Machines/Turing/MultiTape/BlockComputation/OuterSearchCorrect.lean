@@ -55,15 +55,15 @@ theorem exists_first_candidate {E : ScheduleSearch.Evaluator} {M : MultiTapeTM k
     ∃ T,
       (∀ t < T, (ScheduleSearch.machine E k).halted
         ((ScheduleSearch.machine E k).runFrom w
-          (ScheduleSearch.initial E (w.length, P.blockWidth guess, P.horizon guess)) t) =
+          (ScheduleSearch.initial E ⟨w.length, P.blockWidth guess, P.horizon guess⟩) t) =
             false) ∧
       (ScheduleSearch.machine E k).halted ((ScheduleSearch.machine E k).runFrom w
-        (ScheduleSearch.initial E (w.length, P.blockWidth guess, P.horizon guess)) T) = true ∧
+        (ScheduleSearch.initial E ⟨w.length, P.blockWidth guess, P.horizon guess⟩) T) = true ∧
       ScheduleSearch.answer ((ScheduleSearch.machine E k).runFrom w
-        (ScheduleSearch.initial E (w.length, P.blockWidth guess, P.horizon guess)) T) =
+        (ScheduleSearch.initial E ⟨w.length, P.blockWidth guess, P.horizon guess⟩) T) =
           RootDecision.boundaryDecision M w (P.horizon guess * P.blockWidth guess) ∧
       ∀ t ≤ T, (ScheduleSearch.encState E ((ScheduleSearch.machine E k).runFrom w
-        (ScheduleSearch.initial E (w.length, P.blockWidth guess, P.horizon guess)) t)).length ≤
+        (ScheduleSearch.initial E ⟨w.length, P.blockWidth guess, P.horizon guess⟩) t)).length ≤
           ScheduleSearch.space k A w.length (P.blockWidth guess) (P.horizon guess) := by
   have : NeZero (P.blockWidth guess) := ⟨(P.blockWidth_pos guess).ne'⟩
   obtain ⟨U, hhalt, hans, hspace⟩ := ScheduleSearch.exists_runFrom_boundaryDecision hE w
@@ -78,12 +78,12 @@ theorem runFrom_one (E : ScheduleSearch.Evaluator) (P : Parameters)
     (w : List Bool) (guess T : ℕ)
     (hpre : ∀ t < T, (ScheduleSearch.machine E k).halted
       ((ScheduleSearch.machine E k).runFrom w
-        (ScheduleSearch.initial E (w.length, P.blockWidth guess, P.horizon guess)) t) = false)
+        (ScheduleSearch.initial E ⟨w.length, P.blockWidth guess, P.horizon guess⟩) t) = false)
     (hhalt : (ScheduleSearch.machine E k).halted ((ScheduleSearch.machine E k).runFrom w
-      (ScheduleSearch.initial E (w.length, P.blockWidth guess, P.horizon guess)) T) = true) :
-    (machine E k P).runFrom w (.inl (w.length, guess, none)) (T + 2) =
-      .inl (resume E (w.length, guess, none) ((ScheduleSearch.machine E k).runFrom w
-        (ScheduleSearch.initial E (w.length, P.blockWidth guess, P.horizon guess)) T)) := by
+      (ScheduleSearch.initial E ⟨w.length, P.blockWidth guess, P.horizon guess⟩) T) = true) :
+    (machine E k P).runFrom w (.inl ⟨w.length, guess, none⟩) (T + 2) =
+      .inl (resume E ⟨w.length, guess, none⟩ ((ScheduleSearch.machine E k).runFrom w
+        (ScheduleSearch.initial E ⟨w.length, P.blockWidth guess, P.horizon guess⟩) T)) := by
   exact QueryMachine.withCalls_runFrom_call _ _ _ _ _ _ _ _ rfl rfl hpre hhalt
 
 /-- If the source machine halts, increasing native time guesses reaches exactly its Boolean
@@ -95,7 +95,7 @@ theorem exists_first_decision {E : ScheduleSearch.Evaluator} {M : MultiTapeTM k 
       (∀ t < T, (machine E k P).halted ((machine E k P).runFrom w (initial E w.length) t) =
         false) ∧
       (machine E k P).runFrom w (initial E w.length) T =
-        .inl (w.length, guess, some (decide ((M.runFrom (Cfg.init M.q₀ w) τ).output = [true]))) ∧
+        .inl ⟨w.length, guess, some (decide ((M.runFrom (Cfg.init M.q₀ w) τ).output = [true]))⟩ ∧
       (machine E k P).halted ((machine E k P).runFrom w (initial E w.length) T) = true ∧
       ∀ t ≤ T, (encState E ((machine E k P).runFrom w (initial E w.length) t)).length ≤
         space k A P w.length (max (w.length + 1) τ) := by
@@ -109,19 +109,19 @@ theorem exists_first_decision {E : ScheduleSearch.Evaluator} {M : MultiTapeTM k 
   have hbound : value bound = some result := boundaryDecision_of_halted M w τ _ hhalt
     ((Nat.le_max_right _ _).trans (P.coverage bound))
   have hstep (guess : ℕ) (hguess : guess ≤ bound) : ∃ T,
-      (machine E k P).runFrom w (.inl (w.length, guess, none)) T =
+      (machine E k P).runFrom w (.inl ⟨w.length, guess, none⟩) T =
         .inl (match value guess with
-          | none => (w.length, guess + 1, none)
-          | some answer => (w.length, guess, some answer)) ∧
-      ∀ t ≤ T, (encState E ((machine E k P).runFrom w (.inl (w.length, guess, none)) t)).length ≤
+          | none => ⟨w.length, guess + 1, none⟩
+          | some answer => ⟨w.length, guess, some answer⟩) ∧
+      ∀ t ≤ T, (encState E ((machine E k P).runFrom w (.inl ⟨w.length, guess, none⟩) t)).length ≤
         space k A P w.length bound := by
     obtain ⟨T, hpre, hT, hans, hsize⟩ := exists_first_candidate hE P w guess
-    have hresume : resume E (w.length, guess, none)
+    have hresume : resume E ⟨w.length, guess, none⟩
         ((ScheduleSearch.machine E k).runFrom w (ScheduleSearch.initial E
-          (w.length, P.blockWidth guess, P.horizon guess)) T) =
+          ⟨w.length, P.blockWidth guess, P.horizon guess⟩) T) =
         (match value guess with
-          | none => (w.length, guess + 1, none)
-          | some answer => (w.length, guess, some answer)) := by
+          | none => ⟨w.length, guess + 1, none⟩
+          | some answer => ⟨w.length, guess, some answer⟩) := by
       rw [resume, hans]
       rfl
     refine ⟨T + 2, (runFrom_one E P w guess T hpre hT).trans (congrArg Sum.inl hresume),
@@ -134,7 +134,7 @@ theorem exists_first_decision {E : ScheduleSearch.Evaluator} {M : MultiTapeTM k 
       have hlt : guess < bound := by grind
       exact caller_encoding_le w.length bound (guess + 1) none (by omega)
     | some answer => exact caller_encoding_le w.length bound guess (some answer) hguess
-  have hlo : (encState E (.inl (w.length, w.length + 1, none))).length ≤
+  have hlo : (encState E (.inl ⟨w.length, w.length + 1, none⟩)).length ≤
       space k A P w.length bound := by
     have := caller_encoding_le w.length bound (w.length + 1) none (Nat.le_max_left _ _)
     change (encCaller _).length + 1 ≤ _
@@ -142,8 +142,8 @@ theorem exists_first_decision {E : ScheduleSearch.Evaluator} {M : MultiTapeTM k 
     omega
   obtain ⟨U, ⟨-, hnone⟩ | ⟨guess, answer, -, hguess, hv, hrun⟩, hspace⟩ :=
     QueryMachine.exists_runFrom_search_encoding_le (M := machine E k P) (w := w) (encState E)
-      (fun guess => .inl (w.length, guess, none)) value
-      (fun guess answer => .inl (w.length, guess, some answer)) (hi := bound + 1) (by omega) hlo
+      (fun guess => .inl ⟨w.length, guess, none⟩) value
+      (fun guess answer => .inl ⟨w.length, guess, some answer⟩) (hi := bound + 1) (by omega) hlo
       (fun guess _ hguess hv => by simpa only [hv] using hstep guess (by omega))
       (fun guess answer _ hguess hv => by simpa only [hv] using hstep guess (by omega))
   · simp only [hnone bound (Nat.le_max_left _ _) (by omega), reduceCtorEq] at hbound

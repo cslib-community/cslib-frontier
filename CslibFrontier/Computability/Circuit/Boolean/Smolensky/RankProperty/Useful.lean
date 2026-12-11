@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
 import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -24,13 +25,15 @@ predicates `IsLarge` and `IsUseful (AC0Mod p)` for every prime `p`. Kept separat
 `CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority`) do not import `NaturalProof` and
 its polynomial-time Turing machine, MCSP, and PRG dependencies.
 
-**Scope and open gap.** This module proves only **largeness** (`isLarge_rankPropertyMod`) and
-**usefulness** against `AC0Mod p` (`isUseful_AC0Mod_rankPropertyMod`); it does **not** prove
-constructivity (`truthTableLanguage (rankPropertyMod p) ∈ P/poly`) or `IsNatural` for odd primes
-`p`. At `p = 2`, `Cslib.Circuits.Boolean.Razborov.isUseful_AC0Mod_two_rankProperty` specializes
+**Scope and open gap.** This module proves **largeness** (`isLarge_rankPropertyMod`) and
+**usefulness** against `AC0Mod p` (`isUseful_AC0Mod_rankPropertyMod`); `P/poly`-constructivity
+(`truthTableLanguage (rankPropertyMod p) ∈ P/poly`) and `IsNatural PPoly (rankPropertyMod p)` for
+every prime `p` are proved in
+`CslibFrontier.Computability.Circuit.Boolean.Smolensky.AllPrimeRankProperty`. At `p = 2`,
+`Cslib.Circuits.Boolean.Razborov.isUseful_AC0Mod_two_rankProperty` specializes
 `isUseful_AC0Mod_rankPropertyMod 2`, and `P/poly`-naturalness is in
-`CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime constructivity,
-naturalness, and CIKK learning remain open under
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime CIKK learning and
+machine-level running-time certification remain open under
 [#798](https://github.com/cslib-community/cslib-frontier/issues/798).
 
 ## Main results
@@ -68,8 +71,8 @@ theorem isLarge_rankPropertyMod (p : ℕ) [Fact p.Prime] : IsLarge (rankProperty
 
 /-- **Usefulness against `AC0Mod p`**: for every prime `p`, the slices of every language in
 `AC0Mod p` eventually fail `rankPropertyMod p` [Razborov1987] [Smolensky1987]
-[RazborovRudich1997] [CarmosinoImpagliazzoKabanetsKolokolova2016]. Constructivity for odd `p`
-remains open under [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
+[RazborovRudich1997] [CarmosinoImpagliazzoKabanetsKolokolova2016]. `P/poly`-constructivity for
+every prime `p` is proved in `Smolensky.AllPrimeRankProperty`. -/
 theorem isUseful_AC0Mod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
     IsUseful (AC0Mod p) (rankPropertyMod p) := by
   refine IsUseful.of_eventually_constDepth (I := Unbounded.extInterpretation (modGate p))
@@ -83,19 +86,12 @@ theorem isUseful_AC0Mod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
   obtain ⟨L, hL⟩ := eventually_atTop.mp (hpoly.eventually_lt_two_pow.and (eventually_ge_atTop 1))
   filter_upwards [eventually_ge_atTop (100 * (((p - 1) * L) ^ (d + 1) + 1) ^ 2 + L)] with
     m hm Cm hCd hCs f hf hCc
-  set j := Nat.findGreatest (fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1) m with hj
-  have hPL : 100 * (((p - 1) * L) ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by omega
-  have hLj : L ≤ j := Nat.le_findGreatest (by omega) hPL
-  have hjm : 100 * (((p - 1) * j) ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by
-    rw [hj]
-    exact Nat.findGreatest_spec (P := fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1)
-      (show L ≤ m by omega) hPL
+  obtain ⟨j, hLj, -, hjm, hjmax⟩ := Nat.exists_greatest_between
+    (P := fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1) (show L ≤ m by omega) (by omega)
   have hQ : m + 1 ≤ 100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1 := by
     rcases Nat.lt_or_ge j m with hlt | hge
-    · have := Nat.findGreatest_is_greatest (P :=
-      fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1)
-        (n := m) (k := j + 1) (by rw [← hj]; omega) (by omega)
-      simp only [not_le] at this; omega
+    · have := hjmax (j + 1) (Nat.lt_succ_self j) hlt
+      omega
     · have h1 : j + 1 ≤ (p - 1) * (j + 1) := Nat.le_mul_of_pos_left _ (by omega)
       have h2 : (p - 1) * (j + 1) ≤ ((p - 1) * (j + 1)) ^ (d + 1) := Nat.le_self_pow (by omega) _
       have h3 : ((p - 1) * (j + 1)) ^ (d + 1) + 1 ≤ (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 :=

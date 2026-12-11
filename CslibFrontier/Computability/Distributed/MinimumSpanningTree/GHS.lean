@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import Cslib.Foundations.Semantics.LTS.Basic
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Event-Driven Fragment-Phase Gallager–Humblet–Spira (GHS) Distributed MST Protocol
@@ -479,12 +480,8 @@ inductive FragAction (V : Type*) where
 /-- Executable multi-step trace runner for `fragStep?`. -/
 @[expose] def runFragTrace? {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
     [DecidableRel G.Adj] [LinearOrder W] (w : Sym2 V → W) :
-    FragState V → List (FragAction V) → Option (FragState V)
-  | s, [] => some s
-  | s, a :: as =>
-    match fragStep? G w s a with
-    | none => none
-    | some s' => runFragTrace? G w s' as
+    FragState V → List (FragAction V) → Option (FragState V) :=
+  fun s as => as.foldlM (fragStep? G w) s
 
 /-- Labelled transition system of the event-driven fragment-phase GHS protocol. -/
 @[expose] def fragLTS {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
@@ -501,25 +498,8 @@ instance deterministic_fragLTS {V W : Type*} [Fintype V] [DecidableEq V] (G : Si
 theorem runFragTrace?_eq_some_iff_mTr {V W : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] [LinearOrder W] (w : Sym2 V → W)
     (s : FragState V) (as : List (FragAction V)) (s' : FragState V) :
-    runFragTrace? G w s as = some s' ↔ (fragLTS G w).MTr s as s' := by
-  induction as generalizing s with
-  | nil =>
-    simp only [runFragTrace?, Option.some.injEq, Cslib.LTS.MTr.nil_iff]
-  | cons a as ih =>
-    simp only [runFragTrace?, Cslib.LTS.MTr.cons_iff]
-    cases h : fragStep? G w s a with
-    | none =>
-      simp only [reduceCtorEq, false_iff]
-      rintro ⟨s₁, htr, _⟩
-      cases h.symm.trans htr
-    | some s₁ =>
-      rw [ih s₁]
-      constructor
-      · intro hmtr
-        exact ⟨s₁, h, hmtr⟩
-      · rintro ⟨s₂, htr, hmtr⟩
-        have heq : s₁ = s₂ := Option.some.inj (h.symm.trans htr)
-        exact heq ▸ hmtr
+    runFragTrace? G w s as = some s' ↔ (fragLTS G w).MTr s as s' :=
+  Cslib.LTS.foldlM_eq_some_iff_mTr (fragStep? G w) s s' as
 
 /-- Reachability from `initFragState V` in `fragLTS G w`. -/
 @[expose] def FragReachable {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
@@ -1996,8 +1976,7 @@ theorem FragReachable.msgs_total_le {V W : Type*} [Fintype V] [DecidableEq V]
   · rw [hinv.msgs_card_le_one h1]
     exact Nat.zero_le _
   · have h2' : 2 ≤ Fintype.card V := h2
-    have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) :=
-      Nat.le_log_of_pow_le (by decide) (by simpa using h2')
+    have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) := by nat_log
     have hbud := hinv.msgs_budget h2'
     dsimp only at hbud
     have hcoeff : (5 * (Nat.log 2 (Fintype.card V) - 1) + 3) * Fintype.card V ≤
@@ -2036,8 +2015,7 @@ theorem FragReachable.halted_msgs_total_add_four_card_le {V W : Type*} [Fintype 
       ext e
       rw [mem_edgeFinset, hinv.edgeSet_branchGraph, Finset.mem_coe]
     rwa [h2_eq] at h1
-  have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) :=
-    Nat.le_log_of_pow_le (by decide) (by simpa using h2)
+  have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) := by nat_log
   have hbud := hinv.msgs_budget h2
   dsimp only at hbud
   have hcoeff : (5 * (Nat.log 2 (Fintype.card V) - 1) + 3) * Fintype.card V +

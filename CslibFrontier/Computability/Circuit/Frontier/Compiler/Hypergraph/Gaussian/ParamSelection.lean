@@ -9,22 +9,22 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.DualCert
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
+import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Uniform `(θ, S)` Parameter Selection for `HyperDualCert`
 
-Private `hyperScore` definition and uniform `(θ, S)` selection across all hyperedge sizes
-`2 ≤ k ≤ K₀` (`exists_uniform_theta_radius`), imported via `import all` by `Layout.lean`.
+Gaussian vertex score `hyperScore` and uniform `(θ, S)` parameter selection across all hyperedge
+sizes `2 ≤ k ≤ K₀` (`exists_uniform_theta_radius`), used by `Layout.lean`.
 -/
-
--- Internal proof-only helpers; `Layout.lean` imports all.
-set_option linter.privateModule false
 
 public section
 
@@ -40,16 +40,12 @@ variable {σ : Signature} {n : ℕ} (c : Circuit σ n 1) (K₀ : ℕ)
 /-! ### Uniform `(θ, S)` parameter selection for `HyperDualCert` -/
 
 private theorem twoStepCorr_pos {r k : ℕ} (hr : 2 ≤ r) (hk : 2 ≤ k) : 0 < twoStepCorr r k := by
-  have hr' : (2 : ℝ) ≤ r := by exact_mod_cast hr
-  have hk' : (2 : ℝ) ≤ k := by exact_mod_cast hk
-  have hm : 0 < (r : ℝ) * ((k : ℝ) - 1) := by nlinarith
+  have hm : 0 < (r : ℝ) * ((k : ℝ) - 1) := by cast_nlinarith [hr, hk]
   unfold twoStepCorr
   positivity
 
 private theorem twoStepCorr_lt_one {r k : ℕ} (hr : 2 ≤ r) (hk : 2 ≤ k) : twoStepCorr r k < 1 := by
-  have hr' : (2 : ℝ) ≤ r := by exact_mod_cast hr
-  have hk' : (2 : ℝ) ≤ k := by exact_mod_cast hk
-  have hm : (2 : ℝ) ≤ (r : ℝ) * ((k : ℝ) - 1) := by nlinarith
+  have hm : (2 : ℝ) ≤ (r : ℝ) * ((k : ℝ) - 1) := by cast_nlinarith [hr, hk]
   set q := 1 / √((r : ℝ) * ((k : ℝ) - 1))
   have hq_lt : q < 1 := by
     dsimp only [q]
@@ -60,7 +56,7 @@ private theorem twoStepCorr_lt_one {r k : ℕ} (hr : 2 ≤ r) (hk : 2 ≤ k) : t
   nlinarith [sq_pos_of_pos (sub_pos.mpr hq_lt)]
 
 /-- Gaussian vertex score induced by `hyperUnitRow c K₀ r θ S`. -/
-private noncomputable def hyperScore (r : ℕ) (θ : ℝ) (S : ℕ) (ω : HyperNode c → ℝ)
+@[expose] noncomputable def hyperScore (r : ℕ) (θ : ℝ) (S : ℕ) (ω : HyperNode c → ℝ)
     (v : HyperNode c) : ℝ :=
   ⟪hyperUnitRow c K₀ r θ S v, WithLp.toLp 2 ω⟫
 
@@ -79,12 +75,9 @@ private theorem exists_Ioo_of_eventually_nhds_one {P : ℝ → Prop} (h : ∀ᶠ
 
 /-- For `θ ∈ (0, 1)`, the error term `C * θ ^ S'` is below `ε > 0` once `S' ≥ S ≥ S₀`. -/
 private theorem exists_radius_mul_pow_lt {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ < 1) (C : ℝ) {ε : ℝ}
-    (hε : 0 < ε) : ∃ S₀ : ℕ, 1 ≤ S₀ ∧ ∀ S ≥ S₀, ∀ S' ≥ S, C * θ ^ S' < ε := by
-  obtain ⟨N, hN⟩ := eventually_atTop.mp
-    (((tendsto_pow_atTop_nhds_zero_of_lt_one hθ0.le hθ1).const_mul C).eventually_lt_const
-      (by simpa using hε))
-  exact ⟨max 1 N, le_max_left _ _,
-    fun S hS S' hS' => hN S' ((le_max_right _ _).trans (hS.trans hS'))⟩
+    (hε : 0 < ε) : ∃ S₀ : ℕ, 1 ≤ S₀ ∧ ∀ S ≥ S₀, ∀ S' ≥ S, C * θ ^ S' < ε :=
+  let ⟨N, hN⟩ := eventually_atTop.mp (Real.eventually_mul_pow_lt C θ (by rwa [abs_of_pos hθ0]) hε)
+  ⟨max 1 N, le_max_left _ _, fun _ hS _ hS' => hN _ ((le_max_right _ _).trans (hS.trans hS'))⟩
 
 /-- Slack selection: if `F` is continuous at `x₀` with `F x₀ < v`, some `δ ∈ (0, c]` keeps
 `F (x₀ - 3 * δ / 4) ≤ v`. -/
@@ -216,18 +209,16 @@ private theorem exists_theta_radius_cap {r k K₀ : ℕ} (hr : 2 ≤ r) (hk : 2 
           (Measure.pi fun _ : HyperNode c => gaussianReal 0 1).real
             {ω | HyperedgeStraddles (hyperEdge c e.val)
               {v | hyperScore c K₀ r θ S ω v < t}} ≤ p + η := by
-  have hkR : (2 : ℝ) ≤ k := by exact_mod_cast hk
-  have hrR : (2 : ℝ) ≤ r := by exact_mod_cast hr
-  have hm_pos : 0 < (r : ℝ) * ((k : ℝ) - 1) := by nlinarith
+  have hm_pos : 0 < (r : ℝ) * ((k : ℝ) - 1) := by cast_nlinarith [hr, hk]
   set q₁ := 1 / √(√((k : ℝ) - 1) * √(r : ℝ))
   have hq₁_pos : 0 < q₁ := by
     have : 0 < √((k : ℝ) - 1) * √(r : ℝ) :=
-      mul_pos (sqrt_pos.mpr (by linarith)) (sqrt_pos.mpr (by linarith))
+      mul_pos (sqrt_pos.mpr (by cast_linarith [hk])) (sqrt_pos.mpr (by cast_linarith [hr]))
     exact div_pos one_pos (sqrt_pos.mpr this)
   have hq₁_sq : q₁ ^ 2 = 1 / √((r : ℝ) * ((k : ℝ) - 1)) := by
     dsimp only [q₁]
     rw [div_pow, one_pow, sq_sqrt (mul_nonneg (sqrt_nonneg _) (sqrt_nonneg _)),
-      mul_comm (√((k : ℝ) - 1)), ← sqrt_mul (by linarith)]
+      mul_comm (√((k : ℝ) - 1)), ← sqrt_mul (by cast_linarith [hr])]
   set κ₀ := 2 * q₁ / (1 + q₁ ^ 2)
   have hκ₀_sq : κ₀ ^ 2 = capSq r k := by
     dsimp only [κ₀, capSq]
@@ -269,7 +260,7 @@ private theorem exists_theta_radius_cap {r k K₀ : ℕ} (hr : 2 ≤ r) (hk : 2 
     rw [hsw_eq] at hcorr
     rw [div_mul_eq_mul_div] at h
     linarith [hθ_close θ hθ]
-  have hsum_ang := InnerProductGeometry.sum_offDiag_angle_le hw_e_norm
+  have hsum_ang := InnerProductGeometry.sum_offDiag_angle_le hw_e_norm (hk_eq ▸ hk)
     (fun v _ => norm_hyperUnitRow c K₀ r θ S v) (by linarith) hκ_inner
   rw [hk_eq] at hsum_ang
   exact measureReal_hyperedgeStraddles_le_of_sum_angle hk c e hk_eq hsum_ang harc_le
@@ -286,15 +277,13 @@ private theorem exists_theta_radius_starCone {r k K₀ : ℕ} (hr : 2 ≤ r) (hk
           (Measure.pi fun _ : HyperNode c => gaussianReal 0 1).real
             {ω | HyperedgeStraddles (hyperEdge c e.val)
               {v | hyperScore c K₀ r θ S ω v < t}} ≤ p + η := by
-  have hk3R : (3 : ℝ) ≤ k := by exact_mod_cast hk3
-  have hm_pos : 0 < (r : ℝ) * ((k : ℝ) - 1) :=
-    mul_pos (by exact_mod_cast (by omega : 0 < r)) (by linarith)
+  have hm_pos : 0 < (r : ℝ) * ((k : ℝ) - 1) := by cast_nlinarith [hr, hk3]
   set q₂ := 1 / √((r : ℝ) * ((k : ℝ) - 1))
   set ρ₀ := coneCorr r k
   have hρ₀_pos : 0 < ρ₀ := by
     dsimp only [ρ₀, coneCorr]
-    have : 0 ≤ (k : ℝ) - 2 := by linarith
-    have : 0 ≤ (k : ℝ) - 1 := by linarith
+    have : 0 ≤ (k : ℝ) - 2 := by cast_linarith [hk3]
+    have : 0 ≤ (k : ℝ) - 1 := by cast_linarith [hk3]
     positivity
   obtain ⟨δ, hδ, hδρ, harc_le⟩ := exists_slack (x₀ := ρ₀)
     (F := fun ρ => (k : ℝ) / (2 * π) * arccos ρ) (v := p + η) (by fun_prop) (by linarith) hρ₀_pos
@@ -309,7 +298,7 @@ private theorem exists_theta_radius_starCone {r k K₀ : ℕ} (hr : 2 ≤ r) (hk
     refine ((continuous_const.mul hqf_cont |>.add
       (continuous_const.mul (hqf_cont.pow 2))).continuousAt).div
       (continuous_const.add (continuous_const.mul (hqf_cont.pow 2))).continuousAt ?_
-    have : 0 ≤ (k : ℝ) - 1 := by linarith
+    have : 0 ≤ (k : ℝ) - 1 := by cast_linarith [hk3]
     positivity
   have hgap1_cont : ContinuousAt (fun θ => Qf θ - qf θ) 1 :=
     (hQf_cont.sub hqf_cont).continuousAt
@@ -340,11 +329,11 @@ private theorem exists_theta_radius_starCone {r k K₀ : ℕ} (hr : 2 ≤ r) (hk
   rw [Finset.sum_congr rfl fun pq _ => InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
     (norm_hyperUnitRow c K₀ r θ S pq.1) (norm_hyperUnitRow c K₀ r θ S pq.2), ← hcard]
   refine Real.sum_arccos_le_card_mul_arccos _ (fun pq _ => ⟨?_, ?_⟩) ?_
-  · exact inner_hyperUnitRow_nonneg c K₀ r hθ0.le S pq.1 pq.2
+  · exact inner_hyperUnitRow_nonneg c K₀ r θ S pq.1 pq.2
   · exact (real_inner_le_norm _ _).trans_eq
       (by rw [norm_hyperUnitRow, norm_hyperUnitRow, one_mul])
   · rw [hcard]
-    refine (mul_le_mul_of_nonneg_left ?_ (by nlinarith)).trans hcone_sum
+    refine (mul_le_mul_of_nonneg_left ?_ (by cast_nlinarith [hk3])).trans hcone_sum
     linarith [herr S hS (2 * S - 1) (by omega)]
 
 /-- Analytic parameter selection for a single hyperedge size `k`: given `HyperEdgeBound r k p` and
@@ -366,7 +355,7 @@ private theorem exists_theta_radius_of_hyperEdgeBound {r k K₀ : ℕ} (hr : 2 �
   | starCone hk3 hlo hhi hp => exact exists_theta_radius_starCone hr hk hη hk3 hlo hhi hp
 
 /-- Uniform `(θ, S)` across all `k ∈ [2, K₀]` for a `HyperDualCert r K₀ a b`. -/
-private theorem exists_uniform_theta_radius {r K₀ : ℕ} {a b : ℚ}
+theorem exists_uniform_theta_radius {r K₀ : ℕ} {a b : ℚ}
     (hcert : HyperDualCert r K₀ a b) {η : ℝ} (hη : 0 < η) :
     ∃ θ ∈ Ioo (0 : ℝ) 1, ∃ S : ℕ, 1 ≤ S ∧
       ∀ {σ : Signature} {n : ℕ} (c : Circuit σ n 1), c.FanInAtMost r →

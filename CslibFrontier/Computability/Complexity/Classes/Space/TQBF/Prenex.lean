@@ -14,9 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 
@@ -234,38 +232,9 @@ theorem prenexReduce_mem_TQBFCNF_iff {kV : ℕ} {StateV : Type} [Fintype StateV]
 /-- **The reduction of a game to `TQBFCNF` is polynomial-time.** -/
 theorem computableInPolyTime_prenexReduce {kV : ℕ} {StateV : Type} [Fintype StateV]
     [DecidableEq StateV] (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) :
-    Turing.MultiTapeTM.ComputableInPolyTime (prenexReduce enc p tmV cV dV) enc encPrenexCNF := by
-  have htab := CookLevin.computableInPolyTime_tableau tmV
-  have hframe := bitsFrame enc
-  have hp : ComputableInPolyTime (fun a => p.eval (enc a).length) enc encUnary :=
-    (unary_eval p).comp (encoding_length enc)
-  have hvars : ComputableInPolyTime (CNF.vars (V := CookLevin.Var kV StateV))
-      (encList (encList (encProd CookLevin.encVar encBool))) (encList CookLevin.encVar) :=
-    CNF.computableInPolyTime_vars _
-  have htabVar := computableInPolyTime_tabVar (k := kV) (State := StateV)
-  have hcertVar := CookLevin.computableInPolyTime_cert (k := kV) (State := StateV)
-  have hcert : ComputableInPolyTime (fun q : ℕ × ℕ => certVar q.1 q.2)
-      (encProd encUnary encUnary) encNat :=
-    computableInPolyTime_certVar (.fst _ _) (.snd _ _)
-  have htableau : ComputableInPolyTime (gameTableau enc p tmV cV dV) enc
-      (encList (encList (encProd CookLevin.encVar encBool))) := by
-    unfold gameTableau
-    fun_prop
-  have hbase : ComputableInPolyTime
-      (fun q : CNF (CookLevin.Var kV StateV) × ℕ => baseVars q.1 q.2)
-      (encProd (encList (encList (encProd CookLevin.encVar encBool))) encUnary)
-      (encList encNat) := by
-    unfold baseVars
-    fun_prop
-  have hgamePairs : ComputableInPolyTime gamePairs encUnary
-      (encList (encProd encNat encNat)) := by
-    unfold gamePairs
-    fun_prop
-  exact encPrenexCNF_mk_polyTime
-    ((listAppend (encProd encNat encNat)).comp ((hgamePairs.comp hp).prod
-      ((map ((id' (encIn := encNat)).prod (const (encOut := encNat) dummyVar))).comp
-        (hbase.comp (htableau.prod hp)))))
-    (computableInPolyTime_prenexMatrix htableau hp)
+    Turing.MultiTapeTM.ComputableInPolyTime (prenexReduce enc p tmV cV dV) enc encPrenexCNF :=
+  encPrenexCNF_mk_polyTime (by polytime [prenexPairs, baseVars, gamePairs, gameTableau])
+    (by polytime [gameTableau])
 
 end Reduction
 

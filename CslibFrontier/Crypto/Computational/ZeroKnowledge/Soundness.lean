@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 public import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Negligible soundness for zero-knowledge proof systems
@@ -39,6 +40,7 @@ GMW systems have `soundness := fun _ => 1 / 3`, and sequential repetition
 * `Cslib.Crypto.ZKProof.NegligibleSoundness.mem_IP`: any `ZKProof` with negligible soundness places
   `A ∈ IP enc`.
 * `Cslib.Crypto.negligible_pow_of_lt_one`, `Cslib.Crypto.negligible_one_third_pow`,
+  `Cslib.Crypto.ZKProof.negligibleSoundness_of_le_pow`,
   `Cslib.Crypto.ZKProof.negligibleSoundness_one_third_pow`: geometric soundness decay under
   repetition count `n ≤ k n`.
 * `Cslib.Crypto.one_third_pow_succ_le`: `(1 / 3) ^ (n + 1) ≤ 1 / 3`, for weakening an amplified
@@ -112,10 +114,9 @@ theorem NegligibleSoundness.mem_IP {zk : ZKProof enc A soundness}
     (p := fun _ => 3) (PolynomiallyBounded.const 3) (fun _ => by decide)
   obtain ⟨n, hn⟩ := hev.exists
   refine zk.mem_IP ⟨n, ?_⟩
-  rw [← ENNReal.coe_toNNReal (h.1 n)]
-  have hle : ((soundness n).toNNReal : ℝ≥0) ≤ (1 / 3 : ℝ≥0) := by
-    exact_mod_cast hn
-  exact (ENNReal.coe_le_coe.mpr hle).trans (by norm_num)
+  have hfin := h.1 n
+  ennreal_to_nnreal
+  exact_mod_cast hn
 
 end ZKProof
 
@@ -132,7 +133,7 @@ whenever `∀ n, n ≤ k n`. -/
 theorem negligible_one_third_pow {k : ℕ → ℕ} (hk : ∀ n, n ≤ k n) :
     Negligible (fun n => ((1 / 3 : ENNReal) ^ k n).toNNReal) := by
   have hlt : ((1 / 3 : ENNReal).toNNReal) < 1 := by
-    rw [ENNReal.toNNReal_div, ENNReal.toNNReal_one, ENNReal.toNNReal_ofNat]
+    ennreal_to_nnreal
     norm_num
   simpa only [ENNReal.toNNReal_pow] using negligible_pow_of_lt_one hlt hk
 
@@ -142,10 +143,23 @@ one with the single-session bound `fun _ => 1 / 3`. -/
 theorem one_third_pow_succ_le (n : ℕ) : (1 / 3 : ENNReal) ^ (n + 1) ≤ 1 / 3 :=
   pow_le_of_le_one zero_le (by norm_num) n.succ_ne_zero
 
+/-- A `ZKProof` whose soundness bound satisfies `soundness n ≤ (c : ENNReal) ^ k n` with
+`c < 1` and `∀ n, n ≤ k n` has negligible soundness. -/
+theorem ZKProof.negligibleSoundness_of_le_pow {soundness : ℕ → ENNReal} {c : ℝ≥0} {k : ℕ → ℕ}
+    (zk : ZKProof enc A soundness) (hc : c < 1) (hk : ∀ n, n ≤ k n)
+    (hle : ∀ n, soundness n ≤ (c : ENNReal) ^ k n) :
+    zk.NegligibleSoundness :=
+  ⟨fun n => ne_top_of_le_ne_top (ENNReal.pow_ne_top ENNReal.coe_ne_top) (hle n),
+    negligible_of_le (negligible_pow_of_lt_one hc hk) fun n => by
+      ennreal_to_nnreal using hle n⟩
+
 /-- A `ZKProof` with soundness `(1 / 3) ^ (k n)` for `∀ n, n ≤ k n` has negligible soundness. -/
 theorem ZKProof.negligibleSoundness_one_third_pow {k : ℕ → ℕ}
     (zk : ZKProof enc A (fun n => (1 / 3 : ENNReal) ^ k n)) (hk : ∀ n, n ≤ k n) :
     zk.NegligibleSoundness :=
-  ⟨fun n => ENNReal.pow_ne_top (by norm_num), negligible_one_third_pow hk⟩
+  have hcoe : ((1 / 3 : ℝ≥0) : ENNReal) = 1 / 3 := by
+    rw [show (1 / 3 : ℝ≥0) = (3 : ℝ≥0)⁻¹ from one_div 3,
+      ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat, ← one_div]
+  zk.negligibleSoundness_of_le_pow (c := 1 / 3) (by norm_num) hk fun _ => by rw [hcoe]
 
 end Cslib.Crypto

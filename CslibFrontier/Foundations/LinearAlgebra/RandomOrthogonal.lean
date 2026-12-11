@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
@@ -19,10 +21,7 @@ import Mathlib.LinearAlgebra.BilinearForm.Orthogonal
 import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Random vectors orthogonal to a fixed string determine it
@@ -75,9 +74,8 @@ private theorem prod_one_sub_inv_two_pow_ge (m : ℕ) (hm : 1 ≤ m) :
       rw [sub_nonneg, div_le_one (by positivity)]
       exact one_le_pow₀ (by norm_num)
     have hy : (1 : ℝ) / 2 ^ (m + 1) ≤ 1 / 4 := by
-      rw [div_le_div_iff₀ (by positivity) (by norm_num), one_mul, one_mul]
-      calc (4 : ℝ) = 2 ^ 2 := by norm_num
-        _ ≤ 2 ^ (m + 1) := pow_le_pow_right₀ (by norm_num) (by omega)
+      have : (1 : ℝ) ≤ m := by exact_mod_cast hm
+      real_log
     calc 1 / 4 + 1 / (2 : ℝ) ^ (m + 1 + 1)
         ≤ (1 / 4 + 1 / 2 ^ (m + 1)) * (1 - 1 / 2 ^ (m + 1)) := by
           have h2 : (1 : ℝ) / 2 ^ (m + 1 + 1) = 1 / 2 ^ (m + 1) / 2 := by
@@ -159,11 +157,10 @@ theorem one_div_four_le_card_determines_div_card {a : Fin n → ZMod 2} (ha : a 
   -- the uniform space: tuples of vectors of `K`
   have hall : #{y : Fin (n - 1) → Fin n → ZMod 2 | ∀ i, y i ⬝ᵥ a = 0} =
       (2 ^ (n - 1)) ^ (n - 1) := by
-    rw [← Fintype.card_coe, Fintype.card_congr ((Equiv.subtypeEquivRight fun y => by
-      simp only [mem_filter, mem_univ, true_and]
-      exact forall_congr' fun i => (mem_orth (a := a) (y := y i)).symm).trans
-        (Equiv.subtypePiEquivPi (p := fun _ v => v ∈ K))),
-      Fintype.card_fun, Fintype.card_fin, card_eq_pow_finrank (K := ZMod 2) (V := K), hK, ZMod.card]
+    rw [show ({y : Fin (n - 1) → Fin n → ZMod 2 | ∀ i, y i ⬝ᵥ a = 0} : Finset _) =
+      Fintype.piFinset fun _ => {v : Fin n → ZMod 2 | v ⬝ᵥ a = 0} from Finset.ext fun _ => by simp,
+      Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin,
+      Finset.card_filter_dotProduct_eq ha 0, ZMod.card, Fintype.card_fin]
   -- the linearly independent tuples determine `a`
   have hgood : ∏ i : Fin (n - 1), (2 ^ (n - 1) - 2 ^ i.val) ≤
       #{y : Fin (n - 1) → Fin n → ZMod 2 |

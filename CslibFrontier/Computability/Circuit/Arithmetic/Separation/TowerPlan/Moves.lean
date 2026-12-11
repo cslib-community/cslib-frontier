@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Mov
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Laws
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Relays
 import Mathlib.Data.Fin.Tuple.Sort
+import Mathlib.Tactic.ProxyType
 
 /-!
 # The tower plan: its moves

@@ -228,7 +228,8 @@ example :
       ComputableInSpace (fun p => tally.next (enter p, none, true)) encIn enc budget ∧
       ComputableInSpace (fun p => tally.query (enter p)) encIn encNat budget ∧
       ComputableInSpace (fun p => tally.halted (enter p)) encIn encBool budget ∧
-      ComputableInSpace (fun p => retainedReply (enter p)) encIn (encOption encBool) budget := by
+      ComputableInSpace (fun p => retainedReply (enter p)) encIn (encSilentOption encBool)
+        budget := by
   intro encIn enc budget enter
   have hentry : ComputableInSpace enter encIn enc budget :=
     retainedInitial_budget encBool encBool (fst encBool encContext) (snd encBool encContext)
@@ -237,7 +238,7 @@ example :
   have hhalt := retainedMachine_halted_inSpace contextEdge start id 0 entry false encBool encBool
     baseline
   have hstep := retainedMachine_next_inSpace contextEdge start id 0 entry false encBool encBool
-    baseline (fst encBool (encProd encNat encNat)) (fst encBool (encOption encBool))
+    baseline (fst encBool (encProd encNat encNat)) (fst encBool (encSilentOption encBool))
     (budget_const true) (of_inO ComputableInDegree.id'.inO_one)
   have hchoice :=
     budget_const (Bs := fun a => (encIn a).length) (encIn := encIn) (encB := encReadChoice)
@@ -274,7 +275,7 @@ example :
       encBool budget baseline id (fun _ => expanded) hcontext hparams
       (fun _ => Nat.le_add_right _ _)
       (fst encBool (encProd encNat encNat)) (budget_const 0)
-      (fst encBool (encOption encBool)) (budget_const true) hid
+      (fst encBool (encSilentOption encBool)) (budget_const true) hid
       (fun _ => hsource) (fun _ => 1)
       (fun _ _ _ _ _ => by simp only [encBool_apply, List.length_singleton, le_refl])
       (fun _ => Nat.le_add_left _ _)
@@ -314,7 +315,7 @@ example :
 
 example :
     let E := encState (Turing.DoubleCounting.BoundedWalk.encState (N := 2) encUnit)
-    ComputableInSpace reply E (encOption encBool) (fun s => (E s).length) :=
+    ComputableInSpace reply E (encSilentOption encBool) (fun s => (E s).length) :=
   reply_inSpace _
 
 private def budget (input : List Bool) : ℕ :=

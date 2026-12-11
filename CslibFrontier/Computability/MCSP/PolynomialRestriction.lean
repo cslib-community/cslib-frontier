@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.KWiseIndependent.Polynomial
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Sampling
 
 /-!
 # Polynomial restrictions with small circuit completions
@@ -28,6 +29,10 @@ determines whether its entry remains free. The next bit supplies the value of a 
   where `m` is the arity, `d` the number of coefficients, and `b` the prefix length.
 * `Cslib.MCSP.complexity_polynomialRestrictions_fill_false_le` gives the corresponding bound
   for a list of rounds, linear in the number of rounds.
+* `Cslib.MCSP.polynomialRestrictions_apply`, `Cslib.MCSP.fill_polynomialRestrictions_append`: how
+  rounds compose.
+* `Cslib.MCSP.dens_filter_polynomialRestrictions_eq_none`: the probability that independent
+  rounds leave an address free.
 -/
 
 public section
@@ -137,6 +142,33 @@ noncomputable def polynomialRestrictions (hm : m ≠ 0) (b : Fin m) :
     polynomialRestrictions (d := d) hm b [] = PartialAssignment.empty := by
   rw [polynomialRestrictions]
 
+/-- A list of rounds fixes a position as the first round that fixes it. -/
+theorem polynomialRestrictions_apply (hm : m ≠ 0) (b : Fin m)
+    (cs : List (Fin d → BinaryField m)) (i : Fin (2 ^ m)) :
+    polynomialRestrictions hm b cs i = cs.findSome? fun c => polynomialRestriction hm c b i := by
+  induction cs with
+  | nil => rw [polynomialRestrictions]; rfl
+  | cons c cs ih =>
+    rw [polynomialRestrictions, List.findSome?_cons, ← ih]
+    dsimp only
+    cases polynomialRestriction hm c b i <;> rfl
+
+/-- A single round is its polynomial restriction. -/
+@[simp] theorem polynomialRestrictions_singleton (hm : m ≠ 0) (b : Fin m)
+    (c : Fin d → BinaryField m) :
+    polynomialRestrictions hm b [c] = polynomialRestriction hm c b := by
+  funext i
+  rw [polynomialRestrictions_apply, List.findSome?_cons]
+  cases polynomialRestriction hm c b i <;> rfl
+
+/-- Later rounds only fix positions that the earlier rounds leave free. -/
+theorem extends_polynomialRestrictions_append (hm : m ≠ 0) (b : Fin m)
+    (cs cs' : List (Fin d → BinaryField m)) :
+    (polynomialRestrictions hm b (cs ++ cs')).Extends (polynomialRestrictions hm b cs) := by
+  intro i v h
+  rw [polynomialRestrictions_apply] at h ⊢
+  rw [List.findSome?_append, h, Option.some_or]
+
 /-- Completion of a composed restriction equals successive completion by its individual rounds,
 with an earlier round taking precedence. -/
 theorem fill_polynomialRestrictions (hm : m ≠ 0) (b : Fin m)
@@ -150,6 +182,14 @@ theorem fill_polynomialRestrictions (hm : m ≠ 0) (b : Fin m)
     funext i
     simp only [PartialAssignment.fill, polynomialRestrictions]
     cases polynomialRestriction hm c b i <;> rfl
+
+/-- Completion after concatenated rounds is completion by the later rounds and then by the earlier
+ones. -/
+theorem fill_polynomialRestrictions_append (hm : m ≠ 0) (b : Fin m)
+    (cs cs' : List (Fin d → BinaryField m)) (x : BitString (2 ^ m)) :
+    (polynomialRestrictions hm b (cs ++ cs')).fill x =
+      (polynomialRestrictions hm b cs).fill ((polynomialRestrictions hm b cs').fill x) := by
+  simp only [fill_polynomialRestrictions, List.foldr_append]
 
 /-- A list of rounds has a zero completion with circuit size at most linear in the number of
 rounds, with an explicit bound accounting for the field evaluations and Boolean selectors. -/
@@ -274,6 +314,27 @@ private theorem polynomialRestrictions_eq_none_iff (hm : m ≠ 0) (b : Fin m)
     rw [polynomialRestrictions]
     simp only [polynomialRestriction, decodeRestrictionWord, List.forall_mem_cons]
     cases keep b (polynomialHashWord hm c ((BitString.equivFin m).symm i)) <;> simp [ih]
+
+/-- With independently sampled seed vectors, `r` rounds all leave a given address free with
+probability `2 ^ (-b.val r)`. -/
+theorem dens_filter_polynomialRestrictions_eq_none (hm : m ≠ 0) (hd : 1 ≤ d) (b : Fin m)
+    (r : ℕ) (i : Fin (2 ^ m)) :
+    Finset.dens {cs : Fin r → Fin d → BinaryField m |
+        polynomialRestrictions hm b (List.ofFn cs) i = none} =
+      (((2 : ℚ≥0) ^ b.val)⁻¹) ^ r := by
+  classical
+  have h : ({cs : Fin r → Fin d → BinaryField m |
+        polynomialRestrictions hm b (List.ofFn cs) i = none} : Finset _) =
+      Fintype.piFinset fun _ : Fin r =>
+        {c | keep b (polynomialHashWord hm c ((BitString.equivFin m).symm i)) = true} := by
+    ext cs
+    simp [polynomialRestrictions_eq_none_iff, List.mem_ofFn]
+  have hone : Finset.dens
+      {c : Fin d → BinaryField m |
+        keep b (polynomialHashWord hm c ((BitString.equivFin m).symm i)) = true} =
+      ((2 : ℚ≥0) ^ b.val)⁻¹ := by
+    rw [← expect_keep_polynomial hm hd b i, Fintype.expect_boole, NNRat.cast_id]
+  rw [h, Fintype.dens_piFinset_const, hone, Fintype.card_fin]
 
 /-- With independently sampled seed vectors, each round keeps a given address with probability
 `2 ^ (-b.val)`. Summing the survival probabilities over the addresses gives the mean free count. -/

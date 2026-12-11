@@ -42,8 +42,8 @@ example (p : α × β) : (eB p.2).length ≤ (encProd eA eB p).length := by
 
 example (b : Bool) (w : List Bool) (x : α) :
     (encProd encBool encBits (b, w)).length = 3 + w.length ∧
-      (encOption eA (some x)).length = (eA x).length + 1 ∧
-      (encOption eA (none : Option α)).length = 0 ∧
+      (encSilentOption eA (some x)).length = (eA x).length + 1 ∧
+      (encSilentOption eA (none : Option α)).length = 0 ∧
       (encSum eA eB (Sum.inl x : α ⊕ β)).length = (eA x).length + 1 := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> enc_len
 

@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.O
 public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.Probability
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -123,7 +124,7 @@ theorem and_two_pow_slotPackShift_lt (b d w : ℕ) (q : Fin (2 ^ b)) :
 
 theorem shiftRight_mul_add_and_eq (x p : ℕ) :
     (x >>> p) * 2 ^ p + (x &&& (2 ^ p - 1)) = x := by
-  rw [Nat.shiftRight_eq_div_pow, Nat.and_two_pow_sub_one_eq_mod, mul_comm, Nat.div_add_mod]
+  simpa only [Nat.one_shiftLeft, Nat.add_comm] using (Nat.mask_split_pow x p).1
 
 /-- Extract the `d`-bit value at slot `q : Fin (2 ^ b)` from a packed array starting at `arrBase`.
 -/

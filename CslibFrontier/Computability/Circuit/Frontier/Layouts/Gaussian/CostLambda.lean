@@ -15,16 +15,13 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Hilbert-space two-cap bound on `cost_λ` and `U₂` Gaussian coefficients
@@ -572,17 +569,9 @@ private theorem logb_two_three_bounds :
     (3 / 2 : ℝ) ≤ Real.logb 2 3 ∧ Real.logb 2 3 ≤ 149 / 94 := by
   constructor
   · rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]
-    have hsq : ((2 : ℝ) ^ (3 / 2 : ℝ)) ^ 2 ≤ (3 : ℝ) ^ 2 := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      norm_num
-    nlinarith [Real.rpow_nonneg (by norm_num : (0 : ℝ) ≤ 2) (3 / 2 : ℝ)]
+    real_log [show (2 : ℝ) ^ 3 ≤ 3 ^ 2 by norm_num]
   · rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]
-    have hpow : (3 : ℝ) ^ (94 : ℕ) ≤ ((2 : ℝ) ^ (149 / 94 : ℝ)) ^ (94 : ℕ) := by
-      rw [← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul (by norm_num)]
-      norm_num
-    by_contra! hlt
-    have := pow_lt_pow_left₀ hlt (Real.rpow_nonneg (by norm_num) _) (by norm_num : 94 ≠ 0)
-    linarith
+    real_log [show (3 : ℝ) ^ 94 ≤ 2 ^ 149 by norm_num]
 
 /-- Convex-mix clean-pair bound at `λ = log₂ 3 - 1`:
 `(2 - 2λ) · (269265 / 1000000) + (2λ - 1) · (2 gaussianCoefficient) ≤ 271212 / 1000000`. -/
@@ -677,20 +666,13 @@ theorem u2CubicPairBound_gaussian :
     refine ((measureReal_union_le _ _).trans (add_le_add ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add h1 h2)) h3')) h4)).trans_eq ?_
     ring
-  have hWin_le (i : ℕ) (_ : i < K) : P_meas.real (deviation (winEv i) c) ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_edgeScoreEvent_le hloop h3 q R
-      (measurableSet_Ico : MeasurableSet (Ico (grid i) (grid i + δ))) hcpos
-  have hLo_le : P_meas.real (deviation (edgeScoreEvent G q R (· < -T)) c) ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_edgeScoreEvent_le hloop h3 q R
-      (measurableSet_Iio : MeasurableSet (Iio (-T))) hcpos
-  have hHi_le : P_meas.real (deviation (edgeScoreEvent G q R (T ≤ ·)) c) ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_edgeScoreEvent_le hloop h3 q R
-      (measurableSet_Ici : MeasurableSet (Ici T)) hcpos
-  have hsmall : K * ((11 / 2) * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2) +
-      3 / 2 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 < 1 := by
-    convert mul_div_mul_sq_lt_one hε.ne' hhpos hlarge using 1
-    dsimp only [c]; ring
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_grid_bounds hCost_le hWin_le hLo_le hHi_le hsmall
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
+    (T := T) (ε := ε) (K := K) (D := D) (C := 11 / 2) (costDev := badCost)
+    (edgeDev := fun s => deviation (edgeScoreEvent G q R (· ∈ s)) c)
+    (by norm_num) (by positivity) hε (by
+      convert hlarge using 1
+      ring) hCost_le
+    (fun hs => measureReal_deviation_edgeScoreEvent_le hloop h3 q R hs hcpos)
   have unit (e : E) : ‖edgeVector G q R e‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith only [hρ_lo]) hρ_ker e
   set lam := Real.logb 2 3 - 1
@@ -757,7 +739,7 @@ theorem u2CubicPairBound_gaussian :
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
     have hBc := hdev_lt hnm.1.2 fun e => by
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
-    have hW := ncard_lt_of_notMem_deviation hnm.2
+    have hW := ncard_lt_of_notMem_deviation (A := winEv i) hnm.2
     have hWmean : ∑ e, P_meas.real (winEv i e) ≤ 3 / 2 * h * (δ / √(2 * π)) := by
       refine (Finset.sum_le_sum fun e _ =>
         measureReal_window_le (unit e) (grid i) hδpos.le).trans_eq ?_

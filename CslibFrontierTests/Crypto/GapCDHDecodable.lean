@@ -127,7 +127,7 @@ example {F : DecodablePrimeOrderGroupFamily} :
       DecodablePrimeOrderGroupFamily.encDHKEMEncapsOutput
       (fun p => F.dhKEMEncapsWordProb id p.1 p.2.1 p.2.2) ∧
     IsOraclePPTOn (encProd encUnary (encProd F.encDesc (encProd encNat encBits)))
-      (encOption encBits)
+      (encSilentOption encBits)
       (fun p => F.dhKEMDecapsWordOracle id p.1 p.2.1 p.2.2.1 p.2.2.2) :=
   ⟨F.isPPTOn_dhKEMKeyGenWordProb (by polytime) (by polytime),
    F.isOraclePPTOn_dhKEMEncapsWordProb ComputableInPolyTime.id'

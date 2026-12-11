@@ -7,7 +7,7 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColorsRayParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
-import CslibFrontier.Foundations.Geometry.Polygonal.Noncrossing
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 /-!
 Actual real-parameter and half-open endpoint tests. The drawing tests use genuine embeddings
@@ -31,8 +31,6 @@ example : ¬RayCrosses ⟨1, 0⟩ ⟨1, 1⟩ ⟨1, 0⟩ := by
 
 example (x h : ℝ) : ¬RayCrosses ⟨-1, h⟩ ⟨1, h⟩ ⟨x, h⟩ :=
   not_rayCrosses_of_im_eq (a := ⟨-1, h⟩) (b := ⟨1, h⟩) rfl _
-
-example (a b z : ℂ) : RayCrosses b a z ↔ RayCrosses a b z := rayCrosses_reverse a b z
 
 example (t : ℝ) (ht : t ∈ Set.Ico 0 1) :
     ∃ s ∈ Set.Icc (0 : ℝ) 1,

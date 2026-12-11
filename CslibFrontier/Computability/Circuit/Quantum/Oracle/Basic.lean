@@ -32,6 +32,7 @@ are separate from the gate action formalized here.
 
 * `Cslib.Quantum.queryRegisters`: split a register into query, response and unused wires.
 * `Cslib.Quantum.xorQuery`: the placed coherent XOR-query gate.
+* `Cslib.Quantum.queryPerm`: the computational-basis permutation induced by `xorQuery`.
 
 ## Main results
 
@@ -112,18 +113,35 @@ theorem xorQuery_eval_ket (H : (Fin a → Bool) → Fin b → Bool)
   congr 1
   simp [queryRegisters, xorPerm, ← splitEquiv_apply_fst]
 
-private noncomputable def queryPerm (H : (Fin a → Bool) → Fin b → Bool)
+/-- The computational-basis permutation induced by `xorQuery H A`: on a register split by
+`queryRegisters A`, it XORs `H x` into the response wires and leaves the query and workspace
+wires unchanged. -/
+noncomputable def queryPerm (H : (Fin a → Bool) → Fin b → Bool)
     (A : Fin (a + b) ↪ Fin m) : Equiv.Perm (Fin m → Bool) :=
   (queryRegisters A).trans
     ((Equiv.prodCongrRight fun x =>
       Equiv.prodCongr (Equiv.addRight (H x)) (Equiv.refl _)).trans (queryRegisters A).symm)
 
-private theorem queryPerm_involutive (H : (Fin a → Bool) → Fin b → Bool)
+/-- On a split basis string, `queryPerm` XORs `H x` into the response wires and preserves the
+query and workspace wires. -/
+@[simp] theorem queryPerm_queryRegisters_symm (H : (Fin a → Bool) → Fin b → Bool)
+    (A : Fin (a + b) ↪ Fin m) (x : Fin a → Bool) (y : Fin b → Bool)
+    (w : {j // ¬∃ i, A i = j} → Bool) :
+    queryPerm H A ((queryRegisters A).symm (x, y, w)) =
+      (queryRegisters A).symm (x, y + H x, w) := by
+  simp [queryPerm]
+
+/-- `queryPerm` is an involution: XORing `H x` twice restores the original basis string. -/
+theorem queryPerm_involutive (H : (Fin a → Bool) → Fin b → Bool)
     (A : Fin (a + b) ↪ Fin m) : Function.Involutive (queryPerm H A) := by
   intro z
   obtain ⟨⟨x, y, w⟩, rfl⟩ := (queryRegisters A).symm.surjective z
-  apply (queryRegisters A).injective
-  simp [queryPerm, Equiv.prodCongr, Equiv.addRight]
+  simp
+
+/-- Being an involution, `queryPerm` is its own inverse. -/
+@[simp] theorem queryPerm_symm (H : (Fin a → Bool) → Fin b → Bool)
+    (A : Fin (a + b) ↪ Fin m) : (queryPerm H A).symm = queryPerm H A :=
+  Equiv.ext fun z => (Equiv.symm_apply_eq _).mpr (queryPerm_involutive H A z).symm
 
 /-- The query acts by permuting amplitudes, without observing or discarding a query register. -/
 theorem xorQuery_eval_apply (H : (Fin a → Bool) → Fin b → Bool)
@@ -131,16 +149,11 @@ theorem xorQuery_eval_apply (H : (Fin a → Bool) → Fin b → Bool)
     (w : {j // ¬∃ i, A i = j} → Bool) :
     ((xorQuery H A).eval ψ).ofLp ((queryRegisters A).symm (x, y, w)) =
       ψ.ofLp ((queryRegisters A).symm (x, y + H x, w)) := by
-  have hket : ∀ z, (xorQuery H A).eval (ket z) = ket (queryPerm H A z) := by
-    intro z
+  have hket : ∀ z, (xorQuery H A).eval (ket z) = ket (queryPerm H A z) := fun z => by
     obtain ⟨⟨x, y, w⟩, rfl⟩ := (queryRegisters A).symm.surjective z
-    simpa only [queryPerm, Equiv.trans_apply, Equiv.apply_symm_apply,
-      Equiv.prodCongrRight_apply, Equiv.prodCongr_apply, Prod.map_apply,
-      Equiv.coe_addRight, Equiv.refl_apply] using
-      xorQuery_eval_ket H A x y w
-  simpa only [queryPerm, Equiv.trans_apply, Equiv.apply_symm_apply,
-    Equiv.prodCongrRight_apply, Equiv.prodCongr_apply, Prod.map_apply,
-    Equiv.coe_addRight, Equiv.refl_apply] using
+    rw [queryPerm_queryRegisters_symm]
+    exact xorQuery_eval_ket H A x y w
+  simpa only [queryPerm_queryRegisters_symm] using
     (xorQuery H A).eval_apply_of_involutive (queryPerm_involutive H A) hket ψ
       ((queryRegisters A).symm (x, y, w))
 

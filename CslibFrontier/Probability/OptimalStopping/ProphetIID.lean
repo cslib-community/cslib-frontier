@@ -178,23 +178,46 @@ private theorem accept_value_eq (τ : ℝ≥0) (o : ℝ≥0 × Bool) :
     have h' : tieAccept τ o = false := by simpa using h
     simp [h', tsub_eq_zero_of_le hle]
 
+/-- The expected value collected by `tieAccept τ` from one observation `(X, b)` decomposes as
+`τ · P(tieAccept τ) + E[(X - τ)₊]`. -/
+theorem tsum_withCoin_mul_ite_tieAccept (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
+    ∑' o, withCoin coin μ o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) =
+      (τ : ℝ≥0∞) * (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} +
+        ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) := by
+  rw [toOuterMeasure_eq_tsum_bool, ← tsum_withCoin_mul_fst coin μ, ← ENNReal.tsum_mul_left,
+    ← tsum_add]
+  refine tsum_congr fun o => ?_
+  rw [accept_value_eq, mul_add]
+  ring
+
+/-- One-step recurrence for `tieExpectedReward`: either the first observation is accepted, or it
+is rejected and `tieRule τ` continues on the remaining laws. -/
+theorem tieExpectedReward_cons (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) (rest : List (PMF ℝ≥0)) :
+    tieExpectedReward τ coin (μ :: rest) =
+      (∑' o, withCoin coin μ o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)) +
+        (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} *
+          tieExpectedReward τ coin rest := by
+  simp only [tieExpectedReward, List.map_cons, payoff_tieRule, tsum_jointLaw_cons_mul]
+  have hrej : (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} =
+      ∑' o, withCoin coin μ o * (if tieAccept τ o = false then (1 : ℝ≥0∞) else 0) := by
+    simpa only [Bool.not_eq_true'] using
+      toOuterMeasure_eq_tsum_bool (withCoin coin μ) (fun o => !tieAccept τ o)
+  rw [hrej, ← ENNReal.tsum_mul_right, ← tsum_add]
+  refine tsum_congr fun o => ?_
+  cases h : tieAccept τ o <;> simp [tiePayoff, h, tsum_mul_const]
+
 private theorem geom_step (A R : ℝ≥0∞) (n : ℕ) :
     A + R * (A * ∑ i ∈ Finset.range n, R ^ i) = A * ∑ i ∈ Finset.range (n + 1), R ^ i := by
   rw [geom_sum_succ]; ring
 
-private theorem tsum_tiePayoff_replicate (τ : ℝ≥0) (ν : PMF (ℝ≥0 × Bool)) : ∀ n : ℕ,
-    ∑' os, jointLaw (List.replicate n ν) os * tiePayoff τ os =
-      (∑' o, ν o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)) *
-        ∑ i ∈ Finset.range n, (∑' o, ν o * (if tieAccept τ o then 0 else 1)) ^ i
-  | 0 => by simp [tiePayoff]
+private theorem tieExpectedReward_replicate (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
+    ∀ n : ℕ, tieExpectedReward τ coin (List.replicate n μ) =
+      (∑' o, withCoin coin μ o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)) *
+        ∑ i ∈ Finset.range n, ((withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false}) ^ i
+  | 0 => by simp [tieExpectedReward, payoff_nil]
   | n + 1 => by
-      rw [List.replicate_succ, tsum_jointLaw_cons_mul, ← geom_step,
-        ← tsum_tiePayoff_replicate τ ν n, ← ENNReal.tsum_mul_right, ← tsum_add]
-      refine tsum_congr fun o => ?_
-      by_cases h : tieAccept τ o = true
-      · simp only [tiePayoff, h, ↓reduceIte, tsum_mul_const, mul_zero, zero_mul, add_zero]
-      · have h' : tieAccept τ o = false := by simpa using h
-        simp only [tiePayoff, h', Bool.false_eq_true, ↓reduceIte, mul_one, zero_add, mul_zero]
+      rw [List.replicate_succ, tieExpectedReward_cons, tieExpectedReward_replicate τ coin μ n,
+        geom_step]
 
 private theorem geom_identity {p r : ℝ≥0∞} (h : p + r = 1) (n : ℕ) :
     p * ∑ i ∈ Finset.range n, r ^ i + r ^ n = 1 := by
@@ -213,31 +236,23 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (μ : PMF ℝ≥0) (τ : ℝ≥
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
   set ν := withCoin coin μ with hν
-  set p := ∑' o, ν o * (if tieAccept τ o then (1 : ℝ≥0∞) else 0) with hp_def
-  set r := ∑' o, ν o * (if tieAccept τ o then (0 : ℝ≥0∞) else 1) with hr_def
+  set p := ν.toOuterMeasure {o | tieAccept τ o = true} with hp_def
+  set r := ν.toOuterMeasure {o | tieAccept τ o = false} with hr_def
   set A := ∑' o, ν o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) with hA_def
   set B := ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) with hB_def
-  have hp : p = (n : ℝ≥0∞)⁻¹ := by rw [← hacc, toOuterMeasure_eq_tsum_bool]
   have hpr : p + r = 1 := by
-    rw [hp_def, hr_def, ← tsum_add, ← ν.tsum_coe]
+    have hr' : r = ∑' o, ν o * (if tieAccept τ o = false then (1 : ℝ≥0∞) else 0) := by
+      simpa only [Bool.not_eq_true'] using toOuterMeasure_eq_tsum_bool ν (fun o => !tieAccept τ o)
+    rw [hp_def, toOuterMeasure_eq_tsum_bool, hr', ← tsum_add, ← ν.tsum_coe]
     refine tsum_congr fun o => ?_
-    by_cases h : tieAccept τ o = true <;> simp [h]
-  have hpne : p ≠ ⊤ := by rw [hp]; exact ENNReal.inv_ne_top.mpr (by exact_mod_cast hn.ne')
+    cases tieAccept τ o <;> simp
+  have hpne : p ≠ ⊤ := by rw [hacc]; exact ENNReal.inv_ne_top.mpr (by exact_mod_cast hn.ne')
   have hr : r = 1 - (n : ℝ≥0∞)⁻¹ := by
-    rw [← hp]; exact ENNReal.eq_sub_of_add_eq hpne (by rw [add_comm]; exact hpr)
-  have hE : tieExpectedReward τ coin (List.replicate n μ) =
-      A * ∑ i ∈ Finset.range n, r ^ i := by
-    rw [tieExpectedReward, List.map_replicate, ← tsum_tiePayoff_replicate]
-    exact tsum_congr fun os => by rw [payoff_tieRule]
-  have hA : A = τ * p + B := by
-    rw [hA_def, hp_def, hB_def, ← tsum_withCoin_mul_fst coin μ, ← ENNReal.tsum_mul_left,
-      ← tsum_add]
-    refine tsum_congr fun o => ?_
-    rw [accept_value_eq, mul_add]
-    ring
+    rw [← hacc]; exact ENNReal.eq_sub_of_add_eq hpne (by rw [add_comm]; exact hpr)
+  have hA : A = τ * p + B := tsum_withCoin_mul_ite_tieAccept τ coin μ
   have hM : expectedMax (List.replicate n μ) ≤ n * A := by
     have hnp : (n : ℝ≥0∞) * p = 1 :=
-      by rw [hp]; exact ENNReal.mul_inv_cancel (by exact_mod_cast hn.ne') (by simp)
+      by rw [hacc]; exact ENNReal.mul_inv_cancel (by exact_mod_cast hn.ne') (by simp)
     calc expectedMax (List.replicate n μ) ≤ τ + n * B := expectedMax_replicate_le τ μ n
       _ = n * A := by
         rw [hA]
@@ -246,9 +261,9 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (μ : PMF ℝ≥0) (τ : ℝ≥
   have hgeom : 1 - r ^ n = p * ∑ i ∈ Finset.range n, r ^ i :=
     ENNReal.sub_eq_of_eq_add (ENNReal.pow_ne_top (ne_top_of_le_ne_top ENNReal.one_ne_top
       (by rw [← hpr]; exact le_add_self))) (geom_identity hpr n).symm
-  rw [hE, ← hr, hgeom]
+  rw [tieExpectedReward_replicate, ← hr, hgeom]
   have hnp : p * (n : ℝ≥0∞) = 1 := by
-    rw [hp]; exact ENNReal.inv_mul_cancel (by exact_mod_cast hn.ne') (by simp)
+    rw [hacc]; exact ENNReal.inv_mul_cancel (by exact_mod_cast hn.ne') (by simp)
   calc p * (∑ i ∈ Finset.range n, r ^ i) * expectedMax (List.replicate n μ)
       ≤ p * (∑ i ∈ Finset.range n, r ^ i) * (n * A) := by gcongr
     _ = (p * n) * (A * ∑ i ∈ Finset.range n, r ^ i) := by ring

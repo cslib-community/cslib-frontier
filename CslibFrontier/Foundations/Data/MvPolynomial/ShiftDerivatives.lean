@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Derivative values as coefficients of a shift
@@ -51,7 +51,6 @@ theorem totalDegree_shift_le [CommSemiring A] [Algebra R A]
   have hshift : shift z F = aeval (R := A) (fun i => X i + C (z i)) (F.map (algebraMap R A)) := by
     simp only [shift, aeval_def, eval₂_map]
     rfl
-  exact hshift ▸ (totalDegree_aeval_le (fun i => (totalDegree_add _ _).trans
-    (max_le (totalDegree_X_le i) (by simp))) _).trans (totalDegree_map_le _ _)
+  exact hshift ▸ (totalDegree_aeval_le (fun _ => by total_degree) _).trans (totalDegree_map_le _ _)
 
 end MvPolynomial

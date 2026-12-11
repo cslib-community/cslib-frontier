@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Finset.Expect
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.Data.Finset.Variance
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -89,17 +90,29 @@ theorem expect_sq_sub_expect_update_le {ι Y A : Type*} [Fintype ι] [DecidableE
         exact le_add_of_nonneg_right (expect_nonneg fun _ _ ↦ sq_nonneg _)
     _ = 𝔼 p, (f p - G p) ^ 2 := expect_congr rfl fun p _ ↦ by ring
 
-universe u
+universe u v
 
 variable {A : Type u} [Fintype A] [Nonempty A]
 
 /-- **The Efron–Stein inequality** for a uniformly random tuple `w : Fin n → A` and a spectator
 `y`: the second moment of `f` about its average over `w` is at most the sum over the coordinates
-`i` of the second moments of `f` about its averages over `w i`. The spectator lives in the
-universe of `A`, so that the induction can absorb coordinates into it. -/
-theorem expect_sq_sub_expect_le_sum_expect_sq_sub_update {n : ℕ} {Y : Type u} [Fintype Y]
+`i` of the second moments of `f` about its averages over `w i`. -/
+theorem expect_sq_sub_expect_le_sum_expect_sq_sub_update {n : ℕ} {Y : Type v} [Fintype Y]
     (f : Y × (Fin n → A) → ℝ) :
     𝔼 p, (f p - 𝔼 w, f (p.1, w)) ^ 2 ≤ ∑ i, 𝔼 p, (f p - 𝔼 a, f (p.1, update p.2 i a)) ^ 2 := by
+  suffices hmain : ∀ {n : ℕ} {Y : Type (max u v)} [Fintype Y] (f : Y × (Fin n → A) → ℝ),
+      𝔼 p, (f p - 𝔼 w, f (p.1, w)) ^ 2 ≤ ∑ i, 𝔼 p, (f p - 𝔼 a, f (p.1, update p.2 i a)) ^ 2 by
+    have h := hmain (Y := ULift.{u} Y) (fun p => f (p.1.down, p.2))
+    have hL : 𝔼 p : ULift.{u} Y × (Fin n → A),
+        (f (p.1.down, p.2) - 𝔼 w, f (p.1.down, w)) ^ 2 =
+        𝔼 p : Y × (Fin n → A), (f p - 𝔼 w, f (p.1, w)) ^ 2 :=
+      Fintype.expect_equiv (Equiv.ulift.prodCongr (Equiv.refl _)) _ _ fun _ => rfl
+    have hR (i : Fin n) : 𝔼 p : ULift.{u} Y × (Fin n → A),
+        (f (p.1.down, p.2) - 𝔼 a, f (p.1.down, update p.2 i a)) ^ 2 =
+        𝔼 p : Y × (Fin n → A), (f p - 𝔼 a, f (p.1, update p.2 i a)) ^ 2 :=
+      Fintype.expect_equiv (Equiv.ulift.prodCongr (Equiv.refl _)) _ _ fun _ => rfl
+    simpa only [hL, hR] using h
+  intro n Y _ f
   induction n generalizing Y with
   | zero =>
     have h (p : Y × (Fin 0 → A)) : (p.1, default) = p := Prod.ext rfl (Subsingleton.elim _ _)
@@ -147,23 +160,12 @@ theorem expect_sq_sub_expect_le_sum_expect_sq_sub_update {n : ℕ} {Y : Type u} 
           𝔼 p, (f p - 𝔼 b, f (p.1, update p.2 0 b)) ^ 2 := add_le_add (ih g) hhead
       _ = _ := by rw [add_comm]; simp only [htail]
 
-private theorem expect_expect_sq_sub_eq {R : Type*} [Fintype R] [Nonempty R] (f : R → ℝ) :
-    (𝔼 x, 𝔼 y, (f x - f y) ^ 2) = 2 * (𝔼 x, (f x - 𝔼 y, f y) ^ 2) := by
-  have h (y : R) : (𝔼 x, (f x - f y) ^ 2) =
-      (𝔼 x, (f x - 𝔼 z, f z) ^ 2) + (f y - 𝔼 z, f z) ^ 2 := by
-    rw [expect_sub_sq_eq f]
-    ring
-  rw [expect_comm]
-  simp only [h, expect_add_distrib, Fintype.expect_const]
-  ring
-
 /-- The mean square distance between independent uniform tuples is bounded by the sum of
 the mean square distances for resampling one coordinate at a time. -/
 theorem expect_expect_sq_sub_le_sum_expect_expect_sq_sub_update {n : ℕ}
     (f : (Fin n → A) → ℝ) :
     (𝔼 u, 𝔼 v, (f u - f v) ^ 2) ≤ ∑ i, 𝔼 u, 𝔼 a, (f u - f (update u i a)) ^ 2 := by
-  have h := expect_sq_sub_expect_le_sum_expect_sq_sub_update
-    (Y := ULift.{u} Unit) (fun p => f p.2)
+  have h := expect_sq_sub_expect_le_sum_expect_sq_sub_update (Y := Unit) (fun p => f p.2)
   simp only [expect_prod_type, expect_unique] at h
   have hlocal (i : Fin n) :
       (𝔼 u, 𝔼 a, (f u - f (update u i a)) ^ 2) =

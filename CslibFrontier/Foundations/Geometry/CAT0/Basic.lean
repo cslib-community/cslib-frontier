@@ -28,8 +28,9 @@ class is used only through the CN inequality. Complete real inner product spaces
 This file states the midpoint condition through the inequality that characterizes the point at
 fraction `t` on a geodesic,
 `|zb|² ≤ (1 − t)|zx|² + t|zv|² − t(1 − t)|xv|²` (`Cslib.CAT0.IsPointAt`), and the variance
-inequality of barycenters (`Cslib.CAT0.IsBarycenter`). Both predicates make sense in every metric
-space; the facts that need the CAT(0) inequality are in `Cslib.CAT0.Toolkit`.
+inequality of barycenters (`Cslib.CAT0.IsBarycenter`). The point condition and its distance
+estimates apply in pseudometric spaces. The facts that need the CAT(0) inequality are in
+`Cslib.CAT0.Toolkit`.
 
 The material comes from the formalization of *VP ≠ VNP over every field* [AnthropicVPVNP2026],
 modules `Nc.Cat.Core` and `Nc.Cat.Prod`.
@@ -46,7 +47,9 @@ modules `Nc.Cat.Core` and `Nc.Cat.Prod`.
 
 * `Cslib.CAT0.IsPointAt.dist_left`, `Cslib.CAT0.IsPointAt.dist_right`: the point at fraction `t`
   has distances `t|xv|` and `(1 − t)|xv|`; `Cslib.CAT0.IsPointAt.eq_of_dist`: it is the only
-  point with these distances.
+  point with these distances in a metric space.
+* `Cslib.CAT0.IsPointAt.dist_mid_mid_le`, `Cslib.CAT0.IsPointAt.dist_mid_mid_le_add`:
+  distance estimates between CN midpoints.
 * `Cslib.CAT0.IsBarycenter.unique`: a barycenter of positive total weight is unique.
 * `Cslib.completeCAT0Space_iff`: the class unfolded into completeness, the midpoint distances and
   the CN inequality.
@@ -63,9 +66,11 @@ namespace Cslib
 
 namespace CAT0
 
-variable {X : Type*} [MetricSpace X]
-
 /-! ### Points at fraction `t` -/
+
+section PseudoMetric
+
+variable {X : Type*} [PseudoMetricSpace X]
 
 /-- `b` satisfies the inequality of the point at fraction `t` between `x` and `v`:
 `|zb|² ≤ (1 − t)|zx|² + t|zv|² − t(1 − t)|xv|²` for every `z`. -/
@@ -89,6 +94,41 @@ theorem IsPointAt.dist_left {x v b : X} {t : ℝ} (h0 : 0 ≤ t) (h1 : t ≤ 1)
 theorem IsPointAt.dist_right {x v b : X} {t : ℝ} (h0 : 0 ≤ t) (h1 : t ≤ 1)
     (h : IsPointAt x v t b) : dist b v = (1 - t) * dist x v := by
   rw [dist_comm b v, h.symm.dist_left (by linarith) (by linarith), dist_comm v x]
+
+/-- The CN midpoints of two segments with a common endpoint are at most half the distance
+between the other endpoints apart. -/
+theorem IsPointAt.dist_mid_mid_le {a b c m n : X}
+    (hm : IsPointAt a b (1 / 2) m) (hn : IsPointAt a c (1 / 2) n) :
+    dist m n ≤ dist b c / 2 := by
+  have h₁ := hm n
+  have h₂ := hn b
+  rw [dist_comm n a, hn.dist_left (by norm_num) (by norm_num), dist_comm n b] at h₁
+  rw [dist_comm b a] at h₂
+  refine (pow_le_pow_iff_left₀ dist_nonneg (by positivity) two_ne_zero).1 ?_
+  rw [dist_comm m n]
+  nlinarith
+
+/-- The CN midpoints of two segments are at most the mean of the distances between the
+corresponding endpoints apart, given a CN midpoint of the intermediate segment. -/
+theorem IsPointAt.dist_mid_mid_le_add {x y x' y' m m' n : X}
+    (hm : IsPointAt x y (1 / 2) m) (hm' : IsPointAt x' y' (1 / 2) m')
+    (hn : IsPointAt x y' (1 / 2) n) : dist m m' ≤ (dist x x' + dist y y') / 2 := by
+  have hhalf : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
+  have hn' : IsPointAt y' x (1 / 2) n := by simpa only [hhalf] using hn.symm
+  have hm'' : IsPointAt y' x' (1 / 2) m' := by simpa only [hhalf] using hm'.symm
+  linarith [hm.dist_mid_mid_le hn, hn'.dist_mid_mid_le hm'', dist_triangle m n m']
+
+/-- A choice of CN midpoints is jointly 1-Lipschitz in the endpoints with the max product metric. -/
+theorem IsPointAt.lipschitzWith_mid {m : X → X → X} (hm : ∀ x y, IsPointAt x y (1 / 2) (m x y)) :
+    LipschitzWith 1 (Function.uncurry m) := by
+  refine LipschitzWith.of_dist_le_mul fun x y => ?_
+  rw [NNReal.coe_one, one_mul, Prod.dist_eq]
+  refine ((hm x.1 x.2).dist_mid_mid_le_add (hm y.1 y.2) (hm x.1 y.2)).trans ?_
+  linarith [le_max_left (dist x.1 y.1) (dist x.2 y.2), le_max_right (dist x.1 y.1) (dist x.2 y.2)]
+
+end PseudoMetric
+
+variable {X : Type*} [MetricSpace X]
 
 /-- A point with the distances of the point at fraction `t` is that point. -/
 theorem IsPointAt.eq_of_dist {x v b b' : X} {t : ℝ} (h : IsPointAt x v t b)

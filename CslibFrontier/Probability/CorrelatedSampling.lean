@@ -11,7 +11,7 @@ public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Data.Finset.Max
 
@@ -382,14 +382,13 @@ theorem disagree_le (i j : I) :
     ((shared P).toOuterMeasure {l | sample P i l ≠ sample P j l}).toReal ≤
       2 * dist (P i) (P j) := by
   have h := agree_ge (P := P) i j
-  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl (shared P)
-    {l | sample P i l = sample P j l}
+  have hcompl : ((shared P).toOuterMeasure {l | sample P i l ≠ sample P j l}).toReal =
+      1 - ((shared P).toOuterMeasure {l | sample P i l = sample P j l}).toReal :=
+    Cslib.Probability.PMF.toOuterMeasure_toReal_compl (shared P) {l | sample P i l = sample P j l}
   have hδ : 0 ≤ dist (P i) (P j) := dist_nonneg
   have hfrac : 1 - 2 * dist (P i) (P j) ≤ (1 - dist (P i) (P j)) / (1 + dist (P i) (P j)) := by
     rw [le_div_iff₀ (by linarith)]
     nlinarith
-  have : {l | sample P i l = sample P j l}ᶜ = {l | sample P i l ≠ sample P j l} := rfl
-  rw [this] at hcompl
   linarith
 
 end Cells

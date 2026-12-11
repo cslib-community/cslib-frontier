@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 
 /-!
 # From nonnegative integer tables to 0/1 tables

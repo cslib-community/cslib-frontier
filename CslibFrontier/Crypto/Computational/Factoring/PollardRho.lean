@@ -64,6 +64,8 @@ $O(N^{1/4} \cdot \mathrm{polylog}(N))$ running time are not formalised here.
   congruent modulo a proper factor `p ∣ N` yields a nontrivial divisor via `rhoGcd`.
 * `Cslib.Crypto.floyd_cycle_modEq`: Floyd's tortoise-and-hare cycle-detection theorem for
   congruence-compatible walks modulo `p`.
+* `Cslib.Crypto.floyd_rhoFactorLoop_isSome`: under a modulo-`p` collision within the step budget
+  and no modulo-`N` collapse, `rhoFactorLoop` returns a factor.
 
 ## References
 
@@ -87,6 +89,16 @@ def IsNontrivialFactor (N d : ℕ) : Prop :=
 
 instance (N d : ℕ) : Decidable (IsNontrivialFactor N d) :=
   inferInstanceAs (Decidable (d ∣ N ∧ 1 < d ∧ d < N))
+
+/-- A nontrivial factor `d` of `N` splits `N` as `d * (N / d)` with both factors above `1`. -/
+theorem IsNontrivialFactor.factorization {N d : ℕ} (h : IsNontrivialFactor N d) :
+    1 < d ∧ 1 < N / d ∧ d * (N / d) = N := by
+  obtain ⟨hd, hd1, hdN⟩ := h
+  have hmul : d * (N / d) = N := Nat.mul_div_cancel' hd
+  refine ⟨hd1, ?_, hmul⟩
+  by_contra hle
+  have hmul_le : d * (N / d) ≤ d := by simpa using Nat.mul_le_mul_left d (Nat.le_of_not_lt hle)
+  omega
 
 /-- Floyd tortoise-and-hare loop of Pollard's rho factoring algorithm ([KatzLindell2020],
 Section 10.1.2, Algorithm 10.2, p. 369): iterate `(x, y) ↦ (F x, F (F y))` for at most `B` steps
@@ -230,5 +242,25 @@ theorem floyd_cycle_modEq {N p : ℕ} {F : (ZMod N)ˣ → (ZMod N)ˣ}
   simpa only [show i + (L - i % L) = L * (i / L) + L by omega,
     show L * (i / L) + L + L * (i / L + 1) = 2 * (L * (i / L) + L) by rw [Nat.mul_succ]; omega]
     using period (i / L + 1) (L - i % L)
+
+/-- **Floyd guarantee for `rhoFactorLoop`**: if `p ∣ N` (`1 < p`), `F` is congruence-compatible
+modulo `p`, `F` hits a modulo-`p` collision at `i < j ≤ B`, and no step `1 ≤ t ≤ j` collapses
+modulo `N` at a modulo-`p` collision between `F^[t] x₀` and `F^[2 * t] x₀`, then
+`rhoFactorLoop N F B x₀ x₀` returns a factor. -/
+theorem floyd_rhoFactorLoop_isSome {N p B : ℕ} [NeZero N] (hpN : p ∣ N) (hp1 : 1 < p)
+    {F : (ZMod N)ˣ → (ZMod N)ˣ}
+    (hF : ∀ u v : (ZMod N)ˣ,
+      (u : ZMod N).val ≡ (v : ZMod N).val [MOD p] →
+        (F u : ZMod N).val ≡ (F v : ZMod N).val [MOD p])
+    {x₀ : (ZMod N)ˣ} {i j : ℕ} (hij : i < j) (hjB : j ≤ B)
+    (hcoll : (F^[i] x₀ : ZMod N).val ≡ (F^[j] x₀ : ZMod N).val [MOD p])
+    (hneq : ∀ t, 1 ≤ t → t ≤ j →
+      (F^[t] x₀ : ZMod N).val ≡ (F^[2 * t] x₀ : ZMod N).val [MOD p] → F^[t] x₀ ≠ F^[2 * t] x₀) :
+    (rhoFactorLoop N F B x₀ x₀).isSome := by
+  obtain ⟨t, ht1, htj, htmod⟩ := floyd_cycle_modEq hF hij hcoll
+  have hgood := isNontrivialFactor_rhoGcd_of_modEq hpN hp1 (hneq t ht1 htj htmod) htmod
+  rw [Option.isSome_iff_ne_none]
+  exact fun hnone =>
+    (rhoFactorLoop_start_eq_none_iff N F B x₀).mp hnone t ht1 (htj.trans hjB) hgood
 
 end Cslib.Crypto

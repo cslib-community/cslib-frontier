@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import Cslib.Probability.PMF
 public import Mathlib.Data.Nat.Factorial.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.Basic
@@ -128,15 +129,11 @@ theorem one_add_pow_eq_sum (k i : ℕ) :
 private theorem one_add_pow_eq_one_add_mul (k i : ℕ) :
     (1 + (n : ZMod (n ^ (k + 1)))) ^ i =
       1 + n * ((∑ j ∈ Finset.range k, i.choose (j + 1) * n ^ j : ℕ) : ZMod (n ^ (k + 1))) := by
-  rw [one_add_pow_eq_sum, Finset.sum_range_succ', Nat.choose_zero_right, Nat.cast_one, pow_zero,
-    mul_one, add_comm _ (1 : ZMod (n ^ (k + 1)))]
-  congr 1
-  push_cast
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun j _ => by ring
+  sum_ring [one_add_pow_eq_sum, Finset.sum_range_succ', Nat.choose_zero_right, Nat.cast_sum,
+    Nat.cast_mul, Nat.cast_pow]
 
 /-- An element congruent to `1` modulo `n` has `n ^ s`-th power `1` in `ZMod (n ^ (s + 1))`. -/
-private theorem pow_pow_eq_one_of_dvd {s : ℕ} {x : ZMod (n ^ (s + 1))}
+theorem pow_pow_eq_one_of_dvd {s : ℕ} {x : ZMod (n ^ (s + 1))}
     (hx : (n : ZMod (n ^ (s + 1))) ∣ x - 1) : x ^ n ^ s = 1 := by
   have h := dvd_sub_pow_of_dvd_sub hx s
   rw [one_pow, ← Nat.cast_pow, ZMod.natCast_self, zero_dvd_iff, sub_eq_zero] at h
@@ -148,7 +145,7 @@ theorem one_add_pow_pow_eq_one (s : ℕ) : (1 + (n : ZMod (n ^ (s + 1)))) ^ n ^ 
 
 /-- An element of `ZMod (n ^ (s + 1))` whose reduction modulo `n` is `1` is congruent to `1`
 modulo `n`. -/
-private theorem natCast_dvd_sub_one [NeZero n] {s : ℕ} {x : ZMod (n ^ (s + 1))}
+theorem natCast_dvd_sub_one [NeZero n] {s : ℕ} {x : ZMod (n ^ (s + 1))}
     (hx : ZMod.castHom (dvd_pow_self n s.succ_ne_zero) (ZMod n) x = 1) :
     (n : ZMod (n ^ (s + 1))) ∣ x - 1 := by
   have : NeZero (n ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne n)⟩

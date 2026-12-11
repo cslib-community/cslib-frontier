@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomially bounded conjunctions in the polynomial hierarchy
@@ -100,34 +99,20 @@ theorem mem_SigmaP_of_forall_lt {N : α → ℕ}
   | succ k =>
     obtain ⟨p, D, hD, hBD⟩ := mem_SigmaP_succ_iff.mp hB
     let M : α → ℕ := fun a => p.eval (2 * (enc a).length + 1 + N a)
-    have hM : ComputableInPolyTime M enc encUnary :=
-      (ComputableInPolyTime.unary_eval p).comp (by fun_prop)
     let C : Set ((α × List Bool) × ℕ) := {x |
       ((x.1.1, x.2), (((x.1.2.drop (x.2 * M x.1.1)).take (M x.1.1)).take
         (p.eval (encProd enc encUnary (x.1.1, x.2)).length))) ∈ D}
     have hred : PolyTimeReducible (encProd (encProd enc encBits) encUnary)
         (encProd (encProd enc encUnary) encBits) C D :=
-      ⟨_, by
-        have hpair : ComputableInPolyTime
-            (fun x : (α × List Bool) × ℕ => (x.1.1, x.2))
-            (encProd (encProd enc encBits) encUnary) (encProd enc encUnary) := by fun_prop
-        have hm := hM.comp (ComputableInPolyTime.fst (encProd enc encBits) encUnary).fst'
-        exact hpair.prod (((((ComputableInPolyTime.fst _ encUnary).snd').bitsDropWithInput
-          (ComputableInPolyTime.unary_mul.comp
-            ((ComputableInPolyTime.snd _ _).prod hm))).bitsTakeWithInput hm).bitsTakeWithInput
-              ((ComputableInPolyTime.unary_eval p).comp
-                ((ComputableInPolyTime.encoding_length _).comp hpair))),
-        fun _ => Iff.rfl⟩
+      ⟨_, by polytime [M], fun _ => Iff.rfl⟩
     convert mem_SigmaP_of_exists_length (k := k + 1) (by omega)
-      (ComputableInPolyTime.unary_mul.comp (hN.prod hM))
-      (PiP_subset_SigmaP_succ k (mem_PiP_of_forall_lt (hN.comp (.fst enc encBits))
+      (by polytime [M] : ComputableInPolyTime (fun a => N a * M a) enc encUnary)
+      (PiP_subset_SigmaP_succ k (mem_PiP_of_forall_lt
+        (by polytime : ComputableInPolyTime (fun x : α × List Bool => N x.1)
+          (encProd enc encBits) encUnary)
         (hred.mem_PiP hD))) using 1
     ext a
     simp only [Set.mem_ofPred_eq, hBD, C]
-    change (∀ i < N a, ∃ w : List Bool, w.length = p.eval (encProd enc encUnary (a, i)).length ∧
-      ((a, i), w) ∈ D) ↔ ∃ w : List Bool, w.length = N a * M a ∧
-        ∀ i < N a, ((a, i), (((w.drop (i * M a)).take (M a)).take
-          (p.eval (encProd enc encUnary (a, i)).length))) ∈ D
     rw [exists_word_slices (N a) (M a)
       fun i w => ((a, i), w.take (p.eval (encProd enc encUnary (a, i)).length)) ∈ D]
     refine forall₂_congr fun i hi => (List.exists_length_eq_take_iff

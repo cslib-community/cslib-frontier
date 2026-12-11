@@ -151,7 +151,10 @@ half-edges of every cloud as `H` does and carry equality constraints. -/
 def degreeReduce (H : ∀ v, RotationMap (G.Cloud v) D) :
     RegularConstraintGraph (E × Bool) (Unit ⊕ D) α where
   graph := halfEdgeGraph.union (G.cloudGraph H)
-  rel q := q.2.elim (fun _ ↦ bif q.1.2 then flip (G.rel q.1.1) else G.rel q.1.1) fun _ ↦ Eq
+  rel
+    | ((e, false), .inl _) => G.rel e
+    | ((e, true), .inl _) => flip (G.rel e)
+    | (_, .inr _) => Eq
 
 variable {G}
 

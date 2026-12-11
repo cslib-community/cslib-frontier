@@ -63,12 +63,12 @@ The model is the ineffective one: a learner is any function on finite sequences,
 not, and conjectures a language rather than a name (grammar index) for one; the two come to the
 same when effectiveness is not required. Gold's learners output names [Gold1967, §2];
 Angluin's characterization [Angluin1980] concerns effective learners of indexed families of
-recursive languages, which additionally need the telltales to be uniformly enumerable. Neither the
-effective model nor Angluin's theorem is formalized here; `identifiable_iff` is the ineffective
-counterpart of Angluin's condition. A pause lets the empty language have a text; on nonempty
-languages pauses change nothing, since a learner can treat a pause as a repetition of the previous
-string. The strings form an arbitrary type, countable where texts must exist; the words over an
-alphabet are one instance.
+recursive languages, which additionally need the telltales to be uniformly enumerable; that
+effective model is in `CslibFrontier.MachineLearning.InductiveInference.Effective`, and
+`identifiable_iff` is the ineffective counterpart of Angluin's condition. A pause lets the empty
+language have a text; on nonempty languages pauses change nothing, since a learner can treat a
+pause as a repetition of the previous string. The strings form an arbitrary type, countable where
+texts must exist; the words over an alphabet are one instance.
 
 The text-identification framework, telltale characterization, and Gold's theorem in this file are a
 port of `Linglib.Core.Computability.InductiveInference` from Linglib
@@ -187,7 +187,7 @@ theorem exists_content_eq [Countable α] (L : Set α) : ∃ t : Text α, t.conte
   exists_content_eq_of_countable L.to_countable
 
 /-- A prefix-increasing chain of finite sequences of unbounded length has a limit text. -/
-private theorem exists_take_eq (σ : ℕ → List (Option α)) (hpre : ∀ n, σ n <+: σ (n + 1))
+theorem exists_take_eq (σ : ℕ → List (Option α)) (hpre : ∀ n, σ n <+: σ (n + 1))
     (hlen : ∀ n, n ≤ (σ n).length) : ∃ t : Text α, ∀ n, t.take (σ n).length = σ n := by
   have hmono : ∀ {a b}, a ≤ b → σ a <+: σ b := fun {a b} hab ↦ by
     induction b, hab using Nat.le_induction with
@@ -264,14 +264,18 @@ theorem Identifiable.mono {𝓛 𝓜 : Set (Set α)} (h : 𝓛 ⊆ 𝓜) (hm : I
 @[expose] def IsLockingSequence (φ : Learner α) (L : Set α) (σ : List (Option α)) : Prop :=
   content σ ⊆ L ∧ ∀ τ, content τ ⊆ L → φ (σ ++ τ) = L
 
-/-- An ineffective text-learning locking-sequence step (not presented as a verified formalization
-of [BlumBlum1975]; primary source not checked, tracked in #8451): a learner that identifies a
-countable language `L` from text has a locking sequence on `L`, used to derive `exists_isTelltale`
-(after [BlumBlum1975]). Otherwise every finite sequence inside `L` extends inside `L` to one on
-which the learner leaves `L`, and some text for `L` does so infinitely often.
+/-- An ineffective text-learning locking-sequence step, after the locking-sequence lemma of
+[BlumBlum1975] (§4 "Order", the unnumbered Lemma on p. 135 and the Remark on p. 136 before
+Theorem 2): a learner that identifies a countable language `L` from text has a locking sequence on
+`L`, used to derive `exists_isTelltale`. Otherwise every finite sequence inside `L` extends inside
+`L` to one on which the learner leaves `L`, and some text for `L` does so infinitely often.
 
-Stated in this module's ineffective model for languages: learners conjecture languages rather than
-names, texts may contain pauses, and strings form an arbitrary type with `L` countable. -/
+The source's lemma concerns machines identifying partial recursive functions: it finds a finite
+prefix on which the machine keeps the same index under every extension consistent with the
+function, and the Remark uses identification to show that this index computes an extension of the
+function. The proof here uses the same mind-change argument in this module's ineffective model for
+languages: learners conjecture languages rather than names, so the lock fixes the language itself;
+texts may contain pauses; and strings form an arbitrary type with `L` countable. -/
 theorem Identifies.exists_isLockingSequence {φ : Learner α} {L : Set α}
     (h : Identifies φ L) (hL : L.Countable) : ∃ σ, IsLockingSequence φ L σ := by
   by_contra hno

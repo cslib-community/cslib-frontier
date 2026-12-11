@@ -7,21 +7,20 @@ Authors: Stefan Langerman
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Insert
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Context
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Balance
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Allocation
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.ReconnectContext
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Seek
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.Graft
 
 /-!
 # AVL insertion as a structured pointer-machine program
 
-`Structured.insert` is the program of `Insert` written as a structured program. It searches with
-a parent cursor, initializes and attaches one new leaf on a miss, and balances ancestors by
-following parent links in a loop. It meets the same specification `InsertResult`, within
-`105 * height + extra + 20` instructions, against `141 * height + extra + 31` for the flat
-program.
+`Structured.insert` searches with a parent cursor, initializes and attaches one new leaf on a
+miss, and balances ancestors by following parent links in a loop. Comparisons and height operations
+are scalar primitives; ghost contexts appear only in the proof. It meets the specification
+`InsertResult` within `105 * height + extra + 20` instructions.
 
 ## Main definitions
 

@@ -90,6 +90,35 @@ public theorem compareBlock_run (c : Cfg 3 Bool Unit input) {w : ℕ}
   rw [runFrom_progress c t (fun j hj => hw.inside j (by omega))]
   simp [Cfg.Halted, progress]
 
+private theorem word_eq_of_cells {w : ℕ} {a b : List Bool}
+    (ha : a.length ≤ w) (hb : b.length ≤ w)
+    (h : ∀ j : Fin w, tapeOfList a (j.val : ℤ) = tapeOfList b (j.val : ℤ)) : a = b := by
+  apply tapeOfList_injective
+  funext z
+  by_cases hz : 0 ≤ z ∧ z < (w : ℤ)
+  · let j : Fin w := ⟨z.toNat, by omega⟩
+    have hj : (j.val : ℤ) = z := Int.toNat_of_nonneg hz.1
+    rw [← hj]
+    exact h j
+  · rw [(tapeOfList_eq_none_iff _ _).mpr (by omega),
+      (tapeOfList_eq_none_iff _ _).mpr (by omega)]
+
+/-- Comparing a stored word with a template through the template's first blank decides
+exact word equality. The stored word can be longer than the template. -/
+public theorem blocksAgree_words_iff (c : Cfg 3 Bool Unit input) (a b : List Bool)
+    (ha : c.workTapes 0 = tapeOfList a) (hb : c.workTapes 1 = tapeOfList b)
+    (pa : c.workTapePos 0 = 0) (pb : c.workTapePos 1 = 0) :
+    BlocksAgree c (b.length + 1) ↔ a = b := by
+  have he : BlocksAgree c (b.length + 1) ↔ ∀ j : Fin (b.length + 1),
+      tapeOfList a (j.val : ℤ) = tapeOfList b (j.val : ℤ) := by
+    simp only [BlocksAgree, ha, hb, pa, pb, zero_add]
+  rw [he]
+  refine ⟨fun h => ?_, fun h j => by rw [h]⟩
+  have hblank := (h (Fin.last b.length)).trans
+    ((tapeOfList_eq_none_iff _ _).mpr (by simp))
+  have hlen := (tapeOfList_eq_none_iff _ _).mp hblank
+  exact word_eq_of_cells (by simp only [Fin.val_last] at hlen; omega) (by omega) h
+
 /-- For well-sized symbol words, comparing the local tape blocks checks exactly the equality
 of the report and the actual symbol. -/
 public theorem blocksAgree_iff (c : Cfg 3 Bool Unit input) {w : ℕ} {actual report : Option ℕ}
@@ -104,16 +133,8 @@ public theorem blocksAgree_iff (c : Cfg 3 Bool Unit input) {w : ℕ} {actual rep
     exact ⟨hc _ (by positivity) (by exact_mod_cast hj), hr _ (by positivity) (by exact_mod_cast hj)⟩
   constructor
   · intro h
-    apply eSym.injective
-    apply tapeOfList_injective
-    funext z
-    by_cases hz : 0 ≤ z ∧ z < (w : ℤ)
-    · let j : Fin w := ⟨z.toNat, by omega⟩
-      have hj : ((j : ℕ) : ℤ) = z := Int.toNat_of_nonneg hz.1
-      rw [← hj, ← (hoffset j).1, ← (hoffset j).2]
-      exact h j
-    · rw [(tapeOfList_eq_none_iff _ _).mpr (by omega),
-        (tapeOfList_eq_none_iff _ _).mpr (by omega)]
+    exact eSym.injective (word_eq_of_cells ha hb fun j =>
+      (hoffset j).1.symm.trans ((h j).trans (hoffset j).2))
   · intro eq j
     rw [(hoffset j).1, (hoffset j).2, eq]
 

@@ -13,6 +13,7 @@ import CslibFrontier.DataStructure.BTree.WordRAM.CopyUpper
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Proactive Full-Root Split Subprogram (`splitRootCode`)
@@ -134,10 +135,8 @@ theorem splitRootCode_spec {w base capNodes t oldRoot cnt : ℕ} {x : Data 20}
   have hmod₂ : Modifies (Block.mk base (arenaWords t capNodes)).footprint x₁.mem
       (memSplitRoot base t oldRoot cnt x.mem) := by
     intro addr hnot
-    have hb_lo : base + 1 < ar := base_lt_nodeAddr base t (cnt + 1) 0
-    dsimp only [memSplitRoot]
-    repeat rw [Function.update_of_ne fun heq => hnot <| by
-      simp only [Block.mem_footprint, Block.Owns] at heq har_le ⊢; omega]
+    simp only [Block.mem_footprint, Block.Owns] at hnot har_le
+    update_simp [memSplitRoot, base_lt_nodeAddr base t (cnt + 1) 0]
     rw [← hmem₁]
   simpa only [Finset.union_self] using hmod₁.trans hmod₂
 
