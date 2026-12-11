@@ -20,18 +20,26 @@ register_result "kaltofen-single-factor-hensel-bound" where
     { paper := Burgisser2004,
       theorem := "Theorem 1.2 (attributing single-factor Hensel lifting to Kaltofen 1987 and \
         Bürgisser 2000 Theorem 8.14)",
-      locator := "arXiv:1812.06828, Section 1 p. 4 and Appendix pp. 27–29" },
-    { paper := Kaltofen1987, theorem := unverified, locator := unverified },
-    { paper := Burgisser2000, theorem := unverified, locator := unverified }
+      locator := "arXiv:1812.06828v1, Section 1.2 pp. 4–5 and Appendix (Section 6) pp. 27–29" }
   ]
   theorems := [Cslib.Circuits.Arithmetic.kaltofen_factor_bound]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Automated independent agent source and faithfulness audit on 2026-12-11 \
+    (not human review; PR #14468 review comment 7619656250) against open-access Burgisser2004 \
+    (arXiv:1812.06828v1, Section 1.2 Theorem 1.2 pp. 4–5 and Appendix / Section 6 pp. 27–29). \
+    Checked kaltofen_factor_bound, arithCircuitSize, ComputedWithin, polyMulComplexity, and \
+    IsRelPrime; paywalled primary texts of Kaltofen1987 and Burgisser2000 were not directly \
+    inspected."
   scope := "Over any infinite field F and any n-variate factorization f = g ^ e * h with \
     (e : F) ≠ 0 and IsRelPrime g h, proves arithCircuitSize g ≤ C * polyMulComplexity F d ^ 2 * \
     polyMulComplexity F (d * e) * (arithCircuitSize f + n + d * Nat.log 2 e) where \
-    d = g.totalDegree (with absolute constant C = 2000000). Strictly generalizes characteristic \
-    zero (Burgisser2004 Theorem 1.2) to arbitrary characteristic p ∤ e over infinite fields, \
-    avoids assuming superadditivity of polyMulComplexity F by keeping the explicit factor \
-    M(d)^2 * M(d * e), and includes the ambient variable count + n alongside arithCircuitSize f. \
-    Primary texts of Kaltofen1987 and Burgisser2000 were not directly accessible; source \
-    statement checked via open-access Burgisser2004 (arXiv:1812.06828)."
+    d = g.totalDegree (with absolute constant C = 2000000). Scope differences relative to \
+    Burgisser2004 Theorem 1.2 (which attributes the bound to Kaltofen1987 and Burgisser2000 \
+    Theorem 8.14; those paywalled primary texts were not directly inspected): (a) strictly \
+    generalizes characteristic zero to any infinite field with (e : F) ≠ 0; (b) arithCircuitSize \
+    counts used inputs and constants alongside addition/multiplication gates (constant-factor \
+    equivalent to nonscalar/total straight-line complexity); (c) includes the additive ambient \
+    variable count + n alongside arithCircuitSize f; (d) assumes no superadditivity of \
+    polyMulComplexity F, with nested bivariate multiplication and the K ≤ M(d) doubling tally \
+    yielding M(d)^2 * M(d * e) (larger than Burgisser2004's M(d^3 * e) by Θ((log d)^2) when \
+    M(m) = Θ(m log m), and matching it for schoolbook M(m) = Θ(m^2))."

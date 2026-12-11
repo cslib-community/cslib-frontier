@@ -51,7 +51,7 @@ and the inverse affine-shift circuit bound
   of Certain Polynomials*][Kaltofen1987]
 * [P. Bürgisser, *Completeness and Reduction in Algebraic Complexity Theory*][Burgisser2000]
 * [P. Bürgisser, *The Complexity of Factors of Multivariate Polynomials*][Burgisser2004],
-  Theorem 1.2
+  Theorem 1.2 (arXiv:1812.06828v1, Section 1.2 pp. 4–5 and Appendix / Section 6 pp. 27–29)
 -/
 
 public section
@@ -219,7 +219,14 @@ there exists an absolute constant `C ≥ 1` such that over any infinite field `F
 characteristic-zero field with `1 ≤ e`) and `IsRelPrime g h`, setting `d = g.totalDegree`, we have
 `arithCircuitSize g ≤
   C * polyMulComplexity F d ^ 2 * polyMulComplexity F (d * e) * (arithCircuitSize f + n +
-    d * Nat.log 2 e)`. -/
+    d * Nat.log 2 e)`.
+
+Scope relative to [Burgisser2004] Theorem 1.2 (arXiv:1812.06828v1, Section 1.2 pp. 4–5 and
+Appendix pp. 27–29): strictly generalizes characteristic zero to any infinite field with
+`(e : F) ≠ 0`; `arithCircuitSize` counts used inputs and constants alongside `+`/`*` gates;
+includes the additive ambient variable count `+ n`; and requires no superadditivity assumption on
+`polyMulComplexity F`, yielding the explicit factor `M(d)^2 * M(d * e)` (larger than `M(d^3 * e)`
+by `Θ((log d)^2)` when `M(m) = Θ(m log m)`, and matching it for schoolbook `M(m) = Θ(m^2)`). -/
 theorem kaltofen_factor_bound :
     ∃ C : ℕ, 1 ≤ C ∧
       ∀ (F : Type*) [Field F] [Infinite F] {n : ℕ}

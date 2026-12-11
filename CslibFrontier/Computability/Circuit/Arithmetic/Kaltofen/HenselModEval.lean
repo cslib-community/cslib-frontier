@@ -290,7 +290,7 @@ theorem pow_add_mod_two_mul {A : Type*} [CommRing A] {r : ℕ}
 /-- Bridge from `barrettDivRem_inSLP` to `BivarModEq`: if `Q * B + Rem` agrees with `X` on
 `Y`-degrees `< D + D` and `t`-degrees `< M`, with `deg_Y B ≤ D`, `deg_Y Q < D`, `deg_Y Rem < D`,
 and `deg_Y X < D + D`, then `X ≡ Rem (mod (t^M, B))`. -/
-theorem bivarModEq_of_barrettDivRem {A : Type*} [CommRing A] {M D : ℕ}
+private theorem bivarModEq_of_barrettDivRem {A : Type*} [CommRing A] {M D : ℕ}
     {B Q Rem X : Polynomial (Polynomial A)}
     (hB_deg : ∀ j > D, B.coeff j = 0)
     (hQ_tr : truncBivar M D Q = Q)
@@ -438,7 +438,8 @@ private theorem extend_bivar_family {F : Type*} [CommRing F] {m M D stepCost : �
 
 /-- Precompute reduced bivariate images modulo `(t^M, B)` for all `m + 1` lifted variables
 `bivarHomLift α β (MvPolynomial.X k)` in an arithmetic SLP. -/
-theorem bivarHomLiftVars_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {m M D : ℕ}
+private theorem bivarHomLiftVars_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F]
+    {m M D : ℕ}
     {L : List (MvPolynomial (Fin m) F)} (hL : IsArithSLPFrom m id L)
     (hD : 1 ≤ D) (α β : Fin m → F)
     {B W : Polynomial (Polynomial (MvPolynomial (Fin m) F))}
