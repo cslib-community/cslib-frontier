@@ -104,12 +104,15 @@ density `|G|⁻¹ ∑ r, f r y · g (x - r) z`. -/
 @[expose] noncomputable def maskDensity (f : G → X → ℝ) (g : G → Y → ℝ) (x : G) (z : X × Y) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, f r z.1 * g (x - r) z.2
 
+omit [AddGroup G] in
 /-- **The share variance** `|G|⁻¹ ∑ r, (f r y - f̄ y)²` of the leakage densities over a uniform
 share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. By Parseval's identity it is the sum of the
 squares of the nonconstant Walsh–Fourier coefficients of `r ↦ f r y`. -/
 @[expose] noncomputable def shareVariance (f : G → X → ℝ) (y : X) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, (f r y - (Fintype.card G : ℝ)⁻¹ * ∑ s, f s y) ^ 2
 
+omit [AddGroup G] in
+/-- The share variance is nonnegative. -/
 theorem shareVariance_nonneg (f : G → X → ℝ) (y : X) : 0 ≤ shareVariance f y :=
   mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
 
@@ -122,7 +125,6 @@ theorem sq_maskDensity_sub_le (f : G → X → ℝ) (g : G → Y → ℝ) (x x' 
   set c := (Fintype.card G : ℝ)⁻¹
   set fb := c * ∑ s, f s z.1
   set gb := c * ∑ s, g s z.2
-  have hc : 0 ≤ c := by positivity
   have hsum (x : G) (h : G → ℝ) : ∑ r, h (x - r) = ∑ s, h s := (Equiv.subLeft x).sum_comp h
   have hd : maskDensity f g x z - maskDensity f g x' z =
       c * ∑ r, (f r z.1 - fb) * (g (x - r) z.2 - g (x' - r) z.2) := by
