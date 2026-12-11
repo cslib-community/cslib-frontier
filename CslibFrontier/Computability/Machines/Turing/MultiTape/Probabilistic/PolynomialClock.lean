@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
 # Compiling polynomial clocks
@@ -57,7 +58,7 @@ noncomputable def compile (machine : MultiTapePTM k Bool State Oracle)
     (machine.extendTapes (Fin.castAddEmb r)).withClock
 
 /-- A prepared word stays on the last tape when disjoint source tapes are added in front. -/
-theorem embed_budget (input word : List Bool) (state : Option PrepareState) :
+private theorem embed_budget (input word : List Bool) (state : Option PrepareState) :
     MultiTapeTM.embed (Fin.natAddEmb k)
       (wordsCfg input state (Function.update (fun _ => []) (Fin.last r) word) [])
       (fun _ _ => none) (fun _ => 0) =
@@ -78,20 +79,16 @@ theorem embed_budget (input word : List Bool) (state : Option PrepareState) :
   exact h
 
 /-- The preparation phase has halted, with only its last work tape nonempty. -/
-def ready (input word : List Bool) : Config (k + r + 1) Bool PrepareState Oracle input where
+private def ready (input word : List Bool) : Config (k + r + 1) Bool PrepareState Oracle input where
   tapes := wordsCfg input none (Function.update (fun _ => []) (Fin.last (k + r)) word) []
 
 /-- Handoff supplies precisely the initial source configuration and its prepared budget. -/
-theorem start_ready (machine : MultiTapePTM k Bool State Oracle) (input word : List Bool) :
+private theorem start_ready (machine : MultiTapePTM k Bool State Oracle) (input word : List Bool) :
     Sequential.start (machine.extendTapes (Fin.castAddEmb r)).withClock
       (ready (PrepareState := PrepareState) input word) =
       AuxiliaryTape.config ((machine.extendTapes (Fin.castAddEmb r)).initialConfig input)
         (tapeOfList word) 0 false := by
-  refine Config.ext ?_ rfl
-  refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;>
-    refine Fin.lastCases ?_ (fun j => ?_) i <;>
-      simp [Sequential.start, ready, Cfg.withState, wordsCfg, AuxiliaryTape.config,
-        initialConfig, Cfg.init]
+  tm_step [Sequential.start, ready, AuxiliaryTape.config, initialConfig]
 
 /-- The embedded deterministic preparation reaches the exact ready configuration. -/
 theorem prepare_runFrom (prepare : MultiTapeTM (r + 1) Bool PrepareState)

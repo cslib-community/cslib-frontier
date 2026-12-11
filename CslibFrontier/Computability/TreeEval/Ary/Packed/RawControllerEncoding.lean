@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerCorrect
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Tactic.EncLen
 
@@ -29,19 +30,22 @@ namespace Cslib.TreeEval.Ary.Packed.RawController
 
 open Turing.MultiTapeTM
 
-/-- Binary runtime modulus, fan-in and register width. -/
-abbrev encParams : Params ↪ List Bool := encPair encNat (encPair encNat encNat)
+/-- Binary runtime modulus, fan-in and register width, framing `modulus` and `fanIn`. -/
+enc_structure encParams : Params where
+  modulus : encNat, fanIn : encNat, width : encNat
 
-/-- Binary round, child, phase, coefficient and target. -/
-abbrev encFrame : Frame ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encBool (encPair encNat encNat)))
+/-- Binary round, child, phase, coefficient and target, framing the first four fields. -/
+enc_structure encFrame : Frame where
+  round : encNat, child : encNat, undo : encBool, coeff : encNat, target : encNat
 
 /-- One framed bank, one framed continuation stack and the optional call mode. -/
-abbrev encState : State ↪ List Bool :=
-  encPair (encList encNat) (encPair (encList encFrame) (encOption (encPair encNat encNat)))
+enc_structure encState : State where
+  bank : (encList encNat),
+  stack : (encList encFrame),
+  mode : (encSilentOption (encProd encNat encNat))
 
 /-- Runtime parameters stored beside their state, with all framing charged. -/
-abbrev encFullState : Params × State ↪ List Bool := encPair encParams encState
+abbrev encFullState : Params × State ↪ List Bool := encProd encParams encState
 
 variable {p d r b H : ℕ}
 
@@ -49,22 +53,18 @@ variable {p d r b H : ℕ}
 theorem length_paddedResidue_le [NeZero p] (x : ZMod p) :
     (encNat (p + x.val)).length ≤ 2 * p.size := by
   have hp : 0 < p.size := Nat.size_pos.mpr (NeZero.pos p)
-  have hx := ZMod.val_lt x
-  have hpow := Nat.lt_size_self p
   have hfit : p + x.val < 2 ^ (p.size + 1) := by
     rw [pow_succ]
-    omega
+    linarith [ZMod.val_lt x, Nat.lt_size_self p]
   rw [length_encNat_eq_size]
   exact (Nat.size_le.mpr hfit).trans (by omega)
 
 /-- All padded bank entries and their framing are charged once. -/
 theorem length_encBank_ofRegs_le [NeZero p] (S : Ary.State (ZMod p) d r) :
-    (encList encNat (ofRegs S)).length ≤ (d + 1) * r * (4 * p.size + 1) := by
-  have hlist := length_encList_le encNat (ofRegs S) (fun v hv => by
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hv
-    exact length_paddedResidue_le _)
-  have heq : 2 * (2 * p.size) + 1 = 4 * p.size + 1 := by omega
-  simpa only [length_ofRegs, heq] using hlist
+    (encList encNat (ofRegs S)).length ≤ (d + 1) * r * (4 * p.size + 1) :=
+  (length_encList_le encNat (ofRegs S) fun _ hv => by
+    obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hv
+    exact length_paddedResidue_le _).trans_eq (by rw [length_ofRegs]; ring)
 
 /-- Bits reserved for a single round-bounded frame, independent of register width. -/
 @[expose] def frameSpace (p d : ℕ) : ℕ :=
@@ -85,7 +85,7 @@ theorem length_encFrame_ofFrame_le [NeZero p] (fr : Ary.Iter.Frame (ZMod p) d)
   omega
 
 private theorem encMode_ofMode [NeZero p] (mode : Ary.Iter.Mode (ZMod p) d) :
-    encOption (encPair encNat encNat) (ofMode mode) =
+    encSilentOption (encProd encNat encNat) (ofMode mode) =
       Ary.Iter.encMode (Ary.Iter.encField p) mode := by
   cases mode <;> rfl
 
@@ -93,12 +93,12 @@ private theorem encMode_ofMode [NeZero p] (mode : Ary.Iter.Mode (ZMod p) d) :
 @[expose] def fullSpaceBound (p d r H : ℕ) : ℕ :=
   2 * ((d + 1) * r * (4 * p.size + 1)) +
     2 * (H * (2 * frameSpace p d + 1)) +
-    2 * (encParams (p, d, r)).length + 2 * p.size + (d + 1).size + 5
+    2 * (encParams ⟨p, d, r⟩).length + 2 * p.size + (d + 1).size + 5
 
 /-- The raw encoding charges the padded physical bank and every continuation separator. -/
 theorem length_encFullState_ofCfg_le [NeZero p] (q : Ary.Iter.Cfg (ZMod p) d r)
     (hq : Ary.Iter.ControlBounds H (p - 1) q) :
-    (encFullState ((p, d, r), ofCfg q)).length ≤ fullSpaceBound p d r H := by
+    (encFullState (⟨p, d, r⟩, ofCfg q)).length ≤ fullSpaceBound p d r H := by
   have hbank := length_encBank_ofRegs_le q.regs
   have hstack := length_encList_le encFrame (q.stack.map ofFrame) (fun raw hraw => by
     obtain ⟨fr, hfr, heq⟩ := List.mem_map.mp hraw
@@ -108,9 +108,10 @@ theorem length_encFullState_ofCfg_le [NeZero p] (q : Ary.Iter.Cfg (ZMod p) d r)
   have hmode := Ary.Iter.length_encMode_le (Ary.Iter.encField p) q.mode
     (Ary.Iter.length_encField_le p)
   rw [← encMode_ofMode] at hmode
-  simp only [encFullState, encState, ofCfg, length_encPair, List.length_map] at *
+  simp only [encFullState, encState_apply, encStateFields, ofCfg, length_encProd,
+    List.length_map] at *
   unfold fullSpaceBound
-  enc_len [encParams, length_encNat_eq_size]
+  enc_len [encParams_apply, encParamsFields, length_encNat_eq_size]
 
 /-- Every physical raw prefix has the bound when its actual external replies meet the
 controller's explicit contracts. No unit enumeration is stored in the raw state. -/
@@ -124,7 +125,7 @@ theorem length_encFullState_iterate_root_le [Fact p.Prime] (hd : 0 < d)
       (answer (ofCfg
         (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n))))
     (n : ℕ) :
-    (encFullState ((p, d, r),
+    (encFullState (⟨p, d, r⟩,
       (fun raw => step p d r (answer raw) raw)^[n]
         (ofCfg (Ary.Iter.initialCfg S c t)))).length ≤ fullSpaceBound p d r H := by
   have hbounds (j : ℕ) : Ary.Iter.ControlBounds H (p - 1)
@@ -151,13 +152,10 @@ theorem length_encBank_packed_le (hd : 0 < d) (hb : 0 < b)
 private theorem selected_parameter_sizes (hd : 0 < d) (hb : 0 < b) :
     d.size ≤ chunkWidth d b ∧ (chunkCount d b).size ≤ chunkWidth d b ∧
       (d + 1).size ≤ chunkWidth d b + 2 := by
-  have hdle : d ≤ d * b := Nat.le_mul_of_pos_right d hb
-  have hble : b ≤ d * b := by nlinarith
-  have hdsize := Nat.size_le_size hdle
-  have hrsize := Nat.size_le_size ((chunkCount_le hd hb).trans hble)
+  have hdsize := Nat.size_le_size (Nat.le_mul_of_pos_right d hb)
+  have hrsize := Nat.size_le_size ((chunkCount_le hd hb).trans (Nat.le_mul_of_pos_left b hd))
   have hsucc := Turing.MultiTapeTM.length_encNat_add_le_add d 1
-  have hone : (encNat 1).length = 1 := rfl
-  simp only [hone, length_encNat_eq_size, chunkWidth] at *
+  simp only [show (encNat 1).length = 1 from rfl, length_encNat_eq_size, chunkWidth] at *
   omega
 
 /-- Explicit selected-parameter accounting for the runtime header, padded bank and stack. -/
@@ -175,9 +173,9 @@ theorem fullSpaceBound_packed_le (hd : 0 < d) (hb : 0 < b) :
     unfold frameSpace
     omega
   have hstack := Nat.mul_le_mul_left H hframe
-  have hmeta : 2 * (encParams (fieldModulus d b, d, chunkCount d b)).length +
+  have hmeta : 2 * (encParams ⟨fieldModulus d b, d, chunkCount d b⟩).length +
       2 * (fieldModulus d b).size + (d + 1).size + 5 ≤ 20 * chunkWidth d b + 30 := by
-    enc_len [encParams, length_encNat_eq_size]
+    enc_len [encParams_apply, encParamsFields, length_encNat_eq_size]
   unfold fullSpaceBound
   calc
     _ ≤ 2 * ((d + 1) * (17 * (b + chunkWidth d b))) +

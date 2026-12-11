@@ -377,12 +377,12 @@ private lemma computed_detector_zero (HP : FourthRootHierarchyParams 16 1 16 32 
   norm_num
 
 private lemma large_Kc (HP : FourthRootHierarchyParams 16 1 16 32 8) :
-    5 < ⌈4 * (1 + 32 * HP.R)⌉₊ := by
+    5 < HP.incomingCap := by
   have hr := HP.R_rank
   have hj : (1:ℝ) ≤ HP.J := by exact_mod_cast HP.J_pos
   have hc := Nat.le_ceil (4 * (1 + 32 * HP.R))
   norm_num only [one_mul] at hr
-  have : (5:ℝ) < ⌈4 * (1 + 32 * HP.R)⌉₊ := by linarith
+  have : (5:ℝ) < HP.incomingCap := by linarith
   exact_mod_cast this
 
 -- Incoming preparation really reads the completed, source-dependent RAW table.
@@ -683,9 +683,9 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (ε : ℝ) (hε : 0 < ε) 
         ⟨.row 0 (.pilotNormalized ⟨0, HP.k_pos⟩), gridChannel roles.source 1 [1],
           gridChannel roles.terminal 0 [2, 3], gridChannel roles.terminal 0 [2, 3]⟩
         (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ HP.toHierarchyParams.atomCutoff
-        HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (fun _ => base)
+        HP.γ HP.K HP.incomingCap (fun _ => base)
         (fun σ => correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.K
-          ⌈4 * (1 + 32 * HP.R)⌉₊ (rate 0) base (polynomialPrepCutoff4 HP.θ) HP.ρ
+          HP.incomingCap (rate 0) base (polynomialPrepCutoff4 HP.θ) HP.ρ
           {x | source σ x}
           {y | Y roles.terminal (side 5 0) (CopyPadding.identifier 1 [2, 3]) σ y})
         (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP 1 roles 1 0 [1] [2, 3] base)))

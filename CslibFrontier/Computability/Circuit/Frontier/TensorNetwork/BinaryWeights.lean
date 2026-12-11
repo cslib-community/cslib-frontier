@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryD
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightBounds
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedBoundedDegree
 public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exact native contraction of large natural weights
@@ -45,7 +46,7 @@ open ExplicitTensorNetwork
 
 /-- The native input encoding: a binary row count and the existing explicit natural network. -/
 abbrev encInput : ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encPair encNat ExplicitTensorNetwork.encExplicitNetwork
+  encProd encNat ExplicitTensorNetwork.encExplicitNetwork
 
 /-- Derived precision and truncation order from the table bit bound. -/
 @[expose] def input (x : ℕ × ExplicitTensorNetwork ℕ) :
@@ -55,26 +56,19 @@ abbrev encInput : ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
 
 theorem input_polyTime :
     ComputableInPolyTime input encInput (encTrunc (encList encNat)) := by
-  have hG : ComputableInPolyTime (fun x : ℕ × ExplicitTensorNetwork ℕ => x.2)
-      encInput (DescribedNetwork.encDescribed (encList encNat)) := ComputableInPolyTime.snd _ _
-  have hB := binaryTableBound_polyTime.comp hG
-  have hM := DescribedNetwork.numEdges_polyTime.comp hG
-  have hV := (ComputableInPolyTime.length_list _).comp
-    (DescribedNetwork.vertices_polyTime.comp hG)
-  have hS := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hB)
-  have hP := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_add' hM (ComputableInPolyTime.unary_mul' hV hS))
-    (ComputableInPolyTime.const 1)
-  have hL := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_sub' hB (ComputableInPolyTime.const 1)) hV)
-    (ComputableInPolyTime.const 1)
-  exact hP.prod (hL.prod ComputableInPolyTime.id')
+  change ComputableInPolyTime input
+    (encProd encNat (DescribedNetwork.encDescribed (encList encNat))) _
+  have _ := binaryTableBound_polyTime
+  have _ : ComputableInPolyTime binaryTableBound
+      (DescribedNetwork.encDescribed (encList encNat)) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp binaryTableBound_polyTime
+  polytime [input, encTrunc, ExplicitTensorNetwork.binaryPrecision,
+    ExplicitTensorNetwork.binaryDegreeBound]
 
 /-- The fixed polynomial-time binary-digit entry evaluator. -/
 @[expose] noncomputable def entryCertificate :
     NativeCertificate (fun q : List ℕ × List Bool => binaryEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) :=
+      (encProd (encList encNat) encBits) (encList encNat) :=
   NativeCertificate.ofPolyTime binaryEntry_polyTime
 
 /-- Exact natural contraction. The degree parameter selects a finite-size fallback only;
@@ -115,8 +109,8 @@ theorem certificate_bound (k C D d : ℕ) :
   obtain ⟨hT, hS⟩ := hK₁ (r, G)
     (2 ^ (K₀ * G.numEdges / Nat.sqrt (Nat.log 2 G.numEdges))) Nat.one_le_two_pow ht hs'
   have hpoly : K₁ * ((encInput (r, G)).length + 1) ^ K₁ ≤
-      (K₀ + K₁) * ((encInput (r, G)).length + 1) ^ (K₀ + K₁) :=
-    Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (by omega) (by omega))
+      (K₀ + K₁) * ((encInput (r, G)).length + 1) ^ (K₀ + K₁) := by
+    gcongr <;> omega
   have hpow : 2 ^ (K₀ * G.numEdges / Nat.sqrt (Nat.log 2 G.numEdges)) ≤
       2 ^ ((K₀ + K₁) * G.numEdges / Nat.sqrt (Nat.log 2 G.numEdges)) :=
     Nat.pow_le_pow_right (by norm_num)

@@ -47,8 +47,8 @@ indistinguishability and simulation notions are in
 * `Cslib.Crypto.Garbling.PrvIndAdversary`, `Cslib.Crypto.Garbling.prvIndExperiment`,
   `Cslib.Crypto.Garbling.prvIndAdvantage`: the game `PrvInd` and its advantage.
 * `Cslib.Crypto.Garbling.PrvSimAdversary`, `Cslib.Crypto.Garbling.PrvSimulator`,
-  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimAdvantage`: the game
-  `PrvSim`.
+  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimGame`,
+  `Cslib.Crypto.Garbling.prvSimAdvantage`: the game `PrvSim`.
 * `Cslib.Crypto.Garbling.obvIndExperiment`, `Cslib.Crypto.Garbling.obvIndAdvantage`,
   `Cslib.Crypto.Garbling.obvSimExperiment`, `Cslib.Crypto.Garbling.obvSimAdvantage`: the games
   `ObvInd` and `ObvSim`.
@@ -171,6 +171,12 @@ noncomputable def prvSimExperiment (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : �
     B.guess st (some view)
   else
     B.guess st none
+
+/-- Concrete `prv.sim` distinguishing game (`b = false` simulated, `b = true` real) for a
+garbling scheme `G`, side information `Φ`, and simulator `S`. -/
+noncomputable def prvSimGame (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
+    (b : Bool) (B : ℕ → PrvSimAdversary Fn σ) (n : ℕ) : Game :=
+  ProbComp.eval (prvSimExperiment G Φ n (S n) (B n) b)
 
 /-- The `prv.sim` advantage of an adversary against a simulator: the distinguishing advantage
 between the two experiments of `PrvSim`. -/
@@ -310,6 +316,35 @@ theorem prvIndAdvantage_eq_zero_of_invalid [DecidableEq Λ] (A : PrvIndAdversary
     rintro ⟨pair, st⟩ hq
     simp only [h pair st hq, ↓reduceIte]
   rw [prvIndAdvantage, Experiment.advantage, hexp false, hexp true, Game.advantage_self]
+
+/-- Library infrastructure (no cited result): rewrite the `PrvSim` experiment distribution
+on a predicate `P` holding on all valid queries in the support of `B.choose ()`, replacing the
+real-or-simulated view computation by `rhs`. -/
+theorem eval_prvSimExperiment_eq_bind {α : Query Fn → Type} (S : PrvSimulator Λ)
+    (B : PrvSimAdversary Fn σ) (b : Bool) (P : Query Fn → Prop) [DecidablePred P]
+    (hP : ∀ q st, (q, st) ∈ (ProbComp.eval (B.choose ())).support →
+      q.input.length = G.inLen q.fn → P q)
+    (wrap : ∀ q, α q → PrvView) (rhs : ∀ q, PMF (α q))
+    (hrhs : ∀ q st, (q, st) ∈ (ProbComp.eval (B.choose ())).support →
+      q.input.length = G.inLen q.fn →
+      ProbComp.eval (if b then G.prvView k q else S (G.ev q.fn q.input) (Φ.phi q.fn)) =
+        (rhs q).map (wrap q)) :
+    ProbComp.eval (prvSimExperiment G Φ k S B b) =
+      (ProbComp.eval (B.choose ())).bind fun (q, st) =>
+        if q.input.length = G.inLen q.fn ∧ P q then
+          (rhs q).bind fun a => ProbComp.eval (B.guess st (some (wrap q a)))
+        else ProbComp.eval (B.guess st none) := by
+  simp only [prvSimExperiment, ProbComp.eval_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨q, st⟩ hmem => ?_
+  dsimp only
+  by_cases hx : q.input.length = G.inLen q.fn
+  · have hstep := hrhs q st hmem hx
+    cases b <;>
+      simp only [hx, hP q st hmem hx, and_self, Bool.false_eq_true, ↓reduceIte,
+        ProbComp.eval_bind] at hstep ⊢ <;>
+      rw [hstep, PMF.bind_map] <;>
+      rfl
+  · simp only [hx, false_and, ↓reduceIte]
 
 end Bounds
 

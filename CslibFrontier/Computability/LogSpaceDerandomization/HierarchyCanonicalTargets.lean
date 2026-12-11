@@ -48,10 +48,8 @@ theorem coordinate_padding (hD : D ≠ 0) (ch : Channel P J)
     coordinate D ch A (ident v) ↔
       canonicalChannel ident ch.rate
         (FrameChannel.affineSubstEquiv (CopyPadding.identifier D ch.suffix 0)
-          (pow_ne_zero ch.suffix.length hD) A) v := by
-  unfold coordinate canonicalChannel frameRetains
-  rw [FrameChannel.affineSubstEquiv_apply, FrameChannel.eval_affineSubst,
-    ← CopyPadding.identifier_affine D ch.suffix (ident v)]
+          (pow_ne_zero ch.suffix.length hD) A) v :=
+  frameRetains_identifier hD (semanticSide P ch.rate) ch.suffix A (ident v)
 
 variable {n : ℕ} (r : HierarchyTask.Request n (Fin J) (ZMod P)) (hr : Admissible r)
 
@@ -147,7 +145,7 @@ theorem source_request_mean_canonical (hD : D ≠ 0) (hid : Function.Injective i
       (r.terminal.rate / (dens {σ : Environment P J |
         r.usage.retains (channels D) σ (ident y)} : ℝ)) *
         correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-          HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+          HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
           (fun _ => stageRaw HP D ident r hr C i) (sourcePreparation HP D ident r hr C i)
           (fun _ => stageMaximum HP D ident r hr C) σ x y) =
       HP.toHierarchyParams.correctionIter (canonicalChannel ident r.terminal.rate)

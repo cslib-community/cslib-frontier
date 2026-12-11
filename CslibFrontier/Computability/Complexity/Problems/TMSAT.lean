@@ -33,7 +33,7 @@ makes the machine described by `α` accept the pair `⟨x, u⟩` within `t` step
   description of a machine this is the machine's own run
   (`Cslib.Complexity.TMSATInstance.accepts_desc_iff`). Every description is meaningful: the
   interpreter is total.
-* The pair `⟨x, u⟩` is `encPair encBits encBits (x, u) = frame x ++ u`, the pairing that `NP`
+* The pair `⟨x, u⟩` is `encProd encBits encBits (x, u) = delimit x ++ u`, the pairing that `NP`
   verifiers read.
 * Instances are encoded by `Cslib.Complexity.encTMSATInstance` as the tuple of the description
   (`Turing.MultiTapeTM.Universal.eDesc`), the input bits, and the witness length and the step
@@ -103,30 +103,24 @@ attribute [fun_prop] encTMSATInstance_machine_polyTime encTMSATInstance_input_po
 
 namespace TMSATInstance
 
-/-- The witness `u` makes the machine of `a` accept `⟨a.input, u⟩ = frame a.input ++ u`: run by the
-universal interpreter for `a.steps` steps, it has halted with the output `[true]`. -/
+/-- The witness `u` makes the machine of `a` accept `⟨a.input, u⟩ = delimit a.input ++ u`: run by
+the universal interpreter for `a.steps` steps, it has halted with the output `[true]`. -/
 @[expose] def Accepts (a : TMSATInstance) (u : List Bool) : Prop :=
-  universal (a.machine, (encPair encBits encBits (a.input, u)).map eBit, a.steps) =
+  universal (a.machine, (encProd encBits encBits (a.input, u)).map eBit, a.steps) =
     ([eBit true], true)
 
 noncomputable instance (a : TMSATInstance) (u : List Bool) : Decidable (a.Accepts u) :=
   inferInstanceAs (Decidable
-    (universal (a.machine, (encPair encBits encBits (a.input, u)).map eBit, a.steps) =
+    (universal (a.machine, (encProd encBits encBits (a.input, u)).map eBit, a.steps) =
       ([eBit true], true)))
-
-theorem accepts_iff (a : TMSATInstance) (u : List Bool) :
-    a.Accepts u ↔
-      universal (a.machine, (encPair encBits encBits (a.input, u)).map eBit, a.steps) =
-        ([eBit true], true) :=
-  Iff.rfl
 
 /-- **Acceptance on the description of a machine**: the machine, run on `⟨x, u⟩` for `t` steps,
 has halted with output `[true]`. -/
 theorem accepts_desc_iff {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (x : List Bool) (n t : ℕ) (u : List Bool) :
     (⟨desc eS eBit tm, x, n, t⟩ : TMSATInstance).Accepts u ↔
-      (tm.runFrom (tm.initCfg (encPair encBits encBits (x, u))) t).Halted ∧
-        (tm.runFrom (tm.initCfg (encPair encBits encBits (x, u))) t).output = [true] := by
+      (tm.runFrom (tm.initCfg (encProd encBits encBits (x, u))) t).Halted ∧
+        (tm.runFrom (tm.initCfg (encProd encBits encBits (x, u))) t).output = [true] := by
   rw [Accepts, universal_desc, Prod.mk.injEq, Cfg.Halted, Option.isNone_iff_eq_none]
   constructor
   · rintro ⟨hout, hhalt⟩
@@ -141,20 +135,13 @@ theorem computableInPolyTime_decide_accepts {γ : Type} {encIn : γ ↪ List Boo
     (hinst : ComputableInPolyTime inst encIn encTMSATInstance)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => decide ((inst x).Accepts (w x))) encIn encBool := by
-  have hpair : ComputableInPolyTime (fun p : List Bool × List Bool => encPair encBits encBits p)
-      (encPair encBits encBits) encBits :=
+  have hpair : ComputableInPolyTime (encProd encBits encBits) (encProd encBits encBits) encBits :=
     .of_eq fun _ => rfl
-  have hin : ComputableInPolyTime
-      (fun x : γ =>
-        ((inst x).machine, (encPair encBits encBits ((inst x).input, w x)).map eBit,
-          (inst x).steps))
-      encIn eInUnary := by
-    have hx : ComputableInPolyTime
-        (fun x : γ => encPair encBits encBits ((inst x).input, w x)) encIn encBits :=
-      hpair.comp ((encTMSATInstance_input_polyTime hinst).prod hw)
-    have := computableInPolyTime_map_eBit.comp hx
-    fun_prop
-  exact (computableInPolyTime_universal.comp hin).decide_eq' (.const _)
+  have hmap := computableInPolyTime_map_eBit.comp
+    (hpair.comp ((encTMSATInstance_input_polyTime hinst).prod hw))
+  exact (computableInPolyTime_universal.comp
+    ((encTMSATInstance_machine_polyTime hinst).prod
+      (hmap.prod (encTMSATInstance_steps_polyTime hinst)))).decide_eq' (.const _)
 
 end TMSATInstance
 
@@ -186,8 +173,10 @@ theorem witnessLength_le (a : TMSATInstance) : a.witnessLength ≤ (encTMSATInst
   enc_len [encTMSATInstance_apply, encTMSATInstanceFields]
 
 /-- `TMSAT.verifier` verifies `TMSAT` with certificates as long as the encoded instance. -/
-theorem isVerifier : IsVerifier encTMSATInstance Polynomial.X verifier TMSAT :=
-  IsVerifier.of_padding
+theorem isVerifier : ∀ a, a ∈ TMSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encTMSATInstance a).length ∧
+    verifier (a, w) = true :=
+  mem_iff_exists_certificate_of_padding
     (fun a w hw hV => by
       rw [verifier_eq_true_iff] at hV
       refine ⟨w.take a.witnessLength, List.length_take_of_le ?_, hV⟩
@@ -200,12 +189,12 @@ theorem isVerifier : IsVerifier encTMSATInstance Polynomial.X verifier TMSAT :=
 
 /-- The verifier of `TMSAT` is polynomial-time. -/
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encTMSATInstance encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encTMSATInstance encBits) encBool :=
   TMSATInstance.computableInPolyTime_decide_accepts (.fst _ _) (by fun_prop)
 
 /-- **`TMSAT` is in `NP`.** -/
 theorem mem_NP : TMSAT ∈ NP encTMSATInstance :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-! ### Hardness -/
 
@@ -218,13 +207,13 @@ theorem eval_stepPoly (p : Polynomial ℕ) (c d m : ℕ) :
     (stepPoly p c d).eval m = c * (2 * m + p.eval m + 2) ^ d := by
   simp [stepPoly]
 
-/-- For a polynomial-time pair verifier `V` on `encPair enc encBits`, a block-length polynomial `p`
+/-- For a polynomial-time pair verifier `V` on `encProd enc encBits`, a block-length polynomial `p`
 and block count `k`, construct a polynomial-time map `f : α → TMSATInstance` with
 `(f a).witnessLength = p.eval (enc a).length` whose step bound suffices to simulate `V (a, w)` on
 every word `w` of length `k * p.eval (enc a).length`. -/
 theorem _root_.Cslib.Complexity.TMSATInstance.exists_polyTime_accepts {α : Type}
     {enc : α ↪ List Bool} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (p : Polynomial ℕ) (k : ℕ) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (p : Polynomial ℕ) (k : ℕ) :
     ∃ f : α → TMSATInstance,
       ComputableInPolyTime f enc encTMSATInstance ∧
         (∀ a, (f a).witnessLength = p.eval (enc a).length) ∧
@@ -241,15 +230,15 @@ theorem _root_.Cslib.Complexity.TMSATInstance.exists_polyTime_accepts {α : Type
     have hp := (ComputableInPolyTime.unary_eval p).comp hlen
     have hq := (ComputableInPolyTime.unary_eval (stepPoly (Polynomial.C k * p) c d)).comp hlen
     fun_prop
-  · have hle : t (encPair enc encBits (a, w)).length ≤
+  · have hle : t (encProd enc encBits (a, w)).length ≤
         (stepPoly (Polynomial.C k * p) c d).eval (enc a).length := by
       refine (ht _).trans_eq ?_
-      rw [eval_stepPoly, length_encPair]
+      rw [eval_stepPoly, length_encProd]
       simp only [encBits, Function.Embedding.refl_apply, hw, Polynomial.eval_mul, Polynomial.eval_C]
       ring_nf
     obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le hle
-    change (tm.runFrom (tm.initCfg (encPair enc encBits (a, w))) _).output = [V (a, w)] at hout
-    have hx : encPair encBits encBits (enc a, w) = encPair enc encBits (a, w) := rfl
+    change (tm.runFrom (tm.initCfg (encProd enc encBits (a, w))) _).output = [V (a, w)] at hout
+    have hx : encProd encBits encBits (enc a, w) = encProd enc encBits (a, w) := rfl
     rw [TMSATInstance.accepts_desc_iff, hx, hout, List.singleton_inj]
     exact and_iff_right hhalt
 

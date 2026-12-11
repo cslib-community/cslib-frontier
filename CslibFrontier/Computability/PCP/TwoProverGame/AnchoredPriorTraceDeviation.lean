@@ -65,7 +65,7 @@ private theorem restoreCheckedTranscript_restTranscript (j : Free) (z : Transcri
        (t, (Prod.fst ∘ a, Prod.snd ∘ a))) := by
   rcases z with ⟨⟨⟨qs, msgs⟩, a⟩, u⟩
   have h : (fun i => if hi : i = j then msgs j
-      else msgs (⟨i, hi⟩ : {k : Free // k ≠ j}).1) = msgs := by
+      else msgs (⟨i, hi⟩ : {k : Free // k ≠ j}).val) = msgs := by
     funext i
     by_cases hi : i = j <;> simp [hi]
   exact congrArg (fun msgs' => ((⟨qs, msgs'⟩ : Info), (Prod.fst ∘ a, Prod.snd ∘ a))) h

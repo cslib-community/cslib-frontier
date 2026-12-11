@@ -14,8 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Complement
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Oracle characterization of the polynomial hierarchy
@@ -56,26 +55,24 @@ level, without adding an alternation. -/
 theorem oracleTranscriptYes_mem_SigmaP {t : ℕ} {Control Operation : Type}
     [DecidableEq Operation] [Finite Control] [Finite Operation]
     {machine : MultiTapePTM t Bool Control Operation} (hA : A ∈ SigmaP k encBits) :
-    oracleTranscriptYes machine enc A ∈ SigmaP k (encPair enc encBits) := by
-  have hreplay : ComputableInPolyTime
-      (fun y : (α × List Bool) × ℕ => ((enc y.1.1, y.1.2), y.2))
-      (encPair (encPair enc encBits) encUnary) (encPair (encPair encBits encBits) encUnary) := by
-    fun_prop
-  have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
-  have hreq := machine.replayPrefix_pendingRequest_pt.comp hreplay
+    oracleTranscriptYes machine enc A ∈ SigmaP k (encProd enc encBits) := by
+  have _ := machine.replayPrefix_isQuery_pt
+  have _ := machine.replayPrefix_pendingRequest_pt
   let G : Set ((α × List Bool) × ℕ) := {y | y.1.2.getD y.2 false = false}
   let Q : Set ((α × List Bool) × ℕ) :=
     {y | (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome = true}
-  have hG : G ∈ P (encPair (encPair enc encBits) encUnary) :=
-    ⟨fun y => !y.1.2.getD y.2 false, by fun_prop, by simp [G]⟩
-  have hQ : Q ∈ P (encPair (encPair enc encBits) encUnary) :=
-    ⟨_, hquery, fun _ => Iff.rfl⟩
+  have hG : G ∈ P (encProd (encProd enc encBits) encUnary) :=
+    ⟨fun y => !y.1.2.getD y.2 false, by polytime, by simp [G]⟩
+  have hQ : Q ∈ P (encProd (encProd enc encBits) encUnary) :=
+    ⟨fun y => (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome,
+      by polytime, fun _ => Iff.rfl⟩
   have hR := (show PolyTimeReducible _ encBits
     {y : (α × List Bool) × ℕ |
       machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2) ∈ A} A from
-    ⟨_, hreq, fun _ => Iff.rfl⟩).mem_SigmaP hA
+    ⟨fun y => machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2),
+      by polytime, fun _ => Iff.rfl⟩).mem_SigmaP hA
   have hall := mem_SigmaP_of_forall_lt (by fun_prop : ComputableInPolyTime
-    (fun x : α × List Bool => x.2.length) (encPair enc encBits) encUnary)
+    (fun x : α × List Bool => x.2.length) (encProd enc encBits) encUnary)
     (union_mem_SigmaP (SigmaP_mono (Nat.zero_le k) (SigmaP_zero ▸ hG))
       (inter_mem_SigmaP (SigmaP_mono (Nat.zero_le k) (SigmaP_zero ▸ hQ)) hR))
   convert hall using 1
@@ -90,25 +87,26 @@ only positive certificates for the oracle. -/
 theorem oracleTranscriptNo_mem_PiP {t : ℕ} {Control Operation : Type}
     [DecidableEq Operation] [Finite Control] [Finite Operation]
     {machine : MultiTapePTM t Bool Control Operation} (hA : A ∈ SigmaP k encBits) :
-    oracleTranscriptNo machine enc A ∈ PiP k (encPair enc encBits) := by
-  have hreplay : ComputableInPolyTime
-      (fun y : (α × List Bool) × ℕ => ((enc y.1.1, y.1.2), y.2))
-      (encPair (encPair enc encBits) encUnary) (encPair (encPair encBits encBits) encUnary) := by
-    fun_prop
-  have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
-  have hreq := machine.replayPrefix_pendingRequest_pt.comp hreplay
+    oracleTranscriptNo machine enc A ∈ PiP k (encProd enc encBits) := by
+  have _ := machine.replayPrefix_isQuery_pt
+  have _ := machine.replayPrefix_pendingRequest_pt
   let G : Set ((α × List Bool) × ℕ) := {y | y.1.2.getD y.2 false = true ∨
     (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome = false}
-  have hG : G ∈ P (encPair (encPair enc encBits) encUnary) :=
-    ⟨fun y => y.1.2.getD y.2 false ||
+  have hG : G ∈ P (encProd (encProd enc encBits) encUnary) := by
+    have hq : ComputableInPolyTime
+        (fun y : (α × List Bool) × ℕ =>
+          (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome)
+        (encProd (encProd enc encBits) encUnary) encBool := by polytime
+    exact ⟨fun y => y.1.2.getD y.2 false ||
       !(machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome,
       by fun_prop, by simp [G]⟩
   have hR := (show PolyTimeReducible _ encBits
     {y : (α × List Bool) × ℕ |
       machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2) ∈ Aᶜ} Aᶜ from
-    ⟨_, hreq, fun _ => Iff.rfl⟩).mem_PiP (compl_mem_PiP_of_mem_SigmaP hA)
+    ⟨fun y => machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2),
+      by polytime, fun _ => Iff.rfl⟩).mem_PiP (compl_mem_PiP_of_mem_SigmaP hA)
   have hall := mem_PiP_of_forall_lt (by fun_prop : ComputableInPolyTime
-    (fun x : α × List Bool => x.2.length) (encPair enc encBits) encUnary)
+    (fun x : α × List Bool => x.2.length) (encProd enc encBits) encUnary)
     (union_mem_PiP (PiP_mono (Nat.zero_le k) (PiP_zero ▸ hG)) hR)
   convert hall using 1
   ext x
@@ -123,24 +121,21 @@ Both positive and negative replies are certified by the guessed transcript. -/
 theorem ComputableInPolyTimeWithOracle.encoded_mem_SigmaP_succ {f : α → β}
     {P : α × List Bool → Bool} (hA : A ∈ SigmaP k encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBool) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBool) :
     {a | P (a, output (f a)) = true} ∈ SigmaP (k + 1) enc := by
   obtain ⟨t, m, machine, T, hout⟩ := hf.exists_replayOutput
   -- the replayed output of a transcript satisfies `P`
   let good : Set (α × List Bool) :=
     {x | P (x.1, machine.replayOutput (enc x.1) x.2) = true}
-  have hgood : good ∈ SigmaP (k + 1) (encPair enc encBits) := by
-    have hinput : ComputableInPolyTime (fun a : α => enc a) enc encBits := ComputableInPolyTime.id'
-    have hgoodP : good ∈ Complexity.P (encPair enc encBits) :=
-      ⟨fun x => P (x.1, machine.replayOutput (enc x.1) x.2), hP.comp
-        ((ComputableInPolyTime.fst _ _).prod
-          (machine.computableInPolyTime_replayOutput.comp
-            (g := fun x : α × List Bool => (enc x.1, x.2)) (by fun_prop))), fun _ => Iff.rfl⟩
+  have hgood : good ∈ SigmaP (k + 1) (encProd enc encBits) := by
+    have _ := machine.computableInPolyTime_replayOutput
+    have hgoodP : good ∈ Complexity.P (encProd enc encBits) :=
+      ⟨fun x => P (x.1, machine.replayOutput (enc x.1) x.2), by polytime, fun _ => Iff.rfl⟩
     rw [← SigmaP_zero] at hgoodP
     exact SigmaP_mono (Nat.zero_le _) hgoodP
-  have hYes : oracleTranscriptYes machine enc A ∈ SigmaP (k + 1) (encPair enc encBits) :=
+  have hYes : oracleTranscriptYes machine enc A ∈ SigmaP (k + 1) (encProd enc encBits) :=
     SigmaP_subset_SigmaP_succ k (oracleTranscriptYes_mem_SigmaP hA)
-  have hNo : oracleTranscriptNo machine enc A ∈ SigmaP (k + 1) (encPair enc encBits) :=
+  have hNo : oracleTranscriptNo machine enc A ∈ SigmaP (k + 1) (encProd enc encBits) :=
     PiP_subset_SigmaP_succ k (oracleTranscriptNo_mem_PiP hA)
   have hB := inter_mem_SigmaP hgood (inter_mem_SigmaP hYes hNo)
   convert mem_SigmaP_of_exists (by omega) hB T using 1
@@ -166,7 +161,7 @@ theorem PWithOracle_subset_SigmaP_succ (hA : A ∈ SigmaP k encBits) :
     PWithOracle A enc ⊆ SigmaP (k + 1) enc := by
   rintro L ⟨f, hf, hL⟩
   have hP : ComputableInPolyTime (fun x : α × List Bool => decide (x.2 = [true]))
-      (encPair enc encBits) encBool := by fun_prop
+      (encProd enc encBits) encBool := by fun_prop
   convert hf.encoded_mem_SigmaP_succ hA hP using 1
   ext a
   simp [hL a, encBool_apply]
@@ -175,8 +170,9 @@ theorem PWithOracle_subset_SigmaP_succ (hA : A ∈ SigmaP k encBits) :
 of the transcript simulation. Thus `NP^A ⊆ Σₖ₊₁` for `A ∈ Σₖ`. -/
 theorem NPWithOracle_subset_SigmaP_succ (hA : A ∈ SigmaP k encBits) :
     NPWithOracle A enc ⊆ SigmaP (k + 1) enc := by
-  rintro L ⟨p, V, hV, hL⟩
-  have hB : {x | V x = true} ∈ PWithOracle A (encPair enc encBits) :=
+  intro L hL
+  obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.1 hL
+  have hB : {x | V x = true} ∈ PWithOracle A (encProd enc encBits) :=
     ⟨V, hV, fun _ => Iff.rfl⟩
   convert mem_SigmaP_of_exists (by omega) (PWithOracle_subset_SigmaP_succ hA hB) p using 1
   exact Set.ext hL
@@ -190,7 +186,7 @@ theorem SigmaP_union_PiP_subset_iUnion_PWithOracle (k : ℕ) (enc : α ↪ List 
     obtain ⟨O, hO, rfl⟩ := exists_mem_SigmaP_encBits_preimage hB
     exact Set.mem_iUnion₂.mpr ⟨O, hO,
       (show PolyTimeReducible enc encBits (enc ⁻¹' O) O from
-        ⟨enc, .id', fun _ => Iff.rfl⟩).mem_PWithOracle (mem_PWithOracle_self O)⟩
+        ⟨enc, by fun_prop, fun _ => Iff.rfl⟩).mem_PWithOracle (mem_PWithOracle_self O)⟩
   rintro B (hB | hB)
   · exact hs hB
   · obtain ⟨O, hO, hBO⟩ := Set.mem_iUnion₂.mp (hs (compl_mem_SigmaP_of_mem_PiP hB))
@@ -205,9 +201,9 @@ theorem SigmaP_succ_eq_iUnion_NPWithOracle (k : ℕ) (enc : α ↪ List Bool) :
   · intro L hL
     obtain ⟨p, B, hB, rfl⟩ := mem_SigmaP_succ_iff.mp hL
     obtain ⟨O, hO, V, hV, hBV⟩ := Set.mem_iUnion₂.mp
-      (SigmaP_union_PiP_subset_iUnion_PWithOracle k (encPair enc encBits) (Or.inr hB))
-    exact Set.mem_iUnion₂.mpr ⟨O, hO, p, V, hV, fun a => by
-      simp only [Set.mem_ofPred_eq, hBV]⟩
+      (SigmaP_union_PiP_subset_iUnion_PWithOracle k (encProd enc encBits) (Or.inr hB))
+    exact Set.mem_iUnion₂.mpr ⟨O, hO, mem_NPWithOracle.2 ⟨p, V, hV, fun a => by
+      simp only [Set.mem_ofPred_eq, hBV]⟩⟩
   · exact Set.iUnion₂_subset fun O hO => NPWithOracle_subset_SigmaP_succ hO
 
 /-- **Goldreich Exercise 3.9:** deterministic access to a `Σₖ` oracle contains `Σₖ ∪ Πₖ`

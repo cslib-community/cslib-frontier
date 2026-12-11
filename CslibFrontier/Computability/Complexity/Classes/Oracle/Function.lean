@@ -47,7 +47,7 @@ theorem comp {f : β → γ} {g : α → β}
 
 /-- Retain the input for an adaptive second computation, charging its encoded copy. -/
 theorem comp_with {f : α × β → γ} {g : α → β}
-    (hf : ComputableInPolyTimeWithOracle A f (encPair input middle) output)
+    (hf : ComputableInPolyTimeWithOracle A f (encProd input middle) output)
     (hg : ComputableInPolyTimeWithOracle A g input middle) :
     ComputableInPolyTimeWithOracle A (fun a => f (a, g a)) input output :=
   hf.comp ((ComputableInPolyTime.id'.computableInPolyTimeWithOracle A).prod hg)

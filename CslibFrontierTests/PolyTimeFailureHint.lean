@@ -65,8 +65,8 @@ example (callback : List Bool → Bool)
 example (missingCaptured : List Bool → List Bool → Bool) : missingCaptured = missingCaptured := by
   check_polytime_failure
     (ComputableInPolyTime (fun pair : List Bool × List Bool =>
-      !(missingCaptured pair.1 pair.2)) (encPair encBits encBits) encBool)
-    containing ["polytime could not certify a subterm", "missingCaptured", "encPair"]
+      !(missingCaptured pair.1 pair.2)) (encProd encBits encBits) encBool)
+    containing ["polytime could not certify a subterm", "missingCaptured", "encProd"]
     excluding ["unknown free variable"]
   rfl
 

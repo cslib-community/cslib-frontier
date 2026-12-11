@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeDecode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputationTree
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native canonical-code validation
@@ -40,19 +39,11 @@ Rejected and FAIL labels return `none`; no default view is silently fed to the t
 /-- Exact validation uses native linear space in the actual input word and binary width.
 Equality uses its existing independent linear workspace bound, not its quadratic time bound. -/
 theorem parse_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (parse (k := k) e) NativeDecode.encArgs (encOption encRawResult)
+    ComputableInSpace (parse (k := k) e) NativeDecode.encArgs (encSilentOption encRawResult)
       (fun p => (NativeDecode.encArgs p).length) := by
-  let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hp := NativeDecode.parse_inSpace (k := k) e
-  have hr := budget_optionGetD empty hp
-  have hinput := budget_prod (fst encNat encBits)
-    (budget_prod (budget_const (encB := encBool) true (.refl _)) hr)
-  have hout := budget_comp_linear (NativeEncode.serialize_bits_inSpace e) hinput
-  have heq := budget_comp_linear (of_inO (ComputableInO.eq encBits))
-    (budget_prod hout (snd encNat encBits))
-  refine (budget_ite heq hp (budget_const none (.refl _))).of_enc_eq ?_
-  intro p
-  simp only [parse, Bool.decide_iff, empty]
+  have := NativeDecode.parse_inSpace (k := k) e
+  have := NativeEncode.serialize_bits_inSpace (k := k) e
+  space [parse]
 
 omit [Finite Q] in
 private theorem valid_of_parse_some (e : Q ≃ Fin s) (b : ℕ) [NeZero b]

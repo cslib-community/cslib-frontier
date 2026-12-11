@@ -120,7 +120,7 @@ private def repeated : CSP Table ℕ :=
 example : ((descend
     ⟨repeated, [false, false, false, false, false, false, false, true]⟩).map fun (frame, _) =>
       decide (((frame.cycle.steps.map fun step =>
-        (EdgeAugmenting.recordAt repeated step.1).1).count 0) ≥ 2)) = some true := by
+        (EdgeAugmenting.recordAt repeated step.1).constraint).count 0) ≥ 2)) = some true := by
   decide +kernel
 
 -- The real cycle touches original constraint zero at two distinct copied times.
@@ -141,7 +141,7 @@ example {F : CSP Table ℕ} (o : Occurrence F) :
 example {F : CSP Table ℕ} (w : Walk F) :
     EdgeAugmenting.finish ⟨F, [], [], 0⟩ (EdgeAugmenting.code w) = w.finish :=
   EdgeAugmenting.finish_eq (⟨F, [], [], 0⟩ : EdgeAugmenting.Input) w
-example : EdgeAugmenting.recordAt [] (2 ^ 250) = (0, 0, 0) := by decide +kernel
+example : EdgeAugmenting.recordAt [] (2 ^ 250) = ⟨0, 0, 0⟩ := by decide +kernel
 example : EdgeAugmenting.finish ⟨[], [], [], 0⟩ ⟨123, []⟩ = 123 := by decide
 
 example : Program.safeImprove ⟨multiple, [false]⟩ = none := by decide
@@ -154,13 +154,19 @@ example : Program.safeImprove ⟨[], []⟩ = none := by decide
 -- Complete ordinary native certificates have no input-validity runtime premise.
 example : evenEdgeSAT ∈ Cslib.Complexity.P (encCSP encTable Turing.MultiTapeTM.encNat) :=
   evenEdgeSAT_mem_P
+-- `Program.encOptimizeState` reproduces the exact former pair wire layout.
+example (bits : List Bool) (stopped : Bool) :
+    Program.encOptimizeState ⟨bits, stopped⟩ =
+      Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)
+        Turing.MultiTapeTM.encBool (bits, stopped) :=
+  rfl
 example : Turing.MultiTapeTM.ComputableInPolyTime EdgeSolver.optimize
     (encCSP encTable Turing.MultiTapeTM.encNat)
-    (Turing.MultiTapeTM.encOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
+    (Turing.MultiTapeTM.encSilentOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
   EdgeSolver.computableInPolyTime_optimize
 example : Turing.MultiTapeTM.ComputableInPolyTime EdgeSolver.solve
     (encCSP encTable Turing.MultiTapeTM.encNat)
-    (Turing.MultiTapeTM.encOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
+    (Turing.MultiTapeTM.encSilentOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
   EdgeSolver.computableInPolyTime_solve
 example (F : CSP Table ℕ) : decideSAT F = true ↔ F ∈ evenEdgeSAT := decideSAT_eq_true_full F
 

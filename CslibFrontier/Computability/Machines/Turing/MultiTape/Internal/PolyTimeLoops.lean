@@ -55,7 +55,7 @@ theorem foldl' {γ α β : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List 
     (hlist : ComputableInPolyTime list encIn encL)
     (hinit : ComputableInPolyTime init encIn encB)
     (hstep : ComputableInPolyTime (fun p : β × α => step p.1 p.2)
-      (encPair encB encA) encB)
+      (encProd encB encA) encB)
     {B : γ → ℕ}
     (hB : PolyBounded (fun x => (encIn x).length) B)
     (hstates : ∀ x, ∀ i ≤ (list x).length,
@@ -68,21 +68,21 @@ theorem foldl' {γ α β : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List 
   let P := fun n => 3 * A n + 3 * D n + 3
   have hP : PolynomiallyBounded P := by dsimp [P, A, D]; fun_prop
   apply ComputableInPolyTime.foldl (encA := encA) (encB := encB) (encL := encL)
-    (list := list) (init := init) (step := step) (encBA := encPair encB encA)
-    (encS := encPair encL encB) (encO := encOption (encPair encL encB))
+    (list := list) (init := init) (step := step) (encBA := encProd encB encA)
+    (encS := encProd encL encB) (encO := encSilentOption (encProd encL encB))
     hlist hinit hstep hP
   · intro x
     exact (hS.length_le _).trans ((hL x).trans (by dsimp [P, A, D]; omega))
   · intro x i hi
     have hs := (hstates x i hi.le).trans (hB x)
     have ha := (hS.length_elem_le (list x) _ (List.getElem_mem hi)).trans (hL x)
-    simp only [length_encPair]
+    simp only [length_encProd]
     dsimp [P, A, D]
     omega
   · intro x i hi
     have hs := (hstates x i hi).trans (hB x)
     have hl := (hS.length_drop_le (list x) i).trans (hL x)
-    simp only [length_encPair]
+    simp only [length_encProd]
     dsimp [P, A, D]
     omega
 
@@ -96,22 +96,22 @@ theorem foldlWith {γ α β π : Type} {encIn : γ ↪ List Bool} {encA : α ↪
     (hlist : ComputableInPolyTime list encIn encL)
     (hinit : ComputableInPolyTime init encIn encB)
     (hstep : ComputableInPolyTime (fun p : (π × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair encP encB) encA) encB)
+      (encProd (encProd encP encB) encA) encB)
     {B : γ → ℕ}
     (hB : PolyBounded (fun x => (encIn x).length) B)
     (hstates : ∀ x, ∀ i ≤ (list x).length,
       (encB (((list x).take i).foldl (step (par x)) (init x))).length ≤ B x) :
     ComputableInPolyTime (fun x => (list x).foldl (step (par x)) (init x)) encIn encB := by
   have houter : ComputableInPolyTime (fun q : (π × β) × α => q.1)
-      (encPair (encPair encP encB) encA) (encPair encP encB) :=
-    ComputableInPolyTime.fst (encPair encP encB) encA
-  have hfirst : ComputableInPolyTime (fun p : π × β => p.1) (encPair encP encB) encP :=
+      (encProd (encProd encP encB) encA) (encProd encP encB) :=
+    ComputableInPolyTime.fst (encProd encP encB) encA
+  have hfirst : ComputableInPolyTime (fun p : π × β => p.1) (encProd encP encB) encP :=
     ComputableInPolyTime.fst encP encB
-  have hstart : ComputableInPolyTime (fun x => (par x, init x)) encIn (encPair encP encB) :=
+  have hstart : ComputableInPolyTime (fun x => (par x, init x)) encIn (encProd encP encB) :=
     ComputableInPolyTime.pair (enc₁ := encP) (enc₂ := encB) hpar hinit
   have hjoint : ComputableInPolyTime
       (fun q : (π × β) × α => (q.1.1, step q.1.1 q.1.2 q.2))
-      (encPair (encPair encP encB) encA) (encPair encP encB) :=
+      (encProd (encProd encP encB) encA) (encProd encP encB) :=
     ComputableInPolyTime.pair (enc₁ := encP) (enc₂ := encB)
       (ComputableInPolyTime.comp hfirst houter) hstep
   obtain ⟨cP, dP, hP⟩ := hpar.polyBounded_length.exists_le
@@ -121,15 +121,15 @@ theorem foldlWith {γ α β π : Type} {encIn : γ ↪ List Bool} {encA : α ↪
   have hp : PolynomiallyBounded P := by dsimp [P]; fun_prop
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
   have hC : ∀ x, C x ≤ c * ((encIn x).length + 1) ^ d := by grind
-  have hfold := foldl' (encA := encA) (encB := encPair encP encB)
+  have hfold := foldl' (encA := encA) (encB := encProd encP encB)
     (list := list) (init := fun x => (par x, init x))
     (step := fun state value => (state.1, step state.1 state.2 value))
     hlist hstart hjoint (B := C) (PolyBounded.of_forall_le c d hC) (by
       intro x i hi
-      simp only [List.foldl_keep_fst, length_encPair]
+      simp only [List.foldl_keep_fst, length_encProd]
       dsimp [C]
       exact Nat.add_le_add_left (hstates x i hi) _)
-  have hsecond : ComputableInPolyTime (fun p : π × β => p.2) (encPair encP encB) encB :=
+  have hsecond : ComputableInPolyTime (fun p : π × β => p.2) (encProd encP encB) encB :=
     ComputableInPolyTime.snd encP encB
   simpa only [Function.comp_def, List.foldl_keep_fst] using ComputableInPolyTime.comp hsecond hfold
 
@@ -142,15 +142,15 @@ theorem iterateWith {α β π : Type} {encIn : α ↪ List Bool} {encState : β 
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hinit : ComputableInPolyTime init encIn encState)
     (hstep : ComputableInPolyTime (fun p : π × β => step p.1 p.2)
-      (encPair encPar encState) encState)
+      (encProd encPar encState) encState)
     {bound : α → ℕ}
     (hbound : PolyBounded (fun x => (encIn x).length) bound)
     (hstates : ∀ x, ∀ i ≤ count x,
       (encState ((step (par x))^[i] (init x))).length ≤ bound x) :
     ComputableInPolyTime (fun x => (step (par x))^[count x] (init x)) encIn encState := by
   have hprojection : ComputableInPolyTime (fun p : (π × β) × Bool => p.1)
-      (encPair (encPair encPar encState) encBool) (encPair encPar encState) :=
-    ComputableInPolyTime.fst (encPair encPar encState) encBool
+      (encProd (encProd encPar encState) encBool) (encProd encPar encState) :=
+    ComputableInPolyTime.fst (encProd encPar encState) encBool
   simpa only [List.foldl_const, List.length_replicate] using
     foldlWith (encA := encBool) (encL := encBits) (step := fun par state _ => step par state)
       hpar (unaryWordCertificate hcount) hinit (ComputableInPolyTime.comp hstep hprojection) hbound
@@ -170,7 +170,7 @@ theorem iterate {α β : Type} {encIn : α ↪ List Bool} {encState : β ↪ Lis
     (hstates : ∀ x, ∀ i ≤ count x, (encState (step^[i] (init x))).length ≤ bound x) :
     ComputableInPolyTime (fun x => step^[count x] (init x)) encIn encState := by
   have hprojection : ComputableInPolyTime (fun p : β × Bool => p.1)
-      (encPair encState encBool) encState :=
+      (encProd encState encBool) encState :=
     ComputableInPolyTime.fst encState encBool
   simpa only [List.foldl_const, List.length_replicate] using
     foldl' (encA := encBool) (encL := encBits) (step := fun state _ => step state)
@@ -194,7 +194,7 @@ theorem foldlWith_spec {par : γ → π} {list : γ → List α} {init : γ → 
     (hlist : ComputableInPolyTime list encIn encL)
     (hinit : ComputableInPolyTime init encIn encB)
     (hstep : ComputableInPolyTime (fun p : (π × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair encP encB) encA) encB)
+      (encProd (encProd encP encB) encA) encB)
     (invariant : γ → List α → β → Prop)
     (hbase : ∀ x, invariant x [] (init x))
     (hpreserve : ∀ x consumed state value, consumed ++ [value] <+: list x →
@@ -224,7 +224,7 @@ theorem foldl_spec {list : γ → List α} {init : γ → β} {step : β → α 
     (hlist : ComputableInPolyTime list encIn encL)
     (hinit : ComputableInPolyTime init encIn encB)
     (hstep : ComputableInPolyTime (fun p : β × α => step p.1 p.2)
-      (encPair encB encA) encB)
+      (encProd encB encA) encB)
     (invariant : γ → List α → β → Prop)
     (hbase : ∀ x, invariant x [] (init x))
     (hpreserve : ∀ x consumed state value, consumed ++ [value] <+: list x →
@@ -235,7 +235,7 @@ theorem foldl_spec {list : γ → List α} {init : γ → β} {step : β → α 
     ComputableInPolyTime (fun x => (list x).foldl step (init x)) encIn encB ∧
       ∀ x, invariant x (list x) ((list x).foldl step (init x)) :=
   foldlWith_spec (step := fun (_ : Bool) => step) (const false) hlist hinit
-    (hstep.comp ((fst (encPair encBool encB) encA).snd'.prod (snd _ _)))
+    (hstep.comp ((fst (encProd encBool encB) encA).snd'.prod (snd _ _)))
     invariant hbase hpreserve hsize hbound
 
 /-- A captured fold may add a polynomial amount of storage per element, measured against the
@@ -247,7 +247,7 @@ theorem foldlWith_of_bounded_growth {par : γ → π} {list : γ → List α} {i
     (hlist : ComputableInPolyTime list encIn encL)
     (hinit : ComputableInPolyTime init encIn encB)
     (hstep : ComputableInPolyTime (fun p : (π × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair encP encB) encA) encB)
+      (encProd (encProd encP encB) encA) encB)
     {growth : γ → ℕ} (hpoly : PolyBounded (fun x => (encIn x).length) growth)
     (hgrowth : ∀ x state value, value ∈ list x →
       (encB (step (par x) state value)).length ≤ (encB state).length + growth x) :
@@ -276,7 +276,7 @@ theorem foldlWithInput_of_bounded_growth {list : γ → List α} {init : γ → 
     (hinit : ComputableInPolyTime init encIn encB)
     (hcompute : ComputableInPolyTime list encIn encL ∧
       ComputableInPolyTime (fun p : (γ × β) × α => step p.1.1 p.1.2 p.2)
-        (encPair (encPair encIn encB) encA) encB ∧
+        (encProd (encProd encIn encB) encA) encB ∧
       ListEncoding encA encL ∧ SizedListEncoding encA encL)
     {growth : γ → ℕ} (hbound : PolyBounded (fun x => (encIn x).length) growth ∧
       ∀ x state value, value ∈ list x →
@@ -291,13 +291,13 @@ theorem foldl_of_bounded_growth {list : γ → List α} {init : γ → β} {step
     (hlist : ComputableInPolyTime list encIn encL)
     (hinit : ComputableInPolyTime init encIn encB)
     (hstep : ComputableInPolyTime (fun p : β × α => step p.1 p.2)
-      (encPair encB encA) encB)
+      (encProd encB encA) encB)
     {growth : ℕ}
     (hgrowth : ∀ state value, (encB (step state value)).length ≤
       (encB state).length + growth) :
     ComputableInPolyTime (fun x => (list x).foldl step (init x)) encIn encB :=
   foldlWith_of_bounded_growth (step := fun (_ : Bool) => step) (const false) hlist hinit
-    (hstep.comp ((fst (encPair encBool encB) encA).snd'.prod (snd _ _)))
+    (hstep.comp ((fst (encProd encBool encB) encA).snd'.prod (snd _ _)))
     (.const growth) (fun _ state value _ => hgrowth state value)
 
 end CapturedFoldSpecifications
@@ -315,7 +315,7 @@ theorem iterateWith_spec {π : Type} {encPar : π ↪ List Bool}
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hinit : ComputableInPolyTime init encIn encState)
     (hstep : ComputableInPolyTime (fun p : π × β => step p.1 p.2)
-      (encPair encPar encState) encState)
+      (encProd encPar encState) encState)
     (invariant : α → ℕ → β → Prop)
     (hbase : ∀ x, invariant x 0 (init x))
     (hpreserve : ∀ x i state, i < count x → invariant x i state →
@@ -360,7 +360,7 @@ theorem iterateWith_of_bounded_growth {π : Type} {encPar : π ↪ List Bool}
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hinit : ComputableInPolyTime init encIn encState)
     (hstep : ComputableInPolyTime (fun p : π × β => step p.1 p.2)
-      (encPair encPar encState) encState)
+      (encProd encPar encState) encState)
     {growth : α → ℕ} (hpoly : PolyBounded (fun x => (encIn x).length) growth)
     (hgrowth : ∀ x state, (encState (step (par x) state)).length ≤
       (encState state).length + growth x) :
@@ -381,7 +381,7 @@ theorem iterateWithInput_of_bounded_growth {count : α → ℕ} {init : α → �
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hinit : ComputableInPolyTime init encIn encState)
     (hstep : ComputableInPolyTime (fun p : α × β => step p.1 p.2)
-      (encPair encIn encState) encState)
+      (encProd encIn encState) encState)
     {growth : α → ℕ} (hbound : PolyBounded (fun x => (encIn x).length) growth ∧
       ∀ x state, (encState (step x state)).length ≤ (encState state).length + growth x) :
     ComputableInPolyTime (fun x => (step x)^[count x] (init x)) encIn encState :=

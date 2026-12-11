@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNativ
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Computability.TreeEval.Ary.IterativeCorrect
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Same-input subroutines for the uniform raw evaluator
@@ -40,42 +42,63 @@ namespace Cslib.TreeEval.Ary.Packed.RawController.Query
 open Turing MultiTapeTM ComputableInSpace
 
 /-- Reader and packing context, with one runtime raw configuration. -/
-abbrev Context (γ : Type) := γ × (Params × State)
+structure Context (γ : Type) where
+  /-- The reader and packing context. -/
+  reader : γ
+  /-- The runtime modulus, fan-in and register width. -/
+  params : Params
+  /-- The raw controller state. -/
+  state : State
+  deriving @[expose] DecidableEq
+
+/-- The raw controller's request at the context's runtime parameters and state. -/
+abbrev Context.need {γ : Type} (q : Context γ) : Option Need :=
+  RawController.need q.params.modulus q.params.fanIn q.params.width q.state
 
 /-- Context and parameters accompany one concrete node or gate request. -/
-abbrev RequestArgs (γ : Type) := γ × Params × Need
-
-/-- Encode the reader context beside the one uniform controller state. -/
-abbrev encContext {γ : Type} (encG : γ ↪ List Bool) : Context γ ↪ List Bool :=
-  encPair encG encFullState
-
-/-- Encode a concrete reader request, without the suspended register bank. -/
-abbrev encRequestArgs {γ : Type} (encG : γ ↪ List Bool) : RequestArgs γ ↪ List Bool :=
-  encPair encG (encPair encParams encNeed)
+structure RequestArgs (γ : Type) where
+  /-- The reader and packing context. -/
+  reader : γ
+  /-- The runtime modulus, fan-in and register width. -/
+  params : Params
+  /-- The external node or gate-extension request. -/
+  need : Need
+  deriving @[expose] DecidableEq
 
 variable {γ τ : Type}
 
+/-- Encode the reader context beside the runtime parameters and raw controller state,
+framing `reader` and `params`. -/
+enc_structure encContext (encG : γ ↪ List Bool) : Context γ where
+  reader : encG, params : encParams, state : encState
+
+/-- Encode a concrete reader request without the suspended register bank, framing `reader`
+and `params`. -/
+enc_structure encRequestArgs (encG : γ ↪ List Bool) : RequestArgs γ where
+  reader : encG, params : encParams, need : encNeed
+
 /-- Apply a returned node or gate-vector reply, retaining context and parameters. -/
 @[expose] def advance (q : Context γ) (reply : Reply) : Context γ :=
-  (q.1, q.2.1, step q.2.1.1 q.2.1.2.1 q.2.1.2.2 reply q.2.2)
+  ⟨q.reader, q.params,
+    step q.params.modulus q.params.fanIn q.params.width reply q.state⟩
 
 /-- Halt at a completed return or reject malformed bank storage. -/
 @[expose] def halted (q : Context γ) : Bool :=
-  !validBank q.2.1.1 q.2.1.2.1 q.2.1.2.2 q.2.2.1 ||
-    (q.2.2.2.2.isNone && q.2.2.2.1.isEmpty)
+  !validBank q.params.modulus q.params.fanIn q.params.width q.state.bank ||
+    (q.state.mode.isNone && q.state.stack.isEmpty)
 
 /-- Ordinary steps consume no input bit; required external data is obtained by subroutine calls. -/
 @[expose] def caller (initial : Context γ) : QueryMachine (Context γ) where
   init := initial
   query _ := 0
-  next p := advance p.1 (0, [])
+  next p := advance p.1 ⟨0, []⟩
   emit _ := []
   halted := halted
   finish _ := []
 
 /-- Construct a callee state only when the raw controller actually requests external data. -/
 @[expose] def request (start : RequestArgs γ → τ) (q : Context γ) : Option τ :=
-  (need q.2.1.1 q.2.1.2.1 q.2.1.2.2 q.2.2).map fun req => start (q.1, q.2.1, req)
+  q.need.map fun req => start ⟨q.reader, q.params, req⟩
 
 /-- The reply is read from the callee's final state, with no stored output stream. -/
 @[expose] def resume (answer : τ → Reply) (q : Context γ) (t : τ) : Context γ :=
@@ -89,12 +112,12 @@ variable {γ τ : Type}
 /-- Encode an active caller or a suspended caller paired with its callee state. -/
 abbrev encMachineState (encG : γ ↪ List Bool) (encT : τ ↪ List Bool) :
     Context γ ⊕ (Context γ × τ) ↪ List Bool :=
-  encSum (encContext encG) (encPair (encContext encG) encT)
+  encSum (encContext encG) (encProd (encContext encG) encT)
 
 /-- A non-requesting raw transition is independent of the default reply supplied to it. -/
 theorem step_reply_independent {p d r : ℕ} (q : State) (hneed : need p d r q = none)
     (a b : Reply) : step p d r a q = step p d r b q := by
-  by_cases hv : validBank p d r q.1 = true
+  by_cases hv : validBank p d r q.bank = true
   · simp only [need, hv, ↓reduceIte] at hneed
     rcases q with ⟨bank, st, mode⟩
     cases mode with
@@ -115,7 +138,7 @@ theorem step_reply_independent {p d r : ℕ} (q : State) (hneed : need p d r q =
 /-- A halted raw controller is stationary for every possible returned reply. -/
 theorem advance_of_halted (q : Context γ) (reply : Reply) (hh : halted q = true) :
     advance q reply = q := by
-  rcases q with ⟨ctx, ⟨p, d, r⟩, bank, st, mode⟩
+  rcases q with ⟨ctx, ⟨p, d, r⟩, ⟨bank, st, mode⟩⟩
   by_cases hv : validBank p d r bank = true
   · simp only [halted, hv, Bool.not_true, Bool.false_or, Bool.and_eq_true,
       Option.isNone_iff_eq_none, List.isEmpty_iff] at hh
@@ -125,8 +148,8 @@ theorem advance_of_halted (q : Context γ) (reply : Reply) (hh : halted q = true
 
 /-- A pending request always belongs to a live caller. -/
 theorem halted_of_need_some (q : Context γ) (req : Need)
-    (hneed : need q.2.1.1 q.2.1.2.1 q.2.1.2.2 q.2.2 = some req) : halted q = false := by
-  rcases q with ⟨ctx, ⟨p, d, r⟩, bank, st, mode⟩
+    (hneed : q.need = some req) : halted q = false := by
+  rcases q with ⟨ctx, ⟨p, d, r⟩, ⟨bank, st, mode⟩⟩
   by_cases hv : validBank p d r bank = true
   · simp only [halted, hv, Bool.not_true, Bool.false_or]
     cases mode with
@@ -140,9 +163,9 @@ theorem halted_of_need_some (q : Context γ) (req : Need)
 /-- An ordinary controller transition consumes one physical step, including stationary halts. -/
 theorem runFrom_normal (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply) (w : List Bool) (q : Context γ)
-    (hneed : need q.2.1.1 q.2.1.2.1 q.2.1.2.2 q.2.2 = none) :
+    (hneed : q.need = none) :
     (machine initial N start answer).runFrom w (.inl q) 1 =
-      .inl (advance q (0, [])) := by
+      .inl (advance q ⟨0, []⟩) := by
   have hreq : request start q = none := by simp [request, hneed]
   have hnormal := QueryMachine.withCalls_step_normal (caller initial) N
     (request start) (resume answer) w q hreq
@@ -150,86 +173,63 @@ theorem runFrom_normal (initial : Context γ) (N : QueryMachine τ)
   rw [hnormal]
   by_cases hh : halted q = true
   · simp only [QueryMachine.step, caller, hh, ↓reduceIte]
-    rw [advance_of_halted q (0, []) hh]
+    rw [advance_of_halted q ⟨0, []⟩ hh]
   · simp [QueryMachine.step, caller, hh]
 
 /-- An actual requested subroutine runs against the original input and returns its reply. -/
 theorem runFrom_requested (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply) (w : List Bool) (q : Context γ)
-    (req : Need) (hneed : need q.2.1.1 q.2.1.2.1 q.2.1.2.2 q.2.2 = some req) (T : ℕ)
-    (hpre : ∀ i < T, N.halted (N.runFrom w (start (q.1, q.2.1, req)) i) = false)
-    (hhalt : N.halted (N.runFrom w (start (q.1, q.2.1, req)) T) = true) :
+    (req : Need) (hneed : q.need = some req) (T : ℕ)
+    (hpre : ∀ i < T, N.halted (N.runFrom w (start ⟨q.reader, q.params, req⟩) i) = false)
+    (hhalt : N.halted (N.runFrom w (start ⟨q.reader, q.params, req⟩) T) = true) :
     (machine initial N start answer).runFrom w (.inl q) (T + 2) =
-      .inl (advance q (answer (N.runFrom w (start (q.1, q.2.1, req)) T))) := by
-  apply QueryMachine.withCalls_runFrom_call
-  · exact halted_of_need_some q req hneed
-  · simp [request, hneed]
-  · exact hpre
-  · exact hhalt
-
-private theorem some_budget {α β : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f : α → β} {S : α → ℕ} (hf : ComputableInSpace f encIn encB S) :
-    ComputableInSpace (fun a => some (f a)) encIn (encOption encB) S :=
-  budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encB) (enc := encOption encB)).inO_one) hf
+      .inl (advance q (answer (N.runFrom w (start ⟨q.reader, q.params, req⟩) T))) :=
+  QueryMachine.withCalls_runFrom_call _ _ _ _ _ _ _ _
+    (halted_of_need_some q req hneed) (by simp [request, hneed]) hpre hhalt
 
 private theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (start : RequestArgs γ → τ)
     (hstart : ComputableInSpace start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length)) :
-    ComputableInSpace (request start) (encContext encG) (encOption encT)
+    ComputableInSpace (request start) (encContext encG) (encSilentOption encT)
       (fun q => (encContext encG q).length) := by
-  have hctx := fst (encContext encG) encNeed
-  have hmeta := fst' hctx
-  have hpar := fst' (snd' hctx)
-  have hreq := snd (encContext encG) encNeed
-  have harg := budget_prod hmeta (budget_prod hpar hreq)
-  have hsome := some_budget (budget_comp_linear hstart harg)
-  have hnone : ComputableInSpace (fun _ : Context γ => (none : Option τ))
-      (encContext encG) (encOption encT) (fun q => (encContext encG q).length) :=
-    budget_const none (.refl _)
-  have hid : ComputableInSpace (fun q : Context γ => q) (encContext encG) (encContext encG)
-      (fun q => (encContext encG q).length) := of_inO ComputableInDegree.id'.inO_one
-  have hneed := budget_comp_linear need_inSpace (snd encG encFullState)
-  refine (budget_comp_linear (optionElimSnd hnone hsome) (budget_prod hid hneed)).of_enc_eq ?_
-  intro q
-  cases hn : need q.2.1.1 q.2.1.2.1 q.2.1.2.2 q.2.2 <;> simp [request, hn]
+  have := budget_comp_linear need_inSpace (by space : ComputableInSpace
+    (fun q : Context γ => (q.params, q.state)) (encContext encG) encFullState
+    fun q => (encContext encG q).length)
+  space [request, Option.map]
 
 private theorem advance_inSpace (encG : γ ↪ List Bool) :
     ComputableInSpace (fun a : Context γ × Reply => advance a.1 a.2)
-      (encPair (encContext encG) encReply) (encContext encG)
-      (fun a => (encPair (encContext encG) encReply a).length) := by
-  have hq := fst (encContext encG) encReply
-  have hmeta := fst' hq
-  have hfull := snd' hq
-  have hreply := snd (encContext encG) encReply
-  exact (budget_prod hmeta
-    (budget_comp_linear step_inSpace (budget_prod hfull hreply))).of_enc_eq fun _ => rfl
+      (encProd (encContext encG) encReply) (encContext encG)
+      (fun a => (encProd (encContext encG) encReply a).length) := by
+  have := budget_comp_linear stepState_inSpace (by space : ComputableInSpace
+    (fun a : Context γ × Reply => ((a.1.params, a.1.state), a.2))
+    (encProd (encContext encG) encReply) encStepArgs
+    fun a => (encProd (encContext encG) encReply a).length)
+  space [advance]
 
 private theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (answer : τ → Reply)
     (hanswer : ComputableInSpace answer encT encReply (fun t => (encT t).length)) :
     ComputableInSpace (fun a : Context γ × τ => resume answer a.1 a.2)
-      (encPair (encContext encG) encT) (encContext encG)
-      (fun a => (encPair (encContext encG) encT a).length) := by
-  have hq := fst (encContext encG) encT
-  have ht := snd (encContext encG) encT
-  exact budget_comp_linear (advance_inSpace encG)
-    (budget_prod hq (budget_comp_linear hanswer ht))
+      (encProd (encContext encG) encT) (encContext encG)
+      (fun a => (encProd (encContext encG) encT a).length) := by
+  have := advance_inSpace encG
+  space [resume]
 
 private theorem caller_next_inSpace (encG : γ ↪ List Bool) (initial : Context γ) :
-    ComputableInSpace (caller initial).next (encPair (encContext encG) (encOption encBool))
-      (encContext encG) (fun a => (encPair (encContext encG) (encOption encBool) a).length) := by
-  have h := budget_comp_linear (advance_inSpace encG)
-    (budget_prod (fst (encContext encG) (encOption encBool))
-      (budget_const (encB := encReply) (0, []) (.refl _)))
-  exact h.of_enc_eq fun _ => rfl
+    ComputableInSpace (caller initial).next (encProd (encContext encG) (encSilentOption encBool))
+      (encContext encG)
+      (fun a => (encProd (encContext encG) (encSilentOption encBool) a).length) := by
+  have := advance_inSpace encG
+  space [caller]
 
 private theorem caller_halted_inSpace (encG : γ ↪ List Bool) (initial : Context γ) :
     ComputableInSpace (caller initial).halted (encContext encG) encBool
-      (fun q => (encContext encG q).length) := by
-  have h := budget_comp_linear halted_inSpace (snd encG encFullState)
-  exact h.of_enc_eq fun _ => rfl
+      (fun q => (encContext encG q).length) :=
+  (budget_comp_linear halted_inSpace (by space : ComputableInSpace
+    (fun q : Context γ => (q.params, q.state)) (encContext encG) encFullState
+    fun q => (encContext encG q).length)).of_enc_eq fun _ => rfl
 
 /-- The concrete same-input evaluator's native query component. -/
 theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
@@ -241,21 +241,21 @@ theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool
     ComputableInSpace (machine initial N start answer).query (encMachineState encG encT) encNat
       (fun q => (encMachineState encG encT q).length) :=
   QueryMachine.withCalls_query_inSpace _ _ _ _ _ _
-    (budget_const 0 (.refl _)) hquery (request_inSpace encG encT start hstart)
+    (budget_const 0) hquery (request_inSpace encG encT start hstart)
 
 /-- The concrete evaluator charges caller computation, supplier execution and reply extraction. -/
 theorem machine_next_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply)
-    (hnext : ComputableInSpace N.next (encPair encT (encOption encBool)) encT
-      (fun q => (encPair encT (encOption encBool) q).length))
+    (hnext : ComputableInSpace N.next (encProd encT (encSilentOption encBool)) encT
+      (fun q => (encProd encT (encSilentOption encBool) q).length))
     (hhalt : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
     (hstart : ComputableInSpace start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length))
     (hanswer : ComputableInSpace answer encT encReply (fun t => (encT t).length)) :
     ComputableInSpace (machine initial N start answer).next
-      (encPair (encMachineState encG encT) (encOption encBool)) (encMachineState encG encT)
-      (fun q => (encPair (encMachineState encG encT) (encOption encBool) q).length) :=
+      (encProd (encMachineState encG encT) (encSilentOption encBool)) (encMachineState encG encT)
+      (fun q => (encProd (encMachineState encG encT) (encSilentOption encBool) q).length) :=
   QueryMachine.withCalls_next_inSpace _ _ _ _ _ _ (caller_next_inSpace encG initial)
     hnext hhalt (request_inSpace encG encT start hstart) (resume_inSpace encG encT answer hanswer)
 
@@ -266,9 +266,9 @@ theorem machine_emit_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (hstart : ComputableInSpace start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length)) :
     ComputableInSpace (machine initial N start answer).emit
-      (encPair (encMachineState encG encT) (encOption encBool)) encBits
-      (fun q => (encPair (encMachineState encG encT) (encOption encBool) q).length) :=
-  QueryMachine.withCalls_emit_inSpace _ _ _ _ _ _ (budget_const [] (.refl _))
+      (encProd (encMachineState encG encT) (encSilentOption encBool)) encBits
+      (fun q => (encProd (encMachineState encG encT) (encSilentOption encBool) q).length) :=
+  QueryMachine.withCalls_emit_inSpace _ _ _ _ _ _ (budget_const [])
     (request_inSpace encG encT start hstart)
 
 /-- The composite halting test uses the actual native raw-controller guard. -/
@@ -285,20 +285,20 @@ theorem machine_finish_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Boo
     (start : RequestArgs γ → τ) (answer : τ → Reply) :
     ComputableInSpace (machine initial N start answer).finish (encMachineState encG encT) encBits
       (fun q => (encMachineState encG encT q).length) :=
-  QueryMachine.withCalls_finish_inSpace _ _ _ _ _ _ (budget_const [] (.refl _))
+  QueryMachine.withCalls_finish_inSpace _ _ _ _ _ _ (budget_const [])
 
 /-- A suspended call stores exactly one caller and one callee. Every physical clock, including
 entry, the callee run and return, has the stated bound when both boundary callers fit `R`. -/
 theorem runFrom_requested_encoding_le (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (initial : Context γ) (N : QueryMachine τ) (start : RequestArgs γ → τ)
     (answer : τ → Reply) (w : List Bool) (q : Context γ) (req : Need)
-    (hneed : need q.2.1.1 q.2.1.2.1 q.2.1.2.2 q.2.2 = some req) (T R B : ℕ)
-    (hpre : ∀ i < T, N.halted (N.runFrom w (start (q.1, q.2.1, req)) i) = false)
-    (hhalt : N.halted (N.runFrom w (start (q.1, q.2.1, req)) T) = true)
+    (hneed : q.need = some req) (T R B : ℕ)
+    (hpre : ∀ i < T, N.halted (N.runFrom w (start ⟨q.reader, q.params, req⟩) i) = false)
+    (hhalt : N.halted (N.runFrom w (start ⟨q.reader, q.params, req⟩) T) = true)
     (hcaller : (encContext encG q).length ≤ R)
     (hreturn : (encContext encG
-      (advance q (answer (N.runFrom w (start (q.1, q.2.1, req)) T)))).length ≤ R)
-    (hcallee : ∀ i ≤ T, (encT (N.runFrom w (start (q.1, q.2.1, req)) i)).length ≤ B)
+      (advance q (answer (N.runFrom w (start ⟨q.reader, q.params, req⟩) T)))).length ≤ R)
+    (hcallee : ∀ i ≤ T, (encT (N.runFrom w (start ⟨q.reader, q.params, req⟩) i)).length ≤ B)
     (i : ℕ) (hi : i ≤ T + 2) :
     (encMachineState encG encT ((machine initial N start answer).runFrom w (.inl q) i)).length ≤
       2 * R + B + 2 :=
@@ -354,8 +354,8 @@ private theorem advance_ofCfg (hd : 0 < d)
     (read : List (Fin d) → Tree.Node d b) (ctx : γ) (q : Ary.Iter.Cfg (ZMod p) d r)
     (reply : Reply) (hreply : ReplyCorrect e E read q reply)
     (hround : ∀ fr ∈ q.stack, fr.round < p - 1) :
-    advance (ctx, (p, d, r), ofCfg q) reply =
-      (ctx, (p, d, r), ofCfg (Ary.Iter.step hd e E (units p) read q)) := by
+    advance ⟨ctx, ⟨p, d, r⟩, ofCfg q⟩ reply =
+      ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.step hd e E (units p) read q)⟩ := by
   rw [advance, step_ofCfg hd e E read q reply hreply hround]
 
 /-- Every typed configuration reached from an initial one keeps its stack within the tree height
@@ -379,41 +379,37 @@ theorem exists_runFrom_typedPrefix (initial : Context γ) (N : QueryMachine τ)
       need p d r (ofCfg
         (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)) = some req →
       ∃ U,
-        (∀ i < U, N.halted (N.runFrom w (start (ctx, (p, d, r), req)) i) = false) ∧
-        N.halted (N.runFrom w (start (ctx, (p, d, r), req)) U) = true ∧
+        (∀ i < U, N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i) = false) ∧
+        N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U) = true ∧
         ReplyCorrect e E T.nodeAt
           (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)
-          (answer (N.runFrom w (start (ctx, (p, d, r), req)) U))) (n : ℕ) :
+          (answer (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U))) (n : ℕ) :
     ∃ clock, (machine initial N start answer).runFrom w
-        (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) clock =
-      .inl (ctx, (p, d, r),
-        ofCfg (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)) := by
+        (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) clock =
+      .inl ⟨ctx, ⟨p, d, r⟩,
+        ofCfg (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)⟩ := by
   induction n with
   | zero => exact ⟨0, rfl⟩
   | succ n ih =>
     obtain ⟨clock, hclock⟩ := ih
     let typed := Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n
-    let q : Context γ := (ctx, (p, d, r), ofCfg typed)
+    let q : Context γ := ⟨ctx, ⟨p, d, r⟩, ofCfg typed⟩
     have hround : ∀ fr ∈ typed.stack, fr.round < p - 1 :=
       (controlBounds_runFrom_units hd e E T S c t n).2
-    have hmacro : ∃ U, (machine initial N start answer).runFrom w (.inl q) U =
-        .inl (ctx, (p, d, r), ofCfg (Ary.Iter.step hd e E (units p) T.nodeAt typed)) := by
-      cases hn : need p d r (ofCfg typed) with
-      | none =>
-        have hreply := replyCorrect_of_need_none e E T.nodeAt typed hn (0, [])
-        refine ⟨1, ?_⟩
-        rw [runFrom_normal initial N start answer w q hn,
-          advance_ofCfg hd e E T.nodeAt ctx typed (0, []) hreply hround]
-      | some req =>
-        obtain ⟨U, hpre, hhalt, hreply⟩ := hsupplier n req hn
-        refine ⟨U + 2, ?_⟩
-        rw [runFrom_requested initial N start answer w q req hn U hpre hhalt,
-          advance_ofCfg hd e E T.nodeAt ctx typed _ hreply hround]
-    obtain ⟨U, hU⟩ := hmacro
-    refine ⟨clock + U, ?_⟩
-    rw [QueryMachine.runFrom_add, hclock]
-    exact hU.trans (congrArg (fun typed => Sum.inl (ctx, (p, d, r), ofCfg typed))
-      (Ary.Iter.runFrom_succ hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n).symm)
+    cases hn : need p d r (ofCfg typed) with
+    | none =>
+      refine ⟨clock + 1, ?_⟩
+      rw [QueryMachine.runFrom_add, hclock, runFrom_normal initial N start answer w q hn,
+        advance_ofCfg hd e E T.nodeAt ctx typed ⟨0, []⟩
+          (replyCorrect_of_need_none e E T.nodeAt typed hn ⟨0, []⟩) hround,
+        Ary.Iter.runFrom_succ]
+    | some req =>
+      obtain ⟨U, hpre, hhalt, hreply⟩ := hsupplier n req hn
+      refine ⟨clock + (U + 2), ?_⟩
+      rw [QueryMachine.runFrom_add, hclock,
+        runFrom_requested initial N start answer w q req hn U hpre hhalt,
+        advance_ofCfg hd e E T.nodeAt ctx typed _ hreply hround,
+        Ary.Iter.runFrom_succ]
 
 /-- The actual same-input query machine realizes the existing complete masking procedure.
 This is an execution theorem for a certified supplier contract, not a standalone class bound
@@ -427,21 +423,21 @@ theorem exists_runFrom_root (initial : Context γ) (N : QueryMachine τ)
       need p d r (ofCfg
         (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)) = some req →
       ∃ U,
-        (∀ i < U, N.halted (N.runFrom w (start (ctx, (p, d, r), req)) i) = false) ∧
-        N.halted (N.runFrom w (start (ctx, (p, d, r), req)) U) = true ∧
+        (∀ i < U, N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i) = false) ∧
+        N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U) = true ∧
         ReplyCorrect e E T.nodeAt
           (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)
-          (answer (N.runFrom w (start (ctx, (p, d, r), req)) U))) :
+          (answer (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U))) :
     ∃ clock, (machine initial N start answer).runFrom w
-        (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) clock =
-      .inl (ctx, (p, d, r),
+        (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) clock =
+      .inl ⟨ctx, ⟨p, d, r⟩,
         ofCfg (⟨Ary.procWith e E (units p) T c t S, [], .ret⟩ :
-          Ary.Iter.Cfg (ZMod p) d r)) := by
+          Ary.Iter.Cfg (ZMod p) d r)⟩ := by
   obtain ⟨n, hn⟩ := Ary.Iter.exists_runFrom_root hd e E (units p) T S c t
   obtain ⟨clock, hclock⟩ := exists_runFrom_typedPrefix initial N start answer w ctx
     hd e E T S c t hsupplier n
   exact ⟨clock, hclock.trans (congrArg
-    (fun typed => Sum.inl (ctx, (p, d, r), ofCfg typed)) hn)⟩
+    (fun typed => Sum.inl (Context.mk ctx ⟨p, d, r⟩ (ofCfg typed))) hn)⟩
 
 /-- The complete physical prefix bound includes ordinary controller steps, call entry, every
 supplier step and return. The context and header are charged in `R`; actual callee states are
@@ -453,37 +449,37 @@ theorem exists_runFrom_typedPrefix_bounded (encG : γ ↪ List Bool) (encT : τ 
     (E : Gate d b → (Fin d → Fin r → ZMod p) → Fin r → ZMod p)
     {H : ℕ} (T : Tree d b H) (S : Ary.State (ZMod p) d r) (c : ZMod p) (t : Fin (d + 1))
     (R B : ℕ)
-    (hcaller : ∀ n, (encContext encG (ctx, (p, d, r), ofCfg
-      (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n))).length ≤ R)
+    (hcaller : ∀ n, (encContext encG ⟨ctx, ⟨p, d, r⟩, ofCfg
+      (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)⟩).length ≤ R)
     (hsupplier : ∀ n req,
       need p d r (ofCfg
         (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)) = some req →
       ∃ U,
-        (∀ i < U, N.halted (N.runFrom w (start (ctx, (p, d, r), req)) i) = false) ∧
-        N.halted (N.runFrom w (start (ctx, (p, d, r), req)) U) = true ∧
+        (∀ i < U, N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i) = false) ∧
+        N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U) = true ∧
         ReplyCorrect e E T.nodeAt
           (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)
-          (answer (N.runFrom w (start (ctx, (p, d, r), req)) U)) ∧
+          (answer (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U)) ∧
         (∀ i ≤ U,
-          (encT (N.runFrom w (start (ctx, (p, d, r), req)) i)).length ≤ B)) (n : ℕ) :
+          (encT (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i)).length ≤ B)) (n : ℕ) :
     ∃ clock, (machine initial N start answer).runFrom w
-        (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) clock =
-      .inl (ctx, (p, d, r),
-        ofCfg (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)) ∧
+        (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) clock =
+      .inl ⟨ctx, ⟨p, d, r⟩,
+        ofCfg (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)⟩ ∧
       ∀ i ≤ clock, (encMachineState encG encT
         ((machine initial N start answer).runFrom w
-          (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) i)).length ≤
+          (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) i)).length ≤
           2 * R + B + 2 := by
   refine QueryMachine.exists_runFrom_chain_encoding_le (encMachineState encG encT)
-    (fun n => .inl (ctx, (p, d, r),
-      ofCfg (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n))) n
-    (by have hq := hcaller 0; simp only [encMachineState, encSum_inl, List.length_cons]; omega)
+    (fun n => .inl ⟨ctx, ⟨p, d, r⟩,
+      ofCfg (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)⟩) n
+    (by have hq := hcaller 0; enc_len [encMachineState] at hq ⊢)
     fun n _ => ?_
   let typed := Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n
   let typedNext :=
     Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) (n + 1)
-  let q : Context γ := (ctx, (p, d, r), ofCfg typed)
-  let qnext : Context γ := (ctx, (p, d, r), ofCfg typedNext)
+  let q : Context γ := ⟨ctx, ⟨p, d, r⟩, ofCfg typed⟩
+  let qnext : Context γ := ⟨ctx, ⟨p, d, r⟩, ofCfg typedNext⟩
   have hq : (encContext encG q).length ≤ R := hcaller n
   have hqnext : (encContext encG qnext).length ≤ R := hcaller (n + 1)
   have hround : ∀ fr ∈ typed.stack, fr.round < p - 1 :=
@@ -493,41 +489,29 @@ theorem exists_runFrom_typedPrefix_bounded (encG : γ ↪ List Bool) (encT : τ 
         ((machine initial N start answer).runFrom w (.inl q) i)).length ≤ 2 * R + B + 2
   cases hn : need p d r (ofCfg typed) with
   | none =>
-    have hreply := replyCorrect_of_need_none e E T.nodeAt typed hn (0, [])
-    have hadvance : advance q (0, []) = qnext :=
-      (advance_ofCfg hd e E T.nodeAt ctx typed (0, []) hreply hround).trans
-        (congrArg (fun typed => (ctx, (p, d, r), ofCfg typed))
+    have hadvance : advance q ⟨0, []⟩ = qnext :=
+      (advance_ofCfg hd e E T.nodeAt ctx typed ⟨0, []⟩
+        (replyCorrect_of_need_none e E T.nodeAt typed hn ⟨0, []⟩) hround).trans
+        (congrArg (fun typed => Context.mk ctx ⟨p, d, r⟩ (ofCfg typed))
           (Ary.Iter.runFrom_succ hd e E (units p) T.nodeAt
             (Ary.Iter.initialCfg S c t) n).symm)
-    have hnormal := runFrom_normal initial N start answer w q hn
-    rw [hadvance] at hnormal
-    refine ⟨1, hnormal, ?_⟩
-    intro i hi
-    by_cases hizero : i = 0
-    · subst i
-      simp only [QueryMachine.runFrom_zero, encMachineState, encSum_inl, List.length_cons]
-      omega
-    · have hione : i = 1 := by omega
-      subst i
-      rw [hnormal]
-      simp only [encMachineState, encSum_inl, List.length_cons]
-      omega
+    have hnormal := hadvance ▸ runFrom_normal initial N start answer w q hn
+    refine ⟨1, hnormal, fun i hi => ?_⟩
+    rcases Nat.eq_zero_or_pos i with rfl | _
+    · enc_len [QueryMachine.runFrom_zero, encMachineState] at hq ⊢
+    · obtain rfl : i = 1 := by omega
+      enc_len [hnormal, encMachineState] at hqnext ⊢
   | some req =>
     obtain ⟨U, hpre, hhalt, hreply, hcallee⟩ := hsupplier n req hn
     have hadvance : advance q
-        (answer (N.runFrom w (start (ctx, (p, d, r), req)) U)) = qnext :=
+        (answer (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U)) = qnext :=
       (advance_ofCfg hd e E T.nodeAt ctx typed _ hreply hround).trans
-        (congrArg (fun typed => (ctx, (p, d, r), ofCfg typed))
+        (congrArg (fun typed => Context.mk ctx ⟨p, d, r⟩ (ofCfg typed))
           (Ary.Iter.runFrom_succ hd e E (units p) T.nodeAt
             (Ary.Iter.initialCfg S c t) n).symm)
-    have hreturn : (encContext encG (advance q
-        (answer (N.runFrom w (start (ctx, (p, d, r), req)) U)))).length ≤ R := by
-      rw [hadvance]
-      exact hqnext
-    refine ⟨U + 2, ?_, ?_⟩
-    · rw [runFrom_requested initial N start answer w q req hn U hpre hhalt, hadvance]
-    · exact fun i hi => runFrom_requested_encoding_le encG encT initial N start answer
-        w q req hn U R B hpre hhalt hq hreturn hcallee i hi
+    refine ⟨U + 2, ?_, fun i hi => runFrom_requested_encoding_le encG encT initial N start answer
+      w q req hn U R B hpre hhalt hq (hadvance.symm ▸ hqnext) hcallee i hi⟩
+    rw [runFrom_requested initial N start answer w q req hn U hpre hhalt, hadvance]
 
 /-- The actual same-input evaluator reaches the masking result with a bound on every physical
 state, under native-supplier state bounds and the separately charged caller representation. -/
@@ -538,31 +522,32 @@ theorem exists_runFrom_root_bounded (encG : γ ↪ List Bool) (encT : τ ↪ Lis
     (E : Gate d b → (Fin d → Fin r → ZMod p) → Fin r → ZMod p)
     {H : ℕ} (T : Tree d b H) (S : Ary.State (ZMod p) d r) (c : ZMod p) (t : Fin (d + 1))
     (R B : ℕ)
-    (hcaller : ∀ n, (encContext encG (ctx, (p, d, r), ofCfg
-      (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n))).length ≤ R)
+    (hcaller : ∀ n, (encContext encG ⟨ctx, ⟨p, d, r⟩, ofCfg
+      (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)⟩).length ≤ R)
     (hsupplier : ∀ n req,
       need p d r (ofCfg
         (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)) = some req →
       ∃ U,
-        (∀ i < U, N.halted (N.runFrom w (start (ctx, (p, d, r), req)) i) = false) ∧
-        N.halted (N.runFrom w (start (ctx, (p, d, r), req)) U) = true ∧
+        (∀ i < U, N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i) = false) ∧
+        N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U) = true ∧
         ReplyCorrect e E T.nodeAt
           (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)
-          (answer (N.runFrom w (start (ctx, (p, d, r), req)) U)) ∧
-        (∀ i ≤ U, (encT (N.runFrom w (start (ctx, (p, d, r), req)) i)).length ≤ B)) :
+          (answer (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U)) ∧
+        (∀ i ≤ U, (encT (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i)).length ≤ B)) :
     ∃ clock, (machine initial N start answer).runFrom w
-        (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) clock =
-      .inl (ctx, (p, d, r), ofCfg
-        (⟨Ary.procWith e E (units p) T c t S, [], .ret⟩ : Ary.Iter.Cfg (ZMod p) d r)) ∧
+        (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) clock =
+      .inl ⟨ctx, ⟨p, d, r⟩, ofCfg
+        (⟨Ary.procWith e E (units p) T c t S, [], .ret⟩ : Ary.Iter.Cfg (ZMod p) d r)⟩ ∧
       ∀ i ≤ clock, (encMachineState encG encT
         ((machine initial N start answer).runFrom w
-          (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) i)).length ≤
+          (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) i)).length ≤
           2 * R + B + 2 := by
   obtain ⟨n, hn⟩ := Ary.Iter.exists_runFrom_root hd e E (units p) T S c t
   obtain ⟨clock, hclock, hbound⟩ := exists_runFrom_typedPrefix_bounded encG encT initial N
     start answer w ctx hd e E T S c t R B hcaller hsupplier n
-  refine ⟨clock, ?_, hbound⟩
-  exact hclock.trans (congrArg (fun typed => Sum.inl (ctx, (p, d, r), ofCfg typed)) hn)
+  exact ⟨clock, hclock.trans
+    (congrArg (fun typed => Sum.inl (Context.mk ctx ⟨p, d, r⟩ (ofCfg typed))) hn),
+    hbound⟩
 
 /-- The concrete evaluator's physical-state bound, with caller storage discharged by the
 actual padded representation theorem rather than assumed separately. Only the actual requested
@@ -578,28 +563,26 @@ theorem exists_runFrom_root_encoded_bound (encG : γ ↪ List Bool) (encT : τ �
       need p d r (ofCfg
         (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)) = some req →
       ∃ U,
-        (∀ i < U, N.halted (N.runFrom w (start (ctx, (p, d, r), req)) i) = false) ∧
-        N.halted (N.runFrom w (start (ctx, (p, d, r), req)) U) = true ∧
+        (∀ i < U, N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i) = false) ∧
+        N.halted (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U) = true ∧
         ReplyCorrect e E T.nodeAt
           (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)
-          (answer (N.runFrom w (start (ctx, (p, d, r), req)) U)) ∧
-        (∀ i ≤ U, (encT (N.runFrom w (start (ctx, (p, d, r), req)) i)).length ≤ B)) :
+          (answer (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) U)) ∧
+        (∀ i ≤ U, (encT (N.runFrom w (start ⟨ctx, ⟨p, d, r⟩, req⟩) i)).length ≤ B)) :
     ∃ clock, (machine initial N start answer).runFrom w
-        (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) clock =
-      .inl (ctx, (p, d, r), ofCfg
-        (⟨Ary.procWith e E (units p) T c t S, [], .ret⟩ : Ary.Iter.Cfg (ZMod p) d r)) ∧
+        (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) clock =
+      .inl ⟨ctx, ⟨p, d, r⟩, ofCfg
+        (⟨Ary.procWith e E (units p) T c t S, [], .ret⟩ : Ary.Iter.Cfg (ZMod p) d r)⟩ ∧
       ∀ i ≤ clock, (encMachineState encG encT
         ((machine initial N start answer).runFrom w
-          (.inl (ctx, (p, d, r), ofCfg (Ary.Iter.initialCfg S c t))) i)).length ≤
+          (.inl ⟨ctx, ⟨p, d, r⟩, ofCfg (Ary.Iter.initialCfg S c t)⟩) i)).length ≤
             queryStateBound (encG ctx).length p d r H B := by
   have hcaller (n : ℕ) :
-      (encContext encG (ctx, (p, d, r), ofCfg
-        (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n))).length ≤
+      (encContext encG ⟨ctx, ⟨p, d, r⟩, ofCfg
+        (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n)⟩).length ≤
           2 * (encG ctx).length + 1 + fullSpaceBound p d r H := by
     have hr := length_encFullState_ofCfg_le _ (controlBounds_runFrom_units hd e E T S c t n)
-    rw [length_encPair]
-    dsimp only [Prod.fst, Prod.snd]
-    omega
+    enc_len [encContext_apply, encContextFields, encFullState] at hr ⊢
   obtain ⟨clock, hresult, hbound⟩ := exists_runFrom_root_bounded encG encT initial N start
     answer w ctx hd e E T S c t (2 * (encG ctx).length + 1 + fullSpaceBound p d r H)
       B hcaller hsupplier

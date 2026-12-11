@@ -17,6 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Conditiona
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Foundations.Data.List.Fold
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+
 /-!
 # Word operations and pairing in logarithmic space
 
@@ -37,7 +39,7 @@ unary numbers, as well as bounded-count batch evaluation (`map_range_const`, `ma
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInLogSpace.of_frame`, `.of_unframe`, `.of_dropFrame`,
+* `Turing.MultiTapeTM.ComputableInLogSpace.of_delimit`, `.of_undelimit`, `.of_dropDelimited`,
   `.of_cons_true`, `.of_tail`, `.of_drop`, `.of_take_one`, `.of_isEmpty`, `.of_foldl_bool`:
   word operations.
 * `Turing.MultiTapeTM.ComputableInLogSpace.restrict`, `.ite_subtype`, `.ite`, `.of_isEmpty_ite`:
@@ -49,15 +51,15 @@ unary numbers, as well as bounded-count batch evaluation (`map_range_const`, `ma
 * `Turing.MultiTapeTM.ComputableInLogSpace.listSingleton`, `.listCons`, `.listAppend`,
   `.listHeadD`, `.listLength`: framed-list operations.
 * `Turing.MultiTapeTM.ComputableInLogSpace.bitsAppend`, `.bitsHeadD`, `.bitsMap`, `.bitsFoldl`,
-  `.bitsAll`, `.bitsAny`: bit-word operations.
+  `.bitsAll`, `.bitsAny`, `.bitsReplicate`: bit-word operations.
 * `Turing.MultiTapeTM.ComputableInLogSpace.unaryAdd`, `.unaryMulConst`, `.unaryLeConst`,
   `.unaryBoundedMap`: unary-number operations.
 * `Turing.MultiTapeTM.ComputableInLogSpace.map_range_const`, `.map_range_of_le`,
   `.mapToBits_range_const`, `.mapToBits_range_of_le`: bounded-count batch evaluation.
-* `Turing.MultiTapeTM.ComputableInLogSpace.fst'`, `.snd'`, `.bool_and`, `.bool_or`,
-  `.ite_decide`: projections of a computed pair, Boolean connectives and case distinctions on
-  decidable propositions, in the form used by `fun_prop`, with which the closure rules and word
-  operations above are registered.
+* `Turing.MultiTapeTM.ComputableInLogSpace.encoding_comp`, `.delimit`, `.undelimit`, `.fst'`,
+  `.snd'`, `.bool_and`, `.bool_or`, `.ite_decide`: raw encoding views, framing, projections of a
+  computed pair, Boolean connectives and case distinctions on decidable propositions, in the form
+  used by `fun_prop`, with which the closure rules and word operations above are registered.
 
 ## References
 
@@ -73,17 +75,17 @@ open Encodings Internal.FrameMachines
 variable {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {f : α → β}
 
 /-- Framing an encoded value. -/
-theorem of_frame (h : ∀ a, encOut (f a) = frame (encIn a)) :
+theorem of_delimit (h : ∀ a, encOut (f a) = delimit (encIn a)) :
     ComputableInLogSpace f encIn encOut :=
   frameT.computableInLogSpace fun a => by rw [h, frameT_run]
 
 /-- Reading the word framed at the start of an encoded value. -/
-theorem of_unframe (h : ∀ a, encOut (f a) = unframe (encIn a)) :
+theorem of_undelimit (h : ∀ a, encOut (f a) = undelimit (encIn a)) :
     ComputableInLogSpace f encIn encOut :=
   (readFrameT true).computableInLogSpace fun a => (h a).trans (readFrameT_run_true _).symm
 
 /-- Dropping the frame at the start of an encoded value. -/
-theorem of_dropFrame (h : ∀ a, encOut (f a) = dropFrame (encIn a)) :
+theorem of_dropDelimited (h : ∀ a, encOut (f a) = dropDelimited (encIn a)) :
     ComputableInLogSpace f encIn encOut :=
   (readFrameT false).computableInLogSpace fun a => (h a).trans (readFrameT_run_false _).symm
 
@@ -204,64 +206,60 @@ theorem append {f₁ : α → β₁} {f₂ : α → β₂} {g : α → β}
     ComputableInLogSpace g encIn encOut := by
   obtain ⟨t₁, c₁, h₁⟩ := h₁
   obtain ⟨t₂, c₂, h₂⟩ := h₂
-  obtain ⟨d₁, _, k₁, Q₁, hfin₁, tm₁, h₁⟩ := Internal.NormalForm.exactBounds h₁
-  obtain ⟨d₂, _, k₂, Q₂, hfin₂, tm₂, h₂⟩ := Internal.NormalForm.exactBounds h₂
-  let := hfin₁
-  let := hfin₂
-  refine ⟨(fun a => d₁ * (t₁ a + 1) + d₂ * (t₂ a + 1)),
-    d₁ * (c₁ + 1) + d₂ * (c₂ + 1) + 2 * max k₁ k₂,
-    max k₁ k₂, Q₁ ⊕ Q₂, inferInstance, appendTM tm₁ tm₂, ?_⟩
-  have h a := ((h₁ a).append (h₂ a)).computesInTimeAndSpace
-  simp only [← hg] at h
-  refine ComputesFunInTimeAndSpace.mono h (fun _ => le_rfl) ?_
-  intro a
-  generalize Nat.log2 (encIn a).length = l
-  simp only [Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.mul_assoc]
+  have hc₁ := ComputableInBigO.of_bounds h₁ (.refl t₁) (BigOLe.refl _)
+  have hc₂ := ComputableInBigO.of_bounds h₂ (.refl t₂) (BigOLe.refl _)
+  obtain ⟨c, h⟩ := hc₁.append hc₂ hg
+  refine ⟨_, c * (c₁ + c₂ + 1), h.mono (fun _ => le_rfl) fun a => ?_⟩
+  dsimp only
+  rw [Nat.mul_assoc]
+  apply Nat.mul_le_mul_left
+  rw [Nat.add_mul, Nat.add_mul, Nat.one_mul]
   omega
 
 /-- The first component of a pair. -/
 theorem fst (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInLogSpace Prod.fst (encPair enc₁ enc₂) enc₁ :=
-  of_unframe fun p => by simp
+    ComputableInLogSpace Prod.fst (encProd enc₁ enc₂) enc₁ :=
+  of_undelimit fun p => by simp
 
 /-- The second component of a pair. -/
 theorem snd (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInLogSpace Prod.snd (encPair enc₁ enc₂) enc₂ :=
-  of_dropFrame fun p => by simp
+    ComputableInLogSpace Prod.snd (encProd enc₁ enc₂) enc₂ :=
+  of_dropDelimited fun p => by simp
 
 /-- **Pairing**: the values of two logspace functions of the same input, framed first value
 followed by the second, are computed in logarithmic space. -/
 theorem pair {f₁ : α → β₁} {f₂ : α → β₂} (h₁ : ComputableInLogSpace f₁ encIn enc₁)
     (h₂ : ComputableInLogSpace f₂ encIn enc₂) :
-    ComputableInLogSpace (fun a => (f₁ a, f₂ a)) encIn (encPair enc₁ enc₂) :=
+    ComputableInLogSpace (fun a => (f₁ a, f₂ a)) encIn (encProd enc₁ enc₂) :=
   append
-    ((of_frame (encIn := enc₁) (encOut := encFramed enc₁) (f := fun b => b) fun _ => rfl).comp h₁)
+    ((of_delimit (encIn := enc₁) (encOut := encDelimited enc₁) (f := fun b => b) fun _ => rfl).comp
+      h₁)
     h₂ fun _ => rfl
 
 /-! ### Options, framed lists, bit words, and unary numbers -/
 
 /-- Wrapping a value in `some` in logarithmic space. -/
 theorem optionSome :
-    ComputableInLogSpace (some : β → Option β) encOut (encOption encOut) :=
+    ComputableInLogSpace (some : β → Option β) encOut (encSilentOption encOut) :=
   of_cons_true fun _ => rfl
 
 /-- Unwrapping an option with a default value `d` in logarithmic space. -/
 theorem optionGetD (d : β) :
-    ComputableInLogSpace (fun o : Option β => o.getD d) (encOption encOut) encOut :=
+    ComputableInLogSpace (fun o : Option β => o.getD d) (encSilentOption encOut) encOut :=
   of_isEmpty_ite d (fun o ho => by cases o <;> simp_all)
     (of_tail fun ⟨o, ho⟩ => by cases o <;> simp at ho ⊢)
 
 /-- Forming a singleton framed list in logarithmic space. -/
 theorem listSingleton :
     ComputableInLogSpace (fun b : β => [b]) encOut (encList encOut) :=
-  of_frame fun b => by simp [encList_cons, encList_nil]
+  of_delimit fun b => by simp [encList_cons, encList_nil]
 
 /-- Prepending a computed element to a computed framed list in logarithmic space. -/
 theorem listCons {f₁ : α → β} {f₂ : α → List β} (h₁ : ComputableInLogSpace f₁ encIn encOut)
     (h₂ : ComputableInLogSpace f₂ encIn (encList encOut)) :
     ComputableInLogSpace (fun a => f₁ a :: f₂ a) encIn (encList encOut) :=
   append
-    ((of_frame (encIn := encOut) (encOut := encFramed encOut) (f := fun b => b)
+    ((of_delimit (encIn := encOut) (encOut := encDelimited encOut) (f := fun b => b)
       fun _ => rfl).comp h₁)
     h₂ fun _ => rfl
 
@@ -271,15 +269,53 @@ theorem listAppend {f₁ f₂ : α → List β}
     (h₂ : ComputableInLogSpace f₂ encIn (encList encOut)) :
     ComputableInLogSpace (fun a => f₁ a ++ f₂ a) encIn (encList encOut) :=
   append h₁ h₂ fun a => by
-    change (f₁ a ++ f₂ a).flatMap (frame ∘ encOut) =
-      (f₁ a).flatMap (frame ∘ encOut) ++ (f₂ a).flatMap (frame ∘ encOut)
+    change (f₁ a ++ f₂ a).flatMap (delimit ∘ encOut) =
+      (f₁ a).flatMap (delimit ∘ encOut) ++ (f₂ a).flatMap (delimit ∘ encOut)
     exact List.flatMap_append
+
+/-- Copy the payload bits of a sequence of frames. A true marker introduces the next payload
+bit; a false marker ends the current frame. -/
+private def framePayloadsT : Transducer Bool Bool where
+  q₀ := false
+  step
+    | false, b => (b, [])
+    | true, b => (false, [b])
+  final _ := []
+  length_step_le q b := by cases q <;> simp
+  length_final_le _ := by simp
+
+private theorem framePayloadsT_run_delimit (w rest : List Bool) :
+    framePayloadsT.run false (delimit w ++ rest) = w ++ framePayloadsT.run false rest := by
+  induction w with
+  | nil => rfl
+  | cons b w ih => simpa [delimit_cons, Transducer.run_cons, framePayloadsT] using ih
+
+/-- Removing the outer framing of a list of framed lists concatenates their contents in
+logarithmic space. The transducer reads once from left to right. -/
+theorem listFlatten (enc : β ↪ List Bool) :
+    ComputableInLogSpace List.flatten (encList (encList enc)) (encList enc) :=
+  framePayloadsT.computableInLogSpace fun l => by
+    induction l with
+    | nil => rfl
+    | cons a l ih =>
+      change _ = framePayloadsT.run false _ at ih ⊢
+      rw [encList_cons, framePayloadsT_run_delimit, ← ih, List.flatten_cons, encList_append]
+
+/-- Copying a framed list of bits to a bit word in logarithmic space. -/
+theorem listToBits : ComputableInLogSpace (fun l : List Bool => l) (encList encBool) encBits :=
+  framePayloadsT.computableInLogSpace fun l => by
+    induction l with
+    | nil => rfl
+    | cons b l ih =>
+      change _ = framePayloadsT.run false _ at ih ⊢
+      rw [encList_cons, framePayloadsT_run_delimit, ← ih]
+      rfl
 
 /-- Reading the head of a framed list with a default value `d` in logarithmic space. -/
 theorem listHeadD (d : β) :
     ComputableInLogSpace (fun l : List β => l.headD d) (encList encOut) encOut :=
   of_isEmpty_ite d (fun l hl => by cases l <;> simp_all)
-    (of_unframe fun ⟨l, hl⟩ => by cases l <;> simp at hl ⊢)
+    (of_undelimit fun ⟨l, hl⟩ => by cases l <;> simp at hl ⊢)
 
 /-- The transducer counting the frames of a word in unary: in state `false` it reads a marker, and
 emits `true` at an end marker; in state `true` it skips the bit after a `true` marker. -/
@@ -293,11 +329,11 @@ private def frameCountT : Transducer Bool Bool where
   length_step_le q a := by cases q <;> cases a <;> simp
   length_final_le _ := by simp
 
-private theorem frameCountT_run_frame (w rest : List Bool) :
-    frameCountT.run false (frame w ++ rest) = true :: frameCountT.run false rest := by
+private theorem frameCountT_run_delimit (w rest : List Bool) :
+    frameCountT.run false (delimit w ++ rest) = true :: frameCountT.run false rest := by
   induction w with
   | nil => rfl
-  | cons b w ih => simpa [frame_cons, Transducer.run_cons, frameCountT] using ih
+  | cons b w ih => simpa [delimit_cons, Transducer.run_cons, frameCountT] using ih
 
 /-- The length of a framed list, in unary, in logarithmic space. -/
 theorem listLength : ComputableInLogSpace (fun l : List β => l.length) (encList encOut) encUnary :=
@@ -306,7 +342,7 @@ theorem listLength : ComputableInLogSpace (fun l : List β => l.length) (encList
     | nil => rfl
     | cons b l ih =>
       change _ = frameCountT.run false _ at ih ⊢
-      rw [encList_cons, frameCountT_run_frame, ← ih]
+      rw [encList_cons, frameCountT_run_delimit, ← ih]
       simp [List.replicate_succ]
 
 /-- Concatenating two bit words computed in logarithmic space from a common input. -/
@@ -439,7 +475,7 @@ theorem unaryBoundedMap (M : ℕ) (g : ℕ → β) :
 /-- Evaluating a logspace family `f : α × ℕ → β` at the first `k` indices `0, …, k - 1`, for a
 fixed constant `k`, is computable in logarithmic space. -/
 theorem map_range_const (k : ℕ) {f : α × ℕ → β}
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encOut) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encOut) :
     ComputableInLogSpace (fun a => (List.range k).map fun i => f (a, i)) encIn
       (encList encOut) := by
   induction k with
@@ -455,7 +491,7 @@ computable in logarithmic space and bounded by a constant `k`, is computable in 
 space. -/
 theorem map_range_of_le (k : ℕ) {r : α → ℕ} {f : α × ℕ → β}
     (hr : ComputableInLogSpace r encIn encUnary) (hrk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encOut) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encOut) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) encIn
       (encList encOut) :=
   (apply_min k (g := fun a j => (List.range j).map fun i => f (a, i)) hr
@@ -464,7 +500,7 @@ theorem map_range_of_le (k : ℕ) {r : α → ℕ} {f : α × ℕ → β}
 /-- Evaluating a logspace Boolean family `f : α × ℕ → Bool` at the first `k` indices
 `0, …, k - 1`, for a fixed constant `k`, is computable in logarithmic space. -/
 theorem mapToBits_range_const (k : ℕ) {f : α × ℕ → Bool}
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encBool) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encBool) :
     ComputableInLogSpace (fun a => (List.range k).map fun i => f (a, i)) encIn encBits := by
   induction k with
   | zero => exact const []
@@ -479,7 +515,7 @@ theorem mapToBits_range_const (k : ℕ) {f : α × ℕ → Bool}
 logarithmic space. -/
 theorem mapToBits_range_of_le (k : ℕ) {r : α → ℕ} {f : α × ℕ → Bool}
     (hr : ComputableInLogSpace r encIn encUnary) (hrk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encBool) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encBool) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) encIn encBits :=
   (apply_min k (g := fun a j => (List.range j).map fun i => f (a, i)) hr
     fun j _ => mapToBits_range_const j hf).congr_fun fun a => by rw [Nat.min_eq_left (hrk a)]
@@ -490,15 +526,42 @@ The closure rules for pairing, projections and case distinctions, and the word o
 registered with `fun_prop`. Projections are stated for a computed pair, so the pair certificate
 fixes the encodings of the components. -/
 
+/-- Return the encoded word of an already computed value. -/
+@[fun_prop]
+theorem encoding_comp {f : α → β} (hf : ComputableInLogSpace f encIn encOut) :
+    ComputableInLogSpace (fun a => encOut (f a)) encIn encBits :=
+  hf.congr fun _ => rfl
+
+/-- Frame a raw bit word in logarithmic space. -/
+@[fun_prop]
+theorem delimit : ComputableInLogSpace Cslib.Encoding.delimit encBits encBits :=
+  of_delimit fun _ => rfl
+
+/-- Read the first framed word of a raw bit word in logarithmic space. -/
+@[fun_prop]
+theorem undelimit : ComputableInLogSpace Cslib.Encoding.undelimit encBits encBits :=
+  of_undelimit fun _ => rfl
+
+/-- Repeat a computed bit a computed unary number of times in logarithmic space. -/
+@[fun_prop]
+theorem bitsReplicate {n : α → ℕ} {b : α → Bool}
+    (hn : ComputableInLogSpace n encIn encUnary) (hb : ComputableInLogSpace b encIn encBool) :
+    ComputableInLogSpace (fun a => List.replicate (n a) (b a)) encIn encBits := by
+  refine (ite hb ((of_eq (encIn := encUnary) (encMid := encBits) fun _ => rfl).comp hn)
+    (((bitsMap fun _ => false).comp
+      (of_eq (encIn := encUnary) (encMid := encBits) fun _ => rfl)).comp hn)).congr_fun
+    fun a => ?_
+  cases b a <;> simp [Function.comp_apply]
+
 /-- The first component of a computed pair, in the form used by `fun_prop`. -/
 @[fun_prop]
-theorem fst' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encPair enc₁ enc₂)) :
+theorem fst' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encProd enc₁ enc₂)) :
     ComputableInLogSpace (fun a => (f a).1) encIn enc₁ :=
   (fst enc₁ enc₂).comp hf
 
 /-- The second component of a computed pair, in the form used by `fun_prop`. -/
 @[fun_prop]
-theorem snd' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encPair enc₁ enc₂)) :
+theorem snd' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encProd enc₁ enc₂)) :
     ComputableInLogSpace (fun a => (f a).2) encIn enc₂ :=
   (snd enc₁ enc₂).comp hf
 
@@ -507,7 +570,7 @@ theorem snd' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (enc
 theorem bool_and {c₁ c₂ : α → Bool} (h₁ : ComputableInLogSpace c₁ encIn encBool)
     (h₂ : ComputableInLogSpace c₂ encIn encBool) :
     ComputableInLogSpace (fun a => c₁ a && c₂ a) encIn encBool :=
-  (of_finite (encIn := encPair encBool encBool) fun p : Bool × Bool => p.1 && p.2).comp'
+  (of_finite (encIn := encProd encBool encBool) fun p : Bool × Bool => p.1 && p.2).comp'
     (pair h₁ h₂)
 
 /-- The disjunction of two computed Booleans. -/
@@ -515,7 +578,7 @@ theorem bool_and {c₁ c₂ : α → Bool} (h₁ : ComputableInLogSpace c₁ enc
 theorem bool_or {c₁ c₂ : α → Bool} (h₁ : ComputableInLogSpace c₁ encIn encBool)
     (h₂ : ComputableInLogSpace c₂ encIn encBool) :
     ComputableInLogSpace (fun a => c₁ a || c₂ a) encIn encBool :=
-  (of_finite (encIn := encPair encBool encBool) fun p : Bool × Bool => p.1 || p.2).comp'
+  (of_finite (encIn := encProd encBool encBool) fun p : Bool × Bool => p.1 || p.2).comp'
     (pair h₁ h₂)
 
 /-- A case distinction on a decidable proposition whose truth value is computed. -/

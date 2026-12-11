@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Memory
 import CslibFrontier.DataStructure.Memory.RecordLink
-import CslibFrontier.Computability.WordRAM.Realization.Reindex
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -42,42 +41,16 @@ namespace Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
 
-private theorem bind_if (P : Prop) [Decidable P] (yes no : Prog Unit) (k : Unit → Prog Unit) :
-    (if P then yes else no) >>= k = if P then yes >>= k else no >>= k :=
-  apply_ite (fun p : Prog Unit => p >>= k) _ _ _
-
-/-- Execute the original root-list insertion with paid arithmetic and priority comparisons.
-The emitter is fixed before capacity, base, handle, width or memory. -/
-private theorem realizes_addRoot_history : Realizes .exact
+/-- The original root-list insertion, retaining the certificate's intrinsic admissible-history
+contract. Capacity, base and handle are runtime words, and the local work is absorbed. -/
+theorem realizes_addRoot : Realizes .exact
     (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (addRoot (d 2)))
     (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (addRoot (d 2))))) (fun _ _ => 0) := by
-  conv =>
-    arg 2
-    ext d
-    arg 2
-    simp only [addRoot, spliceAfter]
-  conv =>
-    arg 2
-    ext d
-    simp only [DataStructure.link, rd, wr, Record.read, Record.write,
-      PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.liftM_bind, PFunctor.FreeM.liftM_lift,
-      PFunctor.FreeM.liftM_pure, pure_bind, Record.lift_ite, bind_if, Record.Layout.methods, layout]
-  realize
-  all_goals try simp only [Record.Layout.lift_read, Record.Layout.lift_write,
-      StateTransitionSpec.clientResult,
-    StateTransitionSpec.clientState,
-    StateTransitionSpec.runClient_lift, StateTransitionSpec.runClient_lift_bind',
-    Memory.read, Memory.write, Memory.step_read, Memory.step_write] at *
-  all_goals try first
-    | exact h.1.of_le (by have := h.2.1; omega)
-    | omega
+    (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) := by
+  realize with hv
+  all_goals try first | fits | omega
   all_goals
-    have hv := h.2.2
     simp only [DataStructure.link, addRoot, spliceAfter, rd, wr,
       PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write,
       Record.lift_ite, IndexedMinPQ.RawPrioLT, layout] at hv
@@ -86,7 +59,7 @@ private theorem realizes_addRoot_history : Realizes .exact
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.step_read,
       Memory.valid] at hv
     have hfit := h.1
-    have hlt := h.2.1
+    have hlt := h.2
     clear h
     simp_all only [true_or, false_or, true_and, false_and, ite_true, ite_false,
       PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write,
@@ -94,66 +67,21 @@ private theorem realizes_addRoot_history : Realizes .exact
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.validHistory_nil,
       StateTransitionSpec.stepFn, Memory.step_read, Memory.step_write, Memory.valid]
   all_goals
-    have hfront := hmem.frontier_fits
-    simp only [Fits] at hv hfront ⊢
-    omega
+    fits
 
-/-- The original root-list insertion, retaining the certificate's intrinsic admissible-history
-contract. Capacity, base and handle are runtime words, and the local work is absorbed. -/
-theorem realizes_addRoot : Realizes .exact
-    (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (addRoot (d 2)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) :=
-  realizes_addRoot_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h.1, h.2, hv⟩)
-
-private def insertPrefix (d : Fin 4 → ℕ) : Memory.Prog Unit :=
-  DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0) do
-    wr (.key (d 2)) (d 3)
-    wr (.par (d 2)) 0
-    wr (.child (d 2)) 0
-    wr (.deg (d 2)) 0
-    wr (.mark (d 2)) 0
-    wr (.inHeap (d 2)) 1
-
-private theorem realizes_insertPrefix : Realizes .exact insertPrefix
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) := by
-  unfold insertPrefix
-  conv =>
-    arg 2
-    ext d
-    simp only [DataStructure.link, wr, Record.write, PFunctor.FreeM.liftM_bind,
-      PFunctor.FreeM.liftM_lift, Record.Layout.methods, layout]
-  realize
-  all_goals exact h.1.of_le (by have := h.2; omega)
-
-private def incrementSize (d : Fin 4 → ℕ) : Memory.Prog Unit :=
-  DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0) do
+private def incrementSize (d : ℕ × ℕ) : Memory.Prog Unit :=
+  DataStructure.link (E := Memory.spec 0) ((layout d.1 d.2).methods 0) do
     let c ← rd .sz
     wr .sz (c + 1)
 
-private theorem realizes_incrementSize_history : Realizes .exact incrementSize
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => (Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (incrementSize d)))
-    (fun _ _ => 0) := by
-  unfold incrementSize
-  conv =>
-    arg 2
-    ext d
-    simp only [DataStructure.link, rd, wr, Record.read, Record.write,
-      PFunctor.FreeM.liftM_bind, PFunctor.FreeM.liftM_lift, Record.Layout.methods, layout]
-  realize
-  all_goals try exact h.1.1.of_le (by have := h.1.2; omega)
-  have hv := h.2
-  change _ ∧ (_ ∧ Fits w (s.mem (d 1 + 9 * d 0 + 4) + 1)) ∧ True at hv
-  exact hv.2.1.2
-
 private theorem realizes_incrementSize : Realizes .exact incrementSize
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) :=
-  realizes_incrementSize_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+    (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := Unit))
+    (fun w d _ => Fits w (d.2 + (9 * d.1 + 5)) ∧ 0 < d.1) (fun _ _ => 0) := by
+  unfold incrementSize
+  realize with hv
+  all_goals try exact h.1.of_le (by have := h.2; omega)
+  change _ ∧ (_ ∧ Fits w (s.mem (d.2 + 9 * d.1 + 4) + 1)) ∧ True at hv
+  exact hv.2.1.2
 
 /-- Compose the existing node writes, root-list insertion and size increment. Runtime words
 select data and addresses, while one emitter precedes all capacities, widths and memories. -/
@@ -162,62 +90,20 @@ theorem realizes_insert : Realizes .exact
       ((layout (d 0) (d 1)).methods 0) (insert (d 2) (d 3)))
     (.refl _) (WordEncoding.encode (α := Unit))
     (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) := by
-  have hr := realizes_addRoot.reindex
-    (fun d : (Fin 4 → ℕ) × Unit => ![d.1 0, d.1 1, d.1 2])
-    (appendWords (.refl _) (WordEncoding.encode (α := Unit)))
-    ![0, 1, 2] (by intro d i; fin_cases i <;> rfl)
-  have hs := realizes_incrementSize.reindex
-    (fun d : (Fin 4 → ℕ) × Unit => d.1)
-    (appendWords (.refl _) (WordEncoding.encode (α := Unit)))
-    ![0, 1, 2, 3] (by intro d i; fin_cases i <;> rfl)
-  refine ((realizes_insertPrefix.bind₀ hr).bind₀ hs).congr (fun d => ?_) |>.consequence ?_
-    (fun _ _ => le_rfl)
-  · simp only [insertPrefix, incrementSize, DataStructure.link, insert,
-      PFunctor.FreeM.liftM_bind, PFunctor.FreeM.bind_eq_bind, bind_assoc,
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-      Matrix.head_cons, Matrix.tail_cons]
-  · intro w d s _ _ h
-    exact ⟨⟨h, h⟩, h⟩
-
-private theorem realizes_unlink_history : Realizes .exact
-    (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (unlink (d 2) (d 3)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s =>
-      (Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧ d 3 < d 0 ∧
-        1 ≤ s.mem (d 1 + 5 * d 0 + d 3)) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (unlink (d 2) (d 3))))) (fun _ _ => 0) := by
-  conv =>
-    arg 2
-    ext d
-    simp only [DataStructure.link, unlink, rd, wr, Record.read, Record.write,
-      PFunctor.FreeM.liftM_bind, PFunctor.FreeM.liftM_lift, Record.lift_ite,
-      Record.Layout.methods, layout]
-  realize
-  all_goals try simp only [Record.Layout.lift_read, Record.Layout.lift_write,
-      StateTransitionSpec.clientResult,
-    StateTransitionSpec.clientState, StateTransitionSpec.runClient_lift, Memory.read, Memory.write,
-    Memory.step_read, Memory.step_write] at *
-  all_goals try first
-    | exact h.1.1.of_le (by have := h.1.2.1; have := h.1.2.2.1; omega)
-    | exact h.1.2.2.2
-    | omega
-  all_goals
-    have hv := h.2
-    have hdeg := h.1.2.2.2
-    clear h
-    simp only [DataStructure.link, unlink, rd, wr, PFunctor.FreeM.liftM_bind,
-      Record.Layout.lift_read, Record.Layout.lift_write, Record.lift_ite, layout] at hv
-    simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.validHistory_nil, StateTransitionSpec.stepFn, Memory.read,
-      Memory.write, Memory.step_read, Memory.step_write, Memory.valid, ite_false]
-  all_goals
-    have hfront := hmem.frontier_fits
-    simp only [Fits] at hv hfront ⊢
-    omega
+  have hins (d : Fin 4 → ℕ) :
+      DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
+        (insert (d 2) (d 3)) =
+      (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0) (do
+        wr (.key (d 2)) (d 3)
+        wr (.par (d 2)) 0
+        wr (.child (d 2)) 0
+        wr (.deg (d 2)) 0
+        wr (.mark (d 2)) 0
+        wr (.inHeap (d 2)) 1
+        addRoot (d 2)) >>= fun _ => incrementSize (d 0, d 1)) := by
+    simp only [incrementSize, DataStructure.link, insert, PFunctor.FreeM.liftM_bind, bind_assoc]
+  realize [realizes_addRoot, realizes_incrementSize] rewriting [hins]
+  all_goals obtain ⟨hfit, hlt⟩ := h; first | fits | omega
 
 /-- Unlink a child using runtime `[capacity, base, child, parent]`. Exact subtraction uses
 the existing positive-parent-degree premise; this certificate does not assert a valid cut
@@ -227,53 +113,20 @@ theorem realizes_unlink : Realizes .exact
       ((layout (d 0) (d 1)).methods 0) (unlink (d 2) (d 3)))
     (.refl _) (WordEncoding.encode (α := Unit))
     (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧ d 3 < d 0 ∧
-      1 ≤ s.mem (d 1 + 5 * d 0 + d 3)) (fun _ _ => 0) :=
-  realizes_unlink_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
-
-private theorem realizes_setKey_history : Realizes .exact
-    (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (setKey (d 2) (d 3)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s =>
-      (Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-        1 ≤ s.mem (d 1 + 9 * d 0 + 1)) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (setKey (d 2) (d 3))))) (fun _ _ => 0) := by
-  conv =>
-    arg 2
-    ext d
-    arg 2
-    simp only [setKey]
-  conv =>
-    arg 2
-    ext d
-    simp only [DataStructure.link, rd, wr, Record.read, Record.write,
-      PFunctor.FreeM.liftM_bind, PFunctor.FreeM.liftM_lift, PFunctor.FreeM.liftM_pure,
-      Record.lift_ite, Record.Layout.methods, layout]
-  realize
+      1 ≤ s.mem (d 1 + 5 * d 0 + d 3)) (fun _ _ => 0) := by
+  realize with hv
+  all_goals try first | exact h.2.2.2 | fits [h.1, h.2.1, h.2.2.1] | omega
   all_goals
-    have haddr : d 1 + 9 * d 0 + 1 ≠ d 1 + d 2 := by have := h.1.2.1; omega
-    try simp only [Record.Layout.lift_read, Record.Layout.lift_write,
-      StateTransitionSpec.clientResult,
-      StateTransitionSpec.clientState, StateTransitionSpec.runClient_lift,
-      Memory.read, Memory.write, Memory.step_read, Memory.step_write,
-      Function.update_of_ne haddr] at *
-  all_goals try first
-    | exact h.1.1.of_le (by have := h.1.2.1; omega)
-    | exact h.1.2.2
-    | omega
-  have hv := h.2
-  clear h
-  simp only [DataStructure.link, setKey, rd, wr, IndexedMinPQ.RawPrioLT,
-    PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write, layout] at hv
-  simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
-    StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-    Memory.write, Memory.step_read, Memory.step_write, Memory.valid,
-    Function.update_of_ne haddr]
-  have hfront := hmem.frontier_fits
-  simp only [Fits] at hv hfront ⊢
-  omega
+    have hdeg := h.2.2.2
+    clear h
+    simp only [DataStructure.link, unlink, rd, wr, PFunctor.FreeM.liftM_bind,
+      Record.Layout.lift_read, Record.Layout.lift_write, Record.lift_ite, layout] at hv
+    simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
+      StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
+      StateTransitionSpec.validHistory_nil, StateTransitionSpec.stepFn, Memory.read,
+      Memory.write, Memory.step_read, Memory.step_write, Memory.valid, ite_false]
+  all_goals
+    fits
 
 /-- Store the runtime key and perform the original minimum-root priority comparison. The
 positive minimum pointer makes exact subtraction defined; heap correctness supplies this
@@ -283,48 +136,20 @@ theorem realizes_setKey : Realizes .exact
       ((layout (d 0) (d 1)).methods 0) (setKey (d 2) (d 3)))
     (.refl _) (WordEncoding.encode (α := Unit))
     (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-      1 ≤ s.mem (d 1 + 9 * d 0 + 1)) (fun _ _ => 0) :=
-  realizes_setKey_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
-
-private theorem realizes_toRoot_history : Realizes .exact
-    (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (toRoot (d 2)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s =>
-      (Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-        1 ≤ s.mem (d 1 + 9 * d 0 + 1) ∧ s.mem (d 1 + 9 * d 0 + 1) ≤ d 0 ∧
-        s.mem (d 1 + 4 * d 0 + (s.mem (d 1 + 9 * d 0 + 1) - 1)) < d 0 ∧
-        s.mem (d 1 + 6 * d 0 + d 2) ≤ s.mem (d 1 + 9 * d 0 + 3)) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (toRoot (d 2))))) (fun _ _ => 0) := by
-  conv =>
-    arg 2
-    ext d
-    simp only [DataStructure.link, toRoot, spliceAfter, rd, wr, Record.read, Record.write,
-      PFunctor.FreeM.liftM_bind, PFunctor.FreeM.liftM_lift, Record.Layout.methods, layout]
-  realize
+      1 ≤ s.mem (d 1 + 9 * d 0 + 1)) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    rcases h with ⟨⟨hfit, hz, hmpos, hmn, hr, hmark⟩, hv⟩
-    try simp only [Record.Layout.lift_read, Record.Layout.lift_write,
-      StateTransitionSpec.clientResult,
-      StateTransitionSpec.clientState, StateTransitionSpec.runClient_lift,
-      StateTransitionSpec.runClient_lift_bind', Memory.read, Memory.write,
-      Memory.step_read, Memory.step_write] at *
-    try simp (disch := omega) only [Function.update_of_ne] at *
-  all_goals try first
-    | exact hfit.of_le (by omega)
-    | exact hmpos
-    | exact hmark
-    | omega
-  simp only [DataStructure.link, toRoot, spliceAfter, rd, wr, PFunctor.FreeM.liftM_bind,
-    Record.Layout.lift_read, Record.Layout.lift_write, layout] at hv
-  simp (disch := omega) only [StateTransitionSpec.clientHistory, bind_assoc,
-    StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
-    StateTransitionSpec.validHistory_cons, StateTransitionSpec.validHistory_nil,
-    StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read,
-    Memory.step_write, Memory.valid, Function.update_of_ne] at hv
-  simp_all only []
+    have haddr : d 1 + 9 * d 0 + 1 ≠ d 1 + d 2 := by have := h.2.1; omega
+    try simp only [Function.update_of_ne haddr] at *
+  all_goals try first | fits [h.1, h.2.1] | exact h.2.2 | omega
+  clear h
+  simp only [DataStructure.link, setKey, rd, wr, IndexedMinPQ.RawPrioLT,
+    PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write, layout] at hv
+  simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
+    StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
+    Memory.write, Memory.step_read, Memory.step_write, Memory.valid,
+    Function.update_of_ne haddr]
+  fits
 
 /-- Move the detached handle into the root list using its original memory source. The minimum
 and its right neighbour are actual handle words; the mark/count inequality makes exact
@@ -336,8 +161,20 @@ theorem realizes_toRoot : Realizes .exact
     (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
       1 ≤ s.mem (d 1 + 9 * d 0 + 1) ∧ s.mem (d 1 + 9 * d 0 + 1) ≤ d 0 ∧
       s.mem (d 1 + 4 * d 0 + (s.mem (d 1 + 9 * d 0 + 1) - 1)) < d 0 ∧
-      s.mem (d 1 + 6 * d 0 + d 2) ≤ s.mem (d 1 + 9 * d 0 + 3)) (fun _ _ => 0) :=
-  realizes_toRoot_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+      s.mem (d 1 + 6 * d 0 + d 2) ≤ s.mem (d 1 + 9 * d 0 + 3)) (fun _ _ => 0) := by
+  realize with hv
+  all_goals
+    rcases h with ⟨hfit, hz, hmpos, hmn, hr, hmark⟩
+    try simp (disch := omega) only [Function.update_of_ne] at *
+  all_goals try first | fits | exact hmpos | exact hmark | omega
+  simp only [DataStructure.link, toRoot, spliceAfter, rd, wr, PFunctor.FreeM.liftM_bind,
+    Record.Layout.lift_read, Record.Layout.lift_write, layout] at hv
+  simp (disch := omega) only [StateTransitionSpec.clientHistory, bind_assoc,
+    StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
+    StateTransitionSpec.validHistory_cons, StateTransitionSpec.validHistory_nil,
+    StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read,
+    Memory.step_write, Memory.valid, Function.update_of_ne] at hv
+  simp_all only []
 
 /-- Arithmetic and root-list domains of the native cut. The intermediate state is the actual
 original unlink run. This records compilation side conditions, not a replacement for the
@@ -360,18 +197,9 @@ theorem realizes_cut : Realizes .exact
     (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (cut (d 2) (d 3)))
     (.refl _) (WordEncoding.encode (α := Unit)) cutSafe (fun _ _ => 0) := by
-  unfold cutSafe
-  have ht := realizes_toRoot.reindex
-    (fun d : (Fin 4 → ℕ) × Unit => ![d.1 0, d.1 1, d.1 2])
-    (appendWords (.refl _) (WordEncoding.encode (α := Unit)))
-    ![0, 1, 2] (by intro d i; fin_cases i <;> rfl)
-  refine (realizes_unlink.bind₀ ht).congr (fun d => ?_) |>.consequence ?_
-    (fun _ _ => le_rfl)
-  · simp only [DataStructure.link, cut, PFunctor.FreeM.liftM_bind, PFunctor.FreeM.bind_eq_bind,
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-      Matrix.head_cons, Matrix.tail_cons]
-  · intro w d s _ _ h
-    exact ⟨⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩,
-      h.1, h.2.1, h.2.2.2.2⟩
+  realize [realizes_unlink, realizes_toRoot]
+  all_goals
+    rcases h with ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
+    assumption
 
 end Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native

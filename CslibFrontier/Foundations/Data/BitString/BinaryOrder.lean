@@ -1,0 +1,64 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Data.BitString.Binary
+public import Mathlib.Order.PiLex
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Foundations.Data.List.OfFnPositions
+import Mathlib.Data.List.Lex
+
+/-!
+# Numeric order on most-significant-first bit strings
+
+Reversing the coordinates of `BitString.equivFin` puts the most significant bit first, so
+lexicographic comparison agrees with numeric comparison on values that fit the width.
+-/
+
+public section
+
+namespace Cslib.BitString
+
+/-- Write the `w`-bit representation of `x` with its most significant bit at index zero.
+The coordinates reverse `equivFin`, so for `x < 2 ^ w` this has the same bits as
+`binaryWord w x`. For `x ≥ 2 ^ w`, the value is clamped to `2 ^ w - 1` (all ones). -/
+def highBits (w x : ℕ) : BitString w :=
+  (equivFin w).symm ⟨min x (2 ^ w - 1), (min_le_right _ _).trans_lt
+    (Nat.sub_lt (Nat.two_pow_pos w) Nat.zero_lt_one)⟩ ∘ Fin.rev
+
+/-- An in-range input has its binary digits in reverse coordinate order. -/
+theorem highBits_apply_testBit {w x : ℕ} (hx : x < 2 ^ w) (i : Fin w) :
+    highBits w x i = x.testBit i.rev := by
+  unfold highBits
+  rw [Function.comp_apply, equivFin_symm_apply]
+  have h : x ≤ 2 ^ w - 1 := by omega
+  rw [Fin.val_mk, min_eq_left h]
+
+private theorem binaryValue_highBits {w : ℕ} (x : Fin (2 ^ w)) :
+    binaryValue (List.ofFn (highBits w x)) = x := by
+  have hx : x.val ≤ 2 ^ w - 1 := by
+    have := x.isLt
+    omega
+  unfold highBits
+  simp only [min_eq_left hx]
+  change binaryValue (List.ofFn fun i => (equivFin w).symm x i.rev) = x
+  rw [← List.reverse_ofFn, binaryValue_reverse_ofFn, Equiv.apply_symm_apply]
+
+/-- Within the indicated width, numeric order agrees with lexicographic order on the words. -/
+theorem strictMono_highBits (w : ℕ) :
+    StrictMono (fun i : Fin (2 ^ w) => toLex (highBits w i.val)) := by
+  intro i j hij
+  have hlt : i.val < j.val := hij
+  have h := (binaryValue_lt_iff_lt (x := List.ofFn (highBits w i))
+    (y := List.ofFn (highBits w j)) (by simp)).mp
+      (by simpa only [binaryValue_highBits] using hlt)
+  rcases List.lt_iff_exists.mp h with ⟨_, hlen⟩ | ⟨p, hi, _, heq, hp⟩
+  · simp at hlen
+  · exact ⟨⟨p, by simpa using hi⟩, fun q hq => by simpa using heq q hq, by simpa using hp⟩
+
+end Cslib.BitString

@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The words of `TQBF`
@@ -81,10 +79,9 @@ def wfStep (s : Bool × ℕ) (t : QBF.Kind × ℕ) : Bool × ℕ :=
   (s.1 && decide (s.2 ≠ 0) && tokenOk t, s.2 - 1 + arity t.1)
 
 private theorem foldl_wfStep_false (ts : List (QBF.Kind × ℕ)) (n : ℕ) :
-    (ts.foldl wfStep (false, n)).1 = false := by
-  induction ts generalizing n with
-  | nil => rfl
-  | cons t ts ih => exact ih _
+    (ts.foldl wfStep (false, n)).1 = false :=
+  ts.foldlRecOn (motive := fun (s : Bool × ℕ) => s.1 = false) wfStep rfl
+    (fun s hs t _ => by simp [wfStep, hs])
 
 /-- Reading the tokens of a formula consumes one expected formula. -/
 private theorem foldl_wfStep_tokens (φ : QBF ℕ) (n : ℕ) (rest : List (QBF.Kind × ℕ)) :
@@ -127,30 +124,30 @@ theorem foldl_wfStep_eq_iff (ts : List (QBF.Kind × ℕ)) (n : ℕ) :
       simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq] at hok
       obtain ⟨hn, hok⟩ := hok
       obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
+      have unary (ctor : QBF ℕ → QBF ℕ) (htok : ∀ φ, (ctor φ).tokens = (k, v) :: φ.tokens)
+          (hl : φs.length = n + 1) :
+          ∃ ψs : List (QBF ℕ), ψs.length = n + 1 ∧ (k, v) :: ts = (ψs.map QBF.tokens).flatten := by
+        obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one hl
+        exact ⟨ctor φ :: φs, by simpa using hl, by simp [htok, hts]⟩
+      have binary (ctor : QBF ℕ → QBF ℕ → QBF ℕ)
+          (htok : ∀ φ ψ, (ctor φ ψ).tokens = (k, v) :: φ.tokens ++ ψ.tokens)
+          (hl : φs.length = n + 2) :
+          ∃ ψs : List (QBF ℕ), ψs.length = n + 1 ∧ (k, v) :: ts = (ψs.map QBF.tokens).flatten := by
+        obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one hl
+        obtain ⟨ψ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hl)
+        exact ⟨ctor φ ψ :: φs, by simpa using hl, by simp [htok, hts]⟩
       cases k <;> simp only [arity, tokenOk, decide_eq_true_eq] at hlen hok
       · exact ⟨.var v :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
       · subst hok; exact ⟨.top :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
       · subst hok; exact ⟨.bot :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
-      · subst hok
-        obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hlen)
-        exact ⟨.not φ :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
-      · subst hok
-        obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hlen)
-        obtain ⟨ψ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hlen)
-        exact ⟨.and φ ψ :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
-      · subst hok
-        obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hlen)
-        obtain ⟨ψ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hlen)
-        exact ⟨.or φ ψ :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
-      · obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hlen)
-        exact ⟨.ex v φ :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
-      · obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hlen)
-        exact ⟨.all v φ :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
+      · subst hok; exact unary .not (fun _ => rfl) (by simpa using hlen)
+      · subst hok; exact binary .and (fun _ _ => rfl) (by simpa using hlen)
+      · subst hok; exact binary .or (fun _ _ => rfl) (by simpa using hlen)
+      · exact unary (.ex v) (fun _ => rfl) (by simpa using hlen)
+      · exact unary (.all v) (fun _ => rfl) (by simpa using hlen)
     · rw [Bool.not_eq_true] at hok
-      rw [hok] at h
-      have h1 := congrArg Prod.fst h
-      rw [foldl_wfStep_false] at h1
-      exact absurd h1 (by simp)
+      have h1 := congrArg Prod.fst (hok ▸ h)
+      simp [foldl_wfStep_false] at h1
 
 
 /-! ### Decoding words -/
@@ -195,51 +192,34 @@ def wellFormed (ts : List (QBF.Kind × ℕ)) : Bool := decide (ts.foldl wfStep (
 theorem wellFormed_iff (ts : List (QBF.Kind × ℕ)) :
     wellFormed ts = true ↔ ∃ φ : QBF ℕ, φ.tokens = ts := by
   rw [wellFormed, decide_eq_true_iff, foldl_wfStep_eq_iff]
-  constructor
-  · rintro ⟨φs, hlen, rfl⟩
-    obtain ⟨φ, rfl⟩ := List.length_eq_one_iff.mp hlen
-    exact ⟨φ, by simp⟩
-  · rintro ⟨φ, rfl⟩
-    exact ⟨[φ], rfl, by simp⟩
+  refine ⟨fun ⟨φs, hlen, hts⟩ => ?_, fun ⟨φ, hφ⟩ => ⟨[φ], rfl, by simp [hφ]⟩⟩
+  obtain ⟨φ, rfl⟩ := List.length_eq_one_iff.mp hlen
+  exact ⟨φ, by simpa using hts.symm⟩
 
 private theorem wellFormed_pt : ComputableInPolyTime wellFormed
     (encList encToken) encBool := by
+  have hok : ComputableInPolyTime tokenOk encToken encBool := by
+    refine ComputableInPolyTime.finite_cases (tag := fun t : QBF.Kind × ℕ => t.1)
+      (tagEncoding := encKind) (branch := fun k t => match k with
+        | .var | .ex | .all => true
+        | _ => decide (t.2 = 0)) (ComputableInPolyTime.fst encKind encNat) ?_
+    intro k
+    cases k <;> first | exact ComputableInPolyTime.const _ | fun_prop
+  have harity : ComputableInPolyTime arity encKind encUnary := .of_finite arity
+  have hpos : ComputableInPolyTime (fun n : ℕ => decide (n ≠ 0)) encUnary encBool :=
+    (ComputableInPolyTime.unary_lt' (.const 0) .id').of_enc_eq
+      fun _ => by simp [Nat.pos_iff_ne_zero]
   have hstep : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) => wfStep p.1 p.2)
-      (encPair (encPair encBool encUnary) encToken) (encPair encBool encUnary) := by
-    have hok : ComputableInPolyTime tokenOk encToken encBool := by
-      refine ComputableInPolyTime.finite_cases (tag := fun t : QBF.Kind × ℕ => t.1)
-        (tagEncoding := encKind) (branch := fun k t => match k with
-          | .var | .ex | .all => true
-          | _ => decide (t.2 = 0)) (ComputableInPolyTime.fst encKind encNat) ?_
-      intro k
-      cases k <;> first | exact ComputableInPolyTime.const _ | fun_prop
-    have hn : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) => p.1.2)
-        (encPair (encPair encBool encUnary) encToken) encUnary := by fun_prop
-    have hpos : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) =>
-        decide (p.1.2 ≠ 0)) (encPair (encPair encBool encUnary) encToken) encBool :=
-      (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const 0) hn).of_enc_eq
-        fun p => by simp [Nat.pos_iff_ne_zero]
-    have harity : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) =>
-        arity p.2.1) (encPair (encPair encBool encUnary) encToken) encUnary :=
-      (ComputableInPolyTime.of_finite arity).comp
-        ((ComputableInPolyTime.fst encKind encNat).comp
-          (ComputableInPolyTime.snd (encPair encBool encUnary) encToken))
-    have hb : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) => p.1.1)
-        (encPair (encPair encBool encUnary) encToken) encBool := by fun_prop
-    have hokp : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) => tokenOk p.2)
-        (encPair (encPair encBool encUnary) encToken) encBool :=
-      hok.comp (ComputableInPolyTime.snd (encPair encBool encUnary) encToken)
-    exact ((ComputableInPolyTime.of_finite (fun q : Bool × Bool × Bool =>
-      q.1 && q.2.1 && q.2.2)).comp (hb.prod (hpos.prod hokp))).prod
-      (ComputableInPolyTime.unary_add.comp ((ComputableInPolyTime.unary_sub.comp
-        (hn.prod (ComputableInPolyTime.const 1))).prod harity))
+      (encProd (encProd encBool encUnary) encToken) (encProd encBool encUnary) := by
+    unfold wfStep
+    fun_prop
   have hfold := ComputableInPolyTime.foldl_of_bounded_growth
-    (encB := encPair encBool encUnary)
+    (encB := encProd encBool encUnary)
     (encIn := encList encToken) (encL := encList encToken)
     (list := fun ts : List (QBF.Kind × ℕ) => ts) (init := fun _ => (true, 1))
     ComputableInPolyTime.id' (ComputableInPolyTime.const _) hstep (growth := 2)
     (fun state t => by
-      simp only [wfStep, length_encPair, encBool_apply, List.length_singleton, encUnary_apply,
+      simp only [wfStep, length_encProd, encBool_apply, List.length_singleton, encUnary_apply,
         List.length_replicate]
       have : arity t.1 ≤ 2 := by cases t.1 <;> simp [arity]
       omega)
@@ -254,46 +234,38 @@ def isCode (w : List Bool) : Bool :=
 
 /-- A word passes `isCode` exactly when it encodes a formula. -/
 theorem isCode_iff (w : List Bool) : isCode w = true ↔ ∃ φ, encQBF φ = w := by
-  unfold isCode
-  rw [Bool.and_eq_true, wellFormed_iff, decide_eq_true_iff]
-  constructor
-  · rintro ⟨⟨φ, hφ⟩, he⟩
-    exact ⟨φ, by rw [encQBF_apply, hφ, he]⟩
-  · rintro ⟨φ, rfl⟩
-    rw [encQBF_apply, tokensDecoder.decode_enc]
-    exact ⟨⟨φ, rfl⟩, rfl⟩
+  rw [isCode, Bool.and_eq_true, wellFormed_iff, decide_eq_true_iff]
+  exact ⟨fun ⟨⟨φ, hφ⟩, he⟩ => ⟨φ, by rw [encQBF_apply, hφ, he]⟩,
+    fun ⟨φ, h⟩ => h ▸ ⟨⟨φ, by rw [encQBF_apply, tokensDecoder.decode_enc]⟩,
+      by rw [encQBF_apply, tokensDecoder.decode_enc]⟩⟩
 
 /-- Whether a word encodes a formula is decidable in polynomial time. -/
 theorem isCode_pt : Turing.MultiTapeTM.ComputableInPolyTime isCode encBits encBool := by
   obtain ⟨d, e, hD⟩ := tokensDecoder.computable
   have hD := hD.computableInPolyTime
-  have hre : ComputableInPolyTime (fun w => encList encToken (tokensDecoder.decode w))
+  have _ : ComputableInPolyTime (fun w => encList encToken (tokensDecoder.decode w))
       encBits encBits := hD.of_enc_eq fun _ => rfl
-  exact (ComputableInPolyTime.of_finite (fun q : Bool × Bool => q.1 && q.2)).comp
-    ((wellFormed_pt.comp hD).prod
-      (ComputableInPolyTime.decide_eq' hre ComputableInPolyTime.id'))
+  have _ := wellFormed_pt
+  polytime [isCode]
 
-open Classical in
 /-- The formula a word encodes, or `bot` if it encodes none. -/
-noncomputable def decodeQBF (w : List Bool) : QBF ℕ :=
-  if h : ∃ φ, encQBF φ = w then h.choose else .bot
+noncomputable def decodeQBF : List Bool → QBF ℕ :=
+  Function.extend encQBF id (fun _ => .bot)
 
 private theorem encQBF_decodeQBF (w : List Bool) :
     encQBF (decodeQBF w) = if isCode w then w else encQBF .bot := by
-  unfold decodeQBF
-  split_ifs with h₁ h₂ h₃
-  · exact h₁.choose_spec
-  · exact absurd ((isCode_iff w).mpr h₁) h₂
-  · exact absurd ((isCode_iff w).mp h₃) h₁
-  · rfl
+  by_cases h : ∃ φ, encQBF φ = w
+  · obtain ⟨φ, rfl⟩ := h
+    simp [decodeQBF, encQBF.injective.extend_apply, (isCode_iff _).mpr ⟨φ, rfl⟩]
+  · simp [decodeQBF, Function.extend_apply' _ _ _ h, mt (isCode_iff w).mp h]
 
 /-- `decodeQBF` is polynomial-time. -/
 theorem decodeQBF_pt : Turing.MultiTapeTM.ComputableInPolyTime decodeQBF encBits encQBF :=
   (ComputableInPolyTime.ite' isCode_pt ComputableInPolyTime.id'
     (ComputableInPolyTime.const (encQBF .bot))).of_enc_eq fun w => encQBF_decodeQBF w
 
-theorem decodeQBF_encQBF (φ : QBF ℕ) : decodeQBF (encQBF φ) = φ :=
-  encQBF.injective (by simp [encQBF_decodeQBF, (isCode_iff _).mpr ⟨φ, rfl⟩])
+theorem decodeQBF_encQBF (φ : QBF ℕ) : decodeQBF (encQBF φ) = φ := by
+  simp only [decodeQBF, encQBF.injective.extend_apply, id]
 
 end Cslib.Complexity.TQBF
 
@@ -304,14 +276,9 @@ open Cslib.Logic.PL _root_.Turing _root_.Turing.MultiTapeTM TQBF
 /-- A word is in `encQBF '' TQBF` when it encodes a formula that the evaluator accepts. -/
 theorem mem_image_TQBF_iff (w : List Bool) :
     w ∈ encQBF '' TQBF ↔ (isCode w && evaluate (decodeQBF w)) = true := by
-  rw [Bool.and_eq_true, evaluate_eq_true_iff]
-  constructor
-  · rintro ⟨φ, hφ, rfl⟩
-    exact ⟨(isCode_iff _).mpr ⟨φ, rfl⟩, by rwa [decodeQBF_encQBF]⟩
-  · rintro ⟨hw, hφ⟩
-    obtain ⟨φ, rfl⟩ := (isCode_iff w).mp hw
-    rw [decodeQBF_encQBF] at hφ
-    exact ⟨φ, hφ, rfl⟩
+  rw [Bool.and_eq_true, isCode_iff, evaluate_eq_true_iff]
+  exact ⟨fun ⟨φ, hφ, hw⟩ => ⟨⟨φ, hw⟩, by rwa [← hw, decodeQBF_encQBF]⟩,
+    fun ⟨⟨φ, hw⟩, hφ⟩ => ⟨φ, by rwa [← hw, decodeQBF_encQBF] at hφ, hw⟩⟩
 
 /-- **The words encoding true closed formulas are decided within polynomial space**: a word is
 tested for encoding a formula in polynomial time, and then evaluated. -/
@@ -325,14 +292,12 @@ theorem image_TQBF_mem_PSPACE : encQBF '' TQBF ∈ PSPACE encBits := by
         (w.length + (encQBF .bot).length + 1) ^ e + w.length)) (fun _ => le_rfl) fun w => ?_) ?_
     fun w => ?_
   · have hlen : (encQBF (decodeQBF w)).length ≤ w.length + (encQBF .bot).length := by
-      grind [encQBF_decodeQBF]
+      rw [encQBF_decodeQBF]
+      split_ifs <;> omega
     have := Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) e
     simp only [encBits_apply]
     split_ifs <;> omega
-  · exact PolyBounded.mono (PolyBounded.of_polynomiallyBounded
-      (fun w : List Bool => (encBits w).length)
-      (bound := fun L => (L + 1) ^ dc + ((L + 1) ^ dd + (L + (encQBF .bot).length + 1) ^ e + L))
-      (by fun_prop)) fun w => le_rfl
+  · growth_poly
   · rw [mem_image_TQBF_iff]
     cases isCode w <;> rfl
 

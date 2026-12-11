@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Nullary
+import CslibFrontier.Logics.Propositional.CSP.Occurrence.Nullary
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations
 import Mathlib.Data.List.GetD
 

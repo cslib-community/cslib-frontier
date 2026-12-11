@@ -15,7 +15,8 @@ import CslibFrontier.Computability.MCSP.PartialNP
 Concrete tests for `PartialMCSP`, `PartialMCSP.BinaryGate`, `PartialMCSP.MonotoneReadOnce`,
 the binary-gate fan-in and threshold-$n-1$ rigidity bridges, `PartialMCSP.verifier` certificates,
 `BipartitePermutationIndependentSet` (directed and undirected LMS formulations), and Ilango's
-$6n$-variable reduction (`ilangoGamma` Clauses (1)–(7), `ilangoPosFormula`, and `ilangoReduction`).
+$6n$-variable reduction (`ilangoGamma` Clauses (1)–(7), `ilangoPosFormula`, and `ilangoReduction`),
+including the transfer of upper bounds along it for all three models.
 -/
 
 namespace CslibFrontierTests.PartialMCSP
@@ -150,42 +151,42 @@ example :
 /-- An edgeless $n \times n$ bipartite permutation graph is always satisfiable, whereas a self-loop
 on $(0, 0)$ for $n = 1$ (including `bpisOfColoring (⟨[], []⟩, 0)`) is unsatisfiable. -/
 example (n : ℕ) :
-    ((n, []) : BipartitePermutationGraph) ∈ BipartitePermutationIndependentSet ∧
-      ((1, [((0, 0), (0, 0))]) : BipartitePermutationGraph) ∉
+    (⟨n, []⟩ : BipartitePermutationGraph) ∈ BipartitePermutationIndependentSet ∧
+      (⟨1, [((0, 0), (0, 0))]⟩ : BipartitePermutationGraph) ∉
         BipartitePermutationIndependentSet ∧
-      (BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0)).1 = 1 ∧
-      (BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0)).2 =
+      (BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0)).n = 1 ∧
+      (BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0)).edges =
         [((0, 0), (0, 0))] ∧
       BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0) ∉
         BipartitePermutationIndependentSet := by
-  refine ⟨⟨1, 1, fun _ h => by simp at h⟩, ?_, by decide, by decide, ?_⟩
+  refine ⟨⟨1, 1, fun _ _ _ _ h => by simp at h⟩, ?_, by decide, by decide, ?_⟩
   · rintro ⟨π₁, π₂, h⟩
-    exact h ((0, 0), (0, 0)) (by simp) (by decide) (by decide) (by decide) (by decide)
+    exact h 0 0 0 0 (by simp) (by decide) (by decide) (by decide) (by decide)
       (Subsingleton.elim (π₁ 0) 0) (Subsingleton.elim (π₂ 0) 0)
   · have hG : BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0) =
-        (1, [((0, 0), (0, 0))]) := by decide
+        ⟨1, [((0, 0), (0, 0))]⟩ := by decide
     rw [hG]
     rintro ⟨π₁, π₂, h⟩
-    exact h ((0, 0), (0, 0)) (by simp) (by decide) (by decide) (by decide) (by decide)
+    exact h 0 0 0 0 (by simp) (by decide) (by decide) (by decide) (by decide)
       (Subsingleton.elim (π₁ 0) 0) (Subsingleton.elim (π₂ 0) 0)
 
 /-! ### Ilango's $n = 2$ reduction: Clauses (1)–(7) of `ilangoGamma` and `ilangoPosFormula` -/
 
 /-- Concrete $n = 2$ bipartite permutation graph with a single conflict edge $((0, 0), (1, 1))$
 forbidding simultaneous assignments $\pi_1(0) = 0$ and $\pi_2(1) = 1$. -/
-abbrev bpisG2 : BipartitePermutationGraph := (2, [((0, 0), (1, 1))])
+abbrev bpisG2 : BipartitePermutationGraph := ⟨2, [((0, 0), (1, 1))]⟩
 
 /-- Block-preserving permutation $\pi_{\mathrm{swap}} = (2\;\;3) \in S_4$ that fixes the left
 block $\{0, 1\}$ and swaps the right block $\{2, 3\}$. -/
-abbrev bpisG2Perm : Equiv.Perm (Fin (2 * bpisG2.1)) :=
+abbrev bpisG2Perm : Equiv.Perm (Fin (2 * bpisG2.n)) :=
   Equiv.swap (2 : Fin 4) (3 : Fin 4)
 
-/-- Evaluates Clauses (1)–(7) and the default `none` branch of `ilangoGamma` on $(1, [])$ and
+/-- Evaluates Clauses (1)–(7) and the default `none` branch of `ilangoGamma` on `⟨1, []⟩` and
 `bpisG2`, and checks `ilangoPosFormula` on the Clause (7) probe input for $\pi = 1$ and
 $\pi_{\mathrm{swap}}$. -/
 example :
-    PartialMCSP.ilangoGamma (1, []) (fun _ => false) = some false ∧
-      PartialMCSP.ilangoGamma (1, [])
+    PartialMCSP.ilangoGamma ⟨1, []⟩ (fun _ => false) = some false ∧
+      PartialMCSP.ilangoGamma ⟨1, []⟩
         (PartialMCSP.packXYZ PartialMCSP.ones2n (fun _ => false) (fun _ => true)) = some true ∧
       PartialMCSP.ilangoGamma bpisG2
         (PartialMCSP.packXYZ PartialMCSP.zeros2n ![true, false, false, false]
@@ -220,28 +221,28 @@ example :
       PartialMCSP.ilangoGamma bpisG2
         (PartialMCSP.packXYZ (PartialMCSP.antiUnitPair (n := 2) 0 0) PartialMCSP.zeros2n
           (PartialMCSP.unitPair (n := 2) 0 1)) = none ∧
-      (PartialMCSP.ilangoPosFormula (by decide : 0 < bpisG2.1) 1).eval
+      (PartialMCSP.ilangoPosFormula (by decide : 0 < bpisG2.n) 1).eval
         (PartialMCSP.packXYZ (PartialMCSP.antiUnitPair (n := 2) 0 1) PartialMCSP.zeros2n
           (PartialMCSP.unitPair (n := 2) 0 1)) = false ∧
-      (PartialMCSP.ilangoPosFormula (by decide : 0 < bpisG2.1) bpisG2Perm).eval
+      (PartialMCSP.ilangoPosFormula (by decide : 0 < bpisG2.n) bpisG2Perm).eval
         (PartialMCSP.packXYZ (PartialMCSP.antiUnitPair (n := 2) 0 1) PartialMCSP.zeros2n
           (PartialMCSP.unitPair (n := 2) 0 1)) = true := by decide
 
 /-- `bpisG2Perm` is block-preserving and avoids the conflict edge $((0, 0), (1, 1))$ of `bpisG2`. -/
 theorem bpisG2_satisfiesUndirected : bpisG2.SatisfiesUndirected bpisG2Perm := by
   refine ⟨fun i => by fin_cases i <;> decide, ?_⟩
-  intro e he
-  simp only [List.mem_singleton] at he
-  subst he
+  intro u₁ u₂ v₁ v₂ he
+  simp only [List.mem_singleton, Prod.mk.injEq] at he
+  rcases he with ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
   decide +revert
 
 /-- By `agreesWith_ilangoPosFormula_of_satisfiesUndirected`, the read-once positive formula
 `ilangoPosFormula _ bpisG2Perm` of size $6 \cdot 2 - 1 = 11$ agrees with `ilangoInstance bpisG2`
 on every defined entry. -/
 example : (PartialMCSP.ilangoInstance bpisG2).AgreesWith
-    (PartialMCSP.ilangoPosFormula (by decide : 0 < bpisG2.1) bpisG2Perm).eval :=
+    (PartialMCSP.ilangoPosFormula (by decide : 0 < bpisG2.n) bpisG2Perm).eval :=
   PartialMCSP.agreesWith_ilangoPosFormula_of_satisfiesUndirected
-    (by decide : 0 < bpisG2.1) bpisG2_satisfiesUndirected
+    (by decide : 0 < bpisG2.n) bpisG2_satisfiesUndirected
 
 /-- Consequently `bpisG2 ∈ BipartitePermutationIndependentSet` and `ilangoReduction bpisG2` belongs
 to `PartialMCSP.MonotoneReadOnce`, `PartialMCSP.BinaryGate`, and `PartialMCSP`. -/
@@ -264,14 +265,49 @@ example : PartialMCSP.ilangoReduction bpisG2 ∈ PartialMCSP.MonotoneReadOnce �
 example : ComputableInPolyTime id PartialMCSP.enc PartialMCSP.encBinary :=
   PartialMCSP.computableInPolyTime_id_enc_encBinary
 
-/-- Under `ETH`, `PartialMCSP.MonotoneReadOnce` is not decidable in time $2^{o(m \log m)}$ under
-either unary or binary threshold encoding. -/
-example (h : ETH) :
-    ¬DecidableInSubexpTime PartialMCSP.MonotoneReadOnce PartialMCSP.enc
-      (fun I => I.arity * Nat.log 2 I.arity) ∧
-    ¬DecidableInSubexpTime PartialMCSP.MonotoneReadOnce PartialMCSP.encBinary
-      (fun I => I.arity * Nat.log 2 I.arity) :=
-  ⟨h.not_decidableInSubexpTime_PartialMCSP_monotoneReadOnce,
-    h.not_decidableInSubexpTime_PartialMCSP_monotoneReadOnce_encBinary⟩
+/-! ### Transfer of upper bounds along `ilangoReduction`
+
+The transfer applies to each of the three circuit and formula models, through the correctness
+theorem for that model. -/
+
+/-- Composing the two rate-by-rate transfers: if for every $\delta > 0$ `PartialMCSP` is decidable
+within time $2^{\delta m \log_2 m}$ times a polynomial, then so is
+`BipartitePermutationIndependentSet` in $n \log_2 n$, and hence `ThreeColoring` in $|V|$. The
+machine and the polynomial degree may depend on $\delta$. -/
+example (h : DecidableInSubexpTime PartialMCSP PartialMCSP.enc
+      (fun I => I.arity * Nat.log 2 I.arity)) :
+    DecidableInSubexpTime ThreeColoring encGraph fun H => H.vertices.length :=
+  (PartialMCSP.decidableInSubexpTime_bpis_of_ilangoReduction
+    PartialMCSP.mem_BipartitePermutationIndependentSet_iff_ilangoReduction_mem
+    h).threeColoring_of_bipartitePermutationIndependentSet
+
+/-- The same transfer for binary-gate cost. -/
+example (h : DecidableInSubexpTime PartialMCSP.BinaryGate PartialMCSP.enc
+      (fun I => I.arity * Nat.log 2 I.arity)) :
+    DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
+      fun G => G.n * Nat.log 2 G.n :=
+  PartialMCSP.decidableInSubexpTime_bpis_of_ilangoReduction
+    PartialMCSP.mem_BipartitePermutationIndependentSet_iff_ilangoReduction_mem_binaryGate h
+
+/-- The same transfer for monotone read-once formulas. -/
+example (h : DecidableInSubexpTime PartialMCSP.MonotoneReadOnce PartialMCSP.enc
+      (fun I => I.arity * Nat.log 2 I.arity)) :
+    DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
+      fun G => G.n * Nat.log 2 G.n :=
+  PartialMCSP.decidableInSubexpTime_bpis_of_ilangoReduction
+    PartialMCSP.mem_BipartitePermutationIndependentSet_iff_ilangoReduction_mem_monotoneReadOnce h
+
+-- `encBipartitePermutationGraph` agrees bit-for-bit with the former tuple encoding.
+example (G : BipartitePermutationGraph) :
+    encBipartitePermutationGraph G =
+      encProd encUnary
+        (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)))
+        (G.n, G.edges) := rfl
+
+-- `encBipartitePermutationGraphBinary` agrees bit-for-bit with the former tuple encoding.
+example (G : BipartitePermutationGraph) :
+    encBipartitePermutationGraphBinary G =
+      encProd encNat (encList (encProd (encProd encNat encNat) (encProd encNat encNat)))
+        (G.n, G.edges) := rfl
 
 end CslibFrontierTests.PartialMCSP

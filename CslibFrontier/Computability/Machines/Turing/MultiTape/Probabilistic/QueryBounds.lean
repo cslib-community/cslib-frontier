@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 
 /-!
 # External query bounds from the machine clock
@@ -23,7 +24,8 @@ and arbitrary state shared by the external handlers.
 Moreover, because each channel's answer head starts at position `0` on query reception and moves by
 at most one cell per instruction, a `fuel`-step run from `initialConfig` never inspects reply
 indices at or beyond `fuel`. Replacing every reply by `reply.take fuel` in `finiteRunFrom`
-therefore yields the exact same `OracleComp` program as `machine.run`.
+therefore yields the exact same `OracleComp` program as `machine.run`. The proof combines
+reply-prefix invariance of the native run with the existing finite-storage simulation.
 
 ## Main results
 
@@ -31,6 +33,8 @@ therefore yields the exact same `OracleComp` program as `machine.run`.
 * `Turing.MultiTapePTM.query_bounds_runOracle`: the clock bounds calls and request lengths.
 * `Turing.MultiTapePTM.finiteRunFrom_take_init`: truncating replies to the clock preserves the
   exact typed program.
+* `Turing.MultiTapePTM.runOracle_eq_simulate_take`: simulating `machine.runOracle` with
+  clock-truncated external replies preserves the exact `ProbOracleComp` program.
 
 ## References
 
@@ -38,7 +42,7 @@ Adapted from Computability/Machines/Turing/MultiTape/Oracle/QueryBounds.lean on 
 `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the common machine.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapePTM
 
@@ -85,33 +89,23 @@ theorem query_bounds_runFrom (machine : MultiTapePTM k Symbol Control Operation)
           cfg.answerSymbols coin with
       | step action symbol move =>
         rw [ha] at h
-        have hnext : ∀ op, ((cfg.step action symbol move).channels op).queryBuffer.length ≤
-            bound + 1 := by
-          intro op
-          simp only [Config.step, List.length_append]
-          exact Nat.add_le_add (hbuffers op) (symbol op).length_toList_le
-        obtain ⟨hcount, hsize⟩ := ih _ (bound + 1) hnext _ _
-          (fun entry hentry => (htranscript entry hentry).trans (Nat.le_add_right ..)) h
-        exact ⟨by lia, fun entry hentry => by have := hsize entry hentry; lia⟩
+        obtain ⟨hcount, hsize⟩ := ih _ (bound + 1) (fun op => by
+          simpa only [Config.step, List.length_append] using
+            Nat.add_le_add (hbuffers op) (symbol op).length_toList_le) _ _
+          (fun e he => (htranscript e he).trans (Nat.le_add_right ..)) h
+        exact ⟨by lia,
+          fun e he => (hsize e he).trans (by lia)⟩
       | query op next =>
-        simp only [ha, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query] at h
-        simp only [OracleComp.withTranscript, PMF.bind_map, Function.comp_def,
+        simp only [ha, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          OracleComp.withTranscript, PMF.bind_map, Function.comp_def,
           PMF.mem_support_bind_iff] at h
-        obtain ⟨⟨answer, nextState⟩, _, h⟩ := h
-        have hnext : ∀ operation,
-            ((cfg.receive op next answer).channels operation).queryBuffer.length ≤ bound := by
-          intro operation
-          by_cases heq : operation = op
-          · subst operation
-            simp [Config.receive]
-          · simpa [Config.receive, heq] using hbuffers operation
-        obtain ⟨hcount, hsize⟩ := ih _ bound hnext _ _ (by
-          intro entry hentry
-          rcases List.mem_cons.mp hentry with rfl | hentry
-          · exact (hrequest op _).trans (hbuffers op)
-          · exact htranscript entry hentry) h
+        obtain ⟨⟨answer, _⟩, _, h⟩ := h
+        obtain ⟨hcount, hsize⟩ := ih _ bound (fun other => by
+          by_cases heq : other = op <;> simp [Config.receive, heq, hbuffers]) _ _
+          (fun e he => (List.mem_cons.mp he).elim
+            (fun h => h ▸ (hrequest op _).trans (hbuffers op)) (htranscript e)) h
         exact ⟨by simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hcount,
-          fun entry hentry => (hsize entry hentry).trans (by lia)⟩
+          fun e he => (hsize e he).trans (by lia)⟩
 
 /-- From blank channels, the same clock bounds external calls and every request length. -/
 theorem query_bounds_runOracle (machine : MultiTapePTM k Symbol Control Operation)
@@ -133,138 +127,71 @@ theorem query_bounds_runOracle (machine : MultiTapePTM k Symbol Control Operatio
     ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun State oracle s s' output
       transcript h => (hrun State oracle s s' output transcript h).2⟩
 
-/-- Agreement with a native configuration up to truncating each channel's reply to `limit`
-symbols. -/
-structure _root_.Turing.MultiTapeMachine.FiniteConfig.RepresentsTake (limit : ℕ)
-    (finite : FiniteConfig k Symbol Control Operation)
-    (cfg : Config k Symbol Control Operation finite.tapes.input) : Prop where
-  /-- Ordinary configurations correspond. -/
-  tapes : finite.tapes.Represents cfg.tapes
-  /-- Pending requests agree. -/
-  queries : ∀ op, (finite.channels op).1 = (cfg.channels op).queryBuffer
-  /-- Answer tapes agree with the `limit`-prefix of each channel's reply. -/
-  answers : ∀ op, (finite.channels op).2.Represents
-    (fun position =>
-      if 0 ≤ position then ((cfg.channels op).answer.take limit)[position.toNat]? else none)
-    (cfg.channels op).answerPos
+/-- Keep only the first `limit` symbols of each oracle reply, at the same head position. -/
+private def truncateAnswers
+    (cfg : Config k Symbol Control Operation input) (limit : ℕ) :
+    Config k Symbol Control Operation input :=
+  { cfg with channels := fun op =>
+      { cfg.channels op with answer := (cfg.channels op).answer.take limit } }
 
 omit [DecidableEq Operation] in
-/-- Initial finite storage represents the native initial configuration at any reply truncation
-limit. -/
-theorem _root_.Turing.MultiTapeMachine.FiniteConfig.representsTake_init (limit : ℕ)
-    (state : Control) (input : List Symbol) :
-    (FiniteConfig.init (k := k) (Oracle := Operation) state input).RepresentsTake limit
-      { tapes := Cfg.init state input } := by
-  refine ⟨FiniteCfg.represents_init _ _, fun _ => rfl, ?_⟩
-  intro op position
-  simp [FiniteConfig.init, Cslib.Turing.BiTape.read_nil]
-
-omit [DecidableEq Operation] in
-/-- When every answer head lies strictly before `limit`, the truncated finite configuration sees
-the exact same answer symbols as the native configuration. -/
-theorem _root_.Turing.MultiTapeMachine.FiniteConfig.RepresentsTake.answerSymbols {limit : ℕ}
-    {finite : FiniteConfig k Symbol Control Operation}
-    {cfg : Config k Symbol Control Operation finite.tapes.input}
-    (h : finite.RepresentsTake limit cfg)
-    (hpos : ∀ op, (cfg.channels op).answerPos < (limit : ℤ)) :
-    finite.answerSymbols = cfg.answerSymbols := by
+private theorem answerSymbols_truncateAnswers (cfg : Config k Symbol Control Operation input)
+    (limit : ℕ) (hpos : ∀ op, (cfg.channels op).answerPos < (limit : ℤ)) :
+    (truncateAnswers cfg limit).answerSymbols = cfg.answerSymbols := by
   funext op
-  rw [FiniteConfig.answerSymbols, Config.answerSymbols, Channel.answerSymbol,
-    (h.answers op).head]
+  change (if 0 ≤ (cfg.channels op).answerPos then
+      ((cfg.channels op).answer.take limit)[(cfg.channels op).answerPos.toNat]? else none) =
+    (cfg.channels op).answerSymbol
+  rw [Channel.answerSymbol]
   split_ifs with hnonneg
-  · have hlt : (cfg.channels op).answerPos.toNat < limit := by
-      have := hpos op
-      lia
-    exact List.getElem?_take_of_lt hlt
+  · exact List.getElem?_take_of_lt ((Int.toNat_lt hnonneg).2 (hpos op))
   · rfl
 
-omit [DecidableEq Operation] in
-/-- An ordinary transition preserves truncated representation. -/
-theorem _root_.Turing.MultiTapeMachine.FiniteConfig.RepresentsTake.step {limit : ℕ}
-    {finite : FiniteConfig k Symbol Control Operation}
-    {cfg : Config k Symbol Control Operation finite.tapes.input}
-    (h : finite.RepresentsTake limit cfg)
-    (action : Turing.Action k Symbol Control) (symbol : Operation → Option Symbol)
-    (move : Operation → SignType) :
-    (finite.step action symbol move).RepresentsTake limit (cfg.step action symbol move) := by
-  refine ⟨h.tapes.step action, ?_, ?_⟩
-  · intro op
-    simp only [FiniteConfig.step, Config.step, h.queries]
-  · intro op
-    simpa only [FiniteConfig.step, Config.step, Option.elim_none] using
-      (h.answers op).step (none, move op)
+private theorem truncateAnswers_receive (cfg : Config k Symbol Control Operation input)
+    (limit : ℕ) (op : Operation) (next : Control) (answer : List Symbol) :
+    truncateAnswers (cfg.receive op next answer) limit =
+      (truncateAnswers cfg limit).receive op next (answer.take limit) := by
+  refine Config.ext rfl ?_
+  exact Function.comp_update (fun ch : Channel Symbol => { ch with answer := ch.answer.take limit })
+    cfg.channels op ⟨[], answer, 0⟩
 
-/-- Installing a truncated reply in finite storage represents installing the full reply in native
-storage. -/
-theorem _root_.Turing.MultiTapeMachine.FiniteConfig.RepresentsTake.receive {limit : ℕ}
-    {finite : FiniteConfig k Symbol Control Operation}
-    {cfg : Config k Symbol Control Operation finite.tapes.input}
-    (h : finite.RepresentsTake limit cfg)
-    (op : Operation) (next : Control) (answer : List Symbol) :
-    (finite.receive op next (answer.take limit)).RepresentsTake limit
-      (cfg.receive op next answer) := by
-  refine ⟨⟨rfl, h.tapes.inputPos, h.tapes.workTapes, h.tapes.output⟩, ?_, ?_⟩
-  · intro other
-    by_cases heq : other = op
-    · subst other
-      simp [FiniteConfig.receive, Config.receive]
-    · simpa [FiniteConfig.receive, Config.receive, heq] using h.queries other
-  · intro other
-    by_cases heq : other = op
-    · subst other
-      intro position
-      simp [FiniteConfig.receive, Config.receive, Cslib.Turing.BiTape.read_mk₁]
-    · simpa [FiniteConfig.receive, Config.receive, heq] using h.answers other
-
-/-- Truncating every reply to `limit` symbols in `finiteRunFrom` produces the exact same typed
-program as `runFrom` whenever the remaining fuel keeps every answer head below `limit`. -/
-theorem finiteRunFrom_take_eq {spec : OracleSpec.{0, 0} Query}
-    (machine : MultiTapePTM k Symbol Control Operation)
-    (coin : OracleComp spec Bool)
+/-- The remaining clock only lets the native run read the retained answer prefixes. -/
+private theorem runFrom_truncateAnswers {spec : OracleSpec.{0, 0} Query}
+    (machine : MultiTapePTM k Symbol Control Operation) (coin : OracleComp spec Bool)
     (query : Operation → List Symbol → OracleComp spec (List Symbol)) (fuel limit : ℕ)
-    (finite : FiniteConfig k Symbol Control Operation)
-    (cfg : Config k Symbol Control Operation finite.tapes.input)
-    (h : finite.RepresentsTake limit cfg) (hfuel : fuel ≤ limit)
+    (cfg : Config k Symbol Control Operation input) (hfuel : fuel ≤ limit)
     (hpos : ∀ op, (cfg.channels op).answerPos + (fuel : ℤ) ≤ (limit : ℤ)) :
-    machine.finiteRunFrom (fun choices => choices <$> coin)
-        (fun op word => List.take limit <$> query op word) fuel finite =
-      machine.runFrom coin query fuel cfg := by
-  induction fuel generalizing finite with
-  | zero => simp [finiteRunFrom, h.tapes.output]
+    machine.runFrom coin (fun op word => List.take limit <$> query op word) fuel
+        (truncateAnswers cfg limit) = machine.runFrom coin query fuel cfg := by
+  induction fuel generalizing cfg with
+  | zero => rfl
   | succ fuel ih =>
-    rw [finiteRunFrom, OracleComp.iterate_succ_bind, map_bind]
-    cases hs : cfg.tapes.state with
-    | none =>
-      simp only [finiteStep, h.tapes.state, hs, pure_bind]
-      change machine.finiteRunFrom _ _ fuel finite = _
-      rw [ih finite cfg h (by lia) (fun op => by have := hpos op; lia)]
-      simp [runFrom, runConfigFrom, MultiTapeMachine.runConfigFrom, hs]
+    have htapes : (truncateAnswers cfg limit).tapes = cfg.tapes := rfl
+    simp only [runFrom_succ, htapes]
+    cases cfg.tapes.state with
+    | none => rfl
     | some state =>
-      have hans : finite.answerSymbols = cfg.answerSymbols :=
-        h.answerSymbols (fun op => by have := hpos op; lia)
-      simp only [finiteStep, h.tapes.state, h.tapes.inputSymbol,
-        h.tapes.workTapeSymbols, hans, bind_assoc, runFrom, runConfigFrom,
-        MultiTapeMachine.runConfigFrom, hs, map_bind]
-      congr 1 with action : 1
-      cases action with
+      have hans := answerSymbols_truncateAnswers cfg limit fun op => by
+        have := hpos op
+        lia
+      simp only [hans]
+      congr 1 with bit : 1
+      cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols
+          bit with
       | step action symbol move =>
-        simp only [pure_bind]
-        refine ih _ _ (h.step action symbol move) (by lia) (fun op => ?_)
-        have hmove : ((move op : SignType) : ℤ) ≤ 1 := by cases move op <;> decide
+        refine ih (cfg.step action symbol move) (by lia) fun op => ?_
+        have : ((move op : SignType) : ℤ) ≤ 1 := by cases move op <;> decide
         have := hpos op
         simp only [Config.step]
         lia
       | query op next =>
-        simp only [h.queries, bind_map_left, bind_assoc, pure_bind, map_bind]
+        simp only [show ((truncateAnswers cfg limit).channels op).queryBuffer =
+          (cfg.channels op).queryBuffer from rfl, bind_map_left, ← truncateAnswers_receive]
         congr 1 with answer : 1
-        refine ih _ _ (h.receive op next answer) (by lia) (fun other => ?_)
-        by_cases heq : other = op
-        · subst other
-          simp only [Config.receive, Function.update_self, zero_add]
-          lia
-        · have := hpos other
-          simp only [Config.receive, Function.update_of_ne heq]
-          lia
+        refine ih (cfg.receive op next answer) (by lia) fun other => ?_
+        have := hpos other
+        simp only [Config.receive, Function.update_apply]
+        split_ifs <;> lia
 
 /-- Over `fuel` steps from blank initial storage, truncating every oracle reply to `fuel` symbols
 preserves the exact typed `OracleComp` program. -/
@@ -276,9 +203,17 @@ theorem finiteRunFrom_take_init {spec : OracleSpec.{0, 0} Query}
     machine.finiteRunFrom (fun choices => choices <$> coin)
         (fun op word => List.take fuel <$> query op word) fuel
         (FiniteConfig.init machine.initial input) =
-      machine.run coin query fuel input :=
-  finiteRunFrom_take_eq machine coin query fuel fuel _ _
-    (FiniteConfig.representsTake_init _ _ _) le_rfl (fun _ => by simp [initialConfig])
+      machine.run coin query fuel input := by
+  have hblank : truncateAnswers (machine.initialConfig input) fuel =
+      machine.initialConfig input := by
+    refine Config.ext rfl (funext fun _ => ?_)
+    change (⟨[], ([] : List Symbol).take fuel, 0⟩ : Channel Symbol) = ⟨[], [], 0⟩
+    rw [List.take_nil]
+  refine (MultiTapeMachine.finiteRunFrom_init machine _ _ fuel input).trans ?_
+  change machine.runFrom coin (fun op word => List.take fuel <$> query op word) fuel
+      (machine.initialConfig input) = machine.run coin query fuel input
+  simpa only [hblank, run] using runFrom_truncateAnswers machine coin query fuel fuel
+    (machine.initialConfig input) le_rfl (fun _ => by simp [initialConfig])
 
 /-- Specializing `finiteRunFrom_take_init` to `runOracle`: truncating every external reply to
 `fuel` symbols preserves the exact `ProbOracleComp` program. -/
@@ -290,5 +225,57 @@ theorem finiteRunFrom_take_runOracle (machine : MultiTapePTM k Symbol Control Op
         (FiniteConfig.init machine.initial input) =
       machine.runOracle fuel input :=
   finiteRunFrom_take_init machine _ _ fuel input
+
+/-- Truncating every external reply to `fuel` symbols via `ProbOracleComp.simulate` leaves
+`machine.runOracle fuel input` unchanged. -/
+theorem runOracle_eq_simulate_take (machine : MultiTapePTM k Symbol Control Operation)
+    (fuel : ℕ) (input : List Symbol) :
+    machine.runOracle fuel input =
+      ProbOracleComp.simulate (fun cw => List.take fuel <$> ProbOracleComp.query cw)
+        (machine.runOracle fuel input) := by
+  have htake :
+      machine.runOracle fuel input =
+        MultiTapeMachine.run machine
+          (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
+          (fun op word => List.take fuel <$> ProbOracleComp.query (op, word)) fuel input :=
+    (finiteRunFrom_take_runOracle machine fuel input).symm.trans
+      (MultiTapeMachine.finiteRunFrom_init machine _ _ fuel input)
+  conv_rhs =>
+    simp only [runOracle, MultiTapePTM.run, MultiTapePTM.runFrom, MultiTapePTM.runConfigFrom,
+      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, OracleComp.interpret_map,
+      MultiTapeMachine.interpret_runConfigFrom]
+  have hsample :
+      OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun n =>
+            ProbOracleComp.sample (spec := fun _ : Operation × List Symbol => List Symbol)
+              (ProbComp.unifFin n))
+          (fun cw =>
+            List.take fuel <$> ProbOracleComp.query
+              (spec := fun _ : Operation × List Symbol => List Symbol) cw))
+        (ProbOracleComp.sample (spec := fun _ : Operation × List Symbol => List Symbol)
+          (ProbComp.uniform Bool)) =
+      ProbOracleComp.sample (spec := fun _ : Operation × List Symbol => List Symbol)
+        (ProbComp.uniform Bool) := by
+    rw [← OracleComp.substitute_eq_interpret]
+    exact ProbOracleComp.simulate_sample _ _
+  have hquery : ∀ (oracle : Operation) (word : List Symbol),
+      OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun n =>
+            ProbOracleComp.sample (spec := fun _ : Operation × List Symbol => List Symbol)
+              (ProbComp.unifFin n))
+          (fun cw =>
+            List.take fuel <$> ProbOracleComp.query
+              (spec := fun _ : Operation × List Symbol => List Symbol) cw))
+        (ProbOracleComp.query (spec := fun _ : Operation × List Symbol => List Symbol)
+          (oracle, word)) =
+      List.take fuel <$> ProbOracleComp.query
+        (spec := fun _ : Operation × List Symbol => List Symbol) (oracle, word) :=
+    fun oracle word => by
+      rw [← OracleComp.substitute_eq_interpret]
+      exact ProbOracleComp.simulate_query _ (oracle, word)
+  simp only [hsample, hquery]
+  exact htake
 
 end Turing.MultiTapePTM

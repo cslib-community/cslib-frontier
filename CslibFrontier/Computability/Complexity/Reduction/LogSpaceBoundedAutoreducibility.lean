@@ -36,7 +36,7 @@ class and every `k ≥ 1`, logspace `k`-dtt/`k`-ctt completeness implies logspac
 autoreducibility. The class corollaries below use `CompleteUnder`, including membership and
 hardness for every encoded problem. On bit words with `encBits` these are the paper's languages;
 other injective encodings follow the existing library convention. Count is unary, query input
-uses `encPair encA encUnary`, and the evaluator uses `encPair encA encBits` and `encBool`.
+uses `encProd encA encUnary`, and the evaluator uses `encProd encA encBits` and `encBool`.
 
 Our bounds mean **at most** `k`, and also cover `k = 0`. The OR of an empty answer word is
 false; its AND is true. We retain the inherited `L` evaluator convention. All queries are
@@ -74,24 +74,20 @@ variable {α : Type} {encA : α ↪ List Bool} {A : Set α} {k : ℕ}
 /-- A bounded family of queries can be checked for self-queries in logarithmic space. -/
 theorem activeSelfQuery_logspace {r : α → ℕ} {q : α × ℕ → α}
     (hr : ComputableInLogSpace r encA encUnary)
-    (hq : ComputableInLogSpace q (encPair encA encUnary) encA) (hk : ∀ a, r a ≤ k) :
+    (hq : ComputableInLogSpace q (encProd encA encUnary) encA) (hk : ∀ a, r a ≤ k) :
     ComputableInLogSpace (activeSelfQuery encA r q) encA encBool := by
   have henc : ComputableInLogSpace (fun a : α => encA a) encA encBits :=
     ComputableInLogSpace.of_eq fun _ => rfl
-  have heq : ComputableInLogSpace
-      (fun p : α × ℕ => decide (encA (q p) = encA p.1))
-      (encPair encA encUnary) encBool := by fun_prop
-  unfold activeSelfQuery
-  apply (ComputableInLogSpace.bitsAny id).comp'
-  logspace
+  have := ComputableInLogSpace.bitsAny id
+  logspace [activeSelfQuery]
 
 /-- Suppress all queries when a logspace test determines the answer. Otherwise preserve the
 original generator and evaluator. Only active queries in the surviving branch must avoid input. -/
 theorem logSpaceKTruthTableAutoreducible_of_suppression
     {r : α → ℕ} {q : α × ℕ → α} {d : α × List Bool → Bool} {c : α → Bool} (b : Bool)
     (hr : ComputableInLogSpace r encA encUnary)
-    (hq : ComputableInLogSpace q (encPair encA encUnary) encA)
-    (hd : ComputableInLogSpace d (encPair encA encBits) encBool)
+    (hq : ComputableInLogSpace q (encProd encA encUnary) encA)
+    (hd : ComputableInLogSpace d (encProd encA encBits) encBool)
     (hc : ComputableInLogSpace c encA encBool) (hk : ∀ a, r a ≤ k)
     (hne : ∀ a i, c a = false → i < r a → q (a, i) ≠ a)
     (hA : ∀ a, a ∈ A ↔
@@ -118,17 +114,12 @@ theorem LogSpaceKDTTReducible.autoreducible_of_compl
   apply logSpaceKTruthTableAutoreducible_of_suppression (c := activeSelfQuery encA r q)
     (d := fun p => !p.2.any id) false hr hq (by fun_prop)
     (activeSelfQuery_logspace hr hq hk) hk
-  · intro a i hc hi heq
-    have : activeSelfQuery encA r q a = true := activeSelfQuery_eq_true.mpr ⟨i, hi, heq⟩
-    simp_all
+  · exact fun a i hc hi heq => Bool.false_ne_true (hc ▸ activeSelfQuery_eq_true.mpr ⟨i, hi, heq⟩)
   · intro a
     by_cases hc : activeSelfQuery encA r q a = true
     · obtain ⟨i, hi, heq⟩ := activeSelfQuery_eq_true.mp hc
-      have hnot : a ∉ A := by
-        intro ha
-        have := (hA a).mpr ⟨i, hi, heq.symm ▸ ha⟩
-        exact this ha
-      simp [hc, hnot]
+      rw [ite_eq_left hc]
+      exact iff_of_false (fun ha => (hA a).mpr ⟨i, hi, heq.symm ▸ ha⟩ ha) Bool.false_ne_true
     · simp only [hc, Bool.false_eq_true, ↓reduceIte, Bool.not_eq_true']
       rw [truthTableAnswers_eq_map_range]
       simpa using not_congr (hA a)
