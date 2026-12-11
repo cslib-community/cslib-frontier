@@ -364,6 +364,22 @@ example {enc : Unit ↪ List Bool}
       (replayWaiting P 0 1 4 [(selected, none), (parent, none)]).2 = none := by
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- Nested arithmetic replays from the inherited digit place and checks backward underflow.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let owner : Route 1 := .inr (.inr (.inl .resolveUpdate, ⟨0, 40⟩))
+    let selected := inheritedUpdateRoute (K := 1) (some 9) 0
+    let quarter := relativeExpressionRoute (RowExprProgram.root .quarterDefault) 0 40 38
+    let threshold := relativeExpressionRoute (RowExprProgram.root (.threshold false)) 0 38 41
+    let underflow := relativeExpressionRoute (RowExprProgram.root .quarterDefault) 0 80 38
+    (replayWaiting P 0 1 4 [(threshold, none), (quarter, none), (selected, none),
+        (owner, none)]).2 = some 41 ∧
+      (replayWaiting P 0 1 4 [(threshold, none), (quarter, none)]).2 = none ∧
+      (replayWaiting P 0 1 4 [(underflow, none), (selected, none), (owner, none)]).2 = none :=
+  ⟨rfl, rfl, rfl⟩
+
 open ForwardTerminal ForwardTerminal.ContributionStack Turing.MultiTapeTM in
 -- A resolved update replaces the retained ordinal. Its input and quarter-default requests
 -- inherit the raw index without applying another group step.
@@ -422,7 +438,7 @@ example :
     let program := RowExprProgram.size false
     let node : program.expr.ScheduledNode := ⟨.main (.leaf (1 : Fin 2)), by
       simp [program, RowExprProgram.expr, retentionSizeExpr, sizeExpr, NumExpr.nodes]⟩
-    expressionAsk (K := 1) program (some ⟨node, false, 5⟩) =
+    expressionAsk (K := 1) program 8 (some ⟨node, false, 5⟩) =
       .inr (.inr (.inl .input, ⟨1, 5⟩)) := rfl
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
@@ -433,7 +449,7 @@ example (buffered : Bool) :
     let node : program.expr.ScheduledNode := ⟨.main (.leaf RetentionCutoffInput.rank), by
       cases buffered <;> simp [program, RowExprProgram.expr, retentionCutoffExpr,
         retentionThresholdExpr, NumExpr.nodes]⟩
-    expressionAsk (K := 1) program (some ⟨node, true, 6⟩) =
+    expressionAsk (K := 1) program 8 (some ⟨node, true, 6⟩) =
       .inr (.inr (.inl (.groupRank true), ⟨0, 6⟩)) := rfl
 
 open ForwardTerminal.ContributionStack in
@@ -507,18 +523,19 @@ example {enc : Unit ↪ List Bool}
   fun _ => rfl
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
--- Explicit entries use the quarter-default only in signal zero.
-example (place : ℕ) :
+-- Explicit entries request the quarter-default at a backward offset only in signal zero.
+example :
     let first := RowExprProgram.entry 0
     let second := RowExprProgram.entry 1
     let quarter : (RowExprProgram.entry 0).expr.ScheduledNode :=
       ⟨.main (.leaf EntryUpdateInput.quarterDefault), by
         simp [RowExprProgram.expr, entryUpdateExpr, NumExpr.nodes]⟩
     let quarter' : (RowExprProgram.entry 1).expr.ScheduledNode := quarter
-    expressionAsk (K := 1) first (some ⟨quarter, false, place⟩) =
-        .inr (.inr (.inl (.expression (RowExprProgram.root .quarterDefault)), ⟨0, place⟩)) ∧
-      expressionAsk (K := 1) second (some ⟨quarter', false, place⟩) =
-        .inr (.inr (.inl .zero, ⟨0, place⟩)) :=
+    expressionAsk (K := 1) first 12 (some ⟨quarter, false, 10⟩) =
+        .inr (.inr (.inl (.relativeExpression (RowExprProgram.root .quarterDefault) false),
+          ⟨0, 2⟩)) ∧
+      expressionAsk (K := 1) second 12 (some ⟨quarter', false, 10⟩) =
+        .inr (.inr (.inl .zero, ⟨0, 10⟩)) :=
   ⟨rfl, rfl⟩
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
