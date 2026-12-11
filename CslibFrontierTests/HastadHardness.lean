@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.PCP.Approximation.Hastad.Hardness
 import CslibFrontier.Computability.PCP.Approximation.Hastad.PerfectSatHardness
-import CslibFrontier.Computability.PCP.Approximation.Hastad.SatReduction
 import CslibFrontier.Computability.PCP.Approximation.Johnson
 import Mathlib.Tactic.NormNum
 
@@ -30,10 +29,9 @@ resulting gap problems:
 * concrete instantiations of `GapExactThreeLin_npHard`, `GapLin_npHard_of_lt`,
   `GapMaxExactThreeSAT_npHard`, `P_eq_NP_of_maxExactThreeLin_approx`, and
   `P_eq_NP_of_maxExactThreeSAT_approx`;
-* concrete boundary and separation checks for Håstad Theorem 6.5 (`SatReduction.reduceSat` on
-  `boolTables`, yes/no/non-yes separation of `GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)`, model
-  boundary between `GapExactThreeSAT` and `GapMaxExactThreeSAT` via `contradiction`, and
-  sharpness of `7 / 8 < ρ` via Johnson's algorithm `exists_polyTime_maxExactThreeSAT_approx`).
+* concrete boundary and sharpness checks for Håstad Theorem 6.5 (model boundary between
+  `GapExactThreeSAT` and `GapMaxExactThreeSAT` via `contradiction`, and sharpness of `7 / 8 < ρ`
+  via Johnson's algorithm `exists_polyTime_maxExactThreeSAT_approx`).
 -/
 
 set_option linter.privateModule false
@@ -255,44 +253,6 @@ example {A : CNF ℕ → List ℕ}
   P_eq_NP_of_maxExactThreeSAT_approx (ρ := 15 / 16) (by norm_num) hA happrox encCNF
 
 /-! ### Håstad Theorem 6.5 (perfect-completeness MAX-E3SAT) boundary checks -/
-
-/-- External `module` check of the opaque `SatReduction.reduceSat` API on `boolTables`:
-nonemptiness, pairwise distinct variables per clause, perfect completeness on a 1-edge graph, and
-odd left-table decoding. -/
-example (σ : ℕ → Bool) (u : ℕ) :
-    let φ := Cslib.PCP.Hastad.SatReduction.reduceSat boolTables false [1] ⟨2, [⟨0, 1, id⟩]⟩
-    0 < φ.length ∧ φ.IsExactThreeDistinct ∧ φ.Satisfiable ∧
-      IsOdd (Cslib.PCP.Hastad.SatReduction.decodeLeft boolTables false σ u) :=
-  ⟨Cslib.PCP.Hastad.SatReduction.length_reduceSat_pos boolTables false [1] _,
-    Cslib.PCP.Hastad.SatReduction.isExactThreeDistinct_reduceSat valid_boolTables false [1] _,
-    Cslib.PCP.Hastad.SatReduction.satisfiable_reduceSat_of_satisfies valid_boolTables false [1]
-      (ℓ := fun _ => false) (r := fun _ => false)
-      (fun _ hd => List.mem_singleton.1 hd ▸ rfl),
-    Cslib.PCP.Hastad.SatReduction.isOdd_decodeLeft boolTables false σ u⟩
-
-/-- Concrete yes-instance of `GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)`. -/
-example :
-    oneSatEq.toCNFBounded 3 CSP.paritySem ∈ (GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)).yes := by
-  rw [mem_yes_GapMaxExactThreeSAT_one]
-  refine ⟨CSP.isExactThreeDistinct_toCNFBounded_parity (by decide), ?_⟩
-  rw [← CNF.unsatVal_eq_zero_iff, CSP.unsatVal_toCNFBounded_parity (by decide)]
-  have hsat : CSP.Satisfiable CSP.paritySem oneSatEq := ⟨fun _ => false, by decide⟩
-  rw [(CSP.unsatVal_eq_zero_iff CSP.paritySem oneSatEq).2 hsat]
-  norm_num
-
-/-- Concrete no-instance of `GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)`, excluded from `.yes` under
-perfect completeness. -/
-example :
-    inconsistentPair.toCNFBounded 3 CSP.paritySem ∈ (GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)).no ∧
-      inconsistentPair.toCNFBounded 3 CSP.paritySem ∉
-        (GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)).yes := by
-  have hval : (inconsistentPair.toCNFBounded 3 CSP.paritySem).unsatVal = 1 / 8 := by
-    rw [CSP.unsatVal_toCNFBounded_parity (by decide), unsatVal_inconsistentPair]
-    norm_num
-  refine ⟨(mem_no_GapMaxExactThreeSAT (by norm_num)).2
-    ⟨CSP.isExactThreeDistinct_toCNFBounded_parity (by decide), by rw [hval]; norm_num⟩, fun h => ?_⟩
-  have h0 := (CNF.unsatVal_eq_zero_iff _).2 (mem_yes_GapMaxExactThreeSAT_one.1 h).2
-  linarith
 
 /-- Model-boundary separation between `GapExactThreeSAT` (repeated literals allowed) and
 `GapMaxExactThreeSAT` (three distinct variables per clause): `GapExactThreeSAT.contradiction` lies

@@ -56,8 +56,8 @@ reductions (`PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT 1 (7 / 8 + ε))`)
   formulas are unweighted lists of clauses counted with multiplicity, and `1 - φ.unsatVal` is the
   maximum fraction of satisfied clauses. Clauses in `GapMaxExactThreeSAT` satisfy
   `CNF.IsExactThreeDistinct` (three pairwise distinct variables, matching `[Hastad2001]`
-  Definition 2.1 / Theorem 6.5); `GapExactThreeSAT` relaxes this to three not necessarily distinct
-  literals.
+  Definitions 2.2–2.4, Theorem 2.15, and Theorem 6.5, author PDF, Feb. 18, 2002, pp. 7–9, 42);
+  `GapExactThreeSAT` relaxes this to three not necessarily distinct literals.
 * **Reduction and algorithm model**: `PromiseProblem.NPHard` uses native multi-tape
   `ComputableInPolyTime` many-one reductions; `P_eq_NP_of_satisfiable_maxExactThreeSAT_approx`
   quantifies over native polynomial-time algorithms `A : CNF ℕ → List ℕ` (returning the list of

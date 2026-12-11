@@ -80,14 +80,19 @@ register_result "hastad-max-e3sat-perfect-completeness-inapproximability" where
   sources := [
     { paper := Hastad2001,
       theorem := "Theorem 6.5",
-      locator := unverified }
+      locator := "Section 6, Theorem 6.5 (author PDF, Feb. 18, 2002, p. 42; proof pp. 42–49)" }
   ]
   theorems := [
     Cslib.Complexity.GapMaxExactThreeSAT_one_npHard,
     Cslib.Complexity.GapExactThreeSAT_seven_div_eight_add_npHard,
     Cslib.Complexity.P_eq_NP_of_satisfiable_maxExactThreeSAT_approx
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Automated non-author agent source check (0 human reviews) by \
+    reviewer-a29a-14800-r1 \
+    (https://github.com/cslib-community/cslib-frontier/pull/14800#issuecomment-7624423731) \
+    against Johan Håstad's Feb. 18, 2002 author PDF (https://johanhastad.se/optimalinap.pdf, \
+    pp. 7–9, 27–29, 38, 42–49); paywalled JACM 48(4) pagination was not inspected."
   scope := "For every 0 < ε < 1/8, GapMaxExactThreeSAT 1 (7/8 + ε) (satisfiable CNF ℕ formulas \
     with three pairwise distinct variables per clause, CNF.IsExactThreeDistinct, vs. value at \
     most 7/8 + ε, encoded by encCNF) and GapExactThreeSAT (7/8 + ε) (repeated literals permitted) \
