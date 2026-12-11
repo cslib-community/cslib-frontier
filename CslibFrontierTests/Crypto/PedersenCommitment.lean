@@ -25,7 +25,8 @@ Consolidates concrete witnesses for `PedersenCommitment`, `PedersenCommitment.Pr
 `Shamir.Pedersen.Asymptotic` over the order-11 Schnorr subgroup modulo 23 (`g = 2`):
 1. `encPedersenKey` encoding-layout guards, concrete commitment collision & DL extraction, and
    non-vacuity witnesses (`openScheme`, `singletonScheme`).
-2. Fair-coin sampling support and exact nonuniform opening probability (`1 / 16` at accuracy `0`).
+2. Fair-coin sampling support, exact nonuniform opening probability (`1 / 16` at accuracy `0`),
+   and concrete/asymptotic native Pedersen hiding under `pedersenKeyDistProb`.
 3. Asymptotic Pedersen VSS binding: positive `1 / 11` DL extraction witness, duplicate-node mod `q`
    rejection, and zero-node boundary admission.
 -/
@@ -71,13 +72,18 @@ example : ((2 : ZMod (schnorrGroups.order d23)) - 5)⁻¹ * (4 - 2) = 3 :=
 private noncomputable def openScheme : CommitmentScheme Unit where
   encodeKey := ⟨fun _ => [], fun _ _ _ => Subsingleton.elim _ _⟩
   ValidMessage _ _ := True
-  commitDist _ m := PMF.pure ([], m)
+  commitDist _ _ m := PMF.pure ([], m)
   verify _ m c o := decide (c = [] ∧ o = m)
   validMessage_of_verify _ _ _ _ _ := trivial
-  verify_of_mem_support _ m co _ hco := by
+  verify_of_mem_support _ _ m co _ hco := by
     rw [PMF.support_pure, Set.mem_singleton_iff] at hco
     subst hco
     simp
+
+example (adversary : Encryption.WordAdversary) (n : ℕ) :
+    Game.advantage (openScheme.hidingForKey () adversary false n)
+      (openScheme.hidingForKey () adversary true n) = 0 :=
+  openScheme.advantage_hidingForKey_eq_zero (fun _ _ => by simp [openScheme]) adversary
 
 private def cheat : ℕ → List Bool →
     ProbComp (List Bool × (List Bool × List Bool) × (List Bool × List Bool)) :=
@@ -101,10 +107,10 @@ example : ¬ openScheme.Binding (fun _ => PMF.pure ()) := by
 private noncomputable def singletonScheme : CommitmentScheme Unit where
   encodeKey := ⟨fun _ => [], fun _ _ _ => Subsingleton.elim _ _⟩
   ValidMessage _ m := m = []
-  commitDist _ m := PMF.pure (m, [])
+  commitDist _ _ m := PMF.pure (m, [])
   verify _ m c _ := decide (m = [] ∧ c = [])
   validMessage_of_verify _ _ _ _ h := (of_decide_eq_true h).1
-  verify_of_mem_support _ m co hm hco := by
+  verify_of_mem_support _ _ m co hm hco := by
     rw [PMF.support_pure, Set.mem_singleton_iff] at hco
     subst hco
     simp [hm]
@@ -147,7 +153,7 @@ example :
     change ofBits (Nat.bits 4) < 11 ∧ (ofBits (Nat.bits 4)).bits = Nat.bits 4
     decide
   · simp only [pedersenCommitProb, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-      PMF.pure_map, pedersenPublicOperations]
+      PMF.pure_map]
     change (((ProbComp.eval (schnorrGroups.sampleExp 0 d23)).map Nat.bits) (Nat.bits 5)).toReal = _
     rw [sampleExp, ProbComp.eval_sampleModNat, PMF.map_comp]
     change (((PMF.uniformOfFintype (Fin 16)).map (fun i => (i.val % 11).bits))
@@ -155,6 +161,47 @@ example :
     have hbits (a b : ℕ) : a.bits = b.bits ↔ a = b := encNat.injective.eq_iff
     simp only [PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply, hbits]
     norm_num [Fin.sum_univ_succ, ENNReal.toReal_mul, ENNReal.toReal_inv]
+
+-- Concrete fixed-key native hiding bound on `key23` at accuracy `4` (`2 / 2 ^ 4 = 1 / 8`).
+example (A : Encryption.WordAdversary) :
+    Game.advantage
+      (schnorrGroups.pedersenScheme.hidingForKey key23 A false 4)
+      (schnorrGroups.pedersenScheme.hidingForKey key23 A true 4) ≤ 1 / 8 := by
+  have hne : key23.element ≠ 0 := by
+    intro h0
+    have h1 := congrArg (schnorrGroups.encode d23) h0
+    revert h1
+    decide
+  have h := schnorrGroups.advantage_pedersenHidingForKey_le_of_ne_zero d23 hne A 4
+  norm_num at h ⊢
+  exact h
+
+-- Concrete native hiding bound on the constant-`d23` setup (`order d23 = 11`).
+example (A : Encryption.WordAdversary) (n : ℕ) :
+    Game.advantage
+      (schnorrGroups.pedersenScheme.hidingGame
+        (schnorrGroups.pedersenKeyDistProb (fun _ => PMF.pure d23)) A false n)
+      (schnorrGroups.pedersenScheme.hidingGame
+        (schnorrGroups.pedersenKeyDistProb (fun _ => PMF.pure d23)) A true n) ≤
+      1 / 11 + 4 / 2 ^ n := by
+  refine schnorrGroups.advantage_pedersenHidingGame_le (fun _ => PMF.pure d23) A n 11
+    (by decide) ?_
+  intro d hd
+  obtain rfl : d = d23 := (PMF.mem_support_pure_iff _ _).mp hd
+  decide
+
+-- Native `StatisticalHiding` and `Binding` share the same fair-coin key law `pedersenKeyDistProb`.
+example (setup : ℕ → PMF schnorrGroups.Desc)
+    (hm : ∀ n, ∀ d ∈ (setup n).support, 2 ^ n ≤ schnorrGroups.order d)
+    (hDL : schnorrGroups.DiscreteLog setup) :
+    schnorrGroups.pedersenScheme.StatisticalHiding (schnorrGroups.pedersenKeyDistProb setup) ∧
+      schnorrGroups.pedersenScheme.Binding (schnorrGroups.pedersenKeyDistProb setup) :=
+  ⟨schnorrGroups.pedersenScheme_statisticalHiding setup
+      (fun n => Nat.two_pow_pos n) hm
+      (by
+        simpa only [Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow] using
+          negligible_geometric (ratio := 2⁻¹) (by norm_num)),
+    hDL.pedersenScheme_binding_pedersenKeyDistProb⟩
 
 /-! ### 3. Asymptotic Pedersen VSS binding: extraction, duplicate-node, and zero-node boundaries -/
 

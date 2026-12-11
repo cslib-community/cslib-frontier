@@ -527,10 +527,11 @@ noncomputable def toCommitmentScheme (Com : WordOpeningCommitment) :
     CommitmentScheme (ℕ × List Bool) where
   encodeKey := encProd encUnary encBits
   ValidMessage _ _ := True
-  commitDist k msg := (ProbComp.eval (Com.openSample k.1)).map fun r => (Com.eval k.1 k.2 msg r, r)
+  commitDist _ k msg :=
+    (ProbComp.eval (Com.openSample k.1)).map fun r => (Com.eval k.1 k.2 msg r, r)
   verify k msg c r := decide (Com.eval k.1 k.2 msg r = c)
   validMessage_of_verify _ _ _ _ _ := trivial
-  verify_of_mem_support k msg co _ hmem := by
+  verify_of_mem_support _ k msg co _ hmem := by
     simp only [PMF.mem_support_map_iff] at hmem
     rcases hmem with ⟨r, _, hco⟩
     subst hco
