@@ -494,13 +494,20 @@ private lemma truncatedExcessDemand_uhc {I J G : Type*} [Fintype I] [Fintype J] 
     (hDT_comp : ∀ i p, IsCompact (DT i p)) (hST_comp : ∀ j p, IsCompact (ST j p))
     (hDT_uhc : ∀ i, UpperHemicontinuousOn (DT i) (priceSimplex G))
     (hST_uhc : ∀ j, UpperHemicontinuousOn (ST j) (priceSimplex G)) :
-    UpperHemicontinuousOn (E.truncatedExcessDemand DT ST) (priceSimplex G) :=
-  Cslib.Berge.upperHemicontinuousOn_image (Cslib.Berge.upperHemicontinuousOn_prod
+    UpperHemicontinuousOn (E.truncatedExcessDemand DT ST) (priceSimplex G) := by
+  have hDT_pi : UpperHemicontinuousOn (fun p => univ.pi fun i => DT i p) (priceSimplex G) :=
+    Cslib.Berge.upperHemicontinuousOn_pi (F := DT) (fun i p _ => hDT_comp i p) hDT_uhc
+  have hST_pi : UpperHemicontinuousOn (fun p => univ.pi fun j => ST j p) (priceSimplex G) :=
+    Cslib.Berge.upperHemicontinuousOn_pi (F := ST) (fun j p _ => hST_comp j p) hST_uhc
+  have hProd : UpperHemicontinuousOn
+      (fun p => (univ.pi fun i => DT i p) ×ˢ (univ.pi fun j => ST j p)) (priceSimplex G) :=
+    Cslib.Berge.upperHemicontinuousOn_prod
+      (F := fun p => univ.pi fun i => DT i p) (G := fun p => univ.pi fun j => ST j p)
       (fun p _ => isCompact_univ_pi fun i => hDT_comp i p)
-      (fun p _ => isCompact_univ_pi fun j => hST_comp j p)
-      (Cslib.Berge.upperHemicontinuousOn_pi (fun i p _ => hDT_comp i p) hDT_uhc)
-      (Cslib.Berge.upperHemicontinuousOn_pi (fun j p _ => hST_comp j p) hST_uhc))
-    E.continuous_productionExcessDemand
+      (fun p _ => isCompact_univ_pi fun j => hST_comp j p) hDT_pi hST_pi
+  exact Cslib.Berge.upperHemicontinuousOn_image
+    (F := fun p => (univ.pi fun i => DT i p) ×ˢ (univ.pi fun j => ST j p))
+    hProd E.continuous_productionExcessDemand
 
 /-- **Arrow–Debreu First Existence Theorem** ([ArrowDebreu1954]; primary PDF unverified):
 every private-ownership production economy `ProductionEconomy I J G` with closed convex production
@@ -580,7 +587,7 @@ theorem exists_isCompetitiveEquilibrium {I J G : Type*} [Fintype I] [Fintype J] 
   -- Step 3: Apply set-valued GND to the truncated excess-demand correspondence `Z`.
   let Z := E.truncatedExcessDemand DT ST
   have hDT_comp : ∀ i p, IsCompact (DT i p) := fun i p =>
-    truncatedDemand_isCompact Set.inter_subset_left (hXT_comp i) (hu_cont i) _ p
+    truncatedDemand_isCompact Set.inter_subset_left (hXT_comp i) (hu_cont i) (mT i) p
   have hST_comp : ∀ j p, IsCompact (ST j p) := fun j p =>
     Cslib.Berge.argmaxSet_isCompact (hYT_comp j) (continuous_expenditure_right p).continuousOn
   have hZ_ne : ∀ p ∈ priceSimplex G, (Z p).Nonempty := fun p hp => by
@@ -593,10 +600,11 @@ theorem exists_isCompetitiveEquilibrium {I J G : Type*} [Fintype I] [Fintype J] 
     ((isCompact_univ_pi fun i => hDT_comp i p).prod
       (isCompact_univ_pi fun j => hST_comp j p)).image E.continuous_productionExcessDemand
   have hZ_conv : ∀ p ∈ priceSimplex G, Convex ℝ (Z p) := E.truncatedExcessDemand_convex
-    (fun i _ => truncatedDemand_convex Set.inter_subset_left (hXT_conv i) (hqc i) _ _)
-    fun j _ => convex_argmaxSet_expenditure ((hY_conv j).inter (convex_Icc _ _)) _
+    (DT := DT) (ST := ST)
+    (fun i p => truncatedDemand_convex Set.inter_subset_left (hXT_conv i) (hqc i) (mT i) p)
+    fun j p => convex_argmaxSet_expenditure ((hY_conv j).inter (convex_Icc _ _)) p
   have hZ_uhc : UpperHemicontinuousOn Z (priceSimplex G) := E.truncatedExcessDemand_uhc
-    hDT_comp hST_comp
+    (DT := DT) (ST := ST) hDT_comp hST_comp
     (fun i => truncatedDemand_upperHemicontinuousOn Set.inter_subset_left (hXT_comp i)
       (hXT_conv i) (hu_cont i) (hmT_cont i) (hx₀_XT i) (hx₀_strict i))
     (fun j => truncatedSupply_uhc (hYT_comp j) (hYT_zero j))

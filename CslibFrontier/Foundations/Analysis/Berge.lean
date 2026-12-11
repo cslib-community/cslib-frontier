@@ -470,12 +470,14 @@ private theorem upperHemicontinuousOn_pi_fin {X : Type*} [TopologicalSpace X] :
 
 /-- The finite product `x ↦ Set.univ.pi fun i => F i x` of compact-valued upper hemicontinuous
 correspondences on `s` is upper hemicontinuous on `s`. -/
-theorem upperHemicontinuousOn_pi {ι X : Type*} {Y : ι → Type*} [Fintype ι]
+theorem upperHemicontinuousOn_pi {ι X : Type*} {Y : ι → Type*} [Finite ι]
     [TopologicalSpace X] [∀ i, TopologicalSpace (Y i)]
     {s : Set X} {F : ∀ i, X → Set (Y i)}
     (hF_comp : ∀ i, ∀ x ∈ s, IsCompact (F i x))
     (hF_uhc : ∀ i, UpperHemicontinuousOn (F i) s) :
     UpperHemicontinuousOn (fun x => Set.univ.pi fun i => F i x) s := by
+  classical
+  haveI := Fintype.ofFinite ι
   let e : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
   let φ : (∀ j : Fin (Fintype.card ι), Y (e j)) → ∀ i : ι, Y i := Equiv.piCongrLeft Y e
   have hφ_cont : Continuous φ := continuous_pi fun i => by

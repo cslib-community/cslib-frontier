@@ -133,13 +133,17 @@ theorem truncatedBudget_upperHemicontinuousOn {K : Set (G → ℝ)} (hK_comp : I
         (fun pq : (G → ℝ) × (G → ℝ) => (expenditure pq.1 pq.2, m pq.1)) ⁻¹'
           {r : ℝ × ℝ | r.1 ≤ r.2} := by
     ext ⟨p, x⟩
-    simp only [mem_inter_iff, mem_prod, mem_preimage, mem_setOf_eq, mem_truncatedBudget]
+    simp only [mem_inter_iff, mem_prod, Set.mem_preimage, Set.mem_ofPred_eq, mem_truncatedBudget]
     exact ⟨fun ⟨hp, hxK, hle⟩ => ⟨⟨hp, hxK⟩, hle⟩, fun ⟨⟨hp, hxK⟩, hle⟩ => ⟨hp, hxK, hle⟩⟩
   rw [hEq]
-  exact (continuous_expenditure.continuousOn.prodMk
-    (hm.comp continuous_fst.continuousOn fun _ hpq => hpq.1)).preimage_isClosed_of_isClosed
-      ((isCompact_priceSimplex G).isClosed.prod hK_comp.isClosed)
-      (isClosed_le continuous_fst continuous_snd)
+  have hf_cont : ContinuousOn
+      (fun pq : (G → ℝ) × (G → ℝ) => (expenditure pq.1 pq.2, m pq.1))
+      (priceSimplex G ×ˢ K) :=
+    continuous_expenditure.continuousOn.prodMk
+      (hm.comp continuous_fst.continuousOn fun _ hpq => hpq.1)
+  exact hf_cont.preimage_isClosed_of_isClosed
+    ((isCompact_priceSimplex G).isClosed.prod hK_comp.isClosed)
+    (isClosed_le continuous_fst continuous_snd)
 
 /-- Lower hemicontinuity of `truncatedBudget K m` on `priceSimplex G` under convex `K`, continuous
 wealth `m`, and a Slater point `x₀ ∈ K` (`expenditure p x₀ < m p` on `priceSimplex G`). -/
@@ -358,6 +362,8 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
   let D : I → (G → ℝ) → Set (G → ℝ) := fun i =>
     truncatedDemand K (fun p => E.income p i) (E.utility i)
   let Z : (G → ℝ) → Set (G → ℝ) := fun p => E.excessDemand '' (univ.pi fun i => D i p)
+  have hD_comp : ∀ i p, IsCompact (D i p) := fun i p =>
+    truncatedDemand_isCompact hK_sub isCompact_Icc (hcont i) (fun q => E.income q i) p
   have hZ_ne : ∀ p ∈ priceSimplex G, (Z p).Nonempty := fun p hp => by
     have hB_ne : ∀ i, (truncatedBudget K (fun q => E.income q i) p).Nonempty := fun i =>
       ⟨0, ⟨le_rfl, fun _ => hB_nn⟩, by
@@ -366,14 +372,12 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
       truncatedDemand_nonempty hK_sub isCompact_Icc (hcont i) (hB_ne i)
     exact ⟨E.excessDemand x, x, fun i _ => hx i, rfl⟩
   have hZ_comp : ∀ p ∈ priceSimplex G, IsCompact (Z p) := fun p _ =>
-    (isCompact_univ_pi fun i =>
-      truncatedDemand_isCompact hK_sub isCompact_Icc (hcont i) _ p).image
-      (continuous_excessDemand E)
+    (isCompact_univ_pi fun i => hD_comp i p).image (continuous_excessDemand E)
   have hZ_conv : ∀ p ∈ priceSimplex G, Convex ℝ (Z p) := by
     rintro p _ z₁ ⟨x₁, hx₁, rfl⟩ z₂ ⟨x₂, hx₂, rfl⟩ a b ha hb hab
     refine ⟨a • x₁ + b • x₂, fun i _ =>
-      truncatedDemand_convex hK_sub (convex_Icc _ _) (hconv i).quasiconcaveOn _ p
-        (hx₁ i (mem_univ i)) (hx₂ i (mem_univ i)) ha hb hab, ?_⟩
+      truncatedDemand_convex hK_sub (convex_Icc _ _) (hconv i).quasiconcaveOn
+        (fun q => E.income q i) p (hx₁ i (mem_univ i)) (hx₂ i (mem_univ i)) ha hb hab, ?_⟩
     ext g
     simp only [E.excessDemand_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
       Finset.sum_add_distrib, ← Finset.mul_sum]
@@ -382,14 +386,14 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
   have hx₀_strict : ∀ i, ∀ p ∈ priceSimplex G, expenditure p (0 : G → ℝ) < E.income p i :=
     fun i p hp => by
       simpa [expenditure_zero_right] using income_pos_of_endowment_pos E hend hp i
+  have hD_uhc : ∀ i, UpperHemicontinuousOn (D i) (priceSimplex G) := fun i =>
+    truncatedDemand_upperHemicontinuousOn hK_sub isCompact_Icc (convex_Icc _ _)
+      (hcont i) (continuous_income E i).continuousOn ⟨le_rfl, fun _ => hB_nn⟩ (hx₀_strict i)
+  have hPi_uhc : UpperHemicontinuousOn (fun p => univ.pi fun i => D i p) (priceSimplex G) :=
+    Cslib.Berge.upperHemicontinuousOn_pi (F := D) (fun i p _ => hD_comp i p) hD_uhc
   have hZ_uhc : UpperHemicontinuousOn Z (priceSimplex G) :=
-    Cslib.Berge.upperHemicontinuousOn_image
-      (Cslib.Berge.upperHemicontinuousOn_pi
-        (fun i p _ => truncatedDemand_isCompact hK_sub isCompact_Icc (hcont i) _ p)
-        (fun i => truncatedDemand_upperHemicontinuousOn hK_sub isCompact_Icc (convex_Icc _ _)
-          (hcont i) (continuous_income E i).continuousOn ⟨le_rfl, fun _ => hB_nn⟩
-          (hx₀_strict i)))
-      (continuous_excessDemand E)
+    Cslib.Berge.upperHemicontinuousOn_image (F := fun p => univ.pi fun i => D i p)
+      hPi_uhc (continuous_excessDemand E)
   obtain ⟨p, hp, z, ⟨x, hx_dem, rfl⟩, hclear⟩ :=
     exists_excessDemand_le_zero_of_upperHemicontinuousOn hZ_ne hZ_comp hZ_conv hZ_uhc
       fun p _ z ⟨x, hx, hxz⟩ => hxz ▸ E.expenditure_excessDemand_le_zero fun i =>
