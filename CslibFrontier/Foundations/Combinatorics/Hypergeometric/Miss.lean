@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
@@ -57,13 +58,8 @@ theorem choose_sub_le_choose_mul_exp {n u : ℕ} (hu : u ≤ n) (ℓ : ℕ) :
   have hbase : 0 ≤ 1 - (u : ℝ) / n := by
     rw [sub_nonneg, div_le_one hnR]
     exact_mod_cast hu
-  have hexp : (1 - (u : ℝ) / n) ^ ℓ ≤ Real.exp (-(u * ℓ / n)) := by
-    calc (1 - (u : ℝ) / n) ^ ℓ ≤ Real.exp (-(u / n)) ^ ℓ :=
-          pow_le_pow_left₀ hbase (Real.one_sub_le_exp_neg _) ℓ
-      _ = Real.exp (-(u * ℓ / n)) := by
-          rw [← Real.exp_natCast_mul]
-          congr 1
-          ring
+  have hexp : (1 - (u : ℝ) / n) ^ ℓ ≤ Real.exp (-(u * ℓ / n)) :=
+    Real.one_sub_pow_le_exp (by linarith) (by ring_nf; rfl)
   rw [hratio] at h
   have hpow : (0 : ℝ) < (n : ℝ) ^ ℓ := by positivity
   have h' : ((n - u).choose ℓ : ℝ) ≤ n.choose ℓ * (1 - u / n) ^ ℓ := by

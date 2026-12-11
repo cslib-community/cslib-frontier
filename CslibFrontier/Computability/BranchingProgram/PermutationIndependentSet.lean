@@ -83,14 +83,14 @@ variable {n : ℕ}
 
 /-- The graph with parameter `n` whose edges are those marked by `E`. -/
 @[expose] def ofIndicator (E : BipartiteEdge n → Bool) : BipartitePermutationGraph :=
-  (n, ((((List.finRange n).product (List.finRange n)).product
+  ⟨n, ((((List.finRange n).product (List.finRange n)).product
       ((List.finRange n).product (List.finRange n))).filterMap
     fun ((j, k), (j', k')) =>
-      if E ⟨(j, k), (j', k')⟩ then some ((j.val, k.val), (j'.val, k'.val)) else none))
+      if E ⟨(j, k), (j', k')⟩ then some ((j.val, k.val), (j'.val, k'.val)) else none)⟩
 
 private theorem mem_ofIndicator_snd {E : BipartiteEdge n → Bool}
     {x : (ℕ × ℕ) × (ℕ × ℕ)} :
-    x ∈ (ofIndicator E).2 ↔
+    x ∈ (ofIndicator E).edges ↔
       ∃ j k j' k' : Fin n, E ⟨(j, k), (j', k')⟩ = true ∧
         ((j.val, k.val), (j'.val, k'.val)) = x := by
   simp [ofIndicator]
@@ -98,7 +98,7 @@ private theorem mem_ofIndicator_snd {E : BipartiteEdge n → Bool}
 /-- The edge with ends `(j, k)` and `(j', k')` is in the graph marked by `E` exactly when `E` marks
 it. -/
 theorem mem_ofIndicator_snd_iff (E : BipartiteEdge n → Bool) (j k j' k' : Fin n) :
-    ((j.val, k.val), (j'.val, k'.val)) ∈ (ofIndicator E).2 ↔ E ⟨(j, k), (j', k')⟩ = true := by
+    ((j.val, k.val), (j'.val, k'.val)) ∈ (ofIndicator E).edges ↔ E ⟨(j, k), (j', k')⟩ = true := by
   rw [mem_ofIndicator_snd]
   refine ⟨?_, fun h => ⟨j, k, j', k', h, rfl⟩⟩
   rintro ⟨a, b, c, d, h, he⟩

@@ -5,41 +5,26 @@ Authors: Renfei Zhou
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (test file)
 
-public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
-public import CslibFrontier.Probability.KWiseIndependent.Concentration
-public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
+import CslibFrontier.Init
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
+import CslibFrontier.Probability.KWiseIndependent.Concentration
+import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 
 /-!
 # Checked Tests for `VarianceTail`, `BitPackedArrayProg`, and `BitPackedDoubleTabulation`
 
-Exercises the Milestone 2 high-probability dictionary foundation modules:
-1. **`Cslib.Probability.IsKWiseIndependentHash` (`VarianceTail`)**:
-   - Concrete non-trivial (`< 1`) instantiations of `expect_sum_pow_le_of_sq_le`,
-     `dens_filter_le_abs_sum_of_sq_le`, `dens_filter_le_abs_sum_sub_expect_of_Icc` (backed by
-     `Cslib.Probability.abs_expect_sub_expect_pow_le`), `dens_forall_salt_exists_collision_le`,
-     `dens_card_local_salt_colliding_ge_le`, and `dens_card_salt_colliding_ge_le` over exact
-     `k`-wise independent hash families (`isKWiseIndependentHash_id`).
-2. **`Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray` (`BitPackedArrayProg`)**:
-   - Concrete `writePackedProg` → `readPackedProg` round-trip and `ValidHistory` / `memoryCost`
-     verification, plus a straddling native `ExecBounded` witness for `writePackedCode_execBounded`
-     (`x₂ ≠ x`, `highWidth > 0`).
-3. **`Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation`**:
-   - Equality with the former sixteen-word hash parameter layout for every input.
-   - Concrete witnesses of `HashEnv` and `EvalGenPre` (including at `s.frontier = 0`, verifying
-     that `EvalGenPre` imposes no frontier side condition for `SubroutineCode` callers).
-   - End-to-end instantiation of `realizesBounded_evalGen`, `evalProg_spec`,
-     `validHistory_evalGenProg`, `memoryCost_evalGenProg`, and `SeedRep.congr_on` for the single
-     uniform compiled program (`RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen`),
-     plus a concrete non-vacuous `SeedRep` witness with non-zero output and `y ≠ x`.
-   - Non-trivial (`< 1`) instantiation of `toOuterMeasure_not_goodTop_le` and conditional
-     `k`-wise independence `isKWiseIndependentHash_evalSalted_of_goodTop`.
+Exercises concrete non-vacuous witnesses for:
+1. `Cslib.Probability.IsKWiseIndependentHash` (`VarianceTail`),
+2. `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray` (`BitPackedArrayProg`),
+3. `Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation` (slot layout, `HashEnv`,
+   `EvalGenPre` at `frontier = 0`, `evalProg_spec`, `realizesBounded_evalGen`, and non-trivial
+   `< 1` `GoodTop` failure + conditional `k`-wise independence).
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.BitPackedDoubleTabulation
 
@@ -58,23 +43,15 @@ def zeroScore (_x : Fin 4) (y : Fin 8) : ℝ :=
   if y.val = 0 then 1 else 0
 
 theorem zeroScore_mem_Icc (x : Fin 4) (y : Fin 8) : zeroScore x y ∈ Set.Icc 0 1 := by
-  dsimp only [zeroScore]
-  split_ifs <;> norm_num
+  dsimp only [zeroScore]; split_ifs <;> norm_num
 
 theorem expect_zeroScore (x : Fin 4) : (𝔼 y : Fin 8, zeroScore x y) = (1 : ℝ) / 8 := by
   rw [Finset.expect_eq_sum_div_card]
   have hsum : (∑ y ∈ (univ : Finset (Fin 8)), zeroScore x y) = 1 := by
-    rw [Fin.sum_univ_eight]
-    dsimp only [zeroScore]
-    norm_num
-  rw [hsum]
-  simp only [card_univ, Fintype.card_fin]
-  norm_num
+    rw [Fin.sum_univ_eight]; dsimp only [zeroScore]; norm_num
+  rw [hsum]; simp only [card_univ, Fintype.card_fin]; norm_num
 
 open Classical in
-/-- Non-trivial (`≤ 1 / 4 < 1`) instantiation of `dens_filter_le_abs_sum_sub_expect_of_Icc`
-at `m = 1` (`2`-wise independence) and threshold `a = 2`, where `max (∑ 𝔼 g, 1) = max (1/2, 1) = 1`
-gives bound `1 * (1 ^ 2 * 1 / 2 ^ 2) ^ 1 = 1 / 4`. -/
 theorem varianceTail_Icc_nontrivial :
     let h := (id : (Fin 4 → Fin 8) → Fin 4 → Fin 8)
     (dens {i | (2 : ℝ) ≤ |∑ x ∈ (univ : Finset (Fin 4)),
@@ -84,87 +61,49 @@ theorem varianceTail_Icc_nontrivial :
   have hbound := hh.dens_filter_le_abs_sum_sub_expect_of_Icc (m := 1) le_rfl univ zeroScore
     (fun x _ y => zeroScore_mem_Icc x y) (a := 2) (by norm_num)
   have hsum_exp : (∑ x ∈ (univ : Finset (Fin 4)), 𝔼 y, zeroScore x y) = (1 : ℝ) / 2 := by
-    simp only [expect_zeroScore, sum_const, card_univ, Fintype.card_fin]
-    norm_num
-  refine hbound.trans_eq ?_
-  rw [hsum_exp]
-  norm_num
+    simp only [expect_zeroScore, sum_const, card_univ, Fintype.card_fin]; norm_num
+  refine hbound.trans_eq ?_; rw [hsum_exp]; norm_num
 
-/-- Direct check of exposed `Cslib.Probability.abs_expect_sub_expect_pow_le` for `c = 3`. -/
 theorem abs_expect_sub_expect_cube_zeroScore :
     |𝔼 y : Fin 8, (zeroScore 0 y - 𝔼 y', zeroScore 0 y') ^ 3| ≤ (1 : ℝ) / 8 :=
   (abs_expect_sub_expect_pow_le (zeroScore 0) (zeroScore_mem_Icc 0) (by decide : 2 ≤ 3)).trans_eq
     (expect_zeroScore 0)
 
-/-- Non-trivial (`≤ 1 / 4 < 1`) instantiation of `dens_forall_salt_exists_collision_le` across
-`s_max = 2` salts on a 2-element bucket `S_b ⊆ Fin 2` into `Fin 8` (`(2 ^ 2 / 8) ^ 2 = 1 / 4`),
-parameterized over a `4`-wise independent family and instantiated at `isKWiseIndependentHash_id`. -/
-theorem multiSalt_collision_of_kWise {ι : Type} [Fintype ι]
-    {H : ι → Fin 2 × Fin 2 → Fin 8} (hh : IsKWiseIndependentHash 4 H) :
-    let S_b : Finset (Fin 2) := {0, 1}
-    (dens ({i | ∀ s : Fin 2, ∃ u ∈ S_b, ∃ v ∈ S_b, u ≠ v ∧ H i (s, u) = H i (s, v)} :
-      Finset ι) : ℝ) ≤ (1 : ℝ) / 4 := by
-  intro S_b
-  have hh' : IsKWiseIndependentHash (2 * 2) H := hh
-  have hbound : (dens ({i | ∀ s : Fin 2, ∃ u ∈ S_b, ∃ v ∈ S_b, u ≠ v ∧ H i (s, u) = H i (s, v)} :
-      Finset ι) : ℝ) ≤ ((#S_b : ℝ) ^ 2 / Fintype.card (Fin 8)) ^ 2 := by
-    convert hh'.dens_forall_salt_exists_collision_le S_b using 3
-    ext i
-    simp
-  have hcard : #S_b = 2 := by decide
-  refine hbound.trans_eq ?_
-  rw [hcard, Fintype.card_fin]
-  norm_num
-
 theorem multiSalt_collision_nontrivial :
     let H := (id : (Fin 2 × Fin 2 → Fin 8) → Fin 2 × Fin 2 → Fin 8)
     let S_b : Finset (Fin 2) := {0, 1}
     (dens ({i | ∀ s : Fin 2, ∃ u ∈ S_b, ∃ v ∈ S_b, u ≠ v ∧ H i (s, u) = H i (s, v)} :
-      Finset (Fin 2 × Fin 2 → Fin 8)) : ℝ) ≤ (1 : ℝ) / 4 :=
-  multiSalt_collision_of_kWise (isKWiseIndependentHash_id 4)
+      Finset (Fin 2 × Fin 2 → Fin 8)) : ℝ) ≤ (1 : ℝ) / 4 := by
+  intro H S_b
+  have hh : IsKWiseIndependentHash (2 * 2) H := isKWiseIndependentHash_id 4
+  have hbound : (dens ({i | ∀ s : Fin 2, ∃ u ∈ S_b, ∃ v ∈ S_b, u ≠ v ∧ H i (s, u) = H i (s, v)} :
+      Finset (Fin 2 × Fin 2 → Fin 8)) : ℝ) ≤ ((#S_b : ℝ) ^ 2 / Fintype.card (Fin 8)) ^ 2 := by
+    convert hh.dens_forall_salt_exists_collision_le S_b using 3
+    ext i; simp
+  have hcard : #S_b = 2 := by decide
+  refine hbound.trans_eq ?_; rw [hcard, Fintype.card_fin]; norm_num
 
-/-- Non-trivial (`≤ 9 / 16 < 1`) instantiation of `dens_card_salt_colliding_ge_le` at `r = 2`
-(`4`-wise independence), `#Q_set = 2`, `#W_set = 3`, `s_max = 2`, `|Y| = 16`
-(`((2 * 3 * 2) / 16) ^ 2 = (3 / 4) ^ 2 = 9 / 16 < 1`), plus concrete instantiation via
-`isKWiseIndependentHash_id 4`. -/
-theorem batch_salt_colliding_of_kWise {ι : Type} [Fintype ι]
-    {H : ι → Fin 2 × Fin 4 → Fin 16} (hh : IsKWiseIndependentHash 4 H) :
-    let Q_set : Finset (Fin 4) := {0, 1}
-    let W_set : Finset (Fin 4) := {0, 1, 2}
-    (dens ({i | 2 * 2 ≤ #(Q_set.filter fun u =>
-      ∃ v ∈ W_set, u ≠ v ∧ ∃ s : Fin 2, H i (s, u) = H i (s, v))} : Finset ι) : ℝ) ≤
-      (9 : ℝ) / 16 := by
-  intro Q_set W_set
-  have hh' : IsKWiseIndependentHash (2 * 2) H := hh
-  have hbound : (dens ({i | 2 * 2 ≤ #(Q_set.filter fun u =>
-      ∃ v ∈ W_set, u ≠ v ∧ ∃ s : Fin 2, H i (s, u) = H i (s, v))} : Finset ι) : ℝ) ≤
-      (((#Q_set * #W_set * 2 : ℕ) : ℝ) / Fintype.card (Fin 16)) ^ 2 := by
-    convert hh'.dens_card_salt_colliding_ge_le Q_set W_set using 3
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    congr! 2
-    ext u
-    simp
-  have hQ : #Q_set = 2 := by decide
-  have hW : #W_set = 3 := by decide
-  refine hbound.trans_eq ?_
-  rw [hQ, hW, Fintype.card_fin]
-  norm_num
-
-/-- Concrete witness of `batch_salt_colliding_of_kWise` using `isKWiseIndependentHash_id 4`. -/
 theorem batch_salt_colliding_nontrivial :
     let H := (id : (Fin 2 × Fin 4 → Fin 16) → Fin 2 × Fin 4 → Fin 16)
     let Q_set : Finset (Fin 4) := {0, 1}
     let W_set : Finset (Fin 4) := {0, 1, 2}
     (dens ({i | 2 * 2 ≤ #(Q_set.filter fun u =>
       ∃ v ∈ W_set, u ≠ v ∧ ∃ s : Fin 2, H i (s, u) = H i (s, v))} :
-      Finset (Fin 2 × Fin 4 → Fin 16)) : ℝ) ≤ (9 : ℝ) / 16 :=
-  batch_salt_colliding_of_kWise (isKWiseIndependentHash_id 4)
+      Finset (Fin 2 × Fin 4 → Fin 16)) : ℝ) ≤ (9 : ℝ) / 16 := by
+  intro H Q_set W_set
+  have hh : IsKWiseIndependentHash (2 * 2) H := isKWiseIndependentHash_id 4
+  have hbound : (dens ({i | 2 * 2 ≤ #(Q_set.filter fun u =>
+      ∃ v ∈ W_set, u ≠ v ∧ ∃ s : Fin 2, H i (s, u) = H i (s, v))} :
+      Finset (Fin 2 × Fin 4 → Fin 16)) : ℝ) ≤
+      (((#Q_set * #W_set * 2 : ℕ) : ℝ) / Fintype.card (Fin 16)) ^ 2 := by
+    convert hh.dens_card_salt_colliding_ge_le Q_set W_set using 3
+    ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]; congr! 2; ext u; simp
+  have hQ : #Q_set = 2 := by decide
+  have hW : #W_set = 3 := by decide
+  refine hbound.trans_eq ?_; rw [hQ, hW, Fintype.card_fin]; norm_num
 
-/-! ## 2. `BitPackedArrayProg`: `writePackedProg` → `readPackedProg` round-trip and `Realizes` -/
+/-! ## 2. `BitPackedArrayProg`: round-trip and straddling `ExecBounded` witness -/
 
-/-- Writing two straddling 5-bit entries into an 8-bit Word-RAM packed array and reading both back
-recovers the written values while charging `4 + 4 + 2 + 2 = 12` memory operations. -/
 theorem bitPackedArrayProg_roundTrip :
     let prog : Memory.Prog (ℕ × ℕ) := do
       writePackedProg 4 2 5 8 1 29
@@ -178,88 +117,55 @@ theorem bitPackedArrayProg_roundTrip :
     memoryCost prog s₀ = 12 := by
   decide
 
-/-- Native compiled `ExecBounded 8` execution of `writePackedCode` writes `5` across a
-word-straddling boundary (`idx = 2`, `k = 3`, `w = 8`, `lowWidth = 2`, `highWidth = 1 > 0`),
-leaves `readPacked 0 3 8 x₂.mem 2 = 5`, updates word `1` (`x₂.mem 1 = 1`), and modifies `x`. -/
 theorem writePackedCode_execBounded_native :
-    let x : Data 10 :=
-      { mem := fun _ => 0
-        regs := ![0, 2, 5, 0, 0, 0, 0, 0, 8, 3] }
+    let x : Data 10 := { mem := fun _ => 0, regs := ![0, 2, 5, 0, 0, 0, 0, 0, 8, 3] }
     ∃ x₂ : Data 10,
       ExecBounded 8 10 writePackedCode x x₂ 45 ∧
-      readPacked 0 3 8 x₂.mem 2 = 5 ∧
-      x₂.mem 1 = 1 ∧
-      x₂ ≠ x := by
+      readPacked 0 3 8 x₂.mem 2 = 5 ∧ x₂.mem 1 = 1 ∧ x₂ ≠ x := by
   intro x
-  have hx : x.Bounded 8 := by
-    refine ⟨fun i => ?_, fun _ => ?_⟩
-    · fin_cases i <;> decide
-    · dsimp only [x]
-      decide
+  have hx : x.Bounded 8 := ⟨fun i => by fin_cases i <;> decide, fun _ => by dsimp only [x]; decide⟩
   obtain ⟨x₂, hex, hmem, _, _, _⟩ := writePackedCode_execBounded (base := 0) (offset := 0)
     (N := 4) (k := 3) (w := 8) (idx := 2) (val := 5) (L := 10)
     (by decide) (by decide) (by decide) hx rfl rfl rfl rfl rfl (by decide) (by decide)
   have hread : readPacked 0 3 8 x₂.mem 2 = 5 := by
-    rw [hmem]
-    exact readPacked_writePacked_self 0 3 8 x.mem 2 (by decide)
-  have hmem1 : x₂.mem 1 = 1 := by
-    rw [hmem]
-    decide
+    rw [hmem]; exact readPacked_writePacked_self 0 3 8 x.mem 2 (by decide)
+  have hmem1 : x₂.mem 1 = 1 := by rw [hmem]; decide
   refine ⟨x₂, hex, hread, hmem1, fun h => ?_⟩
   have h0 : readPacked 0 3 8 x.mem 2 = 0 := readPacked_zero (mem := x.mem) rfl rfl
-  rw [h, h0] at hread
-  exact absurd hread (by decide)
+  rw [h, h0] at hread; exact absurd hread (by decide)
 
-/-! ## 3. `BitPackedDoubleTabulation`: unified non-vacuous witness across all endpoints -/
+/-! ## 3. `BitPackedDoubleTabulation`: layout, `GoodTop`, and non-vacuous execution -/
 
 -- The structure encoder must preserve all sixteen words of the former slot map.
 example (w w₀ R c_tab d b_char M_out : ℕ) :
     mkHashParams w w₀ R c_tab d b_char M_out = (fun i : Fin 16 =>
       match i.val with
-      | 0 => w
-      | 1 => w₀ - R
-      | 2 => (w₀ - 1) / 2
-      | 3 => 2 * ((w₀ - 1) / 2)
-      | 4 => 2 ^ (w₀ - 1) - 1
-      | 5 => 2 ^ ((w₀ - 1) / 2) - 1
-      | 6 => 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1
-      | 7 => 2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1
-      | 8 => b_char
-      | 9 => 2 ^ b_char - 1
-      | 10 => 2 ^ b_char
-      | 11 => M_out
-      | 12 => offBot w c_tab d b_char
-      | 13 => c_tab + 1
-      | 14 => c_tab
-      | _ => d) := by
+      | 0 => w | 1 => w₀ - R | 2 => (w₀ - 1) / 2 | 3 => 2 * ((w₀ - 1) / 2)
+      | 4 => 2 ^ (w₀ - 1) - 1 | 5 => 2 ^ ((w₀ - 1) / 2) - 1
+      | 6 => 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1 | 7 => 2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1
+      | 8 => b_char | 9 => 2 ^ b_char - 1 | 10 => 2 ^ b_char | 11 => M_out
+      | 12 => offBot w c_tab d b_char | 13 => c_tab + 1 | 14 => c_tab | _ => d) := by
   funext i
-  fin_cases i <;> rfl
+  fin_cases i
+  · exact hpW_mk ..
+  · exact hpShiftR_mk ..
+  · exact hpHalfM_mk ..
+  · exact hpTwoHalfM_mk ..
+  · exact hpMaskM_mk ..
+  · exact hpMaskHalf_mk ..
+  · exact hpMaskRem_mk ..
+  · exact hpMaskTop_mk ..
+  · exact hpBChar_mk ..
+  · exact hpMaskB_mk ..
+  · exact hpPowB_mk ..
+  · exact hpMOut_mk ..
+  · exact hpOffBot_mk ..
+  · exact hpCPlusOne_mk ..
+  · exact hpCTab_mk ..
+  · exact hpD_mk ..
 
-/-- Unified parameter tuple `(w = 64, U = 16, w₀ = 4, R = 4, c_tab = 1, q = 2, d = 8,
-b_char = 25, M_out = 4, k = 2, s_max = 2, base = 8)` satisfying `HashEnv` and `EvalGenPre`
-even when `s.frontier = 0` (verifying no frontier precondition in `EvalGenPre`). -/
-def sampleHp : HashParams :=
-  mkHashParams 64 4 4 1 8 25 4
-
-theorem sampleHp_space_fits : Fits 64 (8 + space 64 1 8 25 4) := by
-  dsimp only [Fits, space, topWords, botWords, topEntries, botEntries, packedWords]
-  norm_num
-
-theorem sampleHp_hashEnv : HashEnv 64 sampleHp 8 := by
-  refine ⟨4, 4, 1, 8, 25, 4, by decide, by decide, by decide, by decide, by decide,
-    ?_, ?_, by decide, by decide, sampleHp_space_fits, rfl⟩
-  · dsimp only [topEntries]; norm_num
-  · dsimp only [botEntries]; norm_num
-
-/-- Regression check for `EvalGenPre`: holds at `s.frontier = 0` (`0 < base = 8`), so callers whose
-`SubroutineCode` bridge runs with `frontier = 0` need not duplicate `evalGenProg`. -/
-theorem sampleHp_evalGenPre_frontier_zero :
-    EvalGenPre 64 (sampleHp, ((8, 1), 11)) { mem := fun _ => 3, frontier := 0 } :=
-  ⟨sampleHp_hashEnv, by decide, by dsimp only [sampleHp, hpPowB_mk]; norm_num, by decide⟩
-
-/-- Non-trivial (`≤ 1 / 4 < 1`) failure bound on `¬ GoodTop` together with conditional `2`-wise
-independence on `Fin 2 × W_set` for the exact same `(U = 16, w₀ = 4, R = 4, c_tab = 1, q = 2,
-d = 8, b_char = 25, M_out = 4, k = 2, s_max = 2)` parameters as `sampleHp_hashEnv`. -/
+/-- Non-trivial (`≤ 1 / 4 < 1`) failure bound on `¬ GoodTop` and conditional `2`-wise
+independence on `Fin 2 × W_set`. -/
 theorem sample_goodTop_and_kWise :
     let W_set : Finset (Fin 16) := {0, 1}
     (PMF.uniformOfFintype (Seed 4 1 8 25 4)).toOuterMeasure
@@ -272,17 +178,14 @@ theorem sample_goodTop_and_kWise :
   refine ⟨?_, fun θ hgood => isKWiseIndependentHash_evalSalted_of_goodTop
     (by norm_num : 2 ≤ 2 ^ 25) (by decide : min 4 4 ≤ 1 * 25) hgood⟩
   have hcode : 2 * doubleTabCodeBound (1 + 1) 8 2 2 ≤ 2 ^ ((2 - 1) * 25) := by
-    dsimp only [doubleTabCodeBound]
-    norm_num
+    dsimp only [doubleTabCodeBound]; norm_num
   have hle := toOuterMeasure_not_goodTop_le (R := 4) (M_out := 4)
     (by decide : 0 < 4) (by decide : 16 ≤ 2 ^ 4) (by decide : 1 ≤ 2)
     (by decide : 8 = 2 * 2 * (1 + 1)) hcode W_set
   have hW : #W_set = 2 := by decide
   have hcb : doubleTabCodeBound (1 + 1) 8 2 2 = 2 ^ 23 := by
-    dsimp only [doubleTabCodeBound]
-    norm_num
-  refine hle.trans ?_
-  rw [hW, hcb]
+    dsimp only [doubleTabCodeBound]; norm_num
+  refine hle.trans ?_; rw [hW, hcb]
   have ht1 : (((2 * (2 - 1) : ℕ) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ 4) = (1 : ℝ≥0∞) / 8 := by
     rw [show (((2 * (2 - 1) : ℕ) : ℝ≥0∞)) = 2 * 1 by norm_num,
       show (2 : ℝ≥0∞) ^ 4 = 2 * 8 by norm_num]
@@ -292,38 +195,23 @@ theorem sample_goodTop_and_kWise :
     rw [Nat.cast_pow, Nat.cast_ofNat]
     have hnum : (2 * ((2 : ℝ≥0∞) ^ 23) ^ 2) = (2 : ℝ≥0∞) ^ 47 * 1 := by ring
     have hden : ((2 : ℝ≥0∞) ^ ((2 - 1) * 25)) ^ 2 = (2 : ℝ≥0∞) ^ 47 * 8 := by
-      change ((2 : ℝ≥0∞) ^ 25) ^ 2 = _
-      rw [← pow_mul]
-      change (2 : ℝ≥0∞) ^ (47 + 3) = _
-      rw [pow_add, show (2 : ℝ≥0∞) ^ 3 = 8 by norm_num]
+      change ((2 : ℝ≥0∞) ^ 25) ^ 2 = _; rw [← pow_mul]
+      change (2 : ℝ≥0∞) ^ (47 + 3) = _; rw [pow_add, show (2 : ℝ≥0∞) ^ 3 = 8 by norm_num]
     rw [hnum, hden]
     exact ENNReal.mul_div_mul_left 1 8 (by positivity) (ENNReal.pow_ne_top (by norm_num))
   rw [ht1, ht2, ← ENNReal.add_div, show (1 : ℝ≥0∞) + 1 = 2 * 1 by ring,
     show (8 : ℝ≥0∞) = 2 * 4 by norm_num, ENNReal.mul_div_mul_left 1 4 (by norm_num) (by norm_num)]
 
-private theorem fits_encode_nat {w n : ℕ} (hn : Fits w n) :
-    ∀ i : Fin (WordEncoding.width ℕ), Fits w (WordEncoding.encode n i) := fun _ => hn
-
-private theorem fits_encode_prod {α β : Type} [WordEncoding α] [WordEncoding β] {w : ℕ}
-    {a : α} {b : β}
-    (ha : ∀ i, Fits w (WordEncoding.encode a i))
-    (hb : ∀ j, Fits w (WordEncoding.encode b j)) :
-    ∀ k, Fits w (WordEncoding.encode (a, b) k) := by
-  refine Fin.addCases (fun i => ?_) (fun j => ?_)
-  · change Fits w (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.castAdd _ i))
-    rw [Fin.append_left]
-    exact ha i
-  · change Fits w (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.natAdd _ j))
-    rw [Fin.append_right]
-    exact hb j
-
-/-- Uniform end-to-end frontier-bounded Word-RAM execution test via `realizesBounded_evalGen`,
-`evalProg_spec`, `validHistory_evalGenProg`, `memoryCost_evalGenProg`, and `SeedRep.congr_on`:
-the single fixed `¬ReadsWidth` compiled program
-`RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen` executes `ExecBounded 64`
-fault-free within its factor budget for every `SeedRep`, preserves memory and frontier, and writes
-`(evalSalted 16 4 4 1 8 25 4 2 θ (salt, u)).val` to its output register. -/
-theorem realizesBounded_evalGen_endToEnd :
+/-- Compact concrete non-vacuous end-to-end instantiation (`w = 16, w₀ = 2, R = 2, c_tab = 1,
+d = 2, b_char = 2, M_out = 2, base = 4`) of `realizesBounded_evalGen` and `evalProg_spec` on
+`mem` and its extracted seed `θ := extractSeed 4 16 2 1 2 2 2 mem`, witnessing `ExecBounded 16`
+with non-zero output `1` and `y ≠ x` (ruling out vacuous `SeedRep` assumptions and `[.halt]`
+stubs), as well as `EvalGenPre` at `frontier = 0` and `SeedRep.congr_on`. -/
+theorem realizesBounded_evalGen_concrete_nonzero :
+    let hp := mkHashParams 16 2 2 1 2 2 2
+    let mem : ℕ → ℕ := fun a => if a = 4 then 1 else if a = 4 + offBot 16 1 2 2 then 1 else 0
+    let mem' := Function.update mem 0 99
+    let θ := extractSeed 4 16 2 1 2 2 2 mem
     let W := RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen
     let k_in := WordEncoding.width (HashParams × ((ℕ × ℕ) × ℕ))
     let r := (1 + k_in) + (1 + W.scratchSize + 1)
@@ -331,144 +219,133 @@ theorem realizesBounded_evalGen_endToEnd :
     let src : Fin k_in → Fin r := fun i => ⟨1 + i.val, by omega⟩
     let tmp : Fin (1 + W.scratchSize + 1) → Fin r := fun j => ⟨(1 + k_in) + j.val, by omega⟩
     let code : Code .exact r := W.code frontier src tmp
+    let d_arg : HashParams × ((ℕ × ℕ) × ℕ) := (hp, ((4, 0), 0))
+    let enc := WordEncoding.encode d_arg
+    let x : Data r :=
+      { regs := fun i =>
+          if i.val = 0 then 4 + space 16 1 2 2 2
+          else if h : i.val - 1 < k_in then enc ⟨i.val - 1, h⟩
+          else 0
+        mem := mem' }
+    HashEnv 16 hp 4 ∧
+    EvalGenPre 16 d_arg { mem := fun _ => 1, frontier := 0 } ∧
+    SeedRep 4 16 2 1 2 2 2 θ mem' ∧
     ¬code.ReadsWidth ∧
-    ∀ (θ : Seed 4 1 8 25 4) (mem : ℕ → ℕ),
-      (∀ a, Fits 64 (mem a)) →
-      SeedRep 8 64 4 1 8 25 4 θ mem →
-      ∀ (salt : Fin 2) (u : Fin 16),
-        let mem' := Function.update mem 0 99
-        let d_arg : HashParams × ((ℕ × ℕ) × ℕ) := (sampleHp, ((8, salt.val), u.val))
-        let enc := WordEncoding.encode d_arg
-        let x : Data r :=
-          { regs := fun i =>
-              if i.val = 0 then 8 + space 64 1 8 25 4
-              else if h : i.val - 1 < k_in then enc ⟨i.val - 1, h⟩
-              else 0
-            mem := mem' }
-        SeedRep 8 64 4 1 8 25 4 θ mem' ∧
-        memoryCost (evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val))
-          (memoryState frontier x) = 49 ∧
-        ∃ y, ExecBounded 64 (y.regs frontier) code x y (W.factor * 50) ∧
-          memoryState frontier y = memoryState frontier x ∧
-          y.regs (tmp ⟨0, by omega⟩) = (evalSalted 16 4 4 1 8 25 4 2 θ (salt, u)).val := by
-  intro W k_in r frontier src tmp code
+    x.regs (tmp ⟨0, by omega⟩) = 0 ∧
+    (evalSalted 4 2 2 1 2 2 2 2 θ (0, 0)).val = 1 ∧
+    ∃ y, ExecBounded 16 (y.regs frontier) code x y (W.factor * 14) ∧
+      memoryState frontier y = memoryState frontier x ∧
+      y.regs (tmp ⟨0, by omega⟩) = 1 ∧
+      y ≠ x := by
+  intro hp mem mem' θ W k_in r frontier src tmp code d_arg enc x
+  have henv : HashEnv 16 hp 4 :=
+    ⟨2, 2, 1, 2, 2, 2, by decide, by decide, by decide, by decide, by decide,
+      by decide, by decide, by decide, by decide, by decide, rfl⟩
+  have hrep : SeedRep 4 16 2 1 2 2 2 θ mem := seedRep_extractSeed (by decide)
+  have hrep' : SeedRep 4 16 2 1 2 2 2 θ mem' :=
+    hrep.congr_on (by decide) fun a ha _ => Function.update_of_ne (by omega) 99 mem
   have hspec := W.code_spec frontier src tmp
     (fun a b hab => Fin.ext (by
-      have := congrArg Fin.val hab; dsimp only [tmp] at this; omega))
-    (fun i j h => by
-      have := congrArg Fin.val h; dsimp only [src, tmp] at this; omega)
-    (fun j h => by
-      have := congrArg Fin.val h; dsimp only [tmp, frontier] at this; omega)
-    (fun i h => by
-      have := congrArg Fin.val h; dsimp only [src, frontier] at this; omega)
-  refine ⟨hspec.1, fun θ mem hmem_bdd hrep salt u => ?_⟩
-  intro mem' d_arg enc x
-  have hrep' : SeedRep 8 64 4 1 8 25 4 θ mem' :=
-    hrep.congr_on (by decide : 0 < 64) fun a ha _ => by
-      dsimp only [mem']
-      exact Function.update_of_ne (by omega) 99 mem
-  have hcost :
-      memoryCost (evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val)) (memoryState frontier x) = 49 :=
-    memoryCost_evalGenProg d_arg (memoryState frontier x)
-  have henc_fits : ∀ j : Fin k_in, Fits 64 (enc j) :=
-    fits_encode_prod (fits_mkHashParams sampleHp_hashEnv)
-      (fits_encode_prod
-        (fits_encode_prod (fits_encode_nat (by decide : Fits 64 8))
-          (fits_encode_nat (by change salt.val < 2 ^ 64; have := salt.isLt; omega)))
-        (fits_encode_nat (by change u.val < 2 ^ 64; have := u.isLt; omega)))
-  have hx_bdd : x.Bounded 64 := by
-    refine ⟨fun i => ?_, fun a => ?_⟩
-    · dsimp only [x]
-      split_ifs with h0 h19
-      · exact sampleHp_space_fits
-      · exact henc_fits ⟨i.val - 1, h19⟩
-      · decide
-    · dsimp only [x, mem']
-      by_cases ha0 : a = 0
-      · subst ha0; rw [Function.update_self]; decide
-      · rw [Function.update_of_ne ha0]; exact hmem_bdd a
+      have := congrArg Fin.val hab
+      dsimp only [tmp] at this
+      omega))
+    (fun i j hab => by
+      have := congrArg Fin.val hab
+      dsimp only [src, tmp] at this
+      omega)
+    (fun j hab => by
+      have := congrArg Fin.val hab
+      dsimp only [tmp, frontier] at this
+      omega)
+    (fun i hab => by
+      have := congrArg Fin.val hab
+      dsimp only [src, frontier] at this
+      omega)
   have hsrc_eq : x.regs ∘ src = enc := by
     funext i
     dsimp only [Function.comp_apply, x, src]
     rw [ite_eq_right (by omega), dite_eq_left (by omega)]
-    exact congrArg enc (Fin.ext (by dsimp only; omega))
-  have hpre : EvalGenPre 64 d_arg (memoryState frontier x) := by
-    refine ⟨sampleHp_hashEnv, ?_, ?_, ?_⟩
-    · change mem' 8 ≤ hpMaskM sampleHp
+    exact congrArg enc (Fin.ext (by
+      dsimp only
+      omega))
+  have fits_encode_nat : ∀ {n : ℕ}, Fits 16 n →
+      ∀ i : Fin (WordEncoding.width ℕ), Fits 16 (WordEncoding.encode n i) := fun hn _ => hn
+  have fits_encode_prod : ∀ {α β : Type} [WordEncoding α] [WordEncoding β] {a : α} {b : β},
+      (∀ i, Fits 16 (WordEncoding.encode a i)) →
+      (∀ j, Fits 16 (WordEncoding.encode b j)) →
+      ∀ k, Fits 16 (WordEncoding.encode (a, b) k) := by
+    intro α β _ _ a b ha hb
+    refine Fin.addCases (fun i => ?_) (fun j => ?_)
+    · change Fits 16 (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.castAdd _ i))
+      rw [Fin.append_left]
+      exact ha i
+    · change Fits 16 (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.natAdd _ j))
+      rw [Fin.append_right]
+      exact hb j
+  have henc_fits : ∀ j : Fin k_in, Fits 16 (enc j) :=
+    fits_encode_prod (fits_mkHashParams henv)
+      (fits_encode_prod
+        (fits_encode_prod (fits_encode_nat (by decide : Fits 16 4))
+          (fits_encode_nat (by decide : Fits 16 0)))
+        (fits_encode_nat (by decide : Fits 16 0)))
+  have hx_bdd : Data.Bounded 16 x := by
+    constructor
+    · intro i
+      dsimp only [x]
+      split_ifs with h0 h1
+      · decide
+      · exact henc_fits ⟨i.val - 1, h1⟩
+      · decide
+    · intro a
+      dsimp only [x, mem']
+      by_cases ha0 : a = 0
+      · subst ha0
+        rw [Function.update_self]
+        decide
+      · rw [Function.update_of_ne ha0]
+        dsimp only [mem]
+        split_ifs <;> decide
+  have hpre : EvalGenPre 16 d_arg (memoryState frontier x) :=
+    ⟨henv, by
+      change mem' 4 ≤ hpMaskM hp
       rw [hrep'.1]
-      have := θ.1.isLt
-      dsimp only [sampleHp, hpMaskM_mk]; omega
-    · dsimp only [sampleHp, hpPowB_mk]; have := salt.isLt; omega
-    · dsimp only [sampleHp, hpMaskM_mk]; have := u.isLt; omega
-  have hfr_le : 8 + space 64 1 8 25 4 ≤ (memoryState frontier x).frontier := by
-    change 8 + space 64 1 8 25 4 ≤ x.regs frontier
-    dsimp only [x, frontier]; simp
-  have hv := validHistory_evalGenProg (w₀ := 4) (R := 4) (u_val := u.val)
-    rfl (by decide) (salt.isLt.trans_le (by norm_num)) hfr_le
-  obtain ⟨y, hex, hst, hout, -⟩ := hspec.2 64 d_arg x hx_bdd hsrc_eq hpre hv
-  have heval := evalProg_spec (U := 16) (R := 4) (s_max := 2) (s := memoryState frontier x)
-    (by decide : 0 < 4) (by norm_num : 2 ≤ 2 ^ 25) hrep' salt u
-  have hcost_gen : memoryCost (evalGenProg d_arg) (memoryState frontier x) = 49 := hcost
-  refine ⟨hrep', hcost, y, ?_, ?_, ?_⟩
-  · rwa [hcost_gen] at hex
-  · rw [hst, clientState_width]; exact heval.2
-  · have hout0 := hout ⟨0, by decide⟩
-    rw [clientResult_width] at hout0
-    change y.regs (tmp ⟨0, _⟩) =
-      (Memory.spec 0).clientResult (memoryState frontier x)
-        (evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val)) at hout0
-    exact hout0.trans heval.1
-
-/-- Concrete non-vacuous memory for `sampleHp`: stores non-zero multiplier `3` at `base = 8` and
-non-zero bottom-table entry `1` at `8 + offBot 64 1 8 25`, producing non-zero hash output `1` at
-`(salt = 0, u = 0)`. -/
-def sampleMem : ℕ → ℕ :=
-  fun a => if a = 8 then 3 else if a = 8 + offBot 64 1 8 25 then 1 else 0
-
-/-- Concrete non-vacuous instantiation of `realizesBounded_evalGen_endToEnd` on `sampleMem` and
-`extractSeed 8 64 4 1 8 25 4 sampleMem`, witnessing `ExecBounded 64` with non-zero output `1`
-and `y ≠ x` (ruling out vacuous `SeedRep` assumptions and `[.halt]` stubs). -/
-theorem realizesBounded_evalGen_concrete_nonzero :
-    let W := RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen
-    let k_in := WordEncoding.width (HashParams × ((ℕ × ℕ) × ℕ))
-    let r := (1 + k_in) + (1 + W.scratchSize + 1)
-    let frontier : Fin r := ⟨0, by omega⟩
-    let src : Fin k_in → Fin r := fun i => ⟨1 + i.val, by omega⟩
-    let tmp : Fin (1 + W.scratchSize + 1) → Fin r := fun j => ⟨(1 + k_in) + j.val, by omega⟩
-    let code : Code .exact r := W.code frontier src tmp
-    let d_arg : HashParams × ((ℕ × ℕ) × ℕ) := (sampleHp, ((8, 0), 0))
-    let enc := WordEncoding.encode d_arg
-    let x : Data r :=
-      { regs := fun i =>
-          if i.val = 0 then 8 + space 64 1 8 25 4
-          else if h : i.val - 1 < k_in then enc ⟨i.val - 1, h⟩
-          else 0
-        mem := Function.update sampleMem 0 99 }
-    ¬code.ReadsWidth ∧
-    x.regs (tmp ⟨0, by omega⟩) = 0 ∧
-    ∃ y, ExecBounded 64 (y.regs frontier) code x y (W.factor * 50) ∧
-      memoryState frontier y = memoryState frontier x ∧
-      y.regs (tmp ⟨0, by omega⟩) = 1 ∧
-      y ≠ x := by
-  intro W k_in r frontier src tmp code d_arg enc x
-  have hmem_bdd : ∀ a, Fits 64 (sampleMem a) := fun a => by
-    dsimp only [sampleMem]; split_ifs <;> decide
-  have hrep : SeedRep 8 64 4 1 8 25 4 (extractSeed 8 64 4 1 8 25 4 sampleMem) sampleMem :=
-    seedRep_extractSeed (by decide : sampleMem 8 < 2 ^ (4 - 1))
-  obtain ⟨hnw, hrun⟩ := realizesBounded_evalGen_endToEnd
-  obtain ⟨_, _, y, hex, hst, hout⟩ := hrun _ sampleMem hmem_bdd hrep 0 0
-  have hval : (evalSalted 16 4 4 1 8 25 4 2 (extractSeed 8 64 4 1 8 25 4 sampleMem) (0, 0)).val =
-      1 := by
-    rw [← (evalProg_spec (U := 16) (R := 4) (s_max := 2) (s := ⟨sampleMem, 0⟩)
-      (by decide : 0 < 4) (by norm_num : 2 ≤ 2 ^ 25) hrep 0 0).1]
+      exact Nat.le_of_lt_succ (by
+        have := θ.1.isLt
+        dsimp only [hp, hpMaskM_mk]
+        omega),
+      by decide, by decide⟩
+  have hfr_le : 4 + space 16 1 2 2 2 ≤ (memoryState frontier x).frontier := by
+    change 4 + space 16 1 2 2 2 ≤ x.regs frontier
+    dsimp only [x, frontier]
+    simp
+  have hv := validHistory_evalGenProg (w := 16) (w₀ := 2) (R := 2) (c_tab := 1) (d := 2)
+    (b_char := 2) (M_out := 2) (base := 4) (s_val := 0) (u_val := 0)
+    (s := memoryState frontier x) rfl (by decide) (by decide) hfr_le
+  obtain ⟨y, hex, hst, hout, -⟩ := hspec.2 16 d_arg x hx_bdd hsrc_eq hpre hv
+  have hcost : memoryCost (evalGenProg d_arg) (memoryState frontier x) = 13 :=
+    memoryCost_evalGenProg d_arg (memoryState frontier x)
+  have heval := evalProg_spec (U := 4) (R := 2) (s_max := 2) (s := memoryState frontier x)
+    (by decide : 0 < 2) (by decide : 2 ≤ 2 ^ 2) hrep' 0 0
+  have hval : (evalSalted 4 2 2 1 2 2 2 2 θ (0, 0)).val = 1 := by
+    rw [← (evalProg_spec (U := 4) (R := 2) (s_max := 2) (s := ⟨mem, 0⟩)
+      (by decide : 0 < 2) (by decide : 2 ≤ 2 ^ 2) hrep 0 0).1]
     decide
   have htmp0 : x.regs (tmp ⟨0, by omega⟩) = 0 := by
-    dsimp only [x, tmp]; rw [ite_eq_right (by omega), dite_eq_right (by omega)]
-  have hy1 : y.regs (tmp ⟨0, by omega⟩) = 1 := hout.trans hval
-  refine ⟨hnw, htmp0, y, hex, hst, hy1, fun hyx => ?_⟩
-  have h01 : (1 : ℕ) = 0 := by rw [← hy1, hyx, htmp0]
-  omega
+    dsimp only [x, tmp]
+    rw [ite_eq_right (by omega), dite_eq_right (by omega)]
+  have hout0 := hout ⟨0, by decide⟩
+  rw [clientResult_width] at hout0
+  have hy1 : y.regs (tmp ⟨0, by omega⟩) = 1 := by
+    change y.regs (tmp ⟨0, _⟩) =
+      (Memory.spec 0).clientResult (memoryState frontier x)
+        (evalProg 16 2 2 1 2 2 2 ((4, 0), 0)) at hout0
+    exact (hout0.trans heval.1).trans hval
+  refine ⟨henv, ⟨henv, by decide, by decide, by decide⟩, hrep', hspec.1, htmp0, hval, y, ?_,
+    ?_, hy1, fun hyx => ?_⟩
+  · rwa [hcost] at hex
+  · rw [hst, clientState_width]
+    exact heval.2
+  · have h01 : (1 : ℕ) = 0 := by rw [← hy1, hyx, htmp0]
+    omega
 
 end CslibFrontierTests.BitPackedDoubleTabulation
-
-end

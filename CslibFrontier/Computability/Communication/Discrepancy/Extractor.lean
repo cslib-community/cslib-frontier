@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Probability.MinEntropy
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Low discrepancy extracts from independent sources
@@ -148,14 +147,8 @@ private theorem rpow_minEntropy_mul_discrepancy_le [Nonempty X]
     2 ^ (-PMF.minEntropy p - PMF.minEntropy q) *
       (Fintype.card X * Fintype.card X) *
       discrepancy (PMF.uniformOfFintype (X × X)) g ≤ 2 ^ (-s) := by
-  calc
-    _ ≤ (2 : ℝ) ^ (-PMF.minEntropy p - PMF.minEntropy q) *
-        (Fintype.card X * Fintype.card X) * 2 ^ (-η * b) := by gcongr
-    _ = (2 : ℝ) ^ (-PMF.minEntropy p - PMF.minEntropy q + 2 * b - η * b) := by
-      simp only [hcard, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_add two_pos]
-      exact congrArg ((2 : ℝ) ^ ·) (by ring)
-    _ ≤ 2 ^ (-s) :=
-      Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith [hentropy])
+  have hcard' : (Fintype.card X : ℝ) = (2 : ℝ) ^ b := by exact_mod_cast hcard
+  exact (mul_le_mul_of_nonneg_left hdisc (by positivity)).trans (by real_log [hcard', hentropy])
 
 /-- **Low-discrepancy extraction**, CFKMP, arXiv:1904.13056v4, Lemma 2.9, for an alphabet
 of size `2^b`. If the gadget has discrepancy at most `2^(-η b)` and the two independent inputs
@@ -259,10 +252,6 @@ theorem sum_mass_filter_rowBias_lt_rpow_of_minEntropy [Nonempty X]
   rw [← Real.rpow_add two_pos, ← sub_eq_add_neg]
   have h := rpow_minEntropy_mul_discrepancy_le p q g hcard hdisc
     (s := (γ + lam) * b + 1) (by nlinarith [hentropy])
-  calc
-    _ ≤ 2 * 2 ^ (-((γ + lam) * b + 1)) := mul_le_mul_of_nonneg_left h (by norm_num)
-    _ = 2 ^ (-lam * b) * 2 ^ (-γ * b) := by
-      have hexp : -lam * b + -γ * b = 1 + -((γ + lam) * b + 1) := by ring
-      rw [← Real.rpow_add two_pos, hexp, Real.rpow_add two_pos, Real.rpow_one]
+  exact (mul_le_mul_of_nonneg_left h (by norm_num)).trans_eq (by real_log)
 
 end Cslib.Communication

@@ -4,9 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Combined
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordSeedExtraction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
 import CslibFrontier.Tactic.PPT
 
 /-! Saved-seed contracts, unused randomness and supported-score concentration. -/

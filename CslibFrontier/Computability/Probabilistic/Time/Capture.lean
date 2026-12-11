@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
+import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 
 /-!
 # Keeping the input word across an explicit-time halting computation
@@ -23,6 +24,10 @@ phase's own halting bound `ta a`.
 
 * `Cslib.Probability.ComputesInTimeOn.keep_input`: retain the input argument alongside the sampled
   result in explicit halting time.
+* `Cslib.Probability.ComputesInTimeOn.bind_with`, `Cslib.Probability.ComputesInTimeOn.map_with`:
+  dependent sequential composition and postprocessing retaining `a` across `first`.
+* `Cslib.Probability.ComputesInTimeOn.condFalse`: run a halting Boolean branch under a
+  deterministic guard via `MultiTapePTM.orElse`.
 -/
 
 public section
@@ -88,5 +93,61 @@ theorem ComputesInTimeOn.keep_input {α : Type} {input : α ↪ List Bool} :
     congrArg ProbComp.eval (mA.runClosed_extendTapes (Fin.natAddEmb k₀) (ta a) inp),
     ← (hmA a).1, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
   rfl
+
+/-- Dependent sequential composition of explicit-time halting closed programs, retaining `a`
+across `first` and passing `(a, b)` to `second` with linear framing constant `c₀` depending only
+on `input`. -/
+theorem ComputesInTimeOn.bind_with {α : Type} {input : α ↪ List Bool} :
+    ∃ c₀ : ℕ, ∀ {β γ : Type} {left : β ↪ List Bool} {right : γ ↪ List Bool}
+      {t₁ t₂' : α → ℕ} {t₂ : α × β → ℕ}
+      {first : α → ProbComp β} {second : α → β → ProbComp γ},
+      ComputesInTimeOn input left t₁ first →
+      ComputesInTimeOn (encProd input left) right t₂ (fun p => second p.1 p.2) →
+      (∀ a b, b ∈ (ProbComp.eval (first a)).support → t₂ (a, b) ≤ t₂' a) →
+      ComputesInTimeOn input right
+        (fun a => c₀ * ((input a).length + 1) + 2 * t₁ a + t₂' a + 4)
+        (fun a => do
+          let b ← first a
+          second a b) := by
+  obtain ⟨ck, hk⟩ := ComputesInTimeOn.keep_input (input := input)
+  refine ⟨2 * ck, fun hfirst hsecond ht₂ => ?_⟩
+  have hbind := (hk hfirst).bind hsecond fun a p hp => by
+    obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
+      (by simpa [ProbComp.eval_map] using hp)
+    exact ht₂ a b hb
+  refine (hbind.mono fun a => by ring_nf; omega).congr fun a => ?_
+  simp [ProbComp.eval_bind]
+
+/-- Dependent deterministic postprocessing of an explicit-time halting closed program with linear
+framing constant `c₀` depending only on `input`. -/
+theorem ComputesInTimeOn.map_with {α : Type} {input : α ↪ List Bool} :
+    ∃ c₀ : ℕ, ∀ {β γ : Type} {left : β ↪ List Bool} {right : γ ↪ List Bool}
+      {tp tf' : α → ℕ} {tf sf : α × β → ℕ}
+      {program : α → ProbComp β} {f : α → β → γ},
+      ComputesInTimeOn input left tp program →
+      ComputableInTimeAndSpace (fun p : α × β => f p.1 p.2) (encProd input left) right tf sf →
+      (∀ a b, b ∈ (ProbComp.eval (program a)).support → tf (a, b) ≤ tf' a) →
+      ComputesInTimeOn input right
+        (fun a => c₀ * ((input a).length + 1) + 2 * tp a + tf' a + 4)
+        (fun a => f a <$> program a) := by
+  obtain ⟨c₀, hb⟩ := ComputesInTimeOn.bind_with (input := input)
+  exact ⟨c₀, fun {β γ left right tp tf' tf sf program f} hprogram hf htf => by
+    simpa only [bind_pure_comp] using
+      hb hprogram (right := right) (second := fun a b => pure (f a b)) hf.computesInTimeOn htf⟩
+
+/-- Run `yes a` when a deterministic Boolean guard `cond a` holds, and return `false` otherwise,
+via `MultiTapePTM.orElse` and `Bool.not` with explicit halting overhead (derived from
+`ComputesOracleInTimeOn.condFalse` at `Operation := Empty`). -/
+theorem ComputesInTimeOn.condFalse {α : Type} {input : α ↪ List Bool}
+    {cond : α → Bool} {tc sc ty : α → ℕ} {yes : α → ProbComp Bool}
+    (hcond : ComputableInTimeAndSpace cond input encBool tc sc)
+    (hyes : ComputesInTimeOn input encBool ty yes) :
+    ComputesInTimeOn input encBool
+      (fun a => 4 * tc a + 2 * (input a).length + 4 * ty a + 29)
+      (fun a => if cond a then yes a else pure false) := by
+  refine ((ComputesOracleInTimeOn.condFalse hcond
+    (hyes.computesOracleInTimeOn (Operation := Empty))).congr
+    fun a _ _ _ => ?_).computesInTimeOn
+  cases cond a <;> simp [ProbOracleComp.runWith_pure]
 
 end Cslib.Probability

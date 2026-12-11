@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctBucket
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Basic
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -213,13 +214,9 @@ theorem lmAt_zero_of_init {base U V w n_max h_space : ℕ} (hw : 0 < w) {mem : �
   dsimp only
   split_ifs with hp
   · have := wordOffset_add_one_lt_packedWords (k := effBucketPosBits n_max) hw hp.2
-    have hsub : c * lmSubWords n_max w + lmSubWords n_max w ≤ 9 * lmSubWords n_max w :=
-      Nat.add_one_mul c (lmSubWords n_max w) ▸ Nat.mul_le_mul_right _ hp.1
     exact readPacked_zero
-      (hzero _ (by wram_omega)
-        (by wram_omega))
-      (hzero _ (by wram_omega)
-        (by wram_omega))
+      (hzero _ (by wram_omega) (by stride_omega))
+      (hzero _ (by wram_omega) (by stride_omega))
   · rfl
 
 /-- On zero-initialized table memory `[base + h_space, base + totalSpace)`, `gmAt` is identically
@@ -263,11 +260,8 @@ theorem arrays_congr_of_eq_on {base U V w n_max h_space : ℕ} (hw : 0 < w) {mem
     · rfl
   · unfold lmAt
     split_ifs with hp
-    · have hsub : c * lmSubWords n_max w + lmSubWords n_max w ≤ 9 * lmSubWords n_max w :=
-        Nat.add_one_mul c (lmSubWords n_max w) ▸ Nat.mul_le_mul_right _ hp.1
-      exact readPacked_congr hw (fun a ⟨ha1, ha2⟩ =>
-        heq a (by wram_omega [ha1])
-          (by wram_omega [ha2, hsub])) hp.2
+    · exact readPacked_congr hw (fun a ⟨ha1, ha2⟩ =>
+        heq a (by wram_omega [ha1]) (by stride_omega [ha2])) hp.2
     · rfl
   · unfold gmAt
     split_ifs with hidx

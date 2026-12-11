@@ -82,6 +82,13 @@ theorem modMult_le (q k : ℕ) : modMult q k ≤ max q 1 := by
   · exact (min_le_right _ _).trans (le_max_right _ _)
   · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hq)).le.trans (le_max_left _ _)
 
+/-- The number of wires that a `MOD_q` simulation reads, `∑ i, modMult q (mult i)`, is at most
+`max q 1` times the number of arguments. -/
+theorem sum_modMult_le (q : ℕ) {N : ℕ} (mult : Fin N → ℕ) :
+    ∑ i, modMult q (mult i) ≤ max q 1 * N := by
+  simpa [mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
+    (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+
 /-- Reducing multiplicities with `modMult` keeps divisibility of the weighted count by `q`. -/
 theorem multWeight_modMult_mod_ne_zero_iff {N : ℕ} (q : ℕ) (mult : Fin N → ℕ) (x : Fin N → Bool) :
     multWeight (fun i => modMult q (mult i)) x % q ≠ 0 ↔ multWeight mult x % q ≠ 0 := by
@@ -110,6 +117,21 @@ theorem weight_comp_expandIndex {N : ℕ} (r : Fin N → ℕ) (x : Fin N → Boo
   rw [Equiv.sum_comp finSigmaFinEquiv.symm (fun p => (x p.1).toNat), Fintype.sum_sigma]
   simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
 
+/-- Composing a circuit computing `modCount q` on `∑ i, modMult q (mult i)` wires with
+`expandIndex` computes a `MOD_q` gate with multiplicities `mult`. -/
+theorem computes_comp_wiring_expandIndex_modMult {τ : Signature} {J : Interpretation τ Bool}
+    (q : ℕ) {N : ℕ} (mult : Fin N → ℕ)
+    {C : Circuit τ (∑ i, modMult q (mult i)) 1}
+    (hC : C.Computes J (single (modCount q (∑ i, modMult q (mult i)) ∘ BitString.weight))) :
+    (C.comp (Circuit.wiring τ (expandIndex fun i => modMult q (mult i)))).Computes J
+      (single (multInterpretation (modCount q) (.gate N mult))) := by
+  intro x
+  funext o
+  rw [Circuit.eval_comp, Circuit.eval_wiring, hC]
+  simp only [single, Function.comp_apply, multInterpretation_gate, modCount]
+  rw [weight_comp_expandIndex, decide_eq_decide]
+  exact multWeight_modMult_mod_ne_zero_iff q mult x
+
 /-- A circuit with majority gates for each operation of the basis with `MOD_q` gates and
 multiplicities: an operation of the unbounded fan-in basis is one gate, and a `MOD_q` gate is
 `modCircuitOfMajority` on its arguments repeated with their multiplicities reduced by `modMult`. -/
@@ -130,19 +152,8 @@ theorem computes_modMultCircuit (q : ℕ) (op : MultOp) :
     rw [Subsingleton.elim o 0]
     rfl
   | gate N mult =>
-    intro x
-    set K := ∑ i, modMult q (mult i)
-    have hM : (Circuit.oneGate (σ := extSignature) (.gate (K + (K + 2))) id).Computes
-        (extInterpretation majority) (single (majority (K + (K + 2)))) := fun y => by
-      funext o
-      rw [Subsingleton.elim o 0]
-      rfl
-    rw [modMultCircuit, Circuit.eval_comp, Circuit.eval_wiring,
-      computes_modCircuitOfMajority hM q]
-    funext o
-    simp only [single, multInterpretation_gate, modGate_eq_modCount, modCount]
-    rw [weight_comp_expandIndex, decide_eq_decide]
-    exact multWeight_modMult_mod_ne_zero_iff q mult x
+    exact computes_comp_wiring_expandIndex_modMult q mult <|
+      computes_modCircuitOfMajority (fun _ => by funext o; rw [Subsingleton.elim o 0]; rfl) q
 
 /-- The circuit of an operation reading `N` wires has at most `9 + 8 max q 1 · N` gates. -/
 theorem size_modMultCircuit_le (q : ℕ) (op : MultOp) :
@@ -154,9 +165,7 @@ theorem size_modMultCircuit_le (q : ℕ) (op : MultOp) :
   | gate N mult =>
     rw [modMultCircuit, Circuit.size_comp, Circuit.size_wiring, zero_add]
     refine (size_modCircuitOfMajority_le q).trans ?_
-    have hK : ∑ i : Fin N, modMult q (mult i) ≤ max q 1 * N := by
-      simpa [mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-        (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    have hK := sum_modMult_le q mult
     simp only [Circuit.size_oneGate]
     change 1 + (∑ i, modMult q (mult i) + 1) * (2 * (2 + 1) + 2) ≤ 9 + 8 * max q 1 * N
     nlinarith

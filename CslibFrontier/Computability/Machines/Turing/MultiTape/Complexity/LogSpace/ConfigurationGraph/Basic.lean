@@ -180,9 +180,9 @@ abbrev Instruction.action {k : ℕ} {State : Type} (t : Instruction k State) :
 
 /-- The finite table is selected once from the source transition relation. Its selection need
 not be uniform in the machine; no runtime input influences this table. -/
-noncomputable def instructions (ntm : MultiTapeNTM k Bool State) : List (Instruction k State) := by
-  classical
-  exact (Finset.univ.filter fun t => ntm.Tr t.state t.input t.workTapes t.action).toList
+noncomputable def instructions (ntm : MultiTapeNTM k Bool State) : List (Instruction k State) :=
+  open scoped Classical in
+  (Finset.univ.filter fun t => ntm.Tr t.state t.input t.workTapes t.action).toList
 
 theorem mem_instructions (ntm : MultiTapeNTM k Bool State) (t : Instruction k State) :
     t ∈ instructions ntm ↔ ntm.Tr t.state t.input t.workTapes t.action := by

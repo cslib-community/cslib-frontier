@@ -21,19 +21,31 @@ Each side of `[0,240]²` has two ports, at offsets 110 and 130. Sides are ordere
 left, right, bottom, top. Lane zero always has the smaller coordinate; translation
 to an adjacent cell preserves the lane. Straight access routes end 20 units inside.
 
+A rotational choice of one of the paired ports on each side gives four proper orthogonal
+spokes from the center of the square. Distinct spokes meet only at that center. These are
+finite certificates about entire real route supports.
+
 ## Main definitions
 
 * `boundaryPort`, `variablePosition`, `accessRoute`: the eight paired accesses.
 * `oppositeSide`, `neighbor`: matching sides and adjacent cell displacements.
+* `Cslib.Orthogonal.PairedPorts.spokeLane`, `.spokeRoute`: selected ports and two-segment spokes.
 
 ## Main results
 
 * `boundaryPort_shared`: adjacent cells share the same port in the same lane.
 * `access_disjoint`, `access_boundary_isolation`: continuous access separation.
+* `boundary_eq_cases`: equal boundary points in distinct cells determine adjacent opposite
+  sides and the same lane.
+* `boundary_not_mem_openCell`: a paired boundary belongs to no open grid cell.
+* `Cslib.Orthogonal.PairedPorts.spoke_isSimple`, `.spokes_contact`: simplicity and center-only
+  contacts.
 
 ## References
 
 This fixed geometric interface is original.
+These are original integer-coordinate facts about the fixed paired-port interface.
+The finite offset star is original.
 -/
 
 @[expose] public section
@@ -137,5 +149,99 @@ theorem access_boundary_isolation {s : Fin 4} {l : Fin 2} {p : ℝ × ℝ}
     refine ⟨by linarith, by linarith, by linarith, by linarith, ?_⟩
     intro h
     rcases h with h | h | h | h <;> apply Prod.ext <;> norm_num <;> linarith
+
+end Cslib.Orthogonal.PairedPorts
+
+/-! ### Matching paired boundaries of grid cells -/
+
+namespace Cslib.Orthogonal.PairedPorts
+
+/-- Equal boundary points in distinct cells identify the lane and opposite adjacent sides. -/
+theorem boundary_eq_cases {c d : Point} {s t : Fin 4} {l k : Fin 2}
+    (hcd : c ≠ d)
+    (h : cellOrigin 120 c + boundaryPort s l = cellOrigin 120 d + boundaryPort t k) :
+    l = k ∧ d = c + neighbor s ∧ t = oppositeSide s := by
+  rcases c with ⟨cx, cy⟩
+  rcases d with ⟨dx, dy⟩
+  have hcd' : ¬ (cx = dx ∧ cy = dy) := fun h => hcd (Prod.ext h.1 h.2)
+  fin_cases s <;> fin_cases t <;> fin_cases l <;> fin_cases k <;>
+    norm_num [cellOrigin, boundaryPort, offset, neighbor, oppositeSide, Prod.ext_iff] at h ⊢ <;>
+    omega
+
+/-- Each translated paired boundary belongs to its own closed cell. -/
+theorem boundary_mem_closedCell (c : Point) (s : Fin 4) (l : Fin 2) :
+    realPoint (cellOrigin 120 c + boundaryPort s l) ∈ closedCell 120 c := by
+  rw [realPoint_add, add_comm, mem_closedCell_add_origin_iff]
+  fin_cases s <;> fin_cases l <;> norm_num [boundaryPort, offset, realPoint]
+
+/-- A translated paired boundary lies outside every open grid cell. -/
+theorem boundary_not_mem_openCell (c d : Point) (s : Fin 4) (l : Fin 2) :
+    realPoint (cellOrigin 120 c + boundaryPort s l) ∉ openCell 120 d := by
+  intro hp
+  have hdc := cell_eq_of_mem_open_closed (by decide) hp (boundary_mem_closedCell c s l)
+  subst d
+  rw [realPoint_add, add_comm, mem_openCell_add_origin_iff] at hp
+  fin_cases s <;> fin_cases l <;> norm_num [boundaryPort, offset, realPoint] at hp
+
+end Cslib.Orthogonal.PairedPorts
+
+/-! ### Four disjoint offset spokes -/
+
+namespace Cslib.Orthogonal.PairedPorts
+
+/-- One selected lane on each side, in rotational order around the center. -/
+def spokeLane (s : Fin 4) : Fin 2 := if s = 1 ∨ s = 2 then 1 else 0
+
+/-- A spoke first travels toward its bend and then toward its selected boundary point. -/
+def spokeElbow (s : Fin 4) : Point :=
+  match s with
+  | 0 => (120, 110)
+  | 1 => (120, 130)
+  | 2 => (130, 120)
+  | _ => (110, 120)
+
+/-- A two-segment route from the center to the selected side port. -/
+def spokeRoute (s : Fin 4) : Route :=
+  [(120, 120), spokeElbow s, boundaryPort s (spokeLane s)]
+
+/-- Every spoke is proper and orthogonal with its prescribed endpoints. -/
+theorem spoke_endpoints : ∀ s, IsOrthogonal (spokeRoute s) ∧
+    (spokeRoute s).head? = some (120, 120) ∧
+      (spokeRoute s).getLast? = some (boundaryPort s (spokeLane s)) := by decide +kernel
+
+/-- The two segments of a spoke meet only at their shared bend. -/
+theorem spoke_bend_check : ∀ s,
+    segmentContactCheck [spokeElbow s] (120, 120) (spokeElbow s)
+      (spokeElbow s) (boundaryPort s (spokeLane s)) = true := by decide +kernel
+
+/-- Each spoke is simple over its full real support. -/
+theorem spoke_isSimple (s : Fin 4) : IsSimple (spokeRoute s) := by
+  have hcontact : EndpointContacts (120, 120) (spokeElbow s) (spokeElbow s)
+      (boundaryPort s (spokeLane s)) := by
+    intro p hp hq
+    obtain ⟨q, hq, heq⟩ := segmentContactCheck_sound (spoke_bend_check s) hp hq
+    have hqb := List.mem_singleton.mp hq
+    exact ⟨Or.inr (hqb ▸ heq), Or.inl (hqb ▸ heq)⟩
+  refine ⟨?_, ?_⟩
+  · fin_cases s <;> decide
+  · intro e he f hf hne
+    simp only [spokeRoute, List.consecutivePairs, List.tail_cons, List.zip_cons_cons,
+      List.zip_nil_right, List.mem_cons, List.not_mem_nil, or_false] at he hf
+    rcases he with rfl | rfl <;> rcases hf with rfl | rfl
+    · exact False.elim (hne rfl)
+    · exact hcontact
+    · exact hcontact.symm
+    · exact False.elim (hne rfl)
+
+/-- Distinct spokes have only the center as an allowed continuous contact. -/
+theorem spokes_contact_check : ∀ s t : Fin 4, s ≠ t →
+    routeContactCheck [(120, 120)] (spokeRoute s) (spokeRoute t) = true := by decide +kernel
+
+/-- Every real intersection of distinct spokes is their common center. -/
+theorem spokes_contact {s t : Fin 4} (hst : s ≠ t) {p : ℝ × ℝ}
+    (hp : p ∈ support (spokeRoute s)) (hq : p ∈ support (spokeRoute t)) :
+    p = realPoint (120, 120) := by
+  obtain ⟨q, hq, hpq⟩ := routeContactCheck_sound (spokes_contact_check s t hst) hp hq
+  exact (List.mem_singleton.mp hq) ▸ hpq
 
 end Cslib.Orthogonal.PairedPorts

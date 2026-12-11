@@ -11,11 +11,12 @@ public import CslibFrontier.Crypto.Computational.Commitment.Scheme
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Data.Finset.Basic
 import Mathlib.Data.List.Dedup
@@ -755,16 +756,11 @@ theorem noteForger_queryBound
     (A : ExtractedAdversary Nullifier Context Opening Commitment PK Sig) (pk : PK) {q : ℕ}
     (hA : (A pk).IsQueryBounded q) :
     (noteForger com tag S A pk).IsQueryBounded q := by
-  refine (OracleComp.IsCostBounded.run_interpret (fun r accepted => ?_) hA []).bind
-    fun _ => OracleComp.IsCostBounded.pure _ 0
-  rcases r with k | req
-  · exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin k)).bind
-      fun a => .pure (a, accepted) 0
-  · simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, noteForgerHandler]
-    split_ifs
-    · exact (ProbOracleComp.IsQueryBounded.query req.outputPayload).bind fun σ =>
-        .pure (some σ, accepted ++ [req]) 0
-    · exact .pure (none, accepted) 1
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun req accepted => ?_) hA []).bind_pure
+  simp only [StateT.run, noteForgerHandler]
+  split_ifs
+  · exact (ProbOracleComp.IsQueryBounded.query req.outputPayload).bind_pure
+  · exact .pure (none, accepted) 1
 
 /-- A `q`-query adversary logs at most `q` accepted requests in `runExtractedConservation`. -/
 theorem runExtractedConservation_log_length_le
@@ -777,9 +773,7 @@ theorem runExtractedConservation_log_length_le
     {run : ExtractedConservationExecution Nullifier Context Opening Commitment PK Sig}
     (hrun : run ∈ (ProbComp.eval (runExtractedConservation com tag S A)).support) :
     run.log.length ≤ q := by
-  simp only [runExtractedConservation, ProbComp.eval_bind, PMF.mem_support_bind_iff,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, result, hresult, rfl⟩ := hrun
+  supp_cases hrun [runExtractedConservation] with ⟨keys, _, result, hresult, rfl⟩
   exact (hA keys.1).length_runLogWith_le _ _ hresult
 
 private theorem target_outputPayload_eq_signedMessage
@@ -821,16 +815,14 @@ private theorem runLogWith_extractedIssuerOracle_invariant
     (A keys.1) [] ⟨rfl, by simp⟩ result.1 result.2 hres
   dsimp only [ProbOracleComp.logOracle, extractedIssuerOracle] at hstep
   split_ifs at hstep with hacc
-  · simp only [Functor.map_map, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
-    obtain ⟨σ, -, rfl, rfl⟩ := hstep
+  · supp_cases hstep [Functor.map_map] with ⟨σ, _, rfl, rfl⟩
     refine ⟨?_, fun p hp => ?_⟩
     · rw [List.map_append, List.map_cons, List.map_nil]
       simpa only [validTrace, validTraceFrom_append, Bool.and_eq_true] using ⟨hvalid, hacc⟩
     · rcases List.mem_append.mp hp with hp | hp
       · exact hsome p hp
       · simp [List.mem_singleton.mp hp]
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-    obtain ⟨-, rfl⟩ := hstep
+  · supp_cases hstep with ⟨_, rfl⟩
     exact ⟨hvalid, hsome⟩
 
 private def toExtractedExecution
@@ -972,9 +964,7 @@ theorem extractedConservationExperiment_succProbability_le_extractedExperiment
     Game.succProbability]
   apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
   refine PMF.map_true_mono _ fun run hrun hwin => ?_
-  simp only [runExtractedConservation, ProbComp.eval_bind, PMF.mem_support_bind_iff,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, ⟨ctx, log⟩, hres, rfl⟩ := hrun
+  supp_cases hrun [runExtractedConservation] with ⟨keys, _, ⟨ctx, log⟩, hres, rfl⟩
   have hinv := runLogWith_extractedIssuerOracle_invariant com tag S keys A hres
   exact extractedConservationAccept_imp_extractedAccept com tag S ⟨keys.1, ctx, log⟩ hinv.1 hinv.2
     hwin

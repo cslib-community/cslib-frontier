@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Arms
 import CslibFrontier.Logics.Propositional.CSP.Edge.Ports
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -222,9 +223,6 @@ theorem liftPrefix_spec (hF : EdgeInstance F) {f : OccurrenceLabeling F Bool}
         {w.start} {q.finish}, symmDiff_symmDiff_cancel_right,
         symmDiff_singleton_eq (defects f) r.start, ite_eq_left (mem_defects.mpr hroot),
         symmDiff_singleton_eq, ite_eq_left hbasemem]
-    rw [hd]
-    have ha := Finset.card_erase_add_one (mem_defects.mpr hroot)
-    have hb0 := Finset.card_erase_add_one hbasemem
-    omega
+    finset_card [mem_defects.mpr hroot]
 
 end Cslib.Logic.PL.CSP.Blossom

@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Streaming
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native read-only seed accumulation
@@ -127,25 +126,17 @@ theorem parts_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Boo
     ComputableInSpace M.emit eR encBits (fun p => (eR p).length) ∧
     ComputableInSpace M.halted e encBool (fun s => (e s).length) ∧
     ComputableInSpace M.finish e encBits (fun s => (e s).length) := by
-  let e := encState κ encContext
-  have hid := budget_id (BigOLe.refl fun s => (e s).length)
-  have hstate := fst e (encSilentOption encBool)
-  have hread := snd e (encSilentOption encBool)
-  have hcontext := encState_context_budget κ encContext hstate
-  have hcursor := encState_cursor_budget κ encContext hstate
-  have hacc := encState_accumulator_budget κ encContext hstate
-  have hcode := budget_comp_linear hc (budget_prod hcontext hcursor)
-  have hmasked := budget_boolAnd hcode (budget_optionGetD false hread)
-  have hdigit := budget_finite (encC := encNat) Bool.toNat hmasked
-  have hnew := budget_natAdd (budget_natMul (budget_const 6) hacc) hdigit
-  have hsome := budget_finite (encC := encBool) Option.isSome hread
-  have hnext := budget_ite hsome
-    (encState_mk_budget κ encContext hcontext (budget_natSucc hcursor) hnew
-      (budget_const false))
-    (encState_mk_budget κ encContext hcontext hcursor hacc (budget_const true))
-  refine ⟨encState_cursor_budget κ encContext hid, hnext.of_enc_eq ?_, budget_const [],
-    encState_done_budget κ encContext hid,
-    (encState_accumulator_budget κ encContext hid).of_enc_eq fun _ => rfl⟩
+  intro M e eR
+  have hnext : ComputableInSpace (fun p : State κ × Option Bool =>
+      if p.2.isSome then
+        (⟨p.1.context, p.1.cursor + 1,
+          appendWeightDigit p.1.accumulator (code p.1.context p.1.cursor && p.2.getD false),
+          false⟩ : State κ)
+      else {p.1 with done := true}) eR e fun p => (eR p).length := by
+    space [appendWeightDigit]
+  refine ⟨by space [M, machine], hnext.of_enc_eq ?_, budget_const [], by space [M, machine],
+    (by space : ComputableInSpace State.accumulator e encNat fun s => (e s).length).of_enc_eq
+      fun _ => rfl⟩
   rintro ⟨s, _ | _⟩ <;> rfl
 
 /-- Replacing the finish handler preserves first halt at the first absent bit.

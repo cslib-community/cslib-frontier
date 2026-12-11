@@ -863,6 +863,173 @@ class RestackTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("Lower.lean", out)
 
+    def test_resurrecting_an_aggregate_deleted_by_approved_is_reported(self) -> None:
+        results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
+        self.on_main({
+            "lakefile.toml": results_lake,
+            "CslibFrontierResults/R1.lean": "def r1 := 1\n",
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R1\n",
+        })
+        approved = self.feature({
+            "CslibFrontierResults.lean": None,
+            "CslibFrontierResults/R1.lean": None,
+        })
+        self.on_main({
+            "CslibFrontierResults/R2.lean": "def r2 := 2\n",
+            "CslibFrontierResults.lean":
+                "import CslibFrontierResults.R1\nimport CslibFrontierResults.R2\n",
+        })
+        # Botched restack resurrects the deleted aggregate and regenerates it via `mk_all`.
+        resurrected = self.merge_main({
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R2\n",
+        })
+        code, out = self.check(approved, resurrected)
+        self.assertEqual(code, 1, out)
+        self.assertIn("CslibFrontierResults.lean", out)
+        self.assertIn("the approved change deletes this aggregate", out)
+        # Keeping the deletion still reports the modify/delete conflict for review.
+        self.git("reset", "-q", "--hard", approved)
+        deleted = self.merge_main({"CslibFrontierResults.lean": None})
+        code, out = self.check(approved, deleted)
+        self.assertEqual(code, 1, out)
+        self.assertIn("CslibFrontierResults.lean: the replay conflicted here", out)
+
+    def test_deleting_an_aggregate_without_main_conflict_passes_unless_resurrected(self) -> None:
+        results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
+        self.on_main({
+            "lakefile.toml": results_lake,
+            "CslibFrontierResults/R1.lean": "def r1 := 1\n",
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R1\n",
+        })
+        approved = self.feature({
+            "CslibFrontierResults.lean": None,
+            "CslibFrontierResults/R1.lean": None,
+        })
+        self.on_main({"Other.lean": "def o := 0\n"})
+        code, out = self.check(approved, self.merge_main())
+        self.assertEqual(code, 0, out)
+        resurrected = self.commit("resurrect", {
+            "CslibFrontierResults/R1.lean": "def r1 := 1\n",
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R1\n",
+        })
+        code, out = self.check(approved, resurrected)
+        self.assertEqual(code, 1, out)
+        self.assertIn("CslibFrontierResults.lean", out)
+
+    def test_keeping_an_aggregate_deleted_by_main_is_reported(self) -> None:
+        results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
+        self.on_main({
+            "lakefile.toml": results_lake,
+            "CslibFrontierResults/R1.lean": "def r1 := 1\n",
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R1\n",
+        })
+        approved = self.feature({
+            "CslibFrontierResults/R2.lean": "def r2 := 2\n",
+            "CslibFrontierResults.lean":
+                "import CslibFrontierResults.R1\nimport CslibFrontierResults.R2\n",
+        })
+        self.on_main({
+            "CslibFrontierResults.lean": None,
+            "CslibFrontierResults/R1.lean": None,
+        })
+        kept = self.merge_main({
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R2\n",
+        })
+        code, out = self.check(approved, kept)
+        self.assertEqual(code, 1, out)
+        self.assertIn("CslibFrontierResults.lean", out)
+        self.assertIn("the new base deletes this aggregate", out)
+
+    def test_dropping_an_approved_new_aggregate_is_reported_while_main_new_aggregate_passes(self) -> None:
+        results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
+        self.on_main({"lakefile.toml": results_lake})
+        approved = self.feature({
+            "CslibFrontierResults/R1.lean": "def r1 := 1\n",
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R1\n",
+        })
+        self.on_main({"Other.lean": "def o := 0\n"})
+        dropped = self.merge_main({"CslibFrontierResults.lean": None})
+        code, out = self.check(approved, dropped)
+        self.assertEqual(code, 1, out)
+        self.assertIn("CslibFrontierResults.lean", out)
+        # Conversely, an aggregate newly created on `main` (absent in base and approved) still
+        # accepts canonical `mk_all` regeneration during restack.
+        self.git("checkout", "-q", "-b", "feature2", "main^")
+        approved2 = self.commit("add R2 before main creates aggregate", {
+            "CslibFrontierResults/R2.lean": "def r2 := 2\n",
+        })
+        self.on_main({
+            "CslibFrontierResults/R1.lean": "def r1 := 1\n",
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R1\n",
+        })
+        self.git("checkout", "-q", "feature2")
+        subprocess.run(["git", "-C", str(self.root), "merge", "-q", "--no-commit", "--no-ff",
+                        "main"], capture_output=True, env=GIT_ENV)
+        ordered = sorted(["CslibFrontierResults.R1", "CslibFrontierResults.R2"], key=import_key)
+        self.write({"CslibFrontierResults.lean": "".join(f"import {m}\n" for m in ordered)})
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-edit")
+        code, out = self.check(approved2, self.git("rev-parse", "HEAD"))
+        self.assertEqual(code, 0, out)
+
+    def test_single_file_lean_lib_does_not_make_other_aggregates_underivable(self) -> None:
+        single_lake = LAKEFILE + '\n[[lean_lib]]\nname = "SingleHelper"\n'
+        self.on_main({
+            ".gitattributes": "# no aggregate merge driver\n",
+            "lakefile.toml": single_lake,
+            "SingleHelper.lean": "def single := 1\n",
+        })
+        approved = self.feature()
+        self.on_main({"CslibFrontier.lean": aggregate("Ant", "Bees", "Cap", "Emu"),
+                      **modules("Bees")})
+        new = self.merge_main({"CslibFrontier.lean":
+                               aggregate("Ant", "Bee", "Bees", "Cap", "Emu")})
+        canonical, wrong, underivable, _ = check_restack.check_aggregates(
+            self.root, (self.git("merge-base", "main", approved), self.git("rev-parse", "main"),
+                        approved), new, new)
+        self.assertEqual(canonical, ["CslibFrontier.lean"])
+        self.assertEqual((wrong, underivable), ({}, {}))
+        code, out = self.check(approved, new)
+        self.assertEqual(code, 0, out)
+        self.assertIn("unlike the replay: CslibFrontier.lean", out)
+        self.assertNotIn("could not be derived", out)
+
+    def test_per_aggregate_root_errors_stay_isolated_while_symlink_ancestors_fail_closed(self) -> None:
+        both_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
+        # Missing directory for `CslibFrontierResults` only marks `CslibFrontierResults.lean`.
+        head = self.on_main({
+            "lakefile.toml": both_lake,
+            "CslibFrontierResults.lean": "import CslibFrontierResults.R1\n",
+        })
+        canonical, wrong, underivable, _ = check_restack.check_aggregates(
+            self.root, (head, head, head), head, head)
+        self.assertEqual(canonical, ["CslibFrontier.lean"])
+        self.assertEqual(wrong, {})
+        self.assertIn("CslibFrontierResults.lean", underivable)
+        self.assertIn("library root directory `CslibFrontierResults` is missing",
+                      underivable["CslibFrontierResults.lean"])
+        # Duplicate root for `CslibFrontierResults` also leaves `CslibFrontier.lean` derivable.
+        dup_head = self.on_main({
+            "lakefile.toml": both_lake + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n',
+            "CslibFrontierResults/R1.lean": "def r1 := 1\n",
+        })
+        canonical, _, underivable, _ = check_restack.check_aggregates(
+            self.root, (dup_head, dup_head, dup_head), dup_head, dup_head)
+        self.assertEqual(canonical, ["CslibFrontier.lean"])
+        self.assertIn("two library roots write `CslibFrontierResults.lean`",
+                      underivable["CslibFrontierResults.lean"])
+        # A symlinked `srcDir` ancestor could alias another root, so it stays globally underivable.
+        link_lake = LAKEFILE + '\n[[lean_lib]]\nname = "Other"\nsrcDir = "alias"\n'
+        self.write({"lakefile.toml": link_lake})
+        (self.root / "alias").symlink_to(".")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "symlink srcDir")
+        sym_head = self.git("rev-parse", "HEAD")
+        canonical, _, underivable, _ = check_restack.check_aggregates(
+            self.root, (sym_head, sym_head, sym_head), sym_head, sym_head)
+        self.assertEqual(canonical, [])
+        self.assertIn("`alias` is not a directory", underivable["CslibFrontier.lean"])
+
     # Errors.
 
     def test_empty_approved_change_is_an_error(self) -> None:
@@ -905,6 +1072,17 @@ class AggregateStyleTests(unittest.TestCase):
     def test_agreeing_versions_settle_the_style(self) -> None:
         self.assertEqual(self.style(self.PLAIN, self.PLAIN, self.PLAIN, self.CONFLICT), (False, False))
         self.assertEqual(self.style(None, None, self.MODULE, self.CONFLICT), (True, False))
+        self.assertEqual(self.style(None, self.PLAIN, None, self.CONFLICT), (False, False))
+
+    def test_deleted_or_absent_aggregates_are_underivable(self) -> None:
+        for versions, fragment in (
+                ((self.PLAIN, self.PLAIN, None), "approved change deletes"),
+                ((self.PLAIN, None, self.PLAIN), "new base deletes"),
+                ((self.PLAIN, None, None), "approved change deletes"),
+                ((None, None, None), "none of base, new base and approved head")):
+            with self.subTest(versions=versions), \
+                 self.assertRaisesRegex(check_restack.Underivable, fragment):
+                self.style(*versions, self.PLAIN)
 
     def test_the_approved_change_switching_the_style_wins(self) -> None:
         self.assertEqual(self.style(self.MODULE, self.MODULE, self.PLAIN, self.MODULE), (False, True))

@@ -41,8 +41,15 @@ carriage returns.
   | `name or y a b` | `y = a || b` | `Y`, `A`, `B` |
   | `name xor y a b` | `y = a ⊕ b` | `Y`, `A`, `B` |
   | `name xnor y a b` | `y = !(a ⊕ b)` | `Y`, `A`, `B` |
+  | `name lut4 y a b c d init` | lookup table | `Y`, `I0`, `I1`, `I2`, `I3` |
 
   Flip-flops are numbered in the order of their lines.
+
+* A **lookup table** (`Cslib.Digital.Op.lut4`, the `SB_LUT4` cell of the iCE40 FPGAs) ends with
+  its truth table `init`: exactly `16` binary digits, the most significant first, as Yosys writes
+  the parameter `LUT_INIT` (`Cslib.Digital.Text.initOf`). The output is bit
+  `I0 + 2 I1 + 4 I2 + 8 I3` of `init`, so `1111000000000000` is `I2 && I3`. The netlist has no
+  constant nets: a pin that the table ignores is still connected to some net.
 
 **Names** of nets and instances are those of the analog text (`Cslib.Electrical.Text.isName`:
 letters, digits and `_ - / + . #`, without `//`), compared exactly; an instance name must not
@@ -66,6 +73,7 @@ rejected, the message is that of the first.
 
 * `Cslib.Digital.Text.ParsedNetlist`: a netlist with the names of its nets and instances.
 * `Cslib.Digital.Text.parse`: the reader.
+* `Cslib.Digital.Text.initOf`: the truth table of a lookup table.
 
 ## Implementation notes
 
@@ -93,7 +101,7 @@ structure FlipFlopCard where
   deriving DecidableEq
 
 /-- A gate line: the instance name, the net of the output `Y`, the gate and the nets of its
-operands `A` (and `B`). -/
+operands, in pin order. -/
 structure GateCard where
   /-- The instance name. -/
   inst : List Char
@@ -115,13 +123,21 @@ inductive Card where
   | gate (c : GateCard)
   deriving DecidableEq
 
-/-- The gate of type `k` (lower case), if there is one. -/
+/-- The gate of type `k` (lower case), if there is one, other than a lookup table (whose line
+also carries its truth table). -/
 def opOf (k : List Char) : Option Op :=
   if k = "not".toList then some .not
   else if k = "and".toList then some .and
   else if k = "or".toList then some .or
   else if k = "xor".toList then some .xor
   else if k = "xnor".toList then some .xnor
+  else none
+
+/-- The truth table of a lookup table, written as `16` binary digits, the most significant
+(bit `15`) first. -/
+def initOf (w : List Char) : Option (BitVec 16) :=
+  if h : w.length = 16 ∧ w.all (fun c => c == '0' || c == '1') = true then
+    some ((BitVec.ofBoolListBE (w.map (· == '1'))).cast (by simpa using h.1))
   else none
 
 /-- An instance line with instance name `inst` and the words `ws` after it. -/
@@ -136,7 +152,14 @@ def instCard (inst : List Char) : List (List Char) → Except String Card
       | _ => .error ("malformed dff: " ++ String.ofList inst)
     else
       match ws with
-      | y :: as => match opOf (lower k) with
+      | y :: as =>
+        if lower k = "lut4".toList then
+          match as with
+          | [a, b, c, d, w] => match initOf w with
+            | some v => .ok (.gate ⟨inst, y, .lut4 v, [a, b, c, d]⟩)
+            | none => .error ("malformed LUT_INIT: " ++ String.ofList inst)
+          | _ => .error ("wrong number of pins: " ++ String.ofList inst)
+        else match opOf (lower k) with
         | some op =>
           if as.length = signature.Arity op then .ok (.gate ⟨inst, y, op, as⟩)
           else .error ("wrong number of pins: " ++ String.ofList inst)

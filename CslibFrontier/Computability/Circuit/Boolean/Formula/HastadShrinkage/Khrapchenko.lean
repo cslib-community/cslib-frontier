@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkag
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Extended Khrapchenko / Karchmer–Wigderson Bound for Random Restrictions
@@ -327,10 +328,7 @@ theorem rpExpect_sub {n : ℕ} (p : ℝ) (f g : PartialAssignment (Fin n) → �
   simp_rw [mul_sub, Finset.sum_sub_distrib]
 
 theorem rpExpect_const_mul {n : ℕ} (p c : ℝ) (f : PartialAssignment (Fin n) → ℝ) :
-    rpExpect p (fun ρ => c * f ρ) = c * rpExpect p f := by
-  unfold rpExpect
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun ρ _ => by ring
+    rpExpect p (fun ρ => c * f ρ) = c * rpExpect p f := by sum_ring [rpExpect]
 
 theorem rpExpect_const {n : ℕ} (p c : ℝ) : rpExpect (n := n) p (fun _ => c) = c := by
   unfold rpExpect
@@ -799,18 +797,8 @@ theorem sum_rpProb_filter_Aj_mul_Bj_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
       ∑ σ ∈ T, rpWeight p σ *
         ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => α σ ∈ Aj φ Δ j),
           rpProb p (Bj φ Δ j) := by
-    simp_rw [rpProb, Finset.sum_mul]
-    calc
-      ∑ j : φ.Leaf, ∑ σ ∈ T.filter (fun σ => α σ ∈ Aj φ Δ j), rpWeight p σ * rpProb p (Bj φ Δ j)
-          = ∑ j : φ.Leaf, ∑ σ ∈ T,
-              if α σ ∈ Aj φ Δ j then rpWeight p σ * rpProb p (Bj φ Δ j) else 0 :=
-            Finset.sum_congr rfl fun j _ => by rw [Finset.sum_filter]
-      _ = ∑ σ ∈ T, ∑ j : φ.Leaf,
-            if α σ ∈ Aj φ Δ j then rpWeight p σ * rpProb p (Bj φ Δ j) else 0 := Finset.sum_comm
-      _ = ∑ σ ∈ T, rpWeight p σ *
-            ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => α σ ∈ Aj φ Δ j),
-              rpProb p (Bj φ Δ j) :=
-            Finset.sum_congr rfl fun σ _ => by rw [Finset.mul_sum, ← Finset.sum_filter]
+    simp_rw [rpProb, Finset.sum_mul, Finset.mul_sum, Finset.sum_filter]
+    sum_ring [mul_ite, mul_zero]
   rw [hswap]
   calc
     ∑ σ ∈ T, rpWeight p σ *

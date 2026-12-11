@@ -253,7 +253,7 @@ variable {b : ℕ}
 
 /-- The weight of the last control record: one when its output track is `accept`. -/
 @[expose] def acceptWeight : BlockLetter k State b → ℕ
-  | .inl c => if c.2.2 = .accept then 1 else 0
+  | .inl (_, _, track) => if track = .accept then 1 else 0
   | .inr _ => 0
 
 variable (machine : MultiTapePTM k Bool State) (input : List Bool) (b : ℕ) [NeZero b]
@@ -694,7 +694,7 @@ omit [NeZero b] in
 entry it reads. -/
 private theorem injOn_inEdges (i : Fin q) :
     Set.InjOn (fun e : BlockEdge k q => e.elim (fun _ => (none : Option (Fin k × Fin 3)))
-      fun p => some (p.2.1, portOf σ i p.2.1 (portBlock σ p.1 p.2.1 p.2.2)))
+      fun (i', h, d) => some (h, portOf σ i h (portBlock σ i' h d)))
       {e | edgeTarget σ e = .inl i} := by
   rintro (i₁ | ⟨i₁, h₁, d₁⟩) he₁ (i₂ | ⟨i₂, h₂, d₂⟩) he₂ heq
   · -- Two control edges into `i` both leave `i - 1`.

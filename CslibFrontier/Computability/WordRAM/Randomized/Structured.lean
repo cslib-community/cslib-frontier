@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Program.Randomized
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Randomized.Defs
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -372,8 +373,7 @@ theorem rand {dst src : Fin r} (hfit : Fits w (x.regs src))
     (hk : ∀ k : Fin (x.regs src + 1), P (x.set dst k.val)) :
     ExecRandWithin (B := B) w (.rand dst src) x P 1 1 := by
   refine ⟨_, .rand hfit, ?_, fun z hz => ?_⟩
-  · simpa only [Nat.add_zero] using
-      (ProbComp.isQueryBounded_unifFin (x.regs src)).bind fun _ => .pure _ 0
+  · exact (ProbComp.isQueryBounded_unifFin (x.regs src)).bind_pure
   · supp_cases hz with ⟨k, rfl⟩
     exact ⟨hk k, le_rfl⟩
 
@@ -389,8 +389,7 @@ theorem seq (h₁ : ExecRandWithin w c₁ x P T₁ R₁)
     obtain ⟨m₂, hm₂, hq₂, hsup₂⟩ := h₂ z₁.1 (hsup₁ z₁ hz₁).1
     exact hm₂.codeComp_eq.symm ▸ ⟨hm₂, hq₂, hsup₂⟩
   refine ⟨_, .seq hm₁ fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, fun z hz => ?_⟩
-  · refine OracleComp.IsCostBounded.bind_on_support hq₁ fun z₁ hz₁ => ?_
-    simpa only [Nat.add_zero] using (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
+  · exact OracleComp.IsCostBounded.bind_on_support hq₁ fun z₁ hz₁ => (hstep z₁ hz₁).2.1.bind_pure
   · supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
     exact ⟨((hstep z₁ hz₁).2.2 z₂ hz₂).1,
       Nat.add_le_add (hsup₁ z₁ hz₁).2 ((hstep z₁ hz₁).2.2 z₂ hz₂).2⟩
@@ -437,8 +436,7 @@ theorem loop_iter (hc : cond.Holds x)
     obtain ⟨ml, hml, hql, hsupl⟩ := hl z₁.1 (hsupb z₁ hz₁).1
     exact hml.codeComp_eq.symm ▸ ⟨hml, hql, hsupl⟩
   refine ⟨_, .loop_iter hc hmb fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, fun z hz => ?_⟩
-  · refine OracleComp.IsCostBounded.bind_on_support hqb fun z₁ hz₁ => ?_
-    simpa only [Nat.add_zero] using (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
+  · exact OracleComp.IsCostBounded.bind_on_support hqb fun z₁ hz₁ => (hstep z₁ hz₁).2.1.bind_pure
   · supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
     exact ⟨((hstep z₁ hz₁).2.2 z₂ hz₂).1,
       Nat.add_le_add_right (Nat.add_le_add (hsupb z₁ hz₁).2 ((hstep z₁ hz₁).2.2 z₂ hz₂).2) 2⟩

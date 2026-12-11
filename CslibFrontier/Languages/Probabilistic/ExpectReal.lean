@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Expect
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Real expectation on closed probabilistic programs
@@ -18,6 +19,7 @@ import CslibFrontier.Probability.PMF.SupportTsum
 Finite branching ensures finite support even for programs with infinite output types.
 Signed scores therefore admit linear expectation, the tower law and factorization on
 independent coordinates without summability hypotheses on the score.
+`expectReal_pi_coord` evaluates a score of a single coordinate using its marginal law.
 -/
 
 public section
@@ -63,9 +65,8 @@ theorem expectReal_eq_finset_sum {α : Type} (p : ProbComp α) (s : Finset α)
     p.expectReal f = ∑ a ∈ s, (p.eval a).toReal * f a := by
   unfold expectReal
   rw [expect_eq_finset_sum p s hs, expect_eq_finset_sum p s hs]
-  simp only [ENNReal.toReal_sum (fun a _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ a)
-    ENNReal.ofReal_ne_top), ENNReal.toReal_mul, ← Finset.sum_sub_distrib, ← mul_sub,
-    ofReal_sub_ofReal_neg]
+  ennreal_to_real
+  simp only [← Finset.sum_sub_distrib, ← mul_sub, ofReal_sub_ofReal_neg]
 
 /-- Real expectation is the mass-weighted sum of the signed scores. -/
 theorem expectReal_eq_tsum {α : Type} (p : ProbComp α) (f : α → ℝ) :
@@ -153,6 +154,13 @@ theorem expectReal_pi_prod :
       expectReal_pi_prod (fun j => programs j.succ) (fun j => score j.succ)]
     conv_lhs => arg 2; ext a; rw [mul_comm]
     rw [expectReal_mul_left, mul_comm]
+
+/-- A score depending on one coordinate of independent draws has its coordinate expectation. -/
+theorem expectReal_pi_coord {n : ℕ} {α : Fin n → Type} (programs : ∀ i, ProbComp (α i))
+    (i : Fin n) (score : α i → ℝ) :
+    expectReal (OracleComp.pi programs) (fun v => score (v i)) = (programs i).expectReal score := by
+  rw [← expectReal_map]
+  simp only [expectReal, expect, eval_map, eval_pi_eq_piFin, Probability.PMF.piFin_map_eval]
 
 /-- Real expectation distributes over pointwise addition. -/
 theorem expectReal_add {α : Type} (p : ProbComp α) (f g : α → ℝ) :

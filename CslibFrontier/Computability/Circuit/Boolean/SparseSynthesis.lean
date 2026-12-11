@@ -19,10 +19,10 @@ import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesisConstruction
 import CslibFrontier.Computability.Circuit.Complexity
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Analysis.Asymptotics.Basic
 import Mathlib.Data.Finset.Sort
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -355,8 +355,7 @@ private theorem exists_le_add_mul_of_mul_le (a b : ℕ) {ε : ℝ} (hε : 0 < ε
     have := (div_lt_iff₀ hε).mp hP
     linarith
   refine ⟨P, fun x y h => (mul_le_mul_iff_right₀ hP0).mp ?_⟩
-  have h' : (P : ℝ) * x ≤ (a * P + b) * y := by exact_mod_cast h
-  nlinarith [mul_le_mul_of_nonneg_right hb (by positivity : (0 : ℝ) ≤ y)]
+  cast_nlinarith [mul_le_mul_of_nonneg_right hb (by positivity : (0 : ℝ) ≤ y)]
 
 /-- **Sparse indicators.** For every `ε > 0` and all large `p`, the indicator of any set of at
 most `2 ^ p` of the `2 ^ (2 p)` inputs has a De Morgan circuit with at most `(1 + ε) 2 ^ p`
@@ -521,10 +520,7 @@ theorem lt_hammingDist_of_complexity_add_lt (ε : ℝ) (hε : 0 < ε) :
   have hcols : hammingDist (Function.swap f) (Function.swap g) ≤ 2 * p :=
     (hammingDist_le_card_fintype).trans (by simpa using hm)
   have hdist := hp₀ p hp m f g hrows hcols
-  have htri : (complexity interpretation f : ℝ) ≤ complexity interpretation g +
-      Nat.dist (complexity interpretation f) (complexity interpretation g) := by
-    exact_mod_cast Nat.dist_tri_right' _ _
-  linarith
+  cast_linarith [Nat.dist_tri_right' (complexity interpretation f) (complexity interpretation g)]
 
 /-- **Sparse changes are negligible for hard functions.** If `f p` and `g p` have `2 p` inputs,
 and eventually differ on at most `2 ^ p` inputs and in at most `2 p` outputs, and
@@ -670,12 +666,9 @@ theorem not_isLittleO_of_dist_complexity_le (b : ℕ → ℝ)
     (hb.and ((hsmall.def (show (0 : ℝ) < 1 / 32 by norm_num)).and (eventually_ge_atTop 4))).exists
   obtain ⟨f, hf, hlarge⟩ := exists_hammingDist_eq_le_dist_complexity hp
   have hcost := hbp f _ hf.le
-  have hlarge' : (2 : ℝ) ^ p ≤ 16 * (Nat.dist (complexity interpretation (single f))
-      (complexity interpretation (single fun _ : BitString (2 * p) => false)) : ℝ) := by
-    exact_mod_cast hlarge
   rw [Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 2 ^ p)] at hsmallp
   have hpos : (0 : ℝ) < 2 ^ p := by positivity
-  nlinarith [le_abs_self (b p), Real.norm_eq_abs (b p)]
+  cast_nlinarith [le_abs_self (b p), Real.norm_eq_abs (b p)]
 
 /-! ### Shattering -/
 

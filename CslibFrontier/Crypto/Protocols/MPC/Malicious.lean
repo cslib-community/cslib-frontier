@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 
@@ -679,13 +680,9 @@ theorem StatisticallyMaliciousSecure.computationallySecure {g : OutputGuarantee}
 private theorem toOuterMeasure_not_le_of_closeTo_support {α : Type u} {μ ν : PMF α} {ε : ℝ≥0∞}
     {P : α → Prop} (hclose : CloseTo μ ν ε) (hsupp : ∀ x ∈ ν.support, P x) :
     μ.toOuterMeasure {x | ¬ P x} ≤ ε := by
-  have hzero : ν.toOuterMeasure {x | ¬ P x} = 0 := by
-    rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro x
-    by_cases hx : x ∈ ν.support
-    · simp [hsupp x hx]
-    · rw [PMF.mem_support_iff, not_not] at hx
-      by_cases hmem : x ∈ ({x | ¬ P x} : Set α) <;> simp [hmem, hx]
+  have hzero : ν.toOuterMeasure {x | ¬ P x} = 0 :=
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support ν fun x hx hmem =>
+      hmem (hsupp x hx)
   simpa [hzero] using hclose {x | ¬ P x}
 
 /-- Under statistical output-delivery security with error `ε`, the real execution fails to deliver
