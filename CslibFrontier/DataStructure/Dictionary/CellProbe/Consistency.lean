@@ -17,10 +17,10 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Choose.Central
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -221,15 +221,14 @@ theorem sum_prob_not_isGoodSeg_le {Ω : Type*} [Fintype Ω]
     have hmul : (γ * m / 2) * (∑ i, ∑ ω, (p ω).toReal * badInd ω i) ≤ 2 * ((γ / 100) * (m * F)) :=
       calc (γ * m / 2) * (∑ i, ∑ ω, (p ω).toReal * badInd ω i)
           = ∑ ω, (p ω).toReal * (∑ i, (γ * m / 2) * badInd ω i) := by
-              rw [Finset.mul_sum]; simp_rw [Finset.mul_sum, mul_left_comm (γ * m / 2)]
-              exact Finset.sum_comm
+              sum_ring
         _ ≤ ∑ ω, (p ω).toReal * (2 * (T.nodeCost D initLen stride (opsOf ω) ℓ b : ℝ)) := by
               refine Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
               exact (Finset.sum_le_sum fun i _ => hpt (Nat.cast_nonneg _)).trans
                 (by exact_mod_cast (T.sum_card_segProbedCells_inter_badCells_le_two_mul_nodeCost
                   D initLen stride (opsOf ω) ℓ b))
         _ = 2 * (∑ ω, (p ω).toReal * (T.nodeCost D initLen stride (opsOf ω) ℓ b : ℝ)) := by
-              rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => by ring
+              sum_ring
         _ ≤ 2 * ((γ / 100) * (m * F)) := by rw [← hblock]; linarith
     have hpos : 0 < γ * m / 2 := by positivity
     nlinarith
@@ -237,8 +236,7 @@ theorem sum_prob_not_isGoodSeg_le {Ω : Type*} [Fintype Ω]
     have hmul : (m * t) * (∑ i, ∑ ω, (p ω).toReal * probeInd ω i) ≤ (1 / 16) * (m * F) * t :=
       calc (m * t) * (∑ i, ∑ ω, (p ω).toReal * probeInd ω i)
           = ∑ ω, (p ω).toReal * (∑ i, (m * t) * probeInd ω i) := by
-              rw [Finset.mul_sum]; simp_rw [Finset.mul_sum, mul_left_comm (m * t)]
-              exact Finset.sum_comm
+              sum_ring
         _ ≤ ∑ ω, (p ω).toReal * (T.nodeProbes D initLen stride (opsOf ω) (ℓ + 1) b : ℝ) := by
               refine Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
               exact (Finset.sum_le_sum fun i _ => hpt (Nat.cast_nonneg _)).trans
@@ -738,14 +736,12 @@ private theorem map_seedSeq_uniformOfFintype_hardKeyValSeed {U V n : ℕ}
   let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
-  let e : (((Fin (2 * n) ↪ Fin U) × (Fin U → Fin V)) × Equiv.Perm (Fin n)) ≃
+  let e : ((Fin (2 * n) ↪ Fin U) × (Fin U → Fin V) × Equiv.Perm (Fin n)) ≃
       HardKeyValSeed U V n :=
-    ⟨fun ⟨⟨k, kv⟩, d⟩ => ⟨k, kv, d⟩, fun s => ((s.keys, s.kv), s.delPerm),
-      fun ⟨⟨_, _⟩, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
-  rw [hdist, ← PMF.uniformOfFintype_map_equiv e, _root_.PMF.map_comp, ← PMF.uniformOfFintype_prod,
-    _root_.PMF.map_bind, ← PMF.uniformOfFintype_prod, _root_.PMF.bind_bind]
-  congr 1 with keys; congr 1 with kv
-  simp [_root_.PMF.map_comp, Function.comp_def, e]
+    ⟨fun ⟨k, kv, d⟩ => ⟨k, kv, d⟩, fun s => (s.keys, s.kv, s.delPerm),
+      fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
+  rw [hdist]
+  relabel_uniform e
 
 /-- Pushing `PMF.uniformOfFintype (HardKeyValSeed U V n)` forward by `HardKeyValSeed.ops` recovers
 `insertQueryDeleteDist U V n hU hV`. -/

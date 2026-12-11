@@ -10,15 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Tactic.PolyTime
@@ -286,7 +279,9 @@ private lemma posRepBits_neg_encodeSignVec {n : ℕ} {x : Fin n → Option Bool}
       simp only [nonzeroIndices, List.mem_filter, List.mem_range, i.isLt, true_and]
       obtain ⟨h0, _⟩ := getD_encodeSignVec n x i.val i.isLt
       rw [h0]
-      cases hxi : x i <;> simp_all
+      cases hxi : x i with
+      | none => exact absurd hxi hi
+      | some _ => rfl
     exact List.ne_nil_of_mem hmem
   have hhead_mem : (nonzeroIndices n (encodeSignVec n x)).headD 0 ∈
       nonzeroIndices n (encodeSignVec n x) := by
@@ -963,13 +958,21 @@ private theorem signBitsMap_polyTime {α : Type} {enc : α ↪ List Bool}
         if (u a).getD (2 * i) false then [true, g ((u a).getD (2 * i + 1) false)]
         else [false, false])
       enc encBits := by
-  apply ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' hn)
-  have hfst := ComputableInPolyTime.fst enc encUnary
-  have hsnd := ComputableInPolyTime.snd enc encUnary
-  have hget0 : ComputableInPolyTime (fun p : α × ℕ => (u p.1).getD (2 * p.2) false)
-      (encProd enc encUnary) encBool := by fun_prop
-  exact ComputableInPolyTime.ite hget0
-    ((ComputableInPolyTime.const true).bitsCons (hg.bitsCons (ComputableInPolyTime.const [])))
+  apply ComputableInPolyTime.flatMapToBitsWithInput (by fun_prop)
+  have heq : (fun p : α × ℕ =>
+      if (u p.1).getD (2 * p.2) false then [true, g ((u p.1).getD (2 * p.2 + 1) false)]
+      else [false, false]) =
+      (fun p : α × ℕ =>
+      if (u p.1).getD (2 * p.2) false then
+        if g ((u p.1).getD (2 * p.2 + 1) false) then [true, true] else [true, false]
+      else [false, false]) :=
+    funext fun p => by
+      cases (u p.1).getD (2 * p.2) false <;> cases g ((u p.1).getD (2 * p.2 + 1) false) <;> rfl
+  rw [heq]
+  exact ComputableInPolyTime.ite (by fun_prop)
+    (ComputableInPolyTime.ite hg
+      (ComputableInPolyTime.const [true, true])
+      (ComputableInPolyTime.const [true, false]))
     (ComputableInPolyTime.const [false, false])
 
 @[local fun_prop]
@@ -977,22 +980,16 @@ private theorem normSignBits_polyTime {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {u : α → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hu : ComputableInPolyTime u enc encBits) :
-    ComputableInPolyTime (fun a => normSignBits (n a) (u a)) enc encBits := by
-  unfold normSignBits
-  have hfst := ComputableInPolyTime.fst enc encUnary
-  have hsnd := ComputableInPolyTime.snd enc encUnary
-  exact signBitsMap_polyTime (g := id) hn hu (by fun_prop)
+    ComputableInPolyTime (fun a => normSignBits (n a) (u a)) enc encBits :=
+  signBitsMap_polyTime (g := id) hn hu (by fun_prop)
 
 @[local fun_prop]
 private theorem flipSignBits_polyTime {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {u : α → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hu : ComputableInPolyTime u enc encBits) :
-    ComputableInPolyTime (fun a => flipSignBits (n a) (u a)) enc encBits := by
-  unfold flipSignBits
-  have hfst := ComputableInPolyTime.fst enc encUnary
-  have hsnd := ComputableInPolyTime.snd enc encUnary
-  exact signBitsMap_polyTime (g := (!·)) hn hu (by fun_prop)
+    ComputableInPolyTime (fun a => flipSignBits (n a) (u a)) enc encBits :=
+  signBitsMap_polyTime (g := (!·)) hn hu (by fun_prop)
 
 @[local fun_prop]
 private theorem nonzeroIndices_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1000,9 +997,7 @@ private theorem nonzeroIndices_polyTime {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hu : ComputableInPolyTime u enc encBits) :
     ComputableInPolyTime (fun a => nonzeroIndices (n a) (u a)) enc (encList encUnary) := by
-  unfold nonzeroIndices
-  apply ComputableInPolyTime.filterWithInput (ComputableInPolyTime.unary_range' hn)
-  fun_prop
+  polytime [nonzeroIndices]
 
 @[local fun_prop]
 private theorem leadSignBits_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1044,12 +1039,13 @@ private theorem labelMagUnary_polyTime {α : Type} {enc : α ↪ List Bool}
       funext a
       cases evalCircuitOutputs (inst a).circuit (posRepBits ((inst a).dim + 2) (u a)) <;> rfl
     rw [heq]; fun_prop
-  have hval := computableInPolyTime_binaryValue_comp htail
+  have hbin := computableInPolyTime_binaryValue_comp htail
   have hraw : ComputableInPolyTime
       (fun a => 1 + binaryValue (evalCircuitOutputs (inst a).circuit
         (posRepBits ((inst a).dim + 2) (u a))).tail % ((inst a).dim + 1)) enc encNat :=
     ComputableInPolyTime.binary_add' (ComputableInPolyTime.const 1)
-      (ComputableInPolyTime.binary_mod' hval (by fun_prop))
+      (ComputableInPolyTime.binary_mod' hbin
+        (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
   exact ComputableInPolyTime.binary_min_unary' (by fun_prop) hraw
 
 @[local fun_prop]
@@ -1126,12 +1122,7 @@ private theorem flagSigns_polyTime {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => flagSigns (n a) (w a)) enc encBits := by
-  unfold flagSigns
-  have helse : ComputableInPolyTime (fun a => [true] ++ List.replicate (n a - 1) false)
-      enc encBits :=
-    (ComputableInPolyTime.const [true]).bitsAppend
-      ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop))
-  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) helse
+  polytime [flagSigns]
 
 @[local fun_prop]
 private theorem encodeFlagLists_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1141,32 +1132,13 @@ private theorem encodeFlagLists_polyTime {α : Type} {enc : α ↪ List Bool}
     (hps : ComputableInPolyTime ps enc (encList encNat))
     (hsgs : ComputableInPolyTime sgs enc encBits) :
     ComputableInPolyTime (fun a => encodeFlagLists (n a) (k a) (ps a) (sgs a)) enc encBits := by
-  unfold encodeFlagLists
-  have hzero : ComputableInPolyTime
-      (fun a => List.replicate (1 + chunkBits (n a) + n a * chunkBits (n a) + n a) false)
-      enc encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp (by fun_prop)
   have hchunks : ComputableInPolyTime
       (fun a => (List.range (n a)).flatMap fun i =>
-        binaryWord (chunkBits (n a)) ((ps a).getD i 0)) enc encBits := by
-    apply ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' hn)
-    have hps_i : ComputableInPolyTime (fun p : α × ℕ => (ps p.1).getD p.2 0)
-        (encProd enc encUnary) encNat :=
-      ComputableInPolyTime.listGetDWithInput (hps.comp (ComputableInPolyTime.fst enc encUnary))
-        (ComputableInPolyTime.snd enc encUnary) 0
-    exact binaryWord_polyTime
-      (chunkBits_polyTime (hn.comp (ComputableInPolyTime.fst enc encUnary))) hps_i
-  have hsall : ComputableInPolyTime
-      (fun a => (List.range (n a)).map fun i => (sgs a).getD i false) enc encBits := by
-    apply ComputableInPolyTime.listToBits.comp
-    apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
-    fun_prop
-  have hk_bin : ComputableInPolyTime k enc encNat := ComputableInPolyTime.unary_to_binary.comp hk
-  have hpre : ComputableInPolyTime
-      (fun a => [true] ++ binaryWord (chunkBits (n a)) (k a)) enc encBits :=
-    (ComputableInPolyTime.const [true]).bitsAppend
-      (binaryWord_polyTime (chunkBits_polyTime hn) hk_bin)
-  exact ComputableInPolyTime.ite (by fun_prop) hzero ((hpre.bitsAppend hchunks).bitsAppend hsall)
+        binaryWord (chunkBits (n a)) ((ps a).getD i 0)) enc encBits :=
+    ComputableInPolyTime.flatMapToBitsWithInput (by fun_prop)
+      (binaryWord_polyTime (by fun_prop) (by fun_prop))
+  unfold encodeFlagLists
+  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
 
 @[local fun_prop]
 private theorem flagVecBits_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1179,36 +1151,12 @@ private theorem flagVecBits_polyTime {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun a => flagVecBits (n a) (k a) (r a) (ps a) (sgs a))
       enc encBits := by
   unfold flagVecBits
-  apply ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' hn)
-  have hps_q : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => (ps p.1.1).getD p.2 0)
-      (encProd (encProd enc encUnary) encUnary) encNat :=
-    ComputableInPolyTime.listGetDWithInput
-      (hps.comp ((ComputableInPolyTime.fst enc encUnary).comp
-        (ComputableInPolyTime.fst (encProd enc encUnary) encUnary)))
-      (ComputableInPolyTime.snd (encProd enc encUnary) encUnary) 0
-  have hc_bin : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => p.1.2)
-      (encProd (encProd enc encUnary) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.snd enc encUnary).comp
-        (ComputableInPolyTime.fst (encProd enc encUnary) encUnary))
-  have hany : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        (List.range (r p.1 + 1)).any fun q => decide ((ps p.1).getD q 0 = p.2))
-      (encProd enc encUnary) encBool := by
-    apply ComputableInPolyTime.anyWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-    exact hps_q.decide_eq' hc_bin
-  have hlt : ComputableInPolyTime (fun p : α × ℕ => decide (p.2 < k p.1))
-      (encProd enc encUnary) encBool := by fun_prop
-  have hcond : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        decide (p.2 < k p.1) &&
-          (List.range (r p.1 + 1)).any fun q => decide ((ps p.1).getD q 0 = p.2))
-      (encProd enc encUnary) encBool := by fun_prop
-  have hget : ComputableInPolyTime (fun p : α × ℕ => (sgs p.1).getD p.2 false)
-      (encProd enc encUnary) encBool := by fun_prop
-  exact ComputableInPolyTime.ite hcond
-    ((ComputableInPolyTime.const true).bitsCons (hget.bitsCons (ComputableInPolyTime.const [])))
-    (ComputableInPolyTime.const [false, false])
+  refine ComputableInPolyTime.flatMapToBitsWithInput (by fun_prop) ?_
+  have _ := ComputableInPolyTime.anyWithInput
+    (test := fun (p : α × ℕ) (q : ℕ) => decide ((ps p.1).getD q 0 = p.2))
+    (by fun_prop : ComputableInPolyTime (fun p : α × ℕ => List.range (r p.1 + 1))
+      (encProd enc encUnary) (encList encUnary)) (by fun_prop)
+  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
 
 @[local fun_prop]
 private theorem flagMags_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1221,9 +1169,7 @@ private theorem flagMags_polyTime {α : Type} {enc : α ↪ List Bool}
     (hsgs : ComputableInPolyTime sgs enc encBits) :
     ComputableInPolyTime (fun a => flagMags (inst a) (n a) (k a) (ps a) (sgs a))
       enc (encList encUnary) := by
-  unfold flagMags
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hk)
-  fun_prop
+  polytime [flagMags]
 
 @[local fun_prop]
 private theorem flagLabSigns_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1236,10 +1182,7 @@ private theorem flagLabSigns_polyTime {α : Type} {enc : α ↪ List Bool}
     (hsgs : ComputableInPolyTime sgs enc encBits) :
     ComputableInPolyTime (fun a => flagLabSigns (inst a) (n a) (k a) (ps a) (sgs a))
       enc encBits := by
-  unfold flagLabSigns
-  apply ComputableInPolyTime.listToBits.comp
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hk)
-  fun_prop
+  polytime [flagLabSigns]
 
 @[local fun_prop]
 private theorem altSign_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1268,13 +1211,7 @@ private theorem altSkipRank_polyTime {α : Type} {enc : α ↪ List Bool}
     (hskip : ComputableInPolyTime skip enc encUnary)
     (hi : ComputableInPolyTime i enc encUnary) :
     ComputableInPolyTime (fun a => altSkipRank (k a) (mags a) (skip a) (i a)) enc encUnary := by
-  unfold altSkipRank
-  have hfilt : ComputableInPolyTime
-      (fun a => (List.range (k a)).filter fun j =>
-        decide (j ≠ skip a) && decide ((mags a).getD j 0 < (mags a).getD (i a) 0))
-      enc (encList encUnary) :=
-    ComputableInPolyTime.filterWithInput (ComputableInPolyTime.unary_range' hk) (by fun_prop)
-  fun_prop
+  polytime [altSkipRank]
 
 @[local fun_prop]
 private theorem isAltSkipping_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1285,42 +1222,7 @@ private theorem isAltSkipping_polyTime {α : Type} {enc : α ↪ List Bool}
     (hskip : ComputableInPolyTime skip enc encUnary) :
     ComputableInPolyTime (fun a => isAltSkipping startPos (k a) (mags a) (sgns a) (skip a))
       enc encBool := by
-  unfold isAltSkipping
-  apply ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' hk)
-  have hne : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        (sgns p.1).getD p.2 false ==
-          altSign startPos (altSkipRank (k p.1) (mags p.1) (skip p.1) p.2))
-      (encProd enc encUnary) encBool := by fun_prop
-  have hallj : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        (List.range (k p.1)).all fun j =>
-          if j == skip p.1 || j == p.2 then true
-          else decide ((mags p.1).getD p.2 0 ≠ (mags p.1).getD j 0))
-      (encProd enc encUnary) encBool := by
-    apply ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-    have hm_j : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => (mags q.1.1).getD q.2 0)
-        (encProd (encProd enc encUnary) encUnary) encUnary :=
-      ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-    have hm_i : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => (mags q.1.1).getD q.1.2 0)
-        (encProd (encProd enc encUnary) encUnary) encUnary :=
-      ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-    fun_prop
-  have hm_i : ComputableInPolyTime (fun p : α × ℕ => (mags p.1).getD p.2 0)
-      (encProd enc encUnary) encUnary :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-  have hpos : ComputableInPolyTime (fun p : α × ℕ => decide (0 < (mags p.1).getD p.2 0))
-      (encProd enc encUnary) encBool := by fun_prop
-  have hbody : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        decide (0 < (mags p.1).getD p.2 0) &&
-          ((List.range (k p.1)).all fun j =>
-            if j == skip p.1 || j == p.2 then true
-            else decide ((mags p.1).getD p.2 0 ≠ (mags p.1).getD j 0)) &&
-          ((sgns p.1).getD p.2 false ==
-            altSign startPos (altSkipRank (k p.1) (mags p.1) (skip p.1) p.2)))
-      (encProd enc encUnary) encBool := by fun_prop
-  exact ComputableInPolyTime.ite (by fun_prop) (ComputableInPolyTime.const true) hbody
+  polytime [isAltSkipping]
 
 @[local fun_prop]
 private theorem isValidFlagBits_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1328,51 +1230,7 @@ private theorem isValidFlagBits_polyTime {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => isValidFlagBits (n a) (w a)) enc encBool := by
-  unfold isValidFlagBits
-  have hk : ComputableInPolyTime (fun a => flagDim (n a) (w a)) enc encUnary := by fun_prop
-  have hps : ComputableInPolyTime (fun a => flagPerm (n a) (w a)) enc (encList encNat) := by
-    fun_prop
-  have hsgs : ComputableInPolyTime (fun a => flagSigns (n a) (w a)) enc encBits := by fun_prop
-  have hchk1 : ComputableInPolyTime
-      (fun a =>
-        (List.range (flagDim (n a) (w a))).all fun i =>
-          decide (min (n a) ((flagPerm (n a) (w a)).getD i 0) + 1 ≤ flagDim (n a) (w a)) &&
-          ((List.range i).all fun j =>
-            decide ((flagPerm (n a) (w a)).getD j 0 ≠ (flagPerm (n a) (w a)).getD i 0)))
-      enc encBool := by
-    apply ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' hk)
-    have hmin : ComputableInPolyTime
-        (fun p : α × ℕ => min (n p.1) ((flagPerm (n p.1) (w p.1)).getD p.2 0))
-        (encProd enc encUnary) encUnary :=
-      ComputableInPolyTime.binary_min_unary' (by fun_prop) (by fun_prop)
-    have hallj : ComputableInPolyTime
-        (fun p : α × ℕ =>
-          (List.range p.2).all fun j =>
-            decide ((flagPerm (n p.1) (w p.1)).getD j 0 ≠
-              (flagPerm (n p.1) (w p.1)).getD p.2 0))
-        (encProd enc encUnary) encBool :=
-      ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-        (ComputableInPolyTime.decide_ne (by fun_prop) (by fun_prop))
-    fun_prop
-  have hchk2 : ComputableInPolyTime
-      (fun a =>
-        (List.range (n a)).all fun i =>
-          if decide (i < flagDim (n a) (w a)) then true
-          else decide ((flagPerm (n a) (w a)).getD i 0 = 0) &&
-            !((flagSigns (n a) (w a)).getD i false))
-      enc encBool :=
-    ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' hn)
-      (ComputableInPolyTime.ite (by fun_prop) (ComputableInPolyTime.const true)
-        (ComputableInPolyTime.bool_and'
-          (ComputableInPolyTime.decide_eq' (by fun_prop) (ComputableInPolyTime.const 0))
-          (by fun_prop)))
-  have henc : ComputableInPolyTime
-      (fun a =>
-        w a == encodeFlagLists (n a) (flagDim (n a) (w a))
-          (flagPerm (n a) (w a)) (flagSigns (n a) (w a)))
-      enc encBool :=
-    bitsBeq_polyTime hw (encodeFlagLists_polyTime hn hk hps hsgs)
-  fun_prop
+  polytime [isValidFlagBits]
 
 @[local fun_prop]
 private theorem swapInList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1380,10 +1238,7 @@ private theorem swapInList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hl : ComputableInPolyTime l enc (encList encNat))
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (fun a => swapInList (l a) (r a)) enc (encList encNat) := by
-  unfold swapInList
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-    (ComputableInPolyTime.ite (by fun_prop) (by fun_prop)
-      (ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)))
+  polytime [swapInList]
 
 @[local fun_prop]
 private theorem flipBitAt_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1391,10 +1246,7 @@ private theorem flipBitAt_polyTime {α : Type} {enc : α ↪ List Bool}
     (hsgs : ComputableInPolyTime sgs enc encBits)
     (hpos : ComputableInPolyTime pos enc encUnary) :
     ComputableInPolyTime (fun a => flipBitAt (sgs a) (pos a)) enc encBits := by
-  unfold flipBitAt
-  exact ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-      (by fun_prop))
+  polytime [flipBitAt]
 
 @[local fun_prop]
 private theorem downPermList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1403,9 +1255,7 @@ private theorem downPermList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hk : ComputableInPolyTime k enc encUnary)
     (hps : ComputableInPolyTime ps enc (encList encNat)) :
     ComputableInPolyTime (fun a => downPermList (n a) (k a) (ps a)) enc (encList encNat) := by
-  unfold downPermList
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
-    (ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (ComputableInPolyTime.const 0))
+  polytime [downPermList]
 
 @[local fun_prop]
 private theorem downSignList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1414,9 +1264,7 @@ private theorem downSignList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hk : ComputableInPolyTime k enc encUnary)
     (hsgs : ComputableInPolyTime sgs enc encBits) :
     ComputableInPolyTime (fun a => downSignList (n a) (k a) (sgs a)) enc encBits := by
-  unfold downSignList
-  exact ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn) (by fun_prop))
+  polytime [downSignList]
 
 @[local fun_prop]
 private theorem upPermList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1426,11 +1274,10 @@ private theorem upPermList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hps : ComputableInPolyTime ps enc (encList encNat)) :
     ComputableInPolyTime (fun a => upPermList (n a) (k a) (ps a)) enc (encList encNat) := by
   unfold upPermList
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
+  exact ComputableInPolyTime.mapWithInput (by fun_prop)
     (ComputableInPolyTime.ite (by fun_prop) (by fun_prop)
       (ComputableInPolyTime.ite (by fun_prop)
-        (ComputableInPolyTime.unary_to_binary.comp
-          (hk.comp (ComputableInPolyTime.fst enc encUnary)))
+        (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
         (ComputableInPolyTime.const 0)))
 
 @[local fun_prop]
@@ -1441,10 +1288,7 @@ private theorem upSignList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hsgs : ComputableInPolyTime sgs enc encBits)
     (hpos : ComputableInPolyTime posAlt enc encBool) :
     ComputableInPolyTime (fun a => upSignList (n a) (k a) (sgs a) (posAlt a)) enc encBits := by
-  unfold upSignList
-  apply ComputableInPolyTime.listToBits.comp
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
-  fun_prop
+  polytime [upSignList]
 
 @[local fun_prop]
 private theorem tuckerRidgePort_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1457,37 +1301,12 @@ private theorem tuckerRidgePort_polyTime {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun a => tuckerRidgePort (n a) (k a) (ps a) (sgs a) (r a))
       enc (encList encBits) := by
   unfold tuckerRidgePort
-  have hswap : ComputableInPolyTime
-      (fun a => [encodeFlagLists (n a) (k a) (swapInList (ps a) (r a)) (sgs a)])
-      enc (encList encBits) := by fun_prop
-  have hdown : ComputableInPolyTime
-      (fun a => [encodeFlagLists (n a) (k a - 1) (downPermList (n a) (k a) (ps a))
-        (downSignList (n a) (k a) (sgs a))])
-      enc (encList encBits) := by fun_prop
-  have hp_last : ComputableInPolyTime (fun a => (ps a).getD (k a - 1) 0) enc encNat :=
-    ComputableInPolyTime.listGetDWithInput hps (by fun_prop) 0
-  have hbin : ComputableInPolyTime (fun a => k a - 1) enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have heq_last : ComputableInPolyTime (fun a => decide ((ps a).getD (k a - 1) 0 = k a - 1))
-      enc encBool :=
-    hp_last.decide_eq' hbin
-  have hmin_pos : ComputableInPolyTime (fun a => min (n a) ((ps a).getD (k a - 1) 0))
-      enc encUnary :=
-    ComputableInPolyTime.binary_min_unary' hn hp_last
-  have hflip : ComputableInPolyTime
-      (fun a => [encodeFlagLists (n a) (k a) (ps a)
-        (flipBitAt (sgs a) (min (n a) ((ps a).getD (k a - 1) 0)))])
-      enc (encList encBits) := by
-    have hbits : ComputableInPolyTime
-        (fun a => encodeFlagLists (n a) (k a) (ps a)
-          (flipBitAt (sgs a) (min (n a) ((ps a).getD (k a - 1) 0)))) enc encBits :=
-      encodeFlagLists_polyTime hn hk hps (flipBitAt_polyTime hsgs hmin_pos)
-    fun_prop
-  have h2le : ComputableInPolyTime (fun a => decide (2 ≤ k a)) enc encBool := by fun_prop
-  have hrk : ComputableInPolyTime (fun a => decide (r a + 1 < k a)) enc encBool := by fun_prop
-  have hbranch2 := ComputableInPolyTime.ite heq_last
-    (ComputableInPolyTime.ite h2le hdown (ComputableInPolyTime.const [])) hflip
-  exact ComputableInPolyTime.ite hrk hswap hbranch2
+  refine ComputableInPolyTime.ite (by fun_prop) (by fun_prop)
+    (ComputableInPolyTime.ite (by fun_prop)
+      (ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)) ?_)
+  have _ : ComputableInPolyTime (fun a => min (n a) ((ps a).getD (k a - 1) 0)) enc encUnary :=
+    ComputableInPolyTime.binary_min_unary' hn (by fun_prop)
+  fun_prop
 
 @[local fun_prop]
 private theorem upPortList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1500,118 +1319,25 @@ private theorem upPortList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hsgs : ComputableInPolyTime sgs enc encBits) :
     ComputableInPolyTime (fun a => upPortList (inst a) (n a) (k a) (ps a) (sgs a))
       enc (encList encBits) := by
-  unfold upPortList
-  have hmags := flagMags_polyTime hinst hn hk hps hsgs
-  have hlsgs := flagLabSigns_polyTime hinst hn hk hps hsgs
-  have hupPos := isAltSkipping_polyTime true hk hmags hlsgs hk
-  have hupNeg := isAltSkipping_polyTime false hk hmags hlsgs hk
-  have hcond : ComputableInPolyTime
-      (fun a => decide (k a < n a) &&
-        (isAltSkipping true (k a) (flagMags (inst a) (n a) (k a) (ps a) (sgs a))
-            (flagLabSigns (inst a) (n a) (k a) (ps a) (sgs a)) (k a) ||
-          isAltSkipping false (k a) (flagMags (inst a) (n a) (k a) (ps a) (sgs a))
-            (flagLabSigns (inst a) (n a) (k a) (ps a) (sgs a)) (k a)))
-      enc encBool := by fun_prop
-  have hbits : ComputableInPolyTime
-      (fun a =>
-        encodeFlagLists (n a) (k a + 1) (upPermList (n a) (k a) (ps a))
-          (upSignList (n a) (k a) (sgs a)
-            (isAltSkipping true (k a) (flagMags (inst a) (n a) (k a) (ps a) (sgs a))
-              (flagLabSigns (inst a) (n a) (k a) (ps a) (sgs a)) (k a))))
-      enc encBits := by fun_prop
-  have hval : ComputableInPolyTime
-      (fun a => [encodeFlagLists (n a) (k a + 1) (upPermList (n a) (k a) (ps a))
-        (upSignList (n a) (k a) (sgs a)
-          (isAltSkipping true (k a) (flagMags (inst a) (n a) (k a) (ps a) (sgs a))
-            (flagLabSigns (inst a) (n a) (k a) (ps a) (sgs a)) (k a)))])
-      enc (encList encBits) := by fun_prop
-  exact ComputableInPolyTime.ite hcond hval (ComputableInPolyTime.const [])
-
-private theorem flagFields_polyTime :
-    ComputableInPolyTime (fun p : OctahedralTuckerInstance × List Bool => p.1)
-        (encProd encOctahedralTucker encBits) encOctahedralTucker ∧
-    ComputableInPolyTime (fun p : OctahedralTuckerInstance × List Bool => p.1.dim + 2)
-        (encProd encOctahedralTucker encBits) encUnary ∧
-    ComputableInPolyTime (fun p : OctahedralTuckerInstance × List Bool => flagDim (p.1.dim + 2) p.2)
-        (encProd encOctahedralTucker encBits) encUnary ∧
-    ComputableInPolyTime (fun p : OctahedralTuckerInstance × List Bool =>
-        flagPerm (p.1.dim + 2) p.2)
-        (encProd encOctahedralTucker encBits) (encList encNat) ∧
-    ComputableInPolyTime (fun p : OctahedralTuckerInstance × List Bool =>
-        flagSigns (p.1.dim + 2) p.2)
-        (encProd encOctahedralTucker encBits) encBits :=
-  ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩
+  polytime [upPortList]
 
 @[local fun_prop]
 private theorem tuckerFlagPortsBits_polyTime :
     ComputableInPolyTime (fun p : OctahedralTuckerInstance × List Bool =>
       tuckerFlagPortsBits p.1 p.2) (encProd encOctahedralTucker encBits) (encList encBits) := by
-  unfold tuckerFlagPortsBits
-  obtain ⟨hinst, hn, hk, hps, hsgs⟩ := flagFields_polyTime
-  have hmags := flagMags_polyTime hinst hn hk hps hsgs
-  have hlsgs := flagLabSigns_polyTime hinst hn hk hps hsgs
-  have hridge : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool =>
-        let n := p.1.dim + 2
-        let k := flagDim n p.2
-        let ps := flagPerm n p.2
-        let sgs := flagSigns n p.2
-        let mags := flagMags p.1 n k ps sgs
-        let lsgs := flagLabSigns p.1 n k ps sgs
-        (List.range k).flatMap fun r =>
-          if isAltSkipping true k mags lsgs r then tuckerRidgePort n k ps sgs r else [])
-      (encProd encOctahedralTucker encBits) (encList encBits) := by
-    apply ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.unary_range' hk)
-    have hfst : ComputableInPolyTime
-        (fun q : (OctahedralTuckerInstance × List Bool) × ℕ => q.1)
-        (encProd (encProd encOctahedralTucker encBits) encUnary)
-        (encProd encOctahedralTucker encBits) :=
-      ComputableInPolyTime.fst (encProd encOctahedralTucker encBits) encUnary
-    have halt : ComputableInPolyTime
-        (fun q : (OctahedralTuckerInstance × List Bool) × ℕ =>
-          let n := q.1.1.dim + 2
-          let k := flagDim n q.1.2
-          let ps := flagPerm n q.1.2
-          let sgs := flagSigns n q.1.2
-          isAltSkipping true k (flagMags q.1.1 n k ps sgs) (flagLabSigns q.1.1 n k ps sgs) q.2)
-        (encProd (encProd encOctahedralTucker encBits) encUnary) encBool :=
-      isAltSkipping_polyTime true (hk.comp hfst) (hmags.comp hfst) (hlsgs.comp hfst)
-        (ComputableInPolyTime.snd (encProd encOctahedralTucker encBits) encUnary)
-    have hport := tuckerRidgePort_polyTime (hn.comp hfst) (hk.comp hfst)
-      (hps.comp hfst) (hsgs.comp hfst)
-      (ComputableInPolyTime.snd (encProd encOctahedralTucker encBits) encUnary)
-    exact ComputableInPolyTime.ite halt hport (ComputableInPolyTime.const [])
-  have hup := upPortList_polyTime hinst hn hk hps hsgs
-  have hboth : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool =>
-        ((List.range (flagDim (p.1.dim + 2) p.2)).flatMap fun r =>
-          if isAltSkipping true (flagDim (p.1.dim + 2) p.2)
-              (flagMags p.1 (p.1.dim + 2) (flagDim (p.1.dim + 2) p.2)
-                (flagPerm (p.1.dim + 2) p.2) (flagSigns (p.1.dim + 2) p.2))
-              (flagLabSigns p.1 (p.1.dim + 2) (flagDim (p.1.dim + 2) p.2)
-                (flagPerm (p.1.dim + 2) p.2) (flagSigns (p.1.dim + 2) p.2)) r then
-            tuckerRidgePort (p.1.dim + 2) (flagDim (p.1.dim + 2) p.2)
-              (flagPerm (p.1.dim + 2) p.2) (flagSigns (p.1.dim + 2) p.2) r
-          else []) ++
-          upPortList p.1 (p.1.dim + 2) (flagDim (p.1.dim + 2) p.2)
-            (flagPerm (p.1.dim + 2) p.2) (flagSigns (p.1.dim + 2) p.2))
-      (encProd encOctahedralTucker encBits) (encList encBits) := by fun_prop
-  exact ComputableInPolyTime.ite (by fun_prop) (ComputableInPolyTime.const []) hboth
+  polytime [tuckerFlagPortsBits]
 
 private theorem computableInPolyTime_tuckerVertexWidth :
     ComputableInPolyTime tuckerVertexWidth encOctahedralTucker encUnary := by
-  unfold tuckerVertexWidth
-  fun_prop
+  polytime [tuckerVertexWidth]
 
 private theorem computableInPolyTime_tuckerN₁ :
     ComputableInPolyTime tuckerN₁ (encProd encOctahedralTucker encBits) encBits := by
-  unfold tuckerN₁
-  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
+  polytime [tuckerN₁]
 
 private theorem computableInPolyTime_tuckerN₂ :
     ComputableInPolyTime tuckerN₂ (encProd encOctahedralTucker encBits) encBits := by
-  unfold tuckerN₂
-  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
+  polytime [tuckerN₂]
 
 @[local fun_prop]
 private theorem tuckerCompPairs_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1624,39 +1350,11 @@ private theorem tuckerCompPairs_polyTime {α : Type} {enc : α ↪ List Bool}
     (hsgs : ComputableInPolyTime sgs enc encBits) :
     ComputableInPolyTime (fun a => tuckerCompPairs (inst a) (n a) (k a) (ps a) (sgs a))
       enc (encList (encProd encUnary encUnary)) := by
-  unfold tuckerCompPairs
-  apply ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.unary_range' hk)
-  have hfst : ComputableInPolyTime (fun q : α × ℕ => q.1) (encProd enc encUnary) enc :=
-    ComputableInPolyTime.fst enc encUnary
-  have hfilt : ComputableInPolyTime
-      (fun q : α × ℕ =>
-        (List.range (k q.1)).filter fun b =>
-          decide (q.2 < b) &&
-            ((flagMags (inst q.1) (n q.1) (k q.1) (ps q.1) (sgs q.1)).getD q.2 0 ==
-              (flagMags (inst q.1) (n q.1) (k q.1) (ps q.1) (sgs q.1)).getD b 0) &&
-            ((flagLabSigns (inst q.1) (n q.1) (k q.1) (ps q.1) (sgs q.1)).getD q.2 false !=
-              (flagLabSigns (inst q.1) (n q.1) (k q.1) (ps q.1) (sgs q.1)).getD b false))
-      (encProd enc encUnary) (encList encUnary) :=
-    ComputableInPolyTime.filterWithInput (ComputableInPolyTime.unary_range' (hk.comp hfst))
-      (by fun_prop)
-  exact ComputableInPolyTime.mapWithInput hfilt (by fun_prop)
+  polytime [tuckerCompPairs]
 
 private theorem computableInPolyTime_tuckerExtractSolution :
     ComputableInPolyTime tuckerExtractSolution (encProd encOctahedralTucker encBits) encBits := by
-  unfold tuckerExtractSolution
-  obtain ⟨hinst, hn, hk, hps, hsgs⟩ := flagFields_polyTime
-  have hpairs := tuckerCompPairs_polyTime hinst hn hk hps hsgs
-  have hab : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool =>
-        (tuckerCompPairs p.1 (p.1.dim + 2) (flagDim (p.1.dim + 2) p.2)
-          (flagPerm (p.1.dim + 2) p.2) (flagSigns (p.1.dim + 2) p.2)).getD 0 (0, 0))
-      (encProd encOctahedralTucker encBits) (encProd encUnary encUnary) :=
-    ComputableInPolyTime.listGetDWithInput hpairs (ComputableInPolyTime.const 0) (0, 0)
-  have h1 := flagVecBits_polyTime hn hk (ComputableInPolyTime.fst encUnary encUnary |>.comp hab)
-    hps hsgs
-  have h2 := flagVecBits_polyTime hn hk (ComputableInPolyTime.snd encUnary encUnary |>.comp hab)
-    hps hsgs
-  exact h1.bitsAppend h2
+  polytime [tuckerExtractSolution]
 
 /-! ### Bit-encoding roundtrip, `PreservesWidth`, and `TuckerVertex` equivalence -/
 
@@ -1680,10 +1378,11 @@ private lemma take_drop_flatMap_const {α : Type*} (m b : ℕ) (f : ℕ → List
         List.length_range]
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
     rcases Nat.lt_succ_iff_lt_or_eq.1 hi with him | rfl
-    · have hle : i * b ≤ ((List.range m).flatMap f).length := by rw [hpre_len]; nlinarith
+    · have hle : i * b ≤ ((List.range m).flatMap f).length :=
+        hpre_len.symm ▸ Nat.mul_le_mul_right b him.le
       rw [List.drop_append_of_le_length hle]
       have hblen : b ≤ (((List.range m).flatMap f).drop (i * b)).length := by
-        have hmb : i * b + b ≤ m * b := by nlinarith
+        have hmb : i * b + b ≤ m * b := Nat.add_one_mul i b ▸ Nat.mul_le_mul_right b him
         rw [List.length_drop, hpre_len]
         omega
       rw [List.take_append_of_le_length hblen]
@@ -1987,10 +1686,10 @@ private lemma flagPerm_encodeFlagLists {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ 
           by omega, List.nil_append]
       have hblen : b ≤ (((List.range n).flatMap fun j =>
           binaryWord b (ps.getD j 0)).drop (i * b)).length := by
-        have hni : i * b + b ≤ n * b := by nlinarith
+        have hni : i * b + b ≤ n * b := Nat.add_one_mul i b ▸ Nat.mul_le_mul_right b hi_n
         rw [List.length_drop, hchunks_len]
         omega
-      rw [List.drop_append_of_le_length (by rw [hchunks_len]; nlinarith),
+      rw [List.drop_append_of_le_length (hchunks_len.symm ▸ Nat.mul_le_mul_right b hi_n.le),
         List.take_append_of_le_length hblen]
       exact take_drop_flatMap_const n b _
         (fun j hj => length_binaryWord ((hps_lt j hj).trans_lt (lt_two_pow_chunkBits n))) i hi_n
@@ -3174,20 +2873,23 @@ private lemma upPortList_eq_encode (inst : OctahedralTuckerInstance)
   · have hnot : ¬ (v.m + 1 < inst.dim + 2) := hlt
     simp only [hnot, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
 
+private abbrev vertexRidgePortStep (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (r : ℕ) : List (List Bool) :=
+  if _ : r < v.m + 1 then
+    if isAltSkipping true (v.m + 1)
+        (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+          (sgsOfSgn (inst.dim + 2) v.sgn))
+        (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+          (sgsOfSgn (inst.dim + 2) v.sgn)) r then
+      tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+        (sgsOfSgn (inst.dim + 2) v.sgn) r
+    else []
+  else []
+
 private lemma tuckerFlagPortsBits_eq_app (inst : OctahedralTuckerInstance)
     (v : TuckerVertex (inst.dim + 2)) :
     tuckerFlagPortsBits inst (encodeTuckerVertex v) =
-      ((List.range (v.m + 1)).flatMap fun r =>
-        if _ : r < v.m + 1 then
-          if isAltSkipping true (v.m + 1)
-              (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn))
-              (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-            tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn) r
-          else []
-        else []) ++
+      (List.range (v.m + 1)).flatMap (vertexRidgePortStep inst v) ++
         upPortList inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
           (sgsOfSgn (inst.dim + 2) v.sgn) := by
   simp only [tuckerFlagPortsBits, isValidFlagBits_encodeTuckerVertex, Bool.not_true,
@@ -3250,17 +2952,7 @@ private lemma flatMap_length_eq_filter_length {α : Type} {β : Type} (l : List 
 open Classical in
 private lemma tuckerRidgePorts_length_eq_card_of_pos (inst : OctahedralTuckerInstance)
     (v : TuckerVertex (inst.dim + 2)) (hm_pos : 1 ≤ v.m) :
-    ((List.range (v.m + 1)).flatMap fun r =>
-      if _ : r < v.m + 1 then
-        if isAltSkipping true (v.m + 1)
-            (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn))
-            (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-          tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-            (sgsOfSgn (inst.dim + 2) v.sgn) r
-        else []
-      else []).length =
+    ((List.range (v.m + 1)).flatMap (vertexRidgePortStep inst v)).length =
     (Finset.univ.filter fun r : Fin (v.m + 1) =>
       IsAltSeq true (vertexFlagLam inst v ∘ r.succAbove)).card := by
   let p : ℕ → Bool := fun r =>
@@ -3270,7 +2962,7 @@ private lemma tuckerRidgePorts_length_eq_card_of_pos (inst : OctahedralTuckerIns
   refine (flatMap_length_eq_filter_length (List.range (v.m + 1)) _ p fun r hr => ?_).trans
     (list_filter_range_length_eq_finset_card p _ fun r => ?_)
   · rw [List.mem_range] at hr
-    simp only [p, hr, ↓reduceDIte, isAltSkipping_succAbove_eq_decide inst v hr]
+    simp only [p, vertexRidgePortStep, hr, ↓reduceDIte, isAltSkipping_succAbove_eq_decide inst v hr]
     split_ifs
     · rw [show tuckerRidgePort _ _ _ _ r = tuckerRidgePort _ _ _ _ (⟨r, hr⟩ : Fin (v.m + 1)).val
           from rfl, tuckerRidgePort_eq_encode]
@@ -3281,53 +2973,36 @@ private lemma tuckerRidgePorts_length_eq_card_of_pos (inst : OctahedralTuckerIns
     · rfl
   · simp only [p, r.isLt, ↓reduceDIte, decide_eq_true_eq, Fin.eta]
 
+private lemma vertexRidgePorts_eq_nil_of_zero (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (hm0 : v.m = 0) :
+    (List.range (v.m + 1)).flatMap (vertexRidgePortStep inst v) = [] := by
+  have hport0 : tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+      (sgsOfSgn (inst.dim + 2) v.sgn) (⟨0, by omega⟩ : Fin (v.m + 1)).val = [] := by
+    rw [tuckerRidgePort_eq_encode]
+    have hlast : v.perm (Fin.last v.m) = Fin.last v.m := Fin.ext (by
+      have := (v.perm (Fin.last v.m)).isLt
+      simp only [Fin.val_last]
+      omega)
+    simp only [show ¬ ((⟨0, by omega⟩ : Fin (v.m + 1)).val < v.m) by simp [hm0],
+      ↓reduceDIte, hlast, show ¬ (1 ≤ v.m) by omega]
+  have hr1 : List.range (v.m + 1) = [0] := by rw [hm0]; rfl
+  rw [hr1, List.flatMap_singleton]
+  dsimp only [vertexRidgePortStep]
+  simp only [show 0 < v.m + 1 by omega, ↓reduceDIte]
+  change (if _ then tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _
+      (⟨0, by omega⟩ : Fin (v.m + 1)).val else []) = []
+  rw [hport0]
+  split_ifs <;> rfl
+
 open Classical in
 private lemma tuckerRidgePorts_length_le_card (inst : OctahedralTuckerInstance)
     (v : TuckerVertex (inst.dim + 2)) :
-    ((List.range (v.m + 1)).flatMap fun r =>
-      if _ : r < v.m + 1 then
-        if isAltSkipping true (v.m + 1)
-            (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn))
-            (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-          tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-            (sgsOfSgn (inst.dim + 2) v.sgn) r
-        else []
-      else []).length ≤
+    ((List.range (v.m + 1)).flatMap (vertexRidgePortStep inst v)).length ≤
     (Finset.univ.filter fun r : Fin (v.m + 1) =>
       IsAltSeq true (vertexFlagLam inst v ∘ r.succAbove)).card := by
   by_cases hm : 1 ≤ v.m
   · exact (tuckerRidgePorts_length_eq_card_of_pos inst v hm).le
-  · have hm0 : v.m = 0 := by omega
-    have hport0 : tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-        (sgsOfSgn (inst.dim + 2) v.sgn) (⟨0, by omega⟩ : Fin (v.m + 1)).val = [] := by
-      rw [tuckerRidgePort_eq_encode]
-      have hlast : v.perm (Fin.last v.m) = Fin.last v.m := Fin.ext (by
-        have := (v.perm (Fin.last v.m)).isLt
-        simp only [Fin.val_last]
-        omega)
-      simp only [show ¬ ((⟨0, by omega⟩ : Fin (v.m + 1)).val < v.m) by simp [hm0],
-        ↓reduceDIte, hlast, hm]
-    have hnil : ((List.range (v.m + 1)).flatMap fun r =>
-        if _ : r < v.m + 1 then
-          if isAltSkipping true (v.m + 1)
-              (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn))
-              (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-            tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn) r
-          else []
-        else []) = [] := by
-      have hr1 : List.range (v.m + 1) = [0] := by rw [hm0]; rfl
-      rw [hr1, List.flatMap_singleton]
-      simp only [show 0 < v.m + 1 by omega, ↓reduceDIte]
-      change (if _ then tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _
-          (⟨0, by omega⟩ : Fin (v.m + 1)).val else []) = []
-      rw [hport0]
-      split_ifs <;> rfl
-    rw [hnil]
+  · rw [vertexRidgePorts_eq_nil_of_zero inst v (by omega)]
     exact Nat.zero_le _
 
 open Classical in
@@ -3396,7 +3071,7 @@ private lemma mem_tuckerFlagPortsBits_iff (inst : OctahedralTuckerInstance)
   · rintro (hu | hu)
     · simp only [List.mem_flatMap, List.mem_range] at hu
       obtain ⟨r, hr, hru⟩ := hu
-      simp only [hr, ↓reduceDIte] at hru
+      simp only [vertexRidgePortStep, hr, ↓reduceDIte] at hru
       split_ifs at hru with halt
       · rw [isAltSkipping_iff_succAbove inst v ⟨r, hr⟩] at halt
         rw [show tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _ r =
@@ -3421,22 +3096,12 @@ private lemma mem_tuckerFlagPortsBits_iff (inst : OctahedralTuckerInstance)
   · have hmem_ridge (r : Fin (v.m + 1)) (halt : IsAltSeq true (vertexFlagLam inst v ∘ r.succAbove))
         (hu : u ∈ tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
           (sgsOfSgn (inst.dim + 2) v.sgn) r.val) :
-        u ∈ (List.range (v.m + 1)).flatMap (fun r =>
-          if _ : r < v.m + 1 then
-            if isAltSkipping true (v.m + 1)
-                (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn))
-                (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-              tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn) r
-            else []
-          else []) := by
+        u ∈ (List.range (v.m + 1)).flatMap (vertexRidgePortStep inst v) := by
       simp only [List.mem_flatMap, List.mem_range]
       refine ⟨r.val, r.isLt, ?_⟩
       have hs : isAltSkipping true (v.m + 1) _ _ r.val = true :=
         (isAltSkipping_iff_succAbove inst v r).2 halt
-      simp only [r.isLt, ↓reduceDIte, hs, ↓reduceIte]
+      simp only [vertexRidgePortStep, r.isLt, ↓reduceDIte, hs, ↓reduceIte]
       exact hu
     rintro (⟨r, halt, rfl⟩ | ⟨hne, halt, rfl⟩ | ⟨hm, hlast, halt, rfl⟩ | ⟨hlt, hor, rfl⟩)
     · refine Or.inl (hmem_ridge r.castSucc halt ?_)
@@ -3575,29 +3240,9 @@ private lemma tuckerRidgePort_disj {n : ℕ} (v : TuckerVertex n) {a b : ℕ}
 open Classical in
 private lemma tuckerRidgePorts_nodup (inst : OctahedralTuckerInstance)
     (v : TuckerVertex (inst.dim + 2)) :
-    ((List.range (v.m + 1)).flatMap fun r =>
-      if _ : r < v.m + 1 then
-        if isAltSkipping true (v.m + 1)
-            (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn))
-            (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-          tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-            (sgsOfSgn (inst.dim + 2) v.sgn) r
-        else []
-      else []).Nodup := by
+    ((List.range (v.m + 1)).flatMap (vertexRidgePortStep inst v)).Nodup := by
   have hgen : ∀ l : List ℕ, l.Nodup → (∀ r ∈ l, r < v.m + 1) →
-      (l.flatMap fun r =>
-        if _ : r < v.m + 1 then
-          if isAltSkipping true (v.m + 1)
-              (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn))
-              (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-            tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn) r
-          else []
-        else []).Nodup := by
+      (l.flatMap (vertexRidgePortStep inst v)).Nodup := by
     intro l hnod hlt
     induction l with
     | nil => simp
@@ -3606,7 +3251,8 @@ private lemma tuckerRidgePorts_nodup (inst : OctahedralTuckerInstance)
       simp only [List.flatMap_cons, List.nodup_append]
       have ha_lt := hlt a (by simp)
       refine ⟨?_, ih hnod.2 fun b hb => hlt b (by simp [hb]), ?_⟩
-      · split_ifs
+      · dsimp only [vertexRidgePortStep]
+        split_ifs
         · rw [show tuckerRidgePort _ _ _ _ a =
               tuckerRidgePort _ _ _ _ (⟨a, ha_lt⟩ : Fin (v.m + 1)).val from rfl,
             tuckerRidgePort_eq_encode]
@@ -3614,12 +3260,12 @@ private lemma tuckerRidgePorts_nodup (inst : OctahedralTuckerInstance)
         · simp
       · intro x hx1 y hx2 hxy
         subst hxy
-        simp only [ha_lt, ↓reduceDIte] at hx1
+        simp only [vertexRidgePortStep, ha_lt, ↓reduceDIte] at hx1
         split_ifs at hx1
         · simp only [List.mem_flatMap] at hx2
           obtain ⟨b, hb, hbx⟩ := hx2
           have hb_lt := hlt b (by simp [hb])
-          simp only [hb_lt, ↓reduceDIte] at hbx
+          simp only [vertexRidgePortStep, hb_lt, ↓reduceDIte] at hbx
           split_ifs at hbx
           · exact tuckerRidgePort_disj v ha_lt hb_lt (fun h => hnod.1 (h ▸ hb)) x hx1 hbx
           · exact absurd hbx List.not_mem_nil
@@ -3642,7 +3288,7 @@ private lemma tuckerFlagPortsBits_nodup (inst : OctahedralTuckerInstance) (w : L
         subst hx2
         simp only [List.mem_flatMap, List.mem_range] at hx1
         obtain ⟨r, hr, hrx⟩ := hx1
-        simp only [hr, ↓reduceDIte] at hrx
+        simp only [vertexRidgePortStep, hr, ↓reduceDIte] at hrx
         split_ifs at hrx
         · rw [show tuckerRidgePort _ _ _ _ r =
               tuckerRidgePort _ _ _ _ (⟨r, hr⟩ : Fin (v.m + 1)).val from rfl,
@@ -3925,31 +3571,8 @@ private theorem root_hasOddDegree (inst : OctahedralTuckerInstance) :
     hasOddDegree tuckerN₁ tuckerN₂ inst (zeroVertex (tuckerVertexWidth inst)) = true := by
   rw [hasOddDegree_iff_odd_length, zeroVertex_eq_encodeTuckerVertex, tuckerFlagPortsBits_eq_app]
   let v := rootTuckerVertex (inst.dim + 2) (by omega)
-  have hridge : ((List.range (v.m + 1)).flatMap fun r =>
-      if _ : r < v.m + 1 then
-        if isAltSkipping true (v.m + 1)
-            (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn))
-            (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-          tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-            (sgsOfSgn (inst.dim + 2) v.sgn) r
-        else []
-      else []) = [] := by
-    have hport : tuckerRidgePort (inst.dim + 2) (v.m + 1)
-        (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn)
-        (0 : Fin (v.m + 1)).val = [] := by
-      rw [tuckerRidgePort_eq_encode]
-      have h0_lt : ¬ ((0 : Fin (v.m + 1)).val < v.m) := by simp [v, rootTuckerVertex]
-      have hlast : v.perm (Fin.last v.m) = Fin.last v.m := rfl
-      have hm0 : ¬ (1 ≤ v.m) := by simp [v, rootTuckerVertex]
-      simp only [h0_lt, ↓reduceDIte, hlast, hm0]
-    change tuckerRidgePort (inst.dim + 2) 1
-      (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn) 0 = [] at hport
-    rw [show v.m + 1 = 1 from rfl, List.range_one, List.flatMap_singleton]
-    have h01 : (0 : ℕ) < 1 := Nat.zero_lt_one
-    simp only [h01, ↓reduceDIte, hport]
-    split_ifs <;> rfl
+  have hridge : (List.range (v.m + 1)).flatMap (vertexRidgePortStep inst v) = [] :=
+    vertexRidgePorts_eq_nil_of_zero inst v rfl
   rw [hridge, List.nil_append, upPortList_eq_encode]
   have hlt : v.m + 1 < inst.dim + 2 := by simp [v, rootTuckerVertex]
   have hor : IsAltSeq true (vertexFlagLam inst v) ∨ IsAltSeq false (vertexFlagLam inst v) := by
@@ -4027,9 +3650,12 @@ private lemma tuckerCompPairs_ne_nil_of_odd_ports (inst : OctahedralTuckerInstan
       · rw [flagLabSigns_getD, flagLabSigns_getD]
         simp only [a.isLt, b.isLt, ↓reduceDIte, Fin.eta]
         have ha0 := vertexFlagLam_ne_zero inst v a
-        cases ha_pos : decide (0 < vertexFlagLam inst v a) <;>
-          cases hb_pos : decide (0 < vertexFlagLam inst v b) <;>
-          simp_all <;> omega
+        by_cases ha_pos : 0 < vertexFlagLam inst v a <;>
+          by_cases hb_pos : 0 < vertexFlagLam inst v b
+        · omega
+        · simp only [ha_pos, hb_pos, decide_true, decide_false, Bool.bne_false]
+        · simp only [ha_pos, hb_pos, decide_true, decide_false, Bool.bne_true, Bool.not_false]
+        · omega
     rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne_r) with hlt | hlt
     · exact List.ne_nil_of_mem (hp_mem r₁ r₂ hlt hsum) hemp
     · exact List.ne_nil_of_mem (hp_mem r₂ r₁ hlt (by omega)) hemp
@@ -4053,7 +3679,7 @@ private lemma tuckerCompPairs_ne_nil_of_odd_ports (inst : OctahedralTuckerInstan
       have hnf : ¬ IsAltSeq false (vertexFlagLam inst v) := fun hn => hor (Or.inr hn)
       simp only [hnp, hnf, ↓reduceIte] at hmod
       omega
-  · have heq_n : v.m + 1 = inst.dim + 2 := by have := v.hm; omega
+  · have heq_n : v.m + 1 = inst.dim + 2 := Nat.le_antisymm v.hm (not_lt.mp hlt)
     have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp => by
       have := isAltSeq_length_le_bound inst v true hp
       omega
@@ -4171,19 +3797,7 @@ private def verifyTucker (p : OctahedralTuckerInstance × List Bool) : Bool :=
 
 private theorem verifyTucker_polyTime :
     ComputableInPolyTime verifyTucker (encProd encOctahedralTucker encBits) encBool := by
-  unfold verifyTucker
-  have hsub : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool =>
-        (List.range (p.1.dim + 2)).all fun i =>
-          if (p.2.take (2 * (p.1.dim + 2))).getD (2 * i) false then
-            (p.2.drop (2 * (p.1.dim + 2))).getD (2 * i) false &&
-              ((p.2.take (2 * (p.1.dim + 2))).getD (2 * i + 1) false ==
-                (p.2.drop (2 * (p.1.dim + 2))).getD (2 * i + 1) false)
-          else true)
-      (encProd encOctahedralTucker encBits) encBool := by
-    apply ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-    exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (ComputableInPolyTime.const true)
-  fun_prop
+  polytime [verifyTucker]
 
 private lemma decodeSignVec_ne_none_iff (n : ℕ) (u : List Bool) :
     decodeSignVec n u ≠ (fun _ => none) ↔ (nonzeroIndices n u).length ≠ 0 := by

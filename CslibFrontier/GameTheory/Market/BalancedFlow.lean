@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 public import Cslib.Algorithms.Lean.Query.FreeM
 import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1537,10 +1538,7 @@ private theorem sum_sq_le_of_upper_tail_le {γ γ' : I → ℝ} (hγ_nn : ∀ i,
         exact Finset.mem_image.2 ⟨g i, Finset.mem_erase.2 ⟨hgi_gt.ne',
           Finset.mem_filter.2 ⟨Finset.mem_image_of_mem g (Finset.mem_univ i), hm_pos.trans hgi_gt⟩⟩,
           by simp [g₁, hgi_ge]⟩
-      have := (Finset.card_le_card hsub).trans Finset.card_image_le
-      have := Finset.card_erase_of_mem hm_mem
-      have := Finset.card_pos.2 hSne
-      omega
+      finset_card
     have hih := ih _ hcard_lt g₁ rfl (fun i => by dsimp only [g₁]; split_ifs <;> linarith [hg i])
       fun c hc => by simpa only [hpos_iff _ hc] using htail_g (c + m) (by linarith)
     have hsplit : ∑ i : I, g i * (γ' i - γ i) =
@@ -3215,13 +3213,11 @@ theorem exists_rat_price_of_isTightSet [DecidableEq I] [DecidableEq G] {M : Line
   have hq_real : (q : ℝ) = p g := by
     simp only [q, Rat.cast_div, Rat.cast_natCast]
     exact (div_eq_iff (Nat.cast_ne_zero.2 d.den_pos.ne')).2 (by linarith [d.price_eq g hgC])
+  have hCS : C.card ≤ S.card := by finset_card
   have hc_le_S : d.den ≤ S.card * U ^ (S.card - 1) :=
-    d.den_le.trans (Nat.mul_le_mul (Finset.card_le_card (Finset.filter_subset _ _))
-      (Nat.pow_le_pow_right d.U_pos
-        (Nat.sub_le_sub_right (Finset.card_le_card (Finset.filter_subset _ _)) 1)))
+    d.den_le.trans (Nat.mul_le_mul hCS (Nat.pow_le_pow_right d.U_pos (Nat.sub_le_sub_right hCS 1)))
   have hc_le_n : S.card * U ^ (S.card - 1) ≤ Fintype.card G * U ^ Fintype.card G :=
-    Nat.mul_le_mul (Finset.card_le_univ S)
-      (Nat.pow_le_pow_right d.U_pos (by have := Finset.card_le_univ S; omega))
+    Nat.mul_le_mul (Finset.card_le_univ S) (Nat.pow_le_pow_right d.U_pos (by finset_card))
   exact ⟨q, hq_real, (rat_div_nat_bounds d.den_pos).1.trans hc_le_S,
     ((rat_div_nat_bounds d.den_pos).1.trans hc_le_S).trans hc_le_n⟩
 

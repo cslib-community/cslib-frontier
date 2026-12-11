@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Sum
 
 /-!
@@ -175,9 +176,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
       rw [hw_prod yA, hnorm_sq, h1, ← Complex.re_ofReal_mul]
       congr 1
       dsimp only [YP, Ecut]
-      rw [star_sum, Finset.sum_mul_sum, ← Fintype.sum_prod_type', Complex.ofReal_mul,
-        Finset.mul_sum]
-      exact Finset.sum_congr rfl fun p _ => by rw [star_mul']; ring
+      sum_ring [star_sum, Fintype.sum_prod_type, Complex.ofReal_mul, star_mul']
     rw [hstep1]
     simp_rw [← Complex.re_sum]
     rw [Finset.sum_comm, Complex.re_sum, Complex.re_sum]
@@ -206,8 +205,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
     have hmul_sum : (∑ x : ((Ecut → Bool) × (Ecut → Bool)) × Bool,
         α_coef * realCutLeft A_pair a x * realCutRight B_pair x b) =
         α_coef * (realCutLeft A_pair * realCutRight B_pair) a b := by
-      rw [Matrix.mul_apply, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      sum_ring [Matrix.mul_apply]
     rw [hmul_sum, realCutLeft_mul_realCutRight_apply, ← hprob_re]
 
 open Classical in

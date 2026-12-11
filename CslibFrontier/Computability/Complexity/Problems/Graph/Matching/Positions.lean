@@ -114,9 +114,9 @@ theorem exists_getD_edgeList_of_adj {u v : {v // v ∈ G.vertices}} (h : G.induc
   ∃ (hu : u ∈ G.vertices) (hw : w ∈ G.vertices), M.Adj ⟨u, hu⟩ ⟨w, hw⟩
 
 /-- The positions of the edges of a subgraph. -/
-noncomputable def positions (M : G.induced.Subgraph) : Finset ℕ := by
-  classical
-  exact (Finset.range G.edgeList.length).filter fun i =>
+noncomputable def positions (M : G.induced.Subgraph) : Finset ℕ :=
+  open scoped Classical in
+  (Finset.range G.edgeList.length).filter fun i =>
     AdjNat M (G.edgeList.getD i (0, 0)).1 (G.edgeList.getD i (0, 0)).2
 
 /-- Position membership is original subgraph adjacency at a valid normalized edge. -/

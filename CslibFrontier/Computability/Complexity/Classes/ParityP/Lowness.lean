@@ -15,16 +15,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Circuit.Boolean.PPoly.Closure
 import CslibFrontier.Computability.Complexity.Classes.ModP.GapP
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.ParityP.Closure
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.WeightedReplay
-import CslibFrontier.Computability.Complexity.Classes.WPP.Lowness
 import CslibFrontier.Computability.Complexity.Problems.CountingSAT
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import Mathlib.Algebra.Ring.Parity
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Oracle self-lowness of `⊕P` (`⊕P^{⊕P} = ⊕P` and `P^{⊕P} = ⊕P`)
@@ -34,17 +30,11 @@ This module formalizes the self-lowness of parity polynomial time (`⊕P^{⊕P} 
 [BeigelGillHertrampf1990], [AroraBarak09]).
 
 Given an oracle `A ∈ ParityP encBits` witnessed by `fYes ∈ SharpP encBits` with
-`w ∈ A ↔ Odd (fYes w)`, the signed branch-weight replay
-`Cslib.Complexity.weightedReplay machine input T (fun _ => 1) (fun x => (fYes x.2 : ℤ))` lies in
-`GapP` (`Cslib.Complexity.GapP.weightedReplay_mem`). Because `acceptWeight` is preserved modulo `2`
-under pointwise congruent branch weights (`acceptWeight_congr_emod`), it agrees modulo `2` with the
-exact `0`/`1`-weighted replay of `Cslib.Complexity.weightedReplay_eq_exact`, giving
-
-`weightedReplay machine input T (fun _ => 1) H a % 2 = if output_A(a).headD false then 1 else 0`.
-
-Summing over certificates of length `p (enc a).length` via `GapP.sum_bits_mem` yields a `GapP`
-function congruent modulo `2` to the `SharpPWithOracle A` acceptance count, placing
-`ParityPWithOracle A enc ⊆ ParityP enc` via `mem_ModP_iff_exists_GapP` and `ModP_two`.
+`w ∈ A ↔ Odd (fYes w)`, applying `Cslib.Complexity.SharpPWithOracle.exists_clock_weightedReplay`
+along `Int.castRingHom (ZMod 2)` with unit denominator `D = 1` and query numerator
+`H (a, w) = (fYes w : ℤ)` yields a `GapP` function agreeing with the `SharpPWithOracle A`
+acceptance count in `ZMod 2`, placing `ParityPWithOracle A enc ⊆ ParityP enc` via
+`mem_ModP_iff_exists_GapP` and `ModP_two`.
 
 ## Main results
 
@@ -76,99 +66,10 @@ public section
 
 namespace Cslib.Complexity
 
-open _root_.Turing (MultiTapePTM)
-open _root_.Turing.MultiTapeTM
-  (ComputableInPolyTime Decoder encBits encBits_apply encBool encBool_apply encProd encUnary
-    length_encProd)
-open _root_.Turing.MultiTapeMachine (FiniteConfig)
-open Circuits.Boolean Probability.AdaptiveWeights Finset
+open _root_.Turing.MultiTapeTM (ComputableInPolyTime Decoder encBits)
+open Circuits.Boolean
 
 variable {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-
-/-! ### Modulo-2 adaptive replay collapse -/
-
-/-- Replacing branch weights by pointwise modulo-`2` congruent weights preserves `acceptWeight`
-modulo `2`. -/
-private theorem acceptWeight_congr_emod {σ : Type*} (D : ℤ) {p q : σ → ℤ}
-    (step : σ → Bool → σ) (accept : σ → Bool) (hpq : ∀ s, p s % 2 = q s % 2) :
-    ∀ n s, acceptWeight D p step accept n s % 2 = acceptWeight D q step accept n s % 2
-  | 0, _ => rfl
-  | n + 1, s => by
-    have ihF := acceptWeight_congr_emod D step accept hpq n (step s false)
-    have ihT := acceptWeight_congr_emod D step accept hpq n (step s true)
-    have hsub : (D - p s) % 2 = (D - q s) % 2 := by
-      rw [Int.sub_emod, hpq s, ← Int.sub_emod]
-    simp only [acceptWeight]
-    rw [Int.add_emod, Int.mul_emod (D - p s), Int.mul_emod (p s), hsub, hpq s, ihF, ihT,
-      ← Int.mul_emod, ← Int.mul_emod, ← Int.add_emod]
-
-open Classical in
-/-- If `H (a, w)` is congruent to `if w ∈ A then 1 else 0` modulo `2` for every query `w`, then
-`weightedReplay machine input T (fun _ => 1) H a` is congruent modulo `2` to the accepting
-indicator of the deterministic oracle computation with oracle `A`. -/
-private theorem weightedReplay_emod_two {k : ℕ} {Control : Type}
-    (machine : MultiTapePTM k Bool Control Unit)
-    (input : α → List Bool) (T : α → ℕ) (H : α × List Bool → ℤ) (a : α)
-    (hw : ∀ w, H (a, w) % 2 = if w ∈ A then 1 else 0) :
-    weightedReplay machine input T (fun _ => 1) H a % 2 =
-      if (OracleComp.interpret (m := Id) (languageOracle A)
-        (machine.run (pure false) (fun op word => OracleComp.query (op, word))
-          (T a) (input a))).headD false then 1 else 0 := by
-  let H₀ : α × List Bool → ℤ := fun x => if x.2 ∈ A then 1 else 0
-  have hcongr : weightedReplay machine input T (fun _ => 1) H a % 2 =
-      weightedReplay machine input T (fun _ => 1) H₀ a % 2 :=
-    acceptWeight_congr_emod 1 machine.replyStep _ (fun cfg => by
-      split_ifs with hq
-      · simp only [H₀, hw (machine.pendingRequest cfg)]
-        split_ifs <;> rfl
-      · rfl) _ _
-  rw [hcongr, weightedReplay_eq_exact (A := A) machine input T (fun _ => 1) H₀ a fun _ _ => rfl,
-    one_pow, one_mul]
-  split_ifs <;> rfl
-
-/-- Every function in `SharpPWithOracle A enc` for `A ∈ ParityP encBits` agrees modulo `2` with
-some function in `GapP enc`. -/
-private theorem exists_GapP_emod_two_of_mem_SharpPWithOracle_of_mem_ParityP
-    (hA : A ∈ ParityP encBits) {c : α → ℕ} (hc : c ∈ SharpPWithOracle A enc) :
-    ∃ g ∈ GapP enc, ∀ a, g a % 2 = (c a : ℤ) % 2 := by
-  obtain ⟨fYes, hfYes, hmem⟩ := mem_ParityP_iff_exists_SharpP.mp hA
-  have hfYes_mod (w : List Bool) :
-      ((fYes w : ℕ) : ℤ) % 2 = open Classical in if w ∈ A then 1 else 0 := by
-    have hcast : ((fYes w : ℕ) : ℤ) % 2 = ((fYes w % 2 : ℕ) : ℤ) := (Int.natCast_emod _ 2).symm
-    rw [hcast]
-    by_cases hw : w ∈ A
-    · simp only [hw, ↓reduceIte, Nat.odd_iff.mp ((hmem w).mp hw), Nat.cast_one]
-    · have heven : fYes w % 2 = 0 :=
-        (Nat.mod_two_eq_zero_or_one (fYes w)).resolve_right fun h1 =>
-          hw ((hmem w).mpr (Nat.odd_iff.mpr h1))
-      simp only [hw, ↓reduceIte, heven, Nat.cast_zero]
-  obtain ⟨p, V, ⟨program, hprogram, hV⟩, hc_eq⟩ := hc
-  obtain ⟨k, m, machine, c₀, d₀, hrun⟩ :=
-    Probability.IsOraclePPTOn.exists_fin_run_pure_false hprogram
-  let r : α → ℕ := fun a => p.eval (enc a).length
-  let T : α → ℕ := fun a => c₀ * (2 * (enc a).length + 1 + r a + 1) ^ d₀
-  let F := weightedReplay machine (encProd enc encBits) (fun x => T x.1) (fun _ => 1)
-    fun x : (α × List Bool) × List Bool => (fYes x.2 : ℤ)
-  have hF : F ∈ GapP (encProd enc encBits) :=
-    GapP.weightedReplay_mem machine (by fun_prop) (by dsimp [T, r]; fun_prop)
-      GapP.one_mem (SharpP.natCast_mem_GapP (SharpP.comp_mem hfYes (by fun_prop)))
-  refine ⟨fun a => ∑ w : Fin (r a) → Bool, F (a, List.ofFn w),
-    GapP.sum_bits_mem hF (by dsimp [r]; fun_prop), fun a => ?_⟩
-  have hF_mod (w : Fin (r a) → Bool) :
-      F (a, List.ofFn w) % 2 = if V (a, List.ofFn w) then 1 else 0 := by
-    have hout : OracleComp.interpret (m := Id) (languageOracle A)
-        (machine.run (pure false) (fun op word => OracleComp.query (op, word))
-          (T a) (encProd enc encBits (a, List.ofFn w))) = encBool (V (a, List.ofFn w)) := by
-      simpa only [T, r, length_encProd, encBits_apply, List.length_ofFn, hV] using
-        hrun (a, List.ofFn w) (languageOracle A)
-    simpa only [F, hout, encBool_apply, List.headD_cons] using
-      weightedReplay_emod_two (A := A) machine (encProd enc encBits) (fun x => T x.1)
-        (fun x => (fYes x.2 : ℤ)) (a, List.ofFn w) hfYes_mod
-  have hboole : ∀ w : Fin (r a) → Bool,
-      ((if V (a, List.ofFn w) then (1 : ℤ) else 0) % 2) = if V (a, List.ofFn w) then 1 else 0 :=
-    fun w => by split_ifs <;> rfl
-  rw [Finset.sum_int_mod, Finset.sum_congr rfl fun w _ => (hF_mod w).trans (hboole w).symm,
-    ← Finset.sum_int_mod, hc_eq a, acceptCount, ← Finset.sum_boole]
 
 /-! ### Papadimitriou–Zachos self-lowness (`⊕P^{⊕P} = ⊕P`, `P^{⊕P} = ⊕P`, `Low(⊕P) = ⊕P`) -/
 
@@ -180,14 +81,22 @@ theorem ParityPWithOracle_eq_ParityP_of_mem_ParityP
     ParityPWithOracle A enc = ParityP enc := by
   apply Set.Subset.antisymm ?_ (ParityP_subset_ParityPWithOracle A enc)
   rintro L ⟨c, hc, hL⟩
-  obtain ⟨g, hg, hmod⟩ := exists_GapP_emod_two_of_mem_SharpPWithOracle_of_mem_ParityP hA hc
+  obtain ⟨fYes, hfYes, hmem⟩ := mem_ParityP_iff_exists_SharpP.mp hA
+  obtain ⟨_, -, hsim⟩ :=
+    SharpPWithOracle.exists_clock_weightedReplay (Int.castRingHom (ZMod 2)) hc
+  obtain ⟨g, hg, hmod⟩ := hsim (D := fun _ => 1) (H := fun x => (fYes x.2 : ℤ))
+    GapP.one_mem (SharpP.natCast_mem_GapP (SharpP.comp_mem hfYes (by fun_prop)))
   rw [← ModP_two, mem_ModP_iff_exists_GapP two_pos]
   refine ⟨g, hg, fun a => ?_⟩
-  rw [hL a]
-  change Odd (c a) ↔ g a % 2 ≠ 0
-  have hcast : ((c a : ℕ) : ℤ) % 2 = ((c a % 2 : ℕ) : ℤ) := (Int.natCast_emod (c a) 2).symm
-  rw [hmod a, hcast, ne_eq, Int.natCast_eq_zero, Nat.odd_iff]
-  omega
+  have hga : (g a : ZMod 2) = (c a : ZMod 2) := by
+    simpa only [Int.coe_castRingHom, Int.cast_one, one_pow, one_mul] using
+      hmod a fun w _ => by
+        simp only [Int.coe_castRingHom, Int.cast_natCast, Int.cast_one]
+        split_ifs with hw
+        · exact ZMod.natCast_eq_one_iff_odd.mpr ((hmem w).mp hw)
+        · exact ZMod.natCast_eq_zero_iff_even.mpr (Nat.not_odd_iff_even.mp (mt (hmem w).mpr hw))
+  rw [hL a, ne_eq, ← Int.dvd_iff_emod_eq_zero, ← ZMod.intCast_zmod_eq_zero_iff_dvd, hga,
+    ZMod.natCast_eq_zero_iff_even, Nat.not_even_iff_odd]
 
 /-- Every `P^A` problem lies in `ParityPWithOracle A`: a deterministic oracle decider ignores an
 empty witness (`p = 0`). -/

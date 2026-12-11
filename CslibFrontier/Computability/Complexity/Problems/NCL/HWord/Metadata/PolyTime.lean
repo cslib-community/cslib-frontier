@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.Correctness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -116,12 +117,26 @@ theorem computableInPolyTime_graph : ComputableInPolyTime
 /-- Unary graph length together with a word in the shared framed alphabet encoding. -/
 abbrev encStateInput (q : ℕ) : (ℕ × List (Fin q)) ↪ List Bool := encProd encUnary (encWord q)
 
-private abbrev encStatePosition (q : ℕ) : ((ℕ × List (Fin q)) × ℕ) ↪ List Bool :=
-  encProd (encStateInput q) encUnary
+/-- Private state-position bundle for canonical direction emission: word length, word over `Fin q`,
+and cell index. -/
+private structure StatePosition (q : ℕ) where
+  /-- Graph length `n` (unary `encUnary`). -/
+  length : ℕ
+  /-- Input word over `Fin q` (`encWord q`). -/
+  word : List (Fin q)
+  /-- Cell position index (unary `encUnary`). -/
+  pos : ℕ
+
+/-- Private flat encoding of `StatePosition q`: framed unary `length`, framed `encWord q` `word`,
+then unary `pos`. -/
+private enc_structure encStatePosition (q : ℕ) : StatePosition q where
+  length : encUnary,
+  word : (encWord q),
+  pos : encUnary
 
 @[local fun_prop]
 private theorem computableInPolyTime_selectedAt (a : Fin q) :
-    ComputableInPolyTime (fun p : (ℕ × List (Fin q)) × ℕ => selected hq p.1.2 p.2 a)
+    ComputableInPolyTime (fun p : StatePosition q => selected hq p.word p.pos a)
       (encStatePosition q) encBool := by
   fun_prop [selected]
 
@@ -135,8 +150,8 @@ private theorem computableInPolyTime_branchBit {α : Type} {enc : α ↪ List Bo
   fun_prop [branchBit, selected, endpointSymbol]
 
 private theorem computableInPolyTime_boundaryBits (tag : Tag q) :
-    ComputableInPolyTime (fun p : (ℕ × List (Fin q)) × ℕ =>
-      boundaryBits hq p.1.1 p.1.2 p.2 tag) (encStatePosition q) (encList encBool) := by
+    ComputableInPolyTime (fun p : StatePosition q => boundaryBits hq p.length p.word p.pos tag)
+      (encStatePosition q) (encList encBool) := by
   rcases tag with _ | (a | ⟨a, b⟩)
   · have := ComputableInPolyTime.mapConst
       ((List.finRange q).filter fun a => decide (a.val ≠ 0))
@@ -148,11 +163,12 @@ private theorem computableInPolyTime_boundaryBits (tag : Tag q) :
     fun_prop
 
 private theorem computableInPolyTime_stateBlock (tag : Tag q) :
-    ComputableInPolyTime (fun p : (ℕ × List (Fin q)) × ℕ => stateBlock H hq p.1.1 p.1.2 p.2 tag)
+    ComputableInPolyTime (fun p : StatePosition q => stateBlock H hq p.length p.word p.pos tag)
       (encStatePosition q) (Program.encStateBlock (3 * q)) := by
   have hshape := computableInPolyTime_shape H hq tag
-  have howned : ComputableInPolyTime (fun p : (ℕ × List (Fin q)) × ℕ =>
-      ownedBits hq p.1.1 p.1.2 p.2 tag) (encStatePosition q) (encList encBool) := by
+  have howned : ComputableInPolyTime
+      (fun p : StatePosition q => ownedBits hq p.length p.word p.pos tag)
+      (encStatePosition q) (encList encBool) := by
     rcases tag with _ | (a | ⟨a, b⟩) <;> dsimp only [ownedBits] <;> fun_prop
   exact Program.encStateBlock_mk_polyTime (3 * q) (by polytime)
     (computableInPolyTime_boundaryBits hq tag) howned
@@ -163,7 +179,10 @@ private theorem computableInPolyTime_stateBlocks : ComputableInPolyTime
       (encList (Program.encStateBlock (3 * q))) := by
   unfold stateBlocks
   exact ComputableInPolyTime.flatMapWithInput (by polytime)
-    (ComputableInPolyTime.mapConst _ fun tag _ => computableInPolyTime_stateBlock H hq tag)
+    (ComputableInPolyTime.mapConst _ fun tag _ =>
+      (computableInPolyTime_stateBlock H hq tag).comp'
+        (g := fun ((n, w), pos) => (⟨n, w, pos⟩ : StatePosition q))
+        (by polytime [encStateInput]))
 
 /-- Canonical directions of the actual numbered graph have a standard polynomial-time emitter. -/
 theorem computableInPolyTime_bits : ComputableInPolyTime

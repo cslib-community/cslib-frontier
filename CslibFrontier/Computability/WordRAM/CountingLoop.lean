@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Constant-cost counting loops
@@ -72,9 +73,7 @@ theorem prefix_write_step {α : Type*} {m₀ m z : ℕ → α} {d j : ℕ} {e : 
   · by_cases hij : i = j
     · subst hij
       exact Function.update_self _ _ _
-    · rw [Function.update_of_ne (by omega : d + i ≠ d + j)]
-      exact hm i (by omega)
-  · rw [Function.update_of_ne (by omega : a ≠ d + j)]
-    exact hf a (by omega)
+    · update_simp using hm i (by omega)
+  · update_simp using hf a (by omega)
 
 end Cslib.WordRAM

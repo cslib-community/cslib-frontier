@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
@@ -751,6 +752,50 @@ end AffineRestriction
 
 section MonochromaticSubspace
 
+private theorem splitEquiv_sum_erase {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ)
+    (i₀ : κ) (f : κ → Bool) (y : {j : κ // j ≠ i₀} → Bool)
+    (hfg : ∀ j, (hj : j ≠ i₀) → f j = y ⟨j, hj⟩) :
+    ∑ i ∈ S.erase i₀, f i = ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then y j else false := by
+  simp_rw [← Bool.zero_eq_false]
+  rw [← Finset.sum_filter]
+  refine Finset.sum_bij (fun j hj => ⟨j, (Finset.mem_erase.mp hj).1⟩)
+    (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_erase.mp hj).2⟩)
+    (fun _ _ _ _ h => congrArg Subtype.val h)
+    (fun j hj => ⟨j.val, Finset.mem_erase.mpr ⟨j.property, (Finset.mem_filter.mp hj).2⟩, rfl⟩)
+    (fun j hj => hfg j (Finset.mem_erase.mp hj).1)
+
+private theorem splitEquiv_left_inv {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ)
+    (i₀ : κ) (hi₀ : i₀ ∈ S) (x : κ → Bool) :
+    (fun i => if _ : i = i₀ then
+        parityOn S x + ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then x j.val else false
+      else x i) = x := by
+  ext i
+  by_cases hi : i = i₀
+  · subst hi
+    simp only [↓reduceDIte]
+    rw [parityOn_eq_sum, ← Finset.add_sum_erase S x hi₀,
+      splitEquiv_sum_erase S i x (fun j => x j.val) (fun _ _ => rfl)]
+    rw [add_assoc, BooleanRing.add_self, add_zero]
+  · simp [hi]
+
+private theorem splitEquiv_right_inv {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ)
+    (i₀ : κ) (hi₀ : i₀ ∈ S) (p : Bool × ({j : κ // j ≠ i₀} → Bool)) :
+    (parityOn S (fun i => if h : i = i₀ then
+        p.1 + ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then p.2 j else false
+      else p.2 ⟨i, h⟩),
+      fun j : {j : κ // j ≠ i₀} => if h : j.val = i₀ then
+        p.1 + ∑ j' : {j : κ // j ≠ i₀}, if j'.val ∈ S then p.2 j' else false
+      else p.2 ⟨j.val, h⟩) = p := by
+  rcases p with ⟨b, y⟩
+  ext
+  · simp only
+    rw [parityOn_eq_sum, ← Finset.add_sum_erase S _ hi₀]
+    simp only [↓reduceDIte]
+    rw [splitEquiv_sum_erase S i₀ _ y (fun _ hj => dite_eq_right hj)]
+    rw [add_assoc, BooleanRing.add_self, add_zero]
+  · rename_i j
+    simp [j.property]
+
 /-- Single-bit affine coordinate elimination splitting `(κ → Bool)` across `parityOn S* x`. -/
 private def splitEquiv {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ) (i₀ : κ)
     (hi₀ : i₀ ∈ S) : (κ → Bool) ≃ Bool × ({j : κ // j ≠ i₀} → Bool) where
@@ -758,54 +803,8 @@ private def splitEquiv {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ
   invFun p i :=
     if h : i = i₀ then p.1 + ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then p.2 j else false
     else p.2 ⟨i, h⟩
-  left_inv x := by
-    ext i
-    by_cases hi : i = i₀
-    · subst hi
-      simp only [↓reduceDIte]
-      have hsplit : parityOn S x =
-          x i + ∑ j : {j : κ // j ≠ i}, if j.val ∈ S then x j.val else false := by
-        rw [parityOn_eq_sum, ← Finset.add_sum_erase S x hi₀]
-        congr 1
-        simp_rw [← Bool.zero_eq_false]
-        rw [← Finset.sum_filter]
-        refine Finset.sum_bij (fun j hj => ⟨j, (Finset.mem_erase.mp hj).1⟩)
-          (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_erase.mp hj).2⟩)
-          (fun _ _ _ _ h => congrArg Subtype.val h)
-          (fun j hj => ⟨j.val, Finset.mem_erase.mpr
-            ⟨j.property, (Finset.mem_filter.mp hj).2⟩, rfl⟩)
-          (fun _ _ => rfl)
-      rw [hsplit]
-      have hcancel (a b : Bool) : a + b + b = a := by cases a <;> cases b <;> rfl
-      exact hcancel _ _
-    · simp [hi]
-  right_inv p := by
-    rcases p with ⟨b, y⟩
-    ext
-    · simp only
-      have hi₀_eq : (if h : i₀ = i₀ then
-          b + ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then y j else false else y ⟨i₀, h⟩) =
-          b + ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then y j else false := by simp
-      rw [parityOn_eq_sum, ← Finset.add_sum_erase S _ hi₀, hi₀_eq]
-      have hrest :
-          ∑ i ∈ S.erase i₀,
-            (if h : i = i₀ then
-              b + ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then y j else false
-            else y ⟨i, h⟩) =
-          ∑ j : {j : κ // j ≠ i₀}, if j.val ∈ S then y j else false := by
-        simp_rw [← Bool.zero_eq_false]
-        rw [← Finset.sum_filter]
-        refine Finset.sum_bij (fun j hj => ⟨j, (Finset.mem_erase.mp hj).1⟩)
-          (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_erase.mp hj).2⟩)
-          (fun _ _ _ _ h => congrArg Subtype.val h)
-          (fun j hj => ⟨j.val, Finset.mem_erase.mpr
-            ⟨j.property, (Finset.mem_filter.mp hj).2⟩, rfl⟩)
-          (fun j hj => by simp [(Finset.mem_erase.mp hj).1])
-      rw [hrest]
-      have hcancel (a c : Bool) : a + c + c = a := by cases a <;> cases c <;> rfl
-      exact hcancel _ _
-    · rename_i j
-      simp [j.property]
+  left_inv := splitEquiv_left_inv S i₀ hi₀
+  right_inv := splitEquiv_right_inv S i₀ hi₀
 
 private def splitHom {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ) (i₀ : κ)
     (hi₀ : i₀ ∈ S) : ({j : κ // j ≠ i₀} → Bool) →ₗ[Bool] (κ → Bool) where
@@ -1669,14 +1668,7 @@ theorem ecomplexityFun_xor_le_sqrt_rank_log {ι : Type*} [Finite ι]
         _ = (3 / 2 : ℝ) * √(r : ℝ) := by
             rw [Real.sqrt_mul (by positivity), Real.sqrt_sq (by norm_num)]
     have hsqrt_r : √(r : ℝ) ≤ 2 * (Nat.sqrt r : ℝ) := sqrt_le_two_mul_natSqrt hr1
-    have hclog_le : Nat.clog 2 (s + 1) ≤ Nat.clog 2 (r + 1) + 1 := by
-      have hmono : Nat.clog 2 (s + 1) ≤ Nat.clog 2 (2 * (r + 1)) :=
-        Nat.clog_mono_right 2 (by omega)
-      have htwo : Nat.clog 2 (2 * (r + 1)) ≤ Nat.clog 2 (r + 1) + 1 := by
-        rw [Nat.clog_of_two_le (by norm_num) (by omega)]
-        have hrem : (2 * (r + 1) + 2 - 1) / 2 = r + 1 := by omega
-        rw [hrem]
-      exact hmono.trans htwo
+    have hclog_le : Nat.clog 2 (s + 1) ≤ Nat.clog 2 (r + 1) + 1 := by nat_log
     have hclog_r : (Nat.clog 2 (s + 1) : ℝ) ≤ (Nat.clog 2 (r + 1) + 1 : ℕ) := by
       exact_mod_cast hclog_le
     have hclog_nn : 0 ≤ (Nat.clog 2 (s + 1) : ℝ) := Nat.cast_nonneg _
@@ -1711,11 +1703,7 @@ theorem ecomplexityFun_xor_le_sqrt_rank_clog {ι : Type*} [Finite ι]
   have h1 := ecomplexityFun_xor_le_sqrt_rank_log f
   have hclog1 : 1 ≤ Nat.clog 2 r := Nat.clog_pos (by norm_num) (by omega)
   have hclog_le : Nat.clog 2 (r + 1) + 1 ≤ 3 * Nat.clog 2 r := by
-    have h2r : Nat.clog 2 (r + 1) ≤ Nat.clog 2 (2 * r) := Nat.clog_mono_right 2 (by omega)
-    have hstep : Nat.clog 2 (2 * r) ≤ Nat.clog 2 r + 1 := by
-      rw [Nat.clog_of_two_le (by norm_num) (by omega)]
-      have hrem : (2 * r + 2 - 1) / 2 = r := by omega
-      rw [hrem]
+    have : Nat.clog 2 (r + 1) ≤ Nat.clog 2 r + 1 := by nat_log
     omega
   have hnat : 60 * Nat.sqrt r * (Nat.clog 2 (r + 1) + 1) ≤ 180 * Nat.sqrt r * Nat.clog 2 r := by
     calc 60 * Nat.sqrt r * (Nat.clog 2 (r + 1) + 1)

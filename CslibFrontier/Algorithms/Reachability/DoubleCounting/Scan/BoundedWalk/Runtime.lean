@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedWalk
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Retained dimensions for bounded same-input walks
@@ -54,10 +55,8 @@ theorem length_encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List
     (encState encContext encCallee s).length =
       2 * (encContext s.context).length + 2 * (encNat s.size).length +
         (BoundedWalk.encState encCallee s.walk).length + 2 := by
-  change (delimit (encContext s.context) ++
-    (delimit (encNat s.size) ++ BoundedWalk.encState encCallee s.walk)).length = _
-  simp only [List.length_append, length_delimit]
-  omega
+  enc_len [show encState encContext encCallee s = delimit (encContext s.context) ++
+    (delimit (encNat s.size) ++ BoundedWalk.encState encCallee s.walk) from rfl]
 
 /-- Frame the retained context and vertex count around a supplied encoded walk state. -/
 theorem state_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}

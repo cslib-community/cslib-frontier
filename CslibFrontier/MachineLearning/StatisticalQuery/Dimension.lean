@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.MachineLearning.StatisticalQuery.LowerBound
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.TFAE
 
@@ -262,9 +264,8 @@ theorem exists_cover_sqDim (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
   refine ⟨G, hGC, hcard, fun c hc => ?_⟩
   by_cases hcG : c ∈ G
   · refine ⟨c, hcG, ?_⟩
-    have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast one_le_sqDim (D := D) ⟨c, hc⟩
     rw [corr_self, abs_one, hγ, div_lt_one (by positivity)]
-    linarith
+    cast_linarith [one_le_sqDim (D := D) ⟨c, hc⟩]
   -- Otherwise adding `c` gives a larger family, which is not good.
   by_contra! hnot
   have hins : insert c G ∈ S := by
@@ -337,8 +338,7 @@ private theorem forall₂_askCorr {possible : Query X → Set ℝ} {gs : List (X
   induction h with
   | nil => exact ⟨fun _ hp => absurd hp List.not_mem_nil, fun _ hg => absurd hg List.not_mem_nil⟩
   | @cons g p gs answers hp _ ih =>
-    rw [askCorr, OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_query] at hp
-    obtain ⟨a, ha, rfl⟩ := hp
+    supp_cases hp [askCorr] with ⟨a, ha, rfl⟩
     exact ⟨List.forall_mem_cons.2 ⟨ha, ih.1⟩, List.forall_mem_cons.2
       ⟨⟨a, List.mem_cons_self⟩, fun g' hg' => (ih.2 g' hg').imp fun _ => List.mem_cons_of_mem _⟩⟩
 
@@ -350,9 +350,7 @@ theorem learns_corrLearner {D : PMF X} {C : PACLearning.ConceptClass X Bool}
     Learns (corrLearner gs) D C τ ((1 - γ) / 2 + τ) := by
   intro c hc h hh
   obtain ⟨g₀, hg₀, hγ⟩ := hcover c hc
-  rw [corrLearner, OracleComp.mem_supportWith_bind_iff] at hh
-  obtain ⟨answers, hanswers, hh⟩ := hh
-  rw [OracleComp.eq_of_mem_supportWith_pure hh]
+  supp_cases hh [corrLearner] with ⟨answers, hanswers, rfl⟩
   rw [OracleComp.mem_supportWith_mapM_iff] at hanswers
   -- Each answer is `(g, a)` with `a` within `τ` of the correlation with `g`, and every concept of
   -- the list is answered.
@@ -437,8 +435,7 @@ theorem LearnsStateless.sqDim_mul_sq_le {D : PMF X} {C : PACLearning.ConceptClas
     (hq : A.IsQueryBounded q) (hτ : 0 ≤ τ) (hε : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
     sqDim D C * τ ^ 2 ≤ 2 * q + 2 := by
   have h := hA.sqDimOneSided_mul_sq_le hq hτ hε hετ
-  have hle : (sqDim D C : ℝ) ≤ sqDimOneSided D C := by exact_mod_cast sqDim_le_sqDimOneSided D C
-  nlinarith [sq_nonneg τ]
+  cast_nlinarith [sqDim_le_sqDimOneSided D C, sq_nonneg τ]
 
 /-- **The one-sided statistical query dimension is polynomial in the statistical query
 dimension**: `sqDimOneSided D C ≤ 18 (sqDim D C + 1) ^ 3`. The weak learner of

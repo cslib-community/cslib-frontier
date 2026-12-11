@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.P
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Testing generators of prime fields at the first counting function level
@@ -49,27 +48,9 @@ noncomputable def generatorTest (x : ℕ × ℕ) : Bool :=
 private theorem computableInPolyTime_generatorIndexTest :
     ComputableInPolyTime generatorIndexTest
       (encProd (encProd encNat encNat) encBits) encBool := by
-  have hp : ComputableInPolyTime (fun x : ((ℕ × ℕ) × List Bool) × ℕ => x.1.1.1)
-      (encProd (encProd (encProd encNat encNat) encBits) encNat) encNat := by fun_prop
-  have hg : ComputableInPolyTime (fun x : ((ℕ × ℕ) × List Bool) × ℕ => x.1.1.2)
-      (encProd (encProd (encProd encNat encNat) encBits) encNat) encNat := by fun_prop
-  have hd : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ) × List Bool) × ℕ => BitString.binaryValue x.1.2)
-      (encProd (encProd (encProd encNat encNat) encBits) encNat) encNat := by fun_prop
-  have hpost : ComputableInPolyTime
-      (fun pair : ((ℕ × ℕ) × List Bool) × ℕ =>
-        let ((p, g), word) := pair.1
-        let d := BitString.binaryValue word
-        decide (0 < g ∧ g < p ∧ (d = 0 ∨ p - 1 ≤ d ∨ pair.2 ≠ 1)))
-      (encProd (encProd (encProd encNat encNat) encBits) encNat) encBool :=
-    .decide_and (.binary_lt' (.const 0) hg) (.decide_and (.binary_lt' hg hp)
-      (.decide_or (hd.decide_eq' (.const 0))
-        (.decide_or (.binary_le' (.binary_sub' hp (.const 1)) hd)
-          (.decide_ne (.snd _ _) (.const 1)))))
-  exact ComputableInPolyTime.bool_and.comp
-    ((divisorIndexTest_polyTime.comp (by fun_prop)).prod
-      (hpost.comp (ComputableInPolyTime.id'.prod
-        (computableInPolyTime_powMod (by fun_prop) (by fun_prop) (by fun_prop)))))
+  have _ := divisorIndexTest_polyTime
+  have _ := @computableInPolyTime_powMod
+  polytime [generatorIndexTest, generatorChecks]
 
 /-- A single universal short-index check puts the complete generator test in F_1.
 All arithmetic and prime-divisor tests are performed by its one polynomial-time evaluator. -/

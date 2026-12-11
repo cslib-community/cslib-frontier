@@ -206,23 +206,199 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(violations("".join(sigma(n, flat) for n in "abcde")), {})
 
     def test_combinators_are_defined(self) -> None:
+        self.assertEqual(
+            c.COMBINATORS,
+            {name: len(explicit) for name, (_, explicit, _) in c.COMBINATOR_SPECS.items()},
+        )
         root = pathlib.Path(c.ROOT, "CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings")
-        source = "\n".join(p.read_text() for p in root.rglob("*.lean"))
+        files = {p: p.read_text(encoding="utf-8") for p in sorted(root.rglob("*.lean"))}
+        source = "\n".join(files.values())
         exported = set(" ".join(re.findall(r"^export Cslib\.Encoding \(([^)]*)\)", source,
                                            re.M)).split())
         renamed = dict(re.findall(r"addAlias · `Turing\.MultiTapeTM\.(\w+)\s+`[\w.]*?(\w+)\)",
                                   source))
+        cslib_basic = pathlib.Path(c.ROOT, ".lake/packages/cslib/Cslib/Computability/Encoding/Basic.lean")
+        cslib_source = cslib_basic.read_text(encoding="utf-8") if cslib_basic.is_file() else None
+
+        def check_definition(name: str, text: str) -> None:
+            implicit_arity, explicit_params, implicit_names = c.COMBINATOR_SPECS[name]
+            definition = re.search(rf"\b(?:def|abbrev) {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)|\[[^\]]*\]))*)",
+                                   text)
+            self.assertIsNotNone(definition)
+            header = definition[1]
+            found_explicit = tuple(re.findall(r"\(([^\W\d][\w'!?]*)\s*:", header))
+            self.assertEqual(found_explicit, explicit_params)
+            # Check implicit parameter names and counts from the `def` header + preceding `variable`s.
+            header_implicits = re.findall(r"\{([^}]*)\}", header)
+            before_vars = re.findall(r"^variable\b([^\n]*)", text[:definition.start()], re.M)
+            var_implicits: dict[str, str] = {}
+            var_instances = 0
+            for vline in before_vars:
+                for grp in re.findall(r"\{([^}]*)\}", vline):
+                    lhs, _, rhs = grp.partition(":")
+                    for p in lhs.split():
+                        var_implicits[p] = rhs
+                var_instances += len(re.findall(r"\[[^\]]*\]", vline))
+            for grp in header_implicits:
+                lhs, _, rhs = grp.partition(":")
+                for p in lhs.split():
+                    var_implicits.setdefault(p, rhs)
+            # Implicit variables mentioned in the signature (directly or via another bound variable's type).
+            sig_line_end = text.find(":=", definition.start())
+            if sig_line_end < 0:
+                sig_line_end = text.find("where", definition.start())
+            sig_text = text[definition.start():sig_line_end]
+            used_implicits = {
+                p for p in var_implicits if re.search(rf"(?<![\w']){re.escape(p)}(?![\w'])", sig_text)
+            }
+            changed = True
+            while changed:
+                changed = False
+                for p in list(used_implicits):
+                    for q in var_implicits:
+                        if q not in used_implicits and re.search(
+                                rf"(?<![\w']){re.escape(q)}(?![\w'])", var_implicits[p]):
+                            used_implicits.add(q)
+                            changed = True
+            self.assertEqual(used_implicits, set(implicit_names))
+            self.assertEqual(len(used_implicits) + var_instances, implicit_arity)
+
         for name, arity in c.COMBINATORS.items():
             with self.subTest(name=name):
                 if name in renamed:  # a second name of a combinator
-                    self.assertEqual(c.COMBINATORS[renamed[name]], arity)
+                    self.assertEqual(c.COMBINATOR_SPECS[renamed[name]], c.COMBINATOR_SPECS[name])
                     continue
                 if name in exported:  # defined in cslib, where Lean checks that it exists
+                    if cslib_source is not None:
+                        check_definition(name, cslib_source)
                     continue
-                definition = re.search(rf"\b(?:def|abbrev) {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)))*)",
-                                       source)
-                self.assertIsNotNone(definition)
-                self.assertEqual(definition[1].count("("), arity)
+                defining = [txt for txt in files.values() if re.search(rf"\b(?:def|abbrev) {name}\b", txt)]
+                self.assertEqual(len(defining), 1)
+                check_definition(name, defining[0])
+
+    def test_named_implicit_and_explicit_at_combinators(self) -> None:
+        # Named implicit arguments `(Index := ...)` / `(α := ...)` (leading, middle, or trailing)
+        # must not consume positional combinator arguments; named explicit arguments `(enc := ...)`
+        # / `(enc₂ := ...)` count against explicit arity; and `@enc…` heads stop at exact full arity.
+        for term in (
+            "encPi (Index := Fin k) (encOption encBool)",
+            "encPi (encOption encBool) (Index := Fin 3)",
+            "encPi (Index := Fin 3) (encOption encBool) (Value := Option Bool)",
+            "encProd (α := Nat) encNat (encOption encBool)",
+            "encProd encNat (β := Option Bool) (encOption encBool)",
+            "encProd (α := Nat) (β := Option Bool) encNat (encOption encBool)",
+            "encProd (enc₂ := encOption encBool) encNat",
+            "encProd (α := Nat) (enc₁ := encNat) (enc₂ := encOption encBool) (β := Option Bool)",
+            "encDelimited (enc := encOption encBool)",
+            "encProd encNat (@encOption Bool encBool)",
+            "encProd encNat (@Turing.MultiTapeTM.encOption _ encBool)",
+            "encList (encPi (Index := Fin 3) encBool)",
+            "@encOption (Option Bool) (encOption encBool)",
+            "@encProd Nat (Option Bool) encNat (@encOption Bool encBool)",
+            "@encPi (Fin 3) (Option Bool) _ (encOption encBool)",
+        ):
+            with self.subTest(term=term):
+                self.assertEqual(violations("".join(theorem(n, term) for n in "abc")),
+                                 {term: ["a", "b", "c"]})
+
+        # `@encDelimited` and named-explicit `encDelimited (enc := encId)` must stop before a
+        # trailing value argument `(encOption encBool none)` (no false positive!).
+        for expr in (
+            "@encDelimited (List Bool) encId (encOption encBool none) = []",
+            "encDelimited (enc := encId) (encOption encBool none) = []",
+        ):
+            with self.subTest(non_compound_value=expr):
+                src = "".join(f"theorem {n} : {expr} := sorry\n\n" for n in "abc")
+                self.assertEqual(violations(src), {})
+
+        # `@encProd` applied to 3 different encoded values must stop at full arity 4 and flag all 3!
+        applied_at = "".join(
+            f"theorem {n} : @encProd Nat (Option Bool) encNat (encOption encBool) {val} = [] := sorry\n\n"
+            for n, val in (("a", "(0, none)"), ("b", "(1, some true)"), ("c", "(2, none)"))
+        )
+        self.assertEqual(
+            violations(applied_at),
+            {"@encProd Nat (Option Bool) encNat (encOption encBool)": ["a", "b", "c"]},
+        )
+
+        # Named-explicit `encProd (enc₂ := encOption encBool) encNat` applied to 3 different values
+        # must also stop before the value and flag all 3.
+        applied_named = "".join(
+            f"theorem {n} : encProd (enc₂ := encOption encBool) encNat {val} = [] := sorry\n\n"
+            for n, val in (("a", "(0, none)"), ("b", "(1, some true)"), ("c", "(2, none)"))
+        )
+        self.assertEqual(
+            violations(applied_named),
+            {"encProd (enc₂ := encOption encBool) encNat": ["a", "b", "c"]},
+        )
+
+        # Non-compound `encPi (Index := Fin 3) encBool` must parse its full span without flagging.
+        sig = " : P (encPi (Index := Fin 3) encBool)"
+        terms = [(sig[s:e], count, comp) for s, e, count, comp in c.encoding_terms(sig)]
+        self.assertEqual(terms, [("encPi (Index := Fin 3) encBool", 1, False)])
+        self.assertEqual(violations("".join(theorem(n, "encPi (Index := Fin 3) encBool") for n in "abc")),
+                         {})
+        # Indirect `@encCSP` wrapping a combinator remains non-compound.
+        self.assertEqual(
+            violations("".join(theorem(n, "encProd encNat (@encCSP _ (encOption encBool))") for n in "abc")),
+            {},
+        )
+
+    def test_untyped_binders_and_defaults_in_binder_names(self) -> None:
+        self.assertEqual(c.binder_names("variable {e}", True), {"e"})
+        self.assertEqual(c.binder_names("{a b} (c) ⦃d⦄ {{f}} : True", True),
+                         {"a", "b", "c", "d", "f"})
+        # Default values `(x := v)` bind `x` without swallowing `v`.
+        self.assertEqual(c.binder_names("(e := encBool) (a b := 0) : True", True), {"e", "a", "b"})
+        # Both 0-ary `[MyClass]` and parameterized `[DecidableEq α]` instance binders without `:`
+        # are anonymous typeclass instances, not variable binders; named `[inst : MyClass]` binds `inst`.
+        self.assertEqual(
+            c.binder_names("[MyClass] [DecidableEq α] [Fintype ι] @[expose] : True", True),
+            set(),
+        )
+        self.assertEqual(c.binder_names("[inst : MyClass] : True", True), {"inst"})
+        # `extends` ends the structure parameter list.
+        self.assertEqual(
+            c.binder_names("(α : Type) extends Bar (encProd encNat encBool)", True),
+            {"α"},
+        )
+        # Untyped `variable {e}` normalizes `e` to `?1` in signatures.
+        src = ("variable {e}\n\n"
+               + "".join(theorem(n, "encProd e (encOption encBool)") for n in "abc"))
+        self.assertEqual(violations(src), {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
+        # Untyped declaration binder `{e}` also normalizes to `?1`.
+        decl_src = "".join(
+            f"theorem {n} {{e}} : P (encProd e (encOption encBool)) := sorry\n\n" for n in "abc"
+        )
+        self.assertEqual(violations(decl_src), {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
+        # 0-ary typeclass `[MyClass]` does NOT normalize `MyClass` as a local variable.
+        class_src = "".join(
+            f"theorem {n} [MyClass] : P (encProd MyClass (encOption encBool)) := sorry\n\n"
+            for n in "abc"
+        )
+        self.assertEqual(violations(class_src),
+                         {"encProd MyClass (encOption encBool)": ["a", "b", "c"]})
+        # Custom `enc_structure` following `variable` must not leak its parameters into `scope.variables`.
+        enc_struct_src = (
+            "variable {E : Type}\n\n"
+            "enc_structure encPort (encE : E ↪ List Bool) : Port E where\n"
+            "  edge : encE, dir : encBool\n\n"
+            + "".join(theorem(n, "encProd encPort (encOption encBool)") for n in "abc")
+        )
+        self.assertEqual(violations(enc_struct_src),
+                         {"encProd encPort (encOption encBool)": ["a", "b", "c"]})
+
+    def test_real_witness_encpi_named_implicit_parses_full_term(self) -> None:
+        path = pathlib.Path(c.ROOT, "CslibFrontier/Computability/PCP/Encoded/Witness.lean")
+        if not path.is_file():
+            self.skipTest(f"{path} not present")
+        decls = c.public_declarations(path.read_text(encoding="utf-8"))
+        by_name = {d.name: d for d in decls}
+        self.assertIn("isPolyTime_ofCompactCNFLabels", by_name)
+        sig = by_name["isPolyTime_ofCompactCNFLabels"].signature
+        frags = [sig[s:e].strip() for s, e, _, _ in c.encoding_terms(sig)]
+        self.assertIn("encPi (Index := Fin 3) encBool", frags)
+        self.assertIn("encList (encPi (Index := Fin 3) encBool)", frags)
 
 
 class RatchetTests(unittest.TestCase):

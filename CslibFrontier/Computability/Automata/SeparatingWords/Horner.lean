@@ -15,11 +15,12 @@ public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Computability.DFA
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.ZMod.Basic
@@ -451,18 +452,11 @@ private theorem exists_prime_nonroot_sub_binaryPoly {s t : List Bool}
     · exact (one_ne_zero (α := ZMod p)) (neg_eq_zero.mp (by simp [hcv] at hc0))
     · exact hlc hcv
     · exact (one_ne_zero (α := ZMod p)) (by simp [hcv] at hc0)
-  have hex : ∃ x : ZMod p, Pbar.eval x ≠ 0 := by
-    by_contra h_all; push Not at h_all
-    have hsub : (Finset.univ : Finset (ZMod p)) ⊆ Pbar.roots.toFinset := fun x _ ↦
-      Multiset.mem_toFinset.mpr ((mem_roots hPbar_ne).mpr (h_all x))
-    have hcard : p ≤ Pbar.roots.card := by
-      calc p = (Finset.univ : Finset (ZMod p)).card := (ZMod.card p).symm
-        _ ≤ Pbar.roots.toFinset.card := Finset.card_le_card hsub
-        _ ≤ Pbar.roots.card := Multiset.toFinset_card_le _
-    have := card_roots' Pbar
-    have : Pbar.natDegree ≤ P.natDegree := natDegree_map_le
-    omega
-  obtain ⟨x, hx⟩ := hex
+  obtain ⟨x, -, hx⟩ := Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt (s := Finset.univ)
+    hPbar_ne (by
+      have : Pbar.natDegree ≤ P.natDegree := natDegree_map_le
+      rw [Finset.card_univ, ZMod.card]
+      omega)
   refine ⟨p, hp, x.val, ZMod.val_lt x, hp2n, fun hmod ↦ hx ?_⟩
   have hcast : Int.castRingHom (ZMod p) (P.eval (x.val : ℤ)) = 0 :=
     (ZMod.intCast_zmod_eq_zero_iff_dvd _ p).mpr
@@ -807,17 +801,13 @@ theorem hornerSepDist_lower_bound :
   have hlog2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hlogn_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast hn)
   have hlog_card : (n : ℝ) * Real.log 2 ≤ ((M : ℝ) + 1) ^ 2 * Real.log ((M : ℝ) + 1) := by
-    have h1 := Real.log_le_log (by positivity) hcard_real
-    rw [Real.log_pow, Real.log_pow] at h1
-    simpa [sq, Nat.cast_mul, Nat.cast_add, Nat.cast_one, mul_assoc] using h1
+    real_log [hcard_real]
   have hM1_le_3M : (M : ℝ) + 1 ≤ 3 / 2 * (M : ℝ) := by cast_linarith
   have hlog_M1 : Real.log ((M : ℝ) + 1) ≤ 3 * Real.log (n : ℝ) := by
     have hM1_le_n3 : (M : ℝ) + 1 ≤ (n : ℝ) ^ 3 := by
       have hn2sq : (4 : ℝ) ≤ (n : ℝ) ^ 2 := by cast_nlinarith
       cast_nlinarith
-    calc Real.log ((M : ℝ) + 1) ≤ Real.log ((n : ℝ) ^ 3) :=
-          Real.log_le_log (by positivity) hM1_le_n3
-      _ = 3 * Real.log (n : ℝ) := by rw [Real.log_pow]; ring
+    real_log [hM1_le_n3]
   have hineq : (n : ℝ) * Real.log 2 ≤ (27 / 4 : ℝ) * (M : ℝ) ^ 2 * Real.log (n : ℝ) := by
     calc (n : ℝ) * Real.log 2 ≤ ((M : ℝ) + 1) ^ 2 * Real.log ((M : ℝ) + 1) := hlog_card
       _ ≤ (3 / 2 * (M : ℝ)) ^ 2 * (3 * Real.log (n : ℝ)) := by
@@ -843,11 +833,9 @@ theorem hornerSepDist_isBigOmega :
   refine IsBigO.of_bound (Real.sqrt (Real.log 2) / c) ?_
   filter_upwards [eventually_ge_atTop 2] with n hn
   have hlogn_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast hn)
-  have hlogb_eq : Real.logb 2 (n : ℝ) = Real.log (n : ℝ) / Real.log 2 := rfl
   have hsqrt_eq : Real.sqrt ((n : ℝ) / Real.logb 2 (n : ℝ)) =
       Real.sqrt (Real.log 2) * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) := by
-    rw [hlogb_eq, div_div_eq_mul_div, mul_comm (n : ℝ) (Real.log 2), mul_div_assoc,
-      Real.sqrt_mul hlog2_pos.le]
+    real_log [Real.logb, Real.log_pos one_lt_two]
   rw [Real.norm_of_nonneg (Real.sqrt_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _),
     hsqrt_eq]
   have h1 := hbound n hn

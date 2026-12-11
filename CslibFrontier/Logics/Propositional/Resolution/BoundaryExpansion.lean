@@ -14,7 +14,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
-import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -205,9 +205,8 @@ theorem two_mul_card_configVars_le {S : Finset (Clause V)} {k : ℕ}
         ∑ v ∈ configVars S, (S.filter fun c => v ∈ clauseVars c).card := by
     have hsplit :
         ∑ v ∈ configVars S, (if v ∈ uniqueBoundary S then 1 else 2) =
-          (uniqueBoundary S).card + 2 * ((configVars S).card - (uniqueBoundary S).card) := by
-      have hsub := uniqueBoundary_subset_configVars S
-      rw [← Finset.sum_sdiff hsub]
+          (uniqueBoundary S).card + 2 * (configVars S \ uniqueBoundary S).card := by
+      rw [← Finset.sum_sdiff (uniqueBoundary_subset_configVars S)]
       have hL : ∑ v ∈ configVars S \ uniqueBoundary S,
           (if v ∈ uniqueBoundary S then 1 else 2) =
           2 * (configVars S \ uniqueBoundary S).card := by
@@ -218,12 +217,10 @@ theorem two_mul_card_configVars_le {S : Finset (Clause V)} {k : ℕ}
           (uniqueBoundary S).card := by
         rw [Finset.sum_congr rfl (g := fun _ => 1) (fun v hv => by simp [hv]),
           Finset.sum_const, smul_eq_mul, mul_one]
-      rw [hL, hR, Finset.card_sdiff, Finset.inter_eq_left.2 hsub, add_comm]
+      rw [hL, hR, add_comm]
     have hle_sum := Finset.sum_le_sum hdeg
     rw [hsplit] at hle_sum
-    have hcard_le : (uniqueBoundary S).card ≤ (configVars S).card :=
-      Finset.card_le_card (uniqueBoundary_subset_configVars S)
-    omega
+    finset_card [uniqueBoundary_subset_configVars S]
   omega
 
 /-- **Vertex expansion implies boundary expansion** for every `k`-CNF: if every clause of `φ` has

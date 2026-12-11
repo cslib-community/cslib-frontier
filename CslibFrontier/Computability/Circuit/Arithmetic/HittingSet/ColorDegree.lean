@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorComponentEval
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorPartDerivative
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Hitting colour-homogeneous polynomials of any bounded degree per colour
@@ -212,8 +212,7 @@ theorem exists_mem_colorHittingSet_eval_ne_zero (c : Fin n → Fin r) {ε : Fin 
       ⟨totalDegree_le_of_isWeightedHomogeneous_colorWeight c hκ1 hphom, V, hV, hfin, hrank, hpV⟩
       hp0
     -- Go back from the component to `P`, and from `P` to `g`.
-    have hPdeg : P.totalDegree ≤ g.totalDegree := totalDegree_aeval_le (fun i =>
-      (totalDegree_add _ _).trans (max_le (totalDegree_X i).le (by rw [totalDegree_C]; omega))) g
+    have hPdeg : P.totalDegree ≤ g.totalDegree := by total_degree [hP, shift]
     obtain ⟨z, hz, y, hy, hzy⟩ := exists_eval_ne_zero_of_eval_colorComponent_ne_zero c κ
       (Λ := (Finset.range (D + 1)).image Nat.cast) (G := P) (x := a)
       (by rw [Finset.card_image_of_injective _ Nat.cast_injective, Finset.card_range]; omega) hap

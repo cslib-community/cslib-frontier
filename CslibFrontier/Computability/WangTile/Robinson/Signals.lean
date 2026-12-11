@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Basic
 public import CslibFrontier.Computability.WangTile.Routing
 public import CslibFrontier.Computability.WangTile.Robinson.Hierarchy
-import Mathlib.Tactic.FinCases
 
 /-!
 # The shaded Robinson signal scaffold
@@ -157,32 +156,30 @@ structure Regrouped (Q : QuarterPlane) where
       ⟨parent.index x y, .northeast⟩
 
 /-- Matching subdivision phases fix a global alignment; internal seams recover each parent. -/
-noncomputable def regroup (Q : QuarterPlane) : Regrouped Q := by
-  classical
+noncomputable def regroup (Q : QuarterPlane) : Regrouped Q :=
+  open scoped Classical in
   let ox := Classical.choose (exists_origin Q)
   let oy := Classical.choose (Classical.choose_spec (exists_origin Q))
-  have origin : (Q.quarter ox oy).quadrant = .southwest :=
+  let origin : (Q.quarter ox oy).quadrant = .southwest :=
     Classical.choose_spec (Classical.choose_spec (exists_origin Q))
   let index x y := (Q.quarter (ox + 2 * x) (oy + 2 * y)).index
-  have blocks x y := block_spec Q ((phase_even_of_involutive
+  let blocks x y := block_spec Q ((phase_even_of_involutive
     (fun x y => (Q.quarter x y).quadrant) eastPhase northPhase
-    (by intro q; cases q <;> rfl) (by intro q; cases q <;> rfl)
+    (fun q => by cases q <;> rfl) (fun q => by cases q <;> rfl)
     (phase_east Q) (phase_north Q) ox oy x y).trans origin)
   let parent : IndexPlane := {
     index := index
-    horizontal := by
-      intro x y
+    horizontal := fun x y => by
       have h := Q.horizontal (ox + 2 * x + 1) (oy + 2 * y)
       have he : ox + 2 * x + 1 + 1 = ox + 2 * (x + 1) := by omega
       rw [(blocks x y).2.1, he, (blocks (x + 1) y).1] at h
       exact (subdivideTileAt_horizontal_iff _ _ .southeast .southwest).mp h
-    vertical := by
-      intro x y
+    vertical := fun x y => by
       have h := Q.vertical (ox + 2 * x) (oy + 2 * y + 1)
       have hn : oy + 2 * y + 1 + 1 = oy + 2 * (y + 1) := by omega
       rw [(blocks x y).2.2.1, hn, (blocks x (y + 1)).1] at h
       exact (subdivideTileAt_vertical_iff _ _ .northwest .southwest).mp h }
-  exact ⟨(ox, oy), parent, blocks⟩
+  ⟨(ox, oy), parent, blocks⟩
 
 end QuarterPlane
 
@@ -474,18 +471,17 @@ structure DecodedPlane (P : Plane scaffold.tiles) where
 
 /-- Decode any ordinary scaffold plane; no choice of special plane or hierarchy is assumed. -/
 noncomputable def DecodedPlane.ofPlane (P : Plane scaffold.tiles) :
-    DecodedPlane P := by
-  classical
-  choose s hs ht he using fun x y => ShadedSite.mem_scaffold.mp (P.mem x y)
-  refine ⟨s, he, hs, ht, ?_, ?_⟩
-  · intro x y
-    apply (ShadedSite.horizontal_iff _ _).mp
-    rw [he, he]
-    exact P.horizontal x y
-  · intro x y
-    apply (ShadedSite.vertical_iff _ _).mp
-    rw [he, he]
-    exact P.vertical x y
+    DecodedPlane P :=
+  open scoped Classical in
+  let h x y := ShadedSite.mem_scaffold.mp (P.mem x y)
+  let s x y := (h x y).choose
+  have hs x y := (h x y).choose_spec.1
+  have hte x y := (h x y).choose_spec.2
+  ⟨s, fun x y => (hte x y).2, hs, fun x y => (hte x y).1,
+    fun x y => (ShadedSite.horizontal_iff _ _).mp
+      (by rw [(hte x y).2, (hte (x + 1) y).2]; exact P.horizontal x y),
+    fun x y => (ShadedSite.vertical_iff _ _).mp
+      (by rw [(hte x y).2, (hte x (y + 1)).2]; exact P.vertical x y)⟩
 
 namespace DecodedPlane
 
