@@ -142,10 +142,10 @@ theorem IsOraclePPTOn.exists_time_map_with_retained {α β γ σ δ Operation : 
     [DecidableEq Operation] {input : α ↪ List Bool} {frame : σ ↪ List Bool}
     {small : β ↪ List Bool} {result : γ ↪ List Bool} {output : δ ↪ List Bool}
     {prepare : α → β} {keep : α → σ} {post : σ × γ → δ}
-    {prog : β → FunctionOracleComp Operation γ} {read finish Sp Sk : α → ℕ} {T S : σ × γ → ℕ}
+    {prog : β → FunctionOracleComp Operation γ} {read finish : α → ℕ} {T S : σ × γ → ℕ}
     (hp : IsOraclePPTOn small result prog)
-    (hprepare : ComputableInO prepare input small read Sp)
-    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read Sk)
+    (hprepare : ComputableInO prepare input small read read)
+    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read read)
     (hpost : ComputableInO post (encProd frame result) output T S)
     (hfinish : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool))
       (s : State), ∀ z ∈ (ProbOracleComp.runWith oracle (prog (prepare a)) s).support,
