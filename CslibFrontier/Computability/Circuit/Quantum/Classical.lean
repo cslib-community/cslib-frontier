@@ -281,6 +281,43 @@ theorem foldl_xor_range (T i₀ : ℕ) (f : ℕ → Bool) (b : Bool) (hf : ∀ i
     · by_cases hlt : i₀ < T <;>
         simp [hf T (by omega) hT, hlt, show (i₀ < T + 1) ↔ i₀ < T by omega]
 
+/-- **CNOT copy array**: a sequence of `k` CNOTs `(false, dst i, [src i])` with pairwise distinct
+targets disjoint from all sources XORs `readBit x (src i)` into each `dst i` and leaves all other
+bits unchanged. -/
+theorem readBit_classicalRun_cnotCopy {k : ℕ} (dst src : ℕ → ℕ)
+    (hdst_lt : ∀ i < k, dst i < m) (hsrc_lt : ∀ i < k, src i < m)
+    (hdst_inj : ∀ i < k, ∀ j < k, dst i = dst j → i = j)
+    (hdisj : ∀ i < k, ∀ j < k, dst i ≠ src j) (x : Fin m → Bool) :
+    let gs : List GateCode := (List.range k).map fun i => (false, dst i, [src i])
+    IsClassical m gs ∧
+    (∀ i < k, readBit (classicalRun gs x) (dst i) = (readBit x (dst i) ^^ readBit x (src i))) ∧
+    (∀ p, (∀ i < k, p ≠ dst i) → readBit (classicalRun gs x) p = readBit x p) := by
+  intro gs
+  have hcl : IsClassical m gs := by
+    intro g hg
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    have hi' := List.mem_range.mp hi
+    exact ⟨rfl, wellFormed_cnot (hdst_lt i hi') (hsrc_lt i hi') (hdisj i hi' i hi')⟩
+  have hread : ∀ g ∈ gs, ∀ g' ∈ gs, target g ∉ controls g' := by
+    intro g hg g' hg' hmem
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg'
+    exact hdisj i (List.mem_range.mp hi) j (List.mem_range.mp hj) (List.mem_singleton.mp hmem)
+  refine ⟨hcl, fun i hi => ?_, fun p hp => ?_⟩
+  · have hmem : (false, dst i, [src i]) ∈ gs :=
+      List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩
+    have hnd : (gs.map target).Nodup := by
+      rw [List.map_map]
+      refine List.nodup_range.map_on fun a ha b hb hab =>
+        hdst_inj a (List.mem_range.mp ha) b (List.mem_range.mp hb) hab
+    have h := readBit_classicalRun_of_mem (fun g hg => by
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
+      exact hdst_lt j (List.mem_range.mp hj)) hnd hread x hmem
+    simpa [target, controls] using h
+  · refine readBit_classicalRun_of_forall_ne (fun g hg => ?_) x
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    exact (hp i (List.mem_range.mp hi)).symm
+
 /-- A well-formed classical code denotes a gate that maps `|x⟩` to `|classicalStep g x⟩`. -/
 theorem exists_toPlacedGate?_eval_ket {g : GateCode} (h₁ : g.1 = false) (h₂ : WellFormed m g) :
     ∃ pg, toPlacedGate? m g = some pg ∧ ∀ x, pg.eval (ket x) = ket (classicalStep g x) := by

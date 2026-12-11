@@ -280,7 +280,6 @@ public import CslibFrontier.Foundations.Logic.Function.Iterate
 public import CslibFrontier.Computability.Complexity.FineGrained.ReplacementParams
 public import CslibFrontier.Algorithms.Lean.HousingMarket.GroupIncentives
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Basic
-public import CslibFrontier.Computability.Circuit.Quantum.SteaneCode
 public import CslibFrontier.Algorithms.WordRAM.PatternTextInput
 public import CslibFrontier.DataStructure.FusionTree.Sketch
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Acceptance
@@ -2829,7 +2828,6 @@ public import CslibFrontier.Probability.PMF.RealExpect
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.StrongProduct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
-public import CslibFrontier.Computability.Circuit.Quantum.Universal
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.UniqueEOPL
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.InsertBase
@@ -12465,7 +12463,6 @@ public import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherBoundMoli
 public import CslibFrontier.Computability.BranchingProgram.TimeSpaceBNS
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Induction
-public import CslibFrontier.Computability.Circuit.Quantum.TopologicalDepthLB
 public import CslibFrontier.Computability.WordRAM.Controller
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Writer

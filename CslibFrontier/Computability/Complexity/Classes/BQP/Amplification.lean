@@ -108,6 +108,27 @@ def codes (n w k t : ℕ) (gs : List GateCode) : List GateCode :=
   copyCodes n w k ++ (copiesCodes w k gs ++
     (Counter.codes (base w k) (t + 1) (fun s => (s + 1) * w) k ++ swapCodes (answer w k t)))
 
+/-- Explicit gate-count formula for `Amplify.codes`. -/
+theorem length_codes (n w k t : ℕ) (gs : List GateCode) :
+    (codes n w k t gs).length = k * n + k * gs.length + 3 * k * (t + 1) + 4 := by
+  have hflat_const (a c : ℕ) (f : ℕ → List GateCode) (hf : ∀ i, (f i).length = c) :
+      ((List.range a).flatMap f).length = a * c := by
+    rw [List.length_flatMap]
+    simp [hf, List.map_const', List.sum_replicate]
+  have hcnt : (Counter.codes (base w k) (t + 1) (fun s => (s + 1) * w) k).length =
+      1 + k * (3 * (t + 1)) := by
+    unfold Counter.codes Counter.stage
+    rw [List.length_cons, hflat_const k (3 * (t + 1)) _ fun _ => by
+      rw [hflat_const (t + 1) 3 _ fun _ => rfl, Nat.mul_comm]]
+    omega
+  unfold codes copyCodes copiesCodes
+  rw [List.length_append, List.length_append, List.length_append, hcnt,
+    hflat_const k n _ fun _ => by simp, hflat_const k gs.length _ fun _ => by simp]
+  simp only [swapCodes, length_swapWireCodes]
+  have hmul : k * (3 * (t + 1)) = 3 * k * (t + 1) := by
+    rw [← Nat.mul_assoc, Nat.mul_comm k 3]
+  omega
+
 variable {n w k t : ℕ}
 
 theorem base_eq (w k : ℕ) : base w k = k * w + w := by

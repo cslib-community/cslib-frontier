@@ -132,6 +132,76 @@ instance (m : ℕ) : DecidablePred (WellFormed m)
   | (true, _, _) => inferInstanceAs (Decidable (_ ∧ _))
   | (false, _, _) => inferInstanceAs (Decidable (_ ∧ _))
 
+/-- A CNOT gate on distinct wires below `m` is well formed. -/
+theorem wellFormed_cnot {m t c : ℕ} (ht : t < m) (hc : c < m) (htc : t ≠ c) :
+    WellFormed m ((false, t, [c]) : GateCode) :=
+  ⟨by simp, by simp [htc], by simp [ht, hc]⟩
+
+/-- A Toffoli gate on three distinct wires below `m` is well formed. -/
+theorem wellFormed_toffoli {m t c₁ c₂ : ℕ} (ht : t < m) (h1 : c₁ < m) (h2 : c₂ < m)
+    (ht1 : t ≠ c₁) (ht2 : t ≠ c₂) (h12 : c₁ ≠ c₂) :
+    WellFormed m ((false, t, [c₁, c₂]) : GateCode) :=
+  ⟨by simp, by simp [ht1, ht2, h12], by simp [ht, h1, h2]⟩
+
+/-- The target wire followed by the control wires of a gate code. -/
+def wires : GateCode → List ℕ
+  | (_, t, cs) => t :: cs
+
+/-- Every wire of a gate code well formed on `m` qubits lies below `m`. -/
+theorem WellFormed.lt_of_mem_wires {m : ℕ} {g : GateCode} (hg : WellFormed m g) {q : ℕ}
+    (hq : q ∈ g.wires) : q < m := by
+  obtain ⟨_ | _, t, cs⟩ := g
+  · exact hg.2.2 q hq
+  · rcases List.mem_cons.mp hq with rfl | hcs
+    · exact hg.1
+    · rw [hg.2] at hcs
+      cases hcs
+
+/-- Every well-formed gate code touches at most `3` wires. -/
+theorem WellFormed.length_wires_le {m : ℕ} {g : GateCode} (hg : WellFormed m g) :
+    g.wires.length ≤ 3 := by
+  obtain ⟨_ | _, t, cs⟩ := g
+  · have := hg.1
+    simp only [wires, List.length_cons]
+    omega
+  · rw [hg.2]
+    simp [wires]
+
+/-- Every wire of the placed gate denoted by `g` belongs to `g.wires`. -/
+theorem mem_wires_toPlacedGate? {m : ℕ} {g : GateCode} {pg : PlacedGate m}
+    (hpg : toPlacedGate? m g = some pg) (j : Fin pg.arity) :
+    (pg.wires j : ℕ) ∈ g.wires := by
+  match g, hpg with
+  | (true, t, []), hpg =>
+    simp only [toPlacedGate?] at hpg
+    split_ifs at hpg with h
+    cases Option.some.inj hpg
+    fin_cases j
+    exact List.mem_cons_self
+  | (false, t, []), hpg =>
+    simp only [toPlacedGate?] at hpg
+    split_ifs at hpg with h
+    cases Option.some.inj hpg
+    fin_cases j
+    exact List.mem_cons_self
+  | (false, t, [c]), hpg =>
+    simp only [toPlacedGate?] at hpg
+    split_ifs at hpg with h
+    cases Option.some.inj hpg
+    fin_cases j
+    · exact List.mem_cons_of_mem _ List.mem_cons_self
+    · exact List.mem_cons_self
+  | (false, t, [c₁, c₂]), hpg =>
+    simp only [toPlacedGate?] at hpg
+    split_ifs at hpg with h
+    cases Option.some.inj hpg
+    fin_cases j
+    · exact List.mem_cons_of_mem _ List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)
+    · exact List.mem_cons_self
+  | (true, _, _ :: _), hpg => simp [toPlacedGate?] at hpg
+  | (false, _, _ :: _ :: _ :: _), hpg => simp [toPlacedGate?] at hpg
+
 /-- **Exactly the well-formed codes denote gates.** -/
 theorem isSome_toPlacedGate?_iff {g : GateCode} :
     (toPlacedGate? m g).isSome ↔ WellFormed m g := by
