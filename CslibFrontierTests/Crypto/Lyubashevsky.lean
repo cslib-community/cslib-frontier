@@ -93,7 +93,9 @@ probability `1 / 25`: the answer `(1, 0)` comes from one of the `25` points of `
 theorem simulate_apply :
     lyubashevskySimulate 1 2 1 7 2 1 (A, T) ![true] (some (![2], ![1, 0])) = 25⁻¹ := by
   rw [lyubashevskySimulate, PMF.map_apply, tsum_eq_single (some ![1, 0])]
-  · rw [ite_eq_left (by decide), boxReject, shiftReject_apply_some (fun _ hz => by
+  · rw [ite_eq_left (by decide)]
+    simp only [boxReject, show (1 : ℕ) ≤ 2 by decide, ↓reduceIte]
+    rw [shiftReject_apply_some (fun _ hz => by
       rw [sub_zero]
       exact intBox_mono (by norm_num) hz), card_intBox, ite_eq_left (by decide)]
     norm_num
@@ -177,6 +179,48 @@ example :
         lyubashevskyEncoding.statement params (A, T),
         lyubashevskyEncoding.challenge params ![true]),
         List.replicate 8 false) = none := by
+  decide
+
+/-! ### Boundary contrast: `β ≤ γ` versus `γ < β` -/
+
+private abbrev boundaryParams : LyubashevskyParams :=
+  { n := 1, m := 2, k := 1, width := 4, q := 7, γ := 1, β := 1 }
+
+private abbrev invertedParams : LyubashevskyParams :=
+  { n := 1, m := 2, k := 1, width := 4, q := 7, γ := 1, β := 2 }
+
+/-- At `γ = β = 1`, `z = 0` lies in `[0, 0]²`, so prover and verifier accept `some 0`. -/
+example : (lyubashevsky 1 2 1 7 1 1).respond S (A, T) ![0, 0] ![false] = some ![0, 0] ∧
+    (lyubashevsky 1 2 1 7 1 1).Accepts (A, T) 0 ![false] (some 0) ∧
+    lyubashevskyVerifyWord
+      (boundaryParams,
+        lyubashevskyEncoding.statement boundaryParams (A, T),
+        lyubashevskyEncoding.commitment boundaryParams 0,
+        lyubashevskyEncoding.challenge boundaryParams ![false],
+        lyubashevskyEncoding.response boundaryParams (some 0)) = true := by
+  refine ⟨by decide, by decide, ?_⟩
+  rw [verifierRealizedBy_lyubashevskyVerifyWord]
+  decide
+
+/-- When `γ = 1 < 2 = β`, the inner acceptance box is empty: prover, simulator, typed verifier,
+serialized verifier, and coin simulator all reject or abort even on `z = 0`. -/
+example : (lyubashevsky 1 2 1 7 1 2).respond S (A, T) ![0, 0] ![false] = none ∧
+    ¬(lyubashevsky 1 2 1 7 1 2).Accepts (A, T) 0 ![false] (some 0) ∧
+    lyubashevskySimulate 1 2 1 7 1 2 (A, T) ![false] = PMF.pure none ∧
+    lyubashevskyVerifyWord
+      (invertedParams,
+        lyubashevskyEncoding.statement invertedParams (A, T),
+        lyubashevskyEncoding.commitment invertedParams 0,
+        lyubashevskyEncoding.challenge invertedParams ![false],
+        lyubashevskyEncoding.response invertedParams (some 0)) = false ∧
+    lyubashevskySimulateCoins
+      ((invertedParams,
+        lyubashevskyEncoding.statement invertedParams (A, T),
+        lyubashevskyEncoding.challenge invertedParams ![false]),
+        [false, false, false, true, false, false, false, true]) = none := by
+  refine ⟨by decide, lyubashevsky_not_accepts_of_lt (by decide),
+    lyubashevskySimulate_of_lt (by decide) _ _, ?_, by decide⟩
+  rw [verifierRealizedBy_lyubashevskyVerifyWord]
   decide
 
 example {p q : LyubashevskyParams} (hn : p.n = q.n) (hm : p.m = q.m) (hk : p.k = q.k)
@@ -443,6 +487,20 @@ example : lyubashevskySignPostprocess (fun _ => [true, false, true]) (input, [0]
 /-- An empty challenge word represents challenge zero. -/
 example : lyubashevskySignPostprocess (fun _ => []) (input, [1]) =
     some (encList encIntBin [1], encList encIntBin [1]) := by decide
+
+/-- Boundary contrast on native signing postprocessing: `γ = β = 1` accepts `z = [0]`, while
+`γ = 1 < 2 = β` rejects `z = [0]` unconditionally. -/
+private abbrev boundarySignParams : LyubashevskyParams :=
+  { n := 1, m := 1, k := 1, width := 6, q := 7, γ := 1, β := 1 }
+
+private abbrev invertedSignParams : LyubashevskyParams :=
+  { n := 1, m := 1, k := 1, width := 6, q := 7, γ := 1, β := 2 }
+
+example : lyubashevskySignPostprocess (fun _ => [false])
+      (⟨boundarySignParams, [[1]], [[1]], []⟩, [0]) =
+    some (encList encIntBin [0], encList encIntBin [0]) ∧
+    lyubashevskySignPostprocess (fun _ => [false])
+      (⟨invertedSignParams, [[1]], [[1]], []⟩, [0]) = none := by decide
 
 /-- No attempt produces an explicit abort with probability one. -/
 example : ProbComp.eval (lyubashevskySignBoundedNative hashTrue (input, 0)) = PMF.pure none := by

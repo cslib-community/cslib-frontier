@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialChunk
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.OfFn
@@ -32,26 +32,34 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 variable {k s : ℕ} {Q : Type}
 
 /-- Actual binary capacity, requested chunk width and requested vector length. -/
-abbrev Args := ℕ × ℕ × ℕ
+structure Args where
+  /-- Actual binary assignment capacity paying for the returned vector length. -/
+  limit : ℕ
+  /-- Requested chunk width in bits. -/
+  chunkWidth : ℕ
+  /-- Requested vector length (number of packed chunks). -/
+  length : ℕ
+  deriving @[expose] DecidableEq
 
-/-- All runtime registers are charged by their actual binary storage. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encProd encNat (encProd encNat encNat)
+/-- Binary encoding of `(limit, (chunkWidth, length))`: all three runtime registers are encoded
+as framed binary naturals (`encNat`). -/
+enc_structure encArgs : Args where
+  limit : encNat, chunkWidth : encNat, length : encNat
 
 /-- Initial chunks indexed by an already paid source-word prefix. -/
-@[expose] def values (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : Args → List ℕ :=
-  fun (limit, m, r) => ((Encoding.NativeEncode.word limit 0).take r).mapIdx
-    fun j _ => InitialChunk.chunk M e (m, j)
+@[expose] def values (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (a : Args) : List ℕ :=
+  ((Encoding.NativeEncode.word a.limit 0).take a.length).mapIdx
+    fun j _ => InitialChunk.chunk M e (a.chunkWidth, j)
 
 /-- The returned vector cannot exceed either its requested length or actual capacity. -/
 theorem length_values (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit m r : ℕ) :
-    (values M e (limit, m, r)).length = min r limit.size := by
+    (values M e ⟨limit, m, r⟩).length = min r limit.size := by
   simp only [values, List.length_mapIdx, List.length_take, Encoding.NativeEncode.word,
     List.length_ofFn]
 
 /-- Stored slices agree with an indexed vector of their actual, possibly truncated length. -/
 theorem values_eq_ofFn (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit m r : ℕ) :
-    values M e (limit, m, r) =
+    values M e ⟨limit, m, r⟩ =
       List.ofFn (fun j : Fin (min r limit.size) => InitialChunk.chunk M e (m, j)) := by
   apply List.ext_getElem
   · simp only [length_values, List.length_ofFn]
@@ -110,33 +118,34 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (values M e) encArgs (encList encNat)
       (fun a => (encArgs a).length) := by
   let H := (InitialChunk.headerWord M e).length
-  have hn : ComputableInSpace (fun a : Args => min a.2.2 a.1.size) encArgs encNat
+  have hn : ComputableInSpace (fun a : Args => min a.length a.limit.size) encArgs encNat
       fun a => (encArgs a).length := by space
-  have hinit : ComputableInSpace (fun a : Args => (⟨a.2.1, 0, []⟩ : BuildState))
+  have hinit : ComputableInSpace (fun a : Args => (⟨a.chunkWidth, 0, []⟩ : BuildState))
       encArgs encBuildState fun a => (encArgs a).length := by space
-  have hstates (a : Args) (i : ℕ) (hi : i ≤ min a.2.2 a.1.size) :
-      (encBuildState ((buildStep M e)^[i] ⟨a.2.1, 0, []⟩)).length ≤
+  have hstates (a : Args) (i : ℕ) (hi : i ≤ min a.length a.limit.size) :
+      (encBuildState ((buildStep M e)^[i] ⟨a.chunkWidth, 0, []⟩)).length ≤
         8 * (H + 2) * ((encArgs a).length + 1) := by
     rw [iterate_buildStep]
     have hout := length_encList_le encNat
-      (List.ofFn (fun j : Fin i => InitialChunk.chunk M e (a.2.1, j)))
+      (List.ofFn (fun j : Fin i => InitialChunk.chunk M e (a.chunkWidth, j)))
       (b := H) (fun value hv => by
         obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hv
         exact length_chunk_le M e _ _)
     have hj := length_encNat_le_self i
-    have hpaid : i ≤ (encNat a.1).length := by grind [length_encNat_eq_size]
-    simp only [encBuildState_apply, encArgs, length_encProd, List.length_ofFn] at *
+    have hpaid : i ≤ (encNat a.limit).length := by grind [length_encNat_eq_size]
+    simp only [encBuildState_apply, encArgs_apply, encArgsFields, length_encProd,
+      List.length_ofFn] at *
     nlinarith
   have hrun := ComputableInSpace.iterate
-    (n := fun a : Args => min a.2.2 a.1.size)
-    (init := fun a : Args => (⟨a.2.1, 0, []⟩ : BuildState)) (step := buildStep M e)
+    (n := fun a : Args => min a.length a.limit.size)
+    (init := fun a : Args => (⟨a.chunkWidth, 0, []⟩ : BuildState)) (step := buildStep M e)
     hn hinit (buildStep_inSpace M e) hstates hstates
   refine (encBuildState_out_budget hrun).weaken
     (.of_le_linear (100 * (H + 2)) (100 * (H + 2)) fun a => by
-      have hpaid : min a.2.2 a.1.size ≤ (encNat a.1).length := by
-        simpa only [length_encNat_eq_size] using Nat.min_le_right a.2.2 a.1.size
-      have hc := (length_encNat_le_self (min a.2.2 a.1.size)).trans hpaid
-      simp only [encArgs, length_encProd] at *
+      have hpaid : min a.length a.limit.size ≤ (encNat a.limit).length := by
+        simpa only [length_encNat_eq_size] using Nat.min_le_right a.length a.limit.size
+      have hc := (length_encNat_le_self (min a.length a.limit.size)).trans hpaid
+      simp only [encArgs_apply, encArgsFields, length_encProd] at *
       nlinarith) |>.of_enc_eq ?_
   rintro ⟨limit, m, r⟩
   rw [iterate_buildStep, values_eq_ofFn]

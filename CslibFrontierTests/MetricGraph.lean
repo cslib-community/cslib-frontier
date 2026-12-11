@@ -7,15 +7,11 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Bipartite
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Realization
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Subdivision
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Tests for continuous metric graphs
@@ -83,40 +79,41 @@ private theorem asymTri_walkLength_ge_one {u v : Fin 3} (hne : u ≠ v)
 private theorem asymTri_vd_02 :
     SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 2 = 1 := by
   refine le_antisymm ?_ ?_
-  · refine (SimpleGraph.vertexDist_adj_le asymTri.weight_nonneg
-      (asymTri_adj (by decide))).trans_eq ?_
-    exact asymWeightFun_of_ne (e := s(0, 2)) (by decide)
+  · refine (SimpleGraph.vertexDist_adj_le (asymTri_adj (by decide))).trans_eq ?_
+    change ENNReal.ofReal (asymWeightFun s(0, 2)) = 1
+    rw [asymWeightFun_of_ne (e := s(0, 2)) (by decide), ENNReal.ofReal_one]
   · obtain ⟨p, -, hp⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
       asymTri.weight_nonneg (asymTri.connected 0 2)
-    rw [← hp]
-    exact asymTri_walkLength_ge_one (by decide) p
+    rw [← hp, ← ENNReal.ofReal_one]
+    exact ENNReal.ofReal_le_ofReal (asymTri_walkLength_ge_one (by decide) p)
 
 private theorem asymTri_vd_12 :
     SimpleGraph.vertexDist asymTri.graph asymTri.weight 1 2 = 1 := by
   refine le_antisymm ?_ ?_
-  · refine (SimpleGraph.vertexDist_adj_le asymTri.weight_nonneg
-      (asymTri_adj (by decide))).trans_eq ?_
-    exact asymWeightFun_of_ne (e := s(1, 2)) (by decide)
+  · refine (SimpleGraph.vertexDist_adj_le (asymTri_adj (by decide))).trans_eq ?_
+    change ENNReal.ofReal (asymWeightFun s(1, 2)) = 1
+    rw [asymWeightFun_of_ne (e := s(1, 2)) (by decide), ENNReal.ofReal_one]
   · obtain ⟨p, -, hp⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
       asymTri.weight_nonneg (asymTri.connected 1 2)
-    rw [← hp]
-    exact asymTri_walkLength_ge_one (by decide) p
+    rw [← hp, ← ENNReal.ofReal_one]
+    exact ENNReal.ofReal_le_ofReal (asymTri_walkLength_ge_one (by decide) p)
 
 private theorem asymTri_vd_01 :
     SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 1 = 2 := by
   refine le_antisymm ?_ ?_
   · let p02 : asymTri.graph.Walk 0 2 := SimpleGraph.Adj.toWalk (asymTri_adj (by decide))
     let p21 : asymTri.graph.Walk 2 1 := SimpleGraph.Adj.toWalk (asymTri_adj (by decide))
-    refine (SimpleGraph.vertexDist_le asymTri.weight_nonneg (p02.append p21)).trans_eq ?_
+    refine (SimpleGraph.vertexDist_le (p02.append p21)).trans_eq ?_
     rw [SimpleGraph.walkLength_append, SimpleGraph.walkLength_toWalk,
       SimpleGraph.walkLength_toWalk]
-    change asymWeightFun s(0, 2) + asymWeightFun s(2, 1) = 2
+    change ENNReal.ofReal (asymWeightFun s(0, 2) + asymWeightFun s(2, 1)) = 2
     rw [asymWeightFun_of_ne (e := s(0, 2)) (by decide),
       asymWeightFun_of_ne (e := s(2, 1)) (by decide)]
     norm_num
   · obtain ⟨p, -, hp⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
       asymTri.weight_nonneg (asymTri.connected 0 1)
-    rw [← hp]
+    rw [← hp, ← show ENNReal.ofReal 2 = 2 by norm_num]
+    refine ENNReal.ofReal_le_ofReal ?_
     cases p with
     | cons hadj q =>
       rename_i w
@@ -146,9 +143,13 @@ private theorem asymDart01_weight : asymTri.weight asymDart01.edge = 10 := by
   change asymWeightFun s(0, 1) = 10
   simp [asymWeightFun]
 
-/-- Shortest vertex distance in `asymTri` takes the 2-edge detour `0 → 2 → 1` of length `2 < 10`. -/
-example : dist (vertex 0 : MetricGraph asymTri) (vertex 1) = 2 := by
+/-- Shortest vertex distance in `asymTri` takes the 2-edge detour `0 → 2 → 1` of length `2 < 10`,
+matching both `dist_vertex` and `edist_vertex`. -/
+example : dist (vertex 0 : MetricGraph asymTri) (vertex 1) = 2 ∧
+    edist (vertex 0 : MetricGraph asymTri) (vertex 1) = 2 := by
+  refine ⟨?_, by rw [edist_vertex, asymTri_vd_01]⟩
   rw [dist_vertex, asymTri_vd_01]
+  norm_num
 
 /-- Midpoint along the heavy edge `(0, 1)` sits at distance `5` from vertex `0` and `6` from
 vertex `2`. -/
@@ -156,14 +157,14 @@ example : dist (vertex 0 : MetricGraph asymTri) (edgePoint asymDart01 halfPt) = 
     dist (vertex 2 : MetricGraph asymTri) (edgePoint asymDart01 halfPt) = 6 := by
   constructor
   · rw [dist_vertex_edgePoint, asymDart01_weight]
-    change min (SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 0 + (1 / 2 : ℝ) * 10)
-      (SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 1 +
+    change min ((SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 0).toReal + (1 / 2 : ℝ) * 10)
+      ((SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 1).toReal +
         (1 - (1 / 2 : ℝ)) * 10) = 5
-    rw [SimpleGraph.vertexDist_self asymTri.weight_nonneg, asymTri_vd_01]
+    rw [SimpleGraph.vertexDist_self, asymTri_vd_01]
     norm_num
   · rw [dist_vertex_edgePoint, asymDart01_weight]
-    change min (SimpleGraph.vertexDist asymTri.graph asymTri.weight 2 0 + (1 / 2 : ℝ) * 10)
-      (SimpleGraph.vertexDist asymTri.graph asymTri.weight 2 1 +
+    change min ((SimpleGraph.vertexDist asymTri.graph asymTri.weight 2 0).toReal + (1 / 2 : ℝ) * 10)
+      ((SimpleGraph.vertexDist asymTri.graph asymTri.weight 2 1).toReal +
         (1 - (1 / 2 : ℝ)) * 10) = 6
     rw [SimpleGraph.vertexDist_comm 2 0, asymTri_vd_02, SimpleGraph.vertexDist_comm 2 1,
       asymTri_vd_12]
@@ -175,8 +176,7 @@ example : dist (edgePoint asymDart01 quarterPt : MetricGraph asymTri)
     (edgePoint asymDart01 threeQuarterPt) = 5 := by
   rw [dist_edgePoint_edgePoint_same, asymDart01_weight]
   dsimp only [asymDart01]
-  rw [SimpleGraph.vertexDist_self asymTri.weight_nonneg,
-    SimpleGraph.vertexDist_self asymTri.weight_nonneg,
+  rw [SimpleGraph.vertexDist_self, SimpleGraph.vertexDist_self,
     asymTri_vd_01, SimpleGraph.vertexDist_comm 1 0, asymTri_vd_01]
   dsimp only [quarterPt, threeQuarterPt]
   norm_num
@@ -187,11 +187,11 @@ example : (vertex 2 : MetricGraph asymTri) ∈ interval (vertex 0) (vertex 1) �
     (∃ γ : ℝ → MetricGraph asymTri, IsGeodesic (vertex 0) (vertex 1) γ ∧ γ 1 = vertex 2) ∧
     (edgePoint asymDart01 halfPt : MetricGraph asymTri) ∉ interval (vertex 0) (vertex 1) := by
   have hv02 : dist (vertex 0 : MetricGraph asymTri) (vertex 2) = 1 := by
-    rw [dist_vertex, asymTri_vd_02]
+    rw [dist_vertex, asymTri_vd_02]; norm_num
   have hv21 : dist (vertex 2 : MetricGraph asymTri) (vertex 1) = 1 := by
-    rw [dist_vertex, SimpleGraph.vertexDist_comm, asymTri_vd_12]
+    rw [dist_vertex, SimpleGraph.vertexDist_comm, asymTri_vd_12]; norm_num
   have hv01 : dist (vertex 0 : MetricGraph asymTri) (vertex 1) = 2 := by
-    rw [dist_vertex, asymTri_vd_01]
+    rw [dist_vertex, asymTri_vd_01]; norm_num
   have hmem : (vertex 2 : MetricGraph asymTri) ∈ interval (vertex 0) (vertex 1) := by
     rw [mem_interval_iff, hv02, hv21, hv01]
     norm_num
@@ -201,12 +201,14 @@ example : (vertex 2 : MetricGraph asymTri) ∈ interval (vertex 0) (vertex 1) �
     exact ⟨γ, hγ, hγ1⟩
   · rw [mem_interval_iff, dist_vertex_edgePoint, dist_edgePoint_vertex, asymDart01_weight,
       hv01]
-    change ¬ min (SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 0 + (1 / 2 : ℝ) * 10)
-        (SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 1 + (1 - (1 / 2 : ℝ)) * 10) +
-      min ((1 / 2 : ℝ) * 10 + SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 1)
-        ((1 - (1 / 2 : ℝ)) * 10 + SimpleGraph.vertexDist asymTri.graph asymTri.weight 1 1) = 2
-    rw [SimpleGraph.vertexDist_self asymTri.weight_nonneg,
-      SimpleGraph.vertexDist_self asymTri.weight_nonneg, asymTri_vd_01]
+    change ¬ min ((SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 0).toReal +
+          (1 / 2 : ℝ) * 10)
+        ((SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 1).toReal +
+          (1 - (1 / 2 : ℝ)) * 10) +
+      min ((1 / 2 : ℝ) * 10 + (SimpleGraph.vertexDist asymTri.graph asymTri.weight 0 1).toReal)
+        ((1 - (1 / 2 : ℝ)) * 10 +
+          (SimpleGraph.vertexDist asymTri.graph asymTri.weight 1 1).toReal) = 2
+    rw [SimpleGraph.vertexDist_self, SimpleGraph.vertexDist_self, asymTri_vd_01]
     norm_num
 
 /-- `CompactSpace` and `PathConnectedSpace` instances infer cleanly for `MetricGraph asymTri`. -/
@@ -251,24 +253,26 @@ example :
       (halfPt : ℝ) * dist (vertex 0 : MetricGraph constTri) (vertex 2) = 2 := by
   intro d12
   have h01 : dist (vertex 0 : MetricGraph constTri) (vertex 1) = 2 := by
-    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (by norm_num) (fun _ _ => rfl)]
+    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (fun _ _ => rfl)]
     change (2 : ℝ) * ((⊤ : SimpleGraph (Fin 3)).dist 0 1 : ℕ) = 2
     rw [top_fin3_dist_01]
     norm_num
   have h02 : dist (vertex 0 : MetricGraph constTri) (vertex 2) = 2 := by
-    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (by norm_num) (fun _ _ => rfl)]
+    rw [dist_vertex_eq_of_const_weight (ℓ := 2) (fun _ _ => rfl)]
     change (2 : ℝ) * ((⊤ : SimpleGraph (Fin 3)).dist 0 2 : ℕ) = 2
     rw [top_fin3_dist_02]
     norm_num
   constructor
   · rw [dist_vertex_edgePoint]
-    have hvd01 : SimpleGraph.vertexDist constTri.graph constTri.weight 0 1 = 2 := by
+    have hvd01 : (SimpleGraph.vertexDist constTri.graph constTri.weight 0 1).toReal = 2 := by
       simpa only [dist_vertex] using h01
-    have hvd02 : SimpleGraph.vertexDist constTri.graph constTri.weight 0 2 = 2 := by
+    have hvd02 : (SimpleGraph.vertexDist constTri.graph constTri.weight 0 2).toReal = 2 := by
       simpa only [dist_vertex] using h02
     have hw : constTri.weight d12.edge = 2 := rfl
-    change min (SimpleGraph.vertexDist constTri.graph constTri.weight 0 1 + (1 / 2 : ℝ) * _)
-      (SimpleGraph.vertexDist constTri.graph constTri.weight 0 2 + (1 - (1 / 2 : ℝ)) * _) = 3
+    change min ((SimpleGraph.vertexDist constTri.graph constTri.weight 0 1).toReal +
+        (1 / 2 : ℝ) * _)
+      ((SimpleGraph.vertexDist constTri.graph constTri.weight 0 2).toReal +
+        (1 - (1 / 2 : ℝ)) * _) = 3
     rw [hvd01, hvd02, hw]
     norm_num
   · rw [h01, h02]
@@ -336,14 +340,14 @@ example :
     dist (vertex 0 : MetricGraph W) (edgePoint d23 halfPt) = 9 / 2 := by
   intro W d23
   have hadj : W.graph.Adj 2 3 := Or.inl rfl
-  refine ⟨bipartite_dist_vertex_adj_diff c4Graph_isBipartite (by norm_num)
+  refine ⟨bipartite_dist_vertex_adj_diff c4Graph_isBipartite
       (fun _ _ => rfl) 0 hadj,
     bipartite_equalLength_dist_edgePoint_affine c4Graph_isBipartite c4Graph_connected
       (by norm_num) 0 d23 halfPt, ?_⟩
   rw [bipartite_equalLength_dist_edgePoint_affine c4Graph_isBipartite c4Graph_connected
     (by norm_num) 0 d23 halfPt,
-    dist_vertex_eq_of_const_weight (ℓ := 3) (by norm_num) (fun _ _ => rfl),
-    dist_vertex_eq_of_const_weight (ℓ := 3) (by norm_num) (fun _ _ => rfl)]
+    dist_vertex_eq_of_const_weight (ℓ := 3) (fun _ _ => rfl),
+    dist_vertex_eq_of_const_weight (ℓ := 3) (fun _ _ => rfl)]
   change (1 - (halfPt : ℝ)) * (3 * (c4Graph.dist 0 2 : ℕ)) +
     (halfPt : ℝ) * (3 * (c4Graph.dist 0 3 : ℕ)) = 9 / 2
   rw [c4Graph_dist_02, c4Graph_dist_03]
@@ -363,7 +367,7 @@ example (t₀ : { z : MetricGraph constTri // z ∈ midpointPoints constTri })
         (s : ℝ) *
           dist (vertex t₀ : MetricGraph (midpointSubdivision constTri)) (vertex d'.snd) := by
   refine ⟨midpointSubdivision_isBipartite constTri, ?_,
-    midpointSubdivision_dist_edgePoint_affine (ℓ := 2) (by norm_num) (fun _ _ => rfl) t₀ d' s⟩
+    midpointSubdivision_dist_edgePoint_affine (ℓ := 2) (fun _ _ => rfl) t₀ d' s⟩
   have hw := midpointSubdivision_weight_eq (W := constTri) (ℓ := 2) (fun _ _ => rfl) d'.edge_mem
   linarith
 
@@ -457,5 +461,28 @@ example (p q : MetricGraph asymTri) :
     dist_comm (vertex 0 : MetricGraph asymTri) (edgePoint d t)]
   exact (abs_dist_sub_le (edgePoint d s) (edgePoint d t) (vertex 0)).trans
     ((dist_edgePoint_self_le d s t).trans_eq (mul_comm _ _))
+
+/-- Disconnected-graph boundary witness: on the edgeless 2-vertex graph `(⊥ : SimpleGraph (Fin 2))`,
+unreachable vertices have `vertexDist = ⊤` (distinct from `vertexDist 0 0 = 0`), and the
+unconditional `vertexDist_pos_of_ne`, `vertexDist_eq_zero_iff`, and `vertexDist_triangle` hold
+without reachability hypotheses. -/
+example :
+    SimpleGraph.vertexDist (⊥ : SimpleGraph (Fin 2)) (fun _ => 1) 0 1 = ⊤ ∧
+    SimpleGraph.vertexDist (⊥ : SimpleGraph (Fin 2)) (fun _ => 1) 0 0 = 0 ∧
+    0 < SimpleGraph.vertexDist (⊥ : SimpleGraph (Fin 2)) (fun _ => 1) 0 1 ∧
+    SimpleGraph.vertexDist (⊥ : SimpleGraph (Fin 2)) (fun _ => 1) 0 1 ≠ 0 ∧
+    SimpleGraph.vertexDist (⊥ : SimpleGraph (Fin 2)) (fun _ => 1) 0 1 ≤
+      SimpleGraph.vertexDist (⊥ : SimpleGraph (Fin 2)) (fun _ => 1) 0 0 +
+        SimpleGraph.vertexDist (⊥ : SimpleGraph (Fin 2)) (fun _ => 1) 0 1 := by
+  have hnr : ¬ (⊥ : SimpleGraph (Fin 2)).Reachable 0 1 := by
+    rintro ⟨p⟩
+    cases p with
+    | cons hadj _ => exact hadj
+  have hpos : ∀ ⦃a b : Fin 2⦄, (⊥ : SimpleGraph (Fin 2)).Adj a b → (0 : ℝ) < 1 :=
+    fun _ _ _ => one_pos
+  exact ⟨(SimpleGraph.vertexDist_eq_top_iff 0 1).mpr hnr, SimpleGraph.vertexDist_self 0,
+    SimpleGraph.vertexDist_pos_of_ne hpos (by decide),
+    (SimpleGraph.vertexDist_eq_zero_iff hpos).not.mpr (by decide),
+    SimpleGraph.vertexDist_triangle⟩
 
 end CslibFrontierTests.MetricGraph

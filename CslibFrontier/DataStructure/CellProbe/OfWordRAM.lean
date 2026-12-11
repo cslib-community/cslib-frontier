@@ -1497,13 +1497,7 @@ finite `ExecRand` computation trees (`ExecStepsRand`). -/
     {S : DataStructure.ObliviousSequenceSpec.{u, 0}}
     {params : Fin k_init → ℕ}
     (C : ObliviousSequenceImpl.{u, 0, z} P S w base params) : Prop :=
-  ∀ (ops : List S.Op) (ν₀ : PMF (LatentState C.Latent (Data r_ds))),
-    S.ValidOpSeq ops → C.initInv ν₀ →
-    ∃ (ν_final : PMF (SeqOutcome C.Latent S.Result (Data r_ds))) (T_ops : ℝ≥0∞),
-      ExecStepsRand P S C.Latent w base C.space C.encode C.decode ops
-        (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
-      S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
-      T_ops ≤ (C.initPotential : ℝ≥0∞) + ((ops.map C.charge).sum : ℝ≥0∞)
+  C.HasStepsBy (ExecStepsRand P S C.Latent w base C.space C.encode C.decode)
 
 private theorem ObliviousSequenceImpl.initFresh_seqOutcome
     {B : Basis} {r_ds k_init w base : ℕ}

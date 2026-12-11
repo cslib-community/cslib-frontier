@@ -85,7 +85,7 @@ theorem minCut_weightMatrix_le_card_edgeCut {S : Finset V} (hS : WeightedCut.IsN
 is the number of edges leaving some non-trivial cut. -/
 theorem exists_card_edgeCut_eq_minCut_weightMatrix (hV : 2 ≤ Fintype.card V) :
     ∃ S : Finset V, WeightedCut.IsNonTrivialCut S ∧
-      #(edgeCut ends S) = WeightedCut.minCut (weightMatrix ends) := by
+      ↑(#(edgeCut ends S)) = WeightedCut.minCut (weightMatrix ends) := by
   obtain ⟨S, hS, h⟩ := WeightedCut.exists_minCut_achiever hV (weightMatrix ends)
   exact ⟨S, hS, cutWeight_weightMatrix ends S ▸ h⟩
 
