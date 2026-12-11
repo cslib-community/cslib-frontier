@@ -213,7 +213,7 @@ theorem witness_isExactKWiseSimpleTab_of_le_three :
   have h3 := isExactKWiseSimpleTab_of_le_three (k := 3) (c := 2) (by decide) (by decide)
     Bool (ZMod 2)
   have hinj : Function.Injective threeKeys := by decide
-  have hfib := h3 threeKeys hinj ![1, 0, 1]
+  have hfib := h3 3 le_rfl threeKeys hinj ![1, 0, 1]
   have hG : Fintype.card (ZMod 2) ^ 3 = 8 := by decide
   have hDom : Fintype.card (Fin 2 → Bool → ZMod 2) = 16 := by decide
   rw [hG, hDom] at hfib
@@ -276,15 +276,27 @@ theorem witness_simpleTab_fourTuple_dichotomy :
   simp only [hSumOdd, ↓reduceIte, hG3] at hFibOdd
   exact ⟨by omega, hZero, by omega, by omega⟩
 
-/-- Concrete positive (`c = 1`) and negative (`c = 2, |α| = 2`) witnesses exercising both
-directions of `isExactFourWiseSimpleTab_iff` over `ZMod 2` and `ZMod 3`. -/
+/-- Concrete positive (`c = 1`, `c = 2, |α| = 1`) and negative (`c = 0`, `c = 2, |α| = 2`)
+witnesses exercising both directions of `isExactFourWiseSimpleTab_iff` over `ZMod 2` and
+`ZMod 3`. -/
 theorem witness_isExactFourWiseSimpleTab_iff :
     IsExactKWiseSimpleTab 4 1 (Fin 4) (ZMod 2) ∧
+    IsExactKWiseSimpleTab 4 2 Unit (ZMod 2) ∧
+    ¬ IsExactKWiseSimpleTab 4 0 Bool (ZMod 2) ∧
+    ¬ IsExactKWiseSimpleTab 4 0 Empty (ZMod 2) ∧
     ¬ IsExactKWiseSimpleTab 4 2 Bool (ZMod 2) ∧
     ¬ IsExactKWiseSimpleTab 4 2 Bool (ZMod 3) := by
   have hG2 : 2 ≤ Fintype.card (ZMod 2) := by decide
   have hG3 : 2 ≤ Fintype.card (ZMod 3) := by decide
-  have hPos := (isExactFourWiseSimpleTab_iff (c := 1) (α := Fin 4) hG2).mpr (Or.inl le_rfl)
+  have hPos := (isExactFourWiseSimpleTab_iff (c := 1) (α := Fin 4) hG2).mpr ⟨le_rfl, Or.inl rfl⟩
+  have hUnit := (isExactFourWiseSimpleTab_iff (c := 2) (α := Unit) hG2).mpr
+    ⟨by decide, Or.inr (by decide)⟩
+  have hZeroBool : ¬ IsExactKWiseSimpleTab 4 0 Bool (ZMod 2) := fun h => by
+    have hdisj := (isExactFourWiseSimpleTab_iff (c := 0) (α := Bool) hG2).mp h
+    omega
+  have hZeroEmpty : ¬ IsExactKWiseSimpleTab 4 0 Empty (ZMod 2) := fun h => by
+    have hdisj := (isExactFourWiseSimpleTab_iff (c := 0) (α := Empty) hG2).mp h
+    omega
   have hNeg2 : ¬ IsExactKWiseSimpleTab 4 2 Bool (ZMod 2) := by
     intro h
     have hdisj := (isExactFourWiseSimpleTab_iff (c := 2) (α := Bool) hG2).mp h
@@ -295,7 +307,7 @@ theorem witness_isExactFourWiseSimpleTab_iff :
     have hdisj := (isExactFourWiseSimpleTab_iff (c := 2) (α := Bool) hG3).mp h
     have hcard : Fintype.card Bool = 2 := by decide
     omega
-  exact ⟨hPos, hNeg2, hNeg3⟩
+  exact ⟨hPos, hUnit, hZeroBool, hZeroEmpty, hNeg2, hNeg3⟩
 
 /-! ### 3. Linear Probing and `3`-Wise Affine Hashing Witnesses -/
 

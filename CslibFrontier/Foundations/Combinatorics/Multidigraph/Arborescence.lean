@@ -23,7 +23,8 @@ that following the chosen arcs leads from every vertex to `r`
 `CslibFrontier.Foundations.Combinatorics.Multidigraph.Basic`). On the arc multidigraph
 `(arcSrc G, arcTgt G)` of a simple digraph `G : Digraph V`, these correspond bijectively to the
 spanning in-arborescence subdigraphs `T ≤ G` (`Cslib.Multidigraph.arborescenceEquivSubdigraph`), and
-`arcMatrix` specializes to `G.adjMatrix` (`Cslib.Multidigraph.arcMatrix_arcSrc_arcTgt`).
+`arcMatrix` specializes to `Cslib.ForMathlib.Digraph.adjMatrix`
+(`Cslib.Multidigraph.arcMatrix_arcSrc_arcTgt`).
 
 Their number is the determinant of the reduced Laplacian of the *arc-count matrix*, whose entry
 `(u, w)` is the number of arcs from `u` to `w` (`Cslib.Multidigraph.arcMatrix`). This is the
@@ -40,7 +41,8 @@ arborescences by the vertices `tgt (f v)` that their arcs reach.
 
 ## Main results
 
-* `Cslib.Multidigraph.arcMatrix_arcSrc_arcTgt`: `arcMatrix (arcSrc G) (arcTgt G) R = G.adjMatrix R`.
+* `Cslib.Multidigraph.arcMatrix_arcSrc_arcTgt`:
+  `arcMatrix (arcSrc G) (arcTgt G) R = Cslib.ForMathlib.Digraph.adjMatrix R G`.
 * `Cslib.Multidigraph.det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence`: the
   directed matrix-tree theorem for multidigraphs.
 * `Cslib.Multidigraph.natCard_isInArborescence_eq`: root independence of the spanning
@@ -76,12 +78,13 @@ theorem arcMatrix_apply {R : Type*} [NatCast R] [Fintype E] [DecidableEq V] (u w
   rw [arcMatrix, Matrix.of_apply]
 
 omit E src tgt in
-/-- On the arc multidigraph of `G : Digraph V`, `arcMatrix` equals `G.adjMatrix`. -/
+/-- On the arc multidigraph of `G : Digraph V`, `arcMatrix` equals
+`Cslib.ForMathlib.Digraph.adjMatrix R G`. -/
 theorem arcMatrix_arcSrc_arcTgt (R : Type*) [AddMonoidWithOne R] [Fintype V] [DecidableEq V]
     (G : Digraph V) [DecidableRel G.Adj] :
-    arcMatrix (arcSrc G) (arcTgt G) R = G.adjMatrix R := by
+    arcMatrix (arcSrc G) (arcTgt G) R = Cslib.ForMathlib.Digraph.adjMatrix R G := by
   ext u w
-  rw [arcMatrix_apply, Digraph.adjMatrix_apply]
+  rw [arcMatrix_apply, Cslib.ForMathlib.Digraph.adjMatrix_apply]
   split_ifs with huw
   · have huniq : (Finset.univ.filter fun e : Arc G => arcSrc G e = u ∧ arcTgt G e = w) =
         {⟨(u, w), huw⟩} := by

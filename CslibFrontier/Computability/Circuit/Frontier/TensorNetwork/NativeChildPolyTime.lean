@@ -99,11 +99,6 @@ theorem portRank_eq_countP (groups : List ℕ) (g : ℕ) (ends : List (ℕ × �
         List.getD_eq_default _ _ h, show e + 1 - ends.length = e - ends.length + 1 by omega]
       split_ifs <;> ring
 
-/-- The end vertices of a list of edges, such as the edges `ends` of a parent network or the child
-edges: each edge is the pair `(u, v)` of its two end vertices in binary. The pairs are framed and
-concatenated in edge order, each with its first end framed. -/
-abbrev encEdgeEnds : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encNat)
-
 section PolyTime
 
 variable {δ : Type} {encIn : δ ↪ List Bool} {groups : δ → List ℕ} {g : δ → ℕ}
@@ -350,9 +345,11 @@ theorem computableInPolyTime_nativeChild (hfl : ComputableInPolyTime fl encIn (e
   have hgroups := computableInPolyTime_groupsOf hr hi hlenV hwords
   have hcedges : ComputableInPolyTime (fun x =>
       childEdgeList (groupsOf (r x) (i x) (D x).vertices.length (pk x).1) (g x) (D x).edgeEnds
-        ((pk x).2.2.map Prod.fst)) encIn (encList (encProd encNat encNat)) := by
-    have := computableInPolyTime_childEdgeList
-    realize_ppt
+        ((pk x).2.2.map Prod.fst)) encIn encEdgeEnds :=
+    open scoped ChildNumbering in
+    computableInPolyTime_childEdgeList.comp (g := fun x =>
+      ⟨⟨groupsOf (r x) (i x) (D x).vertices.length (pk x).1, g x⟩,
+        ⟨(D x).edgeEnds, (pk x).2.2.map Prod.fst⟩⟩) (by realize_ppt)
   have hpair := ((ComputableInPolyTime.length_list _).comp hcedges).prod
     (ComputableInPolyTime.listAppend' (retained_polyTime hr hV hgroups hg hends)
       (packetVertices_polyTime hfl ha hL hi hT hpt ht hζ hβ hg hgroups hends hP hcedges hplace))
@@ -422,9 +419,11 @@ theorem computableInPolyTime_nativeParentPacking (hr : ComputableInPolyTime r en
     (ha : ComputableInPolyTime a encIn encUnary)
     (hD : ComputableInPolyTime D encIn (DescribedNetwork.encDescribed (VertexDesc.enc encT))) :
     ComputableInPolyTime (fun x => nativeParentPacking (r x) (a x) (D x)) encIn
-      PacketPacking.encNativePacking := by
-  have _ := PacketPacking.computableInPolyTime_nativePacking
-  polytime [nativeParentPacking]
+      PacketPacking.encNativePacking :=
+  PacketPacking.computableInPolyTime_nativePacking.comp
+    (g := fun x =>
+      ⟨⟨r x, (D x).vertices.length - r x, a x⟩, 64, (D x).edgeEnds.map fun e => (e.1, e.2 - r x)⟩)
+    (by open scoped Cslib.PacketPacking in polytime)
 
 /-- **The number of packets of the native parent packing in unary** is polynomial-time, with `a`
 and `2 ^ a` in unary. -/

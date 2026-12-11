@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import CslibFrontier.Probability.SmallBias
+import CslibFrontier.Probability.StatisticalDistance.BoolBias
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.MinEntropy.Flat

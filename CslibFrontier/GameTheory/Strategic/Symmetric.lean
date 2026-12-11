@@ -12,7 +12,7 @@ public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 
 /-!
-# Symmetric strategic games and Nash's symmetric equilibrium theorem
+# Player-symmetric strategic games and symmetric Nash equilibrium existence
 
 A strategic game `G : CostGame ι (fun _ => A)` in which all players share a common strategy set `A`
 is **symmetric** (`CostGame.IsSymmetric`) if permuting the players permutes their costs:
@@ -21,14 +21,16 @@ is **symmetric** (`CostGame.IsSymmetric`) if permuting the players permutes thei
 (`CostGame.IsSymmetricMixedNash`) is a mixed strategy `x : A → ℝ` such that the constant profile
 `fun _ => x` is a mixed Nash equilibrium.
 
-Every finite symmetric game with a nonempty strategy set has a symmetric mixed Nash equilibrium
-([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34). This specializes the
-automorphism-invariance theorem of [Nash1951], Theorem 2, p. 289 (which establishes an equilibrium
-invariant under the full automorphism group of any finite game) to interchangeable players sharing
-a common nonempty action type `A`. Rather than building a separate fixed-point map, the proof
-restricts `CostGame.nashMap` from `Strategic.Nash` to the diagonal `(x, …, x)` — applying Brouwer's
-fixed-point theorem (`Cslib.Brouwer.exists_isFixedPt_simplex`) on a single simplex `A → ℝ` — and
-uses symmetry (`IsSymmetric.nashMap_const_eq`) together with `CostGame.isFixedPt_nashMap_iff`.
+Every finite player-symmetric game with a nonempty strategy set has a symmetric mixed Nash
+equilibrium ([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34). In contrast
+to [Nash1951], Theorem 2, p. 289 — which establishes an equilibrium invariant under the full
+automorphism group of a finite game (all payoff-preserving permutations of pure strategies
+inducing player permutations, including action-relabeling symmetries) — `CostGame.IsSymmetric`
+captures only player-permutation invariance on a shared action type `A`. Rather than building a
+separate fixed-point map, the proof restricts `CostGame.nashMap` from `Strategic.Nash` to the
+diagonal `(x, …, x)` — applying Brouwer's fixed-point theorem
+(`Cslib.Brouwer.exists_isFixedPt_simplex`) on a single simplex `A → ℝ` — and uses symmetry
+(`IsSymmetric.nashMap_const_eq`) together with `CostGame.isFixedPt_nashMap_iff`.
 
 ## Main definitions
 
@@ -52,7 +54,8 @@ uses symmetry (`IsSymmetric.nashMap_const_eq`) together with `CostGame.isFixedPt
   single representative player `i₀` suffices for `IsSymmetricMixedNash`.
 * `Cslib.GameTheory.CostGame.IsSymmetric.exists_isSymmetricMixedNash`: symmetric mixed Nash
   equilibrium existence for player-symmetric games ([Papadimitriou2007], Example 2.2, pp. 30–31,
-  and Section 2.3.1, p. 34; specialization of [Nash1951], Theorem 2, p. 289).
+  and Section 2.3.1, p. 34; player-permutation symmetry only, not the full game-automorphism
+  invariance of [Nash1951], Theorem 2, p. 289).
 
 ## References
 
@@ -72,9 +75,9 @@ section Definitions
 
 variable {ι A : Type*} (G : CostGame ι (fun _ => A))
 
-/-- A game `G : CostGame ι (fun _ => A)` with common strategy set `A` is **symmetric**
-([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34; [Nash1951]) if permuting
-the players' strategies by `π : Equiv.Perm ι` permutes their costs accordingly:
+/-- A game `G : CostGame ι (fun _ => A)` with common strategy set `A` is **player-symmetric**
+([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34) if permuting the players'
+strategies by `π : Equiv.Perm ι` permutes their costs accordingly:
 `G.cost i (s ∘ π) = G.cost (π i) s`. -/
 @[expose] def IsSymmetric : Prop :=
   ∀ (π : Equiv.Perm ι) (s : ι → A) (i : ι), G.cost i (s ∘ π) = G.cost (π i) s
@@ -85,8 +88,8 @@ Nash equilibrium. -/
   G.IsPureNash fun _ => a
 
 /-- `x : A → ℝ` is a **symmetric mixed Nash equilibrium** ([Papadimitriou2007], Example 2.2,
-pp. 30–31, and Section 2.3.1, p. 34; [Nash1951]) if `x` is a mixed strategy and the constant
-profile `fun _ => x` is a mixed Nash equilibrium. -/
+pp. 30–31, and Section 2.3.1, p. 34) if `x` is a mixed strategy and the constant profile
+`fun _ => x` is a mixed Nash equilibrium. -/
 @[expose] def IsSymmetricMixedNash [Fintype ι] [DecidableEq ι] [Fintype A] (x : A → ℝ) : Prop :=
   IsMixedStrategy x ∧ G.IsMixedNash fun _ => x
 
@@ -193,17 +196,18 @@ theorem IsSymmetricPureNash.isSymmetricMixedNash [DecidableEq A] {a : A}
 
 end Equivariance
 
-/-! ### Nash's symmetric equilibrium theorem via `CostGame.nashMap` -/
+/-! ### Symmetric equilibrium existence via `CostGame.nashMap` -/
 
 section Existence
 
 variable {ι A : Type*} [Fintype ι] [DecidableEq ι] [Fintype A] {G : CostGame ι (fun _ => A)}
 
-/-- **Symmetric mixed Nash equilibrium existence** ([Papadimitriou2007], Example 2.2, pp. 30–31,
-and Section 2.3.1, p. 34; specializes [Nash1951], Theorem 2, p. 289, which establishes invariance
-under the full game automorphism group, to interchangeable players on a common nonempty action
-type): every finite player-symmetric strategic game with a nonempty strategy set admits a symmetric
-mixed Nash equilibrium. -/
+/-- **Symmetric mixed Nash equilibrium existence for player-symmetric games** ([Papadimitriou2007],
+Example 2.2, pp. 30–31, and Section 2.3.1, p. 34): every finite player-symmetric strategic game
+with a nonempty shared strategy set admits a symmetric mixed Nash equilibrium `fun _ => x`. Note
+that this establishes player-permutation invariance only, not the strictly stronger full
+game-automorphism invariance of [Nash1951], Theorem 2, p. 289 (which also constrains action
+relabelings). -/
 theorem IsSymmetric.exists_isSymmetricMixedNash [Nonempty A] (hG : G.IsSymmetric) :
     ∃ x : A → ℝ, G.IsSymmetricMixedNash x := by
   by_cases hι : Nonempty ι

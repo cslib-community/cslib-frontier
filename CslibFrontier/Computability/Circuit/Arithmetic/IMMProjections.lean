@@ -198,7 +198,7 @@ theorem eq_permanent_submatrix_add_one_of_eq_single_add_vecMul :
       simpa only [Pi.add_apply, Pi.single_eq_of_ne hlast_ne, zero_add] using
         congrFun hq (Fin.last (m + 1))
     rw [hq_last, Matrix.vecMul, dotProduct, Fin.sum_univ_castSucc, hN _ _ le_rfl, mul_zero,
-      add_zero, permanent_succ_column _ (Fin.last m)]
+      add_zero, Cslib.ForMathlib.Matrix.permanent_succ_column _ (Fin.last m)]
     refine Finset.sum_congr rfl fun i _ => ?_
     have hA_last : ((N + 1).submatrix Fin.castSucc Fin.succ) i (Fin.last m) =
         N i.castSucc (Fin.last (m + 1)) := by

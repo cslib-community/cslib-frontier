@@ -263,7 +263,7 @@ private theorem single_mem_span_jacobian_sup_of_separable_relation {F : Type*} [
         ∑ i : Fin m, aeval h (pderiv (some (Sum.inl i)) g) * jacobianMatrix f i l +
         ∑ j : s, aeval h (pderiv (some (Sum.inr j)) g) * (if j.val = l then (1 : R) else 0) =
           0 := by
-    have hcr := pderiv_aeval h g l
+    have hcr := Cslib.ForMathlib.MvPolynomial.pderiv_aeval h g l
     rw [hga, map_zero, Fintype.sum_option, Fintype.sum_sum_type] at hcr
     have hnone_term : pderiv l (h none) = if k = l then (1 : R) else 0 := by
       simp only [h, Option.elim'_none, pderiv_X, Pi.single_apply]
@@ -427,7 +427,7 @@ theorem aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero {R : Type*} [CommRing R] 
   let v : Fin m → MvPolynomial (Fin n) R := fun j => aeval f (pderiv j g)
   have hvM : v ᵥ* M = 0 := by
     funext k
-    have hcr := pderiv_aeval f g (ι k)
+    have hcr := Cslib.ForMathlib.MvPolynomial.pderiv_aeval f g (ι k)
     rw [hga, map_zero] at hcr
     simpa only [vecMul, dotProduct, v, M, Matrix.submatrix_apply, id_eq, jacobianMatrix,
       Matrix.of_apply, Pi.zero_apply] using hcr.symm

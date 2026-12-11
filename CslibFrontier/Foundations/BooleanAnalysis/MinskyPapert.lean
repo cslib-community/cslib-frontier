@@ -467,7 +467,7 @@ theorem le_of_isPTF_tribes {w s m d : ℕ} (hms : m ≤ s) (hmw : (2 * m - 1) ^ 
     if j.val < m then w - ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ^ 2 else 0
   have hReval (t : ℕ) (ht : t ≤ 2 * m) :
       R.eval (t : ℝ) = MvPolynomial.eval (fun j : Fin s => (kVec t j : ℝ)) Q := by
-    rw [MvPolynomial.eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact congrArg (fun v => MvPolynomial.eval v Q)
       (funext fun j => eval_mpParabola_natCast hmw ht j)
   have hRodd (t : ℕ) (ht : t ≤ 2 * m) (hodd : t % 2 = 1) : R.eval (t : ℝ) < 0 := by

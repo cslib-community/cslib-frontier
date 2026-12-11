@@ -561,13 +561,14 @@ theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V}
       rw [hrk, ← hcs, ih]
 
 omit [DecidableEq E] in
-/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` and `2 ≤ |V|`, then
-`graphWithout ends F` has a connected component containing strictly more than `2 |V| / 3` vertices
-(so every other component has strictly fewer than `|V| / 3` vertices). -/
-theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fintype.card V)
-    (hF : F.card < minBalancedCut ends) :
+/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` on a nonempty finite
+multigraph, then `graphWithout ends F` has a connected component containing strictly more than
+`2 |V| / 3` vertices (so every other component has strictly fewer than `|V| / 3` vertices). -/
+theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} [Nonempty V]
+    (hF : (F.card : ℕ∞) < minBalancedCut ends) :
     ∃ v₀ : V, 2 * Fintype.card V < 3 * (compOf ends F v₀).card := by
   classical
+  have hV : 0 < Fintype.card V := Fintype.card_pos
   let comps := components ends F
   have hcomps_disj : (comps : Set (Finset V)).PairwiseDisjoint id := fun _ h₁ _ h₂ hne => by
     obtain ⟨u, _, rfl⟩ := mem_image.1 h₁
@@ -580,9 +581,10 @@ theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fin
     push Not at hall
     by_cases hmid : ∃ v : V, Fintype.card V ≤ 3 * (compOf ends F v).card
     · obtain ⟨v, hv⟩ := hmid
-      have hcut := minBalancedCut_le_card_edgeCut ends hv (by have := hall v; omega)
+      have hcut := minBalancedCut_le_card_edgeCut ends ⟨v, self_mem_compOf ends F v⟩ hv
+        (by have := hall v; omega)
       have hsub := card_le_card (edgeCut_compOf_subset ends F v)
-      omega
+      exact absurd (hcut.trans (ENat.natCast_le_natCast.mpr hsub)) hF.not_ge
     · push Not at hmid
       let P := comps.powerset.filter fun T => Fintype.card V ≤ 3 * (T.biUnion id).card
       obtain ⟨T, hTP, hTmin⟩ := P.exists_min_image card
@@ -603,19 +605,22 @@ theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fin
           hcomps_disj (hTsub hCT) (hTsub (mem_of_mem_erase hC')) (mem_erase.1 hC').1.symm
       have hcard_split : (T.biUnion id).card = (T'.biUnion id).card + (compOf ends F v).card := by
         rw [← insert_erase hCT, biUnion_insert, id, card_union_of_disjoint hdisj, add_comm]
-      have hcut := minBalancedCut_le_card_edgeCut ends hTge (by have := hmid v; omega)
+      have hcut := minBalancedCut_le_card_edgeCut ends (card_pos.mp (by omega)) hTge
+        (by have := hmid v; omega)
       have hsub := card_le_card (s := edgeCut ends (T.biUnion id)) (t := F) fun e he => by
         obtain ⟨a, ha, b, hb, hab⟩ := mem_edgeCut.1 he
         obtain ⟨C', hC'T, haC'⟩ := mem_biUnion.1 ha
         obtain ⟨u, _, rfl⟩ := mem_image.1 (hTsub hC'T)
         exact edgeCut_compOf_subset ends F u (mem_edgeCut.2 ⟨a, haC', b,
           mem_compl.2 fun hbC' => mem_compl.1 hb (mem_biUnion.2 ⟨_, hC'T, hbC'⟩), hab⟩)
-      omega
+      exact absurd (hcut.trans (ENat.natCast_le_natCast.mpr hsub)) hF.not_ge
   obtain ⟨v₀, hv₀⟩ := hbig
   refine ⟨v₀, ?_⟩
   have hScard := card_compl_add_card (compOf ends F v₀)
-  have hScut : (edgeCut ends (compOf ends F v₀)ᶜ).card < minBalancedCut ends :=
-    (edgeCut_compl ends _).symm ▸ lt_of_le_of_lt (card_le_card (edgeCut_compOf_subset ends F v₀)) hF
+  have hScut : ((edgeCut ends (compOf ends F v₀)ᶜ).card : ℕ∞) < minBalancedCut ends :=
+    (edgeCut_compl ends _).symm ▸
+      lt_of_le_of_lt (ENat.natCast_le_natCast.mpr (card_le_card (edgeCut_compOf_subset ends F v₀)))
+        hF
   have hSlt := three_mul_card_lt_of_card_edgeCut_lt hScut (by omega)
   omega
 

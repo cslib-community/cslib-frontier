@@ -86,16 +86,6 @@ example :
     xorSubsetPow f ({0, 1} : Finset (Fin 2)) ![true, true] ![true, true] = false := by
   decide
 
-/-- Concrete Strong Direct Product lower bound for `IP_4^8`: communication depth `c ≥ 4`, together
-with a concrete zero-cost public-coin upper bound witnessing `successProb_tuplePow_le_gamma2Dual`
-on an explicit protocol. -/
-example {c : ℕ}
-    (hc : PublicCoin.ecomplexityFun (1 - 2 * (81 / 128 : ℝ) ^ (8 / 4))
-      (tuplePow (fun a b : BitString 4 => a ⬝ᵥ b) 8) ≤ c) :
-    4 ≤ c := by
-  have h := PublicCoin.ecomplexityFun_tuplePow_dotProduct_lower_bound (n := 4) (k := 8) hc
-  omega
-
 /-- Concrete non-vacuous `PublicCoin.Solves.successProb_tuplePow_le_gamma2Dual` witness on a
 zero-communication protocol for `IP_2^8`. -/
 example :

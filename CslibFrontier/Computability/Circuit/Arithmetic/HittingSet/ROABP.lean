@@ -8,50 +8,53 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABPWeights
-public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-public import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
-import Mathlib.Algebra.Polynomial.Roots
+public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP
+public import CslibFrontier.Foundations.LinearAlgebra.IsolatedBasis
+public import Mathlib.Data.Finsupp.Weight
+import CslibFrontier.Foundations.Data.Bracketing
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
+import CslibFrontier.Foundations.NumberTheory.ModularWeights
 import Mathlib.NumberTheory.Bertrand
 
 /-!
 # Finite hitting sets for read-once oblivious branching programs
 
-This module proves a finite hitting-set step toward black-box polynomial identity testing.
-Over a field of characteristic zero, the set `roabpHittingSet F n w δ` of quasipolynomial
-cardinality hits every nonzero polynomial computed by a width-`w` read-once oblivious
-branching program in some order on `n` variables, with univariate layers of degree at most `δ`.
-The set is independent of the variable order.
+This module proves a finite hitting-set step toward black-box polynomial identity testing. Over a
+field of characteristic zero, the set `roabpHittingSet F n w δ` of quasipolynomial cardinality
+hits every nonzero polynomial computed by a width-`w` read-once oblivious branching program in some
+order on `n` variables, with univariate layers of degree at most `δ`. The set is independent of the
+variable order.
 
-The proof uses the basis-isolating substitution of [AgrawalGurjarKorwarSaxena2015, Lemma 6].
-It uses a single prime for the modular weight family and combines the weights one level at a
-time. The library defines the finite set noncomputably. Theorem 1 of the paper bounds the
-generation time of a hitting set by `poly(n, w, δ) ^ log n` (see its convention in §2),
-with `δ` bounding individual degrees of the computed polynomial. The timed generator
-remains open in the library (#891).
+The construction proceeds in three stages following [AgrawalGurjarKorwarSaxena2015, §3]:
 
-Compare `isHittingSet_anyOrderHittingSet_roabp`, a set of polynomial size for multilinear
-polynomials computed by narrow programs in every order: here one order suffices and the degree
-is arbitrary, at the price of a quasipolynomial size.
-
-## Proof
-
-Let `f = (∏ᵢ Mᵢ (xᵢ)) s t`. Its coefficient at a monomial `m` is the `(s, t)` entry of
-`segmentCoeff M l m` (`coeff_roabpProd`). Some weight `c` of at most `⌈lg n⌉` levels isolates a
-set of monomials among these matrices (`exists_isolating_weight`), so `f (τ ^ c i)` is a nonzero
-univariate polynomial in `τ` (`MvPolynomial.aeval_X_pow_ne_zero_of_isolates`, Lemma 6 of the
-source). Its degree is at most `n δ (B + p) ^ ⌈lg n⌉`, so it is nonzero at one of the first
-values of `τ`. The hitting set consists of the points `(τ ^ c i)` over all weights `c` of at
-most `⌈lg n⌉` levels with parameters below the prime `p = roabpPrime n w δ` and these values
-of `τ`.
+1. **Segment coefficients (`monomialsLE`, `segmentCoeff`):** for a list `L` of variables,
+   `monomialsLE L δ` is the set of exponent vectors supported in `L` with entries at most `δ`, and
+   `segmentCoeff M L m` is the product of the layer coefficient matrices along `L`
+   (`monomialsLE_append`, `segmentCoeff_append_add`).
+2. **Basis-isolating weights (`levelWeight`, `exists_isolating_weight`):** along a balanced
+   bracketing of `l` of height at most `⌈lg n⌉` (`Cslib.Bracketing.exists_leaves_eq`), adding
+   modular weights `Cslib.modWeight p a` one level at a time for a single prime `p > 2 n² w⁸ + δ`
+   isolates at most `w²` monomials among `segmentCoeff M l` (`Cslib.Isolates`, adapting
+   [AgrawalGurjarKorwarSaxena2015, Lemma 8]).
+3. **Hitting set (`roabpPrime`, `roabpHittingSet`):** applying
+   `MvPolynomial.aeval_X_pow_ne_zero_of_isolates` ([AgrawalGurjarKorwarSaxena2015, Lemma 6]) turns
+   an isolating weight into a nonzero univariate polynomial in `τ`, evaluated on the first
+   `n δ (B + p) ^ ⌈lg n⌉ + 1` points (`isHittingSet_roabpHittingSet`, `card_roabpHittingSet_le`,
+   `roabpPrime_le`). The library defines the finite set noncomputably; the timed generator of
+   [AgrawalGurjarKorwarSaxena2015, Theorem 1] remains open (#891).
 
 ## Main definitions
 
-* `roabpPrime`: the least prime above `2 n² w⁸ + δ`.
-* `roabpHittingSet`: the hitting set.
+* `monomialsLE`, `segmentCoeff`: segment exponent vectors and coefficient matrix products.
+* `levelWeight`: modular-weight composition along a list of parameters.
+* `roabpPrime`, `roabpHittingSet`: the prime bound and the quasipolynomial hitting set.
 
 ## Main results
 
+* `monomialsLE_append`, `segmentCoeff_append_add`, `weight_le_of_mem_monomialsLE`: product
+  structure of segment monomials and coefficients.
+* `exists_isolating_weight`, `levelWeight_le`: existence and bound for basis-isolating weights.
 * `isHittingSet_roabpHittingSet`: correctness of the finite set for univariate layers in
   characteristic zero.
 * `card_roabpHittingSet_le`, `roabpPrime_le`: the size of the set.
@@ -60,8 +63,323 @@ of `τ`.
 
 * [M. Agrawal, R. Gurjar, A. Korwar, N. Saxena, *Hitting-sets for ROABP and sum of
   set-multilinear circuits*][AgrawalGurjarKorwarSaxena2015], arXiv:1406.7535v1, Theorem 1
-  (p. 2), §2 (p. 5) and §3, Lemma 6 (pp. 7–8)
+  (p. 2), §2 (p. 5), and §3, Lemmas 6 and 8 (pp. 7–8)
 -/
+
+/-! ## Segment monomials and coefficient matrices -/
+
+public section
+
+open scoped Polynomial Pointwise
+
+namespace Cslib.Circuits.Arithmetic
+
+open Finset
+
+variable {F : Type*} [Field F] {n w : ℕ}
+
+open scoped Classical in
+/-- The exponent vectors with entries at most `δ` that vanish outside the list `L`. -/
+noncomputable def monomialsLE (L : List (Fin n)) (δ : ℕ) : Finset (Fin n →₀ ℕ) :=
+  (Fintype.piFinset fun i : Fin n => if i ∈ L then range (δ + 1) else {0}).map
+    Finsupp.equivFunOnFinite.symm.toEmbedding
+
+theorem mem_monomialsLE {L : List (Fin n)} {δ : ℕ} {m : Fin n →₀ ℕ} :
+    m ∈ monomialsLE L δ ↔ (∀ i, m i ≤ δ) ∧ ∀ i ∉ L, m i = 0 := by
+  classical
+  simp only [monomialsLE, mem_map_equiv, Fintype.mem_piFinset, Equiv.symm_symm,
+    Finsupp.equivFunOnFinite_apply]
+  refine ⟨fun h => ⟨fun i => ?_,
+    fun i hi => by simpa only [hi, ↓reduceIte, mem_singleton] using h i⟩, fun h i => ?_⟩
+  · have hi := h i
+    split_ifs at hi
+    · exact Nat.lt_succ_iff.1 (mem_range.1 hi)
+    · rw [mem_singleton.1 hi]
+      exact Nat.zero_le δ
+  · split_ifs with hL
+    · exact mem_range.2 (Nat.lt_succ_of_le (h.1 i))
+    · exact mem_singleton.2 (h.2 i hL)
+
+/-- The monomials of two disjoint lists: sums of a monomial of each. -/
+theorem monomialsLE_append {L₁ L₂ : List (Fin n)} (hd : L₁.Disjoint L₂) (δ : ℕ) :
+    monomialsLE (L₁ ++ L₂) δ = monomialsLE L₁ δ + monomialsLE L₂ δ := by
+  classical
+  ext m
+  rw [mem_add]
+  constructor
+  · intro hm
+    obtain ⟨h1, h2⟩ := mem_monomialsLE.1 hm
+    refine ⟨m.filter (· ∈ L₁), mem_monomialsLE.2 ⟨fun i => ?_, fun i hi => ?_⟩,
+      m.filter (· ∉ L₁), mem_monomialsLE.2 ⟨fun i => ?_, fun i hi => ?_⟩,
+      Finsupp.filter_add_filter_not m _⟩
+    · by_cases hL : i ∈ L₁ <;> simp [hL, h1 i]
+    · exact Finsupp.filter_apply_neg _ m hi
+    · by_cases hL : i ∈ L₁ <;> simp [hL, h1 i]
+    · by_cases hi1 : i ∈ L₁
+      · exact Finsupp.filter_apply_neg _ m (not_not.2 hi1)
+      · rw [Finsupp.filter_apply_pos _ m hi1]
+        exact h2 i fun h => (List.mem_append.1 h).elim hi1 hi
+  · rintro ⟨m₁, hm₁, m₂, hm₂, rfl⟩
+    obtain ⟨h1, h1'⟩ := mem_monomialsLE.1 hm₁
+    obtain ⟨h2, h2'⟩ := mem_monomialsLE.1 hm₂
+    refine mem_monomialsLE.2 ⟨fun i => ?_, fun i hi => ?_⟩
+    · rw [Finsupp.add_apply]
+      by_cases hi : i ∈ L₁
+      · simpa only [h2' i (hd hi), add_zero] using h1 i
+      · simpa only [h1' i hi, zero_add] using h2 i
+    · rw [Finsupp.add_apply, h1' i fun h => hi (List.mem_append_left _ h),
+        h2' i fun h => hi (List.mem_append_right _ h)]
+
+/-- The product of the coefficient matrices of the layers of the list `L` at the exponents of
+`m`: the coefficient of the monomial `m` in the product of the layers, as a matrix. -/
+@[expose] def segmentCoeff (M : Fin n → Matrix (Fin w) (Fin w) F[X]) (L : List (Fin n))
+    (m : Fin n →₀ ℕ) : Matrix (Fin w) (Fin w) F :=
+  (L.map fun i => layerCoeff M i (m i)).prod
+
+/-- The coefficient of a sum of monomials of two disjoint lists is the product of the
+coefficients. -/
+theorem segmentCoeff_append_add (M : Fin n → Matrix (Fin w) (Fin w) F[X]) {L₁ L₂ : List (Fin n)}
+    (hd : L₁.Disjoint L₂) {δ : ℕ} {m₁ m₂ : Fin n →₀ ℕ} (hm₁ : m₁ ∈ monomialsLE L₁ δ)
+    (hm₂ : m₂ ∈ monomialsLE L₂ δ) :
+    segmentCoeff M (L₁ ++ L₂) (m₁ + m₂) = segmentCoeff M L₁ m₁ * segmentCoeff M L₂ m₂ := by
+  rw [segmentCoeff, List.map_append, List.prod_append, segmentCoeff, segmentCoeff]
+  congr 2
+  · refine List.map_congr_left fun i hi => ?_
+    rw [Finsupp.add_apply, (mem_monomialsLE.1 hm₂).2 i fun h => hd hi h, add_zero]
+  · refine List.map_congr_left fun i hi => ?_
+    rw [Finsupp.add_apply, (mem_monomialsLE.1 hm₁).2 i fun h => hd h hi, zero_add]
+
+/-- The weight of a monomial of individual degree at most `δ`, for weights at most `N`. -/
+theorem weight_le_of_mem_monomialsLE {L : List (Fin n)} {δ N : ℕ} {c : Fin n → ℕ}
+    (hc : ∀ i, c i ≤ N) {m : Fin n →₀ ℕ} (hm : m ∈ monomialsLE L δ) :
+    Finsupp.weight c m ≤ n * δ * N := by
+  rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ fun i => zero_smul ℕ (c i)]
+  calc ∑ i, m i • c i ≤ ∑ _i : Fin n, δ * N :=
+        sum_le_sum fun i _ => Nat.mul_le_mul ((mem_monomialsLE.1 hm).1 i) (hc i)
+    _ = n * δ * N := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
+
+/-- The weight for `B * c + c'` is `B` times the weight for `c` plus the weight for `c'`. -/
+theorem weight_mul_add (B : ℕ) (c c' : Fin n → ℕ) (m : Fin n →₀ ℕ) :
+    Finsupp.weight (fun i => B * c i + c' i) m =
+      B * Finsupp.weight c m + Finsupp.weight c' m := by
+  simp only [Finsupp.weight_apply, Finsupp.sum, mul_sum, ← sum_add_distrib, smul_eq_mul]
+  exact sum_congr rfl fun _ _ => by ring
+
+end Cslib.Circuits.Arithmetic
+
+end
+
+/-! ## Basis-isolating weights along a bracketing -/
+
+public section
+
+open scoped Polynomial Pointwise
+
+namespace Cslib.Circuits.Arithmetic
+
+open Finset
+
+variable {F : Type*} [Field F] {n w : ℕ}
+
+/-- The weight of a list of parameters, the most recent level first: `1` for the empty list, and
+`B` times the weight of the earlier levels plus the modular weight of the new parameter. -/
+def levelWeight (p B : ℕ) : List ℕ → Fin n → ℕ
+  | [] => fun _ => 1
+  | a :: as => fun i => B * levelWeight p B as i + modWeight p a i
+
+theorem one_le_levelWeight {p B : ℕ} (hB : 0 < B) :
+    ∀ (a : List ℕ) (i : Fin n), 1 ≤ levelWeight p B a i
+  | [], _ => le_rfl
+  | _ :: as, i => (Nat.mul_le_mul hB (one_le_levelWeight hB as i)).trans (Nat.le_add_right _ _)
+
+/-- The weights of `h` levels are at most `(B + p) ^ h`. -/
+theorem levelWeight_le {p B : ℕ} (hp : 0 < p) (hB : 0 < B) :
+    ∀ (a : List ℕ) (i : Fin n), levelWeight p B a i ≤ (B + p) ^ a.length
+  | [], _ => le_rfl
+  | a :: as, i => by
+    have h1 := one_le_levelWeight (p := p) hB as i
+    have h2 := levelWeight_le hp hB as i
+    have h3 := (modWeight_lt hp a i).le
+    calc B * levelWeight p B as i + modWeight p a i
+        ≤ B * levelWeight p B as i + p * levelWeight p B as i :=
+          Nat.add_le_add_left (h3.trans (Nat.le_mul_of_pos_right _ h1)) _
+      _ = (B + p) * levelWeight p B as i := (add_mul _ _ _).symm
+      _ ≤ (B + p) * (B + p) ^ as.length := Nat.mul_le_mul_left _ h2
+      _ = (B + p) ^ (a :: as).length := by rw [List.length_cons, pow_succ']
+
+private theorem eq_of_mul_add_eq {B x y u v : ℕ} (hu : u < B) (hv : v < B)
+    (h : B * x + u = B * y + v) : x = y ∧ u = v := by
+  have hB : 0 < B := (Nat.zero_le u).trans_lt hu
+  obtain rfl : x = y := by
+    simpa [Nat.mul_add_div hB, Nat.div_eq_of_lt hu, Nat.div_eq_of_lt hv] using congrArg (· / B) h
+  exact ⟨rfl, Nat.add_left_cancel h⟩
+
+private theorem mul_add_lt_mul_add {B x x' u u' : ℕ} (hx : x' < x) (hu : u' < B) :
+    B * x' + u' < B * x + u :=
+  calc B * x' + u' < B * x' + B := Nat.add_lt_add_left hu _
+    _ = B * (x' + 1) := (Nat.mul_succ _ _).symm
+    _ ≤ B * x := Nat.mul_le_mul_left _ hx
+    _ ≤ B * x + u := Nat.le_add_right _ _
+
+variable {p δ : ℕ}
+
+/-- The pairs of distinct monomials in `S l + S r` over the subtrees `node l r` of a bracketing
+of height at most `h + 1`. -/
+private noncomputable def levelPairs (S : Bracketing (Fin n) → Finset (Fin n →₀ ℕ))
+    (h : ℕ) (t : Bracketing (Fin n)) : Finset ((Fin n →₀ ℕ) × (Fin n →₀ ℕ)) :=
+  open scoped Classical in
+  (t.subtrees.toFinset.filter fun s => s.height ≤ h + 1).biUnion fun s =>
+    match s with
+    | .node l r => (S l + S r).offDiag
+    | .leaf _ => ∅
+
+/-- The two halves of a subtree of a bracketing without repeated entries have disjoint
+entries. -/
+private theorem disjoint_leaves {t l r : Bracketing (Fin n)} (ht : t.leaves.Nodup)
+    (hs : Bracketing.node l r ∈ t.subtrees) : l.leaves.Disjoint r.leaves :=
+  List.disjoint_of_nodup_append
+    ((Bracketing.sublist_leaves_of_mem_subtrees hs).nodup ht)
+
+/-- Some weight of level `h` isolates at most `w ^ 2` monomials in the segment of every subtree
+of height at most `h`. -/
+private theorem exists_isolates_subtrees [Fact p.Prime] (hp : 2 * n * (w ^ 2) ^ 4 * n < p)
+    (hδ : δ < p) (M : Fin n → Matrix (Fin w) (Fin w) F[X]) {t : Bracketing (Fin n)}
+    (ht : t.leaves.Nodup) (h : ℕ) :
+    ∃ a : List ℕ, a.length = h ∧ (∀ x ∈ a, x < p) ∧ ∀ s ∈ t.subtrees, s.height ≤ h →
+      ∃ S : Finset (Fin n →₀ ℕ), S.card ≤ w ^ 2 ∧
+        Isolates F (Finsupp.weight (levelWeight p (n * δ * p + 1) a))
+          (segmentCoeff M s.leaves) (monomialsLE s.leaves δ) S := by
+  classical
+  have hpp : 0 < p := (Fact.out : p.Prime).pos
+  have hrank : Module.finrank F (Matrix (Fin w) (Fin w) F) = w ^ 2 := by
+    rw [Module.finrank_matrix, Fintype.card_fin, Module.finrank_self, mul_one, sq]
+  induction h with
+  | zero =>
+    refine ⟨[], rfl, fun x hx => absurd hx List.not_mem_nil, fun s _ hsh => ?_⟩
+    cases s with
+    | node l r => exact absurd hsh (Nat.succ_ne_zero _ ∘ Nat.le_zero.1)
+    | leaf i =>
+      have hwt : ∀ m ∈ monomialsLE [i] δ,
+          Finsupp.weight (levelWeight p (n * δ * p + 1) []) m = m i := fun m hm => by
+        rw [Finsupp.weight_apply, Finsupp.sum, sum_eq_single i (fun j _ hj => by
+            rw [(mem_monomialsLE.1 hm).2 j (by simpa using hj), zero_smul])
+          (fun hi => by rw [Finsupp.notMem_support_iff.1 hi, zero_smul])]
+        simp [levelWeight]
+      have hinj : Set.InjOn (Finsupp.weight (levelWeight p (n * δ * p + 1) []))
+          (↑(monomialsLE [i] δ) : Set (Fin n →₀ ℕ)) := fun m hm m' hm' hmm =>
+        Finsupp.ext fun j => if hj : j = i then hj ▸ (hwt m hm).symm.trans (hmm.trans (hwt m' hm'))
+          else ((mem_monomialsLE.1 hm).2 j (by simp [hj])).trans
+            ((mem_monomialsLE.1 hm').2 j (by simp [hj])).symm
+      obtain ⟨S, hS, hiso⟩ := exists_isolates_of_injOn (F := F) (D := segmentCoeff M [i]) hinj
+      exact ⟨S, hS.trans_eq hrank, hiso⟩
+  | succ h ih =>
+    obtain ⟨a, hlen, hap, hS⟩ := ih
+    choose! S hScard hSiso using hS
+    set B := n * δ * p + 1 with hB
+    set c := levelWeight (n := n) p B a with hc
+    -- the pairs to separate
+    set P := levelPairs S h t with hPdef
+    have hTsub : ∀ {l r : Bracketing (Fin n)}, Bracketing.node l r ∈ t.subtrees →
+        l.height ≤ h → r.height ≤ h →
+        S l + S r ⊆ monomialsLE (l.leaves ++ r.leaves) δ := fun {l r} hs hl hr => by
+      rw [monomialsLE_append (disjoint_leaves ht hs)]
+      exact add_subset_add
+        (hSiso l (Bracketing.mem_subtrees_of_node hs).1 hl).1
+        (hSiso r (Bracketing.mem_subtrees_of_node hs).2 hr).1
+    have hheight : ∀ {l r : Bracketing (Fin n)}, (Bracketing.node l r).height ≤ h + 1 →
+        l.height ≤ h ∧ r.height ≤ h := fun hh => max_le_iff.1 (Nat.le_of_succ_le_succ hh)
+    have hP : ∀ x ∈ P, x.1 ≠ x.2 ∧ (∀ i, x.1 i ≤ δ) ∧ ∀ i, x.2 i ≤ δ := fun x hx => by
+      rcases mem_biUnion.1 hx with ⟨_ | ⟨l, r⟩, hs, hxs⟩
+      · exact absurd hxs (notMem_empty x)
+      · obtain ⟨hs₁, hs₂⟩ := mem_filter.1 hs
+        obtain ⟨hx₁, hx₂, hne⟩ := mem_offDiag.1 hxs
+        have hsub := hTsub (List.mem_toFinset.1 hs₁) (hheight hs₂).1 (hheight hs₂).2
+        exact ⟨hne, (mem_monomialsLE.1 (hsub hx₁)).1, (mem_monomialsLE.1 (hsub hx₂)).1⟩
+    have hPcard : P.card * n < p := by
+      refine lt_of_le_of_lt (Nat.mul_le_mul_right n ?_) hp
+      rw [hPdef, levelPairs]
+      refine card_biUnion_le.trans ((sum_le_card_nsmul _ _ ((w ^ 2) ^ 4) fun s hs => ?_).trans ?_)
+      · rcases s with _ | ⟨l, r⟩
+        · simp
+        · obtain ⟨hs₁, hs₂⟩ := mem_filter.1 hs
+          replace hs₁ := List.mem_toFinset.1 hs₁
+          have hadd : (S l + S r).card ≤ w ^ 2 * w ^ 2 := card_add_le.trans (Nat.mul_le_mul
+            (hScard l (Bracketing.mem_subtrees_of_node hs₁).1 (hheight hs₂).1)
+            (hScard r (Bracketing.mem_subtrees_of_node hs₁).2 (hheight hs₂).2))
+          exact (offDiag_card _).trans_le
+            ((Nat.sub_le _ _).trans ((Nat.mul_le_mul hadd hadd).trans_eq (by ring)))
+      · rw [smul_eq_mul]
+        refine Nat.mul_le_mul_right _ ((card_filter_le _ _).trans
+          ((List.toFinset_card_le _).trans ?_))
+        have h1 := t.length_subtrees
+        have h2 : t.leaves.length ≤ n := by simpa using ht.length_le_card
+        omega
+    obtain ⟨a', ha'p, hsep⟩ := exists_modWeight_separating hδ P hP hPcard
+    set c' := levelWeight (n := n) p B (a' :: a) with hc'
+    have hw' : ∀ m : Fin n →₀ ℕ, Finsupp.weight c' m =
+        B * Finsupp.weight c m + Finsupp.weight (modWeight (n := n) p a') m :=
+      fun m => weight_mul_add B c _ m
+    have hsmall : ∀ {L : List (Fin n)} {m : Fin n →₀ ℕ}, m ∈ monomialsLE L δ →
+        Finsupp.weight (modWeight (n := n) p a') m < B := fun hm =>
+      Nat.lt_succ_of_le (weight_le_of_mem_monomialsLE (fun i => (modWeight_lt hpp a' i).le) hm)
+    have htransfer : ∀ s ∈ t.subtrees, s.height ≤ h →
+        Isolates F (Finsupp.weight c') (segmentCoeff M s.leaves) (monomialsLE s.leaves δ)
+          (S s) := fun s hs hsh => by
+      have hiso := hSiso s hs hsh
+      exact hiso.mono_weight
+        (fun m _ m' hm' hlt => by simpa only [hw'] using mul_add_lt_mul_add hlt (hsmall hm'))
+        fun x hx y hy hxy => hiso.2.1 hx hy
+          (eq_of_mul_add_eq (hsmall (hiso.1 hx)) (hsmall (hiso.1 hy)) (by rwa [hw', hw'] at hxy)).1
+    refine ⟨a' :: a, by rw [List.length_cons, hlen], List.forall_mem_cons.2 ⟨ha'p, hap⟩,
+      fun s hs hsh => ?_⟩
+    rcases Nat.lt_or_ge s.height (h + 1) with hlt | hge
+    · exact ⟨S s, hScard s hs (Nat.lt_succ_iff.1 hlt), htransfer s hs (Nat.lt_succ_iff.1 hlt)⟩
+    · cases s with
+      | leaf i => exact absurd hge (by simp [Bracketing.height])
+      | node l r =>
+        obtain ⟨hl, hr⟩ := hheight hsh
+        have hd := disjoint_leaves ht hs
+        have hinj : Set.InjOn (Finsupp.weight c')
+            (↑(S l + S r) : Set (Fin n →₀ ℕ)) := fun x hx y hy hxy => by
+          by_contra hne
+          rw [hw', hw'] at hxy
+          exact hsep (x, y) (mem_biUnion.2 ⟨.node l r,
+            mem_filter.2 ⟨List.mem_toFinset.2 hs, hsh⟩, mem_offDiag.2 ⟨hx, hy, hne⟩⟩)
+            (eq_of_mul_add_eq (hsmall (hTsub hs hl hr hx)) (hsmall (hTsub hs hl hr hy)) hxy).2
+        obtain ⟨S', -, hcard, hiso⟩ := exists_isolates_add
+          (htransfer l (Bracketing.mem_subtrees_of_node hs).1 hl)
+          (htransfer r (Bracketing.mem_subtrees_of_node hs).2 hr)
+          (D := segmentCoeff M (l.leaves ++ r.leaves))
+          (fun m₁ hm₁ m₂ hm₂ => segmentCoeff_append_add M hd hm₁ hm₂) hinj
+        exact ⟨S', hcard.trans_eq hrank, monomialsLE_append hd δ ▸ hiso⟩
+
+/-- A finite univariate-layer adaptation of the weight construction in
+[AgrawalGurjarKorwarSaxena2015, Lemma 8]. For a prime `p` above
+`2 n² w⁸` and `δ`, some weight of at most `⌈lg n⌉` levels with parameters below `p` isolates a
+set of monomials among the coefficient matrices of the layers `M`, of degree at most `δ`, read
+in the order of a list without repetition. -/
+theorem exists_isolating_weight [Fact p.Prime] (hp : 2 * n * (w ^ 2) ^ 4 * n < p) (hδ : δ < p)
+    (M : Fin n → Matrix (Fin w) (Fin w) F[X]) {l : List (Fin n)} (hl : l.Nodup) :
+    ∃ a : List ℕ, a.length ≤ Nat.clog 2 n ∧ (∀ x ∈ a, x < p) ∧ ∃ S : Finset (Fin n →₀ ℕ),
+      Isolates F (Finsupp.weight (levelWeight p (n * δ * p + 1) a))
+        (segmentCoeff M l) (monomialsLE l δ) S := by
+  classical
+  rcases eq_or_ne l [] with rfl | hne
+  · refine ⟨[], Nat.zero_le _, fun x hx => absurd hx List.not_mem_nil, {0},
+      singleton_subset_iff.2 (mem_monomialsLE.2 ⟨fun _ => Nat.zero_le _, fun _ _ => rfl⟩),
+      by simp, fun m hm hm0 => (hm0 (mem_singleton.2
+        (Finsupp.ext fun i => (mem_monomialsLE.1 hm).2 i List.not_mem_nil))).elim⟩
+  · obtain ⟨t, rfl, hth⟩ := Bracketing.exists_leaves_eq l hne
+    obtain ⟨a, hlen, hap, hS⟩ := exists_isolates_subtrees (F := F) hp hδ M hl t.height
+    obtain ⟨S, -, hiso⟩ := hS t t.self_mem_subtrees le_rfl
+    exact ⟨a, hlen.trans_le
+      (hth.trans (Nat.clog_mono_right 2 (by simpa using hl.length_le_card))), hap, S, hiso⟩
+
+end Cslib.Circuits.Arithmetic
+
+end
+
+/-! ## Quasipolynomial hitting sets for unknown-order ROABPs -/
 
 public section
 
@@ -181,7 +499,7 @@ theorem isHittingSet_roabpHittingSet [CharZero F] :
     ((range (n * δ * (B + p) ^ Nat.clog 2 n + 1)).image fun k : ℕ => (k : F)) (fun x hx => ?_)
     (by rwa [card_image_of_injective _ Nat.cast_injective, card_range]))
   obtain ⟨k, hk, rfl⟩ := mem_image.1 hx
-  rw [eval_polynomial_aeval]
+  rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
   exact not_ne_iff.1 fun hne' => hall ⟨fun i => (k : F) ^ c i,
     mem_image.2 ⟨(a, k), mem_product.2 ⟨mem_levelLists hlen hap, hk⟩, rfl⟩, by simpa using hne'⟩
 
@@ -199,3 +517,5 @@ theorem card_roabpHittingSet_le :
   exact Nat.mul_le_mul_right _ (card_levelLists_le _ _ (roabpPrime_prime n w δ).pos)
 
 end Cslib.Circuits.Arithmetic
+
+end

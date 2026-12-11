@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
-public import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
-public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
-public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
+import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Polynomial hitting sets for sparse affine orbits
@@ -209,7 +207,7 @@ theorem isHittingSet_sparseOrbitHittingSet (s d : ℕ) :
     ((range (2 * d * B + 1)).image fun l : ℕ => (l : F)) ?_ ?_)
   · intro x hx
     obtain ⟨l, hl, rfl⟩ := mem_image.1 hx
-    rw [eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact not_not.1 fun h =>
       hall ⟨_, mem_image.2 ⟨(k, l), mem_product.2 ⟨hk, hl⟩, rfl⟩, h⟩
   · rwa [card_image_of_injective _ Nat.cast_injective, card_range]

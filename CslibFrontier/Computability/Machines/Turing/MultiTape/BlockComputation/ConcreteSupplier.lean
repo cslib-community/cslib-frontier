@@ -26,54 +26,72 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
-open scoped QueryGate QueryReplay.Interpolation
+open scoped ImplicitPath InitialVector NodeReply QueryGate QueryReplay.Interpolation
+  QueryReplay.GateVector QueryReplay.GateReply RawController RawController.Query
 
 variable {k s : ℕ} {Q : Type}
 
 /-- Input length, block width, schedule, horizon, chunk width, alphabet and paid capacity. -/
-abbrev Context := ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
+structure Context where
+  /-- Original input length. -/
+  inputLength : ℕ
+  /-- Simulation block width. -/
+  blockWidth : ℕ
+  /-- Enumerated schedule number. -/
+  schedule : ℕ
+  /-- Interval horizon (implicit block-tree depth). -/
+  horizon : ℕ
+  /-- Number of bits in a packed chunk. -/
+  chunkWidth : ℕ
+  /-- Packed chunk alphabet cardinality. -/
+  alphabet : ℕ
+  /-- Paid assignment capacity. -/
+  limit : ℕ
+  deriving @[expose] DecidableEq
 
 /-- The raw evaluator's actual request, including its runtime field/arity/count header. -/
 abbrev Args := RawController.Query.RequestArgs Context
 
-/-- Seven explicitly retained binary metadata registers. -/
-@[expose] noncomputable def encContext : Context ↪ List Bool :=
-  encProd encNat (encProd encNat (encProd encNat (encProd encNat
-    (encProd encNat (encProd encNat encNat)))))
+/-- Binary encoding of `(inputLength, (blockWidth, (schedule, (horizon, (chunkWidth,
+(alphabet, limit))))))`: seven explicitly retained framed binary metadata registers (`encNat`). -/
+enc_structure encContext : Context where
+  inputLength : encNat, blockWidth : encNat, schedule : encNat, horizon : encNat,
+  chunkWidth : encNat, alphabet : encNat, limit : encNat
 
 /-- Reuse the raw evaluator's concrete request encoding. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
   RawController.Query.encRequestArgs encContext
 
 /-- Pass the actual path and paid source-vector metadata to node classification. -/
-@[expose] def nodeArgs : Args → NodeReply.Args :=
-  fun ((_, _, σ, q, m, _, limit), (_, _, r), (_, path, _, _)) =>
-    ((σ, q, path), (limit, m, r))
+@[expose] def nodeArgs (args : Args) : NodeReply.Args :=
+  ⟨⟨args.reader.schedule, args.reader.horizon, args.need.path⟩,
+    ⟨args.reader.limit, args.reader.chunkWidth, args.params.width⟩⟩
 
 /-- Pass the actual stored point to routed interpolation, retaining the supplied alphabet. -/
-@[expose] def gateArgs : Args → QueryReplay.GateReply.Args :=
-  fun ((N, b, σ, q, m, alphabet, limit), (p, d, r), (_, path, point, chunk)) =>
-    ((σ, q, path), (⟨⟨N, b, σ, 0, m, chunk, r * m⟩,
-      ⟨p, alphabet, d * r⟩, point, limit⟩, r))
+@[expose] def gateArgs (args : Args) : QueryReplay.GateReply.Args :=
+  ⟨⟨args.reader.schedule, args.reader.horizon, args.need.path⟩,
+    ⟨⟨⟨args.reader.inputLength, args.reader.blockWidth, args.reader.schedule, 0,
+      args.reader.chunkWidth, args.need.chunk, args.params.width * args.reader.chunkWidth⟩,
+      ⟨args.params.modulus, args.reader.alphabet, args.params.fanIn * args.params.width⟩,
+      args.need.point, args.reader.limit⟩, args.params.width⟩⟩
 
 /-- Node replies are immediate; gate requests enter the existing concrete gate supplier. -/
 @[expose] def start (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     Args → QueryReplay.GateReply.State k Q := fun args =>
-  let (_, _, (tag, _, _, _)) := args
-  if tag = 0 then .inl (NodeReply.reply M e (nodeArgs args))
-  else if tag = 1 then QueryReplay.GateReply.initial M e (gateArgs args)
-  else .inl (0, [])
+  if args.need.tag = 0 then .inl (NodeReply.reply M e (nodeArgs args))
+  else if args.need.tag = 1 then QueryReplay.GateReply.initial M e (gateArgs args)
+  else .inl ⟨0, []⟩
 
 /-- Node argument extraction is native in actual request storage. -/
 theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
     (fun a => (encArgs a).length) := by
-  unfold encArgs encContext NodeReply.encArgs
+  unfold encArgs
   space [nodeArgs]
 
 /-- Gate argument extraction performs only binary products and retains the actual point. -/
 theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateReply.encArgs
     (fun a => (encArgs a).length) := by
-  unfold encArgs encContext QueryReplay.GateReply.encArgs QueryReplay.GateVector.encParams
+  unfold encArgs
   space [gateArgs]
 
 variable [Finite Q]
@@ -84,7 +102,7 @@ theorem start_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
       (fun a => (encArgs a).length) := by
   have := budget_comp_linear (NodeReply.reply_inSpace M e) nodeArgs_inSpace
   have := budget_comp_linear (QueryReplay.GateReply.initial_inSpace M e) gateArgs_inSpace
-  unfold encArgs encContext QueryReplay.GateReply.encState
+  unfold encArgs QueryReplay.GateReply.encState
   space [start]
 
 end Turing.MultiTapePTM.BlockComputation.ConcreteSupplier

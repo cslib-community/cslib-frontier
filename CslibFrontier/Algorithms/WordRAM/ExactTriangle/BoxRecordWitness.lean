@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Width
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Exec
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Exec
 
 /-!
 # Box product followed by original-weight witness verification

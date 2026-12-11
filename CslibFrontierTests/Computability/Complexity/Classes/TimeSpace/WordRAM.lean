@@ -160,13 +160,19 @@ example :
     decodeFlatSparseSnap 4 1 4 (encFlatSparseSnap ⟨0, [1], [⟨2, 3⟩]⟩) =
       some ⟨0, [1], [⟨2, 3⟩]⟩ :=
   decodeFlatSparseSnap_enc ⟨0, [1], [⟨2, 3⟩]⟩ (by decide) rfl
-    ⟨fun i => by
+    { regs_fit := fun i => by
         cases i using Fin.cases with
         | zero => change Fits 4 1; decide
-        | succ j => exact Fin.elim0 j,
-      rfl, fun e he => by
+        | succ j => exact Fin.elim0 j
+      writes_sorted := rfl
+      addr_fit := fun e he => by
         simp only [FlatSparseSnap.toRAMSparse, List.mem_singleton] at he
-        subst he; exact ⟨by decide, by decide⟩⟩
+        subst he
+        decide
+      val_fit := fun e he => by
+        simp only [FlatSparseSnap.toRAMSparse, List.mem_singleton] at he
+        subst he
+        decide }
 
 /-! ### 2. Concrete positive and negative witnesses for `RAMBlockLang` -/
 
@@ -188,8 +194,18 @@ example :
     · intro v hv
       simp only [incQueryGood, List.mem_cons, List.not_mem_nil, or_false] at hv
       rcases hv with rfl | rfl <;> decide
-    · exact ⟨fun _ => by change Fits 4 0; decide, rfl, fun _ h => nomatch h⟩
-    · exact ⟨fun _ => by change Fits 4 1; decide, rfl, fun _ h => nomatch h⟩
+    · exact {
+        regs_fit := fun _ => (by decide : Fits 4 0)
+        writes_sorted := rfl
+        addr_fit := by simp [incQueryGood]
+        val_fit := by simp [incQueryGood]
+      }
+    · exact {
+        regs_fit := fun _ => (by decide : Fits 4 1)
+        writes_sorted := rfl
+        addr_fit := by simp [incQueryGood]
+        val_fit := by simp [incQueryGood]
+      }
     · refine RunsInWriteSet.tail (.refl _) ?_ ?_
       · unfold Next Cslib.WordRAM.step
         simp only [incQueryGood, incProg, RAMSparseSnapshot.toStatePref, List.getElem?_cons_zero,

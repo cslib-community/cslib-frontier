@@ -186,8 +186,10 @@ example {U : Type} (I : Interpretation Boolean.signature U) (x : Fin 3 → U)
 /-- The least number of registers evaluating the output of `pyr` is four. -/
 example {U : Type} (I : Interpretation Boolean.signature U) (x : Fin 3 → U)
     (r₀ : Wire 3 3 → U) : sInf {s | pyr.EvaluatesInRegisters I x r₀ s (.gate 2)} = 4 := by
-  rw [Program.sInf_evaluatesInRegisters, ← blackPebblingPrice_relIso wireIso]
-  exact blackPebblingPrice_pyramid_top (by decide)
+  have h : ((sInf {s : ℕ | pyr.EvaluatesInRegisters I x r₀ s (.gate 2)} : ℕ) : ℕ∞) = 4 := by
+    rw [Program.sInf_evaluatesInRegisters, ← blackPebblingPrice_relIso wireIso]
+    exact blackPebblingPrice_pyramid_top (by decide)
+  exact_mod_cast h
 
 /-- A four-register evaluation over the Booleans holds the true output value. -/
 example : ∃ ms d, (pyr.registerLTS Boolean.interpretation ![true, false, true] 4).MTr
