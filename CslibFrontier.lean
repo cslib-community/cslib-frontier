@@ -3667,6 +3667,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Basis.PairAtlas
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory
 public import CslibFrontier.MachineLearning.InductiveInference.FormalLanguages
 public import CslibFrontier.Computability.WordRAM.Function
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.SchattenBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 public import CslibFrontier.Crypto.Computational.Pairing.BGLS
 public import CslibFrontier.Crypto.Primitives.PRG.ModThreeBias
@@ -5480,6 +5481,7 @@ public import CslibFrontier.Computability.Probabilistic.Sampling.Verifier
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.WordKEM
 public import CslibFrontier.Foundations.Algebra.Star.Unitary
 public import CslibFrontier.Probability.Divergence.FisherHellinger
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.RankOne
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.Model
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI
@@ -7374,6 +7376,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyEstim
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Equivalents
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Cube
 public import CslibFrontier.Foundations.Data.Nat.Card
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.Triality
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
@@ -8527,6 +8530,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths
 public import CslibFrontier.GameTheory.Strategic.Universality.SimplexGame
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySharedMidpoint
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.PsdSandwich
 public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
