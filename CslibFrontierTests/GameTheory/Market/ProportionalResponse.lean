@@ -273,29 +273,34 @@ theorem uniformBids_zeroUtilMarket2x2 :
   ext i g
   have hcard0 : ∀ j : Fin 2, j = 0 →
       (Finset.univ.filter fun h : Fin 2 => 0 < zeroUtilMarket2x2.utility j h).card = 1 := by
-    rintro j rfl
+    intro j hj
+    subst hj
     rw [Finset.card_eq_one]
     refine ⟨0, ?_⟩
     ext h
     fin_cases h <;> norm_num [zeroUtilMarket2x2, unitSupply_utility]
   have hcard1 : ∀ j : Fin 2, j = 1 →
       (Finset.univ.filter fun h : Fin 2 => 0 < zeroUtilMarket2x2.utility j h).card = 2 := by
-    rintro j rfl
+    intro j hj
+    subst hj
     rw [Finset.card_eq_two]
     refine ⟨0, 1, by decide, ?_⟩
     ext h
     fin_cases h <;> norm_num [zeroUtilMarket2x2, unitSupply_utility]
   fin_cases i <;> fin_cases g
-  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
-      hcard0 _ rfl]
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
+    dsimp only
+    rw [hcard0 _ rfl]
     norm_num [zeroUtilMarket2x2, unitSupply_budget]
   · rw [uniformBids_apply_of_nonpos (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
     norm_num
-  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
-      hcard1 _ rfl]
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
+    dsimp only
+    rw [hcard1 _ rfl]
     norm_num [zeroUtilMarket2x2, unitSupply_budget]
-  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
-      hcard1 _ rfl]
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
+    dsimp only
+    rw [hcard1 _ rfl]
     norm_num [zeroUtilMarket2x2, unitSupply_budget]
 
 private theorem shmyrevPrice_zeroUtil_step0 :
