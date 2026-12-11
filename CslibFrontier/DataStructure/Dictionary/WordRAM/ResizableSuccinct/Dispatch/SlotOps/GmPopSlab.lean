@@ -13,6 +13,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmPopRelink
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmPopNeighbors
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Compacted `GlobalMeta` Slab Pop and Pool Compaction (`compGmPopSlabGenProg`)
@@ -55,6 +56,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compGmMoveLastSlabMetaProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | (((cp, metaBase), p_del), p_last) => do
@@ -85,19 +88,15 @@ private theorem memoryCost_compGmCompactSlabGenProg_le
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compGmCompactSlabGenProg d) s ≤ 54 := by
   rcases d with ⟨⟨cp, metaBase⟩, p_del⟩
-  dsimp only [compGmCompactSlabGenProg, compGmCompactSlabStepProg, compGmMoveLastSlabMetaProg]
-  simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
-    memoryCost_writeCompGMGenProg]
-  split_ifs
-  · simp only [Realization.memoryCost_bind']
-    set d' := (((cp, metaBase), p_del),
-      (Memory.spec 0).clientResult s (readCompGMGenProg ((cp, metaBase), 0)) - 1)
-    set s1 := (Memory.spec 0).clientState s (readCompGMGenProg ((cp, metaBase), 0))
-    have h1 := memoryCost_compGmRelinkMovedSlabGenProg_le d' s1
-    have h2 := memoryCost_compGmLinkMovedNeighborsGenProg_le d'
-      ((Memory.spec 0).clientState s1 (compGmRelinkMovedSlabGenProg d'))
-    omega
-  · simp
+  set d' := (((cp, metaBase), p_del),
+    (Memory.spec 0).clientResult s (readCompGMGenProg ((cp, metaBase), 0)) - 1)
+  set s1 := (Memory.spec 0).clientState s (readCompGMGenProg ((cp, metaBase), 0))
+  have h1 := memoryCost_compGmRelinkMovedSlabGenProg_le d' s1
+  have h2 := memoryCost_compGmLinkMovedNeighborsGenProg_le d'
+    ((Memory.spec 0).clientState s1 (compGmRelinkMovedSlabGenProg d'))
+  dsimp only [d', s1] at h1 h2
+  prog_cost [compGmCompactSlabGenProg, compGmCompactSlabStepProg, compGmMoveLastSlabMetaProg,
+    memoryCost_readCompGMGenProg, memoryCost_writeCompGMGenProg]
 
 theorem memoryCost_compGmPopSlabGenProg_le
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
@@ -186,17 +185,15 @@ private theorem validProg_compGmUnlinkTopSlab {w : ℕ} {d : (CompParams × ℕ)
     fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
   obtain ⟨hq_lt, hq_eq, htop_lt, hbel_lt, hp4⟩ := unlinkTopSlab_indices hb_pos hb hslab hq_pos
   have htop_eq : gmQIdx b + 2 = gmSlabTopIdx b := rfl
+  have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+    validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨mkEnv s rfl, hi⟩
   dsimp only [compGmUnlinkTopSlabGenProg, compGmUnlinkWriteProg, cpGmSlabMetaBase_mk]
   rw [hq_eq, htop_eq]
-  refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, htop_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg htop_lt]
-  refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hq_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, hp4]
-  refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hbel_lt⟩) ?_
-  rw [clientState_readCompGMGenProg]
-  exact validProg_bind
-    (validProg_writeCompGM_bind ⟨mkEnv s rfl, htop_lt⟩ fun s1 hs1 =>
-      validProg_writeCompGMGen ⟨mkEnv s1 hs1, hq_lt⟩) (validProg_pure _)
+  valid_prog [rd htop_lt, rd hq_lt, rd hbel_lt]
+    with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg htop_lt, hp4]
+  · exact validProg_writeCompGMGen ⟨mkEnv s rfl, htop_lt⟩
+  · refine validProg_writeCompGMGen ⟨mkEnv _ ?_, hq_lt⟩
+    rw [clientState_writeCompGMGenProg]
 
 private theorem compGmCompactSlabGenProg_effect {metaBase itemBase U V w N m_items p_del : ℕ}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) (s : Memory.State)
@@ -364,13 +361,11 @@ private theorem validProg_compGmCompactSlabStep {w : ℕ} {d : ((CompParams × �
   obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hcond⟩ := h
   have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
   dsimp only [compGmCompactSlabStepProg]
-  refine validProg_bind_unit
-    (validProg_ite (fun hlt =>
-      validProg_compGmMoveLastSlabMeta ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hcond hlt⟩)
-      fun _ => validProg_pure ()) ?_
-  rintro _ rfl
-  exact validProg_writeCompGMGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    (frontier_compGmCompactSlabMove hw s hcond).symm ▸ hfr⟩, h0_lt⟩
+  valid_prog
+  · rename_i hlt
+    exact validProg_compGmMoveLastSlabMeta ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hcond hlt⟩
+  · exact validProg_writeCompGMGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
+      (frontier_compGmCompactSlabMove hw s hcond).symm ▸ hfr⟩, h0_lt⟩
 
 private theorem validProg_compGmCompactSlab {w : ℕ} {d : (CompParams × ℕ) × ℕ}
     {s : Memory.State} (h : CompGmCompactSlabPre w d s) :

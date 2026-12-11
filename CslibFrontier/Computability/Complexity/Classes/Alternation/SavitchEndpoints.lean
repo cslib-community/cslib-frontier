@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The endpoints of Savitch's midpoint game
@@ -457,15 +458,14 @@ private theorem computableInO_endpointWord (d : Bool) :
   have hrev : ComputableInO List.reverse encBits encBits (fun l => (encBits l).length)
       (fun l => (encBits l).length) :=
     .of_bounds ComputableInTimeAndSpace.reverse_bits 2
-      (fun l => by simp only [encBits_apply]; omega) (fun _ => by omega)
-      (fun l => by simp only [encBits_apply, List.length_reverse]; omega)
+      (fun l => by enc_len) (fun _ => by omega)
+      (fun l => by enc_len [List.length_reverse])
   have hzip : ComputableInO (fun q : List Bool × List Bool => (endpointZip d).run .seek q.1 q.2)
       (encProd encBits encBits) encBits (fun q => (encProd encBits encBits q).length)
       (fun q => (encProd encBits encBits q).length) :=
     .of_bounds (endpointZip d).computableInTimeAndSpace_run 3 (fun q => by omega)
-      (fun q => by simp only [length_encProd, encBits_apply]; omega)
-      (fun q => (length_run_le (endpointZip d) .seek q.1 q.2).trans
-        (by simp only [length_encProd, encBits_apply]; omega))
+      (fun q => by enc_len)
+      (fun q => (length_run_le (endpointZip d) .seek q.1 q.2).trans (by enc_len))
   have hpair := (ComputableInO.fst encUnary (encProd encUnary encBits)).prod
     (ComputableInO.snd encUnary (encProd encUnary encBits)).fst'
   have hmarks := computableInO_levelMarks.comp hpair
@@ -533,10 +533,8 @@ theorem computableInO_lastMidpoint (d : Bool) :
       (encProd encBits encBits) encBits (fun q => (encProd encBits encBits q).length)
       (fun q => (encProd encBits encBits q).length) :=
     .of_bounds padZip.computableInTimeAndSpace_run 3 (fun q => by omega)
-      (fun q => by simp only [length_encProd, encBits_apply]; omega)
-      (fun q => by
-        simp only [padZip_run, length_encProd, encBits_apply, List.length_map, List.length_range]
-        omega)
+      (fun q => by enc_len)
+      (fun q => by enc_len [padZip_run, List.length_map, List.length_range])
   have hfst := ComputableInO.fst encUnary (encProd encUnary encBits)
   have hsnd := ComputableInO.snd encUnary (encProd encUnary encBits)
   have hmarks := computableInO_levelMarks.comp (hfst.prod hsnd.fst')

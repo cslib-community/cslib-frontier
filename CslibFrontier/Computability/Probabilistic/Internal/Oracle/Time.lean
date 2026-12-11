@@ -579,16 +579,12 @@ private theorem oComp_computesOracleInTimeOn [Finite Operation]
     conv_rhs => rw [runOracle_eq_map, ProbOracleComp.runWith_map]
     refine Eq.trans ?_ hout.symm
     rw [PMF.map_bind, map_bind, ProbOracleComp.runWith_bind]
-    classical
     let cont (p : List Bool × State) : PMF (List Bool × State) :=
-      if h : ∃ b, middle b = p.1 then
-        ProbOracleComp.runWith oracle (output <$> second (Classical.choose h)) p.2
-      else PMF.pure ([], p.2)
+      Function.extend middle (fun b => ProbOracleComp.runWith oracle (output <$> second b) p.2)
+        (fun _ => PMF.pure ([], p.2)) p.1
     have hcont (b : β) (s₁ : State) :
-        cont (middle b, s₁) = ProbOracleComp.runWith oracle (output <$> second b) s₁ := by
-      have hex : ∃ b', middle b' = middle b := ⟨b, rfl⟩
-      have hchoose : Classical.choose hex = b := middle.injective (Classical.choose_spec hex)
-      simp only [cont, hex, ↓reduceDIte, hchoose]
+        cont (middle b, s₁) = ProbOracleComp.runWith oracle (output <$> second b) s₁ :=
+      middle.injective.extend_apply _ _ b
     calc (ProbOracleComp.runWith oracle (first a) s).bind
           (fun bs => ProbOracleComp.runWith oracle (output <$> second bs.1) bs.2)
         = (ProbOracleComp.runWith oracle (first a) s).bind

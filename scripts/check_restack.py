@@ -18,7 +18,8 @@ APPROVED's when the approved change switches it (which the result reports), and 
 replay's. The replay's aggregate is not a reference, since a merge can keep deleted imports or
 misorder added ones, and CI's `lake exe mk_all --check` pins the content anyway. When that content
 cannot be derived (an unsupported Lake layout, a symbolic link, a module path that `mk_all` would
-escape, or a style left to a replay that conflicted on its first line), the aggregate is compared
+escape, an aggregate deleted on either side, or a style left to a replay that conflicted on its
+first line), the aggregate is compared
 with the replay like any other file, and the result says so. A replay conflict on any other file,
 and any other difference, is reported, so moving, reordering or editing the PR's lines during a
 conflict resolution never passes.
@@ -292,9 +293,12 @@ def directory_parts(value: object) -> list[str]:
     return [] if path == "." else path.split("/")
 
 
-def library_roots(root: Path, commit: str, entries: dict[str, str]) -> dict[str, tuple[str, str]]:
-    """Each aggregate that `mk_all` writes for `commit`, one per root of each `[[lean_lib]]`, mapped
-    to its library's source directory and its module directory (`""` is the top level)."""
+def _library_roots(root: Path, commit: str, entries: dict[str, str]
+                   ) -> tuple[dict[str, tuple[str, str]], dict[str, str]]:
+    """Each derivable aggregate that `mk_all` writes for `commit`, one per root of each
+    `[[lean_lib]]`, mapped to its library's source directory and its module directory (`""` is the
+    top level), together with per-target underivable reasons for roots whose own directory is
+    missing, not a directory, or duplicated."""
     if "lakefile.lean" in entries:
         raise Underivable("Lake reads `lakefile.lean`, which this check does not interpret")
     content = blob(root, commit, "lakefile.toml")
@@ -308,6 +312,8 @@ def library_roots(root: Path, commit: str, entries: dict[str, str]) -> dict[str,
     if not isinstance(libraries, list) or not all(isinstance(lib, dict) for lib in libraries):
         raise Underivable("`lakefile.toml` has an unexpected `lean_lib` table")
     roots: dict[str, tuple[str, str]] = {}
+    errors: dict[str, str] = {}
+    seen: set[str] = set()
     for library in libraries:
         source = directory_parts(config.get("srcDir", ".")) + directory_parts(
             library.get("srcDir", "."))
@@ -317,17 +323,32 @@ def library_roots(root: Path, commit: str, entries: dict[str, str]) -> dict[str,
             if not parts or not all(COMPONENT.fullmatch(part) for part in parts):
                 raise Underivable(f"unsupported library root {name!r} in `lakefile.toml`")
             module_parts = source + parts
-            # `mk_all` resolves symbolic links; only plain directories are followed here.
-            for depth in range(1, len(module_parts) + 1):
+            # `mk_all` resolves symbolic links; any non-directory ancestor could alias another root.
+            for depth in range(1, len(module_parts)):
                 if entries.get("/".join(module_parts[:depth]), "040000") != "040000":
                     raise Underivable(f"`{'/'.join(module_parts[:depth])}` is not a directory")
             directory = "/".join(module_parts)
-            if entries.get(directory) != "040000":
-                raise Underivable(f"the library root directory `{directory}` is missing")
-            if f"{directory}.lean" in roots:
-                raise Underivable(f"two library roots write `{directory}.lean`")
-            roots[f"{directory}.lean"] = ("/".join(source), directory)
-    return roots
+            target = f"{directory}.lean"
+            if target in seen:
+                roots.pop(target, None)
+                errors[target] = f"two library roots write `{target}`"
+                continue
+            seen.add(target)
+            mode = entries.get(directory)
+            if mode is None:
+                errors[target] = f"the library root directory `{directory}` is missing"
+            elif mode != "040000":
+                errors[target] = f"`{directory}` is not a directory"
+            else:
+                roots[target] = ("/".join(source), directory)
+    return roots, errors
+
+
+def library_roots(root: Path, commit: str, entries: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """Each derivable aggregate that `mk_all` writes for `commit`, one per root of each
+    `[[lean_lib]]`, mapped to its library's source directory and its module directory (`""` is the
+    top level)."""
+    return _library_roots(root, commit, entries)[0]
 
 
 def canonical_aggregate(entries: dict[str, str], source: str, directory: str,
@@ -417,11 +438,20 @@ def aggregate_style(versions: tuple[bytes | None, bytes | None, bytes | None],
 
     `versions` are the aggregate in the approved change's base, the new base and the approved head
     (`None` where it is missing), and the style is taken three-way from their first lines. When
-    every version present agrees, that is the style. When the approved change switches it, the
-    approved head's style wins. Otherwise the style is the replay's own, which is not known when
-    the replay conflicted on its first line. A restack cannot switch the style in any case."""
+    either side deletes the aggregate relative to the base, or none of the three versions has it,
+    the aggregate is underivable so a restack cannot silently resurrect a deleted file. When every
+    version present agrees, that is the style. When the approved change switches it, the approved
+    head's style wins. Otherwise the style is the replay's own, which is not known when the replay
+    conflicted on its first line. A restack cannot switch the style in any case."""
+    base_blob, onto_blob, approved_blob = versions
+    if base_blob is not None and approved_blob is None:
+        raise Underivable("the approved change deletes this aggregate")
+    if base_blob is not None and onto_blob is None:
+        raise Underivable("the new base deletes this aggregate")
     styles = [None if version is None else module_style(version) for version in versions]
     present = [style for style, version in zip(styles, versions) if version is not None]
+    if not present:
+        raise Underivable("none of base, new base and approved head has this aggregate")
     if None not in present and len(set(present)) == 1:
         return present[0], False
     base, _, approved = styles
@@ -448,13 +478,15 @@ def check_aggregates(root: Path, sides: tuple[str, str, str], replayed: str, new
     underivable: dict[str, str] = {}
     switched: dict[str, str] = {}
     try:
-        roots = library_roots(root, new, entries)
+        roots, root_errors = _library_roots(root, new, entries)
     except Underivable as error:
         return canonical, wrong, {path: str(error) for path in present}, switched
     hash_order = aggregate_hash_order(tuple(commit_hash_order(root, side) for side in sides))
     for path in present:
         replayed_content = blob(root, replayed, path)
         try:
+            if path in root_errors:
+                raise Underivable(root_errors[path])
             if path not in roots:
                 raise Underivable("`lakefile.toml` names no library root that `mk_all` writes here")
             if replayed_content is None:

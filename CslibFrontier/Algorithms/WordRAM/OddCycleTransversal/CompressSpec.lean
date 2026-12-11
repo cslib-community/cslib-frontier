@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.LeafSubroutines
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.MinSep
+import CslibFrontier.Computability.WordRAM.Realization.Backend
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -170,30 +173,30 @@ private theorem cutCapacity_le_sdiff_of_sol {n m : ℕ} {G : SimpleGraph (Fin n)
     x.val = 0 ∨
       (∃ v : Fin n, x = inIdx v ∧ (v ∈ Wset ∨ v ∈ T ∨ cT v = c₀ v)) ∨
       (∃ v : Fin n, x = outIdx v ∧ v ∉ Wset ∧ v ∉ T ∧ cT v = c₀ v)
+  have hval_in (v : Fin n) : (inIdx v).val = v.val + 2 := rfl
+  have hval_out (v : Fin n) : (outIdx v).val = v.val + n + 2 := rfl
   have hK_in (v : Fin n) : inIdx v ∈ K ↔ v ∈ Wset ∨ v ∈ T ∨ cT v = c₀ v := by
     simp only [K, Finset.mem_filter, Finset.mem_univ, true_and]
     refine ⟨fun h => ?_, fun h => Or.inr (Or.inl ⟨v, rfl, h⟩)⟩
     rcases h with h0 | ⟨u, hu, hup⟩ | ⟨u, hu, _⟩
-    · dsimp only [inIdx] at h0
-      omega
+    · wram_omega [hval_in v]
     · exact inIdx_injective n hu ▸ hup
-    · exact absurd (congrArg Fin.val hu) (by dsimp only [inIdx, outIdx]; omega)
+    · wram_omega [congrArg Fin.val hu, hval_in v, hval_out u]
   have hK_out (v : Fin n) : outIdx v ∈ K ↔ v ∉ Wset ∧ v ∉ T ∧ cT v = c₀ v := by
     simp only [K, Finset.mem_filter, Finset.mem_univ, true_and]
     refine ⟨fun h => ?_, fun h => Or.inr (Or.inr ⟨v, rfl, h⟩)⟩
     rcases h with h0 | ⟨u, hu, _⟩ | ⟨u, hu, hup⟩
-    · dsimp only [outIdx] at h0
-      omega
-    · exact absurd (congrArg Fin.val hu) (by dsimp only [inIdx, outIdx]; omega)
-    · exact (Fin.ext (by have := congrArg Fin.val hu; dsimp only [outIdx] at this; omega) :
-        v = u) ▸ hup
+    · wram_omega [hval_out v]
+    · wram_omega [congrArg Fin.val hu, hval_out v, hval_in u]
+    · exact (Fin.ext (by wram_omega [congrArg Fin.val hu, hval_out v, hval_out u]) : v = u) ▸ hup
   have hK_cut : N.IsCut K := by
     refine ⟨by simp [K, N, splitNet], fun h1K => ?_⟩
     obtain ⟨_, h1_or⟩ := Finset.mem_filter.mp h1K
-    rcases h1_or with h | ⟨v, hv, _⟩ | ⟨v, hv, _⟩ <;>
-      first
-      | (dsimp only [N, splitNet] at h; omega)
-      | (have := congrArg Fin.val hv; dsimp only [N, splitNet, inIdx, outIdx] at this; omega)
+    have ht : N.t.val = 1 := rfl
+    rcases h1_or with h | ⟨v, hv, _⟩ | ⟨v, hv, _⟩
+    · omega
+    · wram_omega [congrArg Fin.val hv, hval_in v]
+    · wram_omega [congrArg Fin.val hv, hval_out v]
   refine (hmin.2 K hK_cut).trans (cutCapacity_le_card_of_inOut fun x hx y hy hne => ?_)
   have hyK : y ∉ K := (Finset.mem_sdiff.mp hy).2
   rcases splitNet_cap_ne_zero hne with
@@ -354,10 +357,9 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
             hs1_low (colBase n + v.val) (by wram_omega)]
           exact congrArg (c₀ v == ·) (decide_eq_decide.mpr (hdist_iff (outIdx v))))
     · rw [ite_eq_right fun h => hsum_le h.2.2]
-      refine (Memory.FramedTriple.pure
-        ⟨Nat.zero_le 1, fun _ a ha => (hs4_s1 a (by wram_omega)).trans (hs1_low a ha),
-          fun h => absurd h Nat.zero_ne_one, fun T cT hTk hcT hdig_T => ?_⟩).mono (Nat.zero_le _)
-        fun _ _ => id
+      framed_triple
+      refine ⟨Nat.zero_le 1, fun _ a ha => (hs4_s1 a (by wram_omega)).trans (hs1_low a ha),
+        fun h => absurd h Nat.zero_ne_one, fun T cT hTk hcT hdig_T => ?_⟩
       obtain ⟨hdel_T, hσ_T⟩ := unpack_matches_sol hW hg_eq hdig_T
       have hcap_le := cutCapacity_le_sdiff_of_sol hmin
         (fun v =>
@@ -369,9 +371,9 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
       have hsep_le' : sepCnt ≤ (T \ Wset).card := hsepCnt_cap.trans hcap_le
       omega
   · rw [hok, ite_eq_right hprop, ite_eq_right Nat.zero_ne_one]
-    refine (Memory.FramedTriple.pure
-      ⟨Nat.zero_le 1, fun _ => hs1_low, fun h => absurd h Nat.zero_ne_one,
-        fun T cT _ hcT hdig_T => absurd ?_ hprop⟩).mono (Nat.zero_le _) fun _ _ => id
+    framed_triple
+    refine ⟨Nat.zero_le 1, fun _ => hs1_low, fun h => absurd h Nat.zero_ne_one,
+      fun T cT _ hcT hdig_T => absurd ?_ hprop⟩
     obtain ⟨hdel_T, hσ_T⟩ := unpack_matches_sol hW hg_eq hdig_T
     intro u huW v hvW hadj huD hvD
     have huT : u ∉ T := fun h => huD (hdel_T ▸ Finset.mem_inter.mpr ⟨h, huW⟩)
@@ -386,47 +388,29 @@ private theorem incOdomProg_spec {w n L : ℕ} {s : Memory.State} (hL : L ≤ n)
       (Set.Ico (digitBase n) (guessBase n)) fun done' t =>
       (∀ j < L, t.mem (digitBase n + j) ≤ 2) ∧ done' ≤ 1 ∧
         base3At t.mem (digitBase n) L + done' * 3 ^ L = base3At s.mem (digitBase n) L + 1 := by
-  have hw := hs.1.frontier_fits.of_le hs.2
+  have hw : Fits w (octWorkspace n) := by fits [hs.1.frontier_fits, hs.2]
   have hbase : Memory.FramedTriple w s (incOdomProg (n, L)) (3 * (n + 1))
       (Set.Ico (digitBase n) (guessBase n)) fun _ t => ∀ j < L, t.mem (digitBase n + j) ≤ 2 := by
     unfold incOdomProg
-    dsimp only
-    refine (Memory.FramedTriple.read_bind (c := 2 * L) (by have := hs.2; wram_omega) ?_).mono
-      (by omega) fun _ _ => id
-    refine Memory.FramedTriple.call (c₂ := 0)
-      (oct_iterate_framed (c := 2) (S := Set.Ico (digitBase n) (guessBase n))
-        (fun j jc st => jc.1 = j ∧ ∀ i < L, st.mem (digitBase n + i) ≤ 2) hs ⟨rfl, hdig⟩
-        (fun j hj jc st hrt ⟨hj', hle⟩ _ => by
-          have hfrt := hrt.2
-          unfold incOdomStep
-          dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
-          rw [hj']
-          refine Memory.FramedTriple.read_bind (c := 1) (by wram_omega) ?_
-          have hwr (v c' : ℕ) (hv : v ≤ 2) :
-              Memory.FramedTriple w st
-                (Memory.write (digitBase n + j) v >>= fun _ => pure (j + 1, c'))
-                1 (Set.Ico (digitBase n) (guessBase n))
-                fun jc' st' => jc'.1 = j + 1 ∧ ∀ i < L, st'.mem (digitBase n + i) ≤ 2 :=
-            Memory.FramedTriple.write_bind_of_mem (c := 0) (by wram_omega)
-              (hw.of_le (by wram_omega)) (by region_omega) (.pure ⟨rfl, fun i hi => by
-                dsimp only
-                by_cases hij : i = j
-                · subst hij
-                  rw [Function.update_self]
-                  exact hv
-                · rw [Function.update_of_ne (by omega)]
-                  exact hle i hi⟩)
-          by_cases hc : jc.2 = 1
-          · rw [ite_eq_left hc]
-            by_cases hlt : st.mem (digitBase n + j) < 2
-            · rw [ite_eq_left hlt]
-              exact hwr _ 0 (by omega)
-            · rw [ite_eq_right hlt]
-              exact hwr 0 1 (by decide)
-          · rw [ite_eq_right hc]
-            exact (Memory.FramedTriple.pure ⟨rfl, hle⟩).mono (Nat.zero_le 1) fun _ _ => id)
-        fun _ _ _ h _ => h.2)
-      subset_rfl fun _ _ h _ => .pure h
+    have hloop := oct_iterate_framed (body := incOdomStep) (d := n) (count := L)
+      (a₀ := (0, 1)) (c := 2) (S := Set.Ico (digitBase n) (guessBase n))
+      (fun j jc st => jc.1 = j ∧ ∀ i < L, st.mem (digitBase n + i) ≤ 2) hs ⟨rfl, hdig⟩
+      (fun j hj jc st hrt ⟨hj', hle⟩ _ => by
+        have hfrt := hrt.2
+        unfold incOdomStep
+        dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
+        rw [hj']
+        framed_triple
+        · refine ⟨rfl, fun i hi => ?_⟩
+          rcases eq_or_ne i j with rfl | hne <;> update_simp
+          exacts [by omega, hle i hi]
+        · refine ⟨rfl, fun i hi => ?_⟩
+          rcases eq_or_ne i j with rfl | hne <;> update_simp
+          exacts [Nat.zero_le 2, hle i hi])
+      fun _ _ _ h _ => h.2
+    obtain ⟨_, _, -, -, hloop_eq, -, hdig'⟩ := hloop.exists_eq
+    framed_triple
+    wram_omega [hs.2]
   refine (framedTriple_with_realization hbase).mono le_rfl fun r t ⟨hr, ht, hdig'⟩ => ?_
   obtain ⟨hdone_le, heq⟩ := incOdomProg_base3At n L s
   exact ⟨hdig', hr ▸ hdone_le, by rw [ht, hr]; exact heq⟩
@@ -443,15 +427,7 @@ private theorem eq_of_base3At_eq {m₁ m₂ : ℕ → ℕ} {base : ℕ} :
       Nat.min_eq_left (h2 L (by omega))] at heq
     have hlt1 := base3At_lt m₁ base L
     have hlt2 := base3At_lt m₂ base L
-    have hmul (a b : ℕ) (h : a < b) : a * 3 ^ L + 3 ^ L ≤ b * 3 ^ L :=
-      Nat.succ_mul a (3 ^ L) ▸ Nat.mul_le_mul_right (3 ^ L) h
-    have hd_eq : m₁ (base + L) = m₂ (base + L) := by
-      rcases lt_trichotomy (m₁ (base + L)) (m₂ (base + L)) with h | h | h
-      · have := hmul _ _ h
-        omega
-      · exact h
-      · have := hmul _ _ h
-        omega
+    have hd_eq : m₁ (base + L) = m₂ (base + L) := by stride_omega
     rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hj' | rfl
     · exact eq_of_base3At_eq (fun i hi => h1 i (by omega)) (fun i hi => h2 i (by omega))
         (Nat.add_right_cancel (hd_eq ▸ heq)) j hj'
@@ -539,13 +515,11 @@ private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Deci
                     (⟨u.mem (wListBase n + j.val), hinv.wSpec.entry_lt j.val j.isLt⟩ : Fin n) =
                       ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩)]
               exact Or.inr (by omega)⟩
-    · have hst2_1 : st.2 = 1 := by
-        have := hinv.found_le
-        omega
+    · have hst2_1 : st.2 = 1 := by wram_omega [hinv.found_le]
       rw [ite_eq_right hst2_0, hst2_1]
-      exact (Memory.FramedTriple.pure ⟨le_rfl, fun h => absurd h Nat.one_ne_zero,
-        fun _ => hinv.oct_of_found hst2_1, fun _ _ _ _ => Or.inl rfl⟩).mono
-        (Nat.zero_le _) fun _ _ => id
+      framed_triple
+      exact ⟨le_rfl, fun h => absurd h Nat.one_ne_zero,
+        fun _ => hinv.oct_of_found hst2_1, fun _ _ _ _ => Or.inl rfl⟩
   unfold guessStep
   dsimp only [GuessStepArgs.n, GuessStepArgs.L, GuessStepArgs.found]
   refine (Memory.FramedTriple.read_bind (c := 210 * (n + 1) ^ 4 + 3 * (n + 1)) (by wram_omega)
@@ -572,20 +546,13 @@ private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Deci
       fun hf1 => (hm_oct hf1).congr fun a _ ha2 => hodom_pre a (by wram_omega),
       fun T cT hTk hcT => (hm_comp T cT hTk hcT).imp_right fun hlt_tar => ?_⟩, ?_⟩
   · have htar_lt := base3At_lt (targetDigit hW T cT) (digitBase n) L
-    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl
-    · simp only [zero_mul, add_zero] at hodom
-      exact ⟨rfl, by omega⟩
-    · simp only [one_mul] at hodom
-      omega
+    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl <;>
+      simp only [zero_mul, one_mul, add_zero] at hodom
+    · exact ⟨rfl, by omega⟩
+    · omega
   · have hlt := base3At_lt u.mem (digitBase n) L
-    dsimp only [odomRank]
-    rw [ite_eq_left hg]
-    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl
-    · simp only [zero_mul, add_zero] at hodom
-      rw [ite_eq_left rfl]
-      omega
-    · rw [ite_eq_right Nat.one_ne_zero]
-      omega
+    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl <;>
+      simp [odomRank, hg] at hodom ⊢ <;> omega
 
 /-- Single-pass framed specification for `compressProg`: history admissibility,
 `215 * 3 ^ L * (n + 1) ^ 4` memory cost, region framing within `Set.Ici (sepBase n)`,
@@ -612,13 +579,11 @@ theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidable
   have hs1_pre : ∀ a < digitBase n, s1.mem a = s.mem a :=
     fun a ha => hm1.2 a (by have := hs.2; wram_omega) (by region_omega)
   have hbase3_s1 : base3At s1.mem (digitBase n) L = 0 := by
-    have h0 : ∀ j, j ≤ L → base3At s1.mem (digitBase n) j = 0 := fun j => by
-      induction j with
-      | zero => intro _; rfl
-      | succ j ih =>
-        intro hj
-        simp [base3At, hdig0 j hj, ih (Nat.le_of_succ_le hj)]
-    exact h0 L le_rfl
+    suffices ∀ j ≤ L, base3At s1.mem (digitBase n) j = 0 from this L le_rfl
+    intro j hj
+    induction j with
+    | zero => rfl
+    | succ j ih => simp [base3At, hdig0 j hj, ih (Nat.le_of_succ_le hj)]
   have hinv0 : OdomInv (w := w) (k := k) (m := m) G hW (0, 0) s1 :=
     ⟨hs1, fun a ha => hs1_pre a (by wram_omega),
       hW.congr fun a _ ha => hs1_pre a ha, fun j hj => by rw [hdig0 j hj]; decide,
@@ -634,18 +599,19 @@ theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidable
       rw [ite_eq_left hg] at hzero
       omega)
     (fun st u hinv hg =>
-      let ⟨hv, hc, hm, hinv', hr'⟩ :=
-        framedTriple_iff_realization.mp (guessStep_spec hG hW hcol01 hc₀_prop hinv hg)
-      ⟨trivial, hv, hc, hm, hinv', hr'⟩)
+      let hgs := guessStep_spec hG hW hcol01 hc₀_prop hinv hg
+      ⟨trivial, hgs.validHistory, (memoryCost_eq_totalCost w _ u).symm ▸ hgs.cost_le,
+        clientState_width w _ u ▸ hgs.modifies,
+        clientResult_width w _ u ▸ clientState_width w _ u ▸ hgs.post⟩)
     (3 ^ L) (0, 0) s1 hinv0 (by simp [odomRank, hbase3_s1])
-  refine Memory.FramedTriple.call (c₂ := 0)
-    ((framedTriple_iff_realization (S := Set.Ici (sepBase n))
-        (Q := fun st' t => OdomInv (w := w) (k := k) (m := m) G hW st' t ∧ st'.1 ≠ 0)).mpr
-      ⟨hv, hcost.trans (by simp [odomRank, hbase3_s1]), hmod, hinv_end, hstop⟩)
-    subset_rfl fun st' t ⟨hinv', hne0⟩ _ => .pure ⟨hinv'.found_le, hinv'.oct_of_found,
-      fun ⟨T, hToct, hTk⟩ => by
-        obtain ⟨cT, hcT⟩ := isOddCycleTransversal_iff_exists_bool.mp hToct
-        exact (hinv'.complete T cT hTk fun _ _ hadj hx hy => hcT hadj hx hy).resolve_right
-          fun ⟨hg0, _⟩ => hne0 hg0⟩
+  have hbw : Memory.FramedTriple w s1 _ (214 * (n + 1) ^ 4 * 3 ^ L) (Set.Ici (sepBase n))
+      fun st' t => st' = _ ∧ t = _ :=
+    framedTriple_iff_realization.mpr
+      ⟨hv, hcost.trans (by simp [odomRank, hbase3_s1]), hmod, rfl, rfl⟩
+  framed_triple
+  exact ⟨hinv_end.found_le, hinv_end.oct_of_found, fun ⟨T, hToct, hTk⟩ => by
+    obtain ⟨cT, hcT⟩ := isOddCycleTransversal_iff_exists_bool.mp hToct
+    exact (hinv_end.complete T cT hTk fun _ _ hadj hx hy => hcT hadj hx hy).resolve_right
+      fun ⟨hg0, _⟩ => hstop hg0⟩
 
 end Cslib.Algorithms.WordRAM.OddCycleTransversal

@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Interleaved linear codes and random-linear-combination proximity bounds
@@ -228,10 +229,7 @@ theorem exists_correlatedAgreement_of_three_mul_lt_minDist {F ι : Type*} [Field
     by_contra! hboth
     exact hnot_mem hz_ne (by rw [← hdiff, hv_z₀, hboth.1, sub_self])
       (by rw [← hdiff, hv_z₁, hboth.2, sub_self]) hi
-  have hB_le : B.card ≤ 2 * e := by
-    have hcard := (Finset.card_le_card hB_sub).trans (Finset.card_union_le _ _)
-    change B.card ≤ hammingDist (u₀ + z₀ • u₁) c₀ + hammingDist (u₀ + z₁ • u₁) c₁ at hcard
-    omega
+  have hB_le : B.card ≤ 2 * e := by finset_card [hammingDist]
   have hdist_v (z : F) (hz : z ∈ S) : hammingDist (u₀ + z • u₁) (v₀ + z • v₁) ≤ e := by
     obtain ⟨cz, hcz, hdz⟩ := hclose z hz
     have hle_B : hammingDist (u₀ + z • u₁) (v₀ + z • v₁) ≤ B.card := by
@@ -248,13 +246,12 @@ theorem exists_correlatedAgreement_of_three_mul_lt_minDist {F ι : Type*} [Field
     rwa [← hceq]
   have hzero_ge (z : F) (hz : z ∈ S) :
       B.card - e ≤ (B.filter fun i => η₀ i + z * η₁ i = 0).card := by
-    have hpart := Finset.card_filter_add_card_filter_not (s := B) (fun i => η₀ i + z * η₁ i = 0)
-    have hle : (B.filter fun i => ¬ (η₀ i + z * η₁ i = 0)).card ≤
-        hammingDist (u₀ + z • u₁) (v₀ + z • v₁) :=
-      Finset.card_le_card fun i hi => Finset.mem_filter.2 ⟨Finset.mem_univ i, fun h =>
+    have hsub : (B.filter fun i => ¬ (η₀ i + z * η₁ i = 0)) ⊆
+        Finset.univ.filter fun i => (u₀ + z • u₁) i ≠ (v₀ + z • v₁) i := fun i hi =>
+      Finset.mem_filter.2 ⟨Finset.mem_univ i, fun h =>
         (Finset.mem_filter.1 hi).2 (by rw [← hdiff z i, h, sub_self])⟩
-    have := hdist_v z hz
-    omega
+    clear hB_sub hd₀ hd₁
+    finset_card [hammingDist, hdist_v z hz]
   have hroot_le (i : ι) (hi : i ∈ B) :
       (S.filter fun z => η₀ i + z * η₁ i = 0).card ≤ 1 :=
     Finset.card_le_one.2 fun za hza zb hzb => of_not_not fun hne =>

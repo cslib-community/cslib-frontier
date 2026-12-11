@@ -19,7 +19,6 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -750,7 +749,7 @@ private theorem bdWeakQ_forward_wall {State : Type} {n : ℕ} (hne : 1 ≤ n)
       omega
   · have hd : clampInputMove bd dAct = 0 := by
       rw [hbd, clampInputMove]
-      cases isRight <;> cases ha : dAct <;> simp_all [dLeave]
+      cases isRight <;> cases dAct <;> first | exact absurd rfl hlv | rfl
     rw [hd]
     refine ⟨⟨fun _ => by decide, fun _ => by decide⟩, ?_⟩
     rw [moveInputPos_zero]
@@ -921,7 +920,7 @@ private theorem bdWeakQ_backward_wall {State : Type} {input : List Bool}
       omega
   · have hd : clampInputMove bd dAct = 0 := by
       rw [hbd, clampInputMove]
-      cases isRight <;> cases ha : dAct <;> simp_all [dLeave]
+      cases isRight <;> cases dAct <;> first | exact absurd rfl hlv | rfl
     rw [hd] at hwk ⊢
     have hnc0 : (pos.val = 0 → -(0 : SignType) ≠ .neg) ∧
         (pos.val = input.length + 1 → -(0 : SignType) ≠ .pos) :=
@@ -1221,7 +1220,6 @@ private inductive ScanId (K : ℕ) where
   | invRetFalseL (i : Fin K) (found : Option Bool)
   | invScanL (i : Fin K) (found : Option Bool)
   | invGoR (i : Fin K) (found : Option Bool)
-  deriving DecidableEq
 
 private noncomputable instance instFintypeScanId {K : ℕ} : Fintype (ScanId K) :=
   Fintype.ofEquiv
@@ -1328,95 +1326,101 @@ private inductive LmtState (K : ℕ) (State : Type) [Fintype State]
   | fromProbe (r : LmtStep K State) (found : Option Bool)
   | enterChild (r : LmtStep K State) (found : Option Bool)
 
-private noncomputable instance instFiniteLmtState {K : ℕ} {State : Type} [Fintype State]
+private abbrev LmtStateEnc (K : ℕ) (State : Type) [Fintype State]
+    (M : MultiTapeTM K Bool State) : Type :=
+  (Unit ⊕ Unit ⊕ Bool ⊕ Bool ⊕ Bool ⊕ Bool ⊕ Unit) ⊕
+  (Fin K ⊕ Fin K ⊕ Fin K ⊕ Fin K ⊕ ScanId K ⊕ ScanId K ⊕ ScanId K) ⊕
+  ((Fin K × Option Bool) ⊕ (Fin K × Option Bool) ⊕ (Fin K × Option Bool)) ⊕
+  (Option Bool ⊕ Option Bool ⊕ Option Bool ⊕ Option Bool ⊕ Option Bool ⊕ Option Bool ⊕
+    Option Bool ⊕ Option Bool ⊕ Option Bool) ⊕
+  ((Σ q : PaddedBdState State, Fin ((inSteps M q).length + 1) × Option Bool) ⊕
+    (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool) ⊕
+    (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool) ⊕
+    (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool))
+
+private def lmtStateEnc {K : ℕ} {State : Type} [Fintype State] (M : MultiTapeTM K Bool State) :
+    LmtState K State M → LmtStateEnc K State M
+  | .boot => .inl (.inl ())
+  | .bootMark => .inl (.inr (.inl ()))
+  | .tourDone a => .inl (.inr (.inr (.inl a)))
+  | .haltFinal a => .inl (.inr (.inr (.inr (.inl a))))
+  | .peekStartR b => .inl (.inr (.inr (.inr (.inr (.inl b)))))
+  | .peekTest b => .inl (.inr (.inr (.inr (.inr (.inr (.inl b))))))
+  | .peekBackL => .inl (.inr (.inr (.inr (.inr (.inr (.inr ()))))))
+  | .extMarkR i => .inr (.inl (.inl i))
+  | .extStepR i => .inr (.inl (.inr (.inl i)))
+  | .extMarkL i => .inr (.inl (.inr (.inr (.inl i))))
+  | .extStepL i => .inr (.inl (.inr (.inr (.inr (.inl i)))))
+  | .scanEnter id => .inr (.inl (.inr (.inr (.inr (.inr (.inl id))))))
+  | .scanMove id => .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl id)))))))
+  | .scanTest id => .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr id)))))))
+  | .cbSplitIn i fl => .inr (.inr (.inl (.inl (i, fl))))
+  | .invMergeT i fl => .inr (.inr (.inl (.inr (.inl (i, fl)))))
+  | .invMergeF i fl => .inr (.inr (.inl (.inr (.inr (i, fl)))))
+  | .chk0 fl => .inr (.inr (.inr (.inl (.inl fl))))
+  | .inv0 fl => .inr (.inr (.inr (.inl (.inr (.inl fl)))))
+  | .chk1StepL fl => .inr (.inr (.inr (.inl (.inr (.inr (.inl fl))))))
+  | .inv1StepL fl => .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inl fl)))))))
+  | .chk1Test fl => .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inl fl))))))))
+  | .inv1Test fl => .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl fl)))))))))
+  | .chk1BackTrue fl =>
+      .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl))))))))))
+  | .chk1BackUp fl =>
+      .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl)))))))))))
+  | .atCInit fl =>
+      .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr fl)))))))))))
+  | .atChild q j fl => .inr (.inr (.inr (.inr (.inl ⟨q, j, fl⟩))))
+  | .fromUp r fl => .inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))
+  | .moveFwd r fl => .inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))
+  | .afterMoveFwd r fl => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))))
+  | .moveBack r fl => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))))
+  | .fromProbe r fl =>
+      .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))))))
+  | .enterChild r fl =>
+      .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (r, fl))))))))))
+
+private def lmtStateDec {K : ℕ} {State : Type} [Fintype State] (M : MultiTapeTM K Bool State) :
+    LmtStateEnc K State M → LmtState K State M
+  | .inl (.inl ()) => .boot
+  | .inl (.inr (.inl ())) => .bootMark
+  | .inl (.inr (.inr (.inl a))) => .tourDone a
+  | .inl (.inr (.inr (.inr (.inl a)))) => .haltFinal a
+  | .inl (.inr (.inr (.inr (.inr (.inl b))))) => .peekStartR b
+  | .inl (.inr (.inr (.inr (.inr (.inr (.inl b)))))) => .peekTest b
+  | .inl (.inr (.inr (.inr (.inr (.inr (.inr ())))))) => .peekBackL
+  | .inr (.inl (.inl i)) => .extMarkR i
+  | .inr (.inl (.inr (.inl i))) => .extStepR i
+  | .inr (.inl (.inr (.inr (.inl i)))) => .extMarkL i
+  | .inr (.inl (.inr (.inr (.inr (.inl i))))) => .extStepL i
+  | .inr (.inl (.inr (.inr (.inr (.inr (.inl id)))))) => .scanEnter id
+  | .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl id))))))) => .scanMove id
+  | .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr id))))))) => .scanTest id
+  | .inr (.inr (.inl (.inl (i, fl)))) => .cbSplitIn i fl
+  | .inr (.inr (.inl (.inr (.inl (i, fl))))) => .invMergeT i fl
+  | .inr (.inr (.inl (.inr (.inr (i, fl))))) => .invMergeF i fl
+  | .inr (.inr (.inr (.inl (.inl fl)))) => .chk0 fl
+  | .inr (.inr (.inr (.inl (.inr (.inl fl))))) => .inv0 fl
+  | .inr (.inr (.inr (.inl (.inr (.inr (.inl fl)))))) => .chk1StepL fl
+  | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inl fl))))))) => .inv1StepL fl
+  | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inl fl)))))))) => .chk1Test fl
+  | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl fl))))))))) => .inv1Test fl
+  | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl)))))))))) =>
+      .chk1BackTrue fl
+  | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl))))))))))) =>
+      .chk1BackUp fl
+  | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr fl))))))))))) =>
+      .atCInit fl
+  | .inr (.inr (.inr (.inr (.inl ⟨q, j, fl⟩)))) => .atChild q j fl
+  | .inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))) => .fromUp r fl
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))) => .moveFwd r fl
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))) => .afterMoveFwd r fl
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))))) => .moveBack r fl
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))))) => .fromProbe r fl
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (r, fl)))))))))) =>
+      .enterChild r fl
+
+private theorem finite_lmtState {K : ℕ} {State : Type} [Fintype State]
     (M : MultiTapeTM K Bool State) : Finite (LmtState K State M) := by
-  let T :=
-    (Unit ⊕ Unit ⊕ Bool ⊕ Bool ⊕ Bool ⊕ Bool ⊕ Unit) ⊕
-    (Fin K ⊕ Fin K ⊕ Fin K ⊕ Fin K ⊕ ScanId K ⊕ ScanId K ⊕ ScanId K) ⊕
-    ((Fin K × Option Bool) ⊕ (Fin K × Option Bool) ⊕ (Fin K × Option Bool)) ⊕
-    (Option Bool ⊕ Option Bool ⊕ Option Bool ⊕ Option Bool ⊕ Option Bool ⊕ Option Bool ⊕
-      Option Bool ⊕ Option Bool ⊕ Option Bool) ⊕
-    ((Σ q : PaddedBdState State, Fin ((inSteps M q).length + 1) × Option Bool) ⊕
-      (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool) ⊕
-      (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool) ⊕
-      (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool))
-  let f : LmtState K State M → T := fun
-    | .boot => .inl (.inl ())
-    | .bootMark => .inl (.inr (.inl ()))
-    | .tourDone a => .inl (.inr (.inr (.inl a)))
-    | .haltFinal a => .inl (.inr (.inr (.inr (.inl a))))
-    | .peekStartR b => .inl (.inr (.inr (.inr (.inr (.inl b)))))
-    | .peekTest b => .inl (.inr (.inr (.inr (.inr (.inr (.inl b))))))
-    | .peekBackL => .inl (.inr (.inr (.inr (.inr (.inr (.inr ()))))))
-    | .extMarkR i => .inr (.inl (.inl i))
-    | .extStepR i => .inr (.inl (.inr (.inl i)))
-    | .extMarkL i => .inr (.inl (.inr (.inr (.inl i))))
-    | .extStepL i => .inr (.inl (.inr (.inr (.inr (.inl i)))))
-    | .scanEnter id => .inr (.inl (.inr (.inr (.inr (.inr (.inl id))))))
-    | .scanMove id => .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl id)))))))
-    | .scanTest id => .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr id)))))))
-    | .cbSplitIn i fl => .inr (.inr (.inl (.inl (i, fl))))
-    | .invMergeT i fl => .inr (.inr (.inl (.inr (.inl (i, fl)))))
-    | .invMergeF i fl => .inr (.inr (.inl (.inr (.inr (i, fl)))))
-    | .chk0 fl => .inr (.inr (.inr (.inl (.inl fl))))
-    | .inv0 fl => .inr (.inr (.inr (.inl (.inr (.inl fl)))))
-    | .chk1StepL fl => .inr (.inr (.inr (.inl (.inr (.inr (.inl fl))))))
-    | .inv1StepL fl => .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inl fl)))))))
-    | .chk1Test fl => .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inl fl))))))))
-    | .inv1Test fl => .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl fl)))))))))
-    | .chk1BackTrue fl =>
-        .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl))))))))))
-    | .chk1BackUp fl =>
-        .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl)))))))))))
-    | .atCInit fl =>
-        .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr fl)))))))))))
-    | .atChild q j fl => .inr (.inr (.inr (.inr (.inl ⟨q, j, fl⟩))))
-    | .fromUp r fl => .inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))
-    | .moveFwd r fl => .inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))
-    | .afterMoveFwd r fl => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))))
-    | .moveBack r fl => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))))
-    | .fromProbe r fl =>
-        .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))))))
-    | .enterChild r fl =>
-        .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (r, fl))))))))))
-  let g : T → LmtState K State M := fun
-    | .inl (.inl ()) => .boot
-    | .inl (.inr (.inl ())) => .bootMark
-    | .inl (.inr (.inr (.inl a))) => .tourDone a
-    | .inl (.inr (.inr (.inr (.inl a)))) => .haltFinal a
-    | .inl (.inr (.inr (.inr (.inr (.inl b))))) => .peekStartR b
-    | .inl (.inr (.inr (.inr (.inr (.inr (.inl b)))))) => .peekTest b
-    | .inl (.inr (.inr (.inr (.inr (.inr (.inr ())))))) => .peekBackL
-    | .inr (.inl (.inl i)) => .extMarkR i
-    | .inr (.inl (.inr (.inl i))) => .extStepR i
-    | .inr (.inl (.inr (.inr (.inl i)))) => .extMarkL i
-    | .inr (.inl (.inr (.inr (.inr (.inl i))))) => .extStepL i
-    | .inr (.inl (.inr (.inr (.inr (.inr (.inl id)))))) => .scanEnter id
-    | .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl id))))))) => .scanMove id
-    | .inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr id))))))) => .scanTest id
-    | .inr (.inr (.inl (.inl (i, fl)))) => .cbSplitIn i fl
-    | .inr (.inr (.inl (.inr (.inl (i, fl))))) => .invMergeT i fl
-    | .inr (.inr (.inl (.inr (.inr (i, fl))))) => .invMergeF i fl
-    | .inr (.inr (.inr (.inl (.inl fl)))) => .chk0 fl
-    | .inr (.inr (.inr (.inl (.inr (.inl fl))))) => .inv0 fl
-    | .inr (.inr (.inr (.inl (.inr (.inr (.inl fl)))))) => .chk1StepL fl
-    | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inl fl))))))) => .inv1StepL fl
-    | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inl fl)))))))) => .chk1Test fl
-    | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inl fl))))))))) => .inv1Test fl
-    | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl)))))))))) =>
-        .chk1BackTrue fl
-    | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl fl))))))))))) =>
-        .chk1BackUp fl
-    | .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr fl))))))))))) =>
-        .atCInit fl
-    | .inr (.inr (.inr (.inr (.inl ⟨q, j, fl⟩)))) => .atChild q j fl
-    | .inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))) => .fromUp r fl
-    | .inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))) => .moveFwd r fl
-    | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))) => .afterMoveFwd r fl
-    | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl))))))))) => .moveBack r fl
-    | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (r, fl)))))))))) => .fromProbe r fl
-    | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (r, fl)))))))))) =>
-        .enterChild r fl
   classical
   have : Finite (Unit ⊕ Unit ⊕ Bool ⊕ Bool ⊕ Bool ⊕ Bool ⊕ Unit) := inferInstance
   have : Finite (Fin K ⊕ Fin K ⊕ Fin K ⊕ Fin K ⊕ ScanId K ⊕ ScanId K ⊕ ScanId K) := inferInstance
@@ -1432,8 +1436,13 @@ private noncomputable instance instFiniteLmtState {K : ℕ} {State : Type} [Fint
         (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool) ⊕
         (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool) ⊕
         (LmtStep K State × Option Bool) ⊕ (LmtStep K State × Option Bool)) := inferInstance
-  have : Finite T := inferInstance
-  exact Finite.of_injective f (Function.LeftInverse.injective (g := g) fun x => by cases x <;> rfl)
+  have : Finite (LmtStateEnc K State M) := inferInstance
+  exact Finite.of_injective (lmtStateEnc M)
+    (Function.LeftInverse.injective (g := lmtStateDec M) fun x => by cases x <;> rfl)
+
+private noncomputable instance instFiniteLmtState {K : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM K Bool State) : Finite (LmtState K State M) :=
+  finite_lmtState M
 
 /-- Target state when a scan loop `id` exits (`K = k + 1` ensures `0 : Fin K` and `Fin.last k`
 exist). -/
@@ -1902,7 +1911,9 @@ private theorem lmtTargetPre_scanExit {k : ℕ} {State : Type} [Fintype State]
   cases id with
   | extGoR i | extRetL i | extGoL i | cbGoL i _ | cbScanR i _ | cbRetFalseL i _
   | cbRetFalseR i _ | invRetTrue i _ | invRetFalseR i _ | invRetFalseL i _ | invScanL i _ =>
-    cases isTest <;> simp [scanExit, lmtTargetPre, hk]
+    cases isTest <;>
+      simp only [scanExit, lmtTargetPre, hk, Bool.not_false, Bool.not_true,
+        Bool.false_eq_true, ↓reduceIte]
   | extRetR i | cbRetTrue i _ =>
     dsimp only [scanExit]
     by_cases h : i.val + 1 < k + 1
@@ -3930,7 +3941,6 @@ private structure FencedCfg (K : ℕ) (State : Type) (input : List Bool) (S : �
   inPos : Fin (input.length + 2)
   tape : Fin K → Fin (2 * S + 1) → Option Bool
   head : Fin K → Fin (2 * S + 1)
-  deriving DecidableEq
 
 private noncomputable instance instFintypeFencedCfg {K : ℕ} {State : Type} [Fintype State]
     {input : List Bool} {S : ℕ} : Fintype (FencedCfg K State input S) :=
@@ -5669,7 +5679,8 @@ private theorem lmtTM_spec_nil {k : ℕ} {State : Type} [Fintype State]
   have hsp := MultiTapeNTM.RunPath.space_le_sum_card p hmem
   simp only [Finset.card_singleton, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     smul_eq_mul, mul_one] at hsp
-  have hbound : (k + 1) + (k + 1) ≤ 2 * (k + 1) * (2 * s + 5) := by nlinarith
+  have hbound : (k + 1) + (k + 1) ≤ 2 * (k + 1) * (2 * s + 5) :=
+    (two_mul (k + 1)).symm ▸ Nat.le_mul_of_pos_right _ (by omega)
   exact hsp.trans hbound
 
 /-- Iterative-deepening loop from fence `0` up to any fence `S ≤ S₀` (where no smaller fence

@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ModularCoinTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Complete modular leveled game replay
@@ -238,43 +237,24 @@ adversary's running time. -/
       (keyCoins input.1) (encCoins input.1) input.2 seed
   have hzero : ComputableInPolyTime (fun (input, seed) => evaluateZero input seed)
       encChooseCoinsInput (Encryption.encChoiceOut encBool) := by
-    apply computableInPolyTime_zeroLinkChooseCoins hkey hencrypt hchoose <;> fun_prop
-  let choiceBudget := fun n => modLeveledChooseCoinBudget (coins n) (depth n) (capacity n)
-    (keyCoins n) (encCoins n) (chooseCoins n)
-  have hchoiceBudget : ComputableInPolyTime choiceBudget encUnary encUnary := by
-    dsimp only [choiceBudget, modLeveledChooseCoinBudget]
-    fun_prop
-  have hn := ComputableInPolyTime.fst encUnary encBits
-  have htape := ComputableInPolyTime.snd encUnary encBits
-  let target := fun (p : ℕ × List Bool) => evaluateKey p.1 (p.2.take (keyCoins p.1))
-  have htarget := hkey.comp (hn.prod (htape.bitsTakeWithInput (hkeyCoins.comp hn)))
-  let chosen := fun (p : ℕ × List Bool) => modLeveledChooseCoins evaluateKey evaluateZero p.1
-    (coins p.1) (depth p.1) (capacity p.1) (keyCoins p.1) (target p).1
-      ((p.2.drop (keyCoins p.1)).take (choiceBudget p.1))
-  have hremaining := htape.bitsDropWithInput (hkeyCoins.comp hn)
-  have hrest := hremaining.bitsDropWithInput (hchoiceBudget.comp hn)
-  -- Explicit replay arguments avoid unfolding the whole selector while inferring its inputs.
-  have hchosen : ComputableInPolyTime chosen (encProd encUnary encBits)
-      (Encryption.encChoiceOut encBool) :=
-    computableInPolyTime_modLeveledChooseCoins
-      (evaluateKey := evaluateKey) (evaluateZero := evaluateZero)
-      (n := fun p : ℕ × List Bool => p.1)
-      (indexCoins := fun p => coins p.1) (depth := fun p => depth p.1)
-      (capacity := fun p => capacity p.1) (keyCoins := fun p => keyCoins p.1)
-      (challengePk := fun p => (target p).1)
-      (tape := fun p => (p.2.drop (keyCoins p.1)).take (choiceBudget p.1))
-      hkey hzero hn (hcoins.comp hn) (hdepth.comp hn)
-      (hcapacity.comp hn) (hkeyCoins.comp hn) htarget.fst'
-      (hremaining.bitsTakeWithInput (hchoiceBudget.comp hn))
-  have hmessage : ComputableInPolyTime
-      (fun p => if bit then (chosen p).1.2 else (chosen p).1.1)
-      (encProd encUnary encBits) encBool := by
-    cases bit
-    · exact hchosen.fst'.fst'
-    · exact hchosen.fst'.snd'
-  have hchallenge := hencrypt.comp ((hn.prod (htarget.fst'.prod hmessage)).prod
-    (hrest.bitsTakeWithInput (hencCoins.comp hn)))
+    apply computableInPolyTime_zeroLinkChooseCoins hkey hencrypt hchoose <;> realize_ppt
+  have _ : ComputableInPolyTime
+      (fun n => modLeveledChooseCoinBudget (coins n) (depth n) (capacity n)
+        (keyCoins n) (encCoins n) (chooseCoins n)) encUnary encUnary := by
+    realize_ppt [modLeveledChooseCoinBudget]
+  have hchosen : ComputableInPolyTime
+      (fun p : ℕ × List Bool => modLeveledChooseCoins evaluateKey evaluateZero p.1
+        (coins p.1) (depth p.1) (capacity p.1) (keyCoins p.1)
+        (evaluateKey p.1 (p.2.take (keyCoins p.1))).1
+        ((p.2.drop (keyCoins p.1)).take (modLeveledChooseCoinBudget (coins p.1) (depth p.1)
+          (capacity p.1) (keyCoins p.1) (encCoins p.1) (chooseCoins p.1))))
+      (encProd encUnary encBits) (Encryption.encChoiceOut encBool) :=
+    computableInPolyTime_modLeveledChooseCoins hkey hzero (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   exact computableInPolyTime_modLeveledGuessCoins hchoose hencrypt hguess hchooseCoins hencCoins
-    hguessCoins hcapacity hn hchosen.snd' hchallenge (hrest.bitsDropWithInput (hencCoins.comp hn))
+    hguessCoins hcapacity (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
+      Encryption.ChoiceOut.msgs])
+    (by realize_ppt)
 
 end Cslib.Crypto.Homomorphic.Leveled

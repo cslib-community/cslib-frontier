@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.Greedy
 public import Mathlib.Data.Finset.Max
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # Finite point histories and the empty-rectangle rule for Greedy BST
@@ -22,7 +23,7 @@ coincides with the geometric arborally-satisfied empty-rectangle rule `historyGe
 It also defines trace accumulation `historyFromTrace` and proves exact positive-row point-count
 identities.
 
-Note: `CslibFrontier.DataStructure.SplayTree.WilberSecond` defines a separate `inBox` predicate
+Note: `CslibFrontier.DataStructure.SplayTree.WilberSecond` defines a separate `InBox` predicate
 inside the pointer-machine splay stack; this module stays independent of that stack.
 
 ## Main definitions
@@ -113,12 +114,23 @@ theorem Represents.freshAt {n : ℕ} {points : History n} {h : HeightState n} {t
 @[expose] def inSweepRectangle {n : ℕ} (t : ℕ) (a x : Fin n) (bottom : ℤ) (p : Point n) : Prop :=
   keyBetween a x p.1 ∧ bottom ≤ p.2 ∧ p.2 ≤ (t : ℤ)
 
+/-- Decidability of `Geometry.inSweepRectangle`. -/
+instance instDecidableInSweepRectangle {n : ℕ} (t : ℕ) (a x : Fin n) (bottom : ℤ)
+    (p : Point n) : Decidable (inSweepRectangle t a x bottom p) :=
+  inferInstanceAs (Decidable (keyBetween a x p.1 ∧ bottom ≤ p.2 ∧ p.2 ≤ (t : ℤ)))
+
 /-- `(x, bottom)` lies in `points` below `t` and is the unique point of `points` in the closed
 rectangle spanned by `(x, bottom)` and `(a, t)`. -/
 @[expose] def historyRectangleEmpty {n : ℕ} (points : History n) (t : ℕ)
     (a x : Fin n) (bottom : ℤ) : Prop :=
   (x, bottom) ∈ points ∧ bottom < (t : ℤ) ∧
     ∀ p ∈ points, inSweepRectangle t a x bottom p → p = (x, bottom)
+
+/-- Decidability of `Geometry.historyRectangleEmpty`. -/
+instance instDecidableHistoryRectangleEmpty {n : ℕ} (G : History n) (t : ℕ)
+    (a x : Fin n) (bottom : ℤ) : Decidable (historyRectangleEmpty G t a x bottom) :=
+  inferInstanceAs (Decidable ((x, bottom) ∈ G ∧ bottom < (t : ℤ) ∧
+    ∀ p ∈ G, inSweepRectangle t a x bottom p → p = (x, bottom)))
 
 /-- Any empty-rectangle witness in column `x` must be that column's highest occupied point. -/
 theorem empty_witness_is_top {n : ℕ} {points : History n} {h : HeightState n}
@@ -341,15 +353,11 @@ theorem card_positive_accumulatedHistoryFrom_one {n : ℕ} {points : History n}
     {heights : HeightState n} (accesses : List (Fin n)) (below : HistoryBelow points 1) :
     ((accumulatedHistoryFrom points heights 1 accesses).filter (fun p => 0 < p.2)).card =
       positiveRowCostFrom heights accesses := by
-  have htotal := card_accumulatedHistoryFrom (heights := heights) accesses below
-  have hpart := Finset.card_filter_add_card_filter_not
-    (s := accumulatedHistoryFrom points heights 1 accesses) (p := fun p : Point n => 0 < p.2)
   have hnonpos :
       (accumulatedHistoryFrom points heights 1 accesses).filter (fun p => ¬ 0 < p.2) = points := by
     convert filter_nonpositive_accumulatedHistoryFrom_one heights accesses below using 2 with p
     omega
-  rw [hnonpos] at hpart
-  unfold positiveRowCostFrom
-  omega
+  rw [Finset.card_filter_eq_sub, hnonpos, card_accumulatedHistoryFrom accesses below,
+    positiveRowCostFrom, Nat.add_sub_cancel_left]
 
 end Cslib.DataStructure.SplayTree.Geometry

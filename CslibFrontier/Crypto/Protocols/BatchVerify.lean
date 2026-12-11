@@ -13,6 +13,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.LinearCombination
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Algebra.Field.ZMod
@@ -189,15 +190,6 @@ private theorem card_filter_le_of_agree_off {α : Type*} [Fintype α] {m : ℕ} 
   rwa [Finset.card_univ, Fintype.card_fun, Fintype.card_subtype_compl, Fintype.card_subtype_eq,
     Fintype.card_fin] at hcard
 
-/-- Probability of `true` when mapping `PMF.uniformOfFintype β` through `decide ∘ P`. -/
-private theorem uniform_map_decide_apply_true {β : Type*} [Fintype β] [Nonempty β]
-    (P : β → Prop) [DecidablePred P] :
-    ((PMF.uniformOfFintype β).map fun x => decide (P x)) true =
-      ((Finset.univ.filter P).card : ℝ≥0∞) * (Fintype.card β : ℝ≥0∞)⁻¹ := by
-  rw [PMF.map, Function.comp_def, PMF.bind_pure_decide_apply_true,
-    PMF.toOuterMeasure_uniformOfFintype]
-  rfl
-
 /-- If at most `k ^ (m - 1)` of the tuples in `Fin m → α` satisfy `P`, where `k = |α|` and `m` is
 positive, a uniform tuple satisfies `P` with probability at most `1 / k`. -/
 private theorem uniform_map_decide_le_inv {α : Type*} [Fintype α] [Nonempty α] {m k : ℕ}
@@ -211,7 +203,7 @@ private theorem uniform_map_decide_le_inv {α : Type*} [Fintype α] [Nonempty α
         ≤ Fintype.card α * Fintype.card α ^ (m - 1) := Nat.mul_le_mul_left _ h
       _ = Fintype.card α ^ m := by rw [← pow_succ', Nat.sub_add_cancel i.pos]
   have hpr := PMF.toOuterMeasure_uniformOfFintype_le_div (P := P) Fintype.card_pos hle
-  rw [PMF.map, Function.comp_def, PMF.bind_pure_decide_apply_true]
+  rw [PMF.map_decide_apply_true]
   rwa [Nat.cast_one, one_div] at hpr
 
 /-- Cancellation identity `k ^ n * (k ^ (n + 1))⁻¹ = k⁻¹` in `ℝ≥0∞` for nonzero `k : ℕ`. -/
@@ -332,13 +324,13 @@ private theorem card_filter_batchCheckAdd_eq_of_mem_span [DecidableEq G] {lhs rh
   have hpr := eval_batchCheckAdd_eq_inv_q_of_mem_span hbad
   obtain ⟨i, -⟩ := hbad
   obtain ⟨n, rfl⟩ : ∃ n, m = n + 1 := Nat.exists_eq_succ_of_ne_zero i.pos.ne'
-  rw [uniform_map_decide_apply_true, Fintype.card_fun, ZMod.card, Fintype.card_fin,
-    ← pow_mul_pow_succ_inv hq n] at hpr
+  rw [PMF.map_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fun,
+    ZMod.card, Fintype.card_fin, ← pow_mul_pow_succ_inv hq n] at hpr
   have hinv0 : ((q ^ (n + 1) : ℕ) : ℝ≥0∞)⁻¹ ≠ 0 :=
     ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
   have hinvt : ((q ^ (n + 1) : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ :=
     ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (pow_ne_zero _ hq))
-  simpa only [Nat.add_sub_cancel] using
+  simpa only [Nat.add_sub_cancel, Set.mem_ofPred_eq] using
     Nat.cast_injective ((ENNReal.mul_left_inj hinv0 hinvt).mp hpr)
 
 /-- In a group of prime order `q`, every discrepancy is a multiple of any nonzero one. -/
@@ -532,8 +524,9 @@ theorem eval_batchCheckMul_singleton_eq_inv {L : ℕ} [NeZero L] [DecidableEq G]
     {lhs rhs : Fin 1 → G} (hbad : NoSmallOrder L (lhs 0 * (rhs 0)⁻¹)) :
     ((PMF.uniformOfFintype (Fin 1 → Fin L)).map fun s => decide (batchCheckMul s lhs rhs)) true =
       (L : ℝ≥0∞)⁻¹ := by
-  rw [uniform_map_decide_apply_true, card_filter_batchCheckMul_singleton_eq_one hbad,
-    Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, pow_one, Nat.cast_one, one_mul]
+  simp only [PMF.map_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, Set.mem_ofPred_eq,
+    card_filter_batchCheckMul_singleton_eq_one hbad, Fintype.card_fun, Fintype.card_fin,
+    pow_one, Nat.cast_one, one_mul]
 
 /-- Positive small-exponent multiplicative batch check: for `s : Fin m → Fin L`, uses exponents
 `1 + (s i).val ∈ {1, ..., L}`. -/

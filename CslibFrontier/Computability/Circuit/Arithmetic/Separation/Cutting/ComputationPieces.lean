@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Start
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.BaseChange
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.Existence
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The pieces of a computation
@@ -265,9 +266,8 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
   have hMub : (K + K) * ub ≤ T :=
     (Nat.mul_le_mul_right ub (Nat.le_self_pow (by decide) _)).trans hM2
   have hdead : (K + K) ^ C₀ * v ^ 300 * ub ≤ T :=
-    (Nat.mul_le_mul_right ub (Nat.mul_le_mul_right _
-      ((Nat.pow_le_pow_left hMv C₀).trans_eq (pow_mul ..).symm))).trans
-      ((congrArg (· * ub) (pow_add ..).symm).trans_le (hmul (by omega)))
+    (Nat.mul_le_mul_right ub (by nat_log : (K + K) ^ C₀ * v ^ 300 ≤ v ^ ((e + 1) * C₀ + 300))).trans
+      (hmul (by omega))
   have hσT : (K + K) * σ ≤ T := (Nat.mul_le_mul hMv hσv).trans
     ((pow_succ v (e + 1)).symm.le.trans ((vp (by omega)).trans hT))
   have hload : load * ub ≤ (4 * c + 4) * T :=
@@ -288,10 +288,9 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
   have hload1 : 1 ≤ load := hloadd ▸ Nat.mul_pos two_pos (Nat.add_pos_right _ hM0)
   -- the thin trees and their program
   obtain ⟨TT⟩ := htree R (K + K) (K + K) load ub (Nat.add_le_add hK hK) le_rfl hload1 hub
-  have hMN : ((K + K) * load) ^ C₀ ≤ v ^ ((e + a' + 2) * C₀) :=
-    (Nat.pow_le_pow_left ((Nat.mul_le_mul hMv hloadv).trans
-      ((pow_add ..).symm.trans_le (vp (Nat.add_add_add_comm e 1 a' 1).le))) C₀).trans_eq
-      (pow_mul ..).symm
+  have hMN : ((K + K) * load) ^ C₀ ≤ v ^ ((e + a' + 2) * C₀) := by
+    have : (e + 1 + (a' + 1)) * C₀ = (e + a' + 2) * C₀ := by ring
+    nat_log
   have hMNY : ((K + K) * load) ^ C₀ ≤ v ^ bY := hMN.trans (vp (by omega))
   have hdepth : TT.depth ≤ v ^ bY := TT.depth_le.trans ((Nat.pow_le_pow_left
     ((Nat.succ_le_of_lt (Nat.log_lt_self 2 (Nat.ne_of_gt hM0))).trans
@@ -299,11 +298,9 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
   have hchan : Fintype.card TT.moves.Channel ≤ ((K + K) * load) ^ C₀ :=
     (Fintype.card_le_of_injective (fun ν => (.new ν ⟨0, TT.U1_pos⟩ : UnitId (K + K) load
       TT.moves.Channel TT.U1)) fun _ _ h => by cases h; rfl).trans TT.card_unit_le
-  have hin : (K + K) * (K + K) + Fintype.card TT.moves.Channel ≤ v ^ bY :=
-    (hadd_vp (d := (e + a' + 2) * C₀ + 2 * (e + 1))
-      ((Nat.mul_le_mul hMv hMv).trans ((pow_add ..).symm.trans_le (vp (by omega))))
-      (hchan.trans (hMN.trans (vp (Nat.le_add_right _ _))))).trans
-      (vp (hbY ▸ Nat.add_le_add (Nat.le_add_right _ _) (by decide : 1 ≤ 64)))
+  have hin : (K + K) * (K + K) + Fintype.card TT.moves.Channel ≤ v ^ bY := by
+    have : Fintype.card TT.moves.Channel ≤ v ^ ((e + a' + 2) * C₀) := hchan.trans hMN
+    nat_log
   have hk0 : 0 < k := Nat.zero_lt_of_lt hk
   have hvY : v ≤ v ^ bY := Nat.le_self_pow (Nat.ne_of_gt (Nat.zero_lt_of_lt h64bY)) v
   obtain ⟨nI, pS, tab, hpS, hvalid⟩ := TT.exists_slpTab hk0 (Y := v ^ bY)

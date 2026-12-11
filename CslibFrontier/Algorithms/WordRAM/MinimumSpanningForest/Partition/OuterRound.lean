@@ -247,8 +247,8 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
   -- Stage 5: `partWriteRoundMeta` writes the round's metadata.
   have hmeta := partWriteRoundMeta_spec L numComps size (cRes.count - cEdgeLen0)
     (L.bufBase + 14 * n + 2 * m + 4 * cEdgeLen0) (L.bufBase + 4 * n + cLiftLen0) s₄ hwf4
-    (hfr4.trans (hfr3.trans (hfr1.trans W.hfr))) hnc (L.hfit_end.of_le (by omega))
-    (L.hfit_end.of_le (by omega)) (L.hfit_end.of_le (by omega)) (L.hfit_end.of_le (by omega))
+    (hfr4.trans (hfr3.trans (hfr1.trans W.hfr))) hnc
+    (by fits [L.hfit_end]) (by fits [L.hfit_end]) (by fits [L.hfit_end]) (by fits [L.hfit_end])
   obtain ⟨⟨⟩, s₅, -, h_s5, hft5⟩ := stage_triple hmeta.2.1
   dsimp only at hmeta; rw [h_s5] at hmeta
   obtain ⟨hsafe5, -, hfr5, hwf5, hmod5, hcost5, hm0, hm1, hm2, hm3⟩ := hmeta
@@ -282,7 +282,7 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
       rw [partRoundFinishSafe_def]
       simp only [d, PartLayout.toEnv, h_cRes, h_s1, h_numCorr, h_s2, h_s3, h_s4]
       refine ⟨L.h16, ?_, ?_, ?_, hce1, ?_, ?_, ?_, hsafe1, hsafe2, hsafe3, hsafe4, hsafe5⟩
-      all_goals exact L.hfit_end.of_le (by omega),
+      all_goals fits [L.hfit_end],
     hvh, rfl, rfl, hce1, hl_eq, hmc_ge, rfl, rfl,
     hfr5.trans (hfr4.trans (hfr3.trans hfr1)), hwf5, fun x hx => by
       by_contra hno; simp only [not_or] at hno
@@ -571,20 +571,19 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     hnc_dead.trans_lt (by simpa using Finset.card_lt_univ_of_notMem hu_not_dead)
   have hincur_ne : ∀ x < n, inCur0 x ≠ numComps + 1 := fun x hx h =>
     absurd (hincur₀_le x hx) (by omega)
-  have hcid_fit : Fits w (numComps + 1) := L.hfit_end.of_le (by omega)
   have hsimp_e : ∀ e : Fin m, (L.es[e.val]'e.isLt).u ≠ (L.es[e.val]'e.isLt).v := fun e => by
     simpa [edgeEnds, IndexedEdge.toWeighted, Sym2.mk_isDiag_iff] using
       ((isSimple_iff _).mp hsimp_g).1 ⟨e.val, by simp [m]⟩
   -- Stage 1: `partRoundInit` seeds the DJP tree at `u`.
   have hinit := partRoundInit_spec L dead0 inCur0 edgeState0 (numComps + 1) h₀.itemCount
     h₀.nodeCount tLen0 u h₀ s₀ hfr₀ hib₀ hnb₀ hrt₀ rfl hsh₀ hcsr₀ hin₀ hincur₀
-    hincur_ne hcid_fit hu_alive hedge₀ hsimp_e htLen_dead hcap_rem₀
+    hincur_ne (by fits [L.hfit_end]) hu_alive hedge₀ hsimp_e htLen_dead hcap_rem₀
   obtain ⟨h₁, s₁, h_h1, h_s1, hft_in⟩ := stage_triple hinit.2.1
   dsimp only at hinit; rw [h_h1, h_s1] at hinit
   obtain ⟨hsafe_in, -, -, -, W₀, hpot_in⟩ := hinit
   -- Stage 2: `partDjpLoop` grows the tree until it stops (`cont = 0`).
   have hloop := partDjpLoop_spec L s₀ dead0 inCur0 edgeState0 (numComps + 1) h₀.itemCount
-    h₀.nodeCount tLen0 u hcsr₀ hin₀ hdead₀ hedge₀ hincur_ne hcid_fit hsimp_e h₁ s₁ W₀
+    h₀.nodeCount tLen0 u hcsr₀ hin₀ hdead₀ hedge₀ hincur_ne (by fits [L.hfit_end]) hsimp_e h₁ s₁ W₀
   obtain ⟨⟨cont, hitPrev, size, tLen', h_end⟩, s₂, h_st1, h_s2, hft_lp⟩ := stage_triple hloop.2.1
   dsimp only at hloop; rw [h_st1, h_s2] at hloop
   obtain ⟨hsafe_lp, -, hcont, -, -, W, hpot_lp⟩ := hloop
@@ -666,7 +665,7 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
   all_goals try first | assumption | rfl
   case safe =>
     rw [partRunRoundSafe_def]; dsimp only [st0]; rw [h_h1, h_s1, h_st1, h_s2]
-    exact ⟨L.h16, hcid_fit, hsafe_in, hsafe_lp, hsafe_fn⟩
+    exact ⟨L.h16, by fits [L.hfit_end], hsafe_in, hsafe_lp, hsafe_fn⟩
   case treeLen_le_dead => simpa only [PartLayout.deadVerts, hdeadSet'] using hcounts.2.1
   case liftLen_le => simpa only [PartLayout.deadVerts, hdeadSet'] using hcounts.2.2.1
   case numComps_le_dead => simpa only [PartLayout.deadVerts, hdeadSet'] using hcounts.2.2.2

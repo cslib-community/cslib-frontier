@@ -245,22 +245,132 @@ def excerpt(line: str, limit: int = 160) -> str:
     return line if len(line) <= limit else line[:limit - 3] + "..."
 
 
-FENCE = re.compile(r"^(`{3,}|~{3,})")
+_LIST_MARKER = re.compile(r"([-*+]|[0-9]{1,9}[.)])([ \t]+|$)")
+
+
+def _visual_indent(line: str, pos: int = 0, start_col: int = 0) -> tuple[int, int]:
+    """`(visual_columns, next_pos)` after ASCII spaces and 4-column tabs starting at `pos`."""
+    col, length = start_col, len(line)
+    while pos < length:
+        ch = line[pos]
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            col += 4 - (col % 4)
+        else:
+            break
+        pos += 1
+    return col, pos
+
+
+def _parse_fence(line: str, pos: int) -> tuple[str, int, int] | None:
+    """`(char, length, after_pos)` when `line[pos:]` begins with at least three backticks or
+    tildes."""
+    length = len(line)
+    if pos >= length or line[pos] not in ("`", "~"):
+        return None
+    ch = line[pos]
+    end = pos
+    while end < length and line[end] == ch:
+        end += 1
+    run = end - pos
+    if run < 3:
+        return None
+    return ch, run, end
+
+
+def _thematic_break_suffix(line: str) -> tuple[int, int]:
+    """`(tb_start, third_from_end)` for the maximal trailing CommonMark thematic-break suffix of
+    `line`. A non-whitespace offset `pos` starts a thematic break `line[pos:]` iff
+    `tb_start <= pos <= third_from_end`."""
+    length = len(line)
+    index = length - 1
+    while index >= 0 and line[index] in (" ", "\t"):
+        index -= 1
+    if index < 0 or line[index] not in ("-", "*", "_"):
+        return length, -1
+    tb_ch = line[index]
+    count = 0
+    third = -1
+    start = index
+    while index >= 0:
+        ch = line[index]
+        if ch == tb_ch:
+            count += 1
+            if count == 3:
+                third = index
+            start = index
+        elif ch in (" ", "\t"):
+            start = index
+        else:
+            break
+        index -= 1
+    if count < 3:
+        return length, -1
+    return start, third
 
 
 def unfenced_lines(body: str) -> list[tuple[int, str]]:
-    """`(line_number, line)` pairs of `body` outside fenced code blocks."""
+    """`(line_number, line)` pairs of `body` outside CommonMark fenced code blocks (including
+    fenced blocks nested inside list items)."""
     out: list[tuple[int, str]] = []
-    fence: str | None = None
+    fence: tuple[str, int, int] | None = None
+    list_indents: list[int] = []
     for index, raw in enumerate(body.splitlines()):
-        stripped = raw.strip()
+        length = len(raw)
+        indent, pos = _visual_indent(raw)
         if fence is not None:
-            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
-                fence = None
-        elif match := FENCE.match(stripped):
-            fence = match.group(1)
-        else:
+            fence_ch, fence_len, base_col = fence
+            if pos == length:
+                continue
+            if indent >= base_col:
+                parsed = _parse_fence(raw, pos) if indent - base_col <= 3 else None
+                if (parsed is not None and parsed[0] == fence_ch
+                        and parsed[1] >= fence_len and _visual_indent(raw, parsed[2])[1] == length):
+                    fence = None
+                continue
+            # Dedented past the enclosing list item's content column: the list item (and its
+            # fenced block) ended, so reprocess this line outside the fence.
+            fence = None
+
+        if pos == length:
             out.append((index, raw))
+            continue
+
+        while list_indents and list_indents[-1] > indent:
+            list_indents.pop()
+
+        cur_col, cur_pos = indent, pos
+        tb_bounds: tuple[int, int] | None = None
+        while True:
+            base_col = list_indents[-1] if list_indents else 0
+            if cur_col - base_col > 3:
+                break
+            match = _LIST_MARKER.match(raw, cur_pos)
+            if not match:
+                break
+            if tb_bounds is None:
+                tb_bounds = _thematic_break_suffix(raw)
+            if tb_bounds[0] <= cur_pos <= tb_bounds[1]:
+                break
+            marker_len = len(match.group(1))
+            marker_end = cur_col + marker_len
+            ws_col, body_pos = _visual_indent(raw, cur_pos + marker_len, marker_end)
+            spaces = ws_col - marker_end
+            if body_pos == length or spaces >= 5:
+                list_indents.append(marker_end + 1)
+                cur_col, cur_pos = ws_col, body_pos
+                break
+            list_indents.append(ws_col)
+            cur_col, cur_pos = ws_col, body_pos
+
+        base_col = list_indents[-1] if list_indents else 0
+        if cur_col - base_col <= 3:
+            parsed = _parse_fence(raw, cur_pos)
+            if parsed is not None and (parsed[0] == "~" or raw.find("`", parsed[2]) == -1):
+                fence = (parsed[0], parsed[1], base_col)
+                continue
+        out.append((index, raw))
     return out
 
 
