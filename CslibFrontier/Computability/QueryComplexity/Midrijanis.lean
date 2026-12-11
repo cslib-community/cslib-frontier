@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 import CslibFrontier.Foundations.BooleanAnalysis.MaximalSupport
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 
 /-!
 # Midrijanis's degree bound for deterministic query complexity
@@ -51,6 +51,18 @@ variable {n : ℕ}
 
 namespace QueryComplexity
 
+/-- Every input has a sensitive block contained in any nonempty maximal Fourier support. -/
+theorem exists_isSensitiveBlock_subset_of_fourierCoeff_maximal {f : BooleanFunction n}
+    {S : Finset (Fin n)} (hS : S.Nonempty)
+    (hf : fourierCoeff (fun x => bitVal ℝ (f x)) S ≠ 0)
+    (hmax : ∀ T, S ⊂ T → fourierCoeff (fun x => bitVal ℝ (f x)) T = 0) (x : BitString n) :
+    ∃ B, B ⊆ S ∧ IsSensitiveBlock f x B := by
+  obtain ⟨y, hy, hfy⟩ := exists_ne_on_face_of_fourierCoeff_maximal hS hf hmax x
+  refine ⟨({i | y i ≠ x i} : Finset (Fin n)),
+    fun i hi => by_contradiction fun hiS => (mem_filter.1 hi).2 (hy i hiS), ?_⟩
+  rw [IsSensitiveBlock, flipBlock_filter_ne]
+  exact fun h => hfy (congrArg (bitVal ℝ) h)
+
 /-- A nonconstant Boolean function has a set of `deg(f)` coordinates containing a sensitive
 block at every input. This is the maximal-monomial property of [Midrijanis2004], Lemma 3,
 expressed using the equivalent Fourier degree. -/
@@ -60,15 +72,10 @@ theorem exists_card_eq_degree_forall_exists_isSensitiveBlock_subset (f : Boolean
       ∀ x, ∃ B, B ⊆ S ∧ IsSensitiveBlock f x B := by
   obtain ⟨S, hScard, hScoeff⟩ := exists_card_eq_totalDegree_fourierCoeff_ne_zero hf
   change #S = degree f at hScard
-  refine ⟨S, hScard, fun x => ?_⟩
-  obtain ⟨y, hy, hfy⟩ := exists_ne_on_face_of_fourierCoeff_maximal
-    (card_pos.1 (by omega)) hScoeff
-    (fun T hST => fourierCoeff_eq_zero_of_mem_lowDegree (mem_lowDegree_totalDegree _)
-      (hScard.symm.trans_lt (card_lt_card hST))) x
-  refine ⟨({i | y i ≠ x i} : Finset (Fin n)),
-    fun i hi => by_contradiction fun hiS => (mem_filter.1 hi).2 (hy i hiS), ?_⟩
-  rw [IsSensitiveBlock, flipBlock_filter_ne]
-  exact fun h => hfy (congrArg (bitVal ℝ) h)
+  exact ⟨S, hScard, exists_isSensitiveBlock_subset_of_fourierCoeff_maximal
+    (card_pos.1 (by omega)) hScoeff fun T hST =>
+      fourierCoeff_eq_zero_of_mem_lowDegree (mem_lowDegree_totalDegree _)
+        (hScard.symm.trans_lt (card_lt_card hST))⟩
 
 end QueryComplexity
 
@@ -104,11 +111,7 @@ theorem complexity_le_degree_mul_blockSensitivity (f : BooleanFunction n) :
           ((blockSensitivityAt_le_blockSensitivity f _).trans hf)
         omega
     refine (ih _ hbs).trans (Nat.mul_le_mul_right m (degree_le_iff_mem_lowDegree.2 <|
-      comp_mem_lowDegree (φ := fun y => S.piecewise a y) (fun i => ?_)
-        (mem_lowDegree_totalDegree _)))
-    by_cases hi : i ∈ S
-    · simpa [hi] using const_mem_lowDegree (R := ℝ) (ι := Fin n) 1 (bitVal ℝ (a i))
-    · simpa [hi] using bitVal_mem_lowDegree (R := ℝ) i
+      piecewise_mem_lowDegree (mem_lowDegree_totalDegree _) S a))
 
 /-- **The cubic degree bound**: `D(f) ≤ 2 deg(f)³` for every total Boolean function
 [Midrijanis2004], Theorem 4. -/
