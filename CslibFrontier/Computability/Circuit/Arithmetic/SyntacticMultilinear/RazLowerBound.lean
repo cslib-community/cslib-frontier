@@ -1097,7 +1097,7 @@ private theorem permanent_blockDiagonal_fin {R : Type*} [CommSemiring R] :
       · have hne : Fin.last m ≠ t₂.castSucc := (Fin.castSucc_ne_last t₂).symm
         simp [eqv, Matrix.blockDiagonal_apply, hne]
       · simp [eqv, Matrix.blockDiagonal_apply]
-    rw [← Matrix.permanent_submatrix_equiv eqv (Matrix.blockDiagonal B), hsub,
+    rw [← Cslib.ForMathlib.Matrix.permanent_submatrix_equiv eqv (Matrix.blockDiagonal B), hsub,
       Matrix.permanent_fromBlocks_zero, permanent_blockDiagonal_fin, Fin.prod_univ_castSucc]
 
 /-- Fixed `2 * m` active entries `(k, 2 * m + k)` inside an `n × n` matrix (`4 * m ≤ n`). -/
@@ -1289,7 +1289,8 @@ theorem exists_passive_specialization_det_perm (K : Type*) [CommRing K] {m n : �
     rw [det_routedBlock4, map_neg, map_one]
     ring
   · change aeval (evalInactive (activeEntry m n hmn) c) (genericMatrix K n).permanent = _
-    rw [AlgHom.map_permanent, hmat, routedMatrixPoly, Matrix.permanent_submatrix_equiv,
+    rw [AlgHom.map_permanent, hmat, routedMatrixPoly,
+      Cslib.ForMathlib.Matrix.permanent_submatrix_equiv,
       Matrix.permanent_fromBlocks_zero, Matrix.permanent_one, mul_one, permanent_blockDiagonal_fin]
     unfold pairedProdPoly
     refine Finset.prod_congr rfl fun t _ => ?_

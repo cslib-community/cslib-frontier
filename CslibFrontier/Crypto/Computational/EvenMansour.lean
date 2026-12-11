@@ -52,9 +52,9 @@ This module provides the computational word-level counterpart to
    whose cipher and primitive query budgets `Q_C, Q_P : ℕ → ℕ` are polynomially bounded has
    `Negligible` distinguishing advantage (`negligible_advantage_evenMansourProbRealGame`,
    `negligible_advantage_singleKeyEvenMansourProbRealGame`).
-3. **Word-oracle (`WordOracleComp`) ideal-permutation games and `IsOraclePPT` security**:
+3. **Function-oracle (`FunctionOracleComp`) ideal-permutation games and `IsOraclePPT` security**:
    `evenMansourWordRealGame`, `singleKeyEvenMansourWordRealGame`, and `evenMansourWordIdealGame`
-   expose the bidirectional cipher and primitive permutation channels as word oracles (rejecting
+   expose the bidirectional cipher and primitive permutation channels as function oracles (rejecting
    malformed queries with `[]`), satisfy the `2 * Q_C * Q_P / 2 ^ n` security bound, and are
    `Game.Indistinguishable` against all `IsOraclePPT encBool` distinguishers
    (`indistinguishable_evenMansourWordRealGame_evenMansourWordIdealGame`,
@@ -76,7 +76,7 @@ query bound. No computational assumption is involved.
   `BlockCipher` bundles for two-key and single-key Even–Mansour.
 * `Cslib.Crypto.EvenMansourDistinguisher`, `Cslib.Crypto.evenMansourWordRealGame`,
   `Cslib.Crypto.singleKeyEvenMansourWordRealGame`, `Cslib.Crypto.evenMansourWordIdealGame`:
-  word-oracle ideal-permutation games.
+  function-oracle ideal-permutation games.
 
 ## Main results
 
@@ -95,7 +95,7 @@ query bound. No computational assumption is involved.
   `Cslib.Crypto.advantage_singleKeyEvenMansourWordRealGame_evenMansourWordIdealGame_le`,
   `Cslib.Crypto.indistinguishable_evenMansourWordRealGame_evenMansourWordIdealGame`,
   `Cslib.Crypto.indistinguishable_singleKeyEvenMansourWordRealGame_evenMansourWordIdealGame`:
-  quantitative and asymptotic security for word-oracle distinguishers, information-theoretic in
+  quantitative and asymptotic security for function-oracle distinguishers, information-theoretic in
   the ideal-permutation model (`IsOraclePPT` supplies only the query bound).
 
 ## References
@@ -586,45 +586,46 @@ theorem negligible_advantage_singleKeyEvenMansourProbRealGame
   negligible_advantage_of_bitString_le hQ_e hQ_π fun n =>
     EvenMansour.advantage_singleKeyEvenMansourProbRealGame_bitString_le (hcall n)
 
-/-! ### Word-oracle (`WordOracleComp`) ideal-permutation games and `IsOraclePPT` security -/
+/-! ### Function-oracle (`FunctionOracleComp`) ideal-permutation games and `IsOraclePPT` security -/
 
-/-- A parameterized adaptive word-oracle distinguisher in the Even–Mansour ideal-permutation model:
-operation `(false, false)` queries cipher encryption, `(false, true)` queries cipher decryption,
-`(true, false)` queries the forward public permutation, and `(true, true)` queries the inverse
-public permutation. -/
-abbrev EvenMansourDistinguisher := ℕ → List Bool → WordOracleComp (Bool × Bool) Bool
+/-- A parameterized adaptive function-oracle distinguisher in the Even–Mansour ideal-permutation
+model: operation `(false, false)` queries cipher encryption, `(false, true)` queries cipher
+decryption, `(true, false)` queries the forward public permutation, and `(true, true)` queries the
+inverse public permutation. -/
+abbrev EvenMansourDistinguisher := ℕ → List Bool → FunctionOracleComp (Bool × Bool) Bool
 
-/-- Cost function counting word-oracle cipher queries (`1` when `isPerm = false`, `0` when
+/-- Cost function counting function-oracle cipher queries (`1` when `isPerm = false`, `0` when
 `isPerm = true`). -/
 @[expose] def wordCipherCost : (Bool × Bool) × List Bool → ℕ
   | ((false, _), _) => 1
   | ((true, _), _) => 0
 
-/-- Cost function counting word-oracle primitive permutation queries (`0` when `isPerm = false`,
+/-- Cost function counting function-oracle primitive permutation queries (`0` when `isPerm = false`,
 `1` when `isPerm = true`). -/
 @[expose] def wordPermCost : (Bool × Bool) × List Bool → ℕ
   | ((false, _), _) => 0
   | ((true, _), _) => 1
 
-/-- Separate cipher and primitive query budgets for a `WordOracleComp (Bool × Bool)` distinguisher.
+/-- Separate cipher and primitive query budgets for a `FunctionOracleComp (Bool × Bool)`
+distinguisher.
 -/
-@[expose] def IsWordCallBounded {α : Type} (program : WordOracleComp (Bool × Bool) α)
+@[expose] def IsWordCallBounded {α : Type} (program : FunctionOracleComp (Bool × Bool) α)
     (Q_e Q_π : ℕ) : Prop :=
   OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wordCipherCost) program Q_e ∧
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wordPermCost) program Q_π
 
-/-- Any word-oracle distinguisher making at most `Q` total queries satisfies
+/-- Any function-oracle distinguisher making at most `Q` total queries satisfies
 `IsWordCallBounded program Q Q`. -/
 theorem IsWordCallBounded.of_isQueryBounded {α : Type}
-    {program : WordOracleComp (Bool × Bool) α} {Q : ℕ}
+    {program : FunctionOracleComp (Bool × Bool) α} {Q : ℕ}
     (hQ : program.IsQueryBounded Q) : IsWordCallBounded program Q Q :=
   ⟨hQ.of_le fun | .inl _ => le_rfl | .inr ⟨⟨b, _⟩, _⟩ => by cases b <;> simp [wordCipherCost],
    hQ.of_le fun | .inl _ => le_rfl | .inr ⟨⟨b, _⟩, _⟩ => by cases b <;> simp [wordPermCost]⟩
 
-/-- Two-permutation word oracle on `n`-bit blocks: `isPerm = false` dispatches to the cipher
+/-- Two-permutation function oracle on `n`-bit blocks: `isPerm = false` dispatches to the cipher
 permutation `E` (in direction `inverse`) and `isPerm = true` dispatches to the primitive permutation
 `π` (in direction `inverse`), rejecting malformed words of length `≠ n` with `[]`. -/
-private def evenMansourTwoPermWordOracle (n : ℕ) (E π : Equiv.Perm (BitString n))
+private def evenMansourTwoPermFunctionOracle (n : ℕ) (E π : Equiv.Perm (BitString n))
     (request : (Bool × Bool) × List Bool) : List Bool :=
   match request with
   | ((isPerm, inverse), query) =>
@@ -634,7 +635,7 @@ private def evenMansourTwoPermWordOracle (n : ℕ) (E π : Equiv.Perm (BitString
 permutation `π`: cipher queries (`isPerm = false`) apply word-level `evenMansourEncrypt` /
 `evenMansourDecrypt` around `strongRandomPermOracle n π`, and primitive queries (`isPerm = true`)
 query `strongRandomPermOracle n π` directly. -/
-private def evenMansourKeyedWordOracle (n : ℕ) (π : Equiv.Perm (BitString n)) (key : List Bool)
+private def evenMansourKeyedFunctionOracle (n : ℕ) (π : Equiv.Perm (BitString n)) (key : List Bool)
     (request : (Bool × Bool) × List Bool) : List Bool :=
   match request with
   | ((false, false), query) =>
@@ -650,7 +651,7 @@ private def evenMansourKeyedWordOracle (n : ℕ) (π : Equiv.Perm (BitString n))
 
 /-- Keyed word-level single-key Even–Mansour oracle on an `n`-bit key `key` and primitive
 permutation `π`. -/
-private def singleKeyEvenMansourKeyedWordOracle (n : ℕ) (π : Equiv.Perm (BitString n))
+private def singleKeyEvenMansourKeyedFunctionOracle (n : ℕ) (π : Equiv.Perm (BitString n))
     (key : List Bool) (request : (Bool × Bool) × List Bool) : List Bool :=
   match request with
   | ((false, false), query) =>
@@ -666,7 +667,7 @@ private def singleKeyEvenMansourKeyedWordOracle (n : ℕ) (π : Equiv.Perm (BitS
   | ((true, inverse), query) =>
     strongRandomPermOracle n π (inverse, query)
 
-private theorem subkeyWordOracle_eq_twoPermWordOracle {n : ℕ} (π : Equiv.Perm (BitString n))
+private theorem subkeyFunctionOracle_eq_twoPermFunctionOracle {n : ℕ} (π : Equiv.Perm (BitString n))
     {k₁ k₂ : List Bool} (hk₁ : k₁.length = n) (hk₂ : k₂.length = n)
     (request : (Bool × Bool) × List Bool) :
     (match request with
@@ -681,12 +682,12 @@ private theorem subkeyWordOracle_eq_twoPermWordOracle {n : ℕ} (π : Equiv.Perm
         else []
       | ((true, inverse), query) =>
         strongRandomPermOracle n π (inverse, query)) =
-      evenMansourTwoPermWordOracle n
+      evenMansourTwoPermFunctionOracle n
         (EvenMansour.evenMansourEquiv π (BitString.ofList n k₁) (BitString.ofList n k₂))
         π request := by
   rcases request with ⟨⟨_ | _, inverse⟩, query⟩
   · cases inverse <;>
-      simp only [evenMansourTwoPermWordOracle, strongRandomPermOracle, Bool.false_eq_true,
+      simp only [evenMansourTwoPermFunctionOracle, strongRandomPermOracle, Bool.false_eq_true,
         ↓reduceIte] <;>
       split_ifs with hq <;> try rfl
     · conv_lhs =>
@@ -697,38 +698,38 @@ private theorem subkeyWordOracle_eq_twoPermWordOracle {n : ℕ} (π : Equiv.Perm
       exact evenMansourDecryptWord_ofFn (fun _ => by simp) _ _ _
   · rfl
 
-/-- For any `2 * n`-bit key `key`, `evenMansourKeyedWordOracle` agrees on all requests with
-`evenMansourTwoPermWordOracle` for `EvenMansour.evenMansourEquiv π k₁ k₂`. -/
-private theorem evenMansourKeyedWordOracle_eq_twoPermWordOracle {n : ℕ}
+/-- For any `2 * n`-bit key `key`, `evenMansourKeyedFunctionOracle` agrees on all requests with
+`evenMansourTwoPermFunctionOracle` for `EvenMansour.evenMansourEquiv π k₁ k₂`. -/
+private theorem evenMansourKeyedFunctionOracle_eq_twoPermFunctionOracle {n : ℕ}
     (π : Equiv.Perm (BitString n)) {key : List Bool} (hkey : key.length = 2 * n)
     (request : (Bool × Bool) × List Bool) :
-    evenMansourKeyedWordOracle n π key request =
-      evenMansourTwoPermWordOracle n
+    evenMansourKeyedFunctionOracle n π key request =
+      evenMansourTwoPermFunctionOracle n
         (EvenMansour.evenMansourEquiv π
           (BitString.ofList n (splitTwoKeys n key).1)
           (BitString.ofList n (splitTwoKeys n key).2))
         π request := by
   rcases request with ⟨⟨isPerm, inverse⟩, query⟩
-  simpa only [evenMansourKeyedWordOracle, evenMansourEncrypt, evenMansourDecrypt] using
-    subkeyWordOracle_eq_twoPermWordOracle π (length_splitTwoKeys_fst hkey)
+  simpa only [evenMansourKeyedFunctionOracle, evenMansourEncrypt, evenMansourDecrypt] using
+    subkeyFunctionOracle_eq_twoPermFunctionOracle π (length_splitTwoKeys_fst hkey)
       (length_splitTwoKeys_snd hkey) ((isPerm, inverse), query)
 
-/-- For any `n`-bit key `key`, `singleKeyEvenMansourKeyedWordOracle` agrees on all requests with
-`evenMansourTwoPermWordOracle` for `EvenMansour.singleKeyEvenMansourEquiv π k`. -/
-private theorem singleKeyEvenMansourKeyedWordOracle_eq_twoPermWordOracle {n : ℕ}
+/-- For any `n`-bit key `key`, `singleKeyEvenMansourKeyedFunctionOracle` agrees on all requests with
+`evenMansourTwoPermFunctionOracle` for `EvenMansour.singleKeyEvenMansourEquiv π k`. -/
+private theorem singleKeyEvenMansourKeyedFunctionOracle_eq_twoPermFunctionOracle {n : ℕ}
     (π : Equiv.Perm (BitString n)) {key : List Bool} (hkey : key.length = n)
     (request : (Bool × Bool) × List Bool) :
-    singleKeyEvenMansourKeyedWordOracle n π key request =
-      evenMansourTwoPermWordOracle n
+    singleKeyEvenMansourKeyedFunctionOracle n π key request =
+      evenMansourTwoPermFunctionOracle n
         (EvenMansour.singleKeyEvenMansourEquiv π (BitString.ofList n key))
         π request := by
   rcases request with ⟨⟨isPerm, inverse⟩, query⟩
-  simpa only [singleKeyEvenMansourKeyedWordOracle, singleKeyEvenMansourEncrypt,
+  simpa only [singleKeyEvenMansourKeyedFunctionOracle, singleKeyEvenMansourEncrypt,
     singleKeyEvenMansourDecrypt, singleKeyEvenMansourEncryptWord,
     singleKeyEvenMansourDecryptWord] using
-    subkeyWordOracle_eq_twoPermWordOracle π hkey hkey ((isPerm, inverse), query)
+    subkeyFunctionOracle_eq_twoPermFunctionOracle π hkey hkey ((isPerm, inverse), query)
 
-/-- The real word-oracle two-key Even–Mansour experiment: sample a uniform permutation `π` of
+/-- The real function-oracle two-key Even–Mansour experiment: sample a uniform permutation `π` of
 `BitString n` and a uniform `2 * n`-bit key `key`, and run `adversary n []` against the two-key
 Even–Mansour cipher and primitive permutation word channels (answering malformed queries of length
 `≠ n` with `[]`). -/
@@ -736,9 +737,9 @@ noncomputable def evenMansourWordRealGame (adversary : EvenMansourDistinguisher)
     (n : ℕ) : ProbComp Bool := do
   let π ← ProbComp.uniform (Equiv.Perm (BitString n))
   let key ← BitString.sampleList (2 * n)
-  (adversary n []).run fun request => pure (evenMansourKeyedWordOracle n π key request)
+  (adversary n []).run fun request => pure (evenMansourKeyedFunctionOracle n π key request)
 
-/-- The real word-oracle single-key Even–Mansour experiment: sample a uniform permutation `π` of
+/-- The real function-oracle single-key Even–Mansour experiment: sample a uniform permutation `π` of
 `BitString n` and a uniform `n`-bit key `key`, and run `adversary n []` against the single-key
 Even–Mansour cipher and primitive permutation word channels (answering malformed queries of length
 `≠ n` with `[]`). -/
@@ -746,18 +747,18 @@ noncomputable def singleKeyEvenMansourWordRealGame
     (adversary : EvenMansourDistinguisher) (n : ℕ) : ProbComp Bool := do
   let π ← ProbComp.uniform (Equiv.Perm (BitString n))
   let key ← BitString.sampleList n
-  (adversary n []).run fun request => pure (singleKeyEvenMansourKeyedWordOracle n π key request)
+  (adversary n []).run fun request => pure (singleKeyEvenMansourKeyedFunctionOracle n π key request)
 
-/-- The ideal word-oracle Even–Mansour experiment: sample two independent uniform permutations
+/-- The ideal function-oracle Even–Mansour experiment: sample two independent uniform permutations
 `E, π` of `BitString n` and run `adversary n []` against the bidirectional word channels of `E` and
 `π` (answering malformed queries of length `≠ n` with `[]`). -/
 noncomputable def evenMansourWordIdealGame (adversary : EvenMansourDistinguisher)
     (n : ℕ) : ProbComp Bool := do
   let E ← ProbComp.uniform (Equiv.Perm (BitString n))
   let π ← ProbComp.uniform (Equiv.Perm (BitString n))
-  (adversary n []).run fun request => pure (evenMansourTwoPermWordOracle n E π request)
+  (adversary n []).run fun request => pure (evenMansourTwoPermFunctionOracle n E π request)
 
-/-- Translate a single word-oracle request into a typed `EvenMansourSpec (BitString n)` query,
+/-- Translate a single function-oracle request into a typed `EvenMansourSpec (BitString n)` query,
 returning `[]` on malformed words of length `≠ n` without querying. -/
 private def evenMansourWordQuery (n : ℕ) (request : (Bool × Bool) × List Bool) :
     ProbOracleComp (EvenMansour.EvenMansourSpec (BitString n)) (List Bool) :=
@@ -775,10 +776,10 @@ private def evenMansourWordQuery (n : ℕ) (request : (Bool × Bool) × List Boo
           (spec := EvenMansour.EvenMansourSpec (BitString n)) (Sum.inl pq)
     else pure []
 
-/-- Adapt a `WordOracleComp (Bool × Bool)` program into a typed
+/-- Adapt a `FunctionOracleComp (Bool × Bool)` program into a typed
 `ProbOracleComp (EvenMansourSpec (BitString n))` program. -/
 private def evenMansourWordAdapter {α : Type} (n : ℕ)
-    (program : WordOracleComp (Bool × Bool) α) :
+    (program : FunctionOracleComp (Bool × Bool) α) :
     ProbOracleComp (EvenMansour.EvenMansourSpec (BitString n)) α :=
   OracleComp.interpret
     (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
@@ -792,7 +793,7 @@ private theorem isCostBounded_evenMansourWordAdapter {α : Type} (n : ℕ)
     (hmatch : ∀ (isPerm : Bool) (pq : RandomPermutation.PermQuery (BitString n))
       (inverse : Bool) (query : List Bool),
       tCost (if isPerm then Sum.inr pq else Sum.inl pq) = wCost ((isPerm, inverse), query))
-    {program : WordOracleComp (Bool × Bool) α} {Q : ℕ}
+    {program : FunctionOracleComp (Bool × Bool) α} {Q : ℕ}
     (h : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wCost) program Q) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) tCost)
       (evenMansourWordAdapter n program) Q := by
@@ -813,7 +814,7 @@ private theorem isCostBounded_evenMansourWordAdapter {α : Type} (n : ℕ)
 
 /-- `evenMansourWordAdapter` preserves separate cipher and primitive query budgets `(Q_e, Q_π)`. -/
 private theorem IsWordCallBounded.evenMansourWordAdapter {α : Type} (n : ℕ)
-    {program : WordOracleComp (Bool × Bool) α} {Q_e Q_π : ℕ}
+    {program : FunctionOracleComp (Bool × Bool) α} {Q_e Q_π : ℕ}
     (h : IsWordCallBounded program Q_e Q_π) :
     EvenMansour.IsProbCallBounded (evenMansourWordAdapter n program) Q_e Q_π :=
   ⟨isCostBounded_evenMansourWordAdapter n wordCipherCost EvenMansour.cipherCost
@@ -822,11 +823,11 @@ private theorem IsWordCallBounded.evenMansourWordAdapter {α : Type} (n : ℕ)
      (fun b _ _ _ => by cases b <;> rfl) h.2⟩
 
 private theorem evalProbTwoPerms_evenMansourWordAdapter {α : Type} (n : ℕ)
-    (E π : Equiv.Perm (BitString n)) (program : WordOracleComp (Bool × Bool) α) :
+    (E π : Equiv.Perm (BitString n)) (program : FunctionOracleComp (Bool × Bool) α) :
     EvenMansour.evalProbTwoPerms E π (evenMansourWordAdapter n program) =
       OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifOracle
-          (fun request => PMF.pure (evenMansourTwoPermWordOracle n E π request)))
+          (fun request => PMF.pure (evenMansourTwoPermFunctionOracle n E π request)))
         program := by
   simp only [EvenMansour.evalProbTwoPerms, evenMansourWordAdapter, OracleComp.interpret_interpret,
     OracleComp.interpret_sumHandler, ProbOracleComp.interpret_sample, ProbComp.unifFin,
@@ -835,10 +836,10 @@ private theorem evalProbTwoPerms_evenMansourWordAdapter {α : Type} (n : ℕ)
     program) (funext fun ⟨⟨isPerm, inverse⟩, query⟩ => ?_)
   by_cases hq : query.length = n
   · cases isPerm <;> cases inverse <;>
-      simp [evenMansourWordQuery, evenMansourTwoPermWordOracle, strongRandomPermOracle, hq,
+      simp [evenMansourWordQuery, evenMansourTwoPermFunctionOracle, strongRandomPermOracle, hq,
         ProbOracleComp.interpret_query, EvenMansour.evalTwoPermsQuery,
         RandomPermutation.evalPerm, PMF.monad_map_eq_map]
-  · simp [evenMansourWordQuery, evenMansourTwoPermWordOracle, strongRandomPermOracle, hq,
+  · simp [evenMansourWordQuery, evenMansourTwoPermFunctionOracle, strongRandomPermOracle, hq,
       Probability.PMF.monad_pure_eq_pure]
 
 /-- Evaluating `evenMansourWordRealGame` produces the exact same distribution as running
@@ -866,7 +867,7 @@ private theorem eval_evenMansourWordRealGame (adversary : EvenMansourDistinguish
   · simp [Fintype.card_prod, two_mul, pow_add]
   · simp only [evalProbTwoPerms_evenMansourWordAdapter]
     congr 2 with request : 1
-    rw [evenMansourKeyedWordOracle_eq_twoPermWordOracle π List.length_ofFn request]
+    rw [evenMansourKeyedFunctionOracle_eq_twoPermFunctionOracle π List.length_ofFn request]
 
 /-- Evaluating `singleKeyEvenMansourWordRealGame` produces the exact same distribution as running
 `EvenMansour.singleKeyEvenMansourProbRealGame` on `evenMansourWordAdapter`. -/
@@ -882,7 +883,7 @@ private theorem eval_singleKeyEvenMansourWordRealGame
   congr 1 with k : 1
   simp only [Function.comp_apply, evalProbTwoPerms_evenMansourWordAdapter]
   congr 2 with request : 1
-  rw [singleKeyEvenMansourKeyedWordOracle_eq_twoPermWordOracle π List.length_ofFn request,
+  rw [singleKeyEvenMansourKeyedFunctionOracle_eq_twoPermFunctionOracle π List.length_ofFn request,
     BitString.ofList_ofFn]
 
 /-- Evaluating `evenMansourWordIdealGame` produces the exact same distribution as running
@@ -893,9 +894,9 @@ private theorem eval_evenMansourWordIdealGame (adversary : EvenMansourDistinguis
   simp only [pmf_norm, evenMansourWordIdealGame, EvenMansour.evenMansourProbIdealGame,
     ProbComp.eval_uniform, ProbOracleComp.eval_run, evalProbTwoPerms_evenMansourWordAdapter]
 
-/-- **Word-oracle two-key Even–Mansour security bound** ([EvenMansour1997];
-[BonehShoup2023], Theorem 4.14): any word-oracle distinguisher making at most `Q_e` cipher queries
-and at most `Q_π` primitive permutation queries at security parameter `n` has distinguishing
+/-- **Function-oracle two-key Even–Mansour security bound** ([EvenMansour1997];
+[BonehShoup2023], Theorem 4.14): any function-oracle distinguisher making at most `Q_e` cipher
+queries and at most `Q_π` primitive permutation queries at security parameter `n` has distinguishing
 advantage at most `2 * Q_e * Q_π / 2 ^ n`. -/
 theorem advantage_evenMansourWordRealGame_evenMansourWordIdealGame_le
     (adversary : EvenMansourDistinguisher) (n Q_e Q_π : ℕ)
@@ -907,9 +908,9 @@ theorem advantage_evenMansourWordRealGame_evenMansourWordIdealGame_le
   exact EvenMansour.advantage_evenMansourProbRealGame_bitString_le
     (hcall.evenMansourWordAdapter n)
 
-/-- **Word-oracle single-key Even–Mansour security bound** ([DunkelmanKellerShamir2012];
-[BonehShoup2023], Section 4.7): any word-oracle distinguisher making at most `Q_e` cipher queries
-and at most `Q_π` primitive permutation queries at security parameter `n` has distinguishing
+/-- **Function-oracle single-key Even–Mansour security bound** ([DunkelmanKellerShamir2012];
+[BonehShoup2023], Section 4.7): any function-oracle distinguisher making at most `Q_e` cipher
+queries and at most `Q_π` primitive permutation queries at security parameter `n` has distinguishing
 advantage at most `2 * Q_e * Q_π / 2 ^ n`. -/
 theorem advantage_singleKeyEvenMansourWordRealGame_evenMansourWordIdealGame_le
     (adversary : EvenMansourDistinguisher) (n Q_e Q_π : ℕ)
@@ -921,7 +922,7 @@ theorem advantage_singleKeyEvenMansourWordRealGame_evenMansourWordIdealGame_le
   exact EvenMansour.advantage_singleKeyEvenMansourProbRealGame_bitString_le
     (hcall.evenMansourWordAdapter n)
 
-/-- **Asymptotic word-oracle two-key Even–Mansour security** for any distinguisher with
+/-- **Asymptotic function-oracle two-key Even–Mansour security** for any distinguisher with
 polynomially bounded cipher and primitive query schedules `Q_e, Q_π : ℕ → ℕ`. -/
 theorem negligible_advantage_evenMansourWordRealGame (adversary : EvenMansourDistinguisher)
     {Q_e Q_π : ℕ → ℕ} (hQ_e : PolynomiallyBounded Q_e) (hQ_π : PolynomiallyBounded Q_π)
@@ -933,7 +934,7 @@ theorem negligible_advantage_evenMansourWordRealGame (adversary : EvenMansourDis
     negligible_advantage_evenMansourProbRealGame hQ_e hQ_π
       (fun n => (hcall n).evenMansourWordAdapter n)
 
-/-- **Asymptotic word-oracle single-key Even–Mansour security** for any distinguisher with
+/-- **Asymptotic function-oracle single-key Even–Mansour security** for any distinguisher with
 polynomially bounded cipher and primitive query schedules `Q_e, Q_π : ℕ → ℕ`. -/
 theorem negligible_advantage_singleKeyEvenMansourWordRealGame
     (adversary : EvenMansourDistinguisher)

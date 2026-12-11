@@ -82,7 +82,7 @@ theorem pderiv_linearSubst [Fintype σ] (A : Matrix σ τ R) (p : MvPolynomial �
   have hd (i : σ) : pderiv j (∑ k, C (A i k) * X k) = C (A i j) := by
     simp only [map_sum, pderiv_C_mul, pderiv_X, Pi.single_apply, mul_ite, mul_one, mul_zero]
     simp
-  rw [linearSubst, pderiv_aeval]
+  rw [linearSubst, Cslib.ForMathlib.MvPolynomial.pderiv_aeval]
   exact Finset.sum_congr rfl fun i _ => by rw [hd i, smul_eq_C_mul, mul_comm]
 
 end Cslib.ForMathlib.MvPolynomial

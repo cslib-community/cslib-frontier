@@ -463,7 +463,7 @@ example (S : WordSignatureScheme) (C : Finset (Fin 2)) (draw : Computational.Sam
           (ProbOracleComp.sample (draw κ) >>= fun _ =>
             (pure (true, sigForgeCodec.enc
               (({}, (pk, {})) : SigSlots × (List Bool × ForgeState))) :
-              WordOracleComp Unit (Bool × List Bool))) := rfl
+              FunctionOracleComp Unit (Bool × List Bool))) := rfl
     _ = _ := by simp [sigForgeCodec.decode_enc]
 
 /-- The forger for the environment that stops at once is strict oracle polynomial time, with the
