@@ -20,9 +20,7 @@ register_result "ingleton-cone-four-eq-subspace-rank" where
       theorem := "Section 1.2 (complete description of the four-subspace realizable cone R₄ by \
         the basic polymatroid inequalities and all permutations of Ingleton's inequality, citing \
         Hammer–Romashchenko–Shen–Vereshchagin 2000, Theorem 5)",
-      locator := "arXiv:0905.1519v3 (SHA-256 ccad4442), §1.2 p. 2" },
-    { paper := HammerRomashchenkoShenVereshchagin2000,
-      theorem := unverified, locator := unverified }
+      locator := "arXiv:0905.1519v3 (SHA-256 ccad4442), §1.2 p. 2" }
   ]
   theorems := [
     mem_subspaceRankCone_four_iff,
@@ -34,7 +32,14 @@ register_result "ingleton-cone-four-eq-subspace-rank" where
     almostEntropicCone_subset_polymatroids,
     almostEntropicCone_ssubset_polymatroids
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against Kinser2011 (https://arxiv.org/pdf/0905.1519v3.pdf, SHA-256 \
+    ccad4442, §1.2 p. 2, citing Hammer–Romashchenko–Shen–Vereshchagin 2000 Theorem 5). Checked \
+    mem_subspaceRankCone_four_iff, subspaceRankCone_four_eq_ingletonCone, \
+    entropic_cone_strict_hierarchy, all three corollaries, and opened SubspaceRankCone, \
+    IngletonCone, and ingletonExpr; paywalled HammerRomashchenkoShenVereshchagin2000 (JCSS) \
+    was not inspected and is retained as historical credit in scope."
   scope := "Four-variable finite-field subspace-rank cone SubspaceRankCone 4 (L₄) and Ingleton \
     cone IngletonCone 4 over Cslib.Probability.PMF. Proves constructively via Möbius-inversion \
     I-measure coordinates and explicit F₂/F₃ realizations of all 25 non-rank-1 extreme rays (plus \

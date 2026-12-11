@@ -25,8 +25,10 @@ register_result "raz-shpilka-noncommutative-pit" where
   topic := "algebraic complexity"
   sources := [
     { paper := RazShpilka2005,
-      theorem := unverified,
-      locator := unverified }
+      theorem := "Section 2 Definition 1, Lemma 2, Theorem 4 (non-commutative ABP PIT), and \
+        Theorem 5 (non-commutative formula PIT)",
+      locator := "Author copy RazShpilka_PIT.pdf (SHA-256 382f3445), §2.1 pp. 4–6, §2.2 Thms. 4–5 \
+        pp. 9–10" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.razShpilkaIsZero_eq_true_iff,
@@ -45,7 +47,13 @@ register_result "raz-shpilka-noncommutative-pit" where
   corollaries := [
     Cslib.Circuits.Formula.polynomial_toGeneralNoncommABP
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against Amir Shpilka's author copy \
+    (https://www.cs.tau.ac.il/~shpilka/publications/RazShpilka_PIT.pdf, 16 pp., SHA-256 \
+    382f3445, §2.1 Def. 1 p. 4 & Lem. 2 pp. 5–6, §2.2 Thm. 4 p. 9 & Thm. 5 p. 10). Checked all \
+    12 primary theorems, polynomial_toGeneralNoncommABP, and problem/encoding definitions; \
+    Computational Complexity 14(1):1–19 (2005) journal pagination was not inspected."
   scope := "Over any field [Field K] [DecidableEq K], razShpilkaIsZero, razShpilkaEquiv, \
     razShpilkaGeneralIsZero, razShpilkaGeneralEquiv, razShpilkaFormulaIsZero, and \
     razShpilkaFormulaEquiv decide polynomial identity and equivalence for layered NoncommABP, \
@@ -53,8 +61,7 @@ register_result "raz-shpilka-noncommutative-pit" where
     spanning-basis row reduction. Multi-tape Turing machine P-membership theorems hold for each \
     fixed prime field ZMod p (p is a parameter, not part of the input; fields such as ℚ are not \
     certified in P), using unary structural encodings (encUnary) and binary ZMod p encodings \
-    (encZMod p). RazShpilka2005 (Computational Complexity 14(1):1–19, 2005) is paywalled and \
-    unverified locally; awaits independent statement-to-source check."
+    (encZMod p)."
 
 register_result "nisan-constructive-abp-minimization" where
   title := "Constructive Nisan-optimal layered non-commutative ABP minimization over any field"
@@ -86,7 +93,7 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     { paper := Jukna2012,
       theorem := "Section 1.7.1–1.7.2, Lemma 1.32 (Magnification Lemma), and Example 13.24 \
         (Norm graphs)",
-      locator := "bool-V7.pdf (SHA-256 c8eef126), §1.7.1–1.7.2 printed pp. 40–44 (PDF pp. 47–51) \
+      locator := "bool-V7.pdf (SHA-256 c8eef126), §1.7–1.7.2 printed pp. 40–44 (PDF pp. 47–51) \
         and §13.6 Example 13.24 printed p. 380 (PDF p. 387)" }
   ]
   theorems := [
@@ -101,7 +108,15 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_starCoverCost_lb,
     Cslib.Circuits.Boolean.depthThreeStronglyExpForP_of_starCoverCost_exp_lb
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against Jukna's author draft bool-V7.pdf \
+    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef126, §1.7–1.7.2 printed \
+    pp. 40–44 / PDF pp. 47–51 including Lemma 1.32 on printed p. 43, and §13.6 Example 13.24 \
+    printed p. 380 / PDF p. 387). Checked all 10 theorems and opened bicliqueCoverNumber, \
+    bipartiteStarCoverCost (Nat.find-based), and DepthThreeStronglyExpForP; historical originals \
+    PudlakRodlSavicky1988, Jukna2006, KollarRonyaiSzabo1996, Valiant1977, and \
+    PaturiSaksZane2000 were not inspected."
   scope := "Proves degree-aware K_{s,t}-free biclique and co-biclique cover lower bounds, counting \
     existence of N × N matrices with bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4), unconditional \
     non-monotone DNF and bounded-middle-fan-in depth-3 AltFormula lower bounds instantiated on \
@@ -109,7 +124,7 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     from bipartiteStarCoverCost lower bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and \
     DepthThreeStronglyExpForP. Historical originals PudlakRodlSavicky1988, Jukna2006, \
     KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are paywalled/uninspected locally \
-    and credited historically; awaits independent statement-to-source check."
+    and credited historically."
 
 register_result "pudlak-rodl-projective-dimension-branching-programs" where
   title := "Pudlák–Rödl projective-dimension branching-program lower bound, counting bound, and \
@@ -126,14 +141,19 @@ register_result "pudlak-rodl-projective-dimension-branching-programs" where
     Cslib.Circuits.Boolean.bipartiteProjDim_le_branchingProgram_size_add_one,
     Cslib.Circuits.Boolean.notMem_NC_one_of_bipartiteProjDim
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against Jukna's author draft bool-V7.pdf \
+    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef126, §6.14.2 printed \
+    pp. 196–197 / PDF pp. 203–204). Checked all three theorems and opened bipartiteProjDim \
+    (Nat.find-based); paywalled historical original PudlakRodl1992 (Combinatorica 12(2):221–226) \
+    was not inspected."
   scope := "Over any division ring K, proves bipartiteProjDim K (splitMatrix bp.eval) \
     ≤ bp.size + 1 for deterministic branching programs bp (with additive +1 accounting for the \
     constant-sink dimension convention), counting existence of N × N Boolean matrices (N ≥ 8) with \
     Nat.sqrt ((N - 1) / 2) < bipartiteProjDim (ZMod 2) A, and conditional transfer of \
     superpolynomial bipartiteProjDim K (G m) to ∉ NC 1, ∉ TC0, and ∉ ACC0. Historical original \
-    PudlakRodl1992 (Combinatorica 12(2):221–226) is paywalled and uninspected locally; awaits \
-    independent statement-to-source check."
+    PudlakRodl1992 (Combinatorica 12(2):221–226) is paywalled and uninspected locally."
 
 register_result "schonhage-strassen-b2-multiplication" where
   title := "Schönhage–Strassen O(w log w log log w) B₂ Boolean circuits for integer multiplication"
@@ -202,10 +222,10 @@ register_result "harnik-raz-monotone-real-circuit-lower-bound" where
   sources := [
     { paper := CavalarKumarRossman2022,
       theorem := "Section 2, Theorem 2.19 and Lemmas 2.3–2.5, 2.17–2.18",
-      locator := "arXiv:2012.03883 (SHA-256 6fef00db), §2.2–2.7, pp. 5–12" },
+      locator := "arXiv:2012.03883v2 (2022-08-05, SHA-256 6fef00db), §2.2–2.7, pp. 5–12" },
     { paper := Pudlak1997,
       theorem := "Section 4 Definition 1",
-      locator := "Author manuscript interpol.ps (11.6.96, SHA-256 0e2217b2 / PDF 77af69c2), \
+      locator := "Author manuscript interpol.ps (11.6.96, SHA-256 0e2217b2), \
         Sec. 4 Def. 1 (p. 9)" }
   ]
   theorems := [
@@ -221,7 +241,15 @@ register_result "harnik-raz-monotone-real-circuit-lower-bound" where
     Cslib.Circuits.Monotone.RealWPluck.harnikRaz_asymptotic_logb2_lb,
     Cslib.Circuits.Monotone.RealWPluck.harnikRaz_asymptotic_kary_lb
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against CavalarKumarRossman2022 arXiv:2012.03883v2 \
+    (https://arxiv.org/pdf/2012.03883.pdf, 2022-08-05, 29 pp., SHA-256 6fef00db, §2.3 Lemmas \
+    2.3–2.5 pp. 6–7, §2.7 Lemmas 2.17–2.18 pp. 11–12 & Theorem 2.19 p. 12) and Pudlak1997 \
+    (https://users.math.cas.cz/~pudlak/interpol.ps, 11.6.96, SHA-256 0e2217b2, Sec. 4 Def. 1 \
+    p. 9). Checked all 7 primary theorems, both asymptotic corollaries, MonotoneRealCircuit, \
+    ComputesBoolFn, and harnikRazFn; historical original HarnikRaz2000 (STOC 2000) was not \
+    inspected."
   scope := "Defines the explicit k-dependent Harnik–Raz monotone Boolean family harnikRazFn k N \
     and proves non-asymptotic pointwise threshold advantage ≤ S · 4^{-ℓ}, bounded-range \
     expectation gap, finite-mixture randomized advantage, exact and weak-advantage size lower \
@@ -230,7 +258,7 @@ register_result "harnik-raz-monotone-real-circuit-lower-bound" where
     in HarnikRazAsymptotics. Extends Cavalar–Kumar–Rossman's robust-sunflower proof of the \
     Harnik–Raz 2^{Ω(√N / log N)} bound from monotone Boolean circuits to fan-in-k monotone real \
     circuits. Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and \
-    uninspected locally; awaits independent statement-to-source check."
+    uninspected locally."
 
 register_result "harnik-raz-triangle-dag-lower-bound" where
   title := "Superpolynomial Triangle-DAG lower bound on the Harnik–Raz YES/NO separation"

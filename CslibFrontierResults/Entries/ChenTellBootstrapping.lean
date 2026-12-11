@@ -32,7 +32,14 @@ register_result "chen-tell-bootstrapping" where
   corollaries := [
     Cslib.Circuits.Boolean.Threshold.exists_parity_depth_wire_tradeoff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against ECCC TR18-199 \
+    (https://eccc.weizmann.ac.il/report/2018/199/download/, 2018-11-24, SHA-256 98c6b40e, \
+    §1.1.1 Theorem 2 & Corollary 3 printed p. 3 / PDF p. 5, §2.1 printed pp. 7–8 / PDF pp. 9–10, \
+    §3.1 Definition 12 printed p. 12 / PDF p. 14). Checked all four primary theorems, \
+    exists_parity_depth_wire_tradeoff, TC0Wires, s5WordLanguage, and groupWordLanguage; STOC 2019 \
+    proceedings pagination not inspected."
   scope := "Unconditional, nonuniform formalization in the library's unweighted-threshold \
     (Threshold.signature / TC0Wires, with totalFanIn measuring wire count and depth counting all \
     gates including negations) and 1-bit finite-group word language model (matching \
