@@ -42,9 +42,11 @@ Differences from the book:
   number of blocks hashed, the length block included.
 * **Field.** The generic theorems are stated for every field with an additive bit encoding.
   `ghash128` instantiates `ghashBits` on `Cslib.BinaryField 128` (whose modulus is
-  `X^128 + X^7 + X^2 + X + 1` by `Cslib.GF2Pow128.leastIrreducible_128_eq`) using the power-basis
-  bit encoding `Cslib.BinaryField.equivBits` (least-significant bit = constant coefficient; NIST
-  SP 800-38D's bit-reflected wire order differs by bit reversal).
+  `X^128 + X^7 + X^2 + X + 1` by `Cslib.GF2Pow128.leastIrreducible_128_eq`) using
+  `Cslib.BinaryField.equivBits`. On `BitString 128`, this matches NIST SP 800-38D §6.3–6.4
+  directly: wire bit `j = 0` (`gcmBlocks`, `gcmLengthBlock`) is the constant coefficient `X^0`,
+  and `j = 127` is `X^127`. A 128-bit reversal applies only when converting between little-endian
+  `BitString.equivFin 128` (`0x87`) and NIST's big-endian hex notation (`0xe100…00`).
 * **Length fields.** The book's length fields count bytes. Here they count bits: padding gives the
   bit strings `[false]` and `[false, false]` the same block. The book fixes no bit order; here the
   first 64 bits hold the length of `d` and the last 64 that of `c`, each most significant bit
@@ -273,9 +275,10 @@ theorem isDeltaUniversalHash_ghashBits_gcmHashInput (e : F ≃+ BitString 128) {
 /-! ### Concrete `BinaryField 128` (`X^128 + X^7 + X^2 + X + 1`) instantiation -/
 
 /-- Concrete GHASH on `128`-bit blocks over `Cslib.BinaryField 128` (whose modulus is
-`X^128 + X^7 + X^2 + X + 1` by `Cslib.GF2Pow128.leastIrreducible_128_eq`), using the power-basis
-bit encoding `Cslib.BinaryField.equivBits`. -/
-noncomputable def ghash128 (k : BitString 128) (z : List (BitString 128)) : BitString 128 :=
+`X^128 + X^7 + X^2 + X + 1` by `Cslib.GF2Pow128.leastIrreducible_128_eq`), using
+`Cslib.BinaryField.equivBits` (matching NIST SP 800-38D §6.3–6.4 directly on `BitString 128`). -/
+@[expose] noncomputable def ghash128 (k : BitString 128) (z : List (BitString 128)) :
+    BitString 128 :=
   ghashBits (BinaryField.equivBits (w := 128) (by decide)) k z
 
 /-- `ghash128` on the empty block list is zero. -/
