@@ -1725,7 +1725,7 @@ private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor c
   let width := (encNat (NormalizedMoments.compatibleCapacity K 1 0)).length
   let gap := e.height * e.gapBound
   let tags := 4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16
-  let overhead := 2 * (2 * width + gap + tags + 1)
+  let overhead := 2 * (2 * width + gap + tags + 1) + 66 * (gap + 1)
   let depth := (NumNode.main e).depth + 1
   refine ⟨2 * (2 * width + 4) + C * (gap + width + 1) * depth + factor * D * overhead, ?_⟩
   intro entry rank hord limit req leafFuel
@@ -1740,10 +1740,11 @@ private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor c
   have hnum : limit + (encNat entry.ordinal).length + 1 ≤ entry.place + (gap + width + 1) := by
     change entry.place + gap + (encNat entry.ordinal).length + 1 ≤ _
     omega
-  have hleaf : leafFuel ≤ 2 * entry.place + (overhead - 2) + charge * rank := by
+  have hleaf : leafFuel ≤ 68 * entry.place + (overhead - 68) + charge * rank := by
     have hl := hplace limit
     change (encNat limit).length ≤ entry.place + gap at hl
     dsimp only [leafFuel, rowOutputLeafBudget, overhead, tags]
+    have hlimit : limit = entry.place + gap := rfl
     omega
   have hreqMul : 2 * width + entry.place + 3 ≤ (2 * width + 4) * (entry.place + 1) := by
     rw [Nat.mul_add, Nat.mul_one]
@@ -1753,9 +1754,9 @@ private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor c
     rw [Nat.mul_add, Nat.mul_one]
     have h := Nat.le_mul_of_pos_left entry.place (show 0 < gap + width + 1 by omega)
     omega
-  have hleafMul : 2 * entry.place + (overhead - 2) ≤ overhead * (entry.place + 1) := by
+  have hleafMul : 68 * entry.place + (overhead - 68) ≤ overhead * (entry.place + 1) := by
     rw [Nat.mul_add, Nat.mul_one]
-    have ho : 2 ≤ overhead := by dsimp only [overhead]; omega
+    have ho : 68 ≤ overhead := by dsimp only [overhead]; omega
     have hprod := Nat.mul_le_mul_right entry.place ho
     omega
   have h₁ := Nat.mul_le_mul_left 2 (hreq.trans hreqMul)

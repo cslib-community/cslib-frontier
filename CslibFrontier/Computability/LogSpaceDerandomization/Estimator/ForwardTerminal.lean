@@ -22567,6 +22567,10 @@ private theorem system_relative_expression_read (l N rate : ℕ) (q : Route K)
   rw [result]
   cases op <;> first | rfl | exact hop.elim
 
+private noncomputable def expressionPrecisionOverhead (kinds : ℕ) (p : RowExprProgram) : ℕ :=
+  2 * (2 * Nat.card RowReadKind + 2 * Nat.card (Fin 2) + 6) + 2 * kinds + 4 +
+    Finset.univ.sup (fun node : p.expr.ScheduledNode => node.val.slack + 4 * node.val.gap)
+
 private theorem system_expression_transition (l N rate : ℕ)
     (henter : ∀ a (waiting : List P.Frame) (index : Option ℕ),
       let q := index.elim (.row .enter) rawInputStep
@@ -22577,9 +22581,7 @@ private theorem system_expression_transition (l N rate : ℕ)
     let sys := system P l N rate read hread
     let _ := sys.finite
     ∀ p : RowExprProgram,
-      let tags := 2 * Nat.card RowReadKind + 2 * Nat.card (Fin 2) + 6
-      let overhead (node : p.expr.ScheduledNode) := node.val.slack + 4 * node.val.gap
-      let credit := 2 * tags + 2 * Nat.card sys.κ + 4 + Finset.univ.sup overhead
+      let credit := expressionPrecisionOverhead (Nat.card sys.κ) p
       ∃ C : ℕ, ∀ {node : p.expr.ScheduledNode}
       {q : Route K} {index : Option ℕ} {waiting : List sys.Frame} {a : α}
       {z : (sys.proc (Sum.inr (.expression ⟨p, node⟩))).Z} {req : Route K},
@@ -22595,10 +22597,12 @@ private theorem system_expression_transition (l N rate : ℕ)
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          credit * child.rank + 66 * child.signalRead.place ≤
+          credit * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place := by
-  intro sys finite p tags overhead credit
+  intro sys finite p credit
   let _ := finite
+  let tags := 2 * Nat.card RowReadKind + 2 * Nat.card (Fin 2) + 6
+  let overhead (node : p.expr.ScheduledNode) := node.val.slack + 4 * node.val.gap
   obtain ⟨_, hB⟩ := ScheduleContext.saved_call_charge p.expr
   let C := credit + 66 * rate
   refine ⟨C, fun {node q index waiting a z req} hroute htierParent hkind hv hs => ?_⟩
@@ -22658,7 +22662,7 @@ private theorem system_expression_transition (l N rate : ℕ)
     unfold Parameters.expressionCap at h
     rw [hrow'] at h
     exact h.trans (Nat.sub_le ..)
-  have hchildPlace : child.signalRead.place = place := by
+  have hchildPlace : child.precision = place := by
     cases r with
     | none => rfl
     | some r =>
@@ -22738,7 +22742,7 @@ private theorem system_expression_transition (l N rate : ℕ)
     simp only [Nat.add_mul]
     omega
   · change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-        credit * child.rank + 66 * child.signalRead.place ≤
+        credit * child.rank + 66 * child.precision ≤
       2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place
     rw [hchildPlace]
     exact hprecision
@@ -24283,7 +24287,7 @@ private theorem system_rowRead_transition (l N rate : ℕ) (increment : Bool)
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K route).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          C * child.rank + 66 * child.signalRead.place ≤
+          C * child.rank + 66 * child.precision ≤
             2 * (encRoute K route).length + C * parent.rank + 66 * parent.signalRead.place := by
   let sys := system P l N rate read hread
   let tag := groupKind P (hread := hread) l N rate increment
@@ -24365,11 +24369,10 @@ private theorem system_rowRead_transition (l N rate : ℕ) (increment : Bool)
         simp only [Nat.add_mul, Nat.mul_assoc]
         omega
       have hchildPlace :
-          child.signalRead.place ≤ parent.signalRead.place + growth * r.query.slack := by
+          child.precision ≤ parent.signalRead.place + growth * r.query.slack := by
         rcases hchild with h | ⟨target, t, htarget, hreq, hbound⟩
-        · have hz : child.signalRead.place = 0 := by
-            change (sys.par ((rowReadAsk increment parent q, saved :: waiting), a)).signalRead.place
-              = 0
+        · have hz : child.precision = 0 := by
+            change (sys.par ((rowReadAsk increment parent q, saved :: waiting), a)).precision = 0
             rw [h]
             rfl
           omega
@@ -24382,10 +24385,10 @@ private theorem system_rowRead_transition (l N rate : ℕ) (increment : Bool)
           have recovered :=
             (system_scheduledRowChild_read P (hread := hread) l N rate route parent.signalRead
               target t a waiting saved hkind' rfl rfl hroom).1
-          have eq : child.signalRead = ⟨parent.signalRead.signal, t⟩ := by
-            change (sys.par ((rowReadAsk increment parent q, saved :: waiting), a)).signalRead = _
+          have eq : child.precision = t := by
+            change (sys.par ((rowReadAsk increment parent q, saved :: waiting), a)).precision = _
             rw [hreq]
-            exact recovered
+            cases target <;> exact congrArg RowSignalRead.place recovered
           have hbasePlace : p.place = parent.signalRead.place := congrArg RowInputContext.place hinc
           change t ≤ p.place + growth * p.slack at hbound
           rw [eq]
@@ -24407,7 +24410,7 @@ private theorem system_rowRead_transition (l N rate : ℕ) (increment : Bool)
         omega
       · change (sys.encFrame saved).length + 1 +
           2 * (encRoute K (rowReadAsk increment parent q)).length + C * child.rank +
-            66 * child.signalRead.place ≤
+            66 * child.precision ≤
           2 * (encRoute K route).length + C * parent.rank + 66 * parent.signalRead.place
         omega
     · exact hs.elim
@@ -24939,7 +24942,7 @@ theorem system_forward_transition (rate : ℕ) :
           2 * (encRoute K (.inl (.inl q))).length + C * parent.rank ∧
         let credit := C + 66 * retentionExpressionRate m l N b ηBits
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          credit * child.rank + 66 * child.signalRead.place ≤
+          credit * child.rank + 66 * child.precision ≤
             2 * (encRoute K (.inl (.inl q))).length + credit * parent.rank +
               66 * parent.signalRead.place := by
   let base := (P)
@@ -25030,9 +25033,9 @@ theorem system_forward_transition (rate : ℕ) :
       2 * (encRoute K (.inl (.inl q))).length + (C₀ + overhead) * parent.rank := by omega
   refine ⟨hchild.1, hlt, hpayment, ?_⟩
   let structural := 66 * retentionExpressionRate m l N b ηBits
-  have hprecision : child.signalRead.place ≤ retentionExpressionRate m l N b ηBits *
+  have hprecision : child.precision ≤ retentionExpressionRate m l N b ηBits *
       query.slack := by
-    change (sys.par ((forwardRoute r, saved :: waiting), a)).signalRead.place ≤ _
+    change (sys.par ((forwardRoute r, saved :: waiting), a)).precision ≤ _
     rcases forwardRoute_cases r with h | ⟨operand, place, _, rfl, h⟩
     · rw [h]
       exact Nat.zero_le _
@@ -25046,11 +25049,11 @@ theorem system_forward_transition (rate : ℕ) :
       omega
   have hroom := Nat.mul_le_mul_left 66 hprecision
   rw [← Nat.mul_assoc] at hroom
-  change 66 * child.signalRead.place ≤ structural * query.slack at hroom
+  change 66 * child.precision ≤ structural * query.slack at hroom
   have hstructural := Nat.mul_le_mul_left structural hchild.2
   rw [Nat.mul_add] at hstructural
   change (sys.encFrame saved).length + 1 + 2 * (encRoute K (forwardRoute r)).length +
-      ((C₀ + overhead) + structural) * child.rank + 66 * child.signalRead.place ≤
+      ((C₀ + overhead) + structural) * child.rank + 66 * child.precision ≤
     2 * (encRoute K (.inl (.inl q))).length + ((C₀ + overhead) + structural) * parent.rank +
       66 * parent.signalRead.place
   simp only [Nat.add_mul] at hpayment ⊢
@@ -25373,7 +25376,7 @@ private theorem system_previous_transition (rate : ℕ) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          C * child.rank + 66 * child.signalRead.place ≤
+          C * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
   let base := (P)
   let sys := system base l N rate readOperand hoperand
@@ -25440,7 +25443,7 @@ private theorem system_previous_transition (rate : ℕ) :
     omega
   have hpay := Nat.mul_le_mul_left C hchild.2
   rw [Nat.mul_add] at hpay
-  have hplace : child.signalRead.place ≤ parent.signalRead.place := by
+  have hplace : child.precision ≤ parent.signalRead.place := by
     rcases hroute with rfl | ⟨j, _, rfl⟩ | ⟨ordinal, rfl, _⟩
     · exact Nat.zero_le _
     · exact Nat.zero_le _
@@ -25666,7 +25669,7 @@ private theorem system_clamp_transition (rate : ℕ) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          credit * child.rank + 66 * child.signalRead.place ≤
+          credit * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let tag := clampKind (P) (hread := hoperand) l N rate
@@ -25735,7 +25738,7 @@ private theorem system_clamp_transition (rate : ℕ) :
   have hroom : parent.signalRead.place ≤ rate * parent.row.slack := by
     have hrow : parent.row = r := by simp [Parameters.row, hr]
     rwa [hrow]
-  have hplace : child.signalRead.place =
+  have hplace : child.precision =
       (replayOffsetPlace (req.rowOffset .clamp) (some parent.signalRead.place)).getD 0 := by
     rcases hroute with rfl | ⟨j, _, rfl⟩
     · rfl
@@ -25749,7 +25752,7 @@ private theorem system_clamp_transition (rate : ℕ) :
       rw [hreadPlace, clampOperand_replayOffset]
       rfl
   change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-      credit * child.rank + 66 * child.signalRead.place ≤
+      credit * child.rank + 66 * child.precision ≤
     2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place
   rw [hf, hplace]
   have hcredit := Nat.mul_le_mul_left credit hdrop
@@ -25914,7 +25917,7 @@ private theorem system_finalRank_transition (rate : ℕ) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          credit * child.rank + 66 * child.signalRead.place ≤
+          credit * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let _ := sys.finite
@@ -25947,12 +25950,13 @@ private theorem system_finalRank_transition (rate : ℕ) :
     rwa [hrow]
   have readClamp (ordinal : Option ℕ) (place : ℕ) :
       let req := relativeClampedReadRoute (K := K) ordinal parent.signalRead.place place
-      (sys.par ((req, saved :: waiting), a)).signalRead.place = place :=
-    congrArg RowSignalRead.place
+      (sys.par ((req, saved :: waiting), a)).precision = place := by
+    have read := congrArg RowSignalRead.place
       (finalClampChild_read (P) (hread := hoperand) l N rate ordinal q parent.signalRead
         place a hmode waiting saved rfl rfl hroom).1
+    cases ordinal <;> exact read
   have hchild : child.forward.base.ValidGroup ∧ r.slack + child.rank ≤ parent.rank ∧
-      child.signalRead.place = j := by
+      child.precision = j := by
     change req = finalRankAsk statistic parent.signalRead.place offset at hroute
     rw [finalRankAsk] at hroute
     cases hq : IndexedDigitOffset.decodeRequest parent.signalRead.place offset with
@@ -25962,7 +25966,7 @@ private theorem system_finalRank_transition (rate : ℕ) :
       have hsame := childBase rfl
       refine ⟨hsame.symm ▸ hv, Parameters.sameGroup_drop hb hg rfl rfl hsame ?_, ?_⟩
       swap
-      · exact (show child.signalRead.place = 0 from rfl).trans (by simp [j, hq])
+      · exact (show child.precision = 0 from rfl).trans (by simp [j, hq])
       rw [show parent.current = q from rfl, htier]
       cases statistic
       · exact show bandTier 7 < bandTier 63 from by decide
@@ -26024,7 +26028,7 @@ private theorem system_finalRank_transition (rate : ℕ) :
     (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
       2 * (encRoute K q).length + C * parent.rank
     ∧ (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-      credit * child.rank + 66 * child.signalRead.place ≤
+      credit * child.rank + 66 * child.precision ≤
         2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place
   have hdrop := hchild.2.1
   refine ⟨hchild.1, by omega, by omega, ?_⟩
@@ -26141,7 +26145,7 @@ private theorem system_resolveUpdate_transition (rate : ℕ) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          C * child.rank + 66 * child.signalRead.place ≤
+          C * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let tag : sys.κ := .inr .resolveUpdate
@@ -26208,7 +26212,7 @@ private theorem system_resolveUpdate_transition (rate : ℕ) :
     omega
   have hpay := Nat.mul_le_mul_left C hchild.2
   rw [Nat.mul_add] at hpay
-  have hplace : child.signalRead.place ≤ parent.signalRead.place := by
+  have hplace : child.precision ≤ parent.signalRead.place := by
     rcases hroute with rfl | ⟨o, rfl, _⟩ | ⟨c, rfl, _⟩
     · exact Nat.zero_le _
     · cases o <;> exact Nat.zero_le _
@@ -26377,7 +26381,7 @@ private theorem system_groupRank_transition (rate : ℕ) (threshold : Bool) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          credit * child.rank + 66 * child.signalRead.place ≤
+          credit * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let tag : sys.κ := .inr (.groupRank threshold)
@@ -26443,7 +26447,7 @@ private theorem system_groupRank_transition (rate : ℕ) (threshold : Bool) :
         2 * (encRoute K q).length + C * parent.rank := by omega
   have hdrop : child.rank < parent.rank := by omega
   refine ⟨hchild.1, hdrop, hcoarse, ?_⟩
-  have hplace : child.signalRead.place =
+  have hplace : child.precision =
       (replayOffsetPlace (req.rowOffset .rank) (some parent.signalRead.place)).getD 0 := by
     rcases hroute with rfl | ⟨c, t, rfl, _, _, _⟩
     · rfl
@@ -26458,7 +26462,7 @@ private theorem system_groupRank_transition (rate : ℕ) (threshold : Bool) :
       rw [hread, rankOperandRoute_place]
       rfl
   change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-      credit * child.rank + 66 * child.signalRead.place ≤
+      credit * child.rank + 66 * child.precision ≤
     2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place
   rw [hf, hplace]
   change ((groupRankController m l K N rate threshold).enc z).length +
@@ -26555,7 +26559,7 @@ private theorem system_rankOperand_transition (rate : ℕ) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          C * child.rank + 66 * child.signalRead.place ≤
+          C * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let _ := sys.finite
@@ -26611,7 +26615,7 @@ private theorem system_rankOperand_transition (rate : ℕ) :
         2 * (encRoute K q).length + C * parent.rank := by omega
   have hdrop : child.rank < parent.rank := by omega
   refine ⟨hchild.1, hdrop, hcoarse, ?_⟩
-  have hplace : child.signalRead.place ≤ parent.signalRead.place := by
+  have hplace : child.precision ≤ parent.signalRead.place := by
     rcases hroute with rfl | rfl | rfl
     · exact Nat.zero_le _
     · exact Nat.zero_le _
@@ -26622,7 +26626,7 @@ private theorem system_rankOperand_transition (rate : ℕ) :
       change ((sys.par ((rankDigitRoute threshold, saved :: waiting), a)).signalRead).place ≤ _
       rw [hread]
   change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-      C * child.rank + 66 * child.signalRead.place ≤
+      C * child.rank + 66 * child.precision ≤
     2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place
   omega
 
@@ -26664,7 +26668,7 @@ private theorem system_oldDefault_transition (rate : ℕ) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          C * child.rank + 66 * child.signalRead.place ≤
+          C * child.rank + 66 * child.precision ≤
             2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let tag := oldDefaultKind (P) (hread := hoperand) l N rate
@@ -26727,7 +26731,7 @@ private theorem system_oldDefault_transition (rate : ℕ) :
       init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
       rate q none 0 1 parent.signalRead a waiting saved hmode rfl rfl hroom
       (Nat.succ_le_of_lt hpositive)
-    have hplace : child.signalRead.place ≤ parent.signalRead.place := by
+    have hplace : child.precision ≤ parent.signalRead.place := by
       change ((sys.par ((req, saved :: waiting), a)).signalRead).place ≤ _
       rw [hreadPlace]
       exact Nat.sub_le ..
@@ -30286,16 +30290,15 @@ private def leafAt (rate : ℕ) (a : α)
   | .inl (.inl _) => (P).leaf ((i.forward.requestStack, s), a)
   | _ => operandLeaf (m := m) (l := l) (K := K) (N := N) (rate := rate) a reader i s
 
-/-- The arithmetic stack charges twice the binary request length and a uniform
-multiple of the invocation's row rank. -/
+/-- The arithmetic stack charges the framed request, row rank, and live digit precision. -/
 @[expose] def Parameters.need {m K : ℕ} (i : Parameters m K) (charge : ℕ) : ℕ :=
-  2 * (encRoute K i.current).length + charge * i.rank
+  2 * (encRoute K i.current).length + charge * i.rank + 66 * i.precision
 
 /-- A common workspace allowance for the three numeric operands. The encoded
 request is bounded through the digit limit. The row rank is that of its padded-rank request. -/
 @[expose] def rowOutputLeafBudget (ordinal limit rank charge : ℕ) : ℕ :=
   2 * (2 * (encNat ordinal).length + (encNat limit).length +
-    4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16) + charge * rank
+    4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16) + charge * rank + 66 * limit
 
 /-- The selected numeric operand belongs to the replayed row. Its request and forward
 rank fit a common bound for all three operand tags and all places through the limit. -/
@@ -30355,7 +30358,12 @@ theorem system_rowOutputLeaf_entry (rate : ℕ) (a : α) (ordinal limit charge :
     simpa only [Parameters.rank, Context.rankAt, replay, hbase, Option.elim_some,
       dite_eq_left hg, dite_eq_left hgroup, lower, higher] using hneed
   refine ⟨valid, agrees, ?_⟩
-  exact Nat.add_le_add (Nat.mul_le_mul_left 2 hlen) (Nat.mul_le_mul_left charge hrank)
+  have hp : child.precision = place := by cases input <;> rfl
+  change 2 * (encRoute K route).length + charge * child.rank + 66 * child.precision ≤ _
+  rw [hp]
+  exact Nat.add_le_add
+    (Nat.add_le_add (Nat.mul_le_mul_left 2 hlen) (Nat.mul_le_mul_left charge hrank))
+    (Nat.mul_le_mul_left 66 hplace)
 
 /-- Bounded call semantics for the forward and arithmetic controllers on one evaluator stack.
 The charge is uniform over the read-only input and the shared-register invariant. The entry
@@ -30374,6 +30382,7 @@ noncomputable def systemMeaning (rate : ℕ) :
             ∀ q, i.current = .inl (.inl q) → i.forward.request = q } := by
   let base := (P)
   let sys := system base l N rate readOperand hoperand
+  let _ := sys.finite
   let forward := system_forward_transition F m l K N b ηBits rounds p widths hw hwidth init
     hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   let contribution := system_contribution_transition base (hread := hoperand) l N rate
@@ -30392,23 +30401,30 @@ noncomputable def systemMeaning (rate : ℕ) :
     hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   let previousBound := max previousCharge.choose defaultCharge.choose
   let arithmeticCharge := max incrementCharge.choose (max inputCharge.choose previousBound)
-  let priorCharge := max forward.choose (max contribution.choose arithmeticCharge)
+  let forwardBound := forward.choose + 66 * retentionExpressionRate m l N b ηBits
+  let contributionBound := contributionPrecisionOverhead m l K N (Nat.card sys.κ)
+  let priorCharge := max forwardBound (max contributionBound arithmeticCharge)
   let resolveCharge := system_resolveUpdate_transition F m l K N b ηBits rounds p widths hw
     hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   let rankCharge (threshold : Bool) :=
     system_groupRank_transition F m l K N b ηBits rounds p widths hw hwidth init hinit depth
       hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate threshold
-  let rowCharge := max priorCharge (max clampCharge.choose resolveCharge.choose)
+  let clampBound := clampPrecisionOverhead + (2 * Nat.card sys.κ + 3)
+  let rowCharge := max priorCharge (max clampBound resolveCharge.choose)
   let operandCharge := system_rankOperand_transition F m l K N b ηBits rounds p widths hw
     hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-  let rankCharges := max (rankCharge false).choose (rankCharge true).choose
+  let rankBound (threshold : Bool) :=
+    groupRankPrecisionOverhead m l K N threshold + (2 * Nat.card sys.κ + 3)
+  let rankCharges := max (rankBound false) (rankBound true)
   let finalRankCharge := system_finalRank_transition F m l K N b ηBits rounds p widths hw
     hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   let exprCharge := system_expression_transition base (hread := hoperand) l N rate
     (by intro a waiting index; cases index <;> rfl) (fun _ _ _ => rfl)
-  let exprBound := Finset.univ.sup fun p : RowExprProgram => (exprCharge p).choose
+  let finalRankBound := finalRankPrecisionOverhead K + (2 * Nat.card sys.κ + 3)
+  let expressionBound := expressionPrecisionOverhead (Nat.card sys.κ)
+  let exprBound := Finset.univ.sup expressionBound
   let C := max (max rowCharge rankCharges)
-    (max operandCharge.choose (max finalRankCharge.choose exprBound))
+    (max operandCharge.choose (max finalRankBound exprBound))
   refine ⟨C, ?_⟩
   intro a Inv capacity live hlive hForwardInv hOperandInv
   let step := Parameters.stepAt F m l K N b ηBits rounds p widths hw hwidth init hinit depth
@@ -30463,8 +30479,9 @@ noncomputable def systemMeaning (rate : ℕ) :
     · simpa only [leaf, leafAt, hq] using hguard
     · simpa only [leaf, leafAt, hq] using hguard
   · intro q waiting hlegal
-    have hc : 2 * (encRoute K q).length + C * (sys.par ((q, waiting), a)).rank ≤ capacity :=
-      hlegal.2.1
+    have hc : need (sys.par ((q, waiting), a)) ≤ capacity := hlegal.2.1
+    change 2 * (encRoute K q).length + C * (sys.par ((q, waiting), a)).rank +
+      66 * (sys.par ((q, waiting), a)).precision ≤ capacity at hc
     have hf : (sys.encFrame (q, none)).length = 2 * (encRoute K q).length + 1 := by
       change (encPair (encRoute K) (encOption sys.encZ) (q, none)).length = _
       rw [length_encPair, encOption_none]
@@ -30483,38 +30500,38 @@ noncomputable def systemMeaning (rate : ℕ) :
     have inputFits : inputCharge.choose ≤ C :=
       priorFits ((((Nat.le_max_left ..).trans (Nat.le_max_right ..)).trans
         (Nat.le_max_right ..)).trans (Nat.le_max_right ..))
-    have clampFits : clampCharge.choose ≤ C :=
+    have clampFits : clampBound ≤ C :=
       ((Nat.le_max_left ..).trans (Nat.le_max_right ..)).trans
         ((Nat.le_max_left ..).trans (Nat.le_max_left ..))
-    have exprFits (program : RowExprProgram) : (exprCharge program).choose ≤ C :=
-      (Finset.le_sup (f := fun p : RowExprProgram => (exprCharge p).choose)
-        (Finset.mem_univ program)).trans
+    have exprFits (program : RowExprProgram) : expressionBound program ≤ C :=
+      (Finset.le_sup (f := expressionBound) (Finset.mem_univ program)).trans
           ((Nat.le_max_right ..).trans ((Nat.le_max_right ..).trans (Nat.le_max_right ..)))
     have hcall : ∃ D ≤ C, child.forward.base.ValidGroup ∧ child.rank < i.rank ∧
-        (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + D * child.rank) ≤
-          2 * (encRoute K q).length + D * i.rank := by
+        (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+          D * child.rank + 66 * child.precision ≤
+            2 * (encRoute K q).length + D * i.rank + 66 * i.precision := by
       rcases q with (q | q) | (call | increment)
       · change (base.kind q).map Sum.inl = some k at hk
         obtain ⟨tag, htag, rfl⟩ := Option.map_eq_some_iff.mp hk
-        obtain ⟨valid, drop, payment, _⟩ := forward.choose_spec hvalid htag hs
-        exact ⟨forward.choose, priorFits (Nat.le_max_left ..), valid, drop, payment⟩
+        obtain ⟨valid, drop, _, payment⟩ := forward.choose_spec hvalid htag hs
+        exact ⟨forwardBound, priorFits (Nat.le_max_left ..), valid, drop, payment⟩
       · change none = some k at hk
         contradiction
       · change some (Sum.inr .contribution) = some k at hk
         cases hk
-        obtain ⟨valid, drop, payment, _⟩ := contribution.choose_spec hvalid hs
-        exact ⟨contribution.choose, priorFits ((Nat.le_max_left ..).trans (Nat.le_max_right ..)),
+        obtain ⟨valid, drop, _, payment⟩ := contribution.choose_spec hvalid hs
+        exact ⟨contributionBound, priorFits ((Nat.le_max_left ..).trans (Nat.le_max_right ..)),
           valid, drop, payment⟩
       · rcases increment with ⟨op | ordinal, call⟩
         · cases op
           · change some (Sum.inr (.row false)) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ :=
+            obtain ⟨valid, drop, _, payment⟩ :=
               inputCharge.choose_spec (route := i.current) (index := none) rfl rfl rfl hvalid hs
             exact ⟨inputCharge.choose, inputFits, valid, drop, payment⟩
           · change some (Sum.inr (.row true)) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ :=
+            obtain ⟨valid, drop, _, payment⟩ :=
               incrementCharge.choose_spec (route := i.current) (index := none) rfl rfl rfl hvalid hs
             exact ⟨incrementCharge.choose,
               priorFits ((Nat.le_max_left ..).trans
@@ -30526,13 +30543,13 @@ noncomputable def systemMeaning (rate : ℕ) :
               priorFits (((((Nat.le_max_left ..).trans (Nat.le_max_right ..)).trans
                 (Nat.le_max_right ..)).trans (Nat.le_max_right ..)).trans (Nat.le_max_right ..)),
               (previousCharge.choose_spec (q := i.current) rfl rfl rfl hvalid hs).imp_right
-                (And.imp_right And.left)⟩
+                (And.imp_right And.right)⟩
           · change some (Sum.inr .resolveUpdate) = some k at hk
             cases hk
             exact ⟨resolveCharge.choose, ((Nat.le_max_right ..).trans
               (Nat.le_max_right ..)).trans ((Nat.le_max_left ..).trans (Nat.le_max_left ..)),
               (resolveCharge.choose_spec rfl rfl rfl hvalid hs).imp_right
-                (And.imp_right And.left)⟩
+                (And.imp_right And.right)⟩
           · rename_i defaultValue forward
             cases defaultValue with
             | false =>
@@ -30541,62 +30558,62 @@ noncomputable def systemMeaning (rate : ℕ) :
               exact ⟨resolveCharge.choose, ((Nat.le_max_right ..).trans
                 (Nat.le_max_right ..)).trans ((Nat.le_max_left ..).trans (Nat.le_max_left ..)),
                 (resolveCharge.choose_spec rfl rfl rfl hvalid hs).imp_right
-                (And.imp_right And.left)⟩
+                (And.imp_right And.right)⟩
             | true =>
               let program := RowExprProgram.quarterDefault
               change some (Sum.inr (.expression program.root)) = some k at hk
               cases hk
-              obtain ⟨valid, drop, payment, _⟩ :=
+              obtain ⟨valid, drop, _, payment⟩ :=
                 (exprCharge program).choose_spec (index := none) rfl le_rfl rfl hvalid hs
               exact ⟨_, exprFits program, valid, drop, payment⟩
           · rename_i threshold
             change some (Sum.inr (.groupRank threshold)) = some k at hk
             cases hk
-            have hC : (rankCharge threshold).choose ≤ C := by
+            have hC : rankBound threshold ≤ C := by
               cases threshold
               · exact (Nat.le_max_left ..).trans
                   ((Nat.le_max_right ..).trans (Nat.le_max_left ..))
               · exact (Nat.le_max_right ..).trans
                   ((Nat.le_max_right ..).trans (Nat.le_max_left ..))
-            obtain ⟨valid, drop, payment, _⟩ :=
+            obtain ⟨valid, drop, _, payment⟩ :=
               (rankCharge threshold).choose_spec rfl rfl hvalid hs
             exact ⟨_, hC, valid, drop, payment⟩
           · rename_i threshold forward
             change some (Sum.inr (.groupRank threshold)) = some k at hk
             cases hk
-            have hC : (rankCharge threshold).choose ≤ C := by
+            have hC : rankBound threshold ≤ C := by
               cases threshold
               · exact (Nat.le_max_left ..).trans
                   ((Nat.le_max_right ..).trans (Nat.le_max_left ..))
               · exact (Nat.le_max_right ..).trans
                   ((Nat.le_max_right ..).trans (Nat.le_max_left ..))
-            obtain ⟨valid, drop, payment, _⟩ :=
+            obtain ⟨valid, drop, _, payment⟩ :=
               (rankCharge threshold).choose_spec rfl rfl hvalid hs
             exact ⟨_, hC, valid, drop, payment⟩
           · rename_i node
             change some (Sum.inr (.expression node)) = some k at hk
             cases hk
             obtain ⟨program, node⟩ := node
-            obtain ⟨valid, drop, payment, _⟩ :=
+            obtain ⟨valid, drop, _, payment⟩ :=
               (exprCharge program).choose_spec (index := none) rfl le_rfl rfl hvalid hs
             exact ⟨_, exprFits program, valid, drop, payment⟩
           · rename_i node direction
             change some (Sum.inr (.expression node)) = some k at hk
             cases hk
             obtain ⟨program, node⟩ := node
-            obtain ⟨valid, drop, payment, _⟩ :=
+            obtain ⟨valid, drop, _, payment⟩ :=
               (exprCharge program).choose_spec (index := none) rfl le_rfl rfl hvalid hs
             exact ⟨_, exprFits program, valid, drop, payment⟩
           · change some (Sum.inr (.row false)) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ :=
+            obtain ⟨valid, drop, _, payment⟩ :=
               inputCharge.choose_spec (route := i.current) (index := none) rfl rfl rfl hvalid hs
             exact ⟨inputCharge.choose, inputFits, valid, drop, payment⟩
           · rename_i previous direction
             cases previous
             · change some (Sum.inr (.row true)) = some k at hk
               cases hk
-              obtain ⟨valid, drop, payment, _⟩ :=
+              obtain ⟨valid, drop, _, payment⟩ :=
                 incrementCharge.choose_spec (route := i.current) (index := none) rfl rfl rfl
                   hvalid hs
               exact ⟨incrementCharge.choose, priorFits ((Nat.le_max_left ..).trans
@@ -30608,7 +30625,7 @@ noncomputable def systemMeaning (rate : ℕ) :
                 priorFits (((((Nat.le_max_left ..).trans (Nat.le_max_right ..)).trans
                   (Nat.le_max_right ..)).trans (Nat.le_max_right ..)).trans (Nat.le_max_right ..)),
                 (previousCharge.choose_spec (q := i.current) rfl rfl rfl hvalid hs).imp_right
-                (And.imp_right And.left)⟩
+                (And.imp_right And.right)⟩
           · rename_i floor
             cases floor
             · change some (Sum.inr .oldDefault) = some k at hk
@@ -30616,7 +30633,7 @@ noncomputable def systemMeaning (rate : ℕ) :
               exact ⟨defaultCharge.choose,
                 priorFits (((((Nat.le_max_right ..).trans (Nat.le_max_right ..)).trans
                   (Nat.le_max_right ..)).trans (Nat.le_max_right ..)).trans (Nat.le_max_right ..)),
-                (defaultCharge.choose_spec rfl hvalid hs).imp_right (And.imp_right And.left)⟩
+                (defaultCharge.choose_spec rfl hvalid hs).imp_right (And.imp_right And.right)⟩
             · change none = some k at hk
               contradiction
           · rename_i floor forward
@@ -30626,50 +30643,51 @@ noncomputable def systemMeaning (rate : ℕ) :
               exact ⟨defaultCharge.choose,
                 priorFits (((((Nat.le_max_right ..).trans (Nat.le_max_right ..)).trans
                   (Nat.le_max_right ..)).trans (Nat.le_max_right ..)).trans (Nat.le_max_right ..)),
-                (defaultCharge.choose_spec rfl hvalid hs).imp_right (And.imp_right And.left)⟩
+                (defaultCharge.choose_spec rfl hvalid hs).imp_right (And.imp_right And.right)⟩
             · change none = some k at hk
               contradiction
           · change none = some k at hk
             contradiction
           · change some (Sum.inr .clamp) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ := clampCharge.choose_spec
+            obtain ⟨valid, drop, _, payment⟩ := clampCharge.choose_spec
               (q := i.current) (ordinal := none) (currentGroup := true) rfl rfl rfl hvalid hs
-            exact ⟨clampCharge.choose, clampFits, valid, drop, payment⟩
+            exact ⟨clampBound, clampFits, valid, drop, payment⟩
           · rename_i direction
             change some (Sum.inr .clamp) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ := clampCharge.choose_spec
+            obtain ⟨valid, drop, _, payment⟩ := clampCharge.choose_spec
               (q := i.current) (ordinal := none) (currentGroup := true) rfl rfl rfl hvalid hs
-            exact ⟨clampCharge.choose, clampFits, valid, drop, payment⟩
+            exact ⟨clampBound, clampFits, valid, drop, payment⟩
           · rename_i statistic
             change some (Sum.inr (.finalRank statistic)) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ := finalRankCharge.choose_spec (q := i.current) rfl rfl
-              (.inl ⟨rfl, rfl⟩) (fun h => by subst statistic; rfl) hvalid hs
-            exact ⟨finalRankCharge.choose, (Nat.le_max_left ..).trans
+            obtain ⟨valid, drop, _, payment⟩ :=
+              finalRankCharge.choose_spec (q := i.current) rfl rfl (.inl ⟨rfl, rfl⟩)
+                (fun h => by subst statistic; rfl) hvalid hs
+            exact ⟨finalRankBound, (Nat.le_max_left ..).trans
               ((Nat.le_max_right ..).trans (Nat.le_max_right ..)), valid, drop, payment⟩
           · rename_i forward
             change some (Sum.inr (.finalRank true)) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ := finalRankCharge.choose_spec (q := i.current)
+            obtain ⟨valid, drop, _, payment⟩ := finalRankCharge.choose_spec (q := i.current)
               rfl rfl (.inr ⟨rfl, rfl⟩) (fun h => by cases h) hvalid hs
-            exact ⟨finalRankCharge.choose, (Nat.le_max_left ..).trans
+            exact ⟨finalRankBound, (Nat.le_max_left ..).trans
               ((Nat.le_max_right ..).trans (Nat.le_max_right ..)), valid, drop, payment⟩
         · cases ordinal with
           | inl ordinal =>
             change some (Sum.inr .clamp) = some k at hk
             cases hk
-            obtain ⟨valid, drop, payment, _⟩ := clampCharge.choose_spec
+            obtain ⟨valid, drop, _, payment⟩ := clampCharge.choose_spec
               (q := i.current) (ordinal := ordinal) (currentGroup := false) rfl rfl rfl hvalid hs
-            exact ⟨clampCharge.choose, clampFits, valid, drop, payment⟩
+            exact ⟨clampBound, clampFits, valid, drop, payment⟩
           | inr address =>
             rcases address with ⟨mode, index⟩
             cases mode with
             | input =>
               change some (Sum.inr (.row false)) = some k at hk
               cases hk
-              obtain ⟨valid, drop, payment, _⟩ :=
+              obtain ⟨valid, drop, _, payment⟩ :=
                 inputCharge.choose_spec (route := i.current) (index := some index) rfl rfl rfl
                   hvalid hs
               exact ⟨inputCharge.choose, inputFits, valid, drop, payment⟩
@@ -30681,42 +30699,42 @@ noncomputable def systemMeaning (rate : ℕ) :
               have ht : (bandTier 11).val ≤ (expressionTier program root.2).val := by
                 simp only [bandTier, expressionTier, expressionBand, program]
                 omega
-              obtain ⟨valid, drop, payment, _⟩ := (exprCharge program).choose_spec
+              obtain ⟨valid, drop, _, payment⟩ := (exprCharge program).choose_spec
                 (q := i.current) (index := some index) (node := root.2) rfl ht rfl hvalid hs
               exact ⟨_, exprFits program, valid, drop, payment⟩
             | rankOperand threshold dir =>
               change some (Sum.inr (.rankOperand threshold)) = some k at hk
               cases hk
               exact ⟨_, (Nat.le_max_left ..).trans (Nat.le_max_right ..),
-                (operandCharge.choose_spec hvalid hs).imp_right (And.imp_right And.left)⟩
+                (operandCharge.choose_spec hvalid hs).imp_right (And.imp_right And.right)⟩
             | relativeContribution forward =>
               change some (Sum.inr .contribution) = some k at hk
               cases hk
-              obtain ⟨valid, drop, payment, _⟩ := contribution.choose_spec hvalid hs
-              exact ⟨contribution.choose,
+              obtain ⟨valid, drop, _, payment⟩ := contribution.choose_spec hvalid hs
+              exact ⟨contributionBound,
                 priorFits ((Nat.le_max_left ..).trans (Nat.le_max_right ..)),
                 valid, drop, payment⟩
             | currentClamp | relativeClamp _ =>
               change some (Sum.inr .clamp) = some k at hk
               cases hk
-              obtain ⟨valid, drop, payment, _⟩ := clampCharge.choose_spec
+              obtain ⟨valid, drop, _, payment⟩ := clampCharge.choose_spec
                 (q := i.current) (ordinal := some index) (currentGroup := true)
                 rfl rfl rfl hvalid hs
-              exact ⟨clampCharge.choose, clampFits, valid, drop, payment⟩
+              exact ⟨clampBound, clampFits, valid, drop, payment⟩
             | priorClamp =>
               change some (Sum.inr .clamp) = some k at hk
               cases hk
-              obtain ⟨valid, drop, payment, _⟩ := clampCharge.choose_spec
+              obtain ⟨valid, drop, _, payment⟩ := clampCharge.choose_spec
                 (q := i.current) (ordinal := priorClampOrdinal index) (currentGroup := false)
                 rfl rfl rfl hvalid hs
-              exact ⟨clampCharge.choose, clampFits, valid, drop, payment⟩
+              exact ⟨clampBound, clampFits, valid, drop, payment⟩
     obtain ⟨D, hD, hg, hrank, hcost⟩ := hcall
     have hspace : (sys.encFrame saved).length + 1 + need child ≤ need i := by
       obtain ⟨extra, he⟩ := Nat.exists_eq_add_of_le hD
       have hextra := Nat.mul_le_mul_left extra hrank.le
       change (sys.encFrame saved).length + 1 +
-          (2 * (encRoute K req).length + C * child.rank) ≤
-        2 * (encRoute K q).length + C * i.rank
+          (2 * (encRoute K req).length + C * child.rank + 66 * child.precision) ≤
+        2 * (encRoute K q).length + C * i.rank + 66 * i.precision
       rw [he, Nat.add_mul, Nat.add_mul]
       omega
     have hchild : need child ≤ capacity := by omega
