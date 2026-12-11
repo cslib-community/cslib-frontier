@@ -4186,6 +4186,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramG
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 public import CslibFrontier.Foundations.Quantum.Algebra.RelabelAgreement
 public import CslibFrontier.DataStructure.ListUpdate.MoveToFront
+public import CslibFrontier.Computability.PCP.Approximation.Hastad.SatTest
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FiniteSigma
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.SweepCorrectness
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterDynamic
