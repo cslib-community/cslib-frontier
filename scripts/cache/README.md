@@ -43,7 +43,12 @@ COMPLEXITYLIB_CACHE_URLS='https://complexitycache.csail.mit.edu https://storage.
 
 The ordered list applies only when the single-URL override is unset. Each origin gets a finite
 attempt, including revision lookup and artifact downloads; partial downloads remain available
-for the next origin. If every origin misses or fails, the normal build compiles the remainder.
+for the next origin. A GitHub-hosted Lean CI pull request into `main` with no
+`.lake/build/lib/lean/CslibFrontier` directory gets one extra attempt after all origins fail.
+It retries the first transport failure, HTTP 429 or 5xx mapping lookup, or origin timeout,
+after a random 10–30 seconds. It skips the retry if time runs short and bounds it by the first
+nine minutes of the ten-minute restore step. An unpublished revision alone gets no retry.
+If restoration fails, the normal build compiles the remainder.
 This wrapper uses the native Lake reader and mapping/archive format. CI can override the same
 ordered list through the repository variable `COMPLEXITYLIB_CACHE_URLS`; this setting does not
 enable publication. GCS remains the preferred origin. MIT fallback is enabled so a GCS budget

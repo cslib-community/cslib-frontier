@@ -124,7 +124,7 @@ class MirrorFixture(unittest.TestCase):
                 if "/forbidden/" in self.path:
                     self.send_error(403)
                     return
-                if "/server-error/" in self.path:
+                if "/server-error/" in self.path and not fixture.release.is_set():
                     self.send_error(501)
                     return
                 if self.path.endswith(".jsonl"):
@@ -195,6 +195,44 @@ class MirrorFixture(unittest.TestCase):
 @unittest.skipUnless(os.name == "posix" and shutil.which("curl") and shutil.which("git"),
                      "mirror integration requires POSIX, curl and git")
 class MirrorTests(MirrorFixture):
+    def test_cold_hosted_pr_retries_one_transient_origin_after_fallback(self):
+        urls = self.base + "/server-error " + self.base + "/forbidden"
+        env = dict(self.env, COMPLEXITYLIB_CACHE_URLS=urls, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted")
+
+        def recover(delay):
+            self.assertTrue(10 <= delay <= 30)
+            self.assertEqual([r.split("/")[1] for r in self.requests], ["server-error", "forbidden"])
+            self.release.set()
+
+        with patch.object(restore, "time", wraps=time) as clock:
+            clock.sleep.side_effect = recover
+            self.assertTrue(restore.restore(self.root, env, missing=True))
+            clock.sleep.assert_called_once()
+        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(self.events()[0]["endpoint"], self.base + "/server-error/a0")
+
+    def test_retry_preserves_budget_and_skips_warm_or_non_pr_builds(self):
+        env = dict(self.env, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_URLS=self.base + "/a " + self.base + "/b")
+
+        def run(changes, code, elapsed):
+            with patch.object(restore, "run", return_value=subprocess.CompletedProcess(
+                    [], code, stdout="false")) as invoke, patch.object(restore, "time") as clock:
+                clock.monotonic.side_effect = [0] + [elapsed] * 10
+                self.assertFalse(restore.restore(self.root, {**env, **changes}, missing=True))
+                return clock.sleep.call_count, invoke.call_count
+
+        for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"RUNNER_ENVIRONMENT": "self-hosted"},
+                        {"COMPLEXITYLIB_CACHE_BASE_FIRST": "false"}):
+            self.assertEqual(run(changes, 124, 0), (0, 3))
+        self.assertEqual(run({}, 124, 535), (0, 3))
+        self.assertEqual(run({}, 1, 0), (0, 3))
+        self.assertEqual(run({}, 124, 0), (1, 4))
+        (self.root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
+        self.assertEqual(run({}, 124, 0), (0, 3))
+
     def test_primary_success_does_not_contact_secondary(self):
         result = self.fetch("/primary", "/fallback")
         self.assertRegex(result.stdout, r"cache origin 1/2: completed in \d+\.\ds:")
