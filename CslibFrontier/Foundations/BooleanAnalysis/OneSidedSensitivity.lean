@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.Influence
+public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
+public import CslibFrontier.Foundations.Data.BitString.Sign
+public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import Mathlib.Analysis.MeanInequalities
@@ -48,15 +49,15 @@ directed Talagrand inequality in
 
 ## Main results
 
-* `Cslib.BitString.expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided`: the
-  one-sided (`1 → 0`) undirected Talagrand sensitivity inequality.
+* `Cslib.BitString.bernoulliAverage_sqrt_card_filter_le`: Cauchy–Schwarz bound
+  `bernoulliAverage p (fun P => √(#{i ∈ S | P i = true})) ≤ √p * √(#S)`.
+* `Cslib.BitString.expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided`:
+  Talagrand's one-sided (`1 → 0`) undirected boundary sensitivity inequality [Talagrand1993].
 
 ## References
 
-* [S. Khot, D. Minzer, and M. Safra, *On Monotonicity Testing and Boolean Isoperimetric-Type
-  Theorems*][KhotMinzerSafra2018]
-* [R. K. S. Pallavoor, S. Raskhodnikova, and E. Waingarten, *Approximating the Distance to
-  Monotonicity of Boolean Functions*][PallavoorRaskhodnikovaWaingarten2022]
+* [M. Talagrand, *Isoperimetry, logarithmic Sobolev inequalities on the discrete cube, and
+  Margulis' graph connectivity theorem*][Talagrand1993]
 -/
 
 public section
@@ -128,23 +129,10 @@ private theorem sum_fourierCoeff_singleton_sq_le_two_mul_expect_sqrt_oneSided
           mul_le_mul_of_nonneg_left (expect_le_expect fun x _ => hpt x) zero_le_two
       _ = 2 * √W1 * 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) := by
           rw [← mul_expect, mul_assoc]
-  rcases hW1_nn.eq_or_lt with h0 | hpos
-  · rw [← h0]
-    exact mul_nonneg zero_le_two (expect_nonneg fun _ _ => Real.sqrt_nonneg _)
-  · have hsqrt_pos : 0 < √W1 := Real.sqrt_pos.mpr hpos
-    have hsqrt_le1 : √W1 ≤ 1 := (Real.sqrt_le_sqrt hW1_le1).trans_eq Real.sqrt_one
-    have hW1_le_sqrt : W1 ≤ √W1 := by
-      calc W1 = √W1 * √W1 := (Real.mul_self_sqrt hW1_nn).symm
-        _ ≤ 1 * √W1 := mul_le_mul_of_nonneg_right hsqrt_le1 hsqrt_pos.le
-        _ = √W1 := one_mul _
-    have hdiv : √W1 ≤ 2 * 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) :=
-      le_of_mul_le_mul_left
-        (by
-          calc √W1 * √W1 = W1 := Real.mul_self_sqrt hW1_nn
-            _ ≤ √W1 * (2 * 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ)) := by
-                linarith [hquad])
-        hsqrt_pos
-    exact hW1_le_sqrt.trans hdiv
+  have hsqrt_le1 : √W1 ≤ 1 := (Real.sqrt_le_sqrt hW1_le1).trans_eq Real.sqrt_one
+  have hE_nn : 0 ≤ 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) :=
+    expect_nonneg fun _ _ => Real.sqrt_nonneg _
+  nlinarith [hquad]
 
 /-! ### Restriction Fourier identity and Bernoulli dyadic synthesis -/
 
@@ -199,7 +187,9 @@ private theorem bernoulliAverage_card_inter_eq_one (p : ℝ) (T : Finset ι) :
     · intro h1
       exact absurd (mem_range.mpr (by omega)) h1
 
-private theorem bernoulliAverage_sqrt_card_filter_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+/-- Under a `p`-biased Bernoulli mask `P`, the expected square root of the number of selected
+elements of `S` is at most `√p * √(#S)`. -/
+theorem bernoulliAverage_sqrt_card_filter_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (S : Finset ι) :
     bernoulliAverage p (fun P : ι → Bool => √(#{i ∈ S | P i = true} : ℝ)) ≤
       √p * √(#S : ℝ) := by
@@ -248,11 +238,7 @@ private theorem sum_inv_sqrt_two_pow_le_four (N : ℕ) :
       norm_num
     nlinarith
   have htel : (1 - r) * ∑ k ∈ range N, r ^ k = 1 - r ^ N := by
-    induction N with
-    | zero => simp
-    | succ N ih =>
-      rw [sum_range_succ, mul_add, ih, pow_succ]
-      ring
+    rw [mul_comm, geom_sum_mul_neg]
   have hprod : (1 / 4 : ℝ) * ∑ k ∈ range N, r ^ k ≤ 1 := by
     calc (1 / 4 : ℝ) * ∑ k ∈ range N, r ^ k
         ≤ (1 - r) * ∑ k ∈ range N, r ^ k :=
@@ -358,11 +344,11 @@ private theorem dyadic_scale_fourier_bound (f : (ι → Bool) → Bool) (k : ℕ
   rw [hsqrt_p] at hcomb
   linarith
 
-/-- **One-sided (`1 → 0`) undirected Talagrand sensitivity inequality**: for every finite decidable
-coordinate type `ι` and every Boolean function `f : (ι → Bool) → Bool` read as signs `F = (-1)^f`,
+/-- **Talagrand's one-sided (`1 → 0`) undirected boundary sensitivity inequality** [Talagrand1993]:
+for every finite decidable coordinate type `ι` and every Boolean function `f : (ι → Bool) → Bool`
+read as signs `F = (-1)^f`,
 `Var[F] ≤ 32 𝔼_x √(#{i | f x = true ∧ f (Function.update x i (!x i)) = false})`
-(equivalently `(1 / 8) Var_{0,1}(f) ≤ 𝔼[√(sens^{1→0}_f)]`)
-[KhotMinzerSafra2018, PallavoorRaskhodnikovaWaingarten2022]. -/
+(equivalently `(1 / 8) Var_{0,1}(f) ≤ 𝔼[√(sens^{1→0}_f)]`). -/
 theorem expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided
     (f : (ι → Bool) → Bool) :
     𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2 ≤

@@ -5981,7 +5981,7 @@ The page range and DOI are from the bibliographic record and were not checked ag
 Subhash Khot, Dor Minzer, and Muli Safra.
 "On Monotonicity Testing and Boolean Isoperimetric-Type Theorems."
 *SIAM Journal on Computing* 47(6), 2238–2276, 2018 (bibliography key `KhotMinzerSafra2018`). https://doi.org/10.1137/16M1065872 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [DirectedTalagrand.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/DirectedTalagrand.lean) and [OneSidedSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/OneSidedSensitivity.lean) for the directed Talagrand isoperimetric inequality and its one-sided sensitivity proof.
+Cited in [DirectedTalagrand.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/DirectedTalagrand.lean) at paper level for the directed Talagrand isoperimetric inequality.
 
 <a id="khrapchenko1971b"></a>
 ## khrapchenko1971b
@@ -8669,7 +8669,7 @@ Cited as background reference in [LindellECDSA.lean](../CslibFrontier/Crypto/Pro
 Ramesh Krishnan S. Pallavoor, Sofya Raskhodnikova, and Erik Waingarten.
 "Approximating the Distance to Monotonicity of Boolean Functions."
 *Random Structures & Algorithms* 60(2), 233–260, 2022 (bibliography key `PallavoorRaskhodnikovaWaingarten2022`). https://doi.org/10.1002/rsa.21029 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [DirectedTalagrand.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/DirectedTalagrand.lean) and [OneSidedSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/OneSidedSensitivity.lean) for the elementary coordinate-splitting proof of the directed Talagrand inequality.
+Cited in [DirectedTalagrand.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/DirectedTalagrand.lean) at paper level for directed isoperimetric bounds for monotonicity distance approximation.
 
 <a id="panov1985"></a>
 ## panov1985
@@ -10266,7 +10266,7 @@ Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Inci
 Michel Talagrand.
 "Isoperimetry, logarithmic Sobolev inequalities on the discrete cube, and Margulis' graph connectivity theorem."
 *Geometric and Functional Analysis* 3(3), 295–314, 1993 (bibliography key `Talagrand1993`). https://doi.org/10.1007/BF01895691 . Bibliographic metadata verified via Crossref on 2026-12-10; the published PDF was not inspected locally in this pass, so no internal theorem or page locators are claimed.
-Cited in [EldanGross.lean](../CslibFrontier/Foundations/BooleanAnalysis/EldanGross.lean) at paper level for Talagrand's undirected and small-variance sensitivity inequalities.
+Cited in [EldanGross.lean](../CslibFrontier/Foundations/BooleanAnalysis/EldanGross.lean) and [OneSidedSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/OneSidedSensitivity.lean) at paper level for Talagrand's undirected, small-variance, and one-sided boundary sensitivity inequalities.
 
 <a id="talagrand2010small"></a>
 ## talagrand2010small

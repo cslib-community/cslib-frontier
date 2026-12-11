@@ -8,12 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
-public import CslibFrontier.Foundations.BooleanAnalysis.Influence
+public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.OneSidedSensitivity
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
+import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SetFamily.HarrisKleitman
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.Linarith
@@ -57,22 +58,17 @@ hypercube `ι → Bool` for every finite decidable coordinate type `ι`, directl
    `1 / √2`, closing at `320 𝔼_x √(#{i | x ∈ violatedEdges f i})` for all `n` (with base case
    `n ≤ 4` from GGLRS directed Poincaré) and transporting to arbitrary `[Fintype ι] [DecidableEq ι]`
    via `Fintype.equivFin ι`.
-5. **Bipartite and antitone corollaries**: using the Harris–Kleitman correlation inequality
+5. **Bipartite distance characterization**: using the Harris–Kleitman correlation inequality
    (`IsUpperSet.card_inter_le_finset`), for any `f : (ι₁ ⊕ ι₂ → Bool) → Bool` monotone in `ι₁` and
    antitone in `ι₂`, `relDistMonotone f` equals the expected distance to the nearer constant on the
-   `ι₂`-fibers (`BitString.relDistMonotone_bipartite_eq`), giving explicit variance bounds for
-   antitone and bipartite monotone–antimonotone functions.
+   `ι₂`-fibers (`BitString.relDistMonotone_bipartite_eq`).
 
 ## Main results
 
-* `Cslib.BitString.hammingDist_sortAlong_le`: Hamming contractivity of `sortAlong`.
 * `Cslib.BitString.relDistMonotone_le_three_hundred_twenty_mul_expect_sqrt_violatedEdges`: the
   Khot–Minzer–Safra directed Talagrand inequality.
 * `Cslib.BitString.relDistMonotone_bipartite_eq`: exact distance to monotonicity for bipartite
   monotone–antimonotone functions.
-* `Cslib.BitString.expect_sub_expect_sq_signVal_le_directed_talagrand_of_antitone`,
-  `Cslib.BitString.expect_expect_sub_expect_sq_signVal_le_directed_talagrand_bipartite`:
-  antitone and bipartite variance corollaries of the directed Talagrand inequality.
 
 ## References
 
@@ -89,45 +85,11 @@ namespace Cslib.BitString
 open Finset Function
 open scoped BigOperators
 
-/-! ### Hamming contractivity and iterated sorting -/
+/-! ### Iterated sorting -/
 
 section SortList
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- **Hamming contractivity of `sortAlong`**: sorting along coordinate `i` never increases the
-Hamming distance between two Boolean functions. -/
-theorem hammingDist_sortAlong_le (i : ι) (g₁ g₂ : (ι → Bool) → Bool) :
-    hammingDist (sortAlong i g₁) (sortAlong i g₂) ≤ hammingDist g₁ g₂ := by
-  have hsum (h₁ h₂ : (ι → Bool) → Bool) :
-      2 * hammingDist h₁ h₂ =
-        ∑ x : ι → Bool,
-          ((if h₁ (update x i false) ≠ h₂ (update x i false) then 1 else 0) +
-           (if h₁ (update x i true) ≠ h₂ (update x i true) then 1 else 0)) := by
-    rw [hammingDist, card_filter, two_mul,
-      ← sum_update_false_add_update_true i (fun x => if h₁ x ≠ h₂ x then (1 : ℕ) else 0)]
-  have hle : 2 * hammingDist (sortAlong i g₁) (sortAlong i g₂) ≤ 2 * hammingDist g₁ g₂ := by
-    rw [hsum, hsum]
-    refine sum_le_sum fun x _ => ?_
-    simp only [sortAlong_update_false, sortAlong_update_true]
-    cases g₁ (update x i false) <;> cases g₁ (update x i true) <;>
-      cases g₂ (update x i false) <;> cases g₂ (update x i true) <;> decide
-  omega
-
-omit [Fintype ι] in
-private theorem sortAlong_apply (i : ι) (h : (ι → Bool) → Bool) (x : ι → Bool) :
-    sortAlong i h x =
-      if x i then h (update x i false) || h (update x i true)
-      else h (update x i false) && h (update x i true) := by
-  cases hx : x i
-  · have hux : update x i false = x := update_eq_self_iff.mpr hx.symm
-    conv_lhs => rw [← hux]
-    rw [sortAlong_update_false]
-    simp
-  · have hux : update x i true = x := update_eq_self_iff.mpr hx.symm
-    conv_lhs => rw [← hux]
-    rw [sortAlong_update_true]
-    simp
 
 /-- Iterated sorting `sortAlong` from left to right along a list of coordinates. -/
 private def sortList (L : List ι) (h : (ι → Bool) → Bool) : (ι → Bool) → Bool :=
@@ -188,12 +150,6 @@ private theorem sortList_idem [Finite ι] (L : List ι) (h : (ι → Bool) → B
     intro hM
     rw [sortList_cons, sortAlong_eq_self_of_violatedEdges_empty (hM i List.mem_cons_self)]
     exact ih fun j hj => hM j (List.mem_cons_of_mem i hj)
-
-private theorem relDist_eq_expect_ne (g₁ g₂ : (ι → Bool) → Bool) :
-    (hammingDist g₁ g₂ : ℝ) / 2 ^ Fintype.card ι =
-      𝔼 x, if g₁ x ≠ g₂ x then (1 : ℝ) else 0 := by
-  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow,
-    Nat.cast_ofNat, hammingDist, sum_boole]
 
 end SortList
 
@@ -449,47 +405,44 @@ private theorem splitPair_fiber_sum_le (i : ι) {H : (ι ⊕ ι → Bool) → Bo
   have hHf := negSensCoords_H_fiber i hindep z false
   have hHt := negSensCoords_H_fiber i hindep z true
   rw [hHf.1, hHf.2, hHt.1, hHt.2]
-  have hother (a b : Bool) (q : ι ⊕ ι)
-      (hq : q ∈ negSensCoords (splitPair i H) (splitFiberPt i z a b))
-      (hq1 : q ≠ Sum.inl i) (hq2 : q ≠ Sum.inr i) :
-      z q = false ∧ splitPair i H (update (splitFiberPt i z a b) q true) = false := by
+  have hzero_of (a b : Bool) (hfl : splitPair i H (splitFiberPt i z a b) = false) :
+      #(negSensCoords (splitPair i H) (splitFiberPt i z a b)) = 0 := by
+    rw [card_eq_zero, eq_empty_iff_forall_notMem]
+    intro q hq
+    rw [mem_negSensCoords, hfl] at hq
+    exact Bool.false_ne_true hq.2.1
+  have hcard_le (a b : Bool) (T : Finset (ι ⊕ ι))
+      (hnr : Sum.inr i ∉ negSensCoords (splitPair i H) (splitFiberPt i z a b))
+      (hsub : ∀ q, q ≠ Sum.inl i → q ≠ Sum.inr i → z q = false →
+        splitPair i H (update (splitFiberPt i z a b) q true) = false → q ∈ T) :
+      #(negSensCoords (splitPair i H) (splitFiberPt i z a b)) ≤ #T := by
+    refine card_le_card fun q hq => ?_
+    have hq1 : q ≠ Sum.inl i := fun h => inl_notMem_negSensCoords_splitPair i H z a b (h ▸ hq)
+    have hq2 : q ≠ Sum.inr i := fun h => hnr (h ▸ hq)
     rw [mem_negSensCoords] at hq
-    exact ⟨by simpa [splitFiberPt, hq1, hq2] using hq.1, hq.2.2⟩
+    exact hsub q hq1 hq2 (by simpa [splitFiberPt, hq1, hq2] using hq.1) hq.2.2
   cases hh₀ : H (splitFiberPt i z false false) <;> cases hh₁ : H (splitFiberPt i z true false)
-  · have hzero (a b : Bool) : #(negSensCoords (splitPair i H) (splitFiberPt i z a b)) = 0 := by
-      rw [card_eq_zero, eq_empty_iff_forall_notMem]
-      intro q hq
-      rw [mem_negSensCoords, splitPair_eval_fiber] at hq
-      cases a <;> cases b <;> simp [hh₀, hh₁] at hq
+  · have hzero (a b : Bool) :=
+      hzero_of a b (by rw [splitPair_eval_fiber]; cases a <;> cases b <;> simp [hh₀, hh₁])
     simp only [hzero, Bool.false_eq_true, false_and, ↓reduceIte, add_zero, Nat.cast_zero,
       Real.sqrt_zero]
     linarith [Real.sqrt_nonneg (#A : ℝ), Real.sqrt_nonneg (#B : ℝ)]
-  · have hzero_f (b : Bool) : #(negSensCoords (splitPair i H) (splitFiberPt i z false b)) = 0 := by
-      rw [card_eq_zero, eq_empty_iff_forall_notMem]
-      intro q hq
-      rw [mem_negSensCoords, splitPair_eval_fiber] at hq
-      cases b <;> simp [hh₀] at hq
-    have hle_t (b : Bool) : #(negSensCoords (splitPair i H) (splitFiberPt i z true b)) ≤ #B := by
-      refine card_le_card fun q hq => ?_
-      have hq1 : q ≠ Sum.inl i := fun h => inl_notMem_negSensCoords_splitPair i H z true b (h ▸ hq)
-      have hq2 : q ≠ Sum.inr i := fun h => by
-        have hm := (inr_mem_negSensCoords_splitPair_iff i H z true b).mp (h ▸ hq)
-        simp [hh₀] at hm
-      obtain ⟨hzq, hfl⟩ := hother true b q hq hq1 hq2
-      rw [splitPair_eval_update_other i H z hq1 hq2 true b] at hfl
-      refine mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₁, ?_⟩
-      cases b
-      · exact (Bool.or_eq_false_iff.mp hfl).2
-      · exact hfl
+  · have hzero_f (b : Bool) :=
+      hzero_of false b (by rw [splitPair_eval_fiber]; cases b <;> simp [hh₀])
+    have hle_t (b : Bool) : #(negSensCoords (splitPair i H) (splitFiberPt i z true b)) ≤ #B :=
+      hcard_le true b B (by rw [inr_mem_negSensCoords_splitPair_iff]; simp [hh₀])
+        fun q hq1 hq2 hzq hfl => by
+          rw [splitPair_eval_update_other i H z hq1 hq2 true b] at hfl
+          refine mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₁, ?_⟩
+          cases b
+          · exact (Bool.or_eq_false_iff.mp hfl).2
+          · exact hfl
     simp only [hzero_f, Bool.false_eq_true, false_and, ↓reduceIte, add_zero, Nat.cast_zero,
       Real.sqrt_zero]
     linarith [Real.sqrt_le_sqrt (Nat.cast_le.mpr (hle_t false)),
       Real.sqrt_le_sqrt (Nat.cast_le.mpr (hle_t true)), Real.sqrt_nonneg (#A : ℝ)]
-  · have hzero_t (a : Bool) : #(negSensCoords (splitPair i H) (splitFiberPt i z a true)) = 0 := by
-      rw [card_eq_zero, eq_empty_iff_forall_notMem]
-      intro q hq
-      rw [mem_negSensCoords, splitPair_eval_fiber] at hq
-      cases a <;> simp [hh₁] at hq
+  · have hzero_t (a : Bool) :=
+      hzero_of a true (by rw [splitPair_eval_fiber]; cases a <;> simp [hh₁])
     have hle_f (a : Bool) :
         #(negSensCoords (splitPair i H) (splitFiberPt i z a false)) ≤ #A + 1 := by
       refine (card_le_card (t := insert (Sum.inr i) A) fun q hq => ?_).trans (card_insert_le _ _)
@@ -497,43 +450,37 @@ private theorem splitPair_fiber_sum_le (i : ι) {H : (ι ⊕ ι → Bool) → Bo
         inl_notMem_negSensCoords_splitPair i H z a false (h ▸ hq)
       by_cases hq2 : q = Sum.inr i
       · exact mem_insert.mpr (Or.inl hq2)
-      · refine mem_insert.mpr (Or.inr ?_)
-        obtain ⟨hzq, hfl⟩ := hother a false q hq hq1 hq2
+      · rw [mem_negSensCoords] at hq
+        have hfl := hq.2.2
         rw [splitPair_eval_update_other i H z hq1 hq2 a false] at hfl
-        refine mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₀, ?_⟩
+        refine mem_insert.mpr (Or.inr (mem_filter.mpr
+          ⟨mem_univ q, hq1, hq2, by simpa [splitFiberPt, hq1, hq2] using hq.1, hh₀, ?_⟩))
         cases a
         · exact hfl
         · exact (Bool.or_eq_false_iff.mp hfl).1
     simp only [hzero_t, true_and, ↓reduceIte, Nat.cast_zero, Real.sqrt_zero]
     linarith [Real.sqrt_le_sqrt (Nat.cast_le.mpr (hle_f false)),
       Real.sqrt_le_sqrt (Nat.cast_le.mpr (hle_f true)), Real.sqrt_nonneg (#B : ℝ)]
-  · have hcard_le (a b : Bool) (T : Finset (ι ⊕ ι))
-        (hsub : ∀ q, q ≠ Sum.inl i → q ≠ Sum.inr i → z q = false →
-          splitPair i H (update (splitFiberPt i z a b) q true) = false → q ∈ T) :
-        #(negSensCoords (splitPair i H) (splitFiberPt i z a b)) ≤ #T := by
-      refine card_le_card fun q hq => ?_
-      have hq1 : q ≠ Sum.inl i := fun h => inl_notMem_negSensCoords_splitPair i H z a b (h ▸ hq)
-      have hq2 : q ≠ Sum.inr i := fun h => by
-        have hm := (inr_mem_negSensCoords_splitPair_iff i H z a b).mp (h ▸ hq)
-        simp [hh₁] at hm
-      obtain ⟨hzq, hfl⟩ := hother a b q hq hq1 hq2
-      exact hsub q hq1 hq2 hzq hfl
-    have h_ff : #(negSensCoords (splitPair i H) (splitFiberPt i z false false)) ≤ #A :=
-      hcard_le false false A fun q hq1 hq2 hzq hfl => by
-        rw [splitPair_eval_update_other i H z hq1 hq2 false false] at hfl
-        exact mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₀, hfl⟩
-    have h_tt : #(negSensCoords (splitPair i H) (splitFiberPt i z true true)) ≤ #B :=
-      hcard_le true true B fun q hq1 hq2 hzq hfl => by
-        rw [splitPair_eval_update_other i H z hq1 hq2 true true] at hfl
-        exact mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₁, hfl⟩
+  · have hnr (a b : Bool) : Sum.inr i ∉ negSensCoords (splitPair i H) (splitFiberPt i z a b) := by
+      rw [inr_mem_negSensCoords_splitPair_iff]; simp [hh₁]
+    have h_diag (a : Bool) (ha : H (splitFiberPt i z a false) = true) :
+        #(negSensCoords (splitPair i H) (splitFiberPt i z a a)) ≤
+          #(fiberOtherNegSens i H z a) :=
+      hcard_le a a _ (hnr a a) fun q hq1 hq2 hzq hfl => by
+        rw [splitPair_eval_update_other i H z hq1 hq2 a a] at hfl
+        have hfl' : H (update (splitFiberPt i z a false) q true) = false := by
+          cases a <;> simpa using hfl
+        exact mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, ha, hfl'⟩
+    have h_ff := h_diag false hh₀
+    have h_tt := h_diag true hh₁
     have h_ft : #(negSensCoords (splitPair i H) (splitFiberPt i z false true)) ≤ #(A ∪ B) :=
-      hcard_le false true (A ∪ B) fun q hq1 hq2 hzq hfl => by
+      hcard_le false true (A ∪ B) (hnr false true) fun q hq1 hq2 hzq hfl => by
         rw [splitPair_eval_update_other i H z hq1 hq2 false true, Bool.and_eq_false_iff] at hfl
         rcases hfl with h0' | h1'
         · exact mem_union_left B (mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₀, h0'⟩)
         · exact mem_union_right A (mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₁, h1'⟩)
     have h_tf : #(negSensCoords (splitPair i H) (splitFiberPt i z true false)) ≤ #(A ∩ B) :=
-      hcard_le true false (A ∩ B) fun q hq1 hq2 hzq hfl => by
+      hcard_le true false (A ∩ B) (hnr true false) fun q hq1 hq2 hzq hfl => by
         rw [splitPair_eval_update_other i H z hq1 hq2 true false, Bool.or_eq_false_iff] at hfl
         exact mem_inter.mpr
           ⟨mem_filter.mpr ⟨mem_univ q, hq1, hq2, hzq, hh₀, hfl.1⟩,
@@ -729,49 +676,19 @@ private theorem expect_sqrt_negSens_splitList_le {L : List ι} (hnd : L.Nodup)
 private theorem relDist_antipodal_le_variance (g : (ι → Bool) → Bool) :
     (𝔼 y, if g y ≠ g (fun i => !y i) then (1 : ℝ) else 0) ≤
       𝔼 y, (signVal (g y) - 𝔼 z, signVal (g z)) ^ 2 := by
-  let antiEquiv : (ι → Bool) ≃ (ι → Bool) :=
-    { toFun := fun y i => !y i
-      invFun := fun y i => !y i
-      left_inv := fun y => funext fun i => Bool.not_not (y i)
-      right_inv := fun y => funext fun i => Bool.not_not (y i) }
-  have hanti_eq (h : (ι → Bool) → ℝ) :
-      (𝔼 y : ι → Bool, h (fun i => !y i)) = 𝔼 y, h y :=
-    Fintype.expect_equiv antiEquiv _ _ fun _ => rfl
-  let p : ℝ := (hammingDist g (fun _ => false) : ℝ) / 2 ^ Fintype.card ι
-  have hp_eq : p = 𝔼 y, if g y = true then (1 : ℝ) else 0 := by
-    rw [show p = (hammingDist g (fun _ => false) : ℝ) / 2 ^ Fintype.card ι from rfl,
-      relDist_eq_expect_ne]
-    exact expect_congr rfl fun y _ => by cases g y <;> simp
-  have hle_p : (𝔼 y, if g y ≠ g (fun i => !y i) then (1 : ℝ) else 0) ≤ 2 * p := by
+  have hle (b : Bool) : (𝔼 y, if g y ≠ g (fun i => !y i) then (1 : ℝ) else 0) ≤
+      2 * ((hammingDist g (fun _ => b) : ℝ) / 2 ^ Fintype.card ι) := by
     have h1 : (𝔼 y, if g y ≠ g (fun i => !y i) then (1 : ℝ) else 0) ≤
-        𝔼 y, ((if g y = true then (1 : ℝ) else 0) +
-          (if g (fun i => !y i) = true then (1 : ℝ) else 0)) :=
-      expect_le_expect fun y _ => by cases g y <;> cases g (fun i => !y i) <;> norm_num
+        𝔼 y, ((if g y ≠ b then (1 : ℝ) else 0) +
+          (if g (fun i => !y i) ≠ b then (1 : ℝ) else 0)) :=
+      expect_le_expect fun y _ => by cases g y <;> cases g (fun i => !y i) <;> cases b <;> norm_num
     refine h1.trans_eq ?_
-    rw [expect_add_distrib, hanti_eq (fun y => if g y = true then (1 : ℝ) else 0), hp_eq]
+    rw [expect_add_distrib, Fintype.expect_comp_not (fun y => if g y ≠ b then (1 : ℝ) else 0),
+      hammingDist_div_two_pow_eq_expect]
     ring
-  have hle_1mp : (𝔼 y, if g y ≠ g (fun i => !y i) then (1 : ℝ) else 0) ≤ 2 * (1 - p) := by
-    have h1 : (𝔼 y, if g y ≠ g (fun i => !y i) then (1 : ℝ) else 0) ≤
-        𝔼 y, ((1 - if g y = true then (1 : ℝ) else 0) +
-          (1 - if g (fun i => !y i) = true then (1 : ℝ) else 0)) :=
-      expect_le_expect fun y _ => by cases g y <;> cases g (fun i => !y i) <;> norm_num
-    refine h1.trans_eq ?_
-    rw [expect_add_distrib, expect_sub_distrib, expect_sub_distrib, Fintype.expect_const,
-      hanti_eq (fun y => if g y = true then (1 : ℝ) else 0), hp_eq]
-    ring
-  have hvar : 𝔼 y, (signVal (g y) - 𝔼 z, signVal (g z)) ^ 2 = 4 * p * (1 - p) := by
-    rw [expect_sub_expect_sq_signVal_eq_four_mul]
-    have hsum := hammingDist_false_div_add_hammingDist_true_div g
-    have h1mp : (hammingDist g (fun _ => true) : ℝ) / 2 ^ Fintype.card ι = 1 - p := by
-      dsimp [p]; linarith
-    rw [h1mp]
-  have hp0 : 0 ≤ p := by dsimp [p]; positivity
-  have hp1 : p ≤ 1 := by
-    have hsum := hammingDist_false_div_add_hammingDist_true_div g
-    have ht0 : 0 ≤ (hammingDist g (fun _ => true) : ℝ) / 2 ^ Fintype.card ι := by positivity
-    dsimp [p]; linarith
-  rw [hvar]
-  rcases le_total p (1 / 2) with h | h <;> nlinarith
+  exact (le_min (hle false) (hle true)).trans
+    ((mul_min_of_nonneg _ _ zero_le_two).symm.trans_le
+      (two_mul_min_le_expect_sub_expect_sq_signVal g))
 
 private theorem negSensCoords_splitList_eq_oneSided {L : List ι} (hnd : L.Nodup)
     (hmem : ∀ i : ι, i ∈ L) (f : (ι → Bool) → Bool) (x y : ι → Bool) :
@@ -836,7 +753,7 @@ private theorem expect_relDist_sortList_antipodal_le {L : List ι} (hnd : L.Nodu
           (sortList (L.filter fun i => !s i) f) : ℝ) / 2 ^ Fintype.card ι) =
       𝔼 x : ι → Bool, 𝔼 y : ι → Bool,
         if G (Sum.elim x y) ≠ G (Sum.elim x (fun i => !y i)) then (1 : ℝ) else 0 := by
-    simp_rw [relDist_eq_expect_ne]
+    simp_rw [hammingDist_div_two_pow_eq_expect]
     rw [expect_comm]
     refine expect_congr rfl fun x _ => ?_
     let eqv : (ι → Bool) ≃ (ι → Bool) :=
@@ -1090,7 +1007,7 @@ private theorem relDist_sortList_subcubeMerge {n k : ℕ} (J : Finset (Fin n)) (
   have h1 : (hammingDist f (sortList (M.map fun r => (eJ r).val) f) : ℝ) / 2 ^ n =
       𝔼 x, if f x ≠ sortList (M.map fun r => (eJ r).val) f x then (1 : ℝ) else 0 := by
     simpa only [Fintype.card_fin] using
-      relDist_eq_expect_ne f (sortList (M.map fun r => (eJ r).val) f)
+      hammingDist_div_two_pow_eq_expect f (sortList (M.map fun r => (eJ r).val) f)
   rw [h1, expect_subcubeMerge J]
   refine expect_congr rfl fun u _ => ?_
   rw [← Fintype.expect_comp_arrowCongr eJ]
@@ -1101,7 +1018,7 @@ private theorem relDist_sortList_subcubeMerge {n k : ℕ} (J : Finset (Fin n)) (
           sortList M (fun z' => f (subcubeMerge J (fun j => z' (eJ.symm j)) u)) z
         then (1 : ℝ) else 0 := by
     simpa only [Fintype.card_fin] using
-      relDist_eq_expect_ne (fun z => f (subcubeMerge J (fun j => z (eJ.symm j)) u))
+      hammingDist_div_two_pow_eq_expect (fun z => f (subcubeMerge J (fun j => z (eJ.symm j)) u))
         (sortList M (fun z => f (subcubeMerge J (fun j => z (eJ.symm j)) u)))
   rw [h2]
   exact expect_congr rfl fun z _ => by rw [sortList_subcubeMerge]
@@ -1189,10 +1106,7 @@ private theorem sum_perm_pull_eq {n k : ℕ} (J : Finset (Fin n)) (eJ : Fin k �
     permOfFullList (pull π) (hnd π) (hmem π)
   have hinv (τ : Equiv.Perm (Fin k)) :
       (∑ π : Equiv.Perm (Fin n), F (pull π)) = ∑ π : Equiv.Perm (Fin n), F ((pull π).map τ) := by
-    let eqv : Equiv.Perm (Fin n) ≃ Equiv.Perm (Fin n) :=
-      ⟨fun π => π.trans (liftSubPerm J eJ τ), fun π => π.trans (liftSubPerm J eJ τ).symm,
-        fun π => Equiv.ext fun x => by simp, fun π => Equiv.ext fun x => by simp⟩
-    rw [← eqv.sum_comp fun π => F (pull π)]
+    rw [← Equiv.sum_comp (Equiv.mulLeft (liftSubPerm J eJ τ)) fun π => F (pull π)]
     exact sum_congr rfl fun π _ => congrArg F (hlift π τ)
   have hfac_n : (0 : ℝ) < (Nat.factorial n : ℝ) := by exact_mod_cast Nat.factorial_pos n
   have hfac_k : (0 : ℝ) < (Nat.factorial k : ℝ) := by exact_mod_cast Nat.factorial_pos k
@@ -1206,13 +1120,10 @@ private theorem sum_perm_pull_eq {n k : ℕ} (J : Finset (Fin n)) (eJ : Fin k �
       _ = ∑ π : Equiv.Perm (Fin n), ∑ τ : Equiv.Perm (Fin k), F ((pull π).map τ) := sum_comm
       _ = ∑ π : Equiv.Perm (Fin n), ∑ σ : Equiv.Perm (Fin k), F ((List.finRange k).map σ) := by
           refine sum_congr rfl fun π _ => ?_
-          let eqv_k : Equiv.Perm (Fin k) ≃ Equiv.Perm (Fin k) :=
-            ⟨fun τ => (γ π).trans τ, fun σ => (γ π).symm.trans σ,
-              fun τ => Equiv.ext fun r => by simp, fun σ => Equiv.ext fun r => by simp⟩
-          rw [← eqv_k.sum_comp fun σ => F ((List.finRange k).map σ)]
+          rw [← Equiv.sum_comp (Equiv.mulRight (γ π)) fun σ => F ((List.finRange k).map σ)]
           refine sum_congr rfl fun τ _ => ?_
-          dsimp [eqv_k]
           rw [← map_permOfFullList (pull π) (hnd π) (hmem π), List.map_map]
+          rfl
       _ = (Nat.factorial n : ℝ) * ∑ σ : Equiv.Perm (Fin k), F ((List.finRange k).map σ) := by
           rw [sum_const, card_univ, nsmul_eq_mul, card_perm_fin]
   rw [div_eq_div_iff hfac_n.ne' hfac_k.ne']
@@ -1384,35 +1295,6 @@ private theorem avgSwitchDist_triangle_step {n : ℕ} (f : (Fin n → Bool) → 
         simp_rw [avgSwitchDist_filter_eq f]
         exact add_le_add le_rfl hanti
 
-private theorem expect_sqrt_card_filter_le_inv_sqrt_two {n : ℕ} (S : Finset (Fin n)) :
-    (𝔼 s : Fin n → Bool, √(#(S ∩ univ.filter fun i => s i = true) : ℝ)) ≤
-      (1 / √2) * √(#S : ℝ) := by
-  have hcs := Fintype.expect_sqrt_le_sqrt_expect
-    (f := fun s : Fin n → Bool => (#(S ∩ univ.filter fun i => s i = true) : ℝ))
-    fun _ => Nat.cast_nonneg _
-  have hexp : (𝔼 s : Fin n → Bool, (#(S ∩ univ.filter fun i => s i = true) : ℝ)) =
-      (1 / 2 : ℝ) * (#S : ℝ) := by
-    have hpt (s : Fin n → Bool) :
-        (#(S ∩ univ.filter fun i => s i = true) : ℝ) =
-          ∑ i ∈ S, if s i = true then (1 : ℝ) else 0 := by
-      rw [sum_boole]
-      congr 2
-      ext i
-      simp
-    simp_rw [hpt]
-    rw [expect_sum_comm]
-    have hcoord (i : Fin n) : (𝔼 s : Fin n → Bool, if s i = true then (1 : ℝ) else 0) = 1 / 2 := by
-      have h2 : 2 * 𝔼 s : Fin n → Bool, (if s i = true then (1 : ℝ) else 0) = 1 := by
-        rw [Fintype.expect_eq_sum_div_card, ← mul_div_assoc, two_mul,
-          ← sum_update_false_add_update_true i (fun s => if s i = true then (1 : ℝ) else 0)]
-        simp only [update_self, Bool.false_eq_true, ↓reduceIte, zero_add, sum_const, card_univ,
-          nsmul_eq_mul, mul_one]
-        exact div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      linarith
-    simp_rw [hcoord, sum_const, nsmul_eq_mul, mul_comm]
-  refine hcs.trans_eq ?_
-  rw [hexp, Real.sqrt_mul (by norm_num), Real.sqrt_div one_pos.le, Real.sqrt_one]
-
 private theorem avgSwitchDist_le_320_mul :
     ∀ (n : ℕ) (f : (Fin n → Bool) → Bool),
       avgSwitchDist f ≤ 320 * 𝔼 x, √(#(negSensCoords f x) : ℝ) := by
@@ -1492,9 +1374,14 @@ private theorem avgSwitchDist_le_320_mul :
           refine h1.trans ?_
           rw [← mul_expect, expect_comm, mul_assoc]
           refine mul_le_mul_of_nonneg_left ?_ (by norm_num)
-          refine (expect_le_expect fun x _ =>
-            expect_sqrt_card_filter_le_inv_sqrt_two (negSensCoords f x)).trans_eq ?_
-          rw [← mul_expect]
+          refine (expect_le_expect fun x _ => ?_).trans_eq (by rw [← mul_expect])
+          have h := bernoulliAverage_sqrt_card_filter_le (p := (1 / 2 : ℝ))
+            (by norm_num) (by norm_num) (negSensCoords f x)
+          rw [bernoulliAverage_one_half, Real.sqrt_div one_pos.le, Real.sqrt_one] at h
+          refine le_trans (le_of_eq ?_) h
+          refine expect_congr rfl fun s _ => congrArg (fun m : ℕ => √(m : ℝ)) (congrArg card ?_)
+          ext i
+          simp [and_comm]
         have h54 : (5 / 4 : ℝ) * (1 / √2) ≤ 1 := by
           have hsq : ((5 / 4 : ℝ) * (1 / √2)) ^ 2 ≤ 1 ^ 2 := by
             rw [mul_pow, div_pow, div_pow, Real.sq_sqrt zero_le_two]
@@ -1549,9 +1436,9 @@ theorem relDistMonotone_le_three_hundred_twenty_mul_expect_sqrt_violatedEdges
 
 end StrongInduction
 
-/-! ### Bipartite monotone–antimonotone distance and antitone variance corollaries -/
+/-! ### Bipartite monotone–antimonotone distance characterization -/
 
-section BipartiteAndAntitone
+section BipartiteDistance
 
 private def boolSuppOrderIso (ι : Type*) [Fintype ι] [DecidableEq ι] :
     (ι → Bool) ≃o Finset ι where
@@ -1573,73 +1460,50 @@ private theorem min_le_relDist_of_antitone_of_monotone {ι : Type*} [Fintype ι]
   let ℬ : Finset (Finset ι) := univ.filter fun A => f (e.symm A) = true
   have h𝒜 : IsUpperSet (𝒜 : Set (Finset ι)) := fun A B hAB hA => by
     simp only [𝒜, mem_coe, mem_filter, mem_univ, true_and] at hA ⊢
-    have hle : true ≤ g (e.symm B) := hA ▸ hg (e.symm.monotone hAB)
-    cases hgB : g (e.symm B)
-    · rw [hgB] at hle
-      exact Bool.noConfusion (Bool.le_iff_imp.mp hle rfl)
-    · rfl
+    exact Bool.eq_true_of_true_le (hA ▸ hg (e.symm.monotone hAB))
   have hℬ : IsLowerSet (ℬ : Set (Finset ι)) := fun A B hBA hA => by
     simp only [ℬ, mem_coe, mem_filter, mem_univ, true_and] at hA ⊢
-    have hle : true ≤ f (e.symm B) := hA ▸ hf (e.symm.monotone hBA)
-    cases hfB : f (e.symm B)
-    · rw [hfB] at hle
-      exact Bool.noConfusion (Bool.le_iff_imp.mp hle rfl)
-    · rfl
+    exact Bool.eq_true_of_true_le (hA ▸ hf (e.symm.monotone hBA))
   have hhk : (2 : ℝ) ^ Fintype.card ι * (#(𝒜 ∩ ℬ) : ℝ) ≤ (#𝒜 : ℝ) * (#ℬ : ℝ) := by
     exact_mod_cast h𝒜.card_inter_le_finset hℬ
-  have hprob (h : (ι → Bool) → Bool) :
-      (𝔼 y, if h y = true then (1 : ℝ) else 0) =
-        (#(univ.filter fun A : Finset ι => h (e.symm A) = true) : ℝ) / 2 ^ Fintype.card ι := by
-    rw [← Fintype.expect_equiv e.symm.toEquiv _ _ fun _ => rfl, Fintype.expect_eq_sum_div_card,
-      Fintype.card_finset, Nat.cast_pow, Nat.cast_ofNat, sum_boole]
-    rfl
-  have hinter : (𝔼 y, (if f y = true then (1 : ℝ) else 0) * if g y = true then (1 : ℝ) else 0) =
-      (#(𝒜 ∩ ℬ) : ℝ) / 2 ^ Fintype.card ι := by
-    rw [← Fintype.expect_equiv e.symm.toEquiv _ _ fun _ => rfl, Fintype.expect_eq_sum_div_card,
-      Fintype.card_finset, Nat.cast_pow, Nat.cast_ofNat]
-    congr 1
-    have hpt (A : Finset ι) :
-        (if f (e.symm A) = true then (1 : ℝ) else 0) *
-          (if g (e.symm A) = true then (1 : ℝ) else 0) =
-        if A ∈ 𝒜 ∩ ℬ then 1 else 0 := by
-      simp only [𝒜, ℬ, mem_inter, mem_filter, mem_univ, true_and]
-      cases f (e.symm A) <;> cases g (e.symm A) <;> norm_num
-    refine (Finset.sum_congr rfl fun A _ => hpt A).trans ?_
-    rw [sum_boole, filter_mem_eq_inter, univ_inter]
-  let pf : ℝ := (hammingDist f (fun _ => false) : ℝ) / 2 ^ Fintype.card ι
-  let pg : ℝ := (hammingDist g (fun _ => false) : ℝ) / 2 ^ Fintype.card ι
-  have hpf_eq : pf = 𝔼 y, if f y = true then (1 : ℝ) else 0 := by
-    dsimp only [pf]
-    rw [relDist_eq_expect_ne]
-    exact expect_congr rfl fun y _ => by cases f y <;> simp
-  have hpg_eq : pg = 𝔼 y, if g y = true then (1 : ℝ) else 0 := by
-    dsimp only [pg]
-    rw [relDist_eq_expect_ne]
-    exact expect_congr rfl fun y _ => by cases g y <;> simp
-  have hcorr :
-      (𝔼 y, (if f y = true then (1 : ℝ) else 0) * if g y = true then (1 : ℝ) else 0) ≤ pf * pg := by
-    rw [hinter, hpf_eq, hpg_eq, hprob f, hprob g, div_mul_div_comm,
-      div_le_div_iff₀ (by positivity) (by positivity)]
-    change (#(𝒜 ∩ ℬ) : ℝ) * (2 ^ Fintype.card ι * 2 ^ Fintype.card ι) ≤
-      (#ℬ : ℝ) * (#𝒜 : ℝ) * 2 ^ Fintype.card ι
-    have hpow : (0 : ℝ) ≤ 2 ^ Fintype.card ι := by positivity
-    nlinarith
-  have hdist : (hammingDist f g : ℝ) / 2 ^ Fintype.card ι =
-      pf + pg -
-        2 * 𝔼 y, (if f y = true then (1 : ℝ) else 0) * if g y = true then (1 : ℝ) else 0 := by
-    rw [relDist_eq_expect_ne, hpf_eq, hpg_eq, mul_expect, ← expect_add_distrib,
-      ← expect_sub_distrib]
-    exact expect_congr rfl fun y _ => by cases f y <;> cases g y <;> norm_num
-  have hpg0 : 0 ≤ pg := by dsimp [pg]; positivity
-  have hpg1 : pg ≤ 1 := by
-    have hsum := hammingDist_false_div_add_hammingDist_true_div g
-    have ht0 : 0 ≤ (hammingDist g (fun _ => true) : ℝ) / 2 ^ Fintype.card ι := by positivity
-    dsimp [pg]; linarith
-  have h1mpf : (hammingDist f (fun _ => true) : ℝ) / 2 ^ Fintype.card ι = 1 - pf := by
-    have hsum := hammingDist_false_div_add_hammingDist_true_div f
-    dsimp [pf]; linarith
-  rw [hdist, h1mpf]
-  nlinarith [min_le_left pf (1 - pf), min_le_right pf (1 - pf)]
+  have hcard_eq (h₁ h₂ : (ι → Bool) → Bool) :
+      hammingDist h₁ h₂ = #(univ.filter fun A : Finset ι => h₁ (e.symm A) ≠ h₂ (e.symm A)) := by
+    rw [hammingDist]
+    exact card_bij (fun x _ => e x) (fun x hx => by simpa using hx)
+      (fun _ _ _ _ h => e.injective h)
+      (fun A hA => ⟨e.symm A, by simpa using hA, e.apply_symm_apply A⟩)
+  have hbf : hammingDist f (fun _ => false) = #ℬ := by
+    rw [hcard_eq]; exact congrArg card (filter_congr fun A _ => by cases f (e.symm A) <;> simp)
+  have hbt : (hammingDist f (fun _ => true) : ℝ) = (2 : ℝ) ^ Fintype.card ι - (#ℬ : ℝ) := by
+    have hsum : hammingDist f (fun _ => false) + hammingDist f (fun _ => true) =
+        2 ^ Fintype.card ι := by
+      have h := hammingDist_false_div_add_hammingDist_true_div f
+      have hpos : (0 : ℝ) < (2 : ℝ) ^ Fintype.card ι := by positivity
+      exact_mod_cast (by field_simp at h; linarith :
+        (hammingDist f (fun _ => false) : ℝ) + hammingDist f (fun _ => true) =
+          (2 : ℝ) ^ Fintype.card ι)
+    have hcast : (#ℬ : ℝ) + (hammingDist f (fun _ => true) : ℝ) = (2 : ℝ) ^ Fintype.card ι := by
+      exact_mod_cast hbf ▸ hsum
+    linarith
+  have hfg_nat : hammingDist f g + 2 * #(𝒜 ∩ ℬ) = #𝒜 + #ℬ := by
+    have hfilt : (univ.filter fun A : Finset ι => f (e.symm A) ≠ g (e.symm A)) =
+        (𝒜 \ ℬ) ∪ (ℬ \ 𝒜) := by
+      ext A
+      simp only [𝒜, ℬ, mem_filter, mem_univ, true_and, mem_union, mem_sdiff]
+      cases f (e.symm A) <;> cases g (e.symm A) <;> simp
+    rw [hcard_eq, hfilt]
+    finset_card
+  have hfg : (hammingDist f g : ℝ) = (#𝒜 : ℝ) + (#ℬ : ℝ) - 2 * (#(𝒜 ∩ ℬ) : ℝ) := by
+    have : (hammingDist f g : ℝ) + 2 * (#(𝒜 ∩ ℬ) : ℝ) = (#𝒜 : ℝ) + (#ℬ : ℝ) := by
+      exact_mod_cast hfg_nat
+    linarith
+  have h𝒜_le : (#𝒜 : ℝ) ≤ (2 : ℝ) ^ Fintype.card ι := by
+    have : #𝒜 ≤ 2 ^ Fintype.card ι := by simpa [Fintype.card_finset] using 𝒜.card_le_univ
+    exact_mod_cast this
+  rw [hbf, hbt, hfg, min_div_div_right (by positivity)]
+  refine div_le_div_of_nonneg_right ?_ (by positivity)
+  nlinarith [hhk, min_le_left (#ℬ : ℝ) ((2 : ℝ) ^ Fintype.card ι - #ℬ),
+    min_le_right (#ℬ : ℝ) ((2 : ℝ) ^ Fintype.card ι - #ℬ)]
 
 /-- **Bipartite monotone–antimonotone distance to monotonicity** [KhotMinzerSafra2018]: if
 `f : (ι₁ ⊕ ι₂ → Bool) → Bool` is monotone in `ι₁` for every fixed `y` and antitone in `ι₂` for
@@ -1658,7 +1522,7 @@ theorem relDistMonotone_bipartite_eq {ι₁ ι₂ : Type*} [Fintype ι₁] [Deci
     (hammingDist (fun y => f (Sum.elim x y)) (fun _ => false) : ℝ) / 2 ^ Fintype.card ι₂
   have hp_eq (x : ι₁ → Bool) : p x = 𝔼 y, if f (Sum.elim x y) = true then (1 : ℝ) else 0 := by
     dsimp only [p]
-    rw [relDist_eq_expect_ne]
+    rw [hammingDist_div_two_pow_eq_expect]
     exact expect_congr rfl fun y _ => by cases f (Sum.elim x y) <;> simp
   have hp_mono : Monotone p := fun x₁ x₂ hx => by
     rw [hp_eq, hp_eq]
@@ -1681,7 +1545,7 @@ theorem relDistMonotone_bipartite_eq {ι₁ ι₂ : Type*} [Fintype ι₁] [Deci
       · rw [decide_eq_true h1, decide_eq_true (h1.trans hp12)]
       · rw [decide_eq_false h1]; exact Bool.false_le _
     refine (le_relDistMonotone_iff.mp le_rfl gStar hgStar).trans_eq ?_
-    rw [relDist_eq_expect_ne, Fintype.expect_sumElim]
+    rw [hammingDist_div_two_pow_eq_expect, Fintype.expect_sumElim]
     refine expect_congr rfl fun x _ => ?_
     have hsum := hammingDist_false_div_add_hammingDist_true_div fun y => f (Sum.elim x y)
     have h1mp : (hammingDist (fun y => f (Sum.elim x y)) (fun _ => true) : ℝ) /
@@ -1689,51 +1553,19 @@ theorem relDistMonotone_bipartite_eq {ι₁ ι₂ : Type*} [Fintype ι₁] [Deci
     by_cases hx : 1 / 2 ≤ p x
     · have hg (y : ι₂ → Bool) : gStar (Sum.elim x y) = true := decide_eq_true hx
       simp_rw [hg]
-      rw [← relDist_eq_expect_ne (fun y => f (Sum.elim x y)) (fun _ => true), h1mp,
+      rw [← hammingDist_div_two_pow_eq_expect (fun y => f (Sum.elim x y)) (fun _ => true), h1mp,
         min_eq_right (by linarith : 1 - p x ≤ p x)]
     · have hg (y : ι₂ → Bool) : gStar (Sum.elim x y) = false := decide_eq_false hx
       simp_rw [hg]
-      rw [← relDist_eq_expect_ne (fun y => f (Sum.elim x y)) (fun _ => false), h1mp,
+      rw [← hammingDist_div_two_pow_eq_expect (fun y => f (Sum.elim x y)) (fun _ => false), h1mp,
         min_eq_left (by linarith : p x ≤ 1 - p x)]
   · refine le_relDistMonotone_iff.mpr fun g hg => ?_
-    rw [relDist_eq_expect_ne, Fintype.expect_sumElim]
+    rw [hammingDist_div_two_pow_eq_expect, Fintype.expect_sumElim]
     refine expect_le_expect fun x _ => ?_
-    rw [← relDist_eq_expect_ne]
+    rw [← hammingDist_div_two_pow_eq_expect]
     exact min_le_relDist_of_antitone_of_monotone (hanti x) fun y₁ y₂ hy =>
       hg (Sum.forall.mpr ⟨fun _ => le_rfl, fun j => hy j⟩)
 
-/-- **Bipartite variance corollary of the directed Talagrand inequality**: for
-`f : (ι₁ ⊕ ι₂ → Bool) → Bool` monotone in `ι₁` and antitone in `ι₂`,
-`𝔼_x Var_y[(-1)^{f(x, y)}] ≤ 1280 𝔼_z √(#{i | z ∈ violatedEdges f i})`. -/
-theorem expect_expect_sub_expect_sq_signVal_le_directed_talagrand_bipartite
-    {ι₁ ι₂ : Type*} [Fintype ι₁] [DecidableEq ι₁] [Fintype ι₂] [DecidableEq ι₂]
-    {f : (ι₁ ⊕ ι₂ → Bool) → Bool}
-    (hmono : ∀ y : ι₂ → Bool, Monotone fun x : ι₁ → Bool => f (Sum.elim x y))
-    (hanti : ∀ x : ι₁ → Bool, Antitone fun y : ι₂ → Bool => f (Sum.elim x y)) :
-    (𝔼 x : ι₁ → Bool, 𝔼 y : ι₂ → Bool,
-      (signVal (f (Sum.elim x y)) - 𝔼 y', signVal (f (Sum.elim x y'))) ^ 2) ≤
-      1280 * 𝔼 z, √(#{i : ι₁ ⊕ ι₂ | z ∈ violatedEdges f i} : ℝ) := by
-  have h1 : (𝔼 x : ι₁ → Bool, 𝔼 y : ι₂ → Bool,
-        (signVal (f (Sum.elim x y)) - 𝔼 y', signVal (f (Sum.elim x y'))) ^ 2) ≤
-      4 * relDistMonotone f := by
-    rw [relDistMonotone_bipartite_eq hmono hanti, mul_expect]
-    exact expect_le_expect fun x _ => expect_sub_expect_sq_signVal_le_four_mul_min _
-  linarith [relDistMonotone_le_three_hundred_twenty_mul_expect_sqrt_violatedEdges f]
-
-/-- **Antitone variance corollary of the directed Talagrand inequality**: for any antitone Boolean
-function `f : (ι → Bool) → Bool`,
-`Var[(-1)^f] ≤ 1280 𝔼_x √(#{i | x ∈ violatedEdges f i})`. -/
-theorem expect_sub_expect_sq_signVal_le_directed_talagrand_of_antitone
-    {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → Bool) → Bool} (hf : Antitone f) :
-    (𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2) ≤
-      1280 * 𝔼 x, √(#{i : ι | x ∈ violatedEdges f i} : ℝ) := by
-  have hle : (𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2) ≤ 4 * relDistMonotone f := by
-    have hmin : min ((hammingDist f (fun _ => false) : ℝ) / 2 ^ Fintype.card ι)
-        ((hammingDist f (fun _ => true) : ℝ) / 2 ^ Fintype.card ι) ≤ relDistMonotone f :=
-      le_relDistMonotone_iff.mpr fun _ hg => min_le_relDist_of_antitone_of_monotone hf hg
-    linarith [expect_sub_expect_sq_signVal_le_four_mul_min f]
-  linarith [relDistMonotone_le_three_hundred_twenty_mul_expect_sqrt_violatedEdges f]
-
-end BipartiteAndAntitone
+end BipartiteDistance
 
 end Cslib.BitString
