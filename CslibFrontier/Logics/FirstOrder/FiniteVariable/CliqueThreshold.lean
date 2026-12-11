@@ -1135,7 +1135,7 @@ private def apexSet (n s e : ℕ) : Finset (Fin n) :=
 
 private theorem card_apexSet {k n s e : ℕ} (hn : s + 2 * e + (k - 2) = n) :
     #(apexSet n s e) = k - 2 := by
-  rw [apexSet, Fin.card_filter_le_val]
+  rw [apexSet, Cslib.ForMathlib.Fin.card_filter_le_val]
   omega
 
 private def mkApexClique {k n s e : ℕ} (hn : s + 2 * e + (k - 2) = n) (j : Fin e) :
