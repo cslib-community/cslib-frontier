@@ -498,8 +498,8 @@ private meta structure PlainRuleCache where
   so complementary safe and unsafe decomposition rules do not repeat the same local-call probe. -/
   localCalls : Option (IO.Ref (Std.HashMap (MVarId × Expr × Array Expr) Bool)) := none
   /-- Whether `certifiedProgramConstants` should fold certified non-upstream program definitions
-  during this attempt (disabled on `evalPolytime`'s completeness retry). -/
-  guardCertifiedPrograms : Bool := true
+  during this attempt; enabled only by callers that pair folding with a completeness retry. -/
+  guardCertifiedPrograms : Bool := false
   /-- Set to `true` whenever `certifiedProgramConstants` folds at least one program definition,
   so `evalPolytime` retries without program folding only when the guard actually took effect. -/
   blockedAnyProgram : Option (IO.Ref Bool) := none
@@ -721,9 +721,10 @@ private meta def getPlainFunPropTables : MetaM (GeneralTheorems × Option FunPro
 
 open Lean Meta in
 /-- Whether `name` cannot reduce further under `whnfR` (neither reducible nor a matcher, recursor,
-or projection function). -/
+auxiliary recursor, quotient eliminator, or projection function). -/
 private meta def isRigidHead (env : Environment) (name : Name) : MetaM Bool := do
   return !(← isReducible name) && !isMatcherCore env name && !isRecCore env name &&
+    !isAuxRecursor env name && !(env.find? name matches some (.quotInfo _)) &&
     !env.isProjectionFn name
 
 open Lean Meta in
@@ -997,8 +998,7 @@ from unfolding large certified program bodies while keeping `Function.comp`, `Na
 `Environment.synthCache`. -/
 private meta def certifiedProgramConstants (target : Expr) : MetaM (Array Name) := do
   let env ← getEnv
-  if let some state := rawPremiseCache.getState env then
-    if !state.guardCertifiedPrograms then return #[]
+  unless (rawPremiseCache.getState env).any (·.guardCertifiedPrograms) do return #[]
   let fnThms := (functionTheoremsExt.getState env).theorems
   let mut localHeads : Std.HashSet Name := {}
   for decl in ← getLCtx do
@@ -1041,15 +1041,6 @@ private meta def funPropWithPlainBoundaryCore (maxSteps : Nat)
       let disch : Expr → MetaM (Option Expr) := fun e => do
         if let some fvarId ← withReducible <| findLocalDeclWithType? e then
           return some (mkFVar fvarId)
-        let mayMatch ← mkLocalHypFilter e false
-        if let some decl ← (← getLCtx).findDeclRevM? fun decl => do
-            if ← mayMatch decl then
-              let saved ← saveState
-              if ← isDefEq decl.type e then
-                return some decl
-              saved.restore
-            return none then
-          return some decl.toExpr
         if let some val := e.getOptParamDefault? then
           return some val
         if e.isAutoParam then
@@ -1580,10 +1571,12 @@ specialization), retry once with only primitive encodings folded. -/
   withMainContext do prepareCertificateGoal hints
   let runAttempt (guardPrograms : Bool) (blockedRef? : Option (IO.Ref Bool)) : TacticM Unit :=
     Internal.withFailureHint "polytime" do
+      let localCalls ← IO.mkRef {}
       let env ← getEnv
       let env := match rawPremiseCache.getState env with
         | some state =>
           rawPremiseCache.setState env (some { state with
+            localCalls := some localCalls
             guardCertifiedPrograms := guardPrograms
             blockedAnyProgram := blockedRef? })
         | none => env
