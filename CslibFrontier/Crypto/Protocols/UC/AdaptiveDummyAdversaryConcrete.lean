@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Exact call budgets and minimal simulation budget for the adaptive dummy adversary
@@ -434,15 +436,6 @@ iff `i` was absent before and present afterwards. -/
     let s₂ : Finset (Fin n) ← ProbOracleComp.query (Sum.inl AdaptivePartyQ.status)
     pure (decide (i ∉ s₁) && decide (i ∈ s₂))
 
-/-- A closed program sampling `p` and then returning `b` with certainty on every sample returns `b`
-with certainty. -/
-private theorem closeEval_sample_bind_eq_pure {α β : Type} (p : ProbComp α)
-    (k : α → ProbOracleComp OracleSpec.empty β) (b : β)
-    (h : ∀ a, Machine.closeEval (k a) = PMF.pure b) :
-    Machine.closeEval (ProbOracleComp.sample p >>= k) = PMF.pure b := by
-  rw [Machine.closeEval_bind, Machine.closeEval_sample]
-  simp only [h, PMF.bind_const]
-
 private theorem closeEval_runFrom_corruptProbe (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ) (C : Finset (Fin n)) (i : Fin n)
     (z : List Bool) (s : AdaptiveRouterState (P.machine κ).State View n) :
@@ -453,8 +446,7 @@ private theorem closeEval_runFrom_corruptProbe (mode : CorruptionMode)
   have hst : ∀ s : AdaptiveRouterState (P.machine κ).State View n,
       ((adaptiveRouter mode P κ C).handle (.inl .status)).run s = pure (s.corrupted, s) :=
     fun _ => rfl
-  erw [Machine.runFrom_bind, Machine.runFrom_query, hst, pure_bind, Machine.runFrom_bind,
-    Machine.runFrom_query]
+  uc_norm [hst]
   cases mode with
   | static =>
     have hco : ((adaptiveRouter .static P κ C).handle (.inr (.corrupt i))).run s =
@@ -464,17 +456,24 @@ private theorem closeEval_runFrom_corruptProbe (mode : CorruptionMode)
         pure (AdaptiveNetR.corrupt (some (P.corruptionReport κ i s)), s)
         else pure (.corrupt none, s)) = _
       split_ifs <;> rfl
-    erw [hco, pure_bind, Machine.runFrom_bind, Machine.runFrom_query, hst, pure_bind,
-      Machine.runFrom_pure, map_pure, Machine.closeEval_pure]
+    uc_norm [hco, hst]
     simp
   | adaptive =>
     let s' : AdaptiveRouterState (P.machine κ).State View n := if i ∈ s.corrupted then s else
       { inner := P.onCorrupt κ i s.inner, corrupted := insert i s.corrupted, trace := s.trace }
     have hco : ((adaptiveRouter .adaptive P κ C).handle (.inr (.corrupt i))).run s =
         pure (AdaptiveNetR.corrupt (some (P.corruptionReport κ i s')), s') := rfl
-    erw [hco, pure_bind, Machine.runFrom_bind, Machine.runFrom_query, hst, pure_bind,
-      Machine.runFrom_pure, map_pure, Machine.closeEval_pure]
+    uc_norm [hco, hst]
     by_cases hi : i ∈ s.corrupted <;> simp [s', hi]
+
+/-- Against the adaptive dummy adversary, `corruptProbeEnv i` accepts with probability `1` in
+`.adaptive` mode when `i ∉ C₀ κ`, and with probability `0` otherwise, for every protocol `P`. -/
+private theorem closeEval_sample_bind_eq_pure {α β : Type} (p : ProbComp α)
+    (k : α → ProbOracleComp OracleSpec.empty β) (b : β)
+    (h : ∀ a, Machine.closeEval (k a) = PMF.pure b) :
+    Machine.closeEval (ProbOracleComp.sample p >>= k) = PMF.pure b := by
+  rw [Machine.closeEval_bind, Machine.closeEval_sample]
+  simp only [h, PMF.bind_const]
 
 /-- Against the adaptive dummy adversary, `corruptProbeEnv i` accepts with probability `1` in
 `.adaptive` mode when `i ∉ C₀ κ`, and with probability `0` otherwise, for every protocol `P`. -/
@@ -505,35 +504,42 @@ theorem eval_adaptiveExec_corruptProbe_of_isBounded_zero (mode : CorruptionMode)
   obtain ⟨⟨r, sA'⟩, hq⟩ := exists_eq_pure_of_isQueryBounded_zero (hS.2 (.corrupt i) sA)
   let R := adaptiveRouter mode Q κ (S.initial κ)
   let L := liftAdaptiveAdversary (n := n) (In := In) (Out := Out) (S.machine κ)
-  have hst : ∀ (a : L.State) (s : R.State),
-      ((L.comp R).handle (.inl .status)).run (a, s) = pure (s.corrupted, (a, s)) := by
+  have hst : ∀ (a : (S.machine κ).State) (s : (adaptiveRouter mode Q κ (S.initial κ)).State),
+      (((liftAdaptiveAdversary (n := n) (In := In) (Out := Out) (S.machine κ)).comp
+        (adaptiveRouter mode Q κ (S.initial κ))).handle (.inl .status)).run (a, s) =
+        pure (s.corrupted, (a, s)) := by
     intro a s
     simp only [Machine.comp, StateT.run]
-    change Equiv.prodAssoc _ _ _ <$> R.runFrom
+    change Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode Q κ (S.initial κ)).runFrom
       ((fun x => (x, a)) <$> ProbOracleComp.query (Sum.inl AdaptivePartyQ.status)) s = _
-    erw [Machine.runFrom_map, Machine.runFrom_query]
-    rfl
-  have hco : ∀ s : R.State,
-      ((L.comp R).handle (.inr (.corrupt i))).run (sA, s) = pure (r, (sA', s)) := by
+    uc_norm
+  have hco : ∀ s : (adaptiveRouter mode Q κ (S.initial κ)).State,
+      (((liftAdaptiveAdversary (n := n) (In := In) (Out := Out) (S.machine κ)).comp
+        (adaptiveRouter mode Q κ (S.initial κ))).handle (.inr (.corrupt i))).run (sA, s) =
+        pure (r, (sA', s)) := by
     intro s
     simp only [Machine.comp, StateT.run]
-    change Equiv.prodAssoc _ _ _ <$> R.runFrom
+    change Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode Q κ (S.initial κ)).runFrom
       (Machine.liftRightProgram _ (((S.machine κ).handle (.corrupt i)).run sA)) s = _
     rw [hq]
-    erw [Machine.liftRightProgram_pure, Machine.runFrom_pure]
-    rfl
+    uc_norm
   have hinit : (L.comp R).init = (fun sP => (sA, sP)) <$> R.init := by
     change (do let sP ← R.init; let a ← (S.machine κ).init; pure (a, sP)) = _
     simp only [hA, pure_bind, map_eq_bind_pure_comp, Function.comp_def]
   rw [adaptiveExec, adaptiveExecMachine]
   simp only [Machine.run, Machine.link]
   change Machine.closeEval _ = _
-  erw [hinit, ProbOracleComp.sample_map, bind_map_left]
-  refine closeEval_sample_bind_eq_pure _ _ _ fun sP => ?_
+  rw [hinit]
+  uc_norm
+  drop_uniform with sP
   dsimp only [corruptProbeEnv]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, hst, pure_bind, Machine.runFrom_bind,
-    Machine.runFrom_query, hco, pure_bind, Machine.runFrom_bind, Machine.runFrom_query, hst,
-    pure_bind, Machine.runFrom_pure, map_pure, Machine.closeEval_pure]
+  uc_norm
+  erw [hst]
+  uc_norm
+  erw [hco]
+  uc_norm
+  erw [hst]
+  uc_norm
   simp
 
 /-- `corruptProbeEnv i` makes three calls on every path. -/
