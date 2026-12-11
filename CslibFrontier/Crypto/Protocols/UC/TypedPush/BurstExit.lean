@@ -202,6 +202,7 @@ theorem subExitsWithin_succ_of_not_mem_halted {Sub : Type} [DecidableEq Sub]
           | .toNode dst q heq =>
             SubExitsWithin sub Wsub Inv k ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs' := by
   simp only [SubExitsWithin, SubExitsUntil, hh, Bool.false_eq_true, ↓reduceIte]
+  rfl
 
 end SubsystemBoundary
 

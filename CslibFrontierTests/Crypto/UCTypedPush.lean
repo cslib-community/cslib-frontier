@@ -774,20 +774,20 @@ example (b : Bool) :
   · intro h4
     have h3 := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h4)
       (.emit true b) false (by
-        simp only [pairSubComp, oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff])
+        simp only [pairSubComp, oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
     have h2 := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h3)
       (.emit false b) () (by
-        simp only [pairSubComp, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff])
+        simp only [pairSubComp, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
     have h1' := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h2)
       (.emit true (!b)) true (by
-        simp only [pairSubComp, oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff])
+        simp only [pairSubComp, oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
     have h0 := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h1')
       (.emit false (!b)) () (by
-        simp only [pairSubComp, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff])
+        simp only [pairSubComp, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
     exact (subExitsWithin_zero _ _ _ _ _).mp h0
   · exact (subExitsWithin_zero _ _ _ _ _).mp
 
