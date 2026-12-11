@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.StochasticDomination.Basic
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Analysis.Convex.Combination
-import Mathlib.Analysis.Convex.Topology
-import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Tactic.Linarith
 
 /-!
