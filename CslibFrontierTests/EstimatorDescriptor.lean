@@ -3616,6 +3616,78 @@ example :
       (sys.par ((underflow, waiting), ())).2 = some none := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+  ForwardTerminal ForwardTerminal.ContributionStack in
+-- The combined scheduler installs both roots and the restoring parent controller.
+-- An older primary arithmetic frame does not hide the weighted copy's owner.
+example :
+    let descriptor := copyActionDescriptor.toNat 2 2
+    let ctx : Context 3 := ⟨11, copyActionParams.roof,
+      some ⟨copyActionTask, env, ⟨3, 0, descriptor⟩⟩⟩
+    let invocation : Invocation 3 3 := ⟨ctx, .row .enter, none, .test, [], 3⟩
+    let i : Parameters 3 3 :=
+      ⟨invocation, operandRoute 9 true 7, some ⟨0, descriptor, 9⟩, none⟩
+    let expr : NumExpr RowOutputInput := .leaf .first
+    let layout := RowOutputStack.ValueOperand.rowLayout expr 3
+    let base := operandTestBase expr i
+    let motion : RowOutputStack.ValueOperand.CopyMotion encNat (OrdinalStack.encReply 3) :=
+      { cursor := id
+        reply := fun (_, moved) => (.inl moved.1, moved.2)
+        cursor_space := budget_id (.refl _)
+        reply_space :=
+          let moved := snd encNat encCopyMove
+          budget_prod (budget_sumInl moved.fst') moved.snd' }
+    let encode (d : Dig) : OrdinalStack.Reply 3 := .inr (.inr (.inr d))
+    let encodeSpace : ComputableInSpace encode encDig (OrdinalStack.encReply 3)
+        (fun x => (encDig x).length) :=
+      budget_sumInr (budget_sumInr (budget_sumInr (budget_id (.refl _))))
+    let decode : OrdinalStack.Reply 3 → CopyParentRead.Answer Dig :=
+      Sum.elim Sum.inl (Sum.elim (fun _ => .inl false) (Sum.elim (fun _ => .inl false) Sum.inr))
+    let decodeSpace : ComputableInSpace decode (OrdinalStack.encReply 3)
+        (encFinite (CopyParentRead.Answer Dig)) (fun x => (OrdinalStack.encReply 3 x).length) :=
+      let reject : CopyParentRead.Answer Dig := .inl false
+      sumElim (of_finite Sum.inl)
+        (sumElim (budget_const reject) (sumElim (budget_const reject) (of_finite Sum.inr)))
+    let weightedExpr := copyWeightedExpr false 3
+    let cap := 7 + weightedExpr.height * NumExpr.gapBound weightedExpr
+    let sys := RowOutputStack.ValueOperand.withCopySchedules
+      base layout copyActionParams 3 0 2 32 id (budget_id (.refl _)) (fun _ => cap)
+      (budget_const cap) (fun _ => none) (budget_const none) encode encodeSpace decode decodeSpace
+      (fun _ => .inr (.inl (.inl false))) (budget_const _) motion
+    let request := RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3)
+    let lift (q : request) : (request ⊕ Option (copyWeightedExpr true 3).RelativeOperandCall) ⊕
+        Option (copyWeightedExpr false 3).RelativeOperandCall := .inl (.inl q)
+    let copyEntry := lift (.inr (.inl (.inl true)))
+    let primary := lift (RowOutputStack.ValueOperand.copyNumericRoot true)
+    let weighted := lift (RowOutputStack.ValueOperand.copyNumericRoot false)
+    let action a := lift (RowOutputStack.ValueOperand.copyAction a)
+    let operand := lift (.inl (.inl (.inr (.inr (operandRoute 9 true 7)))))
+    let openParent := sys.body (((((copyEntry, none), none), [(operand, none)]), 5), ())
+    let enter := sys.body (((((action .enter, none), none),
+      [(copyEntry, none), (operand, none)]), 5), ())
+    let read := sys.body (((((action .read, none), none),
+      [(copyEntry, none), (operand, none)]), 1), ())
+    let restore := sys.body (((((action .restore, none), none),
+      [(copyEntry, none), (operand, none)]), 1), ())
+    let waiting : List sys.Frame :=
+      [(action .read, none), (copyEntry, none), (.inl (.inr none), none), (operand, none)]
+    (sys.kind primary).isSome = true ∧ (sys.kind weighted).isSome = true ∧
+      openParent.1.elim (fun next => some next.2.1) (fun _ => none) = some (action .enter) ∧
+      enter.2 = 1 ∧ restore.2 = 5 ∧
+      read.1.elim (fun next => some next.2.1) (fun _ => none) = some weighted ∧
+      (sys.par ((weighted, waiting), ())).2.isSome = true := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  let e := copyWeightedExpr false 3
+  have room (q : CopyValueRead 3) (symbol : q.symbol = 1) (place : q.place = 7) :
+      (RowOutputStack.ValueOperand.copyReadReplay false 3 (7 + e.height * NumExpr.gapBound e)
+        (some q) []).isSome = true := by
+    have allowed : decide (q.symbol = 0) = false ∧
+        q.place + e.height * NumExpr.gapBound e ≤ 7 + e.height * NumExpr.gapBound e :=
+      ⟨by rw [symbol]; rfl, by rw [place]⟩
+    simp only [RowOutputStack.ValueOperand.copyReadReplay, Option.bind_some, e, ite_eq_left allowed,
+      Option.isSome_some]
+  exact room _ rfl rfl
+
 open NumExpr ForwardTerminal.ContributionStack in
 -- A weighted copy replays a forward displacement into the copied row leaf.
 -- A tag for the root in the same operand slot is rejected.

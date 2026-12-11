@@ -20263,6 +20263,43 @@ private def scoredCopyMotion :
     exact budget_prod (budget_sumInl (budget_sumInr (budget_sumInl moved.fst')))
       (budget_prod live.fst' (budget_prod moved.snd' live.snd'.snd'))
 
+private abbrev scoredCopyReplyEnc := encTerminalReply (ScoreStack.encReply K capacity) K
+
+private def scoredCopyAnswer : SharedGraphReply → CopyParentRead.Answer Dig
+  | .inl (.inr (.inl b)) => .inl b
+  | .inl (.inl (.inr (.inr (.inr (.inr d))))) => .inr d
+  | _ => .inl false
+
+private theorem scoredCopyAnswer_space :
+    ComputableInSpace (scoredCopyAnswer (K := K) (capacity := capacity))
+      scoredCopyReplyEnc (encFinite (CopyParentRead.Answer Dig))
+      fun x => (scoredCopyReplyEnc x).length := by
+  let out := encFinite (CopyParentRead.Answer Dig)
+  let fallback : CopyParentRead.Answer Dig := .inl false
+  let digit := of_finite (encIn := encDig) (encB := out)
+    (Sum.inr : Dig → CopyParentRead.Answer Dig)
+  let guard := of_finite (encIn := encBool) (encB := out)
+    (Sum.inl : Bool → CopyParentRead.Answer Dig)
+  let forward := sumElim
+    (budget_const fallback (encIn := encFinite (DescriptorTerminal.Reply capacity))) digit
+  let ordinal := sumElim (budget_const fallback (encIn := encBool))
+    (sumElim (budget_const fallback (encIn := encOption encNat)) forward)
+  let score := sumElim (budget_const fallback (encIn := ScoreStack.encTourReply K)) ordinal
+  let motion := sumElim guard (budget_const fallback (encIn := encMotionPayload K))
+  refine (sumElim (sumElim score motion)
+    (budget_const fallback (encIn := encTerminalAnswer K))).of_enc_eq ?_
+  rintro (((tour | (selected | ordinal | (terminal | digit))) | (guard | motion)) | contour)
+    <;> rfl
+
+private def scoredCopyDigit (d : Dig) : SharedGraphReply :=
+  .inl (.inl (.inr (.inr (.inr (.inr d)))))
+
+private theorem scoredCopyDigit_space :
+    ComputableInSpace (scoredCopyDigit (K := K) (capacity := capacity)) encDig
+      scoredCopyReplyEnc fun x => (encDig x).length :=
+  budget_sumInl (budget_sumInl (budget_sumInr (budget_sumInr (budget_sumInr
+    (budget_sumInr (budget_id (.refl _)))))))
+
 /-- Enter single-port numeric children on the same evaluator as the score tours
 and paired motion. Every nested child replays the selected descriptor's row. -/
 noncomputable def scoredTerminalSharedWithOperands :=
@@ -20272,6 +20309,28 @@ noncomputable def scoredTerminalSharedWithOperands :=
       TerminalParameters.ordinary)
     (scoredOperandArithmetic_space e readArithmetic readArithmeticSpace)
     (motion := some (scoredCopyMotion (K := K) (capacity := capacity)))
+
+/-- The scored evaluator with the restoring copy parent controller and both
+copy arithmetic variants installed. Row value requests reuse its native
+numeric controller. The supplied route addresses source-detector reads. -/
+noncomputable def scoredTerminalSharedWithCopies
+    (detector : VecCallData × ℕ → RowOutputStack.ValueOperand.Call SharedGraphCall)
+    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat)
+      (RowOutputStack.ValueOperand.encCall sharedGraphEnc)
+      fun x => (encPair encVecCallData encNat x).length) :=
+  let out := encOption encDig
+  let extract : CopyParentRead.Answer Dig → Option Dig := Sum.elim (fun _ => none) some
+  let extractSpace : ComputableInSpace extract (encFinite (CopyParentRead.Answer Dig)) out
+      fun x => (encFinite (CopyParentRead.Answer Dig) x).length := of_finite extract
+  RowOutputStack.ValueOperand.withCopySchedules sharedTerminal
+    (scoredOperandLayout (e := e) (K := K) (capacity := capacity)) p rounds l N rate
+    (readArithmetic ∘ Prod.snd ∘ Prod.snd ∘ Prod.fst ∘ Prod.snd ∘ Prod.fst ∘
+      TerminalParameters.ordinary)
+    (scoredOperandArithmetic_space e readArithmetic readArithmeticSpace)
+    numericCap numericCapSpace (extract ∘ scoredCopyAnswer)
+    (budget_comp_linear (g := extract) extractSpace scoredCopyAnswer_space)
+    scoredCopyDigit scoredCopyDigit_space scoredCopyAnswer scoredCopyAnswer_space
+    detector detectorSpace (scoredCopyMotion (K := K) (capacity := capacity))
 
 end ScoredValueOperands
 

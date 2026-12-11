@@ -3209,6 +3209,22 @@ private theorem hostTrace_space {Z : Type} (ez : Z ↪ List Bool) :
   exact ProcSystem.projectRequests_space (hostRequest primary rounds) idle
     (none : Option (Σ k, (P.proc k).Z)) (hostRequest_space primary rounds)
 
+-- A second schedule projects the first schedule's frames back to their
+-- ordinary host requests before recovering its own copy owner.
+private def hostWaiting {Z : Type} (waiting : List (Req × Z)) : List P.Frame :=
+  (hostTrace primary rounds P idle (.inl idle, waiting)).2
+
+private theorem hostWaiting_space {Z : Type} (ez : Z ↪ List Bool) :
+    let _ := P.finite
+    let enc := encList (encPair er ez)
+    ComputableInSpace (hostWaiting primary rounds P idle) enc (encList P.encFrame)
+      fun x => (enc x).length := by
+  let _ := P.finite
+  let enc := encList (encPair er ez)
+  have trace := budget_comp_linear (hostTrace_space primary rounds P idle ez).snd'
+    (budget_prod (budget_const (encIn := enc) (Sum.inl idle : Req)) (budget_id (.refl _)))
+  exact trace.of_enc_eq fun _ => rfl
+
 -- Boolean flag indicates that the numeric request has a matching root.
 private def numericTrace {Z : Type} (trace : Req × List (Req × Z)) :
     Bool × (List P.Frame × List (Option (expr).RelativeOperandCall)) :=
@@ -3603,6 +3619,78 @@ theorem withCopySchedule_row_leaf_runsTo (primary : Bool) (cap : α → ℕ)
     n isLeaf (params, state) hnode (.inl row, place) selected oracle s
   simpa only [withCopySchedule, copyLowerRoute, howner, hread, Sum.elim_inl,
     Option.bind_some, Option.map_some, Option.getD_some] using ran
+
+/-- Use separate arithmetic tags for the primary and weighted expressions on
+one evaluator. Both issue ordinary lower calls. When an inner copy starts, its
+configuration sees its own owner through the same ordinary request projection
+used by the value operand dispatcher. -/
+noncomputable def withCopySchedules (cap : α → ℕ)
+    (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
+    (decode : B → Option Dig)
+    (decodeSpace : ComputableInSpace decode eb (encOption encDig) fun x => (eb x).length)
+    (encode : Dig → B)
+    (encodeSpace : ComputableInSpace encode encDig eb fun x => (encDig x).length)
+    (decodeParent : B → CopyParentRead.Answer Dig)
+    (parentSpace : ComputableInSpace decodeParent eb (encFinite (CopyParentRead.Answer Dig))
+      fun x => (eb x).length)
+    (detector : VecCallData × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
+      fun x => (encPair encVecCallData encNat x).length)
+    (copyMotion : CopyMotion es eb) := by
+  let host := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic
+    (copyEnabled := true) (motion := some copyMotion)
+  let lower := copyLowerRoute p rounds l N rate arithmetic detector
+  let lowerSpace := copyLowerRoute_space p rounds l N rate arithmetic hArithmetic
+    detector detectorSpace
+  let first := CopySchedule.withSchedule true rounds (isNumericRoot true) (isNumericRoot_space true)
+    host copyLowerIdle decode decodeSpace encode encodeSpace lower lowerSpace
+    (copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic true cap)
+    (copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic true cap capSpace)
+  let _ := first.finite
+  let eq₀ := encCall eq
+  let eq₁ := CopySchedule.encRequest eq₀ true rounds
+  let label : Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall → Bool :=
+    Sum.elim (isNumericRoot false) (fun _ => false)
+  have labelSpace : ComputableInSpace label eq₁ encBool fun x => (eq₁ x).length :=
+    sumElim (isNumericRoot_space false) (budget_const false)
+  let idle₁ : Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall :=
+    .inl copyLowerIdle
+  let address := encCopyReadAddress m
+  let regs := encParameters ep
+  let firstArgs := CopySchedule.encArgs regs m true rounds
+  let call := budget_comp_linear lowerSpace
+    (budget_prod (fst firstArgs address).fst' (snd firstArgs address))
+  let waiting (frames : List first.Frame) :=
+    CopySchedule.hostWaiting true rounds host copyLowerIdle frames
+  let trail := encList (encRelativeScheduledRequest (copyWeightedExpr false rounds))
+  let enc := encPair (encList first.encFrame) trail
+  let configure := copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic false cap
+  let configureSpace := copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic
+    false cap capSpace
+  let V (x : _ × α) := (enc x.1).length + (ea x.2).length.log2
+  have cover : CoversContext enc ea V := .refl _
+  have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=
+    .of_le fun _ => Nat.le_add_left _ _
+  let reads := budget_registers cover
+  have projected := budget_comp_linear
+    (CopySchedule.hostWaiting_space true rounds host copyLowerIdle (encOption first.encZ))
+    reads.fst'
+  let both := CopySchedule.withSchedule false rounds label labelSpace first idle₁
+    decode decodeSpace encode encodeSpace
+    (fun x => .inl (lower (x.1.1, x.2))) (budget_sumInl call)
+    (fun ((frames, calls), a) => configure ((waiting frames, calls), a))
+    (budget_let (S := fun a => (ea a).length.log2)
+      (budget_prod projected reads.snd') configureSpace cover input)
+  let eu := CopySchedule.encRequest eq₁ false rounds
+  let entry₁ : Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall → Bool :=
+    Sum.elim isCopyEntry (fun _ => false)
+  let entry : (Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall) ⊕
+      Option (copyWeightedExpr false rounds).RelativeOperandCall → Bool :=
+    Sum.elim entry₁ (fun _ => false)
+  have entrySpace : ComputableInSpace entry eu encBool fun x => (eu x).length :=
+    sumElim (sumElim (isCopyEntry_space eq) (budget_const false)) (budget_const false)
+  exact CopyParentRead.withHostStack both entry entrySpace zeroDig
+    (fun action => .inl (.inl (copyAction action))) decodeParent parentSpace encode encodeSpace
 
 /-- A recognized value request that was a leaf starts the operand dispatcher. -/
 theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = true)
