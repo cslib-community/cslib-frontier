@@ -4166,6 +4166,7 @@ public import CslibFrontier.Languages.Electrical.DeviceModels
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Berman
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.Selection
 public import CslibFrontier.DataStructure.Dictionary.Memory
+public import CslibFrontier.Computability.Languages.ControlledGrammar.Parallel
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Lift
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OddCycleTransversal
 public import CslibFrontier.Computability.Complexity.CookLevin.Clauses
@@ -6343,6 +6344,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.Reduction
 public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Controller
+public import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigningPrefix
 public import CslibFrontier.Crypto.Protocols.Plonk
@@ -8745,6 +8747,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.Davenport
 public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.HybridModel
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DegreeTwo
+public import CslibFrontier.Computability.Languages.ControlledGrammar.RandomContext
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.GoldreichTwise.UnionBound
 public import CslibFrontier.Probability.BitString.Rademacher
@@ -13522,6 +13525,7 @@ public import CslibFrontier.Computability.BlumComplexity.Honesty
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature.Routed
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.HalfspacePRG.QuantileROBP
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Certificates
+public import CslibFrontier.Computability.Languages.ControlledGrammar.RegularControl
 public import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Derandomization
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Handler
