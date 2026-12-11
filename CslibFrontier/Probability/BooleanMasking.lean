@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.DitherMixture
 public import Mathlib.MeasureTheory.Integral.Prod
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Probability.Divergence.HellingerDensity
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Two-share Boolean masking of one bit under noisy leakage
