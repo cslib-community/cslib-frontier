@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact
+public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
@@ -1604,6 +1605,30 @@ private theorem oversampleDist_setup {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       hinv' hpexit (Or.inl ⟨hcz, hiz⟩) hy).1.2.1,
     oversample_loopExit_map_eq hin hiz hcz hlinv hpexit hlaw⟩
 
+/-- Exact uniformity, zero-memory access boundedness at any frontier `L`, and width-uniform
+expected target instruction bound `oversampleExpectedSteps d a` (constant in `w₂` for fixed `d` and
+`a`, scaling with `divModSteps (d + 3 * a + 1) (d + 1)`) for `oversampleCode d a` whenever `2 ≤ w₂`
+and the input bound limbs are radix-bounded (valid for every `a : ℕ`). -/
+theorem oversampleCode_execCodeDistBounded {d a w₂ L : ℕ} (hw₂ : 2 ≤ w₂)
+    {x : Data (oversampleRegs d a)} (hxb : x.Bounded w₂)
+    (hin : Bounded (radix w₂) x (oversampleIn d a)) :
+    let b := value (radix w₂) x (oversampleIn d a)
+    ∃ μ, ExecCodeDistBounded w₂ L (oversampleCode d a) x μ (oversampleExpectedSteps d a) ∧
+      (∀ y ∈ μ.support, OversamplePost d a w₂ x y) ∧
+      μ.map (oversampleOutFin d a w₂ b) = (ProbComp.unifFin b).eval := by
+  obtain ⟨z, μ_b, m_b, hz, hiz, hcz, hmb, hinv', hpexit, hpost, hlaw⟩ :=
+    oversampleDist_setup hw₂ hxb hin
+  have hsetup := ExecCodeDistBounded.of_execBounded
+    (ExecBounded.of_execWithin_regOnly (L := L) (oversampleSetupCode_isRegOnly d a) hz)
+  have hloop := ExecCodeDistBounded.loop_geometric (w := w₂) (L := L)
+    (cond := .eq (oversampleDone d a) (osZero d a)) (body := oversampleTrialCode d a) _ _
+    (by norm_num) (by norm_num)
+    (fun u hu _ => (hmb u hu).2.1 ▸
+      (ExecCodeDistBounded.of_execRandBounded (hmb u hu).1).mono_bound (Nat.zero_le L))
+    (fun u hu _ => (hmb u hu).2.2) hinv' hpexit (Or.inl ⟨hcz, hiz⟩)
+  exact ⟨Probability.PMF.loopExit _ μ_b z,
+    (hsetup.seq_pure hloop).mono (expectedSteps_le d a), hpost, hlaw⟩
+
 /-- Exact uniformity and width-uniform expected target instruction bound
 `oversampleExpectedSteps d a` (constant in `w₂` for fixed `d` and `a`, scaling with
 `divModSteps (d + 3 * a + 1) (d + 1)`) for `oversampleCode d a` whenever `2 ≤ w₂` and the input
@@ -1614,16 +1639,9 @@ theorem oversampleCode_execCodeDist {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     let b := value (radix w₂) x (oversampleIn d a)
     ∃ μ, ExecCodeDist w₂ (oversampleCode d a) x μ (oversampleExpectedSteps d a) ∧
       (∀ y ∈ μ.support, OversamplePost d a w₂ x y) ∧
-      μ.map (oversampleOutFin d a w₂ b) = (ProbComp.unifFin b).eval := by
-  obtain ⟨z, μ_b, m_b, hz, hiz, hcz, hmb, hinv', hpexit, hpost, hlaw⟩ :=
-    oversampleDist_setup hw₂ hxb hin
-  have hloop := ExecCodeDist.loop_geometric (w := w₂)
-    (cond := .eq (oversampleDone d a) (osZero d a)) (body := oversampleTrialCode d a) _ _
-    (by norm_num) (by norm_num)
-    (fun u hu _ => (hmb u hu).2.1 ▸ ExecCodeDist.of_execRand (hmb u hu).1.toExecRand)
-    (fun u hu _ => (hmb u hu).2.2) hinv' hpexit (Or.inl ⟨hcz, hiz⟩)
-  exact ⟨Probability.PMF.loopExit _ μ_b z,
-    ((ExecCodeDist.of_execWithin hz).seq_pure hloop).mono (expectedSteps_le d a), hpost, hlaw⟩
+      μ.map (oversampleOutFin d a w₂ b) = (ProbComp.unifFin b).eval :=
+  let ⟨μ, hμ, hpost, hlaw⟩ := oversampleCode_execCodeDistBounded (L := 0) hw₂ hxb hin
+  ⟨μ, hμ.toExecCodeDist, hpost, hlaw⟩
 
 /-- Resizable frontier-preserving distributional specification of `oversampleCode d a` (`2 ≤ w₂`,
 valid for every `a : ℕ`) at any frontier `x.frontier ≤ L_peak`, requiring only `x.toData.Bounded w₂`

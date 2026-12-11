@@ -96,9 +96,10 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
 
 * **Relationship to Rabin–Ben-Or (STOC 1989):** The full Rabin–Ben-Or weak secret sharing (WSS)
   protocol operates at the honest-majority threshold `n ≥ 2t + 1` using broadcast and randomized
-  information-checking (IC) vectors with tunable failure probability, and **remains open** (not
-  formalized here). This module formalizes only the deterministic `n > 3t` conditional
-  reconstruction layer for Shamir shares under a supplied dispute set `disputed`, supplied common
+  information-checking (IC) vectors with tunable failure probability, and **remains open** (tracked
+  under #5684; not formalized here). This module formalizes only the deterministic `n > 3t`
+  conditional reconstruction layer for Shamir shares under a supplied dispute set `disputed`,
+  supplied common
   broadcast `w`, supplied accusation matrix `accuse`, and assumed hypotheses (`hw`, `hquiet`,
   `hcatch`). Rabin–Ben-Or (STOC 1989) is cited below solely as background
   motivation (no local PDF was inspected, so no theorem or page locators are claimed).
