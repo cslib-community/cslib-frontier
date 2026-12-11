@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -455,6 +455,12 @@ variable {n m : ℕ} {R : Type*} [AddCommMonoid R] [PartialOrder R]
 /-- Additive bundle utility `∑ g ∈ S, W.weight i g`. -/
 @[expose] def bundleVal (i : Fin n) (S : Finset (Fin m)) : R :=
   ∑ g ∈ S, W.weight i g
+
+/-- Value of a bundle presented by its owner function, as a sum over all goods. -/
+theorem bundleVal_ofAssignment (a : Fin m → Fin n) (i j : Fin n) :
+    W.bundleVal i (BundleAllocation.ofAssignment a |>.bundle j) =
+      ∑ g, if a g = j then W.weight i g else 0 := by
+  rw [bundleVal, BundleAllocation.ofAssignment, Finset.sum_filter]
 
 @[simp] theorem bundleVal_empty (i : Fin n) : W.bundleVal i ∅ = 0 :=
   Finset.sum_empty
