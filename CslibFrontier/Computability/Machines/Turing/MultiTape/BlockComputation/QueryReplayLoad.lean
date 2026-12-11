@@ -95,21 +95,20 @@ theorem load_inSpace : ComputableInSpace (load (k := k) (Q := Q)) encArgs encCon
       (fun a : LoadArgs k Q => fun h : Fin k => a.width + a.residues (some h) % a.width)
       (encLoadArgs (k := k) (Q := Q)) (encPi encNat) (fun a => (encLoadArgs a).length) :=
     pi_linear fun _ => by space
-  let encOut := encProd encNat (encProd encNat (encProd encNat (encProd encNat
-    (encProd (encFinite (Option Q)) (encProd (encPi (Index := Fin k) encNat)
-      (encProd (encPi (Index := Fin k) (encList encNat)) (encFinite OutputSummary)))))))
-  have htuple : ComputableInSpace
-      (fun a : LoadArgs k Q => (a.inputLength, a.width, a.width,
-        inputPos a.inputLength a.width a.origin.1 a.origin.2 (a.residues none),
-        a.control, fun h => a.width + a.residues (some h) % a.width, a.cells, a.track))
-      (encLoadArgs (k := k) (Q := Q)) encOut (fun a => (encLoadArgs a).length) := by
+  have hcfg : ComputableInSpace
+      (fun a : LoadArgs k Q =>
+        (⟨a.inputLength, a.width, a.width,
+          inputPos a.inputLength a.width a.origin.1 a.origin.2 (a.residues none),
+          a.control, fun h => a.width + a.residues (some h) % a.width, a.cells, a.track⟩ :
+          Config k Q))
+      (encLoadArgs (k := k) (Q := Q)) encConfig (fun a => (encLoadArgs a).length) := by
     space [inputPos]
   have hof : ComputableInSpace
       (fun (N, b, orig, ctrl, res, tr, cells) =>
         (⟨N, b, orig, ctrl, res, tr, cells⟩ : LoadArgs k Q))
       encArgs (encLoadArgs (k := k) (Q := Q)) (fun a => (encArgs a).length) :=
     (budget_id (.refl _)).of_enc_eq fun ⟨_, _, ⟨_, _⟩, ⟨_, _, _, _⟩⟩ => rfl
-  exact (budget_comp_linear htuple hof).of_enc_eq fun ⟨_, _, ⟨_, _⟩, ⟨_, _, _, _⟩⟩ => rfl
+  exact (budget_comp_linear hcfg hof).of_enc_eq fun ⟨_, _, ⟨_, _⟩, ⟨_, _, _, _⟩⟩ => rfl
 
 end
 

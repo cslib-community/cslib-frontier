@@ -65,8 +65,8 @@ Lean axioms.
 * `Cslib.Word.flatMap_telescoping`: boundary-cancelling telescoping identity for word morphisms.
 * `Cslib.Word.reflects_append_singleton_of_isFreeSet`: telescoping morphism lift across deletion
   of a free set.
-* `Cslib.Word.isFreeSetReducible_iff_exists_reflects_ziminWord`: free-set reducibility is
-  equivalent to reflection in some Zimin word `ziminWord k`.
+* `Cslib.Word.isFreeSetReducible_iff_reflects_ziminWord`: free-set reducibility is equivalent to
+  reflection in `ziminWord w.toFinset.card`.
 * `Cslib.Word.isUnavoidable_ziminWord`: every canonical Zimin word `ziminWord k` is unavoidable.
 -/
 
@@ -761,6 +761,14 @@ theorem ziminWord_zero : ziminWord 0 = [] := by
 theorem ziminWord_succ (k : ℕ) : ziminWord (k + 1) = ziminWord k ++ [k] ++ ziminWord k := by
   rfl
 
+/-- Canonical Zimin words are nested by prefix inclusion: `ziminWord j <+: ziminWord k` whenever
+`j ≤ k`. -/
+theorem ziminWord_prefix_of_le {j k : ℕ} (h : j ≤ k) : ziminWord j <+: ziminWord k := by
+  induction h with
+  | refl => exact List.prefix_refl _
+  | @step m _ ih =>
+    exact ih.trans ⟨[m] ++ ziminWord m, by simp only [ziminWord_succ, List.append_assoc]⟩
+
 /-- Length of the `k`-th Zimin word is `2 ^ k - 1`. -/
 @[simp]
 theorem length_ziminWord (k : ℕ) : (ziminWord k).length = 2 ^ k - 1 := by
@@ -917,122 +925,150 @@ private theorem unzeroWord_ziminWord_succ (k : ℕ) :
     fun m ↦ by simp
   simp only [hstep, List.flatMap_singleton']
 
-/-- Free-set reducibility is equivalent to reflection in some Zimin word `ziminWord k`. -/
-theorem isFreeSetReducible_iff_exists_reflects_ziminWord {w : List A} :
-    IsFreeSetReducible w ↔ ∃ k : ℕ, Reflects (ziminWord k) w := by
-  constructor
-  · intro h
-    induction h with
-    | nil => exact ⟨0, reflects_nil _⟩
-    | delete_freeSet hX _ ih =>
-      rcases ih with ⟨k, hk⟩
-      exact ⟨k + 1, hX.reflects_ziminWord_succ hk⟩
-  · rintro ⟨k, hk⟩
-    induction k generalizing w with
-    | zero =>
-      have hlen := hk.length_le
-      simp only [ziminWord_zero, List.length_nil] at hlen
-      have hnil : w = [] := List.eq_nil_of_length_eq_zero (by omega)
-      subst hnil
-      exact IsFreeSetReducible.nil
-    | succ k ih =>
-      rcases hk with ⟨φ, hφ, hinf⟩
-      let X : Set A := {x : A | φ x = [0]}
-      have hpair_alt : ∀ u v : A, [u, v] <:+: w →
-          ∀ (hu : φ u ≠ []) (hv : φ v ≠ []),
-            ((φ u).getLast hu = 0 ↔ (φ v).head hv ≠ 0) := by
-        intro u v huv hu hv
-        have huv' : φ u ++ φ v <:+: ziminWord (k + 1) := by
-          have h1 : [u, v].flatMap φ <:+: w.flatMap φ := huv.flatMap φ
-          simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at h1
-          exact h1.trans hinf
-        have h2 : [(φ u).getLast hu, (φ v).head hv] <:+: ziminWord (k + 1) :=
-          (pair_getLast_head_infix hu hv).trans huv'
-        rw [ziminWord_succ_eq_flatMap] at h2
-        exact zero_alt_in_interleaved (ziminWord k) h2
-      have hX_free : IsFreeSet w X := by
-        intro x hxX y hyX hchain
-        rcases hasAlternatingChain_iff_reflTransGen.mp hchain with ⟨b, hxb, hby⟩
-        have hbw : b ∈ w := hby.subset (by simp)
-        have hyw : y ∈ w := hby.subset (by simp)
-        have hlast_zero : ∀ u : A, Relation.ReflTransGen (SameRightNeighbor w) x u →
-            (u = x ∨ (u ∈ w ∧ ∀ hu : φ u ≠ [], (φ u).getLast hu = 0)) := by
-          intro u hxu
-          induction hxu with
-          | refl => exact Or.inl rfl
-          | @tail u₁ u₂ _ hstep ihu =>
-            rcases hstep with ⟨c, hu₁c, hu₂c⟩
-            have hu₁w : u₁ ∈ w := hu₁c.subset (by simp)
-            have hu₂w : u₂ ∈ w := hu₂c.subset (by simp)
-            have hcw : c ∈ w := hu₁c.subset (by simp)
-            have hu₁_last : (φ u₁).getLast (hφ u₁ hu₁w) = 0 := by
-              rcases ihu with rfl | ⟨_, hlast⟩
-              · have hx0 : φ u₁ = [0] := hxX
-                simp [hx0]
-              · exact hlast (hφ u₁ hu₁w)
-            have hc_head : (φ c).head (hφ c hcw) ≠ 0 :=
-              (hpair_alt u₁ c hu₁c (hφ u₁ hu₁w) (hφ c hcw)).mp hu₁_last
-            have hu₂_last : (φ u₂).getLast (hφ u₂ hu₂w) = 0 :=
-              (hpair_alt u₂ c hu₂c (hφ u₂ hu₂w) (hφ c hcw)).mpr hc_head
-            exact Or.inr ⟨hu₂w, fun _ ↦ hu₂_last⟩
-        have hb_last : (φ b).getLast (hφ b hbw) = 0 := by
-          rcases hlast_zero b hxb with rfl | ⟨_, hlast⟩
-          · have hx0 : φ b = [0] := hxX
-            simp [hx0]
-          · exact hlast (hφ b hbw)
-        have hy_head : (φ y).head (hφ y hyw) ≠ 0 :=
-          (hpair_alt b y hby (hφ b hbw) (hφ y hyw)).mp hb_last
-        have hy0 : φ y = [0] := hyX
-        simp [hy0] at hy_head
-      have href_del : Reflects (ziminWord k) (deleteLetters X w) := by
-        refine ⟨fun a ↦ unzeroWord (φ a), ?_, ?_⟩
-        · intro a ha
-          rcases mem_deleteLetters.mp ha with ⟨haw, haX⟩
-          have hne := hφ a haw
-          intro hunz
-          dsimp only at hunz
-          apply haX
-          have hall0 : ∀ m ∈ φ a, m = 0 := by
-            intro m hm
-            by_contra hm0
-            have hmem : m - 1 ∈ unzeroWord (φ a) := by
-              simp only [unzeroWord, List.mem_filterMap]
-              exact ⟨m, hm, by simp [hm0]⟩
-            rw [hunz] at hmem
-            simp at hmem
-          match h_eq : φ a with
-          | [] => exact absurd h_eq hne
-          | [m₀] =>
-            have hm₀ : m₀ = 0 := hall0 m₀ (by simp [h_eq])
-            simp [X, h_eq, hm₀]
-          | m₀ :: m₁ :: ms =>
-            have h0 : m₀ = 0 := hall0 m₀ (by simp [h_eq])
-            have h1 : m₁ = 0 := hall0 m₁ (by simp [h_eq])
-            have hsub : [0, 0] <:+: ziminWord (k + 1) := by
-              have hp : [m₀, m₁] <:+: φ a := by
-                rw [h_eq]
-                exact ⟨[], ms, rfl⟩
-              have hfa : φ a <:+: w.flatMap φ := by
-                rcases List.append_of_mem haw with ⟨s₁, s₂, rfl⟩
-                exact ⟨s₁.flatMap φ, s₂.flatMap φ, by simp [List.flatMap_append, List.flatMap_cons]⟩
-              rw [h0, h1] at hp
-              exact (hp.trans hfa).trans hinf
-            rw [ziminWord_succ_eq_flatMap] at hsub
-            have halt := zero_alt_in_interleaved (ziminWord k) hsub
-            exact False.elim (halt.mp rfl rfl)
-        · have heq : (deleteLetters X w).flatMap (fun a ↦ unzeroWord (φ a)) =
-              unzeroWord (w.flatMap φ) := by
-            rw [unzeroWord, List.filterMap_flatMap]
-            classical
-            rw [flatMap_deleteLetters]
-            refine List.flatMap_congr fun a _ ↦ ?_
-            split_ifs with haX
-            · have ha0 : φ a = [0] := haX
-              rw [ha0]; rfl
-            · rfl
-          rw [heq, ← unzeroWord_ziminWord_succ]
-          exact isInfix_unzeroWord hinf
-      exact IsFreeSetReducible.delete_freeSet hX_free (ih href_del)
+/-- Every free-set-reducible pattern whose letters belong to `s : Finset A` is reflected by the
+canonical Zimin word `ziminWord s.card`. -/
+theorem IsFreeSetReducible.reflects_ziminWord_of_subset {w : List A}
+    (hfs : IsFreeSetReducible w) (s : Finset A) (hs : ∀ a ∈ w, a ∈ s) :
+    Reflects (ziminWord s.card) w := by
+  classical
+  induction hfs generalizing s with
+  | nil => exact reflects_nil _
+  | @delete_freeSet u X hX _ ih =>
+    by_cases hex : ∃ x ∈ u, x ∈ X
+    · rcases hex with ⟨x₀, hx₀u, hx₀X⟩
+      let s' := s.filter (fun a ↦ ¬ decide (a ∈ X))
+      have hs'_sub : ∀ a ∈ deleteLetters X u, a ∈ s' := by
+        intro a ha
+        rcases mem_deleteLetters.mp ha with ⟨hau, haX⟩
+        simp only [s', Finset.mem_filter, hs a hau, decide_eq_true_eq, haX, not_false_eq_true,
+          and_self]
+      have hcard_lt : s'.card < s.card := by
+        refine Finset.card_lt_card ⟨Finset.filter_subset _ s, ?_⟩
+        intro hsub
+        have hx₀s' := hsub (hs x₀ hx₀u)
+        simp only [s', Finset.mem_filter, decide_eq_true_eq, hx₀X, not_true_eq_false,
+          and_false] at hx₀s'
+      exact (hX.reflects_ziminWord_succ (ih s' hs'_sub)).of_infix
+        (ziminWord_prefix_of_le hcard_lt).isInfix
+    · push Not at hex
+      rw [deleteLetters_eq_self hex] at ih
+      exact ih s hs
+
+/-- Any pattern reflected by some canonical Zimin word `ziminWord k` is free-set-reducible. -/
+theorem Reflects.isFreeSetReducible_of_ziminWord {w : List A} {k : ℕ}
+    (hk : Reflects (ziminWord k) w) : IsFreeSetReducible w := by
+  induction k generalizing w with
+  | zero =>
+    have hlen := hk.length_le
+    simp only [ziminWord_zero, List.length_nil] at hlen
+    have hnil : w = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst hnil
+    exact IsFreeSetReducible.nil
+  | succ k ih =>
+    rcases hk with ⟨φ, hφ, hinf⟩
+    let X : Set A := {x : A | φ x = [0]}
+    have hpair_alt : ∀ u v : A, [u, v] <:+: w →
+        ∀ (hu : φ u ≠ []) (hv : φ v ≠ []),
+          ((φ u).getLast hu = 0 ↔ (φ v).head hv ≠ 0) := by
+      intro u v huv hu hv
+      have huv' : φ u ++ φ v <:+: ziminWord (k + 1) := by
+        have h1 : [u, v].flatMap φ <:+: w.flatMap φ := huv.flatMap φ
+        simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at h1
+        exact h1.trans hinf
+      have h2 : [(φ u).getLast hu, (φ v).head hv] <:+: ziminWord (k + 1) :=
+        (pair_getLast_head_infix hu hv).trans huv'
+      rw [ziminWord_succ_eq_flatMap] at h2
+      exact zero_alt_in_interleaved (ziminWord k) h2
+    have hX_free : IsFreeSet w X := by
+      intro x hxX y hyX hchain
+      rcases hasAlternatingChain_iff_reflTransGen.mp hchain with ⟨b, hxb, hby⟩
+      have hbw : b ∈ w := hby.subset (by simp)
+      have hyw : y ∈ w := hby.subset (by simp)
+      have hlast_zero : ∀ u : A, Relation.ReflTransGen (SameRightNeighbor w) x u →
+          (u = x ∨ (u ∈ w ∧ ∀ hu : φ u ≠ [], (φ u).getLast hu = 0)) := by
+        intro u hxu
+        induction hxu with
+        | refl => exact Or.inl rfl
+        | @tail u₁ u₂ _ hstep ihu =>
+          rcases hstep with ⟨c, hu₁c, hu₂c⟩
+          have hu₁w : u₁ ∈ w := hu₁c.subset (by simp)
+          have hu₂w : u₂ ∈ w := hu₂c.subset (by simp)
+          have hcw : c ∈ w := hu₁c.subset (by simp)
+          have hu₁_last : (φ u₁).getLast (hφ u₁ hu₁w) = 0 := by
+            rcases ihu with rfl | ⟨_, hlast⟩
+            · have hx0 : φ u₁ = [0] := hxX
+              simp [hx0]
+            · exact hlast (hφ u₁ hu₁w)
+          have hc_head : (φ c).head (hφ c hcw) ≠ 0 :=
+            (hpair_alt u₁ c hu₁c (hφ u₁ hu₁w) (hφ c hcw)).mp hu₁_last
+          have hu₂_last : (φ u₂).getLast (hφ u₂ hu₂w) = 0 :=
+            (hpair_alt u₂ c hu₂c (hφ u₂ hu₂w) (hφ c hcw)).mpr hc_head
+          exact Or.inr ⟨hu₂w, fun _ ↦ hu₂_last⟩
+      have hb_last : (φ b).getLast (hφ b hbw) = 0 := by
+        rcases hlast_zero b hxb with rfl | ⟨_, hlast⟩
+        · have hx0 : φ b = [0] := hxX
+          simp [hx0]
+        · exact hlast (hφ b hbw)
+      have hy_head : (φ y).head (hφ y hyw) ≠ 0 :=
+        (hpair_alt b y hby (hφ b hbw) (hφ y hyw)).mp hb_last
+      have hy0 : φ y = [0] := hyX
+      simp [hy0] at hy_head
+    have href_del : Reflects (ziminWord k) (deleteLetters X w) := by
+      refine ⟨fun a ↦ unzeroWord (φ a), ?_, ?_⟩
+      · intro a ha
+        rcases mem_deleteLetters.mp ha with ⟨haw, haX⟩
+        have hne := hφ a haw
+        intro hunz
+        dsimp only at hunz
+        apply haX
+        have hall0 : ∀ m ∈ φ a, m = 0 := by
+          intro m hm
+          by_contra hm0
+          have hmem : m - 1 ∈ unzeroWord (φ a) := by
+            simp only [unzeroWord, List.mem_filterMap]
+            exact ⟨m, hm, by simp [hm0]⟩
+          rw [hunz] at hmem
+          simp at hmem
+        match h_eq : φ a with
+        | [] => exact absurd h_eq hne
+        | [m₀] =>
+          have hm₀ : m₀ = 0 := hall0 m₀ (by simp [h_eq])
+          simp [X, h_eq, hm₀]
+        | m₀ :: m₁ :: ms =>
+          have h0 : m₀ = 0 := hall0 m₀ (by simp [h_eq])
+          have h1 : m₁ = 0 := hall0 m₁ (by simp [h_eq])
+          have hsub : [0, 0] <:+: ziminWord (k + 1) := by
+            have hp : [m₀, m₁] <:+: φ a := by
+              rw [h_eq]
+              exact ⟨[], ms, rfl⟩
+            have hfa : φ a <:+: w.flatMap φ := by
+              rcases List.append_of_mem haw with ⟨s₁, s₂, rfl⟩
+              exact ⟨s₁.flatMap φ, s₂.flatMap φ, by simp [List.flatMap_append, List.flatMap_cons]⟩
+            rw [h0, h1] at hp
+            exact (hp.trans hfa).trans hinf
+          rw [ziminWord_succ_eq_flatMap] at hsub
+          have halt := zero_alt_in_interleaved (ziminWord k) hsub
+          exact False.elim (halt.mp rfl rfl)
+      · have heq : (deleteLetters X w).flatMap (fun a ↦ unzeroWord (φ a)) =
+            unzeroWord (w.flatMap φ) := by
+          rw [unzeroWord, List.filterMap_flatMap]
+          classical
+          rw [flatMap_deleteLetters]
+          refine List.flatMap_congr fun a _ ↦ ?_
+          split_ifs with haX
+          · have ha0 : φ a = [0] := haX
+            rw [ha0]; rfl
+          · rfl
+        rw [heq, ← unzeroWord_ziminWord_succ]
+        exact isInfix_unzeroWord hinf
+    exact IsFreeSetReducible.delete_freeSet hX_free (ih href_del)
+
+/-- Free-set reducibility is equivalent to reflection in the canonical Zimin word indexed by the
+number of distinct letters occurring in `w` ([Sapir2014, Section 2.5]). -/
+theorem isFreeSetReducible_iff_reflects_ziminWord [DecidableEq A] {w : List A} :
+    IsFreeSetReducible w ↔ Reflects (ziminWord w.toFinset.card) w :=
+  ⟨fun h ↦ h.reflects_ziminWord_of_subset w.toFinset (fun _ ↦ List.mem_toFinset.mpr),
+    Reflects.isFreeSetReducible_of_ziminWord⟩
 
 /-- Every canonical Zimin word `ziminWord k` is unavoidable. -/
 theorem isUnavoidable_ziminWord (k : ℕ) : IsUnavoidable (ziminWord k) := by

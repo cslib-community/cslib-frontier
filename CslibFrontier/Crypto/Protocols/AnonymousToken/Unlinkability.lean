@@ -429,7 +429,7 @@ inductive SimContinuation
   | done (res : Bool)
 
 /-- Output of running the simulator hybrid until pause slot `pauseSlot`. -/
-private structure PauseResult
+structure PauseResult
     (PK Context C Nullifier Proof State : Type) (preRounds challengeSpends : ℕ) where
   /-- Real note message submitted as left hiding challenge. -/
   msgReal : CommitMsg Nullifier Context
@@ -1207,7 +1207,7 @@ section UnlinkabilityReductionContinuation
 variable {CommitKey PK C Context Nullifier O Sig Target SK Proof State : Type}
 
 /-- Environment bundling fixed protocol parameters across simulator hybrid loops. -/
-private structure SimEnv
+structure SimEnv
     (CommitKey PK C Context Nullifier O Sig Target SK Proof : Type) where
   /-- Deterministic-evaluation opening commitment scheme. -/
   Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O
@@ -1228,7 +1228,7 @@ private structure SimEnv
 
 /-- Challenge-spend simulator loop parameterized by commitment hybrid cutoff `hop` (`idx < hop`
 uses `dummy`, `hop ≤ idx` uses the real note message). -/
-private def challengeLoopSim {preRounds challengeSpends : ℕ}
+@[expose] def challengeLoopSim {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1265,7 +1265,7 @@ private def challengeLoopSim {preRounds challengeSpends : ℕ}
             noteNext balOtherNext resp.refund resp.st
 
 /-- Pre-challenge simulator loop parameterized by commitment hybrid cutoff `hop`. -/
-private def preLoopSim {preRounds challengeSpends : ℕ}
+@[expose] def preLoopSim {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1617,7 +1617,7 @@ private lemma unlinkOracleProgram_sim_eq [DecidableEq C] {preRounds challengeSpe
         ⟨rfl, ht0ub, Nat.zero_lt_of_lt ht0ub, hs0⟩ ⟨rfl, ht1ub, Nat.zero_lt_of_lt ht1ub, hs1⟩
 
 /-- Challenge pause step: stops right before commitment slot `idx` equals `pauseSlot`. -/
-private def challengeLoopPause {preRounds challengeSpends : ℕ}
+@[expose] def challengeLoopPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1662,7 +1662,7 @@ private def challengeLoopPause {preRounds challengeSpends : ℕ}
               noteNext (balOther + refOther - choice.debit) resp.refund resp.st
 
 /-- Pre-challenge pause step: stops right before commitment slot `idx` equals `pauseSlot`. -/
-private def preLoopPause {preRounds challengeSpends : ℕ}
+@[expose] def preLoopPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1711,7 +1711,7 @@ private def preLoopPause {preRounds challengeSpends : ℕ}
             preLoopPause env adv pk ctx b pauseSlot rem' (by omega) note0' note1' resp.st
 
 /-- Full hybrid prefix up to pause slot `pauseSlot`. -/
-private def runPause {preRounds challengeSpends : ℕ}
+@[expose] def runPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1748,7 +1748,7 @@ private def runPause {preRounds challengeSpends : ℕ}
             ⟨nf0, initOut.t0, 0⟩ ⟨nf1, initOut.t1, 0⟩ issResp.st
 
 /-- Resume simulator hybrid after receiving challenge commitment `cStar` at slot `pauseSlot`. -/
-private def resumeAfterCom {preRounds challengeSpends : ℕ}
+@[expose] def resumeAfterCom {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -2058,7 +2058,7 @@ in `UnlinkabilityPolyTime`): samples `dummyNf ← nfGen`, uniform challenge bit 
 random commitment hybrid slot `hop ← Fin (2 + preRounds + challengeSpends)`, runs the simulator
 up to `hop`, submits `(msgReal, msgDummy)` to `Com.toScheme`, and tests whether the resumed
 adversary guesses `b`. -/
-noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
+@[expose] noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
