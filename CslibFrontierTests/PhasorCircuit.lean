@@ -41,9 +41,13 @@ theorem sol_isPhasor (s I : ℂ) :
   refine ⟨fun k => ?_, fun b => ?_⟩
   · fin_cases k <;> erw [Fin.sum_univ_three] <;>
       simp +decide [sol, rl, port, Netlist.withPorts, Branch.incidence, Netlist.portNode]
-  · fin_cases b <;>
-      simp [sol, rl, port, Netlist.withPorts, Element.PhasorLaw, Netlist.branchVoltage,
-        potential, Netlist.portNode] <;> first | ring1 | rfl | (left; ring1)
+  · fin_cases b
+    · change (3 + 2 * s) * I - 2 * s * I = ((3 : ℚ) : ℂ) * I
+      push_cast; ring
+    · change 2 * s * I - 0 = s * ((2 : ℚ) : ℂ) * I
+      push_cast; ring
+    · change I = ((1 : ℚ) : ℂ) * (I - 0)
+      push_cast; ring
 
 /-- **A phasor solution exists** at every `s` and port current `I`; its port voltage is
 `(3 + 2 s) I`. -/

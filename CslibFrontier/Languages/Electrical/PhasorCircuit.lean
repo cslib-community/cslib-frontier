@@ -451,7 +451,8 @@ theorem IsPhasor.sum_port_mul_conj (hc : c.isRLC = true) {s : ℂ}
           s * (c.branches.get b).elem.inductance *
             (‖i ⟨b, by rw [length_withPorts]; omega⟩‖ ^ 2 : ℝ) +
           conj s * (c.branches.get b).elem.capacitance *
-            (‖(c.withPorts ports).branchVoltage φ ⟨b, by rw [length_withPorts]; omega⟩‖ ^ 2 : ℝ) := by
+            (‖(c.withPorts ports).branchVoltage φ
+              ⟨b, by rw [length_withPorts]; omega⟩‖ ^ 2 : ℝ) := by
     intro b
     have hl := h.law ⟨b, by rw [length_withPorts]; omega⟩
     rw [get_withPorts_inner] at hl
