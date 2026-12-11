@@ -14,10 +14,8 @@ public import CslibFrontier.Logics.Propositional.CNF.Compact
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Executable constraint graphs for 3-SAT
@@ -100,34 +98,22 @@ theorem isPolyTime_cnfEdge :
     ComputableInPolyTime (fun p : CNF ℕ × (ℕ × Fin 3) => cnfEdge p.1 p.2)
       (encProd (encCNFOver encUnary) (encProd encUnary (encFinEnum (Fin 3))))
       (Edge.encoding encConstraintTable) := by
-  have hindex : ComputableInPolyTime (Fin.val (n := 3))
-      (encFinEnum (Fin 3)) encUnary := .of_finite _
-  have hclause : ComputableInPolyTime
-      (fun p : CNF ℕ × (ℕ × Fin 3) => p.1.getD p.2.1 [])
-      (encProd (encList (encList (encProd encUnary encBool)))
-        (encProd encUnary (encFinEnum (Fin 3)))) (encList (encProd encUnary encBool)) := by
-    fun_prop
-  have hliteral := ComputableInPolyTime.getElem? (encA := encProd encUnary encBool)
-    hclause (hindex.comp ((snd _ _).snd'))
   unfold cnfEdge
-  refine Edge.encoding_mk_polyTime _ (by fun_prop) (by fun_prop) ?_
-  refine pi fun a => pi fun b => ?_
-  have ha : ComputableInPolyTime a (encFinEnum (Fin 3)) encBool := .of_finite _
-  fun_prop
+  refine Edge.encoding_mk_polyTime _ (by polytime) (by polytime) (pi fun a => pi fun b => ?_)
+  have _ : ComputableInPolyTime a (encFinEnum (Fin 3)) encBool := .of_finite _
+  polytime
 
 /-- Constructing all edges and copying their constraints is polynomial-time. -/
 @[fun_prop]
 theorem isPolyTime_ofCNF :
     ComputableInPolyTime (fun p : ℕ × CNF ℕ => ofCNF p.1 p.2)
       (encProd encUnary (encCNFOver encUnary)) (encoding encConstraintTable) := by
-  have hdarts : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : ℕ × CNF ℕ => (List.range p.2.length).product (List.finRange 3))
       (encProd encUnary (encList (encList (encProd encUnary encBool))))
       (encList (encProd encUnary (encFinEnum (Fin 3)))) := by
-    unfold List.product
-    fun_prop
-  unfold ofCNF
-  fun_prop
+    polytime [List.product]
+  polytime [ofCNF]
 
 /-- The complete construction accepts any variable encoding and charges compact renaming. -/
 @[fun_prop]

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Defs
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Joint-state signatures: the activations of the two executions
@@ -92,7 +93,7 @@ private theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdeal
     (multi_onInput_run m) (multi_onBackdoor_run m) q t).trans ?_
   rcases q with ⟨i, req⟩ | req
   · erw [routedPure_inl]
-    by_cases hi : i ∈ C <;> simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
+    by_cases hi : i ∈ C <;> uc_norm [jucMultiNet, routeNet_inl, hi, ↓reduceIte]
   · erw [routedPure_inr]; rfl
 
 private theorem sigRoutedCall_sigPoll (C : Finset (Fin 2)) (i : Fin 2) (e : SigState) :
@@ -125,29 +126,6 @@ private abbrev sigRun {α : Type}
       (liftParty (NetQ := RoutedNetQ 2 SigInput SigBackQ) (NetR := RoutedNetR SigOutput SigBackR)
         prog) e
 
-private theorem jucLiftParty_bind {α β : Type}
-    (program : ProbOracleComp (partySpec 2 SigInput SigOutput) α)
-    (next : α → ProbOracleComp (partySpec 2 SigInput SigOutput) β) :
-    liftParty (NetQ := RoutedNetQ 2 SigInput SigBackQ) (NetR := RoutedNetR SigOutput SigBackR)
-        (program >>= next) =
-      liftParty program >>= fun a => liftParty (next a) :=
-  OracleComp.interpret_bind _ _ _
-
-private theorem jucLiftParty_map {α β : Type} (f : α → β)
-    (program : ProbOracleComp (partySpec 2 SigInput SigOutput) α) :
-    liftParty (NetQ := RoutedNetQ 2 SigInput SigBackQ) (NetR := RoutedNetR SigOutput SigBackR)
-        (f <$> program) =
-      f <$> liftParty program :=
-  OracleComp.interpret_map _ _ _
-
-private theorem jucLiftParty_query (i : Fin 2) (x : SigInput) :
-    liftParty (NetQ := RoutedNetQ 2 SigInput SigBackQ) (NetR := RoutedNetR SigOutput SigBackR)
-        (ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput) (i, x)) =
-      ProbOracleComp.query
-        (spec := protocolSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
-          (RoutedNetR SigOutput SigBackR)) (Sum.inl (i, x)) :=
-  ProbOracleComp.interpret_query _ _ _
-
 /-- One call of the program reaches the shared functionality behind its routing. -/
 private theorem sigRun_call {α : Type} (i : Fin 2) (x : SigInput)
     (next : Option SigOutput → ProbOracleComp (partySpec 2 SigInput SigOutput) (α × JucState m))
@@ -155,9 +133,10 @@ private theorem sigRun_call {α : Type} (i : Fin 2) (x : SigInput)
     sigRun m κ C
         (ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput) (i, x) >>= next) e =
       sigRun m κ C (next (sigRoutedCall C i x e).1) (sigRoutedCall C i x e).2 := by
-  refine congrArg (Equiv.prodAssoc α (JucState m) SigState <$> ·) ?_
-  erw [jucLiftParty_bind, jucLiftParty_query, Machine.runFrom_bind, Machine.runFrom_query,
-    fsig_router_party, pure_bind]
+  dsimp only [sigRun]
+  uc_norm
+  erw [fsig_router_party]
+  uc_norm
 
 /-- The poll that opens every activation reads the shared functionality and leaves it as is. -/
 private theorem sigRun_poll {α : Type} (i : Fin 2)
@@ -178,11 +157,8 @@ private theorem sigRun_map_of_pure {α β : Type} (f : α → β)
     sigRun m κ C ((fun p : α × JucState m => (f p.1, p.2)) <$> prog) e = pure (f v, st) := by
   have hm : sigRun m κ C ((fun p : α × JucState m => (f p.1, p.2)) <$> prog) e =
       (fun p : α × JucState m × SigState => (f p.1, p.2)) <$> sigRun m κ C prog e := by
-    unfold sigRun
-    erw [jucLiftParty_map, Machine.runFrom_map, Functor.map_map, Functor.map_map]
-    rfl
-  rw [hm, h]
-  rfl
+    uc_norm [sigRun]
+  uc_norm [hm, h]
 
 private theorem sigRun_party (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
     (s : JucState m) (e : SigState) :
@@ -256,27 +232,22 @@ theorem jucRealMachine_handle_net (q : JucRoutedQ m) (s : JucState m) (e : SigSt
     ((jucRealMachine m κ C).handle (.inr q)).run (s, e) = pure (jucRealNet C q (s, e)) := by
   rcases q with ⟨i, req⟩ | nq | q
   · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      refine (StateT.run_map _ _ _).trans ?_
+    · uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi]
       refine (congrArg (_ <$> ·) (sigRun_party m κ C i req s e)).trans ?_
-      simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
-      rfl
-    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
-      rfl
-  · rw [corruptRouter_handle_inr_inr]
-    refine (StateT.run_map _ _ _).trans ?_
+      uc_norm [jucRealNet, routeNet_inl, hi, ↓reduceIte]
+    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi, jucRealNet, routeNet_inl, hi,
+        ↓reduceIte]
+  · uc_norm [corruptRouter_handle_inr_inr]
     refine (congrArg (_ <$> ·) ((congrArg (fun prog => sigRun m κ C prog e)
       (StateT.run_map _ _ _)).trans (sigRun_map_of_pure m κ C Sum.inl
         (sigRun_net m κ C nq s e)))).trans ?_
-    cases nq <;> rfl
-  · rw [corruptRouter_handle_inr_inr]
-    refine (StateT.run_map _ _ _).trans ?_
+    cases nq <;> uc_norm
+  · uc_norm [corruptRouter_handle_inr_inr]
     change _ <$> (Equiv.prodAssoc _ _ _ <$> (corruptRouter C (fsig.toProtocol κ C)).runFrom
       ((StateT.lift (Sum.inr <$> queryAdv q)).run s) e) = _
-    erw [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query,
-      fsig_router_net]
-    rfl
+    uc_norm
+    erw [fsig_router_net]
+    uc_norm
 
 end Real
 
@@ -303,10 +274,10 @@ private theorem multiRun_call {α : Type} (q : JucIdealQ m)
     (t : MultiSessionState 2 (Fin m) SigState) :
     multiRun m κ C (queryNet q >>= next) t =
       multiRun m κ C (next (jucMultiNet C q t).1) (jucMultiNet C q t).2 := by
-  refine congrArg (Equiv.prodAssoc α SigState (MultiSessionState 2 (Fin m) SigState) <$> ·) ?_
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_query,
-    Machine.runFrom_query, multi_router_net, pure_bind]
+  dsimp only [multiRun, liftNet]
+  uc_norm
+  erw [multi_router_net]
+  uc_norm
 
 /-- Library infrastructure (no cited result): an input of a corrupted party in the execution with
 the simulator returns `none` and changes nothing. -/
@@ -339,14 +310,8 @@ private theorem multiRun_forward_aux (o : Option (SubSessionBackdoor (Fin m) Sig
         | none => pure ()) >>= fun _ => pure (r, e')) t =
       pure (r, (e', o.elim t fun d => (jucMultiNet C (.inr d) t).2)) := by
   cases o with
-  | none =>
-    rw [pure_bind]
-    rfl
-  | some d =>
-    rw [bind_assoc]
-    refine (multiRun_call m κ C _ _ t).trans ?_
-    rw [pure_bind]
-    rfl
+  | none => uc_norm
+  | some d => uc_norm [multiRun_call]
 
 private theorem multiRun_key_aux (j : Fin m) (c : Prop) [Decidable c] (o : Option (List Bool))
     (e₁ e₀ : SigState) (t : MultiSessionState 2 (Fin m) SigState) :
@@ -359,19 +324,9 @@ private theorem multiRun_key_aux (j : Fin m) (c : Prop) [Decidable c] (o : Optio
       pure ((.inr (.inl ()) : JucRoutedR),
         if c then (e₁, o.elim t fun pk => (jucMultiNet C (.inr ⟨j, .deliverKeyGen pk⟩) t).2)
         else (e₀, t)) := by
-  by_cases hc : c
-  · simp only [hc, ↓reduceIte]
-    cases o with
-    | none =>
-      rw [pure_bind]
-      rfl
-    | some pk =>
-      rw [bind_assoc]
-      refine (multiRun_call m κ C _ _ t).trans ?_
-      rw [pure_bind]
-      rfl
-  · simp only [hc, ↓reduceIte]
-    rfl
+  by_cases hc : c <;> simp only [hc, ↓reduceIte]
+  · cases o <;> uc_norm [multiRun_call]
+  · rfl
 
 private theorem multiRun_submit_aux (c : Prop) [Decidable c] (q : JucIdealQ m)
     (F : RoutedNetR SigOutput SigBackR → SigState) (e : SigState)
@@ -380,11 +335,7 @@ private theorem multiRun_submit_aux (c : Prop) [Decidable c] (q : JucIdealQ m)
       else queryNet q >>= fun r => pure ((.inr (.inl ()) : JucRoutedR), F r)) t =
       pure ((.inr (.inl ()) : JucRoutedR),
         if c then (e, t) else (F (jucMultiNet C q t).1, (jucMultiNet C q t).2)) := by
-  by_cases hc : c
-  · simp only [hc, ↓reduceIte]
-    rfl
-  · simp only [hc, ↓reduceIte]
-    exact (multiRun_call m κ C _ _ t).trans rfl
+  by_cases hc : c <;> uc_norm [hc, ↓reduceIte, multiRun_call]
 
 private theorem multiRun_net (q : JucRoutedQ m) (e : SigState)
     (t : MultiSessionState 2 (Fin m) SigState) :

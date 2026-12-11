@@ -1557,81 +1557,79 @@ section WeakPHP
 
 open PHP
 
-private def matchingAssign {m n : ℕ} (M : PartialMatching m n) : Fin m × Fin n → Bool :=
-  fun p => decide (M.toFun p.1 = some p.2)
+private def matchingAssign {m n : ℕ} (M : PartialMatching (bipartiteGraph m n)) :
+    Fin m × Fin n → Bool :=
+  fun p => decide (M.toFun (toLex (Sum.inl p.1)) = some (toLex (Sum.inr p.2)))
 
-private def AllFullExtFalsify {m n : ℕ} (ρ : PartialMatching m n)
+private def AllFullExtFalsify {m n : ℕ} (ρ : PartialMatching (bipartiteGraph m n))
     (F : DNF (Fin m × Fin n)) : Prop :=
-  ∀ M : PartialMatching m n, M.Extends ρ → M.size = n → F.eval (matchingAssign M) = false
+  ∀ M : PartialMatching (bipartiteGraph m n), M.Extends ρ → M.size = n →
+    F.eval (matchingAssign M) = false
 
-private theorem exists_full_extension {m n : ℕ} (hnm : n ≤ m) (ρ : PartialMatching m n) :
-    ∃ M : PartialMatching m n, M.Extends ρ ∧ M.size = n := by
-  obtain ⟨M, hM⟩ := PartialMatching.extensions_nonempty hnm ρ (Nat.zero_le _)
-  obtain ⟨hMext, hMfree⟩ := PartialMatching.mem_extensions_iff.1 hM
-  have := M.card_freeHoles_add_size
-  exact ⟨M, hMext, by omega⟩
+private theorem exists_full_extension {m n : ℕ} (hnm : n ≤ m)
+    (ρ : PartialMatching (bipartiteGraph m n)) :
+    ∃ M : PartialMatching (bipartiteGraph m n), M.Extends ρ ∧ M.size = n := by
+  obtain ⟨M, hM⟩ := PartialMatching.bipartite_extensions_nonempty hnm ρ (Nat.zero_le _)
+  obtain ⟨hMext, hMsz⟩ := PartialMatching.mem_extensions_iff.1 hM
+  exact ⟨M, hMext, by simpa using hMsz⟩
 
-private theorem exists_ext_force_pair {m n : ℕ} (ρ M : PartialMatching m n)
-    (hMext : M.Extends ρ) {i : Fin m} {j : Fin n} (hMij : M.toFun i = some j) :
-    ∃ ρ' : PartialMatching m n, ρ'.Extends ρ ∧ M.Extends ρ' ∧
-      ρ'.size ≤ ρ.size + 1 ∧ ρ'.toFun i = some j := by
-  by_cases hρi : ρ.toFun i = some j
+private theorem exists_ext_force_pair {m n : ℕ} (ρ M : PartialMatching (bipartiteGraph m n))
+    (hMext : M.Extends ρ) {i : Fin m} {j : Fin n}
+    (hMij : M.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j))) :
+    ∃ ρ' : PartialMatching (bipartiteGraph m n), ρ'.Extends ρ ∧ M.Extends ρ' ∧
+      ρ'.size ≤ ρ.size + 1 ∧ ρ'.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j)) := by
+  by_cases hρi : ρ.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j))
   · exact ⟨ρ, PartialMatching.Extends.refl ρ, hMext, by omega, hρi⟩
-  · have hi_none : ρ.toFun i = none := by
-      cases h : ρ.toFun i with
-      | none => rfl
-      | some j' =>
-        have h1 := hMext i j' h
-        rw [hMij] at h1
-        injection h1 with hj'
-        subst hj'
-        exact absurd h hρi
-    have hj_free : ∀ i', ρ.toFun i' ≠ some j := by
-      intro i' hi'
-      have h1 := hMext i' j hi'
-      have heq := M.inj h1 hMij
-      subst heq
-      rw [hi_none] at hi'
-      cases hi'
-    exact ⟨ρ.insert i j hj_free, PartialMatching.extends_insert hi_none hj_free,
-      hMext.of_insert_eq hj_free hMij,
-      by rw [PartialMatching.size_insert ρ hi_none hj_free],
-      PartialMatching.insert_toFun_self ρ hj_free⟩
+  · have hi_none := hMext.toFun_eq_none_of_ne hMij hρi
+    have hj_none :=
+      (PartialMatching.Consistent.of_extends hMext (.refl M)).toFun_partner_none hMij hi_none
+    have hadj := M.adj hMij
+    exact ⟨ρ.insertEdge _ _ hadj hi_none hj_none,
+      PartialMatching.extends_insertEdge hadj hi_none hj_none,
+      hMext.of_insertEdge_eq hadj hi_none hj_none hMij,
+      (PartialMatching.size_insertEdge ρ hadj hi_none hj_none).le,
+      PartialMatching.insertEdge_toFun_left ρ hadj hi_none hj_none⟩
 
-private theorem exists_ext_force_lit_true {m n : ℕ} (ρ M : PartialMatching m n)
+private theorem exists_ext_force_lit_true {m n : ℕ} (ρ M : PartialMatching (bipartiteGraph m n))
     (hMext : M.Extends ρ) (hMsz : M.size = n) (l : Literal (Fin m × Fin n))
     (hl : Literal.eval (matchingAssign M) l = true) :
-    ∃ ρ' : PartialMatching m n, ρ'.Extends ρ ∧ M.Extends ρ' ∧
+    ∃ ρ' : PartialMatching (bipartiteGraph m n), ρ'.Extends ρ ∧ M.Extends ρ' ∧
       ρ'.size ≤ ρ.size + 1 ∧
-      ∀ M' : PartialMatching m n, M'.Extends ρ' → M'.size = n →
+      ∀ M' : PartialMatching (bipartiteGraph m n), M'.Extends ρ' → M'.size = n →
         Literal.eval (matchingAssign M') l = true := by
   rcases l with ⟨⟨i, j⟩, b⟩
   cases b with
   | true =>
-    have hMij : M.toFun i = some j := by simpa [Literal.eval, matchingAssign] using hl
+    have hMij : M.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j)) := by
+      simpa [Literal.eval, matchingAssign] using hl
     obtain ⟨ρ', h1, h2, hsz, hρ'⟩ := exists_ext_force_pair ρ M hMext hMij
     exact ⟨ρ', h1, h2, hsz, fun M' hM' _ => by
-      simp [Literal.eval, matchingAssign, hM' i j hρ']⟩
+      simp [Literal.eval, matchingAssign, hM' _ _ hρ']⟩
   | false =>
-    have hMne : M.toFun i ≠ some j := by simpa [Literal.eval, matchingAssign] using hl
-    have hj_ran : j ∈ M.ran := by
-      have hcard := M.card_freeHoles_add_size
-      have hemp : M.freeHoles = ∅ := Finset.card_eq_zero.1 (by omega)
-      have hjnot : j ∉ M.freeHoles := by simp [hemp]
-      simpa [PartialMatching.freeHoles] using hjnot
-    obtain ⟨i', hMi'⟩ := PartialMatching.mem_ran_iff.1 hj_ran
+    have hMne : M.toFun (toLex (Sum.inl i)) ≠ some (toLex (Sum.inr j)) := by
+      simpa [Literal.eval, matchingAssign] using hl
+    have hj_ne_none : M.toFun (toLex (Sum.inr j)) ≠ none := by
+      intro hnone
+      have hcard := M.card_freeRight_add_size
+      have hpos : 0 < M.freeRight.card :=
+        Finset.card_pos.2 ⟨j, PartialMatching.mem_freeRight_iff.2 hnone⟩
+      omega
+    obtain ⟨u, hMu⟩ := Option.ne_none_iff_exists'.1 hj_ne_none
+    obtain ⟨i', rfl⟩ := bipartiteGraph_adj_inr_iff.1 (M.adj hMu)
+    have hMi' := M.symm hMu
     have hi'_ne : i' ≠ i := fun heq => hMne (heq ▸ hMi')
     obtain ⟨ρ', h1, h2, hsz, hρ'⟩ := exists_ext_force_pair ρ M hMext hMi'
     exact ⟨ρ', h1, h2, hsz, fun M' hM' _ => by
-      have hM'ne : M'.toFun i ≠ some j := fun h => hi'_ne (M'.inj (hM' i' j hρ') h)
+      have hM'ne : M'.toFun (toLex (Sum.inl i)) ≠ some (toLex (Sum.inr j)) := fun h =>
+        hi'_ne (Sum.inl.inj (toLex.injective (M'.inj (hM' _ _ hρ') h)))
       simp [Literal.eval, matchingAssign, hM'ne]⟩
 
-private theorem exists_ext_force_term_true {m n : ℕ} (ρ M : PartialMatching m n)
+private theorem exists_ext_force_term_true {m n : ℕ} (ρ M : PartialMatching (bipartiteGraph m n))
     (hMext : M.Extends ρ) (hMsz : M.size = n) (t : Term (Fin m × Fin n))
     (ht : t.eval (matchingAssign M) = true) :
-    ∃ ρ₁ : PartialMatching m n, ρ₁.Extends ρ ∧ M.Extends ρ₁ ∧
+    ∃ ρ₁ : PartialMatching (bipartiteGraph m n), ρ₁.Extends ρ ∧ M.Extends ρ₁ ∧
       ρ₁.size ≤ ρ.size + t.length ∧
-      ∀ M' : PartialMatching m n, M'.Extends ρ₁ → M'.size = n →
+      ∀ M' : PartialMatching (bipartiteGraph m n), M'.Extends ρ₁ → M'.size = n →
         t.eval (matchingAssign M') = true := by
   induction t generalizing ρ with
   | nil => exact ⟨ρ, PartialMatching.Extends.refl ρ, hMext, by simp, fun _ _ _ => rfl⟩
@@ -1645,12 +1643,12 @@ private theorem exists_ext_force_term_true {m n : ℕ} (ρ M : PartialMatching m
     rw [Term.eval_cons, Bool.and_eq_true]
     exact ⟨hl_true M' (hM'.trans hρ₁ext) hM'sz, ht_true M' hM' hM'sz⟩
 
-private theorem exists_ext_force_lit_false {m n : ℕ} {ρ : PartialMatching m n}
+private theorem exists_ext_force_lit_false {m n : ℕ} {ρ : PartialMatching (bipartiteGraph m n)}
     {l : Literal (Fin m × Fin n)}
-    (hnot : ∃ M : PartialMatching m n, M.Extends ρ ∧ M.size = n ∧
+    (hnot : ∃ M : PartialMatching (bipartiteGraph m n), M.Extends ρ ∧ M.size = n ∧
       Literal.eval (matchingAssign M) l = false) :
-    ∃ ρ₂ : PartialMatching m n, ρ₂.Extends ρ ∧ ρ₂.size ≤ ρ.size + 1 ∧
-      ∀ M' : PartialMatching m n, M'.Extends ρ₂ → M'.size = n →
+    ∃ ρ₂ : PartialMatching (bipartiteGraph m n), ρ₂.Extends ρ ∧ ρ₂.size ≤ ρ.size + 1 ∧
+      ∀ M' : PartialMatching (bipartiteGraph m n), M'.Extends ρ₂ → M'.size = n →
         Literal.eval (matchingAssign M') l = false := by
   obtain ⟨M, hMext, hMsz, hMf⟩ := hnot
   have hneg : Literal.eval (matchingAssign M) (l.1, !l.2) = true := by
@@ -1726,19 +1724,22 @@ private theorem egm_combine_bernoulli {k r r₁ r₂ : ℕ} (hk : 1 ≤ k) (hr :
   simp only [one_mul, add_mul] at hsum
   linarith
 
-private theorem egm_split_term {k m n : ℕ} (hk : 1 ≤ k) (ρ : PartialMatching m n)
+private theorem egm_split_term {k m n : ℕ} (hk : 1 ≤ k)
+    (ρ : PartialMatching (bipartiteGraph m n))
     (t : Term (Fin m × Fin n)) (ht_le : t.toFinset.card ≤ k) {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b)
-    (h_false : ∀ ρ' : PartialMatching m n, ρ'.Extends ρ →
-      (∀ M : PartialMatching m n, M.Extends ρ' → M.size = n → t.eval (matchingAssign M) = false) →
+    (h_false : ∀ ρ' : PartialMatching (bipartiteGraph m n), ρ'.Extends ρ →
+      (∀ M : PartialMatching (bipartiteGraph m n), M.Extends ρ' → M.size = n →
+        t.eval (matchingAssign M) = false) →
       (((k : ℝ) + 1) / (k : ℝ)) ^ (n - k - ρ'.size) ≤ (a : ℝ))
-    (h_true : ∀ ρ' : PartialMatching m n, ρ'.Extends ρ →
-      (∀ M : PartialMatching m n, M.Extends ρ' → M.size = n → t.eval (matchingAssign M) = true) →
+    (h_true : ∀ ρ' : PartialMatching (bipartiteGraph m n), ρ'.Extends ρ →
+      (∀ M : PartialMatching (bipartiteGraph m n), M.Extends ρ' → M.size = n →
+        t.eval (matchingAssign M) = true) →
       (((k : ℝ) + 1) / (k : ℝ)) ^ (n - k - ρ'.size) ≤ (b : ℝ)) :
     (((k : ℝ) + 1) / (k : ℝ)) ^ (n - k - ρ.size) ≤ ((a + b : ℕ) : ℝ) := by
   by_cases hbig : n - k ≤ ρ.size
   · rw [Nat.sub_eq_zero_of_le hbig, pow_zero]
     exact_mod_cast (by omega : 1 ≤ a + b)
-  · by_cases hall : ∀ M : PartialMatching m n, M.Extends ρ → M.size = n →
+  · by_cases hall : ∀ M : PartialMatching (bipartiteGraph m n), M.Extends ρ → M.size = n →
         t.eval (matchingAssign M) = false
     · exact (h_false ρ (PartialMatching.Extends.refl ρ) hall).trans
         (by exact_mod_cast Nat.le_add_right a b)
@@ -1751,12 +1752,12 @@ private theorem egm_split_term {k m n : ℕ} (hk : 1 ≤ k) (ρ : PartialMatchin
         exists_ext_force_term_true ρ M_t hMt_ext hMt_sz t.dedup hMt_t
       have hρ₁_sz : ρ₁.size ≤ ρ.size + t.toFinset.card := by
         rwa [← List.card_toFinset] at hρ₁_sz_dedup
-      have hρ₁_true : ∀ M' : PartialMatching m n, M'.Extends ρ₁ → M'.size = n →
+      have hρ₁_true : ∀ M' : PartialMatching (bipartiteGraph m n), M'.Extends ρ₁ → M'.size = n →
           t.eval (matchingAssign M') = true := fun M' hM' hM'sz => by
         rw [← Term.eval_dedup]
         exact hρ₁_true_dedup M' hM' hM'sz
-      by_cases hall_true : ∀ l ∈ t, ∀ M : PartialMatching m n, M.Extends ρ → M.size = n →
-          Literal.eval (matchingAssign M) l = true
+      by_cases hall_true : ∀ l ∈ t, ∀ M : PartialMatching (bipartiteGraph m n),
+          M.Extends ρ → M.size = n → Literal.eval (matchingAssign M) l = true
       · exact (h_true ρ (PartialMatching.Extends.refl ρ) fun M hM hMsz =>
           (Term.eval_eq_true_iff _ _).2 fun l hl => beq_iff_eq.1 (hall_true l hl M hM hMsz)).trans
           (by exact_mod_cast Nat.le_add_left b a)
@@ -1764,7 +1765,7 @@ private theorem egm_split_term {k m n : ℕ} (hk : 1 ≤ k) (ρ : PartialMatchin
         obtain ⟨l, hl, M_f, hMf_ext, hMf_sz, hMf_ne⟩ := hall_true
         obtain ⟨ρ₂, hρ₂_ext, hρ₂_sz, hρ₂_false⟩ :=
           exists_ext_force_lit_false ⟨M_f, hMf_ext, hMf_sz, Bool.eq_false_iff.2 hMf_ne⟩
-        have hρ₂_tf : ∀ M : PartialMatching m n, M.Extends ρ₂ → M.size = n →
+        have hρ₂_tf : ∀ M : PartialMatching (bipartiteGraph m n), M.Extends ρ₂ → M.size = n →
             t.eval (matchingAssign M) = false := fun M hM hMsz => by
           rw [Bool.eq_false_iff]
           intro htt
@@ -1778,29 +1779,32 @@ private theorem egm_split_term {k m n : ℕ} (hk : 1 ≤ k) (ρ : PartialMatchin
 
 private theorem egm_axiom_contradiction {k m n : ℕ} (hk : 1 ≤ k) (hnm : n < m)
     {c : Clause (Fin m × Fin n)} (hc : c ∈ CNF.pigeonhole m n)
-    {ρ : PartialMatching m n} (hsmall : ¬ n - k ≤ ρ.size)
+    {ρ : PartialMatching (bipartiteGraph m n)} (hsmall : ¬ n - k ≤ ρ.size)
     (hF : AllFullExtFalsify ρ (c.map fun l => [l])) : False := by
   rcases CNF.mem_pigeonhole.1 hc with ⟨i, rfl⟩ | ⟨i, i', j, hii', rfl⟩
-  · by_cases hi : i ∈ ρ.dom
-    · obtain ⟨j, hj⟩ := PartialMatching.mem_dom_iff.1 hi
+  · cases hi : ρ.toFun (toLex (Sum.inl i)) with
+    | some v =>
+      obtain ⟨j, rfl⟩ := bipartiteGraph_adj_inl_iff.1 (ρ.adj hi)
       obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le ρ
       have htrue : (CNF.pigeonClause n i).eval (matchingAssign M) = true :=
         (CNF.eval_pigeonClause (matchingAssign M) i).2
-          ⟨j, by simp [matchingAssign, hMext i j hj]⟩
+          ⟨j, by simp [matchingAssign, hMext _ _ hi]⟩
       have hfalse := hF M hMext hMsz
       rw [DNF.eval_map_singleton, htrue] at hfalse
       exact Bool.noConfusion hfalse
-    · have hi_none : ρ.toFun i = none := PartialMatching.notMem_dom_iff.1 hi
-      have hfh_pos : 0 < ρ.freeHoles.card := by
-        have := ρ.card_freeHoles_add_size
+    | none =>
+      have hfh_pos : 0 < ρ.freeRight.card := by
+        have := ρ.card_freeRight_add_size
         omega
       obtain ⟨j, hj⟩ := Finset.card_pos.1 hfh_pos
-      have hj_free : ∀ i', ρ.toFun i' ≠ some j := PartialMatching.mem_freeHoles_iff.1 hj
-      let ρ' := ρ.insert i j hj_free
+      have hj_free := PartialMatching.mem_freeRight_iff.1 hj
+      have hadj := bipartiteGraph_adj_inl_inr i j
+      let ρ' := ρ.insertEdge _ _ hadj hi hj_free
       obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le ρ'
-      have hMext' : M.Extends ρ := hMext.trans (PartialMatching.extends_insert hi_none hj_free)
-      have hMij : M.toFun i = some j :=
-        hMext i j (PartialMatching.insert_toFun_self ρ hj_free)
+      have hMext' : M.Extends ρ :=
+        hMext.trans (PartialMatching.extends_insertEdge hadj hi hj_free)
+      have hMij : M.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j)) :=
+        hMext _ _ (PartialMatching.insertEdge_toFun_left ρ hadj hi hj_free)
       have htrue : (CNF.pigeonClause n i).eval (matchingAssign M) = true :=
         (CNF.eval_pigeonClause (matchingAssign M) i).2 ⟨j, by simp [matchingAssign, hMij]⟩
       have hfalse := hF M hMext' hMsz
@@ -1811,9 +1815,10 @@ private theorem egm_axiom_contradiction {k m n : ℕ} (hk : 1 ≤ k) (hnm : n < 
     rw [DNF.eval_map_singleton] at hfalse
     have htrue : (CNF.holeClause i i' j).eval (matchingAssign M) = true := by
       rw [CNF.eval_holeClause]
-      by_cases h1 : M.toFun i = some j
+      by_cases h1 : M.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j))
       · right
-        have h2 : M.toFun i' ≠ some j := fun h => hii'.ne (M.inj h1 h)
+        have h2 : M.toFun (toLex (Sum.inl i')) ≠ some (toLex (Sum.inr j)) := fun h =>
+          hii'.ne (Sum.inl.inj (toLex.injective (M.inj h1 h)))
         simp [matchingAssign, h2]
       · left
         simp [matchingAssign, h1]
@@ -1822,7 +1827,7 @@ private theorem egm_axiom_contradiction {k m n : ℕ} (hk : 1 ≤ k) (hnm : n < 
 
 private theorem egm_potential_le_leafCount {k m n : ℕ} (hk : 1 ≤ k) (hnm : n < m)
     {F : DNF (Fin m × Fin n)} (d : TreeDerivation k (CNF.pigeonhole m n) F) :
-    ∀ (ρ : PartialMatching m n), AllFullExtFalsify ρ F →
+    ∀ (ρ : PartialMatching (bipartiteGraph m n)), AllFullExtFalsify ρ F →
       (((k : ℝ) + 1) / (k : ℝ)) ^ (n - k - ρ.size) ≤ (d.leafCount : ℝ) := by
   induction d with
   | @axiom_ c hc _ =>

@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 import CslibFrontier.Algorithms.WordRAM.Auction.BidStep
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -23,7 +25,7 @@ auction instance and runs `boundedWhile` over `bidStepProg` from `Auction.BidSte
 stack empties, matching the pure `auction` loop state in `≤ bids * (4 * n + 6) + 3 * n` memory
 operations.
 
-The initialization step (`initStep`), its `realize` certificate, and the `boundedWhile` induction
+The initialization body (`initBody`), its `realize` certificate, and the `boundedWhile` induction
 remain `private` to this module.
 
 ## Main definitions
@@ -47,48 +49,43 @@ open Cslib.Algorithms.Lean.Assignment
 
 /-! ### Workspace state initialization -/
 
-private def initStep (x : AuctionWS × ℕ) : Memory.Prog ℕ := do
-  let ws := x.1
-  let idx := x.2
+private def initBody (x : AuctionWS × ℕ) : Memory.Prog Unit := do
+  let (ws, idx) := x
   Memory.write (ws.bOwner + idx) ws.n
   Memory.write (ws.bPrice + idx) 0
   Memory.write (ws.bStack + idx) (ws.n - (idx + 1))
-  pure (idx + 1)
 
-private abbrev InitStepSafe (w : ℕ) (x : AuctionWS × ℕ) (_ : Memory.State) : Prop :=
-  let ws := x.1
-  let idx := x.2
-  idx + 1 ≤ ws.n ∧ Fits w (ws.bOwner + idx) ∧ Fits w (ws.bPrice + idx) ∧
-    Fits w (ws.bStack + idx) ∧ Fits w (idx + 1)
+private abbrev InitBodySafe (w : ℕ) (x : AuctionWS × ℕ) (_ : Memory.State) : Prop :=
+  let (ws, idx) := x
+  idx + 1 ≤ ws.n ∧ Fits w (ws.bOwner + idx) ∧ Fits w (ws.bPrice + idx) ∧ Fits w (ws.bStack + idx)
 
-private theorem initStep_realizes :
-    Realizes .exact initStep (appendWords encAuctionWS wordWords) wordWords
-      InitStepSafe (fun _ _ => 0) := by
-  unfold initStep
+private theorem initBody_realizes :
+    Realizes .exact initBody WordEncoding.encode WordEncoding.encode
+      InitBodySafe (fun _ _ => 0) := by
+  unfold initBody
   realize
   all_goals
-    rcases h with ⟨_, _, _, _, _⟩
+    rcases h with ⟨_, _, _, _⟩
     assumption
 
 private theorem initAuction_spec {w : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n → ℕ}
     (s₀ : Memory.State) (hws : ValidWS ws s₀)
     (hC_mem : ∀ i j : Fin ws.n, s₀.mem (ws.bC + (i.val * ws.n + j.val)) = C (i, j))
     (hfit_ws : Fits w (ws.outBase + ws.n + 1)) :
-    iterationSafe initStep InitStepSafe w ws ws.n 0 s₀ ∧
-      Memory.FramedTriple w s₀ (iterate initStep ws ws.n 0) (3 * ws.n)
-        (Set.Ico ws.bOwner ws.outBase) fun _ t =>
+    forRangeSafe initBody InitBodySafe w ws ws.n s₀ ∧
+      Memory.FramedTriple w s₀ (forRangeProg initBody ws ws.n) (3 * ws.n)
+        (Set.Ico ws.bOwner ws.outBase) fun () t =>
           t.frontier = s₀.frontier ∧ AuctionMem ws C (auctionInit ws.n) t := by
   obtain ⟨hbO, hbP, hbS, hout, hfr⟩ := hws
-  refine Memory.FramedTriple.iterate (fun k idx t => idx = k ∧ t.frontier = s₀.frontier ∧
+  refine forRangeProg_framed (fun k t => t.frontier = s₀.frontier ∧
       ∀ j < k, t.mem (ws.bOwner + j) = ws.n ∧ t.mem (ws.bPrice + j) = 0 ∧
         t.mem (ws.bStack + j) = ws.n - (j + 1))
-    ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk idx t ⟨hidx, hsfr, hprev⟩ _ => ?_) fun _ t ⟨_, hfr', hprev⟩ hmod => ?_
-  · subst idx
-    refine ⟨by refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> region_omega, ?_⟩
-    unfold initStep
+    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk t ⟨hsfr, hprev⟩ _ => ?_) fun t ⟨hfr', hprev⟩ hmod => ?_
+  · refine ⟨by refine ⟨?_, ?_, ?_, ?_⟩ <;> region_omega, ?_⟩
+    unfold initBody
     framed_triple
-    refine ⟨rfl, hsfr, fun j hj => ?_⟩
+    refine ⟨hsfr, fun j hj => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt' | rfl
     · obtain ⟨ho, hp, hst⟩ := hprev j hlt'
       refine ⟨?_, ?_, ?_⟩ <;> simp (disch := omega) only [Function.update_of_ne, ho, hp, hst]
@@ -99,10 +96,11 @@ private theorem initAuction_spec {w : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin
     · have hlt : i.val * ws.n + j.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i, j)
       exact (hmod.2 _ (by omega) (by region_omega)).trans (hC_mem i j)
     · have hk : k.val < ws.n := by simpa [auctionInit] using k.isLt
+      obtain ⟨_, _, hst_k⟩ := hprev k.val hk
       change t.mem (ws.bStack + k.val) = ((List.finRange ws.n).reverse.map Fin.val)[k.val]
       simp only [List.getElem_map, List.getElem_reverse, List.getElem_finRange, Fin.val_cast,
-        List.length_finRange]
-      rw [(hprev k.val hk).2.2]; omega
+        List.length_finRange, hst_k]
+      omega
 
 /-! ### Bounded-while outer loop -/
 
@@ -179,14 +177,14 @@ public section
 /-- Initialize workspace state (`owner`, `price`, `stack`) and run the Gauss–Seidel auction loop
 until all persons are assigned. -/
 def auctionCoreProg (ws : AuctionWS) : Memory.Prog ℕ := do
-  let _ ← iterate initStep ws ws.n 0
+  forRangeProg initBody ws ws.n
   boundedWhile (fun _ (sp : ℕ) => 0 < sp) bidStepProg ws (auctionCutoff ws) ws.n
 
 /-- Word-width safety predicate for `auctionCoreProg`. -/
 def AuctionCoreSafe (w : ℕ) (ws : AuctionWS) (s : Memory.State) : Prop :=
-  let s₁ := (Memory.spec 0).clientState s (iterate initStep ws ws.n 0)
+  let s₁ := (Memory.spec 0).clientState s (forRangeProg initBody ws ws.n)
   let bw := boundedWhile (fun _ (sp : ℕ) => 0 < sp) bidStepProg ws (auctionCutoff ws) ws.n
-  iterationSafe initStep InitStepSafe w ws ws.n 0 s ∧
+  forRangeSafe initBody InitBodySafe w ws ws.n s ∧
     ((Memory.spec w).ValidHistory s₁ ((Memory.spec w).clientHistory s₁ bw) →
       whileSafe (fun _ (sp : ℕ) => 0 < sp) bidStepProg
         (fun w x s => BidStepSafe w (ws, x.2) s) w ws (auctionCutoff ws) ws.n s₁)
@@ -196,7 +194,8 @@ theorem auctionCoreProg_realizes :
     Realizes .exact auctionCoreProg encAuctionWS wordWords
       AuctionCoreSafe (fun _ _ => 0) := by
   unfold auctionCoreProg
-  realize [initStep_realizes, bidStepProg_realizes, one_le_memoryCost_bidStepProg]
+  realize [realizes_forRangeProg initBody_realizes (fun _ _ => by prog_cost [initBody]),
+    bidStepProg_realizes, one_le_memoryCost_bidStepProg]
   · exact h.1
   · exact fun hv => whileSafe_imp (safe := fun w x s => BidStepSafe w (d, x.2) s)
       (safe' := BidStepSafe) _ _ (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs) (h.2 hv)
@@ -220,7 +219,7 @@ theorem auctionCoreProg_spec {w : ℕ} (ws : AuctionWS)
       AuctionMem ws C (auction cZ (ws.eps : ℤ)) s' := by
   obtain ⟨hsafe_init, hft_init⟩ := initAuction_spec ws s₀ hws hC_mem hfit_ws
   obtain ⟨-, -, -, hfr_init, ham_init⟩ := framedTriple_iff_realization.mp hft_init
-  let s₁ := (Memory.spec 0).clientState s₀ (iterate initStep ws ws.n 0)
+  let s₁ := (Memory.spec 0).clientState s₀ (forRangeProg initBody ws ws.n)
   have hws₁ : ValidWS ws s₁ := hws.of_frontier_eq hfr_init
   let W := 2 * ws.scale * ws.M
   have hfit_p' : Fits w (2 * W + 2 * ws.eps) :=

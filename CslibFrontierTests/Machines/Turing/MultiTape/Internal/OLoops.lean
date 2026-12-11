@@ -5,31 +5,126 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
 
-/-! # A runtime-word fold with explicit independent time/workspace budgets -/
+/-! # Boundary witnesses for `ComputableInBigO`, `ComputableInO`, binary carries, and loops -/
 
-@[expose] public section
+set_option linter.privateModule false
+
 open Turing.MultiTapeTM
-
-run_elab do
-  for name in #[`Turing.MultiTapeTM.ComputableTidilyInPolyTime,
-      `Turing.MultiTapeTM.ComputableTidilyInO, `Turing.MultiTapeTM.ComputableTidilyInDegree,
-      `Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.exists_onWords,
-      `Turing.MultiTapeTM.ComputableTidilyInLinearTimeAndSpace,
-      `Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.comp_linear,
-      `Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.ite,
-      `Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.iterateWhile,
-      `Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.foldl] do
-    if (← Lean.getEnv).contains name then
-      throwError "unexpected higher tidy calculus: {name}"
 
 namespace CslibFrontierTests.Internal.OLoops
 
--- The input word and number of rounds vary. Only the accumulator and callback domains are fixed.
-theorem parity : ComputableInO (fun w : List Bool => w.foldl Bool.xor false) encBits encBool
+private def word : List Bool ↪ List Bool := Function.Embedding.refl _
+
+private def unitWord : Unit ↪ List Bool :=
+  ⟨fun _ => [], by intro a b _; cases a; cases b; rfl⟩
+
+/-! ## Uncharged streaming identity vs charged `ComputableInO` -/
+
+-- Copying arbitrary words writes unbounded output with zero workspace.
+private theorem streamingIdentity :
+    ComputableInBigO (fun w : List Bool => w) word word List.length (fun _ => 0) := by
+  refine ⟨1, ?_⟩
+  obtain ⟨k, State, hfinite, tm, htm⟩ := computableInTimeAndSpace_id (enc := word)
+  refine ⟨k, State, hfinite, tm, fun w => ?_⟩
+  simpa only [one_mul, word, Function.Embedding.refl_apply, zero_add] using
+    show tm.ComputesInTimeAndSpace w w (w.length + 1) 1 from
+      ⟨(htm w).1, (htm w).2.1, (htm w).2.2.mono (Nat.zero_le 1)⟩
+
+-- Charged `ComputableInO` rejects zero workspace on unbounded outputs, and degree 0 is refuted.
+example :
+    (¬ ComputableInO (fun w : List Bool => w) word word List.length (fun _ => 0)) ∧
+    ¬ DegreeBounded (List.length (α := Bool)) List.length 0 := by
+  refine ⟨?_, ?_⟩
+  · rintro ⟨c, _, hl⟩
+    have hc := hl (List.replicate (c + 1) true)
+    simp only [word, Function.Embedding.refl_apply, List.length_replicate, zero_add, mul_one] at hc
+    omega
+  · rintro ⟨c, hc⟩
+    have := hc (List.replicate (c + 1) true)
+    simp only [pow_zero, mul_one, List.length_replicate] at this
+    omega
+
+/-! ## Binary carry-chain boundary -/
+
+private theorem carryChain (k : ℕ) :
+    NatSucc.incr true (List.replicate k true) =
+      List.replicate k false ++ [true] := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    simpa only [List.replicate_succ, NatSucc.incr, List.cons_append] using
+      congrArg (List.cons false) ih
+
+example :
+    NatSucc.incr true [] = [true] ∧
+    NatSucc.incr true [true] = [false, true] ∧
+    NatSucc.incr true (List.replicate 128 true) = List.replicate 128 false ++ [true] ∧
+    encNat 0 = [] ∧ encNat 1 = [true] :=
+  ⟨rfl, rfl, carryChain 128, rfl, rfl⟩
+
+/-! ## Binary counted iteration: growing output and zero-workspace boundaries -/
+
+private theorem prefix_iterate (k : ℕ) :
+    (fun w : List Bool => true :: w)^[k] [] = List.replicate k true := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [Function.iterate_succ_apply', ih, List.replicate_succ]
+
+private theorem growingOutput : ComputableInO (fun n : ℕ => List.replicate n true) encNat encBits
+    (fun n => (encNat n).length + (encNat n).length +
+      (n + 1) * (n + n + ((encNat n).length + 1) ^ 2))
+    (fun n => (encNat n).length + 0 + n + n + (encNat n).length) := by
+  have hn : ComputableInO (fun n : ℕ => n) encNat encNat
+      (fun n => (encNat n).length) (fun n => (encNat n).length) := .of_eq fun _ => rfl
+  have hi : ComputableInO (fun _ : ℕ => ([] : List Bool)) encNat encBits
+      (fun n => (encNat n).length) (fun _ => 0) := .constZero []
+  have hs : ComputableInO (fun w : List Bool => true :: w) encBits encBits
+      List.length List.length := .of_linear (.of_transducer
+        Internal.Unary.unarySuccTransducer fun w => (Internal.Unary.unarySuccRun w).1.symm)
+  have h := ComputableInO.iterate hn hi hs (R := id) (Q := id) (B := id)
+    (fun n j hj => by simpa only [prefix_iterate, List.length_replicate, id_eq] using hj)
+    (fun n j hj => by simpa only [prefix_iterate, List.length_replicate, id_eq] using hj)
+    (fun n j hj => by
+      simpa only [prefix_iterate, encBits_apply, List.length_replicate, id_eq] using hj)
+  simpa only [prefix_iterate, id_eq] using h
+
+example (T : ℕ → ℕ) :
+    Internal.BinaryCounter.countStep Nat.succ (some (0, 7)) = none ∧
+    Internal.BinaryCounter.countStep Nat.succ (some (1, 7)) = some (0, 8) ∧
+    Internal.BinaryCounter.countStep Nat.succ none = none ∧
+    (Internal.BinaryCounter.countStep Nat.succ)^[5] (some (5, 3)) = some (0, 8) ∧
+    ComputableInO (fun _ : ℕ => ()) encNat unitWord
+      (fun n => (encNat n).length + (encNat n).length +
+        (n + 1) * (0 + 0 + ((encNat n).length + 1) ^ 2))
+      (fun n => (encNat n).length + 0 + 0 + 0 + (encNat n).length) ∧
+    ¬ ComputableInO (fun n : ℕ => List.replicate n true) encNat encBits T (fun _ => 0) := by
+  refine ⟨rfl, rfl, rfl, by decide, ?_, ?_⟩
+  · have hn₀ : ComputableInO (fun n : ℕ => n) encNat encNat
+        (fun n => (encNat n).length) (fun n => (encNat n).length) := .of_eq fun _ => rfl
+    have hi₀ : ComputableInO (fun _ : ℕ => ()) encNat unitWord
+        (fun n => (encNat n).length) (fun _ => 0) := .constZero ()
+    have hs₀ : ComputableInO (fun u : Unit => u) unitWord unitWord
+        (fun _ => 0) (fun _ => 0) := .of_eq fun _ => rfl
+    have h := ComputableInO.iterate hn₀ hi₀ hs₀ (R := fun _ => 0) (Q := fun _ => 0)
+      (B := fun _ => 0) (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl)
+      (fun _ _ _ => by change 0 ≤ 0; exact le_rfl)
+    exact h.of_enc_eq (g := fun _ : ℕ => ()) fun _ => rfl
+  · rintro ⟨c, _, hlen⟩
+    have h := hlen (c + 1)
+    simp only [encBits_apply, List.length_replicate, Nat.zero_add, Nat.mul_one] at h
+    omega
+
+/-! ## Runtime-word fold and captured-parameter fold witnesses -/
+
+private theorem parity : ComputableInO (fun w : List Bool => w.foldl Bool.xor false) encBits encBool
     (fun w => w.length + w.length + (w.length + 1) * (4 + 1 + w.length))
     (fun w => w.length + 0 + 4 + 1 + w.length) := by
   have hlist : ComputableInO (fun w : List Bool => w) encBits encBits
@@ -42,25 +137,21 @@ theorem parity : ComputableInO (fun w : List Bool => w.foldl Bool.xor false) enc
       (fun p => (encProd encBool encBool p).length) := .of_linear (.of_finite _)
   apply ComputableInO.foldl hlist hinit hstep (R := fun _ => 4) (Q := fun _ => 4)
     (B := fun _ => 1)
-  · intro w i _
-    simp
-  · intro w i _
-    simp
-  · intro w i _
-    simp
+  · intro w i _; simp
+  · intro w i _; simp
+  · intro w i _; simp
 
-/-- The complete runtime input includes both the polarity flag and the word. -/
-def context : Bool × List Bool ↪ List Bool := encProd encBool encBits
+private def context : Bool × List Bool ↪ List Bool := encProd encBool encBits
 
-def capturedStep (flag state bit : Bool) : Bool := state && if flag then bit else !bit
+private def capturedStep (flag state bit : Bool) : Bool := state && if flag then bit else !bit
 
--- The captured flag is an encoded runtime value; one callback handles both polarities.
-theorem captured : ComputableInO (fun p : Bool × List Bool => p.2.foldl (capturedStep p.1) true)
-    context encBool
-    (fun p => (context p).length + (context p).length + (context p).length +
-      (p.2.length + 1) * (10 + 1 + (encBool p.1).length + (encBits p.2).length))
-    (fun p => (context p).length + (context p).length + 0 + 10 + 1 +
-      (encBool p.1).length + (encBits p.2).length) := by
+private theorem captured :
+    ComputableInO (fun p : Bool × List Bool => p.2.foldl (capturedStep p.1) true)
+      context encBool
+      (fun p => (context p).length + (context p).length + (context p).length +
+        (p.2.length + 1) * (10 + 1 + (encBool p.1).length + (encBits p.2).length))
+      (fun p => (context p).length + (context p).length + 0 + 10 + 1 +
+        (encBool p.1).length + (encBits p.2).length) := by
   have hpar : ComputableInO Prod.fst context encBool
       (fun p => (context p).length) (fun p => (context p).length) := .fst _ _
   have hlist : ComputableInO Prod.snd context encBits
@@ -73,14 +164,10 @@ theorem captured : ComputableInO (fun p : Bool × List Bool => p.2.foldl (captur
       (fun p => (encProd (encProd encBool encBool) encBool p).length) := .of_linear (.of_finite _)
   apply ComputableInO.foldlWith hpar hlist hinit hstep
     (R := fun _ => 10) (Q := fun _ => 10) (B := fun _ => 1)
-  · intro p i _
-    simp
-  · intro p i _
-    simp
-  · intro p i _
-    simp
+  · intro p i _; simp
+  · intro p i _; simp
+  · intro p i _; simp
 
--- Concrete foldl traces and why a uniform efficient round is not itself a reachable-state bound.
 example :
     [true, false].foldl (capturedStep true) true = false ∧
     [false, false].foldl (capturedStep false) true = true ∧

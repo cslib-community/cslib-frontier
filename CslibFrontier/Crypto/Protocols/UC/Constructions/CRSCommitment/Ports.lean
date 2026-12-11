@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Certified word ports for the dual-mode DDH commitment in the CRS-hybrid model
@@ -262,22 +263,18 @@ into `crsCommitRawNetPort.reply`. -/
 /-- The encoded length of a `CRSTriple` in terms of its three words. -/
 private theorem length_encCRSTriple (t : CRSTriple) :
     (encCRSTriple t).length = 2 * t.h.length + 2 * t.u.length + t.v.length + 2 := by
-  simp only [encCRSTriple_apply, encCRSTripleFields, length_encProd, encBits_apply]
-  omega
+  enc_len [encCRSTriple_apply, encCRSTripleFields]
 
 /-- The encoded length of a `CRSCommitMsg` in terms of its two words. -/
 theorem length_encCRSCommitMsg (c : CRSCommitMsg) :
     (encCRSCommitMsg c).length = 2 * c.c₁.length + c.c₂.length + 1 := by
-  simp only [encCRSCommitMsg_apply, encCRSCommitMsgFields, length_encProd, encBits_apply]
-  omega
+  enc_len [encCRSCommitMsg_apply, encCRSCommitMsgFields]
 
 /-- The encoded length of a `CRSOpenMsg`: three bits for the framed bit and the binary word of the
 exponent. -/
 theorem length_encCRSOpenMsg (o : CRSOpenMsg) :
     (encCRSOpenMsg o).length = (encNat o.rand).length + 3 := by
-  simp only [encCRSOpenMsg_apply, encCRSOpenMsgFields, length_encProd, encBool_apply,
-    List.length_singleton]
-  omega
+  enc_len [encCRSOpenMsg_apply, encCRSOpenMsgFields]
 
 /-- Size predicate on a reply of `crsCommitRealNetPort`: every group-element word that the reply
 carries (in a commitment message or in a CRS triple) has at most `B` bits, and the binary word of
@@ -298,14 +295,11 @@ theorem length_crsCommitRealNetPort_reply_le {B L : ℕ}
     (crsCommitRealNetPort.reply r).length ≤ 5 * B + L + 8 := by
   rcases r with r | ((_ | c) | (_ | o) | _) | (_ | crs) | crs
   · have := length_fcomPartyPort_reply_le r
-    simp only [crsCommitRealNetPort_reply, encSum_inl, List.length_cons]
-    omega
+    enc_len [crsCommitRealNetPort_reply]
   all_goals
     simp only [CRSCommitReplyFits] at h
-    simp only [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, encSum_inl, encSum_inr,
-      encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-      length_encCRSTriple, length_encCRSCommitMsg, length_encCRSOpenMsg]
-    omega
+    enc_len [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, length_encCRSTriple,
+      length_encCRSCommitMsg, length_encCRSOpenMsg]
 
 /-- Decoding an arbitrary word as a `CRSCommitMsg` and encoding the result again adds at most one
 bit. -/

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 
 /-!
@@ -419,19 +419,17 @@ theorem shortestAugmentingSeq_length_le [DecidableEq V] (hst : N.s ≠ N.t) {T :
         · exact Fin.ext heq'
         · have := hgap ht₂ ht₁ hgt; omega
     exact (Finset.card_le_card_of_injOn _ hmaps hinj).trans_eq (Finset.card_range _)
-  have hcover : (Finset.univ : Finset (Fin T)) ⊆ N.symArcs.biUnion isCrit := fun t _ => by
-    obtain ⟨hp, _⟩ := hseq t.val t.isLt
-    have haug := hp.isAugmentingPath
-    obtain ⟨e, he, hbot⟩ := (flows t.val).exists_mem_pathArcs_resCap_eq_bottleneck
-      (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst haug.head? haug.getLast?)
-    have := haug.pos_resCap he
-    have := (flows t.val).resCap_le_cap_add_cap e.1 e.2
-    exact Finset.mem_biUnion.mpr ⟨e,
-      Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, List.ne_of_mem_consecutivePairs haug.nodup he, by omega⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, he, hbot⟩⟩
-  simpa [Fintype.card_fin] using (Finset.card_le_card hcover).trans
-    (Finset.card_biUnion_le.trans (Finset.sum_le_sum hcrit_card))
+  refine (Finset.card_fin T).symm.trans_le <|
+    Finset.card_le_card_mul_of_forall_exists isCrit (fun t _ => ?_) hcrit_card
+  obtain ⟨hp, _⟩ := hseq t.val t.isLt
+  have haug := hp.isAugmentingPath
+  obtain ⟨e, he, hbot⟩ := (flows t.val).exists_mem_pathArcs_resCap_eq_bottleneck
+    (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst haug.head? haug.getLast?)
+  have := haug.pos_resCap he
+  have := (flows t.val).resCap_le_cap_add_cap e.1 e.2
+  exact ⟨e, Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, List.ne_of_mem_consecutivePairs haug.nodup he, by omega⟩,
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, he, hbot⟩⟩
 
 /-- Sparse `|V| * |E|` corollary of `shortestAugmentingSeq_length_le` ([CLRS2009], Theorem 26.8,
 p. 729): every shortest-path augmentation sequence has length at most
@@ -525,14 +523,13 @@ theorem adjSteps_defaultAdj (n : ℕ) : adjSteps (defaultAdj n) = n * n := by
 /-- Under `AdjValid N adj`, every active residual pair `(u, v) ∈ N.symArcs` appears in `adj u`, so
 `N.symArcs.card ≤ adjSteps adj`. -/
 theorem card_symArcs_le_adjSteps {n : ℕ} {N : Network (Fin n)} {adj : Fin n → List (Fin n)}
-    (hadj : AdjValid N adj) : N.symArcs.card ≤ adjSteps adj := by
-  have hsub : N.symArcs ⊆ Finset.univ.biUnion fun u : Fin n =>
-      (adj u).toFinset.image (Prod.mk u) := fun ⟨u, v⟩ he => by
-    simp only [Network.symArcs, Finset.mem_filter, Finset.mem_univ, true_and] at he
-    exact Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ _,
-      Finset.mem_image.mpr ⟨v, List.mem_toFinset.mpr (hadj u v he.1 he.2), rfl⟩⟩
-  exact (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans
-    (Finset.sum_le_sum fun u _ => Finset.card_image_le.trans (List.toFinset_card_le _)))
+    (hadj : AdjValid N adj) : N.symArcs.card ≤ adjSteps adj :=
+  Finset.card_le_sum_of_forall_exists (fun u : Fin n => (adj u).toFinset.image (Prod.mk u))
+    (fun ⟨u, v⟩ he => by
+      simp only [Network.symArcs, Finset.mem_filter, Finset.mem_univ, true_and] at he
+      exact ⟨u, Finset.mem_univ _,
+        Finset.mem_image.mpr ⟨v, List.mem_toFinset.mpr (hadj u v he.1 he.2), rfl⟩⟩)
+    fun u _ => Finset.card_image_le.trans (List.toFinset_card_le _)
 
 /-! #### Reversed-walk validity and executable BFS -/
 

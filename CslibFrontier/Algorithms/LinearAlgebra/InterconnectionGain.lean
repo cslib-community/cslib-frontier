@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.RatLTIInterconnection
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Gain bounds of series and parallel connections from the stages' bounds
@@ -186,7 +187,6 @@ theorem sub_le_norm_parallel_of_gainGe_of_gainLe {γ₁ γ₂ : ℚ} (hγ₂ : 0
     rcases le_or_gt 0 γ₁ with hγ₁ | hγ₁
     · exact H₁.le_norm_of_gainGe hγ₁ h₁ hω₁
     · exact (Rat.cast_lt_zero.2 hγ₁).le.trans (norm_nonneg _)
-  push_cast
-  linarith [H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
+  cast_linarith only [h, h₁', H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
 
 end Cslib.LinearAlgebra.RatLTI

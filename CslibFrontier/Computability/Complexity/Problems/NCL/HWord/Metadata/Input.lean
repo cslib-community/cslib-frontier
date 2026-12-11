@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.OfFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -70,14 +70,13 @@ private theorem length_bits (n : ℕ) (word : List (Fin q)) :
 theorem computableInPolyTime_toAndOr : ComputableInPolyTime (toAndOr H hq) (encInstance q)
     encAndOrNCL := by
   open scoped Instance in
-  have hg := (computableInPolyTime_graph H hq).comp
-    (g := fun x : Instance q => x.source.length) (by fun_prop)
-  have hi := (computableInPolyTime_bits H hq).comp
-    (g := fun x : Instance q => (x.source.length, x.source)) (by fun_prop)
-  have hf := (computableInPolyTime_bits H hq).comp
-    (g := fun x : Instance q => (x.source.length, x.target)) (by fun_prop)
-  unfold toAndOr
-  fun_prop
+  have _ := (computableInPolyTime_graph H hq).comp
+    (g := fun x : Instance q => x.source.length) (by polytime)
+  have _ := (computableInPolyTime_bits H hq).comp
+    (g := fun x : Instance q => (x.source.length, x.source)) (by polytime [encStateInput])
+  have _ := (computableInPolyTime_bits H hq).comp
+    (g := fun x : Instance q => (x.source.length, x.target)) (by polytime [encStateInput])
+  polytime [toAndOr]
 
 /-- The same actual data are polynomial-time under the generic planarizer's restricted encoding. -/
 theorem computableInPolyTime_toInput : ComputableInPolyTime (toInput H hq) (encInstance q)

@@ -16,15 +16,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Binary word presentation of typed UC interfaces
@@ -219,14 +216,14 @@ def net {Q R : Type} (port : WordPort Q R) : WordInterface (netSpec Q R) where
   decodeReply_reply _ r := port.replyDecoder.decode_enc r
   replyNormalize _ w := port.reply (port.replyDecoder.decode w)
   reply_decodeReply _ _ := rfl
-  computable_replyNormalize :=
-    (port.replyDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.snd (encFinite Unit) encBits)).of_enc_eq fun _ => rfl
+  computable_replyNormalize := by
+    have _ := port.replyDecoder.computableInPolyTime
+    polytime
   requestNormalize _ w := port.query (port.queryDecoder.decode w)
   request_decodeQuery _ _ := ⟨rfl, rfl⟩
-  computable_requestNormalize :=
-    (port.queryDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.snd (encFinite Unit) encBits)).of_enc_eq fun _ => rfl
+  computable_requestNormalize := by
+    have _ := port.queryDecoder.computableInPolyTime
+    polytime
 
 /-- Shared channel-tagged word normalization for disjoint sums of interfaces. -/
 private theorem computable_sum_channel_word
@@ -240,15 +237,8 @@ private theorem computable_sum_channel_word
       (fun p : (C₁ ⊕ C₂) × List Bool => Sum.elim f₁ f₂ p.1 p.2)
       (encProd (encFinite (C₁ ⊕ C₂)) encBits) encBits := by
   refine ComputableInPolyTime.finite_cases (tagEncoding := encFinite (C₁ ⊕ C₂))
-    (tag := Prod.fst) (branch := fun choice p => Sum.elim f₁ f₂ choice p.2)
-    (ComputableInPolyTime.fst (encFinite (C₁ ⊕ C₂)) encBits) ?_
-  rintro (c₁ | c₂)
-  · exact hf₁.comp ((ComputableInPolyTime.const (encIn := encProd (encFinite (C₁ ⊕ C₂)) encBits)
-      (encOut := encFinite C₁) c₁).prod
-      (ComputableInPolyTime.snd (encFinite (C₁ ⊕ C₂)) encBits))
-  · exact hf₂.comp ((ComputableInPolyTime.const (encIn := encProd (encFinite (C₁ ⊕ C₂)) encBits)
-      (encOut := encFinite C₂) c₂).prod
-      (ComputableInPolyTime.snd (encFinite (C₁ ⊕ C₂)) encBits))
+    (tag := Prod.fst) (branch := fun choice p => Sum.elim f₁ f₂ choice p.2) (by polytime) ?_
+  rintro (c₁ | c₂) <;> polytime
 
 /-- Library infrastructure: disjoint sum of two typed word interfaces. -/
 def sum {ι₁ ι₂ : Type} {E₁ : ι₁ → Type} {E₂ : ι₂ → Type}
@@ -461,9 +451,9 @@ theorem computable_partyIndex {n : ℕ} [NeZero n] {In Out : Type}
     ComputableInPolyTime (fun w => ((WordPort.party (n := n) input).queryDecoder.decode w).1)
       encBits (encFinite (Fin n)) :=
   (ComputableInPolyTime.of_finite (id : Fin n → Fin n)
-    (encIn := encFinEnum (Fin n)) (encOut := encFinite (Fin n))).comp
-    ((ComputableInPolyTime.fst (encFinEnum (Fin n)) input.query).comp
-      (WordPort.party (n := n) input).queryDecoder.computableInPolyTime)
+    (encIn := encFinEnum (Fin n)) (encOut := encFinite (Fin n))).comp (by
+      have _ := (WordPort.party (n := n) input).queryDecoder.computableInPolyTime
+      polytime)
 
 end WordPort
 
@@ -599,10 +589,8 @@ theorem isOraclePPTOn_lowerWith_query {ι α : Type} {E : ι → Type}
         ProbOracleComp.lowerWith I (limit a) (ProbOracleComp.query (query a))) := by
   simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, lowerQuery,
     Functor.map_map, I.reply_decodeReply]
-  exact (IsOraclePPTOn.query_take_with hchannel hrequest hlimit).map_with
-    (I.computable_replyNormalize.comp
-      ((hchannel.comp (ComputableInPolyTime.fst input encBits)).prod
-        (ComputableInPolyTime.snd input encBits)))
+  have _ := I.computable_replyNormalize
+  exact (IsOraclePPTOn.query_take_with hchannel hrequest hlimit).map_with (by polytime)
 
 /-- Library infrastructure (no cited result): a lowered, re-encoded decoded query
 `I.decodeQuery (ch a) (word a)` is uniform strict oracle PPT when its channel, request word, and
@@ -766,51 +754,11 @@ theorem isOraclePPTOn_normalizeRequests {ι α β : Type} {E : ι → Type}
     {program : α → WordOracleComp I.Channel β}
     (hprogram : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => I.normalizeRequests (program a)) := by
-  obtain ⟨_, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprogram
-  let _ := hfiniteC
-  let fuel (a : α) : ℕ := c * ((input a).length + 1) ^ d
-  have hfuel : ComputableInPolyTime fuel input encUnary :=
-    (by fun_prop : ComputableInPolyTime (fun n => c * (n + 1) ^ d) encUnary encUnary).comp
-      (ComputableInPolyTime.length_bits.comp
-        ((ComputableInPolyTime.id' (encIn := input)).of_enc_eq fun _ => rfl))
-  let handler (a : α) (cw : I.Channel × List Bool) : WordOracleComp I.Channel (List Bool) :=
-    List.take (fuel a) <$> ProbOracleComp.query (cw.1, I.requestNormalize cw.1 cw.2)
-  have hhandler :
-      IsOraclePPTOn (encProd input (encProd (encFinite I.Channel) encBits)) encBits
-        (fun p => handler p.1 p.2) :=
-    IsOraclePPTOn.query_take_with (opEncoding := encFinite I.Channel)
-      ((ComputableInPolyTime.fst (encFinite I.Channel) encBits).comp
-        (ComputableInPolyTime.snd input (encProd (encFinite I.Channel) encBits)))
-      (I.computable_requestNormalize.comp
-        (ComputableInPolyTime.snd input (encProd (encFinite I.Channel) encBits)))
-      (hfuel.comp (ComputableInPolyTime.fst input (encProd (encFinite I.Channel) encBits)))
-  have hsim :=
-    (IsOraclePPTOn.of_machine (input := input) machine c d).interpret_preprocess_open'
-      (operationEncoding := encFinite I.Channel)
-      (handler := handler) (prepare := id) (resources := fun a _ => fuel a)
-      ComputableInPolyTime.id' hhandler
-      (hfuel.comp (ComputableInPolyTime.fst input encBits))
-      (fun _ _ _ hmem => by
-        obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
-        exact List.length_take_le _ _)
-  refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
-  let normOracle : I.Channel × List Bool → StateT State PMF (List Bool) :=
-    fun cw => oracle (cw.1, I.requestNormalize cw.1 cw.2)
-  have hstep : (fun cw => ProbOracleComp.runWith oracle (handler a cw)) =
-      (fun cw => ProbOracleComp.runWith normOracle
-        (List.take (fuel a) <$> ProbOracleComp.query cw)) := by
-    funext cw t
-    simp only [handler, normOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  rw [← OracleComp.substitute_eq_interpret]
-  change ProbOracleComp.runWith oracle
-      (ProbOracleComp.simulate (handler a) (machine.runOracle (fuel a) (input a))) s = _
-  rw [ProbOracleComp.runWith_simulate, hstep, ← ProbOracleComp.runWith_simulate,
-    ← Turing.MultiTapePTM.runOracle_eq_simulate_take machine (fuel a) (input a),
-    ← hrealize a State normOracle s, ← I.normalizeRequests_map,
-    normalizeRequests, ProbOracleComp.runWith_simulate]
-  congr 1
-  funext cw t
-  rw [ProbOracleComp.runWith_query]
+  have _ := I.computable_requestNormalize
+  simpa [normalizeRequests] using hprogram.simulate_guardedQueries
+    (operationEncoding := encFinite I.Channel) (valid := fun _ => true)
+    (encode := fun p => (p.2.1, I.requestNormalize p.2.1 p.2.2))
+    (ComputableInPolyTime.const true) (by polytime)
 
 end Crypto.Protocols.UC.WordInterface
 

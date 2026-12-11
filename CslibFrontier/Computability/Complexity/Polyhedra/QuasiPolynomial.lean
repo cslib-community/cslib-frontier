@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Eval.SMul
 
 /-!
@@ -331,8 +332,7 @@ theorem convex_carrierReal {d : ℕ} (C : PolyhedralChamber d) : Convex ℝ C.ca
   have h2 := hy p hp
   have hlin : (∑ i : Fin d, (p.1 i : ℝ) * (a • x + b • y) i) =
       a * (∑ i : Fin d, (p.1 i : ℝ) * x i) + b * (∑ i : Fin d, (p.1 i : ℝ) * y i) := by
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ ↦ by ring
+    sum_ring [Pi.add_apply, Pi.smul_apply]
   rw [hlin]
   calc
     a * (∑ i, (p.1 i : ℝ) * x i) + b * (∑ i, (p.1 i : ℝ) * y i)
@@ -383,18 +383,7 @@ theorem mem_preimageAffine_iff {d k : ℕ} {C : PolyhedralChamber k}
   refine forall₂_congr fun p _ ↦ ?_
   have hsum : (∑ i : Fin d, (∑ j : Fin k, p.1 j * B (Pi.single i 1) j) * y i) +
       (∑ j : Fin k, p.1 j * c j) = ∑ j : Fin k, p.1 j * (B y + c) j := by
-    calc
-      (∑ i : Fin d, (∑ j : Fin k, p.1 j * B (Pi.single i 1) j) * y i) +
-          (∑ j : Fin k, p.1 j * c j)
-          = (∑ j : Fin k, p.1 j * (∑ i : Fin d, B (Pi.single i 1) j * y i)) +
-              (∑ j : Fin k, p.1 j * c j) := by
-            congr 1
-            simp_rw [Finset.sum_mul, Finset.mul_sum, mul_assoc]
-            exact Finset.sum_comm
-      _ = ∑ j : Fin k, p.1 j * (B y + c) j := by
-            rw [← Finset.sum_add_distrib]
-            refine Finset.sum_congr rfl fun j _ ↦ ?_
-            rw [← Cslib.addMonoidHom_fin_apply B y j, Pi.add_apply, mul_add]
+    sum_ring [Pi.add_apply, Cslib.addMonoidHom_fin_apply B y]
   omega
 
 /-- Decidable check whether `y : Fin d → ℤ` belongs to a polyhedral chamber. -/

@@ -22,9 +22,9 @@ under logspace many-one reductions [Arora and Barak, Exercise 4.4][AroraBarak09]
 (`Cslib.Complexity.StronglyConnected.logSpaceComplete`). The classes are the library's native
 ones, as for directed connectivity (`Cslib.Complexity.STCON.logSpaceComplete`).
 
-* **Membership** (`Cslib.Complexity.StronglyConnected.mem_NL`): a nondeterministic counter
-  program runs through all pairs of vertices and guesses a path for each
-  (`Cslib.Complexity.StronglyConnected.searchProgram`).
+* **Membership** (`Cslib.Complexity.StronglyConnected.mem_NL`): a logspace conjunctive
+  truth-table reduction queries `STCON` on every ordered pair of vertices
+  (`Cslib.Complexity.StronglyConnected.exists_decidesInLogSpace`).
 * **Hardness** (`Cslib.Complexity.StronglyConnected.logSpaceHard`): directed connectivity reduces
   to strong connectivity by adding an arc from every vertex to `s` and from `t` to every vertex
   (`Cslib.Complexity.StronglyConnected.ofSTCON`), and directed connectivity is `NL`-hard.

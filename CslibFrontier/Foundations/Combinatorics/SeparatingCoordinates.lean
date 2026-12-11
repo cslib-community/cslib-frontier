@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Algebra.Order.Floor.Semiring
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -101,8 +101,7 @@ theorem exists_separating_coordinates {κ β : Type*} [DecidableEq β]
     rw [Real.exp_neg, Real.exp_log (by positivity)] at hpow
     have hagree : (#(agree p) : ℝ) = M * (1 - D / M) := by
       rw [mul_one_sub, mul_div_cancel₀ _ hM.ne']
-      have : ((#(agree p) + D : ℕ) : ℝ) = M := by exact_mod_cast hsplit
-      push_cast at this; linarith
+      cast_linarith
     rw [hagree, mul_pow, mul_assoc]
     calc (M : ℝ) ^ k * ((1 - D / M) ^ k * #A ^ 2) ≤ (M : ℝ) ^ k * (((#A : ℝ) ^ 2)⁻¹ * #A ^ 2) :=
           mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hpow (by positivity))

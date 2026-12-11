@@ -13,10 +13,10 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -206,10 +206,9 @@ private noncomputable def rwmSepLoss (b : ℕ) (t : ℕ) (i : Fin 2) : ℝ :=
 
 private theorem rwmSepLoss_mem_Icc {b : ℕ} (hb : 0 < b) (t : ℕ) (i : Fin 2) :
     rwmSepLoss b t i ∈ Set.Icc (0 : ℝ) 1 := by
-  have hb1 : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr hb
   unfold rwmSepLoss
   split_ifs
-  · exact ⟨by positivity, (div_le_one (by linarith)).mpr (by linarith)⟩
+  · exact ⟨by positivity, (div_le_one (by positivity)).mpr (by cast_linarith)⟩
   · exact ⟨le_rfl, zero_le_one⟩
   · exact ⟨le_rfl, zero_le_one⟩
   · exact ⟨zero_le_one, le_rfl⟩
@@ -393,8 +392,7 @@ private theorem rwm_sep_block_loss_ge {b : ℕ} (hb : 0 < b) (k : ℕ) :
                   (k * (2 * b + 1) + (⟨r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
             have hexp_le : (r : ℝ) / (2 * (b : ℝ)) ≤ 1 / 2 := by
               rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-              have hr_le : (r : ℝ) ≤ b := Nat.cast_le.mpr (mem_range.mp hr).le
-              linarith
+              cast_linarith [mem_range.mp hr]
             have hrpow : (7 / 10 : ℝ) ≤ (1 / 2 : ℝ) ^ ((r : ℝ) / (2 * (b : ℝ))) :=
               half_rpow_half_ge.trans
                 (rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le)
@@ -413,9 +411,7 @@ private theorem rwm_sep_block_loss_ge {b : ℕ} (hb : 0 < b) (k : ℕ) :
                   (k * (2 * b + 1) + (⟨b + r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
             have hexp_le : ((b + r : ℕ) : ℝ) / (2 * (b : ℝ)) ≤ 1 := by
               rw [div_le_one (by positivity)]
-              have hr_le : (r : ℝ) ≤ b := Nat.cast_le.mpr (mem_range.mp hr).le
-              push_cast
-              linarith
+              cast_linarith [mem_range.mp hr]
             have hrpow : (1 / 2 : ℝ) ≤ (1 / 2 : ℝ) ^ (((b + r : ℕ) : ℝ) / (2 * (b : ℝ))) := by
               simpa only [rpow_one] using
                 rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le
