@@ -53,8 +53,6 @@ word.
 
 * `Cslib.ωLanguage.homImage_hmul_omegaPow`: `homImage h (u * v^ω) = u.image h * (v.image h)^ω`
   for every language homomorphism `h`.
-* `Cslib.Language.AbstractFamily.mem_omegaKleene_regular_iff`: the ω-Kleene closure of the
-  regular languages is `Cslib.ωLanguage.IsRegular`.
 * `Cslib.Language.AbstractFamily.omegaKleene_sup`, `omegaKleene_inf_regular`,
   `omegaKleene_homImage_epsFree`, `omegaKleene_homPreimage`, `omegaKleene_hmul`,
   `omegaKleene_homImage`: [Staiger, Theorem 4.1][Staiger1997].
@@ -219,24 +217,14 @@ theorem HomMapsTo.flatten_of_isEpsFree [Inhabited β] {h : _root_.Language.Hom �
 theorem homImage_lift_singleton (f : α → β) (p : ωLanguage α) :
     homImage (_root_.Language.Hom.lift fun a => [f a]) p = p.map f := by
   let h := _root_.Language.Hom.lift fun a => [f a]
-  have hmap : ∀ w : List α, h w = w.map f := by
-    intro w
-    induction w with
-    | nil => simp [h]
-    | cons a w ih =>
-      rw [_root_.Language.Hom.map_cons, ih]
-      simp [h, _root_.Language.Hom.lift_eq_flatMap]
   have hmaps : ∀ s : ωSequence α, HomMapsTo h s (s.map f) := fun s =>
-    ⟨fun n => by rw [hmap, List.length_map, length_take, map_take],
-      fun m => ⟨m, by rw [hmap, List.length_map, length_take]⟩⟩
+    ⟨fun n => by simp [h, _root_.Language.Hom.lift_eq_flatMap, ← List.map_eq_flatMap, map_take],
+      fun m => ⟨m, by simp [h, _root_.Language.Hom.lift_eq_flatMap, ← List.map_eq_flatMap]⟩⟩
   apply mem_ext
   intro t
   simp only [ωLanguage.map_def, mem_def, Set.mem_image]
-  constructor
-  · rintro ⟨s, hs, ht⟩
-    exact ⟨s, hs, (ht.unique (hmaps s)).symm⟩
-  · rintro ⟨s, hs, rfl⟩
-    exact ⟨s, hs, hmaps s⟩
+  exact ⟨fun ⟨s, hs, ht⟩ => ⟨s, hs, (ht.unique (hmaps s)).symm⟩,
+    fun ⟨s, hs, hst⟩ => ⟨s, hs, hst ▸ hmaps s⟩⟩
 
 @[simp]
 theorem homImage_iSup {ι : Sort*} (h : _root_.Language.Hom α β) (p : ι → ωLanguage α) :
@@ -314,83 +302,38 @@ private theorem homMapsTo_flatten_of_pos [Inhabited α] [Inhabited β]
 private theorem homImage_omegaPow_subset [Inhabited α] [Inhabited β]
     (h : _root_.Language.Hom α β) (v : _root_.Language α) :
     homImage h (v^ω) ≤ (v.image h)^ω := by
-  rintro t ⟨s, ⟨xs, hflat, hxs⟩, hmaps⟩
-  subst hflat
+  apply omegaPow_coind
+  rintro t ⟨_, ⟨xs, rfl, hxs⟩, hmaps⟩
   have hxpos : ∀ k, 0 < (xs k).length := fun k => List.length_pos_iff.mpr (hxs k).2
-  let S : Set ℕ := {k | h (xs k) ≠ []}
-  have hskip : ∀ a b, a ≤ b → (∀ k, a ≤ k → k < b → h (xs k) = []) →
-      h ((xs.take b).flatten) = h ((xs.take a).flatten) := by
-    intro a b hle hab
-    induction b, hle using Nat.le_induction with
-    | base => rfl
-    | succ b hle ih =>
-      rw [take_succ', List.flatten_append, List.flatten_singleton, h.map_append,
-        ih (fun k h1 h2 => hab k h1 (by omega)), hab b hle (Nat.lt_succ_self b),
-        List.append_nil]
-  have hS_inf : S.Infinite := by
-    rw [Set.infinite_iff_exists_gt]
-    intro K
+  have hnil : ∀ m, (∀ j < m, h (xs j) = []) → h ((xs.take m).flatten) = [] := fun m hm => by
+    rw [hom_flatten_list, List.flatten_eq_nil_iff]
+    intro _ hy
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hy
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hw
+    rw [take_get j m xs (by simpa using hj)]
+    exact hm j (by simpa using hj)
+  have hex : ∃ k, h (xs k) ≠ [] := by
     by_contra hno
     push Not at hno
-    obtain ⟨n, hn⟩ := hmaps.2 ((h ((xs.take (K + 1)).flatten)).length + 1)
-    have hle_m : n ≤ xs.cumLen (max n (K + 1)) :=
-      (le_max_left n (K + 1)).trans ((cumLen_strictMono hxpos).id_le _)
-    have h1 := hom_length_mono h xs.flatten hle_m
-    have htail : h ((xs.take (max n (K + 1))).flatten) = h ((xs.take (K + 1)).flatten) :=
-      hskip (K + 1) (max n (K + 1)) (le_max_right n (K + 1)) fun k hk _ => by
-        by_contra hne
-        exact absurd (hno k hne) (by omega)
-    rw [← flatten_take hxpos, htail] at h1
+    obtain ⟨n, hn⟩ := hmaps.2 1
+    have hle := hom_length_mono h xs.flatten
+      (show n ≤ xs.cumLen n from (cumLen_strictMono hxpos).id_le n)
+    rw [← flatten_take hxpos n, hnil n fun j _ => hno j, List.length_nil] at hle
     omega
-  let e : ℕ → ℕ := Nat.nth (· ∈ S)
-  have he_mem : ∀ m, h (xs (e m)) ≠ [] := fun m => Nat.nth_mem_of_infinite hS_inf m
-  have he_mono : StrictMono e := Nat.nth_strictMono hS_inf
-  have hbetween : ∀ k, (∀ j, e j ≠ k) → h (xs k) = [] := by
-    intro k hk
-    by_contra hne
-    exact hk (Nat.count (· ∈ S) k) (Nat.nth_count hne)
-  let f : ℕ → ℕ
-    | 0 => 0
-    | m + 1 => (h ((xs.take (e m + 1)).flatten)).length
-  have hstep : ∀ m, h ((xs.take (e m + 1)).flatten) = t.take (f m) ++ h (xs (e m)) := by
-    intro m
-    cases m with
-    | zero =>
-      have h0 : h ((xs.take (e 0)).flatten) = [] := by
-        rw [hskip 0 (e 0) (Nat.zero_le _) (fun k _ hk => hbetween k fun j hje =>
-          by have := he_mono.monotone (Nat.zero_le j); omega)]
-        simp
-      rw [take_succ', List.flatten_append, List.flatten_singleton, h.map_append, h0]
-      simp [f]
-    | succ m =>
-      have hgap : h ((xs.take (e (m + 1))).flatten) = h ((xs.take (e m + 1)).flatten) := by
-        have hle_e : e m + 1 ≤ e (m + 1) := he_mono (Nat.lt_succ_self m)
-        refine hskip (e m + 1) (e (m + 1)) hle_e fun k hk1 hk2 => hbetween k fun j hje => ?_
-        rcases le_or_gt j m with hjm | hmj
-        · have := he_mono.monotone hjm
-          omega
-        · have := he_mono.monotone (show m + 1 ≤ j by omega)
-          omega
-      rw [take_succ', List.flatten_append, List.flatten_singleton, h.map_append, hgap]
-      have hpref := hmaps.1 (xs.cumLen (e m + 1))
-      rw [← flatten_take hxpos (e m + 1)] at hpref
-      simpa [f] using congrArg (· ++ h (xs (e (m + 1)))) hpref
-  have hf_succ : ∀ m, f (m + 1) = f m + (h (xs (e m))).length := fun m => by
-    simpa [f] using congrArg List.length (hstep m)
-  rw [omegaPow_seq_prop]
-  refine ⟨f, strictMono_nat_of_lt_succ fun m => ?_, rfl, fun m => ?_⟩
-  · have hpos : 0 < (h (xs (e m))).length := List.length_pos_iff.mpr (he_mem m)
-    rw [hf_succ m]
-    omega
-  · have hpref := hmaps.1 (xs.cumLen (e m + 1))
-    rw [← flatten_take hxpos (e m + 1)] at hpref
-    have htake_eq : t.take (f (m + 1)) = t.take (f m) ++ h (xs (e m)) :=
-      hpref.symm.trans (hstep m)
-    have hsplit : t.take (f (m + 1)) = t.take (f m) ++ t.extract (f m) (f (m + 1)) := by
-      rw [← extract_eq_take, ← extract_eq_take,
-        append_extract_extract (Nat.zero_le _) (by rw [hf_succ m]; omega)]
-    rw [List.append_cancel_left (hsplit.symm.trans htake_eq)]
-    exact ⟨xs (e m), (hxs (e m)).1, rfl⟩
+  let k := Nat.find hex
+  have hpre : h ((xs.take (k + 1)).flatten) = h (xs k) := by
+    rw [take_succ', List.flatten_append, List.flatten_singleton, h.map_append,
+      hnil k fun j hj => of_not_not (Nat.find_min hex hj), List.nil_append]
+  have htx : h (xs k) = t.take (h (xs k)).length := by
+    simpa [← flatten_take hxpos (k + 1), hpre] using hmaps.1 (xs.cumLen (k + 1))
+  have htdrop : h (xs k) ++ω t.drop (h (xs k)).length = t := by
+    nth_rw 1 [htx]
+    exact append_take_drop _ t
+  have htail : HomMapsTo h (xs.drop (k + 1)).flatten (t.drop (h (xs k)).length) :=
+    homMapsTo_append_iff.mp (by rwa [append_flatten hxpos (k + 1), hpre, htdrop])
+  exact ⟨h (xs k), ⟨⟨xs k, (hxs k).1, rfl⟩, Nat.find_spec hex⟩, t.drop (h (xs k)).length,
+    ⟨(xs.drop (k + 1)).flatten, ⟨xs.drop (k + 1), rfl, fun j => by simpa using hxs (k + 1 + j)⟩,
+      htail⟩, htdrop⟩
 
 /-- Every language homomorphism distributes over `u * v^ω` under `homImage`, including erasing
 homomorphisms. -/
@@ -441,6 +384,11 @@ theorem homImage_hmul_omegaPow [Inhabited α] [Inhabited β]
 private theorem omegaKleeneClosure_bot [Inhabited α] (L : Set (_root_.Language α)) :
     (⊥ : ωLanguage α) ∈ omegaKleeneClosure L :=
   ⟨0, Fin.elim0, Fin.elim0, fun i => i.elim0, by simp⟩
+
+private theorem hmul_omegaPow_mem_omegaKleeneClosure [Inhabited α] {L : Set (_root_.Language α)}
+    {u v : _root_.Language α} (hu : u ∈ L) (hv : v ∈ L) :
+    u * v^ω ∈ omegaKleeneClosure L :=
+  ⟨1, fun _ => u, fun _ => v, fun _ => ⟨hu, hv⟩, by simp⟩
 
 private theorem omegaKleeneClosure_sup [Inhabited α] {L : Set (_root_.Language α)}
     {p q : ωLanguage α} (hp : p ∈ omegaKleeneClosure L) (hq : q ∈ omegaKleeneClosure L) :
@@ -644,6 +592,23 @@ theorem omegaKleene_homImage (F : AbstractFamily.{u}) (hfull : F.IsFull) {α β 
     fun i => ⟨hfull h (huv i).1, hfull h (huv i).2⟩, ?_⟩
   simp [ωLanguage.homImage_iSup, ωLanguage.homImage_hmul_omegaPow]
 
+private theorem exists_subseq_of_finite {γ : Type*} [Finite γ] (val : ℕ → γ)
+    {R : ℕ → ℕ → Prop} (hR : ∀ k, ∃ B, ∀ k', B ≤ k' → R k k') :
+    ∃ (c : γ) (f : ℕ → ℕ), StrictMono f ∧ (∀ j, val (f j) = c) ∧
+      ∀ j, R (f j) (f (j + 1)) := by
+  obtain ⟨c, -, hc⟩ := (frequently_in_finite_type (s := Set.univ) (xs := ωSequence.mk val)).mp
+    (Filter.Frequently.of_forall fun _ => Set.mem_univ _)
+  have hstep : ∀ k, ∃ k', k < k' ∧ val k' = c ∧ R k k' := fun k => by
+    obtain ⟨B, hB⟩ := hR k
+    obtain ⟨k', hk', hvc⟩ := Filter.frequently_atTop.mp hc (max (k + 1) B)
+    exact ⟨k', by omega, hvc, hB k' (by omega)⟩
+  obtain ⟨k₀, -, hc₀⟩ := Filter.frequently_atTop.mp hc 0
+  choose nxt hlt hval hrel using hstep
+  let f : ℕ → ℕ := fun j => Nat.rec k₀ (fun _ prev => nxt prev) j
+  exact ⟨c, f, strictMono_nat_of_lt_succ fun j => hlt (f j),
+    fun j => by cases j with | zero => exact hc₀ | succ j => exact hval (f j),
+    fun j => hrel (f j)⟩
+
 private theorem hmul_omegaPow_inf_buchi_le {State : Type} [Finite State] {α : Type u} [Inhabited α]
     (na : NA.Buchi State α) (u v : _root_.Language α) :
     (u * v^ω) ⊓ ωAcceptor.language na ≤
@@ -655,36 +620,17 @@ private theorem hmul_omegaPow_inf_buchi_le {State : Type} [Finite State] {α : T
   rw [ωLanguage.mem_iSup]
   have hxpos : ∀ k, 0 < (xs k).length := fun k => List.length_pos_iff.mpr (hxs k).2
   let pos : ℕ → ℕ := fun k => x.length + xs.cumLen k
-  have hpos_mono : StrictMono pos :=
-    strictMono_nat_of_lt_succ fun k => by
-      simp only [pos, cumLen_succ]
-      have := hxpos k
-      omega
-  obtain ⟨q, -, hq_inf⟩ :=
-    (frequently_in_finite_type (s := Set.univ) (xs := ωSequence.mk fun k => ρ (pos k))).mp
-      (Filter.Frequently.of_forall fun _ => Set.mem_univ _)
-  have hstep : ∀ k, ∃ k', k < k' ∧ ρ (pos k') = q ∧
-      ∃ t, pos k ≤ t ∧ t ≤ pos k' ∧ ρ t ∈ na.accept := by
-    intro k
-    obtain ⟨t, htk, htacc⟩ := Filter.frequently_atTop.mp hinf (pos k)
-    obtain ⟨k', hk', hqk'⟩ := Filter.frequently_atTop.mp hq_inf (max (k + 1) t)
-    refine ⟨k', by omega, hqk', t, htk, ?_, htacc⟩
-    have hk'p : k' ≤ pos k' := hpos_mono.id_le k'
+  have hpos_mono : StrictMono pos := strictMono_nat_of_lt_succ fun k => by
+    have := hxpos k
+    simp only [pos, cumLen_succ]
     omega
-  obtain ⟨k₀, -, hq₀⟩ := Filter.frequently_atTop.mp hq_inf 0
-  choose nxt hnxt_lt hnxt_q hnxt_acc using hstep
-  let f : ℕ → ℕ := fun j => Nat.rec k₀ (fun _ prev => nxt prev) j
-  have hf_q : ∀ j, ρ (pos (f j)) = q := fun j => by
-    cases j with
-    | zero => exact hq₀
-    | succ j => exact hnxt_q (f j)
-  have hf_lt : ∀ j, f j < f (j + 1) := fun j => hnxt_lt (f j)
-  have hf_mono : StrictMono f := strictMono_nat_of_lt_succ hf_lt
+  obtain ⟨q, f, hf_mono, hf_q, hf_acc⟩ := exists_subseq_of_finite (fun k => ρ (pos k))
+    (R := fun k k' => ∃ t, pos k ≤ t ∧ t ≤ pos k' ∧ ρ t ∈ na.accept) fun k => by
+      obtain ⟨t, htk, htacc⟩ := Filter.frequently_atTop.mp hinf (pos k)
+      exact ⟨t, fun k' hk' => ⟨t, htk, hk'.trans (hpos_mono.id_le k'), htacc⟩⟩
   refine ⟨q, (x ++ω xs.flatten).take (pos (f 0)), ⟨?_, ?_⟩,
     (x ++ω xs.flatten).drop (pos (f 0)), ?_, append_take_drop _ _⟩
-  · have htake : (x ++ω xs.flatten).take (pos (f 0)) = x ++ (xs.take (f 0)).flatten := by
-      rw [← append_take, flatten_take hxpos (f 0)]
-    rw [htake]
+  · rw [← append_take, ← flatten_take hxpos (f 0)]
     exact ωLanguage.append_flatten_take_mem_add_mul_kplus hx (fun k => (hxs k).1) (f 0)
   · change _ ∈ (⨆ s ∈ na.start, na.pairLang s q : _root_.Language α)
     rw [_root_.Language.mem_biSup]
@@ -692,29 +638,24 @@ private theorem hmul_omegaPow_inf_buchi_le {State : Type} [Finite State] {α : T
     rw [LTS.mem_pairLang, ← extract_eq_take, ← hf_q 0]
     exact LTS.OmegaExecution.extract_mTr hrun.trans (Nat.zero_le _)
   · rw [omegaPow_seq_prop]
-    refine ⟨fun j => pos (f j) - pos (f 0), strictMono_nat_of_lt_succ fun j => ?_,
+    refine ⟨fun j => pos (f j) - pos (f 0), Nat.base_zero_strictMono (hpos_mono.comp hf_mono),
       Nat.sub_self _, fun j => ?_⟩
-    · have h1 := hpos_mono.monotone (hf_mono.monotone (Nat.zero_le j))
-      have h2 := hpos_mono (hf_lt j)
-      omega
-    · have hle0 := hpos_mono.monotone (hf_mono.monotone (Nat.zero_le j))
-      have hle1 := hpos_mono.monotone (hf_mono.monotone (Nat.zero_le (j + 1)))
-      rw [extract_drop, Nat.add_sub_of_le hle0, Nat.add_sub_of_le hle1]
-      refine ⟨?_, ?_⟩
-      · rw [extract_append_right_right (Nat.le_add_right _ _),
-          Nat.add_sub_cancel_left, Nat.add_sub_cancel_left,
-          ωLanguage.extract_flatten_cumLen hxpos (hf_lt j).le]
-        exact ωLanguage.flatten_extract_mem_kplus (fun k => (hxs k).1) (hf_lt j)
-      · obtain ⟨t, ht1, ht2, htacc⟩ := hnxt_acc (f j)
-        change _ ∈ (na.pairViaLang na.accept q q : _root_.Language α)
-        rw [LTS.mem_pairViaLang]
-        refine ⟨ρ t, htacc, (x ++ω xs.flatten).extract (pos (f j)) t,
-          (x ++ω xs.flatten).extract t (pos (f (j + 1))), ?_, ?_,
-          append_extract_extract ht1 ht2⟩
-        · rw [← hf_q j]
-          exact LTS.OmegaExecution.extract_mTr hrun.trans ht1
-        · rw [← hf_q (j + 1)]
-          exact LTS.OmegaExecution.extract_mTr hrun.trans ht2
+    have hle0 : pos (f 0) ≤ pos (f j) := (hpos_mono.comp hf_mono).monotone (Nat.zero_le j)
+    have hle1 : pos (f 0) ≤ pos (f (j + 1)) :=
+      (hpos_mono.comp hf_mono).monotone (Nat.zero_le (j + 1))
+    dsimp only
+    rw [extract_drop, Nat.add_sub_of_le hle0, Nat.add_sub_of_le hle1]
+    refine ⟨?_, ?_⟩
+    · rw [extract_append_right_right (Nat.le_add_right _ _),
+        Nat.add_sub_cancel_left, Nat.add_sub_cancel_left,
+        ωLanguage.extract_flatten_cumLen hxpos (hf_mono (Nat.lt_succ_self j)).le]
+      exact ωLanguage.flatten_extract_mem_kplus (fun k => (hxs k).1) (hf_mono (Nat.lt_succ_self j))
+    · obtain ⟨t, ht1, ht2, htacc⟩ := hf_acc j
+      exact LTS.mem_pairViaLang.mpr ⟨ρ t, htacc, (x ++ω xs.flatten).extract (pos (f j)) t,
+        (x ++ω xs.flatten).extract t (pos (f (j + 1))),
+        hf_q j ▸ LTS.OmegaExecution.extract_mTr hrun.trans ht1,
+        hf_q (j + 1) ▸ LTS.OmegaExecution.extract_mTr hrun.trans ht2,
+        append_extract_extract ht1 ht2⟩
 
 private theorem hmul_omegaPow_inf_buchi_ge {State : Type} {α : Type u} [Inhabited α]
     (na : NA.Buchi State α) (u v : _root_.Language α) :
@@ -728,73 +669,57 @@ private theorem hmul_omegaPow_inf_buchi_ge {State : Type} {α : Type u} [Inhabit
   obtain ⟨q, w₀, ⟨hw₀_uv, hw₀_tr⟩, s', ⟨ys, rfl, hys⟩, rfl⟩ := hs
   have hypos : ∀ k, 0 < (ys k).length := fun k => List.length_pos_iff.mpr (hys k).2
   refine ⟨ωLanguage.append_flatten_mem_hmul_omegaPow hw₀_uv fun k => ⟨(hys k).1.1, (hys k).2⟩, ?_⟩
-  · change w₀ ∈ (⨆ s ∈ na.start, na.pairLang s q : _root_.Language α) at hw₀_tr
-    rw [_root_.Language.mem_biSup] at hw₀_tr
-    obtain ⟨q₀, hq₀_start, hq₀_mtr⟩ := hw₀_tr
-    have hvia : ∀ k, ∃ r ∈ na.accept, ∃ a b sl,
-        na.Execution q (ys k) q sl ∧ ∃ hlt : a.length < sl.length,
-          sl[a.length]'hlt = r ∧ a ++ b = ys k := by
-      intro k
-      obtain ⟨r, hr, a, b, ha, hb, hab⟩ := LTS.mem_pairViaLang.mp (hys k).1.2
-      obtain ⟨sl₁, hex₁⟩ := LTS.Execution.of_mTr ha
-      obtain ⟨sl₂, hex₂⟩ := LTS.Execution.of_mTr hb
-      have hcomp := hex₁.comp hex₂
-      rw [hab] at hcomp
-      have hlt : a.length < (sl₁ ++ sl₂.tail).length := by
-        rw [hcomp.length, ← hab, List.length_append]
-        omega
-      have hget : (sl₁ ++ sl₂.tail)[a.length]'hlt = r := by
-        rw [List.getElem_append_left (by rw [hex₁.length]; omega)]
-        exact hex₁.last'
-      exact ⟨r, hr, a, b, sl₁ ++ sl₂.tail, hcomp, hlt, hget, hab⟩
-    choose rs hrs_acc as bs slsFun hsls ha_lt ha_get hab_eq using hvia
-    let sls : ωSequence (List State) := ωSequence.mk slsFun
-    obtain ⟨zss, hzss_exec, hzss_seg⟩ :=
-      LTS.OmegaExecution.flatten_execution (ts := ωSequence.const q) (sls := sls) hsls hypos
-    have hzss_at_cumLen : ∀ k, zss (ys.cumLen k) = q := by
-      intro k
-      have hsub : 0 < ys.cumLen (k + 1) - ys.cumLen k := by simpa [cumLen_succ] using hypos k
-      have hseg := congrArg (fun l : List State => l[0]?) (hzss_seg k)
-      have h1 : (zss.extract (ys.cumLen k) (ys.cumLen (k + 1)))[0]'(by simp [hsub]) =
-          zss (ys.cumLen k) := by
-        simpa using get_extract (xs := zss) hsub
-      dsimp only [sls, get_fun] at hseg
-      rw [List.getElem?_eq_getElem (by simp [hsub]), h1,
-        List.getElem?_take_of_lt (hypos k),
-        List.getElem?_eq_getElem (hsls k).length_ss_pos, (hsls k).start] at hseg
-      exact Option.some.inj hseg
-    obtain ⟨xss, hxss_exec, hxss_0, -, hxss_drop⟩ :=
-      LTS.OmegaExecution.append hq₀_mtr hzss_exec (hzss_at_cumLen 0)
-    refine ⟨xss, ⟨by rwa [hxss_0], hxss_exec⟩, ?_⟩
-    apply (drop_frequently_iff_frequently w₀.length).mp
-    rw [hxss_drop, Filter.frequently_atTop]
-    intro N
-    rcases lt_or_ge (as N).length (ys N).length with hlt | hge
-    · refine ⟨ys.cumLen N + (as N).length, ?_, ?_⟩
-      · have hN : N ≤ ys.cumLen N := (cumLen_strictMono hypos).id_le N
-        omega
-      · have hsub : (as N).length < ys.cumLen (N + 1) - ys.cumLen N := by
-          simpa [cumLen_succ] using hlt
-        have h1 : (zss.extract (ys.cumLen N) (ys.cumLen (N + 1)))[(as N).length]'(by simp [hsub]) =
-            zss (ys.cumLen N + (as N).length) := get_extract (xs := zss) hsub
-        have hseg := congrArg (fun l : List State => l[(as N).length]?) (hzss_seg N)
-        dsimp only [sls, get_fun] at hseg
-        rw [List.getElem?_eq_getElem (by simp [hsub]), h1,
-          List.getElem?_take_of_lt hlt, List.getElem?_eq_getElem (ha_lt N), ha_get N] at hseg
-        rw [Option.some.inj hseg]
-        exact hrs_acc N
-    · have heq_len : (as N).length = (ys N).length := by
-        have := congrArg List.length (hab_eq N)
-        rw [List.length_append] at this
-        omega
-      have hrq : rs N = q := by
-        rw [← ha_get N]
-        have := (hsls N).last'
-        simpa [heq_len] using this
-      have hN1 : N + 1 ≤ ys.cumLen (N + 1) := (cumLen_strictMono hypos).id_le (N + 1)
-      refine ⟨ys.cumLen (N + 1), by omega, ?_⟩
-      rw [hzss_at_cumLen (N + 1), ← hrq]
-      exact hrs_acc N
+  change w₀ ∈ (⨆ s ∈ na.start, na.pairLang s q : _root_.Language α) at hw₀_tr
+  rw [_root_.Language.mem_biSup] at hw₀_tr
+  obtain ⟨q₀, hq₀_start, hq₀_mtr⟩ := hw₀_tr
+  have hvia : ∀ k, ∃ r ∈ na.accept, ∃ a b sl,
+      na.Execution q (ys k) q sl ∧ ∃ hlt : a.length < sl.length,
+        sl[a.length]'hlt = r ∧ a ++ b = ys k := by
+    intro k
+    obtain ⟨r, hr, a, b, ha, hb, hab⟩ := LTS.mem_pairViaLang.mp (hys k).1.2
+    obtain ⟨sl₁, hex₁⟩ := LTS.Execution.of_mTr ha
+    obtain ⟨sl₂, hex₂⟩ := LTS.Execution.of_mTr hb
+    have hcomp := hab ▸ hex₁.comp hex₂
+    have hlt : a.length < (sl₁ ++ sl₂.tail).length := by
+      rw [hcomp.length, ← hab, List.length_append]
+      omega
+    have hget : (sl₁ ++ sl₂.tail)[a.length]'hlt = r := by
+      rw [List.getElem_append_left (hex₁.length.symm ▸ Nat.lt_succ_self _)]
+      exact hex₁.last'
+    exact ⟨r, hr, a, b, sl₁ ++ sl₂.tail, hcomp, hlt, hget, hab⟩
+  choose rs hrs_acc as bs slsFun hsls ha_lt ha_get hab_eq using hvia
+  let sls : ωSequence (List State) := ωSequence.mk slsFun
+  obtain ⟨zss, hzss_exec, hzss_seg⟩ :=
+    LTS.OmegaExecution.flatten_execution (ts := ωSequence.const q) (sls := sls) hsls hypos
+  have hzss_get : ∀ k {j : ℕ} (hj : j < (ys k).length),
+      zss (ys.cumLen k + j) = (slsFun k)[j]'((hsls k).length.symm ▸ Nat.lt_succ_of_lt hj) := by
+    intro k j hj
+    have hsub : j < ys.cumLen (k + 1) - ys.cumLen k := by simpa [cumLen_succ] using hj
+    rw! [← zss.get_extract hsub, hzss_seg k, List.getElem_take]
+    rfl
+  have hzss_at_cumLen : ∀ k, zss (ys.cumLen k) = q := fun k => by
+    simpa [(hsls k).start] using hzss_get k (hypos k)
+  obtain ⟨xss, hxss_exec, hxss_0, -, hxss_drop⟩ :=
+    LTS.OmegaExecution.append hq₀_mtr hzss_exec (hzss_at_cumLen 0)
+  refine ⟨xss, ⟨by rwa [hxss_0], hxss_exec⟩, ?_⟩
+  apply (drop_frequently_iff_frequently w₀.length).mp
+  rw [hxss_drop, Filter.frequently_atTop]
+  intro N
+  rcases lt_or_ge (as N).length (ys N).length with hlt | hge
+  · refine ⟨ys.cumLen N + (as N).length,
+      ((cumLen_strictMono hypos).id_le N).trans (Nat.le_add_right _ _), ?_⟩
+    rw [hzss_get N hlt, ha_get N]
+    exact hrs_acc N
+  · have heq_len : (as N).length = (ys N).length := by
+      have := congrArg List.length (hab_eq N)
+      rw [List.length_append] at this
+      omega
+    have hrq : rs N = q := by
+      rw [← ha_get N]
+      simpa [heq_len] using (hsls N).last'
+    refine ⟨ys.cumLen (N + 1), (Nat.le_succ N).trans ((cumLen_strictMono hypos).id_le (N + 1)), ?_⟩
+    rw [hzss_at_cumLen (N + 1), ← hrq]
+    exact hrs_acc N
 
 /-- [Staiger, Theorem 4.1][Staiger1997] (intersection with regular ω-languages): the ω-Kleene
 closure of an AFL is closed under intersection with ω-regular languages. -/
@@ -803,26 +728,15 @@ theorem omegaKleene_inf_regular (F : AbstractFamily.{u}) {α : Type u} [Finite �
     p ⊓ r ∈ F.omegaKleene α := by
   obtain ⟨State, _, na, rfl⟩ := hr
   obtain ⟨n, u, v, huv, rfl⟩ := hp
-  have hdist : (⨆ i : Fin n, u i * (v i)^ω) ⊓ ωAcceptor.language na =
-      ⨆ i : Fin n, (u i * (v i)^ω) ⊓ ωAcceptor.language na := by
-    apply mem_ext
-    intro s
-    simp only [mem_inf, ωLanguage.mem_iSup]
-    exact ⟨fun ⟨⟨i, hi⟩, hr⟩ => ⟨i, hi, hr⟩, fun ⟨i, hi, hr⟩ => ⟨⟨i, hi⟩, hr⟩⟩
-  rw [hdist]
+  rw [iSup_inf_eq]
   refine ωLanguage.omegaKleeneClosure_iSup_fin fun i => ?_
   rw [le_antisymm (hmul_omegaPow_inf_buchi_le na (u i) (v i))
     (hmul_omegaPow_inf_buchi_ge na (u i) (v i))]
-  refine ωLanguage.omegaKleeneClosure_iSup_fin fun q => ?_
-  have h1 : F.mem ((u i + u i * (v i * (v i)∗)) ⊓ ⨆ s ∈ na.start, na.pairLang s q) :=
-    F.inf_regular (F.add (huv i).1 (F.mul (huv i).1 (F.kplus (huv i).2)))
-      (IsRegular.iSup fun _ _ => LTS.pairLang_regular)
-  have h2 : F.mem ((v i * (v i)∗) ⊓ na.pairViaLang na.accept q q) :=
-    F.inf_regular (F.kplus (huv i).2) LTS.pairViaLang_regular
-  refine ⟨1, fun _ => _, fun _ => _, fun _ => ⟨h1, h2⟩, ?_⟩
-  apply mem_ext
-  intro s
-  simp
+  refine ωLanguage.omegaKleeneClosure_iSup_fin fun q =>
+    ωLanguage.hmul_omegaPow_mem_omegaKleeneClosure
+      (F.inf_regular (F.add (huv i).1 (F.mul (huv i).1 (F.kplus (huv i).2)))
+        (IsRegular.iSup fun _ _ => LTS.pairLang_regular))
+      (F.inf_regular (F.kplus (huv i).2) LTS.pairViaLang_regular)
 
 private abbrev HomCut {α β : Type u} (h : _root_.Language.Hom α β) :=
   Σ a : α, Fin (h [a]).length
@@ -843,14 +757,6 @@ private theorem homCut_suff_ne_nil {α β : Type u} {h : _root_.Language.Hom α 
   have := List.drop_eq_nil_iff.mp hnil
   omega
 
-private theorem hom_lift_fst_apply {α : Type u} {γ : Type*} (ys : List (α × γ)) :
-    (_root_.Language.Hom.lift fun x : α × γ => [x.1]) ys = ys.map Prod.fst := by
-  induction ys with
-  | nil => simp
-  | cons x ys ih =>
-    rw [_root_.Language.Hom.map_cons, ih]
-    simp [_root_.Language.Hom.lift_eq_flatMap]
-
 private theorem hom_eq_map_fst {α β : Type u} {γ : Type*} (h : _root_.Language.Hom α β)
     (g : _root_.Language.Hom (α × γ) β) (p : γ → Prop)
     (hg : ∀ x : α × γ, p x.2 → g [x] = h [x.1]) :
@@ -862,127 +768,84 @@ private theorem hom_eq_map_fst {α β : Type u} {γ : Type*} (h : _root_.Languag
     rw [g.map_cons, List.map_cons, h.map_cons, hg x (hms x List.mem_cons_self),
       ih fun y hy => hms y (List.mem_cons_of_mem _ hy)]
 
-private theorem mem_prefix_lang_of_afl (F : AbstractFamily.{u}) {α β : Type u}
+private theorem mem_head_tail_lang_of_afl (F : AbstractFamily.{u}) {α β : Type u}
     [Finite α] [Finite β] (h : _root_.Language.Hom α β) (l : _root_.Language β) (hl : F.mem l)
-    (suf : List β) :
-    F.mem ({w : List α | w ≠ [] ∧ h w ++ suf ∈ l} : _root_.Language α) := by
-  let g : _root_.Language.Hom (α × Bool) β :=
-    _root_.Language.Hom.lift fun x => if x.2 then h [x.1] ++ suf else h [x.1]
-  let π : _root_.Language.Hom (α × Bool) α := _root_.Language.Hom.lift fun x => [x.1]
-  let R_mid : _root_.Language (α × Bool) := {w | ∀ x ∈ w, x.2 = false}
-  let R : _root_.Language (α × Bool) :=
-    R_mid * (⨆ b ∈ (Set.univ : Set α), {[(b, true)]})
-  have hπ_eps : IsEpsFree π := fun x => by simp [π, _root_.Language.Hom.lift_eq_flatMap]
-  have hR_reg : R.IsRegular :=
-    Cslib.Language.IsRegular.mul (Cslib.Language.IsRegular.setOf_forall_mem _)
-      (Cslib.Language.IsRegular.iSup fun b _ => Cslib.Language.IsRegular.singleton [(b, true)])
-  have hg_false := hom_eq_map_fst h g (· = false) fun x hx => by
-    simp [g, _root_.Language.Hom.lift_eq_flatMap, hx]
-  have heq : (l.preimage g ⊓ R).image π = {w : List α | w ≠ [] ∧ h w ++ suf ∈ l} := by
-    ext w
-    simp only [_root_.Language.mem_image, _root_.Language.mem_inf, _root_.Language.mem_preimage]
-    constructor
-    · rintro ⟨ys, ⟨hgys, hRys⟩, rfl⟩
-      obtain ⟨ms, hms, ts, hts, rfl⟩ := _root_.Language.mem_mul.mp hRys
-      rw [_root_.Language.mem_biSup] at hts
-      obtain ⟨b, -, rfl⟩ := hts
-      rw [hom_lift_fst_apply, List.map_append]
-      refine ⟨by simp, ?_⟩
-      rw [h.map_append, List.append_assoc]
-      rw [g.map_append, hg_false ms hms] at hgys
-      simpa [g, _root_.Language.Hom.lift_eq_flatMap] using hgys
-    · rintro ⟨hw_ne, hmem⟩
-      let w' := w.dropLast
-      let b := w.getLast hw_ne
-      have hw_eq : w' ++ [b] = w := List.dropLast_append_getLast hw_ne
-      refine ⟨w'.map (fun a => (a, false)) ++ [(b, true)], ⟨?_, ?_⟩, ?_⟩
-      · rw [g.map_append, hg_false _ (by simp), List.map_map]
-        have hfst : (Prod.fst ∘ fun a : α => (a, false)) = id := rfl
-        rw [hfst, List.map_id]
-        simpa [g, _root_.Language.Hom.lift_eq_flatMap, ← List.append_assoc,
-          ← h.map_append, hw_eq] using hmem
-      · refine _root_.Language.mem_mul.mpr ⟨w'.map (fun a => (a, false)), ?_, [(b, true)], ?_, rfl⟩
-        · change ∀ x ∈ w'.map (fun a => (a, false)), x.2 = false
-          simp
-        · rw [_root_.Language.mem_biSup]
-          exact ⟨b, Set.mem_univ b, rfl⟩
-      · rw [hom_lift_fst_apply, List.map_append, List.map_map]
-        simpa [Function.comp_def] using hw_eq
-  rw [← heq]
-  exact F.image_epsFree π hπ_eps (F.inf_regular (F.preimage g hl) hR_reg)
-
-private theorem mem_loop_lang_of_afl (F : AbstractFamily.{u}) {α β : Type u}
-    [Finite α] [Finite β] (h : _root_.Language.Hom α β) (l : _root_.Language β) (hl : F.mem l)
-    (c : HomCut h) :
-    F.mem ({w : List α | ∃ z : List α, w = c.1 :: z ∧
-      homCutSuff c ++ h z ++ homCutPref c ∈ l} : _root_.Language α) := by
+    (P : α → Prop) (first : α → List β) (suf : List β) :
+    F.mem ({w : List α | ∃ a z, P a ∧ w = a :: z ∧ first a ++ h z ++ suf ∈ l} :
+      _root_.Language α) := by
   let g : _root_.Language.Hom (α × Bool × Bool) β :=
     _root_.Language.Hom.lift fun x =>
       match x.2 with
       | (false, false) => h [x.1]
-      | (true, false) => homCutSuff c
-      | (false, true) => h [x.1] ++ homCutPref c
-      | (true, true) => homCutSuff c ++ homCutPref c
+      | (true, false) => first x.1
+      | (false, true) => h [x.1] ++ suf
+      | (true, true) => first x.1 ++ suf
   let π : _root_.Language.Hom (α × Bool × Bool) α := _root_.Language.Hom.lift fun x => [x.1]
   let R_mid : _root_.Language (α × Bool × Bool) := {w | ∀ x ∈ w, x.2 = (false, false)}
   let R : _root_.Language (α × Bool × Bool) :=
-    {[(c.1, true, true)]} +
-      ({[(c.1, true, false)]} * R_mid *
+    (⨆ a ∈ {a | P a}, {[(a, true, true)]}) +
+      ((⨆ a ∈ {a | P a}, {[(a, true, false)]}) * R_mid *
         (⨆ b ∈ (Set.univ : Set α), {[(b, false, true)]}))
   have hπ_eps : IsEpsFree π := fun x => by simp [π, _root_.Language.Hom.lift_eq_flatMap]
   have hR_reg : R.IsRegular :=
-    Cslib.Language.IsRegular.add (Cslib.Language.IsRegular.singleton _)
+    Cslib.Language.IsRegular.add
+      (Cslib.Language.IsRegular.iSup fun a _ => Cslib.Language.IsRegular.singleton _)
       (Cslib.Language.IsRegular.mul
-        (Cslib.Language.IsRegular.mul (Cslib.Language.IsRegular.singleton _)
+        (Cslib.Language.IsRegular.mul
+          (Cslib.Language.IsRegular.iSup fun a _ => Cslib.Language.IsRegular.singleton _)
           (Cslib.Language.IsRegular.setOf_forall_mem _))
-        (Cslib.Language.IsRegular.iSup fun b _ =>
-          Cslib.Language.IsRegular.singleton [(b, false, true)]))
+        (Cslib.Language.IsRegular.iSup fun b _ => Cslib.Language.IsRegular.singleton _))
   have hg_mid := hom_eq_map_fst h g (· = (false, false)) fun x hx => by
     simp [g, _root_.Language.Hom.lift_eq_flatMap, hx]
   have heq : (l.preimage g ⊓ R).image π =
-      {w : List α | ∃ z : List α, w = c.1 :: z ∧ homCutSuff c ++ h z ++ homCutPref c ∈ l} := by
+      {w : List α | ∃ a z, P a ∧ w = a :: z ∧ first a ++ h z ++ suf ∈ l} := by
     ext w
     simp only [_root_.Language.mem_image, _root_.Language.mem_inf, _root_.Language.mem_preimage]
     constructor
     · rintro ⟨ys, ⟨hgys, hRys⟩, rfl⟩
-      rcases hRys with rfl | hR2
-      · refine ⟨[], by simp [π, hom_lift_fst_apply], ?_⟩
-        simpa [g, _root_.Language.Hom.lift_eq_flatMap] using hgys
+      rcases hRys with hR1 | hR2
+      · change ys ∈ (⨆ a ∈ {a | P a}, {[(a, true, true)]} : _root_.Language _) at hR1
+        rw [_root_.Language.mem_biSup] at hR1
+        obtain ⟨a, ha, rfl⟩ := hR1
+        exact ⟨a, [], ha, by simp [π, _root_.Language.Hom.lift_eq_flatMap],
+          by simpa [g, _root_.Language.Hom.lift_eq_flatMap] using hgys⟩
       · obtain ⟨ps, hps, ts, hts, rfl⟩ := _root_.Language.mem_mul.mp hR2
         obtain ⟨hd, hhd, ms, hms, rfl⟩ := _root_.Language.mem_mul.mp hps
-        obtain rfl : hd = [(c.1, true, false)] := hhd
-        rw [_root_.Language.mem_biSup] at hts
+        rw [_root_.Language.mem_biSup] at hhd hts
+        obtain ⟨a, ha, rfl⟩ := hhd
         obtain ⟨b, -, rfl⟩ := hts
-        refine ⟨ms.map Prod.fst ++ [b], by simp [π, hom_lift_fst_apply], ?_⟩
+        refine ⟨a, ms.map Prod.fst ++ [b], ha,
+          by simp [π, _root_.Language.Hom.lift_eq_flatMap, ← List.map_eq_flatMap], ?_⟩
         rw [g.map_append, g.map_append, hg_mid ms hms] at hgys
         simpa [g, _root_.Language.Hom.lift_eq_flatMap, h.map_append, List.append_assoc] using hgys
-    · rintro ⟨z, rfl, hmem⟩
+    · rintro ⟨a, z, ha, rfl, hmem⟩
       rcases eq_or_ne z [] with rfl | hz_ne
-      · refine ⟨[(c.1, true, true)], ⟨?_, Or.inl rfl⟩, by simp [π, hom_lift_fst_apply]⟩
-        simpa [g, _root_.Language.Hom.lift_eq_flatMap] using hmem
+      · refine ⟨[(a, true, true)], ⟨by simpa [g, _root_.Language.Hom.lift_eq_flatMap] using hmem,
+          Or.inl ((_root_.Language.mem_biSup _ _ _).mpr ⟨a, ha, rfl⟩)⟩,
+          by simp [π, _root_.Language.Hom.lift_eq_flatMap]⟩
       · let z' := z.dropLast
         let b := z.getLast hz_ne
         have hz_eq : z' ++ [b] = z := List.dropLast_append_getLast hz_ne
-        let ms := z'.map fun a => (a, false, false)
-        refine ⟨[(c.1, true, false)] ++ ms ++ [(b, false, true)], ⟨?_, ?_⟩, ?_⟩
+        let ms := z'.map fun x => (x, false, false)
+        refine ⟨[(a, true, false)] ++ ms ++ [(b, false, true)], ⟨?_, ?_⟩, ?_⟩
         · rw [g.map_append, g.map_append, hg_mid ms (by simp [ms])]
           have hfst : ms.map Prod.fst = z' := by simp [ms, Function.comp_def]
           rw [hfst]
-          have hg1 : g [(c.1, true, false)] = homCutSuff c := by
+          have hg1 : g [(a, true, false)] = first a := by
             simp [g, _root_.Language.Hom.lift_eq_flatMap]
-          have hg2 : g [(b, false, true)] = h [b] ++ homCutPref c := by
+          have hg2 : g [(b, false, true)] = h [b] ++ suf := by
             simp [g, _root_.Language.Hom.lift_eq_flatMap]
-          rw [hg1, hg2, ← List.append_assoc, List.append_assoc (homCutSuff c),
-            ← h.map_append, hz_eq]
+          rw [hg1, hg2, ← List.append_assoc, List.append_assoc (first a), ← h.map_append, hz_eq]
           exact hmem
-        · refine Or.inr (_root_.Language.mem_mul.mpr ⟨[(c.1, true, false)] ++ ms,
-            _root_.Language.mem_mul.mpr ⟨[(c.1, true, false)], rfl, ms, ?_, rfl⟩,
-            [(b, false, true)], ?_, rfl⟩)
-          · change ∀ x ∈ ms, x.2 = (false, false)
-            simp [ms]
-          · rw [_root_.Language.mem_biSup]
-            exact ⟨b, Set.mem_univ b, rfl⟩
-        · simpa [π, hom_lift_fst_apply, ms, Function.comp_def] using hz_eq
+        · refine Or.inr (_root_.Language.mem_mul.mpr ⟨[(a, true, false)] ++ ms,
+            _root_.Language.mem_mul.mpr ⟨[(a, true, false)],
+              (_root_.Language.mem_biSup _ _ _).mpr ⟨a, ha, rfl⟩, ms, ?_, rfl⟩,
+            [(b, false, true)],
+            (_root_.Language.mem_biSup _ _ _).mpr ⟨b, Set.mem_univ b, rfl⟩, rfl⟩)
+          change ∀ x ∈ ms, x.2 = (false, false)
+          simp [ms]
+        · simpa [π, _root_.Language.Hom.lift_eq_flatMap, ← List.map_eq_flatMap, ms,
+            Function.comp_def] using hz_eq
   rw [← heq]
   exact F.image_epsFree π hπ_eps (F.inf_regular (F.preimage g hl) hR_reg)
 
@@ -1003,36 +866,21 @@ private theorem homPreimage_hmul_omegaPow_le {α β : Type u} [Finite α] [Inhab
   rw [ωLanguage.mem_iSup]
   have hxpos : ∀ k, 0 < (xs k).length := fun k => List.length_pos_iff.mpr (hxs k).2
   let pos : ℕ → ℕ := fun k => x.length + xs.cumLen k
-  have hpos_mono : StrictMono pos :=
-    strictMono_nat_of_lt_succ fun k => by
-      simp only [pos, cumLen_succ]
-      have := hxpos k
+  have hpos_mono : StrictMono pos := strictMono_nat_of_lt_succ fun k => by
+    have := hxpos k
+    simp only [pos, cumLen_succ]
+    omega
+  have hidx_ex : ∀ k, ∃ i, pos k < (h (s.take (i + 1))).length := fun k => by
+    obtain ⟨n, hn⟩ := hmaps.2 (pos k + 1)
+    exact ⟨n, Nat.lt_of_lt_of_le (Nat.lt_of_succ_le hn) (hom_length_mono h s (Nat.le_succ n))⟩
+  let idx : ℕ → ℕ := fun k => Nat.find (hidx_ex k)
+  have hidx_lt : ∀ k, pos k < (h (s.take (idx k + 1))).length := fun k => Nat.find_spec (hidx_ex k)
+  have hidx_le : ∀ k, (h (s.take (idx k))).length ≤ pos k := fun k => by
+    cases hi : idx k with
+    | zero => simp
+    | succ m =>
+      have hmin := Nat.find_min (hidx_ex k) (show m < idx k by omega)
       omega
-  let mIdx : ℕ → ℕ := fun k => Nat.find (hmaps.2 (pos k + 1))
-  have hmIdx_spec : ∀ k, pos k + 1 ≤ (h (s.take (mIdx k))).length :=
-    fun k => Nat.find_spec (hmaps.2 (pos k + 1))
-  have hmIdx_pos : ∀ k, 0 < mIdx k := by
-    intro k
-    by_contra h0
-    have h1 := hmIdx_spec k
-    have hm0 : mIdx k = 0 := by omega
-    rw [hm0] at h1
-    simp at h1
-  let idx : ℕ → ℕ := fun k => mIdx k - 1
-  have hidx_succ : ∀ k, idx k + 1 = mIdx k := fun k => by
-    have := hmIdx_pos k
-    dsimp only [idx]
-    omega
-  have hidx_le : ∀ k, (h (s.take (idx k))).length ≤ pos k := by
-    intro k
-    have hlt : idx k < mIdx k := by have := hidx_succ k; omega
-    have hmin := Nat.find_min (hmaps.2 (pos k + 1)) hlt
-    omega
-  have hidx_lt : ∀ k, pos k < (h (s.take (idx k + 1))).length := by
-    intro k
-    rw [hidx_succ k]
-    have := hmIdx_spec k
-    omega
   let cut : ℕ → HomCut h := fun k =>
     ⟨s (idx k), ⟨pos k - (h (s.take (idx k))).length, by
       have h1 := hidx_le k
@@ -1042,78 +890,56 @@ private theorem homPreimage_hmul_omegaPow_le {α β : Type u} [Finite α] [Inhab
   have hcut_eq : ∀ k, h (s.take (idx k)) ++ homCutPref (cut k) =
       (x ++ω xs.flatten).take (pos k) := by
     intro k
-    have hpref := hmaps.1 (idx k + 1)
-    have h2 := hidx_lt k
-    have htake := congrArg (List.take (pos k)) hpref
-    rw [take_take, Nat.min_eq_right h2.le] at htake
-    rw [take_succ', h.map_append, List.take_append,
+    have htake := congrArg (List.take (pos k)) (hmaps.1 (idx k + 1))
+    rw [take_take, Nat.min_eq_right (hidx_lt k).le, take_succ', h.map_append, List.take_append,
       List.take_of_length_le (hidx_le k)] at htake
     exact htake
-  obtain ⟨c, -, hc_inf⟩ :=
-    (frequently_in_finite_type (s := Set.univ) (xs := ωSequence.mk cut)).mp
-      (Filter.Frequently.of_forall fun _ => Set.mem_univ _)
-  have hstep : ∀ k, ∃ k', k < k' ∧ cut k' = c ∧ idx k < idx k' := by
-    intro k
-    let B := max (k + 1) (h (s.take (idx k + 1))).length
-    obtain ⟨k', hk'B, hck'⟩ := Filter.frequently_atTop.mp hc_inf B
-    refine ⟨k', by omega, hck', ?_⟩
-    by_contra hle
-    push Not at hle
-    have h1 := hom_length_mono h s (show idx k' + 1 ≤ idx k + 1 by omega)
-    have h2 := hidx_lt k'
-    have h3 : k' ≤ pos k' := hpos_mono.id_le k'
-    omega
-  obtain ⟨k₀, -, hc₀⟩ := Filter.frequently_atTop.mp hc_inf 0
-  choose nxt hnxt_lt hnxt_c hnxt_idx using hstep
-  let f : ℕ → ℕ := fun j => Nat.rec k₀ (fun _ prev => nxt prev) j
-  have hf_c : ∀ j, cut (f j) = c := fun j => by
-    cases j with
-    | zero => exact hc₀
-    | succ j => exact hnxt_c (f j)
-  have hf_lt : ∀ j, f j < f (j + 1) := fun j => hnxt_lt (f j)
-  have hf_idx_lt : ∀ j, idx (f j) < idx (f (j + 1)) := fun j => hnxt_idx (f j)
-  have hf_idx_mono : StrictMono (fun j => idx (f j)) := strictMono_nat_of_lt_succ hf_idx_lt
+  obtain ⟨c, f, hf_mono, hf_c, hf_idx⟩ := exists_subseq_of_finite cut
+    (R := fun k k' => idx k < idx k') fun k =>
+      ⟨(h (s.take (idx k + 1))).length, fun k' hk' => by
+        by_contra hle
+        push Not at hle
+        have h1 := hom_length_mono h s (show idx k' + 1 ≤ idx k + 1 by omega)
+        have h2 := hidx_lt k'
+        have h3 : k' ≤ pos k' := hpos_mono.id_le k'
+        omega⟩
+  have hf_idx_mono : StrictMono (fun j => idx (f j)) := strictMono_nat_of_lt_succ hf_idx
   refine ⟨c, s.take (idx (f 0)), ?_, s.drop (idx (f 0)), ?_, append_take_drop _ _⟩
   · change h (s.take (idx (f 0))) ++ homCutPref c ∈ u + u * (v * v∗)
     rw [← hf_c 0, hcut_eq (f 0), ← append_take, ← flatten_take hxpos (f 0)]
     exact ωLanguage.append_flatten_take_mem_add_mul_kplus hx (fun k => (hxs k).1) (f 0)
   · rw [omegaPow_seq_prop]
-    refine ⟨fun j => idx (f j) - idx (f 0), strictMono_nat_of_lt_succ fun j => ?_,
+    refine ⟨fun j => idx (f j) - idx (f 0), Nat.base_zero_strictMono hf_idx_mono,
       Nat.sub_self _, fun j => ?_⟩
-    · have h1 := hf_idx_mono.monotone (Nat.zero_le j)
-      have h2 := hf_idx_lt j
-      omega
-    · have hle0 := hf_idx_mono.monotone (Nat.zero_le j)
-      have hle1 := hf_idx_mono.monotone (Nat.zero_le (j + 1))
-      rw [extract_drop, Nat.add_sub_of_le hle0, Nat.add_sub_of_le hle1]
-      let z := s.extract (idx (f j) + 1) (idx (f (j + 1)))
-      have hcons : s.extract (idx (f j)) (idx (f (j + 1))) = c.1 :: z := by
-        have h1 : s (idx (f j)) = c.1 := congrArg Sigma.fst (hf_c j)
-        rw [← h1, ← List.singleton_append]
-        have h2 : [s (idx (f j))] = s.extract (idx (f j)) (idx (f j) + 1) := by
-          simp [extract_eq_drop_take, take_one]
-        rw [h2, append_extract_extract (Nat.le_succ _) (hf_idx_lt j)]
-      refine ⟨z, hcons, ?_⟩
-      have htake_j1 : s.take (idx (f (j + 1))) = s.take (idx (f j)) ++ (c.1 :: z) := by
-        rw [← hcons, ← extract_eq_take, ← extract_eq_take,
-          append_extract_extract (Nat.zero_le _) (hf_idx_lt j).le]
-      have hlhs : h (s.take (idx (f (j + 1)))) ++ homCutPref c =
-          (x ++ω xs.flatten).take (pos (f j)) ++ (homCutSuff c ++ h z ++ homCutPref c) := by
-        rw [htake_j1, h.map_append, h.map_cons, ← homCut_pref_append_suff c]
-        have hc_j := hcut_eq (f j)
-        rw [hf_c j] at hc_j
-        simp only [List.append_assoc]
-        rw [← List.append_assoc (h (s.take (idx (f j)))), hc_j]
-      have hrhs : h (s.take (idx (f (j + 1)))) ++ homCutPref c =
-          (x ++ω xs.flatten).take (pos (f j)) ++
-            (x ++ω xs.flatten).extract (pos (f j)) (pos (f (j + 1))) := by
-        rw [← hf_c (j + 1), hcut_eq (f (j + 1)), ← extract_eq_take, ← extract_eq_take,
-          append_extract_extract (Nat.zero_le _) (hpos_mono (hf_lt j)).le]
-      rw [List.append_cancel_left (hlhs.symm.trans hrhs),
-        extract_append_right_right (Nat.le_add_right _ _),
-        Nat.add_sub_cancel_left, Nat.add_sub_cancel_left,
-        ωLanguage.extract_flatten_cumLen hxpos (hf_lt j).le]
-      exact ωLanguage.flatten_extract_mem_kplus (fun k => (hxs k).1) (hf_lt j)
+    have hle0 := hf_idx_mono.monotone (Nat.zero_le j)
+    have hle1 := hf_idx_mono.monotone (Nat.zero_le (j + 1))
+    rw [extract_drop, Nat.add_sub_of_le hle0, Nat.add_sub_of_le hle1]
+    let z := s.extract (idx (f j) + 1) (idx (f (j + 1)))
+    have hcons : s.extract (idx (f j)) (idx (f (j + 1))) = c.1 :: z := by
+      rw [← congrArg Sigma.fst (hf_c j), ← List.singleton_append]
+      have h1 : [s (idx (f j))] = s.extract (idx (f j)) (idx (f j) + 1) := by
+        simp [extract_eq_drop_take, take_one]
+      rw [h1, append_extract_extract (Nat.le_succ _) (hf_idx j)]
+    refine ⟨z, hcons, ?_⟩
+    have htake_j1 : s.take (idx (f (j + 1))) = s.take (idx (f j)) ++ (c.1 :: z) := by
+      rw [← hcons, ← extract_eq_take, ← extract_eq_take,
+        append_extract_extract (Nat.zero_le _) (hf_idx j).le]
+    have hlhs : h (s.take (idx (f (j + 1)))) ++ homCutPref c =
+        (x ++ω xs.flatten).take (pos (f j)) ++ (homCutSuff c ++ h z ++ homCutPref c) := by
+      rw [htake_j1, h.map_append, h.map_cons, ← homCut_pref_append_suff c]
+      have hc_j := hf_c j ▸ hcut_eq (f j)
+      simp only [List.append_assoc]
+      rw [← List.append_assoc (h (s.take (idx (f j)))), hc_j]
+    have hrhs : h (s.take (idx (f (j + 1)))) ++ homCutPref c =
+        (x ++ω xs.flatten).take (pos (f j)) ++
+          (x ++ω xs.flatten).extract (pos (f j)) (pos (f (j + 1))) := by
+      rw [← hf_c (j + 1), hcut_eq (f (j + 1)), ← extract_eq_take, ← extract_eq_take,
+        append_extract_extract (Nat.zero_le _) (hpos_mono (hf_mono (Nat.lt_succ_self j))).le]
+    rw [List.append_cancel_left (hlhs.symm.trans hrhs),
+      extract_append_right_right (Nat.le_add_right _ _),
+      Nat.add_sub_cancel_left, Nat.add_sub_cancel_left,
+      ωLanguage.extract_flatten_cumLen hxpos (hf_mono (Nat.lt_succ_self j)).le]
+    exact ωLanguage.flatten_extract_mem_kplus (fun k => (hxs k).1) (hf_mono (Nat.lt_succ_self j))
 
 private theorem homPreimage_hmul_omegaPow_ge {α β : Type u} [Inhabited α] [Inhabited β]
     (h : _root_.Language.Hom α β) (u v : _root_.Language β) :
@@ -1185,39 +1011,47 @@ theorem omegaKleene_homPreimage (F : AbstractFamily.{u}) {α β : Type u}
   rw [le_antisymm (homPreimage_hmul_omegaPow_le h (u i) (v i))
     (homPreimage_hmul_omegaPow_ge h (u i) (v i))]
   refine ωLanguage.omegaKleeneClosure_iSup_fin fun c => ?_
-  let A_pos : _root_.Language α := {w | w ≠ [] ∧ h w ++ homCutPref c ∈ u i + u i * (v i * (v i)∗)}
+  let A_pos : _root_.Language α :=
+    {w | ∃ a z, True ∧ w = a :: z ∧ h [a] ++ h z ++ homCutPref c ∈ u i + u i * (v i * (v i)∗)}
   let B : _root_.Language α := homCutLoopLang h (v i) c
-  have hA_pos : F.mem A_pos :=
-    mem_prefix_lang_of_afl F h _ (F.add (huv i).1 (F.mul (huv i).1 (F.kplus (huv i).2)))
-      (homCutPref c)
-  have hB : F.mem B := mem_loop_lang_of_afl F h _ (F.kplus (huv i).2) c
-  by_cases hnil : homCutPref c ∈ u i + u i * (v i * (v i)∗)
-  · refine ⟨1, fun _ => A_pos + B, fun _ => B, fun _ => ⟨F.add hA_pos hB, hB⟩, ?_⟩
-    have hA_eq : homCutPrefixLang h (u i) (v i) c = A_pos + 1 := by
+  have hA_pos : F.mem A_pos := mem_head_tail_lang_of_afl F h _
+    (F.add (huv i).1 (F.mul (huv i).1 (F.kplus (huv i).2))) (fun _ => True) (fun a => h [a])
+    (homCutPref c)
+  have hB : F.mem B := by
+    have hmem := mem_head_tail_lang_of_afl F h _ (F.kplus (huv i).2)
+      (· = c.1) (fun _ => homCutSuff c) (homCutPref c)
+    have hBeq : B = {w | ∃ a z, a = c.1 ∧ w = a :: z ∧
+        homCutSuff c ++ h z ++ homCutPref c ∈ v i * (v i)∗} := by
       ext w
-      change (h w ++ homCutPref c ∈ u i + u i * (v i * (v i)∗)) ↔
-        (w ≠ [] ∧ h w ++ homCutPref c ∈ u i + u i * (v i * (v i)∗)) ∨ w = []
-      rcases eq_or_ne w [] with rfl | hne
-      · exact ⟨fun _ => Or.inr rfl, fun _ => by simpa using hnil⟩
-      · simp [hne]
+      simp [B, homCutLoopLang]
+    exact hBeq ▸ hmem
+  by_cases hnil : homCutPref c ∈ u i + u i * (v i * (v i)∗)
+  · have hA_eq : homCutPrefixLang h (u i) (v i) c = A_pos + 1 := by
+      ext w
+      change h w ++ homCutPref c ∈ u i + u i * (v i * (v i)∗) ↔
+        (∃ a z, True ∧ w = a :: z ∧ h [a] ++ h z ++ homCutPref c ∈ u i + u i * (v i * (v i)∗)) ∨
+          w = []
+      cases w with
+      | nil => exact ⟨fun _ => Or.inr rfl, fun _ => by simpa using hnil⟩
+      | cons a z =>
+        rw [h.map_cons]
+        simp
     rw [hA_eq, add_hmul, one_hmul]
     nth_rw 2 [← hmul_omegaPow_eq_omegaPow B]
     rw [← add_hmul]
-    apply mem_ext
-    intro s
-    simp [B]
-  · refine ⟨1, fun _ => A_pos, fun _ => B, fun _ => ⟨hA_pos, hB⟩, ?_⟩
-    have hA_eq : homCutPrefixLang h (u i) (v i) c = A_pos := by
+    exact ωLanguage.hmul_omegaPow_mem_omegaKleeneClosure (F.add hA_pos hB) hB
+  · have hA_eq : homCutPrefixLang h (u i) (v i) c = A_pos := by
       ext w
-      change (h w ++ homCutPref c ∈ u i + u i * (v i * (v i)∗)) ↔
-        (w ≠ [] ∧ h w ++ homCutPref c ∈ u i + u i * (v i * (v i)∗))
-      rcases eq_or_ne w [] with rfl | hne
-      · exact ⟨fun hm => absurd (by simpa using hm) hnil, fun hm => absurd rfl hm.1⟩
-      · simp [hne]
+      change h w ++ homCutPref c ∈ u i + u i * (v i * (v i)∗) ↔
+        ∃ a z, True ∧ w = a :: z ∧ h [a] ++ h z ++ homCutPref c ∈ u i + u i * (v i * (v i)∗)
+      cases w with
+      | nil =>
+        exact ⟨fun hm => absurd (by simpa using hm) hnil, fun ⟨_, _, _, h, _⟩ => nomatch h⟩
+      | cons a z =>
+        rw [h.map_cons]
+        simp
     rw [hA_eq]
-    apply mem_ext
-    intro s
-    simp [B]
+    exact ωLanguage.hmul_omegaPow_mem_omegaKleeneClosure hA_pos hB
 
 end AbstractFamily
 

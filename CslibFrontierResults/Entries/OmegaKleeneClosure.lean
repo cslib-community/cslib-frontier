@@ -39,3 +39,6 @@ register_result "staiger-omega-kleene-closure-afl" where
     `Cslib.ωLanguage.homImage h p` (`h(p) ∩ β^ω`, dropping ω-words erased to finite words). \
     Reuses CSLib's `ωLanguage`, `omegaPow`, `HMul`, `Language.Hom`, and \
     `IsRegular.eq_fin_iSup_hmul_omegaPow`."
+  reviewNote := "Staiger1997 (Section 4.1, Theorem 4.1, p. 369) is paywalled on Springer; \
+    public Springer/DBLP chapter metadata for Section 4.1 was verified, while verbatim p. 369 \
+    wording was not read directly."
