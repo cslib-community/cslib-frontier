@@ -761,9 +761,8 @@ theorem rehashLoopCode_execCodeDist {w base c_exp n_max U V : ℕ}
       two_mul, add_mul, ← mul_add, ENNReal.add_halves 1, mul_one]
   refine ⟨loopExit (Cond.lt 18 17 : Cond 19).Holds μ_body s1, hE,
     ((ExecCodeDist.of_exec he_sync).seq_pure hloop).mono ?_,
-    loopExit_map_eq_uniformOfFinset hE hp_pos
-      (fun z hz _ => h_supp z hz) (fun z hz _ => h_half z hz) (fun z hz _ => h_law z hz)
-      hs1_inv hs1_cond,
+    loopExit_map_eq_uniformOfFinset hE
+      (fun z hz _ => h_supp z hz) (fun z hz _ => h_law z hz) hs1_inv hs1_cond,
     fun y hy => (mem_support_loopExit hp_pos
       (fun z hz _ y hy => (h_supp z hz y hy).1) (fun z hz _ => h_half z hz)
       (Or.inl ⟨hs1_cond, hs1_inv⟩) hy).1.2⟩

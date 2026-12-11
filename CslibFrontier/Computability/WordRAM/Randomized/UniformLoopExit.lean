@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.PMF.UniformSubset
-public import CslibFrontier.Computability.WordRAM.Randomized.Expected
+public import CslibFrontier.Computability.WordRAM.Defs
+public import CslibFrontier.Probability.PMF.LoopExit
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.UniformSubset
 
 /-!
 # Uniform Rejection-Sampling Loop Exit Law on the Randomized Word RAM
@@ -152,16 +153,28 @@ distribution `Cslib.Probability.PMF.loopExit cond.Holds μ_body x` mapped under 
 `PMF.uniformOfFinset E hE`. -/
 theorem loopExit_map_eq_uniformOfFinset {r : ℕ} {α : Type*} [Fintype α]
     [Nonempty α] {cond : Cond r} {I Q : Data r → Prop} {μ_body : Data r → PMF (Data r)}
-    {p_exit : ℝ≥0∞} {f : Data r → α} {E : Finset α} (hE : E.Nonempty)
-    (hp_pos : 0 < p_exit)
+    {f : Data r → α} {E : Finset α} (hE : E.Nonempty)
     (hinv : ∀ z, I z → cond.Holds z →
       ∀ y ∈ (μ_body z).support, LoopStateInv cond.Holds I Q y ∧ (¬cond.Holds y ↔ f y ∈ E))
-    (hp_exit : ∀ z, I z → cond.Holds z →
-      p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
     (hlaw : ∀ z, I z → cond.Holds z → (μ_body z).map f = PMF.uniformOfFintype α)
     {x : Data r} (hIx : I x) (hcx : cond.Holds x) :
     (loopExit cond.Holds μ_body x).map f = PMF.uniformOfFinset E hE := by
   classical
+  have ⟨e, he⟩ := hE
+  have hp_pos : (0 : ℝ≥0∞) < (Fintype.card α : ℝ≥0∞)⁻¹ :=
+    ENNReal.inv_pos.mpr (ENNReal.natCast_ne_top _)
+  have hp_exit : ∀ z, I z → cond.Holds z →
+      (Fintype.card α : ℝ≥0∞)⁻¹ ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y} := by
+    intro z hIz hcz
+    have he_eq := congrArg (fun p : PMF α => p e) (hlaw z hIz hcz)
+    rw [PMF.uniformOfFintype_apply, PMF.map_apply] at he_eq
+    rw [← he_eq, PMF.toOuterMeasure_apply]
+    refine tsum_le_tsum fun y => ?_
+    split_ifs with hfe
+    · by_cases hy : y ∈ (μ_body z).support
+      · exact (Set.indicator_of_mem ((hinv z hIz hcz y hy).2.mpr (hfe ▸ he)) _).ge
+      · simp [(PMF.apply_eq_zero_iff _ _).mpr hy]
+    · exact zero_le
   refine pmf_eq_uniformOfFinset_of_ite_const hE (c := ⨆ K : ℕ, exitWeightSeq α E K) fun θ => ?_
   rw [PMF.map_apply]
   have hpoint : ∀ y : Data r,

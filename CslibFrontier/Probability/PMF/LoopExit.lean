@@ -102,7 +102,7 @@ theorem loopIter_of_not_holds {x : α} (hc : ¬cond x) (K : ℕ) :
   | zero => rfl
   | succ K ih => rw [loopIter_succ, loopStep_of_not_holds hc, PMF.pure_bind, ih]
 
-theorem loopIter_succ_right (cond : α → Prop) (μ_body : α → PMF α) (K : ℕ) (x : α) :
+private theorem loopIter_succ_right (cond : α → Prop) (μ_body : α → PMF α) (K : ℕ) (x : α) :
     loopIter cond μ_body (K + 1) x = (loopIter cond μ_body K x).bind (loopStep cond μ_body) := by
   induction K generalizing x with
   | zero => simp [loopIter]
@@ -110,7 +110,7 @@ theorem loopIter_succ_right (cond : α → Prop) (μ_body : α → PMF α) (K : 
     rw [loopIter_succ (K := K), PMF.bind_bind]
     exact congrArg ((loopStep cond μ_body x).bind ·) (funext ih)
 
-theorem loopIter_mono_of_not_holds (cond : α → Prop) (μ_body : α → PMF α) (x : α) {y : α}
+private theorem loopIter_mono_of_not_holds (cond : α → Prop) (μ_body : α → PMF α) (x : α) {y : α}
     (hy : ¬cond y) :
     Monotone fun K => loopIter cond μ_body K x y := by
   refine monotone_nat_of_le_succ fun K => ?_
@@ -145,12 +145,6 @@ theorem loopIter_support_of_preserves {S : α → Prop}
       exact ih (hinv x hIx hcx z hz) (hS x hIx hcx hSx z hz)
     · rw [loopStep_of_not_holds hcx, PMF.support_pure, Set.mem_singleton_iff] at hz
       exact ih (hz ▸ Or.inr ⟨hcx, hQx⟩) (hz ▸ hSx)
-
-theorem loopIter_support_inv
-    (hinv : ∀ x, I x → cond x → ∀ y ∈ (μ_body x).support, LoopStateInv cond I Q y)
-    (K : ℕ) {x : α} (hx : LoopStateInv cond I Q x) :
-    ∀ y ∈ (loopIter cond μ_body K x).support, LoopStateInv cond I Q y :=
-  loopIter_support_of_preserves hinv (fun x hIx hcx _ => hinv x hIx hcx) K hx hx
 
 /-- One-step geometric drift bound under a uniform exit-probability lower bound `p_exit`. -/
 theorem loopStep_drift_bound (μ : PMF α) (cond : α → Prop) [DecidablePred cond]
@@ -285,7 +279,8 @@ theorem mem_support_loopExit {p_exit : ℝ≥0∞} (hp_pos : 0 < p_exit)
     by_contra! hzero
     exact hy (nonpos_iff_eq_zero.mp (iSup_le fun K => (hzero K).le))
   rw [Set.indicator_apply_ne_zero] at hK
-  rcases loopIter_support_inv hinv K hx y hK.2 with ⟨hcy, _⟩ | ⟨_, hQy⟩
+  rcases loopIter_support_of_preserves hinv
+      (fun u hIu hcu _ => hinv u hIu hcu) K hx hx y hK.2 with ⟨hcy, _⟩ | ⟨_, hQy⟩
   · exact absurd hcy hK.1
   · exact ⟨⟨hK.1, hQy⟩, K, hK.2⟩
 

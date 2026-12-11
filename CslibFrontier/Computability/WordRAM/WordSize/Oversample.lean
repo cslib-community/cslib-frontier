@@ -1551,8 +1551,7 @@ private theorem oversample_loopExit_map_eq {d a w₂ : ℕ} {x z : Data (oversam
   have hp0 : (0 : ℝ≥0∞) < 1 / 2 := by norm_num
   have : NeZero (radix w₂ ^ oversampleDigits d a) := ⟨(pow_pos (Nat.two_pow_pos _) _).ne'⟩
   have : NeZero (b + 1) := ⟨Nat.succ_ne_zero b⟩
-  have hmap := Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset hE hp0 hlinv
-    hpexit hlaw hinv hcz
+  have hmap := Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset hE hlinv hlaw hinv hcz
   have hunif : (Cslib.Probability.PMF.uniformOfFinset
       (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)) hE).map
       (fun t => (⟨t.val % (b + 1), Nat.mod_lt t.val (Nat.succ_pos b)⟩ : Fin (b + 1))) =
