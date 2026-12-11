@@ -10041,6 +10041,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant
 public import CslibFrontier.Computability.Circuit.Fusion.Pullback
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PPADS
+public import CslibFrontier.Foundations.BooleanAnalysis.PeresBlockMoments.SparseKhintchine
 public import CslibFrontier.Computability.Circuit.Boolean.Advice
 public import CslibFrontier.Crypto.Primitives.PRP.BirthdayAttack
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ChildRootReserve
@@ -11488,6 +11489,7 @@ public import CslibFrontier.Foundations.Computability.RecursiveInClocked
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.CapacityCircuit
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Uniform
+public import CslibFrontier.Foundations.BooleanAnalysis.PeresBlockMoments.ChainCrossing
 public import CslibFrontier.Crypto.Negligible.Dyadic
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Map
@@ -13403,6 +13405,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.FTRL
 public import CslibFrontier.Computability.PCP.Encoded.ThreeSAT
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayExecution
 public import CslibFrontier.Computability.Circuit.Frontier.Network
+public import CslibFrontier.Foundations.BooleanAnalysis.PeresBlockMoments.VarianceMoments
 public import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Rows
