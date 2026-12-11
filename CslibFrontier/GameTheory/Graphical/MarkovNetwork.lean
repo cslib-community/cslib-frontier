@@ -1463,6 +1463,7 @@ theorem isIntersectionConsistent_neighborhoodMarginal (G : SimpleGraph ι)
       (fun u => (fun k : T => u ⟨k.val, hx k.val k.property⟩) = y)
   exact (hside i (fun _ h => h.1)).trans (hside j (fun _ h => h.2)).symm
 
+omit [Fintype ι] in
 private theorem mem_closedNbhd_inter_iff_of_adj {G : SimpleGraph ι} (hT : G.IsTree)
     {i j : ι} (hadj : G.Adj i j) (k : ι) :
     ((k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)) ↔ k = i ∨ k = j := by
@@ -1561,7 +1562,9 @@ private theorem sum_q_eq_of_isEdgeConsistent [DecidableEq ι] {G : SimpleGraph �
           if u ⟨a0, Or.inl rfl⟩ = p.1 ∧ u ⟨b0, Or.inr hab⟩ = p.2 then q a0 u else 0) =
           ∑ p : S a0 × S b0,
             if (u ⟨a0, Or.inl rfl⟩, u ⟨b0, Or.inr hab⟩) = p then q a0 u else 0 :=
-        sum_congr rfl fun p _ => if_congr Prod.ext_iff.symm rfl rfl
+        sum_congr rfl fun p _ =>
+          if_congr ⟨fun h => Prod.ext h.1 h.2, fun h => ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩⟩
+            rfl rfl
       rw [heq, sum_ite_eq univ (u ⟨a0, Or.inl rfl⟩, u ⟨b0, Or.inr hab⟩) (fun _ => q a0 u)]
       simp only [mem_univ, ↓reduceIte]
     rw [← hside x y hxy, ← hside y x hxy.symm]
@@ -1575,14 +1578,14 @@ private theorem sum_q_eq_of_isEdgeConsistent [DecidableEq ι] {G : SimpleGraph �
     | @cons a b c hab _ ih => exact (hadj_sum hab).trans ih
   exact hwalk (hT.pathTo j i)
 
-private theorem sum_edgeMarginal_right [DecidableEq ι] {G : SimpleGraph ι} [DecidableRel G.Adj]
+private theorem sum_edgeMarginal_right [DecidableEq ι] [∀ i, DecidableEq (S i)]
+    {G : SimpleGraph ι} [DecidableRel G.Adj]
     (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ)
     (hedge : IsEdgeConsistent G q) {x k : ι} (hxk : G.Adj x k) (c : S k) :
     (∑ u : (∀ m : ClosedNeighborhood G x, S m.val),
         if u ⟨k, Or.inr hxk⟩ = c then q x u else 0) =
       ∑ w : (∀ m : ClosedNeighborhood G k, S m.val),
         if w ⟨k, Or.inl rfl⟩ = c then q k w else 0 := by
-  classical
   have h1 : (∑ a : S x, edgeMarginal G q x k hxk a c) =
       ∑ u : (∀ m : ClosedNeighborhood G x, S m.val),
         if u ⟨k, Or.inr hxk⟩ = c then q x u else 0 := by
@@ -1627,7 +1630,7 @@ private theorem isIntersectionConsistent_of_isEdgeConsistent_of_isTree {G : Simp
     · rintro rfl
       exact hk.2.elim hij (fun hji => hadj hji.symm)
     · rintro rfl
-      exact hk.1.elim hij.symm hadj
+      exact hk.1.elim (Ne.symm hij) hadj
   by_cases hne : ∃ k, k ∈ T
   · obtain ⟨k₀, hk₀⟩ := hne
     have ⟨hik₀, hjk₀⟩ := hadj_of_mem hk₀
@@ -1660,7 +1663,7 @@ private theorem isIntersectionConsistent_of_isEdgeConsistent_of_isTree {G : Simp
         restrictMarginal G q x T hx y =
           ∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u := by
       rw [restrictMarginal_def]
-      refine sum_congr rfl fun u _ => if_pos (funext fun m => hT_empty.elim m)
+      refine sum_congr rfl fun u _ => ite_eq_left (funext fun m => hT_empty.elim m)
     rw [hside i (fun _ h => h.1), hside j (fun _ h => h.2)]
     exact sum_q_eq_of_isEdgeConsistent hT hedge i j
 
