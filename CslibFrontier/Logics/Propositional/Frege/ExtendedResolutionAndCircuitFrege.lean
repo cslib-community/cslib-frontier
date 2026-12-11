@@ -587,14 +587,6 @@ private theorem compileDag_wireFormula {W : Type*} {n : ℕ} (D : PropDag V n)
     obtain ⟨hA, hB⟩ := hbin D env A B (ihA D env) ihB
     exact (dagWireFormula_snoc_imp ..).trans (congrArg₂ Proposition.imp hA hB)
 
-private theorem subst_atom (φ : Frege.Formula V) : φ.subst Proposition.atom = φ := by
-  induction φ with
-  | atom v => rfl
-  | falsum => rfl
-  | and A B ihA ihB => exact congrArg₂ Proposition.and ihA ihB
-  | or A B ihA ihB => exact congrArg₂ Proposition.or ihA ihB
-  | imp A B ihA ihB => exact congrArg₂ Proposition.imp ihA ihB
-
 private def circuitOfFormula (φ : Frege.Formula V) : PropCircuit V :=
   let r := compileDag (emptyDag : PropDag V 0) (fun _ => none) some φ
   dagToCircuit r.dag r.out
@@ -603,7 +595,7 @@ private theorem circuitOfFormula_toFormula (φ : Frege.Formula V) :
     (circuitOfFormula φ).toFormula = φ := by
   unfold circuitOfFormula
   rw [dagToCircuit_toFormula, compileDag_wireFormula]
-  exact subst_atom φ
+  exact Frege.subst_var φ
 
 private theorem circuitOfFormula_gateCount_le (φ : Frege.Formula V) :
     (circuitOfFormula φ).gateCount ≤ φ.size := by
@@ -658,45 +650,6 @@ end CF
 
 /-! #### 3a. Quadratic simulation `EF → CF` -/
 
-private theorem subst_congr {W : Type*} {ρ₁ ρ₂ : W → Frege.Formula V} {φ : Frege.Formula W}
-    (h : ∀ w ∈ φ.atoms, ρ₁ w = ρ₂ w) : φ.subst ρ₁ = φ.subst ρ₂ := by
-  induction φ with
-  | atom w => exact h w List.mem_cons_self
-  | falsum => rfl
-  | and A B ihA ihB =>
-    exact congrArg₂ Proposition.and
-      (ihA fun w hw => h w (List.mem_append_left _ hw))
-      (ihB fun w hw => h w (List.mem_append_right _ hw))
-  | or A B ihA ihB =>
-    exact congrArg₂ Proposition.or
-      (ihA fun w hw => h w (List.mem_append_left _ hw))
-      (ihB fun w hw => h w (List.mem_append_right _ hw))
-  | imp A B ihA ihB =>
-    exact congrArg₂ Proposition.imp
-      (ihA fun w hw => h w (List.mem_append_left _ hw))
-      (ihB fun w hw => h w (List.mem_append_right _ hw))
-
-private theorem isAxiom_subst {W : Type*} (ρ : W → Frege.Formula V) {φ : Frege.Formula W}
-    (h : Frege.IsAxiom φ) : Frege.IsAxiom (φ.subst ρ) := by
-  cases h with
-  | k A B => exact .k (A.subst ρ) (B.subst ρ)
-  | s A B C => exact .s (A.subst ρ) (B.subst ρ) (C.subst ρ)
-  | dne A => exact .dne (A.subst ρ)
-  | andElimL A B => exact .andElimL (A.subst ρ) (B.subst ρ)
-  | andElimR A B => exact .andElimR (A.subst ρ) (B.subst ρ)
-  | andIntro A B => exact .andIntro (A.subst ρ) (B.subst ρ)
-  | orIntroL A B => exact .orIntroL (A.subst ρ) (B.subst ρ)
-  | orIntroR A B => exact .orIntroR (A.subst ρ) (B.subst ρ)
-  | orElim A B C => exact .orElim (A.subst ρ) (B.subst ρ) (C.subst ρ)
-
-private theorem subst_imps {W : Type*} (ρ : W → Frege.Formula V) (Δ : List (Frege.Formula W))
-    (φ : Frege.Formula W) :
-    (Frege.Formula.imps Δ φ).subst ρ =
-      Frege.Formula.imps (Δ.map (Proposition.subst ρ)) (φ.subst ρ) := by
-  induction Δ with
-  | nil => rfl
-  | cons a Δ ih => exact congrArg (Proposition.imp (a.subst ρ)) ih
-
 private theorem subst_relabel_toFormula [DecidableEq V] (c : Clause V) :
     ((c.relabel (Sum.inl : V → V ⊕ ℕ)).toFormula).subst
       (Sum.elim Proposition.atom (fun _ => ⊥)) = c.toFormula := by
@@ -704,7 +657,7 @@ private theorem subst_relabel_toFormula [DecidableEq V] (c : Clause V) :
     fun ⟨v₁, b₁⟩ ⟨v₂, b₂⟩ h => by
       simp only [Prod.map, id, Prod.mk.injEq, Sum.inl.injEq] at h
       exact Prod.ext h.1 h.2
-  simp only [Clause.toFormula, Clause.relabel, List.dedup_map_of_injective hinj, subst_imps,
+  simp only [Clause.toFormula, Clause.relabel, List.dedup_map_of_injective hinj, Frege.subst_imps,
     List.map_map]
   change Frege.Formula.imps _ ⊥ = Frege.Formula.imps _ ⊥
   congr 1
@@ -839,7 +792,7 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
       exact hstep hn hΓ hmem hsz fun C hC => hcs.hyp (hC ▸ hΓ ψ hψ)
     | @ax L' ψ _ hax ih =>
       obtain ⟨n, D, env, cs, hn, hΓ, hcs, hmem, hsz⟩ := ih
-      exact hstep hn hΓ hmem hsz fun C hC => hcs.ax (hC ▸ isAxiom_subst _ hax)
+      exact hstep hn hΓ hmem hsz fun C hC => hcs.ax (hC ▸ hax.subst _)
     | @mp L' ψ χ _ h₁ h₂ ih =>
       obtain ⟨n, D, env, cs, hn, hΓ, hcs, hmem, hsz⟩ := ih
       obtain ⟨C₁, hC₁m, hC₁f⟩ := hmem ψ h₁
@@ -860,7 +813,7 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
         simp only [CF.envSubst, env', Function.update_self]
         exact CF.compileDag_wireFormula D env base ψ
       have hsub_ψ : ψ.subst (CF.envSubst r.dag env' base) = ψ.subst (CF.envSubst D env base) :=
-        subst_congr fun w hw => hsub_ne w (fun h => hvψ (h ▸ hw))
+        Frege.subst_congr fun w hw => hsub_ne w (fun h => hvψ (h ▸ hw))
       obtain ⟨cs', hcs', ⟨Ciff, hCiffm, hCifff⟩, hcs'sz⟩ := cf_derive_iff_self hcs r.dag r.out
       have hCifff' : Ciff.toFormula =
           (Frege.Formula.iff (.atom v) ψ).subst (CF.envSubst r.dag env' base) := by
@@ -870,13 +823,13 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
       have hn' : r.size ≤ Frege.proofSize (Frege.Formula.iff (.atom v) ψ :: L') := by
         simp only [Frege.proofSize_cons, Frege.Formula.size_iff, Proposition.size]; omega
       refine ⟨r.size, r.dag, env', cs' ++ cs, hn',
-        fun γ hγ => (subst_congr fun w hw => hsub_ne w (fun h => hvΓ γ hγ (h ▸ hw))).symm ▸
+        fun γ hγ => (Frege.subst_congr fun w hw => hsub_ne w (fun h => hvΓ γ hγ (h ▸ hw))).symm ▸
           hΓ γ hγ, hcs', fun χ hχ => ?_, ?_⟩
       · rcases List.mem_cons.1 hχ with rfl | hχ
         · exact ⟨Ciff, List.mem_append_left _ hCiffm, hCifff'⟩
         · obtain ⟨C', hC'm, hC'f⟩ := hmem χ hχ
           exact ⟨C', List.mem_append_right _ hC'm,
-            hC'f.trans (subst_congr fun w hw => hsub_ne w (fun h => hvL χ hχ (h ▸ hw))).symm⟩
+            hC'f.trans (Frege.subst_congr fun w hw => hsub_ne w (fun h => hvL χ hχ (h ▸ hw))).symm⟩
       · have hda : CF.dagSize (cs' ++ cs) = CF.dagSize cs' + CF.dagSize cs := by
           simp only [CF.dagSize, List.map_append, List.sum_append]
         rw [hda]
