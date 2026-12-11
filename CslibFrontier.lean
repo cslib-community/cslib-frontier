@@ -4886,6 +4886,7 @@ public import CslibFrontier.Probability.KWiseIndependent.Restriction
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Counting
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
 public import CslibFrontier.Computability.WangTile.Robinson.RedPaths.Certificates
+public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
 public import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 public import CslibFrontier.Computability.Circuit.Boolean.Advice.Hierarchy
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerMarginals
@@ -7111,6 +7112,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.BitBlastCompiler
 public import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 public import CslibFrontier.Logics.Propositional.CNF.Occurrence
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDSubspace
+public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Randomized
 public import CslibFrontier.Crypto.Primitives.SDitH.PRG
 public import CslibFrontier.GameTheory.Bimatrix.Basic
@@ -8603,6 +8605,7 @@ public import CslibFrontier.Computability.Interactive.Debate.TwoBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.Davenport
+public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.HybridModel
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DegreeTwo
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.GoldreichTwise.UnionBound
