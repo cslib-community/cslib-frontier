@@ -13514,6 +13514,7 @@ public import CslibFrontier.Algorithms.Lean.ZFunction.Basic
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.TotalIsolation
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.ScanMeta
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSigConcrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Compression
 public import CslibFrontier.Foundations.Probability.Multilinear.Invariance
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Rotation
