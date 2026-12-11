@@ -4001,6 +4001,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTap
 public import CslibFrontier.Computability.Circuit.Boolean.ShannonConstruction
 public import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.InterpretationBits
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree.UpperBound
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.PPT
 public import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.BandwidthTransport
@@ -11650,6 +11651,7 @@ public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProg
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Specialization
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandExec
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree.Primitives
 public import CslibFrontier.Computability.Communication.Lifting.LogarithmicLifting
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterProofs
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
@@ -12723,6 +12725,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazP
 public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
 public import CslibFrontier.GameTheory.Strategic.SinkEquilibrium
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SpanningTrees
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree.LowerBounds
 public import CslibFrontier.Foundations.BooleanAnalysis.RobustPolynomials
 public import CslibFrontier.Crypto.Primitives.AuthCodes
 public import CslibFrontier.Algorithms.Lean.CDCL.Phase
