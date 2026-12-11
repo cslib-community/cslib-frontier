@@ -137,9 +137,9 @@ private def cd2x2Market : CobbDouglasExchangeMarket (Fin 2) (Fin 2) where
 
 private lemma cd2x2_pHat_eq :
     IsWalrasianEquilibrium cd2x2Market.excessDemandFn ![7, 10] := by
-  refine ⟨fun g => by fin_cases g <;> norm_num, fun g => ?_⟩
+  refine ⟨fun g => by fin_cases g <;> dsimp only <;> norm_num, fun g => ?_⟩
   rw [cd2x2Market.excessDemandFn_eq, ExchangeMarket.totalSupply_eq_sum]
-  fin_cases g <;> rw [Fin.sum_univ_two, Fin.sum_univ_two] <;>
+  fin_cases g <;> dsimp only <;> rw [Fin.sum_univ_two, Fin.sum_univ_two] <;>
     simp only [cd2x2Market, CobbDouglasExchangeMarket.toExchangeMarket_endowment,
       expenditure_eq_sum, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
       Fin.isValue] <;> norm_num
@@ -148,7 +148,7 @@ private lemma cd2x2_p0_excessDemand :
     cd2x2Market.excessDemandFn ![1, 1] = ![-1 / 2, 1 / 2] := by
   funext g
   rw [cd2x2Market.excessDemandFn_eq, ExchangeMarket.totalSupply_eq_sum]
-  fin_cases g <;> rw [Fin.sum_univ_two, Fin.sum_univ_two] <;>
+  fin_cases g <;> dsimp only <;> rw [Fin.sum_univ_two, Fin.sum_univ_two] <;>
     simp only [cd2x2Market, CobbDouglasExchangeMarket.toExchangeMarket_endowment,
       expenditure_eq_sum, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
       Fin.isValue] <;> norm_num
@@ -158,7 +158,7 @@ the unique trajectory conserves `‖p(t)‖² = 2`, has Arrow–Block–Hurwicz 
 at `t = 0` relative to `![7, 10]`, and converges to a positive multiple of `![7, 10]`. -/
 theorem cd2x2_tatonnement_lyapunov_and_convergence :
     ∃ p : ℝ → Fin 2 → ℝ, p 0 = ![1, 1] ∧
-      IsContinuousTatonnementOn cd2x2Market.excessDemandFn (fun _ z => z) (Ici 0) p ∧
+      IsContinuousTatonnementOn cd2x2Market.excessDemandFn (fun _ z => z) (Set.Ici 0) p ∧
       (∀ t ≥ 0, ∑ g : Fin 2, p t g ^ 2 = 2) ∧
       HasDerivAt (fun τ => ∑ g : Fin 2, (p τ g - (![7, 10] : Fin 2 → ℝ) g) ^ 2) (-3) 0 ∧
       ∃ r : ℝ, 0 < r ∧ Tendsto p atTop (𝓝 (r • (![7, 10] : Fin 2 → ℝ))) := by
@@ -170,7 +170,7 @@ theorem cd2x2_tatonnement_lyapunov_and_convergence :
     fin_cases g <;> norm_num
   obtain ⟨pHat, heq, p, hp_at0, hode1, hp_pos, _, c, hc, hlim⟩ :=
     cd2x2Market.existsUnique_tatonnement_and_tendsto hend hw (fun _ => one_pos) hp0
-  have hode : IsContinuousTatonnementOn cd2x2Market.excessDemandFn (fun _ z => z) (Ici 0) p :=
+  have hode : IsContinuousTatonnementOn cd2x2Market.excessDemandFn (fun _ z => z) (Set.Ici 0) p :=
     fun t ht g => by simpa only [one_mul] using hode1 t ht g
   have hsum_sq : ∀ t ≥ 0, ∑ g : Fin 2, p t g ^ 2 = 2 := fun t ht => by
     have hcon := sum_sq_eq_of_isContinuousTatonnementOn
@@ -224,7 +224,7 @@ theorem scarf_nonconvergence_from_123 :
       (∀ x : Fin 3 → Fin 3 → ℝ, (∀ i, x i ∈ scarfMarket.toExchangeMarket.demandSet p₀ i) →
         scarfMarket.toExchangeMarket.excessDemand x = ![1 / 12, -4 / 15, 3 / 20]) ∧
       ∃ p : ℝ → Fin 3 → ℝ, p 0 = p₀ ∧
-        IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Ici 0) p ∧
+        IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p ∧
         (∀ t ≥ 0, ∑ j : Fin 3, p t j ^ 2 = 14) ∧
         (∀ t ≥ 0, ∏ j : Fin 3, p t j = 6) ∧
         ∀ pStar, ¬ Tendsto p atTop (𝓝 pStar) := by
@@ -246,19 +246,22 @@ theorem scarf_nonconvergence_from_123 :
     rw [scarfMarket_excessDemand_eq hp₀ hx]
     funext j
     fin_cases j
-    · have ha : (0 : Fin 3) + 1 = 1 := by decide
+    · change scarfExcessDemand ![1, 2, 3] 0 = (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 0
+      have ha : (0 : Fin 3) + 1 = 1 := by decide
       have hs : (0 : Fin 3) - 1 = 2 := by decide
       rw [scarfExcessDemand_apply, ha, hs, hv0, hv1, hv2]
       have hr : (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 0 = 1 / 12 := by simp
       rw [hr]
       norm_num
-    · have ha : (1 : Fin 3) + 1 = 2 := by decide
+    · change scarfExcessDemand ![1, 2, 3] 1 = (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 1
+      have ha : (1 : Fin 3) + 1 = 2 := by decide
       have hs : (1 : Fin 3) - 1 = 0 := by decide
       rw [scarfExcessDemand_apply, ha, hs, hv0, hv1, hv2]
       have hr : (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 1 = -4 / 15 := by simp
       rw [hr]
       norm_num
-    · have ha : (2 : Fin 3) + 1 = 0 := by decide
+    · change scarfExcessDemand ![1, 2, 3] 2 = (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 2
+      have ha : (2 : Fin 3) + 1 = 0 := by decide
       have hs : (2 : Fin 3) - 1 = 1 := by decide
       rw [scarfExcessDemand_apply, ha, hs, hv0, hv1, hv2]
       have hr : (![1 / 12, -4 / 15, 3 / 20] : Fin 3 → ℝ) 2 = 3 / 20 := by simp
