@@ -60,6 +60,7 @@ import CslibFrontierResults.Entries.NaorYung
 import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.ReadOnceMCSP
 import CslibFrontierResults.Entries.PolynomialCalculusSizeDegree
+import CslibFrontierResults.Entries.ProofComplexityGraphIsoAndThreeXOR
 import CslibFrontierResults.Entries.VenkateswaranLogCFL
 import CslibFrontierResults.Entries.HallSubgroupsAndPSL2
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
@@ -102,6 +103,7 @@ import CslibFrontierResults.Entries.ODonnellLargeCoefficient
 import CslibFrontierResults.Entries.HasseBound
 import CslibFrontierResults.Entries.ResKLowerBounds
 import CslibFrontierResults.Entries.ParityPCircuitLowerBound
+import CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS
 import CslibFrontierResults.Entries.BallCubeSlicing
 import CslibFrontierResults.Entries.DepthThreeLowerBounds
 import CslibFrontierResults.Entries.RiceManyOne

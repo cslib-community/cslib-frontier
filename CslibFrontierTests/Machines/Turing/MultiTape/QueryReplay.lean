@@ -387,16 +387,16 @@ example : InitialVector.values QueryReplayGate.reader code (2 ^ 14, 2, 7) =
 example : InitialVector.values QueryReplayGate.reader code (1, 2, 1000000000) = [3] := by decide
 example : InitialVector.values QueryReplayGate.reader code (0, 2, 1000000000) = [] := by decide
 example : NodeReply.reply QueryReplayGate.reader code leafArgs =
-    (1, [3, 0, 0, 0, 0, 0, 0]) := by decide
+    ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, []), (0, 2, 7)) =
-    (2, []) := by decide
+    ⟨2, []⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0]), (2 ^ 14, 2, 7)) =
-    (1, [3, 0, 0, 0, 0, 0, 0]) := by decide
+    ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [4]), (2 ^ 14, 2, 7)) =
-    (0, []) := by decide
+    ⟨0, []⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0, 0]), (2 ^ 14, 2, 7)) =
-    (0, []) := by decide
+    ⟨0, []⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 0, []), (1, 2, 1000000000)) =
-    (0, []) := by decide
+    ⟨0, []⟩ := by decide
 
 end CslibFrontierTests.NodeReply
