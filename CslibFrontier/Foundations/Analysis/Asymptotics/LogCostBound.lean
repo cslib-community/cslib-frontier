@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Logarithmic asymptotic cost bounds and halving recurrences
@@ -77,8 +78,7 @@ theorem size_le_two_mul_logb {n : ℕ} (hn : 2 ≤ n) :
   have h1 : (1 : ℝ) ≤ Real.logb 2 n :=
     (Real.le_logb_iff_rpow_le one_lt_two (by exact_mod_cast (by omega : 0 < n))).mpr (by
       simpa only [Real.rpow_one] using (by exact_mod_cast hn : (2 : ℝ) ≤ n))
-  push_cast
-  linarith
+  cast_linarith
 
 /-- Binary bit-length `Nat.size` is `O(log₂ n)` along `Filter.atTop`. -/
 theorem size_isBigO_logb :
@@ -154,7 +154,7 @@ theorem of_le_add_mul_size (a b : ℕ) (h : ∀ x, cost x ≤ a + b * (size x).s
   filter_upwards [eventually_ge_atTop 1] with n hn
   have hsize : 1 ≤ n.size := _root_.Nat.size_pos.mpr (by omega)
   rw [Real.norm_natCast, Real.norm_natCast]
-  exact_mod_cast (by nlinarith : a + b * n.size ≤ (a + b) * n.size)
+  cast_nlinarith
 
 /-- A cost at most `a + b * Nat.log 2 (size x)` is `O(log₂ (size x))` along `atTop`. -/
 theorem of_le_add_mul_log (a b : ℕ) (h : ∀ x, cost x ≤ a + b * _root_.Nat.log 2 (size x)) :

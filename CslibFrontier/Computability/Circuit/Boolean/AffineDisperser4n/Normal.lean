@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Deletion
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LRATTauto
 
 /-!
@@ -317,13 +318,9 @@ private theorem step_partnersShareChild_inr {S : State n} {f : BooleanFunction n
     ext i
     by_cases hir : i = pr.snd <;>
       simp [Finset.mem_symmDiff, Finset.mem_erase, Finset.mem_singleton, hir, hpr_ne.symm, her]
-  have hdel : S₁.Deletable (.inr e) := by
-    refine ⟨he, ?_⟩
-    rw [hterms, Finset.card_erase_of_mem (Finset.mem_erase.2 ⟨hpr_ne.symm, her⟩),
-      Finset.card_erase_of_mem hep]
-    have h3 := hS.wf.card_terms_le e he
-    have := hD3 e he
-    omega
+  have hdel : S₁.Deletable (.inr e) := ⟨he, by
+    rw [hterms]
+    finset_card [hS.wf.card_terms_le e he, hD3 e he, Finset.disjoint_singleton.2 hpr_ne]⟩
   have hcr1 : S₁.children pr.snd = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun
     | .inl K, hK => by
       obtain ⟨hKm, hKr⟩ := (SemiCircuit.inl_mem_children _).1 hK

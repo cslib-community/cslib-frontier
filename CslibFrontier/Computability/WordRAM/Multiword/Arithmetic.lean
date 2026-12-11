@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Mul
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -167,14 +167,14 @@ private theorem exec_borrow_framed {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (
     (hds : ∀ d ∈ ds, IsDigit d) (hnd : ds.Nodup) (hdis : List.Disjoint bs ds)
     (x : Data (r + 4))
     (hb : Multiword.Bounded (radix w) x bs) (hd : Multiword.Bounded (radix w) x ds) :
-    ∃ y, Exec w (program w bs ds) x y (6 * ds.length + 4) ∧
+    ∃ y, ExecWithin w (program w bs ds) x y (6 * ds.length + 4) ∧
       Multiword.Bounded (radix w) y ds ∧ y.regs borrow ≤ 1 ∧ y.regs one = 1 ∧
       Multiword.value (radix w) y ds + Multiword.value (radix w) x bs =
         Multiword.value (radix w) x ds + radix w ^ ds.length * y.regs borrow ∧
       Arithmetic.Frame x y ds := by
-  refine WP.Exact.exists_exec ?_
-  wram_exec [program, radix_fits hw]
-  refine WP.Exact.name fun z hzx => ?_
+  refine WP.exists_execWithin ?_
+  wram_exec * [program, radix_fits hw]
+  refine WP.name fun z hzx => ?_
   have hz (i : Fin (r + 4)) (hi : IsDigit i) : z.regs i = x.regs i := by
     obtain ⟨_, hc, hb, ho⟩ := digit_ne hi
     rw [hzx]; wram_simp
@@ -183,7 +183,7 @@ private theorem exec_borrow_framed {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (
     (fun i hi => hz i (hbs i hi) ▸ hb i hi)
     (fun i hi => hz i (hds i hi) ▸ hd i hi) (by rw [hzx]; wram_simp)
   have hzbor : z.regs borrow = 0 := by rw [hzx]; wram_simp
-  refine WP.Exact.of_exec he ⟨rfl, hyd, hyc,
+  refine WP.of_execWithin he.within ⟨by omega, hyd, hyc,
     (hyf.zero_regs hds).trans (by rw [hzx]; wram_simp), ?_,
     by rw [hyf.1, hzx]; rfl, fun i hi hid => (hyf.digit_regs hi hid).trans (hz i hi)⟩
   simpa only [Multiword.value_congr (β := radix w) fun i hi => hz i (hbs i hi),
@@ -226,19 +226,18 @@ theorem exec_truncating {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
       Multiword.value (radix w) y ds =
         Multiword.value (radix w) x ds - Multiword.value (radix w) x bs ∧
       Arithmetic.Frame x y ds := by
-  obtain ⟨z, he, hzd, hzc, hzo, hzeq, hzf⟩ :=
-    exec_borrow_framed hw bs ds hlen hbs hds hnd hdis x hb hd
   refine WP.exists_execWithin ?_
   unfold truncatingProgram
-  refine WP.seq (WP.of_execWithin he.within ?_)
-  wram_exec [hzo]
+  wram_call (exec_borrow_framed hw bs ds hlen hbs hds hnd hdis x hb hd)
+    with z ⟨hzd, hzc, hzo, hzeq, hzf⟩
+  wram_exec * [hzo]
   case pos =>
-    obtain ⟨y, hey, hy, hyf⟩ := Schoolbook.exec_clear (w := w) ds hds hnd z
     have hlt : Multiword.value (radix w) x ds < Multiword.value (radix w) x bs := by
       have hyv : Multiword.value (radix w) z ds < radix w ^ ds.length :=
         (Nat.ofDigits_lt_base_pow_length (one_lt_radix hw) fun a ha => by
           obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ha; exact hzd i hi).trans_eq (by simp)
       rw [hc, Nat.mul_one] at hzeq; omega
+    obtain ⟨y, hey, hy, hyf⟩ := Schoolbook.exec_clear (w := w) ds hds hnd z
     exact WP.of_execWithin hey.within ⟨by omega,
       fun i hi => hy i hi ▸ Nat.zero_lt_of_lt (one_lt_radix hw),
       (Multiword.value_eq_zero_of_forall hy).trans (Nat.sub_eq_zero_of_le hlt.le).symm,

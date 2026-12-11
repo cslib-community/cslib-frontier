@@ -6,12 +6,13 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 
 /-! Requests of adaptive word-query programs under language oracles, locality, membership in the
-oracle classes, the unary length language, clocked candidates, the diagonal oracle, the
+oracle classes, the unary length language, clocked oracle machines, the diagonal oracle, the
 Baker–Gill–Solovay separation, oracles in polynomial space, the words of `TQBF`, the collapse and
 oracle monotonicity. -/
 
@@ -106,14 +107,13 @@ example : [true] ∉ unaryLengthLanguage {[], [true, true]} := fun h => by
 
 /-! ### Clocked candidates -/
 
-open BakerGillSolovay in
-/-- A zero-clock candidate issues no requests and returns the empty word, against every oracle. -/
+/-- A zero-clock machine issues no requests and returns the empty word, against every oracle. -/
 example (A : Set (List Bool)) (x : List Bool) :
     OracleComp.queriesWith (languageOracle A)
-      (Candidate.outputOn ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
+      (ClockedOracleMachine.run ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
         (fun _ => none) (fun _ => 0)⟩, 0, 0⟩ x) = [] ∧
     OracleComp.interpret (m := Id) (languageOracle A)
-      (Candidate.outputOn ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
+      (ClockedOracleMachine.run ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
         (fun _ => none) (fun _ => 0)⟩, 0, 0⟩ x) = [] := by
   constructor <;> rfl
 

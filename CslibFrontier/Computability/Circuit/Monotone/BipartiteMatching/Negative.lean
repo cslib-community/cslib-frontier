@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Approximation
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Approximator
 public import Mathlib.Data.Nat.Choose.Central
 import CslibFrontier.Foundations.Data.BitString.Flip
@@ -339,8 +340,9 @@ theorem card_filter_forall_not_contains_mul_le {𝒟 : Finset (Finset (Fin n × 
 
 namespace Razborov.Negative
 
-open Cslib.ImplicationClosure Approximator Relation
-open Cslib.Circuits.Monotone (signature Op interpretation_mono)
+open Cslib.ImplicationClosure
+open Cslib.Circuits.Monotone (ClosedApproximator signature Op interpretation_mono)
+open Cslib.Circuits.Monotone.ClosedApproximator
 
 variable {r q : ℕ}
 
@@ -352,15 +354,6 @@ def stepExceptions (F G : Finset (Finset (Fin n × Fin n))) : Finset (Coloring n
 @[simp] theorem mem_stepExceptions {F G : Finset (Finset (Fin n × Fin n))} {c : Coloring n} :
     c ∈ stepExceptions F G ↔ Accepts G (ofColoring c) ∧ ¬Accepts F (ofColoring c) := by
   simp [stepExceptions]
-
-/-- The negative exceptions between `F` and `H` lie in those between `F` and `G` and those between
-`G` and `H`. -/
-theorem stepExceptions_subset (F G H : Finset (Finset (Fin n × Fin n))) :
-    stepExceptions F H ⊆ stepExceptions F G ∪ stepExceptions G H := fun c hc => by
-  obtain ⟨hH, hF⟩ := mem_stepExceptions.1 hc
-  by_cases hG : Accepts G (ofColoring c)
-  · exact mem_union_left _ (mem_stepExceptions.2 ⟨hG, hF⟩)
-  · exact mem_union_right _ (mem_stepExceptions.2 ⟨hH, hG⟩)
 
 /-- The number of negative errors charged to one closure step. -/
 def stepCap (n s q : ℕ) : ℕ :=
@@ -407,21 +400,6 @@ theorem card_stepExceptions_le_of_step {F G : Finset (Finset (Fin n × Fin n))}
   exact mem_filter.2 ⟨mem_univ _, Finset.forall_mem_image.2 fun i _ hcD => hcV i fun e he =>
     if heW : e ∈ W then hcW e heW else hcD e (mem_sdiff.2 ⟨he, heW⟩)⟩
 
-/-- `m` closure steps make at most `m` times `stepCap n s q` negative errors. -/
-theorem card_stepExceptions_le_of_relatesInSteps {F G : Finset (Finset (Fin n × Fin n))} {m : ℕ}
-    (h : RelatesInSteps (Step r (matchings n s)) F G m) (hF : F ⊆ matchings n s)
-    (hq : (q * s) ^ 2 < r) : (stepExceptions F G).card ≤ m * stepCap n s q := by
-  induction h with
-  | refl => simp [stepExceptions]
-  | tail G H m hFG hGH ih =>
-    calc (stepExceptions F H).card
-        ≤ (stepExceptions F G ∪ stepExceptions G H).card :=
-          card_le_card (stepExceptions_subset F G H)
-      _ ≤ m * stepCap n s q + stepCap n s q :=
-          (card_union_le _ _).trans (Nat.add_le_add ih (card_stepExceptions_le_of_step
-            (subset_of_relatesInSteps_of_subset hFG hF) hGH hq))
-      _ = (m + 1) * stepCap n s q := (Nat.succ_mul _ _).symm
-
 /-- The number of negative errors charged to any gate. -/
 def errorCap (n s q : ℕ) : ℕ :=
   (matchings n s).card * stepCap n s q
@@ -431,8 +409,8 @@ def errorCap (n s q : ℕ) : ℕ :=
 theorem card_stepExceptions_closure_le {F : Finset (Finset (Fin n × Fin n))}
     (hF : F ⊆ matchings n s) (hq : (q * s) ^ 2 < r) :
     (stepExceptions F (closure r (matchings n s) F)).card ≤ errorCap n s q :=
-  let ⟨_, hm, h⟩ := relatesInSteps_closure (r := r) (P := matchings n s) F
-  (card_stepExceptions_le_of_relatesInSteps h hF hq).trans (Nat.mul_le_mul_right _ hm)
+  card_filter_closure_le (q := fun H c => Accepts H (ofColoring c)) hF
+    fun hG hGH => card_stepExceptions_le_of_step hG hGH hq
 
 /-- Only disjunctions make negative errors. -/
 def errorCost (n s q : ℕ) : Op → ℕ
@@ -459,43 +437,36 @@ theorem card_exceptions_le (hq : (q * s) ^ 2 < r) (op : Op)
   cases op with
   | or =>
     exact card_stepExceptions_closure_le
-      (union_subset (A 0).subset_matchings (A 1).subset_matchings) hq
+      (union_subset (A 0).subset_ambient (A 1).subset_ambient) hq
   | const | and => simp [exceptions]
 
 /-- Away from its exceptions, a gate is negatively correct on the graphs of colourings. -/
 theorem gate_correct (op : Op) (A : Fin (signature.Arity op) → Approximator n r s)
     (c : Coloring n) (hc : c ∉ exceptions op A) :
-    (Approximator.interpretation op A).decode (ofColoring c) ≤
-      Monotone.interpretation op fun i => (A i).decode (ofColoring c) := by
-  refine Bool.le_iff_imp.2 fun h => ?_
+    (ClosedApproximator.interpretation op A).decode (Contains (ofColoring c)) ≤
+      Monotone.interpretation op fun i => (A i).decode (Contains (ofColoring c)) := by
   cases op with
-  | const b => simpa using h
-  | and =>
-    obtain ⟨W, hW, hcW⟩ := terms_interpretation_and A ▸ decode_eq_true.1 h
-    rw [Monotone.interpretation_and, Bool.and_eq_true, decode_eq_true, decode_eq_true]
-    exact ⟨⟨W, (mem_inter.1 hW).1, hcW⟩, ⟨W, (mem_inter.1 hW).2, hcW⟩⟩
+  | const b =>
+    rw [Monotone.interpretation_const, decode_interpretation_const (p := Contains (ofColoring c))
+      empty_mem_matchings (fun _ h => absurd h (notMem_empty _))]
+  | and => exact decode_interpretation_and_le A _
   | or =>
-    rw [decode_eq_true, terms_interpretation_or] at h
-    obtain ⟨W, hW, hcW⟩ : Accepts ((A 0).terms ∪ (A 1).terms) (ofColoring c) :=
+    exact decode_interpretation_or_le A fun h =>
       not_not.1 fun hG => hc (mem_stepExceptions.2 ⟨h, hG⟩)
-    rw [Monotone.interpretation_or, Bool.or_eq_true, decode_eq_true, decode_eq_true]
-    exact (mem_union.1 hW).imp (⟨W, ·, hcW⟩) (⟨W, ·, hcW⟩)
-
-variable [Fact (2 ≤ r)]
 
 /-- **Negative errors.** If `(q s) ^ 2 < r`, the approximation scheme on the graphs of colourings:
 the approximate value is at most the exact one away from the errors of closing. -/
 noncomputable def scheme (hs : 1 ≤ s) (hq : (q * s) ^ 2 < r) :
     Approximation.Scheme Monotone.interpretation
-      (Approximator.interpretation (n := n) (r := r) (s := s))
-      (fun (A : Approximator n r s) (c : Coloring n) => A.decode (ofColoring c))
+      (ClosedApproximator.interpretation (r := r) (P := matchings n s))
+      (fun (A : Approximator n r s) (c : Coloring n) => A.decode (Contains (ofColoring c)))
       ofColoring Approximator.input where
   relation u v := v ≤ u
   relation_trans h h' := h'.trans h
   map_relation op _ _ h := interpretation_mono op h
   errorCost := errorCost n s q
   exceptions := exceptions
-  input_correct c i := by rw [decode_input hs]
+  input_correct c i := by rw [Approximator.decode_input hs]
   gate_correct := gate_correct
   exceptions_card_le := card_exceptions_le hq
 

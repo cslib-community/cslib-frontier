@@ -13,7 +13,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 import CslibFrontier.Computability.DecisionTree.Truncate
 import CslibFrontier.Foundations.BooleanAnalysis.Concentration
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Sample-complexity steps for classes learned by the low-degree algorithm
@@ -158,7 +158,6 @@ theorem lowDegreeLearner_learns_decisionTreeClass {s t m : ℕ} {ε δ : ℝ} (h
     rw [← DecisionTree.computes_iff.1 hT]
     refine (DecisionTree.sum_fourierCoeff_sq_le_leafCount_div _ (by simp) T t).trans ?_
     rw [div_le_div_iff₀ (by positivity) two_pos]
-    have : (T.leafCount : ℝ) ≤ s := by exact_mod_cast hs
-    linarith
+    cast_linarith
 
 end Cslib.MachineLearning.UniformLearning

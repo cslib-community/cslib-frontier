@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SingleNodeExec
 public import CslibFrontier.Languages.Probabilistic.QueryCount.DomPartial
 import CslibFrontier.Languages.Probabilistic.SupportEval
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Fuel-Bounded Breadth-First Subtree Seed Samplers and Idealized Truncated Envelopes
@@ -260,10 +261,8 @@ theorem mem_support_initIdealTrunc {P : TreeSchedule} :
       ts ∈ (P.initIdealTrunc ℓ hℓ S₀).support → GoodTrunc ℓ S₀ ts
   | 0, _, _, hS₀, _, _ => ⟨hS₀, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
   | ℓ + 1, hℓ1, S₀, hS₀, _, hts => by
-    dsimp only [initIdealTrunc] at hts
-    obtain ⟨anc, hanc, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hts
+    supp_cases hts [initIdealTrunc] with ⟨anc, hanc, row, hrow, rfl⟩
     have hg_anc := mem_support_initIdealTrunc ℓ (Nat.le_of_succ_le hℓ1) hS₀ hanc
-    obtain ⟨row, hrow, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
     rw [OracleComp.mem_supportWith_pi_iff] at hrow
     refine ⟨hS₀, fun j hj hjd u => ?_⟩
     rw [anc.primSetAt_extend_eq row S₀ (Nat.le_of_lt_succ hj) hjd u]
@@ -286,9 +285,7 @@ private theorem mem_support_stepIdealTrunc_ancestors {P : TreeSchedule} :
   | 0, _, _, _, _, _, hpos, _, _, _, _ => absurd hpos (Nat.lt_irrefl 0)
   | ℓ + 1, hℓ1, S', ts, _, hres, _, v, hv, j, hj => by
     classical
-    dsimp only [stepIdealTrunc] at hres
-    obtain ⟨res_m, hres_m, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-    obtain ⟨row, hrow, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
+    supp_cases hres [stepIdealTrunc] with ⟨res_m, hres_m, row, hrow, rfl⟩
     rw [OracleComp.mem_supportWith_pi_iff] at hrow
     have hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
     obtain ⟨hp, _⟩ := Bool.or_eq_false_iff.mp hv
@@ -325,10 +322,8 @@ theorem mem_support_stepIdealTrunc {P : TreeSchedule} :
   | ℓ + 1, hℓ1, S', hS', ts, _, hres => by
     refine ⟨?_, mem_support_stepIdealTrunc_ancestors (ℓ + 1) hℓ1 S' ts hres⟩
     classical
-    dsimp only [stepIdealTrunc] at hres
-    obtain ⟨res_m, hres_m, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
+    supp_cases hres [stepIdealTrunc] with ⟨res_m, hres_m, row, hrow, rfl⟩
     have hg_m := (mem_support_stepIdealTrunc ℓ (Nat.le_of_succ_le hℓ1) S' hS' ts.restrict hres_m).1
-    obtain ⟨row, hrow, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
     rw [OracleComp.mem_supportWith_pi_iff] at hrow
     have hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
     refine ⟨hS', fun j hj hjd u => ?_⟩
@@ -523,16 +518,11 @@ private theorem mem_support_execRehashSubtreeTrunc {P : TreeSchedule} {fuel : �
     ⟨fun _ hj => absurd hj (Nat.not_lt_zero _), fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
   | ℓ + 1, hℓ1, _, hts => by
     classical
-    dsimp only [execRehashSubtreeTrunc] at hts
-    obtain ⟨oanc, hoanc, hts1⟩ := OracleComp.mem_supportWith_bind_iff.mp hts
-    cases oanc with
-    | none => simp at hts1
-    | some anc =>
-      obtain ⟨orow, horow, hmap⟩ := OracleComp.mem_supportWith_map_iff.mp hts1
-      cases orow with
-      | none => simp at hmap
-      | some row =>
-        obtain rfl : anc.extend row = _ := Option.some.inj hmap
+    supp_cases hts [execRehashSubtreeTrunc] with ⟨_ | anc, hoanc, hts1⟩
+    · supp_cases hts1 [Option.elim]
+    · supp_cases hts1 [Option.elim] with ⟨_ | row, horow, hmap⟩
+      · simp at hmap
+      · obtain rfl : anc.extend row = _ := Option.some.inj hmap
         obtain ⟨hsub_anc, hoff_anc⟩ :=
           mem_support_execRehashSubtreeTrunc ℓ (Nat.le_of_succ_le hℓ1) hoanc
         refine ⟨fun j hj hjd u hsub => ?_, fun j hj hjd u hnot => ?_⟩
@@ -566,11 +556,9 @@ theorem mem_support_execRehashSubtreeSeeds {P : TreeSchedule} {fuel : ℕ}
         ¬ P.InSubtree ℓ₀ u₀ j w → seeds'.seed j hj w = seeds.seed j hj w := by
   dsimp only [execRehashSubtreeSeeds] at hs'
   split_ifs at hs'
-  · obtain ⟨ots, hots, hmap⟩ := OracleComp.mem_supportWith_map_iff.mp hs'
-    cases ots with
-    | none => simp at hmap
-    | some ts =>
-      obtain rfl : ts.toFull = seeds' := Option.some.inj hmap
+  · supp_cases hs' with ⟨_ | ts, hots, hmap⟩
+    · simp at hmap
+    · obtain rfl : ts.toFull = seeds' := Option.some.inj hmap
       obtain ⟨hsub, hloc⟩ := mem_support_execRehashSubtreeTrunc (P.depth + 1) le_rfl hots
       have hloc' (j : ℕ) (hj : j ≤ P.depth) (w : Fin (P.numNodes j))
           (hnot : ¬ P.InSubtree ℓ₀ u₀ j w) : ts.toFull.seed j hj w = seeds.seed j hj w := by
@@ -814,9 +802,7 @@ theorem stepIdealTrunc_rehashed_eq :
           res.rehashed hpos w = decide (P.InSubtree ℓ₀ u₀ (L - 1) w)
   | 0, _, _, _, _, _, hpos, _ => absurd hpos (Nat.lt_irrefl 0)
   | ℓ + 1, hℓ1, t_cur, ht_eq, _, hres, _, v => by
-    dsimp only [stepIdealTrunc] at hres
-    obtain ⟨res_m, hres_m, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-    obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
+    supp_cases hres [stepIdealTrunc] with ⟨res_m, hres_m, _, _, rfl⟩
     exact stepIdealTrunc_need_eq hℓ₀ hbad hoff (Nat.le_of_succ_le_succ hℓ1) t_cur ht_eq hres_m
       (stepIdealTrunc_rehashed_eq ℓ (Nat.le_of_succ_le hℓ1) t_cur.restrict
         (fun j hj => ht_eq j (Nat.lt_succ_of_lt hj)) hres_m) v

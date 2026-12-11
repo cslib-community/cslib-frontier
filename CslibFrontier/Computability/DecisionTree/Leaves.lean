@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.Power
 
 /-!
@@ -50,7 +51,7 @@ of native weighted-threshold circuits.
   `Cslib.DecisionTree.card_allQueries_le_nodeCount`: every input's queries are among the variables
   at the internal nodes, of which there are at most `nodeCount`.
 * `Cslib.DecisionTree.card_biUnion_allQueries_le`: a family of `2 ^ r` trees of depth at most `q`
-  queries at most `2 ^ (q + r)` variables in all (Goldreich, Exercise 9.15).
+  queries at most `2 ^ (q + r)` variables in all.
 * `Cslib.DecisionTree.leafCount_le_sum_choose_rank`: a tree of depth `d` and rank `r` has at most
   `∑ j ≤ r, d.choose j` leaves.
 * `Cslib.DecisionTree.two_pow_rank_le_leafCount`: a tree of rank `r` has at least `2 ^ r` leaves.
@@ -62,8 +63,6 @@ of native weighted-threshold circuits.
 
 ## References
 
-* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of April 2007,
-  Exercise 9.15][Goldreich2007DraftR5]
 * [*Threshold Circuits as Decision Trees and Finite-State Programs*, Section 2.2 and the
   ordered-tree construction in the proof of Theorem 4.1][ThresholdCircuitRepresentations2026]
 -/
@@ -115,18 +114,12 @@ theorem card_image_eval_le_leafCount [DecidableEq β] (t : DecisionTree ι β)
     obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hy
     exact Finset.mem_singleton_self _
   | node i left right ihl ihr =>
-    have hsub : S.image (node i left right).eval ⊆
-        (S.filter fun x => x i = false).image left.eval ∪
-          (S.filter fun x => x i = true).image right.eval := by
-      intro y hy
-      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
-      cases hxi : x i
-      · exact Finset.mem_union_left _
-          (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
-      · exact Finset.mem_union_right _
-          (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
-    exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
-      (Nat.add_le_add (ihl _) (ihr _)))
+    refine (Finset.card_le_card_add_card fun y hy => ?_).trans
+      (Nat.add_le_add (ihl (S.filter fun x => x i = false)) (ihr (S.filter fun x => x i = true)))
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
+    cases hxi : x i
+    · exact Or.inl (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
+    · exact Or.inr (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
 
 /-- **Counting lower bound for recovery**: if a decision tree agrees on a finite set `S` of inputs
 with a function `F` that is injective on `S`, then `S` has at most `2 ^ depth` elements. -/
@@ -216,12 +209,11 @@ theorem card_allQueries_le_nodeCount (t : DecisionTree ι β) :
     exact (Finset.card_insert_le _ _).trans
       (Nat.add_le_add_right ((Finset.card_union_le _ _).trans (Nat.add_le_add ihl ihr)) 1)
 
-/-- **The effective length of adaptive PCP proofs**
-[Goldreich, Exercise 9.15][Goldreich2007DraftR5]: an oracle machine with `r` coins that makes at
-most `q` queries examines, over all its coin sequences and all answers it may receive, at most
-`2 ^ (q + r)` locations of its oracle. On coins `ρ` the machine is the decision tree `T ρ`, of
-depth at most `q`, over the oracle's locations; the locations it may examine are the variables at
-its internal nodes. -/
+/-- A family of `2 ^ r` decision trees of depth at most `q` indexed by `BitString r` contains at
+most `2 ^ (q + r)` distinct queried variables across all internal nodes of all trees. (This is a
+pure decision-tree counting bound, not an oracle-machine theorem; for the adaptive PCP verifier
+effective-length theorem see `Cslib.Complexity.exists_proofLocations_adaptive` in
+`CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`.) -/
 theorem card_biUnion_allQueries_le {r q : ℕ}
     (T : BitString r → DecisionTree ι β) (hT : ∀ ρ, (T ρ).depth ≤ q) :
     (Finset.univ.biUnion fun ρ => (T ρ).allQueries).card ≤ 2 ^ (q + r) := by

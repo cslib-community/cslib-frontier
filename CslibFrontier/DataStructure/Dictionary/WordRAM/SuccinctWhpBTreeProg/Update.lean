@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 import CslibFrontier.Tactic.Realize
 
@@ -65,15 +66,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
     else do
       let v' ← wordUpdateAtGenProg (((r.wValLane, rank), newVal), nd.valsWord)
       writeBTreeNodeLayoutProg ((r, leafIdx), ⟨nd.metaWord, nd.keysWord, v'⟩)
-
-private theorem btreeUpdate_nd_vals_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w rank newVal cnt : ℕ} {nd : BTreeNode} (hv : r.Valid B w) (hrc : rank < cnt)
-    (hcnt_le : cnt ≤ 2 * r.tMin - 1) (hval : newVal < 2 ^ r.wValLane)
-    (hvw_cnt : nd.valsWord < 2 ^ (cnt * r.wValLane)) :
-    wordUpdateAt r.wValLane rank newVal nd.valsWord < 2 ^ r.wVals := by
-  rw [hv.hwVals]
-  exact (wordUpdateAt_lt hrc hval hvw_cnt).trans_le
-    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
 
 private theorem btreeUpdateLayout_hit_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q newVal leafIdx rank : ℕ} {sl : BTreeSlice} {s : Memory.State}

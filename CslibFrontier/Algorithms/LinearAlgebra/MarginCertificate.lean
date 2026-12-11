@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+import CslibFrontier.Tactic.LinarithCast
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.IntermediateValue
@@ -290,7 +291,7 @@ private theorem lt_sq_norm_of_crossoverIn {i : Fin p} {j : Fin m} {ω₁ ω₂ �
     (γ₁sq : ℝ) < ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 := by
   simp only [crossoverIn, Bool.and_eq_true] at h
   obtain ⟨⟨⟨hc, hQ⟩, hP⟩, -⟩ := h
-  have hω2 : ω ^ 2 < ((ω₁ * ω₁ : ℚ) : ℝ) := by push_cast; nlinarith
+  have hω2 : ω ^ 2 < ((ω₁ * ω₁ : ℚ) : ℝ) := by cast_nlinarith only [h0, h1]
   have hQ0 : aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
     refine aeval_ne_zero_of_dropWhile (by positivity) ?_
     rw [← eval_map_algebraMap]
@@ -312,11 +313,10 @@ private theorem sq_norm_lt_of_crossoverIn {i : Fin p} {j : Fin m} {ω₁ ω₂ �
     ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 < γ₂sq := by
   simp only [crossoverIn, gainLe, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨-, ⟨⟨⟨hc, hlo⟩, hQ⟩, hP⟩⟩ := h
-  have hlo' : (0 : ℝ) ≤ ω₂ := by exact_mod_cast hlo
   have hω : (⟨ω₂, none⟩ : FreqBand).Mem ω :=
-    ⟨by rw [abs_of_pos (by linarith)]; exact h2.le, fun b hb => by simp at hb⟩
+    ⟨by rw [abs_of_pos (by cast_linarith only [hlo, h2])]; exact h2.le, fun b hb => by simp at hb⟩
   obtain ⟨hq, hU⟩ := G.gainDen_pos_of_rootFreeOn hc hlo hQ hω
-  have hP' := eval_pos_of_nonnegOn hP (x := ω ^ 2) (by push_cast; nlinarith)
+  have hP' := eval_pos_of_nonnegOn hP (x := ω ^ 2) (by cast_nlinarith only [hlo, h2])
     (by simp [FreqBand.sqHi])
   rw [eval_map_algebraMap] at hP'
   simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
@@ -395,14 +395,13 @@ theorem exists_crossover_of_phaseMarginRefuted {i : Fin p} {j : Fin m} {a b t : 
   have hc : G.resolventOk = true := by
     simp only [pointOk, Bool.and_eq_true] at hpa
     exact hpa.1.1
-  have ha0' : (0 : ℝ) < a := by exact_mod_cast ha0
   have hab' : (a : ℝ) ≤ b := by exact_mod_cast hab.le
   -- `Q (ω²) ≠ 0` on `[a, b]`
   have hQne : ∀ ω ∈ Icc (a : ℝ) b, aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
     rintro ω ⟨h1, h2⟩
     rw [← eval_map_algebraMap]
-    exact eval_ne_zero_of_rootFreeOn hQ ⟨by push_cast; nlinarith, fun b' hb' => by
-      rw [Option.mem_def, Option.some.injEq] at hb'; subst hb'; push_cast; nlinarith⟩
+    exact eval_ne_zero_of_rootFreeOn hQ ⟨by cast_nlinarith only [ha0, h1], fun b' hb' => by
+      rw [Option.mem_def, Option.some.injEq] at hb'; subst hb'; cast_nlinarith only [ha0, h1, h2]⟩
   set f : ℝ → ℝ := fun ω =>
     aeval (ω ^ 2) (ofCoeffList (G.gainNum i j)) / aeval (ω ^ 2) (ofCoeffList G.gainDen)
   have hf : ∀ ω ∈ Icc (a : ℝ) b, ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 = f ω :=
@@ -415,8 +414,6 @@ theorem exists_crossover_of_phaseMarginRefuted {i : Fin p} {j : Fin m} {a b t : 
     rw [uIcc_of_le hab']
     refine ContinuousOn.div ?_ ?_ hQne <;>
       exact ((Polynomial.continuous_aeval _).comp (continuous_pow 2)).continuousOn
-  have hsign' : ((G.sqGainAt i j a : ℝ) - 1) * ((G.sqGainAt i j b : ℝ) - 1) ≤ 0 := by
-    exact_mod_cast hsign
   have h1 : (1 : ℝ) ∈ uIcc (f a) (f b) := by
     rw [hfa, hfb, mem_uIcc]
     by_contra hn
@@ -425,10 +422,10 @@ theorem exists_crossover_of_phaseMarginRefuted {i : Fin p} {j : Fin m} {a b t : 
     rcases le_or_gt (G.sqGainAt i j a : ℝ) 1 with hx | hx
     · have hy := hn₁ hx
       have hx' := hn₂ hy.le
-      nlinarith
+      cast_nlinarith only [hsign, hx, hy, hx']
     · rcases le_or_gt (G.sqGainAt i j b : ℝ) 1 with hy | hy
       · linarith [hn₂ hy]
-      · nlinarith
+      · cast_nlinarith only [hsign, hx, hy]
   obtain ⟨ω, hω, hfω⟩ := intermediate_value_uIcc hcont h1
   rw [uIcc_of_le hab'] at hω
   have hnorm : ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ = 1 := by

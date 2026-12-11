@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.XORSATDense
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSizes
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.List.GetD
 
 /-!
@@ -689,18 +690,17 @@ end Rep
 
 /-- The name bound of the layout of `C`: the names along the run are below `n + C.size`
 (`nameSet_iterate`). -/
-@[expose] def nameBound (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
+@[expose, local wram_arith] def nameBound (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
   n + C.size
 
 /-- The equation-name bound of the layout of `C`: the equation names at the end of the run are
 below `5 n + 7 C.size` (`eqns_refuterLoop`). -/
-@[expose] def eqnBound (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
+@[expose, local wram_arith] def eqnBound (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
   5 * n + 7 * C.size
 
 /-- The equation table has at most `7 · nameBound C` words. -/
 theorem eqnBound_le (C : Circuit (fullSignature 2 Bool) n 1) : eqnBound C ≤ 7 * nameBound C := by
-  unfold eqnBound nameBound
-  omega
+  wram_omega
 
 /-! ### First client: the `(D1)` search -/
 
@@ -789,10 +789,9 @@ theorem rep_initialPacked (C : Circuit (fullSignature 2 Bool) n 1) :
           lt := fun r hr => by
             simp only [initialPacked, List.mem_map, List.mem_range] at hr
             obtain ⟨i, hi, rfl⟩ := hr
-            exact Nat.pow_lt_pow_right (by omega) (by unfold nameBound; omega)
+            exact Nat.pow_lt_pow_right (by omega) (by wram_omega)
           eval := fun val i => by
-            have hi : (i : ℕ) < nameBound C := by
-              have := i.isLt; unfold nameBound; omega
+            have hi : (i : ℕ) < nameBound C := by have := i.isLt; wram_omega
             have hrow : ((List.range n).map (2 ^ ·)).getD i 0 = 2 ^ (i : ℕ) := by
               rw [List.getD_eq_getElem _ _ (by simp)]
               simp

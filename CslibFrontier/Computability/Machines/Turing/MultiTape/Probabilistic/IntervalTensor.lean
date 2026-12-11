@@ -108,14 +108,23 @@ work tape `h`; entry `d : Fin 3` is block `J h + d - 1`. -/
 
 end View
 
-section Embed
-
-variable (b : ℕ) [NeZero b] {input : List Bool}
-
 /-- A *control record* with blocks of length `b`: a state, the offset of every head in its block,
 and the track of the output. -/
 abbrev BlockControl (k : ℕ) (State : Type) (b : ℕ) :=
   Option State × (Option (Fin k) → ZMod b) × OutputSummary
+
+/-- The control state of a control record. -/
+abbrev BlockControl.state {b : ℕ} (c : BlockControl k State b) : Option State := c.1
+
+/-- The offset of every head in its block in a control record. -/
+abbrev BlockControl.offsets {b : ℕ} (c : BlockControl k State b) : Option (Fin k) → ZMod b := c.2.1
+
+/-- The output track of a control record. -/
+abbrev BlockControl.track {b : ℕ} (c : BlockControl k State b) : OutputSummary := c.2.2
+
+section Embed
+
+variable (b : ℕ) [NeZero b] {input : List Bool}
 
 /-- The control record of a configuration: its state, the offset `p mod b` of every head, and the
 track of its output. -/
@@ -150,11 +159,11 @@ head at `b * J + offset`, the work tapes holding `w` on the windows and blank el
 output with the track of `c`. -/
 @[expose] def embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
     (w : Fin k → Fin 3 → ZMod b → Option Bool) : Cfg k Bool State input where
-  state := c.1
-  inputPos := inputPosOfCoord input (b * J none + (c.2.1 none).val)
+  state := c.state
+  inputPos := inputPosOfCoord input (b * J none + (c.offsets none).val)
   workTapes := windowCell b J w
-  workTapePos h := b * J (some h) + (c.2.1 (some h)).val
-  output := c.2.2.toList
+  workTapePos h := b * J (some h) + (c.offsets (some h)).val
+  output := c.track.toList
 
 variable {b}
 
@@ -168,7 +177,7 @@ omit [NeZero b] in
 /-- The embedded configuration has the output track of its record. -/
 @[simp] theorem ofList_output_embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
     (w : Fin k → Fin 3 → ZMod b → Option Bool) :
-    OutputSummary.ofList (embedCfg (input := input) b J c w).output = c.2.2 :=
+    OutputSummary.ofList (embedCfg (input := input) b J c w).output = c.track :=
   OutputSummary.ofList_toList _
 
 /-- The cells of the window entries lie in the three blocks around the block index. -/

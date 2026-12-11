@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Returning a matroid-intersection rank certificate from BFS distances
@@ -109,17 +110,14 @@ private theorem mask_exec {w : ℕ} (n : ℕ) (d : Data 5) (hb : d.Bounded w)
     exact ⟨d, Exec.loop_exit he, fun _ => by simp [hs]⟩
   | succ n ih =>
     have hc : (Cond.lt cur stop).Holds d := by change _ < _; omega
-    have hinc := (hb.1 stop).of_le (by omega : d.regs cur + 1 ≤ d.regs stop)
-    have hdiv := (hb.2 (d.regs cur)).of_le (Nat.div_le_self _ (d.regs sentinel))
+    have := hb.1 1
+    have := hb.2 (d.regs 0)
     have hstep : ∃ e, Exec w separatorStep d e 4 ∧ e.regs cur = d.regs cur + 1 ∧
         (∀ j, j ≠ cur → j ≠ value → e.regs j = d.regs j) ∧
         e.mem = Function.update d.mem (d.regs cur) (d.mem (d.regs cur) / d.regs sentinel) := by
-      wram_exec [separatorStep, ho, hinc, hdiv]
-      refine ⟨?_, ?_, ?_⟩
-      · wram_simp [ho]
-      · intro j hc hv
-        wram_simp [hc, hv]
-      · wram_simp
+      have hs' : d.regs 1 = d.regs 0 + (n + 1) := hs
+      wram_exec * [separatorStep]
+      exact ⟨by wram_simp, fun j hc hv => by wram_simp [hc, hv], by wram_simp⟩
     obtain ⟨e, he, hcur, hr, hm⟩ := hstep
     have hstop := hr stop (by decide) (by decide)
     obtain ⟨z, hz, hmem⟩ := ih e (he.bounded hb) (by omega)
@@ -132,7 +130,7 @@ private theorem mask_exec {w : ℕ} (n : ℕ) (d : Data 5) (hb : d.Bounded w)
       by_cases hj : j = d.regs cur
       · subst j
         simp [show d.regs cur < d.regs stop by omega]
-      · simp only [Function.update_of_ne hj]
+      · update_simp
         by_cases h : d.regs cur ≤ j ∧ j < d.regs stop
         · simp [h, show d.regs cur + 1 ≤ j ∧ j < d.regs stop by omega]
         · have hout : ¬ (d.regs cur + 1 ≤ j ∧ j < d.regs stop) := by omega
@@ -229,15 +227,12 @@ theorem finishSearch_exec {n w : ℕ} {M₁ M₂ : Matroid (Fin n)}
   have hsub : d.regs cur - d.regs one = distAddr c N.t.val := by
     rw [hstart, ho, show N.t.val = 1 from rfl]
     dsimp [distAddr]
-  have hfit := (hb.1 cur).of_le (Nat.sub_le (d.regs cur) (d.regs one))
+  have := hb.1 0
   have hread : ∃ a, Exec w readSinkDistance d a 2 ∧ a.mem = d.mem ∧
       a.regs value = f.resDist N.t ∧ ∀ j ≠ value, a.regs j = d.regs j := by
-    wram_exec [readSinkDistance, hfit, hsub, hd N.t]
-    refine ⟨?_, ?_, ?_⟩
-    · wram_simp
-    · wram_simp [hsub, hd N.t]
-    · intro j hj
-      wram_simp [hj]
+    wram_exec * [readSinkDistance, hsub, hd N.t]
+    exact ⟨by wram_simp, by wram_simp [← hstart, ← ho, hsub, hd N.t],
+      fun j hj => by wram_simp [hj]⟩
   obtain ⟨a, ha, hm, hv, hr⟩ := hread
   have hs := (hr sentinel (by decide)).trans hsent
   have hv' := searchNetwork_dist_lt_iff T

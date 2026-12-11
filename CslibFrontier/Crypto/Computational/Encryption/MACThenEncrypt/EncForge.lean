@@ -10,11 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Plaintext integrity of MAC-then-Encrypt
@@ -93,78 +96,61 @@ noncomputable def mteToMACForger (E : SymmetricCipher) (M : MACScheme) (ptLen ta
           (mteToMACHandler E n (ptLen n) (tagBound n) ke))
         (adversary n [])).run ()
 
+/-- Forger outer parameters `(secParam, aux)` captured before sampling the encryption key. -/
+private structure CallerParam where
+  /-- Security parameter `n` (unary). -/
+  secParam : ℕ
+  /-- Auxiliary input bitstring. -/
+  aux : List Bool
+
+/-- Encoding of `CallerParam` matching `encProd encUnary encBits`. -/
+private enc_structure encCallerParam : CallerParam where
+  secParam : encUnary, aux : encBits
+
+/-- Caller context `(param, encKey)` passed into the interpreted `mteToMACHandler`. -/
+private structure MteCaller where
+  /-- Security parameter and auxiliary input. -/
+  param : CallerParam
+  /-- Sampled encryption key `ke`. -/
+  encKey : List Bool
+
+/-- Encoding of `MteCaller` matching `encProd (encProd encUnary encBits) encBits`. -/
+private enc_structure encMteCaller : MteCaller where
+  param : encCallerParam, encKey : encBits
+
 private theorem isOraclePPTOn_mteToMACHandler (E : SymmetricCipher)
     {ptLen tagBound : ℕ → ℕ}
     (hptLen : ComputableInPolyTime ptLen encUnary encUnary)
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary) :
     IsOraclePPTOn
-      (encProd (encProd (encProd encUnary encBits) encBits)
+      (encProd encMteCaller
         (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
       (encProd encBits (encFinEnum Unit))
-      (fun pair : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit) =>
-        mteToMACHandler E pair.1.1.1 (ptLen pair.1.1.1) (tagBound pair.1.1.1) pair.1.2
-          pair.2.1 pair.2.2) := by
+      (fun pair : MteCaller × ((Unit × List Bool) × Unit) =>
+        mteToMACHandler E pair.1.param.secParam (ptLen pair.1.param.secParam)
+          (tagBound pair.1.param.secParam) pair.1.encKey pair.2.1 pair.2.2) := by
   ppt [mteToMACHandler]
 
-private theorem computableInPolyTime_mteMACResources (ce de : ℕ)
+private theorem isOraclePPTOn_mteToMACInterpret (E : SymmetricCipher)
     {ptLen tagBound : ℕ → ℕ}
     (hptLen : ComputableInPolyTime ptLen encUnary encUnary)
-    (htagBound : ComputableInPolyTime tagBound encUnary encUnary) :
-    ComputableInPolyTime
-      (fun pair : ((ℕ × List Bool) × List Bool) × List Bool =>
-        ce * (2 * ptLen pair.1.1.1 + 2 * pair.1.2.length +
-          (2 * pair.2.length + tagBound pair.1.1.1 + 3) + 3) ^ de)
-      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encUnary := by
-  polytime
-
-private theorem computableInPolyTime_mteMACPost {S : Type} (encS : S ↪ List Bool)
-    (E : SymmetricCipher) (M : MACScheme) {ptLen : ℕ → ℕ}
-    (hptLen : ComputableInPolyTime ptLen encUnary encUnary) :
-    ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
-        let dec := E.decrypt (ptLen p.1.1.1) p.1.2 p.2.1
-        let pt := dec.getD []
-        let msg := undelimit pt
-        let tag := dropDelimited pt
-        if dec.isSome && (encProd encBits encBits (msg, tag) == pt) &&
-            (msg.length == M.msgLen p.1.1.1) then
-          (msg, tag)
-        else
-          (if M.msgLen p.1.1.1 == 0 then [false] else [], []))
-      (encProd (encProd (encProd encUnary encBits) encBits) (encProd encBits encS))
-      (encProd encBits encBits) := by
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  let EPost := encProd ECaller (encProd encBits encS)
-  have hdecArg : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
-        (ptLen p.1.1.1, p.1.2, p.2.1))
-      EPost (encProd encUnary (encProd encBits encBits)) := by
-    dsimp only [EPost, ECaller]
-    exact (hptLen.comp (by fun_prop)).prod (by fun_prop)
-  have hdec : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
-        E.decrypt (ptLen p.1.1.1) p.1.2 p.2.1)
-      EPost (encSilentOption encBits) :=
-    E.decrypt_polyTime.comp hdecArg
-  have hpt := hdec.optionGetDWithInput (ComputableInPolyTime.const [])
-  have hmsgLen : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) => M.msgLen p.1.1.1)
-      EPost encUnary :=
-    M.msgLen_polyTime.comp (by dsimp only [EPost, ECaller]; fun_prop)
-  have hmsg := ComputableInPolyTime.undelimit.comp hpt
-  have htag := ComputableInPolyTime.dropDelimited.comp hpt
-  have hframeEq := (hmsg.prod htag).encoding_comp.beq hpt
-  have hlenEq := ((by fun_prop : ComputableInPolyTime (fun x : List Bool => x.length)
-    encBits encUnary).comp hmsg).beq hmsgLen
-  have hfallback : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
-        ((if M.msgLen p.1.1.1 == 0 then [false] else []), ([] : List Bool)))
-      EPost (encProd encBits encBits) :=
-    ((hmsgLen.beq (ComputableInPolyTime.const 0)).ite' (ComputableInPolyTime.const [false])
-      (ComputableInPolyTime.const [])).prod (ComputableInPolyTime.const [])
-  exact (((hdec.optionIsSome.bool_and' hframeEq).bool_and' hlenEq).ite' (hmsg.prod htag)
-    hfallback)
-
+    (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
+    {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
+    IsOraclePPTOn (Operation := Unit) encMteCaller (encProd encBits (encFinEnum Unit))
+      (fun caller : MteCaller =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (mteToMACHandler E caller.param.secParam (ptLen caller.param.secParam)
+              (tagBound caller.param.secParam) caller.encKey))
+          (adversary caller.param.secParam [])).run ()) :=
+  hadversary.run_interpret_preprocess_open_of_finite (input := encMteCaller)
+    (handler := fun caller : MteCaller =>
+      mteToMACHandler E caller.param.secParam (ptLen caller.param.secParam)
+        (tagBound caller.param.secParam) caller.encKey)
+    (prepare := fun caller : MteCaller => (caller.param.secParam, ([] : List Bool)))
+    (initial := fun _ => ()) (by realize_ppt)
+    (isOraclePPTOn_mteToMACHandler E hptLen htagBound) (ComputableInPolyTime.const ())
 /-- `mteToMACForger` is oracle PPT when the adversary is and `ptLen` and `tagBound` are
 polynomial-time computable. -/
 theorem isOraclePPT_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
@@ -173,63 +159,22 @@ theorem isOraclePPT_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT (encProd encBits encBits) (mteToMACForger E M ptLen tagBound adversary) := by
-  obtain ⟨ce, de, hlenEnc⟩ := E.encrypt_ppt.length_le
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  have hke : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
-      (fun caller : ℕ × List Bool => ProbOracleComp.sample (E.keyGen (ptLen caller.1))) :=
-    (E.keyGen_ppt.preprocess (hptLen.comp (ComputableInPolyTime.fst _ _))).isOraclePPTOn
-      (Operation := Unit)
-  have hhandler := isOraclePPTOn_mteToMACHandler E hptLen htagBound
-  have hprepare : ComputableInPolyTime
-      (fun caller : (ℕ × List Bool) × List Bool => (caller.1.1, ([] : List Bool)))
-      ECaller (encProd encUnary encBits) := by
-    dsimp only [ECaller]; fun_prop
-  have hres := computableInPolyTime_mteMACResources ce de hptLen htagBound
-  have hrun : IsOraclePPTOn (Operation := Unit) ECaller (encProd encBits (encFinEnum Unit))
+  have hrun : IsOraclePPTOn (Operation := Unit) (encProd (encProd encUnary encBits) encBits)
+      (encProd encBits (encFinEnum Unit))
       (fun caller : (ℕ × List Bool) × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
             (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
             (mteToMACHandler E caller.1.1 (ptLen caller.1.1) (tagBound caller.1.1) caller.2))
-          (adversary caller.1.1 [])).run ()) := by
-    apply hadversary.run_interpret_preprocess_open
-      (input := ECaller)
-      (handler := fun caller : (ℕ × List Bool) × List Bool =>
-        mteToMACHandler E caller.1.1 (ptLen caller.1.1) (tagBound caller.1.1) caller.2)
-      (prepare := fun caller : (ℕ × List Bool) × List Bool => (caller.1.1, ([] : List Bool)))
-      (initial := fun _ => ())
-      (resources := fun caller query =>
-        ce * (2 * ptLen caller.1.1 + 2 * caller.2.length +
-          (2 * query.length + tagBound caller.1.1 + 3) + 3) ^ de)
-      hprepare hhandler (ComputableInPolyTime.const ())
-      (fun _ _ => True) (fun _ => trivial) hres
-    intro caller request state _ result hresult
-    unfold mteToMACHandler at hresult
-    split_ifs at hresult with hlenEq
-    · obtain ⟨tag, htag, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨rawTag, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
-      obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
-      change ct ∈ OracleComp.support
-        (ProbOracleComp.sample (E.encrypt (ptLen caller.1.1) caller.2
-          (encProd encBits encBits (request.2, List.take (tagBound caller.1.1) rawTag)))) at hct
-      rw [ProbOracleComp.support_sample] at hct
-      have hctLen := hlenEnc (ptLen caller.1.1, caller.2,
-        encProd encBits encBits (request.2, List.take (tagBound caller.1.1) rawTag)) ct hct
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hctLen
-      have htagTake : (List.take (tagBound caller.1.1) rawTag).length ≤ tagBound caller.1.1 :=
-        List.length_take_le _ _
-      have hpairLenLe : (encProd encBits encBits
-          (request.2, List.take (tagBound caller.1.1) rawTag)).length ≤
-          2 * request.2.length + tagBound caller.1.1 + 3 := by
-        enc_len
-      refine ⟨trivial, ?_, by simp⟩
-      exact hctLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
-      exact ⟨trivial, by simp, by simp⟩
-  unfold mteToMACForger
-  exact (hke.bind_with (hrun.map_with
-    (computableInPolyTime_mteMACPost (encFinEnum Unit) E M hptLen))).isOraclePPT
+          (adversary caller.1.1 [])).run ()) :=
+    (isOraclePPTOn_mteToMACInterpret E hptLen htagBound hadversary).preprocess
+      (by polytime : ComputableInPolyTime
+        (fun caller : (ℕ × List Bool) × List Bool =>
+          (⟨⟨caller.1.1, caller.1.2⟩, caller.2⟩ : MteCaller))
+        (encProd (encProd encUnary encBits) encBits) encMteCaller)
+  have hprod : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
+      (encProd encBits encBits) encBits := ComputableInPolyTime.id'.encoding_comp
+  realize_ppt [mteToMACForger]
 
 private theorem eval_run_mteToMACHandler_signingOracle_eq (E : SymmetricCipher) (M : MACScheme)
     (ptLen : ℕ → ℕ) (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary)
@@ -276,13 +221,11 @@ private theorem eval_run_mteToMACHandler_signingOracle_eq (E : SymmetricCipher) 
       by_cases hlenEq : (msg.length == n) = true
       · have hmsgM : msg.length = M.msgLen n := by rw [hmsgLen]; exact beq_iff_eq.mp hlenEq
         simp only [hlenEq, ↓reduceIte, macThenEncrypt, undelimit_encProd_encBits,
-          dropDelimited_encProd_encBits, ProbComp.eval_bind, ProbComp.eval_pure,
-          OracleComp.interpret_bind, StateT.run_bind, OracleComp.interpret_map, StateT.run_map,
-          ProbOracleComp.interpret_query, MACScheme.signingOracle, SignatureScheme.signingOracleOn,
-          beq_iff_eq.mpr hmsgM, _root_.PMF.monad_map_eq_map, Probability.PMF.monad_bind_eq_bind,
-          ProbOracleComp.run_interpret_sample]
-        simp only [PMF.map_bind, PMF.bind_map, Function.comp_def, PMF.bind_bind, PMF.pure_bind,
-          OracleComp.interpret_pure, PMF.pure_map, StateT.run]
+          dropDelimited_encProd_encBits, OracleComp.interpret_bind, StateT.run_bind,
+          OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
+          MACScheme.signingOracle, SignatureScheme.signingOracleOn, beq_iff_eq.mpr hmsgM,
+          ProbOracleComp.run_interpret_sample, pmf_norm]
+        simp only [OracleComp.interpret_pure, StateT.run, pmf_norm]
         apply PMF.bind_congr_on_support
         intro tag htag
         rw [List.take_of_length_le (htagBound km hkm msg hmsgM tag htag)]
@@ -314,10 +257,8 @@ theorem succProbability_encForgeGame_macThenEncrypt_le (E : SymmetricCipher) (M 
       Game.succProbability
         (ProbComp.eval (M.eufCmaGame (mteToMACForger E M ptLen tagBound adversary) n)) := by
   simp only [Game.succProbability, SymmetricCipher.encForgeGame, MACScheme.eufCmaGame,
-    mteToMACForger, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run_interpret]
-  simp only [OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.run_interpret_sample,
-    OracleComp.interpret_map, StateT.run_map, Probability.PMF.monad_bind_eq_bind,
-    _root_.PMF.monad_map_eq_map, PMF.bind_map, Function.comp_def, PMF.bind_bind]
+    mteToMACForger, ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
+    ProbOracleComp.run_interpret_sample, OracleComp.interpret_map, StateT.run_map, pmf_norm]
   rw [PMF.bind_comm (ProbComp.eval (M.keyGen n))]
   have hkeyGen : ProbComp.eval ((macThenEncrypt E M ptLen hptLenPoly hmsgLen hpairLen).keyGen n) =
       (ProbComp.eval (E.keyGen (ptLen n))).bind (fun ke =>
@@ -371,5 +312,21 @@ theorem encForge_macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
       (isOraclePPT_mteToMACForger E M hptLenPoly htagBoundPoly hadversary)) fun n => ?_
   exact succProbability_encForgeGame_macThenEncrypt_le E M ptLen hptLenPoly hmsgLen hpairLen
     tagBound adversary n (htagBound n)
+
+/-- **`mteToMACForger` preserves query budgets (`q → q`):** each encryption query triggers at most
+one MAC signing query inside `mteToMACHandler`. -/
+theorem isQueryBounded_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
+    (ptLen tagBound : ℕ → ℕ) (adv : CIAdversary) (q n : ℕ) (x : List Bool)
+    (hq : ProbOracleComp.IsQueryBounded (adv n []) q) :
+    ProbOracleComp.IsQueryBounded (mteToMACForger E M ptLen tagBound adv n x) q := by
+  unfold mteToMACForger
+  refine ProbOracleComp.isCostBounded_sample_bind fun ke =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsCostBounded.run_interpret (fun req s => ?_) hq ())
+  dsimp only [mteToMACHandler, StateT.run]
+  split_ifs
+  · exact ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun tag =>
+      ProbOracleComp.isCostBounded_sample_bind fun ct => OracleComp.IsCostBounded.pure (ct, ()) 0
+  · exact OracleComp.IsCostBounded.pure _ 1
 
 end Cslib.Crypto

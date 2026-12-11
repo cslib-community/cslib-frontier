@@ -26,6 +26,7 @@ import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -429,13 +430,9 @@ private theorem surprisal_bernoulliSubsetPMF {q : Set.Icc (0 : ℝ) 1}
       (Fintype.card α : ℝ) * Real.logb 2 (1 / (1 - (q : ℝ))) +
       (Z.card : ℝ) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) := by
   have h1q : 0 < 1 - (q : ℝ) := by linarith
-  have hμZ := bernoulliSubsetPMF_apply (α := α) q Z
-  have hpos1 : (q : ℝ) ^ Z.card ≠ 0 := (pow_pos hq0 _).ne'
-  have hpos2 : (1 - (q : ℝ)) ^ (Fintype.card α - Z.card) ≠ 0 := (pow_pos h1q _).ne'
-  rw [PMF.surprisal, hμZ, Real.logb_mul hpos1 hpos2, Real.logb_pow,
-    Real.logb_pow, Real.logb_div h1q.ne' hq0.ne', Real.logb_div one_ne_zero h1q.ne',
-    Real.logb_one, zero_sub, Nat.cast_sub (Finset.card_le_univ Z)]
-  ring
+  rw [PMF.surprisal, bernoulliSubsetPMF_apply, ← Real.rpow_natCast (1 - (q : ℝ)),
+    Nat.cast_sub (Finset.card_le_univ Z)]
+  real_log [Real.logb]
 
 private theorem expect_card_union_bernoulliIdxJoint (q : Set.Icc (0 : ℝ) 1) (A : ι → Finset α) :
     ∑ Z : Finset α,
@@ -496,11 +493,8 @@ private theorem entropy_union_sub_le {q : Set.Icc (0 : ℝ) 1} (hq0 : 0 < (q : �
     have h1q : 0 < 1 - (q : ℝ) := by linarith
     have hbe : Real.binEntropy (q : ℝ) / Real.log 2 =
         Real.logb 2 (1 / (1 - (q : ℝ))) + (q : ℝ) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) := by
-      rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog,
-        Real.logb_div one_ne_zero h1q.ne', Real.logb_one, zero_sub,
-        Real.logb_div h1q.ne' hq0.ne', Real.logb, Real.logb]
-      field_simp [hlog2.ne']
-      ring
+      rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog]
+      real_log [Real.logb]
     rw [hbe]
     ring
   rw [hsum_surp, expect_card_union_bernoulliIdxJoint] at hg
@@ -873,11 +867,8 @@ private theorem one_round_entropy_shrink {κ : ℝ} (hκ : 1 < κ)
       (1 - (q : ℝ)) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) +
         Real.binEntropy (q : ℝ) / Real.log 2 = Real.logb 2 (1 / (q : ℝ)) := by
     have h1q : 0 < 1 - (q : ℝ) := by linarith
-    rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog,
-      Real.logb_div h1q.ne' hq0.ne', Real.logb_div one_ne_zero hq0.ne', Real.logb_one, zero_sub,
-      Real.logb, Real.logb]
-    field_simp [hlog2.ne']
-    ring
+    rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog]
+    real_log [Real.logb]
   have hlower_H :
       Real.logb 2 (Fintype.card ι) -
         ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) * Real.logb 2 (1 / (q : ℝ)) ≤
@@ -898,9 +889,7 @@ private theorem one_round_entropy_shrink {κ : ℝ} (hκ : 1 < κ)
   have hH_I := conditionalEntropy_idx_given_union_inter_le hκ q A hspread
   have hnext_le_T := expect_nextSet_le_inter q A
   have hlog_two_div : 1 + Real.logb 2 (1 / (q : ℝ)) = Real.logb 2 (2 / (q : ℝ)) := by
-    rw [Real.logb_div one_ne_zero hq0.ne', Real.logb_one, zero_sub,
-      Real.logb_div (by norm_num) hq0.ne', Real.logb_self_eq_one one_lt_two]
-    ring
+    real_log [Real.logb]
   have hcomb :
       (∑ p : Finset α × ι, (joint p).toReal * ((fT p).card : ℝ)) * Real.logb 2 κ ≤
         ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) * Real.logb 2 (2 / (q : ℝ)) := by
@@ -1267,19 +1256,13 @@ private theorem layerDensity_ge_inv_mul {r m : ℕ} (hr : 2 ≤ r) (hm : 0 < m) 
 
 private theorem one_sub_inv_pow_le_half {L : ℕ} (hL : 1 ≤ L) :
     (1 - 1 / (L : ℝ)) ^ L ≤ 1 / 2 := by
-  have hLpos : (0 : ℝ) < L := by positivity
+  rcases eq_or_lt_of_le hL with rfl | hL2
+  · norm_num
+  have h1L : 0 < 1 - 1 / (L : ℝ) := one_sub_inv_pos hL2
   have h1 : 1 - 1 / (L : ℝ) ≤ Real.exp (-(1 / (L : ℝ))) := by
     linarith [Real.add_one_le_exp (-(1 / (L : ℝ)))]
-  calc (1 - 1 / (L : ℝ)) ^ L
-      ≤ (Real.exp (-(1 / (L : ℝ)))) ^ L := pow_le_pow_left₀ (one_sub_inv_nonneg hL) h1 L
-    _ = Real.exp ((L : ℝ) * (-(1 / (L : ℝ)))) := by rw [← Real.exp_natCast_mul]
-    _ = Real.exp (-1) := by
-        congr 1
-        field_simp [hLpos.ne']
-    _ ≤ 1 / 2 := by
-        rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ (Real.exp_pos 1) (by norm_num)]
-        have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-        linarith
+  have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  real_log [h1, he]
 
 private def spreadOuterRounds (r w : ℕ) : ℕ :=
   Nat.clog 2 (2 * r * max 1 w)
@@ -1346,23 +1329,14 @@ private theorem spreadThreshold_log_ratio_le {r w : ℕ} (hr : 2 ≤ r) {q_val :
       field_simp [hr_pos.ne', (Nat.cast_ne_zero.mpr hm_pos.ne')]
     linarith
   have hlog2q_le_L : Real.logb 2 (2 / q_val) ≤ (spreadInnerRounds r w : ℝ) := by
-    have h1 : Real.logb 2 (2 / q_val) ≤ Real.logb 2 ((2 ^ spreadInnerRounds r w : ℕ) : ℝ) := by
-      refine Real.logb_le_logb_of_le one_lt_two (by positivity) (h2q_le.trans ?_)
-      have hcast : 2 * (r : ℝ) * spreadRounds r w = ((2 * r * spreadRounds r w : ℕ) : ℝ) := by
-        push_cast
-        ring
-      rw [hcast]
+    have hle : 2 * (r : ℝ) * spreadRounds r w ≤ (2 : ℝ) ^ spreadInnerRounds r w := by
       exact_mod_cast h2rm_le
-    simpa [Nat.cast_pow, Real.logb_pow, Real.logb_self_eq_one one_lt_two] using h1
+    real_log [Real.logb, h2q_le.trans hle]
   have hlogκ_ge : Real.logb 2 (2 / q_val) + 3 ≤ Real.logb 2 (spreadThreshold r w : ℝ) := by
-    have h8 : 8 * (2 / q_val) ≤ (spreadThreshold r w : ℝ) := by
+    have h8 : (2 : ℝ) ^ 3 * (2 / q_val) ≤ (spreadThreshold r w : ℝ) := by
       rw [hκ_eq]
       linarith
-    have h1 := Real.logb_le_logb_of_le one_lt_two (by positivity) h8
-    rw [Real.logb_mul (by norm_num) (by positivity),
-      show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_pow,
-      Real.logb_self_eq_one one_lt_two, mul_one] at h1
-    linarith
+    real_log [Real.logb, h8]
   rw [div_le_iff₀ (Real.logb_pos one_lt_two (one_lt_spreadThreshold_real hr))]
   have h1 : Real.logb 2 (2 / q_val) ≤
       (1 - 1 / (spreadInnerRounds r w : ℝ)) * (Real.logb 2 (2 / q_val) + 3) := by

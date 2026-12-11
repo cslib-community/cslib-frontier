@@ -676,7 +676,7 @@ theorem windowCoupled_of_gm_update
     fun idx hidx => by rw [congrFun hfr.val_eq idx, hfr.dt_eq, hv_f]; exact hcpl.val_eq idx hidx⟩
 
 /-- Converts a `WindowCoupled` state into `FixedCoupled` after a metadata-only `GlobalMeta`
-update (`compGmPopSlabGenProg`, `compGmPushSlabGenProg`, `compRemoveTailGMOnlyGenProg`) whose
+update (`compGmPopSlabGenProg`, `gmPushSlabProg`, `gmRemoveTailOnlyProg`) whose
 updated slab and tail counts match `(b_win, n_win)` and whose fixed-side counterpart preserves
 `lmAt`, `quotAt`, and `valAt`. -/
 theorem fixedCoupled_of_gm_update

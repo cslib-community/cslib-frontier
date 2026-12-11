@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.UnitRoute
-public import CslibFrontier.Foundations.Geometry.Orthogonal.UnitSegments
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Neighborhood
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
 import Mathlib.Data.List.FinRange
 

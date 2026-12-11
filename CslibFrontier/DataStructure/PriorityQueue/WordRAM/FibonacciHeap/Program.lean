@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Fo
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -753,12 +754,8 @@ theorem BaseRegs.write_iff {n base : ℕ} {x : Data rFib} (a v : ℕ) :
 
 theorem ofData_set_scratch {n base : ℕ} (x : Data rFib) {d : Fin rFib} (hd : 17 ≤ d.val)
     (v : ℕ) : RawState.ofData n base (x.set d v) = RawState.ofData n base x := by
-  have ne13 : minRootReg ≠ d := fun e => by subst e; change 17 ≤ 13 at hd; omega
-  have ne14 : numRootsReg ≠ d := fun e => by subst e; change 17 ≤ 14 at hd; omega
-  have ne15 : numMarkedReg ≠ d := fun e => by subst e; change 17 ≤ 15 at hd; omega
-  have ne16 : szReg ≠ d := fun e => by subst e; change 17 ≤ 16 at hd; omega
-  simp only [RawState.ofData, Data.set_mem, Data.set_regs, Function.update_of_ne ne13,
-    Function.update_of_ne ne14, Function.update_of_ne ne15, Function.update_of_ne ne16]
+  dsimp only [RawState.ofData]
+  update_simp [minRootReg, numRootsReg, numMarkedReg, szReg]
 
 theorem ofData_set_minRoot {n base : ℕ} (x : Data rFib) (v : ℕ) :
     RawState.ofData n base (x.set minRootReg v) =

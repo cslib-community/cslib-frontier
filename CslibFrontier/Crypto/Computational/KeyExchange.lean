@@ -11,15 +11,13 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -482,10 +480,7 @@ theorem isPPTOn_dhExecutionProb {γ : Type} {encIn : γ ↪ List Bool}
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn (KeyExchange.encOutcome F.encDHTranscript F.encDHKey)
       (fun a => F.dhExecutionProb (n a) (d a)) := by
-  have hfst : ComputableInPolyTime Prod.fst (encProd encIn encNat) encIn := .fst _ _
-  exact (F.isPPTOn_sampleExp hn hd).bind_with
-    ((F.isPPTOn_sampleExp (hn.comp hfst) (hd.comp hfst)).bind_with
-      (ComputableInPolyTime.isPPTOn (by fun_prop)))
+  realize_ppt [dhExecutionProb]
 
 /-- In every honest fair-coin Diffie–Hellman execution, Alice and Bob output the same key
 `((x : ZMod q) * y) • g`. -/
@@ -539,10 +534,8 @@ theorem advantage_eavGame_dhKeyExchangeProb_le (setup : ℕ → PMF F.Desc)
       F.advantage_bind_dhKeyExchangeProb_le setup n
         (fun outcome => (F.dhIdealKey outcome.transcript).bind
           fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
-  have h4 := Game.advantage_four_hop_le hreal hideal
-  rw [F.realGame_dhKeyExchange, F.idealGame_dhKeyExchange] at h4
-  refine h4.trans_eq (NNReal.eq ?_)
-  push_cast; ring
+  rw [← F.realGame_dhKeyExchange, ← F.idealGame_dhKeyExchange]
+  game_trans using [hreal, le_rfl, hideal]
 
 /-- **Under DDH, Diffie–Hellman key exchange is secure against passive eavesdroppers**
 ([KatzLindell2020], Section 11.3, Theorem 11.3, p. 394, locator not verified; registration pending
@@ -733,24 +726,20 @@ theorem idealGame_xorEavesdropper_true_le (n : ℕ) :
 theorem half_le_advantage_xorEavesdropper {n : ℕ} (hn : n ≠ 0) :
     (1 / 2 : ℝ≥0) ≤ Game.advantage (xorKeyExchange.realGame xorEavesdropper n)
       (xorKeyExchange.idealGame (fun n _ => BitString.uniformList n) xorEavesdropper n) := by
-  have hle : xorKeyExchange.idealGame (fun n _ => BitString.uniformList n) xorEavesdropper n
-      true ≤ 2⁻¹ :=
-    (idealGame_xorEavesdropper_true_le n).trans
-      (one_div ((2 : ℝ≥0∞) ^ n) ▸ ENNReal.inv_le_inv.mpr (le_self_pow₀ (by norm_num) hn))
-  have hreal := ENNReal.toReal_mono (by simp) hle
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, realGame_xorEavesdropper]
-  simp only [Game.coe_succProbability, PMF.pure_apply, ite_true, ENNReal.toReal_one,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat] at hreal ⊢
-  rw [abs_of_nonneg (by linarith)]
-  push_cast; linarith
+  have hle : Game.succProbability
+      (xorKeyExchange.idealGame (fun n _ => BitString.uniformList n) xorEavesdropper n) ≤ 1 / 2 :=
+    Game.succProbability_le_iff_apply_true_le.mpr <| (idealGame_xorEavesdropper_true_le n).trans <|
+      by simpa [one_div] using ENNReal.inv_le_inv.mpr (le_self_pow₀ (by norm_num) hn)
+  rw [show (1 / 2 : ℝ≥0) = 1 - 1 / 2 from (tsub_eq_of_eq_add (by norm_num)).symm]
+  exact Game.tsub_le_advantage_of_le (by simp [realGame_xorEavesdropper, Game.succProbability]) hle
 
 /-- The XOR eavesdropper is uniform strict PPT. -/
 theorem isPPT_xorEavesdropper : xorEavesdropper.IsPPT encXorTranscript fun _ => encBits := by
-  refine ((encView_key_polyTime encXorTranscript (fun _ => encBits) (.snd _ _)).decide_eq'
-    (right := fun input : ℕ × View XorTranscript (fun _ => List Bool) =>
-      input.2.transcript.xorAll) ?_).isPPTOn
-  unfold XorTranscript.xorAll
-  fun_prop
+  have hkey : ComputableInPolyTime
+      (fun x : ℕ × View XorTranscript (fun _ => List Bool) => x.2.key)
+      (encEavInput encXorTranscript fun _ => encBits) encBits :=
+    encView_key_polyTime encXorTranscript (fun _ => encBits) (.snd encUnary _)
+  exact (hkey.decide_eq' (by realize_ppt [XorTranscript.xorAll])).isPPTOn
 
 /-- **The XOR protocol is not secure against eavesdroppers** ([KatzLindell2020], Exercise 11.4,
 p. 400): the XOR of the three transcript words is the key, so the eavesdropper

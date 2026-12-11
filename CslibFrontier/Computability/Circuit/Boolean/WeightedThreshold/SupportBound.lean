@@ -13,8 +13,6 @@ import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
 import CslibFrontier.Foundations.Combinatorics.HypergraphCut
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Threshold lower bounds from bounded direct input support
@@ -202,9 +200,7 @@ private theorem residual_deficit_lt (p : Program signature n g)
         ¬ Disjoint (residualSupport p F gate.val) Uᶜ).card < k := by
   refine (residual_disjoint_deficit_lt p readout hreadout hf hK F U Uᶜ disjoint_compl_right).imp
     (fun h => ?_) (fun h => ?_) <;>
-  · have h' := (Nat.cast_lt (α := ℝ)).mpr h
-    push_cast at h'
-    linarith
+  · cast_linarith
 
 private theorem card_compl_coe_add_card (F : Finset (Fin n)) :
     Fintype.card ↥Fᶜ + F.card = n := by
@@ -230,15 +226,13 @@ theorem le_inputGates_of_bounded_incidence (p : Program signature n g)
         hD i.val (mem_compl.mp i.property))
     (residual_deficit_lt p readout hreadout hf hK F)
   have hcard := card_compl_coe_add_card F
-  have hcardR : (Fintype.card ↥Fᶜ : ℝ) + F.card = n := by exact_mod_cast hcard
-  have hfc0 : (0 : ℝ) ≤ F.card := Nat.cast_nonneg _
   have hroot : 2 * Real.sqrt (Fintype.card ↥Fᶜ / 2) ≤ Real.sqrt (2 * (n : ℝ)) := by
     have hleft := Real.sq_sqrt (by positivity : 0 ≤ (Fintype.card ↥Fᶜ : ℝ) / 2)
     have hright := Real.sq_sqrt (by positivity : 0 ≤ 2 * (n : ℝ))
-    nlinarith [Real.sqrt_nonneg ((Fintype.card ↥Fᶜ : ℝ) / 2), Real.sqrt_nonneg (2 * (n : ℝ))]
+    cast_nlinarith [Real.sqrt_nonneg ((Fintype.card ↥Fᶜ : ℝ) / 2), Real.sqrt_nonneg (2 * (n : ℝ))]
   have hmul := mul_le_mul_of_nonneg_left hroot (by positivity : (0 : ℝ) ≤ D + 1)
   rw [Fintype.card_coe (inputGates p)] at h
-  nlinarith
+  cast_nlinarith
 
 /-- A weighted threshold program whose gates each read at most `d` original inputs satisfies
 `n ≤ (2 (1 - 2⁻ᵈ) + d / (T + 1)) q + 2 k + (T + 1) √(2 n)` for every `T`, where `q` is
@@ -257,8 +251,6 @@ theorem le_inputGates_of_inputSupport_card_le (p : Program signature n g)
   have h := le_inputGates_of_bounded_incidence p readout hreadout hf hd F T hdegree hK
   have hFR : (F.card : ℝ) ≤ (d : ℝ) / (T + 1) * (inputGates p).card := by
     rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity : (0 : ℝ) < T + 1)]
-    have h' : ((T + 1 : ℕ) : ℝ) * F.card ≤ (d : ℝ) * (inputGates p).card :=
-      by exact_mod_cast hF
     cast_nlinarith
   nlinarith
 
@@ -304,17 +296,11 @@ theorem two_mul_lt_inputGates_of_inputSupport_card_le_three (p : Program signatu
     (Nat.log_mono_right (b := 2) (Nat.add_le_add_right hle (inputGates p).card))
   have hnat : 2 * Fintype.card ↥Fᶜ < 3 * (inputGates p).card +
       max 3 T * Nat.log 2 (n + (inputGates p).card) + 6 * k + 1 := by omega
-  have hR : (2 : ℝ) * Fintype.card ↥Fᶜ < 3 * (inputGates p).card +
-      (max 3 T : ℕ) * (Nat.log 2 (n + (inputGates p).card) : ℝ) + 6 * k + 1 :=
-    by exact_mod_cast hnat
-  have hcardR : (Fintype.card ↥Fᶜ : ℝ) + F.card = n := by exact_mod_cast hcard
   have hFR : (F.card : ℝ) ≤ (3 : ℝ) / (T + 1) * (inputGates p).card := by
     rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity : (0 : ℝ) < T + 1)]
-    have h' : ((T + 1 : ℕ) : ℝ) * F.card ≤ (3 : ℝ) * (inputGates p).card := mod_cast hF
-    push_cast at h'
-    nlinarith
+    cast_nlinarith
   rw [div_eq_mul_inv] at hFR ⊢
-  linarith
+  cast_linarith
 
 /-- The incidence lower bound for a native single-output threshold circuit whose output
 selects a gate, assuming each gate reads at most three original inputs. -/
