@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.Basic
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.Finset.Powerset
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
@@ -100,9 +99,20 @@ private theorem allocation_splits (a : Fin 11 → Fin 4)
   exact ⟨group_split a (i := 0) (j := 1) (by decide) (h 0) (h 1),
     group_split a (i := 2) (j := 3) (by decide) (h 2) (h 3)⟩
 
-private theorem sum_split (v : Fin 11 → ℕ) {u s : Finset (Fin 11)} (h : u ∈ s.powerset) :
-    (∑ g ∈ u, v g) + (∑ g ∈ s \ u, v g) = ∑ g ∈ s, v g := by
-  rw [Nat.add_comm, Finset.sum_sdiff (Finset.mem_powerset.mp h)]
+/-- Bounds on the two bundles in each split give bounds on the corresponding group totals. -/
+private theorem split_weights (v : Bool → Fin 11 → ℕ) {P Q : ℕ → Prop} {s : Finset (Fin 11)}
+    (h : SplitsBy (fun b => P (∑ g ∈ b, v false g)) s ∧
+      SplitsBy (fun b => P (∑ g ∈ b, v true g)) (Finset.univ \ s))
+    (combine : ∀ x y, P x → P y → Q (x + y)) :
+    Q (∑ g ∈ s, v false g) ∧ Q (∑ g ∈ Finset.univ \ s, v true g) := by
+  have weight_of_split (t : Bool) (group : Finset (Fin 11))
+      (hsplit : SplitsBy (fun b => P (∑ g ∈ b, v t g)) group) :
+      Q (∑ g ∈ group, v t g) := by
+    obtain ⟨u, hu, hleft, hright⟩ := hsplit
+    have hsum : (∑ g ∈ u, v t g) + (∑ g ∈ group \ u, v t g) = ∑ g ∈ group, v t g := by
+      rw [add_comm, Finset.sum_sdiff (Finset.mem_powerset.mp hu)]
+    exact hsum ▸ combine _ _ hleft hright
+  exact ⟨weight_of_split false s h.1, weight_of_split true _ h.2⟩
 
 /-- The explicit MMS partitions in the source, as assignment functions. -/
 private def witness (t : Bool) : Fin 11 → Fin 4 :=
@@ -134,12 +144,6 @@ theorem positive : ∀ t g, 0 < itemValue t g := by decide
 /-- Each valuation has total 84. -/
 theorem total : ∀ t, value t Finset.univ = 84 := by decide
 
-private theorem split_value (t : Bool) (s : Finset (Fin 11)) :
-    value t s + value t (Finset.univ \ s) = 84 := by
-  unfold value
-  rw [Nat.add_comm, Finset.sum_sdiff (Finset.subset_univ s)]
-  exact total t
-
 private abbrev Splits (t : Bool) := SplitsBy (fun b => 21 ≤ value t b)
 
 private instance (t : Bool) (s : Finset (Fin 11)) : Decidable (Splits t s) :=
@@ -163,18 +167,14 @@ private theorem witness_value : ∀ t i,
     value t ((BundleAllocation.ofAssignment (witness t)).bundle i) =
       21 := by decide
 
-private theorem allocation_total (t : Bool) (a : Allocation) :
-    ∑ i, value t ((BundleAllocation.ofAssignment a).bundle i) = 84 := by
-  rw [← total t]
-  exact Finset.sum_fiberwise Finset.univ a (itemValue t)
-
 /-- Exact maximin-share semantics: a threshold is attainable iff it is at most 21. -/
 theorem guarantees_iff (t : Bool) (n : ℕ) : Guarantees t n ↔ n ≤ 21 := by
   constructor
   · rintro ⟨a, ha⟩
     have hsum := Finset.sum_le_sum (s := Finset.univ) (fun i _ => ha i)
-    simp only [allocation_total, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul] at hsum
+    have htotal : (∑ i, value t ((BundleAllocation.ofAssignment a).bundle i)) = 84 :=
+      (Finset.sum_fiberwise Finset.univ a (itemValue t)).trans (total t)
+    simp only [htotal, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum
     omega
   · intro h
     exact ⟨witness t, fun i => (witness_value t i).symm ▸ h⟩
@@ -189,18 +189,11 @@ theorem unavoidable_loss (a : Allocation) :
   let s := assignmentFiber a 0 ∪ assignmentFiber a 1
   have hsplit : Splits false s ∧ Splits true (Finset.univ \ s) :=
     allocation_splits a (fun t b => 21 ≤ value t b) fun i => Nat.succ_le_of_lt (h i)
-  have hfirst : 42 ≤ value false s := by
-    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.1
-    have hs := sum_split (itemValue false) hu
-    change value false u + value false (s \ u) = value false s at hs
-    omega
-  have hsecond : value true s ≤ 42 := by
-    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.2
-    have hs := sum_split (itemValue true) hu
-    change value true u + value true ((Finset.univ \ s) \ u) =
-      value true (Finset.univ \ s) at hs
-    have ht := split_value true s
-    omega
+  obtain ⟨hfirst, hrest⟩ : 42 ≤ value false s ∧ 42 ≤ value true (Finset.univ \ s) :=
+    split_weights itemValue (P := (21 ≤ ·)) (Q := (42 ≤ ·)) hsplit (fun _ _ => Nat.add_le_add)
+  have htotal : value true s + value true (Finset.univ \ s) = 84 :=
+    (s.sum_add_sum_compl (itemValue true)).trans (total true)
+  have hsecond : value true s ≤ 42 := by omega
   exact split_certificate s hfirst hsecond hsplit
 
 end MMSImpossibility
@@ -229,12 +222,6 @@ theorem positive : ∀ t g, 0 < itemCost t g := by decide
 /-- Each cost function has total 360. -/
 theorem total : ∀ t, cost t Finset.univ = 360 := by decide
 
-private theorem split_cost (t : Bool) (s : Finset (Fin 11)) :
-    cost t s + cost t (Finset.univ \ s) = 360 := by
-  unfold cost
-  rw [Nat.add_comm, Finset.sum_sdiff (Finset.subset_univ s)]
-  exact total t
-
 private abbrev Splits (t : Bool) := SplitsBy (fun b => cost t b ≤ 92)
 
 private instance (t : Bool) (s : Finset (Fin 11)) : Decidable (Splits t s) :=
@@ -258,18 +245,14 @@ private theorem witness_cost : ∀ t i,
     cost t ((BundleAllocation.ofAssignment (witness t)).bundle i) =
       90 := by decide
 
-private theorem allocation_total (t : Bool) (a : Allocation) :
-    ∑ i, cost t ((BundleAllocation.ofAssignment a).bundle i) = 360 := by
-  rw [← total t]
-  exact Finset.sum_fiberwise Finset.univ a (itemCost t)
-
 /-- Exact maximin-share semantics: a cost cap is attainable iff it is at least 90. -/
 theorem caps_iff (t : Bool) (n : ℕ) : Caps t n ↔ 90 ≤ n := by
   constructor
   · rintro ⟨a, ha⟩
     have hsum := Finset.sum_le_sum (s := Finset.univ) (fun i _ => ha i)
-    simp only [allocation_total, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul] at hsum
+    have htotal : (∑ i, cost t ((BundleAllocation.ofAssignment a).bundle i)) = 360 :=
+      (Finset.sum_fiberwise Finset.univ a (itemCost t)).trans (total t)
+    simp only [htotal, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum
     omega
   · intro h
     exact ⟨witness t, fun i => (witness_cost t i).symm ▸ h⟩
@@ -281,18 +264,11 @@ theorem unavoidable_loss (a : Allocation) :
   let s := assignmentFiber a 0 ∪ assignmentFiber a 1
   have hsplit : Splits false s ∧ Splits true (Finset.univ \ s) :=
     allocation_splits a (fun t b => cost t b ≤ 92) fun i => Nat.le_of_lt_succ (h i)
-  have hfirst : cost false s ≤ 184 := by
-    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.1
-    have hs := sum_split (itemCost false) hu
-    change cost false u + cost false (s \ u) = cost false s at hs
-    omega
-  have hsecond : 176 ≤ cost true s := by
-    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.2
-    have hs := sum_split (itemCost true) hu
-    change cost true u + cost true ((Finset.univ \ s) \ u) =
-      cost true (Finset.univ \ s) at hs
-    have ht := split_cost true s
-    omega
+  obtain ⟨hfirst, hrest⟩ : cost false s ≤ 184 ∧ cost true (Finset.univ \ s) ≤ 184 :=
+    split_weights itemCost (P := (· ≤ 92)) (Q := (· ≤ 184)) hsplit (fun _ _ => Nat.add_le_add)
+  have htotal : cost true s + cost true (Finset.univ \ s) = 360 :=
+    (s.sum_add_sum_compl (itemCost true)).trans (total true)
+  have hsecond : 176 ≤ cost true s := by omega
   exact split_certificate s hfirst hsecond hsplit
 
 /-- Appendix B.2's minimum possible maximum cost is exactly 93. -/
