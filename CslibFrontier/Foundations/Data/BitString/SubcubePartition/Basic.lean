@@ -1,0 +1,106 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
+public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.BitString.Agree
+import Mathlib.Algebra.BigOperators.Ring.Finset
+
+/-!
+# Partitions of the Boolean cube by partial assignments
+
+Each partial assignment specifies the inputs agreeing with all its fixed bits. A partition
+contains exactly one such assignment for every input. Interpreting a row as the falsifying
+pattern of a clause gives the geometric form of an unsatisfiable hitting clause-set.
+
+## Main definitions
+
+* `Cslib.BitString.SubcubePartition.IsPartition` expresses exact coverage of the cube.
+* `Cslib.BitString.SubcubePartition.Tight` requires each coordinate to occur.
+* `Cslib.BitString.SubcubePartition.Nonsingular` requires two occurrences of each polarity.
+* `Cslib.BitString.SubcubePartition.pointCount` counts cells fixing every coordinate.
+
+## Main results
+
+* `Cslib.BitString.SubcubePartition.card_filter_agrees` counts the inputs in a cell.
+* `Cslib.BitString.SubcubePartition.IsPartition.volume` sums their volumes.
+-/
+
+public section
+
+namespace Cslib.BitString.SubcubePartition
+
+open Finset
+
+variable {ι : Type*} {P : Finset (PartialAssignment ι)}
+
+/-- Each word lies in exactly one cell of the family. -/
+@[expose] def IsPartition (P : Finset (PartialAssignment ι)) : Prop :=
+  ∀ x : ι → Bool, ∃! ρ, ρ ∈ P ∧ ρ.Agrees x
+
+/-- Each coordinate is fixed somewhere. -/
+@[expose] def Tight (P : Finset (PartialAssignment ι)) : Prop :=
+  ∀ i, ∃ ρ ∈ P, ρ i ≠ none
+
+/-- Each of the two bits at each coordinate occurs in at least two cells. -/
+@[expose] def Nonsingular (P : Finset (PartialAssignment ι)) : Prop :=
+  ∀ i b, 2 ≤ (P.filter fun ρ => ρ i = some b).card
+
+/-- Nonsingularity ensures the coordinate set has no unused variables. -/
+theorem Nonsingular.tight (h : Nonsingular P) : Tight P := by
+  intro i
+  obtain ⟨ρ, hρ⟩ := card_pos.mp (lt_of_lt_of_le (by decide : 0 < 2) (h i false))
+  obtain ⟨hp, he⟩ := mem_filter.mp hρ
+  exact ⟨ρ, hp, by simp [he]⟩
+
+/-- Distinct cells in an exact partition give inconsistent answers at a common coordinate. -/
+theorem IsPartition.conflict (h : IsPartition P) {ρ σ : PartialAssignment ι}
+    (hr : ρ ∈ P) (hs : σ ∈ P) (hne : ρ ≠ σ) :
+    ∃ i, ρ i ≠ none ∧ σ i ≠ none ∧ ρ i ≠ σ i := by
+  by_contra! hno
+  let x := ρ.fill (σ.fill fun _ => false)
+  apply hne
+  apply (h x).unique ⟨hr, ρ.agrees_fill _⟩
+  refine ⟨hs, fun i b hi => ?_⟩
+  by_cases hf : ρ i = none
+  · exact (PartialAssignment.fill_of_eq_none hf _).trans (σ.agrees_fill _ i b hi)
+  exact PartialAssignment.fill_of_eq_some ((hno i hf (by simp [hi])).trans hi) _
+
+variable [Fintype ι]
+
+/-- The number of singleton cells, equivalently the number of full clauses. -/
+@[expose] def pointCount [DecidableEq ι] (P : Finset (PartialAssignment ι)) : ℕ :=
+  (P.filter fun ρ => ρ.free = ∅).card
+
+variable [DecidableEq ι]
+
+/-- Precisely the free bits can be chosen independently in a cell. -/
+theorem card_filter_agrees (ρ : PartialAssignment ι) :
+    (univ.filter ρ.Agrees).card = 2 ^ ρ.free.card := by
+  let a := ρ.fill (fun _ => false)
+  rw [← card_filter_forall_notMem_eq ρ.free a]
+  refine congrArg card (filter_congr fun x _ => ⟨fun h i hi => ?_, fun h i b hi => ?_⟩)
+  · obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.mp (mt PartialAssignment.mem_free.mpr hi)
+    exact (h i b hb).trans (ρ.agrees_fill _ i b hb).symm
+  · exact (h i (by simp [hi])).trans (ρ.agrees_fill _ i b hi)
+
+omit [DecidableEq ι] in
+/-- The cell sizes of a partition sum to the size of the cube. -/
+theorem IsPartition.volume (h : IsPartition P) :
+    ∑ ρ ∈ P, 2 ^ ρ.free.card = (2 : ℕ) ^ Fintype.card ι := by
+  classical
+  simp only [← card_filter_agrees, Finset.card_filter]
+  rw [sum_comm]
+  have one (x : ι → Bool) : (∑ ρ ∈ P, if ρ.Agrees x then 1 else 0 : ℕ) = 1 := by
+    obtain ⟨ρ, ⟨hρ, hx⟩, hu⟩ := h x
+    rw [sum_eq_single_of_mem ρ hρ, ite_eq_left hx]
+    exact fun σ hσ hn => ite_eq_right fun ha => hn (hu _ ⟨hσ, ha⟩)
+  simp [one]
+
+end Cslib.BitString.SubcubePartition
