@@ -35,12 +35,16 @@ Bits of a basis string are read by their number (`Cslib.Quantum.readBit`), as in
 * `Cslib.Quantum.GateCode.IsClassical`: a list of well-formed classical gate codes.
 * `Cslib.Quantum.GateCode.classicalRun`, `Cslib.Quantum.GateCode.classicalUnrun`: the composed
   action of a list of classical codes and, for a list of well-formed classical codes, its inverse.
-* `Cslib.Quantum.GateCode.swapCodes`, `Cslib.Quantum.GateCode.flipCodes`: three CNOT gates moving
-  qubit `a ≠ 0` into qubit `0`, and NOT gates on a list of wires.
+* `Cslib.Quantum.GateCode.swapCodes`, `Cslib.Quantum.GateCode.fredkinCodes`,
+  `Cslib.Quantum.GateCode.flipCodes`: three-gate swap and controlled-SWAP (Fredkin) circuits, and
+  NOT gates on a list of wires.
 
 ## Main results
 
 * `Cslib.Quantum.GateCode.readBit_classicalStep`: a classical code changes only its target.
+* `Cslib.Quantum.GateCode.classicalRun_reverse_self`: running classical codes backwards undoes them.
+* `Cslib.Quantum.GateCode.readBit_classicalRun_fredkinCodes`: Fredkin swaps two wires under a
+  control bit.
 * `Cslib.Quantum.GateCode.readBit_classicalRun_flipCodes`: distinct NOTs flip the selected wires.
 * `Cslib.Quantum.Circuit.eval_ofCodes_ket`, `Cslib.Quantum.Circuit.eval_ofCodes_apply`: classical
   circuits permute basis states.
@@ -207,6 +211,12 @@ theorem classicalRun_classicalUnrun {gs : List GateCode} (h : IsClassical m gs)
     rw [classicalUnrun_cons, classicalRun_cons,
       classicalStep_classicalStep (target_notMem_of_wellFormed h₁ h₂), ih h]
 
+/-- Running well-formed classical codes backwards undoes running them forwards. -/
+theorem classicalRun_reverse_self {gs : List GateCode} (h : IsClassical m gs) (x : Fin m → Bool) :
+    classicalRun gs.reverse (classicalRun gs x) = x := by
+  rw [classicalRun, List.foldl_reverse]
+  exact classicalUnrun_classicalRun h x
+
 theorem classicalRun_flatMap {β : Type*} (l : List β) (f : β → List GateCode)
     (x : Fin m → Bool) :
     classicalRun (l.flatMap f) x = l.foldl (fun y b => classicalRun (f b) y) x :=
@@ -351,6 +361,44 @@ theorem readBit_classicalRun_swapCodes {N a : ℕ} (ha : 0 < a) (hN : a < N) (X 
     readBit (classicalRun (swapCodes a) X) 0 = readBit X a := by
   simpa [swapCodes, swapWireCodes] using
     readBit_classicalRun_swapWireCodes (left := 0) (right := a) (by omega) (by omega) hN X
+
+/-- Three-gate Fredkin (controlled-SWAP) circuit on control `c` and swapped wires `a, b`. -/
+def fredkinCodes (c a b : ℕ) : List GateCode :=
+  [(false, b, [a]), (false, a, [c, b]), (false, b, [a])]
+
+@[simp] theorem length_fredkinCodes (c a b : ℕ) : (fredkinCodes c a b).length = 3 := rfl
+
+/-- A Fredkin circuit on three distinct valid wires is a well-formed classical circuit. -/
+theorem isClassical_fredkinCodes {c a b : ℕ} (hc : c < m) (ha : a < m) (hb : b < m)
+    (hca : c ≠ a) (hcb : c ≠ b) (hab : a ≠ b) :
+    IsClassical m (fredkinCodes c a b) := by
+  intro g hg
+  simp only [fredkinCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl <;>
+    exact ⟨rfl, by simp [WellFormed, hc, ha, hb, hca.symm, hcb, hab, hab.symm]⟩
+
+/-- A Fredkin circuit swaps wires `a` and `b` when control `c` is one, and leaves every other bit
+unchanged. -/
+theorem readBit_classicalRun_fredkinCodes {c a b : ℕ} (ha : a < m) (hb : b < m)
+    (hcb : c ≠ b) (hab : a ≠ b) (x : Fin m → Bool) (p : ℕ) :
+    readBit (classicalRun (fredkinCodes c a b) x) p =
+      if readBit x c then
+        if p = a then readBit x b else if p = b then readBit x a else readBit x p
+      else readBit x p := by
+  simp only [fredkinCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
+    target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true, ha, hb, and_true]
+  by_cases hpa : p = a
+  · subst hpa
+    simp only [↓reduceIte, hcb, hab, decide_true, decide_false,
+      Bool.false_and, Bool.xor_false, Bool.true_and]
+    cases readBit x c <;> cases readBit x p <;> cases readBit x b <;> rfl
+  · by_cases hpb : p = b
+    · subst hpb
+      simp only [hpa, ↓reduceIte, hcb, hab, decide_true, decide_false,
+        Bool.false_and, Bool.xor_false, Bool.true_and]
+      cases readBit x c <;> cases readBit x a <;> cases readBit x p <;> rfl
+    · simp only [hpa, hpb, ↓reduceIte, decide_false, Bool.false_and, Bool.xor_false]
+      cases readBit x c <;> rfl
 
 /-! ### Flipping a list of qubits -/
 

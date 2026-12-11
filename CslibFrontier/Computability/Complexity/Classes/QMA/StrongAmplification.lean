@@ -344,10 +344,6 @@ private def codes (n p m R : ℕ) (gs : List GateCode) : List GateCode :=
 
 /-! ### Classical circuit correctness lemmas -/
 
-private theorem classicalRun_reverse_self {W : ℕ} {gs : List GateCode} (hgs : IsClassical W gs)
-    (X : Fin W → Bool) : classicalRun gs.reverse (classicalRun gs X) = X :=
-  (classicalUnrun_eq_classicalRun_reverse gs _).symm.trans (classicalUnrun_classicalRun hgs X)
-
 private theorem classicalRun_update_of_avoid {W : ℕ} {gs : List GateCode} {q : Fin W}
     (h : ∀ g ∈ gs, g.target ≠ q.val ∧ q.val ∉ g.controls) (X : Fin W → Bool) (b : Bool) :
     classicalRun gs (Function.update X q b) = Function.update (classicalRun gs X) q b := by
