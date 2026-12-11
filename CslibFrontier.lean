@@ -10977,6 +10977,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Exam
 public import CslibFrontier.Computability.Complexity.Problems.RealArithmetic
 public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursorPhase
 public import CslibFrontier.Computability.Circuit.Fusion.Pullback
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PPADS
 public import CslibFrontier.Computability.Circuit.Boolean.Advice

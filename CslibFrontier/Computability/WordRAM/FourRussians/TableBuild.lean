@@ -124,7 +124,8 @@ variable {qTab : ℕ} (B : BankSpec qTab)
       (∑ t : Fin qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (B.cMax * (B.cap Lc Lf t + 1))) +
     B.buildCostConst
 
-private theorem prefixSum_add_le {n : ℕ} (f : Fin n → ℕ) {a b : ℕ} (hab : a < b) (hbn : b ≤ n) :
+/-- Strict prefix sum monotonicity adding the element at index `a < b ≤ n`. -/
+theorem prefixSum_add_le {n : ℕ} (f : Fin n → ℕ) {a b : ℕ} (hab : a < b) (hbn : b ≤ n) :
     (∑ s : Fin n, if s.val < a then f s else 0) + f ⟨a, hab.trans_le hbn⟩ ≤
       ∑ s : Fin n, if s.val < b then f s else 0 := by
   let t : Fin n := ⟨a, hab.trans_le hbn⟩
