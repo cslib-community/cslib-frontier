@@ -7143,6 +7143,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.AaronsonAmbainis.Univers
 public import CslibFrontier.Foundations.Data.Array.CommonPrefix
 public import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost
 public import CslibFrontier.Computability.Pebbling.BitReversalTradeoff
+public import CslibFrontier.Logics.Propositional.ExtendedFrege.Reflection
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Lists
 public import CslibFrontier.Computability.Machines.Turing.TM2.SingleTapeSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawController
@@ -8386,6 +8387,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOrac
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
 public import CslibFrontier.Computability.Circuit.Boolean.Selection
+public import CslibFrontier.Logics.Propositional.Frege.ListConnectives
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 public import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolParams
@@ -11589,6 +11591,7 @@ public import CslibFrontier.Probability.Extractor.Trevisan.WeakDesign
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Descend
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
+public import CslibFrontier.Computability.Complexity.ProofSystem.ExtendedFregeOptimal
 public import CslibFrontier.Computability.Complexity.Classes.Alternation
 public import CslibFrontier.Computability.Complexity.Reduction.ManyOne
 public import CslibFrontier.Foundations.Combinatorics.Lautemann

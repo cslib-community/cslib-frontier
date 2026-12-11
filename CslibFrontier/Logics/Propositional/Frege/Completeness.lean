@@ -256,6 +256,55 @@ theorem IsProof.subst {α : Type*} (σ : α → Formula V) {Γ L : List (Formula
   | ax _ hax ih => exact ih.ax (hax.subst σ)
   | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
 
+/-- Composing two substitutions distributes over a formula. -/
+theorem subst_subst {α β : Type*} (f : α → Formula β) (g : β → Formula V) (φ : Formula α) :
+    (φ.subst f).subst g = φ.subst (fun a => (f a).subst g) := by
+  induction φ with
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, ihA, ihB]
+
+/-- Boolean evaluation commutes with formula substitution. -/
+theorem eval_subst_bool {α : Type*} (σ : α → Formula V) (τ : V → Bool) (φ : Formula α) :
+    (φ.subst σ).eval τ = φ.eval (fun a => (σ a).eval τ) := by
+  induction φ with
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, Proposition.eval_and_bool,
+      Proposition.eval_or_bool, Proposition.eval_imp_bool, ihA, ihB]
+
+/-- Substituting formulas of symbol size at most `M` multiplies `φ.size` by at most `max 1 M`. -/
+theorem size_subst_le {α : Type*} {σ : α → Formula V} {M : ℕ} {φ : Formula α}
+    (hM : ∀ a ∈ φ.atoms, (σ a).size ≤ M) :
+    (φ.subst σ).size ≤ φ.size * max 1 M := by
+  induction φ with
+  | atom a =>
+    have := hM a (by simp [Proposition.atoms])
+    simp only [Proposition.subst, Proposition.size, one_mul]
+    omega
+  | falsum =>
+    simp only [Proposition.subst, Proposition.size, one_mul]
+    omega
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    have hA := ihA fun a ha => hM a (List.mem_append_left _ ha)
+    have hB := ihB fun a ha => hM a (List.mem_append_right _ ha)
+    have h1 : 1 ≤ max 1 M := le_max_left 1 M
+    simp only [subst_and, subst_or, subst_imp, Proposition.size, Nat.add_mul, one_mul]
+    omega
+
+/-- Substituting formulas of symbol size at most `M` multiplies `proofSize L` by at most
+`max 1 M`. -/
+theorem proofSize_map_subst_le {α : Type*} {σ : α → Formula V} {M : ℕ} {L : List (Formula α)}
+    (hM : ∀ φ ∈ L, ∀ a ∈ φ.atoms, (σ a).size ≤ M) :
+    proofSize (L.map (Proposition.subst σ)) ≤ proofSize L * max 1 M := by
+  induction L with
+  | nil => simp
+  | cons φ L ih =>
+    have hφ := size_subst_le (hM φ List.mem_cons_self)
+    have hL := ih fun ψ hψ => hM ψ (List.mem_cons_of_mem _ hψ)
+    simp only [List.map_cons, proofSize_cons, Nat.add_mul]
+    omega
+
 /-- Evaluation of `imps Δ φ` in `Bool`. -/
 private theorem eval_imps (v : V → Bool) (Δ : List (Formula V)) (φ : Formula V) :
     (imps Δ φ).eval v = true ↔ (∀ δ ∈ Δ, δ.eval v = true) → φ.eval v = true := by
