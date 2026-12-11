@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.ContextualGrammar
 public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.Languages.RegularLanguage
+import CslibFrontier.Foundations.Data.List.Append
 import Mathlib.Computability.MyhillNerode
 
 /-!
@@ -121,19 +122,6 @@ theorem reverse_crossSerial (a b c d : T) :
     refine ⟨n, m, hn, hm, ?_⟩
     simp [List.append_assoc]
 
-private theorem eq_of_replicate_append_cons {a b b' : T} (hb : a ≠ b) (hb' : a ≠ b')
-    {j n : ℕ} {u v : List T}
-    (h : List.replicate j a ++ b :: u = List.replicate n a ++ b' :: v) : j = n := by
-  induction j generalizing n with
-  | zero =>
-    cases n with
-    | zero => rfl
-    | succ n => exact absurd (List.cons.inj h).1.symm hb
-  | succ j ih =>
-    cases n with
-    | zero => exact absurd (List.cons.inj h).1 hb'
-    | succ n => exact congrArg Nat.succ (ih (List.cons.inj h).2)
-
 private theorem not_isRegular_of_distinguishing {L : _root_.Language T} (p z : ℕ → List T)
     (hin : ∀ k, p k ++ z k ∈ L) (hout : ∀ k j, k < j → p j ++ z k ∉ L) : ¬ L.IsRegular := by
   intro hreg
@@ -156,14 +144,18 @@ private theorem not_isRegular_crossSerial_of_ne_left {a b c d : T} (hab : a ≠ 
     (fun k => ⟨k + 1, 1, by omega, by omega, by simp [List.append_assoc]⟩)
     (fun k j hkj ⟨n, m, _, hm, hword⟩ => by
       obtain ⟨m', rfl⟩ := Nat.exists_eq_add_of_le' hm
-      have hjn : j + 1 = n := eq_of_replicate_append_cons hab hab
-        (u := List.replicate (k + 1) c ++ [d])
-        (v := List.replicate m' b ++ List.replicate n c ++ List.replicate (m' + 1) d) (by
-          rw [List.replicate_succ (n := m') (a := b)] at hword
-          simpa only [List.append_assoc, List.singleton_append, List.cons_append,
-            List.nil_append] using hword)
-      have hlen := congrArg List.length hword
-      simp only [List.length_append, List.length_replicate, List.length_singleton] at hlen
+      rw [List.replicate_succ (n := m') (a := b)] at hword
+      have hsplit :
+          List.replicate (j + 1) a ++ b :: (List.replicate (k + 1) c ++ [d]) =
+            List.replicate n a ++
+              b :: (List.replicate m' b ++ List.replicate n c ++ List.replicate (m' + 1) d) := by
+        simpa only [List.append_assoc, List.singleton_append, List.cons_append,
+          List.nil_append] using hword
+      obtain ⟨hx, hz⟩ := (List.append_cons_inj_of_notMem_prefix
+        (by simp [hab.symm]) (by simp [hab.symm])).mp hsplit
+      have h1 := congrArg List.length hx
+      have h2 := congrArg List.length hz
+      simp only [List.length_append, List.length_replicate, List.length_singleton] at h1 h2
       omega)
 
 private theorem not_isRegular_crossSerial_two {a c : T} (hac : a ≠ c) :
@@ -176,13 +168,14 @@ private theorem not_isRegular_crossSerial_two {a c : T} (hac : a ≠ c) :
           List.replicate (n + m) a ++ List.replicate (n + m) c := by
         simpa [← List.replicate_add, List.append_assoc] using hword
       obtain ⟨r, hr⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ n + m by omega)
-      have hcr : List.replicate (n + m) c = c :: List.replicate r c := by
-        rw [hr, List.replicate_succ]
-      have hjnm : j + 2 = n + m := eq_of_replicate_append_cons hac hac
-        (u := List.replicate (k + 1) c) (v := List.replicate r c) (by
-          rwa [List.replicate_succ (n := k + 1) (a := c), hcr] at hword')
-      have hlen := congrArg List.length hword'
-      simp only [List.length_append, List.length_replicate] at hlen
+      rw [List.replicate_succ (n := k + 1) (a := c),
+        show List.replicate (n + m) c = c :: List.replicate r c by rw [hr, List.replicate_succ]]
+        at hword'
+      obtain ⟨hx, hz⟩ := (List.append_cons_inj_of_notMem_prefix
+        (by simp [hac.symm]) (by simp [hac.symm])).mp hword'
+      have h1 := congrArg List.length hx
+      have h2 := congrArg List.length hz
+      simp only [List.length_replicate] at h1 h2
       omega)
 
 /-- The cross-serial dependency language `{aⁿ bᵐ cⁿ dᵐ | n ≥ 1, m ≥ 1}` is regular if and only if
