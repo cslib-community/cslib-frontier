@@ -8,935 +8,710 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
-import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete UC execution tests and sharpness witnesses
+# Concrete UC execution budgets, simulation, and statistical sharpness tests
 
-Private end-to-end tests exercising all `11` public theorems in
-`CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete` together with local sharpness witnesses:
+Purposeful usability-client and quantitative separation checks for
+`CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete`:
 
-1. Tight `execMachine`, `exec`, and `permuteEnv` budgets plus `0`-external-query invariance with
-   private coins.
-2. Per-port `execMachine` closeness, handle-level `closeTo_eval_exec_of_adversary`, joint
-   protocol-and-adversary composition, `{Resource := ULift ℕ}` and `ucWithinCalls` transfers, a
-   non-reflexive `2`-hop heterogeneous-state `Game.IndistinguishableWithin.hybrid` chain, and
-   unbounded-query state representation (`eval_exec_eq_of_protocol_represent`) in `< 1` regimes.
-3. Exact `= 1` call-budget threshold (`k = 3`, `≤ 2` vs `3`) and `{NetQ NetR}`-polymorphic
-   two-sided static-corruption boundary (`0 ∈ {0}` vs `1 ∉ {0}`) separations via
-   `Game.IndistinguishableWithin.not_of_lt`.
-4. Statistical per-query sharpness (`d = 3, q = 2`: exact `7 / 16` vs upper bound `1 / 2 < 1` and
-   direct `Game.IndistinguishableWithin.not_of_lt` refutation of a `1 / 4` query-independent bound).
+1. **Tight execution budgets & zero-external-query invariance (`isBounded_execMachine`,
+   `isQueryBounded_exec`, `isQueryBounded_permuteEnv`, `isExtQueryBounded_permuteEnv`,
+   `eval_exec_eq_of_isExtQueryBounded_zero`):** witnesses `tP + tA * max 1 tP = 2` and
+   `tP + tA + qZ * max (max 1 tP) (tA * max 1 tP) = 3` alongside a `¬ IsQueryBounded ... 0`
+   lower bound on the executed `ProbComp`, party-permutation invariance under `Equiv.swap 0 1`,
+   and exact `0`-advantage invariance for a private-coin environment contrasted against a `1`-query
+   `Game.IndistinguishableWithin.not_of_lt` separation.
+2. **Port-asymmetric closeness & unbounded representation
+   (`closeTo_closeEval_execMachine_handle_of_protocol`, `eval_exec_eq_of_protocol_represent`):**
+   separates corrupted (`0`) vs honest (`1 / 4`) vs adversary (`qA * (1 / 4)`) step bounds and
+   transfers unbounded-query `0`-error simulation across `Bool` vs `Fin 2` toggle states.
+3. **Hybrid protocol/adversary closeness & `< 1` UC `Game.IndistinguishableWithin` sharpness
+   (`closeTo_eval_exec_of_protocol`, `closeTo_eval_exec_of_adversary`,
+   `ucGame_indistinguishableWithin_of_protocol_closeTo`,
+   `ucGame_indistinguishableWithin_of_adversary_closeTo`):** combines protocol and adversary
+   hops into a `≤ 3 / 4 < 1` hybrid bound alongside a `7 / 16` witness (`d = 4, q = 2`,
+   refuting `1 / 4` via `Game.IndistinguishableWithin.not_of_lt`), and verifies free party calls
+   (`0` error at `qAdv = 0`) vs sharp `1 / 4` adversary-query separation.
+
+All declarations are `private` or anonymous `example`s; this module exports nothing.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteUcExecution
 
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped ENNReal NNReal
 
-/-! ### Local concrete protocols, adversaries, and probe environments -/
+section Helpers
 
-private def silentProtocol (n : ℕ) : Protocol n Unit Bool Unit Unit :=
+/-- Fair `1 / 4` Bernoulli draw over `Fin 4`: returns `true` iff `x.val = 0`. -/
+private noncomputable def flip4Coin : ProbComp Bool := do
+  let x ← ProbComp.unifFin 3
+  pure (decide (x.val = 0))
+
+private theorem ennreal_inv_four : (4 : ℝ≥0∞)⁻¹ = ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  rw [show (4 : ℝ≥0∞) = ((4 : ℝ≥0) : ℝ≥0∞) from rfl, ← ENNReal.coe_inv (by norm_num)]
+  congr 1
+  norm_num
+
+private theorem flip4Coin_eval_true : flip4Coin.eval true = ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  dsimp only [flip4Coin]
+  rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply]
+  simp only [ProbComp.eval_pure, PMF.pure_apply, PMF.uniformOfFintype_apply, Fintype.card_fin]
+  rw [tsum_fintype, Fin.sum_univ_four]
+  have h10 : (true = decide ((1 : Fin 4).val = 0)) = False := by decide
+  have h20 : (true = decide ((2 : Fin 4).val = 0)) = False := by decide
+  have h30 : (true = decide ((3 : Fin 4).val = 0)) = False := by decide
+  simp only [Fin.val_zero, decide_true, h10, h20, h30, ↓reduceIte, mul_one, mul_zero, add_zero]
+  exact ennreal_inv_four
+
+private theorem flip4Coin_eval_false : flip4Coin.eval false = ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  dsimp only [flip4Coin]
+  rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply]
+  simp only [ProbComp.eval_pure, PMF.pure_apply, PMF.uniformOfFintype_apply, Fintype.card_fin]
+  rw [tsum_fintype, Fin.sum_univ_four]
+  have h00 : (false = decide ((0 : Fin 4).val = 0)) = False := by decide
+  have h10 : (false = decide ((1 : Fin 4).val = 0)) = True := by decide
+  have h20 : (false = decide ((2 : Fin 4).val = 0)) = True := by decide
+  have h30 : (false = decide ((3 : Fin 4).val = 0)) = True := by decide
+  simp only [h00, h10, h20, h30, ↓reduceIte, mul_zero, mul_one, zero_add]
+  rw [show ((3 + 1 : ℕ) : ℝ≥0∞) = (4 : ℝ≥0∞) by norm_num, ennreal_inv_four,
+    ← ENNReal.coe_add, ← ENNReal.coe_add]
+  congr 1
+  norm_num
+
+private theorem flip4Coin_closeTo_pure_false :
+    CloseTo (PMF.pure false) flip4Coin.eval ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  refine CloseTo.symm ?_
+  have hle : CloseTo flip4Coin.eval (PMF.pure false) (flip4Coin.eval.toOuterMeasure {true}) := by
+    refine CloseTo.of_le_off_event ({true} : Set Bool) fun b hb => ?_
+    cases b
+    · rw [flip4Coin_eval_false, PMF.pure_apply, show (false = false) = True by decide]
+      simp only [ite_true]
+      rw [show (1 : ℝ≥0∞) = ((1 : ℝ≥0) : ℝ≥0∞) from rfl, ENNReal.coe_le_coe]
+      exact NNReal.coe_le_coe.mp (by norm_num)
+    · exact False.elim (hb rfl)
+  refine hle.mono (le_of_eq ?_)
+  rw [PMF.toOuterMeasure_apply, tsum_bool]
+  simp only [Set.indicator_of_notMem (by decide : false ∉ ({true} : Set Bool)),
+    Set.indicator_of_mem (by decide : true ∈ ({true} : Set Bool)), zero_add]
+  exact flip4Coin_eval_true
+
+private theorem probComp_eval_true_zero_or_one {p : ProbComp Bool}
+    (h : OracleComp.IsQueryBounded p 0) : p.eval true = 0 ∨ p.eval true = 1 := by
+  cases h with
+  | pure b _ =>
+    rw [ProbComp.eval_pure, PMF.pure_apply]
+    cases b <;> simp
+
+private theorem exec_eval_of_init_pure_state
+    {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
+    (s₀ : (execMachine π A κ C).State)
+    (hinit : (execMachine π A κ C).init.eval = PMF.pure s₀) :
+    (exec π A C Z κ z).eval =
+      (ProbOracleComp.runWith
+        (fun q t => Machine.closeEval (((execMachine π A κ C).handle q).run t))
+        (Z κ z) s₀).map Prod.fst := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval, hinit, PMF.pure_bind, Machine.closeEval_runFrom]
+
+private theorem closeEval_handle_inl_of_pure
+    {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∉ C) (x : In)
+    (s : (execMachine π A κ C).State) {o : Option Out} {sP' : (π κ C).State}
+    (hp : ((π κ C).handle (.inl (i, x))).run s.2 = pure (o, sP')) :
+    Machine.closeEval (((execMachine π A κ C).handle (.inl (i, x))).run s) =
+      PMF.pure (o, (s.1, sP')) := by
+  rw [execMachine_handle_inl_of_notMem π A κ C hi, hp]
+  uc_norm
+
+end Helpers
+
+section BudgetTightnessAndZeroQueryInvariance
+
+/-- Protocol `zeroProto`: deterministic `false` responder on party ports and `(false, ())` on
+network queries. -/
+private def zeroProto : Protocol 2 Unit Bool Unit Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
       handle
-        | .inl _ => pure none
-        | .inr _ => pure () }
+        | .inl (_, _) => fun () => pure (some false, ())
+        | .inr () => fun () => pure (false, ()) }
 
-private def thresholdProtocol (n k : ℕ) : Protocol n Unit Bool Unit Unit :=
-  fun _ _ =>
-    { State := ℕ
-      init := pure 0
-      handle
-        | .inl _ => StateT.mk fun s => pure (if k ≤ s + 1 then some true else none, s + 1)
-        | .inr _ => pure () }
-
-private def revealProtocol (n : ℕ) : Protocol n Unit Bool Unit Unit :=
+/-- Protocol `flipProto`: returns a fresh `1 / 4` coin on honest party `0`, `false` elsewhere. -/
+private noncomputable def flipProto : Protocol 2 Unit Bool Unit Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
       handle
-        | .inl _ => pure (some true)
-        | .inr _ => pure () }
+        | .inl (i, _) => fun () =>
+          if i = 0 then do
+            let b ← ProbOracleComp.sample flip4Coin
+            return (some b, ())
+          else
+            return (some false, ())
+        | .inr () => fun () => pure (false, ()) }
 
-private def bernoulliProtocol (n d : ℕ) : Protocol n Unit Bool Unit Unit :=
+/-- Protocol `oneProto`: deterministic `true` on party `0`, `false` elsewhere. -/
+private def oneProto : Protocol 2 Unit Bool Unit Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
       handle
-        | .inl _ => StateT.mk fun s =>
-            ProbOracleComp.sample do
-              let u ← ProbComp.unifFin d
-              pure (if u.val = 0 then some true else none, s)
-        | .inr _ => pure () }
+        | .inl (i, _) => fun () => pure (some (decide (i = 0)), ())
+        | .inr () => fun () => pure (false, ()) }
 
-private def thresholdProbeEnv {n : ℕ} (i : Fin n) :
-    ℕ → Environment n Unit Bool (RoutedNetQ n Unit Unit) (RoutedNetR Bool Unit)
-  | 0 => fun _ _ => pure false
-  | 1 => fun _ _ => do
-      let o ← queryParty i ()
-      pure (o == some true)
-  | m + 2 => fun κ z => do
-      let _ ← queryParty i ()
-      thresholdProbeEnv i (m + 1) κ z
+private theorem flipProto_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
+    (flipProto κ C).IsBounded 1 := by
+  refine ⟨(OracleComp.IsCostBounded.pure () 0).mono (Nat.zero_le 1), fun q () => ?_⟩
+  rcases q with ⟨i, _⟩ | ⟨⟩
+  · by_cases hi : i = 0
+    · simp only [flipProto, hi, ↓reduceIte, flip4Coin]
+      exact ((OracleComp.IsCostBounded.query (Sum.inl 3)).bind fun x =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+    · simp only [flipProto, hi, ↓reduceIte]
+      exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
+  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
 
-private def honestRevealEnv {n : ℕ} {AdvQ AdvR : Type} (i : Fin n) :
-    Environment n Unit Bool AdvQ AdvR :=
-  fun _ _ => do
-    let o ← queryParty i ()
-    pure o.isSome
-
-private def corruptRevealEnv {n : ℕ} {NetQ NetR : Type} (i : Fin n) :
-    Environment n Unit Bool (RoutedNetQ n Unit NetQ) (RoutedNetR Bool NetR) :=
-  fun _ _ => do
-    let r ← queryAdv (.inl (i, ()))
-    pure (match r with | .inl o => o.isSome | .inr _ => false)
-
-private def bernoulliProbeEnv {n : ℕ} {AdvQ AdvR : Type} (i : Fin n) :
-    ℕ → Environment n Unit Bool AdvQ AdvR
-  | 0 => fun _ _ => pure false
-  | m + 1 => fun κ z => do
-      let o ← queryParty i ()
-      let rest ← bernoulliProbeEnv i m κ z
-      pure (o.isSome || rest)
-
-private def twiceAdv :
-    ExecAdversary 2 Unit Bool Unit Unit (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) :=
+/-- Adversary `idleAdv`: makes `0` network queries and returns `false`. -/
+private def idleAdv : ExecAdversary 2 Unit Bool Unit Bool Unit Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
-      handle := fun q => StateT.mk fun s => do
-        let _ ← queryNet q
-        let r ← queryNet q
-        pure (r, s) }
+      handle := fun () () => pure (false, ()) }
 
-private def privateCoinEnv {AdvQ AdvR : Type} : Environment 2 Unit Bool AdvQ AdvR :=
-  fun _ _ => do
-    let u ← ProbOracleComp.sample (ProbComp.unifFin 3)
-    pure (u.val == 0)
+/-- Adversary `probeParty0Adv`: forwards party `0` via `.inl (0, ())` (`1` network call). -/
+private noncomputable def probeParty0Adv : ExecAdversary 2 Unit Bool Unit Bool Unit Bool :=
+  fun _ _ =>
+    { State := Unit
+      init := pure ()
+      handle := fun () () => do
+        let r ← queryNet (NetR := RoutedNetR Bool Bool) (Sum.inl (0, ()))
+        return (match r with | .inl (some b) => b | _ => false, ()) }
 
-private def taggedBernoulliProtocol : Protocol 2 Unit Bool Unit Unit :=
+private theorem probeParty0Adv_bounds (κ : ℕ) (C : Finset (Fin 2)) :
+    (probeParty0Adv κ C).IsBounded 1 ∧
+      ∀ a sA, ProbOracleComp.IsQueryBounded (((probeParty0Adv κ C).handle a).run sA) 1 := by
+  refine ⟨⟨(OracleComp.IsCostBounded.pure () 0).mono (Nat.zero_le 1), fun () () => ?_⟩,
+    fun () () => ?_⟩ <;>
+  · dsimp only [probeParty0Adv, queryNet, ProbOracleComp.query]
+    exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun r =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+
+private noncomputable def privateCoinEnv : Environment 2 Unit Bool Unit Bool := fun _ _ => do
+  let u ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  pure (decide (u.val = 0))
+
+private noncomputable def party0Env : Environment 2 Unit Bool Unit Bool := fun _ _ => do
+  let r ← queryParty (0 : Fin 2) ()
+  return r.getD false
+
+private noncomputable def oneAdvEnv : Environment 2 Unit Bool Unit Bool := fun _ _ =>
+  queryAdv ()
+
+private theorem privateCoinEnv_bounds (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (privateCoinEnv κ z) 1 ∧
+      ProbOracleComp.IsQueryBounded (privateCoinEnv κ z) 0 := by
+  dsimp only [privateCoinEnv, ProbOracleComp.sample]
+  exact ⟨((OracleComp.IsCostBounded.query (Sum.inl 1)).bind fun _ => .pure _ 0).mono (by simp),
+    ((OracleComp.IsCostBounded.query (Sum.inl 1)).bind fun _ => .pure _ 0).mono (by simp)⟩
+
+private theorem party0Env_extBounded (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (party0Env κ z) 1 := by
+  dsimp only [party0Env, queryParty, ProbOracleComp.query]
+  exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+    .pure _ 0).mono (by simp)
+
+private theorem oneAdvEnv_bounds (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (oneAdvEnv κ z) 1 ∧
+      OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) (oneAdvEnv κ z) 1 := by
+  dsimp only [oneAdvEnv, queryAdv, ProbOracleComp.query]
+  exact ⟨((OracleComp.IsCostBounded.query (Sum.inr (Sum.inr ()))).bind fun _ => .pure _ 0).mono
+      (by simp),
+    ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inr ()))).bind fun _ => .pure _ 0).mono
+      (by simp)⟩
+
+private theorem exec_flipProto_probeParty0Adv_oneAdvEnv :
+    (exec flipProto probeParty0Adv {0} oneAdvEnv 0 []).eval = flip4Coin.eval := by
+  let s₀ : (execMachine flipProto probeParty0Adv 0 {0}).State := ((), ())
+  have hinit : (execMachine flipProto probeParty0Adv 0 {0}).init.eval = PMF.pure s₀ := by
+    dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+      flipProto, probeParty0Adv, s₀]
+    uc_norm
+  rw [exec_eval_of_init_pure_state flipProto probeParty0Adv {0} oneAdvEnv 0 [] s₀ hinit]
+  dsimp only [oneAdvEnv, queryAdv]
+  have h0mem : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+  have hinr : ∀ s : (execMachine flipProto probeParty0Adv 0 {0}).State,
+      Machine.closeEval (((execMachine flipProto probeParty0Adv 0 {0}).handle (.inr ())).run s) =
+        flip4Coin.eval.map fun b => (b, ((), ())) := fun s => by
+    rw [execMachine_handle_inr, Machine.closeEval_map, closeEval_runFrom_liftNet]
+    have hinner (sA : Unit) (sP : (corruptRouter ({0} : Finset (Fin 2)) (flipProto 0 {0})).State) :
+        ProbOracleComp.runWith
+          (fun q t => Machine.closeEval (((corruptRouter ({0} : Finset (Fin 2))
+            (flipProto 0 {0})).handle (.inr q)).run t))
+          (((probeParty0Adv 0 {0}).handle ()).run sA) sP =
+          flip4Coin.eval.map fun b => ((b, ()), ()) := by
+      dsimp only [probeParty0Adv, queryNet, StateT.run]
+      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+      dsimp only [corruptRouter, routeNet, flipProto, Functor.map, StateT.run]
+      simp only [h0mem, ↓reduceIte, StateT.map]
+      uc_norm [ProbOracleComp.runWith_pure]
+    have hm := congrArg (PMF.map fun p : (Bool × (probeParty0Adv 0 {0}).State) ×
+        (flipProto 0 {0}).State => (p.1.1, (p.1.2, p.2))) (hinner s.1 s.2)
+    uc_norm at hm
+    exact hm
+  rw [ProbOracleComp.runWith_query]
+  uc_norm [hinr]
+  exact PMF.map_id _
+
+/-- Tight execution budgets `isBounded_execMachine` (`1 + 1 * max 1 1 = 2`) and
+`isQueryBounded_exec` (`1 + 1 + 1 * max (max 1 1) (1 * max 1 1) = 3`), paired with a sharp
+`¬ OracleComp.IsQueryBounded ... 0` witness since `(exec ...).eval true = 1 / 4`. -/
+example :
+    (execMachine flipProto probeParty0Adv 0 {0}).IsBounded 2 ∧
+      OracleComp.IsQueryBounded (exec flipProto probeParty0Adv {0} oneAdvEnv 0 []) 3 ∧
+      ¬ OracleComp.IsQueryBounded (exec flipProto probeParty0Adv {0} oneAdvEnv 0 []) 0 := by
+  have hM : (execMachine flipProto probeParty0Adv 0 {0}).IsBounded 2 := by
+    simpa only [Nat.max_self, Nat.one_mul] using
+      isBounded_execMachine (flipProto_isBounded 0 {0}) (probeParty0Adv_bounds 0 {0}).1
+  have hE : OracleComp.IsQueryBounded (exec flipProto probeParty0Adv {0} oneAdvEnv 0 []) 3 := by
+    simpa only [Nat.max_self, Nat.one_mul] using
+      isQueryBounded_exec (flipProto_isBounded 0 {0}) (probeParty0Adv_bounds 0 {0}).1
+        (oneAdvEnv_bounds 0 []).1
+  refine ⟨hM, hE, fun h0 => ?_⟩
+  rcases probComp_eval_true_zero_or_one h0 with hz | ho
+  · rw [exec_flipProto_probeParty0Adv_oneAdvEnv, flip4Coin_eval_true] at hz
+    have : (1 / 4 : ℝ≥0) = 0 := ENNReal.coe_injective hz
+    norm_num at this
+  · rw [exec_flipProto_probeParty0Adv_oneAdvEnv, flip4Coin_eval_true] at ho
+    have : (1 / 4 : ℝ≥0) = 1 := ENNReal.coe_injective (by simp at ho)
+    norm_num at this
+
+/-- Party permutation `Equiv.swap 0 1` preserves both `OracleComp.IsQueryBounded` (`1`) and
+`ProbOracleComp.IsQueryBounded` (`0`) for `privateCoinEnv`; hence
+`eval_exec_eq_of_isExtQueryBounded_zero` gives `0` advantage across arbitrary `(π, A, C)`, whereas
+the `1`-query distinguisher `party0Env` separates `{1}` executions with advantage `1`,
+refuting `< 1` via `Game.IndistinguishableWithin.not_of_lt`. -/
+example :
+    OracleComp.IsQueryBounded (permuteEnv (Equiv.swap 0 1) privateCoinEnv 0 []) 1 ∧
+      ProbOracleComp.IsQueryBounded (permuteEnv (Equiv.swap 0 1) privateCoinEnv 0 []) 0 ∧
+      Game.advantage
+        (exec flipProto probeParty0Adv {0} (permuteEnv (Equiv.swap 0 1) privateCoinEnv) 0 []).eval
+        (exec oneProto idleAdv {1} (permuteEnv (Equiv.swap 0 1) privateCoinEnv) 0 []).eval = 0 ∧
+      ¬ Game.IndistinguishableWithin (ucGame zeroProto idleAdv) (ucGame oneProto idleAdv)
+        (fun κ (_ : Unit) test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) 1)
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hQ : OracleComp.IsQueryBounded (permuteEnv (Equiv.swap 0 1) privateCoinEnv 0 []) 1 :=
+    isQueryBounded_permuteEnv _ (privateCoinEnv_bounds 0 []).1
+  have hExt : ProbOracleComp.IsQueryBounded (permuteEnv (Equiv.swap 0 1) privateCoinEnv 0 []) 0 :=
+    isExtQueryBounded_permuteEnv _ (privateCoinEnv_bounds 0 []).2
+  have hEq :=
+    eval_exec_eq_of_isExtQueryBounded_zero flipProto oneProto probeParty0Adv idleAdv {0} {1} hExt
+  have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have hzeroEval : (exec zeroProto idleAdv {1} party0Env 0 []).eval = PMF.pure false := by
+    let s₀ : (execMachine zeroProto idleAdv 0 {1}).State := ((), ())
+    have hinit : (execMachine zeroProto idleAdv 0 {1}).init.eval = PMF.pure s₀ := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        zeroProto, idleAdv, s₀]
+      uc_norm
+    rw [exec_eval_of_init_pure_state zeroProto idleAdv {1} party0Env 0 [] s₀ hinit]
+    dsimp only [party0Env, queryParty]
+    have hs := closeEval_handle_inl_of_pure zeroProto idleAdv 0 {1} h0 () s₀
+      (o := some false) (sP' := ()) rfl
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+    uc_norm [hs, ProbOracleComp.runWith_pure]
+  have honeEval : (exec oneProto idleAdv {1} party0Env 0 []).eval = PMF.pure true := by
+    let s₀ : (execMachine oneProto idleAdv 0 {1}).State := ((), ())
+    have hinit : (execMachine oneProto idleAdv 0 {1}).init.eval = PMF.pure s₀ := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        oneProto, idleAdv, s₀]
+      uc_norm
+    rw [exec_eval_of_init_pure_state oneProto idleAdv {1} party0Env 0 [] s₀ hinit]
+    dsimp only [party0Env, queryParty]
+    have hs := closeEval_handle_inl_of_pure oneProto idleAdv 0 {1} h0 () s₀
+      (o := some true) (sP' := ()) rfl
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+    uc_norm [hs, ProbOracleComp.runWith_pure]
+  refine ⟨hQ, hExt, by rw [hEq, Game.advantage_self], ?_⟩
+  refine Game.IndistinguishableWithin.not_of_lt (Resource := Unit) 0 () ⟨{1}, party0Env, []⟩
+    (party0Env_extBounded 0 []) ?_
+  change ((1 / 2 : ℝ≥0) : ℝ) < _
+  rw [ucGame, ucGame, hzeroEval, honeEval, Game.advantage_pure_false_left,
+    Game.succProbability, PMF.pure_apply]
+  norm_num
+
+end BudgetTightnessAndZeroQueryInvariance
+
+section PortClosenessAndRepresentation
+
+private theorem zero_flip_step_closeTo (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × Unit) ⊕ Unit) (s : (zeroProto κ C).State) :
+    CloseTo
+      ((Machine.closeEval (((zeroProto κ C).handle q).run s)).map (Prod.map _root_.id _root_.id))
+      (Machine.closeEval (((flipProto κ C).handle q).run s))
+      ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  dsimp only [zeroProto, flipProto] at *
+  rcases s with ⟨⟩
+  rcases q with ⟨i, _⟩ | ⟨⟩
+  · by_cases hi : i = 0
+    · simp only [hi, ↓reduceIte, StateT.run]
+      have hL :
+          (Machine.closeEval (pure ((some false : Option Bool), ()))).map
+              (Prod.map _root_.id _root_.id) =
+            (PMF.pure false).map fun b : Bool => ((some b : Option Bool), ()) := by
+        uc_norm
+      have hR :
+          Machine.closeEval (do let b ← ProbOracleComp.sample flip4Coin; return (some b, ())) =
+            flip4Coin.eval.map fun b : Bool => ((some b : Option Bool), ()) := by
+        uc_norm
+      rw [hL, hR]
+      exact flip4Coin_closeTo_pure_false.map _
+    · simp only [hi, ↓reduceIte, StateT.run]
+      uc_norm
+      exact (CloseTo.refl _).mono zero_le
+  · simp only [StateT.run]
+    uc_norm
+    exact (CloseTo.refl _).mono zero_le
+
+/-- Per-port statistical closeness of `execMachine` activations via
+`closeTo_closeEval_execMachine_handle_of_protocol`: corrupted party `0` (`0 ∈ {0}`) has error `0`,
+honest party `0` (`0 ∉ {1}`) has error `1 / 4`, and adversary queries under `probeParty0Adv`
+(`qA = 1`) have error `1 * (1 / 4) = 1 / 4`. -/
+example (s0 : (execMachine zeroProto probeParty0Adv 0 {0}).State)
+    (s1 : (execMachine zeroProto probeParty0Adv 0 {1}).State) :
+    CloseTo
+        ((Machine.closeEval (((execMachine zeroProto probeParty0Adv 0 {0}).handle
+          (.inl (0, ()))).run s0)).map (Prod.map _root_.id (Prod.map _root_.id _root_.id)))
+        (Machine.closeEval (((execMachine flipProto probeParty0Adv 0 {0}).handle
+          (.inl (0, ()))).run (Prod.map _root_.id _root_.id s0))) 0 ∧
+      CloseTo
+        ((Machine.closeEval (((execMachine zeroProto probeParty0Adv 0 {1}).handle
+          (.inl (0, ()))).run s1)).map (Prod.map _root_.id (Prod.map _root_.id _root_.id)))
+        (Machine.closeEval (((execMachine flipProto probeParty0Adv 0 {1}).handle
+          (.inl (0, ()))).run (Prod.map _root_.id _root_.id s1))) ((1 / 4 : ℝ≥0) : ℝ≥0∞) ∧
+      CloseTo
+        ((Machine.closeEval (((execMachine zeroProto probeParty0Adv 0 {0}).handle
+          (.inr ())).run s0)).map (Prod.map _root_.id (Prod.map _root_.id _root_.id)))
+        (Machine.closeEval (((execMachine flipProto probeParty0Adv 0 {0}).handle
+          (.inr ())).run (Prod.map _root_.id _root_.id s0))) ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  have hC0 := closeTo_closeEval_execMachine_handle_of_protocol zeroProto flipProto probeParty0Adv
+    0 {0} (id : (zeroProto 0 {0}).State → (flipProto 0 {0}).State)
+    (probeParty0Adv_bounds 0 {0}).2 (zero_flip_step_closeTo 0 {0})
+  have hC1 := closeTo_closeEval_execMachine_handle_of_protocol zeroProto flipProto probeParty0Adv
+    0 {1} (id : (zeroProto 0 {1}).State → (flipProto 0 {1}).State)
+    (probeParty0Adv_bounds 0 {1}).2 (zero_flip_step_closeTo 0 {1})
+  have h0m : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+  have h0nm : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  refine ⟨(hC0 (.inl (0, ())) s0).mono (le_of_eq (by simp [h0m])),
+    (hC1 (.inl (0, ())) s1).mono (le_of_eq (by simp [h0nm])),
+    (hC0 (.inr ()) s0).mono (le_of_eq (by simp))⟩
+
+private def toggleBoolProto : Protocol 2 Unit Bool Unit Bool :=
   fun _ _ =>
     { State := Bool
       init := pure false
       handle
-        | .inl _ => StateT.mk fun b =>
-            ProbOracleComp.sample do
-              let u ← ProbComp.unifFin 7
-              pure (if u.val = 0 then some true else none, !b)
-        | .inr _ => StateT.mk fun b => pure ((), !b) }
+        | .inl (_, _) => fun b => pure (some b, !b)
+        | .inr () => fun b => pure (b, b) }
 
-private def noisyDummyAdv :
-    ExecAdversary 2 Unit Bool Unit Unit (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) :=
+private def toggleFinProto : Protocol 2 Unit Bool Unit Bool :=
+  fun _ _ =>
+    { State := Fin 2
+      init := pure 0
+      handle
+        | .inl (_, _) => fun k => pure (some (decide (k = 1)), 1 - k)
+        | .inr () => fun k => pure (decide (k = 1), k) }
+
+private def repBoolFin : Bool → Fin 2 := fun b => if b then 1 else 0
+
+/-- Unbounded-query `0`-error simulation `eval_exec_eq_of_protocol_represent`: equates
+`toggleBoolProto` (`State := Bool`) and `toggleFinProto` (`State := Fin 2`) for any adversary `A`
+and environment `Z` without any query bound. -/
+example (A : ExecAdversary 2 Unit Bool Unit Bool Unit Bool) (C : Finset (Fin 2))
+    (Z : Environment 2 Unit Bool Unit Bool) (κ : ℕ) (z : List Bool) :
+    (exec toggleBoolProto A C Z κ z).eval = (exec toggleFinProto A C Z κ z).eval := by
+  refine eval_exec_eq_of_protocol_represent toggleBoolProto toggleFinProto A C Z κ z repBoolFin
+    (by dsimp only [toggleBoolProto, toggleFinProto, repBoolFin]; uc_norm) fun q b => ?_
+  dsimp only [toggleBoolProto, toggleFinProto, StateT.run] at b ⊢
+  rcases q with ⟨i, _⟩ | ⟨⟩ <;> cases b <;> uc_norm [repBoolFin]
+
+end PortClosenessAndRepresentation
+
+section HybridExecTransfersAndSharpness
+
+/-- Adversary `flipAdv`: flips a fresh `1 / 4` coin on every `.inr ()` query (`0` network
+calls). -/
+private noncomputable def flipAdv : ExecAdversary 2 Unit Bool Unit Bool Unit Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
-      handle := fun q => StateT.mk fun s => do
-        let r ← queryNet q
-        let u ← ProbOracleComp.sample (ProbComp.unifFin 15)
-        pure (if u = 0 then .inl (some true) else r, s) }
+      handle := fun () () => do
+        let b ← ProbOracleComp.sample flip4Coin
+        return (b, ()) }
 
-/-! ### Shared local lemmas -/
-
-private theorem bernoulliProtocol_isBounded (n d κ : ℕ) (C : Finset (Fin n)) :
-    (bernoulliProtocol n d κ C).IsBounded 1 := by
-  refine ⟨.pure _ _, fun q s => ?_⟩
-  rcases q with ⟨_, _⟩ | _
-  · refine Machine.isQueryBounded_sample ?_
-    exact (OracleComp.IsCostBounded.query d).bind fun _ => .pure _ 0
-  · exact .pure _ _
-
-private theorem twiceAdv_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
-    (twiceAdv κ C).IsBounded 2 := by
-  refine ⟨.pure _ _, fun q s => ?_⟩
-  exact ((OracleComp.IsCostBounded.query (Sum.inr q)).bind fun _ =>
-    (OracleComp.IsCostBounded.query (Sum.inr q)).bind fun _ => .pure _ 0).mono (by omega)
-
-private theorem twiceAdv_isExtQueryBounded (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 Unit Unit) (s : Unit) :
-    ProbOracleComp.IsQueryBounded (((twiceAdv κ C).handle q).run s) 2 :=
-  ((twiceAdv_isBounded κ C).2 q s).of_le fun r => by cases r <;> simp
-
-private theorem thresholdProbeEnv_isQueryBounded {n : ℕ} (i : Fin n) (k κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (thresholdProbeEnv i k κ z) k := by
-  induction k with
-  | zero => exact .pure _ _
-  | succ m ih =>
-    cases m with
-    | zero => exact (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
-    | succ r =>
-      have hq : OracleComp.IsQueryBounded
-          (queryParty (n := n) (In := Unit) (Out := Bool)
-            (AdvQ := RoutedNetQ n Unit Unit) (AdvR := RoutedNetR Bool Unit) i ()) 1 :=
-        OracleComp.IsCostBounded.query _
-      exact (hq.bind fun _ => ih).mono (by omega)
-
-private theorem bernoulliProbeEnv_isExtQueryBounded {n : ℕ} {AdvQ AdvR : Type}
-    (i : Fin n) (q κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (bernoulliProbeEnv (AdvQ := AdvQ) (AdvR := AdvR) i q κ z) q := by
-  induction q with
-  | zero => exact .pure _ _
-  | succ m ih =>
-    have hq : ProbOracleComp.IsQueryBounded
-        (queryParty (n := n) (In := Unit) (Out := Bool) (AdvQ := AdvQ) (AdvR := AdvR) i ()) 1 :=
-      ProbOracleComp.IsQueryBounded.query _
-    exact (hq.bind fun _ => ih.bind fun _ => .pure _ 0).mono (by omega)
-
-private theorem taggedBernoulli_represent_step (κ : ℕ) (C : Finset (Fin 2))
-    (q : (Fin 2 × Unit) ⊕ Unit) (b : Bool) :
-    (Machine.closeEval (((taggedBernoulliProtocol κ C).handle q).run b)).map
-        (Prod.map _root_.id fun _ : Bool => ()) =
-      Machine.closeEval (((bernoulliProtocol 2 7 κ C).handle q).run ()) := by
-  rcases q with ⟨_, _⟩ | _
-  · change (ProbComp.unifFin 7 >>= fun u =>
-        pure (if u.val = 0 then some true else none, !b)).eval.map
-          (Prod.map _root_.id fun _ : Bool => ()) =
-      (ProbComp.unifFin 7 >>= fun u =>
-        pure (if u.val = 0 then some true else none, ())).eval
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, Prod.map, id_eq]
-  · change (PMF.pure ((), !b)).map (Prod.map _root_.id fun _ : Bool => ()) = PMF.pure ((), ())
-    rw [PMF.pure_map]
-
-private theorem closeTo_unifFin_decide_zero_false (d : ℕ) :
-    CloseTo ((PMF.uniformOfFintype (Fin (d + 1))).map fun u => decide (u = 0)) (PMF.pure false)
-      (((1 : ℝ≥0) / ((d : ℝ≥0) + 1) : ℝ≥0) : ℝ≥0∞) := by
-  rw [closeTo_pure_iff, show ({false}ᶜ : Set Bool) = {true} by ext b; cases b <;> simp,
-    PMF.toOuterMeasure_apply_singleton, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply,
-    Fintype.card_fin, ENNReal.coe_div (by positivity), ENNReal.coe_one, ENNReal.coe_add,
-    ENNReal.coe_natCast, ENNReal.coe_one, div_eq_mul_inv, one_mul, Nat.cast_add, Nat.cast_one]
-
-private theorem closeTo_bernoulliProtocol_silent (n d κ : ℕ) (C : Finset (Fin n))
-    (q : (Fin n × Unit) ⊕ Unit) (s : Unit) :
+private theorem flipAdv_step_closeTo {σ : Type}
+    (O : (q : RoutedNetQ 2 Unit Unit) → StateT σ PMF (RoutedNetR Bool Bool))
+    (a : Unit) (sA : Unit) (sσ : σ) :
     CloseTo
-      ((Machine.closeEval (((bernoulliProtocol n d κ C).handle q).run s)).map
-        (Prod.map _root_.id _root_.id))
-      (Machine.closeEval (((silentProtocol n κ C).handle q).run s))
-      (((1 : ℝ≥0) / ((d : ℝ≥0) + 1) : ℝ≥0) : ℝ≥0∞) := by
-  simp only [Prod.map_id, PMF.map_id]
-  rcases q with ⟨i, u⟩ | _
-  · let f : Bool → Option Bool × Unit := fun b => (if b then some true else none, ())
-    have hL : (Machine.closeEval (((bernoulliProtocol n d κ C).handle (.inl (i, u))).run s)) =
-        ((PMF.uniformOfFintype (Fin (d + 1))).map fun v => decide (v = 0)).map f := by
-      change (ProbComp.unifFin d >>= fun v =>
-          pure (if v.val = 0 then some true else none, ())).eval = _
-      rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_comp, PMF.map]
-      congr 1; funext v
-      simp only [ProbComp.eval_pure, Function.comp_apply, f, decide_eq_true_eq, Fin.ext_iff,
-        Fin.val_zero]
-    have hR : Machine.closeEval (((silentProtocol n κ C).handle (.inl (i, u))).run s) =
-        (PMF.pure false).map f := by
-      change PMF.pure (none, ()) = _
-      rw [PMF.pure_map]; rfl
-    change CloseTo
-      (Machine.closeEval (((bernoulliProtocol n d κ C).handle (.inl (i, u))).run s))
-      (Machine.closeEval (((silentProtocol n κ C).handle (.inl (i, u))).run s)) _
-    erw [hL, hR]
-    exact (closeTo_unifFin_decide_zero_false d).map f
-  · exact (CloseTo.refl _).mono zero_le
-
-private theorem closeTo_noisyDummy_dummy_step (κ : ℕ) (C : Finset (Fin 2)) {σ : Type}
-    (O : (q : RoutedNetQ 2 Unit Unit) → StateT σ PMF (RoutedNetR Bool Unit))
-    (a : RoutedNetQ 2 Unit Unit) (sA : Unit) (sσ : σ) :
-    CloseTo
-      ((ProbOracleComp.runWith O (((noisyDummyAdv κ C).handle a).run sA) sσ).map
+      ((ProbOracleComp.runWith O (((idleAdv 0 {1}).handle a).run sA) sσ).map
         (Prod.map (Prod.map _root_.id _root_.id) _root_.id))
-      (ProbOracleComp.runWith O (((dummyAdversary 2 _ _ κ C).handle a).run sA) sσ)
-      (((1 : ℝ≥0) / 16 : ℝ≥0) : ℝ≥0∞) := by
-  have hA₁ : ((noisyDummyAdv κ C).handle a).run sA =
-      queryNet a >>= fun res => ProbOracleComp.sample (ProbComp.unifFin 15) >>= fun u =>
-        pure (if u = 0 then .inl (some true) else res, sA) := rfl
-  have hA₂ : ((dummyAdversary 2 (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) κ C).handle
-      a).run sA = (fun res => (res, sA)) <$> queryNet a := rfl
-  erw [hA₁, hA₂, queryNet, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_bind]
-  dsimp only [PMF.map]
-  refine CloseTo.bind_right (O a sσ) fun ⟨r, sσ'⟩ _ => ?_
-  erw [ProbOracleComp.runWith_sample_bind]
-  simp only [Function.comp_def, Prod.map, id_eq]
-  let g : Bool → (RoutedNetR Bool Unit × Unit) × σ :=
-    fun b => ((if b then .inl (some true) else r, ()), sσ')
-  have hL : (((ProbComp.unifFin 15).eval.bind fun u =>
-      ProbOracleComp.runWith O (pure (if u = 0 then .inl (some true) else r, sA)) sσ').bind
-        fun x => PMF.pure ((x.1.1, x.1.2), x.2)) =
-      ((PMF.uniformOfFintype (Fin 16)).map fun u => decide (u = 0)).map g := by
-    rw [PMF.bind_bind, ProbComp.eval_unifFin, PMF.map_comp, PMF.map]
-    congr 1; funext u
-    erw [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    simp only [Function.comp_apply, g, decide_eq_true_eq]
-  have hR : PMF.pure ((r, ()), sσ') = (PMF.pure false).map g := by
-    rw [PMF.pure_map]; rfl
-  dsimp only [netSpec, noisyDummyAdv]
-  erw [hL, hR]
-  simpa only [show ((15 : ℕ) : ℝ≥0) + 1 = 16 by norm_num] using
-    (closeTo_unifFin_decide_zero_false 15).map g
+      (ProbOracleComp.runWith O (((flipAdv 0 {1}).handle a).run sA) sσ)
+      ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  dsimp only [idleAdv, flipAdv, StateT.run]
+  rw [ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample_bind]
+  simp only [ProbOracleComp.runWith_pure]
+  have h := (flip4Coin_closeTo_pure_false).map fun b => ((b, ()), sσ)
+  uc_norm at h
+  uc_norm
+  exact h
 
-/-! ### 1. Tight budgets, permutation budgets, and zero-external-query invariance -/
+private noncomputable def partyAndAdvEnv : Environment 2 Unit Bool Unit Bool := fun _ _ => do
+  let r₁ ← queryParty (0 : Fin 2) ()
+  let r₂ ← queryAdv ()
+  return r₁.getD false || r₂
 
-private theorem test_budgets_permute_and_zero_query :
-    (execMachine (bernoulliProtocol 2 1) twiceAdv 0 {0}).IsBounded 3 ∧
-      OracleComp.IsQueryBounded
-        (exec (bernoulliProtocol 2 1) twiceAdv {0} (thresholdProbeEnv 1 3) 0 []) 9 ∧
-      OracleComp.IsQueryBounded
-        (permuteEnv (Equiv.swap (0 : Fin 2) 1) (thresholdProbeEnv 0 2) 0 []) 2 ∧
-      ProbOracleComp.IsQueryBounded
-        (permuteEnv (Equiv.swap (0 : Fin 2) 1)
-          (bernoulliProbeEnv (AdvQ := Unit) (AdvR := Unit) 0 2) 0 []) 2 ∧
-      (exec (revealProtocol 2) twiceAdv {0} privateCoinEnv 0 []).eval =
-        (exec (silentProtocol 2) (dummyAdversary 2 _ _) ∅ privateCoinEnv 0 []).eval := by
-  have hP := bernoulliProtocol_isBounded 2 1 0 {0}
-  have hA := twiceAdv_isBounded 0 {0}
-  have hM : (execMachine (bernoulliProtocol 2 1) twiceAdv 0 {0}).IsBounded 3 := by
-    simpa only [show 1 + 2 * max 1 1 = 3 by decide] using isBounded_execMachine hP hA
-  have hE : OracleComp.IsQueryBounded
-      (exec (bernoulliProtocol 2 1) twiceAdv {0} (thresholdProbeEnv 1 3) 0 []) 9 := by
-    simpa only [show 1 + 2 + 3 * max (max 1 1) (2 * max 1 1) = 9 by decide] using
-      isQueryBounded_exec hP hA (thresholdProbeEnv_isQueryBounded 1 3 0 [])
-  have hPermCalls := isQueryBounded_permuteEnv (Equiv.swap (0 : Fin 2) 1)
-    (thresholdProbeEnv_isQueryBounded 0 2 0 [])
-  have hPermExt := isExtQueryBounded_permuteEnv (Equiv.swap (0 : Fin 2) 1)
-    (bernoulliProbeEnv_isExtQueryBounded (AdvQ := Unit) (AdvR := Unit) 0 2 0 [])
-  have hZeroEq : (exec (revealProtocol 2) twiceAdv {0} privateCoinEnv 0 []).eval =
-      (exec (silentProtocol 2) (dummyAdversary 2 _ _) ∅ privateCoinEnv 0 []).eval :=
-    eval_exec_eq_of_isExtQueryBounded_zero (revealProtocol 2) (silentProtocol 2)
-      twiceAdv (dummyAdversary 2 _ _) {0} ∅
-      (((ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin 3)).bind fun _ =>
-        .pure _ 0).mono (by omega))
-  exact ⟨hM, hE, hPermCalls, hPermExt, hZeroEq⟩
+private noncomputable def twoParty0Env : Environment 2 Unit Bool Unit Bool := fun _ _ => do
+  let r₁ ← queryParty (0 : Fin 2) ()
+  let r₂ ← queryParty (0 : Fin 2) ()
+  return r₁.getD false || r₂.getD false
 
-/-! ### 2. Per-port closeness, adversary handle closeness, `{Resource := ULift ℕ}`, hybrid -/
+private noncomputable def threeParty0Env : Environment 2 Unit Bool Unit Bool := fun _ _ => do
+  let r₁ ← queryParty (0 : Fin 2) ()
+  let r₂ ← queryParty (0 : Fin 2) ()
+  let r₃ ← queryParty (0 : Fin 2) ()
+  return r₁.getD false || r₂.getD false || r₃.getD false
 
-private theorem test_closeness_and_represent :
-    CloseTo
-      ((Machine.closeEval (((execMachine (bernoulliProtocol 2 7) twiceAdv 0 {0}).handle
-        (.inl (0, ()))).run ((), ()))).map
-          (Prod.map _root_.id (Prod.map _root_.id _root_.id)))
-      (Machine.closeEval (((execMachine (silentProtocol 2) twiceAdv 0 {0}).handle
-        (.inl (0, ()))).run ((), ()))) 0 ∧
-    CloseTo
-      ((Machine.closeEval (((execMachine (bernoulliProtocol 2 7) twiceAdv 0 {0}).handle
-        (.inl (1, ()))).run ((), ()))).map
-          (Prod.map _root_.id (Prod.map _root_.id _root_.id)))
-      (Machine.closeEval (((execMachine (silentProtocol 2) twiceAdv 0 {0}).handle
-        (.inl (1, ()))).run ((), ()))) (((1 : ℝ≥0) / 8 : ℝ≥0) : ℝ≥0∞) ∧
-    CloseTo
-      ((Machine.closeEval (((execMachine (bernoulliProtocol 2 7) twiceAdv 0 {0}).handle
-        (.inr (.inr ()))).run ((), ()))).map
-          (Prod.map _root_.id (Prod.map _root_.id _root_.id)))
-      (Machine.closeEval (((execMachine (silentProtocol 2) twiceAdv 0 {0}).handle
-        (.inr (.inr ()))).run ((), ()))) (((1 : ℝ≥0) / 4 : ℝ≥0) : ℝ≥0∞) ∧
-    CloseTo
-      (exec (bernoulliProtocol 2 7) twiceAdv {0} (bernoulliProbeEnv 1 2) 0 []).eval
-      (exec (silentProtocol 2) twiceAdv {0} (bernoulliProbeEnv 1 2) 0 []).eval
-      (((1 : ℝ≥0) / 2 : ℝ≥0) : ℝ≥0∞) ∧
-    CloseTo
-      (exec (silentProtocol 2) noisyDummyAdv {0} (corruptRevealEnv 0) 0 []).eval
-      (exec (silentProtocol 2) (dummyAdversary 2 _ _) {0} (corruptRevealEnv 0) 0 []).eval
-      (((1 : ℝ≥0) / 16 : ℝ≥0) : ℝ≥0∞) ∧
-    (exec taggedBernoulliProtocol twiceAdv {0} (bernoulliProbeEnv 1 2) 0 []).eval =
-      (exec (bernoulliProtocol 2 7) twiceAdv {0} (bernoulliProbeEnv 1 2) 0 []).eval := by
-  have hstep8 : ∀ q s, CloseTo
-      ((Machine.closeEval (((bernoulliProtocol 2 7 0 {0}).handle q).run s)).map
-        (Prod.map _root_.id _root_.id))
-      (Machine.closeEval (((silentProtocol 2 0 {0}).handle q).run s))
-      (((1 : ℝ≥0) / 8 : ℝ≥0) : ℝ≥0∞) := fun q s => by
-    simpa only [show ((7 : ℕ) : ℝ≥0) + 1 = 8 by norm_num] using
-      closeTo_bernoulliProtocol_silent 2 7 0 {0} q s
-  have hport0 := closeTo_closeEval_execMachine_handle_of_protocol (bernoulliProtocol 2 7)
-    (silentProtocol 2) twiceAdv 0 {0} _root_.id (twiceAdv_isExtQueryBounded 0 {0}) hstep8
-    (.inl (0, ())) ((), ())
-  simp only [Finset.mem_singleton, ↓reduceIte] at hport0
-  have hport1 := closeTo_closeEval_execMachine_handle_of_protocol (bernoulliProtocol 2 7)
-    (silentProtocol 2) twiceAdv 0 {0} _root_.id (twiceAdv_isExtQueryBounded 0 {0}) hstep8
-    (.inl (1, ())) ((), ())
-  simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte] at hport1
-  have hportAdv := closeTo_closeEval_execMachine_handle_of_protocol (bernoulliProtocol 2 7)
-    (silentProtocol 2) twiceAdv 0 {0} _root_.id (twiceAdv_isExtQueryBounded 0 {0}) hstep8
-    (.inr (.inr ())) ((), ())
-  have hmul : ((2 : ℕ) : ℝ≥0∞) * (((1 : ℝ≥0) / 8 : ℝ≥0) : ℝ≥0∞) =
-      (((1 : ℝ≥0) / 4 : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]; congr 1; norm_num
-  rw [hmul] at hportAdv
-  have hinit0 : CloseTo ((bernoulliProtocol 2 7 0 {0}).init.eval.map _root_.id)
-      (silentProtocol 2 0 {0}).init.eval ((0 : ℝ≥0) : ℝ≥0∞) := by
-    change CloseTo ((PMF.pure ()).map _root_.id) (PMF.pure ()) 0
-    rw [PMF.map_id]; exact CloseTo.refl _
-  have hexecClose : CloseTo
-      (exec (bernoulliProtocol 2 7) twiceAdv {0} (bernoulliProbeEnv 1 2) 0 []).eval
-      (exec (silentProtocol 2) twiceAdv {0} (bernoulliProbeEnv 1 2) 0 []).eval
-      (((1 : ℝ≥0) / 2 : ℝ≥0) : ℝ≥0∞) := by
-    convert closeTo_eval_exec_of_protocol (bernoulliProtocol 2 7) (silentProtocol 2) twiceAdv
-      {0} (bernoulliProbeEnv 1 2) 0 [] _root_.id hinit0 hstep8
-      (twiceAdv_isExtQueryBounded 0 {0}) (bernoulliProbeEnv_isExtQueryBounded 1 2 0 []) using 1
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_mul,
-      ← ENNReal.coe_add]
-    congr 1; norm_num
-  have hCorruptAdv1 : OracleComp.IsCostBounded
+private theorem twoParty0Env_extBounded (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (twoParty0Env κ z) 2 := by
+  dsimp only [twoParty0Env, queryParty, ProbOracleComp.query]
+  exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+    (OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+      .pure _ 0).mono (by simp)
+
+private theorem threeParty0Env_advCostZero (κ : ℕ) (z : List Bool) :
+    OracleComp.IsCostBounded
       (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
-      (corruptRevealEnv (n := 2) (NetQ := Unit) (NetR := Unit) 0 0 []) 1 :=
-    (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr (Sum.inl (0, ()))))).bind fun _ => .pure _ 0
-  have hAdvClose : CloseTo
-      (exec (silentProtocol 2) noisyDummyAdv {0} (corruptRevealEnv 0) 0 []).eval
-      (exec (silentProtocol 2) (dummyAdversary 2 _ _) {0} (corruptRevealEnv 0) 0 []).eval
-      (((1 : ℝ≥0) / 16 : ℝ≥0) : ℝ≥0∞) := by
-    have hc := closeTo_eval_exec_of_adversary (silentProtocol 2) noisyDummyAdv
-      (dummyAdversary 2 _ _) {0} (corruptRevealEnv 0) 0 [] _root_.id (by
-        change CloseTo ((PMF.pure ()).map _root_.id) (PMF.pure ()) 0
-        rw [PMF.map_id]; exact CloseTo.refl _)
-      (fun O a sA sσ => closeTo_noisyDummy_dummy_step 0 {0} O a sA sσ) hCorruptAdv1
-    rwa [Nat.cast_one, one_mul, zero_add] at hc
-  have hRepInit : (taggedBernoulliProtocol 0 {0}).init.eval.map (fun _ : Bool => ()) =
-      (bernoulliProtocol 2 7 0 {0}).init.eval := by
-    change (PMF.pure false).map (fun _ => ()) = PMF.pure ()
-    rw [PMF.pure_map]
-  have hRepEq := eval_exec_eq_of_protocol_represent taggedBernoulliProtocol (bernoulliProtocol 2 7)
-    twiceAdv {0} (bernoulliProbeEnv 1 2) 0 [] (fun _ => ()) hRepInit
-    (taggedBernoulli_represent_step 0 {0})
-  exact ⟨hport0, hport1, hportAdv, hexecClose, hAdvClose, hRepEq⟩
+      (threeParty0Env κ z) 0 := by
+  dsimp only [threeParty0Env, queryParty, ProbOracleComp.query]
+  exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+    (OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+        .pure _ 0).mono (by simp)
 
-private theorem test_uc_transfers_and_hybrid_chain :
+private theorem closeTo_exec_twoParty0 :
     Game.advantage
-      (ucGame (bernoulliProtocol 2 7) twiceAdv ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-      (ucGame (silentProtocol 2) twiceAdv ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) ≤ 1 / 2 ∧
-    Game.advantage
-      (ucGame (bernoulliProtocol 2 7) noisyDummyAdv ⟨{0}, corruptRevealEnv 0, []⟩ 0)
-      (ucGame (silentProtocol 2) (dummyAdversary 2 _ _) ⟨{0}, corruptRevealEnv 0, []⟩ 0) ≤
-        3 / 16 ∧
-    Game.advantage
-      (ucGame taggedBernoulliProtocol (dummyAdversary 2 _ _) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-      (ucGame (silentProtocol 2) (dummyAdversary 2 _ _) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) ≤
-        1 / 4 := by
-  have hstep8 : ∀ κ C q s, CloseTo
-      ((Machine.closeEval (((bernoulliProtocol 2 7 κ C).handle q).run s)).map
-        (Prod.map _root_.id _root_.id))
-      (Machine.closeEval (((silentProtocol 2 κ C).handle q).run s))
-      (((1 : ℝ≥0) / 8 : ℝ≥0) : ℝ≥0∞) := fun κ C q s => by
-    simpa only [show ((7 : ℕ) : ℝ≥0) + 1 = 8 by norm_num] using
-      closeTo_bernoulliProtocol_silent 2 7 κ C q s
-  have hinit0 : ∀ κ C, CloseTo
-      ((bernoulliProtocol 2 7 κ C).init.eval.map _root_.id) (silentProtocol 2 κ C).init.eval
-      ((0 : ℝ≥0) : ℝ≥0∞) := fun _ _ => by
-    change CloseTo ((PMF.pure ()).map _root_.id) (PMF.pure ()) 0
-    rw [PMF.map_id]; exact CloseTo.refl _
-  have hULift := ucGame_indistinguishableWithin_of_protocol_closeTo (Resource := ULift.{1} ℕ)
-    (π₁ := bernoulliProtocol 2 7) (π₂ := silentProtocol 2) (A := twiceAdv)
-    (Within := fun κ r test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) r.down)
-    (qZ := fun _ r => r.down) (qA := fun _ => 2) (δ := fun _ => 0) (ε := fun _ => 1 / 8)
-    (fun _ _ => _root_.id) hinit0 hstep8 twiceAdv_isExtQueryBounded (fun _ _ _ h => h)
-  have hULiftBound : Game.advantage
-      (ucGame (bernoulliProtocol 2 7) twiceAdv ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-      (ucGame (silentProtocol 2) twiceAdv ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) ≤ 1 / 2 :=
-    (hULift 0 ⟨2⟩ ⟨{0}, bernoulliProbeEnv 1 2, []⟩
-      (bernoulliProbeEnv_isExtQueryBounded 1 2 0 [])).trans (by norm_num)
-  have hProtNoisy := ucGame_indistinguishableWithin_of_protocol_closeTo (Resource := ULift.{1} ℕ)
-    (π₁ := bernoulliProtocol 2 7) (π₂ := silentProtocol 2) (A := noisyDummyAdv)
-    (Within := fun κ r test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) r.down)
-    (qZ := fun _ r => r.down) (qA := fun _ => 1) (δ := fun _ => 0) (ε := fun _ => 1 / 8)
-    (fun _ _ => _root_.id) hinit0 hstep8
-    (fun _ _ _ _ => ((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin 15)).bind fun _ =>
-        .pure _ 0).mono (by omega))
-    (fun _ _ _ h => h)
-  have hAdvTransfer := ucGame_indistinguishableWithin_of_adversary_closeTo
-    (Resource := ULift.{1} ℕ) (π := silentProtocol 2)
-    (A₁ := noisyDummyAdv) (A₂ := dummyAdversary 2 _ _)
-    (Within := fun κ r test =>
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
-        (test.env κ test.aux) r.down)
-    (qAdv := fun _ r => r.down) (δA := fun _ => 0) (εA := fun _ => 1 / 16)
-    (fun _ _ => _root_.id) (fun _ _ => by
-      change CloseTo ((PMF.pure ()).map _root_.id) (PMF.pure ()) 0
-      rw [PMF.map_id]; exact CloseTo.refl _)
-    closeTo_noisyDummy_dummy_step (fun _ _ _ h => h)
-  have hCorruptExt1 : ProbOracleComp.IsQueryBounded
-      (corruptRevealEnv (n := 2) (NetQ := Unit) (NetR := Unit) 0 0 []) 1 :=
-    (ProbOracleComp.IsQueryBounded.query (Sum.inr (Sum.inl (0, ())))).bind fun _ => .pure _ 0
-  have hCorruptAdv1 : OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
-      (corruptRevealEnv (n := 2) (NetQ := Unit) (NetR := Unit) 0 0 []) 1 :=
-    (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr (Sum.inl (0, ()))))).bind fun _ => .pure _ 0
-  have hJointBound : Game.advantage
-      (ucGame (bernoulliProtocol 2 7) noisyDummyAdv ⟨{0}, corruptRevealEnv 0, []⟩ 0)
-      (ucGame (silentProtocol 2) (dummyAdversary 2 _ _) ⟨{0}, corruptRevealEnv 0, []⟩ 0) ≤
-        3 / 16 :=
-    ((Game.advantage_triangle _ _ _).trans (add_le_add
-      (hProtNoisy 0 ⟨1⟩ ⟨{0}, corruptRevealEnv 0, []⟩ hCorruptExt1)
-      (hAdvTransfer 0 ⟨1⟩ ⟨{0}, corruptRevealEnv 0, []⟩ hCorruptAdv1))).trans (by norm_num)
-  have hHyb := Game.IndistinguishableWithin.hybrid
-    (fun k => match k with
-      | 0 => ucGame taggedBernoulliProtocol (dummyAdversary 2 _ _)
-      | 1 => ucGame (bernoulliProtocol 2 7) (dummyAdversary 2 _ _)
-      | _ => ucGame (silentProtocol 2) (dummyAdversary 2 _ _))
-    (fun _ => 2) (Resource := ULift.{1} ℕ)
-    (Within := fun κ r test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) r.down)
-    (stepErr := fun _ r i => if i = 0 then 0 else (r.down : ℝ≥0) * (1 / 8))
-    (fun κ r i hi test hw => by
-      have hDummy : ∀ κ C (a : RoutedNetQ 2 Unit Unit) sA,
-          ProbOracleComp.IsQueryBounded
-            (((dummyAdversary 2 (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) κ C).handle
-              a).run sA) 1 :=
-        fun _ _ a _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query a)
-      match i with
-      | 0 =>
-        refine (ucGame_indistinguishableWithin_of_protocol_closeTo (Resource := ULift.{1} ℕ)
-          (Within := fun κ r test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) r.down)
-          (qZ := fun _ r => r.down) (qA := fun _ => 1) (δ := fun _ => 0) (ε := fun _ => 0)
-          (fun _ _ _ => ()) (fun _ _ => by
-            change CloseTo ((PMF.pure false).map fun _ => ()) (PMF.pure ()) 0
-            rw [PMF.pure_map]; exact CloseTo.refl _)
-          (fun κ C q s => by
-            change CloseTo ((Machine.closeEval (((taggedBernoulliProtocol κ C).handle q).run s)).map
-              (Prod.map _root_.id fun _ : Bool => ()))
-              (Machine.closeEval (((bernoulliProtocol 2 7 κ C).handle q).run ())) 0
-            rw [taggedBernoulli_represent_step κ C q s]; exact CloseTo.refl _)
-          hDummy (fun _ _ _ h => h) κ r test hw).trans (by simp)
-      | 1 =>
-        simpa only [one_ne_zero, ↓reduceIte, Nat.cast_one, max_self, one_mul, zero_add] using
-          ucGame_indistinguishableWithin_of_protocol_closeTo (Resource := ULift.{1} ℕ)
-            (π₁ := bernoulliProtocol 2 7) (π₂ := silentProtocol 2)
-            (Within := fun κ r test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) r.down)
-            (qZ := fun _ r => r.down) (qA := fun _ => 1) (δ := fun _ => 0) (ε := fun _ => 1 / 8)
-            (fun _ _ => _root_.id) hinit0 hstep8 hDummy (fun _ _ _ h => h) κ r test hw
-      | k + 2 => omega)
-  have hChainBound : Game.advantage
-      (ucGame taggedBernoulliProtocol (dummyAdversary 2 _ _) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-      (ucGame (silentProtocol 2) (dummyAdversary 2 _ _) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) ≤
-        1 / 4 :=
-    (hHyb 0 ⟨2⟩ ⟨{0}, bernoulliProbeEnv 1 2, []⟩
-      (bernoulliProbeEnv_isExtQueryBounded 1 2 0 [])).trans
-      (by simp [Finset.sum_range_succ]; norm_num)
-  exact ⟨hULiftBound, hJointBound, hChainBound⟩
+      (ucGame zeroProto idleAdv ⟨{1}, twoParty0Env, []⟩ 0)
+      (ucGame flipProto idleAdv ⟨{1}, twoParty0Env, []⟩ 0) = (7 / 16 : ℝ≥0) := by
+  have h0not : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have hzero : ucGame zeroProto idleAdv ⟨{1}, twoParty0Env, []⟩ 0 = PMF.pure false := by
+    let s₀ : (execMachine zeroProto idleAdv 0 {1}).State := ((), ())
+    have hinit : (execMachine zeroProto idleAdv 0 {1}).init.eval = PMF.pure s₀ := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        zeroProto, idleAdv, s₀]
+      uc_norm
+    rw [ucGame, exec_eval_of_init_pure_state zeroProto idleAdv {1} twoParty0Env 0 [] s₀ hinit]
+    dsimp only [twoParty0Env, queryParty]
+    have hs : ∀ s : (execMachine zeroProto idleAdv 0 {1}).State,
+        Machine.closeEval (((execMachine zeroProto idleAdv 0 {1}).handle (.inl (0, ()))).run s) =
+          PMF.pure (some false, (s.1, ())) := fun s =>
+      closeEval_handle_inl_of_pure zeroProto idleAdv 0 {1} h0not () s
+        (o := some false) (sP' := ()) rfl
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+    uc_norm [hs, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure]
+  have hflipStep : ∀ s : (execMachine flipProto idleAdv 0 {1}).State,
+      Machine.closeEval (((execMachine flipProto idleAdv 0 {1}).handle (.inl (0, ()))).run s) =
+        flip4Coin.eval.map fun b => (some b, (s.1, ())) := fun s => by
+    rw [execMachine_handle_inl_of_notMem flipProto idleAdv 0 {1} h0not]
+    dsimp only [flipProto, StateT.run]
+    simp only [ite_true]
+    uc_norm
+  have hflip : ucGame flipProto idleAdv ⟨{1}, twoParty0Env, []⟩ 0 =
+      (flip4Coin.eval.bind fun b₁ => flip4Coin.eval.bind fun b₂ => PMF.pure (b₁ || b₂)) := by
+    let s₀ : (execMachine flipProto idleAdv 0 {1}).State := ((), ())
+    have hinit : (execMachine flipProto idleAdv 0 {1}).init.eval = PMF.pure s₀ := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        flipProto, idleAdv, s₀]
+      uc_norm
+    rw [ucGame, exec_eval_of_init_pure_state flipProto idleAdv {1} twoParty0Env 0 [] s₀ hinit]
+    dsimp only [twoParty0Env, queryParty]
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+    uc_norm [hflipStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure]
+  rw [hzero, hflip, Game.advantage_pure_false_left, Game.succProbability]
+  have htrue : (flip4Coin.eval.bind fun b₁ => flip4Coin.eval.bind fun b₂ =>
+      PMF.pure (b₁ || b₂)) true = ((7 / 16 : ℝ≥0) : ℝ≥0∞) := by
+    rw [PMF.bind_apply, tsum_bool]
+    simp only [PMF.bind_apply, tsum_bool, PMF.pure_apply, Bool.true_or, Bool.false_or,
+      ite_true, mul_one]
+    rw [flip4Coin_eval_true, flip4Coin_eval_false]
+    norm_cast
+    norm_num
+  rw [htrue, ENNReal.toNNReal_coe]
 
-/-! ### 3. Call-budget threshold and two-sided static-corruption boundaries (`= 1`) -/
-
-private theorem eval_exec_thresholdProtocol_of_lt {n k q κ : ℕ} (C : Finset (Fin n))
-    {Z : Environment n Unit Bool (RoutedNetQ n Unit Unit) (RoutedNetR Bool Unit)} {z : List Bool}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) q) (hqk : q < k) :
-    (exec (thresholdProtocol n k) (dummyAdversary n _ _) C Z κ z).eval =
-      (exec (silentProtocol n) (dummyAdversary n _ _) C Z κ z).eval := by
-  have hstep : ∀ (e : (Fin n × Unit) ⊕ RoutedNetQ n Unit Unit) (s : ℕ), s + 1 < k →
-      ∃ r s', s' ≤ s + 1 ∧
-        Machine.closeEval (((corruptRouter C (thresholdProtocol n k κ C)).handle e).run s) =
-          PMF.pure (r, s') ∧
-        Machine.closeEval (((corruptRouter C (silentProtocol n κ C)).handle e).run ()) =
-          PMF.pure (r, ()) := fun e s hs => by
-    have hnot : ¬(k ≤ s + 1) := by omega
-    rcases e with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩
-    · by_cases hi : i ∈ C
-      · refine ⟨none, s, by omega, ?_, ?_⟩ <;>
-        · erw [corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure, Machine.closeEval_pure]; rfl
-      · refine ⟨none, s + 1, le_rfl, ?_, ?_⟩
-        · erw [corruptRouter_handle_inl_of_notMem C _ hi]
-          change Machine.closeEval (pure (if k ≤ s + 1 then some true else none, s + 1)) = _
-          simp only [hnot, ↓reduceIte, Machine.closeEval_pure]
-        · erw [corruptRouter_handle_inl_of_notMem C _ hi, StateT.run_pure, Machine.closeEval_pure]
-          rfl
-    · by_cases hi : i ∈ C
-      · refine ⟨.inl none, s + 1, le_rfl, ?_, ?_⟩
-        · erw [closeEval_corruptRouter_inr_inl_mem C _ hi]
-          change (Machine.closeEval (pure (if k ≤ s + 1 then some true else none, s + 1))).map _ = _
-          simp only [hnot, ↓reduceIte]
-          erw [Machine.closeEval_pure, PMF.pure_map]; rfl
-        · erw [closeEval_corruptRouter_inr_inl_mem C _ hi, StateT.run_pure, Machine.closeEval_pure,
-            PMF.pure_map]; rfl
-      · refine ⟨.inl none, s, by omega, ?_, ?_⟩ <;>
-          exact closeEval_corruptRouter_inr_inl_notMem C _ hi () _
-    · refine ⟨.inr (), s, by omega, ?_, ?_⟩ <;>
-      · erw [closeEval_corruptRouter_inr_inr, StateT.run_pure, Machine.closeEval_pure, PMF.pure_map]
-        rfl
-  have haux : ∀ {p : ProbOracleComp (execSpec n Unit Bool (RoutedNetQ n Unit Unit)
-        (RoutedNetR Bool Unit)) Bool} {d : ℕ} (_ : ProbOracleComp.IsQueryBounded p d) (s : ℕ),
-      s + d < k →
-      (Machine.closeEval ((corruptRouter C (thresholdProtocol n k κ C)).runFrom p s)).map Prod.fst =
-        (Machine.closeEval ((corruptRouter C (silentProtocol n κ C)).runFrom p ())).map
-          Prod.fst := fun {p d} hp => by
-    induction hp with
-    | pure a _ =>
-      intro s _
-      erw [Machine.runFrom_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-        Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-    | liftBind r cont m _ ih =>
-      intro s hlt
-      rcases r with c | e
-      · erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query_inl,
-          Machine.runFrom_query_inl, bind_map_left, bind_map_left]
-        simp only [Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
-        exact congrArg _ (funext fun a => ih a s (by simpa only [Sum.elim_inl, add_zero] using hlt))
-      · obtain ⟨res, s', hs', hT, hS⟩ := hstep e s (by simp only [Sum.elim_inr] at hlt; omega)
-        erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query,
-          Machine.runFrom_query, Machine.closeEval_bind, Machine.closeEval_bind,
-          PMF.map_bind, PMF.map_bind, hT, hS, PMF.pure_bind, PMF.pure_bind]
-        exact ih res s' (by simp only [Sum.elim_inr] at hlt; omega)
-  rw [exec_dummyAdversary, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval,
-    Machine.eval_run_eq_bind_closeEval]
-  erw [ProbComp.eval_pure, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_bind]
-  exact haux hZ 0 (by omega)
-
-private theorem test_threshold_sharpness :
-    (thresholdProtocol 2 3 0 {0}).IsBounded 0 ∧
-      (exec (thresholdProtocol 2 3) (dummyAdversary 2 _ _) {0} (bernoulliProbeEnv 1 2) 0 []).eval =
-        (exec (silentProtocol 2) (dummyAdversary 2 _ _) {0} (bernoulliProbeEnv 1 2) 0 []).eval ∧
-      Game.IndistinguishableWithin (ucDummyGame (thresholdProtocol 2 3))
-        (ucDummyGame (silentProtocol 2))
-        (fun κ (_ : ULift ℕ) test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) 2)
-        (fun _ _ => 0) ∧
-      ¬ Game.IndistinguishableWithin (ucDummyGame (thresholdProtocol 2 3))
-        (ucDummyGame (silentProtocol 2)) ucWithinCalls (fun _ _ => (9 : ℝ≥0) / 10) := by
-  have hB : (thresholdProtocol 2 3 0 {0}).IsBounded 0 := by
-    refine ⟨.pure _ _, fun q s => ?_⟩
-    rcases q with ⟨_, _⟩ | _ <;> exact .pure _ _
-  have hLtEq := eval_exec_thresholdProtocol_of_lt (n := 2) (k := 3) {0}
-    (bernoulliProbeEnv_isExtQueryBounded 1 2 0 []) (by decide)
-  have hLtGame : Game.IndistinguishableWithin (ucDummyGame (thresholdProtocol 2 3))
-      (ucDummyGame (silentProtocol 2))
-      (fun κ (_ : ULift ℕ) test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) 2)
-      (fun _ _ => 0) := fun _ _ test hw => by
-    simp only [ucDummyGame, ucGame, eval_exec_thresholdProtocol_of_lt (n := 2) (k := 3)
-      test.corrupted hw (by decide), Game.advantage_self, le_refl]
-  have hT : ∀ m (s : ℕ), (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-      (thresholdProtocol 2 3 0 {0})).runFrom (thresholdProbeEnv 1 (m + 1) 0 []) s)).map Prod.fst =
-      PMF.pure (decide (3 ≤ s + (m + 1))) := fun m => by
-    induction m with
-    | zero =>
-      intro s
-      change (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-        (thresholdProtocol 2 3 0 {0})).runFrom
-        (queryParty 1 () >>= fun o => pure (o == some true)) s)).map Prod.fst = _
-      erw [Machine.runFrom_bind, Machine.runFrom_query,
-        corruptRouter_handle_inl_of_notMem ({0} : Finset (Fin 2)) _ (by decide)]
-      change (Machine.closeEval (pure (if 3 ≤ s + 1 then some true else none, s + 1) >>= _)).map
-        Prod.fst = _
-      erw [pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-      by_cases hks : 3 ≤ s + 1 <;> simp [hks]
-    | succ r ih =>
-      intro s
-      change (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-        (thresholdProtocol 2 3 0 {0})).runFrom
-        (queryParty 1 () >>= fun _ => thresholdProbeEnv 1 (r + 1) 0 []) s)).map Prod.fst = _
-      erw [Machine.runFrom_bind, Machine.runFrom_query,
-        corruptRouter_handle_inl_of_notMem ({0} : Finset (Fin 2)) _ (by decide)]
-      change (Machine.closeEval (pure (if 3 ≤ s + 1 then some true else none, s + 1) >>= _)).map
-        Prod.fst = _
-      erw [pure_bind]
-      simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using ih (s + 1)
-  have hS : ∀ m, (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-      (silentProtocol 2 0 {0})).runFrom (thresholdProbeEnv 1 (m + 1) 0 []) ())).map Prod.fst =
-      PMF.pure false := fun m => by
-    induction m with
-    | zero =>
-      change (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-        (silentProtocol 2 0 {0})).runFrom
-        (queryParty 1 () >>= fun o => pure (o == some true)) ())).map Prod.fst = _
-      erw [Machine.runFrom_bind, Machine.runFrom_query,
-        corruptRouter_handle_inl_of_notMem ({0} : Finset (Fin 2)) _ (by decide)]
-      change (Machine.closeEval (pure (none, ()) >>= _)).map Prod.fst = _
-      erw [pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-    | succ r ih =>
-      change (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-        (silentProtocol 2 0 {0})).runFrom
-        (queryParty 1 () >>= fun _ => thresholdProbeEnv 1 (r + 1) 0 []) ())).map Prod.fst = _
-      erw [Machine.runFrom_bind, Machine.runFrom_query,
-        corruptRouter_handle_inl_of_notMem ({0} : Finset (Fin 2)) _ (by decide)]
-      change (Machine.closeEval (pure (none, ()) >>= _)).map Prod.fst = _
-      erw [pure_bind]; exact ih
-  have h1 : ucDummyGame (thresholdProtocol 2 3) ⟨{0}, thresholdProbeEnv 1 3, []⟩ 0 =
-      PMF.pure true := by
-    rw [ucDummyGame, ucGame, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-    erw [ProbComp.eval_pure, PMF.pure_bind, hT 2 0]; simp
-  have h2 : ucDummyGame (silentProtocol 2) ⟨{0}, thresholdProbeEnv 1 3, []⟩ 0 =
-      PMF.pure false := by
-    rw [ucDummyGame, ucGame, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-    erw [ProbComp.eval_pure, PMF.pure_bind]; exact hS 2
-  have hRefute : ¬ Game.IndistinguishableWithin (ucDummyGame (thresholdProtocol 2 3))
-      (ucDummyGame (silentProtocol 2)) ucWithinCalls (fun _ _ => (9 : ℝ≥0) / 10) :=
-    Game.IndistinguishableWithin.not_of_lt (n := 0) (r := 3)
-      (adversary := ⟨{0}, thresholdProbeEnv 1 3, []⟩) (thresholdProbeEnv_isQueryBounded 1 3 0 [])
-      (by rw [h1, h2]; simp [Game.advantage, Game.succProbability]; norm_num)
-  exact ⟨hB, hLtEq, hLtGame, hRefute⟩
-
-private theorem test_corruption_boundary_separations :
-    (exec (revealProtocol 2) (dummyAdversary 2 _ _) {0} (honestRevealEnv 0) 0 []).eval =
-      PMF.pure false ∧
-    ¬ Game.IndistinguishableWithin (ucDummyGame (revealProtocol 2))
-      (ucDummyGame (silentProtocol 2)) ucWithinCalls (fun _ _ => (9 : ℝ≥0) / 10) ∧
-    (exec (revealProtocol 2) (dummyAdversary 2 _ _) {0}
-      (corruptRevealEnv (NetQ := Unit) (NetR := Unit) 1) 0 []).eval = PMF.pure false ∧
-    ¬ Game.IndistinguishableWithin (ucDummyGame (revealProtocol 2))
-      (ucDummyGame (silentProtocol 2))
-      (fun κ q test => test.corrupted = {0} ∧ ucWithinCalls κ q test)
-      (fun _ _ => (9 : ℝ≥0) / 10) := by
-  have hHonestBlocked : (exec (revealProtocol 2) (dummyAdversary 2 _ _) {0}
-      (honestRevealEnv 0) 0 []).eval = PMF.pure false := by
-    rw [exec, Machine.eval_run_eq_bind_closeEval]
-    have hst : ∀ s, (Machine.closeEval ((execMachine (revealProtocol 2)
-        (dummyAdversary 2 _ _) 0 {0}).runFrom (honestRevealEnv 0 0 []) s)).map Prod.fst =
-        PMF.pure false := fun s => by
-      change (Machine.closeEval ((execMachine (revealProtocol 2)
-          (dummyAdversary 2 _ _) 0 {0}).runFrom (queryParty 0 () >>= fun o => pure o.isSome) s)).map
-          Prod.fst = _
-      rw [Machine.runFrom_bind, Machine.runFrom_query]
-      erw [execMachine_handle_inl_of_mem (revealProtocol 2) (dummyAdversary 2 _ _) 0 {0}
-        (by decide : (0 : Fin 2) ∈ ({0} : Finset (Fin 2))), StateT.run_pure, pure_bind,
-        Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-    simp only [hst, PMF.bind_const]
-  have evalHonest : ∀ (π : Protocol 2 Unit Bool Unit Unit) (o : Option Bool),
-      (∀ s, Machine.closeEval (((π 0 {0}).handle (.inl (1, ()))).run s) = PMF.pure (o, s)) →
-      ucDummyGame π ⟨{0}, honestRevealEnv 1, []⟩ 0 = PMF.pure o.isSome := fun π o hp => by
-    rw [ucDummyGame, ucGame, exec, Machine.eval_run_eq_bind_closeEval]
-    have hst : ∀ s, (Machine.closeEval ((execMachine π (dummyAdversary 2 _ _) 0 {0}).runFrom
-        (honestRevealEnv 1 0 []) s)).map Prod.fst = PMF.pure o.isSome := fun s => by
-      change (Machine.closeEval ((execMachine π (dummyAdversary 2 _ _) 0 {0}).runFrom
-        (queryParty 1 () >>= fun r => pure r.isSome) s)).map Prod.fst = _
-      rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-      erw [execMachine_handle_inl_of_notMem π (dummyAdversary 2 _ _) 0 {0}
-        (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2))), Machine.closeEval_map]
-      erw [hp, PMF.pure_map, PMF.pure_bind,
-        Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp only [hst, PMF.bind_const]
-  have hHonest1 : ucWithinCalls 0 1
-      ⟨({0} : Finset (Fin 2)), honestRevealEnv (AdvQ := RoutedNetQ 2 Unit Unit)
-        (AdvR := RoutedNetR Bool Unit) 1, []⟩ := by
-    change OracleComp.IsQueryBounded (honestRevealEnv 1 0 []) 1
-    exact (OracleComp.IsCostBounded.query (Sum.inr (Sum.inl (1, ())))).bind fun _ => .pure _ 0
-  have hHonestRefute : ¬ Game.IndistinguishableWithin (ucDummyGame (revealProtocol 2))
-      (ucDummyGame (silentProtocol 2)) ucWithinCalls (fun _ _ => (9 : ℝ≥0) / 10) :=
-    Game.IndistinguishableWithin.not_of_lt (n := 0) (r := 1)
-      (adversary := ⟨{0}, honestRevealEnv 1, []⟩) hHonest1 (by
-        rw [evalHonest (revealProtocol 2) (some true) (fun _ => Machine.closeEval_pure _),
-          evalHonest (silentProtocol 2) none (fun _ => Machine.closeEval_pure _)]
-        simp [Game.advantage, Game.succProbability]; norm_num)
-  have hCorruptBlocked : (exec (revealProtocol 2) (dummyAdversary 2 _ _) {0}
-      (corruptRevealEnv (NetQ := Unit) (NetR := Unit) 1) 0 []).eval = PMF.pure false := by
-    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-    have hst : ∀ s, (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-        (revealProtocol 2 0 {0})).runFrom (corruptRevealEnv 1 0 []) s)).map Prod.fst =
-        PMF.pure false := fun s => by
-      change (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-        (revealProtocol 2 0 {0})).runFrom (queryAdv (.inl (1, ())) >>= fun r =>
-          pure (match r with | .inl o => o.isSome | .inr _ => false)) s)).map Prod.fst = _
-      rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-      erw [closeEval_corruptRouter_inr_inl_notMem ({0} : Finset (Fin 2)) _
-        (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2))), PMF.pure_bind,
-        Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-    simp only [hst, PMF.bind_const]
-  have evalCorrupt : ∀ (π : Protocol 2 Unit Bool Unit Unit) (o : Option Bool),
-      (∀ s, Machine.closeEval (((π 0 {0}).handle (.inl (0, ()))).run s) = PMF.pure (o, s)) →
-      ucDummyGame π ⟨{0}, corruptRevealEnv (NetQ := Unit) (NetR := Unit) 0, []⟩ 0 =
-        PMF.pure o.isSome := fun π o hp => by
-    rw [ucDummyGame, ucGame, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-    have hst : ∀ s, (Machine.closeEval ((corruptRouter ({0} : Finset (Fin 2))
-        (π 0 {0})).runFrom
-          (corruptRevealEnv (NetQ := Unit) (NetR := Unit) 0 0 []) s)).map Prod.fst =
-        PMF.pure o.isSome :=
-      fun s => by
-        dsimp only [corruptRevealEnv]
-        rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-        erw [closeEval_corruptRouter_inr_inl_mem ({0} : Finset (Fin 2)) _
-          (by decide : (0 : Fin 2) ∈ ({0} : Finset (Fin 2))), hp, PMF.pure_map, PMF.pure_bind,
-          Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp only [hst, PMF.bind_const]
-  have hCorrupt1 : ucWithinCalls 0 1
-      ⟨({0} : Finset (Fin 2)), corruptRevealEnv (NetQ := Unit) (NetR := Unit) 0, []⟩ := by
-    change OracleComp.IsQueryBounded (corruptRevealEnv 0 0 []) 1
-    exact (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr (Sum.inl (0, ()))))).bind fun _ =>
-      .pure _ 0
-  have hCorruptRefute : ¬ Game.IndistinguishableWithin (ucDummyGame (revealProtocol 2))
-      (ucDummyGame (silentProtocol 2))
-      (fun κ q test => test.corrupted = {0} ∧ ucWithinCalls κ q test)
-      (fun _ _ => (9 : ℝ≥0) / 10) :=
-    Game.IndistinguishableWithin.not_of_lt (n := 0) (r := 1)
-      (adversary := ⟨{0}, corruptRevealEnv (NetQ := Unit) (NetR := Unit) 0, []⟩)
-      ⟨rfl, hCorrupt1⟩ (by
-        rw [evalCorrupt (revealProtocol 2) (some true) (fun _ => Machine.closeEval_pure _),
-          evalCorrupt (silentProtocol 2) none (fun _ => Machine.closeEval_pure _)]
-        simp [Game.advantage, Game.succProbability]; norm_num)
-  exact ⟨hHonestBlocked, hHonestRefute, hCorruptBlocked, hCorruptRefute⟩
-
-/-! ### 4. Statistical `< 1` sharpness and `not_of_lt` refutation (`d = 3, q = 2`) -/
-
-private theorem eval_exec_bernoulliProbe_true {n : ℕ} {AdvQ AdvR : Type}
-    (A : ExecAdversary n Unit Bool Unit Unit AdvQ AdvR) (d : ℕ) {C : Finset (Fin n)}
-    {i : Fin n} (hi : i ∉ C) (q κ : ℕ) (aux : List Bool) :
-    (exec (bernoulliProtocol n d) A C (bernoulliProbeEnv i q) κ aux).eval true =
-      ((1 - ((d : ℝ≥0) / ((d : ℝ≥0) + 1)) ^ q : ℝ≥0) : ℝ≥0∞) := by
-  have hnone : (ProbComp.unifFin d >>= fun u =>
-      pure (if u.val = 0 then some true else none, ())).eval (none, ()) =
-      (((d : ℝ≥0) / ((d : ℝ≥0) + 1) : ℝ≥0) : ℝ≥0∞) := by
-    have hadd := Probability.PMF.toOuterMeasure_add_compl_ennreal
-      ((PMF.uniformOfFintype (Fin (d + 1))).map fun u => decide (u = 0)) {true}
-    rw [PMF.toOuterMeasure_apply_singleton, PMF.map_decide_eq_apply_true,
-      PMF.uniformOfFintype_apply, Fintype.card_fin,
-      show ({true}ᶜ : Set Bool) = {false} by ext b; cases b <;> simp,
-      PMF.toOuterMeasure_apply_singleton] at hadd
-    have hmap : ((ProbComp.unifFin d >>= fun u =>
-        pure (if u.val = 0 then some true else none, ())).eval (none, ())) =
-        ((PMF.uniformOfFintype (Fin (d + 1))).map fun u => decide (u = 0)) false := by
-      rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply, PMF.map_apply]
-      refine tsum_congr fun u => ?_
-      rw [ProbComp.eval_pure, PMF.pure_apply]
-      by_cases hu : u.val = 0 <;> simp [hu, Fin.ext_iff]
-    have hfalse_eq : ((PMF.uniformOfFintype (Fin (d + 1))).map fun u => decide (u = 0)) false =
-        1 - ((d + 1 : ℕ) : ℝ≥0∞)⁻¹ :=
-      ENNReal.eq_sub_of_add_eq (by simp) (by rw [add_comm]; exact hadd)
-    rw [hmap, hfalse_eq, ← ENNReal.coe_natCast (d + 1), ← ENNReal.coe_inv (by positivity),
-      ← ENNReal.coe_one, ← ENNReal.coe_sub]
-    congr 1; apply NNReal.coe_inj.mp
-    rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_cast; omega))]; push_cast; field_simp; ring
-  have hfalse : ∀ m (s : (execMachine (bernoulliProtocol n d) A κ C).State),
-      ((Machine.closeEval ((execMachine (bernoulliProtocol n d) A κ C).runFrom
-        (bernoulliProbeEnv i m κ aux) s)).map Prod.fst) false =
-        ((((d : ℝ≥0) / ((d : ℝ≥0) + 1)) ^ m : ℝ≥0) : ℝ≥0∞) := fun m => by
-    induction m with
-    | zero =>
-      intro s
-      simp only [bernoulliProbeEnv, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-        pow_zero, ENNReal.coe_one, PMF.pure_apply_self]
-    | succ r ih =>
-      intro ⟨sA, ⟨⟩⟩
-      change ((Machine.closeEval ((execMachine (bernoulliProtocol n d) A κ C).runFrom
-        (queryParty i () >>= fun o => bernoulliProbeEnv i r κ aux >>=
-          fun rest => pure (o.isSome || rest)) (sA, ()))).map Prod.fst) false = _
-      erw [Machine.runFrom_bind, Machine.runFrom_query,
-        execMachine_handle_inl_of_notMem (bernoulliProtocol n d) A κ C hi,
-        Machine.closeEval_bind, Machine.closeEval_map, PMF.map_bind, PMF.bind_map, PMF.bind_apply]
-      have hstep : Machine.closeEval (((bernoulliProtocol n d κ C).handle (.inl (i, ()))).run ()) =
-          (ProbComp.unifFin d >>= fun u =>
-            pure (if u.val = 0 then some true else none, ())).eval := Machine.closeEval_sample _
-      trans (∑' p : Option Bool × Unit,
-        if p = (none, ()) then
-          (((d : ℝ≥0) / ((d : ℝ≥0) + 1) : ℝ≥0) : ℝ≥0∞) *
-            ((((d : ℝ≥0) / ((d : ℝ≥0) + 1)) ^ r : ℝ≥0) : ℝ≥0∞)
-        else 0)
-      · refine tsum_congr fun ⟨o, ⟨⟩⟩ => ?_
-        erw [hstep]
-        cases o with
-        | none =>
-          change _ * ((Machine.closeEval ((execMachine (bernoulliProtocol n d) A κ C).runFrom
-            (bernoulliProbeEnv i r κ aux >>= fun rest => pure (Option.isSome (none : Option Bool) ||
-              rest)) (sA, ()))).map Prod.fst) false = _
-          simp only [Option.isSome_none, Bool.false_or, bind_pure, ih (sA, ())]
-          change (ProbComp.unifFin d >>= fun u =>
-            pure (if u.val = 0 then some true else none, ())).eval (none, ()) * _ = _
-          rw [hnone]
-          split_ifs with heq
-          · rfl
-          · exact False.elim (heq rfl)
-        | some b =>
-          change _ * ((Machine.closeEval ((execMachine (bernoulliProtocol n d) A κ C).runFrom
-            (bernoulliProbeEnv i r κ aux >>= fun rest => pure (Option.isSome (some b) || rest))
-            (sA, ()))).map Prod.fst) false = _
-          have h1 : (Machine.closeEval ((execMachine (bernoulliProtocol n d) A κ C).runFrom
-              (bernoulliProbeEnv i r κ aux >>= fun _ => pure true) (sA, ()))).map Prod.fst =
-              PMF.pure true := by
-            erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
-            simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.bind_const]
-          simp only [Option.isSome_some, Bool.true_or, h1, PMF.pure_apply, Bool.false_eq_true,
-            ↓reduceIte, mul_zero]; rfl
-      · rw [tsum_ite_eq, ← ENNReal.coe_mul, ← pow_succ']
-  have hrun_false : (exec (bernoulliProtocol n d) A C (bernoulliProbeEnv i q) κ aux).eval false =
-      ((((d : ℝ≥0) / ((d : ℝ≥0) + 1)) ^ q : ℝ≥0) : ℝ≥0∞) := by
-    rw [exec, Machine.eval_run_eq_bind_closeEval, PMF.bind_apply]
-    simp only [hfalse q, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hsum := Probability.PMF.apply_true_add_apply_false
-    (exec (bernoulliProtocol n d) A C (bernoulliProbeEnv i q) κ aux).eval
-  rw [hrun_false] at hsum
-  rw [ENNReal.eq_sub_of_add_eq ENNReal.coe_ne_top hsum, ENNReal.coe_sub, ENNReal.coe_one]
-
-private theorem test_bernoulli_statistical_sharpness :
-    (bernoulliProtocol 2 3 0 {0}).IsBounded 1 ∧
-      (exec (bernoulliProtocol 2 3) (dummyAdversary 2 _ _) {0} (bernoulliProbeEnv 1 2) 0 []).eval
-        true = (((7 : ℝ≥0) / 16 : ℝ≥0) : ℝ≥0∞) ∧
-      Game.advantage
-        (ucDummyGame (bernoulliProtocol 2 3) ⟨{0}, bernoulliProbeEnv 1 1, []⟩ 0)
-        (ucDummyGame (silentProtocol 2) ⟨{0}, bernoulliProbeEnv 1 1, []⟩ 0) = 1 / 4 ∧
-      Game.advantage
-        (ucDummyGame (bernoulliProtocol 2 3) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-        (ucDummyGame (silentProtocol 2) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) = 7 / 16 ∧
-      Game.advantage
-        (ucDummyGame (bernoulliProtocol 2 3) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-        (ucDummyGame (silentProtocol 2) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) ≤ 1 / 2 ∧
-      ¬ Game.IndistinguishableWithin (ucDummyGame (bernoulliProtocol 2 3))
-        (ucDummyGame (silentProtocol 2))
-        (fun κ q test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) q)
-        (fun _ _ => (1 : ℝ≥0) / 4) := by
-  have hB := bernoulliProtocol_isBounded 2 3 0 {0}
-  have hNotMem : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hProb2 : (exec (bernoulliProtocol 2 3) (dummyAdversary 2 _ _) {0}
-      (bernoulliProbeEnv 1 2) 0 []).eval true = (((7 : ℝ≥0) / 16 : ℝ≥0) : ℝ≥0∞) := by
-    rw [eval_exec_bernoulliProbe_true (dummyAdversary 2 _ _) 3 hNotMem 2 0 []]
+/-- Two-hop `< 1` statistical hybrid (`closeTo_eval_exec_of_protocol` +
+`closeTo_eval_exec_of_adversary`): replacing `zeroProto` by `flipProto` costs `2 * (1 / 4) = 1 / 2`
+for `2` external queries of `partyAndAdvEnv`, and replacing `idleAdv` by `flipAdv` costs `1 / 4`
+since `.inl` is free and `.inr` is queried `1` time, giving combined closeness `3 / 4 < 1`. -/
+example :
+    CloseTo (exec zeroProto idleAdv {1} partyAndAdvEnv 0 []).eval
+      (exec flipProto flipAdv {1} partyAndAdvEnv 0 []).eval ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  have hZ2 : ProbOracleComp.IsQueryBounded (partyAndAdvEnv 0 []) 2 := by
+    dsimp only [partyAndAdvEnv, queryParty, queryAdv, ProbOracleComp.query]
+    exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr ()))).bind fun _ => .pure _ 0).mono
+        (by simp)
+  have hZAdv1 : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) (partyAndAdvEnv 0 []) 1 := by
+    dsimp only [partyAndAdvEnv, queryParty, queryAdv, ProbOracleComp.query]
+    exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr ()))).bind fun _ => .pure _ 0).mono
+        (by simp)
+  have hop1 := closeTo_eval_exec_of_protocol zeroProto flipProto idleAdv {1} partyAndAdvEnv 0 []
+    _root_.id (by uc_norm [zeroProto, flipProto]; exact CloseTo.refl _)
+    (zero_flip_step_closeTo 0 {1})
+    (fun () () =>
+      (OracleComp.IsCostBounded.pure _ 0 : ProbOracleComp.IsQueryBounded _ _)) hZ2
+  have hop2 := closeTo_eval_exec_of_adversary flipProto idleAdv flipAdv {1} partyAndAdvEnv 0 []
+    _root_.id (by uc_norm [idleAdv, flipAdv]; exact CloseTo.refl _)
+    (fun {σ} O a sA sσ => flipAdv_step_closeTo O a sA sσ) hZAdv1
+  have h34 : 0 + (2 : ℕ) * (((max 1 0 : ℕ) : ℝ≥0∞) * ((1 / 4 : ℝ≥0) : ℝ≥0∞)) +
+      (0 + (1 : ℕ) * ((1 / 4 : ℝ≥0) : ℝ≥0∞)) = ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
+    simp only [Nat.cast_ofNat, max_eq_left (Nat.zero_le 1), Nat.cast_one, zero_add, one_mul]
+    rw [show (2 : ℝ≥0∞) = ((2 : ℝ≥0) : ℝ≥0∞) from rfl, ← ENNReal.coe_mul, ← ENNReal.coe_add]
     congr 1
-    exact NNReal.coe_inj.mp
-      (by rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by push_cast; norm_num))]; push_cast; norm_num)
-  have hSilent : ∀ q, ucDummyGame (silentProtocol 2) ⟨{0}, bernoulliProbeEnv 1 q, []⟩ 0 =
-      PMF.pure false := fun q => by
-    have haux : ∀ m (s : (execMachine (silentProtocol 2) (dummyAdversary 2 _ _) 0 {0}).State),
-        (Machine.closeEval ((execMachine (silentProtocol 2) (dummyAdversary 2 _ _) 0 {0}).runFrom
-          (bernoulliProbeEnv 1 m 0 []) s)).map Prod.fst = PMF.pure false := fun m => by
-      induction m with
-      | zero =>
-        intro s
-        simp only [bernoulliProbeEnv, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-      | succ r ih =>
-        intro s
-        change (Machine.closeEval ((execMachine (silentProtocol 2)
-          (dummyAdversary 2 _ _) 0 {0}).runFrom (queryParty 1 () >>= fun o =>
-            bernoulliProbeEnv 1 r 0 [] >>= fun rest => pure (o.isSome || rest)) s)).map
-              Prod.fst = _
-        rw [Machine.runFrom_bind, Machine.runFrom_query,
-          execMachine_handle_inl_of_notMem (silentProtocol 2) (dummyAdversary 2 _ _) 0 {0} hNotMem]
-        change (Machine.closeEval (((fun p : Option Bool × Unit => (p.1, (s.1, p.2))) <$>
-          pure (none, s.2)) >>= fun x => (execMachine (silentProtocol 2)
-            (dummyAdversary 2 _ _) 0 {0}).runFrom
-            (bernoulliProbeEnv 1 r 0 [] >>= fun rest => pure (x.1.isSome || rest)) x.2)).map
-              Prod.fst = _
-        simp only [map_pure, pure_bind, Option.isSome_none, Bool.false_or, bind_pure]
-        exact ih (s.1, s.2)
-    rw [ucDummyGame, ucGame, exec, Machine.eval_run_eq_bind_closeEval]
-    simp only [haux q, PMF.bind_const]
-  have hAdv1 : Game.advantage
-      (ucDummyGame (bernoulliProtocol 2 3) ⟨{0}, bernoulliProbeEnv 1 1, []⟩ 0)
-      (ucDummyGame (silentProtocol 2) ⟨{0}, bernoulliProbeEnv 1 1, []⟩ 0) = 1 / 4 := by
-    rw [hSilent 1, Game.advantage_pure_false, Game.succProbability, ucDummyGame, ucGame,
-      eval_exec_bernoulliProbe_true (dummyAdversary 2 _ _) 3 hNotMem 1 0 [], ENNReal.toNNReal_coe]
-    exact NNReal.coe_inj.mp
-      (by rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by push_cast; norm_num))]; push_cast; norm_num)
-  have hAdv2 : Game.advantage
-      (ucDummyGame (bernoulliProtocol 2 3) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-      (ucDummyGame (silentProtocol 2) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) = 7 / 16 := by
-    rw [hSilent 2, Game.advantage_pure_false, Game.succProbability, ucDummyGame, ucGame,
-      eval_exec_bernoulliProbe_true (dummyAdversary 2 _ _) 3 hNotMem 2 0 [], ENNReal.toNNReal_coe]
-    exact NNReal.coe_inj.mp
-      (by rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by push_cast; norm_num))]; push_cast; norm_num)
-  have hUpper := ucGame_indistinguishableWithin_of_protocol_closeTo (Resource := ℕ)
-    (π₁ := bernoulliProtocol 2 3) (π₂ := silentProtocol 2) (A := dummyAdversary 2 _ _)
-    (Within := fun κ q test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) q)
-    (qZ := fun _ q => q) (qA := fun _ => 1) (δ := fun _ => 0) (ε := fun _ => 1 / 4)
-    (fun _ _ => _root_.id) (fun _ _ => by
-      change CloseTo ((PMF.pure ()).map _root_.id) (PMF.pure ()) 0
-      rw [PMF.map_id]; exact CloseTo.refl _)
-    (fun κ C q s => by
-      have h := closeTo_bernoulliProtocol_silent 2 3 κ C q s
-      rw [show ((3 : ℕ) : ℝ≥0) + 1 = 4 by norm_num] at h; exact h)
-    (fun _ _ a _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query a))
-    (fun _ _ _ h => h)
-  have hUpper2 : Game.advantage
-      (ucDummyGame (bernoulliProtocol 2 3) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0)
-      (ucDummyGame (silentProtocol 2) ⟨{0}, bernoulliProbeEnv 1 2, []⟩ 0) ≤ 1 / 2 :=
-    (hUpper 0 2 ⟨{0}, bernoulliProbeEnv 1 2, []⟩
-      (bernoulliProbeEnv_isExtQueryBounded 1 2 0 [])).trans (by norm_num)
-  have hRefute : ¬ Game.IndistinguishableWithin (ucDummyGame (bernoulliProtocol 2 3))
-      (ucDummyGame (silentProtocol 2))
-      (fun κ q test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) q)
-      (fun _ _ => (1 : ℝ≥0) / 4) :=
-    Game.IndistinguishableWithin.not_of_lt (n := 0) (r := 2)
-      (adversary := ⟨{0}, bernoulliProbeEnv 1 2, []⟩) (bernoulliProbeEnv_isExtQueryBounded 1 2 0 [])
-      (by rw [hAdv2]; norm_num)
-  exact ⟨hB, hProb2, hAdv1, hAdv2, hUpper2, hRefute⟩
+    norm_num
+  exact h34 ▸ (hop1.trans hop2)
+
+/-- `{Resource : Type*}`-polymorphic UC protocol transfer
+`ucGame_indistinguishableWithin_of_protocol_closeTo`: proves `(q : ℝ≥0) * (1 / 4)` closeness
+(`1 / 2` at `q = 2`), while `twoParty0Env` witnesses exact `Game.advantage = 7 / 16` (`≤ 1 / 2`),
+refuting any bound `1 / 4 < 7 / 16` via `Game.IndistinguishableWithin.not_of_lt`. -/
+example :
+    Game.IndistinguishableWithin (ucGame zeroProto idleAdv) (ucGame flipProto idleAdv)
+        (fun κ q test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) q)
+        (fun _ (q : ℕ) => (q : ℝ≥0) * (1 / 4)) ∧
+      ¬ Game.IndistinguishableWithin (ucGame zeroProto idleAdv) (ucGame flipProto idleAdv)
+        (fun κ q test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) q)
+        (fun _ (_ : ℕ) => (1 / 4 : ℝ≥0)) := by
+  have hUpper :
+      Game.IndistinguishableWithin (ucGame zeroProto idleAdv) (ucGame flipProto idleAdv)
+        (fun κ q test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) q)
+        (fun _ (q : ℕ) => (q : ℝ≥0) * (1 / 4)) := by
+    have h := ucGame_indistinguishableWithin_of_protocol_closeTo (Resource := ℕ)
+      (π₁ := zeroProto) (π₂ := flipProto) (A := idleAdv)
+      (Within := fun κ q test => ProbOracleComp.IsQueryBounded (test.env κ test.aux) q)
+      (qZ := fun _ q => q) (qA := fun _ => 0) (δ := fun _ => 0) (ε := fun _ => 1 / 4)
+      (fun _ _ => _root_.id)
+      (fun _ _ => by uc_norm [zeroProto, flipProto]; exact CloseTo.refl _)
+      zero_flip_step_closeTo
+      (fun _ _ () () =>
+        (OracleComp.IsCostBounded.pure _ 0 : ProbOracleComp.IsQueryBounded _ _))
+      (fun _ _ _ hw => hw)
+    simpa only [zero_add, max_eq_left (Nat.zero_le 1), Nat.cast_one, one_mul] using h
+  refine ⟨hUpper, Game.IndistinguishableWithin.not_of_lt (Resource := ℕ) 0 2
+    ⟨{1}, twoParty0Env, []⟩ (twoParty0Env_extBounded 0 []) ?_⟩
+  change ((1 / 4 : ℝ≥0) : ℝ) < _
+  rw [closeTo_exec_twoParty0]
+  norm_num
+
+private theorem adv_oneAdvEnv_advantage :
+    Game.advantage
+      (ucGame zeroProto idleAdv ⟨{1}, oneAdvEnv, []⟩ 0)
+      (ucGame zeroProto flipAdv ⟨{1}, oneAdvEnv, []⟩ 0) = (1 / 4 : ℝ≥0) := by
+  have hI : ucGame zeroProto idleAdv ⟨{1}, oneAdvEnv, []⟩ 0 = PMF.pure false := by
+    let s₀ : (execMachine zeroProto idleAdv 0 {1}).State := ((), ())
+    have hinit : (execMachine zeroProto idleAdv 0 {1}).init.eval = PMF.pure s₀ := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        zeroProto, idleAdv, s₀]
+      uc_norm
+    rw [ucGame, exec_eval_of_init_pure_state zeroProto idleAdv {1} oneAdvEnv 0 [] s₀ hinit]
+    dsimp only [oneAdvEnv, queryAdv]
+    have hinr : ∀ s : (execMachine zeroProto idleAdv 0 {1}).State,
+        Machine.closeEval (((execMachine zeroProto idleAdv 0 {1}).handle (.inr ())).run s) =
+          PMF.pure (false, s) := fun s => by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        idleAdv, zeroProto, liftNet, StateT.run]
+      uc_norm
+    rw [ProbOracleComp.runWith_query]
+    uc_norm [hinr]
+  have hF : ucGame zeroProto flipAdv ⟨{1}, oneAdvEnv, []⟩ 0 = flip4Coin.eval := by
+    let s₀ : (execMachine zeroProto flipAdv 0 {1}).State := ((), ())
+    have hinit : (execMachine zeroProto flipAdv 0 {1}).init.eval = PMF.pure s₀ := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        zeroProto, flipAdv, s₀]
+      uc_norm
+    rw [ucGame, exec_eval_of_init_pure_state zeroProto flipAdv {1} oneAdvEnv 0 [] s₀ hinit]
+    dsimp only [oneAdvEnv, queryAdv]
+    have hinr : ∀ s : (execMachine zeroProto flipAdv 0 {1}).State,
+        Machine.closeEval (((execMachine zeroProto flipAdv 0 {1}).handle (.inr ())).run s) =
+          flip4Coin.eval.map fun b => (b, s) := fun s => by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        flipAdv, zeroProto, liftNet, StateT.run]
+      uc_norm
+    rw [ProbOracleComp.runWith_query]
+    uc_norm [hinr]
+    exact PMF.map_id _
+  rw [hI, hF, Game.advantage_pure_false_left, Game.succProbability, flip4Coin_eval_true,
+    ENNReal.toNNReal_coe]
+
+/-- `{Resource : Type*}`-polymorphic UC adversary transfer
+`ucGame_indistinguishableWithin_of_adversary_closeTo`: adversary error `(qAdv : ℝ≥0) * (1 / 4)`
+charges `.inr` queries only, leaving `threeParty0Env` (`3` `.inl` party queries, `qAdv = 0`) at `0`
+advantage while `oneAdvEnv` (`qAdv = 1`) achieves `1 / 4`, refuting `1 / 8` via
+`Game.IndistinguishableWithin.not_of_lt`. -/
+example :
+    Game.IndistinguishableWithin (ucGame zeroProto idleAdv) (ucGame zeroProto flipAdv)
+        (fun κ qAdv test => OracleComp.IsCostBounded
+          (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
+          (test.env κ test.aux) qAdv)
+        (fun _ (qAdv : ℕ) => (qAdv : ℝ≥0) * (1 / 4)) ∧
+      Game.advantage
+        (ucGame zeroProto idleAdv ⟨{1}, threeParty0Env, []⟩ 0)
+        (ucGame zeroProto flipAdv ⟨{1}, threeParty0Env, []⟩ 0) = 0 ∧
+      ¬ Game.IndistinguishableWithin (ucGame zeroProto idleAdv) (ucGame zeroProto flipAdv)
+        (fun κ qAdv test => OracleComp.IsCostBounded
+          (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
+          (test.env κ test.aux) qAdv)
+        (fun _ (_ : ℕ) => (1 / 8 : ℝ≥0)) := by
+  have hUpper :
+      Game.IndistinguishableWithin (ucGame zeroProto idleAdv) (ucGame zeroProto flipAdv)
+        (fun κ qAdv test => OracleComp.IsCostBounded
+          (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
+          (test.env κ test.aux) qAdv)
+        (fun _ (qAdv : ℕ) => (qAdv : ℝ≥0) * (1 / 4)) := by
+    have h := ucGame_indistinguishableWithin_of_adversary_closeTo (Resource := ℕ)
+      (π := zeroProto) (A₁ := idleAdv) (A₂ := flipAdv)
+      (Within := fun κ qAdv test => OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
+        (test.env κ test.aux) qAdv)
+      (qAdv := fun _ qAdv => qAdv) (δA := fun _ => 0) (εA := fun _ => 1 / 4)
+      (fun _ _ => _root_.id)
+      (fun _ _ => by uc_norm [idleAdv, flipAdv]; exact CloseTo.refl _)
+      (fun _ _ {σ} O a sA sσ => flipAdv_step_closeTo O a sA sσ)
+      (fun _ _ _ hw => hw)
+    simpa only [zero_add] using h
+  have hZero :
+      Game.advantage
+        (ucGame zeroProto idleAdv ⟨{1}, threeParty0Env, []⟩ 0)
+        (ucGame zeroProto flipAdv ⟨{1}, threeParty0Env, []⟩ 0) = 0 := by
+    have hle := hUpper 0 0 ⟨{1}, threeParty0Env, []⟩ (threeParty0Env_advCostZero 0 [])
+    simp only [CharP.cast_eq_zero, zero_mul] at hle
+    exact le_antisymm hle zero_le
+  refine ⟨hUpper, hZero, Game.IndistinguishableWithin.not_of_lt (Resource := ℕ) 0 1
+    ⟨{1}, oneAdvEnv, []⟩ (oneAdvEnv_bounds 0 []).2 ?_⟩
+  change ((1 / 8 : ℝ≥0) : ℝ) < _
+  rw [adv_oneAdvEnv_advantage]
+  norm_num
+
+end HybridExecTransfersAndSharpness
 
 end CslibFrontierTests.Crypto.ConcreteUcExecution
