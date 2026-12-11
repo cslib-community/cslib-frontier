@@ -877,7 +877,7 @@ private theorem step_mul_exitPartialSum_le_lt (P : MarkovChain S) (B : Set S)
     (hzB : z ∈ B) (hyR : (k : ℕ∞) ≤ radius cost B y) (s : ℕ) :
     P y z * exitPartialSum P B w s z ≤
       ENNReal.ofReal (b₀ * (1 + ∑ d' ∈ range k, M d') * ε ^ k) := by
-  have hkd_lt : k - d < k := Nat.sub_lt (hd_pos.trans_lt hdk) hd_pos
+  have hkd_lt : k - d < k := Nat.sub_lt (Nat.zero_lt_one.trans (hd_pos.trans_lt hdk)) hd_pos
   have hzR : ((k - d : ℕ) : ℕ∞) ≤ radius cost B z := by
     have htri := radius_le_cost_add_radius cost B y z
     rw [hd_eq] at htri
