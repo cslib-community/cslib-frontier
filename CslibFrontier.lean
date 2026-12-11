@@ -6228,6 +6228,7 @@ public import CslibFrontier.Foundations.Data.List.BalancedFold
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Pieces.Program
 public import CslibFrontier.GameTheory.UtilityGame.Basic
 public import CslibFrontier.Computability.Communication.TopDown.Parity
+public import CslibFrontier.DataStructure.ApproximateMembership.BloomFilter
 public import CslibFrontier.Computability.Circuit.Arithmetic.Parameterized.Collapse
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.EvalCompound
 public import CslibFrontier.Computability.Complexity.Problems.BalancedFormula

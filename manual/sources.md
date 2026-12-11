@@ -1965,6 +1965,15 @@ Elizabeth Borowsky and Eli Gafni.
 *Proceedings of the Sixteenth Annual ACM Symposium on Principles of Distributed Computing (PODC 1997)*, 189–198, 1997. https://doi.org/10.1145/259380.259439 ; author-hosted PostScript https://web.cs.ucla.edu/~eli/eli/podc2col.ps . Inspected the 10-page author-hosted PostScript (SHA-256 `405f4c23f7912550cd304009f69262ddede4b333e323165880abc3fe9aafc325`; proceedings pagination 189–198 taken from the bibliographic record) on 2026-11-22 UTC: Section 3.4 ("Immediate Snapshot Model", PS p. 5, ordered-partition `WriteRead` schedules), Section 3.5 ("Iterated Immediate Snapshot Model", PS pp. 5–6, one-shot immediate snapshot conditions 1–3 of self-inclusion, containment, and immediacy, and the iterated full-information view recurrence), and Section 3.6 ("Characterization of the b-shot Iterated Immediate Full-Information Protocol", PS p. 6, Lemmas 3.2–3.3 and Proposition 3.1).
 Cited by [SetAgreement/ImmediateSnapshot.lean](../CslibFrontier/Computability/Distributed/SetAgreement/ImmediateSnapshot.lean) and [SetAgreement/Impossibility.lean](../CslibFrontier/Computability/Distributed/SetAgreement/Impossibility.lean); Section 4's emulation of atomic snapshot memory by iterated immediate snapshot memory remains open in [#7504](https://github.com/cslib-community/cslib-frontier/issues/7504).
 
+<a id="boseetal2008"></a>
+## boseetal2008
+
+Prosenjit Bose, Hua Guo, Evangelos Kranakis, Anil Maheshwari, Pat Morin, Jason Morrison, Michiel Smid and Yihui Tang.
+"On the false-positive rate of Bloom filters."
+*Information Processing Letters* 108(4), 210–213, 2008 (bibliography key `BoseEtAl2008`). https://doi.org/10.1016/j.ipl.2008.05.018 ; author-hosted preprint https://cglab.ca/~morin/publications/ds/bloom-submitted.pdf (6 pp., SHA-256 `20228d9c1658918dfe98810158c598f894debaaab46ab8fa2bc4443ab6d954cb`).
+Checked firsthand against the preprint on 2026-12-11 UTC: Section 1 (preprint pp. 1–2) states Bloom's formula `p_k = (1 - (1 - 1/m)^(kn))^k`, the counterexample `n = 1`, `k = 2`, `m = 2` with false-positive rate `5/8` against `p_k = 9/16`, and contribution 3 (for every `k ≥ 2`, `p_k` is a strict lower bound on the false-positive rate); published pagination was taken from the bibliographic record.
+Cited by [ApproximateMembership/BloomFilter.lean](../CslibFrontier/DataStructure/ApproximateMembership/BloomFilter.lean) for the Section 1 counterexample (`BloomFilter.textbook_lt_fp_prob`); the general strict lower bound (contribution 3) is not formalized.
+
 <a id="bouillaguetetal25"></a>
 ## bouillaguetetal25
 
