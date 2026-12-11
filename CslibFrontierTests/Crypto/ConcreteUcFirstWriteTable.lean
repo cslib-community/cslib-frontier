@@ -143,6 +143,12 @@ example {Resource : Type*} {ε : ℝ≥0} (hε : ε < 1)
         (dummyAdversary 2 _ _) [])
       (fwtKeyIsoGame false [false] [true] [false] true ({0} : Finset (Fin 2))
         (dummyAdversary 2 _ _) [])
+      Game.WithinQueries (fun _ _ => ε) ∧
+    ¬ Game.IndistinguishableWithin
+      (fwtKeyIsoGame false [false] [true] [false] false ({0} : Finset (Fin 2))
+        (dummyAdversary 2 _ _) [])
+      (fwtKeyIsoGame false [false] [true] [false] true ({0} : Finset (Fin 2))
+        (dummyAdversary 2 _ _) [])
       Within (fun _ _ => ε) := by
   have heval0 : fwtKeyIsoGame true [false] [true] [false] false ({0} : Finset (Fin 2))
       (dummyAdversary 2 _ _) [] (fwtReadKeyAttack 2 [false] [false]) 0 = PMF.pure false := by
@@ -150,12 +156,15 @@ example {Resource : Type*} {ε : ℝ≥0} (hε : ε < 1)
     uc_norm [fwtReadKeyAttack, queryAdv, corruptRouter, routeNet, IdealFunctionality.toProtocol,
       fwtPreloaded, StateT.run, FwtState.maskedStep]
     simp
+  have hadv := lt_of_lt_of_eq hε
+    (@advantage_fwtReadKeyAttack_eq_one 2 ({0} : Finset (Fin 2)) [false] [true] [false]
+      (by decide) [] 0).symm
   exact ⟨heval0, (fwtKeyIsoGame_eq [false] [true] [false] ({0} : Finset (Fin 2))
       (dummyAdversary 2 _ _) [] (fwtReadKeyAttack 2 [false] [false]) 0).symm.trans heval0,
     fwtKeyIso_indistinguishableWithin [false] [true] [false] _ _ [] Within,
-    Game.IndistinguishableWithin.not_of_lt 0 r (fwtReadKeyAttack 2 [false] [false]) hw
-      (lt_of_lt_of_eq hε
-        (advantage_fwtReadKeyAttack_eq_one 2 ({0} : Finset (Fin 2)) (by decide) [] 0).symm)⟩
+    Game.IndistinguishableWithin.not_of_lt 0 1 (fwtReadKeyAttack 2 [false] [false])
+      (fwtReadKeyAttack_isQueryBounded 2 [false] [false] 0 []) hadv,
+    Game.IndistinguishableWithin.not_of_lt 0 r (fwtReadKeyAttack 2 [false] [false]) hw hadv⟩
 
 -- 5. Sharp `q ≤ 1` vs. `q = 2` mode threshold
 example {Resource : Type*} {ε : ℝ≥0} (hε : ε < 1)
