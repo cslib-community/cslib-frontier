@@ -23,8 +23,8 @@ Supplement to [AGENTS.md](../../../AGENTS.md), [policy/taste.md](../../../policy
   ([Realize](../../Tactic/Realize.lean), [BoundedTactic](Realization/BoundedTactic.lean),
   [RealizeRand](../../Tactic/RealizeRand.lean)). Reserve raw `Code B r` with manual `Fin r`
   registers for compiler/simulation internals or single-leaf bit-parallel kernels.
-- **No parallel machine forks:** [CostedIR/WordRAM/Realize](../../Computability/CostedIR/WordRAM/Realize.lean)
-  is scoped to persistent-map reductions; ordinary Word-RAM code uses `Memory.Prog` + `Realization`.
+- **No parallel machine forks:** [CostedIR/WordRAM/Realize](../CostedIR/WordRAM/Realize.lean) is
+  scoped to `CostedIR` compilation; ordinary Word-RAM code uses `Memory.Prog` + `Realization`.
   Avoid new [MemoryWindow](MemoryWindow.lean) clients when a runtime base parameter suffices, and
   do not add unbridged Word-RAM variants without a zero-overhead bridge to `Cslib.WordRAM`.
 - **Tactics:** Reuse `fits` ([Fits](../../Tactic/Fits.lean)), `wram_omega`
@@ -33,11 +33,13 @@ Supplement to [AGENTS.md](../../../AGENTS.md), [policy/taste.md](../../../policy
   ([UpdateSimp](../../Tactic/UpdateSimp.lean)), and `wram_exec`. Never put `[simp]` on step
   functions.
 
-## High-Fan-In Hubs (>800 importers)
+## High-Fan-In Hubs
 
-[Basis](Basis.lean), [Defs](Defs.lean), [Structured](Structured.lean), [Notation](Notation.lean),
-[SymbolicExec](SymbolicExec.lean), [Allocation](Allocation.lean),
-[RegisterFrame](RegisterFrame.lean), [Time](Time.lean), [Compile](Compile.lean),
-[Heap](Heap.lean), [GhostLoop](GhostLoop.lean), [MapOp](MapOp.lean), [Call](Call.lean), and
-[Trace](Trace.lean) ([check_hub_impact.py](../../../scripts/check_hub_impact.py)). Put new lemmas
-in leaves and demote proof-only `public import`s to plain `import`.
+High-fan-in hubs include [Basis](Basis.lean), [Defs](Defs.lean), [Structured](Structured.lean),
+[Notation/Init](Notation/Init.lean), [Notation](Notation.lean), [Allocation](Allocation.lean),
+[Time](Time.lean), [Compile](Compile.lean), [Heap](Heap.lean),
+[RegisterFrame](RegisterFrame.lean), [MapOp](MapOp.lean), [Trace](Trace.lean),
+[Dynamic](Dynamic.lean), [Subroutine](Subroutine.lean), [ListArray](ListArray.lean),
+[GhostLoop](GhostLoop.lean), and [SymbolicExec](SymbolicExec.lean) (check live fan-out with
+[check_hub_impact.py](../../../scripts/check_hub_impact.py)). Put new lemmas in leaves and demote
+proof-only `public import`s to plain `import`.
