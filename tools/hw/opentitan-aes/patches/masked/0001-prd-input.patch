@@ -1,0 +1,89 @@
+Author: Matthew Doty (patch written by a Claude Code agent session working for xcthulhu)
+Purpose: the masked AES cipher core takes its masking pseudo-random data (PRD) from an external
+source through a new input port `prd_masking_i` instead of the internal masking PRNG
+(`aes_prng_masking`, a Bivium instance). The update and reseed requests become output ports, the
+reseed acknowledgement an input port; the core's entropy interface and `force_masks_i` (an SCA
+test feature) are tied off. This is the "ideal randomness" interface of the cslib-frontier
+masking proofs (#10769); a separately keyed CTR_DRBG is to drive it later. In the unmasked
+configuration (`SecMasking = 0`) the new ports are unused.
+Modified from OpenTitan (Apache-2.0).
+
+--- a/hw/ip/aes/rtl/aes_cipher_core.sv
++++ b/hw/ip/aes/rtl/aes_cipher_core.sv
+@@ -1,4 +1,5 @@
+ // Copyright lowRISC contributors (OpenTitan project).
++// Modified by cslib-frontier contributors.
+ // Licensed under the Apache License, Version 2.0, see LICENSE for details.
+ // SPDX-License-Identifier: Apache-2.0
+ //
+@@ -141,6 +142,12 @@
+ 
+   // Masking PRNG
+   input  logic                        force_masks_i, // Useful for SCA only.
++
++  // Masking PRD from an external source (cslib-frontier patch: replaces the internal PRNG)
++  input  logic  [WidthPRDMasking-1:0] prd_masking_i,
++  output logic                        prd_masking_upd_o,
++  output logic                        prd_masking_rsd_req_o,
++  input  logic                        prd_masking_rsd_ack_i,
+   output logic        [3:0][3:0][7:0] data_in_mask_o,
+   output logic                        entropy_req_o,
+   input  logic                        entropy_ack_i,
+@@ -282,6 +289,13 @@
+     assign unused_prd_masking_rsd_req = prd_masking_rsd_req;
+     assign prd_masking_rsd_ack        = 1'b0;
+ 
++    logic [WidthPRDMasking-1:0] unused_prd_masking_i;
++    logic                       unused_prd_masking_rsd_ack_i;
++    assign unused_prd_masking_i         = prd_masking_i;
++    assign unused_prd_masking_rsd_ack_i = prd_masking_rsd_ack_i;
++    assign prd_masking_upd_o            = 1'b0;
++    assign prd_masking_rsd_req_o        = 1'b0;
++
+     logic [3:0][3:0][7:0] unused_sb_out_mask;
+     assign unused_sb_out_mask = sb_out_mask;
+ 
+@@ -289,28 +303,21 @@
+     // The input mask is the mask share of the state.
+     assign sb_in_mask  = state_q[1];
+ 
+-    // The masking PRNG generates:
+-    // - the pseudo-random data (PRD) required by SubBytes,
+-    // - the PRD required by the key expand module (has 4 S-Boxes internally).
+-    aes_prng_masking #(
+-      .Width                ( WidthPRDMasking        ),
+-      .EntropyWidth         ( EntropyWidth           ),
+-      .SecAllowForcingMasks ( SecAllowForcingMasks   ),
+-      .SecSkipPRNGReseeding ( SecSkipPRNGReseeding   ),
+-      .RndCnstLfsrSeed      ( RndCnstMaskingLfsrSeed ),
+-      .RndCnstLfsrPerm      ( RndCnstMaskingLfsrPerm )
+-    ) u_aes_prng_masking (
+-      .clk_i         ( clk_i               ),
+-      .rst_ni        ( rst_ni              ),
+-      .force_masks_i ( force_masks_i       ),
+-      .data_update_i ( prd_masking_upd     ),
+-      .data_o        ( prd_masking         ),
+-      .reseed_req_i  ( prd_masking_rsd_req ),
+-      .reseed_ack_o  ( prd_masking_rsd_ack ),
+-      .entropy_req_o ( entropy_req_o       ),
+-      .entropy_ack_i ( entropy_ack_i       ),
+-      .entropy_i     ( entropy_i           )
+-    );
++    // The masking PRD comes from an external source through `prd_masking_i` (cslib-frontier
++    // patch): the update and reseed requests are forwarded, the entropy interface of the removed
++    // internal PRNG is tied off, and forcing the masks (an SCA test feature) is not available.
++    assign prd_masking           = prd_masking_i;
++    assign prd_masking_upd_o     = prd_masking_upd;
++    assign prd_masking_rsd_req_o = prd_masking_rsd_req;
++    assign prd_masking_rsd_ack   = prd_masking_rsd_ack_i;
++    assign entropy_req_o         = 1'b0;
++
++    logic                    unused_force_masks;
++    logic                    unused_entropy_ack;
++    logic [EntropyWidth-1:0] unused_entropy;
++    assign unused_force_masks = force_masks_i;
++    assign unused_entropy_ack = entropy_ack_i;
++    assign unused_entropy     = entropy_i;
+   end
+ 
+   // Extract randomness for key expand module and SubBytes.

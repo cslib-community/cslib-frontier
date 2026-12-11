@@ -1,0 +1,24 @@
+# Yosys script: map the masked AES cipher core `aes_cipher_core` (patch stack `masked`, converted
+# to Verilog by sv2v) to flip-flops on one clock and the gates of `Cslib.Digital.Netlist`, the
+# input of `netlist.py`. Every module is synthesized and mapped on its own (`keep_hierarchy`), so
+# that no optimization crosses a module boundary, in particular the share domains of the DOM
+# multipliers, the `prim_buf` barriers and the registers; the design is flattened only afterwards.
+# Parameters: DOM S-boxes and masking (the defaults), AES-128/256 (`AES192Enable = 0`), encryption
+# only (`CiphOpFwdOnly = 1`).
+read_verilog -sv aes_cipher_core.v
+chparam -set AES192Enable 0 -set CiphOpFwdOnly 1 aes_cipher_core
+hierarchy -top aes_cipher_core
+setattr -mod -set keep_hierarchy 1 *
+synth -top aes_cipher_core
+# asynchronous resets become synchronous, enables become logic: one clock, plain flip-flops
+async2sync
+dffunmap
+dfflegalize -cell $_DFF_P_ x
+abc -g AND,OR,XOR,XNOR
+opt_clean
+tee -o stat-modules.txt stat
+setattr -mod -unset keep_hierarchy *
+flatten
+opt_clean
+tee -o stat.txt stat
+write_json aes_cipher_core.json
