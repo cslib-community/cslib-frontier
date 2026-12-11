@@ -449,7 +449,7 @@ private lemma simplexUp_tie {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (j : ℕ) (
       rw [h1]; exact Equiv.symm_apply_apply σ.perm 0
     have hv2 : σ.perm.symm ⟨j + 1, hj⟩ ≠ 0 := fun h =>
       h2 (by rw [← h, Equiv.apply_symm_apply])
-    rw [hv1, (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm]
+    rw [hv1, (Equiv.symm_apply_eq (finRotate (m + 1))).mpr finRotate_last.symm]
     fin_index [coe_finRotate_symm_of_ne_zero hv2]
   · by_cases h2 : (⟨j + 1, hj⟩ : Fin (m + 1)) = σ.perm 0
     · simp only [Function.update_of_ne h1, h2, Function.update_self] at hEq
@@ -574,7 +574,7 @@ private lemma simplexUp_vertex {m N : ℕ} (σ : KuhnSimplex (m + 1) N)
     have hr1 : ¬ m < r.castSucc.val := by simp only [Fin.val_castSucc]; have := r.isLt; omega
     have hr2 : (0 : ℕ) < r.succ.val := Nat.succ_pos _
     simp only [Function.update_self, Equiv.symm_apply_apply,
-      (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm, Fin.val_last,
+      (Equiv.symm_apply_eq (finRotate (m + 1))).mpr finRotate_last.symm, Fin.val_last,
       Fin.val_zero, hr1, hr2, ↓reduceIte]
   · rw [Function.update_of_ne hj]
     have hpos : σ.perm.symm j ≠ 0 := fun h => hj (by rw [← h, Equiv.apply_symm_apply])
@@ -637,7 +637,7 @@ private lemma isInteriorFacet_across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k
       simp only [across, hk0, ↓reduceDIte, Cslib.Sperner.KuhnSimplex.mate_last]
       refine ⟨fun _ => ?_, fun h' => absurd h'.symm hl, fun h' => absurd rfl h'⟩
       simp only [simplexDown, Equiv.trans_apply,
-        (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm, Function.update_self]
+        (Equiv.symm_apply_eq (finRotate (m + 1))).mpr finRotate_last.symm, Function.update_self]
       have := σ.lt_N (σ.perm (Fin.last m))
       have := h.2.1 rfl
       omega
@@ -671,7 +671,7 @@ private lemma across_across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m
       apply KuhnSimplex.ext
       · funext j
         simp only [simplexUp, simplexDown, Equiv.trans_apply,
-          (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm,
+          (Equiv.symm_apply_eq (finRotate (m + 1))).mpr finRotate_last.symm,
           Function.update_self]
         by_cases hj : j = σ.perm (Fin.last m)
         · subst hj
