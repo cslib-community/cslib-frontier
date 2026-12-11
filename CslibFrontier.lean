@@ -4835,6 +4835,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
 public import CslibFrontier.Foundations.Quantum.ZeroBlockPullback
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.MAVerifier
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Variants
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SmithNormalForm
 public import CslibFrontier.Computability.Circuit.Boolean.Broadcast
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg
