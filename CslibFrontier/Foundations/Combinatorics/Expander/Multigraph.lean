@@ -142,12 +142,19 @@ theorem edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le {k : ℕ}
   exact_mod_cast hle
 
 omit [DecidableEq D] in
+/-- A rotation map of positive edge expansion has at least two vertices. -/
+theorem two_le_card_of_edgeExpansion_pos (hG : 0 < G.edgeExpansion) : 2 ≤ Fintype.card V :=
+  Fintype.one_lt_card_iff_nontrivial.mpr <|
+    not_subsingleton_iff_nontrivial.mp fun _ => hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
+
+omit [DecidableEq D] in
 /-- A rotation map of positive edge expansion is connected. -/
 theorem connected_toSimpleGraph_of_edgeExpansion_pos (hG : 0 < G.edgeExpansion) :
     G.toSimpleGraph.Connected := by
   classical
-  have : Nontrivial V := not_subsingleton_iff_nontrivial.1 fun _ =>
-    hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
+  have hV : 0 < Fintype.card V :=
+    lt_of_lt_of_le (by decide) (G.two_le_card_of_edgeExpansion_pos hG)
+  have : Nonempty V := Fintype.card_pos_iff.mp hV
   rw [← toSimpleGraph_edgeEnds]
   refine (Multigraph.connected_toSimpleGraph_iff _).2 ⟨inferInstance, fun S hS hSu => ?_⟩
   rw [← card_pos, card_edgeCut_edgeEnds, ← Nat.cast_pos (α := ℝ)]

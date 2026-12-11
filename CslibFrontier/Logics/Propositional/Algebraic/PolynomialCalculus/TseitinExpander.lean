@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Tseitin formulas on expanders need polynomial calculus refutations of linear degree
@@ -75,14 +75,11 @@ theorem edgeExpansion_mul_card_div_six_le_of_pc_refutableInDegree {K : Type*} [F
     G.edgeExpansion * Fintype.card V / 6 ≤ d := by
   have hc := G.connected_toSimpleGraph_of_edgeExpansion_pos hG
   rw [← G.toSimpleGraph_edgeEnds] at hc
-  have hV : Nontrivial V := by_contra fun hV => by
-    have := not_nontrivial_iff_subsingleton.mp hV
-    exact hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
-  have hcut := minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hc Fintype.one_lt_card h
+  have hcut := minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hc
+    (G.two_le_card_of_edgeExpansion_pos hG) h
   have he := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le (k := 2 * d)
     (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hcut)
-  push_cast at he
-  linarith
+  cast_linarith
 
 end Tseitin
 

@@ -810,11 +810,8 @@ theorem edgeExpansion_mul_card_div_three_add_two_le_of_pcr_refutableInSpace
     G.edgeExpansion * Fintype.card V / 3 + 2 ≤ (s : ℝ) ^ 2 + 2 * s + Fintype.card D := by
   have hc : (Multigraph.toSimpleGraph G.edgeEnds).Connected :=
     G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hG
-  have hV : Nontrivial V := by_contra fun hV => by
-    have := not_nontrivial_iff_subsingleton.mp hV
-    exact hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
   have he := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le
-    (minBalancedCut_le_of_pcr_refutableInSpace hc Fintype.one_lt_card
+    (minBalancedCut_le_of_pcr_refutableInSpace hc (G.two_le_card_of_edgeExpansion_pos hG)
       G.card_incidence_edgeEnds_le h)
   have hs1 : 1 ≤ s := h.one_le
   have hsq : 1 ≤ s ^ 2 := by nlinarith

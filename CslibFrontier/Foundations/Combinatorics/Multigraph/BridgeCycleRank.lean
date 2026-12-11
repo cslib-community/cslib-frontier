@@ -561,13 +561,14 @@ theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V}
       rw [hrk, ← hcs, ih]
 
 omit [DecidableEq E] in
-/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` and `2 ≤ |V|`, then
-`graphWithout ends F` has a connected component containing strictly more than `2 |V| / 3` vertices
-(so every other component has strictly fewer than `|V| / 3` vertices). -/
-theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fintype.card V)
+/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` on a nonempty finite
+multigraph, then `graphWithout ends F` has a connected component containing strictly more than
+`2 |V| / 3` vertices (so every other component has strictly fewer than `|V| / 3` vertices). -/
+theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} [Nonempty V]
     (hF : (F.card : ℕ∞) < minBalancedCut ends) :
     ∃ v₀ : V, 2 * Fintype.card V < 3 * (compOf ends F v₀).card := by
   classical
+  have hV : 0 < Fintype.card V := Fintype.card_pos
   let comps := components ends F
   have hcomps_disj : (comps : Set (Finset V)).PairwiseDisjoint id := fun _ h₁ _ h₂ hne => by
     obtain ⟨u, _, rfl⟩ := mem_image.1 h₁
@@ -615,7 +616,6 @@ theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fin
       exact absurd (hcut.trans (ENat.natCast_le_natCast.mpr hsub)) hF.not_ge
   obtain ⟨v₀, hv₀⟩ := hbig
   refine ⟨v₀, ?_⟩
-  have : Nonempty V := ⟨v₀⟩
   have hScard := card_compl_add_card (compOf ends F v₀)
   have hScut : ((edgeCut ends (compOf ends F v₀)ᶜ).card : ℕ∞) < minBalancedCut ends :=
     (edgeCut_compl ends _).symm ▸

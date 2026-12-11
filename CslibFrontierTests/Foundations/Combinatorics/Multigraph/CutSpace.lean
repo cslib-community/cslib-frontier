@@ -122,8 +122,11 @@ example :
   · refine le_antisymm ?_ bot_le
     exact (Multigraph.minBalancedCut_le_card_edgeCut _ (S := {0}) (by decide) (by decide)
       (by decide)).trans_eq (by simp [Finset.eq_empty_of_isEmpty])
-  · rw [(Multigraph.minBalancedCut_eq_top_iff _).2 (by decide)]
-    exact le_top
+  · refine (Multigraph.le_minBalancedCut_iff _).2 fun S hSne h1 h2 => ?_
+    have hcard : #S ≤ 1 := (Finset.card_le_univ S).trans_eq (Fintype.card_fin 1)
+    have hpos : 0 < #S := hSne.card_pos
+    rw [Fintype.card_fin] at h2
+    omega
 
 end CslibFrontierTests.Foundations.Multigraph.CutSpace
 

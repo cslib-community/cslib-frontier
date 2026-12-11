@@ -69,13 +69,10 @@ theorem edgeExpansion_mul_card_div_three_le_of_sos_refutableInDegree {R : Type*}
     [LinearOrder R] [IsStrictOrderedRing R] (hG : 0 < G.edgeExpansion) {χ : V → Bool} {d : ℕ}
     (h : SOS.RefutableInDegree ((ParitySystem.tseitin G.edgeEnds χ).toPolys R) d) :
     G.edgeExpansion * Fintype.card V / 3 ≤ d := by
-  have hV : Nontrivial V := by_contra fun hV => by
-    have := not_nontrivial_iff_subsingleton.mp hV
-    exact hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
   exact G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le <|
     minBalancedCut_le_of_sos_refutableInDegree
       (G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hG)
-      Fintype.one_lt_card h
+      (G.two_le_card_of_edgeExpansion_pos hG) h
 
 end Tseitin
 

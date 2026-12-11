@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 A rotation map `G` (`Cslib.RotationMap`) is a multigraph with an edge for each pair of a dart and
 its reversal (`Cslib.RotationMap.edgeEnds`), and its edge expansion `h(G)` bounds the expansion
 `e(G)` of Ben-Sasson and Wigderson: `h(G) |V| / 3 ≤ e(G)`
-(`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_minBalancedCut`). If `h(G) > 0`, the
+(`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le`). If `h(G) > 0`, the
 multigraph is connected, and Tseitin formulas on it need resolution refutations of width at least
 `h(G) |V| / 3` (`Cslib.Logic.PL.Tseitin.edgeExpansion_mul_card_div_three_le_of_refutableInWidth`)
 and, when `|D| + 2 ≤ h(G) |V| / 3`, of at least `exp ((h(G) |V| / 3 - |D| - 2)² / (8 |V| |D|))`
@@ -70,10 +70,8 @@ theorem edgeExpansion_mul_card_div_three_le_of_refutableInWidth (hG : 0 < G.edge
     G.edgeExpansion * Fintype.card V / 3 ≤ w := by
   have hc := G.connected_toSimpleGraph_of_edgeExpansion_pos hG
   rw [← G.toSimpleGraph_edgeEnds] at hc
-  have hV : 2 ≤ Fintype.card V := Fintype.one_lt_card_iff_nontrivial.mpr <|
-    not_subsingleton_iff_nontrivial.mp fun _ => hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
   exact G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le
-    (minBalancedCut_le_of_refutableInWidth hc hV h)
+    (minBalancedCut_le_of_refutableInWidth hc (G.two_le_card_of_edgeExpansion_pos hG) h)
 
 /-- **The size lower bound for Tseitin formulas on rotation maps**
 [Ben-Sasson and Wigderson, Corollary 3.6][BenSassonWigderson2001]: if
@@ -89,8 +87,7 @@ theorem exp_edgeExpansion_le_of_refutableInSize
     linarith [(Fintype.card D).cast_nonneg (α := ℝ)]
   have hc := G.connected_toSimpleGraph_of_edgeExpansion_pos hh
   rw [← G.toSimpleGraph_edgeEnds] at hc
-  have hV : 2 ≤ Fintype.card V := Fintype.one_lt_card_iff_nontrivial.mpr <|
-    not_subsingleton_iff_nontrivial.mp fun _ => hh.ne' G.edgeExpansion_eq_zero_of_subsingleton
+  have hV := G.two_le_card_of_edgeExpansion_pos hh
   obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut G.edgeEnds hV
   have he := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le hS.ge
   have hke : Fintype.card D + 2 ≤ #(Multigraph.edgeCut G.edgeEnds S) := by

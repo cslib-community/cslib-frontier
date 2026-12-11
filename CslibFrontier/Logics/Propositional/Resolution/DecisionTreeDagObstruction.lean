@@ -250,7 +250,7 @@ private theorem smallCompParity_restrict {χ : V → Bool} {k : ℕ} {σ : E →
 variable [DecidableEq E]
 
 private theorem smallCompParity_extend {χ : V → Bool} {k : ℕ} {σ : E → Bool} {D : Finset E}
-    (hV : 2 ≤ Fintype.card V) (hk : (k : ℕ∞) < Multigraph.minBalancedCut ends)
+    (hk : (k : ℕ∞) < Multigraph.minBalancedCut ends)
     (h : smallCompParity ends χ k σ D) (hlt : #D < k) (e : E) :
     ∃ τ : E → Bool, (∀ e' ∈ D, τ e' = σ e') ∧ smallCompParity ends χ k τ (insert e D) := by
   by_cases heD : e ∈ D
@@ -267,7 +267,8 @@ private theorem smallCompParity_extend {χ : V → Bool} {k : ℕ} {σ : E → B
         Fintype.card V < 2 * #(Multigraph.compOf ends (insert e D) b)) := by
     by_cases hK : 2 * #(Multigraph.compOf ends D x) ≤ Fintype.card V
     · exact ⟨x, y, he, hreach, Or.inl hK⟩
-    · obtain ⟨v₀, hv₀⟩ := Multigraph.exists_giant_compOf ends hV
+    · have : Nonempty V := ⟨x⟩
+      obtain ⟨v₀, hv₀⟩ := Multigraph.exists_giant_compOf ends
         (lt_of_le_of_lt (ENat.natCast_le_natCast.mpr ((card_insert_le e D).trans (by omega))) hk)
       have hv₀K : v₀ ∈ Multigraph.compOf ends D x := by_contra fun hnot => by
         have hdisjK := (Multigraph.compOf_eq_or_disjoint ends D v₀ x).resolve_left fun heq =>
@@ -359,7 +360,7 @@ def duplicatorStrategyOfLtMinBalancedCut {χ : V → Bool} {k : ℕ}
     omega⟩
   card_le h := h.1
   restrict h hsub := smallCompParity_restrict ends h hsub
-  extend h hlt e := smallCompParity_extend ends hV hk h hlt e
+  extend h hlt e := smallCompParity_extend ends hk h hlt e
   not_falsifies h _ hc := smallCompParity_not_falsifies ends hV h hc
 
 /-- **Semantic decision-tree refutation width obstruction for multigraph Tseitin formulas:**
