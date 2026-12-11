@@ -231,7 +231,10 @@ example :
         Game.succProbability (rsaRandomTargetCmaGame gen idRandomTargetForger n)) ∧
     Game.succProbability (rsaRandomTargetCmaGame constGen33 idRandomTargetForger 0) = 3 / 11 ∧
     Game.succProbability (rsaInversionGame constGen33
-      (zeroQueryRandomTargetToRSAInverter idRandomTargetForger) 0) = 3 / 11 := by
+      (zeroQueryRandomTargetToRSAInverter idRandomTargetForger) 0) = 3 / 11 ∧
+    Game.succProbability (rsaRandomTargetCmaGame constGen33 idRandomTargetForger 0) ≤
+      Game.succProbability (rsaInversionGame constGen33
+        (zeroQueryRandomTargetToRSAInverter idRandomTargetForger) 0) := by
   have hpptRun : IsPPTOn encRSAInput encNat fun x =>
       (idRandomTargetForger x.secParam x.publicKey x.challenge).run fun _ => pure 0 := by
     simpa [idRandomTargetForger] using
@@ -257,7 +260,9 @@ example :
   refine ⟨isPPT_zeroQueryRandomTargetToRSAInverter idRandomTargetForger hpptRun,
     fun _ hRSA => RSAOneWay.negligible_rsaRandomTargetCmaGame_of_isQueryBounded_zero hRSA
       idRandomTargetForger hzero hpptRun,
-    hprob _ ?_, hprob _ ?_⟩
+    hprob _ ?_, hprob _ ?_,
+    succProbability_rsaRandomTargetCmaGame_le_of_isQueryBounded_zero constGen33
+      idRandomTargetForger 0 (hzero 0)⟩
   · simpa [rsaRandomTargetCmaGame, constGen33, idRandomTargetForger, unhashedRSASignature,
       rsaSignature, rsa33, RSADesc.modulus, rsaEval, freshMessage, ProbOracleComp.runLogWith,
       ProbOracleComp.runState, PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype,

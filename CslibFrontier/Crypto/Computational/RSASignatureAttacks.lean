@@ -204,11 +204,12 @@ theorem isQueryBounded_unhashedRSAUniversalForger (pk : RSAPublicKey) (m : Fin p
 /-- Every logged output pair of `unhashedRSAUniversalForger desc.publicKey m₀ pick` returns target
 message `m₀`. -/
 theorem fst_mem_support_runLogWith_unhashedRSAUniversalForger (desc : RSADesc)
-    (m₀ : Fin desc.modulus) (pick : ProbComp ℕ)
-    {out : (Fin desc.modulus × ℕ) × List (Fin desc.modulus × ℕ)}
-    (hout : out ∈ (ProbComp.eval ((unhashedRSAUniversalForger desc.publicKey m₀ pick).runLogWith
-      (Signer.ofSign (unhashedRSASignature desc).sign desc))).support) :
-    out.1.1 = m₀ := by
+    (m₀ : Fin desc.modulus) (pick : ProbComp ℕ) {m : Fin desc.modulus} {σ : ℕ}
+    {log : List (Fin desc.modulus × ℕ)}
+    (hout : ((m, σ), log) ∈
+      (ProbComp.eval ((unhashedRSAUniversalForger desc.publicKey m₀ pick).runLogWith
+        (Signer.ofSign (unhashedRSASignature desc).sign desc))).support) :
+    m = m₀ := by
   unfold unhashedRSAUniversalForger at hout
   split_ifs at hout
   · simp only [ProbOracleComp.runLogWith, ProbOracleComp.runState_bind,
