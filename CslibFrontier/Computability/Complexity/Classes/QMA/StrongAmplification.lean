@@ -68,8 +68,6 @@ from an arbitrary inverse-polynomial gap `c(n) - s(n) ≥ 1 / poly(n)` is not fo
 
 ## Main results
 
-* `Cslib.Quantum.UniformVerifierFamily.witnessLength_strongAmplify`: the witness length is
-  strictly preserved.
 * `Cslib.Quantum.UniformVerifierFamily.acceptProb_strongAmplify_le`,
   `Cslib.Quantum.UniformVerifierFamily.exists_one_sub_le_acceptProb_strongAmplify`: witness-
   preserving `(8 / 9) ^ r(n)` soundness and completeness amplification.

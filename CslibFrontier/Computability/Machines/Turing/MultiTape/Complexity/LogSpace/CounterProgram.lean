@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
@@ -200,14 +201,19 @@ open Instr
 
 variable (P : CounterProgram) (w : List Bool)
 
-/-- The configurations: a label and the values of the registers. -/
-abbrev Config : Type := ℕ × List ℕ
+/-- A configuration of a counter program: the current instruction label and register values. -/
+structure Config : Type where
+  /-- The label of the next instruction to execute. -/
+  label : ℕ
+  /-- The current values of the registers. -/
+  regs : List ℕ
+  deriving DecidableEq, Inhabited
 
 /-- The instruction at a label; outside the program, a halt with empty output. -/
 def instr (c : ℕ) : Instr := P.code.getD c (halt [])
 
 /-- The initial configuration: label `0`, all registers `0`. -/
-def init : Config := (0, List.replicate P.registers 0)
+def init : Config := ⟨0, List.replicate P.registers 0⟩
 
 /-- The label a read jumps to, given the bit read. -/
 def readLabel (onTrue onFalse onEnd : ℕ) : Option Bool → ℕ
@@ -226,10 +232,10 @@ def query (i : Instr) (regs : List ℕ) : ℕ :=
 /-- The configuration after an instruction, given the input bit read. -/
 def exec (i : Instr) (s : Config) (b : Option Bool) : Config :=
   match i with
-  | assign j e next => (next, s.2.set j (e.eval s.2))
-  | lt x y yes no => (if x.eval s.2 < y.eval s.2 then yes else no, s.2)
-  | read _ onTrue onFalse onEnd => (readLabel onTrue onFalse onEnd b, s.2)
-  | emit _ next => (next, s.2)
+  | assign j e next => ⟨next, s.regs.set j (e.eval s.regs)⟩
+  | lt x y yes no => ⟨if x.eval s.regs < y.eval s.regs then yes else no, s.regs⟩
+  | read _ onTrue onFalse onEnd => ⟨readLabel onTrue onFalse onEnd b, s.regs⟩
+  | emit _ next => ⟨next, s.regs⟩
   | halt _ => s
 
 /-- The bits an instruction emits. -/
@@ -250,19 +256,19 @@ def finish : Instr → List Bool
 end Instr
 
 /-- The position read in a configuration, or `0` if the instruction does not read. -/
-def query (s : Config) : ℕ := (P.instr s.1).query s.2
+def query (s : Config) : ℕ := (P.instr s.label).query s.regs
 
 /-- The configuration after the instruction at the current label, given the input bit read. -/
-def exec (s : Config) (b : Option Bool) : Config := (P.instr s.1).exec s b
+def exec (s : Config) (b : Option Bool) : Config := (P.instr s.label).exec s b
 
 /-- The bits emitted by the instruction at the current label. -/
-def emitted (s : Config) : List Bool := (P.instr s.1).emitted
+def emitted (s : Config) : List Bool := (P.instr s.label).emitted
 
 /-- Whether the instruction at the current label halts. -/
-def halted (s : Config) : Bool := (P.instr s.1).halts
+def halted (s : Config) : Bool := (P.instr s.label).halts
 
 /-- The final word of a halting configuration. -/
-def finish (s : Config) : List Bool := (P.instr s.1).finish
+def finish (s : Config) : List Bool := (P.instr s.label).finish
 
 /-- A counter program as a query machine. -/
 def toQueryMachine : QueryMachine Config where
@@ -285,25 +291,26 @@ theorem step_eq (s : Config) :
 theorem run_succ (t : ℕ) : P.run w (t + 1) = P.step w (P.run w t) :=
   QueryMachine.run_succ _ _ _
 
-theorem step_of_isStep {s : Config} (h : (P.instr s.1).IsStep) :
+theorem step_of_isStep {s : Config} (h : (P.instr s.label).IsStep) :
     P.step w s = P.exec s w[P.query s]? := by
   have : P.halted s = false := by
     unfold halted
     revert h
-    cases P.instr s.1 <;> simp [IsStep, Instr.halts]
+    cases P.instr s.label <;> simp [IsStep, Instr.halts]
   simp [step, QueryMachine.step, toQueryMachine, this, QueryMachine.read]
 
 theorem step_assign {s : Config} {i : ℕ} {e : Expr} {next : ℕ}
-    (h : P.instr s.1 = assign i e next) : P.step w s = (next, s.2.set i (e.eval s.2)) := by
+    (h : P.instr s.label = assign i e next) :
+    P.step w s = ⟨next, s.regs.set i (e.eval s.regs)⟩ := by
   rw [P.step_of_isStep w (by rw [h]; trivial), exec, h, Instr.exec]
 
-theorem step_lt {s : Config} {x y : Expr} {yes no : ℕ} (h : P.instr s.1 = lt x y yes no) :
-    P.step w s = (if x.eval s.2 < y.eval s.2 then yes else no, s.2) := by
+theorem step_lt {s : Config} {x y : Expr} {yes no : ℕ} (h : P.instr s.label = lt x y yes no) :
+    P.step w s = ⟨if x.eval s.regs < y.eval s.regs then yes else no, s.regs⟩ := by
   rw [P.step_of_isStep w (by rw [h]; trivial), exec, h, Instr.exec]
 
 theorem step_read {s : Config} {e : Expr} {onTrue onFalse onEnd : ℕ}
-    (h : P.instr s.1 = read e onTrue onFalse onEnd) :
-    P.step w s = (readLabel onTrue onFalse onEnd w[e.eval s.2]?, s.2) := by
+    (h : P.instr s.label = read e onTrue onFalse onEnd) :
+    P.step w s = ⟨readLabel onTrue onFalse onEnd w[e.eval s.regs]?, s.regs⟩ := by
   rw [P.step_of_isStep w (by rw [h]; trivial), exec, h, Instr.exec, query, h, Instr.query]
 
 /-! ### Reachability -/
@@ -346,28 +353,28 @@ theorem Reaches.mono {Q' : Config → Prop} (h : P.Reaches w Q s s') (hQ : ∀ s
 variable (P) in
 /-- The configurations at an assignment, a comparison or a read, with all registers at most
 `B`. -/
-def Running (B : ℕ) (s : Config) : Prop := (P.instr s.1).IsStep ∧ ∀ r ∈ s.2, r ≤ B
+def Running (B : ℕ) (s : Config) : Prop := (P.instr s.label).IsStep ∧ ∀ r ∈ s.regs, r ≤ B
 
 variable {B : ℕ} {regs : List ℕ}
 
 /-- Stepping through an assignment. -/
 theorem Reaches.assign {c i : ℕ} {e : Expr} {next : ℕ} (hc : P.instr c = .assign i e next)
-    (hB : ∀ r ∈ regs, r ≤ B) (h : P.Reaches w (P.Running B) (next, regs.set i (e.eval regs)) s') :
-    P.Reaches w (P.Running B) (c, regs) s' :=
+    (hB : ∀ r ∈ regs, r ≤ B) (h : P.Reaches w (P.Running B) ⟨next, regs.set i (e.eval regs)⟩ s') :
+    P.Reaches w (P.Running B) ⟨c, regs⟩ s' :=
   Reaches.head ⟨by rw [hc]; trivial, hB⟩ (by rwa [P.step_assign w hc])
 
 /-- Stepping through a comparison. -/
 theorem Reaches.lt {c : ℕ} {x y : Expr} {yes no : ℕ} (hc : P.instr c = .lt x y yes no)
     (hB : ∀ r ∈ regs, r ≤ B)
-    (h : P.Reaches w (P.Running B) (if x.eval regs < y.eval regs then yes else no, regs) s') :
-    P.Reaches w (P.Running B) (c, regs) s' :=
+    (h : P.Reaches w (P.Running B) ⟨if x.eval regs < y.eval regs then yes else no, regs⟩ s') :
+    P.Reaches w (P.Running B) ⟨c, regs⟩ s' :=
   Reaches.head ⟨by rw [hc]; trivial, hB⟩ (by rwa [P.step_lt w hc])
 
 /-- Stepping through a read. -/
 theorem Reaches.read {c : ℕ} {e : Expr} {onTrue onFalse onEnd : ℕ}
     (hc : P.instr c = .read e onTrue onFalse onEnd) (hB : ∀ r ∈ regs, r ≤ B)
-    (h : P.Reaches w (P.Running B) (readLabel onTrue onFalse onEnd w[e.eval regs]?, regs) s') :
-    P.Reaches w (P.Running B) (c, regs) s' :=
+    (h : P.Reaches w (P.Running B) ⟨readLabel onTrue onFalse onEnd w[e.eval regs]?, regs⟩ s') :
+    P.Reaches w (P.Running B) ⟨c, regs⟩ s' :=
   Reaches.head ⟨by rw [hc]; trivial, hB⟩ (by rwa [P.step_read w hc])
 
 /-! ### Placing code -/
@@ -459,77 +466,59 @@ namespace Simulation
 
 /-! The parts of the simulation of a counter program by a query machine. -/
 
-/-- The encoding of configurations: the label and the registers, in binary. -/
-abbrev encConfig : Config ↪ List Bool := encProd encNat (encList encNat)
+/-- The encoding of configurations: the label and the registers, in binary (`encProd encNat
+(encList encNat)`). -/
+enc_structure encConfig : Config where
+  label : encNat,
+  regs : (encList encNat)
 
 /-- The encoding of a configuration with the bit read. -/
 abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig
   (encSilentOption encBool)
 
-theorem evalConfig_inSpace (e : Expr) :
-    ComputableInSpace (fun s : Config => e.eval s.2) encConfig encNat
-      fun s => (encConfig s).length :=
-  budget_comp (e.eval_inSpace) (snd _ _) (.of_le fun s => by simp only [length_encProd]; omega)
-
-theorem fst_inSpace :
-    ComputableInSpace (fun x : Config × Option Bool => x.1) encConfigRead encConfig
-      fun x => (encConfigRead x).length := fst _ _
-
-theorem regs_inSpace :
-    ComputableInSpace (fun x : Config × Option Bool => x.1.2) encConfigRead
-      (encList encNat) fun x => (encConfigRead x).length :=
-  budget_comp_lin (snd _ _) (.refl _) fst_inSpace
-
-theorem evalConfigRead_inSpace (e : Expr) :
-    ComputableInSpace (fun x : Config × Option Bool => e.eval x.1.2) encConfigRead encNat
-      fun x => (encConfigRead x).length :=
-  budget_comp_linear e.eval_inSpace regs_inSpace
-
 theorem query_inSpace :
     ComputableInSpace P.query encConfig encNat fun s => (encConfig s).length :=
-  dispatch P.code (.halt []) (fun i s => i.query s.2)
+  dispatch P.code (.halt []) (fun i (s : Config) => i.query s.regs)
     (fun i => by
       cases i with
-      | read e => exact evalConfig_inSpace e
+      | read e =>
+        exact budget_comp_linear e.eval_inSpace (encConfig_regs_budget (budget_id (.refl _)))
       | _ => exact budget_const 0)
-    (fst _ _)
+    (encConfig_label_budget (budget_id (.refl _)))
 
 theorem halted_inSpace :
     ComputableInSpace P.halted encConfig encBool fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => i.halts)
-    (fun _ => budget_const _) (fst _ _)
+    (fun _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 theorem finish_inSpace :
     ComputableInSpace P.finish encConfig encBits fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => i.finish)
-    (fun _ => budget_const _) (fst _ _)
-
-theorem label_inSpace :
-    ComputableInSpace (fun x : Config × Option Bool => x.1.1) encConfigRead encNat
-      fun x => (encConfigRead x).length :=
-  budget_comp_lin (fst _ _) (.refl _) fst_inSpace
+    (fun _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 theorem emitted_inSpace :
     ComputableInSpace (fun x : Config × Option Bool => P.emitted x.1) encConfigRead
       encBits fun x => (encConfigRead x).length :=
   dispatch P.code (.halt []) (fun i _ => i.emitted)
-    (fun _ => budget_const _) label_inSpace
+    (fun _ => budget_const _) (encConfig_label_budget (fst _ _))
 
 theorem exec_inSpace :
     ComputableInSpace (fun x : Config × Option Bool => P.exec x.1 x.2) encConfigRead
       encConfig fun x => (encConfigRead x).length := by
-  refine dispatch P.code (.halt []) (fun i x => i.exec x.1 x.2) (fun i => ?_) label_inSpace
+  refine dispatch P.code (.halt []) (fun i x => i.exec x.1 x.2) (fun i => ?_)
+    (encConfig_label_budget (fst _ _))
+  have hregs := encConfig_regs_budget (fst encConfig (encSilentOption encBool))
   cases i with
   | assign j e next =>
-    exact budget_prod (budget_const next)
-      (budget_set regs_inSpace (budget_const j) (evalConfigRead_inSpace e))
+    have := budget_comp_linear e.eval_inSpace hregs
+    space [Instr.exec]
   | lt x y yes no =>
-    have := evalConfigRead_inSpace x
-    have := evalConfigRead_inSpace y
+    have := budget_comp_linear x.eval_inSpace hregs
+    have := budget_comp_linear y.eval_inSpace hregs
     space [Instr.exec]
   | read e onTrue onFalse onEnd => space [Instr.exec]
   | emit b next => space [Instr.exec]
-  | halt out => exact fst_inSpace
+  | halt out => exact fst _ _
 
 end Simulation
 
@@ -546,8 +535,8 @@ variable (P w)
 /-- The largest label the program jumps to. -/
 def maxLabel : ℕ := listMax Instr.maxLabel P.code
 
-theorem Instr.exec_fst_le {i : Instr} (hi : i.halts = false) (s : Config) (b : Option Bool) :
-    (i.exec s b).1 ≤ i.maxLabel := by
+theorem Instr.exec_label_le {i : Instr} (hi : i.halts = false) (s : Config) (b : Option Bool) :
+    (i.exec s b).label ≤ i.maxLabel := by
   cases i with
   | assign => exact le_rfl
   | lt x y yes no =>
@@ -559,51 +548,51 @@ theorem Instr.exec_fst_le {i : Instr} (hi : i.halts = false) (s : Config) (b : O
   | emit => exact le_rfl
   | halt => simp [Instr.halts] at hi
 
-theorem Instr.exec_snd_length (i : Instr) (s : Config) (b : Option Bool) :
-    (i.exec s b).2.length = s.2.length := by
+theorem Instr.exec_regs_length (i : Instr) (s : Config) (b : Option Bool) :
+    (i.exec s b).regs.length = s.regs.length := by
   cases i <;> simp only [Instr.exec, List.length_set]
 
 /-- The labels of a run are bounded by the largest label of the program. -/
-theorem run_fst_le (t : ℕ) : (P.run w t).1 ≤ P.maxLabel := by
+theorem run_label_le (t : ℕ) : (P.run w t).label ≤ P.maxLabel := by
   induction t with
   | zero => exact Nat.zero_le _
   | succ t ih =>
     rw [run_succ, step_eq]
     split_ifs with h
     · exact ih
-    · have hh : (P.instr (P.run w t).1).halts = false := by simpa [halted] using h
-      refine (Instr.exec_fst_le hh _ _).trans ?_
-      rcases lt_or_ge (P.run w t).1 P.code.length with hlt | hge
+    · have hh : (P.instr (P.run w t).label).halts = false := by simpa [halted] using h
+      refine (Instr.exec_label_le hh _ _).trans ?_
+      rcases lt_or_ge (P.run w t).label P.code.length with hlt | hge
       · rw [instr, List.getD_eq_getElem _ _ hlt]
         exact le_listMax (List.getElem_mem hlt)
       · rw [instr, List.getD_eq_default _ _ hge] at hh
         simp [Instr.halts] at hh
 
 /-- The number of registers is fixed. -/
-theorem run_snd_length (t : ℕ) : (P.run w t).2.length = P.registers := by
+theorem run_regs_length (t : ℕ) : (P.run w t).regs.length = P.registers := by
   induction t with
   | zero => simp [run, toQueryMachine, init]
   | succ t ih =>
     rw [run_succ, step_eq]
     split_ifs
     · exact ih
-    · rw [exec, Instr.exec_snd_length, ih]
+    · rw [exec, Instr.exec_regs_length, ih]
 
-theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.1 ≤ P.maxLabel)
-    (hn : s.2.length = P.registers) (hr : ∀ r ∈ s.2, r ≤ (N + 1) ^ d) :
+theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.label ≤ P.maxLabel)
+    (hn : s.regs.length = P.registers) (hr : ∀ r ∈ s.regs, r ≤ (N + 1) ^ d) :
     (Simulation.encConfig s).length ≤
       (2 * (encNat P.maxLabel).length + 1 + P.registers * (2 * d + 3)) * (Nat.log2 N + 1) := by
   have hL : 1 ≤ Nat.log2 N + 1 := Nat.le_add_left _ _
   have hlab := length_encNat_mono hl
   have hregs :
-      (encList encNat s.2).length ≤ P.registers * (2 * (d + 1) * (Nat.log2 N + 1) + 1) := by
+      (encList encNat s.regs).length ≤ P.registers * (2 * (d + 1) * (Nat.log2 N + 1) + 1) := by
     rw [length_encList, ← hn]
     refine (List.sum_le_length_nsmul (n := 2 * (d + 1) * (Nat.log2 N + 1) + 1) _
       fun x hx => ?_).trans (by simp)
     obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hx
     have := length_encNat_le_of_le_pow (hr r hr')
     nlinarith
-  simp only [length_encProd]
+  simp only [encConfig_apply, encConfigFields, length_encProd]
   nlinarith
 
 /-- **Counter programs run in logarithmic space.** Let a counter program halt on every encoded
@@ -615,7 +604,7 @@ theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : �
     (hhalt : ∀ a, P.halted (P.run (enc a) (time a)) = true)
     (hpre : ∀ a, ∀ t < time a, P.halted (P.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = P.toQueryMachine.output (enc a) (time a))
-    (hbound : ∃ d, ∀ a, ∀ t ≤ time a, ∀ r ∈ (P.run (enc a) t).2, r ≤ ((enc a).length + 1) ^ d) :
+    (hbound : ∃ d, ∀ a, ∀ t ≤ time a, ∀ r ∈ (P.run (enc a) t).regs, r ≤ ((enc a).length + 1) ^ d) :
     ComputableInLogSpace f enc encOut := by
   obtain ⟨d, hd⟩ := hbound
   exact P.toQueryMachine.computableInLogSpace (encS := Simulation.encConfig)
@@ -624,7 +613,7 @@ theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : �
     (Simulation.emitted_inSpace (P := P))
     (Simulation.halted_inSpace (P := P))
     (Simulation.finish_inSpace (P := P)) time hhalt hpre hf
-    ⟨_, fun a t ht => Simulation.length_encConfig_le P (P.run_fst_le _ t) (P.run_snd_length _ t)
+    ⟨_, fun a t ht => Simulation.length_encConfig_le P (P.run_label_le _ t) (P.run_regs_length _ t)
       (hd a t ht)⟩
 
 /-- **Counter programs without emissions run in logarithmic space**, stated with reachability: if
@@ -635,7 +624,7 @@ logarithmic space. -/
 theorem computableInLogSpace_of_reaches {α β : Type} {enc : α ↪ List Bool}
     {encOut : β ↪ List Bool} {f : α → β} (d : ℕ)
     (h : ∀ a, ∃ s, P.Reaches (enc a) (P.Running (((enc a).length + 1) ^ d)) P.init s ∧
-      P.instr s.1 = .halt (encOut (f a)) ∧ ∀ r ∈ s.2, r ≤ ((enc a).length + 1) ^ d) :
+      P.instr s.label = .halt (encOut (f a)) ∧ ∀ r ∈ s.regs, r ≤ ((enc a).length + 1) ^ d) :
     ComputableInLogSpace f enc encOut := by
   choose s hs using h
   choose t ht hpre using fun a => (hs a).1
@@ -646,7 +635,7 @@ theorem computableInLogSpace_of_reaches {α β : Type} {enc : α ↪ List Bool}
     have := (hpre a u hu).1
     rw [hrun, halted]
     revert this
-    cases P.instr ((P.step (enc a))^[u] P.init).1 <;> simp [IsStep, Instr.halts]
+    cases P.instr ((P.step (enc a))^[u] P.init).label <;> simp [IsStep, Instr.halts]
   refine P.computableInLogSpace t (fun a => ?_) (fun a u hu => hstep a hu) (fun a => ?_)
     ⟨d, fun a u hu => ?_⟩
   · rw [hrun, ht, halted, hhalt]
@@ -660,9 +649,9 @@ theorem computableInLogSpace_of_reaches {α β : Type} {enc : α ↪ List Bool}
       have := (hpre a i hi).1
       simp only [toQueryMachine, emitted]
       revert this
-      change (P.instr ((P.step (enc a))^[i] P.init).1).IsStep →
-        (P.instr ((P.step (enc a))^[i] P.init).1).emitted = []
-      cases P.instr ((P.step (enc a))^[i] P.init).1 <;> simp [IsStep, Instr.emitted]
+      change (P.instr ((P.step (enc a))^[i] P.init).label).IsStep →
+        (P.instr ((P.step (enc a))^[i] P.init).label).emitted = []
+      cases P.instr ((P.step (enc a))^[i] P.init).label <;> simp [IsStep, Instr.emitted]
     rw [hnil, List.nil_append]
     change _ = P.finish ((P.step (enc a))^[t a] P.init)
     rw [ht, finish, hhalt]
