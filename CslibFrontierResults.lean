@@ -72,6 +72,7 @@ import CslibFrontierResults.Entries.QuantumLLL
 import CslibFrontierResults.Entries.DirectSum
 import CslibFrontierResults.Entries.ChapmanWilliamsNaturalProofs
 import CslibFrontierResults.Entries.PointerFunction
+import CslibFrontierResults.Entries.ChomskySchutzenberger
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.MarkovCoverTime
 import CslibFrontierResults.Entries.NashWilliamsAndRadoTransversal
