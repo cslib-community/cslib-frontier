@@ -36,7 +36,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
@@ -126,6 +126,7 @@ models.
   `ArthurMerlin.expPadWord k` places its image in `PP`.
 * `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_TC0`,
   `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_NC_one`,
+  `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_P`,
   `Cslib.Circuits.Boolean.DLOGTIMEUniformTC0_subset_PPoly`: basic inclusions of
   `DLOGTIMEUniformTC0`.
 * `Cslib.Circuits.Boolean.majority_mem_DLOGTIMEUniformTC0`: `Language.ofSlices majority` lies in
@@ -510,6 +511,21 @@ theorem exists_expPadWord_image_mem_PP_of_mem_PEXP {A : Set (List Bool)} (hA : A
     have hpow_pos : 0 < 2 ^ K := by positivity
     exact iff_of_false hnotmem (by omega)
 
+/-- Pulling back a `DTIME id` language along a `ComputableInPolyTime` map gives a language in `P`.
+-/
+private theorem preimage_mem_P_of_mem_DTIME_id {α β : Type}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {B : Set β}
+    (hB : B ∈ DTIME encB id) {g : α → β} (hg : ComputableInPolyTime g encA encB) :
+    g ⁻¹' B ∈ P encA := by
+  obtain ⟨T, S, hT, -, hgO⟩ := hg.exists_computableInO
+  obtain ⟨c, d, hcd⟩ := (hT.add hg.polyBounded_length).exists_le
+  have hdt : g ⁻¹' B ∈ DTIME encA fun n => (n + 1) ^ d :=
+    preimage_mem_DTIME (C := c) hB hgO fun a => by
+      have := hcd a
+      dsimp only [id_eq]
+      omega
+  exact mem_P_iff_exists_mem_DTIME.mpr ⟨d, DTIME_succ_pow_eq encA d ▸ hdt⟩
+
 end Cslib.Complexity
 
 /-! ### Canonical `DLOGTIME`-uniform `TC⁰` -/
@@ -620,48 +636,6 @@ theorem DLOGTIMEUniformTC0_subset_NC_one : DLOGTIMEUniformTC0 ⊆ NC 1 := by
 theorem DLOGTIMEUniformTC0_subset_PPoly : DLOGTIMEUniformTC0 ⊆ PPoly :=
   DLOGTIMEUniformTC0_subset_NC_one.trans (NC_subset_PPoly 1)
 
-private theorem mem_DTIME_id_of_degree_one {α : Type} {enc : α ↪ List Bool} {f : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1) :
-    {a | f a = true} ∈ Complexity.DTIME enc id :=
-  Complexity.setOf_mem_DTIME_of_computableInO hf.inO_one fun _ => le_rfl
-
-private theorem deg_boolAnd {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1)
-    (hg : ComputableInDegree g enc encBool 1 1) :
-    ComputableInDegree (fun a => f a && g a) enc encBool 1 1 :=
-  ((ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-    fun p : Bool × Bool => p.1 && p.2).comp (hf.prod hg)).mono (by decide) (by decide)
-
-private theorem deg_boolOr {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1)
-    (hg : ComputableInDegree g enc encBool 1 1) :
-    ComputableInDegree (fun a => f a || g a) enc encBool 1 1 :=
-  ((ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-    fun p : Bool × Bool => p.1 || p.2).comp (hf.prod hg)).mono (by decide) (by decide)
-
-private theorem deg_natEq {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ} {ef eg : ℕ}
-    (hf : ComputableInDegree f enc encNat 1 ef)
-    (hg : ComputableInDegree g enc encNat 1 eg)
-    (hef : ef ≤ 1) (heg : eg ≤ 1) :
-    ComputableInDegree (fun a => decide (f a = g a)) enc encBool 1 1 :=
-  (ComputableInDegree.natEq.comp (hf.prod hg)).mono
-    (max_le le_rfl (by simp only [mul_one]; exact max_le hef heg))
-    (by simp only [mul_one]; exact max_le hef heg)
-
-private theorem deg_natLt {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ} {ef eg : ℕ}
-    (hf : ComputableInDegree f enc encNat 1 ef)
-    (hg : ComputableInDegree g enc encNat 1 eg)
-    (hef : ef ≤ 1) (heg : eg ≤ 1) :
-    ComputableInDegree (fun a => decide (f a < g a)) enc encBool 1 1 :=
-  (ComputableInDegree.natLt.comp (hf.prod hg)).mono
-    (max_le le_rfl (by simp only [mul_one]; exact max_le hef heg))
-    (by simp only [mul_one]; exact max_le hef heg)
-
-private theorem deg_natEq_const {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1) (c : ℕ) :
-    ComputableInDegree (fun a => decide (f a = c)) enc encBool 1 1 :=
-  deg_natEq hf (ComputableInDegree.const c) le_rfl (Nat.zero_le 1)
-
 private def majorityDCLDec (q : TC0DCLQuery) : Bool :=
   (decide (q.tag = 0) && decide (q.arg0 = q.inputLen) &&
     decide (q.arg1 = 0) && decide (q.arg2 = 0)) ||
@@ -672,28 +646,20 @@ private def majorityDCLDec (q : TC0DCLQuery) : Bool :=
 
 private theorem majorityDCLDec_deg :
     ComputableInDegree majorityDCLDec encTC0DCLQuery encBool 1 1 := by
+  open ComputableInDegree in
   have htag := encTC0DCLQuery_tag_deg
   have hinp := encTC0DCLQuery_inputLen_deg
   have ha0 := encTC0DCLQuery_arg0_deg
   have ha1 := encTC0DCLQuery_arg1_deg
   have ha2 := encTC0DCLQuery_arg2_deg
-  exact deg_boolOr
-    (deg_boolOr
-      (deg_boolAnd
-        (deg_boolAnd
-          (deg_boolAnd (deg_natEq_const htag 0) (deg_natEq ha0 hinp le_rfl le_rfl))
-          (deg_natEq_const ha1 0))
-        (deg_natEq_const ha2 0))
-      (deg_boolAnd
-        (deg_boolAnd
-          (deg_boolAnd (deg_natEq_const htag 1) (deg_natEq_const ha0 0))
-          (deg_natEq_const ha1 3))
-        (deg_natEq_const ha2 0)))
-    (deg_boolAnd
-      (deg_boolAnd
-        (deg_boolAnd (deg_natEq_const htag 2) (deg_natEq_const ha0 0))
-        (deg_natLt ha1 hinp le_rfl le_rfl))
-      (deg_natEq ha2 ha1 le_rfl le_rfl))
+  exact boolOr
+    (boolOr
+      (boolAnd (boolAnd (boolAnd (natEq_const htag 0) (natEq_one ha0 hinp))
+        (natEq_const ha1 0)) (natEq_const ha2 0))
+      (boolAnd (boolAnd (boolAnd (natEq_const htag 1) (natEq_const ha0 0))
+        (natEq_const ha1 3)) (natEq_const ha2 0)))
+    (boolAnd (boolAnd (boolAnd (natEq_const htag 2) (natEq_const ha0 0))
+      (natLt_one ha1 hinp)) (natEq_one ha2 ha1))
 
 private theorem directConnectionLanguage_majority_eq :
     directConnectionLanguage (fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id) =
@@ -737,7 +703,7 @@ theorem majority_mem_DLOGTIMEUniformTC0 :
     fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id
   refine ⟨C, 1, fun n => n + 1, by fun_prop, ?_, fun n => ?_⟩
   · rw [directConnectionLanguage_majority_eq]
-    exact mem_DTIME_id_of_degree_one majorityDCLDec_deg
+    exact Complexity.setOf_mem_DTIME_of_computableInO majorityDCLDec_deg.inO_one fun _ => le_rfl
   · refine ⟨fun x => ?_, (Circuit.depth_oneGate _ _).le, by simp [C], ?_⟩
     · funext j
       rw [Language.slice_ofSlices]
@@ -745,6 +711,259 @@ theorem majority_mem_DLOGTIMEUniformTC0 :
     · simp only [C, Circuit.oneGate, Circuit.FanInAtMost, Program.FanInAtMost,
         Unbounded.ExtOp.arity]
       exact ⟨trivial, Nat.le_succ n⟩
+
+/-- One bottom-up gate evaluation step for a `TC⁰` circuit given its DCL decider `decDCL` and
+polynomial gate/fan-in bound `B` on input length `n`. -/
+private def evalTC0GateStep (decDCL : TC0DCLQuery → Bool) (n B : ℕ) (vals : List Bool) (g : ℕ) :
+    List Bool :=
+  let hasEdge (j : ℕ) : Bool := (List.range (n + B)).any fun u => decDCL ⟨2, n, g, j, u⟩
+  let trueEdge (j : ℕ) : Bool :=
+    (List.range (n + B)).any fun u => decDCL ⟨2, n, g, j, u⟩ && vals.getD u false
+  let bit :=
+    if decDCL ⟨1, n, g, 0, 0⟩ then !trueEdge 0
+    else if decDCL ⟨1, n, g, 1, 0⟩ then (List.range B).all fun j => !hasEdge j || trueEdge j
+    else if decDCL ⟨1, n, g, 2, 0⟩ then (List.range B).any trueEdge
+    else if decDCL ⟨1, n, g, 3, 0⟩ then
+      decide ((((List.range B).filter hasEdge).length + 1) / 2 ≤
+        ((List.range B).filter trueEdge).length)
+    else false
+  vals ++ [bit]
+
+private theorem length_foldl_evalTC0GateStep (decDCL : TC0DCLQuery → Bool) (n B : ℕ)
+    (l : List ℕ) (vals : List Bool) :
+    (l.foldl (evalTC0GateStep decDCL n B) vals).length = vals.length + l.length := by
+  induction l generalizing vals with
+  | nil => simp only [List.foldl_nil, List.length_nil, Nat.add_zero]
+  | cons g l ih =>
+    simp only [List.foldl_cons, ih, evalTC0GateStep, List.length_append, List.length_cons,
+      List.length_nil]
+    omega
+
+private theorem length_filter_range_eq_weight {B m : ℕ} (hm : m ≤ B) {p : ℕ → Bool}
+    {q : Fin m → Bool} (hp : ∀ j < B, p j = true ↔ ∃ hj : j < m, q ⟨j, hj⟩ = true) :
+    ((List.range B).filter p).length = BitString.weight q := by
+  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter p), BitString.weight]
+  refine Finset.card_bij
+    (fun j hj => ⟨j, ((hp j (List.mem_range.mp (List.mem_filter.mp
+      (List.mem_toFinset.mp hj)).1)).mp (List.mem_filter.mp (List.mem_toFinset.mp hj)).2).1⟩)
+    (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      ((hp j (List.mem_range.mp (List.mem_filter.mp (List.mem_toFinset.mp hj)).1)).mp
+        (List.mem_filter.mp (List.mem_toFinset.mp hj)).2).2⟩)
+    (fun _ _ _ _ h => congrArg Fin.val h)
+    (fun a ha => ⟨a.val, List.mem_toFinset.mpr (List.mem_filter.mpr
+      ⟨List.mem_range.mpr (lt_of_lt_of_le a.isLt hm),
+        (hp a.val (lt_of_lt_of_le a.isLt hm)).mpr ⟨a.isLt, (Finset.mem_filter.mp ha).2⟩⟩), rfl⟩)
+
+private theorem evalTC0GateStep_correct (C : ∀ n, Circuit Unbounded.extSignature n 1) {n B : ℕ}
+    (hfan : (C n).FanInAtMost B) (decDCL : TC0DCLQuery → Bool)
+    (hdec : ∀ q, q ∈ directConnectionLanguage C ↔ decDCL q = true)
+    (x : List Bool) (hx : x.length = n) :
+    ∀ k ≤ B,
+      let vals := (List.range k).foldl (evalTC0GateStep decDCL n B) x
+      vals.length = n + k ∧
+      ∀ (w : Wire n (C n).size), w.toNat < n + k →
+        vals.getD w.toNat false =
+          (C n).program.trace (Unbounded.extInterpretation majority) (BitString.ofList n x) w := by
+  intro k hk
+  induction k with
+  | zero =>
+    refine ⟨by simp only [List.range_zero, List.foldl_nil, hx, Nat.add_zero], fun w hw => ?_⟩
+    cases w with
+    | input i => simp only [List.range_zero, List.foldl_nil, Wire.toNat_input, Program.trace_input,
+        BitString.ofList]
+    | gate g =>
+      simp only [Wire.toNat_gate] at hw
+      omega
+  | succ k ih =>
+    obtain ⟨hlen, hvals⟩ := ih (Nat.le_of_succ_le hk)
+    set prev := (List.range k).foldl (evalTC0GateStep decDCL n B) x
+    have hfold : (List.range (k + 1)).foldl (evalTC0GateStep decDCL n B) x =
+        evalTC0GateStep decDCL n B prev k := by
+      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [hfold]
+    refine ⟨by
+      simp only [evalTC0GateStep, List.length_append, List.length_cons, List.length_nil, hlen]
+      omega, fun w hw => ?_⟩
+    by_cases hlt : w.toNat < n + k
+    · rw [evalTC0GateStep, List.getD_eq_getElem?_getD,
+        List.getElem?_append_left (by omega : w.toNat < prev.length)]
+      exact hvals w hlt
+    · cases w with
+      | input i =>
+        have := i.isLt
+        simp only [Wire.toNat_input] at hlt
+        omega
+      | gate g =>
+        rcases g with ⟨gv, hgv⟩
+        simp only [Wire.toNat_gate] at hw hlt
+        obtain rfl : gv = k := by omega
+        rw [evalTC0GateStep, List.getD_eq_getElem?_getD, Wire.toNat_gate,
+          List.getElem?_append_right (by omega : prev.length ≤ n + gv),
+          show n + gv - prev.length = 0 by omega, List.getElem?_cons_zero, Option.getD_some,
+          Program.trace_gate]
+        have hkind (code : ℕ) : decDCL ⟨1, n, gv, code, 0⟩ = true ↔
+            (TC0GateKind.ofExtOp ((C n).program.lines ⟨gv, hgv⟩).op).toNat = code := by
+          rw [← hdec]
+          simp only [directConnectionLanguage, Set.mem_ofPred_eq, and_true]
+          exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hgv, h⟩⟩
+        have hedge (j u : ℕ) : decDCL ⟨2, n, gv, j, u⟩ = true ↔
+            ∃ hj : j < ((C n).program.lines ⟨gv, hgv⟩).op.arity,
+              (((C n).program.lines ⟨gv, hgv⟩).wires ⟨j, hj⟩).toNat = u := by
+          rw [← hdec]
+          simp only [directConnectionLanguage, Set.mem_ofPred_eq]
+          exact ⟨fun ⟨_, hj', hw'⟩ => ⟨hj', hw'⟩, fun ⟨hj', hw'⟩ => ⟨hgv, hj', hw'⟩⟩
+        have hwire_lt (a : Fin ((C n).program.lines ⟨gv, hgv⟩).op.arity) :
+            (((C n).program.lines ⟨gv, hgv⟩).wires a).toNat < n + gv := by
+          cases hwa : ((C n).program.lines ⟨gv, hgv⟩).wires a with
+          | input i =>
+            have := i.isLt
+            simp only [Wire.toNat_input]
+            omega
+          | gate j =>
+            have hjl : j.val < gv := (C n).program.lt_of_lines_wires_eq_gate ⟨gv, hgv⟩ a j hwa
+            simp only [Wire.toNat_gate]
+            omega
+        have hwire_val (a) := hvals (((C n).program.lines ⟨gv, hgv⟩).wires a) (hwire_lt a)
+        have har : ((C n).program.lines ⟨gv, hgv⟩).op.arity ≤ B :=
+          Program.fanInAtMost_iff.mp hfan ⟨gv, hgv⟩
+        have hhas (j : ℕ) : ((List.range (n + B)).any fun u => decDCL ⟨2, n, gv, j, u⟩) = true ↔
+            j < ((C n).program.lines ⟨gv, hgv⟩).op.arity := by
+          rw [List.any_eq_true]
+          exact ⟨fun ⟨u, _, hu⟩ => ((hedge j u).mp hu).1, fun hj =>
+            ⟨_, List.mem_range.mpr
+                (lt_of_lt_of_le (hwire_lt ⟨j, hj⟩) (Nat.add_le_add_left (Nat.le_of_succ_le hk) n)),
+              (hedge j _).mpr ⟨hj, rfl⟩⟩⟩
+        have htrue (j : ℕ) : ((List.range (n + B)).any fun u =>
+              decDCL ⟨2, n, gv, j, u⟩ && prev.getD u false) = true ↔
+            ∃ hj : j < ((C n).program.lines ⟨gv, hgv⟩).op.arity,
+              (C n).program.trace (Unbounded.extInterpretation majority) (BitString.ofList n x)
+                (((C n).program.lines ⟨gv, hgv⟩).wires ⟨j, hj⟩) = true := by
+          rw [List.any_eq_true]
+          constructor
+          · rintro ⟨u, -, hu⟩
+            obtain ⟨he, hv⟩ := Bool.and_eq_true _ _ |>.mp hu
+            obtain ⟨hj, rfl⟩ := (hedge j u).mp he
+            exact ⟨hj, (hwire_val ⟨j, hj⟩).symm.trans hv⟩
+          · rintro ⟨hj, hv⟩
+            exact ⟨_, List.mem_range.mpr
+                (lt_of_lt_of_le (hwire_lt ⟨j, hj⟩) (Nat.add_le_add_left (Nat.le_of_succ_le hk) n)),
+              Bool.and_eq_true _ _ |>.mpr ⟨(hedge j _).mpr ⟨hj, rfl⟩, (hwire_val ⟨j, hj⟩).trans hv⟩⟩
+        revert hkind har hhas htrue
+        generalize (C n).program.lines ⟨gv, hgv⟩ = line
+        rcases line with ⟨op, wires⟩
+        intro hkind har hhas htrue
+        have hkindF {c : ℕ} (h : (TC0GateKind.ofExtOp op).toNat ≠ c) :
+            decDCL ⟨1, n, gv, c, 0⟩ = false :=
+          Bool.eq_false_iff.mpr fun ht => h ((hkind c).mp ht)
+        dsimp only at hkind har hhas htrue ⊢
+        rcases op with (_ | m | m) | m
+        · simp only [(hkind 0).mpr rfl, ↓reduceIte, Unbounded.extInterpretation_ac,
+            Unbounded.interpretation_not]
+          congr 1
+          rw [Bool.eq_iff_iff, htrue 0]
+          exact ⟨fun ⟨_, hv⟩ => hv, fun hv => ⟨Nat.zero_lt_one, hv⟩⟩
+        · simp only [hkindF (by decide : 1 ≠ 0), (hkind 1).mpr rfl, Bool.false_eq_true, ↓reduceIte,
+            Unbounded.extInterpretation_ac, Unbounded.interpretation_and]
+          rw [Bool.eq_iff_iff, decide_eq_true_eq, List.all_eq_true]
+          constructor
+          · intro hall a
+            have h1 := hall a.val (List.mem_range.mpr (lt_of_lt_of_le a.isLt har))
+            simp only [Bool.or_eq_true, Bool.not_eq_true', Bool.eq_false_iff, htrue] at h1
+            exact (h1.resolve_left (not_not.mpr ((hhas a.val).mpr a.isLt))).2
+          · intro hall j _
+            simp only [Bool.or_eq_true, Bool.not_eq_true', Bool.eq_false_iff, htrue]
+            by_cases hj : j < m
+            · exact Or.inr ⟨hj, hall ⟨j, hj⟩⟩
+            · exact Or.inl (mt (hhas j).mp hj)
+        · simp only [hkindF (by decide : 2 ≠ 0), hkindF (by decide : 2 ≠ 1), (hkind 2).mpr rfl,
+            Bool.false_eq_true, ↓reduceIte, Unbounded.extInterpretation_ac,
+            Unbounded.interpretation_or]
+          rw [Bool.eq_iff_iff, decide_eq_true_eq, List.any_eq_true]
+          exact ⟨fun ⟨j, _, hj⟩ => let ⟨hj', hv⟩ := (htrue j).mp hj; ⟨⟨j, hj'⟩, hv⟩,
+            fun ⟨a, ha⟩ => ⟨a.val, List.mem_range.mpr (lt_of_lt_of_le a.isLt har),
+              (htrue a.val).mpr ⟨a.isLt, ha⟩⟩⟩
+        · simp only [hkindF (by decide : 3 ≠ 0), hkindF (by decide : 3 ≠ 1),
+            hkindF (by decide : 3 ≠ 2), (hkind 3).mpr rfl, Bool.false_eq_true, ↓reduceIte,
+            Unbounded.extInterpretation_gate, majority, threshold]
+          have hcard := length_filter_range_eq_weight har
+            (p := fun j => (List.range (n + B)).any fun u => decDCL ⟨2, n, gv, j, u⟩)
+            (q := fun _ : Fin m => true)
+            fun j _ => (hhas j).trans ⟨fun h => ⟨h, rfl⟩, fun ⟨h, _⟩ => h⟩
+          have hwt := length_filter_range_eq_weight har
+            (p := fun j => (List.range (n + B)).any fun u =>
+              decDCL ⟨2, n, gv, j, u⟩ && prev.getD u false)
+            (q := fun a : Fin m => (C n).program.trace (Unbounded.extInterpretation majority)
+              (BitString.ofList n x) (wires a)) fun j _ => htrue j
+          have hm : BitString.weight (fun _ : Fin m => true) = m := by
+            simp only [BitString.weight, Finset.filter_true, Finset.card_univ, Fintype.card_fin]
+          rw [hcard, hm, hwt]
+
+/-- **`DLOGTIME`-uniform `TC⁰ ⊆ P`**: every `DLOGTIME`-uniform `TC⁰` circuit family can be
+evaluated bottom-up in deterministic polynomial time by querying its direct connection language
+in topological gate order. -/
+theorem DLOGTIMEUniformTC0_subset_P : DLOGTIMEUniformTC0 ⊆ Complexity.P encBits := by
+  rintro L ⟨C, d, s, hs, hDCL, hC⟩
+  have hidDCL : ComputableInPolyTime (id : TC0DCLQuery → TC0DCLQuery)
+      encTC0DCLQuery encTC0DCLQuery := ComputableInPolyTime.of_eq fun _ => rfl
+  obtain ⟨decDCL, hdec_pt, hdec_spec⟩ := Complexity.preimage_mem_P_of_mem_DTIME_id hDCL hidDCL
+  simp only [Set.preimage_id] at hdec_spec
+  obtain ⟨cs, ds, hcs⟩ := polynomiallyBounded_iff_le.mp hs
+  let B : ℕ → ℕ := fun n => cs * (n + 1) ^ ds
+  let evalAll : List Bool → List Bool := fun x =>
+    (List.range (B x.length)).foldl (evalTC0GateStep decDCL x.length (B x.length)) x
+  let evalOut : List Bool → Bool := fun x =>
+    (List.range (x.length + B x.length)).any fun u =>
+      decDCL ⟨0, x.length, u, 0, 0⟩ && (evalAll x).getD u false
+  have hB_pt : ComputableInPolyTime B encUnary encUnary := by dsimp only [B]; fun_prop
+  let encStep := encProd (encProd (encProd encUnary encUnary) encBits) encUnary
+  have hhas_pt : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List Bool) × ℕ) × ℕ =>
+        (List.range (q.1.1.1.1 + q.1.1.1.2)).any fun u => decDCL ⟨2, q.1.1.1.1, q.1.2, q.2, u⟩)
+      (encProd encStep encUnary) encBool := by polytime
+  have htrue_pt : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List Bool) × ℕ) × ℕ =>
+        (List.range (q.1.1.1.1 + q.1.1.1.2)).any fun u =>
+          decDCL ⟨2, q.1.1.1.1, q.1.2, q.2, u⟩ && q.1.1.2.getD u false)
+      (encProd encStep encUnary) encBool := by polytime
+  have hstep_pt : ComputableInPolyTime
+      (fun p : ((ℕ × ℕ) × List Bool) × ℕ => evalTC0GateStep decDCL p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encStep encBits := by polytime [evalTC0GateStep]
+  have hevalAll_pt : ComputableInPolyTime evalAll encBits encBits := by
+    have hBbound : PolyBounded (fun x : List Bool => (encBits x).length)
+        (fun x => x.length + B x.length) :=
+      (by polytime : ComputableInPolyTime (fun x : List Bool => x.length + B x.length)
+        encBits encUnary).polyBounded
+    refine ComputableInPolyTime.foldlWith (encA := encUnary) (encL := encList encUnary)
+      (encB := encBits) (encP := encProd encUnary encUnary)
+      (par := fun x => (x.length, B x.length)) (list := fun x => List.range (B x.length))
+      (init := id) (step := fun par vals g => evalTC0GateStep decDCL par.1 par.2 vals g)
+      (by polytime) (by polytime) (by polytime) hstep_pt hBbound fun x i hi => by
+        simp only [List.length_range] at hi
+        simp only [encBits_apply, id_eq, length_foldl_evalTC0GateStep, List.length_take,
+          List.length_range]
+        omega
+  refine ⟨evalOut, by polytime [evalOut], fun x => ?_⟩
+  set n := x.length
+  have hsizeB : (C n).size ≤ B n := (hC n).2.2.1.trans (hcs n)
+  have hfanB : (C n).FanInAtMost (B n) := Program.fanInAtMost_iff.mpr fun k =>
+    (Program.fanInAtMost_iff.mp (hC n).2.2.2 k).trans (hcs n)
+  obtain ⟨-, hvals⟩ := evalTC0GateStep_correct C hfanB decDCL hdec_spec x rfl (B n) le_rfl
+  have hout_lt : ((C n).outputs 0).toNat < n + B n :=
+    lt_of_lt_of_le ((C n).outputs 0).toNat_lt (Nat.add_le_add_left hsizeB n)
+  have hout_val : evalOut x = (C n).eval (Unbounded.extInterpretation majority)
+      (BitString.ofList n x) 0 := by
+    rw [Bool.eq_iff_iff]
+    simp only [evalOut, evalAll, List.any_eq_true, List.mem_range, Bool.and_eq_true, ← hdec_spec,
+      directConnectionLanguage, Set.mem_ofPred_eq, and_true, Circuit.eval, Function.comp_apply]
+    exact ⟨fun ⟨_, _, h1, h2⟩ => (hvals _ hout_lt).symm.trans (h1 ▸ h2),
+      fun ht => ⟨_, hout_lt, rfl, (hvals _ hout_lt).trans ht⟩⟩
+  have hcomp := congrFun ((hC n).1 (BitString.ofList n x)) 0
+  have hof : List.ofFn (BitString.ofList n x) = x :=
+    List.ext_getElem (by simp only [List.length_ofFn, n]) fun i hi _ => by
+      simp only [List.getElem_ofFn, BitString.ofList,
+        List.getD_eq_getElem _ _ (by omega : i < x.length)]
+  rw [hout_val, hcomp, single, Language.slice_eq_true_iff, hof]
+  exact Iff.rfl
 
 end Cslib.Circuits.Boolean
 
@@ -864,21 +1083,6 @@ private theorem computableInPolyTime_expPadBit (k : ℕ) :
   by_cases h : u < (delimit x).length
   · simp only [h, ↓reduceIte, Nat.min_eq_right h.le]
   · simp only [h, ↓reduceIte]
-
-/-- Pulling back a `DTIME id` language along a `ComputableInPolyTime` map gives a language in `P`.
--/
-private theorem preimage_mem_P_of_mem_DTIME_id {α β : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {B : Set β}
-    (hB : B ∈ DTIME encB id) {g : α → β} (hg : ComputableInPolyTime g encA encB) :
-    g ⁻¹' B ∈ P encA := by
-  obtain ⟨T, S, hT, -, hgO⟩ := hg.exists_computableInO
-  obtain ⟨c, d, hcd⟩ := (hT.add hg.polyBounded_length).exists_le
-  have hdt : g ⁻¹' B ∈ DTIME encA fun n => (n + 1) ^ d :=
-    preimage_mem_DTIME (C := c) hB hgO fun a => by
-      have := hcd a
-      dsimp only [id_eq]
-      omega
-  exact mem_P_iff_exists_mem_DTIME.mpr ⟨d, DTIME_succ_pow_eq encA d ▸ hdt⟩
 
 /-- Counting `Fin r → Bool` strings by their binary value `ofBits (List.ofFn s)` equals counting
 over `Fin (2 ^ r)`. -/

@@ -5417,6 +5417,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Defs
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 public import CslibFrontier.GameTheory.Congestion.PigouBound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
 public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 public import CslibFrontier.Foundations.Data.BitString.Counter
@@ -7018,6 +7019,7 @@ public import CslibFrontier.GameTheory.Strategic.PricingGame
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.SchattenInvolutionAndParity
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
 public import CslibFrontier.Probability.DitherMixture
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
 public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
