@@ -73,6 +73,7 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Polynomial Finset
+open Cslib.ForMathlib.Polynomial (hermiteBasis)
 open scoped TensorNetwork
 
 /-! ### Nodes and multiplicities -/
