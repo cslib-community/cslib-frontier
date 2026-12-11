@@ -380,8 +380,8 @@ end CslibFrontierTests.Crypto.UCDolevStrongRealize
 
 Non-vacuous concrete checks for
 `CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSigConcrete.lean`:
-* observational equality `exec_fsyncSigMonitor_eq` on a four-query two-party round trace and
-  `SyncSigMonitorState` accessors;
+* observational equality `exec_fsyncSigMonitor_eq` and `PMF.pure true` evaluation on a
+  four-query honest two-party round trace;
 * `Game.SuccWithin.not_of_lt` refutations at query budget `4` against a `private` broken variant
   whose `.inject` skips `SyncSigChain.isValid`;
 * concrete `0`-error evaluations of `syncSigForgeAttack` across all four `SyncSigSecurityEvent`
@@ -573,8 +573,8 @@ private theorem succProbability_syncSigForgeAttack_broken {n : ℕ} {M : Type} [
       omega
     simp [SyncSigMonitorState.event, hcard]
 
-/-- On a four-query honest two-party round trace, `fsyncSigMonitor` and `fsyncSig` yield
-identical `exec` distributions, and `SyncSigMonitorState` accessors evaluate as expected. -/
+/-- On a four-query honest two-party round trace, both `fsyncSigMonitor` and `fsyncSig` evaluate
+to `PMF.pure true` and agree by `exec_fsyncSigMonitor_eq`. -/
 example (κ : ℕ) (z : List Bool) :
     let honestEnv :
         Environment 2 (SyncSigIn 2 Bool) (SyncSigOut 2 Bool)
@@ -585,14 +585,47 @@ example (κ : ℕ) (z : List Bool) :
       let _ ← queryAdv (.inr .advanceRound)
       let r ← queryParty 1 .readInbox
       pure (r == some (.inbox 1 [⟨true, [0]⟩]))
-    exec (fsyncSigMonitor 2 0 1 Bool).toProtocol (dummyAdversary 2 _ _) ∅ honestEnv κ z =
-      exec (fsyncSig 2 0 1 Bool).toProtocol (dummyAdversary 2 _ _) ∅ honestEnv κ z ∧
-    ({ sig := { corrupt := ∅ } } : SyncSigMonitorState 2 Bool).event .invalidChain = false ∧
-    (SyncSigMonitorState.input (0 : Fin 2) 1 0 .readInbox
-      { sig := { corrupt := ∅ } : SyncSigMonitorState 2 Bool }).1 = some (.inbox 0 []) ∧
-    (SyncSigMonitorState.backdoor (0 : Fin 2) 1 (.inspectParty 0)
-      { sig := { corrupt := ∅ } : SyncSigMonitorState 2 Bool }).1 = .partyView 0 false [] := by
-  refine ⟨exec_fsyncSigMonitor_eq 0 1 (dummyAdversary 2 _ _) ∅ _ κ z, rfl, rfl, rfl⟩
+    (exec (fsyncSigMonitor 2 0 1 Bool).toProtocol
+        (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval = PMF.pure true ∧
+      (exec (fsyncSig 2 0 1 Bool).toProtocol
+        (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval = PMF.pure true := by
+  intro honestEnv
+  let F := fsyncSig 2 0 1 Bool
+  let C : Finset (Fin 2) := ∅
+  have hl := F.corruptRouter_handle_inl_run_pure κ C
+    (onIn := SyncSigState.onInput 0 1) fun _ _ _ => rfl
+  have hr := F.corruptRouter_handle_inr_run_pure κ C
+    (onIn := SyncSigState.onInput 0 1) (onBack := SyncSigState.onBackdoor 0 1)
+    (fun _ _ _ => rfl) fun _ _ => rfl
+  have step : ∀ {α : Type} {q} {s : SyncSigState 2 Bool}
+      {v : protocolSpec 2 (SyncSigIn 2 Bool) (SyncSigOut 2 Bool)
+        (RoutedNetQ 2 (SyncSigIn 2 Bool) (SyncSigBackQ 2 Bool))
+        (RoutedNetR (SyncSigOut 2 Bool) (SyncSigBackR 2 Bool)) q × SyncSigState 2 Bool}
+      (h : ((corruptRouter C (F.toProtocol κ C)).handle q).run s = pure v)
+      (cont : protocolSpec 2 (SyncSigIn 2 Bool) (SyncSigOut 2 Bool)
+        (RoutedNetQ 2 (SyncSigIn 2 Bool) (SyncSigBackQ 2 Bool))
+        (RoutedNetR (SyncSigOut 2 Bool) (SyncSigBackR 2 Bool)) q → ProbOracleComp _ α),
+      Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+        (ProbOracleComp.query q >>= cont) s) =
+        Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom (cont v.1) v.2) :=
+    fun h cont => Machine.closeEval_runFrom_query_pure _ _ _ _ _ cont (congrArg Machine.closeEval h)
+  have heval :
+      (exec F.toProtocol (dummyAdversary 2 _ _) C honestEnv κ z).eval = PMF.pure true := by
+    rw [exec_dummyAdversary]
+    change Machine.closeEval (ProbOracleComp.sample
+        (pure ({ corrupt := C } : SyncSigState 2 Bool)) >>= fun s =>
+      Prod.fst <$> (corruptRouter C (F.toProtocol κ C)).runFrom (honestEnv κ z) s) = PMF.pure true
+    rw [ProbOracleComp.sample_pure, pure_bind, Machine.closeEval_map]
+    dsimp only [honestEnv, queryParty, queryAdv]
+    erw [step (hl 0 (.sendRound 0 [⟨true, [0]⟩]) _) _,
+      step (hl 1 (.sendRound 0 []) _) _,
+      step (hr (.inr .advanceRound) _) _,
+      step (hl 1 .readInbox _) _,
+      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    simp [F, C, fsyncSig, SyncSigState.onInput, SyncSigState.onBackdoor, SyncSigChain.isValid,
+      honestOutboxChains, routedPure_inr, List.finRange_succ, List.finRange_zero]
+  exact ⟨congrArg ProbComp.eval
+    (exec_fsyncSigMonitor_eq 0 1 (dummyAdversary 2 _ _) C honestEnv κ z) |>.trans heval, heval⟩
 
 /-- Against `fsyncSigBroken` at `C = Finset.univ.erase 0`, no `.invalidChain`, `.senderForgery`,
 or `.missingHonestSigner` bound below `1` holds at query budget `4`. -/
