@@ -415,7 +415,7 @@ private theorem computablePred_validLayerTable :
       (p := fun (p : (ℕ × ℕ) × List ℕ) (mask : ℕ) => ValidLayerMask p.1.1 p.1.2 p.2 mask)
       computablePred_validLayerMask
       (hpow.comp (Computable.const 2) hM)
-  exact h1.and (h2.and h3)
+  exact ForMathlib.ComputablePred.and h1 (ForMathlib.ComputablePred.and h2 h3)
 
 private theorem computablePred_validLayerCode :
     ComputablePred fun p : (ℕ × ℕ) × ℕ =>
