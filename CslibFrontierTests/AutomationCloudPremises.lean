@@ -25,7 +25,7 @@ example {C Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
   fail_if_success
     clear _hgraph
     have : ComputableInPolyTime (fun x => (graph x).halfEdges)
-        input (encList (encPair encUnary encBool)) := by
+        input (encList (encProd encUnary encBool)) := by
       unfold Graph.halfEdges List.product
       polytime
   trivial
@@ -35,7 +35,7 @@ set_option maxHeartbeats 200000 in
 example {C Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
     {graph : Input → Graph C} {halfEdge : Input → ℕ × Bool}
     (_hgraph : ComputableInPolyTime graph input (Graph.encoding enc))
-    (_hhalfEdge : ComputableInPolyTime halfEdge input (encPair encUnary encBool))
+    (_hhalfEdge : ComputableInPolyTime halfEdge input (encProd encUnary encBool))
     (_fallback : C) : True := by
   fail_if_success
     clear _hgraph
@@ -50,7 +50,7 @@ set_option maxHeartbeats 200000 in
 example {C Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
     {graph : Input → Graph C} {halfEdge : Input → ℕ × Bool}
     (_hgraph : ComputableInPolyTime graph input (Graph.encoding enc))
-    (_hhalfEdge : ComputableInPolyTime halfEdge input (encPair encUnary encBool))
+    (_hhalfEdge : ComputableInPolyTime halfEdge input (encProd encUnary encBool))
     (_fallback : C) : True := by
   fail_if_success
     clear _hhalfEdge

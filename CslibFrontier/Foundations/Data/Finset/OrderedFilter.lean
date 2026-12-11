@@ -18,6 +18,7 @@ public import Mathlib.Data.List.OfFn
 
 * `Finset.sort_eq_filter_finRange`: a level set in increasing order is the filtered level list.
 * `Finset.ofFn_orderEmbOfFin`: values at its ordered positions form its sorted mapped list.
+* `Finset.filter_fin_lt_succ`: filtering `Fin n` by `< k + 1` inserts `⟨k, hk⟩` into the `< k` set.
 -/
 
 public section
@@ -38,5 +39,13 @@ theorem ofFn_orderEmbOfFin {α β : Type*} [LinearOrder α] (s : Finset α)
     List.ofFn (fun i => f (s.orderEmbOfFin h i)) = s.sort.map f := by
   rw [← s.listMap_orderEmbOfFin_finRange h, List.map_map, List.ofFn_eq_map]
   rfl
+
+/-- Filtering `Fin n` by `z.val < k + 1` inserts `⟨k, hk⟩` into the `z.val < k` prefix. -/
+theorem filter_fin_lt_succ {n k : ℕ} (hk : k < n) :
+    (Finset.univ.filter fun z : Fin n => z.val < k + 1) =
+      insert ⟨k, hk⟩ (Finset.univ.filter fun z : Fin n => z.val < k) := by
+  ext z
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
+  omega
 
 end Finset

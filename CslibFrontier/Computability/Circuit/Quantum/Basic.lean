@@ -95,7 +95,7 @@ abbrev Qubits (n : ℕ) := EuclideanSpace ℂ (Fin n → Bool)
 noncomputable def unitaryEquiv {ι : Type*} [Fintype ι] [DecidableEq ι]
     (U : unitaryGroup ι ℂ) : EuclideanSpace ℂ ι ≃ₗᵢ[ℂ] EuclideanSpace ℂ ι :=
   Unitary.linearIsometryEquiv
-    ⟨toEuclideanCLM (n := ι) (𝕜 := ℂ) (U : Matrix ι ι ℂ), Unitary.map_mem _ U.2⟩
+    ⟨toEuclideanCLM (n := ι) (𝕜 := ℂ) (U : Matrix ι ι ℂ), Unitary.map_mem _ U.property⟩
 
 @[simp] theorem unitaryEquiv_apply {ι : Type*} [Fintype ι] [DecidableEq ι]
     (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace ℂ ι) :
@@ -140,7 +140,7 @@ noncomputable def splitEquiv (A : Fin k ↪ Fin n) :
   rfl
 
 @[simp] theorem splitEquiv_apply_snd (A : Fin k ↪ Fin n) (x : Fin n → Bool) :
-    (splitEquiv A x).2 = fun j => x j.1 :=
+    (splitEquiv A x).2 = fun j => x j.val :=
   rfl
 
 /-- The first component of `splitEquiv A` determines the values on the qubits `A`. -/
@@ -161,7 +161,7 @@ noncomputable def place (A : Fin k ↪ Fin n) :
   toFun U :=
     ⟨((U : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix ({j // ¬∃ i, A i = j} → Bool) _ ℂ)).submatrix
         (splitEquiv A) (splitEquiv A),
-      submatrix_equiv_mem_unitary.mpr (kronecker_mem_unitary U.2 (one_mem _))⟩
+      submatrix_equiv_mem_unitary.mpr (kronecker_mem_unitary U.property (one_mem _))⟩
   map_one' := Subtype.ext <| by simp [submatrix_one_equiv]
   map_mul' U V := Subtype.ext <| by
     simp only [Submonoid.coe_mul, submatrix_mul_equiv, ← mul_kronecker_mul, mul_one]
@@ -329,6 +329,33 @@ theorem ofPerm_apply (σ : Equiv.Perm (Fin k → Bool)) (y x : Fin k → Bool) :
   by_cases h : y = σ x
   · simp [ofPerm, h]
   · simp [ofPerm, h, Equiv.symm_apply_eq]
+
+/-- The permutation gate of the identity permutation is `1`. -/
+theorem ofPerm_one (k : ℕ) : ofPerm (Equiv.refl (Fin k → Bool)) = 1 := by
+  apply Subtype.ext
+  ext y x
+  simp only [ofPerm_apply, Equiv.refl_apply, Submonoid.coe_one, Matrix.one_apply]
+  by_cases h : y = x <;> simp [h]
+
+/-- `Gate.ofPerm` is multiplicative. -/
+theorem ofPerm_mul {k : ℕ} (σ τ : Equiv.Perm (Fin k → Bool)) :
+    ofPerm (σ * τ) = ofPerm σ * ofPerm τ := by
+  apply Subtype.ext
+  ext y x
+  rw [Submonoid.coe_mul, Matrix.mul_apply, ofPerm_apply, Equiv.Perm.mul_apply]
+  rw [Finset.sum_eq_single (τ x)]
+  · simp only [ofPerm_apply, ↓reduceIte, mul_one]
+  · intro z _ hz
+    simp only [ofPerm_apply, hz, ↓reduceIte, mul_zero]
+  · intro h; exact absurd (Finset.mem_univ _) h
+
+/-- The inverse of `Gate.ofPerm σ` is `Gate.ofPerm σ.symm`. -/
+theorem ofPerm_inv {k : ℕ} (σ : Equiv.Perm (Fin k → Bool)) :
+    (ofPerm σ)⁻¹ = ofPerm σ.symm := by
+  refine inv_eq_of_mul_eq_one_right ?_
+  rw [← ofPerm_mul]
+  have h : σ * σ.symm = Equiv.refl _ := mul_inv_cancel σ
+  rw [h, ofPerm_one]
 
 /-- The classical reversible gate of an involution of `{0,1}^k`. -/
 noncomputable def ofInvolutive (f : (Fin k → Bool) → Fin k → Bool) (hf : Function.Involutive f) :

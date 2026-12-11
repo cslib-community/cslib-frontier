@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Total guarded instance-and-rotation compilation
@@ -97,19 +98,11 @@ theorem computableInPolyTime_compile [Finite Src]
     (freeBlocks auxiliaryBlocks : Src → List (List ℕ)) :
     ComputableInPolyTime (compile srcArity B templates freeBlocks auxiliaryBlocks)
       (encCSPRotationCertificate encSrc encNat) (encCSPRotationCertificate encRel encNat) := by
-  have hguard : ComputableInPolyTime (sourceGuard srcArity)
-      (encCSPRotationCertificate encSrc encNat) encBool := by
-    have hv := (computableInPolyTime_validArity encSrc srcArity).comp
-      (ComputableInPolyTime.fst (encCSP encSrc encNat) Graph.encRotationCertificate)
-    have hc := computableInPolyTime_verifyRotationCertificate encSrc encNat
-    unfold sourceGuard
-    fun_prop
-  have hb := (computableInPolyTime_replaceGadgets encSrc encRel B templates).comp
-    (ComputableInPolyTime.fst (encCSP encSrc encNat) Graph.encRotationCertificate)
-  have hc := computableInPolyTime_replacementCertificate encSrc encRel B templates
+  have _ := computableInPolyTime_validArity encSrc srcArity
+  have _ := computableInPolyTime_replaceGadgets encSrc encRel B templates
+  have _ := computableInPolyTime_replacementCertificate encSrc encRel B templates
     freeBlocks auxiliaryBlocks
-  exact hguard.ite (hb.prod hc)
-    (ComputableInPolyTime.const ([], (⟨[0]⟩ : Graph.RotationCertificate)))
+  polytime [compile, sourceGuard, encCSPRotationCertificate]
 
 /-- The complete output, including list framing and binary certificate entries, is
 polynomially bounded on all raw inputs. -/

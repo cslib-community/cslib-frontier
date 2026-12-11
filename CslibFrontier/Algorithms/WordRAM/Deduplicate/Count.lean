@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Model
 public import CslibFrontier.Computability.WordRAM.ListArray
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native counting of one adjacent run
@@ -83,66 +84,27 @@ theorem exec {w s n start stop k : ℕ} (x : Data 16)
     (hfit : Fits w (s + n)) :
     ∃ y, ExecWithin w code x y (8 * (stop - start) + 10) ∧
       y.regs idx = stop ∧ y.regs count = stop - start ∧ y.mem = x.mem := by
-  let I (y : Data 16) : Prop :=
-    y.regs len = n ∧ y.regs src = s ∧ y.regs key = k ∧ y.regs one = 1 ∧
-    start ≤ y.regs idx ∧ y.regs idx ≤ stop ∧ y.regs count = y.regs idx - start ∧
-    y.regs active ≤ 1 ∧ (y.regs active = 0 → y.regs idx = stop) ∧ y.mem = x.mem
-  have hbody (y : Data 16) (hy : I y) (hcond : (Cond.eq active one).Holds y) :
-      ∃ z, ExecWithin w body y z 6 ∧ I z ∧
-        stop - z.regs idx + z.regs active < stop - y.regs idx + y.regs active := by
-    obtain ⟨hyn, hys, hyk, hyo, hlo, hhi, hyc, hya, hyend, hym⟩ := hy
-    have hyflag : y.regs active = 1 := by simpa only [Cond.holds_eq, hyo] using hcond
-    simp only [len, src, key, one, idx, count, active] at *
-    have hlenLink : y.regs len = y.regs 0 := rfl
-    have hidxLink : y.regs idx = y.regs 4 := rfl
-    have hcountLink : y.regs count = y.regs 7 := rfl
-    have hactiveLink : y.regs active = y.regs 11 := rfl
-    by_cases hlt : y.regs idx < stop
-    · have hidx : y.regs idx < y.regs len := by omega
-      have hread : y.mem (y.regs src + y.regs idx) = k := by
-        rw [hym, hys]; exact hmem _ hlo hlt
-      have had : Fits w (y.regs src + y.regs idx) := by
-        rw [hys]; exact hfit.of_le (by omega)
-      have hic : Fits w (y.regs idx + 1) := hfit.of_le (by omega)
-      have hcc : Fits w (y.regs count + 1) := hfit.of_le (by omega)
-      refine ⟨?_, ?run, ?_, ?_⟩
-      case run => ram_eval [body, hidx, hread, hyk, hyo, had, hic, hcc]
-      · simp +decide only [I, Data.set_regs, Data.set_mem, Function.update_apply,
-          idx, count, value, addr, len, src, key, one, active, ↓reduceIte]
-        exact ⟨hyn, hys, hyk, hyo, by omega, by omega, by omega, by omega, by omega, hym⟩
-      · simp +decide only [Data.set_regs, Function.update_apply, idx, count, value, addr,
-          ↓reduceIte]
-        omega
-    · have hend : y.regs idx = stop := by omega
+  unfold code
+  wram_loop_invariant
+    (fun y => start ≤ y.regs idx ∧ y.regs idx ≤ stop ∧ y.regs count = y.regs idx - start ∧
+      y.regs active ≤ 1 ∧ (y.regs active = 0 → y.regs idx = stop) ∧ y.mem = x.mem)
+    measure (fun y => stop - y.regs idx + y.regs active) cost 6 [hi, hc, ha, ho]
+  · intro v m ⟨hlo, hhi, hyc, hya, hyend, hym⟩ hyflag
+    by_cases hlt : v idx < stop
+    · have hread : m (s + v idx) = k := hym ▸ hmem _ hlo hlt
+      wram_exec * [body, hn, hs, hk, ho, hyflag, hyc, hread]
+      wram_simp [hym]
+      exact ⟨⟨by omega, by omega, by omega, by omega, by omega⟩, by omega⟩
+    · have hend : v idx = stop := by omega
       by_cases hsn : stop < n
-      · have hidx : y.regs idx < y.regs len := by omega
-        have hread : y.mem (y.regs src + y.regs idx) ≠ y.regs key := by
-          simpa only [hym, hys, hend, hyk] using hnext hsn
-        have had : Fits w (y.regs src + y.regs idx) := by
-          rw [hys]; exact hfit.of_le (by omega)
-        refine ⟨?_, ?run, ?_, ?_⟩
-        case run => ram_eval [body, hidx, hread, had]
-        · simp +decide only [I, Data.set_regs, Data.set_mem, Function.update_apply,
-            idx, count, value, addr, len, src, key, one, active, ↓reduceIte]
-          exact ⟨hyn, hys, hyk, hyo, hlo, hhi, hyc, by omega, fun _ => hend, hym⟩
-        · simp +decide [Data.set_regs, hyflag, hend]
-      · have hidx : ¬y.regs idx < y.regs len := by omega
-        refine ⟨?_, ?run, ?_, ?_⟩
-        case run => ram_eval [body, hidx]
-        · simp +decide only [I, Data.set_regs, Data.set_mem, Function.update_apply,
-            idx, count, len, src, key, one, active, ↓reduceIte]
-          exact ⟨hyn, hys, hyk, hyo, hlo, hhi, hyc, by omega, fun _ => hend, hym⟩
-        · simp +decide [Data.set_regs, hyflag, hend]
-  have hx : I x := ⟨hn, hs, hk, ho, by omega, by omega, by omega, by omega, by omega, rfl⟩
-  obtain ⟨y, he, hy, hnot⟩ := ExecWithin.loop_invariant I
-    (fun y => stop - y.regs idx + y.regs active) hbody hx
-  obtain ⟨_, _, _, hyo, _, _, hyc, hya, hyend, hym⟩ := hy
-  have hz : y.regs active = 0 := by
-    simp only [Cond.holds_eq, hyo] at hnot
-    omega
-  have hend := hyend hz
-  refine ⟨y, ?_, hend, by simpa only [hend] using hyc, hym⟩
-  simpa only [code, hi, ha, Nat.add_mul, Nat.one_mul, Nat.mul_comm, Nat.add_assoc] using he
+      · have hread : m (s + stop) ≠ k := hym ▸ hnext hsn
+        wram_exec * [body, hn, hs, hk, ho, hyflag, hyc, hend, hread]
+        wram_simp [hend, hyflag, hyc, hym, hle, le_rfl, implies_true]
+      · wram_exec * [body, hn, hs, hk, ho, hyflag, hyc, hend]
+        wram_simp [hend, hyflag, hyc, hym, hle, le_rfl, implies_true]
+  · intro v m ⟨_, _, hyc, hya, hyend, hym⟩ hnot
+    have hend : v idx = stop := hyend (by omega)
+    exact ⟨by omega, hend, hend ▸ hyc, hym⟩
 
 end Count
 end Cslib.Algorithms.WordRAM.Deduplicate

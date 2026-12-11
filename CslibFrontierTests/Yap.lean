@@ -58,13 +58,13 @@ example :
       {x | ∃ w : List Bool, w.length = x.length ∧ w.reverse = x ∧ w ∈ isFalseTrue}
      A ∈ SigmaP 1 encBits ∧ [true, false] ∈ A ∧ [false, true] ∉ A) := by
   let C : Set (List Bool × List Bool) := {p | p.2.reverse = p.1 ∧ p.2 ∈ isFalseTrue}
-  have hC_P : C ∈ P (encPair encBits encBits) := by
+  have hC_P : C ∈ P (encProd encBits encBits) := by
     refine ⟨fun p => decide (p.2.reverse = p.1) && decide (p.2 = [false, true]),
       bool_and' (decide_eq' (bitsReverse.comp (snd _ _)) (fst _ _))
         (decide_eq' (snd _ _) (.const [false, true])),
       fun p => ?_⟩
     simp [C, isFalseTrue]
-  have hC : C ∈ SigmaP 1 (encPair encBits encBits) :=
+  have hC : C ∈ SigmaP 1 (encProd encBits encBits) :=
     SigmaP_mono (Nat.zero_le 1) (P_subset_SigmaP_zero hC_P)
   refine ⟨mem_SigmaP_of_exists_length le_rfl length_bits hC,
     ⟨[false, true], rfl, rfl, rfl⟩, ?_⟩
@@ -77,12 +77,12 @@ example :
     (let A : Set (List Bool) := {x | ∀ w : List Bool, w.length = x.length → w = []}
      A ∈ PiP 1 encBits ∧ [] ∈ A ∧ [false] ∉ A) := by
   let C : Set (List Bool × List Bool) := {p | p.2 = []}
-  have hC_P : C ∈ P (encPair encBits encBits) :=
+  have hC_P : C ∈ P (encProd encBits encBits) :=
     ⟨fun p => decide (p.2 = []), decide_eq' (snd _ _) (.const []), fun _ => decide_eq_true_iff.symm⟩
-  have hC0 : C ∈ PiP 0 (encPair encBits encBits) := by
+  have hC0 : C ∈ PiP 0 (encProd encBits encBits) := by
     rw [← SigmaP_zero_eq_PiP_zero]
     exact P_subset_SigmaP_zero hC_P
-  have hC : C ∈ PiP 1 (encPair encBits encBits) := PiP_mono (Nat.zero_le 1) hC0
+  have hC : C ∈ PiP 1 (encProd encBits encBits) := PiP_mono (Nat.zero_le 1) hC0
   refine ⟨mem_PiP_of_forall_length le_rfl length_bits hC,
     fun w hw => List.length_eq_zero_iff.1 hw, fun h => ?_⟩
   exact List.cons_ne_nil false [] (h [false] rfl)

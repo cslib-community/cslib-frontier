@@ -38,7 +38,7 @@ of degree `w = 4 b`, in coordinates:
 * the low-degree extension of the truth table at a point is the sum, over the inputs `z` accepted
   by the decider, of the products over the blocks of `z` of the Lagrange basis polynomials
   (`Cslib.HardnessEncoding.ldeVal`), and the output is the parity of the bits of that value
-  selected by the last `w` input bits (`Cslib.AffineDisperser.traceBit`, the parity of the
+  selected by the last `w` input bits (`Cslib.BitString.listDot`, the parity of the
   coordinates selected by a bit list).
 
 On every input `y`, with the length parameter `|y|`, the program computes the encoded slice of `L`
@@ -47,12 +47,17 @@ at length `|y|` (`Cslib.HardnessEncoding.encodedProgram_eq`).
 ## Main definitions
 
 * `Cslib.HardnessEncoding.lagrangeVal`: a Lagrange basis polynomial at a point, in coordinates.
+* `Cslib.HardnessEncoding.interpolateVal` evaluates a list of node-value pairs at a point.
 * `Cslib.HardnessEncoding.ldeVal`: the low-degree extension of a truth table at a point.
 * `Cslib.HardnessEncoding.encodedProgram`: the program.
 
 ## Main results
 
+* `Cslib.HardnessEncoding.fieldOfBits_fieldInv`: coordinate inversion computes `x⁻¹` in
+  `Cslib.BinaryField w` for `2 ≤ w`.
 * `Cslib.HardnessEncoding.fieldOfBits_ldeVal`: the program computes the low-degree extension.
+* `Cslib.HardnessEncoding.fieldOfBits_interpolateVal` identifies the coordinate sum with
+  Lagrange interpolation.
 * `Cslib.HardnessEncoding.encodedProgram_eq`: the program computes the encoded slices.
 
 ## References
@@ -69,7 +74,7 @@ open Cslib.BinaryField
 namespace Cslib.HardnessEncoding
 
 open Finset Polynomial Cslib.AffineDisperser Cslib.Circuits Cslib.Circuits.Boolean
-open Cslib.BitString (bitEquiv bitEquiv_symm_false bitEquiv_symm_true listXor)
+open Cslib.BitString (listDot bitEquiv bitEquiv_symm_false bitEquiv_symm_true listXor)
 
 /-! ### The program -/
 
@@ -88,6 +93,13 @@ def lagrangeVal (tab : List (List (List Bool))) (w : ℕ) (E : List (List Bool))
     (a t : List Bool) : List Bool :=
   fieldMul tab (lagrangeNum tab w E a t) (fieldInv tab w (lagrangeNum tab w E a a))
 
+/-- Evaluate the interpolant of a list of coordinate-word pairs. Each pair gives a node
+followed by its value. -/
+def interpolateVal (tab : List (List (List Bool))) (w : ℕ)
+    (samples : List (List Bool × List Bool)) (t : List Bool) : List Bool :=
+  listXor w (samples.map fun (a, y) =>
+    fieldMul tab (lagrangeVal tab w (samples.map Prod.fst) a t) y)
+
 /-- The product over the blocks `i < M` of `z` of the Lagrange basis polynomial of block `i` at
 the point `xs i`. -/
 def termVal (tab : List (List (List Bool))) (w b M : ℕ) (E xs : List (List Bool))
@@ -102,16 +114,22 @@ def ldeVal (tab : List (List (List Bool))) (w b M : ℕ) (E pts xs : List (List 
     List Bool :=
   listXor w (pts.map (termVal tab w b M E xs))
 
+/-- **The encoding program given an explicit list of accepted points** `pts` and block length `b`:
+on input `y`, the parity of the bits, selected by the last `w = 4 b` bits of `y`, of the
+low-degree extension over the binary field of degree `w` of `pts`, at the point whose coordinates
+are the first `M` blocks of `w` bits of `y`. -/
+def encodedProgramFromPts (M : ℕ) (pts : List (List Bool)) (y : List Bool) (b : ℕ) : Bool :=
+  if b = 0 then false else
+    listDot ((y.drop (M * (4 * b))).take (4 * b))
+      (ldeVal (fieldTable (4 * b)) (4 * b) b M (BitString.enumList b) pts
+        ((List.range M).map fun i => (y.drop (i * (4 * b))).take (4 * b)))
+
 /-- **The encoding program** with block length `b`: on the input `y`, the parity of the bits,
 selected by the last `w = 4 b` bits of `y`, of the low-degree extension over the binary field of
 degree `w` of the truth table of `gL` on `M b` bits, at the point whose coordinates are the first
 `M` blocks of `w` bits of `y`. -/
 def encodedProgramAt (M : ℕ) (gL : List Bool → Bool) (y : List Bool) (b : ℕ) : Bool :=
-  if b = 0 then false else
-    traceBit ((y.drop (M * (4 * b))).take (4 * b))
-      (ldeVal (fieldTable (4 * b)) (4 * b) b M (BitString.enumList b)
-        ((BitString.enumList (M * b)).filter fun z => gL (z.take (M * b)))
-        ((List.range M).map fun i => (y.drop (i * (4 * b))).take (4 * b)))
+  encodedProgramFromPts M ((BitString.enumList (M * b)).filter fun z => gL (z.take (M * b))) y b
 
 /-- **The encoding program** with length parameter `ℓ`: block length `blockLength M ℓ`. -/
 def encodedProgram (M : ℕ) (gL : List Bool → Bool) (y : List Bool) (ℓ : ℕ) : Bool :=
@@ -130,11 +148,11 @@ private theorem fieldOfBits_listXor_pair (hw : w ≠ 0) (a b : List Bool) :
   simp
 
 /-- In a field of `2 ^ w` elements, `w ≥ 2`, the inverse is the power `2 ^ w - 2`. -/
-private theorem fieldOfBits_fieldInv (hw : 2 ≤ w) (a : List Bool) :
-    fieldOfBits (𝔅 (by omega : w ≠ 0)) (fieldInv (fieldTable w) w a) =
+theorem fieldOfBits_fieldInv (hw : 2 ≤ w) {tab : List (List (List Bool))}
+    (htab : IsMulTable (𝔅 (by omega : w ≠ 0)) tab) (a : List Bool) :
+    fieldOfBits (𝔅 (by omega : w ≠ 0)) (fieldInv tab w a) =
       (fieldOfBits (𝔅 (by omega : w ≠ 0)) a)⁻¹ := by
   have hw0 : w ≠ 0 := by omega
-  have htab := isMulTable_fieldTable hw0
   rw [fieldInv, fieldOfBits_fieldMul htab, fieldOfBits_powerPred htab, ← pow_add,
     show w - 2 + 1 = w - 1 by omega]
   have hq : Fintype.card (BinaryField w) = 2 ^ w := BinaryField.card hw0
@@ -164,27 +182,38 @@ private theorem embed_eq_fieldOfBits (hw : w ≠ 0) {b : ℕ} (hbw : b ≤ w) (a
   · exact (List.getD_ofFn_of_lt a hj false).symm
   · exact (List.getD_eq_default _ _ (by simp; omega)).symm
 
-/-- The element with the bits of `v` as coordinates. -/
-theorem fieldOfBits_ofFn (hw : w ≠ 0) (v : BitString w) :
-    fieldOfBits (𝔅 hw) (List.ofFn v) = (BinaryField.equivBits hw).symm v := by
-  simp [fieldOfBits_basis]
-
 /-- The numerator of a Lagrange basis polynomial: the product of `t - a'` over the other nodes. -/
-private theorem fieldOfBits_lagrangeNum (hw : w ≠ 0) {b : ℕ} (hbw : b ≤ w) (a : BitString b)
-    (t : List Bool) :
-    fieldOfBits (𝔅 hw) (lagrangeNum (fieldTable w) w (BitString.enumList b) (List.ofFn a) t) =
-      ∏ a' ∈ univ.erase a, (fieldOfBits (𝔅 hw) t - BinaryField.embed hw hbw a') := by
+private theorem fieldOfBits_lagrangeNum {ι : Type*} [DecidableEq ι] (hw : w ≠ 0)
+    {tab : List (List (List Bool))}
+    (htab : IsMulTable (𝔅 hw) tab) (v : ι ↪ List Bool) (nodes : List ι) (hn : nodes.Nodup)
+    (a : ι) (t : List Bool) :
+    fieldOfBits (𝔅 hw) (lagrangeNum tab w (nodes.map v) (v a) t) =
+      ∏ a' ∈ nodes.toFinset.erase a, (fieldOfBits (𝔅 hw) t - fieldOfBits (𝔅 hw) (v a')) := by
   classical
-  rw [lagrangeNum, BitString.enumList, List.foldl_map]
-  simp only [List.ofFn_inj]
-  rw [fieldOfBits_foldl_ite (isMulTable_fieldTable hw) (· = a), fieldOfBits_one, one_mul,
-    ← List.prod_toFinset _ ((BitString.nodup_enum b).filter _)]
-  have hset : ((BitString.enum b).filter fun x => !decide (x = a)).toFinset = univ.erase a := by
+  rw [lagrangeNum, List.foldl_map]
+  simp only [v.injective.eq_iff]
+  rw [fieldOfBits_foldl_ite htab (· = a), fieldOfBits_one, one_mul,
+    ← List.prod_toFinset _ (hn.filter _)]
+  have hset : (nodes.filter fun x => !decide (x = a)).toFinset = nodes.toFinset.erase a := by
     ext x
-    simp
+    simp [and_comm]
   rw [hset]
   refine Finset.prod_congr rfl fun a' _ => ?_
-  rw [fieldOfBits_listXor_pair, embed_eq_fieldOfBits hw hbw, CharTwo.sub_eq_add]
+  rw [fieldOfBits_listXor_pair, CharTwo.sub_eq_add]
+
+/-- Evaluate a Lagrange basis polynomial for the given list of node indices and coordinate words.
+The multiplication table describes the power basis of the binary field. -/
+theorem fieldOfBits_lagrangeVal_of_nodes {ι : Type*} [DecidableEq ι] (hw : 2 ≤ w)
+    {tab : List (List (List Bool))} (htab : IsMulTable (𝔅 (by omega : w ≠ 0)) tab)
+    (v : ι ↪ List Bool) (nodes : List ι) (hn : nodes.Nodup) (a : ι) (t : List Bool) :
+    fieldOfBits (𝔅 (by omega : w ≠ 0)) (lagrangeVal tab w (nodes.map v) (v a) t) =
+      (Lagrange.basis nodes.toFinset (fieldOfBits (𝔅 (by omega : w ≠ 0)) ∘ v) a).eval
+        (fieldOfBits (𝔅 (by omega : w ≠ 0)) t) := by
+  have hw0 : w ≠ 0 := by omega
+  rw [lagrangeVal, fieldOfBits_fieldMul htab, fieldOfBits_fieldInv hw htab,
+    fieldOfBits_lagrangeNum hw0 htab _ _ hn, fieldOfBits_lagrangeNum hw0 htab _ _ hn,
+    Lagrange.eval_basis, prod_div_distrib, div_eq_mul_inv]
+  rfl
 
 /-- **A Lagrange basis polynomial at a point**: `lagrangeVal` computes the value at `t` of the
 Lagrange basis polynomial of the node `a` among the embedded bit strings of length `b`. -/
@@ -194,10 +223,39 @@ theorem fieldOfBits_lagrangeVal (hw : 2 ≤ w) {b : ℕ} (hbw : b ≤ w) (a : Bi
         (lagrangeVal (fieldTable w) w (BitString.enumList b) (List.ofFn a) t) =
       (Lagrange.basis univ (BinaryField.embed (by omega : w ≠ 0) hbw) a).eval
         (fieldOfBits (𝔅 (by omega : w ≠ 0)) t) := by
+  classical
   have hw0 : w ≠ 0 := by omega
-  rw [lagrangeVal, fieldOfBits_fieldMul (isMulTable_fieldTable hw0), fieldOfBits_fieldInv hw,
-    fieldOfBits_lagrangeNum hw0 hbw, fieldOfBits_lagrangeNum hw0 hbw,
-    ← embed_eq_fieldOfBits hw0 hbw, Lagrange.eval_basis, prod_div_distrib, div_eq_mul_inv]
+  let v : BitString b ↪ List Bool := ⟨List.ofFn, List.ofFn_injective⟩
+  have hs : (BitString.enum b).toFinset = univ := by ext; simp
+  have he : fieldOfBits (𝔅 hw0) ∘ v = BinaryField.embed hw0 hbw :=
+    funext fun x => (embed_eq_fieldOfBits hw0 hbw x).symm
+  change fieldOfBits (𝔅 hw0) (lagrangeVal (fieldTable w) w _ (v a) t) = _
+  rw [BitString.enumList_eq_map_ofFn]
+  exact (fieldOfBits_lagrangeVal_of_nodes hw (isMulTable_fieldTable hw0) v
+    (BitString.enum b) (BitString.nodup_enum b) a t).trans (by rw [hs, he])
+
+/-- Decoding the program result gives the evaluation of Mathlib's Lagrange expression.
+Interpreting that expression as an interpolant requires distinct decoded nodes. The injection
+`v` and `nodes.Nodup` give distinct raw words, which can still coincide after decoding.
+For example, at width three, `[true]` and `[true, false, false]` decode to the same element. -/
+theorem fieldOfBits_interpolateVal {ι : Type*} [DecidableEq ι] (hw : 2 ≤ w)
+    {tab : List (List (List Bool))} (htab : IsMulTable (𝔅 (by omega : w ≠ 0)) tab)
+    (v : ι ↪ List Bool) (nodes : List ι) (hn : nodes.Nodup) (r : ι → List Bool)
+    (t : List Bool) :
+    let decode := fieldOfBits (𝔅 (by omega : w ≠ 0))
+    decode (interpolateVal tab w (nodes.map fun i => (v i, r i)) t) =
+      (Lagrange.interpolate nodes.toFinset (decode ∘ v) (decode ∘ r)).eval (decode t) := by
+  dsimp only
+  rw [interpolateVal, fieldOfBits_listXor]
+  simp only [List.map_map]
+  let decode := fieldOfBits (𝔅 (by omega : w ≠ 0))
+  change (nodes.map fun i => decode
+    (fieldMul tab (lagrangeVal tab w (nodes.map v) (v i) t) (r i))).sum = _
+  simp_rw [decode, fieldOfBits_fieldMul htab,
+    fieldOfBits_lagrangeVal_of_nodes hw htab v nodes hn]
+  rw [← List.sum_toFinset _ hn, Lagrange.interpolate_apply, eval_finsetSum]
+  exact Finset.sum_congr rfl fun i _ => by
+    simp only [eval_mul, eval_C, Function.comp_apply, mul_comm]
 
 /-- **A term of the extension**: `termVal` computes the product over the blocks of `z` of the
 Lagrange basis polynomials at the coordinates of the point. -/
@@ -227,7 +285,7 @@ theorem fieldOfBits_ldeVal (hw : 2 ≤ w) {M b : ℕ} (hbw : b ≤ w) {L : Langu
   set e := BinaryField.embed hw0 hbw
   set x : Fin M → BinaryField w := fun i => fieldOfBits (𝔅 hw0) (xs.getD i [])
   rw [ldeVal, fieldOfBits_listXor, List.map_map,
-    show BitString.enumList (M * b) = (BitString.enum (M * b)).map List.ofFn from rfl,
+    BitString.enumList_eq_map_ofFn (M * b),
     List.filter_map, List.map_map]
   have hfilter : ((fun z : List Bool => gL (z.take (M * b))) ∘ List.ofFn) =
       fun z : BitString (M * b) => gL (List.ofFn z) := by
@@ -256,7 +314,7 @@ private theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
   apply congrArg (BinaryField.equivBits hw).symm
   funext j
   rw [BitString.block_apply, hY, Fin.val_castAdd, finProdFinEquiv_apply_val,
-    List.getD_take_drop y (i * w) j.2 false]
+    List.getD_take_drop y (i * w) j.isLt false]
   congr 1
   ring
 
@@ -272,22 +330,18 @@ private theorem drop_take_eq_ofFn {M : ℕ} {y : List Bool} {Y : BitString (M * 
 
 /-- The parity selected by the last `w` bits is the dot product of the bits of the field element
 with them. -/
-private theorem traceBit_eq (hw : w ≠ 0) {a : List Bool} (ha : a.length = w) (r : BitString w) :
-    traceBit (List.ofFn r) a = BinaryField.equivBits hw (fieldOfBits (𝔅 hw) a) ⬝ᵥ r := by
-  rw [BitString.dotProduct_eq_foldl, traceBit]
-  congr 1
-  refine List.ext_getElem (by simp) fun j h₁ h₂ => ?_
-  simp only [List.length_map, List.length_range, List.length_ofFn] at h₁
-  rw [List.getElem_map, List.getElem_range, List.getElem_zipWith, List.getElem_ofFn,
-    List.getElem_ofFn, equivBits_fieldOfBits, List.getD_ofFn_of_lt r (by simpa using h₁) false,
-    List.getD_eq_getElem a false (by omega)]
+private theorem listDot_fieldOfBits (hw : w ≠ 0) {a : List Bool} (r : BitString w) :
+    listDot (List.ofFn r) a = BinaryField.equivBits hw (fieldOfBits (𝔅 hw) a) ⬝ᵥ r := by
+  rw [BitString.listDot_eq_sum_getD, List.length_ofFn, dotProduct]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [List.getD_ofFn_of_lt _ j.isLt, equivBits_fieldOfBits, mul_comm]
 
 /-- **The program computes the encoded slices**: on every input `y`, with a decider `gL` of `L`
 and the length parameter `|y|`, the program returns the encoded slice of `L` at length `|y|`. -/
 theorem encodedProgram_eq {L : Language Bool} {gL : List Bool → Bool}
     (hgL : ∀ z, z ∈ L ↔ gL z = true) (M : ℕ) (y : List Bool) :
     encodedProgram M gL y y.length = encodedSlice L M y.length fun i => y[i] := by
-  rw [encodedProgram, encodedProgramAt, encodedSlice]
+  rw [encodedProgram, encodedProgramAt, encodedProgramFromPts, encodedSlice]
   by_cases hb : blockLength M y.length = 0
   · rw [ite_eq_left hb, dite_eq_left hb]
   rw [ite_eq_right hb, dite_eq_right hb]
@@ -295,21 +349,13 @@ theorem encodedProgram_eq {L : Language Bool} {gL : List Bool → Bool}
   have hw0 : 4 * blockLength M y.length ≠ 0 := by omega
   have hle := encodedLength_le M y.length
   have hY : ∀ k, (fun i : Fin y.length => y[i]) (Fin.castLE hle k) = y.getD k false := fun k =>
-    (List.getD_eq_getElem y false (by have := k.2; omega)).symm
-  have hlen : (ldeVal (fieldTable (4 * blockLength M y.length)) (4 * blockLength M y.length)
-      (blockLength M y.length) M (BitString.enumList (blockLength M y.length))
-      ((BitString.enumList (M * blockLength M y.length)).filter
-        fun z => gL (z.take (M * blockLength M y.length)))
-      ((List.range M).map fun i =>
-        (y.drop (i * (4 * blockLength M y.length))).take (4 * blockLength M y.length))).length =
-      4 * blockLength M y.length := by
-    rw [ldeVal, BitString.length_listXor]
-  rw [hardnessEncode, drop_take_eq_ofFn hY hle, traceBit_eq hw0 hlen,
+    (List.getD_eq_getElem y false (by have := k.isLt; omega)).symm
+  rw [hardnessEncode, drop_take_eq_ofFn hY hle, listDot_fieldOfBits hw0,
     fieldOfBits_ldeVal hw (by omega) hgL]
   apply congrArg (· ⬝ᵥ _)
   apply congrArg (BinaryField.equivBits hw0)
   apply congrArg (truthTableExtension _ _)
   funext i
-  rw [List.getD_map_range _ [] i.2, fieldOfBits_drop_take hw0 hY]
+  rw [List.getD_map_range _ [] i.isLt, fieldOfBits_drop_take hw0 hY]
 
 end Cslib.HardnessEncoding

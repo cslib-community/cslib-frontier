@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # A native bound guard for sequential schedule search
@@ -32,7 +33,7 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 @[expose] def valid (k : ℕ) (a : ℕ × ℕ) : Bool := decide (remaining k a = 0)
 
 /-- Both the schedule counter and horizon are explicitly stored binary naturals. -/
-abbrev encArgs : (ℕ × ℕ) ↪ List Bool := encPair encNat encNat
+abbrev encArgs : (ℕ × ℕ) ↪ List Bool := encProd encNat encNat
 
 /-- The streamed suffix has the exact division semantics, without computing this power. -/
 theorem remaining_eq_div (k σ q : ℕ) :
@@ -73,16 +74,13 @@ theorem exists_valid_schedule {k q : ℕ} (schedule : Schedule k q) :
 theorem remaining_inSpace (k : ℕ) :
     ComputableInSpace (remaining k) encArgs encNat (fun a => (encArgs a).length) := by
   have hinit := budget_prod (fst encNat encNat)
-    (budget_const (encB := encNat) 0 (.refl _))
+    (budget_const (encB := encNat) 0)
   have hstates (a : ℕ × ℕ) (j : ℕ) (hj : j ≤ a.2) :
       (ScheduleRead.encState ((ScheduleRead.step k 0 0)^[j] (a.1, 0))).length ≤
         (ScheduleRead.encState a).length := by
-    have hs := length_encNat_mono
-      (ScheduleRead.iterate_fst_le k 0 0 a.1 j)
-    have hn := length_encNat_mono
-      ((ScheduleRead.iterate_snd_le k 0 0 a.1 j).trans hj)
-    simp only [ScheduleRead.encState, length_encPair]
-    omega
+    have hs := length_encNat_mono (ScheduleRead.iterate_fst_le k 0 0 a.1 j)
+    have hn := length_encNat_mono ((ScheduleRead.iterate_snd_le k 0 0 a.1 j).trans hj)
+    enc_len [ScheduleRead.encState]
   have hrun := budget_iterate (snd encNat encNat) hinit
     (ScheduleRead.step_inSpace k 0 0) hstates (.refl _)
   exact (fst' hrun).of_enc_eq fun _ => rfl
@@ -91,6 +89,6 @@ theorem remaining_inSpace (k : ℕ) :
 theorem valid_inSpace (k : ℕ) :
     ComputableInSpace (valid k) encArgs encBool (fun a => (encArgs a).length) :=
   (budget_natEq (remaining_inSpace k)
-    (budget_const (encB := encNat) 0 (.refl _))).of_enc_eq fun _ => rfl
+    (budget_const (encB := encNat) 0)).of_enc_eq fun _ => rfl
 
 end Turing.MultiTapePTM.BlockComputation.ScheduleCounter

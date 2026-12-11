@@ -35,6 +35,9 @@ The integral form needs neither real powers nor an asymptotic convention.
 
 * `Finset.card_filter_powerset_card_le_eq_sum_choose`: count bounded-size subsets of a finset.
 * `Finset.card_filter_card_le_eq_sum_choose`: the specialization to a finite type.
+* `Finset.card_powersetCard_filter_subset`: count `k`-subsets of `s` containing a fixed `t ⊆ s`.
+* `Finset.powersetCard_filter_subset_eq_powersetCard`: filtering `k`-subsets of `s` to those
+  contained in a fixed `t ⊆ s` yields `t.powersetCard k`.
 * `Finset.card_filter_card_le_mul_pow_le`: the weighted bound for any size threshold.
 * `Finset.card_filter_card_le_third_pow_three_mul_four_pow_le`: the one-third bound.
 -/
@@ -55,15 +58,10 @@ theorem card_filter_powerset_card_le_eq_sum_choose (s : Finset α) (D : ℕ) :
         #{S ∈ (s.powerset.filter fun T ↦ #T ≤ D) | #S = j} :=
       card_eq_sum_card_fiberwise fun S hS ↦
         mem_coe.2 (mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 (mem_coe.1 hS)).2))
-    _ = _ := by
-      apply sum_congr rfl
-      intro j hj
-      rw [← card_powersetCard]
-      congr 1
-      ext S
-      simp only [mem_filter, mem_powerset, mem_powersetCard]
-      exact ⟨fun h ↦ ⟨h.1.1, h.2⟩,
-        fun h ↦ ⟨⟨h.1, h.2.le.trans (Nat.le_of_lt_succ (mem_range.1 hj))⟩, h.2⟩⟩
+    _ = _ := sum_congr rfl fun j hj ↦ by
+      rw [← card_powersetCard, powersetCard_eq_filter, filter_filter]
+      refine congrArg card (filter_congr fun S _ ↦ ?_)
+      exact and_iff_right_of_imp fun h ↦ h.le.trans (Nat.le_of_lt_succ (mem_range.1 hj))
 
 /-- Counting subsets of a finite type by cardinality gives a truncated binomial sum,
 including thresholds above the size of the type. -/
@@ -80,10 +78,8 @@ theorem card_filter_card_le_mul_pow_le (s : Finset α) (d z : ℕ) (hz : 1 ≤ z
   classical
   have hsum := sum_pow_mul_eq_add_pow (1 : ℕ) z s
   simp only [one_pow, one_mul, add_comm 1 z] at hsum
-  rw [← hsum]
-  refine card_filter_mul_le_sum _ _ _ (fun _ _ ↦ Nat.zero_le _) ?_
-  intro t _ ht
-  exact Nat.pow_le_pow_right (by omega) (Nat.sub_le_sub_left ht _)
+  exact hsum ▸ card_filter_mul_le_sum _ _ _ (fun _ _ ↦ Nat.zero_le _) fun _ _ ht ↦
+    Nat.pow_le_pow_right (by omega) (Nat.sub_le_sub_left ht _)
 
 /-- The subsets of size at most one third of the ground set have exponential base
 `(27 / 4) ^ (1 / 3)`. This is an exact integer inequality, including the empty ground set. -/
@@ -92,8 +88,7 @@ theorem card_filter_card_le_third_pow_three_mul_four_pow_le (s : Finset α) :
   have h := card_filter_card_le_mul_pow_le s (#s / 3) 2 (by decide)
   have hp : 4 ^ #s ≤ (2 ^ (#s - #s / 3)) ^ 3 := by
     calc
-      4 ^ #s = (2 ^ 2) ^ #s := rfl
-      _ = 2 ^ (2 * #s) := (pow_mul _ _ _).symm
+      4 ^ #s = 2 ^ (2 * #s) := (pow_mul 2 2 #s).symm
       _ ≤ 2 ^ ((#s - #s / 3) * 3) := Nat.pow_le_pow_right (by decide) (by omega)
       _ = (2 ^ (#s - #s / 3)) ^ 3 := pow_mul _ _ _
   calc
@@ -103,7 +98,37 @@ theorem card_filter_card_le_third_pow_three_mul_four_pow_le (s : Finset α) :
     _ = (#{t ∈ s.powerset | #t ≤ #s / 3} * 2 ^ (#s - #s / 3)) ^ 3 :=
       (mul_pow _ _ _).symm
     _ ≤ (3 ^ #s) ^ 3 := Nat.pow_le_pow_left h 3
-    _ = (3 ^ 3) ^ #s := pow_right_comm _ _ _
-    _ = 27 ^ #s := rfl
+    _ = 27 ^ #s := pow_right_comm 3 #s 3
+
+/-- Counting `k`-element subsets of `s` that contain a fixed subset `t ⊆ s`: removing `t` gives a
+bijection with `(k - #t)`-element subsets of `s \ t`. -/
+theorem card_powersetCard_filter_subset [DecidableEq α] {s t : Finset α} {k : ℕ}
+    (hts : t ⊆ s) (htk : #t ≤ k) :
+    #{A ∈ s.powersetCard k | t ⊆ A} = (#s - #t).choose (k - #t) := by
+  have hbij : #{A ∈ s.powersetCard k | t ⊆ A} = #((s \ t).powersetCard (k - #t)) := by
+    refine card_bij (fun A _ ↦ A \ t) ?_ ?_ ?_
+    · intro A hA
+      simp only [mem_filter, mem_powersetCard] at hA ⊢
+      exact ⟨sdiff_subset_sdiff hA.1.1 Subset.rfl, by rw [card_sdiff_of_subset hA.2, hA.1.2]⟩
+    · intro A₁ hA₁ A₂ hA₂ heq
+      simp only [mem_filter] at hA₁ hA₂
+      rw [← sdiff_union_of_subset hA₁.2, ← sdiff_union_of_subset hA₂.2, heq]
+    · intro B hB
+      rw [mem_powersetCard] at hB
+      have hdisj : Disjoint B t := disjoint_of_subset_left hB.1 sdiff_disjoint
+      refine ⟨B ∪ t, ?_, union_sdiff_cancel_right hdisj⟩
+      simp only [mem_filter, mem_powersetCard]
+      exact ⟨⟨union_subset (hB.1.trans sdiff_subset) hts,
+        by rw [card_union_of_disjoint hdisj, hB.2]; omega⟩, subset_union_right⟩
+  rw [hbij, card_powersetCard, card_sdiff_of_subset hts]
+
+/-- Filtering `k`-element subsets of `s` to those contained in a fixed subset `t ⊆ s` yields
+`t.powersetCard k`. -/
+theorem powersetCard_filter_subset_eq_powersetCard [DecidableEq α] {s t : Finset α} {k : ℕ}
+    (hts : t ⊆ s) :
+    (s.powersetCard k).filter (· ⊆ t) = t.powersetCard k := by
+  ext x
+  simp only [mem_filter, mem_powersetCard]
+  exact ⟨fun hx ↦ ⟨hx.2, hx.1.2⟩, fun hx ↦ ⟨⟨hx.1.trans hts, hx.2⟩, hx.1⟩⟩
 
 end Finset

@@ -38,9 +38,12 @@ if args == ["exe", "cache", "get"]:
         sys.exit(17)
     elif mode in ("cleanup", "stubborn", "early-exit"):
         lock = artifacts / "owned.lock"
-        if (artifacts / "cleaned").exists():
+        if mode != "stubborn" and (artifacts / "ready").exists():
+            assert (artifacts / "cleaned").exists(), "retry started before descendant cleanup"
             assert not lock.exists(), "retry overlapped descendant cleanup"
             sys.exit(0)
+        # Install the parent's disposition before the child can announce readiness.
+        signal.signal(signal.SIGTERM, signal.SIG_DFL if mode == "early-exit" else signal.SIG_IGN)
         child = subprocess.Popen([sys.executable, "-c", r"""
 import os, pathlib, signal, sys, time
 root = pathlib.Path(sys.argv[1])
@@ -56,8 +59,6 @@ while True:
     (root / "heartbeat").write_text(str(time.monotonic()))
     time.sleep(.02)
 """, str(artifacts), mode])
-        # Keep the parent alive to reap the child; group shutdown must wait for both.
-        signal.signal(signal.SIGTERM, signal.SIG_DFL if mode == "early-exit" else signal.SIG_IGN)
         child.wait()
     elif mode == "hang":
         time.sleep(30)
@@ -162,23 +163,40 @@ class MathlibCacheTests(unittest.TestCase):
             self.assertFalse(self.restore())
         self.assertEqual(attempt.call_count, 3)
 
+    def restore_after_descendant_starts(self, mode):
+        communicate = subprocess.Popen.communicate
+        first = True
+
+        def wait_for_ready_then_time_out(process, *, timeout):
+            nonlocal first
+            if not first:
+                return communicate(process, timeout=timeout)
+            first = False
+            # Exercise real group shutdown only after both signal handlers are installed.
+            deadline = time.monotonic() + timeout
+            while not (self.artifacts / "ready").exists():
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    self.fail("cache fixture exited or timed out before its descendant was ready")
+                time.sleep(.01)
+            raise subprocess.TimeoutExpired(process.args, timeout)
+
+        with patch.object(cache, "ATTEMPT_SECONDS", 5), \
+                patch.object(subprocess.Popen, "communicate", wait_for_ready_then_time_out):
+            return self.restore(MATHLIB_TEST_MODE=mode)
+
     @unittest.skipIf(sys.platform == "cygwin", "Windows jobs terminate the complete tree without POSIX cleanup handlers")
     def test_descendant_cleanup_finishes_before_retry(self):
-        with patch.object(cache, "ATTEMPT_SECONDS", .5), \
-                patch.object(cache, "SHUTDOWN_SECONDS", 1):
-            self.assertTrue(self.restore(MATHLIB_TEST_MODE="cleanup"))
+        self.assertTrue(self.restore_after_descendant_starts("cleanup"))
         self.assertEqual(len(self.events()), 2)
         self.assertTrue((self.artifacts / "cleaned").exists())
         self.assertFalse((self.artifacts / "owned.lock").exists())
 
     @unittest.skipIf(sys.platform == "cygwin", "Windows jobs terminate the complete tree without POSIX cleanup handlers")
     def test_parent_exit_does_not_skip_descendant_cleanup(self):
-        with patch.object(cache, "ATTEMPT_SECONDS", .5), \
-                patch.object(cache, "SHUTDOWN_SECONDS", .5):
-            try:
-                result = self.restore(MATHLIB_TEST_MODE="early-exit")
-            except cache.UnsafeShutdown:
-                result = False
+        try:
+            result = self.restore_after_descendant_starts("early-exit")
+        except cache.UnsafeShutdown:
+            result = False
         self.assertTrue((self.artifacts / "cleaned").exists())
         self.assertFalse((self.artifacts / "owned.lock").exists())
         # Hosts that do not promptly reap orphan zombies conservatively stop retries.
@@ -200,6 +218,18 @@ class MathlibCacheTests(unittest.TestCase):
         heartbeat = (self.artifacts / "heartbeat").read_text()
         time.sleep(.1)
         self.assertEqual((self.artifacts / "heartbeat").read_text(), heartbeat)
+
+    def test_only_a_complete_download_is_reported_to_the_workflow(self):
+        for mode, expected in (("", "restored=true\n"), ("fail", "")):
+            with self.subTest(mode=mode):
+                output = self.root / f"output-{mode}"
+                output.touch()
+                env = {**self.env, "MATHLIB_TEST_MODE": mode, "GITHUB_OUTPUT": str(output),
+                       "COMPLEXITYLIB_CACHE_CHECKOUT": str(self.root)}
+                with patch.object(cache, "RETRY_SECONDS", 0), patch.dict(os.environ, env, clear=True), \
+                        patch.object(sys, "argv", ["get_mathlib.py"]):
+                    self.assertEqual(cache.main(), 0)
+                self.assertEqual(output.read_text(), expected)
 
     @unittest.skipUnless(shutil.which("git"), "git is required for the real build wrapper")
     def test_cache_failure_still_runs_and_preserves_the_strict_build_failure(self):
@@ -226,7 +256,7 @@ class MathlibCacheTests(unittest.TestCase):
 
 class WorkflowWiringTests(unittest.TestCase):
     def test_only_optional_cache_step_is_relaxed_and_validation_remains(self):
-        for name in ("lean_action_ci.yml", "docs.yml"):
+        for name in ("lean_action_ci.yml", "docs.yml", "daily-lint.yml"):
             with self.subTest(workflow=name):
                 text = (REPO / ".github/workflows" / name).read_text()
                 install = "      - uses: ./.github/actions/install-lean\n"
@@ -240,9 +270,27 @@ class WorkflowWiringTests(unittest.TestCase):
                 self.assertIn("continue-on-error: true", step)
                 self.assertIn("timeout-minutes: 10", step)
                 self.assertIn("python3 -B scripts/cache/get_mathlib.py --lean-action", step)
-        ci = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
-        for command in ("lake build --wfail --iofail", "lake test --wfail --iofail", "lake lint",
-                        "lake exe mk_all --check", "lake exe lint-style", "lake exe checkInitImports"):
+        # Lean CI skips the download only after an exact packages hit (#12389).
+        lean_ci = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
+        step = lean_ci.split("      - name: Restore Mathlib cache with retries\n", 1)[1].split("      - ", 1)[0]
+        self.assertIn("!(steps.packages-cache.outcome == 'success' &&", step)
+        self.assertIn("steps.packages-cache.outputs.cache-hit == 'true')", step)
+        self.assertLess(lean_ci.index("id: packages-cache"),
+                        lean_ci.index("      - name: Restore Mathlib cache with retries"))
+        # The packages save reads this step's `restored` output (scripts/test_full_check.py).
+        self.assertIn("id: mathlib-cache", step)
+        ci = "\n".join(
+            line.split("#", 1)[0]
+            for line in (REPO / ".github/workflows/lean_action_ci.yml").read_text().splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        for command in (
+            "lake build --wfail --iofail @cslib-frontier CslibFrontierTests",
+            "lake lint",
+            "lake exe mk_all --check",
+            "lake exe lint-style",
+            "lake exe checkInitImports",
+        ):
             self.assertIn(command, ci)
         docs = (REPO / ".github/workflows/docs.yml").read_text()
         self.assertLess(docs.index("run: scripts/cache/get-missing.sh"),

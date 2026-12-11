@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.BackendFrame
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Read
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
+import CslibFrontier.Tactic.Fits
 
 /-!
 # A uniform native method family for the original indexed Fibonacci heap
@@ -117,28 +118,26 @@ theorem implements {w n K base : ℕ} (hn : Fits w n) (hK : Fits w K)
       rw [runClient_extractRaw, link_width (w := w)]
       simp only [Prod.map, id_eq, backend, observe_erasure]
   entry o hw hs hv := by
-    have hnf : Fits w n := hfit.of_le (by omega)
-    have hbf : Fits w base := hfit.of_le (by omega)
-    have hvf (v : Fin n) : Fits w v.val := hn.of_le v.isLt.le
+    have hbf : Fits w base := by fits
     cases o with
     | isEmpty =>
       dsimp only [backend, certificates, Matrix.cons_val_zero]
       exact ⟨by intro i; fin_cases i <;> assumption, hfit⟩
     | getKey v =>
       dsimp only [backend, certificates, Matrix.cons_val_one]
-      exact ⟨by intro i; fin_cases i <;> first | exact hnf | exact hbf | exact hvf v,
+      exact ⟨by intro i; fin_cases i <;> first | assumption | exact (by fits : Fits w v.val),
         hfit, v.isLt⟩
     | insert v key =>
       dsimp only [backend, certificates, Matrix.cons_val_two]
       exact ⟨by intro i; fin_cases i <;>
-        first | exact hnf | exact hbf | exact hvf v | exact hK.of_le hv.2,
+        first | assumption | exact (by fits : Fits w v.val) | exact (by fits [hv.2] : Fits w key),
         hfit, v.isLt⟩
     | decreaseKey v key =>
       dsimp only [backend, certificates, Matrix.cons_val_three]
       obtain ⟨⟨k₀, hOld, hle⟩, hk⟩ := hv
-      refine ⟨?_, hfit, hs.1, v, K, k₀, rfl, hK, hs.2, hOld, hle, hk⟩
-      intro i
-      fin_cases i <;> first | exact hnf | exact hbf | exact hvf v | exact hK.of_le hk
+      exact ⟨by intro i; fin_cases i <;>
+        first | assumption | exact (by fits : Fits w v.val) | exact (by fits : Fits w key),
+        hfit, hs.1, v, K, k₀, rfl, hK, hs.2, hOld, hle, hk⟩
     | extractMin =>
       dsimp only [backend, certificates, Matrix.cons_val_four]
       exact ⟨by intro i; fin_cases i <;> assumption, hfit, hs.1, K, hK, hs.2⟩
@@ -156,13 +155,9 @@ theorem amortized {w n K base : ℕ} (hn : Fits w n) (hK : Fits w K)
       (fun _ x => Backend.factor certificates *
         (potential n ((layout n base).abs (memoryState (Backend.frontier certificates) x)) + 0))
       (fun s o => Backend.factor certificates * (charge n s o + 1)) := by
-  have hw : ∀ {s} o, (memRefinement hn hK base).inv s →
-      (indexedMinPQSpec n K).valid ((memRefinement hn hK base).abs s) o →
-      (certificates ((backend n K base).tag o)).work ((backend n K base).arg o) s ≤ 0 := by
-    intro s o _ _
-    cases o <;> exact le_rfl
-  have h := Backend.amortized (implements hn hK hfit) (mem_amortized hn hK base) 0 hw
-  simpa only [implementation, Nat.add_zero] using h
+  simpa only [implementation, Nat.add_zero] using
+    Backend.amortized (implements hn hK hfit) (mem_amortized hn hK base) 0
+      fun o _ _ => by cases o <;> exact le_rfl
 
 /-- Every native method body preserves every cell outside the old source footprint. -/
 theorem modifies {w n K base : ℕ} (hn : Fits w n) (hK : Fits w K)
@@ -171,8 +166,8 @@ theorem modifies {w n K base : ℕ} (hn : Fits w n) (hK : Fits w K)
     {a : o.Result} {steps : ℕ} (hr : (implementation hn hK hfit).rep s x)
     (hv : IndexedMinPQ.valid K s o) (he : (backend n K base).exec w x o a y steps) :
     Modifies (footprint n base) x.mem y.mem := by
-  have h := Backend.modifies (M := framed hn hK base) (implements hn hK hfit) hr hv he
   simpa only [Memory.Framed.region, framed_footprint, framed_room, Nat.add_zero,
-    Finset.Ico_self, Finset.union_empty] using h
+    Finset.Ico_self, Finset.union_empty] using
+    Backend.modifies (M := framed hn hK base) (implements hn hK hfit) hr hv he
 
 end Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native

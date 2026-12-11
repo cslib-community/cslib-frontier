@@ -43,12 +43,12 @@ namespace Cslib.Logic.FO.Ordered
 /-- One FO(TC) sentence defines the query uniformly over all ordered inputs. -/
 @[expose] def TCDefinable {L : Language} (K : Query L) : Prop :=
   ∃ φ : Operator.Formula (language L) TC.shape [] Empty,
-    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation Operator.RelEnv.empty Empty.elim
+    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim
 
 /-- One FO(TC) sentence whose closure operators all occur positively defines the query. -/
 @[expose] def PosTCDefinable {L : Language} (K : Query L) : Prop :=
   ∃ φ : Operator.Formula (language L) TC.shape [] Empty, TC.Positive φ true ∧
-    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation Operator.RelEnv.empty Empty.elim
+    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim
 
 /-- Positive closure definability is closure definability. -/
 theorem PosTCDefinable.tcDefinable {L : Language} {K : Query L} (h : PosTCDefinable K) :
@@ -61,7 +61,7 @@ theorem Definable.posTCDefinable {L : Language} {K : Query L} (hK : Definable K)
     PosTCDefinable K := by
   obtain ⟨φ, hφ⟩ := hK
   refine ⟨.ofFO φ, trivial, fun M => ?_⟩
-  have he : (default : Empty → M) = Empty.elim := Subsingleton.elim _ _
-  simpa only [Operator.Formula.Realize, FirstOrder.Language.Sentence.Realize, he] using hφ M
+  simpa only [Operator.Formula.realize_ofFO, Sentence.Realize,
+    Unique.eq_default (Empty.elim : Empty → M)] using hφ M
 
 end Cslib.Logic.FO.Ordered

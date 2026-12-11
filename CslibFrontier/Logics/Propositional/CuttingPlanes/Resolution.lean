@@ -67,24 +67,48 @@ variable {V : Type*} [DecidableEq V]
 
 omit [DecidableEq V] in
 /-- Halving `0 ≥ 1` plus twice `I` gives `0 ≥ 1` plus `I`. -/
-private theorem div_two_contra_add_two_nsmul (I : Ineq V) :
+theorem div_two_contra_add_two_nsmul (I : Ineq V) :
     (contra + 2 • I).div 2 = contra + I := by
   refine div_eq_of Nat.two_pos ?_ ?_ ?_
   · ext v
-    simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, Finsupp.smul_apply, smul_eq_mul,
-      nsmul_eq_mul, Nat.cast_ofNat]
-  · simp only [bound_add, bound_contra, bound_nsmul, nsmul_eq_mul]
-    push_cast
-    omega
-  · simp only [bound_add, bound_contra, bound_nsmul, nsmul_eq_mul]
+    simp [coeff_nsmul]
+  all_goals
+    simp only [bound_add, bound_contra, bound_nsmul, nsmul_eq_mul]
     push_cast
     omega
 
-private theorem toFinset_resolvent {c₁ c₂ : Clause V} {v : V} :
+/-- The literal finset of a resolvent is the union of the erased literal finsets. -/
+theorem toFinset_resolvent {c₁ c₂ : Clause V} {v : V} :
     (c₁.resolvent c₂ v).toFinset = c₁.toFinset.erase (v, true) ∪ c₂.toFinset.erase (v, false) := by
   ext l
   simp only [List.mem_toFinset, Clause.mem_resolvent, mem_union, mem_erase]
   tauto
+
+/-- Adding the inequalities of two clauses with complementary literals on `v`, together with the
+literal axioms for the symmetric difference of their remaining literals, equals `0 ≥ 1` plus twice
+the remaining literal sum of the resolvent. -/
+theorem toIneq_add_toIneq_add_symmDiff {c₁ c₂ : Clause V} {v : V}
+    (hv₁ : (v, true) ∈ c₁) (hv₂ : (v, false) ∈ c₂) :
+    let A := c₁.toFinset.erase (v, true)
+    let B := c₂.toFinset.erase (v, false)
+    c₁.toIneq + c₂.toIneq + ∑ l ∈ (A ∪ B) \ (A ∩ B), l.toIneq =
+      contra + 2 • ∑ l ∈ A ∪ B, l.toIneq := by
+  intro A B
+  have h₁ : c₁.toIneq = contra + (nonneg v + ∑ l ∈ A, l.toIneq) := by
+    rw [Clause.toIneq, ← Literal.toIneq_true, add_sum_erase _ _ (List.mem_toFinset.2 hv₁)]
+  have h₂ : c₂.toIneq = contra + (leOne v + ∑ l ∈ B, l.toIneq) := by
+    rw [Clause.toIneq, ← Literal.toIneq_false, add_sum_erase _ _ (List.mem_toFinset.2 hv₂)]
+  have hsum : ∑ l ∈ A, l.toIneq + ∑ l ∈ B, l.toIneq + ∑ l ∈ (A ∪ B) \ (A ∩ B), l.toIneq =
+      2 • ∑ l ∈ A ∪ B, l.toIneq := by
+    rw [← sum_union_inter, add_assoc, add_comm (∑ l ∈ A ∩ B, _),
+      sum_sdiff inter_subset_union, two_nsmul]
+  rw [← hsum, h₁, h₂]
+  have hnl := nonneg_add_leOne v
+  calc contra + (nonneg v + ∑ l ∈ A, l.toIneq) + (contra + (leOne v + ∑ l ∈ B, l.toIneq)) +
+        ∑ l ∈ (A ∪ B) \ (A ∩ B), l.toIneq
+      = contra + (nonneg v + leOne v) + contra + (∑ l ∈ A, l.toIneq + ∑ l ∈ B, l.toIneq +
+        ∑ l ∈ (A ∪ B) \ (A ∩ B), l.toIneq) := by abel
+    _ = _ := by rw [hnl]; abel
 
 /-- **One resolution step in cutting planes**: the inequality of the resolvent of `c₁` and `c₂` on
 `v` is derivable from the inequalities of `c₁` and `c₂` in at most `2 w₁ + 2 w₂` lines, where `wᵢ`
@@ -98,27 +122,10 @@ theorem CuttingPlanes.derivableInSize_toIneq_resolvent {c₁ c₂ : Clause V} {v
   set A := c₁.toFinset.erase (v, true)
   set B := c₂.toFinset.erase (v, false)
   set D := (A ∪ B) \ (A ∩ B)
-  have h₁ : c₁.toIneq = contra + (nonneg v + ∑ l ∈ A, l.toIneq) := by
-    rw [Clause.toIneq, ← Literal.toIneq_true, add_sum_erase _ _ (List.mem_toFinset.2 hv₁)]
-  have h₂ : c₂.toIneq = contra + (leOne v + ∑ l ∈ B, l.toIneq) := by
-    rw [Clause.toIneq, ← Literal.toIneq_false, add_sum_erase _ _ (List.mem_toFinset.2 hv₂)]
-  have hsum : ∑ l ∈ A, l.toIneq + ∑ l ∈ B, l.toIneq + ∑ l ∈ D, l.toIneq =
-      2 • ∑ l ∈ A ∪ B, l.toIneq := by
-    rw [← sum_union_inter, add_assoc, add_comm (∑ l ∈ A ∩ B, _),
-      sum_sdiff inter_subset_union, two_nsmul]
-  have heq : c₁.toIneq + c₂.toIneq + ∑ l ∈ D, l.toIneq =
-      contra + 2 • ∑ l ∈ A ∪ B, l.toIneq := by
-    rw [← hsum, h₁, h₂]
-    have := nonneg_add_leOne v
-    calc contra + (nonneg v + ∑ l ∈ A, l.toIneq) + (contra + (leOne v + ∑ l ∈ B, l.toIneq)) +
-          ∑ l ∈ D, l.toIneq
-        = contra + (nonneg v + leOne v) + contra + (∑ l ∈ A, l.toIneq + ∑ l ∈ B, l.toIneq +
-          ∑ l ∈ D, l.toIneq) := by abel
-      _ = _ := by rw [this]; abel
   have hd := ((DerivableInSize.hyp (Γ := {c₁.toIneq, c₂.toIneq}) (Set.mem_insert _ _)).add
     (DerivableInSize.hyp (Set.mem_insert_of_mem _ rfl))).add_sum D
     (fun l _ => DerivableInSize.literal l)
-  rw [heq] at hd
+  rw [toIneq_add_toIneq_add_symmDiff hv₁ hv₂] at hd
   have hdiv := hd.div 2 Nat.two_pos fun v => by
     simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, Finsupp.smul_apply]
     exact ⟨_, rfl⟩
@@ -137,26 +144,18 @@ theorem CNF.IsProof.cuttingPlanes {φ : CNF V} {ls : List (Clause V)} (h : φ.Is
     (hw : ∀ c ∈ ls, c.width ≤ w) :
     ∃ ls', CuttingPlanes.IsProof φ.toIneqs ls' ∧ (∀ c ∈ ls, c.toIneq ∈ ls') ∧
       ls'.length ≤ (4 * w + 1) * ls.length := by
-  induction h with
-  | nil => exact ⟨[], .nil, by simp, by simp⟩
-  | @mem ls c _ hc ih =>
-    obtain ⟨ls', h', hmem, hlen⟩ := ih fun d hd => hw d (List.mem_cons_of_mem _ hd)
-    refine ⟨_ :: ls', h'.hyp (CNF.toIneq_mem_toIneqs hc), fun d hd => ?_, ?_⟩
-    · rcases List.mem_cons.1 hd with rfl | hd
-      exacts [List.mem_cons_self, List.mem_cons_of_mem _ (hmem d hd)]
-    · rw [List.length_cons, List.length_cons, Nat.mul_succ]
-      omega
-  | @resolvent ls c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
-    obtain ⟨ls', h', hmem, hlen⟩ := ih fun d hd => hw d (List.mem_cons_of_mem _ hd)
-    obtain ⟨ls'', h'', hR, hlen''⟩ := (derivableInSize_toIneq_resolvent hv₁ hv₂).extend h'
-      fun J hJ => Or.inr (by rcases hJ with rfl | rfl; exacts [hmem _ h₁, hmem _ h₂])
-    refine ⟨ls'' ++ ls', h'', fun d hd => ?_, ?_⟩
-    · rcases List.mem_cons.1 hd with rfl | hd
-      exacts [hR, List.mem_append_right _ (hmem d hd)]
-    · have hw₁ := hw c₁ (List.mem_cons_of_mem _ h₁)
-      have hw₂ := hw c₂ (List.mem_cons_of_mem _ h₂)
-      rw [List.length_append, List.length_cons, Nat.mul_succ]
-      omega
+  obtain ⟨ls', h', hmem, hlen⟩ := (CNF.isProof_iff_lineProof.1 h).simulate Clause.toIneq
+    (4 * w + 1)
+    (fun c hc _ => ⟨[c.toIneq], LineProof.nil.hyp (CNF.toIneq_mem_toIneqs hc), by simp, by simp⟩)
+    fun r hr _ hp => by
+      obtain ⟨c₁, c₂, v, hv₁, hv₂, rfl⟩ := hr
+      obtain ⟨m, hm, hR, hmlen⟩ := derivableInSize_toIneq_resolvent hv₁ hv₂
+      have hw₁ := hw c₁ (hp c₁ (by simp))
+      have hw₂ := hw c₂ (hp c₂ (by simp))
+      refine ⟨m, (CuttingPlanes.isProof_iff_lineProof.1 hm).mono_hyp fun I hI => Or.inr ?_,
+        hR, by omega⟩
+      rcases hI with rfl | rfl <;> simp
+  exact ⟨ls', CuttingPlanes.isProof_iff_lineProof.2 h', hmem, hlen⟩
 
 /-- **Cutting planes simulate resolution**, by size [Cook, Coullard and
 Turán][CookCoullardTuran1987]: a resolution refutation of `s` lines of a CNF with `N` variables

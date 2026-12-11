@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
+import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance
 
@@ -67,7 +68,7 @@ private theorem restoreCheckedTranscript_restTranscript (j : Free) (z : Transcri
        (t, (Prod.fst ∘ a, Prod.snd ∘ a))) := by
   rcases z with ⟨⟨⟨qs, msgs⟩, a⟩, u⟩
   have h : (fun i => if hi : i = j then msgs j
-      else msgs (⟨i, hi⟩ : {k : Free // k ≠ j}).1) = msgs := by
+      else msgs (⟨i, hi⟩ : {k : Free // k ≠ j}).val) = msgs := by
     funext i
     by_cases hi : i = j <;> simp [hi]
   exact congrArg (fun msgs' => ((⟨qs, msgs'⟩ : Info), (Prod.fst ∘ a, Prod.snd ∘ a))) h
@@ -294,7 +295,7 @@ private theorem taggedPairAnchorTraceNormSq_le_of_erase
     rw [← sum_add_distrib]
     refine sum_le_sum fun q _ => ?_
     exact (mul_le_mul_of_nonneg_left (htri q) ENNReal.toReal_nonneg).trans_eq (by ring)
-  have hsum' := mul_le_mul_of_nonneg_left hsum α.2.1
+  have hsum' := mul_le_mul_of_nonneg_left hsum α.property.1
   have herase := hslice (f r) (fun q => sq_nonneg _)
   change (α : ℝ) * (∑ q, (p q).toReal * f r (erase q)) ≤
     ∑ q, (p q).toReal * f r q at herase

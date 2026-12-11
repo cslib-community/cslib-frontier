@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.BipartiteMatching
 public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 public import Mathlib.LinearAlgebra.Matrix.Permutation
-import Mathlib.Algebra.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The Edmonds matrix and the randomized perfect-matching test
@@ -32,8 +32,8 @@ The randomized test substitutes values `r : V × V → R` for the indeterminates
 (`Cslib.Algorithms.Matching.edmondsEval G r`) and checks whether the determinant is nonzero. Its
 error is one-sided. Without a perfect matching the determinant is always `0`
 (`Cslib.Algorithms.Matching.det_edmondsEval_eq_zero`). With one, over an integral domain and with
-the values drawn independently and uniformly from a finite set `S`, the determinant vanishes with
-probability at most `|V| / |S|`
+the values drawn independently and uniformly from a nonempty finite set `S`, the determinant
+vanishes with probability at most `|V| / |S|`
 (`Cslib.Algorithms.Matching.card_det_edmondsEval_eq_zero_div_le`), by the Schwartz–Zippel lemma,
 since the determinant has total degree at most `|V|`.
 
@@ -80,7 +80,6 @@ def edmondsEval (G : V × V → Bool) (r : V × V → R) : Matrix V V R :=
 /-- An entry of the Edmonds matrix at values. -/
 theorem edmondsEval_apply (G : V × V → Bool) (r : V × V → R) (i j : V) :
     edmondsEval G r i j = if G (i, j) then r (i, j) else 0 := by
-  unfold edmondsEval
   rfl
 
 /-- Substituting values for the indeterminates of the Edmonds matrix. -/
@@ -93,10 +92,7 @@ theorem map_eval_edmondsMatrix (G : V × V → Bool) (r : V × V → R) :
 /-- An entry of the Edmonds matrix has total degree at most `1`. -/
 theorem totalDegree_edmondsMatrix_le (G : V × V → Bool) (i j : V) :
     (edmondsMatrix (R := R) G i j).totalDegree ≤ 1 := by
-  unfold edmondsMatrix
-  split_ifs
-  · exact (totalDegree_monomial_le _ _).trans (by simp)
-  · simp
+  total_degree [edmondsMatrix]
 
 variable [DecidableEq V]
 
@@ -105,14 +101,9 @@ variable [DecidableEq V]
 theorem edmondsEval_indicator {G : V × V → Bool} {σ : Perm V} (hσ : ∀ v, G (v, σ v) = true) :
     edmondsEval G (fun e => if σ e.1 = e.2 then (1 : R) else 0) = σ.permMatrix R := by
   ext i j
-  simp only [edmondsEval, Perm.permMatrix, PEquiv.toMatrix_apply, Equiv.toPEquiv_apply,
-    Option.mem_def, Option.some.injEq]
-  split_ifs with h1 h2 h2
-  · rfl
-  · rfl
-  · subst h2
-    simp [hσ i] at h1
-  · rfl
+  rcases eq_or_ne j (σ i) with rfl | hij
+  · simp [edmondsEval, Perm.permMatrix, PEquiv.toMatrix_apply, hσ i]
+  · simp [edmondsEval, Perm.permMatrix, PEquiv.toMatrix_apply, hij.symm]
 
 variable [Fintype V]
 
@@ -161,16 +152,16 @@ theorem totalDegree_det_edmondsMatrix_le (G : V × V → Bool) :
   simpa using totalDegree_det_le _ 1 (totalDegree_edmondsMatrix_le (R := R) G)
 
 /-- **The randomized perfect-matching test**: for a bipartite graph with a perfect matching, over
-an integral domain, the Edmonds matrix at values drawn independently and uniformly from a finite
-set `S` is singular with probability at most `|V| / |S|`. -/
+an integral domain, the Edmonds matrix at values drawn independently and uniformly from a nonempty
+finite set `S` is singular with probability at most `|V| / |S|`. -/
 theorem card_det_edmondsEval_eq_zero_div_le [IsDomain R] [DecidableEq R] {G : V × V → Bool}
-    (hG : HasPerfectMatching G) (S : Finset R) :
+    (hG : HasPerfectMatching G) (S : Finset R) (hS : S.Nonempty) :
     #{r ∈ Fintype.piFinset fun _ : V × V => S | (edmondsEval G r).det = 0} /
         (#S ^ Fintype.card (V × V) : ℚ≥0) ≤ Fintype.card V / #S := by
   simp_rw [det_edmondsEval]
   refine (schwartz_zippel_totalDegree_fintype (det_edmondsMatrix_ne_zero hG) S).trans ?_
-  gcongr
-  exact_mod_cast totalDegree_det_edmondsMatrix_le G
+  exact (div_le_div_iff_of_pos_right (Nat.cast_pos.mpr hS.card_pos)).mpr
+    (Nat.cast_le.mpr (totalDegree_det_edmondsMatrix_le G))
 
 /-- Values from any set of more than `|V|` elements of an integral domain detect a perfect
 matching: some choice of them makes the Edmonds matrix nonsingular. -/

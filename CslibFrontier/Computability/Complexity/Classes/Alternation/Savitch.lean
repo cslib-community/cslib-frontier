@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.GuessVerify
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 public import CslibFrontier.Computability.Complexity.Classes.Space
+public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `AP = PSPACE`
@@ -46,6 +45,16 @@ Stockmeyer][ChandraKozenStockmeyer1981] [Sipser, Section 10.3][Sipser2013]
 exactly those in `PSPACE` (`Cslib.Complexity.mem_PSPACE_iff_exists_isGameVerifier`). Like `AP` and
 `PSPACE`, the statements are relative to the encoding of instances.
 
+The game characterization holds at any space bound: a machine whose reachable views have encodings
+of at most `w` bits accepts exactly when the existential player wins the midpoint game of
+`2 * ((2 * w + 3) * (2 * w + 2))` moves on their codes
+(`Turing.MultiTapeNTM.accepts_iff_alternation_midpointGame`), so every problem in `NSPACE s` is a
+midpoint game of `O((n + s n) ^ 2)` moves (`Cslib.Complexity.exists_midpointGame_of_mem_NSPACE`).
+This is the game behind `NSPACE(s) ⊆ ATIME(s ^ 2)` [Chandra, Kozen and
+Stockmeyer][ChandraKozenStockmeyer1981];
+`Cslib.Complexity.NSPACE_subset_ATIME_sq_of_timeConstructible` plays it within time
+`O((n + s n) ^ 2)` for a time-constructible `s` (#4086 tracks removing time-constructibility).
+
 ## Main definitions
 
 * `Cslib.Reachability.midpointMoves`, `Cslib.Reachability.midpointGame`: Savitch's midpoint game.
@@ -62,6 +71,10 @@ exactly those in `PSPACE` (`Cslib.Complexity.mem_PSPACE_iff_exists_isGameVerifie
 * `Cslib.Complexity.PSPACE_subset_AP`, `Cslib.Complexity.AP_eq_PSPACE`: `AP = PSPACE`.
 * `Cslib.Complexity.mem_PSPACE_iff_exists_isGameVerifier`: `PSPACE` is the class of games of
   polynomially many moves with a polynomial-time winning condition.
+* `Turing.MultiTapeNTM.accepts_iff_alternation_midpointGame`: a nondeterministic machine is the
+  midpoint game on the codes of its views.
+* `Cslib.Complexity.exists_midpointGame_of_mem_NSPACE`: every problem in `NSPACE s` is a midpoint
+  game of `O((n + s n) ^ 2)` moves.
 
 ## References
 
@@ -243,21 +256,25 @@ namespace Cslib.Reachability
 /-- One level of the midpoint game on the state `(u, v, moves)`. -/
 def midpointStep (w : ℕ) (s : List Bool × List Bool × List Bool) :
     List Bool × List Bool × List Bool :=
-  if s.2.2.getD (2 * w + 1) false then (midpointMoves w s.2.2, s.2.1, s.2.2.drop (2 * w + 2))
-  else (s.1, midpointMoves w s.2.2, s.2.2.drop (2 * w + 2))
+  let ⟨u, v, moves⟩ := s
+  if moves.getD (2 * w + 1) false then (midpointMoves w moves, v, moves.drop (2 * w + 2))
+  else (u, midpointMoves w moves, moves.drop (2 * w + 2))
 
 variable {edge : List Bool → List Bool → Bool} {w : ℕ}
 
 /-- The midpoint game is a loop of its levels. -/
 theorem midpointGame_eq_iterate (i : ℕ) (u v z : List Bool) :
     midpointGame edge w i u v z =
-      reach edge w 0 ((midpointStep w)^[i] (u, v, z)).1 ((midpointStep w)^[i] (u, v, z)).2.1 := by
+      let ⟨u', v', _⟩ := (midpointStep w)^[i] (u, v, z)
+      reach edge w 0 u' v' := by
   induction i generalizing u v z with
   | zero => rfl
   | succ i ih =>
-    rw [Function.iterate_succ_apply]
-    unfold midpointGame midpointStep
-    split <;> exact ih ..
+    rw [Function.iterate_succ_apply, show midpointStep w (u, v, z) =
+      if z.getD (2 * w + 1) false then (midpointMoves w z, v, z.drop (2 * w + 2))
+      else (u, midpointMoves w z, z.drop (2 * w + 2)) from rfl]
+    unfold midpointGame
+    split_ifs <;> exact ih ..
 
 open _root_.Turing _root_.Turing.MultiTapeTM
 
@@ -265,12 +282,36 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 @[fun_prop]
 theorem computableInPolyTime_midpointStep :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : ℕ × List Bool × List Bool × List Bool =>
-      midpointStep p.1 p.2) (encPair encUnary (encPair encBits (encPair encBits encBits)))
-      (encPair encBits (encPair encBits encBits)) := by
-  unfold midpointStep midpointMoves
-  fun_prop
+      midpointStep p.1 p.2) (encProd encUnary (encProd encBits (encProd encBits encBits)))
+      (encProd encBits (encProd encBits encBits)) := by
+  polytime [midpointStep, midpointMoves]
 
 end Cslib.Reachability
+
+namespace Turing.MultiTapeNTM
+
+/-! ### Nondeterministic machines as midpoint games -/
+
+open MultiTapeTM Cslib.Complexity Cslib.Reachability
+
+variable {k : ℕ} {State : Type} [Finite State] {ntm : MultiTapeNTM k Bool State}
+  {input : List Bool}
+
+/-- **A machine is Savitch's midpoint game on the codes of its views.** If every view reachable
+from the initial view of `ntm` on `input` has an encoding of at most `w` bits, `ntm` accepts
+`input` exactly when the existential player wins the midpoint game on the codes of `2 * w + 2`
+bits, at depth `2 * w + 2`, from the code of the initial view to the accepting code: a game of
+`2 * ((2 * w + 3) * (2 * w + 2))` single-bit moves. -/
+theorem accepts_iff_alternation_midpointGame {w : ℕ}
+    (hw : ∀ finite, Relation.ReflTransGen ntm.ViewStep (ntm.initView input) finite →
+      (encFiniteCfg finite).length ≤ w) :
+    ntm.Accepts input ↔
+      Alternation true (List.replicate (2 * ((2 * w + 2 + 1) * (2 * w + 2))) 1) fun z =>
+        midpointGame ntm.codeEdge (2 * w + 2) (2 * w + 2) (viewCode w (ntm.initView input))
+          (acceptCode w) z = true := by
+  rw [alternation_midpointGame_iff, accepts_iff_reach hw]
+
+end Turing.MultiTapeNTM
 
 namespace Cslib.Complexity
 
@@ -293,41 +334,33 @@ noncomputable def savitchVerifier (x : α × List Bool) : Bool :=
 /-- The verifier of the midpoint game is polynomial-time. -/
 theorem computableInPolyTime_savitchVerifier :
     Turing.MultiTapeTM.ComputableInPolyTime (savitchVerifier (enc := enc) ntm c d)
-      (encPair enc encBits)
+      (encProd enc encBits)
       encBool := by
-  have hword : ComputableInPolyTime (fun x : α × List Bool => enc x.1) (encPair enc encBits)
-      encBits :=
-    (ComputableInPolyTime.of_eq (encOut := encBits) fun _ => rfl).comp
-      (ComputableInPolyTime.fst enc encBits)
+  have hword := (ComputableInPolyTime.fst enc encBits).encoding_comp
   have hwidth : ComputableInPolyTime (fun x : α × List Bool => ntm.codeWidth c d (enc x.1))
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     (MultiTapeNTM.computableInPolyTime_codeWidth c d).comp (ComputableInPolyTime.fst enc encBits)
   have hw : ComputableInPolyTime
-      (fun x : α × List Bool => ntm.viewCodeWidth c d (enc x.1)) (encPair enc encBits)
+      (fun x : α × List Bool => ntm.viewCodeWidth c d (enc x.1)) (encProd enc encBits)
       encUnary :=
     (ntm.computableInPolyTime_viewCodeWidth c d).comp hword
-  have hinit : ComputableInPolyTime (fun x : α × List Bool =>
+  have _ := MultiTapeNTM.computableInPolyTime_viewCode_initView (ntm := ntm) hwidth hword
+  have _ := MultiTapeNTM.computableInPolyTime_acceptCode hwidth
+  have hloop := ComputableInPolyTime.iterateWith_of_bounded_growth hw hw
+    (init := fun x : α × List Bool =>
       (MultiTapeNTM.viewCode (ntm.codeWidth c d (enc x.1)) (ntm.initView (enc x.1)),
-        MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc x.1)), x.2))
-      (encPair enc encBits) (encPair encBits (encPair encBits encBits)) :=
-    (MultiTapeNTM.computableInPolyTime_viewCode_initView hwidth hword).prod
-      ((MultiTapeNTM.computableInPolyTime_acceptCode hwidth).prod
-        (ComputableInPolyTime.snd enc encBits))
-  have hloop := ComputableInPolyTime.iterateWith_of_bounded_growth hw hw hinit
+        MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc x.1)), x.2)) (by polytime)
     computableInPolyTime_midpointStep
     (growth := fun x => 2 * ntm.viewCodeWidth c d (enc x.1))
-    (ComputableInPolyTime.polyBounded (by fun_prop)) fun x s => by
-      unfold midpointStep
-      split <;> simp only [length_encPair, encBits_apply, List.length_drop,
-        length_midpointMoves] <;> omega
-  have hfst := ComputableInPolyTime.fst encBits (encPair encBits encBits)
-  have hsnd := (ComputableInPolyTime.fst encBits encBits).comp
-    (ComputableInPolyTime.snd encBits (encPair encBits encBits))
+    (ComputableInPolyTime.polyBounded (by polytime)) fun x ⟨u, v, moves⟩ => by
+      dsimp only [midpointStep]
+      split_ifs <;> enc_len [List.length_drop, length_midpointMoves]
+  have _ := ntm.computableInPolyTime_codeEdge
+    (ComputableInPolyTime.fst encBits (encProd encBits encBits))
+    (ComputableInPolyTime.snd encBits (encProd encBits encBits)).fst'
   have hfinal : ComputableInPolyTime (fun s : List Bool × List Bool × List Bool =>
-      decide (s.1 = s.2.1) || ntm.codeEdge s.1 s.2.1) (encPair encBits (encPair encBits encBits))
-      encBool :=
-    ComputableInPolyTime.bool_or.comp ((ComputableInPolyTime.decide_eq' hfst hsnd).prod
-      (ntm.computableInPolyTime_codeEdge hfst hsnd))
+      decide (s.1 = s.2.1) || ntm.codeEdge s.1 s.2.1) (encProd encBits (encProd encBits encBits))
+      encBool := by polytime
   convert hfinal.comp hloop using 1
   funext x
   rw [savitchVerifier, midpointGame_eq_iterate]
@@ -342,7 +375,7 @@ space. The game has `2 * ((W + 1) * W)` moves for the width `W` of the codes, pa
 polynomial number. -/
 theorem exists_isGameVerifier_of_mem_PSPACE (h : A ∈ PSPACE enc) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      Turing.MultiTapeTM.ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsGameVerifier enc p
+      Turing.MultiTapeTM.ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsGameVerifier enc p
         V A := by
   obtain ⟨k, State, _, ntm, s, hs, hA⟩ := PSPACE_subset_NPSPACE h
   obtain ⟨c, d, hcd⟩ := hs.exists_le
@@ -361,10 +394,9 @@ theorem exists_isGameVerifier_of_mem_PSPACE (h : A ∈ PSPACE enc) :
     Nat.mul_le_mul_left 2 (hr a)
   rw [(hA.recognizesInSpace a).2,
     ← MultiTapeNTM.savitchDecide_eq_true_iff (hA.recognizesInSpace a).1 (hcd a),
-    MultiTapeNTM.savitchDecide,
-    savitch_eq, ← Nat.add_sub_cancel' hle, List.replicate_add, alternation_append_iff
-      fun z => by rw [Cslib.Complexity.sum_replicate_one, savitchVerifier, savitchVerifier,
-        midpointGame_take]]
+    MultiTapeNTM.savitchDecide, ← Nat.add_sub_cancel' hle, List.replicate_add,
+    alternation_append_iff fun z => by
+      rw [Cslib.Complexity.sum_replicate_one, savitchVerifier, savitchVerifier, midpointGame_take]]
   exact (alternation_midpointGame_iff _ _ _).symm
 
 /-- **`PSPACE ⊆ AP`** [Chandra, Kozen and Stockmeyer][ChandraKozenStockmeyer1981]: a problem in
@@ -382,8 +414,40 @@ theorem AP_eq_PSPACE : AP enc = PSPACE enc :=
 /-- **The problems with polynomial-time game verifiers are exactly those in `PSPACE`.** -/
 theorem mem_PSPACE_iff_exists_isGameVerifier : A ∈ PSPACE enc ↔
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      Turing.MultiTapeTM.ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsGameVerifier enc p
+      Turing.MultiTapeTM.ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsGameVerifier enc p
         V A :=
   ⟨exists_isGameVerifier_of_mem_PSPACE, fun ⟨_, _, hV, h⟩ => h.mem_PSPACE hV⟩
+
+/-- **Every problem in `NSPACE s` is a midpoint game of `O((n + s n) ^ 2)` moves** on the views of
+a nondeterministic machine deciding it: for some machine, some constant `K` and every width
+`w ≥ K * (n + s n + 1)`, where `n` is the length of `enc a`, `a ∈ A` exactly when the existential
+player wins Savitch's midpoint game on the codes of `2 * w + 2` bits, at depth `2 * w + 2`, from the
+code of the initial view to the accepting code, a game of `2 * ((2 * w + 3) * (2 * w + 2))`
+single-bit moves.
+
+This is not `NSPACE(s) ⊆ ATIME(s ^ 2)` [Chandra, Kozen and Stockmeyer][ChandraKozenStockmeyer1981];
+it is the game that the alternating machine of that simulation plays, which
+`Cslib.Complexity.NSPACE_subset_ATIME_sq_of_timeConstructible` does within time `O((n + s n) ^ 2)`
+for a time-constructible `s` (#4086). The views record the input, so the width of the codes is
+linear in `n + s n` rather than in `s n`, and the game has `O(s n ^ 2)` moves only when
+`n = O(s n)`. -/
+theorem exists_midpointGame_of_mem_NSPACE {s : ℕ → ℕ} (h : A ∈ NSPACE enc s) :
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (K : ℕ),
+      ∀ a w, K * ((enc a).length + s (enc a).length + 1) ≤ w →
+        (a ∈ A ↔ Alternation true (List.replicate (2 * ((2 * w + 2 + 1) * (2 * w + 2))) 1)
+          fun z => midpointGame ntm.codeEdge (2 * w + 2) (2 * w + 2)
+            (MultiTapeNTM.viewCode w (ntm.initView (enc a))) (MultiTapeNTM.acceptCode w) z =
+              true) := by
+  obtain ⟨k, State, hfin, ntm, c₁, c₂, hA⟩ := h
+  refine ⟨k, State, hfin, ntm, (10 + 2 * Nat.card (Option State) + 200 * k) * (c₁ + c₂ + 1),
+    fun a w hw => ?_⟩
+  rw [(hA.recognizesInSpace a).2]
+  refine MultiTapeNTM.accepts_iff_alternation_midpointGame fun finite hfinite =>
+    (MultiTapeNTM.length_encFiniteCfg_le (hA.recognizesInSpace a).1 hfinite).trans
+      (le_trans ?_ hw)
+  rw [MultiTapeNTM.viewLengthBound, mul_assoc]
+  refine Nat.mul_le_mul_left _ ?_
+  nlinarith [Nat.zero_le (c₁ * (enc a).length), Nat.zero_le (c₂ * (enc a).length),
+    Nat.zero_le (c₂ * s (enc a).length)]
 
 end Cslib.Complexity

@@ -8,9 +8,12 @@ module
 -- upstream: local-only (regression tests)
 
 import CslibFrontier.DataStructure.AVLTree.PointerMachine.Context
+import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Rotation
+import CslibFrontier.DataStructure.AVLTree.WordRAM
 import Mathlib.Tactic.FinCases
 
-/-! The concrete height program realizes the existing AVL constructor while retaining its child. -/
+/-! The structured height program realizes the existing AVL constructor while retaining its
+child, and `Matches` / `heightValue` reject stale cached heights. -/
 
 -- This regression module intentionally exports no declarations.
 set_option linter.privateModule false
@@ -56,17 +59,19 @@ private theorem distinct (oldHeight : ℕ) : AddressesDistinct (tree oldHeight) 
     rcases loc q v hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all [node]
 
 example (oldHeight : ℕ) :
-    ∃ y, Executes (recomputeHeight false true 1) (initial oldHeight) y 9 ∧
+    ∃ y, ExecWithin (SearchTree.PointerMachine.Structured.recomputeHeight false true 1)
+        (initial oldHeight) y 8 ∧
       Represents y.heap none (.node (node 0 7 2) child .nil) ∧
       Matches id 1 (.node (node 0 7 2) child .nil)
         (AVLTree.mkNode 7 (.node 3 1 .nil .nil) .nil) ∧
       y.data 0 = 42 ∧ y.ptr 0 = some 0 := by
-  obtain ⟨y, exec, _, rep, matched, _, data, ptr⟩ := recomputeHeight_mkNode false true id
-    (fun _ _ => rfl) (fun _ _ => rfl) 1 (by decide) (initial oldHeight)
-    (node 0 7 oldHeight) child .nil (.node 3 1 .nil .nil) .nil none
-    (by simp [Represents, initial, node, root, child]) (distinct oldHeight)
-    (by simp [Matches, child, node]) trivial
-    (by simp [AVLTree.HeightConsistent, AVLTree.cachedHeight]) trivial rfl rfl
+  obtain ⟨y, exec, _, rep, matched, _, data, ptr⟩ :=
+    AVLTree.PointerMachine.Structured.recomputeHeight_mkNode false true id
+      (fun _ _ => rfl) (fun _ _ => rfl) 1 (by decide) (initial oldHeight)
+      (node 0 7 oldHeight) child .nil (.node 3 1 .nil .nil) .nil none
+      (by simp [Represents, initial, node, root, child]) (distinct oldHeight)
+      (by simp [Matches, child, node]) trivial
+      (by simp [AVLTree.HeightConsistent, AVLTree.cachedHeight]) trivial rfl
   have updated : { node 0 7 oldHeight with
       data := Function.update (node 0 7 oldHeight).data 1 2 } = node 0 7 2 := by
     change Label.mk 0 _ = Label.mk 0 _
@@ -82,6 +87,10 @@ example (oldHeight : ℕ) :
       { node 0 7 oldHeight with data := Function.update (node 0 7 oldHeight).data 1 2 } child .nil)
       (AVLTree.mkNode 7 (.node 3 1 .nil .nil) .nil) at matched
     simpa only [updated] using matched
+
+-- A stale child cache fails the `heightValue` input contract; only the root cache may be stale.
+example : heightValue (M := model) 0 1 (.node (node 1 3 5) .nil .nil) ≠
+    (BinaryTree.node (node 1 3 5) .nil .nil).height := by decide
 
 -- Equal key trees do not suffice: the complete match detects incorrect cached heights.
 example : ¬ Matches id 1 (tree 99) (AVLTree.mkNode 7 (.node 3 1 .nil .nil) .nil) := by
@@ -101,3 +110,41 @@ example (t : AVLTree ℕ) (valid : t.HeightConsistent)
     (shape : t.toBinaryTree = BinaryTree.node 7 (.node 3 .nil .nil) .nil) :
     t = .node 7 2 (.node 3 1 .nil .nil) .nil :=
   valid.eq_of_toBinaryTree_eq (by simp [AVLTree.HeightConsistent, AVLTree.cachedHeight]) shape
+
+namespace WordRAM
+
+open Cslib.PointerMachine.WordRAM
+open Cslib.PointerMachine.WordRAM.Natural (scalars)
+
+private abbrev L := layout 2 2
+private def initial : State Natural.model L :=
+  { State.empty with data := fun i => if i = 0 then 5 else if i = 3 then 17 else 0 }
+private def source (_ : Fin 3) : Fin 4 := 3
+private def sampleCode : List (Instr Natural.model L) :=
+  (AVLTree.PointerMachine.Structured.insert (M := Natural.model)
+    .zero .maxSucc .lt .heavy .le 1 source).program
+
+-- All semantic, validity, source-register and width hypotheses are discharged concretely.
+example : ∃ (t : State Natural.model L) (tree : BinaryTree (Label Natural.model 2))
+    (z : Cslib.WordRAM.Data (regCount L)) (k : ℕ),
+    AVLTree.PointerMachine.InsertResult id 1 source initial t .nil tree .nil ∧
+    k + 1 ≤ 990 ∧
+    Cslib.WordRAM.Runs 8 ((scalars L).compile sampleCode)
+        ⟨0, encodeState (scalars L).encode initial⟩
+      ⟨(scalars L).blockSize sampleCode * t.pc, z⟩ k ∧ Repr (scalars L).encode t z ∧
+    Cslib.WordRAM.step 8 ((scalars L).compile sampleCode)
+      ⟨(scalars L).blockSize sampleCode * t.pc, z⟩ = .halt 0 := by
+  have initialBound : initial.DataValid (· ≤ 17) := by
+    constructor
+    · intro i
+      fin_cases i <;> decide
+    · simp [initial, State.empty]
+  have certificate := AVLTree.WordRAM.insert_correct
+    (extra := 2) (regs := 1) (w := 8) (b := 17) 1 (by decide) source
+    (by intro f _ _; simp [source]) initial .nil .nil
+    State.empty_valid initialBound trivial AddressesDistinct.nil trivial
+    AVLTree.valid_nil rfl rfl rfl (by decide) (by decide)
+  obtain ⟨t, tree, z, k, result, cost, execution, representation, halt⟩ := certificate
+  exact ⟨t, tree, z, k, result, cost, execution, representation, halt⟩
+
+end WordRAM

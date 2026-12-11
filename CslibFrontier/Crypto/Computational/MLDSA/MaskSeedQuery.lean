@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
-import all CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningMaskSeeds
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningHedges
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
+import CslibFrontier.Probability.UniformEmbedding
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -42,7 +41,7 @@ open Cslib.Probability Cslib.Quantum ExtendableOutput
   | _ => false
 
 /-- Stop just before the zero-based selected query. Early return reports that it was never made. -/
-private def queryPrefix {C : QuantumSigningForger} {α : Type} :
+@[expose] def queryPrefix {C : QuantumSigningForger} {α : Type} :
     Program C α → ℕ → Program C Bool
   | .pure _, _ => .pure false
   | .liftBind q k, j =>
@@ -61,19 +60,22 @@ private theorem queryPrefix_bounded {C : QuantumSigningForger} {α : Type} {p : 
     · exact .pure true _
     · exact .liftBind q _ n fun a => ih a _
 
-private abbrev Address (C : QuantumSigningForger) := BitString (C.addressBits + 2)
+/-- Bit-string address register supplied to a coherent XOF query by `C`. -/
+abbrev Address (C : QuantumSigningForger) := BitString (C.addressBits + 2)
 
 /-- Measure the argument register of the very placement used by `OracleGateCode.query`. -/
-private noncomputable def addressRead (C : QuantumSigningForger) (result : Bool × State C) :
+@[expose] noncomputable def addressRead (C : QuantumSigningForger) (result : Bool × State C) :
     PMF (Option (Address C)) :=
-  if result.1 then
+  let (found, dev, _) := result
+  if found then
     let A := Fin.castLEEmb (Nat.le_add_right (C.addressBits + 2 + 8 * C.responseBytes) C.workQubits)
-    let dev := result.2.1
     (POVM.basis.measureDensity dev.density dev.isDensityMatrix).map fun z =>
       some ((queryRegisters (a := C.addressBits + 2) (b := 8 * C.responseBytes) A z.1).1)
   else PMF.pure none
 
-private noncomputable def addressLaw (C : QuantumSigningForger) (matrixXof : Xofs) (s : Level)
+/-- Distribution of the measured coherent address just before query `j` under a fixed tape handler
+and key setup. -/
+@[expose] noncomputable def addressLaw (C : QuantumSigningForger) (matrixXof : Xofs) (s : Level)
     {κ : Type} (publicKey : κ → List Byte) (keys : Option κ) {V : Type}
     (fallback : V) (tape : List V)
     (command : κ → V → (q : Request C) → StateT (State C) PMF
@@ -85,12 +87,14 @@ private noncomputable def addressLaw (C : QuantumSigningForger) (matrixXof : Xof
       (command keys)) p).run (C.initial, tape)
     (outcomes.map (fun (found, st, _) => (found, st))).bind (addressRead C)
 
-private noncomputable def actualAddress (C : QuantumSigningForger) (s : Level)
+/-- Measured address law before query `j` in the background-device coupled mask-seed execution. -/
+@[expose] noncomputable def actualAddress (C : QuantumSigningForger) (s : Level)
     (seed : FixedBytes 32) {n : ℕ} (t : Fin n ↪ FixedBytes 32) (p : SigningMaskSeedOracles) :=
   C.addressLaw p.shared s KeyPair.publicKey (p.background.keyGen s seed) (fun _ => 0) (List.ofFn t)
     (fun k => C.hedgeCommand p.background p.shared s k.secretKey)
 
-private noncomputable def rowAddress (C : QuantumSigningForger) (s : Level)
+/-- Measured address law before query `j` when signing reads from independent mask-seed rows. -/
+@[expose] noncomputable def rowAddress (C : QuantumSigningForger) (s : Level)
     (keys : Option KeyPair) {n : ℕ} (rows : SigningMaskSeeds n) (H : Xofs) :=
   C.addressLaw H s KeyPair.publicKey keys (fun _ _ => 0) (List.ofFn fun i μ => rows (i, μ))
     (C.rowCommand H s)
@@ -111,13 +115,12 @@ private theorem actualAddress_eq {C : QuantumSigningForger} {base : Xofs} {s : L
     cases p.background.expandA s (keys.publicKey.take 32) with
     | none => rfl
     | some A =>
-      apply congrArg (fun law => PMF.bind law (addressRead C))
-      apply run_eq_rows C hp hg _ (queryPrefix_bounded (C := C) (hn keys.publicKey) j)
-      intro m
-      by_contra ne
-      exact good ⟨keys, hg, m, ne⟩
+      exact congrArg (PMF.bind · (addressRead C))
+        (run_eq_rows C hp hg (fun m => by_contra fun ne => good ⟨keys, hg, m, ne⟩)
+          (queryPrefix_bounded (C := C) (hn keys.publicKey) j))
 
-private def differs (C : QuantumSigningForger) (p : SigningMaskSeedOracles) :
+/-- Test whether the shared and background XOR query tables differ at the measured address. -/
+@[expose] def differs (C : QuantumSigningForger) (p : SigningMaskSeedOracles) :
     Option (Address C) → Bool
   | none => false
   | some addr => decide (p.shared.queryTable C.addressBits C.responseBytes addr ≠
@@ -125,19 +128,15 @@ private def differs (C : QuantumSigningForger) (p : SigningMaskSeedOracles) :
 
 /-- The hedge field of a raw mask-seed input, with an arbitrary default off that domain. -/
 private noncomputable def targetHedge {C : QuantumSigningForger} (key : List Byte)
-    (addr : Option (Address C)) : FixedBytes 32 := by
-  classical
-  let word := addr.bind fun x =>
-    Xofs.unpad (List.ofFn (fun i : Fin (C.addressBits + 1) => x i.succ))
-  exact if h : ∃ (r : FixedBytes 32) (μ : BitString 512),
-    word = some (maskSeedInput key r (List.ofFn μ)) then h.choose else fun _ => 0
+    (addr : Option (Address C)) : FixedBytes 32 :=
+  open Classical in
+  if h : ∃ (r : FixedBytes 32) (μ : BitString 512),
+    Xofs.shake256QueryInput addr = some (maskSeedInput key r (List.ofFn μ))
+  then h.choose else fun _ => 0
 
-private def queryKeyPrefix {C : QuantumSigningForger} (addr : Option (Address C)) :
-    Option (List Bool) := do
-  let a ← addr
-  guard (a 0)
-  let x ← Xofs.unpad (List.ofFn fun i : Fin (C.addressBits + 1) => a i.succ)
-  return x.take 256
+/-- Extract the first 256 input bits of a measured SHAKE256 query address as a candidate for `K`. -/
+@[expose] def queryKeyPrefix {C : QuantumSigningForger} (addr : Option (Address C)) :
+    Option (List Bool) := (Xofs.shake256QueryInput addr).map (·.take 256)
 
 private theorem seed_hedge_of_differs {C : QuantumSigningForger} {base : Xofs} {s : Level}
     {seed : FixedBytes 32} {a b n : ℕ} {t : Fin n ↪ FixedBytes 32} {ha : 1024 ≤ a}
@@ -149,48 +148,29 @@ private theorem seed_hedge_of_differs {C : QuantumSigningForger} {base : Xofs} {
     targetHedge (C := C) ((p.background.expandKeySeed s seed).drop 96) addr ∈ Set.range t := by
   classical
   obtain ⟨same128, off⟩ := agree_off_sampleSigningMaskSeeds hp
-  cases addr with
-  | none => contradiction
-  | some addr =>
-    replace hd := of_decide_eq_true hd
-    simp only [Xofs.queryTable] at hd
-    cases hx : Xofs.unpad (List.ofFn (fun i : Fin (C.addressBits + 1) => addr i.succ)) with
-    | none => exact (hd (by rw [hx])).elim
-    | some x =>
-      rw [hx] at hd
-      cases strength : addr 0 with
-      | false => exact (hd (by simp [strength, same128])).elim
-      | true =>
-        let key := (p.background.expandKeySeed s seed).drop 96
-        have hit : ∃ (i : Fin n) (μ : BitString 512),
-            maskSeedInput key (t i) (List.ofFn μ) = x := by
-          by_contra! miss
-          have same := read_eq_of_byteAt_eq (n := C.responseBytes) (fun k _ => off x k (.inr miss))
-          exact hd (by simp only [strength, ↓reduceIte, same])
-        obtain ⟨i, μ, eq⟩ := hit
-        refine ⟨?_, i, ?_⟩
-        · have len : (Keccak.bytesToBitsLE key).length = 256 := by
-            change (Keccak.bytesToBitsLE (signingSeedBytes p.background s seed)).length = 256
-            rw [Keccak.length_bytesToBitsLE, signingSeedBytes_length]
-          simp only [queryKeyPrefix, Option.bind_eq_bind, Option.bind_some, strength, guard,
-            ↓reduceIte, Option.pure_def, hx]
-          rw [← eq]
-          change some ((Keccak.bytesToBitsLE (key ++ (t i).toList) ++ List.ofFn μ).take 256) = _
-          rw [show Keccak.bytesToBitsLE (key ++ (t i).toList) =
-              Keccak.bytesToBitsLE key ++ Keccak.bytesToBitsLE (t i).toList from
-                List.flatMap_append,
-            List.append_assoc]
-          apply congrArg some
-          simpa only [len] using (List.take_left (l₁ := Keccak.bytesToBitsLE key)
-            (l₂ := Keccak.bytesToBitsLE (t i).toList ++ List.ofFn μ))
-        unfold targetHedge
-        simp only [Option.bind_some, hx, Option.some.injEq]
-        split
-        next h =>
-          obtain ⟨ν, hv⟩ := h.choose_spec
-          exact hedge_eq_of_maskSeedInput_eq (eq.trans hv)
-        next h => exact (h ⟨t i, μ, eq.symm⟩).elim
-
+  have diff : addr.any (fun v => decide (p.shared.queryTable C.addressBits C.responseBytes v ≠
+      p.background.queryTable C.addressBits C.responseBytes v)) = true := by cases addr <;> exact hd
+  obtain ⟨x, decoded, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne same128 diff
+  let key := (p.background.expandKeySeed s seed).drop 96
+  obtain ⟨i, μ, eq⟩ : ∃ (i : Fin n) (μ : BitString 512),
+      maskSeedInput key (t i) (List.ofFn μ) = x := by
+    by_contra! miss
+    exact ne (read_eq_of_byteAt_eq fun k _ => off x k (.inr miss))
+  refine ⟨?_, i, ?_⟩
+  · have len : (Keccak.bytesToBitsLE key).length = 256 :=
+      (Keccak.length_bytesToBitsLE _).trans (congrArg (8 * ·) (signingSeedBytes_length ..))
+    have hbits : Keccak.bytesToBitsLE (key ++ (t i).toList) =
+        Keccak.bytesToBitsLE key ++ Keccak.bytesToBitsLE (t i).toList := List.flatMap_append
+    simp only [queryKeyPrefix, decoded, Option.map_some, ← eq, maskSeedInput, hbits,
+      List.append_assoc, List.take_left' len]
+    rfl
+  · unfold targetHedge
+    simp only [decoded, Option.some.injEq]
+    split
+    next h =>
+      obtain ⟨ν, hv⟩ := h.choose_spec
+      exact hedge_eq_of_maskSeedInput_eq (eq.trans hv)
+    next h => exact (h ⟨t i, μ, eq.symm⟩).elim
 
 private noncomputable def fixedQueryGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (seed : FixedBytes 32) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b)
@@ -202,21 +182,25 @@ private noncomputable def fixedQueryGame (C : QuantumSigningForger) (s : Level) 
 /-- Measure the address just before coherent query number `j` (zero based) in the
 background-device experiment. Signing uses the shared programmed XOFs. Return true if the
 two XOR tables differ at the measured address. Early termination and failed setup lose. -/
-noncomputable def maskSeedQueryHit (C : QuantumSigningForger) (s : Level) (base : Xofs)
+@[expose] noncomputable def maskSeedQueryHit (C : QuantumSigningForger) (s : Level) (base : Xofs)
     {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b) (hsize : n ≤ 2 ^ 256) (j : ℕ) : Game :=
   withMaskSeedOracles s base ha hb hsize fun t seed p =>
     (C.actualAddress s seed t p j).map (differs C p)
 
 
-private def publicHash (H : Xofs) (pk : Option (List Byte)) : Option (List Byte) :=
+/-- Compute the 64-byte SHAKE256 public-key hash `tr` when key generation succeeds. -/
+@[expose] def publicHash (H : Xofs) (pk : Option (List Byte)) : Option (List Byte) :=
   pk.map fun bytes => H.h256.readBytes bytes 64
 
-private def signingSeedCandidates {C : QuantumSigningForger} (hash : Option (List Byte))
+/-- The at-most-two 256-bit candidates for the private signing seed `K`: the first 32 bytes of the
+public-key hash and the first 256 bits of the measured SHAKE256 query input. -/
+@[expose] def signingSeedCandidates {C : QuantumSigningForger} (hash : Option (List Byte))
     (addr : Option (Address C)) : List (List Bool) :=
   (hash.map (fun tr => Keccak.bytesToBitsLE (tr.take 32))).toList ++
     (queryKeyPrefix (C := C) addr).toList
 
-private noncomputable def fixedPrediction (C : QuantumSigningForger) (s : Level) (base : Xofs)
+/-- Signing-seed prediction game for a fixed setup seed and independent mask-seed rows. -/
+@[expose] noncomputable def fixedPrediction (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (seed : FixedBytes 32) (a b : ℕ) {n : ℕ} (rows : SigningMaskSeeds n) (j : ℕ) : Game :=
   (base.uniformPrefixes a b).bind fun H =>
     let keys := H.keyGen s seed
@@ -230,8 +214,8 @@ The candidates are the first 32 bytes of the public-key hash and the first 256 i
 at the selected SHAKE256 query, using independent mask-seed rows. The experiment makes one extra
 64-byte SHAKE256 read at the published key on successful key generation, independently of the
 forger's register widths. Missing candidates cannot win. -/
-noncomputable def signingSeedPredictionGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
-    (a b n j : ℕ) : Game := do
+@[expose] noncomputable def signingSeedPredictionGame (C : QuantumSigningForger) (s : Level)
+    (base : Xofs) (a b n j : ℕ) : Game := do
   let seed ← PMF.uniformOfFintype (FixedBytes 32)
   let rows ← PMF.uniformOfFintype (SigningMaskSeeds n)
   C.fixedPrediction s base seed a b rows j
@@ -271,36 +255,29 @@ private theorem fixedQueryGame_le (C : QuantumSigningForger) (s : Level) (base :
       ((C.actualAddress s seed t p j).map (differs C p)) true ≤ report p.background t true := by
     by_cases bad : representativeBad s seed p
     · have h : covers p.background t := representative_collision hp bad
-      exact (PMF.coe_le_one _ _).trans (by
-        simp only [report, h, true_or, decide_true]
-        change 1 ≤ ((C.rowAddress s (p.background.keyGen s seed) rows p.background j).bind
-          fun _ => PMF.pure true) true
-        rw [PMF.bind_const, PMF.pure_apply_self])
+      exact (PMF.coe_le_one _ _).trans_eq (by simp [report, h, PMF.map, Function.comp_def])
     · rw [actualAddress_eq hp bad hn j]
-      apply PMF.map_true_mono
-      exact fun addr _ diff => decide_eq_true (Or.inr (seed_hedge_of_differs hp diff))
+      exact PMF.map_true_mono _ fun addr _ diff =>
+        decide_eq_true (Or.inr (seed_hedge_of_differs hp diff))
   have ref : C.fixedQueryGame s base seed ha hb rows j true ≤
       (tapes.bind fun t => (base.uniformPrefixes a b).bind fun H => report H t) true := by
-    apply PMF.bind_apply_mono_on_support tapes
-    intro t _
+    refine PMF.bind_apply_mono_on_support tapes _ fun t _ => ?_
     rw [← base.background_sampleSigningMaskSeeds s seed t ha hb rows, PMF.bind_map]
     exact PMF.bind_apply_mono_on_support (draw t) true (compare t)
-  apply ref.trans
+  refine ref.trans ?_
   rw [PMF.bind_comm]
-  apply PMF.bind_apply_le_mul_bind_apply
-  intro H
+  refine PMF.bind_apply_le_mul_bind_apply _ fun H => ?_
   change (tapes.bind fun t => (C.rowAddress s (H.keyGen s seed) rows H j).bind fun addr =>
     PMF.pure (decide (covers H t ∨ atQuery H addr t))) true ≤ _
   rw [PMF.bind_comm]
-  apply PMF.bind_apply_le_mul_bind_apply
-  intro addr
+  refine PMF.bind_apply_le_mul_bind_apply _ fun addr => ?_
   let R := ENNReal.ofReal ((n : ℝ) / 2 ^ 256)
   have single (v : FixedBytes 32) :
       (tapes.map (fun t : Fin n ↪ FixedBytes 32 => decide (v ∈ Set.range t))) true ≤ R := by
-    change (tapes.bind (fun t => PMF.pure (decide (v ∈ Set.range t)))) true ≤ _
-    rw [PMF.bind_pure_decide_apply_true, ENNReal.le_ofReal_iff_toReal_le
-      (PMF.toOuterMeasure_ne_top _ _) (by positivity), prob_uniformOfFintype_embedding_mem_range]
-    simp only [Fintype.card_fin, card_hedge, Nat.cast_pow, Nat.cast_ofNat, le_refl]
+    rw [PMF.map, Function.comp_def, PMF.bind_pure_decide_apply_true,
+      ENNReal.le_ofReal_iff_toReal_le (by finiteness) (by positivity),
+      prob_uniformOfFintype_embedding_mem_range]
+    simp only [Fintype.card_fin, FixedBytes.card, Nat.cast_pow, Nat.cast_ofNat, le_refl]
   simp only [Function.comp_apply]
   by_cases guess : (signingSeedCandidates (C := C) (hash H) addr).contains
       (Keccak.bytesToBitsLE (key H))
@@ -308,43 +285,27 @@ private theorem fixedQueryGame_le (C : QuantumSigningForger) (s : Level) (base :
     have publicBound : (tapes.map (fun t => decide (covers H t))) true ≤ R := by
       by_cases existsTarget : ∃ r : FixedBytes 32, hash H = some (key H ++ r.toList)
       · obtain ⟨r, eq⟩ := existsTarget
-        apply le_trans _ (single r)
-        apply PMF.map_true_mono
-        intro t _ h
+        refine le_trans (PMF.map_true_mono _ fun t _ h => ?_) (single r)
         obtain ⟨i, hi⟩ := of_decide_eq_true h
         exact decide_eq_true ⟨i, List.ofFn_inj.mp
           (List.append_cancel_left (Option.some.inj (hi.symm.trans eq)))⟩
       · have no (t) : ¬ covers H t := fun ⟨i, h⟩ => existsTarget ⟨t i, h⟩
-        simp only [no, decide_false]
-        change ((tapes.bind fun _ => PMF.pure false) true) ≤ R
-        rw [PMF.bind_const]
-        simp
-    have queryBound : (tapes.map (fun t => decide (atQuery H addr t))) true ≤ R := by
-      apply le_trans _ (single (targetHedge (C := C) (key H) addr))
-      apply PMF.map_true_mono
-      exact fun t _ h => decide_eq_true (of_decide_eq_true h).2
-    apply (PMF.map_true_le_add tapes (E := fun t => decide (covers H t ∨ atQuery H addr t))
-      (A := fun t => decide (covers H t))
-      (B := fun t => decide (atQuery H addr t)) fun t _ h =>
+        simp [PMF.map, no]
+    have queryBound : (tapes.map (fun t => decide (atQuery H addr t))) true ≤ R :=
+      (PMF.map_true_mono _ fun t _ h => decide_eq_true (of_decide_eq_true h).2).trans
+        (single (targetHedge (C := C) (key H) addr))
+    refine (PMF.map_true_le_add tapes (E := fun t => decide (covers H t ∨ atQuery H addr t))
+      (A := fun t => decide (covers H t)) (B := fun t => decide (atQuery H addr t)) fun t _ h =>
         (of_decide_eq_true h).imp decide_eq_true decide_eq_true).trans
-    apply (add_le_add publicBound queryBound).trans
+      ((add_le_add publicBound queryBound).trans ?_)
     rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
     exact ENNReal.ofReal_le_ofReal (by linarith)
   · have no t : ¬ (covers H t ∨ atQuery H addr t) := by
-      intro hit
-      apply guess
-      rw [List.contains_iff_mem, signingSeedCandidates, List.mem_append]
-      rcases hit with ⟨i, eq⟩ | ⟨eq, _⟩
-      · left
-        rw [eq]
-        simp only [Option.map_some, Option.toList_some, List.mem_singleton]
-        apply congrArg Keccak.bytesToBitsLE
-        simpa only [key, signingSeedBytes_length] using
-          (List.take_left (l₁ := signingSeedBytes H s seed) (l₂ := (t i).toList)).symm
-      · right
-        simp [eq]
-    simp only [no, decide_false, PMF.bind_const]
-    simp
+      rintro (⟨i, eq⟩ | ⟨eq, _⟩)
+      · exact guess (List.contains_iff_mem.mpr <| List.mem_append_left _ <| by
+          simp [eq, key, List.take_left' (signingSeedBytes_length ..)])
+      · exact guess (List.contains_iff_mem.mpr <| List.mem_append_right _ <| by simp [eq])
+    simp [no]
 
 /-- Detecting a changed row requires the hedge tape to cover a candidate and the private
 signing seed `K` to match one of two predicted prefixes in the independent background execution. -/
@@ -365,15 +326,11 @@ theorem maskSeedQueryHit_le_signingSeedPrediction (C : QuantumSigningForger) (s 
   have h : C.maskSeedQueryHit s base ha hb hsize j true ≤
       ENNReal.ofReal (2 * n / 2 ^ 256) * C.signingSeedPredictionGame s base a b n j true := by
     rw [law]
-    apply PMF.bind_apply_le_mul_bind_apply
-    intro seed
-    exact PMF.bind_apply_le_mul_bind_apply _ fun rows =>
-      fixedQueryGame_le C s base seed ha hb hn rows j
-  have real := ENNReal.toReal_mono
-    (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (PMF.apply_ne_top _ _)) h
-  simpa only [Game.coe_succProbability, ENNReal.toReal_mul,
-    ENNReal.toReal_ofReal (by positivity : (0 : ℝ) ≤ 2 * n / 2 ^ 256)]
-    using real
+    exact PMF.bind_apply_le_mul_bind_apply _ fun seed =>
+      PMF.bind_apply_le_mul_bind_apply _ fun rows =>
+        fixedQueryGame_le C s base seed ha hb hn rows j
+  rw [Game.coe_succProbability]
+  ennreal_to_real using h
 
 /-- For every adaptive forger and every fixed coherent query index, the probability of
 measuring an address at which the two actual XOR tables differ is at most twice the signing
@@ -383,9 +340,8 @@ theorem maskSeedQueryHit_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (hsize : n ≤ 2 ^ 256) (j : ℕ) :
     (Game.succProbability (C.maskSeedQueryHit s base (n := n) ha hb hsize j) : ℝ) ≤
       2 * n / 2 ^ 256 := by
-  apply (C.maskSeedQueryHit_le_signingSeedPrediction s base ha hb hn hsize j).trans
-  apply mul_le_of_le_one_right (by positivity)
-  exact_mod_cast Game.succProbability_le_one _
+  exact (C.maskSeedQueryHit_le_signingSeedPrediction s base ha hb hn hsize j).trans
+    (mul_le_of_le_one_right (by positivity) (by exact_mod_cast Game.succProbability_le_one _))
 
 
 end Cslib.Crypto.MLDSA.FIPS204.QuantumSigningForger

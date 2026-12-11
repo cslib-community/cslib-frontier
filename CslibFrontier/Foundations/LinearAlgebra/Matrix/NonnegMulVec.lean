@@ -14,15 +14,16 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 /-!
 # Entrywise nonnegative matrices acting on vectors
 
-Two bounds for an entrywise nonnegative matrix `M` acting by `Matrix.mulVec`: it maps
-nonnegative vectors to nonnegative vectors (`Matrix.mulVec_nonneg`), and when its rows sum to at
-most one it maps vectors bounded above by one to vectors bounded above by one
-(`Matrix.mulVec_le_one`). Substochastic transition matrices are the motivating case.
+An entrywise nonnegative matrix acting by `Matrix.mulVec` preserves nonnegativity. Row sums
+bounded by one give an upper bound for substochastic transitions. A positive entry in each column
+forces any nonnegative vector mapped to zero to be zero.
 
 ## Main results
 
 * `Matrix.mulVec_nonneg`: nonnegative matrices preserve nonnegative vectors.
 * `Matrix.mulVec_le_one`: substochastic nonnegative matrices preserve the bound `≤ 1`.
+* `Matrix.eq_zero_of_mulVec_nonpos_of_nonneg`: entrywise nonnegative matrices with a positive
+  entry in every column have trivial kernel on nonnegative vectors.
 -/
 
 public section
@@ -43,5 +44,17 @@ theorem mulVec_le_one {m n : Type*} [Fintype n] [Semiring R] [PartialOrder R] [I
     (hv : v ≤ 1) :
     M *ᵥ v ≤ 1 := fun i =>
   le_trans (Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hv j) (hM i j)) (hM1 i)
+
+/-- For a nonnegative matrix with a positive entry in every column, the zero vector is the only
+nonnegative vector mapped to a nonpositive vector. -/
+theorem eq_zero_of_mulVec_nonpos_of_nonneg {m n : Type*} [Fintype n] [Semiring R]
+    [LinearOrder R] [IsStrictOrderedRing R] {M : Matrix m n R} (hM : ∀ i j, 0 ≤ M i j)
+    (hcol : ∀ j, ∃ i, 0 < M i j) {v : n → R} (hv : 0 ≤ v) (hMv : M *ᵥ v ≤ 0) : v = 0 := by
+  funext j
+  obtain ⟨i, hi⟩ := hcol j
+  have hprod : M i j * v j ≤ (M *ᵥ v) i :=
+    Finset.single_le_sum (f := fun k => M i k * v k)
+      (fun k _ => mul_nonneg (hM i k) (hv k)) (Finset.mem_univ j)
+  exact le_antisymm (le_of_not_gt fun h => (mul_pos hi h).not_ge (hprod.trans (hMv i))) (hv j)
 
 end Matrix

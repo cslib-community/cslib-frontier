@@ -8,6 +8,7 @@ import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.Or
 import CslibFrontier.Computability.QueryComplexity.Midrijanis
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 
 /-! Markov's inequality and its discrete forms, Minsky–Papert symmetrization, approximate degree
