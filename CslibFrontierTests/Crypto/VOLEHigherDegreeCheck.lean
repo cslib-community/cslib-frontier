@@ -1248,7 +1248,7 @@ example (w : Fin 1 → ZMod 4) :
       (voleWorld (ZMod 4) 2).eval do
         let receiver ← ProbOracleComp.query (.inr ())
         let result ← (maskedMulCheck deg2SharedWire deg2SharedWire deg2SharedWire).run () w
-        return (receiver, result.1) :=
+        return (receiver, result.transcript) :=
   maskedMulCheckView_eq_run _ _ _ w
 
 private def deg2AdaptiveReceiver (z : ZMod 4) :

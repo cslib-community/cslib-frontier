@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Interactive.Sequential
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -16,6 +19,8 @@ and is round-by-round sound with error `1 / 2`, since a false claim survives onl
 `true`. Its iterations exercise sequential composition with nonzero errors, so the composition
 and iteration theorems are applied to satisfiable hypotheses.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Interactive
 
@@ -41,8 +46,11 @@ noncomputable def coinStep :
 theorem coinStep_complete : coinStep.Complete World.plain rel rel 0 := by
   rintro x ⟨⟩ (rfl : x = true)
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp [coinStep, runStrategy, Verifier.outputOn, rel]
-  rfl
+  have hpure : (pure (some true) : Id (Option Bool)) = some true := rfl
+  simp only [coinStep, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample, PMF.pure_bind,
+    PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply, Set.mem_preimage,
+    Set.mem_ofPred_eq, Verifier.outputOn, OracleComp.interpret_pure, rel, Bool.true_or, hpure,
+    and_self, not_true_eq_false, ↓reduceIte, mul_zero, tsum_zero, le_refl]
 
 /-- The coin round is round-by-round sound with error `1 / 2`. -/
 theorem coinStep_rbrSound :
@@ -87,5 +95,27 @@ example (k : ℕ) :
       (fun _ => coinStep) k).Complete World.plain rel rel 0 := by
   simpa using Reduction.Complete.iterate (rel := fun _ => rel) (ε := fun _ => 0) k
     fun _ _ => coinStep_complete
+
+/-- `Verifier.execute` in `World.plain` populates `Execution.transcript`, `Execution.output`, and
+`Execution.result` from the strategy run and verifier decision, and projecting
+`Execution.transcript` recovers the coin transcript law. -/
+example (x : Bool) :
+    World.plain.eval (coinStep.verifier.execute (oP := OracleSpec.empty) x (coinStep.prover x ())) =
+      (ProbComp.eval (ProbComp.uniform Bool)).map
+        (fun c => { transcript := (c, ()), output := some (x || c), result := (x || c, ()) }) ∧
+      (World.plain.eval (coinStep.run x ())).map Execution.transcript =
+        (ProbComp.eval (ProbComp.uniform Bool)).map (·, ()) := by
+  have hexec :
+      World.plain.eval
+          (coinStep.verifier.execute (oP := OracleSpec.empty) x (coinStep.prover x ())) =
+        (ProbComp.eval (ProbComp.uniform Bool)).map fun c =>
+          { transcript := (c, ()), output := some (x || c), result := (x || c, ()) } := by
+    rw [World.plain_eval_execute]
+    simp only [coinStep, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample, PMF.pure_bind,
+      PMF.map_bind, PMF.pure_map, Verifier.outputOn]
+    rfl
+  refine ⟨hexec, ?_⟩
+  rw [Reduction.run, hexec, PMF.map_comp]
+  rfl
 
 end CslibFrontierTests.Interactive

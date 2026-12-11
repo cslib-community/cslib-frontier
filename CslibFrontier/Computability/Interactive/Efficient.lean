@@ -140,7 +140,7 @@ theorem SimulatorRealizedBy.closeTo_run
     {program : I × List Bool → ProbComp (List Bool)} {ε δ : I → ℝ≥0∞}
     (hzk : ∀ i, (R i).HVZK (rel i) (Sim i) (ε i)) (h : SimulatorRealizedBy enc Sim program δ)
     {i : I} {x : StmtIn i} {w : WitIn i} (hxw : rel i x w) :
-    CloseTo (((World.plain.eval ((R i).run x w)).map Prod.fst).map (enc.transcript i))
+    CloseTo (((World.plain.eval ((R i).run x w)).map Execution.transcript).map (enc.transcript i))
       (ProbComp.eval (program (i, enc.statement i x))) (ε i + δ i) :=
   ((hzk i x w hxw).map (enc.transcript i)).trans (h i x)
 

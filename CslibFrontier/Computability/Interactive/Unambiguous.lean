@@ -336,8 +336,7 @@ theorem Verifier.Unambiguous.append {s₁ s₂ : Spec} {S₁ S₂ S₃ : Type}
           have hy : y ∉ L₂ := fun hy => hnot ⟨y, hy, hout₁⟩
           have hs := h₂.sound y hy α (pure st₂)
           simpa only [World.plain_eval_execute, PMF.toOuterMeasure_map_apply, plainLaw_bind,
-            plainLaw_pure, PMF.pure_bind, Option.bind_some, Execution.output,
-            Set.preimage_ofPred_eq] using hs)
+            plainLaw_pure, PMF.pure_bind, Option.bind_some, Set.preimage_ofPred_eq] using hs)
     exact hcomp.mono (fun τ => by rw [outputOn_append]; exact fun h => h) le_rfl
 
 /-- **Iterated unambiguity**: if stage `i < k` is `ε i`-unambiguous from `L i` to `L (i + 1)`,

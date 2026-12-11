@@ -1917,7 +1917,7 @@ private theorem runWordState_sound {s : Spec} {A B : Type}
     apply (runWith_runWordRounds_le_optimalTypedStrategy s codecs V.samplers wins P st).trans
     have h := hsound x (ha x rfl) Unit (pure (optimalTypedStrategy s codecs V.samplers wins))
     rw [World.plain_eval_execute, pure_bind, PMF.toOuterMeasure_map_apply] at h
-    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq, Execution.output] using h
+    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq] using h
 
 private theorem wordVerifierWith_eq_runWordState {s : Spec} {S₁ S₂ : Type}
     (V : Verifier OracleSpec.empty s S₁ S₂) (codecs : RoundCodecs s)
@@ -3197,8 +3197,8 @@ private theorem exactVerifier_complete {I : Type} (circuit : I → LayeredCircui
     have hComp := C.protocol_complete x D ()
       (by simpa [Instance.CorrectOutputFor, C, p, x, D] using hcorr)
     rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hComp
-    have hNotIn : (r.1, (C.protocol x).verifier.outputOn D r.1, r.2) ∉
-        {e | ¬ (e.2.1 = some e.2.2.1 ∧ Accept e.2.2.1 e.2.2.2)} := by
+    have hNotIn : Execution.mk r.1 ((C.protocol x).verifier.outputOn D r.1) r.2 ∉
+        {e | ¬ (e.output = some e.result.1 ∧ Accept e.result.1 e.result.2)} := by
       exact Set.disjoint_left.mp ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mp
         (le_antisymm hComp zero_le)) hrFull
     simp only [Set.mem_ofPred_eq, not_not] at hNotIn

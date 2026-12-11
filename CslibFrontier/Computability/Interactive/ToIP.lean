@@ -522,11 +522,11 @@ theorem acceptProb_wordVerifier_honestWordProver {α : Type}
       (ProverStrategy (ProbOracleComp OracleSpec.empty) s α)) :
     Complexity.acceptProb (V.wordVerifier codecs x) (honestWordProver codecs P) =
       (World.plain.eval (V.execute x P)).toOuterMeasure
-        (Set.ofPred fun (_, out, _) => out.isSome) := by
+        (Set.ofPred fun r => r.output.isSome) := by
   have hdist :
       ((honestWordProver codecs P).run (V.wordVerifier codecs x)
         (honestWordProver codecs P).init).map Prod.fst =
-      (World.plain.eval (V.execute x P)).map (fun r => r.2.1.isSome) := by
+      (World.plain.eval (V.execute x P)).map (fun r => r.output.isSome) := by
     rw [Verifier.wordVerifier, Verifier.wordVerifierWith, Complexity.Prover.run_eq_runWith,
       ProbOracleComp.runWith_map]
     dsimp [honestWordProver]
@@ -689,7 +689,7 @@ theorem acceptProb_wordVerifier_le_optimalTypedStrategy
       (World.plain.eval
         (V.execute x (pure (optimalTypedStrategy s codecs V.samplers
           (fun τ => (V.outputOn x τ).isSome))))).toOuterMeasure
-            (Set.ofPred fun (_, out, _) => out.isSome) := by
+            (Set.ofPred fun r => r.output.isSome) := by
   rw [Complexity.acceptProb, ← PMF.toOuterMeasure_apply_singleton,
     Verifier.wordVerifier, Verifier.wordVerifierWith,
     Complexity.Prover.run_eq_runWith, ProbOracleComp.runWith_map,
@@ -712,8 +712,8 @@ theorem Verifier.Sound.acceptProb_wordVerifier
   refine (acceptProb_wordVerifier_le_optimalTypedStrategy V codecs x P).trans ?_
   let strat := optimalTypedStrategy s codecs V.samplers (fun τ => (V.outputOn x τ).isSome)
   have h1 := hSound x hx Unit (pure strat)
-  refine le_trans (MeasureTheory.OuterMeasure.mono _ fun r (hr : r.2.1.isSome = true) => ?_) h1
-  rcases h : r.2.1 with _ | y
+  refine le_trans (MeasureTheory.OuterMeasure.mono _ fun r (hr : r.output.isSome = true) => ?_) h1
+  rcases h : r.output with _ | y
   · simp [h] at hr
   · exact ⟨y, Set.mem_univ y, h⟩
 

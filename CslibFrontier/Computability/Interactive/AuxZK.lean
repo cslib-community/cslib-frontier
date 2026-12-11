@@ -122,7 +122,7 @@ variable {s : Spec} {StmtIn WitIn StmtOut WitOut Aux View : Type}
 noncomputable abbrev Reduction.honestTranscript
     (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
     (x : StmtIn) (w : WitIn) : PMF (Transcript s) :=
-  (World.plain.eval (R.run x w)).map Prod.fst
+  (World.plain.eval (R.run x w)).map Execution.transcript
 
 /-- In the plain model, `R.honestTranscript x w` is the first marginal of running `R.prover x w`
 against `R.verifier.samplers`. -/
@@ -997,8 +997,8 @@ theorem Verifier.Sound.seqProd
   · have hl₁ := h₁ x₁ hx₁ _ ((ProverStrategy.split s₁ s₂ ·) <$> P)
     rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hl₁
     refine le_trans (Probability.PMF.toOuterMeasure_bind_failure_le _ _
-        ((fun r : Transcript s₁ × _ => (r.1, V₁.outputOn x₁ r.1, r.2)) ⁻¹'
-          {r | ∃ x' ∈ L₁', r.2.1 = some x'})ᶜ _ 0 fun r₁ _ hr₁ => ?_)
+        ((fun r : Transcript s₁ × _ => Execution.mk r.1 (V₁.outputOn x₁ r.1) r.2) ⁻¹'
+          {r | ∃ x' ∈ L₁', r.output = some x'})ᶜ _ 0 fun r₁ _ hr₁ => ?_)
       (by simpa only [compl_compl, add_zero] using hl₁.trans (le_max_left ε₁ ε₂))
     rw [PMF.toOuterMeasure_map_apply]
     refine (MeasureTheory.measure_mono_null ?_ MeasureTheory.measure_empty).le
@@ -1045,7 +1045,7 @@ theorem Verifier.KnowledgeSound.seqProd
     (∃ y₂, V₂.outputOn x₂ (Transcript.split s₁ s₂ r.1).2 = some y₂ ∧ relOut₂ y₂ r.2.2) ∧
       ¬ relIn₂ x₂ (E₂ x₂ (Transcript.split s₁ s₂ r.1).2 r.2.2)}
   have hsub : (fun r : Transcript (s₁ ++ s₂) × (W₁' × W₂') =>
-        (r.1, (V₁.seqProd V₂).outputOn (x₁, x₂) r.1, r.2)) ⁻¹'
+        Execution.mk r.1 ((V₁.seqProd V₂).outputOn (x₁, x₂) r.1) r.2) ⁻¹'
       {r : Execution (s₁ ++ s₂) (S₁' × S₂') (W₁' × W₂') |
         (∃ y, r.output = some y ∧ relProd relOut₁ relOut₂ y r.result) ∧
         ¬ relProd relIn₁ relIn₂ (x₁, x₂)

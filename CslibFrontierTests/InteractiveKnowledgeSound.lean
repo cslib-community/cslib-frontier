@@ -235,7 +235,7 @@ noncomputable def roundSim (i : ℕ) (x : Sumcheck.Claim F i) :
 theorem sumcheck_round_hvzk (i : ℕ) :
     (Sumcheck.round d P i).HVZK (Sumcheck.rel P i) (roundSim P i) 0 := by
   intro x w _
-  have hlaw : (World.plain.eval ((Sumcheck.round d P i).run x w)).map Prod.fst =
+  have hlaw : (World.plain.eval ((Sumcheck.round d P i).run x w)).map Execution.transcript =
       ProbComp.eval (roundSim P i x) := by
     rw [Reduction.run, World.plain_eval_execute, PMF.map_comp]
     simp only [Sumcheck.round, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample,
@@ -257,7 +257,7 @@ theorem not_sendWitness_hvzk (Sim : Unit → ProbComp (Transcript (witnessSpec B
     ¬ (sendWitness fun (_ : Unit) (_ : Bool) => True).HVZK (fun _ _ => True) Sim ε := by
   intro h
   have hlaw : ∀ b, (World.plain.eval ((sendWitness fun (_ : Unit) (_ : Bool) => True).run () b)).map
-      Prod.fst = PMF.pure (b, ()) := fun b => by
+      Execution.transcript = PMF.pure (b, ()) := fun b => by
     rw [Reduction.run, World.plain_eval_execute, PMF.map_comp]
     simp only [sendWitness, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind, PMF.pure_map]
     rfl
