@@ -96,19 +96,19 @@ variable {ι : Type*} {P : ι → Type*} {E : Type*} (G : ElasticRoutingGame ι 
   | none => False
   | some p => e ∈ G.resources x.1 p
 
-@[expose] instance instDecidableUsesEdge [DecidableEq E] (e : E) :
+instance instDecidableUsesEdge [DecidableEq E] (e : E) :
     DecidablePred (G.usesEdge e)
   | ⟨_, none⟩ => isFalse id
   | ⟨i, some p⟩ => inferInstanceAs (Decidable (e ∈ G.resources i p))
 
 @[simp]
-theorem usesEdge_none (e : E) (i : ι) : G.usesEdge e ⟨i, none⟩ ↔ False :=
-  Iff.rfl
+theorem usesEdge_none (e : E) (i : ι) : G.usesEdge e ⟨i, none⟩ ↔ False := by
+  rfl
 
 @[simp]
 theorem usesEdge_some (e : E) (i : ι) (p : P i) :
-    G.usesEdge e ⟨i, some p⟩ ↔ e ∈ G.resources i p :=
-  Iff.rfl
+    G.usesEdge e ⟨i, some p⟩ ↔ e ∈ G.resources i p := by
+  rfl
 
 /-- Summing an edge-indexed function filtered by `G.usesEdge e ⟨i, some p⟩` reduces to summing
 over `G.resources i p`. -/
@@ -125,7 +125,7 @@ def setLoad [DecidableEq E] (T : Finset (Σ i, Option (P i))) (e : E) : ℕ :=
   (T.filter fun x => G.usesEdge e x).card
 
 theorem setLoad_def [DecidableEq E] (T : Finset (Σ i, Option (P i))) (e : E) :
-    G.setLoad T e = (T.filter fun x => G.usesEdge e x).card :=
+    G.setLoad T e = (T.filter fun x => G.usesEdge e x).card := by
   rfl
 
 @[simp]
@@ -158,7 +158,7 @@ def profileLoad [Fintype ι] [DecidableEq E] (s : ∀ i, Option (P i)) (e : E) :
   (Finset.univ.filter fun i => G.usesEdge e ⟨i, s i⟩).card
 
 theorem profileLoad_def [Fintype ι] [DecidableEq E] (s : ∀ i, Option (P i)) (e : E) :
-    G.profileLoad s e = (Finset.univ.filter fun i => G.usesEdge e ⟨i, s i⟩).card :=
+    G.profileLoad s e = (Finset.univ.filter fun i => G.usesEdge e ⟨i, s i⟩).card := by
   rfl
 
 @[simp]
@@ -186,7 +186,7 @@ def socialValue [DecidableEq E] [Fintype E] (T : Finset (Σ i, Option (P i))) : 
 theorem socialValue_def [DecidableEq E] [Fintype E] (T : Finset (Σ i, Option (P i))) :
     G.socialValue T =
       (∑ x ∈ T, Option.elim x.2 (0 : ℝ) fun _ => G.tolerance x.1) -
-        ∑ e : E, (G.setLoad T e : ℝ) * G.delay e (G.setLoad T e) :=
+        ∑ e : E, (G.setLoad T e : ℝ) * G.delay e (G.setLoad T e) := by
   rfl
 
 @[simp]
@@ -227,10 +227,10 @@ private theorem utility_eq_sub_sum_ite [Fintype ι] [DecidableEq E] [Fintype E]
         ∑ e : E, if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0 := by
   cases hi : s i with
   | none =>
-    simp only [utility_of_eq_none hi, hi, Option.elim_none, usesEdge_none, ↓reduceIte,
+    simp only [G.utility_of_eq_none hi, hi, Option.elim_none, usesEdge_none, ↓reduceIte,
       Finset.sum_const_zero, sub_self]
   | some p =>
-    simp only [utility_of_eq_some hi, Option.elim_some, G.sum_ite_usesEdge]
+    simp only [G.utility_of_eq_some hi, hi, Option.elim_some, G.sum_ite_usesEdge]
 
 /-- Projection of `G` as a `UtilityGame` on opt-out strategies `Option (P i)`. -/
 def toUtilityGame [Fintype ι] [DecidableEq E] [Fintype E] :
@@ -246,7 +246,7 @@ def toCostGame [Fintype ι] [DecidableEq E] [Fintype E] :
 @[simp]
 theorem toUtilityGame_socialValue [Fintype ι] [DecidableEq E] [Fintype E]
     (T : Finset (Σ i, Option (P i))) :
-    G.toUtilityGame.socialValue T = G.socialValue T :=
+    G.toUtilityGame.socialValue T = G.socialValue T := by
   rfl
 
 @[simp]
@@ -258,11 +258,11 @@ theorem toUtilityGame_profileValue [Fintype ι] [DecidableEq E] [Fintype E]
 @[simp]
 theorem toUtilityGame_utility [Fintype ι] [DecidableEq E] [Fintype E]
     (i : ι) (s : ∀ j, Option (P j)) :
-    G.toUtilityGame.utility i s = G.utility i s :=
+    G.toUtilityGame.utility i s = G.utility i s := by
   rfl
 
 theorem toCostGame_eq [Fintype ι] [DecidableEq E] [Fintype E] :
-    G.toCostGame = G.toUtilityGame.toCostGame :=
+    G.toCostGame = G.toUtilityGame.toCostGame := by
   rfl
 
 @[simp]
@@ -280,7 +280,7 @@ def potential [Fintype ι] [DecidableEq E] [Fintype E] (s : ∀ i, Option (P i))
 theorem potential_def [Fintype ι] [DecidableEq E] [Fintype E] (s : ∀ i, Option (P i)) :
     G.potential s =
       (∑ e : E, ∑ m ∈ Finset.range (G.profileLoad s e), G.delay e (m + 1)) -
-        ∑ i : ι, Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i :=
+        ∑ i : ι, Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i := by
   rfl
 
 end Model

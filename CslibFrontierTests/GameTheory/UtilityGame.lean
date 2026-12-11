@@ -372,8 +372,8 @@ example :
     simp only [hs2_0, hs2_1, ElasticRoutingGame.usesEdge_some, nonMonotoneWitness,
       Finset.mem_singleton, eq_self, ↓reduceIte]
     norm_num
-  refine ⟨ElasticRoutingGame.setLoad_empty (), ?_, hset2, hload1, hload2,
-    ElasticRoutingGame.socialValue_empty, ?_⟩
+  refine ⟨nonMonotoneWitness.setLoad_empty (), ?_, hset2, hload1, hload2,
+    nonMonotoneWitness.socialValue_empty, ?_⟩
   · rw [ElasticRoutingGame.setLoad_singleton]
     simp only [ElasticRoutingGame.usesEdge_none, ↓reduceIte]
   · rw [ElasticRoutingGame.socialValue_def, Fintype.sum_unique, hset2, Finset.sum_pair hne]
@@ -456,7 +456,7 @@ example :
     cases a with
     | none =>
       simp only [ElasticRoutingGame.toUtilityGame_utility,
-        ElasticRoutingGame.utility_of_eq_none Function.update_self]
+        nonMonotoneWitness.utility_of_eq_none Function.update_self]
       fin_cases i <;> linarith [hu2_0, hu2_1]
     | some u =>
       rcases u with ⟨⟩
