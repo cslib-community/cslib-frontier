@@ -15,7 +15,6 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

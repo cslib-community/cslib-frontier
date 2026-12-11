@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
+public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel.SelfHeal
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 
 /-!
