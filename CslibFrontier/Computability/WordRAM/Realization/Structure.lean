@@ -330,8 +330,13 @@ private structure SlotInfo where
   natWidth? : Option Nat
   /-- Whether `wᵢ = 1` and `(slotTerm v 0)` is definitionally `v`, so `Fits` takes `Fits w v`. -/
   scalarIdentity : Bool
+  /-- Whether coordinates of `slotTerm` reduce definitionally in `O(1)` (`wordWords`/`blockWords`)
+  without unfolding nested `appendWords` / `Fin.appendEquiv`. -/
+  fastCoordRfl : Bool
+  /-- Head constant `c` when `slotTerm` is a nested `word_enc_structure` with `c_coord_j` lemmas. -/
+  coordHead? : Option Name
 
-private instance : Inhabited SlotInfo := ⟨⟨default, none, false⟩⟩
+private instance : Inhabited SlotInfo := ⟨⟨default, none, false, false, none⟩⟩
 
 /-- Check that `slotStx` explicitly denotes `F ↪ (Fin k → ℕ)` (or an explicit `WordEncoding F`
 value, projected to `.encode`), extract any concrete width numeral, and test scalar identity. -/
@@ -347,7 +352,9 @@ private def inspectSlots (params : Array (TSyntax ``Lean.Parser.Term.bracketedBi
       Meta.withLocalDeclD aId.getId sType fun _ => do
         (Array.range rawSlots.size).mapM fun i => do
           if isDep[i]! then
-            return { slotTerm := ← `(wordWords), natWidth? := some 1, scalarIdentity := true }
+            return {
+              slotTerm := ← `(wordWords), natWidth? := some 1,
+              scalarIdentity := true, fastCoordRfl := true, coordHead? := none }
           let rawSlot : Term := rawSlots[i]!
           let valStx ← liftMacroM (wordOfTerm i aId)
           let valExpr ← Term.elabTermAndSynthesize valStx none
@@ -387,7 +394,21 @@ private def inspectSlots (params : Array (TSyntax ``Lean.Parser.Term.bracketedBi
               let applied := mkApp (← mkAppM ``DFunLike.coe #[embExpr, valExpr]) zeroFin
               withNewMCtxDepth (isDefEq applied valExpr)
             | _ => pure false
-          return { slotTerm, natWidth?, scalarIdentity }
+          let fastCoordRfl ← if scalarIdentity then pure true else
+            match natWidth? with
+            | some 2 => withNewMCtxDepth (isDefEq embExpr (mkConst ``blockWords))
+            | _ => pure false
+          let coordHead? ← if fastCoordRfl then pure none else do
+            let mut fn := embExpr.getAppFn
+            if fn.isConstOf ``WordEncoding.encode then
+              if let some u ← unfoldDefinition? embExpr then
+                fn := u.getAppFn
+            if let .const c _ := fn then
+              if (← getEnv).contains (c.appendAfter "_coord_0") then
+                pure (some c)
+              else pure none
+            else pure none
+          return { slotTerm, natWidth?, scalarIdentity, fastCoordRfl, coordHead? }
   finally st.restore (restoreInfo := false)
 
 /-- Elaborate `word_enc_structure`: tuple abbreviation, structure embedding, `_apply`, `@[simp]`
@@ -502,23 +523,8 @@ coordinate equations, per-field slice equations and `_fits`. -/
   let applyDecl := appIdent name "_apply"
   elabCommand (← `($vis:visibility theorem $applyDecl:ident $params* ($a : $S) :
     $encRef $a = $fieldsTerm $fieldsOf := rfl))
-  -- Concrete `@[simp]` coordinate equations `eS_coord_j`
-  if let some ms := allConcrete then
-    let mut off := 0
-    for i in [0:n] do
-      let mi := ms[i]!
-      let slot := slots[i]!
-      let fieldVal ← liftMacroM (wordOf i a)
-      let mLit : Term := Syntax.mkNumLit (toString mi)
-      for r in [0:mi] do
-        let j := off + r
-        let jLit : Term := Syntax.mkNumLit (toString j)
-        let rLit : Term := Syntax.mkNumLit (toString r)
-        let coordName := appIdent name s!"_coord_{j}"
-        elabCommand (← `(@[simp] $vis:visibility theorem $coordName:ident $params* ($a : $S) :
-          $encRef $a $jLit = word_enc_simp_rhs% ($slot ($fieldVal) ($rLit : Fin $mLit)) := by
-            first | rfl | (change $slot ($fieldVal) ($rLit : Fin $mLit) = _; simp)))
-      off := off + mi
+  let simpClose ←
+    `(tactic| simp (config := { dsimp := true, zeta := true, proj := true, iota := true }))
   -- Per-field slice projection equations `eS_<field>` (marked `@[simp]` when symbolic)
   let jIdx ← plainIdent `j
   for i in [0:n] do
@@ -537,8 +543,11 @@ coordinate equations, per-field slice equations and `_fits`. -/
       let wq ← slotWidthTerm q
       idxTerm ← `(Fin.castAdd $wq $idxTerm)
     let mut sliceProof : Term ←
-      if i > 0 then `(appendWords_natAdd _ _ _ _) else `(rfl)
-    for _ in [i + 1 : n] do
+      if i > 0 then `(appendWords_natAdd _ _ _ _)
+      else if n > 1 then `(appendWords_castAdd _ _ _ _)
+      else `(rfl)
+    let castStart := if i > 0 then i + 1 else 2
+    for _ in [castStart : n] do
       sliceProof ← `((appendWords_castAdd _ _ _ _).trans $sliceProof)
     let sliceName := appIdent name s!"_{fs[i]!.getId}"
     if allConcrete.isSome then
@@ -551,7 +560,42 @@ coordinate equations, per-field slice equations and `_fits`. -/
         ($a : $S) ($jIdx : Fin $wi) :
         $encRef $a $idxTerm = word_enc_simp_rhs% ($slot ($fieldVal) $jIdx) := by
           refine Eq.trans ($sliceProof) ?_
-          first | rfl | simp))
+          first | with_reducible rfl | ($simpClose:tactic) | rfl))
+  -- Concrete `@[simp]` coordinate equations `eS_coord_j`, proved via `eS_<field>` to avoid
+  -- deep `Fin.appendEquiv` WHNF reduction on left-nested `appendWords`.
+  if let some ms := allConcrete then
+    let mut off := 0
+    for i in [0:n] do
+      let mi := ms[i]!
+      let slot := slots[i]!
+      let fieldVal ← liftMacroM (wordOf i a)
+      let mLit : Term := Syntax.mkNumLit (toString mi)
+      let sliceRef := applied (appIdent name s!"_{fs[i]!.getId}")
+      for r in [0:mi] do
+        let j := off + r
+        let jLit : Term := Syntax.mkNumLit (toString j)
+        let rLit : Term := Syntax.mkNumLit (toString r)
+        let coordName := appIdent name s!"_coord_{j}"
+        let subCoord? := slotInfos[i]!.coordHead?.bind fun c =>
+          let subName := c.appendAfter s!"_coord_{r}"
+          if env.contains subName then some (mkCIdent subName) else none
+        let closeRhs : TSyntax `tactic ←
+          if slotInfos[i]!.fastCoordRfl then
+            `(tactic| first | rfl | ($simpClose:tactic))
+          else if let some subCoord := subCoord? then
+            `(tactic| first
+              | with_reducible rfl
+              | (rw [$subCoord:term]; done)
+              | ($simpClose:tactic)
+              | rfl)
+          else
+            `(tactic| first | with_reducible rfl | ($simpClose:tactic) | rfl)
+        elabCommand (← `(@[simp] $vis:visibility theorem $coordName:ident $params* ($a : $S) :
+          $encRef $a $jLit = word_enc_simp_rhs% ($slot ($fieldVal) ($rLit : Fin $mLit)) := by
+            refine Eq.trans (Eq.trans (congrArg ($encRef $a) (Fin.ext rfl))
+              ($sliceRef $a ($rLit : Fin $mLit))) ?_
+            $closeRhs))
+      off := off + mi
   -- Compositional word-fit lemma `eS_fits` (zero `fin_cases`)
   let wId ← plainIdent `w
   let mut fitBinders : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
