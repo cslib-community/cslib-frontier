@@ -28,7 +28,7 @@ This is an arithmetic identity; a RAM client must separately justify product ove
   with fusion trees*][FredmanWillard1993].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.BitString
 
