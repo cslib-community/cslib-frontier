@@ -1048,6 +1048,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpNegSqTable
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower
+public import CslibFrontier.Computability.PCP.Approximation.Hastad.SatSoundness
 public import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Multiplication
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Completeness
