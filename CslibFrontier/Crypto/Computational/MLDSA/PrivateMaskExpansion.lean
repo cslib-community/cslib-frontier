@@ -145,7 +145,7 @@ private theorem keyGen_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
     (G := maskStreams base ha t T₁ T₂ rows) s seed rfl
   · rw [Xofs.expandKeySeed, Xofs.expandKeySeed]
     exact raw _ (by rw [length_keySeedInput]; decide) _
-  · intro nonce
+  · intro nonce _
     dsimp only [ExtendableOutput.readBytes]
     apply maskStreams_off
     rintro ⟨i, suf⟩ eq

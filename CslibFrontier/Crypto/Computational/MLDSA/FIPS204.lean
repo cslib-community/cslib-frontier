@@ -102,12 +102,13 @@ abbrev PublicMatrix (s : Level) := Matrix (Fin s.params.k) (Fin s.params.ℓ) Po
 /-! ### Coefficient bit-packing -/
 
 /-- Pack fixed-width nonnegative coefficients in row-major, low-bit-first order. -/
-def packCoeffs {rows : ℕ} (width : ℕ) (coeff : Fin rows → Fin 256 → ℕ) : List Byte :=
+@[expose] def packCoeffs {rows : ℕ} (width : ℕ) (coeff : Fin rows → Fin 256 → ℕ) : List Byte :=
   let bits := (List.finRange rows).flatMap fun i =>
     (List.finRange 256).flatMap fun j => BitString.lowBits width (coeff i j)
   (bits.toChunks 8).map Keccak.bitsToByteLE
 
-private def unpackCoeff (bits : List Bool) (width index : ℕ) : ℕ :=
+/-- Extract an unsigned `width`-bit little-endian coefficient at flat index `index`. -/
+@[expose] def unpackCoeff (bits : List Bool) (width index : ℕ) : ℕ :=
   BitString.lsbValue ((bits.drop (width * index)).take width)
 
 /-- Fixed-width packing uses exactly 32 times the field width bytes per polynomial. -/
@@ -177,7 +178,7 @@ private theorem unpack_packCoeffs {rows width : ℕ} (coeff : Fin rows → Fin 2
 
 /-- Algorithm 30 on a finite SHAKE128 stream, failing if it supplies fewer than 256
 accepted coefficients. The result is still in NTT order. -/
-def rejNTTPoly (bytes : List Byte) : Option Poly :=
+@[expose] def rejNTTPoly (bytes : List Byte) : Option Poly :=
   asPoly (rejNTTCoefficients bytes)
 
 /-- Exhaustion occurs exactly when fewer than 256 coefficients were accepted. -/
@@ -342,7 +343,7 @@ private theorem lookup_of_ofFnM {α : Type} {n : ℕ} {f : Fin n → Option α}
 
 /-- Public-key bytes of Algorithm 6, lines 6–8: concatenate the matrix seed and the ten
 high bits of each coefficient of the full public vector, in row and coefficient order. -/
-def encodePublic (s : Level) (rho : List Byte) (t : Fin s.params.k → Poly) : List Byte :=
+@[expose] def encodePublic (s : Level) (rho : List Byte) (t : Fin s.params.k → Poly) : List Byte :=
   rho ++ packCoeffs 10 (fun i j => (power2Round 8380417 13 (t i j)).1.toNat)
 
 /-- Algorithm 22 appends 320 bytes per rounded polynomial to the supplied matrix seed. -/
@@ -363,7 +364,7 @@ structure KeyPair where
   secretKey : List Byte
 
 /-- Algorithms 17 and 24: pack signed coefficients as fixed-width offsets from their upper bound. -/
-def packSigned {rows : ℕ} (width upper : ℕ) (v : Fin rows → Poly) : List Byte :=
+@[expose] def packSigned {rows : ℕ} (width upper : ℕ) (v : Fin rows → Poly) : List Byte :=
   packCoeffs width fun i j => ((upper : ℤ) - (v i j).valMinAbs).toNat
 
 /-- Packing `rows` polynomials of `width`-bit signed coefficients yields `32 * width * rows`
@@ -374,7 +375,7 @@ bytes. -/
 
 /-- Algorithm 18 reads fixed-width signed offsets from the first field in a byte string.
 Array slices keep each coefficient lookup linear in its own width. -/
-def unpackSigned (rows width upper : ℕ) (bytes : List Byte) :
+@[expose] def unpackSigned (rows width upper : ℕ) (bytes : List Byte) :
     Vector (Vector (ZMod 8380417) 256) rows :=
   let bits := (Keccak.bytesToBitsLE (bytes.take (32 * width * rows))).toArray
   Vector.ofFn fun i : Fin rows => Vector.ofFn fun j : Fin 256 =>
@@ -528,22 +529,36 @@ Rejection exhaustion during the matrix or short-vector expansion yields an error
 secret-vector nonce reads at the generated secret seed, and encoded-public-key hash reads agree. -/
 theorem Xofs.keyGen_congr_of_reads {H G : Xofs} (s : Level) (seed : FixedBytes 32)
     (matrixStream : G.h128 = H.h128) (seedRead : G.expandKeySeed s seed = H.expandKeySeed s seed)
-    (nonceRead : ∀ i : ℕ,
+    (nonceRead : ∀ i < s.params.ℓ + s.params.k,
       let x := nonceInput (((H.expandKeySeed s seed).drop 32).take 64) i
       G.h256.readBytes x 481 = H.h256.readBytes x 481)
     (publicRead : ∀ x : List Byte, x.length = 32 + 320 * s.params.k →
       G.h256.readBytes x 64 = H.h256.readBytes x 64) : G.keyGen s seed = H.keyGen s seed := by
   let ex := H.expandKeySeed s seed
-  have short (i : ℕ) : G.secretPoly s ((ex.drop 32).take 64) i =
-      H.secretPoly s ((ex.drop 32).take 64) i := congrArg (rejBoundedPoly s) (nonceRead i)
+  have short {i : ℕ} (hi : i < s.params.ℓ + s.params.k) :
+      G.secretPoly s ((ex.drop 32).take 64) i = H.secretPoly s ((ex.drop 32).take 64) i :=
+    congrArg (rejBoundedPoly s) (nonceRead i hi)
+  have hS : G.expandS s ((ex.drop 32).take 64) = H.expandS s ((ex.drop 32).take 64) := by
+    simp only [Xofs.expandS]
+    have h1 : (Vector.ofFnM fun i : Fin s.params.ℓ =>
+        G.secretPoly s ((ex.drop 32).take 64) i.val) =
+        Vector.ofFnM fun i : Fin s.params.ℓ =>
+          H.secretPoly s ((ex.drop 32).take 64) i.val :=
+      congrArg Vector.ofFnM (funext fun i => short (i.isLt.trans_le (Nat.le_add_right _ _)))
+    have h2 : (Vector.ofFnM fun i : Fin s.params.k =>
+        G.secretPoly s ((ex.drop 32).take 64) (s.params.ℓ + i.val)) =
+        Vector.ofFnM fun i : Fin s.params.k =>
+          H.secretPoly s ((ex.drop 32).take 64) (s.params.ℓ + i.val) :=
+      congrArg Vector.ofFnM (funext fun i => short (Nat.add_lt_add_left i.isLt _))
+    rw [h1, h2]
   have pk (v : Fin s.params.k → Poly) :
       G.h256.readBytes (encodePublic s (ex.take 32) v) 64 =
         H.h256.readBytes (encodePublic s (ex.take 32) v) 64 :=
     publicRead _ (by
       simp only [length_encodePublic, List.length_take, ex, Xofs.expandKeySeed, H.h256.length_read]
       rfl)
-  simp only [Xofs.keyGen, Xofs.expandS, seedRead, ← show ex = H.expandKeySeed s seed from rfl,
-    Xofs.expandA_congr matrixStream s (ex.take 32), short, pk]
+  simp only [Xofs.keyGen, seedRead, ← show ex = H.expandKeySeed s seed from rfl,
+    Xofs.expandA_congr matrixStream s (ex.take 32), hS, pk]
 
 /-- The seed recovered from a successful public key is precisely the prefix used to index
 the SHAKE128 matrix streams during this execution of Algorithm 6. -/
@@ -570,9 +585,10 @@ theorem Xofs.keyGen_congr_off_digest {H K : Xofs} (s : Level) (seed : FixedBytes
   refine Xofs.keyGen_congr_of_reads s seed ha
     (raw _ (by simp only [List.length_append, FixedBytes.length_toList, List.length_cons,
       List.length_nil]; cases s <;> decide) _)
-    (fun i => raw _ (by simp only [nonceInput, List.length_append, List.length_take,
-      List.length_drop, Xofs.expandKeySeed, H.h256.length_read, List.length_cons,
-      List.length_nil]; cases s <;> decide) _)
+    (fun i _ => raw _ (by
+      simp only [nonceInput, List.length_append, List.length_take, List.length_drop,
+        Xofs.expandKeySeed, H.h256.length_read, List.length_cons, List.length_nil]
+      cases s <;> decide) _)
     (fun x hx => raw x (by rw [hx]; cases s <;> decide) _)
 
 /-- FIPS 202 specialization of `Xofs.keyGen`. -/
@@ -622,7 +638,7 @@ theorem privateKey_of_keyGen {H : Xofs} {s : Level} {seed : FixedBytes 32} {keys
       Option.bind_some, Option.pure_def]; rfl
 
 /-- The encoded public key from Algorithm 6. -/
-def keyGenPublic (s : Level) (seed : FixedBytes 32) : Option (List Byte) :=
+@[expose] def keyGenPublic (s : Level) (seed : FixedBytes 32) : Option (List Byte) :=
   KeyPair.publicKey <$> keyGen s seed
 
 /-! ### Challenge sampling (Algorithm 29) -/
@@ -646,7 +662,7 @@ inductive Trace : ℕ → ℕ → Type where
   | .accept (i := j) b _ t => (Equiv.swap (Fin.ofNat 256 j) b).trans t.perm
 
 /-- Parse `n` accepted swap indices starting at threshold `i` from a finite byte stream. -/
-def parse (i n : ℕ) (bytes : List Byte) : Option (Trace i n) :=
+@[expose] def parse (i n : ℕ) (bytes : List Byte) : Option (Trace i n) :=
   match n, bytes with
   | 0, tail => some (.done tail)
   | _ + 1, [] => none
@@ -736,14 +752,17 @@ structure Signature (s : Level) where
   /-- The decoded hint bits. -/
   h : Fin s.params.k → Fin 256 → Bool
 
-private def hintEnd (ω : ℕ) (bytes : List Byte) : ℕ → ℕ
+/-- Cumulative byte endpoint for hint row `i` in a packed hint array of weight limit `ω`. -/
+@[expose] def hintEnd (ω : ℕ) (bytes : List Byte) : ℕ → ℕ
   | 0 => 0
   | i + 1 => ((bytes.drop ω)[i]?.getD 0).val
 
-private def hintRow (ω : ℕ) (bytes : List Byte) (i : ℕ) : List Byte :=
+/-- Slice of packed hint indices for polynomial row `i`. -/
+@[expose] def hintRow (ω : ℕ) (bytes : List Byte) (i : ℕ) : List Byte :=
   (bytes.drop (hintEnd ω bytes i)).take (hintEnd ω bytes (i + 1) - hintEnd ω bytes i)
 
-private def unpackHint (s : Level) (bytes : List Byte) :
+/-- Algorithm 21 decoding of the packed hint vector, checking monotonicity and zero padding. -/
+@[expose] def unpackHint (s : Level) (bytes : List Byte) :
     Option (Fin s.params.k → Fin 256 → Bool) :=
   let endAt := hintEnd (hintLimit s) bytes
   let row := hintRow (hintLimit s) bytes
@@ -753,7 +772,8 @@ private def unpackHint (s : Level) (bytes : List Byte) :
     some fun i j => (row i.val).contains j
   else none
 
-private def hintRows {s : Level} (h : Fin s.params.k → Fin 256 → Bool) : List (List Byte) :=
+/-- List of nonzero bit positions per polynomial row in a hint vector. -/
+@[expose] def hintRows {s : Level} (h : Fin s.params.k → Fin 256 → Bool) : List (List Byte) :=
   List.ofFn fun i => (List.finRange 256).filter (h i)
 
 private theorem hintRows_weight {s : Level} (h : Fin s.params.k → Fin 256 → Bool) :
@@ -761,7 +781,8 @@ private theorem hintRows_weight {s : Level} (h : Fin s.params.k → Fin 256 → 
   simp only [hintRows, List.length_flatten, List.map_ofFn, Function.comp_def,
     ← List.countP_eq_length_filter, ← Fin.countP_eq_countP_map_finRange, List.sum_ofFn, hintWeight]
 
-private def encodeHint {s : Level} (h : Fin s.params.k → Fin 256 → Bool) : List Byte :=
+/-- Algorithm 21 encoding of a hint vector into `hintLimit s + s.params.k` bytes. -/
+@[expose] def encodeHint {s : Level} (h : Fin s.params.k → Fin 256 → Bool) : List Byte :=
   let rows := hintRows h
   let ends := List.ofFn fun i : Fin s.params.k =>
     Fin.ofNat 256 (rows.take (i.val + 1)).flatten.length
@@ -914,7 +935,7 @@ private theorem responseBytes_inj {s : Level} {x y : List Byte}
 
 /-- Algorithm 27, including the prescribed total length, increasing hint indices within each
 row, monotone row ends, the hint-weight bound, and zero padding (Algorithm 21). -/
-def sigDecode (s : Level) (bytes : List Byte) : Option (Signature s) := do
+@[expose] def sigDecode (s : Level) (bytes : List Byte) : Option (Signature s) := do
   let width := s.params.γ₁.log2 + 1
   let hintOffset := digestBytes s + 32 * width * s.params.ℓ
   guard (bytes.length == hintOffset + hintLimit s + s.params.k)
@@ -970,7 +991,7 @@ theorem eq_of_sigDecode {s : Level} {a b : List Byte} {σ : Signature s}
     (List.take_append_drop t b)
 
 /-- Consecutive little-endian bytes in a commitment digest register. -/
-def registerBytes (s : Level) (d : BitString (8 * digestBytes s)) : List Byte :=
+@[expose] def registerBytes (s : Level) (d : BitString (8 * digestBytes s)) : List Byte :=
   ((Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm d).toList
 
 /-- A coherent commitment digest register supplies exactly the required number of bytes. -/
@@ -987,7 +1008,7 @@ theorem registerBytes_ofList (s : Level) (bytes : List Byte) (h : bytes.length =
   simp [registerBytes]
 
 /-- Algorithm 26 serializes the commitment digest, signed response and sparse hint. -/
-def encodeSignature (s : Level) (σ : Signature s) : List Byte :=
+@[expose] def encodeSignature (s : Level) (σ : Signature s) : List Byte :=
   σ.digest ++ packSigned (s.params.γ₁.log2 + 1) s.params.γ₁ σ.z ++ encodeHint σ.h
 
 /-- The leading `digestBytes s` bytes of an encoded signature recover its commitment digest. -/
@@ -996,7 +1017,7 @@ theorem take_encodeSignature (s : Level) (σ : Signature s) (hd : σ.digest.leng
   rw [encodeSignature, List.append_assoc, List.take_left' hd]
 
 /-- Length in bytes of an encoded signature (FIPS 204, Table 2). -/
-def signatureBytes (s : Level) : ℕ :=
+@[expose] def signatureBytes (s : Level) : ℕ :=
   digestBytes s + 32 * (s.params.γ₁.log2 + 1) * s.params.ℓ + hintLimit s + s.params.k
 
 /-- Encoding a signature satisfying the hint and digest bounds has its prescribed length. -/
@@ -1063,12 +1084,13 @@ theorem sigDecode_encodeSignature (s : Level) (σ : Signature s)
 
 /-! ### Public-key decoding -/
 
-private def decodeRounded (s : Level) (bytes : List Byte) (i : Fin s.params.k) (j : Fin 256) :
+/-- Unpack the 10-bit rounded public coefficient `(i, j)` from an encoded public key. -/
+@[expose] def decodeRounded (s : Level) (bytes : List Byte) (i : Fin s.params.k) (j : Fin 256) :
     Fin 1024 :=
   Fin.ofNat 1024 (unpackCoeff (Keccak.bytesToBitsLE (bytes.drop 32)) 10 (256 * i.val + j.val))
 
 /-- Decode the rounded public coefficients and lift them by the FIPS factor `2^13`. -/
-def publicKey (s : Level) (bytes : List Byte)
+@[expose] def publicKey (s : Level) (bytes : List Byte)
     (matrix : PublicMatrix s) : MLDSA.PublicKey s.params :=
   let t := Vector.ofFn fun i : Fin s.params.k => Vector.ofFn fun j : Fin 256 =>
     ((decodeRounded s bytes i j).val : ZMod 8380417) * 8192
@@ -1167,7 +1189,7 @@ end SharedDigest
 
 /-- SHAKE256 input in Algorithm 8, line 12, including the message representative and
 the fixed-width packing of the recovered high bits. -/
-def commitmentInput (s : Level) (w : Fin s.params.k → Fin 256 → ℤ) (μ : List Bool) :
+@[expose] def commitmentInput (s : Level) (w : Fin s.params.k → Fin 256 → ℤ) (μ : List Bool) :
     List Bool :=
   let width := ((s.params.q - 1) / (2 * s.params.γ₂) - 1).log2 + 1
   μ ++ Keccak.bytesToBitsLE (packCoeffs width fun i j => (w i j).toNat)
@@ -1210,7 +1232,7 @@ theorem append_drop_commitmentInput (s : Level) (w : Fin s.params.k → Fin 256 
   simp [commitmentInput]
 
 /-- Read the packed high-bit coefficients after a message prefix of the given bit length. -/
-def unpackCommitment (s : Level) (prefixLength : ℕ) (raw : List Bool) :
+@[expose] def unpackCommitment (s : Level) (prefixLength : ℕ) (raw : List Bool) :
     Fin s.params.k → Fin 256 → ℤ := fun i j =>
   unpackCoeff (raw.drop prefixLength) (((s.params.q - 1) / (2 * s.params.γ₂) - 1).log2 + 1)
     (256 * i.val + j.val)
@@ -1260,19 +1282,21 @@ expanded challenge. -/
 
 /-! ### Verification (Algorithms 3 and 8) -/
 
-private abbrev Signature.acceptDigest {s : Level} (σ : Signature s) (digest : Unit → List Byte) :
+/-- Check response norm shortness and commitment-digest equality for a decoded signature. -/
+abbrev Signature.acceptDigest {s : Level} (σ : Signature s) (digest : Unit → List Byte) :
     Bool :=
   decide (ResponseShort s.params σ.z) && decide (digest () = σ.digest)
 
 /-- Algorithm 8 after successful parsing and expansion. The digest from the signature must match
 the full SHAKE output byte for byte. -/
-private def Xofs.check (H : Xofs) (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
+@[expose] def Xofs.check (H : Xofs) (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
     (σ : Signature s) (c : Poly) : Bool :=
   σ.acceptDigest fun _ => H.commitmentDigest s (hintedCommitment s pk σ c) μ
 
 private abbrev check := Xofs.check Xofs.shake
 
-private def Xofs.verifyInternalWith (H : Xofs) (s : Level)
+/-- Algorithm 8 verification given a supplied public-matrix expansion function. -/
+@[expose] def Xofs.verifyInternalWith (H : Xofs) (s : Level)
     (expand : List Byte → Option (PublicMatrix s))
     (pk : List Byte) (formatted : List Bool) (signature : List Byte) :
     Option Bool := do
@@ -1318,12 +1342,13 @@ theorem formatMessage_inj {m n : List Bool} {c d : List Byte} (hc : c.length ≤
 
 /-- Algorithm 8 for a formatted message. Invalid encodings return `some false`, and the
 uniform Appendix C error for an exhausted SHAKE rejection stream is `none`. -/
-def verifyInternal (s : Level) := verifyInternalWith s (expandA s)
+@[expose] def verifyInternal (s : Level) := Xofs.verifyInternalWith Xofs.shake s (expandA s)
 
 /-- Algorithm 3 with the public matrix expansion supplied at its call site. The context and
 signature checks, message hashing, challenge expansion, and full digest comparison are shared
 with the concrete verifier. -/
-def Xofs.verifyWithExpansion (H : Xofs) (s : Level) (expand : List Byte → Option (PublicMatrix s))
+@[expose] def Xofs.verifyWithExpansion (H : Xofs) (s : Level)
+    (expand : List Byte → Option (PublicMatrix s))
     (pk : List Byte) (message : List Bool) (ctx signature : List Byte) : Option Bool := do
   guard (ctx.length ≤ 255)
   H.verifyInternalWith s expand pk (formatMessage message ctx) signature
@@ -1346,9 +1371,6 @@ theorem Xofs.verifyWithExpansion_eq (H : Xofs) (s : Level)
   unfold Xofs.verifyWithExpansion Xofs.verifyInternalWith Xofs.check
   by_cases hc : ctx.length ≤ 255
   · simp only [guard, hc, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
-    by_cases hpk : pk.length = 32 + 320 * s.params.k
-    · cases sigDecode s signature <;> simp [hpk, Signature.acceptDigest]
-    · simp [hpk]
   · simp [guard, hc]
 
 /-- FIPS 202 specialization of `Xofs.verifyWithExpansion`. -/
@@ -1410,7 +1432,7 @@ abbrev verify := Xofs.verify Xofs.shake
 
 /-- Expand the concrete FIPS commitment digest to a sparse challenge. The zero value on
 exhaustion is outside the challenge ball for every standard set. -/
-def Xofs.algebraicHash (H : Xofs) (s : Level) : Hash s.params :=
+@[expose] def Xofs.algebraicHash (H : Xofs) (s : Level) : Hash s.params :=
   fun ⟨w, μ⟩ => (H.sampleInBall s (H.commitmentDigest s w μ)).getD 0
 
 /-- FIPS 202 specialization of `Xofs.algebraicHash`. -/
@@ -1460,7 +1482,9 @@ theorem verifyWithMatrix_eq_some_true_iff (s : Level) (bytes : List Byte) (A : P
     simp [verifyWithExpansion, Xofs.verifyWithExpansion, Xofs.verifyInternalWith, guard, hctx,
       hlen, hσ, Option.bind_eq_some_iff, Xofs.check, Signature.acceptDigest, formattedMessage]
 
-def candidate (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
+/-- Construct a self-target MSIS candidate from a compressed public key, message representative,
+decoded signature `(z, h)`, and challenge polynomial `c`. -/
+@[expose] def candidate (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
     (σ : Signature s) (c : Poly) : SelfTargetCandidate s.params :=
   SelfTargetCandidate.ofCompressedForgery s.params 13 pk μ ⟨σ.z, σ.h, c⟩
 
@@ -1568,7 +1592,7 @@ private theorem solution_of_compressed {s : Level} {hash : Hash s.params}
 /-- Extraction for a full challenge `(A,t)`. The published bytes and message representative
 use the rounded key, while the witness computed from the full key includes the term `c t₀`
 in the low vector (Dilithium v3.1, §6.2.1, equation (10)). -/
-def Xofs.extractFull (H : Xofs) (s : Level) (rho : FixedBytes 32) (A : PublicMatrix s)
+@[expose] def Xofs.extractFull (H : Xofs) (s : Level) (rho : FixedBytes 32) (A : PublicMatrix s)
     (t : Fin s.params.k → Poly) (f : Forgery) : Option (SelfTargetCandidate s.params) := do
   let σ ← sigDecode s f.signature
   let c ← H.sampleInBall s σ.digest
@@ -1579,7 +1603,7 @@ def Xofs.extractFull (H : Xofs) (s : Level) (rho : FixedBytes 32) (A : PublicMat
 commitment digest only when the representative is 512 bits, the product is on the commitment
 grid, the low part and response obey the extraction bound, and Algorithm 29 returns the
 witness challenge. An exhausted expansion fails the check. -/
-def Xofs.openFullWitness (H : Xofs) (s : Level) (pk : MLDSA.PublicKey s.params)
+@[expose] def Xofs.openFullWitness (H : Xofs) (s : Level) (pk : MLDSA.PublicKey s.params)
     (y : SelfTargetCandidate s.params) : Option (List Byte) := do
   let v := selfTargetMap s.params pk y.u y.z y.c
   let w := highBitsVec s.params v
@@ -1737,7 +1761,8 @@ open ModuleSIS.SelfTarget in
 /-- Classical self-target forking for the three FIPS parameter sets, in the model where a fresh
 commitment query returns a uniform digest. Algorithm 29 acts on those digest bytes. The
 collision term is the largest distinct-digest collision probability of the fixed SHAKE256
-expansion; the library gives it only the trivial bound of one. -/
+expansion; the library gives it only the trivial bound of one
+(tracked in [#4987](https://github.com/cslib-community/cslib-frontier/issues/4987)). -/
 theorem selfTarget_digest_fork (s : Level) (Q : ℕ) {Coins : Type}
     (matrices : PMF (Matrix (Fin s.params.k) (Fin (s.params.k + s.params.ℓ + 1)) Poly))
     (coins : PMF Coins) (adv : Adversary s.params.k (s.params.k + s.params.ℓ) 256 8380417
