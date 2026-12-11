@@ -10419,6 +10419,7 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncide
 public import CslibFrontier.Computability.Interactive.AuxZK
 public import CslibFrontier.Logics.FirstOrder.Encoding.Sum
 public import CslibFrontier.Foundations.Analysis.Calculus.CauchyInterpolation
+public import CslibFrontier.Computability.Automata.Tree.Yield
 public import CslibFrontier.Logics.FirstOrder.Operator.Tuple
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Crypto.Protocols.Quantum.KeyLowerBound
