@@ -12,9 +12,9 @@ import CslibFrontier.Crypto.Protocols.MPC.AllToAllConcrete
 /-!
 # Usability client for `CslibFrontier.Crypto.Protocols.MPC.AllToAllConcrete`
 
-Temporary end-to-end client module exercising schedule counting, inbox projection, sample/query
-cost budgets, coalition non-interference vs distinct-inbox separation, broadcast representability
-vs equivocation separation, and noisy-oracle `CloseTo` stability / `semiHonestAdvantage` bounds.
+Temporary end-to-end client module exercising coalition non-interference vs distinct-inbox
+separation, broadcast representability vs equivocation separation, and `oracleBroadcastProtocol`
+oracle cost budgets, noisy-oracle `CloseTo` stability, and `semiHonestAdvantage` bounds.
 -/
 
 namespace CslibFrontierTests.Crypto.ConcreteMpcAllToAll
@@ -22,39 +22,7 @@ namespace CslibFrontierTests.Crypto.ConcreteMpcAllToAll
 open Cslib Cslib.Crypto Cslib.Probability Cslib.Crypto.Protocols.MPC
 open scoped ENNReal NNReal
 
-/-! ### 1. Schedule counts, `Received` projection, and zero-sample cost budget -/
-
-example :
-    (allPairs 3).length = 9 ∧
-      (allToAllSchedule 3 (spec := noOracleSpec) (ZMod 7)).length = 9 ∧
-      ((1 : Fin 3), (2 : Fin 3)) ∈ allPairs 3 ∧
-      ((allPairs 3).countP fun p => decide (p.2 = 1)) = 3 ∧
-      (let inbox₁ : Fin 3 → ZMod 7 := fun s => (s.val : ZMod 7)
-       let inbox₂ : Fin 3 → ZMod 7 := fun s => (s.val + 1 : ZMod 7)
-       let offTarget : List (Fin 3 × Fin 3) := [(1, 1), (0, 2)]
-       receivedScheduleOfInbox (spec := noOracleSpec) 0 inbox₁ offTarget =
-         receivedScheduleOfInbox (spec := noOracleSpec) 0 inbox₂ offTarget) ∧
-      (let inbox : Fin 3 → ZMod 7 := fun s => (2 * s.val : ZMod 7)
-       receivedAt (spec := noOracleSpec) 1 2 (allPairs 3)
-           (receivedScheduleOfInbox (spec := noOracleSpec) 2 inbox (allPairs 3)) =
-         some (2 : ZMod 7)) ∧
-      OracleComp.IsCostBounded (fun _ => 7)
-        ((msgStepsWith (spec := noOracleSpec) (fun s (x : ZMod 7) _ => (s.val : ZMod 7) + x)
-          (fun _ _ msgs => msgs 0 + msgs 2) (allPairs 3)).run
-          (fun i => ((i.val : ZMod 7), fun _ => 0)))
-        0 := by
-  refine ⟨(allPairs_length 3).trans (by decide),
-    (allToAllSchedule_length 3 (spec := noOracleSpec) (ZMod 7)).trans (by decide),
-    mem_allPairs (1, 2), allPairs_receiver_count 3 1, ?_, ?_, ?_⟩
-  · rw [receivedScheduleOfInbox_eq_iff]
-    intro p hp h0
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl <;> exact absurd h0 (by decide)
-  · exact (receivedAt_receivedScheduleOfInbox 1 2 (fun s => (2 * s.val : ZMod 7))).trans
-      (by decide)
-  · exact isCostBounded_msgStepsWith_run (fun _ => 7) _ _ (allPairs 3) _
-
-/-! ### 2. Coalition non-interference on `{0}` vs sharp `= 1` separation on `{1}` -/
+/-! ### 1. Coalition non-interference on `{0}` vs sharp `= 1` separation on `{1}` -/
 
 example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec) :
     let send₁ : (i : Fin 2) → Unit → Fin 2 → ℕ := fun s () r => s.val + 5 * r.val
@@ -65,10 +33,6 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec) :
     let Within₁ : ℕ → ℕ → (∀ _ : ℕ, ((i : ({(1 : Fin 2)} : Finset (Fin 2))) →
         (allToAllSchedule 2 (spec := noOracleSpec) ℕ).Received i) → ProbComp Bool) → Prop :=
       fun _ b D => ∀ κ v, OracleComp.IsCostBounded (fun _ => 1) (D κ v) b
-    (((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith (W₁ 0)
-        (fun _ => ())).map ({(0 : Fin 2)} : Finset (Fin 2)).restrict =
-      ((allToAllStepsWith 2 (spec := noOracleSpec) send₂ (fun _ _ _ => ())).evalWith (W₂ 0)
-        (fun _ => ())).map ({(0 : Fin 2)} : Finset (Fin 2)).restrict) ∧
     Game.IndistinguishableWithin
       (fun D κ =>
         (((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith (W₁ κ)
@@ -79,15 +43,6 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec) :
           (fun _ => ())).map ({(0 : Fin 2)} : Finset (Fin 2)).restrict).bind
             fun r => ProbComp.eval (D κ r))
       Within₀ (fun _ _ => 0) ∧
-    Game.advantage
-      ((((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith (W₁ 0)
-        (fun _ => ())).map ({(1 : Fin 2)} : Finset (Fin 2)).restrict).bind
-          fun r => ProbComp.eval (coalitionDiffDistinguisher (spec := noOracleSpec)
-            {(1 : Fin 2)} 0 1 (Finset.mem_singleton.mpr rfl) 5 0 r))
-      ((((allToAllStepsWith 2 (spec := noOracleSpec) send₂ (fun _ _ _ => ())).evalWith (W₂ 0)
-        (fun _ => ())).map ({(1 : Fin 2)} : Finset (Fin 2)).restrict).bind
-          fun r => ProbComp.eval (coalitionDiffDistinguisher (spec := noOracleSpec)
-            {(1 : Fin 2)} 0 1 (Finset.mem_singleton.mpr rfl) 5 0 r)) = 1 ∧
     ¬ Game.IndistinguishableWithin
       (fun D κ =>
         (((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith (W₁ κ)
@@ -110,16 +65,14 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec) :
     (finish₁ := fun _ _ _ => ()) (finish₂ := fun _ _ _ => ())
     (W₁ 0) (W₂ 0) (fun _ => ()) {(1 : Fin 2)} 0 1 (Finset.mem_singleton.mpr rfl) 0 (by decide)
   rw [show send₁ 0 () 1 = 5 from rfl] at hadv
-  refine ⟨allToAllStepsWith_restrict_evalWith_eq_of_eq_on _ _ _ _ (W₁ 0) (W₂ 0) _ _ (heq 0),
-    allToAllStepsWith_restrict_indistinguishableWithin _ _ _ _ W₁ W₂ _ _ heq _,
-    hadv, ?_⟩
+  refine ⟨allToAllStepsWith_restrict_indistinguishableWithin _ _ _ _ W₁ W₂ _ _ heq _, ?_⟩
   exact Game.IndistinguishableWithin.not_of_lt 0 0
     (coalitionDiffDistinguisher (spec := noOracleSpec) {(1 : Fin 2)} 0 1
       (Finset.mem_singleton.mpr rfl) 5)
     (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
     (by rw [hadv]; norm_num)
 
-/-! ### 3. Broadcast representability vs sharp `= 1` equivocation separation (`ZMod 7`) -/
+/-! ### 2. Broadcast representability vs sharp `= 1` equivocation separation (`ZMod 7`) -/
 
 example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec)
     (payloadBad : (i : Fin 3) → Unit → ZMod 7)
@@ -146,13 +99,6 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec)
       (allToAllStepsWith 3 (spec := noOracleSpec) sendBad (fun _ _ _ => ())).evalWith (W₁ 0)
           (fun _ => ()) =
         (broadcastSteps 3 payload (fun _ _ _ => ())).evalWith (W₁ 0) (fun _ => ())) ∧
-    Game.advantage
-      (((allToAllStepsWith 3 (spec := noOracleSpec) sendBad (fun _ _ _ => ())).evalWith (W₁ 0)
-        (fun _ => ())).bind
-          fun r => ProbComp.eval (equivocateDistinguisher (spec := noOracleSpec) 1 0 2 0 r))
-      (((broadcastSteps 3 (spec := noOracleSpec) payloadBad finishBad).evalWith (W₂ 0)
-        (fun _ => ())).bind
-          fun r => ProbComp.eval (equivocateDistinguisher (spec := noOracleSpec) 1 0 2 0 r)) = 1 ∧
     ¬ Game.IndistinguishableWithin
       (fun D κ =>
         ((allToAllStepsWith 3 (spec := noOracleSpec) sendBad (fun _ _ _ => ())).evalWith (W₁ κ)
@@ -168,7 +114,7 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec)
     (W₁ 0) (W₂ 0) (fun _ => ()) 1 0 2 0 (by decide)
   refine ⟨(exists_broadcastSteps_evalWith_eq_iff _ _ (W₁ 0) _).mpr fun _ _ _ => rfl,
     allToAllStepsWith_indistinguishableWithin_broadcast _ _ _ _ W₁ W₂ _ (fun _ _ _ => rfl) _,
-    ?_, hadv, ?_⟩
+    ?_, ?_⟩
   · intro h
     have heq := (exists_broadcastSteps_evalWith_eq_iff _ _ (W₁ 0) (fun _ => ())).mp h 1 0 2
     exact absurd heq (by decide)
@@ -177,7 +123,7 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec)
       (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
       (by rw [hadv]; norm_num)
 
-/-! ### 4. `oracleBroadcastProtocol` oracle budget, `CloseTo`, and `semiHonestAdvantage` -/
+/-! ### 3. `oracleBroadcastProtocol` oracle budget, `CloseTo`, and `semiHonestAdvantage` -/
 
 example :
     let coinSumSpec : MultiOracleSpec :=

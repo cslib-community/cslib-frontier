@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete Communication Budgets, Closeness, and Separations for `MPC.AllToAll` and `Broadcast`
@@ -500,19 +501,6 @@ theorem semiHonestAdvantage_oracleBroadcastProtocol_le_add {spec : MultiOracleSp
     (_ : ℕ) (v : (i : I) → (allToAllSchedule m (spec := spec) Msg).Received i) : ProbComp Bool :=
   pure (decide (receivedAt (spec := spec) s r (allPairs m) (v ⟨r, hr⟩) = some expected))
 
-private theorem advantage_of_pure_bool {p₁ p₂ : PMF Bool} {b₁ b₂ : Bool} (hb : b₁ ≠ b₂)
-    (h1 : p₁ = PMF.pure b₁) (h2 : p₂ = PMF.pure b₂) :
-    Game.advantage p₁ p₂ = 1 := by
-  rw [h1, h2, Game.advantage, Game.succProbability, Game.succProbability, PMF.pure_apply,
-    PMF.pure_apply]
-  cases b₁ <;> cases b₂
-  · exact False.elim (hb rfl)
-  · simp only [Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, ENNReal.toNNReal_one,
-      NNReal.nnDist_eq, zero_tsub, tsub_zero, zero_le_one, max_eq_right]
-  · simp only [Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_one, ENNReal.toNNReal_zero,
-      NNReal.nnDist_eq, tsub_zero, zero_tsub, zero_le_one, max_eq_left]
-  · exact False.elim (hb rfl)
-
 /-- **Exact `= 1` advantage witness for equivocation (`allToAllStepsWith` vs `broadcastSteps`):**
 whenever sender `s` delivers distinct values to `r₁` and `r₂`, `equivocateDistinguisher s r₁ r₂`
 distinguishes `allToAllStepsWith` from **every** `broadcastSteps` schedule with advantage `1`. -/
@@ -547,7 +535,8 @@ theorem advantage_allToAllStepsWith_equivocate_eq_one {m : ℕ} {spec : MultiOra
     rw [ProbComp.eval_pure, receivedAt_receivedScheduleOfInbox,
       receivedAt_receivedScheduleOfInbox]
     simp only [decide_true]
-  exact advantage_of_pure_bool Bool.false_ne_true h1 h2
+  rw [h1, h2]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true
 
 private theorem eval_coalitionDiffDistinguisher {m : ℕ} {spec : MultiOracleSpec} {Msg : Type}
     [AddCommMonoid Msg] [DecidableEq Msg] {State Out : Fin m → Type}
@@ -581,13 +570,10 @@ theorem advantage_allToAll_coalition_diff_eq_one {m : ℕ} {spec : MultiOracleSp
           (coalitionDiffDistinguisher (spec := spec) I s r hr (send₁ s (st s) r) κ r')))
       ((((allToAllStepsWith m send₂ finish₂).evalWith W₂ st).map I.restrict).bind
         (fun r' => ProbComp.eval
-          (coalitionDiffDistinguisher (spec := spec) I s r hr (send₁ s (st s) r) κ r'))) = 1 :=
-  advantage_of_pure_bool Bool.false_ne_true.symm
-    (by
-      rw [eval_coalitionDiffDistinguisher]
-      simp only [decide_true])
-    (by
-      rw [eval_coalitionDiffDistinguisher]
-      simp only [decide_eq_false hne.symm])
+          (coalitionDiffDistinguisher (spec := spec) I s r hr (send₁ s (st s) r) κ r'))) =
+      1 := by
+  rw [eval_coalitionDiffDistinguisher, eval_coalitionDiffDistinguisher]
+  simp only [decide_true, decide_eq_false hne.symm]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 end Cslib.Crypto.Protocols.MPC
