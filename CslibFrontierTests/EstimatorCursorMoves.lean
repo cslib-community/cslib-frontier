@@ -337,13 +337,13 @@ example :
         .inr (.inr (.inl (.clampOperand true true), ⟨0, 3⟩)) ∧
       replayRowPlace badExplicit ((arg (some 7) 0).current, none) = some 1 ∧
       replayRowPlace badDefault ((arg none 0).current, none) = some 7 ∧
-      ((resolveUpdateController 3 0 1 1 4).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
+      ((resolveUpdateController 3 0 1 1).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
       readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
       ({ readDefault with replayedPlace := some ⟨0, false⟩ } : Parameters 3 1).expressionEnabled
         0 1 1024 quarter quarter.root.2 = false ∧
       (readDefault.nativeExpressionContext 0 1 4 quarter quarter.root.2).cap = 12 ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
-      ((clampController 3 1 4).script (arg none 1)).run oracle 5 = (.inr zeroDig, 5) := by
+      ((clampController 3 1).script (arg none 1)).run oracle 5 = (.inr zeroDig, 5) := by
   intro task row inv arg oracle invalid badExplicit badDefault readExplicit readDefault quarter
   refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, ?_, rfl, rfl⟩
   · cases h : readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 with
@@ -357,6 +357,29 @@ example :
     apply max_eq_right
     unfold Parameters.expressionCap
     exact (Nat.sub_le ..).trans (Nat.mul_le_mul_left 4 (dyadicSlack_groups_le 2 1))
+
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- At place 100 a preceding clamp can pass its later operand to the resolver.
+-- An unowned request is rejected even when its fallback place has the same value.
+example :
+    let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
+    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
+    let owner : Route 1 := .inr (.inr (.inl .previousEntry, ⟨0, 101⟩))
+    let route : Route 1 := inheritedClampRoute (some 0) 0 1
+    let arg (caller : Route 1) : Parameters 3 1 :=
+      ⟨inv, route, none, packRowPlace route (replayRowPlace route (caller, none)) 100⟩
+    let good := arg owner
+    let missing := arg (.inl (.inr none))
+    let later := clampAsk good (some 114)
+    let resolved : Parameters 3 1 :=
+      ⟨inv, later, none, packRowPlace later (replayRowPlace later (route, some 100)) 114⟩
+    good.signalRead.place = 100 ∧ good.clampEnabled = true ∧
+      later = clampOperandRoute false 0 100 114 ∧
+      resolved.signalRead.place = 114 ∧ resolved.validUnscaledPlace = true ∧
+      missing.signalRead.place = 100 ∧ missing.clampEnabled = false :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- A raw entry inherits the recovered resolver place while installing its own
