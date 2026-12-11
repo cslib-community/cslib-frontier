@@ -1808,10 +1808,12 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
       row.query.producingGroup < groups row.query.budget → leafFuel ≤ capacity →
       (∀ y i, |streamVal fun j => (digits.coordinate y i j).val| ≤ 1) →
       root.forward.context.row = some row →
-      (∀ address (call : RowSignalRead) (stack : List (base).Frame), call.place ≤ limit + 24 →
-        (∀ c, address = some c → c < count) →
-        let i := (base).par ((clampedReadRoute address call true, stack), a)
-        X.Occurs i → i.forward.context.row =
+      (∀ address (call : RowSignalRead) (route : Route K) (stack : List (base).Frame),
+        call.place ≤ limit + 24 → (∀ c, address = some c → c < count) →
+        route.replay = address.map rawInputStep →
+        (base).kind route = some (ContributionStack.clampKind (P) (hread := hoperand) l N rate) →
+        let i := (base).par ((route, stack), a)
+        i.clampedEntry = some ⟨address, call⟩ → X.Occurs i → i.forward.context.row =
           some (address.elim row fun c => {row with query := {row.query with ordinal := c}}) →
         X.value i state = (.inr (digits.read address call.signal call.place), state)) →
       let stream : RetentionInputDigits ι := ⟨digits.coordinate, digits.defaultDigit⟩
@@ -1880,10 +1882,12 @@ theorem system_exposure_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputIn
       limit + 24 ≤ rate * row.slack → row.query.producingGroup < groups row.query.budget →
       (∀ y i, |streamVal fun j => (digits.coordinate y i j).val| ≤ 1) →
       root.forward.context.row = some row →
-      (∀ address (call : RowSignalRead) (stack : List (base).Frame), call.place ≤ limit + 24 →
-        (∀ c, address = some c → c < count) →
-        let i := (base).par ((clampedReadRoute address call true, stack), a)
-        X.Occurs i → i.forward.context.row =
+      (∀ address (call : RowSignalRead) (route : Route K) (stack : List (base).Frame),
+        call.place ≤ limit + 24 → (∀ c, address = some c → c < count) →
+        route.replay = address.map rawInputStep →
+        (base).kind route = some (ContributionStack.clampKind (P) (hread := hoperand) l N rate) →
+        let i := (base).par ((route, stack), a)
+        i.clampedEntry = some ⟨address, call⟩ → X.Occurs i → i.forward.context.row =
           some (address.elim row fun c => {row with query := {row.query with ordinal := c}}) →
         X.value i state = (.inr (digits.read address call.signal call.place), state)) →
       ∀ (ordinal : ℕ) (input : RowOutputInput) (j : ℕ), ordinal < count → j ≤ limit →

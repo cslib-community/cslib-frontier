@@ -22683,36 +22683,37 @@ def clampKind (l N rate : ℕ) : (system P l N rate read hread).κ := Sum.inr .c
 /-- The clamping controller reads the unscaled entry or quarter-default stream in the
 replayed row. An omitted entry's second coordinate returns zero without an operand read. -/
 private theorem clamped_runsTo (l N rate : ℕ) (ordinal : Option ℕ) (call : RowSignalRead)
-    (currentGroup : Bool) (inherit : Option ℕ)
+    (route : Route K)
     (a : α)
     (waiting : List (system P l N rate read hread).Frame) (state : ℕ × VertexMemory)
     (oracle : Route K → ℕ × VertexMemory → Reply K × ℕ × VertexMemory)
     (digits : ℕ → Dig)
     {r : Row m}
     (hrow : ((system P l N rate read hread).par
-      ((clampedReadRoute ordinal call currentGroup inherit, waiting), a)).forward.context.row =
+      ((route, waiting), a)).forward.context.row =
         some r)
     (hc : ((system P l N rate read hread).par
-      ((clampedReadRoute ordinal call currentGroup inherit, waiting), a)).signalRead = call)
+      ((route, waiting), a)).signalRead = call)
+    (hentry : ((system P l N rate read hread).par ((route, waiting), a)).clampedEntry =
+      some ⟨ordinal, call⟩)
     (hplace : call.place ≤ rate * r.slack)
     (hreadDigit : ∀ j ≤ call.place + 3 * r.slack + (if ordinal.isNone then 3 else 7) + 4,
       oracle (clampOperandRoute ordinal.isNone call.signal call.place j) state =
         (.inr (digits j), state))
     (hnoop : (oracle (.inl (.inr none)) state).2 = state) :
     let sys := system P l N rate read hread
-    let i := sys.par ((clampedReadRoute ordinal call currentGroup inherit, waiting), a)
+    let i := sys.par ((route, waiting), a)
     let proc := sys.proc (clampKind P (hread := hread) l N rate)
     let digit := if ordinal.isNone && decide (call.signal ≠ 0) then zeroDig
       else shiftClipDigit (3 * r.slack + (if ordinal.isNone then 3 else 7)) digits call.place
     proc.RunsTo i oracle (proc.start i, none) state (.inr digit, state) := by
   let sys := system P l N rate read hread
-  let i := sys.par ((clampedReadRoute ordinal call currentGroup inherit, waiting), a)
+  let i := sys.par ((route, waiting), a)
   let proc := clampController m K rate
   change i.forward.context.row = some r at hrow
   change i.signalRead = call at hc
   have hr : i.row = r := by simp [Parameters.row, hrow]
-  have hs : i.clampedEntry = some ⟨ordinal, call⟩ := by
-    rw [clampedEntry_of_route ordinal call currentGroup inherit rfl, hc]
+  have hs : i.clampedEntry = some ⟨ordinal, call⟩ := hentry
   have hd : i.defaultSelection = ordinal.isNone := by simp [Parameters.defaultSelection, hs]
   have hg : i.legalClamped rate = true := by
     change call.place ≤ rate * r.query.slack at hplace
@@ -25133,29 +25134,28 @@ private theorem clampController_saves (m K rate : ℕ) :
 /-- An emitted update read fits its entry or quarter-default expression when the clamp
 caller reserves the update overhead. -/
 theorem system_clamped_update_bound (l N rate readRate : ℕ) (ordinal : Option ℕ)
-    (call : RowSignalRead) (currentGroup : Bool) (inherit : Option ℕ)
+    (call : RowSignalRead) (route : Route K)
     (a : α) (waiting : List (system (P) l N rate readOperand hoperand).Frame) (digit : ℕ)
     (hrate : readRate + clampedUpdateOverhead m l N ≤ rate) :
     let sys := system (P) l N rate readOperand hoperand
-    let i := sys.par ((clampedReadRoute ordinal call currentGroup inherit, waiting), a)
+    let i := sys.par ((route, waiting), a)
     let proc := sys.proc (clampKind (P) (hread := hoperand) l N rate)
     ∀ {r : Row m} {z : proc.Z}, i.forward.context.row = some r →
-      i.signalRead = call → call.place ≤ readRate * r.slack →
+      i.signalRead = call → i.clampedEntry = some ⟨ordinal, call⟩ →
+      call.place ≤ readRate * r.slack →
       proc.Saves i z (clampOperandRoute ordinal.isNone call.signal call.place digit) →
       let program :=
         if ordinal.isNone then RowExprProgram.quarterDefault else .entry call.signal
       digit + program.root.2.val.depth * gapBound program.expr +
         (descriptorSumWidth m l N r.slack + 8 + program.reserve) ≤ rate * r.slack := by
-  intro sys i proc r z hrow hc hplace hsave program
+  intro sys i proc r z hrow hc hentry hplace hsave program
   have hs : (clampController m K rate).Saves i z
       (clampOperandRoute ordinal.isNone call.signal call.place digit) := hsave
   obtain ⟨row, hr, _, hroute, _⟩ := (clampController_saves m K rate).choose_spec.choose_spec hs
   have e : row = r := Option.some.inj (hr.symm.trans hrow)
   subst row
   have hrow' : i.row = r := by simp [Parameters.row, hrow]
-  have hs' : i.clampedEntry = some ⟨ordinal, call⟩ := by
-    rw [clampedEntry_of_route ordinal call currentGroup inherit rfl, hc]
-  have hd : i.defaultSelection = ordinal.isNone := by simp [Parameters.defaultSelection, hs']
+  have hd : i.defaultSelection = ordinal.isNone := by simp [Parameters.defaultSelection, hentry]
   rcases hroute with h | ⟨j, hj, h⟩
   · cases h
   · rw [hc, hd] at h
@@ -26238,24 +26238,37 @@ private theorem system_relative_expression_read (rate : ℕ) (q : Route K)
   rw [result]
   rcases hop with rfl | ⟨next, rfl⟩ <;> rfl
 
+private theorem clampMode_of_kind (route : Route K) (h : kind (P) route = some (.inr .clamp)) :
+    (route.readMode .clamp = some true ∧ route.isRelativePlace = false) ∨
+      (route.readMode .clamp = some false ∧ route.isRelativePlace = true) := by
+  rcases route with (q | q) | (q | ⟨op | (ordinal | ⟨address, index⟩), read⟩)
+  · cases hk : (P).kind q <;> simp [kind, hk] at h
+  · cases h
+  · cases h
+  · cases op with
+    | currentDefault => exact .inl ⟨rfl, rfl⟩
+    | clampOperand defaultValue _ => cases defaultValue <;> cases h
+    | relativeInputChild previous _ => cases previous <;> cases h
+    | thresholdInput floor => cases floor <;> cases h
+    | _ => cases h
+  · exact .inl ⟨rfl, rfl⟩
+  · cases address <;> first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨rfl, rfl⟩ | cases h
+
 private theorem system_clampOperand_read (rate : ℕ) (a : α) (ordinal : Option ℕ)
-    (call : RowSignalRead) (currentGroup : Bool) (inherit : Option ℕ) (j : ℕ) :
+    (call : RowSignalRead) (route : Route K) (j : ℕ)
+    (mode : (route.readMode .clamp = some true ∧ route.isRelativePlace = false) ∨
+      (route.readMode .clamp = some false ∧ route.isRelativePlace = true)) :
     let sys := system (P) l N rate readOperand hoperand
-    let route : Route K := clampedReadRoute ordinal call currentGroup inherit
     ∀ (waiting : List sys.Frame) (frame : sys.Frame),
       let i := sys.par ((route, waiting), a)
       frame.1 = route → i.signalRead = call → call.place ≤ rate * i.row.slack →
       (sys.par ((clampOperandRoute ordinal.isNone call.signal call.place j,
         frame :: waiting), a)).signalRead = ⟨call.signal, j⟩ := by
-  intro sys route waiting ⟨parent, z⟩ i hframe hcall hroom
+  intro sys waiting ⟨parent, z⟩ i hframe hcall hroom
   change parent = route at hframe
   subst parent
   let prev := replayWaiting (P) l N rate waiting
   let state := (route, replayRowPlace route prev)
-  have mode : (route.readMode .clamp = some true ∧ route.isRelativePlace = false) ∨
-      (route.readMode .clamp = some false ∧ route.isRelativePlace = true) := by
-    cases currentGroup <;> cases inherit <;> cases ordinal <;>
-      first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨rfl, rfl⟩
   have owned : readOrigin (route.readMode .clamp) state = some call.place :=
     system_readOrigin (P) (hread := hoperand) l N rate route call .clamp a waiting mode hcall hroom
   let q : Route K := clampOperandRoute ordinal.isNone call.signal call.place j
@@ -26584,10 +26597,11 @@ theorem system_finalRank_value (rate t : ℕ) {a : α} {ι : Type}
     ∀ (A : sys.Meaning a) (waiting : List sys.Frame),
       let i := sys.par ((finalRankRoute false t, waiting), a)
       A.Inv state → A.Occurs i → i.forward.context.row = some r →
-      (∀ ordinal j (stack : List sys.Frame), j ≤ t + 24 →
+      (∀ ordinal j (route : Route K) (stack : List sys.Frame), j ≤ t + 24 →
         (∀ c, ordinal = some c → c < size) →
-        let child := sys.par ((clampedReadRoute ordinal ⟨0, j⟩ true, stack), a)
-        A.Occurs child →
+        route.replay = ordinal.map rawInputStep → sys.kind route = some (clampKind (P) (hread := hoperand) l N rate) →
+        let child := sys.par ((route, stack), a)
+        child.clampedEntry = some ⟨ordinal, ⟨0, j⟩⟩ → A.Occurs child →
         child.forward.context.row =
           some (ordinal.elim r fun c => {r with query := {r.query with ordinal := c}}) →
         A.value child state =
@@ -26637,11 +26651,13 @@ theorem system_finalRank_value (rate t : ℕ) {a : α} {ι : Type}
         A.value (sys.par ((clampedReadRoute ordinal ⟨0, j⟩ true, pushed :: stack), a)) state =
           (.inr (finalRankOperandDigit x pos place (clampedReadRoute (K := K) ordinal ⟨0, j⟩ true)),
             state) := by
-      have hrow' := (system_currentClamped_replay F m l K N b ηBits rounds p
+      obtain ⟨hentry, hrow'⟩ := system_currentClamped_replay F m l K N b ηBits rounds p
         widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
         (hoperand := hoperand) rate ⟨0, j⟩ ordinal
-        a stack pushed hroute hr).2
-      have h := hclamp ordinal j (pushed :: stack) hj hc ho hrow'
+        a stack pushed hroute hr
+      have h := hclamp ordinal j (clampedReadRoute ordinal ⟨0, j⟩ true)
+        (pushed :: stack) hj hc (clampedReadRoute_replay ordinal ⟨0, j⟩ true none)
+        (by cases ordinal <;> rfl) hentry ho hrow'
       cases ordinal <;> exact h
     change (if statistic then _ else _) at htarget
     cases statistic with
@@ -26698,10 +26714,11 @@ theorem system_rowOutputOperand_value (rate limit : ℕ) {a : α} {ι : Type}
     ∀ (A : sys.Meaning a) (waiting : List sys.Frame),
       A.Inv state →
       (sys.par ((finalRankRoute false 0, waiting), a)).forward.context.row = some r →
-      (∀ address (call : RowSignalRead) (stack : List sys.Frame), call.place ≤ limit + 24 →
-        (∀ c, address = some c → c < size) →
-        let p := sys.par ((clampedReadRoute address call true, stack), a)
-        A.Occurs p →
+      (∀ address (call : RowSignalRead) (route : Route K) (stack : List sys.Frame),
+        call.place ≤ limit + 24 → (∀ c, address = some c → c < size) →
+        route.replay = address.map rawInputStep → sys.kind route = some (clampKind (P) (hread := hoperand) l N rate) →
+        let p := sys.par ((route, stack), a)
+        p.clampedEntry = some ⟨address, call⟩ → A.Occurs p →
         p.forward.context.row =
           some (address.elim r fun c => {r with query := {r.query with ordinal := c}}) →
         A.value p state = (.inr (x.read address call.signal call.place), state)) →
@@ -26718,14 +26735,14 @@ theorem system_rowOutputOperand_value (rate limit : ℕ) {a : α} {ι : Type}
       (ho : A.Occurs (sys.par ((clampedReadRoute (some ordinal) ⟨ν, t⟩ true, waiting), a))) :
       A.value (sys.par ((clampedReadRoute (some ordinal) ⟨ν, t⟩ true, waiting), a)) state =
         (.inr (x.read (some ordinal) ν t), state) := by
-    have replay := (system_currentClamped_replay F m l K N b ηBits rounds p
+    obtain ⟨hentry, replay⟩ := system_currentClamped_replay F m l K N b ηBits rounds p
       widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
       (hoperand := hoperand) rate ⟨ν, t⟩ (some ordinal)
-      a waiting (finalRankRoute false t, none) rfl rankRow).2
+      a waiting (finalRankRoute false t, none) rfl rankRow
     have bound (c : ℕ) (hc : some ordinal = some c) : c < size :=
       (Option.some.inj hc) ▸ hordinal
-    exact hclamp (some ordinal) ⟨ν, t⟩ waiting
-      (ht'.trans (Nat.le_add_right ..)) bound ho replay
+    exact hclamp (some ordinal) ⟨ν, t⟩ (clampedReadRoute (some ordinal) ⟨ν, t⟩ true)
+      waiting (ht'.trans (Nat.le_add_right ..)) bound rfl rfl hentry ho replay
   cases input with
   | first => exact coordinate 0 hchild
   | second => exact coordinate 1 hchild
@@ -26738,9 +26755,9 @@ theorem system_rowOutputOperand_value (rate limit : ℕ) {a : α} {ι : Type}
     apply system_finalRank_value F m l K N b ηBits rounds p widths hw hwidth init hinit
       depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
       rate t streams x.position state room hv A waiting hstate hchild rankRow
-    intro address j stack hj hc i hi hcontext
-    have value := hclamp address ⟨0, j⟩ stack (hj.trans (Nat.add_le_add_right ht' 24))
-      hc hi hcontext
+    intro address j route stack hj hc hreplay hkind i hentry hi hcontext
+    have value := hclamp address ⟨0, j⟩ route stack (hj.trans (Nat.add_le_add_right ht' 24))
+      hc hreplay hkind hentry hi hcontext
     cases address with
     | none =>
       have hd : x.read none 0 j = x.defaultDigit j := by simp [ClampedRowDigits.read]
@@ -29317,11 +29334,14 @@ give zero. -/
 private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : Finset ι}
     {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRow mask Δ)
     (increment : ℕ → ι → Fin 2 → ℕ → Dig)
-    (ordinal : Option ℕ) (call : RowSignalRead) (currentGroup : Bool) (inherit : Option ℕ)
+    (ordinal : Option ℕ) (call : RowSignalRead) (currentGroup : Bool) (route : Route K)
+    (hreplay : route.replay =
+      if currentGroup then ordinal.map rawInputStep else some (previousStep ordinal))
+    (hmode : (route.readMode .clamp = some true ∧ route.isRelativePlace = false) ∨
+      (route.readMode .clamp = some false ∧ route.isRelativePlace = true))
     (r : Row m) (state : ℕ × VertexMemory)
     (hrate : readRate + clampedUpdateOverhead m l N ≤ rate) :
     let sys := system (P) l N rate readOperand hoperand
-    let route : Route K := clampedReadRoute ordinal call currentGroup inherit
     let M := r.query.budget
     let group := r.query.producingGroup
     let n := NormalizedMoments.compatibleCapacity K (groups M)
@@ -29341,7 +29361,9 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
     ∀ (A : sys.Meaning a) (waiting : List sys.Frame),
       let i := sys.par ((route, waiting), a)
       A.Inv state → A.Occurs i → i.forward.context.row = some r →
-      i.signalRead = call → r.query.producingGroup < groups r.query.budget →
+      i.signalRead = call → i.clampedEntry = some ⟨ordinal, call⟩ →
+      sys.kind route = some (clampKind (P) (hread := hoperand) l N rate) →
+      r.query.producingGroup < groups r.query.budget →
       call.place ≤ readRate * r.slack →
       (ordinal.isSome → ∀ c < count, ∀ stack : List sys.Frame,
         let child := sys.par ((.inl (.inl (.kept (.inl (some c)))), stack), a)
@@ -29367,9 +29389,9 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
           A.value child state = (.inr digit, state)) →
       let after := ClampedRowDigits.iterate X K b ηBits M increment (group + 1)
       A.value i state = (.inr (after.read ordinal call.signal call.place), state) := by
-  intro sys route M group n Y before inputs floor count retained positions raw
-    selectedRow coordinates hcount A waiting i hstate hi hrow hcall hrowGroup hplace
-    probe hatom after
+  intro sys M group n Y before inputs floor count retained positions raw
+    selectedRow coordinates hcount A waiting i hstate hi hrow hcall hentry hkindRoute
+    hrowGroup hplace probe hatom after
   let entry c := (positions c).elim (fun _ => zeroDig)
     fun y => inputs.entryUpdateDigits floor positions (n group) K count y call.signal
   let quarterDefault := inputs.defaultQuarterDigits floor positions (n group) K count
@@ -29400,7 +29422,7 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
       let caller := sys.par ((.inl (.inr none), waiting), a)
       have replayed : r.query.ordinal = index := by
         change ((P).par (project (P) l N rate (route, waiting), a)).context.row = _ at hrow
-        simp only [project, route, clampedReadRoute_replay] at hrow
+        simp only [project, hreplay] at hrow
         cases currentGroup
         · change (caller.forward.base.step p rounds N (previousStep (K := K) (some index))).row =
             some r at hrow
@@ -29429,9 +29451,7 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
   rw [canonical]
   let digits := if ordinal.isNone then quarterDefault else raw.elim (fun _ => zeroDig) entry
   let tag := clampKind (P) (hread := hoperand) l N rate
-  have hk : A.kind i = some tag := by
-    refine (A.kind_eq route waiting hi.1).symm.trans ?_
-    cases currentGroup <;> cases inherit <;> cases ordinal <;> rfl
+  have hk : A.kind i = some tag := (A.kind_eq route waiting hi.1).symm.trans hkindRoute
   have hp : call.place ≤ rate * r.slack :=
     hplace.trans (Nat.mul_le_mul_right _ (by omega))
   let readDigit (q : Route K) : Dig :=
@@ -29448,8 +29468,8 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
       cases hraw : raw with
       | none => simp [digit, clampedDigit, digits, hraw, Cslib.StreamArithmetic.shiftClipDigit_zero]
       | some c => simp [digit, clampedDigit, digits, hraw]
-  have hrun := clamped_runsTo (P) (hread := hoperand) l N rate ordinal call currentGroup inherit
-    a waiting state model digits hrow hcall hp
+  have hrun := clamped_runsTo (P) (hread := hoperand) l N rate ordinal call route
+    a waiting state model digits hrow hcall hentry hp
     (fun j _ => by simp only [model, readDigit, clampOperand_replayOffset, Option.elim_some])
     (by rfl)
   rw [hdigit] at hrun
@@ -29462,10 +29482,8 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
     (clampController_saves m K rate).choose_spec.choose_spec hsave
   have erow : row = r := Option.some.inj (hr.symm.trans hrow)
   subst row
-  have haddress : i.clampedEntry = some ⟨ordinal, call⟩ := by
-    rw [clampedEntry_of_route ordinal call currentGroup inherit rfl, hcall]
   have hselection : i.defaultSelection = ordinal.isNone := by
-    simp [Parameters.defaultSelection, haddress]
+    simp [Parameters.defaultSelection, hentry]
   rcases hreq with rfl | ⟨j, hj, hroute⟩
   · obtain ⟨he, hc⟩ := saved_child_occurs (m := m) (K := K) A hi hk hs
     refine ⟨?_, rfl⟩
@@ -29482,18 +29500,24 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
     rw [he]
     have hroom := system_clamped_update_bound F m l K N b ηBits rounds p widths hw hwidth init
       hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-      l N rate readRate ordinal call currentGroup inherit a waiting j hrate hrow hcall hplace hs
+      l N rate readRate ordinal call route a waiting j hrate hrow hcall hentry hplace hs
     have hchild :
         (sys.par ((clampOperandRoute ordinal.isNone call.signal call.place j,
           (route, some ⟨tag, z⟩) :: waiting), a)).forward.context.row = some r := by
-      cases currentGroup <;> cases inherit <;> cases ordinal <;> exact hrow
+      change ((P).par (project P l N rate
+        (clampOperandRoute ordinal.isNone call.signal call.place j,
+          (route, some ⟨tag, z⟩) :: waiting), a)).context.row = some r
+      change ((P).par (project P l N rate (route, waiting), a)).context.row = some r at hrow
+      erw [project_cons_replay P l N rate _ _ _ hreplay]
+      simp only [project, hreplay] at hrow
+      cases currentGroup <;> cases ordinal <;> exact hrow
     let next : Route K := clampOperandRoute ordinal.isNone call.signal call.place j
     have hreadPlace :
         (sys.par ((next, (route, some ⟨tag, z⟩) :: waiting), a)).signalRead =
           ⟨call.signal, j⟩ :=
       system_clampOperand_read F m l K N b ηBits rounds p widths hw hwidth init hinit
         depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-        rate a ordinal call currentGroup inherit j waiting _ rfl hcall (by
+        rate a ordinal call route j hmode waiting _ rfl hcall (by
           rw [show i.row = r by simp [Parameters.row, hrow]]
           exact hp)
     have hreply : readDigit next = digits j := by
@@ -29610,12 +29634,16 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
         A.value child state = (.inr (before.read none 0 t), state)) →
       (∀ c < count, OnRow c (.inl (.inl (.kept (.inl (some c)))))
         (.inl (.inr (.inr (Y.keep group c))))) ∧
-      ∀ c ordinal (call : RowSignalRead) currentGroup inherit,
+      ∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route K),
+        route.replay = (if currentGroup then ordinal.map rawInputStep
+          else some (previousStep ordinal)) →
+        sys.kind route = some (clampKind (P) (hread := hoperand) l N rate) →
         call.place ≤ readRate * r.slack →
         let after := ClampedRowDigits.iterate X K b ηBits M increment (group + 1)
         ∀ stack : List sys.Frame,
-          let i := sys.par ((clampedReadRoute ordinal call currentGroup inherit, stack), a)
+          let i := sys.par ((route, stack), a)
           A.Occurs i → i.forward.context.row = some (indexed c) → i.signalRead = call →
+          i.clampedEntry = some ⟨ordinal, call⟩ →
           A.value i state = (.inr (after.read ordinal call.signal call.place), state) := by
   intro sys M group n count Y before input pos cand indexed A OnRow hInv hg hcount
     hnorm hpresence hequality hinput hfloor hprior
@@ -29715,11 +29743,13 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
     exact primitive c (input.entry y) kind operand origin digit (fun _ => ⟨y, hc, hy, rfl⟩)
       room hz hs sub hread occur target
   refine ⟨keeps, ?_⟩
-  intro c ordinal call currentGroup inherit hplace after stack i ho hr hcall
+  intro c ordinal call currentGroup route hreplay hkindRoute hplace after stack i ho hr hcall hentry
+  have hmode := clampMode_of_kind F m l K N b ηBits rounds p widths hw hwidth init hinit
+    depth hN hdepth henv hgroup hkind read hread route hkindRoute
   refine clampedValue F m l K N b ηBits rounds p widths hw hwidth init hinit
     depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-    rate readRate X increment ordinal call currentGroup inherit (indexed c) state
-    hrate hcount A stack hInv ho hr hcall hg hplace (fun _ j hj => keeps j hj) ?_
+    rate readRate X increment ordinal call currentGroup route hreplay hmode (indexed c) state
+    hrate hcount A stack hInv ho hr hcall hentry hkindRoute hg hplace (fun _ j hj => keeps j hj) ?_
   intro index root hdefault hresolved kind operand origin sub digit selected req child hused occur
     target hread hneed room hz hs
   let coordinate := (index.bind pos).elim (fun _ _ => zeroDig) input.entry
@@ -30765,11 +30795,15 @@ private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : �
         A.Occurs i → i.forward.context.row = some (row group c) → A.value i state = (reply, state)
       (∀ c < countAt group, OnRow c (.inl (.inl (.kept (.inl (some c)))))
         (.inl (.inr (.inr (Y.keep group c))))) ∧
-      ∀ c ordinal (call : RowSignalRead) currentGroup inherit,
+      ∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route K),
+        route.replay = (if currentGroup then ordinal.map rawInputStep
+          else some (previousStep ordinal)) →
+        sys.kind route = some (Sum.inr ArithmeticKind.clamp : (P).κ ⊕ ArithmeticKind) →
         call.place ≤ readRate * r.slack →
         ∀ stack : List sys.Frame,
-          let i := sys.par ((clampedReadRoute ordinal call currentGroup inherit, stack), a)
+          let i := sys.par ((route, stack), a)
           A.Occurs i → i.forward.context.row = some (row group c) → i.signalRead = call →
+          i.clampedEntry = some ⟨ordinal, call⟩ →
           A.value i state = (.inr (next.read ordinal call.signal call.place), state) := by
   intro sys state M group n Y modulus countAt row DAt before next count old term hcount
     hendpoint hincrement hterm A hInv hkeep hdesc hprior hrecursive OnRow
@@ -30909,11 +30943,15 @@ theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin
           A.Occurs i → i.forward.context.row = some (row g c) → A.value i live = (reply, live)
         (∀ c < countAt g, OnRow c (.inl (.inl (.kept (.inl (some c)))))
           (.inl (.inr (.inr (Y.keep g c))))) ∧
-        ∀ c ordinal (call : RowSignalRead) currentGroup inherit,
+        ∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route K),
+          route.replay = (if currentGroup then ordinal.map rawInputStep
+            else (clampedReadRoute ordinal call false).replay) →
+          sys.kind route = sys.kind (clampedReadRoute none ⟨0, 0⟩ true) →
           call.place ≤ readRate * slack g →
           ∀ stack : List sys.Frame,
-            let i := sys.par ((clampedReadRoute ordinal call currentGroup inherit, stack), a)
+            let i := sys.par ((route, stack), a)
             A.Occurs i → i.forward.context.row = some (row g c) → i.signalRead = call →
+            i.clampedEntry = some ⟨ordinal, call⟩ →
             A.value i live = (.inr
               ((ClampedRowDigits.iterate X K b ηBits M increment (g + 1)).read
                 ordinal call.signal call.place), live) := by
@@ -30942,8 +30980,17 @@ theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin
         have rateFits := Nat.mul_le_mul_right (slack (g - 1)) hbackRate
         rw [Nat.mul_assoc] at rateFits
         omega
+      let route := clampedReadRoute (K := K) ordinal call false inherit
+      have hreplay : route.replay = some (previousStep ordinal) :=
+        clampedReadRoute_replay ordinal call false inherit
+      have hkindRoute : sys.kind route = some (Sum.inr ArithmeticKind.clamp :
+            (P).κ ⊕ ArithmeticKind) := by
+        cases inherit <;> cases ordinal <;> rfl
+      have hentry : child.clampedEntry = some ⟨ordinal, call⟩ := by
+        rw [clampedEntry_of_route ordinal call false inherit rfl, hreadPlace]
       have value := (ih (g - 1) previous (previous.trans hg) _ hInv rfl).2
-        (ordinal.getD 0) ordinal call false inherit hcap stack occurs hrow hreadPlace
+        (ordinal.getD 0) ordinal call false route hreplay hkindRoute hcap
+        stack occurs hrow hreadPlace hentry
       rw [Nat.sub_add_cancel hpos] at value
       exact value
     · intro c signal y j hj hk hsignal hend t ht u hu stack operand occurs hrow hcall
