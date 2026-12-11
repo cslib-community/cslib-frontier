@@ -8,12 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.CircuitConcrete
+import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 import CslibFrontier.Crypto.Protocols.VOLE.Concrete
 import CslibFrontier.Crypto.Protocols.VOLE.ICMExtractor
 import CslibFrontier.Crypto.Protocols.VOLE.KOSExtractor
 import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
-import CslibFrontier.Crypto.Protocols.VOLE.RingConcrete
+import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
+import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.HashFamily.Polynomial
@@ -709,10 +710,10 @@ across:
 1. `VOLE.Concrete` (`2 ^ 127 - 1` prime field, `ZMod 7` mixture bound `19 / 49`, adaptive masked
    check `0`-error view simulation on `4 * 4 = 16` in `ZMod 17`, and exact `2 / 7` refutation of
    `< 1 / 7` over nontrivial `Within`),
-2. `VOLE.CircuitConcrete` (`ZMod 17` mixture bound `49 / 289`, `ZMod 17` circuit view simulation,
+2. `VOLE.Circuit` (`ZMod 17` mixture bound `49 / 289`, `ZMod 17` circuit view simulation,
    and `ZMod 7` cheating-prover refutation of `< 1 / 7` restricted to false-statement `Within`),
    and
-3. `VOLE.RingConcrete` (`ZMod (2 ^ 64)` `1 / 2` opening soundness with `< 1 / 4` composite
+3. `VOLE.RingMAC` (`ZMod (2 ^ 64)` `1 / 2` opening soundness with `< 1 / 4` composite
    non-vacuity refutation, `n = 1` non-forgery honesty witness, Damgård–Jurik `(7 * 11) ^ 2`
    `1 / 7` & `2 / 7` bounds with `ringMacGap` refutations, and `ZMod (2 ^ 32)` `0`-error view
    simulation).

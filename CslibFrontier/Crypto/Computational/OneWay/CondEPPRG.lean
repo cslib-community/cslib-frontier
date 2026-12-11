@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat

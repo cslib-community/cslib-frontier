@@ -99,6 +99,20 @@ noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := d
   binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
     checkLabeling checkQuotient a tape
 
+/-- Equal affine data and equal subchecks at the supplied arguments give the same verifier
+program, even when the instance families have different index types. -/
+theorem binaryAffineRandomCheck_congr {β : Type}
+    (prepare' : β → BinaryAffineVerifierInput)
+    (checkLabeling' checkQuotient' : β × List Bool → WordOracleComp Op Bool)
+    {a : α} {b : β} (hprepare : prepare a = prepare' b)
+    (hlabeling : ∀ tape, checkLabeling (a, tape) = checkLabeling' (b, tape))
+    (hquotient : ∀ tape, checkQuotient (a, tape) = checkQuotient' (b, tape)) :
+    binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare
+        checkLabeling checkQuotient a =
+      binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare'
+        checkLabeling' checkQuotient' b := by
+  simp only [binaryAffineRandomCheck, binaryAffineCheckOnTape, hprepare, hlabeling, hquotient]
+
 private theorem fieldOfBits_getD_labels {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
     {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F)
     (slots : List AffineLabelSlot) (label : AffineLabelSlot → List Bool)
