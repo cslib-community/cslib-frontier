@@ -474,17 +474,17 @@ private theorem absorbCursor_polyTime :
         (encSilentOption encState) := by
   simp_rw [cursorNext_eq_cursorStep]
   exact computableInPolyTime_cursorStep.comp (g := fun r : AbsorbIn T =>
-    (((((nodes r.1.1.1).length, numPoints r.1.1.1, 64),
-      (weights r.1.1.1 r.2.node, nodePrec r.1.1.1 r.2.node,
-        (weights r.1.1.1 (r.2.node + 1)).length)), r.2) : StepInput))
-    (by polytime [encStepInput, encAbsorbIn])
+    (⟨⟨⟨(nodes r.1.1.1).length, numPoints r.1.1.1, 64⟩,
+      ⟨weights r.1.1.1 r.2.node, nodePrec r.1.1.1 r.2.node,
+        (weights r.1.1.1 (r.2.node + 1)).length⟩⟩, r.2⟩ : StepInput))
+    (by polytime [encAbsorbIn])
 
 /-- **The accumulator step of `absorb` is polynomial-time.** -/
 private theorem absorbAcc_polyTime :
     ComputableInPolyTime (fun r : AbsorbIn T => absorbAt (weights r.1.1.1) (nodePrec r.1.1.1) 64
       (mul (wide r.1.1.1) r.1.1.1.fl) (add (wide r.1.1.1) r.1.1.1.fl) (one r.1.1.1.fl)
       (zero r.1.1.1.fl) r.2 r.1.1.2.2 r.1.2.2) (encAbsorbIn encT)
-      (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat)))) := by
+      (encAcc (encList encNat)) := by
   have _ : ComputableInPolyTime (fun r : AbsorbIn T =>
       BudgetTuples.budgetNext (weights r.1.1.1 r.2.node) (nodePrec r.1.1.1 r.2.node) r.2.exps)
       (encAbsorbIn encT) (encSilentOption (encList encNat)) :=

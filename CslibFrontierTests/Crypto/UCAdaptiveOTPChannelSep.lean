@@ -107,21 +107,22 @@ example (wK wC : List Bool) :
 
 -- Write-once coin extraction: returns `none` on `none`/empty tape and extracts the first logged
 -- `ProbComp.unifFin` draw on a one-record tape.
-example : bhExtractFirstCoin none = none := rfl
+example : firstLoggedCoin (In := SmtInput) (Out := List Bool) (View := BHView) none = none := rfl
 
-example : bhExtractFirstCoin (some []) = none := rfl
+example :
+    firstLoggedCoin (In := SmtInput) (Out := List Bool) (View := BHView) (some []) = none := rfl
 
 example :
     let r : PartyActivationRecord SmtInput (List Bool) BHView :=
       { input := .recv, output := none, coins := [⟨10, ⟨3, by decide⟩⟩],
         postView := .receiver none none }
-    bhExtractFirstCoin (some [r]) = some 3 := rfl
+    firstLoggedCoin (some [r]) = some 3 := rfl
 
 -- `bhSepCheck` rejects an `.erasing` report (`tape := none`).
 example :
     bhSepCheck schnorrDecodableGroups d23 false [] [] []
       { current := { current := .receiver none none, tape := none }, history := none } = false := by
-  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin]
+  simp only [bhSepCheck, bhSepCheckElem, firstLoggedCoin]
   cases schnorrDecodableGroups.decode d23 [] <;> rfl
 
 -- Concrete DH exclusivity witness on `d23`: for the actual honest transcript `(A, B, c)` produced
@@ -146,7 +147,7 @@ private theorem bhSepCheck_honestStateC_exclusivity (F : DecodablePrimeOrderGrou
         F.generator desc) := fun h => by
     rw [smul_smul, smul_smul, mul_comm] at h
     exact F.generator_ne_zero desc (add_right_cancel (h.symm.trans (zero_add _).symm))
-  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin, wA, wB, wC, st, bhHonestStateC,
+  simp only [bhSepCheck, bhSepCheckElem, firstLoggedCoin, wA, wB, wC, st, bhHonestStateC,
     Option.getD_some, r, rep, F.decode_encode, ↓reduceIte, Bool.false_eq_true, zero_add,
     decide_eq_true_eq, decide_eq_false_iff_not, not_and]
   exact ⟨⟨trivial, by rw [smul_smul, smul_smul, mul_comm]⟩, fun _ => hne⟩

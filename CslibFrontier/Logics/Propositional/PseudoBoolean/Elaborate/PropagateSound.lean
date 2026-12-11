@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
-import CslibFrontier.Foundations.Data.Array.QSort
+import Batteries.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 
 /-!
@@ -2298,11 +2298,10 @@ private theorem codes_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCo
       rw [List.foldl_cons, e]; exact ih _ _ (codesInv_step hI t)
   obtain ⟨hv, hmap, hlt⟩ := hloop c.terms [] (s, #[]) ⟨VarsExt.refl h hs, rfl, by simp⟩
   rw [codes_eq]
-  refine ⟨hv, ?_, fun p hp => hlt p (Array.mem_def.2 ((Array.qsort_perm _ _).mem_iff.1
-    (Array.mem_def.1 hp)))⟩
+  refine ⟨hv, ?_, fun p hp => hlt p (Array.mem_qsort.1 hp)⟩
   simp only [List.nil_append] at hmap
   rw [posTerms, ← hmap]
-  exact (Array.qsort_perm _ _).map _
+  exact (Array.perm_iff_toList_perm.1 Array.qsort_perm).map _
 
 /-- The occurrence lists after `pushCons` registers the terms `L` of the constraint `i`. -/
 private def occFold (i : ℕ) (L : List (ℕ × ℕ)) (o : Array (Array ℕ)) : Array (Array ℕ) :=
