@@ -308,6 +308,12 @@ by searching for a root. -/
 example : IsRE {n : ℕ | ∃ t, (t * t == n) = true} encUnary :=
   isRE_setOf_exists (by fun_prop)
 
+/-- The halting problem is recursively enumerable, and bitstring `IsRE` agrees with `REPred`. -/
+example :
+    IsRE haltingProblem (encProd encBits encBits) ∧
+    REPred (fun w : List Bool => w ∈ (Set.univ : Set (List Bool))) :=
+  ⟨isRE_haltingProblem, isRE_bits_iff_rePred.mp (IsRE.univ encBits)⟩
+
 end CslibFrontierTests.Halting
 
 -- General description lookup remains available through the public Rice facade.

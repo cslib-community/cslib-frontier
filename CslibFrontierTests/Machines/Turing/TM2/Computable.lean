@@ -29,3 +29,7 @@ example : halt [4] ∈ TM2.Cfg.mapLabel Subtype.val <$>
 /-- A native transducer certificate for the binary successor gives Mathlib computability. -/
 example : Computable Nat.succ :=
   isComputable_iff_computable.1 computableInTimeAndSpace_succ.isComputable
+
+/-- Native recursive enumerability agrees with Mathlib's `REPred` on `ℕ`. -/
+example (p : ℕ → Prop) : IsRE {n | p n} ((Encodable.encode' ℕ).trans encNat) ↔ REPred p :=
+  isRE_iff_rePred
