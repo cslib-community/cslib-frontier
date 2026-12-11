@@ -189,28 +189,47 @@ theorem cauchyLoewnerH1_isROABP_w2 {F : Type*} [Field F] {n : ℕ} (hn : 3 ≤ n
       (cauchyLoewnerH1 (n := n) a b c ⟨0, by omega⟩ ⟨1, by omega⟩ ⟨2, by omega⟩) :=
   ⟨fun _ => h1ROABP a b c, by rw [Fin.sum_univ_one, h1ROABP_evalPoly hn]⟩
 
-/-- `cauchyLoewnerH1 (α i) (α j) (α k) i j k` vanishes identically on `svGen α 1`. -/
-theorem cauchyLoewnerH1_vanishes_svGen_one {E : Type*} [Field E] {n : ℕ} (α : Fin n → E)
-    {i j k : Fin n} (hij : i ≠ j) (hik : i ≠ k) (hjk : j ≠ k) :
+/-- `cauchyLoewnerH1 (α i) (α j) (α k) i j k` vanishes identically on `svGen α 1` over **every**
+commutative ring `R` and for all `i j k : Fin n`. -/
+theorem cauchyLoewnerH1_vanishes_svGen_one {R : Type*} [CommRing R] {n : ℕ} (α : Fin n → R)
+    (i j k : Fin n) :
     MvPolynomial.aeval (svGen α 1) (cauchyLoewnerH1 (α i) (α j) (α k) i j k) = 0 := by
+  by_cases hij : i = j
+  · subst hij
+    have h0 : cauchyLoewnerH1 (α i) (α i) (α k) i i k = 0 := by
+      simp only [cauchyLoewnerH1, map_sub]
+      ring
+    rw [h0, map_zero]
+  by_cases hik : i = k
+  · subst hik
+    have h0 : cauchyLoewnerH1 (α i) (α j) (α i) i j i = 0 := by
+      simp only [cauchyLoewnerH1, map_sub]
+      ring
+    rw [h0, map_zero]
+  by_cases hjk : j = k
+  · subst hjk
+    have h0 : cauchyLoewnerH1 (α i) (α j) (α j) i j j = 0 := by
+      simp only [cauchyLoewnerH1, map_sub]
+      ring
+    rw [h0, map_zero]
   have ⟨hi, hj, hk⟩ := aeval_lagrangeBasis_triple α hij hik hjk
-    (X (Sum.inl 0) : MvPolynomial (Fin 1 ⊕ Fin 1) E)
+    (X (Sum.inl 0) : MvPolynomial (Fin 1 ⊕ Fin 1) R)
   simp only [cauchyLoewnerH1, map_add, map_mul, aeval_C, aeval_X, svGen, Fin.sum_univ_one,
     hi, hj, hk, map_sub]
   exact cauchyLoewnerH1_eval_factor _ _ _ _ _ _
 
-/-- Base-field variant: when `α : Fin n → E` takes values from `α₀ : Fin n → F`, the separator
-lies in `F[x]` itself and vanishes on `svGen α 1`. -/
-theorem cauchyLoewnerH1_base_vanishes_svGen_one {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {n : ℕ} (α₀ : Fin n → F) {i j k : Fin n} (hij : i ≠ j) (hik : i ≠ k) (hjk : j ≠ k) :
-    MvPolynomial.aeval (svGen (fun r => algebraMap F E (α₀ r)) 1)
-      (MvPolynomial.map (algebraMap F E) (cauchyLoewnerH1 (α₀ i) (α₀ j) (α₀ k) i j k)) = 0 := by
-  have hm : MvPolynomial.map (algebraMap F E) (cauchyLoewnerH1 (α₀ i) (α₀ j) (α₀ k) i j k) =
-      cauchyLoewnerH1 (algebraMap F E (α₀ i)) (algebraMap F E (α₀ j))
-        (algebraMap F E (α₀ k)) i j k := by
+/-- Base-ring variant: when `α : Fin n → S` takes values from `α₀ : Fin n → R`, the separator
+lies in `R[x]` itself and vanishes on `svGen α 1`. -/
+theorem cauchyLoewnerH1_base_vanishes_svGen_one {R S : Type*} [CommRing R] [CommRing S]
+    [Algebra R S] {n : ℕ} (α₀ : Fin n → R) (i j k : Fin n) :
+    MvPolynomial.aeval (svGen (fun r => algebraMap R S (α₀ r)) 1)
+      (MvPolynomial.map (algebraMap R S) (cauchyLoewnerH1 (α₀ i) (α₀ j) (α₀ k) i j k)) = 0 := by
+  have hm : MvPolynomial.map (algebraMap R S) (cauchyLoewnerH1 (α₀ i) (α₀ j) (α₀ k) i j k) =
+      cauchyLoewnerH1 (algebraMap R S (α₀ i)) (algebraMap R S (α₀ j))
+        (algebraMap R S (α₀ k)) i j k := by
     simp [cauchyLoewnerH1]
   rw [hm]
-  exact cauchyLoewnerH1_vanishes_svGen_one _ hij hik hjk
+  exact cauchyLoewnerH1_vanishes_svGen_one _ i j k
 
 /-- **Exact tightness `K*(1, 2) = 2`:** For any `n ≥ 3` and injective `α : Fin n → E`, there is a
 nonzero multilinear width-2 ROABP polynomial `f ∈ E[x]` vanishing on `svGen α 1`, while every
@@ -235,7 +254,7 @@ theorem tight_svGen_single_w2 {E : Type*} [Field E] {n : ℕ} (hn : 3 ≤ n)
   have hne : cauchyLoewnerH1 (α i₀) (α i₁) (α i₂) i₀ i₁ i₂ ≠ 0 :=
     cauchyLoewnerH1_ne_zero (fun h => h01 (hα h)) h02 h12
   refine ⟨⟨_, cauchyLoewnerH1_isROABP_w2 hn (α i₀) (α i₁) (α i₂), hne,
-    cauchyLoewnerH1_vanishes_svGen_one α h01 h02 h12,
+    cauchyLoewnerH1_vanishes_svGen_one α i₀ i₁ i₂,
     (h1ROABP_evalPoly (F := E) hn (α i₀) (α i₁) (α i₂)) ▸ hall 1 (h1ROABP (α i₀) (α i₁) (α i₂))
         ((h1ROABP_evalPoly (F := E) hn (α i₀) (α i₁) (α i₂)).symm ▸ hne)⟩, hall⟩
 
@@ -380,8 +399,9 @@ theorem f2FourVarSeparator_vanishes_svGen_one_and_hit_two : MvPolynomial.aeval (
 @[expose] def vandermondeDelta {R : Type*} [CommRing R] (a b c : R) : R :=
   (a - b) * (b - c) * (c - a)
 
-/-- `vandermondeDelta a b c` is nonzero for pairwise distinct field elements `a, b, c`. -/
-theorem vandermondeDelta_ne_zero {E : Type*} [Field E] {a b c : E}
+/-- `vandermondeDelta a b c` is nonzero for pairwise distinct elements `a, b, c` of an integral
+domain. -/
+theorem vandermondeDelta_ne_zero {R : Type*} [CommRing R] [IsDomain R] {a b c : R}
     (hab : a ≠ b) (hbc : b ≠ c) (hca : c ≠ a) : vandermondeDelta a b c ≠ 0 :=
   mul_ne_zero (mul_ne_zero (sub_ne_zero.mpr hab) (sub_ne_zero.mpr hbc)) (sub_ne_zero.mpr hca)
 
@@ -415,11 +435,11 @@ theorem lagrange_h1_sv2_identity {R : Type*} [CommRing R] (a b c y₁ y₂ z₁ 
     cauchyLoewnerH1 (α ⟨2, by omega⟩) (α ⟨4, by omega⟩) (α ⟨5, by omega⟩)
       ⟨2, by omega⟩ ⟨4, by omega⟩ ⟨5, by omega⟩
 
-/-- `twoSumSeparator hn α` is nonzero whenever `α` is injective. -/
-theorem twoSumSeparator_ne_zero {E : Type*} [Field E] {n : ℕ} (hn : 6 ≤ n)
-    {α : Fin n → E} (hα : Function.Injective α) : twoSumSeparator hn α ≠ 0 := by
+/-- `twoSumSeparator hn α` is nonzero over any integral domain whenever `α` is injective. -/
+theorem twoSumSeparator_ne_zero {R : Type*} [CommRing R] [IsDomain R] {n : ℕ} (hn : 6 ≤ n)
+    {α : Fin n → R} (hα : Function.Injective α) : twoSumSeparator hn α ≠ 0 := by
   intro h
-  let pt : Fin n → E := fun r => if r.val = 0 ∨ r.val = 1 ∨ r.val = 3 ∨ r.val = 4 then 1 else 0
+  let pt : Fin n → R := fun r => if r.val = 0 ∨ r.val = 1 ∨ r.val = 3 ∨ r.val = 4 then 1 else 0
   have hev := congrArg (MvPolynomial.eval pt) h
   simp only [twoSumSeparator, cauchyLoewnerH1, map_sub, map_add, map_mul, map_zero, eval_C, eval_X,
     pt, true_or, or_true, show ¬(2 = 0 ∨ 2 = 1 ∨ 2 = 3 ∨ 2 = 4) by decide,
@@ -562,14 +582,15 @@ private theorem prod_outside_pair_eq {R : Type*} [CommRing R] {n : ℕ} (g : Fin
   rw [h1, h2, h3, Finset.prod_union hBC, Finset.prod_union hAC, Finset.prod_union hAB]
   ring
 
-/-- `twoSumSeparator hn α` vanishes identically on `svGen α 2` over **every** field `E`. -/
-theorem twoSumSeparator_vanishes_svGen_two {E : Type*} [Field E] {n : ℕ} (hn : 6 ≤ n)
-    (α : Fin n → E) :
+/-- `twoSumSeparator hn α` vanishes identically on `svGen α 2` over **every** commutative ring
+`R`. -/
+theorem twoSumSeparator_vanishes_svGen_two {R : Type*} [CommRing R] {n : ℕ} (hn : 6 ≤ n)
+    (α : Fin n → R) :
     MvPolynomial.aeval (svGen α 2) (twoSumSeparator hn α) = 0 := by
-  let y₁ : MvPolynomial (Fin 2 ⊕ Fin 2) E := X (Sum.inl 0)
-  let y₂ : MvPolynomial (Fin 2 ⊕ Fin 2) E := X (Sum.inl 1)
-  let z₁ : MvPolynomial (Fin 2 ⊕ Fin 2) E := X (Sum.inr 0)
-  let z₂ : MvPolynomial (Fin 2 ⊕ Fin 2) E := X (Sum.inr 1)
+  let y₁ : MvPolynomial (Fin 2 ⊕ Fin 2) R := X (Sum.inl 0)
+  let y₂ : MvPolynomial (Fin 2 ⊕ Fin 2) R := X (Sum.inl 1)
+  let z₁ : MvPolynomial (Fin 2 ⊕ Fin 2) R := X (Sum.inr 0)
+  let z₂ : MvPolynomial (Fin 2 ⊕ Fin 2) R := X (Sum.inr 1)
   have htriple : ∀ (i j k : Fin n), i ≠ j → i ≠ k → j ≠ k →
       MvPolynomial.aeval (svGen α 2) (cauchyLoewnerH1 (α i) (α j) (α k) i j k) = z₁ * z₂ *
         (∏ r ∈ Finset.univ.filter (fun r => r ≠ i ∧ r ≠ j ∧ r ≠ k), (y₁ - C (α r))) *
@@ -584,10 +605,10 @@ theorem twoSumSeparator_vanishes_svGen_two {E : Type*} [Field E] {n : ℕ} (hn :
     simp only [cauchyLoewnerH1, map_add, map_mul, map_sub, aeval_C, aeval_X, svGen,
       Fin.sum_univ_two, algebraMap_eq] at hi1 hj1 hk1 hi2 hj2 hk2 ⊢
     rw [hi1, hj1, hk1, hi2, hj2, hk2,
-      show (C (vandermondeDelta (α i) (α j) (α k)) : MvPolynomial (Fin 2 ⊕ Fin 2) E) =
+      show (C (vandermondeDelta (α i) (α j) (α k)) : MvPolynomial (Fin 2 ⊕ Fin 2) R) =
         vandermondeDelta (C (α i)) (C (α j)) (C (α k)) by simp [vandermondeDelta]]
     linear_combination hL
-  let Q (i j k : Fin n) (y : MvPolynomial (Fin 2 ⊕ Fin 2) E) :=
+  let Q (i j k : Fin n) (y : MvPolynomial (Fin 2 ⊕ Fin 2) R) :=
     ∏ r ∈ Finset.univ.filter (fun r => r ≠ i ∧ r ≠ j ∧ r ≠ k), (y - C (α r))
   let f : Fin 6 → Fin n := fun k => ⟨k.val, by omega⟩
   have hne : ∀ a b : Fin 6, a ≠ b → f a ≠ f b := fun a b h =>
@@ -638,14 +659,14 @@ theorem twoSumSeparator_vanishes_svGen_two {E : Type*} [Field E] {n : ℕ} (hn :
 
 /-- Evaluating `cauchyLoewnerH1` on a shifted Lagrange specialization `{u, v, w}` yields a nonzero
 univariate polynomial whenever `α` is injective. -/
-private theorem aeval_cauchyLoewnerH1_shifted_ne_zero {E : Type*} [Field E] {n : ℕ}
-    {α : Fin n → E} (hα : Function.Injective α) (φ : Fin n → E[X])
+private theorem aeval_cauchyLoewnerH1_shifted_ne_zero {R : Type*} [CommRing R] [IsDomain R]
+    {n : ℕ} {α : Fin n → R} (hα : Function.Injective α) (φ : Fin n → R[X])
     {u v w : Fin n} (huv : u ≠ v) (huw : u ≠ w) (hvw : v ≠ w)
     (hφ : ∀ r : Fin n, r ∈ ({u, v, w} : Finset (Fin n)) →
       φ r = Polynomial.C ((lagrangeBasis α r).eval (α u)) + lagrangeBasis α r) :
     MvPolynomial.aeval φ (cauchyLoewnerH1 (α u) (α v) (α w) u v w) ≠ 0 := by
   obtain ⟨hu1, hv1, hw1⟩ := aeval_lagrangeBasis_triple α huv huw hvw (Polynomial.C (α u))
-  obtain ⟨hu2, hv2, hw2⟩ := aeval_lagrangeBasis_triple α huv huw hvw (Polynomial.X : E[X])
+  obtain ⟨hu2, hv2, hw2⟩ := aeval_lagrangeBasis_triple α huv huw hvw (Polynomial.X : R[X])
   simp only [Polynomial.aeval_X_left_apply, Polynomial.algebraMap_eq] at hu1 hv1 hw1 hu2 hv2 hw2
   set Q1 := ∏ r ∈ Finset.univ.filter (fun r => r ≠ u ∧ r ≠ v ∧ r ≠ w),
     (Polynomial.C (α u) - Polynomial.C (α r))
@@ -675,15 +696,15 @@ private theorem aeval_cauchyLoewnerH1_shifted_ne_zero {E : Type*} [Field E] {n :
       (fun h => huw.symm (hα h))
   · exact pow_ne_zero 2 fun h => Polynomial.X_sub_C_ne_zero (α u) (by linear_combination -h)
 
-/-- `twoSumSeparator hn α` is hit by the `3`-spike generator `svGen α 3` whenever `α` is
-injective. -/
-theorem twoSumSeparator_hit_svGen_three {E : Type*} [Field E] {n : ℕ} (hn : 6 ≤ n)
-    {α : Fin n → E} (hα : Function.Injective α) :
+/-- `twoSumSeparator hn α` is hit by the `3`-spike generator `svGen α 3` over any integral domain
+whenever `α` is injective. -/
+theorem twoSumSeparator_hit_svGen_three {R : Type*} [CommRing R] [IsDomain R] {n : ℕ} (hn : 6 ≤ n)
+    {α : Fin n → R} (hα : Function.Injective α) :
     MvPolynomial.aeval (svGen α 3) (twoSumSeparator hn α) ≠ 0 := by
   let f : Fin 6 → Fin n := fun k => ⟨k.val, by omega⟩
   have hf : ∀ a b : Fin 6, a ≠ b → f a ≠ f b := fun a b h =>
     Fin.ne_of_val_ne (fun hv => h (Fin.ext hv))
-  let ψ : MvPolynomial (Fin 3 ⊕ Fin 3) E →ₐ[E] E[X] := MvPolynomial.aeval fun v =>
+  let ψ : MvPolynomial (Fin 3 ⊕ Fin 3) R →ₐ[R] R[X] := MvPolynomial.aeval fun v =>
     match v with
     | Sum.inl 0 => Polynomial.C (α (f 0))
     | Sum.inl 1 => Polynomial.C (α (f 3))
@@ -692,7 +713,7 @@ theorem twoSumSeparator_hit_svGen_three {E : Type*} [Field E] {n : ℕ} (hn : 6 
   have hψ_sv : ∀ r : Fin n, ψ (svGen α 3 r) = Polynomial.C ((lagrangeBasis α r).eval (α (f 0))) +
       Polynomial.C ((lagrangeBasis α r).eval (α (f 3))) + lagrangeBasis α r := fun r => by
     rw [svGen, map_sum, Fin.sum_univ_three]
-    have hterm : ∀ (j : Fin 3) (t : E[X]), ψ (X (Sum.inl j)) = t →
+    have hterm : ∀ (j : Fin 3) (t : R[X]), ψ (X (Sum.inl j)) = t →
         ψ (X (Sum.inr j) * Polynomial.aeval (X (Sum.inl j)) (lagrangeBasis α r)) =
           Polynomial.aeval t (lagrangeBasis α r) := fun j t ht => by
       rw [map_mul, show ψ (X (Sum.inr j)) = 1 by simp [ψ], one_mul,
@@ -705,7 +726,7 @@ theorem twoSumSeparator_hit_svGen_three {E : Type*} [Field E] {n : ℕ} (hn : 6 
   intro hzero
   have h0 := congrArg ψ hzero
   rw [map_zero, ← AlgHom.comp_apply] at h0
-  let φ : Fin n → E[X] := fun r => ψ (svGen α 3 r)
+  let φ : Fin n → R[X] := fun r => ψ (svGen α 3 r)
   have hcomp : ψ.comp (MvPolynomial.aeval (svGen α 3)) = MvPolynomial.aeval φ :=
     MvPolynomial.algHom_ext fun _ => by simp [φ]
   rw [hcomp] at h0
@@ -714,7 +735,7 @@ theorem twoSumSeparator_hit_svGen_three {E : Type*} [Field E] {n : ℕ} (hn : 6 
   have hterm2 : MvPolynomial.aeval φ (cauchyLoewnerH1 (α (f 2)) (α (f 4))
       (α (f 5)) (f 2) (f 4) (f 5)) = 0 := by
     obtain ⟨h2, h4, h5⟩ := aeval_lagrangeBasis_triple α (hf 2 4 (by decide))
-      (hf 2 5 (by decide)) (hf 4 5 (by decide)) (Polynomial.X : E[X])
+      (hf 2 5 (by decide)) (hf 4 5 (by decide)) (Polynomial.X : R[X])
     simp only [Polynomial.aeval_X_left_apply, Polynomial.algebraMap_eq] at h2 h4 h5
     simp only [cauchyLoewnerH1, map_add, map_mul, map_sub, aeval_C, aeval_X,
       Polynomial.algebraMap_eq, hφ_single (f 2) (hf 2 0 (by decide)) (hf 2 3 (by decide)),

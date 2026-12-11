@@ -19,21 +19,29 @@ import Mathlib.Tactic.Ring
 # Division-free Brent formula balancing
 
 Every arithmetic formula `F : Formula (arithSignature C) n` over a commutative semiring can be
-rebalanced without division to depth `4 * ⌊log₂ (F.size + 1)⌋ + 1` while computing the exact same
-value under any zero-preserving interpretation (`Formula.eval_brentBalance`,
-`Formula.depth_brentBalance_le`), and in particular the exact same formal polynomial in
-`MvPolynomial (Fin n) K` (`Formula.eval_brentBalance_mvPolynomial`).
+rebalanced without division to depth `4 * ⌊log₂ (F.size + 1)⌋ + 1` and quadratic size
+(`F.brentBalance.leafCount ≤ F.leafCount ^ 2`,
+`F.brentBalance.size + 1 ≤ 2 * (F.size + 1) ^ 2`) while computing the exact same value under any
+zero-preserving interpretation (`Formula.eval_brentBalance`, `Formula.depth_brentBalance_le`,
+`Formula.leafCount_brentBalance_le`, `Formula.size_brentBalance_le`), and in particular the exact
+same formal polynomial in `MvPolynomial (Fin n) K` (`Formula.eval_brentBalance_mvPolynomial`).
 
-Following Brent [Brent1974] in the division-free centroid form used in Section 3.3 of
-[OpenAI2026ValiantHierarchy], `Formula.leafCount` counts both input leaves and nullary constant
-gates (`1 ≤ F.leafCount ≤ F.size + 1`). Whenever `F.leafCount ≥ 2`, walking down the heavier child
-at binary gates locates a proper subformula `g` with
+Following Brent [Brent1974] in the division-free centroid form used in [OpenAI2026ValiantHierarchy],
+`Formula.leafCount` counts both input leaves and nullary constant gates
+(`1 ≤ F.leafCount ≤ F.size + 1`). Whenever `F.leafCount ≥ 2`, walking down the heavier child at
+binary gates locates a proper subformula `g` with
 `F.leafCount < 3 * g.leafCount ≤ 2 * F.leafCount`. Decomposing the context around that occurrence
 writes `F ≡ a * g + b` (or `g + b` when no multiplication gate lies on the path from `g` to the
 root), where `a` multiplies the siblings at multiplication gates along the path and `b` substitutes
 `0` for the chosen occurrence with local zero simplification at its parent. Each of `g`, `b`, and
 `a` has at most `⌊2 * F.leafCount / 3⌋` leaves, so two recursive stages halve `leafCount` while
-adding at most `4` to the depth.
+adding at most `4` to the depth; meanwhile `a.leafCount + g.leafCount ≤ F.leafCount` and
+`b.leafCount + g.leafCount ≤ F.leafCount` together with `F.leafCount < 3 * g.leafCount` keep the
+tree leaf count at most `F.leafCount ^ 2`. Unlike Brent's shared-subexpression DAG work bound
+(which reuses subformulas in a circuit to keep total operations linear), this tree-structured
+division-free formula construction incurs at most quadratic formula-size blowup and preserves
+syntactic multilinearity (`Formula.IsSyntacticallyMultilinear.brentBalance`), matching the
+polynomial-size balanced-formula step used in multilinear formula lower bounds [Raz2006].
 
 ## Main definitions
 
@@ -48,6 +56,10 @@ adding at most `4` to the depth.
 * `Cslib.Circuits.Formula.depth_brentBalance_le_of_leafCount`,
   `Cslib.Circuits.Formula.depth_brentBalance_le`: the balanced formula has depth at most
   `4 * Nat.log 2 F.leafCount + 1 ≤ 4 * Nat.log 2 (F.size + 1) + 1`.
+* `Cslib.Circuits.Formula.leafCount_brentBalance_le`,
+  `Cslib.Circuits.Formula.size_brentBalance_le`: quadratic leaf-count and formula-size upper bounds
+  `F.brentBalance.leafCount ≤ F.leafCount ^ 2` and
+  `F.brentBalance.size + 1 ≤ 2 * (F.size + 1) ^ 2`.
 * `Cslib.Circuits.Formula.varSupport_brentBalance_subset`: `brentBalance` does not introduce new
   input variables.
 * `Cslib.Circuits.Formula.IsSyntacticallyMultilinear.brentBalance`: `brentBalance` preserves
@@ -55,10 +67,10 @@ adding at most `4` to the depth.
 
 ## References
 
-* [R. P. Brent, *The parallel evaluation of general arithmetic expressions*][Brent1974], Theorem 1
-* [R. Raz, *Separation of Multilinear Circuit and Formula Size*][Raz2006], Lemma 2.1
-* [OpenAI, *Paths, Trees, and Grids Separate Valiant's Hierarchy*][OpenAI2026ValiantHierarchy],
-  §3.3 (unrefereed preprint)
+* [R. P. Brent, *The parallel evaluation of general arithmetic expressions*][Brent1974]
+* [R. Raz, *Separation of Multilinear Circuit and Formula Size*][Raz2006]
+* [OpenAI, *Paths, Trees, and Grids Separate Valiant's Hierarchy*][OpenAI2026ValiantHierarchy]
+  (unrefereed preprint)
 -/
 
 public section
@@ -363,7 +375,7 @@ private theorem splitCentroid_self_pieces [Zero C] {F : Formula (arithSignature 
   omega
 
 /-- Division-free recursive Brent balancing of an arithmetic formula [Brent1974;
-OpenAI2026ValiantHierarchy, §3.3]. -/
+OpenAI2026ValiantHierarchy]. -/
 def brentBalance [Zero C] (F : Formula (arithSignature C) n) : Formula (arithSignature C) n :=
   if hF : F.leafCount ≤ 1 then
     F
@@ -437,12 +449,9 @@ theorem eval_brentBalance [Zero C] [CommSemiring R] (constant : C → R) (hzero 
 private theorem depth_brentBalance_step_le [Zero C] {F : Formula (arithSignature C) n} {d : ℕ}
     (hF : ¬ F.leafCount ≤ 1)
     (hsub : (splitCentroid F.leafCount F).sub.brentBalance.depth ≤ d)
-    (hrem : (splitCentroid F.leafCount F).rem.leafCount ≤ 2 * F.leafCount →
-      (splitCentroid F.leafCount F).rem.brentBalance.depth ≤ d)
+    (hrem : (splitCentroid F.leafCount F).rem.brentBalance.depth ≤ d)
     (hmul : ∀ a, (splitCentroid F.leafCount F).mulFactor = some a → a.brentBalance.depth ≤ d) :
     F.brentBalance.depth ≤ d + 2 := by
-  have hpieces := splitCentroid_self_pieces hF
-  have hrem' := hrem (by omega)
   unfold brentBalance
   rw [dite_eq_right hF]
   dsimp only
@@ -462,7 +471,7 @@ private theorem depth_brentBalance_le_one_of_leafCount_le_one [Zero C]
   rw [dite_eq_left hF]
   exact depth_le_one_of_leafCount_le_one hF
 
-/-- **Brent depth bound in leaf count** [Brent1974; OpenAI2026ValiantHierarchy, §3.3]: the
+/-- **Brent depth bound in leaf count** [Brent1974; OpenAI2026ValiantHierarchy]: the
 rebalanced division-free formula has depth at most `4 * Nat.log 2 F.leafCount + 1`. -/
 theorem depth_brentBalance_le_of_leafCount [Zero C] (F : Formula (arithSignature C) n) :
     F.brentBalance.depth ≤ 4 * Nat.log 2 F.leafCount + 1 := by
@@ -485,10 +494,10 @@ theorem depth_brentBalance_le_of_leafCount [Zero C] (F : Formula (arithSignature
                 Q.brentBalance.depth ≤ 1 :=
               depth_brentBalance_le_one_of_leafCount_le_one (by omega)
             exact depth_brentBalance_step_le (F := P) (d := 1) (by omega) (hle1 _ hpP.1)
-              (fun _ => hle1 _ hpP.2.1) fun a ha => hle1 _ (hpP.2.2 a ha)
+              (hle1 _ hpP.2.1) fun a ha => hle1 _ (hpP.2.2 a ha)
         rw [hlogL]
         exact (depth_brentBalance_step_le h1 (hpiece_le _ hpieces.1)
-          (fun _ => hpiece_le _ hpieces.2.1)
+          (hpiece_le _ hpieces.2.1)
           (fun a ha => hpiece_le _ (hpieces.2.2 a ha))).trans (by omega)
       · have hlog_ge : 2 ≤ Nat.log 2 F.leafCount :=
           Nat.le_log_of_pow_le (by omega) (by omega : 2 ^ 2 ≤ F.leafCount)
@@ -511,12 +520,12 @@ theorem depth_brentBalance_le_of_leafCount [Zero C] (F : Formula (arithSignature
                 omega
               exact (ih Q.leafCount hQlt Q rfl).trans (by omega)
             exact depth_brentBalance_step_le hP1 (hsubpiece _ hpP.1)
-              (fun _ => hsubpiece _ hpP.2.1) fun a ha => hsubpiece _ (hpP.2.2 a ha)
+              (hsubpiece _ hpP.2.1) fun a ha => hsubpiece _ (hpP.2.2 a ha)
         exact (depth_brentBalance_step_le h1 (hpiece_le _ hpieces.1)
-          (fun _ => hpiece_le _ hpieces.2.1)
+          (hpiece_le _ hpieces.2.1)
           (fun a ha => hpiece_le _ (hpieces.2.2 a ha))).trans (by omega)
 
-/-- **Division-free Brent formula balancing** [Brent1974; OpenAI2026ValiantHierarchy, §3.3]:
+/-- **Division-free Brent formula balancing** [Brent1974; OpenAI2026ValiantHierarchy]:
 every arithmetic formula `F` has a division-free balanced counterpart `F.brentBalance` of depth at
 most `4 * Nat.log 2 (F.size + 1) + 1`. -/
 theorem depth_brentBalance_le [Zero C] (F : Formula (arithSignature C) n) :
@@ -527,6 +536,83 @@ theorem depth_brentBalance_le [Zero C] (F : Formula (arithSignature C) n) :
   have hlog : Nat.log 2 F.leafCount ≤ Nat.log 2 (F.size + 1) :=
     Nat.log_mono_right hle
   exact F.depth_brentBalance_le_of_leafCount.trans (by omega)
+
+/-- Every arithmetic formula has at most `2 * F.leafCount - 1` operation nodes. -/
+private theorem size_add_one_le_two_mul_leafCount (F : Formula (arithSignature C) n) :
+    F.size + 1 ≤ 2 * F.leafCount := by
+  induction F with
+  | input _ =>
+    rw [size_input, leafCount_input]
+    omega
+  | gate op args ih =>
+    cases op with
+    | const c =>
+      rw [size_gate, leafCount_const_gate, Fin.sum_univ_zero]
+    | add =>
+      have h0 := ih 0
+      have h1 := ih 1
+      rw [size_gate, leafCount_add_gate, Fin.sum_univ_two]
+      omega
+    | mul =>
+      have h0 := ih 0
+      have h1 := ih 1
+      rw [size_gate, leafCount_mul_gate, Fin.sum_univ_two]
+      omega
+
+/-- **Quadratic leaf-count bound for division-free Brent balancing**: the rebalanced formula
+`F.brentBalance` has at most `F.leafCount ^ 2` leaves. -/
+theorem leafCount_brentBalance_le [Zero C] (F : Formula (arithSignature C) n) :
+    F.brentBalance.leafCount ≤ F.leafCount ^ 2 := by
+  induction hL : F.leafCount using Nat.strongRecOn generalizing F with
+  | ind L ih =>
+    subst hL
+    unfold brentBalance
+    split_ifs with hF
+    · have hpos := F.one_le_leafCount
+      have : F.leafCount = 1 := by omega
+      rw [this]
+      decide
+    · obtain ⟨h1, h2, h3, h4, h5⟩ :=
+        splitCentroid_bounds (L := F.leafCount) (F := F) (by omega) (by omega)
+      set g := (splitCentroid F.leafCount F).sub.leafCount
+      set d := F.leafCount - g
+      have hL_eq : F.leafCount = g + d := by omega
+      have hsq : d ^ 2 ≤ 2 * g * d := by
+        simpa only [sq] using Nat.mul_le_mul_right d (show d ≤ 2 * g by omega)
+      have hquad : g ^ 2 + d ^ 2 + d ^ 2 ≤ F.leafCount ^ 2 := by
+        have hstep : g ^ 2 + d ^ 2 + d ^ 2 ≤ g ^ 2 + 2 * g * d + d ^ 2 := by omega
+        have hexp : g ^ 2 + 2 * g * d + d ^ 2 = (g + d) ^ 2 := by ring
+        rw [hL_eq, ← hexp]
+        exact hstep
+      have hg_lt : g < F.leafCount := by omega
+      have hrem_lt : (splitCentroid F.leafCount F).rem.leafCount < F.leafCount := by omega
+      have ih_sub := ih g hg_lt (splitCentroid F.leafCount F).sub rfl
+      have ih_rem := ih _ hrem_lt (splitCentroid F.leafCount F).rem rfl
+      have hrem_sq : (splitCentroid F.leafCount F).rem.leafCount ^ 2 ≤ d ^ 2 :=
+        Nat.pow_le_pow_left (by omega) 2
+      dsimp only
+      cases hm : (splitCentroid F.leafCount F).mulFactor with
+      | none =>
+        rw [leafCount_mkAdd]
+        omega
+      | some a =>
+        have ha_le : a.leafCount + g ≤ F.leafCount := h5 a hm
+        have ha_lt : a.leafCount < F.leafCount := by omega
+        have ih_a := ih a.leafCount ha_lt a rfl
+        have ha_sq : a.leafCount ^ 2 ≤ d ^ 2 := Nat.pow_le_pow_left (by omega) 2
+        rw [leafCount_mkAdd, leafCount_mkMul]
+        omega
+
+/-- **Quadratic formula-size bound for division-free Brent balancing**: the rebalanced formula
+`F.brentBalance` has size satisfying `F.brentBalance.size + 1 ≤ 2 * (F.size + 1) ^ 2`. -/
+theorem size_brentBalance_le [Zero C] (F : Formula (arithSignature C) n) :
+    F.brentBalance.size + 1 ≤ 2 * (F.size + 1) ^ 2 := by
+  have hle : F.leafCount ≤ F.size + 1 := by
+    simpa only [Nat.reduceSub, one_mul] using
+      F.leafCount_le (r := 2) (fun op => by cases op <;> simp)
+  have hsq : F.leafCount ^ 2 ≤ (F.size + 1) ^ 2 := Nat.pow_le_pow_left hle 2
+  exact (size_add_one_le_two_mul_leafCount F.brentBalance).trans
+    (Nat.mul_le_mul_left 2 (F.leafCount_brentBalance_le.trans hsq))
 
 /-- `splitCentroid` never introduces input variables outside `F.varSupport`. -/
 private theorem splitCentroid_varSupport_subset [Zero C] (L : ℕ)
@@ -751,7 +837,8 @@ theorem IsSyntacticallyMultilinear.brentBalance [Zero C] {F : Formula (arithSign
 private example :
     let x : Fin 4 → Formula (arithSignature ℤ) 4 := Formula.input
     let F : Formula (arithSignature ℤ) 4 := mkAdd (mkMul (x 0) (x 1)) (mkMul (x 2) (x 3))
-    F.brentBalance.IsSyntacticallyMultilinear ∧ F.brentBalance.depth ≤ 9 := by
+    F.brentBalance.IsSyntacticallyMultilinear ∧ F.brentBalance.depth ≤ 9 ∧
+      F.brentBalance.leafCount ≤ 16 := by
   intro x F
   have h01 : Disjoint (x 0).varSupport (x 1).varSupport := by
     simp [x, Formula.varSupport]
@@ -759,7 +846,7 @@ private example :
     simp [x, Formula.varSupport]
   have hSM : F.IsSyntacticallyMultilinear :=
     isSM_mkAdd (isSM_mkMul trivial trivial h01) (isSM_mkMul trivial trivial h23)
-  refine ⟨hSM.brentBalance, ?_⟩
-  exact F.depth_brentBalance_le_of_leafCount.trans (by decide)
+  refine ⟨hSM.brentBalance, F.depth_brentBalance_le_of_leafCount.trans (by decide), ?_⟩
+  exact F.leafCount_brentBalance_le.trans (by decide)
 
 end Cslib.Circuits.Formula
