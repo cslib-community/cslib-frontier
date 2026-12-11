@@ -63,6 +63,8 @@ endpoint is reached by exactly one bit sequence.
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
+* `Cslib.PCP.wrappedDeBruijnClockTail`: its coefficient word without the leading one.
+* `Cslib.PCP.wrappedDeBruijnClockOrder`: the multiplicative order of its root.
 * `Cslib.PCP.wrappedDeBruijnTargetCode`: the binary polynomial code for the ambient field.
 * `Cslib.PCP.wrappedDeBruijnVerifierFieldCode`: the modulus code for the verifier's ambient field.
 * `Cslib.PCP.wrappedDeBruijnVerifierModulusTail`: the same modulus as a coefficient word with an
@@ -80,6 +82,8 @@ endpoint is reached by exactly one bit sequence.
 
 * `Cslib.PCP.wrappedDeBruijnClockCode_spec`: the selected modulus supplies a full clock with at
   least `max layers 2` layers and fewer than twice that many.
+* `Cslib.PCP.wrappedDeBruijnClockTail_spec`: the omitted-leading-bit encoding preserves the
+  clock and its layer bounds, and the computed order is exact.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnClockCode`: the clock code can be computed in
   polynomial time from a unary layer request, with the result in unary.
 * `Cslib.PCP.wrappedDeBruijnTargetCode_spec`: the selected target has more elements than the
@@ -174,6 +178,59 @@ theorem computableInPolyTime_wrappedDeBruijnClockCode :
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
   unfold wrappedDeBruijnClockCode
   fun_prop
+
+/-- Select the clock's little-endian coefficient word with the leading one omitted. -/
+def wrappedDeBruijnClockTail (layers : ℕ) : List Bool :=
+  (wrappedDeBruijnClockCode layers).bits.dropLast
+
+/-- The multiplicative order of the selected clock root. There is one additional layer for
+the zero field element. -/
+def wrappedDeBruijnClockOrder (layers : ℕ) : ℕ :=
+  2 ^ Nat.clog 2 (max layers 2) - 1
+
+/-- The executable clock word represents an irreducible modulus whose root has the selected
+order. The requested layers fit in the clock, which uses fewer than twice as many layers
+as the request raised to at least two. -/
+theorem wrappedDeBruijnClockTail_spec (layers : ℕ) :
+    let tail := wrappedDeBruijnClockTail layers
+    let p := polyOfBits (tail ++ [true])
+    tail.length = Nat.clog 2 (max layers 2) ∧ Irreducible p ∧
+      ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧
+        orderOf g + 1 = 2 ^ tail.length ∧ orderOf g = wrappedDeBruijnClockOrder layers ∧
+        max layers 2 ≤ orderOf g + 1 ∧ orderOf g + 1 < 2 * max layers 2 := by
+  intro tail p
+  obtain ⟨hirr, hdegree, g, hg, hfull, hlo, hhi⟩ := wrappedDeBruijnClockCode_spec layers
+  have hcode : wrappedDeBruijnClockCode layers ≠ 0 := by
+    intro h
+    exact hirr.ne_zero (h.symm ▸ polyOfCode_zero)
+  obtain ⟨_, hpoly, hlen⟩ := bits_dropLast_polyOfCode_spec hcode
+  have hp : p = polyOfCode (wrappedDeBruijnClockCode layers) := hpoly
+  refine ⟨hlen.trans hdegree, ?_⟩
+  rw [hp]
+  have horder : orderOf g = wrappedDeBruijnClockOrder layers := by
+    rw [wrappedDeBruijnClockOrder, ← hdegree, ← hfull]
+    omega
+  exact ⟨hirr, g, hg, hlen.symm ▸ hfull, horder, hlo, hhi⟩
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The selected clock coefficient word can be computed in polynomial time in the unary
+layer request. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnClockTail :
+    ComputableInPolyTime wrappedDeBruijnClockTail encUnary encBits :=
+  ComputableInDegree.bitsDropLast.computableInPolyTime.comp
+    (BinaryField.computableInPolyTime_bits_unary.comp
+      computableInPolyTime_wrappedDeBruijnClockCode)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The selected clock order has a polynomial-time unary output from the unary layer request. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnClockOrder :
+    ComputableInPolyTime wrappedDeBruijnClockOrder encUnary encUnary := by
+  unfold wrappedDeBruijnClockOrder
+  have hmax : ComputableInPolyTime (fun n : ℕ => max n 2) encUnary encUnary := by polytime
+  have hpow := unary_pow_clog_const hmax 2 2
+  polytime
 
 /-- Choose the least-code irreducible modulus for the smallest binary field with strictly more
 elements than the positive vertex count. A zero count returns the code zero. -/
