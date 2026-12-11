@@ -14,11 +14,8 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 import CslibFrontier.Probability.MaskingChiSquare
 import CslibFrontier.Probability.BooleanMasking
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 public import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Leakage components whose views have secret-independent marginals
