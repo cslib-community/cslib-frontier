@@ -403,7 +403,7 @@ theorem mul_card_occPermSet_succ {m : ℕ} (O : Finset (Fin m)) {k : ℕ} (hk : 
         (m - k) * (occPermSet O (k + 1)).card := by
     rw [Finset.sum_congr rfl
       fun j hj => card_filter_occPermSet_eq_succ O hk (Finset.mem_filter.mp hj).2,
-      Finset.sum_const, smul_eq_mul, Fin.card_filter_le_val]
+      Finset.sum_const, smul_eq_mul, Cslib.ForMathlib.Fin.card_filter_le_val]
   have hsum_σ :
       ∑ j ∈ J_ge, ((occPermSet O k).filter fun σ => σ j ∈ O).card =
         (O.card - k) * (occPermSet O k).card := by

@@ -1337,15 +1337,17 @@ theorem sum_smul_edgeLaplacian_eq_laplacian_weightedAdjMatrix [DecidableEq V] (G
   rw [Matrix.sum_apply, Matrix.mul_apply]
   simp only [Matrix.smul_apply, smul_eq_mul, mul_diagonal, map_apply, transpose_apply]
   have hcast (x : V) (e : G.edgeSet) :
-      (G.orientedIncMatrix x e : ℝ) =
+      (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G x e : ℝ) =
         ((Pi.single (e : Sym2 V).out.1 (1 : ℝ) -
           Pi.single (e : Sym2 V).out.2 (1 : ℝ) : V → ℝ) x) := by
-    simp [SimpleGraph.orientedIncMatrix_apply, Pi.single_apply]
+    simp [Cslib.ForMathlib.SimpleGraph.orientedIncMatrix_apply, Pi.single_apply]
   have hentry (e : G.edgeSet) :
       w e * edgeLaplacian (e : Sym2 V) u v =
-        (G.orientedIncMatrix u e : ℝ) * w e * (G.orientedIncMatrix v e : ℝ) := by
+        (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G u e : ℝ) * w e *
+          (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G v e : ℝ) := by
     have hedge : edgeLaplacian (e : Sym2 V) u v =
-        (G.orientedIncMatrix u e : ℝ) * (G.orientedIncMatrix v e : ℝ) := by
+        (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G u e : ℝ) *
+          (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G v e : ℝ) := by
       conv_lhs => rw [← Sym2.mk_fst_out_snd_out (e : Sym2 V), edgeLaplacian_mk]
       simp only [vecMulVec_apply, hcast]
     rw [hedge]

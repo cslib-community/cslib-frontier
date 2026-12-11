@@ -22,7 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -129,8 +129,10 @@ Wigderson.
   lower bound for every quasilinear `ACC⁰[m]` succinct 3-CNF reduction of a hard language in
   `NTIME(2 ^ n)`.
 * `Cslib.Circuits.Boolean.SymAnd.checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT`,
-  `Cslib.Circuits.Boolean.SymAnd.exists_hard_checkedACC0Witness`: the same `NTIME` upper bound and
-  hard-witness lower bound for checked decoders.
+  `Cslib.Circuits.Boolean.SymAnd.exists_hard_checkedACC0Witness`,
+  `Cslib.Circuits.Boolean.SymAnd.exists_hard_checkedACC0Witness_subexp`: the same `NTIME` upper
+  bound and hard-witness lower bound for checked decoders, including subexponential certificate
+  lengths `O(2 ^ Nat.nthRoot r_w |x|)`.
 
 ## References
 
@@ -883,11 +885,8 @@ private theorem exists_computableInO_witnessLength {r_w : ℕ} (hr : 0 < r_w) :
   have hnr_self (k : ℕ) : Nat.nthRoot r_w k ≤ k :=
     (Nat.le_self_pow hr.ne' _).trans (Nat.pow_nthRoot_le (n := r_w) (a := k) (Or.inl hr.ne'))
   have hroot : ComputableInPolyTime (fun x : List Bool => Nat.nthRoot r_w x.length)
-      encBits encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_nthRoot' (.const r_w)
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
-      (by polytime) (fun x => hnr_self x.length)
+      encBits encUnary := by
+    polytime
   obtain ⟨Tr, Sr, hTr, hSr, hrootO⟩ := hroot.exists_computableInO
   obtain ⟨Cr, dr, hTr_le⟩ := hTr.exists_le
   have hpowO := ComputableInO.unary_two_pow.comp hrootO
@@ -1190,6 +1189,140 @@ private theorem le_succ_pow_mul {n c P L : ℕ} (hP : 1 ≤ P) (hL : L ≤ c * P
   have hP' : P ≤ (n + 1) ^ (c + 1) * P := Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _))
   exact ⟨hn.trans (Nat.le_mul_of_pos_right _ hP), hP', hL.trans (Nat.mul_le_mul_left c hP')⟩
 
+/-- **Subexponential-savings `NTIME` simulation of checked small `ACC⁰` witnesses with
+subexponential certificates**: generalizes `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT` to any
+binary-polynomial-time certificate length `ℓ x ≤ c * 2 ^ Nat.nthRoot r_w |x|`. -/
+private theorem checkedACC0WitnessLanguage_mem_NTIME_subexp (dC dD dW : ℕ) {m : ℕ} (hm : 0 < m) :
+    ∃ (r_w : ℕ) (δ c₀ : ℝ), 0 < r_w ∧ 0 < δ ∧ δ < 1 ∧ 0 < c₀ ∧
+      ∀ {q₁ q r ℓ : List Bool → ℕ}
+        (C₁ : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q₁ p.1) 1)
+        (D : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q p.1) (3 * (r p.1 + 1)))
+        (c : ℕ),
+        ComputableInPolyTime q₁ encBits encUnary →
+        ComputableInPolyTime q encBits encUnary →
+        ComputableInPolyTime r encBits encUnary →
+        ComputableInPolyTime ℓ encBits encNat →
+        ComputableInPolyTime (fun p => (C₁ p).code) (encProd encBits encBits)
+          (Circuit.encCode Unbounded.encExtOp) →
+        ComputableInPolyTime (fun p => (D p).code) (encProd encBits encBits)
+          (Circuit.encCode Unbounded.encExtOp) →
+        (∀ p, (C₁ p).depth ≤ dC) →
+        (∀ p, (D p).depth ≤ dD) →
+        (∀ x, q₁ x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) →
+        (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) →
+        (∀ x, ℓ x ≤ c * 2 ^ Nat.nthRoot r_w x.length) →
+        checkedACC0WitnessLanguage m dW C₁ D ℓ (fun x => 2 ^ Nat.nthRoot r_w x.length) ∈
+          NTIME encBits fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ)⌋₊ := by
+  obtain ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, hgen⟩ :=
+    exists_ntime_of_padded_unsat (max dC (dD + dW + 5) + 1) hm
+  refine ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, ?_⟩
+  intro q₁ q r ℓ C₁ D c hq₁ hq hr hℓ hC₁ hD hdC hdD hq₁_le hq_le hℓ_le
+  obtain ⟨T, S, C, d, hℓ₂O, hT⟩ := exists_computableInO_witnessLength hrw_pos
+  obtain ⟨Tℓ, _, hTℓ, -, hℓaO⟩ := hℓ.exists_computableInO
+  obtain ⟨Cℓ, dℓ, hTℓ_le⟩ := hTℓ.exists_le
+  obtain ⟨Ta, _, hTa, -, haddO⟩ := ComputableInPolyTime.unary_add.exists_computableInO
+  obtain ⟨Ca, da, hTa_le⟩ := hTa.exists_le
+  let a : ℕ := (c + d + dℓ + 8) * (da + 1)
+  have ha1 : c + d + dℓ + 8 ≤ a := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have hpowΦ (n k₁ k₂ : ℕ) (hk₁ : k₁ ≤ a) (hk₂ : k₂ ≤ a) :
+      (n + 1) ^ k₁ * 2 ^ (k₂ * Nat.nthRoot r_w n) ≤
+        (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) :=
+    Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) hk₁)
+      (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ hk₂))
+  have hℓuO : ComputableInO ℓ encBits encUnary _ _ := ComputableInO.natToUnary.comp hℓaO
+  have hΛO : ComputableInO (fun x : List Bool => ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1))
+      encBits encUnary _ _ := haddO.comp (hℓuO.prod hℓ₂O)
+  have hΛO' := hΛO.mono_time
+      (T' := fun x => a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length)))
+      (Cℓ + c + C + Ca * (2 * c + 7) ^ da) fun x => by
+    set n := x.length
+    set P := 2 ^ Nat.nthRoot r_w n
+    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (n := n) (P := P) Nat.one_le_two_pow (hℓ_le x)
+    set Y := (n + 1) ^ (c + 1) * P
+    set Φ := (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n)
+    have h1' : Tℓ x ≤ Cℓ * (n + 1) ^ dℓ := by simpa [encBits_apply] using hTℓ_le x
+    have h1 : Tℓ x ≤ Cℓ * Φ := h1'.trans
+      (Nat.mul_le_mul_left _ (by simpa using hpowΦ n dℓ 0 (by omega) (Nat.zero_le _)))
+    have h0 : ℓ x ≤ c * Φ := (hℓ_le x).trans
+      (Nat.mul_le_mul_left _ (by simpa using hpowΦ n 0 1 (Nat.zero_le _) (by omega)))
+    have h2' : T x ≤ C * ((n + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w n)) := by
+      simpa only [Nat.mul_assoc] using hT x
+    have h2 : T x ≤ C * Φ := h2'.trans (Nat.mul_le_mul_left _ (hpowΦ n d d (by omega) (by omega)))
+    have hYda : Y ^ da ≤ Φ := by
+      simpa only [Y, P, mul_pow, ← pow_mul, Nat.mul_comm (Nat.nthRoot r_w n) da] using
+        hpowΦ n ((c + 1) * da) da (Nat.mul_le_mul (by omega) (Nat.le_succ _))
+          ((Nat.le_succ da).trans (Nat.le_mul_of_pos_left _ (by omega)))
+    have h3 : Ta (ℓ x, 2 * P + 1) ≤ Ca * (2 * c + 7) ^ da * Φ := by
+      have hlen : (2 * ℓ x + (2 * P + 1)) + 1 + 1 ≤ (2 * c + 7) * Y := by nlinarith
+      calc Ta (ℓ x, 2 * P + 1) ≤ Ca * ((2 * c + 7) * Y) ^ da :=
+            (hTa_le _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by enc_len) da))
+        _ = Ca * (2 * c + 7) ^ da * Y ^ da := by rw [mul_pow, Nat.mul_assoc]
+        _ ≤ Ca * (2 * c + 7) ^ da * Φ := Nat.mul_le_mul_left _ hYda
+    have hPhi : Φ ≤ a * Φ + 1 := (Nat.le_mul_of_pos_left Φ (by omega)).trans (Nat.le_succ _)
+    have hK := Nat.mul_le_mul_left (Cℓ + c + C + Ca * (2 * c + 7) ^ da) hPhi
+    have heq : (Cℓ + c + C + Ca * (2 * c + 7) ^ da) * Φ =
+        Cℓ * Φ + c * Φ + C * Φ + Ca * (2 * c + 7) ^ da * Φ := by ring
+    omega
+  refine hgen (checkedPad (ℓ := ℓ) dW C₁ D) (checkedACC0WitnessLanguage m dW C₁ D ℓ
+    fun x => 2 ^ Nat.nthRoot r_w x.length) a c (by omega) hΛO'
+    (computableInPolyTime_checkedPad (ℓ := ℓ) C₁ D hq₁ hq hr hℓ hC₁ hD dW) ?_ ?_
+    (fun _ _ => le_max_right _ _)
+    (fun x _ => max_le (max_le (hq₁_le x) (hq_le x)) (by change x.length ≤ _; omega)) fun x => ?_
+  · intro x w hw
+    have hw' : w.length = ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1) := hw
+    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (n := x.length) (P := 2 ^ Nat.nthRoot r_w x.length)
+      Nat.one_le_two_pow (hℓ_le x)
+    set Y := (x.length + 1) ^ (c + 1) * 2 ^ Nat.nthRoot r_w x.length
+    have hlen : (encProd encBits encBits (x, w)).length + 1 ≤ (c + 7) * Y := by
+      have : (c + 7) * Y = c * Y + 7 * Y := by ring
+      enc_len [hw']
+    exact hlen.trans (Nat.mul_le_mul (by omega)
+      (by simpa only [one_mul] using hpowΦ x.length (c + 1) 1 (by omega) (by omega)))
+  · intro x w
+    refine (depth_checkedCircuit_le (C₁ (x, w.take (ℓ x))) (D (x, w.take (ℓ x))) dW
+      (w.drop (ℓ x)) _ ((le_max_left _ _).trans (le_max_left _ _))
+      ((le_max_right _ _).trans (le_max_left _ _))).trans ?_
+    have := hdC (x, w.take (ℓ x))
+    have := hdD (x, w.take (ℓ x))
+    omega
+  · constructor
+    · rintro ⟨e, he, hC, W, hWd, hWl, hWs⟩
+      obtain ⟨w, hw, hcert⟩ := (exists_cert_not_mem_SignatureCircuitSAT_iff m (D (x, e)) dW
+        (2 ^ Nat.nthRoot r_w x.length)).2 ⟨W, hWd, hWl, hWs⟩
+      refine ⟨e ++ w, by simp only [List.length_append, he, hw],
+        (checkedCircuit_not_mem_SignatureCircuitSAT_iff m _ _ dW _ _ _ _).2 ?_⟩
+      rw [List.take_left' he, List.drop_left' he]
+      exact ⟨hC, hcert⟩
+    · rintro ⟨w', hw', hunsat⟩
+      obtain ⟨h1, h2⟩ := (checkedCircuit_not_mem_SignatureCircuitSAT_iff m _ _ dW _ _ _ _).1 hunsat
+      have hw'' : w'.length = ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1) := hw'
+      exact ⟨w'.take (ℓ x), List.length_take_of_le (by omega), h1,
+        (exists_cert_not_mem_SignatureCircuitSAT_iff m (D (x, w'.take (ℓ x))) dW
+          (2 ^ Nat.nthRoot r_w x.length)).1
+          ⟨w'.drop (ℓ x), by rw [List.length_drop, hw'', Nat.add_sub_cancel_left], h2⟩⟩
+
+/-- Combine a quasilinear input bound with a quasi-polynomial certificate bound under one constant
+for `2 ^ Nat.nthRoot r_w |x|`. -/
+private theorem exists_common_subexp_const {q₁ q : List Bool → ℕ} {dC dD r_w : ℕ}
+    (hrw : 0 < r_w) {J : List Bool → ℕ} (R : CheckedACC0Decoders dC dD q₁ q J) {c₁ : ℕ}
+    (hq₁_le : ∀ x, q₁ x ≤ x.length + c₁ * Nat.log 2 (x.length + 2) + c₁)
+    (hq_le : ∀ x, q x ≤ x.length + c₁ * Nat.log 2 (x.length + 2) + c₁) :
+    ∃ c : ℕ,
+      (∀ x, q₁ x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
+      (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
+      ∀ x, R.certLength x ≤ c * 2 ^ Nat.nthRoot r_w x.length := by
+  obtain ⟨cℓ, hℓ_le₀⟩ := QuasipolynomiallyBounded.exists_le_mul_two_pow_nthRoot
+    (f := fun n => 2 ^ (R.slack * (Nat.log 2 n + 1) ^ R.degree))
+    (.of_le_two_pow_log_succ fun _ => le_rfl) hrw
+  refine ⟨c₁ + cℓ, fun x => ?_, fun x => ?_, fun x => ?_⟩
+  · have := hq₁_le x
+    rw [Nat.add_mul]
+    omega
+  · have := hq_le x
+    rw [Nat.add_mul]
+    omega
+  · exact ((R.certLength_le x).trans (hℓ_le₀ x.length)).trans (Nat.mul_le_mul_right _ (by omega))
+
 /-- **Subexponential-savings `NTIME` simulation of checked small `ACC⁰` witnesses**: the
 checked-decoder analogue of `smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT`. The decoder
 `R.decoder (x, e)` may depend on a certificate `e` of quasi-polynomial length `R.certLength x`,
@@ -1212,154 +1345,61 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
         checkedACC0WitnessLanguage m dW R.check R.decoder R.certLength
           (fun x => 2 ^ Nat.nthRoot r_w x.length) ∈
           NTIME encBits fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ)⌋₊ := by
-  obtain ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, hgen⟩ :=
-    exists_ntime_of_padded_unsat (max dC (dD + dW + 5) + 1) hm
-  refine ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, ?_⟩
-  intro q₁ q r R c₁ hq₁ hq hr hq₁_le₀ hq_le₀
-  obtain ⟨ℓ, slack, degree, C₁, D, hℓ, hℓ_le₁, hC₁, hD, hdC, hdD⟩ := R
-  obtain ⟨cℓ, hℓ_le₀⟩ := QuasipolynomiallyBounded.exists_le_mul_two_pow_nthRoot
-    (f := fun n => 2 ^ (slack * (Nat.log 2 n + 1) ^ degree))
-    (.of_le_two_pow_log_succ fun _ => le_rfl) hrw_pos
-  obtain ⟨c, hq₁_le, hq_le, hℓ_le⟩ : ∃ c : ℕ,
-      (∀ x, q₁ x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
-      (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
-      ∀ x, ℓ x ≤ c * 2 ^ Nat.nthRoot r_w x.length := by
-    refine ⟨c₁ + cℓ, fun x => ?_, fun x => ?_, fun x => ?_⟩
-    · have := hq₁_le₀ x
-      rw [Nat.add_mul]
-      omega
-    · have := hq_le₀ x
-      rw [Nat.add_mul]
-      omega
-    · exact ((hℓ_le₁ x).trans (hℓ_le₀ x.length)).trans (Nat.mul_le_mul_right _ (by omega))
-  have hpad_poly := computableInPolyTime_checkedPad (ℓ := ℓ) C₁ D hq₁ hq hr hℓ hC₁ hD dW
-  obtain ⟨T, S, C, d, hℓ₂O, hT⟩ := exists_computableInO_witnessLength hrw_pos
-  obtain ⟨Tℓ, Sℓ, hTℓ, hSℓ, hℓaO⟩ := hℓ.exists_computableInO
-  obtain ⟨Cℓ, dℓ, hTℓ_le⟩ := hTℓ.exists_le
-  obtain ⟨Ta, Sa, hTa, hSa, haddO⟩ := ComputableInPolyTime.unary_add.exists_computableInO
-  obtain ⟨Ca, da, hTa_le⟩ := hTa.exists_le
-  -- the certificate length in unary, within time about its value
-  have hℓuO : ComputableInO ℓ encBits encUnary _ _ := ComputableInO.natToUnary.comp hℓaO
-  have hΛO : ComputableInO (fun x : List Bool => ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1))
-      encBits encUnary _ _ := haddO.comp (hℓuO.prod hℓ₂O)
-  let a : ℕ := (c + d + dℓ + 8) * (da + 1)
-  let K : ℕ := Cℓ + c + C + Ca * (2 * c + 7) ^ da
-  have ha1 : c + d + dℓ + 8 ≤ a := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have ha2 : (c + 1) * da ≤ a := by
-    dsimp only [a]
-    nlinarith [Nat.zero_le da, Nat.zero_le c, Nat.zero_le d, Nat.zero_le dℓ]
-  have ha3 : da ≤ a := by
-    dsimp only [a]
-    nlinarith [Nat.zero_le da, Nat.zero_le c, Nat.zero_le d, Nat.zero_le dℓ]
-  have hbound : ∀ x : List Bool,
-      Tℓ x + ℓ x + T x + Ta (ℓ x, 2 * 2 ^ Nat.nthRoot r_w x.length + 1) ≤
-        K * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length)) := by
-    intro x
-    have hlx := hℓ_le x
-    have h1 := hTℓ_le x
-    have h2 := hT x
-    have h3 := hTa_le (ℓ x, 2 * 2 ^ Nat.nthRoot r_w x.length + 1)
-    simp only [encBits_apply] at h1
-    set n := x.length with hn
-    set P := 2 ^ Nat.nthRoot r_w n with hP
-    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (n := n) (P := P) Nat.one_le_two_pow hlx
-    set Y := (n + 1) ^ (c + 1) * P with hY
-    have hlen : (2 * ℓ x + (2 * P + 1)) + 1 + 1 ≤ (2 * c + 7) * Y := by
-      have : (2 * c + 7) * Y = 2 * (c * Y) + 7 * Y := by ring
-      omega
-    have e1 : (n + 1) ^ dℓ ≤ (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) :=
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans
-        (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
-    have e2 : (n + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w n) ≤
-        (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) :=
-      Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-        (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ (by omega)))
-    have e3 : Y ^ da ≤ (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) := by
-      calc Y ^ da = ((n + 1) ^ (c + 1)) ^ da * P ^ da := Nat.mul_pow _ _ _
-        _ = (n + 1) ^ ((c + 1) * da) * 2 ^ (Nat.nthRoot r_w n * da) := by
-          rw [← pow_mul, hP, ← pow_mul]
-        _ ≤ _ := Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) ha2)
-          (Nat.pow_le_pow_right (by norm_num) (by
-            rw [Nat.mul_comm a]; exact Nat.mul_le_mul_left _ ha3))
-    have h3' : Ta (ℓ x, 2 * P + 1) ≤ Ca * ((2 * c + 7) ^ da * Y ^ da) := by
-      refine h3.trans (Nat.mul_le_mul_left _ ?_)
-      rw [← Nat.mul_pow]
-      exact Nat.pow_le_pow_left (by enc_len) da
-    have e0 : P ≤ (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) := by
-      refine le_trans ?_ (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)))
-      exact Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega))
-    generalize (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) = Φ at e0 e1 e2 e3 ⊢
-    have h1' : Tℓ x ≤ Cℓ * Φ := h1.trans (Nat.mul_le_mul_left _ e1)
-    have h0' : ℓ x ≤ c * Φ := hlx.trans (Nat.mul_le_mul_left _ e0)
-    have h2' : T x ≤ C * Φ := by
-      rw [Nat.mul_assoc] at h2
-      exact h2.trans (Nat.mul_le_mul_left _ e2)
-    have h3'' : Ta (ℓ x, 2 * P + 1) ≤ Ca * (2 * c + 7) ^ da * Φ := by
-      calc _ ≤ Ca * ((2 * c + 7) ^ da * Y ^ da) := h3'
-        _ ≤ Ca * ((2 * c + 7) ^ da * Φ) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ e3)
-        _ = _ := by ring
-    have heq : K * Φ = Cℓ * Φ + c * Φ + C * Φ + Ca * (2 * c + 7) ^ da * Φ := by
-      simp only [K]; ring
-    omega
-  have hΛO' := hΛO.mono_time (T' := fun x => a * ((x.length + 1) ^ a *
-      2 ^ (a * Nat.nthRoot r_w x.length))) K fun x => by
-    refine (hbound x).trans ?_
-    generalize (x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length) = Φ
-    have ha : 0 < a := by omega
-    exact Nat.mul_le_mul_left K ((Nat.le_mul_of_pos_left Φ ha).trans (Nat.le_succ _))
-  refine hgen (checkedPad (ℓ := ℓ) dW C₁ D) (checkedACC0WitnessLanguage m dW C₁ D ℓ
-    fun x => 2 ^ Nat.nthRoot r_w x.length) a c (by omega) hΛO' hpad_poly ?_ ?_ ?_ ?_ ?_
-  · intro x w hw
-    have hw' : w.length = ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1) := hw
-    have hlx := hℓ_le x
-    set n := x.length with hn
-    set P := 2 ^ Nat.nthRoot r_w n with hP
-    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (n := n) (P := P) Nat.one_le_two_pow hlx
-    have hY : (n + 1) ^ (c + 1) * P ≤ (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) :=
-      Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-        (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega)))
-    have hlen : (encProd encBits encBits (x, w)).length + 1 ≤
-        (c + 7) * ((n + 1) ^ (c + 1) * P) := by
-      have : (c + 7) * ((n + 1) ^ (c + 1) * P) =
-          c * ((n + 1) ^ (c + 1) * P) + 7 * ((n + 1) ^ (c + 1) * P) := by ring
-      enc_len [hw']
-    exact hlen.trans (Nat.mul_le_mul (by omega) hY)
-  · intro x w
-    refine (depth_checkedCircuit_le (C₁ (x, w.take (ℓ x))) (D (x, w.take (ℓ x))) dW
-      (w.drop (ℓ x)) _ ((le_max_left _ _).trans (le_max_left _ _))
-      ((le_max_right _ _).trans (le_max_left _ _))).trans ?_
-    have h2 := hdC (x, w.take (ℓ x))
-    have h3 := hdD (x, w.take (ℓ x))
-    omega
-  · intro x w
-    exact le_max_right _ _
-  · intro x w
-    exact max_le (max_le (hq₁_le x) (hq_le x)) (by change x.length ≤ _; omega)
-  · intro x
-    have hmem (w' : List Bool) :
-        (checkedPad (ℓ := ℓ) dW C₁ D (x, w') ∉
-            SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ↔
-          (⟨q₁ x, C₁ (x, w'.take (ℓ x))⟩ ∉
-              SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ∧
-            ⟨q x, certificateCircuitExt (D (x, w'.take (ℓ x))) dW (w'.drop (ℓ x))⟩ ∉
-              SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) :=
-      checkedCircuit_not_mem_SignatureCircuitSAT_iff m _ _ dW _ _ _ _
-    constructor
-    · rintro ⟨e, he, hC, W, hWd, hWl, hWs⟩
-      obtain ⟨w, hw, hcert⟩ := (exists_cert_not_mem_SignatureCircuitSAT_iff m (D (x, e)) dW
-        (2 ^ Nat.nthRoot r_w x.length)).2 ⟨W, hWd, hWl, hWs⟩
-      refine ⟨e ++ w, by simp only [List.length_append, he, hw], (hmem _).2 ?_⟩
-      rw [List.take_left' he, List.drop_left' he]
-      exact ⟨hC, hcert⟩
-    · rintro ⟨w', hw', hunsat⟩
-      obtain ⟨h1, h2⟩ := (hmem w').1 hunsat
-      have hw'' : w'.length = ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1) := hw'
-      have hlen1 : (w'.take (ℓ x)).length = ℓ x := by rw [List.length_take]; omega
-      have hlen2 : (w'.drop (ℓ x)).length = 2 * 2 ^ Nat.nthRoot r_w x.length + 1 := by
-        rw [List.length_drop]; omega
-      exact ⟨w'.take (ℓ x), hlen1, h1,
-        (exists_cert_not_mem_SignatureCircuitSAT_iff m (D (x, w'.take (ℓ x))) dW
-          (2 ^ Nat.nthRoot r_w x.length)).1 ⟨w'.drop (ℓ x), hlen2, h2⟩⟩
+  obtain ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, hsim⟩ :=
+    checkedACC0WitnessLanguage_mem_NTIME_subexp dC dD dW hm
+  refine ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, fun R c₁ hq₁ hq hr hq₁_le hq_le => ?_⟩
+  obtain ⟨c, hq₁', hq', hℓ'⟩ := exists_common_subexp_const hrw_pos R hq₁_le hq_le
+  exact hsim R.check R.decoder c hq₁ hq hr R.certLength_polyTime R.check_polyTime
+    R.decoder_polyTime R.depth_check_le R.depth_decoder_le hq₁' hq' hℓ'
+
+/-- **Hard-witness transfer for checked quasilinear `ACC⁰` succinct 3-CNF reductions with
+subexponential certificates**: generalizes `exists_hard_checkedACC0Witness` from quasi-polynomial
+certificate lengths to any binary-polynomial-time certificate length
+`ℓ x ≤ c * 2 ^ Nat.nthRoot r_w |x|`. Used for the exponential size-depth tradeoff for `E ^ NP`
+([Williams2014], Theorem 1.2), where the guessed circuit for the run-bit language has
+subexponential code length. -/
+theorem exists_hard_checkedACC0Witness_subexp (dC dD dW : ℕ) {m : ℕ} (hm : 0 < m) :
+    ∃ (r_w : ℕ) (H : Set (List Bool)), 0 < r_w ∧ H ∈ NTIME encBits (fun n => 2 ^ n) ∧
+      ∀ {q₁ q r ℓ : List Bool → ℕ}
+        (C₁ : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q₁ p.1) 1)
+        (D : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q p.1) (3 * (r p.1 + 1)))
+        (c : ℕ),
+        ComputableInPolyTime q₁ encBits encUnary →
+        ComputableInPolyTime q encBits encUnary →
+        ComputableInPolyTime r encBits encUnary →
+        ComputableInPolyTime ℓ encBits encNat →
+        ComputableInPolyTime (fun p => (C₁ p).code) (encProd encBits encBits)
+          (Circuit.encCode Unbounded.encExtOp) →
+        ComputableInPolyTime (fun p => (D p).code) (encProd encBits encBits)
+          (Circuit.encCode Unbounded.encExtOp) →
+        (∀ p, (C₁ p).depth ≤ dC) →
+        (∀ p, (D p).depth ≤ dD) →
+        (∀ x, q₁ x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) →
+        (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) →
+        (∀ x, ℓ x ≤ c * 2 ^ Nat.nthRoot r_w x.length) →
+        (∀ x e, e.length = ℓ x →
+          ⟨q₁ x, C₁ (x, e)⟩ ∉ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) →
+          (toCNFExt m (D (x, e))).Satisfiable → x ∈ H) →
+        ∀ N₀ : ℕ, ∃ x ∈ H, N₀ ≤ x.length ∧ ¬ ∃ e : List Bool, e.length = ℓ x ∧
+          (⟨q₁ x, C₁ (x, e)⟩ ∉ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ∧
+          ∃ W : Circuit Unbounded.extSignature (r x) 1, W.depth ≤ dW ∧
+            (Circuit.encCode Unbounded.encExtOp W.code).length ≤ 2 ^ Nat.nthRoot r_w x.length ∧
+            (toCNFExt m (D (x, e))).eval
+              (fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0) = true := by
+  obtain ⟨r_w, δ, c₀, hrw_pos, hδ, _, hc₀, hsim⟩ :=
+    checkedACC0WitnessLanguage_mem_NTIME_subexp dC dD dW hm
+  obtain ⟨H, hH_mem, hH_ne⟩ := exists_mem_NTIME_two_pow_forall_exists_length_ge hδ hc₀
+  refine ⟨r_w, H, hrw_pos, hH_mem, ?_⟩
+  intro q₁ q r ℓ C₁ D c hq₁ hq hr hℓ hC₁ hD hdC hdD hq₁_le hq_le hℓ_le hred N₀
+  obtain ⟨x, hx, hne⟩ :=
+    hH_ne _ (hsim C₁ D c hq₁ hq hr hℓ hC₁ hD hdC hdD hq₁_le hq_le hℓ_le) N₀
+  have hsub : x ∈ checkedACC0WitnessLanguage m dW C₁ D ℓ
+      (fun x => 2 ^ Nat.nthRoot r_w x.length) → x ∈ H :=
+    fun ⟨e, he, hC, W, _, _, hsat⟩ =>
+      hred x e he hC ⟨fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0, hsat⟩
+  by_cases hxH : x ∈ H
+  · exact ⟨x, hxH, hx, fun hW => hne ⟨fun _ => hW, fun _ => hxH⟩⟩
+  · exact absurd (hne ⟨fun h => absurd h hxH, fun h => absurd (hsub h) hxH⟩) id
 
 /-- **Hard-witness transfer for checked quasilinear `ACC⁰` succinct 3-CNF reductions**: the
 checked-decoder analogue of `exists_hard_acc0Witness_of_quasilinear_reduction`. For every depth
@@ -1388,19 +1428,11 @@ theorem exists_hard_checkedACC0Witness (dC dD dW : ℕ) {m : ℕ} (hm : 0 < m) :
             (Circuit.encCode Unbounded.encExtOp W.code).length ≤ 2 ^ Nat.nthRoot r_w x.length ∧
             (toCNFExt m (R.decoder (x, e))).eval
               (fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0) = true := by
-  obtain ⟨r_w, δ, c₀, hrw_pos, hδ, _, hc₀, hsim⟩ :=
-    checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT dC dD dW hm
-  obtain ⟨H, hH_mem, hH_ne⟩ := exists_mem_NTIME_two_pow_forall_exists_length_ge hδ hc₀
-  refine ⟨r_w, H, hrw_pos, hH_mem, ?_⟩
-  intro q₁ q r R c hq₁ hq hr hq₁_le hq_le hred N₀
-  obtain ⟨x, hx, hne⟩ := hH_ne _ (hsim R c hq₁ hq hr hq₁_le hq_le) N₀
-  have hsub : x ∈ checkedACC0WitnessLanguage m dW R.check R.decoder R.certLength
-      (fun x => 2 ^ Nat.nthRoot r_w x.length) → x ∈ H :=
-    fun ⟨e, he, hC, W, _, _, hsat⟩ =>
-      hred x e he hC ⟨fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0, hsat⟩
-  by_cases hxH : x ∈ H
-  · exact ⟨x, hxH, hx, fun hW => hne ⟨fun _ => hW, fun _ => hxH⟩⟩
-  · exact absurd (hne ⟨fun h => absurd h hxH, fun h => absurd (hsub h) hxH⟩) id
+  obtain ⟨r_w, H, hrw_pos, hH_mem, hhard⟩ := exists_hard_checkedACC0Witness_subexp dC dD dW hm
+  refine ⟨r_w, H, hrw_pos, hH_mem, fun R c₁ hq₁ hq hr hq₁_le hq_le hred N₀ => ?_⟩
+  obtain ⟨c, hq₁', hq', hℓ'⟩ := exists_common_subexp_const hrw_pos R hq₁_le hq_le
+  exact hhard R.check R.decoder c hq₁ hq hr R.certLength_polyTime R.check_polyTime
+    R.decoder_polyTime R.depth_check_le R.depth_decoder_le hq₁' hq' hℓ' hred N₀
 
 /-- The checked decoders of an unchecked family `D`: no certificate, and the constant `false`
 check circuit, which is unsatisfiable. -/

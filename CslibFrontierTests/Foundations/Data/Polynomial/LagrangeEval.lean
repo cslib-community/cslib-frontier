@@ -10,8 +10,7 @@ module
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Foundations.Data.Polynomial.TaperedHermite
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.ZMod.Basic
+import Mathlib.Algebra.Field.ZMod -- shake: keep (provides `Field (ZMod 7)` instance)
 import Mathlib.Tactic.FinCases
 
 set_option linter.privateModule false
@@ -25,7 +24,8 @@ An ordinary `module` client of `CslibFrontier.Foundations.Data.Polynomial.Lagran
 * Over `ℚ`, the weights of the nodes `1, 2, 3` at the point `4` are `1, -3, 3`, and every
   polynomial of degree at most two satisfies `f(4) = f(1) - 3 f(2) + 3 f(3)`.
 * Both hypotheses of `Lagrange.eval_eq_sum_eval_basis_mul_eval` are needed: the identity fails for
-  `X ^ 3` on three nodes, and for repeated nodes.
+  `X ^ 3` on three nodes, and repeated nodes admit no recovery weights for polynomials of degree
+  below `2`.
 * Over `ZMod 7`, the weights of the nodes `1, 2` at `5` are `4` and `4`, and the module form holds
   in `ZMod 7 × ZMod 7`.
 -/
@@ -78,8 +78,28 @@ example : ¬ ((X ^ 3 : ℚ[X]).eval 0 = ∑ i : Fin 3,
   simp only [Lagrange.eval_basis, Fin.sum_univ_three, erase_zero, erase_one, erase_two]
   norm_num [nodes]
 
-/-- Injectivity of the nodes is needed: with both nodes equal to `1`, both weights vanish, so the
-constant polynomial `1` is not recovered. -/
+/-- Injectivity of the nodes is needed, independent of Lean's `div_zero` convention: with both
+nodes equal to `1`, the polynomials `1` and `X` both have degree below `2` and agree at both nodes
+(`1`), yet differ at `5` (`1 ≠ 5`), so no weights `w : Fin 2 → ℚ` can recover `f.eval 5` from
+`(f.eval (v i))_{i : Fin 2}` for all `f` of degree below `2`. -/
+example : ¬ ∃ w : Fin 2 → ℚ, ∀ f : ℚ[X], f.degree < #(univ : Finset (Fin 2)) →
+    f.eval 5 = ∑ i : Fin 2, w i * f.eval ((fun _ : Fin 2 => (1 : ℚ)) i) := by
+  rintro ⟨w, hw⟩
+  have h1 : (1 : ℚ[X]).degree < #(univ : Finset (Fin 2)) := by
+    rw [card_univ, Fintype.card_fin, degree_one]
+    decide
+  have hX : (X : ℚ[X]).degree < #(univ : Finset (Fin 2)) := by
+    rw [card_univ, Fintype.card_fin, degree_X]
+    decide
+  have h1_eq := hw 1 h1
+  have hX_eq := hw X hX
+  simp only [eval_one, eval_X] at h1_eq hX_eq
+  have hne : (1 : ℚ) = 5 := h1_eq.trans hX_eq.symm
+  norm_num at hne
+
+/-- In particular, `Lagrange.basis` on the repeated nodes `fun _ : Fin 2 => (1 : ℚ)` evaluates to
+`0` purely via Lean's `div_zero` totalization (`(5 - 1) / (1 - 1) = 4 / 0 = 0`), so the formula
+does not recover the constant polynomial `1` at `5`. -/
 example : ¬ ((1 : ℚ[X]).eval 5 = ∑ i : Fin 2,
     (Lagrange.basis univ (fun _ : Fin 2 => (1 : ℚ)) i).eval 5 * (1 : ℚ[X]).eval 1) := by
   simp [Lagrange.eval_basis]
@@ -174,6 +194,7 @@ end CslibFrontierTests.RingLagrange
 namespace CslibFrontierTests.TaperedHermite
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (hermiteBasis)
 
 /-! ### Valuations on the grid `[-4, 4)`
 

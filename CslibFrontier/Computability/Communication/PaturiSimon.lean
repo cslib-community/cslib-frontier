@@ -153,7 +153,7 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
         refine sum_congr rfl fun s _ => sum_congr rfl fun t _ => ?_
         cases h : send (α x s) <;> simp [wA₀, wA₁, h]
       rw [hsplit, depth_alice]
-      exact (Matrix.rank_add_le _ _).trans
+      exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
         ((Nat.add_le_two_pow_max_succ (ih₀ wA₀ wB) (ih₁ wA₁ wB)).trans_eq (by congr 1; omega))
   | bob send p₀ p₁ ih₀ ih₁ =>
     by_cases hd : max p₀.depth p₁.depth = 0
@@ -171,7 +171,7 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
         refine sum_congr rfl fun s _ => sum_congr rfl fun t _ => ?_
         cases h : send (β y t) <;> simp [wB₀, wB₁, h]
       rw [hsplit, depth_bob]
-      exact (Matrix.rank_add_le _ _).trans
+      exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
         ((Nat.add_le_two_pow_max_succ (ih₀ wA wB₀) (ih₁ wA wB₁)).trans_eq (by congr 1; omega))
 
 /-- For a leaf-output protocol `p`, finite sets `S` and `T` of random choices, maps `α` and `β`

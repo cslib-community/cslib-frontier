@@ -116,7 +116,7 @@ end TargetScheme
 /-- A word-level adversary in the structured-target one-more claw game: given
 `encWordPair (spk, paramWord)`, queries `encWordPair (mWord, opening)` and returns an encoded
 `encWordClawClaimList`. -/
-abbrev WordClawAdversary := ℕ → List Bool → WordOracleComp Unit (List Bool)
+abbrev WordClawAdversary := ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- Interpret a word-level claw adversary as a typed `ACTMQ.ClawAdversary` at `(n, paramWord)` by
 processing every query through `wordPairDecoder` and `decM` and every output through
