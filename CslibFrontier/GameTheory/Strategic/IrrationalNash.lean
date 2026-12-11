@@ -314,7 +314,7 @@ costs `0`, while playing `true` costs:
 
 The resulting cyclic best-response structure excludes every boundary strategy (`0` or `1`) and
 leaves the unique interior indifference solution `p_0 = p_1 = p_2 = √2 - 1`. -/
-@[expose] def irrationalThreePlayerGame : CostGame (Fin 3) (fun _ => Bool) where
+def irrationalThreePlayerGame : CostGame (Fin 3) (fun _ => Bool) where
   cost i s :=
     match i with
     | ⟨0, _⟩ => if s 0 then 2 * (if s 1 then (1 : ℝ) else 0) +
@@ -328,19 +328,22 @@ leaves the unique interior indifference solution `p_0 = p_1 = p_2 = √2 - 1`. -
 theorem irrationalThreePlayerGame_cost_zero (s : Fin 3 → Bool) :
     irrationalThreePlayerGame.cost 0 s =
       if s 0 then 2 * (if s 1 then (1 : ℝ) else 0) +
-        (if s 1 then (1 : ℝ) else 0) * (if s 2 then (1 : ℝ) else 0) - 1 else 0 := rfl
+        (if s 1 then (1 : ℝ) else 0) * (if s 2 then (1 : ℝ) else 0) - 1 else 0 := by
+  rw [irrationalThreePlayerGame]
 
 @[simp]
 theorem irrationalThreePlayerGame_cost_one (s : Fin 3 → Bool) :
     irrationalThreePlayerGame.cost 1 s =
       if s 1 then 1 - 2 * (if s 2 then (1 : ℝ) else 0) -
-        (if s 0 then (1 : ℝ) else 0) * (if s 2 then (1 : ℝ) else 0) else 0 := rfl
+        (if s 0 then (1 : ℝ) else 0) * (if s 2 then (1 : ℝ) else 0) else 0 := by
+  rw [irrationalThreePlayerGame]
 
 @[simp]
 theorem irrationalThreePlayerGame_cost_two (s : Fin 3 → Bool) :
     irrationalThreePlayerGame.cost 2 s =
       if s 2 then 1 - 2 * (if s 0 then (1 : ℝ) else 0) -
-        (if s 0 then (1 : ℝ) else 0) * (if s 1 then (1 : ℝ) else 0) else 0 := rfl
+        (if s 0 then (1 : ℝ) else 0) * (if s 1 then (1 : ℝ) else 0) else 0 := by
+  rw [irrationalThreePlayerGame]
 
 /-- The unique mixed Nash equilibrium of `irrationalThreePlayerGame`: every player plays `true`
 with probability `√2 - 1` and `false` with probability `2 - √2`. -/
@@ -361,21 +364,30 @@ theorem irrationalThreePlayerEq_false (i : Fin 3) :
 theorem irrationalThreePlayerGame_cost_int (i : Fin 3) (s : Fin 3 → Bool) :
     ∃ z : ℤ, irrationalThreePlayerGame.cost i s = z ∧ -2 ≤ z ∧ z ≤ 2 := by
   fin_cases i
-  · refine ⟨if s 0 then 2 * (if s 1 then (1 : ℤ) else 0) +
-        (if s 1 then (1 : ℤ) else 0) * (if s 2 then (1 : ℤ) else 0) - 1 else 0, ?_, ?_⟩
-    · simp only [irrationalThreePlayerGame]
-      split_ifs <;> push_cast <;> norm_num
-    · split_ifs <;> decide
-  · refine ⟨if s 1 then 1 - 2 * (if s 2 then (1 : ℤ) else 0) -
-        (if s 0 then (1 : ℤ) else 0) * (if s 2 then (1 : ℤ) else 0) else 0, ?_, ?_⟩
-    · simp only [irrationalThreePlayerGame]
-      split_ifs <;> push_cast <;> norm_num
-    · split_ifs <;> decide
-  · refine ⟨if s 2 then 1 - 2 * (if s 0 then (1 : ℤ) else 0) -
-        (if s 0 then (1 : ℤ) else 0) * (if s 1 then (1 : ℤ) else 0) else 0, ?_, ?_⟩
-    · simp only [irrationalThreePlayerGame]
-      split_ifs <;> push_cast <;> norm_num
-    · split_ifs <;> decide
+  · simp only [Fin.zero_eta, irrationalThreePlayerGame_cost_zero]
+    cases s 0
+    · exact ⟨0, by simp⟩
+    · cases s 1
+      · exact ⟨-1, by simp⟩
+      · cases s 2
+        · exact ⟨1, by simp; norm_num⟩
+        · exact ⟨2, by simp⟩
+  · simp only [Fin.mk_one, irrationalThreePlayerGame_cost_one]
+    cases s 1
+    · exact ⟨0, by simp⟩
+    · cases s 2
+      · exact ⟨1, by simp⟩
+      · cases s 0
+        · exact ⟨-1, by simp; norm_num⟩
+        · exact ⟨-2, by simp⟩
+  · simp only [show (⟨2, by omega⟩ : Fin 3) = 2 from rfl, irrationalThreePlayerGame_cost_two]
+    cases s 2
+    · exact ⟨0, by simp⟩
+    · cases s 0
+      · exact ⟨1, by simp⟩
+      · cases s 1
+        · exact ⟨-1, by simp; norm_num⟩
+        · exact ⟨-2, by simp⟩
 
 /-- Every cost entry of `irrationalThreePlayerGame` is rational. -/
 theorem irrationalThreePlayerGame_cost_rat (i : Fin 3) (s : Fin 3 → Bool) :
@@ -388,7 +400,7 @@ theorem irrationalThreePlayerGame_cost_rat (i : Fin 3) (s : Fin 3 → Bool) :
 theorem irrationalThreePlayerGame_deviationCost_false {p : Fin 3 → Bool → ℝ} (i : Fin 3) :
     irrationalThreePlayerGame.deviationCost p i false = 0 := by
   rw [CostGame.deviationCost_def]
-  exact Finset.sum_eq_zero fun s _ => by fin_cases i <;> simp [irrationalThreePlayerGame]
+  exact Finset.sum_eq_zero fun s _ => by fin_cases i <;> simp
 
 /-- Expected cost of playing `true` in `irrationalThreePlayerGame` against a profile `p` whose
 coordinate strategies sum to `1`. -/
@@ -403,7 +415,7 @@ theorem irrationalThreePlayerGame_deviationCost_true {p : Fin 3 → Bool → ℝ
     linarith
   fin_cases i <;>
     (simp [CostGame.deviationCost_def, Fin.sum_univ_cons_bool, productWeight_def,
-       Fin.prod_univ_three, hcons2, irrationalThreePlayerGame, hfalse 0, hfalse 1, hfalse 2]
+       Fin.prod_univ_three, hcons2, hfalse 0, hfalse 1, hfalse 2]
      ring)
 
 private theorem sqrt_two_bounds : 1 < Real.sqrt 2 ∧ Real.sqrt 2 < 2 :=

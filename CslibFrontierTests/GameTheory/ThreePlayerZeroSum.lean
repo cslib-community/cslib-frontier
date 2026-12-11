@@ -186,7 +186,7 @@ theorem irrationalThreePlayerGame_cost_attains_all :
   have hs₁₁₀₀ : s₁₁₀ 0 = true := rfl
   have hs₁₁₀₁ : s₁₁₀ 1 = true := rfl
   have hs₁₁₀₂ : s₁₁₀ 2 = false := rfl
-  refine ⟨?_, ?_, ?_, rfl, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, by simp, ?_, ?_⟩
   · simp only [irrationalThreePlayerGame_cost_one, eq_self, ↓reduceIte]
     norm_num
   · simp only [irrationalThreePlayerGame_cost_two, eq_self, ↓reduceIte]
