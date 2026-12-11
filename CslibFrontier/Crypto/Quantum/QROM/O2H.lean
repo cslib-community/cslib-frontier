@@ -12,10 +12,7 @@ public import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Ring.BooleanRing
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Target-Hiding Corollaries of One-Way to Hiding (O2H)
@@ -48,7 +45,7 @@ hiding bounds in the Quantum Random Oracle Model (QROM):
 
 * [A. Ambainis, M. Hamburg, D. Unruh,
   *Quantum Security Proofs Using Semi-classical Oracles*][AHU2019],
-  CRYPTO 2019 (`ePrint 2018/904`), Theorems 1 and 3.
+  CRYPTO 2019 (`ePrint 2018/904`; internal theorem/page locators not yet verified).
 -/
 
 public section
@@ -118,7 +115,7 @@ theorem expected_extractProb_le_of_marginal
           rw [sum_comm]
           refine sum_congr rfl fun i _ => ?_
           rw [sum_mul]
-          refine sum_congr rfl fun ω _ => by split_ifs <;> ring
+          refine sum_congr rfl fun ω _ => by split_ifs <;> simp only [zero_mul]
         _ ≤ ∑ i : ι, δ * ‖querySlice i (A.runAt step H t)‖ ^ 2 :=
           sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hmarg i) (sq_nonneg _)
         _ = δ := by

@@ -14,8 +14,9 @@ public import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 # Quantum Random Oracle Model (QROM): Oracle Algorithms and Subset Projections
 
 This module builds the foundational Quantum Random Oracle Model (QROM) layer on top of
-`Cslib.Quantum.ValueQuery` and `Cslib.Quantum.ValueAdversary`: sequential unitary quantum oracle
-algorithms and subset query-magnitude projections with one-step oracle disturbance bounds.
+`CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery` and
+`CslibFrontier.Computability.QueryComplexity.Quantum.ValueAdversary`: sequential unitary quantum
+oracle algorithms and subset query-magnitude projections with one-step oracle disturbance bounds.
 
 **Model scope:** `QuantumOracleAlg` models purely unitary sequential single-query oracle algorithms
 `U_q O_H ⋯ U_1 O_H U_0 init` with a fixed query count `queries`, table-independent linear

@@ -113,10 +113,10 @@ necessarily unit) and any set `S` of outcomes, `|√(measureProb ψ S) - √(mea
 ‖ψ - φ‖`. -/
 theorem abs_sqrt_measureProb_sub_le_norm_sub {ι : Type*} [Fintype ι]
     (ψ φ : EuclideanSpace ℂ ι) (S : Finset ι) :
-    |Real.sqrt (measureProb ψ S) - Real.sqrt (measureProb φ S)| ≤ ‖ψ - φ‖ := by
-  have h1 : Real.sqrt (measureProb ψ S) = ‖restrictOutcomes S ψ‖ := by
+    |√(measureProb ψ S) - √(measureProb φ S)| ≤ ‖ψ - φ‖ := by
+  have h1 : √(measureProb ψ S) = ‖restrictOutcomes S ψ‖ := by
     rw [← norm_restrictOutcomes_sq, Real.sqrt_sq (norm_nonneg _)]
-  have h2 : Real.sqrt (measureProb φ S) = ‖restrictOutcomes S φ‖ := by
+  have h2 : √(measureProb φ S) = ‖restrictOutcomes S φ‖ := by
     rw [← norm_restrictOutcomes_sq, Real.sqrt_sq (norm_nonneg _)]
   rw [h1, h2]
   calc

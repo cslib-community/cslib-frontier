@@ -12,36 +12,36 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Core One-Way to Hiding (O2H) and Semi-Classical O2H Lemmas
 
-This module proves the deterministic and probabilistic One-Way to Hiding (O2H) theorems of
-Ambainis, Hamburg, and Unruh ([AHU2019], Theorems 1 and 3) in the sequential unitary oracle model
+This module proves deterministic and probabilistic One-Way to Hiding (O2H) and semi-classical O2H
+bounds inspired by Ambainis, Hamburg, and Unruh ([AHU2019]; internal theorem numbers and page
+locators not yet verified against the raw PDF) in the sequential unitary oracle model
 (`QuantumOracleAlg`) over finite sample spaces `[Fintype Ω]`:
 
-* **Standard O2H ([AHU2019], Theorem 3)**: explicit truncated-run extractor `o2hExtractor A t`
-  (`t < A.queries`) whose averaged hit probability `extractProb` satisfies both deterministic and
+* **Standard O2H ([AHU2019])**: explicit truncated-run extractor `o2hExtractor A t`
+  (`t < A.queries`) whose averaged hit weight `extractProb` satisfies both deterministic and
   probabilistic (`μ : PMF Ω`, `(A (z ω)).queries ≤ q`) linear and outer-square-root bounds with
   factor `2 * q * √P_guess`.
-* **Semi-Classical O2H ([AHU2019], Theorem 1)**: punctured execution `runPunctured` projecting onto
-  `Sᶜ` before each query, with cumulative detection probability `semiClassicalFindProb`
+* **Semi-Classical O2H ([AHU2019])**: punctured execution `runPunctured` projecting onto
+  `Sᶜ` before each query, with cumulative detection weight `semiClassicalFindProb`
   (`P_find = ‖A.init‖² - ‖ψ_punct q‖²`, which equals `1 - ‖ψ_punct q‖²` when `‖A.init‖ = 1`),
   proving deterministic and probabilistic linear and outer-square-root bounds with the quadratic
-  `√q` improvement `2 * √(q * P_find)` (for sequential depth `d = q`, tighter than the general
-  parallel-depth constant `2 * √((d + 1) * P_find)`).
+  `√q` factor `2 * √(q * P_find)`.
 
 **Model scope relative to [AHU2019]:** `QuantumOracleAlg` formalizes purely unitary sequential
-single-query oracle algorithms (`d = q`, no parallel query rounds) with a single final
-computational-basis projection `acc (z ω)` after `U_q` (no intermediate measurements), classical
-advice `z : Ω → Z` indexing `(A (z ω)).init`/`unitary` over `[Fintype Ω]`, and algebraic
-cumulative projection mass `semiClassicalFindProb` rather than an interactive `(b, find)`
-flag-register oracle. In `o2h_standard` and `o2h_standard_sqrt`, when `(A (z ω)).queries < q`,
-`extractProb` normalizes by `(A (z ω)).queries⁻¹` (matching an extractor that reads
-`(A (z ω)).queries`) rather than padding by `q⁻¹`.
+single-query oracle algorithms (no parallel query rounds) with a single final computational-basis
+projection `acc (z ω)` after `U_q` (no intermediate measurements), classical advice `z : Ω → Z`
+indexing `(A (z ω)).init`/`unitary` over `[Fintype Ω]`, and algebraic cumulative projection mass
+`semiClassicalFindProb` rather than an interactive `(b, find)` flag-register oracle. In
+`o2h_standard` and `o2h_standard_sqrt`, when `(A (z ω)).queries < q`, `extractProb` normalizes by
+`(A (z ω)).queries⁻¹` (matching an extractor that reads `(A (z ω)).queries`) rather than padding
+by `q⁻¹`. No internal theorem numbers or page locators in `[AHU2019]` are claimed pending
+firsthand PDF inspection.
 
 ## Main definitions
 
@@ -55,20 +55,19 @@ flag-register oracle. In `o2h_standard` and `o2h_standard_sqrt`, when `(A (z ω)
 * `Cslib.Crypto.QROM.o2h_deterministic_norm`, `Cslib.Crypto.QROM.o2h_deterministic_prob`,
   `Cslib.Crypto.QROM.o2h_deterministic_sqrt`: deterministic O2H bounds.
 * `Cslib.Crypto.QROM.o2h_standard`, `Cslib.Crypto.QROM.o2h_standard_sqrt`: general probabilistic
-  O2H ([AHU2019], Theorem 3) for arbitrary joint distributions `μ : PMF Ω` with
-  `(A (z ω)).queries ≤ q`.
+  O2H ([AHU2019]) for arbitrary joint distributions `μ : PMF Ω` with `(A (z ω)).queries ≤ q`.
 * `Cslib.Crypto.QROM.semiClassicalFindProb_eq_of_agree_compl`,
   `Cslib.Crypto.QROM.o2h_semiclassical_norm`, `Cslib.Crypto.QROM.o2h_semiclassical_prob`,
   `Cslib.Crypto.QROM.o2h_semiclassical_sqrt`: deterministic semi-classical O2H bounds.
 * `Cslib.Crypto.QROM.o2h_semiclassical_standard`,
   `Cslib.Crypto.QROM.o2h_semiclassical_standard_sqrt`: general probabilistic semi-classical O2H
-  ([AHU2019], Theorem 1) in linear and outer-square-root forms.
+  ([AHU2019]) in linear and outer-square-root forms.
 
 ## References
 
 * [A. Ambainis, M. Hamburg, D. Unruh,
   *Quantum Security Proofs Using Semi-classical Oracles*][AHU2019],
-  CRYPTO 2019 (`ePrint 2018/904`), Theorems 1 and 3.
+  CRYPTO 2019 (`ePrint 2018/904`; internal theorem/page locators not yet verified).
 -/
 
 public section
@@ -81,6 +80,7 @@ section DeterministicO2H
 
 variable {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι]
 
+omit [DecidableEq ι] in
 /-- Truncated `t`-query O2H extractor algorithm `B_t` executing the first `t` queries of `A` and
 halting right before query `t + 1` so measuring its query register tests membership in `S`. -/
 @[expose] def o2hExtractor (A : QuantumOracleAlg ι V W) (t : ℕ) : QuantumOracleAlg ι V W where
@@ -88,11 +88,11 @@ halting right before query `t + 1` so measuring its query register tests members
   init := A.init
   unitary := A.unitary
 
-/-- Extraction probability of the O2H extractor that chooses a uniformly random query index
+/-- Averaged extraction weight of the O2H extractor that chooses a uniformly random query index
 `t ∈ {0, ..., A.queries - 1}`, runs `o2hExtractor A t` against `H`, and measures whether the query
-register lands in `S`. Defined as `0` when `A.queries = 0`. When `(A (z ω)).queries < q` in
-`o2h_standard` / `o2h_standard_sqrt`, this normalizes by `(A (z ω)).queries⁻¹` rather than `q⁻¹`.
--/
+register lands in `S` (an exact extraction probability when `‖A.init‖ = 1`). Defined as `0` when
+`A.queries = 0`. When `(A (z ω)).queries < q` in `o2h_standard` / `o2h_standard_sqrt`, this
+normalizes by `(A (z ω)).queries⁻¹` rather than `q⁻¹`. -/
 @[expose] noncomputable def extractProb
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (H : ι → α) (S : Finset ι) : ℝ :=
@@ -211,7 +211,7 @@ theorem o2h_deterministic_sqrt
 
 end DeterministicO2H
 
-/-! ### Shared PMF Averaging Helpers & General Probabilistic O2H ([AHU2019], Theorem 3) -/
+/-! ### Shared PMF Averaging Helpers & General Probabilistic O2H ([AHU2019]) -/
 
 section ProbabilisticO2H
 
@@ -239,7 +239,7 @@ private theorem sum_pmf_mul_sqrt_le (μ : PMF Ω) (f : Ω → ℝ) (hf : ∀ ω,
   refine hcs.trans ?_
   rw [hr1, hr2, Real.sqrt_one, one_mul]
 
-private theorem abs_sum_pmf_sub_le_mul_sqrt {Ω : Type*} [Fintype Ω] (μ : PMF Ω)
+private theorem abs_sum_pmf_sub_le_mul_sqrt (μ : PMF Ω)
     (p₁ p₂ g : Ω → ℝ) (c : ℝ) (hc : 0 ≤ c) (hg : ∀ ω, 0 ≤ g ω)
     (hpt : ∀ ω ∈ μ.support, |p₁ ω - p₂ ω| ≤ c * Real.sqrt (g ω)) :
     |(∑ ω : Ω, (μ ω).toReal * p₁ ω) - (∑ ω : Ω, (μ ω).toReal * p₂ ω)| ≤
@@ -264,7 +264,7 @@ private theorem abs_sum_pmf_sub_le_mul_sqrt {Ω : Type*} [Fintype Ω] (μ : PMF 
     _ ≤ c * Real.sqrt (∑ ω : Ω, (μ ω).toReal * g ω) :=
       mul_le_mul_of_nonneg_left (sum_pmf_mul_sqrt_le μ g hg) hc
 
-private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt {Ω : Type*} [Fintype Ω] (μ : PMF Ω)
+private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt (μ : PMF Ω)
     (p₁ p₂ g : Ω → ℝ) (c : ℝ) (hc : 0 ≤ c)
     (hp₁ : ∀ ω, 0 ≤ p₁ ω) (hp₂ : ∀ ω, 0 ≤ p₂ ω) (hg : ∀ ω, 0 ≤ g ω)
     (hpt : ∀ ω ∈ μ.support, |Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)| ≤ c * Real.sqrt (g ω)) :
@@ -277,39 +277,35 @@ private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt {Ω : Type*} [Fintype Ω] (μ :
   have hsg : 0 ≤ ∑ ω : Ω, (μ ω).toReal * g ω :=
     sum_nonneg fun ω _ => mul_nonneg ENNReal.toReal_nonneg (hg ω)
   have hcs := Real.sum_mul_le_sqrt_mul_sqrt (univ : Finset Ω)
-    (fun ω => Real.sqrt ((μ ω).toReal * p₁ ω))
-    (fun ω => Real.sqrt ((μ ω).toReal * p₂ ω))
-  have hsq₁ : ∑ ω : Ω, Real.sqrt ((μ ω).toReal * p₁ ω) ^ 2 =
-      ∑ ω : Ω, (μ ω).toReal * p₁ ω :=
-    sum_congr rfl fun ω _ => Real.sq_sqrt (mul_nonneg ENNReal.toReal_nonneg (hp₁ ω))
-  have hsq₂ : ∑ ω : Ω, Real.sqrt ((μ ω).toReal * p₂ ω) ^ 2 =
-      ∑ ω : Ω, (μ ω).toReal * p₂ ω :=
-    sum_congr rfl fun ω _ => Real.sq_sqrt (mul_nonneg ENNReal.toReal_nonneg (hp₂ ω))
-  have hcross : ∑ ω : Ω, Real.sqrt ((μ ω).toReal * p₁ ω) * Real.sqrt ((μ ω).toReal * p₂ ω) =
-      ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) := by
-    refine sum_congr rfl fun ω _ => ?_
-    rw [Real.sqrt_mul ENNReal.toReal_nonneg, Real.sqrt_mul ENNReal.toReal_nonneg]
-    have hsqw : Real.sqrt (μ ω).toReal * Real.sqrt (μ ω).toReal = (μ ω).toReal :=
-      Real.mul_self_sqrt ENNReal.toReal_nonneg
-    calc
-      Real.sqrt (μ ω).toReal * Real.sqrt (p₁ ω) *
+    (fun ω => Real.sqrt (μ ω).toReal * Real.sqrt (p₁ ω))
+    (fun ω => Real.sqrt (μ ω).toReal * Real.sqrt (p₂ ω))
+  have hsq (p : Ω → ℝ) (hp : ∀ ω, 0 ≤ p ω) :
+      ∑ ω : Ω, (Real.sqrt (μ ω).toReal * Real.sqrt (p ω)) ^ 2 = ∑ ω : Ω, (μ ω).toReal * p ω :=
+    sum_congr rfl fun ω _ => by
+      rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt (hp ω)]
+  have hcross :
+      ∑ ω : Ω, (Real.sqrt (μ ω).toReal * Real.sqrt (p₁ ω)) *
+          (Real.sqrt (μ ω).toReal * Real.sqrt (p₂ ω)) =
+        ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) :=
+    sum_congr rfl fun ω _ => by
+      rw [show (Real.sqrt (μ ω).toReal * Real.sqrt (p₁ ω)) *
           (Real.sqrt (μ ω).toReal * Real.sqrt (p₂ ω)) =
         (Real.sqrt (μ ω).toReal * Real.sqrt (μ ω).toReal) *
-          (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) := by ring
-      _ = (μ ω).toReal * (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) := by rw [hsqw]
-  rw [hsq₁, hsq₂, hcross] at hcs
+          (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) by ring,
+        Real.mul_self_sqrt ENNReal.toReal_nonneg]
+  rw [hsq p₁ hp₁, hsq p₂ hp₂, hcross] at hcs
+  have hsum_exp :
+      ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)) ^ 2 =
+        (∑ ω : Ω, (μ ω).toReal * p₁ ω) + (∑ ω : Ω, (μ ω).toReal * p₂ ω) -
+          2 * ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) := by
+    rw [mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
+    refine sum_congr rfl fun ω _ => ?_
+    rw [sub_sq, Real.sq_sqrt (hp₁ ω), Real.sq_sqrt (hp₂ ω)]
+    ring
   have hdiff_sq :
       (Real.sqrt (∑ ω : Ω, (μ ω).toReal * p₁ ω) -
         Real.sqrt (∑ ω : Ω, (μ ω).toReal * p₂ ω)) ^ 2 ≤
         ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)) ^ 2 := by
-    have hsum_exp :
-        ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)) ^ 2 =
-          (∑ ω : Ω, (μ ω).toReal * p₁ ω) + (∑ ω : Ω, (μ ω).toReal * p₂ ω) -
-            2 * ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) := by
-      rw [mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
-      refine sum_congr rfl fun ω _ => ?_
-      rw [sub_sq, Real.sq_sqrt (hp₁ ω), Real.sq_sqrt (hp₂ ω)]
-      ring
     rw [sub_sq, Real.sq_sqrt hs₁, Real.sq_sqrt hs₂, hsum_exp]
     linarith
   have hpt_sq :
@@ -318,9 +314,9 @@ private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt {Ω : Type*} [Fintype Ω] (μ :
     rw [mul_sum]
     refine sum_le_sum fun ω _ => ?_
     by_cases hmem : ω ∈ μ.support
-    · have hsq := pow_le_pow_left₀ (abs_nonneg _) (hpt ω hmem) 2
-      rw [sq_abs, mul_pow, Real.sq_sqrt (hg ω)] at hsq
-      have hmul := mul_le_mul_of_nonneg_left hsq (ENNReal.toReal_nonneg (a := μ ω))
+    · have hsq' := pow_le_pow_left₀ (abs_nonneg _) (hpt ω hmem) 2
+      rw [sq_abs, mul_pow, Real.sq_sqrt (hg ω)] at hsq'
+      have hmul := mul_le_mul_of_nonneg_left hsq' (ENNReal.toReal_nonneg (a := μ ω))
       linarith
     · have hzero : μ ω = 0 := by
         rw [PMF.mem_support_iff, not_not] at hmem
@@ -330,7 +326,7 @@ private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt {Ω : Type*} [Fintype Ω] (μ :
   rw [mul_pow, Real.sq_sqrt hsg]
   exact hdiff_sq.trans hpt_sq
 
-/-- **General Probabilistic One-Way to Hiding ([AHU2019], Theorem 3, linear form)**:
+/-- **General Probabilistic One-Way to Hiding ([AHU2019], linear form)**:
 for any finite joint distribution `μ : PMF Ω` sampling `(G ω, H ω, S ω, z ω)` such that `G ω` and
 `H ω` agree outside `S ω` on `μ.support`, and any sequential unitary algorithm family `A (z ω)`
 making at most `q` queries with unit initial states and final basis projection `acc (z ω)`, the
@@ -354,7 +350,7 @@ theorem o2h_standard
       have hqR : ((A (z ω)).queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr (hq ω hmem)
       exact hdet.trans (by gcongr)
 
-/-- **General Probabilistic One-Way to Hiding ([AHU2019], Theorem 3, square-root form)**:
+/-- **General Probabilistic One-Way to Hiding ([AHU2019], square-root form)**:
 `|√P_left - √P_right| ≤ 2 * q * √P_guess` for sequential unitary algorithms with
 `(A (z ω)).queries ≤ q` (without requiring `‖init‖ = 1`; `extractProb` normalizes each branch by
 `(A (z ω)).queries⁻¹`). -/
@@ -378,7 +374,7 @@ theorem o2h_standard_sqrt
 
 end ProbabilisticO2H
 
-/-! ### Semi-Classical O2H ([AHU2019], Theorem 1 — the `√q` improvement) -/
+/-! ### Semi-Classical O2H ([AHU2019] — the `√q` improvement) -/
 
 section SemiClassicalO2H
 
@@ -493,7 +489,7 @@ theorem norm_run_sub_runPunctured_le_sqrt
   rw [card_range] at hcs
   exact h1.trans (Real.le_sqrt_of_sq_le hcs)
 
-/-- **Deterministic Semi-Classical O2H state-distance bound ([AHU2019], Theorem 1)**:
+/-- **Deterministic Semi-Classical O2H state-distance bound ([AHU2019])**:
 `‖A^G - A^H‖ ≤ 2 * √(A.queries * P_find)`, achieving the quadratic `√q` improvement over standard
 O2H for sequential unitary `q`-query algorithms. -/
 theorem o2h_semiclassical_norm
@@ -516,7 +512,7 @@ theorem o2h_semiclassical_norm
       rw [norm_sub_rev (runPunctured step A H S A.queries) (A.run step H)]
     _ ≤ 2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) := by linarith
 
-/-- **Deterministic Semi-Classical O2H probability bound ([AHU2019], Theorem 1)**:
+/-- **Deterministic Semi-Classical O2H probability bound ([AHU2019])**:
 `|Pr[A^G ∈ acc] - Pr[A^H ∈ acc]| ≤ 2 * √(A.queries * P_find)` for unit initial state. -/
 theorem o2h_semiclassical_prob
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -529,8 +525,7 @@ theorem o2h_semiclassical_prob
   have hH : ‖A.run step H‖ = 1 := (A.norm_run step H).trans hinit
   exact (abs_measureProb_sub_le_norm_sub hG hH acc).trans (o2h_semiclassical_norm step A hagree)
 
-/-- **Deterministic Semi-Classical O2H square-root measurement-weight bound
-([AHU2019], Theorem 1)**:
+/-- **Deterministic Semi-Classical O2H square-root measurement-weight bound ([AHU2019])**:
 `|√(measureProb (A.run step G) acc) - √(measureProb (A.run step H) acc)| ≤
 2 * √(A.queries * P_find)`, without requiring `‖A.init‖ = 1`. -/
 theorem o2h_semiclassical_sqrt
@@ -541,7 +536,7 @@ theorem o2h_semiclassical_sqrt
       2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) :=
   (abs_sqrt_measureProb_sub_le_norm_sub _ _ acc).trans (o2h_semiclassical_norm step A hagree)
 
-/-- **Probabilistic Semi-Classical O2H ([AHU2019], Theorem 1, linear form)**:
+/-- **Probabilistic Semi-Classical O2H ([AHU2019], linear form)**:
 for any finite joint distribution `μ : PMF Ω` sampling `(G ω, H ω, S ω, z ω)` with `G ω = H ω`
 outside `S ω` on `μ.support`, and sequential unitary algorithms `A (z ω)` making at most `q`
 queries with unit initial states and final basis projection `acc (z ω)`,
@@ -561,7 +556,7 @@ theorem o2h_semiclassical_standard [Fintype Ω]
     (fun ω => measureProb ((A (z ω)).run step (G ω)) (acc (z ω)))
     (fun ω => measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))
     (fun ω => (q : ℝ) * semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-    2 (by norm_num)
+    2 (by positivity)
     (fun ω => mul_nonneg (Nat.cast_nonneg q) (semiClassicalFindProb_nonneg ..))
     fun ω hmem => by
       have hdet := o2h_semiclassical_prob step (A (z ω)) (hinit ω hmem) (hagree ω hmem) (acc (z ω))
@@ -574,7 +569,7 @@ theorem o2h_semiclassical_standard [Fintype Ω]
   rw [mul_sum]
   refine sum_congr rfl fun ω _ => by ring
 
-/-- **Probabilistic Semi-Classical O2H ([AHU2019], Theorem 1, square-root form)**:
+/-- **Probabilistic Semi-Classical O2H ([AHU2019], square-root form)**:
 `|√P_G - √P_H| ≤ 2 * √(q * E_μ[P_find])` for sequential unitary algorithms with
 `(A (z ω)).queries ≤ q`, without requiring `‖init‖ = 1`. -/
 theorem o2h_semiclassical_standard_sqrt [Fintype Ω]
@@ -591,7 +586,7 @@ theorem o2h_semiclassical_standard_sqrt [Fintype Ω]
     (fun ω => measureProb ((A (z ω)).run step (G ω)) (acc (z ω)))
     (fun ω => measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))
     (fun ω => (q : ℝ) * semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-    2 (by norm_num) (fun _ => measureProb_nonneg _ _) (fun _ => measureProb_nonneg _ _)
+    2 (by positivity) (fun _ => measureProb_nonneg _ _) (fun _ => measureProb_nonneg _ _)
     (fun ω => mul_nonneg (Nat.cast_nonneg q) (semiClassicalFindProb_nonneg ..))
     fun ω hmem => by
       have hdet := o2h_semiclassical_sqrt step (A (z ω)) (hagree ω hmem) (acc (z ω))
