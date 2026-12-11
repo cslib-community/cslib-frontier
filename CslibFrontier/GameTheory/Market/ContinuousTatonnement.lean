@@ -903,7 +903,7 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
   obtain ⟨i₀⟩ := ‹Nonempty I›
   obtain ⟨g₁, hpg₁⟩ : ∃ g₁ : G, 0 < p g₁ := by
     by_contra! hall
-    linarith [hp.2, sum_eq_zero fun k _ => le_antisymm (hall k) (hp.1 k)]
+    linarith [hp.2, sum_eq_zero (s := univ) fun k _ => le_antisymm (hall k) (hp.1 k)]
   have hinc_pos : 0 < E.toExchangeMarket.income p i₀ := by
     rw [E.toExchangeMarket.income_eq, expenditure_eq_sum, E.toExchangeMarket_endowment]
     exact sum_pos' (fun k _ => mul_nonneg (hp.1 k) (E.endowment_nonneg i₀ k))
