@@ -62,6 +62,7 @@ BOOKS: tuple[Book, ...] = (
         authors="Pat Morin",
         edition="2019 source revision",
         bib_key="Morin2019ODS",
+        exercises_path="results/morin-2019-exercises.md",
     ),
     Book(
         key="nrtv",

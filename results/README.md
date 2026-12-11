@@ -13,9 +13,10 @@ not yet registered). Their bibliography keys come from the library modules' cita
 theorem numbers and locators are left `unverified`. The bibliography remains
 [references.bib](../references.bib); it is not copied into another authored manifest.
 
-The [Open Data Structures audit](morin-2019.md) maps all 75 numbered results in Pat Morin’s
-source to Frontier and its pinned dependencies. Its Chapter 1 guide explains the interface and
-cost conventions used in the chapter tables.
+The [Open Data Structures audit](morin-2019.md) maps Pat Morin’s 75 numbered results,
+algorithms, definitions and unnumbered claims to Frontier and its pinned dependencies.
+Its [exercise companion](morin-2019-exercises.md) indexes all 170 exercises across the
+source editions and explains the numbering differences.
 
 The [Arora–Barak 2007 draft audit](arora-barak-2007.md) records a source-pinned chapter-level
 coverage comparison, including missing endpoints, partial matches and source/model problems.
