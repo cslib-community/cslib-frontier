@@ -20707,6 +20707,15 @@ variable {read : (Parameters m K × ℕ × VertexMemory) × α → Reply K × �
     (encPair (encReply K) encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
 
+/-- The arithmetic no-op returns signed zero without reading a row or changing the state. -/
+theorem system_arithmeticIdle (l N rate : ℕ) (a : α) :
+    let sys := system P l N rate read hread
+    ∀ (waiting : List sys.Frame) (s : ℕ × VertexMemory),
+      sys.kind (.inl (.inr none)) = none ∧
+        sys.leaf ((((.inl (.inr none), waiting), s), a)) = (.inr zeroDig, s) := by
+  intro sys waiting s
+  exact ⟨rfl, rfl⟩
+
 /-- The procedure selected by a contribution entry on the shared stack. -/
 def contributionKind (l N rate : ℕ) : (system P l N rate read hread).κ := Sum.inr .contribution
 
@@ -28815,6 +28824,15 @@ local notation "ordinalTag" =>
 theorem sharedSystem_kind_retention (r : Route K) :
     (shared).kind (.inr (.inr r)) = (P.kind r).map baseTag := by
   unfold sharedSystem sharedKind sharedBaseKind
+  rfl
+
+/-- An arithmetic leaf reads only the projected arithmetic waiting stack. -/
+theorem sharedSystem_base_leaf (a : α) (route : Route K) (waiting : List (shared).Frame)
+    (s : ℕ × VertexMemory) :
+    (shared).leaf ((((.inr (.inr route), waiting), s), a)) =
+      (P.leaf (((route, sharedWaiting (m := m) (walk := walk) (K := K) (N := N)
+        init hinit P rowContext hcontext waiting), s), a)).map (fun r => .inr (.inr r)) id := by
+  unfold sharedSystem sharedLeaf sharedWaiting
   rfl
 
 /-- The arithmetic parameters at an ordinal callback are those of the underlying

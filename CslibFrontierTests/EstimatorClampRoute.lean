@@ -10,6 +10,7 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Forward
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputProc
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreStack
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
+import all CslibFrontier.Computability.StreamArithmetic.NumProc
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
 import all CslibFrontier.Computability.StreamArithmetic.ScoreWordTour
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
@@ -461,25 +462,13 @@ example :
     let pos : ℕ → Option Unit := fun i => if i = 0 then some () else none
     let count := NormalizedMoments.compatibleCapacity 3 1 0
     let expr : NumExpr RowOutputInput := .leaf .first
-    let retention (_ : TerminalFrame.OrdinalRequest) (i : Option ℕ) (s : ℕ) :=
-      (i.elim false (· == 0), s)
-    let oracle : RowOutputStack.Request expr 3 → ℕ → OrdinalStack.Reply 3 × ℕ
-      | .inl (.inr (.inl r)), s =>
-        (TerminalFrame.ordinalRetentionReply 3 2 3 2 q retention r s).map
-          (fun answer => .inr (.inl answer)) id
-      | .inl (.inr (.inr (.inr (.inr (.inl (.finalRank false), call))))), s =>
-        (.inr (.inr (.inr (x.finalRankDigits pos 3 count call.place))), s)
-      | .inl (.inr (.inr (.inr (.inr (.inr (.inr ⟨.currentClamp, i⟩), call))))), s =>
-        (.inr (.inr (.inr (x.firstRankOperand pos i call.place))), s)
-      | .inr (.inl entry), s =>
-        let output := x.rowOutputDigits expr pos 3 count (pos entry.ordinal) entry.place
-        (.inr (.inr (.inr output)), s)
-      | _, s => (.inr (.inr (.inr zeroDig)), s)
+    let oracle := RowOutputStack.scoreRowReply (S := ℕ) expr 3 2 3 2 q
+      (fun _ i => i == 0) x pos
     let score := RowOutputStack.scoreProc expr 3 2 3 2 4 .auxiliary 1 0 0
     x.rowOutputDigits expr pos 3 count (some ()) 4 = toDig 1 ∧
       score.raw.RunsTo ((q, node), 4) oracle (score.start ((q, node), 4), none) 11
         (zeroDig, 11) := by
-  intro origin node q x pos count expr retention oracle score
+  intro origin node q x pos count expr oracle score
   have ordinal : SourceTour.retainedOrdinal 3 2 3 2 q node (fun _ i => i == 0) = some 0 := by
     decide
   have positive : 0 < count := by
@@ -496,7 +485,7 @@ example :
   refine ⟨?_, ?_⟩
   · rw [RetentionInputDigits.rowOutputDigits, NumCtx.dig_leaf]
     rfl
-  · simpa only [exposed, Bool.false_eq_true, ↓reduceIte] using run
+  · simpa only [RowOutputStack.scoreRowDigit, exposed, Bool.false_eq_true, ↓reduceIte] using run
 
 open Cslib.StreamArithmetic Turing.MultiTapeTM Cslib.SignedDigitStream in
 -- The sole ordinal is a hole. Its coordinates are zero while the expression
@@ -532,3 +521,104 @@ example :
     change max (streamVal fun t => (x.oldDefault t).val)
       (streamVal fun t => (rankDigits 2 1 (x.firstRankOperand pos) t).val) = 1
     rw [hzero, hone, max_eq_left (by norm_num)]
+
+section ScoreExposureChecks
+
+open Cslib.StreamArithmetic Turing.MultiTapeTM Cslib.SignedDigitStream
+
+private theorem scoreSingletonRank_zero (x : RetentionInputDigits Unit) (count : ℕ)
+    (pos : ℕ → Option Unit) (holes : ∀ i ≠ 0, pos i = none) (t : ℕ) :
+    rankDigits 3 count (x.firstRankOperand pos) t = zeroDig := by
+  have approx (place : ℕ) : zeroPaddedRankApprox 3 (Finset.range count)
+      (fun i j => (x.firstRankOperand pos i j).val) place = 0 := by
+    let f i := intPrefix (fun j => (x.firstRankOperand pos i j).val) (place + 4)
+    have hp : ¬ 0 < (Finset.range count).kthLargest 3 f := by
+      intro h
+      have hc := (Finset.lt_kthLargest_iff (by decide) (le_refl (0 : ℤ))).mp h
+      have hsub : (Finset.range count).filter (fun i => 0 < f i) ⊆ {0} := by
+        intro i hi
+        have hv := (Finset.mem_filter.mp hi).2
+        by_contra hn
+        have hne : i ≠ 0 := by simpa using hn
+        simp [f, RetentionInputDigits.firstRankOperand, holes i hne, zeroDig, intPrefix] at hv
+      have card := Finset.card_le_card hsub
+      simp only [Finset.card_singleton] at card
+      omega
+    have hz : (Finset.range count).kthLargest 3 f = 0 :=
+      le_antisymm (not_lt.mp hp) Finset.kthLargest_nonneg
+    change (Finset.range count).kthLargest 3 f / 16 = _
+    rw [hz, Int.zero_ediv]
+  unfold rankDigits
+  cases t <;> simp only [diffDigit, approx, mul_zero, sub_zero] <;> rfl
+
+private theorem scoreFinalRank_zero (x : RetentionInputDigits Unit) (count : ℕ)
+    (pos : ℕ → Option Unit) (holes : ∀ i ≠ 0, pos i = none)
+    (defaultZero : x.oldDefault = fun _ => zeroDig) :
+    x.finalRankDigits pos 3 count 0 = zeroDig := by
+  have hz (t : ℕ) := scoreSingletonRank_zero x count pos holes t
+  let digits : Bool → ℕ → Dig := fun useRank =>
+    if useRank then rankDigits 3 count (x.firstRankOperand pos) else x.oldDefault
+  have allZero : digits = fun _ _ => zeroDig := by
+    funext k t
+    cases k <;> simp [digits, hz, defaultZero]
+  change NumCtx.dig digits ⟨.main finalRankExpr, 0, 0⟩ = _
+  rw [allZero]
+  have select := strm_sel ((fun (_ : Bool) (_ : ℕ) => zeroDig))
+    (n := NumNode.main finalRankExpr) (a := .leaf false) (b := .leaf true)
+    (A := maxAut) rfl rfl rfl rfl (fun _ _ _ => rfl) 0 0
+  change NumCtx.dig _ ⟨.main finalRankExpr, 0, 0⟩ = _ at select
+  rw [select]
+  have hz' (i : Bool) : strm (fun _ _ => zeroDig) (.main (.leaf i)) 0 = fun _ => zeroDig := by
+    funext j
+    exact NumCtx.dig_leaf (fun _ _ => zeroDig) i j 0
+  rw [hz' false, hz' true]
+  decide
+
+-- A successful exposure reads the second coordinate at the requested place.
+-- The very same row gives digit zero one place earlier and restores the cursor in both runs.
+example :
+    let origin : ExactOrigin := ⟨[⟨0, 9⟩, ⟨1, 0⟩], ⟨0, 4⟩⟩
+    let node := SourceTour.atSource (K := 4) origin [some 1, some 2]
+    let q : KeptVisitInput := ⟨7, 1, 0⟩
+    let x : RetentionInputDigits Unit := ⟨fun _ i => unitBitDigit (if i = 0 then 0 else 4),
+      fun _ => zeroDig⟩
+    let pos : ℕ → Option Unit := fun i => if i = 0 then some () else none
+    let expr : NumExpr RowOutputInput := .leaf .second
+    let oracle := RowOutputStack.scoreRowReply (S := ℕ) expr 3 2 3 2 q
+      (fun _ i => i == 0) x pos
+    let score := RowOutputStack.scoreProc expr 3 2 3 2 4 .auxiliary 1 0 0
+    score.raw.RunsTo ((q, node), 4) oracle (score.start ((q, node), 4), none) 11
+      (toDig 1, 11) ∧
+    score.raw.RunsTo ((q, node), 3) oracle (score.start ((q, node), 3), none) 11
+      (zeroDig, 11) := by
+  intro origin node q x pos expr oracle score
+  let count := NormalizedMoments.compatibleCapacity 3 1 0
+  have ordinal : SourceTour.retainedOrdinal 3 2 3 2 q node (fun _ i => i == 0) = some 0 := by
+    decide
+  have positive : 0 < count := by
+    dsimp only [count, NormalizedMoments.compatibleCapacity]
+    positivity
+  have rank := scoreFinalRank_zero x count pos (by intro i hi; simp [pos, hi]) rfl
+  have exposed : SourceTour.retainedExposure 3 2 3 2 q node .auxiliary 1 0 0
+      (fun _ i => i == 0) x pos = true := by
+    rw [SourceTour.retainedExposure, ordinal]
+    simp only [Option.getD_some, show 0 < NormalizedMoments.compatibleCapacity 3 1 0 from positive,
+      ite_true, Option.any_some, decide_eq_true_eq, RowAccessClass.Admits, streamPrefix_zero,
+      show x.finalRankDigits pos 3 (NormalizedMoments.compatibleCapacity 3 1 0) 0 = zeroDig
+        from rank]
+    norm_num [RowAccessClass.entryThreshold, RowAccessClass.rankThreshold,
+      RetentionInputDigits.firstRankOperand, pos, x, zeroDig, unitBitDigit, toDig]
+  have run (j : ℕ) := RowOutputStack.scoreProc_runsTo_of_row expr 3 2 3 2 4 .auxiliary (θ := 1)
+    (by norm_num) 0 0 q node j oracle 11 (fun _ i => i == 0) x pos
+    (fun _ => rfl) rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+  simp only [RowOutputStack.scoreRowDigit, exposed, ordinal, Option.bind_some, ↓reduceIte] at run
+  have digit (j : ℕ) : x.rowOutputDigits expr pos 3 count (some ()) j = unitBitDigit 4 j := by
+    rw [RetentionInputDigits.rowOutputDigits, NumCtx.dig_leaf]
+    rfl
+  have applyRun (j : ℕ) := run j
+  change ∀ j, score.raw.RunsTo ((q, node), j) oracle (score.start ((q, node), j), none) 11
+    (x.rowOutputDigits expr pos 3 count (some ()) j, 11) at applyRun
+  simp only [digit] at applyRun
+  exact ⟨applyRun 4, applyRun 3⟩
+
+end ScoreExposureChecks
