@@ -1550,7 +1550,7 @@ private theorem sum_edgeMarginal_right [DecidableEq ι] [∀ i, DecidableEq (S i
         if u ⟨k, Or.inr hxk⟩ = c then q x u else 0) =
       ∑ w : (∀ m : ClosedNeighborhood G k, S m.val),
         if w ⟨k, Or.inl rfl⟩ = c then q k w else 0 := by
-  have hfold {y : ι} (hyx : y = x ∨ G.Adj y x) (hyk : k = y ∨ G.Adj y k) :
+  have hfold {y : ι} (hyx : x = y ∨ G.Adj y x) (hyk : k = y ∨ G.Adj y k) :
       (∑ a : S x, ∑ u : (∀ m : ClosedNeighborhood G y, S m.val),
           if u ⟨x, hyx⟩ = a ∧ u ⟨k, hyk⟩ = c then q y u else 0) =
         ∑ u : (∀ m : ClosedNeighborhood G y, S m.val), if u ⟨k, hyk⟩ = c then q y u else 0 := by
@@ -1563,12 +1563,13 @@ private theorem sum_edgeMarginal_right [DecidableEq ι] [∀ i, DecidableEq (S i
   simp only [edgeMarginal_def] at heq
   exact heq.trans (sum_congr rfl fun v _ => if_congr and_comm rfl rfl)
 
-private theorem sum_q_eq_of_isEdgeConsistent [DecidableEq ι] [∀ i, DecidableEq (S i)]
+private theorem sum_q_eq_of_isEdgeConsistent [DecidableEq ι]
     {G : SimpleGraph ι} [DecidableRel G.Adj] (hT : G.IsTree)
     {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
     (hedge : IsEdgeConsistent G q) (i j : ι) :
     (∑ u : (∀ k : ClosedNeighborhood G i, S k.val), q i u) =
       ∑ v : (∀ k : ClosedNeighborhood G j, S k.val), q j v := by
+  classical
   have hadj_sum {x y : ι} (hxy : G.Adj x y) :
       (∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u) =
         ∑ v : (∀ k : ClosedNeighborhood G y, S k.val), q y v := by
