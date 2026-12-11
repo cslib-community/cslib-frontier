@@ -230,8 +230,7 @@ theorem eq_xorPerm_iff (f : (Fin a → Bool) → Fin n → Bool) (y z : Fin (a +
   · rintro rfl
     exact ⟨fstBits_xorPerm f z, sndBits_xorPerm f z⟩
   · rintro ⟨h1, h2⟩
-    rw [← BitString.append_fstBits_sndBits y, h1, h2]
-    rfl
+    rw [← BitString.append_fstBits_sndBits y, h1, h2, xorPerm_apply]
 
 private theorem xorCtrl_unit_apply (o : Option (Fin n → Bool)) (y z : Fin n → Bool) :
     xorCtrl Unit n o (y, ()) (z, ()) = if y = z + o.getD (fun _ => false) then 1 else 0 := by

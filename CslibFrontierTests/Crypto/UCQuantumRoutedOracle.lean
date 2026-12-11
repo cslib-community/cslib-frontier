@@ -84,8 +84,14 @@ theorem compressedResponse :
   let w := Function.Embedding.inl.trans (Wires.equiv (W := Fin 2 ⊕ Empty)).toEmbedding
   have gate : (basis (zeroIndex 0 ![true, false])).evolve (place w (xorGate (answer T))) =
       basis ![true, T true] := by
+    have hg : xorGate (answer T) = Gate.ofPerm (xorPerm (answer T)) := by
+      apply Subtype.ext
+      ext y z
+      exact (xorGate_apply _ _ _).trans (Gate.ofPerm_apply _ _ _).symm
+    rw [hg]
     apply evolve_basis_ofPerm w (xorPerm (answer T))
     · intro i
+      rw [xorPerm_apply]
       fin_cases i
       · rfl
       · change T true = false + (true && T true)
