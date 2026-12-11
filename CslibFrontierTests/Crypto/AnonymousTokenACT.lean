@@ -13,11 +13,12 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.ACT
 # Regressions and boundary witnesses for abstract ACT games
 
 Exercises `Cslib.Crypto.AnonymousToken.ACT` through an ordinary module import:
-* a concrete `toyActScheme` satisfying `ACT.Scheme.Correct`;
+* a concrete `toyActScheme` satisfying modular multi-round `ACT.Scheme.Correct` (`IssueCorrect` +
+  `SpendCorrect` + `RefundCorrect`) plus a two-round `ReachableToken` balance witness;
 * a concrete `ACT-CONS` forger winning with probability `1` on an unsound scheme, paired with
   double-spend rejection and one-shot `refund` handle checks;
 * a concrete `ACT-ChalBind` MitM adversary winning with probability `1` on a challenge-ignoring
-  scheme (mirroring missing per-spend challenge binding);
+  scheme sharing the same `Types` interface;
 * a concrete `ACT-UNLINK` balance-leaking distinguisher achieving advantage `1`, paired with
   dual-world balance-depletion (`debit > min(bal₀, bal₁)`), `maxCredit` overflow, and concurrent
   `HeldForUpdate` stalling witnesses.
@@ -29,12 +30,28 @@ namespace CslibFrontierTests.Crypto.AnonymousTokenACT
 
 open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken.ACT Cslib.Probability
 
-/-! ### 1. Honest ACT scheme satisfying `ACT.Scheme.Correct` -/
+/-! ### 1. Honest ACT scheme satisfying modular multi-round `ACT.Scheme.Correct` -/
+
+/-- Carrier types for the deterministic toy ACT scheme. -/
+private abbrev toyActTypes : Types where
+  PK := ℕ
+  VK := ℕ
+  SK := ℕ
+  Context := ℕ
+  Challenge := ℕ
+  Nullifier := ℕ
+  PendingToken := ℕ
+  Token := ℕ × ℕ
+  PendingSpend := ℕ
+  RefundState := ℕ
+  IssueRequest := ℕ
+  IssueResponse := ℕ
+  SpendRequest := ℕ × ℕ × ℕ × ℕ
+  SpendResponse := ℕ
 
 /-- Simple deterministic toy ACT scheme with `maxCredit = 12`:
 `Token := (bal, nf)`, `PendingSpend := remBal`, `SpendRequest := (nf, debit, chal, oldBal)`. -/
-private def toyActScheme :
-    Scheme ℕ ℕ ℕ ℕ ℕ ℕ ℕ (ℕ × ℕ) ℕ ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ where
+private def toyActScheme : Scheme toyActTypes where
   maxCredit := 12
   keyGen := pure ⟨1, 1, 1⟩
   issueReq c₀ _ctxIss :=
@@ -57,50 +74,137 @@ private def toyActScheme :
   finalizeSpend psp _pk _ctxIss resp :=
     if psp + resp ≤ 12 then some (psp + resp, psp + resp + 100) else none
 
-private theorem toyActScheme_correct : toyActScheme.Correct := by
-  intro kt hkt ctxIss chal c₀ debit refund hc0_pos hc0_le hd_pos hd_le hcap
-    ireq? hireq
-  simp only [toyActScheme] at hc0_le hcap hkt hireq
-  simp only [hc0_pos, hc0_le, and_self, ↓reduceIte, ProbComp.eval_pure,
-    PMF.mem_support_pure_iff] at hkt hireq
-  subst hkt hireq
-  refine ⟨c₀, c₀, rfl, ?_⟩
-  intro iresp? hiresp
-  simp only [toyActScheme, hc0_pos, hc0_le, and_self, ↓reduceIte,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hiresp
-  subst hiresp
-  refine ⟨c₀, rfl, (c₀, c₀), by simp [toyActScheme], rfl, ?_⟩
-  intro sreq? hsreq
-  simp only [toyActScheme, hd_pos, hd_le, and_self, ↓reduceIte,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsreq
-  subst hsreq
-  refine ⟨c₀ - debit, (c₀, debit, chal, c₀), rfl, ⟨c₀, debit, debit⟩,
-    by simp [toyActScheme, hd_pos], rfl, ?_⟩
-  intro sresp? hsresp
-  simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsresp
-  subst hsresp
-  exact ⟨refund, rfl, rfl, (c₀ - debit + refund, c₀ - debit + refund + 100),
-    by simp [toyActScheme, hcap], rfl⟩
+private theorem toyActScheme_reachable_balance {kt ctxIss bal tok}
+    (htok : toyActScheme.ReachableToken kt ctxIss bal tok) :
+    tok.1 = bal := by
+  induction htok with
+  | of_issue _ hc₀_pos hc₀_le hreq hresp hfin =>
+    simp only [toyActScheme] at hc₀_le hreq hresp hfin
+    simp only [hc₀_pos, hc₀_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hreq
+    rcases hreq with ⟨rfl, rfl⟩
+    simp only [hc₀_pos, hc₀_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq] at hresp
+    subst hresp
+    simp only [and_self, ↓reduceIte, Option.some.injEq] at hfin
+    subst hfin
+    rfl
+  | of_spend_refund _ hd_pos hd_le hcap hsreq _ href hfin ih =>
+    simp only [toyActScheme, ih, hd_pos, hd_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
+    rcases hsreq with ⟨rfl, _⟩
+    simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+      Option.some.injEq] at href
+    subst href
+    simp only [toyActScheme] at hcap hfin
+    simp only [hcap, ↓reduceIte, Option.some.injEq] at hfin
+    subst hfin
+    rfl
+
+private theorem toyActScheme_reachablePending_eq {kt ctxIss remBal psp refSt}
+    (hpend : toyActScheme.ReachablePendingSpend kt ctxIss remBal psp refSt) :
+    psp = remBal := by
+  cases hpend with
+  | intro htok hd_pos hd_le hsreq _ =>
+    have hbal := toyActScheme_reachable_balance htok
+    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
+    exact hsreq.1
+
+private theorem toyActScheme_issueCorrect : toyActScheme.IssueCorrect where
+  issueReq_isSome hc₀_pos hc₀_le hireq := by
+    simp only [toyActScheme] at hc₀_le hireq
+    simp only [hc₀_pos, hc₀_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff] at hireq
+    exact ⟨_, _, hireq⟩
+  issueResp_isSome _ hc₀_pos hc₀_le hireq hiresp := by
+    simp only [toyActScheme] at hc₀_le hireq hiresp
+    simp only [hc₀_pos, hc₀_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hireq
+    rcases hireq with ⟨rfl, rfl⟩
+    simp only [hc₀_pos, hc₀_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff] at hiresp
+    exact ⟨_, hiresp⟩
+  finalizeIssue_eq {kt c₀ ctxIss pending req iresp} _ hc₀_pos hc₀_le hireq hiresp := by
+    simp only [toyActScheme] at hc₀_le hireq hiresp
+    simp only [hc₀_pos, hc₀_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hireq
+    rcases hireq with ⟨rfl, rfl⟩
+    simp only [hc₀_pos, hc₀_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq] at hiresp
+    subst hiresp
+    exact ⟨(iresp, iresp), by simp [toyActScheme], rfl⟩
+
+private theorem toyActScheme_spendCorrect : toyActScheme.SpendCorrect where
+  spendReq_isSome htok hd_pos hd_le hsreq := by
+    have hbal := toyActScheme_reachable_balance htok
+    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsreq
+    exact ⟨_, _, hsreq⟩
+  verifySpend_eq {kt ctxIss bal tok chal debit psp sreq} htok hd_pos hd_le hsreq := by
+    have hbal := toyActScheme_reachable_balance htok
+    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+      ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
+    rcases hsreq with ⟨_, rfl⟩
+    exact ⟨⟨tok.2, debit, debit⟩, by simp [toyActScheme, hd_pos], rfl⟩
+
+private theorem toyActScheme_refundCorrect : toyActScheme.RefundCorrect where
+  issueRefund_isSome _ _ hsresp := by
+    simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsresp
+    exact ⟨_, hsresp⟩
+  parseRefund_eq _ _ hsresp := by
+    simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+      Option.some.injEq] at hsresp
+    subst hsresp
+    rfl
+  finalizeSpend_eq {kt ctxIss remBal psp refSt refund sresp} hpend hcap hsresp := by
+    have hpsp := toyActScheme_reachablePending_eq hpend
+    subst hpsp
+    simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+      Option.some.injEq] at hsresp
+    subst hsresp
+    simp only [toyActScheme] at hcap
+    exact ⟨(psp + sresp, psp + sresp + 100), by simp [toyActScheme, hcap], rfl⟩
+
+private theorem toyActScheme_correct : toyActScheme.Correct :=
+  ⟨toyActScheme_issueCorrect, toyActScheme_spendCorrect, toyActScheme_refundCorrect⟩
+
+/-- Multi-round witness: issue `10`, spend `4` + refund `2` (`→ 8`), then spend `3` + refund `1`
+(`→ 6`), and apply `Correct.balance_eq_of_reachable`. -/
+private theorem toyActScheme_twoRound_balance :
+    toyActScheme.balance (6, 106) = 6 := by
+  have h0 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 10 (10, 10) :=
+    Scheme.ReachableToken.of_issue (S := toyActScheme) (pending := 10) (req := 10) (resp := 10)
+      (by simp [toyActScheme]) (by omega) (by decide)
+      (by simp [toyActScheme]) (by simp [toyActScheme]) (by simp [toyActScheme])
+  have h1 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 (10 - 4 + 2) (8, 108) :=
+    Scheme.ReachableToken.of_spend_refund (S := toyActScheme) (chal := 1) (psp := 6)
+      (sreq := (10, 4, 1, 10)) (vs := ⟨10, 4, 4⟩) (sresp := 2) h0 (by omega) (by omega) (by decide)
+      (by simp [toyActScheme]) (by simp [toyActScheme])
+      (by simp [toyActScheme]) (by simp [toyActScheme])
+  have h2 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 (8 - 3 + 1) (6, 106) :=
+    Scheme.ReachableToken.of_spend_refund (S := toyActScheme) (chal := 2) (psp := 5)
+      (sreq := (108, 3, 2, 8)) (vs := ⟨108, 3, 3⟩) (sresp := 1) h1 (by omega) (by omega) (by decide)
+      (by simp [toyActScheme]) (by simp [toyActScheme])
+      (by simp [toyActScheme]) (by simp [toyActScheme])
+  exact toyActScheme_correct.balance_eq_of_reachable h2
 
 /-! ### 2. `ACT-CONS`: forger satisfiability, double-spend rejection, and one-shot refunds -/
 
-private abbrev ToyConsSpec :=
-  consReply ℕ ℕ ℕ (Context := ℕ) (Challenge := ℕ) (IssueRequest := ℕ)
-    (SpendRequest := ℕ × ℕ × ℕ × ℕ)
-
 /-- Forger making 0 issuances and submitting one forged spend of 5 credits on `toyActScheme`. -/
-private def toyConsForger : ConsAdversary ℕ ℕ ℕ ℕ ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ :=
+private def toyConsForger : ConsAdversary toyActTypes :=
   fun _pk _vk =>
-    show ProbOracleComp ToyConsSpec Unit from do
-      let _ ← ProbOracleComp.query (spec := ToyConsSpec) (ConsQuery.spend (99, 5, 1, 5) 0 1)
+    show ProbOracleComp (consReply toyActTypes) Unit from do
+      let _ ← ProbOracleComp.query (spec := consReply toyActTypes)
+        (ConsQuery.spend (99, 5, 1, 5) 0 1)
       return ()
 
 private theorem succProbability_toyConsForger :
     Experiment.succProbability (consExperiment toyActScheme .pub toyConsForger) = 1 := by
   have heval : ProbComp.eval (consExperiment toyActScheme .pub toyConsForger) = PMF.pure true := by
-    simp only [consExperiment, toyConsForger, ProbOracleComp.runState_bind,
-      ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-      StateT.run_pure]
+    simp only [consExperiment, toyConsForger,
+      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_pure]
     simp [StateT.run, consOracle, toyActScheme, consAccept,
       ConsState.totalIssued, ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
   simp [Experiment.succProbability, Game.succProbability, heval]
@@ -108,15 +212,16 @@ private theorem succProbability_toyConsForger :
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
 rejected), and calling `refund` twice on `rid = 0` (second rejected): conservation holds
 (`4 ≤ 10 + 2`) so winning probability is `0`. -/
-private def doubleSpendAndDoubleRefundAdversary :
-    ConsAdversary ℕ ℕ ℕ ℕ ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ :=
+private def doubleSpendAndDoubleRefundAdversary : ConsAdversary toyActTypes :=
   fun _pk _vk =>
-    show ProbOracleComp ToyConsSpec Unit from do
-      let _ ← ProbOracleComp.query (spec := ToyConsSpec) (ConsQuery.issue 10 10 0)
-      let _ ← ProbOracleComp.query (spec := ToyConsSpec) (ConsQuery.spend (10, 4, 1, 10) 0 1)
-      let _ ← ProbOracleComp.query (spec := ToyConsSpec) (ConsQuery.spend (10, 4, 2, 10) 0 2)
-      let _ ← ProbOracleComp.query (spec := ToyConsSpec) (ConsQuery.refund 0 2)
-      let _ ← ProbOracleComp.query (spec := ToyConsSpec) (ConsQuery.refund 0 2)
+    show ProbOracleComp (consReply toyActTypes) Unit from do
+      let _ ← ProbOracleComp.query (spec := consReply toyActTypes) (ConsQuery.issue 10 10 0)
+      let _ ← ProbOracleComp.query (spec := consReply toyActTypes)
+        (ConsQuery.spend (10, 4, 1, 10) 0 1)
+      let _ ← ProbOracleComp.query (spec := consReply toyActTypes)
+        (ConsQuery.spend (10, 4, 2, 10) 0 2)
+      let _ ← ProbOracleComp.query (spec := consReply toyActTypes) (ConsQuery.refund 0 2)
+      let _ ← ProbOracleComp.query (spec := consReply toyActTypes) (ConsQuery.refund 0 2)
       return ()
 
 private theorem succProbability_doubleSpendAndDoubleRefund_zero :
@@ -125,9 +230,9 @@ private theorem succProbability_doubleSpendAndDoubleRefund_zero :
   have heval :
       ProbComp.eval (consExperiment toyActScheme .priv doubleSpendAndDoubleRefundAdversary) =
         PMF.pure false := by
-    simp only [consExperiment, doubleSpendAndDoubleRefundAdversary, ProbOracleComp.runState_bind,
-      ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-      StateT.run_pure]
+    simp only [consExperiment, doubleSpendAndDoubleRefundAdversary,
+      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_pure]
     simp [StateT.run, consOracle, toyActScheme, consAccept, ConsState.totalIssued,
       ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
   simp [Experiment.succProbability, Game.succProbability, heval]
@@ -135,26 +240,21 @@ private theorem succProbability_doubleSpendAndDoubleRefund_zero :
 /-! ### 3. `ACT-ChalBind`: MitM challenge-hijack witness on a challenge-ignoring scheme -/
 
 /-- ACT scheme ignoring `chal` inside `verifySpend` (modeling missing per-spend challenge
-binding). -/
-private def malleableActScheme :
-    Scheme ℕ ℕ ℕ ℕ ℕ ℕ ℕ (ℕ × ℕ) ℕ ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ :=
+binding), reusing the exact same `toyActTypes` interface. -/
+private def malleableActScheme : Scheme toyActTypes :=
   { toyActScheme with
     verifySpend := fun _vk sreq _ctxIss _chal =>
       let (nf, debit, _ch, _oldBal) := sreq
       if 0 < debit then some ⟨nf, debit, debit⟩ else none }
 
-private abbrev ToyActChalBindSpec :=
-  chalBindReply ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ (Context := ℕ) (Challenge := ℕ)
-
 /-- MitM relayer triggers an honest client spend for `chal = 1`, then replays `sreq` under
 `chal = 2`. -/
-private def toyActChalBindAdversary :
-    ChalBindAdversary ℕ ℕ ℕ ℕ ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ :=
+private def toyActChalBindAdversary : ChalBindAdversary toyActTypes :=
   fun _pk _vk =>
-    show ProbOracleComp ToyActChalBindSpec _ from do
-      let _ ← ProbOracleComp.query (spec := ToyActChalBindSpec)
+    show ProbOracleComp (chalBindReply toyActTypes) _ from do
+      let _ ← ProbOracleComp.query (spec := chalBindReply toyActTypes)
         (ChalBindQuery.clientIssue 10 0)
-      let sp? ← ProbOracleComp.query (spec := ToyActChalBindSpec)
+      let sp? ← ProbOracleComp.query (spec := chalBindReply toyActTypes)
         (ChalBindQuery.clientSpend 0 1 3)
       let sreq := match sp? with | some (_, req) => req | none => (0, 0, 0, 0)
       return { req := sreq, ctxIss := 0, chal := 2 }
@@ -165,27 +265,22 @@ private theorem succProbability_toyActChalBindAdversary :
   have heval :
       ProbComp.eval (chalBindExperiment malleableActScheme .pub toyActChalBindAdversary) =
         PMF.pure true := by
-    simp [chalBindExperiment, malleableActScheme, toyActScheme, toyActChalBindAdversary,
-      chalBindOracle, chalBindAccept]
+    simp [chalBindExperiment, malleableActScheme, toyActScheme,
+      toyActChalBindAdversary, chalBindOracle, chalBindAccept]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
 /-! ### 4. `ACT-UNLINK`: balance-leaking attack, overdraft/overflow guards, and stalling -/
 
-private abbrev ToyActUnlinkSpec :=
-  unlinkReply ℕ (ℕ × ℕ × ℕ × ℕ) (PK := ℕ) (Context := ℕ) (Challenge := ℕ)
-    (IssueResponse := ℕ) (SpendResponse := ℕ)
-
 /-- Distinguisher against `toyActScheme`: issues tokens with balances `10` and `5`, pairs them,
 spends `3` on `PairSlot.left`, and reads the leaked `oldBal` field (`5` iff `b = true`). -/
-private def leakyBalanceAdversary :
-    UnlinkAdversary ℕ ℕ ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ :=
-  show ProbOracleComp ToyActUnlinkSpec Bool from do
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueStart 1 10 0)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueFinish 0 10)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueStart 1 5 0)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueFinish 1 5)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.pair 0 1)
-    let sreq? ← ProbOracleComp.query (spec := ToyActUnlinkSpec)
+private def leakyBalanceAdversary : UnlinkAdversary toyActTypes :=
+  show ProbOracleComp (unlinkReply toyActTypes) Bool from do
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueStart 1 10 0)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueFinish 0 10)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueStart 1 5 0)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueFinish 1 5)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.pair 0 1)
+    let sreq? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
       (UnlinkQuery.pairSpend 0 .left 1 3)
     match sreq? with
     | some (_, _, _, oldBal) => return decide (oldBal = 5)
@@ -208,21 +303,20 @@ private theorem advantage_leakyBalanceAdversary :
 /-- Boundary witness exercising dual-world balance depletion (`debit = 8 > bal1 = 5`),
 `maxCredit = 12` overflow (`8 + 5 > 12`), and concurrent stalling (spending `.right` while `.left`
 remains `held`). -/
-private def guardsAndStallingWitness :
-    UnlinkAdversary ℕ ℕ ℕ ℕ ℕ (ℕ × ℕ × ℕ × ℕ) ℕ :=
-  show ProbOracleComp ToyActUnlinkSpec Bool from do
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueStart 1 10 0)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueFinish 0 10)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueStart 1 5 0)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.issueFinish 1 5)
-    let _ ← ProbOracleComp.query (spec := ToyActUnlinkSpec) (UnlinkQuery.pair 0 1)
-    let over? ← ProbOracleComp.query (spec := ToyActUnlinkSpec)
+private def guardsAndStallingWitness : UnlinkAdversary toyActTypes :=
+  show ProbOracleComp (unlinkReply toyActTypes) Bool from do
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueStart 1 10 0)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueFinish 0 10)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueStart 1 5 0)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.issueFinish 1 5)
+    let _ ← ProbOracleComp.query (spec := unlinkReply toyActTypes) (UnlinkQuery.pair 0 1)
+    let over? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
       (UnlinkQuery.pairSpend 0 .left 1 8)
-    let spL? ← ProbOracleComp.query (spec := ToyActUnlinkSpec)
+    let spL? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
       (UnlinkQuery.pairSpend 0 .left 2 2)
-    let finOver ← ProbOracleComp.query (spec := ToyActUnlinkSpec)
+    let finOver ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
       (UnlinkQuery.pairFinalize 0 .left 5)
-    let spR? ← ProbOracleComp.query (spec := ToyActUnlinkSpec)
+    let spR? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
       (UnlinkQuery.pairSpend 0 .right 3 1)
     return over?.isNone && spL?.isSome && !finOver && spR?.isSome
 
