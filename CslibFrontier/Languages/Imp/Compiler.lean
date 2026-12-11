@@ -31,7 +31,7 @@ construct `IMP` quines of arbitrarily large Gödel number (`exists_quine_ge`).
   exact simulation of `Nat.Partrec.Code` by `compile` in `IMP`.
 * `Cslib.Languages.Imp.primrec_compile`: primitive recursiveness of `compile`.
 * `Cslib.Languages.Imp.exists_quine_ge`: existence of `IMP` quines with arbitrarily large
-  Gödel encoding `encode q ≥ m`.
+  Gödel encoding `Encodable.encode q ≥ m`.
 -/
 
 public section
@@ -91,6 +91,14 @@ private abbrev CompileSpec (c : Nat.Partrec.Code) : Prop :=
   ∀ (σ : State) (x : ℕ), σ.get 0 = x →
     (∀ y : ℕ, y ∈ c.eval x → ∃ π, EvalStmt (compile c) σ π ∧ π.get 0 = y) ∧
     (∀ π, EvalStmt (compile c) σ π → ∃ y ∈ c.eval x, π.get 0 = y)
+
+private theorem evalStmt_seq_out {s : Stmt} {v : ℕ} {σ π : State}
+    (h : EvalStmt (.seq s (.assign 0 (.var v))) σ π) :
+    ∃ τ, EvalStmt s σ τ ∧ π.get 0 = τ.get v := by
+  cases h with
+  | seq hs ha =>
+    cases ha
+    exact ⟨_, hs, by simp⟩
 
 private theorem shift_compile_fwd {c : Nat.Partrec.Code} (hc : CompileSpec c)
     (k : ℕ) {σ : State} {x y : ℕ} (hx : σ.get k = x) (hy : y ∈ c.eval x) :
@@ -529,14 +537,14 @@ private theorem primrec_padStmt : Primrec₂ padStmt := by
     | succ _ ih => exact congrArg (fun t ↦ Stmt.seq t Stmt.noop) ih
 
 /-- An `IMP` program `q` is a **quine** if on every input state `σ` it terminates and outputs
-its own Gödel encoding `encode q` in variable `0`. -/
+its own Gödel encoding `Encodable.encode q` in variable `0`. -/
 @[expose]
 def IsQuine (q : Stmt) : Prop :=
   ∀ σ : State, ∃ π : State, EvalStmt q σ π ∧ π.get 0 = Encodable.encode q
 
 /-- **Existence of arbitrarily large `IMP` quines**: via Kleene's
 recursion theorem (`Nat.Partrec.Code.fixed_point`) and no-op padding, there exist quines with
-arbitrarily large Gödel number `encode q ≥ m`. -/
+arbitrarily large Gödel number `Encodable.encode q ≥ m`. -/
 theorem exists_quine_ge (m : ℕ) : ∃ q : Stmt, IsQuine q ∧ m ≤ Encodable.encode q := by
   let wrap : Nat.Partrec.Code → Stmt := fun c ↦ padStmt m (.seq (.assign 0 .zero) (compile c))
   have hwrap : Primrec wrap :=

@@ -162,15 +162,10 @@ theorem Conv.subst_congr (t : Term S) {σ τ : Nat → Term S}
     (h : ∀ n, Conv (σ n) (τ n)) : Conv (t.subst σ) (t.subst τ) :=
   subst_congr_of .refl Conv.app Conv.lam Conv.pi (fun h => h.rename Nat.succ) t h
 
-/-- Instantiating beta-convertible terms with the same argument yields convertible terms. -/
-theorem Conv.instantiate_left (h : Conv t t') (a : Term S) :
-    Conv (t.instantiate a) (t'.instantiate a) :=
-  h.subst _
-
-/-- Instantiating a term with beta-convertible arguments yields convertible terms. -/
-theorem Conv.instantiate_right (t : Term S) (h : Conv a a') :
-    Conv (t.instantiate a) (t.instantiate a') :=
-  Conv.subst_congr t fun | 0 => h | _ + 1 => .refl _
+/-- Beta convertibility is a congruence for single-variable instantiation. -/
+theorem Conv.instantiate (ht : Conv t t') (ha : Conv a a') :
+    Conv (t.instantiate a) (t'.instantiate a') :=
+  .trans _ (t'.instantiate a) _ (ht.subst _) (Conv.subst_congr t' fun | 0 => ha | _ + 1 => .refl _)
 
 /-- An application step reduces one component or contracts a beta redex at the root. -/
 theorem Beta.app_inv {u : Term S} (h : Beta (.app f a) u) :

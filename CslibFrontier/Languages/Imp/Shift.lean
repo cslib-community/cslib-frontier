@@ -428,8 +428,8 @@ private theorem evalStmt_sqrtLoop {inVar sVar : ℕ} (his : sVar ≠ inVar)
         decide_eq_true_eq]
       exact_mod_cast (show (k + 1) * (k + 1) < n + 1 by omega)
     have hstep : EvalStmt (.assign sVar (.add (.var sVar) .one))
-        (σ.set sVar (k : ℤ)) (σ.set sVar ((k + 1 : ℕ) : ℤ)) := by
-      simpa using EvalStmt.assign sVar (.add (.var sVar) .one) (σ.set sVar (k : ℤ))
+        (σ.set sVar (k : ℤ)) (σ.set sVar ((k + 1 : ℕ) : ℤ)) :=
+      State.set_set_same σ sVar k ((k + 1 : ℕ) : ℤ) ▸ evalStmt_assign_eq (by simp)
     exact EvalStmt.whileTrue hb hstep (ih hlt (by omega))
 
 /-- Correctness of `stmtUnpair`. -/

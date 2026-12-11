@@ -77,13 +77,13 @@ theorem Typing.subject_reduction (h : Typing P Γ t A) (hstep : Beta t t') :
       | appLeft hstep => exact .app (ihf hstep) ha
       | @appRight _ _ a' hstep =>
           exact .conv (.app hf (iha hstep)) hresult
-            (Conv.instantiate_right B (.symm _ _ (.rel _ _ hstep)))
+            (Conv.instantiate (.refl B) (.symm _ _ (.rel _ _ hstep)))
       | beta E b a =>
           cases hf.generation with
           | lam hE _ _ hb hc =>
               have hd := conv_pi_iff.mp hc
               exact .conv (hb.instantiate (.conv ha hE hd.1)) hresult
-                (Conv.instantiate_left (.symm _ _ hd.2) a)
+                (Conv.instantiate (.symm _ _ hd.2) (.refl a))
   | conv _ hB hc ih _ => exact .conv (ih hstep) hB hc
 
 /-- Finite beta-reduction sequences preserve the original assigned type. -/

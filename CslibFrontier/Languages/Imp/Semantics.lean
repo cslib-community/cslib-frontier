@@ -196,7 +196,7 @@ theorem State.set_get_self (σ : State) (v : ℕ) : σ.set v (σ.get v) = σ := 
   intro w
   by_cases h : w = v
   · subst h; simp
-  · simp [State.get_set_ne σ h]
+  · simp [h]
 
 /-- Overwriting the same variable discards the earlier assignment. -/
 @[simp]
@@ -206,7 +206,7 @@ theorem State.set_set_same (σ : State) (v : ℕ) (z₁ z₂ : ℤ) :
   intro w
   by_cases h : w = v
   · subst h; simp
-  · simp [State.get_set_ne _ h]
+  · simp [h]
 
 /-- Initial state storing a single integer input `z` in variable `0` and `0` elsewhere. -/
 @[expose, simp]
@@ -304,15 +304,6 @@ theorem evalStmt_seq_of_eval {s₁ s₂ : Stmt} {σ τ π : State}
     (h₁ : EvalStmt s₁ σ τ) (h : EvalStmt (.seq s₁ s₂) σ π) : EvalStmt s₂ τ π := by
   cases h with
   | seq h₁' h₂ => exact evalStmt_deterministic h₁' h₁ ▸ h₂
-
-/-- Extracting the intermediate state and output register from `s; x₀ := x_v`. -/
-theorem evalStmt_seq_out {s : Stmt} {v : ℕ} {σ π : State}
-    (h : EvalStmt (.seq s (.assign 0 (.var v))) σ π) :
-    ∃ τ, EvalStmt s σ τ ∧ π.get 0 = τ.get v := by
-  cases h with
-  | seq hs ha =>
-    cases ha
-    exact ⟨_, hs, by simp⟩
 
 /-- Induction principle specialized to `EvalStmt (.whileDo b s) τ ρ`. -/
 @[elab_as_elim]
