@@ -65,7 +65,7 @@ theorem IsPPTOn.map_pair {first : α → ProbComp β} {second : α × β → γ}
 /-- Sequence a strict oracle PPT program with an uncurried continuation on `(a, b)` encoded
 by `encProd input middle`. -/
 theorem IsOraclePPTOn.bind_pair
-    {first : α → WordOracleComp Operation β} {second : α × β → WordOracleComp Operation γ}
+    {first : α → FunctionOracleComp Operation β} {second : α × β → FunctionOracleComp Operation γ}
     (hfirst : IsOraclePPTOn input middle first)
     (hsecond : IsOraclePPTOn (encProd input middle) output second) :
     IsOraclePPTOn input output (fun a => do
@@ -76,7 +76,7 @@ theorem IsOraclePPTOn.bind_pair
 /-- Sequence a strict oracle PPT program with an uncurried deterministic `pure` continuation
 on `(a, b)` encoded by `encProd input middle`. -/
 theorem IsOraclePPTOn.map_pair'
-    {first : α → WordOracleComp Operation β} {second : α × β → γ}
+    {first : α → FunctionOracleComp Operation β} {second : α × β → γ}
     (hfirst : IsOraclePPTOn input middle first)
     (hsecond : ComputableInPolyTime second (encProd input middle) output) :
     IsOraclePPTOn input output (fun a => do

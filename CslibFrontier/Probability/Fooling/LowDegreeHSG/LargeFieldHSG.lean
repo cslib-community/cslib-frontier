@@ -1098,7 +1098,7 @@ private theorem card_filter_eval_linearSpan_ne_zero_ge {F : Type*} [Field F] [Fi
     funext i
     simp [mul_comm]
   have hQy_deg : Qy.totalDegree ≤ d :=
-    (MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) P).trans hP
+    (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) P).trans hP
   have hQy_ne : Qy ≠ 0 := by
     intro h0
     have hev0 := iterState_mvStep_eval_zero_of_subspace_zero P aseq 0 fun S => by

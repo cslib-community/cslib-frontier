@@ -470,7 +470,7 @@ theorem advantage_twoQuerySepXorDistinguisher_eq {hash : List Bool → List Bool
       PMF.pure true := by
     simp only [PRF.realExperiment, OracleCodec.run_adapt, twoQuerySepXorDistinguisher, hk0,
       ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
-      OracleCodec.wordOracle, hd₀, hd₁, map_pure, pure_bind, ProbOracleComp.run_pure,
+      OracleCodec.functionOracle, hd₀, hd₁, map_pure, pure_bind, ProbOracleComp.run_pure,
       ProbComp.eval_bind, ProbComp.eval_pure, headD_encodeReply_ccr, CCR.keyed, CCR.oracle_apply,
       ccrZeroQuery, ccrTweakBitZeroQuery, bitOffset_false, add_zero,
       show ((0 : BitString (k + 1)), false) = (0 : BitString (k + 1) × Bool) from rfl, zero_add]
@@ -494,7 +494,7 @@ theorem advantage_twoQuerySepXorDistinguisher_eq {hash : List Bool → List Bool
       (isTweakUnique_twoQuerySepXorDistinguisher expectedDiff k), CCR.idealFreshGame]
     simp only [OracleCodec.run_adapt, twoQuerySepXorDistinguisher, hk0, ↓reduceIte,
       ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
-      OracleCodec.wordOracle, hd₀, hd₁, ProbOracleComp.run_pure, ProbComp.eval_bind,
+      OracleCodec.functionOracle, hd₀, hd₁, ProbOracleComp.run_pure, ProbComp.eval_bind,
       ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map,
       PMF.bind_bind, PMF.pure_bind, Function.comp_def, headD_encodeReply_ccr, eqv]
     rfl

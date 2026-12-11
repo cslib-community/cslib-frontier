@@ -135,7 +135,8 @@ private theorem IsLexBFSOrder.descent (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
     obtain ⟨v, hv, hvx, hvy, hdv⟩ :=
       hG.exists_adj_of_isPath_induce hp hc hlen hpσ hdσ hdp hdx hdy
     exact hdint v hv hvx hvy hdv
-  have hcons : (p.reverse.cons hdy).IsChordless := hc.reverse.cons hdy fun v hv hdv => by
+  have hcrev := Cslib.ForMathlib.SimpleGraph.Walk.IsChordless.reverse hc
+  have hcons : (p.reverse.cons hdy).IsChordless := hcrev.cons hdy fun v hv hdv => by
     have hvp : v ∈ p.support := by simpa only [Walk.support_reverse, List.mem_reverse] using hv
     by_contra hvy
     by_cases hvx : v = x
