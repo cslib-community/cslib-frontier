@@ -109,7 +109,7 @@ def gmwCapVal (n wIn wOut : ℕ)
   gmwOutBase n wIn C + n * wOut
 
 /-- Wire-ID capacity function passed to `fAuthGMW` (constant in `κ`). -/
-def gmwCap (n wIn wOut : ℕ)
+@[expose] def gmwCap (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : ℕ → ℕ :=
   fun _ => gmwCapVal n wIn wOut C
 
@@ -121,7 +121,7 @@ theorem gmwCapVal_pos (n wIn wOut : ℕ)
   omega
 
 /-- Every input wire lies strictly below `gmwCapVal`. -/
-theorem gmwInputWire_lt_cap (n wIn wOut : ℕ)
+private theorem gmwInputWire_lt_cap (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) {w : ℕ} (hw : w < n * wIn) :
     w < gmwCapVal n wIn wOut C := by
   simp only [gmwCapVal, gmwOutBase, gmwGateBase]
@@ -351,7 +351,7 @@ theorem gmwWireSpec_sorted (n wIn wOut : ℕ)
     · exact Nat.lt_of_lt_of_le (hbnd a ha).2 hb'
 
 /-- Wire IDs in `gmwWireSpec` are pairwise distinct. -/
-theorem gmwWireSpec_nodup (n wIn wOut : ℕ)
+private theorem gmwWireSpec_nodup (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     ((gmwWireSpec n wIn wOut C).map Prod.fst).Nodup :=
   (gmwWireSpec_sorted n wIn wOut C).imp Nat.ne_of_lt
@@ -1181,17 +1181,19 @@ capacity `gmwCapVal n wIn wOut C` (independent of `κ`). -/
             (.inr .abort)
           return (.inr (.inr (.inr .ack)),
             BoundedAuthState.ofAuthState M { a₁ with aborted := true })
-        | .deliverOpen w r => do
+        | .deliverOpen w r =>
           let (_, a₂) := a₁.onBackdoor (.deliverOpen w r)
-          if a₂.opened w r && !a₁.opened w r then do
-            gmwSimFlushCorrupt Cset a₁
-            if r ∈ Cset ∨ (gmwPartyOpenWires n wIn wOut C r).all (a₂.opened · r) then do
-              let _ ← queryNet (NetQ := GMWAuthIdealQ n wIn) (NetR := GMWAuthIdealR n wOut)
-                (.inr (.deliver r))
-              return (.inr (.inr (.inr .ack)), BoundedAuthState.ofAuthState M a₂)
-            else
-              return (.inr (.inr (.inr .ack)), BoundedAuthState.ofAuthState M a₂)
-          else
+          let sync : ProbOracleComp (netSpec (GMWAuthIdealQ n wIn) (GMWAuthIdealR n wOut)) Unit :=
+            if a₂.opened w r && !a₁.opened w r then do
+              gmwSimFlushCorrupt Cset a₁
+              if r ∈ Cset ∨ (gmwPartyOpenWires n wIn wOut C r).all (a₂.opened · r) then do
+                let _ ← queryNet (NetQ := GMWAuthIdealQ n wIn) (NetR := GMWAuthIdealR n wOut)
+                  (.inr (.deliver r))
+                pure ()
+              else pure ()
+            else pure ()
+          do
+            sync
             return (.inr (.inr (.inr .ack)), BoundedAuthState.ofAuthState M a₂)
         | _ =>
           let (rep, a₂) := a₁.onBackdoor bq
@@ -1257,6 +1259,8 @@ theorem maliciousGMWAuthSim_polyBounded (n wIn wOut : ℕ)
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
       | deliverOpen w r =>
         dsimp only
+        refine (OracleComp.IsCostBounded.bind ?_ (fun _ =>
+          OracleComp.IsCostBounded.pure _ 0)).mono (by omega : (n + 1) + 0 ≤ n + 1)
         set a₁ := gmwSimSyncHonest C Cset st.submitted b.toAuthState
         by_cases hflp : ((a₁.onBackdoor (.deliverOpen w r)).2.opened w r && !a₁.opened w r) = true
         · rw [ite_eq_left hflp]
@@ -1920,7 +1924,7 @@ theorem runFrom_gmwPollSFEStatus {n wIn wOut : ℕ}
 
 /-- Flushing corrupted inputs from `a` into `fsfe` populates every corrupted party in `L` that has
 not yet submitted. -/
-theorem runFrom_gmwSimFlushCorruptAux {n wIn wOut : ℕ}
+private theorem runFrom_gmwSimFlushCorruptAux {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n))
     (a : AuthGMWState n) (L : List (Fin n)) (sfe : SFEState n (BitString wIn)) :
     (corruptRouter Cset ((fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol κ Cset)).runFrom
@@ -2018,6 +2022,15 @@ theorem gmwFlushedState_inputs_honest {n wIn : ℕ} (Cset : Finset (Fin n)) (a :
   dsimp only [gmwFlushedState]
   cases sfe.inputs h <;> simp [hh]
 
+/-- `gmwFlushedState` preserves an already-submitted corrupted party's ideal input and otherwise
+fills it from `a`'s committed input wire values. -/
+theorem gmwFlushedState_inputs_corrupt {n wIn : ℕ} (Cset : Finset (Fin n)) (a : AuthGMWState n)
+    (sfe : SFEState n (BitString wIn)) {c : Fin n} (hc : c ∈ Cset) :
+    (gmwFlushedState Cset a sfe).inputs c =
+      (sfe.inputs c).or (some (fun k => (a.inputVal (gmwInputWire n wIn c k) c).getD false)) := by
+  dsimp only [gmwFlushedState]
+  cases sfe.inputs c <;> simp [hc]
+
 /-- If every honest party has submitted, `gmwFlushedState` has all parties submitted. -/
 theorem gmwFlushedState_allSubmitted {n wIn : ℕ} (Cset : Finset (Fin n)) (a : AuthGMWState n)
     (sfe : SFEState n (BitString wIn))
@@ -2026,7 +2039,8 @@ theorem gmwFlushedState_allSubmitted {n wIn : ℕ} (Cset : Finset (Fin n)) (a : 
   simp only [SFEState.allSubmitted, decide_eq_true_eq]
   intro i
   by_cases hi : i ∈ Cset
-  · cases h : sfe.inputs i <;> simp [gmwFlushedState, h, hi]
+  · rw [gmwFlushedState_inputs_corrupt Cset a sfe hi]
+    cases sfe.inputs i <;> rfl
   · rw [gmwFlushedState_inputs_honest Cset a sfe hi]
     exact hhon i hi
 

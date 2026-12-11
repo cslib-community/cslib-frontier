@@ -7,38 +7,36 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
-# Total decoding of fixed-length finite functions
+# Total decoding of canonical-order fixed-length finite functions
 
-Encodes and totally decodes fixed-length tuples `Fin k → α` recursively by splitting off the head
-entry via `Fin.consEquiv` and pairing it with the tail via `encProd` / `Decoder.pair`.
+Totally decodes fixed-length tuples `Fin k → α` encoded by `Turing.MultiTapeTM.encFinFn`
+recursively by splitting off the head entry and pairing it with the tail via `Decoder.pair`.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.Decoder.finFnEnc`: recursive framed binary encoding of `Fin k → α`.
-* `Turing.MultiTapeTM.Decoder.finFn`: total polynomial-time decoder retracting `finFnEnc`.
+* `Turing.MultiTapeTM.Decoder.finFn`: total polynomial-time decoder retracting `encFinFn`.
 -/
 
 @[expose] public section
 
 namespace Turing.MultiTapeTM.Decoder
 
-/-- Recursive framed binary encoding of `Fin k → α`, pairing the head entry with the tail via
-`Fin.consEquiv` and `encProd`. -/
-def finFnEnc {α : Type} (enc : α ↪ List Bool) : (k : ℕ) → (Fin k → α) ↪ List Bool
-  | 0 => ⟨fun _ => [], fun _ _ _ => funext fun i => i.elim0⟩
-  | k + 1 =>
-    (Fin.consEquiv (fun _ : Fin (k + 1) => α)).symm.toEmbedding.trans (encProd enc (finFnEnc enc k))
-
-/-- Total polynomial-time decoder for `finFnEnc enc k`. -/
+/-- Total polynomial-time decoder for `encFinFn k enc`. -/
 def finFn {α : Type} {enc : α ↪ List Bool} (D : Decoder enc) :
-    (k : ℕ) → Decoder (finFnEnc enc k)
+    (k : ℕ) → Decoder (encFinFn k enc)
   | 0 => Decoder.unit.map (fun _ => Fin.elim0) (fun _ => ()) (fun _ => funext fun i => i.elim0)
-      (fun _ => rfl)
-  | k + 1 => (D.pair (finFn D k)).mapEquiv (Fin.consEquiv (fun _ : Fin (k + 1) => α)).symm
+      (fun _ => by simp [encFinFn_apply])
+  | k + 1 => (D.pair (finFn D k)).map
+      (fun p => Fin.cons p.1 p.2) (fun v => (v 0, Fin.tail v))
+      (fun v => Fin.cons_self_tail v)
+      (fun p => by
+        rw [encFinFn_apply, List.ofFn_succ, encList_cons, encProd_apply, encFinFn_apply]
+        simp [Fin.cons_zero, Fin.cons_succ])
 
 end Turing.MultiTapeTM.Decoder
 

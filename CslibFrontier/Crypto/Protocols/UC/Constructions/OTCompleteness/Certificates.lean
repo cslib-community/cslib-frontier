@@ -8,18 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.FinFn
 public import CslibFrontier.Crypto.Protocols.UC.Computational
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW
-public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.FinFn
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulation
+import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Certified Word Ports and Strict-PPT Emulation for Malicious `fAuthGMW`-Hybrid GMW
@@ -85,23 +85,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Circuits Cslib.BitString Cslib.Probability Turing.MultiTapeTM
 
-deriving instance Fintype for SFEInput
-deriving instance Fintype for SFEOutput
-deriving instance Fintype for SFEStatus
-deriving instance Fintype for SFEBackdoorReply
-deriving instance Fintype for AuthGMWOutput
-deriving instance Fintype for AuthGMWBackR
-deriving instance Fintype for FinGateOp
-deriving instance Fintype for FinWireOp
-
-private instance (n M : ℕ) : Fintype (BoundedAuthState n M) :=
-  letI : Fintype (Fin M → Option Bool) := inferInstance
-  letI : Fintype (Fin M → Fin n → Option Bool) := inferInstance
-  letI : Fintype (Fin M → Fin n → Option (FinWireOp n M)) := inferInstance
-  letI : Fintype (Fin M → Fin n → Fin n → Bool) := inferInstance
-  letI : Fintype (Fin M → Fin n → Bool) := inferInstance
-  derive_fintype% (BoundedAuthState n M)
-
 public section
 
 /-! ### Private payload equivalences and decoders -/
@@ -122,9 +105,15 @@ private def sfeBackdoorEquiv (n : ℕ) : SFEBackdoor n ≃ Option (Option (Fin n
     | .abort <=> some none
     | .deliver i <=> some (some i)
 
+private def boolFinFnEnc (k : ℕ) : (Fin k → Bool) ↪ List Bool :=
+  encFinFn k encBool
+
+private def boolFinFnDecoder (k : ℕ) : Decoder (boolFinFnEnc k) :=
+  Decoder.finFn Decoder.bool k
+
 private dec_structure sfeStatusEnc sfeStatusDecoder (n : ℕ) : SFEStatus n where
-  submitted : (Decoder.finFn Decoder.bool n),
-  delivered : (Decoder.finFn Decoder.bool n),
+  submitted : (boolFinFnDecoder n),
+  delivered : (boolFinFnDecoder n),
   aborted : Decoder.bool
 
 private def sfeBackdoorReplyEquiv (n : ℕ) : SFEBackdoorReply n ≃ Option (SFEStatus n) :=
@@ -241,8 +230,8 @@ private def authBackQRepDecoder (n : ℕ) [NeZero n] {W : Type} {encW : W ↪ Li
 def gmwPartyPort (n wIn wOut : ℕ) [NeZero n] :
     WordPort (Fin n × SFEInput (BitString wIn)) (Option (SFEOutput (BitString wOut))) :=
   WordPort.party (.ofEquiv
-    (sfeInputEquiv (BitString wIn)) (Decoder.option (Decoder.finFn Decoder.bool wIn))
-    (sfeOutputEquiv (BitString wOut)) (Decoder.option (Decoder.finFn Decoder.bool wOut)))
+    (sfeInputEquiv (BitString wIn)) (Decoder.option (boolFinFnDecoder wIn))
+    (sfeOutputEquiv (BitString wOut)) (Decoder.option (boolFinFnDecoder wOut)))
 
 /-- Certified binary word presentation of the `fsfe` backdoor port
 `SFEBackdoor n → SFEBackdoorReply n`. -/
@@ -277,8 +266,8 @@ def authGMWBackPort (n : ℕ) [NeZero n] :
   WordPort.ofEquiv
     (authBackQEquiv n) (authBackQRepDecoder n Decoder.nat)
     (authBackREquiv n)
-    (Decoder.option (((Decoder.finFn Decoder.bool n).pair (Decoder.bool.pair Decoder.bool)).sum
-      ((Decoder.finFn Decoder.bool n).pair (Decoder.bool.pair Decoder.bool))))
+    (Decoder.option (((boolFinFnDecoder n).pair (Decoder.bool.pair Decoder.bool)).sum
+      ((boolFinFnDecoder n).pair (Decoder.bool.pair Decoder.bool))))
 
 /-- Certified routed real network word port for `maliciousGMWAuthProtocol n wIn wOut C`, matching
 the sum layout of `Computational.outerNetPort`. -/
@@ -301,6 +290,43 @@ private def finWireOpEquiv (n M : ℕ) : FinWireOp n M ≃ WireOpRep n (Fin M) w
   invFun | .inl o => .input o | .inr op => .gate ((finGateOpEquiv M).symm op)
   left_inv | .input _ => rfl | .gate _ => by simp
   right_inv | .inl _ => rfl | .inr _ => by simp
+
+private instance {α : Type} [Fintype α] : Fintype (SFEInput α) :=
+  Fintype.ofEquiv _ (sfeInputEquiv α).symm
+
+private instance {α : Type} [Fintype α] : Fintype (SFEOutput α) :=
+  Fintype.ofEquiv _ (sfeOutputEquiv α).symm
+
+private instance (n : ℕ) : Fintype (SFEStatus n) :=
+  Fintype.ofEquiv ((Fin n → Bool) × (Fin n → Bool) × Bool)
+    (port_equiv% ((Fin n → Bool) × (Fin n → Bool) × Bool ≃ SFEStatus n)
+      | (s, d, a) <=> ⟨s, d, a⟩)
+
+private instance (n : ℕ) : Fintype (SFEBackdoorReply n) :=
+  Fintype.ofEquiv _ (sfeBackdoorReplyEquiv n).symm
+
+private instance : Fintype AuthGMWOutput :=
+  Fintype.ofEquiv _ authOutputEquiv.symm
+
+private instance (n : ℕ) : Fintype (AuthGMWBackR n) :=
+  Fintype.ofEquiv _ (authBackREquiv n).symm
+
+private instance (M : ℕ) : Fintype (FinGateOp M) :=
+  Fintype.ofEquiv _ (finGateOpEquiv M).symm
+
+private instance (n M : ℕ) : Fintype (FinWireOp n M) :=
+  Fintype.ofEquiv _ (finWireOpEquiv n M).symm
+
+private instance (n M : ℕ) : Fintype (BoundedAuthState n M) :=
+  Fintype.ofEquiv
+    ((Fin M → Option Bool) × (Fin M → Fin n → Option Bool) ×
+      (Fin M → Fin n → Option (FinWireOp n M)) × (Fin M → Fin n → Fin n → Bool) ×
+      (Fin M → Fin n → Bool) × Bool)
+    (port_equiv%
+      (((Fin M → Option Bool) × (Fin M → Fin n → Option Bool) ×
+        (Fin M → Fin n → Option (FinWireOp n M)) × (Fin M → Fin n → Fin n → Bool) ×
+        (Fin M → Fin n → Bool) × Bool) ≃ BoundedAuthState n M)
+      | (w, iv, wc, ov, op, ab) <=> ⟨w, iv, wc, ov, op, ab⟩)
 
 private dec_structure boundedAuthEnc boundedAuthDecoder (n1 : ℕ) (m1 : ℕ) :
     BoundedAuthState (n1 + 1) (m1 + 1) where
@@ -730,6 +756,7 @@ private theorem noCoins_simStep {n wIn wOut : ℕ}
       | abort => exact (noCoins_queryNet _).bind fun _ => .pure _
       | deliverOpen w r =>
         dsimp only
+        refine OracleComp.QueriesSatisfy.bind ?_ (fun _ => .pure _)
         let aS₁ := gmwSimSyncHonest C Cset st.submitted b.toAuthState
         by_cases hflip :
             ((aS₁.onBackdoor (.deliverOpen w r)).2.opened w r && !aS₁.opened w r) = true
