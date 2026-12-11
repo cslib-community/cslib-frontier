@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Analysis.Calculus.MeanValue
+public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import Mathlib.Analysis.Calculus.Deriv.Mul
+import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Measure.Haar.Unique
 import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
 import Mathlib.Tactic.FieldSimp
@@ -60,13 +61,9 @@ theorem measurableSet_planarRectSet_quad (b1 b2 rb vx vy : ℝ) :
   exact (measurableSet_lt h1 h2).inter (measurableSet_lt h3 h4)
 
 theorem measurableSet_planarRectSet (b1 b2 rb vx vy ξ η : ℝ) :
-    MeasurableSet (planarRectSet b1 b2 rb vx vy ξ η) := by
-  dsimp [planarRectSet]
-  have h1 : Measurable fun p : ℝ × ℝ => |p.1| := by fun_prop
-  have h2 : Measurable fun p : ℝ × ℝ => |ξ - b1 * rb * p.1 + b1 * vx * p.2| := by fun_prop
-  have h3 : Measurable fun p : ℝ × ℝ => |p.2| := by fun_prop
-  have h4 : Measurable fun p : ℝ × ℝ => |η + b2 * vy * p.1 - b2 * rb * p.2| := by fun_prop
-  exact (measurableSet_lt h1 h2).inter (measurableSet_lt h3 h4)
+    MeasurableSet (planarRectSet b1 b2 rb vx vy ξ η) :=
+  (measurableSet_planarRectSet_quad b1 b2 rb vx vy).preimage
+    (measurable_id.prodMk (measurable_const (a := (ξ, η))))
 
 private theorem volume_between_linear_le {U₀ U₁ α₀ β₀ α₁ β₁ : ℝ} (hU : U₀ ≤ U₁)
     (hlin : ∀ u, U₀ ≤ u → u < U₁ → α₀ + β₀ * u ≤ α₁ + β₁ * u) :
@@ -135,21 +132,29 @@ private theorem volume_between_linear_swap_le {V₀ V₁ α₀ β₀ α₁ β₁
   exact volume_between_linear_le hV hlin
 
 private theorem volume_origin_triangle_le {m00 m01 A u_star v_star : ℝ}
-    (hm00 : 0 < m00) (hA_nn : 0 ≤ A) (hv_pos : 0 < v_star)
+    (hm00 : 0 < m00) (hA_nn : 0 ≤ A) (hv_nn : 0 ≤ v_star) (huv : 0 < v_star ∨ 0 < u_star)
     (hA : m00 * u_star + m01 * v_star = A) :
     volume {p : ℝ × ℝ | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
         u_star * p.2 ≤ v_star * p.1 ∧ m00 * p.1 + m01 * p.2 < A} ≤
       ENNReal.ofReal (A * v_star / (2 * m00)) := by
+  rcases eq_or_lt_of_le hv_nn with rfl | hv_pos
+  · have hu_pos : 0 < u_star := huv.resolve_left (lt_irrefl 0)
+    have hsub : {p : ℝ × ℝ | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
+          u_star * p.2 ≤ 0 * p.1 ∧ m00 * p.1 + m01 * p.2 < A} ⊆ univ ×ˢ ({0} : Set ℝ) := by
+      rintro p ⟨_, hp2, hdiag, _⟩
+      exact ⟨trivial,
+        le_antisymm (nonpos_of_mul_nonpos_right (by linarith only [hdiag]) hu_pos) hp2⟩
+    refine (measure_mono hsub).trans ?_
+    rw [Measure.volume_eq_prod, Measure.prod_prod, Real.volume_singleton, mul_zero]
+    exact bot_le
   rcases eq_or_lt_of_le hA_nn with rfl | hA_pos
   · have hemp : {p : ℝ × ℝ | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
         u_star * p.2 ≤ v_star * p.1 ∧ m00 * p.1 + m01 * p.2 < 0} = ∅ := by
       ext p; simp only [mem_ofPred_eq, mem_empty_iff_false, iff_false]
-      rintro ⟨hp1, hp2, hdiag, hlt⟩
-      have h1 : m00 * (u_star * p.2) ≤ m00 * (v_star * p.1) :=
-        mul_le_mul_of_nonneg_left hdiag hm00.le
-      have h2 : v_star * (m00 * p.1 + m01 * p.2) < 0 :=
-        mul_neg_of_pos_of_neg hv_pos hlt
-      nlinarith
+      rintro ⟨_, hp2, hdiag, hlt⟩
+      have h1 := mul_le_mul_of_nonneg_left hdiag hm00.le
+      have h2 := mul_neg_of_pos_of_neg hv_pos hlt
+      nlinarith only [h1, h2, hA, hp2]
     rw [hemp, measure_empty]; simp
   · have hsub : {p : ℝ × ℝ | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
         u_star * p.2 ≤ v_star * p.1 ∧ m00 * p.1 + m01 * p.2 < A} ⊆
@@ -157,24 +162,22 @@ private theorem volume_origin_triangle_le {m00 m01 A u_star v_star : ℝ}
           0 + u_star / v_star * p.2 ≤ p.1 ∧ p.1 < A / m00 + (-m01 / m00) * p.2} := by
       rintro p ⟨_, hp2, hdiag, hlt⟩
       have hp2_lt : p.2 < v_star := by
-        have h1 : m00 * (u_star * p.2) ≤ m00 * (v_star * p.1) :=
-          mul_le_mul_of_nonneg_left hdiag hm00.le
-        have h2 : v_star * (m00 * p.1 + m01 * p.2) < v_star * A :=
-          mul_lt_mul_of_pos_left hlt hv_pos
-        have h3 : A * p.2 < A * v_star := by nlinarith
-        exact lt_of_mul_lt_mul_left h3 hA_pos.le
+        have h1 := mul_le_mul_of_nonneg_left hdiag hm00.le
+        have h2 := mul_lt_mul_of_pos_left hlt hv_pos
+        have h3 : (m00 * u_star + m01 * v_star) * p.2 < A * v_star := by linarith only [h1, h2]
+        exact lt_of_mul_lt_mul_left (hA ▸ h3) hA_pos.le
       refine ⟨hp2, hp2_lt, ?_, ?_⟩
-      · rw [zero_add, div_mul_eq_mul_div, div_le_iff₀ hv_pos]; linarith
+      · rw [zero_add, div_mul_eq_mul_div, div_le_iff₀ hv_pos]; linarith only [hdiag]
       · rw [show A / m00 + -m01 / m00 * p.2 = (A - m01 * p.2) / m00 by ring, lt_div_iff₀ hm00]
-        linarith
+        linarith only [hlt]
     refine (measure_mono hsub).trans ((volume_between_linear_swap_le hv_pos.le ?_).trans_eq ?_)
     · intro v _ hv1
       have hid : A / m00 + -m01 / m00 * v - (0 + u_star / v_star * v) =
           A * (v_star - v) / (m00 * v_star) := by
         rw [← hA]; field_simp [hm00.ne', hv_pos.ne']; ring
       have hpos : 0 ≤ A * (v_star - v) / (m00 * v_star) :=
-        div_nonneg (mul_nonneg hA_pos.le (by linarith)) (by positivity)
-      linarith
+        div_nonneg (mul_nonneg hA_pos.le (by linarith only [hv1])) (mul_pos hm00 hv_pos).le
+      linarith only [hid, hpos]
     · congr 1
       rw [← hA]; field_simp [hm00.ne', hv_pos.ne']; ring
 
@@ -191,65 +194,49 @@ private theorem volume_quad_shoelace_le {m00 m01 m10 m11 A B : ℝ}
   set dM := m00 * m11 - m01 * m10
   set u_s := (m11 * A - m01 * B) / dM
   set v_s := (m00 * B - m10 * A) / dM
-  have hdM_ne : m00 * m11 - m01 * m10 ≠ 0 := hdM.ne'
-  have hdM_ne2 : m11 * m00 - m10 * m01 ≠ 0 := by linarith
   have hcram1 : m00 * u_s + m01 * v_s = A := by
-    dsimp [u_s, v_s, dM]; field_simp [hdM_ne]; ring
+    dsimp only [u_s, v_s]; field_simp [hdM.ne']; dsimp only [dM]; ring
   have hcram2 : m11 * v_s + m10 * u_s = B := by
-    dsimp [u_s, v_s, dM]; field_simp [hdM_ne2]; ring
+    dsimp only [u_s, v_s]; field_simp [hdM.ne']; dsimp only [dM]; ring
   have hshoelace : A * v_s / (2 * m00) + B * u_s / (2 * m11) =
       A * B / dM - m10 * A ^ 2 / (2 * m00 * dM) - m01 * B ^ 2 / (2 * m11 * dM) := by
-    dsimp [u_s, v_s]; field_simp [hm00.ne', hm11.ne', hdM.ne']; ring
+    dsimp only [u_s, v_s]; field_simp [hm00.ne', hm11.ne', hdM.ne']; ring
   let M : Set (ℝ × ℝ) := {p | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
     m00 * p.1 + m01 * p.2 < A ∧ m10 * p.1 + m11 * p.2 < B}
   change volume M ≤ _
-  rcases eq_or_lt_of_le hv_nn with hv0 | hv_pos
-  · rcases eq_or_lt_of_le hu_nn with hu0 | hu_pos
-    · have hA0 : A = 0 := by rw [← hcram1, ← hu0, ← hv0]; ring
-      have hB0 : B = 0 := by rw [← hcram2, ← hu0, ← hv0]; ring
-      have hemp : M = ∅ := by
-        ext p; simp only [M, mem_ofPred_eq, mem_empty_iff_false, iff_false]
-        rintro ⟨hp1, hp2, h1, h2⟩
-        rw [hA0] at h1; rw [hB0] at h2
-        rcases le_or_gt 0 m01 with hm01 | hm01
-        · nlinarith
-        · have : (m00 * m11 - m01 * m10) * p.1 < 0 := by nlinarith
-          nlinarith [show 0 < m00 * m11 - m01 * m10 from hdM]
-      rw [hemp, measure_empty]; simp
-    · have hsub : M ⊆ Prod.swap ⁻¹' {q : ℝ × ℝ | 0 ≤ q.1 ∧ 0 ≤ q.2 ∧
-          v_s * q.2 ≤ u_s * q.1 ∧ m11 * q.1 + m10 * q.2 < B} := by
-        rintro p ⟨hp1, hp2, _, h2⟩
-        refine ⟨hp2, hp1, ?_, by change m11 * p.2 + m10 * p.1 < B; linarith⟩
-        change v_s * p.1 ≤ u_s * p.2
-        rw [← hv0, zero_mul]; exact mul_nonneg hu_pos.le hp2
-      refine (measure_mono hsub).trans ?_
-      rw [volume_preimage_swap]
-      refine (volume_origin_triangle_le hm11 hB hu_pos hcram2).trans_eq ?_
-      rw [← hshoelace, ← hv0, mul_zero, zero_div, zero_add]
-  · rcases eq_or_lt_of_le hu_nn with hu0 | hu_pos
-    · have hsub : M ⊆ {p : ℝ × ℝ | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
-          u_s * p.2 ≤ v_s * p.1 ∧ m00 * p.1 + m01 * p.2 < A} := by
-        rintro p ⟨hp1, hp2, h1, _⟩
-        refine ⟨hp1, hp2, ?_, h1⟩
-        rw [← hu0, zero_mul]; exact mul_nonneg hv_pos.le hp1
-      refine (measure_mono hsub).trans
-        ((volume_origin_triangle_le hm00 hA hv_pos hcram1).trans_eq ?_)
-      rw [← hshoelace, ← hu0, mul_zero, zero_div, add_zero]
-    · let T₁ : Set (ℝ × ℝ) := {p | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
-        u_s * p.2 ≤ v_s * p.1 ∧ m00 * p.1 + m01 * p.2 < A}
-      let T₂ : Set (ℝ × ℝ) := Prod.swap ⁻¹' {q | 0 ≤ q.1 ∧ 0 ≤ q.2 ∧
-        v_s * q.2 ≤ u_s * q.1 ∧ m11 * q.1 + m10 * q.2 < B}
-      have hsub : M ⊆ T₁ ∪ T₂ := fun p ⟨hp1, hp2, h1, h2⟩ => by
-        rcases le_total (u_s * p.2) (v_s * p.1) with hle | hle
-        · exact Or.inl ⟨hp1, hp2, hle, h1⟩
-        · exact Or.inr ⟨hp2, hp1, hle, by change m11 * p.2 + m10 * p.1 < B; linarith⟩
-      have hvT₁ := volume_origin_triangle_le hm00 hA hv_pos hcram1
-      have hvT₂ : volume T₂ ≤ ENNReal.ofReal (B * u_s / (2 * m11)) := by
-        dsimp only [T₂]; rw [volume_preimage_swap]
-        exact volume_origin_triangle_le hm11 hB hu_pos hcram2
-      refine (measure_mono hsub).trans ((measure_union_le T₁ T₂).trans ?_)
-      refine (add_le_add hvT₁ hvT₂).trans_eq ?_
-      rw [← ENNReal.ofReal_add (by positivity) (by positivity), hshoelace]
+  by_cases h0 : u_s = 0 ∧ v_s = 0
+  · have hA0 : A = 0 := by rw [← hcram1, h0.1, h0.2]; ring
+    have hB0 : B = 0 := by rw [← hcram2, h0.1, h0.2]; ring
+    have hemp : M = ∅ := by
+      ext p; simp only [M, mem_ofPred_eq, mem_empty_iff_false, iff_false]
+      rintro ⟨hp1, hp2, h1, h2⟩
+      rw [hA0] at h1; rw [hB0] at h2
+      rcases le_or_gt 0 m01 with hm01 | hm01
+      · nlinarith only [hm00, hp1, hp2, hm01, h1]
+      · have hmul : (m00 * m11 - m01 * m10) * p.1 < 0 := by
+          nlinarith only [hm11, hm01, h1, h2]
+        nlinarith only [hdM, hp1, hmul]
+    rw [hemp, measure_empty]; simp
+  · have huv : 0 < v_s ∨ 0 < u_s := by
+      rcases eq_or_lt_of_le hv_nn with hv0 | hv_pos
+      · exact Or.inr (lt_of_le_of_ne hu_nn fun hu0 => h0 ⟨hu0.symm, hv0.symm⟩)
+      · exact Or.inl hv_pos
+    let T₁ : Set (ℝ × ℝ) := {p | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
+      u_s * p.2 ≤ v_s * p.1 ∧ m00 * p.1 + m01 * p.2 < A}
+    let T₂ : Set (ℝ × ℝ) := Prod.swap ⁻¹' {q | 0 ≤ q.1 ∧ 0 ≤ q.2 ∧
+      v_s * q.2 ≤ u_s * q.1 ∧ m11 * q.1 + m10 * q.2 < B}
+    have hsub : M ⊆ T₁ ∪ T₂ := fun p ⟨hp1, hp2, h1, h2⟩ => by
+      rcases le_total (u_s * p.2) (v_s * p.1) with hle | hle
+      · exact Or.inl ⟨hp1, hp2, hle, h1⟩
+      · exact Or.inr ⟨hp2, hp1, hle, by change m11 * p.2 + m10 * p.1 < B; linarith only [h2]⟩
+    have hvT₁ := volume_origin_triangle_le hm00 hA hv_nn huv hcram1
+    have hvT₂ : volume T₂ ≤ ENNReal.ofReal (B * u_s / (2 * m11)) := by
+      dsimp only [T₂]; rw [volume_preimage_swap]
+      exact volume_origin_triangle_le hm11 hB hu_nn huv.symm hcram2
+    refine (measure_mono hsub).trans ((measure_union_le T₁ T₂).trans ?_)
+    refine (add_le_add hvT₁ hvT₂).trans_eq ?_
+    rw [← ENNReal.ofReal_add (div_nonneg (mul_nonneg hA hv_nn) (by linarith only [hm00]))
+      (div_nonneg (mul_nonneg hB hu_nn) (by linarith only [hm11])), hshoelace]
 
 private def quadrantRectSet (m00 m00p m01 m10 m11 m11p A B : ℝ) : Set (ℝ × ℝ) :=
   {p | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
@@ -292,9 +279,16 @@ private def mixedRegion (a b c d A B : ℝ) : Set (ℝ × ℝ) :=
 
 private theorem volume_mixedRegion_le {a b c d A B : ℝ}
     (ha : 0 < a) (hd : 0 < d) (hdet : 0 < a * d + b * c) (hA : 0 ≤ A) (hB : 0 ≤ B) :
-    volume (mixedRegion a b c d A B) ≤ ENNReal.ofReal (if 0 < c then
+    let v := if 0 < c then
       if 0 ≤ b then c * A ^ 2 / (2 * d * a ^ 2)
-      else c * d * A ^ 2 / (2 * (a * d + b * c) ^ 2) else 0) := by
+      else c * d * A ^ 2 / (2 * (a * d + b * c) ^ 2) else 0
+    volume (mixedRegion a b c d A B) ≤ ENNReal.ofReal v ∧ 0 ≤ v := by
+  intro v
+  have hnn : 0 ≤ v := by
+    dsimp only [v]
+    split_ifs <;> positivity
+  refine ⟨?_, hnn⟩
+  dsimp only [v]
   by_cases hc : 0 < c
   · simp only [hc, ↓reduceIte]
     have triangle {U : ℝ} (hU : 0 ≤ U) (hcut : ∀ p ∈ mixedRegion a b c d A B, p.1 < U) :
@@ -315,17 +309,17 @@ private theorem volume_mixedRegion_le {a b c d A B : ℝ}
     · simp only [hb, ↓reduceIte]
       refine (triangle (div_nonneg hA ha.le) ?_).trans_eq ?_
       · rintro p ⟨_, hp2, h1, _⟩
-        exact (lt_div_iff₀ ha).mpr (by nlinarith)
+        exact (lt_div_iff₀ ha).mpr (by nlinarith only [hb, hp2, h1])
       · congr 1; field_simp [ha.ne', hd.ne']
     · simp only [hb, ↓reduceIte]
       refine (triangle (div_nonneg (mul_nonneg hd.le hA) hdet.le) ?_).trans_eq ?_
       · rintro p ⟨_, _, h1, h2⟩
-        exact (lt_div_iff₀ hdet).mpr (by nlinarith [not_le.mp hb])
+        exact (lt_div_iff₀ hdet).mpr (by nlinarith only [hd, h1, h2, hB, not_le.mp hb])
       · congr 1; field_simp [hd.ne', hdet.ne']
   · simp only [hc, ↓reduceIte]
     have hemp : mixedRegion a b c d A B = ∅ := by
       ext p; simp only [mixedRegion, mem_ofPred_eq, mem_empty_iff_false, iff_false]
-      rintro ⟨hp1, hp2, _, h2⟩; nlinarith [not_lt.mp hc]
+      rintro ⟨hp1, hp2, _, h2⟩; nlinarith only [hd, hB, hp1, hp2, h2, not_lt.mp hc]
     rw [hemp, measure_empty, ENNReal.ofReal_zero]
 
 private theorem volume_quad_half_triangle_le {a b c d A B : ℝ}
@@ -335,7 +329,7 @@ private theorem volume_quad_half_triangle_le {a b c d A B : ℝ}
   have hsub : {p : ℝ × ℝ | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧ a * p.1 + b * p.2 < A ∧ c * p.1 + d * p.2 < B} ⊆
       {p | 0 ≤ p.1 ∧ p.1 < A / a ∧ 0 + 0 * p.1 ≤ p.2 ∧ p.2 < B / d + (-c / d) * p.1} := by
     rintro p ⟨hp1, hp2, h1, h2⟩
-    refine ⟨hp1, (lt_div_iff₀ ha).mpr (by nlinarith), by linarith, ?_⟩
+    refine ⟨hp1, (lt_div_iff₀ ha).mpr (by nlinarith only [hb, hp2, h1]), by linarith, ?_⟩
     rw [show B / d + -c / d * p.1 = (B - c * p.1) / d by ring, lt_div_iff₀ hd]
     linarith
   refine (measure_mono hsub).trans
@@ -351,7 +345,8 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
     (hdN2 : 0 < m00 * m11p + m01 * m10) (hdN1 : 0 < m00p * m11 + m01 * m10)
     (hdNN : 0 < m00p * m11p - m01 * m10) (hA : 0 ≤ A) (hB : 0 ≤ B) :
     volume (quadrantRectSet m00 m00p m01 m10 m11 m11p A B) ≤
-      ENNReal.ofReal (quadOutTerm m00 m00p m01 m10 m11 m11p A B) := by
+      ENNReal.ofReal (quadOutTerm m00 m00p m01 m10 m11 m11p A B) ∧
+    0 ≤ quadOutTerm m00 m00p m01 m10 m11 m11p A B := by
   let MM : Set (ℝ × ℝ) := {p | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧
     m00 * p.1 + m01 * p.2 < A ∧ m10 * p.1 + m11 * p.2 < B}
   let MN := mixedRegion m00 m01 m10 m11p A B
@@ -365,9 +360,10 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
       exact ⟨hp2, hp1, by linarith, by linarith⟩
     · exfalso
       have hp10 : 0 < m01 := by
-        by_contra hc; have : m01 ≤ 0 := not_lt.mp hc; nlinarith
-      have : (m00p * m11p - m01 * m10) * p.1 + m11p * A + m01 * B < 0 := by nlinarith
-      nlinarith
+        by_contra hc; have : m01 ≤ 0 := not_lt.mp hc; nlinarith only [hm00p, hp1, hp2, hA, this, h1]
+      have : (m00p * m11p - m01 * m10) * p.1 + m11p * A + m01 * B < 0 := by
+        nlinarith only [hm11p, hp10, h1, h2]
+      nlinarith only [hdNN, hm11p, hp10, hp1, hA, hB, this]
   let vMM : ℝ :=
     if 0 ≤ m01 ∧ 0 ≤ m10 then A * B / (m00 * m11)
     else if 0 ≤ m01 ∧ m10 < 0 then
@@ -384,8 +380,8 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
     · simp only [hm01, hm10, and_self, ↓reduceIte]
       have hsub : MM ⊆ {p | 0 ≤ p.1 ∧ p.1 < A / m00 ∧ 0 + 0 * p.1 ≤ p.2 ∧
           p.2 < B / m11 + 0 * p.1} := fun p ⟨hp1, hp2, h1, h2⟩ =>
-        ⟨hp1, (lt_div_iff₀ hm00).mpr (by nlinarith), by linarith,
-          by rw [zero_mul, add_zero, lt_div_iff₀ hm11]; nlinarith⟩
+        ⟨hp1, (lt_div_iff₀ hm00).mpr (by nlinarith only [hm01, hp2, h1]), by linarith,
+          by rw [zero_mul, add_zero, lt_div_iff₀ hm11]; nlinarith only [hm10, hp1, h2]⟩
       refine ⟨(measure_mono hsub).trans
         ((volume_between_linear_le (div_nonneg hA hm00.le) fun _ _ _ => ?_).trans_eq ?_),
         by positivity⟩
@@ -408,31 +404,26 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
       have hnm01 : 0 ≤ -m01 := by linarith
       have hnm10 : 0 ≤ -m10 := by linarith
       have hu_nn : 0 ≤ (m11 * A - m01 * B) / (m00 * m11 - m01 * m10) :=
-        div_nonneg (by nlinarith) hdM.le
+        div_nonneg (by nlinarith only [hm11, hA, hm01, hB]) hdM.le
       have hv_nn : 0 ≤ (m00 * B - m10 * A) / (m00 * m11 - m01 * m10) :=
-        div_nonneg (by nlinarith) hdM.le
+        div_nonneg (by nlinarith only [hm00, hB, hm10, hA]) hdM.le
       exact ⟨(volume_quad_shoelace_le hm00 hm11 hdM hA hB hu_nn hv_nn).trans_eq
         (by congr 1; ring), by positivity⟩
-  have hvMN := volume_mixedRegion_le hm00 hm11p hdN2 hA hB
-  have hvNM : volume NM ≤ ENNReal.ofReal (if 0 < m01 then
+  obtain ⟨hvMN, hnn2⟩ := volume_mixedRegion_le hm00 hm11p hdN2 hA hB
+  obtain ⟨hvNM, hnn3⟩ : volume NM ≤ ENNReal.ofReal (if 0 < m01 then
       if 0 ≤ m10 then m01 * B ^ 2 / (2 * m00p * m11 ^ 2)
-      else m01 * m00p * B ^ 2 / (2 * (m00p * m11 + m01 * m10) ^ 2) else 0) := by
+      else m01 * m00p * B ^ 2 / (2 * (m00p * m11 + m01 * m10) ^ 2) else 0) ∧
+      0 ≤ (if 0 < m01 then
+        if 0 ≤ m10 then m01 * B ^ 2 / (2 * m00p * m11 ^ 2)
+        else m01 * m00p * B ^ 2 / (2 * (m00p * m11 + m01 * m10) ^ 2) else 0) := by
     dsimp only [NM]
     rw [volume_preimage_swap]
     simpa only [mul_comm m11 m00p, mul_comm m10 m01] using
       volume_mixedRegion_le hm11 hm00p (b := m10) (c := m01) (by linarith) hB hA
-  have hnn2 : 0 ≤ (if 0 < m10 then
-      if 0 ≤ m01 then m10 * A ^ 2 / (2 * m11p * m00 ^ 2)
-      else m10 * m11p * A ^ 2 / (2 * (m00 * m11p + m01 * m10) ^ 2)
-    else 0) := by split_ifs <;> positivity
-  have hnn3 : 0 ≤ (if 0 < m01 then
-      if 0 ≤ m10 then m01 * B ^ 2 / (2 * m00p * m11 ^ 2)
-      else m01 * m00p * B ^ 2 / (2 * (m00p * m11 + m01 * m10) ^ 2)
-    else 0) := by split_ifs <;> positivity
-  have hunion : volume ((MM ∪ MN) ∪ NM) ≤ volume MM + volume MN + volume NM :=
-    (measure_union_le (MM ∪ MN) NM).trans (add_le_add (measure_union_le MM MN) le_rfl)
-  refine (measure_mono hcover).trans (hunion.trans ?_)
-  refine (add_le_add (add_le_add hvMM hvMN) hvNM).trans_eq ?_
+  refine ⟨(measure_mono hcover).trans (((measure_union_le (MM ∪ MN) NM).trans
+    (add_le_add (measure_union_le MM MN) le_rfl)).trans
+    ((add_le_add (add_le_add hvMM hvMN) hvNM).trans_eq ?_)),
+    add_nonneg (add_nonneg hnn1 hnn2) hnn3⟩
   unfold quadOutTerm
   rw [← ENNReal.ofReal_add hnn1 hnn2, ← ENNReal.ofReal_add (add_nonneg hnn1 hnn2) hnn3]
 
@@ -646,68 +637,48 @@ private theorem volume_planarRectSet_le_sum_quadrants (b1 bb2 rb vx vy A B : ℝ
         (1 + bb2 * rb) (1 - bb2 * rb) A B) +
       volume (quadrantRectSet (1 - b1 * rb) (1 + b1 * rb) (b1 * vx) (bb2 * vy)
         (1 - bb2 * rb) (1 + bb2 * rb) A B) := by
-  let Qpp := quadrantRectSet (1 + b1 * rb) (1 - b1 * rb) (-b1 * vx) (-bb2 * vy)
-    (1 + bb2 * rb) (1 - bb2 * rb) A B
-  let Qpm := quadrantRectSet (1 + b1 * rb) (1 - b1 * rb) (b1 * vx) (-bb2 * vy)
-    (1 - bb2 * rb) (1 + bb2 * rb) A B
-  let Qmp := quadrantRectSet (1 - b1 * rb) (1 + b1 * rb) (-b1 * vx) (bb2 * vy)
-    (1 + bb2 * rb) (1 - bb2 * rb) A B
-  let Qmm := quadrantRectSet (1 - b1 * rb) (1 + b1 * rb) (b1 * vx) (bb2 * vy)
-    (1 - bb2 * rb) (1 + bb2 * rb) A B
-  let f_pm : ℝ × ℝ → ℝ × ℝ := Prod.map id Neg.neg
-  let f_mp : ℝ × ℝ → ℝ × ℝ := Prod.map Neg.neg id
-  let f_mm : ℝ × ℝ → ℝ × ℝ := Prod.map Neg.neg Neg.neg
+  let Q (s1 s2 : ℝ) := quadrantRectSet (1 + s1 * b1 * rb) (1 - s1 * b1 * rb)
+    (-s2 * b1 * vx) (-s1 * bb2 * vy) (1 + s2 * bb2 * rb) (1 - s2 * bb2 * rb) A B
+  let f (s1 s2 : ℝ) : ℝ × ℝ → ℝ × ℝ := Prod.map (s1 * ·) (s2 * ·)
+  have habs_eq {s z : ℝ} (hs : s = 1 ∨ s = -1) (hz : 0 ≤ s * z) : |z| = s * z := by
+    rcases hs with rfl | rfl
+    · exact (abs_of_nonneg (by linarith only [hz])).trans (one_mul z).symm
+    · exact (abs_of_nonpos (by linarith only [hz])).trans (neg_one_mul z).symm
+  have hmem {s1 s2 x y : ℝ} (hs1 : s1 = 1 ∨ s1 = -1) (hs2 : s2 = 1 ∨ s2 = -1)
+      (hx0 : 0 ≤ s1 * x) (hy0 : 0 ≤ s2 * y) (h : (x, y) ∈ planarRectSet b1 bb2 rb vx vy A B) :
+      f s1 s2 (x, y) ∈ Q s1 s2 := by
+    have hx := lt_abs.mp (habs_eq hs1 hx0 ▸ h.1)
+    have hy := lt_abs.mp (habs_eq hs2 hy0 ▸ h.2)
+    rcases hs1 with rfl | rfl <;> rcases hs2 with rfl | rfl <;>
+      exact ⟨hx0, hy0, hx.imp (fun h => by dsimp [f]; linarith) (fun h => by dsimp [f]; linarith),
+        hy.imp (fun h => by dsimp [f]; linarith) (fun h => by dsimp [f]; linarith)⟩
   have hcover : planarRectSet b1 bb2 rb vx vy A B ⊆
-      ((Qpp ∪ f_pm ⁻¹' Qpm) ∪ f_mp ⁻¹' Qmp) ∪ f_mm ⁻¹' Qmm := by
-    rintro ⟨x, y⟩ ⟨hx, hy⟩
+      ((f 1 1 ⁻¹' Q 1 1 ∪ f 1 (-1) ⁻¹' Q 1 (-1)) ∪ f (-1) 1 ⁻¹' Q (-1) 1) ∪
+        f (-1) (-1) ⁻¹' Q (-1) (-1) := by
+    rintro ⟨x, y⟩ hxy
     rcases le_or_gt 0 x with hx0 | hx0 <;> rcases le_or_gt 0 y with hy0 | hy0
-    · rw [abs_of_nonneg hx0] at hx; rw [abs_of_nonneg hy0] at hy
-      exact Or.inl (Or.inl (Or.inl ⟨hx0, hy0,
-        (lt_abs.mp hx).imp (fun h => by linarith) (fun h => by linarith),
-        (lt_abs.mp hy).imp (fun h => by linarith) (fun h => by linarith)⟩))
-    · rw [abs_of_nonneg hx0] at hx; rw [abs_of_neg hy0] at hy
-      exact Or.inl (Or.inl (Or.inr ⟨hx0, by change 0 ≤ -y; linarith,
-        (lt_abs.mp hx).imp (fun h => by change (1 + b1 * rb) * x + b1 * vx * (-y) < A; linarith)
-          (fun h => by change (1 - b1 * rb) * x - b1 * vx * (-y) < -A; linarith),
-        (lt_abs.mp hy).imp (fun h => by change -bb2 * vy * x + (1 - bb2 * rb) * (-y) < B; linarith)
-          (fun h => by change -(-bb2 * vy) * x + (1 + bb2 * rb) * (-y) < -B; linarith)⟩))
-    · rw [abs_of_neg hx0] at hx; rw [abs_of_nonneg hy0] at hy
-      exact Or.inl (Or.inr ⟨by change 0 ≤ -x; linarith, hy0,
-        (lt_abs.mp hx).imp (fun h => by change (1 - b1 * rb) * (-x) + -b1 * vx * y < A; linarith)
-          (fun h => by change (1 + b1 * rb) * (-x) - -b1 * vx * y < -A; linarith),
-        (lt_abs.mp hy).imp (fun h => by change bb2 * vy * (-x) + (1 + bb2 * rb) * y < B; linarith)
-          (fun h => by change -(bb2 * vy) * (-x) + (1 - bb2 * rb) * y < -B; linarith)⟩)
-    · rw [abs_of_neg hx0] at hx; rw [abs_of_neg hy0] at hy
-      exact Or.inr ⟨by change 0 ≤ -x; linarith, by change 0 ≤ -y; linarith,
-        (lt_abs.mp hx).imp (fun h => by change (1 - b1 * rb) * (-x) + b1 * vx * (-y) < A; linarith)
-          (fun h => by change (1 + b1 * rb) * (-x) - b1 * vx * (-y) < -A; linarith),
-        (lt_abs.mp hy).imp (fun h => by change bb2 * vy * -x + (1 - bb2 * rb) * -y < B; linarith)
-          (fun h => by change -(bb2 * vy) * (-x) + (1 + bb2 * rb) * (-y) < -B; linarith)⟩
-  have hpre {f g : ℝ → ℝ} (hf : MeasurePreserving f volume volume)
-      (hg : MeasurePreserving g volume volume) {S : Set (ℝ × ℝ)} (hS : MeasurableSet S) :
-      volume (Prod.map f g ⁻¹' S) = volume S := by
-    have hmp : MeasurePreserving (Prod.map f g) volume volume := by
-      rw [Measure.volume_eq_prod]; exact hf.prod hg
-    exact hmp.measure_preimage hS.nullMeasurableSet
-  have hv_pm := hpre (MeasurePreserving.id volume) (Measure.measurePreserving_neg volume)
-    (measurableSet_quadrantRectSet (1 + b1 * rb) (1 - b1 * rb) (b1 * vx) (-bb2 * vy)
-      (1 - bb2 * rb) (1 + bb2 * rb) A B)
-  have hv_mp := hpre (Measure.measurePreserving_neg volume) (MeasurePreserving.id volume)
-    (measurableSet_quadrantRectSet (1 - b1 * rb) (1 + b1 * rb) (-b1 * vx) (bb2 * vy)
-      (1 + bb2 * rb) (1 - bb2 * rb) A B)
-  have hv_mm := hpre (Measure.measurePreserving_neg volume) (Measure.measurePreserving_neg volume)
-    (measurableSet_quadrantRectSet (1 - b1 * rb) (1 + b1 * rb) (b1 * vx) (bb2 * vy)
-      (1 - bb2 * rb) (1 + bb2 * rb) A B)
-  refine (measure_mono hcover).trans ?_
-  calc volume (((Qpp ∪ f_pm ⁻¹' Qpm) ∪ f_mp ⁻¹' Qmp) ∪ f_mm ⁻¹' Qmm)
-      ≤ volume ((Qpp ∪ f_pm ⁻¹' Qpm) ∪ f_mp ⁻¹' Qmp) + volume (f_mm ⁻¹' Qmm) :=
-        measure_union_le _ _
-    _ ≤ volume (Qpp ∪ f_pm ⁻¹' Qpm) + volume (f_mp ⁻¹' Qmp) + volume (f_mm ⁻¹' Qmm) :=
-        add_le_add (measure_union_le _ _) le_rfl
-    _ ≤ volume Qpp + volume (f_pm ⁻¹' Qpm) + volume (f_mp ⁻¹' Qmp) + volume (f_mm ⁻¹' Qmm) :=
-        add_le_add (add_le_add (measure_union_le _ _) le_rfl) le_rfl
-    _ = volume Qpp + volume Qpm + volume Qmp + volume Qmm := by
-        rw [hv_pm, hv_mp, hv_mm]
+    · exact Or.inl (Or.inl (Or.inl (hmem (.inl rfl) (.inl rfl) (by linarith) (by linarith) hxy)))
+    · exact Or.inl (Or.inl (Or.inr (hmem (.inl rfl) (.inr rfl) (by linarith) (by linarith) hxy)))
+    · exact Or.inl (Or.inr (hmem (.inr rfl) (.inl rfl) (by linarith) (by linarith) hxy))
+    · exact Or.inr (hmem (.inr rfl) (.inr rfl) (by linarith) (by linarith) hxy)
+  have hmp_sign {s : ℝ} (hs : s = 1 ∨ s = -1) : MeasurePreserving (s * ·) volume volume := by
+    rcases hs with rfl | rfl
+    · have : (fun x : ℝ => (1 : ℝ) * x) = id := funext one_mul
+      rw [this]; exact MeasurePreserving.id volume
+    · simpa only [neg_one_mul] using Measure.measurePreserving_neg volume
+  have hpre {s1 s2 : ℝ} (hs1 : s1 = 1 ∨ s1 = -1) (hs2 : s2 = 1 ∨ s2 = -1) :
+      volume (f s1 s2 ⁻¹' Q s1 s2) = volume (Q s1 s2) :=
+    (Measure.volume_eq_prod (α := ℝ) (β := ℝ) ▸ (hmp_sign hs1).prod (hmp_sign hs2)).measure_preimage
+      (measurableSet_quadrantRectSet _ _ _ _ _ _ _ _).nullMeasurableSet
+  refine (measure_mono hcover).trans (((measure_union_le _ _).trans
+    (add_le_add ((measure_union_le _ _).trans
+      (add_le_add (measure_union_le _ _) le_rfl)) le_rfl)).trans_eq ?_)
+  rw [hpre (.inl rfl) (.inl rfl), hpre (.inl rfl) (.inr rfl),
+    hpre (.inr rfl) (.inl rfl), hpre (.inr rfl) (.inr rfl)]
+  dsimp only [Q]
+  simp only [one_mul, neg_one_mul, neg_neg,
+    show ∀ x y : ℝ, 1 + -x * y = 1 - x * y from fun _ _ => by ring,
+    show ∀ x y : ℝ, 1 - -x * y = 1 + x * y from fun _ _ => by ring]
 
 private theorem quadOutTerm_swap (m00 m00p m01 m10 m11 m11p A B : ℝ) :
     quadOutTerm m00 m00p m01 m10 m11 m11p A B =
@@ -822,12 +793,11 @@ private theorem quadOutTerm_le_of_nonpos_nonpos {m00 m00p m01 m10 m11 m11p A B D
 
 private theorem quadOut_pos_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
     (hu1_nn : 0 ≤ u1) (hu2_nn : 0 ≤ u2) (hvx : 0 ≤ vx) (hvy : 0 ≤ vy)
-    (_hx1_nn : 0 ≤ x1) (_hx2_nn : 0 ≤ x2) (h1mx1 : 0 < 1 - x1) (_h1px1 : 0 < 1 + x1)
-    (h1mx2 : 0 < 1 - x2) (_h1px2 : 0 < 1 + x2) (hdetM : 0 < detM)
+    (h1mx1 : 0 < 1 - x1) (h1px1 : 0 < 1 + x1)
+    (h1mx2 : 0 < 1 - x2) (h1px2 : 0 < 1 + x2) (hdetM : 0 < detM)
     (hdpp_ge_one : 1 ≤ (1 + x1) * (1 + x2) - P)
     (hx1_def : u1 * rb = x1) (hx2_def : u2 * rb = x2)
-    (hP_def : u1 * u2 * vx * vy = P) (hdet_def : (1 - x1) * (1 - x2) - P = detM)
-    (_hA : 0 ≤ A) (_hB : 0 ≤ B) :
+    (hP_def : u1 * u2 * vx * vy = P) (hdet_def : (1 - x1) * (1 - x2) - P = detM) :
     quadOutTerm (1 + u1 * rb) (1 - u1 * rb) (-u1 * vx) (-u2 * vy)
         (1 + u2 * rb) (1 - u2 * rb) A B ≤
       A * B / ((1 + x1) * (1 + x2) - P) +
@@ -854,7 +824,6 @@ private theorem quadOut_pos_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
   have hnu2v_np : -u2 * vy ≤ 0 := by linarith only [hu2v_nn]
   have hP_nn : 0 ≤ P := by rw [← hP_def]; positivity
   have hdet_le : detM ≤ (1 - x1) * (1 - x2) := by linarith only [hdet_def, hP_nn]
-  have hdet_le_swap : detM ≤ (1 - x2) * (1 - x1) := by linarith only [hdet_le]
   have hdet_pm : detM = (1 - x1) * (1 - x2) + u1 * vx * (-u2 * vy) := by
     rw [← hdet_def, ← hP_def]; ring
   have hdet_mp : detM = (1 - x2) * (1 - x1) + u2 * vy * (-u1 * vx) := by
@@ -862,25 +831,23 @@ private theorem quadOut_pos_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
   have hP_mm : -u1 * vx * (-u2 * vy) = P := by rw [← hP_def]; ring
   rw [hx1_def, hx2_def]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · refine (quadOutTerm_le_of_nonpos_nonpos _h1px1 _h1px2 hnu1v_np hnu2v_np one_pos ?_).trans_eq
-      ?_
-    · rw [hP_mm]; exact hdpp_ge_one
-    · rw [hP_mm]; ring
+  · refine (quadOutTerm_le_of_nonpos_nonpos h1px1 h1px2 hnu1v_np hnu2v_np one_pos
+      (hP_mm.symm ▸ hdpp_ge_one)).trans_eq ?_
+    rw [hP_mm]; ring
   · exact (quadOutTerm_le_of_nonneg_nonpos h1mx1 hu1v_nn hnu2v_np hdetM
       hdet_pm.le hdet_le).trans_eq (by ring)
   · rw [quadOutTerm_swap]
     exact (quadOutTerm_le_of_nonneg_nonpos h1mx2 hu2v_nn hnu1v_np hdetM
-      hdet_mp.le hdet_le_swap).trans_eq (by ring)
+      hdet_mp.le (by linarith only [hdet_le])).trans_eq (by ring)
   · exact (quadOutTerm_le_of_nonneg_nonneg hu1v_nn hu2v_nn).trans_eq (by ring)
 
 private theorem quadOut_neg_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
     (hu1_nn : 0 ≤ u1) (hu2_nn : 0 ≤ u2) (hvx : 0 ≤ vx) (hvy : 0 ≤ vy)
-    (hx1_nn : 0 ≤ x1) (hx2_nn : 0 ≤ x2) (h1mx1 : 0 < 1 - x1) (h1px1 : 0 < 1 + x1)
-    (h1mx2 : 0 < 1 - x2) (h1px2 : 0 < 1 + x2) (hdetM : 0 < detM)
+    (hx1_nn : 0 ≤ x1) (hx2_nn : 0 ≤ x2) (h1mx1 : 0 < 1 - x1)
+    (h1mx2 : 0 < 1 - x2) (hdetM : 0 < detM)
     (hP_le_2x : P ≤ 2 * x1 * x2)
     (hx1_def : u1 * rb = x1) (hx2_def : u2 * rb = x2)
-    (hP_def : u1 * u2 * vx * vy = P) (hdet_def : (1 - x1) * (1 - x2) - P = detM)
-    (_hA : 0 ≤ A) (_hB : 0 ≤ B) :
+    (hP_def : u1 * u2 * vx * vy = P) (hdet_def : (1 - x1) * (1 - x2) - P = detM) :
     quadOutTerm (1 + u1 * rb) (1 - u1 * rb) (-u1 * vx) (-(-u2) * vy)
         (1 + -u2 * rb) (1 - -u2 * rb) A B ≤
       A * B / ((1 + x1) * (1 - x2)) +
@@ -908,31 +875,30 @@ private theorem quadOut_neg_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
   have hnx2_add : 1 + -u2 * rb = 1 - x2 := by rw [← hx2_def]; ring
   have hnx2_sub : 1 - -u2 * rb = 1 + x2 := by rw [← hx2_def]; ring
   have hneg_nu2v : -(-u2) * vy = u2 * vy := by ring
-  have hx1_lt : x1 < 1 := by linarith only [h1mx1]
-  have hx2_lt : x2 < 1 := by linarith only [h1mx2]
-  have hP_rw : u2 * vy * (-u1 * vx) = -P := by rw [← hP_def]; ring
-  have hP_rw2 : u1 * vx * ((-u2) * vy) = -P := by rw [← hP_def]; ring
   have hdet_eq : (1 - x1) * (1 - x2) - -u1 * vx * ((-u2) * vy) = detM := by
     rw [← hdet_def, ← hP_def]; ring
+  have hdiag {a b c d X Y : ℝ} (h1ma : 0 < 1 - a) (h1pa : 0 < 1 + a)
+      (hb_nn : 0 ≤ b) (hc : 0 ≤ c) (hd : d ≤ 0) (hcd : c * d = -P) (hP2 : P ≤ 2 * a * b) :
+      quadOutTerm (1 - a) (1 + a) c d (1 + b) (1 - b) X Y ≤
+        X * Y / ((1 - a) * (1 + b)) + (-d) / 2 * (1 / ((1 - a) ^ 2 * (1 + b))) * X ^ 2 +
+          c / 2 * (1 / (1 + a)) * Y ^ 2 := by
+    have hD1 : 1 + a ≤ (1 + a) * (1 + b) + c * d := by
+      rw [hcd]; nlinarith only [hP2, hb_nn, h1ma]
+    have hD2 : 1 + a ≤ (1 + a) * (1 + b) := by nlinarith only [hb_nn, h1pa]
+    refine (quadOutTerm_le_of_nonneg_nonpos h1pa hc hd h1pa hD1 hD2).trans_eq ?_
+    have heq : (1 + a) / (1 + a) ^ 2 = 1 / (1 + a) := by field_simp [h1pa.ne']
+    rw [heq]; ring
   rw [hx1_def, hnx2_add, hnx2_sub, hneg_nu2v]
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [quadOutTerm_swap]
-    have hD1 : 1 + x2 ≤ (1 + x2) * (1 + x1) + u2 * vy * (-u1 * vx) := by
-      rw [hP_rw]; nlinarith only [hP_le_2x, hx1_nn, hx2_lt, h1mx2]
-    have hD2 : 1 + x2 ≤ (1 + x2) * (1 + x1) := by nlinarith only [hx1_nn, h1px2]
-    refine (quadOutTerm_le_of_nonneg_nonpos h1px2 hu2v_nn hnu1v_np h1px2 hD1 hD2).trans_eq ?_
-    have heq : (1 + x2) / (1 + x2) ^ 2 = 1 / (1 + x2) := by field_simp [h1px2.ne']
-    rw [heq]; ring
+    refine (hdiag h1mx2 (by linarith only [hx2_nn]) hx1_nn hu2v_nn hnu1v_np
+      (by rw [← hP_def]; ring) (by linarith only [hP_le_2x])).trans_eq (by ring)
   · exact (quadOutTerm_le_of_nonneg_nonneg hu1v_nn hu2v_nn).trans_eq (by ring)
   · refine (quadOutTerm_le_of_nonpos_nonpos h1mx1 h1mx2 hnu1v_np hnu2v_np hdetM hdet_eq.ge).trans_eq
       ?_
     rw [hdet_eq]; ring
-  · have hD1 : 1 + x1 ≤ (1 + x1) * (1 + x2) + u1 * vx * ((-u2) * vy) := by
-      rw [hP_rw2]; nlinarith only [hP_le_2x, hx2_nn, hx1_lt, h1mx1]
-    have hD2 : 1 + x1 ≤ (1 + x1) * (1 + x2) := by nlinarith only [hx2_nn, h1px1]
-    refine (quadOutTerm_le_of_nonneg_nonpos h1px1 hu1v_nn hnu2v_np h1px1 hD1 hD2).trans_eq ?_
-    have heq : (1 + x1) / (1 + x1) ^ 2 = 1 / (1 + x1) := by field_simp [h1px1.ne']
-    rw [heq]; ring
+  · refine (hdiag h1mx1 (by linarith only [hx1_nn]) hx2_nn hu1v_nn hnu2v_np
+      (by rw [← hP_def]; ring) hP_le_2x).trans_eq (by ring)
 
 private theorem pairCAB_bounds {x1 x2 P detM : ℝ}
     (hx1_nn : 0 ≤ x1) (hx2_nn : 0 ≤ x2) (h1mx1 : 0 < 1 - x1) (h1px1 : 0 < 1 + x1)
@@ -942,8 +908,8 @@ private theorem pairCAB_bounds {x1 x2 P detM : ℝ}
       1 / ((1 - x1) * (1 + x2)) + 1 / detM = pairCAB x1 x2 P detM ∧
     1 / ((1 + x1) * (1 + x2) - P) + 1 / ((1 + x1) * (1 - x2)) +
       1 / ((1 - x1) * (1 + x2)) + 1 / ((1 - x1) * (1 - x2)) ≤ pairCAB x1 x2 P detM := by
-  have h1mx1_sq : 0 < 1 - x1 ^ 2 := by nlinarith [hx1_nn, h1mx1]
-  have h1mx2_sq : 0 < 1 - x2 ^ 2 := by nlinarith [hx2_nn, h1mx2]
+  have h1mx1_sq : 0 < 1 - x1 ^ 2 := by nlinarith only [hx1_nn, h1mx1]
+  have h1mx2_sq : 0 < 1 - x2 ^ 2 := by nlinarith only [hx2_nn, h1mx2]
   have hcAB_eq : 1 / ((1 + x1) * (1 + x2)) + 1 / ((1 + x1) * (1 - x2)) +
       1 / ((1 - x1) * (1 + x2)) + 1 / detM = pairCAB x1 x2 P detM := by
     unfold pairCAB
@@ -957,7 +923,7 @@ private theorem pairCAB_bounds {x1 x2 P detM : ℝ}
     set b := (1 + x1) * (1 + x2)
     have ha : 0 < a := mul_pos h1mx1 h1mx2
     have hb : 0 < b := mul_pos h1px1 h1px2
-    have hab : a ≤ b := by dsimp [a, b]; nlinarith [hx1_nn, hx2_nn]
+    have hab : a ≤ b := by dsimp only [a, b]; nlinarith only [hx1_nn, hx2_nn]
     have h1 : 1 / (b - P) - 1 / b = P / (b * (b - P)) := by
       field_simp [hb.ne', hdpp_pos.ne']; ring
     have ha_sub : a - P = detM := hdet_def
@@ -984,31 +950,33 @@ private theorem volume_planarRectSet_le_of_quad_bounds {b1 b2 rb vx vy A B q1 q2
     (hq3 : quadOutTerm (1 - b1 * rb) (1 + b1 * rb) (-b1 * vx) (b2 * vy)
         (1 + b2 * rb) (1 - b2 * rb) A B ≤ q3)
     (hq4 : quadOutTerm (1 - b1 * rb) (1 + b1 * rb) (b1 * vx) (b2 * vy)
-        (1 - b2 * rb) (1 + b2 * rb) A B ≤ q4)
-    (hn1 : 0 ≤ q1) (hn2 : 0 ≤ q2) (hn3 : 0 ≤ q3) (hn4 : 0 ≤ q4) :
+        (1 - b2 * rb) (1 + b2 * rb) A B ≤ q4) :
     volume (planarRectSet b1 b2 rb vx vy A B) ≤ ENNReal.ofReal (q1 + q2 + q3 + q4) := by
   have hp1 : -b1 * vx * (-b2 * vy) = b1 * b2 * vx * vy := by ring
   have hp2 : b1 * vx * (-b2 * vy) = -(b1 * b2 * vx * vy) := by ring
   have hp3 : -b1 * vx * (b2 * vy) = -(b1 * b2 * vx * vy) := by ring
   have hp4 : b1 * vx * (b2 * vy) = b1 * b2 * vx * vy := by ring
   refine (volume_planarRectSet_le_sum_quadrants b1 b2 rb vx vy A B).trans ?_
-  have h1 := (volume_quadrantRectSet_le_out (-b1 * vx) (-b2 * vy) h1pb1 h1mb1 h1pb2 h1mb2
+  obtain ⟨h1, hnn1⟩ := volume_quadrantRectSet_le_out (-b1 * vx) (-b2 * vy) h1pb1 h1mb1 h1pb2 h1mb2
     (by linarith only [hd1, hp1]) (by linarith only [hd2, hp1])
-    (by linarith only [hd3, hp1]) (by linarith only [hd4, hp1]) hA hB).trans
-    (ENNReal.ofReal_le_ofReal hq1)
-  have h2 := (volume_quadrantRectSet_le_out (b1 * vx) (-b2 * vy) h1pb1 h1mb1 h1mb2 h1pb2
+    (by linarith only [hd3, hp1]) (by linarith only [hd4, hp1]) hA hB
+  obtain ⟨h2, hnn2⟩ := volume_quadrantRectSet_le_out (b1 * vx) (-b2 * vy) h1pb1 h1mb1 h1mb2 h1pb2
     (by linarith only [hd2, hp2]) (by linarith only [hd1, hp2])
-    (by linarith only [hd4, hp2]) (by linarith only [hd3, hp2]) hA hB).trans
-    (ENNReal.ofReal_le_ofReal hq2)
-  have h3 := (volume_quadrantRectSet_le_out (-b1 * vx) (b2 * vy) h1mb1 h1pb1 h1pb2 h1mb2
+    (by linarith only [hd4, hp2]) (by linarith only [hd3, hp2]) hA hB
+  obtain ⟨h3, hnn3⟩ := volume_quadrantRectSet_le_out (-b1 * vx) (b2 * vy) h1mb1 h1pb1 h1pb2 h1mb2
     (by linarith only [hd3, hp3]) (by linarith only [hd4, hp3])
-    (by linarith only [hd1, hp3]) (by linarith only [hd2, hp3]) hA hB).trans
-    (ENNReal.ofReal_le_ofReal hq3)
-  have h4 := (volume_quadrantRectSet_le_out (b1 * vx) (b2 * vy) h1mb1 h1pb1 h1mb2 h1pb2
+    (by linarith only [hd1, hp3]) (by linarith only [hd2, hp3]) hA hB
+  obtain ⟨h4, hnn4⟩ := volume_quadrantRectSet_le_out (b1 * vx) (b2 * vy) h1mb1 h1pb1 h1mb2 h1pb2
     (by linarith only [hd4, hp4]) (by linarith only [hd3, hp4])
-    (by linarith only [hd2, hp4]) (by linarith only [hd1, hp4]) hA hB).trans
-    (ENNReal.ofReal_le_ofReal hq4)
-  refine (add_le_add (add_le_add (add_le_add h1 h2) h3) h4).trans_eq ?_
+    (by linarith only [hd2, hp4]) (by linarith only [hd1, hp4]) hA hB
+  have hn1 := hnn1.trans hq1
+  have hn2 := hnn2.trans hq2
+  have hn3 := hnn3.trans hq3
+  have hn4 := hnn4.trans hq4
+  refine (add_le_add (add_le_add (add_le_add (h1.trans (ENNReal.ofReal_le_ofReal hq1))
+    (h2.trans (ENNReal.ofReal_le_ofReal hq2)))
+    (h3.trans (ENNReal.ofReal_le_ofReal hq3)))
+    (h4.trans (ENNReal.ofReal_le_ofReal hq4))).trans_eq ?_
   rw [← ENNReal.ofReal_add hn1 hn2, ← ENNReal.ofReal_add (add_nonneg hn1 hn2) hn3,
     ← ENNReal.ofReal_add (add_nonneg (add_nonneg hn1 hn2) hn3) hn4]
 
@@ -1055,8 +1023,10 @@ private theorem volume_planarRectSet_le_out_signed {b1 b2 rb vx vy : ℝ}
       nlinarith only [this, hx1, hx2, hx1_nn, hx2_nn]
     nlinarith only [h2, hP_le_2x, hx1_nn, hx2_nn]
   have hdpp_pos : 0 < (1 + x1) * (1 + x2) - P := by linarith only [hdpp_ge_one]
-  have hdpm_pos : 0 < (1 + x1) * (1 - x2) + P := by positivity
-  have hdmp_pos : 0 < (1 - x1) * (1 + x2) + P := by positivity
+  have hdpm_pos : 0 < (1 + x1) * (1 - x2) + P :=
+    add_pos_of_pos_of_nonneg (mul_pos h1px1 h1mx2) hP_nn
+  have hdmp_pos : 0 < (1 - x1) * (1 + x2) + P :=
+    add_pos_of_pos_of_nonneg (mul_pos h1mx1 h1px2) hP_nn
   obtain ⟨hcAB_eq, hcAB_p_le⟩ :=
     pairCAB_bounds hx1_nn hx2_nn h1mx1 h1px1 h1mx2 h1px2 hP_nn hdetM hdpp_pos rfl
   obtain ⟨hsign_p, hsign_m⟩ := volume_planarRectSet_eq_sign b1 b2 rb vx vy ξ η
@@ -1065,11 +1035,10 @@ private theorem volume_planarRectSet_le_out_signed {b1 b2 rb vx vy : ℝ}
   rw [← sq_abs ξ, ← sq_abs η]
   refine ⟨fun hp => ?_, fun hm => ?_⟩
   · rw [hsign_p hp]
-    obtain ⟨hb1, hb2, hb3, hb4⟩ := quadOut_pos_bounds hu1_nn hu2_nn hvx hvy hx1_nn hx2_nn
-      h1mx1 h1px1 h1mx2 h1px2 hdetM hdpp_ge_one rfl rfl rfl rfl hA hB
+    obtain ⟨hb1, hb2, hb3, hb4⟩ := quadOut_pos_bounds hu1_nn hu2_nn hvx hvy
+      h1mx1 h1px1 h1mx2 h1px2 hdetM hdpp_ge_one rfl rfl rfl rfl
     refine (volume_planarRectSet_le_of_quad_bounds h1px1 h1mx1 h1px2 h1mx2
-      hdpp_pos hdpm_pos hdmp_pos hdetM hA hB hb1 hb2 hb3 hb4
-      (by positivity) (by positivity) (by positivity) (by positivity)).trans
+      hdpp_pos hdpm_pos hdmp_pos hdetM hA hB hb1 hb2 hb3 hb4).trans
       (ENNReal.ofReal_le_ofReal ?_)
     calc _ = pairCxp u2 vy x1 x2 detM * |ξ| ^ 2 + pairCxp u1 vx x2 x1 detM * |η| ^ 2 +
           (1 / ((1 + x1) * (1 + x2) - P) + 1 / ((1 + x1) * (1 - x2)) +
@@ -1078,7 +1047,7 @@ private theorem volume_planarRectSet_le_out_signed {b1 b2 rb vx vy : ℝ}
       _ ≤ _ := by linarith only [mul_le_mul_of_nonneg_right hcAB_p_le (mul_nonneg hA hB)]
   · rw [hsign_m hm]
     obtain ⟨hb1, hb2, hb3, hb4⟩ := quadOut_neg_bounds hu1_nn hu2_nn hvx hvy hx1_nn hx2_nn
-      h1mx1 h1px1 h1mx2 h1px2 hdetM hP_le_2x rfl rfl rfl rfl hA hB
+      h1mx1 h1mx2 hdetM hP_le_2x rfl rfl rfl rfl
     have hnx2 : -u2 * rb = -x2 := by dsimp only [x2]; ring
     have hnP : u1 * (-u2) * vx * vy = -P := by dsimp only [P]; ring
     refine (volume_planarRectSet_le_of_quad_bounds h1px1 h1mx1
@@ -1088,9 +1057,7 @@ private theorem volume_planarRectSet_le_out_signed {b1 b2 rb vx vy : ℝ}
       (by simpa only [hnx2, hnP, sub_neg_eq_add, ← sub_eq_add_neg] using hdpp_pos)
       (by simpa only [hnx2, hnP, ← sub_eq_add_neg] using hdetM)
       (by simpa only [hnx2, hnP, sub_neg_eq_add] using hdmp_pos)
-      hA hB hb1 hb2 hb3 hb4
-      (by positivity) (by positivity) (by positivity) (by positivity)).trans_eq
-      (congrArg ENNReal.ofReal ?_)
+      hA hB hb1 hb2 hb3 hb4).trans_eq (congrArg ENNReal.ofReal ?_)
     rw [← hcAB_eq]
     unfold pairCxm
     ring
@@ -1330,22 +1297,14 @@ private theorem pair_quadrant_rational_sum_le {b1 b2 bb2 rb vx vy ξ η : ℝ}
   intro D A B d11 d12 d21 d22
   have h1mx1 : 0 < 1 - |b1| * rb := by linarith only [hx1]
   have h1mx2 : 0 < 1 - |b2| * rb := by linarith only [hx2]
-  have hd (e1 e2 : ℝ) (he1 : e1 = 1 ∨ e1 = -1) (he2 : e2 = 1 ∨ e2 = -1) :=
-    hd_quad_pos hrb hvx hvy h1mx1 h1mx2 hdetM he1 he2 hbb2_abs
-  have hd11 : 0 < d11 := by
-    simpa only [d11, one_mul, neg_one_mul, neg_mul_neg] using hd 1 1 (Or.inl rfl) (Or.inl rfl)
-  have hd12 : 0 < d12 := by
-    have h := hd 1 (-1) (Or.inl rfl) (Or.inr rfl)
-    dsimp only [d12]
-    linarith only [h]
-  have hd21 : 0 < d21 := by
-    have h := hd (-1) 1 (Or.inr rfl) (Or.inl rfl)
-    dsimp only [d21]
-    linarith only [h]
-  have hd22 : 0 < d22 := by
-    have h := hd (-1) (-1) (Or.inr rfl) (Or.inr rfl)
-    dsimp only [d22]
-    linarith only [h]
+  have hd_eq {e1 e2 d : ℝ} (he1 : e1 = 1 ∨ e1 = -1) (he2 : e2 = 1 ∨ e2 = -1)
+      (h : (1 + e1 * b1 * rb) * (1 + e2 * bb2 * rb) - (-e2 * b1 * vx) * (-e1 * bb2 * vy) = d) :
+      0 < d :=
+    h ▸ hd_quad_pos hrb hvx hvy h1mx1 h1mx2 hdetM he1 he2 hbb2_abs
+  have hd11 : 0 < d11 := hd_eq (.inl rfl) (.inl rfl) (by dsimp only [d11]; ring)
+  have hd12 : 0 < d12 := hd_eq (.inl rfl) (.inr rfl) (by dsimp only [d12]; ring)
+  have hd21 : 0 < d21 := hd_eq (.inr rfl) (.inl rfl) (by dsimp only [d21]; ring)
+  have hd22 : 0 < d22 := hd_eq (.inr rfl) (.inr rfl) (by dsimp only [d22]; ring)
   have hpm {z : ℝ} (hz : |z| * rb < 1) : 0 < 1 + z * rb ∧ 0 < 1 - z * rb := by
     have : |z * rb| = |z| * rb := by rw [abs_mul, abs_of_nonneg hrb]
     exact ⟨by linarith [neg_abs_le (z * rb)], by linarith [le_abs_self (z * rb)]⟩
@@ -1444,50 +1403,49 @@ theorem volume_planarRectSet_le_in {b1 b2 rb vx vy : ℝ}
         (if |ξ| < k1 * |η| then tail_ce * η ^ 2 else 0)) := by
   intro D u1 u2 x1 x2 P detM detM2 k2 k1 cxe cxm cem cAB tail_cx tail_ce
   have hP_nn : 0 ≤ P := by positivity
-  have hdetM2' : 0 < detM2 := hdetM2
-  have hdetM_eq : detM2 + P = detM := by dsimp only [detM, detM2]; ring
-  have hdetM : 0 < detM := by linarith only [hdetM2', hP_nn, hdetM_eq]
+  have hdetM : 0 < detM := by
+    dsimp only [detM]; change 0 < (1 - x1) * (1 - x2) - 2 * P at hdetM2
+    linarith only [hdetM2, hP_nn]
   have h1mx1 : 0 < 1 - x1 := by linarith only [hx1]
   have h1mx2 : 0 < 1 - x2 := by linarith only [hx2]
-  have hk2_nn : 0 ≤ k2 := div_nonneg (by positivity) hdetM2'.le
-  have hk1_nn : 0 ≤ k1 := div_nonneg (by positivity) hdetM2'.le
-  have hx1_abs : |x1| < 1 := abs_of_nonneg (mul_nonneg (abs_nonneg b1) hrb.le) ▸ hx1
-  have hx2_abs : |x2| < 1 := abs_of_nonneg (mul_nonneg (abs_nonneg b2) hrb.le) ▸ hx2
-  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg (abs_nonneg b2) hvy hx2_abs
-  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg (abs_nonneg b1) hvx hx1_abs
+  have hk2_nn : 0 ≤ k2 := div_nonneg (by positivity) hdetM2.le
+  have hk1_nn : 0 ≤ k1 := div_nonneg (by positivity) hdetM2.le
+  have hcxm_nn : 0 ≤ cxm :=
+    pairCxMax_nonneg (abs_nonneg b2) hvy (abs_of_nonneg (mul_nonneg (abs_nonneg b2) hrb.le) ▸ hx2)
+  have hcem_nn : 0 ≤ cem :=
+    pairCxMax_nonneg (abs_nonneg b1) hvx (abs_of_nonneg (mul_nonneg (abs_nonneg b1) hrb.le) ▸ hx1)
   obtain ⟨hQp_pos, hQm_pos⟩ := pairQp_pairQm_pos hrb.le hvx hvy hx1 hdetM
-  have hD_ge : 0 ≤ 1 + b2 ^ 2 * D := one_add_sq_mul_D_nonneg hrb.le hvx hvy hx2
-  have hD_ge1 : 0 ≤ 1 + b1 ^ 2 * D := one_add_sq_mul_D_nonneg hrb.le hvx hvy hx1
-  have hcx2_nn : 0 ≤ pairAbsCx2 b1 b2 rb vy D := by unfold pairAbsCx2; positivity
-  have hce2_nn : 0 ≤ pairAbsCe2 b1 b2 rb vx D := by unfold pairAbsCe2; positivity
+  have hcoeff_nn {v s : ℝ} (hv : 0 ≤ v) (hs : 0 ≤ 1 + s ^ 2 * D) :
+      0 ≤ 4 * |b1| * |b2| * rb * v * (1 + s ^ 2 * D) / (pairQp b1 b2 rb D * pairQm b1 b2 rb D) :=
+    div_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg zero_le_four
+      (abs_nonneg _)) (abs_nonneg _)) hrb.le) hv) hs) (mul_pos hQp_pos hQm_pos).le
+  have hcx2_nn : 0 ≤ pairAbsCx2 b1 b2 rb vy D :=
+    hcoeff_nn hvy (one_add_sq_mul_D_nonneg hrb.le hvx hvy hx2)
+  have hce2_nn : 0 ≤ pairAbsCe2 b1 b2 rb vx D :=
+    hcoeff_nn hvx (one_add_sq_mul_D_nonneg hrb.le hvx hvy hx1)
+  have hextra : 0 ≤ pairAbsCx2 b1 b2 rb vy D * ξ ^ 2 + pairAbsCe2 b1 b2 rb vx D * η ^ 2 :=
+    add_nonneg (mul_nonneg hcx2_nn (sq_nonneg ξ)) (mul_nonneg hce2_nn (sq_nonneg η))
   by_cases ht1 : |η| < k2 * |ξ|
-  · refine (volume_planarRectSet_le_out hrb hvx hvy hx1 hx2 hvxy hdetM ξ η).trans ?_
-    refine ENNReal.ofReal_le_ofReal ?_
+  · refine (volume_planarRectSet_le_out hrb hvx hvy hx1 hx2 hvxy hdetM ξ η).trans
+      (ENNReal.ofReal_le_ofReal ?_)
     change cxm * ξ ^ 2 + cem * η ^ 2 + cAB * (|ξ| * |η|) ≤ _
     simp only [ht1, ↓reduceIte]
-    have htce_nn : 0 ≤ tail_ce := by dsimp [tail_ce]; positivity
-    have ht2_nn : 0 ≤ (if |ξ| < k1 * |η| then tail_ce * η ^ 2 else 0) := by
-      split_ifs <;> positivity
-    have htail := planarRectSet_tail_le cxm cAB cxe hcem_nn hk2_nn ht1
-    linarith only [htail, ht2_nn, mul_nonneg hcx2_nn (sq_nonneg ξ),
-      mul_nonneg hce2_nn (sq_nonneg η)]
+    have htce_nn : 0 ≤ tail_ce := add_nonneg (add_nonneg hcem_nn
+      (mul_nonneg (le_max_left _ _) hk1_nn)) (mul_nonneg hcxm_nn (sq_nonneg _))
+    have ht2_nn : 0 ≤ if |ξ| < k1 * |η| then tail_ce * η ^ 2 else 0 := by
+      split_ifs <;> [exact mul_nonneg htce_nn (sq_nonneg _); exact le_rfl]
+    linarith only [planarRectSet_tail_le cxm cAB cxe hcem_nn hk2_nn ht1, ht2_nn, hextra]
   · by_cases ht2 : |ξ| < k1 * |η|
-    · refine (volume_planarRectSet_le_out hrb hvx hvy hx1 hx2 hvxy hdetM ξ η).trans ?_
-      refine ENNReal.ofReal_le_ofReal ?_
+    · refine (volume_planarRectSet_le_out hrb hvx hvy hx1 hx2 hvxy hdetM ξ η).trans
+        (ENNReal.ofReal_le_ofReal ?_)
       change cxm * ξ ^ 2 + cem * η ^ 2 + cAB * (|ξ| * |η|) ≤ _
       simp only [ht1, ht2, ↓reduceIte, add_zero]
       have htail := planarRectSet_tail_le cem cAB cxe hcxm_nn hk1_nn ht2
       rw [mul_comm |η| |ξ|] at htail
-      linarith only [htail, mul_nonneg hcx2_nn (sq_nonneg ξ), mul_nonneg hce2_nn (sq_nonneg η)]
+      linarith only [htail, hextra]
     · simp only [ht1, ht2, ↓reduceIte, add_zero]
-      have hBA : k2 * |ξ| ≤ |η| := not_lt.mp ht1
-      have hAB : k1 * |η| ≤ |ξ| := not_lt.mp ht2
       obtain ⟨bb2, hbb2_cases, _, hvol_abs⟩ := volume_planarRectSet_abs_xi b1 b2 rb vx vy ξ η
-      rw [hvol_abs]; clear hvol_abs
-      set A := |ξ|
-      set B := |η|
-      have hA : 0 ≤ A := abs_nonneg ξ
-      have hB : 0 ≤ B := abs_nonneg η
+      rw [hvol_abs]
       have habs_bb2 : |bb2| = u2 := by rcases hbb2_cases with rfl | rfl <;> simp [u2]
       have hbb2_sq : bb2 ^ 2 = b2 ^ 2 := by rcases hbb2_cases with rfl | rfl <;> ring
       have hdet_def_uv : (1 - x1) * (1 - x2) - u1 * vx * (u2 * vy) = detM := by
@@ -1499,61 +1457,46 @@ theorem volume_planarRectSet_le_in {b1 b2 rb vx vy : ℝ}
       have hcone_cross {u mx1 mx2 A' B' : ℝ} (hmx1 : 0 < mx1) (hA' : 0 ≤ A')
           (hdet_le : detM2 ≤ mx1 * mx2) (hle : u * mx1 / detM2 * B' ≤ A') :
           u * mx1 * B' ≤ detM2 * A' ∧ u * B' ≤ mx2 * A' := by
-        have hk : u * mx1 * B' ≤ detM2 * A' := by
-          have hrw : u * mx1 / detM2 * B' = u * mx1 * B' / detM2 := by ring
-          exact mul_comm A' detM2 ▸ (div_le_iff₀ hdetM2').mp (hrw ▸ hle)
-        have hmul : u * mx1 * B' ≤ mx1 * (mx2 * A') := by
-          calc u * mx1 * B' ≤ detM2 * A' := hk
-            _ ≤ (mx1 * mx2) * A' := mul_le_mul_of_nonneg_right hdet_le hA'
-            _ = mx1 * (mx2 * A') := by ring
-        exact ⟨hk, le_of_mul_le_mul_left (by linarith only [hmul,
-          show mx1 * (u * B') = u * mx1 * B' by ring]) hmx1⟩
+        have hk : u * mx1 * B' ≤ detM2 * A' :=
+          mul_comm A' detM2 ▸ (div_le_iff₀ hdetM2).mp (by rwa [← div_mul_eq_mul_div])
+        exact ⟨hk, le_of_mul_le_mul_left
+          (by linarith only [hk.trans (mul_le_mul_of_nonneg_right hdet_le hA')]) hmx1⟩
       obtain ⟨hk1_ineq, hu1B_le⟩ :=
-        hcone_cross (mx2 := 1 - x2) h1mx1 hA hdet_le_prod (by simpa only [k1] using hAB)
+        hcone_cross (mx2 := 1 - x2) h1mx1 (abs_nonneg ξ) hdet_le_prod
+          (by simpa only [k1] using not_lt.mp ht2)
       obtain ⟨hk2_ineq, hu2A_le⟩ :=
-        hcone_cross (mx2 := 1 - x1) h1mx2 hB (by linarith only [hdet_le_prod])
-          (by simpa only [k2] using hBA)
-      have hq (e1 e2 : ℝ) (he1 : e1 = 1 ∨ e1 = -1) (he2 : e2 = 1 ∨ e2 = -1) :
-          let m00 := 1 + e1 * b1 * rb
-          let m00p := 1 - e1 * b1 * rb
-          let m01 := -e2 * b1 * vx
-          let m10 := -e1 * bb2 * vy
-          let m11 := 1 + e2 * bb2 * rb
-          let m11p := 1 - e2 * bb2 * rb
-          let dM := m00 * m11 - m01 * m10
-          volume (quadrantRectSet m00 m00p m01 m10 m11 m11p A B) ≤
-            ENNReal.ofReal (A * B / dM - m10 * A ^ 2 / (2 * m00 * dM) -
-              m01 * B ^ 2 / (2 * m11 * dM)) ∧
-          0 ≤ A * B / dM - m10 * A ^ 2 / (2 * m00 * dM) -
-            m01 * B ^ 2 / (2 * m11 * dM) := by
-        intro m00 m00p m01 m10 m11 m11p _
+        hcone_cross (mx2 := 1 - x1) h1mx2 (abs_nonneg η) (by linarith only [hdet_le_prod])
+          (by simpa only [k2] using not_lt.mp ht1)
+      have hpm {e b x : ℝ} (he : |e| = 1) (hb : |b| * rb = x) :
+          1 - x ≤ 1 + e * b * rb ∧ 1 - x ≤ 1 - e * b * rb := by
+        have ha : |e * b * rb| = x := by simp only [abs_mul, he, one_mul, abs_of_pos hrb, hb]
+        exact ⟨by linarith only [neg_abs_le (e * b * rb), ha],
+          by linarith only [le_abs_self (e * b * rb), ha]⟩
+      have hq (e1 e2 : ℝ) (he1 : e1 = 1 ∨ e1 = -1) (he2 : e2 = 1 ∨ e2 = -1) := by
         have he1a : |e1| = 1 := by rcases he1 with rfl | rfl <;> norm_num
         have he2a : |e2| = 1 := by rcases he2 with rfl | rfl <;> norm_num
-        have ha1 : |e1 * b1 * rb| = x1 := by
-          simp only [abs_mul, he1a, one_mul, abs_of_pos hrb, x1, u1]
-        have ha2 : |e2 * bb2 * rb| = x2 := by
-          simp only [abs_mul, he2a, one_mul, habs_bb2, abs_of_pos hrb, x2]
-        exact quadrantRectSet_shoelace_le_and_nonneg h1mx1 h1mx2 hdetM hdetM2' hdet_def_uv
-          hdet_sum_uv (mul_nonneg (abs_nonneg b1) hvx) (mul_nonneg (abs_nonneg b2) hvy) hA hB
-          (by dsimp [m00]; linarith [neg_abs_le (e1 * b1 * rb), ha1])
-          (by dsimp [m00p]; linarith [le_abs_self (e1 * b1 * rb), ha1])
-          (by dsimp [m11]; linarith [neg_abs_le (e2 * bb2 * rb), ha2])
-          (by dsimp [m11p]; linarith [le_abs_self (e2 * bb2 * rb), ha2])
-          (by dsimp [m01, u1]; simp only [abs_mul, abs_neg, he2a, one_mul, abs_of_nonneg hvx]; rfl)
-          (by dsimp [m10]; simp only [abs_mul, abs_neg, he1a, one_mul, habs_bb2,
-            abs_of_nonneg hvy]; rfl)
+        obtain ⟨hm00, hm00p⟩ := hpm (b := b1) (x := x1) he1a rfl
+        obtain ⟨hm11, hm11p⟩ := hpm (b := bb2) (x := x2) he2a (by rw [habs_bb2])
+        exact quadrantRectSet_shoelace_le_and_nonneg (m00 := 1 + e1 * b1 * rb)
+          (m00p := 1 - e1 * b1 * rb) (m01 := -e2 * b1 * vx) (m10 := -e1 * bb2 * vy)
+          (m11 := 1 + e2 * bb2 * rb) (m11p := 1 - e2 * bb2 * rb)
+          h1mx1 h1mx2 hdetM hdetM2 hdet_def_uv hdet_sum_uv
+          (mul_nonneg (abs_nonneg b1) hvx) (mul_nonneg (abs_nonneg b2) hvy)
+          (abs_nonneg ξ) (abs_nonneg η) hm00 hm00p hm11 hm11p
+          (by simp only [abs_mul, abs_neg, he2a, one_mul, abs_of_nonneg hvx, u1]; rfl)
+          (by simp only [abs_mul, abs_neg, he1a, one_mul, habs_bb2, abs_of_nonneg hvy]; rfl)
           (hd_quad_pos hrb.le hvx hvy h1mx1 h1mx2 hdetM he1 he2 habs_bb2)
           hk1_ineq hk2_ineq hu1B_le hu2A_le
-      obtain ⟨h1, hn1⟩ := hq 1 1 (Or.inl rfl) (Or.inl rfl)
-      obtain ⟨h2, hn2⟩ := hq 1 (-1) (Or.inl rfl) (Or.inr rfl)
-      obtain ⟨h3, hn3⟩ := hq (-1) 1 (Or.inr rfl) (Or.inl rfl)
-      obtain ⟨h4, hn4⟩ := hq (-1) (-1) (Or.inr rfl) (Or.inr rfl)
+      obtain ⟨h1, hn1⟩ := hq 1 1 (.inl rfl) (.inl rfl)
+      obtain ⟨h2, hn2⟩ := hq 1 (-1) (.inl rfl) (.inr rfl)
+      obtain ⟨h3, hn3⟩ := hq (-1) 1 (.inr rfl) (.inl rfl)
+      obtain ⟨h4, hn4⟩ := hq (-1) (-1) (.inr rfl) (.inr rfl)
       simp only [one_mul, neg_one_mul, neg_neg,
         show ∀ x y : ℝ, 1 + -x * y = 1 - x * y from fun _ _ => by ring,
         show ∀ x y : ℝ, 1 - -x * y = 1 + x * y from fun _ _ => by ring]
         at h1 h2 h3 h4 hn1 hn2 hn3 hn4
-      refine (volume_planarRectSet_le_sum_quadrants b1 bb2 rb vx vy A B).trans ?_
-      refine (add_le_add (add_le_add (add_le_add h1 h2) h3) h4).trans ?_
+      refine (volume_planarRectSet_le_sum_quadrants b1 bb2 rb vx vy |ξ| |η|).trans
+        ((add_le_add (add_le_add (add_le_add h1 h2) h3) h4).trans ?_)
       rw [← ENNReal.ofReal_add hn1 hn2, ← ENNReal.ofReal_add (add_nonneg hn1 hn2) hn3,
         ← ENNReal.ofReal_add (add_nonneg (add_nonneg hn1 hn2) hn3) hn4]
       exact ENNReal.ofReal_le_ofReal

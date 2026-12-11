@@ -26,15 +26,16 @@ import Mathlib.Data.List.OfFn
 # State-restoration IOPs and BCS random-oracle soundness reductions
 
 Formalizes **state-restoration soundness** and **state-restoration straight-line knowledge
-soundness** for multi-round `PublicCoinIOP`s, bridges **round-by-round soundness / knowledge
-soundness** to state-restoration security, and proves **adaptive BCS random-oracle soundness and
-straight-line knowledge soundness** from any state-restoration secure `PublicCoinIOP`
-([BenSassonChiesaSpooner2016]; [ChiesaYogev2024], Version 1.2 (2026-03-25), Chapter 23 Definitions
-23.2.1–23.2.3, printed pp. 261–262 / PDF pp. 277–278; Chapter 25 Theorem 25.2.1, Lemma 25.2.2,
-and Construction 25.2.3, printed pp. 278–280 / PDF pp. 294–296; Chapter 26 Theorem 26.1.1, Lemma
-26.1.2, and Construction 26.1.3, printed pp. 288–290 / PDF pp. 304–306; and Chapter 31 Definitions
-31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 383, 386, 388,
-391 / PDF pp. 399, 402, 404, 407).
+soundness** for multi-round `PublicCoinIOP`s, bridges **round-by-round soundness** to
+state-restoration soundness (alongside the deterministic-extraction special case
+`stateRestorationKnowledgeSoundness_of_deterministicRoundByRound`), and proves **adaptive BCS
+random-oracle soundness and straight-line knowledge soundness** from any state-restoration secure
+`PublicCoinIOP` ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024], Version 1.2 (2026-03-25),
+Chapter 23 Definitions 23.2.1–23.2.3, printed pp. 261–262 / PDF pp. 277–278; Chapter 25 Theorem
+25.2.1, Lemma 25.2.2, and Construction 25.2.3, printed pp. 278–280 / PDF pp. 294–296; Chapter 26
+Theorem 26.1.1, Lemma 26.1.2, and Construction 26.1.3, printed pp. 288–290 / PDF pp. 304–306; and
+Chapter 31 Definitions 31.1.1–31.1.2 and Theorem 31.2.1, printed pp. 382–383 and 388 / PDF pp.
+398–399 and 404).
 
 ## Design and model conventions
 
@@ -72,9 +73,13 @@ and Construction 25.2.3, printed pp. 278–280 / PDF pp. 294–296; Chapter 26 T
    `iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit` and straight-line BCS extractor
    `bcsExtractWitness`. Rewinding state-restoration knowledge soundness (`[ChiesaYogev2024]`,
    Definition 23.2.5), zero-knowledge salts, and BCS zero knowledge remain open in #6042.
-4. **Stronger deterministic RBR knowledge extractor:** `IOPRoundByRoundKnowledgeSoundness` requires
-   deterministic `extract_of_doomed` on complete `doomed` transcripts, which is stronger than
-   Definition 31.1.6's two-phase per-round experiment.
+4. **Deterministic-extraction RBR special case (not Theorem 31.3.1):**
+   `IOPDeterministicRoundByRoundKnowledgeSoundness` requires deterministic `extract_of_doomed` on
+   complete `doomed` transcripts, which is strictly stronger than [ChiesaYogev2024], Definition
+   31.1.6's two-phase per-round experiment. Accordingly,
+   `stateRestorationKnowledgeSoundness_of_deterministicRoundByRound` is an intermediate
+   deterministic-extraction special case rather than a formalization of Theorem 31.3.1 (the
+   Definition 31.1.6 / Theorem 31.3.1 objective remains open in #6042 and #5293).
 5. **Information-theoretic query-bounded provers:** `P_SR` and `P` are bounded solely by oracle
    query counts (`b`, `t_FS`, `t_MT`, `q_V` / `Q_MT`), with no runtime bound on `bcsToSRProver` or
    `iopExtract` (`CslibFrontier.Crypto.Protocols.BCS.ROM.PolyTime` certifies `bcsExtractWitness`
@@ -99,11 +104,13 @@ and Construction 25.2.3, printed pp. 278–280 / PDF pp. 294–296; Chapter 26 T
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.BCS.stateRestorationSoundness_of_roundByRound`,
-  `Cslib.Crypto.Protocols.BCS.stateRestorationKnowledgeSoundness_of_roundByRound`: round-by-round
-  soundness and knowledge soundness imply state-restoration soundness and knowledge soundness with
-  error `b * ε_rbr` ([ChiesaYogev2024], Chapter 31, Theorems 31.2.1 and 31.3.1, printed pp. 388 and
-  391 / PDF pp. 404 and 407).
+* `Cslib.Crypto.Protocols.BCS.stateRestorationSoundness_of_roundByRound`: round-by-round soundness
+  implies state-restoration soundness with error `b * ε_rbr` ([ChiesaYogev2024], Chapter 31,
+  Theorem 31.2.1, printed p. 388 / PDF p. 404).
+* `Cslib.Crypto.Protocols.BCS.stateRestorationKnowledgeSoundness_of_deterministicRoundByRound`:
+  deterministic-extraction special case lifting `IOPDeterministicRoundByRoundKnowledgeSoundness` to
+  `IOPStateRestorationKnowledgeSoundness` with error `b * ε_rbr` (not [ChiesaYogev2024], Theorem
+  31.3.1, which remains open in #6042 and #5293).
 * `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsToSRProver`: `bcsToSRProver` makes at most
   `t_FS + r` state-restoration queries.
 * `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_of_stateRestoration`,
@@ -125,8 +132,7 @@ and Construction 25.2.3, printed pp. 278–280 / PDF pp. 294–296; Chapter 26 T
   277–278), Chapter 25 (Remark 25.1.3, Theorem 25.2.1, Lemma 25.2.2, and Construction 25.2.3,
   printed pp. 276, 278–280 / PDF pp. 292, 294–296), Chapter 26 (Theorem 26.1.1, Lemma 26.1.2, and
   Construction 26.1.3, printed pp. 288–290 / PDF pp. 304–306), and Chapter 31 (Definitions
-  31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 383, 386, 388,
-  391 / PDF pp. 399, 402, 404, 407).
+  31.1.1–31.1.2 and Theorem 31.2.1, printed pp. 382–383 and 388 / PDF pp. 398–399 and 404).
 -/
 
 public section
@@ -324,20 +330,22 @@ theorem stateRestorationSoundness_of_roundByRound [Fintype Chal] [Nonempty Chal]
     · exact not_not.mp fun hnd => hnot ⟨(x, tr.toList), hmem, hx, hnd⟩
   exact Bool.false_ne_true ((hrbr.reject_of_doomed x tr.oracles tr.chals hdoomed).symm.trans hacc)
 
-/-- **Round-by-round knowledge soundness implies state-restoration knowledge soundness**
-([ChiesaYogev2024], Chapter 31, Theorem 31.3.1, printed p. 391 / PDF p. 407): if `iop` has
-`IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep` (using deterministic
-straight-line extraction `extract_of_doomed`, which is stronger than Definition 31.1.6's two-phase
-per-round experiment) with per-round challenge escape probability `≤ ε_rbr`, then any adaptive
-deterministic `b`-query state-restoration prover breaks straight-line knowledge soundness with
-probability at most `b * ε_rbr` (fixed oracle-table size `2 ^ d`, information-theoretic
-query-bounded model). -/
-theorem stateRestorationKnowledgeSoundness_of_roundByRound [Fintype Chal] [Nonempty Chal]
+/-- Deterministic-extraction special case lifting round-by-round extraction to straight-line
+state-restoration knowledge soundness (strictly stronger hypothesis than [ChiesaYogev2024],
+Definition 31.1.6's two-phase per-round experiment; this helper is not a formalization of
+[ChiesaYogev2024], Chapter 31, Theorem 31.3.1, which remains open in #6042 and #5293): if `iop`
+satisfies `IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep` with
+per-round challenge escape probability `≤ ε_rbr`, then any adaptive deterministic `b`-query
+state-restoration prover breaks straight-line knowledge soundness with probability at most
+`b * ε_rbr` (fixed oracle-table size `2 ^ d`, information-theoretic query-bounded model). -/
+theorem stateRestorationKnowledgeSoundness_of_deterministicRoundByRound
+    [Fintype Chal] [Nonempty Chal]
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep) {ε_rbr : ℝ≥0∞}
+    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
+    {ε_rbr : ℝ≥0∞}
     (hescape : ∀ x pref π, doomed x pref →
       (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr) :
     IOPStateRestorationKnowledgeSoundness iop rel iopExtract (fun b => (b : ℝ≥0∞) * ε_rbr) := by

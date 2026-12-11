@@ -211,10 +211,10 @@ example {w a : ℕ} {x : Data 4} (ha : x.regs regA = a) (hfit : Fits w (a + 1)) 
     refine congrArg ((ProbComp.unifFin a).eval.bind ·) (funext fun k => ?_)
     ext z; simp [ProbComp.eval_pure, PMF.map]
 
-/-! ## `Resizable.ExecRandBounded` → `ExecRCodeDist` bridge -/
+/-! ## `ExecRandBounded` → `ExecRCodeDist` bridge -/
 
 example {w L : ℕ} {x : Data 4} (ha : x.regs regA = L) :
-    ¬ ∃ m, Resizable.ExecRandBounded (B := .exact) w L (.op (.store regA regC)) x m := by
+    ¬ ∃ m, ExecRandBounded (B := .exact) w L (.op (.store regA regC)) x m := by
   rintro ⟨m, h⟩
   generalize he : (Code.op (.store regA regC) : Code .exact 4) = c at h
   induction h <;> cases he
@@ -226,9 +226,9 @@ example {w L_peak a : ℕ} {x : Resizable.RData 4}
       (Resizable.RCode.ofCode (.rand regC regA)) x
       ((ProbComp.unifFin a).eval.map fun k => x.set regC k.val) 1 L_peak := by
   have hfit' : Fits w (x.toData.regs regA) := by simpa [Resizable.RData.toData, ha] using hfit
-  have hb : Resizable.ExecRandBounded (B := .exact) w 0 (.rand regC regA) x.toData
+  have hb : ExecRandBounded (B := .exact) w 0 (.rand regC regA) x.toData
       (do let k ← ProbComp.unifFin a; pure (x.toData.set regC k.val, 1)) := by
-    have h0 := Resizable.ExecRandBounded.rand (B := .exact) (w := w) (L := 0)
+    have h0 := ExecRandBounded.rand (B := .exact) (w := w) (L := 0)
       (dst := regC) (src := regA) (x := x.toData) hfit'
     rwa [show x.toData.regs regA = a from ha] at h0
   refine (Resizable.ExecRCodeDist.of_execRandBounded hL (Nat.zero_le _) hb).congr_dist ?_ ?_

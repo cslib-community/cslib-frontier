@@ -7,7 +7,7 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
+import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
 
 /-! Checked clients for wrapped de Bruijn coloring instances and their unique walks. -/
 
@@ -230,5 +230,85 @@ private theorem compiled_affine_nonzero_color_witness :
     decide
   rw [hcard] at hdegree
   exact hdegree
+
+-- Eight root words give address degree at most seven. A singleton alphabet bounds every answer
+-- degree by one, including answers outside the three local slots.
+private theorem compiled_affine_typed_constraint_degrees :
+    let input := wrappedDeBruijnCompiledAffineInput [true] 0 1 [[true]]
+      (fun _ _ _ => true) 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      [true] 0 1 [[true]] (fun _ _ _ => true) 8 9⟩
+    ∃ constraint : MvPolynomial (Fin (input.slots.length + 1)) (AdjoinRoot q),
+      BinaryField.polynomialOfTerms (BinaryField.modulusBasis input.modulusTail) input.terms =
+        MvPolynomial.rename Fin.val constraint ∧
+      constraint.degreeOf (Fin.last input.slots.length) ≤ 7 ∧
+      ∀ i : Fin input.slots.length, constraint.degreeOf i.castSucc ≤ 1 := by
+  intro input q hq
+  obtain ⟨constraint, hrename, haddress, hanswer⟩ :=
+    exists_wrappedDeBruijnCompiledAffineInput_constraint [true] 0 1 [[true]]
+      (fun _ _ _ => true) 8 9
+  have hroots : input.roots.length = 8 := by
+    simp only [input, wrappedDeBruijnCompiledAffineInput_eq_affineInput,
+      wrappedDeBruijnAffineInput, BitString.length_enumList]
+    decide
+  change constraint.degreeOf (Fin.last input.slots.length) ≤ input.roots.length - 1 at haddress
+  rw [hroots] at haddress
+  exact ⟨constraint, hrename, haddress, hanswer⟩
+
+-- The eight-root, eighteen-slot setup gives distinct labeling and quotient cutoffs.
+example :
+    let p := wrappedDeBruijnAffineInput [true] 0 1 [] 8 9
+    let fieldSize := Nat.card (AdjoinRoot (polyOfBits (p.modulusTail ++ [true])))
+    p.modulusTail ++ [true] = BinaryField.modulusBits p.modulusTail.length ∧
+      13300 < fieldSize ∧ 8 ≤ fieldSize / 8 ∧ 126 ≤ fieldSize / 8 := by
+  simpa only [wrappedDeBruijnAffineInput, List.length_ofFn, BitString.length_enumList,
+    List.length_cons, List.length_nil, Nat.reduceAdd, Nat.reducePow, Nat.reduceSub,
+    Nat.reduceMul] using
+    (wrappedDeBruijnAffineInput_verifierField [true] 0 1 [] 8 9).2
+
+-- The slopes still have nonzero residues modulo the reducible polynomial X².
+example (i : Fin 18) :
+    AdjoinRoot.mk (polyOfBits [false, false, true])
+      (polyOfBits (wrappedDeBruijnAffineSlot [true] 0 i).scale) ≠ 0 :=
+  mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero [true] [false, false] 0 i (by decide)
+
+open Cslib.Probability in
+open scoped ENNReal in
+-- In a Bool-indexed family on a two-layer graph, the constant predicate can either give an
+-- accepting oracle or force positive rejection probability against every oracle.
+private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
+    let clockTail := [true]
+    let g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ := 1
+    let alphabet := [[true]]
+    let prepare := fun ok : Bool =>
+      wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet (fun _ _ _ => ok) 8 9
+    let verifier := binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun _ => 1) accept
+    let Reply := AffineProximityWordOp Bool Bool × List Bool → List Bool
+    (accept = true → ∃ reply : Reply,
+      ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
+    (accept = false → ∀ reply : Reply,
+      0 < (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
+  intro clockTail g alphabet prepare verifier Reply
+  have hclock : orderOf g + 1 = 2 ^ clockTail.length := by
+    rw [show orderOf g = 1 from orderOf_one]
+    decide
+  have hinj : Function.Injective (fun j : Fin alphabet.length =>
+      BinaryField.fieldOfBits (BinaryField.modulusBasis (prepare accept).modulusTail)
+        (alphabet.getD j [])) :=
+    fun a b _ => @Subsingleton.elim (Fin 1) _ a b
+  have h := wrappedDeBruijnCompiledAffineVerifier_correct prepare (fun _ => 1) accept g
+    clockRoot_eq_one.symm hclock (k := 0) alphabet (fun _ _ _ => accept) rfl rfl hinj
+  constructor
+  · intro haccept
+    exact h.1 ⟨fun _ => 0, fun _ => haccept⟩
+  · intro hreject reply
+    refine lt_of_lt_of_le ?_ (h.2 ?_ reply)
+    · exact ENNReal.div_pos one_ne_zero (ENNReal.mul_ne_top
+        (ENNReal.natCast_ne_top _) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top))
+    · rintro ⟨color, hcolor⟩
+      have haccept : accept = true := (hcolor (fun _ => 0, 0))
+      rw [hreject] at haccept
+      contradiction
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
