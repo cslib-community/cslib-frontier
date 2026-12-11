@@ -5749,6 +5749,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledFir
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NestedLoop
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Parsing
+public import CslibFrontier.Foundations.Data.BitString.HeavyCover
 public import CslibFrontier.Probability.KWiseIndependent.Coupling
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.KwProtocol
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveSigningSimulation
