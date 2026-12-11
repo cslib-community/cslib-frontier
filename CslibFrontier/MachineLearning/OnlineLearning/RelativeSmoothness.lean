@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Relative smoothness and O(1/T) mirror descent convergence
@@ -50,6 +49,8 @@ When the mirror descent step `IsOMDStep K gradψ η (gradf x) x x'` uses step si
   `O(1/T)` last-iterate objective convergence rate.
 
 ## References
+
+(locators unverified against primary PDFs)
 
 * [BauschkeBolteTeboulle2017]
 * [BirnbaumDevanurXiao2011]
@@ -143,21 +144,13 @@ theorem bregman_relative_smooth_antitone {K : Set E} {ψ : E → ℝ} {gradψ : 
       exact hstep_m.trans (ih hsm hmT.le)
     · exact le_rfl
 
-private theorem sum_range_sub_adj (a : ℕ → ℝ) (T : ℕ) :
-    ∑ t ∈ range T, (a t - a (t + 1)) = a 0 - a T := by
-  induction T with
-  | zero => simp
-  | succ T ih =>
-    rw [sum_range_succ, ih]
-    ring
-
 /-- **`O(1/T)` last-iterate convergence of Bregman mirror descent under relative smoothness**
 ([BirnbaumDevanurXiao2011]; [BauschkeBolteTeboulle2017]):
 for any `0 < T`, step size `0 < η` with `η * L ≤ 1`, and comparator `u ∈ K`,
 `f (x T) - f u ≤ bregmanDiv ψ gradψ u (x 0) / (T * η)`. -/
 theorem bregman_relative_smooth_convergence_le {K : Set E} {ψ : E → ℝ} {gradψ : E → E}
     {f : E → ℝ} {gradf : E → E} {L η : ℝ} {x : ℕ → E} {u : E} {T : ℕ}
-    (hT : 0 < T) (hx0 : x 0 ∈ K) (hu : u ∈ K) (hη : 0 < η) (hηL : η * L ≤ 1)
+    (hT : 0 < T) (hu : u ∈ K) (hη : 0 < η) (hηL : η * L ≤ 1)
     (hsmooth : ∀ t < T,
       f (x (t + 1)) ≤ f (x t) + ⟪gradf (x t), x (t + 1) - x t⟫ +
         L * bregmanDiv ψ gradψ (x (t + 1)) (x t))
@@ -167,19 +160,26 @@ theorem bregman_relative_smooth_convergence_le {K : Set E} {ψ : E → ℝ} {gra
     (hBT : 0 ≤ bregmanDiv ψ gradψ u (x T))
     (hstep : ∀ t < T, IsOMDStep K gradψ η (gradf (x t)) (x t) (x (t + 1))) :
     f (x T) - f u ≤ bregmanDiv ψ gradψ u (x 0) / ((T : ℝ) * η) := by
-  have hantitone := bregman_relative_smooth_antitone hx0 hη hηL hsmooth hB1 hB2 hstep
+  have hantitone := bregman_relative_smooth_antitone (x := fun k => x (k + 1)) (T := T - 1)
+    (hstep 0 hT).1 hη hηL
+    (fun k hk => hsmooth (k + 1) (by omega))
+    (fun k hk => hB1 (k + 1) (by omega))
+    (fun k hk => hB2 (k + 1) (by omega))
+    (fun k hk => hstep (k + 1) (by omega))
   have hper : ∀ t ∈ range T,
       η * (f (x T) - f u) ≤
         bregmanDiv ψ gradψ u (x t) - bregmanDiv ψ gradψ u (x (t + 1)) := by
     intro t ht
     have hlt := mem_range.mp ht
-    have hmono : f (x T) ≤ f (x (t + 1)) := hantitone (Nat.succ_le_of_lt hlt) le_rfl
+    have hmono : f (x T) ≤ f (x (t + 1)) := by
+      have hle := hantitone (by omega : t ≤ T - 1) le_rfl
+      rwa [Nat.sub_add_cancel hT] at hle
     have hstep_t := bregman_relative_smooth_step_le hu hη.le hηL (hsmooth t hlt)
       (hconv t hlt) (hB1 t hlt) (hstep t hlt)
     exact (mul_le_mul_of_nonneg_left (sub_le_sub_right hmono (f u)) hη.le).trans hstep_t
   have hsum := Finset.sum_le_sum hper
   rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul,
-    sum_range_sub_adj (fun t => bregmanDiv ψ gradψ u (x t)) T] at hsum
+    Finset.sum_range_sub' (fun t => bregmanDiv ψ gradψ u (x t)) T] at hsum
   have hden : 0 < (T : ℝ) * η := mul_pos (Nat.cast_pos.mpr hT) hη
   rw [le_div_iff₀ hden, mul_comm (f (x T) - f u), mul_assoc]
   linarith
@@ -200,7 +200,7 @@ theorem bregman_relative_smooth_convergence_le_of_isRelativelySmoothOn
   have hx_mem : ∀ t ≤ T, x t ∈ K := fun | 0, _ => hx0 | t + 1, ht => (hstep t (by omega)).1
   have hη : 0 < 1 / L := one_div_pos.mpr hL
   have hηL : (1 / L) * L ≤ 1 := by rw [one_div_mul_cancel hL.ne']
-  have hbase := bregman_relative_smooth_convergence_le hT hx0 hu hη hηL
+  have hbase := bregman_relative_smooth_convergence_le hT hu hη hηL
     (fun t hlt => hsmooth (x t) (hx_mem t hlt.le) (x (t + 1)) (hstep t hlt).1)
     (fun t hlt => hconv (x t) (hx_mem t hlt.le) u hu)
     (fun t hlt => hB_nn (x (t + 1)) (hstep t hlt).1 (x t) (hx_mem t hlt.le))
