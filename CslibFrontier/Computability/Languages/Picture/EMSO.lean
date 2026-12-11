@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Languages.Picture.Logic
 import CslibFrontier.Logics.FirstOrder.Basic
 import CslibFrontier.Logics.FirstOrder.Locality.ThresholdHanf
-import Mathlib.Data.Fintype.Option
 
 /-!
 # Tiling-recognizable picture languages equal existential MSO (`REC = EMSO`)

@@ -616,39 +616,31 @@ private theorem realize_localMatrix_of_local (T : TilingSystem α Γ) {q : Pictu
   have := T.finite
   intro R
   let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
-  have hchk : ∀ {k : ℕ} {guard : (extLang α Γ).Formula (Fin k)} {mkTile : (Fin k → Γ) → Tile Γ},
-      (∀ v : Fin k → (q.map T.proj).Pos, guard.Realize v →
-        mkTile (fun i => q.entry (v i).row (v i).col) ∈ T.tiles) →
-      (q.map T.proj).Pos ⊨ T.checkTile guard mkTile := fun h =>
+  have hchk {k : ℕ} {guard : (extLang α Γ).Formula (Fin k)} {mkTile : (Fin k → Γ) → Tile Γ}
+      (h : ∀ v : Fin k → (q.map T.proj).Pos, guard.Realize v →
+        mkTile (fun i => q.entry (v i).row (v i).col) ∈ T.tiles) :
+      (q.map T.proj).Pos ⊨ T.checkTile guard mkTile :=
     (T.realize_checkTile R _ _).2 fun v hv => ⟨_, h v hv, fun _ => rfl⟩
+  let toQ (x : (q.map T.proj).Pos) : q.Pos := ⟨x.row, x.col⟩
   simp only [localMatrix, localPartProj, Sentence.realize_inf]
   refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
   · fo_simp [relMap_varSym]
     exact fun v => ⟨⟨q.entry (v 0).row (v 0).col, rfl⟩,
-      fun γ₁ ⟨γ₂, hne⟩ ⟨h1, h2⟩ => hne (h2.symm.trans h1)⟩
+      fun _ ⟨_, hne⟩ ⟨h1, h2⟩ => hne (h2.symm.trans h1)⟩
   · fo_simp [relMap_varSym, relMap_labelSym]
-    exact fun v γ h => congrArg T.proj h
-  · rw [Sentence.Realize, Formula.Realize, BoundedFormula.realize_iInf]
-    rintro ⟨bR, bC⟩
-    refine hchk fun v hv => ?_
-    obtain ⟨hr, hc⟩ := (realize_cornerGuard R bR bC v).1 hv
-    exact (window_corner bR bC ⟨(v 0).row, (v 0).col⟩ hr hc).symm ▸ hloc _ _
-  · rw [Sentence.Realize, Formula.Realize, BoundedFormula.realize_iInf]
-    intro bR
-    refine hchk fun v hv => ?_
-    obtain ⟨hr, hrow, hcol⟩ := (realize_horizEdgeGuard R bR v).1 hv
-    exact (window_horizEdge bR ⟨(v 0).row, (v 0).col⟩ ⟨(v 1).row, (v 1).col⟩
-      hr hrow hcol).symm ▸ hloc _ _
-  · rw [Sentence.Realize, Formula.Realize, BoundedFormula.realize_iInf]
-    intro bC
-    refine hchk fun v hv => ?_
-    obtain ⟨hc, hrow, hcol⟩ := (realize_vertEdgeGuard R bC v).1 hv
-    exact (window_vertEdge bC ⟨(v 0).row, (v 0).col⟩ ⟨(v 1).row, (v 1).col⟩
-      hc hrow hcol).symm ▸ hloc _ _
-  · refine hchk fun v hv => ?_
-    obtain ⟨⟨h01, h02⟩, h23⟩ := (realize_interiorGuard R v).1 hv
-    exact (window_interior (fun i => (⟨(v i).row, (v i).col⟩ : q.Pos)) h01 h02 h23).symm ▸
-      hloc _ _
+    exact fun _ _ h => congrArg T.proj h
+  · exact BoundedFormula.realize_iInf.2 fun ⟨bR, bC⟩ => hchk fun v hv =>
+      let ⟨hr, hc⟩ := (realize_cornerGuard R bR bC v).1 hv
+      (window_corner bR bC (toQ (v 0)) hr hc).symm ▸ hloc _ _
+  · exact BoundedFormula.realize_iInf.2 fun bR => hchk fun v hv =>
+      let ⟨hr, hrow, hcol⟩ := (realize_horizEdgeGuard R bR v).1 hv
+      (window_horizEdge bR (toQ (v 0)) (toQ (v 1)) hr hrow hcol).symm ▸ hloc _ _
+  · exact BoundedFormula.realize_iInf.2 fun bC => hchk fun v hv =>
+      let ⟨hc, hrow, hcol⟩ := (realize_vertEdgeGuard R bC v).1 hv
+      (window_vertEdge bC (toQ (v 0)) (toQ (v 1)) hc hrow hcol).symm ▸ hloc _ _
+  · exact hchk fun v hv =>
+      let ⟨⟨h01, h02⟩, h23⟩ := (realize_interiorGuard R v).1 hv
+      (window_interior (toQ ∘ v) h01 h02 h23).symm ▸ hloc _ _
 
 private theorem exists_borderIdx {n : ℕ} (hn : 0 < n) {k : Fin (n + 1)}
     (hk : k.val = 0 ∨ k.val = n) :
@@ -670,82 +662,68 @@ private theorem mem_language_of_realize_localMatrix (T : TilingSystem α Γ) {p 
   let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
   simp only [localMatrix, localPartProj, Sentence.realize_inf] at hmat
   rcases hmat with ⟨⟨⟨⟨⟨hpart, hproj⟩, hC⟩, hHE⟩, hVE⟩, hI⟩
-  fo_simp [relMap_varSym] at hpart
-  fo_simp [relMap_varSym, relMap_labelSym] at hproj
+  fo_simp [relMap_varSym, relMap_labelSym] at hpart hproj
   let e : Fin p.rows → Fin p.cols → Γ := fun r c => (hpart fun _ => ⟨r, c⟩).1.choose
-  have heR : ∀ (x : p.Pos) (γ : Γ), (![x] : Fin 1 → p.Pos) ∈ R γ → e x.row x.col = γ := by
-    intro x γ hγ
-    by_contra hne
-    exact (hpart fun _ => x).2 (e x.row x.col) ⟨γ, Ne.symm hne⟩
+  have heR (x : p.Pos) (γ : Γ) (hγ : (![x] : Fin 1 → p.Pos) ∈ R γ) : e x.row x.col = γ :=
+    by_contra fun hne => (hpart fun _ => x).2 (e x.row x.col) ⟨γ, Ne.symm hne⟩
       ⟨(hpart fun _ => x).1.choose_spec, hγ⟩
-  have hchk : ∀ {k : ℕ} {guard : (extLang α Γ).Formula (Fin k)} {mkTile : (Fin k → Γ) → Tile Γ},
-      p.Pos ⊨ T.checkTile guard mkTile → ∀ (v : Fin k → p.Pos), guard.Realize v →
-      mkTile (fun i => e (v i).row (v i).col) ∈ T.tiles := fun hc v hg => by
-    obtain ⟨g, hmem, hRg⟩ := (T.realize_checkTile R _ _).1 hc v hg
-    exact (funext fun i => heR (v i) (g i) (hRg i) : (fun i => e (v i).row (v i).col) = g) ▸ hmem
+  have hchk {k : ℕ} {guard : (extLang α Γ).Formula (Fin k)} {mkTile : (Fin k → Γ) → Tile Γ}
+      (hc : p.Pos ⊨ T.checkTile guard mkTile) (v : Fin k → p.Pos) (hg : guard.Realize v) :
+      mkTile (fun i => e (v i).row (v i).col) ∈ T.tiles :=
+    let ⟨g, hmem, hRg⟩ := (T.realize_checkTile R _ _).1 hc v hg
+    (funext fun i => heR (v i) (g i) (hRg i) : (fun i => e (v i).row (v i).col) = g) ▸ hmem
   let q : Picture Γ := ⟨p.rows, p.cols, p.empty_iff, e⟩
   refine ⟨q, fun r c => ?_, Picture.ext rfl rfl fun r c =>
     (hproj (fun _ => ⟨r, c⟩) (e r c) (hpart fun _ => ⟨r, c⟩).1.choose_spec).symm⟩
-  have hrlt : r.val < p.rows + 1 := r.isLt
-  have hclt : c.val < p.cols + 1 := c.isLt
+  have ⟨hrlt, hclt⟩ : r.val < p.rows + 1 ∧ c.val < p.cols + 1 := ⟨r.isLt, c.isLt⟩
+  have ⟨hqr, hqc⟩ : q.rows = p.rows ∧ q.cols = p.cols := ⟨rfl, rfl⟩
   by_cases hrb : r.val = 0 ∨ r.val = p.rows
   · obtain ⟨bR, r0, hrEq, hr0⟩ := exists_borderIdx hp.1 hrb
     by_cases hcb : c.val = 0 ∨ c.val = p.cols
     · obtain ⟨bC, c0, hcEq, hc0⟩ := exists_borderIdx hp.2 hcb
       rw [hrEq, hcEq, window_corner (q := q) bR bC ⟨r0, c0⟩ hr0 hc0]
-      exact hchk ((BoundedFormula.realize_iInf.1 hC) (bR, bC)) (fun _ => ⟨r0, c0⟩)
+      exact hchk (BoundedFormula.realize_iInf.1 hC (bR, bC)) (fun _ => ⟨r0, c0⟩)
         ((realize_cornerGuard R bR bC _).2 ⟨hr0, hc0⟩)
-    · let x₀ : p.Pos := ⟨r0, ⟨c.val - 1, by omega⟩⟩
-      let x₁ : p.Pos := ⟨r0, ⟨c.val, by omega⟩⟩
-      refine (show q.window r c = horizEdgeTile bR (e x₀.row x₀.col) (e x₁.row x₁.col) by
-        simpa [hrEq] using window_horizEdge (q := q) bR ⟨x₀.row, x₀.col⟩ ⟨x₁.row, x₁.col⟩
-          hr0 rfl (by dsimp [x₀, x₁]; omega)).symm ▸
-        hchk ((BoundedFormula.realize_iInf.1 hHE) bR) ![x₀, x₁]
-          ((realize_horizEdgeGuard R bR _).2 ⟨hr0, rfl, by dsimp [x₀, x₁]; omega⟩)
+    · have hcc : c.val - 1 + 1 = c.val := by omega
+      rw [hrEq, show q.window _ c = _ from window_horizEdge (q := q) bR
+        ⟨r0, ⟨c.val - 1, by omega⟩⟩ ⟨r0, ⟨c.val, by omega⟩⟩ hr0 rfl hcc]
+      exact hchk (BoundedFormula.realize_iInf.1 hHE bR)
+        ![⟨r0, ⟨c.val - 1, by omega⟩⟩, ⟨r0, ⟨c.val, by omega⟩⟩]
+        ((realize_horizEdgeGuard R bR _).2 ⟨hr0, rfl, hcc⟩)
   · by_cases hcb : c.val = 0 ∨ c.val = p.cols
     · obtain ⟨bC, c0, hcEq, hc0⟩ := exists_borderIdx hp.2 hcb
-      let x₀ : p.Pos := ⟨⟨r.val - 1, by omega⟩, c0⟩
-      let x₁ : p.Pos := ⟨⟨r.val, by omega⟩, c0⟩
-      refine (show q.window r c = vertEdgeTile bC (e x₀.row x₀.col) (e x₁.row x₁.col) by
-        simpa [hcEq] using window_vertEdge (q := q) bC ⟨x₀.row, x₀.col⟩ ⟨x₁.row, x₁.col⟩
-          hc0 (by dsimp [x₀, x₁]; omega) rfl).symm ▸
-        hchk ((BoundedFormula.realize_iInf.1 hVE) bC) ![x₀, x₁]
-          ((realize_vertEdgeGuard R bC _).2 ⟨hc0, by dsimp [x₀, x₁]; omega, rfl⟩)
+      have hrr : r.val - 1 + 1 = r.val := by omega
+      rw [hcEq, show q.window r _ = _ from window_vertEdge (q := q) bC
+        ⟨⟨r.val - 1, by omega⟩, c0⟩ ⟨⟨r.val, by omega⟩, c0⟩ hc0 hrr rfl]
+      exact hchk (BoundedFormula.realize_iInf.1 hVE bC)
+        ![⟨⟨r.val - 1, by omega⟩, c0⟩, ⟨⟨r.val, by omega⟩, c0⟩]
+        ((realize_vertEdgeGuard R bC _).2 ⟨hc0, hrr, rfl⟩)
     · let v : Fin 4 → p.Pos := ![⟨⟨r.val - 1, by omega⟩, ⟨c.val - 1, by omega⟩⟩,
         ⟨⟨r.val - 1, by omega⟩, ⟨c.val, by omega⟩⟩,
         ⟨⟨r.val, by omega⟩, ⟨c.val - 1, by omega⟩⟩, ⟨⟨r.val, by omega⟩, ⟨c.val, by omega⟩⟩]
-      have hg : (((v 0).row = (v 1).row ∧ (v 0).col.val + 1 = (v 1).col.val) ∧
-          ((v 0).row.val + 1 = (v 2).row.val ∧ (v 0).col = (v 2).col)) ∧
-          ((v 2).row = (v 3).row ∧ (v 2).col.val + 1 = (v 3).col.val) :=
-        ⟨⟨⟨rfl, by dsimp [v]; omega⟩, ⟨by dsimp [v]; omega, rfl⟩⟩, ⟨rfl, by dsimp [v]; omega⟩⟩
-      exact (window_interior (q := q) (fun i => ⟨(v i).row, (v i).col⟩) hg.1.1 hg.1.2 hg.2).symm ▸
-        hchk hI v ((realize_interiorGuard R v).2 hg)
+      have hrr : r.val - 1 + 1 = r.val := by omega
+      have hcc : c.val - 1 + 1 = c.val := by omega
+      exact (window_interior (q := q) (fun i => ⟨(v i).row, (v i).col⟩)
+        ⟨rfl, hcc⟩ ⟨hrr, rfl⟩ ⟨rfl, hcc⟩).symm ▸
+        hchk hI v ((realize_interiorGuard R v).2 ⟨⟨⟨rfl, hcc⟩, ⟨hrr, rfl⟩⟩, ⟨rfl, hcc⟩⟩)
 
 /-- `T.toESO` holds on `p.Pos` if and only if `p ∈ T.language`. -/
 theorem realize_toESO (T : TilingSystem α Γ) (p : Picture α) :
     T.toESO.Realize p.Pos ↔ p ∈ T.language := by
-  change (∃ R : ∀ _ : Γ, Set (Fin 1 → p.Pos),
-      letI := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
-      p.Pos ⊨ T.toESOMatrix) ↔ p ∈ T.language
-  have hne (R : ∀ _ : Γ, Set (Fin 1 → p.Pos)) :
-      (letI := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R;
-        p.Pos ⊨ (FO.closeEx (Fin 1) (FO.varEq (L := extLang α Γ) 0 0))) ↔ p.IsNonempty := by
-    let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
-    rw [FO.realize_closeEx]
-    simp only [FO.realize_varEq, ← nonempty_pos_iff]
-    exact ⟨fun ⟨f, _⟩ => ⟨f 0⟩, fun ⟨x⟩ => ⟨fun _ => x, trivial⟩⟩
+  have hne : (∃ _ : Fin 1 → p.Pos, True) ↔ p.IsNonempty :=
+    ⟨fun ⟨f, _⟩ => (nonempty_pos_iff p).1 ⟨f 0⟩,
+      fun h => let ⟨x⟩ := (nonempty_pos_iff p).2 h; ⟨fun _ => x, trivial⟩⟩
   have hmat (R : ∀ _ : Γ, Set (Fin 1 → p.Pos)) :
       (letI := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R; p.Pos ⊨ T.toESOMatrix) ↔
-        (Tile.allBorder ∈ T.tiles ∧ ¬ p.IsNonempty) ∨
-          (p.IsNonempty ∧
-            letI := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
-            p.Pos ⊨ T.localMatrix) := by
+        (Tile.allBorder ∈ T.tiles ∧ ¬ p.IsNonempty) ∨ (p.IsNonempty ∧
+          letI := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
+          p.Pos ⊨ T.localMatrix) := by
     let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
     dsimp only [toESOMatrix]
-    split_ifs with hall
-    · simp only [Sentence.realize_sup, Sentence.realize_not, Sentence.realize_inf, hne R, hall,
-        true_and]
-    · simp only [Sentence.realize_inf, hne R, hall, false_and, false_or]
+    split_ifs with hall <;>
+      simp only [Sentence.realize_sup, Sentence.realize_not, Sentence.realize_inf,
+        FO.realize_closeEx, FO.realize_varEq, hne, hall, true_and, false_and, false_or]
+  dsimp only [toESO, ESO.Sentence.Realize]
   simp_rw [hmat]
   by_cases hp : p.IsNonempty
   · simp only [hp, not_true_eq_false, and_false, true_and, false_or]
