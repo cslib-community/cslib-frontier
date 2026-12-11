@@ -9582,7 +9582,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.SelfDual
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.Combinatorics.Additive.RuzsaEntropy
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.Trace
