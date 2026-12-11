@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.PushProperties
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Fuel-Truncation Bounds, Pull-to-Push Transfers, and Sharpness for UC Push Execution
@@ -18,7 +17,7 @@ import CslibFrontier.Tactic.UniformRelabel
 This module lifts the fuel-monotonicity, truncation-error, halting-stability, and 3-node
 pull-to-push theorems of `CslibFrontier.Crypto.Protocols.UC.PushProperties` to explicit concrete
 `Game.IndistinguishableWithin` and `Game.SuccWithin` bounds over arbitrary resource types
-`{Resource : Type*}` and explicit fuel budgets `f : ℕ`, with sharp concrete separations proved
+`{Resource : Type*}` and explicit fuel budgets `f : ℕ`, with tight concrete separations proved
 against `Game.IndistinguishableWithin.not_of_lt` and `Game.SuccWithin.not_of_lt`:
 
 - **Fuel-indexed concrete push games (`pushGame`, `pushTimeoutGame`, `pushFuelGame`,
@@ -29,23 +28,22 @@ against `Game.IndistinguishableWithin.not_of_lt` and `Game.SuccWithin.not_of_lt`
   `eval_pushExec_eq_of_none_eq_zero` to `Game.IndistinguishableWithin` and `Game.SuccWithin` over
   arbitrary `{Resource : Type*}`, bounding two-fuel divergence by the earlier timeout probability
   and specializing to exact `0` error when timeout mass vanishes.
-- **Concrete pull-to-push transfers for `ucPushSystem`**: lifts `eval_pushExec_ucPushSystem` and
-  `eval_pushExec_ucPushSystem_of_polyBounded` to exact `0`-error transfer against `UC.ucGame`
-  whenever query bounds imply `2 * bZ * (qA + 1) + 1 ≤ fuel` (or whenever reachable timeout mass
-  is zero against bounded participants), plus a two-stage truncation transfer against `UC.ucGame`
-  controlled by `ucPushTimeoutGame`.
-- **Three concrete sharpness separations**:
+- **Concrete pull-to-push transfers for `ucPushSystem`**: lifts `eval_pushExec_ucPushSystem` to
+  exact `0`-error transfer against `UC.ucGame` whenever query bounds imply
+  `2 * bZ * (qA + 1) + 1 ≤ fuel` (or whenever reachable timeout mass is zero against bounded
+  participants), plus a two-stage truncation transfer against `UC.ucGame` controlled by
+  `ucPushTimeoutGame`.
+- **Two concrete sharpness separations**:
   - `thresholdSystem k`: deterministic `k + 1`-step push system achieving exact distinguishing
-    advantage `1` and timeout probability `1` for every fuel budget `≤ k`.
+    advantage `1` and timeout probability `1` for every fuel budget `≤ k` against `≥ k + 1`.
   - `tailSharpSystem a d`: randomized push system halting w.p. `1 - a / (d + 1)` in step `1` and
     w.p. `1` by step `2`, attaining exact two-fuel distinguishing advantage `= a / (d + 1)` equal
     to `pushTimeoutGame`'s timeout probability.
-  - `ucFuelProto`, `ucFuelAdv`, `ucFuelEnv`: 1-query UC triple matching `UC.exec` w.p. `1` at the
-    bridge threshold `fuel = 3 = 2 * 1 * (0 + 1) + 1` while attaining advantage `1` at `fuel = 0`.
 
 All UC pull-to-push bounds remain in the statistical, call-bounded, fixed-node-set port model of
 `PushExecution`, `PushProperties`, and `ConcreteCalls` (`#6043`, `#11047`), disjoint from
-`TypedPush`.
+`TypedPush` (the positive off-by-one boundary `fuel = 4` vs `fuel = 5` of `2 * bZ * (tA + 1) + 1`
+is checked in `CslibFrontierTests.Crypto.UCPushBridgeFuel`).
 
 ## Main definitions
 
@@ -59,9 +57,6 @@ All UC pull-to-push bounds remain in the statistical, call-bounded, fixed-node-s
 * `Cslib.Crypto.Protocols.UC.Push.thresholdSystem`,
   `Cslib.Crypto.Protocols.UC.Push.tailSharpSystem`: concrete fuel-threshold and timeout-tail
   sharpness push systems.
-* `Cslib.Crypto.Protocols.UC.Push.ucFuelProto`, `Cslib.Crypto.Protocols.UC.Push.ucFuelAdv`,
-  `Cslib.Crypto.Protocols.UC.Push.ucFuelEnv`: 1-query UC triple witnessing exactness of
-  `2 * bZ * (tA + 1) + 1`.
 
 ## Main results
 
@@ -76,13 +71,11 @@ All UC pull-to-push bounds remain in the statistical, call-bounded, fixed-node-s
 * `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_within`,
   `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_timeout_zero`,
   `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_ucWithinCalls`,
-  `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_polyBounded`,
   `Cslib.Crypto.Protocols.UC.Push.ucPushGame_indistinguishableWithin_ucGame_of_timeout`:
   concrete `0`-error and timeout-truncated pull-to-push transfers against `UC.ucGame`.
 * `Cslib.Crypto.Protocols.UC.Push.advantage_thresholdSystem`,
-  `Cslib.Crypto.Protocols.UC.Push.advantage_tailSharpSystem`,
-  `Cslib.Crypto.Protocols.UC.Push.advantage_ucFuel_zero`: exact sharpness identities for
-  fuel thresholds, timeout tail mass, and pull-to-push fuel exhaustion.
+  `Cslib.Crypto.Protocols.UC.Push.advantage_tailSharpSystem`: exact sharpness identities for
+  fuel thresholds and timeout tail mass.
 -/
 
 public section
@@ -310,20 +303,6 @@ theorem ucPushGame_indistinguishableWithin_ucGame_of_ucWithinCalls {n : ℕ}
   refine ⟨qZ, htest.of_le fun q => by cases q <;> simp, ?_⟩
   exact le_trans (Nat.add_le_add_right
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hqZ)) 1) (hfuel κ)
-
-/-- Pull-to-push transfer specialized to `Adversary.PolyBounded`: for any `pA`-bounded adversary
-and `Within`-admissible `UCTest` whose environment query count at `(κ, r)` satisfies
-`2 * bZ * (pA.eval κ + 1) + 1 ≤ fuel κ`, `ucPushGame π A fuel` equals `ucGame π A`. -/
-theorem ucPushGame_indistinguishableWithin_ucGame_of_polyBounded {n : ℕ}
-    {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
-    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    {pA : Polynomial ℕ} (hA : A.PolyBounded pA)
-    {fuel : ℕ → ℕ} {Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop}
-    (hsuff : ∀ κ r test, Within κ r test →
-      ∃ bZ, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
-        2 * bZ * (pA.eval κ + 1) + 1 ≤ fuel κ) :
-    Game.IndistinguishableWithin (ucPushGame π A fuel) (ucGame π A) Within (fun _ _ => 0) :=
-  ucPushGame_indistinguishableWithin_ucGame_of_within π A hA hsuff
 
 /-- Two-stage concrete pull-to-push truncation bound: if every `Within`-admissible `UCTest` has a
 sufficient fuel bridge bound against `UC.exec` and timeout probability at most `δ` under `fuel`,
@@ -617,70 +596,6 @@ theorem advantage_tailSharpSystem (a d : ℕ) (ha : a ≤ d + 1) (κ : ℕ) (z :
   refine ⟨?_, htout⟩
   rw [pushGame, pushGame, eval_pushExec_tailSharpSystem_two a d κ z, Game.advantage_pure_true]
   exact hfail
-
-/-- Trivial 1-party UC protocol returning `some true` on any party input and `()` on network. -/
-@[expose] def ucFuelProto : Protocol 1 Unit Bool Unit Unit :=
-  fun _ _ =>
-    { State := Unit
-      init := pure ()
-      handle
-        | .inl (_, _), s => pure (some true, s)
-        | .inr (), s => pure ((), s) }
-
-/-- Trivial stateless UC adversary making `0` queries per activation. -/
-@[expose] def ucFuelAdv : ExecAdversary 1 Unit Bool Unit Unit Unit Unit :=
-  fun _ _ =>
-    { State := Unit
-      init := pure ()
-      handle := fun () s => pure ((), s) }
-
-/-- Single-query UC environment calling party `0` once and outputting `o.getD false`. -/
-@[expose] def ucFuelEnv : Environment 1 Unit Bool Unit Unit :=
-  fun _ _ => do
-    let o ← queryParty (n := 1) 0 ()
-    return o.getD false
-
-/-- `ucFuelAdv` makes `0` queries per activation (`tA = 0`). -/
-theorem ucFuelAdv_isBounded (κ : ℕ) (C : Finset (Fin 1)) : (ucFuelAdv κ C).IsBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure _ 0, fun () _ => OracleComp.IsCostBounded.pure _ 0⟩
-
-/-- `ucFuelEnv` makes `1` external query (`bZ = 1`). -/
-theorem ucFuelEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (ucFuelEnv κ z) 1 := by
-  rw [ucFuelEnv, queryParty]
-  have hq : ProbOracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := execSpec 1 Unit Bool Unit Unit) (.inl ((0 : Fin 1), ()))) 1 :=
-    ProbOracleComp.isCostBounded_query (fun _ => 1) _
-  simpa only [add_zero] using hq.bind fun o => OracleComp.IsCostBounded.pure (o.getD false) 0
-
-/-- Against honest party `0` (`0 ∉ C`), pull execution `UC.exec ucFuelProto ucFuelAdv` outputs
-`true` deterministically, matching `ucPushGame` with `0` error at `fuel = 3 = 2 * 1 * (0 + 1) + 1`.
--/
-theorem ucFuel_pull_eq_pure_true {C : Finset (Fin 1)} (h0 : (0 : Fin 1) ∉ C) (κ : ℕ)
-    (z : List Bool) :
-    ucGame ucFuelProto ucFuelAdv ⟨C, ucFuelEnv, z⟩ κ = PMF.pure true := by
-  dsimp only [ucGame, exec, Machine.run, Machine.link, ucFuelEnv, queryParty]
-  rw [Machine.closeProgram_bind, Machine.closeProgram_sample]
-  have hinit : (execMachine ucFuelProto ucFuelAdv κ C).init = pure ((), ()) := rfl
-  erw [hinit, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    execMachine_handle_inl_of_notMem ucFuelProto ucFuelAdv κ C h0]
-  simp [ucFuelProto, StateT.run]
-
-/-- Concrete pull-to-push fuel exhaustion separation on `ucPushSystem`: with `bZ = 1` and
-`tA = 0`, `fuel = 0` yields `pushExec = PMF.pure false` and distinguishing advantage `1` against
-`ucGame` whenever `0 ∉ C`, whereas `fuel ≥ 3 = 2 * 1 * (0 + 1) + 1` matches `ucGame` w.p. `1`. -/
-theorem advantage_ucFuel_zero {C : Finset (Fin 1)} (h0 : (0 : Fin 1) ∉ C) (κ : ℕ)
-    (z : List Bool) :
-    Game.advantage (ucPushGame ucFuelProto ucFuelAdv (fun _ => 0) ⟨C, ucFuelEnv, z⟩ κ)
-      (ucGame ucFuelProto ucFuelAdv ⟨C, ucFuelEnv, z⟩ κ) = 1 := by
-  have hfalse : ucPushGame ucFuelProto ucFuelAdv (fun _ => 0) ⟨C, ucFuelEnv, z⟩ κ =
-      PMF.pure false := by
-    rw [ucPushGame, pushExec, ProbComp.eval_map, eval_pushRun_zero, PMF.pure_map]
-    rfl
-  rw [hfalse, ucFuel_pull_eq_pure_true h0 κ z, Game.advantage_pure_false_left]
-  apply NNReal.eq
-  rw [Game.coe_succProbability, PMF.pure_apply]
-  simp
 
 end Sharpness
 
