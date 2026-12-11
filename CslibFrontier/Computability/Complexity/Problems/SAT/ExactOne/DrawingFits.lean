@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawing
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesCollar
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 
 /-!
 # Constant-factor coordinate bounds for the actual positive drawing compiler
@@ -31,7 +30,7 @@ not require geometric validity of the input drawing.
 The explicit coordinate and finite-output bounds are original.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.ExactOne
 

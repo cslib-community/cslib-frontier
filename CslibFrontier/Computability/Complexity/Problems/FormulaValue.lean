@@ -717,15 +717,6 @@ private theorem ofBits_take_le (bs : List Bool) (j : ℕ) :
       simp only [List.take_succ_cons, ofBits, List.foldr_cons, Nat.bit_val] at h ⊢
       omega
 
-private theorem list_set_getD_self {α : Type*} {l : List α} {i : ℕ} {d : α} (hi : i < l.length) :
-    l.set i (l.getD i d) = l := by
-  refine List.ext_getElem (by simp) fun j hj _ => ?_
-  rw [List.getElem_set]
-  split_ifs with h
-  · subst h
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-  · rfl
-
 /-! #### Reachability proofs for the building blocks -/
 
 private theorem bounded7 {B a₀ a₁ a₂ a₃ a₄ a₅ a₆ : ℕ}
@@ -802,8 +793,8 @@ private theorem reaches_skipTokCode {P : CounterProgram} (x : FormulaValueInstan
     P.Reaches (encFormulaValue x) (P.Running B)
       (b, regs) (retLabel, regs.set ptrReg (tokOff x.formula.tokens (k + 1))) := by
   have hinit : regs.set ptrReg (tokOff x.formula.tokens k + 2 * 0) = regs := by
-    simp only [Nat.mul_zero, Nat.add_zero, ← hreg]
-    exact list_set_getD_self hptr
+    simp only [Nat.mul_zero, Nat.add_zero, ← hreg, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem hptr, Option.getD_some, List.set_getElem_self]
   simpa only [hinit] using
     reaches_skipTokCode_loop x hcode hptr hk hB hregs 0 (Nat.zero_le _)
 
