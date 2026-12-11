@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
-public import CslibFrontier.Computability.BranchingProgram.Nechiporuk
 public import CslibFrontier.Computability.BranchingProgram.PolyLength
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
 public import CslibFrontier.Computability.Circuit.SatCount
@@ -21,43 +19,41 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.Quantitative
 import CslibFrontier.Computability.Complexity.FineGrained.ContractionCircuitCounting
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Nečiporuk lower bounds, width-`w` / `k`-pass `#BP-SAT`, and `E^NP` transfer corollaries
+# Nečiporuk monoid bounds, width-`w` / `k`-pass `#BP-SAT`, and `E^NP` corollaries
 
-This module develops four unconditional branching-program results and one Williams-pipeline `E^NP`
-transfer corollary family on the canonical `Cslib.BranchingPrograms` (`BranchingProgram`,
-`MonoidProgram`) and `Turing.MultiTapeTM` models:
+This module develops three unconditional branching-program results and one Williams-pipeline `E^NP`
+transfer corollary family on `Cslib.BranchingPrograms.MonoidProgram` and `Turing.MultiTapeTM`
+(general deterministic `BranchingProgram` Nečiporuk bounds live in
+`CslibFrontier.Computability.BranchingProgram.Nechiporuk`):
 
 1. **Nečiporuk's theorem for finite-monoid programs** (`card_subfunctions_le_pow_monoidProgram`,
-   `mul_le_length_monoidProgram_elementDistinctness`): fixing all inputs outside a variable block
-   `B` collapses the `ℓ_B + 1` maximal outside instruction runs into a tuple in `M ^ (ℓ_B + 1)`,
-   yielding `m * (m - 1) * t ≤ ⌈log₂ |M|⌉ * (P.toList.length + m)` on `elementDistinctness` (an
+   `mul_le_length_monoidProgram_elementDistinctness`, [Nechiporuk1966],
+   [Jukna, Section 15.1][Jukna2012]): fixing all inputs outside a variable block `B` collapses the
+   `ℓ_B + 1` maximal outside instruction runs into a tuple in `M ^ (ℓ_B + 1)`, yielding
+   `m * (m - 1) * t ≤ ⌈log₂ |M|⌉ * (P.toList.length + m)` on `elementDistinctness` (an
    `Ω(n² / log n)` length lower bound for Barrington `Perm (Fin 5)` and `SL₂(𝔽₄)` programs).
-2. **Nečiporuk's `Ω(n² / log² n)` theorem for general deterministic `BranchingProgram`s**
-   (`card_subfunctions_le_pow_branchingProgram`,
-   `mul_le_size_mul_clog_branchingProgram_elementDistinctness`, [Nechiporuk1966],
-   [Jukna, Theorem 15.1][Jukna2012]): collapsing outside-`B` paths yields at most
-   `(s_B + 2) ^ (2 * s_B + 1)` subfunctions on a block queried by `s_B` nodes, giving
-   `m * (m - 1) * t ≤ (2 * P.size + m) * ⌈log₂ (P.size + 2)⌉` on `elementDistinctness`.
-3. **Canonical `WidthBPInstance` (`enc_structure`) and native `MultiTapeTM` polynomial-space exact
+2. **Canonical `WidthBPInstance` (`enc_structure`) and native `MultiTapeTM` polynomial-space exact
    `#SAT`** (`compileWidthBP`, `exists_widthBP_sharpSatCounter`): closed-form De Morgan circuit
    compilation with `O(w * ⌈log₂(w + 2)⌉ * (L + 1))` gates feeds directly into
    `ContractionCounting.exists_booleanCircuitSatCounter` [OpenAI2026ETH].
-4. **Multi-pass (`k`-pass) ordered width-`w` branching programs**
+3. **Multi-pass (`k`-pass) ordered width-`w` branching programs**
    (`exists_kPassOBDD_polyTime_sharpSatCounter`, `two_pow_le_width_pow_of_kPassOrdered_dotProduct`):
    a native `MultiTapeTM` polynomial-time exact `#SAT` counter for every fixed pass count `k` and
    width bound `w`, paired with an unconditional `2 ^ m ≤ (max 1 P.width) ^ (2 * k)` width lower
    bound on `BitString.dotProduct` via Lindsey's lemma (`card_mul_le_two_pow_of_dotProduct_eq`).
-5. **`E^NP` all-width transfer corollaries (dominated by Part 1)**
+4. **`E^NP` all-width transfer corollaries (dominated by Part 1)**
    (`exists_mem_ENP_frequently_widthBP_length_gt`,
    `exists_mem_ENP_frequently_end_program_length_gt`,
    `exists_mem_ENP_frequently_end_computes_length_gt`): transferring
@@ -90,10 +86,6 @@ transfer corollary family on the canonical `Cslib.BranchingPrograms` (`Branching
 * `Cslib.BranchingPrograms.card_subfunctions_le_pow_monoidProgram`,
   `Cslib.BranchingPrograms.mul_le_length_monoidProgram_elementDistinctness`: Nečiporuk lower bound
   for finite-monoid programs.
-* `Cslib.BranchingPrograms.card_subfunctions_le_pow_branchingProgram`,
-  `Cslib.BranchingPrograms.sum_clog_card_subfunctions_le_detBP`,
-  `Cslib.BranchingPrograms.mul_le_size_mul_clog_branchingProgram_elementDistinctness`: Nečiporuk
-  `Ω(n² / log² n)` lower bound for general deterministic branching programs.
 * `Cslib.BranchingPrograms.exists_widthBP_sharpSatCounter`: native `MultiTapeTM` polynomial-space
   exact `#SAT` for width-`w` branching programs.
 * `Cslib.BranchingPrograms.exists_kPassOBDD_polyTime_sharpSatCounter`: native `MultiTapeTM`
@@ -115,7 +107,7 @@ transfer corollary family on the canonical `Cslib.BranchingPrograms` (`Branching
   languages in NC¹*][Barrington1989]
 * [D. A. Mix Barrington, D. Thérien, *Finite monoids and the fine structure of
   NC¹*][BarringtonTherien1988]
-* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*, Theorem 15.1][Jukna2012]
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*, Section 15.1][Jukna2012]
 * [E. I. Nechiporuk, *On a Boolean function*][Nechiporuk1966]
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] (non-peer-reviewed manuscript)
 * [R. Williams, *Improving exhaustive search implies superpolynomial lower bounds*][Williams2010]
@@ -299,225 +291,7 @@ theorem mul_le_length_monoidProgram_elementDistinctness {m t : ℕ} (hm : m ≤ 
 
 end MonoidNechiporuk
 
-/-! ### Part 2: Nečiporuk's `Ω(n² / log² n)` bound for general deterministic `BranchingProgram`s -/
-
-section BranchingProgramNechiporuk
-
-private theorem last_notMem_map_castSucc {k : ℕ} (s : Finset (Fin k)) :
-    Fin.last k ∉ s.map Fin.castSuccEmb := by
-  intro h
-  obtain ⟨u, -, hu⟩ := Finset.mem_map.1 h
-  exact Fin.castSucc_ne_last u hu
-
-private theorem disjoint_queriesIn {ι α : Type*} [DecidableEq ι] {B₁ B₂ : Finset ι}
-    (hdisj : Disjoint B₁ B₂) :
-    ∀ {k : ℕ} (N : BranchingProgram.Nodes ι α k),
-      Disjoint (N.queriesIn B₁) (N.queriesIn B₂)
-  | _, .empty => by
-    simp only [BranchingProgram.Nodes.queriesIn_empty, Finset.disjoint_empty_left]
-  | _ + 1, .node N step => by
-    have ih := disjoint_queriesIn hdisj N
-    have hmap : Disjoint ((N.queriesIn B₁).map Fin.castSuccEmb)
-        ((N.queriesIn B₂).map Fin.castSuccEmb) := by
-      rw [Finset.disjoint_left]
-      intro v hv₁ hv₂
-      obtain ⟨u₁, hu₁, rfl⟩ := Finset.mem_map.1 hv₁
-      obtain ⟨u₂, hu₂, heq⟩ := Finset.mem_map.1 hv₂
-      have hEq : u₁ = u₂ := Fin.castSuccEmb.injective heq.symm
-      exact Finset.disjoint_left.1 ih hu₁ (hEq ▸ hu₂)
-    cases step with
-    | sink _ => exact hmap
-    | branch i _ =>
-      rw [BranchingProgram.Nodes.queriesIn_node_branch,
-        BranchingProgram.Nodes.queriesIn_node_branch]
-      by_cases h1 : i ∈ B₁
-      · have h2 : i ∉ B₂ := Finset.disjoint_left.1 hdisj h1
-        simp only [h1, h2, ↓reduceIte, Finset.disjoint_insert_left]
-        exact ⟨last_notMem_map_castSucc _, hmap⟩
-      · by_cases h2 : i ∈ B₂
-        · simp only [h1, h2, ↓reduceIte, Finset.disjoint_insert_right]
-          exact ⟨last_notMem_map_castSucc _, hmap⟩
-        · simp only [h1, h2, ↓reduceIte]
-          exact hmap
-
-private theorem queriesIn_eq_biUnion_singleton {ι α : Type*} [DecidableEq ι] (B : Finset ι) :
-    ∀ {k : ℕ} (N : BranchingProgram.Nodes ι α k),
-      N.queriesIn B = B.biUnion fun i => N.queriesIn {i}
-  | _, .empty => by
-    ext v
-    simp only [BranchingProgram.Nodes.queriesIn_empty, Finset.notMem_empty, Finset.mem_biUnion,
-      and_false, exists_false]
-  | k + 1, .node N step => by
-    have ih := queriesIn_eq_biUnion_singleton B N
-    cases step with
-    | sink _ =>
-      ext v
-      simp only [BranchingProgram.Nodes.queriesIn_node_sink, Finset.mem_map, Finset.mem_biUnion, ih]
-      exact ⟨fun ⟨u, ⟨i, hi, hu⟩, hEq⟩ => ⟨i, hi, u, hu, hEq⟩,
-        fun ⟨i, hi, u, hu, hEq⟩ => ⟨u, ⟨i, hi, hu⟩, hEq⟩⟩
-    | branch j _ =>
-      ext v
-      induction v using Fin.lastCases with
-      | last =>
-        simp only [BranchingProgram.Nodes.queriesIn_node_branch, Finset.mem_biUnion]
-        constructor
-        · intro hv
-          by_cases hj : j ∈ B
-          · refine ⟨j, hj, ?_⟩
-            simp only [Finset.mem_singleton, ↓reduceIte, Finset.mem_insert_self]
-          · simp only [hj, ↓reduceIte] at hv
-            exact (last_notMem_map_castSucc _ hv).elim
-        · rintro ⟨i, hi, hv⟩
-          by_cases hji : j = i
-          · subst hji
-            simp only [hi, ↓reduceIte, Finset.mem_insert_self]
-          · simp only [Finset.mem_singleton, hji, ↓reduceIte] at hv
-            exact (last_notMem_map_castSucc _ hv).elim
-      | cast u =>
-        have hne : u.castSucc ≠ Fin.last k := Fin.castSucc_ne_last u
-        simp only [BranchingProgram.Nodes.queriesIn_node_branch, Finset.mem_biUnion]
-        have hmem_map (S : Finset ι) :
-            u.castSucc ∈ (if j ∈ S then insert (Fin.last k) ((N.queriesIn S).map Fin.castSuccEmb)
-              else (N.queriesIn S).map Fin.castSuccEmb) ↔ u ∈ N.queriesIn S := by
-          split_ifs
-          · simp only [Finset.mem_insert, hne, false_or, Finset.mem_map]
-            exact ⟨fun ⟨w, hw, hEq⟩ => Fin.castSuccEmb.injective hEq ▸ hw,
-              fun hu => ⟨u, hu, rfl⟩⟩
-          · simp only [Finset.mem_map]
-            exact ⟨fun ⟨w, hw, hEq⟩ => Fin.castSuccEmb.injective hEq ▸ hw,
-              fun hu => ⟨u, hu, rfl⟩⟩
-        rw [hmem_map B, ih, Finset.mem_biUnion]
-        exact ⟨fun ⟨i, hi, hu⟩ => ⟨i, hi, (hmem_map {i}).2 hu⟩,
-          fun ⟨i, hi, hu⟩ => ⟨i, hi, (hmem_map {i}).1 hu⟩⟩
-
-/-- The set of nodes of `P` that query a variable in `B`. -/
-abbrev BranchingProgram.queryNodesIn {n : ℕ} (P : BranchingProgram (Fin n) Bool)
-    (B : Finset (Fin n)) : Finset (Fin P.size) :=
-  P.nodes.queriesIn B
-
-/-- Disjoint variable blocks have disjoint query-node sets in any deterministic branching
-program `P`. -/
-theorem BranchingProgram.disjoint_queryNodesIn {n : ℕ} (P : BranchingProgram (Fin n) Bool)
-    {B₁ B₂ : Finset (Fin n)} (hdisj : Disjoint B₁ B₂) :
-    Disjoint (P.queryNodesIn B₁) (P.queryNodesIn B₂) :=
-  disjoint_queriesIn hdisj P.nodes
-
-/-- Disjoint variable blocks partition the query nodes of `P`:
-`∑ j ∈ s, #(P.queryNodesIn (B j)) ≤ P.size`. -/
-theorem BranchingProgram.sum_card_queryNodesIn_le_size {n : ℕ} {ι : Type*}
-    {s : Finset ι} {B : ι → Finset (Fin n)} (hdisj : (s : Set ι).PairwiseDisjoint B)
-    (P : BranchingProgram (Fin n) Bool) :
-    ∑ j ∈ s, #(P.queryNodesIn (B j)) ≤ P.size :=
-  BranchingProgram.Nodes.sum_card_queriesIn_le hdisj P.nodes
-
-/-- The number of query nodes of `P` in `B` is the sum of its single-variable query counts over
-`B`. -/
-theorem BranchingProgram.card_queryNodesIn_eq_sum_singleton {n : ℕ}
-    (P : BranchingProgram (Fin n) Bool) (B : Finset (Fin n)) :
-    #(P.queryNodesIn B) = ∑ i ∈ B, #(P.queryNodesIn {i}) := by
-  rw [BranchingProgram.queryNodesIn, queriesIn_eq_biUnion_singleton B P.nodes,
-    card_biUnion fun _ _ _ _ hne => P.disjoint_queryNodesIn (Finset.disjoint_singleton.2 hne)]
-
-/-- Appending a node to a nonempty sequence adds `1` to `#(queryNodesIn B)` iff the new node
-queries a variable in `B`. -/
-theorem BranchingProgram.card_queryNodesIn_node {n k : ℕ}
-    (N : BranchingProgram.Nodes (Fin n) Bool (k + 1))
-    (step : BranchingProgram.Step (Fin n) Bool (Fin (k + 1)))
-    (s : Fin (k + 2)) (s' : Fin (k + 1)) (B : Finset (Fin n)) :
-    #((BranchingProgram.mk (N.node step) s).queryNodesIn B) =
-      #((BranchingProgram.mk N s').queryNodesIn B) +
-        match step with | .sink _ => 0 | .branch i _ => if i ∈ B then 1 else 0 := by
-  cases step with
-  | sink _ =>
-    simp only [BranchingProgram.queryNodesIn, BranchingProgram.Nodes.queriesIn_node_sink,
-      Finset.card_map, Nat.add_zero]
-  | branch i _ =>
-    simp only [BranchingProgram.queryNodesIn, BranchingProgram.Nodes.queriesIn_node_branch]
-    by_cases hi : i ∈ B
-    · simp only [hi, ↓reduceIte,
-        Finset.card_insert_of_notMem (last_notMem_map_castSucc _), Finset.card_map]
-    · simp only [hi, ↓reduceIte, Finset.card_map, Nat.add_zero]
-
-/-- Base case of `card_queryNodesIn_node` on a single-node branching program. -/
-theorem BranchingProgram.card_queryNodesIn_node_empty {n : ℕ}
-    (step : BranchingProgram.Step (Fin n) Bool (Fin 0)) (s : Fin 1) (B : Finset (Fin n)) :
-    #((BranchingProgram.mk (.node .empty step) s).queryNodesIn B) =
-      match step with | .sink _ => 0 | .branch i _ => if i ∈ B then 1 else 0 := by
-  cases step with
-  | sink _ =>
-    simp only [BranchingProgram.queryNodesIn, BranchingProgram.Nodes.queriesIn_node_sink,
-      BranchingProgram.Nodes.queriesIn_empty, Finset.map_empty, Finset.card_empty]
-  | branch i _ =>
-    simp only [BranchingProgram.queryNodesIn, BranchingProgram.Nodes.queriesIn_node_branch,
-      BranchingProgram.Nodes.queriesIn_empty, Finset.map_empty]
-    by_cases hi : i ∈ B <;> simp [hi]
-
-/-- **Nečiporuk's lemma for general deterministic `BranchingProgram`s** ([Nechiporuk1966],
-[Jukna, Theorem 15.1][Jukna2012]): on any variable block `B` queried by `s_B` nodes of `P`,
-`#(BitString.subfunctions P.eval B) ≤ (s_B + 2) ^ (2 * s_B + 1)`. -/
-theorem card_subfunctions_le_pow_branchingProgram {n : ℕ} (P : BranchingProgram (Fin n) Bool)
-    (B : Finset (Fin n)) :
-    #(BitString.subfunctions P.eval B) ≤
-      (#(P.queryNodesIn B) + 2) ^ (2 * #(P.queryNodesIn B) + 1) :=
-  card_subfunctions_le_of_branchingProgram P B
-
-/-- **Nečiporuk's bound over disjoint blocks for deterministic `BranchingProgram`s**
-([Nechiporuk1966], [Jukna, Theorem 15.1][Jukna2012]): for any family of pairwise-disjoint blocks
-`B : ι → Finset (Fin n)`,
-`∑ j ∈ s, ⌈log₂ #subfunctions(P.eval, B j)⌉ ≤ (2 * P.size + #s) * ⌈log₂ (P.size + 2)⌉`. -/
-theorem sum_clog_card_subfunctions_le_detBP {n : ℕ} {ι : Type*}
-    {s : Finset ι} {B : ι → Finset (Fin n)} (hdisj : (s : Set ι).PairwiseDisjoint B)
-    (P : BranchingProgram (Fin n) Bool) :
-    ∑ j ∈ s, Nat.clog 2 #(BitString.subfunctions P.eval (B j)) ≤
-      (2 * P.size + #s) * Nat.clog 2 (P.size + 2) := by
-  let c := Nat.clog 2 (P.size + 2)
-  have hblk (j : ι) :
-      Nat.clog 2 #(BitString.subfunctions P.eval (B j)) ≤
-        (2 * #(P.queryNodesIn (B j)) + 1) * c := by
-    have hle : #(P.queryNodesIn (B j)) + 2 ≤ 2 ^ c :=
-      (Nat.add_le_add_right
-        ((card_le_univ _).trans_eq (Fintype.card_fin P.size)) 2).trans
-        (Nat.le_pow_clog one_lt_two _)
-    refine Nat.clog_le_of_le_pow ?_
-    calc #(BitString.subfunctions P.eval (B j))
-        ≤ (#(P.queryNodesIn (B j)) + 2) ^ (2 * #(P.queryNodesIn (B j)) + 1) :=
-            card_subfunctions_le_pow_branchingProgram P (B j)
-      _ ≤ (2 ^ c) ^ (2 * #(P.queryNodesIn (B j)) + 1) := Nat.pow_le_pow_left hle _
-      _ = 2 ^ ((2 * #(P.queryNodesIn (B j)) + 1) * c) := by rw [← pow_mul, mul_comm]
-  have hsum_nodes := P.sum_card_queryNodesIn_le_size hdisj
-  calc ∑ j ∈ s, Nat.clog 2 #(BitString.subfunctions P.eval (B j))
-      ≤ ∑ j ∈ s, (2 * #(P.queryNodesIn (B j)) + 1) * c := sum_le_sum fun j _ => hblk j
-    _ = (2 * (∑ j ∈ s, #(P.queryNodesIn (B j))) + #s) * c := by
-        rw [← sum_mul, sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_one]
-    _ ≤ (2 * P.size + #s) * c :=
-        Nat.mul_le_mul_right c (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hsum_nodes) _)
-
-/-- **Nečiporuk's `Ω(n² / log² n)` size lower bound for general deterministic `BranchingProgram`s**
-([Nechiporuk1966], [Jukna, Theorem 15.1][Jukna2012]): for `m ≤ 2 ^ t`, every deterministic
-branching program computing `elementDistinctness m (t + t)` satisfies
-`m * (m - 1) * t ≤ (2 * P.size + m) * Nat.clog 2 (P.size + 2)`. -/
-theorem mul_le_size_mul_clog_branchingProgram_elementDistinctness {m t : ℕ} (hm : m ≤ 2 ^ t)
-    (P : BranchingProgram (Fin (m * (t + t))) Bool)
-    (hP : ∀ x, P.eval x = elementDistinctness m (t + t) x) :
-    m * (m - 1) * t ≤ (2 * P.size + m) * Nat.clog 2 (P.size + 2) := by
-  have heq : P.eval = elementDistinctness m (t + t) := funext hP
-  have hsum := sum_clog_card_subfunctions_le_detBP (s := univ)
-    (pairwiseDisjoint_blockBits (t + t) (m := m)) P
-  rw [heq, card_univ, Fintype.card_fin] at hsum
-  calc m * (m - 1) * t
-      = ∑ _j : Fin m, t * (m - 1) := by
-        rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-        ring
-    _ ≤ ∑ j : Fin m, Nat.clog 2 #(BitString.subfunctions (elementDistinctness m (t + t))
-          (blockBits (t + t) j)) :=
-        sum_le_sum fun j _ =>
-          (Nat.clog_pow 2 (t * (m - 1)) one_lt_two).symm.trans_le
-            (Nat.clog_mono_right 2 (two_pow_le_card_subfunctions_elementDistinctness hm j))
-    _ ≤ (2 * P.size + m) * Nat.clog 2 (P.size + 2) := hsum
-
-end BranchingProgramNechiporuk
-
-/-! ### Part 3: Canonical `WidthBPInstance`, De Morgan compilation, and `#SAT` -/
+/-! ### Part 2: Canonical `WidthBPInstance`, De Morgan compilation, and `#SAT` -/
 
 section WidthBP
 
@@ -571,6 +345,13 @@ enc_structure encWidthBPInstance : WidthBPInstance where
 @[expose] def evalWidthBPSteps {n : ℕ} (w : ℕ) (steps : List WidthBPStep) (x : BitString n)
     (s₀ : ℕ) : ℕ :=
   steps.foldl (fun s st => st.nextState w (evalVar x st.var) s) s₀
+
+private theorem foldl_nextState_lt {w : ℕ} (hw : 1 ≤ w) (f : WidthBPStep → Bool)
+    (l : List WidthBPStep) {s : ℕ} (hs : s < w) :
+    l.foldl (fun u st => st.nextState w (f st) u) s < w := by
+  induction l generalizing s with
+  | nil => exact hs
+  | cons _ _ ih => exact ih (Nat.mod_lt _ hw)
 
 /-- Boolean evaluation of a `WidthBPInstance` on `x : BitString P.numInputs`: returns `false` if
 `P.width = 0`, otherwise simulates `P.steps` from `P.startState % P.width` and accepts iff the
@@ -1148,30 +929,19 @@ theorem size_compileWidthBP_le (P : WidthBPInstance) :
 
 /-! #### Semantic correctness of `compileWidthBP` -/
 
+private theorem range_split_prefix {k m : ℕ} (hm : m ≤ k) :
+    List.range k = List.range m ++ (List.range (k - m)).map (m + ·) := by
+  rw [← List.range_add, Nat.add_sub_cancel' hm]
+
 private theorem range_split_at {N idx : ℕ} (hi : idx < N) :
-    List.range N = List.range idx ++ [idx] ++ (List.range (N - (idx + 1))).map (· + (idx + 1)) := by
-  refine List.ext_getElem (by simp only [List.length_append, List.length_range,
-    List.length_singleton, List.length_map]; omega) fun i hi' _ => ?_
-  rw [List.length_range] at hi'
-  by_cases h1 : i < idx
-  · have hleft1 : i < (List.range idx ++ [idx]).length := by
-      simp only [List.length_append, List.length_range, List.length_singleton]; omega
-    have hleft2 : i < (List.range idx).length := by simp only [List.length_range]; exact h1
-    rw [List.getElem_append_left hleft1, List.getElem_append_left hleft2, List.getElem_range,
-      List.getElem_range]
-  · by_cases h2 : i = idx
-    · subst h2
-      have hleft1 : i < (List.range i ++ [i]).length := by
-        simp only [List.length_append, List.length_range, List.length_singleton]; omega
-      have hright2 : (List.range i).length ≤ i := by simp only [List.length_range]; exact le_rfl
-      rw [List.getElem_append_left hleft1, List.getElem_append_right hright2]
-      simp only [List.length_range, Nat.sub_self, List.getElem_singleton, List.getElem_range]
-    · have hright1 : (List.range idx ++ [idx]).length ≤ i := by
-        simp only [List.length_append, List.length_range, List.length_singleton]; omega
-      rw [List.getElem_append_right hright1]
-      simp only [List.length_append, List.length_range, List.length_singleton,
-        List.getElem_map, List.getElem_range]
-      omega
+    List.range N = List.range idx ++ [idx] ++ (List.range (N - (idx + 1))).map ((idx + 1) + ·) := by
+  rw [range_split_prefix (Nat.succ_le_of_lt hi), List.range_succ]
+
+private theorem evalCode_singleton_getD (val : List Bool) (g : Boolean.Op × List ℕ) :
+    (evalCode Boolean.interpretation false val [g]).getD val.length false =
+      Boolean.interpretation g.1 (fun a => g.2[a.val]?.elim false fun x => val.getD x false) := by
+  rw [show [g] = [] ++ [g] from rfl, evalCode_append_singleton, evalCode_nil,
+    List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
 
 private theorem getD_evalCode_bpNegGates {n w b startMod t : ℕ} {val : List Bool}
     (hlen : val.length = n + (2 + t * bpStepGateCount w b))
@@ -1301,8 +1071,9 @@ private theorem getD_evalCode_bpMintermGates {n w b startMod t base : ℕ} {val 
   · subst hb0
     have hw1 : w ≤ 1 := by simpa only [pow_zero] using hwb
     have heq : cur = s := by omega
+    have hlt_cTrue : n + 1 < val.length := by omega
     simp only [bpEqWire, beq_self_eq_true, ↓reduceIte, heq, decide_true]
-    rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen]; omega), hcTrue]
+    rw [getD_evalCode_of_lt _ _ _ _ hlt_cTrue, hcTrue]
   · have hb1 : 1 ≤ b := Nat.pos_of_ne_zero hb0
     have hbeq : (b == 0) = false := beq_eq_false_iff_ne.2 hb0
     simp only [bpEqWire, hbeq, Bool.false_eq_true, ↓reduceIte]
@@ -1327,21 +1098,23 @@ private theorem getD_evalCode_bpMintermGates {n w b startMod t base : ℕ} {val 
         n + (base + b + s * b) + b := by
       dsimp only [fM]
       rw [length_evalCode, hlen₁, List.length_map, List.length_range]
-    rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen₂]; omega)]
+    have hlt_wire : n + base + b + s * b + b - 1 <
+        (evalCode Boolean.interpretation false val₁ (fM s)).length := by omega
+    rw [getD_evalCode_of_lt _ _ _ _ hlt_wire]
     have hcur₁ : ∀ r < b, val₁.getD (bpStateWire n w b startMod t r) false = cur.testBit r := by
       intro r hr
       have hlt : bpStateWire n w b startMod t r < val.length := by
-        rw [hlen]
         have h1 := bpStateWire_lt (n := n) (w := w) (b := b) (startMod := startMod) (t := t) hr
         omega
       rw [getD_evalCode_of_lt _ _ _ _ hlt]
       exact hcur r hr
-    have hneg₁ : ∀ r < b, val₁.getD (n + base + r) false = !(cur.testBit r) :=
-      fun r hr => by
-        rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen]; omega)]
-        exact hneg r hr
+    have hneg₁ : ∀ r < b, val₁.getD (n + base + r) false = !(cur.testBit r) := fun r hr => by
+      have hlt : n + base + r < val.length := by omega
+      rw [getD_evalCode_of_lt _ _ _ _ hlt]
+      exact hneg r hr
     have hcTrue₁ : val₁.getD (n + 1) false = true := by
-      rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen]; omega), hcTrue]
+      have hlt : n + 1 < val.length := by omega
+      rw [getD_evalCode_of_lt _ _ _ _ hlt, hcTrue]
     rw [getD_evalCode_mintermOne hlen₁ hbase hcTrue₁ hcur₁ hneg₁ hb1, Bool.eq_iff_iff,
       decide_eq_true_eq, decide_eq_true_eq]
     constructor
@@ -1354,6 +1127,46 @@ private theorem getD_evalCode_bpMintermGates {n w b startMod t base : ℕ} {val 
           Nat.testBit_eq_false_of_lt (hs.trans_le (hwb.trans hpow))]
     · rintro rfl r _
       rfl
+
+private theorem getD_evalCode_bpNegMinterm {n w b startMod t : ℕ} {val : List Bool}
+    (hlen : val.length = n + (2 + t * bpStepGateCount w b))
+    (hcFalse : val.getD n false = false)
+    (hcTrue : val.getD (n + 1) false = true)
+    (hwb : w ≤ 2 ^ b)
+    {cur : ℕ} (hcur_lt : cur < w)
+    (hcur : ∀ r < b, val.getD (bpStateWire n w b startMod t r) false = cur.testBit r) :
+    let base := 2 + t * bpStepGateCount w b
+    let u := evalCode Boolean.interpretation false
+      (evalCode Boolean.interpretation false val (bpNegGates n w b startMod t))
+      (bpMintermGates n w b startMod t base)
+    u.length = n + (base + b + w * b) ∧
+      u.getD n false = false ∧
+      ∀ s < w, u.getD (bpEqWire n b base s) false = decide (cur = s) := by
+  intro base
+  set v1 := evalCode Boolean.interpretation false val (bpNegGates n w b startMod t)
+  have hv1_len : v1.length = n + (base + b) := by
+    dsimp only [v1, base]
+    rw [length_evalCode, hlen, length_bpNegGates]
+    omega
+  have hv1_cTrue : v1.getD (n + 1) false = true := by
+    have hlt : n + 1 < val.length := by omega
+    rw [getD_evalCode_of_lt _ _ _ _ hlt, hcTrue]
+  have hv1_cur : ∀ j < b, v1.getD (bpStateWire n w b startMod t j) false = cur.testBit j :=
+    fun j hj => by
+      have hlt : bpStateWire n w b startMod t j < val.length := by
+        rw [hlen]
+        exact bpStateWire_lt hj
+      rw [getD_evalCode_of_lt _ _ _ _ hlt]
+      exact hcur j hj
+  have hv1_neg : ∀ j < b, v1.getD (n + base + j) false = !(cur.testBit j) := fun j hj =>
+    getD_evalCode_bpNegGates hlen hcur hj
+  refine ⟨?_, ?_, fun s hs =>
+      getD_evalCode_bpMintermGates hv1_len le_rfl hv1_cTrue hwb hcur_lt hv1_cur hv1_neg hs⟩
+  · rw [length_evalCode, hv1_len, length_bpMintermGates]
+    omega
+  · have hlt1 : n < v1.length := by omega
+    have hlt0 : n < val.length := by omega
+    rw [getD_evalCode_of_lt _ _ _ _ hlt1, getD_evalCode_of_lt _ _ _ _ hlt0, hcFalse]
 
 private theorem getD_evalCode_orScan {n w : ℕ} {val : List Bool}
     {wireOf : ℕ → ℕ} {pred : ℕ → Bool} {scanBase : ℕ}
@@ -1486,43 +1299,32 @@ private theorem getD_evalCode_bpMuxGates {n w b base : ℕ} {val : List Bool} {x
   let muxBase := trueBase + b * w
   let varWire := if st.var < n then st.var else n
   have hvar_lt : varWire < val.length := by
-    dsimp only [varWire]; rw [hlen]; split_ifs <;> omega
+    dsimp only [varWire]
+    split_ifs <;> omega
   have hvar_val : val.getD varWire false = evalVar x st.var := by
     dsimp only [varWire, evalVar]
     split_ifs with hlt
     · exact hinputs ⟨st.var, hlt⟩
     · exact hcFalse
-  unfold bpMuxGates
-  dsimp only
-  rw [show (Boolean.Op.not, [varWire]) ::
-      (List.range b).flatMap (fun r =>
-        [(Boolean.Op.and, [varWire, n + trueBase + r * w + w - 1]),
-          (Boolean.Op.and, [n + muxBase, n + falseBase + r * w + w - 1]),
-          (Boolean.Op.or, [n + (muxBase + 1 + 3 * r), n + (muxBase + 1 + 3 * r) + 1])]) =
-      [(Boolean.Op.not, [varWire])] ++
-      (List.range b).flatMap (fun r =>
-        [(Boolean.Op.and, [varWire, n + trueBase + r * w + w - 1]),
-          (Boolean.Op.and, [n + muxBase, n + falseBase + r * w + w - 1]),
-          (Boolean.Op.or, [n + (muxBase + 1 + 3 * r), n + (muxBase + 1 + 3 * r) + 1])]) from rfl,
-    evalCode_append]
+  let fMux : ℕ → List (Boolean.Op × List ℕ) := fun r' =>
+    [(Boolean.Op.and, [varWire, n + trueBase + r' * w + w - 1]),
+      (Boolean.Op.and, [n + muxBase, n + falseBase + r' * w + w - 1]),
+      (Boolean.Op.or, [n + (muxBase + 1 + 3 * r'), n + (muxBase + 1 + 3 * r') + 1])]
+  change (evalCode Boolean.interpretation false val
+    ([(Boolean.Op.not, [varWire])] ++ (List.range b).flatMap fMux)).getD _ false = _
+  rw [evalCode_append]
   set val₀ := evalCode Boolean.interpretation false val [(Boolean.Op.not, [varWire])]
   have hlen₀ : val₀.length = n + (muxBase + 1) := by
     dsimp only [val₀, muxBase, trueBase, falseBase]
     rw [length_evalCode, hlen, List.length_singleton]
     omega
   have hnot_val : val₀.getD (n + muxBase) false = !(evalVar x st.var) := by
-    dsimp only [val₀]
-    rw [show [(Boolean.Op.not, [varWire])] = [] ++ [(Boolean.Op.not, [varWire])] from rfl,
-      evalCode_append_singleton, evalCode_nil]
-    have hidx : n + muxBase = val.length := by dsimp only [muxBase, trueBase, falseBase]; omega
-    rw [hidx, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
+    have hidx : n + muxBase = val.length := by
+      dsimp only [muxBase, trueBase, falseBase]
+      omega
+    rw [hidx, evalCode_singleton_getD]
     change (!(val.getD varWire false)) = !(evalVar x st.var)
     rw [hvar_val]
-  let fMux : ℕ → List (Boolean.Op × List ℕ) := fun r' =>
-    [(Boolean.Op.and, [varWire, n + trueBase + r' * w + w - 1]),
-      (Boolean.Op.and, [n + muxBase, n + falseBase + r' * w + w - 1]),
-      (Boolean.Op.or, [n + (muxBase + 1 + 3 * r'), n + (muxBase + 1 + 3 * r') + 1])]
-  change (evalCode Boolean.interpretation false val₀ ((List.range b).flatMap fMux)).getD _ false = _
   rw [range_split_at hr, List.flatMap_append, List.flatMap_append, List.flatMap_singleton,
     evalCode_append, evalCode_append]
   set val₁ := evalCode Boolean.interpretation false val₀ ((List.range r).flatMap fMux)
@@ -1537,65 +1339,49 @@ private theorem getD_evalCode_bpMuxGates {n w b base : ℕ} {val : List Bool} {x
     dsimp only [fMux]
     rw [length_evalCode, hlen₁, List.length_cons, List.length_cons, List.length_singleton]
   have htarget : n + (base + b + 3 * w * b + 3 * r + 3) = n + (muxBase + 1 + 3 * r) + 2 := by
-    dsimp only [muxBase, trueBase, falseBase]; ring
-  rw [htarget, getD_evalCode_of_lt _ _ _ _ (by rw [hlen₂]; omega)]
-  dsimp only [fMux]
-  have h3 (g1 g2 g3 : Boolean.Op × List ℕ) :
-      evalCode Boolean.interpretation false val₁ [g1, g2, g3] =
-        evalCode Boolean.interpretation false
-          (evalCode Boolean.interpretation false
-            (evalCode Boolean.interpretation false val₁ [g1]) [g2]) [g3] := by
-    rw [show [g1, g2, g3] = ([g1] ++ [g2]) ++ [g3] from rfl, evalCode_append, evalCode_append]
-  rw [h3]
+    dsimp only [muxBase, trueBase, falseBase]
+    ring
+  have hlt_tgt : n + (muxBase + 1 + 3 * r) + 2 <
+      (evalCode Boolean.interpretation false val₁ (fMux r)).length := by omega
+  rw [htarget, getD_evalCode_of_lt _ _ _ _ hlt_tgt]
+  rw [show fMux r = [(Boolean.Op.and, [varWire, n + trueBase + r * w + w - 1])] ++
+      [(Boolean.Op.and, [n + muxBase, n + falseBase + r * w + w - 1])] ++
+      [(Boolean.Op.or, [n + (muxBase + 1 + 3 * r), n + (muxBase + 1 + 3 * r) + 1])] from rfl,
+    evalCode_append, evalCode_append]
   set wF := n + falseBase + r * w + w - 1
   set wT := n + trueBase + r * w + w - 1
   set mBase := muxBase + 1 + 3 * r
+  have hrw_le : r * w + w ≤ b * w := by
+    calc r * w + w = (r + 1) * w := by ring
+      _ ≤ b * w := Nat.mul_le_mul_right w hr
   have hwF_lt : wF < val.length := by
-    have : r * w + w ≤ b * w := by
-      calc r * w + w = (r + 1) * w := by ring
-        _ ≤ b * w := Nat.mul_le_mul_right w hr
-    dsimp only [wF, falseBase]; omega
+    dsimp only [wF, falseBase]
+    omega
   have hwT_lt : wT < val.length := by
-    have : r * w + w ≤ b * w := by
-      calc r * w + w = (r + 1) * w := by ring
-        _ ≤ b * w := Nat.mul_le_mul_right w hr
-    dsimp only [wT, trueBase, falseBase]; omega
-  have h1_eval :
-      (evalCode Boolean.interpretation false val₁ [(Boolean.Op.and, [varWire, wT])]).getD
-        (n + mBase) false = (evalVar x st.var && sT.testBit r) := by
-    rw [show [(Boolean.Op.and, [varWire, wT])] = [] ++ [(Boolean.Op.and, [varWire, wT])] from rfl,
-      evalCode_append_singleton, evalCode_nil, ← hlen₁, List.getD_append_right _ _ _ _ le_rfl,
-      Nat.sub_self, List.getD_cons_zero]
-    change (val₁.getD varWire false && val₁.getD wT false) = _
-    rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen₀]; omega), getD_evalCode_of_lt _ _ _ _ hvar_lt,
-      getD_evalCode_of_lt _ _ _ _ (by rw [hlen₀]; omega), getD_evalCode_of_lt _ _ _ _ hwT_lt,
-      hvar_val, hT r hr]
+    dsimp only [wT, trueBase, falseBase]
+    omega
   set vA := evalCode Boolean.interpretation false val₁ [(Boolean.Op.and, [varWire, wT])]
   have hvA_len : vA.length = n + mBase + 1 := by
-    dsimp only [vA, mBase]; rw [length_evalCode, hlen₁, List.length_singleton]
-  have h2_eval :
-      (evalCode Boolean.interpretation false vA [(Boolean.Op.and, [n + muxBase, wF])]).getD
-        (n + mBase + 1) false = (!(evalVar x st.var) && sF.testBit r) := by
-    rw [show [(Boolean.Op.and, [n + muxBase, wF])] = [] ++ [(Boolean.Op.and, [n + muxBase, wF])]
-        from rfl,
-      evalCode_append_singleton, evalCode_nil, ← hvA_len, List.getD_append_right _ _ _ _ le_rfl,
-      Nat.sub_self, List.getD_cons_zero]
-    change (vA.getD (n + muxBase) false && vA.getD wF false) = _
-    rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen₁]; omega),
-      getD_evalCode_of_lt _ _ _ _ (by rw [hlen₀]; omega), hnot_val,
-      getD_evalCode_of_lt _ _ _ _ (by rw [hlen₁]; omega),
-      getD_evalCode_of_lt _ _ _ _ (by rw [hlen₀]; omega),
-      getD_evalCode_of_lt _ _ _ _ hwF_lt, hF r hr]
+    dsimp only [vA, mBase]
+    rw [length_evalCode, hlen₁, List.length_singleton]
+  have h1_eval : vA.getD (n + mBase) false = (evalVar x st.var && sT.testBit r) := by
+    rw [show n + mBase = val₁.length from hlen₁.symm, evalCode_singleton_getD]
+    change (val₁.getD varWire false && val₁.getD wT false) = _
+    rw [getD_evalCode_of_lt _ _ _ _ (by omega), getD_evalCode_of_lt _ _ _ _ hvar_lt,
+      getD_evalCode_of_lt _ _ _ _ (by omega), getD_evalCode_of_lt _ _ _ _ hwT_lt, hvar_val, hT r hr]
   set vB := evalCode Boolean.interpretation false vA [(Boolean.Op.and, [n + muxBase, wF])]
   have hvB_len : vB.length = n + mBase + 2 := by
-    dsimp only [vB]; rw [length_evalCode, hvA_len, List.length_singleton]
-  rw [show [(Boolean.Op.or, [n + mBase, n + mBase + 1])] =
-      [] ++ [(Boolean.Op.or, [n + mBase, n + mBase + 1])] from rfl,
-    evalCode_append_singleton, evalCode_nil,
-    show n + (muxBase + 1 + 3 * r) + 2 = vB.length from hvB_len.symm,
-    List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
+    dsimp only [vB]
+    rw [length_evalCode, hvA_len, List.length_singleton]
+  have h2_eval : vB.getD (n + mBase + 1) false = (!(evalVar x st.var) && sF.testBit r) := by
+    rw [show n + mBase + 1 = vA.length from hvA_len.symm, evalCode_singleton_getD]
+    change (vA.getD (n + muxBase) false && vA.getD wF false) = _
+    rw [getD_evalCode_of_lt _ _ _ _ (by omega), getD_evalCode_of_lt _ _ _ _ (by omega), hnot_val,
+      getD_evalCode_of_lt _ _ _ _ (by omega), getD_evalCode_of_lt _ _ _ _ (by omega),
+      getD_evalCode_of_lt _ _ _ _ hwF_lt, hF r hr]
+  rw [show n + (muxBase + 1 + 3 * r) + 2 = vB.length from hvB_len.symm, evalCode_singleton_getD]
   change (vB.getD (n + mBase) false || vB.getD (n + mBase + 1) false) = _
-  rw [getD_evalCode_of_lt _ _ _ _ (by rw [hvA_len]; omega), h1_eval, h2_eval]
+  rw [getD_evalCode_of_lt _ _ _ _ (by omega), h1_eval, h2_eval]
   cases evalVar x st.var <;> simp only [Bool.false_and, Bool.true_and, Bool.not_false,
     Bool.not_true, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
 
@@ -1606,18 +1392,14 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
   rw [Circuit.eval_eq_getD _ _ false]
   have hout : ((compileWidthBP P).outputs 0).toNat = (compileWidthBPCode P).2.getD 0 0 := by
     have hcode := congrArg Prod.snd (code_compileWidthBP P)
-    simp only [Circuit.code] at hcode
-    rw [← hcode, List.getD_eq_getElem _ _ (by simp only [List.length_ofFn]; decide),
-      List.getElem_ofFn]
-    rfl
+    simp only [Circuit.code, List.ofFn_succ, List.ofFn_zero] at hcode
+    rw [← hcode, List.getD_cons_zero]
   rw [code_compileWidthBP, hout]
   by_cases hw : P.width = 0
   · simp only [compileWidthBPCode, WidthBPInstance.eval, hw, ↓reduceIte, List.getD_cons_zero]
-    rw [show [(Boolean.Op.const false, [])] = [] ++ [(Boolean.Op.const false, [])] from rfl,
-      evalCode_append_singleton, evalCode_nil]
-    have hidx : (List.ofFn x).length = P.numInputs := List.length_ofFn
-    rw [List.getD_append_right _ _ _ _ hidx.le, hidx, Nat.sub_self, List.getD_cons_zero]
-    rfl
+    have h := evalCode_singleton_getD (List.ofFn x) (Boolean.Op.const false, [])
+    rw [List.length_ofFn] at h
+    exact h
   · have hw1 : 1 ≤ P.width := Nat.pos_of_ne_zero hw
     let n := P.numInputs
     let w := P.width
@@ -1628,33 +1410,25 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
     rw [evalCode_append, evalCode_append]
     set v₀ := evalCode Boolean.interpretation false (List.ofFn x)
       [(Boolean.Op.const false, []), (Boolean.Op.const true, [])]
+    have hv₀_split : v₀ = evalCode Boolean.interpretation false
+        (evalCode Boolean.interpretation false (List.ofFn x) [(Boolean.Op.const false, [])])
+        [(Boolean.Op.const true, [])] :=
+      evalCode_append Boolean.interpretation false (List.ofFn x)
+        [(Boolean.Op.const false, [])] [(Boolean.Op.const true, [])]
+    have hv₀_len1 : (evalCode Boolean.interpretation false (List.ofFn x)
+        [(Boolean.Op.const false, [])]).length = n + 1 := by
+      rw [length_evalCode, List.length_ofFn, List.length_singleton]
     have hv₀_len : v₀.length = n + 2 := by
-      dsimp only [v₀]
-      rw [length_evalCode, List.length_ofFn, List.length_cons, List.length_singleton]
+      rw [hv₀_split, length_evalCode, hv₀_len1, List.length_singleton]
     have hv₀_in : ∀ i : Fin n, v₀.getD i.val false = x i := fun i => by
-      dsimp only [v₀]
-      rw [getD_evalCode_of_lt _ _ _ _ (by rw [List.length_ofFn]; exact i.isLt),
-        List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact i.isLt), List.getElem_ofFn]
+      have hi : i.val < (List.ofFn x).length := List.length_ofFn (f := x) |>.symm ▸ i.isLt
+      rw [getD_evalCode_of_lt _ _ _ _ hi, List.getD_eq_getElem _ _ hi, List.getElem_ofFn]
     have hv₀_cFalse : v₀.getD n false = false := by
-      dsimp only [v₀]
-      rw [show [(Boolean.Op.const false, []), (Boolean.Op.const true, [])] =
-          [(Boolean.Op.const false, [])] ++ [(Boolean.Op.const true, [])] from rfl,
-        evalCode_append, getD_evalCode_of_lt _ _ _ _
-          (by rw [length_evalCode, List.length_ofFn, List.length_singleton]; omega),
-        show [(Boolean.Op.const false, [])] = [] ++ [(Boolean.Op.const false, [])] from rfl,
-        evalCode_append_singleton, evalCode_nil]
-      have hlen : (List.ofFn x).length = n := List.length_ofFn
-      rw [← hlen, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
+      rw [hv₀_split, getD_evalCode_of_lt _ _ _ _ (by omega),
+        show n = (List.ofFn x).length from List.length_ofFn.symm, evalCode_singleton_getD]
       rfl
     have hv₀_cTrue : v₀.getD (n + 1) false = true := by
-      dsimp only [v₀]
-      rw [show [(Boolean.Op.const false, []), (Boolean.Op.const true, [])] =
-          [(Boolean.Op.const false, [])] ++ [(Boolean.Op.const true, [])] from rfl,
-        evalCode_append_singleton]
-      have hlen : (evalCode Boolean.interpretation false (List.ofFn x)
-          [(Boolean.Op.const false, [])]).length = n + 1 := by
-        rw [length_evalCode, List.length_ofFn, List.length_singleton]
-      rw [← hlen, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
+      rw [hv₀_split, ← hv₀_len1, evalCode_singleton_getD]
       rfl
     have hsteps : ∀ k ≤ P.steps.length,
         let vk := evalCode Boolean.interpretation false v₀
@@ -1699,87 +1473,58 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
         refine ⟨hlen_succ, fun r hr => ?_⟩
         rw [htake, evalWidthBPSteps, List.foldl_append, List.foldl_cons, List.foldl_nil]
         set cur := evalWidthBPSteps w (P.steps.take k) x startMod
-        have hcur_lt : cur < w := by
-          cases htk : P.steps.take k with
-          | nil =>
-            dsimp only [cur, evalWidthBPSteps]
-            rw [htk, List.foldl_nil]
-            exact Nat.mod_lt _ hw1
-          | cons _ _ =>
-            have hmod : ∀ (l : List WidthBPStep) (s : ℕ), s < w → evalWidthBPSteps w l x s < w := by
-              intro l
-              induction l with
-              | nil => intro s hs; exact hs
-              | cons a l ihl =>
-                intro s _
-                exact ihl _ (Nat.mod_lt _ hw1)
-            exact hmod _ startMod (Nat.mod_lt _ hw1)
+        have hcur_lt : cur < w :=
+          foldl_nextState_lt hw1 (fun st => evalVar x st.var) _ (Nat.mod_lt _ hw1)
         let base := 2 + k * bpStepGateCount w b
         let falseBase := base + b + w * b
         let trueBase := falseBase + b * w
         unfold bpStepGates
         rw [evalCode_append, evalCode_append, evalCode_append, evalCode_append]
+        have hvk_cFalse : vk.getD n false = false :=
+          (getD_evalCode_of_lt _ _ _ _ (by omega)).trans hv₀_cFalse
+        have hvk_cTrue : vk.getD (n + 1) false = true :=
+          (getD_evalCode_of_lt _ _ _ _ (by omega)).trans hv₀_cTrue
+        obtain ⟨hv2_len, hv2_cFalse, hv2_eq⟩ :=
+          getD_evalCode_bpNegMinterm hlen_k hvk_cFalse hvk_cTrue hwb hcur_lt hcur_k
         set v1 := evalCode Boolean.interpretation false vk (bpNegGates n w b startMod k)
-        have hv1_len : v1.length = n + (base + b) := by
-          dsimp only [v1, base]; rw [length_evalCode, hlen_k, length_bpNegGates]; omega
-        have hv1_cTrue : v1.getD (n + 1) false = true := by
-          dsimp only [v1]
-          rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen_k]; omega),
-            getD_evalCode_of_lt _ _ _ _ (by rw [hv₀_len]; omega), hv₀_cTrue]
-        have hv1_cur : ∀ j < b, v1.getD (bpStateWire n w b startMod k j) false = cur.testBit j :=
-          fun j hj => by
-            dsimp only [v1]
-            rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen_k]; exact bpStateWire_lt hj)]
-            exact hcur_k j hj
-        have hv1_neg : ∀ j < b, v1.getD (n + base + j) false = !(cur.testBit j) := fun j hj =>
-          getD_evalCode_bpNegGates hlen_k hcur_k hj
         set v2 := evalCode Boolean.interpretation false v1 (bpMintermGates n w b startMod k base)
-        have hv2_len : v2.length = n + falseBase := by
-          dsimp only [v2, falseBase]; rw [length_evalCode, hv1_len, length_bpMintermGates]; omega
-        have hv2_cFalse : v2.getD n false = false := by
-          dsimp only [v2, v1]
-          rw [getD_evalCode_of_lt _ _ _ _ (by rw [hv1_len]; omega),
-            getD_evalCode_of_lt _ _ _ _ (by rw [hlen_k]; omega),
-            getD_evalCode_of_lt _ _ _ _ (by rw [hv₀_len]; omega), hv₀_cFalse]
-        have hv2_eq : ∀ s < w, v2.getD (bpEqWire n b base s) false = decide (cur = s) :=
-          fun s hs => getD_evalCode_bpMintermGates hv1_len le_rfl hv1_cTrue hwb hcur_lt hv1_cur
-            hv1_neg hs
         set v3 := evalCode Boolean.interpretation false v2
           (bpTabGates n w b base P.steps[k].mapFalse falseBase)
         have hv3_len : v3.length = n + trueBase := by
-          dsimp only [v3, trueBase]; rw [length_evalCode, hv2_len, length_bpTabGates]; omega
-        have hv3_cFalse : v3.getD n false = false := by
-          dsimp only [v3]; rw [getD_evalCode_of_lt _ _ _ _ (by rw [hv2_len]; omega), hv2_cFalse]
+          dsimp only [v3, trueBase]
+          rw [length_evalCode, hv2_len, length_bpTabGates]
+          omega
+        have hv3_cFalse : v3.getD n false = false :=
+          (getD_evalCode_of_lt _ _ _ _ (by omega)).trans hv2_cFalse
         have hv3_eq : ∀ s < w, v3.getD (bpEqWire n b base s) false = decide (cur = s) :=
           fun s hs => by
-            dsimp only [v3]
-            rw [getD_evalCode_of_lt _ _ _ _
-              (by rw [hv2_len]; exact bpEqWire_lt (by omega : 2 ≤ base) hs)]
+            have hlt : bpEqWire n b base s < v2.length := by
+              rw [hv2_len]
+              exact bpEqWire_lt (by omega : 2 ≤ base) hs
+            rw [getD_evalCode_of_lt _ _ _ _ hlt]
             exact hv2_eq s hs
         set v4 := evalCode Boolean.interpretation false v3
           (bpTabGates n w b base P.steps[k].mapTrue trueBase)
         have hv4_len : v4.length = n + (base + b + w * b + b * w + b * w) := by
-          dsimp only [v4]; rw [length_evalCode, hv3_len, length_bpTabGates]
-          dsimp only [trueBase, falseBase]; omega
+          dsimp only [v4]
+          rw [length_evalCode, hv3_len, length_bpTabGates]
+          dsimp only [trueBase, falseBase]
+          omega
         have hv4_in : ∀ i : Fin n, v4.getD i.val false = x i := fun i => by
-          dsimp only [v4, v3, v2, v1]
-          rw [getD_evalCode_of_lt _ _ _ _ (by rw [hv3_len]; omega),
-            getD_evalCode_of_lt _ _ _ _ (by rw [hv2_len]; omega),
-            getD_evalCode_of_lt _ _ _ _ (by rw [hv1_len]; omega),
-            getD_evalCode_of_lt _ _ _ _ (by rw [hlen_k]; omega),
-            getD_evalCode_of_lt _ _ _ _ (by rw [hv₀_len]; omega), hv₀_in i]
-        have hv4_cFalse : v4.getD n false = false := by
-          dsimp only [v4]; rw [getD_evalCode_of_lt _ _ _ _ (by rw [hv3_len]; omega), hv3_cFalse]
+          have hi : i.val < v₀.length := by omega
+          dsimp only [v4, v3, v2, v1, vk]
+          rw [← evalCode_append, ← evalCode_append, ← evalCode_append, ← evalCode_append,
+            getD_evalCode_of_lt _ _ _ _ hi, hv₀_in i]
+        have hv4_cFalse : v4.getD n false = false :=
+          (getD_evalCode_of_lt _ _ _ _ (by omega)).trans hv3_cFalse
         have hv4_F : ∀ j < b, v4.getD (n + falseBase + j * w + w - 1) false =
             (P.steps[k].mapFalse.getD cur 0 % w).testBit j := fun j hj => by
+          have hmul : j * w + w ≤ b * w := by
+            calc j * w + w = (j + 1) * w := by ring
+              _ ≤ b * w := Nat.mul_le_mul_right w hj
           have hltF : n + falseBase + j * w + w - 1 < v3.length := by
-            have hmul : j * w + w ≤ b * w := by
-              calc j * w + w = (j + 1) * w := by ring
-                _ ≤ b * w := Nat.mul_le_mul_right w hj
-            rw [hv3_len]
-            dsimp only [trueBase, falseBase] at hmul ⊢
+            dsimp only [trueBase, falseBase] at hmul hv3_len ⊢
             omega
-          dsimp only [v4]
           rw [getD_evalCode_of_lt _ _ _ _ hltF]
           exact getD_evalCode_bpTabGates hw1 (by omega) le_rfl hv2_len hv2_cFalse hcur_lt hv2_eq
             P.steps[k].mapFalse hj
@@ -1789,61 +1534,32 @@ theorem eval_compileWidthBP (P : WidthBPInstance) (x : BitString P.numInputs) :
             hv3_len hv3_cFalse hcur_lt hv3_eq P.steps[k].mapTrue hj
         have hmux := getD_evalCode_bpMuxGates (x := x) hw1 (by omega) P.steps[k] hv4_len hv4_in
           hv4_cFalse hv4_F hv4_T hr
-        have hstep_val :
-            (if evalVar x P.steps[k].var then P.steps[k].mapTrue.getD cur 0 % w
-              else P.steps[k].mapFalse.getD cur 0 % w) =
-              P.steps[k].nextState w (evalVar x P.steps[k].var) cur := by
-          unfold WidthBPStep.nextState
-          split_ifs <;> rfl
-        rw [hstep_val] at hmux
+        rw [show (if evalVar x P.steps[k].var then P.steps[k].mapTrue.getD cur 0 % w
+            else P.steps[k].mapFalse.getD cur 0 % w) =
+            P.steps[k].nextState w (evalVar x P.steps[k].var) cur by
+          cases evalVar x P.steps[k].var <;> rfl] at hmux
         exact hmux
     obtain ⟨hlen_L, hcur_L⟩ := hsteps P.steps.length le_rfl
     rw [List.take_length] at hlen_L hcur_L
     set vL := evalCode Boolean.interpretation false v₀
       (P.steps.zipIdx.flatMap fun p => bpStepGates n w b startMod p.1 p.2)
     set fin := evalWidthBPSteps w P.steps x startMod
-    have hfin_lt : fin < w := by
-      have hmod : ∀ (l : List WidthBPStep) (s : ℕ), s < w → evalWidthBPSteps w l x s < w := by
-        intro l
-        induction l with
-        | nil => intro s hs; exact hs
-        | cons a l ihl => intro s _; exact ihl _ (Nat.mod_lt _ hw1)
-      exact hmod P.steps startMod (Nat.mod_lt _ hw1)
+    have hfin_lt : fin < w :=
+      foldl_nextState_lt hw1 (fun st => evalVar x st.var) P.steps (Nat.mod_lt _ hw1)
     let fBase := 2 + P.steps.length * bpStepGateCount w b
     unfold bpFinalGates
     rw [evalCode_append, evalCode_append]
-    set u1 := evalCode Boolean.interpretation false vL (bpNegGates n w b startMod P.steps.length)
-    have hu1_len : u1.length = n + (fBase + b) := by
-      dsimp only [u1, fBase]; rw [length_evalCode, hlen_L, length_bpNegGates]; omega
-    have hu1_cTrue : u1.getD (n + 1) false = true := by
-      dsimp only [u1]
-      rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen_L]; omega),
-        getD_evalCode_of_lt _ _ _ _ (by rw [hv₀_len]; omega), hv₀_cTrue]
-    have hu1_cur : ∀ j < b, u1.getD (bpStateWire n w b startMod P.steps.length j) false =
-        fin.testBit j := fun j hj => by
-      dsimp only [u1]
-      rw [getD_evalCode_of_lt _ _ _ _ (by rw [hlen_L]; exact bpStateWire_lt hj)]
-      exact hcur_L j hj
-    have hu1_neg : ∀ j < b, u1.getD (n + fBase + j) false = !(fin.testBit j) := fun j hj =>
-      getD_evalCode_bpNegGates hlen_L hcur_L hj
-    set u2 := evalCode Boolean.interpretation false u1
-      (bpMintermGates n w b startMod P.steps.length fBase)
-    have hu2_len : u2.length = n + (fBase + b + w * b) := by
-      dsimp only [u2]; rw [length_evalCode, hu1_len, length_bpMintermGates]; omega
-    have hu2_cFalse : u2.getD n false = false := by
-      dsimp only [u2, u1]
-      rw [getD_evalCode_of_lt _ _ _ _ (by rw [hu1_len]; omega),
-        getD_evalCode_of_lt _ _ _ _ (by rw [hlen_L]; omega),
-        getD_evalCode_of_lt _ _ _ _ (by rw [hv₀_len]; omega), hv₀_cFalse]
-    have hu2_eq : ∀ s < w, u2.getD (bpEqWire n b fBase s) false = decide (fin = s) :=
-      fun s hs => getD_evalCode_bpMintermGates hu1_len le_rfl hu1_cTrue hwb hfin_lt hu1_cur
-        hu1_neg hs
-    have hu2_lt : ∀ s < w, bpEqWire n b fBase s < u2.length := fun s hs => by
-      rw [hu2_len]; exact bpEqWire_lt (by omega : 2 ≤ fBase) hs
-    have hidx : n + fBase + b + w * b + w - 1 = n + (fBase + b + w * b) + w - 1 := by omega
-    rw [hidx]
+    have hvL_cFalse : vL.getD n false = false :=
+      (getD_evalCode_of_lt _ _ _ _ (by omega)).trans hv₀_cFalse
+    have hvL_cTrue : vL.getD (n + 1) false = true :=
+      (getD_evalCode_of_lt _ _ _ _ (by omega)).trans hv₀_cTrue
+    obtain ⟨hu2_len, hu2_cFalse, hu2_eq⟩ :=
+      getD_evalCode_bpNegMinterm hlen_L hvL_cFalse hvL_cTrue hwb hfin_lt hcur_L
+    have hu2_lt : ∀ s < w, bpEqWire n b fBase s < _ := fun s hs =>
+      hu2_len.symm ▸ bpEqWire_lt (by omega : 2 ≤ fBase) hs
+    rw [show n + fBase + b + w * b + w - 1 = n + (fBase + b + w * b) + w - 1 by omega]
     exact getD_evalCode_orScan (wireOf := bpEqWire n b fBase)
-      (pred := fun s => P.acceptStates.any (· == s)) hw1 (by dsimp only [fBase]; omega)
+      (pred := fun s => P.acceptStates.any (· == s)) hw1 (by omega)
       hu2_len hu2_cFalse hu2_lt hfin_lt hu2_eq
 
 /-- Exact `#SAT` preservation of `compileWidthBP`. -/
@@ -1856,63 +1572,39 @@ theorem satCount_compileWidthBP (P : WidthBPInstance) :
 
 /-! #### Polynomial-time computability of `compileWidthBP` and `#WidthBP-SAT` -/
 
-private theorem computableInPolyTime_bpStepGateCount :
-    ComputableInPolyTime (fun P : WidthBPInstance => bpStepGateCount P.width (Nat.clog 2 P.width))
-      encWidthBPInstance encUnary := by
-  open ComputableInPolyTime in
-  have h_w : ComputableInPolyTime (fun P : WidthBPInstance => P.width)
-      encWidthBPInstance encUnary := encWidthBPInstance_width_polyTime id'
-  have h_b : ComputableInPolyTime (fun P : WidthBPInstance => Nat.clog 2 P.width)
-      encWidthBPInstance encUnary := (unary_clog_const 2).comp h_w
-  unfold bpStepGateCount
-  exact unary_add' (unary_add' (unary_mul' (unary_mul' (const 3) h_w) h_b)
-    (unary_mul' (const 4) h_b)) (const 1)
-
 private theorem computableInPolyTime_bpStateWire :
     ComputableInPolyTime
       (fun q : (WidthBPInstance × ℕ) × ℕ =>
         bpStateWire q.1.1.numInputs q.1.1.width (Nat.clog 2 q.1.1.width)
           (q.1.1.startState % q.1.1.width) q.1.2 q.2)
       (encProd (encProd encWidthBPInstance encUnary) encUnary) encNat := by
-  open ComputableInPolyTime in
   let encQ := encProd (encProd encWidthBPInstance encUnary) encUnary
-  have hP : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.1)
-      encQ encWidthBPInstance := (fst _ _).fst'
-  have ht : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.2)
-      encQ encUnary := (fst _ _).snd'
-  have hr : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.2)
-      encQ encUnary := snd _ _
-  have hn : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.1.numInputs)
-      encQ encUnary := encWidthBPInstance_numInputs_polyTime hP
-  have hw : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.1.width)
-      encQ encUnary := encWidthBPInstance_width_polyTime hP
-  have hb : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => Nat.clog 2 q.1.1.width)
-      encQ encUnary := (unary_clog_const 2).comp hw
-  have hsc : ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × ℕ => bpStepGateCount q.1.1.width (Nat.clog 2 q.1.1.width))
-      encQ encUnary := computableInPolyTime_bpStepGateCount.comp hP
-  have hsmod : ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.1.startState % q.1.1.width) encQ encNat :=
-    binary_mod' (encWidthBPInstance_startState_polyTime hP) (unary_to_binary.comp hw)
-  have ht0 : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.2 == 0)
-      encQ encBool := unary_beq ht (const 0)
   have hbit : ComputableInPolyTime
       (fun q : (WidthBPInstance × ℕ) × ℕ => (q.1.1.startState % q.1.1.width).testBit q.2)
-      encQ encBool := binary_testBit hsmod hr
+      encQ encBool :=
+    ComputableInPolyTime.binary_testBit (by polytime) (by polytime)
   have hbr0 : ComputableInPolyTime
       (fun q : (WidthBPInstance × ℕ) × ℕ =>
         if (q.1.1.startState % q.1.1.width).testBit q.2 then q.1.1.numInputs + 1
-        else q.1.1.numInputs) encQ encNat :=
-    unary_to_binary.comp (hbit.ite (unary_add' hn (const 1)) hn)
-  have hbrS_u : ComputableInPolyTime
+        else q.1.1.numInputs) encQ encUnary := by
+    polytime
+  have hbrS : ComputableInPolyTime
       (fun q : (WidthBPInstance × ℕ) × ℕ =>
         q.1.1.numInputs + (2 + (q.1.2 - 1) * bpStepGateCount q.1.1.width
           (Nat.clog 2 q.1.1.width) + Nat.clog 2 q.1.1.width +
-          3 * q.1.1.width * Nat.clog 2 q.1.1.width + 3 * q.2 + 3)) encQ encUnary :=
-    unary_add' hn (unary_add' (unary_add' (unary_add' (unary_add'
-      (unary_add' (const 2) (unary_mul' (unary_sub.comp (ht.prod (const 1))) hsc))
-      hb) (unary_mul' (unary_mul' (const 3) hw) hb)) (unary_mul' (const 3) hr)) (const 3))
-  have hite := ht0.ite hbr0 (unary_to_binary.comp hbrS_u)
+          3 * q.1.1.width * Nat.clog 2 q.1.1.width + 3 * q.2 + 3)) encQ encUnary := by
+    polytime [bpStepGateCount]
+  have hite : ComputableInPolyTime
+      (fun q : (WidthBPInstance × ℕ) × ℕ =>
+        if q.1.2 == 0 then
+          if (q.1.1.startState % q.1.1.width).testBit q.2 then q.1.1.numInputs + 1
+          else q.1.1.numInputs
+        else q.1.1.numInputs + (2 + (q.1.2 - 1) * bpStepGateCount q.1.1.width
+          (Nat.clog 2 q.1.1.width) + Nat.clog 2 q.1.1.width +
+          3 * q.1.1.width * Nat.clog 2 q.1.1.width + 3 * q.2 + 3)) encQ encNat :=
+    ComputableInPolyTime.unary_to_binary.comp
+      ((show ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.2 == 0)
+        encQ encBool by polytime).ite hbr0 hbrS)
   convert hite using 1
   funext ⟨⟨P, t⟩, r⟩
   cases t <;> rfl
@@ -1923,21 +1615,8 @@ private theorem computableInPolyTime_bpNegGates :
         bpNegGates q.1.numInputs q.1.width (Nat.clog 2 q.1.width)
           (q.1.startState % q.1.width) q.2)
       (encProd encWidthBPInstance encUnary) (encList Boolean.encGate) := by
-  open ComputableInPolyTime in
-  unfold bpNegGates
-  have hb : ComputableInPolyTime (fun q : WidthBPInstance × ℕ => Nat.clog 2 q.1.width)
-      (encProd encWidthBPInstance encUnary) encUnary :=
-    (unary_clog_const 2).comp (encWidthBPInstance_width_polyTime (fst _ _))
-  refine mapWithInput (range.comp hb) ?_
-  have h_op : ComputableInPolyTime (fun _ : (WidthBPInstance × ℕ) × ℕ => Boolean.Op.not)
-      (encProd (encProd encWidthBPInstance encUnary) encUnary) Boolean.encOp := const Boolean.Op.not
-  have h_args : ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × ℕ =>
-        [bpStateWire q.1.1.numInputs q.1.1.width (Nat.clog 2 q.1.1.width)
-          (q.1.1.startState % q.1.1.width) q.1.2 q.2])
-      (encProd (encProd encWidthBPInstance encUnary) encUnary) (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp (computableInPolyTime_bpStateWire.prod (const []))
-  exact h_op.prod h_args
+  have hsw := computableInPolyTime_bpStateWire
+  polytime [bpNegGates]
 
 private theorem computableInPolyTime_bpMintermGates :
     ComputableInPolyTime
@@ -1945,82 +1624,16 @@ private theorem computableInPolyTime_bpMintermGates :
         bpMintermGates q.1.1.numInputs q.1.1.width (Nat.clog 2 q.1.1.width)
           (q.1.1.startState % q.1.1.width) q.1.2 q.2)
       (encProd (encProd encWidthBPInstance encUnary) encUnary) (encList Boolean.encGate) := by
-  open ComputableInPolyTime in
-  let encQ := encProd (encProd encWidthBPInstance encUnary) encUnary
-  unfold bpMintermGates
-  have hwQ : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.1.width)
-      encQ encUnary := encWidthBPInstance_width_polyTime (fst _ _).fst'
-  refine flatMapWithInput (range.comp hwQ) ?_
-  have hbS : ComputableInPolyTime
-      (fun q : ((WidthBPInstance × ℕ) × ℕ) × ℕ => Nat.clog 2 q.1.1.1.width)
-      (encProd encQ encUnary) encUnary :=
-    (unary_clog_const 2).comp (encWidthBPInstance_width_polyTime (fst _ _).fst'.fst')
-  refine mapWithInput (range.comp hbS) ?_
-  let encR := encProd (encProd encQ encUnary) encUnary
-  have hP : ComputableInPolyTime (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => x.1.1.1.1)
-      encR encWidthBPInstance := (fst _ _).fst'.fst'.fst'
-  have hn : ComputableInPolyTime
-      (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => x.1.1.1.1.numInputs)
-      encR encUnary := encWidthBPInstance_numInputs_polyTime hP
-  have hb : ComputableInPolyTime
-      (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => Nat.clog 2 x.1.1.1.1.width)
-      encR encUnary := (unary_clog_const 2).comp (encWidthBPInstance_width_polyTime hP)
-  have hbase : ComputableInPolyTime (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => x.1.1.2)
-      encR encUnary := (fst _ _).fst'.snd'
-  have hs : ComputableInPolyTime (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => x.1.2)
-      encR encUnary := (fst _ _).snd'
-  have hr : ComputableInPolyTime (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => x.2)
-      encR encUnary := snd _ _
-  have h_op : ComputableInPolyTime
-      (fun _ : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => Boolean.Op.and) encR Boolean.encOp :=
-    const Boolean.Op.and
-  have h_prev_u : ComputableInPolyTime
-      (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ =>
-        let mBase := x.1.1.2 + Nat.clog 2 x.1.1.1.1.width + x.1.2 * Nat.clog 2 x.1.1.1.1.width
-        if x.2 == 0 then x.1.1.1.1.numInputs + 1 else x.1.1.1.1.numInputs + mBase + x.2 - 1)
-      encR encUnary := by
-    have hmBase := unary_add' (unary_add' hbase hb) (unary_mul' hs hb)
-    exact (unary_beq hr (const 0)).ite (unary_add' hn (const 1))
-      (unary_sub.comp ((unary_add' (unary_add' hn hmBase) hr).prod (const 1)))
-  have h_prev := unary_to_binary.comp h_prev_u
-  have hbit : ComputableInPolyTime
-      (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => x.1.2.testBit x.2) encR encBool :=
-    binary_testBit (unary_to_binary.comp hs) hr
-  have hsw : ComputableInPolyTime
-      (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ =>
-        bpStateWire x.1.1.1.1.numInputs x.1.1.1.1.width (Nat.clog 2 x.1.1.1.1.width)
-          (x.1.1.1.1.startState % x.1.1.1.1.width) x.1.1.1.2 x.2) encR encNat :=
-    computableInPolyTime_bpStateWire.comp (((fst _ _).fst'.fst').prod hr)
-  have hneg : ComputableInPolyTime
-      (fun x : (((WidthBPInstance × ℕ) × ℕ) × ℕ) × ℕ => x.1.1.1.1.numInputs + x.1.1.2 + x.2)
-      encR encNat := unary_to_binary.comp (unary_add' (unary_add' hn hbase) hr)
-  have h_lit := hbit.ite hsw hneg
-  exact h_op.prod ((ComputableInPolyTime.cons encNat).comp
-    (h_prev.prod ((ComputableInPolyTime.cons encNat).comp (h_lit.prod (const [])))))
+  have hsw := computableInPolyTime_bpStateWire
+  polytime [bpMintermGates]
 
 private theorem computableInPolyTime_bpEqWire :
     ComputableInPolyTime
-      (fun q : ((WidthBPInstance × ℕ) × ℕ) =>
+      (fun q : (WidthBPInstance × ℕ) × ℕ =>
         bpEqWire q.1.1.numInputs (Nat.clog 2 q.1.1.width) q.1.2 q.2)
       (encProd (encProd encWidthBPInstance encUnary) encUnary) encNat := by
-  open ComputableInPolyTime in
-  let encQ := encProd (encProd encWidthBPInstance encUnary) encUnary
-  have hP : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.1)
-      encQ encWidthBPInstance := (fst _ _).fst'
-  have hn := encWidthBPInstance_numInputs_polyTime hP
-  have hb := (unary_clog_const 2).comp (encWidthBPInstance_width_polyTime hP)
-  have hbase : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.1.2)
-      encQ encUnary := (fst _ _).snd'
-  have hs : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × ℕ => q.2)
-      encQ encUnary := snd _ _
-  have hu : ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × ℕ =>
-        bpEqWire q.1.1.numInputs (Nat.clog 2 q.1.1.width) q.1.2 q.2) encQ encUnary := by
-    unfold bpEqWire
-    exact (unary_beq hb (const 0)).ite (unary_add' hn (const 1))
-      (unary_sub.comp ((unary_add' (unary_add' (unary_add' (unary_add' hn hbase) hb)
-        (unary_mul' hs hb)) hb).prod (const 1)))
-  exact unary_to_binary.comp hu
+  refine ComputableInPolyTime.unary_to_binary.comp ?_
+  polytime
 
 private theorem computableInPolyTime_bpTabGates :
     ComputableInPolyTime
@@ -2029,378 +1642,59 @@ private theorem computableInPolyTime_bpTabGates :
           q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encWidthBPInstance encUnary) (encList encNat)) encUnary)
       (encList Boolean.encGate) := by
-  open ComputableInPolyTime in
   let encQ := encProd (encProd (encProd encWidthBPInstance encUnary) (encList encNat)) encUnary
   unfold bpTabGates
-  have hbQ : ComputableInPolyTime
-      (fun q : ((WidthBPInstance × ℕ) × List ℕ) × ℕ => Nat.clog 2 q.1.1.1.width) encQ encUnary :=
-    (unary_clog_const 2).comp (encWidthBPInstance_width_polyTime (fst _ _).fst'.fst')
-  refine flatMapWithInput (range.comp hbQ) ?_
-  have hwR : ComputableInPolyTime
-      (fun q : (((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ => q.1.1.1.1.width)
-      (encProd encQ encUnary) encUnary :=
-    encWidthBPInstance_width_polyTime (fst _ _).fst'.fst'.fst'
-  refine mapWithInput (range.comp hwR) ?_
-  let encS := encProd (encProd encQ encUnary) encUnary
-  have hP : ComputableInPolyTime
-      (fun x : ((((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => x.1.1.1.1.1)
-      encS encWidthBPInstance := (fst _ _).fst'.fst'.fst'.fst'
-  have hn := encWidthBPInstance_numInputs_polyTime hP
-  have hw := encWidthBPInstance_width_polyTime hP
-  have htbl : ComputableInPolyTime
-      (fun x : ((((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => x.1.1.1.2)
-      encS (encList encNat) := (fst _ _).fst'.fst'.snd'
-  have htabBase : ComputableInPolyTime
-      (fun x : ((((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => x.1.1.2)
-      encS encUnary := (fst _ _).fst'.snd'
-  have hr : ComputableInPolyTime
-      (fun x : ((((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => x.1.2)
-      encS encUnary := (fst _ _).snd'
-  have hs : ComputableInPolyTime
-      (fun x : ((((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => x.2)
-      encS encUnary := snd _ _
-  have h_op : ComputableInPolyTime
-      (fun _ : ((((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => Boolean.Op.or)
-      encS Boolean.encOp := const Boolean.Op.or
-  have h_prev_u : ComputableInPolyTime
+  refine ComputableInPolyTime.flatMapWithInput (by polytime) ?_
+  refine ComputableInPolyTime.mapWithInput (by polytime) ?_
+  have hbit : ComputableInPolyTime
       (fun x : ((((WidthBPInstance × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ =>
-        let rBase := x.1.1.2 + x.1.2 * x.1.1.1.1.1.width
-        if x.2 == 0 then x.1.1.1.1.1.numInputs else x.1.1.1.1.1.numInputs + rBase + x.2 - 1)
-      encS encUnary :=
-    (unary_beq hs (const 0)).ite hn
-      (unary_sub.comp ((unary_add' (unary_add' hn (unary_add' htabBase (unary_mul' hr hw))) hs).prod
-        (const 1)))
-  have h_prev := unary_to_binary.comp h_prev_u
-  have hget := listGetDWithInput htbl hs 0
-  have hmod := binary_mod' hget (unary_to_binary.comp hw)
-  have h_bit := binary_testBit hmod hr
-  have h_rhs := h_bit.ite
-    (computableInPolyTime_bpEqWire.comp (((fst _ _).fst'.fst'.fst').prod hs))
-    (unary_to_binary.comp hn)
-  exact h_op.prod ((ComputableInPolyTime.cons encNat).comp
-    (h_prev.prod ((ComputableInPolyTime.cons encNat).comp (h_rhs.prod (const [])))))
-
-private theorem computableInPolyTime_bpMuxVarWire :
-    ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × WidthBPStep =>
-        if q.2.var < q.1.1.numInputs then q.2.var else q.1.1.numInputs)
-      (encProd (encProd encWidthBPInstance encUnary) encWidthBPStep) encNat := by
-  open ComputableInPolyTime in
-  let encQ := encProd (encProd encWidthBPInstance encUnary) encWidthBPStep
-  have hP : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × WidthBPStep => q.1.1)
-      encQ encWidthBPInstance := (fst _ _).fst'
-  have hn := encWidthBPInstance_numInputs_polyTime hP
-  have hvar :=
-    encWidthBPStep_var_polyTime (snd (encProd encWidthBPInstance encUnary) encWidthBPStep)
-  have hlt : ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × WidthBPStep => decide (q.2.var < q.1.1.numInputs))
-      encQ encBool := binary_lt.comp (hvar.prod (unary_to_binary.comp hn))
-  exact (hlt.ite hvar (unary_to_binary.comp hn)).of_enc_eq fun q => by
-    congr 1
-    simp only [decide_eq_true_eq, Function.comp_apply]
-
-private theorem computableInPolyTime_bpMuxGates_row :
-    ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        let n := x.1.1.1.numInputs
-        let w := x.1.1.1.width
-        let b := Nat.clog 2 w
-        let base := x.1.1.2
-        let r := x.2
-        let varWire := if x.1.2.var < n then x.1.2.var else n
-        let falseBase := base + b + w * b
-        let trueBase := falseBase + b * w
-        let muxBase := trueBase + b * w
-        let notVarWire := n + muxBase
-        let wF := n + falseBase + r * w + w - 1
-        let wT := n + trueBase + r * w + w - 1
-        let mBase := muxBase + 1 + 3 * r
-        [(Boolean.Op.and, [varWire, wT]), (Boolean.Op.and, [notVarWire, wF]),
-          (Boolean.Op.or, [n + mBase, n + mBase + 1])])
-      (encProd (encProd (encProd encWidthBPInstance encUnary) encWidthBPStep) encUnary)
-      (encList Boolean.encGate) := by
-  open ComputableInPolyTime in
-  let encQ := encProd (encProd encWidthBPInstance encUnary) encWidthBPStep
-  let encR := encProd encQ encUnary
-  have hPR : ComputableInPolyTime (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ => x.1.1.1)
-      encR encWidthBPInstance := (fst _ _).fst'.fst'
-  have hnR : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ => x.1.1.1.numInputs)
-      encR encUnary := encWidthBPInstance_numInputs_polyTime hPR
-  have hwR : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ => x.1.1.1.width)
-      encR encUnary := encWidthBPInstance_width_polyTime hPR
-  have hbR : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ => Nat.clog 2 x.1.1.1.width)
-      encR encUnary := (unary_clog_const 2).comp hwR
-  have hbaseR : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ => x.1.1.2)
-      encR encUnary := (fst _ _).fst'.snd'
-  have hrR : ComputableInPolyTime (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ => x.2)
-      encR encUnary := snd _ _
-  have hfb : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width)
-      encR encUnary := unary_add' (unary_add' hbaseR hbR) (unary_mul' hwR hbR)
-  have htb : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width +
-          Nat.clog 2 x.1.1.1.width * x.1.1.1.width)
-      encR encUnary := unary_add' hfb (unary_mul' hbR hwR)
-  have hmb : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width +
-          Nat.clog 2 x.1.1.1.width * x.1.1.1.width + Nat.clog 2 x.1.1.1.width * x.1.1.1.width)
-      encR encUnary := unary_add' htb (unary_mul' hbR hwR)
-  have h_vw : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        if x.1.2.var < x.1.1.1.numInputs then x.1.2.var else x.1.1.1.numInputs)
-      encR encNat := computableInPolyTime_bpMuxVarWire.comp (fst encQ encUnary)
-  have h_wF : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.1.numInputs +
-          (x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width) +
-          x.2 * x.1.1.1.width + x.1.1.1.width - 1)
-      encR encNat := unary_to_binary.comp (unary_sub.comp
-    ((unary_add' (unary_add' (unary_add' hnR hfb) (unary_mul' hrR hwR)) hwR).prod (const 1)))
-  have h_wT : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.1.numInputs +
-          (x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width +
-            Nat.clog 2 x.1.1.1.width * x.1.1.1.width) +
-          x.2 * x.1.1.1.width + x.1.1.1.width - 1)
-      encR encNat := unary_to_binary.comp (unary_sub.comp
-    ((unary_add' (unary_add' (unary_add' hnR htb) (unary_mul' hrR hwR)) hwR).prod (const 1)))
-  have h_nvw : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.1.numInputs +
-          (x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width +
-            Nat.clog 2 x.1.1.1.width * x.1.1.1.width + Nat.clog 2 x.1.1.1.width * x.1.1.1.width))
-      encR encNat := unary_to_binary.comp (unary_add' hnR hmb)
-  have hmBase : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width +
-          Nat.clog 2 x.1.1.1.width * x.1.1.1.width + Nat.clog 2 x.1.1.1.width * x.1.1.1.width +
-          1 + 3 * x.2)
-      encR encUnary := unary_add' (unary_add' hmb (const 1)) (unary_mul' (const 3) hrR)
-  have h_m0 : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.1.numInputs +
-          (x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width +
-            Nat.clog 2 x.1.1.1.width * x.1.1.1.width + Nat.clog 2 x.1.1.1.width * x.1.1.1.width +
-            1 + 3 * x.2))
-      encR encNat := unary_to_binary.comp (unary_add' hnR hmBase)
-  have h_m1 : ComputableInPolyTime
-      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
-        x.1.1.1.numInputs +
-          (x.1.1.2 + Nat.clog 2 x.1.1.1.width + x.1.1.1.width * Nat.clog 2 x.1.1.1.width +
-            Nat.clog 2 x.1.1.1.width * x.1.1.1.width + Nat.clog 2 x.1.1.1.width * x.1.1.1.width +
-            1 + 3 * x.2) + 1)
-      encR encNat := unary_to_binary.comp (unary_add' (unary_add' hnR hmBase) (const 1))
-  have hg1 := (const (encIn := encR) (encOut := Boolean.encOp) Boolean.Op.and).prod
-    ((ComputableInPolyTime.cons encNat).comp
-      (h_vw.prod ((ComputableInPolyTime.cons encNat).comp
-        (h_wT.prod (const (encIn := encR) (encOut := encList encNat) [])))))
-  have hg2 := (const (encIn := encR) (encOut := Boolean.encOp) Boolean.Op.and).prod
-    ((ComputableInPolyTime.cons encNat).comp
-      (h_nvw.prod ((ComputableInPolyTime.cons encNat).comp
-        (h_wF.prod (const (encIn := encR) (encOut := encList encNat) [])))))
-  have hg3 := (const (encIn := encR) (encOut := Boolean.encOp) Boolean.Op.or).prod
-    ((ComputableInPolyTime.cons encNat).comp
-      (h_m0.prod ((ComputableInPolyTime.cons encNat).comp
-        (h_m1.prod (const (encIn := encR) (encOut := encList encNat) [])))))
-  exact (ComputableInPolyTime.cons Boolean.encGate).comp
-    (hg1.prod ((ComputableInPolyTime.cons Boolean.encGate).comp
-      (hg2.prod ((ComputableInPolyTime.cons Boolean.encGate).comp
-        (hg3.prod (const (encIn := encR) (encOut := encList Boolean.encGate) []))))))
+        (x.1.1.1.2.getD x.2 0 % x.1.1.1.1.1.width).testBit x.1.2)
+      (encProd (encProd encQ encUnary) encUnary) encBool :=
+    ComputableInPolyTime.binary_testBit (by polytime) (by polytime)
+  have heq := computableInPolyTime_bpEqWire
+  polytime
 
 private theorem computableInPolyTime_bpMuxGates :
     ComputableInPolyTime
       (fun q : (WidthBPInstance × ℕ) × WidthBPStep =>
         bpMuxGates q.1.1.numInputs q.1.1.width (Nat.clog 2 q.1.1.width) q.1.2 q.2)
       (encProd (encProd encWidthBPInstance encUnary) encWidthBPStep) (encList Boolean.encGate) := by
-  open ComputableInPolyTime in
   let encQ := encProd (encProd encWidthBPInstance encUnary) encWidthBPStep
-  have hP : ComputableInPolyTime (fun q : (WidthBPInstance × ℕ) × WidthBPStep => q.1.1)
-      encQ encWidthBPInstance := (fst _ _).fst'
-  have hbQ := (unary_clog_const 2).comp (encWidthBPInstance_width_polyTime hP)
-  have h_head : ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × WidthBPStep =>
-        (Boolean.Op.not, [if q.2.var < q.1.1.numInputs then q.2.var else q.1.1.numInputs]))
-      encQ Boolean.encGate :=
-    ((const (encIn := encQ) (encOut := Boolean.encOp) Boolean.Op.not).prod
-      ((ComputableInPolyTime.cons encNat).comp
-        (computableInPolyTime_bpMuxVarWire.prod
-          (const (encIn := encQ) (encOut := encList encNat) [])))).of_enc_eq fun _ => rfl
-  have h_tail : ComputableInPolyTime
-      (fun q : (WidthBPInstance × ℕ) × WidthBPStep =>
-        let n := q.1.1.numInputs
-        let w := q.1.1.width
-        let b := Nat.clog 2 w
-        let base := q.1.2
-        let varWire := if q.2.var < n then q.2.var else n
-        let falseBase := base + b + w * b
-        let trueBase := falseBase + b * w
-        let muxBase := trueBase + b * w
-        let notVarWire := n + muxBase
-        (List.range b).flatMap fun r =>
-          let wF := n + falseBase + r * w + w - 1
-          let wT := n + trueBase + r * w + w - 1
-          let mBase := muxBase + 1 + 3 * r
-          [(Boolean.Op.and, [varWire, wT]), (Boolean.Op.and, [notVarWire, wF]),
-            (Boolean.Op.or, [n + mBase, n + mBase + 1])])
-      encQ (encList Boolean.encGate) :=
-    (flatMapWithInput (range.comp hbQ) computableInPolyTime_bpMuxGates_row).of_enc_eq fun _ => rfl
-  exact ((ComputableInPolyTime.cons Boolean.encGate).comp
-    (h_head.prod h_tail)).of_enc_eq fun _ => by congr 1
+  have hltQ : ComputableInPolyTime
+      (fun q : (WidthBPInstance × ℕ) × WidthBPStep => decide (q.2.var < q.1.1.numInputs))
+      encQ encBool :=
+    ComputableInPolyTime.binary_lt' (by polytime) (by polytime)
+  have hltR : ComputableInPolyTime
+      (fun x : ((WidthBPInstance × ℕ) × WidthBPStep) × ℕ =>
+        decide (x.1.2.var < x.1.1.1.numInputs))
+      (encProd encQ encUnary) encBool :=
+    ComputableInPolyTime.binary_lt' (by polytime) (by polytime)
+  polytime [bpMuxGates]
 
-private theorem computableInPolyTime_bpStepGates :
-    ComputableInPolyTime
+private theorem computableInPolyTime_compileWidthBP :
+    ComputableInPolyTime (fun P : WidthBPInstance => (⟨P.numInputs, compileWidthBP P⟩ :
+      Σ n, Circuit Boolean.signature n 1)) encWidthBPInstance (Boolean.encCircuit 1) := by
+  have hneg := computableInPolyTime_bpNegGates
+  have hmin := computableInPolyTime_bpMintermGates
+  have htab := computableInPolyTime_bpTabGates
+  have hmux := computableInPolyTime_bpMuxGates
+  have heq := computableInPolyTime_bpEqWire
+  have hstep : ComputableInPolyTime
       (fun q : WidthBPInstance × (WidthBPStep × ℕ) =>
         bpStepGates q.1.numInputs q.1.width (Nat.clog 2 q.1.width)
           (q.1.startState % q.1.width) q.2.1 q.2.2)
       (encProd encWidthBPInstance (encProd encWidthBPStep encUnary))
       (encList Boolean.encGate) := by
-  open ComputableInPolyTime in
-  let encQ := encProd encWidthBPInstance (encProd encWidthBPStep encUnary)
-  have hP : ComputableInPolyTime (fun q : WidthBPInstance × (WidthBPStep × ℕ) => q.1)
-      encQ encWidthBPInstance := fst _ _
-  have hst : ComputableInPolyTime (fun q : WidthBPInstance × (WidthBPStep × ℕ) => q.2.1)
-      encQ encWidthBPStep := (snd _ _).fst'
-  have ht : ComputableInPolyTime (fun q : WidthBPInstance × (WidthBPStep × ℕ) => q.2.2)
-      encQ encUnary := (snd _ _).snd'
-  have hwQ := encWidthBPInstance_width_polyTime hP
-  have hbQ := (unary_clog_const 2).comp hwQ
-  have hbase :=
-    unary_add' (const 2) (unary_mul' ht (computableInPolyTime_bpStepGateCount.comp hP))
-  have hfb := unary_add' (unary_add' hbase hbQ) (unary_mul' hwQ hbQ)
-  have htb := unary_add' hfb (unary_mul' hbQ hwQ)
-  have h1 := computableInPolyTime_bpNegGates.comp (hP.prod ht)
-  have h2 := computableInPolyTime_bpMintermGates.comp ((hP.prod ht).prod hbase)
-  have h3 := computableInPolyTime_bpTabGates.comp
-    (((hP.prod hbase).prod (encWidthBPStep_mapFalse_polyTime hst)).prod hfb)
-  have h4 := computableInPolyTime_bpTabGates.comp
-    (((hP.prod hbase).prod (encWidthBPStep_mapTrue_polyTime hst)).prod htb)
-  have h5 := computableInPolyTime_bpMuxGates.comp ((hP.prod hbase).prod hst)
-  unfold bpStepGates
-  exact (listAppend Boolean.encGate).comp
-    (((listAppend Boolean.encGate).comp
-      (((listAppend Boolean.encGate).comp
-        (((listAppend Boolean.encGate).comp (h1.prod h2)).prod h3)).prod h4)).prod h5)
-
-private theorem computableInPolyTime_bpFinalGates :
-    ComputableInPolyTime
+    polytime [bpStepGates, bpStepGateCount]
+  have hfin : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         bpFinalGates P.numInputs P.width (Nat.clog 2 P.width) (P.startState % P.width)
           P.steps.length P.acceptStates)
       encWidthBPInstance (encList Boolean.encGate) := by
-  open ComputableInPolyTime in
-  have hId : ComputableInPolyTime (fun P : WidthBPInstance => P)
-      encWidthBPInstance encWidthBPInstance := id'
-  have h_w := encWidthBPInstance_width_polyTime hId
-  have h_steps := encWidthBPInstance_steps_polyTime hId
-  have h_L := (length_list encWidthBPStep).comp h_steps
-  have hfBase := unary_add' (const 2) (unary_mul' h_L computableInPolyTime_bpStepGateCount)
-  have h1 := computableInPolyTime_bpNegGates.comp (hId.prod h_L)
-  have h2 := computableInPolyTime_bpMintermGates.comp ((hId.prod h_L).prod hfBase)
-  have h3 : ComputableInPolyTime
-      (fun P : WidthBPInstance =>
-        let n := P.numInputs; let w := P.width; let b := Nat.clog 2 w
-        let fBase := 2 + P.steps.length * bpStepGateCount w b
-        let accBase := fBase + b + w * b
-        (List.range w).map fun s =>
-          let prev := if s == 0 then n else n + accBase + s - 1
-          let rhs := if P.acceptStates.any (· == s) then bpEqWire n b fBase s else n
-          (Boolean.Op.or, [prev, rhs]))
-      encWidthBPInstance (encList Boolean.encGate) := by
-    refine mapWithInput (range.comp h_w) ?_
-    let encS := encProd encWidthBPInstance encUnary
-    have hP : ComputableInPolyTime (fun q : WidthBPInstance × ℕ => q.1)
-        encS encWidthBPInstance := fst _ _
-    have hs : ComputableInPolyTime (fun q : WidthBPInstance × ℕ => q.2)
-        encS encUnary := snd _ _
-    have hnS := encWidthBPInstance_numInputs_polyTime hP
-    have hwS := encWidthBPInstance_width_polyTime hP
-    have hbS := (unary_clog_const 2).comp hwS
-    have hfS := hfBase.comp hP
-    have haccBase := unary_add' (unary_add' hfS hbS) (unary_mul' hwS hbS)
-    have h_op : ComputableInPolyTime (fun _ : WidthBPInstance × ℕ => Boolean.Op.or)
-        encS Boolean.encOp := const Boolean.Op.or
-    have h_prev := unary_to_binary.comp ((unary_beq hs (const 0)).ite hnS
-      (unary_sub.comp ((unary_add' (unary_add' hnS haccBase) hs).prod (const 1))))
-    have h_any : ComputableInPolyTime
-        (fun q : WidthBPInstance × ℕ => q.1.acceptStates.any (· == q.2)) encS encBool := by
-      refine anyWithInput (encWidthBPInstance_acceptStates_polyTime hP) ?_
-      exact ComputableInPolyTime.beq (snd _ _) (unary_to_binary.comp (fst _ _).snd')
-    have h_rhs := h_any.ite
-      (computableInPolyTime_bpEqWire.comp ((hP.prod hfS).prod hs))
-      (unary_to_binary.comp hnS)
-    exact h_op.prod ((ComputableInPolyTime.cons encNat).comp
-      (h_prev.prod ((ComputableInPolyTime.cons encNat).comp
-        (h_rhs.prod (const (encIn := encS) (encOut := encList encNat) [])))))
-  unfold bpFinalGates
-  exact (listAppend Boolean.encGate).comp
-    (((listAppend Boolean.encGate).comp (h1.prod h2)).prod h3)
-
-private theorem computableInPolyTime_compileWidthBP :
-    ComputableInPolyTime (fun P : WidthBPInstance => (⟨P.numInputs, compileWidthBP P⟩ :
-      Σ n, Circuit Boolean.signature n 1)) encWidthBPInstance (Boolean.encCircuit 1) := by
-  open ComputableInPolyTime in
+    polytime [bpFinalGates, bpStepGateCount]
   have hcode : ComputableInPolyTime (fun P : WidthBPInstance => (P.numInputs, compileWidthBPCode P))
       encWidthBPInstance (encProd encUnary Boolean.encCode) := by
-    have hId : ComputableInPolyTime (fun P : WidthBPInstance => P)
-        encWidthBPInstance encWidthBPInstance := id'
-    have h_n := encWidthBPInstance_numInputs_polyTime hId
-    have h_w := encWidthBPInstance_width_polyTime hId
-    have h_b := (unary_clog_const 2).comp h_w
-    have h_steps := encWidthBPInstance_steps_polyTime hId
-    have h_L := (length_list encWidthBPStep).comp h_steps
-    have hfBase := unary_add' (const 2) (unary_mul' h_L computableInPolyTime_bpStepGateCount)
-    have h_allSteps : ComputableInPolyTime
-        (fun P : WidthBPInstance =>
-          P.steps.zipIdx.flatMap fun p =>
-            bpStepGates P.numInputs P.width (Nat.clog 2 P.width)
-              (P.startState % P.width) p.1 p.2)
-        encWidthBPInstance (encList Boolean.encGate) :=
-      flatMapWithInput ((zipIdx encWidthBPStep).comp h_steps) computableInPolyTime_bpStepGates
-    have h_nonzero : ComputableInPolyTime
-        (fun P : WidthBPInstance =>
-          let n := P.numInputs; let w := P.width; let b := Nat.clog 2 w
-          let L := P.steps.length
-          let fBase := 2 + L * bpStepGateCount w b
-          let gates := [(Boolean.Op.const false, []), (Boolean.Op.const true, [])] ++
-            P.steps.zipIdx.flatMap (fun p => bpStepGates n w b (P.startState % w) p.1 p.2) ++
-            bpFinalGates n w b (P.startState % w) L P.acceptStates
-          (gates, [n + fBase + b + w * b + w - 1]))
-        encWidthBPInstance Boolean.encCode := by
-      have hg := (listAppend Boolean.encGate).comp
-        (((listAppend Boolean.encGate).comp
-          ((const (encIn := encWidthBPInstance) (encOut := encList Boolean.encGate)
-            [(Boolean.Op.const false, []), (Boolean.Op.const true, [])]).prod
-            h_allSteps)).prod computableInPolyTime_bpFinalGates)
-      have hout_u := unary_sub.comp
-        ((unary_add' (unary_add' (unary_add' (unary_add' h_n hfBase) h_b)
-          (unary_mul' h_w h_b)) h_w).prod (const 1))
-      have ho := (ComputableInPolyTime.cons encNat).comp
-        ((unary_to_binary.comp hout_u).prod
-          (const (encIn := encWidthBPInstance) (encOut := encList encNat) []))
-      exact hg.prod ho
-    have h_zero : ComputableInPolyTime
-        (fun P : WidthBPInstance => ([(Boolean.Op.const false, [])], [P.numInputs]))
-        encWidthBPInstance Boolean.encCode :=
-      (const (encIn := encWidthBPInstance) (encOut := encList Boolean.encGate) _).prod
-        ((ComputableInPolyTime.cons encNat).comp
-          ((unary_to_binary.comp h_n).prod
-            (const (encIn := encWidthBPInstance) (encOut := encList encNat) [])))
-    have h_body : ComputableInPolyTime compileWidthBPCode encWidthBPInstance Boolean.encCode :=
-      ((unary_beq h_w (const 0)).ite h_zero h_nonzero).of_enc_eq fun P => by
-        congr 1
-        unfold compileWidthBPCode
-        by_cases hw : P.width = 0
-        · simp only [hw, beq_self_eq_true, ↓reduceIte]
-        · have hne : (P.width == 0) = false := beq_eq_false_iff_ne.2 hw
-          simp only [hw, hne, Bool.false_eq_true, ↓reduceIte]
-    exact h_n.prod h_body
+    polytime [compileWidthBPCode, bpStepGateCount]
   exact hcode.of_enc_eq fun P => by
     rw [Boolean.encCircuit_apply, code_compileWidthBP]
 
@@ -2488,7 +1782,7 @@ theorem exists_widthBP_sharpSatCounter :
 
 end WidthBP
 
-/-! ### Part 4: `k`-pass ordered width-`w` branching programs (`#SAT` & `2^{Ω(m / k)}` bound) -/
+/-! ### Part 3: `k`-pass ordered width-`w` branching programs (`#SAT` & `2^{Ω(m / k)}` bound) -/
 
 section KPassOBDD
 
@@ -2607,39 +1901,66 @@ private theorem pairwise_of_mem_splitPasses (steps : List WidthBPStep) :
   obtain ⟨cur, hcur, rfl⟩ := hpass
   exact hgen [] steps (fun _ h => nomatch h) cur hcur
 
+private theorem pairwise_getD_splitPasses (steps : List WidthBPStep) (p : ℕ) :
+    ((splitPasses steps).getD p []).Pairwise fun a b => a.var ≤ b.var := by
+  by_cases hp : p < (splitPasses steps).length
+  · rw [List.getD_eq_getElem _ _ hp]
+    exact pairwise_of_mem_splitPasses steps _ (List.getElem_mem hp)
+  · rw [List.getD_eq_default _ _ (by omega)]
+    exact List.Pairwise.nil
+
+private theorem flatten_range_splitPasses {steps : List WidthBPStep} {k : ℕ}
+    (hk : (splitPasses steps).length ≤ k) :
+    ((List.range k).map fun p => (splitPasses steps).getD p []).flatten = steps := by
+  set passes := splitPasses steps
+  rw [range_split_prefix hk, List.map_append, List.flatten_append]
+  have h1 : (List.range passes.length).map (fun p => passes.getD p []) = passes := by
+    refine List.ext_getElem (by simp only [List.length_map, List.length_range]) fun i hi _ => ?_
+    rw [List.length_map, List.length_range] at hi
+    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ _ hi]
+  have h2 : (((List.range (k - passes.length)).map (passes.length + ·)).map
+      fun p => passes.getD p []).flatten = [] := by
+    rw [List.flatten_eq_nil_iff]
+    intro l hl
+    simp only [List.mem_map, List.mem_range] at hl
+    obtain ⟨_, ⟨j, _, rfl⟩, rfl⟩ := hl
+    exact List.getD_eq_default _ _ (by omega)
+  rw [h1, h2, List.append_nil]
+  exact flatten_splitPasses steps
+
+private theorem pairwise_split_lt_ge (m : ℕ) {l : List WidthBPStep}
+    (hl : l.Pairwise fun a b => a.var ≤ b.var) :
+    l = l.filter (fun st => decide (st.var < m)) ++ l.filter (fun st => decide (m ≤ st.var)) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    obtain ⟨ha_le, hl'⟩ := List.pairwise_cons.1 hl
+    simp only [List.filter_cons]
+    by_cases hlt : a.var < m
+    · have hge : ¬ m ≤ a.var := by omega
+      simp only [hlt, hge, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
+        List.cons_append]
+      exact congrArg (a :: ·) (ih hl')
+    · have hge : m ≤ a.var := by omega
+      have hnone : l.filter (fun st => decide (st.var < m)) = [] := by
+        rw [List.filter_eq_nil_iff]
+        intro b hb
+        have := ha_le b hb
+        simp only [decide_eq_true_eq]
+        omega
+      have hall : l.filter (fun st => decide (m ≤ st.var)) = l := by
+        rw [List.filter_eq_self]
+        intro b hb
+        have := ha_le b hb
+        simp only [decide_eq_true_eq]
+        omega
+      simp only [hlt, hge, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte,
+        hnone, hall, List.nil_append]
+
 private theorem sorted_pass_split (n : ℕ) {pass : List WidthBPStep}
     (hsort : pass.Pairwise fun a b => a.var ≤ b.var) :
     pass = (List.range n).flatMap (fun i => pass.filter fun st => st.var == i) ++
       pass.filter fun st => decide (n ≤ st.var) := by
-  have hpart : ∀ (m : ℕ) (l : List WidthBPStep),
-      l.Pairwise (fun a b => a.var ≤ b.var) →
-      l = l.filter (fun st => decide (st.var < m)) ++ l.filter (fun st => decide (m ≤ st.var)) := by
-    intro m l hl
-    induction l with
-    | nil => rfl
-    | cons a l ih =>
-      obtain ⟨ha_le, hl'⟩ := List.pairwise_cons.1 hl
-      simp only [List.filter_cons]
-      by_cases hlt : a.var < m
-      · have hge : ¬ m ≤ a.var := by omega
-        simp only [hlt, hge, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
-          List.cons_append]
-        exact congrArg (a :: ·) (ih hl')
-      · have hge : m ≤ a.var := by omega
-        have hnone : l.filter (fun st => decide (st.var < m)) = [] := by
-          rw [List.filter_eq_nil_iff]
-          intro b hb
-          have := ha_le b hb
-          simp only [decide_eq_true_eq]
-          omega
-        have hall : l.filter (fun st => decide (m ≤ st.var)) = l := by
-          rw [List.filter_eq_self]
-          intro b hb
-          have := ha_le b hb
-          simp only [decide_eq_true_eq]
-          omega
-        simp only [hlt, hge, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte,
-          hnone, hall, List.nil_append]
   induction n with
   | zero =>
     simp only [List.range_zero, List.flatMap_nil, List.nil_append, Nat.zero_le, decide_true,
@@ -2651,7 +1972,7 @@ private theorem sorted_pass_split (n : ℕ) {pass : List WidthBPStep}
     set tail := pass.filter fun st => decide (n ≤ st.var)
     have htail_sort : tail.Pairwise fun a b => a.var ≤ b.var :=
       hsort.sublist List.filter_sublist
-    have h1 := hpart (n + 1) tail htail_sort
+    have h1 := pairwise_split_lt_ge (n + 1) htail_sort
     have hleft : tail.filter (fun st => decide (st.var < n + 1)) =
         pass.filter fun st => st.var == n := by
       dsimp only [tail]
@@ -2678,6 +1999,15 @@ private def encodeDigits (w : ℕ) : ℕ → (ℕ → ℕ) → ℕ
   | 0, _ => 0
   | k + 1, f => f 0 + w * encodeDigits w k fun i => f (i + 1)
 
+private theorem encodeDigits_congr {w : ℕ} :
+    ∀ (m : ℕ) {f₁ f₂ : ℕ → ℕ}, (∀ p < m, f₁ p = f₂ p) →
+      encodeDigits w m f₁ = encodeDigits w m f₂
+  | 0, _, _, _ => rfl
+  | m + 1, f₁, f₂, hf => by
+    simp only [encodeDigits, hf 0 (Nat.zero_lt_succ m)]
+    congr 2
+    exact encodeDigits_congr m fun p hp => hf (p + 1) (Nat.succ_lt_succ hp)
+
 private theorem encodeDigits_lt {w : ℕ} (k : ℕ) {f : ℕ → ℕ} (hf : ∀ p < k, f p < w) :
     encodeDigits w k f < w ^ k := by
   induction k generalizing f with
@@ -2703,13 +2033,47 @@ private theorem foldl_congr_mem {α β : Type*} {f g : β → α → β} {l : Li
 
 private theorem sum_map_range_eq_sum_fin (N : ℕ) (f : ℕ → ℕ) :
     ((List.range N).map f).sum = ∑ u : Fin N, f u.val := by
-  induction N with
-  | zero => simp only [List.range_zero, List.map_nil, List.sum_nil, Finset.univ_eq_empty,
-      Finset.sum_empty]
-  | succ N ih =>
-    rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
-      ih, Fin.sum_univ_castSucc]
-    rfl
+  rw [Fin.sum_univ_eq_sum_range]
+  rfl
+
+private theorem sum_fin_fiber {α : Type*} [Fintype α] {N : ℕ}
+    {code : α → ℕ} (hcode : ∀ x, code x < N) (pred : ℕ → Prop) [DecidablePred pred] :
+    ∑ u : Fin N, (if pred u.val then #{x : α | code x = u.val} else 0) =
+      #{x : α | pred (code x)} := by
+  calc ∑ u : Fin N, (if pred u.val then #{x : α | code x = u.val} else 0)
+      = ∑ u : Fin N, ∑ x : α, if code x = u.val ∧ pred u.val then 1 else 0 := by
+        refine sum_congr rfl fun u _ => ?_
+        by_cases hp : pred u.val
+        · simp only [hp, ↓reduceIte, and_true, Finset.card_filter]
+        · simp only [hp, ↓reduceIte, and_false, sum_const_zero]
+    _ = ∑ x : α, ∑ u : Fin N, if code x = u.val ∧ pred u.val then 1 else 0 := Finset.sum_comm
+    _ = #{x : α | pred (code x)} := by
+        rw [Finset.card_filter]
+        refine sum_congr rfl fun x _ => ?_
+        let u₀ : Fin N := ⟨code x, hcode x⟩
+        rw [Finset.sum_eq_single u₀]
+        · simp only [u₀, true_and]
+        · intro u _ hne
+          have hvne : code x ≠ u.val := fun h => hne (Fin.ext h.symm)
+          simp only [hvne, false_and, ↓reduceIte]
+        · intro h
+          exact absurd (mem_univ u₀) h
+
+private theorem sum_fin_ite_beq_le (N a c : ℕ) :
+    ∑ v : Fin N, (if a == v.val then c else 0) ≤ c := by
+  by_cases hlt : a < N
+  · let v₀ : Fin N := ⟨a, hlt⟩
+    rw [Finset.sum_eq_single v₀]
+    · simp only [v₀, beq_self_eq_true, ↓reduceIte, le_rfl]
+    · intro v _ hne
+      have hvne : (a == v.val) = false := beq_eq_false_iff_ne.2 fun h => hne (Fin.ext h.symm)
+      simp only [hvne, Bool.false_eq_true, ↓reduceIte]
+    · intro h
+      exact absurd (mem_univ v₀) h
+  · have hzero : ∀ v : Fin N, (if a == v.val then c else 0) = 0 := fun v => by
+      have hne : (a == v.val) = false := beq_eq_false_iff_ne.2 (by omega)
+      simp only [hne, Bool.false_eq_true, ↓reduceIte]
+    simp only [hzero, sum_const_zero, Nat.zero_le]
 
 private theorem decodeDigit_encodeDigits {w : ℕ} (k : ℕ) {f : ℕ → ℕ}
     (hf : ∀ p < k, f p < w) {p : ℕ} (hp : p < k) :
@@ -2788,15 +2152,6 @@ private def kPassSatCount (k w : ℕ) (P : WidthBPInstance) : ℕ :=
     let passes := splitPasses P.steps
     ((List.range (w ^ (k - 1))).map fun bnd => kPassCountForBnd k w P passes bnd).sum
 
-private theorem passTailStep_lt {w₀ n : ℕ} (hw₀ : 1 ≤ w₀) (pass : List WidthBPStep)
-    {u : ℕ} (hu : u < w₀) :
-    passTailStep w₀ n pass u < w₀ := by
-  unfold passTailStep
-  generalize pass.filter (fun st => decide (n ≤ st.var)) = l
-  induction l generalizing u with
-  | nil => exact hu
-  | cons st l ih => exact ih (Nat.mod_lt _ hw₀)
-
 private theorem kPassDPStep_spec {k w : ℕ} (P : WidthBPInstance)
     (hw₀ : 1 ≤ P.width) (hwle : P.width ≤ w)
     (passes : List (List WidthBPStep))
@@ -2818,13 +2173,11 @@ private theorem kPassDPStep_spec {k w : ℕ} (P : WidthBPInstance)
   | zero =>
     simp only [Function.iterate_zero, id_eq, dp0, List.length_map, List.length_range, true_and]
     intro v hv
-    rw [List.getD_eq_getElem _ _ (by rw [List.length_map, List.length_range]; exact hv),
+    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map, List.length_range] using hv),
       List.getElem_map, List.getElem_range]
     have hfilt : #{x : BitString 0 |
         encodeDigits w k (fun p =>
           evalWidthBPSteps P.width [] x (startF p)) = v} = if v == initCode then 1 else 0 := by
-      have heq : (fun p => evalWidthBPSteps P.width [] (fun a : Fin 0 => a.elim0) (startF p)) =
-          startF := rfl
       by_cases hv0 : v = initCode
       · subst hv0
         simp only [beq_self_eq_true, ↓reduceIte, evalWidthBPSteps, List.foldl_nil,
@@ -2840,144 +2193,73 @@ private theorem kPassDPStep_spec {k w : ℕ} (P : WidthBPInstance)
     set st := (kPassDPStep k w (P, passes))^[i] (0, dp0)
     simp only [kPassDPStep, hidx, List.length_map, List.length_range, true_and]
     intro v hv
-    rw [List.getD_eq_getElem _ _ (by rw [List.length_map, List.length_range]; exact hv),
+    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map, List.length_range] using hv),
       List.getElem_map, List.getElem_range]
-    -- Partition `BitString (i + 1)` by `(x := Fin.init x', bit := x' (Fin.last i))`.
     let codeI (x : BitString i) : ℕ :=
       encodeDigits w k fun p =>
         evalWidthBPSteps P.width
           ((List.range i).flatMap fun j => (passes.getD p []).filter fun st => st.var == j)
           x (startF p)
-    have hcodeI_lt (x : BitString i) : codeI x < w ^ k := by
-      refine encodeDigits_lt k fun p hp => ?_
-      have hmod : ∀ (l : List WidthBPStep) (s : ℕ), s < P.width →
-          evalWidthBPSteps P.width l x s < P.width := by
-        intro l; induction l with
-        | nil => intro s hs; exact hs
-        | cons _ _ ihl => intro _ _; exact ihl _ (Nat.mod_lt _ hw₀)
-      exact (hmod _ _ (hstart p hp)).trans_le hwle
+    have hdig_lt (x : BitString i) (p : ℕ) (hp : p < k) :
+        evalWidthBPSteps P.width
+          ((List.range i).flatMap fun j => (passes.getD p []).filter fun st => st.var == j)
+          x (startF p) < w :=
+      (foldl_nextState_lt hw₀ (fun st => evalVar x st.var) _ (hstart p hp)).trans_le hwle
+    have hcodeI_lt (x : BitString i) : codeI x < w ^ k :=
+      encodeDigits_lt k (hdig_lt x)
     have hsnoc_code (x : BitString i) (bit : Bool) :
         encodeDigits w k (fun p =>
           evalWidthBPSteps P.width
             ((List.range (i + 1)).flatMap fun j => (passes.getD p []).filter fun st => st.var == j)
             (Fin.snoc x bit) (startF p)) =
           advanceCode k w P passes i bit (codeI x) := by
-      have hdig : ∀ p < k,
+      refine encodeDigits_congr k fun p hp => ?_
+      rw [decodeDigit_encodeDigits k (hdig_lt x) hp, List.range_succ, List.flatMap_append,
+        List.flatMap_singleton, evalWidthBPSteps, List.foldl_append]
+      have hpref :
+          ((List.range i).flatMap fun j => (passes.getD p []).filter fun st => st.var == j).foldl
+            (fun s st => st.nextState P.width (evalVar (Fin.snoc x bit) st.var) s) (startF p) =
           evalWidthBPSteps P.width
-            ((List.range (i + 1)).flatMap fun j => (passes.getD p []).filter fun st => st.var == j)
-            (Fin.snoc x bit) (startF p) =
-          passBucketStep P.width (passes.getD p []) i bit (decodeDigit w (codeI x) p) := by
-        intro p hp
-        have hlt_all : ∀ q < k, evalWidthBPSteps P.width
-            ((List.range i).flatMap fun j => (passes.getD q []).filter fun st => st.var == j)
-            x (startF q) < w := fun q hq => by
-          have hmod : ∀ (l : List WidthBPStep) (s : ℕ), s < P.width →
-              evalWidthBPSteps P.width l x s < P.width := by
-            intro l; induction l with
-            | nil => intro s hs; exact hs
-            | cons _ _ ihl => intro _ _; exact ihl _ (Nat.mod_lt _ hw₀)
-          exact (hmod _ _ (hstart q hq)).trans_le hwle
-        rw [decodeDigit_encodeDigits k hlt_all hp, List.range_succ, List.flatMap_append,
-          List.flatMap_singleton, evalWidthBPSteps, List.foldl_append]
-        have hpref :
-            ((List.range i).flatMap fun j => (passes.getD p []).filter fun st => st.var == j).foldl
-              (fun s st => st.nextState P.width (evalVar (Fin.snoc x bit) st.var) s) (startF p) =
-            evalWidthBPSteps P.width
-              ((List.range i).flatMap fun j => (passes.getD p []).filter fun st => st.var == j)
-              x (startF p) := by
-          unfold evalWidthBPSteps
-          refine foldl_congr_mem fun s st hmem => ?_
-          rw [List.mem_flatMap] at hmem
-          obtain ⟨j, hj, hst⟩ := hmem
-          rw [List.mem_range] at hj
-          have hvar : st.var = j := beq_iff_eq.1 (List.mem_filter.1 hst).2
-          have hlt1 : st.var < i := hvar ▸ hj
-          have hlt2 : st.var < i + 1 := by omega
-          simp only [evalVar, hlt1, hlt2, ↓reduceDIte]
-          have hcast : (⟨st.var, hlt2⟩ : Fin (i + 1)) = (⟨st.var, hlt1⟩ : Fin i).castSucc := rfl
-          rw [hcast, Fin.snoc_castSucc]
-        rw [hpref]
-        unfold passBucketStep
+            ((List.range i).flatMap fun j => (passes.getD p []).filter fun st => st.var == j)
+            x (startF p) := by
+        unfold evalWidthBPSteps
         refine foldl_congr_mem fun s st hmem => ?_
-        have hvar : st.var = i := beq_iff_eq.1 (List.mem_filter.1 hmem).2
-        simp only [evalVar, hvar, Nat.lt_succ_self, ↓reduceDIte]
-        have hlast : (⟨i, Nat.lt_succ_self i⟩ : Fin (i + 1)) = Fin.last i := rfl
-        rw [hlast, Fin.snoc_last]
-      have hcongr : ∀ m ≤ k, ∀ (f₁ f₂ : ℕ → ℕ), (∀ p < m, f₁ p = f₂ p) →
-          encodeDigits w m f₁ = encodeDigits w m f₂ := by
-        intro m _ f₁ f₂ hf
-        induction m generalizing f₁ f₂ with
-        | zero => rfl
-        | succ m ihm =>
-          simp only [encodeDigits, hf 0 (Nat.zero_lt_succ m)]
-          congr 2
-          exact ihm (by omega) _ _ fun p hp => hf (p + 1) (Nat.succ_lt_succ hp)
-      exact hcongr k le_rfl _ _ hdig
-    rw [sum_map_range_eq_sum_fin]
-    have hsplit_fib :
+        obtain ⟨j, hj, hst⟩ := List.mem_flatMap.1 hmem
+        have hlt1 : st.var < i := (beq_iff_eq.1 (List.mem_filter.1 hst).2) ▸ List.mem_range.1 hj
+        have hlt2 : st.var < i + 1 := by omega
+        simp only [evalVar, hlt1, hlt2, ↓reduceDIte]
+        have hcast : (⟨st.var, hlt2⟩ : Fin (i + 1)) = (⟨st.var, hlt1⟩ : Fin i).castSucc := rfl
+        rw [hcast, Fin.snoc_castSucc]
+      rw [hpref]
+      unfold passBucketStep
+      refine foldl_congr_mem fun s st hmem => ?_
+      have hvar : st.var = i := beq_iff_eq.1 (List.mem_filter.1 hmem).2
+      simp only [evalVar, hvar, Nat.lt_succ_self, ↓reduceDIte]
+      have hlast : (⟨i, Nat.lt_succ_self i⟩ : Fin (i + 1)) = Fin.last i := rfl
+      rw [hlast, Fin.snoc_last]
+    have hbit (bit : Bool) :
         ∑ u : Fin (w ^ k),
-          ((if advanceCode k w P passes i false u.val == v then st.2.getD u.val 0 else 0) +
-           (if advanceCode k w P passes i true u.val == v then st.2.getD u.val 0 else 0)) =
-        ∑ b : Bool, ∑ x : BitString i,
-          if advanceCode k w P passes i b (codeI x) = v then 1 else 0 := by
-      rw [Fintype.sum_bool, add_comm, sum_add_distrib]
-      have hbit (bit : Bool) :
-          ∑ u : Fin (w ^ k),
-            (if (advanceCode k w P passes i bit u.val == v) = true then st.2.getD u.val 0
-              else (0 : ℕ)) =
-          ∑ x : BitString i, if advanceCode k w P passes i bit (codeI x) = v then 1 else 0 := by
-        calc ∑ u : Fin (w ^ k),
-              (if (advanceCode k w P passes i bit u.val == v) = true then st.2.getD u.val 0
-                else (0 : ℕ))
-            = ∑ u : Fin (w ^ k),
-                (if (advanceCode k w P passes i bit u.val == v) = true then
-                  #{x : BitString i | codeI x = u.val} else (0 : ℕ)) :=
-              sum_congr rfl fun u _ => by rw [hdp u.val u.isLt]
-          _ = ∑ u : Fin (w ^ k), ∑ x : BitString i,
-                if codeI x = u.val ∧ advanceCode k w P passes i bit u.val = v then 1 else 0 := by
-              refine sum_congr rfl fun u _ => ?_
-              by_cases ha : advanceCode k w P passes i bit u.val = v
-              · simp only [ha, beq_self_eq_true, ↓reduceIte, and_true, Finset.card_filter]
-              · have hne : (advanceCode k w P passes i bit u.val == v) = false :=
-                  beq_eq_false_iff_ne.2 ha
-                simp only [hne, Bool.false_eq_true, ↓reduceIte, ha, and_false, sum_const_zero]
-          _ = ∑ x : BitString i, ∑ u : Fin (w ^ k),
-                if codeI x = u.val ∧ advanceCode k w P passes i bit u.val = v then 1 else 0 :=
-              Finset.sum_comm
-          _ = ∑ x : BitString i,
-                if advanceCode k w P passes i bit (codeI x) = v then 1 else 0 := by
-              refine sum_congr rfl fun x _ => ?_
-              let u₀ : Fin (w ^ k) := ⟨codeI x, hcodeI_lt x⟩
-              rw [Finset.sum_eq_single u₀]
-              · simp only [u₀, true_and]
-              · intro u _ hne
-                have hvne : codeI x ≠ u.val := fun h => hne (Fin.ext h.symm)
-                simp only [hvne, false_and, ↓reduceIte]
-              · intro h; exact absurd (mem_univ u₀) h
-      rw [hbit false, hbit true]
-    rw [hsplit_fib, Finset.card_filter, ← Fintype.sum_prod_type']
+          (if (advanceCode k w P passes i bit u.val == v) = true then st.2.getD u.val 0
+            else (0 : ℕ)) =
+        ∑ x : BitString i, if advanceCode k w P passes i bit (codeI x) = v then 1 else 0 := by
+      trans ∑ u : Fin (w ^ k),
+          if advanceCode k w P passes i bit u.val = v then
+            #{x : BitString i | codeI x = u.val} else 0
+      · exact sum_congr rfl fun u _ => by
+          simp only [hdp u.val u.isLt, beq_iff_eq]
+          rfl
+      · rw [sum_fin_fiber hcodeI_lt (fun u => advanceCode k w P passes i bit u = v),
+          Finset.card_filter]
+    rw [sum_map_range_eq_sum_fin, sum_add_distrib, hbit false, hbit true, add_comm,
+      ← Fintype.sum_bool (f := fun b =>
+        ∑ x : BitString i, if advanceCode k w P passes i b (codeI x) = v then 1 else 0),
+      Finset.card_filter, ← Fintype.sum_prod_type']
     refine Fintype.sum_equiv
       { toFun := fun p : Bool × BitString i => Fin.snoc p.2 p.1
         invFun := fun x' : BitString (i + 1) => (x' (Fin.last i), Fin.init x')
         left_inv := fun ⟨b, x⟩ => by simp only [Fin.snoc_last, Fin.init_snoc]
         right_inv := fun x' => Fin.snoc_init_self x' } _ _ fun ⟨b, x⟩ => ?_
     simp only [Equiv.coe_fn_mk, hsnoc_code]
-
-private theorem range_split_prefix {k m : ℕ} (hm : m ≤ k) :
-    List.range k = List.range m ++ (List.range (k - m)).map (· + m) := by
-  have hlen : (List.range k).length =
-      (List.range m ++ (List.range (k - m)).map (· + m)).length := by
-    simp only [List.length_append, List.length_range, List.length_map]
-    omega
-  refine List.ext_getElem hlen fun i hi _ => ?_
-  rw [List.length_range] at hi
-  by_cases h1 : i < m
-  · have hleft : i < (List.range m).length := by simp only [List.length_range]; exact h1
-    rw [List.getElem_append_left hleft, List.getElem_range, List.getElem_range]
-  · have hright : (List.range m).length ≤ i := by simp only [List.length_range]; omega
-    rw [List.getElem_append_right hright]
-    simp only [List.length_range, List.getElem_map, List.getElem_range]
-    omega
 
 private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
     (hwle : P.width ≤ w) (hk : P.IsKPassOrdered k) :
@@ -3004,53 +2286,26 @@ private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
       have hk1 : 1 ≤ k := Nat.pos_of_ne_zero hk0
       simp only [hk0b, Bool.false_eq_true, ↓reduceIte]
       set passes := splitPasses P.steps
-      have hpass_sort (p : ℕ) : (passes.getD p []).Pairwise fun a b => a.var ≤ b.var := by
-        by_cases hp : p < passes.length
-        · rw [List.getD_eq_getElem _ _ hp]
-          exact pairwise_of_mem_splitPasses P.steps _ (List.getElem_mem hp)
-        · rw [List.getD_eq_default _ _ (by omega)]
-          exact List.Pairwise.nil
+      have hflat_k : ((List.range k).map fun p => passes.getD p []).flatten = P.steps :=
+        flatten_range_splitPasses hk
       have hpass_eval (p : ℕ) (x : BitString P.numInputs) (s : ℕ) :
           evalWidthBPSteps P.width (passes.getD p []) x s =
             passTailStep P.width P.numInputs (passes.getD p [])
               (evalWidthBPSteps P.width
                 ((List.range P.numInputs).flatMap fun j =>
                   (passes.getD p []).filter fun st => st.var == j) x s) := by
-        conv_lhs => rw [sorted_pass_split P.numInputs (hpass_sort p)]
+        conv_lhs => rw [sorted_pass_split P.numInputs (pairwise_getD_splitPasses P.steps p)]
         rw [evalWidthBPSteps, List.foldl_append]
         unfold passTailStep evalWidthBPSteps
         refine foldl_congr_mem fun u st hmem => ?_
         have hge : P.numInputs ≤ st.var := of_decide_eq_true (List.mem_filter.1 hmem).2
         have hnot : ¬ st.var < P.numInputs := by omega
         simp only [evalVar, hnot, ↓reduceDIte]
-      have hflat_k : ((List.range k).map fun p => passes.getD p []).flatten = P.steps := by
-        have hlen : passes.length ≤ k := hk
-        rw [range_split_prefix hlen, List.map_append, List.flatten_append]
-        have h1 : (List.range passes.length).map (fun p => passes.getD p []) = passes := by
-          refine List.ext_getElem (by simp only [List.length_map, List.length_range])
-            fun i hi _ => ?_
-          rw [List.length_map, List.length_range] at hi
-          simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ _ hi]
-        have h2 : (((List.range (k - passes.length)).map (· + passes.length)).map
-            fun p => passes.getD p []).flatten = [] := by
-          rw [List.flatten_eq_nil_iff]
-          intro l hl
-          simp only [List.mem_map, List.mem_range] at hl
-          obtain ⟨_, ⟨j, _, rfl⟩, rfl⟩ := hl
-          exact List.getD_eq_default _ _ (by omega)
-        rw [h1, h2, List.append_nil]
-        exact flatten_splitPasses P.steps
-      -- Define the exact boundary state sequence realized by `x` after passes `0, …, p - 1`.
       let bndState (x : BitString P.numInputs) : ℕ → ℕ :=
         fun p => evalWidthBPSteps P.width
           (((List.range p).map fun q => passes.getD q []).flatten) x (P.startState % P.width)
-      have hbnd_lt (x : BitString P.numInputs) (p : ℕ) : bndState x p < P.width := by
-        have hmod : ∀ (l : List WidthBPStep) (s : ℕ), s < P.width →
-            evalWidthBPSteps P.width l x s < P.width := by
-          intro l; induction l with
-          | nil => intro s hs; exact hs
-          | cons _ _ ihl => intro _ _; exact ihl _ (Nat.mod_lt _ hw1)
-        exact hmod _ _ (Nat.mod_lt _ hw1)
+      have hbnd_lt (x : BitString P.numInputs) (p : ℕ) : bndState x p < P.width :=
+        foldl_nextState_lt hw1 (fun st => evalVar x st.var) _ (Nat.mod_lt _ hw1)
       have hbnd_succ (x : BitString P.numInputs) (p : ℕ) :
           bndState x (p + 1) = evalWidthBPSteps P.width (passes.getD p []) x (bndState x p) := by
         simp only [bndState, List.range_succ, List.map_append, List.map_singleton,
@@ -3059,23 +2314,22 @@ private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
         encodeDigits w (k - 1) fun p => bndState x (p + 1)
       have hbndCode_lt (x : BitString P.numInputs) : bndCodeOf x < w ^ (k - 1) :=
         encodeDigits_lt (k - 1) fun p _ => (hbnd_lt x (p + 1)).trans_le hwle
-      -- Show `kPassCountForBnd` counts exact accepting inputs realizing boundary `bnd`.
       have hforBnd (bnd : ℕ) (hbnd : bnd < w ^ (k - 1)) :
           kPassCountForBnd k w P passes bnd =
             #{x : BitString P.numInputs | P.eval x = true ∧ bndCodeOf x = bnd} := by
         unfold kPassCountForBnd
         by_cases hvalid : (List.range (k - 1)).all fun p => decide (decodeDigit w bnd p < P.width)
         · simp only [hvalid, ↓reduceIte]
-          have hval : ∀ p < k - 1, decodeDigit w bnd p < P.width := by
-            intro p hp
-            have := List.all_eq_true.1 hvalid p (List.mem_range.2 hp)
-            exact of_decide_eq_true this
+          have hval : ∀ p < k - 1, decodeDigit w bnd p < P.width := fun p hp =>
+            of_decide_eq_true (List.all_eq_true.1 hvalid p (List.mem_range.2 hp))
           let startF : ℕ → ℕ := fun p =>
             if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1)
           have hstart : ∀ p < k, startF p < P.width := fun p hp => by
             dsimp only [startF]
             cases p with
-            | zero => simp only [beq_self_eq_true, ↓reduceIte]; exact Nat.mod_lt _ hw1
+            | zero =>
+              simp only [beq_self_eq_true, ↓reduceIte]
+              exact Nat.mod_lt _ hw1
             | succ p =>
               have hne : (p + 1 == 0) = false := beq_eq_false_iff_ne.2 (Nat.succ_ne_zero p)
               simp only [hne, Bool.false_eq_true, ↓reduceIte, Nat.add_sub_cancel]
@@ -3086,41 +2340,31 @@ private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
               evalWidthBPSteps P.width
                 ((List.range P.numInputs).flatMap fun j =>
                   (passes.getD p []).filter fun st => st.var == j) x (startF p)
-          have hpref_lt (x : BitString P.numInputs) : prefCode x < w ^ k := by
-            refine encodeDigits_lt k fun p hp => ?_
-            have hmod : ∀ (l : List WidthBPStep) (s : ℕ), s < P.width →
-                evalWidthBPSteps P.width l x s < P.width := by
-              intro l; induction l with
-              | nil => intro s hs; exact hs
-              | cons _ _ ihl => intro _ _; exact ihl _ (Nat.mod_lt _ hw1)
-            exact (hmod _ _ (hstart p hp)).trans_le hwle
+          have hlt_all (x : BitString P.numInputs) (q : ℕ) (hq : q < k) :
+              evalWidthBPSteps P.width
+                ((List.range P.numInputs).flatMap fun j =>
+                  (passes.getD q []).filter fun st => st.var == j) x (startF q) < P.width :=
+            foldl_nextState_lt hw1 (fun st => evalVar x st.var) _ (hstart q hq)
+          have hpref_lt (x : BitString P.numInputs) : prefCode x < w ^ k :=
+            encodeDigits_lt k fun p hp => (hlt_all x p hp).trans_le hwle
           have htail_eq (x : BitString P.numInputs) (p : ℕ) (hp : p < k) :
               decodeDigit w (tailCode k w P passes (prefCode x)) p =
                 evalWidthBPSteps P.width (passes.getD p []) x (startF p) := by
-            have hlt_all : ∀ q < k,
-                evalWidthBPSteps P.width
-                  ((List.range P.numInputs).flatMap fun j =>
-                    (passes.getD q []).filter fun st => st.var == j) x (startF q) < P.width := by
-              intro q hq
-              have hmod : ∀ (l : List WidthBPStep) (s : ℕ), s < P.width →
-                  evalWidthBPSteps P.width l x s < P.width := by
-                intro l; induction l with
-                | nil => intro s hs; exact hs
-                | cons _ _ ihl => intro _ _; exact ihl _ (Nat.mod_lt _ hw1)
-              exact hmod _ _ (hstart q hq)
             unfold tailCode
-            rw [decodeDigit_encodeDigits k (fun q hq =>
-              (passTailStep_lt hw1 _ (by
-                rw [decodeDigit_encodeDigits k (fun r hr => (hlt_all r hr).trans_le hwle) hq]
-                exact hlt_all q hq)).trans_le hwle) hp,
-              decodeDigit_encodeDigits k (fun r hr => (hlt_all r hr).trans_le hwle) hp,
+            rw [decodeDigit_encodeDigits k (fun q hq => by
+              unfold passTailStep
+              exact (foldl_nextState_lt hw1 (fun _ => false) _ (by
+                rw [decodeDigit_encodeDigits k (fun r hr => (hlt_all x r hr).trans_le hwle) hq]
+                exact hlt_all x q hq)).trans_le hwle) hp,
+              decodeDigit_encodeDigits k (fun r hr => (hlt_all x r hr).trans_le hwle) hp,
               ← hpass_eval p x (startF p)]
+          let okPred (u : ℕ) : Prop :=
+            ((List.range (k - 1)).all (fun p =>
+                decodeDigit w (tailCode k w P passes u) p == decodeDigit w bnd p) &&
+              P.acceptStates.any (· == decodeDigit w (tailCode k w P passes u) (k - 1))) = true
           have hmatch_iff (x : BitString P.numInputs) :
-              ((List.range (k - 1)).all (fun p =>
-                  decodeDigit w (tailCode k w P passes (prefCode x)) p == decodeDigit w bnd p) &&
-                P.acceptStates.any
-                  (· == decodeDigit w (tailCode k w P passes (prefCode x)) (k - 1))) = true ↔
-              P.eval x = true ∧ bndCodeOf x = bnd := by
+              okPred (prefCode x) ↔ P.eval x = true ∧ bndCodeOf x = bnd := by
+            dsimp only [okPred]
             rw [Bool.and_eq_true, List.all_eq_true]
             constructor
             · rintro ⟨hall, hacc⟩
@@ -3140,17 +2384,8 @@ private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
                   have hne : (p + 1 == 0) = false := beq_eq_false_iff_ne.2 (Nat.succ_ne_zero p)
                   simpa only [startF, hne, Bool.false_eq_true, ↓reduceIte, Nat.add_sub_cancel]
                     using h1
-                have hcongr : ∀ m ≤ k - 1, ∀ (f₁ f₂ : ℕ → ℕ), (∀ p < m, f₁ p = f₂ p) →
-                    encodeDigits w m f₁ = encodeDigits w m f₂ := by
-                  intro m _ f₁ f₂ hf
-                  induction m generalizing f₁ f₂ with
-                  | zero => rfl
-                  | succ m ihm =>
-                    simp only [encodeDigits, hf 0 (Nat.zero_lt_succ m)]
-                    congr 2; exact ihm (by omega) _ _ fun p hp => hf (p + 1) (Nat.succ_lt_succ hp)
-                calc bndCodeOf x = encodeDigits w (k - 1) (decodeDigit w bnd) :=
-                      hcongr (k - 1) le_rfl _ _ hdig
-                  _ = bnd := encodeDigits_decodeDigit (k - 1) hbnd
+                exact (encodeDigits_congr (k - 1) hdig).trans
+                  (encodeDigits_decodeDigit (k - 1) hbnd)
               have hfin : evalWidthBPSteps P.width P.steps x (P.startState % P.width) =
                   decodeDigit w (tailCode k w P passes (prefCode x)) (k - 1) := by
                 rw [htail_eq x (k - 1) (by omega), ← hbnd_eq (k - 1) le_rfl, ← hbnd_succ,
@@ -3180,43 +2415,17 @@ private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
                 rw [hflat_k]
                 simpa only [WidthBPInstance.eval, hw0, ↓reduceIte] using heval
           rw [sum_map_range_eq_sum_fin]
-          calc ∑ u : Fin (w ^ k),
-                (if ((List.range (k - 1)).all (fun p =>
-                      decodeDigit w (tailCode k w P passes u.val) p == decodeDigit w bnd p) &&
-                    P.acceptStates.any
-                      (· == decodeDigit w (tailCode k w P passes u.val) (k - 1))) = true
-                then ((kPassDPStep k w (P, passes))^[P.numInputs] (0, _)).2.getD u.val 0
-                else (0 : ℕ))
-              = ∑ u : Fin (w ^ k), ∑ x : BitString P.numInputs,
-                  (if prefCode x = u.val ∧
-                      ((List.range (k - 1)).all (fun p =>
-                          decodeDigit w (tailCode k w P passes u.val) p == decodeDigit w bnd p) &&
-                        P.acceptStates.any
-                          (· == decodeDigit w (tailCode k w P passes u.val) (k - 1))) = true
-                  then (1 : ℕ) else 0) := by
-                refine sum_congr rfl fun u _ => ?_
-                rw [hdp u.val u.isLt]
-                split_ifs with hok
-                · simp only [hok, and_true, Finset.card_filter]
-                  rfl
-                · simp only [hok, Bool.false_eq_true, and_false, ↓reduceIte, sum_const_zero]
-            _ = ∑ x : BitString P.numInputs, ∑ u : Fin (w ^ k),
-                  (if prefCode x = u.val ∧
-                      ((List.range (k - 1)).all (fun p =>
-                          decodeDigit w (tailCode k w P passes u.val) p == decodeDigit w bnd p) &&
-                        P.acceptStates.any
-                          (· == decodeDigit w (tailCode k w P passes u.val) (k - 1))) = true
-                  then (1 : ℕ) else 0) := Finset.sum_comm
-            _ = #{x : BitString P.numInputs | P.eval x = true ∧ bndCodeOf x = bnd} := by
-                rw [Finset.card_filter]
-                refine sum_congr rfl fun x _ => ?_
-                let u₀ : Fin (w ^ k) := ⟨prefCode x, hpref_lt x⟩
-                rw [Finset.sum_eq_single u₀]
-                · simp only [u₀, true_and, hmatch_iff x]
-                · intro u _ hne
-                  have hvne : prefCode x ≠ u.val := fun h => hne (Fin.ext h.symm)
-                  simp only [hvne, false_and, ↓reduceIte]
-                · intro h; exact absurd (mem_univ u₀) h
+          have hsum_eq :
+              ∑ u : Fin (w ^ k), (if okPred u.val then
+                  ((kPassDPStep k w (P, passes))^[P.numInputs] (0, _)).2.getD u.val 0 else 0) =
+              ∑ u : Fin (w ^ k), (if okPred u.val then
+                  #{x : BitString P.numInputs | prefCode x = u.val} else 0) :=
+            sum_congr rfl fun u _ => by rw [hdp u.val u.isLt]
+          change ∑ u : Fin (w ^ k), (if okPred u.val then _ else 0) = _
+          rw [hsum_eq, sum_fin_fiber hpref_lt okPred]
+          congr 1
+          ext x
+          simp only [mem_filter, mem_univ, true_and, hmatch_iff x]
         · simp only [hvalid, Bool.false_eq_true, ↓reduceIte]
           symm
           rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
@@ -3229,347 +2438,213 @@ private theorem kPassSatCount_eq_satCount {k w : ℕ} {P : WidthBPInstance}
             (fun q _ => (hbnd_lt x (q + 1)).trans_le hwle) hp]
           exact hbnd_lt x (p + 1)
       rw [sum_map_range_eq_sum_fin, sum_congr rfl fun bnd _ => hforBnd bnd.val bnd.isLt,
-        WidthBPInstance.satCount, Finset.card_filter]
-      calc ∑ bnd : Fin (w ^ (k - 1)),
-            #{x : BitString P.numInputs | P.eval x = true ∧ bndCodeOf x = bnd.val}
-          = ∑ bnd : Fin (w ^ (k - 1)), ∑ x : BitString P.numInputs,
-              if P.eval x = true ∧ bndCodeOf x = bnd.val then 1 else 0 := by
-            refine sum_congr rfl fun _ _ => Finset.card_filter _ _
-        _ = ∑ x : BitString P.numInputs, ∑ bnd : Fin (w ^ (k - 1)),
-              if P.eval x = true ∧ bndCodeOf x = bnd.val then 1 else 0 := Finset.sum_comm
-        _ = ∑ x : BitString P.numInputs, if P.eval x = true then 1 else 0 := by
-            refine sum_congr rfl fun x _ => ?_
-            let b₀ : Fin (w ^ (k - 1)) := ⟨bndCodeOf x, hbndCode_lt x⟩
-            rw [Finset.sum_eq_single b₀]
-            · simp only [b₀, and_true]
-            · intro b _ hne
-              have hvne : bndCodeOf x ≠ b.val := fun h => hne (Fin.ext h.symm)
-              simp only [hvne, and_false, ↓reduceIte]
-            · intro h; exact absurd (mem_univ b₀) h
-
-private theorem computableInPolyTime_splitPasses_cur :
-    ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => p.1.headD [])
-      (encProd (encList (encList encWidthBPStep)) encWidthBPStep)
-      (encList encWidthBPStep) := by
-  open ComputableInPolyTime in
-  let encL1 := encList encWidthBPStep
-  let encL2 := encList encL1
-  let encQ := encProd encL2 encWidthBPStep
-  exact listHeadDWithInput (fst encL2 encWidthBPStep)
-    (const (encIn := encQ) (encOut := encL1) [])
-
-private theorem computableInPolyTime_splitPasses_hle :
-    ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep =>
-        decide (((p.1.headD []).headD default).var ≤ p.2.var))
-      (encProd (encList (encList encWidthBPStep)) encWidthBPStep) encBool := by
-  open ComputableInPolyTime in
-  let encL1 := encList encWidthBPStep
-  let encL2 := encList encL1
-  let encQ := encProd encL2 encWidthBPStep
-  have hst : ComputableInPolyTime (fun p : List (List WidthBPStep) × WidthBPStep => p.2)
-      encQ encWidthBPStep := snd encL2 encWidthBPStep
-  have hprev : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => (p.1.headD []).headD default)
-      encQ encWidthBPStep :=
-    listHeadDWithInput computableInPolyTime_splitPasses_cur
-      (const (encIn := encQ) (encOut := encWidthBPStep) default)
-  exact binary_le.comp ((encWidthBPStep_var_polyTime hprev).prod (encWidthBPStep_var_polyTime hst))
-
-private theorem computableInPolyTime_splitPasses_nonempty :
-    ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep =>
-        if (p.1.headD []).isEmpty then [p.2] :: p.1.tail
-        else if ((p.1.headD []).headD default).var ≤ p.2.var then
-          (p.2 :: p.1.headD []) :: p.1.tail
-        else [p.2] :: p.1)
-      (encProd (encList (encList encWidthBPStep)) encWidthBPStep)
-      (encList (encList encWidthBPStep)) := by
-  open ComputableInPolyTime in
-  let encL1 := encList encWidthBPStep
-  let encL2 := encList encL1
-  let encQ := encProd encL2 encWidthBPStep
-  have hacc : ComputableInPolyTime (fun p : List (List WidthBPStep) × WidthBPStep => p.1)
-      encQ encL2 := fst encL2 encWidthBPStep
-  have hst : ComputableInPolyTime (fun p : List (List WidthBPStep) × WidthBPStep => p.2)
-      encQ encWidthBPStep := snd encL2 encWidthBPStep
-  have hsingle : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => [p.2]) encQ encL1 :=
-    ((ComputableInPolyTime.cons encWidthBPStep).comp
-      (hst.prod (const (encIn := encQ) (encOut := encL1) []))).of_enc_eq fun _ => rfl
-  have htail : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => p.1.tail) encQ encL2 :=
-    ((listTail encL1).comp hacc).of_enc_eq fun _ => rfl
-  have h_pushCur : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => (p.2 :: p.1.headD []) :: p.1.tail)
-      encQ encL2 :=
-    ((ComputableInPolyTime.cons encL1).comp
-      (((ComputableInPolyTime.cons encWidthBPStep).comp
-        (hst.prod computableInPolyTime_splitPasses_cur)).prod htail)).of_enc_eq fun _ => rfl
-  have h_newPass : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => [p.2] :: p.1) encQ encL2 :=
-    ((ComputableInPolyTime.cons encL1).comp (hsingle.prod hacc)).of_enc_eq fun _ => rfl
-  have h_nonempty_cur : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep =>
-        if ((p.1.headD []).headD default).var ≤ p.2.var then (p.2 :: p.1.headD []) :: p.1.tail
-        else [p.2] :: p.1) encQ encL2 :=
-    (computableInPolyTime_splitPasses_hle.ite h_pushCur h_newPass).of_enc_eq fun p => by
-      congr 1
-      simp only [decide_eq_true_eq]
-  have h_emptyCur : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => [p.2] :: p.1.tail) encQ encL2 :=
-    ((ComputableInPolyTime.cons encL1).comp (hsingle.prod htail)).of_enc_eq fun _ => rfl
-  exact (((listIsEmpty' encWidthBPStep).comp computableInPolyTime_splitPasses_cur).ite
-    h_emptyCur h_nonempty_cur).of_enc_eq fun _ => rfl
+        WidthBPInstance.satCount]
+      have hfib := sum_fin_fiber (α := {x : BitString P.numInputs // P.eval x = true})
+        (code := fun x => bndCodeOf x.val) (fun x => hbndCode_lt x.val) (fun _ => True)
+      have hcard_each (bnd : Fin (w ^ (k - 1))) :
+          #{x : BitString P.numInputs | P.eval x = true ∧ bndCodeOf x = bnd.val} =
+            #{x : {x : BitString P.numInputs // P.eval x = true} | bndCodeOf x.val = bnd.val} := by
+        refine Finset.card_bij (fun x hx => ⟨x, (mem_filter.1 hx).2.1⟩) ?_ ?_ ?_
+        · intro x hx
+          exact mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2.2⟩
+        · intro _ _ _ _ h
+          exact congrArg Subtype.val h
+        · rintro ⟨x, hx⟩ hmem
+          exact ⟨x, mem_filter.2 ⟨mem_univ _, hx, (mem_filter.1 hmem).2⟩, rfl⟩
+      simp_rw [hcard_each]
+      have htrue :
+          ∑ bnd : Fin (w ^ (k - 1)),
+            #{x : {x : BitString P.numInputs // P.eval x = true} | bndCodeOf x.val = bnd.val} =
+          ∑ bnd : Fin (w ^ (k - 1)),
+            if True then
+              #{x : {x : BitString P.numInputs // P.eval x = true} | bndCodeOf x.val = bnd.val}
+            else 0 := by
+        simp only [↓reduceIte]
+      rw [htrue, hfib]
+      simp only [filter_true, card_univ, Fintype.card_subtype]
 
 private theorem computableInPolyTime_splitPassesRevStep :
     ComputableInPolyTime
       (fun p : List (List WidthBPStep) × WidthBPStep => splitPassesRevStep p.1 p.2)
       (encProd (encList (encList encWidthBPStep)) encWidthBPStep)
       (encList (encList encWidthBPStep)) := by
-  open ComputableInPolyTime in
   let encL1 := encList encWidthBPStep
   let encL2 := encList encL1
   let encQ := encProd encL2 encWidthBPStep
-  have hacc : ComputableInPolyTime (fun p : List (List WidthBPStep) × WidthBPStep => p.1)
-      encQ encL2 := fst encL2 encWidthBPStep
-  have hst : ComputableInPolyTime (fun p : List (List WidthBPStep) × WidthBPStep => p.2)
-      encQ encWidthBPStep := snd encL2 encWidthBPStep
-  have hsingle : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => [p.2]) encQ encL1 :=
-    ((ComputableInPolyTime.cons encWidthBPStep).comp
-      (hst.prod (const (encIn := encQ) (encOut := encL1) []))).of_enc_eq fun _ => rfl
-  have h_empty : ComputableInPolyTime
-      (fun p : List (List WidthBPStep) × WidthBPStep => [[p.2]]) encQ encL2 :=
-    ((ComputableInPolyTime.cons encL1).comp
-      (hsingle.prod (const (encIn := encQ) (encOut := encL2) []))).of_enc_eq fun _ => rfl
-  exact (((listIsEmpty' encL1).comp hacc).ite h_empty
-      computableInPolyTime_splitPasses_nonempty).of_enc_eq
-    fun ⟨acc, st⟩ => by
-      congr 1
-      cases acc with
+  have hle : ComputableInPolyTime
+      (fun p : List (List WidthBPStep) × WidthBPStep =>
+        decide (((p.1.headD []).headD default).var ≤ p.2.var)) encQ encBool :=
+    ComputableInPolyTime.binary_le' (by polytime) (by polytime)
+  have hfn : ComputableInPolyTime
+      (fun p : List (List WidthBPStep) × WidthBPStep =>
+        if p.1.isEmpty then [[p.2]]
+        else if (p.1.headD []).isEmpty then [p.2] :: p.1.tail
+        else if ((p.1.headD []).headD default).var ≤ p.2.var then
+          (p.2 :: p.1.headD []) :: p.1.tail
+        else [p.2] :: p.1) encQ encL2 := by
+    polytime
+  exact hfn.of_enc_eq fun ⟨acc, st⟩ => by
+    congr 1
+    cases acc with
+    | nil =>
+      simp only [splitPassesRevStep, List.isEmpty_nil, ↓reduceIte]
+    | cons cur rest =>
+      cases cur with
       | nil =>
-        simp only [splitPassesRevStep, Function.comp_apply, List.isEmpty_nil, ↓reduceIte]
-      | cons cur rest =>
-        cases cur with
-        | nil =>
-          simp only [splitPassesRevStep, Function.comp_apply, List.isEmpty_cons, List.headD_cons,
-            List.isEmpty_nil, List.tail_cons, Bool.false_eq_true, ↓reduceIte]
-        | cons prev cur' =>
-          simp only [splitPassesRevStep, Function.comp_apply, List.isEmpty_cons, List.headD_cons,
-            List.tail_cons, Bool.false_eq_true, ↓reduceIte]
-          by_cases hle : prev.var ≤ st.var <;> simp only [hle, ↓reduceIte]
+        simp only [splitPassesRevStep, List.isEmpty_cons, List.headD_cons,
+          List.isEmpty_nil, List.tail_cons, Bool.false_eq_true, ↓reduceIte]
+      | cons prev cur' =>
+        simp only [splitPassesRevStep, List.isEmpty_cons, List.headD_cons,
+          List.tail_cons, Bool.false_eq_true, ↓reduceIte]
+        by_cases hcmp : prev.var ≤ st.var <;> simp only [hcmp, ↓reduceIte]
 
 private theorem computableInPolyTime_splitPasses :
     ComputableInPolyTime splitPasses (encList encWidthBPStep)
       (encList (encList encWidthBPStep)) := by
-  open ComputableInPolyTime in
   have hfold : ComputableInPolyTime
       (fun l : List WidthBPStep => l.foldl splitPassesRevStep [])
       (encList encWidthBPStep) (encList (encList encWidthBPStep)) := by
     have hstep' : ComputableInPolyTime
         (fun p : (Bool × List (List WidthBPStep)) × WidthBPStep => splitPassesRevStep p.1.2 p.2)
         (encProd (encProd encBool (encList (encList encWidthBPStep))) encWidthBPStep)
-        (encList (encList encWidthBPStep)) :=
-      computableInPolyTime_splitPassesRevStep.comp ((fst _ _).snd'.prod (snd _ _))
-    refine foldlWith_of_bounded_growth (encA := encWidthBPStep)
+        (encList (encList encWidthBPStep)) := by
+      have hrev := computableInPolyTime_splitPassesRevStep
+      polytime
+    refine ComputableInPolyTime.foldlWith_of_bounded_growth (encA := encWidthBPStep)
       (encL := encList encWidthBPStep) (encB := encList (encList encWidthBPStep))
       (par := fun _ => false) (list := id) (init := fun _ => [])
       (step := fun _ acc st => splitPassesRevStep acc st)
-      (const false) id' (const (encOut := encList (encList encWidthBPStep)) []) hstep'
-      (growth := fun l => 4 * (encList encWidthBPStep l).length + 8)
-      ((PolyBounded.const 4).mul .self |>.add (.const 8)) ?_
+      (by polytime) (by polytime) (by polytime) hstep'
+      (growth := fun l => 4 * (encList encWidthBPStep l).length + 8) (by growth_poly) ?_
     intro l acc st hst
     have hst_len : (encWidthBPStep st).length ≤ (encList encWidthBPStep l).length :=
       length_le_encList_of_mem encWidthBPStep hst
     cases acc with
-    | nil =>
-      simp only [splitPassesRevStep, encList_cons, encList_nil, length_delimit, List.length_append,
-        List.length_nil]
-      omega
+    | nil => enc_len [splitPassesRevStep]
     | cons cur rest =>
       cases cur with
-      | nil =>
-        simp only [splitPassesRevStep, encList_cons, encList_nil, length_delimit,
-          List.length_append, List.length_nil]
-        omega
+      | nil => enc_len [splitPassesRevStep]
       | cons prev cur' =>
         simp only [splitPassesRevStep]
         split_ifs
-        · simp only [encList_cons, length_delimit, List.length_append]
-          omega
-        · simp only [encList_cons, encList_nil, length_delimit, List.length_append, List.length_nil]
-          omega
-  unfold splitPasses
-  refine mapWith (listReverse encWidthBPStep |>.comp (snd encBool (encList encWidthBPStep)))
-    (const false) ((listReverse (encList encWidthBPStep)).comp hfold)
+        · enc_len
+        · enc_len
+  polytime [splitPasses]
 
 private theorem computableInPolyTime_nextState :
     ComputableInPolyTime
       (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep => q.2.nextState q.1.1.1 q.1.1.2 q.1.2)
       (encProd (encProd (encProd encUnary encBool) encNat) encWidthBPStep) encNat := by
-  open ComputableInPolyTime in
-  let encQ := encProd (encProd (encProd encUnary encBool) encNat) encWidthBPStep
-  have hbit : ComputableInPolyTime (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep => q.1.1.2)
-      encQ encBool := (fst _ _).fst'.snd'
-  have hst : ComputableInPolyTime (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep => q.2)
-      encQ encWidthBPStep := snd _ _
+  have hq1 : ComputableInPolyTime (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep => q.1)
+      (encProd (encProd (encProd encUnary encBool) encNat) encWidthBPStep)
+      (encProd (encProd encUnary encBool) encNat) := by polytime
+  have hq11 : ComputableInPolyTime (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep => q.1.1)
+      (encProd (encProd (encProd encUnary encBool) encNat) encWidthBPStep)
+      (encProd encUnary encBool) := (ComputableInPolyTime.fst _ _).comp hq1
   have htbl : ComputableInPolyTime
-      (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep =>
-        if q.1.1.2 then q.2.mapTrue else q.2.mapFalse) encQ (encList encNat) :=
-    hbit.ite (encWidthBPStep_mapTrue_polyTime hst) (encWidthBPStep_mapFalse_polyTime hst)
+      (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep => if q.1.1.2 then q.2.mapTrue else q.2.mapFalse)
+      (encProd (encProd (encProd encUnary encBool) encNat) encWidthBPStep) (encList encNat) := by
+    polytime
   have hget : ComputableInPolyTime
       (fun q : ((ℕ × Bool) × ℕ) × WidthBPStep =>
-        (if q.1.1.2 then q.2.mapTrue else q.2.mapFalse).getD q.1.2 0) encQ encNat :=
-    listGetD_binary 0 htbl (fst _ _).snd'
-  exact binary_mod' hget (unary_to_binary.comp (fst _ _).fst'.fst')
+        (if q.1.1.2 then q.2.mapTrue else q.2.mapFalse).getD q.1.2 0)
+      (encProd (encProd (encProd encUnary encBool) encNat) encWidthBPStep) encNat :=
+    ComputableInPolyTime.listGetD_binary 0 htbl ((ComputableInPolyTime.snd _ _).comp hq1)
+  unfold WidthBPStep.nextState
+  polytime
+
+private theorem length_encNat_foldl_nextState_le {w : ℕ} {bit : Bool} {steps l : List WidthBPStep}
+    (hl : ∀ st ∈ l, st ∈ steps) {u₀ : ℕ} {j : ℕ} :
+    (encNat ((l.take j).foldl (fun s st => st.nextState w bit s) u₀)).length ≤
+      (encList encWidthBPStep steps).length + (encNat u₀).length := by
+  cases j with
+  | zero =>
+    simp only [List.take_zero, List.foldl_nil]
+    omega
+  | succ j =>
+    by_cases hemp : l.take (j + 1) = []
+    · rw [hemp, List.foldl_nil]
+      omega
+    · set pref := l.take (j + 1)
+      rw [← List.dropLast_append_getLast hemp, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      set st := pref.getLast hemp
+      have hmem : st ∈ steps := hl st (List.mem_of_mem_take (List.getLast_mem hemp))
+      have hmem_len : (encWidthBPStep st).length ≤ (encList encWidthBPStep steps).length :=
+        length_le_encList_of_mem encWidthBPStep hmem
+      set s := pref.dropLast.foldl (fun u x => x.nextState w bit u) u₀
+      set tbl := if bit then st.mapTrue else st.mapFalse
+      have htbl_le : (encList encNat tbl).length ≤ (encWidthBPStep st).length := by
+        cases bit
+        · exact encWidthBPStep_mapFalse_length_le st
+        · exact encWidthBPStep_mapTrue_length_le st
+      have hget_le : (encNat (tbl.getD s 0)).length ≤ (encWidthBPStep st).length := by
+        by_cases hs : s < tbl.length
+        · rw [List.getD_eq_getElem _ _ hs]
+          exact (length_le_encList_of_mem encNat (List.getElem_mem hs)).trans htbl_le
+        · rw [List.getD_eq_default _ _ (by omega)]
+          simp only [length_encNat_eq_size, Nat.size_zero, Nat.zero_le]
+      have hmod_le : (encNat (st.nextState w bit s)).length ≤ (encNat (tbl.getD s 0)).length := by
+        simp only [WidthBPStep.nextState, tbl, length_encNat_eq_size]
+        exact Nat.size_le_size (Nat.mod_le _ _)
+      omega
 
 private theorem computableInPolyTime_passBucketStep (u_const : ℕ) (bit : Bool) :
     ComputableInPolyTime
       (fun q : (WidthBPInstance × List WidthBPStep) × ℕ =>
         passBucketStep q.1.1.width q.1.2 q.2 bit u_const)
       (encProd (encProd encWidthBPInstance (encList encWidthBPStep)) encUnary) encNat := by
-  open ComputableInPolyTime in
   let encQ := encProd (encProd encWidthBPInstance (encList encWidthBPStep)) encUnary
-  have hfilt : ComputableInPolyTime
-      (fun q : (WidthBPInstance × List WidthBPStep) × ℕ =>
-        q.1.2.filter fun st => st.var == q.2) encQ (encList encWidthBPStep) := by
-    refine filterWithInput (fst _ _).snd' ?_
-    exact ComputableInPolyTime.beq (encWidthBPStep_var_polyTime (snd _ _))
-      (unary_to_binary.comp (fst _ _).snd')
-  have hpar : ComputableInPolyTime
-      (fun q : (WidthBPInstance × List WidthBPStep) × ℕ => (q.1.1.width, bit))
-      encQ (encProd encUnary encBool) :=
-    (encWidthBPInstance_width_polyTime (fst _ _).fst').prod (const bit)
-  have hstep_len (q : (WidthBPInstance × List WidthBPStep) × ℕ)
-      {st : WidthBPStep} (hst : st ∈ q.1.2) (s : ℕ) :
-      (encNat (st.nextState q.1.1.width bit s)).length ≤ (encQ q).length := by
-    have hmem_len : (encWidthBPStep st).length ≤ (encList encWidthBPStep q.1.2).length :=
-      length_le_encList_of_mem encWidthBPStep hst
-    have hlist_le : (encList encWidthBPStep q.1.2).length ≤ (encQ q).length := by
-      dsimp only [encQ]
-      simp only [length_encProd]
-      omega
-    have hget_le : (encNat ((if bit then st.mapTrue else st.mapFalse).getD s 0)).length ≤
-        (encWidthBPStep st).length := by
-      set tbl := if bit then st.mapTrue else st.mapFalse
-      have htbl_le : (encList encNat tbl).length ≤ (encWidthBPStep st).length := by
-        cases bit
-        · exact encWidthBPStep_mapFalse_length_le st
-        · exact encWidthBPStep_mapTrue_length_le st
-      by_cases hs : s < tbl.length
-      · rw [List.getD_eq_getElem _ _ hs]
-        exact (length_le_encList_of_mem encNat (List.getElem_mem hs)).trans htbl_le
-      · rw [List.getD_eq_default _ _ (by omega)]
-        simp only [length_encNat_eq_size, Nat.size_zero, Nat.zero_le]
-    have hmod_le : (encNat (st.nextState q.1.1.width bit s)).length ≤
-        (encNat ((if bit then st.mapTrue else st.mapFalse).getD s 0)).length := by
-      simp only [WidthBPStep.nextState, length_encNat_eq_size]
-      exact Nat.size_le_size (Nat.mod_le _ _)
-    exact hmod_le.trans (hget_le.trans (hmem_len.trans hlist_le))
   unfold passBucketStep
-  refine foldlWith (encA := encWidthBPStep) (encB := encNat)
+  refine ComputableInPolyTime.foldlWith (encA := encWidthBPStep) (encB := encNat)
     (encL := encList encWidthBPStep) (encP := encProd encUnary encBool)
-    (step := fun p s st => st.nextState p.1 p.2 s) hpar hfilt
-    (const (encIn := encQ) (encOut := encNat) u_const) computableInPolyTime_nextState
-    (B := fun q => (encQ q).length + (encNat u_const).length)
-    (PolyBounded.self.add (.const (encNat u_const).length)) ?_
-  intro q j hj
-  cases j with
-  | zero =>
-    simp only [List.take_zero, List.foldl_nil]
-    omega
-  | succ j =>
-    set pref := (q.1.2.filter fun st => st.var == q.2).take (j + 1)
-    have hne : pref ≠ [] := by
-      intro hemp
-      have hlen : pref.length = min (j + 1) (q.1.2.filter fun st => st.var == q.2).length :=
-        List.length_take
-      rw [hemp, List.length_nil] at hlen
-      omega
-    have hsplit : pref.dropLast ++ [pref.getLast hne] = pref := List.dropLast_append_getLast hne
-    rw [← hsplit, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    have hmem : pref.getLast hne ∈ q.1.2 :=
-      (List.mem_filter.1 (List.mem_of_mem_take (List.getLast_mem hne))).1
-    exact (hstep_len q hmem _).trans (Nat.le_add_right _ _)
+    (par := fun q => (q.1.1.width, bit)) (list := fun q => q.1.2.filter fun st => st.var == q.2)
+    (init := fun _ => u_const) (step := fun p s st => st.nextState p.1 p.2 s)
+    (by polytime) (by polytime) (by polytime) computableInPolyTime_nextState
+    (B := fun q => (encQ q).length + (encNat u_const).length) (by growth_poly) ?_
+  intro q j _
+  have h1 := length_encNat_foldl_nextState_le (w := q.1.1.width) (bit := bit) (steps := q.1.2)
+    (l := q.1.2.filter fun st => st.var == q.2) (fun _ h => (List.mem_filter.1 h).1)
+    (u₀ := u_const) (j := j)
+  enc_len [encQ]
 
 private theorem computableInPolyTime_passTailStep (u_const : ℕ) :
     ComputableInPolyTime
       (fun q : WidthBPInstance × List WidthBPStep =>
         passTailStep q.1.width q.1.numInputs q.2 u_const)
       (encProd encWidthBPInstance (encList encWidthBPStep)) encNat := by
-  open ComputableInPolyTime in
   let encQ := encProd encWidthBPInstance (encList encWidthBPStep)
   have hfilt : ComputableInPolyTime
       (fun q : WidthBPInstance × List WidthBPStep =>
         q.2.filter fun st => decide (q.1.numInputs ≤ st.var)) encQ (encList encWidthBPStep) := by
-    refine filterWithInput (snd _ _) ?_
-    exact binary_le.comp
-      ((unary_to_binary.comp (encWidthBPInstance_numInputs_polyTime (fst _ _).fst')).prod
-        (encWidthBPStep_var_polyTime (snd _ _)))
-  have hpar : ComputableInPolyTime
-      (fun q : WidthBPInstance × List WidthBPStep => (q.1.width, false))
-      encQ (encProd encUnary encBool) :=
-    (encWidthBPInstance_width_polyTime (fst _ _)).prod (const false)
+    refine ComputableInPolyTime.filterWithInput (by polytime) ?_
+    exact ComputableInPolyTime.binary_le' (by polytime) (by polytime)
   unfold passTailStep
-  refine foldlWith (encA := encWidthBPStep) (encB := encNat)
+  refine ComputableInPolyTime.foldlWith (encA := encWidthBPStep) (encB := encNat)
     (encL := encList encWidthBPStep) (encP := encProd encUnary encBool)
-    (step := fun p s st => st.nextState p.1 p.2 s) hpar hfilt
-    (const (encIn := encQ) (encOut := encNat) u_const) computableInPolyTime_nextState
-    (B := fun q => (encQ q).length + (encNat u_const).length)
-    (PolyBounded.self.add (.const (encNat u_const).length)) ?_
-  intro q j hj
-  cases j with
-  | zero =>
-    simp only [List.take_zero, List.foldl_nil]
-    omega
-  | succ j =>
-    set pref := (q.2.filter fun st => decide (q.1.numInputs ≤ st.var)).take (j + 1)
-    have hne : pref ≠ [] := by
-      intro hemp
-      have hlen : pref.length =
-          min (j + 1) (q.2.filter fun st => decide (q.1.numInputs ≤ st.var)).length :=
-        List.length_take
-      rw [hemp, List.length_nil] at hlen
-      omega
-    have hsplit : pref.dropLast ++ [pref.getLast hne] = pref := List.dropLast_append_getLast hne
-    set last := pref.getLast hne
-    rw [← hsplit, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    have hmem : last ∈ q.2 :=
-      (List.mem_filter.1 (List.mem_of_mem_take (List.getLast_mem hne))).1
-    have hmem_len : (encWidthBPStep last).length ≤ (encList encWidthBPStep q.2).length :=
-      length_le_encList_of_mem encWidthBPStep hmem
-    have hlist_le : (encList encWidthBPStep q.2).length ≤ (encQ q).length := by
-      dsimp only [encQ]; simp only [length_encProd]; omega
-    set cur := pref.dropLast.foldl (fun s st => st.nextState q.1.width false s) u_const
-    have hget_le : (encNat (last.mapFalse.getD cur 0)).length ≤ (encWidthBPStep last).length := by
-      have htbl_le := encWidthBPStep_mapFalse_length_le last
-      by_cases hs : cur < last.mapFalse.length
-      · rw [List.getD_eq_getElem _ _ hs]
-        exact (length_le_encList_of_mem encNat (List.getElem_mem hs)).trans htbl_le
-      · rw [List.getD_eq_default _ _ (by omega)]
-        simp only [length_encNat_eq_size, Nat.size_zero, Nat.zero_le]
-    have hmod_le : (encNat (last.nextState q.1.width false cur)).length ≤
-        (encNat (last.mapFalse.getD cur 0)).length := by
-      simp only [WidthBPStep.nextState, Bool.false_eq_true, ↓reduceIte, length_encNat_eq_size]
-      exact Nat.size_le_size (Nat.mod_le _ _)
-    exact (hmod_le.trans (hget_le.trans (hmem_len.trans hlist_le))).trans (Nat.le_add_right _ _)
+    (par := fun q => (q.1.width, false)) (init := fun _ => u_const)
+    (step := fun p s st => st.nextState p.1 p.2 s)
+    (by polytime) hfilt (by polytime) computableInPolyTime_nextState
+    (B := fun q => (encQ q).length + (encNat u_const).length) (by growth_poly) ?_
+  intro q j _
+  have h1 := length_encNat_foldl_nextState_le (w := q.1.width) (bit := false) (steps := q.2)
+    (l := q.2.filter fun st => decide (q.1.numInputs ≤ st.var))
+    (fun _ h => (List.mem_filter.1 h).1) (u₀ := u_const) (j := j)
+  enc_len [encQ]
 
 private theorem computableInPolyTime_encodeDigits (w : ℕ) {α : Type} {encA : α ↪ List Bool} :
     ∀ (m : ℕ) (f : α → ℕ → ℕ),
       (∀ p < m, ComputableInPolyTime (fun x => f x p) encA encNat) →
       ComputableInPolyTime (fun x => encodeDigits w m (f x)) encA encNat := by
-  open ComputableInPolyTime in
   intro m
   induction m with
-  | zero => intro _ _; exact const 0
+  | zero =>
+    intro _ _
+    polytime [encodeDigits]
   | succ m ih =>
     intro f hf
-    simp only [encodeDigits]
-    exact binary_add' (hf 0 (Nat.zero_lt_succ m))
-      (binary_mul' (const w) (ih (fun x i => f x (i + 1)) fun p hp =>
-        hf (p + 1) (Nat.succ_lt_succ hp)))
+    have h0 := hf 0 (Nat.zero_lt_succ m)
+    have hrest := ih (fun x i => f x (i + 1)) fun p hp => hf (p + 1) (Nat.succ_lt_succ hp)
+    polytime [encodeDigits]
 
 private theorem computableInPolyTime_advanceCode (k w : ℕ) (bit : Bool) (u : ℕ) :
     ComputableInPolyTime
@@ -3577,34 +2652,19 @@ private theorem computableInPolyTime_advanceCode (k w : ℕ) (bit : Bool) (u : �
         advanceCode k w q.1.1 q.1.2 q.2 bit u)
       (encProd (encProd encWidthBPInstance (encList (encList encWidthBPStep))) encUnary)
       encNat := by
-  open ComputableInPolyTime in
-  let encL2 := encList (encList encWidthBPStep)
-  let encQ := encProd (encProd encWidthBPInstance encL2) encUnary
   unfold advanceCode
   refine computableInPolyTime_encodeDigits w k _ fun p _ => ?_
-  have hgetP : ComputableInPolyTime
-      (fun q : (WidthBPInstance × List (List WidthBPStep)) × ℕ => q.1.2.getD p [])
-      encQ (encList encWidthBPStep) :=
-    listGetDWithInput (fst _ _).snd' (const (encIn := encQ) (encOut := encUnary) p) []
-  exact (computableInPolyTime_passBucketStep (decodeDigit w u p) bit).comp
-    ((((fst _ _).fst').prod hgetP).prod (snd _ _))
+  have hstep := computableInPolyTime_passBucketStep (decodeDigit w u p) bit
+  polytime
 
 private theorem computableInPolyTime_tailCode (k w u : ℕ) :
     ComputableInPolyTime
       (fun q : WidthBPInstance × List (List WidthBPStep) => tailCode k w q.1 q.2 u)
       (encProd encWidthBPInstance (encList (encList encWidthBPStep))) encNat := by
-  open ComputableInPolyTime in
-  let encL2 := encList (encList encWidthBPStep)
-  let encQ := encProd encWidthBPInstance encL2
   unfold tailCode
   refine computableInPolyTime_encodeDigits w k _ fun p _ => ?_
-  have hgetP : ComputableInPolyTime
-      (fun q : WidthBPInstance × List (List WidthBPStep) => q.2.getD p [])
-      encQ (encList encWidthBPStep) :=
-    listGetDWithInput (snd encWidthBPInstance encL2)
-      (const (encIn := encQ) (encOut := encUnary) p) []
-  exact (computableInPolyTime_passTailStep (decodeDigit w u p)).comp
-    ((fst encWidthBPInstance encL2).prod hgetP)
+  have hstep := computableInPolyTime_passTailStep (decodeDigit w u p)
+  polytime
 
 private theorem computableInPolyTime_kPassDPStep (k w : ℕ) :
     ComputableInPolyTime
@@ -3613,14 +2673,10 @@ private theorem computableInPolyTime_kPassDPStep (k w : ℕ) :
       (encProd (encProd encWidthBPInstance (encList (encList encWidthBPStep)))
         (encProd encUnary (encList encNat)))
       (encProd encUnary (encList encNat)) := by
-  open ComputableInPolyTime in
   let encPar := encProd encWidthBPInstance (encList (encList encWidthBPStep))
   let encSt := encProd encUnary (encList encNat)
   let encQ := encProd encPar encSt
   unfold kPassDPStep
-  have h1 : ComputableInPolyTime
-      (fun q : (WidthBPInstance × List (List WidthBPStep)) × (ℕ × List ℕ) => q.2.1 + 1)
-      encQ encUnary := unary_add' (snd encPar encSt).fst' (const 1)
   have h2 : ComputableInPolyTime
       (fun q : (WidthBPInstance × List (List WidthBPStep)) × (ℕ × List ℕ) =>
         (List.range (w ^ k)).map fun v =>
@@ -3628,51 +2684,31 @@ private theorem computableInPolyTime_kPassDPStep (k w : ℕ) :
             (if advanceCode k w q.1.1 q.1.2 q.2.1 false u == v then q.2.2.getD u 0 else 0) +
             (if advanceCode k w q.1.1 q.1.2 q.2.1 true u == v then q.2.2.getD u 0 else 0)).sum)
       encQ (encList encNat) := by
-    refine mapConst (List.range (w ^ k)) fun v _ => ?_
-    refine binary_sum.comp (mapConst (List.range (w ^ k)) fun u _ => ?_)
-    have hgetU : ComputableInPolyTime
-        (fun q : (WidthBPInstance × List (List WidthBPStep)) × (ℕ × List ℕ) => q.2.2.getD u 0)
-        encQ encNat :=
-      listGetDWithInput (snd encPar encSt).snd' (const (encIn := encQ) (encOut := encUnary) u) 0
-    have hadvF : ComputableInPolyTime
-        (fun q : (WidthBPInstance × List (List WidthBPStep)) × (ℕ × List ℕ) =>
-          advanceCode k w q.1.1 q.1.2 q.2.1 false u == v) encQ encBool :=
-      ComputableInPolyTime.beq
-        ((computableInPolyTime_advanceCode k w false u).comp
-          ((fst encPar encSt).prod (snd encPar encSt).fst'))
-        (const v)
-    have hadvT : ComputableInPolyTime
-        (fun q : (WidthBPInstance × List (List WidthBPStep)) × (ℕ × List ℕ) =>
-          advanceCode k w q.1.1 q.1.2 q.2.1 true u == v) encQ encBool :=
-      ComputableInPolyTime.beq
-        ((computableInPolyTime_advanceCode k w true u).comp
-          ((fst encPar encSt).prod (snd encPar encSt).fst'))
-        (const v)
-    exact binary_add' (hadvF.ite hgetU (const 0)) (hadvT.ite hgetU (const 0))
-  exact h1.prod h2
+    refine ComputableInPolyTime.mapConst (List.range (w ^ k)) fun v _ => ?_
+    refine ComputableInPolyTime.binary_sum.comp
+      (ComputableInPolyTime.mapConst (List.range (w ^ k)) fun u _ => ?_)
+    have hadvF := computableInPolyTime_advanceCode k w false u
+    have hadvT := computableInPolyTime_advanceCode k w true u
+    polytime
+  polytime
 
 private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
     ComputableInPolyTime
       (fun P : WidthBPInstance => kPassCountForBnd k w P (splitPasses P.steps) bnd)
       encWidthBPInstance encNat := by
-  open ComputableInPolyTime in
-  have hId : ComputableInPolyTime (fun P : WidthBPInstance => P)
-      encWidthBPInstance encWidthBPInstance := id'
-  have h_n := encWidthBPInstance_numInputs_polyTime hId
-  have h_w := encWidthBPInstance_width_polyTime hId
-  have h_smod : ComputableInPolyTime (fun P : WidthBPInstance => P.startState % P.width)
-      encWidthBPInstance encNat :=
-    binary_mod' (encWidthBPInstance_startState_polyTime hId) (unary_to_binary.comp h_w)
   have h_passes : ComputableInPolyTime (fun P : WidthBPInstance => splitPasses P.steps)
-      encWidthBPInstance (encList (encList encWidthBPStep)) :=
-    computableInPolyTime_splitPasses.comp (encWidthBPInstance_steps_polyTime hId)
+      encWidthBPInstance (encList (encList encWidthBPStep)) := by
+    have hs := computableInPolyTime_splitPasses
+    polytime
+  have hpair : ComputableInPolyTime (fun P : WidthBPInstance => (P, splitPasses P.steps))
+      encWidthBPInstance (encProd encWidthBPInstance (encList (encList encWidthBPStep))) := by
+    polytime
   unfold kPassCountForBnd
   have hvalid : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         (List.range (k - 1)).all fun p => decide (decodeDigit w bnd p < P.width))
-      encWidthBPInstance encBool := by
-    refine allConst (List.range (k - 1)) fun p _ => ?_
-    exact unary_lt.comp ((const (decodeDigit w bnd p)).prod h_w)
+      encWidthBPInstance encBool :=
+    ComputableInPolyTime.allConst (List.range (k - 1)) fun p _ => by polytime
   have hinitCode : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         encodeDigits w k fun p =>
@@ -3680,19 +2716,27 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
       encWidthBPInstance encNat := by
     refine computableInPolyTime_encodeDigits w k _ fun p _ => ?_
     by_cases hp : p = 0
-    · subst hp; simpa only [beq_self_eq_true, ↓reduceIte] using h_smod
+    · subst hp
+      simp only [beq_self_eq_true, ↓reduceIte]
+      polytime
     · have hne : (p == 0) = false := beq_eq_false_iff_ne.2 hp
-      simpa only [hne, Bool.false_eq_true, ↓reduceIte] using
-        (const (encIn := encWidthBPInstance) (encOut := encNat) (decodeDigit w bnd (p - 1)))
+      simp only [hne, Bool.false_eq_true, ↓reduceIte]
+      polytime
   have hdp0 : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         (List.range (w ^ k)).map fun v =>
           if v == encodeDigits w k (fun p =>
               if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1))
           then 1 else 0)
-      encWidthBPInstance (encList encNat) := by
-    refine mapConst (List.range (w ^ k)) fun v _ => ?_
-    exact (ComputableInPolyTime.beq (const v) hinitCode).ite (const 1) (const 0)
+      encWidthBPInstance (encList encNat) :=
+    ComputableInPolyTime.mapConst (List.range (w ^ k)) fun v _ => by
+      have hbeq : ComputableInPolyTime
+          (fun P : WidthBPInstance =>
+            v == encodeDigits w k (fun p =>
+              if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1)))
+          encWidthBPInstance encBool :=
+        ComputableInPolyTime.beq (by polytime) hinitCode
+      polytime
   have hiter : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         ((kPassDPStep k w (P, splitPasses P.steps))^[P.numInputs]
@@ -3703,13 +2747,12 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
       encWidthBPInstance (encProd encUnary (encList encNat)) := by
     let B : WidthBPInstance → ℕ := fun P =>
       2 * P.numInputs + 1 + w ^ k * (2 * (P.numInputs + 1) + 1)
+    have h_n : ComputableInPolyTime (fun P : WidthBPInstance => P.numInputs)
+        encWidthBPInstance encUnary := by polytime
     have hB : PolyBounded (fun P => (encWidthBPInstance P).length) B := by
-      have hnB : PolyBounded (fun P => (encWidthBPInstance P).length)
-          (fun P => P.numInputs) := h_n.polyBounded
-      exact (((PolyBounded.const 2).mul hnB).add (.const 1)).add
-        ((PolyBounded.const (w ^ k)).mul
-          (((PolyBounded.const 2).mul (hnB.add (.const 1))).add (.const 1)))
-    refine iterateWith (id'.prod h_passes) h_n ((const 0).prod hdp0)
+      dsimp only [B]
+      growth_poly [h_n]
+    refine ComputableInPolyTime.iterateWith (by polytime) h_n (by polytime)
       (computableInPolyTime_kPassDPStep k w) hB ?_
     intro P i hi
     set initSt : ℕ × List ℕ :=
@@ -3726,45 +2769,18 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
         simp only [initSt, Function.iterate_zero, id_eq, List.length_map, List.length_range,
           pow_zero, true_and]
         rw [sum_map_range_eq_sum_fin]
-        by_cases hlt : encodeDigits w k (fun p =>
-            if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1)) < w ^ k
-        · let v₀ : Fin (w ^ k) := ⟨_, hlt⟩
-          rw [Finset.sum_eq_single v₀]
-          · simp only [v₀, beq_self_eq_true, ↓reduceIte, le_rfl]
-          · intro v _ hne
-            have hvne : (v.val == v₀.val) = false :=
-              beq_eq_false_iff_ne.2 fun h => hne (Fin.ext h)
-            simp only [v₀] at hvne
-            simp only [hvne, Bool.false_eq_true, ↓reduceIte]
-          · intro h; exact absurd (mem_univ v₀) h
-        · have hzero : ∀ v : Fin (w ^ k),
-              (if v.val == encodeDigits w k (fun p =>
-                  if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1))
-              then 1 else 0) = 0 := fun v => by
-            have hne : (v.val == encodeDigits w k (fun p =>
-                if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1))) = false :=
-              beq_eq_false_iff_ne.2 (by omega)
-            simp only [hne, Bool.false_eq_true, ↓reduceIte]
-          simp only [hzero, sum_const_zero, Nat.zero_le]
+        have hcomm : ∀ a b : ℕ, (a == b) = (b == a) := fun a b => by
+          rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, eq_comm]
+        simpa only [hcomm] using sum_fin_ite_beq_le (w ^ k)
+          (encodeDigits w k fun p =>
+            if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1)) 1
       | succ j ihj =>
         obtain ⟨hj1, hj2, hjsum⟩ := ihj
         rw [Function.iterate_succ_apply']
         set st := (kPassDPStep k w (P, splitPasses P.steps))^[j] initSt
         simp only [kPassDPStep, hj1, List.length_map, List.length_range, true_and]
         rw [sum_map_range_eq_sum_fin]
-        have hinner : ∀ v : Fin (w ^ k),
-            ((List.range (w ^ k)).map fun u =>
-              (if advanceCode k w P (splitPasses P.steps) j false u == v.val then st.2.getD u 0
-                else 0) +
-              (if advanceCode k w P (splitPasses P.steps) j true u == v.val then st.2.getD u 0
-                else 0)).sum =
-            ∑ u : Fin (w ^ k),
-              ((if advanceCode k w P (splitPasses P.steps) j false u.val == v.val then
-                  st.2.getD u.val 0 else 0) +
-               (if advanceCode k w P (splitPasses P.steps) j true u.val == v.val then
-                  st.2.getD u.val 0 else 0)) := fun _ =>
-          sum_map_range_eq_sum_fin (w ^ k) _
-        simp_rw [hinner]
+        simp_rw [sum_map_range_eq_sum_fin]
         rw [Finset.sum_comm]
         have hperU (u : Fin (w ^ k)) :
             ∑ v : Fin (w ^ k),
@@ -3773,28 +2789,11 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
                (if advanceCode k w P (splitPasses P.steps) j true u.val == v.val then
                   st.2.getD u.val 0 else 0)) ≤ 2 * st.2.getD u.val 0 := by
           rw [sum_add_distrib]
-          have h1 (bit : Bool) :
-              ∑ v : Fin (w ^ k),
-                (if advanceCode k w P (splitPasses P.steps) j bit u.val == v.val then
-                  st.2.getD u.val 0 else 0) ≤ st.2.getD u.val 0 := by
-            by_cases hlt : advanceCode k w P (splitPasses P.steps) j bit u.val < w ^ k
-            · let v₀ : Fin (w ^ k) := ⟨_, hlt⟩
-              rw [Finset.sum_eq_single v₀]
-              · simp only [v₀, beq_self_eq_true, ↓reduceIte, le_rfl]
-              · intro v _ hne
-                have hvne : (v₀.val == v.val) = false :=
-                  beq_eq_false_iff_ne.2 fun h => hne (Fin.ext h.symm)
-                simp only [v₀] at hvne
-                simp only [hvne, Bool.false_eq_true, ↓reduceIte]
-              · intro h; exact absurd (mem_univ v₀) h
-            · have hzero : ∀ v : Fin (w ^ k),
-                  (if advanceCode k w P (splitPasses P.steps) j bit u.val == v.val then
-                    st.2.getD u.val 0 else 0) = 0 := fun v => by
-                have hne : (advanceCode k w P (splitPasses P.steps) j bit u.val == v.val) =
-                    false := beq_eq_false_iff_ne.2 (by omega)
-                simp only [hne, Bool.false_eq_true, ↓reduceIte]
-              simp only [hzero, sum_const_zero, Nat.zero_le]
-          have := h1 false; have := h1 true; omega
+          have hF := sum_fin_ite_beq_le (w ^ k)
+            (advanceCode k w P (splitPasses P.steps) j false u.val) (st.2.getD u.val 0)
+          have hT := sum_fin_ite_beq_le (w ^ k)
+            (advanceCode k w P (splitPasses P.steps) j true u.val) (st.2.getD u.val 0)
+          omega
         have hsum_getD : ∑ u : Fin (w ^ k), st.2.getD u.val 0 = st.2.sum := by
           rw [← sum_map_range_eq_sum_fin (w ^ k) (fun u => st.2.getD u 0)]
           have hmap : (List.range (w ^ k)).map (fun u => st.2.getD u 0) = st.2 := by
@@ -3809,7 +2808,6 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
           _ ≤ 2 * 2 ^ j := Nat.mul_le_mul_left 2 hjsum
           _ = 2 ^ (j + 1) := by rw [pow_succ']
     obtain ⟨h1, h2, hsum⟩ := hinv i
-    simp only [length_encProd, encUnary_apply, List.length_replicate, h1]
     have hlist_bd :
         (encList encNat ((kPassDPStep k w (P, splitPasses P.steps))^[i] initSt).2).length ≤
         w ^ k * (2 * (P.numInputs + 1) + 1) := by
@@ -3821,9 +2819,7 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
           Nat.size_le.2 (ha_le.trans_lt (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self i)))
         omega
       exact (length_encList_le encNat _ hmem).trans (by rw [h2])
-    dsimp only [B]
-    omega
-  have hdpN := hiter.snd'
+    enc_len [B, h1]
   have hsum_out : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         ((List.range (w ^ k)).map fun u =>
@@ -3839,76 +2835,84 @@ private theorem computableInPolyTime_kPassCountForBnd (k w bnd : ℕ) :
                 then 1 else 0)).2.getD u 0
           else 0).sum)
       encWidthBPInstance encNat := by
-    refine binary_sum.comp (mapConst (List.range (w ^ k)) fun u _ => ?_)
-    have hu' : ComputableInPolyTime
-        (fun P : WidthBPInstance => tailCode k w P (splitPasses P.steps) u)
-        encWidthBPInstance encNat := (computableInPolyTime_tailCode k w u).comp (id'.prod h_passes)
-    have hdig (p : ℕ) : ComputableInPolyTime
-        (fun P : WidthBPInstance => decodeDigit w (tailCode k w P (splitPasses P.steps) u) p)
-        encWidthBPInstance encNat := by
-      unfold decodeDigit
-      exact binary_mod' (binary_div' hu' (const (w ^ p))) (const w)
-    have hokBnd : ComputableInPolyTime
-        (fun P : WidthBPInstance =>
-          (List.range (k - 1)).all fun p =>
-            decodeDigit w (tailCode k w P (splitPasses P.steps) u) p == decodeDigit w bnd p)
-        encWidthBPInstance encBool :=
-      allConst (List.range (k - 1)) fun p _ =>
-        ComputableInPolyTime.beq (hdig p) (const (decodeDigit w bnd p))
-    have hokAcc : ComputableInPolyTime
-        (fun P : WidthBPInstance =>
-          P.acceptStates.any
-            (· == decodeDigit w (tailCode k w P (splitPasses P.steps) u) (k - 1)))
-        encWidthBPInstance encBool := by
-      refine anyWithInput (encWidthBPInstance_acceptStates_polyTime hId) ?_
-      exact ComputableInPolyTime.beq (snd _ _) ((hdig (k - 1)).comp (fst _ _))
+    clear hvalid hinitCode hdp0 h_passes
+    refine ComputableInPolyTime.binary_sum.comp
+      (ComputableInPolyTime.mapConst (List.range (w ^ k)) fun u _ => ?_)
     have hcond : ComputableInPolyTime
         (fun P : WidthBPInstance =>
           ((List.range (k - 1)).all fun p =>
             decodeDigit w (tailCode k w P (splitPasses P.steps) u) p == decodeDigit w bnd p) &&
           P.acceptStates.any
             (· == decodeDigit w (tailCode k w P (splitPasses P.steps) u) (k - 1)))
-        encWidthBPInstance encBool := bool_and.comp (hokBnd.prod hokAcc)
+        encWidthBPInstance encBool := by
+      clear hiter
+      have hu' : ComputableInPolyTime
+          (fun P : WidthBPInstance => tailCode k w P (splitPasses P.steps) u)
+          encWidthBPInstance encNat :=
+        (computableInPolyTime_tailCode k w u).comp hpair
+      have hdig (p : ℕ) : ComputableInPolyTime
+          (fun P : WidthBPInstance => decodeDigit w (tailCode k w P (splitPasses P.steps) u) p)
+          encWidthBPInstance encNat := by
+        unfold decodeDigit
+        polytime
+      have hokBnd : ComputableInPolyTime
+          (fun P : WidthBPInstance =>
+            (List.range (k - 1)).all fun p =>
+              decodeDigit w (tailCode k w P (splitPasses P.steps) u) p == decodeDigit w bnd p)
+          encWidthBPInstance encBool :=
+        ComputableInPolyTime.allConst (List.range (k - 1)) fun p _ =>
+          ComputableInPolyTime.beq (hdig p) (by polytime)
+      have hokAcc : ComputableInPolyTime
+          (fun P : WidthBPInstance =>
+            P.acceptStates.any
+              (· == decodeDigit w (tailCode k w P (splitPasses P.steps) u) (k - 1)))
+          encWidthBPInstance encBool := by
+        refine ComputableInPolyTime.anyWithInput (by polytime) ?_
+        have hd : ComputableInPolyTime
+            (fun q : WidthBPInstance × ℕ =>
+              decodeDigit w (tailCode k w q.1 (splitPasses q.1.steps) u) (k - 1))
+            (encProd encWidthBPInstance encNat) encNat :=
+          (hdig (k - 1)).comp (ComputableInPolyTime.fst _ _)
+        exact ComputableInPolyTime.beq (by polytime) hd
+      polytime
     have hval : ComputableInPolyTime
         (fun P : WidthBPInstance =>
-          ((kPassDPStep k w (P, splitPasses P.steps))^[P.numInputs] _).2.getD u 0)
-        encWidthBPInstance encNat := listGetDWithInput hdpN (const u) 0
-    exact hcond.ite hval (const 0)
-  exact hvalid.ite hsum_out (const 0)
+          ((kPassDPStep k w (P, splitPasses P.steps))^[P.numInputs]
+            (0, (List.range (w ^ k)).map fun v =>
+              if v == encodeDigits w k (fun p =>
+                  if p == 0 then P.startState % P.width else decodeDigit w bnd (p - 1))
+              then 1 else 0)).2.getD u 0)
+        encWidthBPInstance encNat :=
+      ComputableInPolyTime.listGetDWithInput ((ComputableInPolyTime.snd _ _).comp hiter)
+        (ComputableInPolyTime.const u) 0
+    exact hcond.ite hval (ComputableInPolyTime.const 0)
+  exact hvalid.ite hsum_out (ComputableInPolyTime.const 0)
 
 private theorem computableInPolyTime_kPassSatCount (k w : ℕ) :
     ComputableInPolyTime (kPassSatCount k w) encWidthBPInstance encNat := by
-  open ComputableInPolyTime in
-  have hId : ComputableInPolyTime (fun P : WidthBPInstance => P)
-      encWidthBPInstance encWidthBPInstance := id'
-  have h_n := encWidthBPInstance_numInputs_polyTime hId
-  have h_w := encWidthBPInstance_width_polyTime hId
-  have h_smod : ComputableInPolyTime (fun P : WidthBPInstance => P.startState % P.width)
-      encWidthBPInstance encNat :=
-    binary_mod' (encWidthBPInstance_startState_polyTime hId) (unary_to_binary.comp h_w)
-  unfold kPassSatCount
-  have hw0 : ComputableInPolyTime (fun P : WidthBPInstance => P.width == 0)
-      encWidthBPInstance encBool := unary_beq h_w (const 0)
-  have hk0 : ComputableInPolyTime (fun _ : WidthBPInstance => k == 0)
-      encWidthBPInstance encBool := const (k == 0)
   have hacc0 : ComputableInPolyTime
       (fun P : WidthBPInstance => P.acceptStates.any (· == P.startState % P.width))
       encWidthBPInstance encBool := by
-    refine anyWithInput (encWidthBPInstance_acceptStates_polyTime hId) ?_
-    exact ComputableInPolyTime.beq (snd _ _) (h_smod.comp (fst _ _))
+    refine ComputableInPolyTime.anyWithInput (by polytime) ?_
+    exact ComputableInPolyTime.beq (by polytime) (by polytime)
   have hbr0 : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         if P.acceptStates.any (· == P.startState % P.width) then 2 ^ P.numInputs else 0)
-      encWidthBPInstance encNat := hacc0.ite (binary_two_pow.comp h_n) (const 0)
+      encWidthBPInstance encNat :=
+    hacc0.ite (by polytime) (by polytime)
   have hbrK : ComputableInPolyTime
       (fun P : WidthBPInstance =>
         ((List.range (w ^ (k - 1))).map fun bnd =>
           kPassCountForBnd k w P (splitPasses P.steps) bnd).sum)
       encWidthBPInstance encNat :=
-    binary_sum.comp
-      (mapConst (List.range (w ^ (k - 1))) fun bnd _ =>
+    ComputableInPolyTime.binary_sum.comp
+      (ComputableInPolyTime.mapConst (List.range (w ^ (k - 1))) fun bnd _ =>
         computableInPolyTime_kPassCountForBnd k w bnd)
-  exact hw0.ite (const 0) (hk0.ite hbr0 hbrK)
+  unfold kPassSatCount
+  exact (show ComputableInPolyTime (fun P : WidthBPInstance => P.width == 0)
+      encWidthBPInstance encBool by polytime).ite (by polytime)
+    ((show ComputableInPolyTime (fun _ : WidthBPInstance => k == 0)
+      encWidthBPInstance encBool by polytime).ite hbr0 hbrK)
 
 /-- **Native `MultiTapeTM` polynomial-time exact `#SAT` for `k`-pass ordered width-`w` branching
 programs**: for every fixed pass count `k` and width bound `w`, one polynomial-time multi-tape
@@ -3964,7 +2968,8 @@ theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
       · intro i _ hne
         simp only [y₀, hne, decide_false, Bool.mul_eq_and, Bool.and_false]
         rfl
-      · intro h; exact absurd (mem_univ _) h
+      · intro h
+        exact absurd (mem_univ _) h
     have hev := hP x₀ y₀
     simp only [WidthBPInstance.eval, hw0, ↓reduceIte, hdot] at hev
     exact Bool.noConfusion hev
@@ -3974,65 +2979,16 @@ theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
   have hpass_split (p : ℕ) :
       passes.getD p [] =
         (passes.getD p []).filter (fun st => decide (st.var < m)) ++
-        (passes.getD p []).filter (fun st => decide (m ≤ st.var)) := by
-    have hsort : (passes.getD p []).Pairwise fun a b => a.var ≤ b.var := by
-      by_cases hp : p < passes.length
-      · rw [List.getD_eq_getElem _ _ hp]
-        exact pairwise_of_mem_splitPasses P.steps _ (List.getElem_mem hp)
-      · rw [List.getD_eq_default _ _ (by omega)]
-        exact List.Pairwise.nil
-    have hpart : ∀ (l : List WidthBPStep), l.Pairwise (fun a b => a.var ≤ b.var) →
-        l = l.filter (fun st => decide (st.var < m)) ++
-            l.filter (fun st => decide (m ≤ st.var)) := by
-      intro l hl
-      induction l with
-      | nil => rfl
-      | cons a l ih =>
-        obtain ⟨ha, hl'⟩ := List.pairwise_cons.1 hl
-        simp only [List.filter_cons]
-        by_cases hlt : a.var < m
-        · have hge : ¬ m ≤ a.var := by omega
-          simp only [hlt, hge, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
-            List.cons_append]
-          exact congrArg (a :: ·) (ih hl')
-        · have hge : m ≤ a.var := by omega
-          have h1 : l.filter (fun st => decide (st.var < m)) = [] := by
-            rw [List.filter_eq_nil_iff]
-            intro b hb; simp only [decide_eq_true_eq]; have := ha b hb; omega
-          have h2 : l.filter (fun st => decide (m ≤ st.var)) = l := by
-            rw [List.filter_eq_self]
-            intro b hb; simp only [decide_eq_true_eq]; have := ha b hb; omega
-          simp only [hlt, hge, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte,
-            h1, h2, List.nil_append]
-    exact hpart _ hsort
-  have hflat_k : ((List.range k).map fun p => passes.getD p []).flatten = P.steps := by
-    have hlen : passes.length ≤ k := hk
-    rw [range_split_prefix hlen, List.map_append, List.flatten_append]
-    have h1 : (List.range passes.length).map (fun p => passes.getD p []) = passes := by
-      refine List.ext_getElem (by simp only [List.length_map, List.length_range]) fun i hi _ => ?_
-      rw [List.length_map, List.length_range] at hi
-      simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ _ hi]
-    have h2 : (((List.range (k - passes.length)).map (· + passes.length)).map
-        fun p => passes.getD p []).flatten = [] := by
-      rw [List.flatten_eq_nil_iff]
-      intro l hl
-      simp only [List.mem_map, List.mem_range] at hl
-      obtain ⟨_, ⟨j, _, rfl⟩, rfl⟩ := hl
-      exact List.getD_eq_default _ _ (by omega)
-    rw [h1, h2, List.append_nil]
-    exact flatten_splitPasses P.steps
+        (passes.getD p []).filter (fun st => decide (m ≤ st.var)) :=
+    pairwise_split_lt_ge m (pairwise_getD_splitPasses P.steps p)
+  have hflat_k : ((List.range k).map fun p => passes.getD p []).flatten = P.steps :=
+    flatten_range_splitPasses hk
   let leftEval (p : ℕ) (x : BitString m) (s : Fin w) : Fin w :=
     ⟨((passes.getD p []).filter fun st => decide (st.var < m)).foldl
         (fun u st => st.nextState w (evalVar x st.var) u) s.val % w, Nat.mod_lt _ hw1⟩
   let rightEval (p : ℕ) (y : BitString m) (s : Fin w) : Fin w :=
     ⟨((passes.getD p []).filter fun st => decide (m ≤ st.var)).foldl
         (fun u st => st.nextState w (evalVar y (st.var - m)) u) s.val % w, Nat.mod_lt _ hw1⟩
-  have hfold_mod : ∀ (l : List WidthBPStep) (f : WidthBPStep → Bool) (s : ℕ),
-      s < w → l.foldl (fun u st => st.nextState w (f st) u) s < w := by
-    intro l f
-    induction l with
-    | nil => intro s hs; exact hs
-    | cons _ _ ih => intro _ _; exact ih _ (Nat.mod_lt _ hw1)
   have hpass_xy (p : ℕ) (x y : BitString m) (s : Fin w) :
       evalWidthBPSteps w (passes.getD p []) (hn ▸ Fin.append x y) s.val =
         (rightEval p y (leftEval p x s)).val := by
@@ -4051,7 +3007,7 @@ theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
         have hlt : st.var < m := of_decide_eq_true (List.mem_filter.1 hmem).2
         rw [evalVar_cast_append hn x y st.var, ite_eq_left hlt]
       rw [hcongr]
-      exact (Nat.mod_eq_of_lt (hfold_mod _ _ s.val s.isLt)).symm
+      exact (Nat.mod_eq_of_lt (foldl_nextState_lt hw1 _ _ s.isLt)).symm
     rw [hleft_eq]
     have hright_eq :
         ((passes.getD p []).filter fun st => decide (m ≤ st.var)).foldl
@@ -4064,7 +3020,7 @@ theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
       have hnot : ¬ st.var < m := by omega
       rw [evalVar_cast_append hn x y st.var, ite_eq_right hnot]
     rw [hright_eq]
-    exact (Nat.mod_eq_of_lt (hfold_mod _ _ (leftEval p x s).val (leftEval p x s).isLt)).symm
+    exact (Nat.mod_eq_of_lt (foldl_nextState_lt hw1 _ _ (leftEval p x s).isLt)).symm
   let s₀ : Fin w := ⟨P.startState % w, Nat.mod_lt _ hw1⟩
   let prevState (τ : Fin k → Fin w × Fin w) (p : Fin k) : Fin w :=
     if h : p.val = 0 then s₀ else (τ ⟨p.val - 1, by omega⟩).2
@@ -4118,7 +3074,7 @@ theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
     let run : ℕ → Fin w := fun r =>
       ⟨evalWidthBPSteps w (((List.range r).map fun p => passes.getD p []).flatten)
           (hn ▸ Fin.append x y) s₀.val,
-        hfold_mod _ _ s₀.val s₀.isLt⟩
+        foldl_nextState_lt hw1 _ _ s₀.isLt⟩
     let τ : Fin k → Fin w × Fin w := fun p =>
       (leftEval p.val x (run p.val), rightEval p.val y (leftEval p.val x (run p.val)))
     have hrun_succ (p : Fin k) : run (p.val + 1) = (τ p).2 := by
@@ -4134,7 +3090,8 @@ theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
         simp only [run, hp0, List.range_zero, List.map_nil, List.flatten_nil, evalWidthBPSteps,
           List.foldl_nil]
       · have hsucc : (⟨p.val - 1, by omega⟩ : Fin k).val + 1 = p.val := by
-          dsimp only; omega
+          dsimp only
+          omega
         rw [← hrun_succ ⟨p.val - 1, by omega⟩, hsucc]
     refine ⟨τ, mem_filter.2 ⟨mem_univ x, fun p => ?_⟩, mem_filter.2 ⟨mem_univ y, fun p => rfl⟩⟩
     rw [hprev_eq p]
@@ -4159,7 +3116,7 @@ theorem two_pow_le_width_pow_of_kPassOrdered_dotProduct {m k : ℕ}
 
 end KPassOBDD
 
-/-! ### Part 5: `E^NP` all-width transfer corollaries (dominated by Part 1) -/
+/-! ### Part 4: `E^NP` all-width transfer corollaries (dominated by Part 1) -/
 
 section ENPAllWidth
 
@@ -4211,11 +3168,9 @@ theorem exists_mem_ENP_frequently_widthBP_length_gt :
       (hd_size.trans_eq (Nat.one_mul _)).trans (size_compileWidthBP_le_six_mul hw)
   have hle_r : (complexity (fullInterpretation (k := 2)) (single (L.slice P.numInputs)) : ℝ) ≤
       6 * ((P.width : ℝ) * (Nat.clog 2 P.width : ℝ) * ((P.steps.length : ℝ) + 1)) := by
-    have : ((complexity (fullInterpretation (k := 2)) (single (L.slice P.numInputs)) : ℕ) : ℝ) ≤
-        ((6 * P.width * Nat.clog 2 P.width * (P.steps.length + 1) : ℕ) : ℝ) := by
-      exact_mod_cast hle_nat
-    push_cast at this
-    linarith
+    have hmul_eq : (6 * P.width * Nat.clog 2 P.width * (P.steps.length + 1) : ℝ) =
+        6 * ((P.width : ℝ) * (Nat.clog 2 P.width : ℝ) * ((P.steps.length : ℝ) + 1)) := by ring
+    cast_linarith [hle_nat, hmul_eq]
   have hsqrt : Real.sqrt (Real.log (P.numInputs : ℝ)) =
       Real.sqrt (Real.log 2) * Real.sqrt (Real.logb 2 P.numInputs) := by
     rw [← Real.sqrt_mul hlog2_pos.le, Real.logb, mul_div_cancel₀ _ hlog2_pos.ne']
