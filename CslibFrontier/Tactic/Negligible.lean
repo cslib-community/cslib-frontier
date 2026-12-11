@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Negligible.Dyadic
-public import Mathlib.Basic.NNReal.Basic
 public meta import Lean.Elab.Tactic.Omega
 public meta import Lean.Elab.Tactic.Simp
 public meta import Mathlib.Tactic.FunProp
@@ -150,8 +149,33 @@ private meta partial def expandSelectedLets (shouldUnfold : FVarId → Bool) (e 
     | _ => return .continue
   Core.betaReduce (← Meta.transform (← instantiateMVars e) (pre := step))
 
+/-- Extract a raw natural literal from `Expr.lit (.natVal k)` or `OfNat.ofNat ℕ k _`. -/
+private meta def natLitVal? (e : Expr) : Option Nat :=
+  let c := e.cleanupAnnotations
+  match c with
+  | .lit (.natVal k) => some k
+  | _ =>
+    if c.isAppOfArity ``OfNat.ofNat 3 then (c.getArg! 1).rawNatLit?
+    else if c.isAppOfArity ``Zero.zero 2 then some 0
+    else if c.isAppOfArity ``One.one 2 then some 1
+    else none
+
+/-- Prevent `isDefEq` inside `fun_prop` from unfolding `Negligible`,
+`Asymptotics.SuperpolynomialDecay`, or `Polynomially*` into `Filter.Tendsto` / `nhds 0` when a
+closure rule fails to unify, while keeping `.default` transparency for `NNReal`/`Real` arithmetic
+instances and `disch` tactics. -/
+private meta def withNoUnfoldNegligible {α : Type} (act : TacticM α) : TacticM α :=
+  withCanUnfoldPred (fun cfg info => do
+    if info.name == ``Cslib.Crypto.Negligible ||
+        info.name == ``Asymptotics.SuperpolynomialDecay ||
+        info.name == ``Cslib.PolynomiallyBounded ||
+        info.name == ``Cslib.Crypto.PolynomiallyBoundedNNReal ||
+        info.name == ``Cslib.Crypto.PolynomiallyLowerBounded then
+      return false
+    canUnfoldDefault cfg info) act
+
 /-- Try proving `PolynomiallyBounded p` in `g`'s context via `fun_prop` without unfolding local
-`let` bindings. -/
+`let` bindings or `Negligible`/`Polynomially*` predicates. -/
 private meta def provePolynomiallyBoundedOnGoal? (g : MVarId) (p : Expr) : MetaM (Option Expr) :=
   g.withContext do
     let saved ← saveState
@@ -159,8 +183,9 @@ private meta def provePolynomiallyBoundedOnGoal? (g : MVarId) (p : Expr) : MetaM
     let mvar ← mkFreshExprSyntheticOpaqueMVar goalTy
     try
       let gs ← (Tactic.run mvar.mvarId! do
-        withConfig (fun cfg => { cfg with zetaDelta := false }) do
-          evalTactic (← `(tactic| fun_prop))).run'
+        withConfig (fun cfg => { cfg with zetaDelta := false }) <|
+          withNoUnfoldNegligible <|
+            evalTactic (← `(tactic| fun_prop))).run'
       unless gs.isEmpty do
         saved.restore
         return none
@@ -314,55 +339,73 @@ private meta def pushGoalToNNReal : TacticM Unit := withMainContext do
   g.assign proof
   replaceMainGoal [newMVar.mvarId!]
 
+/-- Collect all `FVarId`s transitively referenced from `e` through local `let` values. -/
+private meta def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) : FVarIdSet := Id.run do
+  let mut visited : FVarIdSet := {}
+  let mut work : Array FVarId := (collectFVars {} e).fvarIds
+  while !work.isEmpty do
+    let id := work.back!
+    work := work.pop
+    if visited.contains id then continue
+    visited := visited.insert id
+    if let some decl := lctx.find? id then
+      if let some val := decl.value? then
+        for nextId in (collectFVars {} val).fvarIds do
+          unless visited.contains nextId do
+            work := work.push nextId
+  return visited
+
 /-- Harvest `PolynomiallyBounded` facts from local unary `ComputableInPolyTime` hypotheses and
-local `ℕ → ℕ` `let` bindings, then unfold remaining numeric `let`s not referenced by local
-`Negligible` hypotheses. -/
+target-referenced local `ℕ → ℕ` `let` bindings, then unfold remaining numeric `let`s not referenced
+by local `Negligible` hypotheses. -/
 private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
   let mut g ← getMainGoal
   let lctx ← getLCtx
-  -- Collect `fvarId`s mentioned inside local `Negligible` hypotheses so we keep them intact.
+  let origTarget ← instantiateMVars (← g.getType)
+  let targetFVars := collectTransitiveLetFVars lctx origTarget
   let mut protectedFVars : FVarIdSet := {}
   let mut numericLetIds : FVarIdSet := {}
-  for decl in lctx do
-    if decl.isImplementationDetail then continue
-    let ty ← instantiateMVars decl.type
-    let tyR ← whnfR ty
-    if (tyR.find? (·.isConstOf ``Cslib.Crypto.Negligible)).isSome then
-      for id in (collectFVars {} tyR).fvarIds do
-        protectedFVars := protectedFVars.insert id
-    if decl.isLet then
-      if ← isScalarOrParamFunType ty then
-        numericLetIds := numericLetIds.insert decl.fvarId
-
-  -- Assert polynomial-bound and `Bool`-specialized `Negligible` hypotheses from local context.
+  let mut natToNatLetIds : Array FVarId := #[]
   let mut newHyps : Array Hypothesis := #[]
   let mut knownPolyFns : Array Expr := #[]
+  let mut propDecls : Array (LocalDecl × Expr) := #[]
+  -- Single pass over `lctx` to classify `let`s and `Prop` hypotheses.
   for decl in lctx do
     if decl.isImplementationDetail then continue
-    let ty ← whnfR (← instantiateMVars decl.type)
-    if ty.isAppOfArity ``Cslib.PolynomiallyBounded 1 then
-      knownPolyFns := knownPolyFns.push ty.appArg!
-
-  for decl in lctx do
-    if decl.isImplementationDetail || decl.isLet then continue
     let ty ← instantiateMVars decl.type
-    if ← isProp ty then
+    if decl.isLet then
+      if targetFVars.contains decl.fvarId then
+        if ← isScalarOrParamFunType ty then
+          numericLetIds := numericLetIds.insert decl.fvarId
+          if ← isNatToNatType ty then
+            natToNatLetIds := natToNatLetIds.push decl.fvarId
+    else if ← isProp ty then
       let tyR ← whnfR ty
-      if let .forallE _ dom body _ := tyR then
-        if (← whnfR dom).isConstOf ``Bool then
-          let tyFalse := body.instantiate1 (mkConst ``Bool.false)
-          if (← whnfR tyFalse).consumeMData.isAppOfArity ``Cslib.Crypto.Negligible 1 then
-            let tyTrue := body.instantiate1 (mkConst ``Bool.true)
-            newHyps := newHyps.push {
-              userName := decl.userName.appendAfter "_false"
-              type := tyFalse
-              value := mkApp decl.toExpr (mkConst ``Bool.false)
-            }
-            newHyps := newHyps.push {
-              userName := decl.userName.appendAfter "_true"
-              type := tyTrue
-              value := mkApp decl.toExpr (mkConst ``Bool.true)
-            }
+      if (tyR.find? (·.isConstOf ``Cslib.Crypto.Negligible)).isSome then
+        for id in (collectFVars {} tyR).fvarIds do
+          protectedFVars := protectedFVars.insert id
+      if tyR.isAppOfArity ``Cslib.PolynomiallyBounded 1 then
+        knownPolyFns := knownPolyFns.push tyR.appArg!
+      propDecls := propDecls.push (decl, tyR)
+
+  for (decl, tyR) in propDecls do
+    if let .forallE _ dom body _ := tyR then
+      if (← whnfR dom).isConstOf ``Bool then
+        let tyFalse := body.instantiate1 (mkConst ``Bool.false)
+        if (← whnfR tyFalse).consumeMData.isAppOfArity ``Cslib.Crypto.Negligible 1 then
+          let tyTrue := body.instantiate1 (mkConst ``Bool.true)
+          newHyps := newHyps.push {
+            userName := decl.userName.appendAfter "_false"
+            type := tyFalse
+            value := mkApp decl.toExpr (mkConst ``Bool.false)
+          }
+          newHyps := newHyps.push {
+            userName := decl.userName.appendAfter "_true"
+            type := tyTrue
+            value := mkApp decl.toExpr (mkConst ``Bool.true)
+          }
+    let hasPolyTime := (tyR.find? (·.isConstOf `Turing.MultiTapeTM.ComputableInPolyTime)).isSome
+    if hasPolyTime then
       let mut candidates : Array (Expr × Expr) := #[(decl.toExpr, tyR)]
       if tyR.isAppOfArity ``And 2 then
         candidates := candidates.push
@@ -383,16 +426,9 @@ private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
     let (_, g') ← g.assertHypotheses newHyps
     g := g'
 
-  -- Incrementally derive `PolynomiallyBounded` for local `ℕ → ℕ` `let` bindings without
-  -- transitively unfolding already-certified `let`s.
-  let letFVarIds ← g.withContext do
-    let mut ids : Array FVarId := #[]
-    for decl in ← getLCtx do
-      if decl.isImplementationDetail || !decl.isLet then continue
-      if ← isNatToNatType (← instantiateMVars decl.type) then
-        ids := ids.push decl.fvarId
-    return ids
-  for fvarId in letFVarIds do
+  -- Incrementally derive `PolynomiallyBounded` for target-referenced local `ℕ → ℕ` `let` bindings
+  -- without transitively unfolding already-certified `let`s.
+  for fvarId in natToNatLetIds do
     let fnExpr := mkFVar fvarId
     if knownPolyFns.any (· == fnExpr) then
       protectedFVars := protectedFVars.insert fvarId
@@ -417,42 +453,79 @@ private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
         knownPolyFns := knownPolyFns.push fnExpr
         protectedFVars := protectedFVars.insert fvarId
 
-  -- Unfold inline `let`s and unprotected local numeric `let`s in the target.
+  -- Unfold inline `let`s and unprotected local numeric `let`s in the target only when present.
+  let shouldUnfold (id : FVarId) : Bool :=
+    numericLetIds.contains id && !protectedFVars.contains id
   g ← g.withContext do
     let target ← instantiateMVars (← g.getType)
-    let expanded ← expandSelectedLets
-      (fun id => numericLetIds.contains id && !protectedFVars.contains id) target
-    if expanded == target then pure g else g.replaceTargetDefEq expanded
+    let hasUnfoldable := (target.find? fun sub =>
+      match sub with
+      | .letE .. => true
+      | .fvar id => shouldUnfold id
+      | _ => false).isSome
+    if !hasUnfoldable then pure g
+    else
+      let expanded ← expandSelectedLets shouldUnfold target
+      if expanded == target then pure g else g.replaceTargetDefEq expanded
   replaceMainGoal [g]
 
+/-- Whether `e` is a `Nat.cast` application. -/
+private meta def isNatCastApp (e : Expr) : Bool :=
+  e.cleanupAnnotations.isAppOfArity ``Nat.cast 3
+
+/-- Whether `e` is a `Nat.cast` or numeral literal (`1` / `ofNat(k)`), which may combine with a
+sibling `Nat.cast` under `+` or `*` in `normalizeNegligibleForms`. -/
+private meta def isNatCastOrLit (e : Expr) : Bool :=
+  isNatCastApp e || (natLitVal? e).isSome
+
+/-- Whether `e` may trigger any rewrite in `normalizeNegligibleForms`'s `simp` set.
+When `includeGoalExtras` is `true`, also checks the goal-only `pow_add` and `Nat.cast` lemmas. -/
+private meta def exprNeedsNorm (includeGoalExtras : Bool) (e : Expr) : Bool :=
+  (e.find? fun sub =>
+    let c := sub.cleanupAnnotations
+    c.isConstOf ``Pi.instAdd || c.isConstOf ``Pi.instMul || c.isConstOf ``Pi.instPow ||
+    c.isConstOf ``HDiv.hDiv ||
+    (c.isAppOfArity ``HMul.hMul 6 && natLitVal? (c.getArg! 4) == some 1) ||
+    (c.isAppOfArity ``Inv.inv 3 &&
+      let inner := (c.getArg! 2).cleanupAnnotations
+      inner.isAppOfArity ``HMul.hMul 6 || inner.isAppOfArity ``HPow.hPow 6) ||
+    (includeGoalExtras && (
+      (c.isAppOfArity ``HPow.hPow 6 &&
+        ((c.getArg! 5).cleanupAnnotations.isAppOfArity ``HAdd.hAdd 6 ||
+          isNatCastApp (c.getArg! 4))) ||
+      ((c.isAppOfArity ``HAdd.hAdd 6 || c.isAppOfArity ``HMul.hMul 6) &&
+        ((isNatCastApp (c.getArg! 4) && isNatCastOrLit (c.getArg! 5)) ||
+          (isNatCastApp (c.getArg! 5) && isNatCastOrLit (c.getArg! 4))))))
+  ).isSome
+
 /-- Normalize pointwise `Pi` operations and `1 / x` in the main `Negligible` goal and any local
-`Negligible` hypotheses that contain `/` or pointwise `+` / `*`. -/
+`Negligible` hypotheses that contain rewritable patterns. -/
 private meta def normalizeNegligibleForms : TacticM Unit := withMainContext do
   -- Eta-expand the argument of `Negligible` so `Pi.add_apply` / `Pi.mul_apply` fire.
   let g ← getMainGoal
   let target := (← instantiateMVars (← g.getType)).consumeMData
+  let mut curTarget := target
   if target.isAppOfArity ``Cslib.Crypto.Negligible 1 then
-    let fn ← etaExpand target.appArg!
+    let fn ← Core.betaReduce (← etaExpand target.appArg!)
     if fn != target.appArg! then
-      let g' ← g.replaceTargetDefEq (mkApp target.appFn! fn)
+      curTarget := mkApp target.appFn! fn
+      let g' ← g.replaceTargetDefEq curTarget
       replaceMainGoal [g']
-  try
-    evalTactic (← `(tactic|
-      simp (config := { zetaDelta := false }) only [Pi.add_apply, Pi.mul_apply, Pi.pow_apply,
-        one_div, div_eq_mul_inv, one_mul, mul_inv, pow_add, ← inv_pow, ← Nat.cast_pow,
-        ← Nat.cast_mul, ← Nat.cast_add, natCast_add_one_eq, one_add_natCast_eq,
-        natCast_add_ofNat_eq, ofNat_add_natCast_eq, ofNat_mul_natCast_eq, natCast_mul_ofNat_eq]))
-  catch _ => pure ()
+  if exprNeedsNorm true curTarget then
+    try
+      evalTactic (← `(tactic|
+        simp (config := { zetaDelta := false }) only [Pi.add_apply, Pi.mul_apply, Pi.pow_apply,
+          one_div, div_eq_mul_inv, one_mul, mul_inv, pow_add, ← inv_pow, ← Nat.cast_pow,
+          ← Nat.cast_mul, ← Nat.cast_add, natCast_add_one_eq, one_add_natCast_eq,
+          natCast_add_ofNat_eq, ofNat_add_natCast_eq, ofNat_mul_natCast_eq, natCast_mul_ofNat_eq]))
+    catch _ => pure ()
   if (← getUnsolvedGoals).isEmpty then return
   withMainContext do
     for decl in ← getLCtx do
       if decl.isImplementationDetail then continue
       let ty ← instantiateMVars decl.type
       unless (ty.find? (·.isConstOf ``Cslib.Crypto.Negligible)).isSome do continue
-      let needsNorm := (ty.find? fun e =>
-        e.isConstOf ``HDiv.hDiv || e.isConstOf ``HAdd.hAdd || e.isConstOf ``HMul.hMul ||
-        e.isConstOf ``Inv.inv).isSome
-      if needsNorm then
+      if exprNeedsNorm false ty then
         let ident := mkIdent decl.userName
         try
           evalTactic (← `(tactic|
@@ -733,14 +806,15 @@ meta def evalNegligible : Tactic := fun stx => focus <| withMainContext do
   if (← getUnsolvedGoals).isEmpty then return
   let residualGoal ← getMainGoal
   try
-    evalTactic (← `(tactic|
-      solve | fun_prop (disch :=
-        first
-        | assumption
-        | norm_num
-        | positivity
-        | omega
-        | (intro n; first | assumption | omega | positivity | norm_num))))
+    withNoUnfoldNegligible <|
+      evalTactic (← `(tactic|
+        solve | fun_prop (disch :=
+          first
+          | assumption
+          | norm_num
+          | positivity
+          | omega
+          | (intro n; first | assumption | omega | positivity | norm_num))))
   catch ex =>
     let residualTy ← residualGoal.withContext do instantiateMVars (← residualGoal.getType)
     throwError "negligible: `fun_prop` could not close the normalized goal:\
