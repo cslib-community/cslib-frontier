@@ -294,33 +294,30 @@ private theorem noMinZeroTrapFor_of_avgEscape {G : SimpleStochasticGame}
     · have hmax_r := hmax_rk (G.avgRight u) hcl.2
       omega
 
+open Classical in
 private noncomputable def levelAbove (G : SimpleStochasticGame) (v : Fin G.n → ℚ) (c : ℚ) :
     Finset (Fin G.n) :=
-  by
-    classical
-    exact Finset.univ.filter fun u => c < v u ∨ G.vtype u = .sink1
+  Finset.univ.filter fun u => c < v u ∨ G.vtype u = .sink1
 
+open Classical in
 private noncomputable def levelReachStep (G : SimpleStochasticGame) (v : Fin G.n → ℚ)
     (σ : Fin G.n → Fin G.n) (c : ℚ) (S : Finset (Fin G.n)) : Finset (Fin G.n) :=
-  by
-    classical
-    exact Finset.univ.filter fun u =>
-      u ∈ S ∨
-      (v u = c ∧ match G.vtype u with
-        | .sink0 => False
-        | .sink1 => True
-        | .max => σ u ∈ S
-        | .min => ∀ w ∈ G.adj u, w ∈ S
-        | .avg => G.avgLeft u ∈ S ∨ G.avgRight u ∈ S)
+  Finset.univ.filter fun u =>
+    u ∈ S ∨
+    (v u = c ∧ match G.vtype u with
+      | .sink0 => False
+      | .sink1 => True
+      | .max => σ u ∈ S
+      | .min => ∀ w ∈ G.adj u, w ∈ S
+      | .avg => G.avgLeft u ∈ S ∨ G.avgRight u ∈ S)
 
+open Classical in
 private noncomputable def levelDist (G : SimpleStochasticGame) (v : Fin G.n → ℚ)
     (σ : Fin G.n → Fin G.n) (u : Fin G.n) : ℕ :=
-  by
-    classical
-    exact if h : ∃ t, u ∈ (G.levelReachStep v σ (v u))^[t] (G.levelAbove v (v u)) then
-      Nat.find h
-    else
-      G.n + 1
+  if h : ∃ t, u ∈ (G.levelReachStep v σ (v u))^[t] (G.levelAbove v (v u)) then
+    Nat.find h
+  else
+    G.n + 1
 
 private theorem levelReachStep_inc (G : SimpleStochasticGame) (v : Fin G.n → ℚ)
     (σ : Fin G.n → Fin G.n) (c : ℚ) (S : Finset (Fin G.n)) :

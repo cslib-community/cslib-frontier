@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 public import CslibFrontier.Computability.WordRAM.Multiword
 public import Mathlib.Algebra.Order.Field.Rat
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -1002,8 +1003,7 @@ theorem bareissMatrix_prefix_bounds {r k : ℕ} (hk : k ≤ r)
                 dsimp only
                 exact_mod_cast hA.nonneg i (S s))
                 (prefix_inv_mulVec_col_mem_Icc hk hA hj' s).1
-          push_cast
-          nlinarith
+          cast_nlinarith
         exact_mod_cast hQ
   · -- RHS entries are nonnegative.
     intro i
@@ -1111,8 +1111,7 @@ theorem bareissMatrix_prefix_bounds {r k : ℕ} (hk : k ≤ r)
                 rw [← Finset.sum_image (f := fun x => A i x) (fun a _ b' _ hab => hS_inj hab)]
                 exact Finset.sum_le_univ_sum_of_nonneg fun x => hA.nonneg i x
               linarith [hb1 i]
-            have hQ' : ∑ s : Fin k, (A i (S s) : ℚ) + (b i : ℚ) ≤ 2 := by exact_mod_cast hZ
-            linarith
+            cast_linarith [hZ]
           exact prefix_nonPivot_abs_le hk hA hi' (by exact_mod_cast hb0 i) hcol_rhs hsum2
         exact_mod_cast hQ
 
@@ -1281,8 +1280,7 @@ theorem mmatrix_bareiss_nopivot_bound {r : ℕ} {A : Matrix (Fin r) (Fin r) ℤ}
       Matrix.mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hA.det_ne_zero_rat), Matrix.one_mulVec]
   · rw [hx_eq]
     refine hA.inv_mulVec_mem_Icc (fun i => by exact_mod_cast hb0 i) fun i => ?_
-    have hQ : ∑ j : Fin r, (A i j : ℚ) + (b i : ℚ) ≤ 2 := by exact_mod_cast hb1 i
-    linarith
+    cast_linarith [hb1 i]
 
 /-- **Multiword limb representation bridge**: at any word width `w ≥ 2`, every intermediate integer
 entry produced by Bareiss–Jordan elimination on an absorbing half-average system `[2I - A | b]`

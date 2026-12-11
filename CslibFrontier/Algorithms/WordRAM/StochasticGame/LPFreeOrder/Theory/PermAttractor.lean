@@ -47,7 +47,7 @@ Bareiss-computed valuation `evalPerm G π`.
 * `permActiveMatrix_isHalfAvgAbsorbing` returns `IsHalfAvgSystem`, giving named access to
   `absorbing`, `rhs_nonneg`, and `rowSum_add_rhs_le`.
 * Reachability propagation along an attractor witness is factored into
-  `permReach1_subset_chainReach1_of_attrWitness` so `evalPerm_eq_chainVal_of_attrWitness` reads
+  `evalPerm_eq_zero_of_notMem_chainReach1` so `evalPerm_eq_chainVal_of_attrWitness` reads
   directly as a harmonic-characterization check.
 
 ## References

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Basic
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.BareissMMatrix
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -303,18 +304,18 @@ private theorem chainMatrix_rowSum_add_rhs_le (u : Fin G.n) :
           simp only [chainRhs, ht, hR, reduceCtorEq, ↓reduceIte]
           have hσ_le := hpair (σ u)
           dsimp only [chainActiveVal] at hσ_le ⊢
-          split_ifs at hσ_le ⊢ <;> push_cast <;> linarith
+          split_ifs at hσ_le ⊢ <;> cast_linarith
         | min =>
           simp only [chainRhs, ht, hR, reduceCtorEq, ↓reduceIte]
           have hρ_le := hpair (ρ u)
           dsimp only [chainActiveVal] at hρ_le ⊢
-          split_ifs at hρ_le ⊢ <;> push_cast <;> linarith
+          split_ifs at hρ_le ⊢ <;> cast_linarith
         | avg =>
           simp only [chainRhs, ht, hR, reduceCtorEq, ↓reduceIte]
           have hl := hpair (G.avgLeft u)
           have hr := hpair (G.avgRight u)
           dsimp only [chainActiveVal] at hl hr ⊢
-          split_ifs at hl hr ⊢ <;> push_cast <;> linarith
+          split_ifs at hl hr ⊢ <;> cast_linarith
       exact_mod_cast hQ
     · have h0 : ∀ v, G.chainMatrix σ ρ u v = 0 := fun v => by simp [chainMatrix, hR]
       simp [h0, chainRhs, hR, ht1]
