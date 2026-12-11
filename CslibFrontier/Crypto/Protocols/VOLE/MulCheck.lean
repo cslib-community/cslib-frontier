@@ -42,9 +42,9 @@ This module develops information-theoretic multiplication checks over authentica
    extension field without formalizing that embedding, its image, or subfield-membership
    conditions. Scalar cancellation occurs with probability at most `t / |F|`, giving the
    sequential `(t + 2) / |F|` soundness bound from [YangSarkarWengWang2021], Section 3.1
-   (pp. 6–7), Section 4.2 / Figure 5 (pp. 12–13), and the soundness argument on p. 14; see also
-   [BaumEtAl2023FAEST], Section 2.3.2 (pp. 12–13). Concrete FAEST v2/v3 universal-hash checks
-   ([BaumEtAl2025FAEST], [BaumEtAl2026FAEST]) are not formalized here.
+   (pp. 6–7), Section 4.2 / Figure 5 (pp. 12–13), and the soundness argument on p. 14 (locator not
+   verified); see also [BaumEtAl2023FAEST], Section 2.3.2 (pp. 12–13). Concrete FAEST v2/v3
+   universal-hash checks ([BaumEtAl2025FAEST], [BaumEtAl2026FAEST]) are not formalized here.
 
 These are algebraic single-round soundness results in an ideal hidden-key model, without zero
 knowledge, VOLE-in-the-head security, or runtime certificates.
@@ -73,7 +73,8 @@ knowledge, VOLE-in-the-head security, or runtime certificates.
 ## References
 
 * [K. Yang, P. Sarkar, C. Weng, X. Wang, *QuickSilver: Efficient and Affordable Zero-Knowledge
-  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021]
+  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021] (locator not
+  verified)
 * [C. Baum et al., *FAEST: Algorithm Specifications*, version 1.0][BaumEtAl2023FAEST]
 * [C. Baum et al., *FAEST v2: Algorithm Specifications*, version 2.0][BaumEtAl2025FAEST]
 * [C. Baum et al., *FAEST v3: Algorithm Specifications*, version 3.0][BaumEtAl2026FAEST]

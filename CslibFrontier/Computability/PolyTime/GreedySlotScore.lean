@@ -132,11 +132,11 @@ theorem mem_decodeLabelWord_lt_max {r Q j x : ℕ} (hj : j < r ^ Q)
     · exact (mem_decodeLabelWord_lt hr hx).trans_le (le_max_left _ _)
 
 /-- Decoding `Nat.ofDigits r w` for any bounded word `w` recovers `w`. -/
-theorem decodeLabelWord_ofDigits {r : ℕ} (hr : 1 ≤ r) {w : List ℕ} (hw : ∀ x ∈ w, x < r) :
+theorem decodeLabelWord_ofDigits {r : ℕ} {w : List ℕ} (hw : ∀ x ∈ w, x < r) :
     decodeLabelWord r w.length (Nat.ofDigits r w) = w := by
   apply List.ext_getElem (length_decodeLabelWord _ _ _)
   intro t _ ht; rw [getElem_decodeLabelWord _ _ _ _ ht]
-  exact Cslib.Radix.digit_ofDigits hr w hw t ht
+  exact Cslib.Radix.digit_ofDigits w hw t ht
 
 /-- `Nat.ofDigits r` on `decodeLabelWord r Q j` recovers `j` for all `j < r ^ Q` (including `Q = 0`
 and `r = 1`). -/
@@ -145,10 +145,9 @@ theorem ofDigits_decodeLabelWord {r Q j : ℕ} (hj : j < r ^ Q) :
   rcases Nat.eq_zero_or_pos Q with rfl | hQ
   · simp only [pow_zero, Nat.lt_one_iff] at hj; subst hj; rfl
   · obtain ⟨x, hx, rfl⟩ := Nat.exists_ofDigits_ofFn hj
-    have hr : 0 < r := Nat.zero_lt_of_lt (hx ⟨0, hQ⟩)
     congr 1; apply List.ext_getElem (by simp only [length_decodeLabelWord, List.length_ofFn])
     intro t _ ht; have htQ : t < Q := by simpa only [List.length_ofFn] using ht
-    rw [getElem_decodeLabelWord _ _ _ _ htQ, Cslib.Radix.digit_ofDigits hr (List.ofFn x)
+    rw [getElem_decodeLabelWord _ _ _ _ htQ, Cslib.Radix.digit_ofDigits (List.ofFn x)
       (fun a ha => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha; exact hx i) t ht]
 
 /-- Exact bijection between binary indices `Fin (r ^ Q)` and length-`Q` words over `{0, …, r - 1}`
@@ -158,10 +157,10 @@ def labelWordEquiv {r : ℕ} (hr : 1 ≤ r) (Q : ℕ) :
   toFun j := ⟨decodeLabelWord r Q j.val, length_decodeLabelWord r Q j.val,
     fun _ hx => mem_decodeLabelWord_lt hr hx⟩
   invFun w := ⟨Nat.ofDigits r w.val,
-    by simpa only [w.property.1] using Nat.ofDigits_lt_base_pow_length_of_pos hr w.val w.property.2⟩
+    by simpa only [w.property.1] using Nat.ofDigits_lt_base_pow_length_of_pos w.val w.property.2⟩
   left_inv j := Fin.ext (ofDigits_decodeLabelWord j.isLt)
   right_inv w := Subtype.ext (by
-    have h := decodeLabelWord_ofDigits hr w.property.2
+    have h := decodeLabelWord_ofDigits w.property.2
     rwa [w.property.1] at h)
 
 /-- Convert a concrete digit list `w : List ℕ` into a typed schedule `Fin Q → Fin r`, clamping

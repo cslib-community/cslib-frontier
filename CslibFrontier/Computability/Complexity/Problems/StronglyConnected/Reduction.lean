@@ -191,20 +191,10 @@ theorem computableInLogSpace_ofSTCON : ComputableInLogSpace ofSTCON encSTCON enc
       ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, 0], z ≤ I.encode.length + 1 :=
     fun hu => I.regs_le hB (hu.trans hB) (Nat.zero_le _)
   -- the unary header `1^n`
-  have hcode : writer.CodeAt 6 (forCode 6 3 (reg 0) 9 10) := codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs₁, hones, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-    (o := fun _ => [true]) hcode
-    (fun u regs => regs = [I.n, I.s, I.t, u, 0] ∧ u ≤ I.n) hB
-    (by
-      rintro u regs ⟨rfl, hu⟩
-      exact ⟨rfl, rfl, by simp, hreg hu⟩)
-    (by
-      rintro u hu regs ⟨rfl, -⟩
-      exact ⟨_, ReachesOut.emit (show writer.instr 9 = _ from rfl) (hreg hu.le)
-        (ReachesOut.refl _), rfl, hreg hu.le, by simp, by omega⟩)
-    [I.n, I.s, I.t, 0, 0] (hreg (Nat.zero_le _)) ⟨by simp, by omega⟩
-  rw [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] at hones
+  have hones := reachesOut_forCode_emit (w := I.encode) (N := I.n)
+    (fun u => [I.n, I.s, I.t, u, 0]) (codeAt_of_prefix ⟨_, rfl⟩)
+    (show writer.instr 9 = _ from rfl) (fun _ => rfl) (fun _ _ => rfl) (fun _ => rfl)
+    (fun hu => hreg hu) (hreg (Nat.zero_le _))
   obtain ⟨regs, hrows, hregs⟩ := reachesOut_rows I hB (i₀ := I.n) le_rfl
   have hchain := (I.reachesOut_headerCode (P := writer) (codeAt_of_prefix ⟨_, rfl⟩) hB
     (rest := [0, 0]) (by simp)).trans (hones.trans (ReachesOut.emit

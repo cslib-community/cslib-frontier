@@ -2054,27 +2054,27 @@ theorem persistentBlackWhitePebblingPrice_pyramid_source {h : ℕ} (v : PyramidV
 /-- **Klawe's theorem (visiting form, arbitrary vertex).** Every non-source vertex `v` of `Π_h`
 has visiting black-white pebbling price `(v.level + 1) / 2 + 2`. -/
 theorem blackWhitePebblingPrice_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.level ≠ 0) :
-    blackWhitePebblingPrice (pyramid h) v = (v.level + 1) / 2 + 2 :=
+    blackWhitePebblingPrice (pyramid h) v = ↑((v.level + 1) / 2 + 2) :=
   blackWhitePebblingPrice_eq (blackWhitePebblable_pyramid v hv)
     fun _ => PyramidVertex.le_of_blackWhitePebblable hv
 
 /-- **Klawe's theorem (persistent form, arbitrary vertex).** Every non-source vertex `v` of `Π_h`
 has persistent black-white pebbling price `v.level / 2 + 3`. -/
 theorem persistentBlackWhitePebblingPrice_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.level ≠ 0) :
-    persistentBlackWhitePebblingPrice (pyramid h) v = v.level / 2 + 3 :=
+    persistentBlackWhitePebblingPrice (pyramid h) v = ↑(v.level / 2 + 3) :=
   persistentBlackWhitePebblingPrice_eq (persistentBlackWhitePebblable_pyramid v hv)
     fun _ => PyramidVertex.le_of_persistentBlackWhitePebblable hv
 
 /-- **Klawe's theorem (visiting form).** The pyramid `Π_h` of height `h ≥ 1` has visiting
 black-white pebbling price `(h + 1) / 2 + 2`. -/
 theorem blackWhitePebblingPrice_pyramid_top {h : ℕ} (hh : h ≠ 0) :
-    blackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = (h + 1) / 2 + 2 :=
+    blackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = ↑((h + 1) / 2 + 2) :=
   blackWhitePebblingPrice_pyramid _ hh
 
 /-- **Klawe's theorem (persistent form).** The pyramid `Π_h` of height `h ≥ 1` has persistent
 black-white pebbling price `h / 2 + 3`. -/
 theorem persistentBlackWhitePebblingPrice_pyramid_top {h : ℕ} (hh : h ≠ 0) :
-    persistentBlackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = h / 2 + 3 :=
+    persistentBlackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = ↑(h / 2 + 3) :=
   persistentBlackWhitePebblingPrice_pyramid _ hh
 
 /-- On every pyramid of positive even height `2 * (m + 1)`, the persistent black-white pebbling
@@ -2086,6 +2086,7 @@ theorem persistentBlackWhitePebblingPrice_pyramid_top_eq_add_one (m : ℕ) :
         (PyramidVertex.top (2 * (m + 1))) + 1 := by
   rw [persistentBlackWhitePebblingPrice_pyramid_top (by omega),
     blackWhitePebblingPrice_pyramid_top (by omega)]
+  norm_cast
   omega
 
 /-- **Black vs. black-white separation on pyramids (visiting form).** For every `h ≥ 1`, twice the
@@ -2094,6 +2095,7 @@ theorem two_mul_blackWhitePebblingPrice_pyramid_top_le {h : ℕ} (hh : h ≠ 0) 
     2 * blackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) ≤
       blackPebblingPrice (pyramid h) (PyramidVertex.top h) + 3 := by
   rw [blackWhitePebblingPrice_pyramid_top hh, blackPebblingPrice_pyramid_top hh]
+  norm_cast
   omega
 
 /-- **Black vs. black-white separation on pyramids (persistent form).** For every `h ≥ 1`, twice
@@ -2102,6 +2104,7 @@ theorem two_mul_persistentBlackWhitePebblingPrice_pyramid_top_le {h : ℕ} (hh :
     2 * persistentBlackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) ≤
       blackPebblingPrice (pyramid h) (PyramidVertex.top h) + 4 := by
   rw [persistentBlackWhitePebblingPrice_pyramid_top hh, blackPebblingPrice_pyramid_top hh]
+  norm_cast
   omega
 
 end Cslib.Pebbling

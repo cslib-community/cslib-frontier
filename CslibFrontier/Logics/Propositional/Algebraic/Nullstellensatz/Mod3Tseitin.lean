@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CNF.Parity
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MonoidAlgebra.Basic
 import Mathlib.Algebra.MonoidAlgebra.Support
@@ -999,9 +998,10 @@ private theorem mod3CutWeight_zero [Fintype V] [DecidableEq V] [Finite E]
 private theorem small_add_single_of_coboundary_lt [Fintype V] [DecidableEq V] [Fintype E]
     {ends : E → Sym2 V} (hV2 : 2 ≤ Fintype.card V) {u : V → ZMod 3} (v : V) (c : ZMod 3)
     (hu : 3 * #(univ.filter fun w => u w ≠ 0) < Fintype.card V)
-    (hcut : #(univ.filter fun e => coboundary ends (u + (Pi.single v c : V → ZMod 3)) e ≠ 0) <
-      Multigraph.minBalancedCut ends) :
+    (hcut : (#(univ.filter fun e => coboundary ends (u + (Pi.single v c : V → ZMod 3)) e ≠ 0) :
+        ℕ∞) < Multigraph.minBalancedCut ends) :
     3 * #(univ.filter fun w => (u + (Pi.single v c : V → ZMod 3)) w ≠ 0) < Fintype.card V := by
+  have : Nonempty V := Fintype.card_pos_iff.1 (by omega)
   have hsupp_sub : (univ.filter fun w => (u + (Pi.single v c : V → ZMod 3)) w ≠ 0) ⊆
       insert v (univ.filter fun w => u w ≠ 0) := by
     intro w hw
@@ -1014,14 +1014,15 @@ private theorem small_add_single_of_coboundary_lt [Fintype V] [DecidableEq V] [F
       #(univ.filter fun w => u w ≠ 0) + 1 :=
     (card_le_card hsupp_sub).trans (card_insert_le _ _)
   exact Multigraph.three_mul_card_lt_of_card_edgeCut_lt
-    ((card_le_card (edgeCut_supp_subset_supp_coboundary ends _)).trans_lt hcut) (by omega)
+    ((Nat.cast_le.2 (card_le_card (edgeCut_supp_subset_supp_coboundary ends _))).trans_lt hcut)
+    (by omega)
 
 private theorem mod3CutWeight_add_incSign [Fintype V] [DecidableEq V] [Fintype E]
     {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected)
     (hV2 : 2 ≤ Fintype.card V) (χ : V → ZMod 3) {ω : L} (hω : ω ^ 2 + ω + 1 = 0)
     (v : V) (β : E → ZMod 3)
-    (hβ : #(univ.filter fun e => β e ≠ 0) < Multigraph.minBalancedCut ends)
-    (hβ' : #(univ.filter fun e => (β + fun e => modQIncSign 3 ends v e) e ≠ 0) <
+    (hβ : (#(univ.filter fun e => β e ≠ 0) : ℕ∞) < Multigraph.minBalancedCut ends)
+    (hβ' : (#(univ.filter fun e => (β + fun e => modQIncSign 3 ends v e) e ≠ 0) : ℕ∞) <
       Multigraph.minBalancedCut ends) :
     mod3CutWeight ends χ ω (β + fun e => modQIncSign 3 ends v e) =
       zPow ω (χ v) * mod3CutWeight ends χ ω β := by
@@ -1086,8 +1087,9 @@ private theorem mod3LinForm_single_mul_sub_eq_zero [Fintype V] [DecidableEq V] [
     {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected)
     (hV2 : 2 ≤ Fintype.card V) (χ : V → ZMod 3) {ω : L} (hω : ω ^ 2 + ω + 1 = 0)
     (v : V) (H : AddMonoidAlgebra L (E → ZMod 3))
-    (hH : ∀ β ∈ H.coeff.support, #(univ.filter fun e => β e ≠ 0) < Multigraph.minBalancedCut ends ∧
-      #(univ.filter fun e => (β + fun e => modQIncSign 3 ends v e) e ≠ 0) <
+    (hH : ∀ β ∈ H.coeff.support,
+      (#(univ.filter fun e => β e ≠ 0) : ℕ∞) < Multigraph.minBalancedCut ends ∧
+      (#(univ.filter fun e => (β + fun e => modQIncSign 3 ends v e) e ≠ 0) : ℕ∞) <
         Multigraph.minBalancedCut ends) :
     mod3LinForm ends χ ω
       ((AddMonoidAlgebra.single (fun e => modQIncSign 3 ends v e) 1 -
@@ -1194,7 +1196,7 @@ private theorem mod3LinForm_vertexClause_mul_eq_zero
     (hV2 : 2 ≤ Fintype.card V) {χ : V → ZMod 3} {ω : L} (hω : ω ^ 2 + ω + 1 = 0)
     (h3L : (3 : L) ≠ 0) {v : V} {b : Multigraph.incidence ends v → ZMod 3}
     (hsum_ne : ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e ≠ χ v)
-    {p : MvPolynomial (E × Fin 2) L} {d : ℕ} (hd_lt : d < Multigraph.minBalancedCut ends)
+    {p : MvPolynomial (E × Fin 2) L} {d : ℕ} (hd_lt : (d : ℕ∞) < Multigraph.minBalancedCut ends)
     (hdi : (Clause.toBoolPoly L (Clause.exclude
         (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
         (mod3Assign fun e =>
@@ -1256,8 +1258,8 @@ private theorem mod3LinForm_vertexClause_mul_eq_zero
         Classical.byContradiction fun h => hinc ((modQIncSign_ne_zero_iff (by omega) ends v e).1 h)
       rw [hz1, zero_add, hz3, add_zero] at he
       exact Or.inr he
-  exact ⟨(card_le_card hsub_a).trans_lt (hcard_union.trans_lt hd_lt),
-    (card_le_card hsub_b).trans_lt (hcard_union.trans_lt hd_lt)⟩
+  exact ⟨(Nat.cast_le.2 ((card_le_card hsub_a).trans hcard_union)).trans_lt hd_lt,
+    (Nat.cast_le.2 ((card_le_card hsub_b).trans hcard_union)).trans_lt hd_lt⟩
 
 /-- **Exact-cut Nullstellensatz degree lower bound for `Mod₃`-Tseitin formulas**: over every field
 `K` with `(3 : K) ≠ 0` (including fixed `𝔽₂ = ZMod 2`), on a connected multigraph with at least `2`
@@ -1273,7 +1275,7 @@ theorem Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree
       ((CNF.mod3TseitinFormula ends χ).toBoolPolys K ++ boolAxioms (E × Fin 2) K) d) :
     Multigraph.minBalancedCut ends ≤ d := by
   by_contra hlt
-  have hd_lt : d < Multigraph.minBalancedCut ends := not_le.1 hlt
+  have hd_lt : (d : ℕ∞) < Multigraph.minBalancedCut ends := not_le.1 hlt
   obtain ⟨L, _, ι, ω, hω, h3L⟩ := exists_cubeRoot_extension K h3
   obtain ⟨P, hP, hdeg⟩ := ns_refutableInDegree_map ι h
   rw [NS.degree_le_iff] at hdeg
@@ -1609,17 +1611,19 @@ theorem CNF.exists_forall_univ_ns_refutableInDegree_le :
     have hnd : n ≤ 36000 * d := by
       by_cases h2 : (2 : K) ≠ 0
       · have hcut := Tseitin.minBalancedCut_le_two_mul_of_ns_refutableInDegree h2 hG
-          (ns_refutableInDegree_selector_left hraw)
-        have : (n : ℝ) ≤ 36000 * d := by cast_linarith
-        exact_mod_cast this
+          (by simpa using hn) (ns_refutableInDegree_selector_left hraw)
+        have hmul : (n : ℕ∞) ≤ 18000 * (2 * (d : ℕ∞)) := he.trans (by gcongr)
+        have hnat : n ≤ 18000 * (2 * d) := by exact_mod_cast hmul
+        omega
       · have h3 : (3 : K) ≠ 0 := by
           intro h3z
           have h2z : (2 : K) = 0 := not_not.1 h2
           exact one_ne_zero (by linear_combination h3z - h2z : (1 : K) = 0)
         have hcut := Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree hG
           (by simpa using hn) h3 (ns_refutableInDegree_selector_right hraw)
-        have : (n : ℝ) ≤ 18000 * d := by cast_linarith
-        have : n ≤ 18000 * d := by exact_mod_cast this
+        have hle : (n : ℕ∞) ≤ ((18000 * d : ℕ) : ℕ∞) := by
+          simpa only [Nat.cast_mul, Nat.cast_ofNat] using he.trans (by gcongr)
+        have : n ≤ 18000 * d := Nat.cast_le.1 hle
         omega
     omega
 

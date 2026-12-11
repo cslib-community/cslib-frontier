@@ -16,6 +16,7 @@ import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
@@ -982,6 +983,22 @@ theorem exists_reedSolomon_close_of_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
   intro B encode parent word
   rw [eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable b reply]
   exact ReedSolomonBasisProof.exists_reedSolomon_close_of_randomCheck _ word
+
+/-- The encoded Reed–Solomon rejection loss is polynomial in the field rank.
+This coarse bound also covers ranks at or below the recursion cutoff. -/
+theorem reedSolomonEncoded_rejectionFactor_le (rank : ℕ) :
+    (880 : ℝ≥0∞) ^ Nat.clog 2 (rank - 5) ≤ (2 * ((rank + 1 : ℕ) : ℝ≥0∞)) ^ 10 := by
+  let depth := Nat.clog 2 (rank - 5)
+  have hdepth : depth ≤ Nat.clog 2 (rank + 1) := Nat.clog_mono_right 2 (by omega)
+  have hpow : 2 ^ depth ≤ 2 * (rank + 1) :=
+    (Nat.pow_le_pow_right Nat.two_pos hdepth).trans
+      (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _))
+  calc
+    (880 : ℝ≥0∞) ^ depth ≤ ((2 : ℝ≥0∞) ^ 10) ^ depth :=
+      pow_le_pow_left' (by norm_num) _
+    _ = ((2 : ℝ≥0∞) ^ depth) ^ 10 := by rw [← pow_mul, ← pow_mul, Nat.mul_comm 10]
+    _ ≤ (2 * ((rank + 1 : ℕ) : ℝ≥0∞)) ^ 10 :=
+      pow_le_pow_left' (by exact_mod_cast hpow) _
 
 /-- With a uniform tape of the verifier's coin budget, rejection in the shifted check bounds
 the relative symbol distance of the multiplied word to the native one-eighth code. The input
