@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 /-!
 # Invertibility and Schur complements for 2×2 block matrices over general rings
@@ -35,6 +36,8 @@ entries themselves are matrices (e.g. in rational circuit evaluations).
   its Schur complement.
 * `Matrix.inv_smul_mul_smul`, `Matrix.inv_smul_mul_smul_of_ne_zero`: rescaling two matrices by the
   same invertible scalar cancels in `(c • A)⁻¹ * (c • B) = A⁻¹ * B`.
+* `Matrix.det_eq_pivot_mul_schur`: top-left pivot Schur-complement determinant factorization on
+  `Fin (n + 1)` over a field.
 
 ## References
 
@@ -114,5 +117,47 @@ theorem inv_smul_mul_smul_of_ne_zero {K : Type*} [Field K] {m : Type*} (A : Matr
     (c • A)⁻¹ * (c • B) = A⁻¹ * B := by
   let : Invertible c := invertibleOfNonzero hc
   exact inv_smul_mul_smul A B (isUnit_iff_ne_zero.mpr hA) c
+
+/-- Top-left pivot Schur-complement determinant factorization for an `(n + 1) × (n + 1)` matrix
+over a field with `A 0 0 ≠ 0`. -/
+theorem det_eq_pivot_mul_schur {K : Type*} [Field K] {n : ℕ}
+    (A : Matrix (Fin (n + 1)) (Fin (n + 1)) K) (h00 : A 0 0 ≠ 0) :
+    A.det = A 0 0 * (Matrix.of fun (a b : Fin n) =>
+      A a.succ b.succ - A a.succ 0 * (A 0 0)⁻¹ * A 0 b.succ).det := by
+  let e : Fin 1 ⊕ Fin n ≃ Fin (n + 1) :=
+    { toFun := Sum.elim (fun _ => 0) Fin.succ
+      invFun := Fin.cases (Sum.inl 0) Sum.inr
+      left_inv := fun x => by
+        cases x with
+        | inl a => exact congrArg Sum.inl (Subsingleton.elim 0 a)
+        | inr b => rfl
+      right_inv := Fin.cases rfl (fun _ => rfl) }
+  let B₁₁ : Matrix (Fin 1) (Fin 1) K := Matrix.of fun _ _ => A 0 0
+  let B₁₂ : Matrix (Fin 1) (Fin n) K := Matrix.of fun _ j => A 0 j.succ
+  let B₂₁ : Matrix (Fin n) (Fin 1) K := Matrix.of fun i _ => A i.succ 0
+  let B₂₂ : Matrix (Fin n) (Fin n) K := Matrix.of fun i j => A i.succ j.succ
+  have hblocks : A.submatrix e e = Matrix.fromBlocks B₁₁ B₁₂ B₂₁ B₂₂ := by
+    ext x y
+    cases x <;> cases y <;> rfl
+  let _ : Invertible B₁₁ :=
+    { invOf := Matrix.of fun _ _ => (A 0 0)⁻¹
+      invOf_mul_self := by
+        ext i j
+        rw [Subsingleton.elim i j]
+        simp only [Matrix.mul_apply, Fin.sum_univ_one, Matrix.of_apply,
+          Matrix.one_apply_eq, B₁₁, inv_mul_cancel₀ h00]
+      mul_invOf_self := by
+        ext i j
+        rw [Subsingleton.elim i j]
+        simp only [Matrix.mul_apply, Fin.sum_univ_one, Matrix.of_apply,
+          Matrix.one_apply_eq, B₁₁, mul_inv_cancel₀ h00] }
+  have hsub : B₂₂ - B₂₁ * ⅟B₁₁ * B₁₂ =
+      Matrix.of fun a b : Fin n => A a.succ b.succ - A a.succ 0 * (A 0 0)⁻¹ * A 0 b.succ := by
+    ext a b
+    simp only [Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_one, Matrix.of_apply, B₂₂, B₂₁, B₁₂]
+    rfl
+  rw [← Matrix.det_submatrix_equiv_self e A, hblocks, Matrix.det_fromBlocks₁₁,
+    Matrix.det_fin_one, hsub]
+  rfl
 
 end Matrix
