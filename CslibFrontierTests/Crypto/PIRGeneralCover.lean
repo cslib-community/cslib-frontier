@@ -10,7 +10,6 @@ import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
 import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
 import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 
 /-! # Checked examples for heterogeneous covering PIR, radius-`r` covers, and interactive bounds -/
 
@@ -111,23 +110,69 @@ example (a : Fin 2 → Fin 3 → Bool) :
       emulateCubeQuery a {0} (fun _ => (1 : Fin 3)) 1 = a 1 := by
   simp
 
-/-! ### 3. General radius-`r` and radius-`2` covering-code PIR (`CGKS §3.3, pp. 9–10`) -/
+/-! ### 3. General radius-`r` and literal CGKS p. 10 radius-`2` covering-code PIR -/
 
-/-- Radius-`2` ball query count on `Fin 5` with side length `3`: `1 + 5·3 + 10·9 = 106`. -/
-example : Fintype.card (RadiusBallQuery (Fin 5) 2 (Fin 3)) = 106 := by
-  rw [card_radiusBallQuery]
+/-- `sliceCubeQuery` fixes coordinates in `T` to singletons and preserves coordinates outside `T`,
+and `answer_cube_eq_sum_sliceCubeQuery` reconstructs subcube answers from those slices. -/
+example (a : Fin 2 → Fin 3 → Bool) :
+    sliceCubeQuery a {0} (fun _ => (1 : Fin 3)) 0 = Pi.single (1 : Fin 3) true ∧
+      sliceCubeQuery a {0} (fun _ => (1 : Fin 3)) 1 = a 1 := by
+  simp
+
+example (σ : Fin 2 → Bool) (x : (Fin 2 → Fin 2) → Bool) (a : Fin 2 → Fin 2 → Bool) :
+    (cube (Fin 2) (Fin 2)).answer σ x a =
+      ∑ δ : ({0} : Finset (Fin 2)) → Fin 2,
+        (∏ l : ({0} : Finset (Fin 2)), a l.val (δ l)) *
+          (cube (Fin 2) (Fin 2)).answer σ x (sliceCubeQuery a {0} δ) :=
+  answer_cube_eq_sum_sliceCubeQuery σ x fun _ _ => rfl
+
+/-- Exact-size-`2` slice query count on `Fin 5` with side length `3`: `C(5, 2) · 3² = 90`. -/
+example : Fintype.card (RadiusSliceQuery (Fin 5) 2 (Fin 3)) = 90 := by
+  rw [card_radiusSliceQuery]
   decide
 
-/-- `{00000, 11111}` covers `Fin 5 → Bool` at radius `2` (achieving `21 122 < 2 ^ 25` bits at
-`n = 2 ^ 25, ℓ = 32`, i.e., CGKS p. 10's displayed `20 800` leading term plus `322` radius-`0`/`1`
-answer bits, and satisfying the coarser `k d ℓ + k d² ℓ² = 51 520` bound), whereas a single
-codeword `{00000}` does not cover `Fin 5 → Bool` at radius `2`. -/
-example : HasScheme (Fin (2 ^ 25)) 2 21122 :=
+/-- Radius-`1` slice cover on `{000, 111}` gives `2 · (3 · ℓ + 3 · ℓ) = 12 · ℓ` bits (`36` at
+`n = 27, ℓ = 3`, saving the `2` codeword bits of `cubeThree`'s `12 · ℓ + 2`). -/
+example : HasScheme (Fin 27) 2 36 := by
+  have hP := hasScheme_of_hammingDist_le (S := Bool) (D := Fin 3) (r := 1) (by decide)
+    (c := fun b _ => b) (by decide) (n := 27) (ℓ := 3) (by decide)
+  simpa using hP
+
+/-- `{00000, 11111}` covers `Fin 5 → Bool` at radius `2` and achieves CGKS p. 10's literal bound
+`20 ℓ² + 10 ℓ` (`20 800` bits at `n = 2 ^ 25, ℓ = 32`, `210 < 243` bits at `n = 243, ℓ = 3`, and
+`0` bits at `n = 0, ℓ = 0`), whereas a single codeword `{00000}` does not cover `Fin 5 → Bool` at
+radius `2`. -/
+example : HasScheme (Fin (2 ^ 25)) 2 20800 :=
   hasScheme_two_radius_two_of_le_pow_five (ℓ := 32) (by decide)
 
-example : HasScheme (Fin (2 ^ 25)) 2 (2 * 5 * 32 + 2 * 5 ^ 2 * 32 ^ 2) :=
-  hasScheme_of_hammingDist_two_sq repetitionFive_covers_two (by decide) (ℓ := 32) (by decide)
-    (by decide)
+example : HasScheme (Fin 243) 2 210 :=
+  hasScheme_two_radius_two_of_le_pow_five (ℓ := 3) (by decide)
+
+example : HasScheme (Fin 0) 2 0 :=
+  hasScheme_two_radius_two_of_le_pow_five (ℓ := 0) (by decide)
+
+/-- Small-dimension boundary instances of `hasScheme_of_hammingDist_two` (`d = 1` and `d = 2` with
+a single server `k = 1`). -/
+example : HasScheme (Fin 3) 1 3 := by
+  have hP := hasScheme_of_hammingDist_two (S := Unit) (D := Fin 1) (by decide)
+    (c := fun _ _ => false) (by decide) (n := 3) (ℓ := 3) (by decide)
+  simpa using hP
+
+example : HasScheme (Fin 9) 1 15 := by
+  have hP := hasScheme_of_hammingDist_two (S := Unit) (D := Fin 2) (by decide)
+    (c := fun _ _ => false) (by decide) (n := 9) (ℓ := 3) (by decide)
+  simpa using hP
+
+/-- Sharpness of `0 < |D|` in `hasScheme_of_hammingDist_two` (`d = 0, k = 1, ℓ = 1, n = 1` gives
+bound `0 < 1`) and `r ≤ |D|` in `hasScheme_of_hammingDist_le` (`d = 2, r = 3, k = 1, ℓ = 3, n = 9`
+gives bound `6 < 9`). -/
+example : ¬ HasScheme (Fin 1) 1 (1 * 0 * 1 + 1 * Nat.choose 0 2 * 1 ^ 2) := by
+  rw [hasScheme_one_iff]
+  decide
+
+example : ¬ HasScheme (Fin 9) 1 (1 * (2 * 3 + Nat.choose 2 3 * 3 ^ 3)) := by
+  rw [hasScheme_one_iff]
+  decide
 
 example : ¬ ∀ w : Fin 5 → Bool, hammingDist (fun _ : Fin 5 => false) w ≤ 2 := by
   decide

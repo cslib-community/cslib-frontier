@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Interactive.StrategyEffect
 public import CslibFrontier.Computability.Interactive.ThreeMove
 public import CslibFrontier.Crypto.Protocols.FAEST.Challenge
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
-public import CslibFrontier.Crypto.Protocols.VOLE.ScalarMulCheck
+public import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
 public import CslibFrontier.Crypto.Protocols.VOLE.World
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -58,7 +58,7 @@ role-local adaptive receiver strategies (`qsMaskedCheckReceiverView_eq_simulate`
 ideal correlation world with trusted uniform setup and fresh masks, using a straight-line
 witness-free simulator whose efficiency is not certified; it introduces no new ZK predicate and
 makes no reset, concurrent-session, VOLE-in-the-head, plain-model, or malicious-verifier ZK claim
-(matching `VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck`). Single-shot independent-weight
+(matching `VOLE.MaskedMulCheck`). Single-shot independent-weight
 soundness (`1 / |F| + (1 - 1 / |F|) * (d / |C|)`) is proved at the value level for
 `qsMaskedCheckValue` (`toOuterMeasure_qsMaskedCheckValue_le`, via
 `toOuterMeasure_qsHomogLinearBatch_le`); unmasked challenge-embedding soundness (`d / |C|`) and
@@ -113,7 +113,7 @@ and Fiat–Shamir multi-round soundness are not formalized here.
   in `src/act/spend.hpp:383` and hashed at `src/uov/circuit.hpp:63–64`), and `H_2^4` (`12`) in
   `src/voleith.hpp:126`. Full VOLEitH ROM extraction beyond the bounded single-repetition step in
   `VOLE.ROExtractor`, and end-to-end ACT protocol security, remain tracked in #7068.
-  (`VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck` instantiate `qsMaskedCheck`,
+  (`VOLE.MaskedMulCheck` instantiates `qsMaskedCheck`,
   `qsMaskedCheckView`, `qsMaskedCheckSimulate`, `qsMaskedCheckReceiverView`, and
   `qsMaskedCheckReceiverSimulate` at `d = 2`.)
 
@@ -1231,7 +1231,8 @@ private theorem uniform_linearBatch_split_le [Fintype F]
 /-- Scalar-batched arbitrary-degree QuickSilver soundness: given `t` degree-`≤ d` multivariate
 constraints `constraints`, scalar challenge `chi ← uniformOfFintype F`, adaptive reply
 `a chi`, and hidden key `c ← uniformOfFintype C` via `ι : C ↪ F`, any false witness passes with
-probability at most `t / |F| + d / |C|`, generalizing `ScalarMulCheck` from `d = 2` to any `d`. -/
+probability at most `t / |F| + d / |C|`, generalizing the `d = 2` scalar-challenge check in
+`VOLE.MulCheck` to any `d`. -/
 theorem toOuterMeasure_qsHomogScalarBatch_le [Fintype F] [DecidableEq F] {C : Type}
     [Fintype C] [Nonempty C] {n t d : ℕ} (ι : C ↪ F)
     (constraints : Fin t → MvPolynomial (Fin n) F)

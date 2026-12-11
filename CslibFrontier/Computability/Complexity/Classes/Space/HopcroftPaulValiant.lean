@@ -126,13 +126,6 @@ attribute [local fun_prop] Descending.budget_diffIndex Descending.budget_getD_di
   Descending.budget_lookup Descending.budget_erase
 
 @[local fun_prop]
-private theorem budget_bitsCons {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {b : α → Bool} {l : α → List Bool} (hb : ComputableInSpace b encIn encBool Bs)
-    (hl : ComputableInSpace l encIn encBits Bs) :
-    ComputableInSpace (fun x => b x :: l x) encIn encBits Bs :=
-  (budget_bitsAppend (hb.of_enc_eq fun _ => rfl) hl).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
 private theorem budget_bitsBne {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {u v : α → List Bool} (hu : ComputableInSpace u encIn encBits Bs)
     (hv : ComputableInSpace v encIn encBits Bs) :

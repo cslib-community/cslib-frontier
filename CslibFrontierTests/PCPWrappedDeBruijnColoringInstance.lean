@@ -256,4 +256,21 @@ private theorem compiled_affine_typed_constraint_degrees :
   rw [hroots] at haddress
   exact ⟨constraint, hrename, haddress, hanswer⟩
 
+-- The eight-root, eighteen-slot setup gives distinct labeling and quotient cutoffs.
+example :
+    let p := wrappedDeBruijnAffineInput [true] 0 1 [] 8 9
+    let fieldSize := Nat.card (AdjoinRoot (polyOfBits (p.modulusTail ++ [true])))
+    p.modulusTail ++ [true] = BinaryField.modulusBits p.modulusTail.length ∧
+      13300 < fieldSize ∧ 8 ≤ fieldSize / 8 ∧ 126 ≤ fieldSize / 8 := by
+  simpa only [wrappedDeBruijnAffineInput, List.length_ofFn, BitString.length_enumList,
+    List.length_cons, List.length_nil, Nat.reduceAdd, Nat.reducePow, Nat.reduceSub,
+    Nat.reduceMul] using
+    (wrappedDeBruijnAffineInput_verifierField [true] 0 1 [] 8 9).2
+
+-- The slopes still have nonzero residues modulo the reducible polynomial X².
+example (i : Fin 18) :
+    AdjoinRoot.mk (polyOfBits [false, false, true])
+      (polyOfBits (wrappedDeBruijnAffineSlot [true] 0 i).scale) ≠ 0 :=
+  mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero [true] [false, false] 0 i (by decide)
+
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
