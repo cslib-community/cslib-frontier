@@ -7,7 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackBaseProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
@@ -24,7 +24,8 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    of caller slot `26 ↦ 13`, out-of-footprint sentinel `2450 ↦ 99` preservation, and exact
    `(q, v)` readbacks.
 3. Native Word-RAM `ExecBounded 14` + `¬Code.ReadsWidth` + `y ≠ x` witness for `bpReadAtProg` via
-   `runNativeBounded realizesBounded_bpReadAt`.
+   `runNativeBounded realizesBounded_bpReadAt`, plus `FallbackBaseProg` (`extractFallback`,
+   `fbOwnerOfProg`, `fbScanProg`) execution on `chainS₅`.
 -/
 
 set_option linter.privateModule false
@@ -263,5 +264,222 @@ theorem bpSys_chain_and_read_native :
   have h := congrArg (fun st : Data r => st.regs (out 0)) heq
   rw [ho0, hxout 0] at h
   exact (by decide : (55 : ℕ) ≠ 0) h
+
+private theorem runBktTicks_idle {bp : BlockPoolState} {b : ℕ}
+    (hact : bp.actCode b = 0) (hq : bp.q b = 0) (hr : bp.r b < 5 * bp.K) (t : ℕ) :
+    (BlockPoolState.runBktTicks b t bp).1 = bp := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    have h1 : bp.bktTickOne b = (bp, none) := by
+      unfold BlockPoolState.bktTickOne BlockPoolState.maybeStartBktJob BlockPoolState.actStepOne
+      rw [ite_eq_right (not_not.mpr hact), ite_eq_right (not_and.mpr fun h => by omega),
+        ite_eq_right (not_and.mpr fun h => by omega), ite_eq_left hact]
+    change (BlockPoolState.runBktTicks b t (bp.bktTickOne b).1).1 = bp
+    rw [h1]
+    exact ih
+
+private theorem runTopCleanTicks_idle {bp : BlockPoolState} (hb : bp.bFull < 2) (t : ℕ) :
+    (BlockPoolState.runTopCleanTicks t bp).1 = bp := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    have h1 : bp.topCleanOne = (bp, none) := by
+      unfold BlockPoolState.topCleanOne
+      rw [ite_eq_left hb]
+    change (BlockPoolState.runTopCleanTicks t bp.topCleanOne.1).1 = bp
+    rw [h1]
+    exact ih
+
+private theorem chainS5_bp3_eq :
+    let bp₀ := BlockPoolState.empty 2 64 2
+    let bp₃ := ((((bp₀.stepAppend 1).1.stepAppend 1).1.stepPopBack 1).1)
+    bp₃.nSide = 1 ∧ bp₃.unresLen = 0 ∧ bp₃.tailOwnerBkt 0 = 1 ∧ bp₃.LiveTail 0 := by
+  let bp₀ := BlockPoolState.empty 2 64 2
+  let bp₁ := (bp₀.stepAppend 1).1
+  let bp₂ := (bp₁.stepAppend 1).1
+  let bp₃ := (bp₂.stepPopBack 1).1
+  have hr₀ : bp₀.rem = 0 ∧ bp₀.bFull = 0 ∧ bp₀.K = 64 ∧ bp₀.blkMeta2 0 = 0 ∧
+      bp₀.head 1 = 0 ∧ bp₀.r 1 = 0 := ⟨by decide, by decide, rfl, rfl, rfl, rfl⟩
+  have hraw₁ : bp₀.rawPostAppend 1 =
+      { bp₀.bindTailSlot 1 0 0 with nSide := 1, r := Function.update bp₀.r 1 1 } := by
+    unfold BlockPoolState.rawPostAppend
+    rw [hr₀.1, hr₀.2.1, hr₀.2.2.1, hr₀.2.2.2.1, hr₀.2.2.2.2.1, hr₀.2.2.2.2.2,
+      ite_eq_left (by decide)]
+    rfl
+  have hbp₁ : bp₁ = bp₀.rawPostAppend 1 := by
+    dsimp only [bp₁]
+    rw [BlockPoolState.stepAppend_eq]
+    exact runBktTicks_idle (by rw [hraw₁]; rfl) (by rw [hraw₁]; rfl)
+      (by rw [hraw₁]; dsimp only; rw [Function.update_self]; decide) 16
+  have hr₁ : bp₁.rem = 1 ∧ bp₁.bFull = 0 ∧ bp₁.K = 64 ∧ bp₁.blkMeta2 0 = 0 ∧
+      bp₁.head 1 = 0 ∧ bp₁.r 1 = 1 ∧ bp₁.nSide = 1 := by
+    rw [hbp₁, hraw₁]
+    exact ⟨by decide, by decide, rfl, rfl, rfl, by dsimp only; rw [Function.update_self], rfl⟩
+  have hraw₂ : bp₁.rawPostAppend 1 =
+      { bp₁.bindTailSlot 1 1 1 with nSide := 2, r := Function.update bp₁.r 1 2 } := by
+    unfold BlockPoolState.rawPostAppend
+    rw [hr₁.1, hr₁.2.1, hr₁.2.2.1, hr₁.2.2.2.1, hr₁.2.2.2.2.1, hr₁.2.2.2.2.2.1,
+      hr₁.2.2.2.2.2.2, ite_eq_left (by decide)]
+  have hbp₂ : bp₂ = bp₁.rawPostAppend 1 := by
+    dsimp only [bp₂]
+    rw [BlockPoolState.stepAppend_eq]
+    exact runBktTicks_idle (by rw [hraw₂, hbp₁, hraw₁]; rfl) (by rw [hraw₂, hbp₁, hraw₁]; rfl)
+      (by rw [hraw₂, hbp₁, hraw₁]; dsimp only; rw [Function.update_self]; decide) 16
+  have hprep : bp₂.prepPopBktBack 1 = (bp₂, none) := by
+    have heq : bp₂.popEndCoord 1 = bp₂.popTopCoord := by
+      rw [hbp₂, hraw₂, hbp₁, hraw₁]
+      unfold BlockPoolState.popEndCoord BlockPoolState.popTopCoord
+      simp only [BlockPoolState.bindTailSlot, Function.update_self]
+      decide
+    unfold BlockPoolState.prepPopBktBack
+    rw [heq, BlockPoolState.swapTailCoords_self]
+  have hcmt : bp₂.commitPopBktBack 1 =
+      { bp₂ with nSide := 1, r := Function.update bp₂.r 1 1 } := by
+    have hrem2 : 0 < bp₂.rem := by rw [hbp₂, hraw₂, hbp₁, hraw₁]; decide
+    unfold BlockPoolState.commitPopBktBack
+    rw [ite_eq_left hrem2, show bp₂.nSide = 2 from by rw [hbp₂, hraw₂],
+      show bp₂.r 1 = 2 from by rw [hbp₂, hraw₂]; dsimp only; rw [Function.update_self]]
+  have hbt : (BlockPoolState.runBktTicks 1 16 (bp₂.commitPopBktBack 1)).1 =
+      bp₂.commitPopBktBack 1 :=
+    runBktTicks_idle (by rw [hcmt, hbp₂, hraw₂, hbp₁, hraw₁]; rfl)
+      (by rw [hcmt, hbp₂, hraw₂, hbp₁, hraw₁]; rfl)
+      (by rw [hcmt, hbp₂, hraw₂, hbp₁, hraw₁]; dsimp only; rw [Function.update_self]; decide) 16
+  have hbf : (bp₂.commitPopBktBack 1).bFull < 2 := by
+    rw [hcmt, hbp₂, hraw₂, hbp₁, hraw₁]
+    decide
+  have hbp₃ : bp₃ = bp₂.commitPopBktBack 1 := by
+    dsimp only [bp₃]
+    rw [BlockPoolState.stepPopBack_eq, hprep]
+    dsimp only
+    rw [hbt]
+    exact runTopCleanTicks_idle hbf 16
+  dsimp only
+  rw [show ((((BlockPoolState.empty 2 64 2).stepAppend 1).1.stepAppend 1).1.stepPopBack 1).1 =
+    bp₃ from rfl, hbp₃, hcmt, hbp₂, hraw₂, hbp₁, hraw₁]
+  refine ⟨rfl, rfl, ?_, 1, by decide, 0, ?_, by dsimp only; rw [Function.update_self]; decide, ?_⟩
+  · simp only [BlockPoolState.bindTailSlot, Function.update_of_ne (by decide : (0 : ℕ) ≠ 1),
+      Function.update_self]
+  · unfold BlockPoolState.actCur
+    rw [ite_eq_left (by rfl)]
+  · dsimp only [bp₀, BlockPoolState.empty]
+    simp only [BlockPoolState.bindTailSlot, Function.update_of_ne (by decide : (0 : ℕ) ≠ 1),
+      Function.update_self]
+
+private theorem chainS5_fallback_facts :
+    let fb := extractFallback testSysL.mp chainS₅.mem
+    fb.Valid ∧ fb.nSide = 1 ∧ fb.fullBlocks = 0 ∧ fb.owner 0 = 1 ∧
+    slotIoPairAt testSysL.io chainS₅.mem 0 = (55, 9) := by
+  obtain ⟨_, _, _, _, hinv₅, _, hbc₃, _, _, _, _, hp50⟩ := bpSys_chain_facts
+  obtain ⟨hns, hunr, htb, hlt_live⟩ := chainS5_bp3_eq
+  have hf_ns : (extractFallback testSysL.mp chainS₅.mem).nSide = 1 :=
+    hinv₅.1.hdr_nSide.trans hns
+  have hf_fb : (extractFallback testSysL.mp chainS₅.mem).fullBlocks = 0 :=
+    hinv₅.1.hdr_unresLen.trans hunr
+  have how0 : (extractFallback testSysL.mp chainS₅.mem).owner 0 = 1 := by
+    have hto := hinv₅.1.tailOwnerBkt 0 hlt_live
+    unfold FallbackState.owner
+    rw [hf_fb, Nat.zero_mul, ite_eq_right (Nat.not_lt_zero 0), Nat.sub_zero]
+    dsimp only [extractFallback]
+    rw [ite_eq_left (by decide), hto, htb]
+  have hp0_eq :
+      ((((BlockPoolState.empty 2 64 2).stepAppend 1).1.stepAppend 1).1.stepPopBack 1).1.toPhys
+        1 0 = 0 := by
+    have hM1 : 1 <
+        ((((BlockPoolState.empty 2 64 2).stepAppend 1).1.stepAppend 1).1.stepPopBack 1).1.M := by
+      rw [hinv₅.1.M_eq]
+      decide
+    have hloc0 : 0 <
+        ((((BlockPoolState.empty 2 64 2).stepAppend 1).1.stepAppend 1).1.stepPopBack 1).1.bktCount
+          1 := by
+      rw [hbc₃]
+      decide
+    have hlt := hinv₅.2.1.core.toPhys_lt hM1 hloc0
+    rw [hns] at hlt
+    omega
+  have hpair0 : slotIoPairAt testSysL.io chainS₅.mem 0 = (55, 9) := by
+    simpa only [BlockPoolSysLayout.bpPairAt, hp0_eq] using hp50
+  refine ⟨{
+    M_ge := by decide
+    K_ge := by decide
+    blocks_le := by
+      rw [hf_ns, hf_fb]
+      decide
+    tail_le := by
+      dsimp only [FallbackState.tailLen]
+      rw [hf_ns, hf_fb]
+      decide
+    blk_lt := fun _ h => by
+      rw [hf_fb] at h
+      exact absurd h (Nat.not_lt_zero _)
+    tail_lt := fun t ht => by
+      dsimp only [FallbackState.tailLen] at ht
+      rw [hf_ns, hf_fb] at ht
+      have ht0 : t = 0 := by omega
+      subst ht0
+      have h0 : (extractFallback testSysL.mp chainS₅.mem).ownerTail 0 = 1 := by
+        simpa only [FallbackState.owner, hf_fb, Nat.zero_mul, Nat.lt_irrefl, ↓reduceIte,
+          Nat.sub_zero] using how0
+      rw [h0]
+      decide }, hf_ns, hf_fb, how0, hpair0⟩
+
+/-- Concrete native `ExecBounded 14` (`¬ReadsWidth`) test for `fbOwnerOfProg` and `fbScanProg`
+on `chainS₅` (`testSysL`), certifying `fbOwnerOfProg = 1`, `fbScanProg = (1, (0, 9))`, `y ≠ x`, and
+out-of-footprint sentinel `chainS₅.mem 2450 = 99`. -/
+example :
+    (Memory.spec 14).clientResult chainS₅ (fbOwnerOfProg (testSysL.mp, 0)) = 1 ∧
+    chainS₅.mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 29 → Fin r)
+      (out : Fin 3 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = chainS₅.mem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src =
+        WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ)) (testSysL, (1, 55)) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbScanProg (testSysL, (1, 55))) (memoryState fr x) + 1)) ∧
+      y.regs (out 0) = 1 ∧ y.regs (out 1) = 0 ∧ y.regs (out 2) = 9 ∧ y ≠ x := by
+  obtain ⟨_, _, hfr₅, hw₅, hinv₅, _, _, _, _, _, _, _⟩ := bpSys_chain_facts
+  obtain ⟨hfb, hf_ns, _, how0, hpair0⟩ := chainS5_fallback_facts
+  have hns_pos : 0 < (extractFallback testSysL.mp chainS₅.mem).nSide := by rw [hf_ns]; decide
+  have hio₅ : testSysL.io.StateInvWithSlack chainS₅.mem
+      (extractFallback testSysL.mp chainS₅.mem).nSide 0 := by
+    rw [hf_ns, ← chainS5_bp3_eq.1]
+    exact hinv₅.2.2
+  have hfo := fbOwnerOfProg_framedTriple valid_testSysL.mp_valid
+    (hfr₅.symm ▸ (inFrontier_testSysL (by decide)).1) hfb (by decide)
+    (by rw [hf_ns]; decide) hns_pos
+  have hsc := fbScanProg_framedTriple (bkt := 1) (qU := 55) valid_testSysL
+    (hfr₅.symm ▸ inFrontier_testSysL (by decide)) hfb (by decide)
+    (by rw [hf_ns]; decide) (by rw [hf_ns]; decide) hio₅
+  have hs₅' : (⟨chainS₅.mem, 2500⟩ : Memory.State) = chainS₅ := Memory.State.ext rfl hfr₅.symm
+  have hvh := hs₅'.symm ▸ hsc.validHistory
+  have hfits : ∀ i, Fits 14
+      (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ)) (testSysL, (1, 55)) i) :=
+    fun i => by fin_cases i <;> decide
+  obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hsrc, hxout, hy, _, hout⟩ :=
+    runNativeBounded realizesBounded_fbScan (w := 14) (fr := 2500) (d := (testSysL, (1, 55)))
+      (xMem := chainS₅.mem) (by decide) hw₅.mem_fits hfits
+      ⟨valid_testSysL, inFrontier_testSysL (by decide)⟩ hvh
+  have hms : memoryState fr x = chainS₅ := Memory.State.ext hxmem (hxfr.trans hfr₅.symm)
+  have hres : (Memory.spec 14).clientResult chainS₅ (fbScanProg (testSysL, (1, 55))) =
+      (1, (0, 9)) := by
+    rcases hsc.post.2 with ⟨_, _, hall⟩ | ⟨hf1, hlt, _, hpair⟩
+    · exact absurd ⟨how0, congrArg Prod.fst hpair0⟩ (hall 0 (by rw [hf_ns]; decide))
+    · have h0 : ((Memory.spec 14).clientResult chainS₅ (fbScanProg (testSysL, (1, 55)))).2.1 =
+          0 := by
+        rw [hf_ns] at hlt
+        omega
+      rw [h0, hpair0] at hpair
+      exact Prod.ext hf1 (Prod.ext h0 (congrArg Prod.snd hpair).symm)
+  have hout' : ∀ i : Fin 3, y.regs (out i) =
+      WordEncoding.encode (α := ℕ × (ℕ × ℕ)) (1, (0, 9)) i := fun i => by
+    have h := hout i
+    rw [hms, hres] at h
+    exact h
+  refine ⟨hfo.post.1.trans how0, bpSys_chain_and_read_native.2.2.2.1,
+    r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hsrc, hy, hout' 0, hout' 1, hout' 2,
+    fun heq => ?_⟩
+  have h := congrArg (fun st : Data r => st.regs (out 0)) heq
+  rw [hout' 0, hxout 0] at h
+  exact (by decide : (1 : ℕ) ≠ 0) h
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool
