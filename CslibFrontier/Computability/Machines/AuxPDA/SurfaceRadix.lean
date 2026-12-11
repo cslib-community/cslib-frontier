@@ -361,7 +361,7 @@ private noncomputable def surfID {input : List Bool} {s : ℕ}
 private theorem surfID_lt {input : List Bool} {s : ℕ}
     (b : BoundedSurfaceCfg k StackSym State' input s) :
     surfID b < surfBound k (Fintype.card State') (Fintype.card StackSym) input.length s :=
-  Cslib.Radix.pack_lt (surfRadix_pos _ _ _ _) (surfRegs_lt_radix b)
+  Cslib.Radix.pack_lt (surfRegs_lt_radix b)
 
 private noncomputable def readSurfReg (B u : ℕ) (r : SurfReg k) : ℕ :=
   Cslib.Radix.component B u r
@@ -370,7 +370,7 @@ private theorem readSurfReg_surfID {input : List Bool} {s : ℕ}
     (b : BoundedSurfaceCfg k StackSym State' input s) (r : SurfReg k) :
     readSurfReg (surfRadix (Fintype.card State') (Fintype.card StackSym) input.length s)
       (surfID b) r = surfRegs b r :=
-  Cslib.Radix.component_pack (surfRadix_pos _ _ _ _) (surfRegs_lt_radix b) r
+  Cslib.Radix.component_pack (surfRegs_lt_radix b) r
 
 private theorem surfID_injective {input : List Bool} {s : ℕ} :
     Function.Injective (surfID (k := k) (StackSym := StackSym) (State' := State')
