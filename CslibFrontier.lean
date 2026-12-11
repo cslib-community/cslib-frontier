@@ -5399,6 +5399,7 @@ public import CslibFrontier.Probability.HashFamily.UniformOffset
 public import CslibFrontier.Crypto.Primitives.Hash.Sponge
 public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchTime
+public import CslibFrontier.Foundations.Analysis.ODE.TransferFunctionDegree
 public import CslibFrontier.Computability.Distributed.ABD.Basic
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.NodeLayout
 public import CslibFrontier.Logics.Propositional.CNF.Moser.Probability
@@ -7287,6 +7288,7 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinExpander
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
 public import CslibFrontier.Computability.WordRAM.Invariance
+public import CslibFrontier.Languages.Electrical.ReactiveOrder
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
