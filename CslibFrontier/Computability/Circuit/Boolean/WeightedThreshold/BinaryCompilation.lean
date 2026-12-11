@@ -18,42 +18,53 @@ import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Binary Full-Basis Compilation of Threshold, Symmetric, and Modular Gates
 
-Original formalization of binary full-basis (`fullInterpretation (k := 2)`) circuit compilations
-for arbitrary real-weight linear threshold gates, symmetric gates, bounded-integer-weight linear
-and exact threshold gates, and unbounded-weight modular threshold/range gates, together with
-unbounded-depth wire-count lower-bound transfers:
+Original formalization of binary full-basis (`fullInterpretation (k := 2)`) circuit-size
+(`complexity`) bounds for arbitrary real-weight linear threshold gates, symmetric gates,
+bounded-integer-weight linear and exact threshold gates, and unbounded-weight modular
+threshold/range gates, together with unbounded-depth total-fan-in (`Circuit.totalFanIn`)
+simulation bounds:
 
 1. **Symmetric, bounded-weight `LTF`/`ETHR`, and arbitrary real-weight `LTF` compilation
    (`complexity_evalSym_lt`, `complexity_evalLTF_lt`, `complexity_evalETHR_lt`,
-   `complexity_ltfEval_lt`, `complexity_ltfEval_le`, `complexity_le_weightedThreshold_wireCount`):**
+   `complexity_ltfEval_lt`, `complexity_ltfEval_le`,
+   `complexity_le_weightedThreshold_totalFanIn`):**
    Pairs classical Wallace/Dadda full-adder column compression with a Shannon multiplexer tree for
    symmetric gates (`< 8 * k` binary gates for `1 ≤ k`) and carry-chain comparators for
    weight-`W` integer threshold gates (`< 8 * f * (Nat.log 2 W + 1)` binary gates for `1 ≤ f`).
-   Combining with `Cslib.SmallWeights.exists_small_real_threshold` ([Muroga1971], Section 9.3.2)
-   compiles every `f`-ary arbitrary real-weight linear threshold function `ltfEval w θ` (`1 ≤ f`)
-   to strictly fewer than `8 * f * (ltfBitWidth f + 1)` binary gates (`O(f^2 log (f + 2))` gates
-   with zero dependence on the magnitudes of `w` and `θ`), and transfers binary circuit lower
-   bounds to wire-count (`Circuit.totalFanIn`) lower bounds on arbitrary unbounded-depth
-   real-weight threshold circuits of bounded gate fan-in `F`.
+   Combining with `Cslib.SmallWeights.exists_small_real_threshold` (which supplies the factorial
+   integer weight bound `(f + 1)!`, after [Muroga1971], Section 9.3.2) bounds every `f`-ary
+   arbitrary real-weight linear threshold function `ltfEval w θ` (`1 ≤ f`) by strictly fewer than
+   `8 * f * (ltfBitWidth f + 1)` binary gates (`O(f^2 log (f + 2))` gates with zero dependence on
+   the magnitudes of `w` and `θ`), and simulates arbitrary unbounded-depth real-weight threshold
+   circuits of bounded gate fan-in `F` with binary size linear in `Circuit.totalFanIn` and
+   `Circuit.size`.
 2. **Unbounded-weight modular threshold (`MOD_{q, ∞}`) and modular range compilation
    (`evalMod`, `evalModRange`, `complexity_mod_le`, `complexity_modRange_le`):**
    Reduces arbitrary integer weights `w : Fin f → ℤ` and threshold `θ : ℤ` to canonical residues in
    `[0, q)` and accumulates `(∑_i w_i x_i - θ) mod q` across `f` carry-safe `⌈log₂ q⌉`-bit modular
-   additions, compiling `evalMod q w θ` in at most `14 * f * Nat.clog 2 q` binary gates and
-   `evalModRange q w θ lo hi` in at most `16 * f * Nat.clog 2 q` binary gates (with zero
-   dependence on the magnitudes of `w` and `θ`).
-3. **Unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` wire-count transfer
-   (`ThresholdModOp`, `thresholdModSignature`, `complexity_le_thresholdMod_wireCount`,
-   `lt_thresholdMod_wireCount_of_lt_complexity`):**
+   additions, proving `B₂` gate-count bounds with explicit constants: at most
+   `14 * f * Nat.clog 2 q` binary gates for `evalMod q w θ` and at most `16 * f * Nat.clog 2 q`
+   binary gates for `evalModRange q w θ lo hi` (with zero dependence on the magnitudes of `w` and
+   `θ`).
+3. **Unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` simulation
+   (`ThresholdModOp`, `thresholdModSignature`, `complexity_le_thresholdMod_totalFanIn`):**
    Simulates unbounded-depth circuits over symmetric, weight-`W` threshold, and modulus-`≤ Q`
-   unbounded-weight modular gates with multiplicative wire overhead
+   unbounded-weight modular gates with multiplicative total-fan-in overhead
    `14 * max (Nat.log 2 W + 1) (Nat.clog 2 Q)`.
+
+The curried computable evaluators `evalLTF` (non-strict `θ ≤ ∑`) and `evalSym` (indexed by a
+finite Hamming-weight table `Fin (k + 1) → Bool`) are defined here rather than reusing
+`Cslib.Circuits.Boolean.IntLTF.eval` (`CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold`,
+which bundles parameters into a structure and carries heavier Turing-machine encoding public
+imports), `Cslib.Circuits.Boolean.IntThreshold.interpretation`
+(`CslibFrontier.Computability.Circuit.Boolean.IntThreshold`, which uses strict inequality
+`bias < ∑`), or `CslibFrontier.Computability.Circuit.Boolean.SymmetricNC1` (which indexes symmetric
+functions by `ℕ → Bool`).
 
 ## Main definitions
 
@@ -86,26 +97,23 @@ unbounded-depth wire-count lower-bound transfers:
   `Cslib.Circuits.Boolean.WeightedThreshold.complexity_evalETHR_lt`: sharp `B₂` gate-count bounds
   for symmetric and bounded-integer-weight linear and exact threshold gates.
 * `Cslib.Circuits.Boolean.WeightedThreshold.complexity_ltfEval_lt`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_ltfEval_le`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_le_of_ltfEval_comp`: sharp `B₂` gate-count
-  bounds for arbitrary real-weight `LTF` gates and `LTF ∘ B₂` compositions.
+  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_ltfEval_le`: sharp `B₂` gate-count bounds
+  for arbitrary real-weight `LTF` gates.
 * `Cslib.Circuits.Boolean.WeightedThreshold.fullInterpretation_simulatesWithCost_weightedThreshold`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_le_weightedThreshold_wireCount`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.lt_weightedThreshold_wireCount_of_lt_complexity`:
-  unbounded-depth real-weight `LTF` simulation and wire-count lower-bound transfer.
+  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_le_weightedThreshold_totalFanIn`:
+  unbounded-depth real-weight `LTF` simulation and total-fan-in compilation bound.
 * `Cslib.Circuits.Boolean.WeightedThreshold.evalMod_eq_evalModRange`,
   `Cslib.Circuits.Boolean.WeightedThreshold.complexity_modRange_le`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_mod_le`: explicit `O(f log q)` `B₂`
-  compilations of `evalModRange` and `evalMod` for arbitrary unbounded integer weights.
+  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_mod_le`: `B₂` gate-count bounds with
+  explicit constants for `evalModRange` and `evalMod` with arbitrary unbounded integer weights.
 * `Cslib.Circuits.Boolean.WeightedThreshold.fullInterpretation_simulatesWithCost_thresholdMod`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_le_thresholdMod_wireCount`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.lt_thresholdMod_wireCount_of_lt_complexity`:
-  unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` wire-count transfer.
+  `Cslib.Circuits.Boolean.WeightedThreshold.complexity_le_thresholdMod_totalFanIn`:
+  unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` simulation and
+  total-fan-in compilation bound.
 
 ## References
 
 * [S. Muroga, *Threshold Logic and Its Applications*, Section 9.3.2][Muroga1971]
-* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
 -/
 
 public section
@@ -813,6 +821,41 @@ private theorem complexity_weightedCmp_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f 
     rintro _ rfl
     exact (funext fun y => congrArg pred (hval y).symm : _ = _) ▸ Set.mem_singleton _
 
+/-- Shifted-sum overflow/range bridge for `w : Fin f → ℤ` with `∀ i, (w i).natAbs ≤ W`:
+either every input has `θ < ∑ i, if y i then w i else 0`, or every input has
+`(∑ i, if y i then w i else 0) < θ`, or there is a shifted natural threshold
+`t < 2 ^ (Nat.log 2 W + 1 + Nat.clog 2 (f + 1))` with `(∑ i, if y i then w i else 0) - θ`
+matching the shifted nonnegative sum minus `t`. -/
+private theorem shifted_threshold_trichotomy {f W : ℕ} (w : Fin f → ℤ)
+    (hw : ∀ i, (w i).natAbs ≤ W) (θ : ℤ) :
+    (∀ y : BitString f, θ < ∑ i : Fin f, if y i then w i else 0) ∨
+    (∀ y : BitString f, (∑ i : Fin f, if y i then w i else 0) < θ) ∨
+    ∃ t : ℕ, t < 2 ^ (Nat.log 2 W + 1 + Nat.clog 2 (f + 1)) ∧
+      ∀ y : BitString f,
+        (∑ i : Fin f, if y i then w i else 0) - θ =
+          ((∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) - t := by
+  set M := Nat.log 2 W + 1 + Nat.clog 2 (f + 1)
+  set T : ℤ := θ + ((∑ i : Fin f, if w i < 0 then (w i).natAbs else 0 : ℕ) : ℤ)
+  by_cases hneg : T < 0
+  · exact Or.inl fun y => by
+      have hsh := shifted_sum_eq w y
+      have hnn : (0 : ℤ) ≤ ((∑ i : Fin f,
+          (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) := Nat.cast_nonneg _
+      linarith
+  · by_cases hbig : ((2 ^ M : ℕ) : ℤ) ≤ T
+    · exact Or.inr (Or.inl fun y => by
+        have hsh := shifted_sum_eq w y
+        have hltZ : ((∑ i : Fin f,
+            (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) <
+            ((2 ^ M : ℕ) : ℤ) := by
+          exact_mod_cast weightedSum_lt_two_pow w hw y
+        linarith)
+    · have hTcast : ((T.toNat : ℕ) : ℤ) = T := Int.toNat_of_nonneg (by omega)
+      refine Or.inr (Or.inr ⟨T.toNat,
+        by exact_mod_cast hTcast.trans_lt (not_le.mp hbig), fun y => ?_⟩)
+      have hsh := shifted_sum_eq w y
+      linarith
+
 /-- **Sharp `B₂` compilation of a bounded-weight integer `LTF` gate (`1 ≤ f`).**
 Every `f`-input (`1 ≤ f`) integer-weight linear threshold function `evalLTF w θ` with
 `∀ i, (w i).natAbs ≤ W` has binary full-basis complexity strictly less than
@@ -821,50 +864,20 @@ theorem complexity_evalLTF_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
     (hw : ∀ i, (w i).natAbs ≤ W) (θ : ℤ) :
     complexity (fullInterpretation (k := 2)) (single (evalLTF w θ)) <
       8 * f * (Nat.log 2 W + 1) := by
-  set B := Nat.log 2 W + 1
-  set M := B + Nat.clog 2 (f + 1)
-  set negSum : ℕ := ∑ i : Fin f, if w i < 0 then (w i).natAbs else 0
-  set T : ℤ := θ + (negSum : ℤ)
-  have hB : 1 ≤ B := Nat.succ_pos _
-  by_cases hT0 : T ≤ 0
-  · have htrue : evalLTF w θ = fun _ => true := funext fun y => by
-      simp only [evalLTF, decide_eq_true_eq]
-      have hsh := shifted_sum_eq w y
-      have hnn : (0 : ℤ) ≤ ((∑ i : Fin f,
-          (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) := Nat.cast_nonneg _
-      linarith
-    exact htrue ▸ complexity_const_lt true (by nlinarith)
-  · by_cases hTbig : 2 ^ M ≤ T.toNat
-    · have hfalse : evalLTF w θ = fun _ => false := funext fun y => by
-        simp only [evalLTF, decide_eq_false_iff_not]
-        have hsh := shifted_sum_eq w y
-        have hltZ : ((∑ i : Fin f,
-            (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) < (2 ^ M : ℕ) := by
-          exact_mod_cast weightedSum_lt_two_pow w hw y
-        have hTcast : ((T.toNat : ℕ) : ℤ) = T := Int.toNat_of_nonneg (by omega)
-        have hbigZ : ((2 ^ M : ℕ) : ℤ) ≤ T := by
-          rw [← hTcast]
-          exact_mod_cast hTbig
-        linarith
-      exact hfalse ▸ complexity_const_lt false (by nlinarith)
-    · have hTlt : T.toNat < 2 ^ M := not_le.mp hTbig
-      have hTcast : ((T.toNat : ℕ) : ℤ) = T := Int.toNat_of_nonneg (by omega)
-      have heq : evalLTF w θ = fun y => decide (T.toNat ≤
-          ∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) := by
-        funext y
-        simp only [evalLTF, decide_eq_decide]
-        have hsh := shifted_sum_eq w y
-        constructor <;> intro h
-        · exact_mod_cast (show ((T.toNat : ℕ) : ℤ) ≤
-              ((∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) by
-            linarith)
-        · have hZ : ((T.toNat : ℕ) : ℤ) ≤
-              ((∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) := by
-            exact_mod_cast h
-          linarith
-      rw [heq]
-      exact complexity_weightedCmp_lt hf w hw (fun m => decide (T.toNat ≤ m))
-        (fun bits {_} hlen hT hbits => synthesis_cmpGe bits T.toNat hT hbits (hlen ▸ hTlt))
+  have hB : 2 ≤ 8 * f * (Nat.log 2 W + 1) := by nlinarith [Nat.succ_pos (Nat.log 2 W)]
+  rcases shifted_threshold_trichotomy w hw θ with hgt | hlt | ⟨t, ht, hdiff⟩
+  · exact (funext fun y => decide_eq_true (hgt y).le : evalLTF w θ = fun _ => true) ▸
+      complexity_const_lt true hB
+  · exact (funext fun y => decide_eq_false (not_le.mpr (hlt y)) : evalLTF w θ = fun _ => false) ▸
+      complexity_const_lt false hB
+  · have heq : evalLTF w θ = fun y => decide (t ≤
+        ∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) := funext fun y => by
+      simp only [evalLTF, decide_eq_decide]
+      have hd := hdiff y
+      omega
+    rw [heq]
+    exact complexity_weightedCmp_lt hf w hw (fun m => decide (t ≤ m))
+      (fun bits {_} hlen hT hbits => synthesis_cmpGe bits t hT hbits (hlen ▸ ht))
 
 /-- **Sharp `B₂` compilation of a bounded-weight integer exact threshold gate (`1 ≤ f`).**
 Every `f`-input (`1 ≤ f`) integer-weight exact threshold function `evalETHR w θ` with
@@ -874,54 +887,21 @@ theorem complexity_evalETHR_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
     (hw : ∀ i, (w i).natAbs ≤ W) (θ : ℤ) :
     complexity (fullInterpretation (k := 2)) (single (evalETHR w θ)) <
       8 * f * (Nat.log 2 W + 1) := by
-  set B := Nat.log 2 W + 1
-  set M := B + Nat.clog 2 (f + 1)
-  set negSum : ℕ := ∑ i : Fin f, if w i < 0 then (w i).natAbs else 0
-  set T : ℤ := θ + (negSum : ℤ)
-  have hB : 1 ≤ B := Nat.succ_pos _
-  by_cases hTrange : T < 0 ∨ 2 ^ M ≤ T.toNat
-  · have hfalse : evalETHR w θ = fun _ => false := by
-      funext y
-      simp only [evalETHR, decide_eq_false_iff_not]
-      have hsh := shifted_sum_eq w y
-      rcases hTrange with hneg | hbig
-      · have hnn : (0 : ℤ) ≤ ((∑ i : Fin f,
-            (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) := Nat.cast_nonneg _
+  rcases shifted_threshold_trichotomy w hw θ with hgt | hlt | ⟨t, ht, hdiff⟩
+  · exact (funext fun y => decide_eq_false (hgt y).ne' : evalETHR w θ = fun _ => false) ▸
+      complexity_const_lt false (by nlinarith [Nat.succ_pos (Nat.log 2 W)])
+  · exact (funext fun y => decide_eq_false (hlt y).ne : evalETHR w θ = fun _ => false) ▸
+      complexity_const_lt false (by nlinarith [Nat.succ_pos (Nat.log 2 W)])
+  · have heq : evalETHR w θ = fun y => decide (
+        (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) = t) :=
+      funext fun y => by
+        have hd := hdiff y
+        simp only [evalETHR, decide_eq_decide]
         omega
-      · have hltZ : ((∑ i : Fin f,
-            (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) < (2 ^ M : ℕ) := by
-          exact_mod_cast weightedSum_lt_two_pow w hw y
-        have hTcast : ((T.toNat : ℕ) : ℤ) = T := Int.toNat_of_nonneg (by
-          by_contra hlt
-          have h0 : T.toNat = 0 := Int.toNat_of_nonpos (not_le.mp hlt).le
-          have hpos : 0 < 2 ^ M := Nat.pos_of_ne_zero (by positivity)
-          omega)
-        have hbigZ : ((2 ^ M : ℕ) : ℤ) ≤ T := by
-          rw [← hTcast]
-          exact_mod_cast hbig
-        omega
-    exact hfalse ▸ complexity_const_lt false (by nlinarith)
-  · have hTnn : 0 ≤ T := by omega
-    have hTlt : T.toNat < 2 ^ M := by omega
-    have hTcast : ((T.toNat : ℕ) : ℤ) = T := Int.toNat_of_nonneg hTnn
-    have heq : evalETHR w θ = fun y => decide (
-        (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) = T.toNat) := by
-      funext y
-      simp only [evalETHR, decide_eq_decide]
-      have hsh := shifted_sum_eq w y
-      constructor <;> intro h
-      · exact_mod_cast (show ((∑ i : Fin f,
-            (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) =
-            ((T.toNat : ℕ) : ℤ) by linarith)
-      · have hZ : ((∑ i : Fin f,
-            (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) =
-            ((T.toNat : ℕ) : ℤ) := by exact_mod_cast h
-        linarith
-    rw [heq]
-    exact complexity_weightedCmp_lt hf w hw (fun m => decide (m = T.toNat))
-      (fun bits {_} hlen hT hbits => synthesis_cmpEq bits T.toNat hT hbits (hlen ▸ hTlt))
+    exact heq ▸ complexity_weightedCmp_lt hf w hw (fun m => decide (m = t))
+      (fun bits {_} hlen hT hbits => synthesis_cmpEq bits t hT hbits (hlen ▸ ht))
 
-/-! ### Part 1: Real-weight `LTF` compilation and unbounded-depth wire-count transfer -/
+/-! ### Part 1: Real-weight `LTF` compilation and unbounded-depth total-fan-in simulation -/
 
 private theorem factorial_succ_le_two_pow_ltfBitWidth (f : ℕ) :
     (f + 1).factorial ≤ 2 ^ ltfBitWidth f := by
@@ -973,23 +953,6 @@ theorem complexity_ltfEval_le {f : ℕ} (w : Fin f → ℝ) (θ : ℝ) :
   rcases Nat.eq_zero_or_pos f with rfl | hf
   · exact (complexity_zero_arity_le _).trans (le_max_left _ _)
   · exact (complexity_ltfEval_lt hf w θ).le.trans (le_max_right _ _)
-
-/-- **Top-gate `(LTF ∘ B₂)` compilation for arbitrary real weights.**
-If `D` computes `k` bottom Boolean wires in size `D.size` and `ltfEval w θ` combines them with
-arbitrary real weights `w : Fin k → ℝ` and threshold `θ : ℝ` to compute `f`, then
-`complexity B2 (single f) ≤ D.size + max 1 (8 * k * (ltfBitWidth k + 1))`. -/
-theorem complexity_le_of_ltfEval_comp {n k : ℕ} {f : BooleanFunction n}
-    (D : Circuit (fullSignature 2 Bool) n k) (w : Fin k → ℝ) (θ : ℝ)
-    (hf : ∀ x, f x = ltfEval w θ (D.eval (fullInterpretation (k := 2)) x)) :
-    complexity (fullInterpretation (k := 2)) (single f) ≤
-      D.size + max 1 (8 * k * (ltfBitWidth k + 1)) := by
-  have heq : single f = (single (ltfEval w θ)) ∘ D.eval B2 := by
-    funext x ⟨i, hi⟩
-    obtain rfl : i = 0 := by omega
-    exact hf x
-  rw [heq]
-  exact (complexity_comp_le (D.eval B2) (single (ltfEval w θ))).trans
-    (Nat.add_le_add (complexity_le_of_computes D fun _ => rfl) (complexity_ltfEval_le w θ))
 
 private theorem ltfBitWidth_mono : Monotone ltfBitWidth := by
   intro a b hab
@@ -1047,7 +1010,7 @@ whose gates have fan-in at most `F` (`c.FanInAtMost F`) compiles to an equivalen
 circuit of size at most `8 * (ltfBitWidth F + 1) * c.totalFanIn + c.size`
 (`= O(c.totalFanIn * F * log (F + 2) + c.size)` binary gates, completely independent of the real
 weights). -/
-theorem complexity_le_weightedThreshold_wireCount {F n m : ℕ}
+theorem complexity_le_weightedThreshold_totalFanIn {F n m : ℕ}
     {f : (Fin n → Bool) → Fin m → Bool} (c : Circuit signature n m) (hF : c.FanInAtMost F)
     (hc : c.Computes interpretation f) :
     complexity (fullInterpretation (k := 2)) f ≤
@@ -1057,26 +1020,6 @@ theorem complexity_le_weightedThreshold_wireCount {F n m : ℕ}
   have hcomp : d.Computes B2 f := fun x => (congrFun hdeval x).trans (hc x)
   have hcost := program_cost_realLtf_le_of_fanInAtMost c.program hF
   exact (complexity_le_of_computes d hcomp).trans (hdsize.trans hcost)
-
-/-- **Unbounded-depth arbitrary real-weight `LTF` wire lower-bound transfer.**
-Any real lower bound `B < complexity B2 (single f)` implies
-`B / (8 * (ltfBitWidth F + 1)) < c.totalFanIn + c.size` for every unbounded-depth arbitrary
-real-weight threshold circuit `c` of maximum gate fan-in `F` computing `f`. -/
-theorem lt_weightedThreshold_wireCount_of_lt_complexity {F n : ℕ} {f : BooleanFunction n}
-    {B : ℝ} (hB : B < (complexity (fullInterpretation (k := 2)) (single f) : ℝ))
-    (c : Circuit signature n 1) (hF : c.FanInAtMost F)
-    (hc : c.Computes interpretation (single f)) :
-    B / (8 * ((ltfBitWidth F : ℝ) + 1)) < (c.totalFanIn : ℝ) + c.size := by
-  have hle : (complexity B2 (single f) : ℝ) ≤
-      8 * ((ltfBitWidth F : ℝ) + 1) * (c.totalFanIn : ℝ) + (c.size : ℝ) := by
-    exact_mod_cast complexity_le_weightedThreshold_wireCount c hF hc
-  have hden : (1 : ℝ) ≤ 8 * ((ltfBitWidth F : ℝ) + 1) := by
-    have hnn : (0 : ℝ) ≤ ltfBitWidth F := Nat.cast_nonneg _
-    linarith
-  have hcs : (c.size : ℝ) ≤ 8 * ((ltfBitWidth F : ℝ) + 1) * (c.size : ℝ) :=
-    le_mul_of_one_le_left (Nat.cast_nonneg _) hden
-  rw [div_lt_iff₀ (by linarith)]
-  nlinarith
 
 /-! ### Part 2: Unbounded-weight modular threshold (`MOD_{q, ∞}`) and modular range compilation -/
 
@@ -1210,50 +1153,33 @@ private theorem synthesis_addGatedConst {n : ℕ} :
     have hdiv : c / 2 < 2 ^ rest.length := by
       simp only [List.length_cons, pow_succ] at hc
       omega
-    rcases (by omega : c % 2 = 0 ∨ c % 2 = 1) with h0 | h1
-    · let sm : BFun n := fun x => xor (a x) (cin x)
-      let cy : BFun n := fun x => a x && cin x
-      have hstep : Synthesis B2 s ({sm} ∪ {cy}) 2 :=
-        (full_bin_mem ha hcin xor).union (full_bin_mem ha hcin and)
-      obtain ⟨out', cout, hlen', hval', hsyn'⟩ :=
-        synthesis_addGatedConst rest (c / 2) u cy (s := s ∪ ({sm} ∪ {cy}))
-          (fun g hg => Set.mem_union_left _ (hrest hg))
-          (Set.mem_union_left _ hu)
-          (Set.mem_union_right _ (Set.mem_union_right _ rfl)) hdiv
-      refine ⟨sm :: out', cout, by simp only [List.length_cons, hlen'], fun x => ?_, ?_⟩
-      · have hha := ha_spec (a x) (cin x)
-        have hv := hval' x
-        have hc_split : (if u x then c else 0) = 2 * (if u x then c / 2 else 0) := by
-          cases u x
-          · simp only [Bool.false_eq_true, ↓reduceIte, mul_zero]
-          · simp only [↓reduceIte]
-            omega
-        simp only [bitsListVal, List.length_cons, pow_succ]
-        change b2n (sm x) + 2 * b2n (cy x) = b2n (a x) + b2n (cin x) at hha
-        linarith
-      · refine (hstep.comp hsyn').mono Set.Subset.rfl (step_out_subset sm cy cout out')
-          (by simp only [List.length_cons]; omega)
-    · let sm : BFun n := fun x => faSum (a x) (u x) (cin x)
-      let cy : BFun n := fun x => faCarry (a x) (u x) (cin x)
-      have hstep : Synthesis B2 s ({sm} ∪ {cy}) 5 := synthesis_fullAdder ha hu hcin
-      obtain ⟨out', cout, hlen', hval', hsyn'⟩ :=
-        synthesis_addGatedConst rest (c / 2) u cy (s := s ∪ ({sm} ∪ {cy}))
-          (fun g hg => Set.mem_union_left _ (hrest hg))
-          (Set.mem_union_left _ hu)
-          (Set.mem_union_right _ (Set.mem_union_right _ rfl)) hdiv
-      refine ⟨sm :: out', cout, by simp only [List.length_cons, hlen'], fun x => ?_, ?_⟩
-      · have hfa := fa_spec (a x) (u x) (cin x)
-        have hv := hval' x
-        have hc_split : (if u x then c else 0) = b2n (u x) + 2 * (if u x then c / 2 else 0) := by
-          cases u x
-          · simp only [b2n, Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero]
-          · simp only [b2n, ↓reduceIte]
-            omega
-        simp only [bitsListVal, List.length_cons, pow_succ]
-        change b2n (sm x) + 2 * b2n (cy x) = b2n (a x) + b2n (u x) + b2n (cin x) at hfa
-        linarith
-      · refine (hstep.comp hsyn').mono Set.Subset.rfl (step_out_subset sm cy cout out')
-          (by simp only [List.length_cons]; omega)
+    obtain ⟨sm, cy, hbit, hstep⟩ : ∃ (sm cy : BFun n),
+        (∀ x, b2n (sm x) + 2 * b2n (cy x) =
+          b2n (a x) + (if u x then c % 2 else 0) + b2n (cin x)) ∧
+        Synthesis B2 s ({sm} ∪ {cy}) 5 := by
+      rcases (by omega : c % 2 = 0 ∨ c % 2 = 1) with h0 | h1
+      · refine ⟨fun x => xor (a x) (cin x), fun x => a x && cin x, fun x => ?_,
+          ((full_bin_mem ha hcin xor).union (full_bin_mem ha hcin and)).mono
+            Set.Subset.rfl Set.Subset.rfl (by omega)⟩
+        simpa only [h0, ite_self, add_zero] using ha_spec (a x) (cin x)
+      · refine ⟨fun x => faSum (a x) (u x) (cin x), fun x => faCarry (a x) (u x) (cin x),
+          fun x => ?_, synthesis_fullAdder ha hu hcin⟩
+        rw [h1]
+        exact fa_spec (a x) (u x) (cin x)
+    obtain ⟨out', cout, hlen', hval', hsyn'⟩ :=
+      synthesis_addGatedConst rest (c / 2) u cy (s := s ∪ ({sm} ∪ {cy}))
+        (fun g hg => Set.mem_union_left _ (hrest hg))
+        (Set.mem_union_left _ hu)
+        (Set.mem_union_right _ (Set.mem_union_right _ rfl)) hdiv
+    refine ⟨sm :: out', cout, by simp only [List.length_cons, hlen'], fun x => ?_,
+      (hstep.comp hsyn').mono Set.Subset.rfl (step_out_subset sm cy cout out')
+        (by simp only [List.length_cons]; omega)⟩
+    have hc_split : (if u x then c else 0) =
+        (if u x then c % 2 else 0) + 2 * (if u x then c / 2 else 0) := by
+      cases u x <;> simp only [Bool.false_eq_true, ↓reduceIte]
+      omega
+    simp only [bitsListVal, List.length_cons, pow_succ]
+    linarith [hbit x, hval' x]
 
 /-- Add a fixed constant `k < 2 ^ L.length` plus `b2n (cin x)` to `L` in `2 * L.length` binary
 gates, producing `out` (`out.length = L.length`) and carry `cout`. -/
@@ -1718,7 +1644,7 @@ compilation.**
 Every unbounded-depth circuit `c` over `thresholdModSignature W Q` compiles to an equivalent
 binary full-basis circuit of size at most
 `14 * thresholdModScale W Q * c.totalFanIn + c.size`. -/
-theorem complexity_le_thresholdMod_wireCount {W Q n m : ℕ}
+theorem complexity_le_thresholdMod_totalFanIn {W Q n m : ℕ}
     {f : (Fin n → Bool) → Fin m → Bool} (c : Circuit (thresholdModSignature W Q) n m)
     (hc : c.Computes (thresholdModInterpretation W Q) f) :
     complexity (fullInterpretation (k := 2)) f ≤
@@ -1731,47 +1657,14 @@ theorem complexity_le_thresholdMod_wireCount {W Q n m : ℕ}
     program_cost_linear c.program (14 * thresholdModScale W Q)
   exact (complexity_le_of_computes d hcomp).trans (hcost ▸ hdsize)
 
-/-- **Unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` wire lower-bound
-transfer.**
-For all `W, Q : ℕ`, any real lower bound `B < complexity B2 (single f)` implies
-`B / (14 * thresholdModScale W Q) < c.totalFanIn + c.size` on every unbounded-depth circuit `c`
-over `thresholdModSignature W Q` computing `f`. -/
-theorem lt_thresholdMod_wireCount_of_lt_complexity {W Q n : ℕ} {f : BooleanFunction n} {B : ℝ}
-    (hB : B < (complexity (fullInterpretation (k := 2)) (single f) : ℝ))
-    (c : Circuit (thresholdModSignature W Q) n 1)
-    (hc : c.Computes (thresholdModInterpretation W Q) (single f)) :
-    B / (14 * (thresholdModScale W Q : ℝ)) < (c.totalFanIn : ℝ) + c.size := by
-  have hle : (complexity B2 (single f) : ℝ) ≤
-      14 * (thresholdModScale W Q : ℝ) * (c.totalFanIn : ℝ) + (c.size : ℝ) := by
-    exact_mod_cast complexity_le_thresholdMod_wireCount c hc
-  have hΛ_nat : 1 ≤ thresholdModScale W Q :=
-    Nat.succ_le_of_lt (lt_of_lt_of_le (Nat.succ_pos (Nat.log 2 W)) (le_max_left _ _))
-  have hΛ : (1 : ℝ) ≤ (thresholdModScale W Q : ℝ) := by exact_mod_cast hΛ_nat
-  have hden : (1 : ℝ) ≤ 14 * (thresholdModScale W Q : ℝ) := by linarith
-  have hcs : (c.size : ℝ) ≤ 14 * (thresholdModScale W Q : ℝ) * (c.size : ℝ) :=
-    le_mul_of_one_le_left (Nat.cast_nonneg _) hden
-  rw [div_lt_iff₀ (by linarith)]
-  nlinarith
-
-/-! ### Non-vacuity and boundary witnesses -/
-
-private example :
-    complexity (fullInterpretation (k := 2))
-      (single (ltfEval (![(1 : ℝ), 2, -3]) (1 : ℝ))) < 8 * 3 * (ltfBitWidth 3 + 1) :=
-  complexity_ltfEval_lt (by decide : 1 ≤ 3) (![(1 : ℝ), 2, -3]) (1 : ℝ)
-
-private example :
-    complexity (fullInterpretation (k := 2))
-      (single (evalMod 5 (![(7 : ℤ), -11, 13]) (3 : ℤ))) ≤ 14 * 3 * Nat.clog 2 5 :=
-  complexity_mod_le (by decide : 1 ≤ 3) (by decide : 2 ≤ 5) (![(7 : ℤ), -11, 13]) (3 : ℤ)
-
-private example :
-    complexity (fullInterpretation (k := 2))
-      (single (evalModRange 5 (![(7 : ℤ), -11, 13]) (3 : ℤ) 1 4)) ≤ 16 * 3 * Nat.clog 2 5 :=
-  complexity_modRange_le (by decide : 1 ≤ 3) (by decide : 2 ≤ 5) (![(7 : ℤ), -11, 13]) (3 : ℤ) 1 4
+/-! ### Boundary evaluation witnesses -/
 
 private example :
     evalMod 5 (![(7 : ℤ), -11, 13]) (3 : ℤ) (![true, false, true]) = false := by
+  decide
+
+private example :
+    evalModRange 5 (![(7 : ℤ), -11, 13]) (3 : ℤ) 1 4 (![false, true, false]) = true := by
   decide
 
 end Cslib.Circuits.Boolean.WeightedThreshold
