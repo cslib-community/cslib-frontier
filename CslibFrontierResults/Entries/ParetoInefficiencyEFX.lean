@@ -25,8 +25,13 @@ register_result "mahabadi-ramakrishnan-tarnawski-positive-efx" where
     PositiveCounterexample.values_pos,
     PositiveCounterexample.not_isEFX_and_isParetoOptimal
   ]
-  scope := "The exact four-agent, eight-good integer valuation table. The exclusion uses     complete bundle allocations and the all-goods removal condition, which coincides with     positive-good removal on this table."
-  reviewNote := "Original submission PDF and certificate coverage checked in the independent     source review at     https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091.     The topic PR retains that shared model and certificate. Exact-head review is pending."
+  scope := "The exact four-agent, eight-good integer valuation table. The exclusion uses \
+    complete bundle allocations and the all-goods removal condition, which coincides with \
+    positive-good removal on this table."
+  reviewNote := "Original submission PDF and certificate coverage checked in the independent \
+    source review at \
+    https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091. The \
+    topic PR retains that shared model and certificate. Exact-head review is pending."
 
 register_result "mahabadi-ramakrishnan-tarnawski-approximate-efx" where
   title := "Pareto inefficiency of approximate EFX above two thirds"
@@ -39,5 +44,11 @@ register_result "mahabadi-ramakrishnan-tarnawski-approximate-efx" where
     ApproximateCounterexample.not_isApproximateEFX_and_isParetoOptimal,
     ApproximateCounterexample.exists_counterexample
   ]
-  scope := "Positive natural item values with four agents and nine goods. The parameterized     theorem covers every integer K at least six and every real factor above 2/3 + 1/K.     The existential statement includes all factors in the source range (2/3, 1] and     extends the same inequality to larger real factors."
-  reviewNote := "Original submission PDF and certificate coverage checked in the independent     source review at     https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091.     The topic PR retains that shared model and certificate. Exact-head review is pending."
+  scope := "Positive natural item values with four agents and nine goods. The parameterized \
+    theorem covers every integer K at least six and every real factor above 2/3 + 1/K. The \
+    existential statement includes all factors in the source range (2/3, 1] and extends the \
+    same inequality to larger real factors."
+  reviewNote := "Original submission PDF and certificate coverage checked in the independent \
+    source review at \
+    https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091. The \
+    topic PR retains that shared model and certificate. Exact-head review is pending."
