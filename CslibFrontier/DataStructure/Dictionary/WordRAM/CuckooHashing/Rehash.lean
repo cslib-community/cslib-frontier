@@ -28,7 +28,7 @@ Word RAM, building on the layout, lookup, and bounded displacement primitives in
 When `evictLoopCode` reaches the displacement cap `maxEvictions n_max` during a new-key insertion,
 `rehashLoopCode` repeatedly resamples both hash blocks via `resampleAtBaseCode`, clears `T₁` and
 `T₂`, and replays `insKeys` in insertion order until all stored keys settle. By
-`loopExitPMF_map_eq_uniformOfFinset`, the resulting exit seed is distributed uniformly over
+`loopExit_map_eq_uniformOfFinset`, the resulting exit seed is distributed uniformly over
 `survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks`.
 
 ## Main definitions
@@ -549,7 +549,7 @@ private theorem rehashDetTail_execWithin {w base c_exp n_max U V : ℕ}
       ExecWithin w (.seq clearTablesCode (.seq (replayLoopCode c_exp n_max) syncRehashCondCode))
         z1 y (clearTablesSteps n_max + replayLoopSteps c_exp n_max U + 4) ∧
       extractSeed (hashBase base) c_exp n_max U (tableBits n_max) y.mem = θ₁ ∧
-      LoopStateInv (.lt 18 17)
+      LoopStateInv (Cond.lt 18 17 : Cond 19).Holds
         (RehashLoopInv w base c_exp n_max U V ks s x₀)
         (RehashLoopPost w base c_exp n_max U V ks s x₀) y ∧
       (¬(Cond.lt 18 17 : Cond 19).Holds y ↔
@@ -637,7 +637,7 @@ private theorem rehashAttemptCode_execCodeDist {w base c_exp n_max U V : ℕ}
       μ_att.map (fun y => extractSeed (hashBase base) c_exp n_max U (tableBits n_max) y.mem) =
         seedLaw c_exp n_max U (tableBits n_max) ∧
       (∀ y ∈ μ_att.support,
-        LoopStateInv (.lt 18 17)
+        LoopStateInv (Cond.lt 18 17 : Cond 19).Holds
           (RehashLoopInv w base c_exp n_max U V ks s x₀)
           (RehashLoopPost w base c_exp n_max U V ks s x₀) y ∧
         (¬(Cond.lt 18 17 : Cond 19).Holds y ↔
@@ -759,12 +759,11 @@ theorem rehashLoopCode_execCodeDist {w base c_exp n_max U V : ℕ}
       2 * ((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) := by
     rw [ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl (by norm_num)),
       two_mul, add_mul, ← mul_add, ENNReal.add_halves 1, mul_one]
-  refine ⟨loopExitPMF (.lt 18 17) μ_body s1, hE,
+  refine ⟨loopExit (Cond.lt 18 17 : Cond 19).Holds μ_body s1, hE,
     ((ExecCodeDist.of_exec he_sync).seq_pure hloop).mono ?_,
-    loopExitPMF_map_eq_uniformOfFinset hE hp_pos hp_top
-      (fun z hz _ => h_supp z hz) (fun z hz _ => h_half z hz) (fun z hz _ => h_law z hz)
-      hs1_inv hs1_cond,
-    fun y hy => (mem_support_loopExitPMF hp_pos hp_top
+    loopExit_map_eq_uniformOfFinset hE
+      (fun z hz _ => h_supp z hz) (fun z hz _ => h_law z hz) hs1_inv hs1_cond,
+    fun y hy => (mem_support_loopExit hp_pos
       (fun z hz _ y hy => (h_supp z hz y hy).1) (fun z hz _ => h_half z hz)
       (Or.inl ⟨hs1_cond, hs1_inv⟩) hy).1.2⟩
   calc (4 : ℝ≥0∞) + (((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) / (1 / 2) + 2)

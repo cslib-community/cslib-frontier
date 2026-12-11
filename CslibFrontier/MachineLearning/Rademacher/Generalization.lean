@@ -15,7 +15,6 @@ import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Rademacher generalization bounds
@@ -421,18 +420,21 @@ theorem empiricalRademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ}
   linarith [hS.1 f hf, hS.2]
 
 /-- **Generalization bound for a finite class** with values in `[0, 1]`, through Massart's
-lemma: the probability that some `f ∈ F` has
+lemma: for `m > 0` draws from `D`, the probability that some `f ∈ F` has
 `E_D f > Ê_S f + 2 √(2 log |F| / m) + √(log (1 / δ) / (2 m))` is at most `δ`
-[MohriRostamizadehTalwalkar2018, Theorem 3.3 and Theorem 3.7]. This illustrates the method;
-Hoeffding's inequality with a union bound gives the sharper `√(log (|F| / δ) / (2 m))`. -/
+[MohriRostamizadehTalwalkar2018, Theorem 3.3 and Theorem 3.7]. When `F = ∅`, the existential bad
+event is empty (probability `0 ≤ δ`) independently of the numerical threshold. This illustrates the
+method; Hoeffding's inequality with a union bound gives the sharper `√(log (|F| / δ) / (2 m))`. -/
 theorem rademacher_generalization_bound_of_finset (D : PMF Z) {m : ℕ} (hm : 0 < m)
     {F : Finset (Z → ℝ)} (hF : ∀ f ∈ F, ∀ z, f z ∈ Set.Icc 0 1) {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * √(2 * Real.log F.card / m) +
         √(Real.log (1 / δ) / (2 * m)) < ∑ z, (D z).toReal * f z}).toReal ≤ δ := by
+  rcases F.eq_empty_or_nonempty with rfl | hFne
+  · simp [hδ.le]
   have hR : rademacherComplexity D (F : Set (Z → ℝ)) m ≤ √(2 * Real.log F.card / m) := by
-    simpa only [one_mul] using rademacherComplexity_le_of_finset D zero_le_one
-      (fun f hf z => abs_le.2 ⟨by linarith [(hF f hf z).1], (hF f hf z).2⟩) m
+    simpa only [one_mul] using rademacherComplexity_le_of_finset D hFne zero_le_one
+      (fun f hf z => abs_le.2 ⟨by linarith [(hF f hf z).1], (hF f hf z).2⟩) hm
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_generalization_bound D hm zero_lt_one (F := (F : Set (Z → ℝ))) hF hδ)
   rintro S ⟨f, hf, hlt⟩

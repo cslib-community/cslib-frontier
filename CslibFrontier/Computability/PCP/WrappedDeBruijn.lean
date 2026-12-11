@@ -180,6 +180,13 @@ elements than the positive vertex count. A zero count returns the code zero. -/
 def wrappedDeBruijnTargetCode (vertices : ℕ) : ℕ :=
   leastIrreducibleCode (4 * vertices) (Nat.log 2 vertices + 1)
 
+private theorem polyOfCode_wrappedDeBruijnTargetCode {vertices : ℕ} (hv : vertices ≠ 0) :
+    polyOfCode (wrappedDeBruijnTargetCode vertices) =
+      leastIrreducible (Nat.log 2 vertices + 1) := by
+  let d := Nat.log 2 vertices + 1
+  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by nat_log
+  exact polyOfCode_leastIrreducibleCode (Nat.succ_ne_zero _) hbound
+
 /-- The target field has degree one more than the floor binary logarithm of the vertex count.
 In particular, for a full clock and packed width `n`, a vertex count of `2 ^ n` gives a field of
 degree `n + 1` with exactly twice as many elements. -/
@@ -190,9 +197,8 @@ theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
       vertices < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * vertices := by
   let d := Nat.log 2 vertices + 1
   have hd : d ≠ 0 := Nat.succ_ne_zero _
-  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by nat_log
   have hcode : polyOfCode (wrappedDeBruijnTargetCode vertices) = leastIrreducible d :=
-    polyOfCode_leastIrreducibleCode hd hbound
+    polyOfCode_wrappedDeBruijnTargetCode hv
   have hcard : Nat.card (AdjoinRoot (leastIrreducible d)) = 2 ^ d := by
     change Nat.card (BinaryField d) = _
     rw [Nat.card_eq_fintype_card, BinaryField.card hd]
@@ -259,6 +265,36 @@ theorem wrappedDeBruijnVerifierModulusTail_spec {queries degree points : ℕ}
     rw [h, polyOfCode_zero]
   obtain ⟨_, hpoly, hdegree⟩ := bits_dropLast_polyOfCode_spec hcode
   exact ⟨hpoly, hsize.trans_eq (hcard.trans (congrArg (2 ^ ·) hdegree.symm))⟩
+
+/-- Restoring the monic bit gives the least-code irreducible modulus word at the
+selected width. -/
+theorem wrappedDeBruijnVerifierModulusTail_canonical {queries degree points : ℕ}
+    (hpoints : 1 < points) :
+    let tail := wrappedDeBruijnVerifierModulusTail queries degree points
+    tail ++ [true] = (leastIrreducibleCode (2 ^ (tail.length + 1)) tail.length).bits := by
+  intro tail
+  let threshold := 100 * (queries * degree + 1) * (points - 1)
+  let code := wrappedDeBruijnTargetCode threshold
+  let d := Nat.log 2 threshold + 1
+  have hthreshold : threshold ≠ 0 :=
+    Nat.mul_ne_zero (Nat.mul_ne_zero (by decide) (Nat.succ_ne_zero _)) (by omega)
+  have hd : d ≠ 0 := Nat.succ_ne_zero _
+  have hpoly : polyOfCode code = leastIrreducible d :=
+    polyOfCode_wrappedDeBruijnTargetCode hthreshold
+  have hcode : code ≠ 0 := by
+    intro h
+    exact (irreducible_leastIrreducible d).ne_zero
+      (hpoly.symm.trans (h.symm ▸ polyOfCode_zero))
+  obtain ⟨hbits, _, hwidth⟩ := bits_dropLast_polyOfCode_spec hcode
+  have hlen : tail.length = d := by
+    change code.bits.dropLast.length = d
+    rw [hwidth, hpoly, natDegree_leastIrreducible hd]
+  have hcanon : code = leastIrreducibleCode (2 ^ (d + 1)) d :=
+    polyOfCode_injective (hpoly.trans (polyOfCode_leastIrreducibleCode hd le_rfl).symm)
+  calc
+    tail ++ [true] = code.bits := hbits.symm
+    _ = (leastIrreducibleCode (2 ^ (d + 1)) d).bits := congrArg Nat.bits hcanon
+    _ = (leastIrreducibleCode (2 ^ (tail.length + 1)) tail.length).bits := by rw [hlen]
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The verifier modulus code is polynomial-time in all three unary parameters. -/

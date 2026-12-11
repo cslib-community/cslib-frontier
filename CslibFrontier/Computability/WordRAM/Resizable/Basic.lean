@@ -606,6 +606,37 @@ inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RDa
   | mono {c : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {P Q : RData r → Prop} :
       RDemonicExec w L_peak c x T₁ P → T₁ ≤ T₂ → (∀ y, P y → Q y) → RDemonicExec w L_peak c x T₂ Q
 
+/-- Every `evalResizable` step leaves the hardware word frontier unchanged. -/
+theorem evalResizable_frontier_eq {w : ℕ} {o : Op B r} {x y : RData r}
+    (he : evalResizable w o x = some y) : y.frontier = x.frontier := by
+  cases o with
+  | const _ _ => exact (put_eq_some_iff.mp he).2 ▸ rfl
+  | copy _ _ => exact (Option.some.inj he).symm ▸ rfl
+  | alu _ _ _ =>
+    obtain ⟨_, _, hput⟩ := Option.bind_eq_some_iff.mp he
+    exact (put_eq_some_iff.mp hput).2 ▸ rfl
+  | load _ _ | store _ _ =>
+    exact (Option.some.inj (Option.ite_none_right_eq_some.mp he).2).symm ▸ rfl
+
+/-- Every `RDemonicExec w L_peak c x n P` witnesses at least one reachable post-state `y`
+satisfying `P y` and `y.frontier ≤ L_peak`. -/
+theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} {x : RData r}
+    {P : RData r → Prop} (h : RDemonicExec w L_peak c x n P) :
+    ∃ y, P y ∧ y.frontier ≤ L_peak := by
+  induction h with
+  | op hL he hp => exact ⟨_, hp, (evalResizable_frontier_eq he).trans_le hL⟩
+  | @grow dst x P hL _ hp =>
+    exact ⟨_, hp (fun a => if a < x.frontier then x.mem a else 0)
+      ⟨fun _ ha => by simp [ha], fun _ hlo _ => by simp [Nat.not_lt.mpr hlo, fits_zero],
+        fun _ hge => by simp [Nat.not_lt.mpr (Nat.le_of_succ_le hge)]⟩, hL⟩
+  | shrink hL _ hp => exact ⟨_, hp, Nat.sub_le _ _ |>.trans hL⟩
+  | rand hL _ hp => exact ⟨_, hp 0 (Nat.zero_le _), hL⟩
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    exact ih₁.elim fun y₁ h => ih₂ y₁ h.1
+  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
+  | skip hL hp | loop_exit hL _ hp | loopUntil_exit hL _ hp => exact ⟨_, hp, hL⟩
+  | mono _ _ hPQ ih => exact ih.imp fun y h => ⟨hPQ y h.1, h.2⟩
+
 namespace RDemonicExec
 
 variable {w L_peak : ℕ} {x : RData r}
