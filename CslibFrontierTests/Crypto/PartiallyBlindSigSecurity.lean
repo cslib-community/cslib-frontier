@@ -125,6 +125,41 @@ def probeMachine : MultiTapePTM 0 Bool Bool Bool where
       (fun _ => none) (fun _ => 0)
     else .query bit true
 
+-- External transparency checks: `pbsForkPass`, `pbsForkRun`, `pbsForkStep`, `pbsForkFinish`,
+-- `pbsTranscriptWords`, `pbsSampledTranscript`, and `pbsSampledSimulate` unfold definitionally
+-- through ordinary public imports (no `import all`).
+example (input : PbsForkPassInput) :
+    schnorrGroups.pbsForkPass probeMachine 2 0 0 0 d23 input =
+      schnorrGroups.pbsForkFinish d23 input.publicKey input.banks.answers <$>
+        pbsForkRun probeMachine 2 0 0 0 input :=
+  rfl
+
+example (input : PbsForkPassInput) :
+    pbsForkRun probeMachine 2 0 0 0 input =
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          (fun request state => pure (pbsForkStep input.banks request state)))
+        (savedWordReplay probeMachine (fun op word => ProbOracleComp.query (op, word)) 2 0 0 0
+          (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩ :=
+  rfl
+
+example (banks : PbsForkBanks) (msg : List Bool) :
+    (pbsForkStep banks (false, msg) ⟨[], [], 0, 0⟩).2.used = 1 ∧
+      (pbsForkStep banks (false, msg) ⟨[], [], 0, 0⟩).2.log = [msg] :=
+  ⟨rfl, rfl⟩
+
+example (n w : ℕ) (pkz : List Bool) :
+    schnorrGroups.pbsSampledTranscript n d23 pkz w = (do
+      let sc ← schnorrGroups.pbsSampleSignerCoins n d23
+      let eps ← BitString.sampleList w
+      let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
+      let q := schnorrGroups.order d23
+      let delta := ((ofBits eps + (q - ofBits sc.s % q)) % q).bits
+      let sigW : PbsSignatureWord := ⟨sc.u, sc.s, sc.d, delta⟩
+      return ⟨schnorrGroups.pbsReconCommitWord d23 pk z sigW, z, eps,
+        encPbsSignatureWord sigW⟩) :=
+  rfl
+
 -- Uniform strict-PPT certificates for keygen, honest session signing, verification, forking
 -- pass, and the coin-flipped two-branch `pbsForkingAdversary`.
 example :
