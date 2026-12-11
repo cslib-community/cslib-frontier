@@ -2,11 +2,19 @@
 """Routing signatures of the dual-rail pairs of a routed netlist (untrusted extractor).
 
 Reads nextpnr's routed JSON (`--write`), whose nets carry their routing as the attribute
-`ROUTING` (wire; pip; strength triples), and gives every rail its *routing signature*: the
-number of routing resources of each type it occupies (local tracks, span-4 and span-12
-segments, logic-cell pins, ...; the wire name without its coordinates and index), the source pin
-and the sink pins included. A rail with no net in the routed design is a lookup table feeding
-the flip-flop of its own logic cell, and has the signature `lc_internal`.
+`ROUTING` (wire; pip; strength triples), and gives every rail of a gate pair its *routing
+signature*: the number of routing resources of each type it occupies (local tracks, span-4 and
+span-12 segments, logic-cell pins, I/O pins, ...; the wire name without its coordinates and
+index), the source pin and the sink pins included.
+
+The rail is found from its logic cell, not from a net name: `wddl.py` names the lookup tables of
+gate `g` `g<g>_0` (true rail) and `g<g>_1` (false rail), and nextpnr packs each into the logic cell
+`g<g>_<rail>_LC`. The rail is the net on that cell's `O` pin. A net that is also an output port
+carries the port's name (`out_o_t[3]$SB_IO_OUT`, ...), not `s[...]`, so names are not used. A
+cell whose flip-flop is enabled (`DFF_ENABLE = 1`) has its lookup table feeding only that
+flip-flop inside the cell (the cell's `O` pin is the flip-flop's output, and its cascade output
+`LO` is unused); that rail has no route and the signature `lc_internal`. Any other rail without a
+routed net is an error.
 
 Usage: routing_sig.py <routed.json> <npairs> <input-pairs> <register-pairs> [<out.lean> <header>]
 Prints how many gate pairs have equal signatures; with an output file, writes the signatures of
@@ -21,37 +29,55 @@ from pathlib import Path
 CHUNK = 500
 
 
+def is_lut(w):
+    """The logical input of a lookup table behind its input permutation (not a resource)."""
+    return w.endswith("_lut")
+
+
 def rtype(w):
+    """The type of a routing resource: its wire name without tile, index and cell number. The
+    same function is in `mirror.py`, which runs inside nextpnr and cannot import this file."""
     base = w.split("/", 2)[2] if w.count("/") >= 2 else w
-    if base.endswith("_lut"):
-        return None  # the logical input of a lookup table behind its input permutation
     base = re.sub(r"lutff_\d+", "lutff", base)
+    base = re.sub(r"io_\d+", "io", base)
     base = re.sub(r"local_g\d", "local_g", base)
     return re.sub(r"_\d+$", "", base)
 
 
-def signatures(path):
+INTERNAL = collections.Counter({"lc_internal": 1})
+
+
+def signatures(path, ngates):
+    """The signatures of the true and false rails of gates `0` to `ngates - 1`."""
     top = list(json.load(open(path))["modules"].values())[0]
-    out = {}
-    for name, v in top["netnames"].items():
-        m = re.fullmatch(r"s\[(\d+)\]", name)
+    routing = {}
+    for v in top["netnames"].values():
         r = v.get("attributes", {}).get("ROUTING")
-        if not m or r is None:
-            continue
-        parts = r.split(";")
-        c = collections.Counter(t for t in (rtype(parts[i]) for i in range(0, len(parts) - 2, 3))
-                                if t)
-        out[int(m[1])] = c
+        if r is not None and len(v["bits"]) == 1:
+            routing[v["bits"][0]] = r
+    out = []
+    for g in range(ngates):
+        row = []
+        for rail in (0, 1):
+            name = "g%d_%d_LC" % (g, rail)
+            cell = top["cells"][name]
+            assert cell["type"] == "ICESTORM_LC", name
+            conn = cell["connections"]
+            if int(cell["parameters"]["DFF_ENABLE"], 2) == 1:
+                assert not conn.get("LO"), name
+                row.append(INTERNAL)
+                continue
+            parts = routing[conn["O"][0]].split(";")
+            row.append(collections.Counter(rtype(w) for w in parts[0:len(parts) - 2:3]
+                                           if not is_lut(w)))
+        out.append(tuple(row))
     return out
 
 
 def main():
     path, npairs, nin, nreg = sys.argv[1], *map(int, sys.argv[2:5])
-    sigs = signatures(path)
-    internal = collections.Counter({"lc_internal": 1})
     first = nin + nreg
-    rows = [(sigs.get(2 * k, internal), sigs.get(2 * k + 1, internal))
-            for k in range(first, npairs)]
+    rows = signatures(path, npairs - first)
     match = sum(1 for a, b in rows if a == b)
     print("gate pairs %d, equal signatures %d (%.1f%%)" % (len(rows), match,
                                                           100 * match / max(len(rows), 1)))
@@ -60,17 +86,19 @@ def main():
     out, header = Path(sys.argv[5]), Path(sys.argv[6]).read_text().rstrip("\n")
     types = sorted({t for a, b in rows for t in list(a) + list(b)})
     vec = lambda c: "[%s]" % ", ".join(str(c.get(t, 0)) for t in types)
-    entries = ["(%s, %s)" % (vec(a), vec(b)) for a, b in rows]
+    # one entry per line, or the false rail on a line of its own when the line would be too long
+    entries = [("(%s, %s)" % (vec(a), vec(b))) if len(vec(a)) + len(vec(b)) <= 92
+               else "(%s,\n    %s)" % (vec(a), vec(b)) for a, b in rows]
     chunks = [entries[i:i + CHUNK] for i in range(0, len(entries), CHUNK)]
     lines = [header, "", "module", "-- upstream: local-only (tests)", "",
-             "import Mathlib.Data.List.Basic", "",
+             "import Mathlib.Data.Nat.Notation", "",
              "/-! # Routing signatures of the dual-rail CTR_DRBG core", "",
              "Generated by `tools/hw/ctr-drbg8/routing_sig.py` from the routed design; untrusted.",
              "Entry `i` is the gate pair `%d + i`: the counts of the routing resources of its true"
-             % first, "and of its false rail, by type, in the order:", ""]
+             % first, "and of its false rail, by type, in the order (%d types):" % len(types), ""]
     lines += ["%d. `%s`" % (i, t) for i, t in enumerate(types)]
     lines += ["", "%d of the %d gate pairs have equal signatures." % (match, len(rows)), "-/", "",
-              "set_option linter.privateModule false", "",
+              "@[expose] public section", "",
               "namespace CslibFrontierTests.CtrDrbg8", ""]
     for j, ch in enumerate(chunks):
         lines.append("/-- Routing signatures, part %d. -/" % j)

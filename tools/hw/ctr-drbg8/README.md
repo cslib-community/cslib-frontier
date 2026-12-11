@@ -88,14 +88,19 @@ repeating (12 rounds). `routing_sig.py` reads the routed JSON and writes each ra
 signature, the number of routing resources of each type it occupies, as Lean data
 (`CslibFrontierTests/CtrDrbg8/Routing.lean`). All three scripts are untrusted.
 
+Both scripts find the two rails of gate `g` from its logic cells `g<g>_0_LC` and `g<g>_1_LC` (the
+net on the `O` pin), not from net names: a rail that is also an output port carries the port's
+name. A lookup table packed with the flip-flop it feeds (`DFF_ENABLE = 1`, 1,023 pairs) has no
+routed rail and the signature `lc_internal`.
+
 Gate pairs with equal signatures (of 2,363; the 13 input pairs are pad nets and are not
 counted):
 
 | | equal signatures |
 |---|---|
-| unconstrained | 2,077 (87.9 %) |
-| rails on adjacent logic cells | 2,116 (89.5 %) |
-| and routes copied rail to rail (12 rounds) | 2,303 (97.5 %) |
+| unconstrained | 2,066 (87.4 %) |
+| rails on adjacent logic cells | 2,105 (89.1 %) |
+| and routes copied rail to rail (12 rounds) | 2,300 (97.3 %) |
 
 With the symmetric routing the utilisation is unchanged (4,792 / 7,680 logic cells), nextpnr
-reports 21.17 MHz and icetime 49.25 ns (20.30 MHz).
+reports 21.11 MHz and icetime 49.03 ns (20.39 MHz).

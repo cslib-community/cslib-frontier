@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.BigOperators.Group.List
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.BigOperators.Group.List.Basic
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # Routing signatures: a capacitance bound from symmetric routing
@@ -45,12 +45,11 @@ whatever its neighbours carry.
 
 namespace Cslib.Digital
 
-private theorem sum_add_sub_sum_sub {τ : Type*} (c δ : τ → ℝ) : ∀ L : List τ,
-    (L.map fun t => c t + δ t).sum - (L.map fun t => c t - δ t).sum = (L.map fun t => 2 * δ t).sum
-  | [] => by simp
-  | t :: L => by
-    simp only [List.map_cons, List.sum_cons]
-    linarith [sum_add_sub_sum_sub c δ L]
+private theorem sum_add_sub_sum_sub {τ : Type*} (c δ : τ → ℝ) (L : List τ) :
+    (L.map fun t => c t + δ t).sum - (L.map fun t => c t - δ t).sum =
+      (L.map fun t => 2 * δ t).sum := by
+  rw [sub_eq_iff_eq_add', ← List.sum_map_add]
+  exact congrArg List.sum (List.map_congr_left fun t _ => by ring)
 
 /-- **Equal routing signatures bound the capacitance difference.** Two lists of resources (type,
 capacitance) with the same multiset of types, every capacitance within `δ τ` of `c τ` for its

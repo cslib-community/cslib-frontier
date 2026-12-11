@@ -3,24 +3,40 @@
 # one rail and rebuild it as a copy of the other rail's routing tree, wire type by wire type, in
 # the same tiles where possible (backtracking search), keeping the original route if no copy
 # exists; then rip up the pairs that still differ, route them again and repeat. The routing is
-# locked at the end, so nextpnr's own routing step keeps it.
+# locked at the end, so nextpnr's own routing step keeps it. The rails of gate `g` are the nets on
+# the `O` pins of the logic cells `g<g>_0_LC` and `g<g>_1_LC` (see routing_sig.py): a rail that is
+# also an output port carries the port's name, not `s[...]`, and a cell whose flip-flop is enabled
+# has no routed rail.
 # Environment: PAIRS = "npairs,first register pair,first gate pair"; MIRROR_ROUNDS (default 12).
 ctx.route()
 import re, os, collections
 NPAIRS, REG_LO, REG_HI = (int(x) for x in os.environ["PAIRS"].split(","))
+# is_lut and rtype as in routing_sig.py
+def is_lut(w): return w.endswith("_lut")
 def rtype(w):
     base = w.split("/", 2)[2] if w.count("/") >= 2 else w
     base = re.sub(r"lutff_\d+", "lutff", base)
+    base = re.sub(r"io_\d+", "io", base)
     base = re.sub(r"local_g\d", "local_g", base)
     return re.sub(r"_\d+$", "", base)
-def is_lut(w): return w.endswith("_lut")
 nets = {k: v for k, v in ctx.nets}
+cells = {k: v for k, v in ctx.cells}
+def rail_net(name):
+    c = cells[name]
+    if int(str({k: v for k, v in c.params}["DFF_ENABLE"]), 2) == 1: return None
+    port = {k: v for k, v in c.ports}["O"]
+    return port.net.name if port.net is not None else None
+PAIR_NETS = [("s[%d]" % (2 * k), "s[%d]" % (2 * k + 1)) for k in range(REG_LO)] + \
+    [(rail_net("g%d_0_LC" % g), rail_net("g%d_1_LC" % g)) for g in range(NPAIRS - REG_HI)]
 def wires_of(net): return {w: pm.pip for w, pm in net.wires}
 def sig(net):
     return collections.Counter(rtype(w) for w in wires_of(net) if not is_lut(w))
 def tile(w): return w.split("/", 2)[0] + "/" + w.split("/", 2)[1]
 def users_by_bel(net):
     return {u.cell.bel: ctx.getBelPinWire(u.cell.bel, u.port) for u in net.users}
+def io_sink(net):
+    ws = [ctx.getBelPinWire(u.cell.bel, u.port) for u in net.users if u.cell.type == "SB_IO"]
+    return ws[0] if len(ws) == 1 else None
 def bel_of_lutwire(w):
     m = re.fullmatch(r"(X\d+/Y\d+)/lutff_(\d):in_\d_lut", w)
     return "%s/lc%s" % (m[1], m[2]) if m else None
@@ -33,6 +49,8 @@ def copy_route(a, b):
         else: children[ctx.getPipSrcWire(pip)].append(w)
     root_b = ctx.getBelPinWire(b.driver.cell.bel, b.driver.port)
     want = users_by_bel(b)
+    # an output port: the two rails drive different pads, so a's pad pin maps to b's
+    io_a, io_b = io_sink(a), io_sink(b)
     saved = [(w, pip) for w, pip in wires_of(b).items()]
     ctx.ripupNet(b.name)
     ctx.bindWire(root_b, b, STRENGTH_WEAK)
@@ -48,6 +66,9 @@ def copy_route(a, b):
         if is_lut(ca):
             bel = bel_of_lutwire(ca)
             target = want.get(bel)
+            if target is None: return False
+        elif ca == io_a:
+            target = io_b
             if target is None: return False
         cands = []
         for pip in ctx.getPipsDownhill(xb):
@@ -78,9 +99,8 @@ def copy_route(a, b):
     return ok
 def mismatched():
     out = []
-    for k in range(NPAIRS):
-        if REG_LO <= k < REG_HI: continue
-        t, f = nets.get("s[%d]" % (2 * k)), nets.get("s[%d]" % (2 * k + 1))
+    for nt, nf in PAIR_NETS:
+        t, f = nets.get(nt), nets.get(nf)
         if t is not None and f is not None and sig(t) != sig(f): out.append((t, f))
     return out
 for rnd in range(int(os.environ.get("MIRROR_ROUNDS", "12"))):
