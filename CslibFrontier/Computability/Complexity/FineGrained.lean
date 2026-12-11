@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The exponential time hypotheses
@@ -104,9 +105,7 @@ theorem DecidableInTimeO.mono (h : DecidableInTimeO A enc T) (c : ℕ)
     (hT : ∀ a, T a ≤ c * T' a + c) (hT' : ∀ a, 0 ≤ T' a) : DecidableInTimeO A enc T' := by
   obtain ⟨c₀, t, s, ht, h⟩ := h
   refine ⟨c₀ * c + c₀, t, s, fun a => (ht a).trans ?_, h⟩
-  push_cast
-  nlinarith [mul_le_mul_of_nonneg_left (hT a) (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀),
-    mul_nonneg (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀) (hT' a)]
+  cast_nlinarith [hT a, hT' a]
 
 /-- **`DTIME` in terms of `DecidableInTimeO`.** For a bound that is a function of the length of
 the encoded instance, `Cslib.Complexity.DecidableInTimeO` is membership in
@@ -116,9 +115,7 @@ theorem mem_DTIME_iff_decidableInTimeO {t : ℕ → ℕ} :
   constructor
   · rintro ⟨c₁, c₂, s, h⟩
     refine ⟨c₁ + c₂, _, _, fun a => ?_, h⟩
-    push_cast
-    nlinarith [(Nat.cast_nonneg (t (enc a).length) : (0 : ℝ) ≤ _),
-      (Nat.cast_nonneg c₂ : (0 : ℝ) ≤ _), (Nat.cast_nonneg c₁ : (0 : ℝ) ≤ _)]
+    cast_nlinarith
   · rintro ⟨c, t', s, ht', h⟩
     have ht : ∀ a, t' a ≤ c * t (enc a).length + c := fun a => by
       have := ht' a
@@ -158,8 +155,7 @@ theorem DecidableInTimeO.of_computableInO {g : α → Bool} {t S : α → ℕ}
   obtain ⟨c, hg, -⟩ := hg
   refine ⟨c, _, _, fun a => ?_,
     decidableInTimeAndSpace_iff.mpr ⟨g, hg, hA⟩⟩
-  push_cast
-  nlinarith [hT a, (Nat.cast_nonneg c : (0 : ℝ) ≤ c)]
+  cast_nlinarith [hT a]
 
 /-- **Restriction to a set decided in polynomial time.** If `p` is computable in polynomial time
 and `B` is decidable within time `O(T)`, then the instances of `B` satisfying `p` are decidable
@@ -188,10 +184,8 @@ theorem DecidableInTimeO.inter {p : α → Bool} (hp : ComputableInPolyTime p en
     have hc : (0 : ℝ) ≤ c := Nat.cast_nonneg c
     have hpos : (0 : ℝ) ≤ ((enc a).length + 1) ^ (d + 1) := by positivity
     split_ifs with hpa
-    · push_cast
-      nlinarith [ht a, hT a]
-    · push_cast
-      nlinarith
+    · cast_nlinarith [ht a, hT a]
+    · cast_nlinarith
   · split_ifs
     · exact add_nonneg (hT a) (by positivity)
     · positivity
@@ -246,7 +240,7 @@ theorem DecidableInExpTime.inter {μ : α → ℕ} {δ : ℝ} {p : α → Bool}
     (Nat.le_add_right e e')
   have h₂ := pow_le_two_rpow_mul_pow (L := (enc a).length) hx (Nat.le_add_left e' e)
   have h₃ : (0 : ℝ) ≤ 2 ^ (δ * μ a) * ((enc a).length + 1) ^ (e + e') := by positivity
-  split_ifs <;> push_cast <;> linarith
+  split_ifs <;> cast_linarith
 
 end Machines
 

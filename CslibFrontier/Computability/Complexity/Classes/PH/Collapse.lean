@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Collapses of the polynomial hierarchy
@@ -108,12 +107,7 @@ theorem mem_SigmaP_of_exists {k : ℕ} (hk : 1 ≤ k) {B : Set (α × List Bool)
   refine ⟨(p + r.comp L) :: rs.map (·.comp L),
     fun x => V' ((x.1, x.2.take (p.eval (enc x.1).length)), x.2.drop (p.eval (enc x.1).length)),
     by simp only [List.length_cons, List.length_map]; omega, ?_, fun a => ?_⟩
-  · have hn : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-        (encProd enc encBits) encUnary :=
-      ((ComputableInPolyTime.unary_eval p).comp
-        (ComputableInPolyTime.encoding_length enc)).comp (.fst _ _)
-    exact hV'.comp (((ComputableInPolyTime.fst _ _).prod
-      (.bitsTakeWithInput (.snd _ _) hn)).prod (.bitsDropWithInput (.snd _ _) hn))
+  · polytime
   · simp only [Set.mem_ofPred_eq, List.map_cons, alternation_true_cons, Polynomial.eval_add,
       Polynomial.eval_comp, List.map_map, Function.comp_def, exists_length_add_iff]
     refine exists_congr fun w => and_congr_right fun hw => ?_

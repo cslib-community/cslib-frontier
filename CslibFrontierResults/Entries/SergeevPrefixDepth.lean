@@ -55,5 +55,6 @@ register_result "sergeev-optimal-fanout-prefix-depth" where
     x^(k-2) - x^k (with α_k strictly increasing on k ≥ 2 and α_k → φ) that for each k ≥ 2, there \
     is a constant A ≥ 1 (depending on k) such that (N : ℝ) ≤ A * (alphaRoot k) ^ c.depth holds \
     for every N ≥ 1 and every optimal fanout-k universal prefix circuit c, and that for each \
-    k ≥ 2, there is a constant C ≥ 0 (depending on k) such that the inequality \
-    |(optimalPrefixDepth N k : ℝ) - Real.logb (alphaRoot k) N| ≤ C holds for every N ≥ 1."
+    k ≥ 2, there is a constant C ≥ 0 (depending on k) such that for every N ≥ 1, \
+    optimalPrefixDepth N k ≠ ⊤ (taking value ⊤ in ℕ∞ on infeasible fanout bounds k < min N 2) and \
+    |((optimalPrefixDepth N k).toNat : ℝ) - Real.logb (alphaRoot k) N| ≤ C."

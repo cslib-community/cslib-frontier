@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.Basic
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.List.Nodup
 
 /-!
 # Pure-List Two-Phase Garsia–Wachs Algorithm (Milestone Step Toward `#9320`)
@@ -1969,30 +1969,6 @@ private theorem twoDec_adj_sum_gt {β : Type*} [AddCommMonoid β] [LinearOrder �
 
 /-! ## Shared split accessors, extremal indices, and `GWSplit` context -/
 
-private theorem exists_first_in_range {P : ℕ → Prop} {a b : ℕ}
-    (h : ∃ p, a ≤ p ∧ p < b ∧ P p) :
-    ∃ p, a ≤ p ∧ p < b ∧ P p ∧ ∀ q, a ≤ q → q < p → ¬ P q := by
-  classical
-  have hex : ∃ n, n < b - a ∧ P (a + n) := by
-    obtain ⟨p, hlo, hhi, hp⟩ := h
-    exact ⟨p - a, by omega, by rwa [show a + (p - a) = p by omega]⟩
-  have hspec := Nat.find_spec hex
-  refine ⟨a + Nat.find hex, by omega, by omega, hspec.2, fun q hlo hlt hq => ?_⟩
-  exact Nat.find_min hex (by omega : q - a < Nat.find hex)
-    ⟨by omega, by rwa [show a + (q - a) = q by omega]⟩
-
-private theorem exists_last_in_range {P : ℕ → Prop} {a b : ℕ}
-    (h : ∃ p, a ≤ p ∧ p < b ∧ P p) :
-    ∃ p, a ≤ p ∧ p < b ∧ P p ∧ ∀ q, p < q → q < b → ¬ P q := by
-  classical
-  have hex : ∃ n, n < b - a ∧ P (b - 1 - n) := by
-    obtain ⟨p, hlo, hhi, hp⟩ := h
-    exact ⟨b - 1 - p, by omega, by rwa [show b - 1 - (b - 1 - p) = p by omega]⟩
-  have hspec := Nat.find_spec hex
-  refine ⟨b - 1 - Nat.find hex, by omega, by omega, hspec.2, fun q hgt hlt hq => ?_⟩
-  exact Nat.find_min hex (by omega : b - 1 - q < Nat.find hex)
-    ⟨by omega, by rwa [show b - 1 - (b - 1 - q) = q by omega]⟩
-
 private theorem getElem_splice2_B {α : Type*} {A B C : List α} {x y : α} {i : ℕ}
     (hlo : A.length ≤ i) (hhi : i < A.length + B.length)
     (hi : i < (A ++ B ++ [x, y] ++ C).length := by simp; omega) :
@@ -2236,21 +2212,22 @@ private theorem depth_ge_of_optimal_W {β : Type*}
   have hT_dlen : (depths T).length = s.W.length := by rw [length_depths, hopt.1]
   by_contra hnot
   push Not at hnot
+  obtain ⟨p₀, hp₀, hp₀_lo, hp₀_hi, hp₀_lt⟩ := hnot
   obtain ⟨p, hp_lo, hp_hi, ⟨hp_lt, hd_lt⟩, hge_after⟩ :=
-    exists_last_in_range (P := fun q => ∃ hq : q < (depths T).length, (depths T)[q]'hq < d')
-      (a := s.A.length) (b := k)
-      (by obtain ⟨p, hp, hlo, hhi, hlt⟩ := hnot; exact ⟨p, hlo, hhi, hp, hlt⟩)
+    Nat.exists_greatest_between
+      (P := fun q => ∃ hq : q < (depths T).length, (depths T)[q]'hq < d')
+      (Nat.le_sub_one_of_lt hp₀_hi) ⟨hp₀, hp₀_lt⟩
   set d := (depths T)[p]'hp_lt
   have hdk_eq : (depths T)[k]'(by omega) = d' + 1 := by
     rw [List.getElem?_eq_getElem (by omega)] at hdk; exact Option.some.inj hdk
-  refine contradiction_of_deep_after_shallow hopt hp_hi (by omega) rfl (by omega)
+  refine contradiction_of_deep_after_shallow hopt (show p < k by omega) (by omega) rfl (by omega)
     (fun q hq hlo hhi => ?_) fun qv hqv hqv_lo hqv_hi _ S pos hget _ hpos_le hk_lt h2S => ?_
   · rcases eq_or_lt_of_le hlo with rfl | hgt
     · exact le_rfl
     · rcases eq_or_lt_of_le hhi with rfl | hlt
       · omega
       · exact le_of_lt (lt_of_lt_of_le hd_lt
-          (Nat.le_of_not_lt fun h => hge_after q hgt hlt ⟨hq, h⟩))
+          (Nat.le_of_not_lt fun h => hge_after q hgt (Nat.le_sub_one_of_lt hlt) ⟨hq, h⟩))
   · have hWqv_lt : s.W[qv]'hqv < s.z := s.W_lt_z_of_B (by omega) hqv_hi hqv
     rcases adj_sum_le_weight_of_covers s.hnn hget hpos_le hk_lt h2S with ⟨_, hle⟩ | ⟨_, _, hle⟩
     · rw [s.W_getElem_k, s.W_getElem_k1] at hle; exact lt_of_lt_of_le hWqv_lt hle
@@ -2463,10 +2440,11 @@ private theorem depth_le_of_optimal_W' {β : Type*}
   set dz := (depths T')[s.A.length]'(by omega)
   by_contra hnot
   push Not at hnot
+  obtain ⟨p₀, hp₀, hp₀_lo, hp₀_hi, hp₀_lt⟩ := hnot
   obtain ⟨p, hp_lo, hp_hi, ⟨hp_lt, hd_lt⟩, hge_before⟩ :=
-    exists_first_in_range (P := fun q => ∃ hq : q < (depths T').length, (depths T')[q]'hq < dz)
-      (a := s.A.length + 1) (b := k + 1)
-      (by obtain ⟨p, hp, hlo, hhi, hlt⟩ := hnot; exact ⟨p, by omega, by omega, hp, hlt⟩)
+    Nat.exists_least_between
+      (P := fun q => ∃ hq : q < (depths T').length, (depths T')[q]'hq < dz)
+      (a := s.A.length + 1) (by omega) ⟨hp₀, hp₀_lt⟩
   set d := (depths T')[p]'hp_lt
   set M := mirror T'
   set n := s.W'.length

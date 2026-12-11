@@ -7,7 +7,7 @@ Authors: Aviv Bar Natan, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TwoSite
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 
 /-! Two sites three units apart test the scale, logarithm base and coincident-end convention.

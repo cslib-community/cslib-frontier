@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests of the windowed universal simulation)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Windowed
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 
 /-!
 # The windowed universal simulation
@@ -21,7 +21,14 @@ windows.
 
 namespace CslibFrontierTests.UniversalWindowed
 
-open Turing.MultiTapeTM.Universal Turing.MultiTapeTM.Universal.Windowed
+open Turing.MultiTapeTM Turing.MultiTapeTM.Universal Turing.MultiTapeTM.Universal.Windowed
+
+-- Named windowed simulation records retain their former right-nested tuple encodings bit-for-bit.
+example (a : Prob) : eProb a = encProd eDesc (encProd encUnary eWin) (a.desc, a.steps, a.win) :=
+  rfl
+
+example (s : Saved) :
+    eSaved s = encProd encUnary (encProd eWin (encList encUnary)) (s.steps, s.win, s.out) := rfl
 
 /-- On the input `[0, 1]`, read the symbol zero, emit seven, move right and write three on the
 work tape, then halt on the missing transition. -/

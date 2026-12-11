@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Polytope
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Radon
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Normed.Operator.BoundedLinearMaps
@@ -812,18 +813,7 @@ theorem eval_comp {n m k : ℕ} (g : IntegralAffineMap m k) (f : IntegralAffineM
   ext i
   simp only [comp, eval, realMat, realShift, Pi.add_apply, Matrix.mulVec, dotProduct,
     Matrix.mul_apply, Int.cast_sum, Int.cast_mul, Int.cast_add]
-  have h1 :
-      ∑ j : Fin n, (∑ r : Fin m, (g.mat i r : ℝ) * (f.mat r j : ℝ)) * x j =
-        ∑ r : Fin m, (g.mat i r : ℝ) * ∑ j : Fin n, (f.mat r j : ℝ) * x j := by
-    simp_rw [Finset.sum_mul, Finset.mul_sum, mul_assoc]
-    exact Finset.sum_comm
-  have h2 :
-      ∑ r : Fin m, (g.mat i r : ℝ) * ((∑ j : Fin n, (f.mat r j : ℝ) * x j) + (f.shift r : ℝ)) =
-        (∑ r : Fin m, (g.mat i r : ℝ) * ∑ j : Fin n, (f.mat r j : ℝ) * x j) +
-          ∑ r : Fin m, (g.mat i r : ℝ) * (f.shift r : ℝ) := by
-    simp_rw [mul_add, Finset.sum_add_distrib]
-  rw [h1, h2]
-  ring
+  sum_ring [mul_add]
 
 end IntegralAffineMap
 
@@ -848,18 +838,7 @@ private lemma cast_dot_pullback {n m : ℕ} (f : IntegralAffineMap n m)
   simp only [castIntVec, IntegralAffineMap.eval, IntegralAffineMap.realMat,
     IntegralAffineMap.realShift, dotProduct, Matrix.mulVec, Matrix.transpose_apply,
     Pi.add_apply, Int.cast_sum, Int.cast_mul]
-  have h1 :
-      ∑ j : Fin n, (∑ i : Fin m, (f.mat i j : ℝ) * (a i : ℝ)) * x j =
-        ∑ i : Fin m, (a i : ℝ) * ∑ j : Fin n, (f.mat i j : ℝ) * x j := by
-    simp_rw [Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-  have h2 :
-      ∑ i : Fin m, (a i : ℝ) * ((∑ j : Fin n, (f.mat i j : ℝ) * x j) + (f.shift i : ℝ)) =
-        (∑ i : Fin m, (a i : ℝ) * ∑ j : Fin n, (f.mat i j : ℝ) * x j) +
-          ∑ i : Fin m, (a i : ℝ) * (f.shift i : ℝ) := by
-    simp_rw [mul_add, Finset.sum_add_distrib]
-  rw [h1, h2]
+  sum_ring [mul_add]
 
 theorem pullback_constraintSets {n m : ℕ} (f : IntegralAffineMap n m) (t : BBTree m) :
     ∀ C ∈ (t.pullback f).leafConstraintSets,

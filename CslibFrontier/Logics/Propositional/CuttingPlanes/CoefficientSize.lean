@@ -16,8 +16,6 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Module
-import Mathlib.Tactic.Ring
 
 /-!
 # Coefficient-size and bit-size measures for cutting planes
@@ -683,34 +681,16 @@ theorem RefutableInSizeAndWeight.toRefutableInBitSize [Fintype V]
 
 open CNF
 
-private theorem mem_toIneqs_pigeonhole' {m n : ℕ} {i i' : Fin m} (hii' : i ≠ i') (j : Fin n) :
-    contra + (leOne (i, j) + leOne (i', j)) ∈ (pigeonhole m n).toIneqs := by
-  rcases lt_or_gt_of_ne hii' with h | h
-  · exact ⟨_, mem_pigeonhole.2 (Or.inr ⟨i, i', j, h, rfl⟩), toIneq_holeClause hii' j⟩
-  · refine ⟨_, mem_pigeonhole.2 (Or.inr ⟨i', i, j, h, rfl⟩), ?_⟩
-    rw [toIneq_holeClause hii'.symm, add_comm (leOne _)]
+private theorem sum_single_fst_apply {α β : Type*} [DecidableEq α] [DecidableEq β]
+    (s : Finset α) (j : β) (c : ℤ) (k : α) (j' : β) :
+    (∑ i ∈ s, (Finsupp.single (i, j) c) (k, j')) = if k ∈ s ∧ j = j' then c else 0 := by
+  by_cases hj : j = j' <;> simp [Finsupp.single_apply, hj]
 
-/-- Local copy of `-∑_{i ∈ P} x_{ij} ≥ -1` (since `CuttingPlanes.holeSum` is unexposed). -/
-private def holeIneq {m n : ℕ} (P : Finset (Fin m)) (j : Fin n) : Ineq (Fin m × Fin n) :=
-  ⟨∑ i ∈ P, Finsupp.single (i, j) (-1), -1⟩
-
-private theorem maxWeight_holeIneq {m n : ℕ} (P : Finset (Fin m)) (j : Fin n) :
-    (holeIneq P j).maxWeight ≤ 1 := by
-  refine Ineq.maxWeight_le_iff.2 ⟨fun ⟨i, j'⟩ => ?_, by simp [holeIneq]⟩
-  simp only [holeIneq, finsupp_sum_apply, Finsupp.single_apply]
-  by_cases hj : j = j'
-  · subst hj
-    by_cases hi : i ∈ P
-    · rw [Finset.sum_eq_single i]
-      · simp
-      · intro k _ hki; simp [hki]
-      · intro hni; exact absurd hi hni
-    · rw [Finset.sum_eq_zero]
-      · simp
-      · intro k hk; have : k ≠ i := fun h => hi (h ▸ hk); simp [this]
-  · rw [Finset.sum_eq_zero]
-    · simp
-    · intro k _; simp [hj]
+private theorem maxWeight_holeSum {m n : ℕ} (P : Finset (Fin m)) (j : Fin n) :
+    (holeSum P j).maxWeight ≤ 1 := by
+  refine Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => ?_, by simp [holeSum]⟩
+  simp only [holeSum, finsupp_sum_apply, sum_single_fst_apply]
+  split_ifs <;> decide
 
 private theorem add_sum_weight {ι : Type*} {Γ : Set (Ineq V)} {f : ι → Ineq V}
     {I : Ineq V} {s r W : ℕ} (u : Finset ι)
@@ -752,121 +732,65 @@ private theorem sum_weight {ι : Type*} {Γ : Set (Ineq V)} {f : ι → Ineq V}
 
 /-- Weight-bounded derivation of `-∑_{i ∈ P} x_{ij} ≥ -1` from `PHP^m_n` with at most
 `#P (#P + 3)` lines and all weights at most `2 #P + 1`. -/
-private theorem derivableInSizeAndWeight_holeIneq {m n : ℕ} {P : Finset (Fin m)} (hP : P.Nonempty)
+private theorem derivableInSizeAndWeight_holeSum {m n : ℕ} {P : Finset (Fin m)} (hP : P.Nonempty)
     (j : Fin n) :
-    DerivableInSizeAndWeight (pigeonhole m n).toIneqs (holeIneq P j)
+    DerivableInSizeAndWeight (pigeonhole m n).toIneqs (holeSum P j)
       (P.card * (P.card + 3)) (2 * P.card + 1) := by
   induction hP using Finset.Nonempty.cons_induction with
   | singleton a =>
-    have heq : holeIneq {a} j = leOne (a, j) := by ext <;> simp [holeIneq]
-    rw [heq]
-    exact (DerivableInSizeAndWeight.leOne _).mono (by simp) (by simp)
+    have heq : holeSum {a} j = leOne (a, j) := by ext <;> simp [holeSum]
+    exact heq ▸ (DerivableInSizeAndWeight.leOne _).mono (by simp) (by simp)
   | cons a P ha hP ih =>
     let W := 2 * (P.card + 1) + 1
-    have hsmul : DerivableInSizeAndWeight (pigeonhole m n).toIneqs (P.card • holeIneq P j)
-        (P.card * (P.card + 3) + 1) W := by
-      refine (ih.smul P.card hP.card_pos).mono le_rfl ?_
-      have hhs := maxWeight_holeIneq P j
-      have hmul : P.card * (holeIneq P j).maxWeight ≤ P.card := by
-        simpa using Nat.mul_le_mul_left P.card hhs
-      exact max_le (by omega) (by omega)
-    have hhole : ∀ i ∈ P, DerivableInSizeAndWeight (pigeonhole m n).toIneqs
-        (contra + (leOne (i, j) + leOne (a, j))) 1 W := fun i hi => by
-      have hmem := mem_toIneqs_pigeonhole' (ne_of_mem_of_not_mem hi ha) j
-      refine (DerivableInSizeAndWeight.hyp hmem).mono le_rfl ?_
+    have hsmul := (ih.smul P.card hP.card_pos).mono (W' := W) le_rfl (max_le (by omega)
+      ((Nat.mul_le_mul_left P.card (maxWeight_holeSum P j)).trans (by omega)))
+    have hhole (i : Fin m) (hi : i ∈ P) : DerivableInSizeAndWeight (pigeonhole m n).toIneqs
+        (contra + (leOne (i, j) + leOne (a, j))) 1 W := by
       have hne : i ≠ a := ne_of_mem_of_not_mem hi ha
+      refine (DerivableInSizeAndWeight.hyp (mem_toIneqs_pigeonhole hne j)).mono le_rfl ?_
       rw [← toIneq_holeClause hne j]
-      have hcl := (CNF.holeClause i a j).maxWeight_toIneq_le
-      have hw : (CNF.holeClause i a j).width ≤ 2 := by
-        have := List.toFinset_card_le (CNF.holeClause i a j)
-        simpa [CNF.holeClause, Clause.width] using this
+      have := (CNF.holeClause i a j).maxWeight_toIneq_le
+      have : (CNF.holeClause i a j).width ≤ 2 := by
+        simpa [CNF.holeClause, Clause.width] using List.toFinset_card_le (CNF.holeClause i a j)
       omega
-    have hpart : ∀ t ⊆ P,
-        (P.card • holeIneq P j + ∑ i ∈ t, (contra + (leOne (i, j) + leOne (a, j)))).maxWeight ≤
+    have hpart (t : Finset (Fin m)) (ht : t ⊆ P) :
+        (P.card • holeSum P j + ∑ i ∈ t, (contra + (leOne (i, j) + leOne (a, j)))).maxWeight ≤
           W := by
-      intro t ht
-      refine Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => ?_, ?_⟩
-      · simp only [holeIneq, coeff_add, coeff_nsmul, coeff_sum, coeff_contra, coeff_leOne,
-          zero_add, Finsupp.add_apply, Finsupp.coe_smul, Pi.smul_apply, nsmul_eq_mul,
-          finsupp_sum_apply, Finsupp.single_apply]
-        by_cases hj : j = j'
-        · subst hj
-          have h1 : (∑ i ∈ P, if (i, j) = (k, j) then (-1 : ℤ) else 0) =
-              if k ∈ P then -1 else 0 := by
-            by_cases hk : k ∈ P
-            · rw [Finset.sum_eq_single k]
-              · simp [hk]
-              · intro i _ hik; simp [hik]
-              · intro hnk; exact absurd hk hnk
-            · rw [Finset.sum_eq_zero]
-              · simp [hk]
-              · intro i hi; have : i ≠ k := fun h => hk (h ▸ hi); simp [this]
-          have h2 : (∑ i ∈ t, ((if (i, j) = (k, j) then (-1 : ℤ) else 0) +
-              if (a, j) = (k, j) then (-1 : ℤ) else 0)) =
-              (if k ∈ t then (-1 : ℤ) else 0) +
-              (t.card : ℤ) * (if a = k then (-1 : ℤ) else 0) := by
-            rw [Finset.sum_add_distrib]
-            congr 1
-            · by_cases hk : k ∈ t
-              · rw [Finset.sum_eq_single k]
-                · simp [hk]
-                · intro i _ hik; simp [hik]
-                · intro hnk; exact absurd hk hnk
-              · rw [Finset.sum_eq_zero]
-                · simp [hk]
-                · intro i hi; have : i ≠ k := fun h => hk (h ▸ hi); simp [this]
-            · simp [Finset.sum_const]
-          rw [h1, h2]
-          have htc : t.card ≤ P.card := Finset.card_le_card ht
-          by_cases hka : a = k
-          · subst hka; simp [ha, show a ∉ t from fun h => ha (ht h)]; omega
-          · by_cases hkP : k ∈ P <;> by_cases hkt : k ∈ t <;> simp [hka, hkP, hkt] <;> omega
-        · have h1 : (∑ i ∈ P, if (i, j) = (k, j') then (-1 : ℤ) else 0) = 0 :=
-            Finset.sum_eq_zero fun i _ => by simp [hj]
-          have h2 : (∑ i ∈ t, ((if (i, j) = (k, j') then (-1 : ℤ) else 0) +
-              if (a, j) = (k, j') then (-1 : ℤ) else 0)) = 0 :=
-            Finset.sum_eq_zero fun i _ => by simp [hj]
-          rw [h1, h2]; simp
-      · simp only [holeIneq, bound_add, bound_nsmul, bound_sum, bound_contra, bound_leOne,
-          nsmul_eq_mul, Finset.sum_const]
-        have htc : t.card ≤ P.card := Finset.card_le_card ht
-        omega
-    have hsum := add_sum_weight P hsmul hhole hpart
-    have hle1 : DerivableInSizeAndWeight (pigeonhole m n).toIneqs (leOne (a, j)) 1 W :=
-      (DerivableInSizeAndWeight.leOne _).mono le_rfl (by omega)
-    have hd_raw := hsum.add hle1
-    have hcoeff : (P.card • holeIneq P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
-        leOne (a, j)).coeff = ((P.card + 1 : ℕ) : ℤ) • (holeIneq (cons a P ha) j).coeff := by
-      simp only [holeIneq, coeff_add, coeff_nsmul, coeff_sum, coeff_contra, coeff_leOne,
-        sum_add_distrib, sum_const, sum_cons]
-      push_cast
-      module
-    have hfinal_w :
-        (P.card • holeIneq P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
-          leOne (a, j)).maxWeight ≤ W := by
-      refine Ineq.maxWeight_le_iff.2 ⟨fun v => ?_, ?_⟩
-      · rw [hcoeff, Finsupp.smul_apply, smul_eq_mul, Int.natAbs_mul, Int.natAbs_natCast]
-        have h1 : ((holeIneq (cons a P ha) j).coeff v).natAbs ≤ 1 :=
-          ((holeIneq (cons a P ha) j).natAbs_coeff_le_maxWeight v).trans
-            (maxWeight_holeIneq (cons a P ha) j)
-        have hmul : (P.card + 1) * ((holeIneq (cons a P ha) j).coeff v).natAbs ≤ P.card + 1 := by
-          simpa using Nat.mul_le_mul_left (P.card + 1) h1
-        omega
-      · simp only [holeIneq, bound_add, bound_nsmul, bound_sum, bound_contra, bound_leOne,
-          nsmul_eq_mul, Finset.sum_const]
-        omega
-    have hd : DerivableInSizeAndWeight (pigeonhole m n).toIneqs
-        (P.card • holeIneq P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) + leOne (a, j))
-        (P.card * (P.card + 3) + 1 + P.card * 2 + 1 + 1) W :=
-      hd_raw.mono le_rfl (max_le (max_le le_rfl le_rfl) hfinal_w)
-    have hdiv := hd.div (P.card + 1) (Nat.succ_pos _) fun v => by
+      have htc : t.card ≤ P.card := Finset.card_le_card ht
+      refine Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => ?_, by
+        simp only [holeSum, bound_add, bound_nsmul, bound_sum, bound_contra, bound_leOne,
+          nsmul_eq_mul, Finset.sum_const]; omega⟩
+      simp only [holeSum, coeff_add, coeff_nsmul, coeff_sum, coeff_contra, coeff_leOne,
+        Finset.sum_add_distrib, Finset.sum_const, smul_zero, zero_add, Finsupp.add_apply,
+        Finsupp.smul_apply, finsupp_sum_apply, nsmul_eq_mul, sum_single_fst_apply]
+      simp only [Finsupp.single_apply, Prod.mk.injEq]
+      by_cases hj : j = j'
+      · subst hj
+        by_cases hka : a = k
+        · subst hka
+          have hat : a ∉ t := fun h => ha (ht h)
+          simp only [ha, hat, and_true, ↓reduceIte]; omega
+        · by_cases hkP : k ∈ P <;> by_cases hkt : k ∈ t <;> simp [hka, hkP, hkt] <;> omega
+      · simp [hj]
+    let L := P.card • holeSum P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
+      leOne (a, j)
+    have hcoeff : L.coeff = ((P.card + 1 : ℕ) : ℤ) • (holeSum (cons a P ha) j).coeff :=
+      coeff_holeSum_step ha j
+    have hfinal_w : L.maxWeight ≤ W := Ineq.maxWeight_le_iff.2 ⟨fun v => by
+      rw [hcoeff, Finsupp.smul_apply, smul_eq_mul, Int.natAbs_mul, Int.natAbs_natCast]
+      have := Nat.mul_le_mul_left (P.card + 1)
+        (((holeSum (cons a P ha) j).natAbs_coeff_le_maxWeight v).trans
+          (maxWeight_holeSum (cons a P ha) j))
+      omega, by
+      simp only [L, holeSum, bound_add, bound_nsmul, bound_sum, bound_contra, bound_leOne,
+        nsmul_eq_mul, Finset.sum_const]; omega⟩
+    have hdiv := (((add_sum_weight P hsmul hhole hpart).add
+        ((DerivableInSizeAndWeight.leOne _).mono le_rfl (by omega))).mono le_rfl
+        (max_le (max_le le_rfl le_rfl) hfinal_w)).div (P.card + 1) (Nat.succ_pos _) fun v => by
       rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
       exact dvd_mul_right _ _
-    rw [div_eq_of (Nat.succ_pos _) hcoeff (by simp [holeIneq]; omega)
-      (by simp [holeIneq]; omega)] at hdiv
-    refine hdiv.mono ?_ ?_
-    · rw [Finset.card_cons]; ring_nf; omega
-    · rw [Finset.card_cons]
+    rw [div_holeSum_step ha j] at hdiv
+    exact hdiv.mono (by simp only [Finset.card_cons]; nlinarith) (by rw [Finset.card_cons])
 
 /-- **Weight-bounded polynomial cutting planes refutation of `PHP^m_n`**
 [Cook, Coullard and Turán][CookCoullardTuran1987]: for `m > n`, `PHP^m_n` has a cutting planes
@@ -876,96 +800,46 @@ theorem refutableInSizeAndWeight_pigeonhole {m n : ℕ} (h : n < m) :
     RefutableInSizeAndWeight (pigeonhole m n).toIneqs ((n + 1) * (m + 1) ^ 2) (2 * m + 1) := by
   have hm : (univ : Finset (Fin m)).Nonempty := univ_nonempty_iff.2 ⟨⟨0, by omega⟩⟩
   let W := 2 * m + 1
-  have hp_single : ∀ i : Fin m, DerivableInSizeAndWeight (pigeonhole m n).toIneqs
-      (contra + ∑ j : Fin n, nonneg (i, j)) 1 W := fun i => by
+  have hsum_snd (i k : Fin m) (j' : Fin n) :
+      (∑ j : Fin n, (Finsupp.single (i, j) (1 : ℤ)) (k, j')) = if i = k then 1 else 0 := by
+    by_cases hik : i = k <;> simp [Finsupp.single_apply, hik]
+  have hp_single (i : Fin m) : DerivableInSizeAndWeight (pigeonhole m n).toIneqs
+      (contra + ∑ j : Fin n, nonneg (i, j)) 1 W := by
     have hmem : contra + ∑ j : Fin n, nonneg (i, j) ∈ (pigeonhole m n).toIneqs :=
       toIneq_pigeonClause i ▸ toIneq_mem_toIneqs (mem_pigeonhole.2 (Or.inl ⟨i, rfl⟩))
     refine (DerivableInSizeAndWeight.hyp hmem).mono le_rfl ?_
     rw [← toIneq_pigeonClause i]
-    have hcl := (CNF.pigeonClause n i).maxWeight_toIneq_le
-    have hw : (CNF.pigeonClause n i).width ≤ n := by
-      have := List.toFinset_card_le (CNF.pigeonClause n i)
-      simpa [CNF.pigeonClause, Clause.width] using this
+    have := (CNF.pigeonClause n i).maxWeight_toIneq_le
+    have : (CNF.pigeonClause n i).width ≤ n := by
+      simpa [CNF.pigeonClause, Clause.width] using List.toFinset_card_le (CNF.pigeonClause n i)
     omega
   have hp_part : ∀ t : Finset (Fin m), t ⊆ univ →
-      (∑ i ∈ t, (contra + ∑ j : Fin n, nonneg (i, j))).maxWeight ≤ W := by
-    intro t _
-    refine Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => ?_, ?_⟩
-    · simp only [coeff_sum, coeff_add, coeff_contra, zero_add, coeff_nonneg,
-        finsupp_sum_apply, Finsupp.single_apply]
-      have h1 : ∀ i : Fin m, (∑ j : Fin n, if (i, j) = (k, j') then (1 : ℤ) else 0) =
-          if i = k then 1 else 0 := fun i => by
-        rw [Finset.sum_eq_single j']
-        · simp
-        · intro j _ hjj'; simp [hjj']
-        · intro hnj; exact absurd (Finset.mem_univ j') hnj
-      simp only [h1]
-      by_cases hk : k ∈ t
-      · rw [Finset.sum_eq_single k]
-        · simp; omega
-        · intro i _ hik; simp [hik]
-        · intro hnk; exact absurd hk hnk
-      · rw [Finset.sum_eq_zero]
-        · simp
-        · intro i hi; have : i ≠ k := fun h => hk (h ▸ hi); simp [this]
-    · simp only [bound_sum, bound_add, bound_contra, bound_nonneg, Finset.sum_const_zero,
+      (∑ i ∈ t, (contra + ∑ j : Fin n, nonneg (i, j))).maxWeight ≤ W := fun t _ =>
+    Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => by
+      simp only [coeff_sum, coeff_add, coeff_contra, zero_add, coeff_nonneg,
+        finsupp_sum_apply, hsum_snd, Finset.sum_ite_eq']
+      split_ifs <;> omega, by
+      simp only [bound_sum, bound_add, bound_contra, bound_nonneg, Finset.sum_const_zero,
         add_zero, Finset.sum_const, nsmul_eq_mul, mul_one]
       have : t.card ≤ m := by simpa using Finset.card_le_univ t
-      omega
-  have hp := sum_weight hm (fun i _ => hp_single i) hp_part
-  have hh_single : ∀ j : Fin n, DerivableInSizeAndWeight (pigeonhole m n).toIneqs
-      (holeIneq (univ : Finset (Fin m)) j) (m * (m + 3)) W := fun j => by
-    simpa [Fintype.card_fin] using derivableInSizeAndWeight_holeIneq hm j
+      omega⟩
   have hh_part : ∀ t : Finset (Fin n), t ⊆ univ →
       (∑ i : Fin m, (contra + ∑ j : Fin n, nonneg (i, j)) +
-        ∑ j ∈ t, holeIneq (univ : Finset (Fin m)) j).maxWeight ≤ W := by
-    intro t _
-    refine Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => ?_, ?_⟩
-    · simp only [holeIneq, coeff_add, coeff_sum, coeff_contra, zero_add, coeff_nonneg,
-        Finsupp.add_apply, finsupp_sum_apply, Finsupp.single_apply]
-      have h1 : (∑ i : Fin m, ∑ j : Fin n, if (i, j) = (k, j') then (1 : ℤ) else 0) = 1 := by
-        rw [Finset.sum_eq_single k]
-        · rw [Finset.sum_eq_single j']
-          · simp
-          · intro j _ hjj'; simp [hjj']
-          · intro hnj; exact absurd (Finset.mem_univ j') hnj
-        · intro i _ hik
-          exact Finset.sum_eq_zero fun j _ => by simp [hik]
-        · intro hnk; exact absurd (Finset.mem_univ k) hnk
-      have h2 : (∑ j ∈ t, ∑ i : Fin m, if (i, j) = (k, j') then (-1 : ℤ) else 0) =
-          if j' ∈ t then -1 else 0 := by
-        by_cases hj : j' ∈ t
-        · rw [Finset.sum_eq_single j']
-          · rw [Finset.sum_eq_single k]
-            · simp [hj]
-            · intro i _ hik; simp [hik]
-            · intro hnk; exact absurd (Finset.mem_univ k) hnk
-          · intro j _ hjj'
-            exact Finset.sum_eq_zero fun i _ => by simp [hjj']
-          · intro hnj; exact absurd hj hnj
-        · rw [Finset.sum_eq_zero]
-          · simp [hj]
-          · intro j hjt
-            have : j ≠ j' := fun h => hj (h ▸ hjt)
-            exact Finset.sum_eq_zero fun i _ => by simp [this]
-      rw [h1, h2]
-      split_ifs <;> omega
-    · simp only [holeIneq, bound_add, bound_sum, bound_contra, bound_nonneg,
+        ∑ j ∈ t, holeSum (univ : Finset (Fin m)) j).maxWeight ≤ W := fun t _ =>
+    Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => by
+      simp only [holeSum, coeff_add, coeff_sum, coeff_contra, zero_add, coeff_nonneg,
+        Finsupp.add_apply, finsupp_sum_apply, hsum_snd, sum_single_fst_apply,
+        Finset.mem_univ, true_and, Finset.sum_ite_eq', ↓reduceIte]
+      split_ifs <;> omega, by
+      simp only [holeSum, bound_add, bound_sum, bound_contra, bound_nonneg,
         Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_one,
         Finset.card_univ, Fintype.card_fin]
       have : t.card ≤ n := by simpa using Finset.card_le_univ t
-      omega
-  have hh := add_sum_weight (univ : Finset (Fin n)) hp (fun j _ => hh_single j) hh_part
-  have hcoeff : (∑ i : Fin m, (contra + ∑ j : Fin n, nonneg (i, j)) +
-      ∑ j : Fin n, holeIneq univ j).coeff =
-        ((m - n : ℕ) : ℤ) • (contra : Ineq (Fin m × Fin n)).coeff := by
-    simp only [holeIneq, coeff_add, coeff_sum, coeff_contra, coeff_nonneg, zero_add, smul_zero]
-    rw [Finset.sum_comm (s := (univ : Finset (Fin n)))]
-    simp only [Finsupp.single_neg, sum_neg_distrib, add_neg_cancel]
-  have hd := hh.div (m - n) (by omega) fun v => by
-    rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
-    exact dvd_mul_right _ _
-  rw [div_eq_of (by omega) hcoeff (by simp [holeIneq]; omega) (by simp [holeIneq]; omega)] at hd
+      omega⟩
+  have hh := add_sum_weight (univ : Finset (Fin n)) (sum_weight hm (fun i _ => hp_single i) hp_part)
+    (fun j _ => by simpa [Fintype.card_fin] using derivableInSizeAndWeight_holeSum hm j) hh_part
+  have hd := hh.div (m - n) (by omega) fun v => by rw [coeff_pigeonhole_sum]; exact dvd_zero _
+  rw [div_pigeonhole_sum h] at hd
   refine hd.mono ?_ le_rfl
   simp only [Finset.card_univ, Fintype.card_fin]
   nlinarith [Nat.mul_le_mul_left m h.le]

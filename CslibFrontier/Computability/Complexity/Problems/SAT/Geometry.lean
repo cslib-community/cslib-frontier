@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.GeometryData
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
 

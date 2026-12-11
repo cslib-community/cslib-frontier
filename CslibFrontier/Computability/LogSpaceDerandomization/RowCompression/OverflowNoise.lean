@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
 public import CslibFrontier.Foundations.Data.Finset.UniqueTail
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Positivity
 
 /-!
 # Noise tails at the unique actual first overflow
@@ -51,9 +50,9 @@ variable {ι : Type*}
 /-- The sum of weighted tails selected by actual first-overflow events before group `m`.
 This finite quantity is defined even for runs without an overflow. -/
 @[expose] noncomputable def firstOverflowNoiseTail (s : Finset ι) (n K : ℕ → ℕ)
-    (ρ : ℕ → ℝ) (Δ : ℕ → ι → Fin 2 → ℝ) (a : State ι) (m : ℕ) (w γ : ℕ → ℝ) : ℝ := by
-  classical
-  exact ∑ j ∈ range m, if IsFirstOverflow s n K ρ Δ a j then
+    (ρ : ℕ → ℝ) (Δ : ℕ → ι → Fin 2 → ℝ) (a : State ι) (m : ℕ) (w γ : ℕ → ℝ) : ℝ :=
+  open scoped Classical in
+  ∑ j ∈ range m, if IsFirstOverflow s n K ρ Δ a j then
     ∑ i ∈ Ico j m, w i * γ i else 0
 
 /-- Nonnegative weights and noise give a nonnegative selected tail, even without an overflow. -/

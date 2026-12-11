@@ -371,7 +371,7 @@ noncomputable def romConsAdversaryToTypedBounded
 
 end
 
-@[expose] public section
+public section
 
 private theorem isCostBounded_romConsAdversaryToTypedBounded
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
@@ -858,7 +858,7 @@ noncomputable def romUnextractedConservationWordGame
 
 end
 
-@[expose] public section
+public section
 
 private theorem list_take_succ_encOption {cap : ℕ} {opt : Option (List Bool)}
     (hopt : ∀ sig, opt = some sig → sig.length ≤ cap) :
@@ -995,12 +995,15 @@ private theorem eval_runROMUnextractedConservation_eq (d : ℕ)
               chalToIdx checkRel S n ck keys q s).eval) =
           ProbComp.eval
             ((((romConsWordToTypedHandler d sdLen comLen rowLen chalLen n q).runState
-              (Protocols.VOLE.verifyGatedHandlerProg (wordExpandBit sdLen rowLen expand n)
+              (Protocols.VOLE.verifyGatedHandlerProg
+                (Resp := ROMConservationIssuerSpec (List Bool) (List Bool) (List Bool) d
+                  (comLen n) (rowLen n) (List Bool) (List Bool) (List Bool) (List Bool))
+                (wordExpandBit sdLen rowLen expand n)
                 (wordChalToIdxBit d chalLen chalToIdx n)
-                (fun req => { publicKey := keys.1, query := req.query })
-                ROMConservationRequest.proof
+                (fun req _ => some ({ publicKey := keys.1, query := req.query }, req.proof))
                 (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-                none (romConsAcceptReal Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
+                (fun _ acc => pure (none, acc)) (fun _ => none)
+                (romConsAcceptReal Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
                   keys))).run (represent s))) := by
     intro ⟨op, arg⟩ ⟨roSt, accepted⟩ hs
     cases op with
@@ -1048,11 +1051,15 @@ private theorem eval_runROMUnextractedConservation_eq (d : ℕ)
       chalToIdx checkRel S n ck keys q s).eval)
     (fun q s => ProbComp.eval
       (((romConsWordToTypedHandler d sdLen comLen rowLen chalLen n q).runState
-      (Protocols.VOLE.verifyGatedHandlerProg (wordExpandBit sdLen rowLen expand n)
+      (Protocols.VOLE.verifyGatedHandlerProg
+        (Resp := ROMConservationIssuerSpec (List Bool) (List Bool) (List Bool) d
+          (comLen n) (rowLen n) (List Bool) (List Bool) (List Bool) (List Bool))
+        (wordExpandBit sdLen rowLen expand n)
         (wordChalToIdxBit d chalLen chalToIdx n)
-        (fun req => { publicKey := keys.1, query := req.query }) ROMConservationRequest.proof
+        (fun req _ => some ({ publicKey := keys.1, query := req.query }, req.proof))
         (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-        none (romConsAcceptReal Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
+        (fun _ acc => pure (none, acc)) (fun _ => none)
+        (romConsAcceptReal Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
           keys))).run s))
     represent inv hPres hSim (A n (encWordPair (keys.1, ck))) (([], []), []) hInv0
   have hRep0 : represent (([], []), []) = (([], []), []) := by

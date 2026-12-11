@@ -11,12 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Two independent field-vector challenges for the tableau protocol
@@ -58,17 +57,9 @@ theorem isPPTOn_sampleTableauChallenges {α : Type} {enc : α ↪ List Bool}
     (hprec : ComputableInPolyTime precision enc encUnary) :
     IsPPTOn enc (encProd (encList encUnary) (encList encUnary))
       (fun a => sampleTableauChallenges (R a) (p a) (precision a)) := by
-  have hsize {f : α → ℕ} (h : ComputableInPolyTime f enc encUnary) :
-      ComputableInPolyTime (fun a => (f a).size) enc encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp h)
-  have hr := hsize hR
-  have hq := hsize hp
-  have hs : IsPPTOn enc (encList encUnary) (fun a => OracleComp.replicate (R a)
-      (ProbComp.sampleModIndex ((R a).size + (p a).size + precision a) (p a))) :=
-    (isPPTOn_sampleModIndex (by fun_prop) hp).replicate hR
-  apply hs.bind_with (second := fun a r => Prod.mk r <$> _)
-  exact (hs.preprocess (ComputableInPolyTime.fst enc (encList encUnary))).pair
-    (ComputableInPolyTime.snd enc (encList encUnary))
+  have := isPPTOn_sampleModIndex (by have := ComputableInPolyTime.binary_size; realize_ppt :
+    ComputableInPolyTime (fun a => (R a).size + (p a).size + precision a) enc encUnary) hp
+  realize_ppt [sampleTableauChallenges]
 
 /-- Every supported pair is the list of canonical representatives of two `R`-dimensional
 residue vectors, including the unique pair of empty lists at dimension zero. -/
@@ -77,9 +68,7 @@ theorem exists_vectors_of_mem_support_sampleTableauChallenges {R p precision : �
     (hc : c ∈ (ProbComp.eval (sampleTableauChallenges R p precision)).support) :
     ∃ r z : Fin R → ZMod p, c =
       (List.ofFn fun j => (r j).val, List.ofFn fun j => (z j).val) := by
-  simp only [sampleTableauChallenges, ProbComp.eval_bind, ProbComp.eval_map,
-    _root_.PMF.mem_support_bind_iff, _root_.PMF.mem_support_map_iff] at hc
-  obtain ⟨a, ha, b, hb, rfl⟩ := hc
+  supp_cases hc [sampleTableauChallenges] with ⟨a, ha, b, hb, rfl⟩
   obtain ⟨r, rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex ha
   obtain ⟨z, rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex hb
   exact ⟨r, z, rfl⟩

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.IntersectionParity
-public import CslibFrontier.Foundations.Geometry.Polygonal.SimplifyCrossings
+public import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
 
 /-!
 # Simple routes following a graph path

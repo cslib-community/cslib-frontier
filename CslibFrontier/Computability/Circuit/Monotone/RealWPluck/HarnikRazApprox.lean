@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazInterpolation
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.GateAndIntersection
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
@@ -20,7 +20,7 @@ import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -72,6 +72,7 @@ public section
 
 namespace Cslib.Circuits.Monotone.RealWPluck
 
+open Cslib.Combinatorics.BernoulliSubset
 open scoped BigOperators
 
 /-! ### Constant, Variable, and Wire Approximators -/
@@ -456,7 +457,7 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
     (hsteps_lt : (tr.steps : ℝ) <
       (2 ^ k : ℝ) * (ℓ : ℝ) * ((2 ^ (k - 1) : ℝ) * (hrR k ℓ : ℝ)) ^ ℓ) :
     (∑ j : Fin tr.steps, ((1 : ℝ) / 4) ^ (tr.core j).card *
-      bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y)) ≤
+      bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y)) ≤
     (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   have hℓ1 : 1 ≤ ℓ := by omega
@@ -471,7 +472,7 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
     rw [one_div, inv_inv, Nat.ceil_natCast]
   have hterm_le : ∀ j : Fin tr.steps,
       ((1 : ℝ) / 4) ^ (tr.core j).card *
-        bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) ≤
+        bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) ≤
         ((hrEpsDenom k ℓ : ℝ))⁻¹ := by
     intro j
     have hlog_le :
@@ -491,19 +492,19 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
       cast_linarith [hnat]
     have hspread := lemma0_spread_eps (by norm_num) (by norm_num) hε0 (tr.link_spread j) hcond
     have hcompl :
-        bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) =
-        1 - bernoulliProb ((1 : ℝ) / 4) (fun Y => ∃ A ∈ tr.link j, A ⊆ Y) := by
+        bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) =
+        1 - bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∃ A ∈ tr.link j, A ⊆ Y) := by
       rw [show (fun Y : Finset U => ∀ A ∈ tr.link j, ¬ A ⊆ Y) =
           (fun Y : Finset U => ¬ ∃ A ∈ tr.link j, A ⊆ Y) from
-            funext fun _ => propext (by push Not; rfl), bernoulliProb_compl]
+            funext fun _ => propext (by push Not; rfl), bernProb_compl]
     calc ((1 : ℝ) / 4) ^ (tr.core j).card *
-          bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y)
+          bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y)
         ≤ 1 * ((hrEpsDenom k ℓ : ℝ))⁻¹ :=
           mul_le_mul (pow_le_one₀ (by norm_num) (by norm_num)) (by rw [hcompl]; linarith)
-            (bernoulliProb_nonneg (by norm_num) (by norm_num) _) (by norm_num)
+            (bernProb_nonneg Finset.univ (by norm_num) (by norm_num) _) (by norm_num)
       _ = ((hrEpsDenom k ℓ : ℝ))⁻¹ := one_mul _
   calc (∑ j : Fin tr.steps, ((1 : ℝ) / 4) ^ (tr.core j).card *
-          bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y))
+          bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y))
       ≤ ∑ _j : Fin tr.steps, ((hrEpsDenom k ℓ : ℝ))⁻¹ := Finset.sum_le_sum fun j _ => hterm_le j
     _ = (tr.steps : ℝ) * ((hrEpsDenom k ℓ : ℝ))⁻¹ := by
         simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
@@ -521,7 +522,7 @@ private theorem step_gate_approx {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
       (∀ T ∈ F_out.dom, IsValid T) ∧
       hrPolyProb k ℓ (fun P => F_out.eval (hrGraph k ℓ P) <
         φ (fun i => (F i).eval (hrGraph k ℓ P))) ≤ (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ ∧
-      bernoulliProb ((1 : ℝ) / 4) (fun Y =>
+      bernProb Finset.univ ((1 : ℝ) / 4) (fun Y =>
         φ (fun i => (F i).eval Y) < F_out.eval Y) ≤ (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
   classical
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
@@ -553,9 +554,9 @@ private theorem step_gate_approx {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
     rw [← hraw_eval] at hlt
     exact lt_of_le_of_lt (htr_mono (hrGraph k ℓ P)) hlt
   · have hno1 :
-        bernoulliProb ((1 : ℝ) / 4) (fun Y => φ (fun i => (F i).eval Y) < F_out.eval Y) ≤
-        bernoulliProb ((1 : ℝ) / 4) (fun Y => F_trunc.eval Y < F_out.eval Y) :=
-      bernoulliProb_mono_event (by norm_num) (by norm_num) fun Y hlt => by
+        bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => φ (fun i => (F i).eval Y) < F_out.eval Y) ≤
+        bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => F_trunc.eval Y < F_out.eval Y) :=
+      bernProb_mono (by norm_num) (by norm_num) fun Y _ hlt => by
         rw [← hraw_eval] at hlt
         exact lt_of_le_of_lt (htrunc_le_raw Y) hlt
     have hpot_sub : familyPotential F_trunc.dom ≤
@@ -611,7 +612,7 @@ theorem circuit_pref_approx {k N S : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) 
         (∀ g : Fin m, IsUnspread (hrR k ℓ : ℝ) ℓ (F g).dom) ∧
         (∀ g : Fin m, ∀ T ∈ (F g).dom, IsValid T) ∧
         hrPolyProb k ℓ E_yes ≤ (m : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) ∧
-        bernoulliProb ((1 : ℝ) / 4) E_no ≤ (m : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) ∧
+        bernProb Finset.univ ((1 : ℝ) / 4) E_no ≤ (m : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) ∧
         (∀ P, ¬ E_yes P → ∀ g : Fin m,
           C.evalPrefix (padToN N (hrGraph k ℓ P)) m hm g ≤ (F g).eval (hrGraph k ℓ P)) ∧
         (∀ Y, ¬ E_no Y → ∀ g : Fin m,
@@ -628,7 +629,7 @@ theorem circuit_pref_approx {k N S : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) 
     refine ⟨Fin.elim0, fun _ => False, fun _ => False,
       fun g => Fin.elim0 g, fun g => Fin.elim0 g,
       by rw [hrPolyProb_false, Nat.cast_zero, zero_mul],
-      by rw [bernoulliProb_false, Nat.cast_zero, zero_mul],
+      by rw [bernProb_false, Nat.cast_zero, zero_mul],
       fun _ _ g => Fin.elim0 g, fun _ _ g => Fin.elim0 g⟩
   | succ m ih =>
     intro hm
@@ -663,7 +664,7 @@ theorem circuit_pref_approx {k N S : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) 
       · exact hV ⟨g.val, hg⟩
       · exact hV_new
     · exact (hrPolyProb_or_le k ℓ _ _).trans ((add_le_add hPyes hYes_new).trans_eq hstep_sum)
-    · exact (bernoulliProb_or_le (by norm_num) (by norm_num) _ _).trans
+    · exact (bernProb_or_le Finset.univ (by norm_num) (by norm_num) _ _).trans
         ((add_le_add hPno hNo_new).trans_eq hstep_sum)
     · intro P hnot g
       rcases not_or.mp hnot with ⟨hnot1, hnot2⟩

@@ -157,21 +157,15 @@ private theorem metricTree_parent :
     metricTree_isTree.parent none (some (0 : Fin 3)) = none ∧
     metricTree_isTree.parent none (some (1 : Fin 3)) = some 0 ∧
     metricTree_isTree.parent none (some (2 : Fin 3)) = none := by
-  have h0 : metricTree_isTree.parent none (some (0 : Fin 3)) = none := by
-    rcases (metricTree_isTree.adj_iff_parent none).mp
-        (show metricTree.Adj (some (0 : Fin 3)) none by decide) with ⟨_, h⟩ | ⟨hne, _⟩
-    · exact h
-    · exact absurd rfl hne
+  have h0 : metricTree_isTree.parent none (some (0 : Fin 3)) = none :=
+    metricTree_isTree.parent_eq_of_adj (by decide)
   have h1 : metricTree_isTree.parent none (some (1 : Fin 3)) = some 0 := by
     rcases (metricTree_isTree.adj_iff_parent none).mp
         (show metricTree.Adj (some (1 : Fin 3)) (some 0) by decide) with ⟨_, h⟩ | ⟨_, h⟩
     · exact h
     · rw [h0] at h; exact absurd h (by decide)
-  have h2 : metricTree_isTree.parent none (some (2 : Fin 3)) = none := by
-    rcases (metricTree_isTree.adj_iff_parent none).mp
-        (show metricTree.Adj (some (2 : Fin 3)) none by decide) with ⟨_, h⟩ | ⟨hne, _⟩
-    · exact h
-    · exact absurd rfl hne
+  have h2 : metricTree_isTree.parent none (some (2 : Fin 3)) = none :=
+    metricTree_isTree.parent_eq_of_adj (by decide)
   exact ⟨h0, h1, h2⟩
 
 /-- Checked metric witness of NRTV Exercise 1.8: Bird's allocation on `metricTree` is `![2, 1, 3]`
@@ -324,11 +318,8 @@ theorem nonMetric_birdShare_inCore :
         · exact absurd rfl hadj.ne
     linarith [hge1 0, hge1 1]
   have hbird : birdShare hMST.1.2 nonMetricW = ![1, 1] := by
-    have h1 : nonMetricTree_isTree.parent none (some (1 : Fin 2)) = none := by
-      rcases (nonMetricTree_isTree.adj_iff_parent none).mp
-          (show nonMetricTree.Adj (some (1 : Fin 2)) none by decide) with ⟨_, h⟩ | ⟨hne, _⟩
-      · exact h
-      · exact absurd rfl hne
+    have h1 : nonMetricTree_isTree.parent none (some (1 : Fin 2)) = none :=
+      nonMetricTree_isTree.parent_eq_of_adj (by decide)
     have h0 : nonMetricTree_isTree.parent none (some (0 : Fin 2)) = some 1 := by
       rcases (nonMetricTree_isTree.adj_iff_parent none).mp
           (show nonMetricTree.Adj (some (0 : Fin 2)) (some 1) by decide) with ⟨_, h⟩ | ⟨_, h⟩

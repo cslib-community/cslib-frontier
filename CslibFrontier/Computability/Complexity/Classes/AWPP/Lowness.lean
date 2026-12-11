@@ -59,7 +59,6 @@ open _root_.Turing (MultiTapePTM)
 open _root_.Turing.MultiTapeTM
   (ComputableInPolyTime encBits encBits_apply encBool_apply encProd encUnary length_encProd)
 open _root_.Turing.MultiTapeMachine (FiniteConfig)
-open _root_.Turing.MultiTapePTM (replyStep)
 open Probability.AdaptiveWeights Finset
 
 variable {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
@@ -71,20 +70,13 @@ private theorem answerStep_take_iterate {k : ℕ} {Control : Type}
         (FiniteConfig.init machine.initial input) =
       (machine.answerStep (fun q => [g q.2]))^[n]
         (FiniteConfig.init machine.initial input) := by
-  have hspace (i : ℕ) : FiniteConfig.SpaceBound input.length i 1
-      ((machine.answerStep (fun q => [g q.2]))^[i]
-        (FiniteConfig.init machine.initial input)) := by
-    induction i with
-    | zero => exact FiniteConfig.spaceBound_init _ _ _
-    | succ i ih =>
-      rw [Function.iterate_succ_apply']
-      exact machine.spaceBound_answerStep g ih
   induction n with
   | zero => rfl
   | succ n ih =>
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih (by omega),
       machine.answerStep_bit (fun w => g (w.take T)), machine.answerStep_bit g,
-      List.take_of_length_le ((machine.length_pendingRequest_le (hspace n)).trans (by omega))]
+      List.take_of_length_le ((machine.length_pendingRequest_le
+        (machine.spaceBound_iterate_answerStep g input n)).trans (by omega))]
 
 private theorem weightedReplay_error {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Unit)
@@ -108,10 +100,6 @@ private theorem weightedReplay_error {k : ℕ} {Control : Type}
   let answer := fun cfg => if (machine.pendingQuery cfg).isSome then
     g ((machine.pendingRequest cfg).take (T a)) else false
   have hD : 0 ≤ D := by dsimp [D]; positivity
-  have hstep : (fun cfg => machine.replyStep cfg (answer cfg)) =
-      machine.answerStep (fun q => [g (q.2.take (T a))]) := funext fun cfg => by
-    rw [machine.answerStep_bit (fun w => g (w.take (T a))) cfg]
-    by_cases hq : (machine.pendingQuery cfg).isSome <;> simp [replyStep, answer, hq]
   have h := acceptWeight_error machine.replyStep (fun cfg => cfg.tapes.output.headD false) answer
     (p := p) hD (show 0 ≤ (2 : ℤ) ^ e by positivity)
     (fun cfg => by
@@ -126,13 +114,11 @@ private theorem weightedReplay_error {k : ℕ} {Control : Type}
         · simpa [branchWeight, p, answer, g, hq, ha] using (hw _).2.2 ha
       · simpa [branchWeight, p, answer, hq] using hD)
     (T a) (FiniteConfig.init machine.initial (input a))
-  rw [hstep, answerStep_take_iterate machine g (input a) (T a) (T a) le_rfl] at h
-  have hout : OracleComp.interpret (m := Id) (languageOracle A)
-      (machine.run (pure false) (fun op word => OracleComp.query (op, word)) (T a) (input a)) =
-      ((machine.answerStep (fun q => [g q.2]))^[T a]
-        (FiniteConfig.init machine.initial (input a))).tapes.output :=
-    machine.interpret_run_pure_false (languageOracle A) (T a) (input a)
-  simpa only [weightedReplay, p, D, ← pow_mul, hout] using h
+  dsimp only [answer] at h
+  rw [funext (machine.replyStep_oracleBit (fun w => g (w.take (T a)))),
+    answerStep_take_iterate machine g (input a) (T a) (T a) le_rfl] at h
+  rw [machine.interpret_run_pure_false, funext (languageOracle_apply A)]
+  simpa only [weightedReplay, p, D, ← pow_mul, g] using h
 
 private theorem positive_gap_iff {S C B E : ℤ} (hE : 0 < E)
     (herr : 16 * |S - C * E| ≤ E) :

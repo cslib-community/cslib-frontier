@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -379,11 +379,10 @@ private theorem payoff_at_overreport_budget {M : BudgetedMechanism ι} {m : ℝ}
         · exact hbase_j ▸ ⟨by positivity, zero_lt_one⟩
         · exact hbase_rest r hri hrj ▸ ⟨by positivity, zero_lt_one⟩)
       i ⟨by positivity, by norm_num⟩
-  have ht_bounds (k : Fin 10) : 1 / m ≤ t k ∧ t k ≤ 5 / (2 * m) := by
-    have hk_le : (k.val : ℝ) ≤ 9 := by exact_mod_cast Nat.le_of_lt_succ k.isLt
-    have hk_nn : (0 : ℝ) ≤ k.val := Nat.cast_nonneg _
-    exact ⟨(div_le_div_iff₀ hm (by positivity)).mpr (by nlinarith),
-      (div_le_div_iff₀ (by positivity) (by positivity)).mpr (by nlinarith)⟩
+  have ht_bounds (k : Fin 10) : 1 / m ≤ t k ∧ t k ≤ 5 / (2 * m) :=
+    ⟨(div_le_div_iff₀ hm (by positivity)).mpr (by cast_nlinarith [Nat.le_of_lt_succ k.isLt]),
+      (div_le_div_iff₀ (by positivity) (by positivity)).mpr
+        (by cast_nlinarith [Nat.le_of_lt_succ k.isLt])⟩
   have halloc_i (k : Fin 10) : (M.outcome (prof k)).alloc i = m - 1 / t k := by
     obtain ⟨hkt_lo, hkt_hi⟩ := ht_bounds k
     have hpin := pinning_of_isPrivateBudgetDSIC_isParetoOptimal hm hnn hbf hir hpo hic
