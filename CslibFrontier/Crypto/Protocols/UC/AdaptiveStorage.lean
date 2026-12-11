@@ -52,7 +52,8 @@ worktapes from [Canetti2020] §7.1.1:
 * `Cslib.Crypto.Protocols.UC.recordCoins`, `recordCoinsFrom`: non-intrusive `ProbComp.unifFin`
   tape instrumentation preserving execution distributions and query budgets.
 * `Cslib.Crypto.Protocols.UC.PartyActivationRecord`, `WriteOnceState`, `WriteOnceView`,
-  `AdaptiveProtocol.withWriteOnce`: write-once per-party tape and coin-exposure protocol wrapper.
+  `firstLoggedCoin`, `AdaptiveProtocol.withWriteOnce`: write-once per-party tape, coin extraction,
+  and coin-exposure protocol wrapper.
 * `Cslib.Crypto.Protocols.UC.WriteOnceState.TapePrefix`, `WriteOnceRouterRel`: per-party prefix
   ordering on tapes and router state projection relation.
 * `Cslib.Crypto.Protocols.UC.mapNetRAdversary`, `projectWriteOnceReport`, `projectWriteOnceNetR`,
@@ -227,6 +228,17 @@ structure WriteOnceView (In Out View : Type) : Type where
   /-- Complete append-only activation and coin tape (`some` iff `.nonErasing`). -/
   tape : Option (List (PartyActivationRecord In Out View))
   deriving DecidableEq, Repr
+
+/-- Extract the natural-number value of the first `ProbComp.unifFin` draw recorded in the first
+activation record of a write-once party tape. -/
+@[expose] def firstLoggedCoin
+    (tape : Option (List (PartyActivationRecord In Out View))) : Option ℕ :=
+  match tape with
+  | some (rec_ :: _) =>
+    match rec_.coins with
+    | ⟨_, r⟩ :: _ => some r.val
+    | [] => none
+  | _ => none
 
 /-- Per-party prefix monotonicity relation on `WriteOnceState`: every party's tape in `s₁` is a
 prefix of its tape in `s₂`. -/
