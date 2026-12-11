@@ -420,20 +420,22 @@ theorem witness_telescoping_and_zeroProbApproximator_n2 :
     prefixInverterTVError_exactInverter (xorBiasedFamily 2) (by omega)
   have h4 := telescopingSampleCount_le (n := 2) (by omega) (ε := 1 / 4) (δ := 1 / 4)
     (by norm_num) (by norm_num)
+  have hm_pos : 0 < telescopingSampleCount 2 (1 / 4) (1 / 4) :=
+    Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 _)
   have h5_gen := telescoping_mult_approx_of_distInverter
-    (m := telescopingSampleCount 2 (1 / 4) (1 / 4)) (by omega) (xorBiasedFamily 2)
+    (m := telescopingSampleCount 2 (1 / 4) (1 / 4)) (by omega) hm_pos (xorBiasedFamily 2)
     (exactInverter (xorBiasedFamily 2)) (ε := 1 / 4) (δ := 1 / 4)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have h5 := telescoping_mult_approx_of_distInverter_le (by omega) (xorBiasedFamily 2)
     (exactInverter (xorBiasedFamily 2)) (ε := 1 / 4) (δ := 1 / 4)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by rw [htv0]; positivity)
   have hjoint := zeroProbApproximator_joint_success_ge
-    (m := telescopingSampleCount 2 (1 / 4) (1 / 4)) (by omega) (xorBiasedFamily 2)
+    (m := telescopingSampleCount 2 (1 / 4) (1 / 4)) (by omega) hm_pos (xorBiasedFamily 2)
     (xorHide 2) (exactInverter (xorBiasedFamily 2)) (α := 3 / 2) (c := 1 / 2) (δ_hide := 0)
     (ε := 1 / 4) (δ := 1 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (xorBiasedFamily_antiConcentrates (by omega)) (xorBiasedFamily_hasHiding 2)
   have hfrac := zeroProbApproximator_instance_fraction_ge
-    (m := telescopingSampleCount 2 (1 / 4) (1 / 4)) (by omega) (xorBiasedFamily 2)
+    (m := telescopingSampleCount 2 (1 / 4) (1 / 4)) (by omega) hm_pos (xorBiasedFamily 2)
     (xorHide 2) (exactInverter (xorBiasedFamily 2)) (α := 3 / 2) (c := 1 / 2) (δ_hide := 0)
     (ε := 1 / 4) (δ := 1 / 4) (β := 1 / 3) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num)

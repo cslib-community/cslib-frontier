@@ -211,24 +211,10 @@ private theorem reachesOut_ones {b body exit M : ℕ} {bound : Expr}
     (hbound : ∀ i, bound.eval [w.length, i, 0, 0] = M) (hM : M ≤ B) (hL : w.length ≤ B)
     {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B) (b, [w.length, i₀, 0, 0])
-      (exit, [w.length, M, 0, 0]) (List.replicate M true) := by
-  obtain ⟨regs', hreach, hinv⟩ := reachesOut_forCode (w := delimit w) (o := fun _ => [true])
-    (N := M) hcode
-    (fun k regs => regs = [w.length, k, 0, 0] ∧ k ≤ M) hM
-    (by
-      rintro k regs ⟨rfl, hk⟩
-      exact ⟨rfl, hbound k, by simp, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩)
-    (by
-      rintro k hk regs ⟨rfl, -⟩
-      have hB : ∀ r ∈ [w.length, k, 0, 0], r ≤ B :=
-        forall_mem_four_le hL (by omega) (by omega) (by omega)
-      exact ⟨[w.length, k, 0, 0], ReachesOut.emit hbody hB (ReachesOut.refl _), rfl, hB,
-        by simp, by omega⟩)
-    [w.length, i₀, 0, 0] (forall_mem_four_le hL hi₀ (by omega) (by omega))
-    (by simp)
-  obtain ⟨rfl, -⟩ := hinv
-  rwa [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] at hreach
+      (exit, [w.length, M, 0, 0]) (List.replicate M true) :=
+  reachesOut_forCode_emit (fun i => [w.length, i, 0, 0]) hcode hbody (fun _ => rfl)
+    (fun _ _ => rfl) hbound (fun hk => forall_mem_four_le hL (hk.trans hM) (by omega) (by omega))
+    (forall_mem_four_le hL hi₀ (by omega) (by omega))
 
 /-- The entry at labels `29` and `30`: compare the Boolean value of an expression with `0`. -/
 private theorem reachesOut_bit {l : ℕ} {e : Expr} {regs : List ℕ} {b : Bool}
@@ -240,12 +226,6 @@ private theorem reachesOut_bit {l : ℕ} {e : Expr} {regs : List ℕ} {b : Bool}
   cases b
   · exact ReachesOut.emit (show (writer ntm D).instr 32 = _ from rfl) hB (ReachesOut.refl _)
   · exact ReachesOut.emit (show (writer ntm D).instr 31 = _ from rfl) hB (ReachesOut.refl _)
-
-private theorem flatMap_singleton_eq_map {β : Type} (l : List ℕ) (f : ℕ → β) :
-    l.flatMap (fun x => [f x]) = l.map f := by
-  induction l with
-  | nil => rfl
-  | cons x l ih => simp [ih]
 
 /-- Reading the symbol at `queryIndex` from the framed input into register `3`. -/
 private theorem reachesOut_entry_symbol (hL : w.length ≤ B)
@@ -293,36 +273,7 @@ private theorem reachesOut_entry (hL : w.length ≤ B)
       (hB hy)).of_eq ?_
     simp [sinkAdj, hvb]
 
-/-- **A row of the matrix**, by the inner counting loop at label `20`. -/
-private theorem reachesOut_row (hL : w.length ≤ B)
-    (hN : vertexBound (k := k) (radix D w.length) + 1 ≤ B) (h2 : 2 ≤ B) {u x y : ℕ}
-    (hu : u < vertexBound (k := k) (radix D w.length) + 1)
-    (hx : x ≤ vertexBound (k := k) (radix D w.length) + 1)
-    (hy : y ≤ 2) :
-    ∃ y' ≤ 2, (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
-      (20, [w.length, u, x, y]) (19, [w.length, u, vertexBound (k := k) (radix D w.length) + 1, y'])
-      ((List.range (vertexBound (k := k) (radix D w.length) + 1)).map (sinkAdj ntm D w u)) := by
-  have hcode : (writer ntm D).CodeAt 20 (forCode 20 2 (numVerticesExpr (k := k) D) 23 19) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs', hreach, y', rfl, -, hy'⟩ := reachesOut_forCode (w := delimit w)
-    (o := fun v => [sinkAdj ntm D w u v]) (N := vertexBound (k := k) (radix D w.length) + 1) hcode
-    (fun v regs => ∃ y, regs = [w.length, u, v, y] ∧
-      v ≤ vertexBound (k := k) (radix D w.length) + 1 ∧
-      y ≤ 2) hN
-    (by
-      rintro v regs ⟨y, rfl, hv, hy⟩
-      exact ⟨rfl, by simp, by simp, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩)
-    (by
-      rintro v hv regs ⟨y, rfl, -, hy⟩
-      obtain ⟨y', hy', hreach⟩ := reachesOut_entry (ntm := ntm) (D := D) w hL hN h2 hu.le hv hy
-      exact ⟨_, hreach, rfl, forall_mem_four_le hL (by omega) (by omega) (by omega),
-        y', by simp, by omega, hy'⟩)
-    [w.length, u, x, y] (forall_mem_four_le hL (by omega) (by omega) (by omega))
-    ⟨y, by simp, by omega, hy⟩
-  rw [flatMap_singleton_eq_map] at hreach
-  exact ⟨y', hy', hreach⟩
-
-/-- **The matrix**, by the outer counting loop at label `17`. -/
+/-- **The matrix**, by the nested counting loops at labels `17` and `20`. -/
 private theorem reachesOut_matrix (hL : w.length ≤ B)
     (hN : vertexBound (k := k) (radix D w.length) + 1 ≤ B) (h2 : 2 ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     ∃ regs, (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
@@ -330,27 +281,14 @@ private theorem reachesOut_matrix (hL : w.length ≤ B)
       ((List.range (vertexBound (k := k) (radix D w.length) + 1)).flatMap fun u =>
         (List.range (vertexBound (k := k) (radix D w.length) + 1)).map (sinkAdj ntm D w u)) ∧
       ∀ r ∈ regs, r ≤ B := by
-  have hcode : (writer ntm D).CodeAt 17 (forCode 17 1 (numVerticesExpr (k := k) D) 20 33) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs', hreach, x, y, rfl, -, hx, hy⟩ := reachesOut_forCode (w := delimit w)
-    (o := fun u =>
-      (List.range (vertexBound (k := k) (radix D w.length) + 1)).map (sinkAdj ntm D w u))
-    (N := vertexBound (k := k) (radix D w.length) + 1) hcode
-    (fun u regs => ∃ x y, regs = [w.length, u, x, y] ∧
-      u ≤ vertexBound (k := k) (radix D w.length) + 1 ∧
-        x ≤ vertexBound (k := k) (radix D w.length) + 1 ∧
-      y ≤ 2) hN
-    (by
-      rintro u regs ⟨x, y, rfl, hu, hx, hy⟩
-      exact ⟨rfl, by simp, by simp, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩)
-    (by
-      rintro u hu regs ⟨x, y, rfl, -, hx, hy⟩
-      obtain ⟨y', hy', hreach⟩ := reachesOut_row (ntm := ntm) (D := D) w hL hN h2 hu hx hy
-      exact ⟨_, hreach, rfl, forall_mem_four_le hL (by omega) (by omega) (by omega),
-        _, y', by simp, by omega, le_rfl, hy'⟩)
-    [w.length, i₀, 0, 0] (forall_mem_four_le hL hi₀ (by omega) (by omega))
-    ⟨0, 0, by simp, by omega, by omega, by omega⟩
-  exact ⟨_, hreach, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩
+  simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode_state (PS := (· ≤ 2))
+    (fun u v y => [w.length, u, v, y]) (fun u v => [sinkAdj ntm D w u v])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
+    (fun _ _ _ => by simp)
+    (fun hu hv hy => forall_mem_four_le hL (hu.trans hN) (hv.trans hN) (hy.trans h2))
+    (fun u hu v hv _ hy => reachesOut_entry (ntm := ntm) (D := D) w hL hN h2 hu.le hv hy)
+    (Nat.zero_le 2) (forall_mem_four_le hL hi₀ (by omega) (by omega))
 
 
 variable (ntm) in

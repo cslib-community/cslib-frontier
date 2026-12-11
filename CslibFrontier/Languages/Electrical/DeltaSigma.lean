@@ -178,6 +178,13 @@ theorem runState_const (f : α → σ → β × σ) (a : α) (s : σ) (n : ℕ) 
   | zero => rfl
   | succ n ih => rw [runState_succ, ih, Function.iterate_succ_apply']
 
+/-- With a constant input, the state after `n + t` cycles from `s` is the state after `n` cycles
+from the state after `t` cycles. -/
+private theorem runState_add (f : α → σ → β × σ) (a : α) (s : σ) (t n : ℕ) :
+    runState f (fun _ => a) s (n + t) =
+      runState f (fun _ => a) (runState f (fun _ => a) s t) n := by
+  simp only [runState_const, Function.iterate_add_apply]
+
 end Machine
 
 /-! ### Power series facts -/
@@ -197,35 +204,37 @@ private theorem sum_coeff_one_sub_X_mul (φ : ℤ⟦X⟧) (n : ℕ) :
   | zero => simp [coeff_zero_one_sub_X_mul]
   | succ n ih => rw [Finset.sum_range_succ, ih, coeff_succ_one_sub_X_mul]; ring
 
-/-- The coefficients of `(1 - X)^(j+1) φ` are bounded by `2^j B` when those of `φ` lie in
-`[0, B]`. -/
-private theorem abs_coeff_one_sub_X_pow_mul_le {φ : ℤ⟦X⟧} {B : ℤ}
-    (h : ∀ n, 0 ≤ coeff n φ ∧ coeff n φ ≤ B) (j n : ℕ) :
-    |coeff n ((1 - X) ^ (j + 1) * φ)| ≤ 2 ^ j * B := by
-  induction j generalizing n with
-  | zero =>
-    cases n with
-    | zero =>
-      rw [pow_one, coeff_zero_one_sub_X_mul, pow_zero, one_mul, abs_le]
-      exact ⟨by linarith [h 0], (h 0).2⟩
-    | succ n =>
-      rw [pow_one, coeff_succ_one_sub_X_mul, abs_le]
-      constructor <;> linarith [h n, h (n + 1)]
-  | succ j ih =>
-    rw [pow_succ', mul_assoc]
+/-- The coefficients of `(1 − X)^j φ` are bounded by `2^j B` when those of `φ` are by `B`. -/
+private theorem abs_coeff_one_sub_X_pow_le {φ : ℤ⟦X⟧} {B : ℤ} (h : ∀ n, |coeff n φ| ≤ B) :
+    ∀ (j n : ℕ), |coeff n ((1 - X) ^ j * φ)| ≤ 2 ^ j * B
+  | 0, n => by simpa using h n
+  | j + 1, n => by
+    have ih := abs_coeff_one_sub_X_pow_le h j
+    rw [pow_succ', mul_assoc, pow_succ']
     cases n with
     | zero =>
       rw [coeff_zero_one_sub_X_mul]
-      have := ih 0
-      have hB : 0 ≤ B := le_trans (h 0).1 (h 0).2
-      rw [pow_succ (2 : ℤ) j]
-      nlinarith [abs_nonneg (coeff 0 ((1 - X) ^ (j + 1) * φ)), pow_pos (two_pos : (0 : ℤ) < 2) j]
+      have hB : 0 ≤ 2 ^ j * B := le_trans (abs_nonneg _) (ih 0)
+      linarith [ih 0]
     | succ n =>
-      rw [coeff_succ_one_sub_X_mul, pow_succ (2 : ℤ) j]
+      rw [coeff_succ_one_sub_X_mul]
       have h1 := ih (n + 1)
       have h2 := ih n
       rw [abs_le] at h1 h2 ⊢
-      constructor <;> linarith [h1.1, h1.2, h2.1, h2.2]
+      constructor <;> linarith
+
+/-- The coefficients of `(1 - X)^(j+1) φ` are bounded by `2^j B` when those of `φ` lie in
+`[0, B]`: those of `(1 - X) φ` are bounded by `B`. -/
+private theorem abs_coeff_one_sub_X_pow_mul_le {φ : ℤ⟦X⟧} {B : ℤ}
+    (h : ∀ n, 0 ≤ coeff n φ ∧ coeff n φ ≤ B) (j n : ℕ) :
+    |coeff n ((1 - X) ^ (j + 1) * φ)| ≤ 2 ^ j * B := by
+  rw [pow_succ, mul_assoc]
+  refine abs_coeff_one_sub_X_pow_le (fun m => ?_) j n
+  cases m with
+  | zero => rw [coeff_zero_one_sub_X_mul, abs_le]; exact ⟨by linarith [h 0], (h 0).2⟩
+  | succ m =>
+    rw [coeff_succ_one_sub_X_mul, abs_le]
+    constructor <;> linarith [h m, h (m + 1)]
 
 /-- The `n`-th coefficient of `(1 - X)^j φ` vanishes when the coefficients `n - j, …, n` of `φ`
 do. -/
@@ -368,33 +377,107 @@ theorem lastAcc_runState_reset_lt {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) (k n 
     lastAcc (runState (step M) x (reset k) n) < M :=
   lastAcc_lt hM (runState_acc_lt hM x (by simp [reset, hM]) n)
 
-/-- One stage with zero seed: `M c = x − (1 − z⁻¹) a`, where `c` is its carry and `a` its residue
-after each cycle. -/
-private theorem mk_carry (M : ℕ) (x : ℕ → ℕ) :
-    mk (fun n => (M : ℤ) * (((accum M 0 x n + x n) / M : ℕ) : ℤ)) =
-      mk (fun n => (x n : ℤ)) - (1 - X) * mk (fun n => (accum M 0 x (n + 1) : ℤ)) := by
+/-- One stage with seed `σ`: `M c = x + σ − (1 − z⁻¹) a`, where `c` is its carry and `a` its
+residue after each cycle. -/
+private theorem mk_carry (M σ : ℕ) (x : ℕ → ℕ) :
+    mk (fun n => (M : ℤ) * (((accum M σ x n + x n) / M : ℕ) : ℤ)) =
+      mk (fun n => (x n : ℤ)) + C (σ : ℤ) - (1 - X) * mk (fun n => (accum M σ x (n + 1) : ℤ)) := by
   ext n
-  have key : ∀ m, (M : ℤ) * (((accum M 0 x m + x m) / M : ℕ) : ℤ) =
-      (accum M 0 x m : ℤ) + x m - (accum M 0 x (m + 1) : ℤ) := by
+  have key : ∀ m, (M : ℤ) * (((accum M σ x m + x m) / M : ℕ) : ℤ) =
+      (accum M σ x m : ℤ) + x m - (accum M σ x (m + 1) : ℤ) := by
     intro m
-    have := Nat.div_add_mod (accum M 0 x m + x m) M
+    have := Nat.div_add_mod (accum M σ x m + x m) M
     simp only [accum]
     omega
   cases n with
   | zero =>
-    rw [map_sub, coeff_zero_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, key]
-    simp [accum]
+    rw [map_sub, map_add, coeff_zero_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, key, coeff_zero_C]
+    simp only [accum]
+    ring
   | succ n =>
-    rw [map_sub, coeff_succ_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, coeff_mk, key]
+    rw [map_sub, map_add, coeff_succ_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, coeff_mk, key,
+      coeff_C, ite_eq_right n.succ_ne_zero]
     ring
 
-/-- A cleared register: the output `c + y' − prev 0 y'` is `c + (1 − z⁻¹) y'`. -/
-private theorem mk_prev (u : ℕ → ℤ) :
-    mk (fun n => u n - prev 0 u n) = (1 - X) * mk u := by
+/-- A register `r`: the output `y' − prev r y'` is `(1 − z⁻¹) y' − r`. -/
+private theorem mk_prev (r : ℤ) (u : ℕ → ℤ) :
+    mk (fun n => u n - prev r u n) = (1 - X) * mk u - C r := by
   ext n
   cases n with
-  | zero => simp [coeff_zero_one_sub_X_mul, prev]
-  | succ n => simp [coeff_succ_one_sub_X_mul, prev]
+  | zero => simp [prev]
+  | succ n =>
+    rw [map_sub, coeff_C, ite_eq_right n.succ_ne_zero, coeff_succ_one_sub_X_mul]
+    simp [prev]
+
+/-- The transient that the seeds `σ_i` and registers `r_i` of a state add to the output:
+`Σ_i (σ_i − M r_i) (1 − z⁻¹)^(i−1)`, a polynomial of degree below the order. -/
+private def transientPoly (M : ℕ) : List Stage → ℤ⟦X⟧
+  | [] => 0
+  | u :: ss => C (u.acc : ℤ) - C ((M : ℤ) * u.reg) + (1 - X) * transientPoly M ss
+
+private theorem coeff_transientPoly (M : ℕ) : ∀ (s : List Stage) (n : ℕ), s.length ≤ n →
+    coeff n (transientPoly M s) = 0
+  | [], n, _ => by simp [transientPoly]
+  | u :: ss, n, h => by
+    simp only [List.length_cons] at h
+    obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    rw [transientPoly, map_add, map_sub, coeff_C, coeff_C, ite_eq_right n.succ_ne_zero,
+      ite_eq_right n.succ_ne_zero, coeff_succ_one_sub_X_mul,
+      coeff_transientPoly M ss (n + 1) (by omega), coeff_transientPoly M ss n (by omega)]
+    simp
+
+private theorem transientPoly_reset (M : ℕ) : ∀ k, transientPoly M (reset k) = 0
+  | 0 => rfl
+  | k + 1 => by rw [reset_succ, transientPoly, transientPoly_reset M k]; simp
+
+/-- **Noise transfer from any state.** From any seeds and registers, the output of the MASH of
+order `k + 1` satisfies `M Y = X + T − (1 − z⁻¹)^(k+1) E`, where `E` has the residues of the last
+accumulator after each cycle and `T = transientPoly M s` has no coefficient from `k + 1` on: the
+seeds and registers only add a transient. -/
+private theorem noise_transfer_state (M : ℕ) : ∀ (u : Stage) (ss : List Stage) (x : ℕ → ℕ),
+    mk (fun n => (M : ℤ) * runOutput (step M) x (u :: ss) n) =
+      mk (fun n => (x n : ℤ)) + transientPoly M (u :: ss) - (1 - X) ^ (ss.length + 1) *
+        mk (fun n => (lastAcc (runState (step M) x (u :: ss) (n + 1)) : ℤ))
+  | u, [], x => by
+    have he : ∀ n, lastAcc (runState (step M) x [u] (n + 1)) = accum M u.acc x (n + 1) := by
+      intro n
+      rw [runState_cons, runState_nil, lastAcc_singleton]
+    have hy : mk (fun n => (M : ℤ) * runOutput (step M) x [u] n) =
+        mk (fun n => (M : ℤ) * (((accum M u.acc x n + x n) / M : ℕ) : ℤ)) -
+          C ((M : ℤ) * u.reg) := by
+      ext n
+      rw [map_sub, coeff_mk, coeff_mk, runOutput_cons, runOutput_nil, coeff_C]
+      cases n <;> simp [prev, runOutput_nil]
+      ring
+    simp only [he, List.length_nil, zero_add, pow_one, hy, mk_carry, transientPoly, mul_zero,
+      add_zero]
+    ring
+  | u, v :: ss, x => by
+    set x' : ℕ → ℕ := fun m => accum M u.acc x (m + 1) with hx'
+    have h := noise_transfer_state M v ss x'
+    have he : ∀ n, lastAcc (runState (step M) x (u :: v :: ss) (n + 1)) =
+        lastAcc (runState (step M) x' (v :: ss) (n + 1)) := by
+      intro n
+      rw [runState_cons, lastAcc_cons]
+      rw [← List.length_pos_iff, length_runState]
+      simp
+    have hy : ∀ n, runOutput (step M) x (u :: v :: ss) n =
+        (((accum M u.acc x n + x n) / M : ℕ) : ℤ) + (runOutput (step M) x' (v :: ss) n -
+          prev u.reg (runOutput (step M) x' (v :: ss)) n) := by
+      intro n
+      rw [runOutput_cons]
+      ring
+    have hsplit : mk (fun n => (M : ℤ) * runOutput (step M) x (u :: v :: ss) n) =
+        mk (fun n => (M : ℤ) * (((accum M u.acc x n + x n) / M : ℕ) : ℤ)) +
+          ((1 - X) * mk (fun n => (M : ℤ) * runOutput (step M) x' (v :: ss) n) -
+            C ((M : ℤ) * u.reg)) := by
+      rw [← mk_prev]
+      ext n
+      simp only [coeff_mk, map_add, hy]
+      cases n <;> simp only [prev] <;> ring
+    rw [hsplit, mk_carry, h, List.length_cons, transientPoly]
+    simp only [he]
+    ring
 
 /-- **Noise transfer of the MASH 1-1-…-1 modulator.** From the reset state of order `k + 1` and
 for every input sequence `x`, `M Y = X − (1 − z⁻¹)^(k+1) E` as formal power series over `ℤ`,
@@ -406,48 +489,9 @@ theorem noise_transfer (M : ℕ) (x : ℕ → ℕ) (k : ℕ) :
     mk (fun n => (M : ℤ) * runOutput (step M) x (reset (k + 1)) n) =
       mk (fun n => (x n : ℤ)) - (1 - X) ^ (k + 1) *
         mk (fun n => (lastAcc (runState (step M) x (reset (k + 1)) (n + 1)) : ℤ)) := by
-  induction k generalizing x with
-  | zero =>
-    have hy : ∀ n, runOutput (step M) x (reset 1) n =
-        (((accum M 0 x n + x n) / M : ℕ) : ℤ) := by
-      intro n
-      rw [reset_succ, runOutput_cons, show reset 0 = [] from rfl, runOutput_nil]
-      cases n <;> simp [prev, runOutput_nil]
-    have he : ∀ n, lastAcc (runState (step M) x (reset 1) (n + 1)) = accum M 0 x (n + 1) := by
-      intro n
-      rw [reset_succ, runState_cons, reset, List.replicate_zero, runState_nil,
-        lastAcc_singleton]
-    simp only [hy, he, zero_add, pow_one]
-    exact mk_carry M x
-  | succ k ih =>
-    set x' : ℕ → ℕ := fun m => accum M 0 x (m + 1) with hx'
-    have hy : ∀ n, runOutput (step M) x (reset (k + 2)) n =
-        (((accum M 0 x n + x n) / M : ℕ) : ℤ) +
-          (runOutput (step M) x' (reset (k + 1)) n -
-            prev 0 (runOutput (step M) x' (reset (k + 1))) n) := by
-      intro n
-      rw [reset_succ (k + 1), runOutput_cons]
-      ring
-    have he : ∀ n, lastAcc (runState (step M) x (reset (k + 2)) (n + 1)) =
-        lastAcc (runState (step M) x' (reset (k + 1)) (n + 1)) := by
-      intro n
-      rw [reset_succ (k + 1), runState_cons, lastAcc_cons]
-      rw [← List.length_pos_iff, length_runState]
-      simp [reset]
-    have hsplit : mk (fun n => (M : ℤ) * runOutput (step M) x (reset (k + 2)) n) =
-        mk (fun n => (M : ℤ) * (((accum M 0 x n + x n) / M : ℕ) : ℤ)) +
-          (1 - X) * mk (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n) := by
-      have hp : mk (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n -
-          prev 0 (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n) n) =
-          (1 - X) * mk (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n) :=
-        mk_prev _
-      rw [← hp]
-      ext n
-      simp only [coeff_mk, map_add, hy]
-      cases n <;> simp [prev] <;> ring
-    rw [hsplit, mk_carry, ih x']
-    simp only [he]
-    ring
+  have h := noise_transfer_state M ⟨0, 0⟩ (reset k) x
+  rwa [← reset_succ, transientPoly_reset, add_zero,
+    show (reset k).length = k by simp [reset]] at h
 
 /-- **The divider phase error.** The accumulated deviation of the divide ratio from the
 fraction, `Σ_{m ≤ n} (M y m − x m)`, equals `−((1 − z⁻¹)^k e) n`: one difference fewer than the
@@ -911,8 +955,10 @@ theorem minimalPeriod_reset {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 �
   · exact Function.IsPeriodicPt.minimalPeriod_dvd ((hper _).2 dvd_rfl)
   · exact (hper _).1 (Function.isPeriodicPt_minimalPeriod _ _)
 
-/-- **The output is periodic** with the period of the state (its minimal period may be
-smaller). -/
+/-- **The output is periodic** with the period of the state. It has no smaller period, even from
+cycle `k` on: by `MASH.runOutput_add_eq_iff` the output is `t`-periodic from cycle `k` on only if
+the accumulators are back at zero after `t` cycles, and from the reset state that happens only at
+the multiples of this period (as in the proof of `MASH.minimalPeriod_reset`). -/
 theorem output_add_period {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 ≤ k) :
     Function.Periodic (runOutput (step M) (fun _ => F) (reset k))
       (period k (M / Nat.gcd F M)) := fun n => by
@@ -1014,16 +1060,11 @@ theorem minimalPeriod_runState_dvd {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List St
   apply Function.IsPeriodicPt.minimalPeriod_dvd
   have h := map_acc_runState_period hM F hs 1
   rw [one_mul] at h
-  have hshift : runState (step M) (fun _ => F) s (n + period s.length M) =
-      runState (step M) (fun _ => F)
-        (runState (step M) (fun _ => F) s (period s.length M)) n := by
-    simp only [runState_const]
-    rw [Function.iterate_add_apply]
   have e : (fun s => (step M F s).2)^[period s.length M] (runState (step M) (fun _ => F) s n) =
       runState (step M) (fun _ => F) s (n + period s.length M) := by
     rw [runState_const, runState_const, add_comm n, Function.iterate_add_apply]
   change (fun s => (step M F s).2)^[period s.length M] (runState (step M) (fun _ => F) s n) = _
-  rw [e, hshift]
+  rw [e, runState_add]
   exact runState_eq_of_map_acc _ h n (by rwa [length_runState])
 
 /-- The period for a power-of-two modulus: `MASH.period k (2^n) = 2^(n + ⌊log₂ k⌋)`. -/
@@ -1189,8 +1230,8 @@ and they return at every multiple of `2^(n+1)` (`MASH.map_acc_runState_period`).
 bound is attained for every `n ≥ 1` (`MASH.map_acc_runState_eq_iff_order_two_odd`) and the lower
 bound for every `n ≥ 2` (`MASH.map_acc_runState_eq_iff_order_two_two`), matching the order-2
 row of Hosseini and Kennedy's Table I (p. 2629), whose sequence lengths are output periods
-(the same from cycle 2 on, by `MASH.runOutput_add_eq_iff`). For `n = 1` the shortest return is
-after 2 cycles, not the table's `2^(n-1) = 1`. -/
+(the same from cycle 2 on, by `MASH.runOutput_add_eq_iff`, for seeds below `2^n`). For `n = 1`
+the shortest return is after 2 cycles, not the table's `2^(n-1) = 1`. -/
 theorem two_pow_dvd_of_map_acc_runState_order_two {n : ℕ} (F : ℕ) {u₁ u₂ : Stage}
     (hodd : Odd u₁.acc) {t : ℕ}
     (h : (runState (step (2 ^ n)) (fun _ => F) [u₁, u₂] t).map Stage.acc = [u₁.acc, u₂.acc]) :
@@ -1508,116 +1549,6 @@ theorem map_acc_runState_eq_iff_of_odd_seed {n F : ℕ} {u : Stage} {ss : List S
 
 /-! ### Output periods from any state -/
 
-/-- One seeded stage: `M c = x + σ − (1 − z⁻¹) a`, where `c` is the carry of the stage with seed
-`σ` and `a` its residue after each cycle. -/
-private theorem mk_carry_seed (M σ : ℕ) (x : ℕ → ℕ) :
-    mk (fun n => (M : ℤ) * (((accum M σ x n + x n) / M : ℕ) : ℤ)) =
-      mk (fun n => (x n : ℤ)) + C (σ : ℤ) - (1 - X) * mk (fun n => (accum M σ x (n + 1) : ℤ)) := by
-  ext n
-  have key : ∀ m, (M : ℤ) * (((accum M σ x m + x m) / M : ℕ) : ℤ) =
-      (accum M σ x m : ℤ) + x m - (accum M σ x (m + 1) : ℤ) := by
-    intro m
-    have := Nat.div_add_mod (accum M σ x m + x m) M
-    simp only [accum]
-    omega
-  cases n with
-  | zero =>
-    rw [map_sub, map_add, coeff_zero_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, key, coeff_zero_C]
-    simp only [accum]
-    ring
-  | succ n =>
-    rw [map_sub, map_add, coeff_succ_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, coeff_mk, key,
-      coeff_C, ite_eq_right n.succ_ne_zero]
-    ring
-
-/-- A register `r`: the output `y' − prev r y'` is `(1 − z⁻¹) y' − r`. -/
-private theorem mk_prev_reg (r : ℤ) (u : ℕ → ℤ) :
-    mk (fun n => u n - prev r u n) = (1 - X) * mk u - C r := by
-  ext n
-  cases n with
-  | zero => simp [prev]
-  | succ n =>
-    rw [map_sub, coeff_C, ite_eq_right n.succ_ne_zero, coeff_succ_one_sub_X_mul]
-    simp [prev]
-
-/-- **Noise transfer from any state.** From any seeds and registers, the output of the MASH of
-order `k + 1` satisfies `M Y = X + P − (1 − z⁻¹)^(k+1) E` with a polynomial `P` of degree at most
-`k` (the seeds and registers enter only through `P`). -/
-private theorem noise_transfer_state (M : ℕ) : ∀ (u : Stage) (ss : List Stage) (x : ℕ → ℕ),
-    ∃ P : ℤ⟦X⟧, (∀ n, ss.length < n → coeff n P = 0) ∧
-      mk (fun n => (M : ℤ) * runOutput (step M) x (u :: ss) n) =
-        mk (fun n => (x n : ℤ)) + P - (1 - X) ^ (ss.length + 1) *
-          mk (fun n => (lastAcc (runState (step M) x (u :: ss) (n + 1)) : ℤ))
-  | u, [], x => by
-    refine ⟨C (u.acc : ℤ) - C ((M : ℤ) * u.reg), fun n hn => ?_, ?_⟩
-    · simp only [List.length_nil] at hn
-      rw [map_sub, coeff_C, coeff_C, ite_eq_right (by omega), ite_eq_right (by omega), sub_zero]
-    have he : ∀ n, lastAcc (runState (step M) x [u] (n + 1)) = accum M u.acc x (n + 1) := by
-      intro n
-      rw [runState_cons, runState_nil, lastAcc_singleton]
-    have hy : mk (fun n => (M : ℤ) * runOutput (step M) x [u] n) =
-        mk (fun n => (M : ℤ) * (((accum M u.acc x n + x n) / M : ℕ) : ℤ)) -
-          C ((M : ℤ) * u.reg) := by
-      ext n
-      rw [map_sub, coeff_mk, coeff_mk, runOutput_cons, runOutput_nil, coeff_C]
-      cases n <;> simp [prev, runOutput_nil]
-      ring
-    simp only [he, List.length_nil, zero_add, pow_one, hy, mk_carry_seed]
-    ring
-  | u, v :: ss, x => by
-    set x' : ℕ → ℕ := fun m => accum M u.acc x (m + 1) with hx'
-    obtain ⟨P, hP, h⟩ := noise_transfer_state M v ss x'
-    refine ⟨C (u.acc : ℤ) - C ((M : ℤ) * u.reg) + (1 - X) * P, fun n hn => ?_, ?_⟩
-    · simp only [List.length_cons] at hn
-      obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-      rw [map_add, map_sub, coeff_C, coeff_C, ite_eq_right n.succ_ne_zero, coeff_succ_one_sub_X_mul,
-        hP _ (by omega), hP _ (by omega)]
-      simp
-    have he : ∀ n, lastAcc (runState (step M) x (u :: v :: ss) (n + 1)) =
-        lastAcc (runState (step M) x' (v :: ss) (n + 1)) := by
-      intro n
-      rw [runState_cons, lastAcc_cons]
-      rw [← List.length_pos_iff, length_runState]
-      simp
-    have hsplit : mk (fun n => (M : ℤ) * runOutput (step M) x (u :: v :: ss) n) =
-        mk (fun n => (M : ℤ) * (((accum M u.acc x n + x n) / M : ℕ) : ℤ)) +
-          ((1 - X) * mk (fun n => (M : ℤ) * runOutput (step M) x' (v :: ss) n) -
-            C ((M : ℤ) * u.reg)) := by
-      have hp := mk_prev_reg ((M : ℤ) * u.reg)
-        (fun n => (M : ℤ) * runOutput (step M) x' (v :: ss) n)
-      have hy : ∀ n, runOutput (step M) x (u :: v :: ss) n =
-          (((accum M u.acc x n + x n) / M : ℕ) : ℤ) + (runOutput (step M) x' (v :: ss) n -
-            prev u.reg (runOutput (step M) x' (v :: ss)) n) := by
-        intro n
-        rw [runOutput_cons]
-        ring
-      rw [← hp]
-      ext n
-      simp only [coeff_mk, map_add, hy]
-      cases n <;> simp only [prev] <;> ring
-    rw [hsplit, mk_carry_seed, h, List.length_cons]
-    simp only [he]
-    ring
-
-/-- The coefficients of `(1 − X)^j φ` are bounded by `2^j B` when those of `φ` are by `B`. -/
-private theorem abs_coeff_one_sub_X_pow_le {φ : ℤ⟦X⟧} {B : ℤ} (h : ∀ n, |coeff n φ| ≤ B) :
-    ∀ (j n : ℕ), |coeff n ((1 - X) ^ j * φ)| ≤ 2 ^ j * B
-  | 0, n => by simpa using h n
-  | j + 1, n => by
-    have ih := abs_coeff_one_sub_X_pow_le h j
-    rw [pow_succ', mul_assoc, pow_succ']
-    cases n with
-    | zero =>
-      rw [coeff_zero_one_sub_X_mul]
-      have hB : 0 ≤ 2 ^ j * B := le_trans (abs_nonneg _) (ih 0)
-      linarith [ih 0]
-    | succ n =>
-      rw [coeff_succ_one_sub_X_mul]
-      have h1 := ih (n + 1)
-      have h2 := ih n
-      rw [abs_le] at h1 h2 ⊢
-      constructor <;> linarith
-
 /-- A bounded sequence whose differences are `t`-periodic from `N` on is itself `t`-periodic from
 `N` on: otherwise it would drift by the same nonzero amount every `t` cycles. -/
 private theorem add_eq_of_bounded {u : ℕ → ℤ} {B : ℤ} (hb : ∀ n, |u n| ≤ B) {N t : ℕ}
@@ -1656,18 +1587,11 @@ private theorem add_eq_of_bounded {u : ℕ → ℤ} {B : ℤ} (hb : ∀ n, |u n|
   intro n hn
   linarith [hv n hn]
 
-/-- With a constant input, a run from `s` after `t + n` cycles is the run from the state after `t`
-cycles, after `n` cycles. -/
-private theorem runState_add (M F : ℕ) (s : List Stage) (t n : ℕ) :
-    runState (step M) (fun _ => F) s (n + t) =
-      runState (step M) (fun _ => F) (runState (step M) (fun _ => F) s t) n := by
-  simp only [runState_const, Function.iterate_add_apply]
-
-/-- **Down the cascade.** If two runs of the same order (any states, inputs `x₁`, `x₂`) agree in
-their last accumulator from cycle `N` on, they agree in every accumulator, and their inputs agree
-modulo `M`, from cycle `N + k` on: the input of a stage is, modulo `M`, its residue minus its
+/-- **Down the cascade.** If two runs of the same order `k` (any states, inputs `x₁`, `x₂`) agree
+in their last accumulator after cycle `n` for every `n ≥ N`, then for every `n ≥ N + k` they agree
+in every accumulator after cycle `n` and in their inputs of cycle `n` modulo `M`: the input of a stage is, modulo `M`, its residue minus its
 previous residue, and that input is the residue of the stage before. -/
-private theorem map_acc_eq_of_lastAcc {M : ℕ} (hM : 0 < M) : ∀ (s₁ s₂ : List Stage),
+private theorem map_acc_eq_of_lastAcc {M : ℕ} : ∀ (s₁ s₂ : List Stage),
     s₁.length = s₂.length → s₁ ≠ [] → ∀ (x₁ x₂ : ℕ → ℕ) (N : ℕ),
       (∀ n, N ≤ n → lastAcc (runState (step M) x₁ s₁ (n + 1)) =
         lastAcc (runState (step M) x₂ s₂ (n + 1))) →
@@ -1693,7 +1617,7 @@ private theorem map_acc_eq_of_lastAcc {M : ℕ} (hM : 0 < M) : ∀ (s₁ s₂ : 
         exact ⟨this, by rw [runState_nil, runState_nil]⟩
       · have hne₂ : ss₂ ≠ [] := by
           rw [← List.length_pos_iff, ← hl]; exact List.length_pos_iff.2 hne
-        have hsub := map_acc_eq_of_lastAcc hM ss₁ ss₂ hl hne _ _ N (fun n hn => by
+        have hsub := map_acc_eq_of_lastAcc ss₁ ss₂ hl hne _ _ N (fun n hn => by
           have := h n hn
           rwa [runState_cons, runState_cons, lastAcc_cons _ (by
               rw [← List.length_pos_iff, length_runState]; exact List.length_pos_iff.2 hne),
@@ -1717,7 +1641,7 @@ private theorem map_acc_eq_of_lastAcc {M : ℕ} (hM : 0 < M) : ∀ (s₁ s₂ : 
       rw [e₁, e₂, h1.1] at e
       exact Nat.ModEq.add_left_cancel' _ e
 
-/-- For a constant input, the next-state map is injective on the accumulators below `M`. -/
+/-- For a fixed input, one step of the machine is injective on the accumulators below `M`. -/
 private theorem map_acc_step_inj {M : ℕ} : ∀ {F : ℕ} {a b : List Stage},
     (∀ v ∈ a, v.acc < M) → (∀ v ∈ b, v.acc < M) →
       (step M F a).2.map Stage.acc = (step M F b).2.map Stage.acc →
@@ -1751,12 +1675,13 @@ private theorem lastAcc_add_eq_of_runOutput {M F : ℕ} (hM : 0 < M) {u : Stage}
   set k := ss.length + 1 with hk
   set e : ℕ → ℤ := fun m => (lastAcc (runState (step M) (fun _ => F) (u :: ss) (m + 1)) : ℤ)
     with he
-  obtain ⟨P, hP, hnt⟩ := noise_transfer_state M u ss (fun _ => F)
+  have hnt := noise_transfer_state M u ss (fun _ => F)
   have hD : ∀ n, k ≤ n → coeff n ((1 - X) ^ k * mk e) =
       F - M * runOutput (step M) (fun _ => F) (u :: ss) n := by
     intro n hn
     have := congrArg (coeff n) hnt
-    simp only [coeff_mk, map_sub, map_add, hP n (by omega), add_zero] at this
+    simp only [coeff_mk, map_sub, map_add, coeff_transientPoly M (u :: ss) n (by simp; omega),
+      add_zero] at this
     rw [this]
     ring
   have hb : ∀ n, |coeff n (mk e)| ≤ M := by
@@ -1802,7 +1727,8 @@ private theorem map_acc_runState_eq_of_add {M F : ℕ} (hM : 0 < M) {s : List St
 of order `k` whose accumulators are below `M` (registers arbitrary), the output is
 `t`-periodic from cycle `k` on iff the accumulators are back at their seeds after `t` cycles. So
 the minimal period of the output from cycle `k` on is the accumulator return period: an output
-sequence length (Borkowski et al., Hosseini and Kennedy) is the accumulator return period. -/
+sequence length (Hosseini and Kennedy's Table I, from their reference [12]) is the accumulator
+return period. -/
 theorem runOutput_add_eq_iff {M : ℕ} (F : ℕ) {s : List Stage}
     (hs : ∀ u ∈ s, u.acc < M) (t : ℕ) :
     (∀ n, s.length ≤ n →
@@ -1824,7 +1750,7 @@ theorem runOutput_add_eq_iff {M : ℕ} (F : ℕ) {s : List Stage}
         (n + 1)) = lastAcc (runState (step M) (fun _ => F) (u :: ss) (n + 1)) := fun n hn => by
     rw [← runState_add, show n + 1 + t = n + t + 1 by omega]
     exact lastAcc_add_eq_of_runOutput hM hs hy n hn
-  have hacc := (map_acc_eq_of_lastAcc hM _ (u :: ss) hlen (by
+  have hacc := (map_acc_eq_of_lastAcc _ (u :: ss) hlen (by
       rw [← List.length_pos_iff, hlen]; simp) _ _ (ss.length + 1) hlast
       (ss.length + 1 + (ss.length + 1)) (by rw [hlen, List.length_cons])).1
   rw [← runState_add] at hacc

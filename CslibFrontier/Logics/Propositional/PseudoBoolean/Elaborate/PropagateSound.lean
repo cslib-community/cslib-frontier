@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
-import CslibFrontier.Foundations.Data.Array.QSort
+import Batteries.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
--- The proofs read the engine's private state and transitions (`EState`, `propLoop`, …).
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
 
 /-!
 # Soundness of the propagation engine of the VeriPB elaborator
@@ -46,7 +44,7 @@ list replays as well is not proved here.
 
 ## Proof
 
-The engine's state (`Cslib.Logic.PL.VeriPB.Elab.EState`, private to its module) is related to the
+The engine's state (`Cslib.Logic.PL.VeriPB.Elab.EState`) is related to the
 constraints `G` of its live engine indices by an invariant, `Inv`:
 * literal codes decode injectively to literals of the variables met (`dec`);
 * the values agree with the trail, which assigns each variable once;
@@ -67,9 +65,8 @@ forced literals ending in a constraint of negative slack, and such a chain repla
 kernel's propagation (`Cslib.Logic.PL.VeriPB.Forces.propagate`), since the kernel's slack only
 falls as its trail grows.
 
-The proofs need the engine's private definitions, hence the `import all` of its module; they live
-here rather than beside the engine so that the engine's file stays readable and proof edits do not
-rebuild its clients.
+The proofs live here rather than beside the engine so that the engine's file stays readable and
+proof edits do not rebuild its clients.
 -/
 
 public section
@@ -2301,11 +2298,10 @@ private theorem codes_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCo
       rw [List.foldl_cons, e]; exact ih _ _ (codesInv_step hI t)
   obtain ⟨hv, hmap, hlt⟩ := hloop c.terms [] (s, #[]) ⟨VarsExt.refl h hs, rfl, by simp⟩
   rw [codes_eq]
-  refine ⟨hv, ?_, fun p hp => hlt p (Array.mem_def.2 ((Array.qsort_perm _ _).mem_iff.1
-    (Array.mem_def.1 hp)))⟩
+  refine ⟨hv, ?_, fun p hp => hlt p (Array.mem_qsort.1 hp)⟩
   simp only [List.nil_append] at hmap
   rw [posTerms, ← hmap]
-  exact (Array.qsort_perm _ _).map _
+  exact (Array.perm_iff_toList_perm.1 Array.qsort_perm).map _
 
 /-- The occurrence lists after `pushCons` registers the terms `L` of the constraint `i`. -/
 private def occFold (i : ℕ) (L : List (ℕ × ℕ)) (o : Array (Array ℕ)) : Array (Array ℕ) :=
@@ -2949,10 +2945,6 @@ private theorem rup_of_chain {vars : Array ℕ} {G : ℕ → Option PBConstr} {a
     have : xs.map (·.2) = tlits vars a.trail a.trail.size := by
       simp [xs, tlits, Function.comp_def, List.take_of_length_le]
     simpa [this] using hsl
-
-/-- The analysis of a conflict changes only the marks. -/
-private theorem analyze_fst (s : EState) (k : ℕ) :
-    ∃ seen, (s.analyze k).1 = { s with seen } := ⟨_, rfl⟩
 
 /-- **Deleting a constraint** keeps the invariant for the constraints left. -/
 private theorem kill_spec {s : EState} {G : ℕ → Option PBConstr} (h : Inv s G) (i : ℕ) :
@@ -3699,7 +3691,7 @@ private theorem rupHints_spec {s : EState} {G : ℕ → Option PBConstr} (h : In
   rw [← hc₁]
   split
   · rename_i k hk
-    obtain ⟨seen, hseen⟩ := analyze_fst s₁ k
+    obtain ⟨seen, hseen⟩ := s₁.analyze_fst k
     refine ⟨by change Inv (s₁.analyze k).1 G; rw [hseen]; exact { h₁ with },
       by change (s₁.analyze k).1.cons = s₁.cons; rw [hseen], fun hres _ => ?_⟩
     obtain ⟨pc, hpc, hsl⟩ := h₁.conflict hd₁ k hk
@@ -3736,7 +3728,7 @@ private theorem rupHints_spec {s : EState} {G : ℕ → Option PBConstr} (h : In
           change p.2 < s₅.occ.size; rw [hp5.core.occ_size, hv5]; exact hcp.terms_lt p hp)
     cases cf with
     | some k =>
-      obtain ⟨seen, hseen⟩ := analyze_fst s₅ k
+      obtain ⟨seen, hseen⟩ := s₅.analyze_fst k
       dsimp only; rw [hseen]
       refine ⟨(hrem seen _).1, (hrem seen _).2, fun hres _ => ?_⟩
       obtain ⟨pc, hpc, hsl⟩ := hp5.confl k rfl
