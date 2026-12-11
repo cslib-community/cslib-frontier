@@ -11,10 +11,8 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.BoundedDifferences
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Probability.PMF.Union
@@ -206,20 +204,13 @@ open Finset
 open scoped BigOperators
 
 /-- **Hoeffding's inequality for an empirical average** under any distribution: the average of a
-function with values in `[-1, 1]` at `m` independent samples of `p` is off from its mean by at
+function with values in `[-1, 1]` at `m > 0` independent samples of `p` is off from its mean by at
 least `γ` with probability at most `2 exp (-m γ² / 2)`. -/
-theorem pi_abs_sum_div_sub_sum_mul_ge_le {m : ℕ} {α : Type*} [Fintype α] (p : PMF α)
+theorem pi_abs_sum_div_sub_sum_mul_ge_le {m : ℕ} (hm : 0 < m) {α : Type*} [Fintype α] (p : PMF α)
     (s : α → ℝ) (hs : ∀ a, |s a| ≤ 1) {γ : ℝ} (hγ : 0 ≤ γ) :
     (pi fun _ : Fin m => p).toOuterMeasure
       {ω | γ ≤ |(∑ j, s (ω j)) / m - ∑ a, (p a).toReal * s a|} ≤
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · -- without samples, the bound is at least one
-    refine (PMF.toOuterMeasure_le_one _ _).trans ?_
-    rw [← ENNReal.ofReal_one]
-    refine ENNReal.ofReal_le_ofReal ?_
-    simp only [CharP.cast_eq_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one]
-    norm_num
   rw [ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _) (by positivity)]
   set μ := ∑ a, (p a).toReal * s a
   have h := pi_sum_abs_sub_mean_ge (fun _ : Fin m => p)
@@ -245,15 +236,15 @@ theorem pi_abs_sum_div_sub_sum_mul_ge_le {m : ℕ} {α : Type*} [Fintype α] (p 
   field_simp
 
 /-- **Hoeffding's inequality for an empirical average**: the average of a function with values in
-`[-1, 1]` at `m` independent uniform points is off from its mean by at least `γ` with
+`[-1, 1]` at `m > 0` independent uniform points is off from its mean by at least `γ` with
 probability at most `2 exp (-m γ² / 2)`. This is `pi_abs_sum_div_sub_sum_mul_ge_le` for the
 uniform distribution. -/
-theorem uniform_abs_sum_div_sub_expect_ge_le {m : ℕ} {α : Type*} [Fintype α] [Nonempty α]
-    (s : α → ℝ) (hs : ∀ a, |s a| ≤ 1) {γ : ℝ} (hγ : 0 ≤ γ) :
+theorem uniform_abs_sum_div_sub_expect_ge_le {m : ℕ} (hm : 0 < m) {α : Type*} [Fintype α]
+    [Nonempty α] (s : α → ℝ) (hs : ∀ a, |s a| ≤ 1) {γ : ℝ} (hγ : 0 ≤ γ) :
     (PMF.uniformOfFintype (Fin m → α)).toOuterMeasure
       {ω | γ ≤ |(∑ j, s (ω j)) / m - 𝔼 a, s a|} ≤
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
-  have h := pi_abs_sum_div_sub_sum_mul_ge_le (m := m) (PMF.uniformOfFintype α) s hs hγ
+  have h := pi_abs_sum_div_sub_sum_mul_ge_le (m := m) hm (PMF.uniformOfFintype α) s hs hγ
   rwa [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul] at h
 
 /-- Two-sided finite Hoeffding bound on the `true` count under `N` i.i.d. Boolean trials,

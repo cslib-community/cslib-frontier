@@ -85,7 +85,7 @@ theorem laneGet_sum_mul_pow {W n : ℕ} {f : ℕ → ℕ} (hf : ∀ j < n, f j <
   simp_rw [Nat.pow_mul']
   change BitString.packRadix (2 ^ W) n f / (2 ^ W) ^ k % 2 ^ W = _
   split_ifs with hk
-  · exact BitString.packRadix_field (Nat.two_pow_pos W) f hf hk
+  · exact BitString.packRadix_field f hf hk
   · have hfit := (BitString.packRadix_lt f hf).trans_le
       (Nat.pow_le_pow_right (Nat.two_pow_pos W) (Nat.le_of_not_gt hk))
     rw [Nat.div_eq_of_lt hfit, Nat.zero_mod]

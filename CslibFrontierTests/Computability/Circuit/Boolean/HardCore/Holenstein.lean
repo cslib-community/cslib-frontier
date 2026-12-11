@@ -44,7 +44,7 @@ example : IsSmoothDist (3 / 4 : ℝ) (bregmanProject (3 / 4) wSample1) ∧
     klDiv pUniform1 (bregmanProject (3 / 4) wSample1) ≤
       klDiv pUniform1 wSample1 + Real.log (∑ y, wSample1 y) := by
   have hp : IsSmoothDist (3 / 4 : ℝ) pUniform1 := by
-    have h := isSmoothDist_uniform (n := 1) (δ' := 3 / 4) (by norm_num) (by norm_num)
+    have h := isSmoothDist_uniform (n := 1) (δ' := 3 / 4) (by norm_num)
     rwa [show (fun _ : BitString 1 => (1 : ℝ) / 2 ^ 1) = pUniform1 from
       funext fun _ => by dsimp only [pUniform1]; norm_num] at h
   have hw : ∀ x : BitString 1, 0 < wSample1 x := fun x => by
@@ -55,6 +55,30 @@ example : IsSmoothDist (3 / 4 : ℝ) (bregmanProject (3 / 4) wSample1) ∧
     (bregmanProject_pos (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hw) hp.2 hsm.2
   have hpyth := klDiv_pythagorean (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hp hw
   exact ⟨hsm, hkl0, hpyth⟩
+
+/-- Boundary witnesses for `IsSmoothDist` at `δ' = 0` and `δ' = 1`: uniform is both `0`-smooth
+and `1`-smooth, while a point mass on `BitString 1` is `0`-smooth yet not `1`-smooth (confirming
+antitonicity at `δ' = 0` without `1 / 0 = 0` collapse). -/
+example :
+    IsSmoothDist (0 : ℝ) pUniform1 ∧
+    IsSmoothDist (1 : ℝ) pUniform1 ∧
+    IsSmoothDist (0 : ℝ) (fun x : BitString 1 => if x 0 then 1 else 0) ∧
+    ¬ IsSmoothDist (1 : ℝ) (fun x : BitString 1 => if x 0 then 1 else 0) := by
+  have hunif : (fun _ : BitString 1 => (1 : ℝ) / 2 ^ 1) = pUniform1 :=
+    funext fun _ => by
+      dsimp only [pUniform1]
+      norm_num
+  have h0 : IsSmoothDist (0 : ℝ) pUniform1 := hunif ▸ isSmoothDist_uniform (n := 1) (by norm_num)
+  have h1 : IsSmoothDist (1 : ℝ) pUniform1 := hunif ▸ isSmoothDist_uniform (n := 1) le_rfl
+  have hsum : ∑ x : BitString 1, (if x 0 then (1 : ℝ) else 0) = 1 := by
+    rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one]
+    have hcard : #{x : BitString 1 | x 0 = true} = 1 := by decide
+    exact_mod_cast hcard
+  refine ⟨h0, h1, ⟨fun x => ⟨?_, by norm_num⟩, hsum⟩, fun hbad => ?_⟩
+  · dsimp only
+    split_ifs <;> norm_num
+  · have hpt := (hbad.1 (fun _ => true)).2
+    norm_num at hpt
 
 private noncomputable def measSample2 : BitString 2 → ℝ := fun x => if x 0 then 1 else 1 / 2
 
@@ -112,9 +136,10 @@ example : 1 ≤ bregmanRounds (1 / 16) (1 / 8) ∧
     rw [Real.log_lt_iff_lt_exp (by norm_num)]
     exact h16
   have hbound :=
-    bregmanRounds_le (δ' := 1 / 16) (ε := 1 / 8) (by norm_num) (by norm_num)
+    bregmanRounds_le (δ' := 1 / 16) (ε := 1 / 8) (by norm_num) (by norm_num) (by norm_num)
   have hround :=
-    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)).le
+    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)
+      (by norm_num)).le
   have hlt : (bregmanRounds (1 / 16) (1 / 8) : ℝ) ≤ 514 := by
     norm_num at hbound
     linarith
