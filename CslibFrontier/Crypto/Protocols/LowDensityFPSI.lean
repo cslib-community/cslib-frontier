@@ -415,49 +415,40 @@ private theorem idealShared_receiverPrivate {α : Type*} {d : SymmDist α} {δ c
 private noncomputable def noisyShared {α : Type*} (d : SymmDist α) (δ cap : ℕ) :
     SharedSepFPSI α (Bool × Bool) Bool cap where
   run S y := (uniformOfFintype (Fin 4)).bind fun c ↦
-    (uniformOfFintype Bool).map fun s ↦
-      ((s, if c = 0 then fuzzyBit d δ S y else false),
-       xor s (if c = 0 then !(fuzzyBit d δ S y) else fuzzyBit d δ S y))
+    ((idealShared (cap := cap) d δ).run S y).map fun p ↦
+      if c = 0 then ((p.1, true), !p.2) else ((p.1, false), p.2)
   shareS := Prod.fst
   shareR := id
 
-private theorem noisyShared_run {α : Type*} {d : SymmDist α} {δ cap : ℕ} (S : Fin cap → α)
-    (y : α) :
-    (noisyShared (cap := cap) d δ).run S y = (uniformOfFintype (Fin 4)).bind fun c ↦
-      (uniformOfFintype Bool).map fun s ↦
-        ((s, if c = 0 then fuzzyBit d δ S y else false),
-         xor s (if c = 0 then !(fuzzyBit d δ S y) else fuzzyBit d δ S y)) := rfl
-
 private theorem noisyShared_correct {α : Type*} {d : SymmDist α} {δ cap : ℕ} :
     (noisyShared (cap := cap) d δ).Correct d δ (1 / 4 : ℝ≥0∞) (1 / 4 : ℝ≥0∞) := by
-  intro S _ y
-  have hmap : ((noisyShared (cap := cap) d δ).run S y).map (noisyShared (cap := cap) d δ).out =
-      (uniformOfFintype (Fin 4)).map fun c ↦
-        if c = 0 then !(fuzzyBit d δ S y) else fuzzyBit d δ S y := by
-    rw [noisyShared_run, PMF.map_bind]
-    refine congrArg _ (funext fun c ↦ ?_)
-    rw [PMF.map_comp, show ((noisyShared (cap := cap) d δ).out ∘ fun s ↦
-        ((s, if c = 0 then fuzzyBit d δ S y else false),
-         xor s (if c = 0 then !(fuzzyBit d δ S y) else fuzzyBit d δ S y))) =
-        fun _ ↦ if c = 0 then !(fuzzyBit d δ S y) else fuzzyBit d δ S y from
-      funext fun s ↦ by
-        cases s <;> by_cases hc : c = 0 <;> simp [SharedSepFPSI.out, noisyShared, hc]]
-    exact PMF.map_const _ _
-  have hle (t : Bool) (ht : t ≠ fuzzyBit d δ S y) :
+  intro S hS y
+  have hle (t : Bool) (hzero : ((idealShared (cap := cap) d δ).run S y).toOuterMeasure
+      {p | (idealShared (cap := cap) d δ).out p = t} ≤ 0) :
       ((noisyShared (cap := cap) d δ).run S y).toOuterMeasure
         {v | (noisyShared (cap := cap) d δ).out v = t} ≤ (1 / 4 : ℝ≥0∞) := by
     classical
-    change ((noisyShared (cap := cap) d δ).run S y).toOuterMeasure
-      ((noisyShared (cap := cap) d δ).out ⁻¹' {t}) ≤ _
-    rw [← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_map_apply,
-      toOuterMeasure_uniformOfFintype]
-    have hcard : (Finset.univ.filter (· ∈ (fun c : Fin 4 ↦
-        if c = 0 then !(fuzzyBit d δ S y) else fuzzyBit d δ S y) ⁻¹' {t})).card ≤ 1 :=
-      (Finset.card_le_card (t := ({0} : Finset (Fin 4))) fun c hc ↦ by
-        fin_cases c <;> simp_all [ht.symm]).trans (Finset.card_singleton 0).le
-    calc _ ≤ ((1 : ℕ) : ℝ≥0∞) * (Fintype.card (Fin 4) : ℝ≥0∞)⁻¹ := by gcongr
-      _ = 1 / 4 := by norm_num [Fintype.card_fin]
-  refine ⟨fun hf ↦ hle true (by simp [hf]), fun ht ↦ hle false (by simp [ht])⟩
+    dsimp only [noisyShared]
+    rw [PMF.toOuterMeasure_bind_apply, tsum_fintype]
+    calc ∑ c : Fin 4, uniformOfFintype (Fin 4) c *
+          (((idealShared (cap := cap) d δ).run S y).map
+            fun p ↦ if c = 0 then ((p.1, true), !p.2) else ((p.1, false), p.2)).toOuterMeasure
+              {v | (noisyShared (cap := cap) d δ).out v = t}
+        ≤ ∑ c : Fin 4, (4 : ℝ≥0∞)⁻¹ * (if c = 0 then (1 : ℝ≥0∞) else 0) := by
+          refine Finset.sum_le_sum fun c _ ↦ ?_
+          rw [show uniformOfFintype (Fin 4) c = (4 : ℝ≥0∞)⁻¹ by
+            simp [uniformOfFintype, uniformOfFinset_apply]]
+          gcongr
+          by_cases hc : c = 0
+          · simp only [hc, ↓reduceIte]
+            exact PMF.toOuterMeasure_apply _ _ ▸
+              (tsum_le_tsum fun _ ↦ Set.indicator_apply_le fun _ ↦ le_rfl).trans_eq
+                (PMF.tsum_coe _)
+          · simp only [hc, ↓reduceIte, PMF.toOuterMeasure_map_apply]
+            simpa [SharedSepFPSI.out, noisyShared, idealShared] using hzero
+      _ = 1 / 4 := by simp [ENNReal.div_eq_inv_mul]
+  exact ⟨fun hf ↦ hle true ((idealShared_correct S hS y).1 hf),
+    fun ht ↦ hle false ((idealShared_correct S hS y).2 ht)⟩
 
 private theorem fin4_dist_bind_quarter {γ : Type*} [Fintype γ]
     (f : Fin 4 → PMF γ) (q : PMF γ) (h : ∀ c ≠ (0 : Fin 4), f c = q) :
@@ -474,21 +465,26 @@ private theorem fin4_dist_bind_quarter {γ : Type*} [Fintype γ]
 private theorem noisyShared_senderPrivate {α : Type*} {d : SymmDist α} {δ cap : ℕ} :
     (noisyShared (cap := cap) d δ).SenderPrivate d δ (fun _ ↦ uniformOfFintype Bool)
       (1 / 4 : ℝ) := by
-  intro S _ y
-  rw [noisyShared_run, PMF.map_bind]
+  intro S hS y
+  dsimp only [noisyShared]
+  rw [PMF.map_bind]
   refine fin4_dist_bind_quarter _ _ fun c hc ↦ ?_
   simp only [hc, ↓reduceIte, PMF.map_comp]
-  generalize fuzzyBit d δ S y = b
-  relabel_uniform (xorPerm b) with s
-  cases s <;> cases b <;> rfl
+  exact dist_le_zero.1 (by simpa [SharedSepFPSI.out, noisyShared, idealShared] using
+    idealShared_senderPrivate S hS y)
 
 private theorem noisyShared_receiverPrivate {α : Type*} {d : SymmDist α} {δ cap : ℕ} :
     (noisyShared (cap := cap) d δ).ReceiverPrivate d δ
       (fun _ ↦ (uniformOfFintype Bool).map fun s ↦ (s, false)) (1 / 4 : ℝ) := by
-  intro S _ y
-  rw [noisyShared_run, PMF.map_bind]
+  intro S hS y
+  dsimp only [noisyShared]
+  rw [PMF.map_bind]
   refine fin4_dist_bind_quarter _ _ fun c hc ↦ ?_
-  simp only [hc, ↓reduceIte, PMF.map_comp, Function.comp_def]
+  simp only [hc, ↓reduceIte, PMF.map_comp]
+  rw [show (Prod.fst ∘ fun p : Bool × Bool ↦ ((p.1, false), p.2)) =
+      (fun s : Bool ↦ (s, false)) ∘ Prod.fst from rfl, ← PMF.map_comp]
+  exact congrArg (PMF.map fun s ↦ (s, false))
+    (dist_le_zero.1 (by simpa [idealShared] using idealShared_receiverPrivate S hS y))
 
 /- Checked non-vacuity witnesses on `X = [0, 1, 2, 10]` (`δ = 1, ρ = 2, cap = 2`) over explicit
 domain `Dom = {z : ℤ | z.natAbs ≤ 50}` with out-of-domain dummies `[100, 110]`: checks exact

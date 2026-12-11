@@ -84,14 +84,14 @@ private theorem bounded3 {a₀ a₁ a₂ : ℕ} (h₀ : a₀ ≤ B) (h₁ : a₁
 /-- Writing the entry `(r, c)` of the matrix. -/
 private theorem reachesOut_entry {r c : ℕ} (hb : ∀ z ∈ [G.n, r, c], z ≤ B) :
     (ustconWriter numV within position endpoint).ReachesOut G.encode
-      ((ustconWriter numV within position endpoint).Active B) (16, [G.n, r, c])
-      (15, [G.n, r, c]) [entryOf within position endpoint G r c] := by
+      ((ustconWriter numV within position endpoint).Active B) ⟨16, [G.n, r, c]⟩
+      ⟨15, [G.n, r, c]⟩ [entryOf within position endpoint G r c] := by
   have hemit (b : Bool) (l : ℕ)
       (hl : (ustconWriter numV within position endpoint).instr l =
         if b then emit true 15 else emit false 15) :
       (ustconWriter numV within position endpoint).ReachesOut G.encode
-        ((ustconWriter numV within position endpoint).Active B) (l, [G.n, r, c])
-        (15, [G.n, r, c]) [b] := by
+        ((ustconWriter numV within position endpoint).Active B) ⟨l, [G.n, r, c]⟩
+        ⟨15, [G.n, r, c]⟩ [b] := by
     cases b <;> exact ReachesOut.emit hl hb (.refl _)
   refine ReachesOut.lt rfl hb ?_
   rw [eval_const]
@@ -117,7 +117,7 @@ private theorem reachesOut_entry {r c : ℕ} (hb : ∀ z ∈ [G.n, r, c], z ≤ 
 private theorem reachesOut_rows {N : ℕ} (hN : ∀ r c, numV.eval [G.n, r, c] = N) (hnB : G.n ≤ B)
     (hB : N ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     ∃ regs, (ustconWriter numV within position endpoint).ReachesOut G.encode
-      ((ustconWriter numV within position endpoint).Active B) (10, [G.n, i₀, 0]) (21, regs)
+      ((ustconWriter numV within position endpoint).Active B) ⟨10, [G.n, i₀, 0]⟩ ⟨21, regs⟩
       ((List.range N).flatMap fun r =>
         (List.range N).map (entryOf within position endpoint G r)) ∧ ∀ x ∈ regs, x ≤ B := by
   simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
@@ -172,7 +172,7 @@ theorem computableInLogSpace_of_entryExprs {F : UGraphInstance → USTCONInstanc
     (fun u => hN G u 0) (fun hu => hreg hu) (hreg (Nat.zero_le _))
   obtain ⟨regs, hrows, hregs⟩ := reachesOut_rows G (hN G) hn hB (i₀ := (F G).n) hB
   have hr := hreg le_rfl
-  refine ⟨(21, regs), _, [], hcount.trans (hones.trans
+  refine ⟨⟨21, regs⟩, _, [], hcount.trans (hones.trans
     (.emit rfl hr (.emit rfl hr (.emit rfl hr (.emit rfl hr hrows))))), rfl, ?_, hregs⟩
   rw [encUSTCON, Function.Embedding.coeFn_mk, USTCONInstance.encode,
     USTCONInstance.toSTCONInstance, STCONInstance.encode,

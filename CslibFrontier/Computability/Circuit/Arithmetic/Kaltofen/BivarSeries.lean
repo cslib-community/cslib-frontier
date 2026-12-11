@@ -158,7 +158,8 @@ theorem truncBivar_mul_truncBivar {A : Type*} [Semiring A] (M D : ℕ)
     · simp [hj, hi]
   · simp [hj]
 
-private lemma truncBivar_idem {A : Type*} [Semiring A] (M D : ℕ)
+/-- Truncating twice at the same precision `(M, D)` is idempotent. -/
+theorem truncBivar_idem {A : Type*} [Semiring A] (M D : ℕ)
     (P : Polynomial (Polynomial A)) :
     truncBivar M D (truncBivar M D P) = truncBivar M D P := by
   refine bivar_ext fun j i ↦ ?_
