@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFo
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -317,7 +318,6 @@ noncomputable def LinTable.ofNTM {k : ℕ} {State : Type*} [DecidableEq State]
     (e : ValidTrans ntm ≃ Fin N) : LinTable where
   k := k
   numTr := N
-  hnumTr := hN
   initOk := List.ofFn fun a : Fin N => decide ((e.symm a).curState = some ntm.q₀)
   acceptOk := List.ofFn fun a : Fin N => decide ((e.symm a).curState = none)
   stepStateOk := List.ofFn fun idx : Fin (N * N) =>
@@ -363,8 +363,21 @@ noncomputable def LinTable.ofNTM {k : ℕ} {State : Type*} [DecidableEq State]
 
 namespace LinTable
 
-private theorem div_mul_add {a b d : ℕ} (hb : b < d) : (a * d + b) / d = a := by
-  rw [mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hb, add_zero]
+@[simp] theorem ofNTM_k {k : ℕ} {State : Type*} [DecidableEq State]
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).k = k := by rfl
+
+@[simp] theorem ofNTM_numTr {k : ℕ} {State : Type*} [DecidableEq State]
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).numTr = N := by rfl
+
+@[simp] theorem ofNTM_c₁ {k : ℕ} {State : Type*} [DecidableEq State]
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).c₁ = c₁ := by rfl
+
+@[simp] theorem ofNTM_c₂ {k : ℕ} {State : Type*} [DecidableEq State]
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).c₂ = c₂ := by rfl
 
 private theorem mod_mul_add {a b d : ℕ} (hb : b < d) : (a * d + b) % d = b := by
   rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hb]
@@ -376,7 +389,7 @@ private theorem ofNTM_stepStateOk_getD {k : ℕ} {State : Type*} [DecidableEq St
       decide ((e.symm ⟨b, hb⟩).curState = (e.symm ⟨a, ha⟩).action.state) := by
   have hlt : a * N + b < N * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add hb, mod_mul_add hb]
+  simp only [Nat.mul_add_div_of_lt _ hb, mod_mul_add hb]
 
 private theorem ofNTM_outStepOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
@@ -385,7 +398,8 @@ private theorem ofNTM_outStepOk_getD {k : ℕ} {State : Type*} [DecidableEq Stat
       decide ((⟨v', hv'⟩ : Fin 3) = outViewStep ⟨v, hv⟩ (e.symm ⟨a, ha⟩).action.output) := by
   have hlt : (v * N + a) * 3 + v' < 3 * N * 3 := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add hv', mod_mul_add hv', div_mul_add ha, mod_mul_add ha]
+  simp only [Nat.mul_add_div_of_lt _ hv', mod_mul_add hv', Nat.mul_add_div_of_lt _ ha,
+    mod_mul_add ha]
 
 private theorem ofNTM_inDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
@@ -394,7 +408,7 @@ private theorem ofNTM_inDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
       decide (signCode (e.symm ⟨a, ha⟩).action.inputTape = d) := by
   have hlt : a * 3 + d < N * 3 := by omega
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add hd, mod_mul_add hd]
+  simp only [Nat.mul_add_div_of_lt _ hd, mod_mul_add hd]
 
 private theorem ofNTM_wkDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
@@ -403,7 +417,7 @@ private theorem ofNTM_wkDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
       decide (signCode ((e.symm ⟨a, ha⟩).action.workTapes ⟨j, hj⟩).2 = d) := by
   have hlt : (j * N + a) * 3 + d < k * N * 3 := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add hd, mod_mul_add hd, div_mul_add ha, mod_mul_add ha]
+  simp only [Nat.mul_add_div_of_lt _ hd, mod_mul_add hd, Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkRead0_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
@@ -412,7 +426,7 @@ private theorem ofNTM_wkRead0_getD {k : ℕ} {State : Type*} [DecidableEq State]
       (optBoolBits ((e.symm ⟨a, ha⟩).workSyms ⟨j, hj⟩)).1 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add ha, mod_mul_add ha]
+  simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkRead1_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
@@ -421,7 +435,7 @@ private theorem ofNTM_wkRead1_getD {k : ℕ} {State : Type*} [DecidableEq State]
       (optBoolBits ((e.symm ⟨a, ha⟩).workSyms ⟨j, hj⟩)).2 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add ha, mod_mul_add ha]
+  simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkWrite0_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
@@ -430,7 +444,7 @@ private theorem ofNTM_wkWrite0_getD {k : ℕ} {State : Type*} [DecidableEq State
       (optBoolBits ((e.symm ⟨a, ha⟩).writtenSym ⟨j, hj⟩)).1 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add ha, mod_mul_add ha]
+  simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkWrite1_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
@@ -439,24 +453,17 @@ private theorem ofNTM_wkWrite1_getD {k : ℕ} {State : Type*} [DecidableEq State
       (optBoolBits ((e.symm ⟨a, ha⟩).writtenSym ⟨j, hj⟩)).2 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
-  simp only [div_mul_add ha, mod_mul_add ha]
+  simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 /-! ### Part 2: Gadget evaluation lemmas -/
 
 private theorem andNotCl_eval_iff (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool) (a b o : ℕ) :
     (∀ off < 3, (tbl.andNotCl n a b o off).eval σ = true) ↔ σ o = (σ a && !σ b) := by
-  constructor
-  · intro h
-    have h0 := (binCl_eval_iff σ _ _).1 (h 0 (by omega))
-    have h1 := (binCl_eval_iff σ _ _).1 (h 1 (by omega))
-    have h2 := (triCl_eval_iff σ _ _ _).1 (h 2 (by omega))
-    cases ha : σ a <;> cases hb : σ b <;> cases ho : σ o <;> simp_all
-  · intro ho off hoff
-    have hcases : off = 0 ∨ off = 1 ∨ off = 2 := by omega
-    rcases hcases with rfl | rfl | rfl <;>
-      simp only [andNotCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, binCl_eval_iff,
-        triCl_eval_iff] <;>
-      cases ha : σ a <;> cases hb : σ b <;> simp_all
+  rw [← Fin.forall_iff (p := fun off : Fin 3 => (tbl.andNotCl n a b o off.val).eval σ = true)]
+  simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
+    and_true, andNotCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, binCl_eval_iff,
+    triCl_eval_iff]
+  cases σ a <;> cases σ b <;> cases σ o <;> decide
 
 private theorem andEqBoolCl_eval_iff (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool) (a b o : ℕ)
     (target : Bool) :
@@ -497,157 +504,308 @@ local macro "extract_branch" h:ident : tactic =>
       | rw [ite_eq_left (by omega)] at $h:ident
       | rw [ite_eq_right (by omega)] at $h:ident)
 
-/-- Prefix-OR 1-hot equivalence for `oneHotCl`. -/
-private theorem oneHotCl_eval_iff (tbl : LinTable) (n wire blkHot blkOr len : ℕ) (hlen : 1 ≤ len)
-    (σ : ℕ → Bool) :
-    (∀ idx < len, ∀ csel < 5, (tbl.oneHotCl n wire blkHot blkOr len idx csel).eval σ = true) ↔
-      ∃ a : Fin len,
-        (∀ i < len, σ (tbl.varIdx n wire blkHot 0 0 i) = decide (i = a.val)) ∧
-        (∀ i < len, σ (tbl.varIdx n wire blkOr 0 0 i) = decide (a.val ≤ i)) := by
-  let H := fun i => σ (tbl.varIdx n wire blkHot 0 0 i)
-  let O := fun i => σ (tbl.varIdx n wire blkOr 0 0 i)
+/-- Bidirectional specification of the 6 `outV` 1-hot / boundary clauses `blk0OutVCl`. -/
+private theorem blk0OutVCl_eval_iff (tbl : LinTable) (n t : ℕ) (σ : ℕ → Bool) :
+    (∀ c < 6, (tbl.blk0OutVCl n t c).eval σ = true) ↔
+      ∃ v : Fin 3,
+        (∀ i < 3, σ (tbl.varIdx n t 2 0 0 i) = decide (i = v.val)) ∧
+        (t = 0 → v = 0) ∧ (t + 1 = 2 ^ tbl.m n → v = 1) := by
   constructor
   · intro h
-    have h0 : O 0 = H 0 := by
-      have c0 := h 0 (by omega) 0 (by omega)
-      have c1 := h 0 (by omega) 1 (by omega)
-      simp only [oneHotCl, show 0 < len by omega, beq_self_eq_true, ↓reduceIte, Nat.reduceBEq,
-        Bool.false_eq_true, binCl_eval_iff] at c0 c1
-      change O 0 = true ∨ H 0 = false at c0
-      change O 0 = false ∨ H 0 = true at c1
-      cases hO : O 0 <;> cases hH : H 0 <;> simp_all
-    have hstep : ∀ i (hi : i + 1 < len),
-        O (i + 1) = (O i || H (i + 1)) ∧ ¬(O i = true ∧ H (i + 1) = true) := by
-      intro i hi
-      have hne : (i + 1 == 0) = false := beq_eq_false_iff_ne.2 (Nat.succ_ne_zero i)
-      have c0 := h (i + 1) hi 0 (by omega)
-      have c1 := h (i + 1) hi 1 (by omega)
-      have c2 := h (i + 1) hi 2 (by omega)
-      have c3 := h (i + 1) hi 3 (by omega)
-      simp only [oneHotCl, hi, hne, ↓reduceIte, Nat.reduceBEq, Bool.false_eq_true,
-        Nat.add_sub_cancel, binCl_eval_iff, triCl_eval_iff] at c0 c1 c2 c3
-      change O (i + 1) = true ∨ O i = false at c0
-      change O (i + 1) = true ∨ H (i + 1) = false at c1
-      change O (i + 1) = false ∨ O i = true ∨ H (i + 1) = true at c2
-      change O i = false ∨ H (i + 1) = false at c3
-      cases hO1 : O (i + 1) <;> cases hO0 : O i <;> cases hH1 : H (i + 1) <;> simp_all
-    have hlast : O (len - 1) = true := by
-      have c4 := h (len - 1) (by omega) 4 (by omega)
-      dsimp only [oneHotCl] at c4
-      rw [ite_eq_left (by omega : len - 1 < len)] at c4
-      by_cases h1 : len = 1
-      · subst h1
-        simpa only [Nat.sub_self, beq_self_eq_true, ↓reduceIte, Nat.reduceBEq,
-          Bool.false_eq_true, Nat.zero_add, Bool.and_self, unitCl_eval_iff] using c4
-      · simpa only [beq_eq_false_iff_ne.2 (by omega : len - 1 ≠ 0),
-          beq_iff_eq.2 (by omega : len - 1 + 1 = len), ↓reduceIte, Nat.reduceBEq,
-          Bool.false_eq_true, Bool.and_self, unitCl_eval_iff] using c4
-    have hO_iff : ∀ i < len, O i = true ↔ ∃ j ≤ i, H j = true := by
-      intro i
-      induction i with
-      | zero =>
-        intro _
-        rw [h0]
-        exact ⟨fun h => ⟨0, le_rfl, h⟩, fun ⟨j, hj, h⟩ => by
-          have hj0 : j = 0 := by omega
-          rwa [← hj0]⟩
-      | succ i ih =>
-        intro hi
-        rw [(hstep i hi).1, Bool.or_eq_true, ih (by omega)]
-        refine ⟨?_, fun ⟨j, hj, hH⟩ => ?_⟩
-        · rintro (⟨j, hj, hH⟩ | hH)
-          · exact ⟨j, by omega, hH⟩
-          · exact ⟨i + 1, le_rfl, hH⟩
-        · by_cases hji : j ≤ i
-          · exact Or.inl ⟨j, hji, hH⟩
-          · exact Or.inr (show i + 1 = j by omega ▸ hH)
-    obtain ⟨a0, ha0_le, ha0_H⟩ := (hO_iff (len - 1) (by omega)).1 hlast
-    have ha0_lt : a0 < len := by omega
-    have hno_two : ∀ j k, j < k → k < len → H j = true → H k = true → False := by
-      intro j k hjk hk hHj hHk
-      have hst := (hstep (k - 1) (by omega)).2
-      rw [Nat.sub_add_cancel (by omega)] at hst
-      exact hst ⟨(hO_iff (k - 1) (by omega)).2 ⟨j, by omega, hHj⟩, hHk⟩
-    refine ⟨⟨a0, ha0_lt⟩, fun i hi => ?_, fun i hi => ?_⟩
-    · by_cases heq : i = a0
-      · subst heq
-        simpa using ha0_H
-      · rw [decide_eq_false heq]
-        change H i = false
-        cases hHi : H i with
-        | false => rfl
-        | true =>
-          rcases lt_or_gt_of_ne heq with hlt | hgt
-          · exact (hno_two i a0 hlt ha0_lt hHi ha0_H).elim
-          · exact (hno_two a0 i hgt hi ha0_H hHi).elim
-    · by_cases hle : a0 ≤ i
-      · rw [decide_eq_true hle]
-        exact (hO_iff i hi).2 ⟨a0, hle, ha0_H⟩
-      · rw [decide_eq_false hle]
-        change O i = false
-        cases hOi : O i with
-        | false => rfl
-        | true =>
-          obtain ⟨j, hj, hHj⟩ := (hO_iff i hi).1 hOi
-          exact (hno_two j a0 (by omega) ha0_lt hHj ha0_H).elim
-  · rintro ⟨a, hH, hO⟩ idx hidx csel _
-    dsimp only [oneHotCl]
-    rw [ite_eq_left hidx]
-    have hHi : H idx = decide (idx = a.val) := hH idx hidx
-    have hOi : O idx = decide (a.val ≤ idx) := hO idx hidx
-    by_cases h0 : idx = 0
-    · subst h0
-      simp only [beq_self_eq_true, ↓reduceIte]
-      split_ifs with h1 h2 h3
-      · rw [binCl_eval_iff]
-        change O 0 = true ∨ H 0 = false
-        rw [hOi, hHi]
-        rcases a with ⟨_ | k, _⟩ <;> simp
-      · rw [binCl_eval_iff]
-        change O 0 = false ∨ H 0 = true
-        rw [hOi, hHi]
-        rcases a with ⟨_ | k, _⟩ <;> simp
-      · rw [unitCl_eval_iff]
-        change O 0 = true
-        simp only [Bool.and_eq_true, beq_iff_eq] at h3
-        rw [hOi]
-        exact decide_eq_true (by have := a.isLt; omega)
-      · exact tbl.tautCl_eval n σ
-    · have hOp : O (idx - 1) = decide (a.val ≤ idx - 1) := hO (idx - 1) (by omega)
-      simp only [beq_eq_false_iff_ne.2 h0, Bool.false_eq_true, ↓reduceIte]
-      split_ifs with h1 h2 h3 h4 h5
-      · rw [binCl_eval_iff]
-        change O idx = true ∨ O (idx - 1) = false
-        rw [hOi, hOp]
-        by_cases hle : a.val ≤ idx - 1
-        · exact Or.inl (decide_eq_true (by omega))
-        · exact Or.inr (decide_eq_false hle)
-      · rw [binCl_eval_iff]
-        change O idx = true ∨ H idx = false
-        rw [hOi, hHi]
-        by_cases heq : idx = a.val
-        · exact Or.inl (decide_eq_true (by omega))
-        · exact Or.inr (decide_eq_false heq)
-      · rw [triCl_eval_iff]
-        change O idx = false ∨ O (idx - 1) = true ∨ H idx = true
-        rw [hOi, hOp, hHi]
-        by_cases hle : a.val ≤ idx
-        · by_cases heq : idx = a.val
-          · exact Or.inr (Or.inr (decide_eq_true heq))
-          · exact Or.inr (Or.inl (decide_eq_true (by omega)))
-        · exact Or.inl (decide_eq_false hle)
-      · rw [binCl_eval_iff]
-        change O (idx - 1) = false ∨ H idx = false
-        rw [hOp, hHi]
-        by_cases heq : idx = a.val
-        · exact Or.inl (decide_eq_false (by omega))
-        · exact Or.inr (decide_eq_false heq)
-      · rw [unitCl_eval_iff]
-        change O idx = true
-        simp only [Bool.and_eq_true, beq_iff_eq] at h5
-        rw [hOi]
-        exact decide_eq_true (by have := a.isLt; omega)
-      · exact tbl.tautCl_eval n σ
+    have c0 := h 0 (by omega)
+    have c1 := h 1 (by omega)
+    have c2 := h 2 (by omega)
+    have c3 := h 3 (by omega)
+    simp only [blk0OutVCl, beq_self_eq_true, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte,
+      triCl_eval_iff, binCl_eval_iff] at c0 c1 c2 c3
+    have h4 (ht0 : t = 0) : σ (tbl.varIdx n t 2 0 0 0) = true := by
+      simpa only [blk0OutVCl, beq_self_eq_true, Nat.reduceBEq, Bool.false_eq_true,
+        beq_iff_eq.2 ht0, Bool.and_self, ↓reduceIte, unitCl_eval_iff] using h 4 (by omega)
+    have h5 (htl : t + 1 = 2 ^ tbl.m n) : σ (tbl.varIdx n t 2 0 0 1) = true := by
+      simpa only [blk0OutVCl, beq_self_eq_true, Nat.reduceBEq, Bool.false_eq_true,
+        Bool.false_and, beq_iff_eq.2 htl, Bool.and_self, ↓reduceIte, unitCl_eval_iff] using
+        h 5 (by omega)
+    rcases v0 : σ (tbl.varIdx n t 2 0 0 0) with _ | _ <;>
+      rcases v1 : σ (tbl.varIdx n t 2 0 0 1) with _ | _ <;>
+      rcases v2 : σ (tbl.varIdx n t 2 0 0 2) with _ | _ <;>
+      simp only [v0, v1, v2, Bool.false_eq_true, Bool.true_eq_false, or_self, or_false,
+        false_or] at c0 c1 c2 c3
+    · refine ⟨2, fun i hi => ?_, fun ht0 => absurd (v0.symm.trans (h4 ht0)) (by decide),
+        fun htl => absurd (v1.symm.trans (h5 htl)) (by decide)⟩
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> simp [v0, v1, v2]
+    · refine ⟨1, fun i hi => ?_, fun ht0 => absurd (v0.symm.trans (h4 ht0)) (by decide),
+        fun _ => rfl⟩
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> simp [v0, v1, v2]
+    · refine ⟨0, fun i hi => ?_, fun _ => rfl,
+        fun htl => absurd (v1.symm.trans (h5 htl)) (by decide)⟩
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> simp [v0, v1, v2]
+  · rintro ⟨v, hv, h0, h1⟩ c _
+    have hvlt := v.isLt
+    dsimp only [blk0OutVCl]
+    split_ifs with hc0 hc1 hc2 hc3 hc4 hc5
+    · simp only [triCl_eval_iff, hv 0 (by omega), hv 1 (by omega), hv 2 (by omega),
+        decide_eq_true_eq]
+      omega
+    · simp only [binCl_eval_iff, hv 0 (by omega), hv 1 (by omega), decide_eq_false_iff_not]
+      omega
+    · simp only [binCl_eval_iff, hv 0 (by omega), hv 2 (by omega), decide_eq_false_iff_not]
+      omega
+    · simp only [binCl_eval_iff, hv 1 (by omega), hv 2 (by omega), decide_eq_false_iff_not]
+      omega
+    · simp only [Bool.and_eq_true, beq_iff_eq] at hc4
+      rw [unitCl_eval_iff, hv 0 (by omega), h0 hc4.2]
+      rfl
+    · simp only [Bool.and_eq_true, beq_iff_eq] at hc5
+      rw [unitCl_eval_iff, hv 1 (by omega), h1 hc5.2]
+      rfl
+    · exact tbl.tautCl_eval n σ
+
+/-- Bidirectional specification of the 24 control/carry/overflow clauses `blk1CtrlCl`. -/
+private theorem blk1CtrlCl_eval_iff (tbl : LinTable) (n t : ℕ) (σ : ℕ → Bool) :
+    (∀ c < 24, (tbl.blk1CtrlCl n t c).eval σ = true) ↔
+      let m := tbl.m n
+      let v4 s := tbl.varIdx n t 4 0 0 s
+      let v5 l s := tbl.varIdx n t 5 0 l s
+      σ (v5 0 0) = true ∧ σ (v5 1 0) = true ∧ σ (v5 2 0) = true ∧ σ (v5 4 0) = true ∧
+      (t + 1 < 2 ^ m → σ (v5 6 1) = true → σ (v5 2 (m + 1)) = false) ∧
+      (t + 1 < 2 ^ m → σ (v5 6 2) = true → σ (v5 4 (m + 1)) = false) ∧
+      σ (v5 6 3) = (σ (v4 0) && σ (v5 0 (m + 1))) ∧
+      σ (v5 6 4) = (σ (v4 2) && σ (v5 1 (m + 1))) ∧
+      σ (v5 6 5) = (σ (v4 1) || σ (v5 6 3)) ∧
+      σ (v5 6 0) = (σ (v5 6 5) || σ (v5 6 4)) ∧
+      σ (v5 6 1) = (σ (v4 2) && !σ (v5 1 (m + 1))) ∧
+      σ (v5 6 2) = (σ (v4 0) && !σ (v5 0 (m + 1))) := by
+  constructor
+  · intro h
+    have h' (c : ℕ) (hc : c < 24) := h c hc
+    simp only [blk1CtrlCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h'
+    refine ⟨by simpa only [↓reduceIte, unitCl_eval_iff] using h' 0 (by omega),
+      by simpa only [Nat.one_ne_zero, ↓reduceIte, unitCl_eval_iff] using h' 1 (by omega),
+      by simpa only [Nat.reduceEqDiff, ↓reduceIte, unitCl_eval_iff] using h' 2 (by omega),
+      by simpa only [Nat.reduceEqDiff, ↓reduceIte, unitCl_eval_iff] using h' 3 (by omega),
+      fun ht hg => by simpa only [Nat.reduceEqDiff, ht, and_self, ↓reduceIte, binCl_eval_iff, hg,
+        Bool.true_eq_false, false_or] using h' 4 (by omega),
+      fun ht hg => by simpa only [Nat.reduceEqDiff, false_and, ht, and_self, ↓reduceIte,
+        binCl_eval_iff, hg, Bool.true_eq_false, false_or] using h' 5 (by omega),
+      (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := h' (6 + o) (by omega)
+        extract_branch hc,
+      (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := h' (9 + o) (by omega)
+        extract_branch hc,
+      (tbl.orCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := h' (12 + o) (by omega)
+        extract_branch hc,
+      (tbl.orCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := h' (15 + o) (by omega)
+        extract_branch hc,
+      (andNotCl_eval_iff tbl n σ _ _ _).1 fun o ho => by
+        have hc := h' (18 + o) (by omega)
+        extract_branch hc,
+      (andNotCl_eval_iff tbl n σ _ _ _).1 fun o ho => by
+        have hc := h' (21 + o) (by omega)
+        extract_branch hc⟩
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ c hc
+    dsimp only [blk1CtrlCl]
+    refine ite_eval_of (fun _ => (unitCl_eval_iff ..).2 h0) fun _ =>
+      ite_eval_of (fun _ => (unitCl_eval_iff ..).2 h1) fun _ =>
+      ite_eval_of (fun _ => (unitCl_eval_iff ..).2 h2) fun _ =>
+      ite_eval_of (fun _ => (unitCl_eval_iff ..).2 h3) fun _ =>
+      ite_eval_of (fun c4 => ?_) fun _ => ite_eval_of (fun c5 => ?_) fun _ =>
+      ite_eval_of (fun c6 => ?_) fun _ => ite_eval_of (fun c7 => ?_) fun _ =>
+      ite_eval_of (fun c8 => ?_) fun _ => ite_eval_of (fun c9 => ?_) fun _ =>
+      ite_eval_of (fun c10 => ?_) fun c10 => ?_
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at c4
+      rw [binCl_eval_iff]
+      cases hg : σ (tbl.varIdx n t 5 0 6 1)
+      · exact .inl rfl
+      · exact .inr (h4 c4.2 hg)
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at c5
+      rw [binCl_eval_iff]
+      cases hg : σ (tbl.varIdx n t 5 0 6 2)
+      · exact .inl rfl
+      · exact .inr (h5 c5.2 hg)
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at c6
+      exact (tbl.andCl_eval_iff n σ _ _ _).2 h6 _ (by omega)
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at c7
+      exact (tbl.andCl_eval_iff n σ _ _ _).2 h7 _ (by omega)
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at c8
+      exact (tbl.orCl_eval_iff n σ _ _ _).2 h8 _ (by omega)
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at c9
+      exact (tbl.orCl_eval_iff n σ _ _ _).2 h9 _ (by omega)
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at c10
+      exact (andNotCl_eval_iff tbl n σ _ _ _).2 h10 _ (by omega)
+    · exact (andNotCl_eval_iff tbl n σ _ _ _).2 h11 _ (by omega)
+
+/-- Bidirectional specification of the 28 per-bit input-head clauses `blk1BitCl`. -/
+private theorem blk1BitCl_eval_iff (tbl : LinTable) (n t b : ℕ) (hb : b < tbl.m n + 1)
+    (σ : ℕ → Bool) :
+    (∀ c < 28, (tbl.blk1BitCl n t b c).eval σ = true) ↔
+      let ip0 := tbl.varIdx n t 3 0 0 b
+      let ip1 := tbl.varIdx n (t + 1) 3 0 0 b
+      let v5 l s := tbl.varIdx n t 5 0 l s
+      (t = 0 → σ ip0 = (b == 0)) ∧
+      σ (v5 0 (b + 1)) = (σ (v5 0 b) && !σ ip0) ∧
+      σ (v5 1 (b + 1)) = (σ (v5 1 b) && (σ ip0 == (n + 1).testBit b)) ∧
+      (t + 1 < 2 ^ tbl.m n → ∀ c < 20,
+        (tbl.headStepCl n ip0 ip1 (v5 2 b) (v5 2 (b + 1)) (v5 3 b) (v5 4 b) (v5 4 (b + 1))
+          (v5 5 b) (v5 6 0) (v5 6 1) (v5 6 2) c).eval σ = true) := by
+  constructor
+  · intro h
+    have h' (c : ℕ) (hc : c < 28) := h c hc
+    simp only [blk1BitCl, hb, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, ↓reduceIte] at h'
+    refine ⟨fun ht0 => by simpa only [ht0, ↓reduceIte, unitCl_eval_iff] using h' 0 (by omega),
+      (andNotCl_eval_iff tbl n σ _ _ _).1 fun o ho => by
+        have hc := h' (1 + o) (by omega)
+        extract_branch hc,
+      (andEqBoolCl_eval_iff tbl n σ _ _ _ _).1 fun o ho => by
+        have hc := h' (4 + o) (by omega)
+        extract_branch hc,
+      fun ht1 c hc => by
+        have h7 := h' (7 + c) (by omega)
+        extract_branch h7⟩
+  · rintro ⟨h0, h1, h2, h3⟩ c hc
+    dsimp only [blk1BitCl]
+    rw [ite_eq_left hb]
+    refine ite_eval_of (fun _ => eval_ite_taut fun ht0 => (unitCl_eval_iff ..).2
+        (h0 (beq_iff_eq.1 ht0))) fun hc0 =>
+      ite_eval_of (fun hc14 => (andNotCl_eval_iff tbl n σ _ _ _).2 h1 (c - 1)
+        (by simp only [Bool.and_eq_true, decide_eq_true_eq] at hc14; omega)) fun hc14 =>
+      ite_eval_of (fun hc47 => (andEqBoolCl_eval_iff tbl n σ _ _ _ _).2 h2 (c - 4)
+        (by simp only [Bool.and_eq_true, decide_eq_true_eq] at hc47; omega)) fun hc47 =>
+      eval_ite_taut fun ht1 =>
+        if hc27 : c < 27 then h3 ht1 (c - 7) (by
+          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc0 hc14 hc47
+          omega)
+        else by
+          simp only [headStepCl, show ¬(c - 7 < 4) by omega, show ¬(c - 7 < 7) by omega,
+            show ¬(c - 7 < 11) by omega, show ¬(c - 7 < 14) by omega, show ¬(c - 7 < 16) by omega,
+            show ¬(c - 7 < 18) by omega, show ¬(c - 7 < 20) by omega, ↓reduceIte]
+          exact tbl.tautCl_eval n σ
+
+/-- Bidirectional specification of the 14 input-tape layer-0 symbol clauses `blk4SymCl`. -/
+private theorem blk4SymCl_eval_iff (tbl : LinTable) (n p : ℕ) (σ : ℕ → Bool) :
+    (∀ c < 14, (tbl.blk4SymCl n p c).eval σ = true) ↔
+      let W := 2 ^ tbl.m n
+      let L := tbl.m n + 1
+      let inS0 := tbl.varIdx n p 4 0 0 3
+      let inS1 := tbl.varIdx n p 4 0 0 4
+      σ (tbl.varIdx n p 8 tbl.k 0 (2 * L + 1)) = false ∧
+      σ (tbl.varIdx n p 8 tbl.k 0 (2 * L + 2)) = false ∧
+      (n ≤ p → σ (tbl.varIdx n p 8 tbl.k 0 (2 * L + 3)) = false ∧
+        σ (tbl.varIdx n p 8 tbl.k 0 (2 * L + 4)) = false) ∧
+      σ (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 1)) = σ inS0 ∧
+      σ (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 2)) = σ inS1 ∧
+      σ (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 3)) = σ inS0 ∧
+      σ (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 4)) = σ inS1 := by
+  constructor
+  · intro h
+    have h' (c : ℕ) (hc : c < 14) := h c hc
+    simp only [blk4SymCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h'
+    refine ⟨by simpa only [↓reduceIte, unitCl_eval_iff] using h' 0 (by omega),
+      by simpa only [Nat.one_ne_zero, ↓reduceIte, unitCl_eval_iff] using h' 1 (by omega),
+      fun hnp =>
+        ⟨by
+          simpa only [Nat.reduceEqDiff, hnp, ↓reduceIte, unitCl_eval_iff] using h' 2 (by omega),
+         by
+          simpa only [Nat.reduceEqDiff, hnp, ↓reduceIte, unitCl_eval_iff] using h' 3 (by omega)⟩,
+      (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => by
+        have hc := h' (4 + o) (by omega)
+        extract_branch hc,
+      (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => by
+        have hc := h' (6 + o) (by omega)
+        extract_branch hc,
+      (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => by
+        have hc := h' (8 + o) (by omega)
+        extract_branch hc,
+      (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => by
+        have hc := h' (10 + o) (by omega)
+        extract_branch hc⟩
+  · rintro ⟨h0, h1, h23, h4, h5, h6, h7⟩ c hc
+    dsimp only [blk4SymCl]
+    refine ite_eval_of (fun _ => (unitCl_eval_iff ..).2 h0) fun _ =>
+      ite_eval_of (fun _ => (unitCl_eval_iff ..).2 h1) fun _ =>
+      ite_eval_of (fun _ => eval_ite_taut fun hnp => (unitCl_eval_iff ..).2 (h23 hnp).1) fun _ =>
+      ite_eval_of (fun _ => eval_ite_taut fun hnp => (unitCl_eval_iff ..).2 (h23 hnp).2) fun _ =>
+      ite_eval_of (fun c4 => (tbl.eqCl_eval_iff n σ _ _).2 h4 (c - 4)
+        (by simp only [Bool.and_eq_true, decide_eq_true_eq] at c4; omega)) fun _ =>
+      ite_eval_of (fun c6 => (tbl.eqCl_eval_iff n σ _ _).2 h5 (c - 6)
+        (by simp only [Bool.and_eq_true, decide_eq_true_eq] at c6; omega)) fun _ =>
+      ite_eval_of (fun c8 => (tbl.eqCl_eval_iff n σ _ _).2 h6 (c - 8)
+        (by simp only [Bool.and_eq_true, decide_eq_true_eq] at c8; omega)) fun _ =>
+      eval_ite_taut fun c10 => (tbl.eqCl_eval_iff n σ _ _).2 h7 (c - 10)
+        (by simp only [Bool.and_eq_true, decide_eq_true_eq] at c10; omega)
+
+/-- Bidirectional specification of the 13 comparator-prefix clauses `sortCmpCl`. -/
+private theorem sortCmpCl_eval_iff (tbl : LinTable) (n tape L ℓ i p sub : ℕ) (σ : ℕ → Bool) :
+    (∀ c < 13, (tbl.sortCmpCl n tape L ℓ i p sub c).eval σ = true) ↔
+      let a := σ (tbl.varIdx n p 8 tape ℓ sub)
+      let b := σ (tbl.varIdx n i 8 tape ℓ sub)
+      let eqv := σ (tbl.varIdx n i 10 tape ℓ sub)
+      let ltS := σ (tbl.varIdx n i 11 tape ℓ sub)
+      let eqL := σ (tbl.varIdx n i 11 tape ℓ (2 * L + 1 + sub))
+      let lt0 := σ (tbl.varIdx n i 9 tape ℓ sub)
+      let lt1 := σ (tbl.varIdx n i 9 tape ℓ (sub + 1))
+      eqv = (a == b) ∧ ltS = (b && !a) ∧ eqL = (eqv && lt0) ∧ lt1 = (ltS || eqL) := by
+  constructor
+  · intro h
+    have h' (c : ℕ) (hc : c < 13) := h c hc
+    dsimp only [sortCmpCl] at h'
+    exact ⟨(tbl.xnorCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := h' o (by omega)
+        extract_branch hc,
+      (andNotCl_eval_iff tbl n σ _ _ _).1 fun o ho => by
+        have hc := h' (4 + o) (by omega)
+        extract_branch hc,
+      (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := h' (7 + o) (by omega)
+        extract_branch hc,
+      (tbl.orCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := h' (10 + o) (by omega)
+        extract_branch hc⟩
+  · rintro ⟨heqv, hltS, heqL, hlt1⟩ c hc
+    dsimp only [sortCmpCl]
+    split_ifs
+    · exact (tbl.xnorCl_eval_iff n σ _ _ _).2 heqv c (by omega)
+    · exact (andNotCl_eval_iff tbl n σ _ _ _).2 hltS (c - 4) (by omega)
+    · exact (tbl.andCl_eval_iff n σ _ _ _).2 heqL (c - 7) (by omega)
+    · exact (tbl.orCl_eval_iff n σ _ _ _).2 hlt1 (c - 10) (by omega)
+
+/-- Bidirectional specification of the 8 conditional-swap clauses `sortSwapCl`. -/
+private theorem sortSwapCl_eval_iff (tbl : LinTable) (n tape ℓ i p sw sub : ℕ) (σ : ℕ → Bool) :
+    (∀ c < 8, (tbl.sortSwapCl n tape ℓ i p sw sub c).eval σ = true) ↔
+      σ (tbl.varIdx n i 8 tape (ℓ + 1) sub) =
+        (if σ sw then σ (tbl.varIdx n p 8 tape ℓ sub) else σ (tbl.varIdx n i 8 tape ℓ sub)) ∧
+      σ (tbl.varIdx n p 8 tape (ℓ + 1) sub) =
+        (if σ sw then σ (tbl.varIdx n i 8 tape ℓ sub) else σ (tbl.varIdx n p 8 tape ℓ sub)) := by
+  constructor
+  · intro h
+    have h' (c : ℕ) (hc : c < 8) := h c hc
+    dsimp only [sortSwapCl] at h'
+    cases hsw : σ sw
+    · refine ⟨(tbl.guardEqCl_eval_iff n σ (sw, true) _ _).1 (fun o ho => ?_) hsw,
+        (tbl.guardEqCl_eval_iff n σ (sw, true) _ _).1 (fun o ho => ?_) hsw⟩
+      · have hc := h' (2 + o) (by omega)
+        extract_branch hc
+      · have hc := h' (6 + o) (by omega)
+        extract_branch hc
+    · refine ⟨(tbl.guardEqCl_eval_iff n σ (sw, false) _ _).1 (fun o ho => ?_) hsw,
+        (tbl.guardEqCl_eval_iff n σ (sw, false) _ _).1 (fun o ho => ?_) hsw⟩
+      · have hc := h' o (by omega)
+        extract_branch hc
+      · have hc := h' (4 + o) (by omega)
+        extract_branch hc
+  · rintro ⟨hi, hp⟩ c hc
+    dsimp only [sortSwapCl]
+    split_ifs
+    · exact (tbl.guardEqCl_eval_iff n σ (sw, false) _ _).2 (fun hg => by simpa [hg] using hi) c
+        (by omega)
+    · exact (tbl.guardEqCl_eval_iff n σ (sw, true) _ _).2 (fun hg => by simpa [hg] using hi)
+        (c - 2) (by omega)
+    · exact (tbl.guardEqCl_eval_iff n σ (sw, false) _ _).2 (fun hg => by simpa [hg] using hp)
+        (c - 4) (by omega)
+    · exact (tbl.guardEqCl_eval_iff n σ (sw, true) _ _).2 (fun hg => by simpa [hg] using hp)
+        (c - 6) (by omega)
 
 /-! ### Part 3: Inverse coordinate decoding for completeness -/
 
@@ -667,8 +825,8 @@ private theorem decodeRaw_rawVar (tbl : LinTable) (n : ℕ) {wire blk tape lay s
     (hb : blk < rBlk) (ht : tape < tbl.rTape) (hl : lay < tbl.rLay n) (hs : sub < tbl.rSub n) :
     tbl.decodeRaw n (tbl.rawVar n wire blk tape lay sub) = (wire, blk, tape, lay, sub) := by
   dsimp only [decodeRaw, rawVar]
-  rw [mod_mul_add hs, div_mul_add hs, mod_mul_add hl, div_mul_add hl,
-    mod_mul_add ht, div_mul_add ht, mod_mul_add hb, div_mul_add hb]
+  rw [mod_mul_add hs, Nat.mul_add_div_of_lt _ hs, mod_mul_add hl, Nat.mul_add_div_of_lt _ hl,
+    mod_mul_add ht, Nat.mul_add_div_of_lt _ ht, mod_mul_add hb, Nat.mul_add_div_of_lt _ hb]
 
 /-! ### Part 4: Unified Bitonic-sort and sorted-adjacency CNF equivalence -/
 
@@ -869,14 +1027,11 @@ private theorem sortCl_sound (tbl : LinTable) (n tape L stage h : ℕ) (σ : ℕ
       xorBitonicLayer tapeRecKey L (bitonicDir L true stage) h (by omega)
         (fun i : Fin (2 ^ L) => tbl.decodeTapeRec n tape L ℓ i.val σ) := by
   set ℓ := stage * (stage + 1) / 2 + (stage - h)
+  let key u := tapeRecKey (tbl.decodeTapeRec n tape L ℓ u σ)
   let swPair (u v : ℕ) : Bool :=
-    if ((stage + 1 == L) || !u.testBit (stage + 1)) then
-      decide (tapeRecKey (tbl.decodeTapeRec n tape L ℓ v σ) <
-        tapeRecKey (tbl.decodeTapeRec n tape L ℓ u σ))
-    else
-      decide (¬tapeRecKey (tbl.decodeTapeRec n tape L ℓ v σ) <
-        tapeRecKey (tbl.decodeTapeRec n tape L ℓ u σ))
-  have hpair : ∀ (i : ℕ) (hi : i < 2 ^ L) (_ : i.testBit h = false),
+    if ((stage + 1 == L) || !u.testBit (stage + 1)) then decide (key v < key u)
+    else decide (¬key v < key u)
+  have hpair (i : ℕ) (hi : i < 2 ^ L) (hbit0 : i.testBit h = false) :
       let p := i ^^^ 2 ^ h
       ∀ sub < 2 * L + 5,
         σ (tbl.varIdx n i 8 tape (ℓ + 1) sub) =
@@ -885,7 +1040,7 @@ private theorem sortCl_sound (tbl : LinTable) (n tape L stage h : ℕ) (σ : ℕ
         σ (tbl.varIdx n p 8 tape (ℓ + 1) sub) =
           (if swPair i p then σ (tbl.varIdx n i 8 tape ℓ sub)
             else σ (tbl.varIdx n p 8 tape ℓ sub)) := by
-    intro i hi hbit0 p
+    intro p
     have hp_lt : p < 2 ^ L := xor_two_pow_lt (by omega) hi
     have hcond_true : ∀ sub < 2 * L + 5,
         ((decide (tape < tbl.rTape) && decide (stage < L) && decide (h ≤ stage) &&
@@ -897,50 +1052,20 @@ private theorem sortCl_sound (tbl : LinTable) (n tape L stage h : ℕ) (σ : ℕ
       rw [ite_eq_left (hcond_true 0 (by omega))] at hc
       simpa only [show ¬(13 < 13) by omega, show (13 < 16) by omega, beq_self_eq_true,
         ↓reduceIte, unitCl_eval_iff] using hc
-    have hlt_step : ∀ b < 2 * L + 1,
-        σ (tbl.varIdx n i 9 tape ℓ (b + 1)) =
-          ((σ (tbl.varIdx n i 8 tape ℓ b) && !σ (tbl.varIdx n p 8 tape ℓ b)) ||
-           ((σ (tbl.varIdx n p 8 tape ℓ b) == σ (tbl.varIdx n i 8 tape ℓ b)) &&
-            σ (tbl.varIdx n i 9 tape ℓ b))) := by
-      intro b hb
-      have hcl13 : ∀ c < 13,
-          Clause.eval σ (if c < 4 then
-              tbl.xnorCl n (tbl.varIdx n p 8 tape ℓ b) (tbl.varIdx n i 8 tape ℓ b)
-                (tbl.varIdx n i 10 tape ℓ b) c
-            else if c < 7 then
-              tbl.andNotCl n (tbl.varIdx n i 8 tape ℓ b) (tbl.varIdx n p 8 tape ℓ b)
-                (tbl.varIdx n i 11 tape ℓ b) (c - 4)
-            else if c < 10 then
-              tbl.andCl n (tbl.varIdx n i 10 tape ℓ b) (tbl.varIdx n i 9 tape ℓ b)
-                (tbl.varIdx n i 11 tape ℓ (2 * L + 1 + b)) (c - 7)
-            else
-              tbl.orCl n (tbl.varIdx n i 11 tape ℓ b) (tbl.varIdx n i 11 tape ℓ (2 * L + 1 + b))
-                (tbl.varIdx n i 9 tape ℓ (b + 1)) (c - 10)) = true := fun c hc => by
-        have h := hcl i hi b (by omega) c (by omega)
-        dsimp only [sortCl] at h
-        rwa [ite_eq_left (hcond_true b (by omega)), ite_eq_left hc, ite_eq_left hb] at h
-      have heqv := (tbl.xnorCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have h := hcl13 off (by omega)
-        extract_branch h
-      have hltS := (andNotCl_eval_iff tbl n σ _ _ _).1 fun off hoff => by
-        have h := hcl13 (4 + off) (by omega)
-        extract_branch h
-      have heqL := (tbl.andCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have h := hcl13 (7 + off) (by omega)
-        extract_branch h
-      have hlt1 := (tbl.orCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have h := hcl13 (10 + off) (by omega)
-        extract_branch h
-      rw [hlt1, hltS, heqL, heqv]
     have hlt_val := ltComp_val_eq (2 * L + 1) (fun b => σ (tbl.varIdx n p 8 tape ℓ b))
       (fun b => σ (tbl.varIdx n i 8 tape ℓ b)) (fun b => σ (tbl.varIdx n i 9 tape ℓ b))
-      hlt0 (fun b hb => by rw [Bool.and_comm]; exact hlt_step b hb)
-    have hkey : ∀ u (hu : u < 2 ^ L),
-        bitsNat (2 * L + 1) (fun b => σ (tbl.varIdx n u 8 tape ℓ b)) =
-          tapeRecKey (tbl.decodeTapeRec n tape L ℓ u σ) := fun u hu => by
-      rw [← bitsNat_recBit_key]
-      exact bitsNat_congr fun b hb =>
-        (tbl.recBit_decodeTapeRec n tape L ℓ u σ (hvalid u hu).1 (hvalid u hu).2 (by omega)).symm
+      hlt0 fun b hb => by
+        obtain ⟨heqv, hltS, heqL, hlt1⟩ :=
+          (sortCmpCl_eval_iff tbl n tape L ℓ i p b σ).1 fun c hc => by
+          have h := hcl i hi b (by omega) c (by omega)
+          dsimp only [sortCl] at h
+          rwa [ite_eq_left (hcond_true b (by omega)), ite_eq_left hc, ite_eq_left hb] at h
+        rw [hlt1, hltS, heqL, heqv, Bool.and_comm]
+    have hkey (u : ℕ) (hu : u < 2 ^ L) :
+        bitsNat (2 * L + 1) (fun b => σ (tbl.varIdx n u 8 tape ℓ b)) = key u :=
+      (bitsNat_congr fun b hb =>
+        (tbl.recBit_decodeTapeRec n tape L ℓ u σ (hvalid u hu).1 (hvalid u hu).2
+          (by omega)).symm).trans (bitsNat_recBit_key _)
     rw [hkey p hp_lt, hkey i hi] at hlt_val
     have hsw_eq : σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2)) = swPair i p := by
       have c14 := hcl i hi 0 (by omega) 14 (by omega)
@@ -952,72 +1077,34 @@ private theorem sortCl_sound (tbl : LinTable) (n tape L stage h : ℕ) (σ : ℕ
         binCl_eval_iff] at c14 c15
       rw [hlt_val] at c14 c15
       dsimp only [swPair]
-      rcases Bool.eq_false_or_eq_true ((stage + 1 == L) || !i.testBit (stage + 1))
-          with hasc | hasc <;>
-        by_cases hlt : tapeRecKey (tbl.decodeTapeRec n tape L ℓ p σ) <
-          tapeRecKey (tbl.decodeTapeRec n tape L ℓ i σ) <;>
+      rcases Bool.eq_false_or_eq_true ((stage + 1 == L) || !i.testBit (stage + 1)) with
+        hasc | hasc <;> by_cases hlt : key p < key i <;>
         rcases Bool.eq_false_or_eq_true (σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2))) with hsv | hsv <;>
         simp_all [ℓ]
     intro sub hsub
-    have hcl16 : ∀ c (hc16 : 16 ≤ c) (hc24 : c < 24),
-        Clause.eval σ (if c < 18 then
-            tbl.guardEqCl n (tbl.varIdx n i 9 tape ℓ (2 * L + 2), false)
-              (tbl.varIdx n i 8 tape (ℓ + 1) sub) (tbl.varIdx n p 8 tape ℓ sub) (c - 16)
-          else if c < 20 then
-            tbl.guardEqCl n (tbl.varIdx n i 9 tape ℓ (2 * L + 2), true)
-              (tbl.varIdx n i 8 tape (ℓ + 1) sub) (tbl.varIdx n i 8 tape ℓ sub) (c - 18)
-          else if c < 22 then
-            tbl.guardEqCl n (tbl.varIdx n i 9 tape ℓ (2 * L + 2), false)
-              (tbl.varIdx n p 8 tape (ℓ + 1) sub) (tbl.varIdx n i 8 tape ℓ sub) (c - 20)
-          else
-            tbl.guardEqCl n (tbl.varIdx n i 9 tape ℓ (2 * L + 2), true)
-              (tbl.varIdx n p 8 tape (ℓ + 1) sub) (tbl.varIdx n p 8 tape ℓ sub) (c - 22)) =
-          true := fun c hc16 hc24 => by
-      have hc := hcl i hi sub hsub c hc24
-      dsimp only [sortCl] at hc
-      rw [ite_eq_left (hcond_true sub hsub), ite_eq_right (by omega),
-        ite_eq_right (by omega)] at hc
-      simpa only [hc24, ↓reduceIte] using hc
-    cases hsw : swPair i p
-    · rw [hsw] at hsw_eq
-      refine ⟨(tbl.guardEqCl_eval_iff n σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2), true) _ _).1
-          (fun off hoff => by
-            have hc := hcl16 (18 + off) (by omega) (by omega)
-            extract_branch hc) hsw_eq,
-        (tbl.guardEqCl_eval_iff n σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2), true) _ _).1
-          (fun off hoff => by
-            have hc := hcl16 (22 + off) (by omega) (by omega)
-            extract_branch hc) hsw_eq⟩
-    · rw [hsw] at hsw_eq
-      refine ⟨(tbl.guardEqCl_eval_iff n σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2), false) _ _).1
-          (fun off hoff => by
-            have hc := hcl16 (16 + off) (by omega) (by omega)
-            extract_branch hc) hsw_eq,
-        (tbl.guardEqCl_eval_iff n σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2), false) _ _).1
-          (fun off hoff => by
-            have hc := hcl16 (20 + off) (by omega) (by omega)
-            extract_branch hc) hsw_eq⟩
-  have hwire : ∀ (i : ℕ) (hi : i < 2 ^ L) (sub : ℕ) (_ : sub < 2 * L + 5),
+    rw [← hsw_eq]
+    exact (sortSwapCl_eval_iff tbl n tape ℓ i p (tbl.varIdx n i 9 tape ℓ (2 * L + 2)) sub σ).1
+      fun c hc => by
+        have h := hcl i hi sub hsub (16 + c) (by omega)
+        dsimp only [sortCl] at h
+        rwa [ite_eq_left (hcond_true sub hsub), ite_eq_right (by omega),
+          ite_eq_right (by omega), Nat.add_sub_cancel_left] at h
+  have hwire (i : ℕ) (hi : i < 2 ^ L) (sub : ℕ) (hsub : sub < 2 * L + 5) :
       let p := i ^^^ 2 ^ h
       let sw := if i.testBit h = false then swPair i p else swPair p i
       σ (tbl.varIdx n i 8 tape (ℓ + 1) sub) =
         if sw then σ (tbl.varIdx n p 8 tape ℓ sub) else σ (tbl.varIdx n i 8 tape ℓ sub) := by
-    intro i hi sub hsub p sw
-    dsimp only [sw]
+    intro p sw
     by_cases hb : i.testBit h = false
-    · simp only [hb, ↓reduceIte]
-      exact (hpair i hi hb sub hsub).1
-    · simp only [ite_eq_right hb]
-      have hb1 : i.testBit h = true := Bool.eq_true_of_not_eq_false hb
-      have hp_lt : p < 2 ^ L := xor_two_pow_lt (by omega) hi
-      have hres := (hpair p hp_lt (xor_two_pow_testBit_self hb1) sub hsub).2
-      rwa [xor_two_pow_invol h i] at hres
+    · simpa only [sw, hb, ↓reduceIte] using (hpair i hi hb sub hsub).1
+    · simp only [sw, ite_eq_right hb]
+      exact xor_two_pow_invol h i ▸ (hpair p (xor_two_pow_lt (by omega) hi)
+        (xor_two_pow_testBit_self (Bool.eq_true_of_not_eq_false hb)) sub hsub).2
   have hvalid_next : ∀ i < 2 ^ L,
       (σ (tbl.varIdx n i 8 tape (ℓ + 1) (2 * L + 2)) = true →
         σ (tbl.varIdx n i 8 tape (ℓ + 1) (2 * L + 1)) = true) ∧
       (σ (tbl.varIdx n i 8 tape (ℓ + 1) (2 * L + 4)) = true →
-        σ (tbl.varIdx n i 8 tape (ℓ + 1) (2 * L + 3)) = true) := by
-    intro i hi
+        σ (tbl.varIdx n i 8 tape (ℓ + 1) (2 * L + 3)) = true) := fun i hi => by
     have hp_lt : i ^^^ 2 ^ h < 2 ^ L := xor_two_pow_lt (by omega) hi
     rw [hwire i hi _ (by omega), hwire i hi _ (by omega),
       hwire i hi _ (by omega), hwire i hi _ (by omega)]
@@ -1028,21 +1115,17 @@ private theorem sortCl_sound (tbl : LinTable) (n tape L stage h : ℕ) (σ : ℕ
   dsimp only [xorBitonicLayer]
   have hp_lt : i.val ^^^ 2 ^ h < 2 ^ L := xor_two_pow_lt (by omega) i.isLt
   have hp_fin : (⟨i.val ^^^ (1 <<< h), xor_pow_two_lt i.isLt (by omega)⟩ : Fin (2 ^ L)) =
-      ⟨i.val ^^^ 2 ^ h, hp_lt⟩ := Fin.ext (by
-        dsimp only
-        rw [Nat.shiftLeft_eq, one_mul])
+      ⟨i.val ^^^ 2 ^ h, hp_lt⟩ := Fin.ext (by simp only [Nat.shiftLeft_eq, one_mul])
+  have hp_st : (i.val ^^^ 2 ^ h).testBit (stage + 1) = i.val.testBit (stage + 1) := by
+    simp only [Nat.testBit_xor, Nat.testBit_two_pow, decide_eq_false (by omega : h ≠ stage + 1),
+      Bool.xor_false]
   have hrec_eq : ∀ u (hu : u < 2 ^ L),
       σ (tbl.varIdx n u 8 tape ℓ sub) = recBit (tbl.decodeTapeRec n tape L ℓ u σ) sub :=
     fun u hu => (tbl.recBit_decodeTapeRec n tape L ℓ u σ (hvalid u hu).1 (hvalid u hu).2 hsub).symm
-  cases hb : i.val.testBit h
-  · simp only [Bool.false_eq_true, ↓reduceIte, hp_fin, bitonicDir_true_eq, swPair, decide_not]
-    split_ifs <;> first | exact hrec_eq _ hp_lt | exact hrec_eq _ i.isLt
-  · have hp_st : (i.val ^^^ 2 ^ h).testBit (stage + 1) = i.val.testBit (stage + 1) := by
-      rw [Nat.testBit_xor, Nat.testBit_two_pow,
-        decide_eq_false (by omega : h ≠ stage + 1), Bool.xor_false]
-    simp only [Bool.true_eq_false, ↓reduceIte, hp_fin, bitonicDir_true_eq, swPair, hp_st,
-      decide_not]
-    split_ifs <;> first | exact hrec_eq _ hp_lt | exact hrec_eq _ i.isLt
+  cases hb : i.val.testBit h <;>
+    (simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, hp_fin, bitonicDir_true_eq,
+      swPair, key, hp_st, decide_not]
+     split_ifs <;> first | exact hrec_eq _ hp_lt | exact hrec_eq _ i.isLt)
 
 /-- Soundness of sorted-adjacency clauses `adjCl` for tape `tape` of log-width `L`. -/
 private theorem adjCl_sound (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → Bool)
@@ -1070,53 +1153,28 @@ private theorem adjCl_sound (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → Bool
     rw [c0]
     rfl
   · intro u hu
-    have hcl_u : ∀ sub < L + 1, ∀ c (hc2 : 2 ≤ c) (hc16 : c < 16),
-        Clause.eval σ (if c == 2 then
-            if sub == 0 then unitCl (tbl.varIdx n u 12 tape 1 0, true) else tbl.tautCl n
-          else if (3 ≤ c) && (c < 7) then
-            tbl.xnorCl n (tbl.varIdx n u 8 tape Llast (L + sub))
-              (tbl.varIdx n (u + 1) 8 tape Llast (L + sub)) (tbl.varIdx n u 12 tape 0 sub) (c - 3)
-          else if (7 ≤ c) && (c < 10) then
-            tbl.andCl n (tbl.varIdx n u 12 tape 1 sub) (tbl.varIdx n u 12 tape 0 sub)
-              (tbl.varIdx n u 12 tape 1 (sub + 1)) (c - 7)
-          else if sub == 0 then
-            if (10 ≤ c) && (c < 12) then
-              tbl.guardEqCl n (tbl.varIdx n u 12 tape 1 (L + 1), false)
-                (tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 1))
-                (tbl.varIdx n u 8 tape Llast (2 * L + 3)) (c - 10)
-            else if (12 ≤ c) && (c < 14) then
-              tbl.guardEqCl n (tbl.varIdx n u 12 tape 1 (L + 1), false)
-                (tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 2))
-                (tbl.varIdx n u 8 tape Llast (2 * L + 4)) (c - 12)
-            else if c == 14 then
-              binCl (tbl.varIdx n u 12 tape 1 (L + 1), true)
-                (tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 1), false)
-            else if c == 15 then
-              binCl (tbl.varIdx n u 12 tape 1 (L + 1), true)
-                (tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 2), false)
-            else tbl.tautCl n
-          else tbl.tautCl n) = true := fun sub hsub c hc2 hc16 => by
+    have hcl_u (sub : ℕ) (hsub : sub < L + 1) (c : ℕ) (hc2 : 2 ≤ c) (hc16 : c < 16) :
+        (tbl.adjStepCl n tape L u sub c).eval σ = true := by
       have hc := hcl u (by omega) sub hsub c hc16
       dsimp only [adjCl] at hc
       rw [ite_eq_left (hcond u (by omega) sub hsub)] at hc
       simpa only [beq_eq_false_iff_ne.2 (by omega : c ≠ 0),
         beq_eq_false_iff_ne.2 (by omega : c ≠ 1), Bool.false_eq_true, hu, ↓reduceIte] using hc
     have hpe0 : σ (tbl.varIdx n u 12 tape 1 0) = true := by
-      simpa only [beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] using
+      simpa only [adjStepCl, beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] using
         hcl_u 0 (Nat.succ_pos L) 2 (by omega) (by omega)
     have hpe_step : ∀ b < L + 1,
         σ (tbl.varIdx n u 12 tape 1 (b + 1)) =
           (σ (tbl.varIdx n u 12 tape 1 b) &&
             (σ (tbl.varIdx n u 8 tape Llast (L + b)) ==
-              σ (tbl.varIdx n (u + 1) 8 tape Llast (L + b)))) := by
-      intro b hb
-      have hbe := (tbl.xnorCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have hc := hcl_u b hb (3 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
+              σ (tbl.varIdx n (u + 1) 8 tape Llast (L + b)))) := fun b hb => by
+      have hbe := (tbl.xnorCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := hcl_u b hb (3 + o) (by omega) (by omega)
+        simp only [adjStepCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
         extract_branch hc
-      have hpe := (tbl.andCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have hc := hcl_u b hb (7 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
+      have hpe := (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have hc := hcl_u b hb (7 + o) (by omega) (by omega)
+        simp only [adjStepCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
         extract_branch hc
       rw [hpe, hbe]
     have hsame_eq := prefixAndEq_val_eq (L + 1)
@@ -1130,27 +1188,27 @@ private theorem adjCl_sound (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → Bool
       dsimp only [decodeTapeRec] at hpos'
       have hsame_t : σ (tbl.varIdx n u 12 tape 1 (L + 1)) = true := by
         rw [hsame_eq, decide_eq_true hpos'.symm]
-      have h0 : σ (tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 1)) =
-          σ (tbl.varIdx n u 8 tape Llast (2 * L + 3)) :=
+      have hge (base : ℕ) (hb : base = 10 ∨ base = 12) :
+          σ (tbl.varIdx n (u + 1) 8 tape Llast (2 * L + if base = 10 then 1 else 2)) =
+            σ (tbl.varIdx n u 8 tape Llast (2 * L + if base = 10 then 3 else 4)) :=
         (tbl.guardEqCl_eval_iff n σ (tbl.varIdx n u 12 tape 1 (L + 1), false) _ _).1
-          (fun off hoff => by
-            have hc := hcl_u 0 (Nat.succ_pos L) (10 + off) (by omega) (by omega)
-            simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, ↓reduceIte] at hc
-            extract_branch hc) hsame_t
-      have h1 : σ (tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 2)) =
-          σ (tbl.varIdx n u 8 tape Llast (2 * L + 4)) :=
-        (tbl.guardEqCl_eval_iff n σ (tbl.varIdx n u 12 tape 1 (L + 1), false) _ _).1
-          (fun off hoff => by
-            have hc := hcl_u 0 (Nat.succ_pos L) (12 + off) (by omega) (by omega)
-            simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, ↓reduceIte] at hc
-            extract_branch hc) hsame_t
+          (fun o ho => by
+            have hc := hcl_u 0 (Nat.succ_pos L) (base + o) (by omega) (by omega)
+            rcases hb with rfl | rfl <;>
+              (simp only [adjStepCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+                ↓reduceIte] at hc
+               simp only [↓reduceIte, show (12 : ℕ) ≠ 10 by decide]
+               extract_branch hc)) hsame_t
+      have h0 := hge 10 (.inl rfl)
+      have h1 := hge 12 (.inr rfl)
+      simp only [↓reduceIte, show (12 : ℕ) ≠ 10 by decide] at h0 h1
       dsimp only [decodeTapeRec]
       rw [h0, h1]
     · rw [ite_eq_right hpos]
       have hsame_f : σ (tbl.varIdx n u 12 tape 1 (L + 1)) = false := by
         rw [hsame_eq, decide_eq_false fun h => hpos (Fin.ext h.symm)]
       have c14 := hcl_u 0 (Nat.succ_pos L) 14 (by omega) (by omega)
-      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at c14
+      simp only [adjStepCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at c14
       split_ifs at c14 <;> try omega
       simp only [binCl_eval_iff, hsame_f, Bool.false_eq_true, false_or] at c14
       dsimp only [decodeTapeRec]
@@ -1231,50 +1289,29 @@ private theorem sortCl_complete (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → 
   obtain ⟨hlt_eq, hsw_eq, haux_b⟩ := haux stage h hst hh iFin hbit0
   refine ite_eval_of (fun hc13 => eval_ite_taut fun hsub' => ?_) (fun hc13 =>
     ite_eval_of (fun hc16 => eval_ite_taut fun _ => ?_) (fun hc16 => ?_))
-  · refine ite_eval_of (fun hc4 => ?_) fun hc4 => ite_eval_of (fun hc7 => ?_) fun hc7 =>
-      ite_eval_of (fun hc10 => ?_) fun hc10 => ?_
-    · exact (tbl.xnorCl_eval_iff n σ _ _ _).2
-        (by rw [hrec ℓFin pFin sub hsub, hrec ℓFin iFin sub hsub, (haux_b sub hsub').1]) csel hc4
-    · exact (andNotCl_eval_iff tbl n σ _ _ _).2
-        (by rw [hrec ℓFin pFin sub hsub, hrec ℓFin iFin sub hsub, (haux_b sub hsub').2.1])
-        (csel - 4) (by omega)
-    · exact (tbl.andCl_eval_iff n σ _ _ _).2
-        (by rw [(haux_b sub hsub').1, hlt_eq sub (by omega), (haux_b sub hsub').2.2])
-        (csel - 7) (by omega)
-    · exact (tbl.orCl_eval_iff n σ _ _ _).2 (by
-        rw [(haux_b sub hsub').2.1, (haux_b sub hsub').2.2, hlt_eq (sub + 1) (by omega)]
-        rfl) (csel - 10) (by omega)
-  · refine ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun _ => ?_) fun _ => ?_
+  · exact (sortCmpCl_eval_iff tbl n tape L ℓ i pVal sub σ).2
+      ⟨by rw [hrec ℓFin pFin sub hsub, hrec ℓFin iFin sub hsub, (haux_b sub hsub').1],
+       by rw [hrec ℓFin pFin sub hsub, hrec ℓFin iFin sub hsub, (haux_b sub hsub').2.1],
+       by rw [(haux_b sub hsub').1, hlt_eq sub (by omega), (haux_b sub hsub').2.2],
+       by rw [(haux_b sub hsub').2.1, (haux_b sub hsub').2.2, hlt_eq (sub + 1) (by omega)]; rfl⟩
+      csel hc13
+  · split_ifs
     · rw [unitCl_eval_iff]
       exact hlt_eq 0 (by omega)
-    · rw [binCl_eval_iff, hsw_eq, hlt_eq (2 * L + 1) le_rfl]
+    all_goals
+      rw [binCl_eval_iff, hsw_eq, hlt_eq (2 * L + 1) le_rfl]
       cases ((stage + 1 == L) || !i.testBit (stage + 1)) <;>
         cases ltBits (recBit (layers ℓFin pFin)) (recBit (layers ℓFin iFin)) (2 * L + 1) <;> simp
-    · rw [binCl_eval_iff, hsw_eq, hlt_eq (2 * L + 1) le_rfl]
-      cases ((stage + 1 == L) || !i.testBit (stage + 1)) <;>
-        cases ltBits (recBit (layers ℓFin pFin)) (recBit (layers ℓFin iFin)) (2 * L + 1) <;> simp
-  · have hlayer : layers ℓNext =
-        xorBitonicLayer tapeRecKey L (bitonicDir L true stage) h (by omega) (layers ℓFin) := by
-      have hget := bitonicLayerParams_getElem_tri (m := L) hst hh
-      exact (hstep ⟨ℓ, hℓ⟩).trans (xorBitonicLayer_congr tapeRecKey
-        (by rw [hget]) (by simpa only [ℓ, hget] using Nat.sub_sub_self hh) _ (by omega) _)
-    have hlt_dec : ltBits (recBit (layers ℓFin pFin)) (recBit (layers ℓFin iFin)) (2 * L + 1) =
-        decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin)) := by
-      rw [ltBits_eq_decide, bitsNat_recBit_key, bitsNat_recBit_key]
-    have hsh : (1 <<< h : ℕ) = 2 ^ h := by rw [Nat.shiftLeft_eq, one_mul]
-    have hsw_val : σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2)) =
-        if ((stage + 1 == L) || !i.testBit (stage + 1)) = true then
-          decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin))
-        else !decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin)) := by
-      rw [hsw_eq, hlt_dec]
-    have hnext : ∀ b : Bool, σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2)) = !b →
-        (if b then layers ℓNext iFin = layers ℓFin iFin ∧ layers ℓNext pFin = layers ℓFin pFin
-         else layers ℓNext iFin = layers ℓFin pFin ∧ layers ℓNext pFin = layers ℓFin iFin) := by
-      intro b hg
-      rw [hsw_val] at hg
-      have hi_eq := congr_fun hlayer iFin
-      have hp_eq := congr_fun hlayer pFin
-      dsimp only [xorBitonicLayer] at hi_eq hp_eq
+  · by_cases hc24 : csel < 24
+    · have hlayer : layers ℓNext =
+          xorBitonicLayer tapeRecKey L (bitonicDir L true stage) h (by omega) (layers ℓFin) := by
+        have hget := bitonicLayerParams_getElem_tri (m := L) hst hh
+        exact (hstep ⟨ℓ, hℓ⟩).trans (xorBitonicLayer_congr tapeRecKey
+          (by rw [hget]) (by simpa only [ℓ, hget] using Nat.sub_sub_self hh) _ (by omega) _)
+      have hlt_dec : ltBits (recBit (layers ℓFin pFin)) (recBit (layers ℓFin iFin)) (2 * L + 1) =
+          decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin)) := by
+        rw [ltBits_eq_decide, bitsNat_recBit_key, bitsNat_recBit_key]
+      have hsh : (1 <<< h : ℕ) = 2 ^ h := by rw [Nat.shiftLeft_eq, one_mul]
       have hp1 : pVal.testBit h = true := by
         dsimp only [pVal]
         rw [Nat.testBit_xor, hbit0, Nat.testBit_two_pow_self]
@@ -1283,36 +1320,28 @@ private theorem sortCl_complete (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → 
           pFin := Fin.ext (congrArg (i ^^^ ·) hsh)
       have hpart_p : (⟨pFin.val ^^^ (1 <<< h), xor_pow_two_lt pFin.isLt (by omega)⟩ : Fin (2 ^ L)) =
           iFin := Fin.ext ((congrArg (pVal ^^^ ·) hsh).trans (xor_two_pow_invol h i))
+      have hi_eq := congr_fun hlayer iFin
+      have hp_eq := congr_fun hlayer pFin
+      dsimp only [xorBitonicLayer] at hi_eq hp_eq
       simp only [hpart_i, show iFin.val.testBit h = false from hbit0, Bool.false_eq_true,
         ↓reduceIte, bitonicDir_true_eq] at hi_eq
       simp only [hpart_p, show pFin.val.testBit h = true from hp1, ↓reduceIte,
         bitonicDir_true_eq] at hp_eq
-      change layers ℓNext iFin = if (if ((stage + 1 == L) || !i.testBit (stage + 1)) = true then
-          decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin))
-        else !decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin))) = true then
-          layers ℓFin pFin else layers ℓFin iFin at hi_eq
-      change layers ℓNext pFin = if (if ((stage + 1 == L) || !i.testBit (stage + 1)) = true then
-          decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin))
-        else !decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin))) = true then
-          layers ℓFin iFin else layers ℓFin pFin at hp_eq
-      cases b <;> simp only [Bool.not_false, Bool.not_true, ↓reduceIte] at hg ⊢
-      · exact ⟨by rwa [ite_eq_left hg] at hi_eq, by rwa [ite_eq_left hg] at hp_eq⟩
-      · exact ⟨by rwa [ite_eq_right (fun h => Bool.false_ne_true (hg.symm.trans h))] at hi_eq,
-          by rwa [ite_eq_right (fun h => Bool.false_ne_true (hg.symm.trans h))] at hp_eq⟩
-    refine ite_eval_of (fun hc18 => ?_) fun hc18 => ite_eval_of (fun hc20 => ?_) fun hc20 =>
-      ite_eval_of (fun hc22 => ?_) fun hc22 => eval_ite_taut fun hc24 => ?_
-    · exact (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
-        rw [hrec ℓNext iFin sub hsub, hrec ℓFin pFin sub hsub, (hnext false hg).1])
-        (csel - 16) (by omega)
-    · exact (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
-        rw [hrec ℓNext iFin sub hsub, hrec ℓFin iFin sub hsub, (hnext true hg).1])
-        (csel - 18) (by omega)
-    · exact (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
-        rw [hrec ℓNext pFin sub hsub, hrec ℓFin iFin sub hsub, (hnext false hg).2])
-        (csel - 20) (by omega)
-    · exact (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
-        rw [hrec ℓNext pFin sub hsub, hrec ℓFin pFin sub hsub, (hnext true hg).2])
-        (csel - 22) (by omega)
+      have hsw_val : σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2)) =
+          if ((stage + 1 == L) || !i.testBit (stage + 1)) = true then
+            decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin))
+          else !decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin)) := by
+        rw [hsw_eq, hlt_dec]
+      refine (sortSwapCl_eval_iff tbl n tape ℓ i pVal
+          (tbl.varIdx n i 9 tape ℓ (2 * L + 2)) sub σ).2 ⟨?_, ?_⟩ (csel - 16) (by omega)
+      · rw [hrec ℓNext iFin sub hsub, hrec ℓFin pFin sub hsub, hrec ℓFin iFin sub hsub,
+          hsw_val, hi_eq]
+        split_ifs <;> rfl
+      · rw [hrec ℓNext pFin sub hsub, hrec ℓFin iFin sub hsub, hrec ℓFin pFin sub hsub,
+          hsw_val, hp_eq]
+        split_ifs <;> rfl
+    · dsimp only [sortSwapCl]
+      split_ifs <;> first | omega | exact tbl.tautCl_eval n σ
 
 /-- Completeness of `adjCl` for tape `tape` of log-width `L`. -/
 private theorem adjCl_complete (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → Bool)
@@ -1332,7 +1361,7 @@ private theorem adjCl_complete (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → B
         prefEq (arr ⟨u, by omega⟩).pos.val (arr ⟨u + 1, hu⟩).pos.val b)) :
     ∀ u sub csel, (tbl.adjCl n tape L u sub csel).eval σ = true := by
   intro u sub csel
-  dsimp only [adjCl]
+  dsimp only [adjCl, adjStepCl]
   refine eval_ite_taut fun hcond => ?_
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
   obtain ⟨⟨_, hu⟩, hsub⟩ := hcond
@@ -1434,11 +1463,6 @@ private def sortAuxVal {L : ℕ}
       else prefEq prev.pos.val curr.pos.val sub
     else false
 
-private theorem ite_decide_and_right {α : Type*} {P Q : Prop} [Decidable P] [Decidable Q]
-    {a b : α} (h : ¬(P ∧ Q)) : (if (decide P && decide Q) = true then a else b) = b := by
-  simp only [Bool.and_eq_true, decide_eq_true_eq, ite_eq_right_iff]
-  exact fun hpq => absurd hpq h
-
 private theorem rLay_lt_of_lt_eight (tbl : LinTable) (n l : ℕ) (hl : l < 8) : l < tbl.rLay n := by
   have := tbl.two_le_m n
   dsimp only [rLay]
@@ -1477,8 +1501,8 @@ private theorem eval_binCl_tr_lookup {α : Type*} {N : ℕ} (e : α ≃ Fin N)
   exact decide_eq_false_or_of_equiv e tr ha f rfl
 
 /-- Shared completeness of the 20-clause per-bit half-adder and 3-way guarded head-step gadget
-(used by both `blk1Cl_complete` at `lo = 7` and `blk2Cl_complete` at `lo = 1`). -/
-private theorem headStep_clauses_complete (tbl : LinTable) (n k b lo c : ℕ) (σ : ℕ → Bool)
+`headStepCl` (used by both `blk1Cl_complete` and `blk2Cl_complete`). -/
+private theorem headStep_clauses_complete (tbl : LinTable) (n k b c : ℕ) (σ : ℕ → Bool)
     (v0 v1 p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF : ℕ) (hb : b < k)
     (hp0 : σ p0 = v0.testBit b) (hp1 : σ p1 = v1.testBit b)
     (hic0 : σ incC0 = incCarry v0 b) (hic1 : σ incC1 = incCarry v0 (b + 1))
@@ -1488,35 +1512,26 @@ private theorem headStep_clauses_complete (tbl : LinTable) (n k b lo c : ℕ) (�
     (hst : σ stF = true → v1 = v0)
     (hinc : σ incF = true → v1 = v0 + 1 ∧ v0 + 1 < 2 ^ k)
     (hdec : σ decF = true → v1 + 1 = v0 ∧ v1 + 1 < 2 ^ k) :
-    Clause.eval σ (if (lo ≤ c) && (c < lo + 4) then tbl.xorCl n p0 incC0 incS (c - lo)
-      else if (lo + 4 ≤ c) && (c < lo + 7) then tbl.andCl n p0 incC0 incC1 (c - (lo + 4))
-      else if (lo + 7 ≤ c) && (c < lo + 11) then tbl.xorCl n p1 decC0 decS (c - (lo + 7))
-      else if (lo + 11 ≤ c) && (c < lo + 14) then tbl.andCl n p1 decC0 decC1 (c - (lo + 11))
-      else if (lo + 14 ≤ c) && (c < lo + 16) then tbl.guardEqCl n (stF, false) p0 p1 (c - (lo + 14))
-      else if (lo + 16 ≤ c) && (c < lo + 18) then
-        tbl.guardEqCl n (incF, false) incS p1 (c - (lo + 16))
-      else if (lo + 18 ≤ c) && (c < lo + 20) then
-        tbl.guardEqCl n (decF, false) decS p0 (c - (lo + 18))
-      else tbl.tautCl n) = true := by
-  split_ifs with h1 h2 h3 h4 h5 h6 h7
-  all_goals try exact tbl.tautCl_eval n σ
-  all_goals simp only [Bool.and_eq_true, decide_eq_true_eq] at *
-  · exact (tbl.xorCl_eval_iff n σ _ _ _).2 (by rw [hp0, hic0, his]) (c - lo) (by omega)
+    (tbl.headStepCl n p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF c).eval σ = true := by
+  dsimp only [headStepCl]
+  split_ifs
+  · exact (tbl.xorCl_eval_iff n σ _ _ _).2 (by rw [hp0, hic0, his]) c (by omega)
   · exact (tbl.andCl_eval_iff n σ _ _ _).2
-      (by rw [hp0, hic0, hic1]; rfl) (c - (lo + 4)) (by omega)
-  · exact (tbl.xorCl_eval_iff n σ _ _ _).2 (by rw [hp1, hdc0, hds]) (c - (lo + 7)) (by omega)
+      (by rw [hp0, hic0, hic1]; rfl) (c - 4) (by omega)
+  · exact (tbl.xorCl_eval_iff n σ _ _ _).2 (by rw [hp1, hdc0, hds]) (c - 7) (by omega)
   · exact (tbl.andCl_eval_iff n σ _ _ _).2
-      (by rw [hp1, hdc0, hdc1]; rfl) (c - (lo + 11)) (by omega)
+      (by rw [hp1, hdc0, hdc1]; rfl) (c - 11) (by omega)
   · exact (tbl.guardEqCl_eval_iff n σ _ _ _).2
-      (fun hg => by rw [hp0, hp1, hst hg]) (c - (lo + 14)) (by omega)
+      (fun hg => by rw [hp0, hp1, hst hg]) (c - 14) (by omega)
   · exact (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
       obtain ⟨heq, hlt⟩ := hinc hg
       rw [his, hp1, heq]
-      exact (incCarry_lt hlt).2 b hb) (c - (lo + 16)) (by omega)
+      exact (incCarry_lt hlt).2 b hb) (c - 16) (by omega)
   · exact (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
       obtain ⟨heq, hlt⟩ := hdec hg
       rw [hds, hp0, ← heq]
-      exact (incCarry_lt hlt).2 b hb) (c - (lo + 18)) (by omega)
+      exact (incCarry_lt hlt).2 b hb) (c - 18) (by omega)
+  · exact tbl.tautCl_eval n σ
 
 section Completeness
 
@@ -1572,8 +1587,8 @@ private noncomputable def witnessAssignCoord (wire blk tape lay sub : ℕ) : Boo
 
 private noncomputable def witnessAssign (v : ℕ) : Bool :=
   let tbl := ofNTM ntm c₁ c₂ N hN e
-  let dec := tbl.decodeRaw x.length (v - tbl.padVar x.length)
-  witnessAssignCoord ntm c₁ c₂ N hN e x w inLayer dec.1 dec.2.1 dec.2.2.1 dec.2.2.2.1 dec.2.2.2.2
+  let (wire, blk, tape, lay, sub) := tbl.decodeRaw x.length (v - tbl.padVar x.length)
+  witnessAssignCoord ntm c₁ c₂ N hN e x w inLayer wire blk tape lay sub
 
 private theorem witnessAssign_varIdx (wire blk tape lay sub : ℕ)
     (hb : blk < rBlk) (ht : tape < (ofNTM ntm c₁ c₂ N hN e).rTape)
@@ -1711,13 +1726,15 @@ private theorem blk0Cl_complete
   let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
   change (tbl.blk0Cl n idx).eval σ = true
   dsimp only [blk0Cl]
-  rw [show tbl.numTr = N from rfl, show tbl.m n = m from rfl]
+  rw [ofNTM_numTr, show tbl.m n = m from rfl]
   set t := idx / tbl.blk0PerStep
   set r := idx % tbl.blk0PerStep
   refine eval_ite_taut fun ht => ?_
-  have htr_val : ∀ a < N, σ (tbl.varIdx n t 0 0 0 a) = decide (a = (e (w.trans ⟨t, ht⟩)).val) :=
+  have htr_val : ∀ a < N, σ (tbl.varIdx n t 0 0 0 a) =
+      decide (a = (e (w.trans ⟨t, ht⟩)).val) :=
     fun _ ha => wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha
-  have hout_val : ∀ v < 3, σ (tbl.varIdx n t 2 0 0 v) = decide (v = (w.outV ⟨t, ht⟩).val) :=
+  have hout_val : ∀ v < 3, σ (tbl.varIdx n t 2 0 0 v) =
+      decide (v = (w.outV ⟨t, ht⟩).val) :=
     fun _ hv' => wa_blk2 ntm c₁ c₂ N hN e x w inLayer ht hv'
   have hsym_of : ∀ {u : Fin (2 ^ m)} {a : ℕ} (ha : a < N),
       a = (e (w.trans u)).val → e.symm ⟨a, ha⟩ = w.trans u := fun {u a} ha heq => by
@@ -1725,8 +1742,7 @@ private theorem blk0Cl_complete
   have hunit_tr : ∀ (a : ℕ) (ha : a < N) (P : ValidTrans ntm → Prop) [DecidablePred P]
       (_ : P (w.trans ⟨t, ht⟩)) (hlook : Bool),
       hlook = decide (P (e.symm ⟨a, ha⟩)) → hlook = false →
-      σ (tbl.varIdx n t 0 0 0 a) = false := by
-    intro a ha P _ hP hlook hget hnok
+      σ (tbl.varIdx n t 0 0 0 a) = false := fun a ha P _ hP hlook hget hnok => by
     rw [htr_val a ha, decide_eq_false]
     intro heq
     rw [hsym_of ha heq, decide_eq_true hP] at hget
@@ -1735,12 +1751,8 @@ private theorem blk0Cl_complete
     ite_eval_of (fun hr2 => eval_ite_taut fun hcond2 => ?_) fun hr2 =>
     ite_eval_of (fun hr3 => eval_ite_taut fun hcond3 => ?_) fun hr3 =>
     ite_eval_of (fun hr4 => eval_ite_taut fun hcond4 => ?_) fun hr4 =>
-    ite_eval_of (fun hr5 =>
-      ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun _ => ?_) fun _ =>
-      ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun _ => ?_) fun _ =>
-      ite_eval_of (fun hc4 => ?_) fun _ => eval_ite_taut fun hc5 => ?_)
-      fun hr5 => eval_ite_taut fun hcond6 => ?_
-  · exact (oneHotCl_eval_iff tbl n t 0 1 N hN σ).2
+    ite_eval_of (fun hr5 => ?_) fun hr5 => eval_ite_taut fun hcond6 => ?_
+  · exact (tbl.oneHotCl_eval_iff n t 0 1 N hN σ).2
       ⟨e (w.trans ⟨t, ht⟩), htr_val, fun _ ha => wa_blk1 ntm c₁ c₂ N hN e x w inLayer ht ha⟩
       (r / 5) (Nat.div_lt_of_lt_mul (by omega)) (r % 5) (Nat.mod_lt _ (by omega))
   · rw [unitCl_eval_iff]
@@ -1760,70 +1772,51 @@ private theorem blk0Cl_complete
       (show tbl.acceptOk.getD (r - 6 * N) false = _ from getD_ofFn_lt _ (by omega : r - 6 * N < N))
       hcond3.2
   · rw [binCl_eval_iff]
+    dsimp only
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hcond4
     have ha : (r - 7 * N) / N < N := Nat.div_lt_of_lt_mul (by omega)
     have hb : (r - 7 * N) % N < N := Nat.mod_lt _ hN
-    have htr1 : σ (tbl.varIdx n (t + 1) 0 0 0 ((r - 7 * N) % N)) =
+    have htr_next : σ (tbl.varIdx n (t + 1) 0 0 0 ((r - 7 * N) % N)) =
         decide ((r - 7 * N) % N = (e (w.trans ⟨t + 1, hcond4.1⟩)).val) :=
       wa_blk0 ntm c₁ c₂ N hN e x w inLayer hcond4.1 hb
-    rw [htr_val _ ha, htr1]
+    rw [htr_val _ ha, htr_next]
     by_cases hae : (r - 7 * N) / N = (e (w.trans ⟨t, ht⟩)).val
-    · right
-      rw [decide_eq_false]
-      intro hbe
+    · refine .inr (decide_eq_false fun hbe => ?_)
       have hget := ofNTM_stepStateOk_getD ntm c₁ c₂ N hN e ha hb
       rw [hsym_of ha hae, hsym_of hb hbe, hv.step_state t hcond4.1, decide_eq_true rfl] at hget
       exact absurd (hget.symm.trans hcond4.2) (by decide)
-    · exact Or.inl (decide_eq_false hae)
-  · rw [triCl_eval_iff, hout_val 0 (by omega), hout_val 1 (by omega), hout_val 2 (by omega)]
-    simp only [decide_eq_true_eq]
-    have := (w.outV ⟨t, ht⟩).isLt
-    omega
-  · rw [binCl_eval_iff, hout_val 0 (by omega), hout_val 1 (by omega)]
-    simp only [decide_eq_false_iff_not]
-    have := (w.outV ⟨t, ht⟩).isLt
-    omega
-  · rw [binCl_eval_iff, hout_val 0 (by omega), hout_val 2 (by omega)]
-    simp only [decide_eq_false_iff_not]
-    have := (w.outV ⟨t, ht⟩).isLt
-    omega
-  · rw [binCl_eval_iff, hout_val 1 (by omega), hout_val 2 (by omega)]
-    simp only [decide_eq_false_iff_not]
-    have := (w.outV ⟨t, ht⟩).isLt
-    omega
-  · simp only [Bool.and_eq_true, beq_iff_eq] at hc4
-    rw [unitCl_eval_iff, hout_val 0 (by omega),
-      show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨0, Nat.two_pow_pos m⟩ from Fin.ext hc4.2, hv.init_outV]
-    rfl
-  · simp only [Bool.and_eq_true, beq_iff_eq] at hc5
-    have h2m_pos := Nat.two_pow_pos m
-    rw [unitCl_eval_iff, hout_val 1 (by omega),
-      show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨2 ^ m - 1, Nat.sub_lt h2m_pos Nat.one_pos⟩
-        from Fin.ext (by dsimp only; omega), hv.accept_outV]
-    rfl
+    · exact .inl (decide_eq_false hae)
+  · refine (blk0OutVCl_eval_iff tbl n t σ).2 ⟨w.outV ⟨t, ht⟩, hout_val,
+      fun ht0 => (show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨0, Nat.two_pow_pos m⟩ from Fin.ext ht0) ▸
+        hv.init_outV,
+      fun htl => (show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨2 ^ m - 1, Nat.sub_lt (Nat.two_pow_pos m)
+        Nat.one_pos⟩ from Fin.ext (by
+          have := Nat.two_pow_pos m
+          change t + 1 = 2 ^ m at htl
+          dsimp only
+          omega)) ▸
+        hv.accept_outV⟩ _ (by omega)
   · rw [triCl_eval_iff]
+    dsimp only
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hcond6
     obtain ⟨⟨ht1, hv3⟩, hnok⟩ := hcond6
     set q := r - (7 * N + N * N + 6)
     have hv' : q % 3 < 3 := Nat.mod_lt _ (by omega)
     have ha : q / 3 % N < N := Nat.mod_lt _ hN
-    have hout1 : σ (tbl.varIdx n (t + 1) 2 0 0 (q % 3)) =
+    have hout_next : σ (tbl.varIdx n (t + 1) 2 0 0 (q % 3)) =
         decide (q % 3 = (w.outV ⟨t + 1, ht1⟩).val) :=
       wa_blk2 ntm c₁ c₂ N hN e x w inLayer ht1 hv'
-    rw [hout_val _ hv3, htr_val _ ha, hout1]
+    rw [hout_val _ hv3, htr_val _ ha, hout_next]
     by_cases hve : q / 3 / N = (w.outV ⟨t, ht⟩).val
     · by_cases hae : q / 3 % N = (e (w.trans ⟨t, ht⟩)).val
-      · right
-        right
-        rw [decide_eq_false]
-        intro hv'e
+      · refine .inr (.inr (decide_eq_false fun hv'e => ?_))
         have hget := ofNTM_outStepOk_getD ntm c₁ c₂ N hN e hv3 ha hv'
         rw [hsym_of ha hae, show (⟨q / 3 / N, hv3⟩ : Fin 3) = w.outV ⟨t, ht⟩ from Fin.ext hve,
           show (⟨q % 3, hv'⟩ : Fin 3) = w.outV ⟨t + 1, ht1⟩ from Fin.ext hv'e,
           hv.step_outV t ht1, decide_eq_true rfl] at hget
         exact absurd (hget.symm.trans hnok) (by decide)
-      · exact Or.inr (Or.inl (decide_eq_false hae))
-    · exact Or.inl (decide_eq_false hve)
+      · exact .inr (.inl (decide_eq_false hae))
+    · exact .inl (decide_eq_false hve)
 
 private theorem blk1Cl_complete
     (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length)) (idx : ℕ) :
@@ -1836,164 +1829,98 @@ private theorem blk1Cl_complete
   have hnx : n + 2 ≤ 2 ^ m := tbl.n_add_two_le_two_pow_m n
   change (tbl.blk1Cl n idx).eval σ = true
   dsimp only [blk1Cl]
-  rw [show tbl.numTr = N from rfl, show tbl.m n = m from rfl]
+  rw [ofNTM_numTr, show tbl.m n = m from rfl]
   set t := idx / tbl.blk1PerStep n
   set r := idx % tbl.blk1PerStep n
   refine eval_ite_taut fun ht => ?_
-  have htr_val : ∀ a < N, σ (tbl.varIdx n t 0 0 0 a) = decide (a = (e (w.trans ⟨t, ht⟩)).val) :=
+  have htr_val : ∀ a < N, σ (tbl.varIdx n t 0 0 0 a) =
+      decide (a = (e (w.trans ⟨t, ht⟩)).val) :=
     fun _ ha => wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha
   have h4_val : ∀ s < 5, σ (tbl.varIdx n t 4 0 0 s) =
       if s < 3 then decide (signCode (w.trans ⟨t, ht⟩).action.inputTape = s)
       else if s = 3 then (optBoolBits (w.trans ⟨t, ht⟩).inSym).1
       else (optBoolBits (w.trans ⟨t, ht⟩).inSym).2 :=
     fun _ hs => wa_blk4 ntm c₁ c₂ N hN e x w inLayer ht hs
-  by_cases hr1 : r < 3 * N
-  · rw [ite_eq_left hr1]
-    have ha : r / 3 < N := Nat.div_lt_of_lt_mul (by omega)
-    have hd : r % 3 < 3 := Nat.mod_lt _ (by omega)
-    exact eval_binCl_tr_lookup e ha (fun tr => decide (signCode tr.action.inputTape = r % 3))
-      (htr_val _ ha) ((h4_val _ (by omega)).trans (ite_eq_left hd))
-      (ofNTM_inDirOk_getD ntm c₁ c₂ N hN e ha hd)
-  rw [ite_eq_right hr1]
-  by_cases hr2 : r < 4 * N
-  · rw [ite_eq_left hr2]
-    exact eval_binCl_tr_lookup e (by omega : r - 3 * N < N) (fun tr => (optBoolBits tr.inSym).1)
-      (htr_val _ (by omega)) ((h4_val 3 (by omega)).trans (by simp)) (getD_ofFn_lt _ (by omega))
-  rw [ite_eq_right hr2]
-  by_cases hr3 : r < 5 * N
-  · rw [ite_eq_left hr3]
-    exact eval_binCl_tr_lookup e (by omega : r - 4 * N < N) (fun tr => (optBoolBits tr.inSym).2)
-      (htr_val _ (by omega)) ((h4_val 4 (by omega)).trans (by simp)) (getD_ofFn_lt _ (by omega))
-  rw [ite_eq_right hr3]
   set v := (w.inPos ⟨t, ht⟩).val
   set vN := if ht1 : t + 1 < 2 ^ m then (w.inPos ⟨t + 1, ht1⟩).val else 0
   set d := signCode (w.trans ⟨t, ht⟩).action.inputTape
   have hpow : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
-  have hv_lt : v < 2 ^ (m + 1) := by
-    have := (w.inPos ⟨t, ht⟩).isLt
-    omega
-  have h5_val : ∀ l < 7, ∀ s < m + 7, σ (tbl.varIdx n t 5 0 l s) = blk5Val n v vN d l s :=
+  have hv_lt : v < 2 ^ (m + 1) := lt_of_lt_of_le (w.inPos ⟨t, ht⟩).isLt (by omega)
+  have h5_val : ∀ l < 7, ∀ s < m + 7,
+      σ (tbl.varIdx n t 5 0 l s) = blk5Val n v vN d l s :=
     fun _ hl _ hs => wa_blk5 ntm c₁ c₂ N hN e x w inLayer ht hl hs
-  by_cases hr4 : r < 5 * N + 24
-  · rw [ite_eq_left hr4]
-    have h4d : ∀ s < 3, σ (tbl.varIdx n t 4 0 0 s) = (d == s) := fun s hs => by
-      rw [h4_val s (by omega), ite_eq_left hs]
-      by_cases hds : d = s <;> simp [hds]
-    have hinZ : σ (tbl.varIdx n t 5 0 0 (m + 1)) = decide (v = 0) :=
+  have h6 (s : ℕ) (hs : s < 6) : σ (tbl.varIdx n t 5 0 6 s) = blk5Val n v vN d 6 s :=
+    h5_val 6 (by omega) s (by omega)
+  refine ite_eval_of (fun hr1 => ?_) fun hr1 => ite_eval_of (fun hr2 => ?_) fun hr2 =>
+    ite_eval_of (fun hr3 => ?_) fun hr3 => ite_eval_of (fun hr4 => ?_) fun hr4 => ?_
+  · have ha : r / 3 < N := Nat.div_lt_of_lt_mul (by omega)
+    exact eval_binCl_tr_lookup e ha (fun tr => decide (signCode tr.action.inputTape = r % 3))
+      (htr_val _ ha) ((h4_val _ (by omega)).trans (ite_eq_left (Nat.mod_lt _ (by omega))))
+      (ofNTM_inDirOk_getD ntm c₁ c₂ N hN e ha (Nat.mod_lt _ (by omega)))
+  · exact eval_binCl_tr_lookup e (by omega : r - 3 * N < N) (fun tr => (optBoolBits tr.inSym).1)
+      (htr_val _ (by omega)) ((h4_val 3 (by omega)).trans (by simp)) (getD_ofFn_lt _ (by omega))
+  · exact eval_binCl_tr_lookup e (by omega : r - 4 * N < N) (fun tr => (optBoolBits tr.inSym).2)
+      (htr_val _ (by omega)) ((h4_val 4 (by omega)).trans (by simp)) (getD_ofFn_lt _ (by omega))
+  · have h4d (s : ℕ) (hs : s < 3) : σ (tbl.varIdx n t 4 0 0 s) = (d == s) :=
+      (h4_val s (by omega)).trans ((ite_eq_left hs).trans (by by_cases hds : d = s <;> simp [hds]))
+    have hinZ : σ (tbl.varIdx n t 5 0 0 (tbl.m n + 1)) = decide (v = 0) :=
       (h5_val 0 (by omega) (m + 1) (by omega)).trans (prefZero_eq hv_lt)
-    have hinM : σ (tbl.varIdx n t 5 0 1 (m + 1)) = decide (v = n + 1) :=
+    have hinM : σ (tbl.varIdx n t 5 0 1 (tbl.m n + 1)) = decide (v = n + 1) :=
       (h5_val 1 (by omega) (m + 1) (by omega)).trans (prefEq_eq hv_lt (by omega))
-    refine ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun _ => ?_) fun _ =>
-      ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun _ => ?_) fun _ =>
-      ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun h5 => ?_) fun _ =>
-      ite_eval_of (fun h6 => ?_) fun _ => ite_eval_of (fun h7 => ?_) fun _ =>
-      ite_eval_of (fun h8 => ?_) fun _ => ite_eval_of (fun h9 => ?_) fun _ =>
-      ite_eval_of (fun h10 => ?_) fun h10 => ?_
-    · rw [unitCl_eval_iff, h5_val 0 (by omega) 0 (by omega)]
-      rfl
-    · rw [unitCl_eval_iff, h5_val 1 (by omega) 0 (by omega)]
-      rfl
-    · rw [unitCl_eval_iff, h5_val 2 (by omega) 0 (by omega)]
-      rfl
-    · rw [unitCl_eval_iff, h5_val 4 (by omega) 0 (by omega)]
-      rfl
-    · rw [binCl_eval_iff, h5_val 2 (by omega) (m + 1) (by omega)]
-      have := (w.inPos ⟨t, ht⟩).isLt
-      exact Or.inr (incCarry_lt (by omega)).1
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h5
-      rw [binCl_eval_iff, h5_val 4 (by omega) (m + 1) (by omega)]
-      have hvN_eq : vN = (w.inPos ⟨t + 1, h5.2⟩).val := by
-        dsimp only [vN]
-        rw [dite_eq_left h5.2]
-      have := (w.inPos ⟨t + 1, h5.2⟩).isLt
-      exact Or.inr (incCarry_lt (by omega)).1
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h6
-      exact (tbl.andCl_eval_iff n σ _ _ _).2 (by
-        rw [h4d 0 (by omega), hinZ, h5_val 6 (by omega) 3 (by omega)]
-        rfl) _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h7
-      exact (tbl.andCl_eval_iff n σ _ _ _).2 (by
-        rw [h4d 2 (by omega), hinM, h5_val 6 (by omega) 4 (by omega)]
-        rfl) _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h8
-      exact (tbl.orCl_eval_iff n σ _ _ _).2 (by
-        rw [h4d 1 (by omega), h5_val 6 (by omega) 3 (by omega), h5_val 6 (by omega) 5 (by omega)]
-        rfl) _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h9
-      exact (tbl.orCl_eval_iff n σ _ _ _).2 (by
-        rw [h5_val 6 (by omega) 5 (by omega), h5_val 6 (by omega) 4 (by omega),
-          h5_val 6 (by omega) 0 (by omega)]
-        rfl) _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h10
-      exact (andNotCl_eval_iff tbl n σ _ _ _).2 (by
-        rw [h4d 2 (by omega), hinM, h5_val 6 (by omega) 1 (by omega)]
-        rfl) _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h10
-      exact (andNotCl_eval_iff tbl n σ _ _ _).2 (by
-        rw [h4d 0 (by omega), hinZ, h5_val 6 (by omega) 2 (by omega)]
-        rfl) _ (by omega)
-  rw [ite_eq_right hr4]
-  set b := (r - (5 * N + 24)) / 28
-  set c := (r - (5 * N + 24)) % 28
-  refine eval_ite_taut fun hb => ?_
-  have hip0 : σ (tbl.varIdx n t 3 0 0 b) = v.testBit b :=
-    wa_blk3 ntm c₁ c₂ N hN e x w inLayer ht hb
-  refine ite_eval_of (fun _ => eval_ite_taut fun ht0 => ?_) fun _ =>
-    ite_eval_of (fun hc14 => ?_) fun _ => ite_eval_of (fun hc47 => ?_) fun _ =>
-    eval_ite_taut fun ht1 => ?_
-  · rw [unitCl_eval_iff, hip0]
-    simp only [beq_iff_eq] at ht0
-    have hv1 : v = 1 := by
-      dsimp only [v]
-      rw [show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨0, Nat.two_pow_pos m⟩ from Fin.ext ht0, hv.init_inPos]
-      rfl
-    rw [hv1]
-    rcases b with _ | u
-    · simp
-    · have h1 : (1 : ℕ).testBit (u + 1) = false := Nat.testBit_lt_two_pow
-        (lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right (by decide) (by omega)))
-      simp [h1]
-  · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc14
-    exact (andNotCl_eval_iff tbl n σ _ _ _).2 (by
-      rw [h5_val 0 (by omega) b (by omega), hip0, h5_val 0 (by omega) (b + 1) (by omega)]
-      rfl) (c - 1) (by omega)
-  · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc47
-    exact (andEqBoolCl_eval_iff tbl n σ _ _ _ _).2 (by
-      rw [h5_val 1 (by omega) b (by omega), hip0, h5_val 1 (by omega) (b + 1) (by omega)]
-      rfl) (c - 4) (by omega)
-  · have hvN_eq : vN = (w.inPos ⟨t + 1, ht1⟩).val := by
-      dsimp only [vN]
-      rw [dite_eq_left ht1]
-    have hmv : vN = if d = 0 then (if v = 0 then 0 else v - 1)
-        else if d = 1 then v else (if v = n + 1 then n + 1 else v + 1) := by
-      rw [hvN_eq, hv.step_inPos t ht1]
-      exact moveInputPos_val_cases _ _
-    refine headStep_clauses_complete tbl n (m + 1) b 7 c σ v vN _ _ _ _ _ _ _ _ _ _ _ hb
-      hip0 ((wa_blk3 ntm c₁ c₂ N hN e x w inLayer ht1 hb).trans (by rw [hvN_eq]))
-      (h5_val 2 (by omega) b (by omega)) (h5_val 2 (by omega) (b + 1) (by omega))
-      (h5_val 3 (by omega) b (by omega)) (h5_val 4 (by omega) b (by omega))
-      (h5_val 4 (by omega) (b + 1) (by omega)) (h5_val 5 (by omega) b (by omega)) ?_ ?_ ?_
-    · intro hg
-      rw [h5_val 6 (by omega) 0 (by omega)] at hg
-      simp only [blk5Val, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hg
-      rw [hmv]
-      rcases hg with (hd1 | ⟨hd0, hv0⟩) | ⟨hd2, hvm⟩ <;> simp [*]
-    · intro hg
-      rw [h5_val 6 (by omega) 1 (by omega)] at hg
-      simp only [blk5Val, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
-        decide_eq_false_iff_not] at hg
-      have := (w.inPos ⟨t, ht⟩).isLt
-      refine ⟨?_, by omega⟩
-      rw [hmv]
-      simp [hg.1, hg.2]
-    · intro hg
-      rw [h5_val 6 (by omega) 2 (by omega)] at hg
-      simp only [blk5Val, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
-        decide_eq_false_iff_not] at hg
-      refine ⟨?_, by omega⟩
-      rw [hmv]
-      simp only [hg.1, ↓reduceIte, hg.2]
-      omega
+    have hcarry (p : Fin (2 ^ m)) : incCarry (w.inPos p).val (m + 1) = false :=
+      (incCarry_lt (Nat.lt_of_lt_of_le (Nat.add_lt_add_right (w.inPos p).isLt 1) (by omega))).1
+    refine (blk1CtrlCl_eval_iff tbl n t σ).2 ⟨h5_val 0 (by omega) 0 (by omega),
+      h5_val 1 (by omega) 0 (by omega), h5_val 2 (by omega) 0 (by omega),
+      h5_val 4 (by omega) 0 (by omega),
+      fun _ _ => (h5_val 2 (by omega) (m + 1) (by omega)).trans (hcarry ⟨t, ht⟩),
+      fun ht1 _ => (h5_val 4 (by omega) (m + 1) (by omega)).trans
+        ((congrArg (fun u => incCarry u (m + 1)) (dite_eq_left ht1)).trans (hcarry ⟨t + 1, ht1⟩)),
+      by simp only [h4d 0 (by omega), hinZ, h6 3 (by omega), blk5Val],
+      by simp only [h4d 2 (by omega), hinM, h6 4 (by omega), blk5Val],
+      by simp only [h4d 1 (by omega), h6 3 (by omega), h6 5 (by omega), blk5Val],
+      by simp only [h6 5 (by omega), h6 4 (by omega), h6 0 (by omega), blk5Val],
+      by simp only [h4d 2 (by omega), hinM, h6 1 (by omega), blk5Val],
+      by simp only [h4d 0 (by omega), hinZ, h6 2 (by omega), blk5Val]⟩ _ (by omega)
+  · set b := (r - (5 * N + 24)) / 28
+    by_cases hb : b < m + 1
+    · have hip0 : σ (tbl.varIdx n t 3 0 0 b) = v.testBit b :=
+        wa_blk3 ntm c₁ c₂ N hN e x w inLayer ht hb
+      refine (blk1BitCl_eval_iff tbl n t b hb σ).2 ⟨fun ht0 => ?_,
+        by simp only [h5_val 0 (by omega) b (by omega), hip0,
+          h5_val 0 (by omega) (b + 1) (by omega), blk5Val, prefZero],
+        by simp only [h5_val 1 (by omega) b (by omega), hip0,
+          h5_val 1 (by omega) (b + 1) (by omega), blk5Val, prefEq],
+        fun ht1 c _ => ?_⟩ _ (Nat.mod_lt _ (by omega))
+      · have hv1 : v = 1 := (congrArg (fun i => (w.inPos i).val)
+          (Fin.ext ht0 : (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨0, Nat.two_pow_pos m⟩)).trans
+          (congrArg Fin.val hv.init_inPos)
+        rw [hip0, hv1]
+        cases b <;> simp [Nat.testBit_succ]
+      · have hvN_eq : vN = (w.inPos ⟨t + 1, ht1⟩).val := dite_eq_left ht1
+        have hmv : vN = if d = 0 then (if v = 0 then 0 else v - 1)
+            else if d = 1 then v else (if v = n + 1 then n + 1 else v + 1) :=
+          (hvN_eq.trans (congrArg Fin.val (hv.step_inPos t ht1))).trans (moveInputPos_val_cases _ _)
+        have hv_bd : v < n + 2 := (w.inPos ⟨t, ht⟩).isLt
+        refine headStep_clauses_complete tbl n (m + 1) b c σ v vN _ _ _ _ _ _ _ _ _ _ _
+          hb hip0 ((wa_blk3 ntm c₁ c₂ N hN e x w inLayer ht1 hb).trans (by rw [hvN_eq]))
+          (h5_val 2 (by omega) b (by omega)) (h5_val 2 (by omega) (b + 1) (by omega))
+          (h5_val 3 (by omega) b (by omega)) (h5_val 4 (by omega) b (by omega))
+          (h5_val 4 (by omega) (b + 1) (by omega)) (h5_val 5 (by omega) b (by omega))
+          (fun hg => by
+            simp only [h6 0 (by omega), blk5Val, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+              decide_eq_true_eq] at hg
+            rw [hmv]
+            rcases hg with (hd1 | ⟨hd0, hv0⟩) | ⟨hd2, hvm⟩ <;> simp [*])
+          (fun hg => by
+            simp only [h6 1 (by omega), blk5Val, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
+              decide_eq_false_iff_not] at hg
+            exact ⟨by simp [hmv, hg.1, hg.2], by omega⟩)
+          (fun hg => by
+            simp only [h6 2 (by omega), blk5Val, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
+              decide_eq_false_iff_not] at hg
+            simp only [hmv, hg.1, ↓reduceIte, hg.2]
+            omega)
+    · simpa only [blk1BitCl, show tbl.m n = m from rfl, ite_eq_right hb] using tbl.tautCl_eval n σ
 
 private theorem blk2Cl_complete
     (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length)) (idx : ℕ) :
@@ -2004,8 +1931,8 @@ private theorem blk2Cl_complete
   let m := tbl.m n
   let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
   change (tbl.blk2Cl n idx).eval σ = true
-  dsimp only [blk2Cl]
-  rw [show tbl.numTr = N from rfl, show tbl.k = k from rfl, show tbl.m n = m from rfl]
+  dsimp only [blk2Cl, blk2CtrlCl, blk2BitCl]
+  rw [ofNTM_numTr, ofNTM_k, show tbl.m n = m from rfl]
   set jt := idx / tbl.blk2PerStep n
   set r := idx % tbl.blk2PerStep n
   set j := jt / 2 ^ m
@@ -2020,100 +1947,76 @@ private theorem blk2Cl_complete
   have h7_val : ∀ l < 4, ∀ s < m + 2, σ (tbl.varIdx n t 7 j l s) = blk7Val v vN l s :=
     fun _ hl _ hs => wa_blk7 ntm c₁ c₂ N hN e x w inLayer hj ht hl hs
   have hm2 : 2 ≤ m := tbl.two_le_m n
-  by_cases hr1 : r < 3 * N
-  · rw [ite_eq_left hr1]
-    have ha : r / 3 < N := Nat.div_lt_of_lt_mul (by omega)
+  have hstep_rel (ht1 : t + 1 < 2 ^ m) :
+      (d = 1 → vN = v) ∧
+      (d = 2 → vN = v + 1 ∧ v + 1 < 2 ^ (m + 1)) ∧
+      (d = 0 → vN + 1 = v ∧ vN + 1 < 2 ^ (m + 1)) := by
+    have hvN_eq : vN = (w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).val := dite_eq_left ht1
+    have hmv := hv.step_workPos ⟨j, hj⟩ t ht1
+    have hlt0 : v < 2 ^ (m + 1) := (w.workPos ⟨j, hj⟩ ⟨t, ht⟩).isLt
+    have hlt1 : vN < 2 ^ (m + 1) := hvN_eq ▸ (w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).isLt
+    rw [← hvN_eq] at hmv
+    refine ⟨fun hd1 => ?_, fun hd2 => ?_, fun hd0 => ?_⟩
+    · rw [(signCode_eq_one_iff _).1 hd1, SignType.coe_zero, add_zero] at hmv
+      exact_mod_cast hmv
+    · rw [(signCode_eq_two_iff _).1 hd2, SignType.coe_one] at hmv
+      change (vN : ℤ) = (v : ℤ) + 1 at hmv
+      omega
+    · rw [(signCode_eq_zero_iff _).1 hd0, SignType.coe_neg, SignType.coe_one] at hmv
+      change (vN : ℤ) = (v : ℤ) + -1 at hmv
+      omega
+  refine ite_eval_of (fun hr1 => ?_) fun hr1 => ite_eval_of (fun hr2 => ?_) fun hr2 => ?_
+  · have ha : r / 3 < N := Nat.div_lt_of_lt_mul (by omega)
     have hd : r % 3 < 3 := Nat.mod_lt _ (by omega)
     exact eval_binCl_tr_lookup e ha
       (fun tr => decide (signCode (tr.action.workTapes ⟨j, hj⟩).2 = r % 3))
       (wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha)
       ((h6_val 1 (by omega) _ (by omega)).trans (ite_eq_right (by decide : (1 : ℕ) ≠ 0)))
       (ofNTM_wkDirOk_getD ntm c₁ c₂ N hN e hj ha hd)
-  rw [ite_eq_right hr1]
-  by_cases hr2 : r < 3 * N + 4
-  · rw [ite_eq_left hr2]
+  · have hno_ovf (l s : ℕ) (hl : l < 4) (hs : s < 3)
+        (himp : d = s → blk7Val v vN l (m + 1) = false) :
+        (binCl (tbl.varIdx n t 6 j 1 s, false) (tbl.varIdx n t 7 j l (m + 1), false)).eval σ =
+          true := by
+      rw [binCl_eval_iff, h6_val 1 (by omega) s (by omega), h7_val l hl (m + 1) (by omega),
+        ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
+      exact if hds : d = s then .inr (himp hds) else .inl (decide_eq_false hds)
     refine ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun _ => ?_) fun _ =>
       ite_eval_of (fun h2 => ?_) fun _ => eval_ite_taut fun h3 => ?_
-    · rw [unitCl_eval_iff, h7_val 0 (by omega) 0 (by omega)]
-      rfl
-    · rw [unitCl_eval_iff, h7_val 2 (by omega) 0 (by omega)]
-      rfl
+    · exact (unitCl_eval_iff ..).2 (h7_val 0 (by omega) 0 (by omega))
+    · exact (unitCl_eval_iff ..).2 (h7_val 2 (by omega) 0 (by omega))
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h2
-      rw [binCl_eval_iff, h6_val 1 (by omega) 2 (by omega), h7_val 0 (by omega) (m + 1) (by omega),
-        ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
-      by_cases hd2 : d = 2
-      · have hmv := hv.step_workPos ⟨j, hj⟩ t h2.2
-        rw [(signCode_eq_two_iff _).1 hd2, SignType.coe_one] at hmv
-        have hlt1 : (w.workPos ⟨j, hj⟩ ⟨t + 1, h2.2⟩).val < 2 ^ (m + 1) :=
-          (w.workPos ⟨j, hj⟩ ⟨t + 1, h2.2⟩).isLt
-        have hltv : v + 1 < 2 ^ (m + 1) := by
-          change ((w.workPos ⟨j, hj⟩ ⟨t + 1, h2.2⟩).val : ℤ) = (v : ℤ) + 1 at hmv
-          omega
-        exact Or.inr (incCarry_lt hltv).1
-      · exact Or.inl (decide_eq_false hd2)
+      exact hno_ovf 0 2 (by omega) (by omega) fun hd2 =>
+        (incCarry_lt ((hstep_rel h2.2).2.1 hd2).2).1
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h3
-      rw [binCl_eval_iff, h6_val 1 (by omega) 0 (by omega), h7_val 2 (by omega) (m + 1) (by omega),
-        ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
-      by_cases hd0 : d = 0
-      · have hmv := hv.step_workPos ⟨j, hj⟩ t h3.2
-        rw [(signCode_eq_zero_iff _).1 hd0, SignType.coe_neg, SignType.coe_one] at hmv
-        have hvN_eq : vN = (w.workPos ⟨j, hj⟩ ⟨t + 1, h3.2⟩).val := by
-          dsimp only [vN]
-          rw [dite_eq_left h3.2]
-        have hlt0 : v < 2 ^ (m + 1) := (w.workPos ⟨j, hj⟩ ⟨t, ht⟩).isLt
-        have hltvN : vN + 1 < 2 ^ (m + 1) := by
-          rw [← hvN_eq] at hmv
-          change (vN : ℤ) = (v : ℤ) + -1 at hmv
-          omega
-        exact Or.inr (incCarry_lt hltvN).1
-      · exact Or.inl (decide_eq_false hd0)
-  rw [ite_eq_right hr2]
-  set b := (r - (3 * N + 4)) / 22
-  set c := (r - (3 * N + 4)) % 22
-  refine eval_ite_taut fun hb => ?_
-  have hwp0 : σ (tbl.varIdx n t 6 j 0 b) = v.testBit b := h6_val 0 (by omega) b (by omega)
-  refine ite_eval_of (fun _ => eval_ite_taut fun ht0 => ?_) fun _ => eval_ite_taut fun ht1 => ?_
-  · rw [unitCl_eval_iff, hwp0]
-    simp only [beq_iff_eq] at ht0
-    have hv0 : v = 2 ^ m := by
-      dsimp only [v]
-      rw [show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨0, Nat.two_pow_pos m⟩ from Fin.ext ht0]
-      exact hv.init_workPos ⟨j, hj⟩
-    rw [hv0, Nat.testBit_two_pow]
-    exact Bool.eq_iff_iff.2 ((Iff.of_eq decide_eq_true_eq).trans (eq_comm.trans beq_iff_eq.symm))
-  · have hvN_eq : vN = (w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).val := by
-      dsimp only [vN]
-      rw [dite_eq_left ht1]
-    have hwp1 : σ (tbl.varIdx n (t + 1) 6 j 0 b) = vN.testBit b :=
-      (wa_blk6 ntm c₁ c₂ N hN e x w inLayer hj ht1 (by omega)
-        (by change b < m + 2; omega)).trans (by rw [hvN_eq]; rfl)
-    have hmv := hv.step_workPos ⟨j, hj⟩ t ht1
-    refine headStep_clauses_complete tbl n (m + 1) b 1 c σ v vN _ _ _ _ _ _ _ _ _ _ _ hb
-      hwp0 hwp1 (h7_val 0 (by omega) b (by omega)) (h7_val 0 (by omega) (b + 1) (by omega))
-      (h7_val 1 (by omega) b (by omega)) (h7_val 2 (by omega) b (by omega))
-      (h7_val 2 (by omega) (b + 1) (by omega)) (h7_val 3 (by omega) b (by omega)) ?_ ?_ ?_
-    · intro hg
-      rw [h6_val 1 (by omega) 1 (by omega)] at hg
-      have hd1 : d = 1 := of_decide_eq_true (by simpa using hg)
-      rw [(signCode_eq_one_iff _).1 hd1, SignType.coe_zero, add_zero] at hmv
-      rw [hvN_eq]
-      exact_mod_cast hmv
-    · intro hg
-      rw [h6_val 1 (by omega) 2 (by omega)] at hg
-      have hd2 : d = 2 := of_decide_eq_true (by simpa using hg)
-      rw [(signCode_eq_two_iff _).1 hd2, SignType.coe_one] at hmv
-      have hlt1 : vN < 2 ^ (m + 1) := hvN_eq ▸ (w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).isLt
-      rw [← hvN_eq] at hmv
-      change (vN : ℤ) = (v : ℤ) + 1 at hmv
-      omega
-    · intro hg
-      rw [h6_val 1 (by omega) 0 (by omega)] at hg
-      have hd0 : d = 0 := of_decide_eq_true (by simpa using hg)
-      rw [(signCode_eq_zero_iff _).1 hd0, SignType.coe_neg, SignType.coe_one] at hmv
-      have hlt0 : v < 2 ^ (m + 1) := (w.workPos ⟨j, hj⟩ ⟨t, ht⟩).isLt
-      rw [← hvN_eq] at hmv
-      change (vN : ℤ) = (v : ℤ) + -1 at hmv
-      omega
+      exact hno_ovf 2 0 (by omega) (by omega) fun hd0 =>
+        (incCarry_lt ((hstep_rel h3.2).2.2 hd0).2).1
+  · set b := (r - (3 * N + 4)) / 22
+    set c := (r - (3 * N + 4)) % 22
+    refine eval_ite_taut fun hb => ?_
+    have hwp0 : σ (tbl.varIdx n t 6 j 0 b) = v.testBit b := h6_val 0 (by omega) b (by omega)
+    refine ite_eval_of (fun _ => eval_ite_taut fun ht0 => ?_) fun _ => eval_ite_taut fun ht1 => ?_
+    · rw [unitCl_eval_iff, hwp0]
+      simp only [beq_iff_eq] at ht0
+      have hv0 : v = 2 ^ m := by
+        dsimp only [v]
+        rw [show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨0, Nat.two_pow_pos m⟩ from Fin.ext ht0]
+        exact hv.init_workPos ⟨j, hj⟩
+      rw [hv0, Nat.testBit_two_pow]
+      exact Bool.eq_iff_iff.2 ((Iff.of_eq decide_eq_true_eq).trans (eq_comm.trans beq_iff_eq.symm))
+    · have hvN_eq : vN = (w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).val := dite_eq_left ht1
+      have hwp1 : σ (tbl.varIdx n (t + 1) 6 j 0 b) = vN.testBit b :=
+        (wa_blk6 ntm c₁ c₂ N hN e x w inLayer hj ht1 (by omega)
+          (by change b < m + 2; omega)).trans (by rw [hvN_eq]; rfl)
+      have hd_of (s : ℕ) (hs : s < 3) (hg : σ (tbl.varIdx n t 6 j 1 s) = true) : d = s := by
+        rw [h6_val 1 (by omega) s (by omega)] at hg
+        exact of_decide_eq_true (by simpa using hg)
+      exact headStep_clauses_complete tbl n (m + 1) b (c - 1) σ v vN _ _ _ _ _ _ _ _ _ _ _ hb
+        hwp0 hwp1 (h7_val 0 (by omega) b (by omega)) (h7_val 0 (by omega) (b + 1) (by omega))
+        (h7_val 1 (by omega) b (by omega)) (h7_val 2 (by omega) b (by omega))
+        (h7_val 2 (by omega) (b + 1) (by omega)) (h7_val 3 (by omega) b (by omega))
+        (fun hg => (hstep_rel ht1).1 (hd_of 1 (by omega) hg))
+        (fun hg => (hstep_rel ht1).2.1 (hd_of 2 (by omega) hg))
+        (fun hg => (hstep_rel ht1).2.2 (hd_of 0 (by omega) hg))
 
 private theorem blk3Cl_complete
     (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length)) (idx : ℕ) :
@@ -2125,7 +2028,7 @@ private theorem blk3Cl_complete
   let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
   change (tbl.blk3Cl n idx).eval σ = true
   dsimp only [blk3Cl]
-  rw [show tbl.numTr = N from rfl, show tbl.k = k from rfl, show tbl.m n = m from rfl]
+  rw [ofNTM_numTr, ofNTM_k, show tbl.m n = m from rfl]
   set jt := idx / tbl.blk3PerStep n
   set r := idx % tbl.blk3PerStep n
   set j := jt / 2 ^ m
@@ -2154,23 +2057,26 @@ private theorem blk3Cl_complete
     set q := r - 3 * (m + 1)
     have ha : q / 4 < N := by
       dsimp only [q, blk3PerStep] at hrmod ⊢
-      rw [show tbl.numTr = N from rfl, show tbl.m n = m from rfl] at hrmod
+      rw [ofNTM_numTr, show tbl.m n = m from rfl] at hrmod
       exact Nat.div_lt_of_lt_mul (by omega)
-    have htr : σ (tbl.varIdx n t 0 0 0 (q / 4)) = decide (q / 4 = (e (w.trans ⟨t, ht⟩)).val) :=
+    have htr : σ (tbl.varIdx n t 0 0 0 (q / 4)) =
+        decide (q / 4 = (e (w.trans ⟨t, ht⟩)).val) :=
       wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha
+    have hlu (s : ℕ) (hs : s < 2 * m + 5) (f : ValidTrans ntm → Bool) {look : Bool}
+        (hrec : recBit (L := m) (w.sortLayer ⟨j, hj⟩ 0 ⟨t, ht⟩) s = f (w.trans ⟨t, ht⟩))
+        (hlook : look = f (e.symm ⟨q / 4, ha⟩)) :
+        (binCl (tbl.varIdx n t 0 0 0 (q / 4), false)
+          (tbl.varIdx n t 8 j 0 s, look)).eval σ = true :=
+      eval_binCl_tr_lookup e ha f htr ((h8_val s hs).trans hrec) hlook
     split_ifs
-    · exact eval_binCl_tr_lookup e ha (fun tr => (optBoolBits (tr.workSyms ⟨j, hj⟩)).1) htr
-        (by rw [h8_val (2 * m + 1) (by omega), hlay0, recBit_read0])
-        (ofNTM_wkRead0_getD ntm c₁ c₂ N hN e hj ha)
-    · exact eval_binCl_tr_lookup e ha (fun tr => (optBoolBits (tr.workSyms ⟨j, hj⟩)).2) htr
-        (by rw [h8_val (2 * m + 2) (by omega), hlay0, recBit_read1])
-        (ofNTM_wkRead1_getD ntm c₁ c₂ N hN e hj ha)
-    · exact eval_binCl_tr_lookup e ha (fun tr => (optBoolBits (tr.writtenSym ⟨j, hj⟩)).1) htr
-        (by rw [h8_val (2 * m + 3) (by omega), hlay0, recBit_write0])
-        (ofNTM_wkWrite0_getD ntm c₁ c₂ N hN e hj ha)
-    · exact eval_binCl_tr_lookup e ha (fun tr => (optBoolBits (tr.writtenSym ⟨j, hj⟩)).2) htr
-        (by rw [h8_val (2 * m + 4) (by omega), hlay0, recBit_write1])
-        (ofNTM_wkWrite1_getD ntm c₁ c₂ N hN e hj ha)
+    · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.workSyms ⟨j, hj⟩)).1)
+        (by rw [hlay0, recBit_read0]) (ofNTM_wkRead0_getD ntm c₁ c₂ N hN e hj ha)
+    · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.workSyms ⟨j, hj⟩)).2)
+        (by rw [hlay0, recBit_read1]) (ofNTM_wkRead1_getD ntm c₁ c₂ N hN e hj ha)
+    · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.writtenSym ⟨j, hj⟩)).1)
+        (by rw [hlay0, recBit_write0]) (ofNTM_wkWrite0_getD ntm c₁ c₂ N hN e hj ha)
+    · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.writtenSym ⟨j, hj⟩)).2)
+        (by rw [hlay0, recBit_write1]) (ofNTM_wkWrite1_getD ntm c₁ c₂ N hN e hj ha)
 
 private theorem blk4Cl_complete
     (hin : InputSortValid x ((ofNTM ntm c₁ c₂ N hN e).n_add_two_le_two_pow_m x.length)
@@ -2183,8 +2089,8 @@ private theorem blk4Cl_complete
   let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
   have hnx : n + 2 ≤ 2 ^ m := tbl.n_add_two_le_two_pow_m n
   change (tbl.blk4Cl n idx).eval σ = true
-  dsimp only [blk4Cl]
-  rw [show tbl.k = k from rfl, show tbl.m n = m from rfl]
+  dsimp only [blk4Cl, blk4BitCl]
+  rw [ofNTM_k, show tbl.m n = m from rfl]
   set p := idx / tbl.blk4PerStep n
   set r := idx % tbl.blk4PerStep n
   refine eval_ite_taut fun hp => ?_
@@ -2207,13 +2113,15 @@ private theorem blk4Cl_complete
     · rw [unitCl_eval_iff, h8k p hp_lt_w2 (r / 5) (by omega), hinit_p]
       by_cases hpn : p < x.length <;> simp [hpn, recBit_time _ hbl0]
     · rw [unitCl_eval_iff, h8k p hp_lt_w2 (m + 1 + r / 5) (by omega), hinit_p]
-      by_cases hpn : p < x.length <;> simp [hpn, n, m, tbl, recBit_pos _ hb]
+      by_cases hpn : p < x.length
+      · simp [hpn, n, recBit_pos _ hb]
+      · simp only [hpn, n, ↓reduceDIte, ↓reduceIte, recBit_pos _ hb]
+        rfl
     · rw [unitCl_eval_iff, h8k (2 ^ m + p) h2m_p (r / 5) (by omega), hread_p, recBit_time _ hbl2]
     · rw [unitCl_eval_iff, h8k (2 ^ m + p) h2m_p (m + 1 + (m + 1)) (by omega),
         recBit_pos (L := m + 1) _ (by omega), hread_p]
-      dsimp only
       have hlt : (w.inPos ⟨p, hp⟩).val < n + 2 := (w.inPos ⟨p, hp⟩).isLt
-      exact Nat.testBit_lt_two_pow (by omega)
+      exact Nat.testBit_lt_two_pow (by dsimp only; omega)
     · simp only [beq_iff_eq] at hc0 hc1 hc2
       have h3 : σ (tbl.varIdx n p 3 0 0 (r / 5)) = (w.inPos ⟨p, hp⟩).val.testBit (r / 5) :=
         wa_blk3 ntm c₁ c₂ N hN e x w inLayer hp hbl3
@@ -2221,41 +2129,30 @@ private theorem blk4Cl_complete
         rw [h8k (2 ^ m + p) h2m_p (m + 1 + r / 5) (by omega), hread_p, recBit_pos _ hb, h3])
         (r % 5 - 3) (by omega)
   · rw [ite_eq_right hr1]
+    have hrmod : r < tbl.blk4PerStep n := Nat.mod_lt _ (by dsimp only [blk4PerStep]; omega)
+    have hper : tbl.blk4PerStep n = 5 * (m + 2) + 14 := rfl
     have hs43 : σ (tbl.varIdx n p 4 0 0 3) = (optBoolBits (w.trans ⟨p, hp⟩).inSym).1 :=
       (wa_blk4 ntm c₁ c₂ N hN e x w inLayer hp (by omega)).trans (by simp)
     have hs44 : σ (tbl.varIdx n p 4 0 0 4) = (optBoolBits (w.trans ⟨p, hp⟩).inSym).2 :=
       (wa_blk4 ntm c₁ c₂ N hN e x w inLayer hp (by omega)).trans (by simp)
-    refine ite_eval_of (fun _ => ?_) fun _ => ite_eval_of (fun _ => ?_) fun _ =>
-      ite_eval_of (fun _ => eval_ite_taut fun hnp2 => ?_) fun _ =>
-      ite_eval_of (fun _ => eval_ite_taut fun hnp3 => ?_) fun _ =>
-      ite_eval_of (fun hc46 => ?_) fun _ => ite_eval_of (fun hc68 => ?_) fun _ =>
-      ite_eval_of (fun hc810 => ?_) fun _ => eval_ite_taut fun hc1012 => ?_
-    · rw [unitCl_eval_iff, h8k p hp_lt_w2 (2 * (m + 1) + 1) (by omega), hinit_p]
+    refine (blk4SymCl_eval_iff tbl n p σ).2 ?_ _ (by omega)
+    dsimp only
+    rw [ofNTM_k, show tbl.m n = m from rfl]
+    refine ⟨?_, ?_, fun hnp => ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+    · rw [h8k p hp_lt_w2 (2 * (m + 1) + 1) (by omega), hinit_p]
       split_ifs <;> simp [recBit_read0, optBoolBits]
-    · rw [unitCl_eval_iff, h8k p hp_lt_w2 (2 * (m + 1) + 2) (by omega), hinit_p]
+    · rw [h8k p hp_lt_w2 (2 * (m + 1) + 2) (by omega), hinit_p]
       split_ifs <;> simp [recBit_read1, optBoolBits]
-    · rw [unitCl_eval_iff, h8k p hp_lt_w2 (2 * (m + 1) + 3) (by omega), hinit_p,
+    · rw [h8k p hp_lt_w2 (2 * (m + 1) + 3) (by omega), hinit_p,
         dite_eq_right (show ¬(p < x.length) by change ¬(p < n); omega), recBit_write0]
       rfl
-    · rw [unitCl_eval_iff, h8k p hp_lt_w2 (2 * (m + 1) + 4) (by omega), hinit_p,
+    · rw [h8k p hp_lt_w2 (2 * (m + 1) + 4) (by omega), hinit_p,
         dite_eq_right (show ¬(p < x.length) by change ¬(p < n); omega), recBit_write1]
       rfl
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc46
-      exact (tbl.eqCl_eval_iff n σ _ _).2 (by
-        rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 1) (by omega), hread_p, recBit_read0, hs43])
-        _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc68
-      exact (tbl.eqCl_eval_iff n σ _ _).2 (by
-        rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 2) (by omega), hread_p, recBit_read1, hs44])
-        _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc810
-      exact (tbl.eqCl_eval_iff n σ _ _).2 (by
-        rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 3) (by omega), hread_p, recBit_write0, hs43])
-        _ (by omega)
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc1012
-      exact (tbl.eqCl_eval_iff n σ _ _).2 (by
-        rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 4) (by omega), hread_p, recBit_write1, hs44])
-        _ (by omega)
+    · rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 1) (by omega), hread_p, recBit_read0, hs43]
+    · rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 2) (by omega), hread_p, recBit_read1, hs44]
+    · rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 3) (by omega), hread_p, recBit_write0, hs43]
+    · rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 4) (by omega), hread_p, recBit_write1, hs44]
 
 private theorem sortAux_complete (tape L : ℕ) (htape : tape < (ofNTM ntm c₁ c₂ N hN e).rTape)
     (hL : L ≤ (ofNTM ntm c₁ c₂ N hN e).m x.length + 1)
@@ -2397,19 +2294,15 @@ private theorem satisfiable_of_witness
     have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
     have hp_lt_w2 : idx / 2 < 2 ^ (m + 1) := by omega
     have hinit_p := hin.layer0_init ⟨idx / 2, hp_lt_W⟩
+    have hw (s : ℕ) (hs : s < 2 * (m + 1) + 5) :
+        σ (tbl.varIdx n (idx / 2) 8 k 0 s) =
+          recBit (L := m + 1) (inLayer 0 ⟨idx / 2, hp_lt_w2⟩) s :=
+      wa_blk8_in ntm c₁ c₂ N hN e x w inLayer hp_lt_w2 hs
     rw [ite_eq_left hp_lt_W]
     split_ifs
-    · have hw0 : σ (tbl.varIdx n (idx / 2) 8 k 0 (2 * (m + 1) + 3)) =
-          recBit (L := m + 1) (inLayer 0 ⟨idx / 2, hp_lt_w2⟩) (2 * (m + 1) + 3) :=
-        wa_blk8_in ntm c₁ c₂ N hN e x w inLayer hp_lt_w2
-          (by change 2 * (m + 1) + 3 < 2 * (m + 1) + 5; omega)
-      rw [unitCl_eval_iff, hw0, hinit_p, dite_eq_left hp_lt_n, recBit_write0]
+    · rw [unitCl_eval_iff, hw _ (by omega), hinit_p, dite_eq_left hp_lt_n, recBit_write0]
       cases x[idx / 2] <;> rfl
-    · have hw1 : σ (tbl.varIdx n (idx / 2) 8 k 0 (2 * (m + 1) + 4)) =
-          recBit (L := m + 1) (inLayer 0 ⟨idx / 2, hp_lt_w2⟩) (2 * (m + 1) + 4) :=
-        wa_blk8_in ntm c₁ c₂ N hN e x w inLayer hp_lt_w2
-          (by change 2 * (m + 1) + 4 < 2 * (m + 1) + 5; omega)
-      rw [unitCl_eval_iff, hw1, hinit_p, dite_eq_left hp_lt_n, recBit_write1,
+    · rw [unitCl_eval_iff, hw _ (by omega), hinit_p, dite_eq_left hp_lt_n, recBit_write1,
         List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hp_lt_n, Option.getD_some]
       cases x[idx / 2] <;> rfl
 
@@ -2451,34 +2344,26 @@ private theorem eval_indep_blocks (tbl : LinTable) (x : List Bool) (σ : ℕ →
   let o7 := o6 + tbl.blk5bSize n
   let o8 := o7 + tbl.blk6aSize n
   have hnum : tbl.numIndepClauses n = o8 + tbl.blk6bSize n := rfl
+  dsimp only [indepClauseAt] at hmem
   refine ⟨fun idx h => ?_, fun idx h => ?_, fun idx h => ?_, fun idx h => ?_, fun idx h => ?_,
     fun idx h => ?_, fun idx h => ?_, fun idx h => ?_, fun idx h => ?_⟩
   · have hev := hmem idx (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o1 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o2 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o3 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o4 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o5 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o6 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o7 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
   · have hev := hmem (o8 + idx) (by omega)
-    dsimp only [indepClauseAt, o1, o2, o3, o4, o5, o6, o7, o8] at hev
     extract_branch hev
 
 private theorem eval_sort_work_of_blk5a (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
@@ -2491,9 +2376,9 @@ private theorem eval_sort_work_of_blk5a (tbl : LinTable) (n : ℕ) (σ : ℕ →
     (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul
       (mul_add_lt_mul hj hst) hh) hi) hsub) hcs)
   dsimp only [blk5aCl] at hev
-  simpa only [div_mul_add hcs, mod_mul_add hcs, div_mul_add hsub, mod_mul_add hsub,
-    div_mul_add hi, mod_mul_add hi, div_mul_add hh, mod_mul_add hh,
-    div_mul_add hst, mod_mul_add hst, hj, ↓reduceIte] using hev
+  simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
+    mod_mul_add hsub, Nat.mul_add_div_of_lt _ hi, mod_mul_add hi, Nat.mul_add_div_of_lt _ hh,
+    mod_mul_add hh, Nat.mul_add_div_of_lt _ hst, mod_mul_add hst, hj, ↓reduceIte] using hev
 
 private theorem eval_sort_in_of_blk5b (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
     (h5b : ∀ idx < tbl.blk5bSize n, (tbl.blk5bCl n idx).eval σ = true)
@@ -2504,8 +2389,9 @@ private theorem eval_sort_in_of_blk5b (tbl : LinTable) (n : ℕ) (σ : ℕ → B
       (2 * (tbl.m n + 1) + 5) + sub) * 24 + csel)
     (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul hst hh) hi) hsub) hcs)
   dsimp only [blk5bCl] at hev
-  simpa only [div_mul_add hcs, mod_mul_add hcs, div_mul_add hsub, mod_mul_add hsub,
-    div_mul_add hi, mod_mul_add hi, div_mul_add hh, mod_mul_add hh] using hev
+  simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
+    mod_mul_add hsub, Nat.mul_add_div_of_lt _ hi, mod_mul_add hi, Nat.mul_add_div_of_lt _ hh,
+    mod_mul_add hh] using hev
 
 private theorem eval_adj_work_of_blk6a (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
     (h6a : ∀ idx < tbl.blk6aSize n, (tbl.blk6aCl n idx).eval σ = true)
@@ -2515,8 +2401,8 @@ private theorem eval_adj_work_of_blk6a (tbl : LinTable) (n : ℕ) (σ : ℕ → 
   have hev := h6a (((j * 2 ^ tbl.m n + u) * (tbl.m n + 1) + sub) * 16 + csel)
     (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul hj hu) hsub) hcs)
   dsimp only [blk6aCl] at hev
-  simpa only [div_mul_add hcs, mod_mul_add hcs, div_mul_add hsub, mod_mul_add hsub,
-    div_mul_add hu, mod_mul_add hu, hj, ↓reduceIte] using hev
+  simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
+    mod_mul_add hsub, Nat.mul_add_div_of_lt _ hu, mod_mul_add hu, hj, ↓reduceIte] using hev
 
 private theorem eval_adj_in_of_blk6b (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
     (h6b : ∀ idx < tbl.blk6bSize n, (tbl.blk6bCl n idx).eval σ = true)
@@ -2525,8 +2411,8 @@ private theorem eval_adj_in_of_blk6b (tbl : LinTable) (n : ℕ) (σ : ℕ → Bo
   have hev := h6b ((u * (tbl.m n + 1 + 1) + sub) * 16 + csel)
     (mul_add_lt_mul (mul_add_lt_mul hu hsub) hcs)
   dsimp only [blk6bCl] at hev
-  simpa only [div_mul_add hcs, mod_mul_add hcs, div_mul_add hsub, mod_mul_add hsub,
-    hu, ↓reduceIte] using hev
+  simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
+    mod_mul_add hsub, hu, ↓reduceIte] using hev
 
 private theorem eval_input_of_formula (tbl : LinTable) (x : List Bool) (σ : ℕ → Bool)
     (hsat : (tbl.formula x).eval σ = true) {p : ℕ} (hp : p < x.length) :
@@ -2601,69 +2487,52 @@ private theorem sort_layers_sound (tbl : LinTable) (n tape L : ℕ) (σ : ℕ �
     (by rw [hget]) (by rw [hget]; exact (Nat.sub_sub_self hh).symm) (by omega) _ _)
 
 /-- Shared soundness of the 20-clause per-bit half-adder and 3-way guarded head-step gadget
-(used by both `blk1_sound` at `lo = 7` and `blk2_sound` at `lo = 1`). -/
-private theorem headStep_clauses_sound (tbl : LinTable) (n k lo : ℕ) (σ : ℕ → Bool)
+`headStepCl` (used by both `blk1_sound` and `blk2_sound`). -/
+private theorem headStep_clauses_sound (tbl : LinTable) (n k : ℕ) (σ : ℕ → Bool)
     (p0 p1 incC incS decC decS : ℕ → ℕ) (stF incF decF : ℕ)
     (hinc0 : σ (incC 0) = true) (hdec0 : σ (decC 0) = true)
     (hnoInc : σ incF = true → σ (incC k) = false)
     (hnoDec : σ decF = true → σ (decC k) = false)
-    (hcl : ∀ b < k, ∀ c, lo ≤ c → c < lo + 20 →
-      Clause.eval σ (if (lo ≤ c) && (c < lo + 4) then tbl.xorCl n (p0 b) (incC b) (incS b) (c - lo)
-        else if (lo + 4 ≤ c) && (c < lo + 7) then
-          tbl.andCl n (p0 b) (incC b) (incC (b + 1)) (c - (lo + 4))
-        else if (lo + 7 ≤ c) && (c < lo + 11) then
-          tbl.xorCl n (p1 b) (decC b) (decS b) (c - (lo + 7))
-        else if (lo + 11 ≤ c) && (c < lo + 14) then
-          tbl.andCl n (p1 b) (decC b) (decC (b + 1)) (c - (lo + 11))
-        else if (lo + 14 ≤ c) && (c < lo + 16) then
-          tbl.guardEqCl n (stF, false) (p0 b) (p1 b) (c - (lo + 14))
-        else if (lo + 16 ≤ c) && (c < lo + 18) then
-          tbl.guardEqCl n (incF, false) (incS b) (p1 b) (c - (lo + 16))
-        else if (lo + 18 ≤ c) && (c < lo + 20) then
-          tbl.guardEqCl n (decF, false) (decS b) (p0 b) (c - (lo + 18))
-        else tbl.tautCl n) = true) :
+    (hcl : ∀ b < k, ∀ c < 20,
+      (tbl.headStepCl n (p0 b) (p1 b) (incC b) (incC (b + 1)) (incS b)
+        (decC b) (decC (b + 1)) (decS b) stF incF decF c).eval σ = true) :
     (σ stF = true → bitsNat k (fun b => σ (p1 b)) = bitsNat k (fun b => σ (p0 b))) ∧
     (σ incF = true → bitsNat k (fun b => σ (p1 b)) = bitsNat k (fun b => σ (p0 b)) + 1) ∧
     (σ decF = true → bitsNat k (fun b => σ (p1 b)) + 1 = bitsNat k (fun b => σ (p0 b))) := by
+  have hcl' (b : ℕ) (hb : b < k) (c : ℕ) (hc : c < 20) := hcl b hb c hc
+  dsimp only [headStepCl] at hcl'
   have hinc_add : bitsNat k (fun b => σ (incS b)) + (σ (incC k)).toNat * 2 ^ k =
       bitsNat k (fun b => σ (p0 b)) + 1 :=
     halfAdder_val_eq k (fun b => σ (p0 b)) (fun b => σ (incS b)) (fun b => σ (incC b)) hinc0
-      (fun b hb => (tbl.xorCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have h := hcl b hb (lo + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      (fun b hb => (tbl.xorCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have h := hcl' b hb o (by omega)
         extract_branch h)
-      (fun b hb => (tbl.andCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have h := hcl b hb (lo + 4 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      (fun b hb => (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have h := hcl' b hb (4 + o) (by omega)
         extract_branch h)
   have hdec_add : bitsNat k (fun b => σ (decS b)) + (σ (decC k)).toNat * 2 ^ k =
       bitsNat k (fun b => σ (p1 b)) + 1 :=
     halfAdder_val_eq k (fun b => σ (p1 b)) (fun b => σ (decS b)) (fun b => σ (decC b)) hdec0
-      (fun b hb => (tbl.xorCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have h := hcl b hb (lo + 7 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      (fun b hb => (tbl.xorCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have h := hcl' b hb (7 + o) (by omega)
         extract_branch h)
-      (fun b hb => (tbl.andCl_eval_iff n σ _ _ _).1 fun off hoff => by
-        have h := hcl b hb (lo + 11 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      (fun b hb => (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
+        have h := hcl' b hb (11 + o) (by omega)
         extract_branch h)
   refine ⟨fun hg => (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1
-      (fun off hoff => by
-        have h := hcl b hb (lo + 14 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      (fun o ho => by
+        have h := hcl' b hb (14 + o) (by omega)
         extract_branch h) hg).symm,
     fun hg => ?_, fun hg => ?_⟩
   · have hbits : bitsNat k (fun b => σ (p1 b)) = bitsNat k (fun b => σ (incS b)) :=
-      (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1 (fun off hoff => by
-        have h := hcl b hb (lo + 16 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1 (fun o ho => by
+        have h := hcl' b hb (16 + o) (by omega)
         extract_branch h) hg).symm
     rw [hnoInc hg, Bool.toNat_false, zero_mul, add_zero] at hinc_add
     omega
   · have hbits : bitsNat k (fun b => σ (p0 b)) = bitsNat k (fun b => σ (decS b)) :=
-      (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1 (fun off hoff => by
-        have h := hcl b hb (lo + 18 + off) (by omega) (by omega)
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1 (fun o ho => by
+        have h := hcl' b hb (18 + o) (by omega)
         extract_branch h) hg).symm
     rw [hnoDec hg, Bool.toNat_false, zero_mul, add_zero] at hdec_add
     omega
@@ -2702,171 +2571,101 @@ private theorem blk0_sound (σ : ℕ → Bool)
   let m := tbl.m n
   have hN_eq : tbl.numTr = N := rfl
   have hm_eq : tbl.m n = m := rfl
-  have hstep_cl : ∀ (t : Fin (2 ^ m)) (r : ℕ) (_ : r < tbl.blk0PerStep),
-      (tbl.blk0Cl n (t.val * tbl.blk0PerStep + r)).eval σ = true := fun t r hr =>
-    hblk0 (t.val * tbl.blk0PerStep + r) (mul_add_lt_mul t.isLt hr)
-  have htr_ex : ∀ t : Fin (2 ^ m), ∃ a : Fin N,
-      ∀ i < N, σ (tbl.varIdx n t.val 0 0 0 i) = decide (i = a.val) := fun t => by
-    have h1h : ∀ idx < N, ∀ csel < 5, (tbl.oneHotCl n t.val 0 1 N idx csel).eval σ = true := by
-      intro idx hidx csel hcsel
-      have hrb : idx * 5 + csel < tbl.blk0PerStep := by
-        dsimp only [tbl, blk0PerStep, ofNTM]
-        nlinarith
-      have hcl := hstep_cl t (idx * 5 + csel) hrb
-      dsimp only [blk0Cl] at hcl
-      rw [hN_eq, hm_eq] at hcl
-      simpa only [div_mul_add hrb, mod_mul_add hrb, ite_eq_left t.isLt,
-        ite_eq_left (show idx * 5 + csel < 5 * N by omega),
-        div_mul_add hcsel, mod_mul_add hcsel] using hcl
-    exact let ⟨a, ha, _⟩ := (oneHotCl_eval_iff tbl n t.val 0 1 N hN σ).1 h1h; ⟨a, ha⟩
+  have hper : tbl.blk0PerStep = N * (N + 16) + 6 := rfl
+  have hstep_cl (t : Fin (2 ^ m)) (r : ℕ) (hr : r < tbl.blk0PerStep) :
+      (tbl.blk0Cl n (t.val * tbl.blk0PerStep + r)).eval σ = true :=
+    hblk0 _ (mul_add_lt_mul t.isLt hr)
+  have htr_ex (t : Fin (2 ^ m)) : ∃ a : Fin N,
+      ∀ i < N, σ (tbl.varIdx n t.val 0 0 0 i) = decide (i = a.val) :=
+    ((tbl.oneHotCl_eval_iff n t.val 0 1 N hN σ).1 fun idx hidx csel hcsel => by
+      have hrb : idx * 5 + csel < tbl.blk0PerStep := by nlinarith
+      simpa only [blk0Cl, hN_eq, hm_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb,
+        ite_eq_left t.isLt, ite_eq_left (show idx * 5 + csel < 5 * N by omega),
+        Nat.mul_add_div_of_lt _ hcsel, mod_mul_add hcsel] using hstep_cl t (idx * 5 + csel) hrb).imp
+      fun _ h => h.1
   choose trIdx htr using htr_ex
-  have hcl_c : ∀ (t : Fin (2 ^ m)) (c : ℕ) (_ : c < 6),
-      Clause.eval σ (if c == 0 then
-          triCl (tbl.varIdx n t.val 2 0 0 0, true) (tbl.varIdx n t.val 2 0 0 1, true)
-            (tbl.varIdx n t.val 2 0 0 2, true)
-        else if c == 1 then binCl (tbl.varIdx n t.val 2 0 0 0, false)
-            (tbl.varIdx n t.val 2 0 0 1, false)
-        else if c == 2 then binCl (tbl.varIdx n t.val 2 0 0 0, false)
-            (tbl.varIdx n t.val 2 0 0 2, false)
-        else if c == 3 then binCl (tbl.varIdx n t.val 2 0 0 1, false)
-            (tbl.varIdx n t.val 2 0 0 2, false)
-        else if c == 4 && (t.val == 0) then unitCl (tbl.varIdx n t.val 2 0 0 0, true)
-        else if c == 5 && (t.val + 1 == 2 ^ m) then unitCl (tbl.varIdx n t.val 2 0 0 1, true)
-        else tbl.tautCl n) = true := by
-    intro t c hc
-    have hrb : 7 * N + N * N + c < tbl.blk0PerStep := by
-      dsimp only [tbl, blk0PerStep, ofNTM]
-      nlinarith
-    have h := hstep_cl t (7 * N + N * N + c) hrb
-    dsimp only [blk0Cl] at h
-    rw [hN_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left t.isLt] at h
-    extract_branch h
-  have hout_ex : ∀ t : Fin (2 ^ m), ∃ v : Fin 3,
-      ∀ i < 3, σ (tbl.varIdx n t.val 2 0 0 i) = decide (i = v.val) := fun t => by
-    have c0 := hcl_c t 0 (by omega)
-    have c1 := hcl_c t 1 (by omega)
-    have c2 := hcl_c t 2 (by omega)
-    have c3 := hcl_c t 3 (by omega)
-    simp only [beq_self_eq_true, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte,
-      triCl_eval_iff, binCl_eval_iff] at c0 c1 c2 c3
-    rcases h0 : σ (tbl.varIdx n t.val 2 0 0 0) with _ | _ <;>
-      rcases h1 : σ (tbl.varIdx n t.val 2 0 0 1) with _ | _ <;>
-      rcases h2 : σ (tbl.varIdx n t.val 2 0 0 2) with _ | _ <;>
-      simp only [h0, h1, h2, Bool.false_eq_true, Bool.true_eq_false, or_self, or_false, false_or]
-        at c0 c1 c2 c3
-    · exact ⟨2, fun i hi => by
-        rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> simp [h0, h1, h2]⟩
-    · exact ⟨1, fun i hi => by
-        rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> simp [h0, h1, h2]⟩
-    · exact ⟨0, fun i hi => by
-        rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> simp [h0, h1, h2]⟩
-  choose outV hout using hout_ex
+  have hout_ex (t : Fin (2 ^ m)) : ∃ v : Fin 3,
+      (∀ i < 3, σ (tbl.varIdx n t.val 2 0 0 i) = decide (i = v.val)) ∧
+      (t.val = 0 → v = 0) ∧ (t.val + 1 = 2 ^ m → v = 1) :=
+    (blk0OutVCl_eval_iff tbl n t.val σ).1 fun c hc => by
+      have h := hstep_cl t (7 * N + N * N + c) (by nlinarith)
+      dsimp only [blk0Cl] at h
+      rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by nlinarith), mod_mul_add (by nlinarith),
+        ite_eq_left t.isLt] at h
+      extract_branch h
+  choose outV hout hout0 houtL using hout_ex
+  have htr_t (t : Fin (2 ^ m)) : σ (tbl.varIdx n t.val 0 0 0 (trIdx t).val) = true :=
+    (htr t _ (trIdx t).isLt).trans (decide_eq_true rfl)
+  have hout_t (t : Fin (2 ^ m)) : σ (tbl.varIdx n t.val 2 0 0 (outV t).val) = true :=
+    (hout t _ (outV t).isLt).trans (decide_eq_true rfl)
+  have hok_true {c b : Bool} {cl : Clause ℕ}
+      (h : (if (c && !b) = true then cl else tbl.tautCl n).eval σ = true)
+      (hc : c = true) (hfalse : cl.eval σ = true → False) : b = true :=
+    match b, h with
+    | true, _ => rfl
+    | false, h =>
+      absurd (by simpa only [hc, Bool.not_false, Bool.and_self, ↓reduceIte] using h) hfalse
   let tL : Fin (2 ^ m) := ⟨2 ^ m - 1, Nat.sub_lt (Nat.two_pow_pos m) Nat.one_pos⟩
-  have htL_last : (tL.val + 1 == 2 ^ m) = true := beq_iff_eq.2 (by
-    dsimp only [tL]
-    have := Nat.two_pow_pos m
-    omega)
-  refine ⟨trIdx, outV, htr, hout, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · set a := (trIdx ⟨0, Nat.two_pow_pos m⟩).val
-    have ha := (trIdx ⟨0, Nat.two_pow_pos m⟩).isLt
-    have hrb : 5 * N + a < tbl.blk0PerStep := by
-      dsimp only [tbl, blk0PerStep, ofNTM]
-      nlinarith
-    have hcl := hstep_cl ⟨0, Nat.two_pow_pos m⟩ (5 * N + a) hrb
+  have h2m_pos := Nat.two_pow_pos m
+  refine ⟨trIdx, outV, htr, hout, ?_, ?_, ?_, hout0 ⟨0, h2m_pos⟩ rfl,
+    houtL tL (by dsimp only [tL]; omega), ?_⟩
+  · have ha := (trIdx ⟨0, h2m_pos⟩).isLt
+    have hcl := hstep_cl ⟨0, h2m_pos⟩ (5 * N + (trIdx ⟨0, h2m_pos⟩).val) (by nlinarith)
     dsimp only [blk0Cl] at hcl
-    rw [hN_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left (Nat.two_pow_pos m),
-      ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left] at hcl
-    have htrue : tbl.initOk.getD a false = true := by
-      cases hok : tbl.initOk.getD a false
-      · have htr_a : σ (tbl.varIdx n 0 0 0 0 a) = true :=
-          (htr ⟨0, Nat.two_pow_pos m⟩ a ha).trans (decide_eq_true rfl)
-        simp only [hok, beq_self_eq_true, Bool.not_false, Bool.and_self, ↓reduceIte,
-          unitCl_eval_iff, htr_a] at hcl
-        cases hcl
-      · rfl
-    exact of_decide_eq_true (by rwa [show tbl.initOk.getD a false =
-      decide ((e.symm ⟨a, ha⟩).curState = some ntm.q₀) from getD_ofFn_lt _ ha] at htrue)
-  · set a := (trIdx tL).val
-    have ha := (trIdx tL).isLt
-    have hrb : 6 * N + a < tbl.blk0PerStep := by
-      dsimp only [tbl, blk0PerStep, ofNTM]
-      nlinarith
-    have hcl := hstep_cl tL (6 * N + a) hrb
+    rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by nlinarith), mod_mul_add (by nlinarith),
+      ite_eq_left h2m_pos] at hcl
+    extract_branch hcl
+    rw [Nat.add_sub_cancel_left] at hcl
+    exact of_decide_eq_true ((show tbl.initOk.getD (trIdx ⟨0, h2m_pos⟩).val false =
+        decide ((e.symm ⟨_, ha⟩).curState = some ntm.q₀) from getD_ofFn_lt _ ha) ▸
+      hok_true hcl rfl fun hev =>
+        Bool.noConfusion ((htr_t ⟨0, h2m_pos⟩).symm.trans ((unitCl_eval_iff ..).1 hev)))
+  · have ha := (trIdx tL).isLt
+    have hcl := hstep_cl tL (6 * N + (trIdx tL).val) (by nlinarith)
     dsimp only [blk0Cl] at hcl
-    rw [hN_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left tL.isLt,
-      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
-      Nat.add_sub_cancel_left] at hcl
-    have htrue : tbl.acceptOk.getD a false = true := by
-      cases hok : tbl.acceptOk.getD a false
-      · have htr_a : σ (tbl.varIdx n tL.val 0 0 0 a) = true :=
-          (htr tL a ha).trans (decide_eq_true rfl)
-        simp only [htL_last, hok, Bool.not_false, Bool.and_self, ↓reduceIte,
-          unitCl_eval_iff, htr_a] at hcl
-        cases hcl
-      · rfl
-    exact of_decide_eq_true (by rwa [show tbl.acceptOk.getD a false =
-      decide ((e.symm ⟨a, ha⟩).curState = none) from getD_ofFn_lt _ ha] at htrue)
+    rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by nlinarith), mod_mul_add (by nlinarith),
+      ite_eq_left tL.isLt] at hcl
+    extract_branch hcl
+    rw [Nat.add_sub_cancel_left] at hcl
+    exact of_decide_eq_true ((show tbl.acceptOk.getD (trIdx tL).val false =
+        decide ((e.symm ⟨_, ha⟩).curState = none) from getD_ofFn_lt _ ha) ▸
+      hok_true hcl (beq_iff_eq.2 (by dsimp only [tL]; omega)) fun hev =>
+        Bool.noConfusion ((htr_t tL).symm.trans ((unitCl_eval_iff ..).1 hev)))
   · intro t ht
-    have ht' : t + 1 < 2 ^ m := ht
-    set a := (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩).val
-    set b := (trIdx ⟨t + 1, ht⟩).val
-    have ha : a < N := (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩).isLt
-    have hb : b < N := (trIdx ⟨t + 1, ht⟩).isLt
-    have hrb : 7 * N + (a * N + b) < tbl.blk0PerStep := by
-      dsimp only [tbl, blk0PerStep, ofNTM]
-      nlinarith
-    have hcl := hstep_cl ⟨t, Nat.lt_of_succ_lt ht⟩ (7 * N + (a * N + b)) hrb
+    let tF : Fin (2 ^ m) := ⟨t, Nat.lt_of_succ_lt ht⟩
+    have ha := (trIdx tF).isLt
+    have hb := (trIdx ⟨t + 1, ht⟩).isLt
+    have hcl := hstep_cl tF (7 * N + ((trIdx tF).val * N + (trIdx ⟨t + 1, ht⟩).val)) (by nlinarith)
     dsimp only [blk0Cl] at hcl
-    rw [hN_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left (Nat.lt_of_succ_lt ht),
-      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_left (by nlinarith), Nat.add_sub_cancel_left, div_mul_add hb, mod_mul_add hb] at hcl
-    have htrue : tbl.stepStateOk.getD (a * N + b) false = true := by
-      cases hok : tbl.stepStateOk.getD (a * N + b) false
-      · have htr_a : σ (tbl.varIdx n t 0 0 0 a) = true :=
-          (htr ⟨t, Nat.lt_of_succ_lt ht⟩ a ha).trans (decide_eq_true rfl)
-        have htr_b : σ (tbl.varIdx n (t + 1) 0 0 0 b) = true :=
-          (htr ⟨t + 1, ht⟩ b hb).trans (decide_eq_true rfl)
-        simp only [decide_eq_true ht', hok, Bool.not_false, Bool.and_self, ↓reduceIte,
-          binCl_eval_iff, htr_a, htr_b, Bool.true_eq_false, or_self] at hcl
-      · rfl
-    exact of_decide_eq_true ((ofNTM_stepStateOk_getD ntm c₁ c₂ N hN e ha hb) ▸ htrue)
-  · have hcl := hcl_c ⟨0, Nat.two_pow_pos m⟩ 4 (by omega)
-    simp only [Nat.reduceBEq, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
-      unitCl_eval_iff, hout ⟨0, Nat.two_pow_pos m⟩ 0 (by omega)] at hcl
-    exact Fin.ext (of_decide_eq_true hcl).symm
-  · have hcl := hcl_c tL 5 (by omega)
-    simp only [Nat.reduceBEq, Bool.false_and, Bool.false_eq_true, beq_self_eq_true, htL_last,
-      Bool.and_self, ↓reduceIte, unitCl_eval_iff, hout tL 1 (by omega)] at hcl
-    exact Fin.ext (of_decide_eq_true hcl).symm
+    rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by nlinarith), mod_mul_add (by nlinarith),
+      ite_eq_left tF.isLt] at hcl
+    extract_branch hcl
+    rw [ite_eq_left (by nlinarith), Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hb,
+      mod_mul_add hb] at hcl
+    exact of_decide_eq_true ((ofNTM_stepStateOk_getD ntm c₁ c₂ N hN e ha hb) ▸
+      hok_true hcl (decide_eq_true ht) fun hev => ((binCl_eval_iff ..).1 hev).elim
+        (fun h => Bool.noConfusion ((htr_t tF).symm.trans h))
+        (fun h => Bool.noConfusion ((htr_t ⟨t + 1, ht⟩).symm.trans h)))
   · intro t ht
-    have ht' : t + 1 < 2 ^ m := ht
-    set v := (outV ⟨t, Nat.lt_of_succ_lt ht⟩).val
-    set a := (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩).val
-    set v' := (outV ⟨t + 1, ht⟩).val
-    have hv : v < 3 := (outV ⟨t, Nat.lt_of_succ_lt ht⟩).isLt
-    have ha : a < N := (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩).isLt
-    have hv' : v' < 3 := (outV ⟨t + 1, ht⟩).isLt
-    have hrb : 7 * N + N * N + 6 + ((v * N + a) * 3 + v') < tbl.blk0PerStep := by
-      dsimp only [tbl, blk0PerStep, ofNTM]
-      nlinarith
-    have hcl := hstep_cl ⟨t, Nat.lt_of_succ_lt ht⟩ (7 * N + N * N + 6 + ((v * N + a) * 3 + v')) hrb
+    let tF : Fin (2 ^ m) := ⟨t, Nat.lt_of_succ_lt ht⟩
+    have hv := (outV tF).isLt
+    have ha := (trIdx tF).isLt
+    have hv' := (outV ⟨t + 1, ht⟩).isLt
+    have hcl := hstep_cl tF
+      (7 * N + N * N + 6 + (((outV tF).val * N + (trIdx tF).val) * 3 + (outV ⟨t + 1, ht⟩).val))
+      (by nlinarith)
     dsimp only [blk0Cl] at hcl
-    rw [hN_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left (Nat.lt_of_succ_lt ht),
-      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel_left,
-      mod_mul_add hv', div_mul_add hv', mod_mul_add ha, div_mul_add ha] at hcl
-    have htrue : tbl.outStepOk.getD ((v * N + a) * 3 + v') false = true := by
-      cases hok : tbl.outStepOk.getD ((v * N + a) * 3 + v') false
-      · have hout_v : σ (tbl.varIdx n t 2 0 0 v) = true :=
-          (hout ⟨t, Nat.lt_of_succ_lt ht⟩ v hv).trans (decide_eq_true rfl)
-        have htr_a : σ (tbl.varIdx n t 0 0 0 a) = true :=
-          (htr ⟨t, Nat.lt_of_succ_lt ht⟩ a ha).trans (decide_eq_true rfl)
-        have hout_v' : σ (tbl.varIdx n (t + 1) 2 0 0 v') = true :=
-          (hout ⟨t + 1, ht⟩ v' hv').trans (decide_eq_true rfl)
-        simp only [decide_eq_true ht', decide_eq_true hv, hok, Bool.not_false, Bool.and_self,
-          ↓reduceIte, triCl_eval_iff, hout_v, htr_a, hout_v', Bool.true_eq_false, or_self] at hcl
-      · rfl
-    exact of_decide_eq_true ((ofNTM_outStepOk_getD ntm c₁ c₂ N hN e hv ha hv') ▸ htrue)
+    rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by nlinarith), mod_mul_add (by nlinarith),
+      ite_eq_left tF.isLt] at hcl
+    extract_branch hcl
+    rw [Nat.add_sub_cancel_left, mod_mul_add hv', Nat.mul_add_div_of_lt _ hv', mod_mul_add ha,
+      Nat.mul_add_div_of_lt _ ha] at hcl
+    exact of_decide_eq_true ((ofNTM_outStepOk_getD ntm c₁ c₂ N hN e hv ha hv') ▸
+      hok_true hcl ((Bool.and_eq_true _ _).mpr ⟨decide_eq_true ht, decide_eq_true hv⟩) fun hev =>
+        ((triCl_eval_iff ..).1 hev).elim
+          (fun h => Bool.noConfusion ((hout_t tF).symm.trans h))
+          (fun h => h.elim (fun h => Bool.noConfusion ((htr_t tF).symm.trans h))
+            (fun h => Bool.noConfusion ((hout_t ⟨t + 1, ht⟩).symm.trans h))))
 
 /-- Soundness of Sub-block 1 (`blk1Cl`): extracts `inPos`, `inSym` bits, and input movement. -/
 private theorem blk1_sound (σ : ℕ → Bool)
@@ -2897,192 +2696,98 @@ private theorem blk1_sound (σ : ℕ → Bool)
   have hper : tbl.blk1PerStep n = 5 * N + 28 * (m + 1) + 24 := rfl
   have hnx : n + 2 ≤ 2 ^ m := tbl.n_add_two_le_two_pow_m n
   have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
-  have hstep_cl : ∀ (t : Fin (2 ^ m)) (r : ℕ) (_ : r < tbl.blk1PerStep n),
-      (tbl.blk1Cl n (t.val * tbl.blk1PerStep n + r)).eval σ = true := fun t r hr =>
+  have hstep_cl (t : Fin (2 ^ m)) (r : ℕ) (hr : r < tbl.blk1PerStep n) :
+      (tbl.blk1Cl n (t.val * tbl.blk1PerStep n + r)).eval σ = true :=
     hblk1 _ (mul_add_lt_mul t.isLt hr)
-  have hdir : ∀ (t : Fin (2 ^ m)) (d : ℕ), d < 3 →
+  have hdir (t : Fin (2 ^ m)) (d : ℕ) (hd : d < 3) :
       σ (tbl.varIdx n t.val 4 0 0 d) =
         decide (signCode (e.symm (trIdx t)).action.inputTape = d) := by
-    intro t d hd
     have ha := (trIdx t).isLt
     have hcl := hstep_cl t ((trIdx t).val * 3 + d) (by omega)
     dsimp only [blk1Cl] at hcl
-    rw [hN_eq, hm_eq, div_mul_add (by omega), mod_mul_add (by omega), ite_eq_left t.isLt,
-      ite_eq_left (by omega), div_mul_add hd, mod_mul_add hd] at hcl
-    have hg := ofNTM_inDirOk_getD ntm c₁ c₂ N hN e ha hd
-    rw [Fin.eta] at hg
-    exact (eq_of_binCl_tr_eval hcl (htr t _ ha)).trans hg
-  have hinSym : ∀ t : Fin (2 ^ m),
+    rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by omega), mod_mul_add (by omega),
+      ite_eq_left t.isLt, ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, mod_mul_add hd] at hcl
+    exact (eq_of_binCl_tr_eval hcl (htr t _ ha)).trans
+      (by simpa only [Fin.eta] using ofNTM_inDirOk_getD ntm c₁ c₂ N hN e ha hd)
+  have hinSym (t : Fin (2 ^ m)) :
       σ (tbl.varIdx n t.val 4 0 0 3) = (optBoolBits (e.symm (trIdx t)).inSym).1 ∧
-      σ (tbl.varIdx n t.val 4 0 0 4) = (optBoolBits (e.symm (trIdx t)).inSym).2 := fun t => by
+      σ (tbl.varIdx n t.val 4 0 0 4) = (optBoolBits (e.symm (trIdx t)).inSym).2 := by
     have ha := (trIdx t).isLt
-    have hcl_s (d : ℕ) (hd : d < 2) :
-        Clause.eval σ (binCl (tbl.varIdx n t.val 0 0 0 (trIdx t).val, false)
-          (tbl.varIdx n t.val 4 0 0 (3 + d),
-            if d = 0 then tbl.inRead0.getD (trIdx t).val false
-            else tbl.inRead1.getD (trIdx t).val false)) = true := by
-      have hrb : (3 + d) * N + (trIdx t).val < tbl.blk1PerStep n := by nlinarith
-      have h := hstep_cl t ((3 + d) * N + (trIdx t).val) hrb
-      dsimp only [blk1Cl] at h
-      rw [hN_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left t.isLt] at h
-      rcases (show d = 0 ∨ d = 1 by omega) with rfl | rfl
-      · simp only [↓reduceIte]
-        extract_branch h
-      · simp only [show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
-        extract_branch h
-    exact ⟨(eq_of_binCl_tr_eval (hcl_s 0 (by omega)) (htr t _ ha)).trans
-        (by simpa only [tbl, ofNTM, Fin.eta, ↓reduceIte] using
+    have h0 := hstep_cl t (3 * N + (trIdx t).val) (by omega)
+    have h1 := hstep_cl t (4 * N + (trIdx t).val) (by omega)
+    dsimp only [blk1Cl] at h0 h1
+    rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by omega), mod_mul_add (by omega),
+      ite_eq_left t.isLt] at h0 h1
+    extract_branch h0
+    extract_branch h1
+    rw [Nat.add_sub_cancel_left] at h0 h1
+    exact ⟨(eq_of_binCl_tr_eval h0 (htr t _ ha)).trans
+        (by simpa only [tbl, ofNTM, Fin.eta] using
           getD_ofFn_lt (fun a => (optBoolBits (e.symm a).inSym).1) ha),
-      (eq_of_binCl_tr_eval (hcl_s 1 (by omega)) (htr t _ ha)).trans
-        (by simpa only [tbl, ofNTM, Fin.eta, Nat.one_ne_zero, ↓reduceIte] using
+      (eq_of_binCl_tr_eval h1 (htr t _ ha)).trans
+        (by simpa only [tbl, ofNTM, Fin.eta] using
           getD_ofFn_lt (fun a => (optBoolBits (e.symm a).inSym).2) ha)⟩
   let inPosNat (t : ℕ) : ℕ := bitsNat (m + 1) fun b => σ (tbl.varIdx n t 3 0 0 b)
-  have hbc_step (t : Fin (2 ^ m)) (b : ℕ) (hb : b < m + 1) (c : ℕ) (hc : c < 28) :
-      let ip0 := tbl.varIdx n t.val 3 0 0 b
-      let ip1 := tbl.varIdx n (t.val + 1) 3 0 0 b
-      let v5 l s := tbl.varIdx n t.val 5 0 l s
-      Clause.eval σ (if c == 0 then
-          if t.val == 0 then unitCl (ip0, b == 0) else tbl.tautCl n
-        else if (1 ≤ c) && (c < 4) then tbl.andNotCl n (v5 0 b) ip0 (v5 0 (b + 1)) (c - 1)
-        else if (4 ≤ c) && (c < 7) then
-          tbl.andEqBoolCl n (v5 1 b) ip0 (v5 1 (b + 1)) ((n + 1).testBit b) (c - 4)
-        else if t.val + 1 < 2 ^ m then
-          if (7 ≤ c) && (c < 11) then tbl.xorCl n ip0 (v5 2 b) (v5 3 b) (c - 7)
-          else if (11 ≤ c) && (c < 14) then tbl.andCl n ip0 (v5 2 b) (v5 2 (b + 1)) (c - 11)
-          else if (14 ≤ c) && (c < 18) then tbl.xorCl n ip1 (v5 4 b) (v5 5 b) (c - 14)
-          else if (18 ≤ c) && (c < 21) then tbl.andCl n ip1 (v5 4 b) (v5 4 (b + 1)) (c - 18)
-          else if (21 ≤ c) && (c < 23) then tbl.guardEqCl n (v5 6 0, false) ip0 ip1 (c - 21)
-          else if (23 ≤ c) && (c < 25) then tbl.guardEqCl n (v5 6 1, false) (v5 3 b) ip1 (c - 23)
-          else if (25 ≤ c) && (c < 27) then tbl.guardEqCl n (v5 6 2, false) (v5 5 b) ip0 (c - 25)
-          else tbl.tautCl n
-        else tbl.tautCl n) = true := by
-    have h := hstep_cl t (5 * N + 24 + (b * 28 + c)) (by omega)
-    dsimp only [blk1Cl] at h
-    rw [hN_eq, hm_eq, div_mul_add (by omega), mod_mul_add (by omega), ite_eq_left t.isLt,
-      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_right (by omega), Nat.add_sub_cancel_left, div_mul_add hc, mod_mul_add hc,
-      ite_eq_left hb] at h
-    exact h
-  have hinit0 : inPosNat 0 = 1 := by
-    refine (bitsNat_congr fun b hb => ?_).trans
-      (bitsNat_testBit (by have := Nat.two_pow_pos (m + 1); omega))
-    have h := hbc_step ⟨0, Nat.two_pow_pos m⟩ b hb 0 (by omega)
-    simp only [beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] at h
-    rw [h]
-    cases b with
-    | zero => rfl
-    | succ u => simp [Nat.testBit_succ]
-  have hstep_nat : ∀ (t : ℕ) (ht : t + 1 < 2 ^ m),
+  have hbit_spec (t : Fin (2 ^ m)) (b : ℕ) (hb : b < m + 1) :=
+    (blk1BitCl_eval_iff tbl n t.val b hb σ).1 fun c hc => by
+      have h := hstep_cl t (5 * N + 24 + (b * 28 + c)) (by omega)
+      dsimp only [blk1Cl] at h
+      rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by omega), mod_mul_add (by omega),
+        ite_eq_left t.isLt] at h
+      extract_branch h
+      rwa [Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hc, mod_mul_add hc] at h
+  have hinit0 : inPosNat 0 = 1 :=
+    (bitsNat_congr fun b hb => by
+      rw [(hbit_spec ⟨0, Nat.two_pow_pos m⟩ b hb).1 rfl]
+      cases b <;> simp [Nat.testBit_succ]).trans
+      (bitsNat_testBit (Nat.one_lt_two_pow (Nat.succ_ne_zero m)))
+  have hstep_nat (t : ℕ) (ht : t + 1 < 2 ^ m) :
       let d := signCode (e.symm (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩)).action.inputTape
       inPosNat (t + 1) =
         if d = 0 then (if inPosNat t = 0 then 0 else inPosNat t - 1)
         else if d = 1 then inPosNat t
         else (if inPosNat t = n + 1 then n + 1 else inPosNat t + 1) := by
-    intro t ht d
+    intro d
     let tF : Fin (2 ^ m) := ⟨t, Nat.lt_of_succ_lt ht⟩
-    let v4 s := tbl.varIdx n t 4 0 0 s
     let v5 l s := tbl.varIdx n t 5 0 l s
-    have h24 (c : ℕ) (hc : c < 24) :
-        Clause.eval σ (if c = 0 then unitCl (v5 0 0, true)
-          else if c = 1 then unitCl (v5 1 0, true)
-          else if c = 2 then unitCl (v5 2 0, true)
-          else if c = 3 then unitCl (v5 4 0, true)
-          else if c = 4 then binCl (v5 6 1, false) (v5 2 (m + 1), false)
-          else if c = 5 then binCl (v5 6 2, false) (v5 4 (m + 1), false)
-          else if 6 ≤ c ∧ c < 9 then tbl.andCl n (v4 0) (v5 0 (m + 1)) (v5 6 3) (c - 6)
-          else if 9 ≤ c ∧ c < 12 then tbl.andCl n (v4 2) (v5 1 (m + 1)) (v5 6 4) (c - 9)
-          else if 12 ≤ c ∧ c < 15 then tbl.orCl n (v4 1) (v5 6 3) (v5 6 5) (c - 12)
-          else if 15 ≤ c ∧ c < 18 then tbl.orCl n (v5 6 5) (v5 6 4) (v5 6 0) (c - 15)
-          else if 18 ≤ c ∧ c < 21 then tbl.andNotCl n (v4 2) (v5 1 (m + 1)) (v5 6 1) (c - 18)
-          else tbl.andNotCl n (v4 0) (v5 0 (m + 1)) (v5 6 2) (c - 21)) = true := by
-      have h := hstep_cl tF (5 * N + c) (by omega)
-      dsimp only [blk1Cl] at h
-      rw [hN_eq, hm_eq, div_mul_add (by omega), mod_mul_add (by omega), ite_eq_left tF.isLt,
-        ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-        ite_eq_left (by omega), Nat.add_sub_cancel_left] at h
-      simpa only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, tF, ht, and_true] using h
-    have hinZ : σ (v5 0 (m + 1)) = decide (inPosNat t = 0) :=
-      prefixAndNot_val_eq (m + 1) (fun b => σ (tbl.varIdx n t 3 0 0 b)) (fun b => σ (v5 0 b))
-        (by simpa only [↓reduceIte, unitCl_eval_iff] using h24 0 (by omega))
-        (fun b hb => (andNotCl_eval_iff tbl n σ _ _ _).1 fun off hoff => by
-          have h := hbc_step tF b hb (1 + off) (by omega)
-          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-          extract_branch h)
-    have hinM : σ (v5 1 (m + 1)) = decide (inPosNat t = n + 1) := by
-      have h := prefixAndEq_val_eq (m + 1) (fun b => σ (tbl.varIdx n t 3 0 0 b))
-        (n + 1).testBit (fun b => σ (v5 1 b))
-        (by simpa only [Nat.one_ne_zero, ↓reduceIte, unitCl_eval_iff] using h24 1 (by omega))
-        (fun b hb => (andEqBoolCl_eval_iff tbl n σ _ _ _ _).1 fun off hoff => by
-          have h := hbc_step tF b hb (4 + off) (by omega)
-          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-          extract_branch h)
-      rwa [bitsNat_testBit (by omega : n + 1 < 2 ^ (m + 1))] at h
-    have hd0Z := (tbl.andCl_eval_iff n σ (v4 0) (v5 0 (m + 1)) (v5 6 3)).1 fun off hoff => by
-      have h := h24 (6 + off) (by omega)
-      extract_branch h
-    have hd2M := (tbl.andCl_eval_iff n σ (v4 2) (v5 1 (m + 1)) (v5 6 4)).1 fun off hoff => by
-      have h := h24 (9 + off) (by omega)
-      extract_branch h
-    have hst1 := (tbl.orCl_eval_iff n σ (v4 1) (v5 6 3) (v5 6 5)).1 fun off hoff => by
-      have h := h24 (12 + off) (by omega)
-      extract_branch h
-    have hstF : σ (v5 6 0) = ((decide (d = 1) || (decide (d = 0) && decide (inPosNat t = 0))) ||
-        (decide (d = 2) && decide (inPosNat t = n + 1))) := by
-      rw [(tbl.orCl_eval_iff n σ (v5 6 5) (v5 6 4) (v5 6 0)).1 fun off hoff => by
-          have h := h24 (15 + off) (by omega)
-          extract_branch h,
-        hst1, hd0Z, hd2M, hdir tF 0 (by omega), hdir tF 1 (by omega), hdir tF 2 (by omega),
-        hinZ, hinM]
-    have hincF : σ (v5 6 1) = (decide (d = 2) && !decide (inPosNat t = n + 1)) := by
-      rw [← hdir tF 2 (by omega), ← hinM]
-      exact (andNotCl_eval_iff tbl n σ _ _ _).1 fun off hoff => by
-        have h := h24 (18 + off) (by omega)
+    obtain ⟨hz0, hm0, hic0, hdc0, hnoI, hnoD, hd0Z, hd2M, hst1, hstF, hincF, hdecF⟩ :=
+      (blk1CtrlCl_eval_iff tbl n t σ).1 fun c hc => by
+        have h := hstep_cl tF (5 * N + c) (by omega)
+        dsimp only [blk1Cl] at h
+        rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by omega), mod_mul_add (by omega),
+          ite_eq_left tF.isLt] at h
         extract_branch h
-    have hdecF : σ (v5 6 2) = (decide (d = 0) && !decide (inPosNat t = 0)) := by
-      rw [← hdir tF 0 (by omega), ← hinZ]
-      exact (andNotCl_eval_iff tbl n σ _ _ _).1 fun off hoff => by
-        have h := h24 (21 + off) (by omega)
-        extract_branch h
-    obtain ⟨hstay_imp, hinc_imp, hdec_imp⟩ := headStep_clauses_sound tbl n (m + 1) 7 σ
+    have hinZ : σ (tbl.varIdx n t 5 0 0 (tbl.m n + 1)) = decide (inPosNat t = 0) :=
+      prefixAndNot_val_eq (m + 1) (fun b => σ (tbl.varIdx n t 3 0 0 b)) (fun b => σ (v5 0 b)) hz0
+        fun b hb => (hbit_spec tF b hb).2.1
+    have hinM : σ (tbl.varIdx n t 5 0 1 (tbl.m n + 1)) = decide (inPosNat t = n + 1) :=
+      (prefixAndEq_val_eq (m + 1) (fun b => σ (tbl.varIdx n t 3 0 0 b)) (n + 1).testBit
+        (fun b => σ (v5 1 b)) hm0 fun b hb => (hbit_spec tF b hb).2.2.1).trans
+        (congrArg (fun k => decide (inPosNat t = k)) (bitsNat_testBit (by omega)))
+    have hdir' (c : ℕ) (hc : c < 3) : σ (tbl.varIdx n t 4 0 0 c) = decide (d = c) := hdir tF c hc
+    simp only [hst1, hd0Z, hd2M, hdir' 0 (by omega), hdir' 1 (by omega),
+      hdir' 2 (by omega), hinZ, hinM] at hstF hincF hdecF
+    obtain ⟨hstay, hinc, hdec⟩ := headStep_clauses_sound tbl n (m + 1) σ
       (fun b => tbl.varIdx n t 3 0 0 b) (fun b => tbl.varIdx n (t + 1) 3 0 0 b)
-      (v5 2) (v5 3) (v5 4) (v5 5) (v5 6 0) (v5 6 1) (v5 6 2)
-      (by simpa [unitCl_eval_iff] using h24 2 (by omega))
-      (by simpa [unitCl_eval_iff] using h24 3 (by omega))
-      (fun hg => by simpa [binCl_eval_iff, hg] using h24 4 (by omega))
-      (fun hg => by simpa [binCl_eval_iff, hg] using h24 5 (by omega))
-      (fun b hb c hc7 hc27 => by
-        simpa only [show tF.val = t from rfl, beq_eq_false_iff_ne.2 (by omega : c ≠ 0),
-          Bool.false_eq_true, ht, ite_decide_and_right (by omega : ¬(1 ≤ c ∧ c < 4)),
-          ite_decide_and_right (by omega : ¬(4 ≤ c ∧ c < 7)), ↓reduceIte] using
-          hbc_step tF b hb c (by omega))
+      (v5 2) (v5 3) (v5 4) (v5 5) (v5 6 0) (v5 6 1) (v5 6 2) hic0 hdc0 (hnoI ht) (hnoD ht)
+      fun b hb c hc => (hbit_spec tF b hb).2.2.2 ht c hc
     have hd_lt : d < 3 := signCode_lt _
-    rcases (show d = 0 ∨ d = 1 ∨ d = 2 by omega) with hd | hd | hd
-    · simp only [hd, ↓reduceIte]
-      split_ifs with h0
-      · exact (hstay_imp (hstF.trans (by simp [hd, h0]))).trans h0
-      · have hdec_eq : inPosNat (t + 1) + 1 = inPosNat t :=
-          hdec_imp (hdecF.trans (by simp [hd, h0]))
-        omega
-    · simpa only [hd, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte] using
-        hstay_imp (hstF.trans (by simp [hd]))
-    · simp only [hd, show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte]
-      split_ifs with hm'
-      · exact (hstay_imp (hstF.trans (by simp [hd, hm']))).trans hm'
-      · exact hinc_imp (hincF.trans (by simp [hd, hm']))
-  have hinPos_lt : ∀ t < 2 ^ m, inPosNat t < n + 2 := fun t => by
-    induction t with
-    | zero => exact fun _ => hinit0 ▸ (by omega)
-    | succ t ih =>
-      intro ht
-      have hprev := ih (by omega)
+    split_ifs with hd0 h0 hd1 hm'
+    · exact (hstay (hstF.trans (by simp [hd0, h0]))).trans h0
+    · have hdec_eq : inPosNat (t + 1) + 1 = inPosNat t := hdec (hdecF.trans (by simp [hd0, h0]))
+      omega
+    · exact hstay (hstF.trans (by simp [hd1]))
+    · exact (hstay (hstF.trans (by simp [show d = 2 by omega, hm']))).trans hm'
+    · exact hinc (hincF.trans (by simp [show d = 2 by omega, hm']))
+  have hinPos_lt : ∀ t < 2 ^ m, inPosNat t < n + 2 := fun t => Nat.rec (fun _ => hinit0 ▸ by omega)
+    (fun t ih ht => by
+      have := ih (by omega)
       rw [show inPosNat (t + 1) = _ from hstep_nat t ht]
-      split_ifs <;> omega
-  let inPos : Fin (2 ^ m) → Fin (n + 2) := fun t => ⟨inPosNat t.val, hinPos_lt t.val t.isLt⟩
-  refine ⟨inPos, fun t b hb => (testBit_bitsNat (fun b => σ (tbl.varIdx n t.val 3 0 0 b)) hb).symm,
-    hinSym, Fin.ext hinit0, fun t ht => Fin.ext ?_⟩
-  change inPosNat (t + 1) = (moveInputPos ⟨inPosNat t, hinPos_lt t (Nat.lt_of_succ_lt ht)⟩
-    (e.symm (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩)).action.inputTape).val
-  rw [hstep_nat t ht, moveInputPos_val_cases]
+      split_ifs <;> omega) t
+  refine ⟨fun t => ⟨inPosNat t.val, hinPos_lt t.val t.isLt⟩,
+    fun t b hb => (testBit_bitsNat (fun b => σ (tbl.varIdx n t.val 3 0 0 b)) hb).symm,
+    hinSym, Fin.ext hinit0, fun t ht => Fin.ext ((hstep_nat t ht).trans
+      (moveInputPos_val_cases ⟨inPosNat t, hinPos_lt t (Nat.lt_of_succ_lt ht)⟩ _).symm)⟩
 
 /-- Soundness of Sub-block 2 (`blk2Cl`): extracts `workPos` and proves `init_workPos` &
 `step_workPos`. -/
@@ -3108,6 +2813,7 @@ private theorem blk2_sound (σ : ℕ → Bool)
   have hN_eq : tbl.numTr = N := rfl
   have hk_eq : tbl.k = k := rfl
   have hm_eq : tbl.m n = m := rfl
+  have hper : tbl.blk2PerStep n = 3 * N + 22 * (m + 1) + 4 := rfl
   let workPos : Fin k → Fin (2 ^ m) → Fin (2 ^ (m + 1)) :=
     fun j t => ⟨bitsNat (m + 1) fun b => σ (tbl.varIdx n t.val 6 j.val 0 b), bitsNat_lt _ _⟩
   have hstep_cl : ∀ (j : Fin k) (t : Fin (2 ^ m)) (r : ℕ) (_ : r < tbl.blk2PerStep n),
@@ -3117,104 +2823,83 @@ private theorem blk2_sound (σ : ℕ → Bool)
       (decide (j.val < k) && decide (t.val < 2 ^ m)) = true := fun j t => by simp [j.isLt, t.isLt]
   have hwkDir : ∀ (j : Fin k) (t : Fin (2 ^ m)) (d : ℕ), d < 3 →
       σ (tbl.varIdx n t.val 6 j.val 1 d) =
-        decide (signCode ((e.symm (trIdx t)).action.workTapes j).2 = d) := by
-    intro j t d hd
+        decide (signCode ((e.symm (trIdx t)).action.workTapes j).2 = d) := fun j t d hd => by
     have ha := (trIdx t).isLt
-    have hrb : (trIdx t).val * 3 + d < tbl.blk2PerStep n := by
-      dsimp only [blk2PerStep]
-      rw [hN_eq, hm_eq]
-      omega
+    have hrb : (trIdx t).val * 3 + d < tbl.blk2PerStep n := by omega
     have hcl := hstep_cl j t ((trIdx t).val * 3 + d) hrb
     dsimp only [blk2Cl] at hcl
-    rw [hN_eq, hk_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, div_mul_add t.isLt,
-      mod_mul_add t.isLt, ite_eq_left (hjt_cond j t), ite_eq_left (by omega),
-      div_mul_add hd, mod_mul_add hd] at hcl
+    rw [hN_eq, hk_eq, hm_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb,
+      Nat.mul_add_div_of_lt _ t.isLt, mod_mul_add t.isLt, ite_eq_left (hjt_cond j t),
+      ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, mod_mul_add hd] at hcl
     have hg := ofNTM_wkDirOk_getD ntm c₁ c₂ N hN e j.isLt ha hd
     rw [Fin.eta] at hg
     exact (eq_of_binCl_tr_eval hcl (htr t _ ha)).trans hg
+  have hbit_cl (j : Fin k) (t : Fin (2 ^ m)) (b : ℕ) (hb : b < m + 1) (c : ℕ) (hc : c < 22) :
+      (tbl.blk2BitCl n j.val t.val b c).eval σ = true := by
+    have hrb : 3 * N + 4 + (b * 22 + c) < tbl.blk2PerStep n := by omega
+    have h := hstep_cl j t (3 * N + 4 + (b * 22 + c)) hrb
+    dsimp only [blk2Cl] at h
+    rw [hN_eq, hk_eq, hm_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb,
+      Nat.mul_add_div_of_lt _ t.isLt, mod_mul_add t.isLt, ite_eq_left (hjt_cond j t),
+      ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel_left,
+      Nat.mul_add_div_of_lt _ hc, mod_mul_add hc] at h
+    exact h
   constructor
   · intro j
     have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
     refine (bitsNat_congr fun b hb => ?_).trans
       (bitsNat_testBit (by change 2 ^ m < 2 ^ (m + 1); have := Nat.two_pow_pos m; omega))
-    have hbm' : b < m + 1 := hb
-    have hrb : 3 * N + 4 + (b * 22 + 0) < tbl.blk2PerStep n := by
-      dsimp only [blk2PerStep]
-      rw [hN_eq, hm_eq]
-      omega
-    have hcl := hstep_cl j ⟨0, Nat.two_pow_pos m⟩ (3 * N + 4 + (b * 22 + 0)) hrb
-    dsimp only [blk2Cl] at hcl
-    rw [hN_eq, hk_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, div_mul_add (Nat.two_pow_pos m),
-      mod_mul_add (Nat.two_pow_pos m), ite_eq_left (hjt_cond j ⟨0, Nat.two_pow_pos m⟩),
-      ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel_left,
-      div_mul_add (by omega : 0 < 22), mod_mul_add (by omega : 0 < 22), ite_eq_left hbm'] at hcl
-    simp only [beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] at hcl
+    have hbm : b < m + 1 := hb
+    have hcl := hbit_cl j ⟨0, Nat.two_pow_pos m⟩ b hbm 0 (by omega)
+    dsimp only [blk2BitCl] at hcl
+    simp only [hm_eq, hbm, beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] at hcl
     rw [hcl, Nat.testBit_two_pow]
-    change (b == m) = decide (m = b)
     exact Bool.eq_iff_iff.2 (beq_iff_eq.trans (eq_comm.trans (Iff.of_eq decide_eq_true_eq).symm))
   · intro j t ht
-    have ht' : t + 1 < 2 ^ m := ht
     let tF : Fin (2 ^ m) := ⟨t, Nat.lt_of_succ_lt ht⟩
-    have h4 : ∀ c (_ : c < 4),
-        Clause.eval σ (if c == 0 then unitCl (tbl.varIdx n t 7 j.val 0 0, true)
-          else if c == 1 then unitCl (tbl.varIdx n t 7 j.val 2 0, true)
-          else if c == 2 && (t + 1 < 2 ^ m) then
-            binCl (tbl.varIdx n t 6 j.val 1 2, false) (tbl.varIdx n t 7 j.val 0 (m + 1), false)
-          else if c == 3 && (t + 1 < 2 ^ m) then
-            binCl (tbl.varIdx n t 6 j.val 1 0, false) (tbl.varIdx n t 7 j.val 2 (m + 1), false)
-          else tbl.tautCl n) = true := fun c hc => by
-      have hrb : 3 * N + c < tbl.blk2PerStep n := by
-        dsimp only [blk2PerStep]
-        rw [hN_eq, hm_eq]
-        omega
+    have h4 (c : ℕ) (hc : c < 4) : (tbl.blk2CtrlCl n j.val t c).eval σ = true := by
+      have hrb : 3 * N + c < tbl.blk2PerStep n := by omega
       have h := hstep_cl j tF (3 * N + c) hrb
       dsimp only [blk2Cl] at h
-      rw [hN_eq, hk_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, div_mul_add tF.isLt,
-        mod_mul_add tF.isLt, ite_eq_left (hjt_cond j tF)] at h
+      rw [hN_eq, hk_eq, hm_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb,
+        Nat.mul_add_div_of_lt _ tF.isLt, mod_mul_add tF.isLt, ite_eq_left (hjt_cond j tF)] at h
       extract_branch h
-    obtain ⟨hstay, hinc, hdec⟩ := headStep_clauses_sound tbl n (m + 1) 1 σ
+    have ht' : t + 1 < 2 ^ m := ht
+    obtain ⟨hstay, hinc, hdec⟩ := headStep_clauses_sound tbl n (m + 1) σ
       (fun b => tbl.varIdx n t 6 j.val 0 b) (fun b => tbl.varIdx n (t + 1) 6 j.val 0 b)
       (fun b => tbl.varIdx n t 7 j.val 0 b) (fun b => tbl.varIdx n t 7 j.val 1 b)
       (fun b => tbl.varIdx n t 7 j.val 2 b) (fun b => tbl.varIdx n t 7 j.val 3 b)
       (tbl.varIdx n t 6 j.val 1 1) (tbl.varIdx n t 6 j.val 1 2) (tbl.varIdx n t 6 j.val 1 0)
-      (by simpa only [beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] using h4 0 (by omega))
-      (by simpa only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, ↓reduceIte,
+      (by simpa only [blk2CtrlCl, beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] using
+        h4 0 (by omega))
+      (by simpa only [blk2CtrlCl, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, ↓reduceIte,
         unitCl_eval_iff] using h4 1 (by omega))
-      (fun hg => by
-        simpa only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, decide_eq_true ht',
-          Bool.true_and, ↓reduceIte, binCl_eval_iff, hg, Bool.true_eq_false, false_or] using
-          h4 2 (by omega))
-      (fun hg => by
-        simpa only [Nat.reduceBEq, Bool.false_and, Bool.false_eq_true, beq_self_eq_true,
-          decide_eq_true ht', Bool.true_and, ↓reduceIte, binCl_eval_iff, hg, Bool.true_eq_false,
-          false_or] using h4 3 (by omega))
-      (fun b hb c hc1 hc21 => by
-        have hrb : 3 * N + 4 + (b * 22 + c) < tbl.blk2PerStep n := by
-          dsimp only [blk2PerStep]
-          rw [hN_eq, hm_eq]
-          omega
-        have h := hstep_cl j tF (3 * N + 4 + (b * 22 + c)) hrb
-        dsimp only [blk2Cl] at h
-        rw [hN_eq, hk_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, div_mul_add tF.isLt,
-          mod_mul_add tF.isLt, ite_eq_left (hjt_cond j tF), ite_eq_right (by omega),
-          ite_eq_right (by omega), Nat.add_sub_cancel_left, div_mul_add (by omega : c < 22),
-          mod_mul_add (by omega : c < 22), ite_eq_left hb] at h
-        simpa only [show tF.val = t from rfl, beq_eq_false_iff_ne.2 (by omega : c ≠ 0),
-          Bool.false_eq_true, ht', ↓reduceIte] using h)
+      (fun hg => by simpa only [blk2CtrlCl, hm_eq, Nat.reduceBEq, Bool.false_eq_true,
+        beq_self_eq_true, decide_eq_true ht', Bool.true_and, ↓reduceIte, binCl_eval_iff, hg,
+        Bool.true_eq_false, false_or] using h4 2 (by omega))
+      (fun hg => by simpa only [blk2CtrlCl, hm_eq, Nat.reduceBEq, Bool.false_and,
+        Bool.false_eq_true, beq_self_eq_true, decide_eq_true ht', Bool.true_and, ↓reduceIte,
+        binCl_eval_iff, hg, Bool.true_eq_false, false_or] using h4 3 (by omega))
+      fun b hb c hc => by
+        have hbm : b < m + 1 := hb
+        have h := hbit_cl j tF b hbm (1 + c) (by omega)
+        simpa only [blk2BitCl, hm_eq, hbm, show tF.val = t from rfl,
+          beq_eq_false_iff_ne.2 (by omega : 1 + c ≠ 0), Bool.false_eq_true, ht',
+          Nat.add_sub_cancel_left, ↓reduceIte] using h
     cases hsign : ((e.symm (trIdx tF)).action.workTapes j).2 with
     | zero =>
       have heq := hstay (by rw [hwkDir j tF 1 (by omega), hsign]; rfl)
       change ((workPos j ⟨t + 1, ht⟩).val : ℤ) = ((workPos j tF).val : ℤ) + (0 : ℤ)
       rw [show (workPos j ⟨t + 1, ht⟩).val = (workPos j tF).val from heq, add_zero]
     | neg =>
-      have h1 := hdec (by rw [hwkDir j tF 0 (by omega), hsign]; rfl)
+      have h1 : (workPos j ⟨t + 1, ht⟩).val + 1 = (workPos j tF).val :=
+        hdec (by rw [hwkDir j tF 0 (by omega), hsign]; rfl)
       change ((workPos j ⟨t + 1, ht⟩).val : ℤ) = ((workPos j tF).val : ℤ) + (-1 : ℤ)
-      have : (workPos j ⟨t + 1, ht⟩).val + 1 = (workPos j tF).val := h1
       omega
     | pos =>
-      have h1 := hinc (by rw [hwkDir j tF 2 (by omega), hsign]; rfl)
+      have h1 : (workPos j ⟨t + 1, ht⟩).val = (workPos j tF).val + 1 :=
+        hinc (by rw [hwkDir j tF 2 (by omega), hsign]; rfl)
       change ((workPos j ⟨t + 1, ht⟩).val : ℤ) = ((workPos j tF).val : ℤ) + (1 : ℤ)
-      have : (workPos j ⟨t + 1, ht⟩).val = (workPos j tF).val + 1 := h1
       omega
 
 /-- Soundness of Sub-block 3 (`blk3Cl`): proves `layer0` and layer-0 `optBoolBits` validity on
@@ -3254,56 +2939,54 @@ private theorem blk3_sound (σ : ℕ → Bool)
         if c = 0 then tbl.wkRead0.getD (j.val * N + (trIdx t).val) false
         else if c = 1 then tbl.wkRead1.getD (j.val * N + (trIdx t).val) false
         else if c = 2 then tbl.wkWrite0.getD (j.val * N + (trIdx t).val) false
-        else tbl.wkWrite1.getD (j.val * N + (trIdx t).val) false := by
-    intro c hc
+        else tbl.wkWrite1.getD (j.val * N + (trIdx t).val) false := fun c hc => by
     have hrb : 3 * (tbl.m n + 1) + ((trIdx t).val * 4 + c) < tbl.blk3PerStep n := by
       dsimp only [blk3PerStep]
       rw [hN_eq]
       omega
     have hcl := hstep_cl (3 * (tbl.m n + 1) + ((trIdx t).val * 4 + c)) hrb
     dsimp only [blk3Cl] at hcl
-    rw [hN_eq, hk_eq, div_mul_add hrb, mod_mul_add hrb, div_mul_add htlt, mod_mul_add htlt,
-      ite_eq_left hjt_cond, ite_eq_right (by omega), Nat.add_sub_cancel_left,
-      div_mul_add hc, mod_mul_add hc] at hcl
+    rw [hN_eq, hk_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb, Nat.mul_add_div_of_lt _ htlt,
+      mod_mul_add htlt, ite_eq_left hjt_cond, ite_eq_right (by omega), Nat.add_sub_cancel_left,
+      Nat.mul_add_div_of_lt _ hc, mod_mul_add hc] at hcl
     rcases (show c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 by omega) with rfl | rfl | rfl | rfl <;>
       (simp only [beq_self_eq_true, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte] at hcl
        exact eq_of_binCl_tr_eval hcl (htr t _ ha))
   have hr0 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 1)) =
-      (optBoolBits ((e.symm (trIdx t)).workSyms j)).1 := by
-    have hg := ofNTM_wkRead0_getD ntm c₁ c₂ N hN e j.isLt ha
-    rw [Fin.eta] at hg
-    exact (hsym_cl 0 (by omega)).trans hg
+      (optBoolBits ((e.symm (trIdx t)).workSyms j)).1 :=
+    (hsym_cl 0 (by omega)).trans (by
+      simpa only [↓reduceIte, Fin.eta] using ofNTM_wkRead0_getD ntm c₁ c₂ N hN e j.isLt ha)
   have hr1 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 2)) =
-      (optBoolBits ((e.symm (trIdx t)).workSyms j)).2 := by
-    have hg := ofNTM_wkRead1_getD ntm c₁ c₂ N hN e j.isLt ha
-    rw [Fin.eta] at hg
-    exact (hsym_cl 1 (by omega)).trans hg
+      (optBoolBits ((e.symm (trIdx t)).workSyms j)).2 :=
+    (hsym_cl 1 (by omega)).trans (by
+      simpa only [Nat.reduceEqDiff, ↓reduceIte, Fin.eta] using
+        ofNTM_wkRead1_getD ntm c₁ c₂ N hN e j.isLt ha)
   have hw0 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 3)) =
-      (optBoolBits ((e.symm (trIdx t)).writtenSym j)).1 := by
-    have hg := ofNTM_wkWrite0_getD ntm c₁ c₂ N hN e j.isLt ha
-    rw [Fin.eta] at hg
-    exact (hsym_cl 2 (by omega)).trans hg
+      (optBoolBits ((e.symm (trIdx t)).writtenSym j)).1 :=
+    (hsym_cl 2 (by omega)).trans (by
+      simpa only [Nat.reduceEqDiff, ↓reduceIte, Fin.eta] using
+        ofNTM_wkWrite0_getD ntm c₁ c₂ N hN e j.isLt ha)
   have hw1 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 4)) =
-      (optBoolBits ((e.symm (trIdx t)).writtenSym j)).2 := by
-    have hg := ofNTM_wkWrite1_getD ntm c₁ c₂ N hN e j.isLt ha
-    rw [Fin.eta] at hg
-    exact (hsym_cl 3 (by omega)).trans hg
+      (optBoolBits ((e.symm (trIdx t)).writtenSym j)).2 :=
+    (hsym_cl 3 (by omega)).trans (by
+      simpa only [Nat.reduceEqDiff, ↓reduceIte, Fin.eta] using
+        ofNTM_wkWrite1_getD ntm c₁ c₂ N hN e j.isLt ha)
   refine ⟨fun h => by rw [hr0]; exact optBoolBits_valid _ (hr1 ▸ h),
     fun h => by rw [hw0]; exact optBoolBits_valid _ (hw1 ▸ h), ?_⟩
   ext
   · dsimp only [decodeTapeRec]
-    refine bitsNat_congr fun b hb => (tbl.eqCl_eval_iff n σ _ _).1 fun off hoff => ?_
+    refine bitsNat_congr fun b hb => (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => ?_
     have hbm : b < tbl.m n + 1 := hb
-    have hrb : b * 3 + (1 + off) < tbl.blk3PerStep n := by
+    have hrb : b * 3 + (1 + o) < tbl.blk3PerStep n := by
       dsimp only [blk3PerStep]
       rw [hN_eq]
       omega
-    have hcl := hstep_cl (b * 3 + (1 + off)) hrb
+    have hcl := hstep_cl (b * 3 + (1 + o)) hrb
     dsimp only [blk3Cl] at hcl
-    rw [hN_eq, hk_eq, div_mul_add hrb, mod_mul_add hrb, div_mul_add htlt, mod_mul_add htlt,
-      ite_eq_left hjt_cond, ite_eq_left (by omega), div_mul_add (by omega : 1 + off < 3),
-      mod_mul_add (by omega : 1 + off < 3),
-      ite_eq_right (by simp [beq_eq_false_iff_ne.2 (show 1 + off ≠ 0 by omega)]),
+    rw [hN_eq, hk_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb, Nat.mul_add_div_of_lt _ htlt,
+      mod_mul_add htlt, ite_eq_left hjt_cond, ite_eq_left (by omega),
+      Nat.mul_add_div_of_lt _ (by omega : 1 + o < 3), mod_mul_add (by omega : 1 + o < 3),
+      ite_eq_right (by simp [beq_eq_false_iff_ne.2 (show 1 + o ≠ 0 by omega)]),
       Nat.add_sub_cancel_left] at hcl
     exact hcl
   · dsimp only [decodeTapeRec]
@@ -3315,9 +2998,9 @@ private theorem blk3_sound (σ : ℕ → Bool)
       omega
     have hcl := hstep_cl (b * 3 + 0) hrb
     dsimp only [blk3Cl] at hcl
-    rw [hN_eq, hk_eq, div_mul_add hrb, mod_mul_add hrb, div_mul_add htlt, mod_mul_add htlt,
-      ite_eq_left hjt_cond, ite_eq_left (by omega), div_mul_add (by omega : 0 < 3),
-      mod_mul_add (by omega : 0 < 3)] at hcl
+    rw [hN_eq, hk_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb, Nat.mul_add_div_of_lt _ htlt,
+      mod_mul_add htlt, ite_eq_left hjt_cond, ite_eq_left (by omega),
+      Nat.mul_add_div_of_lt _ (by omega : 0 < 3), mod_mul_add (by omega : 0 < 3)] at hcl
     simpa only [beq_self_eq_true, hbm, ↓reduceIte, unitCl_eval_iff] using hcl
   · dsimp only [decodeTapeRec]
     rw [hr0, hr1, decodeOptBoolBits_optBoolBits]
@@ -3373,195 +3056,98 @@ private theorem blk4_sound (σ : ℕ → Bool)
   let m := tbl.m n
   have hk_eq : tbl.k = k := rfl
   have hm_eq : tbl.m n = m := rfl
+  have hper : tbl.blk4PerStep n = 5 * (m + 2) + 14 := rfl
   have hnx : n + 2 ≤ 2 ^ m := tbl.n_add_two_le_two_pow_m n
   have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
   have hpow2 : 2 ^ (m + 2) = 2 ^ (m + 1) * 2 := pow_succ 2 (m + 1)
-  have hstep_cl : ∀ (p : Fin (2 ^ m)) (r : ℕ) (_ : r < tbl.blk4PerStep n),
-      (tbl.blk4Cl n (p.val * tbl.blk4PerStep n + r)).eval σ = true := fun p r hr =>
+  have hstep_cl (p : Fin (2 ^ m)) (r : ℕ) (hr : r < tbl.blk4PerStep n) :
+      (tbl.blk4Cl n (p.val * tbl.blk4PerStep n + r)).eval σ = true :=
     hblk4 _ (mul_add_lt_mul p.isLt hr)
-  have hbc : ∀ (p : Fin (2 ^ m)) (b c : ℕ) (_ : b < m + 2) (_ : c < 5),
-      let posVal := if p.val < n then p.val + 1 else 2 ^ (m + 1) + p.val
-      Clause.eval σ (if c == 0 then
-          if b < m + 1 then unitCl (tbl.varIdx n p.val 8 k 0 b, false) else tbl.tautCl n
-        else if c == 1 then unitCl (tbl.varIdx n p.val 8 k 0 (m + 1 + b), posVal.testBit b)
-        else if c == 2 then
-          if b < m + 1 then unitCl (tbl.varIdx n (2 ^ m + p.val) 8 k 0 b, (p.val + 1).testBit b)
-          else unitCl (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (m + 1 + (m + 1)), false)
-        else if b < m + 1 then
-          tbl.eqCl n (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (m + 1 + b))
-            (tbl.varIdx n p.val 3 0 0 b) (c - 3)
-        else tbl.tautCl n) = true := fun p b c hb hc => by
-    have hrb : b * 5 + c < tbl.blk4PerStep n := by
-      dsimp only [blk4PerStep]
-      rw [hm_eq]
-      omega
-    have h := hstep_cl p (b * 5 + c) hrb
+  have hbc (p : Fin (2 ^ m)) (b c : ℕ) (hb : b < m + 2) (hc : c < 5) :
+      (tbl.blk4BitCl n p.val b c).eval σ = true := by
+    have h := hstep_cl p (b * 5 + c) (by omega)
     dsimp only [blk4Cl] at h
-    rwa [hk_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left p.isLt,
-      ite_eq_left (by omega), div_mul_add hc, mod_mul_add hc] at h
-  have hc14 : ∀ (p : Fin (2 ^ m)) (c : ℕ) (_ : c < 14),
-      Clause.eval σ (if c == 0 then unitCl (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 1), false)
-        else if c == 1 then unitCl (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 2), false)
-        else if c == 2 then
-          if n ≤ p.val then unitCl (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 3), false)
-          else tbl.tautCl n
-        else if c == 3 then
-          if n ≤ p.val then unitCl (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 4), false)
-          else tbl.tautCl n
-        else if (4 ≤ c) && (c < 6) then
-          tbl.eqCl n (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 1))
-            (tbl.varIdx n p.val 4 0 0 3) (c - 4)
-        else if (6 ≤ c) && (c < 8) then
-          tbl.eqCl n (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 2))
-            (tbl.varIdx n p.val 4 0 0 4) (c - 6)
-        else if (8 ≤ c) && (c < 10) then
-          tbl.eqCl n (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 3))
-            (tbl.varIdx n p.val 4 0 0 3) (c - 8)
-        else if (10 ≤ c) && (c < 12) then
-          tbl.eqCl n (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 4))
-            (tbl.varIdx n p.val 4 0 0 4) (c - 10)
-        else tbl.tautCl n) = true := fun p c hc => by
-    have hrb : 5 * (m + 2) + c < tbl.blk4PerStep n := by
-      dsimp only [blk4PerStep]
-      rw [hm_eq]
-      omega
-    have h := hstep_cl p (5 * (m + 2) + c) hrb
-    dsimp only [blk4Cl] at h
-    rwa [hk_eq, hm_eq, div_mul_add hrb, mod_mul_add hrb, ite_eq_left p.isLt,
-      ite_eq_right (by omega), Nat.add_sub_cancel_left] at h
-  have hinit_sym : ∀ p : Fin (2 ^ m),
+    rwa [hm_eq, Nat.mul_add_div_of_lt _ (by omega), mod_mul_add (by omega), ite_eq_left p.isLt,
+      ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hc, mod_mul_add hc] at h
+  have hsym (p : Fin (2 ^ m)) :
       σ (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 1)) = false ∧
       σ (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 2)) = false ∧
-      (n ≤ p.val →
-        σ (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 3)) = false ∧
-        σ (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 4)) = false) := fun p =>
-    ⟨by simpa only [beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] using hc14 p 0 (by omega),
-     by simpa only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, ↓reduceIte,
-       unitCl_eval_iff] using hc14 p 1 (by omega),
-     fun hnp =>
-       ⟨by simpa only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, hnp, ↓reduceIte,
-         unitCl_eval_iff] using hc14 p 2 (by omega),
-        by simpa only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, hnp, ↓reduceIte,
-          unitCl_eval_iff] using hc14 p 3 (by omega)⟩⟩
-  have hread_sym : ∀ t : Fin (2 ^ m),
-      σ (tbl.varIdx n (2 ^ m + t.val) 8 k 0 (2 * (m + 1) + 1)) =
-        (optBoolBits (e.symm (trIdx t)).inSym).1 ∧
-      σ (tbl.varIdx n (2 ^ m + t.val) 8 k 0 (2 * (m + 1) + 2)) =
-        (optBoolBits (e.symm (trIdx t)).inSym).2 ∧
-      σ (tbl.varIdx n (2 ^ m + t.val) 8 k 0 (2 * (m + 1) + 3)) =
-        (optBoolBits (e.symm (trIdx t)).inSym).1 ∧
-      σ (tbl.varIdx n (2 ^ m + t.val) 8 k 0 (2 * (m + 1) + 4)) =
-        (optBoolBits (e.symm (trIdx t)).inSym).2 := fun t => by
-    have heq4 : ∀ d < 4, σ (tbl.varIdx n (2 ^ m + t.val) 8 k 0 (2 * (m + 1) + (1 + d))) =
-        σ (tbl.varIdx n t.val 4 0 0 (if d % 2 = 0 then 3 else 4)) := fun d hd =>
-      (tbl.eqCl_eval_iff n σ _ _).1 fun off hoff => by
-        rcases (show d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 by omega) with rfl | rfl | rfl | rfl
-        · have h := hc14 t (4 + off) (by omega)
-          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-          extract_branch h
-          exact Nat.add_sub_cancel_left 4 off ▸ h
-        · have h := hc14 t (6 + off) (by omega)
-          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-          extract_branch h
-          exact Nat.add_sub_cancel_left 6 off ▸ h
-        · have h := hc14 t (8 + off) (by omega)
-          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-          extract_branch h
-          exact Nat.add_sub_cancel_left 8 off ▸ h
-        · have h := hc14 t (10 + off) (by omega)
-          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-          extract_branch h
-          exact Nat.add_sub_cancel_left 10 off ▸ h
-    exact ⟨(heq4 0 (by omega)).trans (hinSym t).1, (heq4 1 (by omega)).trans (hinSym t).2,
-      (heq4 2 (by omega)).trans (hinSym t).1, (heq4 3 (by omega)).trans (hinSym t).2⟩
+      (n ≤ p.val → σ (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 3)) = false ∧
+        σ (tbl.varIdx n p.val 8 k 0 (2 * (m + 1) + 4)) = false) ∧
+      σ (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 1)) = σ (tbl.varIdx n p.val 4 0 0 3) ∧
+      σ (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 2)) = σ (tbl.varIdx n p.val 4 0 0 4) ∧
+      σ (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 3)) = σ (tbl.varIdx n p.val 4 0 0 3) ∧
+      σ (tbl.varIdx n (2 ^ m + p.val) 8 k 0 (2 * (m + 1) + 4)) =
+        σ (tbl.varIdx n p.val 4 0 0 4) := by
+    have h := (blk4SymCl_eval_iff tbl n p.val σ).1 fun c hc => by
+      have h := hstep_cl p (5 * (m + 2) + c) (by omega)
+      dsimp only [blk4Cl] at h
+      rwa [hm_eq, Nat.mul_add_div_of_lt _ (by omega), mod_mul_add (by omega), ite_eq_left p.isLt,
+        ite_eq_right (by omega), Nat.add_sub_cancel_left] at h
+    dsimp only at h
+    rwa [hk_eq, hm_eq] at h
   refine ⟨?_, ?_, ?_⟩
-  · intro i hi
-    have hi' : i < 2 ^ (m + 1) := hi
+  · intro i (hi : i < 2 ^ (m + 1))
     by_cases hlt : i < 2 ^ m
-    · obtain ⟨_, hr1, hw_ge⟩ := hinit_sym ⟨i, hlt⟩
-      refine ⟨fun h => (Bool.false_ne_true (hr1.symm.trans h)).elim, fun h => ?_⟩
-      by_cases hpn : i < n
-      · exact (hinp i hpn).1
-      · exact (Bool.false_ne_true ((hw_ge (by change n ≤ i; omega)).2.symm.trans h)).elim
+    · obtain ⟨_, hr1, hge, -⟩ := hsym ⟨i, hlt⟩
+      refine ⟨fun h => Bool.noConfusion (hr1.symm.trans h),
+        fun h => if hpn : i < n then (hinp i hpn).1
+          else Bool.noConfusion ((hge (Nat.le_of_not_lt hpn)).2.symm.trans h)⟩
     · let t : Fin (2 ^ m) := ⟨i - 2 ^ m, by omega⟩
-      have hi_eq : 2 ^ m + t.val = i := by
-        dsimp only [t]
-        omega
-      obtain ⟨hr0, hr1, hw0, hw1⟩ := hread_sym t
-      rw [hi_eq] at hr0 hr1 hw0 hw1
-      exact ⟨fun h => by rw [hr0]; exact optBoolBits_valid _ (hr1 ▸ h),
-        fun h => by rw [hw0]; exact optBoolBits_valid _ (hw1 ▸ h)⟩
-  · intro p
-    have hp_lt : p.val < 2 ^ m := p.isLt
-    obtain ⟨hr0, hr1, hw_ge⟩ := hinit_sym p
-    have htime0 : bitsNat (m + 1) (fun b => σ (tbl.varIdx n p.val 8 k 0 b)) = 0 := by
-      refine (bitsNat_congr fun b hb => ?_).trans (bitsNat_testBit (Nat.two_pow_pos (m + 1)))
-      have h := hbc p b 0 (by omega) (by omega)
-      simp only [beq_self_eq_true, hb, ↓reduceIte, unitCl_eval_iff] at h
-      rw [h]
-      exact (Nat.zero_testBit b).symm
+      have hi_eq : 2 ^ m + t.val = i := Nat.add_sub_of_le (Nat.le_of_not_lt hlt)
+      obtain ⟨_, _, _, hr0, hr1, hw0, hw1⟩ := hsym t
+      rw [hi_eq, (hinSym t).1] at hr0 hw0
+      rw [hi_eq, (hinSym t).2] at hr1 hw1
+      exact ⟨fun h => hr0.symm ▸ optBoolBits_valid _ (hr1 ▸ h),
+        fun h => hw0.symm ▸ optBoolBits_valid _ (hw1 ▸ h)⟩
+  · intro (p : Fin (2 ^ m))
+    have hp := p.isLt
+    obtain ⟨hr0, hr1, hge, -⟩ := hsym p
+    have htime0 : bitsNat (m + 1) (fun b => σ (tbl.varIdx n p.val 8 k 0 b)) = 0 :=
+      (bitsNat_congr fun b hb => by
+        have h := hbc p b 0 (by omega) (by omega)
+        simp only [blk4BitCl, hk_eq, hm_eq, beq_self_eq_true, hb, ↓reduceIte, unitCl_eval_iff] at h
+        rw [h, Nat.zero_testBit]).trans (bitsNat_testBit (Nat.two_pow_pos (m + 1)))
     have hpos_val : bitsNat (m + 2) (fun b => σ (tbl.varIdx n p.val 8 k 0 (m + 1 + b))) =
-        if p.val < n then p.val + 1 else 2 ^ (m + 1) + p.val := by
-      have hlt : (if p.val < n then p.val + 1 else 2 ^ (m + 1) + p.val) < 2 ^ (m + 2) := by
-        split_ifs <;> omega
-      refine (bitsNat_congr fun b hb => ?_).trans (bitsNat_testBit hlt)
-      simpa only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, ↓reduceIte,
-        unitCl_eval_iff] using hbc p b 1 hb (by omega)
-    by_cases hpn : p.val < n
-    · rw [dite_eq_left hpn]
-      obtain ⟨hw0, hw1⟩ := hinp p.val hpn
-      ext
-      · exact hpos_val.trans (ite_eq_left hpn)
-      · exact htime0
-      · dsimp only [decodeTapeRec]
-        rw [hr0, hr1]
-        rfl
-      · dsimp only [decodeTapeRec]
-        rw [hw0, hw1]
-        cases x[p.val] <;> rfl
-    · rw [dite_eq_right hpn]
-      obtain ⟨hw0, hw1⟩ := hw_ge (by omega)
-      ext
-      · exact hpos_val.trans (ite_eq_right hpn)
-      · exact htime0
-      · dsimp only [decodeTapeRec]
-        rw [hr0, hr1]
-        rfl
-      · dsimp only [decodeTapeRec]
-        rw [hw0, hw1]
-        rfl
-  · intro t
-    have ht : t.val < 2 ^ m := t.isLt
-    obtain ⟨hr0, hr1, hw0, hw1⟩ := hread_sym t
-    ext
-    · dsimp only [decodeTapeRec]
-      have h1 : (inPos t).val < n + 2 := (inPos t).isLt
-      refine (bitsNat_congr fun b hb => ?_).trans
+        if p.val < n then p.val + 1 else 2 ^ (m + 1) + p.val :=
+      (bitsNat_congr fun b hb => by
+        simpa only [blk4BitCl, hk_eq, hm_eq, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
+          ↓reduceIte, unitCl_eval_iff] using hbc p b 1 hb (by omega)).trans
+        (bitsNat_testBit (by split_ifs <;> omega))
+    split_ifs with hpn
+    · exact TapeRec.ext (Fin.ext (hpos_val.trans (ite_eq_left hpn))) (Fin.ext htime0)
+        (congrArg₂ decodeOptBoolBits hr0 hr1)
+        ((congrArg₂ decodeOptBoolBits (hinp p.val hpn).1 (hinp p.val hpn).2).trans
+          (by cases x[p.val] <;> rfl))
+    · exact TapeRec.ext (Fin.ext (hpos_val.trans (ite_eq_right hpn))) (Fin.ext htime0)
+        (congrArg₂ decodeOptBoolBits hr0 hr1)
+        (congrArg₂ decodeOptBoolBits (hge (Nat.le_of_not_lt hpn)).1 (hge (Nat.le_of_not_lt hpn)).2)
+  · intro (t : Fin (2 ^ m))
+    obtain ⟨_, _, _, hr0, hr1, hw0, hw1⟩ := hsym t
+    refine TapeRec.ext (Fin.ext ?_) (Fin.ext ?_)
+      ((congrArg₂ decodeOptBoolBits (hr0.trans (hinSym t).1) (hr1.trans (hinSym t).2)).trans
+        (decodeOptBoolBits_optBoolBits _))
+      ((congrArg₂ decodeOptBoolBits (hw0.trans (hinSym t).1) (hw1.trans (hinSym t).2)).trans
+        (decodeOptBoolBits_optBoolBits _))
+    · have h1 : (inPos t).val < n + 2 := (inPos t).isLt
+      refine (bitsNat_congr fun b (hb : b < m + 2) => ?_).trans
         (bitsNat_testBit (by omega : (inPos t).val < 2 ^ (m + 2)))
-      have hb' : b < m + 2 := hb
       by_cases hbl : b < m + 1
       · rw [← hinPos_bit t b hbl]
-        exact (tbl.eqCl_eval_iff n σ _ _).1 fun off hoff => by
-          have h := hbc t b (3 + off) hb' (by omega)
-          simp only [beq_iff_eq, hbl, ↓reduceIte] at h
+        exact (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => by
+          have h := hbc t b (3 + o) hb (by omega)
+          simp only [blk4BitCl, hk_eq, hm_eq, beq_iff_eq, hbl, ↓reduceIte] at h
           extract_branch h
       · have hbe : b = m + 1 := by omega
         subst hbe
         have h := hbc t (m + 1) 2 (by omega) (by omega)
-        simp only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true, lt_irrefl, ↓reduceIte,
-          unitCl_eval_iff] at h
-        rw [h]
-        exact (Nat.testBit_lt_two_pow (by omega)).symm
-    · dsimp only [decodeTapeRec]
-      refine (bitsNat_congr fun b hb => ?_).trans
-        (bitsNat_testBit (by omega : t.val + 1 < 2 ^ (m + 1)))
-      have hb' : b < m + 1 := hb
-      simpa only [Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
-        hb', ↓reduceIte, unitCl_eval_iff] using hbc t b 2 (by omega) (by omega)
-    · dsimp only [decodeTapeRec]
-      rw [hr0, hr1, decodeOptBoolBits_optBoolBits]
-    · dsimp only [decodeTapeRec]
-      rw [hw0, hw1, decodeOptBoolBits_optBoolBits]
+        simp only [blk4BitCl, hk_eq, hm_eq, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
+          lt_irrefl, ↓reduceIte, unitCl_eval_iff] at h
+        exact h.trans (Nat.testBit_lt_two_pow (show (inPos t).val < 2 ^ (m + 1) by omega)).symm
+    · exact (bitsNat_congr fun b (hb : b < m + 1) => by
+        simpa only [blk4BitCl, hk_eq, hm_eq, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
+          hb, ↓reduceIte, unitCl_eval_iff] using hbc t b 2 (by omega) (by omega)).trans
+        (bitsNat_testBit (lt_of_lt_of_le (Nat.add_lt_add_right t.isLt 1) (by omega)))
 
 /-- Soundness: any satisfying assignment of `(ofNTM ...).formula x` yields a valid
 `BitonicTraceWitness`. -/
