@@ -19,18 +19,17 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.NonsingularMatrix
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 
 /-!
 # Normal-form reductions for prime-modulus LWE
@@ -49,7 +48,9 @@ Both `reduceNormalDecision` and `reduceNormalSearch` are certified as uniform st
 (`isPPTOn_reduceNormalDecision`, `isPPT_reduceNormalDecision`, `isPPTOn_reduceNormalSearch`,
 `isPPT_reduceNormalSearch`) by realizing `gaussInv?` via polynomial-time Gauss–Jordan elimination
 over `ZMod q` with modular inversion via Fermat's little theorem (`powMod q x (q - 2)`), for any
-unary polynomial-time dimension schedules `n, m` and binary polynomial-time prime modulus `q`.
+unary polynomial-time dimension schedules `n, m` and binary polynomial-time prime modulus `q`. In
+the asymptotic normal-form theorems, `n κ` and `m κ` are inferred directly from the framed matrix
+word, so only binary polynomial-time computability of `q` is needed.
 
 ## Main definitions
 
@@ -73,10 +74,34 @@ unary polynomial-time dimension schedules `n, m` and binary polynomial-time prim
 * `Cslib.Crypto.PrimeLWE.decisionNormalForm`: concrete finite bound on error-secret decision-LWE
   advantage by `reduceNormalDecision`'s uniform-secret advantage plus the singularity probability.
 * `Cslib.Crypto.PrimeLWE.searchNormalForm`: the corresponding concrete bound for search LWE.
-* `Cslib.Crypto.PrimeLWE.decisionNormalForm_of_primeDecisionLWE`: asymptotic normal-form decision
-  LWE from uniform-secret `PrimeDecisionLWE`.
-* `Cslib.Crypto.PrimeLWE.searchNormalForm_of_primeSearchLWE`: asymptotic normal-form search-LWE
-  step after `[Peikert2016]` §4.2.1 under the novel assumption `PrimeSearchLWE`.
+* `Cslib.Crypto.PrimeLWE.decisionNormalForm_of_primeDecisionLWE`: unregistered asymptotic step
+  toward normal-form decision LWE after `[Peikert2016]` §4.2.1 under standard `PrimeDecisionLWE`.
+* `Cslib.Crypto.PrimeLWE.searchNormalForm_of_primeSearchLWE`: unregistered asymptotic step toward
+  normal-form search LWE after `[Peikert2016]` §4.2.1 under the novel assumption `PrimeSearchLWE`.
+
+## Source-to-Lean mapping and deviations
+
+* [C. Peikert, *A Decade of Lattice Cryptography*][Peikert2016] (February 17, 2016 author PDF),
+  Section 4.2.1, unnumbered "Normal form" paragraph (printed p. 23). Both
+  `decisionNormalForm_of_primeDecisionLWE` and `searchNormalForm_of_primeSearchLWE` are framed as
+  unregistered asymptotic steps (no `CslibFrontierResults/` registration is claimed):
+  1. **Prime modulus vs. general integer `q`:** Peikert §4.2.1 states the transformation over an
+     arbitrary modulus `q` (drawing until an invertible `n × n` block over `ℤ_q` is found), whereas
+     here `q κ` is restricted to primes (`Fact (Nat.Prime (q κ))`) computable in binary polynomial
+     time (`ComputableInPolyTime q encUnary encNat`).
+  2. **Fixed `n κ + m κ` batch and factor-`4` abort loss vs. oracle sampling:** Peikert's oracle
+     reduction draws `O(n)` samples in expectation until `n` linearly independent rows form an
+     invertible block `A₁`, preserving advantage exactly; here a single fixed batch of `n κ + m κ`
+     samples is transformed and singular `A₁` aborts, giving exact multiplicative factor
+     `1 - δ ≥ 1 / 4` (uniform across all `n κ` and prime `q κ`).
+  3. **Arbitrary noise law and uniform-secret / negligible-success assumptions:** No discrete
+     Gaussian or sub-Gaussian restriction is placed on `noise κ`;
+     `decisionNormalForm_of_primeDecisionLWE` rests on fixed-sample uniform-secret
+     `PrimeDecisionLWE`, and `searchNormalForm_of_primeSearchLWE` rests on the novel uniform-secret
+     negligible-success assumption `PrimeSearchLWE`.
+  4. **Uniform classical strict PPT on framed binary encodings:** Adversaries are uniform classical
+     strict PPT `ProbComp` machines (`IsPPT encBool` / `IsPPT encBits`) operating on `encMatrix`
+     framed binary words, rather than oracle-access machines over `ℤ_q^n × ℤ_q` or `ℤ_q^n × 𝕋`.
 
 ## References
 
@@ -600,25 +625,9 @@ private theorem computableInPolyTime_encodeNatVec {α : Type} {input : α ↪ Li
       (fun a => (xs a).map Int.ofNat)
       input (encList encIntBin)).encoding_comp
 
-private theorem natCast_modSub {q : ℕ} (hq : 0 < q) (a b : ℕ) :
-    (((a + (q - b % q)) % q : ℕ) : ZMod q) = (a : ZMod q) - (b : ZMod q) := by
-  have hb : b % q ≤ q := (Nat.mod_lt b hq).le
-  rw [ZMod.natCast_mod, eq_sub_iff_add_eq]
-  calc (((a + (q - b % q) : ℕ) : ZMod q) + (b : ZMod q))
-      = (a : ZMod q) + ((q - b % q : ℕ) : ZMod q) + ((b % q : ℕ) : ZMod q) := by
-          rw [Nat.cast_add, ZMod.natCast_mod]
-    _ = (a : ZMod q) + ((q - b % q + b % q : ℕ) : ZMod q) := by rw [Nat.cast_add, add_assoc]
-    _ = (a : ZMod q) := by rw [Nat.sub_add_cancel hb, ZMod.natCast_self, add_zero]
-
 private theorem intCast_emod_toNat_zmod {q : ℕ} (hq : 0 < q) (z : ℤ) :
     (((z % (q : ℤ)).toNat : ℕ) : ZMod q) = (z : ZMod q) := by
-  have h0 : 0 ≤ z % (q : ℤ) := Int.emod_nonneg z (by omega)
-  have hto : ((z % (q : ℤ)).toNat : ℤ) = z % (q : ℤ) := Int.toNat_of_nonneg h0
-  rw [← Int.cast_natCast, hto]
-  have hdiv : (q : ℤ) * (z / (q : ℤ)) + z % (q : ℤ) = z := Int.mul_ediv_add_emod z (q : ℤ)
-  have hc := congrArg (Int.cast : ℤ → ZMod q) hdiv
-  simpa only [Int.cast_add, Int.cast_mul, Int.cast_natCast, ZMod.natCast_self, zero_mul,
-    zero_add] using hc
+  rw [← Int.cast_natCast, Int.toNat_of_nonneg (Int.emod_nonneg z (by omega)), ZMod.intCast_mod]
 
 private theorem decodeZModRows_getD_cast {n m q : ℕ} (hq : 0 < q) (word : List Bool)
     (i : Fin n) (j : Fin m) :
@@ -1108,7 +1117,8 @@ private theorem gaussElimRows_entry {M : List (List ℕ)} {j p : Fin n}
         simp [hipv, Equiv.swap_apply_of_ne_of_ne hij hip]
     simp only [hij, hijv, ↓reduceIte, hsrc]
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hc, Option.map_some,
-      Option.getD_some, natCast_modSub hqp, Nat.cast_mul, hscaled]
+      Option.getD_some, ← Nat.add_sub_assoc (Nat.mod_lt _ hqp).le,
+      ZMod.natCast_add_sub_mod_eq_sub, Nat.cast_mul, hscaled]
     rfl
 
 private theorem gaussPivots_headD_spec {M : List (List ℕ)} {k : ℕ} (hk : k < n)
@@ -1303,6 +1313,21 @@ private def recoverNormalSearchWord (n q : ℕ) (word guessWord : List Bool) : L
   let invRows := (gaussInvRows n q (extractTopARows n AbRows)).2
   encodeNatVec (recoverSecretRows n q invRows AbRows guessWord)
 
+private theorem computableInPolyTime_gaussInvTop {α : Type} {input : α ↪ List Bool}
+    {n q : α → ℕ} {word : α → List Bool}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hq : ComputableInPolyTime q input encNat)
+    (hword : ComputableInPolyTime word input encBits) :
+    ComputableInPolyTime
+      (fun a => gaussInvRows (n a) (q a) (extractTopARows (n a) (decodeZModRows (q a) (word a))))
+      input (encProd encBool (encList (encList encNat))) := by
+  have _ := computableInPolyTime_decodeZModRows hq hword
+  have htop : ComputableInPolyTime
+      (fun a => extractTopARows (n a) (decodeZModRows (q a) (word a)))
+      input (encList (encList encNat)) := by
+    polytime [extractTopARows]
+  exact computableInPolyTime_gaussInvRows.comp ((hn.prod hq).prod htop)
+
 private theorem computableInPolyTime_prepareNormalWord {α : Type} {input : α ↪ List Bool}
     {n m q : α → ℕ} {word : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
@@ -1312,18 +1337,8 @@ private theorem computableInPolyTime_prepareNormalWord {α : Type} {input : α �
     ComputableInPolyTime (fun a => prepareNormalWord (n a) (m a) (q a) (word a))
       input (encProd encBool encBits) := by
   have _ := ComputableInPolyTime.binary_sum
-  have _ := computableInPolyTime_gaussInvRows
-  have hab : ComputableInPolyTime (fun a => decodeZModRows (q a) (word a))
-      input (encList (encList encNat)) :=
-    computableInPolyTime_decodeZModRows hq hword
-  have htop : ComputableInPolyTime
-      (fun a => extractTopARows (n a) (decodeZModRows (q a) (word a)))
-      input (encList (encList encNat)) := by
-    polytime [extractTopARows]
-  have hres : ComputableInPolyTime
-      (fun a => gaussInvRows (n a) (q a) (extractTopARows (n a) (decodeZModRows (q a) (word a))))
-      input (encProd encBool (encList (encList encNat))) :=
-    computableInPolyTime_gaussInvRows.comp ((hn.prod hq).prod htop)
+  have _ := computableInPolyTime_decodeZModRows hq hword
+  have _ := computableInPolyTime_gaussInvTop hn hq hword
   have hrowA : ComputableInPolyTime
       (fun p : (α × ℕ) × List ℕ =>
         let a := p.1.1
@@ -1376,20 +1391,9 @@ private theorem computableInPolyTime_recoverNormalSearchWord {α : Type} {input 
     ComputableInPolyTime (fun a => recoverNormalSearchWord (n a) (q a) (word a) (guessWord a))
       input encBits := by
   have _ := ComputableInPolyTime.binary_sum
-  have hab : ComputableInPolyTime (fun a => decodeZModRows (q a) (word a))
-      input (encList (encList encNat)) :=
-    computableInPolyTime_decodeZModRows hq hword
-  have htop : ComputableInPolyTime
-      (fun a => extractTopARows (n a) (decodeZModRows (q a) (word a)))
-      input (encList (encList encNat)) := by
-    polytime [extractTopARows]
-  have hres : ComputableInPolyTime
-      (fun a => gaussInvRows (n a) (q a) (extractTopARows (n a) (decodeZModRows (q a) (word a))))
-      input (encProd encBool (encList (encList encNat))) :=
-    computableInPolyTime_gaussInvRows.comp ((hn.prod hq).prod htop)
-  have he1 : ComputableInPolyTime (fun a => decodeZModVecRows (q a) (guessWord a))
-      input (encList encNat) :=
-    computableInPolyTime_decodeZModVecRows hq hguess
+  have _ := computableInPolyTime_decodeZModRows hq hword
+  have _ := computableInPolyTime_gaussInvTop hn hq hword
+  have _ := computableInPolyTime_decodeZModVecRows hq hguess
   have hsec : ComputableInPolyTime
       (fun a => recoverSecretRows (n a) (q a)
         (gaussInvRows (n a) (q a) (extractTopARows (n a) (decodeZModRows (q a) (word a)))).2
@@ -1430,12 +1434,8 @@ private theorem transformAugRows_eq_encMatrix {n m q : ℕ} [Fact (Nat.Prime q)]
           (((decodeZModRows q word).getD (n + i.val) []).getD (r + 1) 0 *
             (invRows.getD r []).getD j.val 0) % q).sum % q) % q : ℕ) : ZMod q) =
           (-(bottomBlock A * inv)) i j := by
-      have hneg := natCast_modSub hqp 0
-        (((List.range n).map fun r =>
-          (((decodeZModRows q word).getD (n + i.val) []).getD (r + 1) 0 *
-            (invRows.getD r []).getD j.val 0) % q).sum)
-      simp only [zero_add, Nat.cast_zero, zero_sub] at hneg
-      rw [hneg, List.sum_map_range, Nat.cast_sum, Matrix.neg_apply, Matrix.mul_apply]
+      rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg, List.sum_map_range, Nat.cast_sum,
+        Matrix.neg_apply, Matrix.mul_apply]
       congr 1
       refine Finset.sum_congr rfl fun r _ => ?_
       rw [ZMod.natCast_mod, Nat.cast_mul, hinv r j]
@@ -1487,7 +1487,8 @@ private theorem recoverSecretRows_eq_encZModVec {n m q : ℕ} [Fact (Nat.Prime q
       Matrix.mulVec, dotProduct, Pi.sub_apply]
     rw [List.sum_map_range, Nat.cast_sum]
     refine Finset.sum_congr rfl fun j _ => ?_
-    rw [ZMod.natCast_mod, Nat.cast_mul, natCast_modSub hqp]
+    rw [ZMod.natCast_mod, Nat.cast_mul, ← Nat.add_sub_assoc (Nat.mod_lt _ hqp).le,
+      ZMod.natCast_add_sub_mod_eq_sub]
     have hi : (((invRows.getD i.val []).getD j.val 0 : ℕ) : ZMod q) = inv i j := hinv i j
     have hb1 : (((decodeZModRows q word).getD j.val []).getD 0 0 : ZMod q) =
         topVec (fun r => decodeMatrix (n + m) (n + 1) q word r 0) j := by
@@ -1632,69 +1633,62 @@ theorem isPPT_reduceNormalSearch {n m q : ℕ → ℕ} [∀ κ, Fact (Nat.Prime 
   isPPTOn_reduceNormalSearch (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) hadversary
 
-/-! ### Nonsingularity lower bound and asymptotic normal-form theorems -/
+/-! ### Dimension inference, nonsingularity lower bound, and asymptotic normal-form steps -/
 
-private theorem toReal_nonsingular_prob (n q : ℕ) [Fact (Nat.Prime q)] :
-    1 - ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure
-        {A | A.det = 0}).toReal =
-      ∏ k ∈ Finset.range n, (1 - ((q : ℝ)⁻¹) ^ (k + 1)) := by
-  have hq_pos : 0 < q := (Fact.out : Nat.Prime q).pos
-  have hqR_pos : (0 : ℝ) < q := by exact_mod_cast hq_pos
-  have hqR_ne : (q : ℝ) ≠ 0 := hqR_pos.ne'
-  set M := PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))
-  have hcompl : 1 - (M.toOuterMeasure {A | A.det = 0}).toReal =
-      (M.toOuterMeasure {A | A.det ≠ 0}).toReal := by
-    have h := PMF.toOuterMeasure_toReal_add_compl M {A | A.det = 0}
-    change (M.toOuterMeasure {A | A.det = 0}).toReal +
-      (M.toOuterMeasure {A | A.det ≠ 0}).toReal = 1 at h
-    linarith
-  rw [hcompl, Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  let eGL : {A : Matrix (Fin n) (Fin n) (ZMod q) // A.det ≠ 0} ≃ GL (Fin n) (ZMod q) :=
-    { toFun := fun A => ((Matrix.isUnit_iff_isUnit_det A.val).mpr
-        (isUnit_iff_ne_zero.mpr A.property)).unit
-      invFun := fun g => ⟨g.val, ((Matrix.isUnit_iff_isUnit_det g.val).mp g.isUnit).ne_zero⟩
-      left_inv := fun _ => Subtype.ext rfl
-      right_inv := fun _ => Units.ext rfl }
-  have hcard : ({A : Matrix (Fin n) (Fin n) (ZMod q) | A ∈ ({A | A.det ≠ 0} : Set _)} :
-      Finset _).card = ∏ i : Fin n, (q ^ n - q ^ (i : ℕ)) := by
-    have hsub : ({A : Matrix (Fin n) (Fin n) (ZMod q) | A ∈ ({A | A.det ≠ 0} : Set _)} :
-        Finset _).card = Fintype.card {A : Matrix (Fin n) (Fin n) (ZMod q) // A.det ≠ 0} := by
-      rw [Fintype.card_subtype]; rfl
-    rw [hsub, Fintype.card_congr eGL, ← Nat.card_eq_fintype_card, Matrix.card_GL_field, ZMod.card]
-  have hnum : (({A : Matrix (Fin n) (Fin n) (ZMod q) | A ∈ ({A | A.det ≠ 0} : Set _)} :
-      Finset _).card : ℝ) = ∏ i : Fin n, ((q : ℝ) ^ n - (q : ℝ) ^ (i : ℕ)) := by
-    rw [hcard, Nat.cast_prod]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    rw [Nat.cast_sub (Nat.pow_le_pow_right hq_pos i.isLt.le), Nat.cast_pow, Nat.cast_pow]
-  have hden : (Fintype.card (Matrix (Fin n) (Fin n) (ZMod q)) : ℝ) =
-      ∏ _i : Fin n, (q : ℝ) ^ n := by
-    have hc : Fintype.card (Matrix (Fin n) (Fin n) (ZMod q)) = q ^ (n * n) := by
-      rw [← Nat.card_eq_fintype_card, Matrix.card_matrix, Nat.card_eq_fintype_card,
-        Nat.card_eq_fintype_card, ZMod.card, Fintype.card_fin]
-    rw [hc, Nat.cast_pow, pow_mul, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  rw [hnum, hden, ← Finset.prod_div_distrib]
-  have hterm : (∏ i : Fin n, ((q : ℝ) ^ n - (q : ℝ) ^ (i : ℕ)) / (q : ℝ) ^ n) =
-      ∏ i : Fin n, (1 - ((q : ℝ)⁻¹) ^ (n - (i : ℕ))) := by
-    refine Finset.prod_congr rfl fun i _ => ?_
-    have hsplit : n - (i : ℕ) + (i : ℕ) = n := Nat.sub_add_cancel i.isLt.le
-    rw [sub_div, div_self (pow_ne_zero n hqR_ne), inv_pow, div_eq_mul_inv]
-    congr 1
-    calc (q : ℝ) ^ (i : ℕ) * ((q : ℝ) ^ n)⁻¹
-        = (q : ℝ) ^ (i : ℕ) * ((q : ℝ) ^ (n - (i : ℕ) + (i : ℕ)))⁻¹ := by rw [hsplit]
-      _ = (q : ℝ) ^ (i : ℕ) * ((q : ℝ) ^ (n - (i : ℕ)) * (q : ℝ) ^ (i : ℕ))⁻¹ := by rw [pow_add]
-      _ = ((q : ℝ) ^ (n - (i : ℕ)))⁻¹ := by
-          rw [mul_inv, mul_comm ((q : ℝ) ^ (n - (i : ℕ)))⁻¹, ← mul_assoc,
-            mul_inv_cancel₀ (pow_ne_zero _ hqR_ne), one_mul]
-  rw [hterm]
-  calc (∏ i : Fin n, (1 - ((q : ℝ)⁻¹) ^ (n - (i : ℕ))))
-      = ∏ i : Fin n, (1 - ((q : ℝ)⁻¹) ^ (((Fin.revPerm i : Fin n) : ℕ) + 1)) := by
-          refine Finset.prod_congr rfl fun i _ => ?_
-          congr 2
-          simp only [Fin.revPerm_apply, Fin.val_rev]; omega
-    _ = ∏ i : Fin n, (1 - ((q : ℝ)⁻¹) ^ ((i : ℕ) + 1)) :=
-          Equiv.prod_comp (Fin.revPerm (n := n)) fun i : Fin n => 1 - ((q : ℝ)⁻¹) ^ ((i : ℕ) + 1)
-    _ = ∏ k ∈ Finset.range n, (1 - ((q : ℝ)⁻¹) ^ (k + 1)) :=
-          Fin.prod_univ_eq_prod_range (fun k => 1 - ((q : ℝ)⁻¹) ^ (k + 1)) n
+/-- Secret dimension inferred from a framed `encMatrix (n + m) (n + 1) q` word: the first row has
+`n + 1` entries when `n + m > 0`, and when `n + m = 0` both `n` and `0 - 1` equal `0`. -/
+private def inferredDim (word : List Bool) : ℕ :=
+  (frames ((frames word).headD [])).length - 1
+
+/-- Sample count inferred from a framed `encMatrix (n + m) (n + 1) q` word. -/
+private def inferredSamples (word : List Bool) : ℕ :=
+  (frames word).length - inferredDim word
+
+private theorem computableInPolyTime_inferredDim :
+    ComputableInPolyTime inferredDim encBits encUnary := by
+  polytime [inferredDim]
+
+private theorem computableInPolyTime_inferredSamples :
+    ComputableInPolyTime inferredSamples encBits encUnary := by
+  have _ := computableInPolyTime_inferredDim
+  polytime [inferredSamples]
+
+private theorem frames_encMatrix {r c q : ℕ} (M : Matrix (Fin r) (Fin c) (ZMod q)) :
+    frames (encMatrix r c q M) =
+      (List.ofFn fun i : Fin r => List.ofFn fun j : Fin c => M i j).map (encList (encZMod q)) :=
+  frames_encList (encList (encZMod q)) _
+
+private theorem inferredDim_encMatrix {n m q : ℕ}
+    (Ab : Matrix (Fin (n + m)) (Fin (n + 1)) (ZMod q)) :
+    inferredDim (encMatrix (n + m) (n + 1) q Ab) = n := by
+  rw [inferredDim, frames_encMatrix]
+  cases h : ((List.ofFn fun i : Fin (n + m) =>
+      List.ofFn fun j : Fin (n + 1) => Ab i j).map (encList (encZMod q))) with
+  | nil =>
+    have h0 : n + m = 0 := by
+      have hlen := congrArg List.length h
+      simp only [List.length_map, List.length_ofFn, List.length_nil] at hlen
+      exact hlen
+    have hn0 : n = 0 := by omega
+    subst hn0
+    simp
+  | cons r rs =>
+    have hpos : 0 < n + m := by
+      have hlen := congrArg List.length h
+      simp only [List.length_map, List.length_ofFn, List.length_cons] at hlen
+      omega
+    have hr : r = encList (encZMod q) (List.ofFn fun j : Fin (n + 1) => Ab ⟨0, hpos⟩ j) := by
+      have h0 := congrArg (fun l => l[0]?) h
+      simp only [List.getElem?_cons_zero, List.getElem?_map, List.getElem?_ofFn, hpos, ↓reduceDIte,
+        Option.map_some, Option.some.injEq] at h0
+      exact h0.symm
+    rw [List.headD_cons, hr, frames_encList, List.length_map, List.length_ofFn, Nat.add_sub_cancel]
+
+private theorem inferredSamples_encMatrix {n m q : ℕ}
+    (Ab : Matrix (Fin (n + m)) (Fin (n + 1)) (ZMod q)) :
+    inferredSamples (encMatrix (n + m) (n + 1) q Ab) = m := by
+  rw [inferredSamples, inferredDim_encMatrix, frames_encMatrix, List.length_map, List.length_ofFn]
+  omega
 
 /-- For every dimension `n` and prime modulus `q`, a uniform `n × n` matrix over `ZMod q` is
 invertible with probability at least `1 / 4`. -/
@@ -1702,57 +1696,59 @@ private theorem quarter_le_one_sub_singularProb (n q : ℕ) [Fact (Nat.Prime q)]
     (1 / 4 : ℝ) ≤
       1 - ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure
         {A | A.det = 0}).toReal := by
-  rw [toReal_nonsingular_prob]
-  rcases n with _ | r
-  · norm_num
-  · rw [Finset.prod_range_succ']
-    set p : ℝ := (q : ℝ)⁻¹
-    have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast (Fact.out : Nat.Prime q).two_le
-    have hp0 : 0 ≤ p := inv_nonneg.mpr (by linarith)
-    have hp_half : p ≤ 1 / 2 := by
-      rw [one_div]; exact inv_anti₀ (by norm_num) hq2
-    have h1p : 1 / 2 ≤ 1 - p := by linarith
-    have htail_sub : 1 - ∏ k ∈ Finset.range r, (1 - p ^ (k + 2)) ≤ 1 / 2 := by
-      have hu := (Finset.range r).one_sub_prod_le_sum_one_sub (b := fun k => 1 - p ^ (k + 2))
-        (fun k _ => sub_nonneg.2 (pow_le_one₀ hp0 (by linarith)))
-        (fun k _ => sub_le_self _ (pow_nonneg hp0 _))
-      simp only [sub_sub_cancel] at hu
-      have hgeom : (1 - p) * ∑ k ∈ Finset.range r, p ^ k ≤ 1 := by
-        rw [mul_comm, geom_sum_mul_neg]
-        linarith [pow_nonneg hp0 r]
-      have hsum : ∑ k ∈ Finset.range r, p ^ (k + 2) = p ^ 2 * ∑ k ∈ Finset.range r, p ^ k := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun k _ => by ring
-      have hp2 : p ^ 2 ≤ 1 / 4 := by nlinarith
-      have hS0 : 0 ≤ ∑ k ∈ Finset.range r, p ^ k := Finset.sum_nonneg fun k _ => pow_nonneg hp0 k
-      have hS2 : ∑ k ∈ Finset.range r, p ^ k ≤ 2 := by nlinarith
-      nlinarith
-    nlinarith
+  have hset : ({A : Matrix (Fin n) (Fin n) (ZMod q) | A.det = 0} : Set _) =
+      {A | ¬ IsUnit A.det} := by
+    ext A; simp [isUnit_iff_ne_zero]
+  rw [hset]
+  exact Probability.PMF.quarter_le_one_sub_singularMatrixProb (ZMod q) n
 
-/-- **Normal-form decision LWE** ([Peikert2016], §4.2.1, p. 23, February 17, 2016 author PDF):
-when `n` and `m` are computable in unary polynomial time and the prime modulus schedule `q` is
-computable in binary polynomial time, uniform-secret `PrimeDecisionLWE` on `n κ + m κ` samples
-implies computational indistinguishability of error-secret (`realEnsembleErrorSecret`) and uniform
-samples on `m κ` samples against every uniform strict PPT distinguisher.
+/-- Step toward normal-form decision LWE (`[Peikert2016]`, §4.2.1, p. 23, February 17, 2016 author
+PDF; unregistered in `CslibFrontierResults/`): when the prime modulus schedule `q` is computable in
+binary polynomial time, uniform-secret `PrimeDecisionLWE` on `n κ + m κ` samples implies
+computational indistinguishability of error-secret (`realEnsembleErrorSecret`) and uniform samples
+on `m κ` samples against every uniform strict PPT distinguisher.
 
-The reduction `reduceNormalDecision` inverts the top `n κ × n κ` block over `ZMod (q κ)` via
-polynomial-time Gauss–Jordan elimination (`isPPT_reduceNormalDecision`), succeeding with
-probability at least `1 / 4` for every dimension `n κ` and prime `q κ`, so any distinguisher's
-error-secret advantage is at most four times the reduction's uniform-secret advantage. -/
+The reduction reads `n κ` and `m κ` directly from the framed `encMatrix` input (`inferredDim`,
+`inferredSamples`) and invokes `reduceNormalDecision` (`isPPTOn_reduceNormalDecision`), succeeding
+with probability at least `1 / 4` for every dimension `n κ` and prime `q κ`. Deviations from
+`[Peikert2016]` §4.2.1: (1) prime modulus `q κ` computable in binary polynomial time rather than
+arbitrary modulus `q`; (2) fixed `n κ + m κ` batch with abort and constant factor-`4` loss rather
+than oracle sampling until `n` independent rows are obtained; (3) arbitrary `noise κ` under
+fixed-sample uniform-secret `PrimeDecisionLWE`; and (4) uniform classical strict PPT distinguishers
+on `encMatrix`-framed binary words. -/
 theorem decisionNormalForm_of_primeDecisionLWE (n m q : ℕ → ℕ)
     [∀ κ, Fact (Nat.Prime (q κ))]
     (noise : (κ : ℕ) → PMF (ZMod (q κ)))
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hdec : PrimeDecisionLWE n (fun κ => n κ + m κ) q noise) :
     ComputationallyIndistinguishable (realEnsembleErrorSecret n m q noise)
       (uniformEnsemble n m q) := by
   intro adversary hadversary
   let red : Distinguisher := fun κ word =>
-    reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ) word
-  have hred : IsPPT encBool red := isPPT_reduceNormalDecision hn hm hq hadversary
+    reduceNormalDecision (n := inferredDim word) (m := inferredSamples word) (q := q κ)
+      (adversary κ) word
+  have hred : IsPPT encBool red :=
+    isPPTOn_reduceNormalDecision
+      (ComputableInPolyTime.fst encUnary encBits)
+      (computableInPolyTime_inferredDim.comp (ComputableInPolyTime.snd encUnary encBits))
+      (computableInPolyTime_inferredSamples.comp (ComputableInPolyTime.snd encUnary encBits))
+      (hq.comp (ComputableInPolyTime.fst encUnary encBits))
+      (ComputableInPolyTime.snd encUnary encBits) hadversary
   refine negligible_of_le ((hdec red hred).const_mul 4) fun κ => ?_
+  have hcongr (D : PMF (Matrix (Fin (n κ + m κ)) (Fin (n κ + 1)) (ZMod (q κ)))) :
+      distinguishingGame (D.map (encMatrix (n κ + m κ) (n κ + 1) (q κ))) (red κ) =
+        distinguishingGame (D.map (encMatrix (n κ + m κ) (n κ + 1) (q κ)))
+          (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) := by
+    simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def,
+      red, inferredDim_encMatrix, inferredSamples_encMatrix]
+  have hRred : distinguishingGame (realEnsemble n (fun κ => n κ + m κ) q noise κ) (red κ) =
+      distinguishingGame (realEnsemble n (fun κ => n κ + m κ) q noise κ)
+        (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) :=
+    hcongr _
+  have hUred : distinguishingGame (uniformEnsemble n (fun κ => n κ + m κ) q κ) (red κ) =
+      distinguishingGame (uniformEnsemble n (fun κ => n κ + m κ) q κ)
+        (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) :=
+    hcongr _
   have hR := toReal_distinguishingGame_reduceNormalDecision (n := n κ) (m := m κ)
     (noise κ) (adversary κ)
   have hU := toReal_distinguishingGame_reduceNormalDecision (n := n κ) (m := m κ)
@@ -1765,14 +1761,17 @@ theorem decisionNormalForm_of_primeDecisionLWE (n m q : ℕ → ℕ)
       4 * Game.advantage
         (distinguishingGame (realEnsemble n (fun κ => n κ + m κ) q noise κ) (red κ))
         (distinguishingGame (uniformEnsemble n (fun κ => n κ + m κ) q κ) (red κ)) := by
+    rw [hRred, hUred]
     change |(distinguishingGame (realEnsembleErrorSecret (fun _ => n κ) (fun _ => m κ)
           (fun _ => q κ) (fun _ => noise κ) 0) (adversary κ) true).toReal -
         (distinguishingGame (uniformEnsemble (fun _ => n κ) (fun _ => m κ)
           (fun _ => q κ) 0) (adversary κ) true).toReal| ≤
       4 * |(distinguishingGame (realEnsemble (fun _ => n κ) (fun _ => n κ + m κ)
-          (fun _ => q κ) (fun _ => noise κ) 0) (red κ) true).toReal -
+          (fun _ => q κ) (fun _ => noise κ) 0)
+          (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) true).toReal -
         (distinguishingGame (uniformEnsemble (fun _ => n κ) (fun _ => n κ + m κ)
-          (fun _ => q κ) 0) (red κ) true).toReal|
+          (fun _ => q κ) 0)
+          (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) true).toReal|
     rw [hR, hU, ← mul_sub, abs_mul,
       abs_of_nonneg (a := 1 - ((PMF.uniformOfFintype (Matrix (Fin (n κ)) (Fin (n κ))
         (ZMod (q κ)))).toOuterMeasure {A | A.det = 0}).toReal) (by linarith)]
@@ -1782,19 +1781,17 @@ theorem decisionNormalForm_of_primeDecisionLWE (n m q : ℕ → ℕ)
         (fun _ => q κ) 0) (adversary κ) true).toReal)]
   exact_mod_cast hreal
 
-/-- Normal-form search-LWE step after `[Peikert2016]` §4.2.1 (p. 23, February 17, 2016 author PDF),
-under the novel uniform-secret negligible-success assumption `PrimeSearchLWE` (no
-`CslibFrontierResults/` registration is claimed).
+/-- Step toward normal-form search LWE (`[Peikert2016]`, §4.2.1, p. 23, February 17, 2016 author
+PDF; unregistered in `CslibFrontierResults/`), under the novel uniform-secret negligible-success
+assumption `PrimeSearchLWE`.
 
-When `n` and `m` are computable in unary polynomial time and the prime modulus schedule `q` is
-computable in binary polynomial time, uniform-secret `PrimeSearchLWE` on `n κ + m κ` samples
-implies that every uniform strict PPT solver has negligible success probability in the
-error-secret search game `searchGameErrorSecret` on `m κ` samples. -/
+When the prime modulus schedule `q` is computable in binary polynomial time, uniform-secret
+`PrimeSearchLWE` on `n κ + m κ` samples implies that every uniform strict PPT solver has
+negligible success probability in the error-secret search game `searchGameErrorSecret` on `m κ`
+samples, inferring `n κ` and `m κ` directly from the framed `encMatrix` input. -/
 theorem searchNormalForm_of_primeSearchLWE (n m q : ℕ → ℕ)
     [∀ κ, Fact (Nat.Prime (q κ))]
     (noise : (κ : ℕ) → PMF (ZMod (q κ)))
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hsearch : PrimeSearchLWE n (fun κ => n κ + m κ) q noise) :
     ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
@@ -1804,9 +1801,21 @@ theorem searchNormalForm_of_primeSearchLWE (n m q : ℕ → ℕ)
             (searchGameErrorSecret (n κ) (m κ) (q κ) (noise κ) (adversary κ)) := by
   intro adversary hadversary
   let red : ℕ → List Bool → ProbComp (List Bool) := fun κ word =>
-    reduceNormalSearch (n := n κ) (m := m κ) (q := q κ) (adversary κ) word
-  have hred : IsPPT encBits red := isPPT_reduceNormalSearch hn hm hq hadversary
+    reduceNormalSearch (n := inferredDim word) (m := inferredSamples word) (q := q κ)
+      (adversary κ) word
+  have hred : IsPPT encBits red :=
+    isPPTOn_reduceNormalSearch
+      (ComputableInPolyTime.fst encUnary encBits)
+      (computableInPolyTime_inferredDim.comp (ComputableInPolyTime.snd encUnary encBits))
+      (computableInPolyTime_inferredSamples.comp (ComputableInPolyTime.snd encUnary encBits))
+      (hq.comp (ComputableInPolyTime.fst encUnary encBits))
+      (ComputableInPolyTime.snd encUnary encBits) hadversary
   refine negligible_of_le ((hsearch red hred).const_mul 4) fun κ => ?_
+  have hcongr :
+      searchGame (n κ) (n κ + m κ) (q κ) (noise κ) (red κ) =
+        searchGame (n κ) (n κ + m κ) (q κ) (noise κ)
+          (reduceNormalSearch (n := n κ) (m := m κ) (q := q κ) (adversary κ)) := by
+    simp only [searchGame, red, inferredDim_encMatrix, inferredSamples_encMatrix]
   have hS := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
     (le_searchGame_reduceNormalSearch (n := n κ) (m := m κ) (noise κ) (adversary κ))
   rw [toReal_bind_ite_apply_true] at hS
@@ -1815,6 +1824,7 @@ theorem searchNormalForm_of_primeSearchLWE (n m q : ℕ → ℕ)
         (searchGameErrorSecret (n κ) (m κ) (q κ) (noise κ) (adversary κ)) : ℝ) ≤
       4 * Game.succProbability
         (searchGame (n κ) (n κ + m κ) (q κ) (noise κ) (red κ)) := by
+    rw [hcongr]
     simp only [Game.coe_succProbability]
     nlinarith [ENNReal.toReal_nonneg (a := searchGameErrorSecret (n κ) (m κ) (q κ)
       (noise κ) (adversary κ) true)]
@@ -1839,7 +1849,7 @@ private example :
       (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2)) :=
   decisionNormalForm_of_primeDecisionLWE (fun _ => 1) (fun _ => 1) (fun _ => 2)
     (fun _ => PMF.uniformOfFintype (ZMod 2))
-    (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
+    (ComputableInPolyTime.const 2)
     (by
       intro D _
       have heq (κ : ℕ) :

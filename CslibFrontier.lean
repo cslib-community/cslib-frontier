@@ -2489,6 +2489,7 @@ public import CslibFrontier.Computability.PolyTime.Plurality
 public import CslibFrontier.Crypto.Computational.MerkleTree.Prog
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.Duelling
+public import CslibFrontier.Probability.PMF.NonsingularMatrix
 public import CslibFrontier.Foundations.NumberTheory.Primality.RabinMonier
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Malleability
 public import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoDepth
