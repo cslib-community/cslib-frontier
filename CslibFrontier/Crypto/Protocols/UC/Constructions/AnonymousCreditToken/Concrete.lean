@@ -428,17 +428,18 @@ private theorem NonSpendNetFieldEq.of_query_pure {n : ℕ} {sP : VOLEACTState n}
   supp_cases hy
   exact hf _
 
-private theorem NonSpendNetFieldEq.with_state {n : ℕ} {sP : VOLEACTState n} {a ci cs} :
-    NonSpendNetFieldEq sP { sP with anon := a, clientIssues := ci, clientSpends := cs } :=
-  ⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩
-
 private theorem voleACTOnNet_other_preserves_fields {cfg : VOLEACTConfig} {n : ℕ}
     (q : ACTNetQ n) (hq1 : q ≠ .issuerPollSpend)
     (hq2 : ∀ sid, q ≠ .issuerFinishVerifySpend sid)
     {sP : VOLEACTState n} {y : ACTNetR n × VOLEACTState n}
     (hy : y ∈ OracleComp.support ((voleACTOnNet cfg q).run sP)) :
     NonSpendNetFieldEq sP y.2 := by
-  have hp : NonSpendNetFieldEq sP sP := .with_state
+  have hp : NonSpendNetFieldEq sP sP := ⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  have hs : ∀ {a ci ii cs sa wl sl}, NonSpendNetFieldEq sP
+      { sP with
+        anon := a, clientIssues := ci, issuerIssues := ii, clientSpends := cs,
+        seenAnonHandles := sa, wallets := wl, spentLedger := sl } :=
+    ⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩
   have hq {q'} {f : Option NIZKOutput → ACTNetR n × VOLEACTState n}
       (hf : ∀ o, NonSpendNetFieldEq sP (f o).2) {z} :=
     @NonSpendNetFieldEq.of_query_pure n sP q' f hf z
@@ -449,7 +450,7 @@ private theorem voleACTOnNet_other_preserves_fields {cfg : VOLEACTConfig} {n : �
     | exact False.elim (hq1 rfl) | exact False.elim (hq2 _ rfl) | exact php hp hy
   case anon =>
     supp_cases hy
-    exact .with_state
+    exact hs
   case setCorruptPK =>
     supp_cases hy
     split_ifs with hg <;> [exact ⟨rfl, rfl, rfl, rfl, fun h0 => absurd hg.1 h0⟩; exact hp]
@@ -458,7 +459,8 @@ private theorem voleACTOnNet_other_preserves_fields {cfg : VOLEACTConfig} {n : �
     cases sP.clientIssues[reqId]? <;> (try dsimp only) <;> try exact php hp
     cases ‹ClientIssueEntry n›
     cases ‹ClientIssuePhase› <;> dsimp only <;> try exact php hp
-    exact hq fun o => by cases o <;> (try cases ‹NIZKOutput›) <;> exact .with_state
+    exact hq fun o => by
+      cases o <;> (try cases ‹NIZKOutput›) <;> first | exact hp | exact hs
   case deliverIssueReq reqId =>
     split_ifs at hy
     · exact php hp hy
@@ -466,38 +468,40 @@ private theorem voleACTOnNet_other_preserves_fields {cfg : VOLEACTConfig} {n : �
       cases sP.clientIssues[reqId]? <;> (try dsimp only) <;> try exact php hp
       cases ‹ClientIssueEntry n›
       cases ‹ClientIssuePhase› <;> dsimp only <;> try exact php hp
-      exact hq fun o => by cases o <;> (try cases ‹NIZKOutput›) <;> exact .with_state
+      exact hq fun o => by
+        cases o <;> (try cases ‹NIZKOutput›) <;> first | exact hp | exact hs
   case corruptIssueReq =>
     split_ifs at hy <;> supp_cases hy <;> (try cases ‹Option NIZKOutput›) <;>
-      (try cases ‹NIZKOutput›) <;> exact .with_state
+      (try cases ‹NIZKOutput›) <;> first | exact hp | exact hs
   case issuerFinishVerifyIssue idx =>
     revert hy
     cases sP.issuerIssues[idx]? <;> dsimp only <;> try exact php hp
     cases ‹IssuerIssueEntry n›
     cases ‹IssuerIssuePhase› <;> dsimp only <;> try exact php hp
     exact hq fun o => by
-      cases o <;> (try cases ‹NIZKOutput›) <;> (try cases ‹Bool›) <;> exact .with_state
+      cases o <;> (try cases ‹NIZKOutput›) <;> (try cases ‹Bool›) <;> first | exact hp | exact hs
   case deliverIssueReply reqId issuerIdx _ =>
     supp_cases hy
     rcases sP.clientIssues[reqId]? with _ | ⟨_, _ | _ | _⟩ <;> dsimp only <;> try exact hp
-    all_goals split_ifs <;> try first | exact settleClientIssue_fields | exact .with_state
+    all_goals split_ifs <;> try first | exact settleClientIssue_fields | exact hp
     rcases sP.issuerIssues[issuerIdx]? with _ | ⟨_ | _, _, _, _, _, _ | _ | _⟩ <;>
-      dsimp only <;> (try split_ifs) <;> first | exact settleClientIssue_fields | exact .with_state
+      dsimp only <;> (try split_ifs) <;> first
+      | exact settleClientIssue_fields | exact hp
   case clientSendSpend sid =>
     revert hy
     cases sP.clientSpends[sid]? <;> (try dsimp only) <;> try exact php hp
     cases ‹ClientSpendEntry n›
     cases ‹ClientSpendPhase› <;> dsimp only <;> try exact php hp
     exact NonSpendNetFieldEq.of_query_pure fun o => by
-      cases o <;> (try cases ‹NIZKOutput›) <;> dsimp only <;> try exact .with_state
+      cases o <;> (try cases ‹NIZKOutput›) <;> dsimp only <;> try exact hp
       cases (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) _ _ sP.anon).1 <;>
-        (try cases ‹AnonOutput›) <;> exact .with_state
+        (try cases ‹AnonOutput›) <;> exact hs
   case clientFinishSpend sid =>
     supp_cases hy
     rcases sP.clientSpends[sid]? with _ | ⟨_, _ | _ | _⟩ <;> dsimp only <;> try exact hp
     cases (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) _ _ sP.anon).1 <;>
       (try cases ‹AnonOutput›) <;> dsimp only <;> first
-      | exact settleClientSpend_fields | exact .with_state
+      | exact settleClientSpend_fields | exact hs
 
 private theorem voleACTOnNet_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ}
     {C : Finset (Fin (n + 1))} (qAct : ACTNetQ n)
@@ -554,8 +558,8 @@ private theorem voleACTOnNet_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ
               let dec := spendReqWireDecoder.decode payload
               let ev : NIZKVerifyEntry n := ⟨0, .pending (encActNIZKStmt
                 (sP.ck, .spend ⟨pk, dec.ctx, dec.nf, dec.debit, dec.changeCom⟩)) dec.proof⟩
-              exact ⟨hsecP ▸ (decide_eq_true_eq.mp hdom).2.1,
-                hsecP ▸ (decide_eq_true_eq.mp hdom).2.2, ⟨ev, by simp [ev, dec], rfl, rfl⟩⟩
+              rcases decide_eq_true_eq.mp hdom with ⟨_, hreq, hrep⟩
+              exact ⟨hsecP ▸ hreq, hsecP ▸ hrep, ⟨ev, by simp [ev, dec], rfl, rfl⟩⟩
           · exact of_eq hfin hsecP rfl fun _ => ⟨pk, rfl, openSpendEntryOK_step_fnizk hV hok⟩
     · simp only [hcor, h0, ↓reduceIte] at hr
       exact of_pure hr hsecP hcor fun hc => absurd hc h0
