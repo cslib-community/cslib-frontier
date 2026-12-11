@@ -7,7 +7,10 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.FNPPSI
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.FNPPSI.Security
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
@@ -21,11 +24,17 @@ import Mathlib.Tactic.NormNum.Prime
   results apply. The response to `2` always decrypts to `2`, and the response to `3` decrypts into
   `X` with probability exactly `2 / 35`. Every run outputs a superset of `X ∩ Y = {2}`, and the
   output differs from `{2}` with probability at most `2 / 35 < 1`.
+* For the word-encoded client message (`CslibFrontier.Crypto.Protocols.FNPPSI.Security`), checked
+  boundary witnesses verify `fnpRootCoeffs` (including zero padding and the `N = 0` boundary),
+  `fnpValidClientSets` rejection of oversized sets and zero moduli, and non-vacuity of
+  `INDCPAOn (fnpValidClientSets (fun _ => 2))` on the constant modulus `N = 35` via an explicit
+  strict-PPT decrypting adversary with advantage `1`.
 -/
 
 set_option linter.privateModule false
 
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols.FNPPSI
+open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Crypto.Protocols.FNPPSI
+  Cslib.Probability Turing.MultiTapeTM
 
 private theorem coprime_totient_15 : Nat.Coprime 15 (Nat.totient 15) := by
   rw [show (15 : ℕ) = 3 * 5 from rfl, Nat.totient_mul (by norm_num),
@@ -116,3 +125,92 @@ example :
         ({1, 2} : Finset (ZMod 35))).card = 1 := by decide
     rw [hS, card_35]
     norm_num
+
+/-! ### Word-encoded client message: boundary and non-vacuity witnesses -/
+
+/-- Boundary checks on `fnpRootCoeffs` and `fnpValidClientSets`: `(T - 1)(T - 2) = 2 + 32T + T²`
+modulo `35`, shorter sets are zero-padded to length `nX + 1`, `N = 0` returns zeros, and
+oversized client sets or zero-modulus public keys are rejected. -/
+example :
+    fnpRootCoeffs 35 2 [1, 2] = [2, 32, 1] ∧
+    fnpRootCoeffs 35 2 [1] = [34, 1, 0] ∧
+    fnpRootCoeffs 0 2 [1, 2] = [0, 0, 0] ∧
+    fnpValidClientSets (fun _ => 2) 0 (encNat 35) [1, 2] [3] = true ∧
+    fnpValidClientSets (fun _ => 2) 0 (encNat 35) [1, 2, 3] [1] = false ∧
+    fnpValidClientSets (fun _ => 2) 0 (encNat 0) [1] [2] = false := by
+  decide
+
+private def sk35 : List Bool :=
+  encProd encNat encNat (35, 24)
+
+/-- Explicit strict-PPT adversary breaking `fnpWordClientMsg (fun _ => 2)` at the fixed modulus
+`N = 35` by decrypting the constant-term ciphertext with the hardcoded secret key `sk35`. -/
+private noncomputable def breakFNP35 : AdversaryOf (List ℕ) where
+  choose _ _ := pure (([1], [2]), [])
+  guess _ _ ct :=
+    pure (decide (Paillier.decrypt sk35 (((Decoder.list Decoder.bits).decode ct).headD []) =
+      encNat 33))
+
+private theorem isPPT_breakFNP35 : breakFNP35.IsPPT (encList encNat) := by
+  have harg : ComputableInPolyTime
+      (fun x : ℕ × List Bool × List Bool =>
+        (sk35, ((Decoder.list Decoder.bits).decode x.2.2).headD []))
+      encGuessInput (encProd encBits encBits) := by
+    realize_ppt
+  have hdec : ComputableInPolyTime
+      (fun x : ℕ × List Bool × List Bool =>
+        Paillier.decrypt sk35 (((Decoder.list Decoder.bits).decode x.2.2).headD []))
+      encGuessInput encBits := by
+    simpa only [Function.comp_def] using Paillier.computableInPolyTime_decrypt.comp harg
+  constructor
+  · realize_ppt [breakFNP35]
+  · realize_ppt [breakFNP35]
+
+/-- Non-vacuity of `INDCPAOn (fnpValidClientSets (fun _ => 2))`: with a fixed modulus `N = 35`,
+`breakFNP35` distinguishes `[1]` from `[2]` with advantage `1` at every security parameter. -/
+example :
+    ∃ d : BalancedModulus.Desc,
+      ¬ INDCPAOn (fnpValidClientSets (fun _ => 2)) (encList encNat)
+          (Paillier.keyGen fun _ => pure d) (fnpWordClientMsg fun _ => 2) := by
+  let desc35 : BalancedModulus.Desc :=
+    ⟨(5, 7), Nat.prime_five, by norm_num, by decide, by decide, by decide, rfl⟩
+  refine ⟨desc35, fun hsec => ?_⟩
+  have hneg := hsec breakFNP35 isPPT_breakFNP35
+  have hmod35 : desc35.modulus = 35 := rfl
+  have htot35 : desc35.totient = 24 := rfl
+  have hof35 : ofBits (encNat 35) = 35 := rfl
+  have hkeys (n : ℕ) : (encNat 35, sk35) ∈
+      (ProbComp.eval (Paillier.keyGen (fun _ => pure desc35) n)).support := by
+    simp [Paillier.keyGen, sk35, hmod35, htot35]
+  have hbit (n : ℕ) (b : Bool) :
+      ProbComp.eval (gameOn (fnpValidClientSets fun _ => 2)
+        (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 2) breakFNP35 b n) =
+        PMF.pure b := by
+    have hv : fnpValidClientSets (fun _ => 2) n (encNat 35) [1] [2] = true := by
+      simp only [fnpValidClientSets, hof35]
+      decide
+    simp only [gameOn, Paillier.keyGen, breakFNP35, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk, hmod35, hv, ↓reduceIte]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
+    have hdec := decrypt_fnpWordClientMsg (hkeys n) (if b then [2] else [1]) hct
+    cases hlist : (Decoder.list Decoder.bits).decode ct with
+    | nil =>
+      have := congrArg List.length hdec
+      simp [hlist] at this
+    | cons c cs =>
+      rw [hlist, hof35, List.map_cons] at hdec
+      cases b
+      · have h34 : Paillier.decrypt sk35 c = encNat 34 := by
+          simpa [show fnpRootCoeffs 35 2 [1] = [34, 1, 0] by decide] using
+            congrArg (·.headD []) hdec
+        simp [h34]
+      · have h33 : Paillier.decrypt sk35 c = encNat 33 := by
+          simpa [show fnpRootCoeffs 35 2 [2] = [33, 1, 0] by decide] using
+            congrArg (·.headD []) hdec
+        simp [h33]
+  have hadv : (fun n => Encryption.advantage (gameOn (fnpValidClientSets fun _ => 2)
+      (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 2) breakFNP35) n) =
+      fun _ => 1 := funext fun n => by
+    simp [Encryption.advantage, Game.advantage, hbit, Game.succProbability]
+  rw [hadv] at hneg
+  exact not_negligible_const one_ne_zero hneg
