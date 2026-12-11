@@ -5806,7 +5806,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.EdgeToEdge
 public import CslibFrontier.DataStructure.StateTransition.Amortized
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
-public import CslibFrontier.Computability.Distributed.PartialSynchrony.Impossibility
 public import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 public import CslibFrontier.Crypto.Protocols.UC.PushExecution

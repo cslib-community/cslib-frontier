@@ -9,28 +9,25 @@ module
 
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.ByzantineProtocol
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.OmissionSafety
-public import CslibFrontier.Computability.Distributed.RoundRobin
 import CslibFrontier.Computability.Distributed.PartialSynchrony.ByzantineSafety
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
-# Post-GST Bounded Termination Under Partial Synchrony
+# Single-Honest-View Termination Under Partial Synchrony
 
-Post-stabilization termination of `byzQuorumProtocol` (`3 * t < Fintype.card P`, within
-`gst + 6 * (t + 2)` rounds) and `omissionQuorumProtocol` (`2 * t < Fintype.card P`, within
-`gst + 3 * (t + 2)` rounds) under the shared round-robin `Cslib.Distributed.rotatingCoordinator`
+Single-honest-view termination of `byzQuorumProtocol` (`3 * t < Fintype.card P`, within 6 subrounds)
+and `omissionQuorumProtocol` (`2 * t < Fintype.card P`, within 3 subrounds)
 ([Dwork, Lynch and Stockmeyer, §§3.2.1, 3.2.3][DworkLynchStockmeyer1988]).
+Lifting to post-`GST` bounded termination under `Cslib.Distributed.rotatingCoordinator`, tight
+resiliency lower bounds, and sharp solvability characterizations live in
+`CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness`.
 
 ## Main results
 
-* `Cslib.Distributed.PartialSynchrony.byzQuorum_terminates_in_honest_view`,
-  `Cslib.Distributed.PartialSynchrony.byzQuorum_terminates_after_gst`,
-  `Cslib.Distributed.PartialSynchrony.solvesByzantinePartialSync_byzQuorumProtocol`: post-`GST`
-  bounded termination and full consensus correctness of `byzQuorumProtocol` for `3 * t < |P|`.
-* `Cslib.Distributed.PartialSynchrony.omission_terminates_in_honest_view`,
-  `Cslib.Distributed.PartialSynchrony.omission_terminates_after_gst`,
-  `Cslib.Distributed.PartialSynchrony.solvesOmissionPartialSync_omissionQuorumProtocol`: post-`GST`
-  bounded termination and full consensus correctness of `omissionQuorumProtocol` for `2 * t < |P|`.
+* `Cslib.Distributed.PartialSynchrony.byzQuorum_terminates_in_honest_view`: single-honest-view
+  termination of `byzQuorumProtocol` for `3 * t < |P|`.
+* `Cslib.Distributed.PartialSynchrony.omission_terminates_in_honest_view`: single-honest-view
+  termination of `omissionQuorumProtocol` for `2 * t < |P|`.
 
 ## References
 
@@ -44,7 +41,7 @@ namespace Cslib.Distributed.PartialSynchrony
 
 open Finset
 
-/-! ### Shared post-GST quorum and rotating-coordinator termination helpers -/
+/-! ### Shared quorum helpers for single-honest-view termination -/
 
 private theorem card_sub_le_filter_of_compl {P : Type*} [Fintype P]
     {F : Finset P} {t : ℕ} (hF : F.card ≤ t) {p : P → Prop} [DecidablePred p]
@@ -60,38 +57,7 @@ private theorem findQuorumVal_of_compl {P V : Type*} [Fintype P] [DecidableEq P]
     findQuorumVal procs (Fintype.card P - t) f = some v :=
   (findQuorumVal_eq_some_iff hprocs (by omega) f v).2 (card_sub_le_filter_of_compl hF h)
 
-/-- Lift single-honest-view termination of a `k`-subround irrevocable protocol under
-`rotatingCoordinator` to uniform post-`GST` termination by round `gst + k * (t + 2)`. -/
-private theorem terminates_after_gst_of_honest_view {P V : Type*} [Fintype P] [DecidableEq P]
-    {procs : List P} (hprocs : ∀ p : P, p ∈ procs) (fallback : P)
-    {F : Finset P} {t k : ℕ} (hk : 0 < k) (hF : F.card ≤ t) (ht : t < Fintype.card P)
-    {deliver : ℕ → P → P → Bool} {gst : ℕ} (hgst : IsGST deliver F gst)
-    {dec : ℕ → P → Option V}
-    (hirrev : ∀ {r₁ r₂ : ℕ}, r₁ ≤ r₂ → ∀ i val, dec r₁ i = some val → dec r₂ i = some val)
-    (hview : ∀ vStar, rotatingCoordinator procs fallback vStar ∉ F →
-      (∀ r, k * vStar ≤ r → r < k * (vStar + 1) → ∀ j ∉ F, ∀ i ∉ F, deliver r j i = true) →
-      ∀ i ∉ F, (dec (k * (vStar + 1)) i).isSome = true) :
-    ∀ i ∉ F, (dec (gst + k * (t + 2)) i).isSome = true := by
-  let v₀ := (gst + (k - 1)) / k
-  obtain ⟨vStar, hv₀_le, hvStar_le, hl⟩ :=
-    exists_rotatingCoordinator_notMem hprocs fallback hF ht v₀
-  have hgst_le_kv₀ : gst ≤ k * v₀ := by
-    have hlt : gst + (k - 1) < k * (v₀ + 1) := Nat.lt_mul_div_succ (gst + (k - 1)) hk
-    have hmul : k * (v₀ + 1) = k * v₀ + k := Nat.mul_succ k v₀
-    omega
-  have hkv₀_le : k * v₀ ≤ gst + (k - 1) := Nat.mul_div_le (gst + (k - 1)) k
-  have hkvStar_ge : gst ≤ k * vStar := hgst_le_kv₀.trans (Nat.mul_le_mul_left k hv₀_le)
-  have hkvStar_le : k * (vStar + 1) ≤ gst + k * (t + 2) := by
-    have h1 : k * (vStar + 1) ≤ k * (v₀ + (t + 1)) := Nat.mul_le_mul_left k (by omega)
-    rw [Nat.mul_add k v₀] at h1
-    have h2 : k * (t + 2) = k * (t + 1) + k := Nat.mul_succ k (t + 1)
-    omega
-  have hdec := hview vStar hl fun r hr_ge _ j hj i hi => hgst r (hkvStar_ge.trans hr_ge) j hj i hi
-  intro i hi
-  obtain ⟨val, hval⟩ := Option.isSome_iff_exists.1 (hdec i hi)
-  exact Option.isSome_iff_exists.2 ⟨val, hirrev hkvStar_le i val hval⟩
-
-/-! ### Post-GST bounded termination of `byzQuorumProtocol` (`3 * t < Fintype.card P`) -/
+/-! ### Single-honest-view termination of `byzQuorumProtocol` (`3 * t < Fintype.card P`) -/
 
 section ByzLiveness
 
@@ -405,43 +371,9 @@ theorem byzQuorum_terminates_in_honest_view {F : Finset P}
   cases ((byzQuorumProtocol P V procs leader t).byzantineState
     F deliver adv x (6 * vStar + 5) i).decided <;> rfl
 
-/-- **Post-GST bounded termination (`byzQuorum_terminates_after_gst`):** under
-`rotatingCoordinator`, once `IsGST deliver F gst` holds with `3 * t < Fintype.card P` and
-`F.card ≤ t`, every correct process `i ∉ F` has decided by round `gst + 6 * (t + 2)` (`O(t)` rounds
-after `GST`, cf.
-[Dwork, Lynch and Stockmeyer, §3.2.3, Remark 1, p. 302][DworkLynchStockmeyer1988]). -/
-theorem byzQuorum_terminates_after_gst {F : Finset P}
-    (hprocs : ∀ p : P, p ∈ procs) (fallback : P)
-    (hn : 3 * t < Fintype.card P) (hF : F.card ≤ t)
-    {deliver : ℕ → P → P → Bool} {gst : ℕ} (hgst : IsGST deliver F gst)
-    (adv : ℕ → P → P → Option (ByzViewMsg V)) (x : P → V) :
-    ∀ i ∉ F,
-      ((byzQuorumProtocol P V procs (rotatingCoordinator procs fallback) t).byzantineDecision
-        F deliver adv x (gst + 6 * (t + 2)) i).isSome = true :=
-  terminates_after_gst_of_honest_view hprocs fallback (k := 6) (by omega) hF (by omega) hgst
-    (fun hr i val h => byzQuorum_irrevocable _ F deliver adv x hr i val h)
-    fun _ hl hsync => byzQuorum_terminates_in_honest_view _ hprocs hn hF (adv := adv) x hl hsync
-
-/-- `byzQuorumProtocol` with `rotatingCoordinator` solves unauthenticated Byzantine
-partial-synchrony consensus whenever `3 * t < Fintype.card P` (witnessing the existence half of
-[Dwork, Lynch and Stockmeyer, Theorem 3.3, p. 302][DworkLynchStockmeyer1988] in the §3.1 basic round
-model via a six-subround rotating-coordinator view-locking protocol). -/
-theorem solvesByzantinePartialSync_byzQuorumProtocol
-    (hprocs : ∀ p : P, p ∈ procs) (fallback : P) (hn : 3 * t < Fintype.card P) :
-    (byzQuorumProtocol P V procs (rotatingCoordinator procs fallback) t).SolvesByzantinePartialSync
-      t where
-  irrevocable F _ deliver adv x _ _ hr i _ val hdec :=
-    byzQuorum_irrevocable (rotatingCoordinator procs fallback) F deliver adv x hr i val hdec
-  agreement _ hF deliver adv x _ _ _ _ _ _ _ _ h₁ h₂ :=
-    byzQuorum_agreement (rotatingCoordinator procs fallback) hprocs hn hF deliver adv x h₁ h₂
-  validity _ hF deliver adv _ _ hv r i _ _ hw :=
-    byzQuorum_validity (rotatingCoordinator procs fallback) hprocs hn hF deliver adv hv r i hw
-  termination _ hF _ gst adv x hgst i hi :=
-    ⟨gst + 6 * (t + 2), byzQuorum_terminates_after_gst hprocs fallback hn hF hgst adv x i hi⟩
-
 end ByzLiveness
 
-/-! ### Post-GST bounded termination of `omissionQuorumProtocol` (`2 * t < Fintype.card P`) -/
+/-! ### Single-honest-view termination of `omissionQuorumProtocol` (`2 * t < Fintype.card P`) -/
 
 section OmissionLiveness
 
@@ -523,37 +455,6 @@ theorem omission_terminates_in_honest_view {F : Finset P}
       hack2 j hjF, extractAck]]
   cases ((omissionQuorumProtocol P V procs leader t).omissionState
     deliver x (3 * vStar + 2) i).decided <;> rfl
-
-/-- **Post-GST bounded omission termination (`omission_terminates_after_gst`):** under
-`rotatingCoordinator`, once `IsGST deliver F gst` holds with `2 * t < Fintype.card P` and
-`F.card ≤ t`, every correct process `i ∉ F` has decided by round `gst + 3 * (t + 2)`. -/
-theorem omission_terminates_after_gst {F : Finset P}
-    (hprocs : ∀ p : P, p ∈ procs) (fallback : P)
-    (hn : 2 * t < Fintype.card P) (hF : F.card ≤ t)
-    {deliver : ℕ → P → P → Bool} {gst : ℕ} (hgst : IsGST deliver F gst) (x : P → V) :
-    ∀ i ∉ F,
-      ((omissionQuorumProtocol P V procs (rotatingCoordinator procs fallback) t).omissionDecision
-        deliver x (gst + 3 * (t + 2)) i).isSome = true :=
-  terminates_after_gst_of_honest_view hprocs fallback (k := 3) (by omega) hF (by omega) hgst
-    (fun hr i val h => omission_irrevocable _ deliver x hr i val h)
-    fun _ hl hsync => omission_terminates_in_honest_view _ hprocs hn hF x hl hsync
-
-/-- `omissionQuorumProtocol` with `rotatingCoordinator` solves crash/omission partial-synchrony
-consensus whenever `2 * t < Fintype.card P` (witnessing the existence half of
-[Dwork, Lynch and Stockmeyer, Theorem 3.1, p. 297][DworkLynchStockmeyer1988] in the §3.1 basic round
-model via a three-subround rotating-coordinator view-locking protocol). -/
-theorem solvesOmissionPartialSync_omissionQuorumProtocol
-    (hprocs : ∀ p : P, p ∈ procs) (fallback : P) (hn : 2 * t < Fintype.card P) :
-    (omissionQuorumProtocol P V procs
-      (rotatingCoordinator procs fallback) t).SolvesOmissionPartialSync t where
-  irrevocable deliver x _ _ hr i val hdec :=
-    omission_irrevocable (rotatingCoordinator procs fallback) deliver x hr i val hdec
-  agreement _ _ deliver x _ _ _ _ _ _ _ _ h₁ h₂ :=
-    omission_agreement (rotatingCoordinator procs fallback) hprocs hn deliver x h₁ h₂
-  validity deliver _ _ hv r i _ hw :=
-    omission_validity (rotatingCoordinator procs fallback) hprocs hn deliver hv r i hw
-  termination _ hF _ gst x hgst i hi :=
-    ⟨gst + 3 * (t + 2), omission_terminates_after_gst hprocs fallback hn hF hgst x i hi⟩
 
 end OmissionLiveness
 
