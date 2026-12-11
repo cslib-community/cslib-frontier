@@ -73,8 +73,8 @@ register_result "aaronson-wigderson-algebrization-p-eq-np" where
       locator := "authors' copy of May 2008, pp. 23–24; Definitions 2.2 and 2.3, pp. 8–9" }
   ]
   theorems := [
-    Cslib.Complexity.exists_not_NPWithOracle_subset_PWithWordOracle_valueOracle,
-    Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle,
+    Cslib.Complexity.exists_not_NPWithOracle_subset_PWithFunctionOracle_valueOracle,
+    Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithFunctionOracle_valueOracle,
     Cslib.Complexity.exists_not_NPWithOracle_subset_PWithOracle_extension,
     Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithOracle_extension
   ]
@@ -91,7 +91,7 @@ register_result "aaronson-wigderson-algebrization-p-eq-np" where
     the number of variables polynomial in n and a field of order 2^(O(m)) has polynomial length. \
     The first two theorems follow from the last two, in which one request returns one bit of one \
     coefficient (E.language), because whole values are obtained from that language in polynomial \
-    time (ExtensionOracle.PWithWordOracle_valueOracle_subset, with the degree times the bit \
+    time (ExtensionOracle.PWithFunctionOracle_valueOracle_subset, with the degree times the bit \
     length of p requests for a value). A naming identifies each named field with GaloisField p \
     of its degree, so that there is one polynomial for each prime, degree and number of \
     variables (including zero variables, which the source omits). Words that code no bit \
@@ -118,7 +118,7 @@ register_result "aaronson-wigderson-algebrization-rp" where
     contained in P relative to E.language, in which one request returns one bit of a value. The \
     source's machines receive whole values (E.valueOracle): the separation holds for them too, \
     because polynomial time with whole values is contained in P relative to E.language \
-    (ExtensionOracle.PWithWordOracle_valueOracle_subset); no separate theorem is stated for \
+    (ExtensionOracle.PWithFunctionOracle_valueOracle_subset); no separate theorem is stated for \
     this. Fields, requests and replies are encoded as in the entry for Theorem 5.3. As in the \
     source, the proof is that of Theorem 5.3 with half the margin: at every length the oracle \
     has no word or at least half of all words. Polynomial clocks are diagonalized against in \
@@ -136,7 +136,7 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
       locator := "authors' copy of May 2008, p. 23; Definitions 2.2 and 2.3, pp. 8–9" }
   ]
   theorems := [
-    Cslib.Complexity.exists_NPWithWordOracle_valueOracle_subset_PWithOracle,
+    Cslib.Complexity.exists_NPWithFunctionOracle_valueOracle_subset_PWithOracle,
     Cslib.Complexity.exists_NPWithOracle_extension_subset_PWithOracle,
     Cslib.Complexity.NPWithOracle_language_multilinear_eq_PWithOracle,
     Cslib.Complexity.ExtensionOracle.language_multilinear_mem_PSPACE
@@ -147,7 +147,7 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     naming and every encoding of instances, NP relative to that language equals P relative to A. \
     Hence there are one oracle language A and one extension oracle E of A, of degree at most one \
     in each variable, such that under every naming NP relative to E.language, and also NP when \
-    each request receives the whole value at a point (NPWithWordOracle, E.valueOracle), is \
+    each request receives the whole value at a point (NPWithFunctionOracle, E.valueOracle), is \
     contained in P relative to A, for bit-string instances. The access to the extension is the \
     formalization choice of the entry for Theorem 5.3: a field is named by a prime p and a monic \
     irreducible polynomial over ZMod p, a naming identifies each named field with GaloisField p \
@@ -163,8 +163,8 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     7dfb7d45e of the authors' copy of May 2008 (https://www.scottaaronson.com/papers/alg.pdf, \
     SHA-256 2684e399): Definitions 2.1-2.3 (pp. 8-9), Section 5.1 with Theorems 5.1-5.3 and \
     the proof of 5.1 (pp. 23-24), and Sections 10.1 and 10.2 (pp. 42-44); opened \
-    ExtensionOracle, FieldNaming, ExtensionQueryData, PWithOracle, NPWithOracle, PWithWordOracle, \
-    NPWithWordOracle and PSPACEComplete, in \
+    ExtensionOracle, FieldNaming, ExtensionQueryData, PWithOracle, NPWithOracle, \
+    PWithFunctionOracle, NPWithFunctionOracle and PSPACEComplete, in \
     https://github.com/cslib-community/cslib-frontier/pull/11362#issuecomment-7457006102. The \
     journal version (ACM TOCT 1(1), 2009) and Babai, Fortnow and Lund (1991) were not read."
 
@@ -270,9 +270,10 @@ register_result "aaronson-wigderson-algebrization-bpp" where
     relative to the language of the multilinear extension of A, in which one request returns one \
     bit of a value (BPPWithOracle). The source's machines receive whole values (valueOracle): the \
     separation holds for them too, because a verifier with whole values is computable in \
-    polynomial time relative to the language (ExtensionOracle.PWithWordOracle_valueOracle_subset), \
-    and it gives NP outside P with that extension (PWithOracle_subset_BPPWithOracle); no separate \
-    theorems are stated for these. BPP relative to an oracle is a verifier computable in \
+    polynomial time relative to the language \
+    (ExtensionOracle.PWithFunctionOracle_valueOracle_subset), and it gives NP outside P with \
+    that extension (PWithOracle_subset_BPPWithOracle); no separate theorems are stated for \
+    these. BPP relative to an oracle is a verifier computable in \
     polynomial time with the oracle, reading a random string of polynomial length, correct on at \
     least two thirds of the strings. The separating language is the set of words 1^n such that \
     some u of length n has both 0u and 1u in A. Fields, requests and replies are encoded as in \

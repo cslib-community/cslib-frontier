@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
@@ -21,8 +20,8 @@ dictionary operations (`insertBodyProg`, `deletePrepProg`, `deleteFinishProg`):
 * `AllChainsValid`: global doubly-linked chain invariant across all `(b, m)` pairs;
 * `prependIfIndexedProg` and `unlinkIfIndexedProg`: conditional micro-chain updates when a logical
   slot index `j` is in the indexed prefix `j < effBucketCap n_max`;
-* `readTotalSlotsProg`: `O(1)` reader for `totalSlots` (`readBucketCountProg` for `bCount` lives in
-  `SuccinctProg.lean`);
+* `readTotalSlotsProg`: `O(1)` reader for `totalSlots` (`gmReadBucketCountProg` for `bCount` lives
+  in `SuccinctGmOps.lean`);
 * `copyLastPayloadProg`: `O(1)` payload copy from the last logical slot of bucket `b` to `phys_del`.
 
 ## Main definitions
@@ -539,21 +538,21 @@ theorem realizes_readTotalSlotsGen :
       (le_trans (h.2.multi_total_le (Nat.pos_of_ne_zero hc)) (le_max_left _ _))
 
 /-- Parameter-free `Memory.Prog` helper copying `(quotAt, valAt)` from the last logical slot
-`lastSlotOfGenProg (dp, (base, b))` of bucket `b = dictWriteIdx d` (`base = dictWriteBase d`) into
-`phys_del = dictWriteVal d`. -/
+`gmLastSlotOfProg ((dpToGmParams dp, base), b)` of bucket `b = dictWriteIdx d`
+(`base = dictWriteBase d`) into `phys_del = dictWriteVal d`. -/
 @[expose]
 def copyLastPayloadGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog Unit := do
   let base := dictWriteBase d
   let b := dictWriteIdx d
   let phys_del := dictWriteVal d
-  let phys_last ← lastSlotOfGenProg (d.1, (base, b))
+  let phys_last ← gmLastSlotOfProg ((dpToGmParams d.1, base), b)
   let q_last ← readQuotGenProg (d.1, (base, phys_last))
   let v_last ← readValGenProg (d.1, (base, phys_last))
   writeQuotGenProg (d.1, ((base, phys_del), q_last))
   writeValGenProg (d.1, ((base, phys_del), v_last))
 
 /-- `Memory.Prog` helper copying `(quotAt, valAt)` from the last logical slot
-`lastSlotOfProg (base, b)` of bucket `b = dictArgIdx d` (`base = dictArgBase d`) into
+`gmLastSlotOfProg` of bucket `b = dictArgIdx d` (`base = dictArgBase d`) into
 `phys_del = d.2`. -/
 @[expose]
 def copyLastPayloadProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
@@ -568,9 +567,9 @@ theorem memoryCost_copyLastPayloadProg_le (U V w n_max h_space : ℕ)
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (copyLastPayloadProg U V w n_max h_space d) s ≤ 20 := by
   simp only [copyLastPayloadProg, copyLastPayloadGenProg, succinct_param_simps,
-    lastSlotOfGenProg_mk, readQuotGenProg_mk, readValGenProg_mk,
-    writeQuotGenProg_mk, writeValGenProg_mk]
-  have := memoryCost_lastSlotOfProg_le U V w n_max h_space (d.1.1, d.1.2) s
+    readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
+  have := memoryCost_gmLastSlotOfProg_le
+    ((mkGmParams w n_max (offGM U V w n_max h_space), d.1.1), d.1.2) s
   prog_cost [memoryCost_readQuotProg, memoryCost_readValProg,
     memoryCost_writeQuotProg, memoryCost_writeValProg]
 
@@ -609,14 +608,16 @@ theorem realizes_copyLastPayloadGen :
       (WordEncoding.encode (α := Unit))
       CopyLastPayloadGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [copyLastPayloadGenPre_mk, CopyLastPayloadPre,
-    lastSlotOfGenPre_mk, lastSlotOfGenProg_mk] using
-    [realizes_lastSlotOfGen, realizes_readQuotGen, realizes_readValGen, realizes_writeQuotGen,
-      realizes_writeValGen]
-  · exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
+  realizeDictWith [copyLastPayloadGenPre_mk, CopyLastPayloadPre] using
+    [realizesBounded_gmLastSlotOf.toRealizes, realizes_readQuotGen, realizes_readValGen,
+      realizes_writeQuotGen, realizes_writeValGen]
+  · exact h.1.toGmEnv
+  · exact h.2.1
+  · exact h.2.2.1
+  · exact h.2.2.2.1
   · exact h.1
-  · rw [clientResult_lastSlotOfProg d.1 s h.2.1 h.2.2.1 h.2.2.2.1]
-    exact (slotOf_lt_and_injective h.2.1).1 d.1.2 h.2.2.1 _ (by have := h.2.2.2.1; omega)
+  · rw [clientResult_gmLastSlotOfProg s h.2.1 h.2.2.1 h.2.2.2.1]
+    exact (slotOf_lt_and_injective h.2.1).1 d.1.2 h.2.2.1 _ (Nat.sub_lt h.2.2.2.1 Nat.one_pos)
   · exact h.2.2.2.2
 
 /-- Pure state effect of `copyLastPayloadProg`. -/
@@ -655,10 +656,10 @@ theorem copyLastPayloadProg_effect {U V w n_max h_space base b phys_del : ℕ}
   have hs' : s' = (Memory.spec 0).clientState s₁
       (writeValProg U V w n_max h_space ((base, phys_del), v_last)) := by
     simp only [s', s₁, q_last, v_last, phys_last, gm, copyLastPayloadProg, copyLastPayloadGenProg,
-      lastSlotOfGenProg_mk, readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk,
+      succinct_param_simps, readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk,
       writeValGenProg_mk]
-    rw [StateTransitionSpec.clientState_bind, clientState_lastSlotOfProg,
-      clientResult_lastSlotOfProg (base, b) s hinv hb hbc,
+    rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s hinv hb hbc, gmSliceAt_dict_eq,
       StateTransitionSpec.clientState_bind, clientState_readQuotProg,
       clientResult_readQuotProg s hphys_last,
       StateTransitionSpec.clientState_bind, clientState_readValProg,
