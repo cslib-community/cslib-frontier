@@ -20248,6 +20248,21 @@ private theorem scoredOperandArithmetic_space :
     ordinal
   exact budget_comp_linear (g := readArithmetic) readArithmeticSpace arithmetic
 
+/-- A copy motion changes the source cursor inside the scored evaluator.
+The rounded word and catalytic memory remain live across both moves. -/
+private def scoredCopyMotion :
+    RowOutputStack.ValueOperand.CopyMotion (encMotionState encVertexMemory)
+      (encTerminalReply (ScoreStack.encReply K capacity) K) where
+  cursor := fun (_, x, _) => x
+  reply := fun ((word, _, memory), moved) =>
+    (.inl (.inr (.inl moved.1)), word, moved.2, memory)
+  cursor_space := (snd encNat (encPair encNat encVertexMemory)).fst'
+  reply_space := by
+    let live := fst (encMotionState encVertexMemory) encCopyMove
+    let moved := snd (encMotionState encVertexMemory) encCopyMove
+    exact budget_prod (budget_sumInl (budget_sumInr (budget_sumInl moved.fst')))
+      (budget_prod live.fst' (budget_prod moved.snd' live.snd'.snd'))
+
 /-- Enter single-port numeric children on the same evaluator as the score tours
 and paired motion. Every nested child replays the selected descriptor's row. -/
 noncomputable def scoredTerminalSharedWithOperands :=
@@ -20256,6 +20271,7 @@ noncomputable def scoredTerminalSharedWithOperands :=
     (readArithmetic ∘ Prod.snd ∘ Prod.snd ∘ Prod.fst ∘ Prod.snd ∘ Prod.fst ∘
       TerminalParameters.ordinary)
     (scoredOperandArithmetic_space e readArithmetic readArithmeticSpace)
+    (motion := some (scoredCopyMotion (K := K) (capacity := capacity)))
 
 end ScoredValueOperands
 

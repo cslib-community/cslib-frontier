@@ -480,13 +480,14 @@ example :
     let runs (D : Desc 3) := (sys D).body (((((q, none), none), [caller D]), 5), ())
     let outgoing (D : Desc 3) : Option (Unit ⊕ ℕ × ℕ) :=
       (runs D).1.elim (fun x => match x.2.1 with
-        | .inr (.inl false) => some (.inl ())
-        | .inr (.inl true) => none
+        | .inr (.inl (.inl false)) => some (.inl ())
+        | .inr (.inl (.inl true))
+        | .inr (.inl (.inr _)) => none
         | .inr (.inr address) => some (.inr (address.descriptor, address.ordinal))
         | .inl _ => none) (fun _ => none)
     let product := { D with kind := .product }
     let fallback := (sys product).body
-      (((((.inr (.inl false), none), none), [(q, none), caller product]), 5), ())
+      (((((.inr (.inl (.inl false)), none), none), [(q, none), caller product]), 5), ())
     let coefficient : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
       .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
     let ordinary := (sys D).body (((((coefficient, none), none), []), 5), ())
@@ -3503,25 +3504,41 @@ example :
     let expr : NumExpr RowOutputInput := .leaf .first
     let layout := RowOutputStack.ValueOperand.rowLayout expr 3
     let base := operandTestBase expr value
+    let motion : RowOutputStack.ValueOperand.CopyMotion encNat (OrdinalStack.encReply 3) :=
+      { cursor := id
+        reply := fun (_, moved) => (.inl moved.1, moved.2)
+        cursor_space := budget_id (.refl _)
+        reply_space :=
+          let moved := snd encNat encCopyMove
+          budget_prod (budget_sumInl moved.fst') moved.snd' }
     let host := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 2 32
-      id (budget_id (.refl _)) true
+      id (budget_id (.refl _)) true (some motion)
     let entry : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
-      .inr (.inl true)
+      .inr (.inl (.inl true))
     let ordinary : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
       .inl (.inl (.inr (.inr (operandRoute 9 true 7))))
-    let action : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
-      .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
+    let action := RowOutputStack.ValueOperand.copyAction (Q := RowOutputStack.Request expr 3)
+    let decode : OrdinalStack.Reply 3 → CopyParentRead.Answer Dig :=
+      Sum.elim Sum.inl (fun _ => .inr zeroDig)
     let result (d : Dig) : OrdinalStack.Reply 3 := .inr (.inr (.inr d))
     let sys := CopyParentRead.withHostStack host RowOutputStack.ValueOperand.isCopyEntry
       (RowOutputStack.ValueOperand.isCopyEntry_space (RowOutputStack.encRequest expr 3))
-      zeroDig (fun _ => action) (fun _ => .inl true) (budget_const _) result
+      zeroDig action decode
+      (sumElim (budget_finite (fun b : Bool => (Sum.inl b : CopyParentRead.Answer Dig))
+        (budget_id (.refl _))) (budget_const (.inr zeroDig : CopyParentRead.Answer Dig))) result
       (budget_finite result (budget_id (.refl _)))
     let picked := sys.body (((((ordinary, none), none), []), 5), ())
     let opened := sys.body (((((entry, none), none), [(ordinary, none)]), 5), ())
     let owner := RowOutputStack.ValueOperand.copyOwner base layout copyActionParams 3 0 2 32
       id (budget_id (.refl _))
+    let forward := sys.body (((((action .enter, none), none),
+      [(entry, none), (ordinary, none)]), 5), ())
+    let back := sys.body (((((action .restore, none), none),
+      [(entry, none), (ordinary, none)]), 1), ())
+    let malformed := sys.body (((((action .enter, none), none), [(ordinary, none)]), 5), ())
     picked.1.elim (fun next => some next.2.1) (fun _ => none) = some entry ∧
-      opened.1.elim (fun next => some next.2.1) (fun _ => none) = some action ∧
+      opened.1.elim (fun next => some next.2.1) (fun _ => none) = some (action .enter) ∧
       owner [(entry, none), (ordinary, none)] = some (.inl (.inr (.inr
-        (operandRoute 9 true 7))), []) ∧ owner [(ordinary, none)] = none := by
-  exact ⟨rfl, rfl, rfl, rfl⟩
+        (operandRoute 9 true 7))), []) ∧ owner [(ordinary, none)] = none ∧
+      forward.2 = 1 ∧ back.2 = 5 ∧ malformed.2 = 5 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
