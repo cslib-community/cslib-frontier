@@ -20,11 +20,9 @@ Umbrella module re-exporting the original `fAuthGMW`-hybrid `n`-party Boolean-ci
 exact zero-error call-bounded UC realization of `fsfe (MPC.circuitFunctionality n wIn wOut C)`,
 honest-run completeness, and concrete circuit witnesses.
 
-The OT-hybrid realization of `fAuthGMW` remains open under `#1212`. Uniform strict-PPT
-`Computational.EmulatesOn` certificates are provided separately in
-`CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Certificates` (which certifies the
-simulator, composed adversary, and admitted testers, not `Protocol.IsPPT` for the honest protocol).
-No equivalence with polynomial-time ITM UC ([Canetti2020]) is claimed.
+The OT-hybrid realization of `fAuthGMW`, uniform strict-PPT word-port emulation certificates, and
+honest-protocol `Protocol.IsPPT` certificates remain open under `#1212`. No equivalence with
+polynomial-time ITM UC ([Canetti2020]) is claimed.
 
 ## Submodules
 

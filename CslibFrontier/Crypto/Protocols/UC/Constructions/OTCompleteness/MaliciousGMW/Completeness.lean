@@ -15,10 +15,10 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 # Honest-Run Completeness and Concrete Circuit Witnesses for `fAuthGMW`-Hybrid GMW
 
 Proves honest-run completeness (`eval_exec_maliciousGMWAuthHonestEnv`) for the original
-`fAuthGMW`-hybrid construction `maliciousGMWAuthProtocol n wIn wOut C` and records four concrete
-circuit boundary witnesses (2-party AND honest delivery, corrupt party `0` abort, full corruption
-`C = Finset.univ`, and 3-party De Morgan circuit `(x₀ || x₁) && !x₂`). The OT-hybrid realization
-of `fAuthGMW` remains open under `#1212`.
+`fAuthGMW`-hybrid construction `maliciousGMWAuthProtocol n wIn wOut C` and records three concrete
+circuit boundary witnesses (2-party AND honest delivery with explicit Boolean output check,
+corrupt party `0` abort, and 3-party De Morgan circuit `(x₀ || x₁) && !x₂` with explicit Boolean
+output check). The OT-hybrid realization of `fAuthGMW` remains open under `#1212`.
 
 ## Main definitions
 
@@ -365,11 +365,12 @@ private def gmwExampleCircuit3 : Circuit Boolean.signature (3 * 1) (3 * 1) where
       ⟨Boolean.Op.and, fun s => if s = 0 then .gate 0 else .gate 1⟩
   outputs := fun _ => .gate 2
 
-/-- Witness 1: 2-party AND honest delivery produces `x₀ && x₁` with probability `1`. -/
+/-- Witness 1: 2-party AND honest delivery computes `x₀ && x₁` with probability `1`. -/
 private example (x : Fin 2 → BitString 1) (target : Fin 2) (κ : ℕ) (z : List Bool) :
+    MPC.circuitFunctionality 2 1 1 gmwExampleAnd2 x target 0 = (x 0 0 && x 1 0) ∧
     (exec (maliciousGMWAuthProtocol 2 1 1 gmwExampleAnd2) (dummyAdversary 2 _ _) ∅
       (maliciousGMWAuthHonestEnv 2 1 1 gmwExampleAnd2 x target) κ z).eval = PMF.pure true :=
-  eval_exec_maliciousGMWAuthHonestEnv 2 1 1 gmwExampleAnd2 x target κ z
+  ⟨rfl, eval_exec_maliciousGMWAuthHonestEnv 2 1 1 gmwExampleAnd2 x target κ z⟩
 
 /-- Witness 2: 2-party AND with corrupt party `0` aborting causes honest party `1` to observe
 `some .aborted` with probability `1` in both real and simulated executions. -/
@@ -416,25 +417,16 @@ private example (κ : ℕ) (z : List Bool) :
   uc_norm
   simp
 
-/-- Witness 3: full corruption `C = Finset.univ` on 2-party AND preserves exact execution
-equality. -/
-private example
-    (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-      (GMWAuthRealQ 2 1) (GMWAuthRealR 2 1)) (κ : ℕ) (z : List Bool) :
-    exec (maliciousGMWAuthProtocol 2 1 1 gmwExampleAnd2) (dummyAdversary 2 _ _) Finset.univ Z κ z =
-      exec (fsfe (MPC.circuitFunctionality 2 1 1 gmwExampleAnd2)).toProtocol
-        (maliciousGMWAuthSim 2 1 1 gmwExampleAnd2) Finset.univ Z κ z :=
-  exec_maliciousGMWAuth_eq gmwExampleAnd2 Finset.univ Z κ z
-
-/-- Witness 4: 3-party De Morgan circuit `(x₀ || x₁) && !x₂` satisfies UC realization and honest
-completeness. -/
+/-- Witness 3: 3-party De Morgan circuit `(x₀ || x₁) && !x₂` computes the intended Boolean formula
+and satisfies UC realization and honest completeness. -/
 private example (x : Fin 3 → BitString 1) (target : Fin 3) (κ : ℕ) (z : List Bool) :
+    MPC.circuitFunctionality 3 1 1 gmwExampleCircuit3 x target 0 = ((x 0 0 || x 1 0) && !x 2 0) ∧
     Realizes (maliciousGMWAuthProtocol 3 1 1 gmwExampleCircuit3)
       (fsfe (MPC.circuitFunctionality 3 1 1 gmwExampleCircuit3)) ∧
     (exec (maliciousGMWAuthProtocol 3 1 1 gmwExampleCircuit3) (dummyAdversary 3 _ _) ∅
       (maliciousGMWAuthHonestEnv 3 1 1 gmwExampleCircuit3 x target) κ z).eval = PMF.pure true :=
-  ⟨realizes_maliciousGMW_in_authGMW 3 1 1 gmwExampleCircuit3,
-   eval_exec_maliciousGMWAuthHonestEnv 3 1 1 gmwExampleCircuit3 x target κ z⟩
+  ⟨rfl, realizes_maliciousGMW_in_authGMW 3 1 1 gmwExampleCircuit3,
+    eval_exec_maliciousGMWAuthHonestEnv 3 1 1 gmwExampleCircuit3 x target κ z⟩
 
 end Cslib.Crypto.Protocols.UC
 

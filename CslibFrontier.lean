@@ -1246,7 +1246,6 @@ public import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Implements
 public import CslibFrontier.Computability.QueryComplexity.OrBlocks
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.FinFn
 public import CslibFrontier.DataStructure.CellProbe.StateTransition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Distributed.Paxos.Basic
@@ -13889,7 +13888,6 @@ public import CslibFrontier.Computability.Circuit.OutputDistribution
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Certificates
 public import CslibFrontier.MachineLearning.Kernel.Generalization
 public import CslibFrontier.Computability.Complexity.Classes.P.Complement
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition

@@ -825,15 +825,6 @@ private theorem gmwStep_backdoor_query {n wIn wOut : ℕ}
 
 /-! ### Exact simulation theorem and call-bounded UC realization -/
 
-private theorem bind_eq_of_pure {M : Type → Type} [Monad M] [LawfulMonad M] {ρ S₁ S₂ β : Type}
-    (R : S₁ → S₂ → Prop) {m₁ : M (ρ × S₁)} {m₂ : M (ρ × S₂)} {r₁ r₂ : ρ} {s₁' : S₁} {s₂' : S₂}
-    {k : ρ → S₁ → M β} {l : ρ → S₂ → M β}
-    (h₁ : m₁ = pure (r₁, s₁')) (h₂ : m₂ = pure (r₂, s₂')) (hr : r₁ = r₂) (hR' : R s₁' s₂')
-    (hcont : ∀ r s₁ s₂, R s₁ s₂ → k r s₁ = l r s₂) :
-    (m₁ >>= fun p => k p.1 p.2) = (m₂ >>= fun p => l p.1 p.2) := by
-  rw [h₁, h₂, pure_bind, pure_bind, hr]
-  exact hcont r₂ s₁' s₂' hR'
-
 private theorem exec_maliciousGMWAuth_of_step {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (Cset : Finset (Fin n))
     (Z : Environment n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -862,7 +853,8 @@ private theorem exec_maliciousGMWAuth_of_step {n wIn wOut : ℕ}
     hinit (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl) ?_
   intro q rSt iSt k l _ hR hcont
   obtain ⟨rep, rSt', iSt', h1, h2, hR'⟩ := hstep q rSt iSt hR
-  exact bind_eq_of_pure R h1 h2 rfl hR' hcont
+  rw [h1, h2, pure_bind, pure_bind]
+  exact hcont rep rSt' iSt' hR'
 
 private theorem exec_maliciousGMWAuth_eq_univ {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
@@ -955,11 +947,6 @@ private theorem runFrom_liftNet_bind_const {n wIn wOut : ℕ}
   dsimp only [liftNet] at hp ⊢
   uc_norm [hp]
 
-private theorem sfeInput_input_fst {n : ℕ} {X Y : Type} (f : (Fin n → X) → Fin n → Y)
-    (i : Fin n) (v : X) (sfe : SFEState n X) : (SFEState.input f i (.input v) sfe).1 = none := by
-  dsimp only [SFEState.input]
-  split_ifs <;> rfl
-
 private theorem gmwSim_handle_corrupt_nonUniv {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) {Cset : Finset (Fin n)}
     (hne : Cset ≠ Finset.univ) {i : Fin n} (hi : i ∈ Cset) (x : AuthGMWInput n)
@@ -1035,8 +1022,9 @@ private theorem gmwStep_nonUniv {n wIn wOut : ℕ}
         refine ⟨none, if st i then st else Function.update st i true, a',
           (b, (SFEState.input (MPC.circuitFunctionality n wIn wOut C) i (.input v) sfe).2),
           hR, ?_, gmwStep_honest_input hI hi v haT haF⟩
-        erw [gmwIdealMachine_handle_inl_notMem C κ Cset hi (.input v) b sfe, sfeInput_input_fst]
-        rfl
+        erw [gmwIdealMachine_handle_inl_notMem C κ Cset hi (.input v) b sfe]
+        dsimp only [SFEState.input]
+        split_ifs <;> rfl
       | query =>
         refine ⟨sfe.partyOutput (MPC.circuitFunctionality n wIn wOut C) i, st, a, (b, sfe), ?_,
           gmwIdealMachine_handle_inl_notMem C κ Cset hi .query b sfe, hI⟩

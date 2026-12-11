@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW
 public import CslibFrontier.Crypto.Protocols.UC.SFE
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Malicious `n`-Party `fAuthGMW`-Hybrid GMW: Protocol, Simulator, and Transition Laws
@@ -22,7 +21,7 @@ Defines the original `fAuthGMW`-hybrid `n`-party Boolean-circuit protocol
 `maliciousGMWAuthProtocol n wIn wOut C := compose (maliciousGMWAuthHybrid n wIn wOut C)
 (fAuthGMW n (gmwCap n wIn wOut C)).toProtocol`, its finite-state straight-line UC simulator
 `maliciousGMWAuthSim`, call-budget bounds, wire-specification invariants, and deterministic
-machine-step equations used by `Simulation.lean`, `Completeness.lean`, and `Certificates.lean`.
+machine-step equations used by `Simulation.lean` and `Completeness.lean`.
 
 The OT-hybrid realization of `fAuthGMW` remains open under `#1212`; this development proves the
 `fAuthGMW`-hybrid realization of `fsfe (MPC.circuitFunctionality n wIn wOut C)` in this library's
@@ -254,11 +253,6 @@ private theorem gmwLinePairs_sorted_bounds (n wIn size : ℕ) (k : Fin size)
     · subst hp; dsimp only; omega
     · rcases hp with rfl | rfl | rfl <;> dsimp only <;> omega
 
-private theorem pairwise_map_finRange_val (m : ℕ) :
-    ((List.finRange m).map Fin.val).Pairwise (· < ·) := by
-  rw [List.pairwise_map]
-  exact List.pairwise_lt_finRange m
-
 /-- `gmwWireSpec` lists wire IDs in strictly increasing order. -/
 theorem gmwWireSpec_sorted (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
@@ -280,8 +274,8 @@ theorem gmwWireSpec_sorted (n wIn wOut : ℕ)
       (gmwOutBase n wIn C + u.val, AuthGMWWireOp.gate (n := n)
         (.xor (gmwWireId n wIn C.size (C.outputs u)) (gmwZeroBarrier n wIn)))
   have h1 : (inL.map Prod.fst).Pairwise (· < ·) := by
-    rw [List.map_map]
-    exact pairwise_map_finRange_val (n * wIn)
+    rw [List.map_map, List.pairwise_map]
+    exact List.pairwise_lt_finRange (n * wIn)
   have h2 : (barL.map Prod.fst).Pairwise (· < ·) := by
     simp only [barL, List.map_append, List.map_cons, List.map_nil, List.map_map, Function.comp_def,
       List.pairwise_append, List.pairwise_cons, List.Pairwise.nil, List.mem_cons, List.mem_map,
