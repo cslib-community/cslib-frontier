@@ -7,24 +7,22 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.OneOutLowerBound
+public import CslibFrontier.Computability.Communication.OneOut
 public import CslibFrontier.Computability.Communication.Rectangle
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.OneOutLowerBound
 import CslibFrontier.Foundations.Data.Fintype.EmbeddingExtend
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Ring
 
 /-!
 # The one-out-of-`k` lower bound at every arity
 
-[ChukhinKulikovMihajlinSmal2026], Corollary 1.4 (printed pp. 1, 12; PDF pp. 2, 13): there are
-absolute constants `0 < c ≤ 1` and `C > 0` with `CC(OneOut_k(F)) ≥ c · CC(F) - C log n` for
-every `1 ≤ k ≤ min {|A|, |B|}`. Here the constants are explicit: `ecomplexity_le_mul_oneOut`
-proves `CC(R) ≤ 19 · CC(OneOut_k(R)) + ⌈log₂ |Z|⌉ + 3 ⌈log₂ (n + 1)⌉ + 3` for every total
-relation `R`. For `n ≥ 2` this is the source's form with `c = 1/19`, because the additive
-constant is absorbed into `C log n`. At `n = 1` the source's statement needs a separate easy
-argument, which is not formalized here: there `CC(F) ≤ 2`, and a one-out protocol that sends
-nothing forces `F` to be constant.
+[ChukhinKulikovMihajlinSmal2026], Corollary 1.4 (§1.1 and §5, printed pp. 2 and 12;
+PDF pp. 3 and 13). For Boolean functions, `ecomplexityFun_le_mul_oneOut` proves
+`CC(F) ≤ 19 · CC(OneOut_k(F)) + 10 ⌊log₂ n⌋` for `n ≥ 1` and
+`1 ≤ k ≤ min {|X|, |Y|}`. The loss is zero at `n = 1`.
+The auxiliary total-relation bound `ecomplexity_le_mul_oneOut` has a separate output-size term.
 
 The proof follows the source. A protocol `p` of depth `d` for `OneOut_k(R)` answers only at the
 coordinates named at its leaves (`leafIndices`), at most `2 ^ d` of them. Restricting to these
@@ -42,7 +40,7 @@ The formula-depth half of Corollary 1.4 is `Cslib.Circuits.Boolean.partialFormul
 
 * `Cslib.Communication.OneOut.exists_solves_leafIndices`: the protocol restricted to the
   coordinates named at its leaves.
-* `Cslib.Communication.OneOut.ecomplexity_le_mul_oneOut`: Corollary 1.4 for total relations.
+* `Cslib.Communication.OneOut.ecomplexity_le_mul_oneOut`: the auxiliary total-relation bound.
 * `Cslib.Communication.OneOut.ecomplexityFun_le_mul_oneOut`: Corollary 1.4 for Boolean functions.
 -/
 
@@ -119,11 +117,12 @@ private theorem clog_card_leafIndices_le (p : Protocol (Fin k ↪ X) (Fin k ↪ 
     Nat.clog 2 (leafIndices p).card ≤ p.depth :=
   Nat.clog_le_of_le_pow (card_leafIndices_le p)
 
-/-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, for total relations.** Let `R` be a total
+/-- Auxiliary total-relation bound used to prove Corollary 1.4 of
+[ChukhinKulikovMihajlinSmal2026]. Let `R` be a total
 relation on finite nonempty types with `|X|, |Y| ≤ 2ⁿ`, and let `k ≤ min {|X|, |Y|}`. Then
 `CC(R) ≤ 19 · CC(OneOut_k(R)) + ⌈log₂ |Z|⌉ + 3 ⌈log₂ (n + 1)⌉ + 3`: a lower bound
-`CC(OneOut_k(R)) ≥ CC(R)/19 - O(log |Z| + log n)` at every arity. The source's `k ≥ 1` is not
-needed: for `k = 0` the one-out problem has no answers and complexity `⊤`. -/
+`CC(OneOut_k(R)) ≥ CC(R)/19 - O(log |Z| + log n)` at every positive input width. For `k = 0` the
+one-out problem has no answers and complexity `⊤`. -/
 theorem ecomplexity_le_mul_oneOut [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] [Nonempty Y]
     (htotal : ∀ x y, ∃ z, R x y z) {n : ℕ} (hX : Fintype.card X ≤ 2 ^ n)
     (hY : Fintype.card Y ≤ 2 ^ n) (hkX : k ≤ Fintype.card X) (hkY : k ≤ Fintype.card Y) :
@@ -159,18 +158,64 @@ theorem ecomplexity_le_mul_oneOut [Fintype X] [Fintype Y] [Fintype Z] [Nonempty 
   · rw [← ecomplexity_ne_top_iff, not_not] at h
     simp [h]
 
-/-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, for Boolean functions.** For `F` on
-finite nonempty types with `|X|, |Y| ≤ 2ⁿ` and `k ≤ min {|X|, |Y|}`,
-`CC(F) ≤ 19 · CC(OneOut_k(F)) + 3 ⌈log₂ (n + 1)⌉ + 4`. -/
-theorem ecomplexityFun_le_mul_oneOut [Fintype X] [Fintype Y] [Nonempty X] [Nonempty Y]
-    (F : X → Y → Bool) {n : ℕ} (hX : Fintype.card X ≤ 2 ^ n) (hY : Fintype.card Y ≤ 2 ^ n)
+/-- When Alice has at most two inputs, the every-arity bound needs no additive loss.
+A zero-depth one-out protocol has a fixed answer. Every pair can be placed at its fixed
+coordinate, so that Boolean answer also gives a zero-depth protocol for the original function. -/
+private theorem ecomplexityFun_le_two_mul_oneOut_of_card_left_le_two [Fintype X] [Fintype Y]
+    (F : X → Y → Bool) (hX : Fintype.card X ≤ 2) (hkX : k ≤ Fintype.card X)
+    (hkY : k ≤ Fintype.card Y) :
+    ecomplexityFun F ≤
+      2 * ecomplexity (Relation (k := k) fun x y z => F x y = z) Set.univ Set.univ := by
+  classical
+  by_cases h : 1 ≤ ecomplexity (Relation (k := k) fun x y z => F x y = z) Set.univ Set.univ
+  · have hlog := (Nat.clog_mono_right 2 hX).trans_eq (Nat.clog_eq_one le_rfl le_rfl)
+    calc ecomplexityFun F ≤ 2 := (ecomplexityFun_le_clog_card_succ F).trans (by exact_mod_cast
+          (Nat.add_le_add_right hlog 1 : Nat.clog 2 (Fintype.card X) + 1 ≤ 2))
+      _ = 2 * 1 := by rw [mul_one]
+      _ ≤ _ := by gcongr
+  · rw [not_le, Order.lt_one_iff] at h
+    obtain ⟨p, hp, hd⟩ := ecomplexity_le_iff (k := 0) |>.mp h.le
+    cases p with
+    | output answer =>
+      obtain ⟨ex⟩ := Function.Embedding.nonempty_of_card_le (by simpa using hkX :
+        Fintype.card (Fin k) ≤ Fintype.card X)
+      obtain ⟨ey⟩ := Function.Embedding.nonempty_of_card_le (by simpa using hkY :
+        Fintype.card (Fin k) ≤ Fintype.card Y)
+      rw [h, mul_zero]
+      refine ecomplexityFun_le_iff (k := 0) |>.mpr ⟨.output answer.value, ?_, le_rfl⟩
+      funext x y
+      simpa [Relation, eq_comm] using
+        hp (ex.setValue answer.index x) trivial (ey.setValue answer.index y) trivial
+    | alice => simp at hd
+    | bob => simp at hd
+
+/-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, Boolean communication.** For `F` on
+finite nonempty types with `|X|, |Y| ≤ 2ⁿ`, `n ≥ 1`, and `1 ≤ k ≤ min {|X|, |Y|}`,
+`CC(F) ≤ 19 · CC(OneOut_k(F)) + 10 ⌊log₂ n⌋`. -/
+theorem ecomplexityFun_le_mul_oneOut [Fintype X] [Fintype Y]
+    (F : X → Y → Bool) {n : ℕ} [NeZero n] [NeZero k]
+    (hX : Fintype.card X ≤ 2 ^ n) (hY : Fintype.card Y ≤ 2 ^ n)
     (hkX : k ≤ Fintype.card X) (hkY : k ≤ Fintype.card Y) :
     ecomplexityFun F ≤
       19 * ecomplexity (Relation (k := k) fun x y z => F x y = z) Set.univ Set.univ +
-        (3 * Nat.clog 2 (n + 1) + 4 : ℕ) := by
-  have h := ecomplexity_le_mul_oneOut (R := fun x y z => F x y = z)
-    (fun x y => ⟨_, rfl⟩) hX hY hkX hkY
-  rwa [Fintype.card_bool, show Nat.clog 2 2 = 1 by simpa using Nat.clog_pow 2 1 one_lt_two,
-    show 1 + 3 * Nat.clog 2 (n + 1) + 3 = 3 * Nat.clog 2 (n + 1) + 4 by ring] at h
+        (10 * Nat.log 2 n : ℕ) := by
+  by_cases hn : n = 1
+  · subst n
+    simp only [Nat.log_one_right, Nat.mul_zero, Nat.cast_zero, add_zero]
+    exact (ecomplexityFun_le_two_mul_oneOut_of_card_left_le_two F (by simpa using hX) hkX hkY).trans
+      (by
+        gcongr
+        decide)
+  · have hk := NeZero.pos k
+    have : Nonempty X := Fintype.card_pos_iff.mp (hk.trans_le hkX)
+    have : Nonempty Y := Fintype.card_pos_iff.mp (hk.trans_le hkY)
+    have hlog : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 :=
+      Nat.clog_le_of_le_pow (Nat.succ_le_of_lt (Nat.lt_pow_succ_log_self one_lt_two n))
+    have hpos := Nat.log_pos one_lt_two (show 2 ≤ n from by have := NeZero.pos n; omega)
+    have h := ecomplexity_le_mul_oneOut (R := fun x y z => F x y = z)
+      (fun x y => ⟨_, rfl⟩) hX hY hkX hkY
+    rw [Fintype.card_bool, Nat.clog_eq_one le_rfl le_rfl] at h
+    refine h.trans (add_le_add_right (Nat.cast_le.mpr ?_) _)
+    omega
 
 end Cslib.Communication.OneOut
