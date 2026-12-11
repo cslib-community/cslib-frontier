@@ -446,7 +446,7 @@ private theorem noisyShared_correct {α : Type*} {d : SymmDist α} {δ cap : ℕ
                 (PMF.tsum_coe _)
           · simp only [hc, ↓reduceIte, PMF.toOuterMeasure_map_apply]
             simpa [SharedSepFPSI.out, noisyShared, idealShared] using hzero
-      _ = 1 / 4 := by simp [ENNReal.div_eq_inv_mul]
+      _ = 1 / 4 := by simp
   exact ⟨fun hf ↦ hle true ((idealShared_correct S hS y).1 hf),
     fun ht ↦ hle false ((idealShared_correct S hS y).2 ht)⟩
 
@@ -470,8 +470,9 @@ private theorem noisyShared_senderPrivate {α : Type*} {d : SymmDist α} {δ cap
   rw [PMF.map_bind]
   refine fin4_dist_bind_quarter _ _ fun c hc ↦ ?_
   simp only [hc, ↓reduceIte, PMF.map_comp]
-  exact dist_le_zero.1 (by simpa [SharedSepFPSI.out, noisyShared, idealShared] using
-    idealShared_senderPrivate S hS y)
+  exact dist_le_zero.1 (by
+    simpa [Function.comp_def, SharedSepFPSI.out, noisyShared, idealShared] using
+      idealShared_senderPrivate S hS y)
 
 private theorem noisyShared_receiverPrivate {α : Type*} {d : SymmDist α} {δ cap : ℕ} :
     (noisyShared (cap := cap) d δ).ReceiverPrivate d δ
