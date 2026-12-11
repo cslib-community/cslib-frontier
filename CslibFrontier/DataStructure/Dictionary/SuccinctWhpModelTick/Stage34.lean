@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
--- `import all`: reads private epoch/invariant-transfer helpers (`curEp_ne_oldEp`,
--- `core_and_om_of_inLiveTree_eq`, `step_of_inLiveTree_eq`) from `Common`.
-import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
 
 /-!
 # Epoch Rebuild Stages 3 and 4 (Old-Buffer Drain and Trie Node Clearing)

@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.InsertBase
--- `import all`: reads private helpers `inLiveTree_curEp_eq_false` and `fastInsertFresh_locState`
--- from `Common`.
-import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
 
 /-!
 # Colliding-Fingerprint Buffer Branch of `fastInsert`
@@ -87,7 +84,7 @@ theorem fastInsertFresh_collision_spec {c U V n_max : ℕ}
       (fsIns.locState b loc) = true)
     (fun loc hlt => hfp_pres _ b hb loc hlt)
     (fun loc hlt => by rw [hls_pres b hb loc hlt])).step_false
-    (by rw [hls_new, inLiveTree_curEp_eq_false hv.curEp_or]; decide)
+    (by rw [hls_new]; rcases hv.curEp_or with h | h <;> simp [inLiveTree, FastState.oldEp, h])
   obtain ⟨hia_cur, hna_cur, curMap, hv_cur, hrel_cur⟩ := hv.bufCur_valid
   have hins_cur := hv_cur.insert_spec (b := b) (loc := X) hrk_lt
   set tr' := bufInsert (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey b X
