@@ -554,9 +554,8 @@ private theorem closeTo_fixedCRSS_deliverPK_ok {β : Type} (F : DecodablePrimeOr
       cases hrc : st.recvChoice with
       | none => simp only [hrc, Option.map_none, reduceCtorEq] at hok
       | some rc =>
-        simp only [hrc, Option.map_some, Option.some.injEq] at hok
         obtain ⟨_, A, B, hAB⟩ := hst.hrc rc hrc
-        exact ⟨A, B, hok.symm.trans hAB⟩
+        exact ⟨A, B, (Option.some.inj (by simpa [hrc] using hok)).symm.trans hAB⟩
   obtain ⟨A, B, rfl⟩ := hpk
   have hcl := pvwClampRecvMsg_encode F.toPrimeOrderGroupFamily desc A B
   let pkE : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
@@ -579,8 +578,7 @@ private theorem closeTo_fixedCRSS_deliverPK_ok {β : Type} (F : DecodablePrimeOr
       Probability.PMF.bind_congr_on_support _ _ _ fun t₁ _ => ?_
     have hz := (pvwCanon_with_senderCT hst α y z A B s₀ t₀ s₁ t₁ msgs).sanitize
     have hm := pvwEncryptPair_mod F.toPrimeOrderGroupFamily desc α y z A B s₀ t₀ s₁ t₁ msgs
-    simp only [hsm, ← hcrsDef] at hz hm
-    rw [hz, hm]
+    simp only [hsm, ← hcrsDef] at hz hm; rw [hz, hm]
   have hR : (Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle
         (.inr (.inr (.inl (.deliverPK pkE))))).run st)).bind k₂ =
       (Probability.PMF.iid (PMF.uniformOfFintype (ZMod (F.order desc))) 4).bind fun v =>
@@ -598,8 +596,8 @@ private theorem closeTo_fixedCRSS_deliverPK_ok {β : Type} (F : DecodablePrimeOr
       ⟨rfl, pvwCanon_with_senderCT hst α y z A B _ _ _ _ msgs⟩).mono (by
         simp only [stCT, pvwSampleBudget, Option.isNone_some, Bool.false_eq_true, and_false,
           ↓reduceIte, add_zero, le_rfl])).mono ?_
-  simp only [pvwSampleBudget, hct, Option.isNone_none, h0, not_false_eq_true, and_self,
-    ↓reduceIte, ENNReal.coe_div (pow_ne_zero κ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
+  simp only [pvwSampleBudget, hct, Option.isNone_none, h0, not_false_eq_true, and_self, ↓reduceIte,
+    ENNReal.coe_div (pow_ne_zero κ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
     ENNReal.coe_ofNat, Nat.cast_ofNat, mul_one_div, add_comm, le_rfl]
 
 private theorem closeTo_fixedCRSS_inl {β : Type} (F : DecodablePrimeOrderGroupFamily)
