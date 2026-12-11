@@ -193,9 +193,9 @@ theorem minimum_spec {t : BinaryTree α} (ht : Ordered t) :
 
 /-- Successor is strict and does not require the query itself to belong to the tree. -/
 theorem successor_spec {t : BinaryTree α} (ht : Ordered t) (x : α) :
-    LeastResult ((elements t).filter (x < ·)) (successor x t) := by
+    successor x t = OrderedSet.successor (elements t) x := by
   induction t with
-  | nil => rfl
+  | nil => exact (OrderedSet.successor_eq_none_iff.mpr (by simp [elements])).symm
   | node a l r il ir =>
     obtain ⟨hl, hr, hla, har⟩ := ht
     simp only [successor]
@@ -203,33 +203,39 @@ theorem successor_spec {t : BinaryTree α} (ht : Ordered t) (x : α) :
     · have ih := il hl
       cases he : successor x l with
       | none =>
-        simp only [he, LeastResult] at ih
-        simp only [Option.or, LeastResult]
-        refine ⟨by simp [hx], ?_⟩
-        intro b hb
-        obtain ⟨hb, hxb⟩ := Finset.mem_filter.mp hb
+        rw [he] at ih
+        have hnone := OrderedSet.successor_eq_none_iff.mp ih.symm
+        simp only [Option.or]
+        refine (OrderedSet.successor_eq_some_iff.mpr ⟨by simp, hx, ?_⟩).symm
+        intro b hb hxb
         rcases mem_elements_node.mp hb with rfl | hb | hb
         · exact le_rfl
-        · have : b ∈ (elements l).filter (x < ·) := Finset.mem_filter.mpr ⟨hb, hxb⟩
-          simp [ih] at this
+        · exact absurd hxb (not_lt_of_ge (hnone b hb))
         · exact (har b hb).le
       | some b =>
-        simp only [he, LeastResult] at ih
-        simp only [Option.or, LeastResult]
-        obtain ⟨hbl, hxb⟩ := Finset.mem_filter.mp ih.1
-        refine ⟨by simp [hbl, hxb], ?_⟩
-        intro c hc
-        obtain ⟨hc, hxc⟩ := Finset.mem_filter.mp hc
+        rw [he] at ih
+        obtain ⟨hbl, hxb, hmin⟩ := OrderedSet.successor_eq_some_iff.mp ih.symm
+        simp only [Option.or]
+        refine (OrderedSet.successor_eq_some_iff.mpr ⟨by simp [hbl], hxb, ?_⟩).symm
+        intro c hc hxc
         rcases mem_elements_node.mp hc with rfl | hc | hc
         · exact (hla b hbl).le
-        · exact ih.2 c (Finset.mem_filter.mpr ⟨hc, hxc⟩)
+        · exact hmin c hc hxc
         · exact (lt_trans (hla b hbl) (har c hc)).le
-    · have he : (elements (.node a l r)).filter (x < ·) = (elements r).filter (x < ·) :=
-        Finset.ext fun b => by
-          simp only [Finset.mem_filter]
-          exact and_congr_left fun hxb =>
-            mem_node_iff_right ⟨hl, hr, hla, har⟩ ((not_lt.mp hx).trans_lt hxb)
-      rw [he]
-      exact ir hr
+    · rw [ir hr]
+      cases hsr : OrderedSet.successor (elements r) x with
+      | none =>
+        have hnone := OrderedSet.successor_eq_none_iff.mp hsr
+        refine (OrderedSet.successor_eq_none_iff.mpr fun b hb => ?_).symm
+        rcases mem_elements_node.mp hb with rfl | hb | hb
+        · exact not_lt.mp hx
+        · exact (hla b hb).le.trans (not_lt.mp hx)
+        · exact hnone b hb
+      | some b =>
+        obtain ⟨hbr, hxb, hmin⟩ := OrderedSet.successor_eq_some_iff.mp hsr
+        refine (OrderedSet.successor_eq_some_iff.mpr ⟨by simp [hbr], hxb, fun c hc hxc => ?_⟩).symm
+        have hcr : c ∈ elements r :=
+          (mem_node_iff_right ⟨hl, hr, hla, har⟩ ((not_lt.mp hx).trans_lt hxc)).mp hc
+        exact hmin c hcr hxc
 
 end Cslib.DataStructure.SearchTree

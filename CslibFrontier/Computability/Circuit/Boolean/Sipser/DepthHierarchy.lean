@@ -1322,23 +1322,12 @@ theorem two_pow_le_size_of_computes_sipser_of_depth_le {d s : ℕ} (hd : 2 ≤ d
   two_pow_le_size_of_computes_sipser hd hs botIsAnd hC
     ((C.depthWith_le_depth Unbounded.andOrCost_le_one).trans hdepth)
 
-/-- **Fixed-depth explicit `2 ^ (N ^ (1 / (6 * 2 ^ (d - 2) - 4)) / C_d)` lower bound (`Real.rpow`
-form):** for every `d ≥ 2` and `s ≥ 2`, any unbounded fan-in circuit of AND/OR depth at most `d - 1`
-computing the depth-`d` inflated Sipser tree on `N = treeLeaves (sipserWidths s (d - 2))` inputs has
-size at least `2 ^ (N ^ (1 / sipserExp (d - 2)) / sipserConst (d - 2))`, where
-`sipserExp (d - 2) = 6 * 2 ^ (d - 2) - 4` (giving an unconditional exponential lower bound at every
-fixed depth `d`, with exponent `2 ^ (-Θ(d))` rather than Håstad's `1 / (d - 1)` [Hastad1986]). -/
-theorem two_rpow_le_size_of_computes_sipser {d s : ℕ} (hd : 2 ≤ d) (hs : 2 ≤ s)
-    (botIsAnd : Bool)
-    {C : Circuit Unbounded.signature (treeLeaves (sipserWidths s (d - 2))) 1}
-    (hC : C.Computes Unbounded.interpretation
-      (single (altTree botIsAnd (sipserWidths s (d - 2)))))
-    (hdepth : C.depthWith Unbounded.andOrCost ≤ d - 1) :
+/-- Converting the Sipser parameter `s` to a stretched-exponential lower bound in the leaf count
+`N = treeLeaves (sipserWidths s h)`: `2 ^ (N ^ (1 / sipserExp h) / sipserConst h) ≤ 2 ^ s`. -/
+theorem two_rpow_treeLeaves_le_two_pow (s h : ℕ) :
     (2 : ℝ) ^
-      ((treeLeaves (sipserWidths s (d - 2)) : ℝ) ^ ((sipserExp (d - 2) : ℝ)⁻¹) /
-        sipserConst (d - 2)) ≤ C.size := by
-  have hsz : 2 ^ s ≤ C.size := two_pow_le_size_of_computes_sipser hd hs botIsAnd hC hdepth
-  let h := d - 2
+      ((treeLeaves (sipserWidths s h) : ℝ) ^ ((sipserExp h : ℝ)⁻¹) / sipserConst h) ≤
+      ((2 ^ s : ℕ) : ℝ) := by
   let N := treeLeaves (sipserWidths s h)
   let E := sipserExp h
   let A := sipserConst h
@@ -1357,7 +1346,24 @@ theorem two_rpow_le_size_of_computes_sipser {d s : ℕ} (hd : 2 ≤ d) (hs : 2 �
     _ = ((2 ^ s : ℕ) : ℝ) := by
         rw [Real.rpow_natCast]
         norm_cast
-    _ ≤ (C.size : ℝ) := by exact_mod_cast hsz
+
+/-- **Fixed-depth explicit `2 ^ (N ^ (1 / (6 * 2 ^ (d - 2) - 4)) / C_d)` lower bound (`Real.rpow`
+form):** for every `d ≥ 2` and `s ≥ 2`, any unbounded fan-in circuit of AND/OR depth at most `d - 1`
+computing the depth-`d` inflated Sipser tree on `N = treeLeaves (sipserWidths s (d - 2))` inputs has
+size at least `2 ^ (N ^ (1 / sipserExp (d - 2)) / sipserConst (d - 2))`, where
+`sipserExp (d - 2) = 6 * 2 ^ (d - 2) - 4` (giving an unconditional exponential lower bound at every
+fixed depth `d`, with exponent `2 ^ (-Θ(d))` rather than Håstad's `1 / (d - 1)` [Hastad1986]). -/
+theorem two_rpow_le_size_of_computes_sipser {d s : ℕ} (hd : 2 ≤ d) (hs : 2 ≤ s)
+    (botIsAnd : Bool)
+    {C : Circuit Unbounded.signature (treeLeaves (sipserWidths s (d - 2))) 1}
+    (hC : C.Computes Unbounded.interpretation
+      (single (altTree botIsAnd (sipserWidths s (d - 2)))))
+    (hdepth : C.depthWith Unbounded.andOrCost ≤ d - 1) :
+    (2 : ℝ) ^
+      ((treeLeaves (sipserWidths s (d - 2)) : ℝ) ^ ((sipserExp (d - 2) : ℝ)⁻¹) /
+        sipserConst (d - 2)) ≤ C.size :=
+  (two_rpow_treeLeaves_le_two_pow s (d - 2)).trans (by
+    exact_mod_cast two_pow_le_size_of_computes_sipser hd hs botIsAnd hC hdepth)
 
 /-! ### Sipser languages and separation of AC⁰ depth levels -/
 

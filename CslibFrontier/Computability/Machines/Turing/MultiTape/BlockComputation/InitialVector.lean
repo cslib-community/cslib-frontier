@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialChunk
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -66,16 +66,30 @@ theorem length_chunk_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (m j : ℕ)
   simp only [List.length_take, List.length_drop]
   omega
 
-private abbrev BuildState := ℕ × ℕ × List ℕ
-private noncomputable def encBuildState : BuildState ↪ List Bool :=
-  encProd encNat (encProd encNat (encList encNat))
+/-- Loop state for incremental initial-vector construction: chunk width, next index, and prefix. -/
+private structure BuildState where
+  /-- Requested chunk width in bits. -/
+  chunkWidth : ℕ
+  /-- Next chunk index to append. -/
+  index : ℕ
+  /-- Prefix of packed initial chunks built so far. -/
+  out : List ℕ
 
-private def buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : BuildState → BuildState :=
-  fun (m, j, out) => (m, j + 1, out ++ [InitialChunk.chunk M e (m, j)])
+private instance : Inhabited BuildState := ⟨⟨0, 0, []⟩⟩
+
+/-- Encoding of `BuildState`, encoding `(chunkWidth, index, out)` in field order as
+`encProd encNat (encProd encNat (encList encNat))`. -/
+private enc_structure encBuildState : BuildState where
+  chunkWidth : encNat,
+  index : encNat,
+  out : (encList encNat)
+
+private def buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (st : BuildState) : BuildState :=
+  ⟨st.chunkWidth, st.index + 1, st.out ++ [InitialChunk.chunk M e (st.chunkWidth, st.index)]⟩
 
 private theorem iterate_buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (m n : ℕ) :
-    (buildStep M e)^[n] (m, 0, []) =
-      (m, n, List.ofFn (fun j : Fin n => InitialChunk.chunk M e (m, j))) := by
+    (buildStep M e)^[n] ⟨m, 0, []⟩ =
+      ⟨m, n, List.ofFn (fun j : Fin n => InitialChunk.chunk M e (m, j))⟩ := by
   induction n with
   | zero => rfl
   | succ n ih =>
@@ -87,11 +101,8 @@ private theorem iterate_buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (
 private theorem buildStep_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (buildStep M e) encBuildState encBuildState
       (fun a => (encBuildState a).length) := by
-  have hm := fst encNat (encProd encNat (encList encNat))
-  have hr := snd encNat (encProd encNat (encList encNat))
-  exact budget_prod hm (budget_prod (budget_natSucc hr.fst')
-    (budget_snoc hr.snd' (budget_comp_linear (InitialChunk.chunk_inSpace M e)
-      (budget_prod hm hr.fst'))))
+  have := InitialChunk.chunk_inSpace M e
+  space [buildStep]
 
 /-- Initial vector construction is native and linear in actual binary capacity storage.
 The constant may depend on the fixed machine/control prefix, never on runtime lengths. -/
@@ -99,13 +110,12 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (values M e) encArgs (encList encNat)
       (fun a => (encArgs a).length) := by
   let H := (InitialChunk.headerWord M e).length
-  have hlimit := fst encNat (encProd encNat encNat)
-  have hr := snd encNat (encProd encNat encNat)
-  have hn := budget_natMin hr.snd' (budget_comp_linear natSize hlimit)
-  have hinit := budget_prod hr.fst' (budget_prod (budget_const (encB := encNat) 0)
-    (budget_const (encB := encList encNat) []))
+  have hn : ComputableInSpace (fun a : Args => min a.2.2 a.1.size) encArgs encNat
+      fun a => (encArgs a).length := by space
+  have hinit : ComputableInSpace (fun a : Args => (⟨a.2.1, 0, []⟩ : BuildState))
+      encArgs encBuildState fun a => (encArgs a).length := by space
   have hstates (a : Args) (i : ℕ) (hi : i ≤ min a.2.2 a.1.size) :
-      (encBuildState ((buildStep M e)^[i] (a.2.1, 0, []))).length ≤
+      (encBuildState ((buildStep M e)^[i] ⟨a.2.1, 0, []⟩)).length ≤
         8 * (H + 2) * ((encArgs a).length + 1) := by
     rw [iterate_buildStep]
     have hout := length_encList_le encNat
@@ -115,13 +125,13 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
         exact length_chunk_le M e _ _)
     have hj := length_encNat_le_self i
     have hpaid : i ≤ (encNat a.1).length := by grind [length_encNat_eq_size]
-    simp only [encBuildState, encArgs, length_encProd, List.length_ofFn] at *
+    simp only [encBuildState_apply, encArgs, length_encProd, List.length_ofFn] at *
     nlinarith
   have hrun := ComputableInSpace.iterate
     (n := fun a : Args => min a.2.2 a.1.size)
-    (init := fun a : Args => (a.2.1, 0, [])) (step := buildStep M e)
+    (init := fun a : Args => (⟨a.2.1, 0, []⟩ : BuildState)) (step := buildStep M e)
     hn hinit (buildStep_inSpace M e) hstates hstates
-  refine hrun.snd'.snd'.weaken
+  refine (encBuildState_out_budget hrun).weaken
     (.of_le_linear (100 * (H + 2)) (100 * (H + 2)) fun a => by
       have hpaid : min a.2.2 a.1.size ≤ (encNat a.1).length := by
         simpa only [length_encNat_eq_size] using Nat.min_le_right a.2.2 a.1.size

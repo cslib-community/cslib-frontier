@@ -1018,11 +1018,11 @@ theorem ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (P : Set V) (W : Set
     _ = Nat.card A ^ D.compressedWidth P := by
         rw [ncard_univ, Nat.card_fun, D.card_cutSymbol_eq]
 
-/-- **Logarithmic frontier message bound (`log_{|A|}`).** For `1 < |A|`, the base-`|A|` logarithm
-of the number of compressed frontier states across `P` is at most
-`|δ(P)| - ∑_i (|E_copy i ∩ δ(P)| - 1) - ∑_j (|E_add j ∩ δ(P)| - 1)`. -/
+/-- **Logarithmic frontier message bound (`log_{|A|}`).** For `1 < |A|` and a nonempty set `W` of
+edge assignments, the base-`|A|` logarithm of the number of compressed frontier states across `P`
+is at most `|δ(P)| - ∑_i (|E_copy i ∩ δ(P)| - 1) - ∑_j (|E_add j ∩ δ(P)| - 1)`. -/
 theorem logb_ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (hA : 1 < Nat.card A)
-    (P : Set V) (W : Set (E → A)) :
+    (P : Set V) (W : Set (E → A)) (hW : W.Nonempty) :
     Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ) ≤
       ((N.edgeCut P).ncard : ℝ) -
         ∑ i ∈ (toFinite (univ : Set ιC)).toFinset,
@@ -1047,14 +1047,13 @@ theorem logb_ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (hA : 1 < Nat.c
       exact_mod_cast hex
     linarith
   rw [← hsum]
-  rcases Nat.eq_zero_or_pos (D.state P '' W).ncard with h0 | hpos
-  · rw [h0, Nat.cast_zero, Real.logb_zero]
-    positivity
-  · calc Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ)
-        ≤ Real.logb (Nat.card A) (((Nat.card A ^ D.compressedWidth P : ℕ) : ℝ)) :=
-          Real.logb_le_logb_of_le hb (by exact_mod_cast hpos) (by exact_mod_cast hcard)
-      _ = (D.compressedWidth P : ℝ) := by
-          rw [Nat.cast_pow, Real.logb_pow, Real.logb_self_eq_one hb, mul_one]
+  have hpos : 0 < (D.state P '' W).ncard :=
+    (Set.ncard_pos ((toFinite W).image _)).mpr (hW.image _)
+  calc Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ)
+      ≤ Real.logb (Nat.card A) (((Nat.card A ^ D.compressedWidth P : ℕ) : ℝ)) :=
+        Real.logb_le_logb_of_le hb (by exact_mod_cast hpos) (by exact_mod_cast hcard)
+    _ = (D.compressedWidth P : ℝ) := by
+        rw [Nat.cast_pow, Real.logb_pow, Real.logb_self_eq_one hb, mul_one]
 
 /-! ### Exact `ReadOnceNBP` and `Sweep` integration along a `Layout` -/
 
@@ -1245,21 +1244,6 @@ theorem unambiguous_branchingProgram [Finite V]
   obtain ⟨α, hα, hγα⟩ := D.exists_satisfies_of_isAcceptingPath π hγ
   obtain ⟨β, hβ, hδβ⟩ := D.exists_satisfies_of_isAcceptingPath π hδ
   rw [hγα t ht, hδβ t ht, D.satisfies_unique_of_isForest hfor hnonAdd x hα hβ]
-
-/-- At layer `t ≤ |V|`, the states visited by `D.branchingProgram π` on `N.accepted` number at most
-`|A| ^ D.compressedWidth (π.initial t)`. -/
-private theorem ncard_image_path_le [Finite V] [Finite A] [Finite ιC] [Finite ιK] {t : ℕ}
-    (ht : t ≤ Nat.card V) :
-    ((fun x => (D.branchingProgram π).path x t) '' N.accepted).ncard ≤
-      Nat.card A ^ D.compressedWidth (π.initial t) := by
-  have hsub : (fun x => (D.branchingProgram π).path x t) '' N.accepted ⊆
-      D.state (π.initial t) '' (univ : Set (E → A)) := by
-    rintro _ ⟨x, hx, rfl⟩
-    rw [← D.accepted_branchingProgram π] at hx
-    obtain ⟨α, -, hα⟩ := D.exists_satisfies_of_isAcceptingPath π
-      ((D.branchingProgram π).isAcceptingPath_path hx)
-    exact ⟨α, mem_univ α, (hα t (Nat.le_succ_of_le ht)).symm⟩
-  exact (ncard_le_ncard hsub (toFinite _)).trans (D.ncard_state_le (π.initial t) univ)
 
 /-- **Step-`t` edge count of `D.branchingProgram π`.** Because `D.state (π.initial (t + 1)) α` is
 uniquely determined by `D.cutMessage (π.initial t) α` and the incident wire values of `α` at the

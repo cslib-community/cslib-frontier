@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import CslibFrontier.Logics.Propositional.Tseitin
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -260,10 +261,7 @@ public theorem not_exists_polynomiallyBounded_resolution_of_pcr_charTwo
     push_cast
     ring
   rw [hdiv] at hlow
-  have h2e : (2 : ℝ) ^ k ≤ Real.exp (k : ℝ) := by
-    rw [← mul_one (k : ℝ), Real.exp_natCast_mul]
-    exact pow_le_pow_left₀ (by norm_num)
-      (le_of_lt (by linarith [Real.add_one_lt_exp one_ne_zero])) k
+  have h2e : (2 : ℝ) ^ k ≤ Real.exp (k : ℝ) := Real.two_pow_le_exp k
   have hlt' : ((f ((361 * 2 ^ 240 * (C * k)) ^ 2 + 121 * (361 * 2 ^ 240 * (C * k))) : ℕ) : ℝ) <
       (2 : ℝ) ^ k := by
     exact_mod_cast hlt

@@ -14,8 +14,10 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Complex.Exponential
@@ -169,12 +171,6 @@ private theorem piecewise_update_left_of_notMem {ι : Type u} {X : ι → Type v
   · simp [hj]
   · by_cases hi : i ∈ S <;> simp [hi, hij]
 
-private theorem sum_mul_four {α β γ δ : Type*} [Fintype α] [Fintype β] [Fintype γ] [Fintype δ]
-    (w₁ : α → ℝ) (w₂ : β → ℝ) (w₃ : γ → ℝ) (w₄ : δ → ℝ) (F : α → β → γ → δ → ℝ) :
-    ∑ a, w₁ a * ∑ b, w₂ b * ∑ c, w₃ c * ∑ d, w₄ d * F a b c d =
-      ∑ a, ∑ b, ∑ c, ∑ d, w₁ a * w₂ b * w₃ c * w₄ d * F a b c d := by
-  simp only [mul_sum, mul_assoc]
-
 private theorem sum_pi_resample_step {ι : Type u} {X : ι → Type v} [Fintype ι] [DecidableEq ι]
     [∀ i, Fintype (X i)] (ν : ∀ i, PMF (X i)) {T : Finset ι} {j : ι} (hj : j ∉ T)
     (F : (∀ i, X i) → ℝ) (g : ι → (∀ i, X i) → ℝ)
@@ -200,35 +196,10 @@ private theorem sum_pi_resample_step {ι : Type u} {X : ι → Type v} [Fintype 
     refine (sq_sum_pmf_mul_le (PMF.pi ν) (g j) _).trans ?_
     refine mul_le_of_le_one_left
       (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)) ?_
-    calc ∑ x, (PMF.pi ν x).toReal * g j x ^ 2
-        ≤ ∑ x, (PMF.pi ν x).toReal * 1 := sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_left
-            ((sq_abs _).symm.trans_le (pow_le_one₀ (abs_nonneg _) (hg1j x)))
-            ENNReal.toReal_nonneg
-      _ = 1 := by simp only [mul_one, PMF.sum_toReal]
+    exact Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi ν) fun x _ =>
+      (sq_abs _).symm.trans_le (pow_le_one₀ (abs_nonneg _) (hg1j x))
   refine hcs.trans_eq ?_
-  calc ∑ x, (PMF.pi ν x).toReal *
-        (∑ c : X j, (ν j c).toReal * (F (update x j c) * ∏ i ∈ T, g i (update x j c))) ^ 2
-      = ∑ x, ∑ c : X j, ∑ d : X j, (ν j c).toReal * ((ν j d).toReal *
-          ((PMF.pi ν x).toReal * ((F (update x j c) * F (update x j d)) *
-            ∏ i ∈ T, (g i (update x j c) * g i (update x j d))))) := by
-        refine sum_congr rfl fun x _ => ?_
-        rw [sq, sum_mul, mul_sum]
-        refine sum_congr rfl fun c _ => ?_
-        rw [mul_sum, mul_sum]
-        refine sum_congr rfl fun d _ => ?_
-        rw [prod_mul_distrib]
-        ring
-    _ = ∑ c : X j, ∑ x, ∑ d : X j, (ν j c).toReal * ((ν j d).toReal *
-          ((PMF.pi ν x).toReal * ((F (update x j c) * F (update x j d)) *
-            ∏ i ∈ T, (g i (update x j c) * g i (update x j d))))) := sum_comm
-    _ = ∑ c : X j, (ν j c).toReal * ∑ d : X j, (ν j d).toReal *
-          ∑ x, (PMF.pi ν x).toReal * ((F (update x j c) * F (update x j d)) *
-            ∏ i ∈ T, (g i (update x j c) * g i (update x j d))) := by
-        refine sum_congr rfl fun c _ => ?_
-        rw [sum_comm, mul_sum]
-        refine sum_congr rfl fun d _ => ?_
-        rw [mul_sum, mul_sum]
+  sum_ring [prod_mul_distrib]
 
 private theorem sum_pi_cube_resample {ι : Type u} {X : ι → Type v} [Fintype ι] [DecidableEq ι]
     [∀ i, Fintype (X i)] (ν : ∀ i, PMF (X i)) {T : Finset ι} {j : ι} (hj : j ∉ T)
@@ -265,27 +236,7 @@ private theorem sum_pi_cube_resample {ι : Type u} {X : ι → Type v} [Fintype 
         update (S.piecewise b a) j d := by
       rw [piecewise_insert, hp₁, update_idem, update_self]
     rw [hp₁, hp₂]
-  simp_rw [hprod]
-  rw [sum_mul_four, sum_mul_four, sum_comm]
-  refine sum_congr rfl fun c _ => ?_
-  calc ∑ a, ∑ b, ∑ d : X j,
-        (PMF.pi ν a).toReal * (ν j c).toReal * (PMF.pi ν b).toReal * (ν j d).toReal *
-          ∏ S ∈ T.powerset,
-            (F (update (S.piecewise b a) j c) * F (update (S.piecewise b a) j d))
-      = ∑ a, ∑ d : X j, ∑ b,
-          (PMF.pi ν a).toReal * (ν j c).toReal * (PMF.pi ν b).toReal * (ν j d).toReal *
-            ∏ S ∈ T.powerset,
-              (F (update (S.piecewise b a) j c) * F (update (S.piecewise b a) j d)) :=
-        sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ d : X j, ∑ a, ∑ b,
-          (PMF.pi ν a).toReal * (ν j c).toReal * (PMF.pi ν b).toReal * (ν j d).toReal *
-            ∏ S ∈ T.powerset,
-              (F (update (S.piecewise b a) j c) * F (update (S.piecewise b a) j d)) := sum_comm
-    _ = ∑ d : X j, ∑ a, ∑ b,
-          (ν j c).toReal * (ν j d).toReal * (PMF.pi ν a).toReal * (PMF.pi ν b).toReal *
-            ∏ S ∈ T.powerset,
-              (F (update (S.piecewise b a) j c) * F (update (S.piecewise b a) j d)) :=
-        sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+  sum_ring [hprod]
 
 end WeightedHelpers
 
@@ -414,12 +365,10 @@ theorem abs_sum_pi_mul_prod_pow_pred_le (i₀ : ι) (ν : ∀ i, PMF (X i)) (F :
             ((∏ S ∈ T.powerset, g i₀ (S.piecewise b a)) *
               ∑ c : X i₀, (ν i₀ c).toReal *
                 ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c)) := by
-          calc _ = ∑ c : X i₀, ∑ b, (PMF.pi ν b).toReal * ((ν i₀ c).toReal *
+          calc _ = ∑ c : X i₀, (ν i₀ c).toReal * ∑ b, (PMF.pi ν b).toReal *
                 ((∏ S ∈ T.powerset, g i₀ (S.piecewise b a)) *
-                  ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c))) := by
-                refine sum_congr rfl fun c _ => ?_
-                rw [mul_sum]
-                refine sum_congr rfl fun b _ => ?_
+                  ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c)) := by
+                refine sum_congr rfl fun c _ => congrArg _ (sum_congr rfl fun b _ => congrArg _ ?_)
                 rw [prod_mul_distrib]
                 have hF : ∏ S ∈ T.powerset, F (S.piecewise b (update a i₀ c)) =
                     ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c) :=
@@ -430,15 +379,8 @@ theorem abs_sum_pi_mul_prod_pow_pred_le (i₀ : ι) (ν : ∀ i, PMF (X i)) (F :
                   prod_congr rfl fun S hS => by
                     rw [piecewise_update_left_of_notMem (fun h => hi₀T (mem_powerset.mp hS h)),
                       hg i₀]
-                rw [hF, hG]
-                ring
-            _ = ∑ b, ∑ c : X i₀, (PMF.pi ν b).toReal * ((ν i₀ c).toReal *
-                  ((∏ S ∈ T.powerset, g i₀ (S.piecewise b a)) *
-                    ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c))) := sum_comm
-            _ = _ := by
-                refine sum_congr rfl fun b _ => ?_
-                rw [mul_sum, mul_sum]
-                refine sum_congr rfl fun c _ => by ring
+                rw [hF, hG, mul_comm]
+            _ = _ := by sum_ring
       _ ≤ ∑ b, (PMF.pi ν b).toReal *
             |∑ c : X i₀, (ν i₀ c).toReal *
               ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c)| := by
@@ -483,23 +425,10 @@ theorem anchorCubeExpectationPMF_nonneg (i₀ : ι) (ν : ∀ i, PMF (X i))
 
 theorem anchorCubeExpectationPMF_le_one (i₀ : ι) (ν : ∀ i, PMF (X i))
     (f : (∀ i, X i) → Bool) : anchorCubeExpectationPMF i₀ ν f ≤ 1 := by
-  have hinner : ∀ a b : ∀ i, X i,
-      |∑ c : X i₀, (ν i₀ c).toReal *
-        ∏ S ∈ (univ.erase i₀).powerset, signVal (f (update (S.piecewise b a) i₀ c))| ≤ 1 := by
-    intro a b
-    calc _ ≤ ∑ c : X i₀, |(ν i₀ c).toReal *
-              ∏ S ∈ (univ.erase i₀).powerset, signVal (f (update (S.piecewise b a) i₀ c))| :=
-            abs_sum_le_sum_abs _ _
-      _ = ∑ c : X i₀, (ν i₀ c).toReal := sum_congr rfl fun c _ => by
-            rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_prod,
-              prod_eq_one fun _ _ => abs_signVal _, mul_one]
-      _ = 1 := PMF.sum_toReal (ν i₀)
-  calc anchorCubeExpectationPMF i₀ ν f
-      ≤ ∑ a, (PMF.pi ν a).toReal * ∑ b, (PMF.pi ν b).toReal * 1 :=
-        sum_le_sum fun a _ => mul_le_mul_of_nonneg_left
-          (sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (hinner a b) ENNReal.toReal_nonneg)
-          ENNReal.toReal_nonneg
-    _ = 1 := by simp only [mul_one, PMF.sum_toReal]
+  refine Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi ν) fun a _ =>
+    Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi ν) fun b _ =>
+      Probability.PMF.abs_sum_toReal_mul_le_of_support (ν i₀) fun c _ => ?_
+  rw [abs_prod, prod_eq_one fun _ _ => abs_signVal _]
 
 theorem anchorCubeExpectation_nonneg (i₀ : ι) (f : (∀ i, X i) → Bool) :
     0 ≤ anchorCubeExpectation i₀ f :=

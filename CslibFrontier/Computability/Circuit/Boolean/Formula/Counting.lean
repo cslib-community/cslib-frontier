@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ConstantFree
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Option
 
 /-!
@@ -142,14 +143,7 @@ theorem exists_hard_function_formulaSize_log :
   have hslt : k * s < 2 ^ b := by
     dsimp only [s]
     exact (Nat.mul_div_le (2 ^ b - 1) k).trans_lt (by omega)
-  have halphabet : 2 * b + 3 ≤ 2 ^ d := by
-    have hlog := Nat.lt_pow_succ_log_self (by decide : 1 < 2) b
-    change b < 2 ^ (Nat.log 2 b + 1) at hlog
-    dsimp only [d]
-    rw [pow_add] at hlog ⊢
-    change b < 2 ^ Nat.log 2 b * 2 at hlog
-    change 2 * b + 3 ≤ 2 ^ Nat.log 2 b * 8
-    omega
+  have halphabet : 2 * b + 3 ≤ 2 ^ d := by dsimp only [d]; nat_log
   by_contra! h
   have hall (f : BooleanFunction b) : formulaSize f ≤ s :=
     (Nat.le_div_iff_mul_le hk).2 (by simpa only [Nat.mul_comm] using Nat.le_sub_one_of_lt (h f))
@@ -159,9 +153,7 @@ theorem exists_hard_function_formulaSize_log :
   rw [huniv, Finset.card_univ, Fintype.card_fun] at hcard
   change Fintype.card Bool ^ Fintype.card (Fin b → Bool) ≤ _ at hcard
   simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hcard
-  have hcount : (2 * b + 3) ^ (2 * s) ≤ 2 ^ (k * s) := calc
-    _ ≤ (2 ^ d) ^ (2 * s) := Nat.pow_le_pow_left halphabet _
-    _ = _ := by rw [← pow_mul]; congr 1; dsimp [k]; ac_rfl
+  have hcount : (2 * b + 3) ^ (2 * s) ≤ 2 ^ (k * s) := by dsimp only [k]; nat_log
   exact (not_lt_of_ge hcard) (hcount.trans_lt (Nat.pow_lt_pow_right (by decide) hslt))
 
 end Cslib.Circuits.Boolean

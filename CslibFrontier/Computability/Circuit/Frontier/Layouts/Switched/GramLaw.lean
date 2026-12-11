@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.StarFrontier
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The law of three Gaussian projections depends only on the Gram matrix
@@ -48,23 +49,18 @@ omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem comp_projMap (v : Fin 3 → E) (ℓ : StrongDual ℝ (Fin 3 → ℝ)) :
     ℓ.comp (projMap v) = innerSL ℝ (∑ i, ℓ (Pi.single i 1) • v i) := by
   ext x
-  simp only [ContinuousLinearMap.comp_apply, projMap_apply, innerSL_apply_apply, sum_inner,
-    real_inner_smul_left]
+  simp only [ContinuousLinearMap.comp_apply, projMap_apply, innerSL_apply_apply]
   have : (fun i => ⟪v i, x⟫) = ∑ i, ⟪v i, x⟫ • (Pi.single i (1 : ℝ) : Fin 3 → ℝ) := by
     ext j
     simp [Finset.sum_apply, Pi.single_apply]
-  rw [this, map_sum]
-  simp only [map_smul, smul_eq_mul]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  rw [this]
+  sum_ring [map_sum, map_smul, sum_inner, real_inner_smul_left, smul_eq_mul]
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem norm_sq_comb (v : Fin 3 → E) (c : Fin 3 → ℝ) :
     ‖∑ i, c i • v i‖ ^ 2 = ∑ i, ∑ j, c i * c j * ⟪v i, v j⟫ := by
-  rw [← real_inner_self_eq_norm_sq, sum_inner]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [inner_sum]
-  exact Finset.sum_congr rfl fun j _ => by
-    rw [real_inner_smul_left, real_inner_smul_right]; ring
+  sum_ring [← real_inner_self_eq_norm_sq, sum_inner, inner_sum, real_inner_smul_left,
+    real_inner_smul_right]
 
 variable {E' : Type*} [NormedAddCommGroup E'] [InnerProductSpace ℝ E']
   [FiniteDimensional ℝ E'] [MeasurableSpace E'] [BorelSpace E']

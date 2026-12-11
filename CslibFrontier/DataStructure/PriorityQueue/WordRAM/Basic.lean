@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.Spec
 import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.WordRAM.Subroutine
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
@@ -250,10 +249,7 @@ theorem initRegs_bounded (P : PQCode B r_pq) {n base w : ℕ}
     (⟨P.initRegs n base, mem₀⟩ : Data r_pq).Bounded w := by
   refine ⟨fun i => ?_, hmem⟩
   simp only [initRegs]
-  split_ifs
-  · exact hn
-  · exact hb
-  · exact fits_zero w
+  split_ifs <;> fits
 
 /-- Deliver operation `o`'s 3-bit tag into `P.tag2..P.tag0` and its handle/key arguments into
 `P.argV, P.argK`, leaving all other registers unchanged. -/
@@ -331,7 +327,7 @@ theorem run_ops_exact {P : PQCode B r_pq} {n K_max w base t_bound : ℕ}
         (indexedMinPQSpec n K_max).totalCost (fun st o => C.charge st o + 1)
           (IndexedMinPQ.empty n) ops + C.initPotential := by
   obtain ⟨x₀, ⟨t_init, ht_init, he_init⟩, _, hr₀, hpot₀, hmod₀⟩ :=
-    hinit (P.initRegs_bounded (hS.of_le (by omega)) (hS.of_le (Nat.le_add_right base _)) hmem)
+    hinit (P.initRegs_bounded (by fits) (by fits) hmem)
       (P.initRegs_frontierReg n base) (P.initRegs_params n base)
   obtain ⟨tr, s_fin, z, t_ops, hruns_ops, hops, htr, hr_z, hbound⟩ :=
     C.seq_runsOps_of_prep P.prepareRegs
@@ -449,7 +445,7 @@ theorem callIsEmpty_exec {P : PQCode B r_pq} {n K_max w base : ℕ}
   have hfit_base := hx_bnd.1 P.baseReg
   let x₃ := ((x.set (f P.tag2) 0).set (f P.tag1) 0).set (f P.tag0) 0
   refine callStaged_exec 3 C harg_eq hf .isEmpty hr trivial
-    (x' := x₃) (by wram_exec [hz0]) rfl
+    (x' := x₃) (by wram_exec *) rfl
     (by simp only [x₃, Data.comap_set hf]; rfl) (by wram_bounded <;> fits)
     (fun _ _ _ _ _ _ => by wram_simp) (fun _ _ => by wram_simp [x₃])
     (by wram_simp [argMatch]) fun {z _} hdec hrep_z hmod hregs_z hpot => ?_
@@ -479,7 +475,7 @@ theorem callExtractMin_exec {P : PQCode B r_pq} {n K_max w base : ℕ}
   have hx_bnd := C.bounded hr
   let x₁ := x.set (f P.tag2) 1
   exact callStaged_exec 1 C harg_eq hf .extractMin hr trivial
-    (x' := x₁) (by wram_exec [ho1]) rfl
+    (x' := x₁) (by wram_exec *) rfl
     (Data.comap_set hf x P.tag2 1) (by wram_bounded; fits)
     (fun _ _ _ _ _ _ => by wram_simp) (fun _ _ => by wram_simp [x₁])
     (by wram_simp [argMatch, ne_eq])
@@ -520,7 +516,7 @@ private theorem callKeyed_exec {P : PQCode B r_pq} {n K_max w base : ℕ}
   let x₅ := ((((x.set (f P.tag2) 0).set (f P.tag1) 1).set (f P.tag0) tag0Val).set
     (f P.argV) v.val).set (f P.argK) k
   exact callStaged_exec 5 C harg_eq hf o hr hval
-    (x' := x₅) (by wram_exec [hz0, ho1, ht0, hvv, hvk]) rfl
+    (x' := x₅) (by wram_exec *) rfl
     (by simp only [x₅, Data.comap_set hf]; rfl) (by wram_bounded <;> fits [v.isLt])
     (fun _ _ _ _ _ _ => by wram_simp) (fun _ _ => by wram_simp [x₅])
     (by apply hmatch <;> wram_simp)
@@ -600,7 +596,7 @@ theorem callGetKey_exec {P : PQCode B r_pq} {n K_max w base : ℕ}
   have hx_bnd := C.bounded hr
   let x₄ := (((x.set (f P.tag2) 0).set (f P.tag1) 0).set (f P.tag0) 1).set (f P.argV) v.val
   exact callStaged_exec 4 C harg_eq hf (.getKey v) hr trivial
-    (x' := x₄) (by wram_exec [hz0, ho1, hvv]) rfl
+    (x' := x₄) (by wram_exec *) rfl
     (by simp only [x₄, Data.comap_set hf]; rfl) (by wram_bounded <;> fits [v.isLt])
     (fun _ _ _ _ _ _ => by wram_simp) (fun _ _ => by wram_simp [x₄])
     (by wram_simp [argMatch, ne_eq])

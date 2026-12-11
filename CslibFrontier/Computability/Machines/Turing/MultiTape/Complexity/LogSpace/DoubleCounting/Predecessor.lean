@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Foundations.Data.Fin.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -234,9 +235,7 @@ theorem length_encState_le {q : State} (hq : Bounded q) :
       4 * (Nat.log2 q.context.size + 1) + 7 := by
   have hc := length_encNat_le_log2 (hq.1.trans hq.2)
   have hi := length_encNat_le_log2 hq.2
-  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
-    List.length_singleton]
-  omega
+  enc_len [encState_apply, encStateFields]
 
 /-- Uniform binary initialization copies only the explicit context and adds zero registers. -/
 theorem initial_inSpace : ComputableInSpace initial encContext encState
@@ -246,16 +245,14 @@ theorem initial_inSpace : ComputableInSpace initial encContext encState
 /-- The scalar resume computation uses linear workspace in its binary caller/reply encoding. -/
 theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => advance p.1 p.2)
     encAdvance encState (fun p => (encAdvance p).length) := by
-  have hnone : ComputableInSpace (fun q : State => { q with rejected := true })
-      encState encState (fun q => (encState q).length) := by space
-  have hsome : ComputableInSpace (fun p : State × Bool =>
-      if p.1.memberPhase then
-        ⟨p.1.context, p.1.cursor + 1, if p.2 then p.1.count + 1 else p.1.count, false, p.1.rejected⟩
-      else if p.2 then ⟨p.1.context, p.1.cursor, p.1.count, true, p.1.rejected⟩
-      else ⟨p.1.context, p.1.cursor + 1, p.1.count, false, p.1.rejected⟩)
-      (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
-    space
-  refine (optionElimSnd hnone hsome).of_enc_eq fun ⟨q, reply⟩ => ?_
+  refine (by space : ComputableInSpace (fun p : State × Option Bool =>
+      p.2.elim { p.1 with rejected := true } fun hit =>
+        if p.1.memberPhase then
+          ⟨p.1.context, p.1.cursor + 1, if hit then p.1.count + 1 else p.1.count, false,
+            p.1.rejected⟩
+        else if hit then ⟨p.1.context, p.1.cursor, p.1.count, true, p.1.rejected⟩
+        else ⟨p.1.context, p.1.cursor + 1, p.1.count, false, p.1.rejected⟩)
+      encAdvance encState (fun p => (encAdvance p).length)).of_enc_eq fun ⟨q, reply⟩ => ?_
   cases reply with
   | none => rfl
   | some hit => cases hp : q.memberPhase <;> cases hit <;>
@@ -264,7 +261,6 @@ theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => adv
 /-- Test the rejection bit or completion of the binary predecessor cursor. -/
 theorem halted_inSpace : ComputableInSpace halted encState encBool
     (fun q => (encState q).length) := by
-  have := @budget_natLe
   space [halted]
 
 private theorem request_inSpace {τ : Type} (encT : τ ↪ List Bool) (start : State → τ)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -260,8 +261,7 @@ private theorem blockPerm_val_lt {e₁ e₂ : ℕ} (p₁ : Equiv.Perm (Fin e₁)
   have hie : Fin.castAdd e₂ ⟨i.val, hi⟩ = i := Fin.ext rfl
   have hje : Fin.natAdd e₁ ⟨j.val - e₁, by omega⟩ = j := Fin.ext (by simp; omega)
   rw [← hie, ← hje, blockPerm_castAdd, blockPerm_natAdd]
-  simp only [Fin.val_castAdd, Fin.val_natAdd]
-  exact Nat.lt_of_lt_of_le (p₁ _).isLt (Nat.le_add_right _ _)
+  fin_index
 
 private theorem MSFTree.restrictBlock_eval {e₁ e₂ : ℕ} {α : Type} (T : MSFTree (e₁ + e₂) α)
     (p₁ : Equiv.Perm (Fin e₁)) (p₂ : Equiv.Perm (Fin e₂)) :
@@ -366,14 +366,10 @@ private theorem adversary_pair {e₁ e₂ : ℕ} {α₁ α₂ : Type}
       | left j₁ =>
         exact adversary_branch hP₁ i₁ j₁ (fun p₁ p₂ => by simp [blockPerm_castAdd]) hAg
           (fun _ hP' => ihl hl hP' hP₂) (fun _ hP' => ihr hr hP' hP₂)
-      | right j₂ =>
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hblk
-        omega
+      | right j₂ => fin_index
     | right i₂ =>
       induction j using Fin.addCases with
-      | left j₁ =>
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hblk
-        omega
+      | left j₁ => fin_index
       | right j₂ =>
         rw [Nat.add_comm]
         exact adversary_branch (combine := fun p₂ p₁ => blockPerm p₁ p₂) hP₂ i₂ j₂
@@ -617,11 +613,7 @@ theorem two_mul_optDepthMN_le (m n : ℕ) : 2 * optDepthMN m n ≤ optDepthMN (2
   let G := endsOfMask n mask
   let castN : Fin n ↪ Fin (2 * n) :=
     ⟨fun x => ⟨x.val, by omega⟩, fun _ _ h => Fin.ext (congrArg (Fin.val : Fin (2 * n) → ℕ) h)⟩
-  let shiftN : Fin n ↪ Fin (2 * n) :=
-    ⟨fun x => ⟨n + x.val, by omega⟩, fun _ _ h => Fin.ext (by
-      have hv := congrArg (Fin.val : Fin (2 * n) → ℕ) h
-      dsimp only at hv
-      omega)⟩
+  let shiftN : Fin n ↪ Fin (2 * n) := ⟨fun x => ⟨n + x.val, by omega⟩, by fin_index⟩
   let C₁ : Fin _ → Sym2 (Fin (2 * n)) := fun i => Sym2.map castN (G i)
   let C₂ : Fin _ → Sym2 (Fin (2 * n)) := fun i => Sym2.map shiftN (G i)
   have hmem : ∀ (φ : Fin n ↪ Fin (2 * n)) (i : Fin _) (v : Fin (2 * n)),
@@ -633,9 +625,8 @@ theorem two_mul_optDepthMN_le (m n : ℕ) : 2 * optDepthMN m n ≤ optDepthMN (2
     simp only [Finset.mem_inter, Finset.mem_map, Finset.mem_univ, true_and,
       Finset.notMem_empty, iff_false, not_and]
     rintro ⟨a, ha⟩ ⟨b, hb⟩
-    have ha' : a.val = v.val := congrArg Fin.val ha
-    have hb' : n + b.val = v.val := congrArg Fin.val hb
-    omega
+    have : (⟨a.val, by omega⟩ : Fin (2 * n)) = ⟨n + b.val, by omega⟩ := ha.trans hb.symm
+    fin_index
   have h53 : MSFDecomposes C₁ C₂ :=
     msfDecomposes_of_card_inter_le_one C₁ C₂ _ _ (hmem castN) (hmem shiftN) (by simp [hemp])
   have hdisj : ∀ i j, C₁ i ≠ C₂ j := fun i j hij => by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete security for sequential zero-knowledge amplification
@@ -101,11 +102,8 @@ private theorem coe_le_toNNReal_acceptProb {Operation : Type}
     {prog : WordOracleComp Operation Bool} {P : Prover Operation} {p : ℝ≥0}
     (hacc : (p : ℝ≥0∞) ≤ acceptProb prog P) :
     p ≤ (acceptProb prog P).toNNReal := by
-  have hne : acceptProb prog P ≠ ⊤ := by
-    simp only [acceptProb]
-    exact PMF.apply_ne_top _ true
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_toNNReal hne]
-  exact hacc
+  rw [acceptProb] at hacc ⊢
+  ennreal_to_nnreal using hacc
 
 private theorem acceptProb_le_coe_of_succWithin {Resource : Type*} {Operation : Type}
     {Within : ℕ → Resource → Prover Operation → Prop}
@@ -113,12 +111,9 @@ private theorem acceptProb_le_coe_of_succWithin {Resource : Type*} {Operation : 
     (hsucc : Game.SuccWithin (soundnessGame verifier) Within c)
     {n : ℕ} {r : Resource} {P : Prover Operation} (hP : Within n r P) :
     acceptProb (verifier n) P ≤ (c n r : ℝ≥0∞) := by
-  have hq := hsucc n r P hP
-  rw [succProbability_soundnessGame] at hq
-  have hne : acceptProb (verifier n) P ≠ ⊤ := by
-    simp only [acceptProb]
-    exact PMF.apply_ne_top _ true
-  rwa [← ENNReal.coe_toNNReal hne, ENNReal.coe_le_coe]
+  rw [acceptProb]
+  ennreal_to_nnreal
+  simpa only [succProbability_soundnessGame, acceptProb] using hsucc n r P hP
 
 /-- State-invariant concrete sequential soundness amplification: if single-session provers in
 `WithinSingle` (closed under reachable accepting next states `(true, st)`) succeed on `verifier n`
@@ -146,9 +141,7 @@ theorem soundness_replicate_succWithin_of_initInvariant
     have hrep := GMW.acceptProb_replicate_all_le_within (WithinSingle n r)
       (fun Q st hQ hmem => hInit n r Q st hQ hmem)
       (fun Q hQ => acceptProb_le_coe_of_succWithin hSingle hQ) (k n) P hP
-    rw [succProbability_soundnessGame]
-    simpa only [ENNReal.toNNReal_pow, ENNReal.toNNReal_coe] using
-      ENNReal.toNNReal_mono (ENNReal.pow_ne_top ENNReal.coe_ne_top) hrep
+    ennreal_to_nnreal [succProbability_soundnessGame] using hrep
   exact Game.SuccWithin.of_within hrep_within (fun _ r => r) hSub
 
 /-- Unconditional-prover concrete sequential soundness amplification: if every stateful prover
@@ -165,8 +158,7 @@ theorem soundness_replicate_succWithin
       Within (fun n _ => (c n) ^ (k n)) :=
   soundness_replicate_succWithin_of_initInvariant (WithinSingle := fun _ _ _ => True) k
     (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ => trivial) fun n _ P _ => by
-      rw [succProbability_soundnessGame]
-      simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono ENNReal.coe_ne_top (hSingle n P)
+      ennreal_to_nnreal [succProbability_soundnessGame] using hSingle n P
 
 /-- Concrete-to-asymptotic verifier acceptance recovery: concrete `Game.SuccWithin` bounded by a
 negligible resource schedule `fun n => ε n (r n)` yields negligible acceptance probability against

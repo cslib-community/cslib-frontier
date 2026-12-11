@@ -93,6 +93,37 @@ open scoped NNReal
   | .message _ _ _ :: rest => Schedule.oracleRounds rest
   | .oracle _ _ :: rest => Schedule.oracleRounds rest + 1
 
+/-- `Schedule.oracleRounds` distributes over schedule concatenation. -/
+theorem Schedule.oracleRounds_append {m : ℕ} {spec : MultiOracleSpec}
+    (sc₁ sc₂ : Schedule m spec) :
+    Schedule.oracleRounds (sc₁ ++ sc₂) = sc₁.oracleRounds + sc₂.oracleRounds := by
+  induction sc₁ with
+  | nil => simp [Schedule.oracleRounds]
+  | cons r _ ih => cases r <;> simp [Schedule.oracleRounds, ih, Nat.add_right_comm]
+
+/-- Lifting a schedule via `Round.embed parties` preserves `Schedule.oracleRounds`. -/
+theorem Schedule.oracleRounds_map_embed {k m : ℕ} {spec : MultiOracleSpec}
+    (parties : Fin k ↪ Fin m) (sc : Schedule k spec) :
+    Schedule.oracleRounds (sc.map (Round.embed parties)) = sc.oracleRounds := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [Round.embed, Schedule.oracleRounds, ih]
+
+/-- Composing a schedule `sc₁` with subschedules `sc₂` each having `c` oracle rounds multiplies
+the oracle round count by `c`. -/
+theorem Schedule.oracleRounds_compose_const {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    (sc₁ : Schedule m spec₁) (sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂)
+    (c : ℕ) (hc : ∀ op, (sc₂ op).oracleRounds = c) :
+    (Schedule.compose sc₂ sc₁).oracleRounds = c * sc₁.oracleRounds := by
+  induction sc₁ with
+  | nil => simp [Schedule.oracleRounds]
+  | cons r _ ih =>
+    cases r with
+    | message _ _ _ => simpa [Schedule.compose, Schedule.oracleRounds] using ih
+    | oracle op _ =>
+      rw [Schedule.compose, Schedule.oracleRounds_append, Schedule.oracleRounds_map_embed,
+        hc op, ih, Schedule.oracleRounds, Nat.mul_succ, Nat.add_comm]
+
 namespace Composition
 
 variable {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
