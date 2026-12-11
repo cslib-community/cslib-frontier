@@ -136,20 +136,12 @@ structure ExecProgramDist [DecidableEq ι] (w : ℕ) (p : Program σ B r) (s : S
   halted_le : ∀ (adv : Adv ι r) (store : AddressSpaceStore ι),
     μ store ≤ ⨆ t : ℕ, evalRand w adv p t s (.halt store)
 
-private theorem evalRand_halted_mono [DecidableEq ι] (w : ℕ) (adv : Adv ι r) (p : Program σ B r)
-    (s : State ι r) (store : AddressSpaceStore ι) :
-    Monotone fun t => evalRand w adv p t s (.halt store) := by
-  refine monotone_nat_of_le_succ fun t => ?_
-  rw [evalRand, evalRand, runRand_add w adv p t 1, ProbComp.eval_bind, PMF.bind_apply]
-  refine le_of_eq_of_le ?_ (le_tsum (f := fun cfg => (runRand w adv p t (.next s)).eval cfg *
-    (runRand w (adv.shift t) p 1 cfg).eval (.halt store)) (.halt store))
-  simp [runRand, stepRand]
-
 private theorem tsum_iSup_halted_le [DecidableEq ι] (w : ℕ) (adv : Adv ι r) (p : Program σ B r)
     (s : State ι r) :
     (∑' store : AddressSpaceStore ι, ⨆ t : ℕ, evalRand w adv p t s (.halt store)) ≤
       ⨆ t : ℕ, (evalRand w adv p t s).toOuterMeasure (Outcome.haltedSet ι r) := by
-  rw [ENNReal.tsum_iSup_of_monotone (evalRand_halted_mono w adv p s)]
+  rw [ENNReal.tsum_iSup_of_monotone (f := fun t store => evalRand w adv p t s (.halt store))
+    fun store _ _ ht => absorbing_mass_mono (fun a k => runRand_halted w a p k store) ht]
   refine iSup_mono fun t => ?_
   have hinj : Function.Injective (Outcome.halt (ι := ι) (r := r)) := fun _ _ h => by injection h
   rw [PMF.toOuterMeasure_apply]
@@ -436,7 +428,7 @@ theorem haltedReach_le_of_rand [DecidableEq ι] {w pc : ℕ} {p : Program σ B r
           evalRand w (adv.shift 1) p t ⟨pc + 1, x.set dst k.val⟩ (.halt store) := by
         simp_rw [ENNReal.mul_iSup]
         exact ENNReal.tsum_iSup_of_monotone fun k _ _ ht =>
-          mul_le_mul_right (evalRand_halted_mono w (adv.shift 1) p _ store ht) _
+          mul_le_mul_right (absorbing_mass_mono (fun a m => runRand_halted w a p m store) ht) _
     _ = ⨆ t : ℕ, evalRand w adv p (t + 1) ⟨pc, x⟩ (.halt store) := by simp_rw [hsum]
     _ ≤ ⨆ t : ℕ, evalRand w adv p t ⟨pc, x⟩ (.halt store) :=
         iSup_le fun t => le_iSup (fun k => evalRand w adv p k ⟨pc, x⟩ (.halt store)) (t + 1)
