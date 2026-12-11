@@ -446,7 +446,7 @@ abbrev BHDummySpec :=
 /-- Canonical honest-execution environment for `bhOTPChannel`: sends `m κ`, relays `A`, `B`, `c`
 between honest `0` and honest `1`, polls `1`, and checks exact recovery of `F.encode (d κ) (m κ)`.
 -/
-def bhHonestEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+@[expose] def bhHonestEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m : (κ : ℕ) → F.Carrier (d κ)) :
     AdaptiveEnvironment 2 SmtInput (List Bool)
       (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView) := fun κ _ => do

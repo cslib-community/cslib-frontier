@@ -53,7 +53,8 @@ public section
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.WeightedCut
-open SimpleGraph (parentGraph edgeSide)
+open SimpleGraph (parentGraph)
+open Cslib.ForMathlib.SimpleGraph (edgeSide)
 
 variable {n : ℕ}
 

@@ -337,10 +337,11 @@ private theorem prefixProof_spec (P : ResolutionDAG φ) :
     ∀ (k : ℕ) (hk : k ≤ P.size),
       φ.IsProof (prefixProof P k hk) ∧
       (prefixProof P k hk).length = k ∧
-      ∀ (j : Fin P.size), j.val < k → P.clause j ∈ prefixProof P k hk
-  | 0, _ => ⟨.nil, rfl, fun _ hj => by omega⟩
+      (∀ (j : Fin P.size), j.val < k → P.clause j ∈ prefixProof P k hk) ∧
+      (∀ c ∈ prefixProof P k hk, ∃ j : Fin P.size, P.clause j = c)
+  | 0, _ => ⟨.nil, rfl, fun _ hj => by omega, fun _ hc => by simp [prefixProof] at hc⟩
   | k + 1, hk => by
-    obtain ⟨hproof, hlen, hmem⟩ := prefixProof_spec P k (Nat.le_of_lt hk)
+    obtain ⟨hproof, hlen, hmem, hsub⟩ := prefixProof_spec P k (Nat.le_of_lt hk)
     let ik : Fin P.size := ⟨k, hk⟩
     have hproof' : φ.IsProof (P.clause ik :: prefixProof P k (Nat.le_of_lt hk)) := by
       have hvalid := P.valid ik
@@ -354,20 +355,33 @@ private theorem prefixProof_spec (P : ResolutionDAG φ) :
         rw [ResolutionDAG.clause, dagClause_resolve P.step hstep]
         exact hproof.resolvent v (hmem ⟨l.val, Nat.lt_trans l.isLt hk⟩ l.isLt)
           (hmem ⟨r.val, Nat.lt_trans r.isLt hk⟩ r.isLt) hvalid.1 hvalid.2
-    refine ⟨hproof', by simp [prefixProof, hlen], fun j hj => ?_⟩
-    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hjlt | hjeq
-    · exact List.mem_cons_of_mem _ (hmem j hjlt)
-    · have hij : j = ik := Fin.ext hjeq
-      rw [hij]
-      exact List.mem_cons_self
+    refine ⟨hproof', by simp [prefixProof, hlen], fun j hj => ?_, fun c hc => ?_⟩
+    · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hjlt | hjeq
+      · exact List.mem_cons_of_mem _ (hmem j hjlt)
+      · have hij : j = ik := Fin.ext hjeq
+        rw [hij]
+        exact List.mem_cons_self
+    · rcases List.mem_cons.1 hc with rfl | hc'
+      · exact ⟨ik, rfl⟩
+      · exact hsub c hc'
 
 /-- Every Resolution DAG refutation of `φ` yields a general Resolution refutation (`IsProof`) of
 size `P.size`. -/
 theorem refutableInSize (P : ResolutionDAG φ) : φ.RefutableInSize P.size := by
-  obtain ⟨hproof, hlen, hmem⟩ := prefixProof_spec P P.size le_rfl
+  obtain ⟨hproof, hlen, hmem, -⟩ := prefixProof_spec P P.size le_rfl
   refine ⟨prefixProof P P.size le_rfl, hproof, ?_, le_of_eq hlen⟩
   rw [← P.root_eq_nil]
   exact hmem P.root P.root.isLt
+
+/-- Every Resolution DAG refutation of `φ` whose derived clauses all have width at most `w` yields
+a width-`w` general Resolution refutation (`RefutableInWidth`). -/
+theorem refutableInWidth (P : ResolutionDAG φ) {w : ℕ}
+    (hw : ∀ i : Fin P.size, (P.clause i).width ≤ w) : φ.RefutableInWidth w := by
+  obtain ⟨hproof, -, hmem, hsub⟩ := prefixProof_spec P P.size le_rfl
+  refine ⟨prefixProof P P.size le_rfl, hproof, P.root_eq_nil ▸ hmem P.root P.root.isLt,
+    fun c hc => ?_⟩
+  obtain ⟨j, rfl⟩ := hsub c hc
+  exact hw j
 
 end ResolutionDAG
 
@@ -3535,12 +3549,6 @@ private theorem PrefixPath.snoc_one {V α : Type*} {D : DecisionDAG V α}
   | refl _ => exact .step_one hj (.refl _)
   | step_zero h _ ih => exact .step_zero h (ih hj)
   | step_one h _ ih => exact .step_one h (ih hj)
-
-private theorem PrefixPath.nodup {V α : Type*} {D : DecisionDAG V α}
-    (hro : D.IsReadOnce) {u : Fin D.size} {pvars : List V}
-    (hp : PrefixPath D D.start u pvars) : pvars.Nodup := by
-  obtain ⟨svars, hs⟩ := exists_path_from D u
-  exact (List.nodup_append.1 (hro _ (hp.append_path hs))).1
 
 private theorem PrefixPath.not_isLiveVar {V α : Type*} {D : DecisionDAG V α}
     (hro : D.IsReadOnce) {u : Fin D.size} {pvars : List V}
