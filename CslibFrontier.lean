@@ -10346,6 +10346,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Client
 public import CslibFrontier.Algorithms.Lean.BinPacking.Basic
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.StateSeparator
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Randomized
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp
 public import CslibFrontier.Computability.Complexity.Problems.RealArithmetic
