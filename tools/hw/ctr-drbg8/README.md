@@ -60,7 +60,8 @@ Needs sv2v, Yosys, Python 3, nextpnr-ice40 and icestorm's `icetime`. The pipelin
 3. Yosys reads the primitives unchanged (`pnr.ys`, no optimisation, so no rails are merged), and
    nextpnr-ice40 places and routes them for `--hx8k --package ct256` (I/O pins unconstrained);
    icetime checks the timing of the placed and routed design. No bitstream is built (no
-   icepack), and nothing is uploaded to a device.
+   icepack): nextpnr's `.asc` configuration is a temporary input of icetime and is deleted
+   right after it. Nothing is uploaded to a device.
 
 Recorded results (sv2v 0.0.13.1, Yosys 0.62, nextpnr-ice40 0.11.1, icestorm 2025-06-03, seed 1):
 
