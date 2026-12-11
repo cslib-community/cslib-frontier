@@ -74,6 +74,11 @@ theorem IsPartition.conflict (h : IsPartition P) {ρ σ : PartialAssignment ι}
 
 variable [Fintype ι]
 
+/-- Exact coverage can be checked by counting the rows containing each input. -/
+theorem isPartition_iff_card_filter :
+    IsPartition P ↔ ∀ x : ι → Bool, (P.filter fun ρ => ρ.Agrees x).card = 1 := by
+  simp only [IsPartition, Finset.card_eq_one_iff_existsUnique, Finset.mem_filter]
+
 /-- The number of singleton cells, equivalently the number of full clauses. -/
 @[expose] def pointCount [DecidableEq ι] (P : Finset (PartialAssignment ι)) : ℕ :=
   (P.filter fun ρ => ρ.free = ∅).card
@@ -97,10 +102,8 @@ theorem IsPartition.volume (h : IsPartition P) :
   classical
   simp only [← card_filter_agrees, Finset.card_filter]
   rw [sum_comm]
-  have one (x : ι → Bool) : (∑ ρ ∈ P, if ρ.Agrees x then 1 else 0 : ℕ) = 1 := by
-    obtain ⟨ρ, ⟨hρ, hx⟩, hu⟩ := h x
-    rw [sum_eq_single_of_mem ρ hρ, ite_eq_left hx]
-    exact fun σ hσ hn => ite_eq_right fun ha => hn (hu _ ⟨hσ, ha⟩)
+  have one := isPartition_iff_card_filter.mp h
+  simp only [Finset.card_filter] at one
   simp [one]
 
 end Cslib.BitString.SubcubePartition

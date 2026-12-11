@@ -21,10 +21,6 @@ public section
 
 namespace Cslib.BitString.SubcubePartition
 
-private theorem isPartition_of_count {ι : Type*} [Fintype ι] {P : Finset (PartialAssignment ι)}
-    (h : ∀ x : ι → Bool, (P.filter fun ρ => ρ.Agrees x).card = 1) : IsPartition P := by
-  simpa only [IsPartition, Finset.card_eq_one_iff_existsUnique, Finset.mem_filter] using h
-
 /-- The four points of a square. -/
 def seedTwo : Finset (PartialAssignment (Fin 2)) :=
   {![some false, some false], ![some false, some true],
@@ -54,17 +50,17 @@ def seedTwo : Finset (PartialAssignment (Fin 2)) :=
 
 /-- Every word belongs to exactly one square cell. -/
 theorem isPartition_seedTwo : IsPartition seedTwo := by
-  apply isPartition_of_count
+  rw [isPartition_iff_card_filter]
   decide
 
 /-- Every word belongs to exactly one of the three edges or two points. -/
 theorem isPartition_seedThree : IsPartition seedThree := by
-  apply isPartition_of_count
+  rw [isPartition_iff_card_filter]
   decide
 
 /-- Every word belongs to exactly one of the seven cells. -/
 theorem isPartition_seedFour : IsPartition seedFour := by
-  apply isPartition_of_count
+  rw [isPartition_iff_card_filter]
   decide
 
 /-- Both signs of either coordinate occur twice. -/
