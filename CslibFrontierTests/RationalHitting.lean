@@ -113,16 +113,46 @@ example : 2 ≤ (hittingList 2 9).dimension := by
 
 example : (hittingList 0 0).dimension = 8 := by decide
 example : (hittingList 1 1).dimension = 32768 := by decide
-example : generatorParameters 0 0 = (2, 1, 4, 2, 385, 8) := by decide
-example : generatorParameters 1 1 = (208, 7, 256, 128, 452984833, 32768) := by decide
+example : generatorParameters 0 0 = ⟨2, 1, 4, 2, 385, 8⟩ := by decide
+example : generatorParameters 1 1 = ⟨208, 7, 256, 128, 452984833, 32768⟩ := by decide
+
+-- Encoded words are unchanged from the former right-nested six-tuple of unary naturals.
+example (p : GeneratorParameters) :
+    encGeneratorParameters p =
+      encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encUnary encUnary))))
+        (p.truncation, p.exponent, p.ambientDimension, p.degree, p.gridSize, p.matrixDimension) :=
+  rfl
 
 /-- info: [2, 1, 4, 385] -/
 #guard_msgs in
 #eval [Parameters.truncation 0 0, Parameters.exponent 0 0, Parameters.ambientDimension 0 0,
   Parameters.gridSize 0 0]
 
-/-- info: [(2, 1, 4, 2, 385, 8), (208, 7, 256, 128, 452984833, 32768),
- (350, 8, 512, 256, 3623878657, 131072), (16, 4, 32, 16, 196609, 512)] -/
+/-- info: [{ truncation := 2,
+   exponent := 1,
+   ambientDimension := 4,
+   degree := 2,
+   gridSize := 385,
+   matrixDimension := 8 },
+ { truncation := 208,
+   exponent := 7,
+   ambientDimension := 256,
+   degree := 128,
+   gridSize := 452984833,
+   matrixDimension := 32768 },
+ { truncation := 350,
+   exponent := 8,
+   ambientDimension := 512,
+   degree := 256,
+   gridSize := 3623878657,
+   matrixDimension := 131072 },
+ { truncation := 16,
+   exponent := 4,
+   ambientDimension := 32,
+   degree := 16,
+   gridSize := 196609,
+   matrixDimension := 512 }] -/
 #guard_msgs (whitespace := lax) in
 #eval [generatorParameters 0 0, generatorParameters 1 1, generatorParameters 2 1,
   generatorParameters 1 0]

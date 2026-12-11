@@ -225,13 +225,15 @@ private theorem insertWithHashProg_clientState_miss (U V wâ‚€ n_max u v h_q : â„
   simp only [insertBodyProg, insertBodyGenProg, searchBucketGenProg_mk, writeValGenProg_mk,
     insertNewGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, hst, ite_eq_right hmiss]
-  simp only [insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
-    readBucketCountGenProg_mk, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk, pure_bind]
+  simp only [insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, succinct_param_simps,
+    nestedCallBase, nestedCallBucket, nestedCallPair, pushBackSlotGenProg_mk,
+    prependIfIndexedGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, clientState_readTotalSlotsProg,
     clientResult_readTotalSlotsProg, ite_eq_left htot,
-    StateTransitionSpec.clientState_bind, clientState_readBucketCountProg,
-    clientResult_readBucketCountProg (0, b) s_fix hb,
+    StateTransitionSpec.clientState_bind, clientState_gmReadBucketCountProg,
+    clientResult_gmReadBucketCountProg s_fix hb,
     StateTransitionSpec.clientState_bind]
+  rfl
 
 attribute [local irreducible] insertWithHashProg
 

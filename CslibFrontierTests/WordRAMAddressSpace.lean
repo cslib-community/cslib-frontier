@@ -7,7 +7,6 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.AddressSpace
 
 /-! Boundary witnesses for `Cslib.WordRAM.AddressSpace` and `Cslib.WordRAM.AddressSpaceMode`. -/
@@ -77,22 +76,44 @@ example : (sampleAddressSpace.slice 1 2).read? 0 = sampleAddressSpace.read? 1 �
     (sampleAddressSpace.slice 1 2).read? 2 = none :=
   ⟨rfl, rfl, rfl⟩
 
-example : (sampleAddressSpace.slice 1 4).read? 2 = some 0 ∧
-    sampleAddressSpace.read? 3 = none := ⟨rfl, rfl⟩
+example : (sampleAddressSpace.slice 1 4).frontier = 2 ∧
+    (sampleAddressSpace.slice 1 4).bitSpace ≤ sampleAddressSpace.bitSpace ∧
+    (sampleAddressSpace.slice 1 4).read? 1 = some 3 ∧
+    (sampleAddressSpace.slice 1 4).read? 2 = none ∧
+    (sampleAddressSpace.slice 1 4).mem 2 = 0 :=
+  ⟨rfl, by decide, rfl, rfl, rfl⟩
+
+example : (sampleAddressSpace.slice 5 4).frontier = 0 ∧
+    (sampleAddressSpace.slice 5 4).read? 0 = none ∧
+    (sampleAddressSpace.slice 5 4).mem 0 = 0 :=
+  ⟨rfl, rfl, rfl⟩
 
 private def rawGarbageAddressSpace : AddressSpace :=
   ⟨2, 2, fun a => if a = 2 then 4 else 0⟩
 
-example : ¬(rawGarbageAddressSpace.slice 1 2).Bounded := by
-  intro h
-  have hfit : Fits 2 4 := h.mem_fits 1
-  exact absurd hfit (by decide)
+example : (rawGarbageAddressSpace.slice 1 3).frontier = 1 ∧
+    (rawGarbageAddressSpace.slice 1 3).bitSpace ≤ rawGarbageAddressSpace.bitSpace ∧
+    (rawGarbageAddressSpace.slice 1 3).read? 0 = some 0 ∧
+    (rawGarbageAddressSpace.slice 1 3).read? 1 = none ∧
+    (rawGarbageAddressSpace.slice 1 3).mem 1 = 0 ∧
+    (rawGarbageAddressSpace.slice 1 3).Bounded :=
+  ⟨rfl, by decide, rfl, rfl, rfl,
+    ⟨fun i hi => by
+      have hi0 : i = 0 := by
+        dsimp only [rawGarbageAddressSpace, AddressSpace.slice] at hi
+        omega
+      subst hi0
+      decide,
+    fun i hi => by
+      dsimp only [rawGarbageAddressSpace, AddressSpace.slice] at hi ⊢
+      simp only [ite_eq_right_iff]
+      omega⟩⟩
 
-example : AddressSpaceMode.readOnly.Le (.readWrite .fixed) := by decide
-example : (AddressSpaceMode.readWrite .fixed).Le (.readWrite .full) := by decide
-example : AddressSpaceMode.readOnly.Le (.readWrite .full) := by decide
-example : ¬(AddressSpaceMode.readWrite .fixed).Le .readOnly := by decide
-example : ¬(AddressSpaceMode.readWrite .full).Le (.readWrite .fixed) := by decide
-example : ¬(AddressSpaceMode.readWrite .full).Le .readOnly := by decide
+example : (AddressSpaceMode.readOnly : AddressSpaceMode) ≤ .readWrite .fixed := by decide
+example : AddressSpaceMode.readWrite .fixed ≤ .readWrite .full := by decide
+example : (AddressSpaceMode.readOnly : AddressSpaceMode) ≤ .readWrite .full := by decide
+example : ¬ AddressSpaceMode.readWrite .fixed ≤ .readOnly := by decide
+example : ¬ AddressSpaceMode.readWrite .full ≤ .readWrite .fixed := by decide
+example : ¬ AddressSpaceMode.readWrite .full ≤ .readOnly := by decide
 
 end CslibFrontierTests.WordRAMAddressSpace

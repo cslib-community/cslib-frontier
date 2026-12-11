@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.LocallyDecodable.LinearTwoQuery
 import CslibFrontier.Computability.LocallyDecodable.LowerBound
 import CslibFrontier.Computability.LocallyDecodable.Smoothing
+import CslibFrontier.Computability.LocallyDecodable.TwoQueryExponential
 
 /-!
 # Collected results: Katz–Trevisan smoothing and lower bounds for locally decodable codes
@@ -91,8 +92,9 @@ register_result "katz-trevisan-ldc-lower-bound" where
     (ε ^ (2q + 1) / (q * c * (4 log₂ |Γ|) ^ q)) ^ (1 / (q - 1)) (smooth codes), \
     (δ * ε ^ (2q + 1) / (q ^ 2 * (4 log₂ |Γ|) ^ q)) ^ (1 / (q - 1)) (non-adaptive LDCs), and \
     (δ * ε ^ (2q + 1) / (q ^ 2 * |Γ| ^ ((q - 1)(2q + 1)) * (4 log₂ |Γ|) ^ q)) ^ (1 / (q - 1)) \
-    (adaptive LDCs). Neither the binary XOR normal form (Yekhanin2012 Definition 5.1 / Lemma 5.2 \
-    Step 4) nor two-query exponential lower bounds (#2929) are covered. Checked against \
+    (adaptive LDCs). The binary XOR normal form (Yekhanin2012 Definition 5.1 / Lemma 5.2 Step 4) \
+    is not covered here; binary two-query exponential lower bounds are covered separately by \
+    kerenidis-de-wolf-two-query-ldc-exponential (TwoQueryExponential.lean). Checked against \
     Yekhanin2012 (author draft LDC_now.pdf, §5.2, pp. 61–63; published monograph pagination \
     unverified); KatzTrevisan2000 theorem numbering and page locators remain unverified."
 
@@ -121,3 +123,44 @@ register_result "gkst-linear-two-query-combinatorial-lemma" where
     3.4, and Theorem 1.3) remains open under #2929. Checked against ECCC TR01-080 / author copy \
     dated November 14, 2001 (§3.2, Lemma 3.3, p. 9; §§3.3–3.4, pp. 9–11); published journal \
     pagination unverified."
+
+register_result "kerenidis-de-wolf-two-query-ldc-exponential" where
+  title := "Kerenidis–de Wolf exponential length lower bound for binary 2-query locally \
+    decodable codes via quantum random access codes"
+  topic := "coding theory"
+  sources := [
+    { paper := KerenidisDeWolf2004,
+      theorem := "Theorems 2, 3, and 4; Section 3.3 Remark (1)",
+      locator := "§3.2–3.3, pp. 7–9 (arXiv:quant-ph/0208062v2, PDF pp. 8–10; published JCSS \
+        pagination unverified)" },
+    { paper := Yekhanin2012,
+      theorem := "Theorems 5.5 and 5.6",
+      locator := "§5.3, pp. 63–65 (author draft LDC_now.pdf, PDF pp. 67–69; published monograph \
+        pagination unverified)" },
+    { paper := Nayak1999,
+      theorem := "Theorem 2.3",
+      locator := "§2, p. 2 (arXiv:quant-ph/9904093v3; published FOCS pagination unverified)" }
+  ]
+  theorems := [
+    Cslib.Code.nayak_qrac_sum_le_logb_card,
+    Cslib.Code.DecodingMatching.exp_two_mul_le_card,
+    Cslib.Code.IsSmoothDecoder.exp_le_card,
+    Cslib.Code.IsSmoothCode.exp_le_card,
+    Cslib.Code.IsLocalDecoder.exp_le_card_of_nonadaptivePlan,
+    Cslib.Code.IsLocallyDecodable.exp_le_card,
+    Cslib.Code.hadamard_nayak_qrac_eq
+  ]
+  review := .recorded
+  reviewNote := "Awaiting independent non-author PR review against arXiv:quant-ph/0208062v2, \
+    Yekhanin LDC_now.pdf, and arXiv:quant-ph/9904093v3; not human review."
+  scope := "Proves an unconditional exponential length lower bound for binary-alphabet (Γ = Bool) \
+    2-query locally decodable codes and smooth codes via the one-query quantum superposition \
+    codeword state, signed-matching POVMs, Parseval elimination of degree-1 terms, and the \
+    uniform-prior Nayak/Holevo QRAC bound (nayak_qrac_sum_le_logb_card, with exact equality on \
+    the Hadamard code in hadamard_nayak_qrac_eq): Real.exp (δ² ε⁴ / 32 * |ι|) ≤ |P| for \
+    non-adaptive 2-query decoders (when 64 ≤ δ² ε⁴ |ι|), Real.exp (δ² ε⁴ / 512 * |ι|) ≤ |P| \
+    for arbitrary adaptive 2-query LDCs (when 1024 ≤ δ² ε⁴ |ι|), and \
+    Real.exp (ε⁴ / (8 c²) * |ι|) ≤ |P| for (2, c, ε) smooth binary codes (when \
+    16 c² ≤ ε⁴ |ι|). Matches Yekhanin Theorem 5.6's Ω(δ² ε⁴ k) exponent while carrying a \
+    strictly weaker (δ, ε) dependence than Kerenidis–de Wolf Theorem 4's 1 - H(1/2 + 3 δε / 14). \
+    Non-binary alphabets and q ≥ 3 matching-vector bounds are not covered."

@@ -109,7 +109,10 @@ whether the library is better with it ([taste.md](taste.md)). Is it used by a ca
 a stated next step or by a reader applying the cited result?
 Is it a one-line restatement of another declaration (a `.not_superset` or negated-containment
 companion, a re-export, a specialization a caller obtains with `simpa`)? Does it parallel a
-neighbouring API? For helper and import cleanup made necessary by the change, see
+neighbouring API? Reject unnecessary new per-module test files under `CslibFrontierTests/`,
+preferring downstream library theorems, inline `private example` witnesses, or existing subsystem
+test files ([What belongs in CslibFrontierTests](build-and-files.md#what-belongs-in-cslibfrontiertests)).
+For helper and import cleanup made necessary by the change, see
 [Review record](#review-record) (*Removals*). In the review, name what you asked the author to
 delete, merge, move or make private, or say that you looked and found nothing to remove. A review
 without an answer to this question is incomplete. Do not use a zero reference count alone to remove

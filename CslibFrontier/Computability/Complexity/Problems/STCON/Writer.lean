@@ -141,21 +141,10 @@ private theorem reachesOut_ones {b M : ℕ} {e : Expr} (hc : (W).CodeAt b (forCo
     (he : ∀ u, e.eval [I.n, I.s, I.t, u, 0] = M) (hnB : I.n ≤ B) (hM : M ≤ B) {i : ℕ}
     (hi : i ≤ B) :
     (W).ReachesOut I.encode ((W).Active B) (b, [I.n, I.s, I.t, i, 0])
-      (b + 4, [I.n, I.s, I.t, M, 0]) (List.replicate M true) := by
-  have hreg : ∀ {u : ℕ}, u ≤ B → ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, 0], z ≤ B :=
-    fun hu => I.regs_le hnB hu (Nat.zero_le _)
-  obtain ⟨_, hr, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := M)
-    (o := fun _ => [true]) hc (fun u regs => regs = [I.n, I.s, I.t, u, 0] ∧ u ≤ M) hM
-    (by
-      rintro u regs ⟨rfl, hu⟩
-      exact ⟨rfl, he u, by simp, hreg (hu.trans hM)⟩)
-    (by
-      rintro u hu regs ⟨rfl, -⟩
-      exact ⟨_, ReachesOut.emit hemit (hreg (hu.le.trans hM)) (ReachesOut.refl _), rfl,
-        hreg (hu.le.trans hM), by simp, by omega⟩)
-    [I.n, I.s, I.t, i, 0] (hreg hi) ⟨by simp, by omega⟩
-  simpa only [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] using hr
+      (b + 4, [I.n, I.s, I.t, M, 0]) (List.replicate M true) :=
+  reachesOut_forCode_emit (fun u => [I.n, I.s, I.t, u, 0]) hc hemit (fun _ => rfl)
+    (fun _ _ => rfl) he (fun hu => I.regs_le hnB (hu.trans hM) (Nat.zero_le _))
+    (I.regs_le hnB hi (Nat.zero_le _))
 
 /-- **Instances whose header and entries are given by expressions are computed in logarithmic
 space.** Let `F` map connectivity instances to connectivity instances on at most `(m + 1) ^ k`
