@@ -28,6 +28,8 @@ distributions by the same injective map preserves it (`dist_map_of_injective`).
   distinguisher is at most the statistical distance.
 * `Cslib.Probability.PMF.dist_map_of_injective`: injective relabeling preserves statistical
   distance.
+* `Cslib.Probability.PMF.abs_sum_sub_le_dist_finset`: statistical distance bounds the difference
+  in total probability mass on any finite set.
 -/
 
 public section
@@ -74,5 +76,18 @@ theorem dist_map_of_injective [Fintype α] [Fintype β] (p q : PMF α) {f : α �
   refine (Fintype.sum_of_injective f hf _ _ (fun b hb => ?_) fun a => ?_).symm
   · rw [hzero p b hb, hzero q b hb, sub_self, abs_zero]
   · rw [hmass, hmass]
+
+/-- Statistical distance bounds the absolute difference in total probability mass on any finite
+set. -/
+theorem abs_sum_sub_le_dist_finset [Fintype α] (p q : PMF α) (T : Finset α) :
+    |∑ a ∈ T, ((p a).toReal - (q a).toReal)| ≤ dist p q := by
+  classical
+  have h := abs_toOuterMeasure_toReal_sub_le_dist p q (T : Set α)
+  have hsum (r : PMF α) :
+      (r.toOuterMeasure (T : Set α)).toReal = ∑ a ∈ T, (r a).toReal := by
+    rw [toOuterMeasure_apply_toReal]
+    simp only [Finset.mem_coe, Finset.sum_ite_mem, Finset.univ_inter]
+  rw [hsum p, hsum q, ← Finset.sum_sub_distrib] at h
+  exact h
 
 end Cslib.Probability.PMF

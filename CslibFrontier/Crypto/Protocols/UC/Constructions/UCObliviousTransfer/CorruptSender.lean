@@ -17,8 +17,9 @@ import CslibFrontier.Probability.PMF.Uniform
 
 Proves **exact `0`-error** simulation (`eval_exec_pvwOT_corruptSender_ideal`) for the
 ideal-sampling protocol `pvwOTProtocolIdeal` (a shifted-key variant of the dual-mode DDH
-cryptosystem of [PeikertVaikuntanathanWaters2008], Sections 3–5) against `fot Bool` with unified
-simulator `pvwOTSimIdeal` and the dummy adversary whenever sender `0` is corrupted (`0 ∈ C`,
+cryptosystem of [PeikertVaikuntanathanWaters2008], Sections 3–5, locator not verified) against
+`fot Bool` with unified simulator `pvwOTSimIdeal` and the dummy adversary whenever sender `0` is
+corrupted (`0 ∈ C`,
 covering `C = {0}` and `C = {0, 1}`), in the single-session local $\mathcal{F}_{\mathrm{crs}}$-
 hybrid UC port model (#8377 / #5293).
 
@@ -36,8 +37,8 @@ adversarial ciphertext `ct : PVWSendMsg` (including non-canonical words).
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
-  OT protocol, and DDH instantiation).
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified; dual-mode
+  cryptosystems, generic UC OT protocol, and DDH instantiation).
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: local CRS
   functionality $\mathcal{F}_{\mathrm{crs}}$.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
