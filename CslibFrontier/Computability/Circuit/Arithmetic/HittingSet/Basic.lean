@@ -829,7 +829,7 @@ theorem isHittingSet_logHittingSet (r d : ℕ) :
     (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' _
       ((range (d * B + 1)).image fun k : ℕ => (k : F)) (fun x hx => ?_) ?_)
   · obtain ⟨k, hk, rfl⟩ := mem_image.1 hx
-    rw [MvPolynomial.eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact not_not.1 fun h => hall ⟨_, mem_image.2 ⟨k, hk, rfl⟩, h⟩
   · rw [card_image_of_injective _ Nat.cast_injective, card_range]
     exact Nat.lt_succ_of_le
