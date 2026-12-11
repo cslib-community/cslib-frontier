@@ -8,41 +8,40 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Polynomial.Splits
+public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.QuadraticAlgebra.Basic
-public import Mathlib.Analysis.Convex.Extreme
+public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Data.Fin.Tuple.Sort
-public import Mathlib.Data.Matrix.PEquiv
 public import Mathlib.FieldTheory.IsRealClosed.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
+import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg
+import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Combinatorics.Hall.Basic
-import Mathlib.FieldTheory.Galois.Basic
-import Mathlib.GroupTheory.Sylow
+import Mathlib.Analysis.Convex.Birkhoff
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.Tactic.TypeStar
 
 /-!
 # Birkhoff–von Neumann Polytope, Majorization, Muirhead's Theorem, and Algebraic Perron–Frobenius
 
-Strictly zero-`Real` and zero-`Complex` linear algebra and matrix-inequality theory with
-topology-free proofs over arbitrary linearly ordered fields `F` and real-closed ordered fields `R`
-(`IsRealClosed R`), reusing Mathlib's zero-`Real` `PEquiv.toMatrix`, `Set.extremePoints`,
-`Tuple.sortDesc`, `ConvexOn`, `Finset.all_card_le_biUnion_card_iff_exists_injective`,
-`QuadraticAlgebra F (-1) 0`, and `IsRealClosed`:
+Topology-free linear algebra and matrix-inequality theory over arbitrary linearly ordered fields `F`
+and real-closed ordered fields `R` (`IsRealClosed R`), without `ℝ` or `ℂ` in any statement or proof,
+building directly on Mathlib's `doublyStochastic`, `Equiv.Perm.permMatrix`, `Tuple.sortDesc`,
+`ConvexOn`, `QuadraticAlgebra F (-1) 0`, `IsRealClosed`, `Matrix.charpoly`, and
+`Mathlib.Analysis.Convex.Birkhoff` (plus `Cslib.Algebra.CSAAndBrauer.instFactNotSqNegOne` and
+`Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isRealClosed_polynomial_ivt_and_rolle`):
 
-1. **Birkhoff–von Neumann Doubly Stochastic Polytope:** G. Birkhoff (1946) and J. von Neumann's
-   (1953) convex-hull decomposition over every linearly ordered field `F` with sharp
-   Carathéodory–Marcus–Ree bound `1 ≤ k ≤ (n - 1) ^ 2 + 1`, and exact extreme-point
-   characterization (`Set.extremePoints` equals the set of permutation matrices). Note: Mathlib's
-   `Analysis.Convex.DoublyStochasticMatrix` and `Analysis.Convex.Birkhoff` pull in `Real` and
-   `Complex` via `Matrix.Permutation`, so `IsDoublyStochasticMat` is defined here over arbitrary
-   ordered semirings with zero `Real`/`Complex` dependency; König's `d`-regular `ℕ`-matrix
-   decomposition is already proved in `GallaiMilgramGallaiRoyRobbinsAndKonig.lean`.
+1. **Birkhoff–von Neumann Carathéodory–Marcus–Ree Bound:** refines Mathlib's
+   `exists_eq_sum_perm_of_mem_doublyStochastic` over every linearly ordered field `F` to a strictly
+   positive convex combination of `k` distinct permutation matrices with the sharp
+   Carathéodory–Marcus–Ree bound `1 ≤ k ≤ (n - 1) ^ 2 + 1` (Mathlib's
+   `Mathlib.Analysis.Convex.Birkhoff` already supplies `doublyStochastic_eq_convexHull_permMatrix`
+   and `extremePoints_doublyStochastic`; König's `d`-regular `ℕ`-matrix decomposition is proved in
+   `GallaiMilgramGallaiRoyRobbinsAndKonig.lean`).
 2. **Hardy–Littlewood–Pólya, Karamata, Schur, Muirhead, and AM–GM:** majorization via Mathlib's
    `Tuple.sortDesc`, G. H. Hardy, J. E. Littlewood, and G. Pólya's (1929/1934) three-way
-   majorization equivalence (`VecMajorizes x y ↔` doubly stochastic action `↔` finite `T`-transform
+   majorization equivalence (`VecMajorizes x y ↔` `doublyStochastic` action `↔` finite `T`-transform
    chain), J. Karamata's (1932) two-way convex inequality via Mathlib's `ConvexOn F Set.univ` and
    Schur convexity criterion, and R. F. Muirhead's (1903) two-way symmetric-sum theorem yielding
    the all-ordered-field `n`-variable AM–GM inequality with equality `iff`.
@@ -53,21 +52,16 @@ topology-free proofs over arbitrary linearly ordered fields `F` and real-closed 
    and O. Perron (1907), G. Frobenius (1912), L. Collatz (1942), and H. Wielandt's (1950) complete
    algebraic Perron–Frobenius theorem over every real-closed ordered field `R` (`IsRealClosed R`,
    generalizing Hermitian stoquastic Perron–Frobenius in `StoquasticHamiltonian.lean` to
-   non-symmetric matrices over arbitrary real-closed ordered fields with zero topology), plus
-   Euler–Lagrange splitting over `QuadraticAlgebra R (-1) 0` and Artin–Schreier real-closure
-   existence over every linearly ordered field.
+   non-symmetric matrices over arbitrary real-closed ordered fields with zero topology).
 
 ## Computability note
 
 Two public definitions are marked `noncomputable` solely because they rely on Mathlib's
 `Matrix.charpoly` and `Polynomial.roots`: `principalMinorRootFinset` and `perronFrobeniusRoot`.
-All other public definitions and instances are computable.
+All other public definitions are computable.
 -/
 
 public section
-
-assert_not_exists Real
-assert_not_exists Complex
 
 namespace Cslib.LinearAlgebra.BirkhoffMajorizationAndPerron
 
@@ -75,274 +69,10 @@ open scoped BigOperators Matrix
 
 universe u v
 
-/-! ### 1. Birkhoff–von Neumann doubly stochastic polytope and extreme points -/
-
-/-- A square matrix `M` is doubly stochastic if it is entrywise nonnegative and every row sum and
-every column sum equals `1` (vacuously satisfied on `Fin 0`). -/
-@[expose] def IsDoublyStochasticMat {F : Type u} [Semiring F] [PartialOrder F] {n : ℕ}
-    (M : Matrix (Fin n) (Fin n) F) : Prop :=
-  (∀ i j : Fin n, 0 ≤ M i j) ∧
-    (∀ i : Fin n, ∑ j : Fin n, M i j = 1) ∧
-    ∀ j : Fin n, ∑ i : Fin n, M i j = 1
-
-private theorem peqToMatrix_apply {R : Type u} [Zero R] [One R] {n : ℕ}
-    (σ : Equiv.Perm (Fin n)) (i j : Fin n) :
-    (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) i j = if σ i = j then 1 else 0 := by
-  simp only [PEquiv.toMatrix_apply, Equiv.toPEquiv_apply, Option.mem_def, Option.some.injEq,
-    eq_comm]
-
-private theorem peqToMatrix_one {R : Type u} [Zero R] [One R] {n : ℕ} :
-    ((1 : Equiv.Perm (Fin n)).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) = 1 := by
-  ext i j
-  rw [peqToMatrix_apply, Equiv.Perm.one_apply, Matrix.one_apply]
+/-! ### 1. Birkhoff–von Neumann Carathéodory–Marcus–Ree bound -/
 
 private theorem perm_apply_inv {n : ℕ} (σ : Equiv.Perm (Fin n)) (i : Fin n) : σ (σ⁻¹ i) = i :=
   σ.apply_symm_apply i
-
-private theorem peqToMatrix_mulVec {R : Type u} [Semiring R] {n : ℕ}
-    (σ : Equiv.Perm (Fin n)) (x : Fin n → R) (i : Fin n) :
-    ((σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) *ᵥ x) i = x (σ i) := by
-  simp only [Matrix.mulVec, dotProduct, peqToMatrix_apply, ite_mul, one_mul, zero_mul,
-    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-
-private theorem peqToMatrix_isDoublyStochastic {F : Type u} [Semiring F] [PartialOrder F]
-    [IsOrderedRing F] {n : ℕ} (σ : Equiv.Perm (Fin n)) :
-    IsDoublyStochasticMat (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) := by
-  refine ⟨fun i j => ?_, fun i => ?_, fun j => ?_⟩
-  · rw [peqToMatrix_apply]
-    split_ifs
-    · exact zero_le_one
-    · exact le_rfl
-  · simp_rw [peqToMatrix_apply]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  · simp_rw [peqToMatrix_apply]
-    have hiff : ∀ i : Fin n, σ i = j ↔ i = σ⁻¹ j :=
-      fun i => (Equiv.eq_symm_apply σ).symm
-    simp_rw [hiff]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-
-private theorem isDoublyStochasticMat_mul {F : Type u} [Semiring F] [PartialOrder F]
-    [IsOrderedRing F] {n : ℕ} {A B : Matrix (Fin n) (Fin n) F}
-    (hA : IsDoublyStochasticMat A) (hB : IsDoublyStochasticMat B) :
-    IsDoublyStochasticMat (A * B) := by
-  refine ⟨fun i j => show 0 ≤ ∑ k : Fin n, A i k * B k j from
-      Finset.sum_nonneg fun k _ => mul_nonneg (hA.left i k) (hB.left k j),
-    fun i => ?_, fun j => ?_⟩
-  · simp only [Matrix.mul_apply]
-    rw [Finset.sum_comm]
-    have hrow : ∀ k : Fin n, ∑ j : Fin n, A i k * B k j = A i k := fun k => by
-      rw [← Finset.mul_sum, hB.right.left k, mul_one]
-    simp_rw [hrow]
-    exact hA.right.left i
-  · simp only [Matrix.mul_apply]
-    rw [Finset.sum_comm]
-    have hcol : ∀ k : Fin n, ∑ i : Fin n, A i k * B k j = B k j := fun k => by
-      rw [← Finset.sum_mul, hA.right.right k, one_mul]
-    simp_rw [hcol]
-    exact hB.right.right j
-
-private theorem isDoublyStochasticMat_convex {F : Type u} [Ring F] [PartialOrder F]
-    [IsOrderedRing F] {n : ℕ} {A B : Matrix (Fin n) (Fin n) F}
-    (hA : IsDoublyStochasticMat A) (hB : IsDoublyStochasticMat B)
-    {t : F} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
-    IsDoublyStochasticMat (t • A + (1 - t) • B) := by
-  have h1t : 0 ≤ 1 - t := sub_nonneg.mpr ht1
-  refine ⟨fun i j => add_nonneg (mul_nonneg ht0 (hA.left i j)) (mul_nonneg h1t (hB.left i j)),
-    fun i => ?_, fun j => ?_⟩
-  · simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, Finset.sum_add_distrib,
-      ← Finset.mul_sum, hA.right.left i, hB.right.left i, mul_one, add_sub_cancel]
-  · simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, Finset.sum_add_distrib,
-      ← Finset.mul_sum, hA.right.right j, hB.right.right j, mul_one, add_sub_cancel]
-
-/-- Every permutation matrix `σ.toPEquiv.toMatrix` is doubly stochastic. -/
-theorem isDoublyStochasticMat_permMatrix {F : Type u} [Semiring F] [PartialOrder F]
-    [IsOrderedRing F] {n : ℕ} (σ : Equiv.Perm (Fin n)) :
-    IsDoublyStochasticMat (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) :=
-  peqToMatrix_isDoublyStochastic σ
-
-/-- The transpose of a doubly stochastic matrix is doubly stochastic. -/
-theorem isDoublyStochasticMat_transpose {F : Type u} [Semiring F] [PartialOrder F] {n : ℕ}
-    {A : Matrix (Fin n) (Fin n) F} (hA : IsDoublyStochasticMat A) :
-    IsDoublyStochasticMat Aᵀ :=
-  ⟨fun i j => hA.left j i, hA.right.right, hA.right.left⟩
-
-/-- The product of two doubly stochastic matrices is doubly stochastic. -/
-theorem isDoublyStochasticMat_mul_mem {F : Type u} [Semiring F] [PartialOrder F] [IsOrderedRing F]
-    {n : ℕ} {A B : Matrix (Fin n) (Fin n) F}
-    (hA : IsDoublyStochasticMat A) (hB : IsDoublyStochasticMat B) :
-    IsDoublyStochasticMat (A * B) :=
-  isDoublyStochasticMat_mul hA hB
-
-/-- Any convex combination of two doubly stochastic matrices is doubly stochastic. -/
-theorem isDoublyStochasticMat_convex_mem {F : Type u} [Ring F] [PartialOrder F] [IsOrderedRing F]
-    {n : ℕ} {A B : Matrix (Fin n) (Fin n) F}
-    (hA : IsDoublyStochasticMat A) (hB : IsDoublyStochasticMat B)
-    {t : F} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
-    IsDoublyStochasticMat (t • A + (1 - t) • B) :=
-  isDoublyStochasticMat_convex hA hB ht0 ht1
-
-private theorem exists_perm_support_of_const_sums {F : Type u} [Field F] [LinearOrder F]
-    [IsStrictOrderedRing F] {n : ℕ} {M : Matrix (Fin n) (Fin n) F} {s : F}
-    (hs : 0 < s) (hnn : ∀ i j : Fin n, 0 ≤ M i j)
-    (hrow : ∀ i : Fin n, ∑ j : Fin n, M i j = s)
-    (hcol : ∀ j : Fin n, ∑ i : Fin n, M i j = s) :
-    ∃ σ : Equiv.Perm (Fin n), ∀ i : Fin n, 0 < M i (σ i) := by
-  let t : Fin n → Finset (Fin n) := fun i => Finset.univ.filter fun j => 0 < M i j
-  have hhall : ∀ S : Finset (Fin n), S.card ≤ (S.biUnion t).card := by
-    intro S
-    have hrowS : ∀ i ∈ S, ∑ j ∈ S.biUnion t, M i j = s := by
-      intro i hi
-      rw [← hrow i]
-      refine Finset.sum_subset (Finset.subset_univ _) fun j _ hjnot => ?_
-      have hle0 : M i j ≤ 0 := by
-        by_contra hpos
-        push Not at hpos
-        exact hjnot
-          (Finset.mem_biUnion.mpr ⟨i, hi, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hpos⟩⟩)
-      exact le_antisymm hle0 (hnn i j)
-    have h1 : (S.card : F) * s = ∑ i ∈ S, ∑ j ∈ S.biUnion t, M i j := by
-      rw [Finset.sum_congr rfl hrowS, Finset.sum_const, nsmul_eq_mul]
-    have h2 : ∑ i ∈ S, ∑ j ∈ S.biUnion t, M i j ≤ ((S.biUnion t).card : F) * s := by
-      calc
-        ∑ i ∈ S, ∑ j ∈ S.biUnion t, M i j
-            = ∑ j ∈ S.biUnion t, ∑ i ∈ S, M i j := Finset.sum_comm
-        _ ≤ ∑ j ∈ S.biUnion t, ∑ i : Fin n, M i j :=
-          Finset.sum_le_sum fun j _ =>
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S) fun i _ _ => hnn i j
-        _ = ∑ j ∈ S.biUnion t, s := Finset.sum_congr rfl fun j _ => hcol j
-        _ = ((S.biUnion t).card : F) * s := by rw [Finset.sum_const, nsmul_eq_mul]
-    have hmul : (S.card : F) * s ≤ ((S.biUnion t).card : F) * s := h1.trans_le h2
-    have hcast : (S.card : F) ≤ ((S.biUnion t).card : F) := le_of_mul_le_mul_right hmul hs
-    exact Nat.cast_le.mp hcast
-  rcases (Finset.all_card_le_biUnion_card_iff_exists_injective t).mp hhall with ⟨f, hfinj, hft⟩
-  have hfbij : Function.Bijective f := Finite.injective_iff_bijective.mp hfinj
-  refine ⟨Equiv.ofBijective f hfbij, fun i => ?_⟩
-  exact (Finset.mem_filter.mp (hft i)).right
-
-private theorem birkhoff_raw_decomp {F : Type u} [Field F] [LinearOrder F]
-    [IsStrictOrderedRing F] {n : ℕ} :
-    ∀ (d : ℕ) (M : Matrix (Fin n) (Fin n) F) (s : F),
-      (Finset.univ.filter fun p : Fin n × Fin n => 0 < M p.fst p.snd).card ≤ d →
-      0 ≤ s →
-      (∀ i j : Fin n, 0 ≤ M i j) →
-      (∀ i : Fin n, ∑ j : Fin n, M i j = s) →
-      (∀ j : Fin n, ∑ i : Fin n, M i j = s) →
-      ∃ w : Equiv.Perm (Fin n) → F,
-        (∀ σ, 0 ≤ w σ) ∧
-        (1 ≤ n → ∑ σ : Equiv.Perm (Fin n), w σ = s) ∧
-        M = ∑ σ : Equiv.Perm (Fin n), w σ • (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) := by
-  intro d
-  induction d with
-  | zero =>
-    intro M s hcard hs hnn hrow _
-    have hzero : M = 0 := by
-      ext i j
-      have hnot : (i, j) ∉ Finset.univ.filter fun p : Fin n × Fin n => 0 < M p.fst p.snd := by
-        rw [Finset.card_eq_zero.mp (Nat.le_zero.mp hcard)]
-        exact Finset.notMem_empty _
-      have hle : M i j ≤ 0 := by
-        by_contra hpos
-        push Not at hpos
-        exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpos⟩)
-      exact le_antisymm hle (hnn i j)
-    refine ⟨fun _ => 0, fun _ => le_rfl, fun hn => ?_, ?_⟩
-    · have hs0 : s = 0 := by
-        rw [← hrow ⟨0, hn⟩, hzero]
-        simp only [Matrix.zero_apply, Finset.sum_const_zero]
-      rw [hs0, Finset.sum_const_zero]
-    · simp only [zero_smul, Finset.sum_const_zero, hzero]
-  | succ d ih =>
-    intro M s hcard hs hnn hrow hcol
-    rcases eq_or_lt_of_le hs with rfl | hspos
-    · have hzero : M = 0 := by
-        ext i j
-        have hle : M i j ≤ ∑ k : Fin n, M i k :=
-          Finset.single_le_sum (fun k _ => hnn i k) (Finset.mem_univ j)
-        rw [hrow i] at hle
-        exact le_antisymm hle (hnn i j)
-      exact ⟨fun _ => 0, fun _ => le_rfl, fun _ => Finset.sum_const_zero,
-        by simp only [zero_smul, Finset.sum_const_zero, hzero]⟩
-    · rcases Nat.eq_zero_or_pos n with rfl | hn
-      · refine ⟨fun _ => 0, fun _ => le_rfl, fun h => by omega, ?_⟩
-        ext i
-        exact Fin.elim0 i
-      · rcases exists_perm_support_of_const_sums hspos hnn hrow hcol with ⟨σ, hσ⟩
-        have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, Finset.mem_univ _⟩
-        rcases Finset.exists_min_image Finset.univ (fun i : Fin n => M i (σ i)) hne with
-          ⟨i₀, _, hi₀min⟩
-        let α : F := M i₀ (σ i₀)
-        have hαpos : 0 < α := hσ i₀
-        let N : Matrix (Fin n) (Fin n) F := M - α • (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F)
-        have hNnn : ∀ i j : Fin n, 0 ≤ N i j := by
-          intro i j
-          change 0 ≤ M i j - α * (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j
-          rw [peqToMatrix_apply]
-          split_ifs with h
-          · subst h
-            rw [mul_one, sub_nonneg]
-            exact hi₀min i (Finset.mem_univ i)
-          · rw [mul_zero, sub_zero]
-            exact hnn i j
-        have hαle : α ≤ s := by
-          have hle := Finset.single_le_sum (fun j _ => hnn i₀ j) (Finset.mem_univ (σ i₀))
-          rw [hrow i₀] at hle
-          exact hle
-        have hNrow : ∀ i : Fin n, ∑ j : Fin n, N i j = s - α := by
-          intro i
-          simp only [N, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul, Finset.sum_sub_distrib,
-            ← Finset.mul_sum, hrow i, (peqToMatrix_isDoublyStochastic σ).right.left i, mul_one]
-        have hNcol : ∀ j : Fin n, ∑ i : Fin n, N i j = s - α := by
-          intro j
-          simp only [N, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul, Finset.sum_sub_distrib,
-            ← Finset.mul_sum, hcol j, (peqToMatrix_isDoublyStochastic σ).right.right j, mul_one]
-        have hNcard : (Finset.univ.filter fun p : Fin n × Fin n => 0 < N p.fst p.snd).card ≤ d := by
-          have hsub : (Finset.univ.filter fun p : Fin n × Fin n => 0 < N p.fst p.snd) ⊂
-              (Finset.univ.filter fun p : Fin n × Fin n => 0 < M p.fst p.snd) := by
-            rw [Finset.ssubset_iff_subset_ne]
-            refine ⟨fun p hp => ?_, fun heq => ?_⟩
-            · have hNp : 0 < N p.fst p.snd := (Finset.mem_filter.mp hp).right
-              have hle : N p.fst p.snd ≤ M p.fst p.snd := by
-                change M p.fst p.snd -
-                    α * (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) p.fst p.snd ≤
-                    M p.fst p.snd
-                have hnonneg : 0 ≤
-                    α * (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) p.fst p.snd :=
-                  mul_nonneg hαpos.le ((peqToMatrix_isDoublyStochastic σ).left p.fst p.snd)
-                linarith
-              exact Finset.mem_filter.mpr ⟨Finset.mem_univ p, lt_of_lt_of_le hNp hle⟩
-            · have hmem : (i₀, σ i₀) ∈
-                  Finset.univ.filter fun p : Fin n × Fin n => 0 < M p.fst p.snd :=
-                Finset.mem_filter.mpr ⟨Finset.mem_univ _, hαpos⟩
-              rw [← heq] at hmem
-              have hpos0 : 0 < N i₀ (σ i₀) := (Finset.mem_filter.mp hmem).right
-              have hzero0 : N i₀ (σ i₀) = 0 := by
-                change M i₀ (σ i₀) -
-                    α * (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i₀ (σ i₀) = 0
-                rw [peqToMatrix_apply]
-                simp only [↓reduceIte, mul_one, α, sub_self]
-              rw [hzero0] at hpos0
-              exact lt_irrefl 0 hpos0
-          have hlt := Finset.card_lt_card hsub
-          omega
-        rcases ih N (s - α) hNcard (sub_nonneg.mpr hαle) hNnn hNrow hNcol with
-          ⟨w, hwnn, hwsum, hwM⟩
-        let w' : Equiv.Perm (Fin n) → F := fun τ => w τ + if τ = σ then α else 0
-        refine ⟨w', fun τ => ?_, fun _ => ?_, ?_⟩
-        · dsimp only [w']
-          split_ifs
-          · exact add_nonneg (hwnn τ) hαpos.le
-          · rw [add_zero]; exact hwnn τ
-        · simp only [w', Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-            hwsum hn, sub_add_cancel]
-        · have hsum : ∑ τ : Equiv.Perm (Fin n),
-              w' τ • (τ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) =
-              (∑ τ : Equiv.Perm (Fin n),
-                w τ • (τ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F)) +
-              α • (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) := by
-            simp only [w', add_smul, Finset.sum_add_distrib, ite_smul, zero_smul,
-              Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-          rw [hsum, ← hwM]
-          simp only [N, sub_add_cancel]
 
 private theorem birkhoff_caratheodory_reduce {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} (hn : 1 ≤ n) (M : Matrix (Fin n) (Fin n) F) :
@@ -351,13 +81,13 @@ private theorem birkhoff_caratheodory_reduce {F : Type u} [Field F] [LinearOrder
       Function.Injective σ →
       (∀ r : Fin m, 0 < c r) →
       (∑ r : Fin m, c r = 1) →
-      M = ∑ r : Fin m, c r • ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) →
+      M = ∑ r : Fin m, c r • (σ r).permMatrix F →
       ∃ (k : ℕ) (c' : Fin k → F) (σ' : Fin k → Equiv.Perm (Fin n)),
         1 ≤ k ∧ k ≤ (n - 1) ^ 2 + 1 ∧
         Function.Injective σ' ∧
         (∀ r : Fin k, 0 < c' r) ∧
         (∑ r : Fin k, c' r = 1) ∧
-        M = ∑ r : Fin k, c' r • ((σ' r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) := by
+        M = ∑ r : Fin k, c' r • (σ' r).permMatrix F := by
   intro m
   induction m using Nat.strong_induction_on with
   | ind m ih =>
@@ -416,9 +146,11 @@ private theorem birkhoff_caratheodory_reduce {F : Type u} [Field F] [LinearOrder
           simp only [D, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
           rw [Finset.sum_comm]
           have hterm : ∀ r : Fin m,
-              ∑ j : Fin n, w r * ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j = w r :=
+              ∑ j : Fin n, w r * (σ r).permMatrix F i j = w r :=
             fun r => by
-              rw [← Finset.mul_sum, (peqToMatrix_isDoublyStochastic (σ r)).right.left i, mul_one]
+              rw [← Finset.mul_sum,
+                sum_row_of_mem_doublyStochastic (permMatrix_mem_doublyStochastic (R := F)) i,
+                mul_one]
           simp_rw [hterm]
           exact hwsum
         have hDcol : ∀ j : Fin n, ∑ i : Fin n, D i j = 0 := by
@@ -426,9 +158,11 @@ private theorem birkhoff_caratheodory_reduce {F : Type u} [Field F] [LinearOrder
           simp only [D, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
           rw [Finset.sum_comm]
           have hterm : ∀ r : Fin m,
-              ∑ i : Fin n, w r * ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j = w r :=
+              ∑ i : Fin n, w r * (σ r).permMatrix F i j = w r :=
             fun r => by
-              rw [← Finset.mul_sum, (peqToMatrix_isDoublyStochastic (σ r)).right.right j, mul_one]
+              rw [← Finset.mul_sum,
+                sum_col_of_mem_doublyStochastic (permMatrix_mem_doublyStochastic (R := F)) j,
+                mul_one]
           simp_rw [hterm]
           exact hwsum
         have hDlt : ∀ (i j : Fin n), i.val < n - 1 → j.val < n - 1 → D i j = 0 := by
@@ -584,19 +318,19 @@ private theorem birkhoff_caratheodory_reduce {F : Type u} [Field F] [LinearOrder
             simp only [OrderIso.apply_symm_apply]⟩)
           (fun _ _ => rfl)).symm
 
-/-- **Birkhoff–von Neumann Doubly Stochastic Convex-Hull Theorem (1946/1953, All Ordered Fields):**
-over every linearly ordered field `F` and for every `n : ℕ`, `M` is doubly stochastic iff it is a
-strictly positive convex combination of `k` distinct permutation matrices with sharp
+/-- **Birkhoff–von Neumann Carathéodory–Marcus–Ree Theorem (1946/1953/1959, All Ordered Fields):**
+over every linearly ordered field `F` and for every `n : ℕ`, `M ∈ doublyStochastic F (Fin n)` iff
+`M` is a strictly positive convex combination of `k` distinct permutation matrices with the sharp
 Carathéodory–Marcus–Ree bound `1 ≤ k ≤ (n - 1) ^ 2 + 1`. -/
 theorem birkhoff_von_neumann_iff {F : Type u} [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     {n : ℕ} (M : Matrix (Fin n) (Fin n) F) :
-    IsDoublyStochasticMat M ↔
+    M ∈ doublyStochastic F (Fin n) ↔
       ∃ (k : ℕ) (c : Fin k → F) (σ : Fin k → Equiv.Perm (Fin n)),
         1 ≤ k ∧ k ≤ (n - 1) ^ 2 + 1 ∧
         Function.Injective σ ∧
         (∀ r : Fin k, 0 < c r) ∧
         (∑ r : Fin k, c r = 1) ∧
-        M = ∑ r : Fin k, c r • ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) := by
+        M = ∑ r : Fin k, c r • (σ r).permMatrix F := by
   constructor
   · intro hM
     rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -605,37 +339,26 @@ theorem birkhoff_von_neumann_iff {F : Type u} [Field F] [LinearOrder F] [IsStric
         by simp only [Finset.sum_const, Finset.card_fin, one_smul], ?_⟩
       ext i
       exact Fin.elim0 i
-    · rcases birkhoff_raw_decomp
-        (Finset.univ.filter fun p : Fin n × Fin n => 0 < M p.fst p.snd).card M 1 le_rfl
-        zero_le_one hM.left hM.right.left hM.right.right with ⟨w, hwnn, hwsum, hwM⟩
+    · rcases exists_eq_sum_perm_of_mem_doublyStochastic hM with ⟨w, hwnn, hwsum, hwM⟩
       let S : Finset (Equiv.Perm (Fin n)) := Finset.univ.filter fun τ => 0 < w τ
       have hSpos : 1 ≤ S.card := by
         by_contra h0
         have hemp : S = ∅ := Finset.card_eq_zero.mp (by omega)
-        have hall0 : ∀ τ, w τ = 0 := fun τ => by
-          have hle : w τ ≤ 0 := by
-            by_contra hpos
-            push Not at hpos
-            have hmem : τ ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ τ, hpos⟩
-            rw [hemp] at hmem
-            exact Finset.notMem_empty τ hmem
-          exact le_antisymm hle (hwnn τ)
+        have hall0 : ∀ τ, w τ = 0 := fun τ =>
+          le_antisymm (le_of_not_gt fun hpos =>
+            Finset.notMem_empty τ (hemp ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ τ, hpos⟩))
+            (hwnn τ)
         have hsum0 : ∑ τ : Equiv.Perm (Fin n), w τ = 0 := Finset.sum_eq_zero fun τ _ => hall0 τ
-        rw [hwsum hn] at hsum0
+        rw [hwsum] at hsum0
         exact one_ne_zero hsum0
       let e : Fin S.card ≃ S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
-      refine birkhoff_caratheodory_reduce hn M S.card
-        (fun r => w (e r).val) (fun r => (e r).val) hSpos
-        (fun i j hij => e.injective (Subtype.ext hij))
-        (fun r => (Finset.mem_filter.mp (e r).property).right) ?_ ?_
-      · rw [← hwsum hn]
-        have hsub : ∑ τ ∈ S, w τ = ∑ τ : Equiv.Perm (Fin n), w τ :=
-          Finset.sum_subset (Finset.subset_univ _) fun τ _ hnot => by
-            have hle : w τ ≤ 0 := by
-              by_contra hpos
-              push Not at hpos
-              exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ τ, hpos⟩)
-            exact le_antisymm hle (hwnn τ)
+      have hsum_restrict : ∀ {M' : Type u} [AddCommMonoid M'] (g : Equiv.Perm (Fin n) → M'),
+          (∀ τ, w τ = 0 → g τ = 0) →
+          ∑ r : Fin S.card, g (e r).val = ∑ τ : Equiv.Perm (Fin n), g τ := fun g hg => by
+        have hsub : ∑ τ ∈ S, g τ = ∑ τ : Equiv.Perm (Fin n), g τ :=
+          Finset.sum_subset (Finset.subset_univ _) fun τ _ hnot =>
+            hg τ (le_antisymm (le_of_not_gt fun hpos =>
+              hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ τ, hpos⟩)) (hwnn τ))
         rw [← hsub]
         exact Finset.sum_nbij (fun r : Fin S.card => (e r).val)
           (fun r _ => (e r).property)
@@ -643,143 +366,17 @@ theorem birkhoff_von_neumann_iff {F : Type u} [Field F] [LinearOrder F] [IsStric
           (fun τ hτ => ⟨e.symm ⟨τ, hτ⟩, Finset.mem_univ _, by
             simp only [Equiv.apply_symm_apply]⟩)
           (fun _ _ => rfl)
-      · rw [hwM]
-        have hsub :
-            ∑ τ ∈ S, w τ • (τ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) =
-            ∑ τ : Equiv.Perm (Fin n), w τ • (τ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) :=
-          Finset.sum_subset (Finset.subset_univ _) fun τ _ hnot => by
-            have hle : w τ ≤ 0 := by
-              by_contra hpos
-              push Not at hpos
-              exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ τ, hpos⟩)
-            rw [le_antisymm hle (hwnn τ), zero_smul]
-        rw [← hsub]
-        exact (Finset.sum_nbij (fun r : Fin S.card => (e r).val)
-          (fun r _ => (e r).property)
-          (fun i _ j _ hij => e.injective (Subtype.ext hij))
-          (fun τ hτ => ⟨e.symm ⟨τ, hτ⟩, Finset.mem_univ _, by
-            simp only [Equiv.apply_symm_apply]⟩)
-          (fun _ _ => rfl)).symm
+      refine birkhoff_caratheodory_reduce hn M S.card
+        (fun r => w (e r).val) (fun r => (e r).val) hSpos
+        (fun i j hij => e.injective (Subtype.ext hij))
+        (fun r => (Finset.mem_filter.mp (e r).property).right)
+        ((hsum_restrict w (fun _ h => h)).trans hwsum)
+        (((hsum_restrict (fun τ => w τ • τ.permMatrix F)
+          (fun _ h => by rw [h, zero_smul])).trans hwM).symm)
   · rintro ⟨k, c, σ, _, _, _, hcpos, hcsum, rfl⟩
-    refine ⟨fun i j => ?_, fun i => ?_, fun j => ?_⟩
-    · simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
-      exact Finset.sum_nonneg fun r _ =>
-        mul_nonneg (hcpos r).le ((peqToMatrix_isDoublyStochastic (σ r)).left i j)
-    · simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
-      rw [Finset.sum_comm]
-      have hterm : ∀ r : Fin k,
-          ∑ j : Fin n, c r * ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j = c r :=
-        fun r => by
-          rw [← Finset.mul_sum, (peqToMatrix_isDoublyStochastic (σ r)).right.left i, mul_one]
-      simp_rw [hterm]
-      exact hcsum
-    · simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
-      rw [Finset.sum_comm]
-      have hterm : ∀ r : Fin k,
-          ∑ i : Fin n, c r * ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j = c r :=
-        fun r => by
-          rw [← Finset.mul_sum, (peqToMatrix_isDoublyStochastic (σ r)).right.right j, mul_one]
-      simp_rw [hterm]
-      exact hcsum
+    exact convex_doublyStochastic.sum_mem (fun r _ => (hcpos r).le) hcsum
+      (fun r _ => permMatrix_mem_doublyStochastic)
 
-/-- **Birkhoff Extreme-Point Theorem (`iff`, All Ordered Fields):** using Mathlib's
-`Set.extremePoints`, the extreme points of the doubly stochastic polytope over any linearly ordered
-field `F` are precisely the permutation matrices `σ.toPEquiv.toMatrix`. -/
-theorem extremePoints_isDoublyStochasticMat_eq_perm {F : Type u} [Field F] [LinearOrder F]
-    [IsStrictOrderedRing F] {n : ℕ} :
-    Set.extremePoints F {M : Matrix (Fin n) (Fin n) F | IsDoublyStochasticMat M} =
-      Set.range fun σ : Equiv.Perm (Fin n) =>
-        (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) := by
-  ext M
-  constructor
-  · rintro ⟨hM, hExt⟩
-    rcases (birkhoff_von_neumann_iff M).mp hM with
-      ⟨k, c, σ, hk1, _, hσinj, hcpos, hcsum, hMeq⟩
-    by_cases hk : k = 1
-    · subst hk
-      refine ⟨σ 0, ?_⟩
-      have hc0 : c 0 = 1 := by
-        simpa only [Fin.sum_univ_one] using hcsum
-      rw [hMeq]
-      simp only [Fin.sum_univ_one, hc0, one_smul]
-    · have hk2 : 2 ≤ k := by omega
-      let r0 : Fin k := ⟨0, by omega⟩
-      have hc0pos : 0 < c r0 := hcpos r0
-      have hrestpos : 0 < 1 - c r0 := by
-        have hsplit : ∑ r : Fin k, c r = c r0 + ∑ r ∈ Finset.univ.erase r0, c r :=
-          (Finset.add_sum_erase Finset.univ c (Finset.mem_univ r0)).symm
-        have hrem_ne : (Finset.univ.erase r0).Nonempty :=
-          ⟨⟨1, by omega⟩, Finset.mem_erase.mpr ⟨fun h => by
-            have hval : (1 : ℕ) = 0 := congrArg Fin.val h
-            omega,
-            Finset.mem_univ _⟩⟩
-        have hrem_pos : 0 < ∑ r ∈ Finset.univ.erase r0, c r :=
-          Finset.sum_pos (fun r _ => hcpos r) hrem_ne
-        linarith
-      let P0 : Matrix (Fin n) (Fin n) F := (σ r0).toPEquiv.toMatrix
-      let B : Matrix (Fin n) (Fin n) F :=
-        (1 - c r0)⁻¹ • ∑ r ∈ Finset.univ.erase r0,
-          c r • ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F)
-      have hP0 : IsDoublyStochasticMat P0 := peqToMatrix_isDoublyStochastic (σ r0)
-      have hB : IsDoublyStochasticMat B := by
-        have hsum_er : ∑ r ∈ Finset.univ.erase r0, c r = 1 - c r0 := by
-          have hsplit := Finset.add_sum_erase Finset.univ c (Finset.mem_univ r0)
-          linarith
-        refine ⟨fun i j => ?_, fun i => ?_, fun j => ?_⟩
-        · simp only [B, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul]
-          exact mul_nonneg (inv_nonneg.mpr hrestpos.le)
-            (Finset.sum_nonneg fun r _ =>
-              mul_nonneg (hcpos r).le ((peqToMatrix_isDoublyStochastic (σ r)).left i j))
-        · simp only [B, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul, ← Finset.mul_sum]
-          rw [Finset.sum_comm]
-          have hterm : ∀ r ∈ Finset.univ.erase r0,
-              ∑ j : Fin n, c r * ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j = c r :=
-            fun r _ => by
-              rw [← Finset.mul_sum, (peqToMatrix_isDoublyStochastic (σ r)).right.left i, mul_one]
-          rw [Finset.sum_congr rfl hterm, hsum_er, inv_mul_cancel₀ hrestpos.ne']
-        · simp only [B, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul, ← Finset.mul_sum]
-          rw [Finset.sum_comm]
-          have hterm : ∀ r ∈ Finset.univ.erase r0,
-              ∑ i : Fin n, c r * ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j = c r :=
-            fun r _ => by
-              rw [← Finset.mul_sum, (peqToMatrix_isDoublyStochastic (σ r)).right.right j, mul_one]
-          rw [Finset.sum_congr rfl hterm, hsum_er, inv_mul_cancel₀ hrestpos.ne']
-      have hseg : M ∈ openSegment F P0 B := by
-        refine ⟨c r0, 1 - c r0, hc0pos, hrestpos, add_sub_cancel _ _, ?_⟩
-        rw [hMeq]
-        have hsplit := Finset.add_sum_erase Finset.univ
-          (fun r : Fin k => c r • ((σ r).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F))
-          (Finset.mem_univ r0)
-        rw [← hsplit]
-        simp only [P0, B, smul_smul, mul_inv_cancel₀ hrestpos.ne', one_smul]
-      have hP0eq : P0 = M := hExt hP0 hB hseg
-      exact ⟨σ r0, hP0eq⟩
-  · rintro ⟨σ, rfl⟩
-    refine ⟨peqToMatrix_isDoublyStochastic σ, fun A hA B hB hseg => ?_⟩
-    rcases hseg with ⟨a, b, ha, hb, hab, hcomb⟩
-    have hoff : ∀ i j : Fin n, σ i ≠ j → A i j = 0 := by
-      intro i j hne
-      have hentry : a * A i j + b * B i j = 0 := by
-        have h := congrFun (congrFun hcomb i) j
-        simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, peqToMatrix_apply,
-          hne, ↓reduceIte] at h
-        exact h
-      have h1 : 0 ≤ a * A i j := mul_nonneg ha.le (hA.left i j)
-      have h2 : 0 ≤ b * B i j := mul_nonneg hb.le (hB.left i j)
-      have haA : a * A i j = 0 := by linarith
-      exact (mul_eq_zero.mp haA).resolve_left ha.ne'
-    ext i j
-    change A i j = (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) i j
-    rw [peqToMatrix_apply]
-    split_ifs with h
-    · subst h
-      have hrow := hA.right.left i
-      have hsplit := Finset.add_sum_erase Finset.univ (fun k => A i k) (Finset.mem_univ (σ i))
-      have herase0 : ∑ k ∈ Finset.univ.erase (σ i), A i k = 0 :=
-        Finset.sum_eq_zero fun k hk => hoff i k (Finset.ne_of_mem_erase hk).symm
-      rw [herase0, add_zero] at hsplit
-      exact hsplit.trans hrow
-    · exact hoff i j h
 
 /-! ### 2. Hardy–Littlewood–Pólya 3-way majorization, Karamata/Schur, Muirhead, & AM–GM -/
 
@@ -798,8 +395,7 @@ is at most that of `x ∘ Tuple.sortDesc x`, and the total sums coincide. -/
 /-- Elementary Robin Hood / pinching `T`-transform matrix `(1 - t) • 1 + t • P_{swap i j}`. -/
 @[expose] def tTransformMat {F : Type u} [Ring F] {n : ℕ}
     (i j : Fin n) (t : F) : Matrix (Fin n) (Fin n) F :=
-  (1 - t) • (1 : Matrix (Fin n) (Fin n) F) +
-    t • ((Equiv.swap i j).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F)
+  (1 - t) • (1 : Matrix (Fin n) (Fin n) F) + t • (Equiv.swap i j).permMatrix F
 
 /-- `y` is obtained from `x` by applying a finite sequence of `T`-transforms with parameters
 `0 ≤ t_r ≤ 1` (including transpositions at `t_r = 1` and the empty product `1` at `m = 0`). -/
@@ -835,24 +431,15 @@ private theorem vecSortDesc_eq_self_of_antitone {α : Type v} [LinearOrder α] {
 
 private theorem tTransformMat_isDoublyStochastic {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} (i j : Fin n) {t : F} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
-    IsDoublyStochasticMat (tTransformMat i j t) := by
-  have h1 : IsDoublyStochasticMat (1 : Matrix (Fin n) (Fin n) F) := by
-    rw [← peqToMatrix_one (R := F)]
-    exact peqToMatrix_isDoublyStochastic 1
-  have hswap : IsDoublyStochasticMat
-      ((Equiv.swap i j).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) :=
-    peqToMatrix_isDoublyStochastic (Equiv.swap i j)
-  have hconv := isDoublyStochasticMat_convex hswap h1 ht0 ht1
-  have heq : t • ((Equiv.swap i j).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) +
-      (1 - t) • (1 : Matrix (Fin n) (Fin n) F) = tTransformMat i j t := add_comm _ _
-  rw [← heq]
-  exact hconv
+    tTransformMat i j t ∈ doublyStochastic F (Fin n) :=
+  convex_doublyStochastic (one_mem _) permMatrix_mem_doublyStochastic
+    (sub_nonneg.mpr ht1) ht0 (sub_add_cancel 1 t)
 
-private theorem tTransformMat_mulVec_apply {F : Type u} [Ring F] {n : ℕ}
+private theorem tTransformMat_mulVec_apply {F : Type u} [CommRing F] {n : ℕ}
     (i j : Fin n) (t : F) (x : Fin n → F) (r : Fin n) :
     (tTransformMat i j t *ᵥ x) r = (1 - t) * x r + t * x (Equiv.swap i j r) := by
   simp only [tTransformMat, Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
-    Pi.add_apply, Pi.smul_apply, smul_eq_mul, peqToMatrix_mulVec]
+    Pi.add_apply, Pi.smul_apply, smul_eq_mul, Matrix.permMatrix_mulVec, Function.comp_apply]
 
 private theorem isTTransformChain_refl {F : Type u} [Ring F] [PartialOrder F] {n : ℕ}
     (x : Fin n → F) : IsTTransformChain x x :=
@@ -893,7 +480,7 @@ private theorem isTTransformChain_step {F : Type u} [Ring F] [PartialOrder F] {n
   ⟨1, fun _ => i, fun _ => j, fun _ => t, fun _ => ⟨ht0, ht1⟩, by
     simp only [List.ofFn_succ, List.ofFn_zero, List.prod_cons, List.prod_nil, mul_one]⟩
 
-private theorem isTTransformChain_of_perm {F : Type u} [Ring F] [PartialOrder F]
+private theorem isTTransformChain_of_perm {F : Type u} [CommRing F] [PartialOrder F]
     [IsOrderedRing F] {n : ℕ} (x : Fin n → F) (σ : Equiv.Perm (Fin n)) :
     IsTTransformChain x (fun i => x (σ i)) := by
   induction σ using Equiv.Perm.swap_induction_on generalizing x with
@@ -912,72 +499,51 @@ private theorem isTTransformChain_of_perm {F : Type u} [Ring F] [PartialOrder F]
 
 private theorem isTTransformChain_implies_doublyStochastic {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} {x y : Fin n → F} (h : IsTTransformChain x y) :
-    ∃ M : Matrix (Fin n) (Fin n) F, IsDoublyStochasticMat M ∧ y = M *ᵥ x := by
+    ∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x := by
   rcases h with ⟨m, is, js, ts, hts, hy⟩
-  refine ⟨(List.ofFn fun r : Fin m => tTransformMat (is r) (js r) (ts r)).prod, ?_, hy⟩
-  have hprod : ∀ l : List (Matrix (Fin n) (Fin n) F),
-      (∀ A ∈ l, IsDoublyStochasticMat A) → IsDoublyStochasticMat l.prod := by
-    intro l
-    induction l with
-    | nil =>
-      intro _
-      rw [List.prod_nil, ← peqToMatrix_one (R := F)]
-      exact peqToMatrix_isDoublyStochastic 1
-    | cons A rest ih =>
-      intro hall
-      rw [List.prod_cons]
-      exact isDoublyStochasticMat_mul (hall A (List.mem_cons_self ..))
-        (ih fun B hB => hall B (List.mem_cons_of_mem A hB))
-  refine hprod _ fun A hA => ?_
+  refine ⟨(List.ofFn fun r : Fin m => tTransformMat (is r) (js r) (ts r)).prod,
+    Submonoid.list_prod_mem _ fun A hA => ?_, hy⟩
   rcases List.mem_ofFn.mp hA with ⟨r, rfl⟩
   exact tTransformMat_isDoublyStochastic (is r) (js r) (hts r).left (hts r).right
 
 private theorem doublyStochastic_implies_vecMajorizes {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} {x y : Fin n → F} {M : Matrix (Fin n) (Fin n) F}
-    (hM : IsDoublyStochasticMat M) (hy : y = M *ᵥ x) : VecMajorizes x y := by
+    (hM : M ∈ doublyStochastic F (Fin n)) (hy : y = M *ᵥ x) : VecMajorizes x y := by
   have hsum : ∑ i : Fin n, y i = ∑ i : Fin n, x i := by
     rw [hy]
-    simp only [Matrix.mulVec, dotProduct]
-    rw [Finset.sum_comm]
-    have hterm : ∀ j : Fin n, ∑ i : Fin n, M i j * x j = x j := fun j => by
-      rw [← Finset.sum_mul, hM.right.right j, one_mul]
-    simp_rw [hterm]
+    exact sum_mulVec_of_mem_doublyStochastic hM
   refine ⟨fun k => ?_, hsum⟩
   rcases (vecSortDesc_antitone_and_perm x).right.left with ⟨σx, hσx⟩
   rcases (vecSortDesc_antitone_and_perm y).right.left with ⟨σy, hσy⟩
   have hxanti : Antitone (vecSortDesc x) := (vecSortDesc_antitone_and_perm x).left
-  let N : Matrix (Fin n) (Fin n) F :=
-    (σy.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) * M *
-      (σx⁻¹.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F)
-  have hN : IsDoublyStochasticMat N :=
-    isDoublyStochasticMat_mul
-      (isDoublyStochasticMat_mul (peqToMatrix_isDoublyStochastic σy) hM)
-      (peqToMatrix_isDoublyStochastic σx⁻¹)
+  let N : Matrix (Fin n) (Fin n) F := σy.permMatrix F * M * σx⁻¹.permMatrix F
+  have hN : N ∈ doublyStochastic F (Fin n) :=
+    mul_mem (mul_mem permMatrix_mem_doublyStochastic hM) permMatrix_mem_doublyStochastic
   have hNy : vecSortDesc y = N *ᵥ vecSortDesc x := by
-    have h1 : vecSortDesc y = (σy.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) *ᵥ y := by
-      funext i; rw [peqToMatrix_mulVec, hσy i]
-    have h2 : x = (σx⁻¹.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F) *ᵥ vecSortDesc x := by
-      funext i; rw [peqToMatrix_mulVec, hσx (σx⁻¹ i), perm_apply_inv]
+    have h1 : vecSortDesc y = σy.permMatrix F *ᵥ y := by
+      funext i; rw [Matrix.permMatrix_mulVec, Function.comp_apply, hσy i]
+    have h2 : x = σx⁻¹.permMatrix F *ᵥ vecSortDesc x := by
+      funext i; rw [Matrix.permMatrix_mulVec, Function.comp_apply, hσx (σx⁻¹ i), perm_apply_inv]
     dsimp only [N]
     rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, ← h2, ← hy, ← h1]
   let c : Fin n → F := fun j => ∑ i : Fin n, if i ≤ k then N i j else 0
   have hc0 : ∀ j : Fin n, 0 ≤ c j := fun j =>
     Finset.sum_nonneg fun i _ => by
       split_ifs
-      · exact hN.left i j
+      · exact hN.1 i j
       · exact le_rfl
   have hc1 : ∀ j : Fin n, c j ≤ 1 := fun j => by
     calc c j ≤ ∑ i : Fin n, N i j := Finset.sum_le_sum fun i _ => by
             split_ifs
             · exact le_rfl
-            · exact hN.left i j
-      _ = 1 := hN.right.right j
+            · exact hN.1 i j
+      _ = 1 := sum_col_of_mem_doublyStochastic hN j
   have hcsum : ∑ j : Fin n, c j = ∑ j : Fin n, if j ≤ k then (1 : F) else 0 := by
     simp only [c]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => ?_
     split_ifs
-    · exact hN.right.left i
+    · exact sum_row_of_mem_doublyStochastic hN i
     · exact Finset.sum_const_zero
   have hy_part : ∑ i : Fin n, (if i ≤ k then vecSortDesc y i else 0) =
       ∑ j : Fin n, c j * vecSortDesc x j := by
@@ -1173,13 +739,8 @@ private theorem vecMajorizes_antitone_to_tTransformChain {F : Type u} [Field F] 
               · rw [hx'_other b hbp hbq]
                 exact hx hab
       have hx'_maj : VecMajorizes x' y := by
-        have hsum_eq : ∑ i : Fin n, x' i = ∑ i : Fin n, x i := by
-          have hds := tTransformMat_isDoublyStochastic p q ht0 ht1
-          simp only [x', Matrix.mulVec, dotProduct]
-          rw [Finset.sum_comm]
-          have hterm : ∀ j : Fin n, ∑ i : Fin n, tTransformMat p q t i j * x j = x j := fun j => by
-            rw [← Finset.sum_mul, hds.right.right j, one_mul]
-          simp_rw [hterm]
+        have hsum_eq : ∑ i : Fin n, x' i = ∑ i : Fin n, x i :=
+          sum_mulVec_of_mem_doublyStochastic (tTransformMat_isDoublyStochastic p q ht0 ht1)
         rw [VecMajorizes, vecSortDesc_eq_self_of_antitone hx'_anti,
           vecSortDesc_eq_self_of_antitone hy, hsum_eq]
         refine ⟨fun k => ?_, hmaj_raw.right⟩
@@ -1352,9 +913,10 @@ private theorem vecMajorizes_antitone_to_tTransformChain {F : Type u} [Field F] 
 
 private theorem hardy_littlewood_polya_majorization_tfae {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} (x y : Fin n → F) :
-    (VecMajorizes x y ↔ ∃ M : Matrix (Fin n) (Fin n) F, IsDoublyStochasticMat M ∧ y = M *ᵥ x) ∧
+    (VecMajorizes x y ↔
+      ∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x) ∧
     (VecMajorizes x y ↔ IsTTransformChain x y) ∧
-    ((∃ M : Matrix (Fin n) (Fin n) F, IsDoublyStochasticMat M ∧ y = M *ᵥ x) ↔
+    ((∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x) ↔
       IsTTransformChain x y) := by
   have hMT : VecMajorizes x y → IsTTransformChain x y := by
     intro hmaj
@@ -1387,19 +949,21 @@ private theorem hardy_littlewood_polya_majorization_tfae {F : Type u} [Field F] 
       exact isTTransformChain_of_perm (vecSortDesc y) σy⁻¹
     exact isTTransformChain_trans (isTTransformChain_trans h1 h2) h3
   have hTD : IsTTransformChain x y →
-      ∃ M : Matrix (Fin n) (Fin n) F, IsDoublyStochasticMat M ∧ y = M *ᵥ x :=
+      ∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x :=
     isTTransformChain_implies_doublyStochastic
-  have hDM : (∃ M : Matrix (Fin n) (Fin n) F, IsDoublyStochasticMat M ∧ y = M *ᵥ x) →
+  have hDM : (∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x) →
       VecMajorizes x y := fun ⟨_, hM, hy⟩ => doublyStochastic_implies_vecMajorizes hM hy
   exact ⟨⟨fun h => hTD (hMT h), hDM⟩,
     ⟨hMT, fun h => hDM (hTD h)⟩,
     ⟨fun h => hMT (hDM h), hTD⟩⟩
 
 /-- **Hardy–Littlewood–Pólya Majorization Theorem (1929/1934, Doubly Stochastic Form):** over every
-linearly ordered field `F`, `VecMajorizes x y` iff `y = M *ᵥ x` for a doubly stochastic `M`. -/
+linearly ordered field `F`, `VecMajorizes x y` iff `y = M *ᵥ x` for a doubly stochastic matrix
+`M ∈ doublyStochastic F (Fin n)`. -/
 theorem vecMajorizes_iff_exists_doublyStochastic {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} (x y : Fin n → F) :
-    VecMajorizes x y ↔ ∃ M : Matrix (Fin n) (Fin n) F, IsDoublyStochasticMat M ∧ y = M *ᵥ x :=
+    VecMajorizes x y ↔
+      ∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x :=
   (hardy_littlewood_polya_majorization_tfae x y).left
 
 /-- **Hardy–Littlewood–Pólya Majorization Theorem (1929/1934, `T`-Transform Form):** over every
@@ -1565,13 +1129,13 @@ theorem isSchurConvexFn_sum_of_convexOn {F : Type u} [Field F] [LinearOrder F]
   (karamata_majorization_iff_and_schur (0 : Fin n → F) 0).right φ hφ
 
 /-- Algebraic Schur criterion: `Φ : (Fin n → F) → F` is Schur-convex iff it is permutation-symmetric
-and nonincreasing under every elementary `2`-coordinate pinching `T`-transform. -/
+and nonincreasing under every elementary `2`-coordinate pinching `T`-transform with `0 ≤ t < 1`. -/
 theorem isSchurConvexFn_iff_symm_pinch {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} (Φ : (Fin n → F) → F) :
     IsSchurConvexFn Φ ↔
       (∀ (x : Fin n → F) (σ : Equiv.Perm (Fin n)), Φ (fun i => x (σ i)) = Φ x) ∧
       ∀ (x : Fin n → F) (i j : Fin n) (t : F),
-        0 ≤ t → t ≤ 1 → Φ (tTransformMat i j t *ᵥ x) ≤ Φ x := by
+        0 ≤ t → t < 1 → Φ (tTransformMat i j t *ᵥ x) ≤ Φ x := by
   constructor
   · intro hS
     refine ⟨fun x σ => ?_, fun x i j t ht0 ht1 => ?_⟩
@@ -1587,9 +1151,9 @@ theorem isSchurConvexFn_iff_symm_pinch {F : Type u} [Field F] [LinearOrder F]
       exact le_antisymm (hS _ _ h1) (hS _ _ h2)
     · have hmaj : VecMajorizes x (tTransformMat i j t *ᵥ x) :=
         ((hardy_littlewood_polya_majorization_tfae _ _).right.left).mpr
-          (isTTransformChain_step x i j ht0 ht1)
+          (isTTransformChain_step x i j ht0 ht1.le)
       exact hS _ _ hmaj
-  · rintro ⟨_, hpinch⟩ x y hmaj
+  · rintro ⟨hsymm, hpinch⟩ x y hmaj
     rcases ((hardy_littlewood_polya_majorization_tfae x y).right.left).mp hmaj with
       ⟨m, is, js, ts, hts, hy⟩
     rw [hy]
@@ -1600,7 +1164,15 @@ theorem isSchurConvexFn_iff_symm_pinch {F : Type u} [Field F] [LinearOrder F]
       exact le_rfl
     | succ m ih =>
       rw [List.ofFn_succ, List.prod_cons, ← Matrix.mulVec_mulVec]
-      exact (hpinch _ (is 0) (js 0) (ts 0) (hts 0).left (hts 0).right).trans
+      have hstep : ∀ z : Fin n → F, Φ (tTransformMat (is 0) (js 0) (ts 0) *ᵥ z) ≤ Φ z := fun z => by
+        rcases eq_or_lt_of_le (hts 0).right with ht1 | ht1
+        · have heq : tTransformMat (is 0) (js 0) (ts 0) *ᵥ z =
+              fun r => z (Equiv.swap (is 0) (js 0) r) := by
+            funext r
+            rw [tTransformMat_mulVec_apply, ht1, sub_self, zero_mul, zero_add, one_mul]
+          rw [heq, hsymm z (Equiv.swap (is 0) (js 0))]
+        · exact hpinch z (is 0) (js 0) (ts 0) (hts 0).left ht1
+      exact (hstep _).trans
         (ih (fun r => is r.succ) (fun r => js r.succ) (fun r => ts r.succ)
           (fun r => hts r.succ))
 
@@ -2177,10 +1749,7 @@ private theorem muirhead_symmetric_ineq_core {F : Type u} [Field F] [LinearOrder
     intro σ
     have hsum_cast : ((∑ i : Fin n, if σ i ≤ k then vecSortDesc a i else 0 : ℕ) : F) ≤
         ((∑ i : Fin n, if i ≤ k then vecSortDesc a i else 0 : ℕ) : F) := by
-      have hM : IsDoublyStochasticMat
-          ((σ⁻¹.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) F)) :=
-        peqToMatrix_isDoublyStochastic σ⁻¹
-      -- Actually direct finite-set rearrangement on antitone `vecSortDesc a`!
+      -- Direct finite-set rearrangement on antitone `vecSortDesc a`:
       set A := Finset.univ.filter fun i : Fin n => σ i ≤ k
       set B := Finset.univ.filter fun i : Fin n => i ≤ k
       have hcard_eq : A.card = B.card := by
@@ -2189,11 +1758,10 @@ private theorem muirhead_symmetric_ineq_core {F : Type u} [Field F] [LinearOrder
         · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hi).right⟩
         · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
             rw [perm_apply_inv]; exact (Finset.mem_filter.mp hj).right⟩
-      have hdiff_card : (A \ B).card = (B \ A).card := by
-        have h1 := Finset.card_sdiff_add_card_inter A B
-        have h2 := Finset.card_sdiff_add_card_inter B A
-        rw [Finset.inter_comm] at h2
-        omega
+      have hdiff_card : (A \ B).card = (B \ A).card :=
+        Nat.add_right_cancel (by
+          rw [Finset.card_sdiff_add_card_inter, hcard_eq, Finset.inter_comm,
+            Finset.card_sdiff_add_card_inter])
       have hsumA : ∑ i : Fin n, (if σ i ≤ k then vecSortDesc.{0} a i else 0) =
           ∑ i ∈ A, vecSortDesc.{0} a i := by
         rw [Finset.sum_filter]
@@ -2600,15 +2168,6 @@ theorem ordered_field_am_gm_eq_iff {F : Type u} [Field F] [LinearOrder F] [IsStr
 
 /-! ### 3. Quadratic complexification, Levy–Desplanques, Gershgorin, & Fiedler–Pták `M`-matrices -/
 
-/-- In any linearly ordered field `F`, `-1` is not a square (`∀ r, r ^ 2 ≠ -1 + 0 * r`),
-unlocking Mathlib's `Field (QuadraticAlgebra F (-1) 0)` without diamond risk. -/
-instance instFactSqNeNegOne (F : Type u) [Field F] [LinearOrder F] [IsStrictOrderedRing F] :
-    Fact (∀ r : F, r ^ 2 ≠ (-1 : F) + 0 * r) :=
-  ⟨fun r hr => by
-    have hsq : 0 ≤ r ^ 2 := sq_nonneg r
-    have hneg : (-1 : F) + 0 * r < 0 := by linarith
-    linarith⟩
-
 private theorem quadraticNegOne_norm_eq {F : Type u} [CommRing F]
     (z : QuadraticAlgebra F (-1) 0) :
     QuadraticAlgebra.norm z = z.re ^ 2 + z.im ^ 2 := by
@@ -2670,7 +2229,9 @@ private theorem quadraticNegOne_pair_dot_le {F : Type u} [Field F] [LinearOrder 
   have hlt : (r * s) ^ 2 < (z.re * w.re + z.im * w.im) ^ 2 := by nlinarith
   linarith
 
-private theorem quadraticNegOne_norm_sum_le_finset {F : Type u} [Field F] [LinearOrder F]
+/-- Square-root-free Lagrange Cauchy–Schwarz triangle inequality for `QuadraticAlgebra.norm` on
+`QuadraticAlgebra F (-1) 0` over any linearly ordered field `F` and arbitrary finite index set. -/
+theorem quadraticNegOne_norm_sum_le {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {ι : Type*} (s : Finset ι)
     (zs : ι → QuadraticAlgebra F (-1) 0) (rs : ι → F)
     (hr : ∀ j ∈ s, 0 ≤ rs j) (hzr : ∀ j ∈ s, QuadraticAlgebra.norm (zs j) ≤ rs j ^ 2) :
@@ -2683,14 +2244,43 @@ private theorem quadraticNegOne_norm_sum_le_finset {F : Type u} [Field F] [Linea
   refine Finset.sum_le_sum fun k hk =>
     quadraticNegOne_pair_dot_le (zs j) (zs k) (hr j hj) (hr k hk) (hzr j hj) (hzr k hk)
 
-/-- Square-root-free Lagrange Cauchy–Schwarz triangle inequality for `QuadraticAlgebra.norm` on
-`QuadraticAlgebra F (-1) 0` over any linearly ordered field `F`. -/
-theorem quadraticNegOne_norm_sum_le {F : Type u} [Field F] [LinearOrder F]
-    [IsStrictOrderedRing F] {n : ℕ}
-    (zs : Fin n → QuadraticAlgebra F (-1) 0) (rs : Fin n → F)
-    (hr : ∀ j : Fin n, 0 ≤ rs j) (hzr : ∀ j : Fin n, QuadraticAlgebra.norm (zs j) ≤ rs j ^ 2) :
-    QuadraticAlgebra.norm (∑ j : Fin n, zs j) ≤ (∑ j : Fin n, rs j) ^ 2 :=
-  quadraticNegOne_norm_sum_le_finset Finset.univ zs rs (fun j _ => hr j) (fun j _ => hzr j)
+private theorem quadraticNegOne_norm_sum_row_ratio_le {F : Type u} [Field F] [LinearOrder F]
+    [IsStrictOrderedRing F] {n : ℕ} (A : Matrix (Fin n) (Fin n) F)
+    {z : Fin n → QuadraticAlgebra F (-1) 0} {i₀ : Fin n}
+    (hzi₀_ne : z i₀ ≠ 0) (hnorm_pos : 0 < QuadraticAlgebra.norm (z i₀))
+    (hi₀max : ∀ j ∈ (Finset.univ : Finset (Fin n)),
+      QuadraticAlgebra.norm (z j) ≤ QuadraticAlgebra.norm (z i₀)) :
+    QuadraticAlgebra.norm
+        (∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀,
+          algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ j) * (z j * (z i₀)⁻¹)) ≤
+      (∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀, |A i₀ j|) ^ 2 := by
+  refine quadraticNegOne_norm_sum_le _ _ (fun j => |A i₀ j|)
+    (fun j _ => abs_nonneg _) (fun j _ => ?_)
+  rw [map_mul, quadraticNegOne_norm_algebraMap, map_mul, ← sq_abs (A i₀ j)]
+  have hinv_norm : QuadraticAlgebra.norm (z i₀)⁻¹ = (QuadraticAlgebra.norm (z i₀))⁻¹ := by
+    have h1 : QuadraticAlgebra.norm (z i₀) * QuadraticAlgebra.norm (z i₀)⁻¹ = 1 := by
+      rw [← map_mul, mul_inv_cancel₀ hzi₀_ne, map_one]
+    exact eq_inv_of_mul_eq_one_right h1
+  rw [hinv_norm]
+  have hle1 : QuadraticAlgebra.norm (z j) * (QuadraticAlgebra.norm (z i₀))⁻¹ ≤ 1 := by
+    rw [← div_eq_mul_inv, div_le_one hnorm_pos]
+    exact hi₀max j (Finset.mem_univ j)
+  calc |A i₀ j| ^ 2 * (QuadraticAlgebra.norm (z j) * (QuadraticAlgebra.norm (z i₀))⁻¹)
+      ≤ |A i₀ j| ^ 2 * 1 := mul_le_mul_of_nonneg_left hle1 (sq_nonneg _)
+    _ = |A i₀ j| ^ 2 := mul_one _
+
+private theorem charpoly_map_eval_eq_det {F : Type u} [CommRing F] {n : ℕ}
+    (A : Matrix (Fin n) (Fin n) F) (mu : QuadraticAlgebra F (-1) 0) :
+    (A.charpoly.map (algebraMap F (QuadraticAlgebra F (-1) 0))).eval mu =
+      (mu • (1 : Matrix (Fin n) (Fin n) (QuadraticAlgebra F (-1) 0)) -
+        A.map (algebraMap F (QuadraticAlgebra F (-1) 0))).det := by
+  have hsc : Matrix.scalar (Fin n) mu =
+      mu • (1 : Matrix (Fin n) (Fin n) (QuadraticAlgebra F (-1) 0)) :=
+    Matrix.ext fun i j => by
+      simp only [Matrix.scalar_apply, Matrix.diagonal_apply, Matrix.smul_apply,
+        Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
+  rw [← Matrix.charpoly_map A (algebraMap F (QuadraticAlgebra F (-1) 0)),
+    Matrix.eval_charpoly, hsc]
 
 private theorem finSuccEquiv_det_schur {F : Type u} [Field F] {m : ℕ}
     (A : Matrix (Fin (m + 1)) (Fin (m + 1)) F) (h0 : A 0 0 ≠ 0) :
@@ -2796,20 +2386,7 @@ private theorem levy_desplanques_isUnit_quadratic {F : Type u} [Field F] [Linear
   have hnorm_bound : QuadraticAlgebra.norm (-(algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ i₀))) ≤
       (∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀, |A i₀ j|) ^ 2 := by
     rw [hneg_eq]
-    refine quadraticNegOne_norm_sum_le_finset _ _ (fun j => |A i₀ j|)
-      (fun j _ => abs_nonneg _) (fun j _ => ?_)
-    rw [map_mul, quadraticNegOne_norm_algebraMap, map_mul, ← sq_abs (A i₀ j)]
-    have hinv_norm : QuadraticAlgebra.norm (z i₀)⁻¹ = (QuadraticAlgebra.norm (z i₀))⁻¹ := by
-      have h1 : QuadraticAlgebra.norm (z i₀) * QuadraticAlgebra.norm (z i₀)⁻¹ = 1 := by
-        rw [← map_mul, mul_inv_cancel₀ hzi₀_ne, map_one]
-      exact eq_inv_of_mul_eq_one_right h1
-    rw [hinv_norm]
-    have hle1 : QuadraticAlgebra.norm (z j) * (QuadraticAlgebra.norm (z i₀))⁻¹ ≤ 1 := by
-      rw [← div_eq_mul_inv, div_le_one hnorm_pos]
-      exact hi₀max j (Finset.mem_univ j)
-    calc |A i₀ j| ^ 2 * (QuadraticAlgebra.norm (z j) * (QuadraticAlgebra.norm (z i₀))⁻¹)
-        ≤ |A i₀ j| ^ 2 * 1 := mul_le_mul_of_nonneg_left hle1 (sq_nonneg _)
-      _ = |A i₀ j| ^ 2 := mul_one _
+    exact quadraticNegOne_norm_sum_row_ratio_le A hzi₀_ne hnorm_pos hi₀max
   rw [hnorm_lhs] at hnorm_bound
   have hsum_nn : 0 ≤ ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀, |A i₀ j| :=
     Finset.sum_nonneg fun j _ => abs_nonneg _
@@ -2974,17 +2551,7 @@ private theorem gershgorin_disc_real_and_quadratic {F : Type u} [Field F] [Linea
       exact hlam
     exact isUnit_iff_ne_zero.mp ((Matrix.isUnit_iff_isUnit_det _).mp hunit) hdet0
   · intro mu hmu
-    have hchar_map : (A.charpoly.map (algebraMap F (QuadraticAlgebra F (-1) 0))).eval mu =
-        (mu • (1 : Matrix (Fin n) (Fin n) (QuadraticAlgebra F (-1) 0)) -
-          A.map (algebraMap F (QuadraticAlgebra F (-1) 0))).det := by
-      have hsc : Matrix.scalar (Fin n) mu =
-          mu • (1 : Matrix (Fin n) (Fin n) (QuadraticAlgebra F (-1) 0)) :=
-        Matrix.ext fun i j => by
-          simp only [Matrix.scalar_apply, Matrix.diagonal_apply, Matrix.smul_apply,
-            Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
-      rw [← Matrix.charpoly_map A (algebraMap F (QuadraticAlgebra F (-1) 0)),
-        Matrix.eval_charpoly, hsc]
-    rw [hchar_map] at hmu
+    rw [charpoly_map_eval_eq_det A mu] at hmu
     rcases Matrix.exists_mulVec_eq_zero_iff.mpr hmu with ⟨z, hzne, hMz⟩
     have hne : (Finset.univ : Finset (Fin n)).Nonempty := by
       by_contra hemp
@@ -3040,20 +2607,7 @@ private theorem gershgorin_disc_real_and_quadratic {F : Type u} [Field F] [Linea
       rw [h2, Finset.sum_mul]
       exact Finset.sum_congr rfl fun j _ => mul_assoc _ _ _
     rw [heq]
-    refine quadraticNegOne_norm_sum_le_finset _ _ (fun j => |A i₀ j|)
-      (fun j _ => abs_nonneg _) (fun j _ => ?_)
-    rw [map_mul, quadraticNegOne_norm_algebraMap, map_mul, ← sq_abs (A i₀ j)]
-    have hinv_norm : QuadraticAlgebra.norm (z i₀)⁻¹ = (QuadraticAlgebra.norm (z i₀))⁻¹ := by
-      have h1 : QuadraticAlgebra.norm (z i₀) * QuadraticAlgebra.norm (z i₀)⁻¹ = 1 := by
-        rw [← map_mul, mul_inv_cancel₀ hzi₀_ne, map_one]
-      exact eq_inv_of_mul_eq_one_right h1
-    rw [hinv_norm]
-    have hle1 : QuadraticAlgebra.norm (z j) * (QuadraticAlgebra.norm (z i₀))⁻¹ ≤ 1 := by
-      rw [← div_eq_mul_inv, div_le_one hnorm_pos]
-      exact hi₀max j (Finset.mem_univ j)
-    calc |A i₀ j| ^ 2 * (QuadraticAlgebra.norm (z j) * (QuadraticAlgebra.norm (z i₀))⁻¹)
-        ≤ |A i₀ j| ^ 2 * 1 := mul_le_mul_of_nonneg_left hle1 (sq_nonneg _)
-      _ = |A i₀ j| ^ 2 := mul_one _
+    exact quadraticNegOne_norm_sum_row_ratio_le A hzi₀_ne hnorm_pos hi₀max
 
 /-- **S. A. Gershgorin's Disc Containment Theorem (1931, Ordered Field `F`):** every eigenvalue
 `lam : F` of `A` lies in some Gershgorin interval `|lam - A i i| ≤ ∑_{j ≠ i} |A i j|`. -/
@@ -3344,6 +2898,58 @@ private theorem zMatrix_all_principal_minors_pos_of_witness {F : Type u} [Field 
   rw [hBdet_eq] at hBdet
   exact pos_of_mul_pos_left hBdet (Finset.prod_nonneg fun i _ => (hx (e i).val).le)
 
+private theorem sylvesterLeadingMinor_eq_principal_det {R : Type u} [CommRing R] {n : ℕ}
+    (M : Matrix (Fin n) (Fin n) R) (k : Fin n) :
+    let S : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i ≤ k
+    sylvesterLeadingMinor M k =
+      (M.submatrix
+        (fun i : Fin S.card => (S.orderIsoOfFin rfl i).val)
+        (fun j : Fin S.card => (S.orderIsoOfFin rfl j).val)).det := by
+  intro S
+  have hScard : S.card = k.val + 1 := by
+    have heq : S = Finset.Iic k := by
+      ext i; simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic]
+    rw [heq, Fin.card_Iic]
+  let eFin : Fin (k.val + 1) ≃ Fin S.card := finCongr hScard.symm
+  have hsub_eq : (M.submatrix
+      (fun r : Fin (k.val + 1) =>
+        ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩)
+      (fun c : Fin (k.val + 1) =>
+        ⟨c.val, Nat.lt_of_lt_of_le c.is_lt (Nat.succ_le_of_lt k.is_lt)⟩)) =
+      (M.submatrix
+        (fun i : Fin S.card => (S.orderIsoOfFin rfl i).val)
+        (fun j : Fin S.card => (S.orderIsoOfFin rfl j).val)).submatrix eFin eFin := by
+    have hord : ∀ r : Fin (k.val + 1),
+        (S.orderIsoOfFin rfl (eFin r)).val =
+          ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩ := by
+      let f : Fin (k.val + 1) ↪o Fin n :=
+        ⟨⟨fun r => ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩,
+          fun a b h => Fin.ext (Fin.mk.inj h)⟩, Iff.rfl⟩
+      let g : Fin (k.val + 1) ≃o S :=
+        { toFun := fun r =>
+            ⟨f r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.le_of_lt_succ r.is_lt⟩⟩
+          invFun := fun x =>
+            ⟨x.val.val, Nat.lt_succ_of_le (Finset.mem_filter.mp x.property).right⟩
+          left_inv := fun _ => Fin.ext rfl
+          right_inv := fun _ => Subtype.ext (Fin.ext rfl)
+          map_rel_iff' := Iff.rfl }
+      have hiso : (S.orderIsoOfFin rfl).trans g.symm = Fin.castOrderIso hScard :=
+        Subsingleton.elim _ _
+      intro r
+      have h1 : g.symm (S.orderIsoOfFin rfl (eFin r)) = r := by
+        have h2 := congrArg (fun iso => iso (eFin r)) hiso
+        simp only [OrderIso.trans_apply] at h2
+        rw [h2]
+        apply Fin.ext
+        simp only [Fin.castOrderIso, RelIso.coe_fn_mk, Equiv.coe_fn_mk, Fin.val_cast, eFin,
+          finCongr_apply]
+      have h3 := congrArg (fun u => (g u).val) h1
+      simp only [OrderIso.apply_symm_apply] at h3
+      exact h3
+    ext a b
+    simp only [Matrix.submatrix_apply, hord a, hord b]
+  rw [sylvesterLeadingMinor, hsub_eq, Matrix.det_submatrix_equiv_self]
+
 private theorem fiedler_ptak_mMatrix_tfae {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} {A : Matrix (Fin n) (Fin n) F} (hA : ∀ i j : Fin n, 0 ≤ A i j)
     (s : F) :
@@ -3406,54 +3012,9 @@ private theorem fiedler_ptak_mMatrix_tfae {F : Type u} [Field F] [LinearOrder F]
         Pi.smul_apply, smul_eq_mul]
     linarith [hAx i]
   have h23 : (∃ x : Fin n → F, (∀ i : Fin n, 0 < x i) ∧ ∀ i : Fin n, (A *ᵥ x) i < s * x i) →
-      ∀ k : Fin n, 0 < sylvesterLeadingMinor M k := by
-    intro hex k
-    let S : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i ≤ k
-    have hScard : S.card = k.val + 1 := by
-      have heq : S = Finset.Iic k := by ext i; simp only [S, Finset.mem_filter, Finset.mem_univ,
-        true_and, Finset.mem_Iic]
-      rw [heq, Fin.card_Iic]
-    have hdetS := h2all hex S
-    let eFin : Fin (k.val + 1) ≃ Fin S.card := finCongr hScard.symm
-    have hsub_eq : (M.submatrix
-        (fun r : Fin (k.val + 1) =>
-          ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩)
-        (fun c : Fin (k.val + 1) =>
-          ⟨c.val, Nat.lt_of_lt_of_le c.is_lt (Nat.succ_le_of_lt k.is_lt)⟩)) =
-        (M.submatrix
-          (fun i : Fin S.card => (S.orderIsoOfFin rfl i).val)
-          (fun j : Fin S.card => (S.orderIsoOfFin rfl j).val)).submatrix eFin eFin := by
-      have hord : ∀ r : Fin (k.val + 1),
-          (S.orderIsoOfFin rfl (eFin r)).val =
-            ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩ := by
-        let f : Fin (k.val + 1) ↪o Fin n :=
-          ⟨⟨fun r => ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩,
-            fun a b h => Fin.ext (Fin.mk.inj h)⟩, Iff.rfl⟩
-        let g : Fin (k.val + 1) ≃o S :=
-          { toFun := fun r =>
-              ⟨f r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.le_of_lt_succ r.is_lt⟩⟩
-            invFun := fun x =>
-              ⟨x.val.val, Nat.lt_succ_of_le (Finset.mem_filter.mp x.property).right⟩
-            left_inv := fun _ => Fin.ext rfl
-            right_inv := fun _ => Subtype.ext (Fin.ext rfl)
-            map_rel_iff' := Iff.rfl }
-        have hiso : (S.orderIsoOfFin rfl).trans g.symm =
-            Fin.castOrderIso hScard := Subsingleton.elim _ _
-        intro r
-        have h1 : g.symm (S.orderIsoOfFin rfl (eFin r)) = r := by
-          have h2 := congrArg (fun iso => iso (eFin r)) hiso
-          simp only [OrderIso.trans_apply] at h2
-          rw [h2]
-          apply Fin.ext
-          simp only [Fin.castOrderIso, RelIso.coe_fn_mk, Equiv.coe_fn_mk, Fin.val_cast, eFin,
-            finCongr_apply]
-        have h3 := congrArg (fun u => (g u).val) h1
-        simp only [OrderIso.apply_symm_apply] at h3
-        exact h3
-      ext a b
-      simp only [Matrix.submatrix_apply, hord a, hord b]
-    rw [sylvesterLeadingMinor, hsub_eq, Matrix.det_submatrix_equiv_self]
-    exact hdetS
+      ∀ k : Fin n, 0 < sylvesterLeadingMinor M k := fun hex k => by
+    rw [sylvesterLeadingMinor_eq_principal_det M k]
+    exact h2all hex _
   have h31 : (∀ k : Fin n, 0 < sylvesterLeadingMinor M k) →
       IsUnit M ∧ ∀ i j : Fin n, 0 ≤ M⁻¹ i j := zMatrix_inv_nonneg_of_leadingMinors_pos M hZ
   exact ⟨⟨h12, fun h2 => h31 (h23 h2)⟩, ⟨h23, fun h3 => h12 (h31 h3)⟩,
@@ -3493,952 +3054,7 @@ theorem fiedler_ptak_mMatrix_principal_det_pos {F : Type u} [Field F] [LinearOrd
       (fun j : Fin S.card => (S.orderIsoOfFin rfl j).val)).det :=
   (fiedler_ptak_mMatrix_tfae hA s).right.right hsylv S
 
-/-! ### 4. Euler–Lagrange splitting, polynomial IVT, and Artin–Schreier real closures -/
-
-private theorem isRealClosed_exists_nonneg_sqrt {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] {x : R} (hx : 0 ≤ x) :
-    ∃ y : R, 0 ≤ y ∧ y ^ 2 = x := by
-  rcases IsRealClosed.nonneg_iff_isSquare.mp hx with ⟨r, hr⟩
-  rcases le_total 0 r with hpos | hneg
-  · exact ⟨r, hpos, by rw [sq, ← hr]⟩
-  · exact ⟨-r, neg_nonneg.mpr hneg, by rw [neg_sq, sq, ← hr]⟩
-
-private theorem quadraticNegOne_exists_sq_of_isRealClosed {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] (z : QuadraticAlgebra R (-1) 0) :
-    ∃ w : QuadraticAlgebra R (-1) 0, w ^ 2 = z := by
-  have hnorm_nn : 0 ≤ z.re ^ 2 + z.im ^ 2 := add_nonneg (sq_nonneg z.re) (sq_nonneg z.im)
-  rcases isRealClosed_exists_nonneg_sqrt hnorm_nn with ⟨r, hr0, hr2⟩
-  have hra_nn : 0 ≤ (r + z.re) / 2 := by
-    have h1 : 0 ≤ r + z.re := by nlinarith [sq_nonneg z.im]
-    linarith
-  have hrm_nn : 0 ≤ (r - z.re) / 2 := by
-    have h1 : 0 ≤ r - z.re := by nlinarith [sq_nonneg z.im]
-    linarith
-  rcases isRealClosed_exists_nonneg_sqrt hra_nn with ⟨u, hu0, hu2⟩
-  rcases isRealClosed_exists_nonneg_sqrt hrm_nn with ⟨v, hv0, hv2⟩
-  have huv_re : u ^ 2 - v ^ 2 = z.re := by linarith
-  have huv_im2 : (2 * u * v) ^ 2 = z.im ^ 2 := by
-    have h1 : (2 * u * v) ^ 2 = 4 * u ^ 2 * v ^ 2 := by ring
-    rw [h1, hu2, hv2]
-    nlinarith [hr2]
-  have huv_nn : 0 ≤ 2 * u * v := by nlinarith
-  rcases le_total 0 z.im with hbp | hbn
-  · have huv_eq : 2 * u * v = z.im := by nlinarith
-    refine ⟨⟨u, v⟩, ?_⟩
-    rw [sq]
-    ext
-    · simp only [QuadraticAlgebra.re_mul]; linarith
-    · simp only [QuadraticAlgebra.im_mul]; linarith
-  · have huv_eq : -(2 * u * v) = z.im := by nlinarith
-    refine ⟨⟨u, -v⟩, ?_⟩
-    rw [sq]
-    ext
-    · simp only [QuadraticAlgebra.re_mul]; linarith
-    · simp only [QuadraticAlgebra.im_mul]; linarith
-
-private theorem quadraticNegOne_no_deg_two_irreducible {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R]
-    (p : Polynomial (QuadraticAlgebra R (-1) 0)) (hdeg : p.natDegree = 2) :
-    ¬ Irreducible p := by
-  intro hirr
-  let C := QuadraticAlgebra R (-1) 0
-  have h2ne : (2 : C) ≠ 0 := by
-    intro h2
-    have hre : (2 : R) = 0 := by
-      have h := congrArg QuadraticAlgebra.re h2
-      simpa only [QuadraticAlgebra.re_ofNat, QuadraticAlgebra.re_zero] using h
-    linarith
-  let a : C := p.coeff 2
-  have ha : a ≠ 0 := by
-    have hlc : p.leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr hirr.ne_zero
-    rwa [Polynomial.leadingCoeff, hdeg] at hlc
-  let b : C := p.coeff 1
-  let c : C := p.coeff 0
-  have hp_eq : p = Polynomial.C a * Polynomial.X ^ 2 + Polynomial.C b * Polynomial.X +
-      Polynomial.C c := by
-    rw [Polynomial.as_sum_range_C_mul_X_pow p, hdeg]
-    simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, pow_zero, mul_one,
-      pow_one, a, b, c]
-    ring
-  rcases quadraticNegOne_exists_sq_of_isRealClosed (b ^ 2 - 4 * a * c) with ⟨δ, hδ⟩
-  let r : C := (-b + δ) / (2 * a)
-  have hroot : p.eval r = 0 := by
-    rw [hp_eq]
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
-      Polynomial.eval_X, r]
-    have h2a : 2 * a ≠ 0 := mul_ne_zero h2ne ha
-    have hclear : (2 * a) ^ 2 * (a * ((-b + δ) / (2 * a)) ^ 2 + b * ((-b + δ) / (2 * a)) + c) =
-        a * (δ ^ 2 - (b ^ 2 - 4 * a * c)) := by
-      have h1 : (2 * a) ^ 2 * (a * ((-b + δ) / (2 * a)) ^ 2) = a * (-b + δ) ^ 2 := by
-        rw [div_pow, ← mul_assoc, mul_comm ((2 * a) ^ 2) a, mul_assoc,
-          mul_div_cancel₀ _ (pow_ne_zero 2 h2a)]
-      have h2 : (2 * a) ^ 2 * (b * ((-b + δ) / (2 * a))) = 2 * a * b * (-b + δ) := by
-        have hsq : (2 * a) ^ 2 = (2 * a) * (2 * a) := sq (2 * a)
-        rw [hsq]
-        have hcancel : (2 * a) * ((-b + δ) / (2 * a)) = -b + δ := mul_div_cancel₀ _ h2a
-        calc (2 * a) * (2 * a) * (b * ((-b + δ) / (2 * a)))
-            = 2 * a * b * ((2 * a) * ((-b + δ) / (2 * a))) := by ring
-          _ = 2 * a * b * (-b + δ) := by rw [hcancel]
-      rw [mul_add, mul_add, h1, h2]
-      ring
-    rw [hδ, sub_self, mul_zero] at hclear
-    exact (mul_eq_zero.mp hclear).resolve_left (pow_ne_zero 2 h2a)
-  have hdvd : Polynomial.X - Polynomial.C r ∣ p := Polynomial.dvd_iff_isRoot.mpr hroot
-  rcases hdvd with ⟨q, hq⟩
-  rcases hirr.isUnit_or_isUnit hq with hu | hu
-  · have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-    rw [Polynomial.natDegree_X_sub_C] at hdeg0
-    exact one_ne_zero hdeg0
-  · have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-    have hqne : q ≠ 0 := hu.ne_zero
-    have hdeg_sum : p.natDegree = (Polynomial.X - Polynomial.C r).natDegree + q.natDegree := by
-      rw [hq, Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero r) hqne]
-    rw [hdeg, Polynomial.natDegree_X_sub_C, hdeg0, add_zero] at hdeg_sum
-    omega
-
-private theorem isRealClosed_galois_aut_isPGroup_two {R K : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] [Field K] [Algebra R K] [FiniteDimensional R K]
-    [IsGalois R K] :
-    IsPGroup 2 (K ≃ₐ[R] K) := by
-  have _ : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  let P : Sylow 2 (K ≃ₐ[R] K) := Classical.arbitrary _
-  let E : IntermediateField R K := IntermediateField.fixedField P.toSubgroup
-  have hoddE : Odd (Module.finrank R E) := by
-    have hmul := Module.finrank_mul_finrank R E K
-    have hcardK : Nat.card (K ≃ₐ[R] K) = Module.finrank R K := IsGalois.card_aut_eq_finrank R K
-    have hcardP : Module.finrank E K = Nat.card P.toSubgroup :=
-      IntermediateField.finrank_fixedField_eq_card P.toSubgroup
-    have hlag := Subgroup.card_mul_index P.toSubgroup
-    rw [hcardK, ← hmul, hcardP, mul_comm (Nat.card P.toSubgroup)] at hlag
-    have hPpos : 0 < Nat.card P.toSubgroup := Nat.card_pos
-    have hidx : Module.finrank R E = P.toSubgroup.index :=
-      Nat.eq_of_mul_eq_mul_right hPpos hlag.symm
-    rw [hidx]
-    exact Nat.odd_iff.mpr (Nat.mod_two_ne_zero.mp fun h0 =>
-      P.not_dvd_index (Nat.dvd_of_mod_eq_zero h0))
-  have hfinE : FiniteDimensional R E := Module.Finite.left R E K
-  rcases Field.exists_primitive_element R E with ⟨α, hα⟩
-  have hdeg_α : (minpoly R α).natDegree = Module.finrank R E := by
-    have h1 : Module.finrank R (IntermediateField.adjoin R {α}) = (minpoly R α).natDegree :=
-      IntermediateField.adjoin.finrank (Algebra.IsIntegral.isIntegral α)
-    rw [hα, IntermediateField.finrank_top'] at h1
-    exact h1.symm
-  rcases IsRealClosed.exists_isRoot_of_odd_natDegree (hdeg_α.symm ▸ hoddE) with ⟨r, hr⟩
-  have hmin_irr : Irreducible (minpoly R α) :=
-    minpoly.irreducible (Algebra.IsIntegral.isIntegral α)
-  have hdeg1 : (minpoly R α).natDegree = 1 := by
-    rcases Polynomial.dvd_iff_isRoot.mpr hr with ⟨s, hs⟩
-    rcases hmin_irr.isUnit_or_isUnit hs with hu | hu
-    · exact False.elim (one_ne_zero
-        (Polynomial.natDegree_X_sub_C r ▸ Polynomial.natDegree_eq_zero_of_isUnit hu))
-    · have hs0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-      rw [hs, Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero r) hu.ne_zero,
-        Polynomial.natDegree_X_sub_C, hs0, add_zero]
-  have hfinE1 : Module.finrank R E = 1 := hdeg_α ▸ hdeg1
-  have hcard_eq : Nat.card P.toSubgroup = Nat.card (K ≃ₐ[R] K) := by
-    have hmul := Module.finrank_mul_finrank R E K
-    rw [hfinE1, one_mul, IntermediateField.finrank_fixedField_eq_card,
-      ← IsGalois.card_aut_eq_finrank R K] at hmul
-    exact hmul
-  rcases (IsPGroup.iff_card (p := 2) (G := P.toSubgroup)).mp P.isPGroup with ⟨m, hm⟩
-  rw [hcard_eq] at hm
-  exact IsPGroup.of_card hm
-
-private theorem isRealClosed_quadraticNegOne_surj_of_galois {R K : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] [Field K] [Algebra R K] [FiniteDimensional R K]
-    [IsGalois R K] (φ : QuadraticAlgebra R (-1) 0 →ₐ[R] K) :
-    Function.Surjective φ := by
-  let C := QuadraticAlgebra R (-1) 0
-  have _ : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have h2grp : IsPGroup 2 (K ≃ₐ[R] K) := isRealClosed_galois_aut_isPGroup_two
-  let E₀ : IntermediateField R K := φ.fieldRange
-  let H : Subgroup (K ≃ₐ[R] K) := E₀.fixingSubgroup
-  have hH2 : IsPGroup 2 H := h2grp.to_subgroup H
-  rcases (IsPGroup.iff_card (p := 2) (G := H)).mp hH2 with ⟨m, hm⟩
-  have hm0 : m = 0 := by
-    by_contra hm_ne
-    have hm1 : 1 ≤ m := Nat.pos_of_ne_zero hm_ne
-    have hdvd : 2 ^ (m - 1) ∣ Nat.card H := by
-      rw [hm]
-      exact pow_dvd_pow 2 (Nat.sub_le m 1)
-    rcases Sylow.exists_subgroup_card_pow_prime (G := H) 2 hdvd with ⟨H'sub, hH'card⟩
-    let H' : Subgroup (K ≃ₐ[R] K) := H'sub.map H.subtype
-    have hH'_le : H' ≤ H := Subgroup.map_subtype_le H'sub
-    have hH'_card : Nat.card H' = 2 ^ (m - 1) := by
-      rw [← hH'card]
-      exact Nat.card_congr
-        (H'sub.equivMapOfInjective H.subtype H.subtype_injective).toEquiv.symm
-    let E' : IntermediateField R K := IntermediateField.fixedField H'
-    have hE₀_eq : IntermediateField.fixedField H = E₀ :=
-      IsGalois.intermediateFieldEquivSubgroup.left_inv E₀
-    have hE₀_le : E₀ ≤ E' := by
-      rw [← hE₀_eq]
-      exact (IsGalois.intermediateFieldEquivSubgroup (F := R) (E := K)).symm.monotone
-        (OrderDual.toDual_le_toDual.mpr hH'_le)
-    have hfin_E₀ : Module.finrank E₀ K = 2 ^ m := by
-      rw [← hE₀_eq, IntermediateField.finrank_fixedField_eq_card, hm]
-    have hfin_E' : Module.finrank E' K = 2 ^ (m - 1) := by
-      rw [IntermediateField.finrank_fixedField_eq_card, hH'_card]
-    let _ : Algebra E₀ E' := (IntermediateField.inclusion hE₀_le).toAlgebra
-    have _ : IsScalarTower R E₀ E' :=
-      IsScalarTower.of_algebraMap_eq fun _ => rfl
-    have _ : IsScalarTower E₀ E' K :=
-      IsScalarTower.of_algebraMap_eq fun _ => rfl
-    have _ : Algebra.IsSeparable E₀ E' :=
-      Algebra.isSeparable_tower_top_of_isSeparable R E₀ E'
-    have hfin_step : Module.finrank E₀ E' = 2 := by
-      have htower := Module.finrank_mul_finrank E₀ E' K
-      rw [hfin_E₀, hfin_E'] at htower
-      have hpow : 2 ^ m = 2 * 2 ^ (m - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hm1, pow_succ']
-      rw [hpow] at htower
-      exact Nat.eq_of_mul_eq_mul_right (by positivity) htower
-    have hfin_E₀E' : FiniteDimensional E₀ E' :=
-      Module.finite_of_finrank_pos (by omega)
-    rcases Field.exists_primitive_element E₀ E' with ⟨β, hβ⟩
-    have hdeg_β : (minpoly E₀ β).natDegree = 2 := by
-      have h1 : Module.finrank E₀ (IntermediateField.adjoin E₀ {β}) = (minpoly E₀ β).natDegree :=
-        IntermediateField.adjoin.finrank (Algebra.IsIntegral.isIntegral β)
-      rw [hβ, IntermediateField.finrank_top', hfin_step] at h1
-      exact h1.symm
-    let eC : C ≃ₐ[R] E₀ := AlgEquiv.ofInjectiveField φ
-    let pC : Polynomial C := (minpoly E₀ β).map eC.symm.toRingEquiv.toRingHom
-    have hpC_deg : pC.natDegree = 2 := by
-      rw [Polynomial.natDegree_map_eq_of_injective eC.symm.injective, hdeg_β]
-    have hpC_irr : Irreducible pC := by
-      have hmin_irr := minpoly.irreducible (Algebra.IsIntegral.isIntegral (R := E₀) β)
-      exact (MulEquiv.irreducible_iff
-        (Polynomial.mapEquiv eC.symm.toRingEquiv).toMulEquiv).mpr hmin_irr
-    exact quadraticNegOne_no_deg_two_irreducible pC hpC_deg hpC_irr
-  have hfin_E₀1 : Module.finrank E₀ K = 1 := by
-    have hE₀_eq : IntermediateField.fixedField H = E₀ :=
-      IsGalois.intermediateFieldEquivSubgroup.left_inv E₀
-    rw [← hE₀_eq, IntermediateField.finrank_fixedField_eq_card, hm, hm0, pow_zero]
-  have hE₀_top : E₀ = ⊤ := IntermediateField.finrank_eq_one_iff_eq_top.mp hfin_E₀1
-  intro y
-  have hy : y ∈ E₀ := hE₀_top ▸ IntermediateField.mem_top
-  exact hy
-
-private theorem isRealClosed_irreducible_splits_quadraticNegOne {R : Type u} [Field R]
-    [LinearOrder R] [IsStrictOrderedRing R] [IsRealClosed R]
-    (q : Polynomial R) (hq : Irreducible q) :
-    (q.map (algebraMap R (QuadraticAlgebra R (-1) 0))).Splits := by
-  let C := QuadraticAlgebra R (-1) 0
-  let p2 : Polynomial R := Polynomial.X ^ 2 + 1
-  have hp2_deg : p2.natDegree = 2 := by
-    have h1 : (Polynomial.X ^ 2 : Polynomial R).natDegree = 2 := Polynomial.natDegree_X_pow 2
-    rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-    · exact h1
-    · rw [Polynomial.natDegree_one, h1]; decide
-  have hp2_noroot : ∀ x : R, p2.eval x ≠ 0 := fun x hx => by
-    simp only [p2, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-      at hx
-    nlinarith [sq_nonneg x]
-  have hp2_irr : Irreducible p2 := by
-    have hmon : p2.Monic := by
-      have h1 : (Polynomial.X ^ 2 : Polynomial R).Monic := Polynomial.monic_X_pow 2
-      have h2 : (1 : Polynomial R).degree < (Polynomial.X ^ 2 : Polynomial R).degree := by
-        rw [Polynomial.degree_one, Polynomial.degree_X_pow]
-        decide
-      exact h1.add_of_left h2
-    refine ⟨fun hu => ?_, fun a b hab => ?_⟩
-    · have h0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-      omega
-    · have ha0 : a ≠ 0 := left_ne_zero_of_mul (hab ▸ hmon.ne_zero)
-      have hb0 : b ≠ 0 := right_ne_zero_of_mul (hab ▸ hmon.ne_zero)
-      have hsum : a.natDegree + b.natDegree = 2 := by
-        rw [← Polynomial.natDegree_mul ha0 hb0, ← hab, hp2_deg]
-      by_cases had : a.natDegree = 0
-      · exact Or.inl (Polynomial.isUnit_iff_degree_eq_zero.mpr
-          (Polynomial.degree_eq_natDegree ha0 ▸ by rw [had]; rfl))
-      · by_cases hbd : b.natDegree = 0
-        · exact Or.inr (Polynomial.isUnit_iff_degree_eq_zero.mpr
-            (Polynomial.degree_eq_natDegree hb0 ▸ by rw [hbd]; rfl))
-        · have had1 : a.natDegree = 1 := by omega
-          have hlin : a = Polynomial.C (a.coeff 1) * Polynomial.X + Polynomial.C (a.coeff 0) :=
-            Polynomial.eq_X_add_C_of_natDegree_le_one had1.le
-          have ha1 : a.coeff 1 ≠ 0 := by
-            have hlc := Polynomial.leadingCoeff_ne_zero.mpr ha0
-            rwa [Polynomial.leadingCoeff, had1] at hlc
-          let r : R := -(a.coeff 0) / a.coeff 1
-          have har : a.eval r = 0 := by
-            rw [hlin]
-            simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-              Polynomial.eval_X, r]
-            rw [mul_div_cancel₀ _ ha1, neg_add_cancel]
-          have hp2r : p2.eval r = 0 := by
-            rw [hab, Polynomial.eval_mul, har, zero_mul]
-          exact False.elim (hp2_noroot r hp2r)
-  by_cases hassoc : Associated q p2
-  · rcases hassoc with ⟨u, hu⟩
-    have hp2_splits : (p2.map (algebraMap R C)).Splits := by
-      have hfac : p2.map (algebraMap R C) =
-          (Polynomial.X - Polynomial.C QuadraticAlgebra.omega) *
-            (Polynomial.X + Polynomial.C QuadraticAlgebra.omega) := by
-        have h1 : (QuadraticAlgebra.omega : C) * QuadraticAlgebra.omega = -1 := by
-          rw [QuadraticAlgebra.omega_mul_omega_eq_add]
-          simp only [neg_smul, one_smul, zero_smul, add_zero]
-        have h2 : p2.map (algebraMap R C) = Polynomial.X ^ 2 + 1 := by
-          simp only [p2, Polynomial.map_add, Polynomial.map_pow, Polynomial.map_X,
-            Polynomial.map_one]
-        rw [h2]
-        have hmul : (Polynomial.X - Polynomial.C (QuadraticAlgebra.omega : C)) *
-            (Polynomial.X + Polynomial.C (QuadraticAlgebra.omega : C)) =
-            Polynomial.X ^ 2 - Polynomial.C ((QuadraticAlgebra.omega : C) *
-              QuadraticAlgebra.omega) := by
-          rw [Polynomial.C_mul]
-          ring
-        rw [hmul, h1, map_neg, map_one, sub_neg_eq_add]
-      rw [hfac]
-      exact (Polynomial.Splits.X_sub_C _).mul
-        (by simpa only [sub_neg_eq_add, map_neg] using
-          Polynomial.Splits.X_sub_C (-QuadraticAlgebra.omega : C))
-    have hq_eq : q = p2 * (u⁻¹ : (Polynomial R)ˣ) := by
-      rw [← hu, mul_assoc, Units.mul_inv, mul_one]
-    rw [hq_eq, Polynomial.map_mul]
-    have hu_deg : ((u⁻¹ : (Polynomial R)ˣ) : Polynomial R).natDegree = 0 :=
-      Polynomial.natDegree_eq_zero_of_isUnit (u⁻¹).isUnit
-    have hu_map : (((u⁻¹ : (Polynomial R)ˣ) : Polynomial R).map (algebraMap R C)).Splits :=
-      Polynomial.Splits.of_natDegree_le_one
-        (le_trans Polynomial.natDegree_map_le (by omega))
-    exact hp2_splits.mul hu_map
-  · have hcop : IsCoprime q p2 :=
-      hq.coprime_iff_not_dvd.mpr fun hdvd => by
-        rcases hdvd with ⟨s, hs⟩
-        rcases hp2_irr.isUnit_or_isUnit hs with hqu | hsu
-        · exact hq.not_isUnit hqu
-        · exact hassoc ⟨hsu.unit, hs.symm⟩
-    have hsep : (q * p2).Separable := hq.separable.mul hp2_irr.separable hcop
-    let K := (q * p2).SplittingField
-    have hgal : IsGalois R K := IsGalois.of_separable_splitting_field hsep
-    have hfinK : FiniteDimensional R K := Polynomial.IsSplittingField.finiteDimensional K (q * p2)
-    have hqp2_K_splits : ((q * p2).map (algebraMap R K)).Splits :=
-      Polynomial.SplittingField.splits (q * p2)
-    have hqp2_K_ne : (q * p2).map (algebraMap R K) ≠ 0 :=
-      Polynomial.map_ne_zero (mul_ne_zero hq.ne_zero hp2_irr.ne_zero)
-    have hp2_K_splits : (p2.map (algebraMap R K)).Splits :=
-      hqp2_K_splits.of_dvd hqp2_K_ne (by rw [Polynomial.map_mul]; exact dvd_mul_left _ _)
-    have hp2_K_deg : (p2.map (algebraMap R K)).degree ≠ 0 := by
-      have hnd : (p2.map (algebraMap R K)).natDegree = 2 := by
-        rw [Polynomial.natDegree_map_eq_of_injective (algebraMap R K).injective, hp2_deg]
-      rw [Polynomial.degree_eq_natDegree (Polynomial.map_ne_zero hp2_irr.ne_zero), hnd]
-      decide
-    rcases hp2_K_splits.exists_eval_eq_zero hp2_K_deg with ⟨iK, hiK⟩
-    have hiK_sq : iK * iK = (-1 : R) • (1 : K) + (0 : R) • iK := by
-      simp only [p2, Polynomial.map_add, Polynomial.map_pow, Polynomial.map_X, Polynomial.map_one,
-        Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one] at hiK
-      simp only [neg_smul, one_smul, zero_smul, add_zero]
-      rw [← sq]
-      exact eq_neg_of_add_eq_zero_left hiK
-    let φ : C →ₐ[R] K := QuadraticAlgebra.lift ⟨iK, hiK_sq⟩
-    have hφ_surj : Function.Surjective φ := isRealClosed_quadraticNegOne_surj_of_galois φ
-    let eCK : C ≃ₐ[R] K := AlgEquiv.ofBijective φ ⟨φ.injective, hφ_surj⟩
-    have hq_K_splits : (q.map (algebraMap R K)).Splits :=
-      hqp2_K_splits.of_dvd hqp2_K_ne (by rw [Polynomial.map_mul]; exact dvd_mul_right _ _)
-    have hcomp : (q.map (algebraMap R C)) =
-        (q.map (algebraMap R K)).map eCK.symm.toRingHom := by
-      rw [Polynomial.map_map]
-      congr 1
-      apply RingHom.ext
-      intro x
-      exact (eCK.symm.commutes x).symm
-    rw [hcomp]
-    exact hq_K_splits.map eCK.symm.toRingHom
-
-/-- **Euler–Lagrange Algebraic Closure of `R(√(-1))`:** over every real-closed ordered field `R`
-(`IsRealClosed R`), every polynomial `f : Polynomial R` splits completely over
-`QuadraticAlgebra R (-1) 0`. -/
-theorem isRealClosed_quadraticNegOne_splits {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] (f : Polynomial R) :
-    (f.map (algebraMap R (QuadraticAlgebra R (-1) 0))).Splits := by
-  induction hn : f.natDegree using Nat.strong_induction_on generalizing f with
-  | ind d ih =>
-    by_cases h0 : f = 0
-    · subst h0
-      simp only [Polynomial.map_zero, Polynomial.Splits.zero]
-    · by_cases hd : d = 0
-      · exact Polynomial.Splits.of_natDegree_le_one
-          (le_trans Polynomial.natDegree_map_le (by omega))
-      · have hpos : 0 < f.natDegree := by omega
-        rcases Polynomial.exists_irreducible_of_natDegree_pos hpos with ⟨q, hqirr, hqdvd⟩
-        rcases hqdvd with ⟨r, rfl⟩
-        have hr0 : r ≠ 0 := right_ne_zero_of_mul h0
-        have hqpos : 0 < q.natDegree := by
-          by_contra h0q
-          have hqdeg0 : q.natDegree = 0 := by omega
-          exact hqirr.not_isUnit (Polynomial.isUnit_iff_degree_eq_zero.mpr
-            (Polynomial.degree_eq_natDegree hqirr.ne_zero ▸ by rw [hqdeg0]; rfl))
-        have hrlt : r.natDegree < d := by
-          have hsum := Polynomial.natDegree_mul hqirr.ne_zero hr0
-          omega
-        rw [Polynomial.map_mul]
-        exact (isRealClosed_irreducible_splits_quadraticNegOne q hqirr).mul
-          (ih r.natDegree hrlt r rfl)
-
-private theorem isRealClosed_poly_ivt {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] :
-    ∀ (d : ℕ) (f : Polynomial R), f.natDegree ≤ d →
-      ∀ {a b : R}, a < b → f.eval a < 0 → 0 < f.eval b →
-        ∃ r : R, a < r ∧ r < b ∧ f.eval r = 0 := by
-  intro d
-  induction d using Nat.strong_induction_on with
-  | ind d ih =>
-    intro f hdeg a b hab hfa hfb
-    have hf0 : f ≠ 0 := fun h => by rw [h, Polynomial.eval_zero] at hfb; exact lt_irrefl 0 hfb
-    by_cases hd0 : f.natDegree = 0
-    · have hconst := Polynomial.eq_C_of_natDegree_eq_zero hd0
-      rw [hconst, Polynomial.eval_C] at hfa hfb
-      linarith
-    · have hsplits := isRealClosed_quadraticNegOne_splits f
-      have hmap_deg : (f.map (algebraMap R (QuadraticAlgebra R (-1) 0))).degree ≠ 0 := by
-        have hnd : (f.map (algebraMap R (QuadraticAlgebra R (-1) 0))).natDegree = f.natDegree := by
-          rw [Polynomial.natDegree_map_eq_of_injective
-            (algebraMap R (QuadraticAlgebra R (-1) 0)).injective]
-        rw [Polynomial.degree_eq_natDegree (Polynomial.map_ne_zero hf0), hnd]
-        intro h0
-        exact hd0 (WithBot.coe_eq_coe.mp h0)
-      rcases hsplits.exists_eval_eq_zero hmap_deg with ⟨μ, hμ⟩
-      by_cases him : μ.im = 0
-      · let r : R := μ.re
-        have hμeq : μ = algebraMap R (QuadraticAlgebra R (-1) 0) r := by
-          ext
-          · simp only [← QuadraticAlgebra.C_eq_algebraMap, QuadraticAlgebra.re_C, r]
-          · simp only [← QuadraticAlgebra.C_eq_algebraMap, QuadraticAlgebra.im_C, him]
-        have hfr : f.eval r = 0 := by
-          have h1 : algebraMap R (QuadraticAlgebra R (-1) 0) (f.eval r) = 0 := by
-            rw [← Polynomial.eval_map_apply (algebraMap R (QuadraticAlgebra R (-1) 0)) r, ← hμeq]
-            exact hμ
-          exact (algebraMap R (QuadraticAlgebra R (-1) 0)).injective (h1.trans (map_zero _).symm)
-        rcases lt_trichotomy r a with hra | rfl | har
-        · rcases Polynomial.dvd_iff_isRoot.mpr hfr with ⟨q, hq⟩
-          have hq0 : q ≠ 0 := right_ne_zero_of_mul (hq ▸ hf0)
-          have hqdeg : q.natDegree < d := by
-            have h1 := Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero r) hq0
-            rw [← hq, Polynomial.natDegree_X_sub_C] at h1
-            omega
-          have hqa : q.eval a < 0 := by
-            rw [hq, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X,
-              Polynomial.eval_C] at hfa
-            have hpos : 0 < a - r := sub_pos.mpr hra
-            nlinarith
-          have hqb : 0 < q.eval b := by
-            rw [hq, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X,
-              Polynomial.eval_C] at hfb
-            have hpos : 0 < b - r := sub_pos.mpr (lt_trans hra hab)
-            nlinarith
-          rcases ih q.natDegree hqdeg q le_rfl hab hqa hqb with ⟨r', hr'a, hr'b, hqr'⟩
-          exact ⟨r', hr'a, hr'b, by rw [hq, Polynomial.eval_mul, hqr', mul_zero]⟩
-        · linarith
-        · rcases lt_trichotomy r b with hrb | rfl | hbr
-          · exact ⟨r, har, hrb, hfr⟩
-          · linarith
-          · rcases Polynomial.dvd_iff_isRoot.mpr hfr with ⟨q, hq⟩
-            have hq0 : q ≠ 0 := right_ne_zero_of_mul (hq ▸ hf0)
-            have hqdeg : (-q).natDegree < d := by
-              rw [Polynomial.natDegree_neg]
-              have h1 := Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero r) hq0
-              rw [← hq, Polynomial.natDegree_X_sub_C] at h1
-              omega
-            have hqa : (-q).eval a < 0 := by
-              rw [hq, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X,
-                Polynomial.eval_C] at hfa
-              rw [Polynomial.eval_neg]
-              have hneg : a - r < 0 := sub_neg.mpr (lt_trans hab hbr)
-              nlinarith
-            have hqb : 0 < (-q).eval b := by
-              rw [hq, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X,
-                Polynomial.eval_C] at hfb
-              rw [Polynomial.eval_neg]
-              have hneg : b - r < 0 := sub_neg.mpr hbr
-              nlinarith
-            rcases ih (-q).natDegree hqdeg (-q) le_rfl hab hqa hqb with ⟨r', hr'a, hr'b, hqr'⟩
-            rw [Polynomial.eval_neg, neg_eq_zero] at hqr'
-            exact ⟨r', hr'a, hr'b, by rw [hq, Polynomial.eval_mul, hqr', mul_zero]⟩
-      · -- Complex conjugate pair divides `f`: `(X - C μ.re)^2 + C (μ.im^2) ∣ f`.
-        let g : Polynomial R :=
-          (Polynomial.X - Polynomial.C μ.re) ^ 2 + Polynomial.C (μ.im ^ 2)
-        have hg_mon : g.Monic := by
-          have h1 : ((Polynomial.X - Polynomial.C μ.re) ^ 2).Monic :=
-            (Polynomial.monic_X_sub_C μ.re).pow 2
-          have h2 : (Polynomial.C (μ.im ^ 2)).degree <
-              ((Polynomial.X - Polynomial.C μ.re) ^ 2).degree := by
-            have hd1 : ((Polynomial.X - Polynomial.C μ.re) ^ 2).natDegree = 2 := by
-              rw [Polynomial.natDegree_pow, Polynomial.natDegree_X_sub_C, mul_one]
-            rw [Polynomial.degree_eq_natDegree h1.ne_zero, hd1]
-            exact lt_of_le_of_lt Polynomial.degree_C_le (by decide)
-          exact h1.add_of_left h2
-        have hg_deg : g.natDegree = 2 := by
-          have h1 : ((Polynomial.X - Polynomial.C μ.re) ^ 2).natDegree = 2 := by
-            rw [Polynomial.natDegree_pow, Polynomial.natDegree_X_sub_C, mul_one]
-          rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-          · exact h1
-          · rw [Polynomial.natDegree_C, h1]; decide
-        have hg_eval_pos : ∀ x : R, 0 < g.eval x := fun x => by
-          simp only [g, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_sub,
-            Polynomial.eval_X, Polynomial.eval_C]
-          nlinarith [sq_nonneg (x - μ.re), sq_pos_of_ne_zero him]
-        have hg_dvd : g ∣ f := by
-          let rem := f %ₘ g
-          have hrem_deg : rem.natDegree < 2 := by
-            by_cases hrem0 : rem = 0
-            · rw [hrem0, Polynomial.natDegree_zero]; decide
-            · have hlt := Polynomial.degree_modByMonic_lt f hg_mon
-              rw [Polynomial.degree_eq_natDegree hrem0,
-                Polynomial.degree_eq_natDegree hg_mon.ne_zero, hg_deg] at hlt
-              exact WithBot.coe_lt_coe.mp hlt
-          have hgμ : (g.map (algebraMap R (QuadraticAlgebra R (-1) 0))).eval μ = 0 := by
-            simp only [g, Polynomial.map_add, Polynomial.map_pow, Polynomial.map_sub,
-              Polynomial.map_X, Polynomial.map_C, Polynomial.eval_add, Polynomial.eval_pow,
-              Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
-            have hsub : μ - algebraMap R (QuadraticAlgebra R (-1) 0) μ.re =
-                ⟨0, μ.im⟩ := by
-              ext
-              · simp only [QuadraticAlgebra.re_sub, ← QuadraticAlgebra.C_eq_algebraMap,
-                  QuadraticAlgebra.re_C, sub_self]
-              · simp only [QuadraticAlgebra.im_sub, ← QuadraticAlgebra.C_eq_algebraMap,
-                  QuadraticAlgebra.im_C, sub_zero]
-            rw [hsub, sq]
-            ext
-            · simp only [QuadraticAlgebra.re_add, QuadraticAlgebra.re_mul,
-                ← QuadraticAlgebra.C_eq_algebraMap, QuadraticAlgebra.re_C, QuadraticAlgebra.re_zero]
-              ring
-            · simp only [QuadraticAlgebra.im_add, QuadraticAlgebra.im_mul,
-                ← QuadraticAlgebra.C_eq_algebraMap, QuadraticAlgebra.im_C, QuadraticAlgebra.im_zero]
-              ring
-          have hremμ : (rem.map (algebraMap R (QuadraticAlgebra R (-1) 0))).eval μ = 0 := by
-            have hdiv := Polynomial.modByMonic_add_div f g
-            rw [← hdiv, Polynomial.map_add, Polynomial.map_mul, Polynomial.eval_add,
-              Polynomial.eval_mul, hgμ, zero_mul, add_zero] at hμ
-            exact hμ
-          have hrem0 : rem = 0 := by
-            have hlin := Polynomial.eq_X_add_C_of_natDegree_le_one (Nat.le_of_lt_succ hrem_deg)
-            rw [hlin] at hremμ
-            simp only [Polynomial.map_add, Polynomial.map_mul, Polynomial.map_C, Polynomial.map_X,
-              Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
-              at hremμ
-            have him_eq : rem.coeff 1 * μ.im = 0 := by
-              have h := congrArg QuadraticAlgebra.im hremμ
-              simp only [QuadraticAlgebra.im_add, QuadraticAlgebra.im_mul,
-                ← QuadraticAlgebra.C_eq_algebraMap, QuadraticAlgebra.re_C, QuadraticAlgebra.im_C,
-                QuadraticAlgebra.im_zero, zero_mul, add_zero] at h
-              exact h
-            have hc1 : rem.coeff 1 = 0 := (mul_eq_zero.mp him_eq).resolve_right him
-            have hc0 : rem.coeff 0 = 0 := by
-              have h := congrArg QuadraticAlgebra.re hremμ
-              simp only [hc1, map_zero, zero_mul, zero_add, ← QuadraticAlgebra.C_eq_algebraMap,
-                QuadraticAlgebra.re_C, QuadraticAlgebra.re_zero] at h
-              exact h
-            rw [hlin, hc1, hc0, map_zero, zero_mul, zero_add]
-          exact (Polynomial.modByMonic_eq_zero_iff_dvd hg_mon).mp hrem0
-        rcases hg_dvd with ⟨q, hq⟩
-        have hq0 : q ≠ 0 := right_ne_zero_of_mul (hq ▸ hf0)
-        have hqdeg : q.natDegree < d := by
-          have h1 := Polynomial.natDegree_mul hg_mon.ne_zero hq0
-          rw [← hq, hg_deg] at h1
-          omega
-        have hqa : q.eval a < 0 := by
-          rw [hq, Polynomial.eval_mul] at hfa
-          nlinarith [hg_eval_pos a]
-        have hqb : 0 < q.eval b := by
-          rw [hq, Polynomial.eval_mul] at hfb
-          nlinarith [hg_eval_pos b]
-        rcases ih q.natDegree hqdeg q le_rfl hab hqa hqb with ⟨r, hra, hrb, hqr⟩
-        exact ⟨r, hra, hrb, by rw [hq, Polynomial.eval_mul, hqr, mul_zero]⟩
-
-private theorem exists_linearOrder_of_cone {K : Type u} [Field K] (P : Set K)
-    (h0 : (0 : K) ∈ P) (h1 : (1 : K) ∈ P)
-    (hadd : ∀ {x y : K}, x ∈ P → y ∈ P → x + y ∈ P)
-    (hmul : ∀ {x y : K}, x ∈ P → y ∈ P → x * y ∈ P)
-    (htot : ∀ x : K, x ∈ P ∨ -x ∈ P)
-    (hanti : ∀ {x : K}, x ∈ P → -x ∈ P → x = 0) :
-    ∃ (instLO : LinearOrder K),
-      letI : LinearOrder K := instLO
-      IsStrictOrderedRing K ∧ ∀ x : K, (0 : K) ≤ x ↔ x ∈ P := by
-  let instLO : LinearOrder K :=
-    { le := fun x y => y - x ∈ P
-      le_refl := fun x => by simpa only [sub_self] using h0
-      le_trans := fun x y z hxy hyz => by
-        have heq : z - x = (z - y) + (y - x) := by ring
-        exact heq ▸ hadd hyz hxy
-      le_antisymm := fun x y hxy hyx =>
-        (sub_eq_zero.mp (hanti hxy (by convert hyx using 1; ring))).symm
-      le_total := fun x y => by
-        rcases htot (y - x) with h | h
-        · exact Or.inl h
-        · exact Or.inr (by convert h using 1; ring)
-      toDecidableLE := fun _ _ => Classical.propDecidable _ }
-  let _ : LinearOrder K := instLO
-  have h0_iff : ∀ x : K, (0 : K) ≤ x ↔ x ∈ P := fun x => by
-    change x - 0 ∈ P ↔ x ∈ P
-    rw [sub_zero]
-  refine ⟨instLO,
-    { add_le_add_left := fun a b hab c => by
-        change b - a ∈ P at hab
-        change (b + c) - (a + c) ∈ P
-        convert hab using 1; ring
-      le_of_add_le_add_left := fun a b c hab => by
-        change c - b ∈ P
-        change (a + c) - (a + b) ∈ P at hab
-        convert hab using 1; ring
-      zero_le_one := (h0_iff 1).mpr h1
-      mul_lt_mul_of_pos_left := fun a ha b c hbc =>
-        lt_of_le_of_ne (show a * c - a * b ∈ P by
-          rw [← mul_sub]; exact hmul ((h0_iff a).mp ha.le) hbc.le)
-          fun heq => hbc.ne (mul_left_cancel₀ ha.ne' heq)
-      mul_lt_mul_of_pos_right := fun a ha b c hbc =>
-        lt_of_le_of_ne (show c * a - b * a ∈ P by
-          rw [← sub_mul]; exact hmul hbc.le ((h0_iff a).mp ha.le))
-          fun heq => hbc.ne (mul_right_cancel₀ ha.ne' heq)
-      exists_pair_ne := ⟨0, 1, zero_ne_one⟩ },
-    h0_iff⟩
-
-/-- **Artin–Schreier Real Closure Existence (`0 Real`, `0 Complex`):** every linearly ordered field
-`F` embeds order-preservingly into a real-closed ordered field `R` satisfying Mathlib's
-`IsRealClosed R`. -/
-theorem exists_isRealClosed_algExt (F : Type u) [Field F] [LinearOrder F] [IsStrictOrderedRing F] :
-    ∃ (R : Type u) (instF : Field R) (instL : LinearOrder R),
-      letI : Field R := instF
-      letI : LinearOrder R := instL
-      ∃ (_ : IsStrictOrderedRing R) (_ : IsRealClosed R),
-        ∃ ι : F →+* R, ∀ x y : F, x ≤ y ↔ ι x ≤ ι y := by
-  let Ω := AlgebraicClosure F
-  let IsCone (K : IntermediateField F Ω) (P : Set Ω) : Prop :=
-    P ⊆ (K : Set Ω) ∧ (∀ x ∈ K, x ^ 2 ∈ P) ∧
-      (∀ x ∈ P, ∀ y ∈ P, x + y ∈ P) ∧ (∀ x ∈ P, ∀ y ∈ P, x * y ∈ P) ∧ (-1 : Ω) ∉ P
-  let S : Set (IntermediateField F Ω × Set Ω) := {p | IsCone p.1 p.2}
-  let P₀ : Set Ω := {x : Ω | ∃ a : F, 0 ≤ a ∧ algebraMap F Ω a = x}
-  have hS₀ : (⊥, P₀) ∈ S := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · rintro x ⟨a, _, rfl⟩; exact IntermediateField.mem_bot.mpr ⟨a, rfl⟩
-    · intro x hx
-      rcases IntermediateField.mem_bot.mp hx with ⟨a, rfl⟩
-      exact ⟨a ^ 2, sq_nonneg a, map_pow _ a 2⟩
-    · rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩; exact ⟨a + b, add_nonneg ha hb, map_add _ a b⟩
-    · rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩; exact ⟨a * b, mul_nonneg ha hb, map_mul _ a b⟩
-    · rintro ⟨a, ha, h⟩
-      have h1 : a = -1 := (algebraMap F Ω).injective (by rw [h, map_neg, map_one])
-      linarith
-  have hzorn := zorn_le_nonempty₀ S (fun c hcS hc E₁ hE₁ => by
-    have : Nonempty c := ⟨⟨E₁, hE₁⟩⟩
-    have hdir : Directed (· ≤ ·) (fun p : c => p.val.1) := fun ⟨p₁, hp₁⟩ ⟨p₂, hp₂⟩ => by
-      rcases hc.total hp₁ hp₂ with h | h
-      · exact ⟨⟨p₂, hp₂⟩, h.1, le_rfl⟩
-      · exact ⟨⟨p₁, hp₁⟩, le_rfl, h.1⟩
-    let Kub : IntermediateField F Ω := ⨆ p : c, p.val.1
-    let Pub : Set Ω := ⋃ p : c, p.val.2
-    have hKub_coe : (Kub : Set Ω) = ⋃ p : c, (p.val.1 : Set Ω) :=
-      IntermediateField.coe_iSup_of_directed hdir
-    refine ⟨(Kub, Pub), ⟨?_, ?_, ?_, ?_, ?_⟩, fun p hp =>
-      ⟨le_iSup (fun q : c => q.val.1) ⟨p, hp⟩, fun x hx => Set.mem_iUnion.mpr ⟨⟨p, hp⟩, hx⟩⟩⟩
-    · intro x hx
-      rcases Set.mem_iUnion.mp hx with ⟨⟨p, hp⟩, hxp⟩
-      exact hKub_coe ▸ Set.mem_iUnion.mpr ⟨⟨p, hp⟩, (hcS hp).1 hxp⟩
-    · intro x hx
-      change x ∈ (Kub : Set Ω) at hx
-      rw [hKub_coe] at hx
-      rcases Set.mem_iUnion.mp hx with ⟨⟨p, hp⟩, hxp⟩
-      exact Set.mem_iUnion.mpr ⟨⟨p, hp⟩, (hcS hp).2.1 x hxp⟩
-    · intro x hx y hy
-      rcases Set.mem_iUnion.mp hx with ⟨⟨p₁, hp₁⟩, hx₁⟩
-      rcases Set.mem_iUnion.mp hy with ⟨⟨p₂, hp₂⟩, hy₂⟩
-      rcases hc.total hp₁ hp₂ with h | h
-      · exact Set.mem_iUnion.mpr ⟨⟨p₂, hp₂⟩, (hcS hp₂).2.2.1 _ (h.2 hx₁) _ hy₂⟩
-      · exact Set.mem_iUnion.mpr ⟨⟨p₁, hp₁⟩, (hcS hp₁).2.2.1 _ hx₁ _ (h.2 hy₂)⟩
-    · intro x hx y hy
-      rcases Set.mem_iUnion.mp hx with ⟨⟨p₁, hp₁⟩, hx₁⟩
-      rcases Set.mem_iUnion.mp hy with ⟨⟨p₂, hp₂⟩, hy₂⟩
-      rcases hc.total hp₁ hp₂ with h | h
-      · exact Set.mem_iUnion.mpr ⟨⟨p₂, hp₂⟩, (hcS hp₂).2.2.2.1 _ (h.2 hx₁) _ hy₂⟩
-      · exact Set.mem_iUnion.mpr ⟨⟨p₁, hp₁⟩, (hcS hp₁).2.2.2.1 _ hx₁ _ (h.2 hy₂)⟩
-    · intro hm1
-      rcases Set.mem_iUnion.mp hm1 with ⟨⟨p, hp⟩, hmp⟩
-      exact (hcS hp).2.2.2.2 hmp) (⊥, P₀) hS₀
-  rcases hzorn with ⟨⟨Rmax, P⟩, ⟨_, hP₀_le⟩, hRmax⟩
-  have ⟨hP_sub, hP_sq, hP_add, hP_mul, hPn1⟩ := hRmax.prop
-  have hP0 : (0 : Ω) ∈ P := by simpa only [zero_pow two_ne_zero] using hP_sq 0 Rmax.zero_mem
-  have hP1 : (1 : Ω) ∈ P := by simpa only [one_pow] using hP_sq 1 Rmax.one_mem
-  have hP_total : ∀ a ∈ Rmax, a ∈ P ∨ -a ∈ P := by
-    intro a haR
-    by_cases ha : a ∈ P
-    · exact Or.inl ha
-    · refine Or.inr ?_
-      let P' : Set Ω := {z | ∃ t₁ ∈ P, ∃ t₂ ∈ P, z = t₁ - a * t₂}
-      have hPP' : P ⊆ P' := fun t ht => ⟨t, ht, 0, hP0, by ring⟩
-      have hn1' : (-1 : Ω) ∉ P' := by
-        rintro ⟨t₁, ht₁, t₂, ht₂, heq⟩
-        have ht₂0 : t₂ ≠ 0 := fun h0 =>
-          hPn1 (by rw [h0, mul_zero, sub_zero] at heq; exact heq ▸ ht₁)
-        have ha_eq : a = (1 + t₁) * t₂ * (t₂⁻¹) ^ 2 := by
-          have h1 : a * t₂ = 1 + t₁ := by linear_combination heq
-          calc a = a * t₂ * t₂⁻¹ := by rw [mul_assoc, mul_inv_cancel₀ ht₂0, mul_one]
-            _ = (1 + t₁) * t₂ * (t₂⁻¹) ^ 2 := by rw [h1]; field_simp [ht₂0]
-        exact ha (ha_eq ▸ hP_mul _ (hP_mul _ (hP_add _ hP1 _ ht₁) _ ht₂) _
-          (hP_sq t₂⁻¹ (Rmax.inv_mem (hP_sub ht₂))))
-      have hP'S : (Rmax, P') ∈ S := by
-        refine ⟨?_, fun x hx => hPP' (hP_sq x hx), ?_, ?_, hn1'⟩
-        · rintro _ ⟨t₁, ht₁, t₂, ht₂, rfl⟩
-          exact Rmax.sub_mem (hP_sub ht₁) (Rmax.mul_mem haR (hP_sub ht₂))
-        · rintro _ ⟨t₁, ht₁, t₂, ht₂, rfl⟩ _ ⟨s₁, hs₁, s₂, hs₂, rfl⟩
-          exact ⟨t₁ + s₁, hP_add _ ht₁ _ hs₁, t₂ + s₂, hP_add _ ht₂ _ hs₂, by ring⟩
-        · rintro _ ⟨t₁, ht₁, t₂, ht₂, rfl⟩ _ ⟨s₁, hs₁, s₂, hs₂, rfl⟩
-          exact ⟨t₁ * s₁ + a ^ 2 * (t₂ * s₂),
-            hP_add _ (hP_mul _ ht₁ _ hs₁) _ (hP_mul _ (hP_sq a haR) _ (hP_mul _ ht₂ _ hs₂)),
-            t₁ * s₂ + t₂ * s₁, hP_add _ (hP_mul _ ht₁ _ hs₂) _ (hP_mul _ ht₂ _ hs₁), by ring⟩
-      have hPe : P = P' := congrArg Prod.snd (hRmax.eq_of_le hP'S ⟨le_rfl, hPP'⟩)
-      exact hPe ▸ ⟨0, hP0, 1, hP1, by ring⟩
-  have hP_anti : ∀ x ∈ P, -x ∈ P → x = 0 := fun x hx hnx => by
-    by_contra hx0
-    have h1 : (-1 : Ω) = (-x) * x * (x⁻¹) ^ 2 := by field_simp [hx0]
-    exact hPn1 (h1 ▸ hP_mul _ (hP_mul _ hnx _ hx) _ (hP_sq x⁻¹ (Rmax.inv_mem (hP_sub hx))))
-  obtain ⟨instL, hSOR, hcone_iff⟩ := exists_linearOrder_of_cone {x : Rmax | x.val ∈ P}
-    hP0 hP1 (fun hx hy => hP_add _ hx _ hy) (fun hx hy => hP_mul _ hx _ hy)
-    (fun x => hP_total x.val x.property) (fun {x} hx hnx => Subtype.ext (hP_anti x.val hx hnx))
-  let _ : LinearOrder Rmax := instL
-  have hneg1_mem_sqCone : ∀ (α : Ω), α ∉ Rmax →
-      ∃ (m : ℕ) (cs : Fin m → Rmax)
-        (ss : Fin m → IntermediateField.adjoin Rmax ({α} : Set Ω)),
-        (∀ i, 0 ≤ cs i) ∧
-        ∑ i : Fin m, algebraMap Rmax _ (cs i) * ss i ^ 2 = -1 := by
-    intro α hαR
-    let K' := IntermediateField.adjoin Rmax ({α} : Set Ω)
-    let P' : Set Ω := {w : Ω | ∃ (m : ℕ) (cs ss : Fin m → Ω),
-      (∀ i, cs i ∈ P) ∧ (∀ i, ss i ∈ K') ∧ w = ∑ i : Fin m, cs i * ss i ^ 2}
-    have hneg1 : (-1 : Ω) ∈ P' := by
-      by_contra hn1
-      have hP'S : (K'.restrictScalars F, P') ∈ S := by
-        refine ⟨?_, ?_, ?_, ?_, hn1⟩
-        · rintro _ ⟨m, cs, ss, hcs, hss, rfl⟩
-          exact K'.sum_mem fun i _ => K'.mul_mem (K'.algebraMap_mem ⟨cs i, hP_sub (hcs i)⟩)
-            (by rw [sq]; exact K'.mul_mem (hss i) (hss i))
-        · intro x hx
-          exact ⟨1, fun _ => 1, fun _ => x, fun _ => hP1, fun _ => hx, by
-            simp only [Fin.sum_univ_one, one_mul]⟩
-        · rintro _ ⟨m₁, c₁, s₁, hc₁, hs₁, rfl⟩ _ ⟨m₂, c₂, s₂, hc₂, hs₂, rfl⟩
-          refine ⟨m₁ + m₂, Fin.append c₁ c₂, Fin.append s₁ s₂,
-            Fin.addCases (fun i => by simpa only [Fin.append_left] using hc₁ i)
-              (fun j => by simpa only [Fin.append_right] using hc₂ j),
-            Fin.addCases (fun i => by simpa only [Fin.append_left] using hs₁ i)
-              (fun j => by simpa only [Fin.append_right] using hs₂ j), ?_⟩
-          rw [Fin.sum_univ_add]
-          simp only [Fin.append_left, Fin.append_right]
-        · rintro _ ⟨m₁, c₁, s₁, hc₁, hs₁, rfl⟩ _ ⟨m₂, c₂, s₂, hc₂, hs₂, rfl⟩
-          let e := finProdFinEquiv (m := m₁) (n := m₂)
-          refine ⟨m₁ * m₂, fun k => c₁ (e.symm k).1 * c₂ (e.symm k).2,
-            fun k => s₁ (e.symm k).1 * s₂ (e.symm k).2,
-            fun k => hP_mul _ (hc₁ _) _ (hc₂ _),
-            fun k => K'.mul_mem (hs₁ _) (hs₂ _), ?_⟩
-          rw [Finset.sum_mul_sum, ← Fintype.sum_prod_type']
-          refine (Equiv.sum_comp e.symm _).symm.trans (Finset.sum_congr rfl fun k _ => ?_)
-          ring
-      have hle : (Rmax, P) ≤ (K'.restrictScalars F, P') :=
-        ⟨fun x hx => K'.algebraMap_mem ⟨x, hx⟩, fun x hx =>
-          ⟨1, fun _ => x, fun _ => 1, fun _ => hx, fun _ => K'.one_mem, by
-            simp only [Fin.sum_univ_one, one_pow, mul_one]⟩⟩
-      have hK'eq : Rmax = K'.restrictScalars F := congrArg Prod.fst (hRmax.eq_of_le hP'S hle)
-      exact hαR (hK'eq ▸ IntermediateField.mem_adjoin_simple_self Rmax α)
-    rcases hneg1 with ⟨m, cs, ss, hcs, hss, hsum⟩
-    refine ⟨m, fun i => ⟨cs i, hP_sub (hcs i)⟩, fun i => ⟨ss i, hss i⟩,
-      fun i => (hcone_iff _).mpr (hcs i), Subtype.ext ?_⟩
-    simpa only [IntermediateField.coe_sum, IntermediateField.coe_mul, IntermediateField.coe_pow,
-      IntermediateField.coe_algebraMap_apply, IntermediateField.algebraMap_apply,
-      NegMemClass.coe_neg, OneMemClass.coe_one] using hsum.symm
-  have hexists_mul : ∀ (α : Ω), α ∉ Rmax → IsIntegral Rmax α →
-      ∃ q : Polynomial Rmax,
-        q.natDegree < (minpoly Rmax α).natDegree ∧
-        Even ((minpoly Rmax α).natDegree + q.natDegree) ∧
-        0 < q.leadingCoeff ∧
-        ∀ r : Rmax, 1 ≤ (minpoly Rmax α * q).eval r := by
-    intro α hαR hα_int
-    let μ := minpoly Rmax α
-    have hμ_mon : μ.Monic := minpoly.monic hα_int
-    have hμ_pos : 0 < μ.natDegree := minpoly.natDegree_pos hα_int
-    rcases hneg1_mem_sqCone α hαR with ⟨m, cs, ss, hcs, hneg1⟩
-    let pb := IntermediateField.adjoin.powerBasis hα_int
-    have hgs_ex : ∀ i : Fin m, ∃ g : Polynomial Rmax,
-        g.natDegree < μ.natDegree ∧ Polynomial.aeval pb.gen g = ss i := fun i => by
-      rcases pb.exists_eq_aeval (ss i) with ⟨g, hg_deg, hg_eq⟩
-      exact ⟨g, by simpa only [pb, IntermediateField.adjoin.powerBasis_dim] using hg_deg,
-        hg_eq.symm⟩
-    choose gs hgs_deg hgs_eq using hgs_ex
-    let H : Polynomial Rmax := 1 + ∑ i : Fin m, Polynomial.C (cs i) * gs i ^ 2
-    have hH_aeval : Polynomial.aeval α H = 0 := by
-      have h1 : Polynomial.aeval pb.gen H = 0 := by
-        simp only [H, map_add, map_one, map_sum, map_mul, map_pow, Polynomial.aeval_C, hgs_eq,
-          hneg1, add_neg_cancel]
-      simpa only [pb, IntermediateField.adjoin.powerBasis_gen,
-        IntermediateField.AdjoinSimple.coe_aeval_gen_apply, ZeroMemClass.coe_zero] using
-        congrArg Subtype.val h1
-    have hμ_dvd_H : μ ∣ H := minpoly.dvd Rmax α hH_aeval
-    have hH_eval : ∀ r : Rmax, 1 ≤ H.eval r := fun r => by
-      simp only [H, Polynomial.eval_add, Polynomial.eval_one, Polynomial.eval_finsetSum,
-        Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow]
-      have hnn : 0 ≤ ∑ i : Fin m, cs i * (gs i).eval r ^ 2 :=
-        Finset.sum_nonneg fun i _ => mul_nonneg (hcs i) (sq_nonneg _)
-      linarith
-    have hH0 : H ≠ 0 := fun h0 => by
-      have := hH_eval 0; rw [h0, Polynomial.eval_zero] at this; linarith
-    let Spos : Finset (Fin m) := Finset.univ.filter fun i => cs i ≠ 0 ∧ gs i ≠ 0
-    have hSpos_ne : Spos.Nonempty := by
-      by_contra hemp
-      rw [Finset.not_nonempty_iff_eq_empty] at hemp
-      have hH1 : H = 1 := by
-        have hsum0 : ∑ i : Fin m, Polynomial.C (cs i) * gs i ^ 2 = 0 :=
-          Finset.sum_eq_zero fun i _ => by
-            by_cases hci : cs i = 0
-            · simp only [hci, map_zero, zero_mul]
-            · have hgi : gs i = 0 := by
-                by_contra hgi
-                exact Finset.notMem_empty i
-                  (hemp ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ i, hci, hgi⟩)
-              simp only [hgi, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero]
-        simp only [H, hsum0, add_zero]
-      have hdeg := Polynomial.natDegree_le_of_dvd (hH1 ▸ hμ_dvd_H) one_ne_zero
-      rw [Polynomial.natDegree_one] at hdeg
-      omega
-    rcases Finset.exists_max_image Spos (fun i => (gs i).natDegree) hSpos_ne with
-      ⟨i₀, hi₀S, hi₀max⟩
-    let M : ℕ := (gs i₀).natDegree
-    have hterm_deg : ∀ i : Fin m, (Polynomial.C (cs i) * gs i ^ 2).natDegree ≤ 2 * M := fun i => by
-      by_cases hi : i ∈ Spos
-      · exact (Polynomial.natDegree_C_mul_le _ _).trans
-          (by rw [Polynomial.natDegree_pow]; exact Nat.mul_le_mul_left 2 (hi₀max i hi))
-      · have h0 : cs i = 0 ∨ gs i = 0 := by
-          by_contra hboth; push Not at hboth
-          exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hboth.1, hboth.2⟩)
-        rcases h0 with hci | hgi
-        · simp [hci]
-        · simp [hgi]
-    have hH_deg_le : H.natDegree ≤ 2 * M :=
-      Polynomial.natDegree_add_le_of_degree_le
-        (by simp only [Polynomial.natDegree_one, Nat.zero_le])
-        (Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => hterm_deg i)
-    have hcoeff_pos : 0 < H.coeff (2 * M) := by
-      rw [show H.coeff (2 * M) = (1 : Polynomial Rmax).coeff (2 * M) +
-          ∑ i : Fin m, (Polynomial.C (cs i) * gs i ^ 2).coeff (2 * M) by
-        simp only [H, Polynomial.coeff_add, Polynomial.finsetSum_coeff]]
-      have h1_nn : 0 ≤ (1 : Polynomial Rmax).coeff (2 * M) := by
-        rw [Polynomial.coeff_one]; split_ifs <;> norm_num
-      have hterm_nn : ∀ i : Fin m, 0 ≤ (Polynomial.C (cs i) * gs i ^ 2).coeff (2 * M) := fun i => by
-        rw [Polynomial.coeff_C_mul]
-        by_cases hi : i ∈ Spos
-        · rcases eq_or_lt_of_le (hi₀max i hi) with heqM | hltM
-          · have hdeg2 : (gs i ^ 2).natDegree = 2 * M := by rw [Polynomial.natDegree_pow, heqM]
-            rw [← hdeg2, ← Polynomial.leadingCoeff, Polynomial.leadingCoeff_pow]
-            exact mul_nonneg (hcs i) (sq_nonneg _)
-          · have hlt : (gs i ^ 2).natDegree < 2 * M := by rw [Polynomial.natDegree_pow]; omega
-            rw [Polynomial.coeff_eq_zero_of_natDegree_lt hlt, mul_zero]
-        · have h0 : cs i = 0 ∨ gs i = 0 := by
-            by_contra hboth; push Not at hboth
-            exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hboth.1, hboth.2⟩)
-          rcases h0 with hci | hgi
-          · simp only [hci, zero_mul, le_refl]
-          · simp only [hgi, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-              Polynomial.coeff_zero, mul_zero, le_refl]
-      have hi₀_pos : 0 < (Polynomial.C (cs i₀) * gs i₀ ^ 2).coeff (2 * M) := by
-        have hspec := (Finset.mem_filter.mp hi₀S).2
-        have hdeg2 : (gs i₀ ^ 2).natDegree = 2 * M := Polynomial.natDegree_pow _ _
-        rw [Polynomial.coeff_C_mul, ← hdeg2, ← Polynomial.leadingCoeff, Polynomial.leadingCoeff_pow]
-        exact mul_pos (lt_of_le_of_ne (hcs i₀) (Ne.symm hspec.1))
-          (sq_pos_of_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hspec.2))
-      linarith [Finset.single_le_sum (fun i _ => hterm_nn i) (Finset.mem_univ i₀)]
-    have hH_deg_eq : H.natDegree = 2 * M :=
-      le_antisymm hH_deg_le (Polynomial.le_natDegree_of_ne_zero hcoeff_pos.ne')
-    rcases hμ_dvd_H with ⟨q, hq⟩
-    have hq0 : q ≠ 0 := right_ne_zero_of_mul (hq ▸ hH0)
-    have hdeg_mul : μ.natDegree + q.natDegree = 2 * M := by
-      rw [← hμ_mon.natDegree_mul' hq0, ← hq, hH_deg_eq]
-    have hq_lc : 0 < q.leadingCoeff := by
-      have hlc : H.leadingCoeff = q.leadingCoeff := by
-        rw [hq, Polynomial.leadingCoeff_mul, hμ_mon.leadingCoeff, one_mul]
-      rw [← hlc, Polynomial.leadingCoeff, hH_deg_eq]
-      exact hcoeff_pos
-    have hM_lt : M < (minpoly Rmax α).natDegree := hgs_deg i₀
-    have hdeg_mul' : (minpoly Rmax α).natDegree + q.natDegree = 2 * M := hdeg_mul
-    exact ⟨q, by omega, ⟨M, by omega⟩, hq_lc, fun r => hq ▸ hH_eval r⟩
-  have hsqrt : ∀ {a : Rmax}, 0 ≤ a → IsSquare a := by
-    intro a ha
-    by_contra hnsq
-    obtain ⟨α, hα2⟩ := IsAlgClosed.exists_pow_nat_eq a.val zero_lt_two
-    have hα_not : α ∉ Rmax := fun hmem =>
-      hnsq ⟨⟨α, hmem⟩, Subtype.ext (by rw [← sq]; exact hα2.symm)⟩
-    have hα_aeval : Polynomial.aeval α (Polynomial.X ^ 2 - Polynomial.C a) = 0 := by
-      rw [map_sub, map_pow, Polynomial.aeval_X, Polynomial.aeval_C]
-      exact sub_eq_zero.mpr hα2
-    have hα_int : IsIntegral Rmax α :=
-      ⟨Polynomial.X ^ 2 - Polynomial.C a, Polynomial.monic_X_pow_sub_C a two_ne_zero, hα_aeval⟩
-    have hμ_deg2 : 2 ≤ (minpoly Rmax α).natDegree := by
-      by_contra! hlt
-      have hpos := minpoly.natDegree_pos hα_int
-      have hlin := (minpoly.monic hα_int).eq_X_add_C (by omega : (minpoly Rmax α).natDegree = 1)
-      have hev := minpoly.aeval Rmax α
-      rw [hlin, map_add, Polynomial.aeval_X, Polynomial.aeval_C] at hev
-      exact hα_not (eq_neg_of_add_eq_zero_left hev ▸ (-((minpoly Rmax α).coeff 0)).property)
-    have hμ_eq : Polynomial.X ^ 2 - Polynomial.C a = minpoly Rmax α :=
-      Polynomial.eq_of_monic_of_dvd_of_natDegree_le
-        (minpoly.monic hα_int) (Polynomial.monic_X_pow_sub_C a two_ne_zero)
-        (minpoly.dvd Rmax α hα_aeval) (by rw [Polynomial.natDegree_X_pow_sub_C]; exact hμ_deg2)
-    obtain ⟨q, hq_deg, ⟨M, hM⟩, hq_lc, hq_eval⟩ := hexists_mul α hα_not hα_int
-    rw [← hμ_eq, Polynomial.natDegree_X_pow_sub_C] at hq_deg hM
-    have hq0 : q.natDegree = 0 := by omega
-    have hq_c0 : 0 < q.coeff 0 := by rwa [Polynomial.leadingCoeff, hq0] at hq_lc
-    have h1 : 1 ≤ ((Polynomial.X ^ 2 - Polynomial.C a) * q).eval 0 := hμ_eq ▸ hq_eval 0
-    rw [Polynomial.eq_C_of_natDegree_eq_zero hq0] at h1
-    simp only [Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X,
-      Polynomial.eval_C, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_sub] at h1
-    nlinarith
-  have hodd_root : ∀ (d : ℕ) (f : Polynomial Rmax), f.natDegree = d → Odd d →
-      ∃ x : Rmax, f.IsRoot x := by
-    intro d
-    induction d using Nat.strong_induction_on with
-    | ind d ih =>
-      intro f hfdeg hodd
-      have hfpos : 0 < f.natDegree := by rw [← hfdeg, Nat.odd_iff] at hodd; omega
-      obtain ⟨p, hp_irr, g, rfl⟩ := Polynomial.exists_irreducible_of_natDegree_pos hfpos
-      have hp_pos : 0 < p.natDegree := hp_irr.natDegree_pos
-      have hg0 : g ≠ 0 := fun h0 => by
-        simp only [h0, mul_zero, Polynomial.natDegree_zero] at hfpos
-        exact Nat.lt_irrefl 0 hfpos
-      have hsum : p.natDegree + g.natDegree = d := by
-        rw [← Polynomial.natDegree_mul hp_irr.ne_zero hg0, hfdeg]
-      rcases Nat.even_or_odd p.natDegree with hpe | hpo
-      · have hgo : Odd g.natDegree := (Nat.odd_add'.mp (hsum.symm ▸ hodd)).mpr hpe
-        obtain ⟨r, hr⟩ := ih g.natDegree (by omega) g rfl hgo
-        exact ⟨r, hr.dvd (dvd_mul_left g p)⟩
-      · have hpA_deg : (p.map (algebraMap Rmax Ω)).degree ≠ 0 := by
-          rw [Polynomial.degree_eq_natDegree (Polynomial.map_ne_zero hp_irr.ne_zero),
-            Polynomial.natDegree_map_eq_of_injective (algebraMap Rmax Ω).injective]
-          exact Nat.cast_ne_zero.mpr hp_pos.ne'
-        obtain ⟨α, hα⟩ := IsAlgClosed.exists_root (p.map (algebraMap Rmax Ω)) hpA_deg
-        by_cases hαR : α ∈ Rmax
-        · refine ⟨⟨α, hαR⟩, Polynomial.IsRoot.dvd ?_ (dvd_mul_right p g)⟩
-          apply (algebraMap Rmax Ω).injective
-          change (p.map (algebraMap Rmax Ω)).eval (algebraMap Rmax Ω ⟨α, hαR⟩) = 0 at hα
-          rw [Polynomial.eval_map_apply] at hα
-          simpa only [map_zero] using hα
-        · exfalso
-          have hα_aeval : Polynomial.aeval α p = 0 := by
-            rwa [Polynomial.aeval_def, ← Polynomial.eval_map]
-          have hα_int : IsIntegral Rmax α := IsAlgebraic.isIntegral ⟨p, hp_irr.ne_zero, hα_aeval⟩
-          have hμ_deg : (minpoly Rmax α).natDegree = p.natDegree := by
-            rw [← minpoly.eq_of_irreducible hp_irr hα_aeval, mul_comm, Polynomial.natDegree_C_mul
-              (inv_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hp_irr.ne_zero))]
-          obtain ⟨q, hq_lt, hq_even, _, hq_eval⟩ := hexists_mul α hαR hα_int
-          have hq_odd : Odd q.natDegree := (Nat.even_add'.mp hq_even).mp (hμ_deg.symm ▸ hpo)
-          obtain ⟨r, hr⟩ := ih q.natDegree (by omega) q rfl hq_odd
-          have := hq_eval r
-          rw [Polynomial.eval_mul, hr.eq_zero, mul_zero] at this
-          linarith
-  have hRC : IsRealClosed Rmax :=
-    IsRealClosed.of_linearOrderedField hsqrt fun {f} hf => hodd_root f.natDegree f rfl hf
-  have hmono : ∀ {a b : F}, a ≤ b → algebraMap F Rmax a ≤ algebraMap F Rmax b := fun {a b} h => by
-    rw [← sub_nonneg, ← map_sub]
-    exact (hcone_iff _).mpr (hP₀_le ⟨b - a, sub_nonneg.mpr h, rfl⟩)
-  refine ⟨Rmax, inferInstance, instL, hSOR, hRC, algebraMap F Rmax, fun x y =>
-    ⟨fun h => hmono h, fun h => by
-      by_contra! hyx
-      exact hyx.ne' ((algebraMap F Rmax).injective (le_antisymm h (hmono hyx.le)))⟩⟩
-
-/-! ### 5. Zero-topology algebraic Perron–Frobenius theory over real-closed ordered fields -/
+/-! ### 4. Zero-topology algebraic Perron–Frobenius theory over real-closed ordered fields -/
 
 /-- Irreducible nonnegative matrix: entrywise `≥ 0` with strongly connected positive support
 (`∀ i j, ∃ k, 0 < (A ^ k) i j`, including `1 × 1` nonnegative matrices via `k = 0`). -/
@@ -4827,7 +3443,8 @@ private theorem principalMinor_eval_pos_of_gt_rho {R : Type u} [Field R] [Linear
   rcases eq_or_lt_of_le hle with heq | hlt
   · have hle_rho := root_le_perronFrobeniusRoot hn A hSne heq
     linarith
-  · rcases isRealClosed_poly_ivt _ (matPrincipalCharpoly A S) le_rfl hsT hlt hT_pos with
+  · rcases (Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isRealClosed_polynomial_ivt_and_rolle
+        (matPrincipalCharpoly A S)).left s T hsT.le hlt.le hT_pos.le with
       ⟨r, hsr, _, hfr⟩
     have hle_rho := root_le_perronFrobeniusRoot hn A hSne hfr
     linarith
@@ -4844,49 +3461,7 @@ private theorem resolvent_nonneg_of_gt_rho {R : Type u} [Field R] [LinearOrder R
   have hSne : S.Nonempty := ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ k, le_rfl⟩⟩
   have hpos := principalMinor_eval_pos_of_gt_rho hn hA hSne hs
   rw [eval_matPrincipalCharpoly] at hpos
-  have hScard : S.card = k.val + 1 := by
-    have heq : S = Finset.Iic k := by
-      ext i; simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic]
-    rw [heq, Fin.card_Iic]
-  let eFin : Fin (k.val + 1) ≃ Fin S.card := finCongr hScard.symm
-  have hsub_eq : ((s • (1 : Matrix (Fin n) (Fin n) R) - A).submatrix
-      (fun r : Fin (k.val + 1) =>
-        ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩)
-      (fun c : Fin (k.val + 1) =>
-        ⟨c.val, Nat.lt_of_lt_of_le c.is_lt (Nat.succ_le_of_lt k.is_lt)⟩)) =
-      ((s • (1 : Matrix (Fin n) (Fin n) R) - A).submatrix
-        (fun i : Fin S.card => (S.orderIsoOfFin rfl i).val)
-        (fun j : Fin S.card => (S.orderIsoOfFin rfl j).val)).submatrix eFin eFin := by
-    have hord : ∀ r : Fin (k.val + 1),
-        (S.orderIsoOfFin rfl (eFin r)).val =
-          ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩ := by
-      let f : Fin (k.val + 1) ↪o Fin n :=
-        ⟨⟨fun r => ⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩,
-          fun a b h => Fin.ext (Fin.mk.inj h)⟩, Iff.rfl⟩
-      let g : Fin (k.val + 1) ≃o S :=
-        { toFun := fun r =>
-            ⟨f r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.le_of_lt_succ r.is_lt⟩⟩
-          invFun := fun x =>
-            ⟨x.val.val, Nat.lt_succ_of_le (Finset.mem_filter.mp x.property).right⟩
-          left_inv := fun _ => Fin.ext rfl
-          right_inv := fun _ => Subtype.ext (Fin.ext rfl)
-          map_rel_iff' := Iff.rfl }
-      have hiso : (S.orderIsoOfFin rfl).trans g.symm = Fin.castOrderIso hScard :=
-        Subsingleton.elim _ _
-      intro r
-      have h1 : g.symm (S.orderIsoOfFin rfl (eFin r)) = r := by
-        have h2 := congrArg (fun iso => iso (eFin r)) hiso
-        simp only [OrderIso.trans_apply] at h2
-        rw [h2]
-        apply Fin.ext
-        simp only [Fin.castOrderIso, RelIso.coe_fn_mk, Equiv.coe_fn_mk, Fin.val_cast, eFin,
-          finCongr_apply]
-      have h3 := congrArg (fun u => (g u).val) h1
-      simp only [OrderIso.apply_symm_apply] at h3
-      exact h3
-    ext a b
-    simp only [Matrix.submatrix_apply, hord a, hord b]
-  rw [sylvesterLeadingMinor, hsub_eq, Matrix.det_submatrix_equiv_self]
+  rw [sylvesterLeadingMinor_eq_principal_det (s • (1 : Matrix (Fin n) (Fin n) R) - A) k]
   exact hpos
 
 private theorem poly_eval_nonneg_of_forall_gt {R : Type u} [Field R] [LinearOrder R]
@@ -6057,18 +4632,7 @@ private theorem perron_frobenius_collatz_wielandt_and_dominance {R : Type u} [Fi
         ((∀ i j : Fin n, 0 < A i j) → mu ≠ algebraMap R (QuadraticAlgebra R (-1) 0) ρ →
           QuadraticAlgebra.norm mu < ρ ^ 2) := by
     intro mu hmu
-    rw [← hP_charpoly] at hmu
-    have hchar_map : (P.charpoly.map (algebraMap R (QuadraticAlgebra R (-1) 0))).eval mu =
-        (mu • (1 : Matrix (Fin n) (Fin n) (QuadraticAlgebra R (-1) 0)) -
-          P.map (algebraMap R (QuadraticAlgebra R (-1) 0))).det := by
-      have hsc : Matrix.scalar (Fin n) mu =
-          mu • (1 : Matrix (Fin n) (Fin n) (QuadraticAlgebra R (-1) 0)) :=
-        Matrix.ext fun i j => by
-          simp only [Matrix.scalar_apply, Matrix.diagonal_apply, Matrix.smul_apply,
-            Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
-      rw [← Matrix.charpoly_map P (algebraMap R (QuadraticAlgebra R (-1) 0)),
-        Matrix.eval_charpoly, hsc]
-    rw [hchar_map] at hmu
+    rw [← hP_charpoly, charpoly_map_eval_eq_det P mu] at hmu
     rcases Matrix.exists_mulVec_eq_zero_iff.mpr hmu with ⟨y, hyne, hPy⟩
     rcases Finset.exists_max_image Finset.univ (fun i : Fin n => QuadraticAlgebra.norm (y i))
       ⟨⟨0, hn⟩, Finset.mem_univ _⟩ with ⟨i₀, _, hi₀max⟩
@@ -6109,7 +4673,7 @@ private theorem perron_frobenius_collatz_wielandt_and_dominance {R : Type u} [Fi
           exact Finset.sum_congr rfl fun j _ => mul_assoc _ _ _
     have hnorm_le : QuadraticAlgebra.norm mu ≤ ρ ^ 2 := by
       rw [hmu_eq, ← hP_row i₀]
-      refine quadraticNegOne_norm_sum_le_finset Finset.univ _ (fun j => P i₀ j)
+      refine quadraticNegOne_norm_sum_le Finset.univ _ (fun j => P i₀ j)
         (fun j _ => hP_nn i₀ j) (fun j _ => ?_)
       rw [map_mul, quadraticNegOne_norm_algebraMap]
       calc P i₀ j ^ 2 * QuadraticAlgebra.norm (u j)
