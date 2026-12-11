@@ -697,7 +697,7 @@ private def initial : BundleAllocation 4 9 :=
 private def improvement : BundleAllocation 4 9 :=
   BundleAllocation.ofAssignment ![0, 2, 3, 1, 1, 3, 1, 2, 3]
 
-/-- The figure's allocation satisfies EFX at the smallest parameter. -/
+/-- This nine-good allocation satisfies EFX at the smallest parameter. -/
 example : (valuation 6).toMonotoneValuation.IsApproximateEFX 1 initial := by
   rw [MonotoneValuation.isApproximateEFX_one_iff]
   decide
