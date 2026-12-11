@@ -138,7 +138,7 @@ theorem reference_iterate_firstRank_le (hη : 0 ≤ η) (hηQ : η ≤ Q) (hK : 
     have hb := reference_iterate_bounds (n := n) (K := K) (ρ := ρ) hη hfirst hsecond m
     have hnext := reference_firstRank_le
       (z := (iterate s n (fun _ => K) ρ (fun _ => 0) a m).defaultValue)
-      hη (hρ m (Nat.lt_succ_self m)) hK
+      (hρ m (Nat.lt_succ_self m)) hK
       (hn m (Nat.lt_succ_self m)) hb.1 hb.2
     simpa only [iterate_succ, advance, add_zero] using hnext.trans (max_le hηQ hprev)
 
@@ -153,7 +153,7 @@ theorem reference_stepThreshold_le (hη : 0 ≤ η) (hηQ : η ≤ Q) (hK : 0 < 
     (fun i hi => hn i hi.le) (fun i hi => hρ i hi.le)
   have ht := reference_threshold_le
     (z := (iterate s n (fun _ => K) ρ (fun _ => 0) a m).defaultValue)
-    hη (hρ m le_rfl) hK (hn m le_rfl) hb.1 hb.2
+    (hρ m le_rfl) hK (hn m le_rfl) hb.1 hb.2
   simpa only [stepThreshold, inputRow, add_zero] using ht.trans (max_le hηQ hr)
 
 end Reference

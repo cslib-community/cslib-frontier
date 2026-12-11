@@ -87,8 +87,8 @@ theorem init_append_actStepOne_idle_framed_client :
     simpa [BlockPoolState.bktCount, BlockPoolState.empty] using hstep.2.2.2.2.2.1
   have hact_spec := hstep.1.core.actStepOne_spec.{0} (b := 1) (by decide)
     (fun h => absurd (hc0 ▸ h) (by decide))
-  have hact_cnt := hact_spec.2.2.1 1
-  have hact_ns := hact_spec.2.1
+  have hact_cnt := hact_spec.bktCount 1
+  have hact_ns := hact_spec.nSide
   dsimp only
   rw [clientState_width 14 (actStepOneProg (popTestLayout, 1)),
     clientState_width 14 (rawPostAppendMetaProg (popTestLayout, 1)),
@@ -129,6 +129,6 @@ theorem realizesBounded_actStepThenCount :
     dsimp only at hact hrep'
     first
     | exact ⟨bp, hval, hfr, hrep, hcv, hb, hprom_q⟩
-    | exact ⟨bp', hval, ft.symm ▸ hfr, hrep', hact.1, hb⟩
+    | exact ⟨bp', hval, ft.symm ▸ hfr, hrep', hact.coreValid, hb⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaActStep
