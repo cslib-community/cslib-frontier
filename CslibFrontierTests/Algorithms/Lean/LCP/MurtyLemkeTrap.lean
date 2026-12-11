@@ -8,17 +8,17 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap
-import Mathlib.Algebra.Order.Ring.Rat
 
 /-!
 # Concrete tests for `CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap`
 
 Exercises:
-1. Kernel evaluation (`decide +kernel`) of Murty's smallest-index rule (`bardRule`),
-   most-negative rule (`mostNegativeRule`, including Murty's original unscaled `α = 1` instance),
-   and Kostreva's all-switches block rule (`upperKostrevaBlockRun`) on `murtyLCP` over `ℚ` for
-   `n = 0, 1, 2, 3, 4`, confirming exact pivot counts `0, 1, 3, 7` versus `4` at `n = 4`, plus
-   `.stuck` reporting when a rule returns `none` at an infeasible basis.
+1. Kernel evaluation (`decide +kernel`) of principal and block pivoting on `murtyLCP` over `ℚ`:
+   Murty's smallest-index rule (`bardRule`) on `murtyLCP (2 : ℚ) n` for `n = 0, 1, 2, 3`
+   (`0, 1, 3, 7` pivots), the most-negative rule (`mostNegativeRule`) on `murtyLCP (2 : ℚ) 3`
+   and the unscaled `murtyLCP (1 : ℚ) 3` (`7` pivots), Kostreva's all-switches block rule
+   (`upperKostrevaBlockRun`) on `murtyLCP (2 : ℚ) 4` (`4` steps), and `.stuck` reporting when
+   an abstaining rule returns `none` at an infeasible basis on `murtyLCP (2 : ℚ) 2`.
 2. Kernel evaluation (`decide +kernel`) of Lemke's complementary pivot algorithm (`lemkeRun`,
    directly invoking `Dictionary.pivot` and `Dictionary.blandLeaving`) on `(murtyLCP 2 n, 1)` over
    `ℚ` for `n = 3, 4`, confirming exact pivot counts `8, 16`, exact intermediate
@@ -35,9 +35,10 @@ open Cslib.Algorithms.Lean.LCP Cslib.Algorithms.Lean.Simplex
 
 /-! ### 1. Kernel execution of principal pivoting and Kostreva block pivoting -/
 
--- Kernel check: Bard and most-negative rules take exact `2 ^ n - 1` pivots (`1, 3, 7`),
--- Kostreva block pivoting takes exact `n` steps (`1, 2, 3, 4`), and an abstaining rule returns
--- `.stuck` at an infeasible basis on `murtyLCP (2 : ℚ) n`.
+-- Kernel check: `bardRule` takes exact `2 ^ n - 1` pivots (`0, 1, 3, 7`) on `murtyLCP (2 : ℚ) n`
+-- for `n = 0, 1, 2, 3`; `mostNegativeRule` takes `7` pivots on `murtyLCP (2 : ℚ) 3` and
+-- `murtyLCP (1 : ℚ) 3`; `upperKostrevaBlockRun` takes `4` steps on `murtyLCP (2 : ℚ) 4`; and an
+-- abstaining rule returns `.stuck` at an infeasible basis on `murtyLCP (2 : ℚ) 2`.
 example :
     let isSolved {n : ℕ} : PrincipalOutcome n → Bool
       | .solved _ => true
