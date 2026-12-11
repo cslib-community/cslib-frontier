@@ -68,9 +68,9 @@ register_result "lazy-epoch-matching-stability" where
     paywalled HopcroftKarp1973."
   scope := "Pure combinatorial matching-approximation stability bound over arbitrary finite \
     bipartite graphs: deleting edges from an initial (a / b)-approximate matching M₀ across \
-    d ≤ |M₀| / R insertions and deletions (R ≥ 2) preserves a (R * a + b) / ((R - 1) * b) \
-    approximation ratio. Does not formalize core-subgraph trimming or a dynamic maintenance data \
-    structure."
+    insertions and matching deletions each separately bounded by d ≤ |M₀| / R (rather than their \
+    sum; R ≥ 2) preserves a (R * a + b) / ((R - 1) * b) approximation ratio. Does not formalize \
+    core-subgraph trimming or a dynamic maintenance data structure."
 
 register_result "truncated-hopcroft-karp-matching-approx" where
   title := "Truncated Hopcroft–Karp (K + 1)/K bipartite matching approximation"

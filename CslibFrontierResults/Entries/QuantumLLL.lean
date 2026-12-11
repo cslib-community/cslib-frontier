@@ -19,7 +19,7 @@ register_result "quantum-lovasz-local-lemma" where
   sources := [
     { paper := AmbainisKempeSattath2012,
       theorem := "Theorem 4, Lemma 11, Theorem 14, Lemma 15, and Eq. (3)",
-      locator := "arXiv:0911.1696v1, Section 1 Theorem 4 p. 3, Section 2 Lemma 11 pp. 6–7, \
+      locator := "arXiv:0911.1696v1, Section 1 Theorem 4 p. 3, Section 2 Lemma 11 p. 7, \
         and Section 3 Theorem 14, Lemma 15, and Eq. (3), pp. 8–10" }
   ]
   theorems := [
@@ -38,7 +38,7 @@ register_result "quantum-lovasz-local-lemma" where
     quantum_lll_inductive, and opened QuantumSATInstance, relDim, liftSubspace, badProj, \
     goodSubspace, relCodim, and conflictNeighbors against AmbainisKempeSattath2012 \
     arXiv:0911.1696v1 (https://arxiv.org/pdf/0911.1696v1.pdf, SHA-256 55e86110): §1 Def. 3 & \
-    Thm 4 (p. 3), §2 Lemma 11 (pp. 6–7), and §3 Thm 14, Lemma 15, and Eq. (3) (pp. 8–10). \
+    Thm 4 (p. 3), §2 Lemma 11 (p. 7), and §3 Thm 14, Lemma 15, and Eq. (3) (pp. 8–10). \
     JACM 59(5) journal pagination was not inspected."
   scope := "For any QuantumSATInstance n q m on n qudits of local dimension q ≥ 1 with m local \
     orthogonal projectors badProj i lifted via KnillLaflamme.liftOp from supports supp i, \

@@ -29,8 +29,8 @@ register_result "symmetric-algebra-congruences-and-loops" where
       theorem := "Theorem 1.2 (item 5: symmetric polymorphisms of every arity) and Section 2.3",
       locator := "Author PDF (width1.pdf), Section 1.1 Theorem 1.2 p. 3 and Section 2.3 pp. 5–6" },
     { paper := BartoKozik2012,
-      theorem := "Section 1.2 (universal algebra preliminaries) and Section 3.1 (cycles and loops \
-        in smooth subalgebra digraphs)",
+      theorem := "Section 1.2 (universal algebra preliminaries) and Section 3.1 (smooth digraph, \
+        loop, cycle, and fence terminology)",
       locator := "arXiv:1201.0557v3 / LMCS 8(1:07) 2012, Section 1.2 pp. 4–5 and Section 3.1 \
         pp. 14–15" }
   ]
@@ -56,10 +56,11 @@ register_result "symmetric-algebra-congruences-and-loops" where
     1.2 item 5), proves the maximal-congruence characterization of nontrivial simple quotients \
     (isSimple_quotAlg_iff_isMaxCong, matching Burris–Sankappanavar Ch. II Theorem 8.9 under the \
     nontrivial-simple convention), existence of maximal congruences on finite nontrivial SymAlgs \
-    (exists_maxCong_of_nontrivial), existence of a diagonal loop in every nonempty finite \
-    subalgebra digraph with positive out-degree or in-degree (exists_diag_of_outdeg_pos, \
-    exists_diag_of_indeg_pos), and triviality of every finite quasigroup quotient \
-    (subsingleton_of_quasigroup)."
+    (exists_maxCong_of_nontrivial), and three SymAlg-specific specializations using the smooth \
+    digraph/loop/cycle/fence terminology of BartoKozik2012 §1.2 and §3.1 (false for general \
+    Taylor algebras): existence of a diagonal loop in every nonempty finite subalgebra digraph \
+    with positive out-degree or in-degree (exists_diag_of_outdeg_pos, exists_diag_of_indeg_pos), \
+    and triviality of every finite quasigroup quotient (subsingleton_of_quasigroup)."
 
 register_result "symmetric-algebra-absorption-theorem" where
   title := "Barto–Kozik Absorption Theorem and (2, 3)-absorption-freeness closure for finite \
@@ -67,8 +68,9 @@ register_result "symmetric-algebra-absorption-theorem" where
   topic := "structural complexity"
   sources := [
     { paper := BartoKozik2012,
-      theorem := "Section 2.1 Definitions 2.1–2.2, Theorem 2.3, and Section 2.2 Theorem 2.11 \
-        (Absorption Theorem for linked subdirect products)",
+      theorem := "Section 2.1 Definitions 2.1–2.2 and Section 2.2 Theorem 2.11 (Absorption \
+        Theorem, forward direction of Theorem 2.3 specialized to finite totally-symmetric algebras \
+        SymAlg)",
       locator := "arXiv:1201.0557v3 / LMCS 8(1:07) 2012, Section 2.1 pp. 7–8 and Section 2.2 \
         Theorem 2.11 pp. 11–12" },
     { paper := KunODonnellTamakiYoshidaZhou2012,
@@ -91,10 +93,11 @@ register_result "symmetric-algebra-absorption-theorem" where
     §2.3 pp. 5–6). ITCS 2012 proceedings pagination was not inspected."
   scope := "Specialized to finite idempotent totally-symmetric algebras SymAlg (width-1 / \
     basic-LP polymorphism algebras rather than arbitrary locally finite Taylor varieties as in \
-    full Barto–Kozik Theorem 2.3 / Theorem 2.11). Proves that every proper nonempty left center \
-    of a left-total subalgebra relation into a binary-absorption-free algebra is ternary \
-    absorbing (left_center_ternary_absorbing_of_no_binabs, sharpening general-arity absorption to \
-    arities 2 and 3 via the symmetric binary operation), whence every linked subdirect subalgebra \
+    full Barto–Kozik Theorem 2.3 / Theorem 2.11; the converse direction of Theorem 2.3 is not \
+    formalized). Proves the SymAlg-specific sharpening that every proper nonempty left center of \
+    a left-total subalgebra relation into a binary-absorption-free algebra is ternary absorbing \
+    (left_center_ternary_absorbing_of_no_binabs, sharpening general-arity absorption to arities \
+    2 and 3 via the symmetric binary operation), whence every linked subdirect subalgebra \
     relation between finite (2, 3)-absorption-free SymAlgs is full (subdirect_linked_eq_univ), \
-    and IsAbsFree23 is closed under binary and finite indexed products (IsAbsFree23.prod, \
-    IsAbsFree23.pi)."
+    and the SymAlg-specific closure of IsAbsFree23 under binary and finite indexed products \
+    (IsAbsFree23.prod, IsAbsFree23.pi)."
