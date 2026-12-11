@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.Basic
-import Mathlib.Data.Fintype.Fin
-import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
-import Lean.Elab.Tactic.Omega
 import Mathlib.Tactic.ByContra
 
 /-!
