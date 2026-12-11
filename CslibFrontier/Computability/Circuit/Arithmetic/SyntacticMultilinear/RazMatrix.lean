@@ -18,6 +18,7 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1017,13 +1018,10 @@ theorem exists_balanced_partition_unbalanced_on_families {r m S : ℕ} (hr : 10 
     · have hne : (Finset.univ : Finset (Fin S)).Nonempty := ⟨⟨0, hSpos⟩, Finset.mem_univ _⟩
       have hsum_lt : (∑ i : Fin S, (bad i).card) * 2 ^ (r ^ 2 / 4) <
           2 ^ (r ^ 2 / 4) * (2 * m).choose m := by
-        calc (∑ i : Fin S, (bad i).card) * 2 ^ (r ^ 2 / 4)
-            = ∑ i : Fin S, (bad i).card * 2 ^ (r ^ 2 / 4) := Finset.sum_mul _ _ _
-          _ < ∑ _i : Fin S, (2 * m).choose m :=
-              Finset.sum_lt_sum_of_nonempty hne fun i _ =>
-                card_bad_mul_two_pow_lt_choose hr hm_pos hm (hdisj i) (hcard i)
-          _ = S * (2 * m).choose m := by simp
-          _ ≤ 2 ^ (r ^ 2 / 4) * (2 * m).choose m := Nat.mul_le_mul_right _ hS
+        rw [Finset.sum_mul]
+        exact (Finset.sum_lt_card_mul hne fun i _ =>
+          card_bad_mul_two_pow_lt_choose hr hm_pos hm (hdisj i) (hcard i)).trans_le
+          (by simpa using Nat.mul_le_mul_right _ hS)
       rw [mul_comm (2 ^ (r ^ 2 / 4))] at hsum_lt
       exact Nat.lt_of_mul_lt_mul_right hsum_lt
   have hdiff_pos : 0 < (allParts \ Finset.univ.biUnion bad).card := by

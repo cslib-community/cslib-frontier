@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Analysis.Convex.Jensen
@@ -170,13 +171,7 @@ private theorem abs_sum_bilinear_le {α β : Type*} [Fintype α] [Fintype β] [D
     refine sum_congr rfl fun y _ => ?_
     rw [← signVal_bitEquiv_add]
     congr 2
-    have hsw : (∑ i : α, ∑ j : β, M i j * x i * y j) =
-        ∑ j : β, (∑ i : α, M i j * x i) * y j := by
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun j _ => (Finset.sum_mul _ _ _).symm
-    rw [hsw]
-    simp_rw [add_mul, sum_add_distrib]
-    ring
+    sum_ring
   have habs_x (x : α → ZMod 2) :
       |∑ y : β → ZMod 2, signVal (bitEquiv ((∑ i : α, ∑ j : β, M i j * x i * y j) +
           (∑ i : α, u i * x i) + (∑ j : β, v j * y j) + c))| =
@@ -200,8 +195,7 @@ private theorem abs_sum_bilinear_le {α β : Type*} [Fintype α] [Fintype β] [D
       refine mem_coe.2 (mem_filter.2 ⟨mem_univ _, fun j => ?_⟩)
       have h1 : (∑ i : α, M i j * (x - x₀) i) =
           ((∑ i : α, M i j * x i) + v j) - ((∑ i : α, M i j * x₀ i) + v j) := by
-        simp_rw [Pi.sub_apply, mul_sub, sum_sub_distrib]
-        ring
+        sum_ring [Pi.sub_apply]
       rw [h1, hx' j, hx₀' j, sub_self]
     · rw [not_nonempty_iff_eq_empty.1 hne, card_empty]
       exact Nat.zero_le _
@@ -499,20 +493,8 @@ private theorem sq_sum_abs_trilinearCorr_le {a : ℕ} (ρ : PartialAssignment (F
     (fun i => ρ.fill w (idxX i)) (fun j => ρ.fill w (idxY j)) z))
   have hswap : (∑ z ∈ Sbad, |trilinearCorr ρ z f|) =
       (∑ w : BitString (2 * a), f w * G w) / (2 : ℝ) ^ (2 * a) := by
-    calc (∑ z ∈ Sbad, |trilinearCorr ρ z f|)
-        = ∑ z ∈ Sbad, sgn z * trilinearCorr ρ z f := sum_congr rfl fun z _ => (hsgn_mul z).symm
-      _ = (∑ z ∈ Sbad, ∑ w : BitString (2 * a), f w * (sgn z * signVal (bitEquiv (trilinearSum a
-            (fun i => ρ.fill w (idxX i)) (fun j => ρ.fill w (idxY j)) z)))) /
-            (2 : ℝ) ^ (2 * a) := by
-          rw [Finset.sum_div]
-          refine sum_congr rfl fun z _ => ?_
-          unfold trilinearCorr
-          dsimp only [idxX, idxY]
-          rw [← mul_div_assoc, Finset.mul_sum]
-          exact congrArg (· / _) (sum_congr rfl fun _ _ => by ring)
-      _ = (∑ w : BitString (2 * a), f w * G w) / (2 : ℝ) ^ (2 * a) := by
-          rw [Finset.sum_comm]
-          exact congrArg (· / _) (sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm)
+    rw [sum_congr rfl fun z _ => (hsgn_mul z).symm]
+    sum_ring [trilinearCorr, G, idxX, idxY]
   have hf2 : (∑ w : BitString (2 * a), f w ^ 2) ≤ (2 : ℝ) ^ (2 * a) := by
     calc ∑ w : BitString (2 * a), f w ^ 2
         ≤ ∑ _w : BitString (2 * a), (1 : ℝ) := sum_le_sum fun w _ => by nlinarith [abs_le.1 (hf w)]
@@ -526,22 +508,7 @@ private theorem sq_sum_abs_trilinearCorr_le {a : ℕ} (ρ : PartialAssignment (F
         ∑ z₁ ∈ Sbad, ∑ z₂ ∈ Sbad, (sgn z₁ * sgn z₂) * ∑ w : BitString (2 * a),
           signVal (bitEquiv (trilinearSum a (fun i => ρ.fill w (idxX i))
             (fun j => ρ.fill w (idxY j)) (fun k => z₁ k ^^ z₂ k))) := by
-      have hsq (w : BitString (2 * a)) :
-          G w ^ 2 = ∑ z₁ ∈ Sbad, ∑ z₂ ∈ Sbad, (sgn z₁ * sgn z₂) *
-            signVal (bitEquiv (trilinearSum a (fun i => ρ.fill w (idxX i))
-              (fun j => ρ.fill w (idxY j)) (fun k => z₁ k ^^ z₂ k))) := by
-        dsimp only [G]
-        rw [sq, Finset.sum_mul]
-        refine sum_congr rfl fun z₁ _ => ?_
-        rw [Finset.mul_sum]
-        refine sum_congr rfl fun z₂ _ => ?_
-        rw [← trilinearSum_xor, signVal_bitEquiv_add]
-        ring
-      simp_rw [hsq]
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun z₁ _ => ?_
-      rw [Finset.sum_comm]
-      exact sum_congr rfl fun z₂ _ => (Finset.mul_sum _ _ _).symm
+      sum_ring [G, ← trilinearSum_xor, signVal_bitEquiv_add]
     rw [hexp, Finset.sum_div]
     refine sum_le_sum fun z₁ _ => ?_
     rw [Finset.sum_div]
@@ -1051,9 +1018,7 @@ private theorem card_z_vanish_tuple_le {a t D k : ℕ} {ρ : PartialAssignment (
       { toFun := fun v => ∑ i : Fx, toeplitzSub ρ z i j * v i
         map_add' := fun _ _ => by simp_rw [Pi.add_apply, mul_add, sum_add_distrib]
         map_smul' := fun _ _ => by
-          simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
-          rw [Finset.mul_sum]
-          exact sum_congr rfl fun _ _ => by ring }
+          sum_ring [Pi.smul_apply, RingHom.id_apply] }
     have hker : Submodule.span (ZMod 2) (Set.range x) ≤ LinearMap.ker φ :=
       Submodule.span_le.2 fun _ ⟨u', hu'⟩ => hu' ▸ (mem_filter.1 hz).2 u' j
     exact hker (hw_mem u)
@@ -1332,11 +1297,7 @@ theorem exists_bad_z_widthCNF_le {a b t D r : ℕ} (ht : 1 ≤ t)
             Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_linarith)
     have hlin : trilinearCorr ρ z (cnfInd (H.restrictBy ρ)) =
         ∑ i : Fin R, trilinearCorr ρ z (liftInd (widthClosure b (A i))) := by
-      unfold trilinearCorr
-      rw [← Finset.sum_div]
-      congr 1
-      simp_rw [hexp_ind, Finset.mul_sum]
-      exact Finset.sum_comm
+      sum_ring [trilinearCorr, hexp_ind]
     exact ((hlin ▸ abs_sum_le_sum_abs _ _).trans ((sum_le_sum fun i _ => hpiece_le i).trans
       (by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]))).trans hR_mul_γ
 

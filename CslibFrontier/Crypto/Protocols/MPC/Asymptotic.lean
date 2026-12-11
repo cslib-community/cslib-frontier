@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Asymptotic computational semi-honest security of protocol families
@@ -51,7 +53,7 @@ bounded-time machine can only approximate.
 static semi-honest adversaries: there are PPT simulators `S₁, S₂` such that `S_i(1ⁿ, x_i, f_i(x))`
 paired with the functionality's output `f(x)` is computationally indistinguishable from party
 `i`'s view paired with both parties' outputs. [Goldreich2004], Definition 7.5.1 (general case,
-Eq. 7.40) is the `m`-party form, with a coalition `I` in place of one party.
+Eq. 7.40, locator not verified) is the `m`-party form, with a coalition `I` in place of one party.
 `SemiHonestSecure P setup I E` is the corresponding requirement for the coalition `I`; for two
 parties, Definition 4.1 corresponds to `∀ i, SemiHonestSecure P setup {i} E`, with these
 differences:
@@ -68,8 +70,8 @@ differences:
   environment and the simulator. The sources have no setup; a deterministic setup law corresponds
   to them. The setup law need not be efficiently samplable.
 * **One coalition at a time.** `SemiHonestSecure P setup I E` is for one static coalition `I`,
-  with its own simulator family. Definition 7.5.1 has one simulator that receives `I`; for a fixed
-  number of parties the two forms are equivalent.
+  with its own simulator family. Definition 7.5.1 (locator not verified) has one simulator that
+  receives `I`; for a fixed number of parties the two forms are equivalent.
 * **Typed inputs and the stand-alone model.** Inputs, outputs and views are typed values written
   as words by `E`, not strings of equal length; review checks that a protocol's encoding is the
   natural one. The run is stand-alone: one execution, without other protocols running beside it.
@@ -134,7 +136,7 @@ delivers the bit as the functionality's output, through `SemiHonestSecure.of_per
   TR17-112][Lindell2017], Section 2 (p. 3) and Section 4.2 (Definition 4.1, p. 7; auxiliary
   information, p. 9).
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.1.2 (Definition 7.5.1).
+  Section 7.5.1.2 (Definition 7.5.1, locator not verified).
 -/
 
 public section
@@ -369,11 +371,11 @@ namespace ProtocolFamily
 
 /-- **Asymptotic semi-honest security** of the protocol family `P` with public parameters drawn
 from `setup`, against the static coalition `I`, for the encoding `E` ([Lindell2017],
-Definition 4.1, for each corrupted party; [Goldreich2004], Definition 7.5.1, for a coalition):
-some simulator family `S`, PPT for `E`, makes the real game and the ideal game with `S`
-indistinguishable for every PPT environment. The environments are uniform and choose the inputs,
-and the public parameters come from a setup law; the module documentation lists these and the
-other differences from the sources. -/
+Definition 4.1, for each corrupted party; [Goldreich2004], Definition 7.5.1, locator not verified,
+for a coalition): some simulator family `S`, PPT for `E`, makes the real game and the ideal game
+with `S` indistinguishable for every PPT environment. The environments are uniform and choose the
+inputs, and the public parameters come from a setup law; the module documentation lists these and
+the other differences from the sources. -/
 @[expose] def SemiHonestSecure (P : ProtocolFamily m) (setup : ℕ → PMF P.Desc)
     (I : Finset (Fin m)) (E : P.Encoding) : Prop :=
   ∃ S : SimulatorFamily P I, S.IsPPT E ∧
@@ -398,11 +400,9 @@ theorem advantage_idealGame_le {setup : ℕ → PMF P.Desc} {S S' : SimulatorFam
         ((ProbComp.eval (S' n d xI yI)).bind k) ≤ ε)
     (Z : Environment P I) :
     Game.advantage (P.idealGame setup I S Z n) (P.idealGame setup I S' Z n) ≤ ε := by
-  simp only [idealGame, eval_idealJoint, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun d =>
-    Game.advantage_bind_le_nnreal _ _ _ fun _ =>
-      Game.advantage_bind_le_nnreal _ _ _ fun _ => h d _ _ _
+  simp only [idealGame, eval_idealJoint, pmf_norm]
+  peel_binds d x y
+  exact h d _ _ _
 
 /-- **Perfect privacy with PPT simulators gives security.** If at every `n` and `d` the ideal joint
 distribution with `S n d` equals the real one, and `S` is PPT for `E`, then `P` is semi-honest
@@ -478,8 +478,7 @@ theorem SemiHonestWithin.of_close_sim {Resource : Type*} {P : ProtocolFamily m}
         ((ProbComp.eval (S' n d xI yI)).bind k) ≤ δ n) :
     P.SemiHonestWithin setup I E Within (fun n r => ε n r + δ n) := by
   refine ⟨S', hS', fun n r Z hZ => ?_⟩
-  exact (Game.advantage_triangle _ _ _).trans
-    (add_le_add (h n r Z hZ) (advantage_idealGame_le (hclose n) Z))
+  game_trans using [h n r Z hZ, advantage_idealGame_le (hclose n) Z]
 
 /-- General concrete-to-asymptotic bridge for `SemiHonestWithin`: when every PPT environment is
 eventually covered by some resource schedule in `PolyResource` and `ε` is negligible along every

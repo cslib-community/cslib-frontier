@@ -12,6 +12,7 @@ public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import CslibFrontier.Foundations.MeasureTheory.MeasurableSpace.Embedding
 import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower
 import CslibFrontier.MachineLearning.PACLearning.RealizableSample
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The VC lower bound for PAC learning on general domains
@@ -196,8 +197,7 @@ theorem card_le_of_isRPACLearnerFor.{u} {C : ConceptClass α Bool} {W : Finset �
     (W.card : ℝ) ≤ 32 * ε * m + 1 := by
   have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
   by_cases hW2 : W.card < 2
-  · have : (W.card : ℝ) ≤ 1 := by exact_mod_cast Nat.lt_succ_iff.1 hW2
-    nlinarith [show (0 : ℝ) ≤ m from m.cast_nonneg]
+  · cast_nlinarith
   have hlearn' : IsRPACLearnerFor.{_, _, u} m ε δ (restrictDomain C ↑W)
       (realizableDistributions (restrictDomain C ↑W)) :=
     hlearn.restrictDomain fun _ hD => h𝒟 (isRealizableBy_map_inclusion hD)

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 public import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -152,8 +153,7 @@ noncomputable def selectRowBasis {m col K : Type*} [Field K] [Finite m] [Fintype
           = ∑ k : Fin M.rank, b.repr (rowMem i) k * ∑ j : col, M (idx k) j * x j := by
               simp [C, mulVec, dotProduct]
         _ = ∑ j : col, (∑ k : Fin M.rank, b.repr (rowMem i) k * M (idx k) j) * x j := by
-              simp_rw [mul_sum, sum_mul, mul_assoc]
-              exact sum_comm
+              sum_ring
         _ = (M *ᵥ x) i := by
               simp only [hi, mulVec, dotProduct] }
 
@@ -433,18 +433,12 @@ theorem two_pow_mul_sum_filter_mulVec_zmodTwo {α β : Type*} [Fintype α] [Fint
       (∑ u : α → ZMod 2, (-1 : ℝ) ^ (u ⬝ᵥ y).val *
           ∑ x : β → ZMod 2, (-1 : ℝ) ^ ((Mᵀ *ᵥ u) ⬝ᵥ x).val * w x) =
         ∑ x : β → ZMod 2, w x * ∑ u : α → ZMod 2, (-1 : ℝ) ^ (u ⬝ᵥ (M *ᵥ x - y)).val := by
-    simp_rw [mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun x _ => ?_
-    refine sum_congr rfl fun u _ => ?_
-    have hdot : (u ⬝ᵥ y) + ((Mᵀ *ᵥ u) ⬝ᵥ x) = u ⬝ᵥ (M *ᵥ x - y) := by
+    have hdot (u : α → ZMod 2) (x : β → ZMod 2) :
+        u ⬝ᵥ (M *ᵥ x - y) = (u ⬝ᵥ y) + ((Mᵀ *ᵥ u) ⬝ᵥ x) := by
+      symm
       rw [← vecMul_transpose, transpose_transpose, ← dotProduct_mulVec, dotProduct_sub,
         sub_eq_add_neg, ZModModule.neg_eq_self, add_comm]
-    calc (-1 : ℝ) ^ (u ⬝ᵥ y).val * ((-1 : ℝ) ^ ((Mᵀ *ᵥ u) ⬝ᵥ x).val * w x)
-        = ((-1 : ℝ) ^ (u ⬝ᵥ y).val * (-1 : ℝ) ^ ((Mᵀ *ᵥ u) ⬝ᵥ x).val) * w x :=
-            (mul_assoc _ _ _).symm
-      _ = w x * (-1 : ℝ) ^ (u ⬝ᵥ (M *ᵥ x - y)).val := by
-            rw [← ZMod.neg_one_pow_val_add, hdot, mul_comm]
+    sum_ring [hdot, ZMod.neg_one_pow_val_add]
   rw [hrhs]
   simp_rw [sum_neg_one_pow_val_dotProduct, sub_eq_zero]
   rw [sum_filter, mul_sum]
@@ -467,11 +461,7 @@ theorem AddChar.card_mul_sum_filter_eq {G H : Type*} [AddCommGroup G] [AddCommGr
       ∑ ψ : AddChar H ℂ, ψ (-y) * ∑ x : G, ψ (φ x) * w x := by
   have hrhs : (∑ ψ : AddChar H ℂ, ψ (-y) * ∑ x : G, ψ (φ x) * w x) =
       ∑ x : G, w x * ∑ ψ : AddChar H ℂ, ψ (φ x - y) := by
-    simp_rw [mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun x _ => ?_
-    refine sum_congr rfl fun ψ _ => ?_
-    rw [← mul_assoc, ← ψ.map_add_eq_mul, add_comm (-y), ← sub_eq_add_neg, mul_comm]
+    sum_ring [sub_eq_add_neg, AddChar.map_add_eq_mul]
   rw [hrhs]
   simp_rw [AddChar.sum_apply_eq_ite, sub_eq_zero]
   rw [sum_filter, mul_sum]

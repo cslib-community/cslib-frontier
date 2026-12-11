@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hyperplane
 public import Mathlib.LinearAlgebra.Matrix.Permutation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Matching-path spectral pencils
@@ -114,12 +114,9 @@ theorem abs_dotProduct_weightedMatching_le (w : V → ℝ) (σ : Equiv.Perm V)
     _ ≤ ∑ v, |x v * (w v * x (σ v))| := Finset.abs_sum_le_sum_abs _ _
     _ ≤ ∑ v, (w v * x v ^ 2 + w v * x (σ v) ^ 2) / 2 :=
       sum_le_sum fun v _ => hbound v
-    _ = ∑ v, w v * x v ^ 2 := by rw [← sum_div, sum_add_distrib, hsum]; ring
     _ = x ⬝ᵥ diagonal w *ᵥ x := by
-      simp only [dotProduct, mulVec_diagonal]
-      apply sum_congr rfl
-      intro v _
-      ring
+      rw [← sum_div, sum_add_distrib, hsum]
+      sum_ring [dotProduct, mulVec_diagonal]
 
 /-- The weighted norm lies between zero and the ordinary squared norm. -/
 theorem diagonal_form_bounds (w : V → ℝ) (hw0 : ∀ v, 0 ≤ w v) (hw1 : ∀ v, w v ≤ 1)
@@ -131,8 +128,7 @@ theorem diagonal_form_bounds (w : V → ℝ) (hw0 : ∀ v, 0 ≤ w v) (hw1 : ∀
 /-- The degree quadratic form is `3 ‖x‖²` minus the weighted norm. -/
 theorem coreDegree_form (w : V → ℝ) (x : V → ℝ) :
     x ⬝ᵥ coreDegree w *ᵥ x = 3 * (x ⬝ᵥ x) - x ⬝ᵥ diagonal w *ᵥ x := by
-  simp only [coreDegree, dotProduct, mulVec_diagonal, mul_sub, sub_mul, sum_sub_distrib,
-    mul_left_comm _ (3 : ℝ), ← mul_sum]
+  sum_ring [coreDegree, dotProduct, mulVec_diagonal]
 
 /-- Expanding the pencil quadratic form isolates its three scalar perturbation terms. -/
 theorem pencil_form (B : Matrix V V ℝ) (w : V → ℝ) (σ : Equiv.Perm V)

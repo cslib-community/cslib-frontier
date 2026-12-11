@@ -1,24 +1,29 @@
 /-
-Copyright (c) 2026 Edward Lockhart. All rights reserved.
+Copyright (c) 2026 Edward Lockhart, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Edward Lockhart
+Authors: Edward Lockhart, Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Catalytic.BoxSperner
 import CslibFrontier.Computability.Catalytic.InPlaceArithmeticCoding
+import CslibFrontier.Computability.Catalytic.TransparentProgram
 import Mathlib.Tactic.NormNum
 
 /-!
-# Ordinary-Import Round-Trip Witness for Functional Arithmetic Coding
+# Tests for Catalytic Arithmetic Coding, Box Sperner, and Transparent Programs
 
-Instantiates `fullEncode_decode_correct` on the all-zeros prefix semimeasure (mass `1` on
-every all-`false` prefix, `0` elsewhere) with `C = 3` and the 32-bit all-zero word, verifying
-the compression premise, payload length `32 - 3 * 5 = 17`, full length `32`, and exact round
-trip `fullDecode f (fullEncode f 3 x) = x`.
+Round-trip witness for `fullEncode_decode_correct`, concrete `decide` checks for Box Sperner,
+and directed non-reachability witness for `reflAdjMat_zmod_pow_ne_zero_iff`.
 -/
 
-open Cslib.Catalytic
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Catalytic.InPlaceArithmeticCoding
+
+open Cslib.Catalytic
 
 /-- Prefix semimeasure assigning mass `1` to all-`false` strings and `0` to all others. -/
 private noncomputable def allZerosSemimeasure (u : List Bool) : ℝ :=
@@ -61,3 +66,44 @@ example :
   simpa only [hx_len, hfreed] using h
 
 end CslibFrontierTests.Computability.Catalytic.InPlaceArithmeticCoding
+
+namespace CslibFrontierTests.Computability.Catalytic.BoxSperner
+
+open Cslib.Catalytic.BoxSperner
+
+theorem boxMaxWeight_two_two : boxMaxWeight (fun _ : Fin 2 => (2 : ℕ)) = 2 := by
+  decide
+
+theorem middleLevelWidth_two_two : middleLevelWidth (fun _ : Fin 2 => (2 : ℕ)) = 2 := by
+  decide
+
+end CslibFrontierTests.Computability.Catalytic.BoxSperner
+
+namespace CslibFrontierTests.Computability.Catalytic.TransparentProgram
+
+open Cslib.Catalytic
+
+/-- Directed path graph `0 → 1 → 2` on three vertices. -/
+private def threeVertexAdj : Fin 3 → Fin 3 → Bool :=
+  fun u v => (u.val == 0 && v.val == 1) || (u.val == 1 && v.val == 2)
+
+theorem threeVertexAdj_reach :
+    (reflAdjMat (R := ZMod (2 ^ reachBitWidth 3)) threeVertexAdj ^
+        (2 ^ Nat.clog 2 3)) 0 2 ≠ 0 ∧
+      (reflAdjMat (R := ZMod (2 ^ reachBitWidth 3)) threeVertexAdj ^
+        (2 ^ Nat.clog 2 3)) 2 0 = 0 := by
+  refine ⟨(reflAdjMat_zmod_pow_ne_zero_iff (by decide) threeVertexAdj 0 2).mpr ?_, ?_⟩
+  · exact Relation.ReflTransGen.trans
+      (.single (by decide : threeVertexAdj 0 1 = true))
+      (.single (by decide : threeVertexAdj 1 2 = true))
+  · by_contra h
+    have hr := (reflAdjMat_zmod_pow_ne_zero_iff (by decide) threeVertexAdj 2 0).mp h
+    have hcases : ∀ x : Fin 3,
+        Relation.ReflTransGen (fun a b => threeVertexAdj a b = true) 2 x → x = 2 := by
+      intro x hx
+      induction hx with
+      | refl => rfl
+      | @tail b c _ hbc ih => subst ih; simp [threeVertexAdj] at hbc
+    exact absurd (hcases 0 hr) (by decide)
+
+end CslibFrontierTests.Computability.Catalytic.TransparentProgram

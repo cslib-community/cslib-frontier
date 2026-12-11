@@ -18,12 +18,15 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Alternating extraction and polynomial `𝔽₂`-linear correlation breakers
@@ -175,10 +178,7 @@ theorem dist_strongExtractor_nearUniform_seed_add_le
       (PY.bind fun y => (PMF.uniformOfFintype (BitString m)).map fun u => (y, u)).map e := by
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, e, Equiv.coe_fn_mk]
     refine congrArg (PY.bind ·) (funext fun y => ?_)
-    have hshift : ((PMF.uniformOfFintype (BitString m)).map fun u => (y, u + shift y)) =
-        ((PMF.uniformOfFintype (BitString m)).map (Equiv.addRight (shift y))).map (y, ·) :=
-      (PMF.map_comp _ _ _).symm
-    rw [hshift, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform (fun u => u + shift y)
   rw [hL, hR]
   exact (dist_map_le _ _ e).trans
     (dist_strongExtractor_nearUniform_seed_le hext hPX PY seed)
@@ -213,10 +213,8 @@ theorem dist_strongExtractor_weakSeed_le
         refine Finset.sum_le_sum fun s _ => ?_
         rw [← mul_assoc]
         refine mul_le_mul_of_nonneg_right ?_ dist_nonneg
-        rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-        have hmul : (Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed) * (Fintype.card Seed : ℝ)⁻¹ =
-            (2 : ℝ) ^ (-kSeed) := by field_simp
-        rw [hmul]
+        rw [PMF.uniformOfFintype_apply_toReal, mul_right_comm, mul_inv_cancel₀ (by positivity),
+          one_mul]
         exact (le_minEntropy_iff _).mp hseed s
     _ = ((Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed)) *
           ∑ s : Seed, ((PMF.uniformOfFintype Seed) s).toReal *
@@ -289,10 +287,8 @@ private noncomputable def seedErrX {α β T Seed : Type} [Fintype T] [Fintype Se
 
 private theorem swap_joint {α β T : Type} (S : CondState α β T) :
     S.swap.joint = S.joint.map fun ⟨τ, x, y⟩ => (τ, (y, x)) := by
-  simp only [swap, joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-  simp only [PMF.map, Function.comp_def]
-  exact PMF.bind_comm (S.PY τ) (S.PX τ) _
+  dsimp only [swap, joint]
+  pmf_swap
 
 /-- Initial unconditioned state on `Unit`. -/
 private noncomputable def init {α β : Type} (PX₀ : PMF α) (PY₀ : PMF β) :
@@ -309,6 +305,70 @@ private theorem init_joint {α β : Type} (PX₀ : PMF α) (PY₀ : PMF β) :
   simp only [init, joint, realJoint, PMF.pure_bind]
 
 open Classical in
+private theorem condY_hbad {α β T L : Type} [Finite T] [Fintype L]
+    (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ) :
+    let μ' : PMF (T × L) :=
+      S.μ.bind fun τ => (((S.PY τ).map fun y => (leak τ y, y)).map Prod.fst).map (τ, ·)
+    let good' : Set (T × L) := {p | p.1 ∈ S.good ∧
+      δ / Fintype.card L ≤ ((((S.PY p.1).map fun y => (leak p.1 y, y)).map Prod.fst) p.2).toReal}
+    (μ'.toOuterMeasure good'ᶜ).toReal ≤ S.bad + δ := by
+  let _ : Fintype T := Fintype.ofFinite T
+  intro μ' good'
+  let ν (τ : T) : PMF L := ((S.PY τ).map fun y => (leak τ y, y)).map Prod.fst
+  rw [toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
+  have hpt (τ : T) (ℓ : L) :
+      (if (τ, ℓ) ∈ good'ᶜ then (μ' (τ, ℓ)).toReal else 0) ≤
+      (S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
+      (S.μ τ).toReal *
+        (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
+    have happ : (μ' (τ, ℓ)).toReal = (S.μ τ).toReal * ((ν τ) ℓ).toReal := by
+      dsimp only [μ', ν]
+      rw [bind_map_prodMk_apply, ENNReal.toReal_mul]
+    rw [happ]
+    by_cases hG : τ ∈ S.good
+    · by_cases hL : δ / Fintype.card L ≤ ((ν τ) ℓ).toReal
+      · have hnot : (τ, ℓ) ∉ good'ᶜ := fun h => h ⟨hG, hL⟩
+        have hnotlt : ¬ ((ν τ) ℓ).toReal < δ / Fintype.card L := not_lt.mpr hL
+        have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
+        simp [hnot, hnotlt, hnotG]
+      · have hmem : (τ, ℓ) ∈ good'ᶜ := fun h => hL h.2
+        have hlt : ((ν τ) ℓ).toReal < δ / Fintype.card L := not_le.mp hL
+        have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
+        simp [hmem, hlt, hnotG]
+    · have hmem : (τ, ℓ) ∈ good'ᶜ := fun h => hG h.1
+      have hmemG : τ ∈ S.goodᶜ := hG
+      simp only [hmem, hmemG, ↓reduceIte, mul_one]
+      have hnn : 0 ≤ (S.μ τ).toReal *
+          (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
+        split_ifs <;> positivity
+      linarith
+  refine (Finset.sum_le_sum fun τ _ => Finset.sum_le_sum fun ℓ _ => by convert hpt τ ℓ).trans ?_
+  have hsum1 (τ : T) :
+      (∑ ℓ : L, ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
+        (S.μ τ).toReal *
+          (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))) =
+      (if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
+      (S.μ τ).toReal *
+        ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal := by
+    rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum, PMF.sum_toReal, mul_one,
+      ← Finset.mul_sum, toOuterMeasure_apply_toReal]
+    congr 1
+    by_cases h : τ ∈ S.goodᶜ <;> simp [h]
+  calc ∑ τ : T, ∑ ℓ : L,
+          ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
+           (S.μ τ).toReal *
+             (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))
+      = (∑ τ : T, if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
+        (∑ τ : T, (S.μ τ).toReal *
+          ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal) := by
+        simp_rw [hsum1, Finset.sum_add_distrib]
+    _ ≤ S.bad + δ := by
+        refine add_le_add (le_trans ?_ S.hbad)
+          (PMF.sum_toReal_mul_le_of_support S.μ fun τ _ => toOuterMeasure_badLeak_le (ν τ) hδ)
+        rw [toOuterMeasure_apply_toReal]
+        exact Finset.sum_le_sum fun _ _ => by convert le_rfl
+
+open Classical in
 /-- Condition the `Y`-side on a deterministic leakage `leak : T → β → L`. -/
 private noncomputable def condY {α β T L : Type} [Fintype T] [Fintype L]
     (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ) :
@@ -319,69 +379,7 @@ private noncomputable def condY {α β T L : Type} [Fintype T] [Fintype L]
   good := {p | p.1 ∈ S.good ∧
     δ / Fintype.card L ≤ ((((S.PY p.1).map fun y => (leak p.1 y, y)).map Prod.fst) p.2).toReal}
   bad := S.bad + δ
-  hbad := by
-    classical
-    let ν (τ : T) : PMF L := ((S.PY τ).map fun y => (leak τ y, y)).map Prod.fst
-    rw [toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
-    have hpt (τ : T) (ℓ : L) :
-        (if (τ, ℓ) ∈ ({p : T × L | p.1 ∈ S.good ∧ δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ
-          then ((S.μ.bind fun t => (ν t).map (t, ·)) (τ, ℓ)).toReal else 0) ≤
-        (S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
-        (S.μ τ).toReal *
-          (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
-      have happ : ((S.μ.bind fun t => (ν t).map (t, ·)) (τ, ℓ)).toReal =
-          (S.μ τ).toReal * ((ν τ) ℓ).toReal := by
-        rw [bind_map_prodMk_apply, ENNReal.toReal_mul]
-      rw [happ]
-      by_cases hG : τ ∈ S.good
-      · by_cases hL : δ / Fintype.card L ≤ ((ν τ) ℓ).toReal
-        · have hnot : (τ, ℓ) ∉ ({p : T × L | p.1 ∈ S.good ∧
-              δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ := fun h => h ⟨hG, hL⟩
-          have hnotlt : ¬ ((ν τ) ℓ).toReal < δ / Fintype.card L := not_lt.mpr hL
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          simp [hnot, hnotlt, hnotG]
-        · have hmem : (τ, ℓ) ∈ ({p : T × L | p.1 ∈ S.good ∧
-              δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ := fun h => hL h.2
-          have hlt : ((ν τ) ℓ).toReal < δ / Fintype.card L := not_le.mp hL
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          simp [hmem, hlt, hnotG]
-      · have hmem : (τ, ℓ) ∈ ({p : T × L | p.1 ∈ S.good ∧
-            δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ := fun h => hG h.1
-        have hmemG : τ ∈ S.goodᶜ := hG
-        simp only [hmem, hmemG, ↓reduceIte, mul_one]
-        have hnn : 0 ≤ (S.μ τ).toReal *
-            (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
-          split_ifs <;> positivity
-        linarith
-    refine (Finset.sum_le_sum fun τ _ => Finset.sum_le_sum fun ℓ _ => by convert hpt τ ℓ).trans ?_
-    have hsum1 (τ : T) :
-        (∑ ℓ : L, ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
-          (S.μ τ).toReal *
-            (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))) =
-        (if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
-        (S.μ τ).toReal *
-          ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal := by
-      rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum, PMF.sum_toReal, mul_one,
-        ← Finset.mul_sum, toOuterMeasure_apply_toReal]
-      congr 1
-      by_cases h : τ ∈ S.goodᶜ <;> simp [h]
-    calc ∑ τ : T, ∑ ℓ : L,
-            ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
-             (S.μ τ).toReal *
-               (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))
-        = (∑ τ : T, if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
-          (∑ τ : T, (S.μ τ).toReal *
-            ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal) := by
-          simp_rw [hsum1, Finset.sum_add_distrib]
-      _ ≤ (S.μ.toOuterMeasure S.goodᶜ).toReal + ∑ τ : T, (S.μ τ).toReal * δ := by
-          refine add_le_add ?_ (Finset.sum_le_sum fun τ _ => ?_)
-          · rw [toOuterMeasure_apply_toReal]
-            exact Finset.sum_le_sum fun τ _ => by convert le_rfl
-          · exact mul_le_mul_of_nonneg_left (toOuterMeasure_badLeak_le (ν τ) hδ)
-              ENNReal.toReal_nonneg
-      _ ≤ S.bad + δ := by
-          rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-          linarith [S.hbad]
+  hbad := condY_hbad S leak hδ
 
 private theorem condY_joint {α β T L : Type} [Fintype T] [Fintype L]
     (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ) :
@@ -396,14 +394,12 @@ private theorem condY_joint {α β T L : Type} [Fintype T] [Fintype L]
       (S.PX τ).bind fun x =>
         ((J.map Prod.fst).bind fun ℓ => (conditionalSnd J ℓ).map (ℓ, ·)).map
           fun ⟨ℓ, y⟩ => ((τ, ℓ), (x, y)) := by
-    rw [PMF.bind_comm]
-    refine congrArg ((S.PX τ).bind ·) (funext fun x => ?_)
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    pmf_swap
   have hrhs :
       (S.PX τ).bind (fun x => J.map fun ⟨ℓ, y⟩ => ((τ, ℓ), (x, y))) =
       (S.PX τ).bind fun x => (S.PY τ).map fun y => ((τ, leak τ y), (x, y)) := by
-    refine congrArg ((S.PX τ).bind ·) (funext fun x => ?_)
-    simp only [J, PMF.map_comp, Function.comp_def]
+    dsimp only [J]
+    pmf_swap
   calc _ = (J.map Prod.fst).bind fun ℓ =>
           (S.PX τ).bind fun x => (conditionalSnd J ℓ).map fun y => ((τ, ℓ), (x, y)) := by
         simp only [PMF.bind_map, Function.comp_def, J]
@@ -697,16 +693,13 @@ private theorem extractX_dist_le {α β T Seed Obs : Type} {nX m : ℕ}
   let f : T × (β × BitString m) → Obs × BitString m := fun ⟨τ, y, z⟩ => (obsOut τ y, z)
   have hL : (S.joint.map fun ⟨τ, x, y⟩ => (obsOut τ y, ext (projX x) (seed τ y) + shift τ y)) =
       (S.μ.bind fun τ => (P τ).map (τ, ·)).map f := by
-    simp only [joint, P, f, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-    simp only [PMF.map, Function.comp_def]
-    exact PMF.bind_comm (S.PX τ) (S.PY τ) _
+    dsimp only [joint, P, f]
+    pmf_swap
   have hR : ((S.joint.map fun ⟨τ, _, y⟩ => obsOut τ y).bind fun o =>
         (PMF.uniformOfFintype (BitString m)).map fun u => (o, u)) =
       (S.μ.bind fun τ => (Q τ).map (τ, ·)).map f := by
-    simp only [joint, Q, f, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-    rw [PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def]
+    dsimp only [joint, Q, f]
+    pmf_swap
   rw [hL, hR]
   refine (dist_map_le _ _ f).trans ?_
   rw [dist_bind_pair]
@@ -1316,9 +1309,8 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
         B.bind fun b => J.map fun yy => (u, fun j => vanderCB t ℓ hℓ b (yy.2 j) (α' j))) =
       μ.bind Q := by
     conv_lhs => rw [← hrec]
-    rw [PMF.bind_comm]
-    simp only [Q, PMF.bind_bind]
-    exact congrArg (μ.bind ·) (funext fun _ => PMF.bind_comm _ _ _)
+    dsimp only [Q]
+    pmf_swap
   rw [hLHS, hRHS]
   let G : Set Leak := {rest | δ / Fintype.card Leak ≤ (μ rest).toReal}
   have hGc : Gᶜ = {rest | (μ rest).toReal < δ / Fintype.card Leak} := by ext; simp [G, not_le]

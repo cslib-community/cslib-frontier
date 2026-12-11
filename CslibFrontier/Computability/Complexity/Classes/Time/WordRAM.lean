@@ -143,25 +143,14 @@ theorem DTIME_subset_RAMTIME_additive {g : ℕ → ℕ} (hg : PolynomiallyBounde
   rintro A ⟨c₁, c₂, s, hA⟩
   obtain ⟨f, ⟨K, Q, hfin, tm, htm⟩, hfA⟩ := decidableInTimeAndSpace_iff.mp hA
   have := Fintype.ofFinite Q
-  -- The words of the simulator stay below `D (n + 1) ^ e`.
-  have hS : PolynomiallyBounded fun n => simBound K (Fintype.card Q) n (c₁ * g n + c₂) := by
-    unfold simBound
-    fun_prop
-  obtain ⟨D, e, hD⟩ := polynomiallyBounded_iff_le.1 hS
-  refine ⟨(c₁ + c₂) * (stepCost K (Fintype.card Q) + 2) + 2 * K + 13, D + e + 2, by omega,
-    regs K, simProgram tm.tr tm.q₀ (Fintype.equivFin Q), ?_,
+  obtain ⟨c, hc, hsim⟩ := exists_logWidth_simProgram (t := fun n => c₁ * g n + c₂) (by fun_prop)
+    tm (fun a => (htm a).runFrom_of_le le_rfl) 2 fun a => by
+      simp only [encBool_apply, List.length_singleton, logWidth]; nlinarith
+  refine ⟨(c₁ + c₂) * (stepCost K (Fintype.card Q) + 2) + 2 * K + 13, c, hc,
+    regs K, simProgram tm.tr tm.q₀ (Fintype.equivFin Q), fun a w hw _ => ?_,
     inputAdmissible_of_widthIndependent _ _⟩
-  intro a w hw _
-  obtain ⟨hhalt, hout⟩ := (htm a).runFrom_of_le le_rfl
-  have hb : simBound K (Fintype.card Q) (enc a).length (c₁ * g (enc a).length + c₂) < 2 ^ w :=
-    calc _ ≤ D * ((enc a).length + 1) ^ e := hD _
-      _ < 2 ^ logWidth (D + e) (enc a).length := lt_two_pow_logWidth _ _ _
-      _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num)
-        ((logWidth_mono (by omega) le_rfl).trans hw)
-  have hw2 : 2 ≤ w := le_trans (by unfold logWidth; nlinarith) hw
-  obtain ⟨n, hn, hex⟩ := executes_simProgram (fun _ _ _ => rfl) (Fintype.equivFin Q) hhalt hb
-    (by simp only [hout, encBool_apply, List.length_singleton]; omega)
-  rw [hout, encBool_apply, Cslib.BitString.lsbValue_singleton] at hex
+  obtain ⟨n, hn, hex⟩ := hsim a w hw
+  rw [encBool_apply, Cslib.BitString.lsbValue_singleton] at hex
   refine ⟨(f a).toNat, n, hex, hn.trans ?_, Bool.toNat_le _, ?_⟩
   · unfold simTime
     dsimp only

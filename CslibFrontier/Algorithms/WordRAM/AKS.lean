@@ -270,12 +270,14 @@ private theorem congruenceSteps_exec {w s : ℕ} (x : Data 36) {N R L : ℕ} (hn
       (y.regs ans = 1 ↔ N ≤ R ∨ ∀ a, 1 ≤ a → a ≤ Nat.sqrt (Nat.totient R * L) →
         Congruence N R a) := by
   have hNs : N < 2 ^ s := hsN ▸ Nat.lt_size_self N
+  have hFpoly : Fits w (64 * s ^ 10) := fits_poly hs hw le_rfl
+  have hFsq : Fits w (N * N + 2 * N + 2) := fits_sq hs hw hNs
   have h5 : s ^ 5 ≤ s ^ 10 := Nat.pow_le_pow_right (by omega) (by norm_num)
   have h7 : s ^ 7 ≤ s ^ 10 := Nat.pow_le_pow_right (by omega) (by norm_num)
   unfold congruenceSteps
   by_cases hRN : R < N
   swap
-  · wram_exec [hr, hn, hRN, fits_poly hs hw (by omega : 1 ≤ 64 * s ^ 10)]
+  · wram_exec * [hr, hn, hRN]
     wram_simp
     exact ⟨fun _ => Or.inl (by omega), fun _ => trivial⟩
   set Φ := Nat.totient R
@@ -292,25 +294,16 @@ private theorem congruenceSteps_exec {w s : ℕ} (x : Data 36) {N R L : ℕ} (hn
       _ = 2 * s ^ 4 := Nat.sqrt_eq' _
   have h4 : s ^ 4 ≤ s ^ 10 := Nat.pow_le_pow_right (by omega) (by norm_num)
   unfold sqrt congruences
-  wram_exec [hr, hn, hRN, hph, hl, fits_poly hs hw (by omega : Φ * L ≤ 64 * s ^ 10)]
+  wram_exec * [hr, hn, hRN, hph, hl]
   wram_call (NatSqrt.exec (w := w)) renamed (low_injective _)
-    [fits_poly hs hw (by omega : 4 * (Φ * L) + 4 ≤ 64 * s ^ 10)]
     with y₂ ⟨⟨hroot, -, -, -⟩, hout₂⟩
   wram_simp [← hAdef] at hroot
-  have hy₂n : y₂.regs nv = N := by regs_frame
-  have hy₂r : y₂.regs rv = R := by regs_frame
-  wram_exec [hroot, hy₂r, hy₂n, fits_poly hs hw (by omega : R + R ≤ 64 * s ^ 10)]
+  wram_exec * [hroot, show y₂.regs rv = R by regs_frame, show y₂.regs nv = N by regs_frame]
   wram_call (CongruenceLoop.exec (w := w) (a := 0) (b := R) (t := R + R) (r := R) (n := N)
       (A₀ := A))
-    renamed (low_injective _) [fits_poly hs hw (by omega : 0 + R ≤ 64 * s ^ 10),
-      fits_poly hs hw (by omega : R + R ≤ 64 * s ^ 10),
-      fits_poly hs hw (by omega : R + R + R ≤ 64 * s ^ 10),
-      fits_poly hs hw (by omega : 2 * R ≤ 64 * s ^ 10),
-      (fits_sq hs hw hNs).of_le (by omega : N * N + N ≤ N * N + 2 * N + 2),
-      fits_poly hs hw (by omega : A + 1 ≤ 64 * s ^ 10)]
-    with y₄ ⟨⟨hok, hokiff, -⟩, _⟩
+    renamed (low_injective _) with y₄ ⟨⟨hok, hokiff, -⟩, _⟩
   wram_simp at hok hokiff
-  wram_exec
+  wram_exec *
   wram_simp [← hAdef, hok, hokiff]
   refine ⟨?_, Or.inr, fun h => h.resolve_left (by omega)⟩
   have hmul : PolyPow.mulTime R ≤ PolyPow.mulTime (4 * s ^ 5) := by
@@ -347,36 +340,31 @@ private theorem searchSteps_exec {w s : ℕ} (x : Data 36) {N : ℕ} (hn : x.reg
   have h1s : s ≤ s ^ 2 := Nat.le_self_pow two_ne_zero s
   have h2s : s ^ 2 ≤ s ^ 10 := Nat.pow_le_pow_right (by omega) (by norm_num)
   have h5s : s ^ 5 ≤ s ^ 10 := Nat.pow_le_pow_right (by omega) (by norm_num)
-  have hF2 : Fits w 2 := fits_poly hs hw (by omega)
-  have hFN : Fits w N := fits_exp hw (hNs.trans (Nat.pow_lt_pow_right (by norm_num) (by omega)))
+  have hFpoly : Fits w (64 * s ^ 10) := fits_poly hs hw le_rfl
   have hFN1 : Fits w (N + 1) :=
     fits_exp hw (lt_of_le_of_lt hNs (Nat.pow_lt_pow_right (by norm_num) (by omega)))
   obtain ⟨r₀, hr₀2, hr₀s, hr₀ord⟩ := exists_lt_orderOf hN
   rw [hcdef] at hr₀s hr₀ord
   have hr₀s' : r₀ ≤ 4 * s ^ 5 := hr₀s.trans (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hc 5))
   have hgood : OrderSearch.Good N (c * c) r₀ := (lt_orderOf_iff hr₀2).mp (by rwa [← sq])
-  have hFr₀ : Fits w (r₀ * r₀) := fits_poly hs hw (by
-    calc r₀ * r₀ ≤ (4 * s ^ 5) * (4 * s ^ 5) := Nat.mul_le_mul hr₀s' hr₀s'
-      _ = 16 * s ^ 10 := by ring
-      _ ≤ 64 * s ^ 10 := by omega)
+  have hFr₀ : Fits w (r₀ * r₀) := by
+    fits [show r₀ * r₀ ≤ 16 * s ^ 10 by
+      calc r₀ * r₀ ≤ (4 * s ^ 5) * (4 * s ^ 5) := Nat.mul_le_mul hr₀s' hr₀s'
+        _ = 16 * s ^ 10 := by ring]
   unfold searchSteps clog orderSearch gcdTotient
-  wram_exec [hn]
-  wram_call (NatClog.exec (w := w)) renamed (low_injective _)
-    [hcdef, hF2, hFN1, fits_poly hs hw (by omega : c + 1 ≤ 64 * s ^ 10)]
+  wram_exec * [hn]
+  wram_call (NatClog.exec (w := w)) renamed (low_injective _) [hcdef, hFN1]
     with y₂ ⟨⟨hres, -, -, -⟩, hout₂⟩
   wram_simp [hcdef] at hres
-  have hy₂n : y₂.regs nv = N := by regs_frame
-  wram_exec [hres, hy₂n, fits_poly hs hw (by omega : c * c ≤ 64 * s ^ 10)]
+  wram_exec * [hres, show y₂.regs nv = N by regs_frame]
   wram_call (OrderSearch.exec (w := w) (N := N) (L₀ := c * c) (r₀ := r₀)) renamed (low_injective _)
-    [hr₀2, hgood, hFN, hFr₀, fits_poly hs hw (by omega : c * c + 1 ≤ 64 * s ^ 10)]
+    [hr₀2, hgood, hFr₀]
     with y₄ ⟨⟨hR2, hRr₀, hRgood, -, -⟩, hout₄⟩
   obtain ⟨R, hRdef⟩ : ∃ R, y₄.regs osR = R := ⟨_, rfl⟩
   wram_simp [hRdef] at hR2 hRr₀ hRgood
   have hRs : R ≤ 4 * s ^ 5 := hRr₀.trans hr₀s'
-  have hy₄n : y₄.regs nv = N := by regs_frame
-  wram_exec [hRdef, hy₄n]
-  wram_call (GcdTotient.exec (w := w) (N := N) (R := R)) renamed (low_injective _)
-    [hR2, hFN, fits_poly hs hw (by omega : R + 1 ≤ 64 * s ^ 10)]
+  wram_exec * [hRdef, show y₄.regs nv = N by regs_frame]
+  wram_call (GcdTotient.exec (w := w) (N := N) (R := R)) renamed (low_injective _) [hR2]
     with y₆ ⟨⟨hok, hokiff, hphi, -, -⟩, hout₆⟩
   wram_simp at hok hokiff hphi
   have hy₆1 : y₆.regs one = 1 := by regs_frame
@@ -388,14 +376,14 @@ private theorem searchSteps_exec {w s : ℕ} (x : Data 36) {N : ℕ} (hn : x.reg
   have hGT : GcdTotient.time R ≤ GcdTotient.time (4 * s ^ 5) := by
     unfold GcdTotient.time; gcongr
   by_cases h3 : y₆.regs gtOk = 1
-  · wram_exec [h3, hy₆1, hphi]
+  · wram_exec * [h3, hy₆1, hphi]
     wram_call (congruenceSteps_exec (w := w) (s := s) _ (N := N) (R := R) (L := c * c))
       [hsN, hs, hw, hR2, hRs, hcc] with z ⟨hz1, hziff⟩
     wram_simp [hcdef]
     refine ⟨by omega, hz1, ?_⟩
     rw [hziff, hprime, PassesUpTo, numTestsNat, hcdef, sq]
     exact ⟨fun h => ⟨hpp, hokiff.mp h3, h⟩, fun h => h.2.2⟩
-  · wram_exec [h3, hy₆1]
+  · wram_exec * [h3, hy₆1]
     wram_simp [hcdef]
     exact ⟨nofun, fun hp => h3 (hokiff.mpr (passesUpTo_of_prime hp R 0).2.1)⟩
 
@@ -405,18 +393,16 @@ theorem answers {w : ℕ} (N : ℕ) (hw : 8 * (Nat.size N + 1) ≤ w) :
     program.Answers ans w [N] N.Prime (time (Nat.size N)) := by
   set s := Nat.size N with hsN
   have hNs : N < 2 ^ s := Nat.lt_size_self N
-  have h8 : 2 ^ 8 ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have hF1 : Fits w 1 := fits_iff.mpr (by omega)
-  have hF2 : Fits w 2 := fits_iff.mpr (by omega)
+  have hF2 : Fits w 2 := Fits.mono (by decide : 2 < 2 ^ 8) (by omega)
   have hmem : (Data.init [N] : Data 36).mem 1 = N := rfl
   unfold Code.Answers program perfectPower
   by_cases hN : N < 2
-  · wram_exec [hmem, hF1, hF2, hN]
+  · wram_exec * [hmem, hN]
     wram_simp
     exact ⟨by unfold time; omega, nofun, fun hp => absurd hp.two_le (by omega)⟩
   have hN2 : 2 ≤ N := by omega
   have hs : 2 ≤ s := two_le_size hN2
-  wram_exec [hmem, hF1, hF2, hN]
+  wram_exec * [hmem, hN]
   wram_call (PerfectPower.exec (w := w)) renamed (low_injective _)
     [hN2, fits_sq hs hw hNs]
     with y₃ ⟨⟨hflag, -, -⟩, hout₃⟩
@@ -428,10 +414,10 @@ theorem answers {w : ℕ} (N : ℕ) (hw : 8 * (Nat.size N + 1) ≤ w) :
     have hclog : Nat.clog 2 (N + 1) ≤ s := Nat.clog_le_of_le_pow hNs
     unfold PerfectPower.time; gcongr
   by_cases hpp : IsPerfectPower N
-  · wram_exec [hflag.trans (ite_eq_left hpp), hy₃1]
+  · wram_exec * [hflag.trans (ite_eq_left hpp), hy₃1]
     wram_simp
     exact ⟨by unfold time; omega, nofun, fun hp => not_isPerfectPower_of_prime hp hpp⟩
-  · wram_exec [hflag.trans (ite_eq_right hpp), hy₃1]
+  · wram_exec * [hflag.trans (ite_eq_right hpp), hy₃1]
     wram_call (searchSteps_exec y₃ hy₃n hy₃1 hN2 hpp hsN.symm hw) with z ⟨hz1, hziff⟩
     wram_simp
     exact ⟨by unfold time; omega, hz1, hziff⟩

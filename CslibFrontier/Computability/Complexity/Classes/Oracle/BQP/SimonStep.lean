@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Simon
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # One-hot query steps for Simon's oracle language
@@ -111,31 +110,7 @@ theorem computableInPolyTime_simonStepCodes {γ : Type} {enc : γ ↪ List Bool}
     _root_.Turing.MultiTapeTM.ComputableInPolyTime
       (fun c => simonStepCodes (ℓ c) (xsB c) (ysB c) (r c) (j c))
       enc (_root_.Cslib.Encoding.encList encOracleGateCode) := by
-  open _root_.Turing.MultiTapeTM in
-  have hp1 := ComputableInPolyTime.fst enc encUnary
-  have hp2 := ComputableInPolyTime.snd enc encUnary
-  have hload1 := ComputableInPolyTime.mapWithInput
-    (f := fun c i => (false, i, [xsB c + (r c * ℓ c + i)]))
-    (ComputableInPolyTime.range.comp hℓ)
-    (computableInPolyTime_cnotGate hp2
-      (ComputableInPolyTime.unary_add' (hxsB.comp hp1)
-        (ComputableInPolyTime.unary_add'
-          (ComputableInPolyTime.unary_mul' (hr.comp hp1) (hℓ.comp hp1)) hp2)))
-  have hload2 := (computableInPolyTime_notGate (ComputableInPolyTime.unary_add' hℓ hj)).cons'
-    ((computableInPolyTime_notGate (ComputableInPolyTime.unary_mul' (.const 2) hℓ)).cons'
-      (.const []))
-  have hload := ComputableInPolyTime.listAppend' hload1 hload2
-  have hidx := ComputableInPolyTime.unary_add' hysB
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' hr hℓ) hj)
-  have hq := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const 2) hℓ)
-    (.const 1)
-  have hstore := computableInPolyTime_swapStoreCodes hidx hq
-  have hpost := ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.listReverseWithInput hload) hstore
-  exact ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.listAppend' (computableInPolyTime_toOracleGates hload)
-      (.const [OracleGateCode.query]))
-    (computableInPolyTime_toOracleGates hpost)
+  polytime [simonStepCodes]
 
 theorem isClassical_simonStepCodes {W ℓ xsBase ysBase r j : ℕ}
     (hr : r < ℓ + 2) (hj : j < ℓ)

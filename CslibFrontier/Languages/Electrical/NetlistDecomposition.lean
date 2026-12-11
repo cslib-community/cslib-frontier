@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Languages.Electrical.NetlistJoin
 public import CslibFrontier.Languages.Electrical.NetlistText
 public import CslibFrontier.Foundations.Data.List.IsSortedLT
-public import CslibFrontier.Foundations.Data.List.IndexTree
+public import CslibFrontier.Foundations.Data.List.SortBy
 
 /-!
 # Decompositions of a flat netlist into parts, and their checker

@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Order.Filter.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
-import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -223,14 +223,6 @@ private theorem exists_le_log_det_sub {X : Type*} [Fintype X] [Nonempty X] {d : 
     div_mul_cancel₀ _ (by positivity)]
   linarith
 
-/-- Changing the single coordinate `t x` to `b` changes `∑ z, g z (t z)` by
-`g x b - g x (t x)`. -/
-private theorem sum_apply_update_eq_add_sub {X β M : Type*} [Fintype X] [DecidableEq X]
-    [AddCommGroup M] (g : X → β → M) (t : X → β) (x : X) (b : β) :
-    ∑ z, g z (Function.update t x b z) = ∑ z, g z (t z) + (g x b - g x (t x)) := by
-  rw [sum_apply_update_of_mem (mem_univ x) g, sum_erase_eq_sub (mem_univ x)]
-  abel
-
 /-- **Lowering one weight.** Replacing `tₓ` by `tₓ - δ` in `A(t) = ∑ₓ exp(tₓ) uₓ uₓᵀ` multiplies
 `det A(t)` by `1 + (exp(-δ) - 1) qₓ`, where `qₓ = exp(tₓ) uₓᵀ A(t)⁻¹ uₓ` is the leverage of `x`
 (the matrix determinant lemma). -/
@@ -244,7 +236,8 @@ private theorem det_sum_exp_update_sub {X : Type*} [Fintype X] [DecidableEq X] {
       ∑ z, Real.exp (t z) • vecMulVec (U z) (U z) +
         (Real.exp (t x - δ) - Real.exp (t x)) • vecMulVec (U x) (U x) := by
     simpa only [sub_smul] using
-      sum_apply_update_eq_add_sub (fun z s => Real.exp s • vecMulVec (U z) (U z)) t x (t x - δ)
+      sum_apply_update_eq_add_sub_of_mem (mem_univ x)
+        (fun z s => Real.exp s • vecMulVec (U z) (U z)) t (t x - δ)
   rw [hupd, det_add_smul_vecMulVec ht.det_pos.ne'.isUnit, sub_eq_add_neg (t x), Real.exp_add]; ring
 
 /-- **The scalar step of the near-minimizer argument.** With `δ = ε / (1 + r + ε)`, if lowering a
@@ -317,7 +310,7 @@ theorem exists_isotropic_weights {X : Type*} [Fintype X] {d : ℕ} (U : Matrix X
   have hy : 0 < 1 + (Real.exp (-δ) - 1) * q :=
     pos_of_mul_pos_right (by rw [← hdet']; exact (hApd t').det_pos) (hApd t).det_pos.le
   have hsum' : ∑ z, t' z = ∑ z, t z - δ :=
-    (sum_apply_update_eq_add_sub (fun _ s => s) t x (t x - δ)).trans (by ring)
+    (sum_apply_update_eq_add_sub_of_mem (mem_univ x) (fun _ s => s) t (t x - δ)).trans (by ring)
   have hφ' : φ t' = φ t + Real.log (1 + (Real.exp (-δ) - 1) * q) + r * δ := by
     simp only [hφ, hdet', Real.log_mul (hApd t).det_pos.ne' hy.ne', hsum']; ring
   exact le_add_of_neg_sq_lt_log hq0 hr0 hε hy (by linarith [ciInf_le hbdd t'])

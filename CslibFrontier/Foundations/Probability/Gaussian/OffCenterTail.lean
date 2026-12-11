@@ -14,6 +14,7 @@ public import Mathlib.Probability.Moments.SubGaussian
 import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -83,23 +84,12 @@ less than `1` ([MicciancioRegev2007], Lemma 2.10, p. 9). -/
 theorem banaszczykConstant_lt_one {c : ℝ} (hc : 1 / Real.sqrt (2 * Real.pi) < c) :
     c * Real.sqrt (2 * Real.pi * Real.exp 1) * Real.exp (-Real.pi * c ^ 2) < 1 := by
   have h2pi : 0 < 2 * Real.pi := by positivity
+  have hcpos : 0 < c := lt_trans (by positivity) hc
   -- With `u = 2πc² > 1`, the square of the constant is `u * exp (1 - u) < 1`.
-  have hu : 1 < 2 * Real.pi * c ^ 2 := by
-    rw [div_lt_iff₀ (Real.sqrt_pos.mpr h2pi)] at hc
-    have hsq := pow_lt_pow_left₀ hc zero_le_one two_ne_zero
-    rw [one_pow, mul_pow, Real.sq_sqrt h2pi.le] at hsq
-    linarith
-  have hexp := Real.add_one_lt_exp (sub_ne_zero.mpr hu.ne')
-  have key : Real.exp 1 * Real.exp ((2 : ℕ) * (-Real.pi * c ^ 2)) *
-      Real.exp (2 * Real.pi * c ^ 2 - 1) = 1 := by
-    rw [← Real.exp_add, ← Real.exp_add, ← Real.exp_zero]
-    congr 1
-    push_cast
-    ring
-  refine lt_of_pow_lt_pow_left₀ 2 zero_le_one ?_
-  rw [one_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), ← Real.exp_natCast_mul]
-  linarith [mul_lt_mul_of_pos_left hexp
-    (mul_pos (Real.exp_pos 1) (Real.exp_pos ((2 : ℕ) * (-Real.pi * c ^ 2))))]
+  have hu : 1 < 2 * Real.pi * c ^ 2 := by real_log [hc]
+  have hexp : 2 * Real.pi * c ^ 2 < Real.exp (2 * Real.pi * c ^ 2 - 1) := by
+    linarith [Real.add_one_lt_exp (sub_ne_zero.mpr hu.ne')]
+  real_log [hexp]
 
 private theorem one_div_sqrt_two_pi_lt_one : 1 / Real.sqrt (2 * Real.pi) < 1 := by
   rw [div_lt_one (Real.sqrt_pos.mpr (by positivity))]
@@ -110,25 +100,8 @@ private theorem banaszczykConstant_one_lt_quarter :
   have hpi_gt : (3 : ℝ) < Real.pi := Real.pi_gt_three
   have hpi_lt : Real.pi < 3.15 := Real.pi_lt_d2
   have he_gt : (2.7 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  have he5 : (2.7 : ℝ) ^ 5 < Real.exp 5 := by
-    have hp := pow_lt_pow_left₀ he_gt (by norm_num : (0 : ℝ) ≤ 2.7) (by decide : 5 ≠ 0)
-    rwa [← Real.exp_natCast_mul, show ((5 : ℕ) : ℝ) * 1 = 5 by norm_num] at hp
-  have he_exp : 32 * Real.pi < Real.exp (2 * Real.pi - 1) := by
-    have h5 : Real.exp 5 < Real.exp (2 * Real.pi - 1) := Real.exp_lt_exp.mpr (by linarith)
-    have hnum : (32 : ℝ) * 3.15 < (2.7 : ℝ) ^ 5 := by norm_num
-    linarith
-  have hsq :
-      (1 * Real.sqrt (2 * Real.pi * Real.exp 1) * Real.exp (-Real.pi * 1 ^ 2)) ^ 2 <
-        (1 / 4 : ℝ) ^ 2 := by
-    rw [one_mul, mul_pow, Real.sq_sqrt (by positivity), ← Real.exp_natCast_mul]
-    have hcomb :
-        2 * Real.pi * Real.exp 1 * Real.exp ((2 : ℕ) * (-Real.pi * 1 ^ 2)) =
-          2 * Real.pi / Real.exp (2 * Real.pi - 1) := by
-      rw [mul_assoc, ← Real.exp_add, show 1 + ((2 : ℕ) : ℝ) * (-Real.pi * 1 ^ 2) =
-        -(2 * Real.pi - 1) by push_cast; ring, Real.exp_neg, ← div_eq_mul_inv]
-    rw [hcomb, div_lt_iff₀ (Real.exp_pos _)]
-    nlinarith
-  exact lt_of_pow_lt_pow_left₀ 2 (by norm_num) hsq
+  have hnum : (32 : ℝ) * 3.15 < (2.7 : ℝ) ^ 5 := by norm_num
+  real_log [hpi_lt, he_gt, hnum]
 
 end Constants
 
@@ -224,10 +197,7 @@ theorem tsum_gaussianWeight_norm_sub_gt_lt
       simp only [κ, R, t, mul_pow, Real.sq_sqrt h2pi.le, Real.sq_sqrt (Nat.cast_nonneg _)]
       field_simp
       ring
-    have hts : t / s = c * Real.sqrt (2 * Real.pi) := by dsimp only [t]; field_simp
-    rw [hexp_arg, Real.exp_natCast_mul, ← mul_pow, hts, sub_eq_add_neg, Real.exp_add, Real.exp_half,
-      Real.sqrt_mul h2pi.le, neg_mul]
-    ring
+    rw [hexp_arg]; real_log [t]
   calc
     (∑' z : S, gaussianWeight s ((z : E) - v)) <
         Real.exp (-κ * R ^ 2) * (∑' z : S, gaussianWeight t ((z : E) - v)) := hlt

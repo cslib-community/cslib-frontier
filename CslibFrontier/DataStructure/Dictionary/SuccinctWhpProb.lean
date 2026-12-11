@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabu
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
@@ -353,11 +354,9 @@ theorem GoodSeedOnWindow.goodSeedOnState_of_mem {c U n_max : ℕ} {ops : List (D
 theorem log_le_scaleWhp (n_max : ℕ) :
     Nat.log 2 n_max ≤ slabScale n_max := by
   unfold slabScale Dynamic.logLogFactor
-  calc Nat.log 2 n_max
-      ≤ Nat.log 2 (max n_max 4) := Nat.log_mono_right (le_max_left n_max 4)
-    _ ≤ Nat.clog 2 (max n_max 4) := Nat.log_le_clog 2 _
-    _ ≤ 2 ^ Nat.clog 2 (Nat.clog 2 (max n_max 4)) :=
-        Nat.le_pow_clog Nat.one_lt_two _
+  have : n_max ≤ max n_max 4 := le_max_left n_max 4
+  have : Nat.clog 2 (max n_max 4) ≤ 2 ^ Nat.clog 2 (Nat.clog 2 (max n_max 4)) := by nat_log
+  nat_log
 
 /-- When `whpThreshold c ≤ n_max`, `6553600 ≤ slabScale n_max` and
 `cEff c + 4 ≤ slabScale n_max`. -/
@@ -423,14 +422,7 @@ private theorem mul_inv_two_pow_le_sixteenth_inv_pow {K D a b n_max c : ℕ}
   rw [← div_eq_mul_inv, ENNReal.div_le_iff_le_mul (Or.inl h2D_ne) (Or.inl h2D_top),
     mul_comm _ ((2 : ℝ≥0∞) ^ D), ← div_eq_mul_inv,
     ENNReal.le_div_iff_mul_le (Or.inl h16n_ne) (Or.inl h16n_top)]
-  have hnat : K * (16 * n_max ^ c) ≤ 2 ^ D := by
-    calc K * (16 * n_max ^ c)
-        ≤ 2 ^ a * (2 ^ 4 * (2 ^ b) ^ c) := by
-          gcongr
-          norm_num
-      _ = 2 ^ (a + (4 + b * c)) := by
-          rw [← Nat.pow_mul, ← Nat.pow_add, ← Nat.pow_add]
-      _ ≤ 2 ^ D := Nat.pow_le_pow_right (by decide) (by omega)
+  have hnat : K * (16 * n_max ^ c) ≤ 2 ^ D := by nat_log
   exact_mod_cast hnat
 
 /-- A union bound over at most `8 * n_max ^ 2` events of probability `2 ^ (-3 * sMaxWhp c n_max)`
@@ -439,16 +431,8 @@ theorem mul_inv_two_pow_sMaxWhp_le {c n_max K : ℕ} (hth : whpThreshold c ≤ n
     (hK : K ≤ 8 * n_max ^ 2) :
     (K : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ ≤
       (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
-  have hn_pow : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) :=
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-  have hK_pow : K ≤ 2 ^ (2 * Nat.log 2 n_max + 5) :=
-    hK.trans (by
-      calc 8 * n_max ^ 2 ≤ 2 ^ 3 * (2 ^ (Nat.log 2 n_max + 1)) ^ 2 := by
-            gcongr
-            norm_num
-        _ = 2 ^ (2 * Nat.log 2 n_max + 5) := by
-            rw [← Nat.pow_mul, ← Nat.pow_add]
-            ring_nf)
+  have hn_pow : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) := by nat_log
+  have hK_pow : K ≤ 2 ^ (2 * Nat.log 2 n_max + 5) := by nat_log
   refine mul_inv_two_pow_le_sixteenth_inv_pow (a := 2 * Nat.log 2 n_max + 5)
     ((whpThreshold_pos c).trans_le hth) hK_pow hn_pow ?_
   have hm_big : 6553600 ≤ Nat.log 2 n_max := (le_bMinWhp c).trans (bMinWhp_le_log hth)
@@ -496,14 +480,7 @@ theorem toOuterMeasure_seed_le_of_goodTop {c U n_max M_out : ℕ}
   refine (toOuterMeasure_not_goodTop_le (R := rRedWhp c n_max) (M_out := M_out)
     (w0Whp_pos U) (le_two_pow_w0Whp U) hq1 rfl (two_mul_doubleTabCodeBound_le_pow_q_sub_one hth)
     W).trans (add_le_add ?_ ?_) <;> rw [div_eq_mul_inv]
-  · have hW_pow : #W ≤ 2 ^ (Nat.log 2 n_max + 4) := by
-      calc #W ≤ 8 * n_max := hW
-        _ ≤ 2 ^ 3 * 2 ^ (Nat.log 2 n_max + 1) := by
-            gcongr
-            norm_num
-        _ = 2 ^ (Nat.log 2 n_max + 4) := by
-            rw [← Nat.pow_add]
-            ring_nf
+  · have hW_pow : #W ≤ 2 ^ (Nat.log 2 n_max + 4) := by nat_log
     refine mul_inv_two_pow_le_sixteenth_inv_pow (a := 2 * Nat.log 2 n_max + 8) hn_pos
       ((Nat.mul_le_mul hW_pow ((Nat.sub_le _ _).trans hW_pow)).trans_eq (by
         rw [← pow_add]

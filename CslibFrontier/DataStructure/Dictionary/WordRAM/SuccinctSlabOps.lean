@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -1045,13 +1046,8 @@ theorem popBackSlotProg_execution {U V w n_max h_space base b : ℕ}
       StateTransitionSpec.clientState_bind, clientState_readGMProg, hr,
       StateTransitionSpec.clientState_bind, clientState_readGMProg, hq]
     by_cases hr0 : r = 0 <;> by_cases hq0 : 0 < q <;> simp [hr0, hq0] <;> rfl
-  · simp only [← PFunctor.FreeM.bind_eq_bind]
-    rw [memoryCost_bind, memoryCost_removeLastTailItemProg, hs1,
-      memoryCost_bind, memoryCost_readGMProg, clientState_readGMProg, hr,
-      memoryCost_bind, memoryCost_readGMProg, clientState_readGMProg, hq]
-    by_cases hr0 : r = 0 <;> by_cases hq0 : 0 < q
-    all_goals simp [hr0, hq0, memoryCost_pure]
-    omega
+  · prog_cost [memoryCost_removeLastTailItemProg, hs1, memoryCost_readGMProg,
+      clientState_readGMProg, hr, hq]
 
 -- Both layouts see the same tail-removal metadata. The count decreases by
 -- one whether or not the new tail is empty and a full slab must be demoted.
