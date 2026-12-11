@@ -85,7 +85,7 @@ private theorem eval_exec_fcoin_composedDummySim {NQ NR : Type}
     (κ : ℕ) (z : List Bool) :
     (exec fcoin.toProtocol (coinTossComposedDummySim S_com) C Z κ z).eval =
       (exec (compose coinTossHybrid fcom.toProtocol) (hybridSim S_com) C Z κ z).eval := by
-  rw [coinTossComposedDummySim, ← exec_compSim]
+  rw [coinTossComposedDummySim, exec_compSim]
   exact (eval_exec_coinToss_eq C (absorbAdversary C (hybridSim S_com) Z) κ z).symm.trans
     (congrArg ProbComp.eval (exec_eq_exec_dummy coinTossProtocol (hybridSim S_com) C Z κ z).symm)
 
