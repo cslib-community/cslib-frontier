@@ -633,8 +633,7 @@ private theorem perturbedStep_apply_toReal (G : CournotOligopoly) (inertia : ℝ
 theorem perturbedChain_pos (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 < inertia)
     (h1 : inertia < 1) {ε : ℝ} (hε : ε ∈ Set.Ioo 0 1) (s s' : G.State) :
     0 < G.perturbedChain inertia h0 h1 ε s s' := by
-  rw [← ENNReal.toReal_pos_iff]
-  refine ⟨?_, PMF.apply_ne_top _ _⟩
+  refine (ENNReal.toReal_pos_iff.mp ?_).1
   change 0 < (piFintype (G.perturbedStep inertia h0 h1 ε s) s').toReal
   rw [piFintype_apply, ENNReal.toReal_prod]
   refine Finset.prod_pos fun i _ => ?_
