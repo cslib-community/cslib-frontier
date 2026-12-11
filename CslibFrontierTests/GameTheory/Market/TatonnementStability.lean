@@ -65,7 +65,8 @@ theorem twoGoodZ_fixedPt_and_equilibrium :
   have hp_mem : (![1 / 2, 1 / 2] : Fin 2 → ℝ) ∈ priceSimplex (Fin 2) := by
     refine ⟨fun g => ?_, ?_⟩
     · fin_cases g <;> norm_num
-    · rw [Fin.sum_univ_two]; norm_num
+    · rw [Fin.sum_univ_two]
+      norm_num
   have hnonpos : ∀ g : Fin 2, twoGoodZ ![1 / 2, 1 / 2] g ≤ 0 := fun g => by
     fin_cases g <;> simp [twoGoodZ]
   have hfix : Function.IsFixedPt (gndPriceMap twoGoodZ) ![1 / 2, 1 / 2] :=
@@ -88,7 +89,8 @@ theorem twoGoodZ_off_eq_step :
   have hp_mem : (![1 / 3, 2 / 3] : Fin 2 → ℝ) ∈ priceSimplex (Fin 2) := by
     refine ⟨fun g => ?_, ?_⟩
     · fin_cases g <;> norm_num
-    · rw [Fin.sum_univ_two]; norm_num
+    · rw [Fin.sum_univ_two]
+      norm_num
   have hnot : ¬ Function.IsFixedPt (gndPriceMap twoGoodZ) ![1 / 3, 2 / 3] := by
     intro hfix
     have hle := (isFixedPt_gndPriceMap_iff (le_of_eq (twoGoodZ_walras _))).1 hfix 0

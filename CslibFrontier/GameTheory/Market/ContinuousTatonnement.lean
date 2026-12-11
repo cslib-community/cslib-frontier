@@ -10,14 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 public import CslibFrontier.GameTheory.Market.EllipsoidWGS
+public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 import CslibFrontier.GameTheory.Market.Existence
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pi
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.Deriv.Slope
+import Mathlib.Analysis.Calculus.FDeriv.Pi
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
@@ -95,23 +96,43 @@ theorem isOpen_posOrthant [Finite G] : IsOpen (posOrthant G) := by
   rw [h]
   exact isOpen_iInter_of_finite fun g => isOpen_Ioi.preimage (continuous_apply g)
 
+private lemma hasDerivAtFilter_pi [Finite G] {p : ℝ → G → ℝ} {v : G → ℝ}
+    {L : Filter (ℝ × ℝ)} :
+    HasDerivAtFilter p v L ↔ ∀ g : G, HasDerivAtFilter (fun τ => p τ g) (v g) L := by
+  have heq : ∀ g : G, (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : G => ℝ) g).comp
+      (ContinuousLinearMap.toSpanSingleton ℝ v) =
+      ContinuousLinearMap.toSpanSingleton ℝ (v g) := fun g => by
+    ext c
+    simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.proj_apply,
+      ContinuousLinearMap.toSpanSingleton_apply, Pi.smul_apply]
+  simp only [HasDerivAtFilter, hasFDerivAtFilter_pi', heq]
+
+theorem hasDerivAt_pi [Finite G] {p : ℝ → G → ℝ} {v : G → ℝ} {t : ℝ} :
+    HasDerivAt p v t ↔ ∀ g : G, HasDerivAt (fun τ => p τ g) (v g) t :=
+  hasDerivAtFilter_pi
+
+theorem hasDerivWithinAt_pi [Finite G] {p : ℝ → G → ℝ} {v : G → ℝ} {s : Set ℝ} {t : ℝ} :
+    HasDerivWithinAt p v s t ↔ ∀ g : G, HasDerivWithinAt (fun τ => p τ g) (v g) s t :=
+  hasDerivAtFilter_pi
+
 /-- Unit-speed continuous tâtonnement `IsContinuousTatonnementOn Z (fun _ z => z) s p` is
 equivalent to `HasDerivAt p (Z (p t)) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_unit_iff {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
+theorem isContinuousTatonnementOn_unit_iff [Finite G] {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
     {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun _ z => z) s p ↔ ∀ t ∈ s, HasDerivAt p (Z (p t)) t :=
   forall₂_congr fun _ _ => hasDerivAt_pi.symm
 
 /-- Weighted continuous tâtonnement `IsContinuousTatonnementOn Z (fun g z => α g * z) s p` is
 equivalent to `HasDerivAt p (fun g => α g * Z (p t) g) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_iff_hasDerivAt_smul {Z : (G → ℝ) → G → ℝ} {α : G → ℝ}
-    {s : Set ℝ} {p : ℝ → G → ℝ} :
+theorem isContinuousTatonnementOn_iff_hasDerivAt_smul [Finite G] {Z : (G → ℝ) → G → ℝ}
+    {α : G → ℝ} {s : Set ℝ} {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun g z => α g * z) s p ↔
       ∀ t ∈ s, HasDerivAt p (fun g => α g * Z (p t) g) t :=
   forall₂_congr fun _ _ => hasDerivAt_pi.symm
 
-theorem IsContinuousTatonnementOn.isIntegralCurveOn {Z : (G → ℝ) → G → ℝ} {α : G → ℝ}
-    {s : Set ℝ} {p : ℝ → G → ℝ} (hode : IsContinuousTatonnementOn Z (fun g z => α g * z) s p) :
+theorem IsContinuousTatonnementOn.isIntegralCurveOn [Finite G] {Z : (G → ℝ) → G → ℝ}
+    {α : G → ℝ} {s : Set ℝ} {p : ℝ → G → ℝ}
+    (hode : IsContinuousTatonnementOn Z (fun g z => α g * z) s p) :
     IsIntegralCurveOn p (fun _ q g => α g * Z q g) s := fun t ht =>
   (hasDerivAt_pi.2 (hode t ht)).hasDerivWithinAt
 
@@ -123,7 +144,8 @@ theorem isWalrasianEquilibrium_iff_const_isContinuousTatonnementOn [Fintype G]
     {p₀ : G → ℝ} (hp₀ : p₀ ∈ posOrthant G) :
     IsWalrasianEquilibrium Z p₀ ↔
       IsContinuousTatonnementOn Z (fun g z => α g * z) univ (fun _ => p₀) := by
-  rw [hW.isWalrasianEquilibrium_iff_eq_zero, and_iff_right hp₀]
+  have hp₀' : ∀ g, 0 < p₀ g := hp₀
+  rw [hW.isWalrasianEquilibrium_iff_eq_zero, and_iff_right hp₀']
   constructor
   · intro hz t _ g
     rw [hz, Pi.zero_apply, mul_zero]
@@ -149,11 +171,11 @@ theorem tatonnementLyapunov_zero_eq_const {Z : (G → ℝ) → G → ℝ} {α : 
   have hd : ∀ s ∈ Icc 0 t, HasDerivAt (fun τ => tatonnementLyapunov α 0 (p τ)) 0 s :=
     fun s hs => by
       simpa only [expenditure_zero_left, neg_zero] using
-        hasDerivAt_tatonnementLyapunov hode hα hW hs.1 (hp s hs.1)
+        hasDerivAt_tatonnementLyapunov (pHat := 0) hode hα hW hs.1 (hp s hs.1)
   have hconst := constant_of_has_deriv_right_zero
     (fun s hs => (hd s hs).continuousAt.continuousWithinAt)
     (fun s hs => (hd s (Ico_subset_Icc_self hs)).hasDerivWithinAt) t ⟨ht, le_rfl⟩
-  simp only [tatonnementLyapunov_eq, sub_zero] at hconst
+  simp only [tatonnementLyapunov_eq, Pi.zero_apply, sub_zero] at hconst
   linarith
 
 /-- At unit adjustment speed, Walras's law conserves the Euclidean norm squared
@@ -166,6 +188,7 @@ theorem sum_sq_eq_of_isContinuousTatonnementOn {Z : (G → ℝ) → G → ℝ} {
     (fun s hs g => by simpa only [one_mul] using hode s hs g) hp ht
   simpa only [div_one] using h
 
+omit [Fintype G] in
 /-- **Radial scaling invariance** from degree-`0` homogeneity: if `p` solves continuous
 tâtonnement on `s` in `posOrthant G`, then for any `c > 0`, `t ↦ c • p (t / c)` solves
 continuous tâtonnement on `{t | t / c ∈ s}`. -/
@@ -205,7 +228,7 @@ theorem locallyLipschitzOn_smul_speed {Z : (G → ℝ) → G → ℝ} (α : G �
   refine ⟨M * K, s, hs, LipschitzOnWith.of_dist_le_mul fun x hx y hy => ?_⟩
   refine (dist_pi_le_iff (by positivity)).2 fun g => ?_
   have hMg : ‖α g‖ ≤ (M : ℝ) := by
-    simpa only [← coe_nnnorm, NNReal.coe_le_coe] using
+    simpa only [← coe_nnNorm, NNReal.coe_le_coe] using
       Finset.le_sup (f := fun k : G => ‖α k‖₊) (mem_univ g)
   have hdist : dist (Z x g) (Z y g) ≤ (K : ℝ) * dist x y :=
     (dist_le_pi_dist (Z x) (Z y) g).trans (hlip.dist_le_mul x hx y hy)
@@ -214,7 +237,9 @@ theorem locallyLipschitzOn_smul_speed {Z : (G → ℝ) → G → ℝ} (α : G �
           rw [Real.dist_eq, ← mul_sub, abs_mul, Real.norm_eq_abs, Real.dist_eq]
     _ ≤ (M : ℝ) * ((K : ℝ) * dist x y) :=
           mul_le_mul hMg hdist dist_nonneg (by positivity)
-    _ = ((M * K : ℝ≥0) : ℝ) * dist x y := by push_cast; ring
+    _ = ((M * K : ℝ≥0) : ℝ) * dist x y := by
+          push_cast
+          ring
 
 /-- **Local Picard–Lindelöf existence** for continuous tâtonnement starting at any
 `p₀ ∈ posOrthant G`. -/
@@ -257,7 +282,9 @@ theorem eq_const_of_isContinuousTatonnementOn_isWalrasianEquilibrium {Z : (G →
   have hconst : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici t₀) (fun _ => p t₀) :=
     fun t _ g => by
       have hz : Z (p t₀) = 0 := hW.eq_zero_of_isWalrasianEquilibrium heq
-      rw [hz, Pi.zero_apply, mul_zero]
+      rw [hz, Pi.zero_apply]
+      dsimp only
+      rw [mul_zero]
       exact hasDerivAt_const (x := t) (c := p t₀ g)
   have hsub : Ici t₀ ⊆ Ici 0 := Ici_subset_Ici.2 ht₀
   exact fun t ht => IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
@@ -282,7 +309,7 @@ theorem forall_le_of_isIntegralCurveOn_barrier {Z : (G → ℝ) → G → ℝ} {
     (hcont.preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici) inter_subset_left
   obtain ⟨s, hs_mem, hs_max⟩ := hS_comp.exists_isGreatest ⟨a, ⟨le_rfl, ht.1⟩, hpa g⟩
   have hst : s < t := lt_of_le_of_ne hs_mem.1.2 fun h => by
-    subst h
+    rw [h] at hs_mem
     have h1 : δ ≤ p t g := hs_mem.2
     linarith
   have hlt_after : ∀ u ∈ Ioc s t, p u g < δ := fun u hu => by
@@ -299,18 +326,22 @@ theorem forall_le_of_isIntegralCurveOn_barrier {Z : (G → ℝ) → G → ℝ} {
       mem_of_superset hIoc_nhd fun u hu => ⟨hs_mem.1.1.trans hu.1.le, hu.2.trans ht.2⟩
     have hev : ∀ᶠ u in 𝓝[>] s, δ < p u g :=
       (hcont_s.mono_of_mem_nhdsWithin hIcc_nhd).tendsto (Ioi_mem_nhds hgt)
-    obtain ⟨u, hu_lt, hu_gt⟩ := (hev.and hIoc_nhd).exists
-    exact absurd hu_gt (hlt_after u hu_lt).not_gt
+    obtain ⟨u, hu_gt, hu_mem⟩ := (hev.and hIoc_nhd).exists
+    exact absurd hu_gt (hlt_after u hu_mem).not_gt
   have hderiv : HasDerivWithinAt (fun τ => p τ g) (α g * Z (p s) g) (Ici s) s := by
     have hd_g := (hasDerivWithinAt_pi.1 (hode s ⟨hs_mem.1.1, hs_mem.1.2.trans ht.2⟩)) g
     exact hd_g.mono_of_mem_nhdsWithin
       (Icc_mem_nhdsGE_of_mem ⟨hs_mem.1.1, hst.trans_le ht.2⟩)
   have hslope := hasDerivWithinAt_iff_tendsto_slope.1 hderiv
-  have hdiff_set : Ici s \ {s} = Ioi s := by ext u; simp [lt_iff_le_and_ne, ne_comm]
+  have hdiff_set : Ici s \ {s} = Ioi s := by
+    ext u
+    simp [lt_iff_le_and_ne]
   rw [hdiff_set] at hslope
   have hpos : 0 < α g * Z (p s) g :=
     mul_pos (hα g) (hbarr s ⟨hs_mem.1.1, hs_mem.1.2.trans ht.2⟩ g hps_eq)
-  obtain ⟨u, hu_slope, hu_mem⟩ := ((hslope (Ioi_mem_nhds hpos)).and hIoc_nhd).exists
+  have hslope_ev : ∀ᶠ u in 𝓝[>] s, 0 < slope (fun τ => p τ g) s u :=
+    hslope.eventually (Ioi_mem_nhds hpos)
+  obtain ⟨u, hu_slope, hu_mem⟩ := (hslope_ev.and hIoc_nhd).exists
   have hus : 0 < u - s := sub_pos.2 hu_mem.1
   have hlt_u : p u g < δ := hlt_after u hu_mem
   have hslope_eq : slope (fun τ => p τ g) s u = (u - s)⁻¹ * (p u g - p s g) := by
@@ -339,9 +370,10 @@ private lemma tatonnementLyapunov_zero_const_on_Icc {Z : (G → ℝ) → G → �
         rw [expenditure_eq_sum] at hwt
         calc (1 / 2 : ℝ) * ∑ g : G, 2 * (γ t g * Z (γ t) g)
             = ∑ g : G, γ t g * Z (γ t) g := by
-                rw [mul_sum]; exact sum_congr rfl fun g _ => by ring
+                rw [mul_sum]
+                exact sum_congr rfl fun g _ => by ring
           _ = 0 := hwt
-      simpa only [tatonnementLyapunov_eq, h0] using hsum
+      simpa only [tatonnementLyapunov_eq, Pi.zero_apply, h0] using hsum
   have hcont : ContinuousOn (fun τ => tatonnementLyapunov α 0 (γ τ)) (Icc a b) := by
     simp_rw [tatonnementLyapunov_eq]
     exact continuousOn_const.mul (continuousOn_finsetSum Finset.univ fun g _ =>
@@ -349,7 +381,7 @@ private lemma tatonnementLyapunov_zero_const_on_Icc {Z : (G → ℝ) → G → �
         continuousOn_const).pow 2).div_const (α g))
   intro t ht
   have hconst := constant_of_has_deriv_right_zero hcont hd t ht
-  simp only [tatonnementLyapunov_eq, sub_zero] at hconst
+  simp only [tatonnementLyapunov_eq, Pi.zero_apply, sub_zero] at hconst
   linarith
 
 private lemma invariant_sphere_box_of_barrier {Z : (G → ℝ) → G → ℝ} {α : G → ℝ}
@@ -397,7 +429,8 @@ theorem existsUnique_isContinuousTatonnementOn_Ici_of_barrier [Nonempty G]
     Icc (fun _ => δ) (fun g => Real.sqrt (α g * C₀)) ∩ (fun q => ∑ g : G, q g ^ 2 / α g) ⁻¹' {C₀}
   have hK_comp : IsCompact K := by
     have hcont_sum : Continuous fun q : G → ℝ => ∑ g : G, q g ^ 2 / α g :=
-      continuous_finsetSum Finset.univ fun g _ => ((continuous_apply g).pow 2).div_const (α g)
+      continuous_finsetSum Finset.univ fun g _ =>
+        ((continuous_apply g : Continuous fun q : G → ℝ => q g).pow 2).div_const (α g)
     exact isCompact_Icc.of_isClosed_subset
       (isClosed_Icc.inter (isClosed_singleton.preimage hcont_sum)) inter_subset_left
   have hKU : K ⊆ posOrthant G := fun q hq g => lt_of_lt_of_le hδ (hq.1.1 g)
@@ -432,7 +465,7 @@ theorem hasDerivAt_sum_sq_sub_of_isContinuousTatonnementOn {Z : (G → ℝ) → 
     (hW : SatisfiesWalrasLaw Z) {t : ℝ} (ht : t ∈ s) (hp : p t ∈ posOrthant G) :
     HasDerivAt (fun τ => ∑ g : G, (p τ g - pHat g) ^ 2)
       (-2 * expenditure pHat (Z (p t))) t := by
-  have h1 := (hasDerivAt_tatonnementLyapunov
+  have h1 := (hasDerivAt_tatonnementLyapunov (pHat := pHat)
     (fun τ hτ g => by simpa only [one_mul] using hode τ hτ g)
     (fun _ => one_pos) hW ht hp).const_mul 2
   have heq : (fun τ => 2 * tatonnementLyapunov (fun _ => 1) pHat (p τ)) =
@@ -476,7 +509,7 @@ private lemma tatonnementLyapunov_strictAnti_on_Icc_of_isIntegralCurveOn
     rw [(hasDerivAt_tatonnementLyapunov hode_Ioo hα hW hs (hγU s (Ioo_subset_Icc_self hs))).deriv]
     linarith [hWGS.expenditure_pos_of_not_isWalrasianEquilibrium hH hW heq
       (hγU s (Ioo_subset_Icc_self hs)) (hnot s hs)]
-  exact hanti ⟨hε.le, le_rfl⟩ ⟨le_rfl, hε.le⟩ hε
+  exact hanti ⟨le_rfl, hε.le⟩ ⟨hε.le, le_rfl⟩ hε
 
 private lemma tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < α g)
     {ε : ℝ} (hε : 0 < ε) :
@@ -500,19 +533,26 @@ private lemma tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < 
       linarith
     have hαg_le : α g ≤ α_max := Finset.le_sup' α (mem_univ g)
     have hsq_lt : (q g - e g) ^ 2 < ε ^ 2 := by
-      have hdiv : (q g - e g) ^ 2 / α g < ε ^ 2 / α_max := by linarith
+      have hdiv : (q g - e g) ^ 2 / α g < ε ^ 2 / α_max := by
+        calc (q g - e g) ^ 2 / α g ≤ 2 * tatonnementLyapunov α e q := hterm
+          _ < 2 * (ε ^ 2 / (2 * α_max)) := by linarith
+          _ = ε ^ 2 / α_max := by ring
       calc (q g - e g) ^ 2 = α g * ((q g - e g) ^ 2 / α g) :=
             (mul_div_cancel₀ _ (hα g).ne').symm
         _ < α g * (ε ^ 2 / α_max) := mul_lt_mul_of_pos_left hdiv (hα g)
         _ ≤ α_max * (ε ^ 2 / α_max) := mul_le_mul_of_nonneg_right hαg_le (by positivity)
         _ = ε ^ 2 := mul_div_cancel₀ _ hα_max.ne'
-    exact abs_lt_of_sq_lt_sq' hsq_lt hε.le
+    exact abs_lt.2 (abs_lt_of_sq_lt_sq' hsq_lt hε.le)
 
 private lemma continuous_tatonnementLyapunov (α pHat : G → ℝ) :
     Continuous (tatonnementLyapunov α pHat) := by
-  simp_rw [tatonnementLyapunov_eq]
+  have heq : tatonnementLyapunov α pHat =
+      fun q => (1 / 2 : ℝ) * ∑ g : G, (q g - pHat g) ^ 2 / α g :=
+    funext fun q => tatonnementLyapunov_eq α pHat q
+  rw [heq]
   exact continuous_const.mul (continuous_finsetSum Finset.univ fun g _ =>
-    (((continuous_apply g).sub continuous_const).pow 2).div_const (α g))
+    (((continuous_apply g : Continuous fun q : G → ℝ => q g).sub
+      continuous_const).pow 2).div_const (α g))
 
 private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ} {α pHat : G → ℝ}
     (hLip : LocallyLipschitzOn (posOrthant G) Z) (hH : IsHomogeneousDegZero Z)
@@ -539,7 +579,8 @@ private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ
     have hL1 : (L_v : ℝ) / ((L_v : ℝ) + 1) < 1 :=
       (div_lt_one (by positivity : (0 : ℝ) < (L_v : ℝ) + 1)).2 (by linarith)
     calc (L_v : ℝ) * (ε - 0) ≤ (L_v : ℝ) * ((r / 2) / ((L_v : ℝ) + 1)) := by
-          rw [sub_zero]; exact mul_le_mul_of_nonneg_left hε.2 L_v.coe_nonneg
+          rw [sub_zero]
+          exact mul_le_mul_of_nonneg_left hε.2 L_v.coe_nonneg
       _ = ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 2) := by ring
       _ < 1 * (r / 2) := mul_lt_mul_of_pos_right hL1 (half_pos hr)
       _ < r - 0 := by linarith
@@ -547,8 +588,9 @@ private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ
     (by simpa only [hγ0] using mem_closedBall_self le_rfl)
     (fun q hq => hnorm q (closedBall_subset_closedBall (min_le_right _ _) hq)) hLε
   have hnot : ∀ s ∈ Ioo 0 ε, ¬ IsWalrasianEquilibrium Z (γ s) := fun s hs heqs =>
-    hball_ne ((hγball s (Ioo_subset_Icc_self hs)).trans_le (min_le_left _ _) |>.trans_lt
-      (half_lt_self hr₀)) (hW.eq_zero_of_isWalrasianEquilibrium heqs)
+    hball_ne ((mem_ball.1 (hγball s (Ioo_subset_Icc_self hs))).trans_le
+      (min_le_left _ _) |>.trans_lt (half_lt_self hr₀))
+      (hW.eq_zero_of_isWalrasianEquilibrium heqs)
   simpa only [hγ0] using tatonnementLyapunov_strictAnti_on_Icc_of_isIntegralCurveOn
     hH hW hWGS heq hα hε.1 hγd hγU hnot
 
@@ -573,7 +615,7 @@ theorem exists_tendsto_equilibrium_of_isWeakGrossSubstitutes {Z : (G → ℝ) �
   have hpK : ∀ t ≥ 0, p t ∈ K := fun t ht => ⟨hlow t ht, fun g => by
     have hsum := tatonnementLyapunov_zero_eq_const hW hα hode hp_pos ht
     have hle : p t g ^ 2 / α g ≤ C₀ :=
-      hsum ▸ single_le_sum (fun k _ => div_nonneg (sq_nonneg _) (hα k).le) (mem_univ g)
+      (single_le_sum (fun k _ => div_nonneg (sq_nonneg _) (hα k).le) (mem_univ g)).trans_eq hsum
     exact Real.le_sqrt_of_sq_le ((div_le_iff₀ (hα g)).1 hle |>.trans_eq (mul_comm _ _))⟩
   have hV_anti : AntitoneOn (tatonnementLyapunov α pHat ∘ p) (Ici 0) :=
     fun t₁ ht₁ _ _ h12 => tatonnementLyapunov_antitoneOn hH hW hWGS heq
@@ -705,9 +747,9 @@ private lemma isLocallyNonsatiated_cobbDouglasUtility [Nonempty G] {α : G → �
   classical
   intro b hb ε hε
   let b' : G → ℝ := fun g => b g + ε / 2
-  have hb'_nn : ∀ g, 0 ≤ b' g := fun g => by dsimp [b']; linarith [hb g]
+  have hb'_nn : ∀ g, 0 ≤ b' g := fun g => add_nonneg (hb g) (half_pos hε).le
   have hlt_coord : ∀ g, b g ^ α g < b' g ^ α g := fun g =>
-    Real.rpow_lt_rpow (hb g) (by dsimp [b']; linarith) (hα g)
+    Real.rpow_lt_rpow (hb g) (lt_add_of_pos_right (b g) (half_pos hε)) (hα g)
   set g₀ : G := Classical.arbitrary G
   have hlt_prod : cobbDouglasUtility α b < cobbDouglasUtility α b' := by
     simp only [cobbDouglasUtility_eq_prod]
@@ -716,16 +758,19 @@ private lemma isLocallyNonsatiated_cobbDouglasUtility [Nonempty G] {α : G → �
     calc b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b g ^ α g
         ≤ b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
           mul_le_mul_of_nonneg_left
-            (prod_le_prod (fun g _ => Real.rpow_nonneg (hb g) _) fun g _ => (hlt_coord g).le)
+            (Finset.prod_le_prod (fun g _ => Real.rpow_nonneg (hb g) _)
+              fun g _ => (hlt_coord g).le)
             (Real.rpow_nonneg (hb g₀) _)
       _ < b' g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
           mul_lt_mul_of_pos_right (hlt_coord g₀)
-            (prod_pos fun g _ => Real.rpow_pos_of_pos (by dsimp [b']; linarith [hb g]) _)
+            (prod_pos fun g _ =>
+              Real.rpow_pos_of_pos (add_pos_of_nonneg_of_pos (hb g) (half_pos hε)) _)
   refine ⟨b', hb'_nn, fun g => ?_, hlt_prod⟩
   dsimp [b']
   rw [add_sub_cancel_left, abs_of_pos (half_pos hε)]
   exact half_lt_self hε
 
+omit [Fintype I] in
 private lemma cobbDouglas_term_lipschitz
     (E : CobbDouglasExchangeMarket I G) {m M : ℝ} (hm : 0 < m)
     {x y : G → ℝ} (hx : ∀ g, m / 2 ≤ x g ∧ x g ≤ 2 * M)
@@ -737,16 +782,18 @@ private lemma cobbDouglas_term_lipschitz
   have hwi_nn : 0 ≤ wi := sum_nonneg fun k _ => E.endowment_nonneg i k
   have hxg_pos : 0 < x g := by linarith [(hx g).1]
   have hyg_pos : 0 < y g := by linarith [(hy g).1]
+  have hM : 0 ≤ M := by linarith [(hx g).1, (hx g).2]
   have hweight_le : E.weight i g ≤ 1 := by
     simpa only [E.sum_weight i] using
       single_le_sum (fun k _ => E.weight_nonneg i k) (mem_univ g)
   have hexp_diff : |expenditure x (E.endowment i) - expenditure y (E.endowment i)| ≤
       wi * dist x y := by
-    rw [← expenditure_sub, expenditure_eq_sum]
-    calc |∑ k : G, (x k - y k) * E.endowment i k|
-        ≤ ∑ k : G, |(x k - y k) * E.endowment i k| := abs_sum_le_sum_abs _ _
+    rw [expenditure_eq_sum, expenditure_eq_sum, ← sum_sub_distrib]
+    calc |∑ k : G, (x k * E.endowment i k - y k * E.endowment i k)|
+        ≤ ∑ k : G, |x k * E.endowment i k - y k * E.endowment i k| := abs_sum_le_sum_abs _ _
       _ = ∑ k : G, |x k - y k| * E.endowment i k :=
-          sum_congr rfl fun k _ => by rw [abs_mul, abs_of_nonneg (E.endowment_nonneg i k)]
+          sum_congr rfl fun k _ => by
+            rw [← sub_mul, abs_mul, abs_of_nonneg (E.endowment_nonneg i k)]
       _ ≤ ∑ k : G, dist x y * E.endowment i k :=
           sum_le_sum fun k _ => mul_le_mul_of_nonneg_right
             ((Real.dist_eq _ _).symm.trans_le (dist_le_pi_dist x y k)) (E.endowment_nonneg i k)
@@ -771,8 +818,9 @@ private lemma cobbDouglas_term_lipschitz
   have h2 : |expenditure y (E.endowment i) * (y g - x g)| ≤ 2 * M * wi * dist x y := by
     rw [abs_mul, abs_of_nonneg (expenditure_nonneg (fun k => by linarith [(hy k).1])
       (E.endowment_nonneg i))]
-    exact mul_le_mul hexp_y ((Real.dist_eq y x).symm.trans_le (dist_le_pi_dist y x g))
-      dist_nonneg (by positivity)
+    have hdist_yx : |y g - x g| ≤ dist x y :=
+      ((Real.dist_eq (y g) (x g)).symm.trans_le (dist_le_pi_dist y x g)).trans_eq (dist_comm y x)
+    exact mul_le_mul hexp_y hdist_yx (abs_nonneg _) (by positivity)
   have h3 : |(expenditure x (E.endowment i) - expenditure y (E.endowment i)) * y g +
       expenditure y (E.endowment i) * (y g - x g)| ≤ 4 * M * wi * dist x y := by
     linarith [abs_add_le
@@ -852,7 +900,7 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
     linarith [hp.2]
   obtain ⟨g₁, hpg₁⟩ := hex_p
   have hinc_pos : 0 < E.toExchangeMarket.income p i₀ := by
-    rw [E.toExchangeMarket.income_eq, expenditure_eq_sum]
+    rw [E.toExchangeMarket.income_eq, expenditure_eq_sum, E.toExchangeMarket_endowment]
     exact sum_pos' (fun k _ => mul_nonneg (hp.1 k) (E.endowment_nonneg i₀ k))
       ⟨g₁, mem_univ g₁, mul_pos hpg₁ (hend i₀ g₁)⟩
   let M : ℝ := E.toExchangeMarket.income p i₀
@@ -860,7 +908,7 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
   have hb₀_pos : ∀ k, 0 < b₀ k := fun k => div_pos hinc_pos (by linarith [hp.2])
   have hb₀_feas : E.toExchangeMarket.IsBudgetFeasible p i₀ b₀ := by
     refine ⟨fun k => (hb₀_pos k).le, ?_⟩
-    rw [E.toExchangeMarket.income_eq, expenditure_eq_sum, ← sum_mul]
+    rw [expenditure_eq_sum, ← sum_mul]
     have hle : (∑ k : G, p k) / (∑ k : G, p k + 1) ≤ 1 :=
       (div_le_one (by linarith [hp.2])).2 (by linarith)
     calc (∑ k : G, p k) * (M / (∑ k : G, p k + 1))
@@ -868,6 +916,7 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
       _ ≤ M * 1 := mul_le_mul_of_nonneg_left hle hinc_pos.le
       _ = M := mul_one M
   have hdem0 := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i₀)
+  rw [mem_demandSet, E.toExchangeMarket_utility] at hdem0
   have hu_pos : 0 < cobbDouglasUtility (E.weight i₀) (x i₀) := by
     have hb₀_u : 0 < cobbDouglasUtility (E.weight i₀) b₀ := by
       rw [cobbDouglasUtility_eq_prod]
@@ -882,13 +931,16 @@ private lemma cobbDouglas_eq_price_pos [Nonempty I]
   let b' : G → ℝ := Function.update (x i₀) g (x i₀ g + 1)
   have hb'_nn : ∀ k, 0 ≤ b' k := fun k => by
     by_cases hk : k = g
-    · simp only [b', hk, Function.update_self]; linarith [hx_pos g]
-    · simp only [b', Function.update_of_ne hk]; exact (hx_pos k).le
+    · simp only [b', hk, Function.update_self]
+      linarith [hx_pos g]
+    · simp only [b', Function.update_of_ne hk]
+      exact (hx_pos k).le
   have hb'_exp : expenditure p b' = expenditure p (x i₀) := by
     simp only [b', expenditure_eq_sum]
     refine sum_congr rfl fun k _ => ?_
     by_cases hk : k = g
-    · subst hk; simp [← hg0]
+    · subst hk
+      simp [← hg0]
     · simp [hk]
   have hb'_lt :
       cobbDouglasUtility (E.weight i₀) (x i₀) < cobbDouglasUtility (E.weight i₀) b' := by
@@ -932,16 +984,17 @@ theorem CobbDouglasExchangeMarket.exists_isWalrasianEquilibrium [Nonempty I] [No
     have hmem := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i)
     rw [E.toExchangeMarket_utility, demandSet_cobbDouglasUtility_eq (hw i) (E.sum_weight i)
       hp_pos (E.toExchangeMarket.income_nonneg hp.1 i)] at hmem
-    exact hmem
+    exact Set.mem_singleton_iff.1 hmem
   refine ⟨p, hp, hp_pos, fun g => ?_⟩
   have hex : E.excessDemandFn p g = E.toExchangeMarket.excessDemand x g := by
-    simp [excessDemandFn, ExchangeMarket.excessDemand_eq, ExchangeMarket.income_eq, hx_eq]
+    simp [excessDemandFn, ExchangeMarket.excessDemand_eq, ExchangeMarket.income_eq,
+      E.toExchangeMarket_endowment, hx_eq]
   rw [hex]
   exact heq.2.2.1 g
 
 private lemma cobbDouglas_exists_coord_ge [Nonempty G] {α q : G → ℝ}
-    {R α_min : ℝ} (hα : ∀ g, 0 < α g) (hα_min : ∀ g, α_min ≤ α g) (hαm_pos : 0 < α_min)
-    (hsum : ∑ g : G, q g ^ 2 / α g = R) (hq : ∀ g, 0 < q g) :
+    {R α_min : ℝ} (hR : 0 < R) (hα : ∀ g, 0 < α g) (hα_min : ∀ g, α_min ≤ α g)
+    (hαm_pos : 0 < α_min) (hsum : ∑ g : G, q g ^ 2 / α g = R) (hq : ∀ g, 0 < q g) :
     ∃ k : G, Real.sqrt (α_min * R / (Fintype.card G : ℝ)) ≤ q k := by
   set n : ℝ := (Fintype.card G : ℝ)
   have hn : 0 < n := Nat.cast_pos.2 Fintype.card_pos
@@ -956,7 +1009,8 @@ private lemma cobbDouglas_exists_coord_ge [Nonempty G] {α q : G → ℝ}
   refine ⟨k, ?_⟩
   have hsq_ge : α_min * R / n ≤ q k ^ 2 := by
     calc α_min * R / n ≤ α k * (R / n) := by
-          rw [mul_div_assoc]; exact mul_le_mul_of_nonneg_right (hα_min k) (by positivity)
+          rw [mul_div_assoc]
+          exact mul_le_mul_of_nonneg_right (hα_min k) (by positivity)
       _ ≤ α k * (q k ^ 2 / α k) := mul_le_mul_of_nonneg_left hk (hα k).le
       _ = q k ^ 2 := mul_div_cancel₀ _ (hα k).ne'
   exact (Real.sqrt_le_sqrt hsq_ge).trans_eq (Real.sqrt_sq (hq k).le)
@@ -979,15 +1033,18 @@ private lemma CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonem
   have he_min : 0 < e_min := (Finset.lt_inf'_iff _).2 fun i _ =>
     (Finset.lt_inf'_iff _).2 fun g _ => hend i g
   have hα_min : 0 < α_min := (Finset.lt_inf'_iff _).2 fun g _ => hα g
-  have hW_max : 0 < W_max := lt_of_lt_of_le
-    (sum_pos (fun i _ => hend i (Classical.arbitrary G)) univ_nonempty)
-    (le_sup' E.toExchangeMarket.totalSupply (mem_univ _))
+  have hW_max : 0 < W_max := by
+    have hsup_pos : 0 < E.toExchangeMarket.totalSupply (Classical.arbitrary G) := by
+      rw [E.toExchangeMarket.totalSupply_eq_sum]
+      simp only [E.toExchangeMarket_endowment]
+      exact sum_pos (fun i _ => hend i (Classical.arbitrary G)) univ_nonempty
+    exact lt_of_lt_of_le hsup_pos (le_sup' E.toExchangeMarket.totalSupply (mem_univ _))
   set r₀ : ℝ := Real.sqrt (α_min * R / n)
   have hr₀ : 0 < r₀ := Real.sqrt_pos.2 (by positivity)
   set c : ℝ := w_min * e_min * r₀
   have hc : 0 < c := by positivity
   refine ⟨c / (2 * W_max), by positivity, fun q hq hsum g hqg => ?_⟩
-  obtain ⟨k, hr₀_le⟩ := cobbDouglas_exists_coord_ge hα (fun l => inf'_le α (mem_univ l))
+  obtain ⟨k, hr₀_le⟩ := cobbDouglas_exists_coord_ge hR hα (fun l => inf'_le α (mem_univ l))
     hα_min hsum hq
   obtain ⟨i₀⟩ := ‹Nonempty I›
   have hterm_ge : c ≤ E.weight i₀ g * expenditure q (E.endowment i₀) := by
@@ -1003,8 +1060,10 @@ private lemma CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonem
         (fun l _ => mul_nonneg (hq l).le (E.endowment_nonneg i₀ l)) (mem_univ k)
       calc e_min * r₀ ≤ E.endowment i₀ k * q k := mul_le_mul hei hr₀_le hr₀.le (hend i₀ k).le
         _ = q k * E.endowment i₀ k := mul_comm _ _
-        _ ≤ expenditure q (E.endowment i₀) := hsingle
-    calc c = w_min * (e_min * r₀) := by dsimp [c]; ring
+        _ ≤ ∑ l : G, q l * E.endowment i₀ l := hsingle
+    calc c = w_min * (e_min * r₀) := by
+          dsimp [c]
+          ring
       _ ≤ E.weight i₀ g * expenditure q (E.endowment i₀) :=
             mul_le_mul hwi hexp_ge (by positivity) (hw i₀ g).le
   have hsum_ge : c ≤ ∑ i : I, E.weight i g * expenditure q (E.endowment i) :=
@@ -1014,7 +1073,7 @@ private lemma CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonem
   have hdiv_ge : 2 * W_max ≤ (∑ i : I, E.weight i g * expenditure q (E.endowment i)) / q g := by
     have h1 : 2 * W_max = c / (c / (2 * W_max)) := by field_simp [hc.ne', hW_max.ne']
     rw [h1]
-    exact div_le_div₀ hc.le hsum_ge (hq g) hqg
+    exact div_le_div₀ (by positivity) hsum_ge (hq g) hqg
   have hW_le : E.toExchangeMarket.totalSupply g ≤ W_max :=
     le_sup' E.toExchangeMarket.totalSupply (mem_univ g)
   rw [E.excessDemandFn_eq, ← sum_div]

@@ -78,12 +78,16 @@ def scarfMarket : LeontiefExchangeMarket (Fin 3) (Fin 3) where
   proportion i g := if g = i ∨ g = i + 1 then 1 else 0
   endowment_nonneg i g := by
     by_cases h : g = i
-    · simp only [h, ↓reduceIte]; exact zero_le_one
-    · simp only [h, ↓reduceIte]; exact le_rfl
+    · simp only [h, ↓reduceIte]
+      exact zero_le_one
+    · simp only [h, ↓reduceIte]
+      exact le_rfl
   proportion_nonneg i g := by
     by_cases h : g = i ∨ g = i + 1
-    · simp only [h, ↓reduceIte]; exact zero_le_one
-    · simp only [h, ↓reduceIte]; exact le_rfl
+    · simp only [h, ↓reduceIte]
+      exact zero_le_one
+    · simp only [h, ↓reduceIte]
+      exact le_rfl
 
 @[simp] theorem scarfMarket_endowment (i g : Fin 3) :
     scarfMarket.endowment i g = if g = i then 1 else 0 := by rw [scarfMarket]
@@ -166,9 +170,11 @@ theorem scarfMarket_demandSet_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (Fin
       exact one_pos⟩
   have hp_nn : ∀ g, 0 ≤ p g := fun g => (hp g).le
   have hm : 0 ≤ scarfMarket.toExchangeMarket.income p i := by
-    rw [scarfMarket_income]; exact hp_nn i
+    rw [scarfMarket_income]
+    exact hp_nn i
   have hcost : 0 < expenditure p (scarfMarket.proportion i) := by
-    rw [scarfMarket_cost]; exact add_pos (hp i) (hp (i + 1))
+    rw [scarfMarket_cost]
+    exact add_pos (hp i) (hp (i + 1))
   ext b
   constructor
   · intro hb
@@ -188,8 +194,10 @@ theorem scarfMarket_demandSet_eq {p : Fin 3 → ℝ} (hp : p ∈ posOrthant (Fin
     refine ⟨⟨fun g => ?_, ?_⟩, fun g hg => ?_⟩
     · rw [scarfDemand_apply]
       by_cases hor : g = i ∨ g = i + 1
-      · simp only [hor, ↓reduceIte]; exact div_nonneg (hp i).le (add_pos (hp i) (hp (i + 1))).le
-      · simp only [hor, ↓reduceIte]; exact le_rfl
+      · simp only [hor, ↓reduceIte]
+        exact div_nonneg (hp i).le (add_pos (hp i) (hp (i + 1))).le
+      · simp only [hor, ↓reduceIte]
+        exact le_rfl
     · rw [expenditure_eq_sum, fin3_sum_cyclic _ i, scarfMarket_income]
       have h1 : i = i ∨ i = i + 1 := Or.inl rfl
       have h2 : i + 1 = i ∨ i + 1 = i + 1 := Or.inr rfl
@@ -311,13 +319,16 @@ theorem isWalrasianEquilibrium_scarfExcessDemand_iff {p : Fin 3 → ℝ} :
     fin_cases j
     · have h0add : (0 : Fin 3) + 1 = 1 := by decide
       have h0sub : (0 : Fin 3) - 1 = 2 := by decide
-      rw [h0add, h0sub, ← h12, h01, sub_self]
+      rw [h0add, h0sub, h01, h12, sub_self]
+      exact le_rfl
     · have h1add : (1 : Fin 3) + 1 = 2 := by decide
       have h1sub : (1 : Fin 3) - 1 = 0 := by decide
       rw [h1add, h1sub, h01, h12, sub_self]
+      exact le_rfl
     · have h2add : (2 : Fin 3) + 1 = 0 := by decide
       have h2sub : (2 : Fin 3) - 1 = 1 := by decide
       rw [h2add, h2sub, h01, h12, sub_self]
+      exact le_rfl
 
 private lemma abs_div_add_sub_le {a b a' b' m M d : ℝ}
     (ha : m / 2 ≤ a) (hb : m / 2 ≤ b) (ha' : m / 2 ≤ a') (hb' : m / 2 ≤ b')
@@ -375,7 +386,8 @@ theorem locallyLipschitzOn_scarfExcessDemand :
   have h2 := abs_div_add_sub_le (hx.1 (j - 1)) (hx.1 j) (hy.1 (j - 1)) (hy.1 j)
     (hy.2 j) (hy.2 (j - 1)) hm (hd (j - 1)) (hd j)
   have hKeq : 4 * M / m ^ 2 * dist x y + 4 * M / m ^ 2 * dist x y = K_r * dist x y := by
-    simp only [K_r]; ring
+    simp only [K_r]
+    ring
   linarith [abs_add_le (x j / (x j + x (j + 1)) - y j / (y j + y (j + 1)))
     (x (j - 1) / (x (j - 1) + x j) - y (j - 1) / (y (j - 1) + y j))]
 
@@ -417,8 +429,7 @@ theorem scarf_prod_const {p : ℝ → Fin 3 → ℝ}
   have hd : ∀ s ∈ Icc 0 t, HasDerivAt (fun τ => ∏ j : Fin 3, p τ j) 0 s := fun s hs => by
     rw [heq]
     have hmul := ((hode s hs.1 0).fun_mul (hode s hs.1 1)).fun_mul (hode s hs.1 2)
-    have h0 := scarf_prod_deriv_eq_zero (hp s hs.1)
-    simpa only [h0] using hmul
+    exact hmul.congr_deriv (scarf_prod_deriv_eq_zero (hp s hs.1))
   exact constant_of_has_deriv_right_zero
     (fun s hs => (hd s hs).continuousAt.continuousWithinAt)
     (fun s hs => (hd s (Ico_subset_Icc_self hs)).hasDerivWithinAt) t ⟨ht, le_rfl⟩
@@ -443,10 +454,11 @@ private lemma scarf_sum_sq_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b S₀ :
         calc ∑ j : Fin 3, 2 * (γ t j * scarfExcessDemand (γ t) j)
             = 2 * ∑ j : Fin 3, γ t j * scarfExcessDemand (γ t) j := by rw [← mul_sum]
           _ = 0 := by rw [hwt, mul_zero]
-      simpa only [h0] using hsum
+      exact hsum.congr_deriv h0
   have hcont : ContinuousOn (fun τ => ∑ j : Fin 3, γ τ j ^ 2) (Icc a b) :=
     continuousOn_finsetSum Finset.univ fun j _ =>
-      ((continuous_apply j).comp_continuousOn hγd.continuousOn).pow 2
+      ((continuous_apply j : Continuous fun q : Fin 3 → ℝ => q j).comp_continuousOn
+        hγd.continuousOn).pow 2
   intro t ht
   exact (constant_of_has_deriv_right_zero hcont hd t ht).trans ha
 
@@ -462,8 +474,7 @@ private lemma scarf_prod_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b P₀ : �
       have hd_pi := hasDerivWithinAt_pi.1 ((hγd t (Ico_subset_Icc_self ht)).mono_of_mem_nhdsWithin
         (Icc_mem_nhdsGE_of_mem ht))
       have hmul := ((hd_pi 0).fun_mul (hd_pi 1)).fun_mul (hd_pi 2)
-      have h0 := scarf_prod_deriv_eq_zero (hγU t (Ico_subset_Icc_self ht))
-      simpa only [h0] using hmul
+      exact hmul.congr_deriv (scarf_prod_deriv_eq_zero (hγU t (Ico_subset_Icc_self ht)))
   have hcont : ContinuousOn (fun τ => ∏ j : Fin 3, γ τ j) (Icc a b) := by
     rw [heq]
     exact (((continuous_apply 0).comp_continuousOn hγd.continuousOn).mul
@@ -576,9 +587,9 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     have hzero : ∏ k : Fin 3, pStar k = 0 := by
       rw [Fin.prod_univ_three]
       fin_cases j
-      · rw [← hj, zero_mul, zero_mul]
-      · rw [← hj, mul_zero, zero_mul]
-      · rw [← hj, mul_zero]
+      · rw [hj, zero_mul, zero_mul]
+      · rw [hj, mul_zero, zero_mul]
+      · rw [hj, mul_zero]
     linarith [hprod_lim]
   have hcurve : IsIntegralCurveOn p (fun _ => scarfExcessDemand) (Ici 0) := fun t ht =>
     (hasDerivAt_pi.2 (hode t ht)).hasDerivWithinAt

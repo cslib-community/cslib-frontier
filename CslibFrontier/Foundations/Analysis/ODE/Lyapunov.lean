@@ -422,6 +422,7 @@ private lemma concat_integralCurveOn {v : E → E} {α β : ℝ → E} {T ε : �
     exact (((hβd t ⟨hgt.le, ht.2⟩).mono_of_mem_nhdsWithin hsub).congr_of_eventuallyEq hev
       ht_eq).congr_deriv (congrArg v ht_eq.symm)
 
+omit [CompleteSpace E] in
 private lemma exists_seq_Icc_of_uniform_step {v : E → E} {U K : Set E} {ε : ℝ} (hε : 0 < ε)
     (hstep : ∀ (t₀ : ℝ) (y : E), y ∈ K → ∃ α : ℝ → E, α t₀ = y ∧
       IsIntegralCurveOn α (fun _ => v) (Icc t₀ (t₀ + ε)) ∧
