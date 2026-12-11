@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Pebbling.Pyramid
 import CslibFrontier.Computability.Pebbling.BinaryTree
+import CslibFrontier.Computability.Pebbling.BlackWhite
+import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Computability.Pebbling.Descending
 import CslibFrontier.Computability.Pebbling.Words
 import Mathlib.Tactic.FinCases
@@ -81,6 +83,98 @@ example : (blackPebbleGame (pyramid 1) 3).MTr ∅
   · omega
   · simp only [Finset.mem_insert, PyramidVertex.ext_iff, left, right]
     omega
+
+/-- The self-loop graph on `Unit`: `()` is its own predecessor, so no finite black or reversible
+pebble budget ever places a pebble on `()`. -/
+private def selfLoopDigraph : Digraph Unit where
+  Adj _ _ := True
+
+private theorem not_blackPebblable_selfLoop (s : ℕ) : ¬ BlackPebblable selfLoopDigraph s () := by
+  rintro ⟨ms, C, htr, hmem⟩
+  have hinv : ∀ {A B : Finset Unit} {ms : List (Move Unit)},
+      (blackPebbleGame selfLoopDigraph s).MTr A ms B → () ∉ A → () ∉ B := by
+    intro A B ms h
+    induction h with
+    | refl => exact id
+    | stepL hstep _ ih =>
+      intro hA
+      apply ih
+      cases hstep.1 with
+      | place hpred => exact absurd (hpred () trivial) hA
+      | remove => exact fun h => hA (Finset.mem_of_mem_erase h)
+  exact hinv htr (Finset.notMem_empty ()) hmem
+
+/-- On a self-loop, black, reversible, and persistent reversible pebbling prices are all `⊤`. -/
+example : blackPebblingPrice selfLoopDigraph () = ⊤ ∧
+    reversiblePebblingPrice selfLoopDigraph () = ⊤ ∧
+    persistentReversiblePebblingPrice selfLoopDigraph () = ⊤ := by
+  have hb : blackPebblingPrice selfLoopDigraph () = ⊤ :=
+    blackPebblingPrice_eq_top_iff.2 not_blackPebblable_selfLoop
+  have hr : reversiblePebblingPrice selfLoopDigraph () = ⊤ :=
+    top_unique (hb ▸ blackPebblingPrice_le_reversiblePebblingPrice)
+  have hpr : persistentReversiblePebblingPrice selfLoopDigraph () = ⊤ :=
+    top_unique (hr ▸ reversiblePebblingPrice_le_persistentReversiblePebblingPrice)
+  exact ⟨hb, hr, hpr⟩
+
+/-- The complete digraph on `ℕ`: every vertex has infinitely many predecessors, so no finite
+configuration covers all predecessors of `0` and all five pebbling prices of `0` are `⊤`. -/
+private def completeNatDigraph : Digraph ℕ where
+  Adj _ _ := True
+
+private theorem not_blackWhitePebblable_completeNat (s : ℕ) :
+    ¬ BlackWhitePebblable completeNatDigraph s 0 := by
+  rintro ⟨ms₁, ms₂, C, h₁, hmem, h₂⟩
+  have hnoBlack : ∀ {A B : BWConfig ℕ} {ms : List (BWMove ℕ)},
+      (blackWhitePebbleGame completeNatDigraph s).MTr A ms B → 0 ∉ A.black → 0 ∉ B.black := by
+    intro A B ms h
+    induction h with
+    | refl => exact id
+    | @stepL C' _ _ _ _ hstep _ ih =>
+      intro hA
+      apply ih
+      cases hstep.1 with
+      | placeBlack hpred =>
+        obtain ⟨u, hu⟩ := Infinite.exists_notMem_finset C'.pebbles
+        exact absurd (hpred u trivial) hu
+      | removeBlack => exact fun h => hA (Finset.mem_of_mem_erase h)
+      | placeWhite => exact hA
+      | removeWhite => exact hA
+  have hkeepWhite : ∀ {A B : BWConfig ℕ} {ms : List (BWMove ℕ)},
+      (blackWhitePebbleGame completeNatDigraph s).MTr A ms B → 0 ∈ A.white → 0 ∈ B.white := by
+    intro A B ms h
+    induction h with
+    | refl => exact id
+    | @stepL C' _ _ _ _ hstep _ ih =>
+      intro hA
+      apply ih
+      cases hstep.1 with
+      | placeBlack => exact hA
+      | removeBlack => exact hA
+      | placeWhite => exact Finset.mem_insert_of_mem hA
+      | removeWhite hpred =>
+        obtain ⟨u, hu⟩ := Infinite.exists_notMem_finset C'.pebbles
+        exact absurd (hpred u trivial) hu
+  have hnotB : 0 ∉ C.black := hnoBlack h₁ (Finset.notMem_empty 0)
+  have hW : 0 ∈ C.white := (Finset.mem_union.1 hmem).resolve_left hnotB
+  exact Finset.notMem_empty 0 (hkeepWhite h₂ hW)
+
+/-- On an infinite-in-degree vertex, all five pebbling prices equal `⊤`. -/
+example : blackWhitePebblingPrice completeNatDigraph 0 = ⊤ ∧
+    persistentBlackWhitePebblingPrice completeNatDigraph 0 = ⊤ ∧
+    blackPebblingPrice completeNatDigraph 0 = ⊤ ∧
+    reversiblePebblingPrice completeNatDigraph 0 = ⊤ ∧
+    persistentReversiblePebblingPrice completeNatDigraph 0 = ⊤ := by
+  have hbw : blackWhitePebblingPrice completeNatDigraph 0 = ⊤ :=
+    blackWhitePebblingPrice_eq_top_iff.2 not_blackWhitePebblable_completeNat
+  have hpbw : persistentBlackWhitePebblingPrice completeNatDigraph 0 = ⊤ :=
+    top_unique (hbw ▸ blackWhitePebblingPrice_le_persistentBlackWhitePebblingPrice)
+  have hb : blackPebblingPrice completeNatDigraph 0 = ⊤ :=
+    top_unique (hpbw ▸ persistentBlackWhitePebblingPrice_le_blackPebblingPrice)
+  have hr : reversiblePebblingPrice completeNatDigraph 0 = ⊤ :=
+    top_unique (hb ▸ blackPebblingPrice_le_reversiblePebblingPrice)
+  have hpr : persistentReversiblePebblingPrice completeNatDigraph 0 = ⊤ :=
+    top_unique (hr ▸ reversiblePebblingPrice_le_persistentReversiblePebblingPrice)
+  exact ⟨hbw, hpbw, hb, hr, hpr⟩
 
 end CslibFrontierTests.Pebbling
 
