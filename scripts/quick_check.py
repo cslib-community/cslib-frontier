@@ -1013,18 +1013,18 @@ def run_lint_only(root: Path, base_ref: str, *,
 
 
 def _has_fresh_tool(root: Path, binary_rel: str, source_rel: str) -> Path | None:
-    """Return `root / binary_rel` when it exists, is executable, and is >= `source_rel` mtime."""
+    """Return resolved `root / binary_rel` when it exists, is executable, and is >= `source_rel` mtime."""
     binary = root / binary_rel
     if not (binary.is_file() and os.access(binary, os.X_OK)):
         return None
     src = root / source_rel
     if src.is_file() and binary.stat().st_mtime < src.stat().st_mtime:
         return None
-    return binary
+    return binary.resolve()
 
 
 def _outputs_fresh(root: Path, build_dir: Path, lean_paths: list[str], *, need_ilean: bool = False) -> bool:
-    """Whether every path in `lean_paths` has current `.olean` (and `.ilean`) under `build_dir`."""
+    """Whether every path in `lean_paths` has current `.olean` (plus split parts and `.ilean`) under `build_dir`."""
     if not lean_paths or not build_dir.is_dir():
         return False
     suffixes = (".olean", ".ilean") if need_ilean else (".olean",)
@@ -1037,6 +1037,14 @@ def _outputs_fresh(root: Path, build_dir: Path, lean_paths: list[str], *, need_i
         for ext in suffixes:
             out = stem.with_suffix(ext)
             if not out.is_file() or out.stat().st_mtime < src_mtime:
+                return False
+        olean = stem.with_suffix(".olean")
+        split_outputs = (
+            olean.with_name(olean.name + ".server"),
+            olean.with_name(olean.name + ".private"),
+        )
+        if any(p.is_file() for p in split_outputs):
+            if any(not p.is_file() or p.stat().st_mtime < src_mtime for p in split_outputs):
                 return False
     return True
 
@@ -1117,7 +1125,7 @@ def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
                 "pure-lemma and private imports (advisory)",
             )
         else:
-            print("skip  dead code (changed modules lack fresh compiled outputs or frontier_lint binary)", flush=True)
+            print("skip  dead code (no changed CslibFrontier/ or CslibFrontierTests/ files with fresh compiled outputs and frontier_lint binary)", flush=True)
         if untracked_frontier:
             print(
                 f"note  proof_lengths.py --base omits {len(untracked_frontier)} untracked CslibFrontier/ file(s); "
@@ -1129,14 +1137,14 @@ def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
             [sys.executable, "-B", "scripts/proof_lengths.py", "--base", base],
             "proof lengths and semicolon packing (advisory)",
         )
-        if frontier_paths and _outputs_fresh(root, build_dir, frontier_paths):
+        if has_packages and frontier_paths and _outputs_fresh(root, build_dir, frontier_paths):
             _run_advisory(
                 root,
                 [sys.executable, "-B", "scripts/parallel_defs.py", "--base", base, "--no-build-check"],
                 "parallel definitions (advisory)",
             )
         else:
-            print("skip  parallel definitions (no changed CslibFrontier/ files with fresh .olean outputs)", flush=True)
+            print("skip  parallel definitions (no .lake/packages or changed CslibFrontier/ files with fresh .olean outputs)", flush=True)
     else:
         print("skip  changed-file, dead-code, proof-length, and parallel-defs checks (no modified/added .lean files)", flush=True)
 

@@ -1977,13 +1977,30 @@ class PrePrTests(unittest.TestCase):
         return path
 
     @staticmethod
-    def _write_build_outputs(root: Path, rel: str, mtime: float, *, ilean: bool = True) -> None:
+    def _write_build_outputs(
+        root: Path,
+        rel: str,
+        mtime: float,
+        *,
+        ilean: bool = True,
+        split_server: float | None = None,
+        split_private: float | None = None,
+    ) -> None:
         stem = root / ".lake/build/lib/lean" / Path(rel)
         stem.parent.mkdir(parents=True, exist_ok=True)
         for ext in ((".olean", ".ilean") if ilean else (".olean",)):
             out = stem.with_suffix(ext)
             out.write_bytes(b"")
             os.utime(out, (mtime, mtime))
+        olean = stem.with_suffix(".olean")
+        for suffix, ts in ((".server", split_server), (".private", split_private)):
+            part = olean.with_name(olean.name + suffix)
+            if ts is None:
+                if part.exists():
+                    part.unlink()
+            else:
+                part.write_bytes(b"")
+                os.utime(part, (ts, ts))
 
     def test_pre_pr_rejects_incompatible_flags(self):
         for flag in ("--lint-only", "--focused", "--no-full-fallback"):
@@ -2111,6 +2128,76 @@ class PrePrTests(unittest.TestCase):
                 [s for s, _ in seen_advisories],
                 ["scripts/frontier_lint.py", "scripts/proof_lengths.py", "scripts/parallel_defs.py"],
             )
+
+            # Orphan or stale split outputs (`.olean.server` / `.olean.private`) skip dead-code & parallel_defs.
+            self._write_build_outputs(root, "CslibFrontier/Mod.lean", future, ilean=True, split_server=future)
+            seen_checks.clear()
+            seen_advisories.clear()
+            buf = io.StringIO()
+            with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", buf):
+                self.assertEqual(quick.run_pre_pr(root, "origin/main"), 0)
+            self.assertIn("skip  dead code", buf.getvalue())
+            self.assertIn("skip  parallel definitions", buf.getvalue())
+
+            self._write_build_outputs(
+                root, "CslibFrontier/Mod.lean", future, ilean=True, split_server=future, split_private=stale
+            )
+            seen_checks.clear()
+            seen_advisories.clear()
+            buf = io.StringIO()
+            with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", buf):
+                self.assertEqual(quick.run_pre_pr(root, "origin/main"), 0)
+            self.assertIn("skip  dead code", buf.getvalue())
+            self.assertIn("skip  parallel definitions", buf.getvalue())
+
+            # Fresh split `.olean.server` + `.olean.private` satisfy freshness and run both checks.
+            self._write_build_outputs(
+                root, "CslibFrontier/Mod.lean", future, ilean=True, split_server=future, split_private=future
+            )
+            seen_checks.clear()
+            seen_advisories.clear()
+            with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(quick.run_pre_pr(root, "origin/main"), 0)
+            self.assertEqual(
+                [lbl for lbl, _ in seen_checks],
+                ["source hygiene (changed files)", "mk_all --check", "changed-file lints (--source-only)", "dead code (changed files)"],
+            )
+            self.assertEqual(
+                [s for s, _ in seen_advisories],
+                ["scripts/frontier_lint.py", "scripts/proof_lengths.py", "scripts/parallel_defs.py"],
+            )
+
+            # Relative `root` still resolves tool paths cleanly for `run_check(..., cwd=root)`.
+            seen_checks.clear()
+            seen_advisories.clear()
+            prev_cwd = os.getcwd()
+            try:
+                os.chdir(root.parent)
+                with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                     patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                     patch("sys.stdout", io.StringIO()):
+                    self.assertEqual(quick.run_pre_pr(Path(root.name), "origin/main"), 0)
+            finally:
+                os.chdir(prev_cwd)
+            self.assertEqual(seen_checks[1][1], ["lake", "env", str(mk_bin.resolve()), "--check"])
+
+            # Fresh `.olean` without `.lake/packages` skips `parallel_defs.py` so `lake env lean` cannot fetch deps.
+            shutil.rmtree(root / ".lake/packages")
+            seen_checks.clear()
+            seen_advisories.clear()
+            buf = io.StringIO()
+            with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", buf):
+                self.assertEqual(quick.run_pre_pr(root, "origin/main"), 0)
+            self.assertIn("skip  parallel definitions", buf.getvalue())
+            self.assertEqual([s for s, _ in seen_advisories], ["scripts/frontier_lint.py", "scripts/proof_lengths.py"])
 
     def test_pre_pr_edge_cases_deletions_empty_metadata_advisory_and_base_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
