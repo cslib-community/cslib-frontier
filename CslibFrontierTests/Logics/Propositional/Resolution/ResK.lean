@@ -403,7 +403,7 @@ theorem witness_wclause_damage :
 theorem witness_exists_unsat_expanding_wcnf :
     ∃ Φ : Fin (2 ^ 8 * 8) → SBI.WClause 8 8, ¬ (SBI.toCNF Φ).Satisfiable := by
   obtain ⟨Φ, hunsat, -⟩ := SBI.exists_unsat_expanding_wcnf (n := 8) (w := 8)
-    (le_refl 8) (le_refl 8)
+    (by omega) (le_refl 8)
   exact ⟨Φ, hunsat⟩
 
 /-- Concrete instantiation of the exponential and superpolynomial general `Res(k)` lower bounds. -/
