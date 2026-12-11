@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Erik Demaine, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Erik Demaine, Samuel Schlesinger
 -/
 
 module
@@ -39,16 +39,16 @@ without constructing the polynomial-time E3-CNF reduction or proving NP-hardness
 3. **Per-scale correlation bounds (`abs_graphPairCorr_le`, `abs_graphTripleCorr_le`)**: combining
    `CslibFrontier.Computability.PCP.Approximation.Hastad.SatTest` with
    `expect_highDegree_smallImage_le` and spectral decoding
-   (`Cslib.PCP.Hastad.exists_labelling_of_spectralWeight`) bounds `|graphPairCorr g δ A|` by
+   (`Cslib.PCP.Hastad.expect_spectralWeight_le_one_sub_unsatVal`) bounds `|graphPairCorr g δ A|` by
    `kLow * δ + (1 - δ) ^ kHigh + kHigh ^ 2 * ζ` plus the middle-band Fourier weight in
    `(kLow, kHigh)`, and bounds `|graphTripleCorr g δ B A|` by
    `√(b * (1 - unsatVal)) + √((1 - δ) ^ b) + b ^ 2 * ζ`.
-4. **Dyadic multi-scale schedule and dichotomy (`exists_dyadic_sat_params`,
-   `gapSmoothLabelCover_sat_dichotomy`)**: adapting the multi-scale averaging of
-   [Håstad, Section 6][Hastad2001] to smooth Label Cover with an explicit dyadic rational noise
-   schedule `a / q = 2 ^ (-e j)` and pairwise disjoint middle bands `(kLow j, kHigh j)` collapses
-   the averaged middle-band weight by Parseval's identity, showing that for every `τ > 0` there
-   exist `q, scales, ζ, η` separating completeness `1` from soundness `7 / 8 + τ`.
+4. **Dyadic multi-scale schedule and dichotomy (`gapSmoothLabelCover_sat_dichotomy`)**: adapting
+   the multi-scale averaging of [Håstad, Section 6][Hastad2001] to smooth Label Cover with an
+   explicit dyadic rational noise schedule `a / q = 2 ^ (-e j)` and pairwise disjoint middle bands
+   `(kLow j, kHigh j)` collapses the averaged middle-band weight by Parseval's identity, showing
+   that for every `τ > 0` there exist `q, scales, ζ, η` (`0 < η < 1`) separating completeness `1`
+   from soundness `7 / 8 + τ`.
 
 ## Main definitions
 
@@ -67,10 +67,8 @@ without constructing the polynomial-time E3-CNF reduction or proving NP-hardness
   `≤ b ^ 2 * ζ` without regularity.
 * `Cslib.PCP.Hastad.abs_graphPairCorr_le`, `Cslib.PCP.Hastad.abs_graphTripleCorr_le`: per-scale
   smooth Label Cover bounds on pair and triple correlations.
-* `Cslib.PCP.Hastad.exists_dyadic_sat_params`: existence of a dyadic rational scale schedule and
-  smoothness/soundness thresholds forcing `multiScaleSatProb ≤ 7 / 8 + τ`.
 * `Cslib.PCP.Hastad.gapSmoothLabelCover_sat_dichotomy`: completeness `1` vs. soundness `7 / 8 + τ`
-  dichotomy on smooth `GapLabelCover` instances.
+  dichotomy on smooth `GapLabelCover` instances via a dyadic rational scale schedule.
 
 ## References
 
@@ -205,12 +203,7 @@ private theorem sum_smallImage_fiber_le {β γ : Type} [DecidableEq γ]
     refine congrArg Finset.card (Finset.ext fun i => ?_)
     simp [Eu]
   have hoff : (T'.offDiag.card : ℝ) ≤ (b : ℝ) ^ 2 := by
-    have hsub : T'.offDiag.card ≤ (T' ×ˢ T').card :=
-      card_le_card fun p hp =>
-        match mem_offDiag.1 hp with
-        | ⟨h1, h2, _⟩ => mem_product.2 ⟨h1, h2⟩
-    rw [card_product, hT'card, ← sq] at hsub
-    exact_mod_cast hsub
+    exact_mod_cast (T'.offDiag_card.trans_le (Nat.sub_le _ _)).trans_eq (by rw [hT'card, sq])
   have hle : (T'.offDiag.card : ℝ) * (ζ * (Eu.card : ℝ)) ≤ (b : ℝ) ^ 2 * ζ * (Eu.card : ℝ) := by
     rw [mul_assoc]
     exact mul_le_mul_of_nonneg_right hoff (mul_nonneg hζ (Nat.cast_nonneg _))
@@ -327,9 +320,8 @@ theorem abs_graphPairCorr_le (g : Graph (β → γ)) {ζ δ : ℝ} (hζ : 0 ≤ 
         · simp only [show F T = 0 from (hA u).fourierCoeff_of_even heven, zero_pow two_ne_zero,
             zero_mul, le_refl]
         · refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
-          have hb := (abs_prod_pairFactor_le_mul_of_odd π hδ0 hδ1' hodd).trans
-            (mul_le_mul_of_nonneg_right (Nat.cast_le.2 hlow) hδ0)
-          linarith [pow_nonneg h1δ kHigh]
+          linarith [(abs_prod_pairFactor_le_mul_of_odd π hδ0 hδ1' hodd).trans
+            (mul_le_mul_of_nonneg_right (Nat.cast_le.2 hlow) hδ0), pow_nonneg h1δ kHigh]
       · refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
         by_cases hhigh : kHigh ≤ T.card
         · by_cases himg : (T.image π).card < kHigh
@@ -337,8 +329,7 @@ theorem abs_graphPairCorr_le (g : Graph (β → γ)) {ζ δ : ℝ} (hζ : 0 ≤ 
             linarith [mul_nonneg (Nat.cast_nonneg kLow) hδ0, pow_nonneg h1δ kHigh]
           · linarith [abs_prod_pairFactor_le_pow π hδ0 hδ1 T (Nat.le_of_not_lt himg),
               mul_nonneg (Nat.cast_nonneg kLow) hδ0]
-        · have hmid : kLow < T.card ∧ T.card < kHigh :=
-            ⟨Nat.lt_of_not_le hlow, Nat.lt_of_not_le hhigh⟩
+        · have hmid : kLow < T.card ∧ T.card < kHigh := by omega
           simp only [hmid, and_self, ↓reduceIte]
           linarith [mul_nonneg (Nat.cast_nonneg kLow) hδ0, pow_nonneg h1δ kHigh]
     refine (abs_sum_le_sum_abs _ _).trans ((sum_le_sum fun T _ => hterm T).trans_eq ?_)
@@ -350,41 +341,6 @@ theorem abs_graphPairCorr_le (g : Graph (β → γ)) {ζ δ : ℝ} (hζ : 0 ≤ 
   linarith [expect_highDegree_smallImage_le g hζ hg kHigh
     (w := fun u T => fourierCoeff (fun f => signVal (A u f)) T ^ 2)
     (fun _ _ => sq_nonneg _) (fun u => (sum_fourierCoeff_sq_signVal (A u)).le)]
-
-/-- Edge-averaged spectral weight agreement across `g` is bounded by `1 - unsatVal`. -/
-private theorem expect_spectralWeight_le_one_sub_unsatVal (g : Graph (β → γ)) (b : ℕ)
-    (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) :
-    (𝔼 i : Fin g.edges.length, ∑ x : β,
-      spectralWeight b (A g.edges[i].src) x *
-        spectralWeight b (B g.edges[i].dst) (g.edges[i].constraint x)) ≤
-      1 - (g.toGraph projectionEval).unsatVal := by
-  have hunsat1 := (g.toGraph projectionEval).unsatVal_le_one
-  rcases eq_or_ne g.edges [] with hnil | hne
-  · have : IsEmpty (Fin g.edges.length) := by simp [hnil]
-    rw [univ_eq_empty, expect_empty]
-    linarith
-  rcases isEmpty_or_nonempty β with hβ | hβ
-  · simp only [Fintype.sum_empty, expect_const_zero]
-    linarith
-  have hneU : (univ : Finset (Fin g.edges.length)).Nonempty :=
-    univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hne⟩⟩
-  have : Nonempty γ :=
-    ⟨(g.edges[0]'(List.length_pos_of_ne_nil hne)).constraint (Classical.arbitrary β)⟩
-  obtain ⟨ℓ, r, hℓr⟩ := exists_labelling_of_spectralWeight g b B A
-  let σ : ℕ → β × γ := fun v => (ℓ v, r v)
-  have hdiv : (𝔼 i : Fin g.edges.length, ∑ x : β,
-        spectralWeight b (A g.edges[i].src) x *
-          spectralWeight b (B g.edges[i].dst) (g.edges[i].constraint x)) ≤
-      𝔼 i : Fin g.edges.length,
-        ((1 : ℝ) - if i ∈ (g.toGraph projectionEval).unsatEdges σ then 1 else 0) := by
-    rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
-    refine div_le_div_of_nonneg_right (hℓr.trans_eq (sum_congr rfl fun i _ => ?_))
-      (Nat.cast_nonneg _)
-    simp only [ConstraintGraph.mem_unsatEdges, satisfies_toGraph_projectionEval_iff, σ]
-    split_ifs <;> norm_num
-  rw [expect_sub_distrib, expect_const hneU,
-    ConstraintGraph.expect_mem_unsatEdges (g.toGraph projectionEval) σ] at hdiv
-  linarith [hdiv, (g.toGraph projectionEval).unsatVal_le σ]
 
 /-- **Per-scale triple-correlation bound on smooth Label Cover**: for `0 ≤ ζ`, `g.IsSmooth ζ`,
 `0 ≤ δ ≤ 1 / 2`, cutoff `b`, folded right tables `B`, and arbitrary left tables `A`,
@@ -555,21 +511,31 @@ private theorem sum_disjoint_bands_le_one {β : Type} [Fintype β] [DecidableEq 
   rw [← sum_biUnion hpw]
   exact sum_fourierCoeff_sq_signVal_le_one A _
 
-/-- **Existence of a dyadic rational multi-scale schedule for smooth Label Cover**: for every
-`τ > 0`, there exist a denominator `q > 0`, a nonempty list `scales` of numerators satisfying
-`2 * a ≤ q` (so `a / q ≤ 1 / 2`), and positive smoothness/soundness thresholds `ζ, η > 0`,
-independent of the label alphabets `β, γ`, such that on every `ζ`-smooth Label Cover instance `g`
-of value at most `η`, every assignment of folded tables `B, A` achieves
-`multiScaleSatProb g q scales B A ≤ 7 / 8 + τ`. -/
-theorem exists_dyadic_sat_params {τ : ℝ} (hτ : 0 < τ) :
+/-- **Completeness and multi-scale soundness dichotomy of `3S_δ` on smooth Label Cover**:
+for every `τ > 0`, there exist a dyadic denominator `q > 0`, a nonempty scale list `scales` with
+`∀ a ∈ scales, 2 * a ≤ q`, smoothness `ζ > 0`, and Label Cover soundness threshold `0 < η < 1`,
+independent of the label sets `β, γ`, such that for every Label Cover instance `g`:
+1. (**Completeness**) If `g.edges ≠ []` and `g ∈ (GapLabelCover β γ 1 η).yes`, there exist folded
+   tables `B, A` achieving `multiScaleSatProb g q scales B A = 1`.
+2. (**Soundness**) If `g.IsSmooth ζ` and `g ∈ (GapLabelCover β γ 1 η).no`, every assignment of
+   folded tables `B, A` satisfies `multiScaleSatProb g q scales B A ≤ 7 / 8 + τ`.
+
+This is an intermediate analytic step toward
+[Håstad, Section 6, Theorem 6.5, author PDF p. 42][Hastad2001] (`#8364`): it does not construct a
+polynomial-time E3-CNF reduction or prove NP-hardness of satisfiable MAX-E3SAT. -/
+theorem gapSmoothLabelCover_sat_dichotomy {τ : ℝ} (hτ : 0 < τ) :
     ∃ (q : ℕ) (scales : List ℕ) (ζ η : ℝ),
-      0 < q ∧ scales ≠ [] ∧ (∀ a ∈ scales, 2 * a ≤ q) ∧ 0 < ζ ∧ 0 < η ∧
+      0 < q ∧ scales ≠ [] ∧ (∀ a ∈ scales, 2 * a ≤ q) ∧ 0 < ζ ∧ 0 < η ∧ η < 1 ∧
       ∀ {β γ : Type} [Fintype β] [DecidableEq β] [Fintype γ] [DecidableEq γ]
-        (g : Graph (β → γ)), g.IsSmooth ζ →
-        1 - (g.toGraph projectionEval).unsatVal ≤ η →
-        ∀ (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool),
-          (∀ w, IsOdd (B w)) → (∀ u, IsOdd (A u)) →
-          multiScaleSatProb g q scales B A ≤ 7 / 8 + τ := by
+        {g : Graph (β → γ)},
+        (g.edges ≠ [] → g ∈ (GapLabelCover β γ 1 η).yes →
+          ∃ (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool),
+            (∀ w, IsOdd (B w)) ∧ (∀ u, IsOdd (A u)) ∧
+              multiScaleSatProb g q scales B A = 1) ∧
+        (g.IsSmooth ζ → g ∈ (GapLabelCover β γ 1 η).no →
+          ∀ (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool),
+            (∀ w, IsOdd (B w)) → (∀ u, IsOdd (A u)) →
+              multiScaleSatProb g q scales B A ≤ 7 / 8 + τ) := by
   set ε : ℝ := min τ 1
   have hε0 : 0 < ε := lt_min hτ zero_lt_one
   have hε1 : ε ≤ 1 := min_le_right τ 1
@@ -580,18 +546,30 @@ theorem exists_dyadic_sat_params {τ : ℝ} (hτ : 0 < τ) :
   set last : Fin (t₀ + 1) := Fin.last t₀
   let q : ℕ := 2 ^ e last
   let scales : List ℕ := (List.finRange (t₀ + 1)).map fun j => 2 ^ (e last - e j)
-  let Bmax : ℝ := (kHigh last : ℝ) + 1
+  let Bmax : ℝ := (kHigh last : ℝ) + 2
   let ζ : ℝ := ε / Bmax ^ 2
   let η : ℝ := ε ^ 2 / Bmax
-  refine ⟨q, scales, ζ, η, Nat.two_pow_pos _, by simp [scales], ?_, by positivity, by positivity,
-    fun {β γ} _ _ _ _ g hsmooth hval B A hB hA => ?_⟩
+  have hscales_ne : scales ≠ [] := by simp [scales]
+  have hη_lt : η < 1 :=
+    (div_lt_one (by positivity : 0 < Bmax)).2
+      (by nlinarith [Nat.cast_nonneg (α := ℝ) (kHigh last)])
+  refine ⟨q, scales, ζ, η, Nat.two_pow_pos _, hscales_ne, ?_, by positivity, by positivity, hη_lt,
+    fun {β γ} _ _ _ _ {g} => ⟨fun hg hyes => ?_, fun hsmooth hno B A hB hA => ?_⟩⟩
   · intro a ha
     obtain ⟨j, _, rfl⟩ := List.mem_map.1 ha
     have hle : e j ≤ e last := heMono (Fin.le_last j)
     have h1 : 1 ≤ e j := he1 j
     calc 2 * 2 ^ (e last - e j) = 2 ^ (e last - e j + 1) := by rw [pow_succ, mul_comm]
       _ ≤ 2 ^ e last := Nat.pow_le_pow_right (by norm_num) (by omega)
-  · rcases eq_or_ne g.edges [] with hnil | hg
+  · simp only [GapLabelCover, PromiseProblem.mem_yes_gapMax] at hyes
+    obtain ⟨ℓ, r, hℓr⟩ := (satisfiable_toGraph_projectionEval_iff g).1
+      ((g.toGraph projectionEval).unsatVal_eq_zero_iff.1
+        (le_antisymm (by linarith) (g.toGraph projectionEval).unsatVal_nonneg))
+    exact ⟨fun w => longCode (r w), fun u => longCode (ℓ u),
+      fun w => isOdd_longCode (r w), fun u => isOdd_longCode (ℓ u),
+      multiScaleSatProb_longCode_of_satisfies hg q hscales_ne hℓr⟩
+  · simp only [GapLabelCover, PromiseProblem.mem_no_gapMax] at hno
+    rcases eq_or_ne g.edges [] with hnil | hg
     · have : IsEmpty (Fin g.edges.length) := by simp [hnil]
       have h0 : multiScaleSatProb g q scales B A = 0 := by
         simp only [multiScaleSatProb, graphSatProb, univ_eq_empty, expect_empty, List.map_const',
@@ -628,7 +606,7 @@ theorem exists_dyadic_sat_params {τ : ℝ} (hτ : 0 < τ) :
         refine Real.sqrt_le_iff.2 ⟨hε0.le, ?_⟩
         have h1 : (kHigh j : ℝ) * (1 - (g.toGraph projectionEval).unsatVal) ≤
             Bmax * (ε ^ 2 / Bmax) :=
-          (mul_le_mul_of_nonneg_left hval (Nat.cast_nonneg _)).trans
+          (mul_le_mul_of_nonneg_left hno.1 (Nat.cast_nonneg _)).trans
             (mul_le_mul_of_nonneg_right (hH_le j) (by positivity))
         rwa [mul_div_cancel₀ _ (by positivity : Bmax ≠ 0)] at h1
       have hp := abs_graphPairCorr_le g (by positivity) hsmooth (by positivity) hδ1
@@ -656,59 +634,9 @@ theorem exists_dyadic_sat_params {τ : ℝ} (hτ : 0 < τ) :
     rw [hmulti]
     linarith
 
-/-- **Completeness and multi-scale soundness dichotomy of `3S_δ` on smooth Label Cover**:
-for every `τ > 0`, there exist a dyadic denominator `q > 0`, a nonempty scale list `scales` with
-`∀ a ∈ scales, 2 * a ≤ q`, smoothness `ζ > 0`, and Label Cover soundness threshold `0 < η < 1`,
-independent of the label sets `β, γ`, such that for every Label Cover instance `g`:
-1. (**Completeness**) If `g.edges ≠ []` and `g ∈ (GapLabelCover β γ 1 η).yes`, there exist folded
-   tables `B, A` achieving `multiScaleSatProb g q scales B A = 1`.
-2. (**Soundness**) If `g.IsSmooth ζ` and `g ∈ (GapLabelCover β γ 1 η).no`, every assignment of
-   folded tables `B, A` satisfies `multiScaleSatProb g q scales B A ≤ 7 / 8 + τ`.
-
-This is an intermediate analytic step toward
-[Håstad, Section 6, Theorem 6.5, author PDF p. 42][Hastad2001] (`#8364`): it does not construct a
-polynomial-time E3-CNF reduction or prove NP-hardness of satisfiable MAX-E3SAT. -/
-theorem gapSmoothLabelCover_sat_dichotomy {τ : ℝ} (hτ : 0 < τ) :
-    ∃ (q : ℕ) (scales : List ℕ) (ζ η : ℝ),
-      0 < q ∧ scales ≠ [] ∧ (∀ a ∈ scales, 2 * a ≤ q) ∧ 0 < ζ ∧ 0 < η ∧ η < 1 ∧
-      ∀ {β γ : Type} [Fintype β] [DecidableEq β] [Fintype γ] [DecidableEq γ]
-        {g : Graph (β → γ)},
-        (g.edges ≠ [] → g ∈ (GapLabelCover β γ 1 η).yes →
-          ∃ (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool),
-            (∀ w, IsOdd (B w)) ∧ (∀ u, IsOdd (A u)) ∧
-              multiScaleSatProb g q scales B A = 1) ∧
-        (g.IsSmooth ζ → g ∈ (GapLabelCover β γ 1 η).no →
-          ∀ (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool),
-            (∀ w, IsOdd (B w)) → (∀ u, IsOdd (A u)) →
-              multiScaleSatProb g q scales B A ≤ 7 / 8 + τ) := by
-  obtain ⟨q, scales, ζ, θ, hq, hscales, hle, hζ, hθ, hsound⟩ := exists_dyadic_sat_params hτ
-  let η : ℝ := min θ (1 / 2)
-  refine ⟨q, scales, ζ, η, hq, hscales, hle, hζ, lt_min hθ (by norm_num),
-    (min_le_right _ _).trans_lt (by norm_num), fun {β γ} _ _ _ _ {g} =>
-      ⟨fun hg hyes => ?_, fun hsmooth hno B A hB hA => ?_⟩⟩
-  · simp only [GapLabelCover, PromiseProblem.mem_yes_gapMax] at hyes
-    obtain ⟨ℓ, r, hℓr⟩ := (satisfiable_toGraph_projectionEval_iff g).1
-      ((g.toGraph projectionEval).unsatVal_eq_zero_iff.1
-        (le_antisymm (by linarith) (g.toGraph projectionEval).unsatVal_nonneg))
-    exact ⟨fun w => longCode (r w), fun u => longCode (ℓ u),
-      fun w => isOdd_longCode (r w), fun u => isOdd_longCode (ℓ u),
-      multiScaleSatProb_longCode_of_satisfies hg q hscales hℓr⟩
-  · simp only [GapLabelCover, PromiseProblem.mem_no_gapMax] at hno
-    exact hsound g hsmooth (hno.1.trans (min_le_left θ (1 / 2))) B A hB hA
-
 end MultiScaleDichotomy
 
 /-! ### Concrete boundary and non-vacuity witnesses -/
-
-/-- Non-vacuity and non-trivial threshold check for `exists_dyadic_sat_params` at `τ = 1 / 16`:
-the guaranteed soundness ceiling `7 / 8 + 1 / 16 = 15 / 16` is strictly below `1`. -/
-private example :
-    ∃ (q : ℕ) (scales : List ℕ) (ζ η : ℝ),
-      0 < q ∧ scales ≠ [] ∧ (∀ a ∈ scales, 2 * a ≤ q) ∧ 0 < ζ ∧ 0 < η ∧
-      (7 / 8 + (1 / 16 : ℝ) < 1) := by
-  obtain ⟨q, scales, ζ, η, hq, hs, hle, hζ, hη, _⟩ :=
-    exists_dyadic_sat_params (by norm_num : (0 : ℝ) < 1 / 16)
-  exact ⟨q, scales, ζ, η, hq, hs, hle, hζ, hη, by norm_num⟩
 
 /-- Non-vacuity of `gapSmoothLabelCover_sat_dichotomy` at `τ = 1 / 16`: exhibits a nontrivial
 Label Cover gap `0 < η < 1` separating completeness `1` from soundness `15 / 16 < 1`. -/
