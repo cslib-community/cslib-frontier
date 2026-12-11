@@ -60,6 +60,8 @@ on `Cslib.Crypto.Protocols.SecretSharing.Shamir` and `Cslib.Crypto.Protocols.MPC
   `sampleDoubleShareBatch`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.eval_map_secrets_and_restrict_sampleDoubleShareBatch`:
   joint uniformity of the secrets and any `≤ t` coalition's views under `sampleDoubleShareBatch`.
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.evalWith_dn07MulProtocol`: world-parametric execution
+  law for `dn07MulProtocol params` in any `doubleShareSpec F m` oracle world `W`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.reconstruct_output_dn07MulProtocol`:
   all-party Lagrange reconstruction of `dn07MulProtocol` outputs to `a * b` on degree-`t` inputs.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.idealJoint_eq_realJoint_dn07MulProtocol_of_shares`:
@@ -681,26 +683,26 @@ model:
 1. All `m` parties query `doubleShareSpec F m` to receive `ds_i = ([r]_{t, i}, [r]_{2t, i})`.
 2. Each party `i` broadcasts `dn07MulStep xy_i ds_i.deg2T = x_i * y_i - [r]_{2t, i}`.
 3. Each party `i` reconstructs `d = reconstruct msgs` and outputs `d + ds_i.degT`. -/
-@[expose] noncomputable def dn07MulProtocol {F : Type} [Field F] {m : ℕ}
+noncomputable def dn07MulProtocol {F : Type} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) :
     Protocol m (doubleShareSpec F m) (dn07MulSchedule F m)
-      (fun _ => F × F) (fun _ => Unit) (fun _ => F) where
-  sampleCoins _ := pure ()
-  steps :=
-    Steps.oracle (m := m) (spec := doubleShareSpec F m)
-      (State := fun _ => (F × F) × Unit)
-      (Out := fun _ => F)
-      (op := ()) (parties := Function.Embedding.refl (Fin m))
-      (sc := allToAllSchedule m (spec := doubleShareSpec F m) F)
-      (fun _ _ => ())
-      (broadcastSteps m (spec := doubleShareSpec F m)
-        (Msg := F)
-        (State := fun i => ((F × F) × Unit) ×
-          (Round.oracle (spec := doubleShareSpec F m) ()
-            (Function.Embedding.refl (Fin m))).Received i)
-        (Out := fun _ => F)
-        (fun i st => dn07MulStep ((Prod.fst ∘ Prod.fst) st) (st.2 i rfl).deg2T)
-        (fun i st msgs => dn07MulFinish params msgs (st.2 i rfl).degT))
+      (fun _ => F × F) (fun _ => Unit) (fun _ => F) :=
+  oracleBroadcastProtocol (spec := doubleShareSpec F m) ()
+    (fun _ _ => ())
+    (fun _ xy_i ds_i => dn07MulStep xy_i ds_i.deg2T)
+    (fun _ msgs ds_i => dn07MulFinish params msgs ds_i.degT)
+
+/-- Evaluating `dn07MulProtocol params` in any `doubleShareSpec` world `W` queries `W ()` once,
+broadcasts `dn07MulStep` values, and finishes with `dn07MulFinish`. -/
+theorem evalWith_dn07MulProtocol {F : Type} [Field F] {m : ℕ}
+    (params : Shamir.Params F (Fin m)) (W : MultiOracleWorld (doubleShareSpec F m))
+    (xy : Fin m → F × F) :
+    (dn07MulProtocol params).evalWith W xy =
+      (ProbComp.eval (W () (fun _ => ()))).map fun ans =>
+        let msgs : Fin m → F := fun j => dn07MulStep (xy j) (ans j).deg2T
+        (fun i => oracleBroadcastView (spec := doubleShareSpec F m) () i (xy i) (ans i) msgs,
+         fun i => dn07MulFinish params msgs (ans i).degT) := by
+  rw [dn07MulProtocol, evalWith_oracleBroadcastProtocol]
 
 private def dn07ViewOf {F : Type} {m : ℕ} (i : Fin m) (xy_i : F × F)
     (ds_i : DoubleShare F) (msgs : Fin m → F) :
@@ -710,8 +712,8 @@ private def dn07ViewOf {F : Type} {m : ℕ} (i : Fin m) (xy_i : F × F)
   received := (Round.receivedOracleRefl (spec := doubleShareSpec F m) (op := ()) i ds_i,
     receivedScheduleOfInbox (spec := doubleShareSpec F m) i msgs (allPairs m))
 
-private theorem evalWith_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m : ℕ}
-    (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
+private theorem evalWith_dn07MulProtocol_doubleShareWorld {F : Type} [Field F] [Fintype F]
+    {m : ℕ} (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
     (xy : Fin m → F × F) :
     (dn07MulProtocol params).evalWith (doubleShareWorld params h2t) xy =
       (PMF.uniformOfFintype (DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))).map
@@ -720,26 +722,8 @@ private theorem evalWith_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m : �
           let msgs : Fin m → F := fun j => dn07MulStep (xy j) (sh j).deg2T
           (fun i => dn07ViewOf i (xy i) (sh i) msgs,
            fun i => dn07MulFinish params msgs (sh i).degT) := by
-  rw [Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [dn07MulProtocol, doubleShareWorld, Steps.evalWith_oracle,
-    evalWith_broadcastSteps, eval_sampleDoubleShare, Function.comp_def, PMF.map_bind,
-    PMF.pure_map, PMF.bind_map]
-  simp only [PMF.map]
-  refine congrArg
-    (PMF.bind (PMF.uniformOfFintype
-      (DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))))
-    (funext fun d => congrArg PMF.pure ?_)
-  have hdeliv : ∀ i : Fin m,
-      Round.deliverOracle (spec := doubleShareSpec F m) (op := ())
-        (Function.Embedding.refl (Fin m)) d.deal i =
-        Round.receivedOracleRefl (spec := doubleShareSpec F m) (op := ()) i (d.deal i) :=
-    Round.deliverOracle_refl_eq (spec := doubleShareSpec F m) (op := ()) d.deal
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · refine PartyView.ext rfl rfl (Prod.ext (hdeliv i) rfl)
-  · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]
-    rfl
+  rw [evalWith_dn07MulProtocol, doubleShareWorld, eval_sampleDoubleShare, PMF.map_comp]
+  rfl
 
 private theorem dn07MulStep_deg2T_eq {F : Type} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
@@ -790,7 +774,7 @@ theorem reconstruct_output_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m :
     (hres : res ∈ ((dn07MulProtocol params).evalWith (doubleShareWorld params h2t)
       (fun j => (Shamir.share params r₁ a j, Shamir.share params r₂ b j))).support) :
     Shamir.Polynomial.reconstruct params.point res.snd = a * b := by
-  rw [evalWith_dn07MulProtocol, PMF.mem_support_map_iff] at hres
+  rw [evalWith_dn07MulProtocol_doubleShareWorld, PMF.mem_support_map_iff] at hres
   obtain ⟨d, _, rfl⟩ := hres
   have hmul : ∀ j,
       (Shamir.share params r₁ a j, Shamir.share params r₂ b j).fst *
@@ -885,7 +869,7 @@ private theorem realJoint_dn07MulProtocol_eq_idealJoint_of_deg2T {F : Type} [Fie
       left_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel]
       right_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel] }
   rw [eval_idealJoint_dn07Mul params h2t I xy sec hrec, Protocol.realJoint,
-    evalWith_dn07MulProtocol]
+    evalWith_dn07MulProtocol_doubleShareWorld]
   relabel_uniform e with dd
   have hmsgs :
       (fun j => dn07MulStep (xy j) (dd.deal j).deg2T) = fun j =>

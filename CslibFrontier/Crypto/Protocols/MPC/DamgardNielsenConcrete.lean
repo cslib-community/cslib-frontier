@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Security Bounds and Threshold Separations for Damgård–Nielsen MPC
@@ -55,8 +56,6 @@ threshold-violation breaks.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.evalWith_dn07MulProtocol`: world-parametric execution
-  law for `dn07MulProtocol params` in any `doubleShareSpec F m` oracle world `W`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShare_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_doubleShareGuessGame_eq_inv`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.doubleShareGuess_succWithin`: `0`-error joint
@@ -91,31 +90,6 @@ open Cslib Cslib.Crypto Cslib.Probability
 open Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped ENNReal NNReal
-
-/-! ### 1. World-parametric protocol evaluation -/
-
-/-- Evaluating `dn07MulProtocol params` in any `doubleShareSpec` world `W` queries `W ()` once,
-broadcasts `dn07MulStep` values, and finishes with `dn07MulFinish`. -/
-theorem evalWith_dn07MulProtocol {F : Type} [Field F] {m : ℕ}
-    (params : Shamir.Params F (Fin m)) (W : MultiOracleWorld (doubleShareSpec F m))
-    (xy : Fin m → F × F) :
-    (dn07MulProtocol params).evalWith W xy =
-      (ProbComp.eval (W () (fun _ => ()))).map fun ans =>
-        let msgs : Fin m → F := fun j => dn07MulStep (xy j) (ans j).deg2T
-        (fun i => oracleBroadcastView (spec := doubleShareSpec F m) () i (xy i) (ans i) msgs,
-         fun i => dn07MulFinish params msgs (ans i).degT) := by
-  rw [dn07MulProtocol, Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [Steps.evalWith_oracle, evalWith_broadcastSteps, PMF.map_bind, PMF.pure_map]
-  rw [PMF.map]
-  refine congrArg (PMF.bind (ProbComp.eval (W () (fun _ => ()))))
-    (funext fun ans => congrArg PMF.pure ?_)
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · exact PartyView.ext rfl rfl
-      (Prod.ext (Round.deliverOracle_refl_eq (spec := doubleShareSpec F m) (op := ()) ans i) rfl)
-  · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]
-    rfl
 
 /-! ### Shared uniform-product guessing probability helper -/
 
@@ -185,7 +159,7 @@ private theorem eval_bind_uniformProd_guess_eq_inv {α F V : Type} [Fintype F] [
     exact uniformProd_guess_true D
   rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
-/-! ### 2. Single double-sharing (`sampleDoubleShare`) concrete security -/
+/-! ### 1. Single double-sharing (`sampleDoubleShare`) concrete security -/
 
 /-- Real `(secret, I.restrict sh)` joint experiment for `sampleDoubleShare`. -/
 @[expose] noncomputable def doubleShareRealJointGame
@@ -299,7 +273,7 @@ theorem doubleShareGuess_succWithin {Resource : Type*}
       (fun κ _ => (Fintype.card (F κ) : ℝ≥0)⁻¹) := fun κ _ D _ =>
   (succProbability_doubleShareGuessGame_eq_inv params h2t I D κ (hI κ)).le
 
-/-! ### 3. Batched double-sharing and Vandermonde extraction concrete security -/
+/-! ### 2. Batched double-sharing and Vandermonde extraction concrete security -/
 
 /-- **Concrete `0`-error Vandermonde corruption extraction:** for `I.card ≤ threshold`
 and arbitrary corrupted double-sharings `adv`, `vandermondeExtract` applied to `dealWithCorrupt`
@@ -401,28 +375,6 @@ private noncomputable def batchDoubleShareCoordGuessGame
       (D κ (fun l => (I κ).restrict (sh l))).eval.map fun guess =>
         decide (guess = Shamir.Polynomial.reconstruct (params κ).point (degTShares (sh (l₀ κ))))
 
-private theorem uniformOfFintype_map_coord {F : Type} [Field F] [Fintype F] {k : ℕ}
-    (l₀ : Fin k) :
-    (PMF.uniformOfFintype (Fin k → F)).map (fun f => f l₀) = PMF.uniformOfFintype F := by
-  classical
-  let e : (Fin k → F) ≃ F × ({l : Fin k // l ≠ l₀} → F) :=
-    { toFun := fun f => (f l₀, fun l => f l.val)
-      invFun := fun (x, g) l => if hl : l = l₀ then x else g ⟨l, hl⟩
-      left_inv := fun f => funext fun l => by
-        by_cases hl : l = l₀
-        · subst hl
-          simp
-        · simp [hl]
-      right_inv := fun (x, g) => Prod.ext (by simp) (funext fun ⟨l, hl⟩ => by simp [hl]) }
-  trans (PMF.uniformOfFintype (F × ({l : Fin k // l ≠ l₀} → F))).map Prod.fst
-  · relabel_uniform e
-  · rw [← PMF.uniformOfFintype_prod F ({l : Fin k // l ≠ l₀} → F), PMF.map_bind]
-    have hconst : ∀ a : F, PMF.map (fun _ : {l : Fin k // l ≠ l₀} → F => a)
-        (PMF.uniformOfFintype ({l : Fin k // l ≠ l₀} → F)) = PMF.pure a :=
-      fun a => PMF.map_const _ _
-    simp_rw [PMF.map_comp, Function.comp_def, hconst]
-    exact PMF.bind_pure _
-
 private theorem eval_map_coord_and_restrict_batch {F : Type} [Field F] [Fintype F]
     {m k : ℕ} (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
     (l₀ : Fin k) (I : Finset (Fin m)) (hI : I.card ≤ params.threshold) :
@@ -447,7 +399,7 @@ private theorem eval_map_coord_and_restrict_batch {F : Type} [Field F] [Fintype 
         ((PMF.uniformOfFintype (Fin k → F)).map (fun f => f l₀)).bind fun c =>
           PMF.map (fun b => (c, b)) (PMF.uniformOfFintype (Fin k → I → DoubleShare F)) := by
     simp only [PMF.map_comp, Function.comp_def, PMF.bind_map]
-  rw [hpush, uniformOfFintype_map_coord l₀,
+  rw [hpush, PMF.uniformOfFintype_pi_map_eval l₀,
     PMF.uniformOfFintype_prod F (Fin k → I → DoubleShare F)]
 
 private theorem succProbability_batchDoubleShareCoordGuessGame_eq_inv
@@ -508,7 +460,7 @@ theorem vandermondeExtractCoordGuess_succWithin {Resource : Type*}
   (succProbability_vandermondeExtractCoordGuessGame_eq_inv
     params h2t I adv l₀ D κ (hI κ)).le
 
-/-! ### 4. DN07 Online Multiplication (`dn07MulProtocol`) concrete security -/
+/-! ### 3. DN07 Online Multiplication (`dn07MulProtocol`) concrete security -/
 
 /-- **Concrete `0`-error privacy of `dn07MulProtocol` on degree-`t` shares:** whenever
 `2 * (params κ).threshold < m κ` and inputs are degree-`t` Shamir sharings of `(a κ, b κ)`,
@@ -758,26 +710,14 @@ theorem dn07MulReconFailure_succWithin {Resource : Type*}
     Game.SuccWithin (fun _ κ => dn07MulReconFailureGame params h2t r₁ r₂ a b κ) Within
       (fun _ _ => 0) := by
   intro κ _ _ _
-  have hzero : (dn07MulReconFailureGame params h2t r₁ r₂ a b κ) true = 0 := by
-    rw [dn07MulReconFailureGame, PMF.map_apply]
-    rw [tsum_eq_zero_iff]
-    intro res
-    by_cases hmem : res ∈ ((dn07MulProtocol (params κ)).evalWith
-        (doubleShareWorld (params κ) (h2t κ)) fun j =>
-          (Shamir.share (params κ) (r₁ κ) (a κ) j,
-            Shamir.share (params κ) (r₂ κ) (b κ) j)).support
-    · have hrec := reconstruct_output_dn07MulProtocol
-        (params κ) (h2t κ) (r₁ κ) (r₂ κ) (a κ) (b κ) hmem
-      simp [hrec]
-    · have hzero : ((dn07MulProtocol (params κ)).evalWith
-          (doubleShareWorld (params κ) (h2t κ)) fun j =>
-            (Shamir.share (params κ) (r₁ κ) (a κ) j,
-              Shamir.share (params κ) (r₂ κ) (b κ) j)) res = 0 :=
-        not_not.mp (mt (PMF.mem_support_iff _ res).mpr hmem)
-      simp [hzero]
-  simp [Game.succProbability, hzero]
+  dsimp only
+  rw [dn07MulReconFailureGame, ← PMF.bind_pure_comp]
+  refine (Game.succProbability_bind_eq_of_support _ fun res hmem => ?_).le
+  rw [Game.succProbability_eq_zero_iff]
+  exact congrArg PMF.pure (decide_eq_false (not_not.mpr
+    (reconstruct_output_dn07MulProtocol (params κ) (h2t κ) (r₁ κ) (r₂ κ) (a κ) (b κ) hmem)))
 
-/-! ### 5. Sharp concrete threshold-violation separations (`I.card = t + 1` and `2 * t ≥ m`) -/
+/-! ### 4. Sharp concrete threshold-violation separations (`I.card = t + 1` and `2 * t ≥ m`) -/
 
 /-- Reconstructing guesser for `sampleDoubleShare` that interpolates `(v i).degT` across an
 authorized coalition `I`. -/
@@ -800,22 +740,6 @@ private theorem reconstruct_degT_eq_secret_on_support
   rw [dd.reconstruct_degT_deal]
   exact Shamir.reconstruct_share_eq_secret params dd.randT dd.secret hI
 
-private theorem eval_sampleDoubleShare_bind_eq_one
-    {F Party : Type} [Field F] [Fintype F] [Fintype Party]
-    (params : Shamir.Params F Party) (h2t : 2 * params.threshold < Fintype.card Party)
-    (f : (Party → DoubleShare F) → PMF Bool)
-    (hf : ∀ sh ∈ (sampleDoubleShare params h2t).eval.support, (f sh) true = 1) :
-    ((sampleDoubleShare params h2t).eval.bind f) true = 1 := by
-  rw [PMF.bind_apply]
-  have hconst :
-      (∑' sh : Party → DoubleShare F, (sampleDoubleShare params h2t).eval sh * (f sh) true) =
-        ∑' sh : Party → DoubleShare F, (sampleDoubleShare params h2t).eval sh := by
-    refine tsum_congr fun sh => ?_
-    by_cases hmem : sh ∈ (sampleDoubleShare params h2t).eval.support
-    · simp [hf sh hmem]
-    · simp [not_not.mp (mt (PMF.mem_support_iff _ sh).mpr hmem)]
-  rw [hconst, PMF.tsum_coe]
-
 /-- **Exact probability-`1` recovery above threshold for `sampleDoubleShare`:** whenever
 `Shamir.authorized (params κ) (I κ)` (`threshold + 1 ≤ card`), `doubleShareReconstructGuesser` wins
 `doubleShareGuessGame` with probability `1`. -/
@@ -829,14 +753,11 @@ theorem succProbability_doubleShareGuessGame_reconstruct_eq_one
       (doubleShareGuessGame params h2t I
         (fun κ' => doubleShareReconstructGuesser (params κ') (I κ')) κ) = 1 := by
   classical
-  have heval :
-      (doubleShareGuessGame params h2t I
-        (fun κ' => doubleShareReconstructGuesser (params κ') (I κ')) κ) true = 1 := by
-    refine eval_sampleDoubleShare_bind_eq_one (params κ) (h2t κ) _ fun sh hmem => ?_
-    have hrec := reconstruct_degT_eq_secret_on_support (params κ) (h2t κ) hI hmem
-    dsimp only [Finset.restrict] at hrec
-    simp [doubleShareReconstructGuesser, hrec]
-  simp [Game.succProbability, heval]
+  rw [doubleShareGuessGame]
+  refine Game.succProbability_bind_eq_of_support _ fun sh hmem => ?_
+  have hrec := reconstruct_degT_eq_secret_on_support (params κ) (h2t κ) hI hmem
+  dsimp only [Finset.restrict] at hrec
+  simp [Game.succProbability, doubleShareReconstructGuesser, hrec]
 
 /-- Joint-distribution test checking whether `(v i).degT` reconstructs `secret`. -/
 @[expose] noncomputable def doubleShareJointReconstructTest
@@ -866,14 +787,11 @@ theorem advantage_doubleShareJoint_reconstruct_of_authorized
   have hreal :
       Game.succProbability (doubleShareRealJointGame params h2t I
         (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) = 1 := by
-    have heval :
-        (doubleShareRealJointGame params h2t I
-          (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) true = 1 := by
-      refine eval_sampleDoubleShare_bind_eq_one (params κ) (h2t κ) _ fun sh hmem => ?_
-      have hrec := reconstruct_degT_eq_secret_on_support (params κ) (h2t κ) hI hmem
-      dsimp only [Finset.restrict] at hrec
-      simp [doubleShareJointReconstructTest, hrec]
-    simp [Game.succProbability, heval]
+    rw [doubleShareRealJointGame]
+    refine Game.succProbability_bind_eq_of_support _ fun sh hmem => ?_
+    have hrec := reconstruct_degT_eq_secret_on_support (params κ) (h2t κ) hI hmem
+    dsimp only [Finset.restrict] at hrec
+    simp [Game.succProbability, doubleShareJointReconstructTest, hrec]
   have hideal :
       Game.succProbability (doubleShareIdealJointGame I S
         (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) =
