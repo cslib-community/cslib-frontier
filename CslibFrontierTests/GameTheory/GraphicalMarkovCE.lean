@@ -561,7 +561,6 @@ theorem path3Unit_signed_intersectionConsistent_of_not_localDistribution :
   have hedge : IsEdgeConsistent (S := fun _ => Unit) path3Graph fun _ _ => -2 := by
     intro i j hadj a b
     rw [edgeMarginal_def, edgeMarginal_def, Fintype.sum_unique, Fintype.sum_unique,
-      ite_eq_left ⟨Subsingleton.elim _ _, Subsingleton.elim _ _⟩,
       ite_eq_left ⟨Subsingleton.elim _ _, Subsingleton.elim _ _⟩]
   exact ⟨hnot, hedge,
     (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree).mpr hedge⟩
