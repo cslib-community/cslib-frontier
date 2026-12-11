@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Languages.Electrical.PhasorCircuit
 public import CslibFrontier.Languages.Electrical.PortImmittance
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Analysis.Calculus.Deriv.Slope
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Complex.RealDeriv
 
 /-!
 # Foster's reactance theorem for lossless one-ports, and a negative certificate
