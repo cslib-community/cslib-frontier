@@ -195,6 +195,14 @@ Alfred V. Aho, Margaret J. Corasick.
 "Efficient String Matching: An Aid to Bibliographic Search."
 *Communications of the ACM* 18(6), 333–340, 1975. https://doi.org/10.1145/360825.360855 . Scanned copy in D. J. Bernstein's bibliography archive, https://cr.yp.to/bib/1975/aho.pdf , checked 2026-11-08 for Algorithms 1 and 3, Lemmas 1–3, Theorems 1, 2 and 4, and Figures 1 and 2.
 
+<a id="ahu2019"></a>
+## ahu2019
+
+Andris Ambainis, Mike Hamburg, and Dominique Unruh.
+"Quantum Security Proofs Using Semi-classical Oracles."
+*Advances in Cryptology — CRYPTO 2019, Part II*, LNCS 11693, 269–295, Springer, 2019 (bibliography key `AHU2019`). https://doi.org/10.1007/978-3-030-26951-7_10 ; IACR Cryptology ePrint Archive, Paper 2018/904, https://eprint.iacr.org/2018/904 . Bibliographic metadata only (`references.bib`); the raw PDF of ePrint 2018/904 / LNCS 11693 was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [QuantumOracle.lean](../CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean), [O2HCore.lean](../CslibFrontier/Crypto/Quantum/QROM/O2HCore.lean), and [O2H.lean](../CslibFrontier/Crypto/Quantum/QROM/O2H.lean) for the standard and semi-classical One-Way to Hiding (O2H) lemmas in the sequential unitary oracle model.
+
 <a id="aik11"></a>
 ## aik11
 
@@ -2784,6 +2792,15 @@ DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
+<a id="choukumarsolomon2019"></a>
+## choukumarsolomon2019
+
+Chi-Ning Chou, Mrinal Kumar and Noam Solomon.
+"Closure Results for Polynomial Factorization."
+*Theory of Computing* 15(13), 1–34, 2019; preliminary version arXiv:1803.05933 (bibliography key `ChouKumarSolomon2019`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [SPCircuitOps.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SPCircuitOps.lean) and [FormulaInterpolation.lean](../CslibFrontier/Computability/Circuit/Arithmetic/FormulaInterpolation.lean) as background for constant-depth `ΣΠ` interpolation, homogenization, and Hasse-derivative combinators supporting polynomial factorization closure.
+
 <a id="christensensinclair1987"></a>
 ## christensensinclair1987
 
@@ -4592,8 +4609,8 @@ Credited as background for decomposing bounded-degree graph coloring into `Δ` o
 
 Andrew V. Goldberg and Robert E. Tarjan.
 "Finding Minimum-Cost Circulations by Successive Approximation."
-*Mathematics of Operations Research* 15(3), 430–466, 1990 (bibliography key `GoldbergTarjan1990`). https://doi.org/10.1287/moor.15.3.430 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
-Cited in [`CostScalingMinCostFlow.lean`](../CslibFrontier/Algorithms/WordRAM/CostScalingMinCostFlow.lean) for cost-scaling minimum-cost flow via `ε`-optimality, successive halving of `ε`, admissible push/relabel refinement, and the `O(n² m log(n C))` weakly polynomial bound.
+*Mathematics of Operations Research* 15(3), 430–466, 1990 (bibliography key `GoldbergTarjan1990`). https://doi.org/10.1287/moor.15.3.430 ; open-access MIT Laboratory for Computer Science technical report `MIT/LCS/TM-333` (July 1987) https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TM-333.pdf . Checked firsthand on 2026-12-11 UTC against the 55-page scanned technical report `MIT/LCS/TM-333` (SHA-256 `2430f2004473efbebf0f5dc8e284fb7559ff05b8e1b2c54b25cc73cb440cda4d`; the paywalled *Mathematics of Operations Research* journal pagination was not inspected separately): Section 2.2 Theorems 2.1–2.3 (printed pp. 7–8 / PDF pp. 9–10, negative-cycle and complementary-slackness characterizations, `ε`-optimality, and exact optimality for integer costs when `ε < 1/n`), Section 4.1 Theorem 4.1 (printed pp. 13–14 / PDF pp. 15–16, `O(log(nC))` factor-of-2 cost-scaling iterations of `refine`), Section 4.2 Theorem 4.2 and Corollary 4.3 (printed p. 16 / PDF p. 18, reduced-cost arc-fixing at `n(ε + ε')` and `2nε`, crediting Tardos [50] for the `ε' = 0` case), Section 5 Theorem 5.4 and Lemmas 5.8–5.9 (printed pp. 21–23 / PDF pp. 23–25, correctness of `refine`, per-vertex price change `< 3nε`, and `≤ 3n(n - 1)` total relabelings), and Section 6.2 Theorem 6.5 with the first-active variant (printed pp. 27–28 / PDF pp. 29–30, `O(n³)` per phase and `O(n³ log(nC))` weakly polynomial bound).
+Cited in [`CostScalingMinCostFlow.lean`](../CslibFrontier/Algorithms/WordRAM/CostScalingMinCostFlow.lean) and [`CslibFrontierResults/Entries/CostScalingMinCostFlow.lean`](../CslibFrontierResults/Entries/CostScalingMinCostFlow.lean) for deterministic integer cost-scaling minimum-cost flow (`O(n³ log(n(C + 1) + 2))` Word-RAM bound) and reduced-cost arc fixing.
 
 <a id="goldbergtarjan88"></a>
 ## goldbergtarjan88
@@ -5002,7 +5019,7 @@ Cited in [HallSubgroupsAndPSL2Dichotomy.lean](../CslibFrontier/Foundations/Group
 
 Brian C. Hall.
 "An Elementary Introduction to Groups and Representations." arXiv:math-ph/0005032v1, 2000 (bibliography key `Hall2000`).
-Checked firsthand on 2026-12-07 against the open-access arXiv PDF (128 pp., SHA-256 prefix `2be9f80ed20b18b3`): Chapter 3, Section 6 Proposition 3.15 and Theorem 3.16 (printed p. 40 / PDF p. 46) for real-subspace, conjugation, and commutator closure of the Lie algebra of a matrix Lie group, and Chapter 3, Section 7 Theorem 3.23 (printed pp. 44–45 / PDF pp. 50–51) for local surjectivity and homeomorphism of `exp` onto a neighborhood of the identity.
+Checked firsthand on 2026-12-07 and re-checked on 2026-12-11 against the open-access arXiv PDF (128 pp., SHA-256 prefix `2be9f80ed20b18b3`): Chapter 3, Section 6 Proposition 3.14, Proposition 3.15, and Theorem 3.16 (printed pp. 40–41 / PDF pp. 46–47) for identity-component membership and real-subspace, conjugation, and commutator closure of the Lie algebra of a matrix Lie group, and Chapter 3, Section 7 Theorem 3.23 and Corollary 3.26 (printed pp. 44–46 / PDF pp. 50–52) for the local homeomorphism of `exp` onto a neighborhood of the identity and exponential generation of the identity component.
 Cited in [LieAlgebra.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/ClosedSubgroup/LieAlgebra.lean) and [ClosedSubgroup.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/ClosedSubgroup.lean) for Lie algebra closure and Cartan's closed-subgroup theorem for `U(n)`.
 
 <a id="hall2015"></a>
@@ -5534,16 +5551,16 @@ Pavel Hrubeš and Pavel Pudlák.
 "Random Formulas, Monotone Circuits, and Interpolation."
 *58th Annual IEEE Symposium on Foundations of Computer Science (FOCS)*, 121–131, 2017 (bibliography key `HrubesPudlak2017`). https://doi.org/10.1109/FOCS.2017.20 ; ECCC TR17-042 https://eccc.weizmann.ac.il/report/2017/042/download/ (22 pp., SHA-256 `2abc81946e815e8a11637be63f3ab1f18f7616199a9ce2901fb7922fe8d2de86`).
 Inspected ECCC TR17-042 directly on 2026-12-07 UTC for §3–3.2 (pp. 6–9), including Proposition 5, Theorems 7–8 (monotone real circuit interpolation and unsatisfiability certificates for Cutting Planes).
-Cited by [HarnikRazTriangleDAG.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazTriangleDAG.lean).
+Cited by [MonotoneRealGeneral.lean](../CslibFrontier/Logics/Propositional/CuttingPlanes/MonotoneRealGeneral.lean).
 
 <a id="hrubespudlak2018"></a>
 ## hrubespudlak2018
 
 Pavel Hrubeš and Pavel Pudlák.
 "A note on monotone real circuits."
-*Information Processing Letters* 131, 15–19, 2018 (bibliography key `HrubesPudlak2018`). https://doi.org/10.1016/j.ipl.2017.11.002 ; ECCC TR17-048 https://eccc.weizmann.ac.il/report/2017/048/download/ (9 pp., SHA-256 `37984830a29c8cffd1db07ed8f35e30dd01cc4c57545d42bb73ad882d6e45c39`).
-Inspected ECCC TR17-048 directly on 2026-12-07 UTC for §2 Theorem 1 (pp. 2–4, simulation of `k`-ary monotone real circuits by fan-in-2) and §3 Definition of degree-`k` real protocol and Theorem 5 (pp. 4–6, graph-preserving equivalence between monotone real circuits and real protocols / Triangle-DAGs).
-Cited by [HarnikRazLowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazLowerBound.lean) and [HarnikRazTriangleDAG.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazTriangleDAG.lean).
+*Information Processing Letters* 131, 15–19, 2018 (bibliography key `HrubesPudlak2018`). https://doi.org/10.1016/j.ipl.2017.11.002 ; author preprint `mr3.pdf` (March 14, 2017) https://users.math.cas.cz/~pudlak/mr3.pdf (9 pp., SHA-256 `15bf4e7269fa48fd99a5f4a7b0a8684c126ecc9d2b19b95d00fa12541b6567c3`); ECCC TR17-048 https://eccc.weizmann.ac.il/report/2017/048/download/ (9 pp., SHA-256 `37984830a29c8cffd1db07ed8f35e30dd01cc4c57545d42bb73ad882d6e45c39`).
+Inspected the author preprint `mr3.pdf` directly on 2026-12-11 UTC (and ECCC TR17-048 on 2026-12-07 UTC) for §2 Theorem 1 (pp. 2–4, simulation of `k`-ary monotone real circuits by fan-in-2) and §3 Definition of degree-`k` real protocol and Theorem 5 (pp. 4–6, graph-preserving equivalence between monotone real circuits and real protocols / Triangle-DAGs).
+Cited by [Defs.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/Defs.lean), [TriangleDAG.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/TriangleDAG.lean), [HarnikRazLowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazLowerBound.lean), and [HarnikRazTriangleDAG.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazTriangleDAG.lean).
 
 <a id="hueffner2009"></a>
 ## hueffner2009
@@ -10393,7 +10410,7 @@ Satvinder Singh, Yanxue Jia, and Aniket Kate.
 "Fuzzy Private Set Intersection for Real-World Datasets."
 Cryptology ePrint Archive, Paper 2026/441, 2026 (bibliography key `SinghJiaKate2026`). https://eprint.iacr.org/2026/441.
 Bibliographic metadata and open abstract checked against the IACR Cryptology ePrint Archive record; the full PDF was not opened locally and internal theorem/page locators are not claimed.
-Motivated the original combinatorial conflict-coloring foundations and non-disjointness counterexamples in [LowDensityFPSI/ConflictColoring.lean](../CslibFrontier/Crypto/Protocols/LowDensityFPSI/ConflictColoring.lean) (closed `≤ δ` receiver matching `fuzzyInter` and sender-side greedy coloring over `ℕ`-valued `SymmDist`).
+Motivated the original combinatorial conflict-coloring foundations and non-disjointness counterexamples in [LowDensityFPSI/ConflictColoring.lean](../CslibFrontier/Crypto/Protocols/LowDensityFPSI/ConflictColoring.lean) (closed `≤ δ` receiver matching `fuzzyInter` and sender-side greedy coloring over `ℕ`-valued `SymmDist`) and the ideal-OR hybrid `ρ`-low-density lifting compiler in [LowDensityFPSI.lean](../CslibFrontier/Crypto/Protocols/LowDensityFPSI.lean) (`SharedSepFPSI`, `idealORLiftFPSI`, explicit input domain `Dom`).
 
 <a id="sipser13"></a>
 ## sipser13

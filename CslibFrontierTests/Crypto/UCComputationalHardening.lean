@@ -101,7 +101,7 @@ private theorem echoIdeal_isPPT : echoIdeal.IsPPT echoPartyPort msgPort := by
       (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool => x.2.1.1)
       EIn (encFinite iP.Channel) := by unfold EIn encHandlerCall; fun_prop
   let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
-      WordOracleComp WordInterface.empty.Channel (List Bool × List Bool)
+      FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool)
     | .inl (), x => pure (echoPartyPort.reply (some (echoPartyPort.queryDecoder.decode x.2.1.2).2),
         [])
     | .inr (), x => pure (x.2.1.2, [])
@@ -181,7 +181,7 @@ private theorem echoDoublingSim_isPPT : echoDoublingSim.IsPPT echoNetPort unitPo
   have hlim : ComputableInPolyTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
       x.1.replyBound) EArg encUnary := by unfold EArg encHandlerCall; fun_prop
   let stepFn (a : PPTParam 2 × (Unit × List Bool) × List Bool) (w : List Bool) :
-      WordOracleComp Unit (List Bool) :=
+      FunctionOracleComp Unit (List Bool) :=
     (fun u : List Bool => if u.headD false then u.tail else []) <$>
       (List.take a.1.replyBound <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
@@ -431,8 +431,8 @@ private theorem constPingSim_isPPT : constPingSim.IsPPT echoNetPort unitPort := 
           ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
           ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
           map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-        exact ((map_bind (m := WordOracleComp Unit) _ _ _).trans
-          (bind_congr fun _ => map_pure (f := WordOracleComp Unit) _ _)).symm)
+        exact ((map_bind (m := FunctionOracleComp Unit) _ _ _).trans
+          (bind_congr fun _ => map_pure (f := FunctionOracleComp Unit) _ _)).symm)
     normalize := ComputableInPolyTime.const []
     growth _ _ := 0
     growth_poly := PolyBounded.const 0
@@ -509,7 +509,7 @@ private theorem bitEchoProto_isPPT : bitEchoProto.IsPPT bitPartyPort unitPort :=
       (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool => x.2.1.1)
       EIn (encFinite iP.Channel) := by unfold EIn encHandlerCall; fun_prop
   let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
-      WordOracleComp WordInterface.empty.Channel (List Bool × List Bool)
+      FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool)
     | .inl (), x => pure (bitPartyPort.reply (some (bitPartyPort.queryDecoder.decode x.2.1.2).2),
         [])
     | .inr (), _ => pure (unitPort.reply (), [])
@@ -658,15 +658,15 @@ private theorem auxBitEnv_isPPT : auxBitEnv.IsPPT bitPartyPort boolPort := by
           (Sum.inl (), bitPartyPort.query ((0 : Fin 2), Decoder.bool.decode w))))
       (hq2.map hpost)).congr fun e _ o t =>
       congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
-    refine (bind_map_left (m := WordOracleComp iE.Channel) _ _ _).trans ?_
+    refine (bind_map_left (m := FunctionOracleComp iE.Channel) _ _ _).trans ?_
     simp only [auxBitEnv, iE, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
       WordInterface.exec, WordInterface.sum, WordInterface.net, boolPort,
       Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr,
       map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-    refine bind_congr (m := WordOracleComp (Unit ⊕ Unit)) fun w => ?_
-    exact (Functor.map_map (f := WordOracleComp (Unit ⊕ Unit)) _ _ _).trans
-      (map_eq_bind_pure_comp (m := WordOracleComp (Unit ⊕ Unit)) _ _))
+    refine bind_congr (m := FunctionOracleComp (Unit ⊕ Unit)) fun w => ?_
+    exact (Functor.map_map (f := FunctionOracleComp (Unit ⊕ Unit)) _ _ _).trans
+      (map_eq_bind_pure_comp (m := FunctionOracleComp (Unit ⊕ Unit)) _ _))
 
 /-- Non-degenerate global-cap witness (`Profile.execCut` + `ReplyCap.of_global` +
 `Witness.isPPT_ideal_exec`): distinct `loggingBoolSim ≠ idBoolAdv` reproduces the non-constant

@@ -47,9 +47,10 @@ queries and answers all have `n` bits.
 
 * `Cslib.Crypto.computableInPolyTime_prfOracle_comp`: plain polynomial-time composition rule for
   `prfOracle`.
-* `Cslib.Crypto.wordOracle_bitStrings`, `Cslib.Crypto.wordOracle_bitStrings_answer`: agreement of
-  `OracleCodec.bitStrings` with `randomFunctionOracle` and `lazyRandomFunctionOracle`.
-* `Cslib.Crypto.randomFunctionOracle_keyed`: the finite keyed table presents the same word oracle.
+* `Cslib.Crypto.functionOracle_bitStrings`, `Cslib.Crypto.functionOracle_bitStrings_answer`:
+  agreement of `OracleCodec.bitStrings` with `randomFunctionOracle` and `lazyRandomFunctionOracle`.
+* `Cslib.Crypto.randomFunctionOracle_keyed`: the finite keyed table presents the same function
+  oracle.
 * `Cslib.Crypto.prfIdealGame_eq_lazy`: an exact lazy implementation of the ideal experiment.
 * `Cslib.Crypto.PseudorandomFunctionOver.outLen_polyTime`: computing the unary output width
   from the unary input width schedule.
@@ -70,7 +71,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 
 /-- An adaptive test with a unary parameter, an auxiliary word and one external word channel. -/
-abbrev OracleDistinguisher := ℕ → List Bool → WordOracleComp Unit Bool
+abbrev OracleDistinguisher := ℕ → List Bool → FunctionOracleComp Unit Bool
 
 /-- A keyed oracle rejects queries outside the declared domain. -/
 def prfOracle (family : List Bool → List Bool → List Bool) (n : ℕ) (key query : List Bool) :
@@ -107,7 +108,7 @@ theorem take_randomFunctionOracle_ofFn {n w : ℕ} (table : BitString n → BitS
     (randomFunctionOracle n table (List.ofFn query)).take w = List.ofFn (table query) := by
   simp [randomFunctionOracle]
 
-/-- The finite table of a keyed family presents the keyed word oracle when the family has
+/-- The finite table of a keyed family presents the keyed function oracle when the family has
 the declared reply width on valid inputs. Both presentations reject malformed queries. -/
 theorem randomFunctionOracle_keyed {family : List Bool → List Bool → List Bool}
     {keyWidth width outWidth : ℕ}
@@ -124,7 +125,7 @@ theorem randomFunctionOracle_keyed {family : List Bool → List Bool → List Bo
   · simp only [randomFunctionOracle, prfOracle, ite_eq_right hquery]
 
 /-- Adapt a valid word to the finite domain. Malformed words make no external call; this is
-`(OracleCodec.bitStrings n w).wordOracle ProbOracleComp.query` on `()`, `query`. -/
+`(OracleCodec.bitStrings n w).functionOracle ProbOracleComp.query` on `()`, `query`. -/
 def randomFunctionQuery (n : ℕ) {w : ℕ} (query : List Bool) :
     ProbOracleComp (fun _ : BitString n => BitString w) (List Bool) :=
   if query.length = n then List.ofFn <$> ProbOracleComp.query (BitString.ofList n query)
@@ -132,13 +133,14 @@ def randomFunctionQuery (n : ℕ) {w : ℕ} (query : List Bool) :
 
 /-- `OracleCodec.bitStrings n w` presents `randomFunctionOracle n table` on the unit word channel:
 an `n`-bit request is answered by the bits of `table` and any other request by `[]`. -/
-theorem wordOracle_bitStrings {m : Type → Type*} [Monad m] [LawfulMonad m] (n w : ℕ)
+theorem functionOracle_bitStrings {m : Type → Type*} [Monad m] [LawfulMonad m] (n w : ℕ)
     (table : BitString n → BitString w) :
-    (OracleCodec.bitStrings n w).wordOracle (fun bits => (pure (table bits) : m (BitString w))) =
+    (OracleCodec.bitStrings n w).functionOracle
+    (fun bits => (pure (table bits) : m (BitString w))) =
       fun request => pure (randomFunctionOracle n table request.2) := by
   funext ⟨⟨⟩, query⟩
   by_cases h : query.length = n <;>
-    simp [OracleCodec.wordOracle, OracleCodec.bitStrings, randomFunctionOracle, h]
+    simp [OracleCodec.functionOracle, OracleCodec.bitStrings, randomFunctionOracle, h]
 
 open Classical in
 /-- A semantic random-function cache from `n`-bit to `w`-bit strings, retaining only the
@@ -153,13 +155,13 @@ noncomputable def lazyRandomFunctionOracle (n w : ℕ) (query : List Bool) :
 open Classical in
 /-- `OracleCodec.bitStrings n w` lifts `RandomOracle.answer` to `lazyRandomFunctionOracle n w` on
 the unit word channel. -/
-theorem wordOracle_bitStrings_answer (n w : ℕ) :
-    (OracleCodec.bitStrings n w).wordOracle
+theorem functionOracle_bitStrings_answer (n w : ℕ) :
+    (OracleCodec.bitStrings n w).functionOracle
         (RandomOracle.answer (fun _ : BitString n => PMF.uniformOfFintype (BitString w))) =
       fun request => lazyRandomFunctionOracle n w request.2 := by
   funext ⟨⟨⟩, query⟩
   by_cases h : query.length = n <;>
-    simp [OracleCodec.wordOracle, OracleCodec.bitStrings, lazyRandomFunctionOracle,
+    simp [OracleCodec.functionOracle, OracleCodec.bitStrings, lazyRandomFunctionOracle,
       randomFunctionQuery, h]
 
 /-- The real experiment of a keyed family with `inLen n`-bit inputs: sample one `n`-bit key and
@@ -195,7 +197,7 @@ theorem prfIdealGame_eq_lazy (inLen outLen : ℕ → ℕ) (adversary : OracleDis
   simpa only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.eval_run,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, OracleCodec.interpret_adapt,
     OracleCodec.runWith_adapt, ProbOracleComp.runWith_eq_run_interpret,
-    hpure, wordOracle_bitStrings, wordOracle_bitStrings_answer] using h
+    hpure, functionOracle_bitStrings, functionOracle_bitStrings_answer] using h
 
 /-- A keyed family with `n`-bit keys, `inLen n`-bit inputs and `outLen n`-bit outputs, evaluated in
 plain polynomial time and secure against every uniform adaptive oracle test: [BonehShoup2023],

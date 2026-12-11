@@ -15,7 +15,7 @@ import CslibFrontier.Probability.PMF.EventBind
 /-!
 # Complete corrupted-sender executions
 
-An original single-session command interface for the OT commitment. One complete word-oracle
+An original single-session command interface for the OT commitment. One complete function-oracle
 program supplies tables, seals the commitment, and attempts an opening. Every sender reply is
 empty. The receiver's private choices therefore cannot influence subsequent sender commands.
 
@@ -50,7 +50,7 @@ open Probability Crypto.Protocols.Commitment MeasureTheory
 
 /-- Constant sender replies preserve the actual command sequence and adversary output. -/
 def sessionProgram {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) : ProbComp (Output × Session) :=
+    (program : FunctionOracleComp SenderOperation Output) : ProbComp (Output × Session) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
       (fun request s => pure ([], s.advance k request))) program).run .initial
@@ -94,7 +94,7 @@ def idealSenderHandler (k : ℕ) (choices : List Bool)
 receipt `s.receipt`, the terminal receiver observation, and the adversary output. Unary `k` is
 charged by the uniform certificate. -/
 noncomputable def completeSenderReal {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     ProbComp (Phased.Observation × Phased.Observation × Output) := do
   let choices ← BitString.sampleList k
   let (out, s, received) ← (OracleComp.interpret
@@ -107,7 +107,7 @@ receives empty replies; the receipt component `s.receipt` comes from the shared 
 (rather than a functionality poll), while the terminal observation is `Phased.observe store`, and
 final functionality storage and the simulator's choice coins remain private. -/
 noncomputable def completeSenderIdeal {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     ProbComp (Phased.Observation × Phased.Observation × Output) := do
   let choices ← BitString.sampleList k
   let (out, s, store) ← (OracleComp.interpret
@@ -162,7 +162,7 @@ private theorem idealSenderHandler_store (k : ℕ) (choices : List Bool)
 /-- Every supported complete execution respects the enforced table budget. This is a property
 of the handler, not an admissibility hypothesis on the adversary. -/
 theorem sessionProgram_length {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) (out : Output) (s : Session)
+    (program : FunctionOracleComp SenderOperation Output) (out : Output) (s : Session)
     (h : (out, s) ∈ (ProbComp.eval (sessionProgram k program)).support) :
     s.tables.length ≤ k ∧ (s.sealed = true → s.tables.length = k) := by
   simp only [sessionProgram, ProbOracleComp.eval_run_interpret_eq_runWith, ProbComp.eval_pure] at h
@@ -173,7 +173,7 @@ theorem sessionProgram_length {Output : Type} (k : ℕ)
   exact st.advance_length k request hst
 
 private theorem eval_realSenderHandler {Output : Type} (k : ℕ) (choices : List Bool)
-    (hchoices : choices.length = k) (program : WordOracleComp SenderOperation Output) :
+    (hchoices : choices.length = k) (program : FunctionOracleComp SenderOperation Output) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
         (realSenderHandler k choices)) program).run (.initial, [])) =
@@ -192,7 +192,7 @@ private theorem eval_realSenderHandler {Output : Type} (k : ℕ) (choices : List
       program .initial).symm
 
 private theorem eval_idealSenderHandler {Output : Type} (k : ℕ) (choices : List Bool)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
         (idealSenderHandler k choices)) program).run (.initial, .idle)) =
@@ -213,7 +213,7 @@ private theorem eval_idealSenderHandler {Output : Type} (k : ℕ) (choices : Lis
 /-- Real execution factors through the choice-independent complete sender session. The
 normal form is a consequence of actual row execution, not an assumption about the sender. -/
 theorem eval_completeSenderReal {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     ProbComp.eval (completeSenderReal k program) = (do
       let (out, s) ← ProbComp.eval (sessionProgram k program)
       let choices ← PMF.uniformOfFintype (Fin k → Bool)
@@ -227,7 +227,7 @@ theorem eval_completeSenderReal {Output : Type} (k : ℕ)
 /-- The same complete sender session determines ideal execution. The online handler still
 commits at seal, before later commands; this equality only reorders independent private coins. -/
 theorem eval_completeSenderIdeal {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     ProbComp.eval (completeSenderIdeal k program) = (do
       let (out, s) ← ProbComp.eval (sessionProgram k program)
       let choices ← PMF.uniformOfFintype (Fin k → Bool)
@@ -281,7 +281,7 @@ private theorem Session.disagreement_le (k : ℕ) (s : Session)
 /-- One complete arbitrary adversary, including all its private computation and output, admits
 the majority-extraction coupling. No callback decomposition or state-growth premise occurs. -/
 theorem completeSender_coupled {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     Probability.PMF.CoupledWithin (ProbComp.eval (completeSenderReal k program))
       (ProbComp.eval (completeSenderIdeal k program)) ((2 : ℝ≥0∞)⁻¹ ^ (k - k / 2)) := by
   rw [eval_completeSenderReal, eval_completeSenderIdeal]
@@ -303,7 +303,7 @@ theorem completeSender_coupled {Output : Type} (k : ℕ)
 /-- A concrete growing schedule has error `2⁻ⁿ`; the existing geometric negligibility law
 applies. This covers one complete sender, not composition or both corruption adapters. -/
 theorem completeSender_coupled_two_mul {Output : Type} (n : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     Probability.PMF.CoupledWithin (ProbComp.eval (completeSenderReal (2 * n) program))
       (ProbComp.eval (completeSenderIdeal (2 * n) program)) ((2 : ℝ≥0∞)⁻¹ ^ n) := by
   have hcount : 2 * n - (2 * n) / 2 = n := by omega

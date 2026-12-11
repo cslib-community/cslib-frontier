@@ -188,7 +188,7 @@ private def blsBankWordFinish (P : DecodablePairingGroupFamily)
 private noncomputable def blsBankReplay (P : PairingGroupFamily) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (caller : BLSBankCaller P) : ProbComp ((List Bool × List Bool) × BLSBankState) :=
-  let replayProg : WordOracleComp Bool (List Bool × List Bool) :=
+  let replayProg : FunctionOracleComp Bool (List Bool × List Bool) :=
     savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
       c e keyC keyD (caller.secParam, caller.leftOneWord, caller.forgerCoins)
   (replayProg.runState (fun req st => pure (blsBankWordStep P caller req st))).run

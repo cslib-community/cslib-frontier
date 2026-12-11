@@ -1131,7 +1131,7 @@ variable (P : DecodablePairingGroupFamily)
 /-- Native BLS signing on encoded hash digests: query `msg`, reading at most `limit` reply
 bits, then scalar-multiply the encoded digest in `G₀` by `ofBits sk`. -/
 @[expose] def blsWordSign (d : P.G₀.Desc) (limit : ℕ) (sk msg : List Bool) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let hBits ← List.take limit <$> ProbOracleComp.query ((), msg)
   return P.G₀.smul (d, ofBits sk, hBits)
 
@@ -1139,7 +1139,7 @@ bits, then scalar-multiply the encoded digest in `G₀` by `ofBits sk`. -/
 bits, test `P.isElem₀ (d, sig)`, and check
 `P.pairEncoded (d, hBits, pk) = P.pairEncoded (d, sig, encode g₁)`. -/
 @[expose] def blsWordVerify (d : P.G₀.Desc) (limit : ℕ) (pk msg sig : List Bool) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let hBits ← List.take limit <$> ProbOracleComp.query ((), msg)
   return P.isElem₀ (d, sig) &&
     decide (P.pairEncoded (d, hBits, pk) =
@@ -1267,7 +1267,7 @@ theorem blsNativeROMScheme_unique_of_canonical (d : P.G₀.Desc) (u : P.G₁.Car
 and `wordEufCmaGame` coincide. -/
 theorem wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame (n : ℕ) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)]
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     wordSufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ (P.blsNativeROMScheme n d) forger =
       wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ (P.blsNativeROMScheme n d)
         forger := by

@@ -76,7 +76,7 @@ def wordROMTokenRequestToTyped (d comLen rowLen : ℕ) (r : WordROMTokenRequest)
 taking `(n, encWordPair (pk, ck))` and issuing `ROMWordOp` queries (`sign`, `leaf`, `fs`). -/
 abbrev WordROMTokenAdversary :=
   ℕ → List Bool →
-    Probability.WordOracleComp ROMWordOp (Token (List Bool) (List Bool) (List Bool))
+    Probability.FunctionOracleComp ROMWordOp (Token (List Bool) (List Bool) (List Bool))
 
 /-- Fix the commitment key `ck` in a word-level unextracted token adversary's input. -/
 def WordROMTokenAdversary.atKey (A : WordROMTokenAdversary) (ck : List Bool) :
@@ -188,7 +188,7 @@ private noncomputable def tokenSignBranchWord (d : ℕ) (sdLen comLen rowLen cha
       List Bool → List Bool → List Bool → Bool)
     (sigCap : ℕ → List Bool → List Bool → List Bool → ℕ)
     (caller : ℕ × List Bool) (reqWord : List Bool) (roSt : WordVOLETraceState d) :
-    Probability.WordOracleComp Unit (List Bool × WordVOLETraceState d) :=
+    Probability.FunctionOracleComp Unit (List Bool × WordVOLETraceState d) :=
   let r := wordROMTokenRequestDecoder.decode reqWord
   let normStmt := fun w => encWordPair ((Decoder.pair Decoder.bits Decoder.bits).decode w)
   let ck := ((Decoder.pair Decoder.bits Decoder.bits).decode caller.2).2
