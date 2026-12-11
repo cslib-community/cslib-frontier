@@ -477,8 +477,8 @@ private theorem inBSurvival_le_one (P : MarkovChain S) (B : Set S) [DecidablePre
 private theorem inBSurvival_eq_zero_of_not (P : MarkovChain S) (B : Set S)
     [DecidablePred (· ∈ B)] (w : S) :
     ∀ (m : ℕ) {x : S}, ¬(x ∈ B ∧ x ≠ w) → inBSurvival P B w m x = 0
-  | 0, _, hx => by rw [inBSurvival_zero, if_neg hx]
-  | _ + 1, _, hx => by rw [inBSurvival_succ, if_neg hx]
+  | 0, _, hx => by rw [inBSurvival_zero, ite_eq_right hx]
+  | _ + 1, _, hx => by rw [inBSurvival_succ, ite_eq_right hx]
 
 private theorem inBSurvival_succ_le (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w : S) : ∀ t x, inBSurvival P B w (t + 1) x ≤ inBSurvival P B w t x
@@ -612,9 +612,11 @@ private theorem exitPartialSum_le_one (P : MarkovChain S) (B : Set S) [Decidable
 private theorem exitPartialSum_mono (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w x : S) : Monotone fun t => exitPartialSum P B w t x :=
   monotone_nat_of_le_succ fun t => by
-    unfold exitPartialSum
-    rw [sum_range_succ]
-    exact (le_self_add : (∑ j ∈ range (t + 1), firstExit P B w j x) ≤ _)
+    calc exitPartialSum P B w t x
+        = ∑ j ∈ range (t + 1), firstExit P B w j x := rfl
+      _ ≤ (∑ j ∈ range (t + 1), firstExit P B w j x) + firstExit P B w (t + 1) x := le_self_add
+      _ = exitPartialSum P B w (t + 1) x :=
+          (sum_range_succ (fun j => firstExit P B w j x) (t + 1)).symm
 
 private theorem exitPartialSum_succ_of_mem (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     {w x : S} (hx : x ∈ B ∧ x ≠ w) (t : ℕ) :
@@ -658,7 +660,7 @@ private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B
           show firstExit P B w 0 x = 0 from by simp [firstExit_zero, hxB], zero_mul, add_zero,
           inBSurvival_succ]
         have hx : x ∈ B ∧ x ≠ w := ⟨hxB, hxw⟩
-        rw [if_pos hx]
+        rw [ite_eq_left hx]
         have hstep (j : ℕ) : firstExit P B w (j + 1) x = ∑ y, P x y * firstExit P B w j y := by
           simp [firstExit_succ, hx]
         simp_rw [hstep, Nat.add_sub_add_right, sum_mul]
@@ -674,7 +676,7 @@ private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B
         calc survival P w (t + 1) x
             ≤ maxSurvival P w (t + 1) := hmax
           _ = 0 + maxSurvival P w (t + 1) := (zero_add _).symm
-          _ ≤ _ + maxSurvival P w (t + 1) := add_le_add_left zero_le _
+          _ ≤ _ := add_le_add_left zero_le (maxSurvival P w (t + 1))
 
 private theorem tsum_mul_tsum_eq_tsum_sum_range (f g : ℕ → ℝ≥0∞) :
     (∑' n, f n) * ∑' n, g n = ∑' n, ∑ k ∈ range (n + 1), f k * g (n - k) := by
@@ -1193,9 +1195,11 @@ private theorem exists_inBSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
         le_sup (f := fun z : S => if z ∈ B then (ys_basin z).length else 0) (mem_univ y)
     have hprob := pathProb_ge_of_bounds (d := 0) ha₀_pos hε.1.le hε1 (hlow ε hε)
       (ys_basin y) hres0.le
+    have hprob0 : ENNReal.ofReal (a₀ ^ (ys_basin y).length) ≤ pathProb (P ε) y (ys_basin y) := by
+      simpa only [pow_zero, mul_one] using hprob
     have ha_pow : c₀ ≤ a₀ ^ (ys_basin y).length := pow_le_pow_of_le_one ha₀_pos.le ha₀_le hlen
-    have hprob1 : ENNReal.ofReal c₀ ≤ pathProb (P ε) y (ys_basin y) := by
-      simpa using (ENNReal.ofReal_le_ofReal ha_pow).trans hprob
+    have hprob1 : ENNReal.ofReal c₀ ≤ pathProb (P ε) y (ys_basin y) :=
+      (ENNReal.ofReal_le_ofReal ha_pow).trans hprob0
     have hadd := pathProb_add_inBSurvival_le_one (P ε) B w y (ys_basin y) hyB hmemB hlast
     have hne_prob : pathProb (P ε) y (ys_basin y) ≠ ⊤ :=
       ne_top_of_le_ne_top ENNReal.one_ne_top (pathProb_le_one (P ε) y (ys_basin y))
