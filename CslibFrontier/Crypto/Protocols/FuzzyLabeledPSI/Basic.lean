@@ -15,7 +15,6 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Additive-Only BFV Homomorphic Hamming Distance and Label Release for Fuzzy Labeled PSI
@@ -25,11 +24,9 @@ set intersection over Hamming-space templates `x, y : Fin n → Bool`, motivated
 Kolesnikov, Boldyreva, and Lee ([UzunChungKolesnikovBoldyrevaLee2021], USENIX Security 2021) and
 stacked on `CslibFrontier.Crypto.Computational.RLWE.BFV.Basic`:
 
-1. **Integer-message BFV phase invariant** (`bfvTrivialCt`, `slotPoly`, `PhaseRel`,
-   `decrypt_of_phaseRel`): tracks `ct.phase s = castPoly (Δ • M + V)` for arbitrary integer
-   message representatives `M : Negacyclic ℤ d` (not restricted to `[0, t - 1]`), recovering
-   `castPoly M : Negacyclic (ZMod t) d` via `ZMod.modulusSwitch_scale_add_eq` whenever
-   `2 * (t * |V_i| + (q % t) * |M_i|) < q`.
+1. **Constant-slot broadcast encoding** (`slotPoly`, `coeffs_slotPoly`, `castPoly_slotPoly`),
+   building directly on `Cslib.Crypto.RLWE.BFV.trivialCt`, `PhaseRel`, and generalized
+   `decrypt_correct_int` in `CslibFrontier.Crypto.Computational.RLWE.BFV.Basic`.
 2. **Additive-only homomorphic Hamming distance** (`bfvHammingEval`, `hammingNoise`,
    `phaseRel_bfvHammingEval`, `abs_coeffs_hammingNoise_le`, `bfvHammingEval_correct`,
    `flpsiVerify`, `flpsiVerify_bfvHammingEval_iff`): given per-bit query ciphertexts encrypting
@@ -39,12 +36,12 @@ stacked on `CslibFrontier.Crypto.Computational.RLWE.BFV.Basic`:
    decryption recovers `hammingDist x y` exactly and `flpsiVerify` accepts iff
    `hammingDist x y ≤ θ`.
 3. **Masked label release and decrypted-view server privacy** (`flpsiLabelCt`,
-   `decrypt_flpsiLabelCt`, `flpsiServerLaw`, `flpsi_label_correct`, `flpsi_server_privacy`):
-   the server emits `ct_{lbl,j} = r_j • (ct_D - Enc(j)) + Enc(lbl)` for `j ∈ {0, …, θ}` with
-   independent masks `r_j ← PMF.uniformOfFintype (ZMod t)`. When `hammingDist x y = j ≤ θ`,
-   ciphertext `j` decrypts to `slotPoly lbl`; when `θ < hammingDist x y`, `n < t`, and `t` is
-   prime, the decrypted responses are jointly perfectly uniform over `ZMod t` and independent of
-   `lbl`.
+   `decrypt_flpsiLabelCt`, `flpsiServerLaw`, `flpsi_label_correct`,
+   `flpsi_decryptedView_server_privacy`): the server emits
+   `ct_{lbl,j} = r_j • (ct_D - Enc(j)) + Enc(lbl)` for `j ∈ {0, …, θ}` with independent masks
+   `r_j ← PMF.uniformOfFintype (ZMod t)`. When `hammingDist x y = j ≤ θ`, ciphertext `j` decrypts
+   to `slotPoly lbl`; when `θ < hammingDist x y`, `n < t`, and `t` is prime, the decrypted
+   responses are jointly perfectly uniform over `ZMod t` and independent of `lbl`.
 4. **Sharpness counterexamples** (`flpsi_unitMask_leaks`, `flpsi_zeroMask_releases_label`,
    `flpsi_composite_t_leaks`): unit-only masking `u ← (ZMod t)ˣ` never outputs `lbl` (so it is
    not uniform), a zero mask releases `lbl` regardless of `ct_D` and `j`, and every composite
@@ -54,18 +51,19 @@ stacked on `CslibFrontier.Crypto.Computational.RLWE.BFV.Basic`:
 ## Scope
 
 All BFV operations in this module are deterministic algebraic identities and worst-case `ℓ_∞`
-noise bounds, while `flpsi_server_privacy` states perfect hiding for the client's **decrypted**
-view (`BFV.decrypt t s`) rather than ciphertext-level circuit privacy (noise flooding /
-re-randomization of `ct_{lbl,j}` is not formalized; tracked under `#14000`). Primary paper PDFs
-were not locally inspected for internal theorem or section locators.
+noise bounds, while `flpsi_decryptedView_server_privacy` states perfect hiding for the client's
+**decrypted** view (`BFV.decrypt t s`) rather than ciphertext-level circuit privacy. Because
+`flpsiLabelCt` adds a noiseless trivial ciphertext without fresh `Enc(0)` re-randomization or
+noise flooding, `flpsiServerLaw` is **not** ciphertext-private: whenever `r j = 0` (probability
+`1 / t` per slot), `resp j` has `mask = 0` and exposes `lbl` directly, and for `r j ≠ 0` the
+mask `(r j).val • ctD.mask` and scaled noise `(r j).val • hammingNoise y v` leak `y` and `r j`.
+Adding re-randomization / noise flooding for ciphertext-level circuit privacy is tracked under
+`#14000`. Primary paper PDFs were not locally inspected for internal theorem or section locators.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.slotPoly`: constant-slot broadcast polynomial in
   `Negacyclic R d`.
-* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.bfvTrivialCt`: noiseless trivial BFV encryption of an
-  integer polynomial.
-* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.PhaseRel`: integer-message BFV phase invariant.
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.bfvHammingEval`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.hammingNoise`: additive-only homomorphic Hamming
   distance evaluator and its signed noise sum.
@@ -77,16 +75,15 @@ were not locally inspected for internal theorem or section locators.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.decrypt_of_phaseRel`: generalized BFV decryption for
-  arbitrary integer message representatives.
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.bfvHammingEval_correct`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiVerify_bfvHammingEval_iff`: exact Hamming distance
   recovery and threshold verification under `n < t`.
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.decrypt_flpsiLabelCt`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_label_correct`: exact label recovery on matches
   `hammingDist x y = j ≤ θ`.
-* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_server_privacy`: perfectly uniform decrypted
-  server responses on non-matches `θ < hammingDist x y` for prime `t > n`.
+* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_decryptedView_server_privacy`: perfectly uniform
+  decrypted server responses on non-matches `θ < hammingDist x y` for prime `t > n` (decrypted
+  view only; ciphertext-level circuit privacy requires re-randomization/noise flooding).
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_unitMask_leaks`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_zeroMask_releases_label`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_composite_t_leaks`: sharpness of full uniform
@@ -110,7 +107,7 @@ namespace Cslib.Crypto.Protocols.FuzzyLabeledPSI
 
 open Cslib Cslib.Crypto.RLWE Cslib.Crypto.RLWE.BFV Cslib.Probability
 
-/-! ### 1. Constant-Slot Polynomials and Integer-Message BFV Phase Invariant -/
+/-! ### 1. Constant-Slot Broadcast Polynomials -/
 
 /-- Broadcast `z` to every coefficient slot of `Negacyclic R d`. -/
 @[expose] def slotPoly {R : Type*} {d : ℕ} (z : R) : Negacyclic R d :=
@@ -124,71 +121,6 @@ open Cslib Cslib.Crypto.RLWE Cslib.Crypto.RLWE.BFV Cslib.Probability
     castPoly (q := q) (slotPoly z : Negacyclic ℤ d) = slotPoly (z : ZMod q) := by
   ext i
   simp [castPoly]
-
-/-- Noiseless trivial BFV encryption `⟨0, castPoly (Δ • W)⟩` of an integer plaintext
-representative `W`. -/
-@[expose] def bfvTrivialCt (t : ℕ) {d q : ℕ} (W : Negacyclic ℤ d) : Ciphertext d q where
-  mask := 0
-  body := castPoly ((delta q t : ℤ) • W)
-
-/-- Integer-message BFV phase invariant `ct.phase s = castPoly (Δ • M + V)` for an arbitrary
-integer message representative `M` and integer noise `V`. -/
-@[expose] def PhaseRel (t : ℕ) {d q : ℕ} (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
-    (M V : Negacyclic ℤ d) : Prop :=
-  ct.phase s = castPoly ((delta q t : ℤ) • M + V)
-
-private theorem phaseRel_trivialCt {t d q : ℕ} {s : Negacyclic (ZMod q) d} (W : Negacyclic ℤ d) :
-    PhaseRel t s (bfvTrivialCt t W : Ciphertext d q) W 0 := by
-  simp [PhaseRel, bfvTrivialCt, Ciphertext.phase]
-
-private theorem phaseRel_add {t d q : ℕ} {s : Negacyclic (ZMod q) d}
-    {ct₁ ct₂ : Ciphertext d q} {M₁ M₂ V₁ V₂ : Negacyclic ℤ d}
-    (h₁ : PhaseRel t s ct₁ M₁ V₁) (h₂ : PhaseRel t s ct₂ M₂ V₂) :
-    PhaseRel t s (ct₁ + ct₂) (M₁ + M₂) (V₁ + V₂) := by
-  unfold PhaseRel at *
-  rw [Ciphertext.phase_add, h₁, h₂, ← map_add, smul_add]
-  congr 1
-  abel
-
-private theorem phaseRel_sub {t d q : ℕ} {s : Negacyclic (ZMod q) d}
-    {ct₁ ct₂ : Ciphertext d q} {M₁ M₂ V₁ V₂ : Negacyclic ℤ d}
-    (h₁ : PhaseRel t s ct₁ M₁ V₁) (h₂ : PhaseRel t s ct₂ M₂ V₂) :
-    PhaseRel t s (ct₁ - ct₂) (M₁ - M₂) (V₁ - V₂) := by
-  unfold PhaseRel at *
-  rw [Ciphertext.phase_sub, h₁, h₂, ← map_sub, smul_sub]
-  congr 1
-  abel
-
-private theorem phaseRel_smul {t d q : ℕ} {s : Negacyclic (ZMod q) d} (c : ℤ)
-    {ct : Ciphertext d q} {M V : Negacyclic ℤ d} (h : PhaseRel t s ct M V) :
-    PhaseRel t s ((c : ZMod q) • ct) (c • M) (c • V) := by
-  unfold PhaseRel at *
-  rw [Ciphertext.phase_smul, h]
-  ext i
-  simp only [Negacyclic.coeffs_smul, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add,
-    Pi.smul_apply, Pi.add_apply, smul_eq_mul]
-  push_cast
-  ring
-
-/-- **Generalized BFV decryption correctness** for an integer message representative `M` of
-arbitrary size: `BFV.decrypt` returns `castPoly M : Negacyclic (ZMod t) d` whenever
-`2 * (t * |V_i| + (q % t) * |M_i|) < q` in every slot `i`. -/
-theorem decrypt_of_phaseRel {d t q : ℕ} {s : Negacyclic (ZMod q) d} {ct : Ciphertext d q}
-    {M V : Negacyclic ℤ d} (h : PhaseRel t s ct M V)
-    (hnoise : ∀ i, 2 * ((t : ℤ) * |V.coeffs i| + ((q % t : ℕ) : ℤ) * |M.coeffs i|) < (q : ℤ)) :
-    decrypt t s ct = castPoly (q := t) M := by
-  ext i
-  have hci : (ct.phase s).coeffs i =
-      (((delta q t : ℤ) * M.coeffs i + V.coeffs i : ℤ) : ZMod q) := by
-    rw [h]
-    simp only [coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
-      Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  have hb : 2 * (t * (V.coeffs i).natAbs + q % t * (M.coeffs i).natAbs) < q := by
-    have hi := hnoise i
-    rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs] at hi
-    exact_mod_cast hi
-  rw [decrypt, Negacyclic.coeffs_ofCoeffs, hci, coeffs_mapPoly, Int.coe_castRingHom]
-  exact ZMod.modulusSwitch_scale_add_eq (Int.abs_eq_natAbs _).le (Int.abs_eq_natAbs _).le hb
 
 /-! ### 2. Additive-Only Homomorphic Hamming Distance -/
 
@@ -205,7 +137,7 @@ private theorem sum_xor_bit_eq_hammingDist {n : ℕ} (x y : Fin n → Bool) :
 @[expose] def bfvHammingEval (t : ℕ) {d q n : ℕ} (y : Fin n → Bool)
     (ct : Fin n → Ciphertext d q) : Ciphertext d q :=
   let term (i : Fin n) : Ciphertext d q :=
-    if y i then bfvTrivialCt t (slotPoly 1) - ct i else ct i
+    if y i then trivialCt t (slotPoly 1) - ct i else ct i
   ⟨∑ i, (term i).mask, ∑ i, (term i).body⟩
 
 /-- Signed noise sum `∑_i ±v_i` accumulated by `bfvHammingEval`. -/
@@ -220,7 +152,7 @@ theorem phaseRel_bfvHammingEval {d t q n : ℕ} {s : Negacyclic (ZMod q) d}
     (hct : ∀ i, PhaseRel t s (ct i) (slotPoly ((x i).toNat : ℤ)) (v i)) :
     PhaseRel t s (bfvHammingEval t y ct) (slotPoly (hammingDist x y : ℤ)) (hammingNoise y v) := by
   let term (i : Fin n) : Ciphertext d q :=
-    if y i then bfvTrivialCt t (slotPoly 1) - ct i else ct i
+    if y i then trivialCt t (slotPoly 1) - ct i else ct i
   let msg (i : Fin n) : Negacyclic ℤ d :=
     if y i then slotPoly 1 - slotPoly ((x i).toNat : ℤ) else slotPoly ((x i).toNat : ℤ)
   let err (i : Fin n) : Negacyclic ℤ d := if y i then -v i else v i
@@ -267,7 +199,7 @@ theorem bfvHammingEval_correct {d t q n B : ℕ} (s : Negacyclic (ZMod q) d) (x 
       ∀ j, ((decrypt t s (bfvHammingEval t y ct)).coeffs j).val = hammingDist x y := by
   have hHD : hammingDist x y ≤ n := by simpa using hammingDist_le_card_fintype (x := x) (y := y)
   have hdec : decrypt t s (bfvHammingEval t y ct) = slotPoly (hammingDist x y : ZMod t) := by
-    rw [decrypt_of_phaseRel (phaseRel_bfvHammingEval x y hct) fun j => ?_]
+    rw [decrypt_correct_int s _ _ _ (phaseRel_bfvHammingEval x y hct) fun j => ?_]
     · simp
     have hN := abs_coeffs_hammingNoise_le y hv j
     have hM : |(slotPoly (hammingDist x y : ℤ) : Negacyclic ℤ d).coeffs j| ≤ (n : ℤ) := by
@@ -301,8 +233,8 @@ theorem flpsiVerify_bfvHammingEval_iff {d t q n B θ : ℕ} (s : Negacyclic (ZMo
 canonical unsigned lift `r.val` for plaintext scalar multiplication. -/
 @[expose] def flpsiLabelCt (t : ℕ) {d q : ℕ} (ctD : Ciphertext d q) (r : ZMod t) (j : ℕ)
     (lbl : ZMod t) : Ciphertext d q :=
-  ((r.val : ℤ) : ZMod q) • (ctD - bfvTrivialCt t (slotPoly (j : ℤ))) +
-    bfvTrivialCt t (slotPoly (lbl.val : ℤ))
+  ((r.val : ℤ) : ZMod q) • (ctD - trivialCt t (slotPoly (j : ℤ))) +
+    trivialCt t (slotPoly (lbl.val : ℤ))
 
 private theorem abs_label_msg_le {t D n j θ rv lv : ℕ} (hr : rv < t) (hl : lv < t)
     (hDn : D ≤ n) (hjθ : j ≤ θ) :
@@ -339,7 +271,7 @@ theorem decrypt_flpsiLabelCt {d t q D n j θ C : ℕ} [NeZero t] {s : Negacyclic
   have hrel := phaseRel_add
     (phaseRel_smul (r.val : ℤ) (phaseRel_sub hD (phaseRel_trivialCt (slotPoly (j : ℤ)))))
     (phaseRel_trivialCt (t := t) (s := s) (slotPoly (lbl.val : ℤ)))
-  rw [flpsiLabelCt, decrypt_of_phaseRel hrel fun i => ?_]
+  rw [flpsiLabelCt, decrypt_correct_int s _ _ _ hrel fun i => ?_]
   · ext i
     simp only [coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
       Negacyclic.coeffs_sub, coeffs_slotPoly, Pi.add_apply, Pi.smul_apply, Pi.sub_apply,
@@ -395,8 +327,11 @@ private theorem natCast_sub_natCast_ne_zero {t D j : ℕ} (hD : D < t) (hj : j <
 /-- **Decrypted-view server privacy on non-matches**: if `θ < hammingDist x y`, under the no-wrap
 guard `n < t` and prime `t`, the decryptions of all label ciphertexts `(resp j)_{j ≤ θ}` are
 jointly perfectly uniform over `Fin (θ + 1) → ZMod t` (embedded via `slotPoly`) and independent of
-`lbl`. -/
-theorem flpsi_server_privacy {d t q n θ B : ℕ} [Fact t.Prime] (s : Negacyclic (ZMod q) d)
+`lbl`. Note that this holds for the client's **decrypted** view only: `flpsiServerLaw` does not
+re-randomize or flood noise in `flpsiLabelCt`, so `r j = 0` yields `mask = 0` exposing `lbl` at
+the ciphertext level (and `r j ≠ 0` exposes `(r j).val • ctD.mask` and scaled noise). -/
+theorem flpsi_decryptedView_server_privacy {d t q n θ B : ℕ} [Fact t.Prime]
+    (s : Negacyclic (ZMod q) d)
     (x y : Fin n → Bool) (ct : Fin n → Ciphertext d q) (v : Fin n → Negacyclic ℤ d)
     (hct : ∀ i, PhaseRel t s (ct i) (slotPoly ((x i).toNat : ℤ)) (v i))
     (hv : ∀ i j, |(v i).coeffs j| ≤ B) (hnt : n < t)
@@ -445,21 +380,10 @@ decrypts to `slotPoly lbl` for any ciphertext `ctD` and any threshold index `j` 
 distance or ciphertext noise), requiring only `2 * ((q % t) * (t - 1)) < q`. -/
 theorem flpsi_zeroMask_releases_label {d t q : ℕ} [NeZero t] (s : Negacyclic (ZMod q) d)
     (ctD : Ciphertext d q) (j : ℕ) (lbl : ZMod t) (hq : 2 * ((q % t) * (t - 1)) < q) :
-    decrypt t s (flpsiLabelCt t ctD 0 j lbl) = slotPoly lbl := by
-  have hrel : PhaseRel t s (flpsiLabelCt t ctD 0 j lbl) (slotPoly (lbl.val : ℤ)) 0 := by
-    simp [PhaseRel, flpsiLabelCt, bfvTrivialCt, Ciphertext.phase]
-  rw [decrypt_of_phaseRel hrel fun i => ?_]
-  · ext i
-    simp [castPoly]
-  have hl : |(slotPoly (lbl.val : ℤ) : Negacyclic ℤ d).coeffs i| ≤ (t - 1 : ℕ) := by
-    have hlt := ZMod.val_lt lbl
-    have ht := NeZero.pos t
-    simp only [coeffs_slotPoly, Nat.abs_cast]
-    omega
-  have hq' : (2 : ℤ) * (((q % t : ℕ) : ℤ) * (t - 1 : ℕ)) < (q : ℤ) := by exact_mod_cast hq
-  have hmul := mul_le_mul_of_nonneg_left hl (Int.natCast_nonneg (q % t))
-  simp only [Negacyclic.coeffs_zero, Pi.zero_apply, abs_zero, mul_zero, zero_add]
-  linarith
+    decrypt t s (flpsiLabelCt t ctD 0 j lbl) = slotPoly lbl :=
+  decrypt_correct_of_nat_bound (B := 0) s _ (slotPoly lbl) 0
+    (by simp [flpsiLabelCt, trivialCt, Ciphertext.phase, plainLift, slotPoly])
+    (fun _ => by simp) (by simpa using hq)
 
 /-- **Composite `t` leaks**: for every composite modulus `t ≥ 2`, there is a nonzero distance
 offset `0 < a < t` (`(a : ZMod t) ≠ 0`) such that for every label `lbl : ZMod t` and every mask
@@ -487,13 +411,13 @@ theorem flpsi_composite_t_leaks {t : ℕ} (ht : 2 ≤ t) (hcomp : ¬ t.Prime) :
 /-! ### 5. Concrete Non-Vacuity Witness -/
 
 /- Concrete witness on `d = 2, n = 8, θ = 1, t = 11, q = 4096, B = 1` with fresh `BFV.encrypt`
-query ciphertexts for `x = 0⁸`, checking exact Hamming distance recovery, threshold verification,
-label recovery at `d_H(x, y₁) = 1`, uniform label hiding at `d_H(x, y₃) = 3`, and composite-`t`
-leakage at `t = 4`. -/
+query ciphertexts for a non-zero template `x` (`(x i, y₃ i)` hits all four bit pairs), checking
+exact Hamming distance recovery, threshold verification, label recovery at `d_H(x, y₁) = 1`,
+decrypted-view uniform label hiding at `d_H(x, y₃) = 3`, and composite-`t` leakage at `t = 4`. -/
 private example :
-    let x : Fin 8 → Bool := fun _ => false
+    let x : Fin 8 → Bool := fun i => decide (i.val < 2)
     let y₁ : Fin 8 → Bool := fun i => decide (i.val < 1)
-    let y₃ : Fin 8 → Bool := fun i => decide (i.val < 3)
+    let y₃ : Fin 8 → Bool := fun i => decide (1 ≤ i.val ∧ i.val < 4)
     let s : Negacyclic (ZMod 4096) 2 := slotPoly 1
     let ct : Fin 8 → Ciphertext 2 4096 := fun i =>
       encrypt 11 s (slotPoly (i.val : ZMod 4096)) (slotPoly 1) (slotPoly ((x i).toNat : ZMod 11))
@@ -514,7 +438,7 @@ private example :
     have hlift : plainLift (slotPoly ((x i).toNat : ZMod 11) : Negacyclic (ZMod 11) 2) =
         slotPoly ((x i).toNat : ℤ) := by
       ext j
-      simp [x, slotPoly]
+      cases x i <;> rfl
     simpa only [PhaseRel, ct, hlift] using
       phase_encrypt 11 s (slotPoly (i.val : ZMod 4096)) (slotPoly 1)
         (slotPoly ((x i).toNat : ZMod 11))
@@ -523,12 +447,12 @@ private example :
   have hqH : 2 * (11 * (8 * 1) + (4096 % 11) * 8) < 4096 := by decide
   have hqL : 2 * (11 * ((11 - 1) * (8 * 1)) + (4096 % 11) * ((11 - 1) * max (8 + 1) 1)) < 4096 := by
     decide
-  have : Fact (Nat.Prime 11) := ⟨by norm_num⟩
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
   refine ⟨h1, h3, ?_, ?_, fun lbl => ⟨?_, ?_⟩, flpsi_composite_t_leaks (by decide) (by decide)⟩
   · exact (flpsiVerify_bfvHammingEval_iff s x y₁ ct _ hct hv (by decide) hqH 0).2 (by omega)
   · rw [← Bool.not_eq_true, flpsiVerify_bfvHammingEval_iff s x y₃ ct _ hct hv (by decide) hqH 0]
     omega
   · exact flpsi_label_correct s x y₁ ct _ hct hv hqL lbl 1 h1
-  · exact flpsi_server_privacy s x y₃ ct _ hct hv (by decide) hqL lbl (by omega)
+  · exact flpsi_decryptedView_server_privacy s x y₃ ct _ hct hv (by decide) hqL lbl (by omega)
 
 end Cslib.Crypto.Protocols.FuzzyLabeledPSI

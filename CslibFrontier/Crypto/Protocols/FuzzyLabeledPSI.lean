@@ -18,7 +18,6 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Fuzzy Labeled Private Set Intersection (FLPSI): LSH Bucketing, Execution Laws, and Query Privacy
@@ -46,7 +45,8 @@ stacked on `CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic`,
    while `flpsiVerify` still rejects every far pair `θ < hammingDist x y`.
 3. **Unified query/execution laws and security** (`flpsiBitMsg`, `Query`, `Execution`,
    `DecryptedView`, `Execution.decryptedView`, `flpsiQueryLaw`, `flpsiExecLaw`,
-   `flpsiQueryLaw_support`, `flpsiExecLaw_label_correct`, `flpsiExecLaw_server_privacy`,
+   `flpsiQueryLaw_support`, `flpsiExecLaw_label_correct`,
+   `flpsiExecLaw_decryptedView_server_privacy`,
    `flpsiQueryLaw_map_coord`, `queryCoord_oneTime_advantage_le`,
    `queryCoord_oneTime_indistinguishable_of_moduleLWEWith`,
    `queryCoord_oneTime_indistinguishable_of_moduleLWE`): couples honest BFV query
@@ -93,8 +93,9 @@ stacked on `CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic`,
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_of_secureSketch_zero_fnmr`: zero-FNMR
   secure-sketch bucket reproduction paired with exact BFV verification.
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiExecLaw_label_correct`,
-  `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiExecLaw_server_privacy`: execution-level label
-  recovery and decrypted-view server privacy.
+  `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiExecLaw_decryptedView_server_privacy`:
+  execution-level label recovery and decrypted-view server privacy (decrypted view only;
+  ciphertext-level circuit privacy requires re-randomization / noise flooding).
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiQueryLaw_map_coord`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.queryCoord_oneTime_advantage_le`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.queryCoord_oneTime_indistinguishable_of_moduleLWEWith`,
@@ -363,8 +364,10 @@ theorem flpsiExecLaw_label_correct {d t q n θ B : ℕ} [NeZero t] [NeZero q] (h
 /-- **Execution-level decrypted-view server privacy**: for `θ < hammingDist x y`, `n < t`, and
 prime `t`, the client's decrypted view (`Execution.decryptedView`) is distributed as the honest
 query paired with an independent uniform vector in `Fin (θ + 1) → ZMod t` — in particular
-independent of `lbl`. -/
-theorem flpsiExecLaw_server_privacy {d t q n θ B : ℕ} [Fact t.Prime] [NeZero q]
+independent of `lbl`. Note that this holds for the client's **decrypted** view only: `flpsiExecLaw`
+inherits `flpsiServerLaw` without ciphertext re-randomization or noise flooding (tracked on
+`#14000`). -/
+theorem flpsiExecLaw_decryptedView_server_privacy {d t q n θ B : ℕ} [Fact t.Prime] [NeZero q]
     {S E : PMF (Negacyclic (ZMod q) d)} (x y : Fin n → Bool)
     (hE : ∀ e ∈ E.support, ∀ j, |(e.coeffs j).valMinAbs| ≤ B) (hnt : n < t)
     (hq : 2 * (t * ((t - 1) * (n * B)) + (q % t) * ((t - 1) * max (n + 1) θ)) < q)
@@ -377,7 +380,8 @@ theorem flpsiExecLaw_server_privacy {d t q n θ B : ℕ} [Fact t.Prime] [NeZero 
   rw [flpsiExecLaw, PMF.map_bind]
   refine PMF.bind_congr_on_support _ _ _ fun qy hqy => ?_
   obtain ⟨v, hct, hv⟩ := flpsiQueryLaw_support ht hE hqy
-  have hpriv := flpsi_server_privacy qy.secret x y qy.ciphertexts v hct hv hnt hq lbl hfar
+  have hpriv :=
+    flpsi_decryptedView_server_privacy qy.secret x y qy.ciphertexts v hct hv hnt hq lbl hfar
   have h1 := congrArg
     (PMF.map fun dec => (⟨qy.secret, qy.ciphertexts, dec⟩ : DecryptedView d q t n θ)) hpriv
   simp only [PMF.map_comp] at h1 ⊢
@@ -519,12 +523,12 @@ private example :
     simp [castPoly, slotPoly, h1val]
   have hq : 2 * (11 * ((11 - 1) * (8 * 1)) + (4096 % 11) * ((11 - 1) * max (8 + 1) 1)) < 4096 := by
     decide
-  have : Fact (Nat.Prime 11) := ⟨by norm_num⟩
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
   have hfnmr : flpsiFNMR 8 2 4 x y₁ = (15 / 64) ^ 4 := by
     rw [flpsiFNMR_eq, h1]
     norm_num
   refine ⟨⟨hfnmr, by norm_num, by norm_num⟩, fun lbl => ⟨?_, ?_⟩⟩
   · exact flpsiExecLaw_label_correct (by decide) x y₁ hE hq lbl 1 h1
-  · exact flpsiExecLaw_server_privacy x y₃ hE (by decide) hq lbl (by omega)
+  · exact flpsiExecLaw_decryptedView_server_privacy x y₃ hE (by decide) hq lbl (by omega)
 
 end Cslib.Crypto.Protocols.FuzzyLabeledPSI
