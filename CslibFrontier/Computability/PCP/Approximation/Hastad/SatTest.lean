@@ -23,16 +23,19 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the single-edge analytic core of Håstad's perfect-completeness 3-bit test
 `3S_δ` on folded (odd, `Cslib.BitString.IsOdd`) Long Code tables over a projection `π : β → γ`
-[Håstad, Section 6, Lemmas 6.6 and 6.8, Eqs. (34), (36), (42), (45)][Hastad2001]. This is an
-intermediate step toward Håstad's Theorem 6.5 (inapproximability of satisfiable MAX-E3SAT,
-tracked in `#8364`): it proves the test's completeness, exact Walsh–Fourier decomposition,
-elementary soundness bounds, and degenerate-mask bounds, without constructing the Label Cover
-reduction or proving NP-hardness.
+[Håstad, Section 6, Lemmas 6.6, 6.8, and 6.11, Eqs. (34), (36), (42), (44)–(45), author PDF
+pp. 42–48][Hastad2001]. This is an intermediate step toward Håstad's Theorem 6.5 (inapproximability
+of satisfiable MAX-E3SAT, tracked in `#8364`): it proves the test's completeness, exact
+Walsh–Fourier decomposition, elementary soundness bounds, and degenerate-mask bounds, without
+constructing the Label Cover reduction or proving NP-hardness.
 
 Given a projection `π : β → γ`, tables `B : (γ → Bool) → Bool` and `A : (β → Bool) → Bool`, and
 noise rate `δ`, the test samples uniform `f : γ → Bool`, uniform `g₁ : β → Bool`, and `δ`-biased
 Bernoulli noise `μ : β → Bool`, forms the mask `satMask π f μ x = !f (π x) || μ x`, and checks the
-3-SAT clause `B f || A g₁ || A (g₁ + satMask π f μ)`.
+3-SAT clause `B f || A g₁ || A (g₁ + satMask π f μ)`. In Håstad's notation the test is `3S^ε` with
+noise rate `ε` and tables `A` (on the smaller domain) and `B` (on the larger domain); here the
+noise rate is `δ` and the table roles `B` / `A` follow
+`CslibFrontier.Computability.PCP.Approximation.Hastad.LinearTest`.
 
 ## Main definitions
 
@@ -46,25 +49,28 @@ Bernoulli noise `μ : β → Bool`, forms the mask `satMask π f μ x = !f (π x
 ## Main results
 
 * `Cslib.PCP.Hastad.satEval_longCode`, `Cslib.PCP.Hastad.satProb_longCode`: perfect completeness
-  (`satProb = 1`) on matching Long Code tables `longCode (π x)` and `longCode x`.
+  (`satProb = 1`) on matching Long Code tables `longCode (π x)` and `longCode x`
+  [Håstad, Section 6, Lemma 6.6, author PDF p. 43][Hastad2001].
 * `Cslib.PCP.Hastad.satProb_eq_of_isOdd`: for folded (odd) tables `B` and `A`,
-  `satProb π δ B A = 7 / 8 - pairCorr π δ A / 8 - tripleCorr π δ B A / 8`.
+  `satProb π δ B A = 7 / 8 - pairCorr π δ A / 8 - tripleCorr π δ B A / 8`
+  [Håstad, Section 6, Eq. (34), author PDF p. 43][Hastad2001].
 * `Cslib.PCP.Hastad.pairCorr_eq_sum`, `Cslib.PCP.Hastad.tripleCorr_eq_sum`,
   `Cslib.PCP.Hastad.sum_tripleWeight_sq_eq`: exact Walsh–Fourier expansions and squared-weight
-  identity [Håstad, Section 6, Eqs. (34), (36), (42), (45)][Hastad2001].
+  identity [Håstad, Section 6, Eqs. (36), (42), (45), author PDF pp. 44, 47–48][Hastad2001].
 * `Cslib.PCP.Hastad.abs_prod_pairFactor_le_mul_of_odd`,
   `Cslib.PCP.Hastad.abs_prod_pairFactor_le_pow`,
   `Cslib.PCP.Hastad.abs_sum_fourierCoeff_mul_tripleWeight_le`,
   `Cslib.PCP.Hastad.abs_sum_fourierCoeff_mul_tripleWeight_le_one`,
-  `Cslib.PCP.Hastad.lowDegree_tripleCorr_sq_le`: elementary soundness bounds
-  [Håstad, Lemmas 6.6 and 6.8][Hastad2001].
+  `Cslib.PCP.Hastad.lowDegree_tripleCorr_sq_le`: elementary soundness bounds adapting
+  [Håstad, Section 6, proofs of Lemmas 6.8 and 6.11, author PDF pp. 45, 47–48][Hastad2001].
 * `Cslib.PCP.Hastad.prob_satMask_eq_zero_le`, `Cslib.PCP.Hastad.prob_satMask_eq_one_le`,
   `Cslib.PCP.Hastad.prob_satMask_degenerate_le`: upper bounds on the probability that `satMask`
   is constant (`0` or all-`true`).
 
 ## References
 
-* [J. Håstad, *Some optimal inapproximability results*][Hastad2001], Section 6, Lemmas 6.6 and 6.8.
+* [J. Håstad, *Some optimal inapproximability results*][Hastad2001], Section 6, Lemmas 6.6, 6.8,
+  and 6.11 (author PDF pp. 42–48).
 -/
 
 public section
@@ -82,9 +88,10 @@ variable {β γ : Type*}
 
 section SatTest
 
-/-- The conditional flip mask of Håstad's 3-bit SAT test `3S_δ` [Håstad, Section 6][Hastad2001]:
-at each coordinate `x : β`, it flips unconditionally (`true`) when `f (π x) = false` and follows
-the noise bit `μ x` when `f (π x) = true`. -/
+/-- The conditional flip mask of Håstad's 3-bit SAT test `3S_δ`
+[Håstad, Section 6, author PDF p. 42][Hastad2001]: at each coordinate `x : β`, it flips
+unconditionally (`true`) when `f (π x) = false` and follows the noise bit `μ x` when
+`f (π x) = true`. -/
 @[expose] def satMask (π : β → γ) (f : γ → Bool) (μ : β → Bool) (x : β) : Bool :=
   !f (π x) || μ x
 
@@ -96,12 +103,12 @@ theorem satEval_longCode (π : β → γ) (f : γ → Bool) (g₁ μ : β → Bo
   cases f (π x) <;> cases g₁ x <;> cases μ x <;> rfl
 
 /-- The per-fiber **pair factor** `((-1) ^ s + (1 - 2 * δ) ^ s) / 2` in the Fourier expansion of
-`3S_δ` [Håstad, Section 6, Eq. (34)][Hastad2001]. -/
+`3S_δ` [Håstad, Section 6, Eq. (36), author PDF p. 44][Hastad2001]. -/
 @[expose] noncomputable def pairFactor (δ : ℝ) (s : ℕ) : ℝ :=
   ((-1 : ℝ) ^ s + (1 - 2 * δ) ^ s) / 2
 
 /-- The per-fiber **triple factor** `((-1) ^ s - (1 - 2 * δ) ^ s) / 2` in the Fourier expansion of
-`3S_δ` [Håstad, Section 6, Eq. (36)][Hastad2001]. -/
+`3S_δ` [Håstad, Section 6, proof of Lemma 6.11, Eq. (42), author PDF p. 47][Hastad2001]. -/
 @[expose] noncomputable def tripleFactor (δ : ℝ) (s : ℕ) : ℝ :=
   ((-1 : ℝ) ^ s - (1 - 2 * δ) ^ s) / 2
 
@@ -117,13 +124,14 @@ theorem pairFactor_sq_add_tripleFactor_sq (δ : ℝ) (s : ℕ) :
   linear_combination (h1 + h2) / 2
 
 /-- The product **triple weight** for character `T : Finset β` and right-side character
-`S : Finset γ` in the Fourier expansion of `3S_δ` [Håstad, Section 6, Eq. (36)][Hastad2001]. -/
+`S : Finset γ` in the Fourier expansion of `3S_δ`
+[Håstad, Section 6, proof of Lemma 6.11, Eq. (42), author PDF p. 47][Hastad2001]. -/
 @[expose] noncomputable def tripleWeight [DecidableEq γ] (π : β → γ) (δ : ℝ) (T : Finset β)
     (S : Finset γ) : ℝ :=
   (∏ y ∈ S, tripleFactor δ (T.filter (fun x => π x = y)).card) *
     (∏ y ∈ T.image π \ S, pairFactor δ (T.filter (fun x => π x = y)).card)
 
-/-- **Squared-weight identity** [Håstad, Section 6, Eq. (45)][Hastad2001]: summing
+/-- **Squared-weight identity** [Håstad, Section 6, Eq. (45), author PDF p. 48][Hastad2001]: summing
 `tripleWeight π δ T S ^ 2` over all `S ⊆ T.image π` factors over the fibers of `T` under `π`. -/
 theorem sum_tripleWeight_sq_eq [DecidableEq γ] (π : β → γ) (δ : ℝ) (T : Finset β) :
     ∑ S ∈ (T.image π).powerset, tripleWeight π δ T S ^ 2 =
@@ -199,9 +207,9 @@ section Expect
 variable [Fintype β] [DecidableEq β] [Fintype γ] [DecidableEq γ]
 
 /-- The **acceptance probability** of Håstad's perfect-completeness 3-bit SAT test `3S_δ` on a
-projection `π : β → γ` at noise rate `δ` [Håstad, Section 6][Hastad2001]: the average over uniform
-`f : γ → Bool`, uniform `g₁ : β → Bool`, and `δ`-Bernoulli `μ : β → Bool` of the indicator of
-`B f || A g₁ || A (g₁ + satMask π f μ)`. -/
+projection `π : β → γ` at noise rate `δ` [Håstad, Section 6, author PDF p. 42][Hastad2001]: the
+average over uniform `f : γ → Bool`, uniform `g₁ : β → Bool`, and `δ`-Bernoulli `μ : β → Bool` of
+the indicator of `B f || A g₁ || A (g₁ + satMask π f μ)`. -/
 @[expose] noncomputable def satProb (π : β → γ) (δ : ℝ) (B : (γ → Bool) → Bool)
     (A : (β → Bool) → Bool) : ℝ :=
   𝔼 f : γ → Bool, 𝔼 g₁ : β → Bool,
@@ -223,8 +231,9 @@ projection `π : β → γ` at noise rate `δ` [Håstad, Section 6][Hastad2001]:
     bernoulliAverage δ fun μ =>
       signVal (B f) * signVal (A g₁) * signVal (A (g₁ + satMask π f μ))
 
-/-- **Perfect completeness of `3S_δ`**: matching Long Code tables `longCode (π x)` and `longCode x`
-pass the test with probability `1` for every noise parameter `δ`. -/
+/-- **Perfect completeness of `3S_δ`** [Håstad, Section 6, Lemma 6.6, author PDF p. 43][Hastad2001]:
+matching Long Code tables `longCode (π x)` and `longCode x` pass the test with probability `1` for
+every noise parameter `δ`. -/
 theorem satProb_longCode (π : β → γ) (δ : ℝ) (x : β) :
     satProb π δ (longCode (π x)) (longCode x) = 1 := by
   have hev (f : γ → Bool) (g₁ μ : β → Bool) :
@@ -232,8 +241,9 @@ theorem satProb_longCode (π : β → γ) (δ : ℝ) (x : β) :
     satEval_longCode π f g₁ μ x
   simp only [satProb, hev, ↓reduceIte, bernoulliAverage_const, Fintype.expect_const]
 
-/-- **Arithmetization of `3S_δ` for folded (odd) tables** [Håstad, Section 6][Hastad2001]:
-when both `B` and `A` are odd, all single-query and cross-pair expectations vanish, leaving
+/-- **Arithmetization of `3S_δ` for folded (odd) tables**
+[Håstad, Section 6, Eq. (34), author PDF p. 43][Hastad2001]: when both `B` and `A` are odd, all
+single-query and cross-pair expectations vanish, leaving
 `satProb π δ B A = 7 / 8 - pairCorr π δ A / 8 - tripleCorr π δ B A / 8`. -/
 theorem satProb_eq_of_isOdd (π : β → γ) (δ : ℝ) {B : (γ → Bool) → Bool} (hB : IsOdd B)
     {A : (β → Bool) → Bool} (hA : IsOdd A) :
@@ -262,7 +272,8 @@ theorem satProb_eq_of_isOdd (π : β → γ) (δ : ℝ) {B : (γ → Bool) → B
     hA0, hB0, h3, mul_zero, sub_zero]
   ring
 
-/-- **Walsh–Fourier expansion of `pairCorr`** [Håstad, Section 6, Eq. (34)][Hastad2001]:
+/-- **Walsh–Fourier expansion of `pairCorr`**
+[Håstad, Section 6, Eq. (36), author PDF p. 44][Hastad2001]:
 `pairCorr π δ A = ∑ T, F̂_A(T)² * ∏_{y ∈ π(T)} pairFactor δ |T ∩ π⁻¹(y)|`. -/
 theorem pairCorr_eq_sum (π : β → γ) (δ : ℝ) (A : (β → Bool) → Bool) :
     pairCorr π δ A =
@@ -287,7 +298,8 @@ theorem pairCorr_eq_sum (π : β → γ) (δ : ℝ) (A : (β → Bool) → Bool)
     (fun h => False.elim (h (mem_powerset.2 (empty_subset _)))), ite_eq_left rfl]
   simp only [tripleWeight, prod_empty, one_mul, sdiff_empty]
 
-/-- **Walsh–Fourier expansion of `tripleCorr`** [Håstad, Section 6, Eq. (36)][Hastad2001]:
+/-- **Walsh–Fourier expansion of `tripleCorr`**
+[Håstad, Section 6, proof of Lemma 6.11, Eq. (42), author PDF p. 47][Hastad2001]:
 `tripleCorr π δ B A = ∑ T, F̂_A(T)² * ∑_{S ⊆ π(T)} F̂_B(S) * tripleWeight π δ T S`. -/
 theorem tripleCorr_eq_sum (π : β → γ) (δ : ℝ) (B : (γ → Bool) → Bool)
     (A : (β → Bool) → Bool) :
@@ -384,9 +396,12 @@ theorem pairFactor_sq_add_tripleFactor_sq_le {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 
       pow_le_pow_of_le_one (by linarith) (by linarith) (by omega : 1 ≤ 2 * s)
   linarith
 
-/-- **Odd-set pair-factor product bound** [Håstad, Lemma 6.8][Hastad2001]: for `0 ≤ δ ≤ 1` and a
-set `T` of odd cardinality, at least one fiber of `T` under `π` has odd size, so
-`|∏ y ∈ T.image π, pairFactor δ |T ∩ π⁻¹(y)|| ≤ #T * δ`. -/
+/-- **Odd-set pair-factor product bound**
+[Håstad, Section 6, proof of Lemma 6.8, author PDF p. 45][Hastad2001]: for `0 ≤ δ ≤ 1` and a set
+`T` of odd cardinality, at least one fiber of `T` under `π` has odd size, so
+`|∏ y ∈ T.image π, pairFactor δ |T ∩ π⁻¹(y)|| ≤ #T * δ`. Lemma 6.8 itself bounds the
+`B̂_β^2`-weighted sum over `|β| ≤ δ ε⁻¹` (here the `F̂_A(T)^2`-weighted sum); this theorem is the
+per-character product bound inside its proof. -/
 theorem abs_prod_pairFactor_le_mul_of_odd [DecidableEq γ] (π : β → γ) {δ : ℝ}
     (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1) {T : Finset β} (hT : Odd T.card) :
     |∏ y ∈ T.image π, pairFactor δ (T.filter (fun x => π x = y)).card| ≤ (T.card : ℝ) * δ := by
@@ -442,9 +457,12 @@ private theorem sum_tripleWeight_sq_le_one [DecidableEq γ] (π : β → γ) {δ
         (abs_le.2 ⟨by linarith, by linarith⟩))
     linarith
 
-/-- **Exponential decay of the triple-weight inner sum in image size**
-[Håstad, Section 6, Lemma 6.6][Hastad2001]: for `0 ≤ δ ≤ 1 / 2` and `b ≤ #(T.image π)`,
-`|∑ S ∈ (T.image π).powerset, F̂_B(S) * tripleWeight π δ T S| ≤ √((1 - δ) ^ b)`. -/
+/-- **Exponential decay of the triple-weight inner sum in image size**, adapting
+[Håstad, Section 6, proof of Lemma 6.11, Eqs. (44)–(45), author PDF pp. 47–48][Hastad2001]: for
+`0 ≤ δ ≤ 1 / 2` and `b ≤ #(T.image π)`,
+`|∑ S ∈ (T.image π).powerset, F̂_B(S) * tripleWeight π δ T S| ≤ √((1 - δ) ^ b)`. This replaces
+Håstad's exponential per-fiber bound `e^{-min(1, s_x ε) / 2}` (Eq. (39)) with the elementary
+`(1 - δ)` per-fiber bound suited to smooth Label Cover. -/
 theorem abs_sum_fourierCoeff_mul_tripleWeight_le [Fintype γ] [DecidableEq γ]
     (π : β → γ) {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1 / 2)
     (B : (γ → Bool) → Bool) (T : Finset β) {b : ℕ} (hb : b ≤ (T.image π).card) :
@@ -485,11 +503,13 @@ theorem abs_sum_fourierCoeff_mul_tripleWeight_le_one [Fintype γ] [DecidableEq �
   exact hcs.trans ((mul_le_of_le_one_left (sum_nonneg fun _ _ => sq_nonneg _)
     (sum_fourierCoeff_sq_signVal_le_one B _)).trans (sum_tripleWeight_sq_le_one π hδ0 hδ1 T))
 
-/-- **Low-degree Cauchy–Schwarz and Parseval soundness bound for `tripleCorr`**
-[Håstad, Section 6, Lemma 6.6][Hastad2001]: for any odd table `B`, any table `A`, noise rate
-`0 ≤ δ ≤ 1`, and degree cutoff `k`, the squared low-degree part of `tripleCorr π δ B A` is at most
-`k * ∑ x, spectralWeight k A x * spectralWeight k B (π x)` (and hence also at most `k ^ 2` times
-that sum). -/
+/-- **Low-degree Cauchy–Schwarz and Parseval soundness bound for `tripleCorr`**, adapting
+[Håstad, Section 6, proof of Lemma 6.11, author PDF pp. 47–48][Hastad2001] (combining
+Eqs. (42)–(45) and the Cauchy–Schwarz inequality on p. 48) to `spectralWeight` from
+`CslibFrontier.Computability.PCP.Approximation.Hastad.LinearTest`: for any odd table `B`, any
+table `A`, noise rate `0 ≤ δ ≤ 1`, and degree cutoff `k`, the squared low-degree part of
+`tripleCorr π δ B A` is at most `k * ∑ x, spectralWeight k A x * spectralWeight k B (π x)` (and
+hence also at most `k ^ 2` times that sum). -/
 theorem lowDegree_tripleCorr_sq_le [Fintype β] [DecidableEq β] [Fintype γ] [DecidableEq γ]
     (π : β → γ) {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1) (k : ℕ)
     {B : (γ → Bool) → Bool} (hB : IsOdd B) (A : (β → Bool) → Bool) :
