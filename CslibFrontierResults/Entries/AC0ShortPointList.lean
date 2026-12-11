@@ -81,8 +81,8 @@ register_result "li-zhong-goldreich-tal-trilinear-cnf-correlation" where
     { paper := LiZhong2026,
       theorem := "Appendix D.1, simultaneous width-b CNF correlation step in proof of \
         Proposition D.1",
-      locator := "arXiv:2610.27127v1 (19 Oct 2026, SHA-256 16643c0c), Appendix D.1 eqs. \
-        (D.1)–(D.2) printed p. 23 (PDF p. 25) and Proposition D.1 printed p. 24 (PDF p. 26)" }
+      locator := "arXiv:2610.27127v1 (19 Oct 2026, SHA-256 16643c0c), Appendix D.1 eq. \
+        (D.2) printed p. 23 (PDF p. 25) and Proposition D.1 printed p. 24 (PDF p. 26)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.AC0ShortPointList.exists_bad_z_widthCNF_le

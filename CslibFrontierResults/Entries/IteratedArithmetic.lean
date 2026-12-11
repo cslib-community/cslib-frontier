@@ -50,10 +50,10 @@ register_result "tc0-iterated-multiplication" where
       locator := "Author PDF (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, \
         SHA-256 7790120e), §5.1 Lemma 5.5, pp. 8–9" },
     { paper := BeameCookHoover1986,
-      theorem := "Section 5 Theorem 5.3 and Section 8 Theorem 8.2 (CRT iterated integer product)",
+      theorem := "Section 5, Theorem 5.3 (CRT iterated integer product)",
       locator := "Author copy of SIAM J. Comput. 15(4):994–1003 \
         (https://homes.cs.washington.edu/~beame/papers/division.pdf, SHA-256 ea9036f7), §5 \
-        Theorem 5.3 printed p. 999 (PDF p. 6) and §8 Theorem 8.2 printed p. 1001 (PDF p. 8)" }
+        Theorem 5.3 printed p. 999 (PDF p. 6)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Threshold.exists_iteratedMul_circuit,
@@ -68,14 +68,16 @@ register_result "tc0-iterated-multiplication" where
     (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, 13 pp., SHA-256 7790120e, §5.1 \
     Lemma 5.5 pp. 8–9) and BeameCookHoover1986 \
     (https://homes.cs.washington.edu/~beame/papers/division.pdf, 10 pp., SHA-256 ea9036f7, \
-    §5 Theorem 5.3 printed p. 999 / PDF p. 6 and §8 Theorem 8.2 printed p. 1001 / PDF p. 8)."
+    §5 Theorem 5.3 printed p. 999 / PDF p. 6; §8 Theorem 8.2's sharpened O(n^5 log^2 n) size \
+    bound on p. 1001 is excluded from sources)."
   scope := "Nonuniform unweighted threshold/majority circuits (Threshold.signature, TC0Wires \
     bounding Circuit.totalFanIn, and TC0 bounding Circuit.size). For all m, w, outW : ℕ, \
     exists_iteratedMul_circuit computes the first outW bits of the product of m unsigned w-bit \
-    integers (iteratedMulVal m w) in fixed depth ≤ 48 and polynomial gates and wires via the first \
-    m * w + 1 primes (Nat.le_card_primesLE_mul_log), discrete-log tables modulo each prime, and \
-    CRT reconstruction (following the CRT proof structure of BeameCookHoover1986 §4 Theorem 4.2 \
-    and §5 Lemma 5.1 / Theorem 5.2). iteratedMulLanguage_mem_TC0Wires and \
+    integers (iteratedMulVal m w) in fixed depth ≤ 48 and coarse polynomial gates and wires via \
+    the first m * w + 1 primes (Nat.le_card_primesLE_mul_log), discrete-log tables modulo each \
+    prime, and CRT reconstruction (following the CRT proof structure of BeameCookHoover1986 §4 \
+    Theorem 4.2 and §5 Lemma 5.1 / Theorem 5.2; §8 Theorem 8.2's sharpened O(n^5 log^2 n) size \
+    bound is not formalized here). iteratedMulLanguage_mem_TC0Wires and \
     iteratedMulLanguage_mem_TC0 prove TC0Wires / TC0 membership (depth ≤ 52) for the square-block \
     bit-indexed decision encoding iteratedMulLanguage (k = Nat.sqrt (N / 2), rejecting \
     out-of-range bit indices). BeameCookHoover1986 proves P-uniform O(log n)-depth fan-in-2 \
@@ -89,8 +91,8 @@ register_result "tc0-fixed-modulus-subset-product" where
   topic := "circuit complexity"
   sources := [
     { paper := ReifTate1992,
-      theorem := "Section 5.1, Lemma 5.5 (constant-depth threshold circuit for modular iterated \
-        product)",
+      theorem := "Section 5.1, Lemma 5.5 (fixed-modulus reduction and fixed-constant \
+        subset-product specialization)",
       locator := "Author PDF (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, \
         SHA-256 7790120e), §5.1 Lemma 5.5, pp. 8–9" }
   ]
@@ -118,5 +120,9 @@ register_result "tc0-fixed-modulus-subset-product" where
     x ↦ (α₀ * ∏_{i, x i} α_i) % M in fixed depth ≤ 97, which is the modular-arithmetic core \
     invoked twice in NaorReingold2004 §4.3 Theorem 4.5 (neither full two-subset-product PRF \
     evaluation nor ReifTate1992 §3 Corollary 3.3 variable-divisor division is formalized here). \
-    The circuits are noncomputable and nonuniform with no uniformity or runtime claim; DDH \
-    security is formalized separately in CslibFrontier/Crypto/Computational/NaorReingold/."
+    Compared with ReifTate1992 §5.1 Lemma 5.5 (polytime-uniform constant-depth threshold \
+    circuits of size O(ε^{-2} (m log p)^{1+ε}) for arbitrary-input ∏_{i=1}^m a_i mod p over \
+    prime ℤ_p), this entry proves fixed-modulus reduction and fixed-constant subset products \
+    for arbitrary M ≥ 1 with nonuniform circuits and coarse polynomial wire bounds (no \
+    uniformity or runtime claim). DDH security is formalized separately in \
+    CslibFrontier/Crypto/Computational/NaorReingold/."
