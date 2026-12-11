@@ -141,6 +141,24 @@ no note). Checking them, together with the other per-type requirements, belongs 
 validation of #10799 milestone 2, which turns a reading into a model of the electrical behaviour
 at a buffer's pin (an IBIS model describes that behaviour only, never the internal logic).
 
+## Implementation notes
+
+The reader is organized as a sequence of pure stages over `List Char`, returning `Except String`
+so that kernel reduction (`decide_parse`) can certify readings of concrete `.ibs` texts directly:
+
+1. **Line lexing (`lex`)**: strips comments using the active comment character (initially `|`),
+   handles `[Comment Char]` directives inline so subsequent lines use the updated delimiter, and
+   splits remaining lines into keyword lines (`Item.kw`) and word rows (`Item.row`).
+2. **Block and section grouping (`group`, `untilEnd`, `sectionize`)**: attaches rows to their
+   preceding keyword (`Block`), checks that `[End]` terminates the file with no trailing text, and
+   groups blocks under `[Component]` and `[Model]` headers.
+3. **Typed section readers (`readComponent`, `readModel`, `readBlocks`)**: validate allowed
+   sub-keywords and subparameter rows, record notes for explicitly ignored items, and parse corner,
+   table, ramp, waveform, package, and pin records.
+
+Keyword names are compared via `normKw` (case-insensitive, with `_` equivalent to space), whereas
+subparameter names, model types, and user identifiers are compared exactly.
+
 ## Main definitions
 
 * `Cslib.Electrical.Ibis.IbisFile`, `Cslib.Electrical.Ibis.Component`,
@@ -183,26 +201,32 @@ def unitScale? : List Char → Option ℤ
       | some s => some s
       | none => if isCaseVariant c then none else some 0
 
+section WordValues
+
+variable (w : List Char)
+
 /-- **A value** (§3.2 item 8): a number in the grammar of `Cslib.Electrical.Text.value?`,
 without its SPICE suffixes, then optionally letters, whose first scales the number if it is a
 scaling factor. -/
-def value? (w : List Char) : Option ℚ := do
+def value? : Option ℚ := do
   let q ← Text.value? (w.takeWhile isNumChar)
   let s ← unitScale? (w.dropWhile isNumChar)
   pure (q * 10 ^ s)
 
 /-- Whether a word is the reserved word `NA`, in any case. -/
-def isNA (w : List Char) : Bool := ["NA", "Na", "nA", "na"].any (·.toList == w)
+def isNA : Bool := ["NA", "Na", "nA", "na"].any (·.toList == w)
 
 /-- A value, or the reason it is rejected. -/
-def val (w : List Char) : Except String ℚ :=
+def val : Except String ℚ :=
   match value? w with
   | some q => .ok q
   | none => .error ("malformed value: " ++ String.ofList w)
 
 /-- A table entry: `NA` (`none`) or a value. -/
-def cell (w : List Char) : Except String (Option ℚ) :=
+def cell : Except String (Option ℚ) :=
   if isNA w then .ok none else some <$> val w
+
+end WordValues
 
 /-! ### The data -/
 
@@ -631,12 +655,15 @@ def lex : Char → Bool → Bool → List (List Char) → Except String (List It
   | cc, seen, ended, l :: ls =>
     match bracket? l with
     | some (n, r) =>
+      -- Handle `[Comment Char]` inline because it updates `cc` for subsequent lines.
       if normKw n == "comment char".toList then
-        if !seen then .error "[Comment Char] before [IBIS Ver]" else
-        if ended then .error "text after [End]" else do
-        let c ← commentCharArg cc r
-        lex c seen ended ls
+        if !seen then .error "[Comment Char] before [IBIS Ver]"
+        else if ended then .error "text after [End]"
+        else do
+          let c ← commentCharArg cc r
+          lex c seen ended ls
       else do
+        -- Strip any inline comment after the keyword brackets before splitting arguments.
         let r' ← match bracket? (stripComment cc l) with
           | some (_, r') => .ok r'
           | none => .error "malformed keyword line"
@@ -644,13 +671,14 @@ def lex : Char → Bool → Bool → List (List Char) → Except String (List It
         let is ← lex cc true (ended || k == .end_) ls
         pure (.kw k (words r') :: is)
     | none =>
+      -- Non-keyword line: reject unclosed `[` at column 1, drop blanks, emit rows.
       let l' := stripComment cc l
-      if l'.head? == some '[' then .error "malformed keyword line" else
-      match words l' with
-      | [] => lex cc seen ended ls
-      | ws => do
-        let is ← lex cc seen ended ls
-        pure (.row ws :: is)
+      if l'.head? == some '[' then .error "malformed keyword line"
+      else match words l' with
+        | [] => lex cc seen ended ls
+        | ws => do
+          let is ← lex cc seen ended ls
+          pure (.row ws :: is)
 
 /-- A keyword with its arguments and its rows. -/
 structure Block where
@@ -690,24 +718,32 @@ def sectionize : List Block → List Block × List (Block × List Block)
 def dropEq (ws : List (List Char)) : List (List Char) :=
   if ws.head? == some ['='] then ws.tail else ws
 
+section RowLookup
+
+variable (n : String) (rows : List (List (List Char)))
+
 /-- The arguments of the row named `n`, if there is one; an error if there are several. -/
-def rowArgs (n : String) (rows : List (List (List Char))) :
-    Except String (Option (List (List Char))) :=
+def rowArgs : Except String (Option (List (List Char))) :=
   match rows.filter (·.head? == some n.toList) with
   | [] => .ok none
   | [r] => .ok (some (dropEq r.tail))
   | _ => .error ("repeated " ++ n)
 
 /-- The arguments of the row named `n`, which must be present. -/
-def needRow (n : String) (rows : List (List (List Char))) : Except String (List (List Char)) := do
+def needRow : Except String (List (List Char)) := do
   match ← rowArgs n rows with
   | some a => pure a
   | none => throw ("missing " ++ n)
 
+end RowLookup
+
+section RowNotes
+
+variable (known ignored : List String)
+
 /-- The note for a row: none if it is named by `known`, a note if by `ignored`, and an error
 otherwise. -/
-def rowNote (known ignored : List String) (r : List (List Char)) :
-    Except String (Option String) :=
+def rowNote (r : List (List Char)) : Except String (Option String) :=
   let n := r.headD []
   if known.any (·.toList == n) then .ok none
   else if ignored.any (·.toList == n) then .ok (some ("ignored: " ++ String.ofList n))
@@ -715,9 +751,10 @@ def rowNote (known ignored : List String) (r : List (List Char)) :
 
 /-- Check that every row is named by `known` or `ignored`, and return a note for each of the
 latter. -/
-def rowNotes (known ignored : List String) (rows : List (List (List Char))) :
-    Except String (List String) :=
+def rowNotes (rows : List (List (List Char))) : Except String (List String) :=
   List.reduceOption <$> rows.mapM (rowNote known ignored)
+
+end RowNotes
 
 /-- `typ min max`, with `NA` allowed for the minimum and maximum. -/
 def corners : List (List Char) → Except String Corners
@@ -758,26 +795,32 @@ def once (k : Kw) (bs : List Block) : Except String (Option Block) :=
   | [b] => .ok (some b)
   | _ => .error ("repeated " ++ k.text)
 
+section BlockReaders
+
+variable (b : Block)
+
 /-- A keyword whose data are rows only. -/
-def noArgs (b : Block) : Except String Unit :=
+def noArgs : Except String Unit :=
   if b.args.isEmpty then .ok () else .error ("unexpected text after " ++ b.kw.text)
 
 /-- A current-voltage table. -/
-def table (b : Block) : Except String (List TableRow) := do
+def table : Except String (List TableRow) := do
   noArgs b
   b.rows.mapM tableRow
 
 /-- `[Voltage Range] typ min max`. -/
-def voltageRange (b : Block) : Except String Corners := do
+def voltageRange : Except String Corners := do
   if !b.rows.isEmpty then throw "unexpected rows under [Voltage Range]"
   corners b.args
 
 /-- `[Ramp]`. -/
-def ramp (b : Block) : Except String Ramp := do
+def ramp : Except String Ramp := do
   noArgs b
   let _ ← rowNotes ["dV/dt_r", "dV/dt_f", "R_load"] [] b.rows
   pure ⟨← (← rowArgs "dV/dt_r" b.rows).mapM slopeCorners,
     ← (← rowArgs "dV/dt_f" b.rows).mapM slopeCorners, ← (← rowArgs "R_load" b.rows).mapM single⟩
+
+end BlockReaders
 
 /-- A fixture row. -/
 def fixtureRow (r : List (List Char)) : Except String FixtureValue :=
@@ -822,17 +865,20 @@ whether the model type needs `[Voltage Range]` or `[Ramp]` (§6.1) is not checke
 the validation of #10799 milestone 2 (see the module documentation). -/
 def readModel (args : List (List Char)) (rows : List (List (List Char))) (bs : List Block) :
     Except String (Model × List String) := do
+  -- Validate the `[Model]` header, allowed sub-blocks, and ignored subparameter rows.
   let name ← match args with
     | [n] => pure n
     | _ => throw "[Model] takes one name"
   checkBlocks bs (fun k => k.isModelData || k.isModelNote || k.isText) "in a [Model]"
   let rn ← rowNotes ["Model_type", "C_comp"] modelIgnoredRows rows
+  -- Parse required subparameters (`Model_type`, `C_comp`).
   let mt ← match ← needRow "Model_type" rows with
     | [t] => match ModelType.ofName? t with
       | some mt => pure mt
       | none => throw ("unsupported Model_type: " ++ String.ofList t)
     | _ => throw "malformed Model_type"
   let cc ← corners (← needRow "C_comp" rows)
+  -- Parse optional single-occurrence sub-blocks and all waveform tables.
   let vr ← (← once .voltageRange bs).mapM voltageRange
   let pd ← (← once .pulldown bs).mapM table
   let pu ← (← once .pullup bs).mapM table
