@@ -497,6 +497,12 @@ private meta structure PlainRuleCache where
   /-- Per-invocation memo of `hasKnownCall` answers for mvar-free `(goal, target, candidateTypes)`
   so complementary safe and unsafe decomposition rules do not repeat the same local-call probe. -/
   localCalls : Option (IO.Ref (Std.HashMap (MVarId × Expr × Array Expr) Bool)) := none
+  /-- Whether `certifiedProgramConstants` should fold certified non-upstream program definitions
+  during this attempt (disabled on `evalPolytime`'s completeness retry). -/
+  guardCertifiedPrograms : Bool := true
+  /-- Set to `true` whenever `certifiedProgramConstants` folds at least one program definition,
+  so `evalPolytime` retries without program folding only when the guard actually took effect. -/
+  blockedAnyProgram : Option (IO.Ref Bool) := none
 
 /-- Empty per-invocation classification state. -/
 private meta instance : Inhabited PlainRuleCache := ⟨{}⟩
@@ -991,6 +997,8 @@ from unfolding large certified program bodies while keeping `Function.comp`, `Na
 `Environment.synthCache`. -/
 private meta def certifiedProgramConstants (target : Expr) : MetaM (Array Name) := do
   let env ← getEnv
+  if let some state := rawPremiseCache.getState env then
+    if !state.guardCertifiedPrograms then return #[]
   let fnThms := (functionTheoremsExt.getState env).theorems
   let mut localHeads : Std.HashSet Name := {}
   for decl in ← getLCtx do
@@ -1013,6 +1021,9 @@ private meta def certifiedProgramConstants (target : Expr) : MetaM (Array Name) 
     if isEncodingOrPropType info.type then continue
     if (← getReducibilityStatus n) != .semireducible then continue
     blocked := blocked.push n
+  if !blocked.isEmpty then
+    if let some flag := (rawPremiseCache.getState env).bind (·.blockedAnyProgram) then
+      flag.set true
   return blocked
 
 open Lean Meta Elab Tactic Mathlib.Meta.FunProp in
@@ -1030,6 +1041,15 @@ private meta def funPropWithPlainBoundaryCore (maxSteps : Nat)
       let disch : Expr → MetaM (Option Expr) := fun e => do
         if let some fvarId ← withReducible <| findLocalDeclWithType? e then
           return some (mkFVar fvarId)
+        let mayMatch ← mkLocalHypFilter e false
+        if let some decl ← (← getLCtx).findDeclRevM? fun decl => do
+            if ← mayMatch decl then
+              let saved ← saveState
+              if ← isDefEq decl.type e then
+                return some decl
+              saved.restore
+            return none then
+          return some decl.toExpr
         if let some val := e.getOptParamDefault? then
           return some val
         if e.isAutoParam then
@@ -1205,8 +1225,7 @@ private meta def polytimeFold (guard : TacticM Unit → TacticM Unit) : TacticM 
               (config :=
                 { terminal := true
                   enableSimp := false
-                  assumptionTransparency := .reducible
-                  applyHypsTransparency := .reducible })
+                  assumptionTransparency := .reducible })
               (rule_sets := [PolyTime])))
           -- A supplied callback may require a noncanonical element interface for this list.
           -- Match that evidence before recovering an unknown encoding from the representation.
@@ -1236,8 +1255,7 @@ private meta def polytimeFold (guard : TacticM Unit → TacticM Unit) : TacticM 
               (config :=
                 { terminal := true
                   enableSimp := false
-                  assumptionTransparency := .reducible
-                  applyHypsTransparency := .reducible })
+                  assumptionTransparency := .reducible })
               (rule_sets := [PolyTime])))
           return
         catch _ => saved.restore
@@ -1552,25 +1570,47 @@ private meta def polytimeFastAttempt (ranRoot : IO.Ref Bool) : TacticM Unit := d
 
 open Lean Elab Tactic in
 /-- Elaborate `polytime`: prepare the goal, try a bounded compositional fast path on plain goals,
-and fall back to the `PolyTime` Aesop rule set. -/
+and fall back to the `PolyTime` Aesop rule set. If certified-program folding took effect and search
+fails (for instance on a parametric definition whose registered certificate applies only to one
+specialization), retry once with only primitive encodings folded. -/
 @[tactic polytimeTactic] meta def evalPolytime : Tactic := fun stx => do
   let hints := match stx with
     | `(tactic| polytime [$hints,*]) => hints.getElems
     | _ => #[]
   withMainContext do prepareCertificateGoal hints
-  let blocked ← withMainContext do
-    certifiedProgramConstants (← instantiateMVars (← getMainTarget))
-  Internal.withFailureHint "polytime" <| Internal.withPlainRuleMemo <|
-      Cslib.Tactic.withEncodingGuard (extraBlocked := blocked) do
-    Internal.withFunPropFastPath polytimeFastEligible polytimeFastAttempt do
-      Internal.withPlainRuleCache do
-        evalTactic (← `(tactic| solve |
-          aesop
-            (config :=
-              { terminal := true
-                enableSimp := false
-                assumptionTransparency := .reducible
-                applyHypsTransparency := .reducible })
-            (rule_sets := [PolyTime])))
+  let runAttempt (guardPrograms : Bool) (blockedRef? : Option (IO.Ref Bool)) : TacticM Unit :=
+    Internal.withFailureHint "polytime" do
+      let env ← getEnv
+      let env := match rawPremiseCache.getState env with
+        | some state =>
+          rawPremiseCache.setState env (some { state with
+            guardCertifiedPrograms := guardPrograms
+            blockedAnyProgram := blockedRef? })
+        | none => env
+      withEnv env do
+        let blocked ← withMainContext do
+          certifiedProgramConstants (← instantiateMVars (← getMainTarget))
+        Cslib.Tactic.withEncodingGuard (extraBlocked := blocked) do
+          Internal.withFunPropFastPath polytimeFastEligible polytimeFastAttempt do
+            Internal.withPlainRuleCache do
+              evalTactic (← `(tactic| solve |
+                aesop
+                  (config :=
+                    { terminal := true
+                      enableSimp := false
+                      assumptionTransparency := .reducible })
+                  (rule_sets := [PolyTime])))
+  Internal.withPlainRuleMemo do
+    let saved ← saveState
+    let blockedRef ← IO.mkRef false
+    try
+      runAttempt true (some blockedRef)
+    catch ex =>
+      if ex.isInterrupt || ex.isRuntime then throw ex
+      if ← blockedRef.get then
+        saved.restore
+        runAttempt false none
+      else
+        throw ex
 
 end Cslib.Tactic.PolyTime
