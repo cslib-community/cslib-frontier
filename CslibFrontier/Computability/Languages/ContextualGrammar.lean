@@ -17,13 +17,13 @@ import Mathlib.Data.Set.Finite.Basic
 
 A Marcus contextual grammar generates a language over an alphabet `T` without nonterminal symbols:
 starting from a finite list of axiom words, each derivation step selects a word matching a rule's
-selector language and adjoins a context pair `(left, right)` around it
-[Ehrenfeucht, Păun and Rozenberg][EhrenfeuchtPaunRozenberg1997] (see also [Marcus][Marcus1997]).
+selector language and adjoins a context pair `(left, right)` around it, following the general
+framework of Marcus contextual grammars ([Ehrenfeucht, Păun and
+Rozenberg][EhrenfeuchtPaunRozenberg1997]; [Marcus][Marcus1997]).
 
-The rule model unifies the selector-pair presentation `(V, A, P)` with the choice-mapping
-presentation `(V, A, C, φ)` (`ContextualGrammar.choice`,
-`ContextualGrammar.externalStep_iff_choice`) and unifies external and internal context insertion
-through the same rule step:
+A grammar is represented by its finite list of axioms and finite list of selector-context rules
+(`ContextualRule`), unifying external and internal context insertion through the same underlying
+rule step:
 
 * **External derivation (`ContextualMode.external`):** a rule `r` with `u ∈ r.selector` transforms
   the whole word `u` into `r.context.adjoin u = r.context.left ++ u ++ r.context.right`.
@@ -42,7 +42,6 @@ selection (`Set.Finite`), regular selection (`Language.IsRegular`), and arbitrar
 * `Cslib.ContextualGrammar`: a contextual grammar with finite `axioms` and `rules`.
 * `Cslib.ContextualGrammar.withoutChoice`: a contextual grammar with unrestricted choice (`⊤`).
 * `Cslib.ContextualGrammar.HasSelectorFamily`: all rule selectors belong to a language family `F`.
-* `Cslib.ContextualGrammar.choice`: the choice mapping induced by the grammar's rules.
 * `Cslib.ContextualGrammar.ExternalStep`, `Cslib.ContextualGrammar.InternalStep`,
   `Cslib.ContextualGrammar.Step`, `Cslib.ContextualGrammar.Derives`,
   `Cslib.ContextualGrammar.language`: one-step and multi-step derivations and generated languages.
@@ -50,10 +49,6 @@ selection (`Set.Finite`), regular selection (`Language.IsRegular`), and arbitrar
 
 ## Main results
 
-* `Cslib.ContextualGrammar.externalStep_iff_choice`: equivalence between rule-based and
-  choice-mapping external steps.
-* `Cslib.ContextualGrammar.internalStep_iff`: explicit factor-insertion characterization of
-  internal steps.
 * `Cslib.ContextualGrammar.external_language_le_internal`: every externally generated word is
   also internally generated.
 * `Cslib.ContextualGrammar.language_reverse`: reversing axioms, selectors, and contexts reverses
@@ -160,10 +155,6 @@ variable {T : Type*} (G : ContextualGrammar T)
 @[expose] def HasSelectorFamily (F : Language T → Prop) : Prop :=
   ∀ r ∈ G.rules, F r.selector
 
-/-- The choice mapping induced by `G.rules`: contexts whose selector contains `x`. -/
-@[expose] def choice (x : List T) : Set (WordContext T) :=
-  {c | ∃ r ∈ G.rules, x ∈ r.selector ∧ r.context = c}
-
 /-- One external derivation step: a rule whose selector contains `u` adjoins its context around
 the whole word `u`. -/
 @[expose] def ExternalStep (u v : List T) : Prop :=
@@ -208,15 +199,6 @@ theorem HasSelectorFamily.reverse {G : ContextualGrammar T} {F : Language T → 
   intro r hr
   obtain ⟨r', hr', rfl⟩ := List.mem_map.mp hr
   exact hrev r'.selector (hG r' hr')
-
-/-- External steps agree with adjoining a context selected by `G.choice`. -/
-theorem externalStep_iff_choice {u v : List T} :
-    G.ExternalStep u v ↔ ∃ c ∈ G.choice u, v = c.adjoin u := by
-  constructor
-  · rintro ⟨r, hr, hu, rfl⟩
-    exact ⟨r.context, ⟨r, hr, hu, rfl⟩, rfl⟩
-  · rintro ⟨c, ⟨r, hr, hu, rfl⟩, rfl⟩
-    exact ⟨r, hr, hu, rfl⟩
 
 /-- Explicit factor-insertion characterization of an internal derivation step. -/
 theorem internalStep_iff {u v : List T} :
@@ -387,83 +369,67 @@ theorem of_finite {m : ContextualMode} {F : Language T → Prop} {L : Language T
   · intro hw
     exact ⟨w, Finset.mem_toList.mpr hw, .refl⟩
 
-/-- Every external contextual language with unrestricted choice (`selector = ⊤`) is context-free,
-via a single-nonterminal linear context-free grammar [Ehrenfeucht, Păun and
-Rozenberg][EhrenfeuchtPaunRozenberg1997]. -/
+/-- Foundational containment property formalized directly in the contextual-grammar framework of
+[Ehrenfeucht, Păun and Rozenberg][EhrenfeuchtPaunRozenberg1997] (stated as an intermediate
+structural lemma without claiming a specific internal chapter theorem locator): every external
+contextual language with unrestricted choice (`selector = ⊤`) is context-free, witnessed by a
+single-nonterminal linear context-free grammar. -/
 theorem isContextFree_of_external_unrestricted {L : Language T}
     (hL : IsContextualLanguage .external (· = ⊤) L) : L.IsContextFree := by
   classical
   obtain ⟨G, hG, rfl⟩ := hL
   let cfg : ContextFreeGrammar T :=
-    { NT := Unit
-      initial := ()
-      rules :=
-        (G.axioms.map fun a => ⟨(), a.map Symbol.terminal⟩).toFinset ∪
-        (G.rules.map fun r =>
-          ⟨(), r.context.left.map Symbol.terminal ++ [Symbol.nonterminal ()] ++
-            r.context.right.map Symbol.terminal⟩).toFinset }
+    ⟨Unit, (), (G.axioms.map fun a => ⟨(), a.map Symbol.terminal⟩).toFinset ∪
+      (G.rules.map fun r => ⟨(), r.context.left.map Symbol.terminal ++
+        [Symbol.nonterminal ()] ++ r.context.right.map Symbol.terminal⟩).toFinset⟩
+  let evalSym : Symbol T Unit → Language T
+    | .terminal t => {[t]}
+    | .nonterminal _ => G.language .external
+  let eval (u : List (Symbol T Unit)) : Language T := (u.map evalSym).prod
+  have heval_term (x : List T) : eval (x.map Symbol.terminal) = {x} := by
+    induction x with
+    | nil => rfl
+    | cons t xs ih =>
+      change ({[t]} : Language T) * eval (xs.map Symbol.terminal) = {t :: xs}
+      rw [ih, Language.mul_def]
+      exact Set.image2_singleton
   refine ⟨cfg, Language.ext fun w => ?_⟩
   rw [ContextFreeGrammar.mem_language_iff]
   constructor
   · intro hder
-    have hnt_map : ∀ (l : List T),
-        Symbol.nonterminal () ∉ l.map (Symbol.terminal (N := Unit)) := fun _ hm => by
-      obtain ⟨_, -, ht⟩ := List.mem_map.mp hm
-      cases ht
-    let Inv (u : List (Symbol T Unit)) : Prop :=
-      (∃ x, u = x.map Symbol.terminal ∧ x ∈ G.language .external) ∨
-      (∃ p s : List T,
-        u = p.map Symbol.terminal ++ [Symbol.nonterminal ()] ++ s.map Symbol.terminal ∧
-        ∀ x, x ∈ G.language .external → p ++ x ++ s ∈ G.language .external)
-    have hInvAll : ∀ u, cfg.Derives [Symbol.nonterminal ()] u → Inv u := by
-      intro u hu
-      induction hu with
-      | refl => exact Or.inr ⟨[], [], by simp, fun x hx => by simpa using hx⟩
+    have hsound {u v} (h : cfg.Derives u v) : eval v ≤ eval u := by
+      induction h with
+      | refl => exact le_rfl
       | tail _ hp ih =>
         obtain ⟨r, hr, hrw⟩ := hp
-        obtain ⟨pre, suf, heq, rfl⟩ := hrw.exists_parts
-        have hru : r.input = () := Subsingleton.elim _ _
-        rcases ih with ⟨x, rfl, -⟩ | ⟨p, s, hu, hwrap⟩
-        · exact absurd (heq ▸ by simp [hru]) (hnt_map x)
-        · have hflat : pre ++ Symbol.nonterminal () :: suf =
-              p.map Symbol.terminal ++ Symbol.nonterminal () :: s.map Symbol.terminal := by
-            simpa only [hru, List.append_assoc, List.singleton_append] using heq.symm.trans hu
-          have hpre : pre = p.map Symbol.terminal ∧ suf = s.map Symbol.terminal := by
-            rcases List.append_eq_append_iff.mp hflat with ⟨c, hp, hs⟩ | ⟨c, hp, hs⟩
-            · cases c with
-              | nil => simpa using And.intro hp.symm hs
-              | cons x xs =>
-                exact absurd (hp ▸ by simp [show x = Symbol.nonterminal () by
-                  simpa using (List.cons.inj hs).1.symm]) (hnt_map p)
-            · cases c with
-              | nil => simpa using And.intro hp hs.symm
-              | cons x xs => exact absurd ((List.cons.inj hs).2 ▸ by simp) (hnt_map s)
-          obtain ⟨rfl, rfl⟩ := hpre
+        obtain ⟨pre, suf, rfl, rfl⟩ := hrw.exists_parts
+        have hrule : eval r.output ≤ G.language .external := by
           simp only [cfg, Finset.mem_union, List.mem_toFinset, List.mem_map] at hr
           rcases hr with ⟨a, ha, rfl⟩ | ⟨cr, hcr, rfl⟩
-          · exact Or.inl ⟨p ++ a ++ s, by simp [List.append_assoc],
-              hwrap a (G.mem_language_of_mem_axioms ha)⟩
-          · refine Or.inr ⟨p ++ cr.context.left, cr.context.right ++ s,
-              by simp [List.append_assoc], fun x hx => ?_⟩
-            have hstep : G.ExternalStep x (cr.context.adjoin x) :=
-              ⟨cr, hcr, (hG cr hcr).symm ▸ trivial, rfl⟩
-            simpa [WordContext.adjoin, List.append_assoc] using
-              hwrap _ (G.mem_language_of_step hx hstep)
-    rcases hInvAll _ hder with ⟨x, hx, hmem⟩ | ⟨p, s, hnt, -⟩
-    · rwa [List.map_injective_iff.mpr (fun _ _ h => Symbol.terminal.inj h) hx]
-    · exact absurd (hnt ▸ by simp) (hnt_map w)
+          · exact heval_term a ▸ Set.singleton_subset_iff.mpr (G.mem_language_of_mem_axioms ha)
+          · simp only [eval, List.map_append, List.prod_append, List.map_singleton, List.prod_cons,
+              List.prod_nil, mul_one, evalSym, heval_term]
+            rintro _ ⟨_, ⟨_, rfl, x, hx, rfl⟩, _, rfl, rfl⟩
+            exact G.mem_language_of_step hx ⟨cr, hcr, (hG cr hcr).symm ▸ trivial, rfl⟩
+        refine le_trans ?_ ih
+        simp only [eval, List.map_append, List.prod_append, List.map_singleton, List.prod_cons,
+          List.prod_nil, mul_one, evalSym]
+        exact Set.image2_subset (Set.image2_subset le_rfl hrule) le_rfl
+    have hmem : w ∈ eval [Symbol.nonterminal ()] :=
+      hsound hder (heval_term w ▸ Set.mem_singleton w)
+    simpa [eval, evalSym] using hmem
   · intro hw
     refine G.language_ind (m := .external)
       (P := fun x => cfg.Derives [Symbol.nonterminal ()] (x.map Symbol.terminal))
-      (fun a ha => Relation.ReflTransGen.single ⟨⟨(), a.map Symbol.terminal⟩, by
-        simp only [cfg, Finset.mem_union, List.mem_toFinset, List.mem_map]
-        exact Or.inl ⟨a, ha, rfl⟩, ContextFreeRule.Rewrites.input_output⟩)
+      (fun a ha => Relation.ReflTransGen.single ⟨⟨(), a.map Symbol.terminal⟩,
+        Finset.mem_union_left _ (List.mem_toFinset.mpr (List.mem_map_of_mem ha)),
+        ContextFreeRule.Rewrites.input_output⟩)
       (fun u v _ hstep ih => ?_) hw
     obtain ⟨cr, hcr, -, rfl⟩ := hstep
     refine Relation.ReflTransGen.head ⟨⟨(), cr.context.left.map Symbol.terminal ++
-      [Symbol.nonterminal ()] ++ cr.context.right.map Symbol.terminal⟩, by
-        simp only [cfg, Finset.mem_union, List.mem_toFinset, List.mem_map]
-        exact Or.inr ⟨cr, hcr, rfl⟩, ContextFreeRule.Rewrites.input_output⟩ ?_
+      [Symbol.nonterminal ()] ++ cr.context.right.map Symbol.terminal⟩,
+      Finset.mem_union_right _ (List.mem_toFinset.mpr (List.mem_map_of_mem hcr)),
+      ContextFreeRule.Rewrites.input_output⟩ ?_
     simpa [WordContext.adjoin, List.append_assoc] using
       (ih.append_left (cr.context.left.map Symbol.terminal)).append_right
         (cr.context.right.map Symbol.terminal)

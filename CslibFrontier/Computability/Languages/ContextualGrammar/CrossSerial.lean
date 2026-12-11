@@ -8,20 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar
-public import Cslib.Computability.Languages.RegularLanguage
+public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.Languages.RegularLanguage
-import Mathlib.Data.Fintype.Pigeonhole
+import Mathlib.Computability.MyhillNerode
 
 /-!
 # Cross-serial dependencies as an internal contextual grammar
 
-Cross-serial dependencies of the form `{aⁿ bᵐ cⁿ dᵐ | n ≥ 1, m ≥ 1}` are a canonical
-non-context-free syntactic benchmark in the application of Marcus contextual grammars to natural
-languages [Marcus][Marcus1997] (see also [Ehrenfeucht, Păun and
+Cross-serial dependencies of the form `{aⁿ bᵐ cⁿ dᵐ | n ≥ 1, m ≥ 1}` are a standard
+non-context-free syntactic benchmark in the literature on Marcus contextual grammars and natural
+languages ([Marcus][Marcus1997]; [Ehrenfeucht, Păun and
 Rozenberg][EhrenfeuchtPaunRozenberg1997]).
 
-This module constructs a two-rule contextual grammar `Cslib.ContextualGrammar.crossSerial` over an
-arbitrary alphabet `T` and four symbols `a, b, c, d : T`:
+Working directly in the contextual-grammar framework of `ContextualGrammar` (without claiming a
+specific numbered grammar or theorem locator from the paywalled Handbook chapters), this module
+defines a two-rule regular-selector contextual grammar `Cslib.ContextualGrammar.crossSerial` over
+an arbitrary alphabet `T` and four symbols `a, b, c, d : T`:
 
 * **Axiom:** `[a, b, c, d]`.
 * **Rule 1:** selector `{[a]} * ({[b]} * {[b]}∗) * {[c]}` (`a b⁺ c`) with context `(a, c)`.
@@ -77,6 +79,26 @@ namespace Cslib
 
 open scoped Computability
 
+private theorem mem_kstar_replicate_iff {T : Type*} (m : ℕ) (x : T) (w : List T) :
+    w ∈ ({List.replicate m x}∗ : _root_.Language T) ↔ ∃ k : ℕ, w = List.replicate (m * k) x := by
+  rw [_root_.Language.mem_kstar]
+  constructor
+  · rintro ⟨L, rfl, hL⟩
+    refine ⟨L.length, ?_⟩
+    induction L with
+    | nil => simp
+    | cons u us ih =>
+      rw [List.flatten_cons, hL u List.mem_cons_self,
+        ih fun v hv => hL v (List.mem_cons_of_mem _ hv), List.length_cons, Nat.mul_succ,
+        Nat.add_comm, List.replicate_add]
+  · rintro ⟨k, rfl⟩
+    refine ⟨List.replicate k (List.replicate m x), ?_, fun _ hu => (List.mem_replicate.mp hu).2⟩
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [List.replicate_succ, List.flatten_cons, ← ih, Nat.mul_succ, Nat.add_comm,
+        List.replicate_add]
+
 namespace Language
 
 variable {T : Type*}
@@ -99,53 +121,33 @@ theorem reverse_crossSerial (a b c d : T) :
     refine ⟨n, m, hn, hm, ?_⟩
     simp [List.append_assoc]
 
-private theorem crossSerial_ne_of_first_ne {a b c d : T} (hab : a ≠ b) {j k n m : ℕ}
-    (h : List.replicate j a ++ [b] ++ List.replicate k c ++ [d] =
-      List.replicate n a ++ List.replicate m b ++ List.replicate n c ++ List.replicate m d)
-    (hm : 1 ≤ m) : j ≤ k := by
-  have hjn : j = n := by
-    by_contra hne
-    rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-    · have hget := congrArg (fun l => l[j]?) h
-      simp only [List.append_assoc,
-        List.getElem?_append_right (by simp : (List.replicate j a).length ≤ j),
-        List.length_replicate, Nat.sub_self, List.cons_append, List.getElem?_cons_zero] at hget
-      rw [List.getElem?_append_left (by simp; omega), List.getElem?_replicate] at hget
-      simp only [hlt, ↓reduceIte, Option.some.injEq] at hget
-      exact hab hget.symm
-    · have hget := congrArg (fun l => l[n]?) h
-      rw [List.append_assoc, List.append_assoc,
-        List.getElem?_append_left (by simp; omega), List.getElem?_replicate] at hget
-      simp only [hgt, ↓reduceIte] at hget
-      rw [List.append_assoc, List.append_assoc,
-        List.getElem?_append_right (by simp), List.length_replicate, Nat.sub_self,
-        List.getElem?_append_left (by simp; omega), List.getElem?_replicate] at hget
-      simp only [show 0 < m by omega, ↓reduceIte, Option.some.injEq] at hget
-      exact hab hget
-  have hlen := congrArg List.length h
-  simp only [List.length_append, List.length_replicate, List.length_singleton] at hlen
-  omega
+private theorem eq_of_replicate_append_cons {a b b' : T} (hb : a ≠ b) (hb' : a ≠ b')
+    {j n : ℕ} {u v : List T}
+    (h : List.replicate j a ++ b :: u = List.replicate n a ++ b' :: v) : j = n := by
+  induction j generalizing n with
+  | zero =>
+    cases n with
+    | zero => rfl
+    | succ n => exact absurd (List.cons.inj h).1.symm hb
+  | succ j ih =>
+    cases n with
+    | zero => exact absurd (List.cons.inj h).1 hb'
+    | succ n => exact congrArg Nat.succ (ih (List.cons.inj h).2)
 
 private theorem not_isRegular_of_distinguishing {L : _root_.Language T} (p z : ℕ → List T)
     (hin : ∀ k, p k ++ z k ∈ L) (hout : ∀ k j, k < j → p j ++ z k ∉ L) : ¬ L.IsRegular := by
   intro hreg
-  obtain ⟨State, hfin, dfa, hlang⟩ := Cslib.Language.IsRegular.iff_dfa.mp hreg
-  have _ := hfin
-  obtain ⟨j, k, hne, heq⟩ :=
-    Finite.exists_ne_map_eq_of_infinite (fun n : ℕ => dfa.mtr dfa.start (p n))
-  wlog hkj : k < j generalizing j k
-  · exact this k j hne.symm heq.symm (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hkj) hne)
-  have hmem := hin k
-  rw [← hlang] at hmem
-  change dfa.mtr dfa.start (p k ++ z k) ∈ dfa.accept at hmem
-  rw [FLTS.mtr, List.foldl_append] at hmem
-  have heq' : List.foldl dfa.tr dfa.start (p j) = List.foldl dfa.tr dfa.start (p k) := heq
-  have hmem' : p j ++ z k ∈ L := by
-    rw [← hlang]
-    change dfa.mtr dfa.start (p j ++ z k) ∈ dfa.accept
-    rw [FLTS.mtr, List.foldl_append, heq']
-    exact hmem
-  exact hout k j hkj hmem'
+  have hinj : Function.Injective fun n => L.leftQuotient (p n) := by
+    intro j k heq
+    dsimp only at heq
+    by_contra hne
+    rcases Nat.lt_or_gt_of_ne hne with hjk | hkj
+    · have h1 : z j ∈ L.leftQuotient (p k) := heq ▸ (hin j : z j ∈ L.leftQuotient (p j))
+      exact hout j k hjk h1
+    · have h1 : z k ∈ L.leftQuotient (p j) := heq.symm ▸ (hin k : z k ∈ L.leftQuotient (p k))
+      exact hout k j hkj h1
+  exact Set.infinite_range_of_injective hinj
+    (hreg.finite_range_leftQuotient.subset fun _ ⟨n, hn⟩ => ⟨p n, hn⟩)
 
 private theorem not_isRegular_crossSerial_of_ne_left {a b c d : T} (hab : a ≠ b) :
     ¬ (crossSerial a b c d).IsRegular :=
@@ -153,7 +155,15 @@ private theorem not_isRegular_crossSerial_of_ne_left {a b c d : T} (hab : a ≠ 
     (fun n => List.replicate (n + 1) a) (fun n => [b] ++ List.replicate (n + 1) c ++ [d])
     (fun k => ⟨k + 1, 1, by omega, by omega, by simp [List.append_assoc]⟩)
     (fun k j hkj ⟨n, m, _, hm, hword⟩ => by
-      have hle := crossSerial_ne_of_first_ne hab (by simpa [List.append_assoc] using hword) hm
+      obtain ⟨m', rfl⟩ := Nat.exists_eq_add_of_le' hm
+      have hjn : j + 1 = n := eq_of_replicate_append_cons hab hab
+        (u := List.replicate (k + 1) c ++ [d])
+        (v := List.replicate m' b ++ List.replicate n c ++ List.replicate (m' + 1) d) (by
+          rw [List.replicate_succ (n := m') (a := b)] at hword
+          simpa only [List.append_assoc, List.singleton_append, List.cons_append,
+            List.nil_append] using hword)
+      have hlen := congrArg List.length hword
+      simp only [List.length_append, List.length_replicate, List.length_singleton] at hlen
       omega)
 
 private theorem not_isRegular_crossSerial_two {a c : T} (hac : a ≠ c) :
@@ -165,47 +175,15 @@ private theorem not_isRegular_crossSerial_two {a c : T} (hac : a ≠ c) :
       have hword' : List.replicate (j + 2) a ++ List.replicate (k + 2) c =
           List.replicate (n + m) a ++ List.replicate (n + m) c := by
         simpa [← List.replicate_add, List.append_assoc] using hword
-      have hjnm : j + 2 = n + m := by
-        by_contra hne'
-        rcases Nat.lt_or_gt_of_ne hne' with hlt | hgt
-        · have hget := congrArg (fun l => l[j + 2]?) hword'
-          rw [List.getElem?_append_right (by simp), List.length_replicate, Nat.sub_self,
-            List.getElem?_replicate, List.getElem?_append_left (by simp; omega),
-            List.getElem?_replicate] at hget
-          simp only [show 0 < k + 2 by omega, hlt, ↓reduceIte, Option.some.injEq] at hget
-          exact hac hget.symm
-        · have hget := congrArg (fun l => l[n + m]?) hword'
-          rw [List.getElem?_append_left (by simp; omega), List.getElem?_replicate,
-            List.getElem?_append_right (by simp), List.length_replicate, Nat.sub_self,
-            List.getElem?_replicate] at hget
-          simp only [hgt, show 0 < n + m by omega, ↓reduceIte, Option.some.injEq] at hget
-          exact hac hget
+      obtain ⟨r, hr⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ n + m by omega)
+      have hcr : List.replicate (n + m) c = c :: List.replicate r c := by
+        rw [hr, List.replicate_succ]
+      have hjnm : j + 2 = n + m := eq_of_replicate_append_cons hac hac
+        (u := List.replicate (k + 1) c) (v := List.replicate r c) (by
+          rwa [List.replicate_succ (n := k + 1) (a := c), hcr] at hword')
       have hlen := congrArg List.length hword'
       simp only [List.length_append, List.length_replicate] at hlen
       omega)
-
-private theorem mem_kstar_pair_iff (a : T) (w : List T) :
-    w ∈ ({[a, a]}∗ : _root_.Language T) ↔ ∃ k : ℕ, w = List.replicate (2 * k) a := by
-  rw [_root_.Language.mem_kstar]
-  constructor
-  · rintro ⟨L, rfl, hL⟩
-    refine ⟨L.length, ?_⟩
-    induction L with
-    | nil => rfl
-    | cons x xs ih =>
-      have hx : x = [a, a] := hL x List.mem_cons_self
-      rw [List.flatten_cons, hx, ih (fun y hy => hL y (List.mem_cons_of_mem _ hy)),
-        List.length_cons, Nat.mul_succ, show 2 * xs.length + 2 = 2 + 2 * xs.length by omega,
-        List.replicate_add]
-      rfl
-  · rintro ⟨k, rfl⟩
-    refine ⟨List.replicate k [a, a], ?_, fun u hu => (List.mem_replicate.mp hu).2⟩
-    induction k with
-    | zero => rfl
-    | succ r ih =>
-      rw [List.replicate_succ (n := r) (a := [a, a]), List.flatten_cons, ← ih, Nat.mul_succ,
-        show 2 * r + 2 = 2 + 2 * r by omega, List.replicate_add]
-      rfl
 
 /-- The cross-serial dependency language `{aⁿ bᵐ cⁿ dᵐ | n ≥ 1, m ≥ 1}` is regular if and only if
 all four symbols are equal. -/
@@ -231,20 +209,16 @@ theorem isRegular_crossSerial_iff (a b c d : T) :
       constructor
       · rintro ⟨n, m, hn, hm, rfl⟩
         refine ⟨[a, a, a, a], rfl, List.replicate (2 * (n + m - 2)) a,
-          (mem_kstar_pair_iff a _).mpr ⟨n + m - 2, rfl⟩, ?_⟩
-        have htot : 4 + 2 * (n + m - 2) = n + m + n + m := by omega
+          (mem_kstar_replicate_iff 2 a _).mpr ⟨n + m - 2, rfl⟩, ?_⟩
         change List.replicate 4 a ++ List.replicate (2 * (n + m - 2)) a = _
-        rw [← List.replicate_add, htot]
-        simp only [← List.replicate_add]
-      · rintro ⟨u, hu, v, hv, rfl⟩
-        have hu' : u = [a, a, a, a] := hu
+        simp only [← List.replicate_add, show 4 + 2 * (n + m - 2) = n + m + n + m by omega]
+      · rintro ⟨_, hu, v, hv, rfl⟩
+        have hu' : _ = [a, a, a, a] := hu
         subst hu'
-        obtain ⟨k, rfl⟩ := (mem_kstar_pair_iff a v).mp hv
+        obtain ⟨k, rfl⟩ := (mem_kstar_replicate_iff 2 a v).mp hv
         refine ⟨k + 1, 1, by omega, by omega, ?_⟩
-        have htot : 4 + 2 * k = k + 1 + 1 + (k + 1) + 1 := by omega
         change List.replicate 4 a ++ List.replicate (2 * k) a = _
-        rw [← List.replicate_add, htot]
-        simp only [← List.replicate_add]
+        simp only [← List.replicate_add, show 4 + 2 * k = k + 1 + 1 + (k + 1) + 1 by omega]
     rw [heq]
     exact Cslib.Language.IsRegular.mul (Cslib.Language.IsRegular.singleton _)
       (Cslib.Language.IsRegular.kstar (Cslib.Language.IsRegular.singleton _))
@@ -255,9 +229,11 @@ namespace ContextualGrammar
 
 variable {T : Type*}
 
-/-- The two-rule regular-selector contextual grammar for cross-serial dependencies:
-axiom `[a, b, c, d]`, rule 1 with selector `a b⁺ c` and context `(a, c)`, and rule 2 with
-selector `b c⁺ d` and context `(b, d)` [Marcus][Marcus1997]. -/
+/-- A two-rule regular-selector contextual grammar for cross-serial dependencies, formalized
+directly in the framework of [Marcus][Marcus1997] and [Ehrenfeucht, Păun and
+Rozenberg][EhrenfeuchtPaunRozenberg1997] (without claiming a specific numbered grammar from the
+paywalled chapters): axiom `[a, b, c, d]`, rule 1 with selector `a b⁺ c` and context `(a, c)`,
+and rule 2 with selector `b c⁺ d` and context `(b, d)`. -/
 @[expose] def crossSerial (a b c d : T) : ContextualGrammar T where
   axioms := [[a, b, c, d]]
   rules :=
@@ -276,226 +252,47 @@ theorem hasSelectorFamily_crossSerial_isRegular (a b c d : T) :
           (Cslib.Language.IsRegular.kstar (Cslib.Language.IsRegular.char _))))
       (Cslib.Language.IsRegular.char _)
 
-private theorem mem_kstar_char_iff (x : T) (w : List T) :
-    w ∈ ({[x]}∗ : _root_.Language T) ↔ ∃ k : ℕ, w = List.replicate k x := by
-  rw [_root_.Language.mem_kstar]
-  constructor
-  · rintro ⟨L, rfl, hL⟩
-    refine ⟨L.length, ?_⟩
-    induction L with
-    | nil => rfl
-    | cons u us ih =>
-      have hu : u = [x] := hL u List.mem_cons_self
-      rw [List.flatten_cons, hu, List.length_cons, List.replicate_succ,
-        ih (fun v hv => hL v (List.mem_cons_of_mem _ hv))]
-      rfl
-  · rintro ⟨k, rfl⟩
-    refine ⟨List.replicate k [x], ?_, fun u hu => (List.mem_replicate.mp hu).2⟩
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [List.replicate_succ (n := k) (a := [x]), List.flatten_cons, ← ih, List.replicate_succ]
-      rfl
-
 private theorem mem_selector_iff (x y z : T) (w : List T) :
     w ∈ ({[x]} * ({[y]} * {[y]}∗) * {[z]} : _root_.Language T) ↔
       ∃ k : ℕ, w = [x] ++ List.replicate (k + 1) y ++ [z] := by
   constructor
-  · intro hw
-    rw [_root_.Language.mem_mul] at hw
-    obtain ⟨u₁, hu₁, u₂, hu₂, rfl⟩ := hw
-    have hu₂' : u₂ = [z] := hu₂
-    subst hu₂'
-    rw [_root_.Language.mem_mul] at hu₁
-    obtain ⟨v₁, hv₁, v₂, hv₂, rfl⟩ := hu₁
-    have hv₁' : v₁ = [x] := hv₁
-    subst hv₁'
-    rw [_root_.Language.mem_mul] at hv₂
-    obtain ⟨w₁, hw₁, w₂, hw₂, rfl⟩ := hv₂
-    have hw₁' : w₁ = [y] := hw₁
-    subst hw₁'
-    obtain ⟨k, rfl⟩ := (mem_kstar_char_iff y w₂).mp hw₂
-    exact ⟨k, by simp [List.replicate_succ]⟩
-  · rintro ⟨k, rfl⟩
-    refine _root_.Language.mem_mul.mpr ⟨[x] ++ List.replicate (k + 1) y, ?_, [z], rfl, rfl⟩
-    refine _root_.Language.mem_mul.mpr ⟨[x], rfl, List.replicate (k + 1) y, ?_, rfl⟩
-    refine _root_.Language.mem_mul.mpr
-      ⟨[y], rfl, List.replicate k y, (mem_kstar_char_iff y _).mpr ⟨k, rfl⟩, ?_⟩
+  · rintro ⟨_, ⟨_, hx, _, ⟨_, hy, w₂, hw₂, rfl⟩, rfl⟩, _, hz, rfl⟩
+    obtain ⟨k, rfl⟩ := (mem_kstar_replicate_iff 1 y w₂).mp hw₂
+    refine ⟨k, ?_⟩
+    rw [show _ = [x] from hx, show _ = [y] from hy, show _ = [z] from hz]
     simp [List.replicate_succ]
+  · rintro ⟨k, rfl⟩
+    exact ⟨_, ⟨[x], rfl, _, ⟨[y], rfl, List.replicate k y,
+      (mem_kstar_replicate_iff 1 y _).mpr ⟨k, by simp⟩, rfl⟩, rfl⟩, [z], rfl, by
+        simp [List.replicate_succ]⟩
 
-private def dupAt (w : List T) (i : ℕ) (x : T) : List T :=
-  w.take i ++ [x] ++ w.drop i
+private theorem dupAt_eq_of_le {w : List T} {i j : ℕ} {x : T} (hij : i ≤ j) (hj : j ≤ w.length)
+    (h : ∀ t (ht : t < w.length), i ≤ t → t < j → w[t] = x) :
+    w.take i ++ [x] ++ w.drop i = w.take j ++ [x] ++ w.drop j := by
+  have hmid : (w.drop i).take (j - i) = List.replicate (j - i) x := by
+    refine List.ext_getElem (by simp; omega) fun t ht _ => ?_
+    simp only [List.length_take, List.length_drop] at ht
+    simp only [List.getElem_take, List.getElem_drop, List.getElem_replicate]
+    exact h (i + t) (by omega) (by omega) (by omega)
+  have h1 : w.take j = w.take i ++ (w.drop i).take (j - i) := by
+    conv_lhs => rw [← List.take_append_drop i w]
+    rw [List.take_append, List.take_of_length_le (by simp; omega),
+      List.length_take, Nat.min_eq_left (by omega)]
+  have h2 : w.drop i = (w.drop i).take (j - i) ++ w.drop j := by
+    conv_lhs => rw [← List.take_append_drop (j - i) (w.drop i)]
+    rw [List.drop_drop, Nat.add_sub_cancel' hij]
+  rw [h1, h2, hmid]
+  simp [List.append_assoc, List.replicate_succ, ← List.replicate_succ']
 
-private theorem dupAt_replicate_block (u v : List T) (n : ℕ) (x : T) {i : ℕ}
-    (hlo : u.length ≤ i) (hhi : i ≤ u.length + n) :
-    dupAt (u ++ List.replicate n x ++ v) i x = u ++ List.replicate (n + 1) x ++ v := by
-  have hsub : i - u.length - n = 0 := by omega
-  have htake : (u ++ (List.replicate n x ++ v)).take i = u ++ List.replicate (i - u.length) x := by
-    rw [List.take_append, List.take_of_length_le hlo, List.take_append, List.take_replicate,
-      List.length_replicate, Nat.min_eq_left (by omega), hsub, List.take_zero, List.append_nil]
-  have hdrop : (u ++ (List.replicate n x ++ v)).drop i =
-      List.replicate (n - (i - u.length)) x ++ v := by
-    rw [List.drop_append, List.drop_eq_nil_of_le hlo, List.nil_append, List.drop_append,
-      List.drop_replicate, List.length_replicate, hsub, List.drop_zero]
-  unfold dupAt
-  rw [List.append_assoc u (List.replicate n x) v, htake, hdrop]
-  have hadd : (i - u.length) + 1 + (n - (i - u.length)) = n + 1 := by omega
-  calc
-    u ++ List.replicate (i - u.length) x ++ [x] ++ (List.replicate (n - (i - u.length)) x ++ v)
-        = u ++ (List.replicate (i - u.length) x ++ List.replicate 1 x ++
-            List.replicate (n - (i - u.length)) x) ++ v := by
-          simp only [List.replicate_one, List.append_assoc]
-    _ = u ++ List.replicate ((i - u.length) + 1 + (n - (i - u.length))) x ++ v := by
-          rw [List.replicate_add, List.replicate_add]
-    _ = u ++ List.replicate (n + 1) x ++ v := by rw [hadd]
-
-private theorem dupAt_insert_pair (p mid s : List T) (a c : T) :
-    dupAt (dupAt (p ++ [a] ++ mid ++ [c] ++ s) (p.length + 1 + mid.length) c) p.length a =
-      p ++ [a, a] ++ mid ++ [c, c] ++ s := by
-  have h1 : dupAt (p ++ [a] ++ mid ++ [c] ++ s) (p.length + 1 + mid.length) c =
-      p ++ [a] ++ mid ++ [c, c] ++ s := by
-    unfold dupAt
-    have hlen : (p ++ [a] ++ mid).length = p.length + 1 + mid.length := by
-      simp only [List.length_append, List.length_singleton]
-    rw [List.append_assoc (p ++ [a] ++ mid), ← hlen, List.take_left, List.drop_left]
-    simp [List.append_assoc]
-  rw [h1]
-  unfold dupAt
-  rw [show p ++ [a] ++ mid ++ [c, c] ++ s = p ++ ([a] ++ mid ++ [c, c] ++ s) by
-    simp [List.append_assoc], List.take_left, List.drop_left]
-  simp [List.append_assoc]
-
-private theorem getElem_four_blocks (a b c d : T) (n m t : ℕ)
-    (ht : t < (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d).length) :
-    (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++ List.replicate m d)[t] =
-      if t < n then a else if t < n + m then b else if t < n + m + n then c else d := by
-  rw [List.getElem_append]
-  split_ifs with h3 h1 h2 h4
-  · rw [List.getElem_append]
-    simp only [List.length_append, List.length_replicate, show t < n + m by omega, ↓reduceDIte]
-    rw [List.getElem_append]
-    simp only [List.length_replicate, h1, ↓reduceDIte, List.getElem_replicate]
-  · rw [List.getElem_append]
-    simp only [List.length_append, List.length_replicate, h2, ↓reduceDIte]
-    rw [List.getElem_append]
-    simp only [List.length_replicate, h1, ↓reduceDIte, List.getElem_replicate]
-  · rw [List.getElem_append]
-    simp only [List.length_append, List.length_replicate, h2, ↓reduceDIte, List.getElem_replicate]
-  · simp only [List.length_append, List.length_replicate] at h3
-    omega
-  · simp only [List.length_append, List.length_replicate] at h3
-    omega
-  · simp only [List.length_append, List.length_replicate] at h3
-    omega
-  · simp only [List.length_append, List.length_replicate] at h3
-    omega
-  · rw [List.getElem_replicate]
-
-private theorem dupAt_step_c (a b c d : T) {n m j : ℕ} (hj0 : 0 < j)
-    (hj : j < (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d).length)
-    (hwj : (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d)[j] = c)
-    (hwj1 : (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d)[j - 1]'(by omega) = b) :
-    dupAt (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d) j c =
-      List.replicate n a ++ List.replicate m b ++ List.replicate (n + 1) c ++
-        List.replicate m d := by
-  have hlen : (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d).length = n + m + n + m := by
-    simp only [List.length_append, List.length_replicate]
-  rw [getElem_four_blocks] at hwj hwj1
-  by_cases h1 : j < n
-  · have hac : a = c := by simpa [h1] using hwj
-    have hab : a = b := by simpa [show j - 1 < n by omega] using hwj1
-    subst hac hab
-    have hblk := dupAt_replicate_block [] (List.replicate m d) (n + m + n) a (i := j)
-      (by simp) (by simp; omega)
-    simpa [← List.replicate_add, List.append_assoc,
-      show n + m + n + 1 = n + m + (n + 1) by omega] using hblk
-  · by_cases h2 : j < n + m
-    · have hbc : b = c := by simpa [h1, h2] using hwj
-      subst hbc
-      have hblk := dupAt_replicate_block (List.replicate n a) (List.replicate m d) (m + n) b
-        (i := j) (by simp; omega) (by simp; omega)
-      simpa [← List.replicate_add, List.append_assoc,
-        show m + n + 1 = m + (n + 1) by omega] using hblk
-    · by_cases h3 : j < n + m + n
-      · have hblk := dupAt_replicate_block (List.replicate n a ++ List.replicate m b)
-          (List.replicate m d) n c (i := j) (by simp; omega) (by simp; omega)
-        simpa [List.append_assoc] using hblk
-      · have hdc : d = c := by simpa [h1, h2, h3] using hwj
-        subst hdc
-        have hblk := dupAt_replicate_block (List.replicate n a ++ List.replicate m b) [] (n + m) d
-          (i := j) (by simp; omega) (by simp; omega)
-        simpa [← List.replicate_add, List.append_assoc,
-          show n + m + 1 = (n + 1) + m by omega] using hblk
-
-private theorem dupAt_step_a (a b c d : T) {n m i j : ℕ} (hij : i + 2 ≤ j)
-    (hj : j < (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d).length)
-    (hwi : (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d)[i]'(by omega) = a)
-    (hwi1 : (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d)[i + 1]'(by omega) = b)
-    (hwj : (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d)[j] = c) :
-    dupAt (List.replicate n a ++ List.replicate m b ++ List.replicate (n + 1) c ++
-      List.replicate m d) i a =
-      List.replicate (n + 1) a ++ List.replicate m b ++ List.replicate (n + 1) c ++
-        List.replicate m d := by
-  have hlen : (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++
-      List.replicate m d).length = n + m + n + m := by
-    simp only [List.length_append, List.length_replicate]
-  rw [getElem_four_blocks] at hwi hwi1 hwj
-  by_cases h1 : i < n
-  · have hblk := dupAt_replicate_block []
-      (List.replicate m b ++ List.replicate (n + 1) c ++ List.replicate m d) n a (i := i)
-      (by simp) (by simp; omega)
-    simpa [List.append_assoc] using hblk
-  · by_cases h2 : i < n + m
-    · have hba : b = a := by simpa [h1, h2] using hwi
-      subst hba
-      have hblk := dupAt_replicate_block []
-        (List.replicate (n + 1) c ++ List.replicate m d) (n + m) b (i := i)
-        (by simp) (by simp; omega)
-      simpa [← List.replicate_add, List.append_assoc,
-        show n + m + 1 = (n + 1) + m by omega] using hblk
-    · by_cases h3 : i < n + m + n
-      · have hca : c = a := by simpa [h1, h2, h3] using hwi
-        subst hca
-        by_cases h3' : i + 1 < n + m + n
-        · have hcb : c = b := by
-            simpa [show ¬ i + 1 < n by omega, show ¬ i + 1 < n + m by omega, h3'] using hwi1
-          subst hcb
-          have hblk := dupAt_replicate_block [] (List.replicate m d) (n + m + (n + 1)) c (i := i)
-            (by simp) (by simp; omega)
-          simpa [← List.replicate_add, List.append_assoc,
-            show n + m + (n + 1) + 1 = (n + 1) + m + (n + 1) by omega] using hblk
-        · have hdb : d = b := by
-            simpa [show ¬ i + 1 < n by omega, show ¬ i + 1 < n + m by omega, h3'] using hwi1
-          have hdc : d = c := by
-            simpa [show ¬ j < n by omega, show ¬ j < n + m by omega,
-              show ¬ j < n + m + n by omega] using hwj
-          subst hdb hdc
-          have hblk := dupAt_replicate_block [] [] (n + m + (n + 1) + m) d (i := i)
-            (by simp) (by simp; omega)
-          simpa [← List.replicate_add, List.append_assoc,
-            show n + m + (n + 1) + m + 1 = (n + 1) + m + (n + 1) + m by omega] using hblk
-      · have hda : d = a := by simpa [h1, h2, h3] using hwi
-        have hdb : d = b := by
-          simpa [show ¬ i + 1 < n by omega, show ¬ i + 1 < n + m by omega,
-            show ¬ i + 1 < n + m + n by omega] using hwi1
-        have hdc : d = c := by
-          simpa [show ¬ j < n by omega, show ¬ j < n + m by omega,
-            show ¬ j < n + m + n by omega] using hwj
-        subst hda hdb hdc
-        have hblk := dupAt_replicate_block [] [] (n + m + (n + 1) + m) d (i := i)
-          (by simp) (by simp; omega)
-        simpa [← List.replicate_add, List.append_assoc,
-          show n + m + (n + 1) + m + 1 = (n + 1) + m + (n + 1) + m by omega] using hblk
+private theorem getElem_four_blocks (a b c d : T) (n₁ m₁ n₂ m₂ t : ℕ)
+    (ht : t < (List.replicate n₁ a ++ List.replicate m₁ b ++ List.replicate n₂ c ++
+      List.replicate m₂ d).length) :
+    (List.replicate n₁ a ++ List.replicate m₁ b ++ List.replicate n₂ c ++
+      List.replicate m₂ d)[t] =
+      if t < n₁ then a else if t < n₁ + m₁ then b else if t < n₁ + m₁ + n₂ then c else d := by
+  simp only [List.getElem_append, List.length_append, List.length_replicate,
+    List.getElem_replicate]
+  split_ifs <;> first | rfl | omega
 
 private theorem crossSerial_rule1_closed {a b c d : T} {p s : List T} {k n m : ℕ}
     (heq : p ++ [a] ++ List.replicate (k + 1) b ++ [c] ++ s =
@@ -504,64 +301,59 @@ private theorem crossSerial_rule1_closed {a b c d : T} {p s : List T} {k n m : �
       List.replicate (n + 1) a ++ List.replicate m b ++ List.replicate (n + 1) c ++
         List.replicate m d := by
   let w := List.replicate n a ++ List.replicate m b ++ List.replicate n c ++ List.replicate m d
+  let w' := List.replicate n a ++ List.replicate m b ++ List.replicate (n + 1) c ++
+    List.replicate m d
   let i := p.length
   let j := p.length + 1 + (k + 1)
-  have hj : j < w.length := by
-    have hlen := congrArg List.length heq
-    simp only [List.length_append, List.length_singleton, List.length_replicate] at hlen
-    change p.length + 1 + (k + 1) <
-      (List.replicate n a ++ List.replicate m b ++ List.replicate n c ++ List.replicate m d).length
-    simp only [List.length_append, List.length_replicate]
-    omega
-  have hwi : w[i]'(by omega) = a := by
-    have hget : w[i]? = some a := by
-      dsimp only [w, i]
-      rw [← heq]
-      simp [List.append_assoc]
-    simpa [List.getElem?_eq_getElem (by omega : i < w.length)] using hget
-  have hwi1 : w[i + 1]'(by omega) = b := by
-    have hget : w[i + 1]? = some b := by
-      dsimp only [w, i]
-      rw [← heq]
-      simp [List.replicate_succ, List.append_assoc]
-    simpa [List.getElem?_eq_getElem (by omega : i + 1 < w.length)] using hget
-  have hwj1 : w[j - 1]'(by omega) = b := by
-    have hget : w[j - 1]? = some b := by
-      dsimp only [w, j]
-      rw [← heq]
-      have hsplit : p ++ [a] ++ List.replicate (k + 1) b ++ [c] ++ s =
-          (p ++ [a] ++ List.replicate k b) ++ ([b] ++ [c] ++ s) := by
-        rw [List.replicate_succ']
-        simp [List.append_assoc]
-      rw [hsplit]
-      have hlen : (p ++ [a] ++ List.replicate k b).length = p.length + 1 + (k + 1) - 1 := by
-        simp only [List.length_append, List.length_singleton, List.length_replicate]
-        omega
-      rw [List.getElem?_append_right (by omega), hlen, Nat.sub_self]
-      simp
-    simpa [List.getElem?_eq_getElem (by omega : j - 1 < w.length)] using hget
-  have hwj : w[j] = c := by
-    have hget : w[j]? = some c := by
-      dsimp only [w, j]
-      rw [← heq]
-      have hlen : (p ++ [a] ++ List.replicate (k + 1) b).length = p.length + 1 + (k + 1) := by
-        simp only [List.length_append, List.length_singleton, List.length_replicate]
-      rw [List.append_assoc (p ++ [a] ++ List.replicate (k + 1) b),
-        List.getElem?_append_right (by omega), hlen, Nat.sub_self]
-      simp
-    simpa [List.getElem?_eq_getElem hj] using hget
-  calc
-    p ++ [a, a] ++ List.replicate (k + 1) b ++ [c, c] ++ s
-        = dupAt (dupAt (p ++ [a] ++ List.replicate (k + 1) b ++ [c] ++ s) j c) i a := by
-          simpa only [i, j, List.length_replicate] using
-            (dupAt_insert_pair p (List.replicate (k + 1) b) s a c).symm
-    _ = dupAt (dupAt w j c) i a := by rw [heq]
-    _ = dupAt (List.replicate n a ++ List.replicate m b ++ List.replicate (n + 1) c ++
-          List.replicate m d) i a := by
-          rw [dupAt_step_c a b c d (by omega) hj hwj hwj1]
-    _ = List.replicate (n + 1) a ++ List.replicate m b ++ List.replicate (n + 1) c ++
-          List.replicate m d :=
-          dupAt_step_a a b c d (by omega) hj hwi hwi1 hwj
+  have hlen : i + 1 + (k + 1) + 1 + s.length = n + m + n + m := by
+    have h := congrArg List.length heq
+    simpa only [i, List.length_append, List.length_singleton, List.length_replicate] using h
+  have hwl : w.length = n + m + n + m := by simp only [w, List.length_append, List.length_replicate]
+  have hat (t : ℕ) (ht : t < w.length) (hi : i ≤ t) (hj' : t ≤ j) :
+      (if t < n then a else if t < n + m then b else if t < n + m + n then c else d) =
+        if t = i then a else if t < j then b else c := by
+    rw [← getElem_four_blocks a b c d n m n m t ht, List.getElem_of_eq heq.symm]
+    simp only [i, j, List.getElem_append, List.length_append, List.length_singleton,
+      List.length_replicate, List.getElem_singleton, List.getElem_replicate]
+    split_ifs <;> first | rfl | omega
+  have hwi := hat i (by omega) le_rfl (by omega)
+  have hwi1 := hat (i + 1) (by omega) (by omega) (by omega)
+  have hwj1 := hat (j - 1) (by omega) (by omega) (by omega)
+  have hwj := hat j (by omega) (by omega) le_rfl
+  simp only [↓reduceIte, show i + 1 ≠ i by omega, show i + 1 < j by omega,
+    show j - 1 ≠ i by omega, show j - 1 < j by omega, show j ≠ i by omega, lt_irrefl]
+    at hwi hwi1 hwj1 hwj
+  have hstep_c : w.take j ++ [c] ++ w.drop j = w' := by
+    have hbase : w.take (n + m) ++ [c] ++ w.drop (n + m) = w' := by
+      simp [w, w', List.append_assoc, List.take_append, List.drop_append, List.replicate_succ]
+    rw [← hbase]
+    rcases le_total j (n + m) with hle | hle
+    · refine dupAt_eq_of_le hle (by omega) fun t ht ht1 ht2 => ?_
+      rw [getElem_four_blocks]
+      grind
+    · refine (dupAt_eq_of_le hle (by omega) fun t ht ht1 ht2 => ?_).symm
+      rw [getElem_four_blocks]
+      grind
+  have hstep_a : w'.take i ++ [a] ++ w'.drop i =
+      List.replicate (n + 1) a ++ List.replicate m b ++ List.replicate (n + 1) c ++
+        List.replicate m d := by
+    rw [← dupAt_eq_of_le (Nat.zero_le i) (by simp [w']; omega) fun t ht _ ht2 => ?_]
+    · simp [w', List.replicate_succ]
+    · rw [getElem_four_blocks]
+      grind
+  have h_ins_c : w.take j ++ [c] ++ w.drop j =
+      p ++ [a] ++ List.replicate (k + 1) b ++ [c, c] ++ s := by
+    have hlj : (p ++ [a] ++ List.replicate (k + 1) b).length = j := by
+      simp only [j, List.length_append, List.length_singleton, List.length_replicate]
+    rw [show w = (p ++ [a] ++ List.replicate (k + 1) b) ++ ([c] ++ s) by
+        simpa [w, List.append_assoc] using heq.symm,
+      List.take_left' hlj, List.drop_left' hlj]
+    simp [List.append_assoc]
+  rw [← hstep_a, ← hstep_c, h_ins_c,
+    show p ++ [a] ++ List.replicate (k + 1) b ++ [c, c] ++ s =
+      p ++ ([a] ++ List.replicate (k + 1) b ++ [c, c] ++ s) by simp [List.append_assoc],
+    List.take_left, List.drop_left]
+  simp [List.append_assoc]
 
 /-- The internal language of `ContextualGrammar.crossSerial a b c d` equals
 `Language.crossSerial a b c d`, with no distinctness hypotheses on `a, b, c, d`. -/
@@ -632,47 +424,31 @@ theorem language_crossSerial_internal (a b c d : T) :
 theorem language_crossSerial_reverse (a b c d : T) (m : ContextualMode) :
     ((crossSerial a b c d).language m).reverse = (crossSerial d c b a).language m := by
   rw [← language_reverse]
-  have hrev_sel : ∀ (x y z : T) (u : List T),
-      u ∈ ({[x]} * ({[y]} * {[y]}∗) * {[z]} : _root_.Language T).reverse ↔
-        u ∈ ({[z]} * ({[y]} * {[y]}∗) * {[x]} : _root_.Language T) := by
-    intro x y z u
-    change u.reverse ∈ ({[x]} * ({[y]} * {[y]}∗) * {[z]} : _root_.Language T) ↔ _
-    rw [mem_selector_iff, mem_selector_iff]
-    constructor <;> rintro ⟨k, hk⟩ <;> refine ⟨k, ?_⟩
-    · have h := congrArg List.reverse hk
-      simpa [List.append_assoc] using h
-    · have h := congrArg List.reverse hk
-      simpa [List.append_assoc] using h
-  have hstep_ext : ∀ u v, (crossSerial a b c d).reverse.ExternalStep u v ↔
-      (crossSerial d c b a).ExternalStep u v := by
-    intro u v
-    constructor <;> rintro ⟨r, hr, hsel, rfl⟩
-    · simp only [ContextualGrammar.reverse, crossSerial, List.map_cons, List.map_nil,
-        List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl
-      · exact ⟨⟨{[c]} * ({[b]} * {[b]}∗) * {[a]}, ⟨[c], [a]⟩⟩, by simp [crossSerial],
-          (hrev_sel a b c u).mp hsel, rfl⟩
-      · exact ⟨⟨{[d]} * ({[c]} * {[c]}∗) * {[b]}, ⟨[d], [b]⟩⟩, by simp [crossSerial],
-          (hrev_sel b c d u).mp hsel, rfl⟩
-    · simp only [crossSerial, List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl
-      · exact ⟨(⟨{[b]} * ({[c]} * {[c]}∗) * {[d]}, ⟨[b], [d]⟩⟩ : ContextualRule T).reverse,
-          by simp [ContextualGrammar.reverse, crossSerial], (hrev_sel b c d u).mpr hsel, rfl⟩
-      · exact ⟨(⟨{[a]} * ({[b]} * {[b]}∗) * {[c]}, ⟨[a], [c]⟩⟩ : ContextualRule T).reverse,
-          by simp [ContextualGrammar.reverse, crossSerial], (hrev_sel a b c u).mpr hsel, rfl⟩
-  have hstep : ∀ u v, (crossSerial a b c d).reverse.Step m u v ↔
-      (crossSerial d c b a).Step m u v := by
+  have hsing (u : T) : ({[u]} : _root_.Language T).reverse = {[u]} := by
+    ext w
+    simp
+  have hrev_sel (x y z : T) :
+      ({[x]} * ({[y]} * {[y]}∗) * {[z]} : _root_.Language T).reverse =
+        {[z]} * ({[y]} * {[y]}∗) * {[x]} := by
+    simp only [_root_.Language.reverse_mul, _root_.Language.reverse_kstar, hsing,
+      _root_.Language.mul_self_kstar_comm, mul_assoc]
+  have hrules (r : ContextualRule T) :
+      r ∈ (crossSerial a b c d).reverse.rules ↔ r ∈ (crossSerial d c b a).rules := by
+    simp [ContextualGrammar.reverse, crossSerial, ContextualRule.reverse, WordContext.reverse,
+      hrev_sel, or_comm]
+  have hstep_ext :
+      (crossSerial a b c d).reverse.ExternalStep = (crossSerial d c b a).ExternalStep := by
+    funext u v
+    exact propext (exists_congr fun r => and_congr (hrules r) Iff.rfl)
+  have hstep : (crossSerial a b c d).reverse.Step m = (crossSerial d c b a).Step m := by
     cases m with
     | external => exact hstep_ext
     | internal =>
-      intro u v
-      simp only [Step, InternalStep, PostCorrespondence.Rewrites, hstep_ext]
+      funext u v
+      simp only [Step, InternalStep, hstep_ext]
   ext w
-  constructor <;> rintro ⟨ax, hax, hder⟩
-  · refine ⟨ax, by simpa [ContextualGrammar.reverse, crossSerial] using hax,
-      Relation.ReflTransGen.mono (fun _ _ h => (hstep _ _).mp h) _ _ hder⟩
-  · refine ⟨ax, by simpa [ContextualGrammar.reverse, crossSerial] using hax,
-      Relation.ReflTransGen.mono (fun _ _ h => (hstep _ _).mpr h) _ _ hder⟩
+  simp only [language, Derives, hstep]
+  simp [ContextualGrammar.reverse, crossSerial]
 
 /-- `Language.crossSerial a b c d` is an internal contextual language with regular selectors. -/
 theorem isContextualLanguage_crossSerial (a b c d : T) :
@@ -685,25 +461,17 @@ private theorem crossSerial_axiom_externalStep_iff (a b c d : T) :
   constructor
   · rintro ⟨v, r, hr, hsel, -⟩
     simp only [crossSerial, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl
-    · obtain ⟨k, hk⟩ := (mem_selector_iff a b c [a, b, c, d]).mp hsel
-      have hlen := congrArg List.length hk
-      simp only [List.length_cons, List.length_nil, List.length_append,
-        List.length_replicate] at hlen
-      have hk1 : k = 1 := by omega
-      subst hk1
-      simp only [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append,
-        List.cons.injEq, and_true, true_and] at hk
-      exact ⟨hk.1.symm, Or.inr hk.2.symm⟩
-    · obtain ⟨k, hk⟩ := (mem_selector_iff b c d [a, b, c, d]).mp hsel
-      have hlen := congrArg List.length hk
-      simp only [List.length_cons, List.length_nil, List.length_append,
-        List.length_replicate] at hlen
-      have hk1 : k = 1 := by omega
-      subst hk1
-      simp only [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append,
-        List.cons.injEq, and_true] at hk
-      exact ⟨hk.2, Or.inl hk.1⟩
+    rcases hr with rfl | rfl <;>
+      · obtain ⟨k, hk⟩ := (mem_selector_iff _ _ _ [a, b, c, d]).mp hsel
+        have hk1 : k = 1 := by
+          have hlen := congrArg List.length hk
+          simp only [List.length_cons, List.length_nil, List.length_append,
+            List.length_replicate] at hlen
+          omega
+        subst hk1
+        simp only [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append,
+          List.cons.injEq, and_true, true_and] at hk
+        tauto
   · rintro ⟨rfl, rfl | rfl⟩
     · refine ⟨[a, a, a, a, d, d], ⟨{[a]} * ({[a]} * {[a]}∗) * {[d]}, ⟨[a], [d]⟩⟩,
         by simp [crossSerial], (mem_selector_iff a a d _).mpr ⟨1, rfl⟩, rfl⟩
@@ -742,60 +510,19 @@ theorem language_crossSerial_external_eq_singleton_iff (a b c d : T) :
       subst hweq
       exact mem_language_of_mem_axioms (crossSerial a b c d) (by simp [crossSerial])
 
-private theorem crossSerial_external_eq_of_aaad {a d : T} (had : a ≠ d) :
-    (crossSerial a a a d).language .external = {[a, a, a, d], [a, a, a, a, d, d]} := by
-  ext w
-  constructor
-  · intro hw
-    refine (crossSerial a a a d).language_ind (fun ax hax => ?_) (fun u v _ hstep ih => ?_) hw
-    · simp only [crossSerial, List.mem_singleton] at hax
-      exact Or.inl hax
-    · obtain ⟨r, hr, hsel, rfl⟩ := hstep
-      simp only [crossSerial, List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases ih with rfl | rfl
-      · rcases hr with rfl | rfl
-        · obtain ⟨k, hk⟩ := (mem_selector_iff a a a _).mp hsel
-          have hlast := congrArg List.getLast? hk
-          simp only [List.getLast?_cons_cons, List.getLast?_singleton,
-            List.getLast?_append_of_ne_nil _ (List.cons_ne_nil a []), Option.some.injEq] at hlast
-          exact absurd hlast.symm had
-        · exact Or.inr rfl
-      · rcases hr with rfl | rfl
-        · obtain ⟨k, hk⟩ := (mem_selector_iff a a a _).mp hsel
-          have hlast := congrArg List.getLast? hk
-          simp only [List.getLast?_cons_cons, List.getLast?_singleton,
-            List.getLast?_append_of_ne_nil _ (List.cons_ne_nil a []), Option.some.injEq] at hlast
-          exact absurd hlast.symm had
-        · obtain ⟨k, hk⟩ := (mem_selector_iff a a d _).mp hsel
-          have hlen := congrArg List.length hk
-          simp only [List.length_cons, List.length_nil, List.length_append,
-            List.length_replicate] at hlen
-          have hk3 : k = 3 := by omega
-          subst hk3
-          simp only [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append,
-            List.cons.injEq, and_true, true_and] at hk
-          exact absurd hk.symm had
-  · rintro (rfl | rfl)
-    · exact mem_language_of_mem_axioms (crossSerial a a a d) (by simp [crossSerial])
-    · exact mem_language_of_step (crossSerial a a a d)
-        (mem_language_of_mem_axioms (crossSerial a a a d) (by simp [crossSerial]))
-        ⟨⟨{[a]} * ({[a]} * {[a]}∗) * {[d]}, ⟨[a], [d]⟩⟩, by simp [crossSerial],
-          (mem_selector_iff a a d _).mpr ⟨1, rfl⟩, rfl⟩
-
 /-- On `ContextualGrammar.crossSerial a b c d`, external mode generates a strictly smaller
 language than internal mode if and only if the four symbols are not all equal. -/
 theorem language_crossSerial_external_lt_internal_iff (a b c d : T) :
     (crossSerial a b c d).language .external < (crossSerial a b c d).language .internal ↔
       ¬ (a = b ∧ b = c ∧ c = d) := by
+  classical
   rw [lt_iff_le_not_ge]
   constructor
   · rintro ⟨_, hnot⟩ ⟨rfl, rfl, rfl⟩
     apply hnot
     rw [language_crossSerial_internal]
     rintro w ⟨n, m, hn, hm, rfl⟩
-    have hpow : ∀ k : ℕ,
-        List.replicate (2 * k + 4) a ∈ (crossSerial a a a a).language .external := by
-      intro k
+    have hpow (k) : List.replicate (2 * k + 4) a ∈ (crossSerial a a a a).language .external := by
       induction k with
       | zero => exact mem_language_of_mem_axioms (crossSerial a a a a) (by simp [crossSerial])
       | succ k ih =>
@@ -809,37 +536,37 @@ theorem language_crossSerial_external_lt_internal_iff (a b c d : T) :
     have hw_eq : List.replicate n a ++ List.replicate m a ++
         List.replicate n a ++ List.replicate m a = List.replicate (2 * (n + m - 2) + 4) a := by
       simp only [← List.replicate_add, show n + m + n + m = 2 * (n + m - 2) + 4 by omega]
-    rw [hw_eq]
-    exact hpow (n + m - 2)
+    exact hw_eq ▸ hpow (n + m - 2)
   · intro hne
     refine ⟨external_language_le_internal (crossSerial a b c d), fun hsub => ?_⟩
     by_cases hsing : b ≠ c ∨ (a ≠ b ∧ c ≠ d)
-    · have hext := (language_crossSerial_external_eq_singleton_iff a b c d).mpr hsing
-      have hmem : [a, a, b, c, c, d] ∈ (crossSerial a b c d).language .internal := by
-        rw [language_crossSerial_internal]
-        exact ⟨2, 1, by omega, by omega, rfl⟩
-      have hbad : [a, a, b, c, c, d] ∈ ({[a, b, c, d]} : _root_.Language T) := hext ▸ hsub hmem
-      have hlen := congrArg List.length hbad
-      simp at hlen
-    · have hbc : b = c := by tauto
-      subst hbc
-      have hor : a = b ∨ b = d := by tauto
-      have hnot_aaad : ∀ {x y : T}, x ≠ y →
+    · have hbad : [a, a, b, c, c, d] ∈ ({[a, b, c, d]} : _root_.Language T) := by
+        rw [← (language_crossSerial_external_eq_singleton_iff a b c d).mpr hsing]
+        exact hsub ((language_crossSerial_internal a b c d).symm ▸ ⟨2, 1, by omega, by omega, rfl⟩)
+      exact absurd (show [a, a, b, c, c, d] = [a, b, c, d] from hbad) (by simp)
+    · have hnot_aaad {x y : T} (hxy : x ≠ y) :
           ¬ (crossSerial x x x y).language .internal ≤
               (crossSerial x x x y).language .external := by
-        intro x y hxy hle
-        have hmem : [x, x, x, x, x, y] ∈ (crossSerial x x x y).language .internal := by
-          rw [language_crossSerial_internal]
-          exact ⟨2, 1, by omega, by omega, rfl⟩
-        have hbad : [x, x, x, x, x, y] ∈ ({[x, x, x, y], [x, x, x, x, y, y]} : _root_.Language T) :=
-          crossSerial_external_eq_of_aaad hxy ▸ hle hmem
-        change [x, x, x, x, x, y] = [x, x, x, y] ∨ [x, x, x, x, x, y] = [x, x, x, x, y, y] at hbad
-        rcases hbad with h1 | h2
-        · have hlen := congrArg List.length h1
-          simp at hlen
-        · simp only [List.cons.injEq, and_true, true_and] at h2
-          exact hxy h2
-      rcases hor with rfl | rfl
+        intro hle
+        have hmem : [x, x, x, x, x, y] ∈ (crossSerial x x x y).language .external :=
+          hle ((language_crossSerial_internal x x x y).symm ▸ ⟨2, 1, by omega, by omega, rfl⟩)
+        have hinv := (crossSerial x x x y).language_ind
+          (P := fun w => (w.count y = 1 ∧ w = [x, x, x, y]) ∨ 2 ≤ w.count y)
+          (fun ax hax => Or.inl ⟨by simp [show ax = [x, x, x, y] by simpa [crossSerial] using hax,
+            hxy], by simpa [crossSerial] using hax⟩)
+          (fun u v _ hstep ih => by
+            obtain ⟨r, hr, hsel, rfl⟩ := hstep
+            simp only [crossSerial, List.mem_cons, List.not_mem_nil, or_false] at hr
+            rcases hr with rfl | rfl
+            · obtain ⟨k, rfl⟩ := (mem_selector_iff x x x u).mp hsel
+              simp only [List.count_append, List.count_singleton, List.count_replicate,
+                beq_iff_eq, hxy, ↓reduceIte] at ih
+              omega
+            · simp only [WordContext.adjoin, List.count_append, List.count_singleton,
+                beq_self_eq_true, ↓reduceIte]
+              omega) hmem
+        simp [hxy] at hinv
+      obtain ⟨rfl, rfl | rfl⟩ : b = c ∧ (a = b ∨ c = d) := by tauto
       · exact hnot_aaad (fun h => hne ⟨rfl, rfl, h⟩) hsub
       · refine hnot_aaad (fun h => hne ⟨h.symm, rfl, rfl⟩) fun w hw => ?_
         rw [← language_crossSerial_reverse a b b b] at hw ⊢
