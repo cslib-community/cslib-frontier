@@ -1535,6 +1535,7 @@ public import CslibFrontier.Foundations.Analysis.Convex.ApproximateCaratheodory
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Random
 public import CslibFrontier.Crypto.Computational.Kilian.Knowledge
 public import CslibFrontier.Computability.Complexity.Classes.O2P
+public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantFourthDeriv.Partials
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefixData
@@ -7725,6 +7726,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjectionProd
 public import CslibFrontier.Crypto.Computational.WeakPRF
 public import CslibFrontier.Computability.Circuit.Boolean.FormulaXor
+public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantFourthDeriv.Elliptical
 public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage0
 public import CslibFrontier.Tactic.DecideStepBand
@@ -14272,6 +14274,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBo
 public import CslibFrontier.Computability.Pebbling.BinaryTree
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Factorial
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionMatching
+public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantFourthDeriv.PointwiseBounds
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingVertexGeometry
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
