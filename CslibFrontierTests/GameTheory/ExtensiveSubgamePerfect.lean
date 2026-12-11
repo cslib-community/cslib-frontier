@@ -376,28 +376,19 @@ theorem delayedInfoTree_concrete_counts :
 
 /-- `delayedInfoTree 0` faithfully propagates `payoff` at its single leaf and separates distinct
 payoff functions. -/
-theorem delayedInfoTree_zero_payoff_distinction
-    (s : ∀ i : Bool, PureStrategy (DelayedInfoSet 0) (DelayedAct 0) i) :
+theorem delayedInfoTree_zero_payoff_distinction :
     let p₀ : (Fin 0 → Bool) → Bool → ℝ := fun _ _ => 0
     let p₁ : (Fin 0 → Bool) → Bool → ℝ := fun _ i => if i then 7 else 3
-    (delayedInfoTree 0 p₁).evalPure s false = 3 ∧
-      (delayedInfoTree 0 p₁).evalPure s true = 7 ∧
-      ((delayedInfoTreeTerminalEquiv 0 p₁).symm Fin.elim0).payoff false = 3 ∧
+    let z₁ := (delayedInfoTreeTerminalEquiv 0 p₁).symm Fin.elim0
+    z₁.payoff false = 3 ∧ z₁.payoff true = 7 ∧
       delayedInfoTree 0 p₀ ≠ delayedInfoTree 0 p₁ := by
-  intro p₀ p₁
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [delayedInfoTree_zero, ExtensiveTree.evalPure_leaf]
-    simp [p₁]
-  · rw [delayedInfoTree_zero, ExtensiveTree.evalPure_leaf]
-    simp [p₁]
-  · rw [delayedInfoTree_symm_payoff]
-    simp [p₁]
+  intro p₀ p₁ z₁
+  refine ⟨?_, ?_, ?_⟩
+  · simp [z₁, p₁]
+  · simp [z₁, p₁]
   · intro heq
-    have h3 : (delayedInfoTree 0 p₀).evalPure s false =
-        (delayedInfoTree 0 p₁).evalPure s false :=
-      congrFun (congrArg (ExtensiveTree.evalPure s) heq) false
-    rw [delayedInfoTree_zero, delayedInfoTree_zero,
-      ExtensiveTree.evalPure_leaf, ExtensiveTree.evalPure_leaf] at h3
+    rw [delayedInfoTree_zero, delayedInfoTree_zero] at heq
+    have h3 := congrFun (ExtensiveTree.leaf.inj heq) false
     simp only [p₀, p₁, Bool.false_eq_true, ↓reduceIte] at h3
     norm_num at h3
 
@@ -414,10 +405,8 @@ theorem delayedInfoTree_one_payoff_distinction :
       (delayedInfoTree 1 payoff₁).evalPure sTrue false = 2 := by
   intro payoff₁ sFalse sTrue
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [delayedInfoTree_symm_payoff]
-    simp [payoff₁]
-  · rw [delayedInfoTree_symm_payoff]
-    simp [payoff₁]
+  · simp [payoff₁]
+  · simp [payoff₁]
   · rw [delayedInfoTree_succ 0 payoff₁, ExtensiveTree.evalPure_decision]
     dsimp only [sFalse]
     rw [delayedInfoSubtree_of_eq 1 payoff₁ (fun _ => false), ExtensiveTree.evalPure_leaf]
@@ -427,8 +416,8 @@ theorem delayedInfoTree_one_payoff_distinction :
     rw [delayedInfoSubtree_of_eq 1 payoff₁ (fun _ => true), ExtensiveTree.evalPure_leaf]
     simp [payoff₁]
 
-/-- External evaluation of `ExtensiveTree.reducedStrategyEquivRange`, `delayedInfoTree_infoSeq`,
-and range/inverse characterization without `import all`. -/
+/-- External evaluation of `ExtensiveTree.reducedStrategyEquivRange` and `delayedInfoTree_infoSeq`
+without `import all`. -/
 theorem delayedInfoTree_reducedStrategyEquivRange_eval :
     let payoff₁ : (Fin 1 → Bool) → Bool → ℝ :=
       fun hist i => if hist 0 then (if i then 5 else 2) else (if i then 1 else 4)
@@ -439,38 +428,33 @@ theorem delayedInfoTree_reducedStrategyEquivRange_eval :
     let σ₀ : SeqVar T false :=
       SeqVar.infoSeqExt (delayedInfoTree_perfectRecall 1 payoff₁ false)
         (delayedInfoTree_occursInfoSet 1 payoff₁ false h₀) false
-    T.infoSeq false h₀ = [] ∧
-      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sFalse)).val σ₀ = 1 ∧
-      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sTrue)).val σ₀ = 0 ∧
-      Quotient.mk (T.reducedSetoid false) sFalse ≠ Quotient.mk (T.reducedSetoid false) sTrue ∧
+    let rFalse := (T.reducedStrategyEquivRange false) (Quotient.mk (T.reducedSetoid false) sFalse)
+    let rTrue := (T.reducedStrategyEquivRange false) (Quotient.mk (T.reducedSetoid false) sTrue)
+    T.infoSeq false h₀ = [] ∧ rFalse.val σ₀ = 1 ∧ rTrue.val σ₀ = 0 ∧
       (T.reducedStrategyEquivRange false).symm
-        ⟨T.pureToRealizationPlan false sFalse, ⟨sFalse, rfl⟩⟩ =
-        Quotient.mk (T.reducedSetoid false) sFalse ∧
-      T.pureToRealizationPlan false sFalse ∈
-        Set.range (fun q => (T.reducedStrategyEquivRange false q).val) := by
-  intro payoff₁ T h₀ sFalse sTrue σ₀
+        ⟨T.pureToRealizationPlan false sFalse, ⟨sFalse, rfl⟩⟩ ≠
+        (T.reducedStrategyEquivRange false).symm
+          ⟨T.pureToRealizationPlan false sTrue, ⟨sTrue, rfl⟩⟩ := by
+  intro payoff₁ T h₀ sFalse sTrue σ₀ rFalse rTrue
   have hinfo : T.infoSeq false h₀ = [] := by
-    rw [delayedInfoTree_infoSeq, delayedInfoExpectedSeq_ge 1 false h₀ le_rfl]
-  have h1 :
-      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sFalse)).val σ₀ =
-        1 := by
+    rw [delayedInfoTree_infoSeq, delayedInfoExpectedSeq_ge h₀ le_rfl]
+  have h1 : rFalse.val σ₀ = 1 := by
+    dsimp only [rFalse]
     rw [ExtensiveTree.reducedStrategyEquivRange_mk_val, ExtensiveTree.pureToRealizationPlan_def,
       SeqVar.infoSeqExt_val, hinfo]
     simp [MatchesSeq, sFalse]
-  have h0 :
-      (T.reducedStrategyEquivRange false (Quotient.mk (T.reducedSetoid false) sTrue)).val σ₀ =
-        0 := by
+  have h0 : rTrue.val σ₀ = 0 := by
+    dsimp only [rTrue]
     rw [ExtensiveTree.reducedStrategyEquivRange_mk_val, ExtensiveTree.pureToRealizationPlan_def,
       SeqVar.infoSeqExt_val, hinfo]
     simp [MatchesSeq, sTrue]
-  refine ⟨hinfo, h1, h0, ?_, ?_, ?_⟩
-  · intro hq
-    have hval := congrArg (fun q => (T.reducedStrategyEquivRange false q).val σ₀) hq
-    rw [h1, h0] at hval
-    norm_num at hval
-  · exact T.reducedStrategyEquivRange_symm_pure false sFalse
-  · rw [T.range_val_reducedStrategyEquivRange false]
-    exact ⟨sFalse, rfl⟩
+  refine ⟨hinfo, h1, h0, ?_⟩
+  simp only [ExtensiveTree.reducedStrategyEquivRange_symm_pure]
+  intro hq
+  have hval := congrArg (fun q => (T.reducedStrategyEquivRange false q).val σ₀) hq
+  change rFalse.val σ₀ = rTrue.val σ₀ at hval
+  rw [h1, h0] at hval
+  norm_num at hval
 
 /-- External coordinate checks for `DelayedInfoSet.equivSigma` without `import all`. -/
 theorem delayedInfoSet_equivSigma_coords :
@@ -492,29 +476,29 @@ theorem delayedInfoSet_equivSigma_coords :
 
 /-- Even under constant `zeroPayoff`, `delayedInfoTreeTerminalEquiv` preserves the exact move
 history along `Terminal.seq` (ruling out branch-swapping equivalences). -/
-theorem delayedInfoTree_terminalEquiv_seq_zeroPayoff
-    (z₀ : Terminal (delayedInfoTree 0 (zeroPayoff 0))) :
+theorem delayedInfoTree_terminalEquiv_seq_zeroPayoff :
     let hist₁ : Fin 2 → Bool := fun _ => false
     let hist₂ : Fin 2 → Bool := fun k => if k.val = 0 then true else false
     let z₁ := (delayedInfoTreeTerminalEquiv 2 (zeroPayoff 2)).symm hist₁
     let z₂ := (delayedInfoTreeTerminalEquiv 2 (zeroPayoff 2)).symm hist₂
     let h₀ : DelayedInfoSet 2 false := ⟨0, by omega, rfl, Fin.elim0⟩
     let h₁ : DelayedInfoSet 2 true := ⟨1, by omega, rfl, Fin.elim0⟩
-    delayedInfoTreeTerminalEquiv 0 (zeroPayoff 0) z₀ = Fin.elim0 ∧
-      (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∈ z₁.seq false ∧
+    (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∈ z₁.seq false ∧
       (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∉ z₂.seq false ∧
       (⟨h₁, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) true) ∈ z₂.seq true ∧
       z₁.seq false ≠ z₂.seq false := by
   intro hist₁ hist₂ z₁ z₂ h₀ h₁
-  have hz₁ : (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∈ z₁.seq false :=
+  have hz₁ :
+      (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∈ z₁.seq false :=
     (mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₁ false h₀ false).2
       ⟨fun k => Fin.elim0 k, rfl⟩
-  have hz₂ : (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∉ z₂.seq false := by
+  have hz₂ :
+      (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∉ z₂.seq false := by
     intro hmem
     have hfalse := ((mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₂ false h₀ false).1
       hmem).2
     simp [hist₂, h₀] at hfalse
-  refine ⟨delayedInfoTreeTerminalEquiv_zero (zeroPayoff 0) z₀, hz₁, hz₂, ?_, ?_⟩
+  refine ⟨hz₁, hz₂, ?_, ?_⟩
   · exact (mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₂ true h₁ false).2
       ⟨fun k => Fin.elim0 k, by simp [hist₂, h₁]⟩
   · intro heq
@@ -531,7 +515,7 @@ theorem delayedInfoTree_infoSeq_depth_two :
   rw [delayedInfoTree_infoSeq,
     delayedInfoExpectedSeq_of_lt_turn h₂ (by decide : 0 < 2) (by decide),
     delayedInfoExpectedSeq_of_lt_ne h₂ (by decide : 1 < 2) (by decide),
-    delayedInfoExpectedSeq_ge 3 false h₂ le_rfl]
+    delayedInfoExpectedSeq_ge h₂ le_rfl]
   have hh0 : (⟨0, by have := h₂.depth_lt; omega, by decide,
       fun k => h₂.visible ⟨k.val, by have := k.isLt; omega⟩⟩ :
         DelayedInfoSet 3 false) = h₀ := by
