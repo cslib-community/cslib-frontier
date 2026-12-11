@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplif
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Combinatorics.Lautemann
 import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -98,10 +96,7 @@ def sigmaTwoVerifier (enc : α ↪ List Bool) (q k p : Polynomial ℕ) (W : α �
 theorem computableInPolyTime_sigmaTwoVerifier {W : α × List Bool → Bool}
     (hW : ComputableInPolyTime W (encProd enc encBits) encBool) (q k p : Polynomial ℕ) :
     ComputableInPolyTime (sigmaTwoVerifier enc q k p W) (encProd enc encBits) encBool := by
-  unfold sigmaTwoVerifier
-  refine ComputableInPolyTime.anyWithInput (encA := encUnary) (by fun_prop) ?_
-  refine hW.comp (((ComputableInPolyTime.fst _ _).fst').prod ?_)
-  fun_prop
+  polytime [sigmaTwoVerifier]
 
 /-- On a proof followed by the shifts and then a random string `r`, the `Σ₂` verifier accepts iff
 `W` accepts the proof with `r` xor some shift. -/
@@ -184,10 +179,7 @@ def piTwoVerifier (enc : α ↪ List Bool) (k p q : Polynomial ℕ) (W : α × L
 theorem computableInPolyTime_piTwoVerifier {W : α × List Bool → Bool}
     (hW : ComputableInPolyTime W (encProd enc encBits) encBool) (k p q : Polynomial ℕ) :
     ComputableInPolyTime (piTwoVerifier enc k p q W) (encProd enc encBits) encBool := by
-  unfold piTwoVerifier
-  refine ComputableInPolyTime.allWithInput (encA := encUnary) (by fun_prop) ?_
-  refine hW.comp (((ComputableInPolyTime.fst _ _).fst').prod ?_)
-  fun_prop
+  polytime [piTwoVerifier]
 
 /-- On the shifts followed by any word `v`, the `Π₂` verifier accepts iff `W` accepts, for each
 shift, the first `p(n)` bits of `v` xor the shift with the corresponding reply read from the rest

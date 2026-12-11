@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Falcon v1.2 BerExp lazy-byte trace
@@ -237,12 +238,8 @@ private noncomputable def berExpLazyByte : ProbComp Byte :=
 
 private theorem eval_berExpLazyByte :
     ProbComp.eval berExpLazyByte = PMF.uniformOfFintype Byte := by
-  rw [berExpLazyByte, ProbComp.eval_map, ProbComp.eval_sampleBinaryNat, PMF.map_comp]
-  calc
-    (PMF.uniformOfFintype (Fin (2 ^ 8))).map (berExpByteOfNat ∘ Fin.val) =
-        (PMF.uniformOfFintype (Fin (2 ^ 8))).map id :=
-      PMF.map_congr_on_support _ _ _ fun _ _ => Fin.ext (by simp [berExpByteOfNat])
-    _ = _ := PMF.map_id _
+  rw [berExpLazyByte, ProbComp.eval_map, ProbComp.eval_sampleBinaryNat]
+  exact PMF.map_map_eq_self _ fun _ => Fin.ext (by simp [berExpByteOfNat])
 
 /-- Make sequential eight-bit draws until a byte differs from the corresponding threshold byte. -/
 private noncomputable def berExpLazyBytes : List Byte → ProbComp BerExpLazyResult

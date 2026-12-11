@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Problems.USTCON.UniversalTraversal
@@ -38,7 +39,7 @@ register_result "akllr-universal-traversal-sequences" where
     §4 Thm. 8 pp. 3–4) and Salil Vadhan's published PDF for Vadhan2012 (SHA-256 bf2ce542, \
     Example 3.8 p. 54). Paywalled IEEE FOCS 1979 proceedings pagination (pp. 218–223) is \
     unverified. Non-vacuity witnesses verified in \
-    CslibFrontierTests/Computability/Complexity/Problems/USTCON/UniversalTraversal.lean."
+    CslibFrontierTests/Computability/Complexity/Problems/GraphAndCSP.lean."
   scope := "Proves the probabilistic existence of polynomial-length universal and \
     component-universal traversal sequences over canonical d-regular rotation-labeled multigraphs \
     (Cslib.RotationMap (Fin n) (Fin d)). For all n and d, yields a port-label sequence \

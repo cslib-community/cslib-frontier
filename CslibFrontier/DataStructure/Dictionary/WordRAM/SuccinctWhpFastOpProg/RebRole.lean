@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Fast-Mode Bucket Role & Rebuild Slice Index Readers
@@ -47,6 +48,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Read `(fs.rebRole b, fs.overmarsRole b)` from bucket `b` metadata fields `2` and `4`
 (`d = ((cp, base), b)`). -/
@@ -111,16 +114,8 @@ theorem readRebAndOmRoleGenProg_spec {c U V w n_max base b : ℕ} {fs : FastStat
   · rw [clientResult_bind, h2_st, h2_res, clientResult_bind, h4_st, h4_res]
     by_cases hlr3 : fs.liveRole b ≤ 3 <;> by_cases hor3 : fs.overmarsRole b ≤ 3 - fs.liveRole b <;>
       simp only [hlr3, hor3, ↓reduceIte, true_and, false_and, clientResult_pure_whp]
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [h2_st, h2_res, h2_mc, h4_st, h4_res, h4_mc]
-    by_cases hlr3 : fs.liveRole b ≤ 3 <;> by_cases hor3 : fs.overmarsRole b ≤ 3 - fs.liveRole b <;>
-      simp [hlr3, hor3]
-  · refine validProg_bind h2_vp ?_
-    rw [h2_st, h2_res]
-    refine validProg_bind h4_vp ?_
-    rw [h4_st, h4_res]
-    by_cases hlr3 : fs.liveRole b ≤ 3 <;> by_cases hor3 : fs.overmarsRole b ≤ 3 - fs.liveRole b <;>
-      simp only [hlr3, hor3, ↓reduceIte] <;> exact validProg_pure _
+  · prog_cost [h2_st, h2_res, h2_mc, h4_st, h4_res, h4_mc, ite_self]
+  · valid_prog [h2_vp, h4_vp] with [h2_st, h2_res, h4_st, h4_res]
 
 private theorem readRebAndOmRoleGenProg_fst_le (cp : WhpCoreParams) (base b : ℕ)
     (s : Memory.State) :
@@ -177,12 +172,8 @@ theorem readRebSliceIdxGenProg_spec {c U V w n_max base b : ℕ} {fs : FastState
   · rw [clientResult_bind, hro_st, hro_res, clientResult_pure_whp]
     dsimp only [FastState.rebRole]
     split_ifs <;> omega
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hro_st, hro_mc]
-    simp
-  · refine validProg_bind hro_vp ?_
-    rw [hro_st]
-    exact validProg_pure _
+  · prog_cost [hro_st, hro_mc]
+  · valid_prog [hro_vp] with [hro_st]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

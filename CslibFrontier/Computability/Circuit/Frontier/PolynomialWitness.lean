@@ -15,12 +15,14 @@ import CslibFrontier.Computability.Circuit.Frontier.Witness
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Combinatorics.SetFamily.ShadowDegeneracy
-import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.LRATTauto
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Low-degree polynomial witnesses for worst-case and average-case frontier bounds
@@ -459,10 +461,7 @@ private theorem injective_mulVec_of_row_independent {s : ℕ} (M : Fin s → Fin
   obtain ⟨u, hu⟩ := hf_surj (fun j => if j = k then 1 else 0)
   have hswap (w : Fin s → ZMod 2) : ∑ i, u i * ∑ j, M i j * w j = w k := by
     calc ∑ i, u i * ∑ j, M i j * w j
-        = ∑ j, f u j * w j := by
-          simp only [f, Finset.sum_mul, Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+        = ∑ j, f u j * w j := by sum_ring [f]
       _ = ∑ j, (if j = k then (1 : ZMod 2) else 0) * w j := by rw [hu]
       _ = w k := by
           rw [Fintype.sum_eq_single k (fun j hj => by simp [hj])]
@@ -520,10 +519,7 @@ private theorem exists_pivot_rows {α : Type*} {s : ℕ} (N : α → Fin s → Z
         (∑ i : Fin (s + 1), r i * N (aNew i) 0) -
           ∑ j : Fin s, coeff j * ∑ i : Fin (s + 1), r i * N (aNew i) j.succ := by
       have h1 : ∑ j : Fin s, coeff j * ∑ i : Fin (s + 1), r i * N (aNew i) j.succ =
-          ∑ i : Fin (s + 1), r i * ∑ j : Fin s, coeff j * N (aNew i) j.succ := by
-        simp_rw [Finset.mul_sum]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+          ∑ i : Fin (s + 1), r i * ∑ j : Fin s, coeff j * N (aNew i) j.succ := by sum_ring
       rw [h1, ← Finset.sum_sub_distrib, Fin.sum_univ_succ]
       simp only [aNew, Fin.cons_zero, Fin.cons_succ]
       have htail :
@@ -575,40 +571,26 @@ private theorem exists_pivots_of_polyThreshold {α : Type*} [Finite α]
   have hcol : ∀ c : Fin s → ZMod 2,
       (fun a' : A' => ∑ j : Fin s, c j * monomialCol A' (J' j) a') = 0 → c = 0 := by
     intro c hc
-    let g (I : footprint A') : ZMod 2 :=
-      if h : ∃ j : Fin s, J' j = I.val then c h.choose else 0
+    let embJ : Fin s ↪ footprint A' :=
+      ⟨fun j => ⟨J' j, (hJ'_mem j).1⟩, fun j₁ j₂ h => hJ'_inj (Subtype.mk.inj h)⟩
+    let g : footprint A' → ZMod 2 := Function.extend embJ c 0
     have hsum : ∑ I : footprint A', g I • monomialCol A' I.val = 0 := by
       funext a'
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
-      let embJ : Fin s ↪ footprint A' :=
-        ⟨fun j => ⟨J' j, (hJ'_mem j).1⟩, fun j₁ j₂ h => hJ'_inj (Subtype.mk.inj h)⟩
       have h1 : ∑ I : footprint A', g I * monomialCol A' I.val a' =
           ∑ j : Fin s, c j * monomialCol A' (J' j) a' := by
         rw [← Finset.sum_subset (subset_univ (Finset.univ.map embJ))]
         · rw [Finset.sum_map]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          have hex : ∃ j' : Fin s, J' j' = (embJ j).val := ⟨j, rfl⟩
-          have hg_eq : g (embJ j) = c j := by
-            simp only [g, hex, ↓reduceDIte]
-            rw [hJ'_inj hex.choose_spec]
-          rw [hg_eq]
-          rfl
+          exact Finset.sum_congr rfl fun j _ => by simp only [g, embJ.injective.extend_apply]; rfl
         · intro I _ hIn
-          have hnex : ¬ ∃ j : Fin s, J' j = I.val := fun ⟨j, hj⟩ =>
-            hIn (Finset.mem_map.mpr ⟨j, Finset.mem_univ j, Subtype.ext hj⟩)
-          have hg0_I : g I = 0 := by
-            simp only [g, hnex, ↓reduceDIte]
-          rw [hg0_I, zero_mul]
+          have hnex : ¬ ∃ j : Fin s, embJ j = I := fun ⟨j, hj⟩ =>
+            hIn (Finset.mem_map.mpr ⟨j, Finset.mem_univ j, hj⟩)
+          rw [show g I = 0 from Function.extend_apply' _ _ _ hnex, zero_mul]
       rw [h1]
       exact congrFun hc a'
     have hg0 := sum_footprint_eq_zero A' g hsum
     funext j
-    have hex : ∃ j' : Fin s, J' j' = J' j := ⟨j, rfl⟩
-    have hgj : g ⟨J' j, (hJ'_mem j).1⟩ = 0 := congrFun hg0 ⟨J' j, (hJ'_mem j).1⟩
-    have hgj_eq : g ⟨J' j, (hJ'_mem j).1⟩ = c j := by
-      simp only [g, hex, ↓reduceDIte]
-      rw [hJ'_inj hex.choose_spec]
-    exact hgj_eq.symm.trans hgj
+    simpa only [g, embJ.injective.extend_apply, Pi.zero_apply] using congrFun hg0 (embJ j)
   obtain ⟨a'_sub, ha'_rows⟩ := exists_pivot_rows (fun (a' : A') j => monomialCol A' (J' j) a') hcol
   let a (i : Fin s) : α → Bool := tr.symm (a'_sub i).val
   have ha_mem (i : Fin s) : a i ∈ A := by
@@ -691,13 +673,7 @@ private theorem bijective_kronecker_bilinear {s : ℕ} (M₁ M₂ : Fin s → Fi
       intro i k
       have hk : L C₁ (i, k) - L C₂ (i, k) = 0 := sub_eq_zero.mpr (congrFun heq (i, k))
       calc ∑ j₂, M₂ k j₂ * ∑ j₁, M₁ i j₁ * D (j₁, j₂)
-          = ∑ j₁, ∑ j₂, M₁ i j₁ * (C₁ (j₁, j₂) - C₂ (j₁, j₂)) * M₂ k j₂ := by
-            simp_rw [Finset.mul_sum]
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun j₁ _ => Finset.sum_congr rfl fun j₂ _ => by
-              simp only [D, Pi.sub_apply]; ring
-        _ = L C₁ (i, k) - L C₂ (i, k) := by
-            simp only [L, sub_mul, mul_sub, Finset.sum_sub_distrib]
+          = L C₁ (i, k) - L C₂ (i, k) := by sum_ring [L, D, Pi.sub_apply]
         _ = 0 := hk
     have hD0 : D = 0 := by
       funext ⟨j₁, j₂⟩
@@ -988,10 +964,9 @@ theorem exists_quartic_rectangleFree (n : ℕ) :
 
 private theorem abs_inter_sub_half_le {α : Type*} [Finite α] (R S : Set α) :
     |((R ∩ S).ncard : ℝ) - R.ncard / 2| ≤ R.ncard / 2 := by
-  have h1 : ((R ∩ S).ncard : ℝ) ≤ R.ncard := by
-    exact_mod_cast Set.ncard_le_ncard Set.inter_subset_left (Set.toFinite R)
   rw [abs_le]
-  constructor <;> linarith [Nat.cast_nonneg (α := ℝ) (R ∩ S).ncard]
+  constructor <;>
+    cast_linarith [Set.ncard_le_ncard (Set.inter_subset_left (t := S)) (Set.toFinite R)]
 
 /-- The bias of `S` on a disjoint union is at most the sum of the biases on the two parts. -/
 private theorem abs_inter_union_sub_half_le {α : Type*} [Finite α] {R₁ R₂ : Set α}
@@ -1123,17 +1098,9 @@ private theorem rectangleBias_of_pivot_blocks {n p s K₀ K : ℕ} {b₀ : ℝ}
     hK₀_le.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hA) hb₀.le)
   have hK₀B : (K₀ : ℝ) ≤ b₀ * B.ncard :=
     hK₀_le.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hB) hb₀.le)
-  have hrem₁ : ((A.ncard * K₀ : ℕ) : ℝ) ≤ b₀ * (A.ncard * B.ncard : ℕ) := by
-    push_cast
-    have := mul_le_mul_of_nonneg_left hK₀B (Nat.cast_nonneg (α := ℝ) A.ncard)
-    linarith
-  have hrem₂ : ((K₀ * B.ncard : ℕ) : ℝ) ≤ b₀ * (A.ncard * B.ncard : ℕ) := by
-    push_cast
-    have := mul_le_mul_of_nonneg_right hK₀A (Nat.cast_nonneg (α := ℝ) B.ncard)
-    linarith
   have hmain := bias_any A B
   rw [ncard_rectangle] at hmain ⊢
-  linarith
+  cast_nlinarith
 
 /-- **Quantitative `RectangleBias` for low-degree polynomials.** For every `p ≥ 1`, `n : ℕ`, and
 `b > 0`, let `s = ⌈(n + 2) / (b ^ 2 / 2)⌉₊ + 2` and
@@ -1206,7 +1173,8 @@ theorem exists_lowDegree_rectangleBias {p : ℕ} (hp : 1 ≤ p) (n : ℕ) {b : �
       _ ≤ 2 * 2 ^ Fintype.card (Fin s × Fin s) *
             exp (-(2 * (b₀ * #(Finset.univ : Finset (Fin s × Fin s))) ^ 2 /
               #(Finset.univ : Finset (Fin s × Fin s)))) :=
-          BitString.card_filter_le_abs_card_filter_sub_half_le Finset.univ (by positivity)
+          BitString.card_filter_le_abs_card_filter_sub_half_le Finset.univ
+            ⟨(⟨0, by omega⟩, ⟨0, by omega⟩), Finset.mem_univ _⟩ (by positivity)
       _ = 2 * 2 ^ (s * s) * exp (-(2 * b₀ ^ 2 * (s * s : ℕ))) := by
           simp only [card_univ, Fintype.card_prod, Fintype.card_fin]
           have hss_ne : ((s * s : ℕ) : ℝ) ≠ 0 := by positivity
@@ -1228,13 +1196,10 @@ theorem exists_lowDegree_rectangleBias {p : ℕ} (hp : 1 ≤ p) (n : ℕ) {b : �
           refine mul_lt_of_lt_one_left (by positivity) ?_
           refine (mul_le_mul_of_nonneg_right (Real.two_pow_le_exp _) (exp_pos _).le).trans_lt ?_
           rw [← exp_add, exp_lt_one_iff]
-          have hns : (n : ℝ) + 2 ≤ s := by exact_mod_cast hs_gt_n
           have hmul_s : ((n : ℝ) + 2) * s ≤ 2 * b₀ ^ 2 * (s * s : ℕ) := by
-            push_cast
             have := mul_le_mul_of_nonneg_right hsb₀ (Nat.cast_nonneg (α := ℝ) s)
-            nlinarith
-          push_cast
-          nlinarith
+            cast_nlinarith
+          cast_nlinarith
   have hbad_nat : #bad < #(Finset.univ : Finset (PolyIdx n (2 * p) → ZMod 2)) := by
     rw [card_univ, Fintype.card_fun, ZMod.card]
     exact_mod_cast hbad_lt
@@ -1300,23 +1265,17 @@ private theorem log_polyThreshold_le {p k : ℕ} (hp : 1 ≤ p) (hk : 1 ≤ k) :
     have h2 : k ^ (p - 1) * 2 ^ d ≤ k ^ p * 2 ^ d := Nat.mul_le_mul_right _ hk_pm1
     have h3 : 2 * k ^ p * 2 ^ d = k ^ p * 2 ^ d + k ^ p * 2 ^ d := by ring
     omega
-  have hlog_le : Real.log (polyThreshold p k) ≤
-      Real.log 2 + p * Real.log k + d * Real.log 2 := by
-    calc Real.log (polyThreshold p k)
-        ≤ Real.log ((2 * k ^ p * 2 ^ d : ℕ) : ℝ) :=
-          Real.log_le_log (by exact_mod_cast hpt_pos) (by exact_mod_cast hpt_le)
-      _ = Real.log 2 + p * Real.log k + d * Real.log 2 := by
-          push_cast
-          rw [Real.log_mul (by positivity) (by positivity),
-            Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow]
   have hp_pos : (0 : ℝ) < p := by exact_mod_cast hp
   have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
+  have hlog_le : Real.log (polyThreshold p k) ≤
+      Real.log 2 + p * Real.log k + d * Real.log 2 := by
+    have hpt_posR : (0 : ℝ) < polyThreshold p k := by exact_mod_cast hpt_pos
+    have hpt_leR : (polyThreshold p k : ℝ) ≤ 2 * (k : ℝ) ^ p * (2 : ℝ) ^ d := by
+      exact_mod_cast hpt_le
+    real_log [hpt_leR]
   have hlog_k : Real.log k ≤ (p : ℝ) * (k : ℝ) ^ (1 / (p : ℝ)) := by
-    set y := (k : ℝ) ^ (1 / (p : ℝ))
-    have hy_pos : 0 < y := Real.rpow_pos_of_pos hk_pos _
-    have hly : Real.log y = (1 / (p : ℝ)) * Real.log k := Real.log_rpow hk_pos _
-    have hle := Real.log_le_sub_one_of_pos hy_pos
-    rw [hly, one_div, inv_mul_le_iff₀ hp_pos] at hle
+    have h := Real.log_le_sub_one_of_pos (Real.rpow_pos_of_pos hk_pos (1 / (p : ℝ)))
+    rw [Real.log_rpow hk_pos, div_mul_eq_mul_div, one_mul, div_le_iff₀ hp_pos] at h
     linarith
   have hd_le : (d : ℝ) ≤ (p.factorial : ℝ) ^ (1 / (p : ℝ)) * (k : ℝ) ^ (1 / (p : ℝ)) + 1 := by
     have hlt : (d : ℝ) ≤ ((p.factorial * k : ℕ) : ℝ) ^ (1 / (p : ℝ)) + 1 :=
@@ -1393,9 +1352,7 @@ theorem exists_lowDegree_denseRectangleFree_family {p : ℕ} (hp : 2 ≤ p) :
   filter_upwards [eventually_ge_atTop 1] with n hn
   rw [Real.rpow_one, Real.norm_of_nonneg (Nat.cast_nonneg _),
     Real.norm_of_nonneg (Nat.cast_nonneg _)]
-  have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  push_cast
-  linarith
+  cast_linarith
 
 /-- **Quartic polynomial families (`deg ≤ 4`) satisfy `DenseRectangleFree`.** -/
 theorem exists_quartic_denseRectangleFree_family :
@@ -1462,42 +1419,19 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
     have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
     have hn0 : (0 : ℝ) < n := by linarith
     have hn1_le : (n : ℝ) + 1 ≤ 2 * n := by linarith
-    have hb_sq : b n ^ 2 = ((n : ℝ) + 1) ^ (-(2 * β)) := by
-      simp only [b]
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-      push_cast; ring_nf
     have hdiv_eq : ((n : ℝ) + 2) / (b n ^ 2 / 2) =
-        2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) := by
-      rw [hb_sq, div_div_eq_mul_div, div_eq_mul_inv, ← Real.rpow_neg (by positivity), neg_neg]
-      ring
-    have hrpow_le : ((n : ℝ) + 1) ^ (2 * β) ≤ (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (2 * β) := by
-      calc ((n : ℝ) + 1) ^ (2 * β) ≤ (2 * (n : ℝ)) ^ (2 * β) :=
-            Real.rpow_le_rpow (by positivity) hn1_le (by positivity)
-        _ = (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (2 * β) :=
-            Real.mul_rpow two_pos.le (Nat.cast_nonneg n)
+        2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) := by real_log [b]
     have hceil_lt : (s n : ℝ) ≤ 2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) + 3 := by
       have h1 := (Nat.ceil_lt_add_one (by positivity :
         (0 : ℝ) ≤ ((n : ℝ) + 2) / (b n ^ 2 / 2))).le
       have h2 : (s n : ℝ) = (⌈((n : ℝ) + 2) / (b n ^ 2 / 2)⌉₊ : ℝ) + 2 := by
         simp only [s]; push_cast; rfl
       linarith [hdiv_eq]
-    have hnrpow : (n : ℝ) * (n : ℝ) ^ (2 * β) = (n : ℝ) ^ (1 + 2 * β) := by
-      calc (n : ℝ) * (n : ℝ) ^ (2 * β)
-          = (n : ℝ) ^ (1 : ℝ) * (n : ℝ) ^ (2 * β) := by rw [Real.rpow_one]
-        _ = (n : ℝ) ^ (1 + 2 * β) := (Real.rpow_add hn0 1 (2 * β)).symm
-    have h1_le_rpow : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by
-      have : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * β) := Real.one_le_rpow one_le_two (by positivity)
-      have : (1 : ℝ) ≤ (n : ℝ) ^ (1 + 2 * β) := Real.one_le_rpow hn1 (by positivity)
-      nlinarith
+    have h1_le_rpow : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by real_log [hn1]
     rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by positivity)]
     have hn2_le : 2 * ((n : ℝ) + 2) ≤ 6 * (n : ℝ) := by linarith
     have hprod_le : 2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) ≤
-        6 * (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by
-      calc 2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β)
-          ≤ (6 * (n : ℝ)) * ((2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (2 * β)) :=
-            mul_le_mul hn2_le hrpow_le (by positivity) (by positivity)
-        _ = 6 * (2 : ℝ) ^ (2 * β) * ((n : ℝ) * (n : ℝ) ^ (2 * β)) := by ring
-        _ = 6 * (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by rw [hnrpow]
+        6 * (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by real_log [hn1_le, hn2_le]
     linarith
   have hlog_pt : (fun n : ℕ => Real.log (polyThreshold p (s n))) =o[atTop] fun n : ℕ => (n : ℝ) :=
     isLittleO_log_polyThreshold hp (Filter.Eventually.of_forall fun n => by simp only [s]; omega)
@@ -1517,15 +1451,11 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
     have hK_eq : (K n : ℝ) = (⌈(polyThreshold p (s n) : ℝ) / (b n / 2)⌉₊ : ℝ) + 1 := by
       simp only [K]; push_cast; rfl
     linarith
-  have hb_inv : 1 / (b n / 2) = 2 * ((n : ℝ) + 1) ^ β := by
-    simp only [b, one_div_div]
-    rw [div_eq_mul_inv, ← Real.rpow_neg (by positivity), neg_neg]
   have hK_le : (K n : ℝ) ≤ 8 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β := by
     have hc := (Nat.ceil_lt_add_one (by positivity :
       (0 : ℝ) ≤ (polyThreshold p (s n) : ℝ) / (b n / 2))).le
     have hdiv : (polyThreshold p (s n) : ℝ) / (b n / 2) =
-        2 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β := by
-      rw [div_eq_mul_one_div, hb_inv]; ring
+        2 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β := by real_log [b]
     have hr1 : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ β :=
       Real.one_le_rpow (by linarith [Nat.cast_nonneg (α := ℝ) n]) hβ0.le
     have hK_eq : (K n : ℝ) = (⌈(polyThreshold p (s n) : ℝ) / (b n / 2)⌉₊ : ℝ) + 1 := by
@@ -1533,13 +1463,7 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
     nlinarith
   have hub : Real.log (K n) ≤
       Real.log (polyThreshold p (s n)) + β * Real.log ((n : ℝ) + 1) + Real.log 8 := by
-    calc Real.log (K n)
-        ≤ Real.log (8 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β) :=
-          Real.log_le_log (by positivity) hK_le
-      _ = Real.log (polyThreshold p (s n)) + β * Real.log ((n : ℝ) + 1) + Real.log 8 := by
-          rw [Real.log_mul (by positivity) (by positivity),
-            Real.log_mul (by positivity) (by positivity), Real.log_rpow (by positivity)]
-          ring
+    real_log [hK_le]
   have hnonneg : 0 ≤ Real.log (K n) := Real.log_nonneg hK1
   rw [one_mul, Real.norm_of_nonneg hnonneg, Real.norm_of_nonneg (hnonneg.trans hub)]
   exact hub
@@ -1560,7 +1484,7 @@ theorem exists_quartic_agreement_le_switched {β : ℝ} (hβ0 : 0 < β) (hβ_hal
           (c.innerSize : ℝ) ≤ (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n →
             agreement {x | f n x = 1} {x | c.eval I x 0 ∈ Acc} ≤
               1 / 2 + ((n : ℝ) + 1) ^ (-β) + Real.exp (-(γ * n)) := by
-  have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by push_cast; linarith
+  have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by cast_linarith
   obtain ⟨f, K, hf_deg, hbias, hlogK⟩ :=
     exists_lowDegree_rectangleBias_family (p := 2) le_rfl hβ0 hβ2
   refine ⟨f, by simpa using hf_deg, fun {ε} hε => ?_⟩

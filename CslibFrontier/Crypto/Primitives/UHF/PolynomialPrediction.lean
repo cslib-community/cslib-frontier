@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ZMod
 public import CslibFrontier.Crypto.Primitives.UHF.PairwiseUnpredictability
 public import CslibFrontier.Probability.HashFamily.Polynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Languages.Probabilistic.Semantics
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Predicting the variable-length polynomial hash
@@ -66,29 +64,13 @@ theorem eval_predictionExperiment_xpolyHash {F : Type} [Field F] [Fintype F] [De
     simp
   simp [predictionExperiment, xpolyPrediction, xpolyHash, polyHash, hne, ENNReal.mul_inv_cancel]
 
-private theorem squareZMod_polyTime (p : ℕ) [NeZero p] :
-    ComputableInPolyTime (fun t : ZMod p => t * t) (encZMod p) (encZMod p) := by
-  have hval : ComputableInPolyTime (fun t : ZMod p => (t.val : ℤ)) (encZMod p) encIntBin :=
-    .of_eq fun t => by simp only [encZMod, Function.Embedding.coeFn_mk, ZMod.cast_eq_val]
-  have hsq := ComputableInPolyTime.intBin_mul' hval hval
-  have hmod := ComputableInPolyTime.intBin_emodNat' hsq (.const p)
-  refine (ComputableInPolyTime.intBin_natCast.comp hmod).of_enc_eq fun t => ?_
-  simp only [encZMod, Function.Embedding.coeFn_mk, ZMod.cast_eq_val, Function.comp_apply,
-    ZMod.val_mul, ← Int.natCast_mul, ← Int.natCast_emod, Int.toNat_natCast]
-
 /-- The winning adversary's actual deterministic choice and guess stages are polynomial time
 for each prime modulus. The guess stage uses binary multiplication and remainder. -/
 theorem isPPT_xpolyPrediction {p ℓ : ℕ} [Fact p.Prime] (hℓ : 1 ≤ ℓ) :
     TwoStage.IsPPT encUnit (encXpolyMessage p ℓ) (encZMod p)
       (encPredictionGuess (encXpolyMessage p ℓ) (encZMod p)) encUnit
-      (fun _ => xpolyPrediction hℓ) := by
-  refine ⟨?_, ?_⟩
-  · let empty : {m : List (ZMod p) // m.length ≤ ℓ} := ⟨[], by simp⟩
-    exact (ComputableInPolyTime.const (empty, ())).isPPTOn
-  · have htag := (ComputableInPolyTime.snd encUnit (encZMod p)).comp
-          (ComputableInPolyTime.snd encUnary (encProd encUnit (encZMod p)))
-    exact (encPredictionGuess_mk_polyTime (encXpolyMessage p ℓ) (encZMod p)
-      (ComputableInPolyTime.const ⟨[0], hℓ⟩)
-      ((squareZMod_polyTime p).comp htag)).isPPTOn
+      (fun _ => xpolyPrediction hℓ) where
+  choose := by realize_ppt [xpolyPrediction]
+  guess := by realize_ppt [xpolyPrediction]
 
 end Cslib.Crypto.UHF

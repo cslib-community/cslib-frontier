@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Foundations.Data.Nat.SqrtLog
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The high-incidence branching counter of Lemma D.2
@@ -80,9 +81,7 @@ private theorem exists_boundedIncidence_certificate (k : ℕ)
   have hb (x) : (encProd encNat encNat (f x, 2 ^ x.1)).length ≤ 4 * (L x + 1) + 3 := by
     have hf := length_encNat_le_of_le_two_pow (incidenceCount_lt (degreeCap k x.1 x.2.length)
       x.1 x.2).le
-    simp only [L, input, f, length_encProd, encUnary_apply, List.length_replicate,
-      length_encNat_two_pow]
-    omega
+    enc_len [L, input, f, length_encNat_two_pow]
   have h₀ := NativeCertificate.ofPolyTime_isPolynomial hpow
   have hpre : PolyBounded L (fun x => c₀.time x + c₀.space x + p (4 * (L x + 1) + 3)) := by
     apply (h₀.1.add h₀.2).add

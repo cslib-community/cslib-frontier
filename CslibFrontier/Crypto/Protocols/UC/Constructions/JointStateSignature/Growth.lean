@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Codec
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Length bounds for the joint-state signature simulator
@@ -95,21 +96,16 @@ private theorem sigInputWordSize_tagInput_le {m : ℕ} (j : Fin m) (x : SigInput
 
 private theorem sigInputWordSize_reported_le (r : RoutedNetR SigOutput SigBackR) (x : SigInput)
     (hx : jucReported r = some x) : sigInputWordSize x ≤ (sigIdealNetPort.reply r).length := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
   rcases r with _ | (_ | (_ | msg) | (_ | ⟨pk, msg, sig⟩) | _)
   · simp [jucReported] at hx
   · simp [jucReported] at hx
   · simp [jucReported] at hx
   · obtain rfl : SigInput.sign msg = x := by simpa [jucReported] using hx
-    rw [length_idealReply_back, length_back_signPending, encSilentOption_some]
-    simp only [sigInputWordSize, List.length_cons, hbits]
-    omega
+    enc_len [length_idealReply_back, length_back_signPending, sigInputWordSize]
   · simp [jucReported] at hx
   · obtain rfl : SigInput.verify pk msg sig = x := by simpa [jucReported] using hx
-    rw [length_idealReply_back, length_back_verifyPending, encSilentOption_some, List.length_cons,
-      encSigVerifyTriple, length_encProd, length_encProd]
-    simp only [sigInputWordSize, hbits]
-    omega
+    enc_len [length_idealReply_back, length_back_verifyPending, encSigVerifyTriple,
+      sigInputWordSize]
   · simp [jucReported] at hx
 
 /-! ### Transitions of the shared copy -/
@@ -133,8 +129,7 @@ private theorem sigRoutedNet_bounds (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigIn
   rcases q with ⟨i, x⟩ | b
   · have hq : (sigIOPort.query x).length ≤ (sigIdealNetPort.query (Sum.inl (i, x))).length := by
       change _ ≤ (false :: encProd (encFinEnum (Fin 2)) sigIOPort.query (i, x)).length
-      simp only [List.length_cons, length_encProd]
-      omega
+      enc_len
     have h1 := length_reply_fsigOnInput_le i x e
     have h2 := length_encSigState_fsigOnInput_le i x e
     have h3 := sigInputWordSize_le_query x
@@ -150,9 +145,7 @@ private theorem sigRoutedNet_bounds (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigIn
         omega
     · refine ⟨?_, ?_⟩
       · change (sigIdealNetPort.reply (Sum.inl none)).length ≤ _
-        rw [length_idealReply_party, encSilentOption_none]
-        simp only [List.length_nil]
-        omega
+        enc_len [length_idealReply_party]
       · change (jucSigSimCodec.enc e).length ≤ _
         rw [length_jucSigSimCodec_eq]
         omega
@@ -182,9 +175,7 @@ theorem length_reply_jucParty_le (m : ℕ) [NeZero m] (r : RoutedNetR SigOutput 
     exact Nat.le_succ _
   · rw [length_realReply_party]
     change (encSilentOption sigIOPort.reply none).length + 1 ≤ _
-    rw [encSilentOption_none]
-    simp only [List.length_nil]
-    omega
+    enc_len
 
 /-- Library infrastructure (no cited result): registering the request for a key in the shared
 copy of `fsig` lengthens the state word under `jucSigSimCodec` by at most twelve bits. -/

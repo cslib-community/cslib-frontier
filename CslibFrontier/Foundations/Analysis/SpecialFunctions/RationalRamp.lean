@@ -11,16 +11,13 @@ public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Normed.MulAction
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # A rational correction ramp with Lipschitz fourth root
@@ -139,9 +136,7 @@ private theorem root_hasDerivAt {t : ℝ} (ht : 0 ≤ t) :
     HasDerivAt (fun t : ℝ => t * (1 + t) ^ (-(3 / 4 : ℝ)))
       ((1 + t) ^ (-(7 / 4 : ℝ)) * (1 + t / 4)) t := by
   have hp : 0 < 1 + t := by positivity
-  have he : (1 + t) ^ (-(3 / 4 : ℝ)) = (1 + t) ^ (-(7 / 4 : ℝ)) * (1 + t) := by
-    rw [← Real.rpow_add_one hp.ne']
-    norm_num
+  have he : (1 + t) ^ (-(3 / 4 : ℝ)) = (1 + t) ^ (-(7 / 4 : ℝ)) * (1 + t) := by real_log
   convert (hasDerivAt_id t).mul (((hasDerivAt_id t).const_add 1).rpow_const
     (p := -(3 / 4 : ℝ)) (Or.inl hp.ne'))
     using 1
@@ -158,13 +153,7 @@ private theorem root_lipschitzOnWith :
     have hp : 0 < 1 + t := by positivity
     change |(1 + t) ^ (-(7 / 4 : ℝ)) * (1 + t / 4)| ≤ (1 : ℝ)
     rw [abs_of_nonneg (by positivity)]
-    calc (1 + t) ^ (-(7 / 4 : ℝ)) * (1 + t / 4)
-        ≤ (1 + t) ^ (-(7 / 4 : ℝ)) * (1 + t) :=
-          mul_le_mul_of_nonneg_left (by linarith) (Real.rpow_nonneg hp.le _)
-      _ = (1 + t) ^ (-(3 / 4 : ℝ)) := by
-          rw [← Real.rpow_add_one hp.ne']
-          norm_num
-      _ ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos (by linarith) (by norm_num)
+    real_log [show (1 + t / 4 : ℝ) ≤ 1 + t by linarith]
 
 /-- The normalized ramp's fourth root has global Lipschitz constant one. -/
 theorem lipschitzWith_rationalRamp4Unit_root :

@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Interactive.Sumcheck
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A sumcheck round on binary words
@@ -68,19 +67,13 @@ theorem WordState.advance_ok_iff {p d : ℕ} [Fact p.Prime] (s : WordState) (cs 
   rw [← ZMod.natCast_eq_natCast_iff', Nat.cast_add, natCast_evalCoeffListMod,
     natCast_evalCoeffListMod, Nat.cast_zero, Nat.cast_one]
 
+attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
 /-- A binary-input verifier computes its entire deterministic round update in polynomial time. -/
 @[fun_prop] theorem WordState.computableInPolyTime_advance {α : Type} {e : α ↪ List Bool}
     {s : α → WordState} {p r : α → ℕ} {coeffs : α → List ℕ}
     (hs : ComputableInPolyTime s e encWordState) (hp : ComputableInPolyTime p e encNat)
     (hc : ComputableInPolyTime coeffs e (encList encNat)) (hr : ComputableInPolyTime r e encNat) :
-    ComputableInPolyTime (fun x => (s x).advance (p x) (coeffs x) (r x)) e encWordState :=
-  open ComputableInPolyTime in
-  encWordState_mk_polyTime
-    ((encWordState_challenges_polyTime hs).listAppend' (hr.cons' (const [])))
-    (evalCoeffListMod hp hr hc)
-    ((encWordState_ok_polyTime hs).bool_and' (decide_eq'
-      (binary_mod' (binary_add' (evalCoeffListMod hp (const 0) hc)
-        (evalCoeffListMod hp (const 1) hc)) hp)
-      (binary_mod' (encWordState_claim_polyTime hs) hp)))
+    ComputableInPolyTime (fun x => (s x).advance (p x) (coeffs x) (r x)) e encWordState := by
+  polytime [WordState.advance]
 
 end Cslib.Interactive.Sumcheck

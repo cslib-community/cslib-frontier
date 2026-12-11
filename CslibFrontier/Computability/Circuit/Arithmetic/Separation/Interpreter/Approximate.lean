@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxBack
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Next
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -448,9 +449,7 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
     refine hT.expand fun c hc b hb n hn => ?_
     rw [← pow_mul]
     refine (hc _).trans (le_trans ?_ hm)
-    have : 2 ^ b * n ≤ 2 ^ (B + J) := by
-      rw [pow_add]
-      exact Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) hb.le) hn.le
+    have : 2 ^ b * n ≤ 2 ^ (B + J) := by nat_log
     have := Nat.mul_le_mul_right Δ this
     omega
   obtain ⟨K', hK'⟩ : ∃ K', K' = coefK J m K₂ := ⟨_, rfl⟩

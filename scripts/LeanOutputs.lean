@@ -118,6 +118,32 @@ def normalize (c : ConstantInfo) (e : Expr) : Expr :=
   let us := c.levelParams.length.fold (fun i _ acc => acc.push (Level.param (.num `u i))) #[]
   e.instantiateLevelParams c.levelParams us.toList
 
+/-- Read all `.olean` parts of a module, rejecting incomplete split `module` outputs and returning
+the exported data, the full (or server, under `exportedOnly`) data, whether the module is split,
+and every mapped region. Retaining every part's `CompactedRegion` prevents `.olean.server` from
+being unmapped while `.olean.private` expressions still reference it. -/
+unsafe def readModuleParts (base : System.FilePath) (exportedOnly : Bool := false) :
+    IO (ModuleData × ModuleData × Bool × Array CompactedRegion) := do
+  -- Ordinary test/guide-style imports without `module` use one complete .olean, whereas
+  -- the library's `module` files split exported/server/private parts. Do not silently accept
+  -- a partially missing split output as a classic module.
+  let split ← (base.addExtension "private").pathExists
+  let server ← (base.addExtension "server").pathExists
+  unless split == server do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  let paths :=
+    if !split then #[base]
+    else if exportedOnly then #[base, base.addExtension "server"]
+    else #[base, base.addExtension "server", base.addExtension "private"]
+  let parts ← readModuleDataParts paths
+  let some (exportedData, _) := parts[0]? | throw <| IO.userError s!"cannot read {base}"
+  unless exportedData.isModule == split do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  let fullIdx := if !split then 0 else if exportedOnly then 1 else 2
+  let some (lastData, _) := parts[fullIdx]? |
+    throw <| IO.userError s!"cannot read module data of {base}"
+  return (exportedData, lastData, split, parts.map (·.2))
+
 unsafe def run (libDir : System.FilePath) (exportedOnly : Bool := false) : IO Unit := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
@@ -134,25 +160,8 @@ unsafe def run (libDir : System.FilePath) (exportedOnly : Bool := false) : IO Un
     let mod := line.trimAscii.toString
     if mod.isEmpty then continue
     let base := (libDir / System.FilePath.mk (mod.replace "." "/")).addExtension "olean"
-    -- Ordinary test/guide-style imports without `module` use one complete .olean, whereas
-    -- the library's `module` files split exported/server/private parts. Do not silently accept
-    -- a partially missing split output as a classic module.
-    let split ← (base.addExtension "private").pathExists
-    let server ← (base.addExtension "server").pathExists
-    unless split == server do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let paths :=
-      if !split then #[base]
-      else if exportedOnly then #[base, base.addExtension "server"]
-      else #[base, base.addExtension "server", base.addExtension "private"]
-    let parts ← readModuleDataParts paths
-    let some (exportedData, r0) := parts[0]? | throw <| IO.userError s!"cannot read {base}"
-    unless exportedData.isModule == split do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let fullIdx := if !split then 0 else if exportedOnly then 1 else 2
-    let some (lastData, rLast) := parts[fullIdx]? |
-      throw <| IO.userError s!"cannot read module data of {base}"
-    regions := regions ++ #[r0, rLast]
+    let (exportedData, lastData, split, partRegions) ← readModuleParts base exportedOnly
+    regions := regions ++ partRegions
     let fullData := if exportedOnly then exportedData else lastData
     let rangeEntries :=
       if split && exportedOnly then exportedData.entries ++ lastData.entries

@@ -126,7 +126,7 @@
     return a.localeCompare(b, undefined, { numeric: true });
   }
 
-  function normalizeBook(raw) {
+  function normalizeBook(raw, citationIndex = false) {
     const rows = (raw.rows || []).map((r) => {
       const ch = getCol(r, "chapter", "");
       const chKey = ch == null ? "" : String(ch);
@@ -207,6 +207,8 @@
       authors: String(raw.authors || ""),
       edition: String(raw.edition || ""),
       path: String(raw.path || ""),
+      bibKey: raw.bib_key || null,
+      citationIndex,
       exercisesPath: raw.exercises_path ? String(raw.exercises_path) : null,
       covered: Array.isArray(raw.covered) ? raw.covered : [],
       summary,
@@ -217,8 +219,10 @@
     };
   }
 
-  const books = (TB.books || []).map(normalizeBook);
-  const allRows = books.flatMap((b) => b.rows);
+  const auditedBooks = (TB.books || []).map((b) => normalizeBook(b));
+  const citationIndexes = (TB.citation_indexes || []).map((b) => normalizeBook(b, true));
+  const books = [...auditedBooks, ...citationIndexes];
+  const allRows = auditedBooks.flatMap((b) => b.rows);
   const aggSummary = normalizeSummary(TB.summary, allRows);
   const aggByKind = {};
   KINDS.forEach((k) => {
@@ -240,6 +244,12 @@
     if (scorecardRoot) scorecardRoot.innerHTML = "";
     if (booksRoot) booksRoot.innerHTML = `<div class="card"><p class="empty">No textbook audits are loaded in this build.</p></div>`;
     return;
+  }
+
+  const indexesRoot = document.getElementById("citation-indexes");
+  if (indexesRoot && citationIndexes.length) {
+    indexesRoot.innerHTML = `<p class="sub">Citation indexes: ${citationIndexes.map((b) =>
+      `<a href="#book=${encodeURIComponent(b.key)}">${esc(b.title)}</a>`).join(" · ")}</p>`;
   }
 
   // ---- shared stacked horizontal bar builder ------------------------------------------------
@@ -300,7 +310,7 @@
   }
 
   // ---- 1. Top-level Aggregate + All-Books Comparison Scorecard ------------------------------
-  const totalChapters = books.reduce((acc, b) => acc + b.chapters.length, 0);
+  const totalChapters = auditedBooks.reduce((acc, b) => acc + b.chapters.length, 0);
   const scState = { sort: "default", desc: true, barScope: "all" };
 
   function kindCellHtml(label, ks) {
@@ -342,7 +352,7 @@
   }
 
   function renderScorecard() {
-    if (!scorecardRoot) return;
+    if (!scorecardRoot || !auditedBooks.length) return;
     const includeNR = scState.barScope === "all";
     const kindNote = KINDS.map((k) => `${int(aggByKind[k].total)} ${kindPlural(k).toLowerCase()}`).join(" · ");
     const kpiHtml = `<div class="tiles bk-kpis">` +
@@ -350,8 +360,8 @@
       `<div class="value num">${fmtPct(aggSummary.covered_of_formalizable_pct)}</div>` +
       `<div class="delta num"><b>${int(aggSummary.covered)}</b> of ${int(aggSummary.formalizable)} formalizable</div>` +
       `<div class="note num">${fmtPct(aggSummary.covered_of_total_pct)} of all ${int(aggSummary.total)} audited${aggSummary.source_corrected ? ` · ${int(aggSummary.source_corrected)} source-corrected` : ""}</div></div>` +
-      `<div class="card tile"><div class="label">Tracked textbooks</div>` +
-      `<div class="value num">${int(books.length)}</div>` +
+      `<div class="card tile"><div class="label">Audited textbooks</div>` +
+      `<div class="value num">${int(auditedBooks.length)}</div>` +
       `<div class="delta num"><b>${int(aggSummary.total)}</b> items · <b>${int(totalChapters)}</b> chapters</div>` +
       `<div class="note">${esc(kindNote)}</div></div>` +
       `<div class="card tile"><div class="label">Remaining in scope</div>` +
@@ -376,7 +386,7 @@
     }).join("");
 
     const aggBarHtml = `<div class="card bk-agg-card">` +
-      `<div class="bk-agg-head"><h2>Aggregate coverage across all ${int(books.length)} tracked ${books.length === 1 ? "book" : "books"}</h2>` +
+      `<div class="bk-agg-head"><h2>Aggregate coverage across ${int(auditedBooks.length)} audited ${auditedBooks.length === 1 ? "book" : "books"}</h2>` +
       `<span class="small num"><b>${fmtPct(aggSummary.covered_of_formalizable_pct)}</b> of formalizable covered (${int(aggSummary.covered)}/${int(aggSummary.formalizable)}) · ` +
       `<b>${fmtPct(aggSummary.not_reusable_pct)}</b> not reusable (${int(aggSummary.not_reusable)}/${int(aggSummary.total)})</span></div>` +
       stackedBar(aggSummary, { includeNR: true, size: "bk-bar-lg", prefix: "All books" }) +
@@ -384,7 +394,7 @@
       `</div>`;
 
     // Sort books for the comparison scorecard.
-    const sortedBooks = books.slice();
+    const sortedBooks = auditedBooks.slice();
     if (scState.sort !== "default") {
       const dir = scState.desc ? -1 : 1;
       const numVal = (v) => (v == null ? -1 : v);
@@ -440,15 +450,15 @@
       ? `${fmtPct(aggSummary.covered_of_total_pct)} of ${int(aggSummary.total)}`
       : `${int(aggSummary.formalizable)} formalizable`;
     const footHtml = `<tfoot><tr>` +
-      `<td class="bk-book-cell">All ${int(books.length)} ${books.length === 1 ? "book" : "books"}<div class="bk-book-sub num">${int(aggSummary.total)} items · ${int(aggSummary.formalizable)} formalizable</div></td>` +
+      `<td class="bk-book-cell">All ${int(auditedBooks.length)} ${auditedBooks.length === 1 ? "book" : "books"}<div class="bk-book-sub num">${int(aggSummary.total)} items · ${int(aggSummary.formalizable)} formalizable</div></td>` +
       `<td class="bk-cov-cell"><div class="bk-cov-top"><span class="bk-cov-pct num">${fmtPct(aggSummary.covered_of_formalizable_pct)} <span class="small" style="font-weight:400">(${int(aggSummary.covered)}/${int(aggSummary.formalizable)})</span></span><span class="bk-cell-sub num">${footCovSub}</span></div>` +
       `${stackedBar(aggSummary, { includeNR, prefix: "All books" })}</td>` +
       KINDS.map((k) => kindCellHtml(`All books · ${kindPlural(k)}`, aggByKind[k])).join("") +
       nrCellHtml("All books", aggSummary, aggByKind) +
       `</tr></tfoot>`;
 
-    const scorecardHtml = `<section class="card bk-scorecard" aria-label="All-books comparison scorecard">` +
-      `<div class="bk-scorecard-head"><div><h2>All-books comparison scorecard</h2>` +
+    const scorecardHtml = `<section class="card bk-scorecard" aria-label="Coverage scorecard">` +
+      `<div class="bk-scorecard-head"><div><h2>Coverage scorecard</h2>` +
       `<div class="small">Percentages show <b>covered ÷ formalizable</b> items; hover any cell for <b>Not reusable %</b> and full breakdown. Click a book to jump to its card.</div></div>` +
       `<div class="seg" role="group" aria-label="Scorecard bar scope">` +
       `<button type="button" data-bscope="all" aria-pressed="${includeNR}">Full book</button>` +
@@ -539,7 +549,8 @@
 
     const metaLinks = [
       book.edition ? `<span>${esc(book.edition)}</span>` : "",
-      book.path ? `<a href="${safeHref(V.source(book.path))}">Audit markdown</a>` : "",
+      book.bibKey ? `<a href="${safeHref(V.apiRef(book.bibKey))}">Textbook citation</a>` : "",
+      book.path ? `<a href="${safeHref(V.source(book.path))}">${book.citationIndex ? "Citation index and provenance" : "Audit markdown"}</a>` : "",
       book.exercisesPath ? `<a href="${safeHref(V.source(book.exercisesPath))}">Exercises audit</a>` : "",
       `<a href="#scorecard" class="bk-top-link">↑ All books</a>`,
     ].filter(Boolean).join(" · ");
@@ -578,8 +589,9 @@
     sec.innerHTML =
       `<div class="bk-head">` +
       `<div class="bk-title-block"><h2>${esc(book.title)}</h2><div class="bk-meta-links">${metaLinks}</div></div>` +
-      `<div class="bk-pills">${pillsHtml}</div>` +
+      (book.citationIndex ? "" : `<div class="bk-pills">${pillsHtml}</div>`) +
       `</div>` +
+      (book.citationIndex ? `<p class="small">This index lists items cited in Lean. The item locators were collected from repository citations. Book-wide coverage is unknown.</p>` :
       `<div class="bk-overview">` +
       `<div class="bk-panel"><div class="bk-panel-head"><span class="bk-panel-title">Breakdown by kind</span><span class="small muted">click a row to filter</span></div>` +
       `<div class="bk-kind-matrix">${kindMatrixRows}</div></div>` +
@@ -588,9 +600,9 @@
       `<div class="bk-trend-val"><span class="big num">${int(s.covered)}</span><span class="small num">of ${int(s.formalizable)} formalizable</span></div>` +
       `${hasSpark ? `<svg class="bk-spark" role="img" aria-label="Covered items over time for ${esc(book.shortTitle)}"></svg><div class="bk-trend-dates"><span>${esc(date(dates[0]))}</span><span>${esc(date(dates[dates.length - 1]))}</span></div>` : `<p class="empty" style="margin:auto 0">Initial audited snapshot</p>`}` +
       `</div>` +
-      `</div>` +
+      `</div>`) +
       `<div class="bk-toolbar">` +
-      `<div class="bk-toggles">` +
+      (book.citationIndex ? "" : `<div class="bk-toggles">` +
       `<div class="seg" role="group" aria-label="Chapter chart scale for ${esc(book.shortTitle)}">` +
       `<button type="button" data-mode="pct" aria-pressed="true">% of chapter</button>` +
       `<button type="button" data-mode="count" aria-pressed="false">Item counts</button>` +
@@ -599,13 +611,12 @@
       `<button type="button" data-scope="formalizable" aria-pressed="false">Formalizable only</button>` +
       `<button type="button" data-scope="all" aria-pressed="true">Include Not reusable</button>` +
       `</div>` +
-      `</div>` +
+      `</div>`) +
       `<div class="chips" role="group" aria-label="Filter by item kind for ${esc(book.shortTitle)}">${kindChipsHtml}</div>` +
       `</div>` +
-      `<div class="chart-wrap bars"></div>` +
-      `<div class="bk-legend"></div>` +
+      (book.citationIndex ? "" : `<div class="chart-wrap bars"></div><div class="bk-legend"></div>`) +
       `<div class="bk-table-bar">` +
-      `<input type="search" class="bk-search" placeholder="Filter by item ID, title, Lean declaration, or rationale…" aria-label="Search audited items in ${esc(book.shortTitle)}">` +
+      `<input type="search" class="bk-search" placeholder="Filter by item ID, title, Lean declaration, or rationale…" aria-label="Search items in ${esc(book.shortTitle)}">` +
       `<div class="bk-active-filters"></div>` +
       `</div>` +
       `<div class="rows"></div>`;
@@ -961,7 +972,8 @@
         const chTag = st.ch == null && r.chKey
           ? `<span class="bk-ch-tag">${esc(chObj && chObj.label.startsWith("App") ? chObj.label : `Ch. ${r.chKey}`)}</span>`
           : "";
-        const pageTag = r.page ? `<span class="muted small">p. ${esc(r.page)}</span>` : "";
+        const locator = book.citationIndex ? (r.page === "—" ? "" : r.page) : (r.page ? `p. ${r.page}` : "");
+        const pageTag = locator ? `<span class="muted small">${esc(locator)}</span>` : "";
         const itemHref = safeHref(V.source(r.sourcePath, r.line));
         const itemCell =
           `<div class="bk-item-head"><a href="${itemHref}"><b>${esc(r.id)}</b></a>${chTag}${pageTag}</div>` +
@@ -977,7 +989,7 @@
         const splitStatus = r.status.length > 32 && r.status.toLowerCase() !== r.cls.toLowerCase();
         const pillLabel = splitStatus ? r.cls : r.status;
         const dispCell =
-          `<span class="pill bk-disp-pill${nr ? " bk-pill-nr" : ""}"${tipAttr([r.cls, CLASS_DESC[r.cls]])}>` +
+          `<span class="pill bk-disp-pill${nr ? " bk-pill-nr" : ""}"${tipAttr([r.cls, book.citationIndex ? "As recorded in the citation index." : CLASS_DESC[r.cls]])}>` +
           `<span class="dot${swatchCls(r.cls)}" style="${swatchStyle(r.cls)}"></span>${esc(pillLabel)}</span>` +
           (splitStatus ? `<div class="bk-status-detail">${esc(r.status)}</div>` : "");
 
@@ -1020,7 +1032,7 @@
 
       rowsEl.innerHTML =
         `<div class="bk-rows-wrap"><table><thead><tr>` +
-        `<th scope="col">Item</th><th scope="col">Kind</th><th scope="col">Disposition</th><th scope="col">Formalized as / Rationale</th>` +
+        `<th scope="col">Item</th><th scope="col">Kind</th><th scope="col">Disposition</th><th scope="col">${book.citationIndex ? "Lean links / Notes" : "Formalized as / Rationale"}</th>` +
         `</tr></thead><tbody>${bodyHtml}</tbody></table>${moreHtml}</div>`;
 
       const showAllBtn = rowsEl.querySelector(".bk-show-all");
@@ -1033,8 +1045,10 @@
     }
 
     function renderAll(updateUrl = false) {
-      renderChart();
-      renderLegend();
+      if (!book.citationIndex) {
+        renderChart();
+        renderLegend();
+      }
       renderTable();
       if (updateUrl) syncBookHash(book.key, st);
     }

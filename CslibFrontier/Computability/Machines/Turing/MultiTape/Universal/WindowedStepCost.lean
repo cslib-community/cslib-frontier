@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBlockCost
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedParts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The cost of a step of the windowed simulation from guessed windows
@@ -88,8 +88,7 @@ lemma blankBeyond_inO : ComputableInO (fun q : ℕ × Tape => blankBeyond q.1 q.
       (fun q => (encProd encUnary eTape q).length)
       (fun q => (encProd encUnary eTape q).length) := by
     refine .mono (by fun_prop) 32 (fun q => ?_) fun q => ?_ <;>
-    · simp only [eTape_apply, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+    · enc_len [eTape_apply]
   have h := (allNone_inO.comp_linear hd.fst').and' (allNone_inO.comp_linear hd.snd')
   exact ComputableInO.of_enc_eq (g := fun q : ℕ × Tape => blankBeyond q.1 q.2)
     (h.weaken (BigOLe.add (.refl _) (.refl _)) (BigOLe.add (.refl _) (.refl _))) fun _ => rfl
@@ -103,7 +102,7 @@ private lemma all_eq_isNone_find? {α : Type*} (p : α → Bool) (l : List α) :
   | cons a l ih => cases h : p a <;> simp [h, ih]
 
 private lemma trimWin_eq (r : ℕ) (w : Win) :
-    trimWin r w = if (w.2.find? fun t => !blankBeyond r t).isNone then extract r w else w := by
+    trimWin r w = if (w.tapes.find? fun t => !blankBeyond r t).isNone then extract r w else w := by
   unfold trimWin
   rw [all_eq_isNone_find?]
 
@@ -119,30 +118,24 @@ theorem trim_inO : ComputableInO (fun q : ℕ × Win => trimWin q.1 q.2) (encPro
       (fun x => (encProd encUnary eTape x).length) :=
     blankBeyond_inO.not'
   have hpar := fst encUnary eWin
-  have hlist : ComputableInO (fun q : ℕ × Win => q.2.2) (encProd encUnary eWin) (encList eTape)
-      (fun q => (encProd encUnary eWin q).length) (fun q => (encProd encUnary eWin q).length) :=
-    (snd encUnary eWin).snd'
+  have hlist := eWin_tapes_inO.comp_linear (snd encUnary eWin)
   have hf := (findWith ht hpar hlist).optionIsNone
   have hite := hf.ite extract_inO (snd encUnary eWin)
   refine (hite.of_enc_eq (g := fun q : ℕ × Win => trimWin q.1 q.2)
-    fun q => by rw [trimWin_eq]).weaken ?_ ?_ <;>
+    fun q => by rw [trimWin_eq]; rfl).weaken ?_ ?_ <;>
   · refine ⟨10, fun q => ?_⟩
-    have hN : (encUnary q.1).length + (encList eTape q.2.2).length + 1 ≤
-        (encProd encUnary eWin q).length := by
-      simp only [length_encProd]; omega
-    have hmax : listMax (fun a => (encProd encUnary eTape (q.1, a)).length) q.2.2 ≤
+    have hN : (encUnary q.1).length + (encList eTape q.2.tapes).length + 1 ≤
+        (encProd encUnary eWin q).length := by enc_len [eWin_apply]
+    have hmax : listMax (fun a => (encProd encUnary eTape (q.1, a)).length) q.2.tapes ≤
         3 * (encProd encUnary eWin q).length := listMax_le fun a ha => by
       have h₁ := length_encList_sublist eTape (List.singleton_sublist.mpr ha)
-      simp only [encList_cons, encList_nil, List.append_nil, length_delimit] at h₁
-      rw [length_encProd]
-      dsimp only
-      omega
+      enc_len [List.append_nil] at h₁ hN ⊢
     dsimp only
-    simp only [Ttr, Win.tapes]
+    simp only [Ttr, Function.comp_apply]
     set N := (encProd encUnary eWin q).length
-    set m := q.2.2.length
-    have hmN : (m + 1) * ((encUnary q.1).length + (encList eTape q.2.2).length +
-        listMax (fun a => (encProd encUnary eTape (q.1, a)).length) q.2.2) ≤
+    set m := q.2.tapes.length
+    have hmN : (m + 1) * ((encUnary q.1).length + (encList eTape q.2.tapes).length +
+        listMax (fun a => (encProd encUnary eTape (q.1, a)).length) q.2.tapes) ≤
           (m + 1) * (4 * N) := Nat.mul_le_mul_left _ (by omega)
     have hN1 : N ≤ (m + 1) * (N + 1) := by nlinarith
     split_ifs <;> nlinarith
@@ -163,44 +156,34 @@ enc_structure eStepIn : StepIn where prob : eProb, radius : encUnary, out : (enc
 
 /-- A step, from its input. -/
 @[expose] def stepCore (a : StepIn) : Sol :=
-  stepS a.prob.desc a.prob.steps a.radius (a.prob.win, a.out)
+  stepS a.prob.desc a.prob.steps a.radius ⟨a.prob.win, a.out⟩
 
 /-- The cost of a step: the block, the trim of its windows, and the lengths of the input and of
 the block's result. -/
 @[expose] noncomputable def Tstep (a : StepIn) : ℕ :=
   (eStepIn a).length + Tblk a.prob + (eSol (block a.prob.desc a.prob.steps a.prob.win)).length +
-    Ttr (a.radius, (block a.prob.desc a.prob.steps a.prob.win).1)
+    Ttr (a.radius, (block a.prob.desc a.prob.steps a.prob.win).win)
 
 /-- **A step**, within the cost of its block and of its trim. -/
 theorem stepCore_inO : ComputableInO stepCore eStepIn eSol Tstep Tstep := by
   -- the block, the radius and the emitted symbols
-  have hP := eStepIn_prob_inO
-  have hR := eStepIn_radius_inO
-  have hO := eStepIn_out_inO
-  have hB := block_inO.comp' hP
-  have hq := hR.prod (hO.prod hB)
+  have hq := eStepIn_radius_inO.prod (eStepIn_out_inO.prod (block_inO.comp' eStepIn_prob_inO))
   -- trimming and appending
   have hr' := fst encUnary (encProd (encList encUnary) eSol)
-  have ho' := (snd encUnary (encProd (encList encUnary) eSol)).fst'
-  have hw' := (snd encUnary (encProd (encList encUnary) eSol)).snd'.fst'
-  have he' := (snd encUnary (encProd (encList encUnary) eSol)).snd'.snd'
-  have htr := trim_inO.comp' (hr'.prod hw')
-  have hap := listAppend' ho' he'
-  have h := (htr.prod hap).comp' hq
+  have hsnd := snd encUnary (encProd (encList encUnary) eSol)
+  have htr := trim_inO.comp' (hr'.prod (eSol_win_inO.comp_linear hsnd.snd'))
+  have hap := listAppend' hsnd.fst' (eSol_out_inO.comp_linear hsnd.snd')
+  have h := (eSol_mk_inO htr hap).comp' hq
   refine (h.of_enc_eq (g := stepCore) fun a => rfl).weaken ?_ ?_ <;>
   · refine ⟨12, fun a => ?_⟩
     have hL : (encUnary a.radius).length + (encList encUnary a.out).length ≤
-        (eStepIn a).length := by
-      simp only [eStepIn_apply, length_encProd]; omega
+        (eStepIn a).length := by enc_len [eStepIn_apply]
     have hz : (encProd encUnary (encProd (encList encUnary) eSol)
         (a.radius, a.out, block a.prob.desc a.prob.steps a.prob.win)).length ≤
           2 * (eStepIn a).length + 2 +
             (eSol (block a.prob.desc a.prob.steps a.prob.win)).length := by
-      have hL' := hL
-      simp only [eStepIn_apply, length_encProd] at hL' ⊢
-      omega
-    simp only [Prob.desc, Prob.steps, Prob.win] at hz
-    simp only [Tstep, Prob.desc, Prob.steps, Prob.win]
+      enc_len [eStepIn_apply] at hL ⊢
+    simp only [Tstep, Function.comp_apply]
     omega
 
 /-! ### The initial windows -/
@@ -229,7 +212,7 @@ theorem initWin_inO (d : Desc) : ComputableInO (fun x : List ℕ => initWin d x)
   have hc := const (encIn := encList encUnary) (encMid := encBits) [true]
   have ht := lengthNat.comp_linear (bitsAppend' hc hw)
   have hi := hd.prod (hx.prod ht)
-  have hp := prob_w.comp_linear (initProb_inO.comp' hi)
+  have hp := eProb_win_inO.comp_linear (initProb_inO.comp' hi)
   have hlen (x : List ℕ) : ([true] ++ encList encUnary x).length =
       (encList encUnary x).length + 1 := by
     simp only [List.length_append, List.length_singleton]; omega
@@ -244,8 +227,7 @@ theorem initWin_inO (d : Desc) : ComputableInO (fun x : List ℕ => initWin d x)
     rw [hlen]
     simp only [Tini]
     have h₁ : (encList encUnary x).length ≤
-        (eIn (d, x, (encList encUnary x).length + 1)).length := by
-      simp only [length_encProd]; omega
+        (eIn (d, x, (encList encUnary x).length + 1)).length := by enc_len
     rw [show (encList encUnary x).length + 1 + 1 = (encList encUnary x).length + 2 from rfl]
     omega
 

@@ -305,39 +305,36 @@ theorem minApprox_eq_ediv {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy : IsSi
   · rw [min_eq_left ((cmpPrefix_nonpos_iff hx hy (t + 4)).mp h)]
   · rw [min_eq_right (not_le.mp (mt (cmpPrefix_nonpos_iff hx hy (t + 4)).mpr h)).le]
 
-theorem maxApprox_isScaledApprox {x y : ℕ → ℤ}
-    (hx : IsSignedStream x) (hy : IsSignedStream y) :
-    IsScaledApprox (max (streamVal x) (streamVal y)) (maxApprox x y) := by
+private theorem binOpApprox_isScaledApprox {opZ : ℤ → ℤ → ℤ} {opR : ℝ → ℝ → ℝ}
+    {approx : ℕ → ℤ} {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy : IsSignedStream y)
+    (hcast : ∀ a b : ℤ, ((opZ a b : ℤ) : ℝ) = opR a b)
+    (hdiv : ∀ {c : ℝ}, 0 ≤ c → ∀ a b : ℝ, opR (a / c) (b / c) = opR a b / c)
+    (hlip : ∀ a b c d : ℝ, |opR a b - opR c d| ≤ max |a - c| |b - d|)
+    (heq : ∀ t, approx t = opZ (intPrefix x (t + 4)) (intPrefix y (t + 4)) / 16) :
+    IsScaledApprox (opR (streamVal x) (streamVal y)) approx := by
   intro t
-  rw [maxApprox_eq_ediv hx hy t]
-  have hx_err := abs_streamVal_sub_streamPrefix_le hx (t + 4)
-  have hy_err := abs_streamVal_sub_streamPrefix_le hy (t + 4)
-  rw [abs_sub_comm] at hx_err hy_err
+  rw [heq t]
+  have hx_err := (abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le hx (t + 4))
+  have hy_err := (abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le hy (t + 4))
   refine abs_ediv_sub_lt_two_of_scaled _ (by decide : 0 < 16)
-    (P := max (streamPrefix x (t + 4)) (streamPrefix y (t + 4))) ?_
-    (abs_two_pow_mul_sub_le_of_prefix ((abs_max_sub_max_le_max _ _ _ _).trans
-      (max_le hx_err hy_err)))
-  rw [Int.cast_max, streamPrefix_eq_intPrefix_div, streamPrefix_eq_intPrefix_div,
-    max_div_div_right (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (t + 4))]
+    (P := opR (streamPrefix x (t + 4)) (streamPrefix y (t + 4))) ?_
+    (abs_two_pow_mul_sub_le_of_prefix ((hlip _ _ _ _).trans (max_le hx_err hy_err)))
+  rw [hcast, streamPrefix_eq_intPrefix_div, streamPrefix_eq_intPrefix_div,
+    hdiv (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (t + 4))]
   push_cast
   exact div_sixteen_eq _ t
 
+theorem maxApprox_isScaledApprox {x y : ℕ → ℤ}
+    (hx : IsSignedStream x) (hy : IsSignedStream y) :
+    IsScaledApprox (max (streamVal x) (streamVal y)) (maxApprox x y) :=
+  binOpApprox_isScaledApprox hx hy (fun _ _ => Int.cast_max) (fun h => max_div_div_right h)
+    abs_max_sub_max_le_max (maxApprox_eq_ediv hx hy)
+
 theorem minApprox_isScaledApprox {x y : ℕ → ℤ}
     (hx : IsSignedStream x) (hy : IsSignedStream y) :
-    IsScaledApprox (min (streamVal x) (streamVal y)) (minApprox x y) := by
-  intro t
-  rw [minApprox_eq_ediv hx hy t]
-  have hx_err := abs_streamVal_sub_streamPrefix_le hx (t + 4)
-  have hy_err := abs_streamVal_sub_streamPrefix_le hy (t + 4)
-  rw [abs_sub_comm] at hx_err hy_err
-  refine abs_ediv_sub_lt_two_of_scaled _ (by decide : 0 < 16)
-    (P := min (streamPrefix x (t + 4)) (streamPrefix y (t + 4))) ?_
-    (abs_two_pow_mul_sub_le_of_prefix ((abs_min_sub_min_le_max _ _ _ _).trans
-      (max_le hx_err hy_err)))
-  rw [Int.cast_min, streamPrefix_eq_intPrefix_div, streamPrefix_eq_intPrefix_div,
-    min_div_div_right (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (t + 4))]
-  push_cast
-  exact div_sixteen_eq _ t
+    IsScaledApprox (min (streamVal x) (streamVal y)) (minApprox x y) :=
+  binOpApprox_isScaledApprox hx hy (fun _ _ => Int.cast_min) (fun h => min_div_div_right h)
+    abs_min_sub_min_le_max (minApprox_eq_ediv hx hy)
 
 theorem abs_shiftClipVal_le_one (v : ℤ) (z : ℝ) : |shiftClipVal v z| ≤ 1 := by
   unfold shiftClipVal

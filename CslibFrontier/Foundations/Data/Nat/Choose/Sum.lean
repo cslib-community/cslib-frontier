@@ -22,11 +22,15 @@ counts the subsets of at most `d` of `n` points, as in Sauer's lemma and in low-
 dimension counts. `Cslib.sum_choose_le_exp_one_mul_div_pow` gives the sharper `(e n / d) ^ d`.
 Weighting by `a ^ ℓ` bounds the volume of a Hamming ball of radius `r`:
 `(∑_{j ≤ r} C(ℓ, j)) * a ^ ℓ ≤ a ^ r * (a + 1) ^ ℓ` (`Cslib.sum_range_choose_mul_pow_le`).
+Below a third of `n`, the last term of the partial sum is at least half of it
+(`Cslib.sum_range_choose_le_two_mul_choose`).
 
 ## Main results
 
 * `Cslib.sum_range_pow_le_add_one_pow`: `∑_{i ≤ d} n ^ i ≤ (n + 1) ^ d`.
 * `Cslib.sum_range_choose_le_add_one_pow`: `∑_{i ≤ d} (n choose i) ≤ (n + 1) ^ d`.
+* `Cslib.sum_range_choose_le_two_mul_choose`: `∑_{i ≤ d} (n choose i) ≤ 2 (n choose d)` for
+  `3 d ≤ n`.
 * `Cslib.sum_range_choose_mul_pow_le`: `(∑_{j ≤ r} C(ℓ, j)) * a ^ ℓ ≤ a ^ r * (a + 1) ^ ℓ`.
 -/
 
@@ -52,6 +56,22 @@ theorem sum_range_pow_le_add_one_pow (n d : ℕ) :
 theorem sum_range_choose_le_add_one_pow (n d : ℕ) :
     ∑ i ∈ range (d + 1), n.choose i ≤ (n + 1) ^ d :=
   (sum_le_sum fun i _ => Nat.choose_le_pow n i).trans (sum_range_pow_le_add_one_pow n d)
+
+/-- For `3 d ≤ n` the partial sum of binomial coefficients up to `d` is at most twice the last
+one: each term is at least twice the one before it. -/
+theorem sum_range_choose_le_two_mul_choose {n d : ℕ} (h : 3 * d ≤ n) :
+    ∑ i ∈ range (d + 1), n.choose i ≤ 2 * n.choose d := by
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    have hstep : 2 * n.choose d ≤ n.choose (d + 1) := by
+      refine Nat.le_of_mul_le_mul_right ?_ (Nat.succ_pos d)
+      rw [Nat.choose_succ_right_eq]
+      calc 2 * n.choose d * (d + 1) = n.choose d * (2 * (d + 1)) := by ring
+        _ ≤ n.choose d * (n - d) := Nat.mul_le_mul_left _ (by omega)
+    rw [sum_range_succ]
+    have := ih (by omega)
+    omega
 
 /-- A binomial estimate for the volume of a Hamming ball:
 `(∑_{j ≤ r} C(ℓ, j)) * a ^ ℓ ≤ a ^ r * (a + 1) ^ ℓ` for `1 ≤ a`, obtained from the

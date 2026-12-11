@@ -11,7 +11,7 @@ public import CslibFrontier.Probability.SmallBias
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Pointwise bounds from parity biases
@@ -142,8 +142,7 @@ private theorem inv_two_mul_nat_props (n : ℕ) :
     (1 / (2 * (n : ℝ)) ≤ 1) ∧ (n : ℝ) * (1 / (2 * (n : ℝ))) ≤ 1 / 2 := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · norm_num
-  · have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
-    refine ⟨(div_le_one (by positivity)).mpr (by linarith), le_of_eq (by field_simp)⟩
+  · refine ⟨(div_le_one (by positivity)).mpr (by cast_linarith [hn]), le_of_eq (by field_simp)⟩
 
 /-- Geometrically decaying parity biases imply multiplicative, pointwise closeness to uniform.
 The decay parameter `q` is explicit so the result also applies to restricted coordinate sets. -/

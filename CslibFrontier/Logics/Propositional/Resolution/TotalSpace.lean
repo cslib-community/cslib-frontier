@@ -12,8 +12,8 @@ public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -256,33 +256,6 @@ section LTSProperties
 
 variable {V : Type*} [DecidableEq V] {φ : CNF V} {s t m : ℕ}
 
-private theorem derives_of_configStep_mTr {P : Finset (Clause V) → Prop}
-    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
-      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M')
-    (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c := by
-  induction h with
-  | refl => exact hM
-  | stepL hstep _ ih =>
-    refine ih fun c hc => ?_
-    cases hstep.1 with
-    | download hc' => exact (Finset.mem_insert.1 hc).elim (· ▸ .mem hc') (hM c)
-    | infer v h₁ h₂ hv₁ hv₂ =>
-      exact (Finset.mem_insert.1 hc).elim
-        (· ▸ .resolvent v (hM _ h₁) (hM _ h₂) hv₁ hv₂) (hM c)
-    | erase _ => exact hM c (Finset.mem_of_mem_erase hc)
-
-/-- A generic transport along `P ≤ Q` on `ConfigStep`-based LTSs. -/
-private theorem mTr_mono_of_imp {P Q : Finset (Clause V) → Prop} (hPQ : ∀ A, P A → Q A)
-    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
-      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M') :
-    ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ Q B } :
-      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M' := by
-  induction h with
-  | refl => exact .refl
-  | stepL hstep _ ih => exact .stepL ⟨hstep.1, hPQ _ hstep.2⟩ ih
-
 /-- **Soundness** of bounded-variable-space refutations. -/
 theorem RefutableInVarSpace.not_satisfiable (h : φ.RefutableInVarSpace s) : ¬ φ.Satisfiable :=
   let ⟨_, _, hM, hnil⟩ := h
@@ -304,44 +277,45 @@ theorem RefutableInWideSpace.not_satisfiable (h : φ.RefutableInWideSpace m s) :
 theorem RefutableInVarSpace.mono (h : φ.RefutableInVarSpace s) (hst : s ≤ t) :
     φ.RefutableInVarSpace t :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _ hle => hle.trans hst) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _ hle => hle.trans hst) hM, hnil⟩
 
 /-- Monotonicity of total-space refutability. -/
 theorem RefutableInTotalSpace.mono (h : φ.RefutableInTotalSpace s) (hst : s ≤ t) :
     φ.RefutableInTotalSpace t :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _ hle => hle.trans hst) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _ hle => hle.trans hst) hM, hnil⟩
 
 /-- Monotonicity of wide-clause refutability in the wide-clause count. -/
 theorem RefutableInWideSpace.mono (h : φ.RefutableInWideSpace m s) (hst : s ≤ t) :
     φ.RefutableInWideSpace m t :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _ hle => hle.trans hst) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _ hle => hle.trans hst) hM, hnil⟩
 
 /-- Every total-space-`s` refutation is a variable-space-`s` refutation. -/
 theorem RefutableInTotalSpace.refutableInVarSpace (h : φ.RefutableInTotalSpace s) :
     φ.RefutableInVarSpace s :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun A hle => (varSpace_le_totalSpace A).trans hle) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun A hle => (varSpace_le_totalSpace A).trans hle) hM, hnil⟩
 
 /-- Every total-space-`s` refutation is a clause-space-`(s + 1)` refutation. -/
 theorem RefutableInTotalSpace.refutableInSpace (h : φ.RefutableInTotalSpace s) :
     φ.RefutableInSpace (s + 1) :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun A hle => (card_le_totalSpace_add_one A).trans (by omega)) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun A hle => (card_le_totalSpace_add_one A).trans (by omega)) hM,
+    hnil⟩
 
 /-- Every clause-space-`s` refutation is a wide-clause-`s` refutation for every width cutoff `m`. -/
 theorem RefutableInSpace.refutableInWideSpace (h : φ.RefutableInSpace s) (m : ℕ) :
     φ.RefutableInWideSpace m s :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _A hle => (Finset.card_filter_le _ _).trans hle) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _A hle => (Finset.card_filter_le _ _).trans hle) hM, hnil⟩
 
 /-- **Markov counting for total space**: a total-space-`t` refutation holds at most `t / (m + 1)`
 clauses of width strictly greater than `m`. -/
 theorem RefutableInTotalSpace.refutableInWideSpace (h : φ.RefutableInTotalSpace t) (m : ℕ) :
     φ.RefutableInWideSpace m (t / (m + 1)) := by
   obtain ⟨ms, M, hM, hnil⟩ := h
-  refine ⟨ms, M, mTr_mono_of_imp (fun A hA => ?_) hM, hnil⟩
+  refine ⟨ms, M, configStep_mTr_mono (fun A hA => ?_) hM, hnil⟩
   have hmul : (m + 1) * #{c ∈ A | m < c.width} ≤ totalSpace A := by
     calc (m + 1) * #{c ∈ A | m < c.width}
         = ∑ _ ∈ {c ∈ A | m < c.width}, (m + 1) := by simp [mul_comm]
@@ -358,14 +332,14 @@ private theorem exists_totalConfigLTS_mTr_toFinset {ls : List (Clause V)} (h : �
   | nil => exact ⟨[], .refl⟩
   | @mem ls' c _ hc ih =>
     obtain ⟨ms, hms⟩ := ih
-    have hmono := mTr_mono_of_imp (Q := fun A => totalSpace A ≤ totalSpace (c :: ls').toFinset)
+    have hmono := configStep_mTr_mono (Q := fun A => totalSpace A ≤ totalSpace (c :: ls').toFinset)
       (fun _ hA => hA.trans (totalSpace_mono (by
         rw [List.toFinset_cons]; exact Finset.subset_insert _ _))) hms
     exact ⟨ms ++ [.download c], hmono.stepR _
       ⟨List.toFinset_cons (a := c) ▸ ConfigStep.download hc, le_rfl⟩⟩
   | @resolvent ls' c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
     obtain ⟨ms, hms⟩ := ih
-    have hmono := mTr_mono_of_imp
+    have hmono := configStep_mTr_mono
       (Q := fun A => totalSpace A ≤ totalSpace (c₁.resolvent c₂ v :: ls').toFinset)
       (fun _ hA => hA.trans (totalSpace_mono (by
         rw [List.toFinset_cons]; exact Finset.subset_insert _ _))) hms
@@ -385,7 +359,7 @@ theorem IsProof.refutableInTotalSpace {ls : List (Clause V)} (h : φ.IsProof ls)
       _ = ls.toFinset.card * w := by simp
       _ ≤ ls.length * w := Nat.mul_le_mul_right _ (List.toFinset_card_le _)
       _ = w * ls.length := Nat.mul_comm _ _
-  exact ⟨ms, ls.toFinset, mTr_mono_of_imp (fun _ hA => hA.trans hle) hms,
+  exact ⟨ms, ls.toFinset, configStep_mTr_mono (fun _ hA => hA.trans hle) hms,
     List.mem_toFinset.2 hnil⟩
 
 /-- **Resolution refutes exactly the unsatisfiable formulas**, in some total space. -/
@@ -439,11 +413,8 @@ theorem DuplicatorStrategy.add_one_le_of_refutableInVarSpace {p s : ℕ}
           simp only [configVars, Finset.biUnion_insert, Finset.mem_union, Finset.mem_sdiff]
           tauto
         have hdisj : #(configVars A) + #(clauseVars c \ configVars A) ≤ p := by
-          have hcard : #(configVars (insert c A)) =
-              #(configVars A) + #(clauseVars c \ configVars A) := by
-            rw [hexp, Finset.card_union_of_disjoint disjoint_sdiff_self_right]
           dsimp only [varSpace] at hvs
-          omega
+          finset_card
         obtain ⟨τ, hτ, hag⟩ := S.exists_extend_union hσ (clauseVars c \ configVars A) hdisj
         rw [← hexp] at hτ
         refine ⟨τ, hτ, fun d hd => ?_⟩
@@ -666,11 +637,8 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
   have hRnmem : R ∉ bigClauses (cs k.castSucc) m := fun hR => hRbig.2 (Finset.mem_filter.1 hR).1
   have hbig_card : (bigClauses (cs k.castSucc) m).card + 1 ≤ s := by
     rwa [hbig_ins, Finset.card_insert_of_notMem hRnmem] at hwide_succ
-  have hcard_d : d.card ≤ m + (bigClauses (cs k.castSucc) m).card := by
-    rw [hd_eq]
-    exact (Finset.card_union_le _ _).trans
-      (Nat.add_le_add ((card_clauseVars_le_width c₀).trans hc₀w) (hki ▸ hW))
-  have hd_budget : d.card ≤ m + (s - 1) := by omega
+  have hd_budget : d.card ≤ m + (s - 1) := by
+    finset_card [card_clauseVars_le_width c₀, hki ▸ hW]
   have finish_with_lit : ∀ {τ : V → Bool} {e : Finset V},
       S.Mem τ e → Extends σ d τ e → ∀ {l : Literal V}, l ∈ R → l.1 ∈ e → τ l.1 = l.2 →
         WideFwdInv S cs m c₀ σ₀ (k.val + 1) := by
@@ -682,8 +650,8 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
       S.restrict hτ (Finset.union_subset (hext.1.trans hext_τ.1) hW'_sub),
       ⟨Finset.subset_union_left, fun x hx => (hext_τ.2 x (hext.1 hx)).trans (hext.2 x hx)⟩,
       ?_, rfl, fun B hB => ?_⟩
-    · rw [← hks, hbig_ins, Finset.card_insert_of_notMem hRnmem]
-      exact (Finset.card_insert_le _ _).trans (by rw [hki]; exact Nat.add_le_add_right hW 1)
+    · rw [← hks]
+      finset_card [hki ▸ hW]
     · rw [← hks, hbig_ins, Finset.mem_insert] at hB
       rcases hB with rfl | hB
       · exact ⟨l, hlR, Finset.mem_union_right _ (Finset.mem_insert_self _ _), hτl⟩
@@ -853,11 +821,7 @@ private theorem wideSpace_step_down {φ : CNF V} {p m s T : ℕ}
       obtain hbad' | ⟨hiT, σ, d, W, hσ, hext, hW, hd_eq, hsatBig⟩ := hfwd (j - 1) le_rfl
       · exact hbad'
       have hd_lt : d.card < p := by
-        rw [hd_eq]
-        have h1 := (Finset.card_union_le (clauseVars c₀) W).trans
-          (Nat.add_le_add ((card_clauseVars_le_width c₀).trans hc₀w) hW)
-        have h2 := hwide ⟨j - 1, Nat.lt_succ_of_le hiT⟩
-        omega
+        finset_card [card_clauseVars_le_width c₀, hwide ⟨j - 1, Nat.lt_succ_of_le hiT⟩]
       obtain ⟨τ, hag, hτ⟩ := S.extend hσ hd_lt pv
       have hext_τ : Extends σ₀ (clauseVars c₀) τ (insert pv d) :=
         hext.trans ⟨Finset.subset_insert _ _, hag⟩
@@ -1081,19 +1045,20 @@ variable {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
 
 /-- **Variable-space lower bound for Tseitin formulas on multigraphs**. -/
 theorem minBalancedCut_le_of_refutableInVarSpace (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
+    (hV : 2 ≤ Fintype.card V) {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
     (h : (CNF.tseitinFormula ends χ).RefutableInVarSpace s) :
-    Multigraph.minBalancedCut ends ≤ max (s - 1) k :=
-  minBalancedCut_le_of_refutableInWidth hG <| h.refutableInWidth fun _ hc =>
+    Multigraph.minBalancedCut ends ≤ ↑(max (s - 1) k) :=
+  minBalancedCut_le_of_refutableInWidth hG hV <| h.refutableInWidth fun _ hc =>
     (List.toFinset_card_le _).trans (CNF.length_le_of_mem_tseitinFormula hk hc)
 
-/-- **Total-space lower bound for Tseitin formulas on multigraphs**: on a connected multigraph
-with max non-loop vertex incidence `k`, `minBalancedCut ends ≤ 2 * k + Nat.sqrt (8 * t)`. -/
+/-- **Total-space lower bound for Tseitin formulas on multigraphs**: on a connected multigraph with
+at least two vertices and max non-loop vertex incidence `k`,
+`minBalancedCut ends ≤ 2 * k + Nat.sqrt (8 * t)`. -/
 theorem minBalancedCut_le_of_refutableInTotalSpace (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {k t : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
+    (hV : 2 ≤ Fintype.card V) {k t : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
     (h : (CNF.tseitinFormula ends χ).RefutableInTotalSpace t) :
-    Multigraph.minBalancedCut ends ≤ 2 * k + Nat.sqrt (8 * t) :=
-  minBalancedCut_le_of_refutableInWidth hG <| h.refutableInWidth fun _ hc =>
+    Multigraph.minBalancedCut ends ≤ ↑(2 * k + Nat.sqrt (8 * t)) :=
+  minBalancedCut_le_of_refutableInWidth hG hV <| h.refutableInWidth fun _ hc =>
     (List.toFinset_card_le _).trans (CNF.length_le_of_mem_tseitinFormula hk hc)
 
 end Multigraph
@@ -1115,10 +1080,11 @@ theorem exists_forall_refutableInVarSpace_le :
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun s hs => ?_⟩
-  have he' : n ≤ 18000 * Multigraph.minBalancedCut ends := by
-    exact_mod_cast (show (n : ℝ) ≤ 18000 * Multigraph.minBalancedCut ends by linarith)
-  have hcut := Tseitin.minBalancedCut_le_of_refutableInVarSpace hG hdeg hs
-  have hpos : 244 ≤ Multigraph.minBalancedCut ends := by omega
+  have hV : 2 ≤ Fintype.card (Fin n) := by simpa using (by omega : 2 ≤ n)
+  have hcut := Tseitin.minBalancedCut_le_of_refutableInVarSpace hG hV hdeg hs
+  have hle : n ≤ 18000 * max (s - 1) 120 := by
+    have := he.trans (mul_le_mul_right hcut 18000)
+    exact_mod_cast this
   omega
 
 /-- **Expander Tseitin formulas need `Ω(n²)` total space** [Bonacina][Bonacina2016]
@@ -1134,19 +1100,23 @@ theorem exists_forall_refutableInTotalSpace_le :
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun t ht => ?_⟩
-  have he' : n ≤ 18000 * Multigraph.minBalancedCut ends := by
-    exact_mod_cast (show (n : ℝ) ≤ 18000 * Multigraph.minBalancedCut ends by linarith)
-  have hm_ge : 480 ≤ Multigraph.minBalancedCut ends := by omega
-  have hnow : ¬ (tseitinFormula ends χ).RefutableInWidth (Multigraph.minBalancedCut ends - 1) := by
+  have hV : 2 ≤ Fintype.card (Fin n) := by simpa using (by omega : 2 ≤ n)
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
+  have he' : n ≤ 18000 * #(Multigraph.edgeCut ends S) := by
+    rw [← hS] at he
+    exact_mod_cast he
+  have hm_ge : 480 ≤ #(Multigraph.edgeCut ends S) := by omega
+  have hnow : ¬ (tseitinFormula ends χ).RefutableInWidth (#(Multigraph.edgeCut ends S) - 1) := by
     intro hw'
-    have hmc := Tseitin.minBalancedCut_le_of_refutableInWidth hG hw'
+    have hmc : #(Multigraph.edgeCut ends S) ≤ #(Multigraph.edgeCut ends S) - 1 :=
+      ENat.natCast_le_natCast.mp
+        (hS.trans_le (Tseitin.minBalancedCut_le_of_refutableInWidth hG hV hw'))
     omega
   have htsq := ht.sq_le_eight_mul_of_not_refutableInWidth hw (by omega) hnow
-  have hmc_eq : Multigraph.minBalancedCut ends - 1 + 1 = Multigraph.minBalancedCut ends := by
-    omega
+  have hmc_eq : #(Multigraph.edgeCut ends S) - 1 + 1 = #(Multigraph.edgeCut ends S) := by omega
   rw [hmc_eq] at htsq
-  calc n ^ 2 ≤ (18000 * Multigraph.minBalancedCut ends) ^ 2 := Nat.pow_le_pow_left he' 2
-    _ = 18000 ^ 2 * (Multigraph.minBalancedCut ends) ^ 2 := by ring
+  calc n ^ 2 ≤ (18000 * #(Multigraph.edgeCut ends S)) ^ 2 := Nat.pow_le_pow_left he' 2
+    _ = 18000 ^ 2 * (#(Multigraph.edgeCut ends S)) ^ 2 := by ring
     _ ≤ 18000 ^ 2 * (8 * t) := Nat.mul_le_mul_left _ htsq
     _ = 2592000000 * t := by ring
 

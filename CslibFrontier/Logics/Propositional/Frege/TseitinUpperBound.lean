@@ -93,10 +93,12 @@ section Schemas
 
 variable {V : Type*}
 
-private def xor (φ ψ : Formula V) : Formula V :=
+/-- Propositional exclusive-or connective `(φ → ¬ψ) ∧ (¬φ → ψ)`. -/
+@[expose] def xor (φ ψ : Formula V) : Formula V :=
   .and (imp φ (Proposition.neg ψ)) (imp (Proposition.neg φ) ψ)
 
-private def boolConst (b : Bool) : Formula V :=
+/-- Propositional Boolean constant (`⊤` for `true`, `⊥` for `false`). -/
+@[expose] def boolConst (b : Bool) : Formula V :=
   if b then ⊤ else ⊥
 
 private theorem eval_xor (σ : V → Bool) (φ ψ : Formula V) :
@@ -109,7 +111,8 @@ private theorem eval_boolConst (σ : V → Bool) (b : Bool) :
     (boolConst b : Formula V).eval σ = b := by
   cases b <;> rfl
 
-private theorem size_xor (φ ψ : Formula V) :
+/-- Formula size of `xor φ ψ`. -/
+theorem size_xor (φ ψ : Formula V) :
     (xor φ ψ).size = 2 * φ.size + 2 * ψ.size + 7 := by
   simp only [xor, Proposition.neg, Bot.bot, Proposition.size]
   omega
@@ -118,7 +121,8 @@ private theorem size_boolConst (b : Bool) :
     (boolConst b : Formula V).size = if b then 3 else 1 := by
   cases b <;> rfl
 
-private theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := by
+/-- Upper bound on the formula size of `boolConst b`. -/
+theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := by
   rw [size_boolConst]
   cases b <;> decide
 
@@ -141,7 +145,7 @@ private theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
 
 /-- Instantiate any 4-variable propositional tautology of symbol size `≤ 210` via quantitative
 Kalmár completeness (`derivableInSizeAndWidth_of_valid`). -/
-private theorem tpl_valid {V : Type*} {Γ : List (Formula V)}
+theorem tpl_valid {V : Type*} {Γ : List (Formula V)}
     (T : Formula (Fin 4)) (hsz : T.size ≤ 210)
     (hT : ∀ a b c d : Bool, T.eval ![a, b, c, d] = true)
     (A B D F : Formula V) {M : ℕ}
@@ -290,7 +294,9 @@ private theorem tpl_xorConst {V : Type*} {Γ : List (Formula V)} (b₁ b₂ : Bo
   have h := tpl_valid (Γ := Γ) (tXorConst b₁ b₂) hsz hT A B A A hA hB hA hA
   cases b₁ <;> cases b₂ <;> exact h
 
-private theorem tpl_stepConst {V : Type*} {Γ : List (Formula V)} (b₁ b₂ : Bool)
+/-- Frege schema combining `A ↔ boolConst b₁`, `B ↔ boolConst b₂`, and `(xor A B) ↔ D` into
+`D ↔ boolConst (b₁ ^^ b₂)`. -/
+theorem tpl_stepConst {V : Type*} {Γ : List (Formula V)} (b₁ b₂ : Bool)
     (A B D : Formula V) {M : ℕ} (hA : A.size ≤ M) (hB : B.size ≤ M) (hD : D.size ≤ M) :
     DerivableInSizeAndWidth Γ
       (imp (Formula.iff A (boolConst b₁))
@@ -309,7 +315,8 @@ private theorem tpl_stepConst {V : Type*} {Γ : List (Formula V)} (b₁ b₂ : B
   have h := tpl_valid (Γ := Γ) (tStepConst b₁ b₂) hsz hT A B D A hA hB hD hA
   cases b₁ <;> cases b₂ <;> exact h
 
-private theorem tpl_contra {V : Type*} {Γ : List (Formula V)} (A : Formula V) {M : ℕ}
+/-- Frege schema deriving `⊥` from `A ↔ ⊤` and `A ↔ ⊥`. -/
+theorem tpl_contra {V : Type*} {Γ : List (Formula V)} (A : Formula V) {M : ℕ}
     (hA : A.size ≤ M) :
     DerivableInSizeAndWidth Γ (imp (Formula.iff A ⊤) (imp (Formula.iff A ⊥) ⊥))
       35000000 (700000 * (M + 1)) :=
@@ -331,7 +338,7 @@ variable {E : Type*}
 
 /-- Balanced binary XOR tree over a fixed edge list `es`, keeping `var e` where `p e = true` and
 `⊥` where `p e = false`. -/
-private def maskedXor (p : E → Bool) (es : List E) : Formula E :=
+def maskedXor (p : E → Bool) (es : List E) : Formula E :=
   match es with
   | [] => ⊥
   | [e] => if p e then var e else ⊥
@@ -344,6 +351,22 @@ decreasing_by
   all_goals
     simp only [List.length_take, List.length_drop, List.length_cons]
     omega
+
+theorem maskedXor_nil (p : E → Bool) : maskedXor p [] = ⊥ := by
+  unfold maskedXor
+  rfl
+
+theorem maskedXor_singleton (p : E → Bool) (e : E) :
+    maskedXor p [e] = if p e then var e else ⊥ := by
+  unfold maskedXor
+  rfl
+
+theorem maskedXor_cons_cons (p : E → Bool) (a b : E) (rest : List E) :
+    let l := a :: b :: rest
+    maskedXor p l = xor (maskedXor p (l.take (l.length / 2)))
+      (maskedXor p (l.drop (l.length / 2))) := by
+  intro l
+  conv_lhs => unfold maskedXor
 
 private theorem size_maskedXor_singleton (p : E → Bool) (e : E) :
     (maskedXor p [e]).size = 1 := by
@@ -378,7 +401,7 @@ private theorem two_mul_cube_split_le {n : ℕ} (hn : 4 ≤ n) :
         4 * m ^ 3 + 42 * m ^ 2 + 150 * m + 183 := by ring
     omega
 
-private theorem size_maskedXor_le (p : E → Bool) (es : List E) :
+theorem size_maskedXor_le (p : E → Bool) (es : List E) :
     (maskedXor p es).size ≤ 10 * (es.length + 1) ^ 3 := by
   fun_induction maskedXor p es with
   | case1 => simp [Proposition.size]
@@ -410,13 +433,15 @@ private theorem size_maskedXor_le (p : E → Bool) (es : List E) :
         omega
 
 /-- Number of nodes in a full binary tree with `n` leaves (with `1` for the empty leaf). -/
-private def treeNodes (n : ℕ) : ℕ := if n = 0 then 1 else 2 * n - 1
+@[expose] def treeNodes (n : ℕ) : ℕ := if n = 0 then 1 else 2 * n - 1
 
-private theorem treeNodes_le (n : ℕ) : treeNodes n ≤ 2 * n + 1 := by
+theorem treeNodes_le (n : ℕ) : treeNodes n ≤ 2 * n + 1 := by
   unfold treeNodes
   split_ifs <;> omega
 
-private theorem treeNodes_split {L R n : ℕ} (hL : 1 ≤ L) (hR : 1 ≤ R) (hsum : L + R = n) :
+/-- Node-count recurrence for splitting a full binary tree with `n = L + R` leaves
+(`1 ≤ L`, `1 ≤ R`). -/
+theorem treeNodes_split {L R n : ℕ} (hL : 1 ≤ L) (hR : 1 ≤ R) (hsum : L + R = n) :
     treeNodes L + treeNodes R + 1 = treeNodes n := by
   unfold treeNodes
   rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
@@ -488,7 +513,7 @@ private theorem maskedXor_xor_combine {Γ : List (Formula E)} {l L R : List E}
 
 /-- Pointwise XOR of two `maskedXor` trees over `es` reduces to the XOR-masked tree in `O(|es|)`
 Frege lines of width `O(|es| ^ 3)`. -/
-private theorem maskedXor_xor_iff {Γ : List (Formula E)} (p₁ p₂ : E → Bool) (es : List E) :
+theorem maskedXor_xor_iff {Γ : List (Formula E)} (p₁ p₂ : E → Bool) (es : List E) :
     DerivableInSizeAndWidth Γ
       (Formula.iff (xor (maskedXor p₁ es) (maskedXor p₂ es))
         (maskedXor (fun e => p₁ e ^^ p₂ e) es))
@@ -586,7 +611,7 @@ private theorem eval_maskedXor_in_ctx [DecidableEq E] {Γ Δ : List (Formula E)}
     exact hres.mono (by rw [← htn]; omega) (max_le (max_le (by omega) (by omega)) (by omega))
 
 /-- The all-false `maskedXor` tree over a nodup edge list is provably equivalent to `⊥`. -/
-private theorem maskedXor_false_iff_bot {Γ : List (Formula E)} (es : List E)
+theorem maskedXor_false_iff_bot {Γ : List (Formula E)} (es : List E)
     (hnd : es.Nodup) :
     DerivableInSizeAndWidth Γ (Formula.iff (maskedXor (fun _ => false) es) ⊥)
       (36000000 * treeNodes es.length) (7000000 * (es.length + 1) ^ 3 + 1000000) := by

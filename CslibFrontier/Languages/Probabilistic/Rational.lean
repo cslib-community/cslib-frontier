@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.Field.Rat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.UniformNat
 
 /-!
@@ -74,11 +75,9 @@ theorem coe_evalRat_eq_toReal_eval [DecidableEq α] (M : ProbComp α) (a : α) :
   | liftBind n cont ih =>
     change ((((n + 1 : ℚ))⁻¹ * ∑ k : Fin (n + 1), evalRat (cont k) a : ℚ) : ℝ) =
       (eval (unifFin n >>= cont) a).toReal
-    rw [eval_bind, eval_unifFin, PMF.bind_apply_toReal]
+    rw [eval_bind, eval_unifFin, PMF.uniformOfFintype_bind_apply_toReal, Fintype.card_fin]
     push_cast
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, Nat.cast_add,
-      Nat.cast_one, ENNReal.toReal_add (ENNReal.natCast_ne_top n) ENNReal.one_ne_top,
-      ENNReal.toReal_natCast, ENNReal.toReal_one, Finset.mul_sum, ih]
+    simp only [inv_mul_eq_div, ih]
 
 private theorem evalRat_eq_of_cast_eq [DecidableEq α] {M : ProbComp α} {a : α} {q : ℚ}
     (h : (eval M a).toReal = q) : evalRat M a = q :=

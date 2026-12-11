@@ -27,18 +27,25 @@ namespace Cslib.Tactic.BindChain
 
 open Lean Meta Elab Tactic
 
-/-- Head-beta-reduce and substitute top-level `let` bindings (and local `let` `fvar`s of
-`PMF` type) at the root of `e` (definitionally equal by `beta`/`zeta`/`zetaDelta`). -/
+/-- Head-beta-reduce and substitute top-level `let` bindings, local `let` `fvar`s of `PMF` type,
+and single-branch structure matchers (e.g. `fun ⟨a, b⟩ => ...`) at the root of `e` (definitionally
+equal by `beta`/`zeta`/`zetaDelta`/structure eta). -/
 partial def stripSpineLetsM (e : Expr) : MetaM Expr := do
-  match e.cleanupAnnotations.headBeta with
+  let e' := e.cleanupAnnotations.headBeta
+  match e' with
   | .letE _ _ val body _ => stripSpineLetsM (body.instantiate1 val)
   | .fvar fvarId =>
     let decl ← fvarId.getDecl
     if let some val := decl.value? then
       if (← whnfR decl.type).isAppOf ``PMF then
         return ← stripSpineLetsM val
-    return e.cleanupAnnotations.headBeta
-  | e' => return e'
+    return e'
+  | _ =>
+    if let some app ← matchMatcherApp? e' then
+      if app.alts.size == 1 && app.discrs.size == 1 then
+        if let .reduced eRed ← reduceMatcher? e' then
+          return ← stripSpineLetsM eRed
+    return e'
 
 /-- Cast a proof `h : a' = b'` to `a = b` when `a ≡ a'` and `b ≡ b'` definitionally. -/
 def castEqProof (a b h : Expr) : MetaM Expr := do
@@ -54,14 +61,17 @@ def chainEqOpt (e₀ e₂ : Expr) (h₁? h₂? : Option Expr) : MetaM (Option Ex
 
 /-- Normalize only the outer head of a `PMF` expression into `PMF.bind`
 without unfolding named user definitions or traversing continuation bodies. Keep a source map
-intact with `preserveMap` so its enclosing bind can apply `PMF.bind_map` directly. -/
-partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr × Option Expr) := do
+intact with `preserveMap` so its enclosing bind can apply `PMF.bind_map` directly. When
+`dropConstBind` is true, also drop constant continuations (`PMF.bind_const`) and identity binds
+(`PMF.bind_pure`). -/
+partial def normalizeBindHead (e : Expr) (preserveMap := false) (dropConstBind := false) :
+    MetaM (Expr × Option Expr) := do
   let e0 ← stripSpineLetsM e
   if e0.isAppOfArity ``Bind.bind 6 then
     let args := e0.getAppArgs
     if args[0]!.cleanupAnnotations.isConstOf ``PMF then
       let eBind ← mkAppM ``PMF.bind #[args[4]!, args[5]!]
-      let (eFinal, h?) ← normalizeBindHead eBind preserveMap
+      let (eFinal, h?) ← normalizeBindHead eBind preserveMap dropConstBind
       let h? ← match h? with
         | some h => pure (some (← castEqProof e eFinal h))
         | none =>
@@ -77,7 +87,7 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr ×
     let args := e0.getAppArgs
     if args[0]!.cleanupAnnotations.isConstOf ``PMF then
       let mapped ← mkAppM ``PMF.map #[args[4]!, args[5]!]
-      let (result, h?) ← normalizeBindHead mapped preserveMap
+      let (result, h?) ← normalizeBindHead mapped preserveMap dropConstBind
       let h ← match h? with
         | some h => pure h
         | none => mkEqRefl result
@@ -89,7 +99,7 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr ×
     let cont ← withLocalDeclD name args[0]! fun x => do
       mkLambdaFVars #[x] (← mkAppM ``PMF.pure #[g.beta #[x]])
     let bound ← mkAppM ``PMF.bind #[args[3]!, cont]
-    let (result, h?) ← normalizeBindHead bound preserveMap
+    let (result, h?) ← normalizeBindHead bound preserveMap dropConstBind
     let h ← match h? with
       | some h => pure h
       | none => mkEqRefl result
@@ -112,7 +122,7 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr ×
         mkLambdaFVars #[x] evalKx
       let rhs ← mkAppM ``PMF.bind #[evalM, newLam]
       let hStep ← castEqProof e rhs hStep
-      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap
+      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
       return (eFinal, ← chainEqOpt e eFinal (some hStep) hRest?)
     let hEval? ← if prog0.isAppOfArity ``Functor.map 6 then do
         let args := prog0.getAppArgs
@@ -122,14 +132,14 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr ×
       else pure none
     if let some hEval := hEval? then
       let rhs := (← inferType hEval).getAppArgs[2]!
-      let (result, hRest?) ← normalizeBindHead rhs preserveMap
+      let (result, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
       return (result, ← chainEqOpt e result (some hEval) hRest?)
     return (e, none)
   if e0.isAppOfArity ``PMF.bind 4 then
     let args := e0.getAppArgs
     let p := args[2]!
     let f := args[3]!
-    let (p', hp?) ← normalizeBindHead p (preserveMap := true)
+    let (p', hp?) ← normalizeBindHead p (preserveMap := true) (dropConstBind := dropConstBind)
     let mut cur := e0
     let mut hCur? : Option Expr := none
     if let some hp := hp? then
@@ -156,7 +166,7 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr ×
       let rhs ← mkAppM ``PMF.bind #[q, newLam]
       let hAssoc ← castEqProof cur rhs hAssoc
       let hTot? ← chainEqOpt e rhs hCur? (some hAssoc)
-      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap
+      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
       return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
     if p0.isAppOfArity ``PMF.pure 2 then
       let a := p0.getAppArgs[1]!
@@ -164,7 +174,7 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr ×
       let rhs := (mkApp f a).headBeta
       let hPure ← castEqProof cur rhs hPure
       let hTot? ← chainEqOpt e rhs hCur? (some hPure)
-      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap
+      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
       return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
     if p0.isAppOfArity ``PMF.map 4 then
       let margs := p0.getAppArgs
@@ -185,8 +195,40 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) : MetaM (Expr ×
       let rhs ← mkAppM ``PMF.bind #[q, newLam]
       let hMap ← castEqProof cur rhs hMap
       let hTot? ← chainEqOpt e rhs hCur? (some hMap)
-      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap
+      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
       return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
+    if dropConstBind then
+      let f0 := f.cleanupAnnotations
+      if let .lam _ _ body _ := f0 then
+        if !body.hasLooseBVar 0 then
+          let hConst ← castEqProof cur body (← mkAppM ``PMF.bind_const #[p', body])
+          let hTot? ← chainEqOpt e body hCur? (some hConst)
+          let (eFinal, hRest?) ← normalizeBindHead body preserveMap dropConstBind
+          return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
+      let isPureId ←
+        if f0.isAppOfArity ``PMF.pure 1 ||
+            (f0.isAppOfArity ``Pure.pure 3 &&
+              f0.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF) then
+          pure true
+        else match f0 with
+          | .lam n dom body _ =>
+            withLocalDeclD n dom fun x => do
+              let b ← stripSpineLetsM (body.instantiate1 x)
+              let arg? :=
+                if b.isAppOfArity ``PMF.pure 2 then some (b.getAppArgs[1]!)
+                else if b.isAppOfArity ``Pure.pure 4 &&
+                    b.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF then
+                  some (b.getAppArgs[3]!)
+                else none
+              match arg? with
+              | some arg => withNewMCtxDepth <| withReducible <| isDefEq arg x
+              | none => pure false
+          | _ => pure false
+      if isPureId then
+        let hPure ← castEqProof cur p' (← mkAppM ``PMF.bind_pure #[p'])
+        let hTot? ← chainEqOpt e p' hCur? (some hPure)
+        let (eFinal, hRest?) ← normalizeBindHead p' preserveMap dropConstBind
+        return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
     if cur != e && hCur?.isNone then
       return (cur, some (← castEqProof e cur (← mkEqRefl cur)))
     return (cur, hCur?)
@@ -228,6 +270,10 @@ structure Context where
   /-- Optional rule for commuting two custom samplers `F`, `G`, with continuation `k`.
   Its result proves `F (fun a => G (k a)) = G (fun b => F (fun a => k a b))`. -/
   swapSamplers? : Option (Expr → Expr → Expr → MetaM Expr) := none
+  /-- Whether head normalization drops constant (`PMF.bind_const`) and identity (`PMF.bind_pure`)
+  binds. Kept `false` by default so partial peeling (`pmf_swap with`, `peel_binds`) preserves
+  explicitly paired dummy samples. -/
+  dropConstBind : Bool := false
 
 /-- The proof of the commutation lemma `c` applied to fresh metavariables, its two sides, and the
 metavariables. -/
@@ -317,7 +363,7 @@ private def parseSample? (ctx : Context) (e : Expr) : MetaM (Option Sample) := d
 
 /-- The first sample of a chain, including a map or a bind exposed by head normalization. -/
 def sample? (ctx : Context) (e : Expr) : MetaM (Option Sample) := do
-  let (head, _) ← normalizeBindHead e
+  let (head, _) ← normalizeBindHead e (dropConstBind := ctx.dropConstBind)
   parseSample? ctx head
 
 /-- Run `k x b` with a new variable `x` for the argument of the function `f`, where `b` is `f x`
@@ -413,7 +459,7 @@ samples, to the front. Normalize only the path to that sample, preserving the re
 continuation. Returns `q.front g` and a proof of `e = q.front g`. -/
 partial def hoistAt (ctx : Context) (q : Pat) (e : Expr) (k : Nat) :
     MetaM (Expr × Expr) := do
-  let (head, hNorm?) ← normalizeBindHead e
+  let (head, hNorm?) ← normalizeBindHead e (dropConstBind := ctx.dropConstBind)
   let (result, hMove) ← match k with
     | 0 => do
       let some s ← parseSample? ctx head | throwError "pmf_swap: internal error: no sample to move"

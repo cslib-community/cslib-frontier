@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.Johnson
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Johnson's algorithm runs in polynomial time
@@ -89,47 +86,31 @@ theorem CNF.length_encList_restrict_le (v : V) (b : Bool) (ψ : CNF V) :
     (length_encList_sublist _ List.filter_sublist)
 
 /-- Setting a computed variable to a computed value in a computed formula is polynomial-time. -/
+@[local fun_prop]
 theorem CNF.computableInPolyTime_restrict' {α : Type} {input : α ↪ List Bool} {v : α → V}
     {b : α → Bool} {ψ : α → CNF V} (hv : ComputableInPolyTime v input enc)
     (hb : ComputableInPolyTime b input encBool)
     (hψ : ComputableInPolyTime ψ input (encCNFOver enc)) :
     ComputableInPolyTime (fun a => (ψ a).restrict (v a) (b a)) input
-      (encCNFOver enc) :=
-  (CNF.computableInPolyTime_restrict enc).comp ((hv.prod hb).prod hψ)
+      (encCNFOver enc) := by
+  have _ := CNF.computableInPolyTime_restrict enc
+  polytime
 
 omit [DecidableEq V] in
 /-- Johnson's weight of a computed formula with a computed unary bound is polynomial-time. -/
+@[local fun_prop]
 theorem CNF.computableInPolyTime_johnsonWeight' {α : Type} {input : α ↪ List Bool}
     {L : α → ℕ} {ψ : α → CNF V} (hL : ComputableInPolyTime L input encUnary)
     (hψ : ComputableInPolyTime ψ input (encCNFOver enc)) :
     ComputableInPolyTime (fun a => (ψ a).johnsonWeight (L a)) input encNat :=
   (CNF.computableInPolyTime_johnsonWeight enc).comp (hL.prod hψ)
 
-/-- One round of Johnson's algorithm, reading the input formula, the state and the next variable,
-is polynomial-time. -/
-private theorem computableInPolyTime_johnsonRound :
-    ComputableInPolyTime
-      (fun p : (CNF V × (CNF V × List V)) × V =>
-        if (p.1.2.1.restrict p.2 true).johnsonWeight p.1.1.vars.length ≤
-            (p.1.2.1.restrict p.2 false).johnsonWeight p.1.1.vars.length then
-          (p.1.2.1.restrict p.2 true, p.2 :: p.1.2.2) else (p.1.2.1.restrict p.2 false, p.1.2.2))
-      (encProd (encProd (encList (encList (encProd enc encBool)))
-        (encProd (encList (encList (encProd enc encBool))) (encList enc))) enc)
-      (encProd (encList (encList (encProd enc encBool))) (encList enc)) := by
-  have hp := fst (encProd (encCNFOver enc) (encProd (encCNFOver enc) (encList enc))) enc
-  have hrestrict (b : Bool) := CNF.computableInPolyTime_restrict' enc (snd _ _) (const b)
-    hp.snd'.fst'
-  have hweight (b : Bool) := CNF.computableInPolyTime_johnsonWeight' enc
-    (CNF.computableInPolyTime_vars_length hp.fst') (hrestrict b)
-  simpa only [Function.comp_apply, decide_eq_true_eq] using
-    ite (binary_le' (hweight true) (hweight false))
-      ((hrestrict true).prod (cons' (snd _ _) hp.snd'.snd')) ((hrestrict false).prod hp.snd'.snd')
-
 /-- **Johnson's algorithm is polynomial-time**, for any encoding of the variables. -/
 theorem computableInPolyTime_johnson :
     ComputableInPolyTime (johnson (V := V))
       (encCNFOver enc) (encList enc) := by
   have hlist := CNF.computableInPolyTime_distinctVars enc
+  have _ := CNF.computableInPolyTime_eraseDupLits enc
   exact (snd _ _).comp <| foldlWithInput_of_bounded_growth
     (encA := enc) (encB := encProd (encCNFOver enc) (encList enc))
     (list := fun φ : CNF V => φ.distinctVars)
@@ -137,11 +118,9 @@ theorem computableInPolyTime_johnson :
       if (s.1.restrict v true).johnsonWeight φ.vars.length ≤
           (s.1.restrict v false).johnsonWeight φ.vars.length then
         (s.1.restrict v true, v :: s.2) else (s.1.restrict v false, s.2))
-    ((CNF.computableInPolyTime_eraseDupLits enc).prod
-      (const (encIn := encCNFOver enc) (encOut := encList enc) []))
-    ⟨hlist, computableInPolyTime_johnsonRound enc, inferInstance, inferInstance⟩
+    (by polytime) ⟨hlist, by polytime, inferInstance, inferInstance⟩
     (growth := fun φ => 2 * (encList enc φ.distinctVars).length + 1)
-    ⟨((PolyBounded.const 2).mul hlist.polyBounded_length).add (.const 1), fun φ s v hv => by
+    ⟨by growth_poly, fun φ s v hv => by
       have := SizedListEncoding.length_elem_le (encA := enc) (encL := encList enc) _ v hv
       have := CNF.length_encList_restrict_le enc v true s.1
       have := CNF.length_encList_restrict_le enc v false s.1

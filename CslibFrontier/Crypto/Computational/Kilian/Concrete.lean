@@ -14,6 +14,8 @@ import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete rewinding, extraction amplification, and soundness witness for Kilian's protocol
@@ -99,7 +101,7 @@ theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
   have hMtail : ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits ≤
       (1 / 2 : ℝ) ^ κ := by
     have hpow := pow_le_pow_left₀ (a := (1 - θ) ^ (n * (p + 1) + 1)) (b := (1 / 2 : ℝ))
-      (by positivity) (one_sub_pow_le_half hθ0 hθ1 (by rw [mul_inv_cancel₀ (by positivity)]))
+      (by positivity) (one_sub_pow_le_half hθ1 (by rw [mul_inv_cancel₀ (by positivity)]))
       (κ + mBits)
     rw [← pow_mul] at hpow
     calc ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits
@@ -128,9 +130,7 @@ theorem succProbability_kilianRawAcceptGame_le_calibrated {α : Type}
   have hM' : ∀ k : List Bool, k.length = n →
       ∀ cm ∈ (ProbComp.eval (P.toKilianProver.commit n k)).support, V.coins cm.stmt ≤ mBits := by
     intro k hk cm hcm
-    simp only [KilianRawProver.toKilianProver, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcm
-    obtain ⟨cm₀, hcm₀, rfl⟩ := hcm
+    supp_cases hcm [KilianRawProver.toKilianProver] with ⟨cm₀, hcm₀, rfl⟩
     exact hM k hk cm₀ hcm₀
   have hraw : (ProbComp.eval (kilianRawAcceptGame H V P n) true).toReal ≤
       (ProbComp.eval (kilianAcceptGame H V P.toKilianProver n) true).toReal := by
@@ -182,7 +182,7 @@ theorem succWithin_kilianExtractionFailGame {α : Type}
       _ = ((1 - ((q n + 1 : ℕ) : ℝ)⁻¹) ^ (q n + 1)) ^ r n := pow_mul _ _ _
       _ ≤ (1 / 2 : ℝ) ^ r n := pow_le_pow_left₀
           (pow_nonneg (sub_nonneg.mpr h1) _)
-          (one_sub_pow_le_half (by positivity) h1
+          (one_sub_pow_le_half h1
             (by rw [Nat.cast_add, Nat.cast_one, mul_inv_cancel₀ (by positivity)])) _
   exact_mod_cast hnot ▸ hfail ▸ hpow
 
@@ -223,8 +223,7 @@ theorem equivVerifier_sound :
 private theorem eval_sampleList_one (b : Bool) :
     (ProbComp.eval (BitString.sampleList 1)) [b] = (1 / 2 : ℝ≥0∞) := by
   rw [BitString.eval_sampleList, BitString.uniformList_succ, BitString.uniformList_zero]
-  simp only [PMF.pure_map, PMF.bind_apply, tsum_bool, PMF.pure_apply, PMF.uniformOfFintype_apply,
-    Fintype.card_bool, Nat.cast_ofNat]
+  simp only [PMF.pure_map, Cslib.Probability.PMF.uniformOfFintype_bool_bind_apply, PMF.pure_apply]
   cases b <;> norm_num
 
 private theorem eval_kilianChallenges_equiv_all (b : Bool) (n : ℕ) :
@@ -340,10 +339,9 @@ theorem succProbability_kilianSoundnessGame_constLeaf
           (by simpa [kilianChallenges] using hρs)
         rw [kilianVerify_constLeaf_eq hlen hρs'.1 hρs'.2, @decide_eq_true _ inst (by simp),
           Bool.true_and]
-      rw [hcongr, PMF.bind_apply, tsum_eq_single (List.replicate n [b])]
-      · simp [eval_kilianChallenges_equiv_all]
-      · intro ρs hne
-        simp [hne]
+      rw [hcongr, Cslib.Probability.PMF.bind_apply_eq_of_unique _ (a₀ := List.replicate n [b])
+        fun _ _ hne => by simp [hne]]
+      simp [eval_kilianChallenges_equiv_all]
     rw [tsum_congr fun k => by rw [hinner _ k], ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [Game.succProbability, heq, ENNReal.toNNReal_pow]
   simp [one_div, ENNReal.toNNReal_ofNat]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.List.Dedup
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Round-Robin Coordinator Selection
@@ -79,11 +80,8 @@ theorem exists_rotatingCoordinator_notMem {P : Type*} [Fintype P] [DecidableEq P
     {procs : List P} (hprocs : ∀ p : P, p ∈ procs) (fallback : P)
     {F : Finset P} {t : ℕ} (hF : F.card ≤ t) (ht : t < Fintype.card P) (r₀ : ℕ) :
     ∃ rStar, r₀ ≤ rStar ∧ rStar ≤ r₀ + t ∧ rotatingCoordinator procs fallback rStar ∉ F := by
-  have hlen : procs.dedup.length = Fintype.card P := by
-    rw [← List.toFinset_card_of_nodup procs.nodup_dedup,
-      Finset.eq_univ_iff_forall.mpr fun p =>
-        List.mem_toFinset.mpr (List.mem_dedup.mpr (hprocs p)),
-      Finset.card_univ]
+  have hlen : procs.dedup.length = Fintype.card P :=
+    procs.nodup_dedup.length_eq_card_of_forall_mem fun p => List.mem_dedup.mpr (hprocs p)
   have hpos : 0 < procs.dedup.length := by omega
   let f : Fin (t + 1) → P := fun k => rotatingCoordinator procs fallback (r₀ + k.val)
   have hinj : Function.Injective f := by
