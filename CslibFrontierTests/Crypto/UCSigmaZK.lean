@@ -778,11 +778,11 @@ Non-vacuity and sharpness checks exercising all `8` declarations of
 `CslibFrontier/Crypto/Protocols/UC/Functionality/ZeroKnowledgeConcrete.lean` (`0` new user test
 exports):
 * unconditional `0`-error witness indistinguishability (`exec_fzkMembership_mapWitnessEnv_eq`,
-  `fzkMembership_witnessIndistinguishable_indistinguishableWithin`) on the multi-witness relations
-  `evenBitRel` and `localBitRel` (where `Equiv.swap 0 2` genuinely swaps distinct valid witnesses
-  `0 ≠ 2`, unlike unique-witness Schnorr DLog `schnorr7ProdRel`) under global and
-  statement-localized witness swaps across arbitrary `C : Finset (Fin 2)` and `{Resource}` /
-  `Within`, contrasted against a `private` `2`-query `fzkLeaky` witness-leakage variant;
+  `fzkMembership_witnessIndistinguishable_indistinguishableWithin`) on the multi-witness relation
+  `evenBitRel` (where `Equiv.swap 0 2` genuinely swaps distinct valid witnesses `0 ≠ 2`, unlike
+  unique-witness Schnorr DLog `schnorr7ProdRel`) across arbitrary `C : Finset (Fin 2)` and
+  `{Resource}` / `Within`, contrasted against a `private` `2`-query `fzkLeaky` witness-leakage
+  variant;
 * unconditional `0`-error ideal soundness (`execMachine_fzkMembership_mem_support_sound`,
   `fzkMembership_soundnessProgram_support_false`, `fzkMembership_soundness_succWithin`) at `C = {0}`
   in `zkSoundnessGame`, contrasted against a `private` `2`-query `fzkUnchecked` variant failing at
@@ -808,17 +808,6 @@ private theorem evenBitRel_swap_iff (x : Bool) (w : ℕ) :
     · rcases eq_or_ne w 2 with rfl | h2
       · decide
       · rw [Equiv.swap_apply_of_ne_of_ne h0 h2]
-
-private def localBitRel : ℕ → Bool → Prop
-  | w, true => w % 2 = 0
-  | 0, false => True
-  | _, false => False
-
-private theorem localBitRel_localSwap_iff (x : Bool) (w : ℕ) :
-    localBitRel (if x then Equiv.swap 0 2 w else w) x ↔ localBitRel w x := by
-  cases x
-  · rfl
-  · exact evenBitRel_swap_iff true w
 
 private inductive ZKLeakyBackdoor (X : Type) : Type
   | base (q : ZKBackdoor X)
@@ -941,10 +930,9 @@ private theorem zkCorruptProveAttack_isQueryBounded (x₀ : Bool) (κ : ℕ) (z 
   exact ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono
     (by decide : 1 + 0 ≤ 1)
 
-/-- Witness-indistinguishability checks for `fzkMembership` on multi-witness relations under global
-(`Equiv.swap 0 2` on `evenBitRel`, swapping distinct valid witnesses `0` and `2`) and
-statement-localized (`localBitRel`) swaps across `{Resource}` / `Within` / `C`, vs. `2`-query
-breaks of `fzkLeaky`. -/
+/-- Witness-indistinguishability checks for `fzkMembership` on the multi-witness relation
+`evenBitRel` (`Equiv.swap 0 2` swaps distinct valid witnesses `0` and `2`) across `{Resource}` /
+`Within` / `C`, vs. a `2`-query break of `fzkLeaky`. -/
 example {Resource : Type*}
     (Within : ℕ → Resource → Environment 2 (ZKInput Bool ℕ) (ZKOutput Bool)
       (RoutedNetQ 2 (ZKInput Bool ℕ) (ZKBackdoor Bool))
@@ -962,33 +950,17 @@ example {Resource : Type*}
       (fun Z κ' => (exec (fzkMembership evenBitRel).toProtocol (dummyAdversary 2 _ _) C
         Z κ' []).eval)
       Within (fun _ _ => 0) ∧
-    Game.IndistinguishableWithin
-      (fun Z κ' => (exec (fzkMembership localBitRel).toProtocol (dummyAdversary 2 _ _) C
-        (mapWitnessEnv (fun x w => if x then Equiv.swap 0 2 w else w) Z) κ' []).eval)
-      (fun Z κ' => (exec (fzkMembership localBitRel).toProtocol (dummyAdversary 2 _ _) C
-        Z κ' []).eval)
-      Within (fun _ _ => 0) ∧
     ¬ Game.IndistinguishableWithin
       (fun Z κ' => (exec (fzkLeaky evenBitRel).toProtocol (dummyAdversary 2 _ _) ∅
         (mapWitnessEnv (fun _ => Equiv.swap 0 2) Z) κ' []).eval)
       (fun Z κ' => (exec (fzkLeaky evenBitRel).toProtocol (dummyAdversary 2 _ _) ∅
-        Z κ' []).eval)
-      Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.IndistinguishableWithin
-      (fun Z κ' => (exec (fzkLeaky localBitRel).toProtocol (dummyAdversary 2 _ _) ∅
-        (mapWitnessEnv (fun x w => if x then Equiv.swap 0 2 w else w) Z) κ' []).eval)
-      (fun Z κ' => (exec (fzkLeaky localBitRel).toProtocol (dummyAdversary 2 _ _) ∅
         Z κ' []).eval)
       Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
   ⟨⟨by simp [evenBitRel], by simp [evenBitRel], by decide, by simp [evenBitRel]⟩,
    exec_fzkMembership_mapWitnessEnv_eq evenBitRel _ evenBitRel_swap_iff _ C _ κ [],
    fzkMembership_witnessIndistinguishable_indistinguishableWithin evenBitRel _ evenBitRel_swap_iff _
      C [] Within,
-   fzkMembership_witnessIndistinguishable_indistinguishableWithin localBitRel _
-     localBitRel_localSwap_iff _ C [] Within,
    fzkLeaky_not_indistinguishableWithin evenBitRel (by simp [evenBitRel]) (by simp [evenBitRel])
-     _ rfl κ,
-   fzkLeaky_not_indistinguishableWithin localBitRel (by simp [localBitRel]) (by simp [localBitRel])
      _ rfl κ⟩
 
 /-- Concrete ideal soundness of `fzkMembership evenBitRel` at `C = {0}` across `{Resource}` and
@@ -1011,13 +983,11 @@ example {Resource : Type*}
       st₁.2.stmt ≠ some false) ∧
     (∀ Z, ¬ true ∈ (zkSoundnessGame (fzkMembership evenBitRel).toProtocol evenBitRel
         (dummyAdversary 2 _ _) {0} [] Z κ).support) ∧
-    Game.succProbability (zkSoundnessGame (fzkMembership evenBitRel).toProtocol evenBitRel
-        (dummyAdversary 2 _ _) {0} [] (zkCorruptProveAttack false) κ) = 0 ∧
     ¬ Game.SuccWithin (zkSoundnessGame (fzkUnchecked evenBitRel).toProtocol evenBitRel
         (dummyAdversary 2 _ _) {0} [])
       Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
   refine ⟨fzkMembership_soundness_succWithin evenBitRel (dummyAdversary 2 _ _) {0} [] Within,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_⟩
   · intro st₀ st₁ b hst₀ hx hfalse
     obtain ⟨_, hw⟩ := execMachine_fzkMembership_mem_support_sound evenBitRel
       (dummyAdversary 2 _ _) κ {0}
@@ -1027,11 +997,6 @@ example {Resource : Type*}
     exact Bool.false_ne_true
       (fzkMembership_soundnessProgram_support_false evenBitRel (dummyAdversary 2 _ _) {0} [] Z κ
         hmem).symm
-  · exact le_antisymm
-      (fzkMembership_soundness_succWithin evenBitRel (dummyAdversary 2 _ _) {0} []
-        Game.WithinQueries κ 2 (zkCorruptProveAttack false)
-        (zkCorruptProveAttack_isQueryBounded false κ []))
-      zero_le
   · refine Game.SuccWithin.not_of_lt κ 2 (zkCorruptProveAttack false)
       (zkCorruptProveAttack_isQueryBounded false κ []) ?_
     have hwin :

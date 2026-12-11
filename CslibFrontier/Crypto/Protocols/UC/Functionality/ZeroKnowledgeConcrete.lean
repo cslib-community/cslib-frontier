@@ -29,11 +29,10 @@ static-corruption, call-bounded, pull-port UC execution model of
    rewriting honest prover witness inputs via `mapWitnessEnv f` preserves the joint execution
    distribution exactly (`exec_fzkMembership_mapWitnessEnv_eq`) across every adversary `A`, every
    static corruption set `C : Finset (Fin 2)`, every auxiliary input `z`, and arbitrary
-   `{Resource : Type*}` / `Within` (zero call budgets, no `IsPPT`, no `[Inhabited W]`). In
-   particular, swapping two valid witnesses `w₀, w₁` globally or at a single statement induces
-   distinguishing advantage `0`. (When `0 ∈ C`, `corruptRouter` discards `queryParty 0 (.prove x w)`
-   for every protocol, so witness indistinguishability is non-trivial when prover `0` is honest,
-   `0 ∉ C`.)
+   `{Resource : Type*}` / `Within`. In particular, swapping two valid witnesses `w₀, w₁` globally or
+   at a single statement induces distinguishing advantage `0`. (When `0 ∈ C`, `corruptRouter`
+   discards `queryParty 0 (.prove x w)` for every protocol, so witness indistinguishability is
+   non-trivial when prover `0` is honest, `0 ∉ C`.)
 2. **Unconditional `0`-error concrete ideal soundness (`fzkMembership_soundness_succWithin`):**
    lifting `fzkMembership_soundness_invariant` along arbitrary executions
    (`execMachine_fzkMembership_mem_support_sound`), no environment/adversary pair `(Z, A)` under any
@@ -47,9 +46,7 @@ All theorems hold in `cslib-frontier`'s statistical, unbounded-local-computation
 static-corruption, pull-port typed execution model (`#6043`, `#11047`):
 `ProbOracleComp.IsQueryBounded` bounds external oracle queries on every path while leaving private
 coin flips and local computation unbounded, and like `fzkMembership` itself, `zkSoundnessProgram`
-does not depend on `Polynomial` or `Negligible` runtime assumptions. Nothing here duplicates
-`CslibFrontier/Crypto/Protocols/UC/Constructions/SigmaZK/Concrete.lean` (realization)
-or `CslibFrontier/Crypto/Protocols/UC/Functionality/NIZKConcrete.lean` (`fnizk`).
+does not depend on `Polynomial` or `Negligible` runtime assumptions.
 
 ## Main definitions
 
@@ -261,9 +258,9 @@ theorem fzkMembership_soundnessProgram_support_false {W X AdvQ AdvR : Type}
 
 /-- **Unconditional `0`-error concrete ideal soundness for `fzkMembership R`:** over arbitrary
 adversaries `A`, static corruption sets `C`, auxiliary inputs `z`, `{Resource : Type*}`, and
-`Within`, verifier `1` never accepts a statement outside `∃ w, R w x`. (When `1 ∈ C`,
-`corruptRouter` blocks `queryParty 1 .query` with `none`, so `zkSoundnessGame` trivially outputs
-`false`; the separation is non-trivial when verifier `1` is honest, `1 ∉ C`.) -/
+`Within`, honest verifier `1` never accepts a statement outside `∃ w, R w x`. (This claim is about
+an honest verifier `1 ∉ C`: when `1 ∈ C`, `corruptRouter` blocks `queryParty 1 .query` with `none`,
+so `zkSoundnessGame` trivially outputs `false`.) -/
 theorem fzkMembership_soundness_succWithin {W X AdvQ AdvR : Type} {Resource : Type*}
     (R : W → X → Prop) (A : FzkMembershipAdversary X W AdvQ AdvR)
     (C : Finset (Fin 2)) (z : List Bool)
