@@ -22,7 +22,7 @@ public section
 namespace Cslib.BitString.SubcubePartition
 
 /-- The four points of a square. -/
-def seedTwo : Finset (PartialAssignment (Fin 2)) :=
+@[expose] def seedTwo : Finset (PartialAssignment (Fin 2)) :=
   {![some false, some false], ![some false, some true],
     ![some true, some false], ![some true, some true]}
 
